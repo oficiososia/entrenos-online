@@ -123,9 +123,9 @@ describe("leerActividades — funciona SIN la migración", () => {
       expect(r.actividades).toHaveLength(1);
       expect(r.actividades[0].id).toBe("i1");
       expect(r.actividades[0].average_heartrate).toBe(150);
-      // Su TSS, sin columna propia, es la carga de intervals.icu.
-      expect(r.actividades[0].tss).toBe(40);
-      expect(r.actividades[0].tss_procedencia).toBe("intervals");
+      // Sin columna propia no hay TSS: la carga de intervals.icu no entra (28-oct-2026).
+      expect(r.actividades[0].tss).toBeNull();
+      expect(r.actividades[0].tss_procedencia).toBeNull();
       // El detalle se pidió: sale vacío, no ausente.
       expect(r.actividades[0].detalle?.hr_zone_buckets).toBeNull();
       const ultima = selects.filter((s) => s.tabla === "intervals_activities").at(-1)!;

@@ -15,9 +15,18 @@
 
 import type { Step, WorkoutStructure } from "@/lib/workouts/structure";
 import type { DisciplineCode } from "@/lib/workouts/stringify";
-import { ALPHA_ATL, ALPHA_CTL, pasoEwma, tssDeIntensidad } from "@/lib/planning/doctrina-carga";
+import {
+  ALPHA_ATL,
+  ALPHA_CTL,
+  LA_FUERZA_SUMA_TSS,
+  pasoEwma,
+  POTENCIA_SIN_STREAMS,
+  tssDeIntensidad,
+} from "@/lib/planning/doctrina-carga";
 import { ifDeLaZona } from "@/lib/zones";
-import { sportToDiscipline } from "./discipline";
+import { ifDeLaSerie, serieDeIntensidad } from "./carga-de-streams";
+import { esDeporteDeFuerza, sportToDiscipline } from "./discipline";
+import type { StreamsCompactos } from "./streams";
 
 /** Umbrales fisiológicos del atleta (opcionales, todos nullables). */
 export interface PhysiologyThresholds {
@@ -32,30 +41,37 @@ export interface PhysiologyThresholds {
 
 /**
  * Lo que necesita el TSS de una actividad — de la actividad YA FUNDIDA de sus
- * fuentes (`entradaTss`, lib/actividades/fusion.ts), no de una tabla.
+ * fuentes (`entradaTss`, lib/actividades/fusion.ts), no de una tabla. Solo lo
+ * MEDIDO: deporte, tiempo, distancia, pulso medio y potencia. Ninguna carga
+ * de un proveedor (28-oct-2026: la de intervals.icu, `icu_training_load`, ya
+ * no entra en ningún TSS — «no nos fiamos de intervals en los cálculos»).
  */
 export interface ActivityForTss {
   sportType: string | null;
   movingTimeS: number | null;
   distanceM: number | null;
   averageHeartrate: number | null;
-  /** Normalized Power (W): `weighted_average_watts`. */
+  /**
+   * Potencia normalizada (W) del agregado: `weighted_average_watts`. Solo se
+   * usa SIN streams (`POTENCIA_SIN_STREAMS`, doctrina-carga.ts): con ellos, la
+   * NP la sacamos nosotros de la serie de vatios.
+   */
   weightedAverageWatts: number | null;
   averageWatts: number | null;
-  /**
-   * La carga que calcula intervals.icu (`icu_training_load`), con los umbrales
-   * del atleta sobre el fichero del reloj. Opcional: solo la tiene una
-   * actividad que llega por intervals.icu.
-   */
-  cargaIntervals?: number | null;
 }
 
-export type TssBasis = "power" | "pace" | "hr" | "intervals" | "none";
+/** La base del TSS: potencia, ritmo, pulso o ninguna. */
+export type TssBasis = "power" | "pace" | "hr" | "none";
+
+/** De dónde salió la intensidad: la serie por segundo o los agregados de la actividad. */
+export type FuenteDeLaCarga = "streams" | "agregados";
 
 export interface TssResult {
   tss: number | null;
   ifFactor: number | null;
   basis: TssBasis;
+  /** `null` cuando no hay TSS. */
+  fuente: FuenteDeLaCarga | null;
 }
 
 /* ---------------------------------------------------------------- helpers */
@@ -79,55 +95,64 @@ function finiteOrNull(n: number | null | undefined): n is number {
   return n != null && Number.isFinite(n) && n > 0;
 }
 
-/* ---------------------------------------------------------- TSS por deporte */
-
-function tssCycling(a: ActivityForTss, t: PhysiologyThresholds): TssResult | null {
-  if (!finiteOrNull(t.ftpWatts) || !finiteOrNull(a.movingTimeS)) return null;
-  // Preferimos NP (weighted_average_watts). Si no, caemos a avg como estimación.
-  const np = finiteOrNull(a.weightedAverageWatts)
-    ? a.weightedAverageWatts
-    : finiteOrNull(a.averageWatts)
-      ? a.averageWatts
-      : null;
-  if (np == null) return null;
-
-  const ifFactor = np / t.ftpWatts;
-  const tss = (a.movingTimeS * np * ifFactor) / (t.ftpWatts * 3600) * 100;
+/** El resultado de `segundos` a intensidad `ifFactor` en `disciplina` (IF² o IF³: `tssDeIntensidad`). */
+function resultado(
+  segundos: number,
+  ifFactor: number,
+  disciplina: string | null,
+  basis: Exclude<TssBasis, "none">,
+  fuente: FuenteDeLaCarga,
+): TssResult | null {
+  if (!Number.isFinite(ifFactor) || ifFactor <= 0) return null;
   return {
-    tss: round1(clampTss(tss)),
+    tss: round1(clampTss(tssDeIntensidad(segundos, ifFactor, disciplina))),
     ifFactor: round3(ifFactor),
-    basis: "power",
+    basis,
+    fuente,
   };
 }
 
+/* ---------------------------------------------------------- TSS por deporte */
+
+/** TSS por potencia: NP / FTP. Con streams, la NP es la nuestra (`serieDeIntensidad`). */
+function tssCycling(
+  a: ActivityForTss,
+  t: PhysiologyThresholds,
+  streams: StreamsCompactos | null | undefined,
+): TssResult | null {
+  if (!finiteOrNull(t.ftpWatts) || !finiteOrNull(a.movingTimeS)) return null;
+  const serie = serieDeIntensidad(streams, "power", t.ftpWatts);
+  const ifStream = serie ? ifDeLaSerie(serie) : null;
+  if (ifStream != null) return resultado(a.movingTimeS, ifStream, "ciclismo", "power", "streams");
+  const np =
+    POTENCIA_SIN_STREAMS === "normalizada" && finiteOrNull(a.weightedAverageWatts)
+      ? a.weightedAverageWatts
+      : finiteOrNull(a.averageWatts)
+        ? a.averageWatts
+        : null;
+  if (np == null) return null;
+  return resultado(a.movingTimeS, np / t.ftpWatts, "ciclismo", "power", "agregados");
+}
+
+/** rTSS: velocidad normalizada (con streams, ajustada por pendiente) / velocidad de umbral. */
 function tssRunningPace(
   a: ActivityForTss,
   t: PhysiologyThresholds,
+  streams: StreamsCompactos | null | undefined,
 ): TssResult | null {
-  if (
-    !finiteOrNull(t.thresholdPaceSPerKm) ||
-    !finiteOrNull(a.movingTimeS) ||
-    !finiteOrNull(a.distanceM) ||
-    a.distanceM < 100 // descarta GPS basura
-  ) {
-    return null;
-  }
-  const ngpSPerKm = a.movingTimeS / (a.distanceM / 1000);
-  if (!Number.isFinite(ngpSPerKm) || ngpSPerKm <= 0) return null;
+  if (!finiteOrNull(t.thresholdPaceSPerKm) || !finiteOrNull(a.movingTimeS)) return null;
+  const serie = serieDeIntensidad(streams, "pace", 1000 / t.thresholdPaceSPerKm);
+  const ifStream = serie ? ifDeLaSerie(serie) : null;
+  if (ifStream != null) return resultado(a.movingTimeS, ifStream, "carrera", "pace", "streams");
+  if (!finiteOrNull(a.distanceM) || a.distanceM < 100) return null; // descarta GPS basura
+  const ritmoSPerKm = a.movingTimeS / (a.distanceM / 1000);
+  if (!Number.isFinite(ritmoSPerKm) || ritmoSPerKm <= 0) return null;
   // Más rápido = IF más alto.
-  const ifFactor = t.thresholdPaceSPerKm / ngpSPerKm;
-  const tss = tssDeIntensidad(a.movingTimeS, ifFactor, "carrera");
-  return {
-    tss: round1(clampTss(tss)),
-    ifFactor: round3(ifFactor),
-    basis: "pace",
-  };
+  return resultado(a.movingTimeS, t.thresholdPaceSPerKm / ritmoSPerKm, "carrera", "pace", "agregados");
 }
 
-function tssSwimPace(
-  a: ActivityForTss,
-  t: PhysiologyThresholds,
-): TssResult | null {
+/** sTSS: CSS / ritmo medio, IF³ (`exponenteDelIf`). El nado no trae streams útiles: siempre agregados. */
+function tssSwimPace(a: ActivityForTss, t: PhysiologyThresholds): TssResult | null {
   if (
     !finiteOrNull(t.cssSwimSPer100m) ||
     !finiteOrNull(a.movingTimeS) ||
@@ -138,78 +163,63 @@ function tssSwimPace(
   }
   const paceSPer100 = a.movingTimeS / (a.distanceM / 100);
   if (!Number.isFinite(paceSPer100) || paceSPer100 <= 0) return null;
-  const ifFactor = t.cssSwimSPer100m / paceSPer100;
   // sTSS: IF³, no IF² — el porqué y la fuente en `exponenteDelIf` (doctrina-carga.ts).
-  const tss = tssDeIntensidad(a.movingTimeS, ifFactor, "natacion");
-  return {
-    tss: round1(clampTss(tss)),
-    ifFactor: round3(ifFactor),
-    basis: "pace",
-  };
+  return resultado(a.movingTimeS, t.cssSwimSPer100m / paceSPer100, "natacion", "pace", "agregados");
 }
 
-function tssHr(a: ActivityForTss, t: PhysiologyThresholds): TssResult | null {
-  if (
-    !finiteOrNull(t.thresholdHr) ||
-    !finiteOrNull(a.averageHeartrate) ||
-    !finiteOrNull(a.movingTimeS)
-  ) {
-    return null;
-  }
-  // hrTSS simplificado: IF = avgHr / thresholdHr.
-  const ifFactor = a.averageHeartrate / t.thresholdHr;
-  const tss = (a.movingTimeS * ifFactor * ifFactor) / 3600 * 100;
-  return {
-    tss: round1(clampTss(tss)),
-    ifFactor: round3(ifFactor),
-    basis: "hr",
-  };
-}
-
-function tssIntervals(a: ActivityForTss): TssResult | null {
-  if (!finiteOrNull(a.cargaIntervals)) return null;
-  // Es un TSS, pero SUYO: calculado por intervals.icu con sus umbrales. Va
-  // detrás del nuestro.
-  return {
-    tss: round1(clampTss(a.cargaIntervals)),
-    ifFactor: null,
-    basis: "intervals",
-  };
+/** hrTSS: FC / FC umbral, IF² en todo deporte. Con streams, la media del cuadrado de la serie. */
+function tssHr(
+  a: ActivityForTss,
+  t: PhysiologyThresholds,
+  streams: StreamsCompactos | null | undefined,
+): TssResult | null {
+  if (!finiteOrNull(t.thresholdHr) || !finiteOrNull(a.movingTimeS)) return null;
+  const serie = serieDeIntensidad(streams, "hr", t.thresholdHr);
+  const ifStream = serie ? ifDeLaSerie(serie) : null;
+  // `null` como disciplina: el exponente del pulso es 2 en todo deporte.
+  if (ifStream != null) return resultado(a.movingTimeS, ifStream, null, "hr", "streams");
+  if (!finiteOrNull(a.averageHeartrate)) return null;
+  return resultado(a.movingTimeS, a.averageHeartrate / t.thresholdHr, null, "hr", "agregados");
 }
 
 /**
- * Calcula TSS/IF de una actividad eligiendo la mejor base disponible:
+ * EL TSS DE UNA ACTIVIDAD, el NUESTRO: con los umbrales del atleta de ese día
+ * (`t`, `getUmbralesPorFecha`) y la misma cadena para toda fuente
+ * (intervals.icu, TrainingPeaks, un .FIT):
  *
- *   ciclismo → power (NP/FTP) → hr → intervals
- *   carrera  → pace (umbral)   → hr → intervals
- *   natación → pace (CSS)      → hr → intervals
- *   otros    → hr → intervals
+ *   ciclismo → potencia (NP/FTP)         → pulso
+ *   carrera  → ritmo (rTSS, NGP/umbral)  → pulso
+ *   natación → ritmo (sTSS, CSS)         → pulso
+ *   fuerza   → ninguno (`LA_FUERZA_SUMA_TSS`)
+ *   otros    → pulso
  *
- * `intervals` = la carga que da intervals.icu (`cargaIntervals`), cuando no
- * hay umbrales nuestros para calcular la propia.
+ * Con `streams` (la serie por segundo, `intervals_activity_details.streams`),
+ * la intensidad sale de la serie; sin ellos, de los agregados (tiempo, pulso
+ * medio, distancia, potencia). Sin datos ni umbrales suficientes, `tss: null`
+ * — y el porqué lo dice `motivoSinTss` (lib/actividades/motivo-sin-tss.ts).
+ * NUNCA la carga de un proveedor.
  */
 export function computeTSS(
   a: ActivityForTss,
   t: PhysiologyThresholds,
+  streams?: StreamsCompactos | null,
 ): TssResult {
+  if (!LA_FUERZA_SUMA_TSS && esDeporteDeFuerza(a.sportType)) {
+    return { tss: null, ifFactor: null, basis: "none", fuente: null };
+  }
   const discipline = sportToDiscipline(a.sportType);
 
   let result: TssResult | null = null;
   if (discipline === "ciclismo") {
-    result = tssCycling(a, t) ?? tssHr(a, t);
+    result = tssCycling(a, t, streams) ?? tssHr(a, t, streams);
   } else if (discipline === "carrera") {
-    result = tssRunningPace(a, t) ?? tssHr(a, t);
+    result = tssRunningPace(a, t, streams) ?? tssHr(a, t, streams);
   } else if (discipline === "natacion") {
-    result = tssSwimPace(a, t) ?? tssHr(a, t);
+    result = tssSwimPace(a, t) ?? tssHr(a, t, streams);
   } else {
-    result = tssHr(a, t);
+    result = tssHr(a, t, streams);
   }
-  if (result) return result;
-
-  const deIntervals = tssIntervals(a);
-  if (deIntervals) return deIntervals;
-
-  return { tss: null, ifFactor: null, basis: "none" };
+  return result ?? { tss: null, ifFactor: null, basis: "none", fuente: null };
 }
 
 /* ------------------------------------------------------------- PMC / CTL ATL */

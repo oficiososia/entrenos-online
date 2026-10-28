@@ -1,7 +1,10 @@
 // ESPEJO de entrenos-atleta/lib/actividades/metrics-backfill.ts — idéntico (24-oct-2026: las dos apps sin Strava). Un arreglo aquí debe llevarse allí (y al revés).
 /**
- * `backfillTssForAthlete`: recalcula y guarda el TSS y el IF de las actividades
- * de un atleta que aún no lo tienen.
+ * `backfillTssForAthlete`: recalcula y guarda la carga NUESTRA —TSS, IF y
+ * ECO, con su base y, si no hay TSS, el motivo— de las actividades de un
+ * atleta (`cargaDeActividad`, lib/actividades/eco-de-actividad.ts). Con los
+ * streams guardados (`intervals_activity_details.streams`) si los hay; si no,
+ * con los agregados. Nunca la carga de intervals.icu (28-oct-2026).
  *
  * Lo llaman `app/api/coach/recompute-tss/[athleteId]/route.ts` y las actions
  * de umbrales del entrenador; en la app del atleta, su recálculo y la traída
@@ -21,8 +24,9 @@ import {
   leerActividades,
 } from "@/lib/actividades/leer";
 import { sportToDiscipline } from "./discipline";
-import { computeTSS } from "./metrics";
+import { cargaDeActividad } from "./eco-de-actividad";
 import { getUmbralesPorFecha } from "./metrics-sql";
+import type { StreamsCompactos } from "./streams";
 
 type SC = SupabaseClient<Database>;
 
@@ -38,14 +42,48 @@ export interface BackfillResult {
   blocked: number;
 }
 
-/** Un UPDATE de TSS pendiente, sobre la fila representante de una actividad. */
-interface Trabajo {
+/** Un UPDATE de la carga pendiente, sobre la fila representante de una actividad. */
+export interface Trabajo {
   /** Id canónico de la actividad. */
   id: string;
   tabla: "intervals_activities" | "trainingpeaks_activities";
   filaId: string;
-  tss: number;
+  /** `null` = sin TSS: se guarda el vacío y su motivo. */
+  tss: number | null;
   ifFactor: number | null;
+  eco: number | null;
+  base: string | null;
+  motivo: string | null;
+}
+
+/** Ids por consulta a `intervals_activity_details` (los streams pesan ~100 KB por actividad). */
+const IDS_POR_CONSULTA_STREAMS = 10;
+
+/**
+ * Los STREAMS guardados de unas actividades de intervals.icu, por id. Sin la
+ * tabla de detalle: ninguno (todo por agregados). Cualquier otro fallo es
+ * `ok: false`: recalcular con los agregados pisaría el TSS de la serie.
+ */
+export async function leerStreamsDeActividades(
+  supabase: SC,
+  ids: readonly string[],
+): Promise<{ ok: true; streams: Map<string, StreamsCompactos> } | { ok: false; error: string }> {
+  const streams = new Map<string, StreamsCompactos>();
+  for (let i = 0; i < ids.length; i += IDS_POR_CONSULTA_STREAMS) {
+    const { data, error } = await supabase
+      .from("intervals_activity_details")
+      .select("activity_id, streams")
+      .in("activity_id", ids.slice(i, i + IDS_POR_CONSULTA_STREAMS));
+    if (error) {
+      if (esFaltaDeEsquema(error)) return { ok: true, streams: new Map() };
+      return { ok: false, error: error.message };
+    }
+    for (const f of (data ?? []) as Array<{ activity_id: string; streams: unknown }>) {
+      const st = f.streams as StreamsCompactos | null;
+      if (st && Array.isArray(st.sampled_at_s) && st.sampled_at_s.length > 0) streams.set(f.activity_id, st);
+    }
+  }
+  return { ok: true, streams };
 }
 
 /**
@@ -102,16 +140,18 @@ export async function leerNpDeTrainingPeaks(
 }
 
 /**
- * Recalcula y persiste TSS/IF de las ACTIVIDADES de `athleteId` (de cualquier
- * fuente, ya fundidas: `lib/actividades/`) que aún no tengan TSS propio.
- * Devuelve el balance (actualizadas / saltadas / sin base / bloqueadas).
+ * Recalcula y persiste la carga (TSS/IF/ECO, base y motivo) de las
+ * ACTIVIDADES de `athleteId` (de cualquier fuente, ya fundidas:
+ * `lib/actividades/`) que aún no tengan TSS propio. Devuelve el balance
+ * (actualizadas / saltadas / sin base / bloqueadas). Las que no tienen base
+ * (`unscored`) también se escriben: TSS y ECO vacíos y su motivo
+ * (`carga_motivo`), para que lo que se guardó antes no se quede.
  *
  * El TSS se calcula sobre la actividad FUNDIDA (si el pulso solo llega por
  * intervals.icu, el hrTSS sale igual) y se guarda en su fila REPRESENTANTE:
  * la de intervals.icu si la tiene (columna `tss` de la
- * migración 20261013100000 — sin ella, esas filas cuentan como saltadas y su
- * TSS se toma al leer de la carga de intervals.icu); si no, la de
- * TrainingPeaks (`trainingpeaks_activities.tss`).
+ * migración 20261013100000 — sin ella, esas filas cuentan como saltadas y se
+ * quedan sin TSS); si no, la de TrainingPeaks (`trainingpeaks_activities.tss`).
  *
  * CADA ACTIVIDAD CON LOS UMBRALES DE SU DÍA (2026-10-16): el del día local de
  * `start_date_local` en el historial de fotos (`getUmbralesPorFecha`,
@@ -141,11 +181,36 @@ export async function leerNpDeTrainingPeaks(
  * `blocked` sea > 0 el problema es de permisos (política RLS de UPDATE o
  * grant de columna sobre la tabla de la fuente), no de los datos del atleta.
  */
-export async function backfillTssForAthlete(
+export interface OpcionesDeCarga {
+  forceAll?: boolean;
+  desde?: string;
+  soloFuente?: "trainingpeaks";
+}
+
+/** El plan de la carga de un atleta: un trabajo por actividad (con o sin TSS), sin escribir nada. */
+export type PlanDeCarga =
+  | {
+      ok: true;
+      trabajos: Array<Trabajo & { actividad: Actividad }>;
+      /** Las que no tienen base (`tss: null`). */
+      unscored: number;
+      /** Las que no tienen fila destino (no debería pasar). */
+      sinDestino: number;
+    }
+  | { ok: false };
+
+/**
+ * LEE Y CALCULA, sin escribir: la carga NUESTRA de cada actividad del atleta
+ * (`cargaDeActividad`, con los umbrales de su día, la NP de TrainingPeaks y
+ * los streams guardados) y en qué fila se guardaría. Es la fase 1 de
+ * `backfillTssForAthlete` y la pasada en seco del relleno
+ * (scripts/rellenar-carga-nuestra.ts): el mismo cálculo por los dos caminos.
+ */
+export async function planearCarga(
   supabase: SC,
   athleteId: string,
-  options: { forceAll?: boolean; desde?: string; soloFuente?: "trainingpeaks" } = {},
-): Promise<BackfillResult> {
+  options: OpcionesDeCarga = {},
+): Promise<PlanDeCarga> {
   const [umbralesDelDia, lectura] = await Promise.all([
     getUmbralesPorFecha(supabase, athleteId),
     leerActividades(supabase, {
@@ -155,11 +220,11 @@ export async function backfillTssForAthlete(
   ]);
   if (!lectura.ok) {
     console.error("[metrics-backfill]", lectura.error);
-    return { updated: 0, skipped: 0, unscored: 0, blocked: 0 };
+    return { ok: false };
   }
   if (!umbralesDelDia) {
     console.error("[metrics-backfill] sin el historial de umbrales no se recalcula: el pasado saldría con los de hoy");
-    return { updated: 0, skipped: 0, unscored: 0, blocked: 0 };
+    return { ok: false };
   }
 
   const candidatas = options.forceAll
@@ -169,10 +234,8 @@ export async function backfillTssForAthlete(
     options.soloFuente === "trainingpeaks"
       ? candidatas.filter((a) => destinoDelTss(a)?.tabla === "trainingpeaks_activities")
       : candidatas;
-  let updated = 0;
-  let skipped = 0;
   let unscored = 0;
-  let blocked = 0;
+  let sinDestino = 0;
 
   // La NP de las salidas que solo están en TrainingPeaks (su CSV no la trae).
   const sinNp = actividades.flatMap((a) =>
@@ -186,37 +249,64 @@ export async function backfillTssForAthlete(
   const np = sinNp.length > 0 ? await leerNpDeTrainingPeaks(supabase, sinNp) : { ok: true as const, np: new Map<string, number>() };
   if (!np.ok) {
     console.error("[metrics-backfill] trainingpeaks_mmp.np_watts", np.error);
-    return { updated: 0, skipped: 0, unscored: 0, blocked: 0 };
+    return { ok: false };
+  }
+  // Los streams de las de intervals.icu (la serie por segundo del reloj).
+  const conIcu = actividades.flatMap((a) => (a.intervals_id ? [a.intervals_id] : []));
+  const st = conIcu.length > 0 ? await leerStreamsDeActividades(supabase, conIcu) : { ok: true as const, streams: new Map<string, StreamsCompactos>() };
+  if (!st.ok) {
+    console.error("[metrics-backfill] intervals_activity_details.streams", st.error);
+    return { ok: false };
   }
   const conNp = (a: Actividad): Actividad => {
     const v = a.trainingpeaks_id ? np.np.get(a.trainingpeaks_id) : undefined;
     return v != null && a.weighted_average_watts == null ? { ...a, weighted_average_watts: v } : a;
   };
 
-  // Fase 1 — cálculo puro, sin tocar la red. Cada actividad sale con su TSS
-  // listo o se contabiliza como "sin base" aquí mismo.
-  const jobs: Trabajo[] = [];
+  // Cálculo puro, sin tocar la red. Cada actividad sale con su TSS listo o
+  // sin base, y con su motivo.
+  const trabajos: Array<Trabajo & { actividad: Actividad }> = [];
   for (const a of actividades) {
-    const result = computeTSS(entradaTss(conNp(a)), umbralesDelDia(a.start_date_local.slice(0, 10)));
-    if (result.tss == null) {
-      unscored++;
-      skipped++;
-      continue;
-    }
+    const carga = cargaDeActividad(
+      entradaTss(conNp(a)),
+      umbralesDelDia(a.start_date_local.slice(0, 10)),
+      a.intervals_id ? st.streams.get(a.intervals_id) : null,
+    );
+    if (carga.tss == null) unscored++;
     const destino = destinoDelTss(a);
     if (!destino) {
       // No puede pasar (una actividad siempre tiene alguna fila); si pasara, no
       // es un permiso denegado: no se cuenta como `blocked`.
-      skipped++;
+      if (carga.tss != null) sinDestino++;
       continue;
     }
-    jobs.push({
+    trabajos.push({
       id: a.id,
       ...destino,
-      tss: result.tss,
-      ifFactor: result.ifFactor,
+      tss: carga.tss,
+      ifFactor: carga.ifFactor,
+      eco: carga.eco,
+      base: carga.etiquetaBase,
+      motivo: carga.motivo,
+      actividad: a,
     });
   }
+  return { ok: true, trabajos, unscored, sinDestino };
+}
+
+export async function backfillTssForAthlete(
+  supabase: SC,
+  athleteId: string,
+  options: OpcionesDeCarga = {},
+): Promise<BackfillResult> {
+  // Fase 1 — leer y calcular (`planearCarga`).
+  const plan = await planearCarga(supabase, athleteId, options);
+  if (!plan.ok) return { updated: 0, skipped: 0, unscored: 0, blocked: 0 };
+  const jobs: Trabajo[] = plan.trabajos;
+  const unscored = plan.unscored;
+  let updated = 0;
+  let skipped = plan.unscored + plan.sinDestino;
+  let blocked = 0;
 
   // Fase 2 — los UPDATE, en tandas (traído de entrenos-atleta, 413be85).
   //
@@ -231,18 +321,28 @@ export async function backfillTssForAthlete(
   // el pooler de Supabase: 8 en vuelo es suficiente para que el tiempo lo
   // marque la latencia y no la suma, sin convertir un guardado en una tormenta.
   const CONCURRENCY = 8;
-  type UpdateOutcome = { id: string; touched: number; error: { code?: string } | null };
+  type UpdateOutcome = { id: string; conTss: boolean; touched: number; error: { code?: string } | null };
   const outcomes: UpdateOutcome[] = [];
+  // Sin la migración de la carga (20261028140000: `eco`, `carga_base`,
+  // `carga_motivo`), solo TSS e IF, como antes. Se descubre en el primer UPDATE.
+  let sinColumnasDeCarga = false;
+  const escribir = async (j: Trabajo) => {
+    const valores = sinColumnasDeCarga
+      ? { tss: j.tss, if_factor: j.ifFactor }
+      : { tss: j.tss, if_factor: j.ifFactor, eco: j.eco, carga_base: j.base, carga_motivo: j.motivo };
+    const r = await supabase.from(j.tabla).update(valores).eq("id", j.filaId).select("id");
+    return { touched: r.data?.length ?? 0, error: r.error as { code?: string } | null };
+  };
   for (let i = 0; i < jobs.length; i += CONCURRENCY) {
     const batch = jobs.slice(i, i + CONCURRENCY);
     const settled = await Promise.all(
       batch.map(async (j) => {
-        const { data: touched, error: upErr } = await supabase
-          .from(j.tabla)
-          .update({ tss: j.tss, if_factor: j.ifFactor })
-          .eq("id", j.filaId)
-          .select("id");
-        return { id: j.id, touched: touched?.length ?? 0, error: upErr };
+        let r = await escribir(j);
+        if (r.error && esFaltaDeEsquema(r.error) && !sinColumnasDeCarga) {
+          sinColumnasDeCarga = true;
+          r = await escribir(j);
+        }
+        return { id: j.id, conTss: j.tss != null, touched: r.touched, error: r.error };
       }),
     );
     outcomes.push(...settled);
@@ -256,13 +356,13 @@ export async function backfillTssForAthlete(
   let sinMigracion = 0;
   for (const o of outcomes) {
     if (o.error && esFaltaDeEsquema(o.error)) {
-      // Fila de intervals.icu sin la columna `tss` (migración sin aplicar):
-      // no es un fallo, su TSS se toma al leer de la carga de intervals.icu.
+      // Fila de intervals.icu sin la columna `tss` (migración 20261013100000
+      // sin aplicar): no es un fallo; esa actividad se queda sin TSS.
       sinMigracion++;
-      skipped++;
+      if (o.conTss) skipped++;
     } else if (o.error) {
       console.error("[metrics-backfill] update", o.id, o.error);
-      skipped++;
+      if (o.conTss) skipped++;
     } else if (o.touched === 0) {
       // Se avisa una sola vez: la causa es sistémica, no de esta fila, y si no
       // el log se llena con una línea por actividad.
@@ -274,8 +374,8 @@ export async function backfillTssForAthlete(
         );
       }
       blocked++;
-      skipped++;
-    } else {
+      if (o.conTss) skipped++;
+    } else if (o.conTss) {
       updated++;
     }
   }
@@ -283,7 +383,14 @@ export async function backfillTssForAthlete(
   if (sinMigracion > 0) {
     console.warn(
       `[metrics-backfill] ${sinMigracion} actividades solo de intervals.icu sin columna tss ` +
-        "(migración 20261013100000 sin aplicar): cuentan con la carga de intervals.icu.",
+        "(migración 20261013100000 sin aplicar): se quedan sin TSS.",
+    );
+  }
+
+  if (sinColumnasDeCarga) {
+    console.warn(
+      "[metrics-backfill] sin las columnas de la carga (migración 20261028140000 sin aplicar): " +
+        "se guardaron TSS e IF; el ECO y el motivo, no.",
     );
   }
 

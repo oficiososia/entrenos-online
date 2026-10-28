@@ -21,7 +21,7 @@
  *
  * Solo las filas de ESTA importación y de ESTE atleta (las de otra importación
  * del mismo atleta no se mezclan). «Sin TSS» sale con su porqué
- * (`motivo-sin-tss.ts`): «falta FC umbral», «falta FTP»… Un TSS que se podía
+ * (`lib/actividades/motivo-sin-tss.ts`): «falta FC umbral», «falta FTP»… Un TSS que se podía
  * calcular pero no se pudo guardar (la RLS dejó el UPDATE en cero filas) se dice
  * aparte: es de permisos, no de datos.
  *
@@ -36,7 +36,7 @@ import type { Database } from "@/lib/database.types";
 import { registrarError } from "@/lib/errores-registro";
 import { backfillTssForAthlete } from "@/lib/actividades/metrics-backfill";
 import { getAthleteThresholds } from "@/lib/actividades/metrics-sql";
-import { motivoSinTss } from "./motivo-sin-tss";
+import { motivoSinTss } from "@/lib/actividades/motivo-sin-tss";
 import { comprobarDestino } from "./sesiones-core";
 
 type Cliente = SupabaseClient<Database>;

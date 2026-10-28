@@ -70,7 +70,7 @@ const ICU_BASE = [
   "type", "name", "description", "distance_m", "moving_time_s", "elapsed_time_s",
   "total_elevation_gain", "average_speed", "average_heartrate", "max_heartrate",
   "average_watts", "weighted_average_watts", "average_cadence", "calories",
-  "pool_length", "trainer", "device_name", "training_load", "intensity",
+  "pool_length", "trainer", "device_name",
   "matched_assignment_id",
 ];
 /** Las que añade la migración 20261013100000. */

@@ -17,9 +17,8 @@ import {
   zoneDistributionFromStructure,
   zoneSecondsScaled,
   ecoLoad,
-  ECO_DISCIPLINE_FACTOR,
-  ECO_ZONE_VALUE,
 } from "@/lib/planning/zone-distribution"
+import { ECO_DISCIPLINE_FACTOR, ECO_ZONE_VALUE } from "@/lib/planning/doctrina-carga"
 import type { WorkoutStructure } from "@/lib/workouts/structure"
 
 /* -------------------------------------------------------------------------- */

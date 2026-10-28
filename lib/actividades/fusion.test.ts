@@ -143,19 +143,19 @@ describe("intervals.icu: cada fila es una actividad", () => {
 });
 
 describe("el TSS de la actividad", () => {
-  it("el NUESTRO manda sobre la carga de intervals.icu", () => {
-    const a = fusionar({ intervals: icu({ tss: 55, if_factor: 0.7, training_load: 80 }) });
+  it("el TSS es el NUESTRO, guardado en la fila", () => {
+    const a = fusionar({ intervals: icu({ tss: 55, if_factor: 0.7 }) });
     expect(a.tss).toBe(55);
     expect(a.if_factor).toBe(0.7);
     expect(a.tss_procedencia).toBe("propio");
-    expect(a.carga_intervals).toBe(80);
   });
 
-  it("sin TSS propio, la carga de intervals.icu", () => {
-    const a = fusionar({ intervals: icu({ training_load: 64, intensity: 82.5 }) });
-    expect(a.tss).toBe(64);
-    expect(a.if_factor).toBe(0.825);
-    expect(a.tss_procedencia).toBe("intervals");
+  it("sin TSS propio NO se toma la carga de intervals.icu (28-oct-2026): null", () => {
+    // La fila puede traer aún `training_load` en la base; la lectura ya ni lo pide.
+    const a = fusionar({ intervals: icu({ training_load: 64, intensity: 82.5 } as Partial<FilaIntervals>) });
+    expect(a.tss).toBeNull();
+    expect(a.if_factor).toBeNull();
+    expect(a.tss_procedencia).toBeNull();
   });
 
   it("sin nada, null", () => {
@@ -169,23 +169,19 @@ describe("el TSS de la actividad", () => {
     expect(r.tss).toBeGreaterThan(0);
   });
 
-  it("sin umbrales, computeTSS cae a la carga de intervals.icu", () => {
-    const a = fusionar({ intervals: icu({ training_load: 70 }) });
+  it("sin umbrales, no hay TSS: ningún último recurso, tampoco la carga de intervals.icu", () => {
+    const a = fusionar({ intervals: icu({ training_load: 70 } as Partial<FilaIntervals>) });
     const r = computeTSS(entradaTss(a), SIN_UMBRALES);
-    expect(r.basis).toBe("intervals");
-    expect(r.tss).toBe(70);
-  });
-
-  it("sin umbrales ni carga, no hay TSS (no queda ningún último recurso)", () => {
-    const r = computeTSS(entradaTss(fusionar({ intervals: icu() })), SIN_UMBRALES);
-    expect(r).toEqual({ tss: null, ifFactor: null, basis: "none" });
+    expect(r).toEqual({ tss: null, ifFactor: null, basis: "none", fuente: null });
   });
 });
 
 describe("intervals.icu en el PMC", () => {
-  it("su carga entra en el PMC", () => {
-    const acts = resolverActividades([icu({ id: "i7", training_load: 45 })]);
+  it("su TSS (el nuestro, guardado) entra en el PMC; su carga, no", () => {
+    const acts = resolverActividades([icu({ id: "i7", tss: 45 })]);
     expect(cargaDiaria(acts, []).get("2026-08-20")).toEqual({ 2: 45 });
+    const soloSuya = resolverActividades([icu({ id: "i8", training_load: 45 } as Partial<FilaIntervals>)]);
+    expect(cargaDiaria(soloSuya, []).get("2026-08-20")).toBeUndefined();
   });
 
   it("una corrección del entrenador sobre la sesión emparejada descarta la actividad (una sola carga)", () => {
@@ -474,7 +470,6 @@ describe("el TSS de una sesión de TrainingPeaks", () => {
       averageHeartrate: 150,
       weightedAverageWatts: null,
       averageWatts: 0,
-      cargaIntervals: null,
     });
     // Sin umbral de ritmo, el pulso da el TSS.
     const r = computeTSS(entradaTss(a), { ...UMBRALES, thresholdPaceSPerKm: null });

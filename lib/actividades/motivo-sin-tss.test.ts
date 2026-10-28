@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { computeTSS, type ActivityForTss, type PhysiologyThresholds } from "@/lib/actividades/metrics";
-import { motivoSinTss } from "./motivo-sin-tss";
+import { MOTIVO_FUERZA, motivoSinTss } from "./motivo-sin-tss";
 
 const NADA: PhysiologyThresholds = { ftpWatts: null, thresholdHr: null, maxHr: null, thresholdPaceSPerKm: null, cssSwimSPer100m: null };
 const sesion = (extra: Partial<ActivityForTss>): ActivityForTss => ({
@@ -39,16 +39,26 @@ describe("motivoSinTss — el porqué en palabras del entrenador", () => {
     expect(motivoSinTss(sesion({ sportType: "Swim", distanceM: 2000 }), NADA)).toBe("falta CSS (ritmo umbral de nado)");
   });
 
-  it("fuerza y el resto: solo el pulso", () => {
-    expect(motivoSinTss(sesion({ sportType: "WeightTraining", averageHeartrate: 120 }), NADA)).toBe("falta FC umbral");
+  it("el resto: solo el pulso", () => {
     expect(motivoSinTss(sesion({ sportType: "Workout", averageHeartrate: 120 }), NADA)).toBe("falta FC umbral");
+  });
+
+  it("fuerza: no suma TSS por doctrina, con o sin umbrales y con o sin pulso", () => {
+    const todo = { ftpWatts: 250, thresholdHr: 170, maxHr: 190, thresholdPaceSPerKm: 270, cssSwimSPer100m: 90 };
+    expect(motivoSinTss(sesion({ sportType: "WeightTraining", averageHeartrate: 120 }), NADA)).toBe(MOTIVO_FUERZA);
+    expect(motivoSinTss(sesion({ sportType: "WeightTraining", averageHeartrate: 120 }), todo)).toBe(MOTIVO_FUERZA);
+    expect(motivoSinTss(sesion({ sportType: "Crossfit" }), todo)).toBe(MOTIVO_FUERZA);
+  });
+
+  it("aguas abiertas es nado: el CSS", () => {
+    expect(motivoSinTss(sesion({ sportType: "OpenWaterSwim", distanceM: 2000 }), NADA)).toBe("falta CSS (ritmo umbral de nado)");
   });
 
   it("si es la SESIÓN la que no trae datos, el motivo es de la sesión y no del atleta", () => {
     const todo = { ftpWatts: 250, thresholdHr: 170, maxHr: 190, thresholdPaceSPerKm: 270, cssSwimSPer100m: 90 };
     expect(motivoSinTss(sesion({ sportType: "Ride" }), todo)).toBe("la sesión no trae pulso ni potencia");
     expect(motivoSinTss(sesion({ sportType: "Run" }), todo)).toBe("la sesión no trae pulso ni distancia");
-    expect(motivoSinTss(sesion({ sportType: "WeightTraining" }), todo)).toBe("la sesión no trae pulso");
+    expect(motivoSinTss(sesion({ sportType: "Workout" }), todo)).toBe("la sesión no trae pulso");
     expect(motivoSinTss(sesion({ movingTimeS: null, averageHeartrate: 130 }), todo)).toBe("la sesión no trae duración");
   });
 

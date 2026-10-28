@@ -111,7 +111,7 @@ describe("sTSS — la natación con IF³ (decisión del 20-oct-2026, la de Train
 
   it("una hora de nado a 1:52,5/100 m con CSS 1:30 (IF 0,8) son 51,2 sTSS, no 64", () => {
     const r = computeTSS(nado, UMBRALES);
-    expect(r).toEqual({ tss: 51.2, ifFactor: 0.8, basis: "pace" });
+    expect(r).toEqual({ tss: 51.2, ifFactor: 0.8, basis: "pace", fuente: "agregados" });
   });
 
   it("al CSS (IF 1) da lo mismo que antes: 100 por hora", () => {

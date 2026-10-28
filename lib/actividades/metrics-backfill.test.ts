@@ -50,6 +50,11 @@ function clienteFalso(opts: {
   fisio?: Record<string, unknown>;
   fotos?: Array<Record<string, unknown>>;
   historialError?: { code: string; message: string };
+  /** Filas de `intervals_activity_details` (los streams) y su fallo. */
+  detalles?: Array<Record<string, unknown>>;
+  detallesError?: { code: string; message: string };
+  /** El UPDATE con las columnas de la carga falla como sin la migración. */
+  sinColumnasDeCarga?: boolean;
   /** Filas de `trainingpeaks_mmp` (la NP de los .FIT) y su fallo. */
   mmp?: Array<Record<string, unknown>>;
   mmpError?: { code: string; message: string };
@@ -84,9 +89,15 @@ function clienteFalso(opts: {
         Promise.resolve({ data: tabla === "athlete_physiology" ? (opts.fisio ?? FISIO) : null, error: null }),
       then(ok?: (v: unknown) => unknown, ko?: (e: unknown) => unknown) {
         if (valores) {
+          if (opts.sinColumnasDeCarga && "eco" in valores) {
+            return Promise.resolve({ data: null, error: { code: "PGRST204", message: "no eco column" } }).then(ok, ko);
+          }
           escrituras.push({ tabla, id, valores });
           const data = opts.rlsBloquea ? [] : [{ id }];
           return Promise.resolve({ data, error: null }).then(ok, ko);
+        }
+        if (tabla === "intervals_activity_details") {
+          return Promise.resolve(opts.detallesError ? { data: null, error: opts.detallesError } : { data: opts.detalles ?? [], error: null }).then(ok, ko);
         }
         if (tabla === "trainingpeaks_mmp") {
           return Promise.resolve(opts.mmpError ? { data: null, error: opts.mmpError } : { data: opts.mmp ?? [], error: null }).then(ok, ko);
@@ -209,7 +220,12 @@ describe("backfillTssForAthlete — en qué fila se guarda el TSS", () => {
     });
     const r = await backfillTssForAthlete(supabase, ATLETA);
     expect(r).toEqual({ updated: 0, skipped: 1, unscored: 1, blocked: 0 });
-    expect(escrituras).toHaveLength(0);
+    // Se escribe el VACÍO y su porqué en la viva, no un TSS con el pulso de TP.
+    expect(escrituras).toHaveLength(1);
+    expect(escrituras[0]).toMatchObject({
+      tabla: "intervals_activities",
+      valores: { tss: null, if_factor: null, eco: null, carga_base: null, carga_motivo: "la sesión no trae pulso ni distancia" },
+    });
   });
 
   it("…y es el mismo TSS que sin la fila de TrainingPeaks", async () => {
@@ -411,5 +427,56 @@ describe("backfillTssForAthlete — cada actividad con los umbrales de SU día (
     expect(r).toEqual({ updated: 0, skipped: 0, unscored: 0, blocked: 0 });
     expect(escrituras).toHaveLength(0);
     expect(error).toHaveBeenCalled();
+  });
+});
+
+describe("backfillTssForAthlete — la carga NUESTRA entera: streams, ECO, base y motivo (28-oct-2026)", () => {
+  /** Una bici de 1 h con FTP 250: streams a 200 W constantes (IF 0,8) o su NP del agregado. */
+  const bici = (over: Record<string, unknown> = {}) =>
+    viva({ id: "i300", type: "Ride", moving_time_s: 3600, distance_m: 30000, average_heartrate: null, weighted_average_watts: 225, average_watts: 210, ...over });
+  const fisio = { ...FISIO, ftp_watts: 250 };
+  const streams = (w: number, n = 3600) => ({ bucket_s: 1, sampled_at_s: Array.from({ length: n }, (_, i) => i), watts: Array(n).fill(w) });
+
+  it("con streams, el TSS y el ECO salen de la serie, no del agregado", async () => {
+    const { supabase, escrituras } = clienteFalso({ vivas: [bici()], fisio, detalles: [{ activity_id: "i300", streams: streams(200) }] });
+    const r = await backfillTssForAthlete(supabase, ATLETA, { forceAll: true });
+    expect(r.updated).toBe(1);
+    // 1 h a IF 0,8 → 64 TSS; 0,8 de la FTP es Z3 en bici (0,78-0,98): 60 min × 3 × 0,5 = 90 ECO.
+    expect(escrituras[0].valores).toMatchObject({ tss: 64, if_factor: 0.8, eco: 90, carga_base: "power·streams", carga_motivo: null });
+  });
+
+  it("sin streams, la NP del agregado (POTENCIA_SIN_STREAMS)", async () => {
+    const { supabase, escrituras } = clienteFalso({ vivas: [bici()], fisio });
+    await backfillTssForAthlete(supabase, ATLETA, { forceAll: true });
+    // 225/250 = 0,9 → 81 TSS; Z3 → 90 ECO.
+    expect(escrituras[0].valores).toMatchObject({ tss: 81, if_factor: 0.9, eco: 90, carga_base: "power·agregados" });
+  });
+
+  it("la carga de intervals.icu NO entra nunca: sin umbrales, TSS vacío y el motivo", async () => {
+    const { supabase, escrituras } = clienteFalso({ vivas: [bici({ training_load: 99 })], fisio: { ...FISIO, threshold_hr: null } });
+    const r = await backfillTssForAthlete(supabase, ATLETA, { forceAll: true });
+    expect(r).toMatchObject({ updated: 0, unscored: 1 });
+    expect(escrituras[0].valores).toEqual({ tss: null, if_factor: null, eco: null, carga_base: null, carga_motivo: "falta FTP" });
+  });
+
+  it("la fuerza no suma: TSS y ECO vacíos con su motivo, aunque traiga pulso", async () => {
+    const { supabase, escrituras } = clienteFalso({ vivas: [viva({ id: "i301", type: "WeightTraining", distance_m: null })] });
+    await backfillTssForAthlete(supabase, ATLETA, { forceAll: true });
+    expect(escrituras[0].valores).toMatchObject({ tss: null, eco: null, carga_motivo: "la fuerza no suma TSS" });
+  });
+
+  it("sin las columnas de la carga (migración sin aplicar), guarda TSS e IF como antes", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { supabase, escrituras } = clienteFalso({ vivas: [bici()], fisio, sinColumnasDeCarga: true });
+    const r = await backfillTssForAthlete(supabase, ATLETA, { forceAll: true });
+    expect(r.updated).toBe(1);
+    expect(escrituras[0].valores).toEqual({ tss: 81, if_factor: 0.9 });
+  });
+
+  it("si los streams no se pueden leer, NO recalcula (el agregado pisaría el de la serie)", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const { supabase, escrituras } = clienteFalso({ vivas: [bici()], fisio, detallesError: { code: "57014", message: "timeout" } });
+    expect(await backfillTssForAthlete(supabase, ATLETA, { forceAll: true })).toEqual({ updated: 0, skipped: 0, unscored: 0, blocked: 0 });
+    expect(escrituras).toHaveLength(0);
   });
 });

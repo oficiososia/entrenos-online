@@ -32,7 +32,6 @@ import {
   TOLERANCIA_DURACION,
   TOLERANCIA_DURACION_TP_S,
   TP_RELLENA_MEDIDO,
-  TSS_RESPALDO_CARGA_INTERVALS,
   TSS_RESPALDO_TP,
   type CampoFusionable,
   type Fuente,
@@ -86,10 +85,6 @@ export interface FilaIntervals {
   trainer?: boolean | null;
   commute?: boolean | null;
   device_name?: string | null;
-  /** Su carga (`icu_training_load`): un TSS calculado por ELLOS. */
-  training_load?: number | null;
-  /** Su intensidad (`icu_intensity`), en tanto por cien. */
-  intensity?: number | string | null;
   /** NUESTRO TSS cuando esta fila es la representante (columna nueva). */
   tss?: number | string | null;
   if_factor?: number | string | null;
@@ -212,14 +207,12 @@ export interface Actividad {
   tss: number | null;
   if_factor: number | null;
   /**
-   * `propio` = el NUESTRO, guardado en la fila representante; `intervals` = no
-   * hay propio y se tomó la carga de intervals.icu (`TSS_RESPALDO_CARGA_INTERVALS`);
+   * `propio` = el NUESTRO, guardado en la fila representante;
    * `trainingpeaks` = no hay propio y se tomó el que calculó TrainingPeaks
-   * (`TSS_RESPALDO_TP`, apagado hoy).
+   * (`TSS_RESPALDO_TP`, apagado hoy). La carga de intervals.icu NUNCA
+   * (28-oct-2026, decisión del dueño): sin TSS nuestro, `null`.
    */
-  tss_procedencia: "propio" | "intervals" | "trainingpeaks" | null;
-  /** La carga de intervals.icu, tal cual (para contrastar con la nuestra). */
-  carga_intervals: number | null;
+  tss_procedencia: "propio" | "trainingpeaks" | null;
 
   matched_assignment_id: string | null;
   manual_pair: boolean;
@@ -497,8 +490,9 @@ export function fusionar(
     detalle = d as unknown as DetalleActividad;
   }
 
-  // El TSS: el NUESTRO, de la representante (o de la otra si allí falta); si
-  // no hay, la carga de intervals.icu. El de TrainingPeaks (`tss_tp`) no entra
+  // El TSS: el NUESTRO, de la representante (o de la otra si allí falta). La
+  // carga de intervals.icu no entra nunca (28-oct-2026: «no nos fiamos de
+  // intervals en los cálculos»). El de TrainingPeaks (`tss_tp`) no entra
   // salvo que `TSS_RESPALDO_TP` lo permita. `tp.tss` es NUESTRO (lo calcula el
   // recálculo de TSS con los umbrales del atleta, sobre lo único que trae
   // TrainingPeaks), y solo lo escribe cuando la fila va sola.
@@ -515,11 +509,6 @@ export function fusionar(
     tss = tssT;
     ifFactor = num(tp?.if_factor);
     tssProcedencia = "propio";
-  } else if (TSS_RESPALDO_CARGA_INTERVALS && i && (num(i.training_load) ?? 0) > 0) {
-    tss = num(i.training_load);
-    const intensidad = num(i.intensity);
-    ifFactor = intensidad != null ? Math.round(intensidad * 10) / 1000 : null;
-    tssProcedencia = "intervals";
   } else if (TSS_RESPALDO_TP && (num(tp?.tss_tp) ?? 0) > 0) {
     tss = num(tp?.tss_tp);
     ifFactor = num(tp?.if_tp);
@@ -583,7 +572,6 @@ export function fusionar(
     tss,
     if_factor: ifFactor,
     tss_procedencia: tssProcedencia,
-    carga_intervals: num(i?.training_load),
 
     matched_assignment_id: conAsignacion?.matched_assignment_id ?? null,
     manual_pair: conAsignacion?.manual_pair === true,
@@ -610,8 +598,8 @@ export function resolverActividades(
 /**
  * La entrada del TSS (`computeTSS`) desde la actividad YA fundida. Una sesión
  * que solo existe en TrainingPeaks entra con lo que trae: deporte, tiempo,
- * distancia, pulso medio y potencia media (sin normalizada); sin carga de
- * intervals.icu porque esa fuente no está en el grupo.
+ * distancia, pulso medio y potencia media (sin normalizada). Ninguna carga
+ * de un proveedor: el TSS es siempre el nuestro (`computeTSS`).
  */
 export function entradaTss(a: Actividad): ActivityForTss {
   return {
@@ -621,7 +609,6 @@ export function entradaTss(a: Actividad): ActivityForTss {
     averageHeartrate: a.average_heartrate,
     weightedAverageWatts: a.weighted_average_watts,
     averageWatts: a.average_watts,
-    cargaIntervals: a.carga_intervals,
   };
 }
 

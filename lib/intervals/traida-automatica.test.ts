@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   actividadesDelWebhook,
+  cargasParaGuardar,
   detalleSinSesion,
   filasParaGuardar,
   idsConPicos,
@@ -44,6 +45,8 @@ function clienteRpc(opts: {
   turnoLibre?: boolean;
   resolver?: Record<string, string>;
   guardarFallaPara?: string;
+  /** Lo que devuelve `icu_traida_contexto_carga` (sin esto, la RPC «no existe»). */
+  contexto?: Record<string, unknown>;
 } = {}) {
   const llamadas: Llamada[] = [];
   const rpc = async (fn: string, args: Record<string, unknown>) => {
@@ -56,6 +59,11 @@ function clienteRpc(opts: {
         return { data: opts.atletas ?? [], error: null };
       case "icu_traida_resolver":
         return { data: opts.resolver?.[String(args.p_icu_athlete_id)] ?? null, error: null };
+      case "icu_traida_contexto_carga":
+        if (!opts.contexto) return { data: null, error: { message: `rpc desconocida ${fn}` } };
+        return { data: opts.contexto, error: null };
+      case "icu_traida_carga":
+        return { data: (args.p_cargas as unknown[]).length, error: null };
       case "icu_traida_guardar":
         if (args.p_athlete_id === opts.guardarFallaPara) return { data: null, error: { message: "caída" } };
         return { data: (args.p_filas as unknown[]).length, error: null };
@@ -135,7 +143,7 @@ describe("traerDelAtletaSinSesion", () => {
       hoy: HOY,
       fetchImpl: api({ i9: [raw("i1"), raw("i2", { source: "STRAVA" })] }),
     });
-    expect(r).toEqual({ athleteId: "a1", ok: true, recibidas: 2, deStrava: 1, guardadas: 1, ids: ["i1"], conDetalle: 0 });
+    expect(r).toEqual({ athleteId: "a1", ok: true, recibidas: 2, deStrava: 1, guardadas: 1, ids: ["i1"], conDetalle: 0, conCarga: 0 });
     const g = llamadas.find((l) => l.fn === "icu_traida_guardar")!;
     expect(g.args.p_athlete_id).toBe("a1");
     expect((g.args.p_filas as Array<{ id: string }>).map((f) => f.id)).toEqual(["i1"]);
@@ -324,5 +332,42 @@ describe("detalleSinSesion (los streams de carreras y bicis, para los picos)", (
     expect(
       idsConPicos([traida("a", "Run", "2026-10-20"), traida("b", "Swim", "2026-10-26"), traida("c", "VirtualRide", "2026-10-25")]),
     ).toEqual(["c", "a"]);
+  });
+});
+
+describe("la carga NUESTRA sin sesión (28-oct-2026)", () => {
+  // Gonzalo, 26-oct: 46' de carrera a 4:40/km; su umbral 3:08/km desde el 21-oct.
+  const carrera = raw("i201822434", { start_date_local: "2026-10-26T10:44:41", moving_time: 2751, distance: 9805, average_heartrate: 126, icu_training_load: 10 });
+  const contexto = {
+    actuales: { ftp_watts: 351, threshold_hr: 171, max_hr: 188, threshold_pace_s_per_km: 188, css_swim_s_per_100m: 69 },
+    fotos: [
+      { valid_from: "1900-01-01", ftp_watts: null, threshold_hr: 171, max_hr: 188, threshold_pace_s_per_km: null, css_swim_s_per_100m: null },
+      { valid_from: "2026-10-21", ftp_watts: 351, threshold_hr: 171, max_hr: 188, threshold_pace_s_per_km: 188, css_swim_s_per_100m: 69 },
+    ],
+    temporadas: [],
+    streams: {},
+  };
+
+  it("cargasParaGuardar: el rTSS con el umbral de SU día, nunca su carga (10)", () => {
+    const [c] = cargasParaGuardar([deActividadIcu(carrera, "a1")!], contexto);
+    // 2751 s a 280,6 s/km con umbral 188 → IF 0,670 → rTSS 34,3; Z1 → 45,9 min × 1 = 46 ECO.
+    expect(c).toEqual({ id: "i201822434", tss: 34.3, if_factor: 0.67, eco: 46, carga_base: "pace·agregados", carga_motivo: null });
+  });
+
+  it("antes de la foto del 21-oct no había ritmo umbral: por pulso", () => {
+    const vieja = raw("i1", { start_date_local: "2026-10-19T10:00:00", moving_time: 2418, distance: 8813, average_heartrate: 126 });
+    const [c] = cargasParaGuardar([deActividadIcu(vieja, "a1")!], contexto);
+    expect(c.carga_base).toBe("hr·agregados");
+  });
+
+  it("la traída la guarda por la RPC, después del detalle", async () => {
+    const { supabase, llamadas } = clienteRpc({ contexto });
+    const r = await traerDelAtletaSinSesion({
+      supabase, secreto: SECRETO, athleteId: "a1", icuAthleteId: "i9", credential: CLAVE, hoy: HOY,
+      fetchImpl: api({ i9: [carrera] }), conDetalle: false,
+    });
+    expect(r).toMatchObject({ ok: true, conCarga: 1 });
+    const g = llamadas.find((l) => l.fn === "icu_traida_carga")!;
+    expect(g.args).toMatchObject({ p_athlete_id: "a1", p_cargas: [expect.objectContaining({ id: "i201822434", tss: 34.3 })] });
   });
 });

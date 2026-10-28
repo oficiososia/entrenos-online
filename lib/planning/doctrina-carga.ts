@@ -188,3 +188,112 @@ export function tssDeIntensidad(
 ): number {
   return ((segundos * ifFactor ** exponenteDelIf(disciplina)) / 3600) * 100;
 }
+
+/* -------------------------------------------------------------------------- */
+/* La carga ECO (Cejuela & Esteve-Lanao 2011)                                 */
+/* -------------------------------------------------------------------------- */
+
+/** Factor de disciplina del modelo ECO (Cejuela & Esteve-Lanao 2011). DATO CITADO. */
+export const ECO_DISCIPLINE_FACTOR: Readonly<Record<string, number>> = {
+  carrera: 1.0,
+  natacion: 0.75,
+  ciclismo: 0.5,
+  gimnasio: 1.0,
+}
+
+/**
+ * Puntos ECO por minuto en cada zona — LA TABLA PUBLICADA de Cejuela-Anta &
+ * Esteve-Lanao (2011), Tabla 2 («Zones and Zone Scores leading to rough
+ * Objective Load Equivalents», leída en el PDF original; ver
+ * `docs/investigacion/zonas-cejuela.md` §2): Z1..Z8 = 1, 2, 3, 4, 6, 9, 15, 50.
+ * Decisión del entrenador, 21-oct-2026.
+ *
+ * Es la ÚNICA tabla de pesos por zona del proyecto (no hay ninguna en BD:
+ * `zone_definitions` guarda los % de cada zona, y `methodology_zone_templates`
+ * el reparto de la distribución, no el peso de la carga). La usan el ECO de
+ * cada sesión y de la semana (`lib/planning/eco-load.ts`) y el ECO planificado
+ * de la Foto, del copiloto y del MCP (`plannedEcoFromZonePct`), y desde el
+ * 28-oct-2026 el ECO de lo HECHO (`computeEco`, lib/actividades/eco-de-actividad.ts).
+ *
+ * HISTORIA. Hasta el 21-oct-2026 aquí había una escala inventada (1, 2, 4, 8,
+ * 12, 20, 30, 45) porque el repo creía que la tabla no se publicaba. Sí se
+ * publica. Coinciden en Z1-Z2; la vieja duplicaba el peso de Z3-Z6 y dejaba
+ * corta la Z8 (45 frente a 50). Medido sobre las plantillas de reparto de las
+ * metodologías: el ECO por minuto baja entre un 6 % y un 43 % según la mezcla
+ * (Cejuela: −15 % en base, −30 % en pico).
+ *
+ * Y LA ZONA TITULAR POR DOSIS PONDERADA. El entrenador la dejó (13-ago) a la
+ * espera de esta tabla; no está cableada (la titular sigue siendo la de mayor
+ * intensidad, `inferTargetZone`). Con los pesos publicados el diente de sierra
+ * de las celdas mixtas sigue sin resolverse: pide `peso(Z7)/peso(Z6) < 1,20` y
+ * aquí es 15/9 = 1,67.
+ *
+ * El RECARGO DE TRANSICIÓN del modelo (segundo segmento de un brick: +0,10 en
+ * bici y +0,15 en carrera, misma fuente, Tabla 3) está confirmado pero no se
+ * aplica: hoy un brick pesa lo que sus mitades (`TRANSITION_COST = 0`,
+ * `lib/workouts/brick-split.ts`).
+ */
+export const ECO_ZONE_VALUE: Readonly<Record<string, number>> = {
+  Z1: 1,
+  Z2: 2,
+  Z3: 3,
+  Z4: 4,
+  Z5: 6,
+  Z6: 9,
+  Z7: 15,
+  Z8: 50,
+}
+
+/* -------------------------------------------------------------------------- */
+/* La carga de lo HECHO: TSS y ECO de una actividad                           */
+/* -------------------------------------------------------------------------- */
+//
+// Decisión del dueño, 28-oct-2026 (literal): «los TSS los tenemos que calcular
+// nosotros de todo, igual que los ECOs; no nos fiamos de intervals en los
+// cálculos». El TSS lo calcula `computeTSS` (lib/actividades/metrics.ts) y el
+// ECO `computeEco` (lib/actividades/eco-de-actividad.ts), para toda fuente.
+// Los parámetros, aquí.
+
+/**
+ * Sin streams, ¿con qué potencia se calcula el TSS de una bici: la NORMALIZADA
+ * del agregado (`weighted_average_watts`) o la MEDIA (`average_watts`)?
+ *
+ * «normalizada». MEDIDO el 28-oct-2026 sobre las 12 bicis de intervals.icu con
+ * streams y NP del agregado: nuestra NP calculada de la serie de vatios
+ * (`serieDeIntensidad`, 30 s y 4.ª potencia) coincide con la del agregado a
+ * ±1 W en las 12. Es la misma fórmula sobre el mismo fichero, no un modelo de
+ * carga suyo; la media, en cambio, deja la bici un ~20 % corta (VI ≈ 1,1,
+ * medido el 20-oct en lo importado de TrainingPeaks). Con streams, manda
+ * siempre la nuestra. Configurable: «media» para no usar nada derivado.
+ */
+export const POTENCIA_SIN_STREAMS: "normalizada" | "media" = "normalizada";
+
+/**
+ * ¿Suma TSS (y ECO) una sesión de FUERZA hecha (`WeightTraining`, `Crossfit`)?
+ * No: la doctrina del repo es que el gimnasio no suma TSS
+ * (lib/periodization/mapa-temporada/tipos.ts: «El gimnasio lleva su fase de
+ * fuerza y no suma TSS»; `cargaDiaria` ya los dejaba fuera del PMC). Hasta el
+ * 28-oct se les calculaba un hrTSS que nadie contaba. Sin zonas de fuerza
+ * tampoco hay ECO.
+ */
+export const LA_FUERZA_SUMA_TSS = false;
+
+/**
+ * El tiempo POR DEBAJO de la Z1 (menos del 60 % del umbral: rueda libre,
+ * bajadas, el trote de vuelta) ¿cuenta en el ECO como Z1 o no cuenta?
+ *
+ * «Z1». Es tiempo en movimiento del entreno, y en Cejuela la Z1 es el grueso
+ * del volumen fácil, sin suelo (lib/zones.ts, `NOMBRE_DE_LA_ZONA`). Sin
+ * decisión del entrenador todavía: PENDIENTE DE VALIDAR con él.
+ */
+export const ECO_BAJO_Z1: "Z1" | "nada" = "Z1";
+
+/**
+ * EL ECO POR PULSO: no hay en el repo una tabla de zonas de Cejuela en
+ * pulso (las de `ZONAS_POR_DEPORTE` son fracción de la VELOCIDAD o de la FTP).
+ * Provisionalmente, la fracción FC / FC umbral se lee con las bandas del
+ * deporte —la misma equivalencia que ya hace el hrTSS (IF = FC / FC umbral)—.
+ * Solo se usa cuando no hay potencia (bici) ni ritmo (carrera, nado).
+ * PENDIENTE DE DECISIÓN DEL ENTRENADOR: si da sus zonas de pulso, van aquí.
+ */
+export const ECO_POR_PULSO_CON_LAS_BANDAS_DEL_DEPORTE = true;

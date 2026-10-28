@@ -20,10 +20,11 @@ import "server-only";
  *    "STRAVA"`, `esDeStrava`): su API no los da enteros (devuelve un
  *    esqueleto) y son datos de Strava por otra puerta: Strava se retiró del
  *    producto el 24-oct-2026 por su licencia.
- *  · **La carga**: al terminar se recalcula el TSS de la ventana sobre las
- *    actividades YA fundidas (`backfillTssForAthlete`); donde no haya TSS
- *    nuestro, la fusión toma `icu_training_load` (`TSS_RESPALDO_CARGA_INTERVALS`,
- *    reglas.ts). Ninguna regla nueva de carga aquí.
+ *  · **La carga**: al terminar —después del detalle, para que entren los
+ *    streams recién traídos— se recalcula la carga NUESTRA de la ventana (TSS,
+ *    ECO y, si no hay TSS, su motivo) sobre las actividades YA fundidas
+ *    (`backfillTssForAthlete`). Nunca la carga de intervals.icu
+ *    (`icu_training_load`, 28-oct-2026). Ninguna regla nueva de carga aquí.
  *
  *  · **El detalle**: de las más recientes que aún no lo tienen, sus streams y
  *    vueltas (`detalle.ts`, dos llamadas por actividad, `DETALLE_POR_TRAIDA`
@@ -159,8 +160,8 @@ export async function traerActividadesDelAtleta(
     try {
       tssRecalculado = (await recalcular(ventana.oldest)).updated;
     } catch (e) {
-      // Lo traído ya está guardado y cuenta (con la carga de intervals.icu): el
-      // recálculo se puede repetir con «Recalcular TSS».
+      // Lo traído ya está guardado, pero sin carga nuestra hasta recalcular:
+      // el recálculo se puede repetir con «Recalcular TSS».
       console.error("[icu.traer] recálculo del TSS", e);
     }
   }

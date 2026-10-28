@@ -184,14 +184,11 @@ export const CAMPOS_MEDIDOS: readonly CampoFusionable[] = [
   "laps",
 ];
 
-/**
- * Si la actividad no tiene TSS NUESTRO guardado (sin umbrales, sin recalcular
- * todavía, o sin la migración que da columna `tss` a intervals.icu), ¿se toma
- * la carga que calcula intervals.icu (`icu_training_load`)? Sí: es un TSS
- * calculado con los umbrales del atleta sobre el fichero del reloj, y sin él
- * una actividad que solo llega por intervals.icu no contaría en el PMC.
- */
-export const TSS_RESPALDO_CARGA_INTERVALS = true;
+// La carga que calcula intervals.icu (`icu_training_load`) NO es respaldo de
+// nada: hasta el 28-oct-2026 lo era (`TSS_RESPALDO_CARGA_INTERVALS`), y el
+// dueño lo retiró — «los TSS los tenemos que calcular nosotros de todo, igual
+// que los ECOs; no nos fiamos de intervals en los cálculos». Sin TSS nuestro,
+// la actividad no tiene TSS (y su motivo va en `carga_motivo`).
 
 /**
  * Si la actividad no tiene TSS NUESTRO, ¿se toma el TSS que calculó
@@ -199,7 +196,6 @@ export const TSS_RESPALDO_CARGA_INTERVALS = true;
  * no son los de hoy) y metería en el CTL una carga que la app no puede
  * explicar ni recalcular. Una sesión de TrainingPeaks cuenta en el PMC con el
  * TSS que calcula la app con los umbrales del atleta (`computeTSS`), o no
- * cuenta. Si algún día cambia, es esta línea (y entonces `tss_tp` entra
- * detrás de la carga de intervals.icu).
+ * cuenta. Si algún día cambia, es esta línea.
  */
 export const TSS_RESPALDO_TP = false;

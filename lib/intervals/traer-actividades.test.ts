@@ -164,16 +164,18 @@ describe("traer → guardar → contar UNA vez", () => {
 
     const nado = acts.find((a) => a.start_date_local.startsWith("2026-10-20"))!;
     expect(nado.fuentes).toEqual(["intervals"]);
-    expect(nado.tss).toBe(55);
-    expect(nado.tss_procedencia).toBe("intervals");
+    // Sin recalcular, sin TSS: la carga de intervals.icu (55) no entra (28-oct-2026).
+    expect(nado.tss).toBeNull();
+    expect(nado.tss_procedencia).toBeNull();
 
     const carrera = acts.find((a) => a.start_date_local.startsWith("2026-10-14"))!;
     expect(carrera.fuentes).toEqual(["intervals", "trainingpeaks"]);
 
     const carga = cargaDiaria(acts, []);
     const total = [...carga.values()].reduce((s, d) => s + Object.values(d).reduce((x, y) => x + (y ?? 0), 0), 0);
-    // 100 + 55 + la carrera UNA vez: 48 de intervals.icu (el de TrainingPeaks no entra con fuente viva).
-    expect(total).toBe(100 + 55 + 48);
+    // Sin recalcular nada cuenta: ni la carga de intervals.icu (100, 55, 48) ni,
+    // con fuente viva, el TSS de la fila de TrainingPeaks. La carrera, UNA vez.
+    expect(total).toBe(0);
   });
 
   it("volver a traer la misma ventana ACTUALIZA, no duplica", async () => {

@@ -19,10 +19,14 @@ import "server-only";
  * (`leerActividades`) para contar. Dos diferencias, las dos por no tener
  * sesión:
  *
- *  · **La carga cuenta en el acto con la de intervals.icu** (`icu_training_load`,
- *    `TSS_RESPALDO_CARGA_INTERVALS`): el recálculo con NUESTROS umbrales
- *    (`backfillTssForAthlete`) lee umbrales por la RLS y aquí no se puede. Se
- *    hace al pulsar «Traer actividades» o «Recalcular TSS».
+ *  · **La carga, la NUESTRA, en el acto** (28-oct-2026): TSS y ECO con los
+ *    umbrales del atleta de cada día y la misma función que el botón
+ *    (`cargaDeActividad`, lib/actividades/eco-de-actividad.ts), con los
+ *    streams guardados si los hay (`cargaSinSesion`). Los umbrales y los
+ *    streams se leen, y la carga se guarda, por dos RPC con el secreto
+ *    (`icu_traida_contexto_carga`, `icu_traida_carga`, migración
+ *    20261028140000). Nunca la carga de intervals.icu. Sin la migración, la
+ *    actividad se queda sin TSS hasta «Traer actividades» o «Recalcular TSS».
  *  · **El detalle, solo de carreras y bicis** (26-oct): sus streams y vueltas
  *    (`pedirDetalleIcu`, dos llamadas a su API por actividad, como mucho
  *    `DETALLE_SIN_SESION_POR_ATLETA` por pasada y solo de las que aún no los
@@ -48,6 +52,15 @@ import type { IcuCredential } from "@/lib/intervals/auth";
 import { icuGet } from "@/lib/intervals/http";
 import { pedirDetalleIcu, picoDeVatios } from "@/lib/intervals/detalle";
 import { sportToDiscipline } from "@/lib/actividades/discipline";
+import { cargaDeActividad } from "@/lib/actividades/eco-de-actividad";
+import type { PhysiologyThresholds } from "@/lib/actividades/metrics";
+import {
+  conLaTemporada,
+  umbralesVigentes,
+  type FotoDeUmbrales,
+  type UmbralesDeUnaTemporada,
+} from "@/lib/actividades/metrics-sql";
+import type { StreamsCompactos } from "@/lib/actividades/streams";
 import { emparejarPendientes, puertoSinSesion } from "@/lib/intervals/emparejado-automatico";
 import { esDeStrava, ventanaDeDias } from "@/lib/intervals/traer-actividades";
 
@@ -125,6 +138,96 @@ export async function detalleSinSesion(input: {
   }
 }
 
+/** Lo que devuelve `icu_traida_contexto_carga`: umbrales, fotos, temporadas y streams. */
+export interface ContextoDeCarga {
+  actuales: Record<string, unknown> | null;
+  fotos: Array<Record<string, unknown>>;
+  temporadas: Array<Record<string, unknown>>;
+  streams: Record<string, StreamsCompactos | null>;
+}
+
+const n = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
+const umbralesDe = (f: Record<string, unknown> | null | undefined): PhysiologyThresholds => ({
+  ftpWatts: n(f?.ftp_watts),
+  thresholdHr: n(f?.threshold_hr),
+  maxHr: n(f?.max_hr),
+  thresholdPaceSPerKm: n(f?.threshold_pace_s_per_km),
+  cssSwimSPer100m: n(f?.css_swim_s_per_100m),
+});
+
+/**
+ * La carga NUESTRA de lo traído (TSS, IF, ECO, base y motivo), con los
+ * umbrales del día de cada actividad —la misma regla que `getUmbralesPorFecha`:
+ * la foto vigente y, encima, la temporada que lo cubra— y sus streams. Pura.
+ */
+export function cargasParaGuardar(
+  traidas: readonly IcuActividadTraida[],
+  ctx: ContextoDeCarga,
+): Array<{ id: string; tss: number | null; if_factor: number | null; eco: number | null; carga_base: string | null; carga_motivo: string | null }> {
+  const actuales = umbralesDe(ctx.actuales);
+  const fotos: FotoDeUmbrales[] = (ctx.fotos ?? []).map((f) => ({ validFrom: String(f.valid_from).slice(0, 10), ...umbralesDe(f) }));
+  const temporadas: UmbralesDeUnaTemporada[] = (ctx.temporadas ?? []).map((t) => ({
+    desde: String(t.desde).slice(0, 10),
+    hasta: String(t.hasta).slice(0, 10),
+    ...umbralesDe(t),
+  }));
+  return traidas.map(({ fila }) => {
+    const dia = fila.start_date_local.slice(0, 10);
+    const c = cargaDeActividad(
+      {
+        sportType: fila.type,
+        movingTimeS: fila.moving_time_s,
+        distanceM: fila.distance_m,
+        averageHeartrate: fila.average_heartrate,
+        weightedAverageWatts: fila.weighted_average_watts,
+        averageWatts: fila.average_watts,
+      },
+      conLaTemporada(umbralesVigentes(fotos, dia, actuales), temporadas, dia),
+      ctx.streams?.[fila.id] ?? null,
+    );
+    return { id: fila.id, tss: c.tss, if_factor: c.ifFactor, eco: c.eco, carga_base: c.etiquetaBase, carga_motivo: c.motivo };
+  });
+}
+
+/**
+ * Calcula y guarda la carga NUESTRA de lo traído de un atleta por las RPC con
+ * secreto. Devuelve a cuántas se les guardó. Nunca lanza; sin la migración,
+ * no guarda nada (y no es un error).
+ */
+export async function cargaSinSesion(input: {
+  supabase: ClienteSinSesion;
+  secreto: string;
+  athleteId: string;
+  traidas: readonly IcuActividadTraida[];
+}): Promise<number> {
+  if (input.traidas.length === 0) return 0;
+  try {
+    const ctx = await input.supabase.rpc("icu_traida_contexto_carga", {
+      p_secret: input.secreto,
+      p_athlete_id: input.athleteId,
+      p_ids: input.traidas.map((t) => t.fila.id),
+    });
+    if (ctx.error) {
+      if (!faltaFuncion(ctx.error, "icu_traida_contexto_carga")) console.error("[icu.traida] contexto de carga", ctx.error.message);
+      return 0;
+    }
+    const cargas = cargasParaGuardar(input.traidas, ctx.data as unknown as ContextoDeCarga);
+    const g = await input.supabase.rpc("icu_traida_carga", {
+      p_secret: input.secreto,
+      p_athlete_id: input.athleteId,
+      p_cargas: cargas as unknown as Json,
+    });
+    if (g.error) {
+      if (!faltaFuncion(g.error, "icu_traida_carga")) console.error("[icu.traida] carga", g.error.message);
+      return 0;
+    }
+    return typeof g.data === "number" ? g.data : 0;
+  } catch (e) {
+    console.error("[icu.traida] carga", e instanceof Error ? e.message : "error");
+    return 0;
+  }
+}
+
 /** Días hacia atrás del cron: cubre un fin de semana sin traer y una corrección tardía. */
 export const DIAS_DEL_CRON = 7;
 /** Vida del turno del cron, en segundos (más que su `maxDuration`). */
@@ -165,6 +268,8 @@ export type ResultadoDelAtleta =
       ids: string[];
       /** Carreras y bicis a las que se les guardó el detalle (streams) en esta pasada. */
       conDetalle: number;
+      /** Actividades a las que se les guardó la carga NUESTRA (TSS/ECO o su motivo). */
+      conCarga: number;
     }
   | { athleteId: string; ok: false; motivo: string };
 
@@ -226,6 +331,8 @@ export async function traerDelAtletaSinSesion(input: {
             credential: input.credential,
             fetchImpl: input.fetchImpl,
           });
+    // La carga, DESPUÉS del detalle: así entran los streams recién guardados.
+    const conCarga = await cargaSinSesion({ supabase: input.supabase, secreto: input.secreto, athleteId, traidas: propias });
     return {
       athleteId,
       ok: true,
@@ -234,6 +341,7 @@ export async function traerDelAtletaSinSesion(input: {
       guardadas: g.guardadas,
       ids: propias.map((t) => t.fila.id),
       conDetalle,
+      conCarga,
     };
   } catch (e) {
     return { athleteId, ok: false, motivo: e instanceof Error ? e.message : "error desconocido" };

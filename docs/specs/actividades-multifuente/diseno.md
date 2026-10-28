@@ -102,19 +102,23 @@ solo viene en una fuente, se toma de esa. La actividad lleva `procedencia`
 | Zonas (pulso/potencia), vueltas, streams | intervals → strava | Igual: las suyas salen del fichero completo |
 | Mejores esfuerzos, splits, polilínea (mapa) | strava → intervals | Solo Strava los da (intervals no los guarda en la actividad) |
 | Nombre, descripción | strava → intervals | El atleta titula en Strava; intervals.icu lo copia |
-| **TSS** | el NUESTRO (guardado en la fila representante) → la carga de intervals.icu | Ver abajo |
+| **TSS** | el NUESTRO (guardado en la fila representante); nunca la carga de intervals.icu (28-oct-2026) | Ver abajo |
 
 **El TSS.** Sigue siendo NUESTRO: `computeTSS` sobre los campos YA FUNDIDOS
 (si el pulso solo está en intervals.icu, el hrTSS sale igual), y se guarda en
 la fila **representante** (la de Strava si existe; si no, la de intervals.icu,
 columna nueva `tss`). Lo calculan `backfillTssForAthlete` (las dos apps) y la
-traída de intervals.icu. La cadena de `computeTSS` gana un escalón:
-potencia/ritmo → pulso → **carga de intervals.icu** (`icu_training_load`,
-calculada por ellos con los umbrales del atleta desde el fichero) → Relative
-Effort de Strava. Y al leer, si la fila no tiene TSS guardado (p. ej. sin la
-migración), la actividad toma la carga de intervals.icu si existe
-(`TSS_RESPALDO_CARGA_INTERVALS`). Así una actividad que solo llega por
-intervals.icu **cuenta** en el PMC desde el primer día.
+traída de intervals.icu.
+
+**Corregido el 28-oct-2026** (decisión del dueño: «los TSS los tenemos que
+calcular nosotros de todo, igual que los ECOs; no nos fiamos de intervals en
+los cálculos»). Aquí ponía que la cadena de `computeTSS` terminaba en la
+carga de intervals.icu (`icu_training_load`) y que la lectura la tomaba si no
+había TSS guardado (`TSS_RESPALDO_CARGA_INTERVALS`). Ya no: la cadena es
+potencia/ritmo → pulso y nada más; sin TSS nuestro, la actividad no tiene TSS
+y su motivo se guarda (`carga_motivo`). El TSS y el ECO los calcula
+`cargaDeActividad` (lib/actividades/eco-de-actividad.ts) con los streams si
+están, también en la traída sin sesión (migración 20261028140000).
 
 ## 5. Qué fuente manda para IA y análisis (licencia de Strava)
 

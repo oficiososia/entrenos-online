@@ -109,7 +109,7 @@ describe("cruzar — el TSS de las que entran solas, con los umbrales de HOY", (
     );
     expect(r.conTss).toBe(1);
     // (a igualdad de frecuencia, por orden alfabético)
-    expect(r.sinTss).toEqual([{ motivo: "la sesión no trae pulso", n: 1 }, { motivo: "la sesión no trae pulso ni distancia", n: 1 }]);
+    expect(r.sinTss).toEqual([{ motivo: "la fuerza no suma TSS", n: 1 }, { motivo: "la sesión no trae pulso ni distancia", n: 1 }]);
   });
 
   it("un atleta SIN umbrales: nada tiene TSS y el motivo es el umbral que falta (agrupado, el más frecuente primero)", () => {
@@ -161,8 +161,10 @@ describe("cruzar — el TSS de las que entran solas, con los umbrales de HOY", (
         nueva("2026-04-02", "Bike", { duracionH: 1, potenciaMedia: 200, tssTp: 90 }),
         // Otra bici sin TSS de TP: cuenta como con TSS nuestro, pero no entra en la comparación.
         nueva("2026-04-03", "Bike", { duracionH: 1, potenciaMedia: 200 }),
-        // Fuerza con pulso: "otras".
+        // Fuerza con pulso: no suma TSS (doctrina), así que no entra en la comparación.
         nueva("2026-04-04", "Strength", { duracionH: 1, fcMedia: 170, tssTp: 50 }),
+        // Una caminata con pulso: "otras".
+        nueva("2026-04-05", "Walk", { duracionH: 1, fcMedia: 170, tssTp: 50 }),
       ],
       datos([], ftp),
     );

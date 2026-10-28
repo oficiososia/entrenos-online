@@ -6,7 +6,7 @@
  *   · cuántas se FUNDEN con una sesión viva (no cuentan dos veces),
  *   · cuántas ENTRAN SOLAS (su representante será la de TrainingPeaks),
  *   · de las que entran solas, cuántas tendrán TSS con los umbrales de HOY y
- *     cuántas no, y por qué (`motivo-sin-tss.ts`),
+ *     cuántas no, y por qué (`lib/actividades/motivo-sin-tss.ts`),
  *   · por disciplina, la suma de NUESTRO TSS frente al que calculó TrainingPeaks
  *     (solo para mirar: nunca entra en la carga, `TSS_RESPALDO_TP = false`).
  *
@@ -44,7 +44,7 @@ import { sportToDiscipline } from "@/lib/actividades/discipline";
 import { computeTSS, type PhysiologyThresholds } from "@/lib/actividades/metrics";
 import { columnasDeActividad, filaParaLaFusion } from "./actividad-de-fila";
 import type { FilaTp } from "./filas";
-import { motivoSinTss } from "./motivo-sin-tss";
+import { motivoSinTss } from "@/lib/actividades/motivo-sin-tss";
 
 /**
  * Una sesión viva (Strava y/o intervals.icu) reducida a lo ÚNICO que mira

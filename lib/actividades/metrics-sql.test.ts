@@ -264,12 +264,17 @@ describe("la carga lee la ACTIVIDAD de intervals.icu", () => {
     expect(pmc!.global.find((p) => p.date === ayer)!.tss).toBe(100);
   });
 
-  it("una actividad que SOLO llega por intervals.icu cuenta (con su carga)", async () => {
-    const pmc = await getAthletePmcCompleto(
+  it("una actividad que SOLO llega por intervals.icu cuenta con su TSS NUESTRO; sin él, su carga NO cuenta", async () => {
+    const con = await getAthletePmcCompleto(
+      clienteFalso({ actividades: [], intervals: [icu({ tss: 55, training_load: 70 })] }).supabase,
+      ATLETA,
+    );
+    expect(con!.porDisciplina[2].find((p) => p.date === ayer)!.tss).toBe(55);
+    const sin = await getAthletePmcCompleto(
       clienteFalso({ actividades: [], intervals: [icu({ training_load: 55 })] }).supabase,
       ATLETA,
     );
-    expect(pmc!.porDisciplina[2].find((p) => p.date === ayer)!.tss).toBe(55);
+    expect(sin!.porDisciplina[2].find((p) => p.date === ayer)?.tss ?? 0).toBe(0);
   });
 
   it("si falla la lectura de intervals.icu, null: media carga sería un CTL falso", async () => {

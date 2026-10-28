@@ -32,6 +32,10 @@ export function sportToDiscipline(
     case "EMountainBikeRide":
       return "ciclismo";
     case "Swim":
+    // Aguas abiertas también es nado (28-oct-2026): hasta hoy su TSS iba por
+    // pulso como «otro deporte» y no contaba en el PMC de natación. La base
+    // ya lo leía así (`private.disciplina_de_deporte`).
+    case "OpenWaterSwim":
       return "natacion";
     default:
       return null;
@@ -68,6 +72,7 @@ export function sportLabel(sport: string | null | undefined): string {
     EBikeRide: "E-bike",
     EMountainBikeRide: "E-MTB",
     Swim: "Natación",
+    OpenWaterSwim: "Aguas abiertas",
     Walk: "Caminar",
     Hike: "Senderismo",
     WeightTraining: "Fuerza",

@@ -76,9 +76,16 @@ describe("calcularCarga — el TSS de las que van solas", () => {
     if (!r.ok) return;
     expect(r.sinTss).toEqual([
       { motivo: "falta ritmo umbral o FC umbral", n: 2 },
-      { motivo: "la sesión no trae pulso", n: 1 },
+      { motivo: "la fuerza no suma TSS", n: 1 },
     ]);
-    expect(bd.hechas("update", "trainingpeaks_activities")).toHaveLength(0);
+    // Se guarda el vacío con su porqué (28-oct-2026), nunca un TSS.
+    expect(bd.hechas("update", "trainingpeaks_activities")).toHaveLength(3);
+    for (const f of bd.filas("trainingpeaks_activities")) expect(f.tss ?? null).toBeNull();
+    expect(bd.filas("trainingpeaks_activities").map((f) => f.carga_motivo).sort()).toEqual([
+      "falta ritmo umbral o FC umbral",
+      "falta ritmo umbral o FC umbral",
+      "la fuerza no suma TSS",
+    ]);
   });
 
   it("una fundida con la viva NO se escribe: su fila viva queda exactamente como estaba (aunque no tenga TSS)", async () => {
