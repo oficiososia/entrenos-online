@@ -76,7 +76,7 @@ export function TipoDeTransicion({
           </button>
         ) : null}
       </div>
-      <span className="text-[11px] text-muted-foreground">{fijado ? "Lo has decidido tú" : textoDefecto}</span>
+      <span className="text-xs text-muted-foreground">{fijado ? "Lo has decidido tú" : textoDefecto}</span>
     </div>
   );
 }

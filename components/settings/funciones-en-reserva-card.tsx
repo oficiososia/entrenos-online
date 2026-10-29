@@ -50,13 +50,13 @@ export function FuncionesEnReservaCard({ inicial }: FuncionesEnReservaCardProps)
   return (
     <div className="flex flex-col gap-4">
       {inicial.estado === "error" ? (
-        <p className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs leading-snug text-destructive">
+        <p className="text-sm text-destructive">
           No he podido leer tus ajustes, así que las enseño todas como ocultas. Recarga la página
           para volver a intentarlo.
         </p>
       ) : null}
 
-      <ul className="flex flex-col divide-y divide-border rounded-md border border-border">
+      <ul className="flex flex-col divide-y divide-border rounded-[10px] border border-border">
         {FUNCIONES_EN_RESERVA.map((f) => {
           const id = `reserva-${f.clave}`;
           const visible = visibles.includes(f.clave);

@@ -21,7 +21,7 @@
  */
 
 import * as React from "react";
-import { ArrowLeft, Megaphone, Radio, RefreshCw } from "lucide-react";
+import { ArrowLeft, Megaphone, RefreshCw } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -170,11 +170,9 @@ export function MessagesInbox({ initialEntries }: MessagesInboxProps) {
 
   if (unavailable) {
     return (
-      <div className="flex flex-1 items-center justify-center rounded-lg border border-dashed p-8">
-        <p className="max-w-sm text-center text-sm text-muted-foreground">
-          La mensajería estará disponible tras la próxima actualización.
-        </p>
-      </div>
+      <p className="py-8 text-sm text-muted-foreground">
+        La mensajería estará disponible tras la próxima actualización.
+      </p>
     );
   }
 
@@ -190,37 +188,23 @@ export function MessagesInbox({ initialEntries }: MessagesInboxProps) {
           )}
         >
           <div className="flex items-center justify-between gap-2">
-            {/* Los tres estados se distinguen: "conectando" y "caído" no son lo
-                mismo, y colapsarlos hace imposible saber si hay que recargar. */}
-            <span
-              className={cn(
-                "flex items-center gap-1 text-[10px] uppercase tracking-wider",
-                realtimeStatus === "live"
-                  ? "text-emerald-600 dark:text-emerald-500"
-                  : "text-muted-foreground",
-              )}
-              title={
-                realtimeStatus === "live"
-                  ? "Los mensajes nuevos entran solos"
-                  : realtimeStatus === "connecting"
-                    ? "Conectando con el servidor de mensajes…"
-                    : "Sin conexión en vivo: recarga para ver mensajes nuevos"
-              }
-            >
-              <Radio aria-hidden="true" className="size-3" />
+            {/* «En vivo» es lo normal y no se dice; «conectando» y «caído» no
+                son lo mismo, y colapsarlos hace imposible saber si hay que
+                recargar. */}
+            <span className="text-xs text-muted-foreground" role="status">
               {realtimeStatus === "live"
-                ? "En vivo"
+                ? ""
                 : realtimeStatus === "connecting"
                   ? "Conectando…"
-                  : "Sin conexión en vivo"}
+                  : "Sin conexión en vivo: recarga para ver mensajes nuevos"}
             </span>
             <div className="flex items-center gap-1">
               <Button
                 type="button"
                 size="sm"
                 variant="ghost"
+                className="pointer-coarse:min-h-11 pointer-coarse:min-w-11"
                 onClick={() => void reloadInbox()}
-                title="Recargar la bandeja"
                 aria-label="Recargar la bandeja"
               >
                 <RefreshCw aria-hidden="true" />
@@ -229,6 +213,7 @@ export function MessagesInbox({ initialEntries }: MessagesInboxProps) {
                 type="button"
                 size="sm"
                 variant="outline"
+                className="pointer-coarse:min-h-11"
                 onClick={() => setBroadcastOpen(true)}
               >
                 <Megaphone aria-hidden="true" />
@@ -248,43 +233,41 @@ export function MessagesInbox({ initialEntries }: MessagesInboxProps) {
         {/* Conversación */}
         <section
           className={cn(
-            "min-h-0 min-w-0 flex-1 flex-col rounded-lg border",
+            "min-h-0 min-w-0 flex-1 flex-col rounded-[10px] border",
             selectedId ? "flex" : "hidden sm:flex",
           )}
         >
           {!selected ? (
             <div className="flex flex-1 items-center justify-center p-8">
-              <p className="max-w-xs text-center text-sm text-muted-foreground">
-                Elige un atleta para ver vuestra conversación.
-              </p>
+              <p className="text-sm text-muted-foreground">Elige un atleta.</p>
             </div>
           ) : (
             <>
-              <header className="flex items-center gap-2 border-b px-3 py-2">
+              <header className="flex min-h-12 items-center gap-2 border-b px-3 py-2">
                 <Button
                   type="button"
                   size="sm"
                   variant="ghost"
-                  className="sm:hidden"
+                  className="min-h-11 min-w-11 sm:hidden"
                   onClick={() => setSelectedId(null)}
                   aria-label="Volver a la lista"
                 >
                   <ArrowLeft aria-hidden="true" />
                 </Button>
                 <div className="flex min-w-0 flex-col">
-                  <h2 className="truncate text-sm font-semibold">
+                  <h2 className="truncate text-base font-semibold">
                     {selected.athleteName}
                   </h2>
                   {!selected.hasAccount ? (
-                    <span className="text-[10px] text-amber-600 dark:text-amber-500">
-                      Sin cuenta vinculada — leerá los mensajes cuando la tenga
+                    <span className="text-xs text-amber-700 dark:text-amber-400">
+                      Sin cuenta vinculada: lo leerá cuando la tenga
                     </span>
                   ) : null}
                 </div>
               </header>
 
               {loadingChannel ? (
-                <p className="flex-1 p-4 text-[11px] italic text-muted-foreground">
+                <p className="flex-1 p-4 text-xs text-muted-foreground">
                   Cargando conversación…
                 </p>
               ) : (

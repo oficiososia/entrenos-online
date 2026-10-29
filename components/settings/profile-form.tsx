@@ -53,9 +53,6 @@ export function ProfileForm({ initialDisplayName, email }: ProfileFormProps) {
           value={displayName}
           onChange={(event) => setDisplayName(event.target.value)}
         />
-        <p className="text-xs text-muted-foreground">
-          Este es el nombre que verán los atletas y aparece en la barra lateral.
-        </p>
       </div>
 
       <div className="flex flex-col gap-1.5">
@@ -75,16 +72,13 @@ export function ProfileForm({ initialDisplayName, email }: ProfileFormProps) {
       </div>
 
       {error ? (
-        <p
-          role="alert"
-          className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive"
-        >
+        <p role="alert" className="text-sm text-destructive">
           {error}
         </p>
       ) : null}
 
       <div className="flex justify-end">
-        <Button type="submit" disabled={isPending || !isDirty}>
+        <Button type="submit" className="min-h-11 px-5" disabled={isPending || !isDirty}>
           {isPending ? (
             <>
               <Loader2 className="size-4 animate-spin" aria-hidden="true" />

@@ -1,7 +1,6 @@
 import {
   Card,
   CardContent,
-  CardDescription,
   CardHeader,
   CardTitle,
 } from "@/components/ui/card"
@@ -15,11 +14,10 @@ interface ProfilePmcCardProps {
 const DISCIPLINE_ROWS: Array<{
   key: "nat" | "cic" | "car"
   label: string
-  shortLabel: string
 }> = [
-  { key: "nat", label: "Natación", shortLabel: "NAT" },
-  { key: "cic", label: "Ciclismo", shortLabel: "CIC" },
-  { key: "car", label: "Carrera", shortLabel: "CAR" },
+  { key: "nat", label: "Natación" },
+  { key: "cic", label: "Ciclismo" },
+  { key: "car", label: "Carrera" },
 ]
 
 export function ProfilePmcCard({ pmc }: ProfilePmcCardProps) {
@@ -28,21 +26,11 @@ export function ProfilePmcCard({ pmc }: ProfilePmcCardProps) {
       <Card>
         <CardHeader>
           <CardTitle>Tu PMC</CardTitle>
-          <CardDescription>
-            Performance Management Chart — forma, fatiga y frescura.
-          </CardDescription>
         </CardHeader>
         <CardContent>
-          <div className="rounded-md border border-dashed border-border bg-card/30 p-6 text-center">
-            <p className="text-sm text-muted-foreground">
-              Necesitamos al menos 14 días de entrenamientos completados para
-              mostrar tu PMC.
-            </p>
-            <p className="mt-1 text-[11px] text-muted-foreground">
-              Sigue entrenando y registrando tus sesiones — aparecerá aquí
-              automáticamente.
-            </p>
-          </div>
+          <p className="text-sm text-muted-foreground">
+            Aparecerá cuando tengas 14 días de entrenamientos completados.
+          </p>
         </CardContent>
       </Card>
     )
@@ -53,10 +41,6 @@ export function ProfilePmcCard({ pmc }: ProfilePmcCardProps) {
     <Card>
       <CardHeader>
         <CardTitle>Tu PMC</CardTitle>
-        <CardDescription>
-          Forma física = CTL · Fatiga = ATL · Frescura = TSB (positivo =
-          descansado).
-        </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-5">
         {/* Global big numbers */}
@@ -81,15 +65,12 @@ export function ProfilePmcCard({ pmc }: ProfilePmcCardProps) {
 
         {/* Per-discipline mini bars */}
         <div className="flex flex-col gap-2">
-          <p className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
-            Por disciplina
-          </p>
+          <p className="text-sm font-semibold text-foreground">Por disciplina</p>
           <div className="flex flex-col gap-2">
             {DISCIPLINE_ROWS.map((row) => (
               <DisciplineBar
                 key={row.key}
                 label={row.label}
-                shortLabel={row.shortLabel}
                 ctl={pmc.current[row.key].ctl}
                 atl={pmc.current[row.key].atl}
               />
@@ -97,10 +78,6 @@ export function ProfilePmcCard({ pmc }: ProfilePmcCardProps) {
           </div>
         </div>
 
-        <p className="text-[11px] text-muted-foreground">
-          El PMC se actualiza con cada entrenamiento que registres. Tu
-          entrenador lo verá también en tu ficha.
-        </p>
       </CardContent>
     </Card>
   )
@@ -125,26 +102,22 @@ function MetricBlock({
         : "text-foreground"
 
   return (
-    <div className="flex flex-col gap-0.5 rounded-md border border-border bg-card/50 p-3">
-      <span className="text-[11px] uppercase tracking-wider text-muted-foreground">
-        {label}
-      </span>
-      <span className={`text-2xl font-semibold tabular-nums ${colorClass}`}>
+    <div className="flex flex-col gap-0.5">
+      <span className="text-sm text-muted-foreground">{label}</span>
+      <span className={`text-2xl font-bold tracking-[-0.02em] tabular-nums ${colorClass}`}>
         {formatPmcNumber(value)}
       </span>
-      <span className="text-[11px] text-muted-foreground">{hint}</span>
+      <span className="text-xs text-muted-foreground">{hint}</span>
     </div>
   )
 }
 
 function DisciplineBar({
   label,
-  shortLabel,
   ctl,
   atl,
 }: {
   label: string
-  shortLabel: string
   ctl: number
   atl: number
 }) {
@@ -156,11 +129,9 @@ function DisciplineBar({
   return (
     <div className="flex items-center gap-3">
       <span
-        className="w-12 shrink-0 text-[11px] font-medium uppercase tracking-wider text-muted-foreground"
-        aria-label={label}
-        title={label}
+        className="w-20 shrink-0 text-sm text-muted-foreground"
       >
-        {shortLabel}
+        {label}
       </span>
       <div className="flex flex-1 flex-col gap-1">
         <div className="flex items-center gap-2">
@@ -170,7 +141,7 @@ function DisciplineBar({
               style={{ width: `${ctlPct}%` }}
             />
           </div>
-          <span className="w-16 text-right text-[11px] tabular-nums text-muted-foreground">
+          <span className="w-16 text-right text-xs tabular-nums text-muted-foreground">
             CTL {formatPmcNumber(ctl)}
           </span>
         </div>
@@ -181,7 +152,7 @@ function DisciplineBar({
               style={{ width: `${atlPct}%` }}
             />
           </div>
-          <span className="w-16 text-right text-[11px] tabular-nums text-muted-foreground">
+          <span className="w-16 text-right text-xs tabular-nums text-muted-foreground">
             ATL {formatPmcNumber(atl)}
           </span>
         </div>

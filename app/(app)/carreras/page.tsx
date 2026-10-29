@@ -1,4 +1,3 @@
-import { PageHeader } from "@/components/layout/page-header";
 import { CalendarioDeCarreras } from "@/components/carreras/calendario-de-carreras";
 import { requireUser } from "@/lib/auth";
 import { leerCalendarioDeCarreras } from "@/lib/carreras/carreras-queries";
@@ -19,16 +18,9 @@ export default async function CarrerasPage() {
 
   return (
     <div className="mx-auto flex w-full max-w-5xl flex-col px-4 py-6 sm:px-6">
-      <PageHeader
-        title="Carreras"
-        description={
-          cal.estado === "error"
-            ? undefined
-            : `${cal.carreras.length} ${cal.carreras.length === 1 ? "carrera" : "carreras"} en tu calendario`
-        }
-      />
+      <h1 className="mb-6 text-[28px] font-bold tracking-[-0.025em] text-foreground">Carreras</h1>
       {cal.estado === "error" ? (
-        <div role="alert" className="rounded-lg border border-destructive/40 bg-destructive/5 px-4 py-3 text-sm">
+        <div role="alert" className="text-sm">
           <p className="font-medium text-destructive">No se pudo leer el calendario de carreras</p>
           <p className="mt-1 text-muted-foreground">Recarga la página para reintentar. ({cal.mensaje})</p>
         </div>

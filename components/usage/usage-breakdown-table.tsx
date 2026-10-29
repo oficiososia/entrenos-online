@@ -1,15 +1,5 @@
 import * as React from "react";
 import {
-  MessagesSquare,
-  CalendarRange,
-  Mic,
-  Waves,
-  Library,
-  Database,
-  CircleHelp,
-} from "lucide-react";
-
-import {
   Table,
   TableBody,
   TableCell,
@@ -19,7 +9,7 @@ import {
 } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
 import { formatNumber } from "@/lib/format";
-import { TASK_META, isKnownTask, taskHint, taskLabel } from "@/lib/ai/usage-labels";
+import { taskLabel } from "@/lib/ai/usage-labels";
 
 /**
  * Desglose del gasto POR TAREA — la pregunta que el coach hacía mirando esta
@@ -43,22 +33,6 @@ interface UsageBreakdownTableProps {
   rows: UsageBreakdownRow[];
   formatUsd: (value: number) => string;
   formatInt: (value: number) => string;
-}
-
-type Group = (typeof TASK_META)[keyof typeof TASK_META]["group"];
-
-const GROUP_ICON: Record<Group, React.ComponentType<{ className?: string }>> = {
-  copiloto: MessagesSquare,
-  natacion: Waves,
-  planificacion: CalendarRange,
-  biblioteca: Library,
-  soporte: Database,
-};
-
-function iconFor(task: string | null): React.ComponentType<{ className?: string }> {
-  if (!isKnownTask(task)) return CircleHelp;
-  if (task === "voice_transcription") return Mic;
-  return GROUP_ICON[TASK_META[task].group];
 }
 
 /**
@@ -100,11 +74,10 @@ export function UsageBreakdownTable({
   const total = sorted.reduce((acc, r) => acc + r.cost_real, 0);
 
   return (
-    <div className="rounded-lg border border-border">
-      <Table>
+    <Table>
         <TableHeader>
           <TableRow>
-            <TableHead className="w-[280px]">Tarea</TableHead>
+            <TableHead className="w-[280px] text-muted-foreground">Tarea</TableHead>
             <TableHead className="text-right">Llamadas</TableHead>
             <TableHead className="text-right">Tokens</TableHead>
             <TableHead className="text-right">Coste real</TableHead>
@@ -115,29 +88,13 @@ export function UsageBreakdownTable({
         </TableHeader>
         <TableBody>
           {sorted.map((row) => {
-            const Icon = iconFor(row.task);
             const tokens = row.prompt_tokens + row.completion_tokens;
-            const hint = taskHint(row.task);
             const share = total > 0 ? (row.cost_real / total) * 100 : 0;
             const isVoice = row.task === "voice_transcription";
             return (
               <TableRow key={row.task ?? "__sin_task__"}>
-                <TableCell>
-                  <span className="flex items-start gap-2">
-                    <Icon className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-                    <span className="flex flex-col">
-                      <span className="font-medium text-foreground">
-                        {taskLabel(row.task)}
-                      </span>
-                      {hint ? (
-                        <span className="text-xs text-muted-foreground">{hint}</span>
-                      ) : (
-                        <span className="text-xs text-muted-foreground">
-                          Llamadas anteriores al desglose por tarea.
-                        </span>
-                      )}
-                    </span>
-                  </span>
+                <TableCell className="font-medium text-foreground">
+                  {taskLabel(row.task)}
                 </TableCell>
                 <TableCell className="text-right font-mono tabular-nums text-foreground">
                   {formatInt(row.calls)}
@@ -151,7 +108,7 @@ export function UsageBreakdownTable({
                 <TableCell className="text-right">
                   <span className="flex items-center justify-end gap-2">
                     <span
-                      className="h-1.5 w-12 overflow-hidden rounded-full bg-muted"
+                      className="h-1 w-12 overflow-hidden rounded-full bg-muted"
                       aria-hidden
                     >
                       <span
@@ -159,7 +116,7 @@ export function UsageBreakdownTable({
                         style={{ width: `${Math.min(100, Math.max(0, share))}%` }}
                       />
                     </span>
-                    <span className="w-10 font-mono text-xs tabular-nums text-muted-foreground">
+                    <span className="w-10 font-mono text-sm tabular-nums text-muted-foreground">
                       {formatNumber(share, 1)}%
                     </span>
                   </span>
@@ -179,7 +136,6 @@ export function UsageBreakdownTable({
             );
           })}
         </TableBody>
-      </Table>
-    </div>
+    </Table>
   );
 }

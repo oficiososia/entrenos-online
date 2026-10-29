@@ -1,11 +1,9 @@
 "use client";
 
 import * as React from "react";
-import { Cloud, MonitorSmartphone } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
-import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
 import {
   updateVoiceProvider,
@@ -27,21 +25,18 @@ const OPTIONS: Array<{
   value: VoiceProvider;
   label: string;
   description: string;
-  icon: typeof Cloud;
 }> = [
   {
     value: "server",
     label: "Servidor (Whisper)",
     description:
       "Mejor calidad y soporte para español. Requiere conexión a internet.",
-    icon: Cloud,
   },
   {
     value: "browser",
     label: "Navegador (Web Speech)",
     description:
       "Reconoce en el propio navegador, sin enviar audio. Calidad variable y solo disponible en Chromium o Safari modernos.",
-    icon: MonitorSmartphone,
   },
 ];
 
@@ -92,12 +87,6 @@ export function VoiceProviderCard({ initialValue }: VoiceProviderCardProps) {
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex flex-col gap-1">
-        <Label>Dictado por voz</Label>
-        <p className="text-xs text-muted-foreground">
-          Elige cómo se transcribe tu voz al usar el micrófono del chat.
-        </p>
-      </div>
       <div
         role="radiogroup"
         aria-label="Proveedor de dictado por voz"
@@ -105,7 +94,6 @@ export function VoiceProviderCard({ initialValue }: VoiceProviderCardProps) {
       >
         {OPTIONS.map((option) => {
           const isActive = value === option.value;
-          const Icon = option.icon;
           return (
             <Button
               key={option.value}
@@ -116,18 +104,11 @@ export function VoiceProviderCard({ initialValue }: VoiceProviderCardProps) {
               onClick={() => handleChange(option.value)}
               disabled={pending}
               className={cn(
-                "h-auto justify-start gap-3 whitespace-normal px-3 py-3 text-left",
+                "h-auto min-h-11 justify-start whitespace-normal px-4 py-3 text-left",
               )}
             >
-              <Icon
-                aria-hidden
-                className={cn(
-                  "size-4 shrink-0",
-                  isActive ? "" : "text-muted-foreground",
-                )}
-              />
               <span className="flex flex-col gap-0.5">
-                <span className="text-sm font-medium">{option.label}</span>
+                <span className="text-sm font-semibold">{option.label}</span>
                 <span
                   className={cn(
                     "text-xs",

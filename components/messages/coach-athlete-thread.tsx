@@ -111,7 +111,7 @@ export function CoachAthleteThread({
                   mine ? "items-end self-end" : "items-start self-start",
                 )}
               >
-                <span className="text-[10px] uppercase tracking-wider text-muted-foreground">
+                <span className="text-xs text-muted-foreground">
                   {authorLabel(m.sender_role, viewerRole)}
                   {m.created_at ? ` · ${formatStamp(m.created_at)}` : null}
                 </span>

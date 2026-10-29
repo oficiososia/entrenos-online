@@ -1,8 +1,6 @@
 "use client";
 
 import * as React from "react";
-import { AlertTriangle, WifiOff, CalendarX, MessageSquare } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
 import type { AthleteRosterRow } from "@/lib/athletes/roster-queries";
 import { classifyTsb } from "@/lib/periodization/coach-metrics";
 
@@ -25,14 +23,6 @@ export type RiskCondition = "fatigue" | "no-sync" | "missed" | "unread-messages"
  * mantiene un espejo documentado. Una sola fuente para lo que se pueda.
  */
 export const NO_SYNC_DAYS = 7;
-
-/**
- * SOLO el rótulo del badge — quién entra en el recuento lo decide `classifyTsb`,
- * nunca este texto. Se escribe aquí porque `coach-metrics.ts` no exporta el
- * límite; si alguna vez lo mueve, este caption es lo único que hay que tocar
- * (antes había además DOS comparaciones `-25` que sí cambiaban el resultado).
- */
-const FATIGUE_CAPTION = "TSB ≤ -20";
 
 const EMPTY_UNREAD: Record<string, number> = {};
 
@@ -68,57 +58,55 @@ export function RiskRibbon({
       className="flex flex-wrap gap-2"
     >
       {fatigued > 0 && (
-        <button
-          type="button"
-          onClick={() => onFilter?.("fatigue")}
-          className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-destructive/10 px-3 py-1 pointer-coarse:min-h-11 text-xs font-medium text-destructive transition-colors hover:bg-destructive/20 dark:bg-destructive/20 dark:hover:bg-destructive/30"
-        >
-          <AlertTriangle className="size-3.5 shrink-0" aria-hidden="true" />
+        <AvisoBoton punto="bg-destructive" onClick={() => onFilter?.("fatigue")}>
           {fatigued === 1
             ? "1 atleta con fatiga elevada"
-            : `${fatigued} atletas con fatiga elevada`}{" "}
-          <Badge variant="destructive" className="ml-0.5 text-[10px]">
-            {FATIGUE_CAPTION}
-          </Badge>
-        </button>
+            : `${fatigued} atletas con fatiga elevada`}
+        </AvisoBoton>
       )}
       {noSync > 0 && (
-        <button
-          type="button"
-          onClick={() => onFilter?.("no-sync")}
-          className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-amber-500/10 px-3 py-1 pointer-coarse:min-h-11 text-xs font-medium text-amber-700 transition-colors hover:bg-amber-500/20 dark:text-amber-400"
-        >
-          <WifiOff className="size-3.5 shrink-0" aria-hidden="true" />
+        <AvisoBoton punto="bg-amber-500" onClick={() => onFilter?.("no-sync")}>
           {noSync === 1
             ? "1 atleta sin actividades"
-            : `${noSync} atletas sin actividades`}{" "}
-          <span className="opacity-70">+{NO_SYNC_DAYS}d</span>
-        </button>
+            : `${noSync} atletas sin actividades`}
+        </AvisoBoton>
       )}
       {missed > 0 && (
-        <button
-          type="button"
-          onClick={() => onFilter?.("missed")}
-          className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-orange-500/10 px-3 py-1 pointer-coarse:min-h-11 text-xs font-medium text-orange-700 transition-colors hover:bg-orange-500/20 dark:text-orange-400"
-        >
-          <CalendarX className="size-3.5 shrink-0" aria-hidden="true" />
+        <AvisoBoton punto="bg-orange-500" onClick={() => onFilter?.("missed")}>
           {missed === 1
             ? "1 atleta con sesiones sin hacer"
             : `${missed} atletas con sesiones sin hacer`}
-        </button>
+        </AvisoBoton>
       )}
       {withUnread > 0 && (
-        <button
-          type="button"
-          onClick={() => onFilter?.("unread-messages")}
-          className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-amber-500/10 px-3 py-1 pointer-coarse:min-h-11 text-xs font-medium text-amber-700 transition-colors hover:bg-amber-500/20 dark:text-amber-400"
-        >
-          <MessageSquare className="size-3.5 shrink-0" aria-hidden="true" />
+        <AvisoBoton punto="bg-amber-500" onClick={() => onFilter?.("unread-messages")}>
           {withUnread === 1
             ? "1 atleta con mensajes sin leer"
             : `${withUnread} atletas con mensajes sin leer`}
-        </button>
+        </AvisoBoton>
       )}
     </div>
+  );
+}
+
+/** Un aviso del equipo: botón de borde 1 px con el punto del color del estado. */
+function AvisoBoton({
+  punto,
+  onClick,
+  children,
+}: {
+  punto: string;
+  onClick: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border border-border bg-card px-3 text-sm font-medium text-foreground transition-colors hover:bg-muted"
+    >
+      <span className={`size-2 shrink-0 rounded-full ${punto}`} aria-hidden="true" />
+      {children}
+    </button>
   );
 }

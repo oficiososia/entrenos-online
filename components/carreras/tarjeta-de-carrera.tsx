@@ -12,7 +12,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ChevronDown, ExternalLink, Loader2, MoreHorizontal, Pencil, Trash2, UserPlus, Users } from "lucide-react";
+import { ChevronDown, ExternalLink, Loader2, MoreHorizontal, Pencil, Trash2, UserPlus } from "lucide-react";
 import { toast } from "sonner";
 
 import { Badge } from "@/components/ui/badge";
@@ -109,7 +109,7 @@ export function TarjetaDeCarrera({
     <article
       data-carrera={carrera.id}
       className={cn(
-        "flex flex-col gap-3 rounded-lg border border-border bg-card px-3 sm:px-4",
+        "flex flex-col gap-3 bg-card px-3 sm:px-4",
         abierta ? "py-3 sm:py-4" : "py-0.5",
         pasada && "opacity-70",
       )}
@@ -203,7 +203,6 @@ export function TarjetaDeCarrera({
       {/* Quién va */}
       <section aria-label={`Quién va a ${carrera.nombre}`} className="flex flex-col gap-1.5">
         <div className="flex flex-wrap items-center gap-1.5">
-          <Users className="size-3.5 text-muted-foreground" aria-hidden="true" />
           <span className="text-xs font-medium text-foreground">
             {van.length === 0 ? "No va nadie todavía" : `Van ${van.length}`}
           </span>
@@ -242,9 +241,9 @@ export function TarjetaDeCarrera({
                 <span className="inline-flex items-center gap-1">
                   <span className="font-medium text-foreground">{nombre(v.athleteId)}</span>
                   <PrioridadBadge p={v.prioridad} />
-                  <span className="text-[11px] text-muted-foreground">{v.via === "grupo" ? "del grupo" : "apuntado"}</span>
+                  <span className="text-xs text-muted-foreground">{v.via === "grupo" ? "del grupo" : "apuntado"}</span>
                   {propia && (propia.dias_afinamiento != null || propia.dias_transicion != null || propia.tipo_transicion != null) ? (
-                    <span className="text-[11px] text-violet-700 dark:text-violet-300">· días propios</span>
+                    <span className="text-xs text-violet-700 dark:text-violet-300">· días propios</span>
                   ) : null}
                 </span>
               );
@@ -347,12 +346,12 @@ export function TarjetaDeCarrera({
           }
         />
         {algunDiaSinFijar ? (
-          <p className="basis-full text-[11px] text-muted-foreground">Por defecto: solo en la carrera final de un plan</p>
+          <p className="basis-full text-xs text-muted-foreground">Por defecto: solo en la carrera final de un plan</p>
         ) : null}
       </section>
 
       {carrera.notas || carrera.fuente ? (
-        <p className="text-[11px] text-muted-foreground">
+        <p className="text-xs text-muted-foreground">
           {carrera.notas ? <span className="text-foreground/80">{carrera.notas}</span> : null}
           {carrera.notas && carrera.fuente ? " · " : null}
           {carrera.fuente ? (
@@ -383,7 +382,7 @@ export function TarjetaDeCarrera({
 function PrioridadBadge({ p }: { p: string }) {
   const k = p === "A" || p === "B" ? p : "C";
   return (
-    <Badge variant="outline" className={cn("px-1.5 font-mono text-[11px]", PRIORIDAD_CLASE[k])}>
+    <Badge variant="outline" className={cn("px-1.5 font-mono text-xs", PRIORIDAD_CLASE[k])}>
       {k}
     </Badge>
   );

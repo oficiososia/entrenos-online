@@ -2,13 +2,6 @@ import * as React from "react";
 
 import { getCurrentProfile, requireUser } from "@/lib/auth";
 import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-import {
   Tabs,
   TabsContent,
   TabsList,
@@ -38,6 +31,10 @@ export const metadata = {
   title: "Ajustes",
 };
 
+// Pestañas en línea (subrayado, 44 px de alto): el activo lo dice la raya.
+const TAB_CLASS =
+  "flex-none px-0 text-base group-data-horizontal/tabs:after:bottom-[-1px]";
+
 const VALID_TABS = ["profile", "preferences", "account", "integraciones", "reserva"];
 
 interface SettingsPageProps {
@@ -66,122 +63,58 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
 
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-6 py-6">
-      <div className="flex flex-col gap-1">
-        <h1 className="text-2xl font-semibold tracking-tight text-foreground">
-          Ajustes
-        </h1>
-        <p className="text-sm text-muted-foreground">
-          Gestiona tu perfil, apariencia y cuenta.
-        </p>
-      </div>
+      <h1 className="text-[28px] font-bold tracking-[-0.025em] text-foreground">
+        Ajustes
+      </h1>
 
       <Tabs defaultValue={defaultTab}>
-        <TabsList>
-          <TabsTrigger value="profile">Perfil</TabsTrigger>
-          <TabsTrigger value="preferences">Apariencia</TabsTrigger>
-          <TabsTrigger value="integraciones">Integraciones</TabsTrigger>
-          <TabsTrigger value="reserva">En reserva</TabsTrigger>
-          <TabsTrigger value="account">Cuenta</TabsTrigger>
+        <TabsList
+          variant="line"
+          className="h-11 w-full justify-start gap-6 overflow-x-auto border-b border-border"
+        >
+          <TabsTrigger value="profile" className={TAB_CLASS}>Perfil</TabsTrigger>
+          <TabsTrigger value="preferences" className={TAB_CLASS}>Apariencia</TabsTrigger>
+          <TabsTrigger value="integraciones" className={TAB_CLASS}>Integraciones</TabsTrigger>
+          <TabsTrigger value="reserva" className={TAB_CLASS}>En reserva</TabsTrigger>
+          <TabsTrigger value="account" className={TAB_CLASS}>Cuenta</TabsTrigger>
         </TabsList>
 
-        <TabsContent value="profile" className="mt-4">
-          <Card>
-            <CardHeader>
-              <CardTitle>Perfil</CardTitle>
-              <CardDescription>
-                Actualiza la información que verán tus atletas.
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <ProfileForm
-                initialDisplayName={initialDisplayName}
-                email={email}
-              />
-            </CardContent>
-          </Card>
+        <TabsContent value="profile" className="mt-6 max-w-xl">
+          <ProfileForm
+            initialDisplayName={initialDisplayName}
+            email={email}
+          />
         </TabsContent>
 
-        <TabsContent value="preferences" className="mt-4 flex flex-col gap-4">
-          <Card>
-            <CardHeader>
-              <CardTitle>Apariencia</CardTitle>
-              <CardDescription>
-                Personaliza la apariencia y notificaciones.
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <PreferencesCard />
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <CardTitle>Voz</CardTitle>
-              <CardDescription>
-                Cómo se reconoce el dictado por voz en el chat.
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <VoiceProviderCard initialValue={voiceProvider} />
-            </CardContent>
-          </Card>
+        <TabsContent value="preferences" className="mt-6 flex max-w-xl flex-col gap-8">
+          <PreferencesCard />
+          <section className="flex flex-col gap-3">
+            <h2 className="text-base font-semibold text-foreground">Voz</h2>
+            <VoiceProviderCard initialValue={voiceProvider} />
+          </section>
         </TabsContent>
 
-        <TabsContent value="integraciones" className="mt-4">
-          <Card>
-            <CardHeader>
-              <CardTitle>intervals.icu</CardTitle>
-              <CardDescription>
-                El puente hasta el reloj del atleta: por aquí sale el plan hacia
-                Garmin Connect, COROS, Wahoo, Suunto o Hammerhead, y por aquí
-                vuelve lo que entrena.
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <IntegracionesCard
-                coachKeyConfigurada={coachApiKey() !== null}
-                oauthConfigurado={altaOauthHecha()}
-                redirectUri={icuRedirectUri()}
-                // La web que ve intervals.icu es la del ATLETA, que es la que
-                // está desplegada y la que va a abrir su equipo.
-                websiteUrl={WEB_DEL_PRODUCTO_URL}
-                contacto={CONTACTO_ALTAS}
-                logoUrl={logoUrl()}
-                politicaUrl={politicaPrivacidadUrl()}
-                icuCoachId={ICU_COACH_ID}
-              />
-            </CardContent>
-          </Card>
+        <TabsContent value="integraciones" className="mt-6">
+          <IntegracionesCard
+            coachKeyConfigurada={coachApiKey() !== null}
+            oauthConfigurado={altaOauthHecha()}
+            redirectUri={icuRedirectUri()}
+            // La web que ve intervals.icu es la del ATLETA, que es la que
+            // está desplegada y la que va a abrir su equipo.
+            websiteUrl={WEB_DEL_PRODUCTO_URL}
+            contacto={CONTACTO_ALTAS}
+            logoUrl={logoUrl()}
+            politicaUrl={politicaPrivacidadUrl()}
+            icuCoachId={ICU_COACH_ID}
+          />
         </TabsContent>
 
-        <TabsContent value="reserva" className="mt-4">
-          <Card>
-            <CardHeader>
-              <CardTitle>En reserva</CardTitle>
-              <CardDescription>
-                Funciones de planificación que no estás usando. Están guardadas,
-                no borradas: salen de tu vista diaria y puedes volver a
-                mostrar cualquiera.
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <FuncionesEnReservaCard inicial={funcionesEnReserva} />
-            </CardContent>
-          </Card>
+        <TabsContent value="reserva" className="mt-6">
+          <FuncionesEnReservaCard inicial={funcionesEnReserva} />
         </TabsContent>
 
-        <TabsContent value="account" className="mt-4">
-          <Card>
-            <CardHeader>
-              <CardTitle>Cuenta</CardTitle>
-              <CardDescription>
-                Información de tu cuenta y opciones de sesión.
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <AccountCard role={role} emailConfirmed={emailConfirmed} />
-            </CardContent>
-          </Card>
+        <TabsContent value="account" className="mt-6 max-w-xl">
+          <AccountCard role={role} emailConfirmed={emailConfirmed} />
         </TabsContent>
       </Tabs>
     </div>

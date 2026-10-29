@@ -18,7 +18,7 @@
  */
 
 import * as React from "react";
-import { Loader2, Send, Sparkles } from "lucide-react";
+import { Loader2, Send } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -149,7 +149,7 @@ export function ChannelComposer({
     >
       {replies.length > 0 ? (
         <div className="flex flex-col gap-1">
-          <span className="text-[10px] uppercase tracking-wider text-muted-foreground">
+          <span className="text-xs text-muted-foreground">
             {quickReplyHeading(tone)}
           </span>
           <div className="flex flex-wrap gap-1">
@@ -160,11 +160,10 @@ export function ChannelComposer({
                 onClick={() => applyDraft(reply)}
                 disabled={disabled || pending}
                 className={cn(
-                  "max-w-full truncate rounded-full border border-border bg-muted/40 px-2.5 py-1 text-[11px] text-foreground",
+                  "max-w-full truncate rounded-lg border border-border bg-card px-3 py-1.5 pointer-coarse:min-h-11 text-xs text-foreground",
                   "transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                   "disabled:opacity-50",
                 )}
-                title={reply}
               >
                 {reply}
               </button>
@@ -198,7 +197,7 @@ export function ChannelComposer({
           >
             <SelectTrigger
               aria-label="Citar una sesión"
-              className="h-8 w-full min-w-0 text-xs sm:w-64"
+              className="h-8 w-full min-w-0 text-sm pointer-coarse:h-11 sm:w-64"
             >
               <SelectValue placeholder="Citar sesión">
                 {citation ? (
@@ -226,15 +225,13 @@ export function ChannelComposer({
             type="button"
             size="sm"
             variant="ghost"
+            className="pointer-coarse:min-h-11"
             onClick={handleDraft}
             disabled={disabled || pending || drafting}
-            title="Redactar un borrador con el contexto de este atleta"
           >
             {drafting ? (
               <Loader2 aria-hidden="true" className="animate-spin" />
-            ) : (
-              <Sparkles aria-hidden="true" />
-            )}
+            ) : null}
             Borrador
           </Button>
         ) : null}
@@ -244,7 +241,7 @@ export function ChannelComposer({
           size="sm"
           variant="outline"
           disabled={!canSend}
-          className="ml-auto"
+          className="ml-auto pointer-coarse:min-h-11"
         >
           {pending ? (
             <Loader2 aria-hidden="true" className="animate-spin" />
@@ -255,7 +252,7 @@ export function ChannelComposer({
         </Button>
       </div>
 
-      {error ? <span className="text-[11px] text-destructive">{error}</span> : null}
+      {error ? <span className="text-xs text-destructive">{error}</span> : null}
     </form>
   );
 }

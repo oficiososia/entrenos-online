@@ -2,8 +2,6 @@ import { Suspense } from "react";
 
 import { createClient } from "@/lib/supabase/server";
 import { getCurrentUser, requireUser } from "@/lib/auth";
-import { Card, CardContent } from "@/components/ui/card";
-import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   Table,
@@ -38,38 +36,6 @@ interface DashboardPageProps {
   searchParams: Promise<RawSearchParams>;
 }
 
-interface KpiProps {
-  label: string;
-  value: number | string;
-  sublabel?: string;
-}
-
-function Kpi({ label, value, sublabel }: KpiProps) {
-  return (
-    <Card size="sm">
-      <CardContent className="flex flex-col gap-1">
-        <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-          {label}
-        </span>
-        <span className="font-mono text-3xl font-semibold tabular-nums text-foreground">
-          {value}
-        </span>
-        {sublabel ? (
-          <span className="text-xs text-muted-foreground">{sublabel}</span>
-        ) : null}
-      </CardContent>
-    </Card>
-  );
-}
-
-/**
- * Línea de estado del dashboard.
- *
- * Sustituye al saludo por hora ("Buenas tardes, Miguel"): un panel de trabajo
- * abre con DATOS, no con cortesía — el coach ya sabe cómo se llama, y el
- * espacio de la cabecera vale más diciéndole en qué día está y qué tiene
- * delante. Misma decisión que toman las herramientas de entrenamiento serias.
- */
 const LONG_DATE_FORMATTER = new Intl.DateTimeFormat("es-ES", {
   weekday: "long",
   day: "numeric",
@@ -91,28 +57,24 @@ function plural(n: number, one: string, many: string): string {
 
 function RosterSkeleton() {
   return (
-    <Card>
-      <CardContent className="py-4">
-        <Skeleton className="mb-4 h-5 w-28" />
-        <div className="space-y-2">
-          {Array.from({ length: 5 }).map((_, i) => (
-            <div
-              key={i}
-              className="flex items-center gap-4 rounded-lg border border-border px-3 py-2"
-            >
-              <Skeleton className="size-8 shrink-0 rounded-full" />
-              <div className="flex flex-1 flex-col gap-1">
-                <Skeleton className="h-4 w-36" />
-                <Skeleton className="h-3 w-48" />
-              </div>
-              <Skeleton className="h-5 w-16 rounded-full" />
-              <Skeleton className="h-4 w-12" />
-              <Skeleton className="h-4 w-20" />
+    <div>
+      <Skeleton className="mb-4 h-6 w-32" />
+      <div className="space-y-2">
+        {Array.from({ length: 5 }).map((_, i) => (
+          <div
+            key={i}
+            className="flex items-center gap-4 border-b border-border px-1 py-3"
+          >
+            <Skeleton className="size-8 shrink-0 rounded-full" />
+            <div className="flex flex-1 flex-col gap-1">
+              <Skeleton className="h-4 w-36" />
             </div>
-          ))}
-        </div>
-      </CardContent>
-    </Card>
+            <Skeleton className="h-4 w-12" />
+            <Skeleton className="h-4 w-20" />
+          </div>
+        ))}
+      </div>
+    </div>
   );
 }
 
@@ -126,35 +88,7 @@ function StatsSkeleton() {
 }
 
 function LibrarySkeleton() {
-  return (
-    <div className="mt-4 flex flex-col gap-6">
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        {Array.from({ length: 4 }).map((_, i) => (
-          <Card key={i} size="sm">
-            <CardContent className="flex flex-col gap-1">
-              <Skeleton className="h-3 w-24" />
-              <Skeleton className="h-9 w-16" />
-              <Skeleton className="h-3 w-20" />
-            </CardContent>
-          </Card>
-        ))}
-      </div>
-      <Card>
-        <CardContent className="flex flex-col gap-4 py-4">
-          <Skeleton className="h-5 w-48" />
-          <div className="flex flex-col gap-3">
-            {Array.from({ length: 3 }).map((_, i) => (
-              <div key={i} className="flex items-center gap-3">
-                <Skeleton className="h-4 w-32" />
-                <Skeleton className="h-2 flex-1 rounded-full" />
-                <Skeleton className="h-4 w-16" />
-              </div>
-            ))}
-          </div>
-        </CardContent>
-      </Card>
-    </div>
-  );
+  return <Skeleton className="h-6 w-56" />;
 }
 
 /* ------------------------------------------------------ async data sections */
@@ -226,7 +160,7 @@ async function StatsAndGreeting({
     console.error("[StatsAndGreeting]", err);
     return (
       <div className="flex flex-col gap-3">
-        <h1 className="text-2xl font-semibold tracking-tight text-foreground">
+        <h1 className="text-[28px] font-bold tracking-[-0.025em] text-foreground">
           {formatLongDate(new Date())}
         </h1>
         <DashboardSectionErrorBanner label="tu resumen (atletas y periodizaciones)" />
@@ -241,13 +175,12 @@ async function StatsAndGreeting({
         periodizationsCount={totalPeriodizations}
       />
       <div className="flex flex-col gap-1">
-        <h1 className="text-2xl font-semibold tracking-tight text-foreground">
+        <h1 className="text-[28px] font-bold tracking-[-0.025em] text-foreground">
           {formatLongDate(new Date())}
         </h1>
-        <p className="text-sm text-muted-foreground">
-          {totalAthletes === 0
-            ? "Sin atletas todavía. Crea el primero para empezar a planificar."
-            : [
+        {totalAthletes === 0 ? null : (
+          <p className="text-sm text-muted-foreground">
+            {[
                 plural(totalAthletes, "atleta", "atletas"),
                 plural(
                   totalPeriodizations,
@@ -255,8 +188,9 @@ async function StatsAndGreeting({
                   "periodizaciones",
                 ),
                 `${plural(upcomingCount, "sesión planificada", "sesiones planificadas")} en los próximos 7 días`,
-              ].join(" · ")}
-        </p>
+            ].join(" · ")}
+          </p>
+        )}
       </div>
     </>
   );
@@ -433,11 +367,11 @@ async function LibrarySection({
     console.error("[LibrarySection]", err);
     return (
       <details className="group" open>
-        <summary className="flex cursor-pointer list-none items-center gap-2 py-1 pointer-coarse:py-3.5 text-sm font-medium text-muted-foreground hover:text-foreground [&::marker]:hidden">
+        <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 text-sm font-medium text-muted-foreground [&::marker]:hidden">
           <span className="inline-block transition-transform group-open:rotate-90" aria-hidden="true">
             ›
           </span>
-          Biblioteca — resumen del catálogo
+          Biblioteca
         </summary>
         <div className="mt-4">
           <DashboardSectionErrorBanner label="el resumen de la biblioteca" />
@@ -446,7 +380,7 @@ async function LibrarySection({
     );
   }
 
-  const { totalAthletes, totalPeriodizations, upcomingCount } = libraryData;
+  const { totalAthletes } = libraryData;
   const totalWorkouts = libraryData.workoutsCount ?? 0;
   const disciplines = libraryData.disciplinesData ?? [];
   const objectives = libraryData.objectivesData ?? [];
@@ -502,57 +436,45 @@ async function LibrarySection({
 
   return (
     <details className="group" open={totalAthletes === 0}>
-      <summary className="flex cursor-pointer list-none items-center gap-2 py-1 pointer-coarse:py-3.5 text-sm font-medium text-muted-foreground hover:text-foreground [&::marker]:hidden">
+      <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 text-sm font-medium text-muted-foreground [&::marker]:hidden">
         <span
           className="inline-block transition-transform group-open:rotate-90"
           aria-hidden="true"
         >
           ›
         </span>
-        Biblioteca — resumen del catálogo
+        Biblioteca
+        <span className="font-normal tabular-nums">
+          {totalWorkouts.toLocaleString("es-ES")} entrenos
+        </span>
       </summary>
 
-      <div className="mt-4 flex flex-col gap-6">
-        {/* KPI row */}
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <Kpi
-            label="Atletas"
-            value={totalAthletes}
-            sublabel="en tu lista"
-          />
-          <Kpi label="Entrenos en la biblioteca" value={totalWorkouts} />
-          <Kpi
-            label="Periodizaciones"
-            value={totalPeriodizations}
-            sublabel="activas y pasadas"
-          />
-          <Kpi
-            label="Próximos 7 días"
-            value={upcomingCount}
-            sublabel="sesiones planificadas"
-          />
-        </div>
-
+      <div className="mt-4 flex flex-col gap-8">
         {isEmpty ? (
           <EmptyLibrary />
         ) : (
           <>
-            {/* Distribución por disciplina */}
-            <Card>
-              <CardContent className="flex flex-col gap-4 py-4">
-                <div className="flex items-center justify-between gap-2">
-                  <h2 className="text-base font-semibold tracking-tight text-foreground">
-                    Distribución de la biblioteca
-                  </h2>
-                  <span className="text-xs text-muted-foreground">
-                    por disciplina
-                  </span>
-                </div>
-                <ul className="flex flex-col gap-3">
+            <section className="flex flex-col gap-3">
+              <h2 className="text-xl font-bold tracking-[-0.015em] text-foreground">
+                Estado del catálogo
+              </h2>
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead className="text-muted-foreground">Disciplina</TableHead>
+                    <TableHead className="text-right text-muted-foreground">Entrenos</TableHead>
+                    <TableHead className="w-[30%] text-muted-foreground" aria-hidden="true" />
+                    <TableHead className="text-right text-muted-foreground">Zonas cubiertas</TableHead>
+                    <TableHead className="text-right text-muted-foreground">
+                      Objetivos cubiertos
+                    </TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
                   {disciplines.map((d) => {
-                    const count = countsByDiscipline.get(d.id) ?? 0;
-                    const pct = Math.round((count / maxDisciplineCount) * 100);
                     const code = isDisciplineCode(d.code) ? d.code : null;
+                    const wc = countsByDiscipline.get(d.id) ?? 0;
+                    const pct = Math.round((wc / maxDisciplineCount) * 100);
                     const barClass = code
                       ? code === "natacion"
                         ? "bg-discipline-natacion"
@@ -560,130 +482,74 @@ async function LibrarySection({
                           ? "bg-discipline-ciclismo"
                           : "bg-discipline-carrera"
                       : "bg-muted-foreground";
-
+                    const zones = zonesByDiscipline.get(d.id)?.size ?? 0;
+                    const objs = objectivesByDiscipline.get(d.id)?.size ?? 0;
                     return (
-                      <li key={d.id} className="flex items-center gap-3">
-                        <div className="w-32 shrink-0">
+                      <TableRow key={d.id}>
+                        <TableCell>
                           {code ? (
                             <DisciplineBadge code={code} size="sm" />
                           ) : (
-                            <span className="text-xs text-muted-foreground">
+                            <span className="text-sm text-foreground">
                               {d.name}
                             </span>
                           )}
-                        </div>
-                        <div className="relative h-2 flex-1 overflow-hidden rounded-full bg-muted">
-                          <div
-                            className={`h-full rounded-full ${barClass} transition-all`}
-                            style={{ width: `${pct}%` }}
-                            aria-hidden="true"
-                          />
-                        </div>
-                        <span className="w-16 shrink-0 text-right font-mono text-sm tabular-nums text-foreground">
-                          {count.toLocaleString("es-ES")}
-                        </span>
-                      </li>
+                        </TableCell>
+                        <TableCell className="text-right font-mono tabular-nums">
+                          {wc.toLocaleString("es-ES")}
+                        </TableCell>
+                        <TableCell>
+                          <div className="h-1.5 overflow-hidden rounded-full bg-muted">
+                            <div
+                              className={`h-full rounded-full ${barClass}`}
+                              style={{ width: `${pct}%` }}
+                              aria-hidden="true"
+                            />
+                          </div>
+                        </TableCell>
+                        <TableCell className="text-right font-mono tabular-nums">
+                          {zones}
+                        </TableCell>
+                        <TableCell className="text-right font-mono tabular-nums">
+                          {objs}
+                          {totalObjectives ? (
+                            <span className="ml-1 text-muted-foreground">
+                              / {totalObjectives}
+                            </span>
+                          ) : null}
+                        </TableCell>
+                      </TableRow>
                     );
                   })}
-                </ul>
-              </CardContent>
-            </Card>
+                </TableBody>
+              </Table>
+            </section>
 
-            {/* Cobertura por nivel (1..10) */}
-            <Card>
-              <CardContent className="flex flex-col gap-4 py-4">
-                <div className="flex items-center justify-between gap-2">
-                  <h2 className="text-base font-semibold tracking-tight text-foreground">
-                    Cobertura por nivel
-                  </h2>
-                </div>
-                <div className="grid grid-cols-10 gap-1.5">
-                  {Array.from({ length: 10 }, (_, i) => i + 1).map((level) => {
-                    const count = countsByLevel.get(level) ?? 0;
-                    const ratio = count / maxLevelCount;
-                    const opacity = count === 0 ? 0.08 : 0.2 + ratio * 0.8;
-                    return (
-                      <div key={level} className="flex flex-col items-center gap-1">
-                        <div
-                          className="aspect-square w-full rounded-md bg-accent ring-1 ring-inset ring-border"
-                          style={{ opacity }}
-                          aria-hidden="true"
-                        />
-                        <div className="flex items-center gap-1 text-[10px] text-muted-foreground">
-                          <LevelBadge n={level} size="sm" />
-                        </div>
-                        <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
-                          {count}
-                        </span>
-                      </div>
-                    );
-                  })}
-                </div>
-              </CardContent>
-            </Card>
-
-            <Separator />
-
-            {/* Estado del catálogo */}
-            <Card>
-              <CardContent className="flex flex-col gap-3 py-4">
-                <div className="flex items-center justify-between gap-2">
-                  <h2 className="text-base font-semibold tracking-tight text-foreground">
-                    Estado del catálogo
-                  </h2>
-                  <span className="text-xs text-muted-foreground">
-                    resumen por disciplina
-                  </span>
-                </div>
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Disciplina</TableHead>
-                      <TableHead className="text-right">Entrenos</TableHead>
-                      <TableHead className="text-right">Zonas cubiertas</TableHead>
-                      <TableHead className="text-right">
-                        Objetivos cubiertos
-                      </TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {disciplines.map((d) => {
-                      const code = isDisciplineCode(d.code) ? d.code : null;
-                      const wc = countsByDiscipline.get(d.id) ?? 0;
-                      const zones = zonesByDiscipline.get(d.id)?.size ?? 0;
-                      const objs = objectivesByDiscipline.get(d.id)?.size ?? 0;
-                      return (
-                        <TableRow key={d.id}>
-                          <TableCell>
-                            {code ? (
-                              <DisciplineBadge code={code} size="sm" />
-                            ) : (
-                              <span className="text-sm text-foreground">
-                                {d.name}
-                              </span>
-                            )}
-                          </TableCell>
-                          <TableCell className="text-right font-mono tabular-nums">
-                            {wc.toLocaleString("es-ES")}
-                          </TableCell>
-                          <TableCell className="text-right font-mono tabular-nums">
-                            {zones}
-                          </TableCell>
-                          <TableCell className="text-right font-mono tabular-nums">
-                            {objs}
-                            {totalObjectives ? (
-                              <span className="ml-1 text-xs text-muted-foreground">
-                                / {totalObjectives}
-                              </span>
-                            ) : null}
-                          </TableCell>
-                        </TableRow>
-                      );
-                    })}
-                  </TableBody>
-                </Table>
-              </CardContent>
-            </Card>
+            <section className="flex flex-col gap-3">
+              <h2 className="text-xl font-bold tracking-[-0.015em] text-foreground">
+                Cobertura por nivel
+              </h2>
+              <div className="grid grid-cols-10 gap-1.5">
+                {Array.from({ length: 10 }, (_, i) => i + 1).map((level) => {
+                  const count = countsByLevel.get(level) ?? 0;
+                  const ratio = count / maxLevelCount;
+                  const opacity = count === 0 ? 0.08 : 0.2 + ratio * 0.8;
+                  return (
+                    <div key={level} className="flex flex-col items-center gap-1">
+                      <div
+                        className="aspect-square w-full rounded-md bg-accent ring-1 ring-inset ring-border"
+                        style={{ opacity }}
+                        aria-hidden="true"
+                      />
+                      <LevelBadge n={level} size="sm" />
+                      <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
+                        {count}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
           </>
         )}
       </div>
@@ -709,7 +575,7 @@ export default async function DashboardPage({
   const includeTest = parseIncludeTestAthletes(await searchParams);
 
   return (
-    <div className="mx-auto flex w-full max-w-screen-2xl flex-col gap-6 px-6 py-6">
+    <div className="mx-auto flex w-full max-w-screen-2xl flex-col gap-8 px-6 py-6">
       <Suspense fallback={<StatsSkeleton />}>
         <StatsAndGreeting userId={user.id} includeTest={includeTest} />
       </Suspense>

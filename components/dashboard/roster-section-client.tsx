@@ -2,7 +2,6 @@
 
 import * as React from "react";
 
-import { Card, CardContent } from "@/components/ui/card";
 import { TestAthletesToggle } from "@/components/athletes/test-athletes-toggle";
 import type { AthleteRosterRow } from "@/lib/athletes/roster-queries";
 import { AthleteRosterTable } from "./athlete-roster-table";
@@ -64,10 +63,10 @@ export function RosterSectionClient({
           unreadByAthlete={unreadByAthlete}
         />
       )}
-      <Card>
-        <CardContent className="py-4">
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-base font-semibold tracking-tight text-foreground">
+      <section>
+        <div>
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-xl font-bold tracking-[-0.015em] text-foreground">
               Mis atletas
             </h2>
             <TestAthletesToggle
@@ -89,14 +88,13 @@ export function RosterSectionClient({
               correcciones a mano. Que cada sitio diga qué contesta es la mitad
               del arreglo. */}
           {rows.length > 0 && (
-            <p className="mt-3 text-xs text-muted-foreground">
-              TSB y CTL se recalculan en vivo desde sus actividades (intervals.icu y lo importado de TrainingPeaks).
-              El PMC guardado de cada atleta —el que suma las correcciones a
-              mano del entrenador— vive en su pestaña «PMC».
+            <p className="mt-3 text-sm text-muted-foreground">
+              TSB y CTL se recalculan en vivo; el PMC guardado está en la
+              pestaña «PMC» de cada atleta.
             </p>
           )}
-        </CardContent>
-      </Card>
+        </div>
+      </section>
     </>
   );
 }

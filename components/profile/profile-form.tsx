@@ -11,7 +11,6 @@ import { Switch } from "@/components/ui/switch"
 import {
   Card,
   CardContent,
-  CardDescription,
   CardHeader,
   CardTitle,
 } from "@/components/ui/card"
@@ -189,9 +188,6 @@ function ModalitySection({
     <Card>
       <CardHeader>
         <CardTitle>Tu modalidad</CardTitle>
-        <CardDescription>
-          Define qué deportes practicas. Tu entrenador lo verá al instante.
-        </CardDescription>
       </CardHeader>
       <CardContent>
         <div
@@ -218,7 +214,7 @@ function ModalitySection({
                 <span className="text-sm font-medium">{opt.label}</span>
                 <span
                   className={cn(
-                    "text-[11px]",
+                    "text-xs",
                     isSelected
                       ? "text-background/80"
                       : "text-muted-foreground",
@@ -279,17 +275,14 @@ function GeneralSection({
     <Card>
       <CardHeader>
         <CardTitle>Configuración general</CardTitle>
-        <CardDescription>
-          Ajustes que afectan a todo tu plan.
-        </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
-        <div className="flex items-center justify-between gap-3 rounded-md border border-border bg-card/50 p-3">
+        <div className="flex items-center justify-between gap-3">
           <div className="flex flex-col gap-0.5">
             <Label htmlFor="profile-includes-gym" className="text-sm">
               Incluyo entrenamiento de fuerza/gimnasio
             </Label>
-            <p className="text-[11px] text-muted-foreground">
+            <p className="text-xs text-muted-foreground">
               Si lo activas, podremos planificar sesiones de gym.
             </p>
           </div>
@@ -338,7 +331,7 @@ function GeneralSection({
               )
             })}
           </div>
-          <p className="text-[11px] text-muted-foreground">
+          <p className="text-xs text-muted-foreground">
             Selecciona los días en los que puedes entrenar habitualmente.
           </p>
         </div>
@@ -382,10 +375,6 @@ function AtpSection({
     <Card>
       <CardHeader>
         <CardTitle>Curva de volumen (ATP)</CardTitle>
-        <CardDescription>
-          Horas semanales de entrenamiento que manejas. Estos valores guían el
-          plan anual.
-        </CardDescription>
       </CardHeader>
       <CardContent>
         <EditorDeHoras
@@ -396,7 +385,7 @@ function AtpSection({
             savers[campo].scheduleSave(campo, parseFloatOrNull(valor), ETIQUETAS_DE_HORAS[campo])
           }}
         />
-        <p className="mt-2 text-[11px] text-muted-foreground">
+        <p className="mt-2 text-xs text-muted-foreground">
           Los cambios se guardan automáticamente al dejar de escribir.
         </p>
       </CardContent>
@@ -427,9 +416,6 @@ function FormSection({
     <Card>
       <CardHeader>
         <CardTitle>Tu recuperación</CardTitle>
-        <CardDescription>
-          Cada cuántas semanas toca una de descarga. Afecta a la progresión del plan.
-        </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
         <div className="flex flex-col gap-1.5">
@@ -460,7 +446,7 @@ function FormSection({
               )
             })}
           </div>
-          <p className="text-[11px] text-muted-foreground">
+          <p className="text-xs text-muted-foreground">
             Cada cuántas semanas tendrás una semana de descarga.
           </p>
         </div>

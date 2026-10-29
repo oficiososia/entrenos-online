@@ -38,7 +38,7 @@ export default async function PerfilPage() {
     return (
       <div className="mx-auto w-full max-w-2xl px-4 py-8 sm:px-6">
         <header className="flex flex-col gap-2">
-          <h1 className="text-2xl font-semibold">
+          <h1 className="text-[28px] font-bold tracking-[-0.025em]">
             {esCoach ? "Esta pantalla es la del atleta" : "Tu perfil"}
           </h1>
           {esCoach ? (
@@ -85,12 +85,8 @@ export default async function PerfilPage() {
 
   return (
     <div className="mx-auto w-full max-w-2xl px-4 py-8 sm:px-6">
-      <header className="mb-6 flex flex-col gap-1">
-        <h1 className="text-2xl font-semibold">Tu perfil</h1>
-        <p className="text-sm text-muted-foreground">
-          Mantén tu información actualizada. Tu entrenador verá los cambios al
-          instante.
-        </p>
+      <header className="mb-6">
+        <h1 className="text-[28px] font-bold tracking-[-0.025em]">Tu perfil</h1>
       </header>
 
       <div className="flex flex-col gap-4">

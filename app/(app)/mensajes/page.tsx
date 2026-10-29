@@ -1,4 +1,3 @@
-import { PageHeader } from "@/components/layout/page-header";
 import { MessagesInbox } from "@/components/messages/messages-inbox";
 import { InboxSummaryErrorBanner } from "@/components/messages/inbox-summary-error-banner";
 import { totalInboxUnread } from "@/lib/messages/types";
@@ -26,14 +25,14 @@ export default async function MensajesPage() {
     // deja que scrolleen las columnas de dentro, no la página. `min-h-0` es lo
     // que permite encoger a un hijo flex (sin él, el hilo empuja y desborda).
     <div className="flex min-h-0 flex-1 flex-col px-4 py-6 sm:px-6">
-      <PageHeader
-        title="Mensajes"
-        description={
-          unread > 0
-            ? `${unread} sin leer · ${entries.length} ${entries.length === 1 ? "atleta" : "atletas"}`
-            : `Conversaciones con tus ${entries.length} ${entries.length === 1 ? "atleta" : "atletas"}`
-        }
-      />
+      <div className="mb-6 flex shrink-0 items-baseline gap-3 border-b border-border pb-4">
+        <h1 className="text-[28px] font-bold tracking-[-0.025em] text-foreground">Mensajes</h1>
+        {unread > 0 ? (
+          <span className="text-sm font-medium tabular-nums text-amber-700 dark:text-amber-400">
+            {unread} sin leer
+          </span>
+        ) : null}
+      </div>
       {summaryReadError ? <InboxSummaryErrorBanner /> : null}
       <MessagesInbox initialEntries={entries} />
     </div>

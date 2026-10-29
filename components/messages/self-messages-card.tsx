@@ -15,16 +15,13 @@
  */
 
 import * as React from "react";
-import { MessageSquare } from "lucide-react";
 
 import {
   Card,
   CardContent,
-  CardDescription,
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
 import { CoachAthleteThread } from "@/components/messages/coach-athlete-thread";
 import { formatLongDate } from "@/lib/periodization/utils";
 import type { SelfMessageThread } from "@/app/(app)/perfil/fetch-self-messages";
@@ -59,28 +56,17 @@ export function SelfMessagesCard({ threads, unread }: SelfMessagesCardProps) {
         <CardTitle className="flex items-center gap-2">
           Mensajes con tu entrenador
           {unread > 0 ? (
-            <Badge className="bg-amber-500/15 text-amber-700 dark:text-amber-400">
+            <span className="text-sm font-medium text-amber-700 dark:text-amber-400">
               {unread === 1 ? "1 sin leer" : `${unread} sin leer`}
-            </Badge>
+            </span>
           ) : null}
         </CardTitle>
-        <CardDescription>
-          La conversación de tus últimas sesiones. Lo que escribas aquí lo ve tu
-          entrenador junto al entreno.
-        </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-3">
         {threads.length === 0 ? (
-          <div className="flex flex-col items-center gap-2 rounded-md border border-dashed border-border bg-card/30 p-6 text-center">
-            <MessageSquare className="size-6 opacity-40" aria-hidden="true" />
-            <p className="text-sm text-muted-foreground">
-              Todavía no hay conversación.
-            </p>
-            <p className="text-[11px] text-muted-foreground">
-              Cuando comentes una sesión o tu entrenador te responda, aparecerá
-              aquí.
-            </p>
-          </div>
+          <p className="text-sm text-muted-foreground">
+            Todavía no hay conversación.
+          </p>
         ) : (
           threads.map((thread) => (
             <SelfThreadGroup
@@ -117,22 +103,22 @@ function SelfThreadGroup({ thread }: { thread: SelfMessageThread }) {
   }
 
   return (
-    <section className="rounded-md border border-border bg-card">
+    <section className="rounded-[10px] border border-border">
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
-        className="flex w-full items-center gap-2 px-3 py-2 text-left transition-colors hover:bg-muted/50"
+        className="flex min-h-11 w-full items-center gap-2 px-3 py-2 text-left"
       >
         <span className="text-sm font-medium text-foreground">
           {threadTitle(thread)}
         </span>
         {thread.unread > 0 ? (
-          <Badge className="bg-amber-500/15 text-amber-700 dark:text-amber-400">
+          <span className="text-xs font-medium text-amber-700 dark:text-amber-400">
             {thread.unread === 1 ? "1 nueva" : `${thread.unread} nuevas`}
-          </Badge>
+          </span>
         ) : null}
-        <span className="ml-auto font-mono text-[11px] tabular-nums text-muted-foreground">
+        <span className="ml-auto font-mono text-xs tabular-nums text-muted-foreground">
           {thread.messages.length}
         </span>
       </button>

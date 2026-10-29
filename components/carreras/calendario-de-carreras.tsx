@@ -73,7 +73,7 @@ export function CalendarioDeCarreras({
   }
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div role="radiogroup" aria-label="Qué carreras ver" className="flex gap-1.5">
           <OptionButton selected={!verPasadas} onClick={() => setVerPasadas(false)}>
@@ -96,19 +96,18 @@ export function CalendarioDeCarreras({
       </div>
 
       {visibles.length === 0 ? (
-        <div className="flex flex-col items-center gap-2 rounded-lg border border-dashed border-border bg-muted/30 px-4 py-10 text-center">
-          <p className="text-sm font-medium">
-            {carreras.length === 0 ? "Tu calendario de carreras está vacío." : "No hay carreras próximas."}
-          </p>
-        </div>
+        <p className="py-6 text-sm text-muted-foreground">
+          {carreras.length === 0 ? "Tu calendario de carreras está vacío." : "No hay carreras próximas."}
+        </p>
       ) : (
         [...porMes].map(([mes, lista]) => {
           const [y, m] = mes.split("-").map(Number);
           return (
             <section key={mes} aria-label={`${MESES[m - 1]} ${y}`} className="flex flex-col gap-2">
-              <h2 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+              <h2 className="text-base font-semibold capitalize text-foreground">
                 {MESES[m - 1]} {y}
               </h2>
+              <div className="flex flex-col divide-y divide-border overflow-hidden rounded-[10px] border border-border">
               {lista.map((c) => (
                 <TarjetaDeCarrera
                   key={c.id}
@@ -122,6 +121,7 @@ export function CalendarioDeCarreras({
                   onDiasDe={(participacion, nombre) => setDias({ carrera: c, participacion, nombre })}
                 />
               ))}
+              </div>
             </section>
           );
         })

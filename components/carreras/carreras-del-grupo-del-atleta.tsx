@@ -167,7 +167,7 @@ export function CarrerasDelGrupoDelAtleta({
                   </div>
                 </div>
 
-                <span className="text-[11px] text-muted-foreground">
+                <span className="text-xs text-muted-foreground">
                   {c.estado === "va_con_el_grupo"
                     ? `Como el grupo (${c.prioridadDelGrupo})`
                     : c.estado === "no_va"

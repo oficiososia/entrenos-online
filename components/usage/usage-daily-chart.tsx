@@ -11,8 +11,6 @@ export interface UsageDailyPoint {
 interface UsageDailyChartProps {
   points: UsageDailyPoint[];
   formatUsd: (value: number) => string;
-  /** Nombre legible del modelo de comparación hipotético (ej. "Claude Sonnet 4.7"). */
-  comparisonModelLabel?: string;
 }
 
 /**
@@ -31,8 +29,7 @@ interface UsageDailyChartProps {
 export function UsageDailyChart({
   points,
   formatUsd,
-  comparisonModelLabel = "Sonnet",
-}: UsageDailyChartProps) {
+  }: UsageDailyChartProps) {
   if (points.length === 0) {
     return (
       <p className="text-sm text-muted-foreground">
@@ -109,18 +106,6 @@ export function UsageDailyChart({
             day: "2-digit",
             month: "short",
           })}
-        </span>
-      </div>
-
-      {/* Leyenda */}
-      <div className="flex flex-wrap items-center gap-4 text-xs text-muted-foreground">
-        <span className="inline-flex items-center gap-2">
-          <span className="inline-block h-3 w-3 rounded-sm bg-accent/70" />
-          Real GPT-5
-        </span>
-        <span className="inline-flex items-center gap-2">
-          <span className="inline-block h-0 w-4 border-t border-dashed border-muted-foreground/60" />
-          Hipotético {comparisonModelLabel}
         </span>
       </div>
     </div>

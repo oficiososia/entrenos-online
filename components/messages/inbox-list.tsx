@@ -15,7 +15,6 @@
  */
 
 import * as React from "react";
-import { MessageSquareDashed, UserRoundX } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 import { previewBody, type InboxEntry } from "@/lib/messages/types";
@@ -52,20 +51,9 @@ export function InboxList({
 }: InboxListProps) {
   if (entries.length === 0) {
     return (
-      <div
-        className={cn(
-          "flex flex-col items-center gap-2 rounded-lg border border-dashed p-6 text-center",
-          className,
-        )}
-      >
-        <MessageSquareDashed
-          aria-hidden="true"
-          className="size-5 text-muted-foreground"
-        />
-        <p className="text-sm text-muted-foreground">
-          No tienes atletas activos con los que conversar.
-        </p>
-      </div>
+      <p className={cn("py-4 text-sm text-muted-foreground", className)}>
+        No tienes atletas activos con los que conversar.
+      </p>
     );
   }
 
@@ -82,8 +70,8 @@ export function InboxList({
               onClick={() => onSelect(entry.athleteId)}
               aria-current={selected ? "true" : undefined}
               className={cn(
-                "flex w-full items-start gap-2 rounded-md px-2.5 py-2 text-left transition-colors",
-                "hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                "flex min-h-11 w-full items-start gap-2 rounded-lg px-2.5 py-2 text-left transition-colors",
+                "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                 selected && "bg-muted",
               )}
             >
@@ -97,7 +85,7 @@ export function InboxList({
                   >
                     {entry.athleteName}
                   </span>
-                  <span className="shrink-0 text-[10px] tabular-nums text-muted-foreground">
+                  <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
                     {formatWhen(entry.lastAt)}
                   </span>
                 </div>
@@ -105,7 +93,7 @@ export function InboxList({
                 <div className="flex items-center gap-1.5">
                   <span
                     className={cn(
-                      "min-w-0 flex-1 truncate text-xs",
+                      "min-w-0 flex-1 truncate text-[13px]",
                       hasUnread
                         ? "text-foreground"
                         : "text-muted-foreground",
@@ -119,15 +107,13 @@ export function InboxList({
                         {previewBody(entry.lastBody, 60)}
                       </>
                     ) : (
-                      <span className="italic text-muted-foreground">
-                        Sin mensajes todavía
-                      </span>
+                      <span className="text-muted-foreground">Sin mensajes</span>
                     )}
                   </span>
 
                   {hasUnread ? (
                     <span
-                      className="shrink-0 rounded-full bg-primary px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-primary-foreground"
+                      className="shrink-0 rounded-full bg-primary px-2 py-0.5 text-xs font-semibold tabular-nums text-primary-foreground"
                       aria-label={`${entry.unreadCount} sin leer`}
                     >
                       {entry.unreadCount}
@@ -136,12 +122,8 @@ export function InboxList({
                 </div>
 
                 {!entry.hasAccount ? (
-                  <span
-                    className="flex items-center gap-1 text-[10px] text-amber-600 dark:text-amber-500"
-                    title="Este atleta aún no tiene cuenta vinculada: puedes escribirle, pero no podrá leerlo hasta que la tenga."
-                  >
-                    <UserRoundX aria-hidden="true" className="size-3" />
-                    Sin cuenta — no puede leerlo aún
+                  <span className="text-xs text-amber-700 dark:text-amber-400">
+                    Sin cuenta: no puede leerlo aún
                   </span>
                 ) : null}
               </div>

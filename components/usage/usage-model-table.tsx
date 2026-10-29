@@ -1,5 +1,4 @@
 import * as React from "react";
-import { Cpu } from "lucide-react";
 
 import {
   Table,
@@ -68,8 +67,7 @@ export function UsageModelTable({
   const sorted = [...rows].sort((a, b) => b.cost_real - a.cost_real);
 
   return (
-    <div className="rounded-lg border border-border">
-      <Table>
+    <Table>
         <TableHeader>
           <TableRow>
             <TableHead className="w-[220px]">Modelo</TableHead>
@@ -83,12 +81,11 @@ export function UsageModelTable({
           {sorted.map((row) => (
             <TableRow key={row.model}>
               <TableCell>
-                <span className="inline-flex items-center gap-2 font-medium text-foreground">
-                  <Cpu className="size-4 text-muted-foreground" />
+                <span className="font-medium text-foreground">
                   {modelLabel(row.model)}
                 </span>
               </TableCell>
-              <TableCell className="font-mono text-xs tabular-nums text-muted-foreground">
+              <TableCell className="font-mono tabular-nums text-muted-foreground">
                 {priceLabel(row.model)}
               </TableCell>
               <TableCell className="text-right font-mono tabular-nums text-foreground">
@@ -105,7 +102,6 @@ export function UsageModelTable({
             </TableRow>
           ))}
         </TableBody>
-      </Table>
-    </div>
+    </Table>
   );
 }

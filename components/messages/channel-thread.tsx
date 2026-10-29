@@ -71,17 +71,17 @@ function CitationCard({ cited }: { cited: CitedAssignment }) {
   const feeling = formatAthleteFeeling(cited.feeling);
 
   return (
-    <div className="mb-1.5 flex flex-col gap-0.5 rounded border-l-2 border-primary/50 bg-background/60 px-2 py-1">
-      <span className="truncate text-[11px] font-medium text-foreground">
+    <div className="mb-1.5 flex flex-col gap-0.5 border-l-2 border-border pl-2">
+      <span className="truncate text-xs font-medium text-foreground">
         {describeCitedAssignment(cited)}
       </span>
       {cited.note ? (
-        <span className="line-clamp-2 text-[10px] italic text-muted-foreground">
+        <span className="line-clamp-2 text-xs text-muted-foreground">
           “{cited.note}”
         </span>
       ) : null}
       {!cited.note && (rpe || feeling) ? (
-        <span className="text-[10px] text-muted-foreground">
+        <span className="text-xs text-muted-foreground">
           {[rpe ? `RPE ${rpe}` : null, feeling ? `${feeling.emoji} ${feeling.label}` : null]
             .filter(Boolean)
             .join(" · ")}
@@ -131,9 +131,7 @@ export function ChannelThread({
           className,
         )}
       >
-        <p className="max-w-xs text-sm text-muted-foreground">
-          Todavía no habéis hablado. Escribe abajo para empezar la conversación.
-        </p>
+        <p className="text-sm text-muted-foreground">Sin mensajes todavía.</p>
       </div>
     );
   }
@@ -149,9 +147,7 @@ export function ChannelThread({
             {showDay && day ? (
               <li className="my-1 flex items-center gap-2" aria-hidden="true">
                 <span className="h-px flex-1 bg-border" />
-                <span className="text-[10px] uppercase tracking-wider text-muted-foreground">
-                  {day}
-                </span>
+                <span className="text-xs text-muted-foreground">{day}</span>
                 <span className="h-px flex-1 bg-border" />
               </li>
             ) : null}
@@ -162,14 +158,11 @@ export function ChannelThread({
                 mine ? "items-end self-end" : "items-start self-start",
               )}
             >
-              <span className="flex items-center gap-1 text-[10px] uppercase tracking-wider text-muted-foreground">
+              <span className="flex items-center gap-1 text-xs text-muted-foreground">
                 {authorLabel(m.sender_role, viewerRole)}
                 {m.created_at ? ` · ${formatStamp(m.created_at)}` : null}
                 {m.broadcast_id ? (
-                  <span
-                    className="flex items-center gap-0.5 normal-case text-amber-600 dark:text-amber-500"
-                    title="Enviado como aviso a varios atletas"
-                  >
+                  <span className="flex items-center gap-0.5 text-amber-700 dark:text-amber-400">
                     <Megaphone aria-hidden="true" className="size-3" />
                     Aviso
                   </span>
@@ -178,14 +171,14 @@ export function ChannelThread({
 
               <div
                 className={cn(
-                  "min-w-0 rounded-md px-2.5 py-1.5",
+                  "min-w-0 rounded-[10px] px-3 py-2",
                   mine
                     ? "bg-primary/10 text-foreground"
                     : "border border-border bg-muted/40 text-foreground",
                 )}
               >
                 {citation ? <CitationCard cited={citation} /> : null}
-                <p className="whitespace-pre-wrap break-words text-[13px] leading-relaxed">
+                <p className="whitespace-pre-wrap break-words text-sm leading-relaxed">
                   {m.body}
                 </p>
               </div>

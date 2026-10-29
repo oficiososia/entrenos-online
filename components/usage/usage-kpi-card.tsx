@@ -1,17 +1,13 @@
 import * as React from "react";
 
-import { Card, CardContent } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 
 export interface UsageKpiCardProps {
   label: string;
   value: string;
-  hint?: string | null;
-  /** Pass a rendered icon node, e.g. `<CircleDollarSign className="size-4 text-muted-foreground" />` */
-  icon?: React.ReactNode;
-  /** Tono visual del valor: `neutral` (default), `positive` (verde), `negative` (rojo). */
+  /** Tono del valor: `neutral` (default), `positive` (verde), `negative` (rojo). */
   tone?: "neutral" | "positive" | "negative";
-  /** Detalle secundario opcional debajo del valor (p.ej. "44.7%"). */
+  /** Detalle junto al valor (p.ej. "+44,7%"). */
   trailing?: string | null;
 }
 
@@ -21,45 +17,31 @@ const TONE_CLASSES: Record<NonNullable<UsageKpiCardProps["tone"]>, string> = {
   negative: "text-rose-600 dark:text-rose-400",
 };
 
+/** Una celda de la banda de cifras clave de Consumo IA (la banda lleva el borde). */
 export function UsageKpiCard({
   label,
   value,
-  hint,
-  icon,
   tone = "neutral",
   trailing,
 }: UsageKpiCardProps) {
   return (
-    <Card>
-      <CardContent className="flex flex-col gap-2 p-4">
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-            {label}
-          </span>
-          {icon ?? null}
-        </div>
-        <div
+    <div className="flex flex-col gap-1 p-4">
+      <span className="text-sm font-medium text-muted-foreground">{label}</span>
+      <div className="flex items-baseline gap-2">
+        <span
           className={cn(
-            "font-mono text-3xl font-semibold tabular-nums leading-none",
+            "font-mono text-[28px] font-bold leading-none tracking-[-0.025em] tabular-nums",
             TONE_CLASSES[tone],
           )}
         >
           {value}
-        </div>
+        </span>
         {trailing ? (
-          <div
-            className={cn(
-              "font-mono text-sm tabular-nums",
-              TONE_CLASSES[tone],
-            )}
-          >
+          <span className={cn("font-mono text-sm tabular-nums", TONE_CLASSES[tone])}>
             {trailing}
-          </div>
+          </span>
         ) : null}
-        {hint ? (
-          <p className="text-xs text-muted-foreground">{hint}</p>
-        ) : null}
-      </CardContent>
-    </Card>
+      </div>
+    </div>
   );
 }

@@ -9,7 +9,6 @@ import {
   MoreHorizontal,
   BarChart2,
   Calendar,
-  UserCircle2,
   TrendingDown,
   TrendingUp,
   Gauge,
@@ -41,7 +40,6 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
 import type { AthleteRosterRow } from "@/lib/athletes/roster-queries";
 import type { RiskSignal, RiskSignalKind } from "@/lib/periodization/risk-signals";
 import { classifyTsb } from "@/lib/periodization/coach-metrics";
@@ -103,29 +101,14 @@ function initials(name: string): string {
 }
 
 function complianceBadge(v: number | null) {
-  if (v === null)
-    return (
-      <Badge variant="outline" className="text-muted-foreground">
-        —
-      </Badge>
-    );
-  if (v >= 75)
-    return (
-      <Badge className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-400">
-        {v}%
-      </Badge>
-    );
-  if (v >= 50)
-    return (
-      <Badge className="bg-amber-500/15 text-amber-700 dark:text-amber-400">
-        {v}%
-      </Badge>
-    );
-  return (
-    <Badge variant="destructive">
-      {v}%
-    </Badge>
-  );
+  if (v === null) return <span className="text-muted-foreground font-mono">—</span>;
+  const tone =
+    v >= 75
+      ? "text-emerald-700 dark:text-emerald-400"
+      : v >= 50
+        ? "text-amber-700 dark:text-amber-400"
+        : "text-destructive";
+  return <span className={`font-mono font-medium tabular-nums ${tone}`}>{v}%</span>;
 }
 
 function tsbBadge(v: number | null) {
@@ -152,25 +135,15 @@ function tsbBadge(v: number | null) {
 }
 
 function syncBadge(days: number | null) {
-  if (days === null)
-    return (
-      <Badge variant="outline" className="text-muted-foreground">
-        —
-      </Badge>
-    );
-  if (days <= 2)
-    return (
-      <Badge className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-400">
-        {days === 0 ? "hoy" : days === 1 ? "ayer" : `${days}d`}
-      </Badge>
-    );
-  if (days <= 7)
-    return (
-      <Badge className="bg-amber-500/15 text-amber-700 dark:text-amber-400">
-        {days}d
-      </Badge>
-    );
-  return <Badge variant="destructive">{days}d</Badge>;
+  if (days === null) return <span className="text-muted-foreground">—</span>;
+  const tone =
+    days <= 2
+      ? "text-emerald-700 dark:text-emerald-400"
+      : days <= 7
+        ? "text-amber-700 dark:text-amber-400"
+        : "text-destructive";
+  const text = days === 0 ? "hoy" : days === 1 ? "ayer" : `${days}d`;
+  return <span className={`font-mono font-medium tabular-nums ${tone}`}>{text}</span>;
 }
 
 /**
@@ -390,15 +363,15 @@ function applyFilter(
   return rows;
 }
 
-/** Badge de "mensajes sin leer" — ámbar, como el punto de la tarjeta del
- *  calendario y como el pill del ribbon: el mismo estado se dice del mismo
- *  color en las tres superficies. */
+/** «Mensajes sin leer» — ámbar, como el punto de la tarjeta del calendario y
+ *  como el pill del ribbon: el mismo estado se dice del mismo color en las
+ *  tres superficies. */
 function unreadBadge(count: number) {
   if (count <= 0) return <span className="font-mono text-muted-foreground">0</span>;
   return (
-    <Badge className="bg-amber-500/15 font-mono tabular-nums text-amber-700 dark:text-amber-400">
+    <span className="font-mono font-medium tabular-nums text-amber-700 dark:text-amber-400">
       {count}
-    </Badge>
+    </span>
   );
 }
 
@@ -430,12 +403,9 @@ export function AthleteRosterTable({
 
   if (sorted.length === 0) {
     return (
-      <div className="flex flex-col items-center gap-2 py-12 text-muted-foreground">
-        <UserCircle2 className="size-10 opacity-40" />
-        <p className="text-sm">
-          {filterCondition ? "Ningún atleta cumple ese filtro." : "Sin atletas activos"}
-        </p>
-      </div>
+      <p className="py-8 text-sm text-muted-foreground">
+        {filterCondition ? "Ningún atleta cumple ese filtro." : "Sin atletas activos"}
+      </p>
     );
   }
 
@@ -453,7 +423,7 @@ export function AthleteRosterTable({
                 Avisos
               </Th>
               <Th col="complianceWeek" sort={sort} onSort={toggleSort} className="text-center">
-                Cumplido sem.
+                Cumplido
               </Th>
               <Th col="tsbNow" sort={sort} onSort={toggleSort} className="text-center">
                 TSB
@@ -462,7 +432,7 @@ export function AthleteRosterTable({
                 CTL
               </Th>
               <Th col="daysSinceSync" sort={sort} onSort={toggleSort} className="text-center">
-                Última actividad
+                Actividad
               </Th>
               <TableHead>Próximo A</TableHead>
               <Th col="missedThisWeek" sort={sort} onSort={toggleSort} className="text-center">
@@ -481,10 +451,7 @@ export function AthleteRosterTable({
           </TableHeader>
           <TableBody>
             {sorted.map((row) => (
-              <TableRow
-                key={row.id}
-                className="transition-colors hover:bg-muted/40"
-              >
+              <TableRow key={row.id}>
                 {/* Athlete name */}
                 <TableCell>
                   <Link
@@ -538,12 +505,12 @@ export function AthleteRosterTable({
                 <TableCell>
                   {row.nextAEvent ? (
                     <span
-                      className="inline-flex max-w-[140px] items-center gap-1 truncate rounded-full bg-accent/50 px-2 py-0.5 text-xs"
+                      className="inline-flex max-w-[180px] items-baseline gap-1.5 text-sm"
                       title={row.nextAEvent.name}
                     >
                       <span className="truncate">{row.nextAEvent.name}</span>
-                      <span className="shrink-0 opacity-70">
-                        {row.nextAEvent.weeksUntil}sem
+                      <span className="shrink-0 tabular-nums text-muted-foreground">
+                        {row.nextAEvent.weeksUntil} sem
                       </span>
                     </span>
                   ) : (
@@ -607,14 +574,13 @@ export function AthleteRosterTable({
       </div>
 
       {/* Mobile cards */}
-      <div className="flex flex-col gap-3 md:hidden">
+      <div className="flex flex-col md:hidden">
         {sorted.map((row) => (
-          <Card
+          <div
             key={row.id}
-            size="sm"
-            className="transition-colors hover:border-primary/40"
+            className="flex flex-col gap-3 border-b border-border py-4 first:pt-0"
           >
-            <CardContent className="flex flex-col gap-3">
+            <div className="flex flex-col gap-3">
               {/* Header row */}
               <div className="flex items-center justify-between gap-2">
                 <Link
@@ -702,8 +668,8 @@ export function AthleteRosterTable({
                   {unreadLabel(unreadByAthlete[row.id] ?? 0)}
                 </div>
               )}
-            </CardContent>
-          </Card>
+            </div>
+          </div>
         ))}
       </div>
     </TooltipProvider>

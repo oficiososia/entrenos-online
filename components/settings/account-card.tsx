@@ -22,27 +22,26 @@ export function AccountCard({ role, emailConfirmed }: AccountCardProps) {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-col gap-1">
-        <p className="text-sm text-foreground">
-          Tu cuenta es de tipo{" "}
-          <span className="font-medium">{roleLabel}</span>. Email confirmado:{" "}
-          <span className="font-medium">{emailConfirmed ? "sí" : "no"}</span>.
-        </p>
-      </div>
+      <dl className="grid grid-cols-[8rem_1fr] gap-y-2 text-sm">
+        <dt className="text-muted-foreground">Tipo de cuenta</dt>
+        <dd className="font-medium capitalize text-foreground">{roleLabel}</dd>
+        <dt className="text-muted-foreground">Email confirmado</dt>
+        <dd className="font-medium text-foreground">{emailConfirmed ? "Sí" : "No"}</dd>
+      </dl>
 
       <div>
         <Button
           type="button"
           variant="destructive"
           onClick={submitLogoutForm}
-          className="gap-1.5"
+          className="min-h-11 gap-1.5"
         >
           <LogOut aria-hidden="true" className="size-4" />
           Cerrar sesión
         </Button>
       </div>
 
-      <p className="text-xs text-muted-foreground">
+      <p className="text-sm text-muted-foreground">
         Para eliminar tu cuenta contacta con el administrador.
       </p>
     </div>
