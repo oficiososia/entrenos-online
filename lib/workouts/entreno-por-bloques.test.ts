@@ -244,3 +244,65 @@ describe("una palabra sin traducir en un desglose que cuadra no parte la fila", 
   })
 
 })
+
+describe("el plan del grupo del 29-oct: `2x` en su línea y `1Z1-1PROGZ3`", () => {
+  const SESION = `2x200/20" pa tubo
+2x
+4x25/20" AL OND SUB
+2x100/10" VML
+200/20" resp c3/c5
+6x50/10" 1Z1-1PROGZ3
+-----
+12x75/10" Z2
+-----
+200Z1`
+
+  it("sale entera, 3100 m, sin ninguna fila de texto", () => {
+    const e = entrenoPorBloques(SESION, "natacion")!
+    expect(e.entero).toBe(true)
+    expect(e.total).toBe("3100 m")
+    const todas = (filas: readonly Fila[]): Fila[] => filas.flatMap((f) => (f.tipo === "grupo" ? [f, ...todas(f.filas)] : [f]))
+    expect(e.secciones.flatMap((s) => todas(s.filas)).some((f) => f.tipo === "texto")).toBe(false)
+  })
+
+  it("el grupo «2 ×» lleva sus 4 filas dentro, y el 6×50 su alternancia «1 Z1 · 1 prog Z3»", () => {
+    const e = entrenoPorBloques(SESION, "natacion")!
+    const [primera] = e.secciones
+    expect(primera!.filas.map((f) => f.tipo)).toEqual(["serie", "grupo"])
+    const grupo = primera!.filas[1] as FilaGrupo
+    expect(grupo.veces).toBe(2)
+    expect(grupo.total).toBe("1600 m")
+    expect(grupo.filas).toHaveLength(4)
+    const s = series(grupo.filas)
+    expect(s.map((f) => [f.veces, f.dosis, f.descanso, f.total])).toEqual([
+      [4, "25", "20″", "100 m"],
+      [2, "100", "10″", "200 m"],
+      [null, "200", "20″", "200 m"],
+      [6, "50", "10″", "300 m"],
+    ])
+    expect(s[3]!.alternas).toEqual([
+      [{ dosis: "50", zona: "Z1", zonaHasta: null, etiquetas: [], nota: null }],
+      [{ dosis: "50", zona: "Z3", zonaHasta: null, etiquetas: [], nota: "prog" }],
+    ])
+  })
+
+  it("con una línea sin leer DENTRO, el grupo no se deshace: «3x» no sale como texto", () => {
+    // Real (plan del grupo, 6 asignaciones): `PN pos.` no se lee.
+    const e = entrenoPorBloques(`3x\n4x25/15"Z8\n2x100/10" BR\n4x25/10" PN pos.\n200 TUBO pa\n-----\n200Z1`, "natacion")!
+    expect(e.entero).toBe(false)
+    const [primera] = e.secciones
+    expect(primera!.filas).toHaveLength(1)
+    const grupo = primera!.filas[0] as FilaGrupo
+    expect(grupo.tipo).toBe("grupo")
+    expect(grupo.veces).toBe(3)
+    expect(grupo.total).toBeNull() // no se leyó entero: sin total
+    expect(grupo.filas.map((f) => f.tipo)).toEqual(["serie", "serie", "texto", "serie"])
+  })
+
+  it("lo de delante del `2x` suelto queda fuera del grupo; un `2x` al final, sin nada debajo, no abre grupo", () => {
+    const e = entrenoPorBloques(`2x400/20" Z1\n2x\n300/20".\n75Z1-25 DESC/100RESPC5/100VML\n6x25/10" PN Prog 1-3`, "natacion")!
+    expect(e.secciones[0]!.filas.map((f) => f.tipo)).toEqual(["serie", "grupo"])
+    const f = entrenoPorBloques(`4x25/10" PN pos.\n2x`, "natacion")
+    expect(f?.secciones[0]!.filas.some((x) => x.tipo === "grupo")).not.toBe(true)
+  })
+})
