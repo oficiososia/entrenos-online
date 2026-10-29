@@ -25,8 +25,8 @@
 | | |
 |---|---:|
 | Módulos (sin contar ficheros de test) | **255** |
-| Exports públicos | **1773** |
-| Con docblock propio | 1095 (62 %) |
+| Exports públicos | **1774** |
+| Con docblock propio | 1096 (62 %) |
 | Sin ningún llamante (bruto) | 526 |
 | **· de esos, código que nadie ejecuta** (ni dentro de su fichero) | **5** |
 | · de esos, solo exportados de más (se usan dentro) | 117 |
@@ -39,7 +39,7 @@ Por carpeta:
 | Carpeta | Qué guarda | Módulos | Exports | Nadie lo ejecuta | Solo tests/scripts |
 |---|---|---:|---:|---:|---:|
 | `lib/library` | Catálogo y piezas | 90 | 852 | 4 | 111 |
-| `lib/workouts` | Modelo de entreno compartido | 60 | 504 | 1 | 54 |
+| `lib/workouts` | Modelo de entreno compartido | 60 | 505 | 1 | 54 |
 | `lib/strength` | Catálogo de gimnasio | 5 | 83 | 0 | 13 |
 | `components/library` | Pantallas | 58 | 139 | 0 | 11 |
 | `app/(app)/library` | Rutas y server actions | 42 | 195 | 0 | 5 |
@@ -2060,7 +2060,7 @@ Generador PURO de explicaciones en lenguaje natural a partir de una `WorkoutStru
 
 LOS GRANOS — con qué rejilla escribe él cada número. Módulo HOJA, puro.
 
-<sub>400 líneas · 13 exports · llamantes: 14 de app, 6 de test, 0 de script</sub>
+<sub>414 líneas · 14 exports · llamantes: 17 de app, 6 de test, 0 de script</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
@@ -2077,6 +2077,7 @@ LOS GRANOS — con qué rejilla escribe él cada número. Módulo HOJA, puro.
 | `SUS_DOSIS_EN_TIEMPO` | const | SUS DOSIS EN TIEMPO DE CADA DISCIPLINA Y ZONA, fuera del agua: los valores (en segundos) que él escribe, todos los distintos. Es el vocabulario de la disciplina·zona, un escalón por encima del de la celda y por debajo de la rejilla general… | 2 | 1 | 0 |
 | `granoDeDosis` | función | El grano que toca a una dosis de ese tamaño en esa rejilla. | 1 | 2 | 0 |
 | `dosisEnSuRejilla` | función | UNA DOSIS LLEVADA A SU REJILLA, hacia arriba (`"techo"`), hacia abajo (`"suelo"`) o a la más cercana. Nunca por debajo de un grano. | 1 | 1 | 0 |
+| `granoAlEscalar` | función | ⚠️ PARÁMETRO — el grano de un TROZO de nado en metros: con él se redondea cada trozo al escalar a otro nivel (el factor es UNO para toda la sesión y la proporción técnica/serie se conserva; `lib/grupos/alternativas-del-hueco.ts`, `nado-en-… | 3 | 0 | 0 |
 
 #### `lib/workouts/grid-autofill.ts`
 
@@ -2388,9 +2389,9 @@ LOS OPERADORES — cambiar NÚMEROS de una pieza o de una serie de SU texto, esc
 | `FichaDeOperador` · | interfaz | *sin documentar* | 0 | 0 | 0 |
 | `OPERADORES` | const | *sin documentar* | 3 | 0 | 0 |
 | `Aplicado` | interfaz | Lo que devuelve un operador: el texto nuevo, ya re-leído y comprobado. | 2 | 0 | 0 |
-| `cambiarReps` | función | quitarRep / ponerRep: las `Nx` de una pieza pasan a `n`. | 2 | 1 | 0 |
+| `cambiarReps` | función | quitarRep / ponerRep: las `Nx` de una pieza pasan a `n`. | 3 | 1 | 0 |
 | `cambiarRepsDeTodas` | función | quitarRep / ponerRep en VARIAS piezas a la vez, todas en el mismo sentido: su «(a)» del mismo escalón (`6x50Z6 … + 6x50Z5` → `5x50Z6 … + 5x50Z5`, natación·Z6·mantenimiento N10→N9). Es a la (a) lo que `bajarTodas` a la (b). | 1 | 1 | 0 |
-| `cambiarVueltas` | función | quitarVuelta / ponerVuelta: el `N` de `Nx(…)` pasa a `n`. | 2 | 1 | 0 |
+| `cambiarVueltas` | función | quitarVuelta / ponerVuelta: el `N` de `Nx(…)` pasa a `n`. | 3 | 1 | 0 |
 | `cambiarDosis` | función | bajarDosis / subirDosis: la dosis de UNA pieza pasa a `dosis`. Si la pieza lleva salida y la pieza nueva tiene la suya (`salida`), se cambia a la vez: es su «(b) + salida de esa pieza» (`4x100 C/1’45 → 4x75 C/1’30`). La salida la elige qui… | 4 | 1 | 0 |
 | `DosisNueva` | interfaz | Lo que pide `cambiarDosisDeTodas` para una pieza. | 1 | 0 | 0 |
 | `cambiarDosisDeTodas` | función | bajarTodas / subirTodas: varias piezas a la vez, todas en el mismo sentido. La pieza que no aparece en `nuevas` se queda como está (en `bajarTodas`, la que está en el tope de su columna). | 1 | 1 | 0 |
@@ -2416,11 +2417,11 @@ Fixture REAL: las 235 descripciones que viven hoy en `workouts` con `structure_s
 
 Parser PURO de descripciones de entreno (texto de Borja) → `WorkoutStructure`.
 
-<sub>4182 líneas · 8 exports · llamantes: 88 de app, 49 de test, 3 de script</sub>
+<sub>4182 líneas · 8 exports · llamantes: 89 de app, 49 de test, 3 de script</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
-| `DisciplineCode` | tipo | *sin documentar* | 69 | 4 | 3 |
+| `DisciplineCode` | tipo | *sin documentar* | 70 | 4 | 3 |
 | `FlattenedNote` · | interfaz | Una FORMA que el parser no supo representar y guardó como algo más simple. | 0 | 0 | 0 |
 | `ParseResult` | interfaz | *sin documentar* | 4 | 0 | 0 |
 | `normalizeNotation` | función | El Excel de Borja mezcla comillas RECTAS y TIPOGRÁFICAS para minutos/segundos: minutos: `'` U+0027, `’` U+2019, `‘` U+2018, `′` U+2032 (prima) segundos: `"` U+0022, `”` U+201D, `“` U+201C, `″` U+2033 (doble prima) Aquí TODAS se colapsan a… | 4 | 0 | 0 |
@@ -2552,7 +2553,7 @@ SEGMENTAR UNA SESIÓN PEGADA en preparación / activación / bloque principal / 
 
 LA SESIÓN LEÍDA — un entreno suyo con cada número localizado en su texto.
 
-<sub>656 líneas · 20 exports · llamantes: 16 de app, 7 de test, 0 de script</sub>
+<sub>656 líneas · 20 exports · llamantes: 17 de app, 7 de test, 0 de script</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
@@ -2561,7 +2562,7 @@ LA SESIÓN LEÍDA — un entreno suyo con cada número localizado en su texto.
 | `Escritura` · | tipo | Cómo está ESCRITO el número (para volver a escribirlo igual). | 0 | 0 | 0 |
 | `NumeroLeido` | interfaz | *sin documentar* | 1 | 0 | 0 |
 | `PapelDePieza` · | tipo | *sin documentar* | 0 | 0 | 0 |
-| `PiezaLeida` | interfaz | *sin documentar* | 5 | 0 | 0 |
+| `PiezaLeida` | interfaz | *sin documentar* | 6 | 0 | 0 |
 | `SesionLeida` | interfaz | *sin documentar* | 5 | 0 | 0 |
 | `escanearNumeros` | función | Números del texto. Léxico y deliberadamente generoso: lo que vea de más sale INERTE en el sondeo. Solo descarta lo que es seguro que no es una medida: dígitos pegados a una letra (zona `Z4`, `PZ5`, respiración `C3`, marcas `RT200`), porcen… | 1 | 0 | 0 |
 | `escribirTiempo` | función | Un TIEMPO en su notación. Por debajo del minuto en segundos (`45"`); desde el minuto, `4’` o `3’30` — sin comillas detrás de los segundos salvo que el número que se sustituye ya las llevara (`2’45"`). El apóstrofo es el que él usó en ese n… | 2 | 1 | 0 |
@@ -2571,7 +2572,7 @@ LA SESIÓN LEÍDA — un entreno suyo con cada número localizado en su texto.
 | `pasoEn` | función | El paso de una ruta (`"0.2.1"`). | 1 | 0 | 0 |
 | `OpcionesDeLectura` · | interfaz | *sin documentar* | 0 | 0 | 0 |
 | `volumenDeTrabajo` | función | Volumen de trabajo de una estructura (sin la recuperación activa). | 1 | 0 | 0 |
-| `leerSesion` | función | Lee un texto suyo. `null` si el lector no saca estructura (`unparsed`). | 13 | 7 | 0 |
+| `leerSesion` | función | Lee un texto suyo. `null` si el lector no saca estructura (`unparsed`). | 14 | 7 | 0 |
 | `CambioPedido` | interfaz | *sin documentar* | 3 | 0 | 0 |
 | `Reescrito` | interfaz | *sin documentar* | 1 | 0 | 0 |
 | `reescribir` | función | Cambia NÚMEROS en su texto y comprueba con el lector que solo ha cambiado lo pedido. `null` si: · se pide mover un número `fijo` (`R=`, `r=` en metros — §8.2); · un valor no se puede escribir como él lo escribe; · el texto nuevo no se lee,… | 3 | 1 | 0 |

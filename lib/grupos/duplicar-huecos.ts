@@ -54,7 +54,10 @@
  *   como la semana de origen («igual»), con otro texto, duración o distancia
  *   («texto»), o la quita («quitar»: no entra, y la vista previa la enseña
  *   tachada para volver a ponerla). Va después de la progresión: lo que él
- *   edita manda. Es parte de la huella.
+ *   edita manda. Es parte de la huella. Y los RETOQUES RÁPIDOS (29-oct-2026,
+ *   «que el prediálogo sea interactivo»: duración, series y zona con − / +,
+ *   y otro día) viajan por el MISMO camino: un texto reescrito
+ *   (`retoque-de-la-copia.ts`) y, el día, `EdicionDeLaCopia.dia`.
  * · EL VOLUMEN DE LA SEMANA (con «Progresar», `volumen`): la semana entera
  *   tiene un objetivo (las horas del mapa, volumen-de-la-semana.ts) y, si la
  *   progresión hueco a hueco no llega (o se pasa, en la descarga), se propone
@@ -265,6 +268,13 @@ export interface EdicionDeLaCopia {
   /** Con «texto»: la duración (s) y la distancia (m); ausente = las que lleva, null = quitarla. */
   duracionS?: number | null;
   distanciaM?: number | null;
+  /**
+   * Otro DÍA de la semana (1 = lunes … 7 = domingo; 29-oct-2026, los retoques
+   * rápidos de la vista previa). Vale con «igual», «texto» y «poner» (que, en
+   * una copia que ya entraba, es «la propuesta, otro día»); ausente = el suyo.
+   * Un día que ya pasó no cuenta: la copia se queda en el suyo.
+   */
+  dia?: number;
 }
 
 /** Las ediciones de la vista previa: semana destino → hueco origen → edición. */
@@ -280,6 +290,7 @@ export function edicionesPorSemana(ediciones: readonly EdicionDeLaCopia[] | unde
     if (!e || typeof e.semana !== "string" || typeof e.origen !== "string") continue;
     if (e.accion !== "igual" && e.accion !== "texto" && e.accion !== "quitar" && e.accion !== "poner") continue;
     if (e.accion === "texto" && e.titulo != null && !e.titulo.trim()) continue;
+    if (e.dia !== undefined && (!Number.isInteger(e.dia) || e.dia < 1 || e.dia > 7 || e.accion === "quitar")) continue;
     const m = out.get(e.semana) ?? new Map<string, EdicionDeLaCopia>();
     m.set(e.origen, e);
     out.set(e.semana, m);
@@ -292,11 +303,14 @@ export function edicionesPorSemana(ediciones: readonly EdicionDeLaCopia[] | unde
  * hueco de ORIGEN («igual» vuelve a él). PURA.
  */
 export function aplicarEdicion(n: HuecoNuevoDeCopia, h: HuecoDelGrupo, e: EdicionDeLaCopia | undefined): HuecoNuevoDeCopia | null {
-  if (!e || e.accion === "poner") return n;
+  if (!e) return n;
   if (e.accion === "quitar") return null;
+  const otroDia = e.dia !== undefined && e.dia !== n.dia ? { dia: e.dia } : {};
+  if (e.accion === "poner") return e.dia !== undefined && e.dia !== n.dia ? { ...n, ...otroDia, editado: "poner" } : n;
   if (e.accion === "igual") {
     return {
       ...n,
+      ...otroDia,
       familyId: h.familyId,
       peldano: h.peldano,
       workoutId: h.workoutId,
@@ -314,6 +328,7 @@ export function aplicarEdicion(n: HuecoNuevoDeCopia, h: HuecoDelGrupo, e: Edicio
   const cambiaTexto = titulo != null && titulo !== (n.titulo ?? "").trim();
   return {
     ...n,
+    ...otroDia,
     ...(cambiaTexto ? { titulo, workoutId: null, familyId: null, peldano: null, nivelRef: null, motivo: null } : {}),
     duracionPedidaS: e.duracionS !== undefined ? e.duracionS : (n.duracionPedidaS ?? null),
     distanciaPedidaM: e.distanciaM !== undefined ? e.distanciaM : (n.distanciaPedidaM ?? null),
@@ -677,15 +692,22 @@ export function planDeDuplicarHuecos(args: {
     }
 
     // ── LO QUE ÉL EDITÓ EN LA VISTA PREVIA ── (manda)
+    // Otro día que ya pasó, o que ocupa un hueco que se queda con cambios
+    // individuales de su disciplina, no cuenta: se queda en el suyo.
+    const enSuDia = (x: HuecoNuevoDeCopia, de: HuecoNuevoDeCopia): HuecoNuevoDeCopia =>
+      x.dia !== de.dia &&
+      (fechaDe(semana.weekStart, x.dia) < args.hoy || conservados.some((c) => c.dia === x.dia && c.disciplina === x.disciplina))
+        ? { ...x, dia: de.dia }
+        : x;
     for (const { copia, h } of entradas.sort((a, b) => a.copia.dia - b.copia.dia || a.copia.orden - b.copia.orden)) {
       const e = edicionesDeLaSemana?.get(copia.origenId);
       if (copia.fueraPorVolumen) {
-        if (e?.accion === "poner") nuevos.push({ ...copia, fueraPorVolumen: false, editado: "poner" });
+        if (e?.accion === "poner") nuevos.push(enSuDia({ ...copia, ...(e.dia !== undefined ? { dia: e.dia } : {}), fueraPorVolumen: false, editado: "poner" }, copia));
         else fuera.push(copia);
         continue;
       }
       const editada = aplicarEdicion(copia, h, e);
-      if (editada) nuevos.push(editada);
+      if (editada) nuevos.push(enSuDia(editada, copia));
       else fuera.push(copia);
     }
     return {

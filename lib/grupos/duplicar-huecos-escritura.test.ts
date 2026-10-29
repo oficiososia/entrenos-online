@@ -35,6 +35,7 @@ import {
 import type { HuecoDelGrupo } from "./hueco";
 import { quitarHueco } from "./plan-del-grupo-escritura";
 import { aHueco, huecosPendientes, leerHuecosDelGrupo } from "./plan-del-grupo-queries";
+import { controlesDeLaCopia } from "./retoque-de-la-copia";
 
 vi.setConfig(TIEMPOS_PGLITE);
 
@@ -743,5 +744,67 @@ describe("duplicarHuecos — la duración pedida («Pide un entreno»)", () => {
         [6, 0, null],
       ]);
     }
+  });
+});
+
+describe("duplicarHuecos — los retoques rápidos de la vista previa (29-oct-2026)", () => {
+  const MIGRACION_DURACION = readFileSync(
+    path.resolve(__dirname, "../../supabase/migrations/20261016200000_duracion_en_huecos_del_grupo.sql"),
+    "utf8",
+  );
+
+  it("lo que dejan los controles (series, zona, duración y otro día) es EXACTAMENTE lo que se escribe", async () => {
+    await db.exec(MIGRACION_DURACION);
+    // Su jueves de series y su domingo de rodaje, de texto (como los de TrainingPeaks).
+    await db.exec(`
+      insert into public.group_plan_slots (periodization_id, microcycle_id, day_of_week, orden, discipline, titulo, fijado, duracion_pedida_s)
+        values ('${PLAN}', '${SEM[0]}', 4, 0, 'ciclismo', 'Ciclismo\n20''Z1 3x10''Z3/3''Z1 10''Z1', true, 3540),
+               ('${PLAN}', '${SEM[0]}', 7, 0, 'carrera', 'Carrera\n45''Z1', true, 2700);
+    `);
+    const base = { planId: PLAN, origenId: SEM[0]!, cuantas: 1, sustituir: false, hoy: "2026-10-01" };
+    const antes = await previsualizarDuplicadoDeHuecos(cliente, base);
+    if (!antes.ok) throw new Error(antes.error);
+    const lineas = antes.data.lineas[SEM[1]!]!;
+    const jueves = lineas.find((l) => l.fecha === "2026-10-29")!;
+    const domingo = lineas.find((l) => l.fecha === "2026-11-01")!;
+
+    // El jueves: una serie más y a Z4. El domingo: 5’ más, y al sábado.
+    const c1 = controlesDeLaCopia(jueves);
+    const conUnaMas = c1.series!.mas!;
+    const enZ4 = controlesDeLaCopia({ ...jueves, texto: conUnaMas.titulo, duracionS: conUnaMas.duracionS }).zona!.opciones.find((o) => o.zona === "Z4")!.retoque;
+    expect(enZ4.titulo).toBe("Ciclismo\n20'Z1 4x10'Z4/3'Z1 10'Z1");
+    const largo = controlesDeLaCopia(domingo).duracion!.mas!;
+    expect(largo).toMatchObject({ titulo: "Carrera\n50'Z1", duracionS: 3000 });
+
+    const ediciones = [
+      { semana: SEM[1]!, origen: jueves.sourceId, accion: "texto" as const, titulo: enZ4.titulo, duracionS: enZ4.duracionS, distanciaM: enZ4.distanciaM },
+      { semana: SEM[1]!, origen: domingo.sourceId, accion: "texto" as const, titulo: largo.titulo, duracionS: largo.duracionS, distanciaM: largo.distanciaM, dia: 6 },
+    ];
+    const previa = await previsualizarDuplicadoDeHuecos(cliente, { ...base, ediciones });
+    if (!previa.ok) throw new Error(previa.error);
+    expect(previa.data.huella).not.toBe(antes.data.huella);
+    expect(cliente.escrituras()).toBe(0);
+    // Sin las ediciones, la huella de la vista previa no vale.
+    expect(await duplicarHuecos(cliente, { ...base, huella: previa.data.huella })).toEqual({ ok: false, error: MENSAJE_HA_CAMBIADO });
+
+    const hecho = await duplicarHuecos(cliente, { ...base, ediciones, huella: previa.data.huella });
+    if (!hecho.ok) throw new Error(hecho.error);
+    const escritas = (
+      await db.query<{ day_of_week: number; titulo: string | null; duracion_pedida_s: number | null }>(
+        `select day_of_week, titulo, duracion_pedida_s from public.group_plan_slots
+          where microcycle_id = $1 and borrado_en is null and titulo is not null and discipline <> 'gimnasio' order by day_of_week`,
+        [SEM[1]],
+      )
+    ).rows;
+    expect(escritas).toEqual([
+      { day_of_week: 4, titulo: "Ciclismo\n20'Z1 4x10'Z4/3'Z1 10'Z1", duracion_pedida_s: enZ4.duracionS },
+      { day_of_week: 6, titulo: "Carrera\n50'Z1", duracion_pedida_s: 3000 },
+    ]);
+    // Y es lo que prometió la vista previa, copia a copia.
+    const prometidas = previa.data.destinos[0]!.nuevos
+      .filter((n) => n.titulo != null && n.disciplina !== "gimnasio")
+      .map((n) => ({ day_of_week: n.dia, titulo: n.titulo, duracion_pedida_s: n.duracionPedidaS ?? null }))
+      .sort((a, b) => a.day_of_week - b.day_of_week);
+    expect(escritas).toEqual(prometidas);
   });
 });

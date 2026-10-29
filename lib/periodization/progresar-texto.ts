@@ -38,6 +38,8 @@
  * La DESCARGA no se inventa: el texto se copia igual (lo dice `descarga`).
  * Nada de esto toca el descanso ni acorta una pieza.
  *
+ * Y los RETOQUES de la vista previa del grupo (al final: `cambiarLaPiezaDelRodaje`,
+ * `cambiarLaSerie`, `zonasDelTexto`), que componen `lib/grupos/retoque-de-la-copia.ts`.
  * Lo llama el plan del grupo (`progresionDeTextosDelGrupo`,
  * lib/grupos/duplicar-huecos.ts). Todos los números son PARÁMETROS de
  * doctrina: los calibra él.
@@ -47,9 +49,9 @@ import { firmaExacta } from "@/lib/library/firma-exacta";
 import { siguientePaso } from "@/lib/library/pedido/escalera-del-bloque";
 import { esDelEntrenador } from "@/lib/library/version-lineage";
 import { zonaPicoDeTextos } from "@/lib/workouts/escalado-nivel";
-import { cambiarDosis } from "@/lib/workouts/operadores";
+import { cambiarDosis, cambiarReps, cambiarVueltas } from "@/lib/workouts/operadores";
 import type { DisciplineCode } from "@/lib/workouts/parser";
-import { leerSesion, type SesionLeida } from "@/lib/workouts/sesion-leida";
+import { leerSesion, type PiezaLeida, type SesionLeida } from "@/lib/workouts/sesion-leida";
 import type { PlanPhase } from "./discipline-volume";
 import { medidaDelTexto } from "./progresar-por-tendencia";
 
@@ -507,4 +509,210 @@ export function cambiarRodaje(args: {
   const duracionS = args.duracionS != null ? args.duracionS + args.deltaS : null;
   const factor = args.duracionS != null && args.duracionS > 0 && duracionS != null ? duracionS / args.duracionS : nuevo / pieza.valor;
   return { texto: aplicado.texto, cambia: true, motivo: "volumen", duracionS, distanciaM: escalarDistancia(args.distanciaM ?? null, factor) };
+}
+
+/* -------------------------------------------------------------------------- */
+/* Los retoques rápidos de la vista previa (29-oct-2026)                       */
+/* -------------------------------------------------------------------------- */
+/*
+ * Lo que tocan los controles de una copia en la vista previa de «Duplicar
+ * semana» del grupo (`lib/grupos/retoque-de-la-copia.ts` los compone): cada uno
+ * reescribe SU texto con los operadores de siempre (`lib/workouts/operadores.ts`)
+ * y el lector comprueba que solo ha cambiado eso. Ninguno inventa notación: lo
+ * que el lector no mide no se toca (devuelven `null`). `texto` es el CUERPO
+ * (sin la cabecera del Libre, `partirLibre`). PURAS.
+ */
+
+/**
+ * Un RODAJE de una pieza (todo en Z1 o sin zona, sin repeticiones) con `delta`
+ * más (o menos) en su pieza, en la unidad del lector: segundos en bici y
+ * carrera (y un nado escrito en tiempo), METROS en un nado escrito en metros.
+ * La duración y la distancia de la sesión se mueven con la pieza. `null` si no
+ * es un rodaje de una pieza, o quedaría por debajo de un minuto (o de 100 m).
+ */
+export function cambiarLaPiezaDelRodaje(args: {
+  texto: string;
+  disciplina: DisciplineCode;
+  delta: number;
+  duracionS?: number | null;
+  distanciaM?: number | null;
+  parametros?: Partial<ParametrosDelTexto>;
+}): TextoProgresado | null {
+  const p: ParametrosDelTexto = { ...PARAMETROS_DEL_TEXTO, ...(args.parametros ?? {}) };
+  const texto = args.texto.trim();
+  if (!texto || !Number.isFinite(args.delta) || args.delta === 0) return null;
+  if (!esRodaje(texto, args.disciplina, p)) return null;
+  const s = leerSesion(texto, args.disciplina, { zonaDeCelda: zonaDelTexto(texto, args.disciplina) });
+  if (!s || s.dosisSinMedir) return null;
+  if (s.unidad === "s") {
+    return cambiarRodaje({
+      texto,
+      disciplina: args.disciplina,
+      deltaS: args.delta,
+      duracionS: args.duracionS,
+      distanciaM: args.distanciaM,
+      parametros: args.parametros,
+    });
+  }
+  const trabajo = s.piezas.filter((x) => x.trabajo);
+  const pieza = trabajo.length === 1 ? trabajo[0]! : null;
+  if (!pieza || !pieza.dosis || pieza.multiplicador !== 1) return null;
+  const nuevo = pieza.valor + args.delta;
+  if (nuevo < 100) return null;
+  const aplicado = cambiarDosis(s, pieza, nuevo);
+  if (!aplicado) return null;
+  return {
+    texto: aplicado.texto,
+    cambia: true,
+    motivo: "volumen",
+    ...duracionYDistanciaTras(texto, aplicado.texto, args.disciplina, args.duracionS ?? null, args.distanciaM ?? null),
+  };
+}
+
+/** El número de una zona (`Z4` → 4; sin zona, 0). */
+function numeroDeZona(z: string | null | undefined): number {
+  return Number(/^Z(\d+)/i.exec(z ?? "")?.[1] ?? 0);
+}
+
+/** La pieza de trabajo PRINCIPAL de una sesión leída: la de zona más alta y, a igualdad, la de más volumen. */
+function piezaPrincipal(s: SesionLeida): PiezaLeida | null {
+  return (
+    [...s.piezas]
+      .filter((x) => x.trabajo)
+      .sort(
+        (a, b) =>
+          numeroDeZona(b.zona) - numeroDeZona(a.zona) || b.valor * b.multiplicador - a.valor * a.multiplicador || a.indice - b.indice,
+      )[0] ?? null
+  );
+}
+
+/** Las repeticiones de SU serie principal: las vueltas que la envuelven o las suyas. */
+function repeticionesDeLaPrincipal(s: SesionLeida): { pieza: PiezaLeida; vueltas: boolean; valor: number } | null {
+  const pieza = piezaPrincipal(s);
+  if (!pieza) return null;
+  // Envuelta en un `Nx(…)`: lo que sube es la vuelta (`2x(3x100Z8)` → `3x(3x100Z8)`).
+  if (s.vueltas && !s.vueltas.fijo && pieza.multiplicador === s.vueltas.valor * pieza.repsValor) return { pieza, vueltas: true, valor: s.vueltas.valor };
+  if (pieza.reps && !pieza.reps.fijo && pieza.repsValor > 1) return { pieza, vueltas: false, valor: pieza.repsValor };
+  return null;
+}
+
+/** Las repeticiones de la serie principal de un texto que se lee entero; `null` = no hay serie que medir. */
+function serieDelTexto(texto: string, disciplina: DisciplineCode, delta: number): { valor: number; texto: string | null } | null {
+  const s = leerSesion(texto, disciplina, { zonaDeCelda: zonaDelTexto(texto, disciplina) });
+  if (!s || s.dosisSinMedir) return null;
+  const r = repeticionesDeLaPrincipal(s);
+  if (!r) return null;
+  const n = r.valor + delta;
+  const aplicado = n < 1 ? null : r.vueltas ? cambiarVueltas(s, n) : cambiarReps(s, r.pieza, n);
+  if (!aplicado) return { valor: r.valor, texto: null };
+  // Que lo tocado sea de verdad su serie principal: su multiplicador se mueve en proporción.
+  const releida = leerSesion(aplicado.texto, disciplina, { zonaDeCelda: zonaDelTexto(aplicado.texto, disciplina) });
+  const tras = releida?.piezas[r.pieza.indice];
+  if (!tras || tras.multiplicador * r.valor !== r.pieza.multiplicador * n) return { valor: r.valor, texto: null };
+  return { valor: r.valor, texto: aplicado.texto };
+}
+
+/**
+ * Las repeticiones de la SERIE PRINCIPAL (la pieza de trabajo de zona más alta)
+ * con `delta` más o menos: la vuelta que la envuelve si la hay
+ * (`2x(3x100Z8)` → `3x(3x100Z8)`), si no las suyas (`3x10'Z3` → `4x10'Z3`). Si
+ * la sesión entera no se lee, la de su parte de calidad más alta que el lector
+ * lea entera (como `subirUnaParte`), y el resto del texto igual. `valor` = las
+ * repeticiones que lleva; `cambio` null = ese paso no se puede (por debajo de 1,
+ * o el lector no lo acepta). `null` = no hay serie que el lector mida.
+ */
+export function cambiarLaSerie(args: {
+  texto: string;
+  disciplina: DisciplineCode;
+  delta: number;
+  duracionS?: number | null;
+  distanciaM?: number | null;
+  parametros?: Partial<ParametrosDelTexto>;
+}): { valor: number; cambio: TextoProgresado | null } | null {
+  const p: ParametrosDelTexto = { ...PARAMETROS_DEL_TEXTO, ...(args.parametros ?? {}) };
+  const texto = args.texto.trim();
+  if (!texto || !Number.isInteger(args.delta) || args.delta === 0) return null;
+  const { disciplina } = args;
+  const duracionS = args.duracionS ?? null;
+  const distanciaM = args.distanciaM ?? null;
+  const entera = serieDelTexto(texto, disciplina, args.delta);
+  if (entera) {
+    if (!entera.texto) return { valor: entera.valor, cambio: null };
+    const tras = duracionYDistanciaTras(texto, entera.texto, disciplina, duracionS, distanciaM);
+    return { valor: entera.valor, cambio: { texto: entera.texto, cambia: true, motivo: "sube_palanca", ...tras } };
+  }
+  // La sesión entera no la mide: su parte de calidad más alta que sí.
+  const leidaEntera = leerSesion(texto, disciplina, { zonaDeCelda: zonaDelTexto(texto, disciplina) }) != null;
+  const lineas = texto.split("\n");
+  for (const parte of partesDeCalidad(texto, disciplina, p)) {
+    const r = serieDelTexto(parte.texto, disciplina, args.delta);
+    if (!r) continue;
+    if (!r.texto) return { valor: r.valor, cambio: null };
+    const nuevo = [...lineas.slice(0, parte.desde), r.texto, ...lineas.slice(parte.hasta)].join("\n");
+    if (leidaEntera && !leerSesion(nuevo, disciplina, { zonaDeCelda: zonaDelTexto(nuevo, disciplina) })) return { valor: r.valor, cambio: null };
+    const tras = duracionYDistanciaTras(parte.texto, r.texto, disciplina, duracionS, distanciaM, medidaDelTexto(texto, disciplina));
+    return { valor: r.valor, cambio: { texto: nuevo, cambia: true, motivo: "sube_palanca", ...tras } };
+  }
+  return null;
+}
+
+/** Una zona escrita en su texto (`Z4`, `z1`; no `PZ5` ni `C3`). */
+const ZONA_ESCRITA = /(?<![A-Za-zÁÉÍÓÚáéíóúÑñ])([Zz])(\d)(?!\d)/g;
+
+/** Las zonas del selector. */
+export const ZONAS_DEL_SELECTOR: readonly string[] = ["Z1", "Z2", "Z3", "Z4", "Z5", "Z6", "Z7", "Z8"];
+
+/**
+ * La ZONA de trabajo de su texto, para su selector: la única que escribe (todas
+ * sus `Zn` iguales: se cambian todas, `45'Z1` → `45'Z2`) o, si escribe varias,
+ * la de su pieza PRINCIPAL (la que va detrás de su dosis: `3x10'Z3/3'Z1` →
+ * `3x10'Z4/3'Z1`). `actual` = la que lleva; `opciones` = cada zona a la que se
+ * puede pasar (el lector lo tiene que medir igual, con la zona pedida donde
+ * tocaba). `null` = no escribe zona o el lector no la sitúa: no hay selector.
+ */
+export function zonasDelTexto(
+  texto: string,
+  disciplina: DisciplineCode,
+  zonas: readonly string[] = ZONAS_DEL_SELECTOR,
+): { actual: string; opciones: Array<{ zona: string; texto: string }> } | null {
+  const t = texto.trim();
+  if (!t) return null;
+  const marcas = [...t.matchAll(ZONA_ESCRITA)].map((m) => ({ inicio: m.index!, letra: m[1]!, n: Number(m[2]) }));
+  if (marcas.length === 0) return null;
+  const leida = leerSesion(t, disciplina, { zonaDeCelda: zonaDelTexto(t, disciplina) });
+  const medida = medidaDelTexto(t, disciplina);
+  let aCambiar = marcas;
+  let principal: PiezaLeida | null = null;
+  if (new Set(marcas.map((m) => m.n)).size > 1) {
+    principal = leida ? piezaPrincipal(leida) : null;
+    if (!principal?.dosis || !principal.zona) return null;
+    const fin = principal.dosis.fin;
+    // La suya: la primera zona tras su dosis, sin otro número por medio.
+    const suya = marcas.find((m) => m.inicio >= fin && !/\d/.test(t.slice(fin, m.inicio)));
+    if (!suya || `Z${suya.n}` !== principal.zona.toUpperCase()) return null;
+    aCambiar = [suya];
+  }
+  const actual = `Z${aCambiar[0]!.n}`;
+  const opciones: Array<{ zona: string; texto: string }> = [];
+  for (const zona of zonas) {
+    const n = Number(/^Z(\d)$/.exec(zona)?.[1]);
+    if (!Number.isInteger(n)) continue;
+    if (zona === actual) {
+      opciones.push({ zona, texto: t });
+      continue;
+    }
+    let nuevo = t;
+    for (const m of [...aCambiar].sort((a, b) => b.inicio - a.inicio)) {
+      nuevo = `${nuevo.slice(0, m.inicio)}${m.letra}${n}${nuevo.slice(m.inicio + 2)}`;
+    }
+    // El lector lo mide igual, y la zona pedida está donde tocaba.
+    if (medidaDelTexto(nuevo, disciplina) !== medida) continue;
+    const releida = leerSesion(nuevo, disciplina, { zonaDeCelda: zonaDelTexto(nuevo, disciplina) });
+    if (leida && !releida) continue;
+    if (principal) {
+      if (releida?.piezas[principal.indice]?.zona?.toUpperCase() !== zona) continue;
+    } else if (zonaDelTexto(nuevo, disciplina) !== zona) continue;
+    opciones.push({ zona, texto: nuevo });
+  }
+  return opciones.length > 1 ? { actual, opciones } : null;
 }

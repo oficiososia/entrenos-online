@@ -40,7 +40,8 @@ import type { Step } from "@/lib/workouts/structure";
 import { bloquesDeLaLinea, cicloDelBloque, repartoQueNoCuadra, rotacionesDe, type BloqueEnSuNotacion } from "@/lib/workouts/bloques-en-su-notacion";
 import { SWIM_MARK_PATTERNS, SWIM_PHRASES, SWIM_VARIADO_RE, SWIM_VOCAB } from "@/lib/workouts/vocabulario-natacion";
 
-import { apneaFueraDeSuForma, formasParaElHueco, granoAlEscalar, incoherencias, piezasDe, respiracionProhibida, TROZO_CORTO_M, zonaConMasVolumen, type FuncionDelNado } from "./alternativas-del-hueco";
+import { granoAlEscalar } from "@/lib/workouts/grano";
+import { apneaFueraDeSuForma, formasParaElHueco, incoherencias, piezasDe, respiracionProhibida, TROZO_CORTO_M, zonaConMasVolumen, type FuncionDelNado } from "./alternativas-del-hueco";
 import { TOLERANCIA_DE_VOLUMEN } from "./variedad-del-nado";
 
 /* -------------------------------------------------------------------------- */

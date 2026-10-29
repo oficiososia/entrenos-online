@@ -38,6 +38,7 @@ import { bloquesDeLaLinea } from "@/lib/workouts/bloques-en-su-notacion";
 import { summarizeWorkload } from "@/lib/workouts/progression";
 import type { SwimEquipment } from "@/lib/workouts/structure";
 import { SWIM_VOCAB } from "@/lib/workouts/vocabulario-natacion";
+import { granoAlEscalar } from "@/lib/workouts/grano";
 import type { Step, WorkoutStructure } from "@/lib/workouts/structure";
 
 import { normalizarNado, ordenarPorNoUsado, respetaElVolumen, TOLERANCIA_DE_VOLUMEN } from "./variedad-del-nado";
@@ -227,15 +228,6 @@ export function encajaComoPrincipal(texto: string, f: FuncionDelNado): boolean {
   return m.metros <= f.metros * (1 + TOLERANCIA_DE_VOLUMEN) && m.metros >= f.metros * PRINCIPAL_MINIMA_DE_LA_SESION;
 }
 
-/**
- * ⚠️ PARÁMETRO — el grano de cada trozo al escalar a otro nivel. El factor es
- * UNO para toda la sesión (la proporción técnica/serie se conserva) y cada
- * trozo se redondea a su grano: 25 m hasta 100, 50 hasta 400, 100 después.
- */
-export function granoAlEscalar(metros: number): number {
-  if (metros <= 100) return 25;
-  return metros < 400 ? 50 : 100;
-}
 
 /**
  * Un trozo en su notación: sus repeticiones si las lleva («8x») y sus METROS,

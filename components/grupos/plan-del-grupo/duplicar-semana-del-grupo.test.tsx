@@ -16,7 +16,7 @@
  * prueba venga ya sin él.
  */
 
-import { describe, it, expect, vi, beforeEach } from "vitest"
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
 import { render, screen, fireEvent, waitFor, within } from "@testing-library/react"
 
 import type { PrevisualizacionDeHuecos } from "@/lib/grupos/duplicar-huecos-escritura"
@@ -327,5 +327,63 @@ describe("DuplicarSemanaDelGrupo · cada copia se edita en el sitio", () => {
     fireEvent.click(screen.getByRole("button", { name: /^Duplicar/ }))
     await waitFor(() => expect(duplicarMock).toHaveBeenCalled())
     expect(duplicarMock.mock.calls[0]![1]).toMatchObject({ ediciones: expect.arrayContaining([expect.objectContaining({ accion: "quitar" })]) })
+  })
+})
+
+describe("DuplicarSemanaDelGrupo · los retoques rápidos", () => {
+  beforeEach(() => {
+    // Su semana destino (26-oct) entera por delante.
+    vi.useFakeTimers({ toFake: ["Date"] })
+    vi.setSystemTime(new Date("2026-10-20T10:00:00Z"))
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it("una serie más, otra zona y otro día, sin escribir: reescriben su texto y viajan a la vista previa y a la escritura", async () => {
+    await abrirConProgresar()
+    fireEvent.click(screen.getByRole("button", { name: /Editar el/ }))
+    const editor = await screen.findByTestId("editor-de-la-copia")
+    expect(within(editor).getByTestId("retoque-series").textContent).toBe("7x")
+    fireEvent.click(within(editor).getByRole("button", { name: "Una serie más" }))
+    await waitFor(() =>
+      expect(previaMock).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          ediciones: [expect.objectContaining({ semana: "s2", origen: "h-series", accion: "texto", titulo: "8x400 Z4" })],
+        }),
+      ),
+    )
+    // El texto del editor es lo que se escribe.
+    expect((within(editor).getByRole("textbox", { name: "Texto" }) as HTMLTextAreaElement).value).toBe("8x400 Z4")
+    fireEvent.click(within(within(editor).getByRole("radiogroup", { name: "Zona" })).getByRole("radio", { name: "Z5" }))
+    await waitFor(() =>
+      expect(previaMock).toHaveBeenLastCalledWith(
+        expect.objectContaining({ ediciones: [expect.objectContaining({ origen: "h-series", titulo: "8x400 Z5" })] }),
+      ),
+    )
+    // El sábado.
+    fireEvent.click(within(within(editor).getByRole("radiogroup", { name: "Día" })).getAllByRole("radio")[5]!)
+    await waitFor(() =>
+      expect(previaMock).toHaveBeenLastCalledWith(
+        expect.objectContaining({ ediciones: [expect.objectContaining({ origen: "h-series", accion: "texto", titulo: "8x400 Z5", dia: 6 })] }),
+      ),
+    )
+    fireEvent.click(screen.getByRole("button", { name: /^Duplicar/ }))
+    await waitFor(() => expect(duplicarMock).toHaveBeenCalled())
+    expect(duplicarMock.mock.calls[0]![1]).toMatchObject({
+      ediciones: [expect.objectContaining({ origen: "h-series", accion: "texto", titulo: "8x400 Z5", dia: 6 })],
+    })
+  })
+
+  it("mover de día sin tocar nada más es «la propuesta, otro día»", async () => {
+    await abrirConProgresar()
+    fireEvent.click(screen.getByTestId("linea-sin-selector"))
+    const editor = await screen.findByTestId("editor-de-la-copia")
+    fireEvent.click(within(within(editor).getByRole("radiogroup", { name: "Día" })).getAllByRole("radio")[6]!)
+    await waitFor(() =>
+      expect(previaMock).toHaveBeenLastCalledWith(
+        expect.objectContaining({ ediciones: [{ semana: "s2", origen: "h-test", accion: "poner", dia: 7 }] }),
+      ),
+    )
   })
 })

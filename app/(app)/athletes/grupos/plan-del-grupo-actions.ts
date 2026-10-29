@@ -312,6 +312,8 @@ const duplicarSchema = z.object({
         titulo: z.string().min(1).max(200).nullable().optional(),
         duracionS: DURACION_PEDIDA.nullable().optional(),
         distanciaM: z.number().positive().max(1_000_000).nullable().optional(),
+        /** Otro día de la semana (los retoques rápidos de la vista previa). */
+        dia: z.number().int().min(1).max(7).optional(),
       }),
     )
     .max(MAX_SEMANAS_DUPLICAR * 40)

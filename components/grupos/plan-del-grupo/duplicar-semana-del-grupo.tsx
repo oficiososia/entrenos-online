@@ -26,6 +26,12 @@
  * editor (`EditorDeLaCopia`): la propuesta, «Igual» (como la semana de
  * origen), «Quitar» / «Poner», y su texto, duración y distancia. Lo editado
  * viaja a la vista previa y a la escritura (`ediciones`) y entra en la huella.
+ * Y sin escribir (29-oct-2026): otro día, duración − / + en el grano de su
+ * deporte, series − / + sobre su serie principal y su zona (`RetoquesRapidos`,
+ * con la regla pura de `lib/grupos/retoque-de-la-copia.ts`): cada toque
+ * reescribe su texto con su gramática y viaja por el MISMO camino (una edición
+ * «texto», y el día en `EdicionDeLaCopia.dia`); el total de la semana se
+ * recalcula con cada toque.
  *
  * Con «Progresar», cada semana dice su VOLUMEN: lo que se escribe frente a su
  * objetivo (las horas del mapa, volumen-de-la-semana.ts) y frente a la de
@@ -35,7 +41,7 @@
  */
 
 import * as React from "react";
-import { Copy, Loader2, TrendingUp } from "lucide-react";
+import { Copy, Loader2, Minus, Plus, TrendingUp } from "lucide-react";
 
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -55,7 +61,8 @@ import {
 } from "@/components/ui/dialog";
 import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
-import { formatShortDate } from "@/lib/periodization/utils";
+import { dayInitial, formatShortDate, parseDate, shiftIso, todayIso } from "@/lib/periodization/utils";
+import { controlesDeLaCopia, type Retoque } from "@/lib/grupos/retoque-de-la-copia";
 import { MAX_SEMANAS_DUPLICAR } from "@/lib/periodization/duplicate-week";
 import type { DestinoDelDuplicado, EdicionDeLaCopia } from "@/lib/grupos/duplicar-huecos";
 import type { PrevisualizacionDeHuecos } from "@/lib/grupos/duplicar-huecos-escritura";
@@ -363,6 +370,9 @@ export function DuplicarSemanaDelGrupo({
   );
 }
 
+/** Lo que cuenta el volumen de la semana (`escritaS`, duplicar-huecos.ts): la fuerza no. */
+const DEPORTES_DEL_VOLUMEN: ReadonlySet<string> = new Set(["natacion", "ciclismo", "carrera"]);
+
 const ESTADO: Record<DestinoDelDuplicado["estado"], string> = {
   copiar: "",
   ocupada: "ya tiene",
@@ -397,6 +407,17 @@ function FilaDeDestino({
   onCerrarEditor: () => void;
 }) {
   const enEdicion = editando ? lineas.find((l) => l.sourceId === editando) : undefined;
+  // El total EN VIVO: lo editado que la vista previa aún no enseña (la nueva
+  // tarda unos segundos en volver) se suma ya; cuando vuelve, la diferencia es 0.
+  const ajusteS = lineas.reduce((n, l) => {
+    const e = edicionDe(l.sourceId);
+    if (!e || !DEPORTES_DEL_VOLUMEN.has(l.disciplina ?? "")) return n;
+    const lleva = l.duracionS ?? 0;
+    if (e.accion === "quitar") return l.fuera ? n : n - lleva;
+    if (e.accion === "poner" && l.fuera) return n + lleva;
+    if (e.duracionS !== undefined && !l.fuera) return n + (e.duracionS ?? 0) - lleva;
+    return n;
+  }, 0);
   return (
     <li
       data-destino={d.estado}
@@ -420,7 +441,7 @@ function FilaDeDestino({
           </span>
         ) : null}
         {d.descarga && d.estado !== "pasada" ? <span className="rounded border border-border px-1 text-muted-foreground">descarga</span> : null}
-        {d.volumen ? <VolumenDeLaFila v={d.volumen} /> : null}
+        {d.volumen ? <VolumenDeLaFila v={{ ...d.volumen, escritaS: d.volumen.escritaS + ajusteS }} /> : null}
         <span className="ml-auto flex items-center gap-2 font-mono tabular-nums text-foreground">
           {d.progresados > 0 ? (
             <span className="flex items-center gap-0.5" aria-label={`${d.progresados} cambian de peldaño`}>
@@ -446,6 +467,7 @@ function FilaDeDestino({
               <EditorDeLaCopia
                 key={enEdicion.sourceId}
                 linea={enEdicion}
+                weekStart={d.weekStart}
                 edicion={edicionDe(enEdicion.sourceId)}
                 deshabilitado={deshabilitado}
                 onCambiar={(e) => onCambiarEdicion(enEdicion.sourceId, e)}
@@ -467,12 +489,15 @@ function FilaDeDestino({
  */
 function EditorDeLaCopia({
   linea,
+  weekStart,
   edicion,
   deshabilitado,
   onCambiar,
   onCerrar,
 }: {
   linea: LineaDeProyeccion;
+  /** El lunes de su semana destino (para su fila de días). */
+  weekStart: string;
   edicion: EdicionDeLaCopia | null;
   deshabilitado: boolean;
   onCambiar: (e: Omit<EdicionDeLaCopia, "semana" | "origen"> | null) => void;
@@ -500,7 +525,27 @@ function EditorDeLaCopia({
       ...(cambiaTexto ? { titulo: t } : edicion?.titulo ? { titulo: edicion.titulo } : {}),
       ...(cambiaDur ? { duracionS: s ?? null } : edicion?.duracionS !== undefined ? { duracionS: edicion.duracionS } : {}),
       ...(cambiaDist ? { distanciaM: m ?? null } : edicion?.distanciaM !== undefined ? { distanciaM: edicion.distanciaM } : {}),
+      ...(edicion?.dia !== undefined ? { dia: edicion.dia } : {}),
     });
+  }
+
+  /** Un retoque rápido: su texto (y su duración y distancia) pasan a ser lo editado. */
+  function retocar(r: Retoque) {
+    setTexto(r.titulo);
+    setDuracionTxt(relojLargo(r.duracionS));
+    setDistanciaTxt(distanciaEnTexto(r.distanciaM, disciplina));
+    onCambiar({
+      accion: "texto",
+      titulo: r.titulo,
+      duracionS: r.duracionS,
+      distanciaM: r.distanciaM,
+      ...(edicion?.dia !== undefined ? { dia: edicion.dia } : {}),
+    });
+  }
+
+  /** Otro día: con lo que ya llevara editado (o la propuesta, «poner»). */
+  function moverA(dia: number) {
+    onCambiar(edicion && edicion.accion !== "quitar" ? { ...edicion, dia } : { accion: "poner", dia });
   }
 
   const BOTON = "min-h-11 px-3";
@@ -526,7 +571,7 @@ function EditorDeLaCopia({
             aria-pressed={accion === "igual"}
             className={BOTON}
             disabled={deshabilitado}
-            onClick={() => onCambiar({ accion: "igual" })}
+            onClick={() => onCambiar({ accion: "igual", ...(edicion?.dia !== undefined ? { dia: edicion.dia } : {}) })}
           >
             Igual
           </Button>
@@ -559,6 +604,19 @@ function EditorDeLaCopia({
           Hecho
         </Button>
       </div>
+      {fuera || accion === "quitar" ? null : (
+        <RetoquesRapidos
+          disciplina={disciplina}
+          texto={texto}
+          duracionTxt={duracionTxt}
+          distanciaTxt={distanciaTxt}
+          fecha={linea.fecha}
+          weekStart={weekStart}
+          deshabilitado={deshabilitado}
+          onRetocar={retocar}
+          onMover={moverA}
+        />
+      )}
       {!fuera && linea.alternativas && linea.alternativas.length > 0 ? (
         <div role="radiogroup" aria-label="Alternativas" data-testid="alternativas-de-la-copia" className="flex flex-col gap-1">
           {linea.alternativas.map((a, i) => {
@@ -630,6 +688,154 @@ function EditorDeLaCopia({
           </div>
         </>
       )}
+    </div>
+  );
+}
+
+/**
+ * Los retoques de una copia sin escribir: su día, y − / + de duración y de
+ * series y su zona (solo los que el lector mide: `controlesDeLaCopia`). Cada
+ * toque reescribe su texto; lo que no se puede no sale, o sale apagado.
+ */
+function RetoquesRapidos({
+  disciplina,
+  texto,
+  duracionTxt,
+  distanciaTxt,
+  fecha,
+  weekStart,
+  deshabilitado,
+  onRetocar,
+  onMover,
+}: {
+  disciplina: string;
+  texto: string;
+  duracionTxt: string;
+  distanciaTxt: string;
+  /** Su fecha en la semana destino. */
+  fecha: string;
+  weekStart: string;
+  deshabilitado: boolean;
+  onRetocar: (r: Retoque) => void;
+  onMover: (dia: number) => void;
+}) {
+  const leidaS = leerDuracion(duracionTxt);
+  const leidaM = leerDistancia(distanciaTxt, disciplina);
+  const duracionS = leidaS === false ? null : leidaS;
+  const distanciaM = leidaM === false ? null : leidaM;
+  const c = React.useMemo(
+    () => controlesDeLaCopia({ texto, disciplina, duracionS, distanciaM }),
+    [texto, disciplina, duracionS, distanciaM],
+  );
+  const hoy = todayIso();
+  const dias = [1, 2, 3, 4, 5, 6, 7].map((dia) => ({ dia, fecha: shiftIso(weekStart, dia - 1) }));
+  // Un nado que se mide en metros enseña sus metros; lo demás, su tiempo.
+  const enMetros = disciplina === "natacion" && distanciaM != null && distanciaM > 0;
+  const MASMENOS = "size-11 shrink-0";
+  return (
+    <div data-testid="retoques-rapidos" className="flex flex-col gap-2">
+      <div role="radiogroup" aria-label="Día" className="flex flex-wrap gap-1">
+        {dias.map(({ dia, fecha: f }) => (
+          <Button
+            key={dia}
+            type="button"
+            role="radio"
+            size="sm"
+            variant={f === fecha ? "default" : "outline"}
+            aria-checked={f === fecha}
+            aria-label={formatShortDate(f)}
+            className="min-h-11 min-w-11 px-2"
+            disabled={deshabilitado || f < hoy}
+            onClick={() => (f === fecha ? undefined : onMover(dia))}
+          >
+            {dayInitial(parseDate(f))}
+          </Button>
+        ))}
+      </div>
+      {c.duracion || c.series ? (
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          {c.duracion ? (
+            <div role="group" aria-label="Duración" className="flex items-center gap-1">
+              <Button
+                type="button"
+                size="icon"
+                variant="outline"
+                className={MASMENOS}
+                aria-label="Menos duración"
+                disabled={deshabilitado || !c.duracion.menos}
+                onClick={() => c.duracion?.menos && onRetocar(c.duracion.menos)}
+              >
+                <Minus aria-hidden="true" />
+              </Button>
+              <span data-testid="retoque-duracion" className="min-w-16 text-center font-mono text-sm text-foreground">
+                {enMetros ? `${distanciaM} m` : duracionS ? relojLargo(duracionS) : "—"}
+              </span>
+              <Button
+                type="button"
+                size="icon"
+                variant="outline"
+                className={MASMENOS}
+                aria-label="Más duración"
+                disabled={deshabilitado || !c.duracion.mas}
+                onClick={() => c.duracion?.mas && onRetocar(c.duracion.mas)}
+              >
+                <Plus aria-hidden="true" />
+              </Button>
+            </div>
+          ) : null}
+          {c.series ? (
+            <div role="group" aria-label="Series" className="flex items-center gap-1">
+              <Button
+                type="button"
+                size="icon"
+                variant="outline"
+                className={MASMENOS}
+                aria-label="Una serie menos"
+                disabled={deshabilitado || !c.series.menos}
+                onClick={() => c.series?.menos && onRetocar(c.series.menos)}
+              >
+                <Minus aria-hidden="true" />
+              </Button>
+              <span data-testid="retoque-series" className="min-w-10 text-center font-mono text-sm text-foreground">
+                {c.series.valor}x
+              </span>
+              <Button
+                type="button"
+                size="icon"
+                variant="outline"
+                className={MASMENOS}
+                aria-label="Una serie más"
+                disabled={deshabilitado || !c.series.mas}
+                onClick={() => c.series?.mas && onRetocar(c.series.mas)}
+              >
+                <Plus aria-hidden="true" />
+              </Button>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+      {c.zona ? (
+        <div role="radiogroup" aria-label="Zona" className="flex flex-wrap gap-1">
+          {c.zona.opciones.map((o) => {
+            const puesta = o.zona === c.zona!.actual;
+            return (
+              <Button
+                key={o.zona}
+                type="button"
+                role="radio"
+                size="sm"
+                variant={puesta ? "default" : "outline"}
+                aria-checked={puesta}
+                className="min-h-11 min-w-11 px-2 font-mono"
+                disabled={deshabilitado}
+                onClick={() => (puesta ? undefined : onRetocar(o.retoque))}
+              >
+                {o.zona}
+              </Button>
+            );
+          })}
+        </div>
+      ) : null}
     </div>
   );
 }

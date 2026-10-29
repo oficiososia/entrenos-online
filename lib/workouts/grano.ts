@@ -397,3 +397,17 @@ export function dosisEnSuRejilla(
   const g2 = granoDeDosis(v, rejilla);
   return v % g2 === 0 ? v : redondear(v, g2);
 }
+
+/**
+ * ⚠️ PARÁMETRO — el grano de un TROZO de nado en metros: con él se redondea
+ * cada trozo al escalar a otro nivel (el factor es UNO para toda la sesión y
+ * la proporción técnica/serie se conserva; `lib/grupos/alternativas-del-hueco.ts`,
+ * `nado-en-su-notacion.ts`) y sube o baja el nado continuo con el − / + de la
+ * vista previa del grupo (`lib/grupos/retoque-de-la-copia.ts`): 25 m hasta
+ * 100, 50 hasta 400, 100 después. Vivía en `alternativas-del-hueco.ts` (que
+ * arrastra el generador de natación y no se puede importar en el navegador).
+ */
+export function granoAlEscalar(metros: number): number {
+  if (metros <= 100) return 25;
+  return metros < 400 ? 50 : 100;
+}

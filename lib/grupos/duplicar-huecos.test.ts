@@ -874,6 +874,63 @@ describe("planDeDuplicarHuecos — lo que él edita en la vista previa", () => {
     expect(con.crea).toBe(sin.crea - 1);
   });
 
+  it("«dia»: la copia va a otro día con lo que diga su acción (la propuesta, «igual» o un texto) y entra en la huella", () => {
+    const sin = planDeDuplicarHuecos(base);
+    const plan = planDeDuplicarHuecos({
+      ...base,
+      ediciones: edicionesPorSemana([
+        { semana: "s2", origen: "t1", accion: "poner", dia: 5 },
+        { semana: "s2", origen: "p1", accion: "texto", titulo: "8x1' Z5", dia: 6 },
+        { semana: "s3", origen: "t1", accion: "igual", dia: 2 },
+      ]),
+    });
+    const [s2, s3] = plan.destinos;
+    expect(s2!.nuevos.map((n) => [n.origenId, n.dia, n.titulo, n.editado ?? null])).toEqual([
+      ["t1", 5, "Carrera\n45'Z1", "poner"],
+      ["p1", 6, "8x1' Z5", "texto"],
+    ]);
+    expect(s3!.nuevos.find((n) => n.origenId === "t1")).toMatchObject({ dia: 2, titulo: "Carrera\n40'Z1", editado: "igual" });
+    expect(plan.huella).not.toBe(sin.huella);
+    expect(filaDeHuecoNuevo("plan", s2!.nuevos[0]!)).toMatchObject({ day_of_week: 5 });
+  });
+
+  it("«dia»: un día que ya pasó, o el de un hueco que se queda con cambios individuales de su deporte, no cuenta", () => {
+    // Hoy es el miércoles de s2: el lunes ya pasó.
+    const hoy = "2026-10-28";
+    const conservado = hueco({ id: "c1", microcycleId: "s2", dia: 6, disciplina: "carrera" });
+    const plan = planDeDuplicarHuecos({
+      ...base,
+      huecosDelOrigen: [hueco({ id: "p1", dia: 4 })],
+      destinos: [S2],
+      hoy,
+      sustituir: true,
+      existentes: new Map([["s2", [conservado]]]),
+      cambios: new Map([["c1", 1]]),
+      ediciones: edicionesPorSemana([{ semana: "s2", origen: "p1", accion: "poner", dia: 1 }]),
+    });
+    expect(plan.destinos[0]!.nuevos.map((n) => n.dia)).toEqual([4]);
+    const alSabado = planDeDuplicarHuecos({
+      ...base,
+      huecosDelOrigen: [hueco({ id: "p1", dia: 4 })],
+      destinos: [S2],
+      hoy,
+      sustituir: true,
+      existentes: new Map([["s2", [conservado]]]),
+      cambios: new Map([["c1", 1]]),
+      ediciones: edicionesPorSemana([{ semana: "s2", origen: "p1", accion: "poner", dia: 6 }]),
+    });
+    expect(alSabado.destinos[0]!.nuevos.map((n) => n.dia)).toEqual([4]);
+  });
+
+  it("«dia» fuera de 1…7, o con «quitar», no cuenta", () => {
+    const m = edicionesPorSemana([
+      { semana: "s2", origen: "t1", accion: "poner", dia: 8 },
+      { semana: "s2", origen: "p1", accion: "quitar", dia: 3 },
+      { semana: "s2", origen: "x1", accion: "poner", dia: 2.5 },
+    ]);
+    expect(m.size).toBe(0);
+  });
+
   it("las ediciones malformadas no cuentan", () => {
     const m = edicionesPorSemana([
       { semana: "s2", origen: "t1", accion: "borrar" as never },
