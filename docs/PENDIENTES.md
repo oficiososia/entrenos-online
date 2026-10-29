@@ -74,6 +74,14 @@ borra) al cerrarlo. Última revisión: 19-oct-2026.
   deporte; (3) el gym de la mini semana entra aunque el mapa no sembrara gym
   en ese bloque (y manda sobre lo que pondría la doctrina por horas y fase, con
   aviso); (4) la descarga baja también sus duraciones fijadas.
+- Lector de natación (29-oct-2026), dos dudas de su notación:
+  1. **«2x» en una línea sola** repite lo que va debajo hasta la raya «-----».
+     En una sesión del plan del grupo hay un «200 Z1» justo antes de la raya, y
+     hoy entra en el grupo (2 × [500 + 4x50 + 200]). ¿Ese 200 se repite, o es
+     una vuelta a la calma que va una sola vez?
+  2. **Material al final de un desglose** (`4x100 50 Z2 - 50 Z1 AL pa`): hoy
+     va al último trozo (el segundo 50). ¿Es de ese trozo o de todo el 100?
+     No sale en ninguna sesión suya todavía.
 
 ## Por hacer
 
