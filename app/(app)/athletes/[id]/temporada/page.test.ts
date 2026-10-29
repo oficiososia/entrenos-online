@@ -146,8 +146,8 @@ describe("/athletes/[id]/temporada — Mapa · Foto", () => {
     const [conmutador] = buscar(arbol, ConmutadorDeEnlaces);
     const opciones = (conmutador!.props as { opciones: Array<{ etiqueta: string; href: string; actual: boolean }> }).opciones;
     expect(opciones).toEqual([
-      { clave: "mapa", etiqueta: "Mapa", href: `/athletes/${ATLETA}/temporada?plan=${PLAN}`, actual: false },
-      { clave: "foto", etiqueta: "Foto", href: `/athletes/${ATLETA}/temporada?vista=foto&plan=${PLAN}`, actual: true },
+      { clave: "mapa", etiqueta: "Mapa", href: `/athletes/${ATLETA}/temporada?plan=${PLAN}`, actual: false, ayuda: "temporada-mapa" },
+      { clave: "foto", etiqueta: "Foto", href: `/athletes/${ATLETA}/temporada?vista=foto&plan=${PLAN}`, actual: true, ayuda: "temporada-foto" },
     ]);
   });
 
