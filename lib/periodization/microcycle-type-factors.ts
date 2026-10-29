@@ -135,3 +135,14 @@ export function isDeloadMicrocycleType(
 export function esSemanaDeEntrada(microcycleType: string | null | undefined): boolean {
   return microcycleType != null && microcycleType.trim().toUpperCase() === "ENTRADA";
 }
+
+/**
+ * ¿Es una semana de IMPACTO? (el pico de carga del bloque, la última de carga
+ * antes de su descarga). Para quien decida algo propio de ella —«Duplicar y
+ * progresar» sube también la calidad de los textos en ella (decisión del
+ * entrenador, 29-oct-2026; `progresarTexto`, progresar-texto.ts)—; para todo
+ * lo demás es una semana de carga. Tolerante a mayúsculas, como las de arriba.
+ */
+export function esSemanaDeImpacto(microcycleType: string | null | undefined): boolean {
+  return microcycleType != null && microcycleType.trim().toUpperCase() === "IMPACTO";
+}

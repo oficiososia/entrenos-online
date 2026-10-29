@@ -40,6 +40,10 @@
  *   dejó igual, se copia igual (MESETA); si sus dos últimos pasos fueron el
  *   mismo, se repite (RACHA, dentro de su techo medido). Cada copia de texto
  *   dice por qué acaba como acaba (`porQue`: «meseta», «racha» o «regla»).
+ *   En una semana destino de IMPACTO (decisión del entrenador, 29-oct-2026)
+ *   la MESETA de su serie no frena la calidad (`esCalidad`): deciden las
+ *   reglas, que en IMPACTO la suben un paso por su palanca (progresar-texto.ts,
+ *   regla 4); los rodajes siguen a su serie.
  * · EL BLOQUE SE MOLDEA EN LA VISTA PREVIA, como en el plan de un atleta: cada
  *   semana × hueco con escalera se puede cambiar por otro peldaño de SU nivel
  *   (`elecciones`, en la MISMA tabla, `TablaDePeldanos`); lo que elige manda en
@@ -78,12 +82,14 @@ import { esCeldaDeRotacion } from "@/lib/periodization/siguiente-peldano";
 import { shiftIso } from "@/lib/periodization/utils";
 import type { MarcoEditado } from "@/lib/workouts/marco-editado";
 import type { TipoDeSesion } from "@/lib/periodization/mini-semana";
-import { esSemanaDeEntrada } from "@/lib/periodization/microcycle-type-factors";
+import { esSemanaDeEntrada, esSemanaDeImpacto } from "@/lib/periodization/microcycle-type-factors";
 import type { PlanPhase } from "@/lib/periodization/discipline-volume";
 import { partirLibre } from "@/lib/periodization/disciplina-del-libre";
 import {
   enlazarTextoASuPeldano,
+  esCalidad,
   esRodaje,
+  PARAMETROS_DEL_TEXTO,
   progresarTexto,
   zonaDelTexto,
   type MotivoDelTexto,
@@ -1075,7 +1081,8 @@ export function progresionDeTextosDelGrupo(args: {
     if (!disciplina) return null;
     const pasos = pasosRelativosDesdeLaBase(plan, args.origen.weekStart, destino.weekStart);
     const libre = partirLibre(h.titulo!);
-    // ── SU SERIE, antes que las reglas ──
+    const impacto = esSemanaDeImpacto(destino.microcycleType);
+    // ── SU SERIE, antes que las reglas ── (en IMPACTO, su meseta no frena la calidad)
     const serie = series.get(h.id);
     if (serie) {
       const t = progresarPorTendencia({
@@ -1086,7 +1093,7 @@ export function progresionDeTextosDelGrupo(args: {
         duracionS: h.duracionPedidaS ?? null,
         distanciaM: h.distanciaPedidaM ?? null,
       });
-      if (t) {
+      if (t && !(impacto && t.motivo === "meseta" && esCalidad(libre.cuerpo, disciplina, { ...PARAMETROS_DEL_TEXTO, ...(args.parametros ?? {}) }))) {
         return {
           tipo: "texto",
           titulo: t.cambia ? libre.volver(t.texto) : h.titulo!,
@@ -1121,6 +1128,7 @@ export function progresionDeTextosDelGrupo(args: {
       pasos,
       descarga: destino.descarga === true,
       fase: destino.fase ?? "base",
+      impacto,
       duracionS: h.duracionPedidaS ?? null,
       distanciaM: h.distanciaPedidaM ?? null,
       parametros: args.parametros,

@@ -4,7 +4,9 @@ import { partirLibre } from "./disciplina-del-libre";
 import {
   duracionDelRodajeLargo,
   enlazarTextoASuPeldano,
+  esCalidad,
   esRodaje,
+  esSerieSinZona,
   progresarTexto,
   SUBIDA_DEL_RODAJE_LARGO,
 } from "./progresar-texto";
@@ -157,5 +159,65 @@ describe("enlazarTextoASuPeldano", () => {
       c({ workoutId: 4, levelId: 6, suyosEnSuEscalera: 5 }),
     ]);
     expect(r?.workoutId).toBe(4);
+  });
+});
+
+describe("progresarTexto — IMPACTO: la calidad sube también (decisión del 29-oct-2026)", () => {
+  // La semana del 26-oct de Adarraga (CARGA) duplicada a la del 2-nov (IMPACTO).
+  const MIERCOLES = `12' Z1\n4x30" Progresivos\n2x(3x100Z8 r=2')R=5'Z1\n2x2'Z6/2' suaves\n10' suaves`;
+  const NADO_VIERNES = `2x400/20" 100Z1-100 (puños-ok-manos-prog)-100Z1-100RESC C3-C5.\n2x200/15" AL 75Z1-25PROG\n2x100/15" 5CL PROOG - 5CLZ1\n-----\n3x\n4x25/15"Z8\n2x100/10" BR\n4x25/10" PN pos.\n200 TUBO pa\n-----\n200Z1`;
+  const impacto = { ...base, impacto: true };
+
+  it("las series sin zona son calidad, no rodaje: `esSerieSinZona` y `esCalidad`", () => {
+    expect(esSerieSinZona(`2x(6x10" ALL OUT)`, "ciclismo")).toBe(true);
+    expect(esSerieSinZona(`6x40" Progresivos`, "carrera")).toBe(true);
+    // Un rodaje partido en minutos, un rodaje de una pieza y un nado no lo son.
+    expect(esSerieSinZona("4x22' faciles.", "ciclismo")).toBe(false);
+    expect(esSerieSinZona("45'Z1", "carrera")).toBe(false);
+    expect(esSerieSinZona(`8x50/10" Z1`, "natacion")).toBe(false);
+    expect(esCalidad(`6x40" Progresivos`, "carrera")).toBe(true);
+    expect(esCalidad("45'Z1", "carrera")).toBe(false);
+    expect(esCalidad(MIERCOLES, "carrera")).toBe(true);
+  });
+
+  it("en IMPACTO las series sin zona suben por su palanca; en CARGA se copian como antes", () => {
+    const bici = { texto: `2x(6x10" ALL OUT)`, disciplina: "ciclismo" as const, duracionS: 5160 };
+    expect(progresarTexto({ ...impacto, ...bici })).toMatchObject({ texto: `3x(6x10" ALL OUT)`, cambia: true, motivo: "sube_palanca", duracionS: 5220 });
+    expect(progresarTexto({ ...base, ...bici })).toMatchObject({ texto: bici.texto, cambia: false, motivo: "rodaje_corto" });
+    const rectas = { texto: `6x40" Progresivos`, disciplina: "carrera" as const, duracionS: 3120 };
+    expect(progresarTexto({ ...impacto, ...rectas })).toMatchObject({ texto: `7x40" Progresivos`, motivo: "sube_palanca", duracionS: 3160 });
+    expect(progresarTexto({ ...base, ...rectas })).toMatchObject({ cambia: false, motivo: "rodaje_corto" });
+  });
+
+  it("en IMPACTO una sesión de varias piezas sube por su parte MÁS ALTA (la Z8, no la Z6); en CARGA, meseta", () => {
+    const r = progresarTexto({ ...impacto, texto: MIERCOLES, disciplina: "carrera", duracionS: 3690 });
+    expect(r).toMatchObject({ cambia: true, motivo: "sube_palanca" });
+    expect(r.texto).toBe(MIERCOLES.replace("2x(3x100Z8", "3x(3x100Z8"));
+    // El lector no mide en tiempo 3x100 (metros sin ritmo): la duración no se inventa.
+    expect(r.duracionS).toBe(3690);
+    expect(progresarTexto({ ...base, texto: MIERCOLES, disciplina: "carrera", duracionS: 3690 })).toMatchObject({ texto: MIERCOLES, cambia: false, motivo: "meseta" });
+  });
+
+  it("en IMPACTO un nado que el lector no mide entero sube por su bloque de calidad (+1 vuelta), con sus metros y su duración", () => {
+    const r = progresarTexto({ ...impacto, texto: NADO_VIERNES, disciplina: "natacion", duracionS: 3374, distanciaM: 3400 });
+    expect(r).toMatchObject({ cambia: true, motivo: "sube_palanca" });
+    expect(r.texto).toBe(NADO_VIERNES.replace("-----\n3x\n", "-----\n4x\n"));
+    // 4x25 + 2x100 + 4x25 + 200 = 600 m por vuelta, al ritmo de la sesión.
+    expect(r.distanciaM).toBe(4000);
+    expect(r.duracionS).toBe(Math.round((3374 * 4000) / 3400));
+    expect(progresarTexto({ ...base, texto: NADO_VIERNES, disciplina: "natacion", duracionS: 3374, distanciaM: 3400 })).toMatchObject({ cambia: false, motivo: "dosis_sin_medir" });
+  });
+
+  it("lo que ninguna parte deja medir se copia con su motivo; la descarga y los rodajes no cambian por ser IMPACTO", () => {
+    const tecnica = `2x\n500 LOCOMOTOR Z2-Z1. BR PA\n4x50/10" tubo (nado perfecto) PROG 1-4\n-----\n200 Z1`;
+    expect(progresarTexto({ ...impacto, texto: tecnica, disciplina: "natacion" })).toMatchObject({ cambia: false, motivo: "dosis_sin_medir" });
+    expect(progresarTexto({ ...impacto, descarga: true, texto: `6x40" Progresivos`, disciplina: "carrera" })).toMatchObject({ cambia: false, motivo: "descarga" });
+    expect(progresarTexto({ ...impacto, texto: "45'Z1", disciplina: "carrera", duracionS: 2700 })).toMatchObject({ cambia: false, motivo: "rodaje_corto" });
+    expect(progresarTexto({ ...impacto, texto: "170'Z1", disciplina: "ciclismo", duracionS: 10200 })).toMatchObject({ texto: "180'Z1", motivo: "sube_rodaje_largo" });
+  });
+
+  it("un nado que sube una repetición mueve también su duración y su distancia (antes se quedaban)", () => {
+    const r = progresarTexto({ ...base, texto: `12x75/10" Z2`, disciplina: "natacion", duracionS: 900, distanciaM: 900 });
+    expect(r).toMatchObject({ texto: `13x75/10" Z2`, distanciaM: 975, duracionS: 975 });
   });
 });

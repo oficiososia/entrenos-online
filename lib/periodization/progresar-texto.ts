@@ -21,6 +21,20 @@
  *      banda +5-17 %), en su grano (bici 15’, carrera 5’); los cortos se copian
  *      igual. El nado no sube por duración (no tiene día largo). No se enlazan: sus niveles Z1 son
  *      de un solo peldaño por doctrina (`repite_por_diseno`) y no subirían.
+ *   4. IMPACTO (el pico del bloque; SU DECISIÓN del 29-oct-2026, «que suba la
+ *      calidad en IMPACTO»): con `impacto`, la calidad (`esCalidad`) sube un
+ *      paso por su palanca también donde en CARGA se copia. (a) Las SERIES SIN
+ *      ZONA (`esSerieSinZona`: repeticiones de menos de `SERIE_SIN_ZONA_HASTA_S`,
+ *      `6x40" Progresivos`, `2x(6x10" ALL OUT)`), que por su zona son
+ *      «rodaje» y en CARGA se copian, suben como calidad. (b) Si la sesión
+ *      entera no tiene palanca (varias piezas de trabajo, o el lector no la
+ *      mide entera), sube su PARTE de calidad más alta que el lector lea
+ *      entera (`subirUnaParte`: un bloque entre sus `-----` o una línea), y el
+ *      resto del texto igual: `2x(3x100Z8)` → `3x(3x100Z8)`. Lo que ninguna
+ *      parte deja medir se copia con su motivo. (Y su serie no decide la
+ *      meseta de la calidad en IMPACTO: `progresionDeTextosDelGrupo`.)
+ * La duración y la distancia se mueven con lo que mide el lector
+ * (`duracionYDistanciaTras`; en natación, sus METROS a su ritmo).
  * La DESCARGA no se inventa: el texto se copia igual (lo dice `descarga`).
  * Nada de esto toca el descanso ni acorta una pieza.
  *
@@ -31,13 +45,13 @@
 
 import { firmaExacta } from "@/lib/library/firma-exacta";
 import { siguientePaso } from "@/lib/library/pedido/escalera-del-bloque";
-import { tiempoDeLaEstructura } from "@/lib/library/tiempo-de-la-sesion";
 import { esDelEntrenador } from "@/lib/library/version-lineage";
 import { zonaPicoDeTextos } from "@/lib/workouts/escalado-nivel";
 import { cambiarDosis } from "@/lib/workouts/operadores";
-import { parseWorkoutDescription, type DisciplineCode } from "@/lib/workouts/parser";
+import type { DisciplineCode } from "@/lib/workouts/parser";
 import { leerSesion, type SesionLeida } from "@/lib/workouts/sesion-leida";
 import type { PlanPhase } from "./discipline-volume";
+import { medidaDelTexto } from "./progresar-por-tendencia";
 
 /* -------------------------------------------------------------------------- */
 /* Parámetros                                                                  */
@@ -104,16 +118,29 @@ export const SUBIDA_DEL_RODAJE_LARGO: Readonly<SubidaDelRodaje> = Object.freeze(
 /** ⚠️ PARÁMETRO — la zona más alta de un rodaje (todo en ella, o sin zona): Z1. */
 export const ZONA_MAXIMA_DE_RODAJE = 1;
 
+/**
+ * ⚠️ PARÁMETRO DE DOCTRINA — hasta qué duración (s, sin llegar) una repetición
+ * SIN ZONA es una serie de calidad y no un rodaje partido. Propuesta del
+ * 29-oct-2026 (A CALIBRAR POR ÉL), leída en la semana del 26-oct de Adarraga:
+ * sus series sin zona son de segundos (`6x40" Progresivos`, `2x(6x10" ALL
+ * OUT)`, `4x30" Progresivos`) y su rodaje partido es de minutos (`4x22’
+ * fáciles`). Con 60 s, un minuto entero ya es rodaje. Solo bici y carrera
+ * (un nado se escribe en metros).
+ */
+export const SERIE_SIN_ZONA_HASTA_S = 60;
+
 export interface ParametrosDelTexto {
   rodajeLargoDesdeS: Readonly<Record<DisciplineCode, number | null>>;
   subidaDelRodaje: SubidaDelRodaje;
   zonaMaximaDeRodaje: number;
+  serieSinZonaHastaS: number;
 }
 
 export const PARAMETROS_DEL_TEXTO: Readonly<ParametrosDelTexto> = Object.freeze({
   rodajeLargoDesdeS: RODAJE_LARGO_DESDE_S,
   subidaDelRodaje: SUBIDA_DEL_RODAJE_LARGO,
   zonaMaximaDeRodaje: ZONA_MAXIMA_DE_RODAJE,
+  serieSinZonaHastaS: SERIE_SIN_ZONA_HASTA_S,
 });
 
 /* -------------------------------------------------------------------------- */
@@ -130,6 +157,26 @@ export function zonaDelTexto(texto: string, disciplina: DisciplineCode): string 
 export function esRodaje(texto: string, disciplina: DisciplineCode, p: ParametrosDelTexto = PARAMETROS_DEL_TEXTO): boolean {
   const pico = zonaPicoDeTextos([texto], disciplina);
   return pico == null || pico <= p.zonaMaximaDeRodaje;
+}
+
+/**
+ * ¿Una SERIE SIN ZONA? (rectas, sprints: `6x40" Progresivos`, `2x(6x10" ALL
+ * OUT)`): rodaje por su zona (no declara ninguna por encima de Z1), pero todo
+ * su trabajo son repeticiones de menos de `serieSinZonaHastaS`. Bici y carrera.
+ * Para `esRodaje` sigue siendo un rodaje (así lo trata la CARGA); en IMPACTO
+ * es calidad (`esCalidad`).
+ */
+export function esSerieSinZona(texto: string, disciplina: DisciplineCode, p: ParametrosDelTexto = PARAMETROS_DEL_TEXTO): boolean {
+  if (disciplina === "natacion" || !esRodaje(texto, disciplina, p)) return false;
+  const s = leerSesion(texto.trim(), disciplina, { zonaDeCelda: zonaDelTexto(texto, disciplina) });
+  if (!s || s.unidad !== "s") return false;
+  const trabajo = s.piezas.filter((x) => x.trabajo);
+  return trabajo.length > 0 && trabajo.every((x) => x.multiplicador > 1 && x.valor > 0 && x.valor < p.serieSinZonaHastaS);
+}
+
+/** ¿Calidad? Lo que no es rodaje, y las series sin zona (`esSerieSinZona`). Lo que sube en IMPACTO. */
+export function esCalidad(texto: string, disciplina: DisciplineCode, p: ParametrosDelTexto = PARAMETROS_DEL_TEXTO): boolean {
+  return !esRodaje(texto, disciplina, p) || esSerieSinZona(texto, disciplina, p);
 }
 
 /* -------------------------------------------------------------------------- */
@@ -224,22 +271,136 @@ export function duracionDelRodajeLargo(valorS: number, pasos: number, objetivo: 
   return cerca(enGrano(granoS)) ??cerca(enGrano(60)) ?? Math.ceil(lo / 60) * 60;
 }
 
-function duracionDeLaEstructura(texto: string, disciplina: DisciplineCode): number | null {
-  const p = parseWorkoutDescription(texto, disciplina);
-  if (!p.structure || p.status === "unparsed") return null;
-  return tiempoDeLaEstructura(p.structure, disciplina, null).segundos;
-}
-
 function escalarDistancia(distanciaM: number | null, factor: number): number | null {
   if (distanciaM == null || !(factor > 0)) return distanciaM;
   return Math.round((distanciaM * factor) / 10) * 10;
 }
 
 /**
+ * La duración y la distancia de la sesión tras cambiar `antes` por `despues`
+ * (la sesión entera o una parte suya; el resto del texto no se mueve), con lo
+ * que mide el lector (`medidaDelTexto`: segundos en bici y carrera, METROS en
+ * natación). En bici y carrera, los segundos de más y la distancia en
+ * proporción. En natación, los metros de más y la duración a su ritmo (su
+ * duración entre su distancia, o entre lo que mide entera `sesionM`): hasta el
+ * 29-oct-2026 un nado que subía una repetición no movía su duración, y el
+ * volumen de la semana no lo contaba. Lo que el lector no mide, igual.
+ */
+function duracionYDistanciaTras(
+  antes: string,
+  despues: string,
+  disciplina: DisciplineCode,
+  duracionS: number | null,
+  distanciaM: number | null,
+  sesionM: number | null = null,
+): { duracionS: number | null; distanciaM: number | null } {
+  const a = medidaDelTexto(antes, disciplina);
+  const b = medidaDelTexto(despues, disciplina);
+  if (a == null || b == null) return { duracionS, distanciaM };
+  const delta = b - a;
+  if (disciplina === "natacion") {
+    const base = distanciaM != null && distanciaM > 0 ? distanciaM : sesionM;
+    const dur = duracionS != null && base != null && base > 0 ? Math.round((duracionS * (base + delta)) / base) : duracionS;
+    return { duracionS: dur, distanciaM: distanciaM != null ? distanciaM + delta : null };
+  }
+  if (duracionS == null) return { duracionS, distanciaM };
+  const nueva = duracionS + delta;
+  return { duracionS: nueva, distanciaM: escalarDistancia(distanciaM, duracionS > 0 ? nueva / duracionS : 1) };
+}
+
+/** `pasos` palancas de su deporte sobre `texto` (`siguientePaso`), hasta su meseta. */
+function subirPorPalanca(texto: string, disciplina: DisciplineCode, zona: string | null, pasos: number): string {
+  let actual = texto;
+  for (let k = 0; k < pasos; k++) {
+    const sig = siguientePaso(actual, disciplina, zona ?? "Z1");
+    if (sig.palanca == null) break;
+    actual = sig.texto;
+  }
+  return actual;
+}
+
+/** Una línea que solo separa las partes de su sesión (`-----`). */
+const SEPARADOR_DE_PARTES = /^\s*-{3,}\s*$/;
+/** Una línea que solo abre una serie (`3x`): sola no es nada. */
+const CABECERA_DE_SERIE = /^\s*\d+\s*x\s*$/i;
+
+/** Una parte de la sesión: sus líneas `[desde, hasta)`. */
+interface Parte {
+  desde: number;
+  hasta: number;
+  texto: string;
+  /** La zona más alta que declara (0 = una serie sin zona). */
+  pico: number;
+  bloque: boolean;
+}
+
+/**
+ * Las partes de CALIDAD de una sesión de texto, de la que más sube a la que
+ * menos: sus BLOQUES (lo que separan sus `-----`, si hay más de uno) y sus
+ * LÍNEAS, que declaren una zona por encima de la de rodaje o sean una serie sin
+ * zona. Orden: la zona más alta; a igualdad, el bloque antes que la línea (el
+ * bloque lleva su `3x` delante); después, el orden del texto.
+ */
+function partesDeCalidad(texto: string, disciplina: DisciplineCode, p: ParametrosDelTexto): Parte[] {
+  const lineas = texto.split("\n");
+  const rangos: Array<[number, number, boolean]> = [];
+  const cortes = lineas.flatMap((l, i) => (SEPARADOR_DE_PARTES.test(l) ? [i] : []));
+  if (cortes.length > 0) {
+    let desde = 0;
+    for (const c of [...cortes, lineas.length]) {
+      if (c > desde) rangos.push([desde, c, true]);
+      desde = c + 1;
+    }
+  }
+  lineas.forEach((l, i) => {
+    if (l.trim() && !SEPARADOR_DE_PARTES.test(l) && !CABECERA_DE_SERIE.test(l)) rangos.push([i, i + 1, false]);
+  });
+  const out: Parte[] = [];
+  for (const [desde, hasta, bloque] of rangos) {
+    const t = lineas.slice(desde, hasta).join("\n").trim();
+    if (!t || t === texto.trim()) continue;
+    const z = zonaPicoDeTextos([t], disciplina);
+    const pico = z != null && z > p.zonaMaximaDeRodaje ? z : esSerieSinZona(t, disciplina, p) ? 0 : null;
+    if (pico != null) out.push({ desde, hasta, texto: t, pico, bloque });
+  }
+  return out.sort((a, b) => b.pico - a.pico || Number(b.bloque) - Number(a.bloque) || a.desde - b.desde);
+}
+
+/**
+ * IMPACTO, cuando la sesión entera no tiene palanca (el lector no la mide
+ * entera, o tiene varias piezas de trabajo): la palanca de su deporte en su
+ * PARTE de calidad más alta que el lector lea entera, y el resto del texto
+ * igual. `null` si ninguna parte sube.
+ */
+function subirUnaParte(
+  texto: string,
+  disciplina: DisciplineCode,
+  pasos: number,
+  p: ParametrosDelTexto,
+): { texto: string; antes: string; despues: string } | null {
+  const lineas = texto.split("\n");
+  const leidaEntera = leerSesion(texto, disciplina, { zonaDeCelda: zonaDelTexto(texto, disciplina) }) != null;
+  for (const parte of partesDeCalidad(texto, disciplina, p)) {
+    const zona = zonaDelTexto(parte.texto, disciplina);
+    const s = leerSesion(parte.texto, disciplina, { zonaDeCelda: zona });
+    if (!s || s.dosisSinMedir) continue;
+    const subida = subirPorPalanca(parte.texto, disciplina, zona, pasos);
+    if (subida === parte.texto) continue;
+    const nuevo = [...lineas.slice(0, parte.desde), subida, ...lineas.slice(parte.hasta)].join("\n");
+    // La sesión entera tiene que seguir leyéndose si se leía.
+    if (leidaEntera && !leerSesion(nuevo, disciplina, { zonaDeCelda: zonaDelTexto(nuevo, disciplina) })) continue;
+    return { texto: nuevo, antes: parte.texto, despues: subida };
+  }
+  return null;
+}
+
+/**
  * El texto de la semana destino (ver la cabecera). `texto` es el CUERPO, sin la
  * cabecera del Libre («Carrera», «Ciclismo · RODILLO»: `partirLibre`).
- * `pasos` son los de su política (`pasosRelativosDesdeLaBase`). Nunca lanza:
- * lo que no sabe subir se copia igual, con su motivo.
+ * `pasos` son los de su política (`pasosRelativosDesdeLaBase`). Con `impacto`
+ * (la semana destino es de IMPACTO, `esSemanaDeImpacto`) la calidad sube
+ * también por su parte y las series sin zona suben. Nunca lanza: lo que no
+ * sabe subir se copia igual, con su motivo.
  */
 export function progresarTexto(args: {
   texto: string;
@@ -247,6 +408,8 @@ export function progresarTexto(args: {
   pasos: number;
   descarga: boolean;
   fase: PlanPhase;
+  /** La semana destino es de IMPACTO (el pico del bloque). */
+  impacto?: boolean;
   /** La duración de la sesión origen (s), si se sabe (la del hueco o la planificada). */
   duracionS?: number | null;
   distanciaM?: number | null;
@@ -266,22 +429,20 @@ export function progresarTexto(args: {
   const s = leerSesion(texto, disciplina, { zonaDeCelda: zona });
   if (!s) return igual("no_se_lee");
 
-  if (esRodaje(texto, disciplina, p)) return rodaje(s, args, p, pasos, igual);
+  const impacto = args.impacto === true;
+  if (esRodaje(texto, disciplina, p) && !(impacto && esSerieSinZona(texto, disciplina, p))) return rodaje(s, args, p, pasos, igual);
 
-  if (s.dosisSinMedir) return igual("dosis_sin_medir");
-  let actual = texto;
-  for (let k = 0; k < pasos; k++) {
-    const sig = siguientePaso(actual, disciplina, zona ?? "Z1");
-    if (sig.palanca == null) break;
-    actual = sig.texto;
+  const actual = s.dosisSinMedir ? texto : subirPorPalanca(texto, disciplina, zona, pasos);
+  if (actual !== texto) {
+    return { texto: actual, cambia: true, motivo: "sube_palanca", ...duracionYDistanciaTras(texto, actual, disciplina, duracionS, distanciaM) };
   }
-  if (actual === texto) return igual("meseta");
-  const antes = duracionDeLaEstructura(texto, disciplina);
-  const despues = duracionDeLaEstructura(actual, disciplina);
-  const delta = antes != null && despues != null ? despues - antes : null;
-  const nuevaDuracion = duracionS != null && delta != null ? duracionS + delta : duracionS;
-  const factor = duracionS != null && nuevaDuracion != null && duracionS > 0 ? nuevaDuracion / duracionS : 1;
-  return { texto: actual, cambia: true, motivo: "sube_palanca", duracionS: nuevaDuracion, distanciaM: escalarDistancia(distanciaM, factor) };
+  // ── IMPACTO: la calidad sube por su parte ──
+  const parte = impacto ? subirUnaParte(texto, disciplina, pasos, p) : null;
+  if (parte) {
+    const tras = duracionYDistanciaTras(parte.antes, parte.despues, disciplina, duracionS, distanciaM, medidaDelTexto(texto, disciplina));
+    return { texto: parte.texto, cambia: true, motivo: "sube_palanca", ...tras };
+  }
+  return igual(s.dosisSinMedir ? "dosis_sin_medir" : "meseta");
 }
 
 function rodaje(

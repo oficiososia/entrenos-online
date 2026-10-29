@@ -26,7 +26,10 @@
  * número (la palanca y cuánto). Solo dos casos deciden:
  *   · MESETA: lo dejó igual la semana pasada (mismo molde, mismos números en
  *     N-1 y N) → se copia igual, sin pasar por las reglas. Medido: tras una
- *     semana igual, él lo deja igual el 76 % de las veces.
+ *     semana igual, él lo deja igual el 76 % de las veces. EXCEPCIÓN (su
+ *     decisión del 29-oct-2026): hacia una semana de IMPACTO la meseta de una
+ *     sesión de CALIDAD no decide (lo resuelve quien llama,
+ *     `progresionDeTextosDelGrupo`).
  *   · RACHA: sus dos últimos pasos fueron el MISMO (misma palanca, mismo
  *     tamaño) → se repite ese paso. Medido: lo repite el 54 %; tras un salto
  *     suelto solo el 36 %, y por eso un salto suelto NO decide.

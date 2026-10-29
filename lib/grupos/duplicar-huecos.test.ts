@@ -890,3 +890,88 @@ describe("planDeDuplicarHuecos — lo que él edita en la vista previa", () => {
     expect(filaDeHuecoNuevo("plan", n)).toMatchObject({ ajustes_por_nivel: { "3": { workoutId: 301 } } });
   });
 });
+
+describe("«Progresar» a una semana de IMPACTO: la calidad sube también (decisión del 29-oct-2026)", () => {
+  // Adarraga: 19-oct CARGA, 26-oct CARGA (la que se duplica), 2-nov IMPACTO, 9-nov REC.
+  const B = "bloque";
+  const sem = (id: string, weekStart: string, microcycleType: string, descarga = false): SemanaDelPlanDelGrupo => ({
+    id,
+    weekStart,
+    microcycleType,
+    mesocycleId: B,
+    descarga,
+    fase: "base",
+  });
+  const S19 = sem("s19", "2026-10-19", "CARGA");
+  const S26 = sem("s26", "2026-10-26", "CARGA");
+  const IMPACTO = sem("s02", "2026-11-02", "IMPACTO");
+  const CARGA = sem("s02", "2026-11-02", "CARGA");
+  const REC = sem("s09", "2026-11-09", "REC", true);
+  const t = (semana: SemanaDelPlanDelGrupo, id: string, dia: number, disciplina: string, titulo: string, duracionPedidaS: number) =>
+    hueco({
+      id,
+      microcycleId: semana.id,
+      weekStart: semana.weekStart,
+      dia,
+      disciplina,
+      zona: null,
+      familyId: null,
+      peldano: null,
+      workoutId: null,
+      nivelRef: null,
+      fijado: true,
+      titulo,
+      notas: null,
+      duracionPedidaS,
+    });
+  const MIERCOLES = `Carrera\n12' Z1\n4x30" Progresivos\n2x(3x100Z8 r=2')R=5'Z1\n2x2'Z6/2' suaves\n10' suaves`;
+  // La misma semana dos veces seguidas: su serie dice MESETA en todo.
+  const semana = (s: SemanaDelPlanDelGrupo, p: string) => [
+    t(s, `${p}-x`, 3, "carrera", MIERCOLES, 3690),
+    t(s, `${p}-j`, 4, "ciclismo", `Ciclismo\n2x(6x10" ALL OUT)`, 5160),
+    t(s, `${p}-v`, 5, "carrera", `Carrera\n6x40" Progresivos`, 3120),
+    t(s, `${p}-m`, 2, "ciclismo", "Ciclismo\n100'Z1", 6000),
+  ];
+  const ORIGEN = semana(S26, "o");
+  const plan = (destino: SemanaDelPlanDelGrupo) => {
+    const semanas = [S19, S26, destino, REC];
+    return planDeDuplicarHuecos({
+      origen: S26,
+      huecosDelOrigen: ORIGEN,
+      destinos: [destino],
+      existentes: new Map(),
+      hoy: HOY_ANTES,
+      sustituir: false,
+      progresarTexto: progresionDeTextosDelGrupo({
+        semanas,
+        origen: S26,
+        huecosDelOrigen: ORIGEN,
+        historial: new Map([["s19", semana(S19, "a")]]),
+      }),
+    });
+  };
+  const porId = (p: ReturnType<typeof plan>) => new Map(p.destinos[0]!.nuevos.map((n) => [n.origenId, n]));
+
+  it("en IMPACTO la meseta de su serie no frena la calidad: sube un paso por su palanca", () => {
+    const n = porId(plan(IMPACTO));
+    expect(n.get("o-x")).toMatchObject({ titulo: MIERCOLES.replace("2x(3x100Z8", "3x(3x100Z8"), motivoDelTexto: "sube_palanca", porQue: "regla" });
+    expect(n.get("o-j")).toMatchObject({ titulo: `Ciclismo\n3x(6x10" ALL OUT)`, duracionPedidaS: 5220, motivoDelTexto: "sube_palanca" });
+    expect(n.get("o-v")).toMatchObject({ titulo: `Carrera\n7x40" Progresivos`, duracionPedidaS: 3160, motivoDelTexto: "sube_palanca" });
+    // El rodaje sigue a su serie: meseta.
+    expect(n.get("o-m")).toMatchObject({ titulo: "Ciclismo\n100'Z1", motivoDelTexto: "meseta", porQue: "meseta" });
+  });
+
+  it("en CARGA, como antes: su serie dice meseta y todo se copia igual", () => {
+    const n = porId(plan(CARGA));
+    for (const id of ["o-x", "o-j", "o-v", "o-m"]) {
+      expect(n.get(id)).toMatchObject({ titulo: ORIGEN.find((h) => h.id === id)!.titulo, motivoDelTexto: "meseta" });
+    }
+  });
+
+  it("en la descarga no se inventa nada", () => {
+    const n = porId(plan(REC));
+    for (const id of ["o-x", "o-j", "o-v", "o-m"]) {
+      expect(n.get(id)).toMatchObject({ titulo: ORIGEN.find((h) => h.id === id)!.titulo, motivoDelTexto: "descarga" });
+    }
+  });
+});

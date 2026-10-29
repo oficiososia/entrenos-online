@@ -38,11 +38,11 @@ const MAPA = { natacion: 3.08, ciclismo: 5.54, carrera: 3.69 };
 const sube = (k: number) => ({ natacion: MAPA.natacion * k, ciclismo: MAPA.ciclismo * k, carrera: MAPA.carrera * k });
 
 describe("volumenDeLaSemana", () => {
-  it("el objetivo es lo puesto × la proporción del mapa (sin la fuerza); dentro de la tolerancia, nada", () => {
+  it("el objetivo es lo puesto × la proporción del mapa (sin la fuerza); dentro de la tolerancia, ninguna sesión nueva", () => {
     const v = volumenDeLaSemana({ copias: SEMANA, origen: SEMANA, horasOrigen: MAPA, horasDestino: sube(1.02) })!;
     expect(v.resumen.origenS).toBe((40 + 45 + 90 + 50 + 45 + 100 + 42 + 40 + 47 + 170 + 65) * 60);
     expect(v.resumen.factor).toBeCloseTo(1.02, 5);
-    expect(v.propuestas).toEqual([]);
+    expect(v.propuestas.some((p) => p.tipo === "nueva")).toBe(false);
   });
 
   it("sin su frecuencia, la sesión nueva va a la disciplina que más horas pierde frente al mapa", () => {
@@ -63,20 +63,44 @@ describe("volumenDeLaSemana", () => {
     // Nado: la hermana de duración mediana (45’), el martes (sin nado ni largo, con una sola sesión).
     expect(nueva).toMatchObject({ tipo: "nueva", disciplina: "natacion", dia: 2, duracionS: 45 * 60 });
     expect(["l-nad", "x-nad"]).toContain((nueva as { hermana: string }).hermana);
-    expect(Math.abs(v.resumen.propuestaS - v.resumen.objetivoS)).toBeLessThanOrEqual(v.resumen.objetivoS * 0.03 + 1);
+    // Y después los rodajes cortos, sin pasarse (su techo medido no deja cerrarlo del todo).
+    expect(v.resumen.propuestaS).toBeLessThanOrEqual(v.resumen.objetivoS);
+    expect(v.resumen.propuestaS).toBeGreaterThan(v.resumen.progresadaS + 45 * 60);
   });
 
-  it("y lo que falte, subiendo los rodajes CORTOS en su grano (el largo no), hasta +30 %", () => {
+  it("por debajo del objetivo, AUNQUE sea dentro de la tolerancia, suben los rodajes cortos sin pasarse (29-oct-2026)", () => {
+    const v = volumenDeLaSemana({ copias: SEMANA, origen: SEMANA, horasOrigen: MAPA, horasDestino: sube(1.02) })!;
+    // Faltan ~15’: la bici (grano 15’) no cabe sin pasarse; las dos carreras de 40’, +5’ cada una (repartido).
+    expect(v.propuestas.map((p) => (p.tipo === "rodaje" ? [p.id, p.deltaS] : p.tipo))).toEqual([
+      ["l-car", 300],
+      ["v-car", 300],
+    ]);
+    expect(v.resumen.propuestaS).toBeLessThanOrEqual(v.resumen.objetivoS);
+    expect(v.resumen.propuestaS).toBeGreaterThan(v.resumen.progresadaS);
+  });
+
+  it("por encima del objetivo, dentro de la tolerancia, no se toca nada", () => {
+    const v = volumenDeLaSemana({ copias: SEMANA, origen: SEMANA, horasOrigen: MAPA, horasDestino: sube(0.99) })!;
+    expect(v.propuestas).toEqual([]);
+  });
+
+  it("y lo que falte, subiendo los rodajes CORTOS en su grano (el largo no), repartidos y dentro de su techo medido", () => {
     const v = volumenDeLaSemana({ copias: SEMANA, origen: SEMANA, horasOrigen: MAPA, horasDestino: sube(1.25) })!;
-    const rodajes = v.propuestas.filter((p) => p.tipo === "rodaje");
-    expect(rodajes.length).toBeGreaterThan(0);
-    for (const r of rodajes) {
-      expect(["l-car", "v-car", "m-bic"]).toContain(r.id);
-      expect(r.deltaS % 300).toBe(0);
-    }
-    const lunes = rodajes.find((r) => r.id === "l-car");
-    if (lunes) expect(lunes.titulo).toMatch(/^Carrera\n(45|50)'Z1$/);
+    // Carrera corta: +20 % de 40’ = 48’ → +5’ (50’ se pasa). Bici corta: +25 % de 90’ = 112,5’ → +15’.
+    expect(v.propuestas.flatMap((p) => (p.tipo === "rodaje" ? [[p.id, p.deltaS, p.titulo]] : [])).sort()).toEqual([
+      ["l-car", 300, "Carrera\n45'Z1"],
+      ["m-bic", 900, "Ciclismo\n105'Z1"],
+      ["v-car", 300, "Carrera\n45'Z1"],
+    ]);
     expect(v.propuestas.some((p) => p.tipo === "rodaje" && (p.id === "d-car" || p.id === "s-bic"))).toBe(false);
+  });
+
+  it("el techo es sobre la sesión de ORIGEN: un corto que ya subió por su serie no pasa de su techo", () => {
+    // El lunes ya va a 45’ (su racha desde 40’): con +20 %, 48’ como mucho; +5’ más se pasaría.
+    const copias = SEMANA.map((x) => (x.id === "l-car" ? { ...x, duracionS: 45 * 60, titulo: "Carrera\n45'Z1" } : x));
+    const v = volumenDeLaSemana({ copias, origen: SEMANA, horasOrigen: MAPA, horasDestino: sube(1.25) })!;
+    expect(v.propuestas.some((p) => p.tipo === "rodaje" && p.id === "l-car")).toBe(false);
+    expect(v.propuestas.some((p) => p.tipo === "rodaje" && p.id === "v-car")).toBe(true);
   });
 
   it("en la descarga, lo contrario: quita una suave de la que más se pasa y baja los rodajes", () => {
