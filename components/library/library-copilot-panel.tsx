@@ -506,7 +506,7 @@ export function LibraryCopilotPanel({
           data-testid="grid-chip"
           className="flex shrink-0 flex-col gap-1.5 border-b bg-muted/40 px-3 py-2.5"
         >
-          <p className="flex min-w-0 items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-foreground">
+          <p className="flex min-w-0 items-center gap-1.5 text-xs font-semibold text-foreground">
             <LayoutGrid className="size-3.5 shrink-0" aria-hidden />
             Viendo esta rejilla
           </p>
@@ -556,7 +556,7 @@ export function LibraryCopilotPanel({
           className="flex shrink-0 flex-col gap-1.5 border-b bg-muted/40 px-3 py-2.5"
         >
           <div className="flex items-start justify-between gap-2">
-            <p className="flex min-w-0 items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-foreground">
+            <p className="flex min-w-0 items-center gap-1.5 text-xs font-semibold text-foreground">
               <MessagesSquare className="size-3.5 shrink-0" aria-hidden />
               Hablando de este entreno
             </p>
@@ -623,7 +623,7 @@ export function LibraryCopilotPanel({
           {/* Compacto: título + entreno en una línea; la explicación larga
               queda en el title. Es el ancla del gesto, no su manual. */}
           <div className="flex items-center justify-between gap-2">
-            <p className="flex min-w-0 items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-primary">
+            <p className="flex min-w-0 items-center gap-1.5 text-xs font-semibold text-primary">
               <Sparkles className="size-3.5 shrink-0" aria-hidden />
               Mejorar esta pieza
             </p>
@@ -659,7 +659,7 @@ export function LibraryCopilotPanel({
             data-testid="suggestions-toggle"
             onClick={() => setShowSuggestions((v) => !v)}
             aria-expanded={suggestionsExpanded}
-            className="flex h-8 shrink-0 items-center gap-1 px-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground transition-colors pointer-coarse:h-11 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="flex h-8 shrink-0 items-center gap-1 px-3 text-xs font-semibold text-muted-foreground transition-colors pointer-coarse:h-11 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <ChevronRight
               className={cn(
@@ -697,7 +697,7 @@ export function LibraryCopilotPanel({
               <div className="flex flex-col gap-1 border-t px-3 py-2">
                 {/* Con conversación el propio toggle ya titula la sección. */}
                 {!hasConversation && (
-                  <p className="mb-0.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                  <p className="mb-0.5 text-xs font-semibold text-muted-foreground">
                     Sugerencias
                   </p>
                 )}

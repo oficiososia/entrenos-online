@@ -390,7 +390,7 @@ function LaSesion({
               <div className="overflow-x-auto">
                 <table className="w-full min-w-[32rem] border-collapse text-sm">
                   <thead>
-                    <tr className="text-xs uppercase tracking-wide text-muted-foreground">
+                    <tr className="text-xs text-muted-foreground">
                       <th className="w-28 px-2 py-1 text-left font-semibold">
                         Peldaño
                       </th>

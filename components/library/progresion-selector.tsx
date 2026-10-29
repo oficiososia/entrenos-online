@@ -194,7 +194,7 @@ function ProgresionEncendida({
     <div className="rounded-md border bg-muted/20 px-2.5 py-2">
       <div className="flex items-stretch gap-1 overflow-x-auto pb-1">
         {progresion.pasos.length > 1 ? (
-          <div className="flex shrink-0 flex-col justify-center gap-0.5 pr-1 text-[10px] uppercase leading-tight tracking-wide text-muted-foreground">
+          <div className="flex shrink-0 flex-col justify-center gap-0.5 pr-1 text-[11px] leading-tight text-muted-foreground">
             <span>volumen</span>
             <span>reloj</span>
           </div>

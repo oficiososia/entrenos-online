@@ -250,7 +250,7 @@ export function ColgarEnBloquesDialog({ pieza, tipo, onClose }: Props) {
             ) : (
               porGrupo.map(({ grupo, filas }) => (
                 <section key={grupo} className="mb-4">
-                  <h3 className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                  <h3 className="mb-1.5 text-xs font-semibold text-muted-foreground">
                     {titulos[grupo]}{" "}
                     <span className="font-mono tabular-nums">{filas.length}</span>
                   </h3>

@@ -182,7 +182,7 @@ export function StepRow({
           </button>
 
           {/* Icono + etiqueta tipo */}
-          <span className="mt-0.5 inline-flex items-center gap-1 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+          <span className="mt-0.5 inline-flex items-center gap-1 text-xs font-medium text-muted-foreground">
             <Icon className="size-3.5" aria-hidden="true" />
             {meta.label}
           </span>

@@ -129,7 +129,7 @@ function PaneTitle({
 }) {
   return (
     <div className="mb-2">
-      <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+      <h3 className="text-xs font-semibold text-foreground">
         {children}
       </h3>
       {hint ? (
@@ -1044,7 +1044,7 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
             {/* El número interno NO se enseña. Sigue estando —para soporte— en
                 el `title`, que es donde vive lo que hace falta una vez al año. */}
             <h1
-              className="min-w-0 text-2xl font-semibold tracking-tight text-foreground"
+              className="min-w-0 text-2xl font-bold tracking-[-0.02em] text-foreground"
               title={`Bloque #${b.id}`}
             >
               {displayName}
@@ -1092,13 +1092,13 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
               disc?.code && zone?.code && objective.code ? (
                 <Link
                   href={`/library/celda/${disc.code}/${zone.code}/${objective.code}`}
-                  className="text-xs font-medium uppercase tracking-wider text-muted-foreground underline-offset-4 pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center hover:text-foreground hover:underline"
+                  className="text-xs font-medium text-muted-foreground underline-offset-4 pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center hover:text-foreground hover:underline"
                   title="Abrir la coordenada entera: sus 10 niveles y la matriz de continuidad × volumen"
                 >
                   {objective.name}
                 </Link>
               ) : (
-                <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+                <span className="text-xs font-medium text-muted-foreground">
                   {objective.name}
                 </span>
               )
@@ -1123,7 +1123,7 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
             ) : null}
 
             {isCanonical ? (
-              <span className="ml-auto inline-flex items-center rounded-full bg-muted px-2 py-0.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+              <span className="ml-auto inline-flex items-center rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">
                 Canónico (solo lectura)
               </span>
             ) : null}
@@ -1187,7 +1187,7 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
                     contenedor. «Rejilla» y «nivel» son de las pocas que
                     significan lo mismo a los dos lados
                     (`docs/biblioteca/VOCABULARIO.md`). */}
-                <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+                <h2 className="mb-2 text-sm font-semibold text-foreground">
                   Rejilla del nivel
                 </h2>
                 <RejillaDerivada
@@ -1212,7 +1212,7 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
                 de lado llamaba «propuesto por la IA». Una sola decisión, un solo
                 sitio. */}
             <section className={firstWorkout ? "mt-6 min-w-0" : "min-w-0"}>
-              <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+              <h2 className="mb-2 text-sm font-semibold text-foreground">
                 {tituloDeLosPeldanos(procedenciaDeCelda(ladderRungs))}
               </h2>
               <BlockLadderView
@@ -1234,7 +1234,7 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
                 las pestañas son un adorno que roba una línea de alto, así que
                 se pintan solo cuando de verdad hay entre qué elegir. */}
             {panes.length === 1 ? (
-              <div className="min-w-0 rounded-lg border bg-card/40 p-3">{panes[0]!.content}</div>
+              <div className="min-w-0 rounded-[10px] border p-3">{panes[0]!.content}</div>
             ) : (
               <Tabs defaultValue={defaultPane} className="w-full">
                 <TabsList
@@ -1251,7 +1251,7 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
                   <TabsContent
                     key={p.value}
                     value={p.value}
-                    className="min-w-0 rounded-lg border bg-card/40 p-3"
+                    className="min-w-0 rounded-[10px] border p-3"
                   >
                     {p.content}
                   </TabsContent>

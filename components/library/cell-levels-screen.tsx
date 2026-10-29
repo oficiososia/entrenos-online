@@ -294,7 +294,7 @@ export function CellLevelsScreen({
         <span className="h-4 w-px shrink-0 bg-border" aria-hidden="true" />
 
         <ZoneBadge code={zone} />
-        <h1 className="min-w-0 truncate text-lg font-semibold tracking-tight text-foreground">
+        <h1 className="min-w-0 truncate text-lg font-bold tracking-[-0.015em] text-foreground">
           {objective.name}
         </h1>
 
@@ -358,7 +358,7 @@ export function CellLevelsScreen({
             en el grupo de la derecha: es el único destructivo de la fila y no
             conviene que comparta borde con «Ficha». */}
         <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1">
-          <h2 className="shrink-0 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+          <h2 className="shrink-0 text-sm font-semibold text-foreground">
             N{nivelDeLaMatriz}
           </h2>
 

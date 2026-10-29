@@ -534,7 +534,7 @@ export function WarmupAgentPanel({
   return (
     <section className="space-y-3 rounded-md border bg-muted/20 p-3">
       <header className="flex flex-wrap items-center justify-between gap-2">
-        <p className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+        <p className="inline-flex items-center gap-1.5 text-xs font-semibold text-muted-foreground">
           <Flame className="size-3.5" aria-hidden />
           Agente de calentamientos
         </p>
@@ -878,7 +878,7 @@ function PropuestaCard({
   return (
     <article className="space-y-1.5 rounded-md border bg-background p-2.5">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+        <span className="text-xs font-medium text-muted-foreground">
           {propuesta.etiqueta}
         </span>
         <span className="font-mono text-xs tabular-nums text-muted-foreground">
@@ -1140,7 +1140,7 @@ function LecturaVista({
             Tramos leídos por el agente, con su papel, medida, zona y material.
           </caption>
           <thead>
-            <tr className="text-xs uppercase tracking-wide text-muted-foreground">
+            <tr className="text-xs text-muted-foreground">
               <th scope="col" className="py-1 pr-2 font-medium">papel</th>
               <th scope="col" className="py-1 pr-2 font-medium">su texto (verbatim)</th>
               <th scope="col" className="py-1 pr-2 font-medium">medida</th>
@@ -1506,7 +1506,7 @@ function ModificacionVista({
       {m.durasHeredadas.length > 0 || m.durasIntroducidas.length > 0 ? (
         <div className="grid gap-1.5 sm:grid-cols-2">
           <div className="rounded border border-border/60 bg-background px-2 py-1.5">
-            <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+            <p className="text-xs font-medium text-muted-foreground">
               Ya venía rota de su pieza
             </p>
             <p className="text-xs leading-snug text-foreground">
@@ -1514,7 +1514,7 @@ function ModificacionVista({
             </p>
           </div>
           <div className="rounded border border-destructive/40 bg-destructive/5 px-2 py-1.5">
-            <p className="text-xs font-medium uppercase tracking-wide text-destructive">
+            <p className="text-xs font-medium text-destructive">
               La ha roto la modificación
             </p>
             <p className="text-xs leading-snug text-foreground">
@@ -1561,7 +1561,7 @@ function ModificacionVista({
         <table className="w-full min-w-[32rem] text-left text-xs">
           <caption className="sr-only">Diff por tramos: antes, después y qué pasó con cada uno.</caption>
           <thead>
-            <tr className="text-xs uppercase tracking-wide text-muted-foreground">
+            <tr className="text-xs text-muted-foreground">
               <th scope="col" className="py-1 pr-2 font-medium">antes</th>
               <th scope="col" className="py-1 pr-2 font-medium">después</th>
               <th scope="col" className="py-1 font-medium">cambio</th>

@@ -111,7 +111,7 @@ export function WarmupSeriesList({
           </span>
           {s.descartada ? (
             <span
-              className="shrink-0 rounded border px-1 text-xs uppercase tracking-wide text-muted-foreground"
+              className="shrink-0 rounded border px-1 text-xs text-muted-foreground"
               title={
                 s.motivoDescarte
                   ? MOTIVO_DESCARTE_LABEL[s.motivoDescarte]
@@ -130,8 +130,8 @@ export function WarmupSeriesList({
             <span
               className={
                 s.swimRole === "preset"
-                  ? "shrink-0 rounded border border-amber-500/40 px-1 text-xs uppercase tracking-wide text-amber-700 dark:text-amber-500"
-                  : "shrink-0 rounded border px-1 text-xs uppercase tracking-wide text-muted-foreground"
+                  ? "shrink-0 rounded border border-amber-500/40 px-1 text-xs text-amber-700 dark:text-amber-500"
+                  : "shrink-0 rounded border px-1 text-xs text-muted-foreground"
               }
             >
               {SWIM_ROLE_LABELS[s.swimRole as SwimRole]}

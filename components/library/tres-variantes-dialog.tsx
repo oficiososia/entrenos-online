@@ -349,7 +349,7 @@ function Matriz({
         <table className="w-full min-w-[36rem] border-collapse text-sm">
           <thead>
             <tr>
-              <th className="w-32 px-2 py-1.5 text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+              <th className="w-32 px-2 py-1.5 text-left text-xs font-semibold text-muted-foreground">
                 Parte
               </th>
               {resultado.variantes.map((v) => (

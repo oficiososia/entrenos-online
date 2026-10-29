@@ -57,9 +57,9 @@ export default async function LibraryPage({ searchParams }: LibraryPageProps) {
   if (nav.disc === "gimnasio") {
     return (
       <div className="w-full h-full flex flex-col min-h-0 px-4 py-4 sm:px-6 overflow-hidden">
-        <div className="mb-4 flex items-start justify-between gap-4 border-b pb-4 shrink-0">
+        <div className="mb-4 flex items-center justify-between gap-4 shrink-0">
           <div>
-            <h1 className="text-2xl font-semibold tracking-tight text-foreground">Gimnasio</h1>
+            <h1 className="text-[28px] font-bold leading-tight tracking-[-0.025em] text-foreground">Gimnasio</h1>
             {/* El subtítulo NO cuenta ejercicios: el número lo pone el panel, que
                 los ha contado. Antes aquí ponía «Catálogo de 39 ejercicios» —
                 un literal escrito a mano, justo encima de un «36/39» que sí
@@ -98,28 +98,11 @@ export default async function LibraryPage({ searchParams }: LibraryPageProps) {
           pantalla. */}
       {!isSheet ? <h1 className="sr-only">Biblioteca</h1> : null}
       {isSheet ? (
-        <div className="mb-4 flex items-start justify-between gap-4 border-b pb-4 shrink-0">
+        <div className="mb-4 flex items-center justify-between gap-4 shrink-0">
           <div>
-            <h1 className="text-2xl font-semibold tracking-tight text-foreground">
+            <h1 className="text-[28px] font-bold leading-tight tracking-[-0.025em] text-foreground">
               {vista === "hoja" ? "Hoja del catálogo" : "Catálogo"}
             </h1>
-            {/* NI «CELDA» NI «BLOQUE» AQUÍ: las dos son SUYAS y significan otra
-                cosa. Este subtítulo llamaba «celda» a una zona × objetivo entera
-                —lo que él llama BLOQUE— y a dos clics de distancia la hoja usa
-                «celdas» bien, para los cuadritos. La misma palabra suya para dos
-                cosas distintas (`docs/biblioteca/VOCABULARIO.md`, colisión 2).
-
-                Se dice «coordenada» y «nivel», que son exactamente las palabras
-                del contador que va JUSTO DEBAJO («15/40 coordenadas · 136/400
-                niveles», `catalog-map.tsx`), así que la frase y el número por fin
-                hablan de lo mismo. Tampoco se dice «bloque», que sí es la suya
-                para esto, porque la pestaña «Bloques» está en esta misma pantalla
-                nombrando otra cosa: UNA fila de `workout_blocks`, un solo nivel. */}
-            <p className="mt-0.5 text-sm text-muted-foreground">
-              {vista === "hoja"
-                ? "Los 400 niveles, zona × objetivo × nivel. Rellena cualquiera."
-                : "Zona × objetivo. Cada coordenada es una escalera de 10 niveles — ábrela para editarla."}
-            </p>
           </div>
           <div className="flex shrink-0 items-center gap-2">
             <Link

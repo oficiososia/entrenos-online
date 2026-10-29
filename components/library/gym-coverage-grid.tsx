@@ -66,7 +66,7 @@ export function GymCoverageGrid({ rows }: { rows: readonly GymExerciseRowLike[] 
         <table className="w-full min-w-[680px] border-separate border-spacing-0 text-sm">
           <thead>
             <tr>
-              <th className="w-44 border-b px-2 pb-2 text-left text-xs font-medium uppercase tracking-wider text-muted-foreground">
+              <th className="w-44 border-b px-2 pb-2 text-left text-xs font-medium text-muted-foreground">
                 Patrón
               </th>
               {STRENGTH_PHASES.map((p) => (

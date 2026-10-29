@@ -536,7 +536,7 @@ function CabeceraTabla({ phase }: { phase: StrengthPhase }) {
             <span
               key={p}
               title={STRENGTH_PHASE_LABELS[p]}
-              className={`text-center text-[10px] leading-tight ${
+              className={`text-center text-[11px] leading-tight ${
                 p === phase ? "text-foreground" : "text-muted-foreground"
               }`}
             >
@@ -556,7 +556,7 @@ function CabeceraTabla({ phase }: { phase: StrengthPhase }) {
 function Th({ children, className }: { children: React.ReactNode; className?: string }) {
   return (
     <span
-      className={`text-[11px] font-medium uppercase tracking-wider text-muted-foreground ${className ?? ""}`}
+      className={`text-xs font-medium text-muted-foreground ${className ?? ""}`}
     >
       {children}
     </span>
@@ -577,7 +577,7 @@ function GrupoPatron({
     <section>
       <div className="flex flex-wrap items-baseline gap-2 border-t px-2 pb-1.5 pt-4">
         <h3
-          className={`text-xs font-semibold uppercase tracking-wider ${
+          className={`text-xs font-semibold ${
             grupo.laFaseLoPide ? "" : "text-muted-foreground"
           }`}
         >
@@ -690,7 +690,7 @@ function FilaEjercicio({
               </span>
               {fila.masPesadoQueElPrincipal ? (
                 <span
-                  className="inline-flex size-4 shrink-0 items-center justify-center rounded-full bg-amber-500 text-[10px] font-bold text-black"
+                  className="inline-flex size-4 shrink-0 items-center justify-center rounded-full bg-amber-500 text-[11px] font-bold text-black"
                   title="Más pesado que el principal de esta sesión"
                   aria-label="Más pesado que el principal de esta sesión"
                 >
@@ -933,7 +933,7 @@ function MaterialFilter({
 
         {/* Con el material de un atleta de verdad */}
         <div className="mb-2 border-b pb-2">
-          <p className="mb-1 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+          <p className="mb-1 text-xs font-medium text-muted-foreground">
             Con el material de
           </p>
           {atletasMotivo != null ? (
@@ -958,7 +958,7 @@ function MaterialFilter({
                     <span className="block">
                       {a.nombre}
                       {a.esDePrueba ? (
-                        <span className="ml-1.5 text-[10px] text-muted-foreground">(de prueba)</span>
+                        <span className="ml-1.5 text-[11px] text-muted-foreground">(de prueba)</span>
                       ) : null}
                     </span>
                     <span className="block text-[11px] text-muted-foreground">
@@ -976,7 +976,7 @@ function MaterialFilter({
           )}
         </div>
 
-        <p className="mb-1 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+        <p className="mb-1 text-xs font-medium text-muted-foreground">
           O a mano
         </p>
         <div className="flex flex-col gap-1">

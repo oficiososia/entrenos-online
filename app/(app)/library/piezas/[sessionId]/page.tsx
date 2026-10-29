@@ -279,12 +279,12 @@ export default async function PieceDetailPage({ params }: PieceDetailPageProps) 
 
         {/* ── Cabecera ────────────────────────────────────────────────────── */}
         <header className="mb-5 flex flex-col gap-2 border-b pb-4">
-          <h1 className="text-2xl font-semibold tracking-tight text-foreground">
+          <h1 className="text-2xl font-bold tracking-[-0.02em] text-foreground">
             {piece.name}
           </h1>
 
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-            <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
+            <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">
               <KindIcon aria-hidden="true" className="size-3" />
               {kindLabel}
             </span>
@@ -325,7 +325,7 @@ export default async function PieceDetailPage({ params }: PieceDetailPageProps) 
                 limitación que ya no existe. Cuando la pieza NO es de las que
                 esta ficha abre, se sigue diciendo, porque entonces sí lo es. */}
             {piece.isCanonical ? (
-              <span className="ml-auto inline-flex items-center rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+              <span className="ml-auto inline-flex items-center rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
                 {piece.isEditable
                   ? "Del catálogo compartido"
                   : "Del catálogo compartido (solo lectura)"}
@@ -343,7 +343,7 @@ export default async function PieceDetailPage({ params }: PieceDetailPageProps) 
         >
           <div className="flex flex-wrap items-center gap-2">
             <Sparkles aria-hidden="true" className="size-3.5" />
-            <span className="text-xs font-semibold uppercase tracking-wide">
+            <span className="text-xs font-semibold">
               {prov.label}
             </span>
             {prov.timesWritten != null ? (
@@ -353,7 +353,7 @@ export default async function PieceDetailPage({ params }: PieceDetailPageProps) 
               </span>
             ) : null}
             {prov.synthesized ? (
-              <span className="rounded-full bg-current/10 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide">
+              <span className="rounded-full bg-current/10 px-2 py-0.5 text-[11px] font-semibold">
                 No lo escribió él
               </span>
             ) : null}
@@ -361,7 +361,7 @@ export default async function PieceDetailPage({ params }: PieceDetailPageProps) 
           <p className="mt-1 text-[13px] leading-snug">{prov.summary}</p>
           {prov.detail ? (
             <details className="mt-2">
-              <summary className="cursor-pointer text-[11px] uppercase tracking-wide opacity-70 pointer-coarse:py-3.5">
+              <summary className="cursor-pointer text-[11px] opacity-70 pointer-coarse:py-3.5">
                 Nota completa
               </summary>
               <p className="mt-1 whitespace-pre-wrap text-[12px] leading-snug opacity-90">
@@ -374,7 +374,7 @@ export default async function PieceDetailPage({ params }: PieceDetailPageProps) 
         {/* ── Dónde se usa ───────────────────────────────────────────────── */}
         {piece.usedByCount > 0 ? (
           <section aria-label="Dónde se usa" className="mb-5">
-            <h2 className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+            <h2 className="mb-1.5 text-[11px] font-semibold text-muted-foreground">
               La usan {piece.usedByCount}{" "}
               {piece.usedByCount === 1 ? "bloque" : "bloques"}
             </h2>
@@ -402,7 +402,7 @@ export default async function PieceDetailPage({ params }: PieceDetailPageProps) 
 
         {/* ── LAS SERIES ─────────────────────────────────────────────────── */}
         <section aria-label="Series">
-          <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+          <h2 className="mb-2 text-sm font-semibold text-foreground">
             {piece.series.length === 1
               ? "La serie"
               : `Las ${piece.series.length} series, en orden`}

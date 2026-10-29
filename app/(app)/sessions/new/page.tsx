@@ -64,12 +64,9 @@ export default async function NewSessionPage() {
         </Button>
       </div>
       <header className="flex flex-col gap-1">
-        <h1 className="text-xl font-semibold tracking-tight text-foreground">
+        <h1 className="text-xl font-bold tracking-[-0.015em] text-foreground">
           Nueva sesión
         </h1>
-        <p className="text-xs text-muted-foreground">
-          Arrastra entrenos de la biblioteca a los bloques, o escríbelos a mano.
-        </p>
       </header>
 
       <SessionBuilder

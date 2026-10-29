@@ -229,27 +229,24 @@ export function ImportTpGrid({ disciplineCode }: { disciplineCode: string }) {
   const conCoordenada = read?.workouts.filter((w) => w.coordinate).length ?? 0;
 
   const selector = (
-    <div className="flex flex-wrap gap-1 rounded-md border border-border p-1">
+    <div className="flex flex-wrap gap-1 rounded-lg bg-muted p-[3px]">
       {(
         [
-          ["celda", "Traer una celda entera", "sus títulos dicen dónde va cada uno"],
-          ["autocompletar", "Autocompletar desde 2 o 3", "el motor propone el resto"],
+          ["celda", "Traer una celda entera"],
+          ["autocompletar", "Autocompletar desde 2 o 3"],
         ] as const
-      ).map(([id, label, sub]) => (
+      ).map(([id, label]) => (
         <button
           key={id}
           type="button"
           aria-pressed={camino === id}
           onClick={() => setCamino(id)}
           className={cn(
-            "flex-1 rounded px-3 py-2 text-left text-sm transition-colors",
-            camino === id ? "bg-accent text-accent-foreground" : "hover:bg-muted",
+            "min-h-11 flex-1 rounded-md px-3 text-sm font-semibold transition-colors",
+            camino === id ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground",
           )}
         >
-          <span className="block font-medium">{label}</span>
-          <span className={cn("block text-xs", camino === id ? "opacity-80" : "text-muted-foreground")}>
-            {sub}
-          </span>
+          {label}
         </button>
       ))}
     </div>
@@ -293,7 +290,7 @@ export function ImportTpGrid({ disciplineCode }: { disciplineCode: string }) {
 
       {/* ── Paso 1: pegar ──────────────────────────────────────────────── */}
       <div className="flex flex-col gap-2">
-        <Label htmlFor="tp-paste" className="text-xs uppercase tracking-wider text-muted-foreground">
+        <Label htmlFor="tp-paste" className="text-xs text-muted-foreground">
           1 · Pega aquí sus entrenos
         </Label>
         <Textarea
@@ -324,7 +321,7 @@ export function ImportTpGrid({ disciplineCode }: { disciplineCode: string }) {
       {/* ── Paso 2: colocar ────────────────────────────────────────────── */}
       {read && (
         <div className="flex flex-col gap-3">
-          <Label className="text-xs uppercase tracking-wider text-muted-foreground">
+          <Label className="text-xs text-muted-foreground">
             2 · Dónde va cada uno
           </Label>
 
@@ -500,7 +497,7 @@ export function ImportTpGrid({ disciplineCode }: { disciplineCode: string }) {
                       <div className="flex flex-wrap items-center gap-2">
                         <span
                           className={cn(
-                            "shrink-0 rounded px-1.5 py-0.5 text-[11px] font-medium",
+                            "shrink-0 rounded px-1.5 py-0.5 text-xs font-medium",
                             l.isMain
                               ? "bg-accent text-accent-foreground"
                               : "bg-muted text-muted-foreground",
@@ -575,7 +572,7 @@ export function ImportTpGrid({ disciplineCode }: { disciplineCode: string }) {
       {/* ── Paso 3 y 4: la propuesta, y aprobarla casilla a casilla ────── */}
       {preview && (
         <div className="flex flex-col gap-3">
-          <Label className="text-xs uppercase tracking-wider text-muted-foreground">
+          <Label className="text-xs text-muted-foreground">
             3 · La propuesta — aprueba casilla a casilla
           </Label>
 

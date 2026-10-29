@@ -443,7 +443,7 @@ export function PideUnEntreno({
       {pedido.fuerza && sesionDeFuerza ? (
         <table className="w-full table-fixed border-collapse text-sm" aria-label="Sesión de fuerza">
           <thead>
-            <tr className="border-b border-border text-left text-[11px] uppercase tracking-wider text-muted-foreground">
+            <tr className="border-b border-border text-left text-[11px] text-muted-foreground">
               <th className="w-[46%] py-1 font-medium">Fuerza</th>
               <th className="py-1 font-medium">Origen</th>
             </tr>
@@ -471,7 +471,7 @@ export function PideUnEntreno({
       {busqueda ? (
         <table className="w-full table-fixed border-collapse text-sm">
           <thead>
-            <tr className="border-b border-border text-left text-[11px] uppercase tracking-wider text-muted-foreground">
+            <tr className="border-b border-border text-left text-[11px] text-muted-foreground">
               <th className="w-[46%] py-1 font-medium">Entreno</th>
               <th className="py-1 font-medium">Origen</th>
               <th className="py-1 font-medium">Total</th>
@@ -545,7 +545,7 @@ function SesionEditable({
   }, [texto]);
   return (
     <div className="flex flex-col gap-0.5">
-      <span aria-hidden className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+      <span aria-hidden className="text-xs font-medium text-muted-foreground">
         Lo que se copia
       </span>
       <Textarea

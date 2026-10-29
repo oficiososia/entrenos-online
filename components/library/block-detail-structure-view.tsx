@@ -176,7 +176,7 @@ export function BlockDetailStructureView({
       {/* Partial: append raw description below the parsed blocks as extra context. */}
       {structure_status === "partial" && description ? (
         <div className="rounded-md border border-dashed border-amber-300/60 bg-amber-50/40 p-3 dark:border-amber-700/40 dark:bg-amber-900/10">
-          <p className="mb-1 text-xs font-medium uppercase tracking-wider text-amber-700 dark:text-amber-400">
+          <p className="mb-1 text-xs font-medium text-amber-700 dark:text-amber-400">
             Descripción original
           </p>
           <pre className="whitespace-pre-wrap font-mono text-xs leading-relaxed text-foreground/80">

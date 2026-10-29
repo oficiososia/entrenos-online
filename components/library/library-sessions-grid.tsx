@@ -53,10 +53,10 @@ function SessionCard({ card }: { card: SessionCardData }) {
       id={`session-${card.session_id}`}
       href={`/library/piezas/${card.session_id}`}
       className={cn(
-        "flex h-full flex-col gap-3 rounded-lg border border-border bg-card p-4 transition-all scroll-mt-4",
+        "flex h-full flex-col gap-3 rounded-[10px] border border-border bg-card p-4 transition-colors scroll-mt-4",
         "border-l-[3px]",
         disciplineAccentClass(card.disc_code),
-        "hover:-translate-y-0.5 hover:border-accent hover:shadow-md",
+        "hover:border-foreground/30",
         "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
       )}
     >
@@ -64,7 +64,7 @@ function SessionCard({ card }: { card: SessionCardData }) {
         {isDisciplineCode(card.disc_code) ? (
           <DisciplineBadge code={card.disc_code} size="sm" showLabel={false} />
         ) : null}
-        <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-xs font-medium uppercase tracking-wider text-muted-foreground">
+        <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">
           <Layers aria-hidden="true" className="size-3" />
           {card.segment_count}{" "}
           {card.segment_count === 1 ? "segmento" : "segmentos"}

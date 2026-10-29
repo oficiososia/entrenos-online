@@ -52,14 +52,9 @@ export default async function NewPiecePage({
         </Button>
       </div>
 
-      <h1 className="mb-2 text-2xl font-semibold tracking-tight text-foreground">
+      <h1 className="mb-6 text-2xl font-bold tracking-[-0.02em] text-foreground">
         Nuevo entrenamiento
       </h1>
-      <p className="mb-8 text-sm text-muted-foreground">
-        Mete varios entrenos de golpe desde TrainingPeaks, o crea un
-        calentamiento o una vuelta a la calma reutilizables. Un entreno suelto
-        se escribe con «+ Nuevo › Entreno» o tocando una celda de la rejilla.
-      </p>
 
       <NewPieceForm
         initialTab={initialTab}

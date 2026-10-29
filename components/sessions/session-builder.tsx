@@ -444,7 +444,7 @@ export function SessionBuilder({
             <div className="flex flex-col gap-1">
               <label
                 htmlFor="session-name"
-                className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground"
+                className="text-xs font-medium text-muted-foreground"
               >
                 Nombre de la sesión
               </label>
@@ -460,7 +460,7 @@ export function SessionBuilder({
 
             <div className="flex flex-wrap items-end gap-3">
               <fieldset className="flex flex-col gap-1">
-                <legend className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+                <legend className="text-xs font-medium text-muted-foreground">
                   Disciplina
                 </legend>
                 <div className="flex flex-wrap gap-1">
@@ -484,7 +484,7 @@ export function SessionBuilder({
               </fieldset>
 
               <div className="flex flex-col gap-1">
-                <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+                <span className="text-xs font-medium text-muted-foreground">
                   Nivel
                 </span>
                 <Select
@@ -781,7 +781,7 @@ function AssignSheet({
           <div className="flex flex-col gap-1">
             <label
               htmlFor="assign-athlete"
-              className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground"
+              className="text-xs font-medium text-muted-foreground"
             >
               Atleta
             </label>
@@ -807,7 +807,7 @@ function AssignSheet({
             <div className="flex flex-col gap-1">
               <label
                 htmlFor="assign-periodization"
-                className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground"
+                className="text-xs font-medium text-muted-foreground"
               >
                 Periodización
               </label>
@@ -850,7 +850,7 @@ function AssignSheet({
             <div className="flex flex-col gap-1">
               <label
                 htmlFor="assign-microcycle"
-                className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground"
+                className="text-xs font-medium text-muted-foreground"
               >
                 Semana
               </label>
@@ -884,7 +884,7 @@ function AssignSheet({
           <div className="flex flex-col gap-1">
             <label
               htmlFor="assign-date"
-              className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground"
+              className="text-xs font-medium text-muted-foreground"
             >
               Fecha
             </label>

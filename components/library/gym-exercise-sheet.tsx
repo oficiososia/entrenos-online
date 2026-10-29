@@ -148,7 +148,7 @@ export function GymMediaThumb({
       </div>
       {aviso ? (
         <span
-          className="absolute -bottom-1 -right-1 flex size-4 items-center justify-center rounded-full bg-amber-500 text-[10px] font-bold text-black"
+          className="absolute -bottom-1 -right-1 flex size-4 items-center justify-center rounded-full bg-amber-500 text-[11px] font-bold text-black"
           title="Esta foto no es de este ejercicio"
           aria-label="Esta foto no es de este ejercicio"
         >
@@ -377,7 +377,7 @@ function FichaCuerpo({
       <div className="flex flex-col gap-5 px-5 py-5">
         {/* ── CÓMO SE EJECUTA — la media, con su procedencia ────────────── */}
         <section className="flex flex-col gap-2">
-          <h3 className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+          <h3 className="text-xs font-medium text-muted-foreground">
             Cómo se ejecuta
           </h3>
           <GymMediaThumb
@@ -431,7 +431,7 @@ function FichaCuerpo({
 
         {/* ── DÓNDE SE USA ─────────────────────────────────────────────── */}
         <section className="flex flex-col gap-1.5">
-          <h3 className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+          <h3 className="text-xs font-medium text-muted-foreground">
             Dónde se está usando
           </h3>
           {uso.ok ? (
@@ -494,7 +494,7 @@ function FichaCuerpo({
 
         {/* ── LO QUE PUEDES CAMBIAR ───────────────────────────────────── */}
         <section className="flex flex-col gap-3">
-          <h3 className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+          <h3 className="text-xs font-medium text-muted-foreground">
             Lo que puedes cambiar
           </h3>
 
@@ -580,7 +580,7 @@ function FichaCuerpo({
 
         {/* ── LO QUE NO SE TOCA ───────────────────────────────────────── */}
         <section className="flex flex-col gap-2 rounded-md border border-border bg-muted/20 p-3">
-          <h3 className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wider text-muted-foreground">
+          <h3 className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
             <Lock className="size-3.5" aria-hidden="true" />
             Lo que no se toca desde aquí
           </h3>

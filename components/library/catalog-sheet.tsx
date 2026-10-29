@@ -2269,7 +2269,7 @@ function ColgadaRow({
   return (
     <div
       data-testid={`colgada-row-${colgada.id}`}
-      className="ml-7 flex items-start gap-1.5 border-l-2 border-violet-200 bg-gradient-to-r from-violet-50/60 to-transparent py-1 pl-2.5 dark:border-violet-900 dark:from-violet-950/20"
+      className="ml-7 flex items-start gap-1.5 border-l-2 border-violet-200 py-1 pl-2.5 dark:border-violet-900"
     >
       {/* La barrita: dureza medida (0–1) de la alternativa. */}
       <div

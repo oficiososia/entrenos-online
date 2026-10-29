@@ -142,7 +142,7 @@ export function PiecePeldanos({
 }: PiecePeldanosProps) {
   return (
     <section aria-label="Cómo se sirve en cada peldaño" className="mt-6">
-      <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+      <h2 className="mb-2 text-sm font-semibold text-foreground">
         Cómo se sirve en cada peldaño
       </h2>
 

@@ -66,7 +66,6 @@ function isNotationDisciplineCode(
 interface TabMeta {
   label: string;
   icon: LucideIcon;
-  description: string;
 }
 
 // Tres fichas: importar VARIOS entrenos de golpe (la primera y la de por
@@ -78,20 +77,14 @@ const TAB_META: Record<PieceTab, TabMeta> = {
   import_tp: {
     label: "Importar de TrainingPeaks",
     icon: Download,
-    description:
-      "Para meter VARIOS entrenos de golpe: pega lo que traigas —descripciones de TrainingPeaks o un CSV de «Export Data»—. Se abre en sus partes: calentamiento, serie principal y vuelta a la calma, cada una con su papel. Nada se guarda hasta que lo apruebas. Un entreno suelto se escribe con «+ Nuevo › Entreno» o tocando una celda de la rejilla.",
   },
   warmup: {
     label: "Calentamiento",
     icon: Flame,
-    description:
-      "Pieza de calentamiento reutilizable, para elegir desde cualquier bloque principal.",
   },
   cooldown: {
     label: "Vuelta a la calma",
     icon: Snowflake,
-    description:
-      "Pieza de recuperación reutilizable, para elegir desde cualquier bloque principal.",
   },
 };
 
@@ -124,20 +117,16 @@ export function NewPieceForm({
     setName("");
   }
 
-  const meta = TAB_META[activeTab];
-  const MetaIcon = meta.icon;
-
   return (
     <div className="flex flex-col gap-6">
       {/* Tab bar */}
       <div
         role="tablist"
         aria-label="Cómo quieres meter el entreno"
-        className="grid grid-cols-2 gap-2 sm:grid-cols-3"
+        className="flex flex-wrap gap-1 border-b border-border"
       >
         {(Object.entries(TAB_META) as [PieceTab, TabMeta][]).map(
           ([tab, tabMeta]) => {
-            const Icon = tabMeta.icon;
             const isActive = tab === activeTab;
             return (
               <button
@@ -147,40 +136,23 @@ export function NewPieceForm({
                 aria-selected={isActive}
                 onClick={() => setActiveTab(tab)}
                 className={cn(
-                  "flex flex-col items-start gap-1.5 rounded-lg border px-3 py-3 text-left text-sm transition-all",
-                  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
+                  "-mb-px min-h-11 border-b-2 px-3 text-sm transition-colors",
+                  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                   isActive
-                    ? "border-accent bg-accent/5 ring-2 ring-accent/40"
-                    : "border-border hover:bg-muted/30",
+                    ? "border-foreground font-semibold text-foreground"
+                    : "border-transparent text-muted-foreground hover:text-foreground",
                 )}
               >
-                <Icon
-                  aria-hidden="true"
-                  className={cn(
-                    "size-4",
-                    isActive ? "text-primary" : "text-muted-foreground",
-                  )}
-                />
-                <span className="font-medium leading-tight text-foreground">
-                  {tabMeta.label}
-                </span>
+                {tabMeta.label}
               </button>
             );
           },
         )}
       </div>
 
-      {/* Description of active tab */}
-      <div className="rounded-md border border-border bg-muted/30 px-4 py-3">
-        <p className="flex items-center gap-2 text-sm text-muted-foreground">
-          <MetaIcon aria-hidden="true" className="size-4 shrink-0" />
-          {meta.description}
-        </p>
-      </div>
-
       {/* Discipline selector — compartido por las pestañas */}
       <div className="flex flex-col gap-2">
-        <Label className="text-xs uppercase tracking-wider text-muted-foreground">
+        <Label className="text-xs text-muted-foreground">
           Disciplina
         </Label>
         <div role="radiogroup" aria-label="Disciplina" className="flex flex-wrap gap-2">
@@ -623,7 +595,7 @@ function SimplePieceForm({
         <button
           type="button"
           onClick={() => setNotesOpen((v) => !v)}
-          className="flex w-full items-center justify-between gap-2 px-3 py-2 text-xs font-medium uppercase tracking-wider text-muted-foreground pointer-coarse:min-h-11 hover:text-foreground"
+          className="flex w-full items-center justify-between gap-2 px-3 py-2 text-xs font-medium text-muted-foreground pointer-coarse:min-h-11 hover:text-foreground"
         >
           <span>Notas internas (opcional)</span>
           {notesOpen ? (

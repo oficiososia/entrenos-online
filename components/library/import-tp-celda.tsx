@@ -179,15 +179,14 @@ export function ImportTpCelda() {
     <div className="flex flex-col gap-6">
       {/* ── Paso 1 ──────────────────────────────────────────────────────── */}
       <div className="flex flex-col gap-2">
-        <Label htmlFor="tp-celda-pegado" className="text-xs uppercase tracking-wider text-muted-foreground">
-          1 · Trae la celda
+        <Label htmlFor="tp-celda-pegado" className="text-xs text-muted-foreground">
+          Trae la celda
         </Label>
         <p className="text-sm text-muted-foreground">
-          Arrastra los entrenos de la carpeta al calendario, exporta ese rango con{" "}
-          <em>Export Data</em> y trae aquí el ZIP tal cual — o pega el CSV. El{" "}
-          <strong className="text-foreground">título dice dónde va cada uno</strong>:{" "}
-          <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs">10N.TOP-Z6.D.A</code> es el nivel
-          10, peldaño 10 (TOP es el décimo), zona Z6, objetivo «Activar y recuperar».
+          El ZIP de <em>Export Data</em> tal cual, o el CSV pegado. El{" "}
+          <strong className="font-semibold text-foreground">título dice dónde va cada uno</strong>:{" "}
+          <code className="font-mono text-xs">10N.TOP-Z6.D.A</code> es nivel 10, peldaño 10, Z6, «Activar y
+          recuperar».
         </p>
 
         <div className="flex flex-wrap items-center gap-3">
@@ -240,7 +239,6 @@ export function ImportTpCelda() {
             )}
             Ver qué pasaría
           </Button>
-          <span className="ml-3 text-xs text-muted-foreground">Mirar no escribe nada.</span>
         </div>
       </div>
 
@@ -299,7 +297,7 @@ export function ImportTpCelda() {
       {/* ── Paso 3: LA PASADA EN SECO ───────────────────────────────────── */}
       {plan && (
         <div className="flex flex-col gap-4" data-testid="pasada-en-seco">
-          <Label className="text-xs uppercase tracking-wider text-muted-foreground">
+          <Label className="text-xs text-muted-foreground">
             2 · Qué pasaría si escribes
           </Label>
 

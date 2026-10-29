@@ -125,7 +125,7 @@ export function VistaPorBloques({
       {entreno.secciones.map((s, i) => (
         <section key={i} className={cn("flex min-w-0 flex-col", i > 0 && (compacto ? "mt-0.5 border-t border-border pt-0.5" : "mt-1 border-t border-border pt-1.5"))}>
           {(s.titulo || s.total) && !compacto ? (
-            <div className="flex items-baseline justify-between gap-2 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+            <div className="flex items-baseline justify-between gap-2 text-xs font-medium text-muted-foreground">
               <span>{s.titulo}</span>
               {s.total ? <span className="font-mono normal-case tabular-nums tracking-normal">{s.total}</span> : null}
             </div>

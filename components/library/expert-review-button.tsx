@@ -106,7 +106,7 @@ function ScoresGrid({ scores }: { scores: ExpertReviewResult["scores"] }) {
           key={dim}
           className="flex flex-col gap-0.5 rounded border border-border/60 bg-muted/40 px-2 py-1.5"
         >
-          <span className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+          <span className="text-xs font-medium text-muted-foreground">
             {DIMENSION_LABEL[dim] ?? dim}
           </span>
           <span className="font-mono text-sm tabular-nums text-foreground">
@@ -129,7 +129,7 @@ function IssuesList({ issues }: { issues: ExpertReviewResult["issues"] }) {
             <Badge variant={severityBadgeVariant(issue.severity)}>
               {SEVERITY_LABEL[issue.severity] ?? issue.severity}
             </Badge>
-            <span className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+            <span className="text-xs font-medium text-muted-foreground">
               {DIMENSION_LABEL[issue.dimension] ?? issue.dimension}
             </span>
           </div>

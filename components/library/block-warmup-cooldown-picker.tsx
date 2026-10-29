@@ -509,8 +509,7 @@ export function BlockWarmupCooldownPicker({
       {!readOnly ? (
         <div
           className={cn(
-            "flex flex-col gap-2 rounded-md border p-3",
-            esCompleto ? "border-primary/40 bg-primary/5" : "border-dashed",
+            "flex flex-col gap-2",
           )}
         >
           <div className="flex items-start gap-3">
@@ -553,7 +552,7 @@ export function BlockWarmupCooldownPicker({
       <>
       {/* Warmup */}
       <div className="flex flex-col gap-2">
-        <div className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wider text-muted-foreground">
+        <div className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
           <Flame className="size-3.5" aria-hidden="true" />
           Calentamiento por defecto
         </div>
@@ -610,7 +609,7 @@ export function BlockWarmupCooldownPicker({
                    <span className="flex flex-col items-start gap-0.5 py-0.5">
                     <span className="flex items-center gap-1.5">
                     {o.piece_kind && PIECE_KIND_LABEL[o.piece_kind] ? (
-                      <span className="rounded border px-1 text-xs uppercase tracking-wide text-muted-foreground">
+                      <span className="rounded border px-1 text-xs text-muted-foreground">
                         {PIECE_KIND_LABEL[o.piece_kind]}
                       </span>
                     ) : null}
@@ -772,7 +771,7 @@ export function BlockWarmupCooldownPicker({
 
       {/* Cooldown */}
       <div className="flex flex-col gap-2">
-        <div className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wider text-muted-foreground">
+        <div className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
           <Snowflake className="size-3.5" aria-hidden="true" />
           Vuelta a la calma por defecto
         </div>

@@ -156,7 +156,7 @@ export function ProgresionBarra({
       aria-label="Nueva progresión"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-xs font-semibold uppercase tracking-wide text-foreground">
+        <p className="text-xs font-semibold text-foreground">
           {editando ? `Reescribiendo «${editando.nombre}»` : "Nueva progresión"}
           <span className="ml-2 font-normal normal-case tracking-normal text-muted-foreground">
             {cadena.length === 0
@@ -190,7 +190,7 @@ export function ProgresionBarra({
         <div className="mt-2 flex items-stretch gap-1 overflow-x-auto pb-1">
           {/* EL RÓTULO DE LOS DOS CARRILES, una sola vez a la izquierda. */}
           {cadena.length > 1 ? (
-            <div className="flex shrink-0 flex-col justify-center gap-0.5 pr-1 text-[10px] uppercase leading-tight tracking-wide text-muted-foreground">
+            <div className="flex shrink-0 flex-col justify-center gap-0.5 pr-1 text-[11px] leading-tight text-muted-foreground">
               <span>volumen</span>
               <span>reloj</span>
             </div>
@@ -455,7 +455,7 @@ export function AroDeOrden({
   return (
     <span
       className={cn(
-        "inline-flex size-4 shrink-0 items-center justify-center rounded-full border border-foreground/70 text-[10px] font-semibold leading-none tabular-nums text-foreground",
+        "inline-flex size-4 shrink-0 items-center justify-center rounded-full border border-foreground/70 text-[11px] font-semibold leading-none tabular-nums text-foreground",
         className,
       )}
       aria-hidden

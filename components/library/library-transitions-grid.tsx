@@ -41,12 +41,12 @@ function TransitionCard({ card }: { card: TransitionCardData }) {
       className={cn(
         "flex h-full flex-col gap-3 rounded-lg border border-border bg-card p-4 transition-all scroll-mt-4",
         "border-l-[3px] border-l-violet-500 dark:border-l-violet-400",
-        "hover:-translate-y-0.5 hover:border-violet-500/70 hover:shadow-md",
+        "hover:border-violet-500/70",
         "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
       )}
     >
       <div className="flex flex-wrap items-center gap-1.5">
-        <span className="inline-flex items-center gap-1 rounded-full bg-violet-500/10 px-2 py-0.5 text-xs font-medium uppercase tracking-wider text-violet-600 dark:text-violet-400">
+        <span className="inline-flex items-center gap-1 rounded-full bg-violet-500/10 px-2 py-0.5 text-xs font-medium text-violet-600 dark:text-violet-400">
           <Shuffle aria-hidden="true" className="size-3" />
           Transición
         </span>

@@ -128,7 +128,7 @@ export function WarmupChecksList({
                       puede ser", y es la diferencia entre avisar y bloquear. */}
                   {c.dura ? (
                     <span
-                      className="ml-1.5 rounded bg-muted px-1 py-px text-xs font-medium uppercase tracking-wide text-muted-foreground"
+                      className="ml-1.5 rounded bg-muted px-1 py-px text-xs font-medium text-muted-foreground"
                       title="Regla INNEGOCIABLE de su doctrina: si falla, no se guarda."
                     >
                       innegociable

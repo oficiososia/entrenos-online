@@ -524,7 +524,7 @@ function DragGhost({ path }: { path: number[] }) {
         "flex items-center gap-2 rounded-md border border-accent bg-card px-3 py-2 shadow-lg",
       )}
     >
-      <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+      <span className="text-xs font-medium text-muted-foreground">
         Paso
       </span>
       <span className="font-mono text-[11px] text-foreground">
