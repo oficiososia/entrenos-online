@@ -13,7 +13,7 @@ export default function LoginPage() {
       <CardHeader>
         <CardTitle>Iniciar sesión</CardTitle>
         <CardDescription>
-          Accede a tu cuenta de Entrenos Online.
+          Accede a tu cuenta de Nexo.
         </CardDescription>
       </CardHeader>
       <CardContent>

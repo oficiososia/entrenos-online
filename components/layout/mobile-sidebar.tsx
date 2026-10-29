@@ -2,7 +2,8 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { Dumbbell, Menu } from "lucide-react";
+import { Menu } from "lucide-react";
+import { NexoLogo } from "@/components/brand/nexo-logo";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -67,10 +68,7 @@ export function MobileSidebar({ displayName, email, role }: MobileSidebarProps) 
         href="/dashboard"
         className="flex min-h-11 min-w-0 flex-1 items-center gap-2 px-1"
       >
-        <Dumbbell className="size-5 shrink-0 text-primary" aria-hidden />
-        <span className="truncate font-semibold tracking-tight text-foreground">
-          Entrenos Online
-        </span>
+        <NexoLogo size={22} />
       </Link>
       <SidebarSearchButton soloIcono />
       <BotonDeAyuda soloIcono />

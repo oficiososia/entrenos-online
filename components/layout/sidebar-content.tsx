@@ -2,7 +2,8 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { Dumbbell, PanelLeftClose, PanelLeftOpen } from "lucide-react";
+import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
+import { NexoLogo } from "@/components/brand/nexo-logo";
 
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
@@ -69,10 +70,7 @@ export function SidebarContent({
           onClick={onItemSelect}
           className="flex min-h-11 min-w-0 flex-1 items-center gap-2 px-1 riel:hidden"
         >
-          <Dumbbell className="size-5 shrink-0 text-primary" aria-hidden />
-          <span className="truncate font-semibold tracking-tight text-foreground">
-            Entrenos Online
-          </span>
+          <NexoLogo size={22} />
         </Link>
         {enCajon ? null : (
           <Button

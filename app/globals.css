@@ -165,9 +165,9 @@
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
+  --font-sans: var(--font-nexo);
   --font-mono: var(--font-geist-mono);
-  --font-heading: var(--font-geist-sans);
+  --font-heading: var(--font-nexo);
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -193,11 +193,10 @@
   --color-secondary: var(--secondary);
   --color-primary-foreground: var(--primary-foreground);
   --color-primary: var(--primary);
-  /* Acento de "IA / marca". Antes NO estaba registrado: las utilidades
-     bg-brand/border-brand/ring-brand/text-brand (tarjetas del copiloto y de
-     sugerencia de metodología) eran no-ops en Tailwind v4 y salían sin tinte.
-     Alias a primary por ahora; darle un hue propio es una decisión de diseño. */
+  /* La marca de Nexo es la tinta (`primary`); el latón es su firma. */
   --color-brand: var(--primary);
+  --color-laton: var(--laton);
+  --color-laton-ink: var(--laton-ink);
   --color-popover-foreground: var(--popover-foreground);
   --color-popover: var(--popover);
   --color-card-foreground: var(--card-foreground);
@@ -234,53 +233,61 @@
   --radius-2xl: calc(var(--radius) * 1.8);
   --radius-3xl: calc(var(--radius) * 2.2);
   --radius-4xl: calc(var(--radius) * 2.6);
+  /* Hojas inferiores y cajones (Nexo): 20 px, solo arriba. */
+  --radius-sheet: 20px;
+}
+
+/* `--font-nexo`: los dos subconjuntos locales de Schibsted Grotesk en cadena,
+ * que pone `app/layout.tsx` en el `<html>`. */
+:root {
+  --font-nexo: var(--font-nexo-latin), var(--font-nexo-latin-ext);
 }
 
 :root {
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  /* Acento de marca: violeta-índigo apagado (hue 286) — región libre entre el azul Z2 y las disciplinas. */
-  --primary: oklch(0.53 0.15 286);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  /* 5.49:1 sobre blanco (antes 0.556 → 4.74:1). El valor viejo pasaba AA por
-     0.24 puntos, o sea SIN margen: en cuanto `text-muted-foreground` cae sobre
-     una superficie teñida (celdas de zona de la hoja del catálogo) o se le
-     aplica un modificador de opacidad, se hunde por debajo de 4.5:1. Medido en
-     vivo: 3.75:1 en las celdas de /library, 4.35:1 en el `kbd` de la búsqueda.
-     Este valor da ~1 punto de margen y sigue leyéndose como texto secundario. */
-  --muted-foreground: oklch(0.52 0 0);
-  /* Superficie de hover/activo. Lleva el hue de marca (286) con chroma
-     mínima: `hover:bg-accent` debe leerse como un LEVANTE del fondo, no como
-     un highlight de color. 0.945 → 1.18:1 sobre blanco (antes 1.09:1, casi
-     imperceptible). NO es un color de primer plano: para tinta de marca usa
-     `--primary` / `text-primary`. */
-  --accent: oklch(0.945 0.014 286);
-  --accent-foreground: oklch(0.205 0 0);
+  /* NEXO (claro) — los valores de la app del atleta
+     (`entrenos-atleta/docs/marca/HANDOFF.md`, 28-oct-2026) puestos en los
+     nombres de shadcn de esta app. Papel #F7F5F0 de fondo, tarjeta blanca,
+     tinta Noche #121A26. La marca es la tinta: `primary` es Noche, no un color.
+     El latón es la firma (diagonal del logo y anillo de foco): NUNCA texto ni
+     datos; si tiene que ser texto, `--laton-ink`.
+     Contraste medido en el handoff: Noche sobre Papel 15,9:1, #5B6270 sobre
+     blanco 6,1:1, latón-ink sobre papel 5,4:1. */
+  --background: #F7F5F0;
+  --foreground: #121A26;
+  --card: #FFFFFF;
+  --card-foreground: #121A26;
+  --popover: #FFFFFF;
+  --popover-foreground: #121A26;
+  --primary: #121A26;
+  --primary-foreground: #F7F5F0;
+  --secondary: #EFECE5;
+  --secondary-foreground: #121A26;
+  --muted: #EFECE5;
+  --muted-foreground: #5B6270;
+  /* Superficie de hover/activo: un levante del fondo, no un resalte. */
+  --accent: #ECE9E2;
+  --accent-foreground: #121A26;
   --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.53 0.15 286);
+  --border: #E2DED5;
+  /* Borde de CONTROL (input, select, switch): más marcado que el separador. */
+  --input: #CFCABF;
+  --ring: #B08A4A;
+  --laton: #B08A4A;
+  --laton-ink: #7D5F2C;
   --chart-1: oklch(0.87 0 0);
   --chart-2: oklch(0.556 0 0);
   --chart-3: oklch(0.439 0 0);
   --chart-4: oklch(0.371 0 0);
   --chart-5: oklch(0.269 0 0);
   --radius: 0.625rem;
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: oklch(0.53 0.15 286);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.945 0.014 286);
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: oklch(0.53 0.15 286);
+  --sidebar: #FFFFFF;
+  --sidebar-foreground: #121A26;
+  --sidebar-primary: #121A26;
+  --sidebar-primary-foreground: #F7F5F0;
+  --sidebar-accent: #EFECE5;
+  --sidebar-accent-foreground: #121A26;
+  --sidebar-border: #E2DED5;
+  --sidebar-ring: #B08A4A;
 
   /* Layout */
   --sidebar-width: 240px;
@@ -359,83 +366,46 @@
   --agent-6: #15803D;
 }
 
-/*
- * Escalera de superficies en oscuro (auditoría de contraste, medidas reales
- * sobre sRGB compuesto). El problema medido era que TODO colapsaba:
- * `card` #171717 sobre `background` #0A0A0A daba 1.10:1 (invisible), el borde
- * a blanco 10% daba 1.33:1 (UI necesita 3:1) y `secondary`/`muted`/`accent`
- * eran EL MISMO valor, así que hover, drag-over y aros no existían.
- *
- * Escalera resultante (ratios MEDIDOS sobre el CSS ya compilado, no estimados):
- *   background 0.145  #0A0A0A   —
- *   card/popover 0.25 #222222   1.25:1 vs background
- *   muted      0.305  #2F2F2F   1.19:1 vs card
- *   accent     0.32   #313044   1.24:1 vs card · 1.54:1 vs background
- *   secondary  0.35   #3A3A3A   1.40:1 vs card
- * Se deja hueco entre `card` y `muted` a propósito: si `card` sube más, los
- * `bg-muted/40` que se pintan ENCIMA de las tarjetas dejan de verse.
- */
 .dark {
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  /* 1.25:1 sobre --background (antes 1.10:1: la tarjeta no existía). */
-  --card: oklch(0.25 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.25 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.66 0.16 286);
-  /* Tinta SOBRE --primary. En oscuro --primary es un violeta CLARO (#8C80EE):
-     con texto casi-blanco encima medía 3.13:1 — incumple AA (4.5:1) y era el
-     fallo más repetido de la app, porque lo llevan TODOS los CTA primarios
-     («Nuevo atleta», «Nueva periodización», «Guardar cambios», el FAB del
-     copiloto, los badges de contador…). Con tinta oscura: 5.5:1.
-     Se corrige la TINTA y no --primary a propósito: bajar --primary rompería
-     `text-primary` (violeta sobre tarjeta), que hoy está en 4.88:1 y no tiene
-     margen para bajar. */
-  --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.35 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.305 0 0);
-  /* 0.708 daba 4.40:1 sobre --secondary (0.35) — medido en vivo en la ficha
-     del atleta («Sin nivel», «Sin especificar»): por debajo de AA. A 0.74:
-     4.95:1 sobre secondary, 5.83:1 sobre muted, 6.93:1 sobre card. */
-  --muted-foreground: oklch(0.74 0 0);
-  /* Superficie de hover/activo con el hue de marca (286) y chroma mínima:
-     #313044. Sube por encima de --card (1.25:1) para que `hover:bg-accent` de
-     los botones ghost y de los items de menú se NOTE, pero se queda muy lejos
-     del violeta saturado de --primary para no convertir cada hover en un
-     highlight. NO es un color de primer plano: para tinta de marca (iconos,
-     chips, énfasis) usa --primary / `text-primary`. */
-  --accent: oklch(0.32 0.035 286);
-  --accent-foreground: oklch(0.985 0 0);
+  /* NEXO (oscuro): fondo #0B1018, tarjeta #121A26, tinta Papel #F2EFE8.
+     La escalera de superficies deja un peldaño entre `card`, `muted` y
+     `accent` para que el hover y lo pintado encima de una tarjeta se vean.
+     El texto secundario sube de #8E96A3 (el del atleta) a #A3AAB6: aquí cae
+     sobre `secondary` y con el del atleta daba 4,71:1; así 6,0:1. */
+  --background: #0B1018;
+  --foreground: #F2EFE8;
+  --card: #121A26;
+  --card-foreground: #F2EFE8;
+  --popover: #121A26;
+  --popover-foreground: #F2EFE8;
+  --primary: #F2EFE8;
+  --primary-foreground: #121A26;
+  --secondary: #222C3C;
+  --secondary-foreground: #F2EFE8;
+  --muted: #1A2332;
+  --muted-foreground: #A3AAB6;
+  --accent: #222C3C;
+  --accent-foreground: #F2EFE8;
   --destructive: oklch(0.704 0.191 22.216);
-  /* Separadores y cantos de tarjeta: 1.79:1 sobre --card, 1.64:1 sobre
-     --background (antes 1.33:1). No llega a 3:1 a propósito: son bordes
-     DECORATIVOS y a ese nivel el interfaz se convierte en un wireframe. Los
-     límites que sí exige la norma (controles) van en --input. */
-  --border: oklch(1 0 0 / 18%);
-  /* Borde de CONTROL (input, select, textarea, switch): 3.18:1 sobre --card y
-     3.14:1 sobre --background → cumple WCAG 1.4.11 (3:1 para límites de
-     componentes de UI). Antes 15% (~1.6:1), que además dejaba los campos con
-     MENOS canto que un separador cualquiera. */
-  --input: oklch(1 0 0 / 35%);
-  --ring: oklch(0.66 0.16 286);
+  --border: #2A3442;
+  /* Borde de CONTROL: 3:1 sobre la tarjeta (WCAG 1.4.11). */
+  --input: rgb(242 239 232 / 35%);
+  --ring: #C9A468;
+  --laton: #C9A468;
+  --laton-ink: #C9A468;
   --chart-1: oklch(0.87 0 0);
   --chart-2: oklch(0.556 0 0);
   --chart-3: oklch(0.439 0 0);
   --chart-4: oklch(0.371 0 0);
   --chart-5: oklch(0.269 0 0);
-  --sidebar: oklch(0.205 0 0);
-  --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: oklch(0.66 0.16 286);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  /* El rail se queda en 0.205 (chrome, no contenido elevado); lo que lo
-     delimita es --sidebar-border. Su hover sube a la misma superficie de
-     acento que el resto: 1.35:1 sobre el rail (antes 1.19:1). */
-  --sidebar-accent: oklch(0.32 0.035 286);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(1 0 0 / 18%);
-  --sidebar-ring: oklch(0.66 0.16 286);
+  --sidebar: #121A26;
+  --sidebar-foreground: #F2EFE8;
+  --sidebar-primary: #F2EFE8;
+  --sidebar-primary-foreground: #121A26;
+  --sidebar-accent: #222C3C;
+  --sidebar-accent-foreground: #F2EFE8;
+  --sidebar-border: #2A3442;
+  --sidebar-ring: #C9A468;
 
   /* Disciplinas (dark) */
   --discipline-natacion: #22D3EE;

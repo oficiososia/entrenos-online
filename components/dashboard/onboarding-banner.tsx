@@ -31,7 +31,7 @@ export function OnboardingBanner({
             />
             <div className="flex flex-col gap-1">
               <p className="text-sm font-semibold text-foreground">
-                Bienvenido a Entrenos Online
+                Bienvenido a Nexo
               </p>
               <p className="text-sm text-muted-foreground">
                 Empieza creando tu primer atleta, luego planifica su temporada
