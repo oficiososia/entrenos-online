@@ -52,7 +52,7 @@ export function PmcChart({
 }) {
   if (points.length === 0) {
     return (
-      <div className={"rounded-md border border-border bg-muted/30 p-6 text-center text-sm text-muted-foreground " + (className ?? "")}>
+      <div className={"py-4 text-sm text-muted-foreground " + (className ?? "")}>
         Sin carga todavía.
       </div>
     );

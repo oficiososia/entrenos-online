@@ -15,7 +15,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { ListFilter, MoreHorizontal, Pencil, Plus, Trash2, Users, Loader2 } from "lucide-react";
+import { MoreHorizontal, Pencil, Plus, Trash2, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -93,8 +93,7 @@ export function GruposSeccion({
   return (
     <section aria-labelledby="grupos-titulo" className="flex flex-col gap-2.5">
       <div className="flex flex-wrap items-end justify-between gap-2">
-        <h2 id="grupos-titulo" className="flex items-center gap-1.5 text-sm font-semibold text-foreground">
-          <Users className="size-4 text-muted-foreground" aria-hidden="true" />
+        <h2 id="grupos-titulo" className="text-sm font-semibold text-foreground">
           Grupos
         </h2>
         {datos.estado === "activo" ? (
@@ -123,14 +122,14 @@ export function GruposSeccion({
           </p>
         </div>
       ) : (
-        <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
+        <ul className="divide-y divide-border overflow-hidden rounded-[10px] border border-border bg-card">
           <li>
             <Link
               href={hrefFiltro(null)}
               aria-current={filtro == null ? "true" : undefined}
               className={cn(
-                "flex h-full flex-col justify-center rounded-lg border px-3 py-2 text-sm transition-colors hover:bg-muted/40",
-                filtro == null ? "border-foreground/40 bg-muted/40" : "border-border bg-card",
+                "flex min-h-11 flex-wrap items-baseline gap-x-3 px-3 py-2 text-sm transition-colors hover:bg-muted/40",
+                filtro == null && "bg-muted/50",
               )}
             >
               <span className="font-medium">Todos los atletas</span>
@@ -154,17 +153,17 @@ export function GruposSeccion({
                   data-grupo-tarjeta={g.id}
                   data-ayuda="grupo-tarjeta"
                   className={cn(
-                    "relative flex h-full flex-col gap-1.5 rounded-lg border px-3 py-2 transition-colors",
-                    activo ? "border-foreground/40 bg-muted/40" : "border-border bg-card hover:bg-muted/30",
+                    "relative flex min-h-11 items-center gap-2 px-3 py-1 transition-colors",
+                    activo ? "bg-muted/50" : "hover:bg-muted/30",
                   )}
                 >
-                  <div className="flex items-start gap-2">
+                  <div className="flex min-w-0 flex-1 items-center gap-2">
                     <Link
                       href={`/athletes/grupos/${g.id}`}
                       title={`Abrir la ficha de ${g.nombre}`}
-                      className="flex min-w-0 flex-1 flex-col outline-none after:absolute after:inset-0 after:rounded-lg after:content-[''] focus-visible:after:ring-2 focus-visible:after:ring-ring"
+                      className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3 outline-none after:absolute after:inset-0 after:content-[''] focus-visible:after:ring-2 focus-visible:after:ring-ring"
                     >
-                      <span className="flex min-w-0 items-center gap-1.5 text-sm font-medium">
+                      <span className="flex min-w-0 items-center gap-2 text-sm font-medium">
                         <PuntoDeGrupo color={g.color} />
                         <span className="truncate">{g.nombre}</span>
                       </span>
@@ -173,7 +172,7 @@ export function GruposSeccion({
                         <span className="font-mono tabular-nums">{textoCiclo(g.recovery_cycle_weeks)}</span>
                       </span>
                       {g.available_days || g.weekly_hours_target != null ? (
-                        <span className="text-[11px] text-muted-foreground">
+                        <span className="text-xs text-muted-foreground">
                           Ref.: {textoDias(g.available_days)} · {textoHoras(g.weekly_hours_target)}
                           {g.min_weekly_hours != null || g.max_weekly_hours != null
                             ? ` · ${textoDelRango(g.min_weekly_hours, g.max_weekly_hours)}`
@@ -211,11 +210,10 @@ export function GruposSeccion({
                     href={hrefFiltro(activo ? null : g.id)}
                     aria-current={activo ? "true" : undefined}
                     className={cn(
-                      "relative z-10 inline-flex min-h-8 items-center gap-1.5 self-start rounded-md border bg-background px-2 text-xs font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:min-h-11 pointer-coarse:px-3",
-                      activo ? "border-foreground/40 text-foreground" : "border-border text-muted-foreground hover:text-foreground",
+                      "relative z-10 inline-flex min-h-8 shrink-0 items-center rounded-md px-2 text-xs font-medium underline-offset-4 outline-none transition-colors hover:underline focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:min-h-11 pointer-coarse:px-3",
+                      activo ? "text-foreground" : "text-muted-foreground hover:text-foreground",
                     )}
                   >
-                    <ListFilter className="size-3.5" aria-hidden="true" />
                     {activo ? "Viendo sus atletas · quitar el filtro" : "Ver sus atletas en la lista"}
                   </Link>
                 </div>
@@ -228,8 +226,8 @@ export function GruposSeccion({
                 href={hrefFiltro(filtro === FILTRO_SIN_GRUPO ? null : FILTRO_SIN_GRUPO)}
                 aria-current={filtro === FILTRO_SIN_GRUPO ? "true" : undefined}
                 className={cn(
-                  "flex h-full flex-col justify-center rounded-lg border border-dashed px-3 py-2 text-sm transition-colors hover:bg-muted/40",
-                  filtro === FILTRO_SIN_GRUPO ? "border-foreground/40 bg-muted/40" : "border-border",
+                  "flex min-h-11 flex-wrap items-baseline gap-x-3 px-3 py-2 text-sm transition-colors hover:bg-muted/40",
+                  filtro === FILTRO_SIN_GRUPO && "bg-muted/50",
                 )}
               >
                 <span className="font-medium">Sin grupo</span>

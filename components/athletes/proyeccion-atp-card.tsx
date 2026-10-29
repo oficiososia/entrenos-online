@@ -125,7 +125,7 @@ function Hueco({
   children: React.ReactNode;
 }) {
   return (
-    <div className="rounded-md border border-dashed border-border bg-muted/30 p-6">
+    <div className="py-4">
       <p className="text-sm font-medium text-foreground">{titulo}</p>
       <div className="mt-1 text-sm text-muted-foreground">{children}</div>
     </div>

@@ -154,7 +154,7 @@ export default async function AthletesPage({
       {/* Heading */}
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex flex-col gap-1">
-          <h1 className="text-2xl font-semibold tracking-tight text-foreground">
+          <h1 className="text-2xl font-bold tracking-[-0.02em] text-foreground">
             Atletas
           </h1>
           <CuentaDeAtletas activos={totalActive} total={totalAll} />

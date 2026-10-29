@@ -202,7 +202,7 @@ export function AthleteGoalEventsCard({
       </div>
 
       {events.length === 0 ? (
-        <div className="mt-4 flex flex-col items-center gap-2 rounded-md border border-dashed border-border bg-muted/30 py-8 text-center">
+        <div className="mt-4 flex flex-col items-center gap-2 py-8 text-center">
           <CalendarDays
             className="size-6 text-muted-foreground"
             aria-hidden

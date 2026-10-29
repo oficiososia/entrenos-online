@@ -25,7 +25,7 @@ import { cn } from "@/lib/utils";
 
 type Disciplina = "carrera" | "ciclismo" | "natacion" | string | null;
 
-const TH = "px-2 py-1.5 text-left text-[11px] font-medium uppercase tracking-wide text-muted-foreground whitespace-nowrap";
+const TH = "px-2 py-1.5 text-left text-[11px] font-medium text-muted-foreground whitespace-nowrap";
 const TD = "px-2 py-1.5 font-mono text-[13px] tabular-nums whitespace-nowrap";
 const R = "text-right";
 
@@ -199,19 +199,19 @@ function Perfil({ perfil }: { perfil: PerfilDeAltitud }) {
     <div>
       <div className="mb-1 flex flex-wrap gap-x-4 gap-y-0.5 font-mono text-[13px] tabular-nums">
         <span>
-          <span className="font-sans text-[11px] uppercase tracking-wide text-muted-foreground">D+ </span>
+          <span className="font-sans text-[11px] text-muted-foreground">D+ </span>
           {perfil.subida_m} m
         </span>
         <span>
-          <span className="font-sans text-[11px] uppercase tracking-wide text-muted-foreground">D− </span>
+          <span className="font-sans text-[11px] text-muted-foreground">D− </span>
           {perfil.bajada_m} m
         </span>
         <span>
-          <span className="font-sans text-[11px] uppercase tracking-wide text-muted-foreground">Mín </span>
+          <span className="font-sans text-[11px] text-muted-foreground">Mín </span>
           {perfil.min_m} m
         </span>
         <span>
-          <span className="font-sans text-[11px] uppercase tracking-wide text-muted-foreground">Máx </span>
+          <span className="font-sans text-[11px] text-muted-foreground">Máx </span>
           {perfil.max_m} m
         </span>
       </div>
@@ -244,7 +244,7 @@ function Clima({ clima }: { clima: ClimaDeActividad }) {
       <dl className="grid grid-cols-3 gap-px overflow-hidden rounded-md border border-border bg-border sm:grid-cols-6">
         {celdas.map(([k, v]) => (
           <div key={k} className="bg-background px-2 py-1.5">
-            <dt className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{k}</dt>
+            <dt className="text-[11px] font-medium text-muted-foreground">{k}</dt>
             <dd className="font-mono text-[13px] tabular-nums">{v}</dd>
           </div>
         ))}

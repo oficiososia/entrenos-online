@@ -72,7 +72,7 @@ const ZONAS = ["Z1", "Z2", "Z3", "Z4", "Z5", "Z6", "Z7", "Z8"] as const;
 const SIN = "__sin__";
 const TODO_EL_GRUPO = "__grupo__";
 const CAMPO = "flex min-w-0 flex-col gap-1";
-const ROTULO = "text-[11px] font-medium uppercase tracking-wider text-muted-foreground";
+const ROTULO = "text-xs font-medium text-muted-foreground";
 const ALTO = "h-11";
 
 export function ModalDelHueco({

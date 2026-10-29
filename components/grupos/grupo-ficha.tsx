@@ -59,7 +59,7 @@ export function CabeceraDelGrupo({ grupo, atletas }: { grupo: GrupoDeLaFicha; at
   const [editando, setEditando] = React.useState(false);
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <h1 className="text-xl font-semibold tracking-tight">{grupo.nombre}</h1>
+      <h1 className="text-xl font-bold tracking-[-0.015em]">{grupo.nombre}</h1>
       <GrupoChip nombre={`${atletas} atleta${atletas === 1 ? "" : "s"}`} color={grupo.color} />
       <Button size="sm" variant="ghost" className="pointer-coarse:min-h-11" onClick={() => setEditando(true)}>
         <Pencil aria-hidden="true" />
@@ -205,7 +205,7 @@ export function PestanaCarreras({
           ) : (
             <table className="w-full border-collapse text-sm">
               <thead>
-                <tr className="border-b border-border text-left text-xs uppercase tracking-wider text-foreground/70">
+                <tr className="border-b border-border text-left text-xs font-medium text-muted-foreground">
                   <th className="py-1.5 pr-3 font-medium">Fecha</th>
                   <th className="py-1.5 pr-3 font-medium">Carrera</th>
                   <th className="py-1.5 font-medium">Van</th>

@@ -193,7 +193,7 @@ export function AthleteInjuriesCard({ athleteId, injuries, available, readError 
 
   if (!available) {
     return (
-      <div className="flex flex-col items-center gap-2 rounded-md border border-dashed border-border bg-muted/30 py-8 text-center">
+      <div className="flex flex-col items-center gap-2 py-8 text-center">
         <HeartPulse className="size-6 text-muted-foreground" aria-hidden />
         <p className="text-sm font-medium text-foreground">Las lesiones todavía no están disponibles.</p>
         <p className="max-w-md text-xs text-muted-foreground">Falta la migración de la ficha deportiva.</p>
@@ -204,7 +204,7 @@ export function AthleteInjuriesCard({ athleteId, injuries, available, readError 
   // ANTES que cualquier resumen: si la lectura falló, callar el número.
   if (readError) {
     return (
-      <div role="alert" className="flex flex-col items-center gap-2 rounded-md border border-dashed border-amber-500/40 bg-amber-500/5 py-8 text-center">
+      <div role="alert" className="flex flex-col items-center gap-2 py-8 text-center">
         <TriangleAlert className="size-6 text-amber-600 dark:text-amber-400" aria-hidden />
         <p className="text-sm font-medium text-foreground">No se pudieron leer las lesiones de este atleta.</p>
         <p className="max-w-md text-xs text-muted-foreground">
@@ -251,7 +251,7 @@ export function AthleteInjuriesCard({ athleteId, injuries, available, readError 
       </div>
 
       {injuries.length === 0 ? (
-        <div className="mt-2 flex flex-col items-center gap-1 rounded-md border border-dashed border-border bg-muted/30 px-3 py-3 text-center">
+        <div className="mt-2 flex flex-col items-center gap-1 px-3 py-3 text-center">
           <HeartPulse className="size-5 text-muted-foreground" aria-hidden />
           <p className="text-sm font-medium text-foreground">Sin lesiones registradas.</p>
         </div>
@@ -273,7 +273,7 @@ export function AthleteInjuriesCard({ athleteId, injuries, available, readError 
           ))}
           {historicas.length > 0 ? (
             <>
-              <p className="mt-2 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">Historial</p>
+              <p className="mt-2 text-xs font-medium text-muted-foreground">Historial</p>
               {historicas.map((i) => (
                 <InjuryRow
                   key={i.id}

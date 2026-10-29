@@ -28,7 +28,7 @@ import {
   proponerConSwimProAction,
 } from "@/app/(app)/athletes/grupos/alternativas-actions";
 
-const ROTULO = "text-[11px] font-medium uppercase tracking-wider text-muted-foreground";
+const ROTULO = "text-xs font-medium text-muted-foreground";
 
 /** Su texto, con las palabras que no son de su glosario marcadas (no se saben medir). */
 function ConSusPalabrasFuera({ texto, fuera }: { texto: string; fuera?: string[] }) {

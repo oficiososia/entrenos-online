@@ -121,7 +121,7 @@ function ConPlan({
         <div className="flex flex-wrap items-center gap-2">
           {plan.miembros.length > 0 ? (
             <div role="group" aria-label="Ver como" className="mr-auto flex flex-wrap items-center gap-1.5">
-              <span className="text-xs font-medium uppercase tracking-wider text-foreground/70">Ver como</span>
+              <span className="text-xs font-medium text-foreground/70">Ver como</span>
               <Button
                 size="sm"
                 className="pointer-coarse:min-h-11"

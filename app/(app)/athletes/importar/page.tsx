@@ -79,7 +79,7 @@ export default async function ImportarPage({
       </Button>
 
       <header className="flex flex-col gap-1">
-        <h1 className="text-2xl font-semibold tracking-tight text-foreground">Importar de TrainingPeaks</h1>
+        <h1 className="text-2xl font-bold tracking-[-0.02em] text-foreground">Importar de TrainingPeaks</h1>
       </header>
 
       {cobertura ? <Cobertura cobertura={cobertura} /> : null}

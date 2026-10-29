@@ -70,7 +70,7 @@ export function VinculoDelGrupoAviso({ vinculo }: { vinculo: Activo }) {
           ) : null}
           {vinculo.revisar.length > 0 ? (
             <div className="flex flex-col gap-1.5">
-              <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Para revisar</h3>
+              <h3 className="text-sm font-semibold text-foreground">Para revisar</h3>
               <ul className="flex flex-col gap-1.5">
                 {vinculo.revisar.map((r) => (
                   <FilaParaRevisar key={r.assignmentId} {...r} />

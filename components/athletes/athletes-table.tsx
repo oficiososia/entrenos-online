@@ -22,7 +22,6 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -222,7 +221,7 @@ export function AthletesTable({
               {n != null ? (
                 <LevelBadge n={n} size="sm" />
               ) : (
-                <span className="font-mono text-[11px] text-muted-foreground">
+                <span className="text-[11px] text-muted-foreground">
                   —
                 </span>
               )}
@@ -254,7 +253,7 @@ export function AthletesTable({
             <li key={row.id}>
               <div
                 onClick={() => navigateTo(row.id)}
-                className="flex cursor-pointer flex-col gap-2 rounded-lg border border-border bg-card p-3 transition-colors hover:bg-muted/30"
+                className="flex cursor-pointer flex-col gap-2 rounded-[10px] border border-border bg-card p-3 transition-colors hover:bg-muted/30"
               >
                 <div className="flex items-start gap-2">
                   {grupos ? (
@@ -318,9 +317,9 @@ export function AthletesTable({
                   </span>
                   <span className="ml-auto">
                     {row.is_active ? (
-                      <Badge variant="secondary">Activo</Badge>
+                      <span className="text-sm text-muted-foreground">Activo</span>
                     ) : (
-                      <Badge variant="outline">Inactivo</Badge>
+                      <span className="text-sm text-muted-foreground">Inactivo</span>
                     )}
                   </span>
                 </div>
@@ -331,7 +330,7 @@ export function AthletesTable({
       </ul>
 
       {/* Desktop (md+): tabla completa. */}
-      <div className="hidden overflow-hidden rounded-lg border border-border bg-card md:block">
+      <div className="hidden overflow-hidden rounded-[10px] border border-border bg-card md:block">
         <Table>
           <TableHeader>
             <TableRow>
@@ -417,12 +416,12 @@ export function AthletesTable({
                       )}
                     </TableCell>
                   ) : null}
-                  <TableCell className="text-right font-mono text-sm tabular-nums text-foreground">
+                  <TableCell className="text-right text-sm font-mono tabular-nums text-foreground">
                     {row.age != null ? row.age : "—"}
                   </TableCell>
                   <TableCell>{renderLevels(row)}</TableCell>
                   <TableCell>
-                    <span className="font-mono text-xs tabular-nums text-muted-foreground">
+                    <span className="text-xs font-mono tabular-nums text-muted-foreground">
                       {row.available_days.length}d
                       {row.weekly_hours_target != null
                         ? ` · ${formatNumber(row.weekly_hours_target, "auto")}h`
@@ -431,9 +430,9 @@ export function AthletesTable({
                   </TableCell>
                   <TableCell>
                     {row.is_active ? (
-                      <Badge variant="secondary">Activo</Badge>
+                      <span className="text-sm text-muted-foreground">Activo</span>
                     ) : (
-                      <Badge variant="outline">Inactivo</Badge>
+                      <span className="text-sm text-muted-foreground">Inactivo</span>
                     )}
                   </TableCell>
                   <TableCell

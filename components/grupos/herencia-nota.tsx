@@ -71,16 +71,11 @@ export function HerenciaNota({
   return (
     <div
       className={cn(
-        "flex flex-wrap items-center gap-x-2 gap-y-1 rounded-md border px-2 py-1 text-[11px]",
-        origen === "grupo"
-          ? "border-sky-500/30 bg-sky-500/5"
-          : origen === "excepcion"
-            ? "border-amber-500/30 bg-amber-500/5"
-            : "border-border bg-muted/30",
+        "flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground",
         className,
       )}
     >
-      <span className="text-foreground">
+      <span>
         <PuntoDeGrupo color={grupo.color} className="mr-1.5 align-middle" />
         <Link href={`/athletes/grupos/${grupo.id}`} className="underline-offset-2 touch-target hover:underline">
           {frase}

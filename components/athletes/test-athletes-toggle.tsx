@@ -63,7 +63,7 @@ export function TestAthletesToggle({
       />
       <Label
         htmlFor={id}
-        className="cursor-pointer text-xs font-normal text-muted-foreground pointer-coarse:py-3.5"
+        className="cursor-pointer text-sm font-normal text-muted-foreground pointer-coarse:py-3.5"
       >
         Mostrar atletas de prueba ({testAthleteCount})
       </Label>

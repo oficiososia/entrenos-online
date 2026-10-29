@@ -8,7 +8,6 @@ import { createClient } from "@/lib/supabase/server";
 import { computeAgeYears, fetchAthleteById } from "@/lib/athletes/queries";
 import { fetchPertenencia } from "@/lib/grupos/pertenencia";
 import { ETIQUETA_MODALIDAD_FICHA, esModalidadFicha } from "@/lib/periodization/modalidad";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { TouchLabel, BOTON_ICONO_CON_ETIQUETA_TACTIL } from "@/components/ui/touch-label";
 import { AthletePhotoUploader } from "@/components/athletes/athlete-photo-uploader";
@@ -119,20 +118,17 @@ async function CabeceraDeLaFicha({ params }: { params: Promise<{ id: string }> }
             initialPhotoUrl={athlete.photo_url}
           >
             <div className="flex min-w-0 flex-col">
-              <h1 className="truncate text-lg leading-tight font-semibold tracking-tight text-foreground">
+              <h1 className="truncate text-xl leading-tight font-bold tracking-[-0.015em] text-foreground">
                 {fullName}
               </h1>
               <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-muted-foreground">
                 {age != null ? <span>{age} años</span> : null}
                 {athlete.email ? <span className="truncate">· {athlete.email}</span> : null}
-                {athlete.is_active ? (
-                  <Badge variant="secondary">Activo</Badge>
-                ) : (
-                  <Badge variant="outline">Inactivo</Badge>
-                )}
-                {modalityLabel ? <span>{modalityLabel}</span> : null}
+                <span>{athlete.is_active ? "Activo" : "Inactivo"}</span>
+                {modalityLabel ? <span>· {modalityLabel}</span> : null}
                 {grupo ? (
-                  <Link href={`/athletes/grupos/${grupo.id}`} title="Ficha del grupo">
+                  <Link href={`/athletes/grupos/${grupo.id}`} title="Ficha del grupo" className="inline-flex items-center gap-1.5">
+                    <span aria-hidden="true">·</span>
                     <GrupoChip nombre={grupo.nombre} color={grupo.color} />
                   </Link>
                 ) : null}

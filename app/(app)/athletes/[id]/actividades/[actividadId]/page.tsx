@@ -100,7 +100,7 @@ export default async function DetalleDeActividadPage({ params }: { params: Promi
         <dl className="grid grid-cols-[repeat(auto-fit,minmax(7.5rem,1fr))] gap-px overflow-hidden rounded-md border border-border bg-border">
           {resumen.map(([k, v]) => (
             <div key={k} className="bg-background px-3 py-2">
-              <dt className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{k}</dt>
+              <dt className="text-[11px] font-medium text-muted-foreground">{k}</dt>
               <dd className="font-mono text-base tabular-nums">{v}</dd>
             </div>
           ))}

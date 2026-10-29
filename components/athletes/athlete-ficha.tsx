@@ -27,7 +27,6 @@ import { Button } from "@/components/ui/button";
 import {
   Card,
   CardContent,
-  CardDescription,
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
@@ -353,13 +352,11 @@ export function AthleteFicha({
 
 function FichaCard({
   title,
-  description,
   className,
   ayuda,
   children,
 }: {
   title: string;
-  description?: string;
   className?: string;
   /** Su `data-ayuda`, si un paso a paso la señala (`lib/ayuda/`). */
   ayuda?: string;
@@ -368,14 +365,7 @@ function FichaCard({
   return (
     <Card size="sm" className={cn("gap-2", className)} aria-label={title} data-ayuda={ayuda}>
       <CardHeader className="gap-0.5">
-        <CardTitle className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
-          {title}
-        </CardTitle>
-        {description ? (
-          <CardDescription className="text-xs leading-snug">
-            {description}
-          </CardDescription>
-        ) : null}
+        <CardTitle className="text-sm font-semibold text-foreground">{title}</CardTitle>
       </CardHeader>
       <CardContent className="flex flex-col gap-3">{children}</CardContent>
     </Card>
@@ -798,7 +788,7 @@ function PorDisciplinaCard({
                 <ThresholdCell row={d} zonesHref={zonesHref} />
               </TableCell>
 
-              <TableCell className="py-1.5 font-mono text-xs tabular-nums text-muted-foreground">
+              <TableCell className="py-1.5 text-xs font-mono tabular-nums text-muted-foreground">
                 {d.levelRef ? `${d.levelRef.z4} · ${d.levelRef.z6}` : "—"}
               </TableCell>
 

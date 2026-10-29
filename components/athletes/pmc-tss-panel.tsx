@@ -131,7 +131,7 @@ export function PmcTssPanel({
         </p>
 
         {assignments.length === 0 ? (
-          <p className="mt-3 rounded-md border border-dashed border-border bg-muted/30 p-3 text-sm text-muted-foreground">
+          <p className="mt-3 text-sm text-muted-foreground">
             No hay sesiones planificadas en este rango.
           </p>
         ) : (

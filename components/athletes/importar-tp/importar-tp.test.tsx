@@ -831,7 +831,7 @@ describe("pasada en seco — el cruce con lo que el atleta ya tiene", () => {
     const tarjeta = await conMarioYSuCruce();
     const carga = within(tarjeta).getByTestId("carga-del-cruce");
     expect(carga.textContent).toMatch(/5 de las 6 que entran solas tendrán TSS y estas no/);
-    expect(carga.textContent).toMatch(/la sesión no trae pulso: 1 sesión/);
+    expect(carga.textContent).toMatch(/la fuerza no suma TSS: 1 sesión/);
   });
 
   it("sin FC umbral ni nada: ninguna tiene TSS y dice cuál falta", async () => {

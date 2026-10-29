@@ -280,7 +280,7 @@ export default async function ReservaDelPlanPage({
 function Seccion({ clave, titulo, children }: { clave: SeccionDeReservaDelPlan; titulo: string; children: ReactNode }) {
   return (
     <section id={clave} aria-labelledby={`${clave}-titulo`} className="flex scroll-mt-20 flex-col gap-3">
-      <h2 id={`${clave}-titulo`} className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+      <h2 id={`${clave}-titulo`} className="text-xs font-medium text-muted-foreground">
         {titulo}
       </h2>
       {children}

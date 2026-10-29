@@ -373,7 +373,7 @@ export function TablaVolumenes({ lectura, lesiones }: { lectura: LecturaDeVolume
                     key={g.titulo}
                     colSpan={g.columnas.length}
                     scope="colgroup"
-                    className={cn(CELL_CLS, BLOCK_START_CLS, "px-2 py-1 text-center font-medium uppercase tracking-wider text-foreground/70")}
+                    className={cn(CELL_CLS, BLOCK_START_CLS, "px-2 py-1 text-center font-medium text-foreground/70")}
                   >
                     {g.titulo}
                   </th>

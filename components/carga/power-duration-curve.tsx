@@ -251,7 +251,7 @@ export function PowerDurationCurve({ mmp, model, currentFtp }: Props) {
 
       <aside className="bg-card border-border flex flex-col gap-3 rounded-lg border p-4">
         <div>
-          <div className="text-muted-foreground text-[11px] uppercase tracking-wide">
+          <div className="text-muted-foreground text-[11px]">
             Potencia crítica
           </div>
           <div className="text-foreground text-2xl font-semibold tabular-nums">
@@ -260,7 +260,7 @@ export function PowerDurationCurve({ mmp, model, currentFtp }: Props) {
           </div>
         </div>
         <div>
-          <div className="text-muted-foreground text-[11px] uppercase tracking-wide">
+          <div className="text-muted-foreground text-[11px]">
             W&apos; (anaeróbico)
           </div>
           <div className="text-foreground text-base font-semibold tabular-nums">
@@ -271,7 +271,7 @@ export function PowerDurationCurve({ mmp, model, currentFtp }: Props) {
           </div>
         </div>
         <div>
-          <div className="text-muted-foreground text-[11px] uppercase tracking-wide">
+          <div className="text-muted-foreground text-[11px]">
             mFTP (CP × 0.95)
           </div>
           <div className="text-foreground text-base font-semibold tabular-nums">
@@ -282,7 +282,7 @@ export function PowerDurationCurve({ mmp, model, currentFtp }: Props) {
 
         <div className="flex items-center gap-2 pt-1">
           <span
-            className={`${qualityBg[model.fitQuality]} inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-white`}
+            className={`${qualityBg[model.fitQuality]} inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-medium text-white`}
           >
             {qualityLabel[model.fitQuality]}
           </span>

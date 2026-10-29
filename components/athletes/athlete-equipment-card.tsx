@@ -59,7 +59,7 @@ export function AthleteEquipmentCard({
 
 function NotDeployedHint({ what }: { what: string }) {
   return (
-    <div className="flex flex-col items-center gap-1.5 rounded-md border border-dashed border-border bg-muted/30 py-6 text-center">
+    <div className="flex flex-col items-center gap-1.5 py-6 text-center">
       <Wrench className="size-5 text-muted-foreground" aria-hidden />
       <p className="text-xs text-muted-foreground">
         {what}: falta la migración de la ficha deportiva.

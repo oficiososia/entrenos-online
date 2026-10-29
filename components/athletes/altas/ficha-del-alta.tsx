@@ -174,7 +174,7 @@ export function FichaDelAlta({
         if (campos.length === 0) return null;
         return (
           <section key={s.titulo} className="flex flex-col gap-1">
-            <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+            <h3 className="text-sm font-semibold text-foreground">
               {s.titulo}
             </h3>
             <dl className="grid grid-cols-[minmax(7rem,auto)_1fr] gap-x-3 gap-y-1 text-sm">
@@ -256,7 +256,7 @@ export function FichaDelAlta({
           </label>
 
           <section className="flex flex-col gap-2" data-ayuda="alta-nivel">
-            <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+            <h3 className="text-sm font-semibold text-foreground">
               Nivel
             </h3>
             <div className="grid grid-cols-3 gap-2">

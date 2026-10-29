@@ -219,7 +219,7 @@ export default async function TemporadaDelAtletaPage({
                 <section aria-labelledby="cumplimiento-heading" className="flex flex-col gap-2">
                   <h2
                     id="cumplimiento-heading"
-                    className="text-xs font-medium uppercase tracking-wider text-muted-foreground"
+                    className="text-xs font-medium text-muted-foreground"
                   >
                     Cumplimiento de zonas · % del plan
                   </h2>

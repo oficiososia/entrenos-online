@@ -199,7 +199,7 @@ export function AthleteForm({
       </div>
 
       <div className="flex flex-col gap-2">
-        <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+        <span className="text-xs font-medium text-muted-foreground">
           Niveles iniciales (opcional)
         </span>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
@@ -224,7 +224,7 @@ export function AthleteForm({
 
       {/* ---------------------- Modalidad ---------------------- */}
       <div className="flex flex-col gap-3 rounded-md border border-border bg-card/50 p-3">
-        <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+        <span className="text-xs font-medium text-muted-foreground">
           Modalidad del atleta
         </span>
 
@@ -269,7 +269,7 @@ export function AthleteForm({
 
       {/* ---------------------- Preferencias de entrenamiento ---------------------- */}
       <div className="flex flex-col gap-3 rounded-md border border-border bg-card/50 p-3">
-        <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+        <span className="text-xs font-medium text-muted-foreground">
           Preferencias de entrenamiento (atleta)
         </span>
 
@@ -312,7 +312,7 @@ export function AthleteForm({
 
       {/* ------------- ATP — curva de volumen y recuperación ------------- */}
       <div className="flex flex-col gap-3 rounded-md border border-border bg-card/50 p-3">
-        <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+        <span className="text-xs font-medium text-muted-foreground">
           Curva de volumen y recuperación
         </span>
 
@@ -354,7 +354,7 @@ export function AthleteForm({
 
       {/* ------- Vector rico del atleta (copiloto de individualización) ------- */}
       <div className="flex flex-col gap-3 rounded-md border border-border bg-card/50 p-3">
-        <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+        <span className="text-xs font-medium text-muted-foreground">
           Perfil para individualización
         </span>
 

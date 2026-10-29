@@ -71,7 +71,7 @@ export function CompletarLaFicha({
 
   return (
     <section className="flex flex-col gap-3">
-      <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+      <h3 className="text-sm font-semibold text-foreground">
         Completar a {alta.completa.first_name} {alta.completa.last_name}
       </h3>
       {filas.length > 0 ? (

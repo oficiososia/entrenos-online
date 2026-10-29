@@ -132,7 +132,7 @@ function TarjetaSerie({
 
       {sinDatos ? (
         /* Hueco de medición: ni cifras ni curva. Un 0 aquí mentiría. */
-        <div className="mt-3 rounded-md border border-dashed border-border bg-muted/30 p-3">
+        <div className="mt-3">
           <p className="text-sm font-medium text-muted-foreground">
             Sin datos en el rango
           </p>
@@ -202,7 +202,7 @@ export function PmcPorDisciplina({ pmc }: { pmc: PmcRangeOutput | null }) {
   // `null` = la carga no se ha podido leer (no es «sin datos»).
   if (!pmc) {
     return (
-      <div className="rounded-md border border-border bg-muted/30 p-6 text-center text-sm text-muted-foreground">
+      <div className="py-4 text-sm text-muted-foreground">
         No se ha podido leer la carga de este atleta. No significa que no
         tenga: vuelve a cargar la página.
       </div>
@@ -210,7 +210,7 @@ export function PmcPorDisciplina({ pmc }: { pmc: PmcRangeOutput | null }) {
   }
   if (pmc.days.length === 0 || pmc.coverage.global.dias_con_carga === 0) {
     return (
-      <div className="rounded-md border border-border bg-muted/30 p-6 text-center text-sm text-muted-foreground">
+      <div className="py-4 text-sm text-muted-foreground">
         Este atleta no tiene carga en el rango: ni actividades con TSS ni TSS
         corregidos. El PMC se calcula solo en cuanto la haya.
       </div>
