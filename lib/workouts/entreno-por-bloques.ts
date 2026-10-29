@@ -402,6 +402,9 @@ function partirEnSecciones(texto: string): { titulo: string | null; texto: strin
     })
 }
 
+/** Una línea que es SOLO la cabecera de un grupo: «2x», «3X», «2 ×». */
+const GRUPO_EN_LINEA = /^\d+\s*[xX×]$/
+
 function juntarTextos(filas: Fila[]): Fila[] {
   const out: Fila[] = []
   for (const f of filas) {
@@ -447,6 +450,33 @@ function leerSeccion(texto: string, disciplina: DisciplineCode): { filas: Fila[]
     return true
   }
   const lineas = texto.split("\n").map((l) => l.trim()).filter((l) => l !== "")
+  /* `2x` en una línea SOLA abre un grupo que llega hasta el siguiente `Nx`
+     solo o el final de la sección (la raya ya la partió): la misma regla que
+     el lector aplica a `2x ` con espacio (`splitBloqueRepetido`). Si la
+     sección se hubiera leído entera, el lector ya lo habría anidado; aquí,
+     con alguna línea sin leer DENTRO, el grupo no se deshace — sus líneas van
+     dentro de un `FilaGrupo`, y la que no se lee sale como texto ahí. */
+  const cabecera = lineas.findIndex((l, i) => i < lineas.length - 1 && GRUPO_EN_LINEA.test(l))
+  if (cabecera >= 0) {
+    const antes = lineas.slice(0, cabecera)
+    const fin = lineas.findIndex((l, i) => i > cabecera && GRUPO_EN_LINEA.test(l))
+    const dentro = lineas.slice(cabecera + 1, fin < 0 ? lineas.length : fin)
+    const despues = fin < 0 ? [] : lineas.slice(fin)
+    const a = antes.length > 0 ? leerSeccion(antes.join("\n"), disciplina) : null
+    const g = leerSeccion(dentro.join("\n"), disciplina)
+    const d = despues.length > 0 ? leerSeccion(despues.join("\n"), disciplina) : null
+    const veces = Number(lineas[cabecera]!.match(/\d+/)![0])
+    const grupo: Step = { type: "repeat", reps: veces, children: g.steps }
+    return {
+      filas: [
+        ...(a?.filas ?? []),
+        { tipo: "grupo", veces, filas: g.filas, total: g.entera ? totalDe([grupo], disciplina) : null },
+        ...(d?.filas ?? []),
+      ],
+      steps: [...(a?.steps ?? []), ...(g.steps.length > 0 ? [grupo] : []), ...(d?.steps ?? [])],
+      entera: false,
+    }
+  }
   for (const linea of lineas.length > 1 ? lineas : [texto]) {
     if (lineas.length > 1 && leido(parseWorkoutDescription(linea, disciplina))) continue
     for (const isla of splitIslands(linea)) {

@@ -3253,12 +3253,25 @@ const SWIM_CONTRASTE_PEGADO_RE =
  * muerde: ni por delante ni por detrás puede haber otro guion).
  */
 const SWIM_CONTRASTE_CONTENIDO_RE =
-  /(?<![\d.,'’"])(?<![-–—]\s?)([1-9])\s*((?:[pP]?\s*[zZ]\s*[1-8])|X|[A-ZÑ]{2,6})\s*[-–—]\s*([1-9])\s*((?:[pP]?\s*[zZ]\s*[1-8])|X|[A-ZÑ]{2,6})(?![\dA-Za-zÑñ])(?!\s*[-–—])/g
+  /(?<![\d.,'’"])(?<![-–—]\s?)([1-9])\s*((?:[pP]?\s*[zZ]\s*[1-8])|X|[A-ZÑ]{2,6}(?:[zZ][1-8])?)\s*[-–—]\s*([1-9])\s*((?:[pP]?\s*[zZ]\s*[1-8])|X|[A-ZÑ]{2,6}(?:[zZ][1-8])?)(?![\dA-Za-zÑñ])(?!\s*[-–—])/g
 
+/**
+ * Una mitad del contraste: zona, `X`, o sigla — y la sigla puede llevar su
+ * zona PEGADA detrás, sin espacio (`PROGZ3` = progresivo a Z3, plan del grupo del 29-oct:
+ * `6x50/10" 1Z1-1PROGZ3`). `PROG` cuenta como sigla aunque no esté en
+ * `SWIM_VOCAB`: lo lee `extractSwimVocab` aparte (`PROG Z3` = Z3 con «prog»,
+ * igual que en `1- PROG Z3`, que ya se leía así).
+ */
 function esMitadDeContraste(m: string): "zona" | "sigla" | null {
   const t = m.replace(/\s+/g, "")
   if (/^[pP]?[zZ][1-8]$/.test(t) || t === "X") return "zona"
-  return SWIM_VOCAB[t] ? "sigla" : null
+  const sigla = t.replace(/[zZ][1-8]$/, "")
+  return SWIM_VOCAB[sigla] || sigla === "PROG" ? "sigla" : null
+}
+
+/** `PROGZ3` → `PROG Z3`: la zona pegada a la sigla, despegada para leerla. */
+function mitadDespegada(m: string): string {
+  return m.replace(/\s+/g, "").replace(/^([A-ZÑ]{2,6})([zZ][1-8])$/, "$1 $2")
 }
 
 function normalizarContrastePegado(text: string): string {
@@ -3275,7 +3288,13 @@ function normalizarContrastePegado(text: string): string {
       const ka = esMitadDeContraste(za)
       const kb = esMitadDeContraste(zb)
       if (!ka || !kb || (ka === "zona" && kb === "zona")) return s
-      return ` ${a}- ${za.replace(/\s+/g, "")} ${b}- ${zb.replace(/\s+/g, "")}`
+      /* Lo nuevo del 29-oct (`PROG`, la zona pegada a la sigla) SOLO escrito
+         pegado entero: con espacios (`1 Z1 - 1 PROG Z2 600 AL VLM`, de su
+         histórico) la región de la alternancia se tragaría el `600` de detrás
+         en la nota del último grupo. Esa forma sigue como estaba. */
+      const nuevo = [za, zb].some((z) => z.replace(/\s+/g, "").startsWith("PROG") || /[A-ZÑ]{2}[zZ][1-8]$/.test(z))
+      if (nuevo && /\s/.test(s.trim())) return s
+      return ` ${a}- ${mitadDespegada(za)} ${b}- ${mitadDespegada(zb)}`
     },
   )
 }
