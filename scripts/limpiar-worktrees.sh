@@ -2,7 +2,10 @@
 # Limpia las carpetas de trabajo (git worktree) que dejan los agentes al
 # terminar, en el repo que se le pase (por defecto, el actual).
 #
-#   bash scripts/limpiar-worktrees.sh [ruta-del-repo] [--seco]
+#   bash scripts/limpiar-worktrees.sh [ruta-del-repo] [--seco] [--sin-espera]
+#
+# --sin-espera: no respeta lo tocado en las últimas 3 h (para las carpetas de
+# MIS agentes recién juntadas; las de otras sesiones, sin esta opción).
 #
 # Solo quita una carpeta si su rama YA está juntada en la rama actual del repo
 # y no tiene cambios sin commitear; las demás las enumera y no las toca.
@@ -17,6 +20,8 @@ set -u
 
 repo="${1:-.}"
 seco=0
+sin_espera=0
+for a in "$@"; do [ "$a" = "--sin-espera" ] && sin_espera=1; done
 [ "${2:-}" = "--seco" ] || [ "${1:-}" = "--seco" ] && seco=1
 [ "${1:-}" = "--seco" ] && repo="."
 
@@ -41,18 +46,23 @@ while IFS=$'\t' read -r wt ref; do
   fi
   # Una sesión puede seguir viva en una carpeta ya juntada: si se ha tocado algo
   # en las últimas 3 horas, se respeta.
-  if [ -n "$(find "$wt" -maxdepth 3 -path "$wt/node_modules" -prune -o -path "$wt/.next" -prune -o -type f -mmin -180 -print -quit 2>/dev/null)" ]; then
+  if [ "$sin_espera" = 0 ] && [ -n "$(find "$wt" -maxdepth 3 -path "$wt/node_modules" -prune -o -path "$wt/.next" -prune -o -type f -mmin -180 -print -quit 2>/dev/null)" ]; then
     echo "  · SE QUEDA $wt ($rama): tocada en las últimas 3 horas"; continue
   fi
   if [ "$seco" = 1 ]; then echo "  · se quitaría $wt ($rama)"; continue; fi
   if [ -e "$wt/node_modules" ]; then
-    nm="$(cygpath -w "$wt/node_modules")"
-    if cmd //c "fsutil reparsepoint query \"$nm\"" >/dev/null 2>&1; then
-      # Enlace al principal: se quita SOLO el enlace, y tiene que irse.
-      cmd //c rmdir "$nm" >/dev/null 2>&1
-      if [ -e "$wt/node_modules" ]; then echo "  · SE QUEDA $wt: no se pudo quitar el enlace de node_modules"; continue; fi
+    # SIEMPRE se intenta primero `rmdir` SIN /s: si es un enlace, se va el
+    # enlace y nada más; si es una carpeta real con contenido, falla sin tocar
+    # nada (y entonces es una instalación propia, que se va con la carpeta).
+    # NO decidir con `fsutil reparsepoint query` antes: el 29-oct esa consulta
+    # falló con una junction, la tomó por carpeta real y `worktree remove`
+    # borró 12 paquetes del node_modules principal a través del enlace.
+    cmd //c rmdir "$(cygpath -w "$wt/node_modules")" >/dev/null 2>&1
+    # Segundo seguro, independiente del primero: si sigue ahí y apunta al
+    # principal (enlace, o el mismo directorio), NO se borra nada.
+    if [ -L "$wt/node_modules" ] || [ "$wt/node_modules" -ef "$principal/node_modules" ]; then
+      echo "  · SE QUEDA $wt: su node_modules apunta al principal y no se pudo soltar"; continue
     fi
-    # Si no es un enlace, es una instalación propia de esa carpeta: se va con ella.
   fi
   if [ "$(ls node_modules 2>/dev/null | wc -l)" != "$antes" ]; then
     echo "  ¡ALERTA! el node_modules principal ha cambiado: paro"; exit 1
