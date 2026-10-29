@@ -148,7 +148,7 @@ function ZoneRow({ zone }: { zone: ZoneCompliance }) {
       <div className="flex items-center justify-between gap-2">
         <span
           className={cn(
-            "text-xs font-semibold uppercase tracking-wider",
+            "text-xs font-semibold",
             style.label,
           )}
         >
@@ -252,7 +252,7 @@ export function MethodologyCompliancePanel({
     <div className="rounded-md border border-border bg-card p-3">
       {/* Header */}
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-        <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+        <p className="text-xs font-semibold text-muted-foreground">
           Cumplimiento metodológico — {microcycleLabel}
         </p>
         {compliance.overall !== "no_targets" ? (

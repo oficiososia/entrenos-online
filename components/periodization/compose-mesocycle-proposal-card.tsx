@@ -63,7 +63,7 @@ const TYPE_CLASS: Record<string, string> = {
   REC: "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
   RECU: "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
   AJUSTE: "border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300",
-  ENTRADA: "border-dashed border-primary/30 bg-primary/5 text-primary",
+  ENTRADA: "border-dashed border-border bg-card text-primary",
 };
 
 function sortedZoneEntries(t: Record<string, number>): Array<[string, number]> {
@@ -126,7 +126,7 @@ export function ComposeMesocycleProposalCard({ output }: Props) {
             vacías. */}
         {output.objective.trim() ? (
           <>
-            <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+            <span className="text-xs font-semibold text-muted-foreground">
               Propuesta desde el objetivo
             </span>
             <p className="text-xs italic text-foreground/80">

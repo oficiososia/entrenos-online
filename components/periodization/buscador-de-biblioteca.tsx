@@ -232,7 +232,7 @@ export function BuscadorDeBiblioteca({
         onClick={() => handlePick(w)}
         disabled={pendingId !== null}
         className={cn(
-          "flex w-full flex-col gap-1 rounded-md border border-border bg-background p-2 text-left text-xs shadow-sm transition-colors hover:border-accent hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+          "flex w-full flex-col gap-1 rounded-md border border-border bg-background p-2 text-left text-xs transition-colors hover:border-accent hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
           pendingId === w.id && "opacity-60",
         )}
       >
@@ -291,13 +291,13 @@ export function BuscadorDeBiblioteca({
 
       {showRecentSection ? (
         <div className="flex flex-col gap-1">
-          <p className="px-0.5 text-xs font-medium uppercase tracking-wider text-muted-foreground">Recientes en este plan</p>
+          <p className="px-0.5 text-xs font-semibold text-muted-foreground">Recientes en este plan</p>
           <div className="flex flex-col gap-1">{filteredRecent.map(renderRow)}</div>
         </div>
       ) : null}
 
       <div className="flex flex-col gap-1">
-        <p className="px-0.5 text-xs font-medium uppercase tracking-wider text-muted-foreground">
+        <p className="px-0.5 text-xs font-semibold text-muted-foreground">
           {hasQuery ? "Coincidencias" : "Catálogo a su nivel"}
         </p>
         {resultsLoading ? (

@@ -287,7 +287,7 @@ function LaForma({ forma }: { forma: FormaDeLaSemana | null }) {
     <div data-resumen-forma data-prevista={forma?.prevista || undefined} className="grid grid-cols-3 gap-1 text-center">
       {valores.map(([nombre, valor]) => (
         <div key={nombre} className="flex min-w-0 flex-col">
-          <span className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">{nombre}</span>
+          <span className="text-[11px] font-semibold text-muted-foreground">{nombre}</span>
           <span
             data-forma={nombre}
             className={cn("font-mono text-sm font-semibold tabular-nums", forma?.prevista ? "text-muted-foreground" : "text-foreground")}
@@ -303,7 +303,7 @@ function LaForma({ forma }: { forma: FormaDeLaSemana | null }) {
 function Etiqueta({ fila }: { fila: FilaDelResumen }) {
   if (fila.deporte === "total") {
     return (
-      <span className="w-9 shrink-0 text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
+      <span className="w-9 shrink-0 text-[11px] font-semibold text-muted-foreground">
         {fila.medida === "tss" ? "TSS" : "Total"}
       </span>
     );
@@ -423,7 +423,7 @@ function ResumenComoTrainingPeaks({
         ))}
         {horasObjetivo != null ? (
           <div data-resumen-mapa className="flex min-w-0 items-baseline gap-1 font-mono tabular-nums text-muted-foreground">
-            <span className="w-9 shrink-0 text-[10px] font-medium uppercase tracking-wider">Mapa</span>
+            <span className="w-9 shrink-0 text-[11px] font-semibold">Mapa</span>
             <span className="ml-auto">{formatNumber(horasObjetivo, Number.isInteger(horasObjetivo) ? 0 : 1)} h</span>
           </div>
         ) : null}

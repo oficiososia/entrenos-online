@@ -235,7 +235,7 @@ export function MesocycleModePanel({
 
   return (
     <div className="flex flex-col gap-3 border-t pt-3">
-      <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+      <span className="text-xs font-semibold text-muted-foreground">
         Modo de bloque
       </span>
 
@@ -596,7 +596,7 @@ export function MesocycleModeEditor({
 
       {withObjective ? (
         <details
-          className="group/objective rounded-md border border-border/50 bg-muted/20 px-2.5 py-1.5"
+          className="group/objective rounded-md border border-border/50 px-2.5 py-1.5"
           open={objectiveNoteOpen}
           onToggle={(e) => setObjectiveNoteOpen(e.currentTarget.open)}
         >
@@ -636,7 +636,7 @@ export function MesocycleModeEditor({
       {isDirty && deferApply ? (
         // El padre guarda: aquí solo se enseña el impacto del modo, sin barra de
         // acciones propia (habría dos botones "Aplicar" en la misma tarjeta).
-        <div className="flex flex-col gap-2 rounded-md border border-primary/30 bg-primary/5 p-2">
+        <div className="flex flex-col gap-2 rounded-md border border-border bg-card p-2">
           {previewLoading ? (
             <>
               <span className="text-xs font-medium text-foreground">
@@ -693,7 +693,7 @@ export function MesocycleModeEditor({
       ) : null}
 
       {isDirty && !deferApply ? (
-        <div className="flex flex-col gap-2 rounded-md border border-primary/30 bg-primary/5 p-2">
+        <div className="flex flex-col gap-2 rounded-md border border-border bg-card p-2">
           {previewLoading || preview ? (
             <span className="text-xs font-medium text-foreground">Previsualización del impacto</span>
           ) : null}

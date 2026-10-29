@@ -245,7 +245,7 @@ function BatchGroup({ batchId, proposals, onBatchReject }: BatchGroupProps) {
       {/* Batch header */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+          <span className="text-xs font-semibold text-muted-foreground">
             Semana del {batchLabel}
           </span>
           <Badge variant="secondary" className="text-xs tabular-nums">

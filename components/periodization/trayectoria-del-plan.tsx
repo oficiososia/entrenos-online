@@ -63,7 +63,7 @@ function esZona(code: string | null): code is ZoneCode {
 /* -------------------------------------------------------------------------- */
 
 const CHIP_BASE =
-  "inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium leading-none";
+  "inline-flex items-center rounded-[4px] px-2 py-0.5 text-[11px] font-medium leading-none";
 
 /** Ámbar = "míralo", nunca rojo: es un hueco de biblioteca, no un fallo. */
 const CHIP_ATENCION =
@@ -107,13 +107,13 @@ function Paradas({ celda }: { celda: TrayectoriaDeCelda }) {
           key={p.assignmentId + ":" + p.workoutId}
           className="flex min-w-11 flex-col items-center gap-0.5 rounded-md border border-border bg-card px-1.5 py-1"
         >
-          <span className="font-mono text-[10px] leading-none text-muted-foreground">
+          <span className="font-mono text-[11px] leading-none text-muted-foreground">
             S{p.semana}
           </span>
           <span className="font-mono text-xs font-semibold leading-none tabular-nums text-foreground">
             {p.peldano != null ? `p${p.peldano}` : "—"}
           </span>
-          <span className="font-mono text-[10px] leading-none tabular-nums text-muted-foreground">
+          <span className="font-mono text-[11px] leading-none tabular-nums text-muted-foreground">
             {formatearDureza(p.hardness)}
           </span>
         </li>
@@ -135,7 +135,7 @@ function pieDeCelda(celda: TrayectoriaDeCelda): string {
 function CeldaDeTrayectoria({ celda }: { celda: TrayectoriaDeCelda }) {
   return (
     <li
-      className="flex flex-col gap-2 rounded-md border border-border bg-card p-3"
+      className="flex flex-col gap-2 py-3"
       data-testid="trayectoria-celda"
       data-estado={celda.estado}
       data-zona={celda.zona ?? ""}
@@ -146,7 +146,7 @@ function CeldaDeTrayectoria({ celda }: { celda: TrayectoriaDeCelda }) {
           <LevelBadge n={celda.nivelN} size="sm" />
         ) : null}
         {celda.objetivo ? (
-          <span className="rounded-md bg-muted px-1.5 py-0.5 text-xs font-medium uppercase tracking-wider text-muted-foreground">
+          <span className="rounded-[4px] bg-muted px-1.5 py-0.5 text-xs font-semibold text-muted-foreground">
             {celda.objetivo}
           </span>
         ) : null}
@@ -166,7 +166,7 @@ function SinCelda({ coordenada }: { coordenada: CoordenadaSinCelda }) {
   const semanas = coordenada.semanas.map((s) => `S${s}`).join(", ");
   return (
     <li
-      className="flex flex-col gap-1.5 rounded-md border border-dashed border-border bg-card p-3"
+      className="flex flex-col gap-1.5 py-3"
       data-testid="trayectoria-sin-celda"
       data-zona={coordenada.zona ?? ""}
       data-motivo={coordenada.motivo}
@@ -231,7 +231,7 @@ export function TrayectoriaDelPlanView({
     >
       <h2
         id="trayectoria-heading"
-        className="text-xs font-medium uppercase tracking-wider text-muted-foreground"
+        className="text-xl font-bold tracking-[-0.015em] text-foreground"
       >
         Progresión por celda
       </h2>
@@ -242,14 +242,14 @@ export function TrayectoriaDelPlanView({
             {isDisciplineCode(g.disciplina) ? (
               <DisciplineBadge code={g.disciplina} size="sm" />
             ) : null}
-            <h3 className="text-sm font-medium text-foreground">
+            <h3 className="text-sm font-semibold text-foreground">
               {disciplineLabel(g.disciplina)}
             </h3>
             <span className="text-xs text-muted-foreground">
               {resumenDeGrupo(g)}
             </span>
           </div>
-          <ul className="flex flex-col gap-2">
+          <ul className="flex flex-col divide-y divide-border border-y border-border">
             {g.celdas.map((c) => (
               <CeldaDeTrayectoria key={c.blockId} celda={c} />
             ))}

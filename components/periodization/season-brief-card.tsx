@@ -227,7 +227,7 @@ function DiffRow({
     <>
       <span
         className={cn(
-          "text-xs font-medium uppercase tracking-wide text-muted-foreground",
+          "text-xs font-semibold text-muted-foreground",
           indent && "pl-3",
         )}
       >
@@ -300,7 +300,7 @@ function ObjectiveDiffRow({
   const toText = to && to.trim().length > 0 ? to.trim() : null;
   return (
     <div className={cn("flex flex-col gap-1", withDivider && "border-t border-border/50 pt-2.5")}>
-      <span className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+      <span className="flex items-center gap-1.5 text-xs font-semibold text-muted-foreground">
         Frase del bloque
         <span className={ANNOTATION_TAG_CLASS}>solo anotación</span>
       </span>
@@ -351,8 +351,8 @@ function BlockDiffCard({
       className={cn(
         "flex flex-col gap-2 rounded-md border px-3 py-2.5",
         block.hasChanges && included
-          ? "border-primary/40 bg-primary/5"
-          : "border-border/60 bg-muted/20",
+          ? "border-border bg-card"
+          : "border-border/60",
       )}
     >
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -575,8 +575,8 @@ export function SeasonBriefCard({ periodizationId, inverseActive }: SeasonBriefC
           ) : null}
 
           {proposal.conceptMapping.length > 0 ? (
-            <div className="flex flex-col gap-0.5 rounded-md border border-border/50 bg-muted/30 px-3 py-2">
-              <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+            <div className="flex flex-col gap-0.5 rounded-md border border-border/50 px-3 py-2">
+              <span className="text-xs font-semibold text-muted-foreground">
                 Dónde cae cada concepto
               </span>
               {proposal.conceptMapping.map((line) => (

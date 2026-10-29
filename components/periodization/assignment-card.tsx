@@ -51,7 +51,7 @@ interface AssignmentCardProps {
  * con el mismo cuerpo (`WorkoutCardBody`): las dos semanas se ven iguales.
  */
 export const CLASE_TARJETA_DE_SESION =
-  "group relative flex cursor-pointer flex-col gap-1 rounded-md border border-border bg-card p-1.5 text-xs shadow-sm transition-colors hover:border-accent hover:bg-muted/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+  "group relative flex cursor-pointer flex-col gap-1 rounded-lg border border-border bg-card p-2 text-xs transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
 export function AssignmentCard({ assignment, draggable }: AssignmentCardProps) {
   const router = useRouter();
@@ -208,20 +208,17 @@ export function AssignmentCard({ assignment, draggable }: AssignmentCardProps) {
             el motor no la pisa, resuelta en el servidor) y lo hecho. */}
         {assignment.autoria || hecho ? (
           <div className="flex flex-wrap items-center gap-1">
-            {assignment.autoria === "tuya" ? (
-              <span className="rounded bg-emerald-500/10 px-1 py-px text-[10px] font-medium text-emerald-700 dark:text-emerald-300">
-                tuya
-              </span>
-            ) : assignment.autoria === "maquina" ? (
-              <span className="rounded bg-sky-500/10 px-1 py-px text-[10px] font-medium text-sky-700 dark:text-sky-300">
+            {/* «tuya» es lo normal y se calla; solo se marca lo que puso el motor. */}
+            {assignment.autoria === "maquina" ? (
+              <span className="rounded-[4px] border border-border px-1 py-px text-[11px] font-medium text-muted-foreground">
                 máquina
               </span>
             ) : null}
             {hecho ? (
               <span
                 className={cn(
-                  "min-w-0 truncate font-mono text-[10px] tabular-nums",
-                  hecho.tipo === "hecho" ? "text-emerald-700 dark:text-emerald-300" : "text-muted-foreground",
+                  "min-w-0 truncate font-mono text-[11px] tabular-nums",
+                  hecho.tipo === "hecho" ? "text-foreground" : "text-muted-foreground",
                 )}
                 data-hecho={hecho.tipo}
                 title={marcadaSinDatos ? "Marcado sin datos: según lo planificado" : undefined}
@@ -320,7 +317,7 @@ export function AssignmentCardGhost({ assignment }: { assignment: AssignmentRow 
   const hasFeedback = hasAthleteFeedback(assignment);
 
   return (
-    <div className="flex cursor-grabbing flex-col gap-1 rounded-md border border-border bg-card p-1.5 text-xs shadow-lg ring-2 ring-accent">
+    <div className="flex cursor-grabbing flex-col gap-1 rounded-lg border border-border bg-card p-2 text-xs shadow-[0_8px_24px_rgb(18_26_38/0.12)]">
       {hasSession ? (
         <SessionCardBody assignment={assignment} hasFeedback={hasFeedback} />
       ) : (
@@ -419,7 +416,7 @@ export function WorkoutCardBody({
           llevar a la dosis del plan sin inventar qué parte encoge — 11 de las
           630 medidas, todas piezas compuestas suyas. */}
       {avisoDosis ? (
-        <p className="text-[10px] leading-tight text-amber-600 dark:text-amber-500">
+        <p className="text-[11px] leading-tight text-amber-700 dark:text-amber-400">
           {avisoDosis}
         </p>
       ) : null}

@@ -43,7 +43,7 @@ function textoDePieza(p: TrainingPeaksDual | null): string {
 function Parte({ titulo, children }: { titulo: string; children: React.ReactNode }) {
   return (
     <div className="flex flex-col gap-0.5">
-      <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">{titulo}</span>
+      <span className="text-[11px] font-semibold text-muted-foreground">{titulo}</span>
       <div className="whitespace-pre-wrap font-mono text-xs leading-relaxed text-foreground">{children}</div>
     </div>
   );
@@ -87,7 +87,7 @@ export function EntrenoEntero({ workoutId, descripcion, duracionS, volumenM, tss
       : `Sin ${que} definido`;
 
   return (
-    <div className="flex flex-col gap-2 rounded-md border border-border bg-muted/30 p-2.5">
+    <div className="flex flex-col gap-2 rounded-md border border-border p-2.5">
       {workoutId == null ? (
         <Parte titulo="Lo que se copia">{descripcion || "—"}</Parte>
       ) : (

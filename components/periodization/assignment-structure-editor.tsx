@@ -115,7 +115,7 @@ export function AssignmentStructureEditor({
 
         {!hasTree ? (
           <div className="flex flex-col gap-1.5 rounded-md border border-border bg-muted/40 p-3">
-            <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+            <p className="text-xs font-semibold text-muted-foreground">
               Sin estructura editable · notación
             </p>
             <pre className="whitespace-pre-wrap font-mono text-xs leading-relaxed text-foreground">

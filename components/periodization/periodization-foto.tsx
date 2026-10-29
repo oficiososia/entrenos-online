@@ -284,7 +284,7 @@ function AthleteContextCard({ data }: { data: PeriodizationFoto }) {
 function ContextField({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex flex-col">
-      <span className="text-xs uppercase tracking-wider text-muted-foreground">
+      <span className="text-xs text-muted-foreground">
         {label}
       </span>
       <span className="font-mono tabular-nums text-foreground">{value}</span>
@@ -358,7 +358,7 @@ function TestCell({
         }
       />
       <PopoverContent className="w-64 p-3">
-        <p className="mb-2 text-xs font-medium uppercase tracking-wider text-muted-foreground">
+        <p className="mb-2 text-xs font-semibold text-muted-foreground">
           Test
         </p>
         <Textarea
@@ -443,7 +443,7 @@ function NotesCell({
         }
       />
       <PopoverContent className="w-64 p-3">
-        <p className="mb-2 text-xs font-medium uppercase tracking-wider text-muted-foreground">
+        <p className="mb-2 text-xs font-semibold text-muted-foreground">
           Nota de la semana
         </p>
         <Textarea
@@ -580,7 +580,7 @@ function TipoPlano({ currentType, isDerived }: { currentType: string | null; isD
   return (
     <span
       className={cn(
-        "flex h-6 pointer-coarse:h-11 w-full items-center justify-center truncate rounded border border-transparent px-0.5 text-center text-xs font-medium uppercase tracking-wide",
+        "flex h-6 pointer-coarse:h-11 w-full items-center justify-center truncate rounded border border-transparent px-0.5 text-center text-xs font-semibold",
         meta ? meta.cls : "bg-muted text-muted-foreground",
         isDerived && meta && "border-dashed border-foreground/30",
       )}
@@ -630,7 +630,7 @@ function SegmentedToggle<T extends string>({
     <div
       role="group"
       aria-label={ariaLabel}
-      className="inline-flex items-center rounded border border-border bg-muted/40 p-0.5 text-xs font-medium uppercase tracking-wider"
+      className="inline-flex items-center rounded-lg bg-muted p-[3px] text-xs font-semibold"
     >
       {options.map((opt) => (
         <button
@@ -638,7 +638,7 @@ function SegmentedToggle<T extends string>({
           type="button"
           onClick={() => onChange(opt)}
           className={cn(
-            "rounded px-2 py-0.5 transition-colors pointer-coarse:min-h-11 pointer-coarse:px-3",
+            "rounded-md px-2.5 py-1 transition-colors pointer-coarse:min-h-11 pointer-coarse:px-3",
             value === opt
               ? "bg-background text-foreground shadow-sm"
               : "text-muted-foreground hover:text-foreground",
@@ -1109,7 +1109,7 @@ function FotoTable({
                   className={cn(
                     CELL_CLS,
                     bg,
-                    "text-center text-xs font-medium uppercase",
+                    "text-center text-xs font-medium",
                     isBlockStart(idx) && BLOCK_START_CLS,
                   )}
                 >

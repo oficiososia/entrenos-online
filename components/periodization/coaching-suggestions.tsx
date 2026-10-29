@@ -61,7 +61,7 @@ export function CoachingSuggestionsPanel({
           {microcycles.map((mc) => (
             <li key={mc.microcycleId} className="flex flex-col gap-1.5">
               <div className="flex items-center gap-2">
-                <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+                <span className="text-xs font-semibold text-muted-foreground">
                   Semana del {formatShortDate(mc.weekStart)}
                 </span>
                 <span className="font-mono text-xs tabular-nums text-muted-foreground">

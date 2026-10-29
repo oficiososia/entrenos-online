@@ -601,7 +601,7 @@ function ListaDeSemanas({
         return (
           <li
             key={s.microcycleId}
-            className="flex flex-col gap-1 rounded-md border border-border/60 bg-muted/30 px-2.5 py-2"
+            className="flex flex-col gap-1 rounded-md border border-border/60 px-2.5 py-2"
           >
             <div className={`flex flex-wrap items-center gap-x-2 gap-y-1 text-xs ${tono}`}>
               <span className="font-medium">Semana del {formatShortDate(s.weekStart)}</span>

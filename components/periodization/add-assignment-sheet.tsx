@@ -516,7 +516,7 @@ export function AddAssignmentSheet({
                         onClick={() => handlePickWorkout(w)}
                         disabled={pendingId !== null}
                         className={cn(
-                          "group flex w-full flex-col gap-1 rounded-md border border-border bg-background p-2 text-left text-xs shadow-sm transition-colors hover:border-accent hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                          "group flex w-full flex-col gap-1 rounded-md border border-border bg-background p-2 text-left text-xs transition-colors hover:border-accent hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                           pendingId === w.id && "opacity-60",
                         )}
                       >
@@ -566,7 +566,7 @@ export function AddAssignmentSheet({
                 <div className="flex flex-col gap-1.5">
                   <label
                     htmlFor="custom-desc"
-                    className="text-xs font-medium uppercase tracking-wider text-muted-foreground"
+                    className="text-xs font-semibold text-muted-foreground"
                   >
                     Descripción
                   </label>
@@ -677,7 +677,7 @@ export function AddAssignmentSheet({
                         onClick={() => handlePickSession(s)}
                         disabled={pendingId !== null}
                         className={cn(
-                          "group flex w-full flex-col gap-1 rounded-md border border-border bg-background p-2 text-left text-xs shadow-sm transition-colors hover:border-accent hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                          "group flex w-full flex-col gap-1 rounded-md border border-border bg-background p-2 text-left text-xs transition-colors hover:border-accent hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                           pendingId === s.id && "opacity-60",
                         )}
                       >

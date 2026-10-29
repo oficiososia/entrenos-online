@@ -70,7 +70,7 @@ export function EscaleraDeLaCelda({
       data-estado={estado}
     >
       <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-        <h3 className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+        <h3 className="text-xs font-semibold text-muted-foreground">
           Escalera de la celda
         </h3>
         {hayEscalera && peldano != null ? (

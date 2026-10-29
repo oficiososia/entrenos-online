@@ -420,7 +420,7 @@ function Tarjeta({
 }
 
 const FILA = "flex flex-col gap-1";
-const ETIQUETA = "text-[11px] font-medium uppercase tracking-wider text-foreground/70";
+const ETIQUETA = "text-[11px] font-semibold text-foreground/70";
 
 function EditorDeSesion({
   sesion: s,

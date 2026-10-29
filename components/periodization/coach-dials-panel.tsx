@@ -270,7 +270,7 @@ export function CoachDialsPanel({ periodizationId, mostrarObjetivos = false }: C
 
       {/* --------------------------- Diales del coach (avanzado) --------------------------- */}
       <details className="group/dials flex flex-col gap-3 border-t pt-3" open={hasActiveDials}>
-        <summary className="flex cursor-pointer list-none items-center gap-1.5 pointer-coarse:min-h-11 text-xs font-semibold uppercase tracking-wider text-muted-foreground hover:text-foreground [&::-webkit-details-marker]:hidden">
+        <summary className="flex cursor-pointer list-none items-center gap-1.5 pointer-coarse:min-h-11 text-xs font-semibold text-muted-foreground hover:text-foreground [&::-webkit-details-marker]:hidden">
           <ChevronDown className="size-3 transition-transform group-open/dials:rotate-180" aria-hidden />
           Ajuste avanzado · diales
         </summary>
@@ -334,7 +334,7 @@ export function CoachDialsPanel({ periodizationId, mostrarObjetivos = false }: C
           })}
 
           {isDirty ? (
-            <div className="flex flex-col gap-2 rounded-md border border-primary/30 bg-primary/5 p-2">
+            <div className="flex flex-col gap-2 rounded-md border border-border bg-card p-2">
               <span className="text-xs font-medium text-foreground">
                 Previsualización del impacto
               </span>
@@ -420,7 +420,7 @@ export function CoachDialsPanel({ periodizationId, mostrarObjetivos = false }: C
       {mostrarObjetivos ? (
         <div className="flex flex-col gap-2">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+            <span className="text-xs font-semibold text-muted-foreground">
               Objetivos activos
             </span>
           </div>

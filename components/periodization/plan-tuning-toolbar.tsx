@@ -571,7 +571,7 @@ export function BarraDeAjustes({
 }: BarraDeAjustesProps) {
   return (
     <div className="flex flex-wrap items-center gap-2 border-t border-border/60 pt-2">
-      <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+      <span className="text-xs font-semibold text-muted-foreground">
         Ajustes del plan
       </span>
 

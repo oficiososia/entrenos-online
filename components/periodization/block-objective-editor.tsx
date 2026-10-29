@@ -531,7 +531,7 @@ export function BlockObjectiveEditor({
                     editor, bajo "+ Añadir nota". */}
                 <div className="flex flex-col gap-3">
                   <div className="flex items-center gap-1.5">
-                    <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                    <span className="text-xs font-semibold text-muted-foreground">
                       1 · Todo el bloque
                     </span>
                     <span className={MOVES_FOTO_TAG_CLASS}>mueve la foto</span>
@@ -566,7 +566,7 @@ export function BlockObjectiveEditor({
         );
       })}
 
-      <div className="sticky bottom-0 z-10 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-card/95 px-4 py-3 shadow-sm backdrop-blur">
+      <div className="sticky bottom-0 z-10 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-card/95 px-4 py-3 backdrop-blur">
         <span className="text-xs text-muted-foreground">
           {dirtyIds.length === 0
             ? "Todo guardado."
@@ -655,7 +655,7 @@ function DisciplineIntentFields({
           selección única y responde a otra pregunta (ver la cabecera de
           mesocycle-mode-panel.tsx). */}
       <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-        <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+        <span className="text-xs font-semibold text-muted-foreground">
           2 · Cada disciplina
         </span>
         <span className="text-xs font-medium text-foreground">
@@ -697,18 +697,18 @@ function DisciplineIntentFields({
             className="grid min-w-[430px] grid-cols-[minmax(5.5rem,max-content)_max-content_minmax(8.5rem,13rem)_max-content_max-content] items-center gap-x-3 gap-y-1.5"
           >
             {/* Cabeceras de columna — UNA vez, con la semántica de siempre. */}
-            <span className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+            <span className="text-xs font-semibold text-muted-foreground">
               Disciplina
             </span>
-            <span className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+            <span className="flex items-center gap-1.5 text-xs font-semibold text-muted-foreground">
               Énfasis de calidad
               <span className={MOVES_FOTO_TAG_CLASS}>mueve la foto</span>
             </span>
-            <span className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+            <span className="flex items-center gap-1.5 text-xs font-semibold text-muted-foreground">
               Tipo de calidad
               <span className={MOVES_FOTO_TAG_CLASS}>mueve la foto</span>
             </span>
-            <span className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+            <span className="flex items-center gap-1.5 text-xs font-semibold text-muted-foreground">
               Nota
               <span className={ANNOTATION_TAG_CLASS}>solo anotación</span>
             </span>

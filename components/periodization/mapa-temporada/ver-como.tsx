@@ -44,7 +44,7 @@ export function VerComo({
   ];
   return (
     <div role="radiogroup" aria-label="CTL de" className="flex flex-wrap items-center gap-1.5 text-xs">
-      <span className="mr-1 font-medium uppercase tracking-wider text-foreground/70">CTL de</span>
+      <span className="mr-1 font-semibold text-foreground/70">CTL de</span>
       {opciones.map((a) => {
         const activo = a.id === verComo;
         return (

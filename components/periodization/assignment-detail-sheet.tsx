@@ -433,7 +433,7 @@ export function AssignmentDetailSheet({
           {assignment ? (
             <>
               <SheetHeader className="sticky top-0 z-10 border-b border-border bg-popover">
-                <div className="flex flex-wrap items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2 pr-10">
                   {hasSession ? (
                     <SessionHeaderBadges assignment={assignment} />
                   ) : (
@@ -454,7 +454,7 @@ export function AssignmentDetailSheet({
                         <LevelBadge n={block.level_n} size="sm" />
                       ) : null}
                       {block?.obj_name ? (
-                        <span className="rounded-md bg-muted px-1.5 py-0.5 text-xs font-medium uppercase tracking-wider text-muted-foreground">
+                        <span className="rounded-md bg-muted px-1.5 py-0.5 text-xs font-semibold text-muted-foreground">
                           {block.obj_name}
                         </span>
                       ) : null}
@@ -764,7 +764,7 @@ function AthleteFeedbackSection({ assignment }: { assignment: AssignmentRow }) {
 
   return (
     <section className="flex flex-col gap-2">
-      <h3 className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+      <h3 className="text-xs font-semibold text-muted-foreground">
         Feedback del atleta
       </h3>
       {rpeLabel || feeling ? (
@@ -864,7 +864,7 @@ function ConversationSection({ assignmentId }: { assignmentId: string }) {
     <>
       <Separator />
       <section className="flex flex-col gap-2">
-        <h3 className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+        <h3 className="text-xs font-semibold text-muted-foreground">
           Conversación
         </h3>
         <CoachAthleteThread
@@ -989,7 +989,7 @@ function ExportSection({
   return (
     <div className="flex flex-col gap-4">
       <section className="flex flex-col gap-2">
-        <h3 className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+        <h3 className="text-xs font-semibold text-muted-foreground">
           Exportar a TrainingPeaks
         </h3>
         {showCopyDual ? (
@@ -1081,7 +1081,7 @@ function ExportSection({
           (Excel/Sheets) o para un puente de terceros — por eso se conserva,
           solo que con su propio rótulo honesto. */}
       <section className="flex flex-col gap-1.5">
-        <h3 className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+        <h3 className="text-xs font-semibold text-muted-foreground">
           Hoja de referencia (CSV)
         </h3>
         <div className="flex flex-wrap items-center gap-2">
@@ -1266,7 +1266,7 @@ function WorkoutBody({
   return (
     <>
       <section className="flex flex-col gap-1.5">
-        <h3 className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+        <h3 className="text-xs font-semibold text-muted-foreground">
           Descripción
         </h3>
         <pre className="whitespace-pre-wrap font-mono text-sm leading-relaxed text-foreground">
@@ -1297,7 +1297,7 @@ function WorkoutBody({
                   palabra, dos cosas, y nada avisaba. Se rotula por lo que la
                   sección ENSEÑA —la dosis objetivo de este entreno— y así
                   ninguna palabra suya queda usada con el sentido del código. */}
-              <h3 className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+              <h3 className="text-xs font-semibold text-muted-foreground">
                 Dosis objetivo
               </h3>
               {progressionResolved ? (
@@ -1315,19 +1315,19 @@ function WorkoutBody({
               ) : null}
             </div>
             <div className="grid grid-cols-2 gap-3">
-              <div className="flex flex-col gap-1 rounded-md border border-border bg-card p-3">
-                <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+              <div className="flex flex-col gap-0.5">
+                <span className="text-xs font-semibold text-muted-foreground">
                   Duración
                 </span>
-                <span className="font-mono text-base tabular-nums text-foreground">
+                <span className="font-mono text-lg font-semibold tabular-nums text-foreground">
                   {formatDuration(displayDuration ?? null)}
                 </span>
               </div>
-              <div className="flex flex-col gap-1 rounded-md border border-border bg-card p-3">
-                <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+              <div className="flex flex-col gap-0.5">
+                <span className="text-xs font-semibold text-muted-foreground">
                   Volumen
                 </span>
-                <span className="font-mono text-base tabular-nums text-foreground">
+                <span className="font-mono text-lg font-semibold tabular-nums text-foreground">
                   {formatVolume(displayVolume ?? null)}
                 </span>
               </div>
@@ -1480,7 +1480,7 @@ function StrengthBody({
     <section className="flex flex-col gap-3">
       <div className="flex items-start justify-between gap-2">
         <div className="flex flex-col gap-1">
-          <h3 className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+          <h3 className="text-xs font-semibold text-muted-foreground">
             Sesión de fuerza
           </h3>
           {doseTitle ? (
@@ -1510,7 +1510,7 @@ function StrengthBody({
       ) : null}
 
       {ordered.length === 0 ? (
-        <div className="flex flex-col items-center gap-1.5 rounded-md border border-dashed border-border bg-muted/30 py-6 text-center">
+        <div className="flex flex-col items-center gap-1.5 rounded-md border border-dashed border-border py-6 text-center">
           <Dumbbell className="size-5 text-muted-foreground" aria-hidden="true" />
           <p className="text-xs text-muted-foreground">
             Sin ejercicios
@@ -1811,7 +1811,7 @@ function StrengthItemEditor({
   ]);
 
   return (
-    <li className="flex flex-col gap-2 rounded-md border border-primary/40 bg-primary/5 px-3 py-2.5">
+    <li className="flex flex-col gap-2 rounded-md border border-border bg-card px-3 py-2.5">
       <span className="text-sm font-medium text-foreground">{item.name}</span>
       <div className="grid grid-cols-2 gap-2">
         <NumField label="Series" value={sets} onChange={setSets} min={1} />
@@ -1981,9 +1981,9 @@ function StrengthAddForm({
   ]);
 
   return (
-    <div className="flex flex-col gap-2 rounded-md border border-primary/40 bg-primary/5 px-3 py-2.5">
+    <div className="flex flex-col gap-2 rounded-md border border-border bg-card px-3 py-2.5">
       <div className="flex items-center justify-between">
-        <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+        <span className="text-xs font-semibold text-muted-foreground">
           Añadir ejercicio
         </span>
         <Button
@@ -2176,11 +2176,11 @@ function SessionBody({ assignment }: { assignment: AssignmentRow }) {
   return (
     <section className="flex flex-col gap-2">
       {session.notes ? (
-        <p className="rounded-md border border-border bg-muted/30 p-2 text-xs text-muted-foreground">
+        <p className="rounded-md border border-border p-2 text-xs text-muted-foreground">
           {session.notes}
         </p>
       ) : null}
-      <h3 className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+      <h3 className="text-xs font-semibold text-muted-foreground">
         Segmentos
       </h3>
       <div className="flex flex-col gap-2">
@@ -2226,11 +2226,11 @@ function BrickSessionBody({
   return (
     <section className="flex flex-col gap-2">
       {session.notes ? (
-        <p className="rounded-md border border-border bg-muted/30 p-2 text-xs text-muted-foreground">
+        <p className="rounded-md border border-border p-2 text-xs text-muted-foreground">
           {session.notes}
         </p>
       ) : null}
-      <h3 className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+      <h3 className="text-xs font-semibold text-muted-foreground">
         Secuencia del brick
       </h3>
       <div className="flex flex-col gap-2">
@@ -2299,7 +2299,7 @@ function BrickTransitionBlock({
     segment.notes ??
     `T${index + 1}`;
   return (
-    <div className="flex items-center gap-2 rounded-md border border-dashed border-border bg-muted/20 px-3 py-2">
+    <div className="flex items-center gap-2 rounded-md border border-dashed border-border px-3 py-2">
       <ArrowRightLeft
         className="size-4 shrink-0 text-muted-foreground"
         aria-hidden="true"
@@ -2406,7 +2406,7 @@ function SegmentDetail({ segment }: { segment: SessionSegmentSummary }) {
         ) : null}
         {block?.level_n ? <LevelBadge n={block.level_n} size="sm" /> : null}
         {block?.obj_name ? (
-          <span className="rounded-md bg-muted px-1.5 py-0.5 text-xs font-medium uppercase tracking-wider text-muted-foreground">
+          <span className="rounded-md bg-muted px-1.5 py-0.5 text-xs font-semibold text-muted-foreground">
             {block.obj_name}
           </span>
         ) : null}
@@ -2455,7 +2455,7 @@ function WorkoutTargets({ workout }: { workout: WorkoutSummary }) {
     <div className="grid grid-cols-2 gap-2">
       {b.target_duration_seconds ? (
         <div className="flex flex-col gap-0.5 rounded-md border border-border bg-background px-2 py-1.5">
-          <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+          <span className="text-xs font-semibold text-muted-foreground">
             Duración
           </span>
           <span className="font-mono text-xs tabular-nums text-foreground">
@@ -2465,7 +2465,7 @@ function WorkoutTargets({ workout }: { workout: WorkoutSummary }) {
       ) : null}
       {b.target_volume_meters ? (
         <div className="flex flex-col gap-0.5 rounded-md border border-border bg-background px-2 py-1.5">
-          <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+          <span className="text-xs font-semibold text-muted-foreground">
             Volumen
           </span>
           <span className="font-mono text-xs tabular-nums text-foreground">

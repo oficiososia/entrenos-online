@@ -94,7 +94,7 @@ export function MarcaIcu({ assignmentId }: { assignmentId: string }) {
   if (!e) return null;
   const s = ESTILO[e.estado];
   return (
-    <span data-estado-icu={e.estado} className={cn("w-fit rounded px-1 py-px text-[10px] font-medium", s.clase)}>
+    <span data-estado-icu={e.estado} className={cn("w-fit rounded px-1 py-px text-[11px] font-medium", s.clase)}>
       {s.texto}
       {e.estado === "error" ? <span className="block font-normal">{e.motivo}</span> : null}
     </span>

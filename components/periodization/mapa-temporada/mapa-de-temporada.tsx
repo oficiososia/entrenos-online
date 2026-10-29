@@ -574,7 +574,7 @@ export function MapaDeTemporada({
       ) : null}
 
       {modo === "borrador" && !tocado && local && JSON.stringify(local.borrador) !== JSON.stringify(borrador) ? (
-        <div role="status" className="flex flex-wrap items-center gap-2 rounded-lg border border-primary/40 bg-primary/5 px-3 py-2 text-sm">
+        <div role="status" className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-card px-3 py-2 text-sm">
           <span className="mr-auto">
             Dejaste un borrador sin crear en este dispositivo: {local.borrador.bloques.length}{" "}
             {local.borrador.bloques.length === 1 ? "bloque" : "bloques"}, del {formatShortDate(local.borrador.inicio)} al{" "}

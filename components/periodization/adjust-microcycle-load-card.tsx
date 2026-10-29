@@ -164,7 +164,7 @@ export function AdjustMicrocycleLoadCard({
       {/* Tabla de cambios por microciclo */}
       <div className="flex flex-col gap-2 px-3">
         {/* Cabecera */}
-        <div className="grid grid-cols-4 gap-1 text-xs font-medium uppercase tracking-wider text-muted-foreground">
+        <div className="grid grid-cols-4 gap-1 text-xs font-semibold text-muted-foreground">
           <span>Semana</span>
           <span>Tipo</span>
           <span>TSS</span>

@@ -433,7 +433,7 @@ export function TablaDelMapa({
             <tr>
               <th className={cn(ROW_LABEL_CLS, "z-30")}>Mes</th>
               {meses.map((m, k) => (
-                <th key={m.mes} colSpan={m.semanas} className={cn(CELL_CLS, BLOCK_START_CLS, "truncate text-left text-xs font-semibold uppercase")}>
+                <th key={m.mes} colSpan={m.semanas} className={cn(CELL_CLS, BLOCK_START_CLS, "truncate text-left text-xs font-semibold")}>
                   <span className="sticky left-24 px-1">{etiquetaDeMes(m.mes, k)}</span>
                 </th>
               ))}
@@ -784,7 +784,7 @@ export function TablaDelMapa({
                             {dif ? (
                               <span
                                 data-horas-frente-al-mapa={frente!.excesoS > 0 ? "exceso" : "holgura"}
-                                className={cn("block text-[10px] leading-none", frente!.excesoS > 0 ? "font-semibold text-red-700 dark:text-red-300" : "text-muted-foreground")}
+                                className={cn("block text-[11px] leading-none", frente!.excesoS > 0 ? "font-semibold text-red-700 dark:text-red-300" : "text-muted-foreground")}
                               >
                                 {dif}
                               </span>

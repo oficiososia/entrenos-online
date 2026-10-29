@@ -182,7 +182,7 @@ export function SemanaPrevistaPanel({
     <div
       data-estado="sembrada"
       className={cn(
-        "flex flex-col gap-2 rounded-md border border-dashed border-border bg-muted/30 px-3 py-2.5",
+        "flex flex-col gap-2 rounded-md border border-dashed border-border px-3 py-2.5",
         className,
       )}
     >
@@ -190,7 +190,7 @@ export function SemanaPrevistaPanel({
         <EstadoSemanaBadge estado="sembrada" />
         {resumen.tipo ? (
           <span
-            className="rounded bg-muted px-1.5 py-0.5 text-xs font-medium uppercase tracking-wider text-muted-foreground"
+            className="rounded bg-muted px-1.5 py-0.5 text-xs font-semibold text-muted-foreground"
             title={
               resumen.tipoDerivado
                 ? "Tipo de semana derivado por el motor (no guardado a mano)"

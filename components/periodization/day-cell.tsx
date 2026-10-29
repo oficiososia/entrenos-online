@@ -116,14 +116,14 @@ export function MarcoDelDia({
       ref={ref}
       data-day-cell
       className={cn(
-        "relative flex min-h-[96px] min-w-0 flex-col gap-1 rounded-md border border-border bg-card p-1.5 transition-colors",
+        "relative flex min-h-[96px] min-w-0 flex-col gap-1 rounded-lg border border-border bg-transparent p-1.5 transition-colors",
         fueraDelMes && "bg-muted/50",
         fueraDelPlan && "bg-muted/40 opacity-50",
-        isToday && "border-primary/60 bg-primary/[0.05]",
+        isToday && "border-foreground/60 bg-card",
         // El drop-target se marca con --primary (4.9:1 sobre la tarjeta en
         // oscuro), no con --accent: como borde se quedaba en 1.2:1.
-        encima && "border-primary bg-primary/10 ring-2 ring-primary/40",
-        abierto && "border-primary ring-2 ring-primary/30",
+        encima && "border-foreground bg-muted ring-2 ring-foreground/20",
+        abierto && "border-foreground ring-2 ring-foreground/15",
       )}
       data-hoy={isToday || undefined}
       data-fuera-del-mes={fueraDelMes || undefined}
@@ -136,12 +136,12 @@ export function MarcoDelDia({
           className={cn(
             "font-mono tabular-nums",
             fueraDelMes && "text-muted-foreground/70",
-            isToday && "font-semibold text-primary",
+            isToday && "font-bold text-foreground",
           )}
         >
           {/* El día 1, con su mes: en una semana partida se ve dónde empieza el otro. */}
           {dayNum === 1 ? formatShortDate(date) : dayNum}
-          {isToday ? <span className="ml-1 font-sans text-[10px] uppercase tracking-wider">hoy</span> : null}
+          {isToday ? <span className="ml-1 text-[11px] font-semibold">hoy</span> : null}
         </span>
         {accion}
       </div>
@@ -154,8 +154,8 @@ export function MarcoDelDia({
           data-ayuda="semana-anadir"
           aria-expanded={abierto}
           className={cn(
-            "mt-auto flex items-center justify-center gap-1 rounded border border-dashed border-border py-1 pointer-coarse:min-h-11 text-xs text-muted-foreground transition-colors hover:border-primary hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-            abierto && "border-primary text-foreground",
+            "mt-auto flex items-center justify-center gap-1 rounded-md border border-transparent py-1 pointer-coarse:min-h-11 text-xs text-muted-foreground transition-colors hover:border-border hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+            abierto && "border-border bg-muted text-foreground",
           )}
         >
           <Plus className="size-3" aria-hidden="true" />

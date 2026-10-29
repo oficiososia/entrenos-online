@@ -69,7 +69,7 @@ function Celda({ c }: { c: CeldaDelEquipo }) {
   return (
     <span className={cn("flex min-w-0 flex-col items-stretch justify-center", FILA)}>
       {c.inicioDeBloque ? (
-        <span data-nombre-de-bloque className="truncate px-1 text-left text-[10px] leading-tight text-muted-foreground">
+        <span data-nombre-de-bloque className="truncate px-1 text-left text-[11px] leading-tight text-muted-foreground">
           {c.bloque}
         </span>
       ) : null}
@@ -119,7 +119,7 @@ export function TablaDelEquipo({ filas, hoy }: { filas: FilaDelEquipo[]; hoy: st
             <tr>
               <th className={cn(ROW_LABEL_CLS, "z-40")}>Mes</th>
               {meses.map((m, k) => (
-                <th key={m.mes} colSpan={m.semanas} className={cn(CELL_CLS, BLOCK_START_CLS, "truncate text-left text-xs font-semibold uppercase")}>
+                <th key={m.mes} colSpan={m.semanas} className={cn(CELL_CLS, BLOCK_START_CLS, "truncate text-left text-xs font-semibold")}>
                   <span className="sticky px-1" style={{ left: ETIQUETA_PX }}>
                     {etiquetaDeMes(m.mes, k)}
                   </span>

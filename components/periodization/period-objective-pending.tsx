@@ -182,7 +182,7 @@ function Propuesta({
         <p className="text-xs text-muted-foreground">Sin % por zona repartido</p>
       ) : (
         <div className="flex flex-col gap-1">
-          <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+          <span className="text-xs font-semibold text-muted-foreground">
             Qué le pasa al % por zona
           </span>
           {zonas.map((z) => (
@@ -277,7 +277,7 @@ export function PeriodObjectivePending({ periodizationId }: PeriodObjectivePendi
   return (
     <section
       aria-labelledby="objetivos-pendientes"
-      className="flex flex-col gap-3 rounded-md border border-primary/30 bg-primary/5 p-4"
+      className="flex flex-col gap-3 rounded-md border border-border bg-card p-4"
     >
       <h2 id="objetivos-pendientes" className="text-sm font-semibold text-foreground">
         Propuestas de objetivo sin responder

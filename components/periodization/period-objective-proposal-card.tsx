@@ -194,7 +194,7 @@ export function PeriodObjectiveProposalCard({ output }: PeriodObjectiveProposalC
             {CONFIDENCE_LABEL[output.confidence] ?? output.confidence}
           </Badge>
         </div>
-        <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+        <span className="text-xs font-semibold text-muted-foreground">
           Objetivo del periodo (mueve la foto vía IA)
         </span>
         <p className="text-xs italic text-foreground/80">&ldquo;{output.free_text}&rdquo;</p>
@@ -202,7 +202,7 @@ export function PeriodObjectiveProposalCard({ output }: PeriodObjectiveProposalC
 
       {/* Preview antes->después de zona (representativo, primera semana del tramo) */}
       <div className="flex flex-col gap-2 px-3">
-        <div className="flex items-center gap-2 text-xs font-medium uppercase tracking-wider text-muted-foreground">
+        <div className="flex items-center gap-2 text-xs font-semibold text-muted-foreground">
           <span className="w-7 shrink-0" aria-hidden />
           <span className="flex-1">Actual</span>
           <span className="w-3 shrink-0" aria-hidden />

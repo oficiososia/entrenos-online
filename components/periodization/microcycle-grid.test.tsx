@@ -322,8 +322,8 @@ describe("La FILA de la semana — todo a la vista", () => {
     expect(texto).toContain("4 ene–10 ene");
     expect(texto).toContain("DESCARGA");
     expect(texto).toContain("3 sesiones");
-    expect(texto).toContain("2 tuyas");
-    expect(texto).toContain("1 máquina");
+    expect(texto).not.toContain("tuyas");
+    expect(texto).toContain("1 de la máquina");
     // Con algo puesto, la máquina «Completa»; vacía, «Rellena». Las dos a la vista.
     expect(screen.getByText("Completar")).toBeTruthy();
     expect(container.querySelector('[data-semana-fila="mc-1"]')).not.toBeNull();

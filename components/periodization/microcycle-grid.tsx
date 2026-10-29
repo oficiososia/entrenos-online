@@ -91,14 +91,14 @@ export const ANCHO_MINIMO_SEMANAS = "min-w-[56.25rem]";
  * quedan 4 px libres entre áreas).
  */
 export const CLASE_CABECERA_DE_SEMANA =
-  "flex min-w-0 flex-col gap-1.5 rounded-md border border-border bg-muted/30 p-2 text-xs pointer-coarse:gap-3";
+  "flex min-w-0 flex-col gap-1.5 rounded-[10px] border border-border bg-card p-2.5 text-xs pointer-coarse:gap-3";
 
 /** El tipo de la semana (Carga, Descarga…), con la descarga en verde. */
 export function EtiquetaDeTipoDeSemana({ etiqueta, descarga }: { etiqueta: string; descarga: boolean }) {
   return (
     <span
       className={cn(
-        "rounded px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wider",
+        "rounded-[4px] px-1.5 py-0.5 text-xs font-medium lowercase first-letter:uppercase",
         descarga ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300" : "bg-muted text-foreground/80",
       )}
     >
@@ -185,7 +185,7 @@ export function SemanaFueraDelPlan({
 
 /** Una semana del mes que aún se está leyendo: su hueco, sin cifras que parezcan medidas. */
 export function SemanaCargando({ lunes }: { lunes: string }) {
-  return <div data-semana-cargando={lunes} aria-busy="true" className="h-24 animate-pulse rounded-md bg-muted/40" />;
+  return <div data-semana-cargando={lunes} aria-busy="true" className="h-24 animate-pulse rounded-[10px] bg-muted/40" />;
 }
 
 /** Los botones pequeños de la cabecera (publicar y exportar): 24 px con ratón. */
@@ -207,13 +207,13 @@ export function SemanasConCabecera({ children }: { children: React.ReactNode }) 
     <div className="relative -mx-1 overflow-x-auto px-1 pb-1">
       <div className={cn("flex flex-col gap-2", ANCHO_MINIMO_SEMANAS)}>
         <div className={cn(COLUMNAS_SEMANA, "sticky top-0 z-[1]")} aria-hidden="true">
-          <span className="px-2 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+          <span className="px-2 text-xs font-semibold text-muted-foreground">
             Semana
           </span>
           {DIAS_CABECERA.map((d) => (
             <span
               key={d}
-              className="px-1.5 text-[11px] font-medium uppercase tracking-wider text-muted-foreground"
+              className="px-1.5 text-xs font-semibold text-muted-foreground"
             >
               {d}
             </span>
@@ -323,7 +323,6 @@ export function MicrocycleGrid({
 
   // Barato: todo está en memoria (viene del fetch de la periodización entera).
   const feedbackCount = microcycle.assignments.filter(hasAthleteFeedback).length;
-  const tuyas = microcycle.assignments.filter((a) => a.autoria === "tuya").length;
   const deMaquina = microcycle.assignments.filter((a) => a.autoria === "maquina").length;
   const total = microcycle.assignments.length;
   const vivida = isWeekLived(microcycle.week_start);
@@ -374,11 +373,10 @@ export function MicrocycleGrid({
           <p className="text-muted-foreground">
             <span className="font-mono tabular-nums text-foreground">{total}</span>{" "}
             {total === 1 ? "sesión" : "sesiones"}
-            {tuyas > 0 ? <> · <span className="text-emerald-700 dark:text-emerald-300">{tuyas} tuyas</span></> : null}
-            {deMaquina > 0 ? <> · <span className="text-sky-700 dark:text-sky-300">{deMaquina} máquina</span></> : null}
+            {deMaquina > 0 ? <> · {deMaquina} de la máquina</> : null}
           </p>
           {feedbackCount > 0 ? (
-            <span className="inline-flex w-fit items-center gap-1 rounded bg-blue-100 px-1.5 py-0.5 font-mono text-xs font-medium tabular-nums text-blue-700 dark:bg-blue-900/40 dark:text-blue-300">
+            <span className="inline-flex w-fit items-center gap-1 font-mono text-xs tabular-nums text-muted-foreground">
               <MessageCircle className="size-3" aria-hidden="true" />
               {feedbackCount} con feedback
             </span>
@@ -518,7 +516,7 @@ function TargetTssInput({
   };
 
   return (
-    <label className="inline-flex w-fit items-center gap-1 rounded bg-muted/40 px-1 py-0.5">
+    <label className="inline-flex w-fit items-center gap-1 rounded-[6px] border border-border px-1.5 py-0.5">
       <span className="text-muted-foreground">TSS obj.</span>
       <Input
         type="number"

@@ -141,7 +141,7 @@ export function useTextoConfirmable(inicial: string, confirmar: (v: string) => v
 }
 
 const FILA = "flex flex-col gap-1";
-const ETIQUETA = "text-[11px] font-medium uppercase tracking-wider text-foreground/70";
+const ETIQUETA = "text-[11px] font-semibold text-foreground/70";
 
 /** La casilla de cualquier deporte, para el formulario (la fase es de resistencia o de fuerza según el deporte). */
 type CasillaSuelta = {
@@ -413,7 +413,7 @@ export function EditorDeBloque({
               aria-label={`Semana del ${formatShortDate(s.lunes)}: ${(microcycleTypeLabel(s.tipo) ?? "—").toLowerCase()}`}
               onClick={() => onCambio(alternarSemana(borrador, s.lunes, esSemanaDeDescarga(s.tipo)))}
               className={cn(
-                "flex min-h-8 min-w-11 flex-col items-center justify-center rounded border border-border px-1 font-mono text-[10px] leading-tight pointer-coarse:min-h-11",
+                "flex min-h-8 min-w-11 flex-col items-center justify-center rounded border border-border px-1 font-mono text-[11px] leading-tight pointer-coarse:min-h-11",
                 s.tipo ? CLASE_TIPO_DE_SEMANA[s.tipo] : "text-muted-foreground",
                 s.aMano && "underline decoration-2 underline-offset-2",
               )}

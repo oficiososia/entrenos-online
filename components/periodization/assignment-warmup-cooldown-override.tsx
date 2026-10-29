@@ -123,7 +123,7 @@ export function AssignmentWarmupCooldownOverride({
 
   return (
     <section className="flex flex-col gap-3">
-      <h3 className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+      <h3 className="text-xs font-semibold text-muted-foreground">
         Calentamiento y vuelta a la calma
       </h3>
 

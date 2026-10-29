@@ -71,7 +71,7 @@ function DeviationCell({
 }
 
 const HEADER_CLS =
-  "border-r border-b border-border bg-muted/40 px-2 py-1.5 text-left text-xs font-medium uppercase tracking-wider text-muted-foreground";
+  "border-r border-b border-border bg-muted/40 px-2 py-1.5 text-left text-xs font-semibold text-muted-foreground";
 
 export function PeriodizationCompareTable({ data }: { data: CompareTableResult }) {
   if (data.rows.length === 0) {

@@ -239,7 +239,7 @@ export function FotoProposalCard({ output }: FotoProposalCardProps) {
             {output.microcycles_affected === 1 ? "microciclo" : "microciclos"}
           </span>
         </div>
-        <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+        <span className="text-xs font-semibold text-muted-foreground">
           Nueva distribución de zonas · {scopeLabel}
         </span>
       </div>
@@ -248,7 +248,7 @@ export function FotoProposalCard({ output }: FotoProposalCardProps) {
       {phases.length > 0 ? (
         <div className="flex flex-col gap-3 px-3">
           {/* Cabecera antes / después */}
-          <div className="flex items-center gap-2 text-xs font-medium uppercase tracking-wider text-muted-foreground">
+          <div className="flex items-center gap-2 text-xs font-semibold text-muted-foreground">
             <span className="w-7 shrink-0" aria-hidden />
             <span className="flex-1">Actual</span>
             <span className="w-3 shrink-0" aria-hidden />
