@@ -1,4 +1,4 @@
-# Entrenos Online — Design System (MASTER)
+# Nexo (app del entrenador) — Design System (MASTER)
 
 > **LOGIC:** Cuando construyas una pantalla, primero comprueba `design-system/entrenos-online/pages/<page>.md`. Si existe, sus reglas **anulan** este archivo. Si no, aplica estas reglas globalmente.
 
@@ -46,23 +46,28 @@ Reglas:
 
 ## 3. Paleta
 
-Sobre los CSS vars de shadcn, añadimos **colores de dominio**. Los valores REALES
-están en `app/globals.css` en `oklch()`; abajo se listan tal cual (con su
-equivalente aproximado). **La marca es violeta-índigo (hue 286), no azul/slate.**
+**Sistema Nexo** (29-oct-2026), el mismo que la app del atleta: la guía y los
+valores de origen están en `entrenos-atleta/docs/marca/HANDOFF.md`. Aquí van
+puestos en los nombres de shadcn, sin renombrar ninguno; los valores reales
+viven en `app/globals.css`. **La marca es la tinta (Noche), no un color.** El
+latón es la firma: anillo de foco y diagonal del logo, NUNCA texto ni datos
+(si tiene que ser texto, `--laton-ink`).
 
-| Token | Light | Dark | Uso |
+| Token | Claro | Oscuro | Uso |
 |---|---|---|---|
-| `--background` | `oklch(1 0 0)` · `#FFFFFF` | `oklch(0.145 0 0)` · `#0A0A0A` | Fondo general |
-| `--foreground` | `oklch(0.145 0 0)` · `#0A0A0A` | `oklch(0.985 0 0)` · `#FAFAFA` | Texto principal |
-| `--muted-foreground` | `oklch(0.556 0 0)` (gris) | `oklch(0.708 0 0)` (gris) | Texto secundario |
-| `--border` | `oklch(0.922 0 0)` | `oklch(1 0 0 / 18%)` | Separadores |
-| `--card` | `oklch(1 0 0)` · `#FFFFFF` | `oklch(0.25 0 0)` · `#222222` | Cards y paneles |
-| `--primary` / `--brand` | `oklch(0.53 0.15 286)` · violeta-índigo | `oklch(0.66 0.16 286)` · violeta-índigo | Botones primarios, acento de marca/IA |
-| `--accent` | `oklch(0.945 0.014 286)` (levante de fondo, hue de marca, chroma mínima) | `oklch(0.32 0.035 286)` (superficie de hover/activo) | **Superficie** de hover/activo — NO es tinta de primer plano. Para tinta de marca usa `--primary` / `text-primary` |
-| `--ring` | `oklch(0.53 0.15 286)` (= primary) | `oklch(0.66 0.16 286)` (= primary) | Foco |
-| `--destructive` | `oklch(0.577 0.245 27.325)` · `#DC2626` | `oklch(0.704 0.191 22.216)` · `#EF4444` | Eliminar / errores |
+| `--background` | `#F7F5F0` (Papel) | `#0B1018` | Fondo general |
+| `--foreground` | `#121A26` (Noche) | `#F2EFE8` | Texto principal |
+| `--card` / `--popover` | `#FFFFFF` | `#121A26` | Tarjetas y capas |
+| `--muted` / `--secondary` | `#EFECE5` | `#1A2332` / `#222C3C` | Superficies |
+| `--muted-foreground` | `#5B6270` | `#A3AAB6` | Texto secundario |
+| `--accent` | `#ECE9E2` | `#222C3C` | Superficie de hover/activo, no tinta |
+| `--border` | `#E2DED5` | `#2A3442` | Separadores |
+| `--input` | `#CFCABF` | Papel al 35 % | Borde de control (3:1) |
+| `--primary` / `--brand` | `#121A26` | `#F2EFE8` | Botón principal, marca |
+| `--ring` / `--laton` | `#B08A4A` | `#C9A468` | Foco |
+| `--destructive` | `oklch(0.577 0.245 27.325)` | `oklch(0.704 0.191 22.216)` | Eliminar / errores |
 
-> **`--brand` = alias de `--primary`.** Las utilidades `bg-brand` / `text-brand` / `border-brand` / `ring-brand` (tarjetas del copiloto, sugerencia de metodología) rinden el violeta-índigo de marca. Darle un hue propio sería una decisión de diseño pendiente.
+Zonas, disciplinas, fases, carga y agentes NO cambian con la marca: son datos.
 
 **Colores de disciplina** (consistentes en chips, badges, charts, calendarios):
 
@@ -87,26 +92,28 @@ equivalente aproximado). **La marca es violeta-índigo (hue 286), no azul/slate.
 
 ## 4. Tipografía
 
-Ya instalado: **Geist Sans** + **Geist Mono**.
+**Schibsted Grotesk** 400–700, local (`app/fonts/`), para todo. Las cifras de
+datos y la notación de entrenos siguen en **Geist Mono**: en Schibsted el
+`tabular-nums` da a los dos puntos y la coma el ancho de una cifra
+(«1 : 08 /100m»), así que **nunca** `tabular-nums` sobre la fuente de texto.
 
-| Uso | Familia | Tamaño | Peso | Notas |
-|---|---|---|---|---|
-| Display | Geist Sans | 24-28px | 600 | h1, títulos de pantalla |
-| Section header | Geist Sans | 16-18px | 600 | h2 |
-| Body | Geist Sans | 14px | 400 | default |
-| Compact body | Geist Sans | 13px | 400 | tablas densas |
-| Label/meta | Geist Sans | 12px | 500 | uppercase tracking-wider para tags |
-| Workout notation | Geist Mono | 13px | 400 | `3x(5x50Z6 C/1’30)` se lee mejor mono |
-| KPI big number | Geist Mono | 28-32px | 600 | tabular-nums |
+| Uso | Tamaño | Peso | Tracking |
+|---|---|---|---|
+| Titular de pantalla (h1) | 28px | 700 | -0.025em |
+| Titular de sección | 20-24px | 700 | -0.015 / -0.02em |
+| Rótulo de grupo | 14px | 600 | — (sin mayúsculas) |
+| Cuerpo | 14px | 400 | line-height 1.45-1.55 |
+| Meta | 12px | 400-500 | — |
+| Suelo | 11px | — | solo pestañas densas y ejes |
 
-- Line-height 1.5 body, 1.2 headings.
-- `font-variant-numeric: tabular-nums` en TODOS los números (KPIs, tablas, paces).
+Campos de formulario a 16px en táctil (evita el zoom de iOS).
 
 ## 5. Espaciado y radios
 
-- Escala: `4 · 8 · 12 · 16 · 24 · 32 · 48` (Tailwind 1/2/3/4/6/8/12).
-- Padding card: `12-16px`. Padding página: `24px` lateral, `16px` arriba/abajo.
-- Radius base `8px`. Botones `6px`, cards `8px`, inputs `6px`, badges `999px`.
+- Escala: `4 · 8 · 12 · 16 · 20 · 24 · 32 · 48 · 64`.
+- Radios: chip 4 · campo 6 · botón 8 · tarjeta 10 · hoja 20 (`--radius-sheet`) · píldora 999.
+- Sin sombra en reposo (borde 1px). Capa (hojas, menús): `0 8px 24px rgb(18 26 38 / .12)`.
+- Objetivo táctil 44px: el entrenador trabaja en iPad Pro 13".
 
 ## 6. Interacción
 
@@ -115,7 +122,7 @@ Ya instalado: **Geist Sans** + **Geist Mono**.
 | Filas de tabla | Hover `bg-muted/40`, click → panel lateral (Sheet) |
 | Cards clickables | `cursor-pointer` + hover `bg-muted/30` + acento de borde |
 | Botones | `transition-colors duration-150` |
-| Focus | Ring 3px `ring-ring/50` (Nova preset cubre esto) |
+| Focus | Anillo de latón 2px, separado del control (`*:focus-visible` en globals.css) |
 | Inputs con error | Borde `destructive`, ring `destructive/20`, mensaje debajo |
 | Loading | Skeletons en tablas. Spinners pequeños SOLO en botones async |
 | Toasts | `<Toaster richColors />` en root layout (Sonner) |
@@ -143,7 +150,7 @@ Custom (a construir en `components/domain/`):
 
 ## 8. Iconografía
 
-- **Lucide** (ya instalado). Tamaño base `16px` (inline) y `20px` (botones grandes).
+- **Lucide**, trazo 1.75 por defecto (`LucideProvider` en `app/layout.tsx`). Tamaños 16 (chips), 20 y 24.
 - Mapping fijo:
   - Disciplinas: `Waves`, `Bike`, `Footprints`
   - Acciones: `Plus`, `Search`, `Filter`, `MoreHorizontal`, `Trash2`, `Pencil`

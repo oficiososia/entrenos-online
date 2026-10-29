@@ -165,7 +165,7 @@ function WorkoutInlineCard({
       </p>
       <div className="flex items-center justify-between text-[11px] text-muted-foreground">
         <span className="font-mono tabular-nums">{target}</span>
-        <span className="uppercase tracking-wider">
+        <span className="tracking-wider">
           {objectiveLabel(workout.objective)}
         </span>
       </div>
@@ -214,7 +214,7 @@ function ProposeAssignmentPart({
   return (
     <div className="flex flex-col gap-3 rounded-md border border-border bg-card p-3">
       <div className="flex items-center justify-between gap-2">
-        <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+        <span className="text-[11px] font-medium text-muted-foreground">
           Propuesta de asignación
         </span>
         <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
@@ -237,7 +237,7 @@ function ProposeAssignmentPart({
       <div className="flex items-center justify-between text-[11px] text-muted-foreground">
         <span className="font-mono tabular-nums">{target}</span>
         {output.workout.objective ? (
-          <span className="uppercase tracking-wider">
+          <span className="tracking-wider">
             {objectiveLabel(output.workout.objective)}
           </span>
         ) : null}
@@ -1347,7 +1347,7 @@ function renderToolPart(part: Extract<MessagePart, { type: "tool" }>) {
 function CitationsList({ citations }: { citations: Citation[] }) {
   return (
     <div className="mt-1 flex w-full flex-col gap-1.5">
-      <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+      <span className="text-[11px] font-medium text-muted-foreground">
         Fuentes
       </span>
       <ul className="flex flex-col gap-1.5">

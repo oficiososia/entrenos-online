@@ -389,7 +389,7 @@ export function ProposalBatchCard({
       {/* Header */}
       <div className="flex flex-col gap-2 border-b border-border/60 p-3">
         <div className="flex items-baseline justify-between gap-2">
-          <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+          <span className="text-[11px] font-medium text-muted-foreground">
             Plan propuesto
           </span>
           <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
@@ -583,7 +583,7 @@ function BatchRow({
   return (
     <div className="flex flex-col gap-1">
       {row.session_summary ? (
-        <span className="inline-flex w-fit items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
+        <span className="inline-flex w-fit items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
           <Layers className="size-3" aria-hidden />
           Sesión completa · {row.session_summary.total_duration_minutes}min
         </span>

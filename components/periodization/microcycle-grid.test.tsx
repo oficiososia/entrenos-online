@@ -180,7 +180,7 @@ describe("Semana PREVISTA — creíble, no rota", () => {
   it("enseña lo que SÍ tiene: tipo, horas totales, volumen por disciplina y zonas", () => {
     const { container } = pintar();
     const texto = container.textContent ?? "";
-    expect(texto).toContain("CARGA");
+    expect(texto).toContain("Carga");
     expect(texto).toContain("3:30"); // 5400 + 7200 s
     expect(texto).toContain("Natación");
     expect(texto).toContain("1:30");
@@ -320,7 +320,7 @@ describe("La FILA de la semana — todo a la vista", () => {
     const texto = container.textContent ?? "";
     expect(texto).toContain("Sem 3");
     expect(texto).toContain("4 ene–10 ene");
-    expect(texto).toContain("DESCARGA");
+    expect(texto).toContain("Descarga");
     expect(texto).toContain("3 sesiones");
     expect(texto).not.toContain("tuyas");
     expect(texto).toContain("1 de la máquina");

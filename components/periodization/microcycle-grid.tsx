@@ -98,7 +98,7 @@ export function EtiquetaDeTipoDeSemana({ etiqueta, descarga }: { etiqueta: strin
   return (
     <span
       className={cn(
-        "rounded-[4px] px-1.5 py-0.5 text-xs font-medium lowercase first-letter:uppercase",
+        "rounded-[4px] px-1.5 py-0.5 text-xs font-medium",
         descarga ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300" : "bg-muted text-foreground/80",
       )}
     >

@@ -25,6 +25,7 @@ import * as React from "react";
 import { AlertTriangle } from "lucide-react";
 
 import { cn } from "@/lib/utils";
+import { microcycleTypeLabel } from "@/lib/periodization/microcycle-type-label";
 import type { Horizonte } from "@/lib/periodization/doctrina-horizonte";
 import type { EstadoSemana } from "@/lib/periodization/plan-temporal-state";
 import {
@@ -197,7 +198,7 @@ export function SemanaPrevistaPanel({
                 : "Tipo de semana"
             }
           >
-            {resumen.tipo}
+            {microcycleTypeLabel(resumen.tipo) ?? resumen.tipo}
             {resumen.tipoDerivado ? "*" : ""}
           </span>
         ) : null}

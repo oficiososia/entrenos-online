@@ -58,7 +58,7 @@ export function PanelDeAyuda({
           ) : (
             grupos.map((g) => (
               <section key={g.clave} className="mb-4 flex flex-col">
-                <h3 className="px-3 pb-1 text-xs font-semibold tracking-wide text-muted-foreground uppercase">{g.titulo}</h3>
+                <h3 className="px-3 pb-1 text-xs font-semibold text-muted-foreground">{g.titulo}</h3>
                 <ul className="flex flex-col">
                   {g.tareas.map((t) => (
                     <li key={t.id}>

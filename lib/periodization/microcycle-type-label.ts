@@ -1,7 +1,8 @@
 /**
  * Traduce el código de tipo de microciclo del motor a la palabra del entrenador para pintarlo (`microcycleTypeLabel`).
  * Es solo de pantalla: no decide nada del motor.
- * Lo llama components/periodization/periodization-foto.tsx.
+ * Lo llaman la Foto, la semana del calendario y su panel de semana prevista
+ * (`components/periodization/`) y el mapa de temporada.
  */
 import type { MicrocycleType } from "@/lib/planning/peak-weeks";
 
@@ -22,18 +23,21 @@ import type { MicrocycleType } from "@/lib/planning/peak-weeks";
  * de motor: nada de lo que decide qué hace una semana lee de aquí (eso es
  * `isDeloadMicrocycleType`, en `microcycle-type-factors.ts`).
  *
+ * Con mayúscula inicial y no en mayúsculas (Nexo, 29-oct-2026: ningún rótulo
+ * de la app va en mayúsculas).
+ *
  * `MICROCYCLE_TYPE_META` (components/periodization/periodization-foto.tsx) NO
  * se mueve entero aquí porque además lleva color y descripción, específicos de
  * esa rejilla; lo que sí salió de ahí es su campo `label`, que ahora llama a
  * `microcycleTypeLabel`. La tabla de traducción vive en un solo sitio.
  */
 const MICROCYCLE_TYPE_LABEL: Record<MicrocycleType, string> = {
-  CARGA: "CARGA",
-  IMPACTO: "IMPACTO",
-  AJUSTE: "AJUSTE",
-  REC: "DESCARGA",
-  RECU: "RECUPERA",
-  ENTRADA: "ENTRADA",
+  CARGA: "Carga",
+  IMPACTO: "Impacto",
+  AJUSTE: "Ajuste",
+  REC: "Descarga",
+  RECU: "Recupera",
+  ENTRADA: "Entrada",
 };
 
 /**

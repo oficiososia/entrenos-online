@@ -167,7 +167,7 @@ export default async function AgentesPage() {
                 <CardContent className="space-y-4">
                   {/* Cuándo responde — la regla REAL de enrutado del router */}
                   <div>
-                    <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide mb-2">
+                    <p className="text-xs font-medium text-muted-foreground mb-2">
                       Cuándo responde
                     </p>
                     <p className="flex items-start gap-1.5 text-sm leading-relaxed text-foreground">
@@ -181,7 +181,7 @@ export default async function AgentesPage() {
 
                   {/* Tools */}
                   <div>
-                    <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide mb-2">
+                    <p className="text-xs font-medium text-muted-foreground mb-2">
                       Herramientas ({agent.tools.length})
                     </p>
                     <div className="flex flex-wrap gap-1.5">
@@ -195,7 +195,7 @@ export default async function AgentesPage() {
 
                   {/* Knowledge scope */}
                   <div>
-                    <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide mb-2">
+                    <p className="text-xs font-medium text-muted-foreground mb-2">
                       Alcance del conocimiento RAG
                     </p>
                     {agent.knowledgeScope === "transversal" ? (

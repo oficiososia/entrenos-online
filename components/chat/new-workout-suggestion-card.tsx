@@ -106,7 +106,7 @@ function BlocksTable({
     <div className="flex flex-col gap-1">
       <table className="w-full border-collapse text-[11px]" role="table">
         <thead>
-          <tr className="border-b border-border/60 text-left text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
+          <tr className="border-b border-border/60 text-left text-[10px] font-medium text-muted-foreground">
             <th className="w-5 pb-1 pr-2 font-medium" scope="col">
               #
             </th>
@@ -261,11 +261,11 @@ export function NewWorkoutSuggestionCard({
               className="size-3.5 shrink-0 text-foreground"
               aria-hidden="true"
             />
-            <span className="inline-flex items-center gap-1 rounded-full border border-border bg-muted px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-foreground">
+            <span className="inline-flex items-center gap-1 rounded-full border border-border bg-muted px-2 py-0.5 text-[10px] font-semibold text-foreground">
               Nuevo en biblioteca
             </span>
           </div>
-          <p className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+          <p className="text-[11px] font-medium text-muted-foreground">
             {formatScheduledDate(proposal.scheduled_date)}
           </p>
         </div>
@@ -321,7 +321,7 @@ export function NewWorkoutSuggestionCard({
       {/* Structure blocks table */}
       {blocks.length > 0 && !compact ? (
         <div className="rounded-md border border-border/60 bg-muted/30 p-2">
-          <p className="mb-1.5 text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
+          <p className="mb-1.5 text-[10px] font-medium text-muted-foreground">
             Estructura
           </p>
           <BlocksTable blocks={blocks} compact={compact} />

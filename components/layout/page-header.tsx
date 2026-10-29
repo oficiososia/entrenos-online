@@ -3,7 +3,7 @@ import * as React from "react";
 import { cn } from "@/lib/utils";
 
 interface PageHeaderProps {
-  /** Título de la pantalla (h1). 24px / peso 600, según MASTER.md. */
+  /** Título de la pantalla (h1). 28px / 700, según MASTER.md (Nexo). */
   title: string;
   /** Subtítulo opcional. Acepta nodos (p.ej. contadores en mono). */
   description?: React.ReactNode;
@@ -14,7 +14,7 @@ interface PageHeaderProps {
 
 /**
  * Cabecera de página canónica del sistema de diseño (ver
- * design-system/entrenos-online/MASTER.md §4: Display h1 = 24px, peso 600).
+ * design-system/entrenos-online/MASTER.md §4: titular 28px / 700, -0.025em).
  *
  * Unifica el patrón repetido en todas las secciones (título + subtítulo +
  * acciones) para que Biblioteca, Periodización, Agentes y Conocimiento se vean
@@ -29,12 +29,12 @@ export function PageHeader({
   return (
     <div
       className={cn(
-        "mb-6 flex shrink-0 flex-col gap-3 border-b pb-4 sm:flex-row sm:items-start sm:justify-between",
+        "mb-6 flex shrink-0 flex-col gap-3 sm:flex-row sm:items-start sm:justify-between",
         className,
       )}
     >
       <div className="flex min-w-0 flex-col gap-1">
-        <h1 className="text-2xl font-semibold tracking-tight text-foreground">
+        <h1 className="text-[28px] leading-tight font-bold tracking-[-0.025em] text-foreground">
           {title}
         </h1>
         {description ? (

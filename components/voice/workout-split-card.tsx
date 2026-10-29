@@ -257,7 +257,7 @@ export function WorkoutSplitCard({
       {/* LAPS — esqueleto estructurado EDITABLE (notación re-parseable a mano) */}
       <section className="flex flex-col gap-2">
         <div className="flex items-center justify-between gap-2">
-          <span className="inline-flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+          <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-muted-foreground">
             <ListTree aria-hidden className="size-3.5" />
             Estructura
           </span>
@@ -283,7 +283,7 @@ export function WorkoutSplitCard({
 
       {/* NOTES — capa rica de prosa (editable) */}
       <section className="flex flex-col gap-2">
-        <span className="inline-flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+        <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-muted-foreground">
           <NotebookPen aria-hidden className="size-3.5" />
           Notas del coach
         </span>
@@ -301,7 +301,7 @@ export function WorkoutSplitCard({
       {/* Selector de coordenada — solo en modo "guardar pieza" */}
       {catalogMode && saveState !== "saved" ? (
         <section className="flex flex-col gap-2 rounded-md border border-border bg-muted/20 px-3 py-2.5">
-          <span className="inline-flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+          <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-muted-foreground">
             <Waves aria-hidden className="size-3.5 text-discipline-natacion" />
             Dónde se guarda · {DISCIPLINE_LABEL[disciplineCode]}
           </span>

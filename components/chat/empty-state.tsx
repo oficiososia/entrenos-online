@@ -44,7 +44,7 @@ export function ChatEmptyState({ onPick }: EmptyStateProps) {
       <AgentRoster className="grid w-full max-w-xl gap-2 sm:grid-cols-3" />
 
       <div className="flex w-full max-w-xl flex-col gap-2">
-        <p className="text-left text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+        <p className="text-left text-xs font-semibold text-muted-foreground">
           Para empezar
         </p>
         <ul className="flex w-full flex-col gap-2">

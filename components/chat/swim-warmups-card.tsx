@@ -89,7 +89,7 @@ export function SwimWarmupsCard({ data }: { data: SwimWarmupsCardData }) {
   if (data.status === "faltan_metros") {
     return (
       <div className="flex flex-col gap-2 rounded-lg border border-border border-l-[3px] border-l-discipline-natacion bg-card p-3 text-card-foreground">
-        <span className="inline-flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+        <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-muted-foreground">
           <Icon aria-hidden className="size-3.5" />
           {KIND_LABEL[data.kind]}
         </span>
@@ -213,7 +213,7 @@ export function SwimWarmupsCard({ data }: { data: SwimWarmupsCardData }) {
     <div className="flex flex-col gap-2.5 rounded-lg border border-border border-l-[3px] border-l-discipline-natacion bg-card p-3 text-card-foreground">
       {/* Header */}
       <div className="flex items-center justify-between gap-2">
-        <span className="inline-flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+        <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-muted-foreground">
           <Icon aria-hidden className="size-3.5" />
           {KIND_LABEL[data.kind]} propuestos
         </span>
@@ -264,7 +264,7 @@ export function SwimWarmupsCard({ data }: { data: SwimWarmupsCardData }) {
               />
               <div className="flex min-w-0 flex-1 flex-col gap-1">
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
+                  <span className="text-[10px] font-medium text-muted-foreground">
                     {p.variantLabel}
                   </span>
                   {p.totalVolumeM ? (

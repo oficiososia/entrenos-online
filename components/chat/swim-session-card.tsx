@@ -301,7 +301,7 @@ function SaveBlockButton({ block }: { block: SwimBlockSaveData }) {
     <div className="flex flex-col gap-2">
       {/* Coordenada DESTINO — visible y corregible ANTES de guardar. */}
       <div className="flex flex-wrap items-center gap-1.5">
-        <span className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
+        <span className="text-[10px] font-medium text-muted-foreground">
           Destino
         </span>
         {zone ? (
@@ -614,7 +614,7 @@ export function SwimSessionCard({ data }: { data: SwimSessionCardData }) {
     <div className="flex flex-col gap-2.5 rounded-lg border border-border border-l-[3px] border-l-discipline-natacion bg-card p-3 text-card-foreground">
       {/* Header */}
       <div className="flex items-center justify-between gap-2">
-        <span className="inline-flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+        <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-muted-foreground">
           <Waves aria-hidden className="size-3.5" />
           {isVary ? "Variación de natación" : "Sesión de natación"}
         </span>
@@ -644,7 +644,7 @@ export function SwimSessionCard({ data }: { data: SwimSessionCardData }) {
       {isVary && data.preserved_main ? (
         <div className="flex items-center gap-2 rounded border border-border bg-muted px-2 py-1.5">
           <Target aria-hidden className="size-3.5 text-foreground" />
-          <span className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
+          <span className="text-[10px] font-medium text-muted-foreground">
             Serie principal preservada
           </span>
           <span className="ml-auto inline-flex items-center gap-1.5 font-mono text-[11px] tabular-nums text-foreground">
@@ -665,7 +665,7 @@ export function SwimSessionCard({ data }: { data: SwimSessionCardData }) {
           >
             <div className="mt-0.5 shrink-0">{roleIcon(seg.role)}</div>
             <div className="flex min-w-0 flex-1 flex-col gap-1">
-              <span className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
+              <span className="text-[10px] font-medium text-muted-foreground">
                 {ROLE_LABEL[seg.role] ?? seg.role}
               </span>
               <p className="whitespace-pre-wrap break-words font-mono text-[12px] leading-snug text-foreground">

@@ -361,7 +361,7 @@ function WeeklyPatternChips({ chips }: { chips: DayChip[] }) {
               : "border-border/70 bg-card"
           }`}
         >
-          <span className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+          <span className="text-[10px] font-semibold text-muted-foreground">
             {chip.label}
           </span>
           <span
@@ -377,7 +377,7 @@ function WeeklyPatternChips({ chips }: { chips: DayChip[] }) {
   );
 }
 
-/** Etiqueta de sección pequeña, gris, uppercase — solo scaffolding, nunca contenido. */
+/** Etiqueta de sección pequeña, gris, — solo scaffolding, nunca contenido. */
 function SectionLabel({
   icon: Icon,
   children,
@@ -389,7 +389,7 @@ function SectionLabel({
 }) {
   return (
     <p
-      className={`flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground ${
+      className={`flex items-center gap-1.5 text-[11px] font-semibold text-muted-foreground ${
         className ?? ""
       }`}
     >
@@ -411,7 +411,7 @@ function StatTile({
 }) {
   return (
     <div className="rounded-lg border border-border/60 bg-muted/20 px-3 py-2.5">
-      <p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+      <p className="text-[10px] font-medium text-muted-foreground">
         {label}
       </p>
       <p className="mt-1 font-mono text-xl font-semibold tabular-nums leading-none text-foreground">
@@ -684,7 +684,7 @@ function PhaseCard({ phase }: { phase: PhaseGuidance }) {
 
         {phase.ai_guidance && (
           <details className="group rounded-lg border border-border/60 bg-muted/20 px-3 py-2.5">
-            <summary className="flex cursor-pointer select-none list-none items-center gap-1.5 rounded pointer-coarse:min-h-11 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring/50">
+            <summary className="flex cursor-pointer select-none list-none items-center gap-1.5 rounded pointer-coarse:min-h-11 text-[11px] font-semibold text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring/50">
               <Info className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               Guidance para la IA
               <ChevronRight
@@ -1184,7 +1184,7 @@ function MethodologyDetail({ methodology }: { methodology: MethodologyWithRules 
 
             {methodology.evidence_summary && (
               <details className="group rounded-lg border border-border/60 bg-muted/20 px-3 py-2.5">
-                <summary className="flex cursor-pointer select-none list-none items-center gap-1.5 rounded pointer-coarse:min-h-11 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring/50">
+                <summary className="flex cursor-pointer select-none list-none items-center gap-1.5 rounded pointer-coarse:min-h-11 text-[11px] font-semibold text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring/50">
                   <BarChart2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                   Resumen de evidencia
                   <ChevronRight
@@ -1206,7 +1206,7 @@ function MethodologyDetail({ methodology }: { methodology: MethodologyWithRules 
         <section className="space-y-3">
           <div className="flex items-center gap-2 border-b border-border/50 pb-2">
             <Activity className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-            <h3 className="text-sm font-semibold uppercase tracking-wide text-foreground">
+            <h3 className="text-sm font-semibold text-foreground">
               Ejecución por fase
             </h3>
             <span className="font-mono text-xs text-muted-foreground">
@@ -1447,7 +1447,7 @@ function MethodologyEditDetail({
       {/* Phase cards: each has its own edit toggle */}
       {methodology.phases.length > 0 && (
         <div>
-          <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide mb-3 flex items-center gap-1">
+          <p className="text-xs font-medium text-muted-foreground mb-3 flex items-center gap-1">
             <Activity className="h-3.5 w-3.5" />
             Guidance por fase ({methodology.phases.length} fases) — haz clic en Editar fase para
             modificar

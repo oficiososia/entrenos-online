@@ -75,7 +75,7 @@ export function SwimTechniqueCard({ data }: { data: SwimTechniqueCardData }) {
   if (data.status === "faltan_metros") {
     return (
       <div className="flex flex-col gap-2 rounded-lg border border-border border-l-[3px] border-l-discipline-natacion bg-card p-3 text-card-foreground">
-        <span className="inline-flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+        <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-muted-foreground">
           <Wrench aria-hidden className="size-3.5" />
           Bloque de técnica
         </span>
@@ -102,7 +102,7 @@ export function SwimTechniqueCard({ data }: { data: SwimTechniqueCardData }) {
     <div className="flex flex-col gap-2.5 rounded-lg border border-border border-l-[3px] border-l-discipline-natacion bg-card p-3 text-card-foreground">
       {/* Header */}
       <div className="flex items-center justify-between gap-2">
-        <span className="inline-flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+        <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-muted-foreground">
           <Wrench aria-hidden className="size-3.5" />
           Bloque de técnica
         </span>
@@ -190,7 +190,7 @@ export function SwimTechniqueCard({ data }: { data: SwimTechniqueCardData }) {
       {/* La notación/estructura resultante (lo que se nada). */}
       {data.text ? (
         <div className="flex flex-col gap-1 border-t border-border/60 pt-2">
-          <span className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
+          <span className="text-[10px] font-medium text-muted-foreground">
             El bloque
           </span>
           <p className="whitespace-pre-wrap break-words font-mono text-[12px] leading-snug text-foreground">

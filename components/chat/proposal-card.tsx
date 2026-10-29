@@ -380,7 +380,7 @@ export function ProposalCard({
     >
       {/* Scheduled date band */}
       <div className="flex items-center justify-between gap-2">
-        <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+        <span className="text-[11px] font-medium text-muted-foreground">
           {formatScheduledDate(proposal.scheduled_date)}
         </span>
         {workout ? (
@@ -412,12 +412,12 @@ export function ProposalCard({
           <LevelBadge n={workout.level} size="sm" />
         ) : null}
         {workout?.objective ? (
-          <span className="ml-auto text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
+          <span className="ml-auto text-[10px] font-medium text-muted-foreground">
             {objectiveLabel(workout.objective)}
           </span>
         ) : isSession && session ? (
           <span
-            className="ml-auto inline-flex items-center gap-1 rounded-full bg-accent/10 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wider text-accent-foreground"
+            className="ml-auto inline-flex items-center gap-1 rounded-full bg-accent/10 px-2 py-0.5 text-[10px] font-medium text-accent-foreground"
             aria-label={`Sesión completa de ${session.total_duration_minutes} minutos`}
           >
             <Layers aria-hidden className="size-3" />
@@ -440,7 +440,7 @@ export function ProposalCard({
               <div className="mt-0.5 shrink-0">{segmentIcon(seg.kind)}</div>
               <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
+                  <span className="text-[10px] font-medium text-muted-foreground">
                     {segmentLabel(seg.kind)}
                   </span>
                   {seg.duration_minutes != null ? (

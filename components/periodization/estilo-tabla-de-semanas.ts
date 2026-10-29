@@ -12,7 +12,7 @@ import type { MicrocycleType } from "@/lib/planning/peak-weeks";
 
 /** La etiqueta de la fila, fija a la izquierda al desplazar. */
 export const ROW_LABEL_CLS =
-  "sticky left-0 z-20 whitespace-nowrap border-r border-border bg-background px-2 py-1 text-left text-xs font-medium uppercase tracking-wider text-foreground/70";
+  "sticky left-0 z-20 whitespace-nowrap border-r border-border bg-background px-2 py-1 text-left text-xs font-semibold text-foreground/70";
 export const CELL_CLS = "border-r border-b border-border px-1 py-0.5 align-middle";
 /** Vacío: casi invisible, un único glifo (P0.2). Nunca "—" en celdas de datos. */
 export const EMPTY_CELL_CLS = "text-muted-foreground";

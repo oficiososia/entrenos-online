@@ -134,7 +134,7 @@ function PartRow({
   return (
     <div className={`flex flex-col gap-1 rounded border px-2 py-1.5 ${border}`}>
       <div className="flex flex-wrap items-center gap-1.5">
-        <span className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
+        <span className="text-[10px] font-medium text-muted-foreground">
           {roleLabel(part.role)}
         </span>
         {zone ? <ZoneBadge code={zone} size="sm" /> : null}
@@ -168,7 +168,7 @@ export function SwimEditPartCard({ data }: { data: SwimEditPartCardData }) {
   if (data.status === "faltan_metros" || data.status === "parte_no_encontrada") {
     return (
       <div className="flex flex-col gap-2 rounded-lg border border-border border-l-[3px] border-l-discipline-natacion bg-card p-3 text-card-foreground">
-        <span className="inline-flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+        <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-muted-foreground">
           <Scissors aria-hidden className="size-3.5" />
           {ACTION_LABEL[data.action]}
         </span>
@@ -194,7 +194,7 @@ export function SwimEditPartCard({ data }: { data: SwimEditPartCardData }) {
     <div className="flex flex-col gap-2.5 rounded-lg border border-border border-l-[3px] border-l-discipline-natacion bg-card p-3 text-card-foreground">
       {/* Header */}
       <div className="flex items-center justify-between gap-2">
-        <span className="inline-flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+        <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-muted-foreground">
           <Scissors aria-hidden className="size-3.5" />
           {ACTION_LABEL[data.action]}
         </span>
@@ -208,7 +208,7 @@ export function SwimEditPartCard({ data }: { data: SwimEditPartCardData }) {
 
       {/* Diff: antes → después (o solo el "antes" si se quitó) */}
       <div className="flex flex-col gap-1.5">
-        <span className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
+        <span className="text-[10px] font-medium text-muted-foreground">
           {isRemove ? "Parte quitada" : "El cambio"}
         </span>
         {data.partBefore ? <PartRow part={data.partBefore} tone="before" /> : null}
@@ -245,7 +245,7 @@ export function SwimEditPartCard({ data }: { data: SwimEditPartCardData }) {
       {/* Partes INTACTAS: el sello de "deja lo demás" verificado (I1). */}
       {data.untouched.length > 0 ? (
         <div className="flex flex-col gap-1.5 border-t border-border/60 pt-2">
-          <span className="inline-flex items-center gap-1.5 text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
+          <span className="inline-flex items-center gap-1.5 text-[10px] font-medium text-muted-foreground">
             <Lock aria-hidden className="size-3" />
             Intacto · verbatim ({data.untouched.length})
           </span>
@@ -255,7 +255,7 @@ export function SwimEditPartCard({ data }: { data: SwimEditPartCardData }) {
               className="flex items-center gap-2 rounded border border-border/60 bg-muted/20 px-2 py-1"
             >
               <Lock aria-hidden className="size-3 shrink-0 text-muted-foreground" />
-              <span className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
+              <span className="text-[10px] font-medium text-muted-foreground">
                 {roleLabel(p.role)}
               </span>
               <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-foreground">
@@ -272,7 +272,7 @@ export function SwimEditPartCard({ data }: { data: SwimEditPartCardData }) {
       {/* Partes DESCOLGADAS: se avisa, no se toca — "quizá regenerar esta". */}
       {data.staleParts.length > 0 ? (
         <div className="flex flex-col gap-1.5 rounded border border-amber-500/40 bg-amber-500/10 px-2.5 py-2">
-          <span className="inline-flex items-center gap-1.5 text-[10px] font-medium uppercase tracking-wider text-amber-700 dark:text-amber-400">
+          <span className="inline-flex items-center gap-1.5 text-[10px] font-medium text-amber-700 dark:text-amber-400">
             <AlertTriangle aria-hidden className="size-3" />
             Quizá regenerar también ({data.staleParts.length}) — no las he tocado
           </span>
@@ -322,7 +322,7 @@ export function SwimEditPartCard({ data }: { data: SwimEditPartCardData }) {
                     {INVARIANT_LABEL[inv.id] ?? inv.id}
                   </span>
                   {inv.relaxed ? (
-                    <span className="ml-1 rounded bg-muted px-1 text-[9px] uppercase tracking-wider">
+                    <span className="ml-1 rounded bg-muted px-1 text-[9px]">
                       relajado
                     </span>
                   ) : null}{" "}

@@ -16,7 +16,7 @@ export function VerdictBadge({ verdict }: { verdict: Verdict }) {
   return (
     <Badge
       variant="outline"
-      className={"font-mono text-[10px] uppercase tracking-wide " + TONE[verdict.kind]}
+      className={"font-mono text-[10px] " + TONE[verdict.kind]}
       title={verdict.reasons.join(" ")}
     >
       {verdict.label}

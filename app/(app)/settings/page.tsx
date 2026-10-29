@@ -70,7 +70,7 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
       <Tabs defaultValue={defaultTab}>
         <TabsList
           variant="line"
-          className="h-11 w-full justify-start gap-6 overflow-x-auto border-b border-border"
+          className="w-full justify-start gap-6 overflow-x-auto border-b border-border"
         >
           <TabsTrigger value="profile" className={TAB_CLASS}>Perfil</TabsTrigger>
           <TabsTrigger value="preferences" className={TAB_CLASS}>Apariencia</TabsTrigger>
