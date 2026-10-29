@@ -301,7 +301,7 @@ export async function aplicarRevision(
       if (error) return { ok: false, error: "No he podido quitar una sesión." };
       await registrarCambioIndividual(supabase, delGrupo, "quitar");
       quitadas += 1;
-    } else if (res.accion === "reducir" && res.workoutId === s.workoutId) {
+    } else if (res.accion === "reducir" && res.workoutId === s.workoutId && (res.workoutId != null || (res.titulo ?? null) === (s.titulo ?? null))) {
       // Recortada por la carga de la etapa: la MISMA sesión (su texto, su marco), más corta.
       const { error } = await supabase
         .from("workout_assignments")
@@ -318,7 +318,8 @@ export async function aplicarRevision(
           workout_id: res.workoutId,
           planned_duration_s: res.duracionS,
           session_id: null,
-          custom_description: null,
+          // Su sesión de texto trasladada o recortada: el texto nuevo ES la sesión.
+          custom_description: res.workoutId == null ? res.titulo : null,
           planned_tss: null,
           override_warmup_session_id: null,
           override_cooldown_session_id: null,

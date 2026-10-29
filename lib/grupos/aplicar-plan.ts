@@ -38,7 +38,8 @@
  *   · el atleta tiene una LESIÓN que cambia esa sesión (`adaptarPorLesion`,
  *     lib/athletes/lesiones/adaptar.ts, con la etapa PREVISTA para esa fecha)
  *     → «por lesión»: lo del grupo y lo adaptado lado a lado, y él decide
- *     (Aceptar · Cambiar · Quitar · Como el grupo). Con plan de gestión viene
+ *     (Aceptar · Cambiar · Quitar · Como el grupo; un hueco de TEXTO, sus dos
+ *     opciones —en bici · recortada— sin ninguna por defecto). Con plan de gestión viene
  *     aceptada la propuesta; sin plan (o sin entreno suyo que proponer) es un
  *     conflicto que NO se escribe hasta que decida (decisión 2 de la gestión
  *     de lesiones, 22-oct-2026). Lo que se escribe queda como SU cambio
@@ -64,6 +65,7 @@ import type { CatalogBlockRow } from "@/lib/periodization/resolve-catalog-workou
 import { conCabecera } from "@/lib/periodization/disciplina-del-libre";
 import { shiftIso } from "@/lib/periodization/utils";
 import { mismoMarco, type MarcoEditado } from "@/lib/workouts/marco-editado";
+import type { RitmosDelAtleta } from "@/lib/workouts/trasladar-sesion";
 
 import type { TecnicaNatacion } from "@/lib/athletes/tecnica-natacion";
 
@@ -155,6 +157,8 @@ export interface GestionDeLesiones {
   lesiones: readonly AthleteInjuryRow[];
   /** `equipment_profile.pool_days`; null = todos. */
   diasDePiscina: readonly number[] | null;
+  /** Sus ritmos por zona (de sus zonas): pasan los metros a tiempo al trasladar un hueco de texto. */
+  ritmos?: RitmosDelAtleta;
 }
 
 /** Lo que se escribe de una sesión «por lesión». */
@@ -853,6 +857,7 @@ function ajusteDeLesion(
       nombresDeFamilias: e.nombresDeFamilias,
     }),
     hoy: e.hoy,
+    ritmos: atleta.gestion?.ritmos,
   });
   return r.accion === "mantener" ? null : r;
 }

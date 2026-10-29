@@ -21,6 +21,8 @@
  */
 
 import { leerLesionesConEtapas, isMissingRelationError } from "@/lib/athletes/injuries-queries";
+import { zonasDelAtletaCon } from "@/lib/athletes/zones-queries";
+import { ritmosDeSusZonas } from "@/lib/workouts/trasladar-sesion";
 import { parseEquipmentProfile, type AthleteInjuryRow } from "@/lib/athletes/injuries";
 import type { DecisionPorLesion, EntradaDeLesion, FaseDeLaSemana, RegistroDeAjuste } from "@/lib/athletes/lesiones/por-lesion";
 import { cargarTraducciones, nivelesDeAtletas } from "@/lib/grupos/plan-del-grupo-queries";
@@ -81,7 +83,7 @@ export async function entradaDeLesionDelAtleta(
   const les = await lesionesDelAtleta(supabase, a.athleteId);
   if (!les.ok) return les;
   if (les.lesiones.length === 0) return { ok: true, entrada: null };
-  const [t, fases, nombres, piscina] = await Promise.all([
+  const [t, fases, nombres, piscina, ritmos] = await Promise.all([
     cargarTraducciones(supabase),
     fasesDelPlan(supabase, a.planId, a.semanas),
     nombresDeLasEscaleras(supabase, les.lesiones),
@@ -93,6 +95,8 @@ export async function entradaDeLesionDelAtleta(
           .eq("id", a.athleteId)
           .maybeSingle()
           .then((r: { data: { equipment_profile?: unknown } | null }) => parseEquipmentProfile(r.data?.equipment_profile).pool_days ?? null),
+    // Sus ritmos (de sus zonas): su sesión de texto trasladada pasa los metros a tiempo a SU ritmo.
+    zonasDelAtletaCon(supabase, a.athleteId).then(ritmosDeSusZonas),
   ]);
   const niveles = a.niveles ?? (await nivelesDeAtletas(supabase, [a.athleteId], t)).get(a.athleteId) ?? {};
   const index = typeof a.index === "function" ? await a.index() : a.index;
@@ -111,6 +115,7 @@ export async function entradaDeLesionDelAtleta(
         nombresDeFamilias: nombres,
       },
       hoy: a.hoy,
+      ritmos,
       ...(a.decisiones ? { decisiones: a.decisiones } : {}),
     },
   };

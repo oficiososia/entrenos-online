@@ -11,9 +11,26 @@
  * mismo `porque`.
  *
  * ── LAS REGLAS ──────────────────────────────────────────────────────────────
- *  · Nunca inventa: la sustitución es un entreno de SU biblioteca a su nivel
- *    (`CatalogoParaSustituir.elegir`); si no lo hay, `sin_propuesta` con la
- *    intención en texto («Bici · series Z4 · 60′»).
+ *  · SU SESIÓN DE TEXTO NO SE TIRA (su decisión del 29-oct-2026, «que elija yo
+ *    cada vez»): una sesión escrita a mano (sin `workoutId`: un Libre o un
+ *    hueco de texto del grupo) que la matriz cambia sale `elegir`, con DOS
+ *    opciones y ninguna por defecto (`lib/workouts/trasladar-sesion.ts`):
+ *      1. `trasladar` — su misma sesión en la disciplina destino de su celda
+ *         (la primera opción que la pasa a otra): lo que va en tiempo, igual;
+ *         los metros, a segundos con SU ritmo en esa zona (`EntradaAdaptar.
+ *         ritmos`; sin dato, el de partida); cada zona se mantiene salvo el
+ *         tope del destino.
+ *      2. `recortar` — en su disciplina, con el tope de zona y el factor de
+ *         volumen de su etapa: lo del medio que pasa del tope se quita; el
+ *         calentamiento y la vuelta a la calma se quedan.
+ *    La que no cabe (la etapa excluye su disciplina, otra lesión excluye el
+ *    destino, ya hay otra dura ese día, sin piscina, su celda no la pasa a
+ *    otra disciplina, o no se lee entera) no sale y se dice por qué
+ *    (`noCaben`). Si no cabe ninguna, `sin_propuesta`.
+ *  · Nunca inventa: para un entreno de SU biblioteca, la sustitución es otro
+ *    entreno de su biblioteca a su nivel (`CatalogoParaSustituir.elegir`); si
+ *    no lo hay, `sin_propuesta` con la intención en texto («Bici · series Z4 ·
+ *    60′»).
  *  · Varias lesiones se componen con `parseRestrictions` (gana la más
  *    restrictiva) EN LA FECHA DE LA SESIÓN: la etapa prevista para esa fecha.
  *  · Una sustitución no rompe otra lesión (disciplina excluida o por encima de
@@ -58,6 +75,8 @@ import {
 } from "@/lib/athletes/lesiones/matriz";
 import { zonaDeLaSesion } from "@/lib/athletes/lesiones/tipo-de-sesion";
 import type { TipoDeSesion } from "@/lib/periodization/mini-semana";
+import { conCabecera } from "@/lib/periodization/disciplina-del-libre";
+import { recortarSesion, trasladarSesion, type RitmosDelAtleta } from "@/lib/workouts/trasladar-sesion";
 import { zoneNumber } from "@/lib/zones";
 
 /* -------------------------------------------------------------------------- */
@@ -144,8 +163,25 @@ interface Comun {
 }
 
 export type Alternativa =
-  | { id: string; accion: "sustituir"; por: SesionSustituta; texto: string }
+  | {
+      id: string;
+      accion: "sustituir";
+      por: SesionSustituta;
+      texto: string;
+      /** Cómo se registra al escribirla (la carrera recortada es «reducir»). Ausente = sustituir. */
+      escribeComo?: "reducir";
+    }
   | { id: string; accion: "quitar"; texto: string };
+
+/** Las dos opciones de su sesión de texto. */
+export type OpcionDeSuTexto = "trasladar" | "recortar";
+
+/** Una opción de su sesión de texto que no cabe, con su porqué. */
+export interface NoCabe {
+  id: OpcionDeSuTexto;
+  texto: string;
+  porque: string;
+}
 
 export type AjustePorLesion =
   | { accion: "mantener" }
@@ -153,7 +189,9 @@ export type AjustePorLesion =
   | (Comun & { accion: "reducir"; por: SesionSustituta; opcion: string })
   | (Comun & { accion: "vuelta"; por: SesionSustituta; peldano: { numero: number; total: number } })
   | (Comun & { accion: "quitar"; opcion: string })
-  | (Comun & { accion: "sin_propuesta"; intencion: string });
+  | (Comun & { accion: "sin_propuesta"; intencion: string; noCaben?: NoCabe[] })
+  /** Su sesión de texto: las opciones que caben van en `alternativas`; él elige (ninguna por defecto). */
+  | (Comun & { accion: "elegir"; noCaben: NoCabe[] });
 
 export interface EntradaAdaptar {
   sesion: SesionPropuesta;
@@ -163,6 +201,8 @@ export interface EntradaAdaptar {
   catalogo: CatalogoParaSustituir;
   /** Hoy, `YYYY-MM-DD` (para la etapa prevista: nunca se pasa sola). */
   hoy: string;
+  /** Sus ritmos por zona (carrera, natación): pasan sus metros a tiempo al trasladar. Ausente = el de partida. */
+  ritmos?: RitmosDelAtleta;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -352,6 +392,33 @@ export function adaptarPorLesion(e: EntradaAdaptar): AjustePorLesion {
   if (!celda) return { accion: "mantener" };
 
   const tope = regla.tipo === "tope_zona" ? regla.tope : null;
+
+  // Su sesión de texto: su misma sesión en el destino, o recortada. Él elige.
+  if (esSesionDeTexto(s)) {
+    const { alternativas, noCaben } = opcionesDeSuTexto(s, c, contexto, celda.opciones, e.ritmos);
+    const comunTexto = { lesion, sinPlan, procedencia: celda.procedencia, fuente: celda.fuente, avisos: avisosDeLaMatriz(s, lesiones, cuando) };
+    const quitar: Alternativa = { id: "quitar", accion: "quitar", texto: "se quita" };
+    const noCabenTexto = noCaben.map((x) => `${x.texto}: ${x.porque}`).join(" · ");
+    if (alternativas.length === 0) {
+      return {
+        ...comunTexto,
+        accion: "sin_propuesta",
+        intencion: "ni en otra disciplina ni recortada",
+        noCaben,
+        porque: `${prefijo} · ${nombreDeLaSesion(s)}${leida} → ${noCabenTexto} (${marco})`,
+        alternativas: [quitar],
+      };
+    }
+    const queSale = alternativas.map((x) => x.texto).join(" o ");
+    return {
+      ...comunTexto,
+      accion: "elegir",
+      noCaben,
+      porque: `${prefijo} · ${nombreDeLaSesion(s)}${leida} → ${queSale}${noCaben.length > 0 ? ` (${noCabenTexto})` : ""} (${marco})`,
+      alternativas: [...alternativas, quitar],
+    };
+  }
+
   let opciones = [...celda.opciones];
   // Sus excepciones en esta etapa mandan sobre la opción por defecto.
   const excepcion = leerPolitica(etapa.politica).excepciones.find(
@@ -590,6 +657,105 @@ function resolverOpcion(
     nota,
     por: { disciplina: destino, zona: zonaFinal, tipo, duracionS, workoutId: elegido.workoutId, titulo: elegido.titulo },
   };
+}
+
+/* -------------------------------------------------------------------------- */
+/* Su sesión de texto: trasladar o recortar                                    */
+/* -------------------------------------------------------------------------- */
+
+type DeResistencia = "natacion" | "ciclismo" | "carrera";
+
+const DE_RESISTENCIA: readonly string[] = ["natacion", "ciclismo", "carrera"];
+
+/** Una sesión escrita a mano (Libre, hueco de texto): la que no se tira (cabecera). */
+export function esSesionDeTexto(s: Pick<SesionPropuesta, "workoutId" | "titulo" | "disciplina">): boolean {
+  return s.workoutId == null && !!s.titulo?.trim() && DE_RESISTENCIA.includes(s.disciplina);
+}
+
+/**
+ * Las dos opciones de su sesión de texto, con las que no caben y su porqué.
+ * El destino del traslado es el de la primera opción de su celda que la pasa a
+ * otra disciplina (sin ella, su regla no la traslada: la larga de bici no va a
+ * carrera, R11). Las mismas guardas que una sustitución: no rompe otra lesión,
+ * no dos duras el mismo día, no nado sin piscina.
+ */
+function opcionesDeSuTexto(
+  s: SesionPropuesta,
+  c: EngineConstraints,
+  ctx: ContextoDeLaSesion,
+  opcionesDeLaCelda: readonly OpcionDeCelda[],
+  ritmos: RitmosDelAtleta | undefined,
+): { alternativas: Alternativa[]; noCaben: NoCabe[] } {
+  const alternativas: Alternativa[] = [];
+  const noCaben: NoCabe[] = [];
+  const desde = s.disciplina as DeResistencia;
+  const texto = s.titulo!;
+  const yaHayDura = ctx.mismoDia.some((x) => (zonaNum(x.zona) ?? 0) >= 3);
+  const esDura = (zona: string | null) => (zonaNum(zona) ?? 0) >= 3;
+  const ritmo = desde === "carrera" || desde === "natacion" ? (ritmos?.[desde] ?? null) : null;
+
+  // 1 · Su misma sesión en la disciplina destino de su celda.
+  const destino = opcionesDeLaCelda.find((o) => o.accion === "sustituir" && o.a && o.a !== desde)?.a ?? null;
+  const textoTraslado = destino ? `tu sesión en ${DISC_LABEL[destino]}` : "tu sesión en otra disciplina";
+  const noCabeTraslado = (porque: string) => noCaben.push({ id: "trasladar", texto: textoTraslado, porque });
+  if (!destino) noCabeTraslado("su regla no la pasa a otra disciplina");
+  else if (c.excludedDisciplines.has(destino)) noCabeTraslado(`sin ${DISC_LABEL[destino]}`);
+  else if (destino === "natacion" && ctx.diasDePiscina && !ctx.diasDePiscina.includes(diaIso(s.fecha))) noCabeTraslado("ese día no tiene piscina");
+  else {
+    const topeDestino = c.zoneCapByDiscipline.get(destino) ?? null;
+    const t = trasladarSesion(texto, { desde, a: destino, ritmo, topeEnDestino: topeDestino });
+    if (!t) noCabeTraslado("no la leo entera para pasarla");
+    else if (esDura(t.zona) && yaHayDura) noCabeTraslado("ese día ya hay otra sesión dura");
+    else {
+      const notas = [
+        t.alTope && topeDestino ? `al tope de ${topeDestino} en ${DISC_LABEL[destino]}` : null,
+        t.ritmo === "suyo" ? "los metros a su ritmo" : t.ritmo === "por_defecto" ? "los metros a un ritmo de partida (sin sus zonas)" : null,
+      ].filter((x): x is string => !!x);
+      alternativas.push({
+        id: "trasladar",
+        accion: "sustituir",
+        texto: [textoTraslado, ...notas].join(" · "),
+        por: {
+          disciplina: destino,
+          zona: t.zona,
+          tipo: esDura(t.zona) ? "series" : s.tipo === "larga" ? "larga" : s.tipo === "tecnica" ? "tecnica" : "suave",
+          duracionS: t.duracionS,
+          workoutId: null,
+          titulo: t.texto,
+        },
+      });
+    }
+  }
+
+  // 2 · La misma disciplina, recortada con el tope y la carga de su etapa.
+  const textoRecorte = `tu ${DISC_LABEL[desde] ?? desde} recortada`;
+  const noCabeRecorte = (porque: string) => noCaben.push({ id: "recortar", texto: textoRecorte, porque });
+  const tope = c.zoneCapByDiscipline.get(desde) ?? null;
+  const factor = c.volumeFactorByDiscipline.get(desde)?.factor ?? 1;
+  if (c.excludedDisciplines.has(desde)) noCabeRecorte(`la etapa no permite ${DISC_LABEL[desde]}`);
+  else if (!tope && factor >= 1) noCabeRecorte("su etapa no la limita");
+  else {
+    const r = recortarSesion(texto, { disciplina: desde, tope, factor, duracionS: s.duracionS, ritmo });
+    if (!r) noCabeRecorte(tope ? `no queda nada por debajo de ${tope}` : "no la leo entera para recortarla");
+    else if (esDura(r.zona) && yaHayDura) noCabeRecorte("ese día ya hay otra sesión dura");
+    else {
+      const topeS = c.durationCapS.get(desde);
+      const duracionS = r.duracionS != null && topeS != null ? Math.min(r.duracionS, topeS) : (r.duracionS ?? topeS ?? null);
+      const notas = [
+        r.quitados.length > 0 && tope ? `sin lo que pasa de ${tope}` : null,
+        r.enProporcion ? `al ${Math.round(factor * 100)} %` : null,
+      ].filter((x): x is string => !!x);
+      alternativas.push({
+        id: "recortar",
+        accion: "sustituir",
+        escribeComo: "reducir",
+        texto: [textoRecorte, ...notas].join(" · "),
+        // Con la cabecera de su deporte (el deporte lo da la sesión: no se adivina).
+        por: { disciplina: desde, zona: r.zona, tipo: esDura(r.zona) ? "series" : s.tipo === "series" ? "suave" : s.tipo, duracionS, workoutId: null, titulo: conCabecera(r.texto, desde) },
+      });
+    }
+  }
+  return { alternativas, noCaben };
 }
 
 /* -------------------------------------------------------------------------- */

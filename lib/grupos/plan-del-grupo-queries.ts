@@ -31,6 +31,8 @@ import type { FaseDeLaSemana } from "@/lib/athletes/lesiones/por-lesion";
 import { fasesDelPlan, nombresDeLasEscaleras } from "@/lib/athletes/lesiones/lesiones-para-adaptar-queries";
 import type { AtletaParaAplicar, FilaDelAtleta, OverrideDelAtleta, SemanaDelGrupo } from "./aplicar-plan";
 import { leerLesionesConEtapas } from "@/lib/athletes/injuries-queries";
+import { zonasDelAtletaCon } from "@/lib/athletes/zones-queries";
+import { ritmosDeSusZonas, type RitmosDelAtleta } from "@/lib/workouts/trasladar-sesion";
 import { parseEquipmentProfile, type AthleteInjuryRow } from "@/lib/athletes/injuries";
 import { estadoFrenteAlGrupo, fraseDeCambio, hayDiferencia, type FotoDeEntreno, type TipoDeCambio } from "./cambios-del-atleta";
 import { esDescarga, tiposDeLasSemanasGuardadas, tiposDeSemana } from "./estructura-del-plan";
@@ -1054,12 +1056,16 @@ export async function cargarParaAplicar(
     if (l.error && !l.noDesplegada) return { ok: false, error: "No he podido leer las lesiones de los atletas." };
     for (const r of l.rows) lesionesPorAtleta.set(r.athlete_id, [...(lesionesPorAtleta.get(r.athlete_id) ?? []), r]);
   }
-  const [fases, nombresDeFamilias, tecnicas, textosDeNatacion] = await Promise.all([
+  const [fases, nombresDeFamilias, tecnicas, textosDeNatacion, ritmosPorAtleta] = await Promise.all([
     lesionesPorAtleta.size > 0 ? fasesDelPlan(supabase, planId, est.semanas) : Promise.resolve(new Map<string, FaseDeLaSemana>()),
     nombresDeLasEscaleras(supabase, [...lesionesPorAtleta.values()].flat()),
     // Su técnica y la del grupo (con la de cada mesociclo): sus ejercicios en los nados del grupo (`tecnica-por-atleta.ts`).
     leerTecnicasDelGrupo(supabase, { grupoId: g.id, athleteIds: ids, planId }),
     textosDeLosNados(supabase, huecos, index, t),
+    // Sus ritmos (de sus zonas), solo los lesionados: su hueco de texto trasladado pasa los metros a tiempo a SU ritmo.
+    Promise.all(
+      [...lesionesPorAtleta.keys()].map(async (id) => [id, ritmosDeSusZonas(await zonasDelAtletaCon(supabase, id))] as const),
+    ).then((xs) => new Map<string, RitmosDelAtleta>(xs)),
   ]);
 
   const atletas: AtletaCargado[] = [];
@@ -1191,6 +1197,7 @@ export async function cargarParaAplicar(
             gestion: {
               lesiones: lesionesPorAtleta.get(m.athlete_id)!,
               diasDePiscina: parseEquipmentProfile(a?.equipment_profile).pool_days ?? null,
+              ritmos: ritmosPorAtleta.get(m.athlete_id),
             },
           }
         : {}),

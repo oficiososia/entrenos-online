@@ -139,3 +139,18 @@ describe("resultadoPorLesion · decisionDesdeFuera · registro", () => {
     expect(lunesDe("2026-10-26")).toBe("2026-10-26");
   });
 });
+
+describe("su sesión de texto (elegir)", () => {
+  const texto = "Carrera\n12' Z1\n2x(3x100Z8 r=2')R=5'Z1\n10' suaves";
+  it("no hay ninguna por defecto, ni con plan de gestión; lo elegido es lo que se escribe", () => {
+    const base = { clave: "k", fecha: "2026-10-28", disciplina: "carrera", zona: null, tipo: "series" as const, duracionS: 3000, workoutId: null, titulo: texto, peldano: null };
+    const l = adaptarLasSesiones(entrada({ sesiones: [base] })).get("k")!;
+    expect(l.ajuste.accion).toBe("elegir");
+    expect(l.decision).toBeNull();
+    expect(l.resultado).toBeNull();
+    expect(resultadoPorLesion({ tipo: "aceptar" }, l.ajuste, l.original)).toBeNull();
+    const r = resultadoPorLesion({ tipo: "alternativa", id: "trasladar" }, l.ajuste, l.original);
+    expect(r).toMatchObject({ tipo: "poner", accion: "sustituir", workoutId: null, disciplina: "ciclismo" });
+    expect(r && r.tipo === "poner" && r.titulo?.startsWith("Ciclismo\n12' Z1\n2x(3x")).toBe(true);
+  });
+});

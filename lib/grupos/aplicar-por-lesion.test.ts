@@ -364,3 +364,41 @@ describe("«Aplicar» con un lesionado en el grupo", () => {
     expect(otra.acciones.find((x) => x.huecoId === s.carrera)?.tipo).toBe("respetado");
   });
 });
+
+describe("«Aplicar» un hueco de TEXTO a un lesionado (29-oct: que elija él)", () => {
+  const TEXTO = "Carrera\n12' Z1\n4x30\" Progresivos\n2x(3x100Z8 r=2')R=5'Z1\n2x2'Z6/2' suaves\n10' suaves";
+
+  async function sembrarTexto(db: PGlite): Promise<string> {
+    const r = await db.query<{ id: string }>(
+      `insert into public.group_plan_slots (periodization_id, microcycle_id, day_of_week, discipline, titulo, revision)
+         values ($1, $2, 3, 'carrera', $3, 1) returning id`,
+      [PLAN, SEM, TEXTO],
+    );
+    return r.rows[0]!.id;
+  }
+
+  it("ni con plan de gestión hay una por defecto: no se escribe hasta que elija", async () => {
+    const db = await bd();
+    const slot = await sembrarTexto(db);
+    const plan = await aplicarA(db, ANA, "Ana");
+    const a = plan.acciones.find((x) => x.huecoId === slot)!;
+    expect(a.tipo).toBe("por_lesion");
+    if (a.tipo !== "por_lesion") throw new Error();
+    expect(a.ajuste.accion).toBe("elegir");
+    // Sin carrera en su etapa: solo su sesión en bici (la recortada no cabe).
+    expect(a.ajuste.alternativas.map((x) => x.id)).toEqual(["trasladar", "quitar"]);
+    expect(a.decision).toBeNull();
+    expect(a.escritura).toBeNull();
+    expect(await filasDe(db, ANA)).toHaveLength(0);
+  });
+
+  it("lo que elige es lo que se escribe: su sesión en bici, como texto con su cabecera", async () => {
+    const db = await bd();
+    const slot = await sembrarTexto(db);
+    await aplicarA(db, ANA, "Ana", new Map([[`${ANA}:${slot}`, { tipo: "alternativa", id: "trasladar" }]]));
+    const filas = await filasDe(db, ANA);
+    expect(filas).toHaveLength(1);
+    expect(filas[0]!.workout_id).toBeNull();
+    expect(String(filas[0]!.custom_description)).toMatch(/^Ciclismo\n12' Z1\n4x30" Progresivos\n2x\(3x\d+"Z8 r=2'\)R=5'Z1\n2x2'Z6\/2' suaves\n10' suaves$/);
+  });
+});

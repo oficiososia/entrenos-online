@@ -289,3 +289,61 @@ describe("la etapa de vuelta con su escalera (§3.4, §5.6)", () => {
     if (r.accion !== "mantener") expect(r.porque).toMatch(/ya lleva 2 de vuelta esta semana/);
   });
 });
+
+describe("su sesión de texto: en bici o recortada, y elige él (29-oct)", () => {
+  /** El hueco de texto del grupo del 28-oct (Alejandro, tobillo izquierdo). */
+  const SU_SESION = "Carrera\n12' Z1\n4x30\" Progresivos\n2x(3x100Z8 r=2')R=5'Z1\n2x2'Z6/2' suaves\n10' suaves";
+  const deTexto = (over: Partial<SesionPropuesta> = {}) =>
+    sesion({ workoutId: null, titulo: SU_SESION, zona: null, tipo: "series", tipoDeducido: true, duracionS: 3690, ...over });
+  const ritmos = { carrera: (z: string | null) => (z === "Z8" ? 150 : z === "Z1" ? 304 : null) };
+  const conTexto = (s: SesionPropuesta, l: AthleteInjuryRow[], c = ctx({ fase: "base" })) =>
+    adaptarPorLesion({ sesion: s, lesiones: l, contexto: c, catalogo: catalogo(), hoy: HOY, ritmos });
+
+  it("el caso exacto: las dos opciones, ninguna de la biblioteca", () => {
+    const r = conTexto(deTexto(), [lesion(["tope_zona:carrera:Z2"], { objetivo: null })]);
+    expect(r.accion).toBe("elegir");
+    if (r.accion !== "elegir") return;
+    const [bici, recortada, quitar] = r.alternativas;
+    expect(bici).toMatchObject({ id: "trasladar", accion: "sustituir", por: { disciplina: "ciclismo", workoutId: null, zona: "Z8" } });
+    expect(bici!.accion === "sustituir" && bici!.por.titulo).toBe(
+      "Ciclismo\n12' Z1\n4x30\" Progresivos\n2x(3x15\"Z8 r=2')R=5'Z1\n2x2'Z6/2' suaves\n10' suaves",
+    );
+    expect(recortada).toMatchObject({ id: "recortar", escribeComo: "reducir", por: { disciplina: "carrera", workoutId: null, titulo: "Carrera\n12' Z1\n4x30\" Progresivos\n10' suaves", duracionS: 1440 } });
+    expect(quitar).toMatchObject({ id: "quitar", accion: "quitar" });
+    expect(r.noCaben).toEqual([]);
+    expect(r.porque).toMatch(/→ tu sesión en bici · los metros a su ritmo o tu carrera recortada · sin lo que pasa de Z2/);
+  });
+
+  it("sin carrera en la etapa: solo en bici, con el porqué de la otra", () => {
+    const r = conTexto(deTexto(), [lesion(["sin:carrera"])]);
+    expect(r.accion).toBe("elegir");
+    if (r.accion !== "elegir") return;
+    expect(r.alternativas.map((x) => x.id)).toEqual(["trasladar", "quitar"]);
+    expect(r.noCaben).toEqual([{ id: "recortar", texto: "tu carrera recortada", porque: "la etapa no permite carrera" }]);
+  });
+
+  it("otra lesión sin bici: solo la carrera recortada", () => {
+    const r = conTexto(deTexto(), [lesion(["tope_zona:carrera:Z2", "sin:ciclismo"])]);
+    expect(r.accion).toBe("elegir");
+    if (r.accion !== "elegir") return;
+    expect(r.alternativas.map((x) => x.id)).toEqual(["recortar", "quitar"]);
+    expect(r.noCaben[0]).toMatchObject({ id: "trasladar", porque: "sin bici" });
+  });
+
+  it("dos duras el mismo día: la de bici no cabe", () => {
+    const r = conTexto(deTexto(), [lesion(["tope_zona:carrera:Z2"])], ctx({ fase: "base", mismoDia: [{ disciplina: "natacion", zona: "Z4" }] }));
+    expect(r.accion === "elegir" && r.alternativas.map((x) => x.id)).toEqual(["recortar", "quitar"]);
+    expect(r.accion === "elegir" && r.noCaben[0]!.porque).toBe("ese día ya hay otra sesión dura");
+  });
+
+  it("si no cabe ninguna, sin propuesta (nunca la biblioteca)", () => {
+    const r = conTexto(deTexto(), [lesion(["sin:carrera", "sin:ciclismo"])]);
+    expect(r.accion).toBe("sin_propuesta");
+    if (r.accion === "sin_propuesta") expect(r.noCaben?.map((x) => x.id)).toEqual(["trasladar", "recortar"]);
+  });
+
+  it("un entreno de su biblioteca sigue eligiendo de la biblioteca", () => {
+    const r = conTexto(sesion(), [lesion(["sin:carrera"])]);
+    expect(r).toMatchObject({ accion: "sustituir", por: { disciplina: "ciclismo", workoutId: 204 } });
+  });
+});

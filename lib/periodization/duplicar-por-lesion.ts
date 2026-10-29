@@ -80,7 +80,7 @@ export function filasConLesion(
     if (!r || r.tipo === "quitar") return [];
     if (r.accion === "sin_adaptar") return [a];
     // Recortada (la carga de la etapa): la MISMA sesión, con su texto y su marco, más corta.
-    if (r.accion === "reducir" && r.workoutId === a.workout_id) {
+    if (r.accion === "reducir" && r.workoutId === a.workout_id && (r.workoutId != null || (r.titulo ?? null) === (a.custom_description ?? null))) {
       return [{ ...a, planned_duration_s: r.duracionS, planned_distance_m: null, planned_tss: null }];
     }
     return [
@@ -88,7 +88,8 @@ export function filasConLesion(
         ...a,
         workout_id: r.workoutId,
         session_id: null,
-        custom_description: null,
+        // Su sesión de texto trasladada o recortada: el texto nuevo ES la sesión.
+        custom_description: r.workoutId == null ? r.titulo : null,
         override_warmup_session_id: null,
         override_cooldown_session_id: null,
         planned_duration_s: r.duracionS,

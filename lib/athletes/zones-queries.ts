@@ -4,8 +4,9 @@
  * es la cascada ÚNICA —la misma, copiada literal, que usa la app del atleta—.
  *
  * Lo llaman `app/(app)/periodization/[id]/page.tsx`,
- * `components/periodization/add-assignment-sheet.tsx` y
- * `lib/athletes/zone-lookup.ts`.
+ * `components/periodization/add-assignment-sheet.tsx`,
+ * `lib/athletes/zone-lookup.ts` y (con su cliente, `zonasDelAtletaCon`)
+ * `lib/grupos/plan-del-grupo-queries.ts`.
  */
 import "server-only";
 
@@ -31,8 +32,16 @@ export type { AthleteDisciplineZones } from "@/lib/athletes/zones-cascade";
 export async function getAthleteZones(
   athleteId: string,
 ): Promise<AthleteDisciplineZones[]> {
-  const supabase = await createClient();
+  return zonasDelAtletaCon(await createClient(), athleteId);
+}
 
+/**
+ * Lo mismo con el cliente que da quien llama (la vista previa de «Aplicar»
+ * lee los ritmos de un atleta lesionado para trasladar sus metros a tiempo:
+ * `lib/grupos/plan-del-grupo-queries.ts`).
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export async function zonasDelAtletaCon(supabase: any, athleteId: string): Promise<AthleteDisciplineZones[]> {
   const [thresholds, levels, levelThresholds, defs, overrides, physiology, atleta] =
     await Promise.all([
       supabase

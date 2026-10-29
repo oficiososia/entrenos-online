@@ -13,6 +13,8 @@
  *    suyo que proponer), es un conflicto que NO se escribe hasta que decida.
  *  · Sus salidas son siempre las mismas: Aceptar · Cambiar (otra opción de su
  *    celda) · Quitar · Sin adaptar («Como el grupo» en el plan del grupo).
+ *    Su sesión de texto (`elegir`): sus dos opciones (en otra disciplina ·
+ *    recortada) en vez de Aceptar y Cambiar, y ninguna por defecto.
  *  · La lesión se encaja DESPUÉS de elegir el peldaño (el criterio único de
  *    `lib/periodization/siguiente-peldano.ts`): la sesión que llega aquí ya es
  *    la que pondría el camino, con su peldaño; aquí no se elige ninguno.
@@ -35,6 +37,7 @@ import { catalogoDelIndice, type EntradaDelCatalogo } from "@/lib/athletes/lesio
 import { deducirTipoDeSesion } from "@/lib/athletes/lesiones/tipo-de-sesion";
 import type { TipoDeSesion } from "@/lib/periodization/mini-semana";
 import { shiftIso } from "@/lib/periodization/utils";
+import type { RitmosDelAtleta } from "@/lib/workouts/trasladar-sesion";
 
 /* -------------------------------------------------------------------------- */
 /* Vocabulario                                                                 */
@@ -99,9 +102,13 @@ export type ResultadoPorLesion =
 /* Decidir                                                                     */
 /* -------------------------------------------------------------------------- */
 
-/** Con plan de gestión y algo que proponer, viene aceptada; si no, por decidir (decisión 2). */
+/**
+ * Con plan de gestión y algo que proponer, viene aceptada; si no, por decidir
+ * (decisión 2). Su sesión de texto (`elegir`) nunca trae una por defecto: la
+ * elige él cada vez (29-oct-2026).
+ */
 export function decisionPorDefecto(ajuste: AjusteQueCambia): DecisionPorLesion | null {
-  return !ajuste.sinPlan && ajuste.accion !== "sin_propuesta" ? { tipo: "aceptar" } : null;
+  return !ajuste.sinPlan && ajuste.accion !== "sin_propuesta" && ajuste.accion !== "elegir" ? { tipo: "aceptar" } : null;
 }
 
 /** Lo que se escribe con esa decisión. PURA. */
@@ -117,10 +124,20 @@ export function resultadoPorLesion(
     const alt = ajuste.alternativas.find((x) => x.id === decision.id);
     if (!alt) return null;
     if (alt.accion === "quitar") return { tipo: "quitar", accion: "quitar" };
-    return { tipo: "poner", accion: "sustituir", workoutId: alt.por.workoutId, titulo: null, duracionS: alt.por.duracionS, disciplina: alt.por.disciplina, zona: alt.por.zona };
+    return {
+      tipo: "poner",
+      accion: alt.escribeComo ?? "sustituir",
+      workoutId: alt.por.workoutId,
+      // Su sesión de texto trasladada o recortada: el texto ES la sesión.
+      titulo: alt.por.workoutId == null ? alt.por.titulo : null,
+      duracionS: alt.por.duracionS,
+      disciplina: alt.por.disciplina,
+      zona: alt.por.zona,
+    };
   }
   if (ajuste.accion === "quitar") return { tipo: "quitar", accion: "quitar" };
-  if (ajuste.accion === "sin_propuesta") return null;
+  // Sin propuesta, o su sesión de texto sin elegir: «aceptar» no dice cuál.
+  if (ajuste.accion === "sin_propuesta" || ajuste.accion === "elegir") return null;
   return {
     tipo: "poner",
     accion: ajuste.accion,
@@ -185,6 +202,8 @@ export interface EntradaDeAdaptarSesiones {
   hoy: string;
   /** Lo que él decidió en esta vista previa, por clave. */
   decisiones?: ReadonlyMap<string, DecisionPorLesion>;
+  /** Sus ritmos por zona: pasan sus metros a tiempo al trasladar su sesión de texto. */
+  ritmos?: RitmosDelAtleta;
 }
 
 /** Lo que un camino necesita para adaptar por lesión, sin sus sesiones (lo arma `entradaDeLesionDelAtleta`). */
@@ -256,6 +275,7 @@ export function adaptarLasSesiones(e: EntradaDeAdaptarSesiones): Map<string, Lin
       },
       catalogo: catalogoPara(e.catalogo, s.peldano),
       hoy: e.hoy,
+      ritmos: e.ritmos,
     });
     if (r.accion === "mantener") continue;
     const original: SesionOriginal = { workoutId: s.workoutId, titulo: s.titulo, duracionS: s.duracionS, disciplina: s.disciplina, zona: s.zona };
@@ -298,8 +318,10 @@ export interface VistaPorLesion {
   sinPlan: boolean;
   procedencia: "RESPALDO" | "DOCTRINA";
   avisos: string[];
-  /** «Cambiar»: las otras opciones de su celda, ya con su entreno. */
+  /** «Cambiar»: las otras opciones de su celda, ya con su entreno. En `elegir`, las de su sesión de texto (`titulo` = el texto). */
   alternativas: Array<{ id: string; texto: string; titulo: string | null }>;
+  /** `elegir` (o sin propuesta por eso): la opción de su sesión de texto que no cabe, con su porqué. */
+  noCaben?: Array<{ id: string; texto: string; porque: string }>;
   /** La que rige (la suya o, con plan de gestión, «aceptar»). null = por decidir: no se escribe. */
   decision: DecisionPorLesion | null;
   elegida: boolean;
@@ -316,7 +338,7 @@ export function idsDeEntrenosPorLesion(lineas: Iterable<LineaPorLesion>): number
   for (const l of lineas) {
     if (l.original.workoutId != null) ids.add(l.original.workoutId);
     const a = l.ajuste;
-    if (a.accion !== "quitar" && a.accion !== "sin_propuesta" && a.por.workoutId != null) ids.add(a.por.workoutId);
+    if ("por" in a && a.por.workoutId != null) ids.add(a.por.workoutId);
     for (const x of a.alternativas) if (x.accion === "sustituir" && x.por.workoutId != null) ids.add(x.por.workoutId);
   }
   return [...ids];
@@ -331,7 +353,13 @@ export function vistaPorLesion(
   nombre: NombreDeEntreno,
 ): VistaPorLesion {
   const propuesta =
-    ajuste.accion === "quitar" ? "Se quita" : ajuste.accion === "sin_propuesta" ? ajuste.intencion : (nombre(ajuste.por.workoutId, ajuste.por.workoutId == null ? ajuste.por.titulo : null) ?? "—");
+    ajuste.accion === "quitar"
+      ? "Se quita"
+      : ajuste.accion === "sin_propuesta"
+        ? ajuste.intencion
+        : ajuste.accion === "elegir"
+          ? "Elige una"
+          : (nombre(ajuste.por.workoutId, ajuste.por.workoutId == null ? ajuste.por.titulo : null) ?? "—");
   const seEscribe = !resultado ? null : resultado.tipo === "quitar" ? "Se quita" : (nombre(resultado.workoutId, resultado.titulo) ?? "—");
   return {
     porque: ajuste.porque,
@@ -340,7 +368,12 @@ export function vistaPorLesion(
     sinPlan: ajuste.sinPlan,
     procedencia: ajuste.procedencia,
     avisos: ajuste.avisos,
-    alternativas: ajuste.alternativas.map((x) => ({ id: x.id, texto: x.texto, titulo: x.accion === "sustituir" ? nombre(x.por.workoutId, null) : null })),
+    alternativas: ajuste.alternativas.map((x) => ({
+      id: x.id,
+      texto: x.texto,
+      titulo: x.accion === "sustituir" ? nombre(x.por.workoutId, x.por.workoutId == null ? x.por.titulo : null) : null,
+    })),
+    noCaben: ajuste.accion === "elegir" || ajuste.accion === "sin_propuesta" ? (ajuste.noCaben ?? []) : [],
     decision,
     elegida,
     seEscribe,

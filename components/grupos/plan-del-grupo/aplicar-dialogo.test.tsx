@@ -146,3 +146,54 @@ describe("vista previa · por lesión", () => {
     expect(screen.getByRole("button", { name: "Como el grupo" })).toBeTruthy();
   });
 });
+
+describe("vista previa · su sesión de texto (elegir)", () => {
+  const BICI = "Ciclismo\n12' Z1\n4x30\" Progresivos\n2x(3x15\"Z8 r=2')R=5'Z1\n2x2'Z6/2' suaves\n10' suaves";
+  const RECORTADA = "Carrera\n12' Z1\n4x30\" Progresivos\n10' suaves";
+  const elegir = (over: Partial<NonNullable<AccionVista["porLesion"]>> = {}) =>
+    porLesion("h1", {
+      accion: "elegir",
+      propuesta: "Elige una",
+      decision: null,
+      sinPlan: true,
+      seEscribe: null,
+      alternativas: [
+        { id: "trasladar", texto: "tu sesión en bici · los metros a su ritmo", titulo: BICI },
+        { id: "recortar", texto: "tu carrera recortada · sin lo que pasa de Z2", titulo: RECORTADA },
+        { id: "quitar", texto: "se quita", titulo: null },
+      ],
+      noCaben: [],
+      ...over,
+    });
+
+  it("enseña las dos opciones sin ninguna marcada; elegir una es la decisión; no hay «Aceptar» ni «Aceptar todas»", () => {
+    const decidir = vi.fn();
+    render(<VistaPreviaContenido data={vista([elegir(), porLesion("h2"), porLesion("h3")])} decisiones={{}} onDecidir={vi.fn()} onDecidirTodos={vi.fn()} onDecidirPorLesion={decidir} />);
+    const fila = document.querySelector("[data-opciones-de-su-sesion]")!.closest("[data-por-lesion]") as HTMLElement;
+    const bici = within(fila).getByRole("button", { name: /tu sesión en bici/ });
+    const recortada = within(fila).getByRole("button", { name: /tu carrera recortada/ });
+    expect(bici.getAttribute("aria-pressed")).toBe("false");
+    expect(recortada.getAttribute("aria-pressed")).toBe("false");
+    expect(within(fila).queryByRole("button", { name: "Aceptar" })).toBeNull();
+    expect(within(fila).queryByRole("button", { name: "Cambiar" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Aceptar todas las de Ana" }));
+    expect(decidir).toHaveBeenLastCalledWith(["ana:h2", "ana:h3"], { tipo: "aceptar" });
+    fireEvent.click(bici);
+    expect(decidir).toHaveBeenLastCalledWith(["ana:h1"], { tipo: "alternativa", id: "trasladar" });
+    fireEvent.click(recortada);
+    expect(decidir).toHaveBeenLastCalledWith(["ana:h1"], { tipo: "alternativa", id: "recortar" });
+  });
+
+  it("la que no cabe no sale, con su porqué", () => {
+    render(
+      <VistaPreviaContenido
+        data={vista([elegir({ alternativas: [{ id: "trasladar", texto: "tu sesión en bici", titulo: BICI }], noCaben: [{ id: "recortar", texto: "tu carrera recortada", porque: "la etapa no permite carrera" }] })])}
+        decisiones={{}}
+        onDecidir={vi.fn()}
+        onDecidirTodos={vi.fn()}
+      />,
+    );
+    expect(screen.queryByRole("button", { name: /recortada/ })).toBeNull();
+    expect(screen.getByText(/la etapa no permite carrera/)).toBeTruthy();
+  });
+});

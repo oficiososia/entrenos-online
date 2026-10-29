@@ -11,7 +11,8 @@
  * Las sesiones que una LESIÓN cambia salen «por lesión: …» con lo del grupo y
  * lo adaptado lado a lado, y cuatro salidas: Aceptar · Cambiar (otra opción
  * de su celda) · Quitar · Como el grupo; en bloque, «Aceptar todas las de
- * Ana». Con plan de gestión viene aceptada; sin plan, por decidir (no se
+ * Ana». Un hueco de TEXTO enseña sus dos opciones (en bici · recortada) y
+ * espera a que elija una: no entra en «Aceptar todas». Con plan de gestión viene aceptada; sin plan, por decidir (no se
  * escribe hasta que decida). Gestión de lesiones, L2.
  *
  * La vista previa la calcula el servidor con el MISMO planificador que luego
@@ -306,7 +307,8 @@ function AtletaEnLaVista({
     n(r.porLesionPorDecidir, "por lesión sin decidir", "por lesión sin decidir"),
   ].filter(Boolean);
   const conflictosDeEste = atleta.acciones.filter(esDeConflicto).length;
-  const deLesion = atleta.acciones.filter((a) => a.porLesion && a.porLesion.accion !== "sin_propuesta");
+  // «Aceptar todas»: su sesión de texto no entra (la elige él, una a una).
+  const deLesion = atleta.acciones.filter((a) => a.porLesion && a.porLesion.accion !== "sin_propuesta" && a.porLesion.accion !== "elegir");
   const nombreCorto = atleta.nombre.split(" ")[0];
   // Lo ruidoso (pasado) se cuenta pero no se lista.
   const visibles = atleta.acciones.filter((a) => a.tipo !== "pasado");
