@@ -23,7 +23,11 @@
  *     palas como mucho `PALAS_MAXIMO`;
  *   · de sus piezas (PROG, OND, M/BZ/ESP, DESC, REM…), al menos la mitad;
  *   · ni c7, ni apneas salvo las suyas (SUB OND corto con su descanso), ni respirar de lado con tubo (`alternativas-del-hueco.ts`);
- *   · el reparto de dentro de una repetición suma su dosis (`repartoQueNoCuadra`).
+ *   · el reparto de dentro de una repetición suma su dosis (`repartoQueNoCuadra`);
+ *   · en una zona de trabajo, su PRINCIPAL (`principalQueNoCumple`, vuelta 1
+ *     del bucle de swim-pro, 30-oct-2026): 2 de las 4 condiciones
+ *     estructurales, desde Z5 el trozo en zona no más largo que el suyo, y
+ *     zona, descanso y dosis (`lib/ai/swim/main-quality.ts`).
  *
  * ── POR NIVEL ───────────────────────────────────────────────────────────────
  * Se cambian las REPETICIONES («8x50» → «6x50»: su reparto interno, «25PMD-25prog»,
@@ -41,6 +45,13 @@ import { bloquesDeLaLinea, cicloDelBloque, repartoQueNoCuadra, rotacionesDe, typ
 import { SWIM_MARK_PATTERNS, SWIM_PHRASES, SWIM_VARIADO_RE, SWIM_VOCAB } from "@/lib/workouts/vocabulario-natacion";
 
 import { granoAlEscalar } from "@/lib/workouts/grano";
+import {
+  condicionesDeLaSerie,
+  metrosEnZonaDeLosPasos,
+  motivoDeZonaYDescanso,
+  motivoDelMinimo,
+  type CondicionEstructural,
+} from "@/lib/ai/swim/main-quality";
 import { apneaFueraDeSuForma, formasParaElHueco, incoherencias, piezasDe, respiracionProhibida, TROZO_CORTO_M, zonaConMasVolumen, type FuncionDelNado } from "./alternativas-del-hueco";
 import { TOLERANCIA_DE_VOLUMEN } from "./variedad-del-nado";
 
@@ -297,7 +308,14 @@ export const CODIGOS_SIN_CONFIRMAR: readonly string[] = [];
  */
 export function comprobarEnSuNotacion(
   texto: string,
-  ctx: { funcion: FuncionDelNado; original: string; rango: RangoDeSusNados },
+  ctx: {
+    funcion: FuncionDelNado;
+    original: string;
+    rango: RangoDeSusNados;
+    /** El nivel del grupo y su dosis en la zona (`mainVolumeForLevel`): el tope de metros en zona de la principal. */
+    nivel?: number | null;
+    dosisEnZonaM?: number | null;
+  },
 ): string[] {
   const motivos: string[] = [];
   const m = medirEnSuNotacion(texto, ctx.funcion.zona);
@@ -349,7 +367,152 @@ export function comprobarEnSuNotacion(
   // El reparto de dentro de una repetición suma su dosis (o un divisor): «1- 25 REM-25 Z1 1- 50 Z1» en 100, no.
   for (const r of repartoQueNoCuadra(texto)) motivos.push(`el reparto no cuadra: ${r}`);
   motivos.push(...incoherencias(texto));
+  // Su principal (vuelta 1 del bucle de swim-pro): 2 de 4 condiciones, su trozo, zona y descanso.
+  motivos.push(...principalQueNoCumple(texto, { zona: ctx.funcion.zona, original: ctx.original, dosisEnZonaM: ctx.dosisEnZonaM, nivel: ctx.nivel }));
   return motivos;
+}
+
+/* -------------------------------------------------------------------------- */
+/* Reparar sin otra llamada (vuelta 5 del bucle de swim-pro)                    */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Lo que se le ARREGLA en código al nado de swim-pro antes de comprobarlo
+ * (vuelta 5 del bucle, 30-oct-2026). Medido: en las vueltas 3 y 4 y en una
+ * pasada de prueba, de 12 rechazos, 8 llevaban «tiene N bloques y los suyos
+ * tienen a-b» (casi siempre UNO o DOS de más, delante de la principal), y
+ * otros «lo de antes de la principal se come el 48 %», «un trozo suelto que
+ * no es de su gramática: «650 Z1»», «relleno: 2 bloques de nado a secas» o
+ * «suma 3100 y son 3500» — y cada reintento era otra llamada de 70-80 s que
+ * a menudo volvía con otro fallo. Sin tocar NUNCA su principal (la sección con
+ * más metros en la zona, con su descanso y su volumen en zona):
+ *  1. un trozo suelto fuera de su gramática se redondea a su centena;
+ *  2. el nado a secas de en medio que sobra (`RELLENO_EN_MEDIO_MAXIMO`) se quita;
+ *  3. mientras haya más bloques que los suyos o lo de antes de la principal
+ *     pese más de su tope (`preSerieQueSePasa`), se quita un bloque de antes
+ *     de la principal — no el primero (el nado suave de entrada), ni uno dentro
+ *     de una sección «Nx», y antes los que no llevan sus piezas, el más corto
+ *     primero; en suave, de en medio;
+ *  4. los metros, a los del hueco: escalando SOLO el marco (`aSusMetros` sobre
+ *     lo que no es la principal) o el nado entero como antes, y con los sueltos
+ *     otra vez a su centena; gana la versión con MENOS motivos de
+ *     `comprobarEnSuNotacion` (escalar el marco puede pasar el material o la
+ *     pre-serie de su tope), y sin cambiar los metros si ninguna mejora.
+ * Lo demás (principal plana, zona, densidad, glosario…) no tiene arreglo
+ * determinista y vuelve al modelo con su motivo. `arreglos` vacío = nada. PURA.
+ */
+export function repararEnSuNotacion(
+  texto: string,
+  ctx: Parameters<typeof comprobarEnSuNotacion>[1],
+): { texto: string; arreglos: string[] } {
+  const arreglos: string[] = [];
+  const zona = ctx.funcion.zona;
+  const enSuave = Number(/Z(\d)/.exec(zona)?.[1] ?? 0) < 2;
+  let lineas = lineasDe(texto);
+
+  // 1 · Sueltos fuera de su gramática → su centena.
+  const aSuCentena = (l: string, anotar: boolean) => {
+    let nueva = l;
+    for (const b of [...bloquesDeLaLinea(l)].reverse()) {
+      if (b.tipo !== "suelto" || b.dosis <= SUELTO_SIN_SERIE_MAXIMO_M || b.dosis % 100 === 0) continue;
+      const centena = Math.max(SUELTO_SIN_SERIE_MAXIMO_M, Math.round(b.dosis / 100) * 100);
+      nueva = conRepeticiones(nueva, b, centena);
+      if (anotar) arreglos.push(`${b.dosis} → ${centena} m`);
+    }
+    return nueva;
+  };
+  lineas = lineas.map((l) => aSuCentena(l, true));
+
+  // Qué líneas son la principal y cuáles van dentro de una sección «Nx».
+  const mapa = () => {
+    const seccionDe: number[] = [];
+    let abierta = -1;
+    let n = 0;
+    lineas.forEach((l) => {
+      if (SEPARADOR.test(l)) {
+        seccionDe.push(abierta);
+        abierta = -1;
+        return;
+      }
+      if (MULTIPLICADOR.test(l)) {
+        abierta = n++;
+        seccionDe.push(abierta);
+        return;
+      }
+      seccionDe.push(abierta >= 0 ? abierta : n++);
+    });
+    const r = enSuave ? null : seccionesConSuPrincipal(lineas.join("\n"), zona);
+    // `seccionesConSuPrincipal` numera solo las que miden; se casa por las líneas.
+    const lineasDeLaPrincipal = new Set(r ? r.secciones[r.principal]!.lineas : []);
+    const primeraDeLaPrincipal = lineas.findIndex((l) => lineasDeLaPrincipal.has(l));
+    const seccionPrincipal = primeraDeLaPrincipal >= 0 ? seccionDe[primeraDeLaPrincipal]! : -1;
+    const enSeccion = (i: number) => {
+      const sec = seccionDe[i]!;
+      return seccionDe.filter((x) => x === sec).length > 1;
+    };
+    return { seccionDe, seccionPrincipal, primeraDeLaPrincipal, enSeccion };
+  };
+
+  // 2 · El relleno de en medio que sobra.
+  const aSecas = (l: string) =>
+    l.replace(/^(?:\d+\s*[xX]\s*)?\d{2,4}\s*(?:\/\s*\d+\s*["']{0,2}\.?)?/, "").replace(/\b(?:Z[12]|CR)\b/gi, "").trim() === "";
+  for (let guard = 0; guard < 10 && rellenoDelNado(lineas.join("\n")); guard++) {
+    const { seccionDe, seccionPrincipal } = mapa();
+    const i = lineas.findIndex(
+      (l, j) => j > 0 && j < lineas.length - 1 && !SEPARADOR.test(l) && !MULTIPLICADOR.test(l) && aSecas(l) && seccionDe[j] !== seccionPrincipal,
+    );
+    if (i < 0) break;
+    arreglos.push(`fuera el relleno «${lineas[i]}»`);
+    lineas = lineas.filter((_, j) => j !== i);
+  }
+
+  // 3 · Bloques de más o pre-serie que se pasa: fuera un bloque de antes de la principal.
+  const suyas = new Set(piezasDe(ctx.original));
+  for (let guard = 0; guard < 10; guard++) {
+    const t = lineas.join("\n");
+    const sobranBloques = medirEnSuNotacion(t, zona).bloques > ctx.rango.bloques[1];
+    const preSerie = !enSuave && preSerieQueSePasa(t, ctx.original, zona) != null;
+    if (!sobranBloques && !preSerie) break;
+    const { seccionDe, seccionPrincipal, primeraDeLaPrincipal, enSeccion } = mapa();
+    const hasta = enSuave ? lineas.length - 1 : primeraDeLaPrincipal;
+    const candidatas = lineas
+      .map((l, i) => ({ l, i, m: metrosDeLaLinea(l) ?? 0, suya: piezasDe(l).some((x) => suyas.has(x)) }))
+      .filter(({ l, i, m }) => i > 0 && i < hasta && m > 0 && !SEPARADOR.test(l) && !MULTIPLICADOR.test(l) && !enSeccion(i) && seccionDe[i] !== seccionPrincipal)
+      .sort((a, b) => Number(a.suya) - Number(b.suya) || a.m - b.m);
+    const fuera = candidatas[0];
+    if (!fuera) break;
+    arreglos.push(`fuera «${fuera.l}» (${sobranBloques ? "bloques de más" : "pre-serie"})`);
+    lineas = lineas.filter((_, j) => j !== fuera.i);
+  }
+
+  // 4 · Los metros: el marco o el nado entero, y gana la que menos falla.
+  const base = lineas.join("\n");
+  const objetivo = ctx.funcion.metros;
+  const actual = medirEnSuNotacion(base, zona).metros;
+  let t = base;
+  if (objetivo && actual > 0 && Math.abs(actual - objetivo) / objetivo > TOLERANCIA_DE_VOLUMEN) {
+    const centenas = (x: string) => x.split("\n").map((l) => aSuCentena(l, false)).join("\n");
+    const candidatas: string[] = [];
+    const { seccionDe, seccionPrincipal } = mapa();
+    const esPrincipal = lineas.map((_, i) => seccionPrincipal >= 0 && seccionDe[i] === seccionPrincipal);
+    const marco = lineas.filter((_, i) => !esPrincipal[i]);
+    if (marco.length > 0 && esPrincipal.some(Boolean)) {
+      const metrosPrincipal = actual - medirEnSuNotacion(marco.join("\n"), zona).metros;
+      const nuevo = aSusMetros(marco.join("\n"), objetivo - metrosPrincipal).texto.split("\n");
+      if (nuevo.length === marco.length) {
+        let k = 0;
+        candidatas.push(centenas(lineas.map((l, i) => (esPrincipal[i] ? l : nuevo[k++]!)).join("\n")));
+      }
+    }
+    candidatas.push(centenas(aSusMetros(base, objetivo).texto));
+    const fallos = (x: string) => comprobarEnSuNotacion(x, ctx).length;
+    const mejor = candidatas.reduce((a, c) => (fallos(c) < fallos(a) ? c : a), base);
+    if (mejor !== base) {
+      arreglos.push(`metros ${actual} → ${medirEnSuNotacion(mejor, zona).metros}`);
+      t = mejor;
+    }
+  }
+  return { texto: arreglos.length > 0 ? t : texto, arreglos };
 }
 
 /* -------------------------------------------------------------------------- */
@@ -856,4 +1019,180 @@ export function sueltosFueraDeSuGramatica(texto: string): string[] {
     }
   }
   return out;
+}
+
+/* -------------------------------------------------------------------------- */
+/* Su principal: el mínimo estructural y la zona con su descanso                */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Su alternancia escrita que el lector no desdobla («4x400/40" Z2 1y2 BR PA 3
+ * pa 4 N»: el lector pone las cuatro con palas), o las impares/pares dichas.
+ */
+const ALTERNANCIA_ESCRITA = /\b\d+\s*y\s*\d+\b.*\b\d+\s*(?:pa|y)\s*\d+\b|\bimpares\b|\bpares\b/i;
+
+/** La principal de un nado en su notación: los pasos y si su texto dice alternancia. */
+export interface PrincipalEnSuNotacion {
+  pasos: Step[];
+  lineas: string[];
+  alternanciaEscrita: boolean;
+}
+
+/**
+ * La PRINCIPAL de un nado en su notación: la sección con más metros en `zona`
+ * — una línea suelta, o las líneas de un «3x» hasta su «-----» (o hasta el
+ * final: así lo mide `medirEnSuNotacion`), que van como UNA repetición
+ * anidada («3x / 8x50/10" Z6 / 2x50/10" Z1» = 3x(8x50 Z6 + 2x50 Z1)). null si
+ * nada lleva la zona. PURA.
+ */
+export function principalEnSuNotacion(texto: string, zona: string): PrincipalEnSuNotacion | null {
+  const r = seccionesConSuPrincipal(texto, zona);
+  if (!r) return null;
+  const s = r.secciones[r.principal]!;
+  const pasos: Step[] = s.k > 1 ? [{ type: "repeat", reps: s.k, children: s.pasos }] : s.pasos;
+  return { pasos, lineas: s.lineas, alternanciaEscrita: s.lineas.some((l) => ALTERNANCIA_ESCRITA.test(l)) };
+}
+
+/** Una sección de un nado en su notación: una línea suelta o las de un «3x» (con su multiplicador). */
+interface SeccionEnSuNotacion {
+  k: number;
+  lineas: string[];
+  pasos: Step[];
+}
+
+/** Las secciones de un nado y cuál es su principal (la de más metros en `zona`); null si nada lleva la zona. PURA. */
+function seccionesConSuPrincipal(texto: string, zona: string): { secciones: SeccionEnSuNotacion[]; principal: number } | null {
+  type Seccion = SeccionEnSuNotacion;
+  const secciones: Seccion[] = [];
+  let abierta: Seccion | null = null;
+  for (const linea of lineasDe(texto)) {
+    if (SEPARADOR.test(linea)) {
+      abierta = null;
+      continue;
+    }
+    const mult = MULTIPLICADOR.exec(linea);
+    if (mult) {
+      abierta = { k: Number(mult[1]), lineas: [], pasos: [] };
+      secciones.push(abierta);
+      continue;
+    }
+    const pasos = pasosDeLaLinea(linea);
+    if (!pasos) continue;
+    if (abierta) {
+      abierta.lineas.push(linea);
+      abierta.pasos.push(...pasos);
+    } else secciones.push({ k: 1, lineas: [linea], pasos: [...pasos] });
+  }
+  let mejor: { i: number; m: number } | null = null;
+  secciones.forEach((s, i) => {
+    const m = metrosEnZonaDeLosPasos(s.pasos, zona, s.k);
+    if (m > 0 && (!mejor || m > mejor.m)) mejor = { i, m };
+  });
+  if (!mejor) return null;
+  return { secciones, principal: (mejor as { i: number }).i };
+}
+
+/**
+ * ⚠️ PARÁMETRO — lo de antes de la principal (calentamiento, técnica y
+ * activación) como mucho pesa esto del nado. Procedencia: backlog P0 del juez
+ * de la vuelta 3 del bucle de swim-pro (30-oct-2026: «calentamiento + técnica
+ * + activación ≤ 45 % del total»; S09, 1500 m de técnica antes de una
+ * principal de 900). En el nado de las Alternativas NUNCA más estricto que SU
+ * original: sus propios Z6 llevan el 60 % antes de la serie (S06 de la vuelta
+ * 3), y la alternativa copia su forma (`preSerieQueSePasa`).
+ */
+export const PRE_SERIE_MAXIMA_DEL_NADO = 0.45;
+
+/** ⚠️ PARÁMETRO — holgura sobre ese tope: llevar su nado a otros metros (`aSusMetros`, de repetición en repetición) mueve el reparto un par de puntos. */
+export const PRE_SERIE_HOLGURA = 0.02;
+
+/** Parte (0-1) de los metros de un nado que va ANTES de su principal en `zona` (null si no hay principal o no se mide). PURA. */
+export function pesoDeLaPreSerie(texto: string, zona: string): number | null {
+  const r = seccionesConSuPrincipal(texto, zona);
+  if (!r) return null;
+  const metros = (s: SeccionEnSuNotacion) => s.k * summarizeWorkload({ version: 1, steps: s.pasos }).total_distance_m;
+  const total = r.secciones.reduce((a, s) => a + metros(s), 0);
+  if (total <= 0) return null;
+  return r.secciones.slice(0, r.principal).reduce((a, s) => a + metros(s), 0) / total;
+}
+
+/**
+ * Motivo si lo de antes de la principal pesa más de `PRE_SERIE_MAXIMA_DEL_NADO`
+ * y más que en SU original (null = bien). En suave no aplica: no hay
+ * principal, Z1 es la sesión. PURA.
+ */
+export function preSerieQueSePasa(texto: string, original: string, zona: string): string | null {
+  if (Number(/Z(\d)/.exec(zona)?.[1] ?? 0) < 2) return null;
+  const este = pesoDeLaPreSerie(texto, zona);
+  if (este == null) return null;
+  const suyo = pesoDeLaPreSerie(original, zona) ?? 0;
+  const tope = Math.max(PRE_SERIE_MAXIMA_DEL_NADO, suyo);
+  if (este <= tope + PRE_SERIE_HOLGURA) return null;
+  return `lo de antes de la principal se come el ${Math.round(este * 100)} % del nado (como mucho el ${Math.round(tope * 100)} %): menos técnica delante y más peso en la serie`;
+}
+
+/**
+ * Las condiciones estructurales de su principal (`main-quality.ts`), con la
+ * alternancia que él escribe y el lector no desdobla. PURA.
+ */
+export function condicionesEnSuNotacion(texto: string, zona: string): CondicionEstructural[] {
+  const p = principalEnSuNotacion(texto, zona);
+  if (!p) return [];
+  const c = condicionesDeLaSerie(p.pasos, zona);
+  return p.alternanciaEscrita && !c.includes("alternancia") ? [...c, "alternancia"] : c;
+}
+
+/** El trozo más largo escrito en `zona` (m; 0 = ninguno). PURA. */
+export function trozoMaximoEnLaZona(texto: string, zona: string): number {
+  let max = 0;
+  const recorrer = (steps: readonly Step[]) => {
+    for (const s of steps) {
+      if (s.type === "repeat") recorrer(s.children ?? []);
+      else if (s.type === "interval" && s.target?.zone === zona) max = Math.max(max, s.distance_m ?? 0);
+    }
+  };
+  for (const linea of lineasDe(texto)) {
+    if (SEPARADOR.test(linea) || MULTIPLICADOR.test(linea)) continue;
+    const pasos = pasosDeLaLinea(linea);
+    if (pasos) recorrer(pasos);
+  }
+  return max;
+}
+
+/**
+ * ⚠️ PARÁMETRO DE DOCTRINA — desde esta zona, el trozo en la zona no pasa del
+ * más largo de SU original: la densidad son el descanso Y el trozo. Su «3x
+ * 8x50/10" Z6» se convirtió en «12x100/10" Z6» (mismo descanso, mismos 1200 m,
+ * trozo doble): un umbral rotulado como Z6 (juicio S11 de la vuelta 1).
+ */
+export const ZONA_DEL_TROZO_SUYO = 5;
+
+/**
+ * Lo que tumba la PRINCIPAL de un nado de trabajo (Z2 o más) en su notación
+ * (vacío = vale): el mínimo estructural (2 de 4, petición expresa del
+ * entrenador en la vuelta 1), el trozo en la zona no más largo que el suyo
+ * desde `ZONA_DEL_TROZO_SUYO`, y zona, descanso y dosis
+ * (`motivoDeZonaYDescanso`). En suave no aplica: Z1 es la sesión. PURA.
+ */
+export function principalQueNoCumple(
+  texto: string,
+  ctx: { zona: string; original: string; dosisEnZonaM?: number | null; nivel?: number | null },
+): string[] {
+  const z = Number(/Z(\d)/.exec(ctx.zona)?.[1] ?? 0);
+  if (z < 2) return [];
+  const p = principalEnSuNotacion(texto, ctx.zona);
+  if (!p) return [];
+  const motivos: string[] = [];
+  const plano = motivoDelMinimo(condicionesEnSuNotacion(texto, ctx.zona), ctx.zona);
+  if (plano) motivos.push(plano);
+  if (z >= ZONA_DEL_TROZO_SUYO) {
+    const suyo = trozoMaximoEnLaZona(ctx.original, ctx.zona);
+    const este = trozoMaximoEnLaZona(texto, ctx.zona);
+    if (suyo > 0 && este > suyo) motivos.push(`trozos de ${este} m en ${ctx.zona} y los suyos son de ${suyo} como mucho (la densidad es su descanso y su trozo)`);
+  }
+  const zonaYDescanso = motivoDeZonaYDescanso(p.pasos, ctx.zona, { dosisM: ctx.dosisEnZonaM ?? null, nivel: ctx.nivel ?? null });
+  if (zonaYDescanso) motivos.push(zonaYDescanso);
+  const preSerie = preSerieQueSePasa(texto, ctx.original, ctx.zona);
+  if (preSerie) motivos.push(preSerie);
+  return motivos;
 }

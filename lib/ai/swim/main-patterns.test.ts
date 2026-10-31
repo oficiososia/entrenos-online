@@ -12,11 +12,27 @@ import {
   pickRepDistance,
   familyForLevel,
   mainFormsFor,
+  formasDelCatalogo,
   MAIN_FORMS,
   avoidFromSignatures,
   normalizeMainText,
   buildPaddlesSet,
   buildMixedPaceSet,
+  buildCssSet,
+  buildRedMistSet,
+  volumenDeLaPrincipalParaLaSesion,
+  PESO_MAXIMO_AL_DIMENSIONAR,
+  motivoDeLaForma,
+  buildDescendingSeries,
+  buildStrokesMixSet,
+  buildQuitarMaterialSet,
+  CSS_TRAMOS_MINIMOS,
+  PALAS_EN_LA_PRINCIPAL_MAXIMO_M,
+  SESIONES_SIN_REPETIR_FORMA,
+  formasDeUnaTanda,
+  buildLadderRepeat,
+  zonaDelPico,
+  ZONA_MAXIMA_DEL_PICO,
   type MainPattern,
 } from "@/lib/ai/swim/main-patterns"
 import { REST_CEILING_S, zoneRestFloorSeconds, defaultVolumeForLevel } from "@/lib/ai/swim/session-validity"
@@ -101,7 +117,8 @@ function expectValidMainPattern(result: MainPattern, zone: string, poolLenM: num
 
   // TODO el volumen construido cae en la zona pedida (ninguna forma cambia de
   // zona a mitad de camino — regla dura de SWIM_SYSTEM: "la zona NO se cambia").
-  expect(zoneVolume(structure, zone)).toBe(result.totalVolumeM)
+  expect(zoneVolume(structure, zone)).toBe(result.zoneVolumeM)
+  if (result.pattern !== "mixto" && result.formId !== "css") expect(result.zoneVolumeM).toBe(result.totalVolumeM)
 }
 
 /* -------------------------------------------------------------------------- */
@@ -427,12 +444,11 @@ describe("familyForLevel", () => {
 /* -------------------------------------------------------------------------- */
 
 describe("mainPatternForLevel", () => {
-  it("N2 (recto) siempre, sea cual sea el objetivo", () => {
+  it("N2: ya no sale el recto plano (30-oct, mínimo 2 de 4), sino una forma simple que lo cumple", () => {
     for (const objective of ["desarrollo_progresion", "desarrollo_habilidad", "mantenimiento", "desarrollo_activar"]) {
       const result = mainPatternForLevel({ levelN: 2, objective, zone: "Z2" })
-      // N1-N3: "progresivo" es aceptable para desarrollo_progresion (misma
-      // notación que recto, solo cambia la nota); el resto debe ser recto puro.
-      expect(["recto", "progresivo"]).toContain(result.pattern)
+      expect(["descendente", "espalda"]).toContain(result.formId)
+      expect(result.condiciones.length).toBeGreaterThanOrEqual(2)
       expectValidMainPattern(result, "Z2", 25)
     }
   })
@@ -443,22 +459,23 @@ describe("mainPatternForLevel", () => {
     expectValidMainPattern(result, "Z4", 25)
   })
 
-  it("N5 + desarrollo_progresion -> progresivo (piramide no está en la familia N4-N6)", () => {
+  it("N5 + desarrollo_progresion -> descendente (el progresivo suelto cumple una sola condición)", () => {
     const result = mainPatternForLevel({ levelN: 5, objective: "desarrollo_progresion", zone: "Z4" })
-    expect(result.pattern).toBe("progresivo")
+    expect(result.formId).toBe("descendente")
+    expect(result.condiciones).toContain("progresion")
   })
 
-  it("N8 + desarrollo_progresion -> piramide ASCENDENTE", () => {
+  it("N8 + desarrollo_progresion -> descendente: la pirámide que sube no cumple el mínimo (solo cambia la distancia)", () => {
+    const asc = buildPyramid(1500, "Z4", 25, "asc")
+    expect(asc.condiciones).toEqual(["cambio_de_distancia"])
     const result = mainPatternForLevel({ levelN: 8, objective: "desarrollo_progresion", zone: "Z4" })
-    expect(result.pattern).toBe("piramide")
-    const structure = expectCleanParse(result.text)
-    const legs = structure.steps.filter((s) => s.type === "interval").map((s) => s.distance_m!)
-    for (let i = 1; i < legs.length; i++) expect(legs[i]).toBeGreaterThanOrEqual(legs[i - 1])
+    expect(result.formId).toBe("descendente")
   })
 
-  it("N9 (sin objetivo de progresión) -> compuesto o piramide (familia N7-N10)", () => {
+  it("N9 en Z5 sin objetivo de progresión -> una forma que cumple el mínimo (el compuesto plano ya no)", () => {
     const result = mainPatternForLevel({ levelN: 9, objective: "desarrollo_activar", zone: "Z5" })
-    expect(["compuesto", "piramide"]).toContain(result.pattern)
+    expect(result.formId).not.toBe("compuesto")
+    expect(result.condiciones.length).toBeGreaterThanOrEqual(2)
     expectValidMainPattern(result, "Z5", 25)
   })
 
@@ -577,8 +594,10 @@ describe("mainPatternForLevel — variedad real (formas distintas, todas válida
         expectValidQualityMain(p, zone, levelN)
         seen.push(p.formId)
       }
-      // Calidad = más de una forma en todos los niveles (N1-N3 incluidos).
-      expect(new Set(seen).size).toBeGreaterThanOrEqual(levelN <= 3 ? 3 : 6)
+      // Calidad = más de una forma en todos los niveles (N1-N3 incluidos). 30-oct:
+      // con el mínimo de 2 de 4 el repertorio se estrecha en las zonas duras (Z6-Z8).
+      expect(new Set(seen).size).toBeGreaterThanOrEqual(levelN <= 3 || zone === "Z6" ? 2 : 4)
+      for (const id of seen) expect(["recto", "recto_distancia", "progresivo", "compuesto", "piramide_asc", "piramide_diamante"]).not.toContain(id)
     })
   }
 
@@ -595,13 +614,19 @@ describe("mainPatternForLevel — variedad real (formas distintas, todas válida
         }
       }
     }
-  })
+    // Recorre 2 piscinas × 10 niveles × 8 zonas × cada forma (~1.500 construcciones):
+    // con las formas de la vuelta 2 pasa de los 5 s por defecto en esta máquina.
+  }, 30_000)
 
   it("las formas nuevas existen donde deben: pirámides, descendente, mixto, escalera, palas, estilos", () => {
-    const z4n8 = mainFormsFor({ levelN: 8, objective: "mantenimiento", zone: "Z4" }).map((f) => f.id)
-    for (const id of ["piramide_desc", "piramide_asc", "piramide_diamante", "descendente", "mixto", "escalera", "palas", "roto", "compuesto"]) {
-      expect(z4n8).toContain(id)
+    const catalogo = formasDelCatalogo({ levelN: 8, objective: "mantenimiento", zone: "Z4" }).map((f) => f.id)
+    for (const id of ["piramide_desc", "piramide_asc", "piramide_diamante", "descendente", "mixto", "escalera", "palas", "roto", "compuesto", "css"]) {
+      expect(catalogo).toContain(id)
     }
+    // Las que se OFRECEN son las que cumplen el mínimo.
+    const z4n8 = mainFormsFor({ levelN: 8, objective: "mantenimiento", zone: "Z4" }).map((f) => f.id)
+    for (const id of ["piramide_desc", "descendente", "mixto", "escalera", "palas", "roto", "css"]) expect(z4n8).toContain(id)
+    for (const id of ["piramide_asc", "piramide_diamante", "compuesto", "recto"]) expect(z4n8).not.toContain(id)
     for (const zone of ["Z2", "Z3"]) {
       expect(mainFormsFor({ levelN: 6, objective: "mantenimiento", zone }).map((f) => f.id), zone).toContain("estilos")
     }
@@ -624,15 +649,15 @@ describe("mainPatternForLevel — variedad real (formas distintas, todas válida
     }
   })
 
-  it("el techo de complejidad se respeta: un N2 no recibe compuesto, pirámide, roto, mixto ni escalera", () => {
-    const kinds = mainFormsFor({ levelN: 2, objective: "mantenimiento", zone: "Z4" }).map((f) => f.kind)
-    for (const k of ["compuesto", "piramide", "roto", "mixto", "escalera"]) expect(kinds).not.toContain(k)
+  it("el techo de complejidad se respeta: un N2 no recibe compuesto, pirámide, roto ni escalera", () => {
+    const ids = mainFormsFor({ levelN: 2, objective: "mantenimiento", zone: "Z4" }).map((f) => f.id)
+    for (const id of ["compuesto", "piramide_desc", "piramide_asc", "piramide_diamante", "roto", "escalera"]) expect(ids).not.toContain(id)
   })
 
-  it("sin semilla ni nada que evitar, la forma es la de siempre (retrocompatible)", () => {
+  it("sin semilla ni nada que evitar, la forma es la de nivel+objetivo si cumple el mínimo; si no, la siguiente afín", () => {
     expect(mainPatternForLevel({ levelN: 5, objective: "desarrollo_habilidad", zone: "Z4" }).formId).toBe("roto")
-    expect(mainPatternForLevel({ levelN: 8, objective: "desarrollo_progresion", zone: "Z4" }).formId).toBe("piramide_asc")
-    expect(mainPatternForLevel({ levelN: 2, objective: "mantenimiento", zone: "Z4" }).formId).toBe("recto")
+    expect(mainPatternForLevel({ levelN: 8, objective: "desarrollo_progresion", zone: "Z4" }).formId).toBe("descendente")
+    expect(mainPatternForLevel({ levelN: 2, objective: "mantenimiento", zone: "Z4" }).formId).toBe("css")
   })
 
   it("determinista con semilla: misma semilla → misma forma; semillas distintas → formas distintas", () => {
@@ -666,9 +691,14 @@ describe("mainPatternForLevel — variedad real (formas distintas, todas válida
     expect(sinPalas.map((f) => f.id)).not.toContain("palas")
     const conPalas = mainFormsFor({ levelN: 6, objective: "mantenimiento", zone: "Z4", equipmentAvailable: ["palas"] })
     expect(conPalas.map((f) => f.id)).toContain("palas")
+    // 30-oct (vuelta 2): el largo a nado y el corto con palas — el material va en la notación del corto.
     const palas = buildPaddlesSet(900, "Z4", 25)
-    expect(palas.equipment).toEqual(["palas"])
-    expect(palas.mode).toBe("brazada")
+    expect(palas.text).toMatch(/^\d+x\(200Z4 r=\d+"\+100Z4 BR PA\)R=/)
+    expect(palas.equipment).toEqual([])
+    expect(palas.mode).toBe("nado")
+    expect(palas.condiciones).toEqual(expect.arrayContaining(["alternancia", "anidado", "cambio_de_distancia"]))
+    // La plantilla del juez para Z2: «4x(300 N + 100 BR PA)».
+    expect(buildPaddlesSet(1600, "Z2", 25).text).toBe('4x(300Z2 r=25"+100Z2 BR PA)R=30"')
   })
 
   it("con énfasis de estilo (espalda) no se propone el mixto de estilos", () => {
@@ -701,5 +731,204 @@ describe("tope continuo de nado por zona: el de la ley dura (rescate del 16-oct)
     const parsed = parseWorkoutDescription("600Z5", "natacion")
     const r = capContinuousUmbral(parsed.structure!, 25)
     expect(r.warnings.join()).toMatch(/Continuo de 600 m en Z5/)
+  })
+})
+
+/* -------------------------------------------------------------------------- */
+/* Vuelta 1 del bucle de swim-pro (30-oct-2026): plantillas que cumplen el mínimo */
+/* -------------------------------------------------------------------------- */
+
+describe("plantillas de serie del bucle (CSS, Red Mist, mixto, palas, estilos)", () => {
+  it("CSS: k x (t x 100 Z4 + 100 ESP suave), al volumen del BLOQUE", () => {
+    const p = buildCssSet(800, "Z4", 25)
+    // Vuelta 4 (S07): el último trozo de cada bloque sube a Z5, el pico.
+    expect(p.text).toBe('2x(2x100Z4 r=15"+100Z5 r=35"+100Z1 ESP)R=25"')
+    expect(p.totalVolumeM).toBe(800)
+    expect(p.condiciones).toEqual(expect.arrayContaining(["anidado", "alternancia", "progresion"]))
+    const grande = buildCssSet(1500, "Z4", 25)
+    expect(grande.text).toMatch(/^3x\(3x100Z4 r=15"\+100Z5/)
+  })
+  it("Red Mist: impares con pull y palas, pares en negativo; palas acotadas", () => {
+    const p = buildRedMistSet(1600, "Z2", 25)
+    expect(p.text).toMatch(/^2x\(400Z2 BR PA r=\d+"\+400Z2\)R=/)
+    expect(p.condiciones).toEqual(expect.arrayContaining(["progresion", "alternancia", "anidado"]))
+  })
+  it("mixto (su locomotor corto): dos escalones distintos a ritmo, cada uno con su suave", () => {
+    const p = buildMixedPaceSet(600, "Z6", 25)
+    expect(p.text).toMatch(/^\d+x\(25Z6\+25Z1\+50Z6\+50Z1\)R=/)
+    expect(p.condiciones).toEqual(expect.arrayContaining(["anidado", "cambio_de_distancia"]))
+  })
+  it("ninguna forma ofrecida es plana; con exigirMinimo:false vuelve el recto (solo para su notación)", () => {
+    for (const zone of ["Z1", "Z2", "Z3", "Z4", "Z5", "Z6", "Z7", "Z8"]) {
+      for (const levelN of [2, 5, 8]) {
+        const p = mainPatternForLevel({ levelN, objective: "mantenimiento", zone })
+        expect(p.condiciones.length, `${zone} N${levelN} ${p.text}`).toBeGreaterThanOrEqual(2)
+      }
+    }
+    const ids = mainFormsFor({ levelN: 5, objective: "mantenimiento", zone: "Z3", exigirMinimo: false }).map((f) => f.id)
+    expect(ids).toContain("recto")
+  })
+  it("la principal de una sesión pesa de 1/3 a 2/3 y en Z4+ no pasa de la dosis", () => {
+    expect(volumenDeLaPrincipalParaLaSesion(3000, 5, "Z2")).toBeGreaterThanOrEqual(1000)
+    expect(volumenDeLaPrincipalParaLaSesion(3000, 5, "Z2")).toBeLessThanOrEqual(2000)
+    expect(volumenDeLaPrincipalParaLaSesion(2800, 5, "Z6")).toBe(mainVolumeForLevel(5, "Z6"))
+  })
+  it("S08: 1300 m de Z6 en un N5 no se ofrecen", () => {
+    const p = { ...buildStraightSet(1300, "Z6", 25), condiciones: ["anidado", "alternancia"] as const }
+    expect(motivoDeLaForma({ ...p, condiciones: [...p.condiciones] }, 5, 575)).toMatch(/por encima de la dosis de N5/)
+  })
+})
+
+describe("vuelta 2 del bucle: formas que se VEN (S04, S10, S11)", () => {
+  it("descendente = la plantilla del juez en Z3, 3x(200+150+100) con la pausa de la ronda detrás del último", () => {
+    const d = buildDescendingSeries(1350, "Z3", 25)
+    expect(d.text).toBe('3x(200Z3 r=20"+150Z3 r=20"+100Z3)R=35"')
+    expect(d.condiciones).toEqual(expect.arrayContaining(["anidado", "cambio_de_distancia", "progresion"]))
+  })
+  it("descendente: en Z6 bajo su tope de 100 y en piscina de 50 de 50 en 50", () => {
+    for (const leg of buildDescendingSeries(600, "Z6", 25).text.matchAll(/(\d+)Z6/g)) expect(Number(leg[1])).toBeLessThanOrEqual(100)
+    const p50 = buildDescendingSeries(1500, "Z3", 50)
+    for (const leg of p50.text.matchAll(/(\d+)Z3/g)) expect(Number(leg[1]) % 50).toBe(0)
+    expect(p50.condiciones).toContain("cambio_de_distancia")
+  })
+  it("estilos y espalda: uno de cada cuatro, nunca la mitad (S10: 900 m de espalda)", () => {
+    const esp = buildStrokesMixSet(1800, "Z2", 25, "ESP")
+    expect(esp.text).toMatch(/^\d+x\(3x100Z2 r=\d+"\+100Z2 ESP\)R=/)
+    expect(esp.otrosEstilos).toBeCloseTo(0.25)
+    for (const zone of ["Z1", "Z2", "Z3", "Z4"]) {
+      for (const f of mainFormsFor({ levelN: 7, objective: "mantenimiento", zone })) {
+        const p = f.build(1500, zone, 25)
+        if (p) expect(p.otrosEstilos, `${f.id} ${zone}`).toBeLessThanOrEqual(0.25 + 1e-9)
+      }
+    }
+  })
+  it("vuelta 3 (S05, S02): estilos y espalda desde Z2 descienden por ronda; en Z1, no", () => {
+    const z2 = buildStrokesMixSet(1600, "Z2", 25, "EST")
+    expect(z2.condiciones).toEqual(expect.arrayContaining(["progresion", "anidado", "alternancia"]))
+    expect(z2.note).toMatch(/Descendente por ronda/)
+    const z1 = buildStrokesMixSet(1600, "Z1", 25, "ESP")
+    expect(z1.condiciones).not.toContain("progresion")
+    expect(z1.note).not.toMatch(/Descendente/)
+  })
+  it(`vuelta 3 (S05): la principal se dimensiona como mucho al ${PESO_MAXIMO_AL_DIMENSIONAR * 100} % y la forma no pasa del 2/3`, () => {
+    expect(volumenDeLaPrincipalParaLaSesion(3000, 6, "Z2")).toBeLessThanOrEqual(3000 * PESO_MAXIMO_AL_DIMENSIONAR)
+    const p = buildStrokesMixSet(volumenDeLaPrincipalParaLaSesion(3000, 6, "Z2"), "Z2", 25, "EST")
+    expect(p.totalVolumeM / 2950).toBeLessThanOrEqual(2 / 3)
+  })
+  it("una forma con más del 25 % fuera del crol no pasa el control, salvo con el estilo pedido", () => {
+    const mitad = { ...buildStrokesMixSet(1800, "Z2", 25, "ESP"), otrosEstilos: 0.5 }
+    expect(motivoDeLaForma(mitad, 6, 1800)).toMatch(/no es crol/)
+    expect(motivoDeLaForma(mitad, 6, 1800, true, "espalda")).toBeNull()
+  })
+  it(`CSS: al menos ${CSS_TRAMOS_MINIMOS} trozos por bloque (con 2, la espalda era un tercio)`, () => {
+    const css = buildCssSet(600, "Z4", 25)
+    expect(css.text).toMatch(/x\(2x100Z4 r=15"\+100Z5/)
+    expect(css.otrosEstilos).toBeLessThanOrEqual(0.25)
+  })
+  it("quitar material (su S11): 1 y 2 BR PA, 3 PA, 4 a nado; palas acotadas", () => {
+    const q = buildQuitarMaterialSet(1200, "Z2", 25)
+    expect(q.text).toBe('300Z2 BR PA r=25"+300Z2 BR PA r=25"+300Z2 PA r=25"+300Z2')
+    expect(q.condiciones).toEqual(expect.arrayContaining(["alternancia", "progresion"]))
+    expect(3 * 300).toBeLessThanOrEqual(PALAS_EN_LA_PRINCIPAL_MAXIMO_M)
+    expect(mainFormsFor({ levelN: 6, objective: "desarrollo_habilidad", zone: "Z2" }).map((f) => f.id)).toContain("quitar_material")
+  })
+  it("la escalera que baja (pirámide descendente) ya sale desde N4", () => {
+    expect(mainFormsFor({ levelN: 4, objective: "mantenimiento", zone: "Z2" }).map((f) => f.id)).toContain("piramide_desc")
+  })
+  it("ninguna forma ofrecida es una ronda de trozos iguales («3x 3x200»)", () => {
+    for (const zone of ["Z2", "Z3", "Z4", "Z5", "Z6"]) {
+      for (let n = 1; n <= 10; n++) {
+        for (const f of mainFormsFor({ levelN: n, objective: "mantenimiento", zone })) {
+          const p = f.build(mainVolumeForLevel(n, zone), zone, 25)
+          if (p) expect(p.text, `${f.id} ${zone} N${n}`).not.toMatch(/^\d+x\(\d+x\d+Z\d r=\d+"\)R=/)
+        }
+      }
+    }
+  })
+})
+
+describe("vuelta 2: la principal pesa 1/3 también en Z4-Z5", () => {
+  it("Z4: hasta el 1/3 de la sesión aunque pase de la dosis, con el techo ×1,5", () => {
+    const dosis = mainVolumeForLevel(3, "Z4")
+    const v = volumenDeLaPrincipalParaLaSesion(3000, 3, "Z4")
+    expect(v).toBeGreaterThanOrEqual(1000)
+    expect(v).toBeLessThanOrEqual(dosis * 1.5)
+  })
+  it("Z6: manda la dosis", () => {
+    expect(volumenDeLaPrincipalParaLaSesion(3000, 5, "Z6")).toBe(mainVolumeForLevel(5, "Z6"))
+  })
+})
+
+describe("vuelta 2 (P2): una tanda de sesiones no repite la forma de la principal", () => {
+  // La matriz del bucle de evaluación: en la vuelta 2 la forma de palas salió
+  // en S02, S03 y S09 (Z2, Z1 y Z4) porque cada sesión elegía sin saber de las otras.
+  const MATRIZ = [
+    ["Z1", 4, 25, 2500],
+    ["Z2", 6, 25, 3000],
+    ["Z3", 7, 25, 3200],
+    ["Z4", 8, 25, 3500],
+    ["Z6", 5, 25, 2800],
+    ["Z2", 9, 50, 4000],
+  ] as const
+  const pedidos = MATRIZ.map(([zone, levelN, poolLenM, total], i) => ({
+    levelN,
+    objective: "desarrollo_progresion",
+    zone,
+    poolLenM,
+    targetVolumeM: volumenDeLaPrincipalParaLaSesion(total, levelN, zone),
+    seed: `bucle-3-${i}`,
+  }))
+
+  it(`ninguna forma se repite dentro de ${SESIONES_SIN_REPETIR_FORMA + 1} sesiones seguidas`, () => {
+    const formas = formasDeUnaTanda(pedidos).map((x) => x.forma)
+    for (let i = 0; i < formas.length; i++) {
+      const ventana = formas.slice(Math.max(0, i - SESIONES_SIN_REPETIR_FORMA), i)
+      expect(ventana).not.toContain(formas[i])
+    }
+  })
+
+  it("lo que hay que evitar, pasado como firmas, da en la sesión la MISMA forma prevista", () => {
+    for (const [i, x] of formasDeUnaTanda(pedidos).entries()) {
+      const { forms } = avoidFromSignatures(x.evitar)
+      expect(mainPatternForLevel({ ...pedidos[i]!, avoidForms: forms }).formId).toBe(x.forma)
+    }
+  })
+
+  it("la primera no evita nada y sale la de siempre", () => {
+    const [primera] = formasDeUnaTanda(pedidos)
+    expect(primera!.evitar).toEqual([])
+    expect(primera!.forma).toBe(mainPatternForLevel(pedidos[0]!).formId)
+  })
+})
+
+describe("vuelta 4 del bucle: la serie lleva a un pico que se VE (S06, S07)", () => {
+  it("zonaDelPico: una zona más, hasta Z${ZONA_MAXIMA_DEL_PICO}, y solo si el trozo cabe en el tope de esa zona", () => {
+    expect(zonaDelPico("Z2", 300)).toBe("Z3")
+    expect(zonaDelPico("Z4", 100)).toBe("Z5")
+    expect(zonaDelPico("Z4", 300)).toBe("Z5")
+    // Z5 → Z6: velocidad, no se cuelga al final de una de ritmo.
+    expect(zonaDelPico("Z5", 50)).toBeNull()
+    expect(zonaDelPico("Z0", 100)).toBeNull()
+  })
+  it("escalera de Z2: el 300 de cada ronda sube a Z3 (la plantilla del juez) y cuenta como progresión", () => {
+    const p = buildLadderRepeat(1800, "Z2", 25)
+    expect(p.text).toMatch(/^3x\(100Z2 r=\d+"\+200Z2 r=\d+"\+300Z3\)R=\d+"$/)
+    expect(p.condiciones).toContain("progresion")
+    expect(p.note).toMatch(/sube a Z3/)
+  })
+  it("escalera de Z5: el 150 no cabe en Z6 y queda plana (y sin pico la nota no lo promete)", () => {
+    const p = buildLadderRepeat(900, "Z5", 25)
+    expect(p.text).not.toMatch(/Z6/)
+    expect(p.condiciones).not.toContain("progresion")
+  })
+  it("en Z3-Z5 no se ofrece el mismo trozo repetido sin progresión ni cambio de distancia", () => {
+    const plano = { ...buildCssSet(1600, "Z4", 25), condiciones: ["anidado", "alternancia"] as MainPattern["condiciones"] }
+    expect(motivoDeLaForma(plano, 8, 1600)).toMatch(/no tiene pico ni progresión/)
+    for (const zone of ["Z3", "Z4", "Z5"]) {
+      for (const levelN of [5, 8]) {
+        const p = mainPatternForLevel({ levelN, objective: "mantenimiento", zone })
+        expect(p.condiciones.some((c) => c === "progresion" || c === "cambio_de_distancia"), `${zone} N${levelN} ${p.text}`).toBe(true)
+      }
+    }
   })
 })

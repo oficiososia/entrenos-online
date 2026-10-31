@@ -41,6 +41,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Json } from "@/lib/database.types";
 import { escribirNadoEnSuNotacion, type PedidoEnSuNotacion } from "@/lib/ai/swim/nado-en-su-notacion";
 import { SWIM_CARENCIAS, type SwimCarenciaCode } from "@/lib/ai/swim/technique-drills";
+import { mainVolumeForLevel } from "@/lib/ai/swim/main-patterns";
 import { ejerciciosParaLasCarencias } from "@/lib/library/pedido/tecnica-en-el-calentamiento";
 import { leerCeldaDerivable, type CoordenadaDeCelda } from "@/lib/library/derivar/celda-queries";
 import { leerCandidatos, objetivoDelPedido } from "@/lib/library/pedido/buscar-queries";
@@ -73,7 +74,7 @@ import {
   type FuncionDelNado,
   type NivelDeAlternativa,
 } from "./alternativas-del-hueco";
-import { aSusMetros, comprobarEnSuNotacion, conZonaEnElCalentamiento, formasConSuDensidad, materialDeSuNado, palabrasFueraDeSuGlosario, zonaDeTrabajoVecina, descansosEnLaZona, metrosEnLaZona, medirEnSuNotacion, mismaFuncionEnSuNotacion, nadoPorNivel, rangoDeSusNados, type RangoDeSusNados } from "./nado-en-su-notacion";
+import { aSusMetros, comprobarEnSuNotacion, repararEnSuNotacion, conZonaEnElCalentamiento, formasConSuDensidad, materialDeSuNado, palabrasFueraDeSuGlosario, zonaDeTrabajoVecina, descansosEnLaZona, metrosEnLaZona, trozoMaximoEnLaZona, medirEnSuNotacion, mismaFuncionEnSuNotacion, nadoPorNivel, rangoDeSusNados, type RangoDeSusNados } from "./nado-en-su-notacion";
 import type { FormaDelRepertorio } from "./forma-nueva";
 import { coordenadaDeEntreno, escaleraDe } from "./hueco";
 import { cambiarHueco } from "./plan-del-grupo-escritura";
@@ -555,9 +556,9 @@ export async function alternativasDeSeries(supabase: Db, grupoId: string, huecoI
 /**
  * Una alternativa más, de swim-pro con IA, ESCRITA EN SU NOTACIÓN
  * (`escribirNadoEnSuNotacion`) con sus nados de la misma función como ejemplos,
- * y COMPROBADA en código (`comprobarEnSuNotacion`). Si solo se pasa de metros,
- * se lleva a ellos cambiando repeticiones (`aSusMetros`); si no pasa, UN
- * reintento diciéndole qué falló. De pago: devuelve lo que costó.
+ * y COMPROBADA en código (`comprobarEnSuNotacion`). Lo que tiene arreglo en
+ * código se repara (`repararEnSuNotacion`); si no pasa, UN reintento
+ * diciéndole qué falló. De pago: devuelve lo que costó.
  */
 export async function proponerConSwimPro(
   supabase: Db,
@@ -624,8 +625,8 @@ export function focoParaSwimPro(carencias: readonly SwimCarenciaCode[], semilla:
 
 /**
  * El ciclo de swim-pro en su notación, sin BD de por medio más que el coste:
- * escribe, se comprueba, se ajustan los metros si es lo único que falla, y un
- * reintento con el motivo. Lo usan `proponerConSwimPro` y la prueba ciega
+ * escribe, se comprueba, se repara en código lo que tiene arreglo
+ * (`repararEnSuNotacion`), y un reintento con el motivo. Lo usan `proponerConSwimPro` y la prueba ciega
  * (`scripts/eval/alternativas-nado-prueba-ciega.ts`).
  */
 export async function escribirYComprobar(
@@ -640,7 +641,7 @@ export async function escribirYComprobar(
     foco?: readonly SwimCarenciaCode[];
     escribir?: typeof escribirNadoEnSuNotacion;
   },
-): Promise<Resultado<{ texto: string; costeUsd: number; intentos: number; rechazos: string[]; objetivo: string | null }>> {
+): Promise<Resultado<{ texto: string; costeUsd: number; intentos: number; rechazos: string[]; objetivo: string | null; arreglos: string[] }>> {
   const foco = focoParaSwimPro(p.foco ?? [], p.original);
   const rango: RangoDeSusNados = rangoDeSusNados(p.ejemplos);
   const suyo = medirEnSuNotacion(p.original, p.funcion.zona);
@@ -648,6 +649,7 @@ export async function escribirYComprobar(
   let costeUsd = 0;
   let objetivo: string | null = null;
   const rechazos: string[] = [];
+  const arreglos: string[] = [];
   for (let intento = 1; intento <= INTENTOS_DE_SWIM_PRO; intento++) {
     let texto: string;
     try {
@@ -662,7 +664,14 @@ export async function escribirYComprobar(
           piezas: piezasDe(p.original),
           metrosConMaterial: suyo.metrosConMaterial,
           rango,
-          enZona: p.funcion.zona === "Z1" ? null : { metros: metrosEnLaZona(p.original, p.funcion.zona), descansos: descansosEnLaZona(p.original, p.funcion.zona) },
+          enZona:
+            p.funcion.zona === "Z1"
+              ? null
+              : {
+                  metros: metrosEnLaZona(p.original, p.funcion.zona),
+                  descansos: descansosEnLaZona(p.original, p.funcion.zona),
+                  trozoMaximo: trozoMaximoEnLaZona(p.original, p.funcion.zona),
+                },
           evitar: [p.original, ...p.evitar].slice(0, 12),
           foco,
           fallo,
@@ -678,17 +687,21 @@ export async function escribirYComprobar(
       if (intento < INTENTOS_DE_SWIM_PRO) continue;
       return { ok: false, error: "swim-pro no ha podido proponer ahora. Prueba otra vez." };
     }
-    const ctx = { funcion: p.funcion, original: p.original, rango };
+    const ctx = { funcion: p.funcion, original: p.original, rango, nivel: p.nivel, dosisEnZonaM: mainVolumeForLevel(p.nivel, p.funcion.zona) };
     let motivos = comprobarEnSuNotacion(texto, ctx);
-    // Si lo único que falla son los metros, se llevan a los suyos cambiando repeticiones (no se tira lo pagado).
-    if (motivos.length > 0 && motivos.every((m) => m.startsWith("suma "))) {
-      const a = aSusMetros(texto, p.funcion.metros);
-      if (a.dentro) {
-        texto = a.texto;
-        motivos = comprobarEnSuNotacion(texto, ctx);
+    // Lo que tiene arreglo en código se arregla sin otra llamada (vuelta 5 del
+    // bucle: bloques de más, pre-serie, relleno, sueltos y metros —en el marco,
+    // sin tocar su principal—). Se queda solo si así PASA: si no, el reintento
+    // lleva los motivos de lo que escribió el modelo, no los del arreglo.
+    if (motivos.length > 0) {
+      const r = repararEnSuNotacion(texto, ctx);
+      if (r.arreglos.length > 0 && comprobarEnSuNotacion(r.texto, ctx).length === 0) {
+        texto = r.texto;
+        motivos = [];
+        arreglos.push(...r.arreglos);
       }
     }
-    if (motivos.length === 0) return { ok: true, data: { texto, costeUsd, intentos: intento, rechazos, objetivo } };
+    if (motivos.length === 0) return { ok: true, data: { texto, costeUsd, intentos: intento, rechazos, objetivo, arreglos } };
     fallo = motivos.join("; ");
     rechazos.push(fallo);
     console.warn("[alternativas] swim-pro fuera de su sesión", { intento, fallo, texto });

@@ -29,7 +29,7 @@
  *    ON): puntúa el rubric y devuelve issues. NO bloquea: informa.
  *
  * GUARDAS que NO se aplican, a propósito (y por qué):
- *  · `enforceVolumeRange` — reescala el total al rango TÍPICO DEL NIVEL. Aquí
+ *  · `ajustarAlObjetivo` — ajusta el marco a los metros pedidos. Aquí
  *    el contrato es el volumen DEL ENTRENO DEL COACH, no el del nivel:
  *    aplicarlo pelearía contra el invariante de volumen y reescribiría el
  *    entreno que el coach acaba de pegar.

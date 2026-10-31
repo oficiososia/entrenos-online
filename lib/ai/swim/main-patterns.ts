@@ -20,12 +20,15 @@
  * - COMPUESTO   — `Nx(Mx D)Zn`                    (buildCompoundSet)
  * - PIRÁMIDE    — `D1+D2+...+Dn Zn` asc/desc/diamante (buildPyramid)
  * - PROGRESIVO  — igual forma que recto + nota de ritmo ascendente (buildProgressiveSet)
- * - (18-oct-2026) DESCENDENTE por series, MIXTO ritmo+suave, ESCALERA repetida,
- *   con PALAS / con ALETAS, mixto de ESTILOS y recto con otra distancia — ver
- *   «Formas NUEVAS» y el catálogo `MAIN_FORMS`.
+ * - (18-oct-2026) DESCENDENTE, MIXTO ritmo+suave, ESCALERA repetida, con
+ *   PALAS, mixto de ESTILOS y recto con otra distancia; (30-oct, vuelta 2 del
+ *   bucle de swim-pro) QUITAR MATERIAL, el descendente que baja la distancia y
+ *   los estilos a uno de cada cuatro — ver «Formas NUEVAS» y `MAIN_FORMS`.
  *
  * Selección por nivel+objetivo+zona, con VARIEDAD determinista (evitar lo ya
- * propuesto + semilla): `mainPatternForLevel`.
+ * propuesto + semilla): `mainPatternForLevel`. Para una TANDA de sesiones que
+ * se generan a la vez, `formasDeUnaTanda` dice qué evitar en cada una para no
+ * repetir forma (la llama `scripts/eval/swim-pro-bucle.ts`).
  *
  * GOTCHA verificado empíricamente contra el parser real (no asumido de la
  * prosa de la doctrina): el propio ejemplo canónico de la doctrina para "roto"
@@ -63,6 +66,19 @@ import { seedHash } from "@/lib/ai/swim/technique-drills";
 import type { SwimEquipment, SwimMode, SwimStroke } from "@/lib/workouts/structure";
 import { parseWorkoutDescription } from "@/lib/workouts/parser";
 import { summarizeWorkload } from "@/lib/workouts/progression";
+import {
+  condicionesDeLaSerie,
+  metrosEnZonaDeLosPasos,
+  motivoDelMinimo,
+  motivoDeLaProgresion,
+  numeroDeZona,
+  DOSIS_TOPE_FACTOR,
+  OTROS_ESTILOS_EN_LA_PRINCIPAL_MAXIMO,
+  proporcionDeOtrosEstilos,
+  ZONA_DEL_PESO_REDUCIDO,
+  PESO_MINIMO_DE_LA_PRINCIPAL,
+  type CondicionEstructural,
+} from "@/lib/ai/swim/main-quality";
 
 // Re-exportado para compatibilidad: `restSecondsForRep` vive ahora en
 // `session-validity.ts` (fuente de verdad compartida con el futuro juez
@@ -114,6 +130,13 @@ export interface MainPattern {
    *  cabecera del fichero). Vacío en la práctica: si algún test lo encuentra
    *  no vacío, es que un builder dejó de respetar el tope de 800 m por tramo. */
   guardWarnings: string[];
+  /** Las condiciones estructurales que cumple la notación (`main-quality.ts`),
+   *  medidas al reparsear: el mínimo es 2 de 4 (vuelta 1 del bucle de swim-pro). */
+  condiciones: CondicionEstructural[];
+  /** Metros EN la zona del main (sin los suaves de recuperación de un mixto). */
+  zoneVolumeM: number;
+  /** Parte (0-1) de la serie en un estilo que no es crol (`proporcionDeOtrosEstilos`, vuelta 2 del bucle). */
+  otrosEstilos: number;
 }
 
 /* ========================================================================== */
@@ -147,7 +170,20 @@ function finalizePattern(
   // seguridad y para que los tests lo verifiquen explícitamente.
   const capped = capContinuousUmbral(parsed.structure, poolLenM);
   const totalVolumeM = summarizeWorkload(capped.structure).total_distance_m;
-  return { text, pattern, formId: pattern, zone, totalVolumeM, note, guardWarnings: capped.warnings };
+  const condiciones = condicionesDeLaSerie(capped.structure.steps, zone);
+  const zoneVolumeM = metrosEnZonaDeLosPasos(capped.structure.steps, zone);
+  const otrosEstilos = proporcionDeOtrosEstilos(capped.structure.steps);
+  return { text, pattern, formId: pattern, zone, totalVolumeM, zoneVolumeM, otrosEstilos, note, guardWarnings: capped.warnings, condiciones };
+}
+
+/**
+ * La forma DECLARA una progresión que la notación no puede escribir («cada
+ * serie más rápida», «aprieta al acortar», «las pares en negativo»): la zona
+ * del main es fija por regla del sistema, así que el progreso es nota de
+ * coaching y cuenta como la condición «progresión» del mínimo estructural.
+ */
+function conProgresion(p: MainPattern): MainPattern {
+  return p.condiciones.includes("progresion") ? p : { ...p, condiciones: ["progresion", ...p.condiciones] };
 }
 
 /** Tope DURO de cualquier tramo continuo en zona Z4+: el de la ley dura
@@ -292,7 +328,7 @@ export function buildProgressiveSet(
   poolLenM = 25,
   repDistanceM?: number,
 ): MainPattern {
-  const straight = buildStraightSet(targetVolumeM, zone, poolLenM, repDistanceM);
+  const straight = conProgresion(buildStraightSet(targetVolumeM, zone, poolLenM, repDistanceM));
   return {
     ...straight,
     pattern: "progresivo",
@@ -486,7 +522,9 @@ export function buildPyramid(
   const restS = restSecondsForRep(peak, zone);
   const text =
     legs.map((d, i) => (i === legs.length - 1 ? `${d}${zone}` : `${d}`)).join("+") + ` R=${restS}"`;
-  return finalizePattern(text, "piramide", zone, poolLenM, PYRAMID_NOTE[shape]);
+  const built = finalizePattern(text, "piramide", zone, poolLenM, PYRAMID_NOTE[shape]);
+  // La que baja «aprieta el ritmo a medida que acorta» (su nota): es progresión.
+  return shape === "desc" ? conProgresion(built) : built;
 }
 
 
@@ -506,66 +544,105 @@ export function buildPyramid(
  */
 
 /**
- * DESCENDENTE POR SERIES — `3x(Mx D Zn r=…)R=…`. Misma notación que el
- * compuesto (la zona es fija por regla del sistema: el descenso de ritmo es
- * nota de coaching, como en el progresivo) pero con 3 series fijas, que es lo
- * que da sentido a «cada serie más rápida que la anterior».
+ * ⚠️ PARÁMETRO — los escalones del DESCENDENTE por grupo de zonas (de más
+ * largo a más corto). Procedencia: plantilla del juez de la vuelta 2 del bucle
+ * (30-oct-2026, «Z3 → descendente 3x(200+150+100)») y la regla de intensidad
+ * de la rúbrica (cuanto más intensa, más corto el trozo); en Z6, bajo su tope
+ * de 100 m (`topeContinuoDeNado`).
+ */
+export const ESCALONES_DEL_DESCENDENTE: Readonly<Record<"suave" | "umbral" | "dura", readonly (readonly number[])[]>> = {
+  suave: [[400, 300, 200], [300, 200, 100], [200, 150, 100], [200, 100, 50]],
+  umbral: [[300, 200, 100], [200, 150, 100], [200, 100, 50], [100, 75, 50]],
+  dura: [[100, 75, 50], [100, 50, 25]],
+};
+
+/** ⚠️ PARÁMETRO — rondas del descendente: 3 por defecto (la rúbrica: «descendente, 3-5 repeticiones»), de 2 a 5 para cuadrar el volumen. */
+export const RONDAS_DEL_DESCENDENTE = { preferidas: 3, min: 2, max: 5 } as const;
+
+/**
+ * DESCENDENTE — `k x (L1 Zn r=a + L2 Zn r=b + L3 Zn) R=c` con L1 > L2 > L3:
+ * cada ronda baja la distancia y aprieta al acortar, y la ronda acaba con su
+ * descanso escrito.
+ *
+ * 30-oct-2026, vuelta 2 del bucle: antes era `3x(Mx D)` — rondas de trozos
+ * IGUALES («3x 3x200 Z3», S04: «9x200 iguales en 3 rondas, sin progresión,
+ * alternancia ni cambio de distancia»): el descenso de ritmo solo lo decía la
+ * nota y la pausa entre rondas no se veía en su notación. Ahora lo que baja se
+ * VE (la distancia), es un anidado de verdad y la pausa de la ronda va detrás
+ * de su último trozo.
  */
 export function buildDescendingSeries(targetVolumeM: number, zone: string, poolLenM = 25): MainPattern {
-  // 3 series fijas: se busca la (distancia, repes por serie ≥2) que más se
-  // acerque al objetivo SIN pasarse más de un 10% (con 3 series fijas, el
-  // redondeo del compuesto genérico podía irse un 20% por encima).
   const unit = poolLenM === 50 ? 50 : 25;
-  const cands = (ZONE_REP_CANDIDATES_M[zone] ?? ZONE_REP_CANDIDATES_M.Z4).filter(
-    (d) => d % unit === 0 && clampLegDistance(d, zone) === d,
-  );
-  let best = { d: cands[0] ?? unit * 4, k: 2, diff: Infinity };
-  for (const d of cands.length > 0 ? cands : [unit * 4]) {
-    for (let k = 2; k <= 8; k++) {
-      const total = 3 * k * d;
-      if (total > targetVolumeM * 1.1) break;
-      const diff = Math.abs(total - targetVolumeM);
-      if (diff < best.diff) best = { d, k, diff };
+  const n = numeroDeZona(zone);
+  const grupo = n >= 6 ? "dura" : n >= 4 ? "umbral" : "suave";
+  const juegos = ESCALONES_DEL_DESCENDENTE[grupo]
+    .map((j) => [...new Set(j.filter((d) => d % unit === 0 && clampLegDistance(d, zone) === d))])
+    .filter((j) => j.length >= 2);
+  const { preferidas, min, max } = RONDAS_DEL_DESCENDENTE;
+  let best: { legs: number[]; k: number; score: number } | null = null;
+  for (const legs of juegos.length > 0 ? juegos : [[unit * 2, unit]]) {
+    const suma = legs.reduce((a, b) => a + b, 0);
+    for (let k = min; k <= max; k++) {
+      const total = k * suma;
+      if (total > targetVolumeM * 1.1) continue;
+      // Lo que manda es acercarse al volumen; a igualdad, las 3 rondas.
+      const score = Math.abs(total - targetVolumeM) + Math.abs(k - preferidas) * unit;
+      if (!best || score < best.score) best = { legs, k, score };
     }
   }
-  const built = buildCompoundSet(targetVolumeM, zone, poolLenM, {
-    outerReps: 3,
-    innerReps: best.k,
-    innerDistanceM: best.d,
-  });
+  const { legs, k } = best ?? { legs: juegos[juegos.length - 1] ?? [unit * 2, unit], k: min };
+  const inner = legs
+    .map((d, i) => (i < legs.length - 1 ? `${d}${zone} r=${restSecondsForRep(d, zone)}"` : `${d}${zone}`))
+    .join("+");
+  const ronda = restSecondsForRep(legs.reduce((a, b) => a + b, 0), zone);
   return {
-    ...built,
-    pattern: "descendente",
+    ...conProgresion(
+      finalizePattern(
+        `${k}x(${inner})R=${ronda}"`,
+        "descendente",
+        zone,
+        poolLenM,
+        `Descendente ${legs.join("-")}: cada ronda baja la distancia y aprieta al acortar; el ${legs[legs.length - 1]} final, el más rápido.`,
+      ),
+    ),
     formId: "descendente",
-    note: "Descendente por series: la 1ª serie controlada y cada serie un poco más rápida que la anterior; la última, al ritmo objetivo de la zona.",
   };
 }
 
 /**
- * MIXTO RITMO / RECUPERACIÓN ACTIVA — `Nx(A Zn+B Z1)R=…`. Cada repetición es
- * un tramo a ritmo y un tramo suave. Es SUYA: «8x50/10" 25 Z8 - 25Z1»,
- * «4x100/15" 25prog Z6 - 75Z1», «8x25/10" 1Z4-1Z1» (ejemplos de su histórico
- * en `lib/ai/pedido-de-entreno.ts`). El tramo en Z1 es recuperación activa: el
- * volumen EN la zona del main es solo el de los tramos A (la serie sigue
- * atacando la zona pedida), y el descanso entre repes es el de la tabla para
- * el tramo A en esa zona (no se recorta por llevar recuperación nadada).
+ * MIXTO RITMO / RECUPERACIÓN ACTIVA (su LOCOMOTOR corto) —
+ * `Nx(A Zn+A Z1+B Zn+B Z1)R=…`. Cada repetición son dos escalones a ritmo, cada
+ * uno seguido de los MISMOS metros suaves en Z1. Es SUYA: «2x 800 LOCOMOTOR
+ * Z4-Z1» (25-50-75-100… a ritmo, cada uno con su suave), «8x50/10" 25 Z8 -
+ * 25Z1», «4x100/15" 25prog Z6 - 75Z1» (`lib/ai/pedido-de-entreno.ts`).
+ *
+ * 30-oct-2026 (vuelta 1 del bucle de swim-pro): antes era `Nx(A Zn+A Z1)` con
+ * mitades iguales en Z6+: un bloque anidado PLANO (una sola de las cuatro
+ * condiciones del mínimo). Con dos escalones distintos cambia la distancia en
+ * la zona, que es la segunda.
+ *
+ * `targetVolumeM` es el volumen del BLOQUE (como en las demás formas): la
+ * mitad va a ritmo y la otra mitad es el suave de recuperación activa, así que
+ * la dosis en la zona es la mitad. El descanso de serie es el de la tabla para
+ * el escalón mayor en esa zona.
  */
 export function buildMixedPaceSet(targetVolumeM: number, zone: string, poolLenM = 25): MainPattern {
   const unit = poolLenM === 50 ? 50 : 25;
-  const legA = clampLegDistance(pickRepDistance(zone, targetVolumeM, poolLenM), zone);
-  // Z6+ a mitades iguales (su «25 Z8 - 25Z1»); Z4-Z5, el suave la mitad del rápido.
-  const zn = Number(zone.replace(/\D/g, "")) || 4;
-  const legB = zn >= 6 ? legA : Math.max(unit, Math.round(legA / 2 / unit) * unit);
-  const reps = Math.max(3, Math.round(targetVolumeM / (legA + legB)));
-  const restS = restSecondsForRep(legA, zone);
-  const text = `${reps}x(${legA}${zone}+${legB}Z1)R=${restS}"`;
+  const tope = topeContinuoDeNado(zone) ?? Infinity;
+  // Z6+ escalones cortos (su «25 Z8», «25prog Z6»); Z4-Z5 el doble.
+  const base = numeroDeZona(zone) >= 6 ? [unit, unit * 2] : [unit * 2, unit * 4];
+  const legs = [...new Set(base.map((d) => Math.max(unit, Math.floor(Math.min(d, tope) / unit) * unit)))];
+  const sumA = legs.reduce((a, b) => a + b, 0);
+  const reps = Math.max(2, Math.round(targetVolumeM / (2 * sumA)));
+  const restS = restSecondsForRep(Math.max(...legs), zone);
+  const text = `${reps}x(${legs.map((d) => `${d}${zone}+${d}Z1`).join("+")})R=${restS}"`;
   return {
     ...finalizePattern(
       text,
       "mixto",
       zone,
       poolLenM,
-      `Mixto ritmo + suave: cada repe, ${legA} m a ritmo de ${zone} y ${legB} m suaves en Z1 (recuperación activa, no cuenta como serie).`,
+      `Mixto ritmo + suave (locomotor): ${legs.join(" y ")} m a ritmo de ${zone}, cada uno seguido de los mismos metros suaves en Z1 (recuperación activa).`,
     ),
     formId: "mixto",
   };
@@ -583,52 +660,250 @@ export function buildLadderRepeat(targetVolumeM: number, zone: string, poolLenM 
   const legs = (long ? [100, 200, 300] : [50, 100, 150]).map((d) => clampLegDistance(d, zone));
   const sum = legs.reduce((a, b) => a + b, 0);
   const reps = Math.max(2, Math.round(targetVolumeM / sum));
+  // Vuelta 4 (30-oct-2026, S06: «3x(100-200-300) toda en Z2 plano, sin build»):
+  // el escalón largo sube una zona (la plantilla del juez, «3x(100Z2-200Z2-300Z3)»)
+  // si cabe en el tope de esa zona (`zonaDelPico`); si no, la escalera queda
+  // plana y en Z3-Z5 no se ofrece (`motivoDeLaProgresion`).
+  const ultimo = legs[legs.length - 1]!;
+  const pico = zonaDelPico(zone, ultimo);
   const inner = legs
-    .map((d, i) => (i < legs.length - 1 ? `${d}${zone} r=${restSecondsForRep(d, zone)}"` : `${d}${zone}`))
+    .map((d, i) => (i < legs.length - 1 ? `${d}${zone} r=${restSecondsForRep(d, zone)}"` : `${d}${pico ?? zone}`))
     .join("+");
-  const outerRest = restSecondsForRep(Math.max(...legs), zone);
+  const outerRest = restSecondsForRep(Math.max(...legs), pico ?? zone);
   return {
     ...finalizePattern(
       `${reps}x(${inner})R=${outerRest}"`,
       "escalera",
       zone,
       poolLenM,
-      `Escalera ${legs.join("-")} repetida: mismo ritmo en los tres escalones; el largo es el que manda.`,
+      pico
+        ? `Escalera ${legs.join("-")} repetida: el ${ultimo} de cada ronda sube a ${pico}, el pico; el ${legs[0]} y el ${legs[1]}, controlados en ${zone}.`
+        : `Escalera ${legs.join("-")} repetida: mismo ritmo en los tres escalones; el largo es el que manda.`,
     ),
     formId: "escalera",
   };
 }
 
 /**
- * CON PALAS (brazos) — `Nx D Zn` con `mode:"brazada"` y palas. SUYA: «2x200/20"
- * Z4 BR PA», «7x200/20" BR PA Z2». Volumen acotado a 1000 m: las palas cargan
- * hombro y dorsal (`technique-drills.ts`, ejercicio `palas_longitud`, doctrina
- * del RAG «Palas y Paletas de Natación»).
+ * ⚠️ PARÁMETRO — metros con palas como mucho en una principal: las palas
+ * cargan hombro y dorsal (`technique-drills.ts`, ejercicio `palas_longitud`,
+ * doctrina del RAG «Palas y Paletas de Natación»). Ya era el tope de la forma
+ * de palas antes de alternarla.
+ */
+export const PALAS_EN_LA_PRINCIPAL_MAXIMO_M = 1000;
+
+/**
+ * CON PALAS — `Nx(L Zn r=… + C Zn BR PA)R=…`: un trozo largo a nado y uno
+ * corto de brazos con pull y palas. SUYA: «4x400/40" Z2 1y2 BR PA 3 pa 4 N»,
+ * «2x200/20" Z4 BR PA», «7x200/20" BR PA Z2».
+ *
+ * 30-oct-2026, vuelta 1: antes era un recto entero con palas; se alternó
+ * 200 BR PA + 200 a nado. Vuelta 2: esa misma forma salió en tres sesiones de
+ * zonas distintas (Z1, Z2 y Z4; S02, S03, S09: «la misma forma, 200 BR PA +
+ * 200») y con la mitad de la principal con palas. Ahora es la plantilla del
+ * juez para Z2, «4x(300 N + 100 BR PA)» (con poco volumen, 200 + 100):
+ * alternancia, anidado y cambio de distancia, y las palas en la cuarta parte.
+ * El material va EN la notación de cada trozo, así que la forma no impone
+ * material al segmento.
  */
 export function buildPaddlesSet(targetVolumeM: number, zone: string, poolLenM = 25): MainPattern {
-  const vol = Math.min(targetVolumeM, 1000);
-  const dist = vol / 200 >= 3 ? 200 : 100;
+  const [largo, corto] = targetVolumeM >= 1200 ? [300, 100] : [200, 100];
+  const reps = Math.min(
+    Math.max(2, Math.round(targetVolumeM / (largo + corto))),
+    Math.max(2, Math.floor(PALAS_EN_LA_PRINCIPAL_MAXIMO_M / corto)),
+  );
   return {
-    ...buildStraightSet(vol, zone, poolLenM, dist),
-    pattern: "material",
+    ...finalizePattern(
+      `${reps}x(${largo}${zone} r=${restSecondsForRep(largo, zone)}"+${corto}${zone} BR PA)R=${restSecondsForRep(largo + corto, zone)}"`,
+      "material",
+      zone,
+      poolLenM,
+      `Con palas: ${largo} a nado y ${corto} de brazos con pull y palas (BR PA), llevando ese agarre al nado del siguiente.`,
+    ),
     formId: "palas",
-    equipment: ["palas"],
-    mode: "brazada",
-    note: "Brazos con palas (BR PA): brazada larga y frecuencia controlada; si la pala patina, el codo se ha caído.",
+    equipment: [],
+    mode: "nado",
   };
 }
 
 /**
- * MIXTO DE ESTILOS — `Nx100 Zn` con impares a crol y pares a X (estilos, 25 de
- * cada). Solo en zonas donde los estilos no rompen el sentido de la serie
- * (Z2, Z3) y repe de 100 (la unidad natural del X).
+ * ⚠️ PARÁMETRO — repeticiones de la forma de QUITAR MATERIAL: 1 y 2 con pull y
+ * palas, 3 con palas, 4 a nado. Procedencia: SU «4x400/40" Z2 1y2 BR PA 3 pa 4
+ * N» (S11 de la vuelta 2, la que el juez puso de plantilla a copiar).
  */
-export function buildStrokesMixSet(targetVolumeM: number, zone: string, poolLenM = 25): MainPattern {
+export const QUITAR_MATERIAL_REPETICIONES = 4;
+
+/**
+ * QUITAR MATERIAL — `L Zn BR PA r + L Zn BR PA r + L Zn PA r + L Zn`: el mismo
+ * ritmo con cada vez menos ayuda (su S11). La distancia, la de su 400 si caben
+ * las palas (`PALAS_EN_LA_PRINCIPAL_MAXIMO_M` en las tres primeras) y, si no,
+ * 300 o 200. Alternancia de material y modo + progresión (quitar la ayuda).
+ */
+export function buildQuitarMaterialSet(targetVolumeM: number, zone: string, poolLenM = 25): MainPattern {
+  const unit = poolLenM === 50 ? 50 : 25;
+  const n = QUITAR_MATERIAL_REPETICIONES;
+  const conPalas = n - 1;
+  const cands = [400, 300, 200].filter((d) => d % unit === 0 && d * conPalas <= PALAS_EN_LA_PRINCIPAL_MAXIMO_M);
+  const d = cands.reduce((best, x) => (Math.abs(n * x - targetVolumeM) < Math.abs(n * best - targetVolumeM) ? x : best), cands[cands.length - 1] ?? 200);
+  const r = restSecondsForRep(d, zone);
+  const text = [`${d}${zone} BR PA r=${r}"`, `${d}${zone} BR PA r=${r}"`, `${d}${zone} PA r=${r}"`, `${d}${zone}`].join("+");
   return {
-    ...buildStraightSet(targetVolumeM, zone, poolLenM, 100),
-    pattern: "estilos",
-    formId: "estilos",
-    note: "Impares a crol, pares a X (estilos: 25 de cada) — mismo esfuerzo de zona en las dos.",
+    ...conProgresion(
+      finalizePattern(
+        text,
+        "material",
+        zone,
+        poolLenM,
+        `Quitar material: 1 y 2 con pull y palas, 3 solo palas, 4 a nado — el mismo ritmo con cada vez menos ayuda.`,
+      ),
+    ),
+    formId: "quitar_material",
+    equipment: [],
+    mode: "nado",
+  };
+}
+
+/**
+ * MIXTO DE ESTILOS — `Nx(3x100Zn r=… + 100Zn EST)R=…`: tres a crol y uno a
+ * estilos (25 de cada). Solo en zonas donde los estilos no rompen el sentido
+ * de la serie (Z2, Z3: decisión del 19-oct) y repe de 100 (la unidad natural
+ * del X). Con `otro: "ESP"`, el cuarto a espalda (forma `espalda`).
+ *
+ * 30-oct-2026, vuelta 2 del bucle: antes era impares crol / pares otro estilo,
+ * la MITAD de la principal fuera del crol (S10: «900 m de espalda en Z2 sin
+ * ninguna función para un triatleta»). Ahora el otro estilo es la cuarta parte
+ * (`OTROS_ESTILOS_EN_LA_PRINCIPAL_MAXIMO`, `main-quality.ts`): descarga de
+ * hombro y técnica, no la mitad del trabajo.
+ */
+export function buildStrokesMixSet(
+  targetVolumeM: number,
+  zone: string,
+  poolLenM = 25,
+  otro: "EST" | "ESP" = "EST",
+): MainPattern {
+  const crol = 3;
+  const reps = Math.max(2, Math.round(targetVolumeM / ((crol + 1) * 100)));
+  const text = `${reps}x(${crol}x100${zone} r=${restSecondsForRep(100, zone)}"+100${zone} ${otro})R=${restSecondsForRep(100 * (crol + 1), zone)}"`;
+  // Vuelta 3 (30-oct-2026, S05 y S02: «la misma plantilla repetida, sin
+  // progresión»): desde Z2, cada ronda un poco más rápida dentro de la zona.
+  // En Z1 no: en suave, Z1 es la sesión (su doctrina) y no se aprieta.
+  const desciende = numeroDeZona(zone) >= 2;
+  const nota =
+    (otro === "EST"
+      ? "Tres a crol y uno a estilos (25 de cada) — mismo esfuerzo de zona."
+      : "Tres a crol y uno a espalda — la espalda suelta el hombro y alarga la brazada.") +
+    (desciende ? ` Descendente por ronda: cada ronda algo más rápida, sin salir de ${zone}.` : "");
+  const p = finalizePattern(text, "estilos", zone, poolLenM, nota);
+  return { ...(desciende ? conProgresion(p) : p), formId: otro === "EST" ? "estilos" : "espalda" };
+}
+
+/**
+ * ⚠️ PARÁMETRO — trozos a CSS por bloque antes del 100 suave. Procedencia:
+ * Swim Smooth (el CSS en series de 100 con descanso corto) y el ejemplo del
+ * juez de la vuelta 1, «3x(4x100 c/CSS+5" + 100 suave)».
+ */
+export const CSS_TRAMOS_POR_BLOQUE = 4;
+
+/**
+ * ⚠️ PARÁMETRO — trozos a CSS por bloque como MÍNIMO: con 2, el 100 de
+ * espalda era un tercio de la serie y pasaba del tope de otros estilos en la
+ * principal (`OTROS_ESTILOS_EN_LA_PRINCIPAL_MAXIMO`, 25 %; vuelta 2 del bucle).
+ */
+export const CSS_TRAMOS_MINIMOS = 3;
+
+/**
+ * UMBRAL (CSS) — `kx(4x100 Z4 r=15"+100Z1 ESP)R=…`. Swim Smooth: el CSS es el
+ * ritmo sostenible justo por debajo del umbral, «10x100 a CSS r=10-15″»
+ * (`docs/specs/swim-pro/referencias-y-rubrica.md`). Cada cuatro, 100 de
+ * espalda suave: bloque anidado + alternancia de estilo (el mínimo), con la
+ * densidad de umbral de la tabla (`restSecondsForRep`).
+ */
+export function buildCssSet(targetVolumeM: number, zone: string, poolLenM = 25): MainPattern {
+  const d = 100;
+  // `targetVolumeM` es el del BLOQUE (con el 100 suave), como en las demás
+  // formas: se elige el número de trozos por bloque (CSS_TRAMOS_MINIMOS a
+  // CSS_TRAMOS_POR_BLOQUE) y de bloques (≥2) que más se acerque; en empate,
+  // más trozos. Con poca dosis (N1-N3) sale 2x(3x100+100) = 800.
+  let tramos = CSS_TRAMOS_POR_BLOQUE;
+  let k = 2;
+  let mejor = Infinity;
+  for (let t = CSS_TRAMOS_POR_BLOQUE; t >= CSS_TRAMOS_MINIMOS; t--) {
+    const kt = Math.max(2, Math.round(targetVolumeM / ((t + 1) * d)));
+    const diff = Math.abs(kt * (t + 1) * d - targetVolumeM);
+    if (diff < mejor) [tramos, k, mejor] = [t, kt, diff];
+  }
+  // Vuelta 4 (30-oct-2026, S07: «los 100 Z4 son idénticos, sin descendente ni
+  // broken que lleve a un pico»): el último trozo de cada bloque, una zona más
+  // (`zonaDelPico`) y con el descanso de esa zona: el CSS lleva a un pico que
+  // se VE en la notación.
+  const pico = zonaDelPico(zone, d);
+  const enCss = pico ? tramos - 1 : tramos;
+  const cuerpo = `${enCss}x${d}${zone} r=${restSecondsForRep(d, zone)}"${pico ? `+${d}${pico} r=${restSecondsForRep(d, pico)}"` : ""}`;
+  const text = `${k}x(${cuerpo}+100Z1 ESP)R=${restSecondsForRep(tramos * d, zone)}"`;
+  return {
+    ...finalizePattern(
+      text,
+      "compuesto",
+      zone,
+      poolLenM,
+      pico
+        ? `Umbral (CSS): ${enCss} al ritmo CSS con el descanso corto y el ${d} de cada bloque en ${pico}, el pico; después, 100 de espalda suave para soltar.`
+        : `Umbral (CSS): cada 100 al ritmo CSS con el descanso corto; cada ${tramos}, 100 de espalda suave para soltar.`,
+    ),
+    formId: "css",
+  };
+}
+
+/**
+ * La zona del PICO de una ronda que sube (vuelta 4 del bucle): una más que
+ * `zone`, si existe y el trozo de `distanciaM` cabe en su tope de continuo
+ * (`topeContinuoDeNado`: un 150 no sube a Z6, que acaba en 100). null = la
+ * ronda no puede subir. PURA.
+ */
+export function zonaDelPico(zone: string, distanciaM: number): string | null {
+  const n = numeroDeZona(zone);
+  if (n <= 0 || n + 1 > ZONA_MAXIMA_DEL_PICO) return null;
+  const pico = `Z${n + 1}`;
+  const tope = topeContinuoDeNado(pico);
+  return tope != null && distanciaM > tope ? null : pico;
+}
+
+/**
+ * ⚠️ PARÁMETRO — la zona más alta a la que sube el pico de una ronda (vuelta
+ * 4): Z5, la última de ritmo sostenido. Más arriba (Z6-Z8) es velocidad, que
+ * va en su propia serie con su descanso largo, no colgada al final de una de
+ * umbral (la regla de Maglischo de la rúbrica).
+ */
+export const ZONA_MAXIMA_DEL_PICO = 5;
+
+/**
+ * RESISTENCIA (Red Mist) — `kx(D Zn BR PA r=…+D Zn)R=…` con D = 400 (200 si no
+ * da para dos rondas). Swim Smooth: el Red Mist es la serie larga de
+ * resistencia (6x400 r=30″, unos segundos/100 más lenta que el CSS); aquí las
+ * impares con pull y palas y las pares a nado EN NEGATIVO (la segunda mitad
+ * más rápida): alternancia + anidado + progresión. Palas acotadas a
+ * `PALAS_EN_LA_PRINCIPAL_MAXIMO_M`.
+ */
+export function buildRedMistSet(targetVolumeM: number, zone: string, poolLenM = 25): MainPattern {
+  const d = targetVolumeM >= 1200 ? 400 : 200;
+  const k = Math.min(
+    Math.max(2, Math.round(targetVolumeM / (2 * d))),
+    Math.max(2, Math.floor(PALAS_EN_LA_PRINCIPAL_MAXIMO_M / d)),
+  );
+  const restS = restSecondsForRep(d, zone);
+  return {
+    ...conProgresion(
+      finalizePattern(
+        `${k}x(${d}${zone} BR PA r=${restS}"+${d}${zone})R=${restS}"`,
+        "material",
+        zone,
+        poolLenM,
+        `Resistencia (Red Mist): impares de ${d} con pull y palas (BR PA); pares de ${d} a nado y en negativo (la segunda mitad más rápida).`,
+      ),
+    ),
+    formId: "red_mist",
+    equipment: [],
+    mode: "nado",
   };
 }
 
@@ -682,6 +957,8 @@ export interface MainForm {
   zones: readonly string[];
   /** Material OBLIGATORIO de la forma (se descarta si el coach no lo tiene). */
   equipment?: SwimEquipment;
+  /** El estilo que la forma mete (las de estilos): con otro énfasis de estilo del coach, fuera. */
+  stroke?: SwimStroke;
   /** Objetivos del catálogo a los que la forma sirve mejor (orden de preferencia). */
   affinity: readonly string[];
   build: (targetVolumeM: number, zone: string, poolLenM: number) => MainPattern | null;
@@ -700,14 +977,27 @@ export const MAIN_FORMS: readonly MainForm[] = [
   { id: "recto", kind: "recto", minLevel: 1, zones: ALL_ZONES, affinity: ["desarrollo_activar", "mantenimiento"], build: (v, z, p) => buildStraightSet(v, z, p) },
   { id: "recto_distancia", kind: "recto", minLevel: 1, zones: ALL_ZONES, affinity: ["mantenimiento", "desarrollo_activar"], build: buildAltDistanceStraightSet },
   { id: "progresivo", kind: "progresivo", minLevel: 1, zones: ALL_ZONES, affinity: ["desarrollo_progresion"], build: (v, z, p) => buildProgressiveSet(v, z, p) },
-  { id: "roto", kind: "roto", minLevel: 4, zones: ALL_ZONES, affinity: ["desarrollo_habilidad"], build: (v, z, p) => buildBrokenSet(v, z, p) },
-  { id: "descendente", kind: "descendente", minLevel: 4, zones: ["Z2", "Z3", "Z4", "Z5", "Z6"], affinity: ["desarrollo_progresion", "desarrollo_habilidad"], build: buildDescendingSeries },
-  { id: "mixto", kind: "mixto", minLevel: 4, zones: ["Z4", "Z5", "Z6", "Z7", "Z8"], affinity: ["desarrollo_activar", "desarrollo_habilidad"], build: buildMixedPaceSet },
-  { id: "palas", kind: "material", minLevel: 4, zones: ["Z2", "Z3", "Z4"], equipment: "palas", affinity: ["desarrollo_habilidad", "mantenimiento"], build: buildPaddlesSet },
-  { id: "estilos", kind: "estilos", minLevel: 4, zones: ["Z2", "Z3"], affinity: ["mantenimiento", "desarrollo_habilidad"], build: buildStrokesMixSet },
+  // 30-oct-2026 (vuelta 1 del bucle de swim-pro): el broken es a ritmo de carrera
+  // («trozos por encima del ritmo de carrera con unos 10″», rúbrica; backlog del
+  // juez: «broken en Z2» era una etiqueta mal usada) → solo Z4-Z5.
+  { id: "roto", kind: "roto", minLevel: 4, zones: ["Z4", "Z5"], affinity: ["desarrollo_habilidad"], build: (v, z, p) => buildBrokenSet(v, z, p) },
+  // 30-oct: desde N1 — tres series, cada una un poco más rápida, es simple y cumple el mínimo.
+  { id: "descendente", kind: "descendente", minLevel: 1, zones: ["Z2", "Z3", "Z4", "Z5", "Z6"], affinity: ["desarrollo_progresion", "desarrollo_habilidad"], build: buildDescendingSeries },
+  { id: "css", kind: "compuesto", minLevel: 1, zones: ["Z4"], affinity: ["desarrollo_activar", "mantenimiento", "desarrollo_progresion"], build: buildCssSet },
+  // 30-oct: desde N1 — su «8x25/10" 1Z4-1Z1» es de cualquier nivel; en Z7-Z8 es la única forma que cumple el mínimo.
+  { id: "mixto", kind: "mixto", minLevel: 1, zones: ["Z4", "Z5", "Z6", "Z7", "Z8"], affinity: ["desarrollo_activar", "desarrollo_habilidad"], build: buildMixedPaceSet },
+  // 30-oct: también Z1 — su «800/20" AL PA Z1», «500/40" AL PA» en días suaves.
+  { id: "palas", kind: "material", minLevel: 4, zones: ["Z1", "Z2", "Z3", "Z4"], equipment: "palas", affinity: ["desarrollo_habilidad", "mantenimiento"], build: buildPaddlesSet },
+  // 30-oct (vuelta 2): su S11, la plantilla que el juez dijo de copiar.
+  { id: "quitar_material", kind: "material", minLevel: 4, zones: ["Z2", "Z3"], equipment: "palas", affinity: ["desarrollo_habilidad", "mantenimiento"], build: buildQuitarMaterialSet },
+  { id: "red_mist", kind: "material", minLevel: 5, zones: ["Z2", "Z3"], equipment: "palas", affinity: ["mantenimiento", "desarrollo_progresion"], build: buildRedMistSet },
+  { id: "estilos", kind: "estilos", minLevel: 4, zones: ["Z2", "Z3"], stroke: "estilos", affinity: ["mantenimiento", "desarrollo_habilidad"], build: (v, z, p) => buildStrokesMixSet(v, z, p, "EST") },
+  // 30-oct: la espalda alterna sin la dificultad del X (su «150Z1-50ESP»); en suave, desde N1.
+  { id: "espalda", kind: "estilos", minLevel: 1, zones: ["Z1", "Z2", "Z3"], stroke: "espalda", affinity: ["mantenimiento", "desarrollo_activar"], build: (v, z, p) => buildStrokesMixSet(v, z, p, "ESP") },
   { id: "escalera", kind: "escalera", minLevel: 5, zones: ["Z2", "Z3", "Z4", "Z5"], affinity: ["desarrollo_progresion", "mantenimiento"], build: buildLadderRepeat },
   { id: "compuesto", kind: "compuesto", minLevel: 7, zones: ALL_ZONES, affinity: ["mantenimiento", "desarrollo_activar"], build: (v, z, p) => buildCompoundSet(v, z, p) },
-  { id: "piramide_desc", kind: "piramide", minLevel: 7, zones: ALL_ZONES, affinity: ["mantenimiento", "desarrollo_habilidad"], build: (v, z, p) => (piramideCabe(z, p) ? withForm(buildPyramid(v, z, p, "desc"), "piramide_desc") : null) },
+  // 30-oct (vuelta 2): desde N4 — la escalera que baja (400-300-200-100) es una forma básica de la rúbrica, no de nivel avanzado.
+  { id: "piramide_desc", kind: "piramide", minLevel: 4, zones: ALL_ZONES, affinity: ["mantenimiento", "desarrollo_habilidad"], build: (v, z, p) => (piramideCabe(z, p) ? withForm(buildPyramid(v, z, p, "desc"), "piramide_desc") : null) },
   { id: "piramide_asc", kind: "piramide", minLevel: 7, zones: ALL_ZONES, affinity: ["desarrollo_progresion"], build: (v, z, p) => (piramideCabe(z, p) ? withForm(buildPyramid(v, z, p, "asc"), "piramide_asc") : null) },
   { id: "piramide_diamante", kind: "piramide", minLevel: 7, zones: ALL_ZONES, affinity: ["mantenimiento"], build: (v, z, p) => (piramideCabe(z, p) ? withForm(buildPyramid(v, z, p, "diamante"), "piramide_diamante") : null) },
 ];
@@ -739,6 +1029,14 @@ export interface MainPatternForLevelParams {
   equipmentAvailable?: readonly SwimEquipment[];
   /** Énfasis de estilo del coach: con uno que no sea "estilos", fuera el mixto de estilos. */
   strokeFocus?: SwimStroke;
+  /**
+   * `false` = no se exige el mínimo estructural (2 de 4). SOLO para quien
+   * reescribe el main en la notación del entrenador y hoy solo sabe escribir
+   * el recto (`formasParaElHueco` con SU descanso o SU material, plan del
+   * grupo): sin esto se quedaba sin ninguna forma. Deuda: escribir en su
+   * notación las formas anidadas. Por defecto, `true`.
+   */
+  exigirMinimo?: boolean;
 }
 
 /** Notación normalizada para comparar mains (mismo criterio que `mainSignature`). */
@@ -791,11 +1089,13 @@ function legacyFormId(levelN: number, objective: string, avoidKinds: ReadonlySet
 }
 
 /**
- * Formas VÁLIDAS para (nivel, zona, material, estilo), en orden de
- * preferencia: primero la forma por defecto de nivel+objetivo, luego las
- * afines al objetivo y después el resto, en el orden del catálogo.
+ * Formas del CATÁLOGO elegibles para (nivel, zona, material, estilo), en orden
+ * de preferencia: primero la forma por defecto de nivel+objetivo, luego las
+ * afines al objetivo y después el resto, en el orden del catálogo. Todavía
+ * sin construir: las que de verdad se ofrecen son las que además pasan el
+ * control de la principal (`mainFormsFor`).
  */
-export function mainFormsFor(params: MainPatternForLevelParams): MainForm[] {
+export function formasDelCatalogo(params: MainPatternForLevelParams): MainForm[] {
   const n = Math.max(1, Math.min(10, Math.round(params.levelN)));
   const eq = params.equipmentAvailable;
   const eligible = MAIN_FORMS.filter(
@@ -803,7 +1103,7 @@ export function mainFormsFor(params: MainPatternForLevelParams): MainForm[] {
       f.minLevel <= n &&
       f.zones.includes(params.zone) &&
       (!f.equipment || !eq || eq.length === 0 || eq.includes(f.equipment)) &&
-      !(f.kind === "estilos" && params.strokeFocus && params.strokeFocus !== "estilos"),
+      !(f.stroke && params.strokeFocus && params.strokeFocus !== f.stroke),
   );
   const legacy = legacyFormId(n, params.objective, new Set(params.avoidPatterns ?? []));
   const rank = (f: MainForm) => {
@@ -818,51 +1118,191 @@ export function mainFormsFor(params: MainPatternForLevelParams): MainForm[] {
 }
 
 /**
+ * Volumen del MAIN que se construye: ancla Z4-doctrina (`mainVolumeForLevel`)
+ * acotada a lo sumo al 70% del volumen TOTAL de sesión de ese nivel
+ * (`defaultVolumeForLevel`) — evita que en zonas suaves con multiplicador alto
+ * el main se coma la sesión entera (no deja hueco a calentamiento/vuelta a la calma).
+ */
+function volumenObjetivo(params: MainPatternForLevelParams): number {
+  return Math.min(
+    params.targetVolumeM ?? mainVolumeForLevel(params.levelN, params.zone),
+    Math.round(defaultVolumeForLevel(params.levelN) * 0.7),
+  );
+}
+
+/**
+ * ⚠️ PARÁMETRO — techo del peso de la principal AL DIMENSIONARLA, por debajo
+ * del 2/3 que se comprueba (`PESO_MAXIMO_DE_LA_PRINCIPAL`): las formas
+ * redondean a repeticiones enteras (hasta media ronda de más: 200-250 m en
+ * las de 400-500) y el marco se ajusta a ±3 %, así que dimensionar al 2/3
+ * justo daba principales del 68 % (vuelta 3 del bucle, 30-oct-2026, S05:
+ * «5x(3x100 Z2 + 100 EST)» = 2000 m en 2950). Con 0,55, en 3000 m se pide
+ * 1650 y la forma sale de 1600 (53 %); en 2000, 1100 → 1200 (60 %).
+ */
+export const PESO_MAXIMO_AL_DIMENSIONAR = 0.55;
+
+/**
+ * Volumen del main para una SESIÓN de `totalM` metros (lo que pasa
+ * `generateSwimSession`): de 1/3 a 2/3 de la sesión
+ * (`PESO_MINIMO/MAXIMO_DE_LA_PRINCIPAL`, `main-quality.ts`) alrededor de la
+ * dosis del nivel en la zona; en Z4 o más la DOSIS manda (nunca por encima):
+ * el peso lo completan los suaves de dentro del bloque y la sesión.
+ */
+export function volumenDeLaPrincipalParaLaSesion(totalM: number, levelN: number, zone: string): number {
+  const dosis = mainVolumeForLevel(levelN, zone);
+  const conPeso = Math.min(Math.max(dosis, totalM * PESO_MINIMO_DE_LA_PRINCIPAL), totalM * PESO_MAXIMO_AL_DIMENSIONAR);
+  const n = numeroDeZona(zone);
+  // Vuelta 2 (30-oct-2026): en Z4-Z5 la principal llega al 1/3 de la sesión
+  // aunque pase de la dosis, hasta su techo medido (`DOSIS_TOPE_FACTOR`); en
+  // Z6 o más manda la dosis (el peso lo dan sus recuperaciones de dentro).
+  if (n >= ZONA_DEL_PESO_REDUCIDO) return Math.round(Math.min(conPeso, dosis));
+  if (n >= 4) return Math.round(Math.min(conPeso, dosis * DOSIS_TOPE_FACTOR));
+  return Math.round(conPeso);
+}
+
+/**
+ * ⚠️ PARÁMETRO — cuánto puede pasarse el volumen EN ZONA de una forma (Z4+)
+ * sobre su dosis antes de no ofrecerla: el mismo margen por redondeo a piscina
+ * y a repeticiones que ya admitía el tope del 70 % de la sesión.
+ */
+export const MARGEN_SOBRE_LA_DOSIS = 1.15;
+
+/**
+ * ⚠️ PARÁMETRO — por debajo de esta parte del volumen pedido, la forma se
+ * queda corta y no se ofrece (la pirámide de Z6, que no pasa de 100 m por
+ * escalón, sumaba 250 m para una dosis de 575: una principal que no pesa).
+ */
+export const PROPORCION_MINIMA_DEL_OBJETIVO = 0.6;
+
+/**
+ * El control de la principal sobre una forma YA construida (null = vale):
+ * el mínimo estructural (2 de 4, `main-quality.ts`) y, en Z4 o más, que los
+ * metros en la zona no pasen de la dosis del nivel (1300 m de Z6 en un N5,
+ * juicio S08 de la vuelta 1).
+ */
+export function motivoDeLaForma(
+  p: MainPattern,
+  levelN: number,
+  targetVolumeM: number,
+  exigirMinimo = true,
+  estiloPedido?: SwimStroke | null,
+): string | null {
+  const plano = exigirMinimo ? (motivoDelMinimo(p.condiciones, p.zone) ?? motivoDeLaProgresion(p.condiciones, p.zone)) : null;
+  if (plano) return plano;
+  if ((!estiloPedido || estiloPedido === "crol") && p.otrosEstilos > OTROS_ESTILOS_EN_LA_PRINCIPAL_MAXIMO + 1e-9) {
+    return `el ${Math.round(p.otrosEstilos * 100)} % de la principal no es crol`;
+  }
+  if (p.totalVolumeM < targetVolumeM * PROPORCION_MINIMA_DEL_OBJETIVO) {
+    return `la principal se queda en ${p.totalVolumeM} m de los ${Math.round(targetVolumeM)} pedidos`;
+  }
+  if (isHighIntensityZone(p.zone)) {
+    const dosis = mainVolumeForLevel(levelN, p.zone);
+    const tope = Math.max(targetVolumeM, dosis) * MARGEN_SOBRE_LA_DOSIS;
+    if (p.zoneVolumeM > tope) return `${p.zoneVolumeM} m en ${p.zone}, por encima de la dosis de N${levelN} (${dosis} m)`;
+  }
+  return null;
+}
+
+interface FormaConstruida {
+  form: MainForm;
+  pattern: MainPattern;
+}
+
+function construirFormas(params: MainPatternForLevelParams): { todas: FormaConstruida[]; validas: FormaConstruida[] } {
+  const target = volumenObjetivo(params);
+  const poolLenM = params.poolLenM ?? 25;
+  const todas: FormaConstruida[] = [];
+  for (const form of formasDelCatalogo(params)) {
+    const p = form.build(target, params.zone, poolLenM);
+    if (p) todas.push({ form, pattern: p.formId === form.id ? p : { ...p, formId: form.id } });
+  }
+  const validas = todas.filter((x) => motivoDeLaForma(x.pattern, params.levelN, target, params.exigirMinimo ?? true, params.strokeFocus) === null);
+  return { todas, validas };
+}
+
+/**
+ * Formas que de verdad se OFRECEN para (nivel, zona, material, estilo): las
+ * del catálogo que, construidas, pasan el control de la principal
+ * (`motivoDeLaForma`). Si ninguna lo pasa (no debería: el descendente, el CSS,
+ * la espalda o el mixto cubren todas las zonas), las del catálogo tal cual,
+ * para no quedarse sin principal.
+ */
+export function mainFormsFor(params: MainPatternForLevelParams): MainForm[] {
+  const { todas, validas } = construirFormas(params);
+  return (validas.length > 0 ? validas : todas).map((x) => x.form);
+}
+
+/**
  * Elige la FORMA del MAIN y la CONSTRUYE dentro del volumen objetivo y las
- * guardas. Es el punto de entrada que cablean `swim-generator.ts` y
- * `edit-part.ts`.
+ * guardas. Es el punto de entrada que cablean `swim-generator.ts`,
+ * `edit-part.ts` y las formas del hueco del plan del grupo.
  *
- * VARIEDAD (18-oct-2026): ya no hay una sola forma por (nivel, objetivo,
- * zona). Entre las formas válidas (`mainFormsFor`) se descartan las que hay
- * que evitar — por tipo (`avoidPatterns`), por id (`avoidForms`) o porque su
- * notación ya se propuso (`avoidTexts`) — y de las que quedan se toma la
- * primera, o la que diga la semilla. Orden de preferencia: forma y notación
- * nuevas → forma nueva aunque la notación coincida con una ya salida (p.ej.
- * progresivo tras recto: misma notación, otra nota) → todas (repetir es mejor
- * que no devolver nada). Determinista: misma entrada, mismo main.
+ * VARIEDAD (18-oct-2026): entre las formas que se ofrecen (`mainFormsFor`) se
+ * descartan las que hay que evitar — por tipo (`avoidPatterns`), por id
+ * (`avoidForms`) o porque su notación ya se propuso (`avoidTexts`) — y de las
+ * que quedan se toma la primera, o la que diga la semilla. Orden de
+ * preferencia: forma y notación nuevas → forma nueva aunque la notación
+ * coincida → todas (repetir una que cumple es mejor que dar una plana).
+ * Determinista: misma entrada, mismo main.
+ *
+ * MÍNIMO (30-oct-2026, vuelta 1 del bucle): solo se construyen formas que
+ * cumplen 2 de las 4 condiciones estructurales; el recto, el progresivo
+ * suelto, el compuesto plano y la pirámide que sube siguen en el catálogo
+ * pero no se ofrecen mientras haya otra.
  */
 export function mainPatternForLevel(params: MainPatternForLevelParams): MainPattern {
-  const { levelN, zone } = params;
   const poolLenM = params.poolLenM ?? 25;
-
-  // Volumen: ancla Z4-doctrina (mainVolumeForLevel) acotada a lo sumo al 70%
-  // del volumen TOTAL de sesión de ese nivel (defaultVolumeForLevel) — evita
-  // que en zonas suaves con multiplicador alto el main se coma la sesión
-  // entera (no deja hueco a calentamiento/vuelta a la calma).
-  const targetVolumeM = Math.min(
-    params.targetVolumeM ?? mainVolumeForLevel(levelN, zone),
-    Math.round(defaultVolumeForLevel(levelN) * 0.7),
-  );
+  const { todas, validas } = construirFormas(params);
+  const built = (validas.length > 0 ? validas : todas).map((x) => x.pattern);
+  if (built.length === 0) return buildStraightSet(volumenObjetivo(params), params.zone, poolLenM); // no debería pasar: el catálogo cubre todas las zonas
 
   const avoidKinds = new Set<string>(params.avoidPatterns ?? []);
   const avoidForms = new Set(params.avoidForms ?? []);
   const avoidTexts = new Set((params.avoidTexts ?? []).map(normalizeMainText));
 
-  const built: MainPattern[] = [];
-  for (const form of mainFormsFor(params)) {
-    const p = form.build(targetVolumeM, zone, poolLenM);
-    if (p) built.push(p.formId === form.id ? p : { ...p, formId: form.id });
-  }
-  if (built.length === 0) return buildStraightSet(targetVolumeM, zone, poolLenM); // no debería pasar: "recto" vale siempre
-
   const avoidedByForm = (p: MainPattern) => avoidKinds.has(p.pattern) || avoidForms.has(p.formId);
-  // Una forma evitada «arrastra» su notación: recto y progresivo (o recto con
-  // otra distancia y aletas) pueden escribirse IGUAL y diferir solo en la nota;
-  // si ya salió una, la otra no cuenta como variedad mientras quede otra cosa.
+  // Una forma evitada «arrastra» su notación: dos formas pueden escribirse IGUAL
+  // y diferir solo en la nota; si ya salió una, la otra no cuenta como variedad
+  // mientras quede otra cosa.
   for (const p of built) if (avoidedByForm(p)) avoidTexts.add(normalizeMainText(p.text));
   const notAvoided = built.filter((p) => !avoidedByForm(p));
   const free = notAvoided.filter((p) => !avoidTexts.has(normalizeMainText(p.text)));
   const pool = free.length > 0 ? free : notAvoided.length > 0 ? notAvoided : built;
   const idx = params.seed === undefined ? 0 : seedHash(params.seed) % pool.length;
   return pool[idx];
+}
+
+/* ========================================================================== */
+/* Rotación entre sesiones seguidas (vuelta 2 del bucle de swim-pro)           */
+/* ========================================================================== */
+
+/**
+ * ⚠️ PARÁMETRO — cuántas sesiones anteriores de la MISMA tanda no pueden
+ * repetir forma de principal. Procedencia: backlog P2 del juez de la vuelta 2
+ * del bucle (30-oct-2026): la forma de palas «200 BR PA + 200» salió en tres
+ * de cuatro sesiones de zonas distintas (S02, S03, S09) con semillas
+ * distintas, porque cada sesión elige sin saber de las otras. Con 3, ninguna
+ * forma se repite en cuatro sesiones seguidas mientras la zona tenga otra que
+ * cumpla (si no, `mainPatternForLevel` repite antes que dar una plana).
+ */
+export const SESIONES_SIN_REPETIR_FORMA = 3;
+
+/**
+ * Para una TANDA de sesiones que se generan a la vez (una semana, el bucle de
+ * evaluación), la forma de principal que va a salir en cada una y las que
+ * cada una debe evitar: las de las `SESIONES_SIN_REPETIR_FORMA` anteriores.
+ * Lo que devuelve `evitar` va como `avoid_signatures` (`forma=…`, lo que lee
+ * `avoidFromSignatures`), así que la sesión real elige con la MISMA función y
+ * los mismos parámetros: sale `forma`. Determinista. PURA.
+ */
+export function formasDeUnaTanda(
+  pedidos: readonly MainPatternForLevelParams[],
+): Array<{ forma: string; evitar: string[] }> {
+  const salidas: string[] = [];
+  return pedidos.map((p) => {
+    const evitar = [...new Set(salidas.slice(-SESIONES_SIN_REPETIR_FORMA))];
+    const forma = mainPatternForLevel({ ...p, avoidForms: [...(p.avoidForms ?? []), ...evitar] }).formId;
+    salidas.push(forma);
+    return { forma, evitar: evitar.map((f) => `forma=${f}`) };
+  });
 }

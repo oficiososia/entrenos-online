@@ -35,7 +35,30 @@ import { alinearEstructuraAPiscina } from "@/lib/workouts/piscina";
 import { isHighIntensityZone, zoneNumber } from "@/lib/zones";
 import { continuousCapFor } from "@/lib/workouts/tope-continuo";
 import { summarizeWorkload } from "@/lib/workouts/progression";
-import { avoidFromSignatures, mainPatternForLevel } from "@/lib/ai/swim/main-patterns";
+import {
+  avoidFromSignatures,
+  mainPatternForLevel,
+  mainVolumeForLevel,
+  volumenDeLaPrincipalParaLaSesion,
+} from "@/lib/ai/swim/main-patterns";
+import {
+  CALENTAMIENTO_MAXIMO_DE_LA_SESION,
+  condicionesDeLaSerie,
+  conElDescansoEscrito,
+  juntarElRelleno,
+  motivoDeOtrosEstilos,
+  MAXIMO_SEGUIDOS_CON_DESCANSO_CORTO,
+  materialConSentido,
+  motivoDeZonaYDescanso,
+  motivoDelCalentamiento,
+  motivoDelMaterial,
+  motivoDelMinimo,
+  motivoDeLaProgresion,
+  motivoDeLaZonaMedia,
+  motivoDelPeso,
+  OTROS_ESTILOS_EN_LA_PRINCIPAL_MAXIMO,
+  sinElMaterialQueSobra,
+} from "@/lib/ai/swim/main-quality";
 import {
   drillIdsInSegments,
   enforceRepertoireDrills,
@@ -54,7 +77,6 @@ import {
   TRIATHLETE_TECHNICAL_EMPHASIS,
   restSecondsForRep,
   defaultVolumeForLevel,
-  sessionVolumeRangeForLevel,
   mentionsAlternativeVariant,
   stripAlternativeVariantMentions,
 } from "@/lib/ai/swim/session-validity";
@@ -100,6 +122,8 @@ const SWIM_SPORT_CODE = "swimming";
  * una sola invocación NUNCA se quede colgada indefinidamente: aborta a los 75 s
  * y degrada con un error claro (que el llamador puede mostrar, no reintentar a
  * ciegas). Configurable: si el coach recalibra, cámbialo aquí, no en cada call.
+ * En `generateSwimSession` es el tope de CADA llamada dentro del presupuesto de
+ * la sesión (`SWIM_SESSION_BUDGET_MS`, vuelta 5 del bucle).
  */
 export const SWIM_MODEL_TIMEOUT_MS = 75_000;
 
@@ -121,10 +145,31 @@ export const SWIM_MODEL_MAX_RETRIES = 1;
  *
  * Sobreescribible por env: `SWIM_REASONING_EFFORT=medium` (para A/B de calidad
  * sin tocar el código; p.ej. `scripts/eval/swim-effort-ab.ts` (archivo 2026-10-11-scripts-versionados)). Solo acepta
- * los valores que admite la API de OpenAI: "low" | "medium" | "high".
+ * los valores que admite la API de OpenAI: "minimal" | "low" | "medium" | "high".
+ * Es el de las Alternativas y los bloques; la sesión usa `SWIM_SESSION_REASONING_EFFORT`.
  */
-export const SWIM_REASONING_EFFORT: "low" | "medium" | "high" =
-  (process.env.SWIM_REASONING_EFFORT as "low" | "medium" | "high" | undefined) ?? "low";
+export const SWIM_REASONING_EFFORT: SwimReasoningEffort =
+  (process.env.SWIM_REASONING_EFFORT as SwimReasoningEffort | undefined) ?? "low";
+
+/** Los esfuerzos de razonamiento de gpt-5 que usan los generadores de natación. */
+export type SwimReasoningEffort = "minimal" | "low" | "medium" | "high";
+
+/**
+ * ⚠️ PARÁMETRO — esfuerzo de razonamiento de `generateSwimSession` («Pide un
+ * entreno», el copiloto, el motor). Medido en vivo el 30-oct-2026 (6 sesiones
+ * del arnés `scripts/eval/swim-pro-bucle.ts`, 4 a la vez, por el AI Gateway):
+ * con `low`, CADA llamada tardaba 50-139 s (2.000-5.500 tokens de
+ * razonamiento) — también con el código de HEAD, antes del bucle (51-104 s):
+ * el presupuesto de 75 s ya no daba ni para una llamada. Con `minimal`, 5-9 s
+ * (0 tokens de razonamiento) para la misma salida visible (~500 tokens). Aquí
+ * el razonamiento compra poco: la PRINCIPAL la construye el sistema
+ * (`applyMainPattern`) y el marco lo reparan y comprueban funciones
+ * deterministas (`ajustarAlObjetivo`, `juntarElRelleno`…); el modelo escribe
+ * el calentamiento, la técnica y la vuelta. El nado de las Alternativas, que
+ * escribe la sesión ENTERA en su notación, sigue en `SWIM_REASONING_EFFORT`.
+ * `SWIM_REASONING_EFFORT` por entorno lo sobreescribe todo (A/B).
+ */
+export const SWIM_SESSION_REASONING_EFFORT: SwimReasoningEffort = "minimal";
 
 /**
  * Cota dura de intentos de generación del PROPIO generador (auto-reparación).
@@ -135,6 +180,23 @@ export const SWIM_REASONING_EFFORT: "low" | "medium" | "high" =
  * máximo `SWIM_GEN_MAX_ATTEMPTS` llamadas al modelo, nunca un bucle sin fin.
  */
 export const SWIM_GEN_MAX_ATTEMPTS = 2;
+
+/**
+ * ⚠️ PARÁMETRO — presupuesto de tiempo de UNA sesión de `generateSwimSession`
+ * (todas sus llamadas al modelo juntas). Vuelta 5 del bucle de swim-pro
+ * (30-oct-2026): `SWIM_MODEL_TIMEOUT_MS` era por llamada y con el reintento
+ * una sesión podía irse a 150 s (medido: 141-175 s en 4 de 6). Con
+ * `SWIM_SESSION_REASONING_EFFORT` una llamada tarda 5-15 s: 90 s dan para el
+ * reintento con holgura y cortan antes que el `maxDuration` de la ruta.
+ */
+export const SWIM_SESSION_BUDGET_MS = 90_000;
+
+/**
+ * ⚠️ PARÁMETRO — el reintento de `generateSwimSession` solo sale si quedan al
+ * menos estos ms del presupuesto de la sesión: menos no da para una llamada
+ * (p95 medido con `minimal`, ~15 s, más el margen) y se entrega la primera.
+ */
+export const SWIM_RETRY_MIN_REMAINING_MS = 20_000;
 
 /**
  * Envoltorio ÚNICO de `generateObject` para los generadores de natación: aplica
@@ -159,6 +221,8 @@ export async function generateSwimObject<S extends z.ZodType>(args: {
   system: string;
   prompt: string;
   timeoutMs?: number;
+  /** El esfuerzo de razonamiento de esta llamada (por defecto `SWIM_REASONING_EFFORT`); el de entorno manda. */
+  reasoningEffort?: SwimReasoningEffort;
 }): Promise<{ object: z.infer<S>; usage: GenerateObjectUsage }> {
   const controller = new AbortController();
   const timeoutMs = args.timeoutMs ?? SWIM_MODEL_TIMEOUT_MS;
@@ -180,7 +244,8 @@ export async function generateSwimObject<S extends z.ZodType>(args: {
           // Lee el env en TIEMPO DE LLAMADA (no de carga): así `SWIM_REASONING_EFFORT`
           // puede sobreescribirse entre llamadas en el mismo proceso (p.ej. A/B de eval).
           reasoningEffort:
-            (process.env.SWIM_REASONING_EFFORT as "low" | "medium" | "high" | undefined) ??
+            (process.env.SWIM_REASONING_EFFORT as SwimReasoningEffort | undefined) ??
+            args.reasoningEffort ??
             SWIM_REASONING_EFFORT,
         },
       },
@@ -189,9 +254,9 @@ export async function generateSwimObject<S extends z.ZodType>(args: {
   } catch (err) {
     if (timedOut || controller.signal.aborted) {
       throw new Error(
-        `El generador de natación superó el presupuesto de ${Math.round(
+        `swim-pro no ha contestado en ${Math.round(timeoutMs / 1000)} s (presupuesto de ${Math.round(
           timeoutMs / 1000,
-        )} s y se abortó (evita colgar el flujo). Reintenta o baja el volumen/complejidad.`,
+        )} s) y he cortado la espera para no dejarte colgado. Vuelve a pedirla: suele ser el servicio de IA, no la sesión.`,
       );
     }
     throw err;
@@ -400,9 +465,11 @@ export { isHighIntensityZone };
  * `COOLDOWN_RATIONALE_HONEST` (`session-validity.ts`) para no divergir.
  */
 export function cooldownRequirementForZone(zone: string | null | undefined): string {
-  return isHighIntensityZone(zone)
-    ? `≥300-400 m muy suave (Z1) — ${COOLDOWN_RATIONALE_HONEST}; la serie principal es de alta intensidad (Z4+)`
-    : `≥150-200 m suave (Z1) — ${COOLDOWN_RATIONALE_HONEST}`;
+  if (!isHighIntensityZone(zone)) return `≥150-200 m suave (Z1) — ${COOLDOWN_RATIONALE_HONEST}`;
+  // Vuelta 4 del bucle: tras Z6+ son 400 (`VUELTA_TRAS_VELOCIDAD_M`), tras Z4-Z5 de 300 a 400.
+  const desde = vueltaMinimaTras(zone);
+  const cifra = desde >= VUELTA_MAXIMA_M ? `≥${desde} m` : `≥${desde}-${VUELTA_MAXIMA_M} m`;
+  return `${cifra} muy suave (Z1) — ${COOLDOWN_RATIONALE_HONEST}; la serie principal es de alta intensidad (Z4+)`;
 }
 
 /**
@@ -715,6 +782,15 @@ export interface AssembledSwim {
    * así el coach nunca ve trabajo que no está en la estructura real.
    */
   accepted: SwimSegmentMeta[];
+  /**
+   * Los pasos de PRIMER NIVEL que vienen del segmento `main` (las mismas
+   * referencias que hay en `structure.steps`). Vuelta 2 del bucle de swim-pro
+   * (30-oct-2026): la principal se localiza por lo que ES, no por «lo que toca
+   * su zona» — en un día de Z1 el calentamiento también es Z1 y la principal
+   * salía al 100 % de la sesión (S03), y en Z2 un «100 Z2» de calentamiento
+   * contaba como principal (S10, 77 %).
+   */
+  mainSteps: Step[];
 }
 
 /** Normaliza un segmento crudo del LLM (null→undefined) a `SwimSegmentMeta`. */
@@ -760,6 +836,7 @@ export function assembleSwimStructure(out: SwimAssembleInput): AssembledSwim {
   const steps: Step[] = [];
   const warnings: string[] = [];
   const accepted: SwimSegmentMeta[] = [];
+  const mainSteps: Step[] = [];
   const poolLen = out.pool_length_m;
   const piscina = poolLen === 50 ? 50 : 25;
 
@@ -813,6 +890,7 @@ export function assembleSwimStructure(out: SwimAssembleInput): AssembledSwim {
       first.note = first.note ? `${first.note} · ${seg.note}` : seg.note;
     }
     steps.push(...segSteps);
+    if (seg.role === "main" && mainSteps.length === 0) mainSteps.push(...segSteps);
     accepted.push(toSegmentMeta(seg));
   }
 
@@ -821,7 +899,7 @@ export function assembleSwimStructure(out: SwimAssembleInput): AssembledSwim {
     steps,
     pool_length_m: out.pool_length_m,
   };
-  return { structure, warnings, accepted };
+  return { structure, warnings, accepted, mainSteps };
 }
 
 /* ========================================================================== */
@@ -1148,32 +1226,6 @@ function stepTouchesZone(step: Step, zone: string): boolean {
   return false;
 }
 
-/** Un leaf escalable + su multiplicador EFECTIVO (producto de `reps` de todos los `repeat` que lo contienen) — un ajuste de 1 unidad de piscina sobre `step.distance_m` mueve el TOTAL en `unit * mult`, no en `unit`. */
-interface ScalableLeaf {
-  step: Step;
-  mult: number;
-}
-
-/**
- * De entre los leaves candidatos con `distance_m > minDistance`, elige el de
- * multiplicador MÁS PEQUEÑO (el ajuste más fino posible: mover su
- * `distance_m` en 1 unidad de piscina desplaza el total lo MENOS posible) —
- * evita que el ajuste fino de `enforceVolumeRange` se pase de largo por
- * ajustar un leaf que vive dentro de un `repeat` con reps altas (un solo
- * "-1 unidad" ahí mueve el total en `unit*reps`, pudiendo saltar de "por
- * encima del techo" a "por debajo del piso" de un solo golpe). Empate de
- * multiplicador → el de mayor `distance_m` actual (más margen antes de tocar
- * el suelo de 1 unidad). Determinista.
- */
-function pickFinestLeaf(leaves: ScalableLeaf[], minDistance: number): ScalableLeaf | undefined {
-  const candidates = leaves.filter((l) => (l.step.distance_m ?? 0) > minDistance);
-  if (candidates.length === 0) return undefined;
-  return candidates.reduce((a, b) => {
-    if (b.mult !== a.mult) return b.mult < a.mult ? b : a;
-    return (b.step.distance_m ?? 0) > (a.step.distance_m ?? 0) ? b : a;
-  });
-}
-
 // Re-exportado para compatibilidad: esta fórmula (±20% sobre
 // `defaultVolumeForLevel`) vivía duplicada aquí y en `expert-checks.ts`
 // (`volumeRangeForLevel`) porque ese fichero ya importa de este y no se podía
@@ -1209,20 +1261,29 @@ export function enforceWarmupFloor(
   structure: WorkoutStructure,
   mainZone: string | null | undefined,
   poolLen: number,
+  /** Los pasos de la principal (`AssembledSwim.mainSteps`): con ellos, el calentamiento es lo de antes de la principal. */
+  principal?: ReadonlySet<Step> | null,
 ): { structure: WorkoutStructure; warnings: string[] } {
   const warnings: string[] = [];
   if (!mainZone) return { structure, warnings };
 
-  const current = volumeBeforeZone(structure, mainZone);
+  const rango = rangoDeLaPrincipal(structure.steps, principal ?? null, mainZone);
+  const current = rango ? metrosDeLosPasos(structure.steps.slice(0, rango.inicio)) : volumeBeforeZone(structure, mainZone);
   if (current >= WARMUP_VOLUME_FLOOR_M) return { structure, warnings };
 
   const missing = roundDistanceToPool(WARMUP_VOLUME_FLOOR_M - current, poolLen);
-  const extraLeg: Step = { type: "interval", distance_m: missing, target: { zone: "Z1" }, stroke: "crol" };
-
   const nextSteps = [...structure.steps];
-  const idx = nextSteps.findIndex((s) => stepTouchesZone(s, mainZone));
-  if (idx === -1) nextSteps.push(extraLeg);
-  else nextSteps.splice(idx, 0, extraLeg);
+  const idx = rango ? rango.inicio : nextSteps.findIndex((s) => stepTouchesZone(s, mainZone));
+  const previo = idx > 0 ? nextSteps[idx - 1] : undefined;
+  // Vuelta 2 (30-oct-2026): si lo de justo antes ya es nado suave, se ALARGA en
+  // vez de poner otro igual detrás («200 Z1» + «200 Z1», S10).
+  if (previo && esSuaveSuelto(previo) && !principal?.has(previo)) {
+    nextSteps[idx - 1] = { ...previo, distance_m: (previo.distance_m ?? 0) + missing };
+  } else {
+    const extraLeg: Step = { type: "interval", distance_m: missing, target: { zone: "Z1" }, stroke: "crol" };
+    if (idx === -1) nextSteps.push(extraLeg);
+    else nextSteps.splice(idx, 0, extraLeg);
+  }
 
   warnings.push(
     `Calentamiento de ${current} m por debajo del piso de ${WARMUP_VOLUME_FLOOR_M} m: extendido +${missing} m suaves (Z1) antes del main.`,
@@ -1230,112 +1291,527 @@ export function enforceWarmupFloor(
   return { structure: { ...structure, steps: nextSteps }, warnings };
 }
 
+/** Metros (con repeticiones) de unos pasos. */
+function metrosDeLosPasos(steps: readonly Step[]): number {
+  return summarizeWorkload({ version: 1, steps: [...steps] }).total_distance_m;
+}
+
+/** ¿Un trozo suelto de nado suave (Z1-Z2 a crol, sin material, ni nota, ni salida) que se puede alargar sin cambiarle el sentido? */
+function esSuaveSuelto(s: Step): boolean {
+  return (
+    s.type === "interval" &&
+    typeof s.distance_m === "number" &&
+    esSuave(s) &&
+    !s.note &&
+    s.send_off_s == null &&
+    (s.equipment ?? []).length === 0 &&
+    (s.mode ?? "nado") === "nado" &&
+    (s.stroke ?? "crol") === "crol"
+  );
+}
+
 /**
- * VOLUMEN-EN-RANGO (encargo §1). MISMO criterio que el juez —
- * `sessionVolumeRangeForLevel`/`defaultVolumeForLevel` (±20% sobre el típico
- * del nivel; no se inventa un modelo nuevo). Si el volumen total ensamblado
- * (mismo `summarizeWorkload` que usa el juez) cae fuera de [min, max],
- * reescala TODAS las distancias hoja (`interval` y `rest` con `distance_m`)
- * por el MISMO factor, redondeando cada una a piscina
- * (`roundSwimDistancesToPool`) — nunca toca reps ni anidamiento, solo
- * magnitudes: nunca rompe la forma recto/roto/pirámide/compuesto del main
- * (`main-patterns.ts`) ni la de ningún otro bloque.
- *
- * Prioriza NO exceder el techo (encargo): al recortar, el objetivo es `max`
- * (el límite, no el típico); al faltar volumen, el objetivo es `min`. En
- * ambos casos es el ajuste MÍNIMO necesario para entrar en rango (no se
- * "recentra" al típico).
- *
- * `mainZone` (opcional) PROTEGE el calentamiento (todo lo previo a su primera
- * aparición, mismo corte que `enforceWarmupFloor`) SOLO al recortar. Pensado
- * para correr DESPUÉS de `enforceWarmupFloor` en el pipeline real
- * (`generateSwimSession`) sin deshacer lo que esa función acaba de arreglar:
- * un recorte proporcional ciego repartiría la reducción también sobre el
- * calentamiento recién llevado al piso (una sesión con +40% de sobra reparte
- * ese recorte por TODA la sesión por igual si no se protege nada, incluido un
- * calentamiento que ya estaba bien). Sin `mainZone` no hay nada que proteger:
- * se escala la estructura entera.
+ * Dónde está la principal en los pasos de primer nivel ({inicio, fin}, los
+ * dos incluidos): por los pasos del segmento `main` si se tienen; si no, de la
+ * primera a la última pieza que toca `zone` (lo de antes de la vuelta 2). null
+ * = no hay principal. PURA.
  */
-export function enforceVolumeRange(
-  structure: WorkoutStructure,
-  levelN: number,
-  poolLen: number,
-  mainZone?: string | null,
-): { structure: WorkoutStructure; warnings: string[] } {
-  const warnings: string[] = [];
-  const total = summarizeWorkload(structure).total_distance_m;
-  if (total <= 0) return { structure, warnings };
+export function rangoDeLaPrincipal(
+  steps: readonly Step[],
+  principal: ReadonlySet<Step> | null,
+  zone: string,
+): { inicio: number; fin: number } | null {
+  const toca = principal && principal.size > 0 ? (s: Step) => principal.has(s) : (s: Step) => stepTouchesZone(s, zone);
+  const inicio = steps.findIndex(toca);
+  if (inicio === -1) return null;
+  let fin = steps.length - 1;
+  while (fin > inicio && !toca(steps[fin]!)) fin--;
+  return { inicio, fin };
+}
 
-  const { min, max } = sessionVolumeRangeForLevel(levelN);
-  if (total >= min && total <= max) return { structure, warnings };
+/**
+ * Lleva la principal de unos pasos a los que salen de una transformación que
+ * los cambia UNO A UNO (mismo número de pasos de primer nivel: el capado de
+ * continuo sin aplanar, la piscina de 50, el descanso escrito). Si cambió el
+ * número de pasos, null: quien llama cae al criterio de la zona. PURA.
+ */
+export function seguirLaPrincipal(
+  antes: readonly Step[],
+  despues: readonly Step[],
+  principal: ReadonlySet<Step> | null,
+): Set<Step> | null {
+  if (!principal || antes.length !== despues.length) return null;
+  const out = new Set<Step>();
+  antes.forEach((s, i) => {
+    if (principal.has(s)) out.add(despues[i]!);
+  });
+  return out.size > 0 ? out : null;
+}
 
-  const scalingDown = total > max;
-  const target = scalingDown ? max : min;
+/**
+ * ⚠️ PARÁMETRO — cuánto puede apartarse el volumen total de la sesión de los
+ * metros pedidos. Procedencia: backlog del juez de la vuelta 1 del bucle de
+ * swim-pro (30-oct-2026): «exigir ±7 % de metrosObjetivo» (las generadas iban
+ * de −26 % a +10 %; antes solo se avisaba a ±20 %); la vuelta 2 lo aprieta a
+ * ±5 % (S03: 2900 m para 2500, +16 %).
+ */
+export const VOLUMEN_TOLERANCIA_SOBRE_EL_OBJETIVO = 0.03;
 
-  const protectedVol = scalingDown && mainZone ? volumeBeforeZone(structure, mainZone) : 0;
-  const scalableVol = total - protectedVol;
-  if (scalableVol <= 0) {
-    // Todo el volumen vive en el calentamiento protegido: no hay nada fuera
-    // de él que recortar (caso extremo) — no se rompe el piso para lograrlo.
-    return { structure, warnings };
+/**
+ * ⚠️ PARÁMETRO — con un EXCESO mayor que este que el marco no puede recortar,
+ * la sesión se regenera con el motivo. Es la tolerancia de la vuelta 2 (±5 %):
+ * la vuelta 3 (30-oct-2026, backlog P2 del juez: «a ±3 % de metrosObjetivo»,
+ * S02 2400 m para 2500) aprieta el AJUSTE (que es determinista: añadir o quitar
+ * suave del marco) pero no la regeneración, que cuesta una llamada más al
+ * modelo y ya hay sesiones que se pasan del presupuesto de tiempo.
+ */
+export const EXCESO_PARA_REGENERAR = 0.05;
+
+/**
+ * ⚠️ PARÁMETRO — con un déficit mayor que este, la sesión se REGENERA (con el
+ * motivo) en vez de rellenar: más relleno es Z1 sin función. Procedencia:
+ * backlog del juez de la vuelta 1 («que regenere si el déficit supera el 15 %»).
+ */
+export const DEFICIT_PARA_REGENERAR = 0.15;
+
+/** ⚠️ PARÁMETRO — grano del ajuste del marco: múltiplos de 50 m (backlog del juez de la vuelta 1; vale en piscina de 25 y de 50). */
+export const GRANO_DEL_AJUSTE_M = 50;
+
+/**
+ * ⚠️ PARÁMETRO — por debajo de estos metros de sesión, la vuelta a la calma
+ * tras Z4+ puede quedarse en 200 m. Procedencia: backlog P0 del juez de la
+ * vuelta 3 del bucle (30-oct-2026): «300-400 m en Z1 (200 m como mínimo
+ * absoluto solo si la sesión baja de 2000 m)».
+ */
+export const SESION_CORTA_PARA_LA_VUELTA_M = 2000;
+
+/**
+ * Vuelta a la calma mínima tras la principal (m): 400 tras Z6 o más, 300 tras
+ * Z4-Z5 (un escalón menos si la sesión baja de `SESION_CORTA_PARA_LA_VUELTA_M`),
+ * 200 en lo demás — la misma
+ * cifra que el prompt (`cooldownRequirementForZone`) y el juez
+ * (`expert-checks.ts`, `cdMin = 300` tras Z4+). `zone` es la zona más alta
+ * que TOCA la principal (vuelta 3: una principal de Z3 con picos de Z4 también
+ * pide la suya, S04).
+ */
+export function vueltaMinimaTras(zone: string | null | undefined, sesionM?: number | null): number {
+  if (!isHighIntensityZone(zone)) return 200;
+  const corta = sesionM != null && sesionM > 0 && sesionM < SESION_CORTA_PARA_LA_VUELTA_M;
+  if ((zoneNumber(zone ?? null) ?? 0) >= ZONA_DE_LA_VUELTA_LARGA) return corta ? VUELTA_TRAS_ZONA_DURA_M : VUELTA_TRAS_VELOCIDAD_M;
+  return corta ? 200 : VUELTA_TRAS_ZONA_DURA_M;
+}
+
+/**
+ * ⚠️ PARÁMETROS — la vuelta a la calma tras Z4-Z5 (300 m) y tras Z6 o más
+ * (400 m), y la zona desde la que manda la larga. Procedencia: backlog P0 del
+ * juez de la vuelta 4 del bucle (30-oct-2026, S04 y S05: «200 m después de
+ * Z4 + Z8»; pedía «≥ 300 m, ≥ 400 m tras Z6+»). En una sesión corta
+ * (`SESION_CORTA_PARA_LA_VUELTA_M`) cada una baja un escalón (200 y 300).
+ * 400 es también el techo (`VUELTA_MAXIMA_M`): tras Z6+ la vuelta es justo esa.
+ *
+ * El juez pedía además que la vuelta lleve «un estilo o material suave (ESP,
+ * BR Z1)» y que se rechace si no: NO se aplica como regla dura. Sus vueltas
+ * son «200Z1» y «200/20" 75Z1-25ESP»; rechazar cuesta otra llamada al modelo
+ * (la vuelta 4 perdió 4 de 8 sesiones por el presupuesto de tiempo) y la
+ * espalda suave ya la pide el prompt y la escribe el modelo (S06, S07).
+ */
+export const VUELTA_TRAS_ZONA_DURA_M = 300;
+export const VUELTA_TRAS_VELOCIDAD_M = 400;
+export const ZONA_DE_LA_VUELTA_LARGA = 6;
+
+/**
+ * ¿Es este paso de primer nivel VUELTA A LA CALMA? Nado suave (Z1-Z2) a nado y
+ * sin material, en cualquier estilo (la espalda suave suelta), suelto o en
+ * repeticiones. Una complementaria de pull o patada, o «2x50 PN 4 pos.», no lo
+ * es (vuelta 3 del bucle: se contaba como vuelta todo lo de después de la
+ * principal, S06). PURA.
+ */
+export function esDeVueltaALaCalma(s: Step): boolean {
+  if (s.type === "rest") return true;
+  if (s.type === "repeat") return (s.children ?? []).every(esDeVueltaALaCalma) && (s.children ?? []).some((c) => c.type !== "rest");
+  return (
+    s.type === "interval" &&
+    typeof s.distance_m === "number" &&
+    esSuave(s) &&
+    s.target?.zone != null &&
+    (s.equipment ?? []).length === 0 &&
+    (s.mode ?? "nado") === "nado"
+  );
+}
+
+/** Metros de la vuelta a la calma: lo de `esDeVueltaALaCalma` seguido al FINAL de los pasos, tras `desde`. PURA. */
+export function metrosDeLaVueltaALaCalma(steps: readonly Step[], desde = -1): number {
+  let m = 0;
+  for (let i = steps.length - 1; i > desde && esDeVueltaALaCalma(steps[i]!); i--) {
+    m += summarizeWorkload({ steps: [steps[i]!] } as WorkoutStructure).total_distance_m;
   }
-  const scalableTarget = Math.max(0, target - protectedVol);
-  const factor = scalableTarget / scalableVol;
+  return m;
+}
 
-  const working: WorkoutStructure = JSON.parse(JSON.stringify(structure));
-  let seenMainZone = false;
-  const scalableLeaves: ScalableLeaf[] = [];
-  const visit = (steps: Step[], mult: number) => {
-    for (const step of steps) {
-      if (step.type === "repeat" && step.children) {
-        visit(step.children, mult * (step.reps ?? 1));
-        continue;
-      }
-      if (step.type === "interval" && mainZone && step.target?.zone === mainZone) seenMainZone = true;
-      if ((step.type === "interval" || step.type === "rest") && typeof step.distance_m === "number") {
-        const isProtected = scalingDown && !!mainZone && !seenMainZone;
-        if (isProtected) continue;
-        step.distance_m = roundDistanceToPool(step.distance_m * factor, poolLen);
-        scalableLeaves.push({ step, mult });
-      }
+/** La zona más alta que toca una lista de pasos («Z1» si ninguna). PURA. */
+function zonaMasAltaQueToca(steps: readonly Step[]): string {
+  let n = 1;
+  const visitar = (ss: readonly Step[]) => {
+    for (const s of ss) {
+      if (s.type === "repeat") visitar(s.children ?? []);
+      else if (s.type === "interval") n = Math.max(n, zoneNumber(s.target?.zone ?? null) ?? 1);
     }
   };
-  visit(working.steps, 1);
+  visitar(steps);
+  return `Z${n}`;
+}
 
-  // Ajuste fino determinista: el redondeo por pierna puede dejar el total un
-  // poco fuera del objetivo — reparte el residuo de 1 unidad de piscina sobre
-  // el leaf escalable de multiplicador MÁS PEQUEÑO (`pickFinestLeaf`: el
-  // ajuste más fino disponible, ver su cabecera — evita saltar de "por
-  // encima del techo" a "por debajo del piso" de un plumazo al tocar un leaf
-  // que vive dentro de un `repeat` con reps altas). Prioriza SIEMPRE no
-  // superar `max` (encargo). Acotado (guard) para nunca bucle infinito.
-  const unit = poolLen === 50 ? 50 : 25;
-  const currentTotal = () => summarizeWorkload(working).total_distance_m;
-  let guard = 0;
-  while (currentTotal() > max && guard < 1000) {
-    const pick = pickFinestLeaf(scalableLeaves, unit);
-    if (!pick) break;
-    pick.step.distance_m = (pick.step.distance_m ?? 0) - unit;
-    guard++;
+/**
+ * ⚠️ PARÁMETRO — la vuelta a la calma (el nado suave del final) no pasa de
+ * estos metros. Procedencia: backlog P0 del juez de la vuelta 2 del bucle
+ * («vuelta a la calma obligatoria de 200-400 m en Z1»; S02 acababa en
+ * «650 Z1»). Lo que sobre va al calentamiento o, mejor, a una serie
+ * complementaria que escribe el modelo.
+ */
+export const VUELTA_MAXIMA_M = 400;
+
+function esSuave(s: Step): boolean {
+  const z = zoneNumber(s.target?.zone ?? null);
+  return z == null || z <= 2;
+}
+
+/**
+ * EL VOLUMEN DE LA SESIÓN A LOS METROS PEDIDOS, SIN TOCAR LA PRINCIPAL (vuelta
+ * 1 del bucle de swim-pro, 30-oct-2026). Sustituye al reescalado proporcional
+ * de antes (`enforceVolumeRange`), que multiplicaba TODAS las distancias por el
+ * mismo factor: la escalera 100-200-300 de la forma salía 75-150-200, la nota
+ * seguía diciendo 100-200-300 y aparecían trozos de 175, 275 y 325 (juicio
+ * S04, S08). Ahora:
+ *  1. la vuelta a la calma llega a su mínimo (`vueltaMinimaTras`) y el nado
+ *     suave del final no pasa de `VUELTA_MAXIMA_M` (vuelta 2);
+ *  2. si el total se aparta más de `VOLUMEN_TOLERANCIA_SOBRE_EL_OBJETIVO` de
+ *     `targetM`, se ajusta SOLO lo de antes de la principal (calentamiento y
+ *     técnica) y lo de después (vuelta a la calma), en múltiplos de
+ *     `GRANO_DEL_AJUSTE_M`: al sobrar, se recorta primero lo de después (o lo
+ *     de antes si el calentamiento ya pasa de `CALENTAMIENTO_MAXIMO_DE_LA_SESION`)
+ *     —trozos suaves sueltos y repeticiones de las series del marco— sin bajar
+ *     del piso de calentamiento ni de la vuelta mínima; al faltar, se añade
+ *     nado suave a la vuelta (hasta `VUELTA_MAXIMA_M`) y lo demás al soltar.
+ * La principal es la de `principalDeEntrada` (los pasos del segmento `main`;
+ * vuelta 2: en un día de Z1 todo toca Z1 y no se podía recortar nada, S03) o,
+ * sin ella, lo que va de la primera a la última pieza en `mainZone`.
+ * `motivo` (no null) = el ajuste no basta o el déficit supera
+ * `DEFICIT_PARA_REGENERAR`: quien llama regenera con él. `principal` de la
+ * salida = los pasos de la principal en la estructura NUEVA. PURA.
+ */
+export function ajustarAlObjetivo(
+  structure: WorkoutStructure,
+  targetM: number,
+  mainZone: string,
+  principalDeEntrada?: ReadonlySet<Step> | null,
+  opciones: { equipmentAvailable?: readonly SwimEquipment[] | null } = {},
+): { structure: WorkoutStructure; warnings: string[]; motivo: string | null; principal: Set<Step> | null } {
+  const warnings: string[] = [];
+  const total0 = summarizeWorkload(structure).total_distance_m;
+  const rango0 = rangoDeLaPrincipal(structure.steps, principalDeEntrada ?? null, mainZone);
+  if (targetM <= 0 || total0 <= 0 || !rango0) {
+    return { structure, warnings, motivo: null, principal: principalDeEntrada ? new Set(principalDeEntrada) : null };
   }
-  guard = 0;
-  while (currentTotal() < min && guard < 1000) {
-    const pick = pickFinestLeaf(scalableLeaves, 0);
-    if (!pick) break;
-    const prev = pick.step.distance_m ?? 0;
-    pick.step.distance_m = prev + unit;
-    guard++;
-    if (currentTotal() > max) {
-      pick.step.distance_m = prev; // nunca superar el techo por rellenar de más
-      break;
+  const working: WorkoutStructure = JSON.parse(JSON.stringify(structure));
+  const steps = working.steps;
+  const g = GRANO_DEL_AJUSTE_M;
+  const vol = (ss: readonly Step[]) => summarizeWorkload({ ...working, steps: [...ss] }).total_distance_m;
+  let f = rango0.inicio;
+  let l = rango0.fin;
+  const antes = () => vol(steps.slice(0, f));
+  const despues = () => vol(steps.slice(l + 1));
+  const total = () => summarizeWorkload(working).total_distance_m;
+  const suaveDelFinal = () => {
+    let m = 0;
+    for (let i = steps.length - 1; i > l && esSuaveSuelto(steps[i]!); i--) m += steps[i]!.distance_m ?? 0;
+    return m;
+  };
+  const anadirAlFinal = (m: number) => {
+    const s = steps[steps.length - 1];
+    if (s && steps.length - 1 > l && esSuaveSuelto(s)) s.distance_m = (s.distance_m ?? 0) + m;
+    else steps.push({ type: "interval", distance_m: m, target: { zone: "Z1" }, stroke: "crol" });
+  };
+  const anadirAlPrincipio = (m: number) => {
+    const s = steps[0];
+    if (s && f > 0 && esSuaveSuelto(s)) s.distance_m = (s.distance_m ?? 0) + m;
+    else {
+      steps.unshift({ type: "interval", distance_m: m, target: { zone: "Z1" }, stroke: "crol" });
+      f++;
+      l++;
+    }
+  };
+
+  // La serie complementaria aeróbica (la de `repartoParaElPrompt`), DESPUÉS
+  // de la principal: adonde va lo que sobra del calentamiento y lo que falta
+  // para los metros pedidos cuando la vuelta ya está en su máximo. Si ya la
+  // puso, crece en repeticiones.
+  let complementaria: Step | null = null;
+  const anadirComplementaria = (m: number) => {
+    const trozo = complementaria?.children?.[0]?.distance_m;
+    if (complementaria && trozo && m % trozo === 0) {
+      complementaria.reps = (complementaria.reps ?? 1) + m / trozo;
+      return;
+    }
+    const c = serieComplementaria(m, mainZone, opciones.equipmentAvailable);
+    if (!c) return anadirAlFinal(m);
+    steps.splice(l + 1, 0, c);
+    complementaria = c;
+  };
+
+  // 1 · La vuelta a la calma: su mínimo y su máximo. El mínimo, por la zona
+  // más alta que toca la principal, y medido sobre el nado suave del FINAL
+  // (vuelta 3: lo de después de la principal no es todo vuelta a la calma).
+  const zonaDeLaVuelta = [mainZone, zonaMasAltaQueToca(steps.slice(f, l + 1))].sort((a, b) => (zoneNumber(b) ?? 0) - (zoneNumber(a) ?? 0))[0]!;
+  const vueltaMin = vueltaMinimaTras(zonaDeLaVuelta, targetM);
+  const falta = vueltaMin - metrosDeLaVueltaALaCalma(steps, l);
+  if (falta > 0) {
+    const m = Math.ceil(falta / g) * g;
+    anadirAlFinal(m);
+    warnings.push(`Vuelta a la calma por debajo de ${vueltaMin} m tras ${zonaDeLaVuelta}: +${m} m suaves (Z1).`);
+  }
+  const suave0 = suaveDelFinal();
+  if (suave0 > VUELTA_MAXIMA_M) {
+    let quitar = Math.floor((suave0 - VUELTA_MAXIMA_M) / g) * g;
+    for (let i = steps.length - 1; i > l && quitar > 0 && esSuaveSuelto(steps[i]!); i--) {
+      const s = steps[i]!;
+      const q = Math.min(Math.max(0, Math.floor(((s.distance_m ?? 0) - 100) / g) * g), quitar);
+      s.distance_m = (s.distance_m ?? 0) - q;
+      quitar -= q;
+    }
+    const suave1 = suaveDelFinal();
+    if (suave1 < suave0) warnings.push(`Vuelta a la calma de ${suave0} m: recortada a ${suave1} m (como mucho ${VUELTA_MAXIMA_M}).`);
+  }
+
+  // 2 · El total, a los metros pedidos (solo el marco).
+  const tol = VOLUMEN_TOLERANCIA_SOBRE_EL_OBJETIVO * targetM;
+  const t1 = total();
+  let motivo: string | null = null;
+  if (Math.abs(t1 - targetM) > tol) {
+    if (t1 < targetM) {
+      const deficit = targetM - t1;
+      if (deficit / targetM > DEFICIT_PARA_REGENERAR) {
+        motivo = `la sesión suma ${t1} m y son ${Math.round(targetM)}: le faltan ${Math.round(deficit)} m; dale el volumen pedido con calentamiento, técnica, una serie complementaria aeróbica y vuelta a la calma con función`;
+      }
+      const m = Math.round(deficit / g) * g;
+      const cabeEnLaVuelta = Math.max(0, Math.floor((VUELTA_MAXIMA_M - suaveDelFinal()) / g) * g);
+      const alFinal = Math.min(Math.floor(m / 2 / g) * g, cabeEnLaVuelta);
+      // Delante, solo hasta el techo del calentamiento (vuelta 5: el relleno
+      // delante lo llevaba al 36-38 % y eso costaba otra llamada al modelo).
+      const cabeDelante = Math.max(0, Math.floor((CALENTAMIENTO_MAXIMO_DE_LA_SESION * targetM - antes()) / g) * g);
+      const delante = Math.min(m - alFinal, cabeDelante);
+      if (delante > 0) anadirAlPrincipio(delante);
+      if (alFinal > 0) anadirAlFinal(alFinal);
+      if (m - alFinal - delante > 0) anadirComplementaria(m - alFinal - delante);
+    } else {
+      // Recortar del marco hasta entrar en el margen: primero lo de después
+      // (salvo que el calentamiento ya se pase de su peso) y, a igualdad, el
+      // corte más grande que no se pase.
+      for (let guard = 0; guard < 200 && total() - targetM > tol; guard++) {
+        const margenAntes = antes() - WARMUP_VOLUME_FLOOR_M;
+        const margenDespues = despues() - vueltaMin;
+        // Lo que es vuelta a la calma no baja de su mínimo (vuelta 3: el margen
+        // de lo de después ya no es solo la vuelta, también la complementaria).
+        const vueltaDesde = steps.length - 1 - [...steps.slice(l + 1)].reverse().findIndex((x) => !esDeVueltaALaCalma(x));
+        const margenDeLaVuelta = metrosDeLaVueltaALaCalma(steps, l) - vueltaMin;
+        const sobra = total() - targetM;
+        const antesPrimero = antes() / total() > CALENTAMIENTO_MAXIMO_DE_LA_SESION;
+        const cortes: Array<{ quita: number; antes: boolean; hacer: () => void }> = [];
+        steps.forEach((s, i) => {
+          if (i >= f && i <= l) return;
+          const esAntes = i < f;
+          const enLaVuelta = !esAntes && (vueltaDesde > steps.length - 1 || i > vueltaDesde);
+          const margen = esAntes ? margenAntes : enLaVuelta ? Math.min(margenDespues, margenDeLaVuelta) : margenDespues;
+          if (s.type === "interval" && esSuave(s) && (s.distance_m ?? 0) - g >= 100 && g <= margen) {
+            cortes.push({ quita: g, antes: esAntes, hacer: () => void (s.distance_m = (s.distance_m ?? 0) - g) });
+          } else if (s.type === "repeat" && (s.reps ?? 1) > 2) {
+            const porRep = vol(s.children ?? []);
+            if (porRep > 0 && porRep <= margen) cortes.push({ quita: porRep, antes: esAntes, hacer: () => void (s.reps = (s.reps ?? 1) - 1) });
+          }
+        });
+        const preferido = (c: { antes: boolean }) => (c.antes === antesPrimero ? 0 : 1);
+        const corte = cortes.filter((c) => c.quita <= sobra + tol).sort((a, b) => preferido(a) - preferido(b) || b.quita - a.quita)[0];
+        if (!corte) break;
+        corte.hacer();
+      }
+      if (total() - targetM > EXCESO_PARA_REGENERAR * targetM) {
+        motivo = `la sesión suma ${total()} m y son ${Math.round(targetM)}: sobran ${Math.round(total() - targetM)} m que no salen del calentamiento ni de la vuelta a la calma; ajusta el marco al volumen pedido`;
+      }
+    }
+    warnings.push(`Volumen ${t1} m frente a los ${Math.round(targetM)} pedidos: ajustado a ${total()} m en el calentamiento y la vuelta a la calma (la principal no se toca).`);
+  }
+
+  // 3 · El calentamiento, como mucho `CALENTAMIENTO_MAXIMO_DE_LA_SESION` de la
+  // sesión (vuelta 5, 30-oct-2026: era la regla que más reintentos disparaba
+  // —4 de 6 sesiones, 35-38 %— y el reintento no lo arregló en ninguna). Se
+  // recorta en lo suave suelto y en repeticiones del calentamiento, sin bajar
+  // del piso, y esos metros van a la vuelta (hasta su máximo) y a la serie
+  // complementaria: el total no cambia.
+  const antesDelRecorte = antes();
+  for (let guard = 0; guard < 200 && antes() / total() > CALENTAMIENTO_MAXIMO_DE_LA_SESION + 1e-9; guard++) {
+    const exceso = antes() - CALENTAMIENTO_MAXIMO_DE_LA_SESION * total();
+    const margen = antes() - WARMUP_VOLUME_FLOOR_M;
+    const cortes: Array<{ quita: number; hacer: () => void }> = [];
+    for (const s of steps.slice(0, f)) {
+      if (s.type === "interval" && esSuave(s) && (s.distance_m ?? 0) - g >= 100 && g <= margen) {
+        cortes.push({ quita: g, hacer: () => void (s.distance_m = (s.distance_m ?? 0) - g) });
+      } else if (s.type === "repeat" && (s.reps ?? 1) > 2) {
+        const porRep = vol(s.children ?? []);
+        if (porRep > 0 && porRep <= margen) cortes.push({ quita: porRep, hacer: () => void (s.reps = (s.reps ?? 1) - 1) });
+      }
+    }
+    // El corte más pequeño que basta; si ninguno basta, el más grande (y se sigue).
+    const basta = cortes.filter((c) => c.quita >= exceso).sort((a, b) => a.quita - b.quita)[0];
+    const corte = basta ?? cortes.sort((a, b) => b.quita - a.quita)[0];
+    if (!corte) break;
+    corte.hacer();
+  }
+  const quitado = antesDelRecorte - antes();
+  if (quitado > 0) {
+    const cabeEnLaVuelta = Math.max(0, Math.floor((VUELTA_MAXIMA_M - suaveDelFinal()) / g) * g);
+    const aLaVuelta = Math.min(cabeEnLaVuelta, Math.floor(quitado / 2 / g) * g);
+    if (aLaVuelta > 0) anadirAlFinal(aLaVuelta);
+    if (quitado - aLaVuelta > 0) anadirComplementaria(quitado - aLaVuelta);
+    warnings.push(
+      `Calentamiento de ${antesDelRecorte} m (más del ${Math.round(CALENTAMIENTO_MAXIMO_DE_LA_SESION * 100)} % de la sesión): recortado a ${antes()} m; los ${quitado} m van detrás de la principal.`,
+    );
+  }
+  return { structure: working, warnings, motivo, principal: principalDeEntrada ? new Set(steps.slice(f, l + 1)) : null };
+}
+
+/** ⚠️ PARÁMETRO — descanso de la serie complementaria aeróbica: el de un 100 en Z2 de la tabla (10-20″ en 100, «INTENSIDAD Y DESCANSO» del prompt). */
+export const DESCANSO_DE_LA_COMPLEMENTARIA_S = 15;
+
+/**
+ * La SERIE COMPLEMENTARIA aeróbica que pide el reparto (`repartoParaElPrompt`)
+ * cuando la pone el sistema (vuelta 5 del bucle, 30-oct-2026: en vez de otra
+ * llamada al modelo): `N x 100` (o `N x 50` si los metros no van de 100 en
+ * 100) en Z2 —Z1 en un día de Z1: en suave, Z1 es la sesión— con
+ * `DESCANSO_DE_LA_COMPLEMENTARIA_S`, a brazada con pull si hay pull (el «pull»
+ * de su reparto), si no a nado. null si no llega a 2 repeticiones (quien
+ * llama lo pone en la vuelta). PURA.
+ */
+export function serieComplementaria(
+  metros: number,
+  mainZone: string,
+  equipmentAvailable?: readonly SwimEquipment[] | null,
+): Step | null {
+  const trozo = metros % 100 === 0 ? 100 : 50;
+  const reps = Math.round(metros / trozo);
+  if (reps < 2) return null;
+  const conPull = !equipmentAvailable || equipmentAvailable.includes("pull_buoy");
+  const zona = (zoneNumber(mainZone) ?? 0) <= 1 ? "Z1" : "Z2";
+  return {
+    type: "repeat",
+    reps,
+    children: [
+      {
+        type: "interval",
+        distance_m: trozo,
+        target: { zone: zona },
+        stroke: "crol",
+        ...(conPull ? { mode: "brazada" as const, equipment: ["pull_buoy" as const] } : { mode: "nado" as const }),
+      },
+      { type: "rest", duration_s: DESCANSO_DE_LA_COMPLEMENTARIA_S },
+    ],
+  };
+}
+
+/**
+ * UNA SOLA PRINCIPAL (vuelta 1 del bucle de swim-pro, 30-oct-2026). El modelo
+ * añadía, detrás de la serie construida, más bloques en la misma zona sin
+ * rótulo: 1300 m de Z6 en un N5 con «6x(50Z6+50Z1)» + «2x(6x50Z6…)» +
+ * «4x75Z6…» (juicio S08), o una segunda escalera en Z3 que llevaba la
+ * principal al 77 % (S04). Se queda el PRIMER segmento `main` (el que
+ * sustituye `applyMainPattern`); fuera los demás `main` y, cuando la zona del
+ * main es Z3 o más, todo bloque POSTERIOR que escriba esa zona o una más alta
+ * (lo de después es vuelta a la calma). En un día de Z1, lo que el modelo
+ * escribe por encima pasa a Z1: en suave, Z1 es la sesión (su doctrina; juicio
+ * S02, «mete Z2-Z3 en un día de Z1»). Y en los demás días, lo de ANTES de la
+ * principal no pasa de su zona + `PRIMING_POR_ENCIMA_DE_LA_PRINCIPAL_MAXIMO`
+ * (vuelta 4). PURA.
+ */
+export function unaSolaPrincipal<T extends { role: SwimSegmentRole; text: string }>(
+  segments: T[],
+  zone: string,
+): { segments: T[]; warnings: string[] } {
+  const warnings: string[] = [];
+  const idx = segments.findIndex((s) => s.role === "main");
+  if (idx === -1) return { segments, warnings };
+  const zn = zoneNumber(zone) ?? 0;
+  const zonaMaxima = (t: string) => Math.max(0, ...[...t.matchAll(/Z(\d)/gi)].map((m) => Number(m[1])));
+  const fuera: string[] = [];
+  let out = segments.filter((s, j) => {
+    if (j === idx) return true;
+    const quitar = s.role === "main" || (j > idx && zn >= 3 && zonaMaxima(s.text) >= zn);
+    if (quitar) fuera.push(s.text);
+    return !quitar;
+  });
+  if (fuera.length > 0) {
+    warnings.push(
+      `Una sola serie principal: fuera ${fuera.length === 1 ? "el bloque" : "los bloques"} en ${zone} o más añadido${fuera.length === 1 ? "" : "s"} junto a ella (${fuera.join(" · ")}).`,
+    );
+  }
+  if (zn === 1) {
+    let cambiados = 0;
+    out = out.map((s) => {
+      if (!/Z[2-8]/i.test(s.text)) return s;
+      cambiados++;
+      return { ...s, text: s.text.replace(/Z[2-8]/gi, "Z1") };
+    });
+    if (cambiados > 0) {
+      warnings.push(`Día de Z1: ${cambiados} bloque${cambiados === 1 ? "" : "s"} escrito${cambiados === 1 ? "" : "s"} por encima de Z1 pasa${cambiados === 1 ? "" : "n"} a Z1.`);
     }
   }
+  if (zn >= 2 && zn + PRIMING_POR_ENCIMA_DE_LA_PRINCIPAL_MAXIMO < 8) {
+    // Vuelta 4 (P1 del juez, S05: «8x50 prog 1-4 Z3-Z7» antes de una principal
+    // de Z3): lo de ANTES de la principal no pasa de su zona + 1.
+    const techo = zn + PRIMING_POR_ENCIMA_DE_LA_PRINCIPAL_MAXIMO;
+    const principal = out.findIndex((s) => s.role === "main");
+    let bajados = 0;
+    out = out.map((s, j) => {
+      if (j >= principal) return s;
+      const text = s.text.replace(/Z([2-8])/gi, (m, d: string) => (Number(d) > techo ? `Z${techo}` : m));
+      if (text === s.text) return s;
+      bajados++;
+      return { ...s, text };
+    });
+    if (bajados > 0) {
+      warnings.push(`Antes de la principal en ${zone}, como mucho Z${techo}: ${bajados} bloque${bajados === 1 ? "" : "s"} bajado${bajados === 1 ? "" : "s"} a Z${techo}.`);
+    }
+  }
+  return { segments: out, warnings };
+}
 
-  const newTotal = currentTotal();
-  warnings.push(
-    `Volumen ${total} m fuera del rango N${levelN} (${min}-${max} m): reescalado a ${newTotal} m.`,
+/**
+ * ⚠️ PARÁMETRO — cuántas zonas por encima de la principal puede llegar lo de
+ * antes (calentamiento, activación, pre-serie). Procedencia: backlog P1 del
+ * juez de la vuelta 4 del bucle (30-oct-2026, S05: un «Z3-Z7» antes de una
+ * principal de Z3; pedía «el pico del priming ≤ zona de la principal + 1»).
+ * El prompt ya pedía la activación «hasta Z3, acercándose a la zona del main».
+ */
+export const PRIMING_POR_ENCIMA_DE_LA_PRINCIPAL_MAXIMO = 1;
+
+/**
+ * El control de una principal que NO sale de una forma del catálogo (el
+ * modelo no emitió `main` y su serie se quedó, o `SWIM_USE_MAIN_PATTERNS`
+ * apagado): el mínimo estructural y la zona y el descanso
+ * (`lib/ai/swim/main-quality.ts`). null = vale. Las formas ya lo cumplen al
+ * construirse (`motivoDeLaForma`). PURA.
+ */
+export function motivoDeLaPrincipalEscrita(text: string, zone: string, levelN: number): string | null {
+  const parsed = parseWorkoutDescription(normalizeNotation(text), "natacion");
+  const steps = parsed.structure?.steps ?? [];
+  if (steps.length === 0) return null;
+  const sinDescanso = conElDescansoEscrito(steps).puestos;
+  const condiciones = condicionesDeLaSerie(steps, zone);
+  return (
+    motivoDelMinimo(condiciones, zone) ??
+    // Vuelta 4: en Z3-Z5 no vale el mismo trozo repetido, y la zona media es la pedida ±1.
+    motivoDeLaProgresion(condiciones, zone) ??
+    motivoDeLaZonaMedia(steps, zone) ??
+    motivoDeZonaYDescanso(steps, zone, { dosisM: mainVolumeForLevel(levelN, zone), nivel: levelN }) ??
+    (sinDescanso.length > 0 ? `a la principal le falta el descanso escrito (${sinDescanso.join(", ")}): todo trozo de 400 o más y toda ronda llevan el suyo` : null)
   );
-  return { structure: working, warnings };
 }
 
 /* ========================================================================== */
@@ -1473,7 +1949,7 @@ REGLAS:
 - MATERIAL COHERENTE (máx. 2 equipos por serie, y con sentido): patada → tabla; brazada → pull_buoy. PROHIBIDO combinar palas+snorkel, palas+tabla, pull_buoy+tabla en el mismo set, y NUNCA ≥3 equipos en una serie. Si pones equipment, pon también el mode acorde (no dejes equipment sin mode). Brazada+palas (sin pull_buoy) es legítimo. Nada de material de carga en el calentamiento.
 - Ajusta send-off y volumen al NIVEL del atleta (más nivel = send-off más apretado, más volumen).
 - send-off "c/" SIEMPRE mayor que el tiempo de nado del intervalo (un 50 NUNCA sale c/0'20). Para descansos cortos usa "r=" (descanso), no "c/" (salida).
-- Vuelta a la calma suficiente: ≥300-400 m tras un main de Z4+, ≥200 m en lo demás — ${COOLDOWN_RATIONALE_HONEST}. NUNCA la vendas en el rationale/note como si "previniera lesiones" o "evitara agujetas"/DOMS (esa evidencia es muy baja-baja, Van Hooren & Peake 2018): la razón real es aclarar lactato, no "recuperación".
+- Vuelta a la calma suficiente: ≥${VUELTA_TRAS_ZONA_DURA_M} m de nado suave Z1 al FINAL si la principal LLEGA a Z4 o más (aunque sea en picos), ≥${VUELTA_TRAS_VELOCIDAD_M} m si llega a Z${ZONA_DE_LA_VUELTA_LARGA} o más, ≥200 m en lo demás; con un trozo de espalda suave (ESP) para soltar; una complementaria de pull o patada NO es vuelta a la calma: va antes de ella — ${COOLDOWN_RATIONALE_HONEST}. NUNCA la vendas en el rationale/note como si "previniera lesiones" o "evitara agujetas"/DOMS (esa evidencia es muy baja-baja, Van Hooren & Peake 2018): la razón real es aclarar lactato, no "recuperación".
 - CALENTAMIENTO — estructúralo como un coach (NUNCA lo despaches con un "400Z1" plano). Es un BLOQUE CON VARIAS SERIES dentro, no una pieza plana (su histórico real, recompuesto serie a serie sobre 74 calentamientos de dos temporadas: mediana 2-3 series, media 2,6, el 93% con 2 o más y el 50% con 3 o más, máximo 5 — lib/ai/swim/warmup-series.ts): PROGRESIVO y con intención, en 2-3 fases encadenadas, emitidas como segmentos separados (warmup → drill → preset) o como sub-series dentro del warmup:
   · SOLTAR: nado continuo fácil Z1-Z2 para entrar en calor y sentir el agua (puedes mezclar estilos: crol/espalda). Ej.: "300Z1" o "200Z1 + 100Z2".
   · TÉCNICA/DRILLS: con el cuerpo fresco, activa el patrón de brazada (mode="tecnica"; el nombre del drill va en "note"). Material LIGERO solo si está disponible (snorkel para posición, tabla para patada, pull_buoy o aletas); JAMÁS material de carga (palas/paracaídas/banda) en el calentamiento. Ej.: "4x50Z2 r=15\"" con note="catch-up / puntos muertos". ${TRIATHLETE_TECHNICAL_EMPHASIS}
@@ -1481,19 +1957,53 @@ REGLAS:
   · GRAMÁTICA (casi ley en su histórico: 84% de las secuencias con activación en natación, 100% en bici/carrera, terminan en activación — solo 1,2% la invierte): la ACTIVACIÓN va SIEMPRE la ÚLTIMA fase, pegada al main. Nunca la pongas antes de SOLTAR o de TÉCNICA/DRILLS.
   · LONGITUD SEGÚN NIVEL: N1-N3 = corto y simple (soltar + un drill); N4-N6 = las 3 fases contenidas; N7-N10 = completo y amplio. VARÍA la forma entre sesiones (estilos, drills, material, formato de la activación): no repitas el mismo calentamiento.
 - PRIMING (main Z4+): remata el calentamiento con una pre-serie (role "preset") que PUENTEE de Z3 a la zona del main (p.ej. 4×25 progresivos Z3→Z4, o 100 build), para no entrar al esfuerzo en frío. No empieces el esfuerzo duro nada más soltar.
-- VOCABULARIO DE FORMAS DEL MAIN (evita el "Nx100" plano en niveles altos; aplica también a pull/kick/preset cuando aporte variedad):
-  · RECTO — "Nx D Zn r=R": serie plana de repeticiones iguales. Default en N1-N3.
+- UNA SOLA SERIE PRINCIPAL: un único segmento role "main". NUNCA añadas detrás otro bloque en la zona del main (ni en una más alta): lo de después es vuelta a la calma; si lo añades, el sistema lo quita.
+- MÍNIMO DE LA PRINCIPAL: cumple al menos 2 de estas 4 condiciones — progresión o build (descendente, negativo), alternancia de estilo, material o modo (impares/pares), bloque anidado "Nx(A+B)", cambio de distancia (escalera, pirámide). Un "Nx D Zn" plano no vale en ningún nivel.
+- VOCABULARIO DE FORMAS DEL MAIN (aplica también a pull/kick/preset cuando aporte variedad):
+  · RECTO — "Nx D Zn r=R": serie plana de repeticiones iguales. Solo fuera de la principal (no cumple el mínimo).
   · ROTO (broken) — "Nx(A+B)Zn": el bloque partido por una micro-pausa; sostiene el ritmo con más calidad. Habitual N4-N6 y en objetivo desarrollo_habilidad.
   · PROGRESIVO — misma forma que recto, pero el ritmo APRIETA repe a repe (nota "progresivo"/negative split). Encaja con desarrollo_progresion en cualquier nivel.
-  · COMPUESTO (anidado) — "Nx(Mx D Zn)": series dentro de series. Nivel N7-N10.
+  · COMPUESTO (anidado) — "Nx(Mx D Zn + B)": series dentro de series con algo DISTINTO dentro (otra distancia, zona, estilo o material). Partir en rondas iguales ("3x(3x200Z3)") NO es anidar: son 9x200. Nivel N7-N10.
   · PIRÁMIDE — "D1+D2+...+Dn Zn R=r" ascendente/descendente/diamante. Nivel N7-N10, o desarrollo_progresion (ascendente).
-  El sistema puede sustituir tu serie principal por una ya CONSTRUIDA siguiendo este vocabulario (no la reescribas si llega así); si no llega construida, escribe tú una serie principal con una de estas formas — nunca un recto plano en niveles N7+.
+  El sistema puede sustituir tu serie principal por una ya CONSTRUIDA siguiendo este vocabulario (no la reescribas si llega así); si no llega construida, escribe tú una serie principal con una de estas formas que cumpla el mínimo — nunca un recto plano.
 - TEMPO (Z3) — DESCANSO POR RATIO, NUNCA SALIDA COPIADA DE UN RITMO DE UMBRAL (docs/metodologias/umbral-natacion-z4.md §5): en Z3 el descanso va 10-20" a 100 m (ratio ≈4:1-7:1) — PISO DURO 10", nunca por debajo. Si derivas la salida "c/" a partir de un ritmo, comprueba que deje ese descanso: una salida calculada desde el ritmo de UMBRAL (Z4) aplicada a una repetición de Z3 deja descanso NEGATIVO o CERO en niveles altos — es el bug real que rompió la escalera de Z3 del catálogo. Ante la duda usa "r=" (descanso explícito) en vez de "c/" (salida) en Z3.
+- INTENSIDAD Y DESCANSO (Maglischo): cuanto más intensa la zona, más corto el trozo y MÁS descanso relativo. Z1-Z2: r=10-20" en 100; Z4 (CSS): r=10-20" en 100-200; Z6 o más: trozos de 25-100 con el descanso de su zona (un 50 en Z6, unos 30"), y si el descanso es corto (10-15"), como mucho ${MAXIMO_SEGUIDOS_CON_DESCANSO_CORTO} seguidos y una pausa larga entre series ("3x(8x50Z6 r=10")R=2'"), nunca "24x50Z6 r=10"" de un tirón: eso es un umbral.
 - UMBRAL (Z4) — LÍMITES DEL SISTEMA (coach validado, docs/metodologias/umbral-natacion-z4.md §4): el volumen EN Z4 escala con el nivel en perfil TRIATLETA (de ~400-550 m en N1 a ~1800-2000 m en N10); TOPE ~2000 m en Z4, nunca lo superes. El umbral se entrena FRACCIONADO: PROHIBIDO un tramo CONTINUO en Z4 (o superior) de más de 800 m seguidos — si necesitas ese volumen, FRACCIÓNALO en repeticiones de 200-400 m (p.ej. "4x400Z4 r=30\"", nunca "1x1600Z4" continuo). El descanso escala con la distancia de cada repetición: 100→10-20" · 200→15-25" · 400→25-35" · 600→40-45".
 - TÉCNICA FUERA DEL PRINCIPAL (regla del entrenador): los ejercicios de técnica van en el CALENTAMIENTO o en el bloque de técnica/pre-serie ANTES de la serie principal, NUNCA dentro de ella ni después: en la parte fuerte el nadador no hace técnica. La serie principal va en mode "nado" (o "brazada"/"patada" si lleva material) y sin ejercicios en su "note"; material sí puede llevar (palas, aletas, tubo).
-- El volumen total de la sesión debe acercarse al objetivo dado (±10%).
+- El volumen total de la sesión debe acercarse al objetivo dado (±${Math.round(VOLUMEN_TOLERANCIA_SOBRE_EL_OBJETIVO * 100)}%): cuenta bien los metros de cada bloque.
+- REPARTO (se comprueba en código y, si no se cumple, se rechaza): la principal de 1/3 a 2/3 de la sesión; el calentamiento (todo lo de antes de la principal) como mucho un ${Math.round(CALENTAMIENTO_MAXIMO_DE_LA_SESION * 100)}%; la vuelta a la calma de ${vueltaMinimaTras("Z1")}-${VUELTA_MAXIMA_M} m en Z1 (al menos ${vueltaMinimaTras("Z4")} tras Z4-Z5 y ${vueltaMinimaTras("Z6")} tras Z6+). Si sobran metros, NO alargues el calentamiento: pon DESPUÉS de la principal una serie complementaria aeróbica (Z2, pull o patada) por debajo de la zona del main.
+- SIN RELLENO: nunca dos líneas seguidas iguales («200Z1» + «200Z1» es «400Z1») ni un "Nx(A+B)" con A y B idénticos («4x(25Z2+25Z2)» es «8x25Z2»). La ACTIVACIÓN lleva su contraste dentro de la repe: "4x(25Z2+25Z3) r=10\"" o técnica + build.
+- MATERIAL: aletas y palas NUNCA a la vez en el mismo trozo; sin palas en el calentamiento si la principal es Z4 o más (como mucho aletas en trozos de técnica de 25-50).
+- OTROS ESTILOS en la principal (espalda, braza, estilos): como mucho el ${Math.round(OTROS_ESTILOS_EN_LA_PRINCIPAL_MAXIMO * 100)}% y con función (descarga o técnica), salvo que se pida ese estilo; la espalda va al calentamiento o a la vuelta a la calma.
+- DESCANSO ESCRITO: todo trozo de 400 o más que se repite y toda ronda "Nx(…)" llevan su descanso ("r=" o "R=").
 - Imita el estilo de notación de los ejemplos reales del coach.
 - rationale en español, 1-2 frases. Si te apoyas en el CONOCIMIENTO METODOLÓGICO DE REFERENCIA que se te dé, CÍTALO de forma natural y textual en el rationale: nombra la fuente entre corchetes tal cual aparece en su encabezado (p.ej. "según [Título · Heading]…") o entrecomilla la frase clave. NUNCA inventes fuentes ni cites nada que no esté en esa sección; si no usaste ese conocimiento, no añadas citas.`;
+
+/**
+ * El PRESUPUESTO de metros de la sesión, para el prompt (vuelta 2 del bucle,
+ * 30-oct-2026): la principal la construye el sistema
+ * (`volumenDeLaPrincipalParaLaSesion`), el calentamiento hasta
+ * `CALENTAMIENTO_MAXIMO_DE_LA_SESION`, la vuelta a la calma hasta
+ * `VUELTA_MAXIMA_M`, y lo que quede es una serie complementaria aeróbica
+ * DESPUÉS de la principal — en Z6+ la dosis de la zona es pequeña y, sin
+ * ella, el calentamiento se comía la sesión. PURA.
+ */
+export function repartoParaElPrompt(totalM: number, levelN: number, zone: string): string {
+  const g = GRANO_DEL_AJUSTE_M;
+  const principal = volumenDeLaPrincipalParaLaSesion(totalM, levelN, zone);
+  const calentamiento = Math.max(WARMUP_VOLUME_FLOOR_M, Math.floor((CALENTAMIENTO_MAXIMO_DE_LA_SESION * totalM) / g) * g);
+  const vuelta = Math.max(vueltaMinimaTras(zone), Math.min(VUELTA_MAXIMA_M, Math.floor((totalM - principal - calentamiento) / g) * g));
+  const complementaria = Math.max(0, Math.round((totalM - principal - calentamiento - vuelta) / g) * g);
+  return [
+    "## Reparto de los metros (se comprueba en código)",
+    `- Serie principal ≈ ${principal} m (la construye el sistema; tú emite el segmento "main").`,
+    `- Calentamiento + técnica + activación: como mucho ${calentamiento} m.`,
+    `- Vuelta a la calma: ${vueltaMinimaTras(zone)}-${VUELTA_MAXIMA_M} m en Z1.`,
+    complementaria > 0
+      ? `- Serie complementaria aeróbica DESPUÉS de la principal ≈ ${complementaria} m (${(zoneNumber(zone) ?? 0) <= 2 ? "en Z1-Z2" : `Z2 o menos, por debajo de ${zone}`}: pull, patada o nado continuo con función).`
+      : "- Sin serie complementaria: con lo de arriba se llega al volumen.",
+  ].join("\n");
+}
 
 export function buildSwimPrompt(
   p: SwimGenParams,
@@ -1549,6 +2059,8 @@ export function buildSwimPrompt(
 
   prompt += techniqueSection;
 
+  prompt += `\n\n${repartoParaElPrompt(volumeTarget, p.level_n, p.zone_code)}`;
+
   prompt += `\n\n## Tarea
 Genera la sesión completa como segmentos (warmup → drill/preset → main → cooldown según se pida), con stroke/mode/equipment estructurados y notación numérica limpia en "text". Volumen total ≈ ${volumeTarget} m. La vuelta a la calma debe ser ${cooldownRequirementForZone(p.zone_code)}.${
     ragResults && ragResults.length > 0
@@ -1580,8 +2092,8 @@ const SWIM_USE_MAIN_PATTERNS = true;
  * stroke/mode/equipment/note de ese segmento (y compone el resto de bloques:
  * calentamiento/técnica/pre-serie/pull/kick/vuelta a la calma) — solo el
  * "text" (la notación numérica del main) cambia. La nota de coaching del
- * patrón (p.ej. "progresivo: aprieta el ritmo…") se fusiona con la que haya
- * puesto el LLM. Si el LLM no emitió ningún segmento "main" (no debería pasar:
+ * patrón (p.ej. "progresivo: aprieta el ritmo…") SUSTITUYE a la que haya
+ * puesto el LLM (describía otra serie). Si el LLM no emitió ningún segmento "main" (no debería pasar:
  * el prompt siempre lo pide), no hace nada — fallback silencioso al pipeline
  * anterior para esa llamada.
  *
@@ -1598,10 +2110,11 @@ const SWIM_USE_MAIN_PATTERNS = true;
  *    patrón determinista lo ignoraba: el coach pedía 800 m y el bloque salía
  *    a 1200 (el volumen del nivel), y el propio aviso ">30% del objetivo"
  *    disparaba contra la generación del sistema, no contra el LLM.
- *  · `generateSwimSession`: NO. Allí `total_volume_m` es el volumen de la
- *    SESIÓN entera (calentamiento + técnica + main + vuelta a la calma);
- *    usarlo como objetivo del main lo inflaría hasta comerse la sesión. El
- *    volumen total de sesión ya se impone después con `enforceVolumeRange`.
+ *  · `generateSwimSession`: SÍ, pero no el `total_volume_m` tal cual (es el
+ *    de la SESIÓN entera y se comería el marco): la parte de la principal,
+ *    `volumenDeLaPrincipalParaLaSesion` (de 1/3 a 2/3 de la sesión; en Z4+
+ *    manda la dosis del nivel). El total se ajusta después con
+ *    `ajustarAlObjetivo`, sin tocar la principal.
  */
 export function applyMainPattern<
   T extends {
@@ -1652,13 +2165,23 @@ export function applyMainPattern<
   });
 
   const original = segments[idx];
-  const nextNote = built.note ? (original.note ? `${original.note} · ${built.note}` : built.note) : original.note;
+  // 30-oct-2026 (vuelta 1 del bucle de swim-pro): la nota del main es la de la
+  // FORMA construida, no la del modelo. El modelo describía la serie que él
+  // había escrito («progresión de distancias» sobre lo que acaba siendo un
+  // 5x300 plano, «escalera 100-200-300» sobre otra cosa): la prosa contradecía
+  // la serie (juicio S02, S04). La nota de la forma sale de su propia notación.
+  const nextNote = built.note ?? original.note;
   const next = [...segments];
   next[idx] = {
     ...original,
     text: built.text,
     note: nextNote,
     main_form: built.formId,
+    // El estilo de la forma va en su notación (el «ESP», el «EST»): el resto,
+    // a crol o al estilo que pidió el entrenador. Antes se quedaba el del
+    // modelo y, con «espalda», toda la forma salía a espalda (vuelta 2 del
+    // bucle: otros estilos en la principal, como mucho un 25 %).
+    stroke: ctx.strokeFocus ?? "crol",
     // Las formas CON MATERIAL (palas, aletas) lo imponen; las demás respetan
     // lo que puso el modelo.
     ...(built.equipment ? { equipment: built.equipment } : {}),
@@ -1700,7 +2223,12 @@ export function techniqueTargetFor(
 export async function generateSwimSession(
   supabase: Db,
   params: SwimGenParams,
-  opts: { timeoutMs?: number; modelId?: string; usageTool?: string } = {},
+  opts: {
+    /** Presupuesto de tiempo de la SESIÓN entera (todas sus llamadas); por defecto `SWIM_SESSION_BUDGET_MS`. */
+    timeoutMs?: number;
+    modelId?: string;
+    usageTool?: string;
+  } = {},
 ): Promise<SwimSessionProposal> {
   const poolLen = params.pool_length_m ?? 25;
   const volumeTarget = params.total_volume_m ?? defaultVolumeForLevel(params.level_n);
@@ -1738,15 +2266,22 @@ export async function generateSwimSession(
 
   // UN intento = una llamada al modelo + ensamblado determinista. Devuelve la
   // propuesta si el main parseó (mainZone>0), o `null` si salió inválida (para
-  // que el bucle acotado de abajo reintente). Cada llamada lleva su propia cota
+  // que el bucle acotado de abajo reintente). Con `fallo`, la propuesta vale
+  // pero incumple algo que el modelo puede corregir (volumen, principal
+  // escrita plana): se reintenta CON el motivo y, si es el último intento, se
+  // devuelve con el motivo en los avisos. Cada llamada lleva su propia cota
   // de tiempo (SWIM_MODEL_TIMEOUT_MS) vía `generateSwimObject`.
-  const attemptOnce = async (): Promise<SwimSessionProposal | null> => {
+  const attemptOnce = async (
+    fallo: string | null,
+    timeoutMs: number,
+  ): Promise<{ proposal: SwimSessionProposal; fallo: string | null } | null> => {
     const { object, usage } = await generateSwimObject({
       model,
       schema: SwimSessionOutputSchema,
       system: SWIM_SYSTEM,
-      prompt,
-      timeoutMs: opts.timeoutMs,
+      prompt: fallo ? `${prompt}\n\nEL INTENTO ANTERIOR SE RECHAZÓ: ${fallo}. Corrígelo.` : prompt,
+      timeoutMs,
+      reasoningEffort: SWIM_SESSION_REASONING_EFFORT,
     });
 
     await recordAiUsage({
@@ -1769,16 +2304,23 @@ export async function generateSwimSession(
 
     // F1 (entrenos-complejos): el main se CONSTRUYE (roto/pirámide/compuesto/
     // progresivo por nivel+objetivo), no se le pide en prosa al LLM.
+    // 30-oct-2026 (vuelta 1 del bucle): la principal se dimensiona contra la
+    // SESIÓN (de 1/3 a 2/3, con la dosis del nivel mandando en Z4+:
+    // `volumenDeLaPrincipalParaLaSesion`), no contra el volumen del nivel a secas.
     object.segments = applyMainPattern(object.segments, {
       levelN: params.level_n,
       objectiveCode: params.objective_code,
       zone: params.zone_code,
       poolLenM: poolLen,
+      targetVolumeM: volumenDeLaPrincipalParaLaSesion(volumeTarget, params.level_n, params.zone_code),
       avoidSignatures: params.avoid_signatures,
       seed: params.variety_seed,
       equipmentAvailable: params.equipment_available,
       strokeFocus: params.stroke_focus,
     });
+    // Un solo bloque principal: lo que el modelo añada en su zona detrás, fuera.
+    const soloUna = unaSolaPrincipal(object.segments, params.zone_code);
+    object.segments = soloUna.segments;
 
     // Cierre de la técnica: solo ejercicios del repertorio (y dirigidos a las
     // carencias, si las hay); lo que no, se sustituye y se avisa.
@@ -1790,18 +2332,42 @@ export async function generateSwimSession(
       seed: params.variety_seed,
     });
     object.segments = drills.segments;
+    // El material con función (vuelta 3): fuera la tabla de la patada de espalda.
+    const conSentido = materialConSentido(object.segments);
+    object.segments = conSentido.trozos;
 
     const assembled = assembleSwimStructure(object);
+    // La principal por lo que ES (los pasos del segmento `main`), y se la sigue
+    // por cada paso de abajo (vuelta 2 del bucle: antes se adivinaba por la zona).
+    let principal: Set<Step> | null = assembled.mainSteps.length > 0 ? new Set(assembled.mainSteps) : null;
+    // Relleno fuera (vuelta 2): «200 Z1» + «200 Z1» y «4x(25Z2 + 25Z2)» se juntan.
+    const relleno = juntarElRelleno(assembled.structure.steps, principal ?? new Set());
+    // El descanso que falta en trozos largos y rondas del MARCO (la principal
+    // construida ya lo lleva; la escrita se comprueba más abajo).
+    const conDescanso = relleno.steps.map((s) => (principal?.has(s) ? { steps: [s], puestos: [] as string[] } : conElDescansoEscrito([s])));
+    const marcoConDescanso = conDescanso.flatMap((x) => x.steps);
+    principal = seguirLaPrincipal(relleno.steps, marcoConDescanso, principal);
+    const ensamblada: WorkoutStructure = { ...assembled.structure, steps: marcoConDescanso };
     // Tope de continuo en Z4+ (§4): ningún tirón >800 m sobrevive al ensamblado.
-    const capped = capContinuousUmbral(assembled.structure, poolLen);
+    const capped = capContinuousUmbral(ensamblada, poolLen);
+    principal = seguirLaPrincipal(ensamblada.steps, capped.structure.steps, principal);
     // Piso de calentamiento (§2 del encargo, doctrina Z4 §5 + F1b §1.1) ANTES
-    // de encajar el volumen en rango (§1): el orden importa (ver cabecera de
-    // `enforceVolumeRange`) — así el recorte de volumen, si hace falta,
-    // PROTEGE el calentamiento recién llevado al piso en vez de deshacerlo.
-    const warmupFixed = enforceWarmupFloor(capped.structure, params.zone_code, poolLen);
-    // Volumen-en-rango (§1, MISMO criterio que el juez): reescala hacia
-    // [min,max] del nivel, protegiendo el calentamiento de arriba al recortar.
-    const volumeFixed = enforceVolumeRange(warmupFixed.structure, params.level_n, poolLen, params.zone_code);
+    // de ajustar el volumen: el orden importa — `ajustarAlObjetivo` recorta
+    // sin bajar de ese piso, así que no deshace lo que se acaba de arreglar.
+    // El material que sobra (aletas y palas a la vez; palas antes de una
+    // principal de Z4+) se QUITA del trozo (vuelta 5: antes se regeneraba).
+    const rangoCapado = rangoDeLaPrincipal(capped.structure.steps, principal, params.zone_code);
+    const sinSobra = sinElMaterialQueSobra(capped.structure.steps, rangoCapado?.inicio ?? -1, params.zone_code);
+    principal = seguirLaPrincipal(capped.structure.steps, sinSobra.steps, principal);
+    const warmupFixed = enforceWarmupFloor({ ...capped.structure, steps: sinSobra.steps }, params.zone_code, poolLen, principal);
+    // El volumen a los metros pedidos (±5 %), tocando solo el calentamiento y
+    // la vuelta a la calma (30-oct-2026: antes se reescalaba TODO, también la
+    // principal, al rango del nivel). Sin metros pedidos, el objetivo es el
+    // típico del nivel, que cae dentro de su rango.
+    const volumeFixed = ajustarAlObjetivo(warmupFixed.structure, volumeTarget, params.zone_code, principal, {
+      equipmentAvailable: params.equipment_available,
+    });
+    principal = volumeFixed.principal;
     // Defensa en profundidad final: el reescalado de arriba, en teoría, podría
     // alargar un tramo suelto en zona dura por encima de 800 m (caso extremo —
     // no observado en la práctica porque el main real siempre vive dentro de
@@ -1809,18 +2375,26 @@ export async function generateSwimSession(
     // `capContinuousUmbral`). Se recomprueba el mismo tope que ya se aplicó
     // tras ensamblar, igual que hace `main-patterns.ts` en `finalizePattern`.
     const recapped = capContinuousUmbral(volumeFixed.structure, poolLen);
+    principal = seguirLaPrincipal(volumeFixed.structure.steps, recapped.structure.steps, principal);
     // Red final de la piscina de 50: los reescalados de arriba trabajan en
     // unidades de piscina, así que no debería mover nada; si lo hace, se dice.
     const enPiscina = alinearEstructuraAPiscina(recapped.structure.steps, poolLen === 50 ? 50 : 25);
+    principal = seguirLaPrincipal(recapped.structure.steps, enPiscina.steps, principal);
     const structure: WorkoutStructure = { ...recapped.structure, steps: enPiscina.steps };
+    const descansosPuestos = conDescanso.flatMap((x) => x.puestos);
     const warnings = [
       ...(enPiscina.movidas.length > 0
         ? [`Piscina de 50: ${enPiscina.movidas.map(([a, b]) => `${a} → ${b} m`).join(", ")}.`]
         : []),
       ...(technique.aviso ? [technique.aviso] : []),
       ...outOfMain.warnings,
+      ...soloUna.warnings,
       ...drills.warnings,
+      ...(conSentido.quitados.length > 0 ? [`Material sin función fuera: ${conSentido.quitados.join(" · ")}.`] : []),
+      ...(sinSobra.quitados.length > 0 ? [`Material que sobraba, fuera: ${sinSobra.quitados.join(" · ")}.`] : []),
       ...assembled.warnings,
+      ...(relleno.juntados.length > 0 ? [`Relleno junto: ${relleno.juntados.join(" · ")}.`] : []),
+      ...(descansosPuestos.length > 0 ? [`Descanso escrito donde faltaba: ${descansosPuestos.join(" · ")}.`] : []),
       ...capped.warnings,
       ...warmupFixed.warnings,
       ...volumeFixed.warnings,
@@ -1845,11 +2419,22 @@ export async function generateSwimSession(
       return null;
     }
 
-    // Avisos no bloqueantes de calidad.
-    if (total > 0 && Math.abs(total - volumeTarget) / volumeTarget > 0.2) {
-      warnings.push(
-        `Volumen total ${total} m se aleja >20% del objetivo (${volumeTarget} m).`,
-      );
+    // El reparto de la sesión (vuelta 2 del bucle): la principal de 1/3 a 2/3
+    // (en Z6+ desde el 20 %), medida sobre su BLOQUE entero; el calentamiento
+    // como mucho un 35 %; y el material. Desde la vuelta 5 el calentamiento y
+    // el material ya llegan REPARADOS (`ajustarAlObjetivo`,
+    // `sinElMaterialQueSobra`): si aun así quedan, es aviso, no reintento.
+    const rango = rangoDeLaPrincipal(structure.steps, principal, params.zone_code);
+    const pasosDeLaPrincipal = rango ? structure.steps.slice(rango.inicio, rango.fin + 1) : [];
+    const pasosDelCalentamiento = rango ? structure.steps.slice(0, rango.inicio) : [];
+    const principalM = summarizeWorkload({ ...structure, steps: pasosDeLaPrincipal }).total_distance_m;
+    const calentamientoM = summarizeWorkload({ ...structure, steps: pasosDelCalentamiento }).total_distance_m;
+    const peso = motivoDelPeso(principalM, total, params.zone_code);
+    const calentamiento = motivoDelCalentamiento(calentamientoM, total);
+    const material = motivoDelMaterial(pasosDelCalentamiento, structure.steps, params.zone_code);
+    const estilos = motivoDeOtrosEstilos(pasosDeLaPrincipal, { estiloPedido: params.stroke_focus });
+    for (const [nombre, m] of [["Peso de la principal", peso], ["Calentamiento", calentamiento], ["Material", material], ["Estilos", estilos]] as const) {
+      if (m) warnings.push(`${nombre}: ${m}.`);
     }
     // Cross-check de material: la estructura ensamblada no debe usar equipo
     // fuera del disponible que restringió el coach (hoy solo se confía en el prompt).
@@ -1861,7 +2446,20 @@ export async function generateSwimSession(
     // card nunca pinta trabajo que se descartó por no parsear.
     const segments = accepted;
 
-    return {
+    // La principal que no sale de una forma (no se construyó): mínimo, zona y descanso.
+    const mainEscrito = segments.find((s) => s.role === "main" && !s.main_form);
+    const motivoMain = mainEscrito ? motivoDeLaPrincipalEscrita(mainEscrito.text, params.zone_code, params.level_n) : null;
+    // El peso de una principal CONSTRUIDA no lo arregla regenerar (la forma es
+    // determinista y el marco ya se ajusta a los metros pedidos): se dimensiona
+    // al construirla (`volumenDeLaPrincipalParaLaSesion`) y aquí queda en aviso.
+    // Solo se reintenta lo que no tiene arreglo determinista: la principal que
+    // escribió el modelo (mínimo, zona, peso, estilos) y el volumen que el
+    // marco no puede dar (vuelta 5: el calentamiento —que disparó el reintento
+    // en 4 de 6 sesiones y no lo corrigió en ninguna— y el material se reparan).
+    const motivoIntento =
+      [motivoMain, volumeFixed.motivo, mainEscrito ? peso : null, mainEscrito ? estilos : null].filter(Boolean).join("; ") || null;
+
+    const proposal: SwimSessionProposal = {
       structure,
       segments,
       rationale: object.rationale,
@@ -1873,16 +2471,42 @@ export async function generateSwimSession(
       examples_used: examples.length,
       citations,
     };
+    return { proposal, fallo: motivoIntento };
   };
 
   // Bucle de auto-reparación con COTA DURA: como máximo SWIM_GEN_MAX_ATTEMPTS
   // llamadas al modelo por invocación de tool. Nunca un bucle sin fin, nunca
   // delegar el reintento al agente. Si ninguna converge, error CLARO (el
-  // llamador lo muestra, no lo reintenta a ciegas).
+  // llamador lo muestra, no lo reintenta a ciegas). Una propuesta con `fallo`
+  // se reintenta con el motivo; la última se devuelve con él en los avisos.
+  // Vuelta 5 (30-oct-2026): el tiempo es por SESIÓN (`SWIM_SESSION_BUDGET_MS`),
+  // no por llamada: cada llamada tiene lo que quede (como mucho su cota), el
+  // reintento solo sale si quedan `SWIM_RETRY_MIN_REMAINING_MS`, y si el
+  // reintento falla o no llega se entrega la del primer intento con su motivo
+  // en los avisos (antes se tiraba: la vuelta 4 perdió así sesiones válidas).
+  // `opts.timeoutMs` (el motor, 60 s; los tests) es el presupuesto de la SESIÓN.
+  const llamadaMs = SWIM_MODEL_TIMEOUT_MS;
+  const presupuestoMs = opts.timeoutMs ?? SWIM_SESSION_BUDGET_MS;
+  const t0 = Date.now();
+  let fallo: string | null = null;
+  let mejor: SwimSessionProposal | null = null;
   for (let attempt = 1; attempt <= SWIM_GEN_MAX_ATTEMPTS; attempt++) {
-    const proposal = await attemptOnce();
-    if (proposal) return proposal;
+    const quedaMs = presupuestoMs - (Date.now() - t0);
+    if (attempt > 1 && quedaMs < SWIM_RETRY_MIN_REMAINING_MS) break;
+    let r: Awaited<ReturnType<typeof attemptOnce>>;
+    try {
+      r = await attemptOnce(fallo, Math.min(llamadaMs, quedaMs));
+    } catch (err) {
+      if (!mejor) throw err;
+      mejor = { ...mejor, warnings: [...mejor.warnings, `El reintento no ha llegado (${err instanceof Error ? err.message : String(err)}): va la del primer intento.`] };
+      break;
+    }
+    if (!r) continue;
+    if (!r.fallo) return r.proposal;
+    fallo = r.fallo;
+    mejor = { ...r.proposal, warnings: [...r.proposal.warnings, `Sin corregir tras ${attempt} intento${attempt === 1 ? "" : "s"}: ${r.fallo}.`] };
   }
+  if (mejor) return mejor;
   throw new Error(
     `Sesión inválida: 0 m en la zona principal ${params.zone_code} (el main no parseó) ` +
       `tras ${SWIM_GEN_MAX_ATTEMPTS} intentos. Ajusta zona/objetivo/nivel o reintenta.`,
@@ -2253,7 +2877,7 @@ function withoutAlternativeMentions<T extends SingleSeriesSegment>(seg: T): T {
  * foto y lo que ve el atleta) la pieza son 12x100 + 16x50 = 2000 m de Z4,
  * **dosis doble silenciosa**. El validador de volumen lo OLIÓ (aviso "2000 m
  * se aleja >30% del objetivo (800 m)") pero no lo impidió: era un aviso, no
- * una guarda. Mismo espíritu que `capContinuousUmbral`/`enforceVolumeRange` —
+ * una guarda. Mismo espíritu que `capContinuousUmbral`/`ajustarAlObjetivo` —
  * el sistema IMPONE, no confía en que el LLM se porte bien.
  *
  * Dos detecciones complementarias (una semántica, otra estructural):
@@ -2278,8 +2902,8 @@ function withoutAlternativeMentions<T extends SingleSeriesSegment>(seg: T): T {
  * segmentos son ahí la forma normal, no una dosis doble.
  *
  *  (a) Las SESIONES completas (`assembleSwimStructure`): calentamiento +
- *      técnica + main + vuelta a la calma, con el volumen ya encajado en el
- *      rango del nivel por `enforceVolumeRange`.
+ *      técnica + main + vuelta a la calma, con el volumen ya ajustado a lo
+ *      pedido por `ajustarAlObjetivo`.
  *  (b) Los BLOQUES DE CALENTAMIENTO. Un calentamiento suyo son varias SERIES
  *      ENCADENADAS —se hacen TODAS, y el volumen es su suma—, que NO es lo
  *      mismo que dos alternativas apiladas. Medido en su histórico: el 93% de
@@ -2361,7 +2985,7 @@ export function assembleSwimBlock(
   // `generateSwimBlock` se aplica ANTES de `applyMainPattern` (ver allí) y
   // esta segunda pasada es entonces un no-op (la función es idempotente).
   const single = enforceSingleSeriesPerBlock(roleFiltered, role);
-  const { structure, warnings, accepted } = assembleSwimStructure({
+  const { structure, warnings, accepted, mainSteps } = assembleSwimStructure({
     pool_length_m: out.pool_length_m,
     segments: single.segments,
   });
@@ -2371,7 +2995,7 @@ export function assembleSwimBlock(
       `Se ignoró ${dropped} segmento(s) "main": un bloque "${role}" es una pieza suelta, no una sesión.`,
     );
   }
-  return { structure, warnings, accepted };
+  return { structure, warnings, accepted, mainSteps };
 }
 
 const SWIM_BLOCK_SYSTEM = `Eres un entrenador de natación experto. Generas UN SOLO BLOQUE reutilizable de natación (una "pieza"), NO una sesión completa. Una pieza es: calentamiento, técnica/drill, pre-serie, serie principal, pull (brazada), kick (patada) o vuelta a la calma. El coach la guardará como bloque reutilizable y la compondrá con otras.

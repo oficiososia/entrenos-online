@@ -546,10 +546,10 @@ export function defaultVolumeForLevel(levelN: number): number {
 
 /**
  * Rango de volumen ESPERADO (m) para `levelN`: ±20% sobre
- * `defaultVolumeForLevel`, redondeado. FUENTE ÚNICA para GENERACIÓN
- * (`swim-generator.ts`: `enforceVolumeRange`, guarda determinista
- * post-ensamblado) y VERIFICACIÓN (`expert-checks.ts`: check
- * `volumen_fuera_de_rango` del juez).
+ * `defaultVolumeForLevel`, redondeado. FUENTE ÚNICA para la VERIFICACIÓN
+ * (`expert-checks.ts`: check `volumen_fuera_de_rango` del juez). La
+ * generación ya no reescala al rango (30-oct-2026): ajusta el marco a los
+ * metros pedidos con `ajustarAlObjetivo` (`swim-generator.ts`).
  *
  * Antes vivía DUPLICADA bajo dos nombres distintos —
  * `sessionVolumeRangeForLevel` en el generador y `volumeRangeForLevel` en el

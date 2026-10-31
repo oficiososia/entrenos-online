@@ -33,7 +33,8 @@ import { generateSwimObject } from "@/lib/ai/swim-generator";
 import { recordAiUsage } from "@/lib/ai/usage-recorder";
 import { vocabularioDeNatacion } from "@/lib/library/pedido/natacion";
 import { REGLAS_DE_COMPOSICION_EN_SUAVE, SUB_TROZO_MAXIMO_M, composicionPorNivel } from "@/lib/grupos/alternativas-del-hueco";
-import { CODIGOS_SIN_CONFIRMAR, PALAS_MAXIMO, type RangoDeSusNados } from "@/lib/grupos/nado-en-su-notacion";
+import { CODIGOS_SIN_CONFIRMAR, PALAS_MAXIMO, PRE_SERIE_MAXIMA_DEL_NADO, ZONA_DEL_TROZO_SUYO, type RangoDeSusNados } from "@/lib/grupos/nado-en-su-notacion";
+import { MAXIMO_SEGUIDOS_CON_DESCANSO_CORTO, MINIMO_DE_CONDICIONES, ZONA_DEL_DESCANSO_MINIMO, numeroDeZona as zonaNumero } from "@/lib/ai/swim/main-quality";
 
 type Db = SupabaseClient<Database>;
 
@@ -53,7 +54,7 @@ export interface PedidoEnSuNotacion {
   /** Lo que no puede repetir (lo ya propuesto y lo nadado ese día antes). */
   evitar: readonly string[];
   /** En una zona de trabajo, su principal: metros en zona y sus descansos (s), innegociables. */
-  enZona?: { metros: number; descansos: readonly number[] } | null;
+  enZona?: { metros: number; descansos: readonly number[]; /** Su trozo más largo en la zona (m). */ trozoMaximo?: number | null } | null;
   /** El foco técnico del grupo ese día (el hilo de la sesión): sus carencias y ejercicios suyos para ellas. */
   foco?: { carencias: readonly string[]; ejercicios: readonly string[] } | null;
   /** Por qué falló el intento anterior (para el reintento). */
@@ -118,7 +119,20 @@ export function promptEnSuNotacion(p: PedidoEnSuNotacion): string {
     `- zona ${p.zona}: la de más metros${p.zona === "Z1" ? "; en suave TODO en Z1, también la técnica y los progresivos: nada escrito en Z2 ni por encima" : "; nada escrito por encima"};`,
     `- la sesión entera suma ${Math.round(p.metros)} m (±5 %): cuenta bien cada línea;`,
     p.enZona && p.enZona.metros > 0
-      ? `- su principal en ${p.zona}: ${Math.round(p.enZona.metros)} m en ${p.zona} (±5 %)${p.enZona.descansos.length > 0 ? ` con SU descanso exacto, ${p.enZona.descansos.map((d) => `${d}"`).join("/")}, entre repeticiones` : ""}: la densidad es suya; puedes cambiar la forma (la distancia de cada repetición), no el descanso;`
+      ? `- su principal en ${p.zona}: ${Math.round(p.enZona.metros)} m en ${p.zona} (±5 %)${p.enZona.descansos.length > 0 ? ` con SU descanso exacto, ${p.enZona.descansos.map((d) => `${d}"`).join("/")}, entre repeticiones` : ""}: la densidad es suya; puedes cambiar la forma, no el descanso${
+          zonaNumero(p.zona) >= ZONA_DEL_TROZO_SUYO && p.enZona.trozoMaximo
+            ? `, y ningún trozo en ${p.zona} más largo que los suyos (${p.enZona.trozoMaximo} m): con su descanso, un trozo más largo ya no es ${p.zona}`
+            : " (la distancia de cada repetición sí)"
+        };`
+      : null,
+    p.zona !== "Z1"
+      ? `- su principal NO es plana: cumple al menos ${MINIMO_DE_CONDICIONES} de estas 4 — progresión (un PROG, «25prog ${p.zona}-75Z1»), alternancia de estilo, material o modo («1y2 BR PA 3 pa 4 N», un trozo de ESP o PN dentro de la serie), bloque anidado («3x» con la serie y un trozo suave, hasta su «-----»), cambio de distancia entre repeticiones (con su mismo descanso);`
+      : null,
+    zonaNumero(p.zona) >= ZONA_DEL_DESCANSO_MINIMO
+      ? `- en ${p.zona}, con un descanso corto como el suyo, como mucho ${MAXIMO_SEGUIDOS_CON_DESCANSO_CORTO} repeticiones seguidas: si son más, en series («3x» con ${MAXIMO_SEGUIDOS_CON_DESCANSO_CORTO}x50 y su trozo suave, hasta su «-----»), nunca «24x50» de un tirón: eso es un umbral, no ${p.zona};`
+      : null,
+    p.zona !== "Z1"
+      ? `- lo de antes de la principal (calentamiento, técnica y activación) no pesa más del ${Math.round(PRE_SERIE_MAXIMA_DEL_NADO * 100)} % del nado, salvo que el suyo lleve más: la principal es la idea de la sesión;`
       : null,
     soloLaSerie
       ? `- su nado es SOLO la serie: TODO en ${p.zona}, cada línea con su ${p.zona} escrito; sin calentamiento ni vuelta en Z1 (no hay sitio: cada metro fuera de ${p.zona} se lo quita a su serie);`

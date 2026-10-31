@@ -24,7 +24,7 @@ import {
   generateSwimSession,
   generateSwimBlock,
   SWIM_MODEL_MAX_RETRIES,
-  SWIM_REASONING_EFFORT,
+  SWIM_SESSION_REASONING_EFFORT,
   SWIM_GEN_MAX_ATTEMPTS,
   type SwimGenParams,
 } from "@/lib/ai/swim-generator"
@@ -62,7 +62,19 @@ import {
   referenceLabel,
   sessionVolumeRangeForLevel,
   enforceWarmupFloor,
-  enforceVolumeRange,
+  ajustarAlObjetivo,
+  unaSolaPrincipal,
+  motivoDeLaPrincipalEscrita,
+  vueltaMinimaTras,
+  SESION_CORTA_PARA_LA_VUELTA_M,
+  VUELTA_TRAS_ZONA_DURA_M,
+  VUELTA_TRAS_VELOCIDAD_M,
+  PRIMING_POR_ENCIMA_DE_LA_PRINCIPAL_MAXIMO,
+  esDeVueltaALaCalma,
+  metrosDeLaVueltaALaCalma,
+  VOLUMEN_TOLERANCIA_SOBRE_EL_OBJETIVO,
+  DEFICIT_PARA_REGENERAR,
+  GRANO_DEL_AJUSTE_M,
   type SwimSegmentMeta,
 } from "@/lib/ai/swim-generator"
 import {
@@ -78,7 +90,7 @@ import {
   TRIATHLETE_TECHNICAL_EMPHASIS,
   containsCooldownOversell,
 } from "@/lib/ai/swim/session-validity"
-import { buildBrokenSet, mainPatternForLevel } from "@/lib/ai/swim/main-patterns"
+import { buildBrokenSet, mainPatternForLevel, mainVolumeForLevel } from "@/lib/ai/swim/main-patterns"
 import { buildSessionQualityReport } from "@/lib/ai/swim/session-quality-rubric"
 import { volumeRangeForLevel } from "@/lib/ai/swim/expert-checks"
 
@@ -689,7 +701,8 @@ describe("isHighIntensityZone", () => {
 
 describe("cooldownRequirementForZone", () => {
   it("escala la vuelta a la calma al pico de intensidad del main", () => {
-    expect(cooldownRequirementForZone("Z6")).toContain("300-400")
+    // Vuelta 4: tras Z6+ son 400.
+    expect(cooldownRequirementForZone("Z6")).toContain("≥400 m")
     expect(cooldownRequirementForZone("Z4")).toContain("300-400")
     expect(cooldownRequirementForZone("Z2")).toContain("150-200")
     expect(cooldownRequirementForZone(null)).toContain("150-200")
@@ -795,7 +808,8 @@ describe("buildSwimPrompt (cableado de los nits)", () => {
 
   it("escala la vuelta a la calma al main Z4+ en la tarea", () => {
     const prompt = buildSwimPrompt({ ...base, zone_code: "Z6" }, 2500, 25, [], [])
-    expect(prompt).toContain("300-400")
+    expect(prompt).toContain("≥400 m")
+    expect(buildSwimPrompt({ ...base, zone_code: "Z4" }, 2500, 25, [], [])).toContain("300-400")
   })
 
   it("inyecta la guía de calentamiento estructurado escalada al nivel", () => {
@@ -1486,8 +1500,10 @@ describe("generateSwimSession — anti-cuelgue (timeout / reintentos / degradaci
     }
     // Cota dura de reintentos del SDK (evita apilar backoff de retry-after).
     expect(arg.maxRetries).toBe(SWIM_MODEL_MAX_RETRIES)
-    // Esfuerzo de razonamiento bajo (la causa raíz de la latencia de gpt-5).
-    expect(arg.providerOptions?.openai?.reasoningEffort).toBe(SWIM_REASONING_EFFORT)
+    // El esfuerzo de razonamiento de la sesión (la causa raíz de la latencia de
+    // gpt-5: con `low`, 50-139 s por llamada medidos el 30-oct-2026).
+    expect(arg.providerOptions?.openai?.reasoningEffort).toBe(SWIM_SESSION_REASONING_EFFORT)
+    expect(SWIM_SESSION_REASONING_EFFORT).toBe("minimal")
     // Y siempre lleva señal de aborto (la que dispara la cota de tiempo).
     expect(arg.abortSignal).toBeInstanceOf(AbortSignal)
   })
@@ -1510,7 +1526,7 @@ describe("generateSwimSession — anti-cuelgue (timeout / reintentos / degradaci
     // Presupuesto minúsculo (1 ms) para no esperar 75 s reales en el test.
     await expect(
       generateSwimSession(fakeSupabase(), params, { timeoutMs: 1 }),
-    ).rejects.toThrow(/presupuesto de .* s y se abortó/i)
+    ).rejects.toThrow(/presupuesto de .* s\) y he cortado la espera/i)
   })
 
   it("AUTO-REPARA: si el primer intento sale inválido, reintenta y entrega el válido", async () => {
@@ -1780,20 +1796,36 @@ describe("enforceWarmupFloor (piso de calentamiento, §2)", () => {
     const { structure: fixed, warnings } = enforceWarmupFloor(structure, "Z4", 25)
 
     expect(warnings.length).toBeGreaterThan(0)
-    // Se inserta UN nuevo leg (400-200=200m) justo antes del main (índice 1);
-    // el resto de la sesión (warmup original, main, cooldown) queda intacto.
-    expect(fixed.steps).toHaveLength(4)
-    expect(fixed.steps[0]).toMatchObject({ distance_m: 200, target: { zone: "Z1" } })
-    expect(fixed.steps[1]).toMatchObject({ type: "interval", distance_m: 200, target: { zone: "Z1" } })
-    expect(fixed.steps[2]).toMatchObject({ type: "repeat", reps: 8 })
-    expect(fixed.steps[3]).toMatchObject({ distance_m: 300, target: { zone: "Z1" } })
-
-    // El calentamiento (todo lo previo al main) ahora toca el piso EXACTO.
-    const warmupOnly: WorkoutStructure = { version: 1, steps: fixed.steps.slice(0, 2) }
-    expect(summarizeWorkload(warmupOnly).total_distance_m).toBe(WARMUP_VOLUME_FLOOR_M)
-
+    // Vuelta 2 (30-oct-2026): lo de justo antes ya es nado suave, así que se
+    // ALARGA (200 → 400) en vez de poner otro «200 Z1» detrás (S10).
+    expect(fixed.steps).toHaveLength(3)
+    expect(fixed.steps[0]).toMatchObject({ distance_m: 400, target: { zone: "Z1" } })
+    expect(fixed.steps[1]).toMatchObject({ type: "repeat", reps: 8 })
+    expect(fixed.steps[2]).toMatchObject({ distance_m: 300, target: { zone: "Z1" } })
+    expect(summarizeWorkload({ version: 1, steps: fixed.steps.slice(0, 1) }).total_distance_m).toBe(WARMUP_VOLUME_FLOOR_M)
     // El volumen total de la sesión creció EXACTAMENTE lo añadido (+200) — no se tocó nada más.
     expect(summarizeWorkload(fixed).total_distance_m).toBe(beforeTotal + 200)
+  })
+
+  it("si lo de antes no es nado suave suelto (técnica), se inserta un trozo nuevo justo antes del main", () => {
+    const structure: WorkoutStructure = {
+      version: 1,
+      steps: [
+        { type: "repeat", reps: 4, children: [{ type: "interval", distance_m: 50, target: { zone: "Z2" }, mode: "tecnica" }, { type: "rest", duration_s: 15 }] },
+        { type: "repeat", reps: 8, children: [{ type: "interval", distance_m: 100, target: { zone: "Z4" } }, { type: "rest", duration_s: 15 }] },
+      ],
+    }
+    const { structure: fixed } = enforceWarmupFloor(structure, "Z4", 25)
+    expect(fixed.steps).toHaveLength(3)
+    expect(fixed.steps[1]).toMatchObject({ type: "interval", distance_m: 200, target: { zone: "Z1" } })
+  })
+
+  it("con los pasos de la principal, el calentamiento es lo de antes de ELLA (día de Z1: no se añade nada si ya llega)", () => {
+    const main: Step = { type: "repeat", reps: 4, children: [{ type: "interval", distance_m: 300, target: { zone: "Z1" } }, { type: "rest", duration_s: 20 }] }
+    const structure: WorkoutStructure = { version: 1, steps: [{ type: "interval", distance_m: 400, target: { zone: "Z1" } }, main, { type: "interval", distance_m: 200, target: { zone: "Z1" } }] }
+    // Por la zona, el calentamiento de un día de Z1 medía 0 m (S03: «+400 m suaves»).
+    expect(enforceWarmupFloor(structure, "Z1", 25).warnings).toHaveLength(1)
+    expect(enforceWarmupFloor(structure, "Z1", 25, new Set([main])).warnings).toEqual([])
   })
 
   it("redondea lo añadido a múltiplo de piscina (25m) cuando el hueco no cae exacto", () => {
@@ -1806,7 +1838,7 @@ describe("enforceWarmupFloor (piso de calentamiento, §2)", () => {
       ],
     }
     const { structure: fixed } = enforceWarmupFloor(structure, "Z4", 25)
-    expect(fixed.steps[1]).toMatchObject({ distance_m: 225, target: { zone: "Z1" } })
+    expect(fixed.steps[0]).toMatchObject({ distance_m: 180 + 225, target: { zone: "Z1" } })
   })
 
   it("redondea a múltiplo de 50 cuando la piscina del coach es de 50m", () => {
@@ -1819,7 +1851,7 @@ describe("enforceWarmupFloor (piso de calentamiento, §2)", () => {
       ],
     }
     const { structure: fixed } = enforceWarmupFloor(structure, "Z5", 50)
-    expect(fixed.steps[1]).toMatchObject({ distance_m: 250 })
+    expect(fixed.steps[0]).toMatchObject({ distance_m: 130 + 250 })
   })
 
   it("calentamiento YA en el piso o por encima → no-op", () => {
@@ -1858,136 +1890,170 @@ describe("enforceWarmupFloor (piso de calentamiento, §2)", () => {
   })
 })
 
-describe("enforceVolumeRange (volumen dentro de rango, §1)", () => {
-  it("dentro de rango → no-op (sesión sana de N5, mismo fixture que el juez)", () => {
-    const structure: WorkoutStructure = {
+describe("ajustarAlObjetivo (el volumen a los metros pedidos sin tocar la principal, vuelta 1 del bucle)", () => {
+  const escalera: Step = {
+    type: "repeat",
+    reps: 3,
+    children: [
+      { type: "interval", distance_m: 100, target: { zone: "Z3" }, stroke: "crol" },
+      { type: "rest", duration_s: 15 },
+      { type: "interval", distance_m: 200, target: { zone: "Z3" }, stroke: "crol" },
+      { type: "rest", duration_s: 20 },
+      { type: "interval", distance_m: 300, target: { zone: "Z3" }, stroke: "crol" },
+    ],
+  } // 1800 m
+  const sesion = (antes: number, despues: number): WorkoutStructure => ({
+    version: 1,
+    steps: [
+      { type: "interval", distance_m: antes, target: { zone: "Z1" }, stroke: "crol" },
+      escalera,
+      { type: "interval", distance_m: despues, target: { zone: "Z1" }, stroke: "crol" },
+    ],
+  })
+  const principal = (s: WorkoutStructure) => s.steps.find((x) => x.type === "repeat")
+
+  it("dentro del margen (±3 %) → no toca nada", () => {
+    const s = sesion(600, 400) // 2800
+    const r = ajustarAlObjetivo(s, 2850, "Z3")
+    expect(r.structure).toEqual(s)
+    expect(r.warnings).toHaveLength(0)
+    expect(r.motivo).toBeNull()
+  })
+
+  it("le sobra (S04: 3500 para 3200) → recorta el marco en múltiplos de 50 y la escalera sigue 100-200-300", () => {
+    const r = ajustarAlObjetivo(sesion(1200, 700), 3200, "Z3") // 3700
+    const total = summarizeWorkload(r.structure).total_distance_m
+    expect(Math.abs(total - 3200) / 3200).toBeLessThanOrEqual(VOLUMEN_TOLERANCIA_SOBRE_EL_OBJETIVO)
+    expect(principal(r.structure)).toEqual(escalera)
+    for (const s of r.structure.steps) if (s.type === "interval") expect((s.distance_m ?? 0) % GRANO_DEL_AJUSTE_M).toBe(0)
+    expect(r.motivo).toBeNull()
+    expect(r.warnings.some((w) => /frente a los 3200 pedidos/.test(w))).toBe(true)
+  })
+
+  it("le falta poco (S06: 2950 para 3100) → añade suave mitad al soltar y mitad a la vuelta, sin regenerar", () => {
+    const r = ajustarAlObjetivo(sesion(600, 400), 3150, "Z3") // 2800, −11 %
+    const total = summarizeWorkload(r.structure).total_distance_m
+    expect(Math.abs(total - 3150) / 3150).toBeLessThanOrEqual(VOLUMEN_TOLERANCIA_SOBRE_EL_OBJETIVO)
+    expect(principal(r.structure)).toEqual(escalera)
+    expect(r.motivo).toBeNull()
+  })
+
+  it(`le falta más del ${DEFICIT_PARA_REGENERAR * 100} % → rellena pero da el motivo para regenerar`, () => {
+    const r = ajustarAlObjetivo(sesion(400, 300), 3500, "Z3") // 2500, −29 %
+    expect(r.motivo).toMatch(/le faltan/)
+  })
+
+  it("tras Z4 la vuelta a la calma llega a 300 m", () => {
+    const s: WorkoutStructure = {
       version: 1,
       steps: [
         { type: "interval", distance_m: 600, target: { zone: "Z1" }, stroke: "crol" },
-        {
-          type: "repeat",
-          reps: 12,
-          children: [
-            { type: "interval", distance_m: 100, target: { zone: "Z4" }, stroke: "crol" },
-            { type: "rest", duration_s: 15 },
-          ],
-        },
-        { type: "interval", distance_m: 400, target: { zone: "Z2" }, stroke: "espalda" },
-        { type: "interval", distance_m: 400, target: { zone: "Z1" }, stroke: "crol" },
+        { type: "repeat", reps: 10, children: [{ type: "interval", distance_m: 100, target: { zone: "Z4" } }, { type: "rest", duration_s: 15 }] },
+        { type: "interval", distance_m: 100, target: { zone: "Z1" }, stroke: "crol" },
       ],
-    } // total 2600m — N5 rango [1939, 2909]
-    const { structure: fixed, warnings } = enforceVolumeRange(structure, 5, 25, "Z4")
-    expect(warnings).toHaveLength(0)
-    expect(fixed).toEqual(structure)
+    }
+    const r = ajustarAlObjetivo(s, 2000, "Z4")
+    expect(vueltaMinimaTras("Z4")).toBe(300)
+    const ultimo = r.structure.steps[r.structure.steps.length - 1]!
+    expect(ultimo.distance_m).toBeGreaterThanOrEqual(300)
   })
 
-  it("por ENCIMA del techo (N3, +sobra ~2x): recorta hacia max PROTEGIENDO el calentamiento", () => {
-    const structure: WorkoutStructure = {
-      version: 1,
-      steps: [
-        { type: "interval", distance_m: 400, target: { zone: "Z1" }, stroke: "crol" },
-        {
-          type: "repeat",
-          reps: 8,
-          children: [
-            { type: "interval", distance_m: 400, target: { zone: "Z4" }, stroke: "crol" },
-            { type: "rest", duration_s: 30 },
-          ],
-        },
-        { type: "interval", distance_m: 400, target: { zone: "Z1" }, stroke: "crol" },
-      ],
-    } // total 4000m (400 + 8*400 + 400) — N3 rango [1530, 2294]
-    const before = summarizeWorkload(structure).total_distance_m
-    expect(before).toBe(4000)
-    const { min, max } = sessionVolumeRangeForLevel(3)
-
-    const { structure: fixed, warnings } = enforceVolumeRange(structure, 3, 25, "Z4")
-    expect(warnings.length).toBeGreaterThan(0)
-
-    const after = summarizeWorkload(fixed).total_distance_m
-    expect(after).toBeLessThanOrEqual(max) // NUNCA excede el techo (prioridad del encargo)
-    expect(after).toBeGreaterThanOrEqual(min)
-
-    // El calentamiento (protegido: todo lo previo al main) queda INTACTO.
-    expect(fixed.steps[0]).toMatchObject({ distance_m: 400, target: { zone: "Z1" } })
-
-    // Forma preservada: warmup + repeat(8) + cooldown, nada anidado nuevo ni reps distintas.
-    expect(fixed.steps).toHaveLength(3)
-    expect(fixed.steps[1].type).toBe("repeat")
-    expect(fixed.steps[1].reps).toBe(8)
-    expect(fixed.steps[1].children).toHaveLength(2)
-
-    // Todas las distancias resultantes son múltiplos de piscina (25 m) — nunca in-nadables.
-    const dists = intervals(fixed.steps).map((s) => s.distance_m ?? 0)
-    expect(dists.every((d) => d % 25 === 0)).toBe(true)
-
-    // Caso limpio (factor exacto, sin necesitar el ajuste fino de redondeo):
-    // 400 protegido + 8×200 main + 200 cooldown = 2200.
-    expect(after).toBe(2200)
-    expect(fixed.steps[1].children?.[0]).toMatchObject({ distance_m: 200 })
-    expect(fixed.steps[2]).toMatchObject({ distance_m: 200 })
+  it(`vuelta 3: en una sesión de menos de ${SESION_CORTA_PARA_LA_VUELTA_M} m, tras Z4 basta con 200`, () => {
+    expect(vueltaMinimaTras("Z4", 1900)).toBe(200)
+    expect(vueltaMinimaTras("Z4", 2500)).toBe(300)
+    expect(vueltaMinimaTras("Z2", 4000)).toBe(200)
   })
 
-  it("por DEBAJO del piso (N8): amplía hacia min, escalando también el calentamiento (no hay nada que proteger al crecer)", () => {
-    const structure: WorkoutStructure = {
+  it("vuelta 3 (S04): una principal de Z3 con picos de Z4 también pide 300 m de vuelta", () => {
+    const s: WorkoutStructure = {
       version: 1,
       steps: [
-        { type: "interval", distance_m: 300, target: { zone: "Z1" } },
+        { type: "interval", distance_m: 800, target: { zone: "Z1" }, stroke: "crol" },
         {
           type: "repeat",
           reps: 4,
           children: [
-            { type: "interval", distance_m: 200, target: { zone: "Z6" } },
-            { type: "rest", duration_s: 60 },
+            { type: "interval", distance_m: 300, target: { zone: "Z3" } },
+            { type: "rest", duration_s: 20 },
+            { type: "interval", distance_m: 100, target: { zone: "Z4" } },
+            { type: "rest", duration_s: 20 },
           ],
         },
-        { type: "interval", distance_m: 200, target: { zone: "Z1" } },
+        { type: "interval", distance_m: 100, target: { zone: "Z1" }, stroke: "crol" },
       ],
-    } // total 1300m — N8 rango [2554, 3830]
-    const { min, max } = sessionVolumeRangeForLevel(8)
-    const { structure: fixed, warnings } = enforceVolumeRange(structure, 8, 25, "Z6")
-    expect(warnings.length).toBeGreaterThan(0)
-
-    const after = summarizeWorkload(fixed).total_distance_m
-    expect(after).toBeGreaterThanOrEqual(min)
-    expect(after).toBeLessThanOrEqual(max)
-
-    // Al FALTAR volumen (no al recortar) el calentamiento SÍ puede crecer.
-    expect(fixed.steps[0].distance_m ?? 0).toBeGreaterThan(300)
-
-    // Caso limpio: factor 2554/1300 escala y redondea sin necesitar ajuste fino.
-    expect(after).toBe(2600)
+    }
+    const r = ajustarAlObjetivo(s, 2500, "Z3")
+    expect(metrosDeLaVueltaALaCalma(r.structure.steps)).toBeGreaterThanOrEqual(300)
+    expect(r.warnings.some((w) => /tras Z4/.test(w))).toBe(true)
   })
 
-  it("no rompe la FORMA del main (roto Nx(A+B), main-patterns.ts) al recortar — solo cambian magnitudes", () => {
-    // Main real "roto" construido por el generador determinista (misma forma
-    // que produce mainPatternForLevel en producción), NO un fixture inventado.
-    const built = buildBrokenSet(2000, "Z4", 25)
-    const { structure } = assembleSwimStructure({
-      pool_length_m: 25,
-      segments: [{ role: "main", text: built.text }],
-    })
-    const before = summarizeWorkload(structure).total_distance_m
-    const { max } = sessionVolumeRangeForLevel(2) // N2: rango pequeño, fuerza el recorte
-
-    const { structure: fixed } = enforceVolumeRange(structure, 2, 25, "Z4")
-    const after = summarizeWorkload(fixed).total_distance_m
-    expect(after).toBeLessThan(before)
-    expect(after).toBeLessThanOrEqual(max)
-
-    // Sigue siendo UN repeat con 2 intervals hijos (roto) — mismo criterio
-    // estructural que usa `detectMainShape` de `lib/ai/swim/session-quality-rubric.ts`.
-    const top = fixed.steps.find((s) => s.type === "repeat")
-    expect(top).toBeDefined()
-    const intervalChildren = (top?.children ?? []).filter((c) => c.type === "interval")
-    expect(intervalChildren).toHaveLength(2)
+  it("vuelta 3 (S06): una complementaria de patada al final no es vuelta a la calma", () => {
+    const s: WorkoutStructure = {
+      version: 1,
+      steps: [
+        { type: "interval", distance_m: 900, target: { zone: "Z1" }, stroke: "crol" },
+        { type: "repeat", reps: 12, children: [{ type: "interval", distance_m: 50, target: { zone: "Z6" } }, { type: "rest", duration_s: 30 }] },
+        { type: "repeat", reps: 4, children: [{ type: "interval", distance_m: 100, target: { zone: "Z1" }, mode: "patada" }, { type: "rest", duration_s: 10 }] },
+      ],
+    }
+    expect(metrosDeLaVueltaALaCalma(s.steps)).toBe(0)
+    const r = ajustarAlObjetivo(s, 2200, "Z6")
+    const ultimo = r.structure.steps[r.structure.steps.length - 1]!
+    expect(ultimo.type).toBe("interval")
+    expect(ultimo.mode ?? "nado").toBe("nado")
+    expect(metrosDeLaVueltaALaCalma(r.structure.steps)).toBeGreaterThanOrEqual(300)
   })
 
-  it("total 0 (estructura vacía) → no-op, nunca divide por cero", () => {
-    const structure: WorkoutStructure = { version: 1, steps: [] }
-    const { structure: fixed, warnings } = enforceVolumeRange(structure, 5, 25, "Z4")
-    expect(warnings).toHaveLength(0)
-    expect(fixed).toEqual(structure)
+  it("vuelta 3: la espalda suave del final sí es vuelta a la calma; el pull no", () => {
+    expect(esDeVueltaALaCalma({ type: "interval", distance_m: 200, target: { zone: "Z1" }, stroke: "espalda" })).toBe(true)
+    expect(esDeVueltaALaCalma({ type: "interval", distance_m: 200, target: { zone: "Z1" }, mode: "brazada", equipment: ["pull_buoy"] })).toBe(false)
+    expect(esDeVueltaALaCalma({ type: "interval", distance_m: 200, target: { zone: "Z3" } })).toBe(false)
+  })
+})
+
+describe("unaSolaPrincipal (vuelta 1 del bucle: un único bloque principal)", () => {
+  it("S08: fuera los bloques de Z6 que el modelo añadió detrás de la serie construida", () => {
+    const segs = [
+      { role: "warmup" as const, text: "200Z1" },
+      { role: "preset" as const, text: '4x25Z6 r=45"' },
+      { role: "main" as const, text: '6x(25Z6+25Z1+50Z6+50Z1)R=40"' },
+      { role: "main" as const, text: "2x(6x50Z6 r=1')R=200Z1" },
+      { role: "pull" as const, text: "4x75Z6 r=2'" },
+      { role: "cooldown" as const, text: "200Z1" },
+    ]
+    const r = unaSolaPrincipal(segs, "Z6")
+    expect(r.segments.map((s) => s.text)).toEqual(["200Z1", '4x25Z6 r=45"', '6x(25Z6+25Z1+50Z6+50Z1)R=40"', "200Z1"])
+    expect(r.warnings.join(" ")).toMatch(/Una sola serie principal/)
+  })
+
+  it("lo suave de después se queda (pull en Z2 tras un main de Z4)", () => {
+    const segs = [
+      { role: "main" as const, text: '5x200Z4 r=20"' },
+      { role: "pull" as const, text: '4x100Z2 r=15"' },
+    ]
+    expect(unaSolaPrincipal(segs, "Z4").segments).toHaveLength(2)
+  })
+
+  it("S02: en un día de Z1 lo escrito por encima pasa a Z1", () => {
+    const segs = [
+      { role: "preset" as const, text: '4x(25Z2+25Z3)R=10"' },
+      { role: "main" as const, text: '4x(300Z1 r=25"+300Z1 ESP)' },
+    ]
+    const r = unaSolaPrincipal(segs, "Z1")
+    expect(r.segments[0]!.text).toBe('4x(25Z1+25Z1)R=10"')
+    expect(r.warnings.join(" ")).toMatch(/Día de Z1/)
+  })
+})
+
+describe("motivoDeLaPrincipalEscrita (la principal que no sale de una forma)", () => {
+  it("S02: 5x300Z1 plano → el motivo del mínimo", () => {
+    expect(motivoDeLaPrincipalEscrita('5x300Z1 r=25"', "Z1", 4)).toMatch(/es plana/)
+  })
+  it("anidada y con cambio de distancia → vale", () => {
+    expect(motivoDeLaPrincipalEscrita('3x(100Z4 r=15"+200Z4 r=20")R=30"', "Z4", 6)).toBeNull()
+  })
+  it("S11: 100 en Z6 con 10\" → un umbral rotulado como Z6", () => {
+    expect(motivoDeLaPrincipalEscrita('3x(50Z6 r=10"+100Z6 r=10")R=60"', "Z6", 8)).toMatch(/es un umbral/)
   })
 })
 
@@ -2074,7 +2140,7 @@ describe("generateSwimSession — impone volumen-en-rango y piso de calentamient
     // Trazabilidad: la corrección determinista queda anotada en los avisos
     // (visible para el coach), no es un cambio silencioso.
     expect(proposal.warnings.some((w) => /Calentamiento de \d+ m por debajo del piso/.test(w))).toBe(true)
-    expect(proposal.warnings.some((w) => /Volumen \d+ m fuera del rango/.test(w))).toBe(true)
+    expect(proposal.warnings.some((w) => /Volumen \d+ m frente a los \d+ pedidos/.test(w))).toBe(true)
   })
 
   it("BLOQUE #514 (dos series alternativas apiladas): la propuesta REAL sale con UNA sola serie", async () => {
@@ -2189,14 +2255,10 @@ describe("generateSwimBlock — el objetivo de volumen del coach llega al patró
     expect(proposal.warnings.some((w) => OFF_TARGET.test(w))).toBe(false)
 
     // No vacuo: sin cablear el objetivo, el patrón caía al volumen del NIVEL
-    // (mainVolumeForLevel N2/Z4 = 600 m), que es OTRO número.
-    const sinObjetivo = mainPatternForLevel({
-      levelN: 2,
-      objective: "mantenimiento",
-      zone: "Z4",
-      poolLenM: 25,
-    })
-    expect(sinObjetivo.totalVolumeM).not.toBe(proposal.total_volume_m)
+    // (mainVolumeForLevel N2/Z4 = 600 m), que es OTRO número. (Desde la vuelta
+    // 2 la forma construida con 600 también sale a 800 — el CSS lleva como
+    // mínimo 3 trozos por bloque —, así que se compara con la dosis misma.)
+    expect(mainVolumeForLevel(2, "Z4")).not.toBe(proposal.total_volume_m)
   })
 
   it("bug real (N5 Z4: objetivo 800 m salía a 1200 m) → el aviso >30% ya no dispara contra la propia generación", async () => {
@@ -2250,5 +2312,55 @@ describe("generateSwimBlock — el objetivo de volumen del coach llega al patró
       poolLenM: 25,
     })
     expect(proposal.total_volume_m).toBe(previo.totalVolumeM)
+  })
+})
+
+describe("vuelta 4 del bucle de swim-pro", () => {
+  it(`la vuelta a la calma: ${VUELTA_TRAS_ZONA_DURA_M} tras Z4-Z5, ${VUELTA_TRAS_VELOCIDAD_M} tras Z6+ (un escalón menos en sesión corta)`, () => {
+    expect(vueltaMinimaTras("Z3")).toBe(200)
+    expect(vueltaMinimaTras("Z4")).toBe(VUELTA_TRAS_ZONA_DURA_M)
+    expect(vueltaMinimaTras("Z5", 3000)).toBe(VUELTA_TRAS_ZONA_DURA_M)
+    expect(vueltaMinimaTras("Z6", 3000)).toBe(VUELTA_TRAS_VELOCIDAD_M)
+    expect(vueltaMinimaTras("Z8")).toBe(VUELTA_TRAS_VELOCIDAD_M)
+    expect(vueltaMinimaTras("Z6", 1800)).toBe(VUELTA_TRAS_ZONA_DURA_M)
+  })
+
+  it("tras una principal de Z6, el ajuste lleva la vuelta suave del final a 400 m", () => {
+    const s: WorkoutStructure = {
+      version: 1,
+      steps: [
+        { type: "interval", distance_m: 800, target: { zone: "Z1" }, stroke: "crol" },
+        { type: "repeat", reps: 3, children: [{ type: "repeat", reps: 4, children: [{ type: "interval", distance_m: 50, target: { zone: "Z6" } }, { type: "rest", duration_s: 40 }] }, { type: "interval", distance_m: 100, target: { zone: "Z1" } }] },
+        { type: "interval", distance_m: 600, target: { zone: "Z2" }, stroke: "crol", equipment: ["pull_buoy"], mode: "brazada" },
+        { type: "interval", distance_m: 200, target: { zone: "Z1" }, stroke: "crol" },
+      ],
+    }
+    const r = ajustarAlObjetivo(s, 2700, "Z6")
+    expect(metrosDeLaVueltaALaCalma(r.structure.steps)).toBeGreaterThanOrEqual(VUELTA_TRAS_VELOCIDAD_M)
+  })
+
+  it(`lo de antes de la principal no pasa de su zona + ${PRIMING_POR_ENCIMA_DE_LA_PRINCIPAL_MAXIMO} (S05: Z3-Z7 antes de Z3)`, () => {
+    const segs = [
+      { role: "warmup" as const, text: '400Z1' },
+      { role: "preset" as const, text: '8x50Z7 r=20"' },
+      { role: "main" as const, text: '3x(200Z3 r=20"+150Z3 r=15"+100Z3)R=25"' },
+      { role: "cooldown" as const, text: '300Z1' },
+    ]
+    const r = unaSolaPrincipal(segs, "Z3")
+    expect(r.segments[1]!.text).toBe('8x50Z4 r=20"')
+    expect(r.segments[2]!.text).toBe(segs[2]!.text)
+    expect(r.warnings.join(" ")).toMatch(/como mucho Z4/)
+    // Lo que ya cumple, intacto (misma referencia).
+    const bien = [{ role: "preset" as const, text: '4x50Z4 r=15"' }, { role: "main" as const, text: '4x100Z3 r=15"' }]
+    expect(unaSolaPrincipal(bien, "Z3").segments[0]).toBe(bien[0])
+  })
+
+  it("la principal escrita en Z4: el mismo 100 repetido se rechaza; la que sube a un pico, no", () => {
+    expect(motivoDeLaPrincipalEscrita('4x(3x100Z4 r=15"+100Z1 ESP)R=25"', "Z4", 8)).toMatch(/no tiene pico ni progresión/)
+    expect(motivoDeLaPrincipalEscrita('4x(2x100Z4 r=15"+100Z5 r=35"+100Z1 ESP)R=25"', "Z4", 8)).toBeNull()
+  })
+
+  it("la principal escrita fuera de su zona (±1) se rechaza", () => {
+    expect(motivoDeLaPrincipalEscrita('3x(100Z3 r=15"+200Z6 r=40"+300Z6)R=60"', "Z3", 7)).toMatch(/se pidió Z3/)
   })
 })

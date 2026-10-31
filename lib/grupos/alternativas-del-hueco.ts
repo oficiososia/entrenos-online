@@ -35,6 +35,7 @@ import {
 import { leerPedido } from "@/lib/library/pedido/leer-pedido";
 import { medirPrincipal } from "@/lib/library/pedido/verificar";
 import { bloquesDeLaLinea } from "@/lib/workouts/bloques-en-su-notacion";
+import { parseWorkoutDescription } from "@/lib/workouts/parser";
 import { summarizeWorkload } from "@/lib/workouts/progression";
 import type { SwimEquipment } from "@/lib/workouts/structure";
 import { SWIM_VOCAB } from "@/lib/workouts/vocabulario-natacion";
@@ -549,6 +550,38 @@ export function calentamientoEnSuNotacion(metros: number, semilla: number, trozo
 }
 
 /**
+ * Una forma con todos sus trozos en la zona y de la MISMA distancia
+ * («5x(200Z2 BR PA r=20"+200Z2)R=20"», «4x(100Z2 r=15"+100Z2 EST)…») como
+ * recto, con la forma de `/^(\d+)x(\d+)\s*(Z\d)\s*r=(\d+)"$/` (reps, trozo,
+ * zona, descanso): para escribirla en su notación con SU descanso, que hoy
+ * solo sabe el recto. Pierde la alternancia (como antes del 30-oct). null si
+ * la forma lleva otra distancia u otra zona. PURA.
+ */
+function rectoDeLaForma(texto: string, zona: string): [string, string, string, string, string] | null {
+  const steps = parseWorkoutDescription(texto, "natacion").structure?.steps ?? [];
+  const r = steps.length === 1 ? steps[0]! : null;
+  if (!r || r.type !== "repeat" || !r.children) return null;
+  // Los trozos con sus repeticiones, también los de dentro de una repetición
+  // (vuelta 2 del bucle, 30-oct-2026: el mixto de estilos es «Nx(3x100 + 100
+  // ESP)», y sus 4N trozos de 100 en la zona siguen siendo un recto en su notación).
+  const trozos: Array<{ step: Step; k: number }> = [];
+  let descanso: number | null = null;
+  const visitar = (ss: readonly Step[], k: number) => {
+    for (const c of ss) {
+      if (c.type === "repeat" && c.children) visitar(c.children, k * (c.reps ?? 1));
+      else if (c.type === "rest") descanso ??= c.duration_s ?? 0;
+      else trozos.push({ step: c, k });
+    }
+  };
+  visitar(r.children, r.reps ?? 1);
+  if (trozos.length === 0 || trozos.some(({ step: c }) => c.type !== "interval" || c.target?.zone !== zona)) return null;
+  const d = trozos[0]!.step.distance_m;
+  if (!d || trozos.some(({ step: c }) => c.distance_m !== d)) return null;
+  const reps = trozos.reduce((a, t) => a + t.k, 0);
+  return [texto, String(reps), String(d), zona, String(descanso ?? 0)];
+}
+
+/**
  * Las formas de la principal de swim-pro para esta función, distintas de lo
  * que ya hay (`evitar`: textos ya propuestos o usados ese día), en su nivel de
  * referencia. Deterministas. PURA.
@@ -612,6 +645,9 @@ export function formasParaElHueco(args: {
       ...(objetivoDeLaPrincipal != null && objetivoDeLaPrincipal > 0 ? { targetVolumeM: objetivoDeLaPrincipal } : {}),
       avoidForms,
       avoidTexts: [...vistos],
+      // Con SU descanso o SU material la principal se reescribe en su notación, y eso
+      // hoy solo sabe hacerlo con el recto (abajo): ahí no se exige el mínimo de 2 de 4.
+      exigirMinimo: !(args.descansoEnZona != null || args.material),
     });
     if (avoidForms.includes(p.formId)) break; // ya no quedan formas nuevas
     avoidForms.push(p.formId);
@@ -620,7 +656,7 @@ export function formasParaElHueco(args: {
     let principal = p.text;
     let volumen = p.totalVolumeM;
     if (args.descansoEnZona != null || args.material) {
-      const simple = /^(\d+)x(\d+)\s*(Z\d)\s*r=(\d+)"$/.exec(p.text.trim());
+      const simple = /^(\d+)x(\d+)\s*(Z\d)\s*r=(\d+)"$/.exec(p.text.trim()) ?? rectoDeLaForma(p.text, funcion.zona);
       if (!simple) continue;
       const descanso = args.descansoEnZona ?? Number(simple[4]);
       // Las repeticiones, a SU volumen en zona (su densidad: el mismo descanso y ±5 %); la distancia es la forma.

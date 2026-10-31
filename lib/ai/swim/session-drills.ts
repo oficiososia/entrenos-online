@@ -24,6 +24,11 @@
  *     varias, y sustituir es determinista y gratis). Cada sustitución se
  *     AVISA en warnings: nunca en silencio.
  *
+ *  3. `conElNombreDelante` — el segmento que ya nombra un ejercicio válido lo
+ *     lleva DELANTE en la nota, con el nombre del repertorio (vuelta 4 del
+ *     bucle de swim-pro, 30-oct-2026, S06: «el TEC genérico no nombra el
+ *     ejercicio»; la nota del modelo era prosa y el nombre quedaba en medio).
+ *
  * Quién lo llama: `generateSwimSession` y `generateSwimBlock`
  * (`lib/ai/swim-generator.ts`). PURO: testeado en `session-drills.test.ts`.
  */
@@ -32,14 +37,31 @@ import {
   SWIM_CARENCIAS,
   SWIM_CARENCIA_CODES,
   drillIsAvailable,
+  drillAliases,
   drillNote,
   matchDrillsInText,
+  normalizeForMatch,
   pickDrills,
   seededRng,
   type SwimCarenciaCode,
   type SwimDrill,
 } from "@/lib/ai/swim/technique-drills";
 import type { SwimEquipment, SwimStroke } from "@/lib/workouts/structure";
+
+/**
+ * La nota de un segmento de técnica válido con el NOMBRE del ejercicio (o de
+ * los ejercicios) del repertorio delante: «catch-up — lo que dijo el
+ * modelo». Si ya empieza por el nombre o por un sinónimo, el mismo segmento. PURA.
+ */
+export function conElNombreDelante<T extends DrillClosureSegment>(seg: T, named: readonly SwimDrill[]): T {
+  if (named.length === 0) return seg;
+  const dicho = (seg.note ?? "").trim();
+  // Ya empieza por un nombre suyo (el del repertorio o un sinónimo: su «punto muerto» es el catch-up).
+  const n = normalizeForMatch(dicho);
+  if (named.some((d) => drillAliases(d).some((al) => al && n.startsWith(al)))) return seg;
+  const nombres = [...new Set(named.map((d) => d.name))].join(" + ");
+  return { ...seg, note: dicho ? `${nombres} — ${dicho}` : nombres };
+}
 
 /** Lo mínimo de un segmento que necesita el cierre (la salida cruda del LLM lo cumple). */
 export interface DrillClosureSegment {
@@ -249,7 +271,7 @@ export function enforceRepertoireDrills<T extends DrillClosureSegment>(
   const out = segments.map((seg) => {
     if (!isTechniqueSegment(seg)) return seg;
     const named = matchDrillsInText(`${seg.note ?? ""} ${seg.text}`);
-    if (named.length > 0 && named.every(usable)) return seg;
+    if (named.length > 0 && named.every(usable)) return conElNombreDelante(seg, named);
 
     const sub = nextReplacement();
     if (!sub) return seg; // sin repertorio posible (no debería pasar): se deja y lo cuenta el aviso de abajo

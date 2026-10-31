@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 
 import {
+  conElNombreDelante,
   drillIdsInSegments,
   enforceRepertoireDrills,
   isTechniqueSegment,
@@ -189,3 +190,18 @@ describe("keepTechniqueOutOfMain — la técnica no va en el principal", () => {
     expect(isTechniqueSegment({ role: "main", text: "8x100Z4", mode: "tecnica" })).toBe(false);
   });
 });
+
+describe("conElNombreDelante (vuelta 4 del bucle, S06: «el TEC genérico no nombra el ejercicio»)", () => {
+  it("la nota del segmento válido lleva delante el nombre del repertorio; si ya lo lleva, intacta", () => {
+    const drills = matchDrillsInText("catch-up")
+    expect(drills.length).toBeGreaterThan(0)
+    const nombre = drills[0]!.name
+    const seg = { role: "drill", text: '4x50Z2 r=15"', note: "con respiración bilateral y catch-up, foco en la entrada", mode: "tecnica" }
+    const r = conElNombreDelante(seg, drills)
+    expect(r.note!.startsWith(nombre)).toBe(true)
+    expect(r.note).toContain(seg.note)
+    const ya = { ...seg, note: `${nombre} — foco en la entrada` }
+    expect(conElNombreDelante(ya, drills)).toBe(ya)
+    expect(conElNombreDelante({ ...seg, note: null }, drills).note).toBe(nombre)
+  })
+})

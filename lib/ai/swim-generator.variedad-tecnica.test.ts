@@ -27,12 +27,14 @@ vi.mock("@/lib/knowledge/search", () => ({ searchKnowledge: vi.fn(async () => []
 
 import {
   applyMainPattern,
+  assembleSwimStructure,
   generateSwimBlock,
   generateSwimSession,
   mainSignature,
   type SwimSegmentMeta,
 } from "@/lib/ai/swim-generator"
 import { matchDrillsInText } from "@/lib/ai/swim/technique-drills"
+import type { Step } from "@/lib/workouts/structure"
 import { runExpertChecks } from "@/lib/ai/swim/expert-checks"
 
 function fakeSupabase() {
@@ -108,24 +110,34 @@ describe("variedad del main a través del pipeline", () => {
     expect(mains.size).toBe(4)
   })
 
-  it("la forma de palas impone su material y su modo en el segmento del main", () => {
+  it("la forma de palas (alternas desde el 30-oct) lleva el material en la notación de las impares, no en el segmento", () => {
     const segs = applyMainPattern<SwimSegmentMeta>([{ role: "main", text: "x", stroke: "crol", mode: "nado" }], {
       levelN: 6,
       objectiveCode: "mantenimiento",
       zone: "Z4",
       poolLenM: 25,
       // Evita todas las demás formas de N6·Z4 para forzar la de palas.
-      avoidSignatures: ["forma=recto forma=recto_distancia forma=progresivo forma=roto forma=descendente forma=mixto forma=escalera"],
+      avoidSignatures: ["forma=recto forma=recto_distancia forma=progresivo forma=roto forma=descendente forma=mixto forma=escalera forma=css forma=piramide_desc"],
     })
     expect(segs[0].main_form).toBe("palas")
-    expect(segs[0].equipment).toEqual(["palas"])
-    expect(segs[0].mode).toBe("brazada")
+    expect(segs[0].equipment).toEqual([])
+    expect(segs[0].mode).toBe("nado")
+    // Ensamblada, la mitad de los trozos va con palas y brazada; la otra mitad, a nado y sin nada.
+    const { structure } = assembleSwimStructure({ pool_length_m: 25, segments: segs.map((s) => ({ ...s, mode: s.mode as Step["mode"] })) })
+    const hojas: Step[] = []
+    const visitar = (ss: Step[]) => ss.forEach((s) => (s.type === "repeat" ? visitar(s.children ?? []) : s.type === "interval" && hojas.push(s)))
+    visitar(structure.steps)
+    expect(hojas.some((h) => h.equipment?.includes("palas") && h.mode === "brazada")).toBe(true)
+    expect(hojas.some((h) => !h.equipment?.includes("palas") && h.mode === "nado")).toBe(true)
   })
 })
 
 describe("cierre de la técnica en SESIÓN y BLOQUE", () => {
   it("sesión: el ejercicio inventado no llega a la card; se sustituye y se avisa", async () => {
-    generateObjectMock.mockResolvedValue(llmSession())
+    // Un objeto NUEVO por llamada, como el modelo de verdad: si la sesión se
+    // regenera (el reparto se comprueba en duro desde la vuelta 2), el segundo
+    // intento no ve el primero ya corregido.
+    generateObjectMock.mockImplementation(() => Promise.resolve(llmSession()))
     const p = await generateSwimSession(fakeSupabase(), {
       objective_code: "mantenimiento",
       zone_code: "Z4",
@@ -324,5 +336,16 @@ describe("la técnica NO va en el principal (decisión del entrenador, 18-oct-20
     const { system, prompt } = generateObjectMock.mock.calls[0][0]
     expect(system).toMatch(/TÉCNICA FUERA DEL PRINCIPAL/)
     expect(prompt).toMatch(/NUNCA dentro de la serie principal/)
+  })
+})
+
+describe("la nota del main es la de la forma (vuelta 1 del bucle: la prosa contradecía la serie)", () => {
+  it("la nota del modelo («progresión de distancias») no sobrevive sobre la forma construida", () => {
+    const segs = applyMainPattern<SwimSegmentMeta>(
+      [{ role: "main", text: '5x300Z1 r=25"', stroke: "crol", mode: "nado", note: "progresión de distancias manteniendo técnica" }],
+      { levelN: 4, objectiveCode: "mantenimiento", zone: "Z1", poolLenM: 25 },
+    )
+    expect(segs[0].note).not.toMatch(/progresión de distancias/)
+    expect(segs[0].note).toBeTruthy()
   })
 })

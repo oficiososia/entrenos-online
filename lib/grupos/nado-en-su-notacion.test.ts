@@ -16,6 +16,11 @@ import {
   rellenoDelNado,
   progresivoEnLaVuelta,
   palabrasFueraDeSuGlosario,
+  principalEnSuNotacion,
+  condicionesEnSuNotacion,
+  principalQueNoCumple,
+  pesoDeLaPreSerie,
+  preSerieQueSePasa,
   RANGO_POR_DEFECTO,
   rangoDeSusNados,
 } from "./nado-en-su-notacion";
@@ -111,9 +116,12 @@ describe("la densidad de su principal es innegociable en una zona de trabajo", (
   });
   it("comprobarEnSuNotacion lo tumba, como el reparto que no cuadra", () => {
     const ctx = { funcion: { zona: "Z3", metros: 2500 }, original: ORIGINAL_Z3, rango: RANGO_POR_DEFECTO };
-    const base = `6x100/10" AL Z1\n8x50/15" 25REM-25Z1\n8x25/10" PROG 1-4\n10x100/20" Z3\n2x100/15" Z1\n100 Z1`;
+    // 30-oct: su principal ya no puede ser plana (2 de 4): 5x(100 Z3 + 100 Z3 ESP), con su descanso.
+    // 30-oct, vuelta 3: lo de antes de la principal, como mucho el 45 % (1100 de 2500).
+    const base = `5x100/10" AL Z1\n8x50/15" 25REM-25Z1\n8x25/10" PROG 1-4\n5x\n100/20" Z3\n100/20" Z3 ESP\n-----\n3x100/15" Z1\n100 Z1`;
     expect(comprobarEnSuNotacion(base, ctx)).toEqual([]);
-    expect(comprobarEnSuNotacion(base.replace(`10x100/20" Z3`, `10x100/15" Z3`), ctx).join(" ")).toMatch(/descansa 15"/);
+    expect(comprobarEnSuNotacion(base.replaceAll(`100/20" Z3`, `100/15" Z3`), ctx).join(" ")).toMatch(/descansa 15"/);
+    expect(comprobarEnSuNotacion(base.replace(`5x\n100/20" Z3\n100/20" Z3 ESP\n-----`, `10x100/20" Z3`), ctx).join(" ")).toMatch(/es plana/);
     expect(comprobarEnSuNotacion(base.replace(`25REM-25Z1`, `1- 25 REM-25Z1 1- 25Z1`), ctx).join(" ")).toMatch(/el reparto no cuadra/);
   });
 });
@@ -235,5 +243,62 @@ describe("juicio del 26-oct: en el calentamiento de un Z3, zona y su gramática"
     expect(sueltosFueraDeSuGramatica(Z3_SP)).toEqual(["350 TUBO PULL"]);
     expect(sueltosFueraDeSuGramatica(Z3_SP.replace("350 TUBO PULL", `7x50/10" TUBO PULL Z1`))).toEqual([]);
     expect(sueltosFueraDeSuGramatica(`300 Z1\n200/20" RESP C3`)).toEqual([]);
+  });
+});
+
+describe("su principal (vuelta 1 del bucle de swim-pro): no plana, su trozo, su descanso", () => {
+  const ORIGINAL_Z6 = `3x300/20" 100.Z1 100. 25DESC-25Z1\n8x25/10" prog 1-4\n3x\n8x50/10" Z6\n2x50/10" Z1\n2x50/10" PN 4 pos.`;
+  it("la principal es la sección de su «3x», como una repetición anidada", () => {
+    const p = principalEnSuNotacion(ORIGINAL_Z6, "Z6")!;
+    expect(p.lineas).toEqual([`8x50/10" Z6`, `2x50/10" Z1`, `2x50/10" PN 4 pos.`]);
+    expect(condicionesEnSuNotacion(ORIGINAL_Z6, "Z6")).toEqual(expect.arrayContaining(["anidado", "alternancia"]));
+    expect(principalQueNoCumple(ORIGINAL_Z6, { zona: "Z6", original: ORIGINAL_Z6, dosisEnZonaM: 825, nivel: 8 })).toEqual([]);
+  });
+  it("su alternancia escrita («1y2 BR PA 3 pa 4 N») cuenta aunque el lector no la desdoble", () => {
+    expect(condicionesEnSuNotacion(`4x400/40" Z2 1y2 BR PA 3 pa 4 N`, "Z2")).toContain("alternancia");
+  });
+  it("S11: «12x100/10\" Z6» por su 3x 8x50/10\" — plana, trozo doble y descanso de umbral", () => {
+    const g = `3x200/20" Z1\n12x25/10" PROG 1-3\n12x100/10" Z6\n200 Z1`;
+    const m = principalQueNoCumple(g, { zona: "Z6", original: ORIGINAL_Z6, dosisEnZonaM: 825, nivel: 8 }).join(" ");
+    expect(m).toMatch(/es plana/);
+    expect(m).toMatch(/trozos de 100 m en Z6 y los suyos son de 50/);
+    expect(m).toMatch(/es un umbral, no Z6/);
+  });
+  it("en suave no aplica (Z1 es la sesión)", () => {
+    expect(principalQueNoCumple(`8x100/10" AL Z1\n6x300/20" Z1`, { zona: "Z1", original: `6x300/20" Z1` })).toEqual([]);
+  });
+  it("vuelta 3 (S08): su «3x 8x50/10\" Z6» copiado como «24x50/10\"» seguidos se tumba", () => {
+    const g = `400/20" 200Z1-200 RESP C3-C5
+12x25/10" PROG 1-4
+6x50/15" 25 VML-25 Z1
+24x50/10" 1- CR Z6 1- ESP Z6
+6x50/15" 25 RECOBRO TOCANDO CABEZA-25 Z1
+300/20" 150 Z1-150 PN Z1`;
+    expect(principalQueNoCumple(g, { zona: "Z6", original: ORIGINAL_Z6, dosisEnZonaM: 825, nivel: 8 }).join(" ")).toMatch(/24x50 en Z6 con 10" seguidos es un umbral/);
+  });
+  it("vuelta 3: lo de antes de la principal, como mucho el 45 % o lo que lleve el suyo", () => {
+    // Un Z6 suyo con 1400 de 2900 antes de la serie (48 %): una alternativa como la suya pasa.
+    const suyoZ6 = `600 Z1\n4x100/15" AL Z1\n4x50/15" PN Z1\n8x25/10" PROG 1-4\n3x\n8x50/10" Z6\n2x50/10" Z1`;
+    expect(pesoDeLaPreSerie(suyoZ6, "Z6")).toBeCloseTo(1400 / 2900, 2);
+    expect(preSerieQueSePasa(suyoZ6, suyoZ6, "Z6")).toBeNull();
+    expect(preSerieQueSePasa(suyoZ6.replace("600 Z1", "1000 Z1"), suyoZ6, "Z6")).toMatch(/como mucho el 48 %/);
+    // Un Z3 suyo con un 25 % delante: la que mete 1500 m de técnica antes de 900 de serie se tumba.
+    const suyo = `400 Z1
+3x300/20" Z3
+200 Z1`;
+    const tecnica = `400 Z1
+8x50/15" AL 25 RECOBRO TOCANDO CABEZA-25 Z1
+6x50/10" 25 RESP C3-C5-25 Z1
+4x50/15" TUBO 25 REM-25 Z1
+8x25/10" PROG 1-4
+3x300/20" Z3
+200 Z1`;
+    expect(preSerieQueSePasa(tecnica, suyo, "Z3")).toMatch(/lo de antes de la principal se come el \d+ %/);
+    expect(preSerieQueSePasa(suyo, suyo, "Z3")).toBeNull();
+    expect(preSerieQueSePasa(tecnica, suyo, "Z1")).toBeNull();
+  });
+  it("con su dosis, los metros en zona de más se tumban (S08: 1300 m de Z6 en un N5)", () => {
+    const g = `4x\n8x50/30" Z6\n100/20" Z1\n-----`;
+    expect(principalQueNoCumple(g, { zona: "Z6", original: g, dosisEnZonaM: 575, nivel: 5 }).join(" ")).toMatch(/1600 m en Z6 son demasiados para un N5/);
   });
 });

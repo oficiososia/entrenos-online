@@ -36,6 +36,7 @@ import { summarizeWorkload } from "@/lib/workouts/progression";
 import {
   isHighIntensityZone,
   cooldownRequirementForZone,
+  vueltaMinimaTras,
   isCorrectiveInflated,
   capContinuousUmbral,
   type SwimSessionProposal,
@@ -437,7 +438,8 @@ export function runExpertChecks(
   const mainIsHighIntensity = isHighIntensityZone(ctx.declaredZone ?? ctx.baseMainZone ?? undefined);
   if (mainIsHighIntensity) {
     const cdVol = trailingCooldownVolume(structure);
-    const cdMin = 300; // ver cooldownRequirementForZone: ≥300-400 m tras Z4+
+    // La misma cifra que el generador y el prompt (`vueltaMinimaTras`): 300 tras Z4-Z5, 400 tras Z6+.
+    const cdMin = vueltaMinimaTras(ctx.declaredZone ?? ctx.baseMainZone);
     if (cdVol < cdMin) {
       issues.push({
         id: "cooldown_corto_tras_alta_intensidad",
@@ -446,7 +448,7 @@ export function runExpertChecks(
         message: `Vuelta a la calma de solo ${cdVol} m tras una serie principal de alta intensidad (${
           ctx.declaredZone ?? ctx.baseMainZone
         }): se requiere ${cooldownRequirementForZone(ctx.declaredZone ?? ctx.baseMainZone)}.`,
-        suggestedFix: "Alarga la vuelta a la calma a ≥300-400 m en Z1 para limpiar lactato.",
+        suggestedFix: `Alarga la vuelta a la calma a ≥${cdMin} m en Z1 para limpiar lactato.`,
       });
     }
   }
