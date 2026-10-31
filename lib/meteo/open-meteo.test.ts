@@ -91,6 +91,28 @@ describe("mapearRespuesta", () => {
     expect(mapeado!.condiciones[0].radiacionDifusaWm2).toBeNull();
     expect(mapeado!.condiciones[0].nubosidadPct).toBeNull();
     expect(mapeado!.condiciones[0].rachaKmh).toBeNull();
+    expect(mapeado!.condiciones[0].precipitacionMm).toBeNull();
+    expect(mapeado!.condiciones[0].probPrecipitacionPct).toBeNull();
+    expect(mapeado!.condiciones[0].codigoTiempo).toBeNull();
+  });
+
+  it("lee la lluvia y el código del tiempo (2026-10-31)", () => {
+    const json = {
+      hourly: {
+        time: ["2026-11-02T10:00"],
+        temperature_2m: [12],
+        relative_humidity_2m: [80],
+        dew_point_2m: [8],
+        wind_speed_10m: [10],
+        wind_direction_10m: [270],
+        surface_pressure: [940],
+        precipitation: [0.4],
+        precipitation_probability: [65],
+        weather_code: [61],
+      },
+    };
+    const c = mapearRespuesta(json, capturadoEn)!.condiciones[0];
+    expect(c).toMatchObject({ precipitacionMm: 0.4, probPrecipitacionPct: 65, codigoTiempo: 61 });
   });
 
   it("una respuesta sin `hourly` o con forma inesperada es un fallo, no una lista vacía", () => {

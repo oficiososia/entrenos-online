@@ -67,8 +67,13 @@ export function claveOpenMeteo(): string | null {
   return k ? k : null;
 }
 
-/** El host de una API de Open-Meteo (`api`, `archive-api`…) con o sin la suscripción. */
-export function hostOpenMeteo(api: "api" | "archive-api", clave: string | null = claveOpenMeteo()): string {
+/**
+ * El host de una API de Open-Meteo (`api`, `archive-api`, `geocoding-api`) con
+ * o sin la suscripción. `customer-geocoding-api.open-meteo.com` existe y
+ * contesta igual que el gratuito (comprobado el 2026-10-31 con una petición
+ * real: 200 y los mismos resultados).
+ */
+export function hostOpenMeteo(api: "api" | "archive-api" | "geocoding-api", clave: string | null = claveOpenMeteo()): string {
   return `https://${clave ? `customer-${api}` : api}.open-meteo.com`;
 }
 
@@ -86,7 +91,7 @@ const MODELO_SOLICITADO = "best_match";
  * real el 2026-08-15 (unidades por defecto: °C, %, km/h, W/m², hPa — las
  * que espera el resto de `lib/meteo`, sin conversión).
  */
-const VARIABLES_HORARIAS = [
+export const VARIABLES_HORARIAS = [
   "temperature_2m",
   "relative_humidity_2m",
   "dew_point_2m",
@@ -98,6 +103,12 @@ const VARIABLES_HORARIAS = [
   "diffuse_radiation",
   "surface_pressure",
   "cloud_cover",
+  // Lluvia (2026-10-31, el tiempo de la sesión en Nexo): `precipitation` y
+  // `precipitation_probability` son de la hora ANTERIOR; `weather_code`, del
+  // instante. Ver `CondicionMeteo` en `tipos.ts`.
+  "precipitation",
+  "precipitation_probability",
+  "weather_code",
 ] as const;
 
 /** Cuántas horas por delante se piden si no se indica lo contrario. */
@@ -159,6 +170,9 @@ interface RespuestaOpenMeteo {
     diffuse_radiation?: ArrayHorario;
     surface_pressure?: ArrayHorario;
     cloud_cover?: ArrayHorario;
+    precipitation?: ArrayHorario;
+    precipitation_probability?: ArrayHorario;
+    weather_code?: ArrayHorario;
   };
 }
 
@@ -225,6 +239,9 @@ export function mapearRespuesta(
       radiacionDifusaWm2: numeroEn(hourly.diffuse_radiation, i),
       presionHpa,
       nubosidadPct: numeroEn(hourly.cloud_cover, i),
+      precipitacionMm: numeroEn(hourly.precipitation, i),
+      probPrecipitacionPct: numeroEn(hourly.precipitation_probability, i),
+      codigoTiempo: numeroEn(hourly.weather_code, i),
       capturadoEn,
       modelo: MODELO_SOLICITADO,
     });

@@ -28,6 +28,9 @@ const BASE: Omit<CondicionMeteo, "temperaturaC" | "humedadPct" | "presionHpa" | 
   radiacionDirectaWm2: null, // fuerza la fdir ESTIMADA, como hace el C original
   radiacionDifusaWm2: null,
   nubosidadPct: null,
+  precipitacionMm: null,
+  probPrecipitacionPct: null,
+  codigoTiempo: null,
   capturadoEn: "2026-08-15T00:00:00.000Z",
   modelo: "test",
 };
