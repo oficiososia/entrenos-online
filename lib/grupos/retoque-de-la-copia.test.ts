@@ -40,6 +40,7 @@ describe("controlesDeLaCopia — duración", () => {
     expect(controlesDeLaCopia({ texto: "Fuerza · 3 x 8", disciplina: "gimnasio", duracionS: 2700, distanciaM: null })).toEqual({
       duracion: null,
       series: null,
+      trozo: null,
       zona: null,
     });
   });
@@ -110,5 +111,40 @@ describe("controlesDeLaCopia — zona", () => {
 
   it("sin zona escrita no hay selector", () => {
     expect(controlesDeLaCopia({ texto: "4x22' faciles.", disciplina: "ciclismo", duracionS: 6000, distanciaM: null }).zona).toBeNull();
+  });
+});
+
+describe("controlesDeLaCopia — trozo (nado por series)", () => {
+  it("5x400/20\" Z2 BR PA: el trozo sube a 500 y baja a 350, con las mismas series", () => {
+    const c = controlesDeLaCopia({ texto: "Natación\n5x400/20\" Z2 BR PA", disciplina: "natacion", duracionS: 2400, distanciaM: 2000 });
+    expect(c.duracion).toBeNull();
+    expect(c.series?.valor).toBe(5);
+    expect(c.trozo?.valor).toBe(400);
+    expect(c.trozo?.mas).toEqual({ titulo: "Natación\n5x500/20\" Z2 BR PA", duracionS: 3000, distanciaM: 2500 });
+    expect(c.trozo?.menos?.titulo).toBe("Natación\n5x350/20\" Z2 BR PA");
+    expect(c.trozo?.menos?.distanciaM).toBe(1750);
+  });
+
+  it("con calentamiento y vuelta a la calma, solo el trozo de la serie", () => {
+    const c = controlesDeLaCopia({ texto: "300Z1 8x100Z4/20\" 200Z1", disciplina: "natacion", duracionS: null, distanciaM: 1300 });
+    expect(c.trozo?.valor).toBe(100);
+    expect(c.trozo?.mas?.titulo).toBe("300Z1 8x125Z4/20\" 200Z1");
+    expect(c.trozo?.menos?.titulo).toBe("300Z1 8x75Z4/20\" 200Z1");
+  });
+
+  it("un nado continuo no tiene trozo (su − / + es la duración)", () => {
+    const c = controlesDeLaCopia({ texto: "2000 Z1", disciplina: "natacion", duracionS: 2400, distanciaM: 2000 });
+    expect(c.trozo).toBeNull();
+    expect(c.duracion).not.toBeNull();
+  });
+
+  it("sin distancia planificada, la duración se mueve a lo que mide el texto (el trozo y las series)", () => {
+    const c = controlesDeLaCopia({ texto: "5x400/20\" Z2 BR PA", disciplina: "natacion", duracionS: 3000, distanciaM: null });
+    expect(c.trozo?.mas).toEqual({ titulo: "5x500/20\" Z2 BR PA", duracionS: 3750, distanciaM: null });
+    expect(c.series?.mas).toEqual({ titulo: "6x400/20\" Z2 BR PA", duracionS: 3600, distanciaM: null });
+  });
+
+  it("una serie de bici no tiene trozo", () => {
+    expect(controlesDeLaCopia({ texto: "20'Z1 3x10'Z3/3'Z1 10'Z1", disciplina: "ciclismo", duracionS: 3540, distanciaM: null }).trozo).toBeNull();
   });
 });

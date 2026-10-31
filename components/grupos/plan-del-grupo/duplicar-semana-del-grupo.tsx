@@ -7,9 +7,13 @@
  * Antes de escribir enseña, semana a semana, lo que va a pasar
  * (`previsualizarDuplicadoDeHuecosAction`: la misma cuenta que la escritura, y
  * su huella viaja con el clic: si al escribir ya no es la misma, no escribe y
- * se vuelve a calcular). Una semana que ya tiene huecos de hoy en adelante se
- * salta salvo que actives «Sustituir» (con cuántos se quitan y cuántos cambios
- * individuales se quedan); lo que ya pasó no se toca. Lo hecho se deshace
+ * se vuelve a calcular). «Sustituir» arranca ENCENDIDO (decisión del
+ * entrenador del 31-oct-2026, «sí, sustituir y retocar»: si no, Duplicar no
+ * haría nada en una semana llena): una semana que ya tiene huecos de hoy en
+ * adelante enseña sus filas como una vacía (la copia que entraría, con lo que
+ * sale tachado al lado) y se retoca igual; el interruptor dice cuántos se
+ * quitan y cuántos cambios individuales se quedan, y apagado esa semana se
+ * queda como está, sin filas. Lo que ya pasó no se toca. Lo hecho se deshace
  * desde el aviso. Con «Progresar», cada semana enseña su tabla
  * (`TablaDePeldanos`, la MISMA del plan de un atleta): cada hueco con escalera
  * y sin fijar lleva un selector con sus peldaños de ese nivel (por defecto, el
@@ -27,7 +31,8 @@
  * origen), «Quitar» / «Poner», y su texto, duración y distancia. Lo editado
  * viaja a la vista previa y a la escritura (`ediciones`) y entra en la huella.
  * Y sin escribir (29-oct-2026): otro día, duración − / + en el grano de su
- * deporte, series − / + sobre su serie principal y su zona (`RetoquesRapidos`,
+ * deporte, series − / + sobre su serie principal, el trozo − / + de un nado
+ * por series (31-oct-2026) y su zona (`RetoquesRapidos`,
  * con la regla pura de `lib/grupos/retoque-de-la-copia.ts`): cada toque
  * reescribe su texto con su gramática y viaja por el MISMO camino (una edición
  * «texto», y el día en `EdicionDeLaCopia.dia`); el total de la semana se
@@ -94,7 +99,8 @@ export function DuplicarSemanaDelGrupo({
   const router = useRouter();
   const [abierto, setAbierto] = React.useState(false);
   const [cuantas, setCuantas] = React.useState(1);
-  const [sustituir, setSustituir] = React.useState(false);
+  /** Encendido de salida: en una semana llena, Duplicar sustituye (y sin semanas llenas no cambia nada). */
+  const [sustituir, setSustituir] = React.useState(true);
   const [progresar, setProgresar] = React.useState(false);
   /**
    * Sube cuando algo cambió fuera (la escritura se negó, o la biblioteca
@@ -184,10 +190,21 @@ export function DuplicarSemanaDelGrupo({
 
   const vigente = previa?.clave === clave ? previa : null;
   const plan = mostrado?.plan ?? null;
-  const ocupadas = plan?.destinos.filter((d) => d.estado === "ocupada" || d.estado === "sustituir") ?? [];
+  // Las semanas llenas, de la última vista previa (también mientras llega la nueva:
+  // el interruptor no desaparece al tocarlo).
+  const ultima = previa?.plan ?? null;
+  const ocupadas = ultima?.destinos.filter((d) => d.estado === "ocupada" || d.estado === "sustituir") ?? [];
   /** Lo que «Sustituir» quitaría de verdad (de hoy en adelante, sin cambios individuales). */
   const quitables = ocupadas.reduce((n, d) => n + d.quitables, 0);
-  const cambiosIndividuales = plan?.destinos.reduce((n, d) => n + d.cambiosIndividuales, 0) ?? 0;
+  const cambiosIndividuales = ultima?.destinos.reduce((n, d) => n + d.cambiosIndividuales, 0) ?? 0;
+  /** El botón final: cuánto sustituye (y si además llena semanas vacías, que también duplica). */
+  const sustituye = plan?.destinos.filter((d) => d.aQuitar.length > 0) ?? [];
+  const textoDelBoton =
+    plan && plan.quita > 0
+      ? plan.destinos.some((d) => d.nuevos.length > 0 && d.aQuitar.length === 0)
+        ? `Duplicar y sustituir ${plan.quita}`
+        : textoDeSustituir(plan.quita, sustituye.length)
+      : "Duplicar";
 
   function duplicar() {
     const aEscribir = vigente?.plan;
@@ -233,7 +250,7 @@ export function DuplicarSemanaDelGrupo({
         },
       });
       setAbierto(false);
-      setSustituir(false);
+      setSustituir(true);
       setProgresar(false);
       setCuantas(1);
       limpiar();
@@ -299,12 +316,10 @@ export function DuplicarSemanaDelGrupo({
             <Switch checked={progresar} onCheckedChange={setProgresar} size="sm" disabled={pendiente} aria-label="Progresar los entrenos" />
           </label>
 
-          {ocupadas.length > 0 || sustituir ? (
+          {ocupadas.length > 0 ? (
             <label className="flex items-center justify-between gap-3 rounded-md border border-destructive/30 px-2.5 py-2 text-xs pointer-coarse:min-h-11">
               <span className="flex flex-wrap items-baseline gap-x-2 font-medium text-foreground">
-                <span>
-                  Sustituir {quitables} hueco{quitables === 1 ? "" : "s"} en {ocupadas.length} semana{ocupadas.length === 1 ? "" : "s"}
-                </span>
+                <span>{textoDeSustituir(quitables, ocupadas.length)}</span>
                 {cambiosIndividuales > 0 ? (
                   <span data-cambios-individuales={cambiosIndividuales} className="font-normal text-violet-700 dark:text-violet-300">
                     {cambiosIndividuales} cambio{cambiosIndividuales === 1 ? "" : "s"} individual{cambiosIndividuales === 1 ? "" : "es"}
@@ -360,7 +375,7 @@ export function DuplicarSemanaDelGrupo({
             disabled={pendiente || !vigente?.plan || vigente.plan.crea === 0}
           >
             {pendiente || vigente == null ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Copy aria-hidden="true" />}
-            {plan && plan.quita > 0 ? `Duplicar y sustituir ${plan.quita}` : "Duplicar"}
+            {textoDelBoton}
           </Button>
         </DialogFooter>
 
@@ -368,6 +383,11 @@ export function DuplicarSemanaDelGrupo({
       </DialogContent>
     </Dialog>
   );
+}
+
+/** «Sustituir 14 huecos en 1 semana»: el interruptor y el botón final dicen lo mismo. */
+function textoDeSustituir(huecos: number, semanas: number): string {
+  return `Sustituir ${huecos} hueco${huecos === 1 ? "" : "s"} en ${semanas} semana${semanas === 1 ? "" : "s"}`;
 }
 
 /** Lo que cuenta el volumen de la semana (`escritaS`, duplicar-huecos.ts): la fuerza no. */
@@ -693,8 +713,8 @@ function EditorDeLaCopia({
 }
 
 /**
- * Los retoques de una copia sin escribir: su día, y − / + de duración y de
- * series y su zona (solo los que el lector mide: `controlesDeLaCopia`). Cada
+ * Los retoques de una copia sin escribir: su día, y − / + de duración, de
+ * series y del trozo (un nado por series) y su zona (solo los que el lector mide: `controlesDeLaCopia`). Cada
  * toque reescribe su texto; lo que no se puede no sale, o sale apagado.
  */
 function RetoquesRapidos({
@@ -752,7 +772,7 @@ function RetoquesRapidos({
           </Button>
         ))}
       </div>
-      {c.duracion || c.series ? (
+      {c.duracion || c.series || c.trozo ? (
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           {c.duracion ? (
             <div role="group" aria-label="Duración" className="flex items-center gap-1">
@@ -807,6 +827,35 @@ function RetoquesRapidos({
                 aria-label="Una serie más"
                 disabled={deshabilitado || !c.series.mas}
                 onClick={() => c.series?.mas && onRetocar(c.series.mas)}
+              >
+                <Plus aria-hidden="true" />
+              </Button>
+            </div>
+          ) : null}
+          {c.trozo ? (
+            <div role="group" aria-label="Trozo" className="flex items-center gap-1">
+              <Button
+                type="button"
+                size="icon"
+                variant="outline"
+                className={MASMENOS}
+                aria-label="Trozo más corto"
+                disabled={deshabilitado || !c.trozo.menos}
+                onClick={() => c.trozo?.menos && onRetocar(c.trozo.menos)}
+              >
+                <Minus aria-hidden="true" />
+              </Button>
+              <span data-testid="retoque-trozo" className="min-w-16 text-center font-mono text-sm text-foreground">
+                {c.trozo.valor} m
+              </span>
+              <Button
+                type="button"
+                size="icon"
+                variant="outline"
+                className={MASMENOS}
+                aria-label="Trozo más largo"
+                disabled={deshabilitado || !c.trozo.mas}
+                onClick={() => c.trozo?.mas && onRetocar(c.trozo.mas)}
               >
                 <Plus aria-hidden="true" />
               </Button>

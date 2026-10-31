@@ -293,6 +293,26 @@ describe("duplicarHuecos — lo tuyo en el destino", () => {
     expect(hecho.data.quitados).toEqual([]);
   });
 
+  it("con ella, la vista previa enseña las filas de la semana y lo que sale (con el texto de su entreno), sin escribir", async () => {
+    await db.exec(`update public.workouts set description = '3000 Z1' where id = 777;`);
+    await ponerSuyo();
+    const previa = await previsualizarDuplicadoDeHuecos(cliente, { planId: PLAN, origenId: SEM[0]!, cuantas: 1, sustituir: true, hoy: "2026-10-01" });
+    if (!previa.ok) throw new Error(previa.error);
+    expect(cliente.escrituras()).toBe(0);
+    const lineas = previa.data.lineas[SEM[1]!]!;
+    // Las tres copias, y el nado del jueves (sin copia ese día) en su sitio.
+    expect(lineas.map((l) => [l.fecha, l.sale ?? false, l.sale ? l.titulo : null])).toEqual([
+      ["2026-10-27", false, null],
+      ["2026-10-27", false, null],
+      ["2026-10-29", true, "3000 Z1"],
+      ["2026-10-31", false, null],
+    ]);
+    // Sin «Sustituir», la semana se queda como está: sin filas.
+    const sin = await previsualizarDuplicadoDeHuecos(cliente, { planId: PLAN, origenId: SEM[0]!, cuantas: 1, sustituir: false, hoy: "2026-10-01" });
+    if (!sin.ok) throw new Error(sin.error);
+    expect(sin.data.lineas[SEM[1]!]).toBeUndefined();
+  });
+
   it("con ella, sustituye SIN mover la revisión, y «Deshacer» lo deja EXACTO: copias borradas, lo suyo con su revisión y su fecha", async () => {
     const suyo = await ponerSuyo();
     const hecho = await duplicarHuecos(cliente, { planId: PLAN, origenId: SEM[0]!, cuantas: 2, sustituir: true, hoy: "2026-10-01" });

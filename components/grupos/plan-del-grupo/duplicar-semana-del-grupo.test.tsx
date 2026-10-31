@@ -217,7 +217,7 @@ describe("DuplicarSemanaDelGrupo · la tabla del bloque", () => {
 
     const elecciones = [{ semana: "s2", origen: "h-series", workoutId: 403 }]
     await waitFor(() =>
-      expect(previaMock).toHaveBeenLastCalledWith({ planId: "p1", origenId: "s1", cuantas: 1, sustituir: false, progresar: true, elecciones }),
+      expect(previaMock).toHaveBeenLastCalledWith({ planId: "p1", origenId: "s1", cuantas: 1, sustituir: true, progresar: true, elecciones }),
     )
     await waitFor(() => expect(within(screen.getByTestId("selector-peldano")).getByText("8x400 Z4")).toBeTruthy())
     expect(within(screen.getByTestId("selector-peldano")).getByText("máquina")).toBeTruthy()
@@ -230,7 +230,7 @@ describe("DuplicarSemanaDelGrupo · la tabla del bloque", () => {
       planId: "p1",
       origenId: "s1",
       cuantas: 1,
-      sustituir: false,
+      sustituir: true,
       progresar: true,
       huella: "huella-403",
       elecciones,
@@ -259,7 +259,7 @@ describe("DuplicarSemanaDelGrupo · «Escribir otro»", () => {
 
     const elecciones = [{ semana: "s2", origen: "h-series", workoutId: 777 }]
     await waitFor(() =>
-      expect(previaMock).toHaveBeenLastCalledWith({ planId: "p1", origenId: "s1", cuantas: 1, sustituir: false, progresar: true, elecciones }),
+      expect(previaMock).toHaveBeenLastCalledWith({ planId: "p1", origenId: "s1", cuantas: 1, sustituir: true, progresar: true, elecciones }),
     )
     await waitFor(() => expect(within(screen.getByTestId("selector-peldano")).getByText("9x400 Z4")).toBeTruthy())
 
@@ -271,7 +271,7 @@ describe("DuplicarSemanaDelGrupo · «Escribir otro»", () => {
       planId: "p1",
       origenId: "s1",
       cuantas: 1,
-      sustituir: false,
+      sustituir: true,
       progresar: true,
       huella: "huella-777",
       elecciones,
@@ -385,5 +385,126 @@ describe("DuplicarSemanaDelGrupo · los retoques rápidos", () => {
         expect.objectContaining({ ediciones: [{ semana: "s2", origen: "h-test", accion: "poner", dia: 7 }] }),
       ),
     )
+  })
+})
+
+/**
+ * La semana destino YA LLENA (decisión del entrenador, 31-oct-2026, «sí,
+ * sustituir y retocar»): «Sustituir» arranca encendido, la semana enseña sus
+ * filas (la copia que entra, con lo que sale tachado al lado) y se retocan
+ * igual; apagado, esa semana se queda como está y sin filas.
+ */
+describe("DuplicarSemanaDelGrupo · la semana destino ya llena", () => {
+  const NADO = "Natación\n5x400/20\" Z2 BR PA"
+  function llena(p: { sustituir?: boolean }): PrevisualizacionDeHuecos {
+    const sustituir = p.sustituir === true
+    const nuevos = [
+      nuevo({ origenId: "h-nado", dia: 2, disciplina: "natacion", zona: null, familyId: null, peldano: null, workoutId: null, nivelRef: null, titulo: NADO, fijado: true, motivo: null, duracionPedidaS: 2400, distanciaPedidaM: 2000 }),
+    ]
+    const destino: DestinoDelDuplicado = {
+      microcycleId: "s2",
+      weekStart: "2026-10-26",
+      estado: sustituir ? "sustituir" : "ocupada",
+      descarga: false,
+      quitables: 2,
+      cambiosIndividuales: 0,
+      conservados: [],
+      nuevos: sustituir ? nuevos : [],
+      aQuitar: sustituir ? ["ya-nado", "ya-carrera"] : [],
+      sustituidos: sustituir
+        ? [
+            { id: "ya-nado", dia: 2, orden: 0, disciplina: "natacion", titulo: "Natación\n4x400/20\" Z2", workoutId: null },
+            { id: "ya-carrera", dia: 4, orden: 0, disciplina: "carrera", titulo: "Carrera\n45'Z1", workoutId: null },
+          ]
+        : [],
+      saltadosPorPasados: 0,
+      chocan: 0,
+      progresados: 0,
+    }
+    return {
+      origen: { microcycleId: "s1", weekStart: "2026-10-19", huecos: 1 },
+      destinos: [destino],
+      crea: destino.nuevos.length,
+      quita: destino.aQuitar.length,
+      ocupadas: 1,
+      cambiosIndividuales: 0,
+      progresados: 0,
+      huella: `llena-${sustituir}`,
+      lineas: sustituir ? { s2: lineasDelDestino(destino, () => null, new Map()) } : {},
+      escaleras: {},
+    }
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] })
+    vi.setSystemTime(new Date("2026-10-20T10:00:00Z"))
+    previaMock.mockImplementation(async (p: { sustituir?: boolean }) => ({ ok: true, data: llena(p) }))
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  async function abrir() {
+    render(<DuplicarSemanaDelGrupo grupoId="g1" planId="p1" semana={{ id: "s1", numero: 1, weekStart: "2026-10-19" }} huecos={1} />)
+    fireEvent.click(screen.getByRole("button", { name: "Duplicar semana" }))
+    return screen.findByLabelText("Vista previa")
+  }
+
+  it("«Sustituir» arranca encendido: sus filas, con lo que sale tachado al lado, y el botón dice cuánto sustituye", async () => {
+    const vista = await abrir()
+    expect(previaMock).toHaveBeenCalledWith(expect.objectContaining({ sustituir: true }))
+    const fila = await within(vista).findByTestId("linea-sin-selector")
+    expect(fila.textContent).toContain("5x400/20\" Z2 BR PA")
+    // Lo que tiene ese día y en esa disciplina, atenuado y tachado en su fila.
+    const antes = within(fila).getByTestId("lo-que-sale")
+    expect(antes.textContent).toContain("4x400/20\" Z2")
+    expect(antes.className).toContain("line-through")
+    // La carrera del jueves sale sin copia: su propia fila, que no se toca.
+    const sale = within(vista).getByTestId("linea-que-sale")
+    expect(sale.textContent).toContain("45'Z1")
+    expect(sale.closest("button")).toBeNull()
+    expect((screen.getByRole("switch", { name: /Sustituir lo que ya hay/ }) as HTMLButtonElement).getAttribute("aria-checked")).toBe("true")
+    // El interruptor y el botón final dicen lo mismo.
+    await waitFor(() => expect(screen.getByRole("button", { name: "Sustituir 2 huecos en 1 semana" })).toBeTruthy())
+    expect(screen.getAllByText("Sustituir 2 huecos en 1 semana")).toHaveLength(2)
+  })
+
+  it("la fila se ve tocable sin hover: borde y lápiz en reposo", async () => {
+    const vista = await abrir()
+    const fila = await within(vista).findByTestId("linea-sin-selector")
+    expect(fila.className).toContain("border-border")
+    expect(fila.className).toContain("pointer-coarse:min-h-11")
+    expect(fila.querySelector("svg.lucide-pencil")).not.toBeNull()
+  })
+
+  it("el nado por series se retoca por su trozo, y viaja a la vista previa", async () => {
+    const vista = await abrir()
+    fireEvent.click(await within(vista).findByTestId("linea-sin-selector"))
+    const editor = await screen.findByTestId("editor-de-la-copia")
+    expect(within(editor).getByTestId("retoque-trozo").textContent).toBe("400 m")
+    expect(within(editor).getByTestId("retoque-series").textContent).toBe("5x")
+    fireEvent.click(within(editor).getByRole("button", { name: "Trozo más largo" }))
+    await waitFor(() =>
+      expect(previaMock).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          sustituir: true,
+          ediciones: [
+            expect.objectContaining({ semana: "s2", origen: "h-nado", accion: "texto", titulo: "Natación\n5x500/20\" Z2 BR PA", distanciaM: 2500, duracionS: 3000 }),
+          ],
+        }),
+      ),
+    )
+  })
+
+  it("apagado, la semana se queda como está: sin filas, y no hay nada que duplicar", async () => {
+    const vista = await abrir()
+    await within(vista).findByTestId("linea-sin-selector")
+    fireEvent.click(screen.getByRole("switch", { name: /Sustituir lo que ya hay/ }))
+    await waitFor(() => expect(previaMock).toHaveBeenLastCalledWith(expect.objectContaining({ sustituir: false })))
+    await waitFor(() => expect(within(screen.getByLabelText("Vista previa")).queryByTestId("linea-sin-selector")).toBeNull())
+    expect(screen.getByText("ya tiene 2")).toBeTruthy()
+    // El interruptor sigue ahí para volver a encenderlo.
+    expect(screen.getByText("Sustituir 2 huecos en 1 semana")).toBeTruthy()
+    await waitFor(() => expect((screen.getByRole("button", { name: "Duplicar" }) as HTMLButtonElement).disabled).toBe(true))
   })
 })

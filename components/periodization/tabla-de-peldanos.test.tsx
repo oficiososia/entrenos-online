@@ -117,6 +117,31 @@ describe("TablaDePeldanos · huecos del plan del grupo", () => {
   })
 })
 
+describe("TablaDePeldanos · sustituir y retocar (31-oct-2026)", () => {
+  const LINEAS = [
+    linea({ sourceId: "con-escalera", workoutId: 401, antes: "5x400 Z4" }),
+    linea({ sourceId: "texto", fecha: "2026-10-28", motivo: "fijado", workoutId: null, escalera: null, titulo: "45'Z1", antes: "40'Z1" }),
+    linea({ sourceId: "sale:x", fecha: "2026-10-30", motivo: "no_es_de_catalogo", workoutId: null, escalera: null, titulo: "Fuerza B", sale: true }),
+  ]
+
+  it("cada fila que se edita lleva su lápiz en reposo; lo que sale va tachado (en su fila o en la suya, que no se toca)", () => {
+    const onEditar = vi.fn()
+    render(<TablaDePeldanos semana="s2" lineas={LINEAS} escaleras={ESCALERAS} deshabilitado={false} onElegir={vi.fn()} onEditar={onEditar} />)
+    // El de escalera, por su lápiz con borde; el de texto, la fila entera con su lápiz.
+    const lapiz = screen.getByRole("button", { name: /Editar el/ })
+    expect(lapiz.getAttribute("data-variant") ?? lapiz.className).toMatch(/outline|border/)
+    const fila = screen.getByTestId("linea-sin-selector")
+    expect(fila.querySelector("svg.lucide-pencil")).not.toBeNull()
+    const antes = screen.getAllByTestId("lo-que-sale").map((x) => x.textContent)
+    expect(antes).toEqual(["5x400 Z4", "40'Z1"])
+    const sale = screen.getByTestId("linea-que-sale")
+    expect(sale.textContent).toBe("Fuerza B")
+    expect(sale.closest("button")).toBeNull()
+    fireEvent.click(fila)
+    expect(onEditar).toHaveBeenCalledWith("texto")
+  })
+})
+
 describe("useEleccionesDePeldano", () => {
   it("solo las de las semanas destino, en orden estable, y ninguna sin «Progresar»", () => {
     const { result, rerender } = renderHook(

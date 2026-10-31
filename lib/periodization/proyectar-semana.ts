@@ -345,6 +345,10 @@ export interface LineaDeProyeccion {
   fuera?: boolean;
   /** Una sesión que la semana no tenía (la propuesta de volumen): se acepta o se quita. */
   nueva?: boolean;
+  /** Lo que la semana destino tiene ese día y en esa disciplina y se sustituye por esta copia (su texto). */
+  antes?: string;
+  /** Un hueco de la semana destino que se sustituye sin copia en su sitio: solo se enseña (no se edita). */
+  sale?: boolean;
   /** Otras formas que se le ofrecen (y la vieja progresada): elegir una es editarla con lo suyo. */
   alternativas?: Array<{ clave: string; origen: "corpus" | "biblioteca" | "progresada"; titulo: string; duracionS: number | null; distanciaM: number | null }>;
 }

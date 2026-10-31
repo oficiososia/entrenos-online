@@ -19,6 +19,10 @@
  * y las dos guardan lo elegido con `useEleccionesDePeldano`. Con `onEditar`
  * (el grupo), cada fila se toca para editarla en el sitio: las quitadas salen
  * tachadas, y las nuevas, las editadas y las que cambian de forma, marcadas.
+ * Una fila que se edita SE VE tocable sin hover (31-oct-2026, iPad): borde,
+ * fondo y el lápiz siempre. Si la semana destino ya tenía algo y se sustituye,
+ * cada copia enseña debajo, tachado, lo que sale de su día (`antes`), y lo que
+ * sale sin copia en su sitio va en su propia fila tachada que no se toca (`sale`).
  */
 
 import * as React from "react";
@@ -146,7 +150,11 @@ export function TablaDePeldanos({
         return (
           <React.Fragment key={l.sourceId}>
             <span className="text-xs tabular-nums text-muted-foreground">{diaCorto(l.fecha)}</span>
-            {onEditar && !conSelector ? (
+            {l.sale ? (
+              <span data-testid="linea-que-sale" className="flex min-w-0 items-center px-1.5 py-0.5">
+                <span className="min-w-0 break-words font-mono text-xs text-muted-foreground line-through">{l.titulo ?? "—"}</span>
+              </span>
+            ) : onEditar && !conSelector ? (
               <button
                 type="button"
                 data-testid="linea-sin-selector"
@@ -158,16 +166,20 @@ export function TablaDePeldanos({
                 onClick={() => onEditar(l.sourceId)}
                 disabled={deshabilitado}
                 className={cn(
-                  "flex min-h-8 w-full min-w-0 items-center gap-1.5 rounded-md border border-transparent px-1 py-1 text-left hover:border-border pointer-coarse:min-h-11",
+                  "flex min-h-8 w-full min-w-0 items-center gap-1.5 rounded-md border border-border bg-background px-1.5 py-1 text-left hover:bg-muted/50 active:bg-muted dark:border-input dark:bg-input/30 pointer-coarse:min-h-11",
                   editando === l.sourceId && "border-primary/60 bg-primary/5",
                   l.nueva && "border-dashed border-emerald-600/50 bg-emerald-500/5",
                 )}
               >
-                <span className={cn("min-w-0 flex-1 break-words font-mono text-xs text-foreground", l.fuera && "text-muted-foreground line-through")}>
-                  {l.titulo ?? l.texto ?? "—"}
+                <span className="flex min-w-0 flex-1 flex-col">
+                  <span className={cn("break-words font-mono text-xs text-foreground", l.fuera && "text-muted-foreground line-through")}>
+                    {l.titulo ?? l.texto ?? "—"}
+                  </span>
+                  {l.antes ? <Antes texto={l.antes} /> : null}
                 </span>
                 {l.duracionS ? <span className="shrink-0 font-mono text-[11px] tabular-nums text-muted-foreground">{relojLargo(l.duracionS)}</span> : null}
                 {marca ? <Badge variant={l.nueva ? "secondary" : "outline"}>{marca}</Badge> : null}
+                <Pencil className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
               </button>
             ) : conSelector ? (
               <span className="flex min-w-0 items-center gap-1">
@@ -187,7 +199,7 @@ export function TablaDePeldanos({
                 {onEditar ? (
                   <Button
                     type="button"
-                    variant="ghost"
+                    variant="outline"
                     size="icon"
                     className="size-8 shrink-0 pointer-coarse:size-11"
                     aria-label={`Editar el ${diaCorto(l.fecha)}`}
@@ -217,11 +229,25 @@ export function TablaDePeldanos({
                 {marca ? <Badge variant="outline">{marca}</Badge> : null}
               </span>
             )}
+            {conSelector && l.antes ? (
+              <span className="col-start-2 px-1">
+                <Antes texto={l.antes} />
+              </span>
+            ) : null}
             {editor && editando === l.sourceId ? <div className="col-span-2">{editor}</div> : null}
           </React.Fragment>
         );
       })}
     </div>
+  );
+}
+
+/** Lo que la semana destino tenía ahí y sale: atenuado y tachado, para comparar. */
+function Antes({ texto }: { texto: string }) {
+  return (
+    <span data-testid="lo-que-sale" className="break-words font-mono text-[11px] text-muted-foreground line-through">
+      {texto}
+    </span>
   );
 }
 

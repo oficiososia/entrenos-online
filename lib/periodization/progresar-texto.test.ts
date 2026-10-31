@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { partirLibre } from "./disciplina-del-libre";
 import {
+  cambiarElTrozo,
   duracionDelRodajeLargo,
   enlazarTextoASuPeldano,
   esCalidad,
@@ -219,5 +220,24 @@ describe("progresarTexto — IMPACTO: la calidad sube también (decisión del 29
   it("un nado que sube una repetición mueve también su duración y su distancia (antes se quedaban)", () => {
     const r = progresarTexto({ ...base, texto: `12x75/10" Z2`, disciplina: "natacion", duracionS: 900, distanciaM: 900 });
     expect(r).toMatchObject({ texto: `13x75/10" Z2`, distanciaM: 975, duracionS: 975 });
+  });
+});
+
+describe("cambiarElTrozo — el trozo de la serie principal de un nado", () => {
+  it("con salida, la salida en proporción y en su grano de 5\"", () => {
+    const r = cambiarElTrozo({ texto: "10x100 C/1'40 Z3", disciplina: "natacion", sentido: 1, duracionS: 1000, distanciaM: 1000 });
+    expect(r?.valor).toBe(100);
+    expect(r?.cambio?.texto).toBe("10x125 C/2'05 Z3");
+    expect(r?.cambio?.distanciaM).toBe(1250);
+  });
+
+  it("de 25 no se baja", () => {
+    const r = cambiarElTrozo({ texto: "8x25 Z6/20\"", disciplina: "natacion", sentido: -1 });
+    expect(r?.valor).toBe(25);
+    expect(r?.cambio).toBeNull();
+  });
+
+  it("un nado de una pieza no tiene trozo", () => {
+    expect(cambiarElTrozo({ texto: "2000 Z1", disciplina: "natacion", sentido: 1 })).toBeNull();
   });
 });

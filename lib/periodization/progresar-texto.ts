@@ -51,6 +51,7 @@ import { esDelEntrenador } from "@/lib/library/version-lineage";
 import { zonaPicoDeTextos } from "@/lib/workouts/escalado-nivel";
 import { cambiarDosis, cambiarReps, cambiarVueltas } from "@/lib/workouts/operadores";
 import type { DisciplineCode } from "@/lib/workouts/parser";
+import { GRANO_DE_SALIDA_S, granoAlEscalar } from "@/lib/workouts/grano";
 import { leerSesion, type PiezaLeida, type SesionLeida } from "@/lib/workouts/sesion-leida";
 import type { PlanPhase } from "./discipline-volume";
 import { medidaDelTexto } from "./progresar-por-tendencia";
@@ -638,7 +639,8 @@ export function cambiarLaSerie(args: {
   const entera = serieDelTexto(texto, disciplina, args.delta);
   if (entera) {
     if (!entera.texto) return { valor: entera.valor, cambio: null };
-    const tras = duracionYDistanciaTras(texto, entera.texto, disciplina, duracionS, distanciaM);
+    // Un nado sin distancia planificada: su duración, a lo que mide entero.
+    const tras = duracionYDistanciaTras(texto, entera.texto, disciplina, duracionS, distanciaM, medidaDelTexto(texto, disciplina));
     return { valor: entera.valor, cambio: { texto: entera.texto, cambia: true, motivo: "sube_palanca", ...tras } };
   }
   // La sesión entera no la mide: su parte de calidad más alta que sí.
@@ -652,6 +654,74 @@ export function cambiarLaSerie(args: {
     if (leidaEntera && !leerSesion(nuevo, disciplina, { zonaDeCelda: zonaDelTexto(nuevo, disciplina) })) return { valor: r.valor, cambio: null };
     const tras = duracionYDistanciaTras(parte.texto, r.texto, disciplina, duracionS, distanciaM, medidaDelTexto(texto, disciplina));
     return { valor: r.valor, cambio: { texto: nuevo, cambia: true, motivo: "sube_palanca", ...tras } };
+  }
+  return null;
+}
+
+/** El trozo de la serie principal de un texto que se lee entero, un grano arriba o abajo; `null` = no hay trozo en metros que medir. */
+function trozoDelTexto(texto: string, disciplina: DisciplineCode, sentido: 1 | -1): { valor: number; texto: string | null } | null {
+  const s = leerSesion(texto, disciplina, { zonaDeCelda: zonaDelTexto(texto, disciplina) });
+  if (!s || s.dosisSinMedir) return null;
+  const pieza = piezaPrincipal(s);
+  // Una serie en metros: lo de una pieza (sin repeticiones) es el rodaje, y tiene su − / +.
+  if (!pieza?.dosis || pieza.unidad !== "m" || pieza.multiplicador < 2) return null;
+  // Bajando, el grano del trozo que queda (de 400 a 350, no a 300).
+  const nuevo = pieza.valor + sentido * (sentido > 0 ? granoAlEscalar(pieza.valor) : granoAlEscalar(pieza.valor - 1));
+  if (nuevo < 25) return { valor: pieza.valor, texto: null };
+  // Con salida (`C/1'30`), la salida en proporción y en su grano: la densidad no cambia.
+  const salida =
+    pieza.salida && pieza.salidaValor != null
+      ? Math.max(GRANO_DE_SALIDA_S, Math.round((pieza.salidaValor * nuevo) / pieza.valor / GRANO_DE_SALIDA_S) * GRANO_DE_SALIDA_S)
+      : null;
+  const aplicado = cambiarDosis(s, pieza, nuevo, salida);
+  if (!aplicado) return { valor: pieza.valor, texto: null };
+  // Que lo tocado sea de verdad su trozo: las mismas repeticiones y el trozo nuevo.
+  const releida = leerSesion(aplicado.texto, disciplina, { zonaDeCelda: zonaDelTexto(aplicado.texto, disciplina) });
+  const tras = releida?.piezas[pieza.indice];
+  if (!tras || tras.valor !== nuevo || tras.multiplicador !== pieza.multiplicador) return { valor: pieza.valor, texto: null };
+  return { valor: pieza.valor, texto: aplicado.texto };
+}
+
+/**
+ * El TROZO de la serie principal de un nado en metros, un grano más o menos
+ * (`granoAlEscalar`: `5x400/20"` → `5x500/20"` / `5x300/20"`; desde 400 de 100
+ * en 100, por debajo de 50 en 50): las mismas repeticiones, y su salida, si la
+ * lleva, en proporción. Si la sesión entera no se lee, la de su parte de
+ * calidad más alta que el lector lea entera (como `cambiarLaSerie`). `valor` =
+ * los metros del trozo que lleva; `cambio` null = ese paso no se puede. `null`
+ * = no hay serie en metros que el lector mida (un rodaje de una pieza tiene su
+ * − / + en `cambiarLaPiezaDelRodaje`).
+ */
+export function cambiarElTrozo(args: {
+  texto: string;
+  disciplina: DisciplineCode;
+  sentido: 1 | -1;
+  duracionS?: number | null;
+  distanciaM?: number | null;
+  parametros?: Partial<ParametrosDelTexto>;
+}): { valor: number; cambio: TextoProgresado | null } | null {
+  const p: ParametrosDelTexto = { ...PARAMETROS_DEL_TEXTO, ...(args.parametros ?? {}) };
+  const texto = args.texto.trim();
+  if (!texto) return null;
+  const { disciplina, sentido } = args;
+  const duracionS = args.duracionS ?? null;
+  const distanciaM = args.distanciaM ?? null;
+  const entera = trozoDelTexto(texto, disciplina, sentido);
+  if (entera) {
+    if (!entera.texto) return { valor: entera.valor, cambio: null };
+    const tras = duracionYDistanciaTras(texto, entera.texto, disciplina, duracionS, distanciaM, medidaDelTexto(texto, disciplina));
+    return { valor: entera.valor, cambio: { texto: entera.texto, cambia: true, motivo: "volumen", ...tras } };
+  }
+  const leidaEntera = leerSesion(texto, disciplina, { zonaDeCelda: zonaDelTexto(texto, disciplina) }) != null;
+  const lineas = texto.split("\n");
+  for (const parte of partesDeCalidad(texto, disciplina, p)) {
+    const r = trozoDelTexto(parte.texto, disciplina, sentido);
+    if (!r) continue;
+    if (!r.texto) return { valor: r.valor, cambio: null };
+    const nuevo = [...lineas.slice(0, parte.desde), r.texto, ...lineas.slice(parte.hasta)].join("\n");
+    if (leidaEntera && !leerSesion(nuevo, disciplina, { zonaDeCelda: zonaDelTexto(nuevo, disciplina) })) return { valor: r.valor, cambio: null };
+    const tras = duracionYDistanciaTras(parte.texto, r.texto, disciplina, duracionS, distanciaM, medidaDelTexto(texto, disciplina));
+    return { valor: r.valor, cambio: { texto: nuevo, cambia: true, motivo: "volumen", ...tras } };
   }
   return null;
 }

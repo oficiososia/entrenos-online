@@ -1032,3 +1032,46 @@ describe("«Progresar» a una semana de IMPACTO: la calidad sube también (decis
     }
   });
 });
+
+describe("lineasDelDestino — lo que sale al sustituir (31-oct-2026, «sí, sustituir y retocar»)", () => {
+  const T = (id: string, dia: number, disciplina: string, titulo: string, orden = 0) =>
+    hueco({ id, dia, orden, disciplina, titulo, workoutId: null, familyId: null, peldano: null, nivelRef: null, fijado: true, carreraId: null, zona: null });
+  const plan = (sustituir: boolean) =>
+    planDeDuplicarHuecos({
+      origen: ORIGEN,
+      huecosDelOrigen: [T("o-nado", 2, "natacion", "5x400/20\" Z2 BR PA"), T("o-bici", 3, "ciclismo", "180'Z1")],
+      destinos: [S2],
+      existentes: new Map([
+        [
+          "s2",
+          [
+            { ...T("ya-nado", 2, "natacion", "4x400/20\" Z2"), microcycleId: "s2", weekStart: S2.weekStart },
+            { ...T("ya-carrera", 4, "carrera", "45'Z1"), microcycleId: "s2", weekStart: S2.weekStart },
+            { ...T("ya-ref", 3, "ciclismo", null as unknown as string), workoutId: 900, microcycleId: "s2", weekStart: S2.weekStart },
+          ],
+        ],
+      ]),
+      hoy: HOY_ANTES,
+      sustituir,
+    });
+
+  it("cada copia lleva lo que sale de su día y su disciplina; lo que sale sin copia va en su propia línea", () => {
+    const d = plan(true).destinos[0]!;
+    expect(d.sustituidos?.map((h) => h.id).sort()).toEqual(["ya-carrera", "ya-nado", "ya-ref"]);
+    const lineas = lineasDelDestino(d, () => null, new Map([[900, "3x20'Z3"]]));
+    expect(lineas.map((l) => [l.sourceId, l.antes ?? null, l.sale ?? false])).toEqual([
+      ["o-nado", "4x400/20\" Z2", false],
+      // Un hueco de la biblioteca enseña su entreno.
+      ["o-bici", "3x20'Z3", false],
+      ["sale:ya-carrera", null, true],
+    ]);
+    expect(lineas[2]).toMatchObject({ titulo: "45'Z1", fecha: "2026-10-29", workoutId: null, escalera: null });
+  });
+
+  it("sin «Sustituir» la semana se queda como está: no hay nada que comparar", () => {
+    const d = plan(false).destinos[0]!;
+    expect(d.estado).toBe("ocupada");
+    expect(d.sustituidos ?? []).toEqual([]);
+    expect(lineasDelDestino(d, () => null, new Map())).toEqual([]);
+  });
+});

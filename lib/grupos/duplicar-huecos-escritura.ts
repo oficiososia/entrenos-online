@@ -11,10 +11,10 @@
  * Escribe en `group_plan_slots` y en nada más: los atletas no reciben nada
  * hasta «Aplicar», como cualquier hueco nuevo.
  *
- * Con «Progresar», la vista previa trae además la TABLA del bloque (una línea
- * por copia, `lineasDelDestino`) y las escaleras de su selector, leídas con LA
- * lectura del selector (`cargarEscalerasParaElegir`, la misma del plan de un
- * atleta). Lo que elige en ella (`elecciones`) viaja a la vista previa y a la
+ * La vista previa trae la TABLA de cada semana que recibe copias (una línea
+ * por copia, `lineasDelDestino`; si sustituye, con lo que sale al lado) y, con
+ * «Progresar», las escaleras de su selector, leídas con LA lectura del
+ * selector (`cargarEscalerasParaElegir`, la misma del plan de un atleta). Lo que elige en ella (`elecciones`) viaja a la vista previa y a la
  * escritura; si al escribir una elección ya no es un peldaño de la escalera de
  * su hueco (la biblioteca cambió), no se escribe nada y se dice.
  *
@@ -409,11 +409,15 @@ export async function previsualizarDuplicadoDeHuecos(
     claveDe.set(h.id, claveDeLaEscalera(escalera));
     if (escalera.length > 0) escaleras.push(escalera);
   }
-  const otros = plan.destinos.flatMap((d) => [...d.nuevos, ...(d.fuera ?? [])].flatMap((n) => (n.workoutId != null ? [n.workoutId] : [])));
+  // Y el texto de lo que se sustituye: la fila de su copia lo enseña al lado.
+  const otros = plan.destinos.flatMap((d) =>
+    [...d.nuevos, ...(d.fuera ?? []), ...(d.sustituidos ?? [])].flatMap((n) => (n.workoutId != null ? [n.workoutId] : [])),
+  );
   const leido = await cargarEscalerasParaElegir(supabase, escaleras, otros);
   if (!leido.ok) return leido;
   const lineas: Record<string, LineaDeProyeccion[]> = {};
   for (const d of plan.destinos) {
+    // Una semana «ocupada» (sin «Sustituir») se queda como está: sin filas.
     if (d.nuevos.length === 0 && (d.fuera ?? []).length === 0) continue;
     lineas[d.microcycleId] = lineasDelDestino(d, (id) => claveDe.get(id) ?? null, leido.data.textos);
   }

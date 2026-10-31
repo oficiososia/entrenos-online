@@ -2,7 +2,8 @@
  * retoque-de-la-copia.ts — los RETOQUES RÁPIDOS de una copia en la vista previa
  * de «Duplicar semana» del grupo (29-oct-2026, «que el prediálogo sea
  * interactivo para editar cosas rápido, no solo el texto»): duración − / +,
- * repeticiones de la serie principal − / + y zona, sin escribir. PURO.
+ * repeticiones de la serie principal − / +, el trozo de un nado por series
+ * − / + y zona, sin escribir. PURO.
  *
  * Cada control REESCRIBE SU TEXTO con la gramática de siempre (los operadores
  * de `lib/workouts/operadores.ts`, a través de los retoques de
@@ -15,6 +16,10 @@
  * Los granos son los suyos, ya medidos: el de su rodaje
  * (`SUBIDA_DEL_RODAJE_LARGO.granoS`: bici 15’, carrera 5’, nado 5’) y, en un
  * nado escrito en metros, el de su trozo (`granoAlEscalar`: 100 m desde 400).
+ * Una serie no tiene − / + de duración (su palanca son las series); un NADO
+ * por series en metros tiene además el − / + de su TROZO (31-oct-2026, «sí,
+ * sustituir y retocar»: `5x400/20"` → `5x500/20"`, `cambiarElTrozo`, en el
+ * mismo grano del trozo), que es lo que él mueve en el agua.
  * Una sesión cuyo texto el lector no lee (o sin texto) y con duración
  * planificada mueve solo esa duración, en el mismo grano (y la distancia en
  * proporción).
@@ -26,6 +31,7 @@
 
 import { partirLibre } from "@/lib/periodization/disciplina-del-libre";
 import {
+  cambiarElTrozo,
   cambiarLaPiezaDelRodaje,
   cambiarLaSerie,
   SUBIDA_DEL_RODAJE_LARGO,
@@ -50,11 +56,13 @@ export interface ControlesDeLaCopia {
   duracion: { menos: Retoque | null; mas: Retoque | null } | null;
   /** − / + a las repeticiones de su serie principal; `valor` = las que lleva. */
   series: { valor: number; menos: Retoque | null; mas: Retoque | null } | null;
+  /** − / + a los metros del trozo de su serie principal (un nado por series); `valor` = los que lleva. */
+  trozo: { valor: number; menos: Retoque | null; mas: Retoque | null } | null;
   /** Su zona de trabajo y las zonas a las que puede pasar (la suya incluida). */
   zona: { actual: string; opciones: Array<{ zona: string; retoque: Retoque }> } | null;
 }
 
-const SIN_CONTROLES: ControlesDeLaCopia = Object.freeze({ duracion: null, series: null, zona: null });
+const SIN_CONTROLES: ControlesDeLaCopia = Object.freeze({ duracion: null, series: null, trozo: null, zona: null });
 
 const DEPORTES: ReadonlySet<string> = new Set(["natacion", "ciclismo", "carrera"]);
 
@@ -122,6 +130,15 @@ export function controlesDeLaCopia(c: CopiaARetocar): ControlesDeLaCopia {
     if (valor != null && (mas?.cambio || menos?.cambio)) series = { valor, menos: retoque(menos?.cambio ?? null), mas: retoque(mas?.cambio ?? null) };
   }
 
+  // ── Trozo ── (un nado por series en metros: los metros de su trozo principal)
+  let trozo: ControlesDeLaCopia["trozo"] = null;
+  if (cuerpo && d === "natacion") {
+    const mas = cambiarElTrozo({ texto: cuerpo, disciplina: d, sentido: 1, duracionS, distanciaM });
+    const menos = cambiarElTrozo({ texto: cuerpo, disciplina: d, sentido: -1, duracionS, distanciaM });
+    const valor = mas?.valor ?? menos?.valor;
+    if (valor != null && (mas?.cambio || menos?.cambio)) trozo = { valor, menos: retoque(menos?.cambio ?? null), mas: retoque(mas?.cambio ?? null) };
+  }
+
   // ── Zona ── (la única que escribe, o la de su pieza principal)
   let zona: ControlesDeLaCopia["zona"] = null;
   const z = cuerpo ? zonasDelTexto(cuerpo, d) : null;
@@ -134,5 +151,5 @@ export function controlesDeLaCopia(c: CopiaARetocar): ControlesDeLaCopia {
       })),
     };
   }
-  return { duracion, series, zona };
+  return { duracion, series, trozo, zona };
 }

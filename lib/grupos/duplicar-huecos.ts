@@ -377,6 +377,12 @@ export interface DestinoDelDuplicado {
   nuevos: HuecoNuevoDeCopia[];
   /** Ids de los suyos que se quitan (solo con `sustituir`). */
   aQuitar: string[];
+  /**
+   * Lo que se quita, para compararlo en la vista previa con lo que entra
+   * (`lineasDelDestino`: el de su día y su disciplina, en la fila de su copia).
+   * Solo con `sustituir`; no entra en la huella (ya va `aQuitar`).
+   */
+  sustituidos?: HuecoSustituidoDeLaVista[];
   /** Copias que no entran por caer en un día que ya pasó. */
   saltadosPorPasados: number;
   /** Copias que no entran porque ese día y esa disciplina los ocupa un hueco que se queda. */
@@ -388,6 +394,9 @@ export interface DestinoDelDuplicado {
   /** Con «Progresar» y el mapa: el objetivo de la semana y dónde queda (s). `escritaS` = lo que se escribe. */
   volumen?: (VolumenDeLaSemana & { escritaS: number }) | null;
 }
+
+/** Un hueco del destino que se sustituye, tal como lo compara la vista previa. */
+export type HuecoSustituidoDeLaVista = Pick<HuecoDelGrupo, "id" | "dia" | "orden" | "disciplina" | "titulo" | "workoutId">;
 
 export interface PlanDeDuplicado {
   origen: { microcycleId: string; weekStart: string; huecos: number };
@@ -716,6 +725,7 @@ export function planDeDuplicarHuecos(args: {
       conservados: conservados.map((h) => h.id),
       nuevos,
       aQuitar: quitables.map((h) => h.id),
+      sustituidos: quitables.map((h) => ({ id: h.id, dia: h.dia, orden: h.orden, disciplina: h.disciplina, titulo: h.titulo, workoutId: h.workoutId })),
       saltadosPorPasados,
       chocan,
       progresados,
@@ -916,10 +926,19 @@ export function eleccionesSiguenEnSuEscalera(
  * Lo que enseña la tabla de UNA semana destino (`TablaDePeldanos`): una línea
  * por copia, con su día, el peldaño que lleva y la clave de la escalera de la
  * que se puede elegir otro (solo si `seEligePeldano`); un hueco fijado enseña su
- * entreno y no se elige. PURA.
+ * entreno y no se elige.
+ *
+ * Con `sustituidos` (la semana ya tenía huecos y se sustituyen; decisión del
+ * entrenador del 31-oct-2026, «sí, sustituir y retocar»), cada copia lleva en
+ * `antes` el texto del hueco que sale de su día y su disciplina (el primero
+ * libre, por orden), y lo que sale sin copia en su sitio va en su propia línea
+ * `sale`, que no se edita. PURA.
  */
 export function lineasDelDestino(
-  d: Pick<DestinoDelDuplicado, "weekStart" | "nuevos"> & { fuera?: readonly HuecoNuevoDeCopia[] },
+  d: Pick<DestinoDelDuplicado, "weekStart" | "nuevos"> & {
+    fuera?: readonly HuecoNuevoDeCopia[];
+    sustituidos?: readonly HuecoSustituidoDeLaVista[];
+  },
   /** La clave (en `EscalerasParaElegir`) de la escalera del hueco origen; null = sin escalera. */
   claveDeEscalera: (origenId: string) => string | null,
   /** El texto de cada entreno (`workouts.description`). */
@@ -948,9 +967,36 @@ export function lineasDelDestino(
     };
   };
   // Las quitadas, tachadas en su sitio (por día y orden), para volver a ponerlas.
-  return [...d.nuevos.map((n) => [n, false] as const), ...(d.fuera ?? []).map((n) => [n, true] as const)]
+  const copias = [...d.nuevos.map((n) => [n, false] as const), ...(d.fuera ?? []).map((n) => [n, true] as const)]
     .sort(([a], [b]) => a.dia - b.dia || a.orden - b.orden)
-    .map(([n, fuera]) => linea(n, fuera));
+    .map(([n, fuera]) => ({ dia: n.dia, orden: n.orden, l: linea(n, fuera) }));
+  if (!d.sustituidos || d.sustituidos.length === 0) return copias.map((x) => x.l);
+
+  // Lo que sale: en la fila de la copia de su día y su disciplina (la primera que entra).
+  const textoDe = (h: HuecoSustituidoDeLaVista) => (h.workoutId != null ? textos.get(h.workoutId) || null : null) ?? h.titulo ?? "—";
+  const libres = [...d.sustituidos].sort((a, b) => a.dia - b.dia || a.orden - b.orden || a.id.localeCompare(b.id));
+  for (const c of copias) {
+    if (c.l.fuera) continue;
+    const i = libres.findIndex((h) => h.dia === c.dia && h.disciplina === c.l.disciplina);
+    if (i < 0) continue;
+    const [h] = libres.splice(i, 1);
+    c.l = { ...c.l, antes: textoDe(h!) };
+  }
+  const salen = libres.map((h) => ({
+    dia: h.dia,
+    orden: h.orden,
+    l: {
+      sourceId: `sale:${h.id}`,
+      fecha: fechaDe(d.weekStart, h.dia),
+      motivo: "no_es_de_catalogo",
+      workoutId: null,
+      escalera: null,
+      titulo: textoDe(h),
+      disciplina: h.disciplina,
+      sale: true,
+    } satisfies LineaDeProyeccion,
+  }));
+  return [...copias, ...salen].sort((a, b) => a.dia - b.dia || a.orden - b.orden).map((x) => x.l);
 }
 
 /** ¿Un hueco fijado (de texto, o enlazado) cuya copia sube? La tabla lo enseña sin la marca «fijado». */
