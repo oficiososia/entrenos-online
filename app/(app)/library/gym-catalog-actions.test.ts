@@ -28,6 +28,11 @@ const userRef = vi.hoisted(() => ({
 
 vi.mock("@/lib/auth", () => ({
   getCurrentUser: vi.fn(async () => userRef.current),
+  getCurrentCoach: vi.fn(async () => userRef.current),
+  requireCoach: vi.fn(async () => {
+    if (!userRef.current) throw new Error("REDIRECT:/login");
+    return userRef.current;
+  }),
 }));
 
 const supabaseRef = vi.hoisted(() => ({ client: null as unknown }));

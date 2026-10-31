@@ -33,6 +33,9 @@ vi.mock("next/cache", () => ({
 }));
 
 vi.mock("@/lib/auth", () => ({
+  requireCoach: vi.fn(async () => ({ id: "coach-1" })),
+  requireCoachPage: vi.fn(async () => ({ id: "coach-1" })),
+  getCurrentCoach: vi.fn(async () => ({ id: "coach-1" })),
   requireUser: vi.fn(async () => ({ id: "coach-1" })),
 }));
 

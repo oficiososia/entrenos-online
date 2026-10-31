@@ -33,7 +33,7 @@
  *     ficha del bloque (`components/library/warmup-series-list.tsx`).
  *
  * PATRÓN: copiado de `/library/blocks/[blockId]` — `connection()` antes de
- * `requireUser()` (con `cacheComponents` el shell puede prerenderizarse sin
+ * `requireCoachPage()` (con `cacheComponents` el shell puede prerenderizarse sin
  * cookies y la lectura saldría anónima → `notFound()` falso), contenedor raíz
  * `h-full overflow-y-auto` porque el layout de la biblioteca recorta.
  *
@@ -57,7 +57,7 @@ import {
   Sparkles,
 } from "lucide-react";
 
-import { getCurrentProfile, requireUser } from "@/lib/auth";
+import { getCurrentProfile, requireCoachPage } from "@/lib/auth";
 import { Button } from "@/components/ui/button";
 import { DisciplineBadge } from "@/components/domain/discipline-badge";
 import { formatDuration, formatVolume } from "@/lib/format";
@@ -128,7 +128,7 @@ const PROVENANCE_TONE: Record<string, string> = {
 
 export default async function PieceDetailPage({ params }: PieceDetailPageProps) {
   await connection();
-  const user = await requireUser();
+  const user = await requireCoachPage();
 
   const { sessionId } = await params;
   if (!UUID_RE.test(sessionId)) notFound();

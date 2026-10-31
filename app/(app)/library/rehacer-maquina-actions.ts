@@ -10,7 +10,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
-import { requireUser } from "@/lib/auth";
+import { requireCoach } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import {
   deshacerRehacer,
@@ -29,7 +29,7 @@ const coordSchema = z.object({
 
 /** Qué se rehace en esa celda, qué está en uso y qué espera. No escribe nada. */
 export async function previsualizarRehacerMaquina(coord: z.input<typeof coordSchema>): Promise<ResultadoPlanRehacer> {
-  await requireUser();
+  await requireCoach();
   const c = coordSchema.safeParse(coord);
   if (!c.success) return { ok: false, error: "Celda no válida." };
   const supabase = await createClient();
@@ -43,7 +43,7 @@ const rehacerSchema = z.object({
 
 /** Rehace en su sitio los de máquina pedidos (o todos los que se pueden), archivando lo que había. */
 export async function rehacerPeldanosDeMaquina(input: z.input<typeof rehacerSchema>): Promise<ResultadoRehacer> {
-  const user = await requireUser();
+  const user = await requireCoach();
   const p = rehacerSchema.safeParse(input);
   if (!p.success) return { ok: false, error: "Datos no válidos." };
   const supabase = await createClient();
@@ -54,7 +54,7 @@ export async function rehacerPeldanosDeMaquina(input: z.input<typeof rehacerSche
 
 /** Deshace `rehacerPeldanosDeMaquina`: cada peldaño vuelve a su texto y su copia sale del archivo. */
 export async function deshacerRehacerMaquina(token: unknown): Promise<{ ok: true } | { ok: false; error: string }> {
-  await requireUser();
+  await requireCoach();
   const t = deshacerRehacerSchema.safeParse(token);
   if (!t.success) return { ok: false, error: "No se puede deshacer: falta lo que había antes." };
   const supabase = await createClient();

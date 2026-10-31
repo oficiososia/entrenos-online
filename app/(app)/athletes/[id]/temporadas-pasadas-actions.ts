@@ -12,7 +12,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
-import { requireUser } from "@/lib/auth";
+import { requireCoach } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { mensajeDeFormulario } from "@/lib/errores";
 import { ACCIONES_DE_VEREDICTO, TOPE_TEXTO_VEREDICTO, ponerVeredicto } from "@/lib/corpus/veredicto";
@@ -30,7 +30,7 @@ export async function ponerVeredictoDeTemporada(
   const parsed = Entrada.safeParse(input);
   if (!parsed.success) return { ok: false, error: mensajeDeFormulario(parsed.error) };
 
-  const user = await requireUser();
+  const user = await requireCoach();
   const supabase = await createClient();
   const r = await ponerVeredicto(supabase, {
     temporadaId: parsed.data.temporadaId,

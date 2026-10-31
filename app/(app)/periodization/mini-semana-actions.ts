@@ -14,7 +14,7 @@
 
 import { z } from "zod";
 
-import { requireUser } from "@/lib/auth";
+import { requireCoach } from "@/lib/auth";
 import { mensajeDeFormulario } from "@/lib/errores";
 import { createClient } from "@/lib/supabase/server";
 import { VALID_ZONE_CODES } from "@/lib/library/types";
@@ -58,7 +58,7 @@ export async function guardarMiniSemanaAction(input: {
   mesocicloId: string;
   sesiones: SesionTipo[];
 }): Promise<MiniSemanaGuardada> {
-  await requireUser();
+  await requireCoach();
   const parsed = guardar.safeParse(input);
   if (!parsed.success) return { ok: false, error: mensajeDeFormulario(parsed.error) };
   const supabase = await createClient();
@@ -67,7 +67,7 @@ export async function guardarMiniSemanaAction(input: {
 
 /** «Temporada»: el bloque deja su mini semana y vuelve a la semana tipo de la temporada. */
 export async function usarLaSemanaTipoDeLaTemporadaAction(input: { planId: string; mesocicloId: string }): Promise<VueltaALaTemporada> {
-  await requireUser();
+  await requireCoach();
   const parsed = delBloque.safeParse(input);
   if (!parsed.success) return { ok: false, error: mensajeDeFormulario(parsed.error) };
   const supabase = await createClient();

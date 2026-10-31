@@ -19,7 +19,10 @@ const { leerActividad, leerDetalleCompleto } = vi.hoisted(() => ({
   leerDetalleCompleto: vi.fn(),
 }));
 
-vi.mock("@/lib/auth", () => ({ requireUser: vi.fn(async () => ({ id: "u1" })) }));
+vi.mock("@/lib/auth", () => ({ requireCoach: vi.fn(async () => ({ id: "u1" })),
+  requireCoachPage: vi.fn(async () => ({ id: "u1" })),
+  getCurrentCoach: vi.fn(async () => ({ id: "u1" })),
+  requireUser: vi.fn(async () => ({ id: "u1" })) }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: vi.fn(async () => ({})) }));
 vi.mock("@/lib/actividades/leer", () => ({ leerActividad }));
 vi.mock("@/lib/actividades/detalle-queries", () => ({ leerDetalleCompleto }));

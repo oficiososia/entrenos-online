@@ -11,7 +11,7 @@
 
 import { cookies } from "next/headers";
 
-import { requireUser } from "@/lib/auth";
+import { requireCoach } from "@/lib/auth";
 import { getCatalogSheet } from "@/lib/library/queries";
 import { buildCatalogMap, catalogMapKey } from "@/lib/library/catalog-map";
 import {
@@ -50,7 +50,7 @@ export async function getCellContext(
   if (!objective) return null;
 
   try {
-    const user = await requireUser();
+    const user = await requireCoach();
     const cookieStore = await cookies();
     const { rows: allRows } = await getCatalogSheet(
       user.id,

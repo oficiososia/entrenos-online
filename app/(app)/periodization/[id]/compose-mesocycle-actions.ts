@@ -24,7 +24,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
-import { requireUser } from "@/lib/auth";
+import { requireCoach } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { mensajeDeFormulario } from "@/lib/errores";
 import {
@@ -131,7 +131,7 @@ export async function acceptComposedMesocycle(
   proposal: ComposeMesocycleResult,
   options?: MaterializeComposedMesocycleOptions,
 ): Promise<AcceptComposedMesocycleResult> {
-  const { id: coachId } = await requireUser();
+  const { id: coachId } = await requireCoach();
   // Crea un BLOQUE con sus semanas por fuera del mapa de temporada: solo con
   // «Objetivos de los bloques» encendida (su «¿Te falta un bloque?»). La
   // tarjeta del copiloto —también las viejas del historial— llega aquí sin

@@ -19,7 +19,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
 import { createClient } from "@/lib/supabase/server";
-import { getCurrentUser } from "@/lib/auth";
+import { getCurrentCoach, requireCoach } from "@/lib/auth";
 import {
   athleteLevelSchema,
   athleteThresholdSchema,
@@ -30,7 +30,7 @@ import {
   firstZodMessage,
 } from "@/lib/schemas";
 import { upsertAthleteField } from "@/lib/athletes/field-actions";
-import { crearAtleta, type DatosAlta } from "@/lib/athletes/alta";
+import { crearAtleta, mensajeDeErrorIcu, type DatosAlta } from "@/lib/athletes/alta";
 import { ATHLETE_EDITABLE_FIELDS } from "@/lib/athletes/editable-fields";
 import {
   physiologyTrasDescartar,
@@ -100,7 +100,7 @@ export async function createAthlete(
     intervals_icu_athlete_id: formData.get("intervals_icu_athlete_id"),
   };
 
-  const user = await getCurrentUser();
+  const user = await getCurrentCoach();
   if (!user) {
     return { ok: false, error: "Sesión expirada. Vuelve a iniciar sesión." };
   }
@@ -130,6 +130,7 @@ export async function updateAthlete(
   athleteId: string,
   formData: FormData,
 ): Promise<ActionResult> {
+  await requireCoach();
   const raw = {
     first_name: String(formData.get("first_name") ?? ""),
     last_name: String(formData.get("last_name") ?? ""),
@@ -214,7 +215,7 @@ export async function updateAthlete(
     console.error("[updateAthlete]", error);
     return {
       ok: false,
-      error: "No hemos podido actualizar el atleta.",
+      error: mensajeDeErrorIcu(error) ?? "No hemos podido actualizar el atleta.",
     };
   }
 
@@ -302,6 +303,7 @@ export async function updateAthleteLevel(
   disciplineId: number,
   levelN: number | null,
 ): Promise<ActionResult> {
+  await requireCoach();
   const parsed = athleteLevelSchema.safeParse({
     athlete_id: athleteId,
     discipline_id: disciplineId,
@@ -423,7 +425,7 @@ export async function upsertAthleteThreshold(input: {
   if (fechaMala) return { ok: false, error: fechaMala };
 
   const supabase = await createClient();
-  const user = await getCurrentUser();
+  const user = await getCurrentCoach();
   const r = await guardarUmbral(supabase, {
     athleteId: parsed.data.athleteId,
     disciplineId: parsed.data.disciplineId,
@@ -459,7 +461,7 @@ async function resolveProposalStatus(
   status: "adopted" | "discarded",
 ): Promise<{ error: string | null }> {
   const supabase = await createClient();
-  const user = await getCurrentUser();
+  const user = await getCurrentCoach();
   const { error } = await supabase
     .from("athlete_threshold_proposals")
     .update({
@@ -493,6 +495,7 @@ export async function adoptThresholdProposal(input: {
   /** Desde qué día vale (YYYY-MM-DD). Ausente = hoy. */
   vigenteDesde?: string | null;
 }): Promise<ActionResult<{ tss: TssRecalculo }>> {
+  await requireCoach();
   const res = await upsertAthleteThreshold({
     athleteId: input.athleteId,
     disciplineId: input.disciplineId,
@@ -617,7 +620,7 @@ export async function discardThresholdProposal(input: {
       : null;
 
   if (patch) {
-    const user = await getCurrentUser();
+    const user = await getCurrentCoach();
     const { error: physErr } = await supabase.from("athlete_physiology").upsert(
       {
         athlete_id: input.athleteId,
@@ -689,6 +692,7 @@ export async function upsertZoneOverride(input: {
   lowValue: number | string;
   highValue: number | string;
 }): Promise<ActionResult> {
+  await requireCoach();
   const parsed = zoneOverrideSchema.safeParse(input);
   if (!parsed.success) {
     return { ok: false, error: firstZodMessage(parsed.error) };
@@ -725,6 +729,7 @@ export async function resetZoneOverride(input: {
   disciplineId: number;
   zoneCode: string;
 }): Promise<ActionResult> {
+  await requireCoach();
   const parsed = zoneOverrideResetSchema.safeParse(input);
   if (!parsed.success) {
     return { ok: false, error: firstZodMessage(parsed.error) };
@@ -755,6 +760,7 @@ export async function setAthleteActive(
   athleteId: string,
   isActive: boolean,
 ): Promise<ActionResult> {
+  await requireCoach();
   const supabase = await createClient();
   const { error } = await supabase
     .from("athletes")
@@ -788,7 +794,7 @@ export async function uploadAthletePhoto(
   athleteId: string,
   formData: FormData,
 ): Promise<ActionResult> {
-  const user = await getCurrentUser();
+  const user = await getCurrentCoach();
   if (!user) {
     return { ok: false, error: "Sesión expirada. Vuelve a iniciar sesión." };
   }
@@ -880,7 +886,7 @@ export async function uploadAthletePhoto(
 export async function removeAthletePhoto(
   athleteId: string,
 ): Promise<ActionResult> {
-  const user = await getCurrentUser();
+  const user = await getCurrentCoach();
   if (!user) {
     return { ok: false, error: "Sesión expirada. Vuelve a iniciar sesión." };
   }
@@ -945,7 +951,7 @@ export async function deleteAthlete(
   // Defensa en profundidad: además de la RLS (athletes.coach_id ↔ sesión),
   // exigimos sesión explícita en la capa app. Sin esto, una llamada sin sesión
   // cae en el no-op de RLS y la UI redirige "como si hubiera funcionado".
-  const user = await getCurrentUser();
+  const user = await getCurrentCoach();
   if (!user) {
     return { ok: false, error: "Sesión expirada. Vuelve a iniciar sesión." };
   }

@@ -11,7 +11,7 @@
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
-import { requireUser, getCurrentProfile } from "@/lib/auth";
+import { requireCoach, getCurrentProfile } from "@/lib/auth";
 
 // ─── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -26,7 +26,7 @@ import { requireUser, getCurrentProfile } from "@/lib/auth";
  * defensa — es el que devuelve un error legible antes de llegar a la BD.
  */
 async function getAuthorizedClient() {
-  await requireUser();
+  await requireCoach();
   const profile = await getCurrentProfile();
   if (!profile || (profile.role !== "coach" && profile.role !== "admin")) {
     throw new Error(
@@ -152,6 +152,7 @@ function validateZoneTemplates(input: UpdateZoneTemplatesInput): string | null {
 export async function updateMethodologyAction(
   input: UpdateMethodologyInput,
 ): Promise<{ ok: true } | { ok: false; error: string }> {
+  await requireCoach();
   const validationError = validateMethodology(input);
   if (validationError) return { ok: false, error: validationError };
 
@@ -190,6 +191,7 @@ export async function updateMethodologyAction(
 export async function updatePhaseGuidanceAction(
   input: UpdatePhaseGuidanceInput,
 ): Promise<{ ok: true } | { ok: false; error: string }> {
+  await requireCoach();
   const validationError = validatePhaseGuidance(input);
   if (validationError) return { ok: false, error: validationError };
 
@@ -232,6 +234,7 @@ export async function updatePhaseGuidanceAction(
 export async function updateZoneTemplatesAction(
   input: UpdateZoneTemplatesInput,
 ): Promise<{ ok: true } | { ok: false; error: string }> {
+  await requireCoach();
   const validationError = validateZoneTemplates(input);
   if (validationError) return { ok: false, error: validationError };
 

@@ -57,7 +57,7 @@ import { diasDelAtleta } from "@/lib/periodization/horas-del-bloque";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
-import { requireUser } from "@/lib/auth";
+import { requireCoach } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import {
   buildClonedMesocycleRows,
@@ -197,7 +197,7 @@ export async function clonePeriodizationToAthlete(
   const dateCheck = dateOnlySchema.safeParse(newStartDate);
   if (!dateCheck.success) return { ok: false, error: "Fecha de inicio no válida." };
 
-  const { id: coachId } = await requireUser();
+  const { id: coachId } = await requireCoach();
   const supabase = await createClient();
 
   /**
@@ -1067,7 +1067,7 @@ export async function clonePeriodizationToAthletes(
 ): Promise<{ ok: true; data: InformeClonAtleta[] } | { ok: false; error: string }> {
   const ids = z.array(UUID).min(1).max(30).safeParse([...targetAthleteIds]);
   if (!ids.success) return { ok: false, error: "Elige al menos un atleta (como mucho 30)." };
-  await requireUser();
+  await requireCoach();
   const supabase = await createClient();
   const { data: rows } = await supabase
     .from("athletes")

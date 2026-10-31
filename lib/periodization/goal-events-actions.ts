@@ -13,7 +13,7 @@
 
 import { revalidatePath } from "next/cache";
 
-import { requireUser } from "@/lib/auth";
+import { requireCoach } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { altaDeCarreraParaVarios, type InformeCarreraAtleta } from "@/lib/periodization/varios-atletas";
 import {
@@ -40,7 +40,7 @@ export async function createCoachGoalEvent(
   athleteId: string,
   formData: FormData,
 ): Promise<CoachGoalEventActionResult> {
-  const user = await requireUser();
+  const user = await requireCoach();
   const supabase = await createClient();
 
   if (!athleteId) return { ok: false, error: "Falta athleteId." };
@@ -77,7 +77,7 @@ export async function updateCoachGoalEvent(
   athleteId: string,
   formData: FormData,
 ): Promise<CoachGoalEventActionResult> {
-  await requireUser();
+  await requireCoach();
   const supabase = await createClient();
 
   if (!id) return { ok: false, error: "Falta id del evento." };
@@ -120,7 +120,7 @@ export async function createCoachGoalEventForAthletes(
   athleteIds: readonly string[],
   formData: FormData,
 ): Promise<{ ok: true; data: InformeCarreraAtleta[] } | { ok: false; error: string }> {
-  const user = await requireUser();
+  const user = await requireCoach();
   const ids = [...new Set(athleteIds)].filter((id) => typeof id === "string" && id.length > 0);
   if (ids.length === 0) return { ok: false, error: "Elige al menos un atleta." };
   if (ids.length > 50) return { ok: false, error: "Como mucho 50 atletas de una vez." };
@@ -166,7 +166,7 @@ export async function upsertPeriodizationGoalEvent(
     notes: string | null;
   },
 ): Promise<CoachGoalEventActionResult> {
-  const user = await requireUser();
+  const user = await requireCoach();
   const supabase = await createClient();
 
   if (!periodizationId) return { ok: false, error: "Falta periodization_id." };
@@ -257,7 +257,7 @@ export async function deleteCoachGoalEvent(
   id: string,
   athleteId: string,
 ): Promise<CoachGoalEventActionResult> {
-  await requireUser();
+  await requireCoach();
   const supabase = await createClient();
 
   if (!id) return { ok: false, error: "Falta id del evento." };

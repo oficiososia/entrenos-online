@@ -16,7 +16,7 @@ import {
   type UIMessage,
 } from "ai";
 
-import { requireUser } from "@/lib/auth";
+import { coachDeLaRuta } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { chatTools } from "@/lib/ai/tools";
 import { modelFor } from "@/lib/ai/model-config";
@@ -254,7 +254,10 @@ function collectCitations(outputs: Array<unknown>): Citation[] {
 
 export async function POST(req: Request) {
   const startedAt = Date.now();
-  const user = await requireUser();
+  // Solo entrenadores (auditoría oct-2026, A3): 403 a una cuenta de atleta.
+  const puerta = await coachDeLaRuta({ sinSesion: "login" });
+  if (puerta.respuesta) return puerta.respuesta;
+  const user = puerta.user;
 
   // Rate-limit per user: 20 mensajes/min.
   const rl = checkRateLimit(

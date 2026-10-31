@@ -19,7 +19,7 @@
 
 import { z } from "zod";
 
-import { requireUser } from "@/lib/auth";
+import { requireCoach } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import {
   proponerCalentamientosParaBloque,
@@ -52,7 +52,7 @@ export type ProposeWarmupsInput = z.input<typeof inputSchema>;
 export async function proposeWarmupsForBlock(
   input: ProposeWarmupsInput,
 ): Promise<ProposeWarmupsResult> {
-  await requireUser();
+  await requireCoach();
 
   const parsed = inputSchema.safeParse(input);
   if (!parsed.success) {

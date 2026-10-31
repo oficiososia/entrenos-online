@@ -12,7 +12,7 @@
 
 import { revalidatePath } from "next/cache";
 
-import { requireUser } from "@/lib/auth";
+import { requireCoach } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import {
   calcularUmbralesPorTemporada,
@@ -28,7 +28,7 @@ function revalidar(athleteId: string): void {
 }
 
 export async function calcularDelHistorico(input: { athleteId: string }): Promise<ResultadoCalcular> {
-  const user = await requireUser();
+  const user = await requireCoach();
   const supabase = await createClient();
   const r = await calcularUmbralesPorTemporada(supabase, input.athleteId, user.id);
   if (r.ok) revalidar(input.athleteId);
@@ -43,7 +43,7 @@ export async function corregirUmbralTemporada(input: {
 }): Promise<ResultadoCorregir> {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(input.desde)) return { ok: false, error: "Temporada no válida." };
   if (!esColumnaDelTss(input.columna)) return { ok: false, error: "Columna no válida." };
-  await requireUser();
+  await requireCoach();
   const supabase = await createClient();
   const r = await corregirUmbralDeTemporada(supabase, input.athleteId, input.desde, input.columna, input.valor);
   if (r.ok) revalidar(input.athleteId);

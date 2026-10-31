@@ -19,7 +19,7 @@
 
 import { z } from "zod";
 
-import { requireUser } from "@/lib/auth";
+import { requireCoach } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import {
   esFormaDeZona,
@@ -89,7 +89,7 @@ export async function fetchCapacidadesDelPlan(
   { ok: true; capacidades: CapacidadesDelPlan } | { ok: false; error: string }
 > {
   return conFalloVisible("fetchCapacidadesDelPlan", async () => {
-    await requireUser();
+    await requireCoach();
     const id = UUID.safeParse(periodizationId);
     if (!id.success) return { ok: false, error: "ID de plan inválido." };
 
@@ -133,7 +133,7 @@ export async function proposeGlobalVolume(
   input: z.input<typeof entradaDeVolumen>,
 ): Promise<ResultadoDePropuesta<PropuestaDeVolumenGlobal>> {
   return conFalloVisible("proposeGlobalVolume", async () => {
-    await requireUser();
+    await requireCoach();
     const parsed = entradaDeVolumen.safeParse(input);
     if (!parsed.success) {
       return {
@@ -170,7 +170,7 @@ export async function proposeInverse(input: {
   activar: boolean;
 }): Promise<ResultadoDePropuesta<PropuestaDeInversa>> {
   return conFalloVisible("proposeInverse", async () => {
-    await requireUser();
+    await requireCoach();
     const id = UUID.safeParse(input.periodizationId);
     if (!id.success) return { ok: false, error: "ID de plan inválido." };
     if (typeof input.activar !== "boolean") {
@@ -196,7 +196,7 @@ export async function proposeZoneShape(input: {
   fuerza?: number;
 }): Promise<ResultadoDePropuesta<PropuestaDeFormaDeZonas>> {
   return conFalloVisible("proposeZoneShape", async () => {
-    await requireUser();
+    await requireCoach();
     const id = UUID.safeParse(input.periodizationId);
     if (!id.success) return { ok: false, error: "ID de plan inválido." };
     if (!esFormaDeZona(input.forma)) {

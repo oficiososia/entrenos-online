@@ -38,7 +38,10 @@ vi.mock("@/lib/supabase/server", () => ({
     },
   }),
 }));
-vi.mock("@/lib/auth", () => ({ requireUser: vi.fn(async () => ({ id: "coach-1" })) }));
+vi.mock("@/lib/auth", () => ({ requireCoach: vi.fn(async () => ({ id: "coach-1" })),
+  requireCoachPage: vi.fn(async () => ({ id: "coach-1" })),
+  getCurrentCoach: vi.fn(async () => ({ id: "coach-1" })),
+  requireUser: vi.fn(async () => ({ id: "coach-1" })) }));
 vi.mock("@/lib/rate-limit", () => ({ checkRateLimit: vi.fn(() => ({ ok: true, remaining: 99 })) }));
 
 const generar = vi.hoisted(() => vi.fn());

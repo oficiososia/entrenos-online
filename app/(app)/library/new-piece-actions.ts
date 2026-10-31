@@ -17,7 +17,7 @@
 import { revalidatePath, updateTag } from "next/cache";
 import { z } from "zod";
 
-import { requireUser } from "@/lib/auth";
+import { requireCoach } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import {
   inferPieceTags,
@@ -162,7 +162,7 @@ function readableSupabaseError(message: string | undefined): string {
 export async function createPiece(
   input: CreatePieceInput,
 ): Promise<ActionResult<CreatePieceSuccess>> {
-  const user = await requireUser();
+  const user = await requireCoach();
 
   const parsed = createPieceInputSchema.safeParse(input);
   if (!parsed.success) {

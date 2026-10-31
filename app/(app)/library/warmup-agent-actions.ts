@@ -21,7 +21,7 @@
 
 import { z } from "zod";
 
-import { requireUser } from "@/lib/auth";
+import { requireCoach } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import {
   entenderCalentamiento,
@@ -125,7 +125,7 @@ export type ModificarPiezaInput = z.input<typeof modificarSchema>;
 export async function entenderCalentamientoDePieza(
   input: EntenderPiezaInput,
 ): Promise<EntenderPiezaResult> {
-  await requireUser();
+  await requireCoach();
 
   const parsed = entenderSchema.safeParse(input);
   if (!parsed.success) {
@@ -180,7 +180,7 @@ export async function entenderCalentamientoDePieza(
 export async function modificarCalentamientoDePieza(
   input: ModificarPiezaInput,
 ): Promise<ModificarPiezaResult> {
-  await requireUser();
+  await requireCoach();
 
   const parsed = modificarSchema.safeParse(input);
   if (!parsed.success) {

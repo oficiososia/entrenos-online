@@ -21,7 +21,10 @@ const propuestasPendientes = vi.fn();
 const reserva = vi.fn();
 const leerVecinas = vi.fn();
 
-vi.mock("@/lib/auth", () => ({ requireUser: vi.fn(async () => ({ id: "u1" })) }));
+vi.mock("@/lib/auth", () => ({ requireCoach: vi.fn(async () => ({ id: "u1" })),
+  requireCoachPage: vi.fn(async () => ({ id: "u1" })),
+  getCurrentCoach: vi.fn(async () => ({ id: "u1" })),
+  requireUser: vi.fn(async () => ({ id: "u1" })) }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: vi.fn(async () => ({})) }));
 vi.mock("@/lib/periodization/mapa-temporada/fuente-del-atleta-queries", () => ({
   leerMapaDelAtleta: (...a: unknown[]) => leerMapa(...a),

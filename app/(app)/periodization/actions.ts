@@ -28,7 +28,7 @@ import { leerObjetivosEfectivos } from "@/lib/carreras/leer-carreras";
 import { revalidatePath } from "next/cache";
 
 import { createClient } from "@/lib/supabase/server";
-import { getCurrentUser } from "@/lib/auth";
+import { getCurrentCoach, requireCoach } from "@/lib/auth";
 import {
   assignSessionSchema,
   assignmentCreateSchema,
@@ -221,6 +221,7 @@ function startTimings() {
 export async function createPeriodization(
   payload: CreatePayload,
 ): Promise<ActionResult<{ id: string }>> {
+  await requireCoach();
   const __t0 = performance.now();
   const timings = startTimings();
   const parsed = periodizationCreateSchema.safeParse(payload);
@@ -845,7 +846,7 @@ export async function updateMesocycle(
 
   // Defensa en profundidad: sesión explícita (la RLS ya cubre ownership vía
   // mesocycles→periodizations→athletes.coach_id).
-  const user = await getCurrentUser();
+  const user = await getCurrentCoach();
   if (!user) {
     return { ok: false, error: "Sesión expirada. Vuelve a iniciar sesión." };
   }
@@ -900,6 +901,7 @@ export async function updateMicrocycleTargetTss(
   microcycleId: string,
   targetTss: number | null,
 ): Promise<ActionResult> {
+  await requireCoach();
   const parsed = microcycleTargetTssSchema.safeParse(targetTss);
   if (!parsed.success) {
     return { ok: false, error: firstZodMessage(parsed.error) };
@@ -959,6 +961,7 @@ export async function assignWorkout(payload: {
   custom_description?: string | null;
   planned_duration_s?: number | null;
 }): Promise<ActionResult<{ id: string; periodization_id: string }>> {
+  await requireCoach();
   const parsed = assignmentCreateSchema.safeParse(payload);
   if (!parsed.success) {
     return { ok: false, error: firstZodMessage(parsed.error) };
@@ -1023,6 +1026,7 @@ export async function assignSession(payload: {
   scheduled_time?: string | null;
   session_id: string;
 }): Promise<ActionResult<{ assignment_id: string; periodization_id: string }>> {
+  await requireCoach();
   const parsed = assignSessionSchema.safeParse(payload);
   if (!parsed.success) {
     return { ok: false, error: firstZodMessage(parsed.error) };
@@ -1093,6 +1097,7 @@ export async function updateAssignment(
     marco_editado?: MarcoEditado | null;
   },
 ): Promise<ActionResult> {
+  await requireCoach();
   const parsed = assignmentUpdateSchema.safeParse(payload);
   if (!parsed.success) {
     return { ok: false, error: firstZodMessage(parsed.error) };
@@ -1173,6 +1178,7 @@ export async function updateAssignment(
 // ---------------------------------------------------------------------------
 
 export async function deleteAssignment(id: string): Promise<ActionResult> {
+  await requireCoach();
   const supabase = await createClient();
 
   const { data: existing, error: fetchErr } = await supabase
@@ -1284,6 +1290,7 @@ async function setGeneratedStatus(
 export async function acceptGeneratedAssignment(
   id: string,
 ): Promise<ActionResult> {
+  await requireCoach();
   return setGeneratedStatus(id, "accepted");
 }
 
@@ -1296,6 +1303,7 @@ export async function acceptGeneratedAssignment(
 export async function rejectGeneratedAssignment(
   id: string,
 ): Promise<ActionResult> {
+  await requireCoach();
   return setGeneratedStatus(id, "rejected");
 }
 
@@ -1312,6 +1320,7 @@ export async function moveAssignment(
   id: string,
   newDate: string,
 ): Promise<ActionResult> {
+  await requireCoach();
   const supabase = await createClient();
 
   const { data: existing, error: fetchErr } = await supabase
@@ -1429,6 +1438,7 @@ export async function duplicateMicrocycleAssignments(
     porLesion?: Record<string, DecisionPorLesion>;
   },
 ): Promise<ActionResult<Omit<ResultadoDuplicado, "periodizationId"> & { loteId: string | null }>> {
+  await requireCoach();
   const porLesion = decisionesPorLesionSchema.safeParse(opts?.porLesion);
   if (!porLesion.success) return { ok: false, error: "Decisión por lesión no válida." };
   const supabase = await createClient();
@@ -1458,6 +1468,7 @@ export async function previewDuplicateWeeks(
   targets: string | readonly string[],
   opts?: { progresar?: boolean; elecciones?: readonly EleccionDeSesion[]; porLesion?: Record<string, DecisionPorLesion> },
 ): Promise<ActionResult<{ semanas: PrevisualizacionSemana[]; escaleras: EscalerasParaElegir }>> {
+  await requireCoach();
   const porLesion = decisionesPorLesionSchema.safeParse(opts?.porLesion);
   if (!porLesion.success) return { ok: false, error: "Decisión por lesión no válida." };
   const supabase = await createClient();

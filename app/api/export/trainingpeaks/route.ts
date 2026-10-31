@@ -8,7 +8,7 @@
 
 import { NextResponse } from "next/server";
 
-import { getCurrentUser } from "@/lib/auth";
+import { coachDeLaRuta } from "@/lib/auth";
 import {
   getMicrocycleExport,
   getPeriodizationExport,
@@ -31,10 +31,9 @@ function isExportType(v: string | null): v is ExportType {
  * se pasa `assignment=<assignmentId>`.
  */
 export async function GET(request: Request): Promise<Response> {
-  const user = await getCurrentUser();
-  if (!user) {
-    return NextResponse.json({ error: "No autenticado." }, { status: 401 });
-  }
+  // Solo entrenadores (auditoría oct-2026, A3): 401 sin sesión, 403 a un atleta.
+  const puerta = await coachDeLaRuta();
+  if (puerta.respuesta) return puerta.respuesta;
 
   const url = new URL(request.url);
   const type = url.searchParams.get("type");

@@ -1,0 +1,182 @@
+/**
+ * Las puertas del ENTRENADOR de `lib/auth.ts` (auditoría oct-2026, A3) y una
+ * guardia que recorre las acciones y rutas del entrenador para que ninguna
+ * vuelva a quedarse solo con `requireUser` (que deja pasar a un atleta).
+ */
+import fs from "node:fs";
+import path from "node:path";
+
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const redirectMock = vi.hoisted(() =>
+  vi.fn((ruta: string) => {
+    // Como el de verdad: `redirect()` lanza y corta.
+    throw new Error(`REDIRECT:${ruta}`);
+  }),
+);
+vi.mock("next/navigation", () => ({ redirect: redirectMock }));
+
+const estado = vi.hoisted(() => ({
+  user: null as { id: string } | null,
+  perfil: null as { role: string | null } | null,
+}));
+vi.mock("@/lib/supabase/server", () => ({
+  createClient: async () => ({
+    auth: { getUser: async () => ({ data: { user: estado.user } }) },
+    from: () => ({
+      select: () => ({
+        eq: () => ({
+          maybeSingle: async () => ({ data: estado.perfil, error: null }),
+        }),
+      }),
+    }),
+  }),
+}));
+
+const auth = await import("./auth");
+
+beforeEach(() => {
+  redirectMock.mockClear();
+  estado.user = { id: "u1" };
+  estado.perfil = { role: "coach" };
+});
+
+describe("esRolDeEntrenador", () => {
+  it("coach, admin y prueba sí; atleta, vacío o raro no", () => {
+    for (const r of ["coach", "admin", "prueba"]) expect(auth.esRolDeEntrenador(r)).toBe(true);
+    for (const r of ["athlete", "", null, undefined, "Coach"]) expect(auth.esRolDeEntrenador(r)).toBe(false);
+  });
+});
+
+describe("requireCoach (acciones)", () => {
+  it("con rol de entrenador devuelve el usuario", async () => {
+    for (const role of ["coach", "admin", "prueba"]) {
+      estado.perfil = { role };
+      await expect(auth.requireCoach()).resolves.toEqual({ id: "u1" });
+    }
+  });
+
+  it("sin sesión redirige a /login, como requireUser", async () => {
+    estado.user = null;
+    await expect(auth.requireCoach()).rejects.toThrow("REDIRECT:/login");
+  });
+
+  it("un atleta (sin fila en profiles) no pasa: lanza, no redirige", async () => {
+    estado.perfil = null;
+    await expect(auth.requireCoach()).rejects.toBeInstanceOf(auth.SoloEntrenadorError);
+    expect(redirectMock).not.toHaveBeenCalled();
+  });
+
+  it("un perfil con rol que no es de entrenador tampoco", async () => {
+    estado.perfil = { role: "athlete" };
+    await expect(auth.requireCoach()).rejects.toBeInstanceOf(auth.SoloEntrenadorError);
+    estado.perfil = { role: null };
+    await expect(auth.requireCoach()).rejects.toBeInstanceOf(auth.SoloEntrenadorError);
+  });
+});
+
+describe("requireCoachPage (páginas y layout)", () => {
+  it("entrenador: el usuario", async () => {
+    await expect(auth.requireCoachPage()).resolves.toEqual({ id: "u1" });
+  });
+  it("sin sesión → /login; atleta → /sin-acceso (fuera de (app) y (auth): sin bucle)", async () => {
+    estado.user = null;
+    await expect(auth.requireCoachPage()).rejects.toThrow("REDIRECT:/login");
+    estado.user = { id: "u1" };
+    estado.perfil = null;
+    await expect(auth.requireCoachPage()).rejects.toThrow("REDIRECT:/sin-acceso");
+  });
+});
+
+describe("getCurrentCoach", () => {
+  it("el usuario solo si es entrenador; null sin sesión o sin rol", async () => {
+    await expect(auth.getCurrentCoach()).resolves.toEqual({ id: "u1" });
+    estado.perfil = null;
+    await expect(auth.getCurrentCoach()).resolves.toBeNull();
+    estado.user = null;
+    await expect(auth.getCurrentCoach()).resolves.toBeNull();
+  });
+});
+
+describe("coachDeLaRuta (rutas /api)", () => {
+  it("entrenador: usuario y sin respuesta", async () => {
+    await expect(auth.coachDeLaRuta()).resolves.toEqual({ user: { id: "u1" }, respuesta: null });
+  });
+  it("sin sesión: 401 (o /login si se pide)", async () => {
+    estado.user = null;
+    const r = await auth.coachDeLaRuta();
+    expect(r.respuesta?.status).toBe(401);
+    await expect(auth.coachDeLaRuta({ sinSesion: "login" })).rejects.toThrow("REDIRECT:/login");
+  });
+  it("atleta: 403", async () => {
+    estado.perfil = null;
+    const r = await auth.coachDeLaRuta();
+    expect(r.user).toBeNull();
+    expect(r.respuesta?.status).toBe(403);
+  });
+});
+
+/* -------------------------------------------------------------------------- */
+/* Guardia: todas las acciones y rutas del entrenador pasan por la puerta      */
+/* -------------------------------------------------------------------------- */
+
+const RAIZ = path.resolve(__dirname, "..");
+const PUERTA = /\b(requireCoach|requireCoachPage|getCurrentCoach|coachDeLaRuta)\b/;
+
+function ficheros(dir: string, cumple: (f: string) => boolean): string[] {
+  const out: string[] = [];
+  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+    const p = path.join(dir, e.name);
+    if (e.isDirectory()) out.push(...ficheros(p, cumple));
+    else if (cumple(p)) out.push(p);
+  }
+  return out;
+}
+const rel = (p: string) => path.relative(RAIZ, p).split(path.sep).join("/");
+const esCodigo = (p: string) => /\.tsx?$/.test(p) && !/\.test\.tsx?$/.test(p);
+
+/**
+ * Lo que un atleta SÍ usa legítimamente (su perfil en esta app, por las RPC del
+ * atleta) y lo que tiene su propia autenticación.
+ */
+const EXCEPCIONES_ACCIONES = ["app/(app)/perfil/messages-actions.ts", "lib/athletes/field-actions.ts"];
+const RUTAS_CON_SU_AUTENTICACION = ["app/api/atleta/", "app/api/cron/", "app/api/intervals/webhook/", "app/api/mcp/"];
+
+describe("guardia: ninguna acción ni ruta del entrenador sin puerta de entrenador", () => {
+  it("cada función exportada de un fichero «use server» de (app) y lib llama a la puerta", () => {
+    const acciones = [
+      ...ficheros(path.join(RAIZ, "app", "(app)"), esCodigo),
+      ...ficheros(path.join(RAIZ, "lib"), esCodigo),
+    ].filter((f) => /^\s*["']use server["']/.test(fs.readFileSync(f, "utf8")));
+    expect(acciones.length).toBeGreaterThan(50);
+
+    const sinPuerta: string[] = [];
+    for (const f of acciones) {
+      if (EXCEPCIONES_ACCIONES.includes(rel(f))) continue;
+      const src = fs.readFileSync(f, "utf8");
+      const re = /^export (?:async )?function (\w+)|^export const (\w+) = async/gm;
+      const marcas: Array<[number, string]> = [];
+      for (let m = re.exec(src); m; m = re.exec(src)) marcas.push([m.index, m[1] ?? m[2]]);
+      marcas.forEach(([i, nombre], k) => {
+        const cuerpo = src.slice(i, k + 1 < marcas.length ? marcas[k + 1][0] : src.length);
+        if (!PUERTA.test(cuerpo)) sinPuerta.push(`${rel(f)} → ${nombre}`);
+      });
+    }
+    expect(sinPuerta).toEqual([]);
+  });
+
+  it("cada ruta /api del entrenador llama a la puerta", () => {
+    const rutas = ficheros(path.join(RAIZ, "app", "api"), (f) => /[\\/]route\.ts$/.test(f));
+    const sinPuerta = rutas
+      .map(rel)
+      .filter((r) => !RUTAS_CON_SU_AUTENTICACION.some((x) => r.startsWith(x)))
+      .filter((r) => !PUERTA.test(fs.readFileSync(path.join(RAIZ, r), "utf8")));
+    expect(sinPuerta).toEqual([]);
+  });
+
+  it("ninguna página de (app) se queda con requireUser", () => {
+    const paginas = ficheros(path.join(RAIZ, "app", "(app)"), (f) => /[\\/](page|layout)\.tsx$/.test(f));
+    const conRequireUser = paginas.map(rel).filter((r) => /\brequireUser\b/.test(fs.readFileSync(path.join(RAIZ, r), "utf8")));
+    expect(conRequireUser).toEqual([]);
+  });
+});

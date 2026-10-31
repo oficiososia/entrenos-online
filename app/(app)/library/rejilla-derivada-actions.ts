@@ -22,7 +22,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
-import { requireUser } from "@/lib/auth";
+import { requireCoach } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { leerCeldaDerivable } from "@/lib/library/derivar/celda-queries";
 import { firmaEnLaCelda, rejillaDeNivel, type RejillaDerivadaVista } from "@/lib/library/rejilla-derivada";
@@ -41,7 +41,7 @@ const entradaSchema = z.object({
 export async function leerRejillaDerivada(
   input: z.input<typeof entradaSchema>,
 ): Promise<ActionResult<RejillaDerivadaVista>> {
-  await requireUser();
+  await requireCoach();
   const parsed = entradaSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Datos no válidos." };
   const disciplina = asDisciplineCode(parsed.data.discipline_code);
@@ -82,7 +82,7 @@ export interface DescarteHecho {
 export async function descartarDerivada(
   input: z.input<typeof descartarSchema>,
 ): Promise<ActionResult<DescarteHecho>> {
-  const user = await requireUser();
+  const user = await requireCoach();
   const parsed = descartarSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Datos no válidos." };
   const disciplina = asDisciplineCode(parsed.data.discipline_code);
@@ -114,7 +114,7 @@ const deshacerDescarteSchema = z.object({
 
 /** El «Deshacer» de descartar: la forma vuelve a salir. */
 export async function deshacerDescarte(token: DescarteHecho): Promise<ActionResult> {
-  await requireUser();
+  await requireCoach();
   const parsed = deshacerDescarteSchema.safeParse(token);
   if (!parsed.success) return { ok: false, error: "No se puede deshacer: falta lo que había antes." };
   const supabase = await createClient();

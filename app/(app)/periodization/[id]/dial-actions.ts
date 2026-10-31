@@ -18,7 +18,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
-import { requireUser } from "@/lib/auth";
+import { requireCoach } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { mensajeDeFormulario } from "@/lib/errores";
 import { fillFotoGridCore } from "@/lib/periodization/foto-fill-core";
@@ -126,7 +126,7 @@ export async function previewCoachDials(input: {
   periodizationId: string;
   dials: DialValues;
 }): Promise<DialPreviewResult | DialPreviewError> {
-  await requireUser();
+  await requireCoach();
 
   const idCheck = UUID.safeParse(input.periodizationId);
   if (!idCheck.success) return { ok: false, error: mensajeDeFormulario(idCheck.error) };
@@ -153,7 +153,7 @@ export async function previewCoachDials(input: {
  * diales sin fila -- sin mover = sin efecto).
  */
 export async function fetchCoachDials(periodizationId: string): Promise<DialValues> {
-  await requireUser();
+  await requireCoach();
   const idCheck = UUID.safeParse(periodizationId);
   if (!idCheck.success) return {};
 
@@ -181,7 +181,7 @@ export async function saveCoachDials(input: {
   periodizationId: string;
   dials: DialValues;
 }): Promise<DialActionResult> {
-  const { id: coachId } = await requireUser();
+  const { id: coachId } = await requireCoach();
 
   const idCheck = UUID.safeParse(input.periodizationId);
   if (!idCheck.success) return { ok: false, error: mensajeDeFormulario(idCheck.error) };
@@ -300,7 +300,7 @@ export async function saveCoachDials(input: {
  * tocan (siguen ganando en el recompute, igual que con cualquier dial).
  */
 export async function revertCoachDials(periodizationId: string): Promise<DialActionResult> {
-  const { id: coachId } = await requireUser();
+  const { id: coachId } = await requireCoach();
 
   const idCheck = UUID.safeParse(periodizationId);
   if (!idCheck.success) return { ok: false, error: mensajeDeFormulario(idCheck.error) };

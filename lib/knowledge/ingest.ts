@@ -8,7 +8,7 @@
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
-import { requireUser, getCurrentProfile } from "@/lib/auth";
+import { requireCoach, getCurrentProfile } from "@/lib/auth";
 import { chunkLongDocument, chunkNormativeText, prepareNormativeText } from "@/lib/knowledge/chunker";
 import { embedBatch } from "@/lib/knowledge/embedder";
 
@@ -73,7 +73,7 @@ export interface IngestResult {
 }
 
 async function assertCoachOrAdmin() {
-  await requireUser();
+  await requireCoach();
   const profile = await getCurrentProfile();
   if (!profile || (profile.role !== "coach" && profile.role !== "admin")) {
     throw new Error(
@@ -85,6 +85,7 @@ async function assertCoachOrAdmin() {
 export async function ingestLongDocumentAction(
   input: IngestLongDocumentInput,
 ): Promise<IngestResult> {
+  await requireCoach();
   await assertCoachOrAdmin();
 
   const {

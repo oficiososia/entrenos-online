@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 
-import { requireUser } from "@/lib/auth";
+import { requireCoachPage } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { contenedoresVecinos } from "@/lib/periodization/mapa-temporada/temporadas-vecinas";
 import { leerTemporadasVecinas } from "@/lib/periodization/mapa-temporada/temporadas-vecinas-queries";
@@ -65,7 +65,7 @@ export default async function GrupoPage({
   params: Promise<{ id: string }>;
   searchParams: Promise<{ alta?: string; tab?: string; plan?: string; nuevo?: string; mes?: string }>;
 }) {
-  await requireUser();
+  await requireCoachPage();
   const { id } = await params;
   const { alta, tab, plan: planParam, nuevo, mes } = await searchParams;
   if (!UUID.test(id)) notFound();

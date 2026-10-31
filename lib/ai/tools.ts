@@ -15,7 +15,7 @@ import "server-only";
 import { tool } from "ai";
 import { z } from "zod";
 
-import { requireUser } from "@/lib/auth";
+import { requireCoach } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { isMissingColumnError } from "@/lib/athletes/test-visibility";
 import { checkRateLimit } from "@/lib/rate-limit";
@@ -1025,7 +1025,7 @@ const proposeAssignment = tool({
     conversation_id,
     wrap_in_session,
   }) => {
-    const user = await requireUser();
+    const user = await requireCoach();
     const supabase = await createClient();
 
     // Resolve microcycle if not provided.
@@ -1397,7 +1397,7 @@ const proposeMicrocyclePlan = tool({
     conversation_id,
     wrap_in_session,
   }) => {
-    const user = await requireUser();
+    const user = await requireCoach();
 
     // Rate-limit interno para generación de plan: 5/min/user. Si se rebasa,
     // se devuelve un error claro que el modelo verá y comunicará al usuario.
@@ -1915,7 +1915,7 @@ const proposeSession = tool({
     batch_id,
     conversation_id,
   }) => {
-    const user = await requireUser();
+    const user = await requireCoach();
     const supabase = await createClient();
 
     // 1) Resolve microcycle si no llega
@@ -2631,7 +2631,7 @@ const shapeFotoDistribution = tool({
       };
     }
 
-    await requireUser();
+    await requireCoach();
     const supabase = await createClient();
 
     // --- 1) Leer microciclos de la periodizacion + su fase real ----------
@@ -2947,7 +2947,7 @@ const adjustPlanVolume = tool({
     changes,
     rationale,
   }) => {
-    await requireUser();
+    await requireCoach();
     const supabase = await createClient();
 
     // --- 1) Validar que los microciclos pertenecen a la periodizacion ----
@@ -3348,7 +3348,7 @@ const adjustGlobalVolume = tool({
       return { error: "'from' debe ser anterior o igual a 'to'." };
     }
 
-    await requireUser();
+    await requireCoach();
     const supabase = await createClient();
 
     // --- 1) Cargar microciclos de la periodizacion + fase real ------------
@@ -3653,7 +3653,7 @@ const adjustMicrocycleLoad = tool({
     newType,
     rationale,
   }) => {
-    await requireUser();
+    await requireCoach();
     const supabase = await createClient();
 
     // --- 1) Cargar microciclos con su TSS actual -------------------------
@@ -3940,7 +3940,7 @@ const setPeriodObjective = tool({
       return { error: "week_to debe ser mayor o igual que week_from." };
     }
 
-    await requireUser();
+    await requireCoach();
     const supabase = await createClient();
 
     // --- 1) Contexto del plan (metodologia + fase representativa del tramo) ---
@@ -4152,7 +4152,7 @@ const setInverse = tool({
       .describe("Por que propones este cambio (o por que el coach lo pidio), para mostrarlo en la propuesta."),
   }),
   execute: async ({ periodizationId, enabled, rationale }) => {
-    await requireUser();
+    await requireCoach();
     const supabase = await createClient();
 
     // --- 1) Estado actual del flag (para detectar no-ops) ------------------
@@ -4369,10 +4369,10 @@ const composeMesocycleTool = tool({
       ),
   }),
   execute: async ({ weeks, objective, mode, discipline, distanceBand, rationale, periodizationId, phaseCode, startDate }) => {
-    // Modo-B: sin persistencia y sin tocar la BD del plan. requireUser solo
+    // Modo-B: sin persistencia y sin tocar la BD del plan. requireCoach solo
     // garantiza que la llamada viene de una sesion autenticada (mismo patron que
     // el resto de tools de planificacion).
-    await requireUser();
+    await requireCoach();
 
     const resolved = resolveBlockMode(objective, mode ?? null);
     const band = distanceBand ?? "all";

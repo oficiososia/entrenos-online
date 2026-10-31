@@ -10,7 +10,7 @@
 
 import { revalidatePath } from "next/cache";
 
-import { requireUser } from "@/lib/auth";
+import { requireCoach } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import {
   actualizarCarreraDeGrupo,
@@ -43,7 +43,7 @@ function revalidarGrupo(grupoId?: string | null, atletas: readonly string[] = []
 }
 
 export async function crearGrupoAction(entrada: { nombre: string; color: string }): Promise<ResultadoCon<{ id: string }>> {
-  const user = await requireUser();
+  const user = await requireCoach();
   const supabase = await createClient();
   const r = await crearGrupo(supabase, user.id, entrada);
   if (r.ok) revalidarGrupo(r.data.id);
@@ -54,7 +54,7 @@ export async function actualizarGrupoAction(
   grupoId: string,
   cambios: { nombre?: string; color?: string },
 ): Promise<Resultado> {
-  await requireUser();
+  await requireCoach();
   if (!grupoId) return { ok: false, error: "Falta el grupo." };
   const supabase = await createClient();
   const r = await actualizarGrupo(supabase, grupoId, cambios);
@@ -67,7 +67,7 @@ export async function guardarHerenciaDelGrupoAction(
   herencia: HerenciaCruda,
   miembros: readonly string[] = [],
 ): Promise<Resultado> {
-  await requireUser();
+  await requireCoach();
   if (!grupoId) return { ok: false, error: "Falta el grupo." };
   const supabase = await createClient();
   const r = await guardarHerenciaDelGrupo(supabase, grupoId, herencia);
@@ -80,7 +80,7 @@ export async function guardarTecnicaDelGrupoAction(
   grupoId: string,
   entrada: { carencias: string[]; nota: string },
 ): Promise<TecnicaGuardada> {
-  await requireUser();
+  await requireCoach();
   if (!grupoId) return { ok: false, error: "Falta el grupo." };
   const supabase = await createClient();
   const r = await guardarTecnicaNatacion(supabase, "athlete_groups", grupoId, entrada);
@@ -93,7 +93,7 @@ export async function guardarTecnicaDelMesocicloAction(
   destino: { grupoId: string; planId: string; mesocicloId: string },
   entrada: { carencias: string[]; nota: string },
 ): Promise<TecnicaDelMesocicloGuardada> {
-  await requireUser();
+  await requireCoach();
   if (!destino.grupoId || !destino.planId || !destino.mesocicloId) return { ok: false, error: "Falta el mesociclo." };
   const supabase = await createClient();
   const r = await guardarTecnicaDelMesociclo(supabase, { ...destino, entrada });
@@ -107,7 +107,7 @@ export async function usarLaTecnicaDeLaTemporadaAction(destino: {
   planId: string;
   mesocicloId: string;
 }): Promise<VueltaATemporada> {
-  await requireUser();
+  await requireCoach();
   if (!destino.grupoId || !destino.planId || !destino.mesocicloId) return { ok: false, error: "Falta el mesociclo." };
   const supabase = await createClient();
   const r = await usarLaTecnicaDeLaTemporada(supabase, destino);
@@ -117,7 +117,7 @@ export async function usarLaTecnicaDeLaTemporadaAction(destino: {
 
 /** La piscina del grupo (`athlete_groups.pool_length_m`: 25, 50 o `null`). */
 export async function guardarPiscinaDelGrupoAction(grupoId: string, piscina: 25 | 50 | null): Promise<PiscinaGuardada> {
-  await requireUser();
+  await requireCoach();
   if (!grupoId) return { ok: false, error: "Falta el grupo." };
   const supabase = await createClient();
   const r = await guardarPiscinaNatacion(supabase, "athlete_groups", grupoId, piscina);
@@ -126,7 +126,7 @@ export async function guardarPiscinaDelGrupoAction(grupoId: string, piscina: 25 
 }
 
 export async function borrarGrupoAction(grupoId: string): Promise<ResultadoCon<{ atletas: number }>> {
-  await requireUser();
+  await requireCoach();
   if (!grupoId) return { ok: false, error: "Falta el grupo." };
   const supabase = await createClient();
   const r = await borrarGrupo(supabase, grupoId);
@@ -141,7 +141,7 @@ export async function moverAtletasAction(
 ): Promise<
   ResultadoCon<{ anteriores: PertenenciaCruda[]; idsMovidos: string[]; desvinculados: number; planDelDestino: string | null }>
 > {
-  await requireUser();
+  await requireCoach();
   const supabase = await createClient();
   const r = await moverAtletas(supabase, athleteIds, grupoId);
   if (r.ok) {
@@ -156,7 +156,7 @@ export async function deshacerMovimientoAction(
   athleteIds: readonly string[],
   anteriores: readonly PertenenciaCruda[],
 ): Promise<Resultado> {
-  await requireUser();
+  await requireCoach();
   const supabase = await createClient();
   const r = await restaurarPertenencias(supabase, athleteIds, anteriores);
   if (r.ok) {
@@ -173,7 +173,7 @@ export async function fijarExcepcionAction(
   valor: boolean,
   grupoId?: string | null,
 ): Promise<Resultado> {
-  await requireUser();
+  await requireCoach();
   if (!athleteId) return { ok: false, error: "Falta el atleta." };
   if (!esCampoDeExcepcion(campo)) return { ok: false, error: "Campo no válido." };
   const supabase = await createClient();
@@ -183,7 +183,7 @@ export async function fijarExcepcionAction(
 }
 
 export async function crearCarreraDeGrupoAction(grupoId: string, formData: FormData): Promise<Resultado> {
-  const user = await requireUser();
+  const user = await requireCoach();
   if (!grupoId) return { ok: false, error: "Falta el grupo." };
   const supabase = await createClient();
   const r = await crearCarreraDeGrupo(supabase, user.id, grupoId, formData);
@@ -196,7 +196,7 @@ export async function actualizarCarreraDeGrupoAction(
   carreraId: string,
   formData: FormData,
 ): Promise<Resultado> {
-  await requireUser();
+  await requireCoach();
   if (!grupoId || !carreraId) return { ok: false, error: "Falta la carrera." };
   const supabase = await createClient();
   const r = await actualizarCarreraDeGrupo(supabase, grupoId, carreraId, formData);
@@ -205,7 +205,7 @@ export async function actualizarCarreraDeGrupoAction(
 }
 
 export async function borrarCarreraDeGrupoAction(grupoId: string, carreraId: string): Promise<Resultado> {
-  await requireUser();
+  await requireCoach();
   if (!grupoId || !carreraId) return { ok: false, error: "Falta la carrera." };
   const supabase = await createClient();
   const r = await borrarCarreraDeGrupo(supabase, grupoId, carreraId);

@@ -15,7 +15,7 @@ import "server-only";
  * El cruce es puro (`buildInbox`) y está testeado aparte.
  */
 
-import { requireUser } from "@/lib/auth";
+import { requireCoach } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { fetchCoachAthleteOptions } from "@/lib/athletes/roster-queries";
 import {
@@ -37,7 +37,7 @@ export interface InboxResult {
 }
 
 export async function fetchInbox(): Promise<InboxResult> {
-  const user = await requireUser();
+  const user = await requireCoach();
   const supabase = await createClient();
 
   // El roster va primero y solo: `fetchAthletesWithAccount` necesita sus ids.

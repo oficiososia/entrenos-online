@@ -10,7 +10,7 @@
 
 import { z } from "zod";
 
-import { requireUser } from "@/lib/auth";
+import { requireCoach } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import {
   SCAFFOLD_ZONE_CODES,
@@ -57,7 +57,7 @@ export type ProposeCatalogColumnInput = z.input<typeof columnInputSchema>;
 export async function proposeCatalogColumn(
   input: ProposeCatalogColumnInput,
 ): Promise<ActionResult<ColumnProposal>> {
-  await requireUser();
+  await requireCoach();
 
   const parsed = columnInputSchema.safeParse(input);
   if (!parsed.success) {

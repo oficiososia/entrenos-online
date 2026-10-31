@@ -14,7 +14,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
-import { requireUser } from "@/lib/auth";
+import { requireCoach } from "@/lib/auth";
 import { mensajeDeFormulario } from "@/lib/errores";
 import { createClient } from "@/lib/supabase/server";
 import { decisionesPorLesionSchema, type DecisionPorLesion } from "@/lib/athletes/lesiones/por-lesion";
@@ -50,7 +50,7 @@ const deshacer = z.object({
 
 /** Las semanas del bloque, para elegir cuál se pone. */
 export async function semanasParaPonerAction(input: { planId: string; mesocicloId: string }): Promise<Resultado<SemanaParaPoner[]>> {
-  await requireUser();
+  await requireCoach();
   const parsed = delBloque.safeParse(input);
   if (!parsed.success) return { ok: false, error: mensajeDeFormulario(parsed.error) };
   return semanasDelBloque(await createClient(), parsed.data);
@@ -65,7 +65,7 @@ export async function previsualizarPonerLaSemanaAction(input: {
   repetir?: boolean;
   porLesion?: Record<string, DecisionPorLesion>;
 }): Promise<Resultado<PrevisualizacionDePoner>> {
-  await requireUser();
+  await requireCoach();
   const parsed = peticion.safeParse(input);
   if (!parsed.success) return { ok: false, error: mensajeDeFormulario(parsed.error) };
   return previsualizarPonerLaSemana(await createClient(), parsed.data);
@@ -81,7 +81,7 @@ export async function ponerLaSemanaAction(input: {
   porLesion?: Record<string, DecisionPorLesion>;
   firma: string;
 }): Promise<Resultado<SemanaPuesta>> {
-  await requireUser();
+  await requireCoach();
   const parsed = poner.safeParse(input);
   if (!parsed.success) return { ok: false, error: mensajeDeFormulario(parsed.error) };
   const r = await ponerLaSemana(await createClient(), parsed.data);
@@ -96,7 +96,7 @@ export async function deshacerPonerLaSemanaAction(input: {
   ids: string[];
   ajustes?: string[];
 }): Promise<Resultado<{ quitadas: number }>> {
-  await requireUser();
+  await requireCoach();
   const parsed = deshacer.extend({ planId: UUID }).safeParse(input);
   if (!parsed.success) return { ok: false, error: mensajeDeFormulario(parsed.error) };
   const r = await deshacerPonerLaSemana(await createClient(), parsed.data);

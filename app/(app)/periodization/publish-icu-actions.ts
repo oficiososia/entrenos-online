@@ -19,7 +19,7 @@
  * en `lib/publish/icu-client.ts` y el estado en `lib/publish/estado-en-icu.ts`.
  */
 
-import { getCurrentUser } from "@/lib/auth";
+import { getCurrentCoach, requireCoach } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { fetchPeriodizationById } from "@/lib/periodization/queries";
 import type { IcuEvent } from "@/lib/publish/icu-payload";
@@ -68,7 +68,7 @@ type Preparada =
  * «Copiar».
  */
 async function prepararSemana(periodizationId: string, microcycleId: string): Promise<Preparada> {
-  const user = await getCurrentUser();
+  const user = await getCurrentCoach();
   if (!user) return { ok: false, message: "No autenticado." };
 
   // La lectura pasa por RLS del coach: si el plan no es suyo, no hay plan.
@@ -145,6 +145,7 @@ export async function publishWeekToIntervalsIcu(
   periodizationId: string,
   microcycleId: string,
 ): Promise<PublishWeekResult> {
+  await requireCoach();
   const prep = await prepararSemana(periodizationId, microcycleId);
   if (!prep.ok) return { ok: false, message: prep.message };
   const { events, fallidas } = prep;
@@ -205,6 +206,7 @@ export async function estadoDeLaSemanaEnIntervalsIcu(
   periodizationId: string,
   microcycleId: string,
 ): Promise<EstadoSemanaResult> {
+  await requireCoach();
   const prep = await prepararSemana(periodizationId, microcycleId);
   if (!prep.ok) return { ok: false, message: prep.message, sinConexion: prep.sinConexion };
 

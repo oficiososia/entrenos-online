@@ -13,7 +13,7 @@
  * reexportado rompe el cargador de acciones de Next en ejecución, y tsc no lo ve).
  */
 
-import { requireUser } from "@/lib/auth";
+import { requireCoach } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import {
   componerSesionConCliente,
@@ -28,7 +28,7 @@ export async function componerSesionParaCopiar(
   entrada: ComponerSesionInput,
 ): Promise<ActionResult<SesionCompletaParaCopiar>> {
   try {
-    await requireUser();
+    await requireCoach();
   } catch {
     return { ok: false, error: "Sesión caducada: vuelve a entrar para copiar el entreno." };
   }
@@ -56,7 +56,7 @@ export async function componerSesionesParaPegar(
     return { ok: false, error: `Demasiadas sesiones de una vez (${entradas.length}).` };
   }
   try {
-    await requireUser();
+    await requireCoach();
   } catch {
     return { ok: false, error: "Sesión caducada: vuelve a entrar para copiar." };
   }
@@ -90,7 +90,7 @@ export async function biciEnRodilloParaCopiar(
   }
   if (fechas.length === 0) return { ok: true, data: [] };
   try {
-    await requireUser();
+    await requireCoach();
   } catch {
     return { ok: false, error: "Sesión caducada: vuelve a entrar para copiar." };
   }

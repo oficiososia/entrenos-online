@@ -1,5 +1,5 @@
 import { CalendarioDeCarreras } from "@/components/carreras/calendario-de-carreras";
-import { requireUser } from "@/lib/auth";
+import { requireCoachPage } from "@/lib/auth";
 import { leerCalendarioDeCarreras } from "@/lib/carreras/carreras-queries";
 import { todayIso } from "@/lib/periodization/utils";
 import { createClient } from "@/lib/supabase/server";
@@ -11,7 +11,7 @@ import { createClient } from "@/lib/supabase/server";
  * Lo que se ve aquí es lo que lee el motor (`lib/carreras/`).
  */
 export default async function CarrerasPage() {
-  const user = await requireUser();
+  const user = await requireCoachPage();
   const supabase = await createClient();
   const cal = await leerCalendarioDeCarreras(supabase, user.id);
   const hoy = todayIso();

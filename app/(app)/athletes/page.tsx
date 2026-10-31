@@ -6,7 +6,7 @@ import { leerBandeja } from "@/lib/altas/bandeja-queries";
 import { athleteAppUrl } from "@/lib/intervals/oauth";
 import { AltasPorVerificar } from "@/components/athletes/altas/altas-por-verificar";
 import { InvitarAtleta } from "@/components/athletes/altas/invitar-atleta";
-import { requireUser } from "@/lib/auth";
+import { requireCoachPage } from "@/lib/auth";
 import {
   computeAgeYears,
   fetchAthletesList,
@@ -63,7 +63,7 @@ function parseSearchParams(raw: RawSearchParams): {
 export default async function AthletesPage({
   searchParams,
 }: AthletesPageProps) {
-  const user = await requireUser();
+  const user = await requireCoachPage();
   const raw = await searchParams;
   const filters = parseSearchParams(raw);
   const vista = parseVistaDeAtletas(raw);

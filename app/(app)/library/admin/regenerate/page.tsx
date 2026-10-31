@@ -1,6 +1,6 @@
 import * as React from "react"
 
-import { requireUser } from "@/lib/auth"
+import { requireCoachPage } from "@/lib/auth"
 import { fetchEmptyBlocks } from "@/lib/library/fetch-empty-blocks"
 import { BulkRegenerateClient } from "@/components/library/bulk-regenerate-client"
 
@@ -9,7 +9,7 @@ export const metadata = {
 }
 
 export default async function Page() {
-  await requireUser()
+  await requireCoachPage()
   const blocks = await fetchEmptyBlocks()
 
   return (

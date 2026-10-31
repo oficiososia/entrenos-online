@@ -8,7 +8,7 @@
 
 import { NextResponse } from "next/server";
 
-import { getCurrentUser } from "@/lib/auth";
+import { getCurrentCoach, getCurrentUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { transcribeAudio, TranscriptionError } from "@/lib/ai/voice";
 import {
@@ -53,6 +53,13 @@ export async function POST(
     return errorResponse(
       { error: "No autenticado.", code: "unauthorized" },
       401,
+    );
+  }
+  // Solo entrenadores (auditoría oct-2026, A3): un atleta no gasta la IA de voz.
+  if (!(await getCurrentCoach())) {
+    return errorResponse(
+      { error: "Solo para entrenadores.", code: "forbidden" },
+      403,
     );
   }
 

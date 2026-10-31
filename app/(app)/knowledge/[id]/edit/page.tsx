@@ -1,5 +1,5 @@
 import { notFound, redirect } from "next/navigation";
-import { requireUser, getCurrentProfile } from "@/lib/auth";
+import { requireCoachPage, getCurrentProfile } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { getDocumentMarkdownAction, getMethodologyOptions } from "../../knowledge-actions";
 import { KnowledgeEditorClient } from "../../editor-client";
@@ -9,7 +9,7 @@ interface EditPageProps {
 }
 
 export default async function EditKnowledgePage({ params }: EditPageProps) {
-  await requireUser();
+  await requireCoachPage();
   const profile = await getCurrentProfile();
   if (!profile || (profile.role !== "coach" && profile.role !== "admin")) {
     redirect("/knowledge");

@@ -1,10 +1,10 @@
-import { requireUser, getCurrentProfile } from "@/lib/auth";
+import { requireCoachPage, getCurrentProfile } from "@/lib/auth";
 import { redirect } from "next/navigation";
 import { KnowledgeEditorClient } from "../editor-client";
 import { getMethodologyOptions } from "../knowledge-actions";
 
 export default async function NewKnowledgePage() {
-  await requireUser();
+  await requireCoachPage();
   const profile = await getCurrentProfile();
   if (!profile || (profile.role !== "coach" && profile.role !== "admin")) {
     redirect("/knowledge");

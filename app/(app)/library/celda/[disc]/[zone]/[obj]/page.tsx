@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import { cookies } from "next/headers";
 
-import { requireUser } from "@/lib/auth";
+import { requireCoachPage } from "@/lib/auth";
 import { getCatalogSheet } from "@/lib/library/queries";
 import { CellLevelsScreen } from "@/components/library/cell-levels-screen";
 import { ReadErrorBanner } from "@/components/errores/read-error-banner";
@@ -34,7 +34,7 @@ export default async function CatalogCellPage({ params }: CellPageProps) {
   const objective = SCAFFOLD_OBJECTIVES.find((o) => o.code === obj);
   if (!objective) notFound();
 
-  const user = await requireUser();
+  const user = await requireCoachPage();
   const cookieStore = await cookies();
   const { rows: allRows, readError } = await getCatalogSheet(
     user.id,

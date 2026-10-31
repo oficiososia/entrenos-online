@@ -40,7 +40,7 @@
 import { revalidatePath, updateTag } from "next/cache";
 import { z } from "zod";
 
-import { getCurrentProfile, requireUser } from "@/lib/auth";
+import { getCurrentProfile, requireCoach } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { nombreDeLaPieza } from "@/lib/library/estantes-de-calentamiento";
 import { tituloSemanticoDeCalentamiento } from "@/lib/library/titulo-de-calentamiento";
@@ -94,7 +94,7 @@ const KINDS_CAL = ["warmup", "preparation", "activation"] as const;
 export async function proponerTitulos(
   input: z.input<typeof proponerSchema>,
 ): Promise<ProponerTitulosResult> {
-  const user = await requireUser();
+  const user = await requireCoach();
   const parsed = proponerSchema.safeParse(input);
   if (!parsed.success) {
     return { ok: false, error: parsed.error.issues[0]?.message ?? "Datos no válidos." };
@@ -252,7 +252,7 @@ const guardarSchema = z.object({
 export async function guardarTitulos(
   input: z.input<typeof guardarSchema>,
 ): Promise<GuardarTitulosResult> {
-  const user = await requireUser();
+  const user = await requireCoach();
   const parsed = guardarSchema.safeParse(input);
   if (!parsed.success) {
     return { ok: false, error: parsed.error.issues[0]?.message ?? "Datos no válidos." };

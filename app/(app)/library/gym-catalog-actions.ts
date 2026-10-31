@@ -12,7 +12,7 @@
 import { z } from "zod";
 
 import { createClient } from "@/lib/supabase/server";
-import { getCurrentUser } from "@/lib/auth";
+import { getCurrentCoach } from "@/lib/auth";
 import {
   isMissingColumnError,
   isMissingRelationError,
@@ -54,7 +54,7 @@ import { horasDelAtleta } from "@/lib/periodization/horas-del-bloque";
  *     existe para cuando vuelva a haber sesiones de fuerza asignadas.
  *   · `strength_exercises` no tiene RLS por fila (catálogo global, sin
  *     coach_id) — la autorización real es `fn_is_coach_or_admin()` en la
- *     policy de UPDATE. El `getCurrentUser()` de aquí es solo para un mensaje
+ *     policy de UPDATE. El `getCurrentCoach()` de aquí es solo para un mensaje
  *     legible de "sesión expirada" en vez de dejar que Supabase falle raro
  *     sin sesión — mismo criterio que `uploadAthletePhoto`
  *     (app/(app)/athletes/actions.ts).
@@ -123,7 +123,7 @@ export interface GymExerciseRow {
  */
 export async function listGymExercises(): Promise<GymCatalogResult<GymExerciseRow[]>> {
   return guard("listGymExercises", async () => {
-    const user = await getCurrentUser();
+    const user = await getCurrentCoach();
     if (!user) return { ok: false, error: NO_SESSION };
 
     const supabase = await createClient();
@@ -210,6 +210,7 @@ const GYM_EQUIPMENT_KEYS: ReadonlySet<string> = new Set<string>(
  * lo dice con su motivo.
  */
 export async function getGymCatalogSnapshot(): Promise<GymCatalogResult<GymCatalogSnapshot>> {
+  if (!(await getCurrentCoach())) return { ok: false, error: NO_SESSION };
   return guard("getGymCatalogSnapshot", async () => {
     const ejercicios = await listGymExercises();
     if (!ejercicios.ok) return ejercicios;
@@ -347,7 +348,7 @@ async function updateGymExerciseImpl(
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? GENERIC };
   if (Object.keys(parsed.data).length === 0) return { ok: true };
 
-  const user = await getCurrentUser();
+  const user = await getCurrentCoach();
   if (!user) return { ok: false, error: NO_SESSION };
 
   const supabase = await createClient();
@@ -452,7 +453,7 @@ async function uploadGymExerciseMediaImpl(
   const idParsed = z.number().int().positive("Ejercicio no válido.").safeParse(exerciseId);
   if (!idParsed.success) return { ok: false, error: idParsed.error.issues[0]!.message };
 
-  const user = await getCurrentUser();
+  const user = await getCurrentCoach();
   if (!user) return { ok: false, error: NO_SESSION };
 
   const file = formData.get("media");
@@ -526,7 +527,7 @@ async function removeGymExerciseMediaImpl(exerciseId: number): Promise<GymCatalo
   const idParsed = z.number().int().positive("Ejercicio no válido.").safeParse(exerciseId);
   if (!idParsed.success) return { ok: false, error: idParsed.error.issues[0]!.message };
 
-  const user = await getCurrentUser();
+  const user = await getCurrentCoach();
   if (!user) return { ok: false, error: NO_SESSION };
 
   const supabase = await createClient();

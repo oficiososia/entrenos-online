@@ -9,7 +9,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
-import { requireUser } from "@/lib/auth";
+import { requireCoach } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import {
   alternativasDelHueco,
@@ -31,7 +31,7 @@ function revalidarPlan(grupoId: string): void {
 }
 
 export async function alternativasDelHuecoAction(grupoId: string, huecoId: string): Promise<Resultado<AlternativasDelHueco>> {
-  await requireUser();
+  await requireCoach();
   const g = UUID.safeParse(grupoId);
   const h = UUID.safeParse(huecoId);
   if (!g.success || !h.success) return { ok: false, error: "Petición no válida." };
@@ -39,7 +39,7 @@ export async function alternativasDelHuecoAction(grupoId: string, huecoId: strin
 }
 
 export async function proponerConSwimProAction(grupoId: string, huecoId: string, excluir: string[]): Promise<Resultado<Alternativa>> {
-  await requireUser();
+  await requireCoach();
   const g = UUID.safeParse(grupoId);
   const h = UUID.safeParse(huecoId);
   const x = z.array(z.string().max(500)).max(30).safeParse(excluir);
@@ -61,7 +61,7 @@ export async function elegirAlternativaAction(
   huecoId: string,
   alt: z.input<typeof elegidaSchema>,
 ): Promise<Resultado<DeshacerAlternativa>> {
-  await requireUser();
+  await requireCoach();
   const g = UUID.safeParse(grupoId);
   const h = UUID.safeParse(huecoId);
   const a = elegidaSchema.safeParse(alt);
@@ -85,7 +85,7 @@ const deshacerSchema = z.object({
 });
 
 export async function deshacerAlternativaAction(grupoId: string, d: z.input<typeof deshacerSchema>): Promise<Resultado<null>> {
-  await requireUser();
+  await requireCoach();
   const g = UUID.safeParse(grupoId);
   const x = deshacerSchema.safeParse(d);
   if (!g.success || !x.success) return { ok: false, error: "Petición no válida." };

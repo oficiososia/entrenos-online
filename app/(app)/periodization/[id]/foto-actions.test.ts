@@ -18,6 +18,9 @@ const PERIODIZATION_UUID = "33333333-3333-4333-8333-333333333333";
 /* -------------------------------------------------------------------------- */
 
 vi.mock("@/lib/auth", () => ({
+  requireCoach: vi.fn(async () => ({ id: "user-1" })),
+  requireCoachPage: vi.fn(async () => ({ id: "user-1" })),
+  getCurrentCoach: vi.fn(async () => ({ id: "user-1" })),
   requireUser: vi.fn(async () => ({ id: "user-1" })),
 }));
 

@@ -13,7 +13,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
-import { requireUser } from "@/lib/auth";
+import { requireCoach } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 
 /**
@@ -44,7 +44,7 @@ export async function acceptAssignment(payload: {
   scheduled_date: string;
   workout_id: number;
 }): Promise<ActionResult<{ assignment_id: string; periodization_id: string }>> {
-  await requireUser();
+  await requireCoach();
 
   const parsed = acceptAssignmentSchema.safeParse(payload);
   if (!parsed.success) {
@@ -123,7 +123,7 @@ const workoutIdSchema = z.number().int().positive();
 export async function getWorkoutSummary(
   workoutId: number,
 ): Promise<ActionResult<{ workout: WorkoutSummary }>> {
-  await requireUser();
+  await requireCoach();
 
   const parsed = workoutIdSchema.safeParse(workoutId);
   if (!parsed.success) {

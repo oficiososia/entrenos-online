@@ -19,7 +19,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
-import { requireUser } from "@/lib/auth";
+import { requireCoach } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { conLote } from "@/lib/periodization/lotes-deshacer";
 import { mensajeDeFormulario } from "@/lib/errores";
@@ -57,7 +57,7 @@ async function motorDeLaFotoApagado(): Promise<FotoActionResult | null> {
  * week note and test, the engine toolbar and the copilot cards).
  *
  * Each action:
- *  - calls `requireUser()` (RLS does the real auth check on the row)
+ *  - calls `requireCoach()` (RLS does the real auth check on the row)
  *  - validates input with zod
  *  - issues a single upsert / update / delete
  *  - revalidates the periodization page so the next render reflects the change
@@ -161,7 +161,7 @@ export async function upsertMicrocycleType(input: {
   microcycleId: string;
   type: (typeof MICROCYCLE_TYPES)[number] | null;
 }): Promise<FotoActionResult> {
-  await requireUser();
+  await requireCoach();
   const apagado = await motorDeLaFotoApagado();
   if (apagado) return apagado;
   const supabase = await createClient();
@@ -197,7 +197,7 @@ export async function upsertPlanVolume(input: {
   disciplineCode: string;
   payload: z.infer<typeof planVolumePayloadSchema>;
 }): Promise<FotoActionResult> {
-  await requireUser();
+  await requireCoach();
   const apagado = await motorDeLaFotoApagado();
   if (apagado) return apagado;
   const supabase = await createClient();
@@ -290,7 +290,7 @@ export async function applyGlobalVolumeAdjustment(
   const parsed = applyGlobalVolumeInputSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: mensajeDeFormulario(parsed.error) };
 
-  await requireUser();
+  await requireCoach();
   const apagado = await motorDeLaFotoApagado();
   if (apagado) return apagado;
   const supabase = await createClient();
@@ -343,7 +343,7 @@ export async function upsertMicrocycleTest(input: {
   microcycleId: string;
   description: string;
 }): Promise<FotoActionResult> {
-  await requireUser();
+  await requireCoach();
   const supabase = await createClient();
 
   const idCheck = UUID.safeParse(input.microcycleId);
@@ -375,7 +375,7 @@ export async function upsertMicrocycleTest(input: {
 export async function deleteMicrocycleTest(input: {
   microcycleId: string;
 }): Promise<FotoActionResult> {
-  await requireUser();
+  await requireCoach();
   const supabase = await createClient();
 
   const idCheck = UUID.safeParse(input.microcycleId);
@@ -412,7 +412,7 @@ export async function upsertMicrocycleNote(input: {
   microcycleId: string;
   note: string | null;
 }): Promise<FotoActionResult> {
-  await requireUser();
+  await requireCoach();
   const supabase = await createClient();
 
   const idCheck = UUID.safeParse(input.microcycleId);
@@ -471,7 +471,7 @@ const upsertZoneTargetsInputSchema = z.object({
  * que propone nuevos targets y los persiste tras la aceptacion del coach.
  *
  * Comportamiento:
- *  1. Autentica al coach (requireUser).
+ *  1. Autentica al coach (requireCoach).
  *  2. Valida el input con zod.
  *  3. Para cada microciclo: renormaliza a 100 y hace upsert de cada zona en
  *     microcycle_zone_targets con is_manual_override = true.
@@ -486,7 +486,7 @@ export async function upsertMicrocycleZoneTargets(input: {
   updates: Array<{ microcycleId: string; targets: Record<string, number> }>;
   reason?: string;
 }): Promise<FotoActionResult> {
-  const { id: coachId } = await requireUser();
+  const { id: coachId } = await requireCoach();
   const apagado = await motorDeLaFotoApagado();
   if (apagado) return apagado;
 
@@ -599,7 +599,7 @@ export async function setPeriodizationInverse(
   });
   if (!writeResult.ok) return writeResult;
 
-  await requireUser();
+  await requireCoach();
   const supabase = await createClient();
   const { error } = await supabase
     .from("periodizations")
@@ -619,7 +619,7 @@ export async function setPeriodizationInverse(
 
 /** Lee el flag actual de periodizacion inversa (para el panel al montar). */
 export async function fetchPeriodizationInverse(periodizationId: string): Promise<boolean> {
-  await requireUser();
+  await requireCoach();
   const idCheck = UUID.safeParse(periodizationId);
   if (!idCheck.success) return false;
 
@@ -650,7 +650,7 @@ const desdeSemanaSchema = z
 export async function fetchOpcionesRellenarDesde(
   periodizationId: string,
 ): Promise<OpcionesRellenarDesde | null> {
-  await requireUser();
+  await requireCoach();
   const idCheck = UUID.safeParse(periodizationId);
   if (!idCheck.success) return null;
   const supabase = await createClient();
@@ -677,7 +677,7 @@ export async function fillFotoGrid(input: {
    */
   desdeSemana?: string | null;
 }): Promise<FillFotoResult & { loteId?: string | null }> {
-  const { id: coachId } = await requireUser();
+  const { id: coachId } = await requireCoach();
 
   const idCheck = UUID.safeParse(input.periodizationId);
   if (!idCheck.success) return { ok: false, error: mensajeDeFormulario(idCheck.error) };
@@ -720,7 +720,7 @@ export async function completarSemana(input: {
   periodizationId: string;
   microcycleId: string;
 }): Promise<FillFotoResult & { loteId?: string | null }> {
-  const { id: coachId } = await requireUser();
+  const { id: coachId } = await requireCoach();
   const idCheck = UUID.safeParse(input.periodizationId);
   if (!idCheck.success) return { ok: false, error: mensajeDeFormulario(idCheck.error) };
   const mcCheck = UUID.safeParse(input.microcycleId);
@@ -763,7 +763,7 @@ export async function fetchCalendarDrift(
   periodizationId: string,
 ): Promise<CalendarDriftSummary> {
   const none: CalendarDriftSummary = { staleWeeks: 0, replaceable: 0, weekStarts: [] };
-  await requireUser();
+  await requireCoach();
   const idCheck = UUID.safeParse(periodizationId);
   if (!idCheck.success) return none;
 
@@ -796,7 +796,7 @@ export async function resyncCalendarWithFoto(input: {
   | { ok: true; weeks: number; created: number; generated: number; preserved: number }
   | { ok: false; error: string }
 > {
-  const { id: coachId } = await requireUser();
+  const { id: coachId } = await requireCoach();
 
   const idCheck = UUID.safeParse(input.periodizationId);
   if (!idCheck.success) return { ok: false, error: mensajeDeFormulario(idCheck.error) };

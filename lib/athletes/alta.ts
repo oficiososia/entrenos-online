@@ -77,13 +77,30 @@ export interface DatosAlta {
 /** El correo ya lo tiene otro atleta (de cualquier entrenador). */
 export const MENSAJE_EMAIL_REPETIDO = "Ese correo ya lo tiene otro atleta. Corrígelo.";
 
+/**
+ * Los dos rechazos de la BD sobre el id de intervals.icu
+ * (migración 20261031120000_seguridad_altos), en palabras del entrenador.
+ * `null` si el error es otro.
+ */
+export function mensajeDeErrorIcu(
+  err: { code?: string; message?: string } | null | undefined,
+): string | null {
+  if (err?.code === "23505" && /athletes_icu_id_unico/.test(err.message ?? "")) {
+    return "Ese id de intervals.icu ya está en otra ficha. Corrígelo.";
+  }
+  if (err?.code === "42501" && /intervals\.icu/.test(err.message ?? "")) {
+    return "Una cuenta de prueba no puede enlazar fichas con intervals.icu.";
+  }
+  return null;
+}
+
 export type ResultadoAlta =
   | { ok: true; id: string; nombre: string }
   | {
       ok: false;
       error: string;
-      /** El campo que hay que corregir (hoy, solo el correo repetido). */
-      campo?: "email";
+      /** El campo que hay que corregir: el correo o el id de intervals.icu repetidos. */
+      campo?: "email" | "intervals_icu_athlete_id";
       /**
        * Solo en el único caso en que queda una fila suelta: los niveles
        * fallaron Y no se pudo borrar el atleta. Quien llama refresca la lista
@@ -223,6 +240,8 @@ export async function crearAtleta(
     if (insertErr?.code === "23505" && /athletes_email_unico/.test(insertErr.message ?? "")) {
       return { ok: false, campo: "email", error: MENSAJE_EMAIL_REPETIDO };
     }
+    const icu = mensajeDeErrorIcu(insertErr);
+    if (icu) return { ok: false, campo: "intervals_icu_athlete_id", error: icu };
     return {
       ok: false,
       error: "No hemos podido crear el atleta. Inténtalo de nuevo.",

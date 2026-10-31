@@ -11,7 +11,7 @@
 import { revalidatePath } from "next/cache"
 
 import { createClient } from "@/lib/supabase/server"
-import { requireUser } from "@/lib/auth"
+import { requireCoach } from "@/lib/auth"
 import {
   createAndAssignSessionSchema,
   createSessionSchema,
@@ -44,6 +44,7 @@ export type ActionResult<T = void> =
 export async function getPeriodizationsForAthlete(
   athleteId: string,
 ): Promise<PeriodizationOption[]> {
+  await requireCoach();
   if (!athleteId) return []
   try {
     return await fetchPeriodizationsByAthleteId(athleteId)
@@ -74,7 +75,7 @@ export async function createSession(
   }
   const data = parsed.data
 
-  const user = await requireUser()
+  const user = await requireCoach()
   const supabase = await createClient()
 
   const total = totalDurationSeconds(data.segments)
@@ -144,6 +145,7 @@ export async function createSession(
 export async function createAndAssignSession(
   input: CreateAndAssignSessionInput,
 ): Promise<ActionResult<{ session_id: string; assignment_id: string }>> {
+  await requireCoach();
   const parsed = createAndAssignSessionSchema.safeParse(input)
   if (!parsed.success) {
     return { ok: false, error: firstZodMessage(parsed.error) }

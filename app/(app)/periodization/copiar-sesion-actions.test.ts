@@ -11,7 +11,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const estado = vi.hoisted(() => ({ lecturas: [] as string[], descripcion: "" }));
 
-vi.mock("@/lib/auth", () => ({ requireUser: vi.fn(async () => ({ id: "coach-123" })) }));
+vi.mock("@/lib/auth", () => ({ requireCoach: vi.fn(async () => ({ id: "coach-123" })),
+  requireCoachPage: vi.fn(async () => ({ id: "coach-123" })),
+  getCurrentCoach: vi.fn(async () => ({ id: "coach-123" })),
+  requireUser: vi.fn(async () => ({ id: "coach-123" })) }));
 vi.mock("@/lib/supabase/server", () => ({
   createClient: vi.fn(async () => ({
     from(tabla: string) {

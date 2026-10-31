@@ -1,10 +1,19 @@
 /**
- * Sesión del lado servidor: usuario actual, su perfil y `requireUser`
- * (redirige a `/login` si no hay sesión). Memoizado por request con
- * `React.cache`.
+ * Sesión del lado servidor: usuario actual, su perfil, `requireUser`
+ * (redirige a `/login` si no hay sesión) y las puertas del ENTRENADOR
+ * (`requireCoach`, `requireCoachPage`, `getCurrentCoach`, `coachDeLaRuta`).
+ * Memoizado por request con `React.cache`.
  *
- * Lo llaman, entre muchos, `lib/athletes/current-athlete.ts` y
- * `lib/athletes/field-actions.ts`.
+ * Quién es entrenador: una cuenta con fila en `profiles` y rol
+ * coach/admin/prueba. Los atletas NO tienen fila en `profiles` (el trigger
+ * `handle_new_user` los vincula a su ficha y no crea perfil), así que con
+ * solo `requireUser` un atleta podía llamar a cualquier acción o ruta del
+ * entrenador (auditoría oct-2026, A3).
+ *
+ * Lo llaman todas las acciones, páginas y rutas `/api` del entrenador, y
+ * `lib/athletes/current-athlete.ts` y `lib/athletes/field-actions.ts` (que
+ * también usa el atleta en `/perfil`, por eso siguen con `requireUser` /
+ * `getCurrentUser`).
  */
 import "server-only";
 
@@ -71,4 +80,92 @@ export async function requireUser(): Promise<User> {
   const user = await getCurrentUser();
   if (!user) redirect("/login");
   return user;
+}
+
+/** Los roles de `profiles.role` que entran en la app del entrenador. */
+export const ROLES_DE_ENTRENADOR = ["coach", "admin", "prueba"] as const;
+
+export function esRolDeEntrenador(role: string | null | undefined): boolean {
+  return (ROLES_DE_ENTRENADOR as readonly string[]).includes(role ?? "");
+}
+
+/** Adonde va una cuenta con sesión pero sin rol de entrenador (fuera de `(app)` y `(auth)`: sin bucles). */
+export const RUTA_SIN_ACCESO = "/sin-acceso";
+
+/** Lo que lanza `requireCoach` a una cuenta con sesión que no es de entrenador. */
+export class SoloEntrenadorError extends Error {
+  constructor() {
+    super("Esta acción es solo para entrenadores.");
+    this.name = "SoloEntrenadorError";
+  }
+}
+
+/**
+ * El usuario si es ENTRENADOR; `null` si no hay sesión o no tiene rol de
+ * entrenador. Para las acciones que ya devolvían `{ ok: false }` sin sesión.
+ */
+export async function getCurrentCoach(): Promise<User | null> {
+  const user = await getCurrentUser();
+  if (!user) return null;
+  const profile = await getCurrentProfile();
+  return esRolDeEntrenador(profile?.role) ? user : null;
+}
+
+/**
+ * Puerta de las SERVER ACTIONS del entrenador: sin sesión → `/login` (como
+ * `requireUser`); con sesión pero sin rol de entrenador → LANZA
+ * `SoloEntrenadorError` y la acción no hace nada.
+ */
+export async function requireCoach(): Promise<User> {
+  const user = await requireUser();
+  const profile = await getCurrentProfile();
+  if (!esRolDeEntrenador(profile?.role)) throw new SoloEntrenadorError();
+  return user;
+}
+
+/**
+ * Puerta de las PÁGINAS (y layouts) del entrenador: sin sesión → `/login`;
+ * sin rol de entrenador → `/sin-acceso`, que no cuelga de `(app)` ni de
+ * `(auth)` y por eso no hace bucle. Hace falta en cada página y no solo en el
+ * layout: layout y página se renderizan en paralelo.
+ */
+export async function requireCoachPage(): Promise<User> {
+  const user = await requireUser();
+  const profile = await getCurrentProfile();
+  if (!esRolDeEntrenador(profile?.role)) redirect(RUTA_SIN_ACCESO);
+  return user;
+}
+
+export type CoachDeLaRuta =
+  | { user: User; respuesta: null }
+  | { user: null; respuesta: Response };
+
+/**
+ * Puerta de las rutas `/api` del entrenador: devuelve el usuario o la
+ * respuesta con la que cortar (401 sin sesión, 403 sin rol de entrenador).
+ * Con `sinSesion: "login"` la falta de sesión redirige a `/login` como hacía
+ * `requireUser` (el chat lo detecta así).
+ */
+export async function coachDeLaRuta(
+  opciones: { sinSesion?: "401" | "login" } = {},
+): Promise<CoachDeLaRuta> {
+  const user = await getCurrentUser();
+  if (!user) {
+    if (opciones.sinSesion === "login") redirect("/login");
+    return {
+      user: null,
+      respuesta: Response.json({ error: "No autenticado." }, { status: 401 }),
+    };
+  }
+  const profile = await getCurrentProfile();
+  if (!esRolDeEntrenador(profile?.role)) {
+    return {
+      user: null,
+      respuesta: Response.json(
+        { error: "Solo para entrenadores." },
+        { status: 403 },
+      ),
+    };
+  }
+  return { user, respuesta: null };
 }

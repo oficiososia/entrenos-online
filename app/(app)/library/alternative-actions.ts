@@ -11,7 +11,7 @@
 import { revalidatePath, updateTag } from "next/cache";
 import { z } from "zod";
 
-import { requireUser } from "@/lib/auth";
+import { requireCoach } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import {
   planPromotion,
@@ -129,7 +129,7 @@ export async function promoteAlternative(
   const { workout_id, target_index } = parsed.data;
 
   try {
-    const user = await requireUser();
+    const user = await requireCoach();
     const supabase = await createClient();
 
     const hanging = await fetchHanging(supabase, workout_id, user.id);
@@ -202,7 +202,7 @@ export async function discardAlternative(
   if (!parsed.success) return { ok: false, error: "Entrada inválida." };
 
   try {
-    const user = await requireUser();
+    const user = await requireCoach();
     const supabase = await createClient();
 
     // fetchHanging garantiza que SOLO se borra una colgada: un peldaño de la
@@ -249,7 +249,7 @@ export async function moveAlternativeToLevel(
   const { workout_id, target_block_id } = parsed.data;
 
   try {
-    const user = await requireUser();
+    const user = await requireCoach();
     const supabase = await createClient();
 
     const hanging = await fetchHanging(supabase, workout_id, user.id);

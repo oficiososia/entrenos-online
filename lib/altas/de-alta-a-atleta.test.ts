@@ -19,7 +19,7 @@ describe("de un alta a una ficha", () => {
     expect(plan.equipamiento).toBeNull();
   });
 
-  it("el correo corregido manda; el deporte y el id de intervals.icu pasan a la ficha", () => {
+  it("el correo corregido manda; el deporte pasa a la ficha y el id de intervals.icu NO", () => {
     const plan = planDeCreacion(
       cuestionarioDePrueba({ modality: "running_only", plataformas: ["intervals_icu"], intervals_icu_athlete_id: "i664334" }),
       { ...SIN_NIVELES, email: " otro@example.com " },
@@ -27,7 +27,8 @@ describe("de un alta a una ficha", () => {
     );
     expect(plan.datosAlta.email).toBe("otro@example.com");
     expect(plan.datosAlta.modality).toBe("running_only");
-    expect(plan.datosAlta.intervals_icu_athlete_id).toBe("i664334");
+    // Lo teclea el atleta: con la clave global del entrenador no se fía (auditoría 31-oct, A1).
+    expect(plan.datosAlta.intervals_icu_athlete_id).toBeNull();
     expect(athleteCreateSchema.safeParse(plan.datosAlta).success).toBe(true);
   });
 

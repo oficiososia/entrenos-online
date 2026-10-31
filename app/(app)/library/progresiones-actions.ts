@@ -41,7 +41,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
-import { requireUser } from "@/lib/auth";
+import { requireCoach } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { SCAFFOLD_OBJECTIVES, SCAFFOLD_ZONE_CODES } from "@/lib/library/catalog-scaffold";
 import { type PasoDeProgresion } from "@/lib/library/progresiones-de-celda";
@@ -170,7 +170,7 @@ function filaDePaso(x: unknown): FilaPaso | null {
 export async function listarProgresionesDeCelda(
   input: z.input<typeof listarSchema>,
 ): Promise<ActionResult<ProgresionesDeCelda>> {
-  await requireUser();
+  await requireCoach();
   const parsed = listarSchema.safeParse(input);
   if (!parsed.success) {
     return { ok: false, error: parsed.error.issues[0]?.message ?? "Coordenada no válida." };
@@ -381,7 +381,7 @@ async function resolverCoordenada(
 export async function guardarProgresion(
   input: GuardarProgresionInput,
 ): Promise<ActionResult<{ id: string; pasos: number }>> {
-  await requireUser();
+  await requireCoach();
   const parsed = guardarSchema.safeParse(input);
   if (!parsed.success) {
     return { ok: false, error: parsed.error.issues[0]?.message ?? "Datos no válidos." };
@@ -532,7 +532,7 @@ function mensajeDeEscritura(error: ErrorPostgrest, nombre: string): string {
 export async function borrarProgresion(
   input: BorrarProgresionInput,
 ): Promise<ActionResult<{ id: string }>> {
-  await requireUser();
+  await requireCoach();
   const parsed = borrarSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "Progresión no válida." };
 

@@ -1,7 +1,7 @@
 import * as React from "react";
 import Link from "next/link";
 
-import { requireUser } from "@/lib/auth";
+import { requireCoachPage } from "@/lib/auth";
 import { formatNumber } from "@/lib/format";
 import { createClient } from "@/lib/supabase/server";
 import { ACTIVE_MODEL, COMPARISON_MODEL } from "@/lib/ai/pricing";
@@ -99,7 +99,7 @@ interface PageProps {
 }
 
 export default async function UsagePage({ searchParams }: PageProps) {
-  const user = await requireUser();
+  const user = await requireCoachPage();
   const supabase = await createClient();
 
   const sp = await searchParams;

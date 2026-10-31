@@ -1,4 +1,4 @@
-import { requireUser } from "@/lib/auth";
+import { requireCoachPage } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { getAthleteThresholds } from "@/lib/actividades/metrics-sql";
@@ -38,7 +38,7 @@ export default async function CargaDelAtletaPage({
   params: Promise<{ id: string }>;
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  await requireUser();
+  await requireCoachPage();
   const { id } = await params;
   const sp = await searchParams;
   const supabase = await createClient();

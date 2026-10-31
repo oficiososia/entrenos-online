@@ -1,7 +1,7 @@
 import * as React from "react";
 import { notFound } from "next/navigation";
 
-import { requireUser } from "@/lib/auth";
+import { requireCoachPage } from "@/lib/auth";
 import {
   Card,
   CardContent,
@@ -95,7 +95,7 @@ export default async function AthleteProfilePage({
   params,
   searchParams,
 }: ProfilePageProps) {
-  const user = await requireUser();
+  const user = await requireCoachPage();
   const { id } = await params;
   // La pestaña de esta página (Resumen, Zonas o Carreras); la cabecera y la
   // barra de pestañas son del layout de la ficha (`layout.tsx`).

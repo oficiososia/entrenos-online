@@ -104,7 +104,11 @@ export function planDeCreacion(c: Cuestionario, decisiones: DecisionesAlCrear, h
       gender: c.gender,
       body_weight_kg: c.body_weight_kg,
       modality: c.modality,
-      intervals_icu_athlete_id: c.plataformas.includes("intervals_icu") ? c.intervals_icu_athlete_id : null,
+      // El id que teclea el atleta NO va a la ficha: con la clave global del
+      // entrenador, un id ajeno le traería las actividades de otra persona
+      // (auditoría de seguridad 31-oct, A1). Se ve en la revisión del alta y lo
+      // pone el entrenador, o el emparejado por correo.
+      intervals_icu_athlete_id: null,
       ...(c.available_days.length > 0 ? { available_days: [...c.available_days].sort((a, b) => a - b) } : {}),
       includes_gym: c.includes_gym,
       menstrual_cycle_tracking: c.gender === "female" && c.menstrual_cycle_tracking,

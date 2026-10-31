@@ -28,7 +28,7 @@
 import { revalidatePath } from "next/cache"
 import { z } from "zod"
 
-import { requireUser } from "@/lib/auth"
+import { requireCoach } from "@/lib/auth"
 import { createClient } from "@/lib/supabase/server"
 import { getAthletePmcCompleto } from "@/lib/actividades/metrics-sql"
 import { pmcRangoDelCompleto, type PmcRangeOutput } from "@/lib/planning/pmc-rango"
@@ -130,7 +130,7 @@ export async function fetchPmcRange(
   const { athleteId, fromDate, toDate } = parsed.data
   if (fromDate > toDate) return null
 
-  const user = await requireUser()
+  const user = await requireCoach()
   const supabase = await createClient()
 
   const own = await assertCoachOwnsAthlete(supabase, athleteId, user.id)
@@ -184,7 +184,7 @@ export async function fetchAssignmentsParaTss(
   if (!parsed.success) return []
   const { athleteId, fromDate, toDate } = parsed.data
 
-  const user = await requireUser()
+  const user = await requireCoach()
   const supabase = await createClient()
 
   const own = await assertCoachOwnsAthlete(supabase, athleteId, user.id)
@@ -274,7 +274,7 @@ export async function upsertActualTss(
   }
   const { assignmentId, actualTss, markCompleted } = parsed.data
 
-  const user = await requireUser()
+  const user = await requireCoach()
   const supabase = await createClient()
 
   // 1. Cargar assignment + atleta a través de los joins.

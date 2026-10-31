@@ -26,7 +26,7 @@
 
 import { z } from "zod";
 
-import { requireUser } from "@/lib/auth";
+import { requireCoach } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { cargarReparto } from "@/lib/library/reparto-queries";
 import type { AvisoEncaje } from "@/lib/library/warmup-picker";
@@ -152,7 +152,7 @@ const bloquesSchema = z.object({
 export async function bloquesParaLaPieza(
   input: z.input<typeof bloquesSchema>,
 ): Promise<BloquesParaLaPiezaResult> {
-  await requireUser();
+  await requireCoach();
   const parsed = bloquesSchema.safeParse(input);
   if (!parsed.success) {
     return { ok: false, error: parsed.error.issues[0]?.message ?? "Datos no válidos." };
@@ -279,7 +279,7 @@ const peldanosSchema = z.object({
 export async function peldanosDeLaDisciplina(
   input: z.input<typeof peldanosSchema>,
 ): Promise<PeldanosResult> {
-  await requireUser();
+  await requireCoach();
   const parsed = peldanosSchema.safeParse(input);
   if (!parsed.success) {
     return { ok: false, error: parsed.error.issues[0]?.message ?? "Datos no válidos." };
@@ -350,7 +350,7 @@ function esDisciplinaConDoctrina(c: string | null): c is DisciplinaConDoctrina {
 export async function construirLasTresVariantes(
   input: z.input<typeof variantesSchema>,
 ): Promise<VariantesResult> {
-  const user = await requireUser();
+  const user = await requireCoach();
   const parsed = variantesSchema.safeParse(input);
   if (!parsed.success) {
     return { ok: false, error: parsed.error.issues[0]?.message ?? "Datos no válidos." };

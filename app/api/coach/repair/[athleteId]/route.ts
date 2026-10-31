@@ -8,7 +8,7 @@
 
 import { NextResponse, type NextRequest } from "next/server";
 
-import { requireUser } from "@/lib/auth";
+import { coachDeLaRuta } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { reEmparejarActividades } from "@/lib/actividades/emparejar";
 
@@ -23,7 +23,9 @@ export async function POST(
   _request: NextRequest,
   { params }: { params: Promise<{ athleteId: string }> },
 ) {
-  await requireUser();
+  // Solo entrenadores (auditoría oct-2026, A3): 403 a una cuenta de atleta.
+  const puerta = await coachDeLaRuta({ sinSesion: "login" });
+  if (puerta.respuesta) return puerta.respuesta;
   const { athleteId } = await params;
   const supabase = await createClient();
 

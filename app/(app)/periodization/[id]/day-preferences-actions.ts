@@ -17,7 +17,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
-import { requireUser } from "@/lib/auth";
+import { requireCoach } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { mensajeDeFormulario } from "@/lib/errores";
 import {
@@ -38,7 +38,7 @@ export type DayPreferenceActionResult = { ok: true } | { ok: false; error: strin
 
 /** Lee el patrón semanal completo de un plan (rejilla "Patrón semanal" en /objetivos). */
 export async function fetchDayPreferences(periodizationId: string): Promise<DayPreferenceItem[]> {
-  await requireUser();
+  await requireCoach();
   const idCheck = UUID.safeParse(periodizationId);
   if (!idCheck.success) return [];
 
@@ -58,7 +58,7 @@ export async function upsertDayPreference(input: {
   slotKind: SlotKind;
   dayOfWeek: number;
 }): Promise<DayPreferenceActionResult> {
-  await requireUser();
+  await requireCoach();
 
   const idCheck = UUID.safeParse(input.periodizationId);
   if (!idCheck.success) return { ok: false, error: mensajeDeFormulario(idCheck.error) };
@@ -97,7 +97,7 @@ export async function deleteDayPreference(input: {
   slotKind: SlotKind;
   dayOfWeek?: number;
 }): Promise<DayPreferenceActionResult> {
-  await requireUser();
+  await requireCoach();
 
   const idCheck = UUID.safeParse(input.periodizationId);
   if (!idCheck.success) return { ok: false, error: mensajeDeFormulario(idCheck.error) };

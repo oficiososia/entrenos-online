@@ -10,7 +10,7 @@
 
 import { revalidatePath } from "next/cache";
 
-import { getCurrentUser } from "@/lib/auth";
+import { getCurrentCoach } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import {
   depsDelServidor,
@@ -33,7 +33,7 @@ export async function traerAlMomentoAction(
   athleteIds: string[],
   opciones: { aMano?: boolean; emparejar?: boolean } = {},
 ): Promise<TraidaAlMomento> {
-  const user = await getCurrentUser();
+  const user = await getCurrentCoach();
   if (!user) return { nuevas: 0, mensaje: "No autenticado.", ok: false };
   const ids = (Array.isArray(athleteIds) ? athleteIds : []).filter((id) => typeof id === "string" && UUID.test(id));
   if (ids.length === 0) return { nuevas: 0, mensaje: "", ok: true };

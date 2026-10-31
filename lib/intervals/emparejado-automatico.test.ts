@@ -59,22 +59,35 @@ const alex: AtletaParaEmparejar = { athleteId: "a-alex", firstName: "Alejandro",
 const nadie: AtletaParaEmparejar = { athleteId: "a-nadie", firstName: "Nadie", lastName: "Conocido", email: "n@example.com" };
 
 describe("emparejarPendientes", () => {
-  it("empareja por correo y por nombre, y guarda sus plataformas en el mismo paso", async () => {
+  it("empareja por correo y guarda sus plataformas en el mismo paso; por nombre solo propone", async () => {
     const { p, enlazados, plataformas } = puerto([ana, alex, nadie]);
     const { fetchImpl } = api();
     const r = await emparejarPendientes({ puerto: p, apiKey: "k", fetchImpl });
     expect(r.ok).toBe(true);
-    expect(enlazados).toEqual([["a-ana", "i200"], ["a-alex", "i300"]]);
-    expect(plataformas).toEqual(["a-ana", "a-alex"]);
+    expect(enlazados).toEqual([["a-ana", "i200"]]);
+    expect(plataformas).toEqual(["a-ana"]);
     if (!r.ok) return;
     expect(r.atletas.find((a) => a.athleteId === "a-nadie")?.desenlace).toBe("sin-emparejar");
+    // El nombre lo escribe el atleta: con la clave global no se enlaza solo (auditoría 31-oct, A1).
+    expect(r.atletas.find((a) => a.athleteId === "a-alex")).toEqual({
+      athleteId: "a-alex",
+      desenlace: "sin-emparejar",
+      resultado: { estado: "ambiguo", candidatos: [expect.objectContaining({ id: "i300" })] },
+    });
   });
 
   it("solo a UNO (el «Ya lo he hecho»): no escribe a nadie más", async () => {
     const { p, enlazados } = puerto([ana, alex]);
+    const r = await emparejarPendientes({ puerto: p, apiKey: "k", soloAtleta: "a-ana", fetchImpl: api().fetchImpl });
+    expect(enlazados).toEqual([["a-ana", "i200"]]);
+    expect(respuestaAlAtleta(r, "a-ana")).toMatchObject({ resultado: "emparejado" });
+  });
+
+  it("si solo casa por nombre, no escribe: lo confirma su entrenador", async () => {
+    const { p, enlazados } = puerto([ana, alex]);
     const r = await emparejarPendientes({ puerto: p, apiKey: "k", soloAtleta: "a-alex", fetchImpl: api().fetchImpl });
-    expect(enlazados).toEqual([["a-alex", "i300"]]);
-    expect(respuestaAlAtleta(r, "a-alex")).toEqual({ resultado: "emparejado", reloj: "recibe" });
+    expect(enlazados).toEqual([]);
+    expect(respuestaAlAtleta(r, "a-alex")).toEqual({ resultado: "ambiguo" });
   });
 
   it("si ya tiene id no gasta cuota: ya-emparejado", async () => {

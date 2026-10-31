@@ -10,6 +10,8 @@
 
 import { z } from "zod";
 
+import { requireCoach } from "@/lib/auth";
+
 import {
   createLibraryThread,
   loadLibraryThread,
@@ -33,6 +35,7 @@ const idSchema = z.object({ id: z.string().uuid() });
 export async function listLibraryThreadsAction(): Promise<
   ActionResult<{ threads: LibraryThreadSummary[] }>
 > {
+  await requireCoach();
   try {
     const threads = await listLibraryThreads();
     return { ok: true, threads };
@@ -49,6 +52,7 @@ export async function listLibraryThreadsAction(): Promise<
 export async function createLibraryThreadAction(): Promise<
   ActionResult<{ conversationId: string; threads: LibraryThreadSummary[] }>
 > {
+  await requireCoach();
   try {
     const conversationId = await createLibraryThread();
     const threads = await listLibraryThreads();
@@ -66,6 +70,7 @@ export async function createLibraryThreadAction(): Promise<
 export async function loadLibraryThreadAction(
   id: string,
 ): Promise<ActionResult<{ conversation: LibraryConversation }>> {
+  await requireCoach();
   const parsed = idSchema.safeParse({ id });
   if (!parsed.success) {
     return { ok: false, error: "ID no válido." };

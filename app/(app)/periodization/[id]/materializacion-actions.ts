@@ -27,7 +27,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
-import { requireUser } from "@/lib/auth";
+import { requireCoach } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import {
   detectarSemanasDelHorizonte,
@@ -53,7 +53,7 @@ export async function semanasDelHorizontePorRellenar(
   periodizationId: string,
 ): Promise<SemanasDelHorizonte> {
   try {
-    await requireUser();
+    await requireCoach();
     const idCheck = UUID.safeParse(periodizationId);
     if (!idCheck.success) return NADA;
     const supabase = await createClient();
@@ -74,7 +74,7 @@ export async function rellenarSemanasDelHorizonte(
   periodizationId: string,
   semanaIds: readonly string[],
 ): Promise<RellenarHorizonteResult> {
-  const { id: coachId } = await requireUser();
+  const { id: coachId } = await requireCoach();
   const idCheck = UUID.safeParse(periodizationId);
   if (!idCheck.success) return { ok: false, error: "Plan no válido." };
   const ids = z.array(UUID).min(1).max(12).safeParse([...semanaIds]);

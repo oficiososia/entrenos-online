@@ -17,7 +17,11 @@ vi.mock("ai", async (importOriginal) => ({
   ...(await importOriginal<typeof import("ai")>()),
   generateObject: (...args: unknown[]) => generateObjectMock(...args),
 }));
-vi.mock("@/lib/auth", () => ({ requireUser: async () => ({ id: COACH }) }));
+vi.mock("@/lib/auth", () => ({ requireCoach: async () => ({ id: COACH }),
+  requireCoachPage: async () => ({ id: COACH }),
+  getCurrentCoach: async () => ({ id: COACH }),
+  coachDeLaRuta: async () => ({ user: { id: COACH }, respuesta: null }),
+  requireUser: async () => ({ id: COACH }) }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: async () => bdRef.actual!.cliente() }));
 vi.mock("@/lib/ai/usage-recorder", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/ai/usage-recorder")>()),

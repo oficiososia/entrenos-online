@@ -1,6 +1,6 @@
 import * as React from "react";
 
-import { getCurrentProfile, requireUser } from "@/lib/auth";
+import { getCurrentProfile, requireCoachPage } from "@/lib/auth";
 import {
   Tabs,
   TabsContent,
@@ -43,7 +43,7 @@ interface SettingsPageProps {
 }
 
 export default async function SettingsPage({ searchParams }: SettingsPageProps) {
-  const user = await requireUser();
+  const user = await requireCoachPage();
   const [profile, funcionesEnReserva] = await Promise.all([
     getCurrentProfile(),
     leerFuncionesEnReserva(),

@@ -1,3 +1,4 @@
+import { requireCoachPage } from "@/lib/auth";
 import { MessagesInbox } from "@/components/messages/messages-inbox";
 import { InboxSummaryErrorBanner } from "@/components/messages/inbox-summary-error-banner";
 import { totalInboxUnread } from "@/lib/messages/types";
@@ -17,6 +18,7 @@ import { fetchInbox } from "./fetch-inbox";
  * que es donde vive el tiempo real.
  */
 export default async function MensajesPage() {
+  await requireCoachPage();
   const { entries, summaryReadError } = await fetchInbox();
   const unread = totalInboxUnread(entries);
 

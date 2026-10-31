@@ -42,7 +42,10 @@ vi.mock("next/navigation", () => ({
     throw new NoEncontrado();
   },
 }));
-vi.mock("@/lib/auth", () => ({ requireUser: vi.fn(async () => ({ id: "u1" })) }));
+vi.mock("@/lib/auth", () => ({ requireCoach: vi.fn(async () => ({ id: "u1" })),
+  requireCoachPage: vi.fn(async () => ({ id: "u1" })),
+  getCurrentCoach: vi.fn(async () => ({ id: "u1" })),
+  requireUser: vi.fn(async () => ({ id: "u1" })) }));
 vi.mock("@/lib/supabase/server", () => ({
   createClient: vi.fn(async () => ({
     from: () => ({ select: () => ({ eq: () => ({ maybeSingle: () => plan() }) }) }),

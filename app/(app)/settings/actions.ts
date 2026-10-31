@@ -14,7 +14,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
 import { createClient } from "@/lib/supabase/server";
-import { getCurrentUser } from "@/lib/auth";
+import { getCurrentCoach, requireCoach } from "@/lib/auth";
 import { profileUpdateSchema, firstZodMessage } from "@/lib/schemas";
 import {
   esClaveFuncionEnReserva,
@@ -41,7 +41,7 @@ export async function updateProfile(
     return { ok: false, error: firstZodMessage(parsed.error) };
   }
 
-  const user = await getCurrentUser();
+  const user = await getCurrentCoach();
   if (!user) {
     return { ok: false, error: "Sesión expirada. Vuelve a iniciar sesión." };
   }
@@ -86,7 +86,7 @@ export async function updateVoiceProvider(
     return { ok: false, error: "Valor no válido." };
   }
 
-  const user = await getCurrentUser();
+  const user = await getCurrentCoach();
   if (!user) {
     return { ok: false, error: "Sesión expirada. Vuelve a iniciar sesión." };
   }
@@ -119,6 +119,7 @@ export async function updateFuncionEnReserva(
   clave: ClaveFuncionEnReserva,
   visible: boolean,
 ): Promise<ActionResult<{ visibles: ClaveFuncionEnReserva[] }>> {
+  await requireCoach();
   if (!esClaveFuncionEnReserva(clave) || typeof visible !== "boolean") {
     return { ok: false, error: "Valor no válido." };
   }

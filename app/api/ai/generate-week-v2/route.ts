@@ -20,7 +20,7 @@ import { z } from "zod";
 import { generateObjectGuarded } from "@/lib/ai/generate-object-guarded";
 
 import { modelFor } from "@/lib/ai/model-config";
-import { requireUser } from "@/lib/auth";
+import { coachDeLaRuta } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import {
   fetchMethodologyAiContextByPeriodizationId,
@@ -162,7 +162,10 @@ const AI_RATE_WINDOW_MS = 60_000;
 
 export async function POST(req: Request) {
   const startedAt = Date.now();
-  const user = await requireUser();
+  // Solo entrenadores (auditoría oct-2026, A3): 403 a una cuenta de atleta.
+  const puerta = await coachDeLaRuta({ sinSesion: "login" });
+  if (puerta.respuesta) return puerta.respuesta;
+  const user = puerta.user;
 
   const rl = checkRateLimit(
     `${user.id}:generate-week-v2`,
@@ -723,7 +726,7 @@ REGLAS CRÍTICAS — NUNCA violar:
         // Ahora el slot que falla NO produce propuesta y se cuenta aparte,
         // para poder decirlo en pantalla.
         const descrito = registrarError("ai.generate_week_v2.slot", err, {
-          // `user` (el de `requireUser()` al entrar), no `authUser`: ése se
+          // `user` (el de `coachDeLaRuta()` al entrar), no `authUser`: ése se
           // declara más abajo, al ir a insertar.
           userId: user.id,
           contexto: {

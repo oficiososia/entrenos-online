@@ -5,7 +5,7 @@
  */
 import "server-only";
 
-import { requireUser } from "@/lib/auth";
+import { requireCoach } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import type { ChatStoredMessage } from "@/components/chat/types";
 import type { Json } from "@/lib/database.types";
@@ -70,7 +70,7 @@ const MESSAGE_COLUMNS =
  * mezclar con los hilos de chat general ni de planificación.
  */
 export async function listLibraryThreads(): Promise<LibraryThreadSummary[]> {
-  const user = await requireUser();
+  const user = await requireCoach();
   const supabase = await createClient();
 
   const { data } = await supabase
@@ -85,7 +85,7 @@ export async function listLibraryThreads(): Promise<LibraryThreadSummary[]> {
 
 /** Crea un nuevo hilo de biblioteca vacío y devuelve su id. */
 export async function createLibraryThread(): Promise<string> {
-  const user = await requireUser();
+  const user = await requireCoach();
   const supabase = await createClient();
 
   const { data, error } = await supabase
@@ -114,7 +114,7 @@ export async function createLibraryThread(): Promise<string> {
 export async function loadLibraryThread(
   conversationId: string,
 ): Promise<LibraryConversation | null> {
-  const user = await requireUser();
+  const user = await requireCoach();
   const supabase = await createClient();
 
   const { data: conv } = await supabase

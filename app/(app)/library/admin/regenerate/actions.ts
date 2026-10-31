@@ -21,7 +21,7 @@
 import { revalidatePath } from "next/cache"
 import { z } from "zod"
 
-import { requireUser } from "@/lib/auth"
+import { requireCoach } from "@/lib/auth"
 import { createClient } from "@/lib/supabase/server"
 
 /* -------------------------------------------------------------------------- */
@@ -107,7 +107,7 @@ export async function acceptStructure(input: {
   block_id: number
   structure: unknown
 }): Promise<SimpleResult> {
-  await requireUser()
+  await requireCoach()
 
   const parsed = acceptInputSchema.safeParse(input)
   if (!parsed.success) {
@@ -169,7 +169,7 @@ export async function acceptStructure(input: {
 export async function rejectProposal(input: {
   block_id: number
 }): Promise<SimpleResult> {
-  await requireUser()
+  await requireCoach()
   const parsed = rejectInputSchema.safeParse(input)
   if (!parsed.success) {
     return { ok: false, error: "block_id inválido." }

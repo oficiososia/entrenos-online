@@ -24,7 +24,7 @@
 import { revalidatePath, updateTag } from "next/cache";
 import { z } from "zod";
 
-import { requireUser } from "@/lib/auth";
+import { requireCoach } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import type { ProgressionRules } from "@/lib/library/block-resolver";
 import { generateAllVariations } from "@/lib/library/variation-cache";
@@ -102,7 +102,7 @@ async function loadOwnedBlock(
   blockId: number,
   opciones: { permitirCanonico?: boolean } = {},
 ) {
-  const user = await requireUser();
+  const user = await requireCoach();
   const supabase = await createClient();
 
   const { data, error } = await supabase
@@ -156,6 +156,7 @@ export async function acceptProgressionRules(input: {
   blockId: number;
   rules?: ProgressionRules | null;
 }): Promise<AcceptResult> {
+  await requireCoach();
   const parsed = acceptInputSchema.safeParse(input);
   if (!parsed.success) {
     return { ok: false, error: "Datos inválidos." };
@@ -230,6 +231,7 @@ export async function acceptProgressionRules(input: {
 export async function rejectProgressionRules(input: {
   blockId: number;
 }): Promise<SimpleResult> {
+  await requireCoach();
   const parsed = simpleInputSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "Datos inválidos." };
   const { blockId } = parsed.data;
@@ -356,6 +358,7 @@ export async function updateBlockWarmupCooldown(input: {
   default_cooldown_session_id?: string | null;
   is_whole_workout?: boolean;
 }): Promise<SimpleResult> {
+  await requireCoach();
   const parsed = updateWarmupCooldownSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "Datos inválidos." };
   const { blockId } = parsed.data;

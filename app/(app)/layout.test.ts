@@ -1,25 +1,21 @@
 /**
- * Tests para el layout de la app del coach (layout.tsx) — aviso de rol
- * (review 3 §2.3).
+ * Tests para el layout de la app del coach (layout.tsx) — la puerta de rol
+ * (auditoría oct-2026, A3; antes era un banner, review 3 §2.3).
  *
  * El layout es un Server Component async — no se renderiza con Testing
  * Library (mismo criterio que perfil/page.test.ts): se invoca la función y se
- * inspecciona el árbol React devuelto.
+ * inspecciona el árbol React devuelto. `@/lib/auth` es el REAL; solo se
+ * finge Supabase (sesión y fila de `profiles`).
  *
- * Contrato del banner "cuenta de atleta" (BANNER, no redirect — /perfil
- * cuelga de este mismo layout y un redirect crearía un loop):
- *  - profile.role === "athlete" (explícito) → banner.
- *  - profile null + vínculo athletes.user_id (el caso REAL: handle_new_user
- *    no crea fila en profiles para atletas) → banner, vía fetchCurrentAthlete.
- *  - profile de coach/admin → sin banner y SIN consultar athletes.
- *  - profile null sin vínculo (cuenta rara/antigua) → sin banner.
+ * Contrato:
+ *  - sin sesión → redirect("/login").
+ *  - perfil coach/admin/prueba → pinta la app.
+ *  - sin perfil (el caso REAL del atleta: handle_new_user no crea fila en
+ *    profiles) o con un rol que no es de entrenador → redirect("/sin-acceso"),
+ *    que vive fuera de (app) y de (auth): sin bucle.
  */
 
 import { describe, it, expect, vi, beforeEach } from "vitest"
-
-/* -------------------------------------------------------------------------- */
-/* Mocks                                                                       */
-/* -------------------------------------------------------------------------- */
 
 const redirectMock = vi.fn((path: string) => {
   // Emula el control de flujo real de next/navigation: redirect() lanza.
@@ -42,22 +38,19 @@ vi.mock("next/dynamic", () => ({
   },
 }))
 
-const getUserMock = vi.fn()
+const sb = vi.hoisted(() => ({
+  user: null as { id: string; email: string } | null,
+  perfil: null as Record<string, unknown> | null,
+}))
 vi.mock("@/lib/supabase/server", () => ({
-  createClient: async () => ({ auth: { getUser: getUserMock } }),
-}))
-
-const getCurrentProfileMock = vi.fn()
-// `getCurrentUser` (memoizado por request) hace la llamada a Supabase Auth: aquí
-// la emula sobre el mismo `getUserMock`.
-vi.mock("@/lib/auth", () => ({
-  getCurrentProfile: () => getCurrentProfileMock(),
-  getCurrentUser: async () => (await getUserMock()).data.user,
-}))
-
-const fetchCurrentAthleteMock = vi.fn()
-vi.mock("@/lib/athletes/current-athlete", () => ({
-  fetchCurrentAthlete: () => fetchCurrentAthleteMock(),
+  createClient: async () => ({
+    auth: { getUser: async () => ({ data: { user: sb.user } }) },
+    from: () => ({
+      select: () => ({
+        eq: () => ({ maybeSingle: async () => ({ data: sb.perfil, error: null }) }),
+      }),
+    }),
+  }),
 }))
 
 // Componentes cliente (arrastran base-ui, providers, etc.): stubs
@@ -66,24 +59,23 @@ vi.mock("@/components/layout/app-shell", () => ({
   AppShell: (props: Record<string, unknown>) => ({ type: "AppShell", props }),
 }))
 
-/* -------------------------------------------------------------------------- */
-/* Imports under test                                                          */
-/* -------------------------------------------------------------------------- */
-
 import AppLayout from "./layout"
 
-const USER = { id: "user-1", email: "atleta.demo@entrenos.test" }
+const USER = { id: "user-1", email: "miguel@entrenos.test" }
+const perfil = (role: string | null) => ({
+  id: "user-1",
+  display_name: "Miguel",
+  role,
+  voice_provider: "openai",
+  created_at: "2026-01-01",
+})
 
 beforeEach(() => {
   vi.clearAllMocks()
-  getUserMock.mockResolvedValue({ data: { user: USER } })
+  sb.user = USER
+  sb.perfil = perfil("coach")
 })
 
-/* -------------------------------------------------------------------------- */
-/* Helpers                                                                     */
-/* -------------------------------------------------------------------------- */
-
-/** Texto plano de un árbol React-like (mismo helper que perfil/page.test.ts). */
 function collectText(node: unknown): string {
   if (node == null || typeof node === "boolean") return ""
   if (typeof node === "string" || typeof node === "number") return String(node)
@@ -95,78 +87,28 @@ function collectText(node: unknown): string {
   return ""
 }
 
-/** true si algún nodo del árbol lleva props.href === href (el Link del banner). */
-function hasHref(node: unknown, href: string): boolean {
-  if (node == null || typeof node !== "object") return false
-  if (Array.isArray(node)) return node.some((n) => hasHref(n, href))
-  const obj = node as { props?: { href?: unknown; children?: unknown } }
-  if (obj.props?.href === href) return true
-  return hasHref(obj.props?.children, href)
-}
+const renderLayout = () => AppLayout({ children: "CONTENIDO" })
 
-const BANNER_TEXT = "cuenta de atleta"
-
-async function renderLayout() {
-  return await AppLayout({ children: "CONTENIDO" })
-}
-
-/* -------------------------------------------------------------------------- */
-/* Tests                                                                       */
-/* -------------------------------------------------------------------------- */
-
-describe("AppLayout — aviso de cuenta de atleta", () => {
-  it("perfil de coach: sin banner y sin consultar athletes", async () => {
-    getCurrentProfileMock.mockResolvedValue({
-      id: "user-1",
-      display_name: "Miguel",
-      role: "coach",
-      voice_provider: "openai",
-      created_at: "2026-01-01",
-    })
-
+describe("AppLayout — solo cuentas de entrenador", () => {
+  it.each(["coach", "admin", "prueba"])("perfil %s: pinta la app", async (role) => {
+    sb.perfil = perfil(role)
     const tree = await renderLayout()
-
-    expect(collectText(tree)).not.toContain(BANNER_TEXT)
-    // Cortocircuito: con perfil presente no hace falta la query de athletes.
-    expect(fetchCurrentAthleteMock).not.toHaveBeenCalled()
-  })
-
-  it("sin perfil pero con vínculo athletes.user_id (caso real del atleta): banner con enlace a /perfil", async () => {
-    getCurrentProfileMock.mockResolvedValue(null)
-    fetchCurrentAthleteMock.mockResolvedValue({ id: "athlete-1" })
-
-    const tree = await renderLayout()
-    const text = collectText(tree)
-
-    expect(text).toContain(BANNER_TEXT)
-    expect(text).toContain("Ir a mi perfil")
-    expect(hasHref(tree, "/perfil")).toBe(true)
-    // El contenido de la app sigue renderizándose debajo (banner, no redirect).
-    expect(text).toContain("CONTENIDO")
+    expect(collectText(tree)).toContain("CONTENIDO")
     expect(redirectMock).not.toHaveBeenCalled()
   })
 
-  it("rol explícito de atleta en el perfil (por si algún entorno lo siembra): banner", async () => {
-    getCurrentProfileMock.mockResolvedValue({
-      id: "user-1",
-      display_name: "Atleta",
-      role: "athlete",
-      voice_provider: "openai",
-      created_at: "2026-01-01",
-    })
-
-    const tree = await renderLayout()
-
-    expect(collectText(tree)).toContain(BANNER_TEXT)
-    expect(fetchCurrentAthleteMock).not.toHaveBeenCalled()
+  it("sin sesión: a /login", async () => {
+    sb.user = null
+    await expect(renderLayout()).rejects.toThrow("REDIRECT:/login")
   })
 
-  it("sin perfil y sin vínculo de atleta (cuenta rara/antigua): sin banner", async () => {
-    getCurrentProfileMock.mockResolvedValue(null)
-    fetchCurrentAthleteMock.mockResolvedValue(null)
+  it("sin perfil (cuenta de atleta): a /sin-acceso, sin pintar nada de la app", async () => {
+    sb.perfil = null
+    await expect(renderLayout()).rejects.toThrow("REDIRECT:/sin-acceso")
+  })
 
-    const tree = await renderLayout()
-
-    expect(collectText(tree)).not.toContain(BANNER_TEXT)
+  it("rol que no es de entrenador: a /sin-acceso", async () => {
+    sb.perfil = perfil("athlete")
+    await expect(renderLayout()).rejects.toThrow("REDIRECT:/sin-acceso")
   })
 })

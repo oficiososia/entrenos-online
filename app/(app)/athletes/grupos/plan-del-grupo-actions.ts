@@ -16,7 +16,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
-import { requireUser } from "@/lib/auth";
+import { requireCoach } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { decisionesPorLesionSchema, type DecisionPorLesion } from "@/lib/athletes/lesiones/por-lesion";
 import type { DecisionDeConflicto } from "@/lib/grupos/aplicar-plan";
@@ -88,7 +88,7 @@ export async function crearPlanDelGrupoAction(
   grupoId: string,
   input: { borrador: unknown; nombre?: string | null },
 ): Promise<Resultado<{ planId: string; semanas: number; aviso: string | null }>> {
-  await requireUser();
+  await requireCoach();
   const g = UUID.safeParse(grupoId);
   if (!g.success) return { ok: false, error: "Grupo no válido." };
   const b = parsearBorrador(input?.borrador);
@@ -103,7 +103,7 @@ export async function crearPlanDelGrupoAction(
 
 /** Lo que cambiaría en los bloques de un plan del grupo, sin escribir nada. */
 export async function vistaPreviaDeBloquesAction(planId: string, borrador: unknown): Promise<Resultado<VistaPreviaDeBloques>> {
-  await requireUser();
+  await requireCoach();
   const p = UUID.safeParse(planId);
   if (!p.success) return { ok: false, error: "Plan no válido." };
   const b = parsearBorrador(borrador);
@@ -118,7 +118,7 @@ export async function guardarBloquesAction(
   planId: string,
   borrador: unknown,
 ): Promise<Resultado<BloquesGuardados>> {
-  await requireUser();
+  await requireCoach();
   const g = UUID.safeParse(grupoId);
   const p = UUID.safeParse(planId);
   if (!g.success || !p.success) return { ok: false, error: "Petición no válida." };
@@ -132,7 +132,7 @@ export async function guardarBloquesAction(
 
 /** Cuántos huecos se irían al deshacer la creación (para el aviso). */
 export async function antesDeDeshacerCreacionAction(planId: string): Promise<Resultado<{ huecos: number; nombre: string }>> {
-  await requireUser();
+  await requireCoach();
   const p = UUID.safeParse(planId);
   if (!p.success) return { ok: false, error: "Plan no válido." };
   const supabase = await createClient();
@@ -141,7 +141,7 @@ export async function antesDeDeshacerCreacionAction(planId: string): Promise<Res
 
 /** Deshace la creación: borra el plan del grupo recién creado (si no ha llegado a nadie). */
 export async function deshacerCreacionAction(grupoId: string, planId: string): Promise<Resultado<{ nombre: string }>> {
-  await requireUser();
+  await requireCoach();
   const g = UUID.safeParse(grupoId);
   const p = UUID.safeParse(planId);
   if (!g.success || !p.success) return { ok: false, error: "Petición no válida." };
@@ -163,7 +163,7 @@ export async function leerTrainingPeaksParaElMapaAction(
   grupoId: string,
   rango: { desde: string; hasta: string },
 ): Promise<Resultado<LoLeidoParaElMapa>> {
-  await requireUser();
+  await requireCoach();
   const g = UUID.safeParse(grupoId);
   const d = FECHA.safeParse(rango?.desde);
   const h = FECHA.safeParse(rango?.hasta);
@@ -192,7 +192,7 @@ const ponerSchema = z.object({
 export async function ponerHuecoAction(
   input: z.input<typeof ponerSchema>,
 ): Promise<Resultado<{ id: string; aviso?: string | null }>> {
-  await requireUser();
+  await requireCoach();
   const p = ponerSchema.safeParse(input);
   if (!p.success) return { ok: false, error: p.error.issues[0]?.message ?? "Hueco no válido." };
   const supabase = await createClient();
@@ -252,7 +252,7 @@ export async function nivelesDelHuecoAction(
   workoutId: number | null,
   hueco: { fecha?: string | null; titulo?: string | null; disciplina?: string | null } = {},
 ): Promise<Resultado<DatosDeNiveles>> {
-  await requireUser();
+  await requireCoach();
   const g = UUID.safeParse(grupoId);
   const w = z.number().int().positive().nullable().safeParse(workoutId);
   const f = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().safeParse(hueco.fecha ?? null);
@@ -268,7 +268,7 @@ export async function cambiarHuecoAction(
   slotId: string,
   cambios: z.input<typeof cambiarSchema>,
 ): Promise<Resultado> {
-  await requireUser();
+  await requireCoach();
   const s = UUID.safeParse(slotId);
   const c = cambiarSchema.safeParse(cambios);
   if (!s.success || !c.success) return { ok: false, error: "Cambio no válido." };
@@ -279,7 +279,7 @@ export async function cambiarHuecoAction(
 }
 
 export async function quitarHuecoAction(grupoId: string, slotId: string, devolver = false): Promise<Resultado> {
-  await requireUser();
+  await requireCoach();
   const s = UUID.safeParse(slotId);
   if (!s.success) return { ok: false, error: "Hueco no válido." };
   const supabase = await createClient();
@@ -355,7 +355,7 @@ const duplicarSchema = z.object({
 export async function previsualizarDuplicadoDeHuecosAction(
   input: z.input<typeof duplicarSchema>,
 ): Promise<Resultado<PrevisualizacionDeHuecos>> {
-  await requireUser();
+  await requireCoach();
   const p = duplicarSchema.safeParse(input);
   if (!p.success) return { ok: false, error: "Petición no válida." };
   const supabase = await createClient();
@@ -367,7 +367,7 @@ export async function duplicarHuecosAction(
   grupoId: string,
   input: z.input<typeof duplicarSchema>,
 ): Promise<Resultado<DuplicadoHecho>> {
-  await requireUser();
+  await requireCoach();
   const p = duplicarSchema.safeParse(input);
   if (!p.success) return { ok: false, error: "Petición no válida." };
   const supabase = await createClient();
@@ -387,7 +387,7 @@ export async function deshacerDuplicadoDeHuecosAction(
   grupoId: string,
   input: { planId: string; creados: string[]; quitados: Array<{ id: string; actualizado: string | null }> },
 ): Promise<Resultado<{ quitadas: number; devueltos: number }>> {
-  await requireUser();
+  await requireCoach();
   const p = z.object({ planId: UUID, creados: IDS, quitados: SUSTITUIDOS }).safeParse(input);
   if (!p.success) return { ok: false, error: "Petición no válida." };
   const supabase = await createClient();
@@ -402,7 +402,7 @@ export async function sugerenciasParaHuecoDelGrupoAction(input: {
   microcycleId: string;
   dia: number;
 }): Promise<Resultado<SugerenciasDelGrupo>> {
-  await requireUser();
+  await requireCoach();
   const p = z.object({ grupoId: UUID, planId: UUID, microcycleId: UUID, dia: DIA }).safeParse(input);
   if (!p.success) return { ok: false, error: "Hueco no válido." };
   const supabase = await createClient();
@@ -414,7 +414,7 @@ export async function previsualizarAplicacionAction(
   planId: string,
   opts: { decisiones?: Record<string, DecisionDeConflicto>; porLesion?: Record<string, DecisionPorLesion>; soloAtletas?: string[] } = {},
 ): Promise<Resultado<VistaPrevia>> {
-  await requireUser();
+  await requireCoach();
   const p = UUID.safeParse(planId);
   const d = DECISIONES.safeParse(opts.decisiones);
   const l = POR_LESION.safeParse(opts.porLesion);
@@ -429,7 +429,7 @@ export async function aplicarPlanDelGrupoAction(
   planId: string,
   opts: { decisiones?: Record<string, DecisionDeConflicto>; porLesion?: Record<string, DecisionPorLesion>; soloAtletas?: string[] } = {},
 ): Promise<Resultado<ResultadoAplicar>> {
-  await requireUser();
+  await requireCoach();
   const p = UUID.safeParse(planId);
   const d = DECISIONES.safeParse(opts.decisiones);
   const l = POR_LESION.safeParse(opts.porLesion);
@@ -445,7 +445,7 @@ export async function deshacerAplicacionAction(
   grupoId: string,
   applicationId: string,
 ): Promise<Resultado<{ atletas: number; errores: string[] }>> {
-  await requireUser();
+  await requireCoach();
   const a = UUID.safeParse(applicationId);
   if (!a.success) return { ok: false, error: "Aplicación no válida." };
   const supabase = await createClient();
@@ -455,7 +455,7 @@ export async function deshacerAplicacionAction(
 }
 
 export async function volverALoDelGrupoAction(athleteId: string, slotId: string): Promise<Resultado<{ hecho: string }>> {
-  await requireUser();
+  await requireCoach();
   const a = UUID.safeParse(athleteId);
   const s = UUID.safeParse(slotId);
   if (!a.success || !s.success) return { ok: false, error: "Petición no válida." };
@@ -466,7 +466,7 @@ export async function volverALoDelGrupoAction(athleteId: string, slotId: string)
 }
 
 export async function mantenerElMioAction(athleteId: string, slotId: string): Promise<Resultado> {
-  await requireUser();
+  await requireCoach();
   const a = UUID.safeParse(athleteId);
   const s = UUID.safeParse(slotId);
   if (!a.success || !s.success) return { ok: false, error: "Petición no válida." };
@@ -477,7 +477,7 @@ export async function mantenerElMioAction(athleteId: string, slotId: string): Pr
 }
 
 export async function marcarRevisadoAction(assignmentId: string): Promise<Resultado> {
-  await requireUser();
+  await requireCoach();
   const a = UUID.safeParse(assignmentId);
   if (!a.success) return { ok: false, error: "Sesión no válida." };
   const supabase = await createClient();

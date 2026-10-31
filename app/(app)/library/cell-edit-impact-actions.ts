@@ -24,7 +24,7 @@
 
 import { z } from "zod";
 
-import { requireUser } from "@/lib/auth";
+import { requireCoach } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 
 export type ImpactoResult<T> = { ok: true; data: T } | { ok: false; error: string };
@@ -73,7 +73,7 @@ export type MedirImpactoInput = z.input<typeof entradaSchema>;
 export async function medirImpactoDeEscribirCelda(
   input: MedirImpactoInput,
 ): Promise<ImpactoResult<ImpactoDeEscribirCelda>> {
-  const user = await requireUser();
+  const user = await requireCoach();
   const parsed = entradaSchema.safeParse(input);
   if (!parsed.success) {
     return { ok: false, error: parsed.error.issues[0]?.message ?? "Datos no válidos." };

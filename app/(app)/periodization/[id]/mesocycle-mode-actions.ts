@@ -24,7 +24,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import type { PostgrestError } from "@supabase/supabase-js";
 
-import { requireUser } from "@/lib/auth";
+import { requireCoach } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { mensajeDeFormulario } from "@/lib/errores";
 import { fillFotoGridCore } from "@/lib/periodization/foto-fill-core";
@@ -125,7 +125,7 @@ export interface MesocycleModeOption {
 export async function fetchMesocyclesForModePicker(
   periodizationId: string,
 ): Promise<MesocycleModeOption[]> {
-  await requireUser();
+  await requireCoach();
   const idCheck = UUID.safeParse(periodizationId);
   if (!idCheck.success) return [];
 
@@ -290,7 +290,7 @@ export async function previewMesocycleBlockMode(input: {
   mode: BlockMode | null;
   limiterDiscipline: LimiterDisciplineOption | null;
 }): Promise<MesocycleModePreviewResult | MesocycleModePreviewError> {
-  await requireUser();
+  await requireCoach();
 
   const periodizationIdCheck = UUID.safeParse(input.periodizationId);
   if (!periodizationIdCheck.success) return { ok: false, error: mensajeDeFormulario(periodizationIdCheck.error) };
@@ -344,7 +344,7 @@ export async function saveMesocycleBlockMode(input: {
    */
   objectiveText?: string | null;
 }): Promise<MesocycleModeActionResult> {
-  const { id: coachId } = await requireUser();
+  const { id: coachId } = await requireCoach();
 
   const periodizationIdCheck = UUID.safeParse(input.periodizationId);
   if (!periodizationIdCheck.success) return { ok: false, error: mensajeDeFormulario(periodizationIdCheck.error) };
@@ -564,7 +564,7 @@ const blockIntentsSchema = z.array(blockIntentSchema).refine(
 export async function fetchBlockDisciplineIntents(
   periodizationId: string,
 ): Promise<Record<string, BlockDisciplineIntent[]>> {
-  await requireUser();
+  await requireCoach();
   const idCheck = UUID.safeParse(periodizationId);
   if (!idCheck.success) return {};
 
@@ -647,7 +647,7 @@ export async function saveBlockIntents(
   periodizationId: string,
   intents: BlockIntentInput[],
 ): Promise<MesocycleModeActionResult> {
-  const { id: coachId } = await requireUser();
+  const { id: coachId } = await requireCoach();
 
   const periodizationIdCheck = UUID.safeParse(periodizationId);
   if (!periodizationIdCheck.success) return { ok: false, error: mensajeDeFormulario(periodizationIdCheck.error) };

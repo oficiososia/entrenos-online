@@ -46,7 +46,7 @@ import { leerObjetivosEfectivos } from "@/lib/carreras/leer-carreras";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
-import { requireUser } from "@/lib/auth";
+import { requireCoach } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import {
   planToTemplate,
@@ -262,7 +262,7 @@ async function persistTemplate(
  * vacío elegante.
  */
 export async function listMyPlanTemplates(): Promise<PlanTemplateListItem[] | null> {
-  await requireUser();
+  await requireCoach();
   const supabase = await createClient();
 
   const { data: tplRows, error: tplErr } = await supabase
@@ -372,7 +372,7 @@ export async function listMyPlanTemplates(): Promise<PlanTemplateListItem[] | nu
  * `false` → el botón "Guardar como plantilla" no se pinta.
  */
 export async function planTemplatesFeatureAvailable(): Promise<boolean> {
-  await requireUser();
+  await requireCoach();
   const supabase = await createClient();
   const { error } = await supabase.from("plan_templates").select("id").limit(1);
   if (!error) return true;
@@ -403,7 +403,7 @@ export async function savePlanAsTemplate(
   const idCheck = UUID.safeParse(periodizationId);
   if (!idCheck.success) return { ok: false, error: "Periodización no válida." };
 
-  const { id: coachId } = await requireUser();
+  const { id: coachId } = await requireCoach();
   const supabase = await createClient();
 
   /**
@@ -597,7 +597,7 @@ export async function applyTemplateToAthlete(
   const anchorCheck = anchorSchema.safeParse(input.anchor);
   if (!anchorCheck.success) return { ok: false, error: firstZodMessage(anchorCheck.error, "Datos no válidos.") };
 
-  const { id: coachId } = await requireUser();
+  const { id: coachId } = await requireCoach();
   const supabase = await createClient();
 
   /** Lo que la plantilla declaraba y el plan nuevo NO recibió. Ver el clon. */
@@ -883,7 +883,7 @@ export async function deleteTemplate(
   const idCheck = planTemplateIdSchema.safeParse(templateId);
   if (!idCheck.success) return { ok: false, error: "Plantilla no válida." };
 
-  await requireUser();
+  await requireCoach();
   const supabase = await createClient();
 
   // `.select("id")` para distinguir "borrada" de "no existía / no es tuya"

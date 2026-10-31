@@ -20,7 +20,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
-import { requireUser } from "@/lib/auth";
+import { requireCoach } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import {
   SCAFFOLD_ZONE_CODES,
@@ -104,7 +104,7 @@ export async function readTrainingPeaksPaste(input: {
   text: string;
   discipline_code?: DisciplineCode;
 }): Promise<ActionResult<TPImportResult>> {
-  await requireUser();
+  await requireCoach();
   const text = String(input.text ?? "");
   if (text.length > 200_000) return { ok: false, error: "El pegado es demasiado grande (máx. 200 KB)." };
   return { ok: true, data: parseTrainingPeaksPaste(text, { discipline: input.discipline_code }) };
@@ -117,7 +117,7 @@ export async function readTrainingPeaksPaste(input: {
 export async function previewImportedGrid(
   input: z.input<typeof previewSchema>,
 ): Promise<ActionResult<ImportPreviewData>> {
-  const user = await requireUser();
+  const user = await requireCoach();
   const parsed = previewSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Datos inválidos" };
   const { discipline_code, zone_code, objective_code, anchors } = parsed.data;
@@ -193,7 +193,7 @@ export interface SaveApprovedResult {
 export async function saveApprovedCells(
   input: z.input<typeof saveSchema>,
 ): Promise<ActionResult<SaveApprovedResult>> {
-  const user = await requireUser();
+  const user = await requireCoach();
   const parsed = saveSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Datos inválidos" };
   const { discipline_code, zone_code, objective_code, cells } = parsed.data;
@@ -290,7 +290,7 @@ export interface PasadaEnSecoData {
 export async function pasadaEnSecoPorTitulo(
   input: z.input<typeof secoSchema>,
 ): Promise<ActionResult<PasadaEnSecoData>> {
-  await requireUser();
+  await requireCoach();
   const parsed = secoSchema.safeParse(input);
   if (!parsed.success)
     return { ok: false, error: parsed.error.issues[0]?.message ?? "No se ha podido leer lo pegado." };
@@ -487,7 +487,7 @@ export interface ImportacionHecha {
 export async function importarPorTitulo(
   input: z.input<typeof escribirSchema>,
 ): Promise<ActionResult<ImportacionHecha>> {
-  const user = await requireUser();
+  const user = await requireCoach();
   const parsed = escribirSchema.safeParse(input);
   if (!parsed.success)
     return { ok: false, error: parsed.error.issues[0]?.message ?? "Datos inválidos." };

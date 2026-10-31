@@ -9,7 +9,7 @@
 
 import { NextResponse } from "next/server";
 
-import { getCurrentUser } from "@/lib/auth";
+import { coachDeLaRuta } from "@/lib/auth";
 import { fetchSuggestedWorkouts } from "@/lib/periodization/queries";
 import { nivelesDeLaUrl } from "@/lib/periodization/url-del-catalogo";
 
@@ -38,10 +38,9 @@ import { nivelesDeLaUrl } from "@/lib/periodization/url-del-catalogo";
  * that was delaying First Contentful Paint on /periodization/[id].
  */
 export async function GET(request: Request): Promise<Response> {
-  const user = await getCurrentUser();
-  if (!user) {
-    return NextResponse.json({ error: "No autenticado." }, { status: 401 });
-  }
+  // Solo entrenadores (auditoría oct-2026, A3): 401 sin sesión, 403 a un atleta.
+  const puerta = await coachDeLaRuta();
+  if (puerta.respuesta) return puerta.respuesta;
 
   const url = new URL(request.url);
   const discipline = url.searchParams.get("discipline") ?? "all";

@@ -65,7 +65,8 @@ export const CAMPOS_A_COMPLETAR = [
   "includes_gym",
   "menstrual_cycle_tracking",
   "pool_length_m",
-  "intervals_icu_athlete_id",
+  // Sin `intervals_icu_athlete_id`: el id que teclea el atleta no se copia a la
+  // ficha (ver `de-alta-a-atleta.ts`).
 ] as const;
 export type CampoACompletar = (typeof CAMPOS_A_COMPLETAR)[number];
 
@@ -81,7 +82,6 @@ const ETIQUETA: Record<CampoACompletar, string> = {
   includes_gym: "Gimnasio",
   menstrual_cycle_tracking: "Seguir el ciclo",
   pool_length_m: "Piscina",
-  intervals_icu_athlete_id: "intervals.icu",
 };
 
 export type CasoDeCompletar = "rellenar" | "igual" | "distinto";

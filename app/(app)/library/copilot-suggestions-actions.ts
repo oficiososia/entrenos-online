@@ -10,7 +10,7 @@
 
 import { cookies } from "next/headers";
 
-import { requireUser } from "@/lib/auth";
+import { requireCoach } from "@/lib/auth";
 import { getCatalogSheet } from "@/lib/library/queries";
 import type { LadderDisc } from "@/lib/library/types";
 
@@ -40,7 +40,7 @@ export async function getCatalogSuggestions(
   discipline: LadderDisc,
 ): Promise<CatalogSuggestion[]> {
   try {
-    const user = await requireUser();
+    const user = await requireCoach();
     const cookieStore = await cookies();
     const cookieList = cookieStore.getAll();
 

@@ -22,7 +22,10 @@ const MESO = "44444444-4444-4444-8444-444444444444";
 let db: PGlite;
 let sb: ClienteDePrueba;
 
-vi.mock("@/lib/auth", () => ({ requireUser: vi.fn(async () => ({ id: "coach-1" })) }));
+vi.mock("@/lib/auth", () => ({ requireCoach: vi.fn(async () => ({ id: "coach-1" })),
+  requireCoachPage: vi.fn(async () => ({ id: "coach-1" })),
+  getCurrentCoach: vi.fn(async () => ({ id: "coach-1" })),
+  requireUser: vi.fn(async () => ({ id: "coach-1" })) }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("./dial-actions", () => ({ fetchCoachDials: vi.fn(async () => ({})) }));
 vi.mock("@/lib/periodization/coach-dial-recompute", () => ({

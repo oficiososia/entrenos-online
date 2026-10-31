@@ -8,7 +8,7 @@
  * La llama components/library/library-copilot-panel.tsx.
  */
 
-import { requireUser } from "@/lib/auth";
+import { requireCoach } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import type { LibraryAboutWorkout } from "@/lib/ai/library-context";
 
@@ -65,7 +65,7 @@ export async function getWorkoutAbout(
   if (!Number.isInteger(workoutId) || workoutId <= 0) return null;
 
   try {
-    const user = await requireUser();
+    const user = await requireCoach();
     const supabase = await createClient();
 
     const { data, error } = await supabase

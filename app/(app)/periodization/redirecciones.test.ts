@@ -30,7 +30,10 @@ vi.mock("next/navigation", () => ({
     throw new NoEncontrado();
   },
 }));
-vi.mock("@/lib/auth", () => ({ requireUser: vi.fn(async () => ({ id: "u1" })) }));
+vi.mock("@/lib/auth", () => ({ requireCoach: vi.fn(async () => ({ id: "u1" })),
+  requireCoachPage: vi.fn(async () => ({ id: "u1" })),
+  getCurrentCoach: vi.fn(async () => ({ id: "u1" })),
+  requireUser: vi.fn(async () => ({ id: "u1" })) }));
 vi.mock("@/components/periodization/plan-viejo-sin-leer", () => ({ PlanViejoSinLeer: () => null }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: vi.fn(async () => ({})) }));
 const dueno = vi.fn();

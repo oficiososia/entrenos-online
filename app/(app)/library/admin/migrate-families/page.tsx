@@ -1,6 +1,6 @@
 import * as React from "react"
 
-import { requireUser } from "@/lib/auth"
+import { requireCoachPage } from "@/lib/auth"
 import { FamilyMigrationClient } from "@/components/library/family-migration-client"
 import { fetchBlocksWithoutFamilyCount } from "@/lib/library/count-blocks-without-family"
 import { disciplineLabel } from "@/lib/format"
@@ -18,7 +18,7 @@ export const metadata = {
  * `family-migration-client.tsx` y `proposeFamilyMigration`/`confirmFamilyMigration`.
  */
 export default async function FamilyMigrationPage() {
-  await requireUser()
+  await requireCoachPage()
   const { total, byDiscipline } = await fetchBlocksWithoutFamilyCount()
   const breakdown = Object.entries(byDiscipline)
     .map(([code, n]) => `${disciplineLabel(code)} ${n}`)

@@ -30,6 +30,9 @@ const MICROCYCLE_UUID = "55555555-5555-4555-8555-555555555555";
 /* -------------------------------------------------------------------------- */
 
 vi.mock("@/lib/auth", () => ({
+  requireCoach: vi.fn(async () => ({ id: "coach-1" })),
+  requireCoachPage: vi.fn(async () => ({ id: "coach-1" })),
+  getCurrentCoach: vi.fn(async () => ({ id: "coach-1" })),
   requireUser: vi.fn(async () => ({ id: "coach-1" })),
 }));
 

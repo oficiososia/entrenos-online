@@ -13,7 +13,7 @@
 import { revalidatePath, updateTag } from "next/cache";
 import { z } from "zod";
 
-import { requireUser } from "@/lib/auth";
+import { requireCoach } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import {
   SCAFFOLD_ZONE_CODES,
@@ -82,7 +82,7 @@ export type SaveSwimBlockInput = z.input<typeof saveSwimBlockSchema>;
 export async function saveSwimBlockToCatalog(
   input: SaveSwimBlockInput,
 ): Promise<ActionResult<{ block_id: number; variation_index: number }>> {
-  const user = await requireUser();
+  const user = await requireCoach();
 
   const parsed = saveSwimBlockSchema.safeParse(input);
   if (!parsed.success) {
@@ -176,7 +176,7 @@ export type ApplySwimVariationInput = z.input<typeof applySwimVariationSchema>;
 export async function applySwimVariation(
   input: ApplySwimVariationInput,
 ): Promise<ActionResult<{ workout_id: number; block_id: number; mode: ApplyVariationMode }>> {
-  const user = await requireUser();
+  const user = await requireCoach();
 
   const parsed = applySwimVariationSchema.safeParse(input);
   if (!parsed.success) {
@@ -339,7 +339,7 @@ function defaultSwimSessionName(totalVolumeM: number | null | undefined): string
 export async function saveSwimSessionToLibrary(
   input: SaveSwimSessionInput,
 ): Promise<ActionResult<{ session_id: string; name: string }>> {
-  const user = await requireUser();
+  const user = await requireCoach();
 
   const parsed = saveSwimSessionSchema.safeParse(input);
   if (!parsed.success) {

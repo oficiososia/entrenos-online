@@ -9,7 +9,7 @@
  */
 
 import { createClient } from "@/lib/supabase/server";
-import { requireUser, getCurrentProfile } from "@/lib/auth";
+import { requireCoach, getCurrentProfile } from "@/lib/auth";
 import { isMissingColumnError } from "@/lib/athletes/test-visibility";
 import { toMethodologyPhaseCode } from "@/lib/methodologies/phase-mapping";
 import {
@@ -144,7 +144,7 @@ export interface MethodologyWithRules {
 // ─── Server action ─────────────────────────────────────────────────────────────
 
 export async function getMethodologyRulesAction(): Promise<MethodologyWithRules[]> {
-  await requireUser();
+  await requireCoach();
   const profile = await getCurrentProfile();
   if (!profile || (profile.role !== "coach" && profile.role !== "admin")) {
     throw new Error(

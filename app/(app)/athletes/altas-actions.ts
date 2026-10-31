@@ -31,7 +31,7 @@ import { z } from "zod";
 
 import { crearAtleta } from "@/lib/athletes/alta";
 import { guardarPiscinaNatacion } from "@/lib/athletes/piscina-natacion-queries";
-import { requireUser } from "@/lib/auth";
+import { requireCoach } from "@/lib/auth";
 import { MENSAJE_EMAIL_REPETIDO } from "@/lib/athletes/alta";
 import {
   ampliarInvitacion,
@@ -86,7 +86,7 @@ export async function crearInvitacionAction(
   const v = NuevaInvitacionSchema.safeParse(entrada);
   if (!v.success) return { ok: false, error: "Datos no válidos." };
   if (!altaDisponible()) return { ok: false, error: "Falta el responsable de los datos." };
-  await requireUser();
+  await requireCoach();
   const supabase = await createClient();
   const r = await crearInvitacion(supabase, v.data);
   if (!r.ok) return r;
@@ -97,7 +97,7 @@ export async function crearInvitacionAction(
 /** Revocar: el enlace deja de valer al instante (el de grupo lo puede reenviar cualquiera). */
 export async function revocarInvitacionAction(id: string): Promise<{ ok: true } | { ok: false; error: string }> {
   if (!z.string().uuid().safeParse(id).success) return { ok: false, error: "Datos no válidos." };
-  await requireUser();
+  await requireCoach();
   const r = await revocarInvitacion(await createClient(), id);
   if (r.ok) revalidatePath(RUTA, "page");
   return r;
@@ -108,7 +108,7 @@ export async function ampliarInvitacionAction(id: string, dias: number): Promise
   if (!z.string().uuid().safeParse(id).success || !z.number().int().min(1).max(90).safeParse(dias).success) {
     return { ok: false, error: "Datos no válidos." };
   }
-  await requireUser();
+  await requireCoach();
   const r = await ampliarInvitacion(await createClient(), id, dias);
   if (r.ok) revalidatePath(RUTA, "page");
   return r;
@@ -122,7 +122,7 @@ const DecisionesSchema = z.object({
 
 export type CreadoDesdeAlta =
   | { ok: true; athleteId: string; nombre: string; noGuardado: string[] }
-  | { ok: false; error: string; campo?: "email" };
+  | { ok: false; error: string; campo?: "email" | "intervals_icu_athlete_id" };
 
 export async function crearAtletaDesdeAlta(altaId: string, decisiones: unknown): Promise<CreadoDesdeAlta> {
   if (!z.string().uuid().safeParse(altaId).success) return { ok: false, error: "Datos no válidos." };
@@ -132,7 +132,7 @@ export async function crearAtletaDesdeAlta(altaId: string, decisiones: unknown):
     return campo === "email" ? { ok: false, campo: "email", error: "Correo no válido" } : { ok: false, error: "Datos no válidos." };
   }
 
-  const user = await requireUser();
+  const user = await requireCoach();
   const supabase = await createClient();
   const alta = await leerAltaPendiente(supabase, altaId);
   if (!alta.ok) return alta;
@@ -202,7 +202,7 @@ export async function completarFichaDesdeAlta(altaId: string, elecciones: unknow
   const e = eleccionesAlCompletarSchema.safeParse(elecciones ?? {});
   if (!e.success) return { ok: false, error: "Datos no válidos." };
 
-  await requireUser();
+  await requireCoach();
   const supabase = await createClient();
   const alta = await leerAltaPendiente(supabase, altaId);
   if (!alta.ok) return alta;
@@ -271,7 +271,7 @@ export async function completarFichaDesdeAlta(altaId: string, elecciones: unknow
  */
 export async function enlaceDeAccesoAction(athleteId: string): Promise<Acceso> {
   if (!z.string().uuid().safeParse(athleteId).success) return { estado: "no_disponible", motivo: "datos_no_validos" };
-  await requireUser();
+  await requireCoach();
   const supabase = await createClient();
   const { data } = await supabase.from("athletes").select("email").eq("id", athleteId).maybeSingle();
   return pedirAcceso(supabase, athleteId, data?.email ?? "", "enlace");
@@ -279,7 +279,7 @@ export async function enlaceDeAccesoAction(athleteId: string): Promise<Acceso> {
 
 export async function reabrirAltaAction(altaId: string): Promise<{ ok: true } | { ok: false; error: string }> {
   if (!z.string().uuid().safeParse(altaId).success) return { ok: false, error: "Datos no válidos." };
-  await requireUser();
+  await requireCoach();
   const supabase = await createClient();
   const r = await reabrirAlta(supabase, altaId);
   if (r.ok) revalidatePath(RUTA, "page");
@@ -288,7 +288,7 @@ export async function reabrirAltaAction(altaId: string): Promise<{ ok: true } | 
 
 export async function borrarDatosDelAltaAction(altaId: string): Promise<{ ok: true } | { ok: false; error: string }> {
   if (!z.string().uuid().safeParse(altaId).success) return { ok: false, error: "Datos no válidos." };
-  await requireUser();
+  await requireCoach();
   const supabase = await createClient();
   const r = await borrarDatosDelAlta(supabase, altaId);
   if (r.ok) revalidatePath(RUTA, "page");
@@ -297,7 +297,7 @@ export async function borrarDatosDelAltaAction(altaId: string): Promise<{ ok: tr
 
 export async function descartarAltaAction(altaId: string): Promise<{ ok: true } | { ok: false; error: string }> {
   if (!z.string().uuid().safeParse(altaId).success) return { ok: false, error: "Datos no válidos." };
-  await requireUser();
+  await requireCoach();
   const supabase = await createClient();
   const r = await cerrarAlta(supabase, altaId, { estado: "descartado" });
   if (r.ok) revalidatePath(RUTA, "page");
@@ -305,7 +305,7 @@ export async function descartarAltaAction(altaId: string): Promise<{ ok: true } 
 }
 
 export async function exportarAltasCsvAction(): Promise<{ ok: true; csv: string } | { ok: false; error: string }> {
-  await requireUser();
+  await requireCoach();
   const supabase = await createClient();
   const b = await leerBandeja(supabase);
   if (!b.ok) return { ok: false, error: b.error };

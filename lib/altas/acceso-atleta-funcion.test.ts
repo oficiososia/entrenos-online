@@ -159,12 +159,28 @@ describe("generarAcceso", () => {
   });
 
   it("idempotente: con cuenta en la que no ha entrado nunca, enlace de recuperación al correo de SU cuenta", async () => {
-    const a = admin({ usuario: { email: "cuenta@ejemplo.test", last_sign_in_at: null } });
+    // El correo de la cuenta coincide con el de la ficha salvo mayúsculas y espacios.
+    const a = admin({ usuario: { email: " Ana@Ejemplo.TEST", last_sign_in_at: null } });
     const r = await generarAcceso({ ...base, sesion: sesion({ ...FICHA_BD, user_id: "u1" }), admin: a.cliente });
     expect(r).toEqual({ estado: "enlace", tipo: "recovery", enlace: "https://atleta.test/auth/enlace?token_hash=HASH&type=recovery" });
     expect(a.getUserById).toHaveBeenCalledWith("u1");
-    expect(a.generateLink).toHaveBeenCalledWith({ type: "recovery", email: "cuenta@ejemplo.test" });
+    expect(a.generateLink).toHaveBeenCalledWith({ type: "recovery", email: " Ana@Ejemplo.TEST" });
     expect(a.correos()).toBe(0);
+  });
+
+  it("si `user_id` apunta a una cuenta con OTRO correo que el de la ficha, ningún enlace (A2: sería dar la cuenta de otro)", async () => {
+    const a = admin({ usuario: { email: "victima@ejemplo.test", last_sign_in_at: null } });
+    const registrar = vi.fn();
+    const r = await generarAcceso({ ...base, sesion: sesion({ ...FICHA_BD, user_id: "u1" }), admin: a.cliente, registrar });
+    expect(r).toEqual({ estado: "no_disponible", motivo: "cuenta_ajena" });
+    expect(a.generateLink).not.toHaveBeenCalled();
+    expect(registrar).toHaveBeenCalledWith("email_cuenta_distinto");
+    expect(JSON.stringify(registrar.mock.calls)).not.toMatch(/@/);
+    // Ni con «estado» dice nada de esa cuenta (ni «dentro» ni «sin_entrar»).
+    const dentro = admin({ usuario: { email: "victima@ejemplo.test", last_sign_in_at: "2026-10-24T09:00:00Z" } });
+    expect(
+      await generarAcceso({ ...base, accion: "estado", sesion: sesion({ ...FICHA_BD, user_id: "u1" }), admin: dentro.cliente }),
+    ).toEqual({ estado: "no_disponible", motivo: "cuenta_ajena" });
   });
 
   it("si ya entró alguna vez, ningún enlace: el entrenador no entra en una cuenta que el atleta ya usa", async () => {
@@ -200,7 +216,7 @@ describe("generarAcceso", () => {
     expect(
       await generarAcceso({ ...base, accion: "estado", sesion: sesion({ ...FICHA_BD, user_id: "u1" }), admin: a.cliente }),
     ).toEqual({ estado: "sin_entrar" });
-    const dentro = admin({ usuario: { email: "a@b.test", last_sign_in_at: "2026-10-24T09:00:00Z" } });
+    const dentro = admin({ usuario: { email: "ana@ejemplo.test", last_sign_in_at: "2026-10-24T09:00:00Z" } });
     expect(
       await generarAcceso({ ...base, accion: "estado", sesion: sesion({ ...FICHA_BD, user_id: "u1" }), admin: dentro.cliente }),
     ).toEqual({ estado: "dentro" });

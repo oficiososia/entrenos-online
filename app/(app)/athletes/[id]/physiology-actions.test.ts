@@ -21,7 +21,10 @@ const { revalidatePathMock, requireUserMock, estado } = vi.hoisted(() => ({
 }));
 
 vi.mock("next/cache", () => ({ revalidatePath: revalidatePathMock }));
-vi.mock("@/lib/auth", () => ({ requireUser: () => requireUserMock() }));
+vi.mock("@/lib/auth", () => ({ requireCoach: () => requireUserMock(),
+  requireCoachPage: () => requireUserMock(),
+  getCurrentCoach: () => requireUserMock(),
+  requireUser: () => requireUserMock() }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: vi.fn(async () => estado.bd.cliente()) }));
 vi.mock("@/lib/errores-registro", () => ({ registrarError: vi.fn() }));
 

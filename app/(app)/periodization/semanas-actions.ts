@@ -17,7 +17,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
-import { requireUser } from "@/lib/auth";
+import { requireCoach } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import {
   asegurarSemanas,
@@ -31,7 +31,7 @@ const FECHAS = z.array(z.string().regex(/^\d{4}-\d{2}-\d{2}$/)).min(1).max(12);
 
 /** Deja creadas las semanas de esas fechas en el calendario del dueño. */
 export async function asegurarSemanasAction(dueno: DuenoDelCalendario, fechas: string[]): Promise<ResultadoDeSemanas> {
-  await requireUser();
+  await requireCoach();
   const d = DUENO.safeParse(dueno);
   if (!d.success) return { ok: false, error: "Calendario no válido." };
   const f = FECHAS.safeParse(fechas);
@@ -44,7 +44,7 @@ export async function asegurarSemanasAction(dueno: DuenoDelCalendario, fechas: s
 
 /** Lo mismo, en el calendario del dueño de la semana `microcycleId`. */
 export async function asegurarSemanasDesdeLaSemanaAction(microcycleId: string, fechas: string[]): Promise<ResultadoDeSemanas> {
-  await requireUser();
+  await requireCoach();
   const m = z.string().uuid().safeParse(microcycleId);
   if (!m.success) return { ok: false, error: "Semana no válida." };
   const f = FECHAS.safeParse(fechas);

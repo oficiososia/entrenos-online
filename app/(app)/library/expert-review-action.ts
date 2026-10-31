@@ -13,7 +13,7 @@
  * `./swim-catalog-actions.ts`, mode="replace"), no una ruta nueva.
  */
 
-import { requireUser } from "@/lib/auth";
+import { requireCoach } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import type { Json } from "@/lib/database.types";
 import { isValidStructure, type WorkoutStructure } from "@/lib/workouts/structure";
@@ -37,7 +37,7 @@ export type ActionResult<T = void> =
 export async function reviewWorkoutWithExpert(
   workoutId: number,
 ): Promise<ActionResult<{ review: ExpertReviewResult; baseHash: string }>> {
-  await requireUser();
+  await requireCoach();
 
   if (!Number.isFinite(workoutId) || workoutId <= 0) {
     return { ok: false, error: "ID de entreno no válido." };

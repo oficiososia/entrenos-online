@@ -1,6 +1,6 @@
 import { notFound, permanentRedirect, redirect } from "next/navigation";
 
-import { requireUser } from "@/lib/auth";
+import { requireCoachPage } from "@/lib/auth";
 import { destinoDelPlanViejo } from "@/lib/periodization/plan-viejo";
 import { PlanViejoSinLeer } from "@/components/periodization/plan-viejo-sin-leer";
 
@@ -16,7 +16,7 @@ export default async function PlanViejoPage({
   params: Promise<{ id: string }>;
   searchParams: Promise<{ tab?: string | string[] }>;
 }) {
-  await requireUser();
+  await requireCoachPage();
   const { id } = await params;
   const { tab } = await searchParams;
   const r = await destinoDelPlanViejo(id, { subruta: "objetivos", pestana: tab });

@@ -17,7 +17,7 @@
 
 import { z } from "zod";
 
-import { requireUser } from "@/lib/auth";
+import { requireCoach } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { draftCoachReply } from "@/lib/ai/messages/draft";
 import {
@@ -63,7 +63,7 @@ export interface ChannelPayload {
 export async function fetchChannel(
   athleteId: string,
 ): Promise<ChannelPayload | null> {
-  await requireUser();
+  await requireCoach();
   if (!uuidSchema.safeParse(athleteId).success) return null;
 
   const supabase = await createClient();
@@ -89,7 +89,7 @@ export async function postToChannel(input: {
   assignmentId: string | null;
   body: string;
 }): Promise<MessageActionResult> {
-  const user = await requireUser();
+  const user = await requireCoach();
 
   const athleteCheck = uuidSchema.safeParse(input.athleteId);
   if (!athleteCheck.success) return { ok: false, error: "Atleta inválido." };
@@ -127,7 +127,7 @@ export async function postToChannel(input: {
 export async function markChannelRead(
   athleteId: string,
 ): Promise<MessageActionResult> {
-  await requireUser();
+  await requireCoach();
 
   const check = uuidSchema.safeParse(athleteId);
   if (!check.success) return { ok: false, error: "Atleta inválido." };
@@ -152,6 +152,7 @@ export async function markChannelRead(
  * (engram, proyecto entrenos-online).
  */
 export async function refreshInbox(): Promise<InboxEntry[]> {
+  await requireCoach();
   const { entries } = await fetchInbox();
   return entries;
 }
@@ -170,7 +171,7 @@ export async function draftReply(input: {
   athleteId: string;
   assignmentId: string | null;
 }): Promise<string | null> {
-  await requireUser();
+  await requireCoach();
 
   const athleteCheck = uuidSchema.safeParse(input.athleteId);
   if (!athleteCheck.success) return null;
@@ -224,7 +225,7 @@ export async function sendBroadcast(input: {
   athleteIds: string[];
   body: string;
 }): Promise<BroadcastActionResult> {
-  const user = await requireUser();
+  const user = await requireCoach();
 
   const parsed = broadcastCreateSchema.safeParse({
     athlete_ids: input.athleteIds,

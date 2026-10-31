@@ -2,7 +2,7 @@ import * as React from "react";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 
-import { requireUser } from "@/lib/auth";
+import { requireCoachPage } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { leerImportacionesAnteriores } from "@/lib/importacion-tp/anteriores";
 import { leerRosterYGrupos } from "@/lib/importacion-tp/importaciones";
@@ -47,7 +47,7 @@ export default async function ImportarPage({
 }: {
   searchParams: Promise<{ grupo?: string | string[] }>;
 }) {
-  const user = await requireUser();
+  const user = await requireCoachPage();
   const raw = await searchParams;
   const grupoParam = (Array.isArray(raw.grupo) ? raw.grupo[0] : raw.grupo) ?? null;
 

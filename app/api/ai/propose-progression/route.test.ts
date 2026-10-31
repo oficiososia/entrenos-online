@@ -29,6 +29,10 @@ import { __resetRateLimitForTests } from "@/lib/rate-limit";
 // ---------------------------------------------------------------------------
 
 vi.mock("@/lib/auth", () => ({
+  requireCoach: vi.fn(async () => ({ id: "user-123" })),
+  requireCoachPage: vi.fn(async () => ({ id: "user-123" })),
+  getCurrentCoach: vi.fn(async () => ({ id: "user-123" })),
+  coachDeLaRuta: vi.fn(async () => ({ user: { id: "user-123" }, respuesta: null })),
   requireUser: vi.fn(async () => ({ id: "user-123" })),
 }));
 

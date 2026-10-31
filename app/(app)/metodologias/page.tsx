@@ -1,3 +1,4 @@
+import { requireCoachPage } from "@/lib/auth";
 import { cookies } from "next/headers";
 import { getMethodologyRulesAction } from "./methodology-rules-actions";
 import { MethodologyRulesClient } from "./methodology-rules-client";
@@ -7,6 +8,7 @@ import { AgentesIaTabs } from "@/components/layout/agentes-ia-tabs";
 export default async function MetodologiasPage() {
   // Call cookies() to mark this route as dynamic during prerendering
   await cookies();
+  await requireCoachPage();
 
   const methodologies = await getMethodologyRulesAction();
 

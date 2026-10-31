@@ -30,7 +30,7 @@
 import { generateObject } from "ai";
 import { z } from "zod";
 
-import { requireUser } from "@/lib/auth";
+import { coachDeLaRuta } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { mensajeDeFormulario } from "@/lib/errores";
 import { modelFor } from "@/lib/ai/model-config";
@@ -217,7 +217,10 @@ function buildOutputSchema(disciplineCode: string) {
 export async function POST(req: Request) {
   // 1. Auth (workout_blocks son catálogo, sin coach_id; solo requerimos sesión).
   //    Guardamos el usuario para imputarle el gasto de IA.
-  const user = await requireUser();
+  // Solo entrenadores (auditoría oct-2026, A3): 403 a una cuenta de atleta.
+  const puerta = await coachDeLaRuta({ sinSesion: "login" });
+  if (puerta.respuesta) return puerta.respuesta;
+  const user = puerta.user;
 
   // 1b. Rate-limit por usuario+ruta (ver nota sobre solo-memoria arriba).
   const rl = checkRateLimit(

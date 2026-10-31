@@ -20,7 +20,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
-import { requireUser } from "@/lib/auth";
+import { requireCoach } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { mensajeDeFormulario } from "@/lib/errores";
 import { fillFotoGridCore } from "@/lib/periodization/foto-fill-core";
@@ -50,7 +50,7 @@ export interface PeriodObjectiveListItem {
 export async function fetchActivePeriodObjectives(
   periodizationId: string,
 ): Promise<PeriodObjectiveListItem[]> {
-  await requireUser();
+  await requireCoach();
   const idCheck = UUID.safeParse(periodizationId);
   if (!idCheck.success) return [];
 
@@ -106,7 +106,7 @@ export type PendingObjectivesResult =
 export async function fetchPendingPeriodObjectives(
   periodizationId: string,
 ): Promise<PendingObjectivesResult> {
-  await requireUser();
+  await requireCoach();
   const idCheck = UUID.safeParse(periodizationId);
   if (!idCheck.success) return { ok: false, error: "ID de plan inválido." };
 
@@ -218,7 +218,7 @@ export async function acceptPeriodObjective(input: {
   objectiveId: string;
   periodizationId: string;
 }): Promise<PeriodObjectiveActionResult> {
-  const { id: coachId } = await requireUser();
+  const { id: coachId } = await requireCoach();
   // Escribe los % por zona del tramo: es la función en reserva «Objetivos por
   // periodo», y la tarjeta del copiloto (también las viejas del historial)
   // llega aquí sin pasar por su pantalla.
@@ -373,7 +373,7 @@ export async function discardPeriodObjective(input: {
   objectiveId: string;
   periodizationId: string;
 }): Promise<PeriodObjectiveActionResult> {
-  await requireUser();
+  await requireCoach();
   const idCheck = UUID.safeParse(input.objectiveId);
   if (!idCheck.success) return { ok: false, error: mensajeDeFormulario(idCheck.error) };
 
@@ -400,5 +400,6 @@ export async function removePeriodObjective(input: {
   objectiveId: string;
   periodizationId: string;
 }): Promise<PeriodObjectiveActionResult> {
+  await requireCoach();
   return discardPeriodObjective(input);
 }

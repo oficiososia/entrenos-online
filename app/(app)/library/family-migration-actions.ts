@@ -11,7 +11,7 @@
  *   devuelve las familias candidatas para que la UI las muestre al coach.
  *
  * Convenciones del repo:
- *   - auth vía requireUser (lanza si no autenticado)
+ *   - auth vía requireCoach (lanza si no autenticado)
  *   - revalidatePath + updateTag para bust de caché
  *   - No escribe a la DB remota en el sentido de migraciones SQL — solo DML vía
  *     el cliente RLS del coach
@@ -20,7 +20,7 @@
 import { revalidatePath, updateTag } from "next/cache";
 import { z } from "zod";
 
-import { requireUser } from "@/lib/auth";
+import { requireCoach } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import {
   clusterBlocksIntoFamilies,
@@ -83,7 +83,7 @@ export interface ConfirmFamilyMigrationData {
 export async function confirmFamilyMigration(
   input: ConfirmFamilyMigrationInput,
 ): Promise<ActionResult<ConfirmFamilyMigrationData>> {
-  const user = await requireUser();
+  const user = await requireCoach();
   const parsed = confirmFamilySchema.safeParse(input);
   if (!parsed.success) {
     return {
@@ -177,7 +177,7 @@ export type ProposeFamilyMigrationInput = z.input<typeof proposeSchema>;
 export async function proposeFamilyMigration(
   input: ProposeFamilyMigrationInput,
 ): Promise<ActionResult<ClusteringResult>> {
-  await requireUser();
+  await requireCoach();
   const parsed = proposeSchema.safeParse(input);
   if (!parsed.success) {
     return { ok: false, error: parsed.error.issues[0]?.message ?? "Disciplina no válida." };

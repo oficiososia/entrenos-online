@@ -16,7 +16,7 @@
 
 import { revalidatePath } from "next/cache";
 
-import { requireUser } from "@/lib/auth";
+import { requireCoach } from "@/lib/auth";
 import { logEvent } from "@/lib/logger";
 import {
   batchIdSchema,
@@ -249,7 +249,7 @@ export async function acceptProposal(
   proposalId: string,
 ): Promise<ProposalActionResult<AcceptProposalData>> {
   const startedAt = Date.now();
-  const user = await requireUser();
+  const user = await requireCoach();
 
   const parsed = proposalIdSchema.safeParse(proposalId);
   if (!parsed.success) {
@@ -338,7 +338,7 @@ export async function rejectProposal(
   proposalId: string,
 ): Promise<ProposalActionResult<{ proposal_id: string }>> {
   const startedAt = Date.now();
-  const user = await requireUser();
+  const user = await requireCoach();
 
   const parsed = proposalIdSchema.safeParse(proposalId);
   if (!parsed.success) {
@@ -401,7 +401,7 @@ export async function acceptProposalBatch(
   batchId: string,
 ): Promise<ProposalActionResult<AcceptBatchData>> {
   const startedAt = Date.now();
-  const user = await requireUser();
+  const user = await requireCoach();
 
   const parsed = batchIdSchema.safeParse(batchId);
   if (!parsed.success) {
@@ -541,7 +541,7 @@ export async function acceptAllProposalBatches(
   batchIds: string[],
 ): Promise<ProposalActionResult<AcceptAllBatchesData>> {
   const startedAt = Date.now();
-  const user = await requireUser();
+  const user = await requireCoach();
 
   const parsed = batchIdListSchema.safeParse(batchIds);
   if (!parsed.success) {
@@ -615,7 +615,7 @@ export async function rejectProposalsBulk(
   proposalIds: string[],
 ): Promise<ProposalActionResult<RejectProposalsBulkData>> {
   const startedAt = Date.now();
-  const user = await requireUser();
+  const user = await requireCoach();
 
   const parsed = proposalIdListSchema.safeParse(proposalIds);
   if (!parsed.success) {
@@ -689,7 +689,7 @@ export async function undoProposalAcceptance(
   proposalId: string,
 ): Promise<ProposalActionResult<{ proposal_id: string }>> {
   const startedAt = Date.now();
-  const user = await requireUser();
+  const user = await requireCoach();
 
   const parsed = proposalIdSchema.safeParse(proposalId);
   if (!parsed.success) {
@@ -765,7 +765,7 @@ export async function acceptNewWorkoutProposal(
   proposalId: string,
 ): Promise<ProposalActionResult<AcceptNewWorkoutData>> {
   const startedAt = Date.now();
-  const user = await requireUser();
+  const user = await requireCoach();
 
   const parsed = proposalIdSchema.safeParse(proposalId);
   if (!parsed.success) {
@@ -915,7 +915,7 @@ export async function acceptAsCustom(
   proposalId: string,
 ): Promise<ProposalActionResult<AcceptAsCustomData>> {
   const startedAt = Date.now();
-  const user = await requireUser();
+  const user = await requireCoach();
 
   const parsed = proposalIdSchema.safeParse(proposalId);
   if (!parsed.success) {

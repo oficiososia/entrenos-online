@@ -57,7 +57,7 @@ import { notFound } from "next/navigation";
 import { ArrowLeft, Clock, Ruler, Sparkles } from "lucide-react";
 import { connection } from "next/server";
 
-import { requireUser } from "@/lib/auth";
+import { requireCoachPage } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { aOpcionDePieza, type FilaDePieza } from "@/lib/periodization/contexto-de-semana-queries";
 import { Button } from "@/components/ui/button";
@@ -142,12 +142,12 @@ function PaneTitle({
 export default async function BlockDetailPage({ params }: BlockDetailPageProps) {
   // connection() ensures this page is NEVER served from any prerender or dev cache.
   // With cacheComponents: true (PPR active), Next.js may attempt to prerender the
-  // static shell before auth cookies are available, causing requireUser() to run
+  // static shell before auth cookies are available, causing requireCoachPage() to run
   // in an anonymous context → block fetch returns null → notFound().
   // Calling connection() first tells the runtime: wait for a real request.
   await connection();
 
-  await requireUser();
+  await requireCoachPage();
   const { blockId: blockIdRaw } = await params;
   const blockId = Number.parseInt(blockIdRaw, 10);
   if (!Number.isFinite(blockId) || blockId <= 0) notFound();

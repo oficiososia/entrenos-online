@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 
 import { createClient } from "@/lib/supabase/server";
-import { getCurrentUser, requireUser } from "@/lib/auth";
+import { getCurrentUser, requireCoachPage } from "@/lib/auth";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   Table,
@@ -562,7 +562,7 @@ async function LibrarySection({
 export default async function DashboardPage({
   searchParams,
 }: DashboardPageProps) {
-  await requireUser();
+  await requireCoachPage();
   const user = await getCurrentUser();
 
   if (!user) {

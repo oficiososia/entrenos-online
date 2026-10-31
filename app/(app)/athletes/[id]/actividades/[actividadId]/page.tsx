@@ -15,7 +15,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 
-import { requireUser } from "@/lib/auth";
+import { requireCoachPage } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { leerActividad } from "@/lib/actividades/leer";
 import { esIdIntervals, esIdTp, etiquetaOrigen } from "@/lib/actividades/fusion";
@@ -31,7 +31,7 @@ const FECHA = new Intl.DateTimeFormat("es-ES", { weekday: "short", day: "numeric
 const HORA = new Intl.DateTimeFormat("es-ES", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Madrid" });
 
 export default async function DetalleDeActividadPage({ params }: { params: Promise<{ id: string; actividadId: string }> }) {
-  await requireUser();
+  await requireCoachPage();
   const { id, actividadId } = await params;
   if (!esIdIntervals(actividadId) && !esIdTp(actividadId)) notFound();
 

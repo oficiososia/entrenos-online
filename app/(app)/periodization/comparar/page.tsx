@@ -3,7 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 
-import { requireUser } from "@/lib/auth";
+import { requireCoachPage } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { Button } from "@/components/ui/button";
 import { fetchPeriodizationsByCoach } from "@/lib/periodization/queries";
@@ -42,7 +42,7 @@ interface ComparePageProps {
 export default async function PeriodizationComparePage({
   searchParams,
 }: ComparePageProps) {
-  const user = await requireUser();
+  const user = await requireCoachPage();
   if (!esVisible(await leerFuncionesEnReserva(), "comparar_atletas")) redirect(RUTA_TEMPORADA_DEL_EQUIPO);
   const raw = await searchParams;
   const ids = (raw.ids ?? "")

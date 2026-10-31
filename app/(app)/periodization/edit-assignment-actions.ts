@@ -45,7 +45,7 @@
 import { revalidatePath, updateTag } from "next/cache";
 import { z } from "zod";
 
-import { requireUser } from "@/lib/auth";
+import { requireCoach } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import {
   isValidStructure,
@@ -112,7 +112,7 @@ export interface EditAssignmentStructureData {
 export async function editAssignmentStructure(
   input: EditAssignmentStructureInput,
 ): Promise<ActionResult<EditAssignmentStructureData>> {
-  const user = await requireUser();
+  const user = await requireCoach();
 
   const parsed = editAssignmentStructureSchema.safeParse(input);
   if (!parsed.success) {

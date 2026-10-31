@@ -2,7 +2,7 @@ import * as React from "react";
 import Link from "next/link";
 import { ChevronLeft } from "lucide-react";
 
-import { requireUser } from "@/lib/auth";
+import { requireCoachPage } from "@/lib/auth";
 import { fetchLibraryCatalog } from "@/lib/library/queries";
 import { Button } from "@/components/ui/button";
 import {
@@ -35,7 +35,7 @@ interface NewPiecePageProps {
 export default async function NewPiecePage({
   searchParams,
 }: NewPiecePageProps) {
-  await requireUser();
+  await requireCoachPage();
 
   const { kind } = await searchParams;
   const initialTab = tabFromKind(kind);

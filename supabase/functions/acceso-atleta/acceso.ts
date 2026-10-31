@@ -257,6 +257,13 @@ export async function generarAcceso(e: {
     const { data, error } = await admin.getUserById(userId);
     const u = data?.user;
     if (error || !u?.email) return fallo(codigoDe(error, "sin_usuario"));
+    // La cuenta enlazada (`athletes.user_id`) tiene que ser la del correo de
+    // la ficha: si alguien apuntó `user_id` a la cuenta de otro, un `recovery`
+    // le daría esa cuenta a quien pide el enlace (auditoría oct-2026, A2).
+    if (normalizarEmail(u.email) !== decision.email) {
+      e.registrar?.("email_cuenta_distinto");
+      return { estado: "no_disponible", motivo: "cuenta_ajena" };
+    }
     if (u.last_sign_in_at) return { estado: "dentro" };
     if (e.accion === "estado") return { estado: "sin_entrar" };
     const r = await generar("recovery", u.email);

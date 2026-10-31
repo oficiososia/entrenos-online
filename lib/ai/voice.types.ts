@@ -14,6 +14,7 @@ export interface TranscribeErrorResponse {
   error: string;
   code?:
     | "unauthorized"
+    | "forbidden"
     | "invalid_audio_type"
     | "audio_too_large"
     | "audio_too_long"

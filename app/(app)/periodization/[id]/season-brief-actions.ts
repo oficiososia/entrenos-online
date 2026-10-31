@@ -30,7 +30,7 @@ import { z } from "zod";
 
 import { generateObjectGuarded } from "@/lib/ai/generate-object-guarded";
 
-import { requireUser } from "@/lib/auth";
+import { requireCoach } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { mensajeDeFormulario } from "@/lib/errores";
 import { modelFor } from "@/lib/ai/model-config";
@@ -76,7 +76,7 @@ export async function interpretSeasonBrief(input: {
   periodizationId: string;
   brief: string;
 }): Promise<InterpretSeasonBriefResult> {
-  await requireUser();
+  await requireCoach();
 
   const idCheck = UUID.safeParse(input.periodizationId);
   if (!idCheck.success) return { ok: false, error: mensajeDeFormulario(idCheck.error) };

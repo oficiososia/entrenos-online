@@ -17,8 +17,20 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 // ---------------------------------------------------------------------------
 
 const requireUserMock = vi.fn(async () => ({ id: "user-123" }));
+// La puerta de la ruta (`coachDeLaRuta`): por defecto deja pasar al usuario de
+// `requireUserMock` (y lanza si éste lanza, como el redirect a /login).
+const coachDeLaRutaMock = vi.fn(
+  async (): Promise<{ user: { id: string } | null; respuesta: Response | null }> => ({
+    user: await requireUserMock(),
+    respuesta: null,
+  }),
+);
 vi.mock("@/lib/auth", () => ({
+  requireCoach: () => requireUserMock(),
+  requireCoachPage: () => requireUserMock(),
+  getCurrentCoach: () => requireUserMock(),
   requireUser: () => requireUserMock(),
+  coachDeLaRuta: () => coachDeLaRutaMock(),
 }));
 
 let supabaseFixture: SupabaseFixture = emptyFixture();
@@ -282,11 +294,20 @@ beforeEach(() => {
 // ---------------------------------------------------------------------------
 
 describe("POST /api/ai/regenerate-block-structure — handler", () => {
-  it("returns 401-equivalent when auth fails (requireUser throws)", async () => {
+  it("returns 401-equivalent when auth fails (la puerta lanza: sin sesión)", async () => {
     requireUserMock.mockRejectedValueOnce(
       Object.assign(new Error("unauthenticated"), { name: "UnauthorizedError" }),
     );
     await expect(POST(makeRequest({ block_id: 1 }))).rejects.toThrow();
+  });
+
+  it("returns 403 when the account is not a coach (atleta) and does nothing else", async () => {
+    coachDeLaRutaMock.mockResolvedValueOnce({
+      user: null,
+      respuesta: Response.json({ error: "Solo para entrenadores." }, { status: 403 }),
+    });
+    const res = await POST(makeRequest({ block_id: 1 }));
+    expect(res.status).toBe(403);
   });
 
   it("returns 400 when block_id is missing", async () => {

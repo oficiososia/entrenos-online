@@ -20,7 +20,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
-import { requireUser } from "@/lib/auth";
+import { requireCoach } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { parsearBorrador } from "@/lib/periodization/mapa-temporada/borrador-schema";
 import {
@@ -45,7 +45,7 @@ function revalidarPlan(): void {
 
 /** Lo que se escribiría al crear el plan del atleta, sin escribir nada. */
 export async function vistaPreviaDeCreacionAction(athleteId: string, borrador: unknown): Promise<ResultadoDelAtleta<VistaPreviaDeCreacion>> {
-  await requireUser();
+  await requireCoach();
   const a = UUID.safeParse(athleteId);
   if (!a.success) return { ok: false, error: "Atleta no válido." };
   const b = parsearBorrador(borrador);
@@ -59,7 +59,7 @@ export async function crearPlanDelAtletaAction(
   athleteId: string,
   input: { borrador: unknown; nombre?: string | null },
 ): Promise<ResultadoDelAtleta<{ planId: string; semanas: number; aviso: string | null }>> {
-  await requireUser();
+  await requireCoach();
   const a = UUID.safeParse(athleteId);
   if (!a.success) return { ok: false, error: "Atleta no válido." };
   const b = parsearBorrador(input?.borrador);
@@ -78,7 +78,7 @@ export async function crearPlanDelAtletaAction(
 
 /** Lo que cambiaría en los bloques del plan del atleta, sin escribir nada. */
 export async function vistaPreviaDeBloquesDelAtletaAction(planId: string, borrador: unknown): Promise<ResultadoDelAtleta<VistaPreviaDelAtleta>> {
-  await requireUser();
+  await requireCoach();
   const p = UUID.safeParse(planId);
   if (!p.success) return { ok: false, error: "Plan no válido." };
   const b = parsearBorrador(borrador);
@@ -97,7 +97,7 @@ export async function guardarBloquesDelAtletaAction(
   borrador: unknown,
   opts: { confirmarVinculo?: boolean } = {},
 ): Promise<ResultadoDelAtleta<BloquesDelAtletaGuardados>> {
-  await requireUser();
+  await requireCoach();
   const p = UUID.safeParse(planId);
   if (!p.success) return { ok: false, error: "Plan no válido." };
   const b = parsearBorrador(borrador);
@@ -110,7 +110,7 @@ export async function guardarBloquesDelAtletaAction(
 
 /** ¿Se puede deshacer la creación? (para el aviso). */
 export async function antesDeDeshacerCreacionDelAtletaAction(planId: string): Promise<ResultadoDelAtleta<{ nombre: string }>> {
-  await requireUser();
+  await requireCoach();
   const p = UUID.safeParse(planId);
   if (!p.success) return { ok: false, error: "Plan no válido." };
   const supabase = await createClient();
@@ -119,7 +119,7 @@ export async function antesDeDeshacerCreacionDelAtletaAction(planId: string): Pr
 
 /** Deshace la creación: borra el plan recién creado si aún no tiene entrenos. */
 export async function deshacerCreacionDelAtletaAction(planId: string): Promise<ResultadoDelAtleta<{ nombre: string }>> {
-  await requireUser();
+  await requireCoach();
   const p = UUID.safeParse(planId);
   if (!p.success) return { ok: false, error: "Plan no válido." };
   const supabase = await createClient();

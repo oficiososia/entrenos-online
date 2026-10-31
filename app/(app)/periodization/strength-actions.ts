@@ -11,6 +11,8 @@
 
 import { z } from "zod";
 
+import { requireCoach } from "@/lib/auth";
+
 import { createClient } from "@/lib/supabase/server";
 import {
   isMissingColumnError,
@@ -270,6 +272,7 @@ export interface StrengthExerciseOption {
 export async function listStrengthExercises(): Promise<
   StrengthActionResult<StrengthExerciseOption[]>
 > {
+  await requireCoach();
   return guard("listStrengthExercises", listStrengthExercisesImpl);
 }
 
@@ -318,6 +321,7 @@ export async function addStrengthItem(
   assignmentId: string,
   input: z.input<typeof AddInput>,
 ): Promise<StrengthActionResult<{ id: number }>> {
+  await requireCoach();
   return guard("addStrengthItem", () => addStrengthItemImpl(assignmentId, input));
 }
 
@@ -391,6 +395,7 @@ export async function updateStrengthItem(
   itemId: number,
   patch: z.input<typeof DosePatch>,
 ): Promise<StrengthActionResult> {
+  await requireCoach();
   return guard("updateStrengthItem", () => updateStrengthItemImpl(itemId, patch));
 }
 
@@ -496,6 +501,7 @@ async function updateStrengthItemImpl(
 /* -------------------------------------------------------------------------- */
 
 export async function deleteStrengthItem(itemId: number): Promise<StrengthActionResult> {
+  await requireCoach();
   return guard("deleteStrengthItem", () => deleteStrengthItemImpl(itemId));
 }
 
@@ -537,6 +543,7 @@ export async function reorderStrengthItems(
   assignmentId: string,
   orderedIds: number[],
 ): Promise<StrengthActionResult> {
+  await requireCoach();
   return guard("reorderStrengthItems", () =>
     reorderStrengthItemsImpl(assignmentId, orderedIds),
   );

@@ -371,6 +371,13 @@ function makeSupabase(fixture: Fx) {
   return { from: (t: string) => builder(t) };
 }
 
+// La puerta de entrenador (`requireCoach`, auditoría oct-2026 A3): aquí
+// siempre un entrenador; la puerta tiene sus propios tests en lib/auth.test.ts.
+vi.mock("@/lib/auth", () => ({
+  requireCoach: vi.fn(async () => ({ id: "coach-1" })),
+  getCurrentCoach: vi.fn(async () => ({ id: "coach-1" })),
+}));
+
 vi.mock("@/lib/supabase/server", () => ({
   createClient: vi.fn(async () => makeSupabase(fx)),
 }));

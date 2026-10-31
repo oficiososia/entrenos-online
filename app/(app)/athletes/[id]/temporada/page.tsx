@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
-import { requireUser } from "@/lib/auth";
+import { requireCoachPage } from "@/lib/auth";
 import { fetchAthleteById } from "@/lib/athletes/queries";
 import { createClient } from "@/lib/supabase/server";
 import { leerMapaDelAtleta } from "@/lib/periodization/mapa-temporada/fuente-del-atleta-queries";
@@ -88,7 +88,7 @@ export default async function TemporadaDelAtletaPage({
   params: Promise<{ id: string }>;
   searchParams: Promise<{ plan?: string; nuevo?: string; vista?: string; semana?: string; mes?: string }>;
 }) {
-  await requireUser();
+  await requireCoachPage();
   const { id } = await params;
   const { plan, nuevo, vista: vistaPedida, semana: semanaPedida, mes: mesPedido } = await searchParams;
   if (!UUID.test(id)) notFound();

@@ -4,7 +4,7 @@ import { ArrowLeft, Edit } from "lucide-react";
 import { Marked } from "marked";
 import DOMPurify from "isomorphic-dompurify";
 
-import { requireUser, getCurrentProfile } from "@/lib/auth";
+import { requireCoachPage, getCurrentProfile } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { headingToAnchor } from "@/lib/knowledge/slug";
 import { citationVigenciaLabel } from "@/lib/knowledge/citation";
@@ -66,7 +66,7 @@ function renderMarkdownWithAnchors(markdown: string): string {
 }
 
 export default async function ViewKnowledgePage({ params }: ViewPageProps) {
-  await requireUser();
+  await requireCoachPage();
   const profile = await getCurrentProfile();
   if (!profile || (profile.role !== "coach" && profile.role !== "admin")) {
     redirect("/knowledge");

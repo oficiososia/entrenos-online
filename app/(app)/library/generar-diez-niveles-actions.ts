@@ -20,7 +20,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
-import { requireUser } from "@/lib/auth";
+import { requireCoach } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import {
   deshacerDiezNiveles,
@@ -37,7 +37,7 @@ const idSchema = z.number().int().positive();
 
 /** Lo que haría «generar para los diez» con ese peldaño, sin escribir nada. */
 export async function previsualizarDiezNiveles(workoutId: number): Promise<ResultadoDiezNiveles> {
-  const user = await requireUser();
+  const user = await requireCoach();
   const id = idSchema.safeParse(workoutId);
   if (!id.success) return { ok: false, error: "Entreno no válido." };
   const supabase = await createClient();
@@ -46,7 +46,7 @@ export async function previsualizarDiezNiveles(workoutId: number): Promise<Resul
 
 /** Escribe la cadena y devuelve lo escrito y su «Deshacer». */
 export async function generarDiezNiveles(workoutId: number): Promise<ResultadoDiezNiveles> {
-  const user = await requireUser();
+  const user = await requireCoach();
   const id = idSchema.safeParse(workoutId);
   if (!id.success) return { ok: false, error: "Entreno no válido." };
   const supabase = await createClient();
@@ -57,7 +57,7 @@ export async function generarDiezNiveles(workoutId: number): Promise<ResultadoDi
 
 /** Deshace lo que escribió `generarDiezNiveles`. El token se valida antes de tocar nada. */
 export async function deshacerGenerarDiezNiveles(token: unknown): Promise<{ ok: true } | { ok: false; error: string }> {
-  await requireUser();
+  await requireCoach();
   const t = deshacerDiezNivelesSchema.safeParse(token);
   if (!t.success) return { ok: false, error: "No se puede deshacer: falta lo que había antes." };
   const supabase = await createClient();
@@ -79,7 +79,7 @@ const nivelSchema = z.object({
 
 /** Lo que haría bajar cada peldaño del nivel a los diez, sin escribir nada. */
 export async function previsualizarNivelEnDiez(input: z.input<typeof nivelSchema>): Promise<ResultadoNivelEnDiez> {
-  const user = await requireUser();
+  const user = await requireCoach();
   const p = nivelSchema.safeParse(input);
   if (!p.success) return { ok: false, error: "Nivel no válido." };
   const { nivel, ...coord } = p.data;
@@ -89,7 +89,7 @@ export async function previsualizarNivelEnDiez(input: z.input<typeof nivelSchema
 
 /** Escribe la cadena de cada peldaño del nivel y devuelve su «Deshacer». */
 export async function generarNivelEnDiez(input: z.input<typeof nivelSchema>): Promise<ResultadoNivelEnDiez> {
-  const user = await requireUser();
+  const user = await requireCoach();
   const p = nivelSchema.safeParse(input);
   if (!p.success) return { ok: false, error: "Nivel no válido." };
   const { nivel, ...coord } = p.data;
@@ -101,7 +101,7 @@ export async function generarNivelEnDiez(input: z.input<typeof nivelSchema>): Pr
 
 /** Deshace `generarNivelEnDiez`. El token se valida antes de tocar nada. */
 export async function deshacerNivelEnDiezAccion(token: unknown): Promise<{ ok: true } | { ok: false; error: string }> {
-  await requireUser();
+  await requireCoach();
   const t = deshacerNivelEnDiezSchema.safeParse(token);
   if (!t.success) return { ok: false, error: "No se puede deshacer: falta lo que había antes." };
   const supabase = await createClient();

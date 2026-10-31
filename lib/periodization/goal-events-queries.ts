@@ -21,7 +21,7 @@ import {
  *
  * RLS asegura que sólo el coach asignado (athletes.coach_id = auth.uid())
  * o el propio atleta pueden leer/escribir. Estas funciones se llaman desde
- * server components y server actions que ya hicieron `requireUser()`.
+ * server components y server actions que ya hicieron `requireCoach()`.
  */
 
 export type GoalPriority = "A" | "B" | "C";

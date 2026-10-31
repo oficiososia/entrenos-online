@@ -17,7 +17,7 @@
 
 import { revalidatePath } from "next/cache";
 
-import { requireUser } from "@/lib/auth";
+import { requireCoach } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { guardarFc, type ResultadoGuardarFc, type ValoresFc } from "@/lib/athletes/guardar-fc-core";
 import { comprobarVigenteDesde, hoyUtc } from "@/lib/athletes/umbrales-con-fecha";
@@ -64,7 +64,7 @@ export async function upsertAthleteHeartRates(input: {
   const invalido = validar(valores, input.vigenteDesde);
   if (invalido) return { ok: false, error: invalido };
 
-  const user = await requireUser();
+  const user = await requireCoach();
   const supabase = await createClient();
   const r = await guardarFc(supabase, {
     athleteId: input.athleteId,
@@ -96,7 +96,7 @@ export async function usarFcDelHistorico(input: {
   const invalido = validar(valores, input.vigenteDesde);
   if (invalido) return { ok: false, error: invalido };
 
-  const user = await requireUser();
+  const user = await requireCoach();
   const supabase = await createClient();
   const r = await guardarFc(supabase, {
     athleteId: input.athleteId,

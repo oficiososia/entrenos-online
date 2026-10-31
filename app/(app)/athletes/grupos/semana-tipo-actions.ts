@@ -11,7 +11,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
-import { requireUser } from "@/lib/auth";
+import { requireCoach } from "@/lib/auth";
 import { mensajeDeFormulario } from "@/lib/errores";
 import { createClient } from "@/lib/supabase/server";
 import {
@@ -53,7 +53,7 @@ export async function cambiarDiaDeLaSemanaTipoAction(input: {
   activar: boolean;
   propuesta?: readonly DayPreferenceItem[] | null;
 }): Promise<CambioDeLaSemanaTipo> {
-  await requireUser();
+  await requireCoach();
   const parsed = entrada.safeParse(input);
   if (!parsed.success) return { ok: false, error: mensajeDeFormulario(parsed.error) };
   const supabase = await createClient();

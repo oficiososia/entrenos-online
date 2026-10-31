@@ -55,7 +55,7 @@
 import { revalidatePath, updateTag } from "next/cache";
 import { z } from "zod";
 
-import { requireUser } from "@/lib/auth";
+import { requireCoach } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { updateBlockWarmupCooldown } from "@/app/(app)/library/blocks/[blockId]/actions";
 import { scalingConfigForDiscipline } from "@/lib/library/warmup-doctrine";
@@ -167,7 +167,7 @@ const NOMBRE_DISCIPLINA: Record<CodigoDisciplina, string> = {
 export async function saveWarmupsToLibrary(
   input: SaveWarmupsInput,
 ): Promise<ActionResult<SaveWarmupsData>> {
-  const user = await requireUser();
+  const user = await requireCoach();
 
   const parsed = saveWarmupsSchema.safeParse(input);
   if (!parsed.success) {
@@ -384,7 +384,7 @@ export async function saveWarmupsToLibrary(
 export async function resolveBlockIdForWorkout(
   workoutId: number,
 ): Promise<ActionResult<{ block_id: number }>> {
-  await requireUser();
+  await requireCoach();
   if (!Number.isInteger(workoutId) || workoutId <= 0) {
     return { ok: false, error: "Id de entreno no válido." };
   }

@@ -20,7 +20,7 @@
 
 import { z } from "zod";
 
-import { requireUser } from "@/lib/auth";
+import { requireCoach } from "@/lib/auth";
 import { updateBlockWarmupCooldown } from "@/app/(app)/library/blocks/[blockId]/actions";
 
 export type RepartoResult =
@@ -75,7 +75,7 @@ const TANDA = 12;
 export async function aplicarReparto(
   input: AplicarRepartoInput,
 ): Promise<RepartoResult> {
-  await requireUser();
+  await requireCoach();
 
   const parsed = aplicarSchema.safeParse(input);
   if (!parsed.success) {

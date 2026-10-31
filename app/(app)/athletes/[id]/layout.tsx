@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 
-import { requireUser } from "@/lib/auth";
+import { requireCoachPage } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { computeAgeYears, fetchAthleteById } from "@/lib/athletes/queries";
 import { fetchPertenencia } from "@/lib/grupos/pertenencia";
@@ -70,7 +70,7 @@ function EsqueletoDeLaCabecera() {
 
 /** La cabecera, el banner de lesión y las pestañas. */
 async function CabeceraDeLaFicha({ params }: { params: Promise<{ id: string }> }) {
-  await requireUser();
+  await requireCoachPage();
   const { id } = await params;
   if (!UUID.test(id)) notFound();
   const [athlete, pertenencia] = await Promise.all([

@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 
-import { requireUser } from "@/lib/auth";
+import { requireCoachPage } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { leerFuncionesEnReserva } from "@/lib/ajustes/funciones-en-reserva-queries";
 import { esVisible } from "@/lib/ajustes/funciones-en-reserva";
@@ -76,7 +76,7 @@ export default async function ReservaDelPlanPage({
   params: Promise<{ id: string }>;
   searchParams: Promise<{ plan?: string }>;
 }) {
-  const user = await requireUser();
+  const user = await requireCoachPage();
   const { id } = await params;
   const { plan: planId } = await searchParams;
   if (!UUID.test(id) || !planId || !UUID.test(planId)) notFound();

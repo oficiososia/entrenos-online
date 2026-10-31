@@ -2,7 +2,7 @@ import * as React from "react"
 import Link from "next/link"
 import { ArrowLeft } from "lucide-react"
 
-import { requireUser } from "@/lib/auth"
+import { requireCoachPage } from "@/lib/auth"
 import { Button } from "@/components/ui/button"
 import { createClient } from "@/lib/supabase/server"
 import { fetchCoachAthletes } from "@/lib/periodization/queries"
@@ -21,7 +21,7 @@ import { SessionBuilder } from "@/components/sessions/session-builder"
  *  - `athletes`: for the "Save and assign" modal.
  */
 export default async function NewSessionPage() {
-  const user = await requireUser()
+  const user = await requireCoachPage()
   const supabase = await createClient()
 
   const [

@@ -19,6 +19,9 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
 
 const requireUserMock = vi.fn(async () => ({ id: "user-coach-1" }))
 vi.mock("@/lib/auth", () => ({
+  requireCoach: () => requireUserMock(),
+  requireCoachPage: () => requireUserMock(),
+  getCurrentCoach: () => requireUserMock(),
   requireUser: () => requireUserMock(),
 }))
 

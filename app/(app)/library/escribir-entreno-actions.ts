@@ -36,7 +36,7 @@
 import { revalidatePath, updateTag } from "next/cache";
 import { z } from "zod";
 
-import { requireUser } from "@/lib/auth";
+import { requireCoach } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { modelFor } from "@/lib/ai/model-config";
 import { splitDictatedWorkout } from "@/lib/ai/voice-workout-split";
@@ -186,7 +186,7 @@ const NOMBRE_PIEZA: Record<"warmup" | "cooldown", string> = {
 export async function escribirEntreno(
   input: EscribirEntrenoInput,
 ): Promise<ActionResult<EntrenoEscrito>> {
-  const user = await requireUser();
+  const user = await requireCoach();
   const parsed = escribirSchema.safeParse(input);
   if (!parsed.success) {
     return { ok: false, error: parsed.error.issues[0]?.message ?? "Datos no válidos." };
@@ -384,7 +384,7 @@ const deshacerSchema = z.object({
 });
 
 export async function deshacerEscribirEntreno(token: TokenDeshacer): Promise<ActionResult> {
-  const user = await requireUser();
+  const user = await requireCoach();
   const parsed = deshacerSchema.safeParse(token);
   if (!parsed.success) return { ok: false, error: "No se puede deshacer: falta lo que había antes." };
   const t = parsed.data;
@@ -457,7 +457,7 @@ export interface LecturaDeLaIA {
 export async function leerConIA(
   input: z.input<typeof leerConIASchema>,
 ): Promise<ActionResult<LecturaDeLaIA>> {
-  await requireUser();
+  await requireCoach();
   const parsed = leerConIASchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Datos no válidos." };
   try {

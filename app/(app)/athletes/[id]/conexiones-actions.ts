@@ -13,7 +13,7 @@
 
 import { revalidatePath } from "next/cache";
 
-import { getCurrentUser } from "@/lib/auth";
+import { getCurrentCoach } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { fetchIcuConnections } from "@/lib/intervals/connections";
 import { coachApiKey, resolveIcuCredential, SIN_CREDENCIAL_MENSAJE } from "@/lib/intervals/credentials";
@@ -47,7 +47,7 @@ export interface ConexionesResult {
 export async function refrescarConexionesIcu(
   athleteId: string,
 ): Promise<ConexionesResult> {
-  const user = await getCurrentUser();
+  const user = await getCurrentCoach();
   if (!user) return { ok: false, message: "No autenticado." };
 
   const status = await fetchIcuLinkStatus(athleteId);
@@ -99,7 +99,7 @@ export async function refrescarConexionesIcu(
  * aparece en la lista, y eso es exactamente lo que dice el mensaje.
  */
 export async function buscarAtletaEnIcu(athleteId: string): Promise<ConexionesResult> {
-  const user = await getCurrentUser();
+  const user = await getCurrentCoach();
   if (!user) return { ok: false, message: "No autenticado." };
 
   const apiKey = coachApiKey();
@@ -164,7 +164,7 @@ export async function enlazarCuentaIcu(
   athleteId: string,
   icuAthleteId: string,
 ): Promise<ConexionesResult> {
-  const user = await getCurrentUser();
+  const user = await getCurrentCoach();
   if (!user) return { ok: false, message: "No autenticado." };
 
   const roster = await fetchIcuRoster();
@@ -209,7 +209,7 @@ export async function enlazarCuentaIcu(
  * ahí lo cuentan la carga, el PMC, la tabla «Carga» y el resumen de la semana.
  */
 export async function traerActividadesIcu(athleteId: string): Promise<ConexionesResult> {
-  const user = await getCurrentUser();
+  const user = await getCurrentCoach();
   if (!user) return { ok: false, message: "No autenticado." };
 
   const status = await fetchIcuLinkStatus(athleteId);
@@ -238,7 +238,7 @@ export async function traerActividadesIcu(athleteId: string): Promise<Conexiones
 
 /** Revoca el permiso OAuth del atleta por nuestro lado. */
 export async function desconectarIcu(athleteId: string): Promise<ConexionesResult> {
-  const user = await getCurrentUser();
+  const user = await getCurrentCoach();
   if (!user) return { ok: false, message: "No autenticado." };
 
   const result = await disconnectIcu(athleteId);

@@ -15,7 +15,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
-import { requireUser } from "@/lib/auth";
+import { requireCoach } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { upsertAthleteField } from "@/lib/athletes/field-actions";
 import { BODY_ZONES, INJURY_SEVERITIES, INJURY_SIDES, INJURY_STATUSES } from "@/lib/athletes/injuries";
@@ -174,7 +174,7 @@ export async function createAthleteInjury(input: InjuryInput): Promise<FichaActi
   const v = aLesion(parsed.data);
   if (typeof v === "string") return { ok: false, error: v };
 
-  const user = await requireUser();
+  const user = await requireCoach();
   const supabase = await createClient();
   const ownershipErr = await assertOwnership(supabase, v.athleteId, user.id);
   if (ownershipErr) return { ok: false, error: ownershipErr };
@@ -193,7 +193,7 @@ export async function updateAthleteInjury(injuryId: string, input: InjuryInput):
   const v = aLesion(parsed.data);
   if (typeof v === "string") return { ok: false, error: v };
 
-  const user = await requireUser();
+  const user = await requireCoach();
   const supabase = await createClient();
   const ownershipErr = await assertOwnership(supabase, v.athleteId, user.id);
   if (ownershipErr) return { ok: false, error: ownershipErr };
@@ -213,7 +213,7 @@ export async function pasarDeEtapaAction(
     .object({ injuryId: z.string().uuid(), athleteId: z.string().uuid(), gesto: z.enum(GESTOS_DE_ETAPA) })
     .safeParse({ injuryId, athleteId, gesto });
   if (!p.success) return { ok: false, error: "Datos no válidos." };
-  const user = await requireUser();
+  const user = await requireCoach();
   const supabase = await createClient();
   const ownershipErr = await assertOwnership(supabase, athleteId, user.id);
   if (ownershipErr) return { ok: false, error: ownershipErr };
@@ -234,7 +234,7 @@ export async function resolveAthleteInjury(
   if (!parsed.success) {
     return { ok: false, error: parsed.error.issues[0]?.message ?? "Datos no válidos." };
   }
-  const user = await requireUser();
+  const user = await requireCoach();
   const supabase = await createClient();
   const ownershipErr = await assertOwnership(supabase, athleteId, user.id);
   if (ownershipErr) return { ok: false, error: ownershipErr };
@@ -246,7 +246,7 @@ export async function resolveAthleteInjury(
 export async function deleteAthleteInjury(injuryId: string, athleteId: string): Promise<FichaActionResult> {
   if (!injuryId || !athleteId) return { ok: false, error: "Faltan datos de la lesión." };
 
-  const user = await requireUser();
+  const user = await requireCoach();
   const supabase = await createClient();
 
   const ownershipErr = await assertOwnership(supabase, athleteId, user.id);
@@ -284,7 +284,7 @@ export async function decidirCarreraDeLaLesionAction(input: {
     })
     .safeParse(input);
   if (!p.success) return { ok: false, error: "Datos no válidos." };
-  const user = await requireUser();
+  const user = await requireCoach();
   const supabase = await createClient();
   const ownershipErr = await assertOwnership(supabase, p.data.athleteId, user.id);
   if (ownershipErr) return { ok: false, error: ownershipErr };
@@ -372,7 +372,7 @@ export async function saveAthleteEquipmentProfile(
     return { ok: true };
   }
 
-  const user = await requireUser();
+  const user = await requireCoach();
   const supabase = await createClient();
 
   const ownershipErr = await assertOwnership(supabase, athleteId, user.id);

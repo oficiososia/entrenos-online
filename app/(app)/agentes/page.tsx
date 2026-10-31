@@ -2,7 +2,7 @@ import { cookies } from "next/headers";
 import Link from "next/link";
 import { AlertTriangle, CheckCircle2, Lock, Route } from "lucide-react";
 
-import { getCurrentProfile, requireUser } from "@/lib/auth";
+import { getCurrentProfile, requireCoachPage } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { describeMcpConfig } from "@/lib/mcp/config";
 import { AGENT_IDS, AGENT_META, agentToolNames } from "@/lib/ai/agent-router";
@@ -55,7 +55,7 @@ export default async function AgentesPage() {
   // Mark route as dynamic
   await cookies();
 
-  await requireUser();
+  await requireCoachPage();
   const supabase = await createClient();
 
   /**

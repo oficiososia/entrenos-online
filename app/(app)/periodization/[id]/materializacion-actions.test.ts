@@ -16,7 +16,10 @@ const PLAN = "33333333-3333-4333-8333-333333333333";
 const MC = "44444444-4444-4444-8444-444444444444";
 
 const requireUserMock = vi.fn(async () => ({ id: "coach-1" }));
-vi.mock("@/lib/auth", () => ({ requireUser: () => requireUserMock() }));
+vi.mock("@/lib/auth", () => ({ requireCoach: () => requireUserMock(),
+  requireCoachPage: () => requireUserMock(),
+  getCurrentCoach: () => requireUserMock(),
+  requireUser: () => requireUserMock() }));
 
 const revalidatePathMock = vi.fn();
 vi.mock("next/cache", () => ({

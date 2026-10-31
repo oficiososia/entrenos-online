@@ -1,4 +1,4 @@
-import { requireUser } from "@/lib/auth";
+import { requireCoachPage } from "@/lib/auth";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   fetchAssignmentsByIds,
@@ -18,7 +18,7 @@ import type { DisciplineCode } from "@/lib/workouts/stringify";
  * sesión del plan con que se emparejó cada una y su veredicto.
  */
 export default async function ActividadesDelAtletaPage({ params }: { params: Promise<{ id: string }> }) {
-  await requireUser();
+  await requireCoachPage();
   const { id } = await params;
   const toIso = new Date().toISOString().slice(0, 10);
   // Las sesiones del plan de las últimas 8 semanas: de ellas sale el veredicto.

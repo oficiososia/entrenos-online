@@ -12,7 +12,7 @@
  * no pueden divergir por un parámetro mal puesto en el cliente.
  *
  * La propiedad la garantizan tres capas encadenadas:
- *   1. `requireUser()` — hay sesión.
+ *   1. `requireCoach()` — hay sesión.
  *   2. La RLS de `workout_assignments` — la asignación solo se resuelve si el
  *      plan es del coach autenticado.
  *   3. Las policies `cam_coach_insert` / `cam_coach_mark_read` — el INSERT
@@ -26,7 +26,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
-import { requireUser } from "@/lib/auth";
+import { requireCoach } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { fetchThread } from "@/lib/messages/queries";
 import {
@@ -68,7 +68,7 @@ export type MessageActionResult = { ok: true } | { ok: false; error: string };
 export async function fetchThreadForAssignment(
   assignmentId: string,
 ): Promise<CoachAthleteMessage[] | null> {
-  await requireUser();
+  await requireCoach();
   if (!uuidSchema.safeParse(assignmentId).success) return null;
 
   const supabase = await createClient();
@@ -88,7 +88,7 @@ export async function postMessageAsCoach(input: {
   assignmentId: string;
   body: string;
 }): Promise<MessageActionResult> {
-  const user = await requireUser();
+  const user = await requireCoach();
 
   const idCheck = uuidSchema.safeParse(input.assignmentId);
   if (!idCheck.success) return { ok: false, error: "Sesión inválida." };
@@ -125,7 +125,7 @@ export async function postMessageAsCoach(input: {
 export async function markThreadReadAsCoach(
   assignmentId: string,
 ): Promise<MessageActionResult> {
-  await requireUser();
+  await requireCoach();
 
   const idCheck = uuidSchema.safeParse(assignmentId);
   if (!idCheck.success) return { ok: false, error: "Sesión inválida." };

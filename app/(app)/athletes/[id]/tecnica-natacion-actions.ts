@@ -10,7 +10,7 @@
  */
 
 import { revalidatePath } from "next/cache";
-import { requireUser } from "@/lib/auth";
+import { requireCoach } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { guardarTecnicaNatacion, type TecnicaGuardada } from "@/lib/athletes/tecnica-natacion-queries";
 import { guardarPiscinaNatacion, type PiscinaGuardada } from "@/lib/athletes/piscina-natacion-queries";
@@ -19,7 +19,7 @@ export async function guardarTecnicaDelAtletaAction(
   athleteId: string,
   entrada: { carencias: string[]; nota: string },
 ): Promise<TecnicaGuardada> {
-  await requireUser();
+  await requireCoach();
   if (!athleteId) return { ok: false, error: "Falta el atleta." };
   const supabase = await createClient();
   const r = await guardarTecnicaNatacion(supabase, "athletes", athleteId, entrada);
@@ -29,7 +29,7 @@ export async function guardarTecnicaDelAtletaAction(
 
 /** La piscina del atleta (25, 50 o `null` para borrarla). */
 export async function guardarPiscinaDelAtletaAction(athleteId: string, piscina: 25 | 50 | null): Promise<PiscinaGuardada> {
-  await requireUser();
+  await requireCoach();
   if (!athleteId) return { ok: false, error: "Falta el atleta." };
   const supabase = await createClient();
   const r = await guardarPiscinaNatacion(supabase, "athletes", athleteId, piscina);

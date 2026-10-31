@@ -11,7 +11,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
-import { requireUser } from "@/lib/auth";
+import { requireCoach } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { deshacerLote, type ResultadoDeshacer } from "@/lib/periodization/lotes-deshacer";
 
@@ -20,7 +20,7 @@ const UUID = z.string().uuid({ message: "ID inválido." });
 export async function deshacerAccionAutomatica(
   loteId: string,
 ): Promise<{ ok: true; data: ResultadoDeshacer } | { ok: false; error: string }> {
-  await requireUser();
+  await requireCoach();
   const idCheck = UUID.safeParse(loteId);
   if (!idCheck.success) return { ok: false, error: "No encuentro esa acción para deshacerla." };
   const supabase = await createClient();

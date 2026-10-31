@@ -11,7 +11,7 @@
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
-import { requireUser, getCurrentProfile } from "@/lib/auth";
+import { requireCoach, getCurrentProfile } from "@/lib/auth";
 import { chunkMarkdown } from "@/lib/knowledge/chunker";
 import { embedBatch } from "@/lib/knowledge/embedder";
 
@@ -48,6 +48,7 @@ export interface DocumentWithChunkCount {
 
 /** Opciones de metodología para el selector del editor (code + nombre legible). */
 export async function getMethodologyOptions(): Promise<{ code: string; name: string }[]> {
+  await requireCoach();
   // Sin guard de rol explícito a propósito: `training_methodologies` es un
   // catálogo de lectura para cualquier authenticated, y sin sesión la RLS
   // devuelve 0 filas (antes, con service_role, lo servía a quien preguntara).
@@ -70,7 +71,7 @@ export async function getMethodologyOptions(): Promise<{ code: string; name: str
 }
 
 export async function getDocumentsAction(): Promise<DocumentWithChunkCount[]> {
-  await requireUser();
+  await requireCoach();
   const profile = await getCurrentProfile();
   if (!profile || (profile.role !== "coach" && profile.role !== "admin")) {
     throw new Error("Unauthorized: Solo los entrenadores o administradores pueden gestionar el conocimiento.");
@@ -154,7 +155,7 @@ interface SaveDocumentInput {
 }
 
 export async function saveDocumentAction(input: SaveDocumentInput) {
-  await requireUser();
+  await requireCoach();
   const profile = await getCurrentProfile();
   if (!profile || (profile.role !== "coach" && profile.role !== "admin")) {
     throw new Error("Unauthorized: Solo los entrenadores o administradores pueden gestionar el conocimiento.");
@@ -252,7 +253,7 @@ export async function saveDocumentAction(input: SaveDocumentInput) {
 }
 
 export async function deleteDocumentAction(id: string) {
-  await requireUser();
+  await requireCoach();
   const profile = await getCurrentProfile();
   if (!profile || (profile.role !== "coach" && profile.role !== "admin")) {
     throw new Error("Unauthorized: Solo los entrenadores o administradores pueden gestionar el conocimiento.");
@@ -275,7 +276,7 @@ export async function deleteDocumentAction(id: string) {
 }
 
 export async function getDocumentMarkdownAction(id: string): Promise<string> {
-  await requireUser();
+  await requireCoach();
   const profile = await getCurrentProfile();
   if (!profile || (profile.role !== "coach" && profile.role !== "admin")) {
     throw new Error("Unauthorized: Solo los entrenadores o administradores pueden gestionar el conocimiento.");

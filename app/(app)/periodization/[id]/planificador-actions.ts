@@ -21,7 +21,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
-import { requireUser } from "@/lib/auth";
+import { requireCoach } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { assignWorkout } from "@/app/(app)/periodization/actions";
 import {
@@ -95,7 +95,7 @@ export async function sugerenciasParaElHueco(input: {
   microcycleId: string;
   fecha: string;
 }): Promise<Resultado<RespuestaDelHueco>> {
-  await requireUser();
+  await requireCoach();
   const parsed = z
     .object({ periodizationId: UUID, microcycleId: UUID, fecha: FECHA })
     .safeParse(input);
@@ -163,7 +163,7 @@ export async function celdaParaElHueco(input: {
   zona: string;
   objetivo: string;
 }): Promise<Resultado<CeldaDelHueco>> {
-  await requireUser();
+  await requireCoach();
   const parsed = z
     .object({
       disciplina: z.enum(["natacion", "ciclismo", "carrera"]),
@@ -210,7 +210,7 @@ const ponerSchema = z
 export async function ponerSugerencia(
   input: z.input<typeof ponerSchema>,
 ): Promise<Resultado<{ ids: string[]; aviso?: string | null }>> {
-  await requireUser();
+  await requireCoach();
   const parsed = ponerSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "No sé qué poner." };
   const v = parsed.data;
@@ -267,7 +267,7 @@ export async function ponerSugerencia(
 
 /** «Descartar» una sugerencia: solo se registra (sin registro, no hace nada). */
 export async function descartarSugerencia(decisionId: string): Promise<Resultado<null>> {
-  await requireUser();
+  await requireCoach();
   const id = UUID.safeParse(decisionId);
   if (!id.success) return { ok: true, data: null };
   const supabase = await createClient();
@@ -285,7 +285,7 @@ export async function deshacerPuesta(input: {
   ids: string[];
   decisionId: string | null;
 }): Promise<Resultado<{ quitadas: number }>> {
-  await requireUser();
+  await requireCoach();
   const parsed = z
     .object({ periodizationId: UUID, ids: z.array(UUID).min(1).max(20), decisionId: UUID.nullable() })
     .safeParse(input);
@@ -314,7 +314,7 @@ export async function deshacerPuesta(input: {
  * confirmación «no se puede deshacer»: ahora sí se puede.
  */
 export async function quitarSesion(assignmentId: string): Promise<Resultado<{ guardada: SesionGuardada }>> {
-  await requireUser();
+  await requireCoach();
   const id = UUID.safeParse(assignmentId);
   if (!id.success) return { ok: false, error: "Sesión no válida." };
   const supabase = await createClient();
@@ -343,7 +343,7 @@ export async function devolverSesion(input: {
   periodizationId: string;
   guardada: SesionGuardada;
 }): Promise<Resultado<null>> {
-  await requireUser();
+  await requireCoach();
   const plan = UUID.safeParse(input.periodizationId);
   const g = guardadaSchema.safeParse(input.guardada);
   if (!plan.success || !g.success) return { ok: false, error: "No sé qué devolver." };

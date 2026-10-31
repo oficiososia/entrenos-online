@@ -1,3 +1,4 @@
+import { requireCoachPage } from "@/lib/auth";
 import { cookies } from "next/headers";
 import { getDocumentsAction, getMethodologyOptions } from "./knowledge-actions";
 import { KnowledgeClient } from "./knowledge-client";
@@ -7,6 +8,7 @@ import { AgentesIaTabs } from "@/components/layout/agentes-ia-tabs";
 export default async function KnowledgeAdminPage() {
   // Call cookies() to mark this route as dynamic during prerendering
   await cookies();
+  await requireCoachPage();
 
   const [documents, methodologyOptions] = await Promise.all([
     getDocumentsAction(),

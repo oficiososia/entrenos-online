@@ -13,7 +13,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
-import { requireUser } from "@/lib/auth";
+import { requireCoach } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { aplicarRevision, devolver, leerLoYaPuesto, marcarDolorVisto, type LoYaPuesto } from "@/lib/athletes/lesiones/lo-ya-puesto-queries";
 import { decisionesPorLesionSchema, mapaDeDecisionesPorLesion, type DecisionPorLesion } from "@/lib/athletes/lesiones/por-lesion";
@@ -33,7 +33,7 @@ export async function leerLoYaPuestoAction(input: {
   athleteId: string;
   porLesion?: Record<string, DecisionPorLesion>;
 }): Promise<Resultado<LoYaPuesto>> {
-  await requireUser();
+  await requireCoach();
   const a = UUID.safeParse(input.athleteId);
   const d = decisionesPorLesionSchema.safeParse(input.porLesion);
   if (!a.success || !d.success) return { ok: false, error: "Datos no válidos." };
@@ -45,7 +45,7 @@ export async function aplicarRevisionAction(input: {
   athleteId: string;
   porLesion?: Record<string, DecisionPorLesion>;
 }): Promise<Resultado<{ cambiadas: number; quitadas: number; dejadas: number }>> {
-  await requireUser();
+  await requireCoach();
   const a = UUID.safeParse(input.athleteId);
   const d = decisionesPorLesionSchema.safeParse(input.porLesion);
   if (!a.success || !d.success) return { ok: false, error: "Datos no válidos." };
@@ -56,7 +56,7 @@ export async function aplicarRevisionAction(input: {
 
 /** «Devolver»: lo de antes de la lesión, en las filas elegidas. */
 export async function devolverAction(input: { athleteId: string; ajustes: string[] }): Promise<Resultado<{ devueltas: number; errores: string[] }>> {
-  await requireUser();
+  await requireCoach();
   const p = z.object({ athleteId: UUID, ajustes: z.array(UUID).min(1).max(200) }).safeParse(input);
   if (!p.success) return { ok: false, error: "Datos no válidos." };
   const r = await devolver(await createClient(), p.data.athleteId, todayIso(), p.data.ajustes);
@@ -66,7 +66,7 @@ export async function devolverAction(input: { athleteId: string; ajustes: string
 
 /** «Visto» en un aviso de dolor. */
 export async function marcarDolorVistoAction(input: { athleteId: string; reporteId: string }): Promise<Resultado<null>> {
-  await requireUser();
+  await requireCoach();
   const p = z.object({ athleteId: UUID, reporteId: UUID }).safeParse(input);
   if (!p.success) return { ok: false, error: "Datos no válidos." };
   const r = await marcarDolorVisto(await createClient(), p.data.athleteId, p.data.reporteId);

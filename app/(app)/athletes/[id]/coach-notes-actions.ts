@@ -8,14 +8,14 @@
  */
 
 import { revalidatePath } from "next/cache";
-import { requireUser } from "@/lib/auth";
+import { requireCoach } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 
 export async function saveCoachNotes(
   athleteId: string,
   notes: string,
 ): Promise<{ ok: true } | { ok: false; error: string }> {
-  const user = await requireUser();
+  const user = await requireCoach();
   const supabase = await createClient();
 
   const { error } = await supabase

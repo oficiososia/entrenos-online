@@ -35,7 +35,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
-import { requireUser } from "@/lib/auth";
+import { requireCoach } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { modelFor } from "@/lib/ai/model-config";
 import { splitDictatedWorkout } from "@/lib/ai/voice-workout-split";
@@ -175,7 +175,7 @@ export interface BusquedaEnPantalla {
 }
 
 export async function buscarEntreno(input: EntradaDelPedidoEnPantalla): Promise<Accion<BusquedaEnPantalla>> {
-  const user = await requireUser();
+  const user = await requireCoach();
   const p = pedidoSchema.safeParse(input);
   if (!p.success) return { ok: false, error: p.error.issues[0]?.message ?? "Pedido no válido." };
   try {
@@ -209,7 +209,7 @@ export type PropuestaEnPantalla =
   | { tipo: "fallo"; busqueda: BusquedaEnPantalla; error: string; propuesta: PropuestaParaEnsenar | null; porLesion: string[] };
 
 export async function proponerConIA(input: EntradaDelPedidoEnPantalla): Promise<Accion<PropuestaEnPantalla>> {
-  const user = await requireUser();
+  const user = await requireCoach();
   const p = pedidoSchema.safeParse(input);
   if (!p.success) return { ok: false, error: p.error.issues[0]?.message ?? "Pedido no válido." };
   const rl = checkRateLimit(`${user.id}:pide-un-entreno`, IA_POR_MINUTO, 60_000);
@@ -245,7 +245,7 @@ export async function proponerConIA(input: EntradaDelPedidoEnPantalla): Promise<
 
 /** Fuerza: del código, sin IA (por eso sin tope de llamadas). El bloque lo lee el servidor. */
 export async function proponerFuerza(input: EntradaDelPedidoEnPantalla): Promise<Accion<PropuestaDeFuerza>> {
-  await requireUser();
+  await requireCoach();
   const p = pedidoSchema.safeParse(input);
   if (!p.success) return { ok: false, error: p.error.issues[0]?.message ?? "Pedido no válido." };
   try {
@@ -262,7 +262,7 @@ const leerSchema = z.object({ texto: z.string().trim().min(1).max(500), discipli
 
 /** La IA traduce la pieza a su notación; el lector decide en la pantalla. */
 export async function leerPedidoConIA(input: z.input<typeof leerSchema>): Promise<Accion<{ notacion: string }>> {
-  await requireUser();
+  await requireCoach();
   const p = leerSchema.safeParse(input);
   if (!p.success) return { ok: false, error: "Pedido no válido." };
   try {
@@ -303,7 +303,7 @@ export interface PropuestaGuardadaEnPantalla {
 export async function guardarPropuestaEnLaBiblioteca(
   input: z.input<typeof guardarSchema> & { base: number },
 ): Promise<Accion<PropuestaGuardadaEnPantalla>> {
-  const user = await requireUser();
+  const user = await requireCoach();
   const p = guardarSchema.extend({ base: z.number().int().min(0).max(9) }).safeParse(input);
   if (!p.success) return { ok: false, error: p.error.issues[0]?.message ?? "Datos no válidos." };
   try {
@@ -335,7 +335,7 @@ const nivelesSchema = z.object({
 
 /** Cómo le queda a cada nivel la principal que él ha corregido. Sin escribir nada. */
 export async function nivelesDelTextoCorregido(input: z.input<typeof nivelesSchema>): Promise<Accion<NivelDeLaPropuesta[]>> {
-  await requireUser();
+  await requireCoach();
   const p = nivelesSchema.safeParse(input);
   if (!p.success) return { ok: false, error: "Datos no válidos." };
   try {
@@ -353,7 +353,7 @@ export async function nivelesDelTextoCorregido(input: z.input<typeof nivelesSche
 }
 
 export async function deshacerGuardarPropuesta(token: unknown): Promise<Accion<null>> {
-  await requireUser();
+  await requireCoach();
   const t = deshacerPropuestaSchema.safeParse(token);
   if (!t.success) return { ok: false, error: "No se puede deshacer: falta lo que había antes." };
   try {

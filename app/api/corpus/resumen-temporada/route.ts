@@ -15,7 +15,7 @@
 
 import { z } from "zod";
 
-import { requireUser } from "@/lib/auth";
+import { coachDeLaRuta } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { mensajeDeFormulario } from "@/lib/errores";
 import { generarResumenDeTemporada } from "@/lib/corpus/resumen-core";
@@ -25,7 +25,10 @@ export const maxDuration = 300;
 const Entrada = z.object({ temporadaId: z.string().uuid() });
 
 export async function POST(req: Request) {
-  const user = await requireUser();
+  // Solo entrenadores (auditoría oct-2026, A3): 403 a una cuenta de atleta.
+  const puerta = await coachDeLaRuta({ sinSesion: "login" });
+  if (puerta.respuesta) return puerta.respuesta;
+  const user = puerta.user;
 
   let body: unknown;
   try {

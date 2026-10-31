@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { cookies } from "next/headers";
 
-import { requireUser } from "@/lib/auth";
+import { requireCoachPage } from "@/lib/auth";
 import {
   parseLibraryNav,
   getPiezasDeCalentamiento,
@@ -32,7 +32,7 @@ interface LibraryPageProps {
 }
 
 export default async function LibraryPage({ searchParams }: LibraryPageProps) {
-  const user = await requireUser();
+  const user = await requireCoachPage();
   const raw = await searchParams;
 
   const nav = parseLibraryNav(raw);

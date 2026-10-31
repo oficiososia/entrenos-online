@@ -24,7 +24,7 @@
 import { revalidatePath, updateTag } from "next/cache";
 import { z } from "zod";
 
-import { requireUser } from "@/lib/auth";
+import { requireCoach } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import {
   SCAFFOLD_ZONE_CODES,
@@ -277,7 +277,7 @@ async function handleDerivedSave(
 export async function upsertCatalogCell(
   input: UpsertCatalogCellInput,
 ): Promise<ActionResult<CellSaveData>> {
-  const user = await requireUser();
+  const user = await requireCoach();
   const parsed = upsertCellSchema.safeParse(input);
   if (!parsed.success) {
     return { ok: false, error: parsed.error.issues[0]?.message ?? "Datos no válidos." };
@@ -330,7 +330,7 @@ export async function upsertCatalogCell(
 export async function upsertCatalogCellsBatch(
   input: UpsertCatalogCellsBatchInput,
 ): Promise<ActionResult<{ count: number; omitidas?: number; aviso?: string }>> {
-  const user = await requireUser();
+  const user = await requireCoach();
   const parsed = batchCellSchema.safeParse(input);
   if (!parsed.success) {
     return { ok: false, error: parsed.error.issues[0]?.message ?? "Datos no válidos." };
@@ -387,7 +387,7 @@ export async function upsertCatalogCellsBatch(
 export async function clearCatalogCell(
   input: ClearCatalogCellInput,
 ): Promise<ActionResult> {
-  const user = await requireUser();
+  const user = await requireCoach();
   const parsed = cellCoordSchema.safeParse(input);
   if (!parsed.success) {
     return { ok: false, error: parsed.error.issues[0]?.message ?? "Datos no válidos." };
@@ -401,7 +401,7 @@ export async function clearCatalogCell(
 export async function clearCatalogCellsBatch(
   input: ClearCatalogCellsBatchInput,
 ): Promise<ActionResult<{ count: number }>> {
-  const user = await requireUser();
+  const user = await requireCoach();
   const parsed = batchClearSchema.safeParse(input);
   if (!parsed.success) {
     return { ok: false, error: parsed.error.issues[0]?.message ?? "Datos no válidos." };
@@ -423,7 +423,7 @@ export async function clearCatalogCellsBatch(
 export async function setCatalogLadder(
   input: SetCatalogLadderInput,
 ): Promise<ActionResult<CellSaveData>> {
-  const user = await requireUser();
+  const user = await requireCoach();
   const parsed = setLadderSchema.safeParse(input);
   if (!parsed.success) {
     return { ok: false, error: parsed.error.issues[0]?.message ?? "Datos no válidos." };
@@ -498,7 +498,7 @@ export type ToggleLevelLockInput = z.input<typeof toggleLevelLockSchema>;
 export async function toggleLevelLock(
   input: ToggleLevelLockInput,
 ): Promise<ActionResult> {
-  const user = await requireUser();
+  const user = await requireCoach();
   const parsed = toggleLevelLockSchema.safeParse(input);
   if (!parsed.success) {
     return { ok: false, error: parsed.error.issues[0]?.message ?? "Datos no válidos." };
@@ -535,7 +535,7 @@ export type TogglePeldanoLockInput = z.input<typeof togglePeldanoLockSchema>;
 export async function togglePeldanoLock(
   input: TogglePeldanoLockInput,
 ): Promise<ActionResult> {
-  const user = await requireUser();
+  const user = await requireCoach();
   const parsed = togglePeldanoLockSchema.safeParse(input);
   if (!parsed.success) {
     return { ok: false, error: parsed.error.issues[0]?.message ?? "Datos no válidos." };

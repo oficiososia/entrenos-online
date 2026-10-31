@@ -1,6 +1,6 @@
 import * as React from "react";
 
-import { requireUser } from "@/lib/auth";
+import { requireCoachPage } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { cargarReparto } from "@/lib/library/reparto-queries";
 import { resumenDelReparto } from "@/lib/library/reparto-calentamientos";
@@ -23,7 +23,7 @@ export default async function RepartoPage({
 }: {
   searchParams: Promise<{ tipo?: string }>;
 }) {
-  await requireUser();
+  await requireCoachPage();
   const { tipo } = await searchParams;
   const kind = tipo === "vuelta" ? ("cooldown" as const) : ("warmup" as const);
 

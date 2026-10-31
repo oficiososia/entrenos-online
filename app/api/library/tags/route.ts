@@ -7,7 +7,7 @@
 
 import { NextResponse } from "next/server";
 
-import { getCurrentUser } from "@/lib/auth";
+import { coachDeLaRuta } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 
 /**
@@ -19,10 +19,9 @@ import { createClient } from "@/lib/supabase/server";
  * Returns { tags: WorkoutTag[] }
  */
 export async function GET(): Promise<Response> {
-  const user = await getCurrentUser();
-  if (!user) {
-    return NextResponse.json({ error: "No autenticado." }, { status: 401 });
-  }
+  // Solo entrenadores (auditoría oct-2026, A3): 401 sin sesión, 403 a un atleta.
+  const puerta = await coachDeLaRuta();
+  if (puerta.respuesta) return puerta.respuesta;
 
   const supabase = await createClient();
   const { data, error } = await supabase

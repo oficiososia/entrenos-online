@@ -22,7 +22,10 @@ const { revalidatePathMock, calcularUmbralesMock, estado } = vi.hoisted(() => ({
 
 vi.mock("@/lib/athletes/umbrales-por-temporada-queries", () => ({ calcularUmbralesPorTemporada: calcularUmbralesMock }));
 vi.mock("next/cache", () => ({ revalidatePath: revalidatePathMock }));
-vi.mock("@/lib/auth", () => ({ requireUser: vi.fn(async () => ({ id: "coach-1" })) }));
+vi.mock("@/lib/auth", () => ({ requireCoach: vi.fn(async () => ({ id: "coach-1" })),
+  requireCoachPage: vi.fn(async () => ({ id: "coach-1" })),
+  getCurrentCoach: vi.fn(async () => ({ id: "coach-1" })),
+  requireUser: vi.fn(async () => ({ id: "coach-1" })) }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: vi.fn(async () => estado.bd.cliente()) }));
 
 const { aplicarImportacionAction, calcularUmbralesDelImportadoAction, cruceAction, guardarCompeticionesAction, guardarEntrenosAction, guardarSesionesAction } = await import(

@@ -36,6 +36,9 @@ vi.mock("@/lib/supabase/server", () => ({
 // requireUser no lo usan estas dos tools, pero otras del mismo módulo sí lo
 // importan — se stubbea para no arrastrar cookies/headers de Next en jsdom.
 vi.mock("@/lib/auth", () => ({
+  requireCoach: vi.fn(async () => ({ id: "coach-1" })),
+  requireCoachPage: vi.fn(async () => ({ id: "coach-1" })),
+  getCurrentCoach: vi.fn(async () => ({ id: "coach-1" })),
   requireUser: vi.fn(async () => ({ id: "coach-1" })),
 }));
 

@@ -69,7 +69,7 @@
 
 import { z } from "zod";
 
-import { requireUser } from "@/lib/auth";
+import { requireCoach } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { fetchLevelThresholds } from "@/lib/athletes/queries";
 import { getZoneDefinitions } from "@/lib/export/zone-defs-query";
@@ -431,7 +431,7 @@ export async function comoQuedaLaSesion(
   const { sessionId, blockId, tipo } = parsed.data;
 
   try {
-    await requireUser();
+    await requireCoach();
   } catch {
     return {
       ok: false,

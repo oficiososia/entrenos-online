@@ -45,7 +45,7 @@
 import { revalidatePath, updateTag } from "next/cache";
 import { z } from "zod";
 
-import { requireUser } from "@/lib/auth";
+import { requireCoach } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { readPieceProvenance } from "@/lib/library/piece-provenance";
 import {
@@ -129,7 +129,7 @@ export interface SavePieceSeriesData {
 export async function savePieceSeries(
   input: SavePieceSeriesInput,
 ): Promise<ActionResult<SavePieceSeriesData>> {
-  const user = await requireUser();
+  const user = await requireCoach();
 
   const parsed = savePieceSeriesSchema.safeParse(input);
   if (!parsed.success) {
@@ -371,7 +371,7 @@ export type DuplicatePieceInput = z.input<typeof duplicatePieceSchema>;
 export async function duplicatePiece(
   input: DuplicatePieceInput,
 ): Promise<ActionResult<{ session_id: string }>> {
-  const user = await requireUser();
+  const user = await requireCoach();
 
   const parsed = duplicatePieceSchema.safeParse(input);
   if (!parsed.success) {

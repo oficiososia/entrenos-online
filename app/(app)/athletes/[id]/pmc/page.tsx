@@ -1,4 +1,4 @@
-import { requireUser } from "@/lib/auth";
+import { requireCoachPage } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { getAthletePmcCompleto } from "@/lib/actividades/metrics-sql";
@@ -37,7 +37,7 @@ const PROYECCION_DIAS = 60;
  * `lib/planning/proyeccion-atp.ts`.
  */
 export default async function PmcDelAtletaPage({ params }: { params: Promise<{ id: string }> }) {
-  await requireUser();
+  await requireCoachPage();
   const { id } = await params;
   const supabase = await createClient();
   const toIso = new Date().toISOString().slice(0, 10);

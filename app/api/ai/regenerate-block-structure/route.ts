@@ -18,7 +18,7 @@
 import { generateObject } from "ai";
 import { z } from "zod";
 
-import { requireUser } from "@/lib/auth";
+import { coachDeLaRuta } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { mensajeDeFormulario } from "@/lib/errores";
 import { modelFor } from "@/lib/ai/model-config";
@@ -143,7 +143,10 @@ class GymNotSupportedError extends Error {
 
 export async function POST(req: Request) {
   // 1. Auth (guardamos el usuario para imputarle el gasto de IA)
-  const user = await requireUser();
+  // Solo entrenadores (auditoría oct-2026, A3): 403 a una cuenta de atleta.
+  const puerta = await coachDeLaRuta({ sinSesion: "login" });
+  if (puerta.respuesta) return puerta.respuesta;
+  const user = puerta.user;
 
   // 2. Parse + validate body
   let body: unknown;

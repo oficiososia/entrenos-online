@@ -38,7 +38,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
-import { requireUser } from "@/lib/auth";
+import { requireCoach } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { aplicarImportacion, type ResultadoAplicar } from "@/lib/importacion-tp/aplicar-core";
 import { calcularCarga, type ResultadoCarga } from "@/lib/importacion-tp/carga-core";
@@ -86,7 +86,7 @@ function revalidarTodo(): void {
 }
 
 export async function aplicarImportacionAction(entrada: EntradaDeLaPantalla): Promise<ResultadoAplicar> {
-  const user = await requireUser();
+  const user = await requireCoach();
   const valida = entradaAplicar.safeParse(entrada);
   if (!valida.success) {
     return sinEscribir("Lo que ha llegado al servidor no tiene la forma esperada. Recarga la página y vuelve a intentarlo.");
@@ -125,7 +125,7 @@ export async function cruceAction(
   hasta: string,
   conEntrenos: string[] = [],
 ): Promise<ResultadoCruce> {
-  const user = await requireUser();
+  const user = await requireCoach();
   const valida = entradaCruce.safeParse({ atletaIds, desde, hasta, conEntrenos });
   if (!valida.success || valida.data.desde > valida.data.hasta) {
     return { ok: false, error: "Lo que ha llegado al servidor no tiene la forma esperada. Recarga la página y vuelve a intentarlo." };
@@ -169,7 +169,7 @@ export async function guardarSesionesAction(
   filas: Array<{ orden: number; crudo: Record<string, string> }>,
   ultimo: boolean,
 ): Promise<ResultadoGuardarAccion> {
-  const user = await requireUser();
+  const user = await requireCoach();
   const valida = entradaGuardar.safeParse({ importacionId, atletaId, filas, ultimo });
   if (!valida.success) {
     return {
@@ -230,7 +230,7 @@ export async function guardarEntrenosAction(
   atletaId: string,
   entrenos: EntrenoAEnviar[],
 ): Promise<ResultadoGuardarEntrenos> {
-  const user = await requireUser();
+  const user = await requireCoach();
   const valida = entradaEntrenos.safeParse({ importacionId, atletaId, entrenos });
   // La MMP y el ritmo se vuelven a leer con su forma estricta (segundos → vatios
   // enteros; metros → segundos enteros): lo que no la tenga no entra.
@@ -293,7 +293,7 @@ export async function guardarDetallesAction(
   atletaId: string,
   entrenos: Array<{ dia: string; deporte: string | null; duracionS: number | null; detalle: unknown }>,
 ): Promise<ResultadoGuardarDetalles> {
-  const user = await requireUser();
+  const user = await requireCoach();
   const valida = entradaDetalles.safeParse({ importacionId, atletaId, entrenos });
   if (!valida.success) {
     return { ok: false, error: "Lo que ha llegado al servidor no tiene la forma esperada. Reintenta; si sigue igual, recarga la página." };
@@ -339,7 +339,7 @@ export async function guardarCompeticionesAction(
   atletaId: string,
   competiciones: z.input<typeof competicion>[],
 ): Promise<ResultadoGuardarCompeticiones> {
-  const user = await requireUser();
+  const user = await requireCoach();
   const valida = entradaCompeticiones.safeParse({ importacionId, atletaId, competiciones });
   if (!valida.success) {
     return {
@@ -375,7 +375,7 @@ export async function calcularUmbralesDelImportadoAction(
   importacionId: string,
   atletaId: string,
 ): Promise<ResultadoUmbralesDelImportado> {
-  const user = await requireUser();
+  const user = await requireCoach();
   const valida = entradaUmbrales.safeParse({ importacionId, atletaId });
   if (!valida.success) {
     return { ok: false, error: "Lo que ha llegado al servidor no tiene la forma esperada. Recarga la página." };
@@ -390,7 +390,7 @@ export async function calcularUmbralesDelImportadoAction(
 }
 
 export async function deshacerImportacionAction(importacionId: string): Promise<ResultadoDeshacer> {
-  const user = await requireUser();
+  const user = await requireCoach();
   if (!z.uuid().safeParse(importacionId).success) {
     return { ok: false, error: "No encuentro esa importación." };
   }

@@ -9,7 +9,7 @@ import { tool } from "ai";
 import { z } from "zod";
 import { revalidateTag } from "next/cache";
 
-import { requireUser } from "@/lib/auth";
+import { requireCoach } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { logEvent } from "@/lib/logger";
 import { mensajeYRegistro } from "@/lib/errores-registro";
@@ -329,7 +329,7 @@ const generateWorkoutAlternative = tool({
   }),
   execute: async ({ workout_id, hardness_tolerance }) => {
     try {
-      const user = await requireUser();
+      const user = await requireCoach();
       const supabase = await createClient();
 
       const seedRes = await fetchSeedRung(supabase, workout_id, user.id);
@@ -441,7 +441,7 @@ const raiseWorkoutVolume = tool({
   }),
   execute: async ({ workout_id, target_volume, unit }) => {
     try {
-      const user = await requireUser();
+      const user = await requireCoach();
       const supabase = await createClient();
 
       const seedRes = await fetchSeedRung(supabase, workout_id, user.id);

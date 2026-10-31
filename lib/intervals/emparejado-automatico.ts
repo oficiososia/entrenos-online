@@ -121,6 +121,13 @@ export async function emparejarPendientes(input: {
         salida.push({ athleteId, desenlace: "sin-emparejar", resultado });
         continue;
       }
+      // Por nombre no se enlaza solo: el nombre lo escribe el atleta en su alta y,
+      // con la clave global, un nombre copiado le daría las actividades de otro.
+      // Queda como candidato para que lo confirme el entrenador.
+      if (resultado.por === "nombre") {
+        salida.push({ athleteId, desenlace: "sin-emparejar", resultado: { estado: "ambiguo", candidatos: [resultado.entry] } });
+        continue;
+      }
       const escrito = await puerto.enlazar(athleteId, resultado.entry.id);
       if (!escrito) {
         salida.push({ athleteId, desenlace: "no-escrito" });
