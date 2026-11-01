@@ -37,6 +37,7 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
+import { Loader2 } from "lucide-react";
 
 import { indiceDeSemanas } from "@/lib/periodization/indice-de-semanas";
 import { tramosDelMes } from "@/lib/periodization/mapa-temporada/semanas-del-atleta";
@@ -124,7 +125,10 @@ export function MesDelAtleta({
   const leido = semanas.estado === "ok" && semanas.mes === abierto.mes;
   const cargando = semanas.estado === "ok" && !leido && tieneSemanasDelPlan;
   const resaltadaDelMes = abierto.resaltada && abierto.lunes.includes(abierto.resaltada) ? abierto.resaltada : null;
-  const [, pedir] = React.useTransition();
+  const [pidiendo, pedir] = React.useTransition();
+  // Mientras llega el mes pedido, el calendario se atenúa y lo dice: unos días
+  // vacíos con «Añadir» parecerían un plan vacío.
+  const ocupado = pidiendo || cargando;
   // Lo último que se pidió: el mismo mes no se vuelve a pedir mientras llega
   // (la transición repinta, y el efecto vuelve a correr).
   const pedido = React.useRef<string | null>(null);
@@ -151,8 +155,15 @@ export function MesDelAtleta({
   );
 
   return (
-    <div className="flex min-w-0 flex-col gap-3">
+    <div className="flex min-w-0 flex-col gap-3" aria-busy={ocupado}>
       {leido ? <PeriodizationDataIssuesBanner issues={semanas.dataIssues} /> : null}
+      {ocupado ? (
+        <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
+          <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+          Cargando el mes…
+        </p>
+      ) : null}
+      <div className={ocupado ? "pointer-events-none opacity-50 transition-opacity" : "transition-opacity"}>
       <SemanasConCabecera>
         {tramos.map((t) => {
           const f = t.fuente == null ? null : fuentes[t.fuente]!;
@@ -205,6 +216,7 @@ export function MesDelAtleta({
           );
         })}
       </SemanasConCabecera>
+      </div>
     </div>
   );
 }

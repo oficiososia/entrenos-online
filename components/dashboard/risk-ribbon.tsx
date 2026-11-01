@@ -67,8 +67,8 @@ export function RiskRibbon({
       {noSync > 0 && (
         <AvisoBoton punto="bg-amber-500" onClick={() => onFilter?.("no-sync")}>
           {noSync === 1
-            ? "1 atleta sin actividades"
-            : `${noSync} atletas sin actividades`}
+            ? "1 atleta sin sincronizar"
+            : `${noSync} atletas sin sincronizar`}
         </AvisoBoton>
       )}
       {missed > 0 && (

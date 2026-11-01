@@ -261,7 +261,7 @@ export function ColgarEnBloquesDialog({ pieza, tipo, onClose }: Props) {
                         <li key={b.blockId}>
                           <label
                             className={cn(
-                              "flex cursor-pointer items-baseline gap-2 rounded border px-2.5 py-1.5 text-sm",
+                              "touch-target flex cursor-pointer items-baseline gap-2 rounded border px-2.5 py-1.5 text-sm",
                               yaLaLleva
                                 ? "cursor-default border-dashed opacity-70"
                                 : "border-border hover:bg-muted/40",

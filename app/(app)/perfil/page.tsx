@@ -33,7 +33,9 @@ export default async function PerfilPage() {
     // QUIÉN entra. Una cuenta de atleta no tiene fila en `profiles`, así que
     // `role` viene vacío — mismo criterio que el menú de cuenta.
     const profile = await getCurrentProfile()
-    const esCoach = profile?.role === "coach" || profile?.role === "admin"
+    // Incluye el rol de prueba: entra como entrenador y no tiene perfil de atleta.
+    const esCoach =
+      profile?.role === "coach" || profile?.role === "admin" || profile?.role === "prueba"
 
     return (
       <div className="mx-auto w-full max-w-2xl px-4 py-8 sm:px-6">

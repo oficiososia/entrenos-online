@@ -35,6 +35,7 @@ import {
   type GlobalSearchItem,
   type GlobalSearchResults,
 } from "@/lib/search/global-search";
+import { NewAthleteDialog } from "@/components/athletes/new-athlete-dialog";
 import { submitLogoutForm } from "@/lib/auth/logout-form";
 import { RUTA_TEMPORADA_DEL_EQUIPO } from "@/lib/periodization/ruta-del-plan";
 
@@ -86,6 +87,9 @@ export default function CommandPalette() {
   const router = useRouter();
   const { setTheme } = useTheme();
   const [open, setOpen] = React.useState(false);
+  // «Nuevo atleta» abre el MISMO diálogo de alta que la lista de atletas, desde
+  // cualquier pantalla (antes empujaba `?new=1`, que nadie leía).
+  const [altaAtletaAbierta, setAltaAtletaAbierta] = React.useState(false);
 
   // Búsqueda global de contenido (GET /api/search): el texto tecleado, los
   // grupos remotos (atletas/periodizaciones/entrenos) y el estado de carga.
@@ -205,12 +209,12 @@ export default function CommandPalette() {
     {
       label: "Nuevo atleta",
       icon: UserPlus,
-      run: () => router.push("/athletes?new=1"),
+      run: () => setAltaAtletaAbierta(true),
     },
     {
       label: "Nuevo entreno",
       icon: Plus,
-      run: () => router.push("/library?new=1"),
+      run: () => router.push("/sessions/new"),
     },
     { label: "Cerrar sesión", icon: LogOut, run: submitLogoutForm },
   ];
@@ -360,6 +364,8 @@ export default function CommandPalette() {
   }
 
   return (
+    <>
+    <NewAthleteDialog open={altaAtletaAbierta} onOpenChange={setAltaAtletaAbierta} />
     <CommandDialog
       open={open}
       onOpenChange={handleOpenChange}
@@ -396,5 +402,6 @@ export default function CommandPalette() {
         </CommandList>
       </Command>
     </CommandDialog>
+    </>
   );
 }

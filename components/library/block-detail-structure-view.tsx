@@ -100,7 +100,7 @@ export function BlockDetailStructureView({
           </pre>
         ) : null}
         <details>
-          <summary className="cursor-pointer text-xs text-muted-foreground hover:text-foreground">
+          <summary className="touch-target cursor-pointer text-xs text-muted-foreground hover:text-foreground">
             Ver JSON raw
           </summary>
           <pre className="mt-1 overflow-x-auto rounded-md border bg-muted/30 p-3 font-mono text-xs">

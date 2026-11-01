@@ -113,6 +113,17 @@ function ConPlan({
   });
   const [deshaciendo, startDeshacer] = React.useTransition();
   const ultima = plan.ultimaAplicacion;
+  // Tras aplicar, la versión nueva tarda en llegar: se dice hasta que llega.
+  const [actualizando, setActualizando] = React.useState(false);
+  const versionVista = ultima ? `${ultima.id}:${ultima.deshecha}` : "";
+  React.useEffect(() => {
+    setActualizando(false);
+  }, [versionVista]);
+  React.useEffect(() => {
+    if (!actualizando) return;
+    const t = setTimeout(() => setActualizando(false), 30_000);
+    return () => clearTimeout(t);
+  }, [actualizando]);
   const conflictos = plan.cambios.filter((c) => c.conflicto).length;
 
   const filasDelMes = (abierto: MesAbierto) => {
@@ -147,9 +158,10 @@ function ConPlan({
           ) : (
             <span className="mr-auto text-sm text-muted-foreground">Sin atletas</span>
           )}
-          <span className="font-mono text-xs tabular-nums text-muted-foreground">
-            {ultima ? `v${ultima.version}${ultima.deshecha ? " deshecha" : ""}` : "Sin aplicar"}
-            {plan.pendientesDeAplicar > 0 ? ` · ${plan.pendientesDeAplicar} sin aplicar` : ""}
+          <span className={cn("font-mono text-xs tabular-nums text-muted-foreground", actualizando && "opacity-60")} aria-live="polite">
+            {actualizando
+              ? "Actualizando…"
+              : `${ultima ? `v${ultima.version}${ultima.deshecha ? " deshecha" : ""}` : "Sin aplicar"}${plan.pendientesDeAplicar > 0 ? ` · ${plan.pendientesDeAplicar} ${plan.pendientesDeAplicar === 1 ? "hueco" : "huecos"} sin aplicar` : ""}`}
           </span>
           {ultima && !ultima.deshecha ? (
             <Button
@@ -183,7 +195,12 @@ function ConPlan({
             <Send aria-hidden="true" />
             Aplicar a los atletas
             {plan.pendientesDeAplicar > 0 ? (
-              <span className="rounded-full bg-primary-foreground/20 px-1.5 text-xs tabular-nums">{plan.pendientesDeAplicar}</span>
+              <span
+                className="rounded-full bg-primary-foreground/20 px-1.5 text-xs tabular-nums"
+                title={`${plan.pendientesDeAplicar} ${plan.pendientesDeAplicar === 1 ? "hueco cambiado" : "huecos cambiados"} del grupo; la vista previa cuenta los entrenos de cada atleta`}
+              >
+                {plan.pendientesDeAplicar}
+              </span>
             ) : null}
           </Button>
         </div>
@@ -220,6 +237,7 @@ function ConPlan({
         grupoId={grupoId}
         planId={plan.plan.id}
         soloAtletas={aplicar.solo}
+        onAplicada={() => setActualizando(true)}
       />
     </>
   );
@@ -258,6 +276,9 @@ function CambiosIndividuales({ cambios, conflictos }: { cambios: Activo["cambios
 function CambioDeAtleta({ c }: { c: Activo["cambios"][number] }) {
   const router = useRouter();
   const [pendiente, startTransition] = React.useTransition();
+  // Resuelto: la fila se retira ya, sin esperar a que llegue la lista nueva.
+  const [resuelto, setResuelto] = React.useState(false);
+  if (resuelto) return null;
   return (
     <li
       data-cambio-individual
@@ -284,6 +305,7 @@ function CambioDeAtleta({ c }: { c: Activo["cambios"][number] }) {
               if (!r.ok) toast.error(r.error);
               else {
                 toast.success(`${c.nombre}: ${r.data.hecho}`);
+                setResuelto(true);
                 router.refresh();
               }
             })

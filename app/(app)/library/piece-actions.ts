@@ -48,6 +48,7 @@ import { z } from "zod";
 import { requireCoach } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { readPieceProvenance } from "@/lib/library/piece-provenance";
+import { borrarPiezaPropia } from "@/lib/library/piece-delete-core";
 import {
   checkSeriesOrder,
   SWIM_ROLES,
@@ -485,4 +486,33 @@ export async function duplicatePiece(
   revalidatePath("/library", "page");
 
   return { ok: true, session_id: copyRow.id };
+}
+
+/* -------------------------------------------------------------------------- */
+/* borrarPieza                                                                 */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Borra una pieza o sesión PROPIA de la biblioteca (nunca lo compartido, ni lo
+ * que algo usa). La lógica y sus guardas, en `lib/library/piece-delete-core.ts`.
+ */
+export async function borrarPieza(
+  sessionId: string,
+): Promise<ActionResult<{ nombre: string }>> {
+  const user = await requireCoach();
+  const id = z.string().uuid("Id de pieza no válido").safeParse(sessionId);
+  if (!id.success) return { ok: false, error: "Id de pieza no válido." };
+
+  const supabase = await createClient();
+  const r = await borrarPiezaPropia(
+    supabase as unknown as Parameters<typeof borrarPiezaPropia>[0],
+    user.id,
+    id.data,
+  );
+  if (!r.ok) return r;
+
+  updateTag(`library:templates:${user.id}`);
+  updateTag(`library:sessions:${user.id}`);
+  revalidatePath("/library", "page");
+  return { ok: true, nombre: r.nombre };
 }

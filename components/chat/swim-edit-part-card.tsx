@@ -295,7 +295,7 @@ export function SwimEditPartCard({ data }: { data: SwimEditPartCardData }) {
       {/* Invariantes I1-I5: el "deja lo demás" medido, no prometido. */}
       {data.invariants.length > 0 ? (
         <details className="group/inv rounded border border-border/60 bg-muted/40 text-xs">
-          <summary className="flex cursor-pointer items-center gap-1.5 px-2.5 py-1.5 text-muted-foreground hover:text-foreground">
+          <summary className="touch-target flex cursor-pointer items-center gap-1.5 px-2.5 py-1.5 text-muted-foreground hover:text-foreground">
             <ChevronDown
               aria-hidden
               className="size-3 transition-transform group-open/inv:rotate-180"
@@ -337,7 +337,7 @@ export function SwimEditPartCard({ data }: { data: SwimEditPartCardData }) {
       {/* Rationale */}
       {data.rationale ? (
         <details className="group/why rounded border border-border/60 bg-muted/40 text-xs">
-          <summary className="flex cursor-pointer items-center gap-1 px-2.5 py-1.5 text-muted-foreground hover:text-foreground">
+          <summary className="touch-target flex cursor-pointer items-center gap-1 px-2.5 py-1.5 text-muted-foreground hover:text-foreground">
             <ChevronDown
               aria-hidden
               className="size-3 transition-transform group-open/why:rotate-180"

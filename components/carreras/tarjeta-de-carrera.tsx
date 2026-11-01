@@ -79,7 +79,14 @@ export function TarjetaDeCarrera({
   // entrenador, 14-oct); al tocarla se abre con todo lo demás.
   const [abierta, setAbierta] = React.useState(false);
 
-  function hacer(accion: () => Promise<Resultado>, ok: string) {
+  // Lo último que fijó aquí, hasta que llega la carrera refrescada: el contador
+  // cambia al guardar, sin esperar a la página.
+  const [fijadoAqui, setFijadoAqui] = React.useState<{ af?: number | null; tr?: number | null }>({});
+  React.useEffect(() => {
+    setFijadoAqui({});
+  }, [carrera.dias_afinamiento, carrera.dias_transicion]);
+
+  function hacer(accion: () => Promise<Resultado>, ok: string, alExito?: () => void) {
     startTransition(async () => {
       const r = await accion();
       if (!r.ok) {
@@ -87,6 +94,7 @@ export function TarjetaDeCarrera({
         return;
       }
       toast.success(ok);
+      alExito?.();
       router.refresh();
     });
   }
@@ -97,8 +105,8 @@ export function TarjetaDeCarrera({
     (atletas.get(a.athleteId)?.nombre ?? "").localeCompare(atletas.get(b.athleteId)?.nombre ?? "", "es"),
   );
   const nombre = (id: string) => atletas.get(id)?.nombre ?? "Atleta";
-  const af = carrera.dias_afinamiento;
-  const tr = carrera.dias_transicion;
+  const af = "af" in fijadoAqui ? fijadoAqui.af : carrera.dias_afinamiento;
+  const tr = "tr" in fijadoAqui ? fijadoAqui.tr : carrera.dias_transicion;
   const tipo = carrera.tipo_transicion;
   // El defecto por prioridad SOLO cuenta si es la carrera final de un plan
   // («solo si fijo los días», 14-oct): a mitad de plan, sin fijar, no recorta.
@@ -321,7 +329,13 @@ export function TarjetaDeCarrera({
           max={42}
           disabled={pendiente}
           textoDefecto={textoDefectoDias}
-          onCambiar={(d) => hacer(() => fijarDiasDeCarreraAction(carrera.id, { dias_afinamiento: d }), d == null ? "Afinamiento por defecto" : `Afinamiento: ${d} días`)}
+          onCambiar={(d) =>
+            hacer(
+              () => fijarDiasDeCarreraAction(carrera.id, { dias_afinamiento: d }),
+              d == null ? "Afinamiento por defecto" : `Afinamiento: ${d} ${d === 1 ? "día" : "días"}`,
+              () => setFijadoAqui((f) => ({ ...f, af: d })),
+            )
+          }
         />
         <DiasDeCarrera
           etiqueta="Transición después"
@@ -331,7 +345,13 @@ export function TarjetaDeCarrera({
           max={60}
           disabled={pendiente}
           textoDefecto={textoDefectoDias}
-          onCambiar={(d) => hacer(() => fijarDiasDeCarreraAction(carrera.id, { dias_transicion: d }), d == null ? "Transición por defecto" : `Transición: ${d} días`)}
+          onCambiar={(d) =>
+            hacer(
+              () => fijarDiasDeCarreraAction(carrera.id, { dias_transicion: d }),
+              d == null ? "Transición por defecto" : `Transición: ${d} ${d === 1 ? "día" : "días"}`,
+              () => setFijadoAqui((f) => ({ ...f, tr: d })),
+            )
+          }
         />
         <TipoDeTransicion
           valor={tipo ?? "volumen"}

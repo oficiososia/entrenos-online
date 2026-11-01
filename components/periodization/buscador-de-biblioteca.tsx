@@ -232,7 +232,7 @@ export function BuscadorDeBiblioteca({
         onClick={() => handlePick(w)}
         disabled={pendingId !== null}
         className={cn(
-          "flex w-full flex-col gap-1 rounded-md border border-border bg-background p-2 text-left text-xs transition-colors hover:border-accent hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+          "touch-target flex w-full flex-col gap-1 rounded-md border border-border bg-background p-2 text-left text-xs transition-colors hover:border-accent hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
           pendingId === w.id && "opacity-60",
         )}
       >

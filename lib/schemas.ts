@@ -70,6 +70,31 @@ const optionalDate = z
       .optional(),
   );
 
+/** Hoy en ISO (UTC): el tope de una fecha de nacimiento. */
+const hoyIso = (): string => new Date().toISOString().slice(0, 10);
+
+/**
+ * Fecha de nacimiento: opcional, `YYYY-MM-DD`, real (no 31 de febrero), no
+ * futura y no anterior a 1920. Sin esto un `2099-01-01` se guardaba y la edad
+ * salía «—».
+ */
+export const FECHA_DE_NACIMIENTO_MIN = "1920-01-01";
+export const birthdateSchema = z.string().refine(
+  (s) => {
+    if (!/^\d{4}-\d{2}-\d{2}$/u.test(s)) return false;
+    const [a, m, d] = s.split("-").map(Number) as [number, number, number];
+    const f = new Date(Date.UTC(a, m - 1, d));
+    if (f.getUTCFullYear() !== a || f.getUTCMonth() !== m - 1 || f.getUTCDate() !== d) return false;
+    return s >= FECHA_DE_NACIMIENTO_MIN && s <= hoyIso();
+  },
+  { message: "La fecha de nacimiento no es válida: ni futura ni anterior a 1920." },
+);
+
+const optionalBirthdate = z.preprocess(
+  (v) => (typeof v === "string" && v.trim() === "" ? null : v),
+  birthdateSchema.nullable().optional(),
+);
+
 const optionalText = z
   .preprocess(
     (v) => (typeof v === "string" && v.trim() === "" ? null : v),
@@ -318,7 +343,7 @@ export const athleteCreateSchema = z.object({
     .min(1, "Los apellidos son obligatorios")
     .max(120, "Los apellidos son demasiado largos"),
   email: optionalEmail,
-  birthdate: optionalDate,
+  birthdate: optionalBirthdate,
   // Optional initial levels per discipline code.
   level_natacion: optionalLevelId,
   level_ciclismo: optionalLevelId,
@@ -350,7 +375,7 @@ export const athleteUpdateSchema = z.object({
   first_name: z.string().trim().min(1).max(80),
   last_name: z.string().trim().min(1).max(120),
   email: optionalEmail,
-  birthdate: optionalDate,
+  birthdate: optionalBirthdate,
   // Disponibilidad
   available_days: availableDaysSchema,
   weekly_hours_target: weeklyHoursSchema,

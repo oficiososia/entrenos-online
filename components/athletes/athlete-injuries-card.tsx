@@ -19,6 +19,7 @@
  */
 
 import * as React from "react";
+import { useRouter } from "next/navigation";
 import { CircleCheck, HeartPulse, Loader2, Pencil, Plus, Trash2, TriangleAlert } from "lucide-react";
 import { toast } from "sonner";
 
@@ -189,6 +190,7 @@ export function AthleteInjuriesCard({ athleteId, injuries, available, readError 
   const [openForm, setOpenForm] = React.useState<{ mode: "create" } | { mode: "edit"; injury: AthleteInjuryRow } | null>(null);
   const [busyId, setBusyId] = React.useState<string | null>(null);
   const [, startTransition] = React.useTransition();
+  const router = useRouter();
   const dia = hoy ?? todayIso();
 
   if (!available) {
@@ -224,7 +226,11 @@ export function AthleteInjuriesCard({ athleteId, injuries, available, readError 
       const r = await fn();
       setBusyId(null);
       if (!r.ok) toast.error(r.error ?? "No se pudo.");
-      else toast.success(ok);
+      else {
+        toast.success(ok);
+        // La tarjeta lee de la página: se pide ya, sin esperar a la siguiente acción.
+        router.refresh();
+      }
     });
   }
 
@@ -618,6 +624,7 @@ interface InjuryFormProps {
 }
 
 function InjuryForm({ athleteId, hoy, familias, material, injury: editing, onClose }: InjuryFormProps) {
+  const router = useRouter();
   const [isPending, startTransition] = React.useTransition();
   const [error, setError] = React.useState<string | null>(null);
 
@@ -724,6 +731,7 @@ function InjuryForm({ athleteId, hoy, familias, material, injury: editing, onClo
         return;
       }
       toast.success(editing ? "Lesión actualizada" : "Lesión registrada");
+      router.refresh();
       onClose();
     });
   }

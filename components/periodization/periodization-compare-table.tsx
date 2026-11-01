@@ -58,7 +58,7 @@ function DeviationCell({
           render={
             <button
               type="button"
-              className="w-full rounded font-mono text-xs tabular-nums hover:underline"
+              className="touch-target w-full rounded font-mono text-xs tabular-nums hover:underline"
             >
               {format(value)}
             </button>
@@ -74,16 +74,44 @@ const HEADER_CLS =
   "border-r border-b border-border bg-muted/40 px-2 py-1.5 text-left text-xs font-semibold text-muted-foreground";
 
 export function PeriodizationCompareTable({ data }: { data: CompareTableResult }) {
+  const fallos = (data.omitidos ?? []).filter((o) => o.motivo === "fallo").length;
+  const noEncontrados = (data.omitidos ?? []).filter((o) => o.motivo === "no_encontrado").length;
+  const aviso =
+    fallos > 0 || noEncontrados > 0 ? (
+      <div role="alert" className="flex flex-col gap-1 text-sm">
+        {fallos > 0 && (
+          <p className="rounded-md border border-destructive/40 bg-destructive/5 p-3 text-destructive">
+            {fallos === 1
+              ? "No se ha podido leer uno de los planes. Recarga la página; si sigue igual, vuelve a elegirlo."
+              : `No se han podido leer ${fallos} de los planes. Recarga la página; si sigue igual, vuelve a elegirlos.`}
+          </p>
+        )}
+        {noEncontrados > 0 && (
+          <p className="rounded-md border border-border bg-muted/40 p-3 text-muted-foreground">
+            {noEncontrados === 1
+              ? "Uno de los planes que pedías no existe o no es tuyo."
+              : `${noEncontrados} de los planes que pedías no existen o no son tuyos.`}
+          </p>
+        )}
+      </div>
+    ) : null;
+
   if (data.rows.length === 0) {
     return (
-      <div className="rounded-md border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
-        No se han encontrado esos planes.
+      <div className="flex flex-col gap-3">
+        {aviso}
+        {fallos === 0 && (
+          <div className="rounded-md border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
+            No se han encontrado esos planes.
+          </div>
+        )}
       </div>
     );
   }
 
   return (
     <TooltipProvider>
+      {aviso && <div className="mb-3">{aviso}</div>}
       <div className="overflow-x-auto rounded-md border border-border">
         <table className="w-max min-w-full border-collapse text-xs">
           <thead>

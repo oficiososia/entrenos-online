@@ -487,7 +487,7 @@ export function ComponerCalentamiento({
                       papel: (e.target.value || null) as SwimRole | null,
                     })
                   }
-                  className="h-7 rounded-md border border-border bg-background px-1.5 text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  className="pointer-coarse:min-h-11 h-7 rounded-md border border-border bg-background px-1.5 text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   <option value="">Ponle papel</option>
                   {SWIM_ROLES.map((r) => (
@@ -497,7 +497,7 @@ export function ComponerCalentamiento({
                   ))}
                 </select>
 
-                <label className="ml-auto inline-flex items-center gap-1 text-xs text-muted-foreground">
+                <label className="touch-target ml-auto inline-flex items-center gap-1 text-xs text-muted-foreground">
                   <input
                     type="text"
                     inputMode="decimal"
@@ -516,7 +516,7 @@ export function ComponerCalentamiento({
                     onClick={() => mover(i, -1)}
                     disabled={i === 0}
                     aria-label={`Subir la parte ${i + 1}`}
-                    className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-30"
+                    className="touch-target rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-30"
                   >
                     <ArrowUp aria-hidden="true" className="size-3.5" />
                   </button>
@@ -525,7 +525,7 @@ export function ComponerCalentamiento({
                     onClick={() => mover(i, 1)}
                     disabled={i === partes.length - 1}
                     aria-label={`Bajar la parte ${i + 1}`}
-                    className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-30"
+                    className="touch-target rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-30"
                   >
                     <ArrowDown aria-hidden="true" className="size-3.5" />
                   </button>
@@ -541,7 +541,7 @@ export function ComponerCalentamiento({
                         ? "Un calentamiento necesita al menos una parte"
                         : undefined
                     }
-                    className="rounded p-1 text-muted-foreground hover:bg-destructive/10 hover:text-destructive disabled:opacity-30"
+                    className="touch-target rounded p-1 text-muted-foreground hover:bg-destructive/10 hover:text-destructive disabled:opacity-30"
                   >
                     <Trash2 aria-hidden="true" className="size-3.5" />
                   </button>

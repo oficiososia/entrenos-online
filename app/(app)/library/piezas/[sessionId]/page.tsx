@@ -79,6 +79,7 @@ import {
   type EditableSeries,
 } from "@/components/library/piece-series-editor";
 import { isDisciplineCode } from "@/lib/workouts/codigos";
+import { BorrarPiezaBoton } from "@/components/library/borrar-pieza-boton";
 
 interface PieceDetailPageProps {
   params: Promise<{ sessionId: string }>;
@@ -270,11 +271,21 @@ export default async function PieceDetailPage({ params }: PieceDetailPageProps) 
     // de su propio scroll (mismo motivo que en /library/blocks/[blockId]).
     <div className="h-full overflow-y-auto">
       <div className="mx-auto w-full max-w-4xl px-6 py-5">
-        <div className="mb-3">
+        <div className="mb-3 flex items-center justify-between gap-2">
           <Button variant="ghost" size="sm" render={<Link href={back.href} />}>
             <ArrowLeft className="size-4" aria-hidden="true" />
             {back.label}
           </Button>
+          {/* Borrar solo lo PROPIO: la lectura ya filtra por dueño, así que una
+              pieza que no es del catálogo compartido es suya. */}
+          {!piece.isCanonical ? (
+            <BorrarPiezaBoton
+              sessionId={piece.id}
+              nombre={piece.name}
+              volverA={back.href}
+              usedByCount={piece.usedByCount}
+            />
+          ) : null}
         </div>
 
         {/* ── Cabecera ────────────────────────────────────────────────────── */}

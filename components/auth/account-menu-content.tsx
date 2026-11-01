@@ -29,8 +29,8 @@ interface AccountMenuContentProps {
   role?: string | null;
 }
 
-/** Los roles que tienen ficha propia en `profiles`, es decir: no son atletas. */
-const ROLES_DE_COACH = new Set(["coach", "admin"]);
+/** Los roles que tienen ficha propia en `profiles` (no son atletas): incluye el rol de prueba, que entra como entrenador. */
+const ROLES_DE_COACH = new Set(["coach", "admin", "prueba"]);
 
 /**
  * Contenido del menú de cuenta (nombre+email, «Tu cuenta»/«Tu perfil»,

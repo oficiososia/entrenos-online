@@ -51,7 +51,7 @@ export function LoginForm() {
           <Label htmlFor="password">Contraseña</Label>
           <Link
             href="/forgot-password"
-            className="text-xs text-muted-foreground hover:text-primary hover:underline"
+            className="touch-target text-xs text-muted-foreground hover:text-primary hover:underline"
           >
             Olvidé mi contraseña
           </Link>

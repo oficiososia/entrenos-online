@@ -169,6 +169,24 @@ describe("buildCompareTable", () => {
     expect(result.rows[0]!.horas_run_avg).toBe(3.5);
   });
 
+  it("usa el respaldo computado cuando plan_volume_by_discipline está vacío (como la Foto)", () => {
+    const week1 = makeWeek({
+      plan_volume_computed_by_discipline: { ciclismo: { duration_s: 7200, sessions_count: 2 } },
+    });
+    const week2 = makeWeek({
+      microcycle_id: "mc-2",
+      plan_volume_by_discipline: {
+        ciclismo: { planned_distance_m: null, planned_duration_s: 18000, planned_sessions_count: 3, notes: null, is_manual_override: true },
+      },
+      plan_volume_computed_by_discipline: { ciclismo: { duration_s: 3600, sessions_count: 1 } },
+    });
+    const result = buildCompareTable([
+      { periodization_id: "p-1", athlete_id: "a-1", athlete_name: "Ana", limiter: null, target_ctl: null, foto: makeFoto([week1, week2]) },
+    ]);
+    // semana 1: respaldo 2 h; semana 2: manda el propio 5 h (no el computado) -> 3.5 h
+    expect(result.rows[0]!.horas_bike_avg).toBe(3.5);
+  });
+
   it("averages ramp_delta_ctl across weeks, ignoring null (first week)", () => {
     const week1 = makeWeek({
       coach_metrics: {

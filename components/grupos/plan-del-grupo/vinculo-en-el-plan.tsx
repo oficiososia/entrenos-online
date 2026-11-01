@@ -48,7 +48,7 @@ export function VinculoDelGrupoAviso({ vinculo }: { vinculo: Activo }) {
       )}
     >
       <details open={abierto} className="group">
-        <summary className="flex cursor-pointer list-none flex-wrap items-center gap-2 [&::-webkit-details-marker]:hidden">
+        <summary className="touch-target flex cursor-pointer list-none flex-wrap items-center gap-2 [&::-webkit-details-marker]:hidden">
           <Users className="size-4 text-muted-foreground" aria-hidden="true" />
           <span className="font-medium">Recibe el plan del grupo</span>
           <GrupoChip nombre={vinculo.grupo.nombre} color={vinculo.grupo.color} />

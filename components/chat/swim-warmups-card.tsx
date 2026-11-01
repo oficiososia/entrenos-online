@@ -17,6 +17,7 @@ import { toast } from "sonner";
 import { useRouter } from "next/navigation";
 
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { ZoneBadge } from "@/components/domain/zone-badge";
 import {
   saveWarmupsToLibrary,
@@ -254,8 +255,7 @@ export function SwimWarmupsCard({ data }: { data: SwimWarmupsCardData }) {
                   : "border-border/60 bg-transparent opacity-60")
               }
             >
-              <input
-                type="checkbox"
+              <Checkbox
                 className="mt-1 size-3.5 shrink-0 accent-[var(--color-discipline-natacion,currentColor)]"
                 checked={isSelected}
                 onChange={() => toggle(p.id)}
@@ -278,7 +278,7 @@ export function SwimWarmupsCard({ data }: { data: SwimWarmupsCardData }) {
                 </p>
                 {p.rationale ? (
                   <details className="group/why text-[11px]">
-                    <summary className="flex cursor-pointer items-center gap-1 text-muted-foreground hover:text-foreground">
+                    <summary className="touch-target flex cursor-pointer items-center gap-1 text-muted-foreground hover:text-foreground">
                       <ChevronDown
                         aria-hidden
                         className="size-3 transition-transform group-open/why:rotate-180"
@@ -302,7 +302,7 @@ export function SwimWarmupsCard({ data }: { data: SwimWarmupsCardData }) {
                   </div>
                 ) : null}
                 {canAttach && isSelected ? (
-                  <label className="inline-flex cursor-pointer items-center gap-1.5 text-[10px] text-muted-foreground">
+                  <label className="touch-target inline-flex cursor-pointer items-center gap-1.5 text-[10px] text-muted-foreground">
                     <input
                       type="radio"
                       name={`swim-warmup-default-${data.attachToWorkoutId}`}

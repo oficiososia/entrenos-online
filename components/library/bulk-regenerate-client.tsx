@@ -486,7 +486,7 @@ export function BulkRegenerateClient({ blocks }: BulkRegenerateClientProps) {
               <button
                 type="button"
                 onClick={() => setDiscFilter(new Set())}
-                className="text-xs text-muted-foreground underline-offset-2 hover:underline"
+                className="touch-target text-xs text-muted-foreground underline-offset-2 hover:underline"
               >
                 limpiar
               </button>
@@ -510,7 +510,7 @@ export function BulkRegenerateClient({ blocks }: BulkRegenerateClientProps) {
               <button
                 type="button"
                 onClick={() => setZoneFilter(new Set())}
-                className="text-xs text-muted-foreground underline-offset-2 hover:underline"
+                className="touch-target text-xs text-muted-foreground underline-offset-2 hover:underline"
               >
                 limpiar
               </button>
@@ -537,7 +537,7 @@ export function BulkRegenerateClient({ blocks }: BulkRegenerateClientProps) {
                 <button
                   type="button"
                   onClick={() => toggleGroup(group.key)}
-                  className="flex w-full items-center justify-between gap-3 text-left"
+                  className="touch-target flex w-full items-center justify-between gap-3 text-left"
                 >
                   <div className="flex items-center gap-3">
                     {expanded ? (
@@ -769,7 +769,7 @@ function FilterChip({
       type="button"
       onClick={onClick}
       className={cn(
-        "rounded-full border px-2.5 py-0.5 text-xs transition-colors",
+        "touch-target rounded-full border px-2.5 py-0.5 text-xs transition-colors",
         active
           ? "border-primary bg-primary text-primary-foreground"
           : "border-border bg-background text-muted-foreground hover:bg-muted",

@@ -179,7 +179,7 @@ function FamilyCard({
           <button
             type="button"
             onClick={() => setExpanded((e) => !e)}
-            className="rounded p-1 text-muted-foreground hover:text-foreground"
+            className="touch-target rounded p-1 text-muted-foreground hover:text-foreground"
             aria-label={expanded ? "Contraer" : "Expandir"}
           >
             {expanded ? (

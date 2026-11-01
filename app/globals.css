@@ -114,6 +114,14 @@
  * Usa `::before` y no `::after` porque `::after` ya lo ocupan el indicador de
  * las pestañas y el área del interruptor.
  *
+ * Técnica ÚNICA del repo: `ui/button`, `ui/tabs`, `ui/select` ya la llevan; todo
+ * control a mano (`<button>`, `<summary>`, `<label>` con casilla, `<Link>`
+ * suelto) la pide con la clase `touch-target`. Ojo al medir: es el ÁREA de
+ * toque la que llega a 44 px, no la caja — `getBoundingClientRect` seguirá
+ * dando el tamaño visual; se comprueba con `document.elementFromPoint` a 22 px
+ * del centro. Enlaces dentro de un párrafo quedan fuera (excepción «en línea»
+ * de WCAG 2.5.8).
+ *
  * Reglas de uso:
  *  - Un `<input>` no admite pseudo-elementos: para casillas, `ui/checkbox`;
  *    para campos de texto, altura real (`ui/input`).

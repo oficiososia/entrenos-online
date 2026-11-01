@@ -155,7 +155,7 @@ function BorrarDialogo({ carrera, onCerrar }: { carrera: CarreraDelCalendario | 
           <DialogDescription>
             {n === 0
               ? "No va nadie: sale de tu calendario."
-              : `Sale de tu calendario y de las carreras de los ${n} participantes apuntados (grupos y atletas).`}
+              : `Sale de tu calendario y de las carreras ${n === 1 ? "del participante apuntado" : `de los ${n} participantes apuntados`} (grupos y atletas).`}
             {conPlan > 0 ? ` Es la carrera de ${conPlan} ${conPlan === 1 ? "plan" : "planes"}: esos planes se quedan sin carrera vinculada.` : ""}
           </DialogDescription>
         </DialogHeader>

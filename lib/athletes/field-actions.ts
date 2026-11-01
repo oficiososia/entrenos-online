@@ -16,6 +16,7 @@ import { getCurrentUser } from "@/lib/auth"
 import { createClient } from "@/lib/supabase/server"
 import { syncDayAvailabilityWarning } from "@/lib/periodization/plan-warnings"
 import { MODALIDADES_FICHA } from "@/lib/periodization/modalidad"
+import { birthdateSchema } from "@/lib/schemas"
 
 import {
   ATHLETE_EDITABLE_FIELDS,
@@ -112,10 +113,7 @@ const FieldValueSchemas = {
   max_weekly_hours: z.number().min(0).max(100).nullable(),
   recovery_cycle_weeks: z.number().int().min(2).max(8).nullable(),
   available_days: z.array(z.number().int().min(1).max(7)).max(7).nullable(),
-  birthdate: z
-    .string()
-    .regex(/^\d{4}-\d{2}-\d{2}$/)
-    .nullable(),
+  birthdate: birthdateSchema.nullable(),
   // Coach-only
   coach_notes: z.string().max(2000).nullable(),
   /**

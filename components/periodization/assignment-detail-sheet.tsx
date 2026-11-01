@@ -2355,7 +2355,7 @@ function SegmentAccordionItem({
         disabled={empty}
         aria-expanded={open}
         className={cn(
-          "flex w-full items-center gap-2 px-3 py-2 text-left transition-colors",
+          "touch-target flex w-full items-center gap-2 px-3 py-2 text-left transition-colors",
           !empty && "hover:bg-muted/50",
           empty && "cursor-not-allowed",
         )}

@@ -10,7 +10,7 @@ export default function LegalLayout({
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-6 py-12">
       <Link
         href="/"
-        className="text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
+        className="touch-target text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
       >
         ← Volver al inicio
       </Link>

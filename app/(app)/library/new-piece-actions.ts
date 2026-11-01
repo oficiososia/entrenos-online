@@ -140,10 +140,11 @@ function readableSupabaseError(message: string | undefined): string {
   const lower = message.toLowerCase();
   if (lower.includes("duplicate") || lower.includes("unique"))
     return "Ya existe un registro con esos datos.";
+  // Permisos antes que «violates»: el error de RLS contiene «violates».
+  if (lower.includes("permission") || lower.includes("rls") || lower.includes("row-level security"))
+    return "No tienes permisos para realizar esta acción.";
   if (lower.includes("foreign key") || lower.includes("violates"))
     return "Alguno de los valores seleccionados no es válido.";
-  if (lower.includes("permission") || lower.includes("rls"))
-    return "No tienes permisos para realizar esta acción.";
   return "Error al guardar. Inténtalo de nuevo en unos minutos.";
 }
 

@@ -107,10 +107,12 @@ export function readableSupabaseError(message: string | undefined): string {
   const lower = message.toLowerCase();
   if (lower.includes("duplicate") || lower.includes("unique"))
     return "Ya existe un registro con esos datos.";
+  // Permisos ANTES que «violates»: el error de RLS es «new row violates
+  // row-level security policy» y caía en la rama de valores no válidos.
+  if (lower.includes("permission") || lower.includes("rls") || lower.includes("row-level security"))
+    return "No tienes permisos para editar el catálogo.";
   if (lower.includes("foreign key") || lower.includes("violates"))
     return "Alguno de los valores seleccionados no es válido.";
-  if (lower.includes("permission") || lower.includes("rls"))
-    return "No tienes permisos para editar el catálogo.";
   return "Error al guardar. Inténtalo de nuevo en unos minutos.";
 }
 
@@ -336,13 +338,21 @@ async function escribirCabeceraDelBloque(
   return { ok: true, id: fila.id, creado: true };
 }
 
-/** La migración que deja escribir la cabecera de un nivel sin dueño. */
-export const FALTA_MIGRACION_SIN_DUENO =
-  "Falta aplicar la migración de los niveles sin dueño (supabase/migrations/20261016120000_bloques_sin_dueno_cabecera.sql): sin ella no se puede escribir el peldaño 1 de un nivel del catálogo compartido.";
+/** Un nivel del catálogo compartido (sin dueño) que este entrenador no puede escribir. */
+export const SIN_PERMISO_NIVEL_COMPARTIDO =
+  "No tienes permiso para escribir en este nivel del catálogo compartido.";
 
 /** Por qué la cabecera de un bloque no se ha escrito (la RLS ha cambiado 0 filas). */
 function porQueNoSeEscribeLaCabecera(dueno: string | null, userId: string | null): string {
-  if (dueno === null) return FALTA_MIGRACION_SIN_DUENO;
+  if (dueno === null) {
+    // Antes se suponía «falta la migración 20261016120000»; sin dueño y con 0
+    // filas lo más probable es el rol del entrenador. El detalle técnico, solo
+    // en el log del servidor.
+    console.warn(
+      "[porQueNoSeEscribeLaCabecera] nivel sin dueño con 0 filas escritas: rol sin permiso o falta la migración 20261016120000_bloques_sin_dueno_cabecera.sql",
+    );
+    return SIN_PERMISO_NIVEL_COMPARTIDO;
+  }
   if (userId !== null && dueno !== userId) return "Este nivel es de otro entrenador: no se puede escribir su cabecera.";
   return "No se ha podido escribir la cabecera del nivel.";
 }

@@ -177,7 +177,10 @@ function DialogoRevisar({ athleteId, inicial, onCerrar }: { athleteId: string; i
                 const r = await aplicarRevisionAction({ athleteId, porLesion });
                 if (!r.ok) return void toast.error(r.error);
                 const { cambiadas, quitadas, dejadas } = r.data;
-                toast.success(`${cambiadas} cambiadas · ${quitadas} quitadas · ${dejadas} como estaban`);
+                const plural = (k: number, uno: string, varios: string) => `${k} ${k === 1 ? uno : varios}`;
+                toast.success(
+                  `${plural(cambiadas, "cambiada", "cambiadas")} · ${plural(quitadas, "quitada", "quitadas")} · ${plural(dejadas, "como estaba", "como estaban")}`,
+                );
                 onCerrar(true);
               })
             }

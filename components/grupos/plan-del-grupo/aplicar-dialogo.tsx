@@ -54,9 +54,12 @@ export function AplicarDialogo({
   grupoId,
   planId,
   soloAtletas,
+  onAplicada,
 }: {
   abierto: boolean;
   onCerrar: () => void;
+  /** Se aplicó: quien lo monta enseña «Actualizando…» hasta que llega la versión nueva. */
+  onAplicada?: () => void;
   grupoId: string;
   planId: string;
   /** Alta: solo estos atletas (los que acaban de entrar). */
@@ -126,6 +129,7 @@ export function AplicarDialogo({
       });
       setDecisiones({});
       setPorLesion({});
+      onAplicada?.();
       onCerrar();
       router.refresh();
     });
@@ -135,11 +139,13 @@ export function AplicarDialogo({
   const afectados = data?.resumen.atletasAfectados ?? 0;
 
   return (
-    <Dialog open={abierto} onOpenChange={(o) => (!o ? onCerrar() : undefined)}>
+    <Dialog open={abierto} onOpenChange={(o) => (!o && !aplicando ? onCerrar() : undefined)}>
       <DialogContent className="flex max-h-[90dvh] flex-col sm:max-w-3xl">
         <DialogHeader>
           <DialogTitle>{soloAtletas && soloAtletas.length > 0 ? "Alta en el plan del grupo" : "Aplicar el plan del grupo"}</DialogTitle>
-          <DialogDescription>Vista previa · sin guardar</DialogDescription>
+          <DialogDescription>
+            {aplicando ? "Aplicando el plan a tus atletas… puede tardar unos segundos." : "Vista previa · sin guardar"}
+          </DialogDescription>
         </DialogHeader>
 
         <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto pr-1">
@@ -174,7 +180,7 @@ export function AplicarDialogo({
           </Button>
           <Button className="pointer-coarse:min-h-11" onClick={aplicar} disabled={aplicando || data == null || afectados === 0} data-ayuda="aplicar-confirmar">
             {aplicando ? <Loader2 className="animate-spin" aria-hidden="true" /> : null}
-            {afectados === 0 ? "Nada que aplicar" : `Aplicar a ${afectados} atleta${afectados === 1 ? "" : "s"}`}
+            {aplicando ? "Aplicando…" : afectados === 0 ? "Nada que aplicar" : `Aplicar a ${afectados} atleta${afectados === 1 ? "" : "s"}`}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -315,7 +321,7 @@ function AtletaEnLaVista({
   return (
     <li className="rounded-md border border-border">
       <details open={r.conflictos > 0 || r.porLesion > 0 || r.porLesionPorDecidir > 0}>
-        <summary className="flex cursor-pointer list-none flex-wrap items-center gap-x-2 gap-y-1 px-3 py-2 [&::-webkit-details-marker]:hidden">
+        <summary className="touch-target flex cursor-pointer list-none flex-wrap items-center gap-x-2 gap-y-1 px-3 py-2 [&::-webkit-details-marker]:hidden">
           <span className="font-medium">{atleta.nombre}</span>
           <span className="text-xs text-muted-foreground">{partes.length > 0 ? partes.join(" · ") : "nada cambia"}</span>
           {r.pasados > 0 ? (

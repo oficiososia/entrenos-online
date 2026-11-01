@@ -179,12 +179,11 @@ export function GymCatalogView({ snapshot }: GymCatalogViewProps) {
         <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground">
           La lectura ha ido bien y ha devuelto <span className="text-foreground">cero</span>{" "}
           ejercicios: esto no es un fallo, es que aquí no hay ninguno. Los ejercicios del catálogo
-          se siembran por migración (<code>20260807065810_strength_exercise_catalog.sql</code>), no
-          desde esta pantalla — si estás en un entorno nuevo, falta correrla.
+          se cargan al preparar la base de datos, no desde esta pantalla — si estás en un entorno
+          nuevo, falta cargarlos.
         </p>
         <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted-foreground">
-          En <code>lib/strength/catalog.ts</code> hay {soloEnCodigo.length} ejercicios esperando a
-          ser sembrados.
+          Hay {soloEnCodigo.length} ejercicios de la doctrina esperando a cargarse.
         </p>
       </div>
     );
@@ -471,9 +470,9 @@ export function GymCatalogView({ snapshot }: GymCatalogViewProps) {
           {/* Pie: la lista es cerrada, y se dice */}
           <p className="border-t pt-3 text-xs leading-relaxed text-muted-foreground">
             <span className="text-foreground">No se pueden dar de alta ni de baja ejercicios</span>{" "}
-            desde aquí, ni hay botón que lo intente: el GRANT de columna de la base solo deja
+            desde aquí, ni hay botón que lo intente: la base solo deja
             escribir nombre, aviso, régimen y foto. Los {resumen.total} son una lista cerrada de
-            doctrina que vive en <code>lib/strength/catalog.ts</code>. Si falta un movimiento —la
+            doctrina. Si falta un movimiento —la
             cargada, por ejemplo— eso se dice, no se añade.
           </p>
         </TabsContent>
@@ -623,7 +622,7 @@ function FilaEjercicio({
         onClick={() => onAbrir(ex.id)}
         className={[
           GRID,
-          "w-full rounded-md px-2 py-2 text-left transition-colors hover:bg-muted/50",
+          "touch-target w-full rounded-md px-2 py-2 text-left transition-colors hover:bg-muted/50",
           "focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring",
           fila.papel.kind === "principal"
             ? "bg-primary/12 shadow-[inset_2px_0_0_var(--color-primary)]"
@@ -820,8 +819,7 @@ function DivergenciaBanner({
       <div className="flex flex-wrap items-center gap-2">
         <Info className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
         <p className="text-xs leading-relaxed text-muted-foreground">
-          Lo que hay en la base no es exactamente lo que dice{" "}
-          <code>lib/strength/catalog.ts</code>:{" "}
+          Lo que hay guardado no es exactamente lo que dice la doctrina:{" "}
           {[...porCampo.entries()].map(([campo, n], i) => (
             <React.Fragment key={campo}>
               {i > 0 ? ", " : ""}
@@ -831,13 +829,13 @@ function DivergenciaBanner({
           {soloEnCodigo.length > 0 ? (
             <>
               , <span className="tabular-nums text-foreground">{soloEnCodigo.length}</span> en el
-              código y no en la base
+              doctrina y no guardados
             </>
           ) : null}
           {soloEnBase.length > 0 ? (
             <>
               , <span className="tabular-nums text-foreground">{soloEnBase.length}</span> en la base
-              y no en el código
+              guardados y no en la doctrina
             </>
           ) : null}
           .
@@ -855,9 +853,8 @@ function DivergenciaBanner({
         <div className="mt-2 border-t pt-2">
           <p className="mb-2 text-xs leading-relaxed text-muted-foreground">
             Dos cosas distintas caen aquí: lo que tú editaste desde la pantalla (y el seed volvería
-            a pisar) y lo que se corrigió en el código y todavía no está en la base. La corrección
-            de las tildes está escrita como migración{" "}
-            <code>PROPUESTA_NO_APLICADA_20260826120000_gimnasio_ortografia.sql</code> y{" "}
+            a pisar) y lo que se corrigió en la doctrina y todavía no está guardado. La corrección
+            de las tildes está preparada y{" "}
             <span className="text-foreground">no se ha aplicado</span>.
           </p>
           <ul className="max-h-48 space-y-0.5 overflow-y-auto text-xs">
@@ -869,12 +866,12 @@ function DivergenciaBanner({
             ))}
             {soloEnCodigo.map((c) => (
               <li key={`sc-${c}`} className="text-muted-foreground">
-                <code className="text-foreground">{c}</code> · está en el código y no en la base
+                <code className="text-foreground">{c}</code> · está en la doctrina y no guardado
               </li>
             ))}
             {soloEnBase.map((c) => (
               <li key={`sb-${c}`} className="text-muted-foreground">
-                <code className="text-foreground">{c}</code> · está en la base y no en el código
+                <code className="text-foreground">{c}</code> · está guardado y no en la doctrina
               </li>
             ))}
           </ul>

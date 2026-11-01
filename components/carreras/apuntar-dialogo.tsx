@@ -133,7 +133,7 @@ export function ApuntarDialogo({
                 return (
                   <Casilla key={a.id} seleccionada={sel || ya} deshabilitada={ya || isPending} onClick={() => alternar(`a:${a.id}`)}>
                     {a.nombre}
-                    {a.esPrueba ? <span className="text-muted-foreground">(prueba)</span> : null}
+                    {a.esPrueba && !/\(prueba\)/i.test(a.nombre) ? <span className="text-muted-foreground">(prueba)</span> : null}
                     {ya ? <span className="text-muted-foreground">(ya va)</span> : null}
                   </Casilla>
                 );

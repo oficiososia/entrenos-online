@@ -24,6 +24,7 @@ import {
   fetchCoachRoster,
 } from "@/lib/athletes/roster-queries";
 import { throwOnQueryError } from "@/lib/athletes/query-errors";
+import { isMissingColumnError } from "@/lib/periodization/validation-queue";
 import { parseIncludeTestAthletes } from "@/lib/athletes/test-visibility";
 import { fetchUnreadByAthlete } from "@/lib/messages/queries";
 import { isDisciplineCode } from "@/lib/workouts/codigos";
@@ -116,17 +117,36 @@ function LibrarySkeleton() {
  */
 async function countUpcomingAssignments(
   supabase: LibrarySupabase,
+  options: { includeTest?: boolean } = {},
 ): Promise<number> {
   const today = new Date().toISOString().slice(0, 10);
   const plus7 = new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10);
-  const { count, error, status } = await supabase
-    .from("workout_assignments")
-    .select(
-      "id, microcycles!inner(mesocycles!inner(periodizations!inner(athlete_id)))",
-      { count: "exact", head: true },
-    )
-    .gte("scheduled_date", today)
-    .lte("scheduled_date", plus7);
+  // Sin `includeTest`, las sesiones de los atletas de prueba ocultos NO cuentan
+  // (el saludo mezclaba «1 atleta» con las 25 sesiones de los 4 ocultos). El
+  // filtro recorre la misma cadena que ya une el plan con su atleta; un plan de
+  // grupo (sin atleta) tampoco es de un atleta, como en `countCoachPeriodizations`.
+  const excluirPrueba = options.includeTest === false;
+  const base = (conAtleta: boolean) => {
+    let q = supabase
+      .from("workout_assignments")
+      .select(
+        conAtleta
+          ? "id, microcycles!inner(mesocycles!inner(periodizations!inner(athlete_id, athletes!inner(is_test))))"
+          : "id, microcycles!inner(mesocycles!inner(periodizations!inner(athlete_id)))",
+        { count: "exact", head: true },
+      )
+      .gte("scheduled_date", today)
+      .lte("scheduled_date", plus7);
+    if (conAtleta) {
+      q = q.eq("microcycles.mesocycles.periodizations.athletes.is_test", false);
+    }
+    return q;
+  };
+  let { count, error, status } = await base(excluirPrueba);
+  // Sin la columna `is_test` (BD sin migrar) no hay nada que ocultar: se cuenta todo.
+  if (excluirPrueba && error && isMissingColumnError({ code: error.code ?? "", message: error.message ?? "" })) {
+    ({ count, error, status } = await base(false));
+  }
 
   throwOnQueryError("countUpcomingAssignments", error, {
     tabla: "workout_assignments",
@@ -151,7 +171,7 @@ async function StatsAndGreeting({
     [totalAthletes, totalPeriodizations, upcomingCount] = await Promise.all([
       countCoachAthletes(supabase, userId, { includeTest }),
       countCoachPeriodizations(supabase, { includeTest }),
-      countUpcomingAssignments(supabase),
+      countUpcomingAssignments(supabase, { includeTest }),
     ]);
   } catch (err) {
     // `countCoachAthletes`/`countCoachPeriodizations` ahora PROPAGAN un error
@@ -421,10 +441,10 @@ async function LibrarySection({
     objectivesByDiscipline.get(block.discipline_id)!.add(block.objective_id);
   }
 
-  const rootObjectives = objectives.filter(
-    (o) => !o.parent_code || o.parent_code === o.code || o.parent_code === "",
-  );
-  const totalObjectives = rootObjectives.length || objectives.length;
+  // Total y cubiertos cuentan LO MISMO: cualquier objetivo del catálogo. Los
+  // bloques apuntan a objetivos de cualquier nivel (no solo a las raíces), así
+  // que contar solo raíces en el total dejaba «5 / 1».
+  const totalObjectives = objectives.length;
 
   const maxDisciplineCount = Math.max(
     1,

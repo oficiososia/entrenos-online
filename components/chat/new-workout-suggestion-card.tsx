@@ -159,7 +159,7 @@ function BlocksTable({
       {hiddenCount > 0 && !expanded ? (
         <button
           type="button"
-          className="flex items-center gap-1 text-[10px] text-muted-foreground hover:text-foreground"
+          className="touch-target flex items-center gap-1 text-[10px] text-muted-foreground hover:text-foreground"
           onClick={() => setExpanded(true)}
         >
           <ChevronDown className="size-3" aria-hidden />
@@ -335,7 +335,7 @@ export function NewWorkoutSuggestionCard({
       {/* Rationale */}
       {proposal.rationale ? (
         <details className="group/why rounded border border-border/60 bg-muted/40 text-xs">
-          <summary className="flex cursor-pointer items-center gap-1 px-2.5 py-1.5 text-muted-foreground hover:text-foreground">
+          <summary className="touch-target flex cursor-pointer items-center gap-1 px-2.5 py-1.5 text-muted-foreground hover:text-foreground">
             <ChevronDown
               aria-hidden
               className="size-3 transition-transform group-open/why:rotate-180"

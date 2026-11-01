@@ -255,7 +255,7 @@ export function GymSessionPreview({
                 <select
                   value={fasePlan}
                   onChange={(e) => setFasePlan(e.target.value as PlanPhase)}
-                  className="h-7 rounded-md border bg-background px-2 text-xs"
+                  className="pointer-coarse:min-h-11 h-7 rounded-md border bg-background px-2 text-xs"
                 >
                   {(Object.keys(FASE_PLAN_LABEL) as PlanPhase[]).map((f) => (
                     <option key={f} value={f}>
@@ -296,11 +296,10 @@ export function GymSessionPreview({
             {GYM_TOPE_POR_HORAS.filter((e) => e.horasMin > 0)
               .map((e) => `${e.horasMin} h → ${e.sesiones} días`)
               .join(", ")}
-            , por debajo {GYM_TOPE_POR_HORAS[GYM_TOPE_POR_HORAS.length - 1]!.sesiones}— están
-            marcados en el código como <code>[PROPUESTA]</code>. Salieron de su «con poco tiempo, 2
-            sesiones ya dan beneficio» más el coste en tiempo de una sesión, no de ningún ensayo.
-            Para cambiarlos hay un solo sitio: <code>GYM_TOPE_POR_HORAS</code> en{" "}
-            <code>lib/periodization/doctrina-gimnasio.ts</code>.
+            , por debajo {GYM_TOPE_POR_HORAS[GYM_TOPE_POR_HORAS.length - 1]!.sesiones}— son una
+            propuesta. Salieron de tu «con poco tiempo, 2 sesiones ya dan beneficio» más el coste en
+            tiempo de una sesión, no de ningún ensayo. Si quieres otros cortes, dilo y se cambian en
+            un solo sitio.
           </p>
         </div>
 

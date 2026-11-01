@@ -42,6 +42,7 @@ import {
 } from "@/components/ui/table";
 import { DisciplineBadge } from "@/components/domain/discipline-badge";
 import { cn } from "@/lib/utils";
+import { useAvisoSinGuardar } from "@/lib/use-aviso-sin-guardar";
 import { isDisciplineCode } from "@/lib/workouts/codigos";
 import {
   YEARS_EXPERIENCE_MAX,
@@ -195,6 +196,8 @@ export function AthleteFicha({
   const [error, setError] = React.useState<string | null>(null);
   const [dirty, setDirty] = React.useState(false);
   const markDirty = React.useCallback(() => setDirty(true), []);
+  // Salir (cerrar, recargar, un enlace) con la ficha cambiada y sin guardar: se avisa.
+  useAvisoSinGuardar(dirty && !isPending);
 
   // Los inputs no son hijos del <form> (están en las tarjetas), así que su
   // `onChange` no burbujea hasta él: se escucha en el documento y se filtra

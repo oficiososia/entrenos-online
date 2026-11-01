@@ -346,7 +346,7 @@ export function ImportTpCelda() {
                 role="switch"
                 aria-checked={pisarConfirmado}
                 onClick={() => setPisarConfirmado((v) => !v)}
-                className="flex w-full items-center gap-2 rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-left text-sm"
+                className="touch-target flex w-full items-center gap-2 rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-left text-sm"
               >
                 <span
                   className={cn(
@@ -641,7 +641,7 @@ function Celda({
 
       {pisan.length > 0 && (
         <details className="rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2">
-          <summary className="cursor-pointer text-sm text-destructive">
+          <summary className="touch-target cursor-pointer text-sm text-destructive">
             {pisan.length === 1
               ? "1 casilla tiene ya otro texto — mira cuál"
               : `${pisan.length} casillas tienen ya otro texto — míralas`}
@@ -699,7 +699,7 @@ function SinSitio({ filas }: { filas: FilaDelPlan[] }) {
   }
   return (
     <details className="rounded-md border border-border px-4 py-3">
-      <summary className="cursor-pointer text-sm">
+      <summary className="touch-target cursor-pointer text-sm">
         {filas.length === 1 ? "1 entreno se queda fuera" : `${filas.length} entrenos se quedan fuera`} — mira
         por qué
       </summary>

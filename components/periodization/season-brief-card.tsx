@@ -371,7 +371,7 @@ function BlockDiffCard({
               onClick={onToggle}
               aria-pressed={included}
               className={cn(
-                "cursor-pointer rounded-full border px-2 py-0.5 text-xs font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50",
+                "touch-target cursor-pointer rounded-full border px-2 py-0.5 text-xs font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50",
                 included
                   ? "border-primary/40 bg-primary/10 text-primary"
                   : "border-border/60 text-muted-foreground hover:bg-muted",

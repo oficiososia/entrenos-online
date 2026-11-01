@@ -333,7 +333,7 @@ export function AddAssignmentSheet({
                 setQuery("");
               }}
               className={cn(
-                "inline-flex items-center gap-1.5 rounded px-3 py-1.5 text-xs font-medium transition-colors",
+                "touch-target inline-flex items-center gap-1.5 rounded px-3 py-1.5 text-xs font-medium transition-colors",
                 mode === "workout"
                   ? "bg-muted text-foreground"
                   : "text-muted-foreground hover:text-foreground",
@@ -351,7 +351,7 @@ export function AddAssignmentSheet({
                 setQuery("");
               }}
               className={cn(
-                "inline-flex items-center gap-1.5 rounded px-3 py-1.5 text-xs font-medium transition-colors",
+                "touch-target inline-flex items-center gap-1.5 rounded px-3 py-1.5 text-xs font-medium transition-colors",
                 mode === "session"
                   ? "bg-muted text-foreground"
                   : "text-muted-foreground hover:text-foreground",
@@ -377,7 +377,7 @@ export function AddAssignmentSheet({
                 aria-selected={workoutTab === "catalogo"}
                 onClick={() => setWorkoutTab("catalogo")}
                 className={cn(
-                  "rounded-md px-3 py-1.5 text-xs font-medium transition-colors",
+                  "touch-target rounded-md px-3 py-1.5 text-xs font-medium transition-colors",
                   workoutTab === "catalogo"
                     ? "bg-muted text-foreground"
                     : "text-muted-foreground hover:bg-muted/50 hover:text-foreground",
@@ -391,7 +391,7 @@ export function AddAssignmentSheet({
                 aria-selected={workoutTab === "libre"}
                 onClick={() => setWorkoutTab("libre")}
                 className={cn(
-                  "rounded-md px-3 py-1.5 text-xs font-medium transition-colors",
+                  "touch-target rounded-md px-3 py-1.5 text-xs font-medium transition-colors",
                   workoutTab === "libre"
                     ? "bg-muted text-foreground"
                     : "text-muted-foreground hover:bg-muted/50 hover:text-foreground",
@@ -516,7 +516,7 @@ export function AddAssignmentSheet({
                         onClick={() => handlePickWorkout(w)}
                         disabled={pendingId !== null}
                         className={cn(
-                          "group flex w-full flex-col gap-1 rounded-md border border-border bg-background p-2 text-left text-xs transition-colors hover:border-accent hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                          "touch-target group flex w-full flex-col gap-1 rounded-md border border-border bg-background p-2 text-left text-xs transition-colors hover:border-accent hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                           pendingId === w.id && "opacity-60",
                         )}
                       >
@@ -677,7 +677,7 @@ export function AddAssignmentSheet({
                         onClick={() => handlePickSession(s)}
                         disabled={pendingId !== null}
                         className={cn(
-                          "group flex w-full flex-col gap-1 rounded-md border border-border bg-background p-2 text-left text-xs transition-colors hover:border-accent hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                          "touch-target group flex w-full flex-col gap-1 rounded-md border border-border bg-background p-2 text-left text-xs transition-colors hover:border-accent hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                           pendingId === s.id && "opacity-60",
                         )}
                       >

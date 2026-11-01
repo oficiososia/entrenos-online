@@ -405,8 +405,7 @@ function FichaCuerpo({
                     ? "Si te vale, no hay que hacer nada."
                     : "Nadie la ha comparado a ojo todavía."}{" "}
                 <span className="text-muted-foreground">
-                  Marcarla como revisada no se puede guardar: <code>strength_exercises</code> no
-                  tiene ninguna columna para eso.
+                  Marcarla como revisada todavía no se puede guardar: no hay dónde anotarlo.
                 </span>
               </p>
             </div>
@@ -461,31 +460,31 @@ function FichaCuerpo({
           <section className="rounded-md border border-border bg-muted/30 p-3 text-xs leading-relaxed">
             <div className="mb-1.5 flex items-center gap-1.5 font-medium">
               <Info className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
-              Lo que hay en la base no es lo que dice el código
+              Lo que hay guardado no es lo que dice la doctrina
             </div>
             {divName ? (
               <p className="text-muted-foreground">
-                Nombre — en la base: <span className="text-foreground">{divName.enLaBase}</span> · en{" "}
-                <code>lib/strength/catalog.ts</code>:{" "}
+                Nombre — guardado: <span className="text-foreground">{divName.enLaBase}</span> · en la
+                doctrina:{" "}
                 <span className="text-foreground">{divName.enElCodigo}</span>{" "}
                 <button
                   type="button"
                   className="underline underline-offset-2 pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center hover:text-foreground"
                   onClick={() => setName(divName.enElCodigo)}
                 >
-                  poner el del código
+                  poner el de la doctrina
                 </button>
               </p>
             ) : null}
             {divNote ? (
               <p className="mt-1 text-muted-foreground">
-                Aviso — en la base: «{divNote.enLaBase}» · en el código: «{divNote.enElCodigo}»{" "}
+                Aviso — guardado: «{divNote.enLaBase}» · en la doctrina: «{divNote.enElCodigo}»{" "}
                 <button
                   type="button"
                   className="underline underline-offset-2 pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center hover:text-foreground"
                   onClick={() => setNote(divNote.enElCodigo === "—" ? "" : divNote.enElCodigo)}
                 >
-                  poner el del código
+                  poner el de la doctrina
                 </button>
               </p>
             ) : null}
@@ -602,9 +601,9 @@ function FichaCuerpo({
           </dl>
           <p className="text-[11px] leading-relaxed text-muted-foreground">
             Esto es la clasificación de la doctrina, no la ficha: decide qué compone cada sesión.
-            Vive en <code>lib/strength/catalog.ts</code> y se cambia por migración —{" "}
+            Es parte de la doctrina y no se edita desde aquí —{" "}
             <span className="text-foreground">la base lo impide aunque la pantalla se equivoque</span>
-            , porque el GRANT de columna solo deja escribir nombre, aviso, régimen y media.
+            , porque solo deja escribir nombre, aviso, régimen y foto.
           </p>
           <div>
             <Button
@@ -637,13 +636,11 @@ function FichaCuerpo({
         <section className="rounded-md border border-amber-500/45 bg-amber-500/10 p-3 text-xs leading-relaxed">
           <div className="mb-1 flex items-center gap-1.5 font-medium text-amber-600 dark:text-amber-400">
             <AlertTriangle className="size-3.5 shrink-0" aria-hidden="true" />
-            Si se vuelve a sembrar el catálogo, esto se pisa
+            Si se vuelve a cargar el catálogo, esto se pisa
           </div>
           <p className="text-muted-foreground">
-            El nombre, el aviso y el régimen que edites aquí se pierden si se reaplica la migración
-            que siembra el catálogo (<code>20260807065810</code>, que hace{" "}
-            <code>on conflict (code) do update set name, note, regimen</code>). La foto no: esa
-            sobrevive porque no está en esa lista. Nadie ha perdido nada todavía — ninguna de las
+            El nombre, el aviso y el régimen que edites aquí se pierden si se vuelve a cargar el
+            catálogo de la doctrina. La foto no: esa sobrevive. Nadie ha perdido nada todavía — ninguna de las
             filas se ha editado nunca.
           </p>
         </section>

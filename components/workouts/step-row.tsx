@@ -334,7 +334,7 @@ function RepeatFields({
   onPatch: (path: number[], patch: Partial<Step>) => void
 }) {
   return (
-    <label className="inline-flex items-center gap-1 text-[11px] text-muted-foreground">
+    <label className="touch-target inline-flex items-center gap-1 text-[11px] text-muted-foreground">
       Repeticiones
       <Input
         type="number"
@@ -476,7 +476,7 @@ function EffortFields({
 
       {/* send_off (natación, solo interval) */}
       {disciplineCode === "natacion" && step.type === "interval" ? (
-        <label className="inline-flex items-center gap-1 text-[11px] text-muted-foreground">
+        <label className="touch-target inline-flex items-center gap-1 text-[11px] text-muted-foreground">
           Salida c/
           <Input
             type="text"

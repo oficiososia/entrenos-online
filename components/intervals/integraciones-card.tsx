@@ -17,9 +17,9 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 
 export interface IntegracionesCardProps {
-  /** ¿Está puesta `INTERVALS_ICU_API_KEY`? Es lo que publica hoy. */
+  /** ¿Está puesta la clave de entrenador de intervals.icu? Es lo que publica hoy. */
   coachKeyConfigurada: boolean;
-  /** ¿Están puestas `INTERVALS_ICU_CLIENT_ID` y `_SECRET`? */
+  /** ¿Están puestos el id y el secreto del OAuth de intervals.icu? */
   oauthConfigurado: boolean;
   /** La redirect URI que hay que declarar en el alta. */
   redirectUri: string;
@@ -105,7 +105,7 @@ export function IntegracionesCard({
         <Estado ok={coachKeyConfigurada}>
           {coachKeyConfigurada
             ? "Tu clave de entrenador está configurada: ya se puede publicar en el calendario de los atletas que te hayan aceptado como entrenador allí."
-            : "Falta tu clave de entrenador (INTERVALS_ICU_API_KEY). Se genera en intervals.icu → Ajustes → Developer Settings."}
+            : "Falta tu clave de entrenador de intervals.icu. Se genera en intervals.icu → Ajustes → Developer Settings, y quien administra la app tiene que añadirla."}
         </Estado>
         <Estado ok={oauthConfigurado}>
           {/* Decía «desde su ficha», y su ficha es ESTA app. El atleta conecta
@@ -125,37 +125,15 @@ export function IntegracionesCard({
             web, logo, política de privacidad, redirect y tu id.
           </p>
 
-          {/* DÓNDE VA CADA COSA, que es lo que faltaba por escribir: son DOS
-              despliegues distintos y el secreto solo puede vivir en uno.
-              Medido el 2026-08-29: hoy no está en ninguno de los dos. */}
-          <div className="flex flex-col gap-1.5 text-xs leading-snug text-muted-foreground">
-            <p>
-              Cuando te contesten, las dos claves van al entorno —y no al mismo
-              sitio, que son dos despliegues:
-            </p>
-            <ul className="ml-4 flex list-disc flex-col gap-1">
-              <li>
-                En la app del <strong>atleta</strong>, las dos:{" "}
-                <span className="font-mono text-foreground">
-                  INTERVALS_ICU_CLIENT_ID
-                </span>{" "}
-                y{" "}
-                <span className="font-mono text-foreground">
-                  INTERVALS_ICU_CLIENT_SECRET
-                </span>
-                . Es la que cambia el código por el token, así que el secreto vive
-                ahí y en ningún otro lado.
-              </li>
-              <li>
-                Aquí, solo{" "}
-                <span className="font-mono text-foreground">
-                  INTERVALS_ICU_CLIENT_ID
-                </span>{" "}
-                — que no es secreto y solo sirve para que esta pantalla sepa que
-                el alta ya está hecha.
-              </li>
-            </ul>
-          </div>
+          {/* Antes enseñaba los nombres de las variables de entorno y los dos
+              despliegues: es texto de operador, no del entrenador. Dónde va
+              cada clave (el secreto solo en la app del atleta; aquí solo el
+              id) está en la cabecera de lib/intervals y en la memoria del
+              proyecto, no en la pantalla. */}
+          <p className="text-xs leading-snug text-muted-foreground">
+            Cuando te contesten, pásale las dos claves a quien administra la app:
+            no hay nada más que hacer aquí.
+          </p>
 
           <div className="flex flex-wrap items-center gap-2">
             <Button variant="default" size="sm" render={<a href={mailto} />}>
@@ -193,9 +171,9 @@ export function IntegracionesCard({
         </div>
         {redirectUri.startsWith("http://localhost") ? (
           <p className="text-xs leading-snug text-amber-700 dark:text-amber-300">
-            Ojo: esto apunta a tu ordenador. Cuando la app esté publicada, pon
-            NEXT_PUBLIC_SITE_URL y vuelve a declarar la URI definitiva (localhost lo
-            aceptan siempre, así que sirve para probar).
+            Ojo: esto apunta a tu ordenador. Cuando la app esté publicada, pide a
+            quien la administra que fije la dirección pública y vuelve a declarar la
+            URI definitiva (localhost lo aceptan siempre, así que sirve para probar).
           </p>
         ) : null}
       </div>

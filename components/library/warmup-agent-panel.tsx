@@ -543,7 +543,7 @@ export function WarmupAgentPanel({
           <select
             value={piscina}
             onChange={(e) => setPiscina(Number(e.target.value) === 50 ? 50 : 25)}
-            className="rounded border bg-background px-1.5 py-0.5 text-xs text-foreground"
+            className="pointer-coarse:min-h-11 rounded border bg-background px-1.5 py-0.5 text-xs text-foreground"
             aria-label="Longitud de la piscina"
           >
             <option value={25}>25 m</option>
@@ -691,7 +691,7 @@ function VerboProponer({
           <select
             value={count}
             onChange={(e) => setCount(Number(e.target.value) === 3 ? 3 : 2)}
-            className="rounded border bg-background px-1.5 py-0.5 text-xs text-foreground"
+            className="pointer-coarse:min-h-11 rounded border bg-background px-1.5 py-0.5 text-xs text-foreground"
             aria-label="Cuántas propuestas"
           >
             <option value={2}>2</option>
@@ -925,7 +925,7 @@ function PropuestaCard({
                 no mira el código de disciplina en ningún sitio — solo la
                 propiedad del bloque, que es lo que `readOnly` ya recoge. */}
             {!readOnly ? (
-              <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs text-muted-foreground">
+              <label className="touch-target inline-flex cursor-pointer items-center gap-1.5 text-xs text-muted-foreground">
                 <input
                   type="checkbox"
                   checked={asociar}
@@ -1347,7 +1347,7 @@ function VerboModificar({
               value={argumento}
               onChange={(e) => setArgumento(e.target.value)}
               aria-label="Nivel destino"
-              className="rounded border bg-background px-1.5 py-0.5 text-xs text-foreground"
+              className="pointer-coarse:min-h-11 rounded border bg-background px-1.5 py-0.5 text-xs text-foreground"
             >
               <option value="">—</option>
               {Array.from({ length: 10 }, (_, i) => i + 1).map((n) => (
@@ -1649,7 +1649,7 @@ function ModificacionVista({
               disabled={bloqueada || guardado.fase === "guardando"}
             />
             {!readOnly ? (
-              <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs text-muted-foreground">
+              <label className="touch-target inline-flex cursor-pointer items-center gap-1.5 text-xs text-muted-foreground">
                 <input
                   type="checkbox"
                   checked={asociar}

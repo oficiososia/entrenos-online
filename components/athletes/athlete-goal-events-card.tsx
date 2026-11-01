@@ -673,7 +673,7 @@ function GoalEventDialog({ athleteId, otrosAtletas = [], acciones, aviso, state,
                       }
                     />
                     {a.nombre}
-                    {a.esPrueba ? <span className="text-xs text-muted-foreground">(prueba)</span> : null}
+                    {a.esPrueba && !/\(prueba\)/i.test(a.nombre) ? <span className="text-xs text-muted-foreground">(prueba)</span> : null}
                   </label>
                 ))}
               </div>

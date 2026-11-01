@@ -367,7 +367,7 @@ function TramoFila({
         {bloque != null ? (
           <Link
             href={`/library/blocks/${bloque}`}
-            className="ml-auto rounded-full border border-border bg-card px-2 py-0.5 font-mono text-[11px] tabular-nums text-muted-foreground transition-colors hover:border-accent hover:text-foreground"
+            className="touch-target ml-auto rounded-full border border-border bg-card px-2 py-0.5 font-mono text-[11px] tabular-nums text-muted-foreground transition-colors hover:border-accent hover:text-foreground"
           >
             ver el bloque #{bloque}
           </Link>

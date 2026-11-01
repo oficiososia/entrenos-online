@@ -256,7 +256,7 @@ export function GenerarCalentamientoSheet({ tipo, disciplina, onClose }: Props) 
                           <button
                             type="button"
                             onClick={() => void generar(p)}
-                            className="flex w-full items-baseline gap-2 rounded border border-border px-2.5 py-1.5 text-left text-sm hover:bg-muted/40 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring"
+                            className="touch-target flex w-full items-baseline gap-2 rounded border border-border px-2.5 py-1.5 text-left text-sm hover:bg-muted/40 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring"
                           >
                             <span className="font-mono text-xs tabular-nums text-muted-foreground">
                               {p.zona ?? "—"}
@@ -326,7 +326,7 @@ export function GenerarCalentamientoSheet({ tipo, disciplina, onClose }: Props) 
                         setPropuestas(null);
                         setElegido(null);
                       }}
-                      className="ml-2 font-medium text-primary underline-offset-2 hover:underline"
+                      className="touch-target ml-2 font-medium text-primary underline-offset-2 hover:underline"
                     >
                       Otro peldaño
                     </button>
@@ -363,7 +363,7 @@ export function GenerarCalentamientoSheet({ tipo, disciplina, onClose }: Props) 
                         <label
                           key={p.id}
                           className={cn(
-                            "flex cursor-pointer flex-col gap-1.5 rounded-lg border px-3 py-2",
+                            "touch-target flex cursor-pointer flex-col gap-1.5 rounded-lg border px-3 py-2",
                             marcada
                               ? "border-primary bg-primary/5"
                               : "border-border hover:bg-muted/30",
@@ -412,7 +412,7 @@ export function GenerarCalentamientoSheet({ tipo, disciplina, onClose }: Props) 
                   {/* ── EL CARTEL, antes del botón ── */}
                   {propuestas.propuestas.length > 0 ? (
                     <div className="sticky bottom-0 flex flex-col gap-2 border-t bg-background pt-3">
-                      <label className="flex items-center gap-2 text-sm text-muted-foreground">
+                      <label className="touch-target flex items-center gap-2 text-sm text-muted-foreground">
                         <input
                           type="checkbox"
                           checked={colgarEnElPeldano}

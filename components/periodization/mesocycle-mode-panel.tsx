@@ -600,7 +600,7 @@ export function MesocycleModeEditor({
           open={objectiveNoteOpen}
           onToggle={(e) => setObjectiveNoteOpen(e.currentTarget.open)}
         >
-          <summary className="flex cursor-pointer list-none items-center gap-1.5 rounded-sm text-xs font-medium text-muted-foreground outline-none transition-colors [&::-webkit-details-marker]:hidden hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50">
+          <summary className="touch-target flex cursor-pointer list-none items-center gap-1.5 rounded-sm text-xs font-medium text-muted-foreground outline-none transition-colors [&::-webkit-details-marker]:hidden hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50">
             <span
               aria-hidden="true"
               className="inline-block w-3 text-center transition-transform duration-150 group-open/objective:rotate-45"

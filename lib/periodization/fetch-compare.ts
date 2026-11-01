@@ -8,7 +8,12 @@ import "server-only";
 
 import { createClient } from "@/lib/supabase/server";
 import { fetchPeriodizationFotoWithClient, type SupabaseLike } from "./fetch-foto-core";
-import { buildCompareTable, type CompareAthleteInput, type CompareTableResult } from "./compare-core";
+import {
+  buildCompareTable,
+  type CompareAthleteInput,
+  type CompareOmitido,
+  type CompareTableResult,
+} from "./compare-core";
 
 /**
  * fetch-compare.ts: server wrapper (thin I/O) para la vista de varianza
@@ -39,6 +44,8 @@ function resolveLimiter(row: AthleteLimiterRow | null): string | null {
   return null;
 }
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 export async function fetchCompareTable(periodizationIds: string[]): Promise<CompareTableResult> {
   if (periodizationIds.length === 0) {
     return { rows: [], group_averages: {
@@ -66,12 +73,23 @@ export async function fetchCompareTable(periodizationIds: string[]): Promise<Com
   // degradando por periodización (mismo criterio que el `if (!foto) continue`
   // de más abajo) antes que tirar la comparativa ENTERA por un fallo
   // transitorio en un solo atleta.
+  // Un id que ni es un uuid no existe: no se pregunta a la BD (daría 22P02, que
+  // no es «no existe» sino un fallo). Un error REAL de lectura se anota como
+  // «fallo» para que la pantalla lo diga y no lo pinte como «no hay datos».
+  const omitidos: CompareOmitido[] = [];
   const fotos = await Promise.all(
     periodizationIds.map(async (id) => {
+      if (!UUID_RE.test(id)) {
+        omitidos.push({ id, motivo: "no_encontrado" });
+        return null;
+      }
       try {
-        return await fetchPeriodizationFotoWithClient(supabaseLike, id);
+        const foto = await fetchPeriodizationFotoWithClient(supabaseLike, id);
+        if (!foto) omitidos.push({ id, motivo: "no_encontrado" });
+        return foto;
       } catch (err) {
         console.error(`[fetchCompareTable] fetchPeriodizationFotoWithClient(${id})`, err);
+        omitidos.push({ id, motivo: "fallo" });
         return null;
       }
     }),
@@ -116,5 +134,5 @@ export async function fetchCompareTable(periodizationIds: string[]): Promise<Com
     });
   }
 
-  return buildCompareTable(inputs);
+  return { ...buildCompareTable(inputs), omitidos };
 }

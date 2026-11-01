@@ -1,11 +1,12 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { formatNumber } from "@/lib/format";
+import { leerTssEscrito, TSS_MAX } from "@/lib/athletes/parse-tss";
 import {
   upsertActualTss,
   type AssignmentTssRow,
@@ -43,6 +44,12 @@ export function PmcTssPanel({
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [editando, setEditando] = useState<string | null>(null);
   const [valor, setValor] = useState("");
+  // Lo que se acaba de guardar, hasta que llega la lista refrescada: la fila
+  // cambia al guardar, sin esperar a la página.
+  const [guardadas, setGuardadas] = useState<Record<string, { actual_tss: number | null; actual_tss_source: AssignmentTssRow["actual_tss_source"] }>>({});
+  useEffect(() => {
+    setGuardadas({});
+  }, [assignments]);
 
   /**
    * Guarda el TSS real, o lo QUITA cuando el campo se deja vacío.
@@ -65,16 +72,19 @@ export function PmcTssPanel({
   // ANTERIOR — el estado de React no ha cambiado todavía— y guardaría el
   // número que se pretendía borrar.
   function guardarTss(assignmentId: string, entrada: string = valor) {
-    const crudo = entrada.trim();
-    const quitar = crudo === "";
-    const n = Number(crudo);
-    if (!quitar && (!Number.isFinite(n) || n < 0 || n > 2000)) {
+    const leido = leerTssEscrito(entrada);
+    if (leido.tipo === "invalido") {
       setMsg({
         ok: false,
-        text: "El TSS debe ser un número entre 0 y 2000. Déjalo vacío para quitar la corrección.",
+        text:
+          leido.motivo === "no_numero"
+            ? "Escribe el TSS solo con cifras, y coma o punto para el decimal (por ejemplo 50,5). Déjalo vacío para quitar la corrección."
+            : `El TSS debe estar entre 0 y ${TSS_MAX}. Déjalo vacío para quitar la corrección.`,
       });
       return;
     }
+    const quitar = leido.tipo === "vacio";
+    const n = leido.tipo === "numero" ? leido.valor : 0;
     setMsg(null);
     startTransition(async () => {
       const res = await upsertActualTss({
@@ -83,6 +93,12 @@ export function PmcTssPanel({
         markCompleted: true,
       });
       if (res.ok) {
+        setGuardadas((g) => ({
+          ...g,
+          [assignmentId]: quitar
+            ? { actual_tss: null, actual_tss_source: null }
+            : { actual_tss: n, actual_tss_source: "coach" as AssignmentTssRow["actual_tss_source"] },
+        }));
         setEditando(null);
         setValor("");
         setMsg({
@@ -136,7 +152,9 @@ export function PmcTssPanel({
           </p>
         ) : (
           <ul className="mt-3 divide-y divide-border rounded-md border border-border">
-            {assignments.slice(0, 20).map((a) => (
+            {assignments.slice(0, 20).map((fila) => {
+              const a = { ...fila, ...guardadas[fila.id] };
+              return (
               <li
                 key={a.id}
                 className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-sm"
@@ -165,7 +183,7 @@ export function PmcTssPanel({
                         value={valor}
                         onChange={(e) => setValor(e.target.value)}
                         placeholder="vacío = quitar"
-                        inputMode="numeric"
+                        inputMode="decimal"
                         className="h-8 w-28"
                         aria-label={`TSS real de la sesión del ${a.scheduled_date}`}
                       />
@@ -234,7 +252,8 @@ export function PmcTssPanel({
                   )}
                 </span>
               </li>
-            ))}
+              );
+            })}
           </ul>
         )}
       </div>

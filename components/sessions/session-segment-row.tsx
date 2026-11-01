@@ -193,7 +193,7 @@ export function SessionSegmentRow({
               type="button"
               disabled={index === 0}
               onClick={onMoveUp}
-              className="text-muted-foreground/50 hover:text-muted-foreground disabled:pointer-events-none disabled:opacity-30"
+              className="touch-target text-muted-foreground/50 hover:text-muted-foreground disabled:pointer-events-none disabled:opacity-30"
               aria-label="Mover segmento hacia arriba"
             >
               <ChevronUp className="size-3.5" aria-hidden="true" />
@@ -202,7 +202,7 @@ export function SessionSegmentRow({
               type="button"
               disabled={index === total - 1}
               onClick={onMoveDown}
-              className="text-muted-foreground/50 hover:text-muted-foreground disabled:pointer-events-none disabled:opacity-30"
+              className="touch-target text-muted-foreground/50 hover:text-muted-foreground disabled:pointer-events-none disabled:opacity-30"
               aria-label="Mover segmento hacia abajo"
             >
               <ChevronDown className="size-3.5" aria-hidden="true" />
@@ -767,7 +767,7 @@ function DurationInput({
 }) {
   const minutes = value != null ? Math.round(value / 60) : ""
   return (
-    <label className="inline-flex items-center gap-1 text-[11px] text-muted-foreground">
+    <label className="touch-target inline-flex items-center gap-1 text-[11px] text-muted-foreground">
       Duración
       <Input
         type="number"
@@ -802,7 +802,7 @@ function VolumeInput({
   onChange: (m: number | null) => void
 }) {
   return (
-    <label className="inline-flex items-center gap-1 text-[11px] text-muted-foreground">
+    <label className="touch-target inline-flex items-center gap-1 text-[11px] text-muted-foreground">
       Volumen
       <Input
         type="number"

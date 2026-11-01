@@ -192,6 +192,8 @@ export function AthleteForm({
             id={`${formId}-birthdate`}
             name="birthdate"
             type="date"
+            min="1920-01-01"
+            max={new Date().toISOString().slice(0, 10)}
             defaultValue={defaultValues?.birthdate ?? ""}
             disabled={disabled}
           />

@@ -53,8 +53,16 @@ export interface CompareRow {
   ramp_rate_avg: number | null;
 }
 
+/** Un plan pedido que no entró en la tabla, y por qué: no existe ≠ la lectura falló. */
+export interface CompareOmitido {
+  id: string;
+  motivo: "no_encontrado" | "fallo";
+}
+
 export interface CompareTableResult {
   rows: CompareRow[];
+  /** Planes pedidos que no entraron (lo pone `fetchCompareTable`; vacío/ausente = todos entraron). */
+  omitidos?: CompareOmitido[];
   /** Medias del grupo, para calcular desviacion/color diverging por columna. */
   group_averages: {
     emphasis_z2_build_pct: number | null;
@@ -97,9 +105,29 @@ function emphasisZ2BuildPct(foto: PeriodizationFoto): number | null {
   return average(z2Pcts);
 }
 
+/**
+ * Segundos planeados de una disciplina en una semana: manda el dato propio de la
+ * celda (`plan_volume_by_discipline`); si no lo hay, el respaldo computado desde
+ * la rejilla (`plan_volume_computed_by_discipline`) — la MISMA cascada que pinta
+ * la Foto (ver `resumen-semana-prevista.ts`). Sin ella la tabla salía vacía en
+ * los planes cuya tabla de volumen no estaba rellena.
+ */
+function plannedSecondsOf(
+  week: PeriodizationFoto["weeks"][number],
+  disciplineCode: string,
+): number | null {
+  const propio = week.plan_volume_by_discipline[disciplineCode]?.planned_duration_s;
+  if (typeof propio === "number" && Number.isFinite(propio) && propio > 0) return propio;
+  const computado = week.plan_volume_computed_by_discipline?.[disciplineCode]?.duration_s;
+  if (typeof computado === "number" && Number.isFinite(computado) && computado > 0) {
+    return computado;
+  }
+  return typeof propio === "number" ? propio : null;
+}
+
 function disciplineHoursAvg(foto: PeriodizationFoto, disciplineCode: string): number | null {
   const hours = foto.weeks
-    .map((w) => w.plan_volume_by_discipline[disciplineCode]?.planned_duration_s ?? null)
+    .map((w) => plannedSecondsOf(w, disciplineCode))
     .filter((v): v is number => v != null)
     .map((s) => s / 3600);
   return average(hours);

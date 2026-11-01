@@ -15,7 +15,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  FALTA_MIGRACION_SIN_DUENO,
+  SIN_PERMISO_NIVEL_COMPARTIDO,
   deshacerPeldanoCore,
   escribirPeldanoCore,
   setLadderCore,
@@ -215,7 +215,7 @@ describe("escribirPeldanoCore", () => {
     Object.assign(tablas.workout_blocks![0]!, { owner_user_id: null });
     const r = await escribirPeldanoCore(client, "u", COORD, 1, "20x100Z4", "coach_authored");
     expect(r.ok).toBe(false);
-    expect(!r.ok && r.error).toBe(FALTA_MIGRACION_SIN_DUENO);
+    expect(!r.ok && r.error).toBe(SIN_PERMISO_NIVEL_COMPARTIDO);
     expect(tablas.workouts!.find((w) => w.variation_index === 1)!.description).toBe("4x100Z4");
     expect(tablas.workout_blocks![0]!.target_volume_meters).toBe(800);
   });
@@ -246,7 +246,7 @@ describe("escribirPeldanoCore", () => {
     const sinPolitica = baseEnMemoria({ workout_blocks: tablas.workout_blocks!, workouts: tablas.workouts! }, { usuario: "u", sinDuenoEditable: false });
     const d = await deshacerPeldanoCore(sinPolitica.client, r.data, "Z4");
     expect(d.ok).toBe(false);
-    expect(!d.ok && d.error).toBe(FALTA_MIGRACION_SIN_DUENO);
+    expect(!d.ok && d.error).toBe(SIN_PERMISO_NIVEL_COMPARTIDO);
   });
 
   it("un bloque que NACE con la escritura es de quien escribe", async () => {

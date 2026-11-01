@@ -381,14 +381,14 @@ export function WorkoutSplitCard({
                   de la página de la pieza enfoca el copiloto en ese entreno. */}
               <a
                 href={pieceHref(savedBlockId)}
-                className="inline-flex items-center gap-1 text-[11px] font-medium text-discipline-natacion underline-offset-2 transition-colors hover:underline"
+                className="touch-target inline-flex items-center gap-1 text-[11px] font-medium text-discipline-natacion underline-offset-2 transition-colors hover:underline"
               >
                 <Sparkles aria-hidden className="size-3" />
                 Mejorar con IA
               </a>
               <a
                 href={pieceHref(savedBlockId)}
-                className="inline-flex items-center gap-1 text-[11px] text-muted-foreground underline-offset-2 transition-colors hover:text-foreground hover:underline"
+                className="touch-target inline-flex items-center gap-1 text-[11px] text-muted-foreground underline-offset-2 transition-colors hover:text-foreground hover:underline"
               >
                 Ver pieza <ExternalLink aria-hidden className="size-3" />
               </a>

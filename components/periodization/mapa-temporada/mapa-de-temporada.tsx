@@ -68,6 +68,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { useAvisoSinGuardar } from "@/lib/use-aviso-sin-guardar";
 import { formatShortDate, shiftIso } from "@/lib/periodization/utils";
 import {
   borradorEnBlanco,
@@ -243,6 +244,8 @@ export function MapaDeTemporada({
   const { borrador, setBorrador, historial, setHistorial, sucio } = useBorradorSobreGuardado(guardado, () =>
     borradorInicial(datos),
   );
+  // Cerrar, recargar o salir con el mapa cambiado y sin guardar: se avisa.
+  useAvisoSinGuardar(sucio || (modo === "borrador" && historial.length > 0));
   const [nombre, setNombre] = React.useState("");
   const [seleccion, setSeleccion] = React.useState<SeleccionDelMapa | null>(null);
   // El mes abierto debajo y su semana resaltada: los que la página ya leyó; si

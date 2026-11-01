@@ -260,7 +260,7 @@ export function ComoQuedaLaSesionDialog({
                     <button
                       type="button"
                       onClick={() => void medir(p)}
-                      className="flex w-full items-baseline gap-2 rounded border border-border px-2.5 py-1.5 text-left text-sm hover:bg-muted/40 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring"
+                      className="touch-target flex w-full items-baseline gap-2 rounded border border-border px-2.5 py-1.5 text-left text-sm hover:bg-muted/40 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring"
                     >
                       <span className="font-mono text-xs tabular-nums text-muted-foreground">
                         {p.zona ?? "—"}
@@ -363,7 +363,7 @@ function LaSesion({
         <button
           type="button"
           onClick={onOtroPeldano}
-          className="ml-2 font-medium text-primary underline-offset-2 hover:underline"
+          className="touch-target ml-2 font-medium text-primary underline-offset-2 hover:underline"
         >
           Otro peldaño
         </button>
@@ -420,7 +420,7 @@ function LaSesion({
                           <button
                             type="button"
                             onClick={() => onElegir(i)}
-                            className="whitespace-nowrap rounded font-mono text-xs tabular-nums text-muted-foreground underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring"
+                            className="touch-target whitespace-nowrap rounded font-mono text-xs tabular-nums text-muted-foreground underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring"
                           >
                             {p.variationIndex != null
                               ? `Peldaño ${p.variationIndex}`

@@ -463,7 +463,7 @@ export function ProposalBatchCard({
         {hiddenCount > 0 ? (
           <button
             type="button"
-            className="rounded-md border border-dashed border-border bg-card px-2.5 py-1.5 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            className="touch-target rounded-md border border-dashed border-border bg-card px-2.5 py-1.5 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
             onClick={() => setShowAll(true)}
           >
             Mostrar {hiddenCount} más

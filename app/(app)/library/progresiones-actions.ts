@@ -515,7 +515,7 @@ function mensajeDeEscritura(error: ErrorPostgrest, nombre: string): string {
     return `Ya tienes una progresión llamada «${nombre}» en esta celda. Ponle otro nombre.`;
   }
   if (error.code === "42501") {
-    return "La base ha rechazado la escritura por permisos (RLS). No se ha guardado nada.";
+    return "Tu cuenta no tiene permiso para guardar aquí. No se ha guardado nada.";
   }
   console.error("[progresiones] fallo escribiendo:", error);
   return `No se ha podido guardar: ${error.message ?? "la escritura ha fallado"}.`;

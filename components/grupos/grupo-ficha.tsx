@@ -28,6 +28,7 @@ import { GrupoChip } from "@/components/grupos/grupo-chip";
 import { GrupoDialogo } from "@/components/grupos/grupo-dialogo";
 import { TecnicaDelGrupoCard } from "@/components/grupos/tecnica-del-grupo-card";
 import { SemanaTipoCard } from "@/components/grupos/semana-tipo-card";
+import { useAvisoSinGuardar } from "@/lib/use-aviso-sin-guardar";
 import type { SemanaTipoDelGrupoLeida } from "@/lib/grupos/semana-tipo-del-grupo-queries";
 import type { TecnicaLeida } from "@/lib/athletes/tecnica-natacion-queries";
 import type { MesociclosLeidos } from "@/lib/grupos/por-mesociclo-queries";
@@ -247,6 +248,13 @@ function LoQueDecide({ grupo, miembros }: { grupo: GrupoDeLaFicha; miembros: str
   const [horas, setHoras] = React.useState<ValoresDeHoras>(() => valoresDeHoras(grupo));
   const [error, setError] = React.useState<string | null>(null);
   const [isPending, startTransition] = React.useTransition();
+  // «Sin guardar»: lo escrito frente a lo que el grupo tiene guardado.
+  const sucio =
+    ciclo !== grupo.recovery_cycle_weeks ||
+    diasActivos !== (grupo.available_days != null) ||
+    (diasActivos && JSON.stringify([...dias].sort()) !== JSON.stringify([...(grupo.available_days ?? [1, 2, 3, 4, 5, 6])].sort())) ||
+    JSON.stringify(horas) !== JSON.stringify(valoresDeHoras(grupo));
+  useAvisoSinGuardar(sucio);
 
   function guardar() {
     setError(null);
@@ -327,11 +335,20 @@ function LoQueDecide({ grupo, miembros }: { grupo: GrupoDeLaFicha; miembros: str
             {error}
           </p>
         ) : null}
-        <div>
-          <Button onClick={guardar} disabled={isPending || errorDeHoras(horas) != null}>
+        <div className="flex items-center gap-2">
+          <Button
+            onClick={guardar}
+            variant={sucio ? "default" : "outline"}
+            disabled={isPending || errorDeHoras(horas) != null}
+          >
             {isPending ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : null}
             Guardar
           </Button>
+          {sucio ? (
+            <span role="status" className="text-xs font-medium text-amber-700 dark:text-amber-300">
+              Sin guardar
+            </span>
+          ) : null}
         </div>
       </CardContent>
     </Card>

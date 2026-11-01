@@ -32,6 +32,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import {
@@ -229,8 +230,7 @@ export function TitulosSemanticosDialog({ tipo, disciplina, onClose }: Props) {
                               className="size-3.5 shrink-0 text-muted-foreground"
                             />
                           ) : (
-                            <input
-                              type="checkbox"
+                            <Checkbox
                               checked={marcado}
                               disabled={guardando}
                               onChange={() =>
@@ -287,7 +287,7 @@ export function TitulosSemanticosDialog({ tipo, disciplina, onClose }: Props) {
               {/* LO QUE ME NIEGO A NOMBRAR — se dice, no se esconde. */}
               {sinPropuesta.length > 0 ? (
                 <details className="mt-3">
-                  <summary className="cursor-pointer text-xs text-muted-foreground">
+                  <summary className="touch-target cursor-pointer text-xs text-muted-foreground">
                     {sinPropuesta.length}{" "}
                     {sinPropuesta.length === 1
                       ? "pieza a la que no le pongo título"

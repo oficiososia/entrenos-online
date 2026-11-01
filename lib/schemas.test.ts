@@ -96,6 +96,17 @@ describe("athleteCreateSchema", () => {
     expect(res.success).toBe(false);
   });
 
+  it("rechaza una fecha de nacimiento futura, anterior a 1920 o inexistente", () => {
+    for (const birthdate of ["2099-01-01", "1850-05-05", "2001-02-31"]) {
+      expect(athleteCreateSchema.safeParse({ ...valid, birthdate }).success, birthdate).toBe(false);
+    }
+  });
+
+  it("acepta una fecha de nacimiento razonable y la vacía", () => {
+    expect(athleteCreateSchema.safeParse({ ...valid, birthdate: "1990-12-31" }).success).toBe(true);
+    expect(athleteCreateSchema.safeParse({ ...valid, birthdate: "" }).success).toBe(true);
+  });
+
   it("rechaza email mal formado (si presente)", () => {
     const res = athleteCreateSchema.safeParse({
       ...valid,

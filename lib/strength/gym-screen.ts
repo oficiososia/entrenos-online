@@ -191,7 +191,7 @@ export const GYM_SIN_FOTO_A_PROPOSITO: Readonly<Record<string, string>> = {
 
 /** Procedencia de toda la media del catálogo. Se enseña en la ficha. */
 export const GYM_MEDIA_PROCEDENCIA =
-  "Origen: free-exercise-db (The Unlicense, dominio público), realojada en el bucket propio `strength-media`. El bucket es público: cualquiera con el enlace la ve.";
+  "Origen: free-exercise-db (The Unlicense, dominio público), guardada en nuestro propio almacén de imágenes. Es público: cualquiera con el enlace la ve.";
 
 /* -------------------------------------------------------------------------- */
 /* PAPEL — que hace este ejercicio en la fase que estas mirando                */

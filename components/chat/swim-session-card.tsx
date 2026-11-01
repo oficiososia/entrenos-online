@@ -282,7 +282,7 @@ function SaveBlockButton({ block }: { block: SwimBlockSaveData }) {
     return savedBlockId != null ? (
       <a
         href={`/library/blocks/${savedBlockId}`}
-        className="inline-flex items-center gap-1.5 text-[11px] font-medium text-discipline-natacion hover:underline"
+        className="touch-target inline-flex items-center gap-1.5 text-[11px] font-medium text-discipline-natacion hover:underline"
       >
         <Check aria-hidden className="size-3.5" />
         {label} — ver pieza
@@ -457,7 +457,7 @@ function SaveSessionButton({ data }: { data: SwimSessionCardData }) {
     return saved ? (
       <a
         href={savedSessionHref(saved.id)}
-        className="inline-flex items-center gap-1.5 text-[11px] font-medium text-discipline-natacion hover:underline"
+        className="touch-target inline-flex items-center gap-1.5 text-[11px] font-medium text-discipline-natacion hover:underline"
       >
         <Check aria-hidden className="size-3.5" />
         Guardada en {SESSION_DESTINATION_LABEL} — ver sesión
@@ -542,7 +542,7 @@ function ApplyVariationButtons({ target }: { target: SwimApplyTargetData }) {
     return (
       <a
         href={`/library/blocks/${savedBlockId}`}
-        className="inline-flex items-center gap-1.5 text-[11px] font-medium text-discipline-natacion hover:underline"
+        className="touch-target inline-flex items-center gap-1.5 text-[11px] font-medium text-discipline-natacion hover:underline"
       >
         <Check aria-hidden className="size-3.5" />
         {savedMode === "replace" ? "Original reemplazado" : "Variación guardada"} — ver pieza
@@ -693,7 +693,7 @@ export function SwimSessionCard({ data }: { data: SwimSessionCardData }) {
       {/* Rationale */}
       {data.rationale ? (
         <details className="group/why rounded border border-border/60 bg-muted/40 text-xs">
-          <summary className="flex cursor-pointer items-center gap-1 px-2.5 py-1.5 text-muted-foreground hover:text-foreground">
+          <summary className="touch-target flex cursor-pointer items-center gap-1 px-2.5 py-1.5 text-muted-foreground hover:text-foreground">
             <ChevronDown
               aria-hidden
               className="size-3 transition-transform group-open/why:rotate-180"

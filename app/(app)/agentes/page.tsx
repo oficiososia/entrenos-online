@@ -80,7 +80,7 @@ export default async function AgentesPage() {
   const mcp = describeMcpConfig();
 
   // Solo los totales: la lista de documentos vive en la pestaña Conocimiento.
-  const { data: rawDocs } = await supabase
+  const { data: rawDocs, error: docsError } = await supabase
     .from("knowledge_documents")
     .select("id, knowledge_chunks(id)");
 
@@ -89,6 +89,8 @@ export default async function AgentesPage() {
     chunkCount: Array.isArray(doc.knowledge_chunks) ? doc.knowledge_chunks.length : 0,
   }));
 
+  // Un fallo de la consulta no es «0 documentos»: se dice como fallo.
+  if (docsError) console.error("[agentes] no se pudo leer la base de conocimiento:", docsError);
   const totalChunks = docs.reduce((sum, d) => sum + d.chunkCount, 0);
   const agentes = agentesCon((await leerFuncionesEnReserva()).visibles);
   // Tools distintas alcanzables por algún agente (no la suma de los conjuntos).
@@ -102,8 +104,10 @@ export default async function AgentesPage() {
         description={
           <>
             {agentes.length} agentes especializados &middot;{" "}
-            {allToolCount} herramientas en total &middot; base de conocimiento
-            compartida de {docs.length} documentos y {totalChunks} fragmentos
+            {allToolCount} herramientas en total &middot;{" "}
+            {docsError
+              ? "no se ha podido leer la base de conocimiento; recarga la página"
+              : `base de conocimiento compartida de ${docs.length} documentos y ${totalChunks} fragmentos`}
           </>
         }
       />

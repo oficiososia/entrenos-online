@@ -90,7 +90,7 @@ export function ForgotPasswordForm() {
       </Button>
 
       <p className="text-center text-xs text-muted-foreground">
-        <Link href="/login" className="hover:text-primary hover:underline">
+        <Link href="/login" className="touch-target hover:text-primary hover:underline">
           Volver al inicio de sesión
         </Link>
       </p>

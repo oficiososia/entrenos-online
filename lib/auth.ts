@@ -89,6 +89,14 @@ export function esRolDeEntrenador(role: string | null | undefined): boolean {
   return (ROLES_DE_ENTRENADOR as readonly string[]).includes(role ?? "");
 }
 
+/**
+ * Coach o admin: los dos roles que pueden gestionar el conocimiento y las
+ * metodologías (el rol `prueba` entra en la app pero no ahí).
+ */
+export function esCoachOAdmin(role: string | null | undefined): boolean {
+  return role === "coach" || role === "admin";
+}
+
 /** Adonde va una cuenta con sesión pero sin rol de entrenador (fuera de `(app)` y `(auth)`: sin bucles). */
 export const RUTA_SIN_ACCESO = "/sin-acceso";
 

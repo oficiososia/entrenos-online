@@ -334,7 +334,7 @@ function Estante({
         onClick={() => setAbierto((v) => !v)}
         aria-expanded={abierto}
         aria-controls={id}
-        className="flex w-full items-baseline gap-3 rounded-t-lg px-4 py-3 text-left transition-colors hover:bg-card/70 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring"
+        className="touch-target flex w-full items-baseline gap-3 rounded-t-lg px-4 py-3 text-left transition-colors hover:bg-card/70 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring"
       >
         <span className="text-sm font-semibold text-foreground">{titulo}</span>
         <span className="font-mono text-xs tabular-nums text-muted-foreground">

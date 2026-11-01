@@ -1526,7 +1526,7 @@ function LockToggleBanner({
         onClick={handleToggle}
         disabled={pending}
         className={cn(
-          "inline-flex items-center gap-0.5 rounded px-1 py-0.5 text-xs font-medium transition-colors",
+          "touch-target inline-flex items-center gap-0.5 rounded px-1 py-0.5 text-xs font-medium transition-colors",
           "focus-visible:outline-2 focus-visible:outline-ring",
           isLocked
             ? "hover:bg-amber-100 dark:hover:bg-amber-900/40"
@@ -1665,7 +1665,7 @@ function SingleCellEditor({
         {blockId != null ? (
           <Link
             href={`/library/blocks/${blockId}`}
-            className="inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-xs text-muted-foreground transition-colors duration-150 hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+            className="touch-target inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-xs text-muted-foreground transition-colors duration-150 hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
           >
             Detalle <ExternalLink className="size-3" />
           </Link>
@@ -2013,7 +2013,7 @@ function PeldanosEditor({
         {blockId != null ? (
           <Link
             href={`/library/blocks/${blockId}`}
-            className="inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-xs text-muted-foreground transition-colors duration-150 hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+            className="touch-target inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-xs text-muted-foreground transition-colors duration-150 hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
           >
             Detalle <ExternalLink className="size-3" />
           </Link>
@@ -2304,7 +2304,7 @@ function ColgadaRow({
             type="button"
             onClick={() => onMove(colgada.id, fit.block_id, fit.level_n)}
             disabled={disabled}
-            className="rounded-md border border-violet-300 px-1.5 py-0.5 text-xs font-semibold text-violet-700 transition-colors hover:bg-violet-50 focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-50 dark:border-violet-800 dark:text-violet-300 dark:hover:bg-violet-950/40"
+            className="touch-target rounded-md border border-violet-300 px-1.5 py-0.5 text-xs font-semibold text-violet-700 transition-colors hover:bg-violet-50 focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-50 dark:border-violet-800 dark:text-violet-300 dark:hover:bg-violet-950/40"
             title={`Su volumen cuadra con la celda N${fit.level_n} de la familia: llevarla allí`}
           >
             Llevar a N{fit.level_n}
@@ -2314,7 +2314,7 @@ function ColgadaRow({
             type="button"
             onClick={onPromote}
             disabled={disabled}
-            className="rounded-md border border-violet-300 px-1.5 py-0.5 text-xs font-semibold text-violet-700 transition-colors hover:bg-violet-50 focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-50 dark:border-violet-800 dark:text-violet-300 dark:hover:bg-violet-950/40"
+            className="touch-target rounded-md border border-violet-300 px-1.5 py-0.5 text-xs font-semibold text-violet-700 transition-colors hover:bg-violet-50 focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-50 dark:border-violet-800 dark:text-violet-300 dark:hover:bg-violet-950/40"
             title="Meterla en la escalera (pide el peldaño destino; si está ocupado, intercambio)"
           >
             ↑ Promocionar
@@ -2324,7 +2324,7 @@ function ColgadaRow({
           type="button"
           onClick={onDiscard}
           disabled={disabled}
-          className="rounded-md border px-1.5 py-0.5 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-50"
+          className="touch-target rounded-md border px-1.5 py-0.5 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-50"
           title="Borrar esta alternativa (la escalera no se toca)"
         >
           Descartar

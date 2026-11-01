@@ -516,7 +516,7 @@ function TargetTssInput({
   };
 
   return (
-    <label className="inline-flex w-fit items-center gap-1 rounded-[6px] border border-border px-1.5 py-0.5">
+    <label className="touch-target inline-flex w-fit items-center gap-1 rounded-[6px] border border-border px-1.5 py-0.5">
       <span className="text-muted-foreground">TSS obj.</span>
       <Input
         type="number"

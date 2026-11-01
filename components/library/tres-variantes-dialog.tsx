@@ -178,7 +178,7 @@ export function TresVariantesDialog({ pieza, onClose }: Props) {
                     <button
                       type="button"
                       onClick={() => void construir(b)}
-                      className="flex w-full items-baseline gap-2 rounded border border-border px-2.5 py-1.5 text-left text-sm hover:bg-muted/40 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring"
+                      className="touch-target flex w-full items-baseline gap-2 rounded border border-border px-2.5 py-1.5 text-left text-sm hover:bg-muted/40 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring"
                     >
                       <span className="font-mono text-xs tabular-nums text-muted-foreground">
                         {b.zona ?? "—"}
@@ -338,7 +338,7 @@ function Matriz({
         <button
           type="button"
           onClick={onOtroPeldano}
-          className="ml-2 font-medium text-primary underline-offset-2 hover:underline"
+          className="touch-target ml-2 font-medium text-primary underline-offset-2 hover:underline"
         >
           Otro peldaño
         </button>
