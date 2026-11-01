@@ -1,6 +1,6 @@
 # Documentación legal de Entrenos
 
-> 23/24-oct-2026. **Borradores**, no asesoramiento jurídico: antes de publicar o firmar
+> 23/24-oct-2026; al día el 1-nov-2026 (auditoría legal). **Borradores**, no asesoramiento jurídico: antes de publicar o firmar
 > nada, que lo revise un asesor (RGPD y LSSI). Situación de partida, dicha por el
 > dueño: **no hay empresa ni dominio, y no hay ánimo de lucro**. La plataforma la operan
 > **dos personas físicas co-titulares** con la marca OficiosOsIA, y el correo de todo es
@@ -12,9 +12,9 @@
 
 | Papel (RGPD) | Quién | Por qué |
 |---|---|---|
-| **Responsable** (art. 4.7) | **El entrenador** | Decide para qué se usan los datos de sus atletas: entrenarlos (decisión del dueño, 20-oct-2026) |
-| **Encargados** (art. 4.8 y 28) | **Los dos co-titulares de la plataforma** (personas físicas, marca OficiosOsIA) | Opera la plataforma y trata los datos por cuenta del entrenador |
-| **Subencargados** (art. 28.2 y 28.4) | Supabase, Vercel, OpenAI | Infraestructura y el asistente de IA |
+| **Responsable** (art. 4.7) | **El entrenador** (Borja Langarica Gines) | Decide para qué se usan los datos de sus atletas: entrenarlos (decisión del dueño, 20-oct-2026) |
+| **Encargados** (art. 4.8 y 28) | **Los dos co-titulares de la plataforma** (Miguel Benito Castellanos y Pablo Antonio Candela Córcoles, marca OficiosOsIA) | Opera la plataforma y trata los datos por cuenta del entrenador |
+| **Subencargados** (art. 28.2 y 28.4) | Supabase, Vercel, OpenAI, Anthropic, servicios push; sin identidad: Open-Meteo, OpenStreetMap, Overpass, BRouter, IGN | Infraestructura, IA, avisos, mapas y tiempo (`proveedores.md`) |
 | **Terceros independientes** | intervals.icu y Garmin (cuando haya alta) | El atleta conecta su cuenta con ellos; cada uno es responsable de lo suyo. (Strava salió del producto el 24-oct; TrainingPeaks no se conecta: el entrenador importa ficheros) |
 
 Quién es quién, con nombre, vive en UN sitio del código:
@@ -25,23 +25,25 @@ de salud del alta lo leen de ahí.
 
 | Documento | Para qué | Público | Estado |
 |---|---|---|---|
-| Política de privacidad | RGPD art. 13; Garmin §15.4 y §15.10 (declaración de IA) | Sí: `entrenos-atleta…/privacidad` (`/privacy` del entrenador redirige) | Borrador en la rama `claude/garmin-privacidad` |
+| Política de privacidad | RGPD art. 13; Garmin §15.4 y §15.10 (declaración de IA) | Sí: `entrenos-atleta…/privacidad` (`/privacy` del entrenador redirige) | Revisada el 1-nov-2026; redactada para cuando esté hecho `PENDIENTE-responsable.md` |
 | Términos de uso | Garmin §5.3 (acuerdo con cada usuario + canal de abusos) | Sí: `entrenos-atleta…/terminos` (`/terms` del entrenador redirige) | Borrador, misma rama |
 | [`contrato-encargo.md`](contrato-encargo.md) | RGPD art. 28: entrenador ↔ titular | No; se firma | Borrador |
 | [`registro-de-actividades.md`](registro-de-actividades.md) | RGPD art. 30 (obligatorio: hay datos de salud) | No; se guarda y se enseña si lo pide la AEPD | Borrador |
 | [`evaluacion-de-impacto.md`](evaluacion-de-impacto.md) | RGPD art. 35 (salud + IA + posibles menores) | No | Borrador |
 | [`proveedores.md`](proveedores.md) | Subencargados, sus contratos (DPA) y transferencias fuera de la UE | No | Borrador; faltan las aceptaciones de los DPA |
 | [`brechas.md`](brechas.md) | RGPD art. 33-34 (72 h a la AEPD) y Garmin §5.1(g)(h) (24 h) | No | Borrador |
-| [`consentimientos.md`](consentimientos.md) | Los textos exactos que se piden, con su versión | Se muestran en la app | Borrador; el de salud ya está en producción |
+| [`consentimientos.md`](consentimientos.md) | Los textos exactos que se piden, con su versión | Se muestran en la app | Borrador; el de salud ya está en producción (con un problema conocido: no nombra la IA) |
+| [`PENDIENTE-responsable.md`](PENDIENTE-responsable.md) | **Lo que solo puede hacer el responsable** para que la política sea cierta, y la decisión aplazada de salud + IA | No | Abierto |
 
-## Lo que solo pueden hacer los titulares (nada de esto lo puede hacer un agente)
+## Lo que solo pueden hacer el responsable y los titulares
 
-1. **Los nombres**: los dos titulares y el entrenador, más la ciudad, en
-   `entrenos-atleta/lib/legal/titular.ts`; los dos NIF y el domicilio solo en el aviso
-   legal de la web (`site/legal.html`, rama `claude/legal-cotitulares`).
-2. **Firmar el contrato de encargo** con el entrenador (los dos titulares).
-3. **Aceptar los DPA** de Supabase, Vercel y OpenAI en sus paneles (ver `proveedores.md`).
-4. **Que lo revise un asesor** antes de publicar.
+La lista completa, con casillas, está en [`PENDIENTE-responsable.md`](PENDIENTE-responsable.md):
+firmar el contrato de encargo, aceptar los DPA (Supabase, Vercel, OpenAI, Anthropic),
+comprobar la región de Supabase y las certificaciones del Marco de Privacidad, firmar la
+evaluación de impacto, completar los registros, los contactos de brechas, decidir DPO y
+corresponsabilidad, la revisión del asesor y **la decisión aplazada sobre los datos de
+salud en la IA**. Los nombres ya están en `entrenos-atleta/lib/legal/titular.ts`; los
+NIF y domicilios, solo en el aviso legal de la web y en el contrato (sin rellenar).
 
 ## Dos titulares sin empresa
 

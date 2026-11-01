@@ -464,7 +464,8 @@ export function AthletesTable({
                   ? `${confirmDelete.first_name} ${confirmDelete.last_name}`
                   : ""}
               </span>
-              ? Esta acción es permanente y borrará también sus niveles.
+              ? Es permanente: se borran su ficha, su histórico, el chat y su
+              cuenta de Nexo.
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>

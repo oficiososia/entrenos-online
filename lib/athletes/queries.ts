@@ -11,7 +11,7 @@ import "server-only";
 import { cache } from "react";
 import { createClient } from "@/lib/supabase/server";
 import { throwOnQueryError } from "@/lib/athletes/query-errors";
-import { getAthletePhotoUrl } from "@/lib/athletes/photo";
+import { firmarFotosDeAtletas, getAthletePhotoUrl } from "@/lib/athletes/photo";
 import { isMissingColumnError } from "@/lib/athletes/test-visibility";
 import { availableDaysOrAssumed } from "@/lib/periodization/discipline-volume";
 
@@ -318,6 +318,11 @@ export async function fetchAthletesList(
 
   throwOnQueryError("fetchAthletesList", error, { tabla: "athletes", status });
   const safeRows = rows ?? [];
+  // Una sola firma para todas las fotos de la lista (bucket privado).
+  const fotos = await firmarFotosDeAtletas(
+    supabase,
+    (safeRows as RawAthleteWithLevels[]).map((r) => r.photo_path),
+  );
 
   const list: AthleteRow[] = await Promise.all(
     (safeRows as RawAthleteWithLevels[]).map(async (r) => {
@@ -329,7 +334,7 @@ export async function fetchAthletesList(
           levels[discCode] = n;
         }
       }
-      const photo_url = await getAthletePhotoUrl(r.photo_path);
+      const photo_url = r.photo_path ? (fotos.get(r.photo_path) ?? null) : null;
       return {
         id: r.id,
         first_name: r.first_name,

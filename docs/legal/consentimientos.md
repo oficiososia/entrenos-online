@@ -15,6 +15,12 @@
 
 ## Datos de salud (en producción)
 
+> **Problema conocido, decisión aplazada por el responsable (1-nov-2026)**: este texto
+> no nombra la inteligencia artificial, aunque esos datos llegan hoy a OpenAI; la
+> casilla es **obligatoria** para darse de alta; los atletas creados a mano no tienen
+> prueba de consentimiento; y no se puede retirar desde la app. Detalle y salidas en
+> [`PENDIENTE-responsable.md`](PENDIENTE-responsable.md). No se ha cambiado.
+
 Sin tutor:
 > Acepto que mi entrenador (contacto: oficiososia@gmail.com) trate mis datos de salud (lesiones,
 > peso, ciclo menstrual y notas de salud) solo para planificar los entrenos. Se puede

@@ -66,6 +66,7 @@ vi.mock("@/lib/supabase/server", () => ({
 
 vi.mock("@/lib/athletes/photo", () => ({
   getAthletePhotoUrl: async () => null,
+  firmarFotosDeAtletas: async () => new Map(),
 }));
 
 import { fetchAthleteById, fetchAthletesList } from "@/lib/athletes/queries";

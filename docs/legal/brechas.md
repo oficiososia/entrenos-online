@@ -16,7 +16,8 @@
 
 ## Los pasos
 
-1. **Cortar**: revocar la clave filtrada (Supabase, Vercel, OpenAI, intervals.icu…), cerrar
+1. **Cortar**: revocar la clave filtrada (Supabase, Vercel, OpenAI, el token del
+   servidor MCP (`MCP_API_TOKEN`), las claves VAPID de los avisos, intervals.icu…), cerrar
    el acceso abierto, desplegar el arreglo.
 2. **Anotar** en `docs/legal/brechas-registro.md` (crearlo la primera vez): qué pasó,
    cuándo se supo, qué datos y de cuántos atletas, qué se hizo. **Todas** las brechas
@@ -28,6 +29,8 @@
 
 ## Contactos
 
-- Entrenador: [nombre, teléfono]
-- Titular: [nombre, teléfono]
+- Entrenador (responsable): Borja Langarica Gines · teléfono [PENDIENTE]
+- Titulares (encargado): Miguel Benito Castellanos · teléfono [PENDIENTE]; Pablo
+  Antonio Candela Córcoles · teléfono [PENDIENTE]
+- Correo común: oficiososia@gmail.com
 - AEPD: <https://sedeagpd.gob.es> (notificación de brechas)

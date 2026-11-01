@@ -1,0 +1,22 @@
+-- =============================================================================
+-- LAS FOTOS DE LOS ATLETAS, PRIVADAS (1-nov-2026)
+-- =============================================================================
+--
+-- POR QUÉ: el bucket `athlete-photos` se creó PÚBLICO
+-- (20260525200000_athlete_photos_bucket.sql): cualquiera con la URL veía la
+-- cara de un atleta, sin sesión y para siempre. Decisión del responsable del
+-- 1-nov: bucket privado y URL firmada, como `chat-adjuntos`.
+--
+-- QUÉ HACE: cierra el bucket. Desde aquí la foto solo se ve con una URL
+-- firmada (`lib/athletes/photo.ts`, ~1 h), que exige la policy
+-- `athlete_photos_read` de 20261101180000_rgpd_borrado_y_plazos.sql.
+--
+-- ORDEN: va la ÚLTIMA. Antes, 20261101180000 y el despliegue de la app del
+-- entrenador que firma las URLs. Si se aplica antes del despliegue, las fotos
+-- dejan de verse (el avatar cae a las iniciales) hasta que el código nuevo
+-- llegue; no rompe nada más. Nexo no enseña la foto.
+--
+-- Idempotente. VUELTA ATRÁS: update storage.buckets set public = true where id = 'athlete-photos';
+-- =============================================================================
+
+update storage.buckets set public = false where id = 'athlete-photos';
