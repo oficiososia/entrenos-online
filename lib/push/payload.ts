@@ -1,13 +1,15 @@
 /**
- * payload.ts — el CONTENIDO del aviso Web Push de un mensaje del entrenador, y
- * nada más (puro: sin web-push, sin Supabase).
+ * payload.ts — el CONTENIDO de los avisos Web Push que manda el entrenador, y
+ * nada más (puro: sin web-push, sin Supabase): un mensaje del chat, una
+ * entrada nueva del tablón del grupo y una insignia ganada.
  *
  * El contrato con el service worker de la app del atleta («Nexo») es
- * `{ title, body, url, tag }`. Si ese contrato cambia, cambia aquí y allí a la
- * vez; el test de este fichero lo fija.
+ * `{ title, body, url, tag }` (el tipo se llama `ChatPushPayload` porque nació
+ * con el chat; vale para los tres). Si ese contrato cambia, cambia aquí y allí
+ * a la vez; el test de este fichero lo fija.
  *
- * Quién lo llama: `lib/push/chat-push.ts`, que compone el payload y lo manda a
- * cada dispositivo del atleta.
+ * Quién lo llama: `chat-push.ts`, `tablon-push.ts` e `insignia-push.ts`, que
+ * componen el payload y lo mandan con `emisor.ts`.
  */
 
 import { attachmentLabel, type AttachmentKind } from "@/lib/messages/attachments";
@@ -66,5 +68,76 @@ export function buildChatPushPayload(input: {
     body,
     url: CHAT_PUSH_URL,
     tag: CHAT_PUSH_TAG,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// El grupo: tablón e insignias (spec docs/specs/grupo-social/PLAN.md §Avisos)
+// ---------------------------------------------------------------------------
+
+/** La ruta de Nexo de la sección social del grupo. */
+export const GRUPO_PUSH_URL = "/grupo";
+
+/** Una entrada nueva del tablón sustituye a la anterior en la pantalla de bloqueo. */
+export const TABLON_PUSH_TAG = "grupo-tablon";
+
+/** Las insignias, con su propio tag (no pisan un aviso del tablón ni del chat). */
+export const INSIGNIA_PUSH_TAG = "grupo-insignia";
+
+/** Título del aviso del tablón cuando no se puede leer el nombre del grupo. */
+export const GRUPO_NOMBRE_FALLBACK = "Tu grupo";
+
+/**
+ * El aviso de una entrada nueva del tablón: título = nombre del grupo; cuerpo =
+ * el texto truncado, o «📷 Foto» si solo lleva foto.
+ */
+export function buildTablonPushPayload(input: {
+  grupoNombre: string | null | undefined;
+  cuerpo: string;
+  conFoto: boolean;
+}): ChatPushPayload {
+  const text = truncateForPush(input.cuerpo);
+  return {
+    title: input.grupoNombre?.trim() || GRUPO_NOMBRE_FALLBACK,
+    body: text !== "" ? text : input.conFoto ? attachmentLabel("image") : "",
+    url: GRUPO_PUSH_URL,
+    tag: TABLON_PUSH_TAG,
+  };
+}
+
+/** Un comentario nuevo en un entreno sustituye al aviso del anterior. */
+export const COMENTARIO_PUSH_TAG = "grupo-comentario";
+
+/**
+ * El aviso al DUEÑO de un ítem del feed cuando alguien lo comenta (el mismo
+ * formato en Nexo y aquí): título = quien comenta («Tu entrenador» si no hay
+ * nombre); cuerpo = «Comentó tu <título del ítem>: <texto truncado a 140>», o
+ * «Comentó tu entreno: …» sin título.
+ */
+export function buildComentarioPushPayload(input: {
+  autor: string | null | undefined;
+  tituloItem: string | null | undefined;
+  cuerpo: string;
+}): ChatPushPayload {
+  const titulo = input.tituloItem?.replace(/\s+/g, " ").trim() || "entreno";
+  return {
+    title: input.autor?.trim() || COACH_NAME_FALLBACK,
+    body: `Comentó tu ${titulo}: ${truncateForPush(input.cuerpo)}`,
+    url: GRUPO_PUSH_URL,
+    tag: COMENTARIO_PUSH_TAG,
+  };
+}
+
+/**
+ * El aviso de insignias ganadas (una o varias la misma noche, UN aviso):
+ * cuerpo = sus nombres visibles («8 semanas seguidas · Semana cumplida»).
+ */
+export function buildInsigniaPushPayload(titulos: readonly string[]): ChatPushPayload {
+  const limpios = titulos.map((t) => t.trim()).filter((t) => t !== "");
+  return {
+    title: limpios.length > 1 ? `${limpios.length} insignias nuevas` : "Nueva insignia",
+    body: truncateForPush(limpios.join(" · ")),
+    url: GRUPO_PUSH_URL,
+    tag: INSIGNIA_PUSH_TAG,
   };
 }

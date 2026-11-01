@@ -5708,6 +5708,12 @@ export type Database = {
           nombre: string
         }[]
       }
+      grupo_atletas_para_insignias: {
+        Args: { p_secreto: string }
+        Returns: {
+          athlete_id: string
+        }[]
+      }
       grupo_estadisticas_para_insignias: {
         Args: {
           p_athlete_ids?: string[]
@@ -5834,18 +5840,25 @@ export type Database = {
         }[]
       }
       grupo_push_destinos_item: {
-        Args: { p_item_id: string; p_item_tipo: string; p_motivo: string }
+        Args: {
+          p_autor_user_id?: string
+          p_item_id: string
+          p_item_tipo: string
+          p_motivo: string
+          p_secreto?: string
+        }
         Returns: {
           athlete_id: string
           auth: string
           autores: string[]
           endpoint: string
           p256dh: string
+          titulo_item: string
           total_autores: number
         }[]
       }
       grupo_push_soltar: {
-        Args: { p_endpoint: string }
+        Args: { p_endpoint: string; p_secreto?: string }
         Returns: undefined
       }
       grupo_push_soltar_cron: {

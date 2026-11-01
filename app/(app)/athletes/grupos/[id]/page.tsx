@@ -24,6 +24,9 @@ import { CabeceraDelGrupo, PestanaCarreras, PestanaGrupo, type CarreraDeSubgrupo
 import { GrupoPestanas } from "@/components/grupos/grupo-pestanas";
 import { pestanaInicial } from "@/lib/grupos/pestanas";
 import { PlanDelGrupo } from "@/components/grupos/plan-del-grupo/plan-del-grupo";
+import { Comunidad } from "@/components/grupos/comunidad/comunidad";
+import { Skeleton } from "@/components/ui/skeleton";
+import { leerComunidad } from "@/lib/grupo-social/comunidad-queries";
 import { TraerAlAbrir } from "@/components/intervals/traer-al-momento";
 import {
   antesDeDeshacerCreacionAction,
@@ -52,7 +55,10 @@ const UUID = /^[0-9a-f-]{36}$/i;
  *     planes son contenedores invisibles (uno por temporada) y al pasar de
  *     mes el mapa crea las semanas que faltan o se pasa al contenedor que las
  *     tiene (`?plan=<id>&mes=AAAA-MM`). Sin ningún plan (o con `?nuevo=1`)
- *     abre un borrador.
+ *     abre un borrador;
+ *   · COMUNIDAD (1-nov-2026, `docs/specs/grupo-social/PLAN.md`): el tablón,
+ *     la meta común, los rankings, el feed con moderación y quién comparte.
+ *     Se lee aparte y llega en streaming (`<Suspense>`): no retrasa las otras.
  *
  * Se llega desde la sección de grupos de `/athletes`; con `?alta=<ids>`
  * (desde «Mover a grupo» o el importador) abre Temporada con la vista previa
@@ -215,9 +221,21 @@ export default async function GrupoPage({
             mes={esMes(mes) ? mes : null}
           />
         }
+        comunidad={
+          <React.Suspense fallback={<Skeleton className="h-64 w-full" />}>
+            <ComunidadDelGrupo grupoId={id} />
+          </React.Suspense>
+        }
       />
     </div>
   );
+}
+
+/** La pestaña Comunidad: sus seis lecturas en paralelo (cada una fail-soft) y la pantalla. */
+async function ComunidadDelGrupo({ grupoId }: { grupoId: string }) {
+  const supabase = await createClient();
+  const datos = await leerComunidad(supabase, grupoId);
+  return <Comunidad groupId={grupoId} datos={datos} />;
 }
 
 /** La pestaña Temporada: qué plan se abre, y el mapa con la semana debajo. */

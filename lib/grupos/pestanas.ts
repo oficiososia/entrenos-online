@@ -1,11 +1,13 @@
 /**
  * pestanas.ts — LAS PESTAÑAS de la ficha del grupo (`?tab=`): Grupo ·
- * Carreras · Temporada, elegidas por el entrenador el 15-oct-2026. Puro: lo
- * usan la página (`app/(app)/athletes/grupos/[id]/page.tsx`, para la pestaña
- * por defecto) y el control (`components/grupos/grupo-pestanas.tsx`).
+ * Carreras · Temporada, elegidas por el entrenador el 15-oct-2026, y
+ * Comunidad (la sección social del grupo, 1-nov-2026:
+ * `docs/specs/grupo-social/PLAN.md`). Puro: lo usan la página
+ * (`app/(app)/athletes/grupos/[id]/page.tsx`, para la pestaña por defecto) y
+ * el control (`components/grupos/grupo-pestanas.tsx`).
  */
 
-export const PESTANAS_DEL_GRUPO = ["grupo", "carreras", "temporada"] as const;
+export const PESTANAS_DEL_GRUPO = ["grupo", "carreras", "temporada", "comunidad"] as const;
 export type PestanaDelGrupo = (typeof PESTANAS_DEL_GRUPO)[number];
 
 export function esPestanaDelGrupo(v: unknown): v is PestanaDelGrupo {

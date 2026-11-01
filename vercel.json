@@ -25,6 +25,10 @@
     {
       "path": "/api/cron/rgpd",
       "schedule": "30 3 * * *"
+    },
+    {
+      "path": "/api/cron/grupo",
+      "schedule": "0 6 * * *"
     }
   ]
 }

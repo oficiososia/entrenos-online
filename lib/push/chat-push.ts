@@ -29,12 +29,12 @@ import { after } from "next/server";
 
 import type { AttachmentKind } from "@/lib/messages/attachments";
 import { readVapidConfig, type VapidConfig } from "@/lib/push/config";
+import { enviarWebPush, isPushTarget } from "@/lib/push/emisor";
 import {
   buildChatPushPayload,
   CHAT_PUSH_TTL_SECONDS,
   type ChatPushPayload,
 } from "@/lib/push/payload";
-import { sendToTargets, type PushTarget } from "@/lib/push/send-core";
 
 /** Lo mínimo que se le pide al cliente de Supabase (el de sesión del entrenador). */
 export interface PushSupabaseLike {
@@ -85,17 +85,6 @@ async function readCoachName(
   }
 }
 
-function isPushTarget(row: unknown): row is PushTarget {
-  const r = row as Partial<PushTarget> | null;
-  return (
-    !!r &&
-    typeof r.athlete_id === "string" &&
-    typeof r.endpoint === "string" &&
-    typeof r.p256dh === "string" &&
-    typeof r.auth === "string"
-  );
-}
-
 /** Manda el aviso. No lanza: cualquier fallo se registra y se descarta. */
 export async function notifyAthletesOfCoachMessage(
   supabase: PushSupabaseLike,
@@ -127,25 +116,19 @@ export async function notifyAthletesOfCoachMessage(
       attachmentKind: input.attachmentKind,
     });
 
-    // `web-push` se carga aquí y no arriba: sin claves ni siquiera se importa.
-    const mod = await import("web-push");
-    const webpush = (mod as unknown as { default?: typeof mod }).default ?? mod;
-    webpush.setVapidDetails(config.subject, config.publicKey, config.privateKey);
-
-    await sendToTargets(targets, payload, {
-      send: (target, p) =>
-        webpush.sendNotification(
-          { endpoint: target.endpoint, keys: { p256dh: target.p256dh, auth: target.auth } },
-          JSON.stringify(p),
-          { TTL: CHAT_PUSH_TTL_SECONDS, urgency: "high", timeout: 10_000 },
-        ),
-      drop: async (endpoint) => {
+    // El envío (y la carga de `web-push`) vive en `emisor.ts`, común a los avisos.
+    await enviarWebPush(
+      targets,
+      payload,
+      config,
+      async (endpoint) => {
         const { error: dropError } = await supabase.rpc("coach_drop_push_subscription", {
           p_endpoint: endpoint,
         });
         if (dropError) throw new Error(dropError.message ?? "coach_drop_push_subscription");
       },
-    });
+      { ttl: CHAT_PUSH_TTL_SECONDS, urgency: "high" },
+    );
   } catch (error) {
     console.error("[push] aviso de mensaje", error);
   }

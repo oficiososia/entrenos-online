@@ -82,7 +82,10 @@ Pura, en `lib/grupo-social/insignias.ts` (espejo en Nexo, como
 `lib/actividades/`), con tests. Semana = lunes-domingo, Europe/Madrid.
 «Semana cumplida» = ≥ 80 % de lo planificado hecho, con al menos 2 sesiones
 planificadas. Una semana sin plan, o con lesión activa, **no rompe** la racha
-(ni cuenta).
+(ni cuenta) de las INSIGNIAS (privadas). En el RANKING de racha la lesión no se
+mira (si no rompiera, el ranking delataría quién estuvo lesionado): cuenta
+semanas con plan cumplidas seguidas, las cerradas y la actual solo si ya está
+cumplida. El periodo de una racha (y del agua) es la semana en que EMPEZÓ.
 
 | Clave | Cuándo | Datos |
 |---|---|---|
@@ -104,8 +107,13 @@ no constantes enterradas.
 |---|---|---|
 | Tablón nuevo | todos los miembros del grupo | app del entrenador (`lib/push/`) |
 | Aplauso | dueño del entreno; agrupado: como mucho 1 cada 3 h («Luis y 2 más te aplauden») | Nexo |
-| Comentario | dueño del entreno (y quien comentó antes, no) | Nexo |
+| Comentario | dueño del entreno (y quien comentó antes, no); cada comentario avisa una vez, y como mucho 1 por autor y dueño cada 10 min | Nexo (los de un atleta) · app del entrenador (los suyos) |
 | Insignia ganada | el propio atleta | cron diario del entrenador |
+
+Los destinos (endpoints) de un aplauso o comentario entre atletas los pide el
+SERVIDOR de Nexo con el secreto `grupo_cron` y el user_id del autor
+(`grupo_push_destinos_item`); con el JWT de un atleta y sin secreto, 42501.
+El título del aviso (`titulo_item`) lo lee la base.
 
 Nexo necesita emisor propio: `VAPID_PRIVATE_KEY` y `VAPID_SUBJECT` en el
 Vercel de Nexo (los mismos valores que el entrenador; los pone el dueño).

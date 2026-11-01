@@ -32,6 +32,7 @@ export const RPC_GRUPO = {
   tablonBorrar: "grupo_tablon_borrar",
   insigniasDe: "grupo_insignias_de",
   estadisticasParaInsignias: "grupo_estadisticas_para_insignias",
+  atletasParaInsignias: "grupo_atletas_para_insignias",
   misEstadisticasParaInsignias: "grupo_mis_estadisticas_para_insignias",
   otorgarInsignias: "grupo_otorgar_insignias",
   pushDestinosItem: "grupo_push_destinos_item",
@@ -86,6 +87,7 @@ export interface FilaFeed {
   distancia_m: number | null;
   /** Día local «YYYY-MM-DD». */
   dia: string;
+  /** Solo si la sesión está casada con una actividad real (o es una actividad suelta); si no, `null`. */
   franja: Franja | null;
   insignia_clave: ClaveInsignia | null;
   insignia_periodo: string | null;
@@ -110,10 +112,13 @@ export interface FilaRanking {
 }
 
 /**
- * `grupo_meta_semana(p_semana, p_group_id)`. Con menos de
- * `metaMinimoParticipantes` (3) miembros con plan esa semana, `planificadas`,
- * `hechas` y `pct` llegan a `null` y solo valen `alcanzada` y `meta_pct`: la
- * barra no enseña el % (para no dejar entrever lo de cada uno).
+ * `grupo_meta_semana(p_semana, p_group_id)`. El agregado es de los mayores
+ * que COMPARTEN sus entrenos. Si quien mira no tiene al menos
+ * `metaMinimoParticipantes` (3) OTROS con plan dentro, `planificadas`,
+ * `hechas`, `pct` y `participantes` llegan a `null` y solo valen
+ * `alcanzada` y `meta_pct` (restando lo suyo, se vería lo de uno o dos). El
+ * atleta solo puede pedir esta semana o la anterior (si no,
+ * `semana_no_permitida`); el entrenador, cualquiera.
  */
 export interface FilaMeta {
   semana: string;
@@ -123,8 +128,8 @@ export interface FilaMeta {
   pct: number | null;
   meta_pct: number;
   alcanzada: boolean;
-  /** Miembros con plan esa semana. */
-  participantes: number;
+  /** Miembros con plan esa semana dentro del agregado; `null` por debajo del umbral. */
+  participantes: number | null;
 }
 
 /** `grupo_comentarios_de(p_item_tipo, p_item_id)`. */
@@ -168,8 +173,9 @@ export interface SemanaJson {
   nados_hechos: number;
   segundos_hechos: number;
   lesion: boolean;
-  grupo_planificadas: number;
-  grupo_hechas: number;
+  /** Agregado del grupo (el de la meta común). SOLO lo recibe el cron; al atleta le llega `null`. */
+  grupo_planificadas: number | null;
+  grupo_hechas: number | null;
   meta_pct: number | null;
 }
 
@@ -196,7 +202,16 @@ export interface FilaEstadisticas {
   ganadas: Array<{ clave: ClaveInsignia; periodo: string }>;
 }
 
-/** `grupo_push_destinos_item` (con autores) y las otras de destinos (sin ellos). */
+/**
+ * `grupo_push_destinos_item` (con autores y título) y las otras de destinos
+ * (sin ellos). `grupo_push_destinos_item(p_item_tipo, p_item_id, p_motivo,
+ * p_secreto?, p_autor_user_id?)`: el ENTRENADOR del grupo con su sesión (sin
+ * secreto) o el SERVIDOR de Nexo con el secreto `grupo_cron` y el user_id de
+ * quien aplaudió/comentó; un atleta con su JWT recibe 42501. `titulo_item` lo
+ * lee la base (el título del feed; `"insignia"` para una insignia).
+ * `grupo_push_soltar(p_endpoint, p_secreto?)`: el entrenador del grupo del
+ * dueño, o con secreto.
+ */
 export interface FilaDestinoPush {
   athlete_id: string;
   endpoint: string;
@@ -204,6 +219,7 @@ export interface FilaDestinoPush {
   auth: string;
   autores?: string[] | null;
   total_autores?: number | null;
+  titulo_item?: string | null;
 }
 
 /** Los motivos de error de las RPC («grupo_social: <motivo>»). */
@@ -224,6 +240,7 @@ export const MOTIVOS_DE_ERROR = [
   "version_no_valida",
   "motivo_no_valido",
   "insignias_no_validas",
+  "semana_no_permitida",
 ] as const;
 
 export type MotivoDeError = (typeof MOTIVOS_DE_ERROR)[number];

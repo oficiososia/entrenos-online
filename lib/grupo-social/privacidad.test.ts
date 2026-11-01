@@ -39,6 +39,8 @@ const QUE_VE_OTRO = [
   "private.grupo_participantes",
   "private.grupo_rankings_calculo",
   "private.grupo_meta_calculo",
+  "private.grupo_item_info",
+  "private.grupo_item_visible",
 ];
 
 describe("la guardia (pura)", () => {
@@ -96,9 +98,25 @@ describe("la migración del grupo", () => {
     expect(exclusiones.length).toBe(lecturas.length);
   });
 
-  it("no borra nada existente (el MCP rechaza las migraciones con drop)", () => {
-    expect(sqlSinComentarios(MIGRACION)).not.toMatch(/\bdrop\b/i);
-    expect(MIGRACION).not.toMatch(/\bdrop\b/i);
+  it("no borra nada existente: los ÚNICOS drop son firmas viejas de grupo_* y la check vieja de grupo_comentarios", () => {
+    // Para que la versión nueva se pueda pegar encima de la primera (e75d8465):
+    // sin ellos quedaría viva la sobrecarga vieja que entregaba endpoints al atleta.
+    const lineas = sqlSinComentarios(MIGRACION)
+      .split("\n")
+      .filter((l) => /\bdrop\b/i.test(l))
+      .map((l) => l.trim());
+    expect(lineas.length).toBeGreaterThan(0);
+    for (const l of lineas) {
+      expect(l).toMatch(
+        /^(drop function if exists (public|private)\.grupo_[a-z_]+\([a-z0-9_[\], ]*\);|alter table public\.grupo_comentarios drop constraint if exists grupo_comentarios_cuerpo_check;)$/,
+      );
+    }
+  });
+
+  it("grupo_push_destinos_item devuelve exactamente el contrato (titulo_item lo lee la base)", () => {
+    expect(columnasDevueltas(MIGRACION, "grupo_push_destinos_item")).toEqual([
+      "athlete_id", "endpoint", "p256dh", "auth", "autores", "total_autores", "titulo_item",
+    ]);
   });
 
   it("cada SECURITY DEFINER fija su search_path", () => {
@@ -107,7 +125,7 @@ describe("la migración del grupo", () => {
     expect(definers.length).toBeGreaterThan(20);
     for (const f of definers) {
       const cabecera = f.split("$$")[0]!;
-      expect(cabecera, f.slice(0, 60)).toMatch(/set search_path = public, pg_catalog/);
+      expect(cabecera, f.slice(0, 60)).toMatch(/set search_path = pg_catalog, public/);
     }
   });
 
@@ -123,6 +141,7 @@ describe("la migración del grupo", () => {
   it("anon solo puede ejecutar las del cron (las protege el secreto)", () => {
     const conAnon = [...MIGRACION.matchAll(/grant execute on function public\.(grupo_[a-z_]+)\([^)]*\) to anon/g)].map((m) => m[1]);
     expect(conAnon.sort()).toEqual([
+      "grupo_atletas_para_insignias",
       "grupo_estadisticas_para_insignias",
       "grupo_otorgar_insignias",
       "grupo_push_destinos_cron",

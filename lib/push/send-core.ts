@@ -8,7 +8,8 @@
  *  - cualquier otro error → se registra y se sigue (la suscripción se conserva:
  *    un 429 o un 5xx del servicio de push no significa que el móvil se haya ido).
  *
- * Quién lo llama: `lib/push/chat-push.ts`.
+ * Quién lo llama: `lib/push/emisor.ts` (el envío común de los avisos del chat,
+ * del tablón del grupo y de las insignias).
  */
 
 import type { ChatPushPayload } from "@/lib/push/payload";

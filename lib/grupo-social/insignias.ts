@@ -12,7 +12,10 @@
  *  - Una semana sin plan (menos del mínimo) o con lesión activa NO rompe la
  *    racha ni cuenta.
  *  - Rachas y «agua constante» se dan al llegar a su número; el agua, en cada
- *    múltiplo (4, 8, 12… semanas seguidas).
+ *    múltiplo (4, 8, 12… semanas seguidas). Su PERIODO es la semana en que
+ *    EMPEZÓ la racha («2026-W45»; el agua, con su múltiplo: «2026-W45+8») y
+ *    un umbral ya ganado en esa misma racha no se repite aunque el cron solo
+ *    vea las últimas 60 semanas.
  *  - Lo que acaba antes de `inicioInsignias` no se otorga (el histórico no se
  *    reparte de golpe la primera noche).
  *
@@ -191,8 +194,27 @@ export function evaluarInsignias(entrada: EntradaInsignias, opciones: OpcionesIn
     .filter((s) => semanaCerrada(s.semana, hoy))
     .sort((a, b) => a.semana.localeCompare(b.semana));
 
+  // Rachas y agua: el PERIODO es la semana en que EMPEZÓ la racha (y el agua
+  // lleva además su múltiplo: «2026-W45+8»). Las estadísticas llegan en una
+  // ventana (60 semanas): si el periodo fuera la semana en que se llegó, al
+  // correrse la ventana la misma racha contaría desde otro sitio y daría otra
+  // vez el mismo umbral. Por eso tampoco se vuelve a dar un umbral ya ganado
+  // en ESTA racha; y si la racha toca el principio de la ventana (pudo empezar
+  // antes y no se ve), cualquier ganada de ese umbral cuenta como suya.
+  const ganadaEnLaRacha = (clave: ClaveInsignia, inicio: string, hasta: string, truncada: boolean, multiplo?: number): boolean =>
+    entrada.ganadas.some((g) => {
+      if (g.clave !== clave) return false;
+      if (multiplo !== undefined && !g.periodo.endsWith(`+${multiplo}`)) return false;
+      const desdeG = inicioDelPeriodo(g.periodo);
+      return desdeG <= hasta && (truncada || desdeG >= inicio);
+    });
+
   let racha = 0;
+  let rachaInicio = "";
+  let rachaTruncada = true; // hasta ver una semana rota, pudo empezar antes de la ventana
   let agua = 0;
+  let aguaInicio = "";
+  let aguaTruncada = true;
   for (const s of semanas) {
     const fin = domingoDe(s.semana);
     const periodo = claveSemana(s.semana);
@@ -203,23 +225,31 @@ export function evaluarInsignias(entrada: EntradaInsignias, opciones: OpcionesIn
     // Rachas.
     if (!semanaNeutra(s, p)) {
       if (cumplida) {
+        if (racha === 0) rachaInicio = periodo;
         racha++;
         if (p.rachas.includes(racha)) {
           const clave = `racha_${racha}` as ClaveInsignia;
-          if ((CLAVES_INSIGNIA as readonly string[]).includes(clave)) dar(clave, periodo, fin, { semanas: racha });
+          if ((CLAVES_INSIGNIA as readonly string[]).includes(clave) && !ganadaEnLaRacha(clave, rachaInicio, periodo, rachaTruncada)) {
+            dar(clave, rachaInicio, fin, { semanas: racha });
+          }
         }
       } else {
         racha = 0;
+        rachaTruncada = false;
       }
     }
 
     // Agua constante: neutra con lesión o sin ningún plan.
     if (!(s.lesion || s.planificadas === 0)) {
       if (s.nadosHechos >= p.aguaNadosPorSemana) {
+        if (agua === 0) aguaInicio = periodo;
         agua++;
-        if (agua % p.aguaSemanasSeguidas === 0) dar("agua_constante", periodo, fin, { semanas: agua });
+        if (agua % p.aguaSemanasSeguidas === 0 && !ganadaEnLaRacha("agua_constante", aguaInicio, periodo, aguaTruncada, agua)) {
+          dar("agua_constante", `${aguaInicio}+${agua}`, fin, { semanas: agua });
+        }
       } else {
         agua = 0;
+        aguaTruncada = false;
       }
     }
 
@@ -286,6 +316,11 @@ export function evaluarInsignias(entrada: EntradaInsignias, opciones: OpcionesIn
   return nuevas
     .sort((a, b) => a.orden.localeCompare(b.orden))
     .map(({ clave, periodo, detalle }) => ({ clave, periodo, detalle }));
+}
+
+/** La semana ISO con que empieza un periodo de racha o agua («2026-W45» de «2026-W45+8»). */
+function inicioDelPeriodo(periodo: string): string {
+  return periodo.slice(0, 8);
 }
 
 /** El periodo de una «primera distancia»: «carrera-21100». */
