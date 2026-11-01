@@ -745,6 +745,7 @@ export type Database = {
           created_at: string
           id: string
           max_weekly_hours: number | null
+          meta_semanal_pct: number | null
           min_weekly_hours: number | null
           name: string
           pool_length_m: number | null
@@ -760,6 +761,7 @@ export type Database = {
           created_at?: string
           id?: string
           max_weekly_hours?: number | null
+          meta_semanal_pct?: number | null
           min_weekly_hours?: number | null
           name: string
           pool_length_m?: number | null
@@ -775,6 +777,7 @@ export type Database = {
           created_at?: string
           id?: string
           max_weekly_hours?: number | null
+          meta_semanal_pct?: number | null
           min_weekly_hours?: number | null
           name?: string
           pool_length_m?: number | null
@@ -1961,6 +1964,312 @@ export type Database = {
             columns: ["slot_id"]
             isOneToOne: false
             referencedRelation: "group_plan_slots"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      grupo_aplausos: {
+        Row: {
+          autor_athlete_id: string
+          creado_en: string
+          dueno_athlete_id: string
+          group_id: string
+          item_id: string
+          item_tipo: string
+        }
+        Insert: {
+          autor_athlete_id: string
+          creado_en?: string
+          dueno_athlete_id: string
+          group_id: string
+          item_id: string
+          item_tipo: string
+        }
+        Update: {
+          autor_athlete_id?: string
+          creado_en?: string
+          dueno_athlete_id?: string
+          group_id?: string
+          item_id?: string
+          item_tipo?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "grupo_aplausos_autor_athlete_id_fkey"
+            columns: ["autor_athlete_id"]
+            isOneToOne: false
+            referencedRelation: "athletes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "grupo_aplausos_dueno_athlete_id_fkey"
+            columns: ["dueno_athlete_id"]
+            isOneToOne: false
+            referencedRelation: "athletes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "grupo_aplausos_group_id_fkey"
+            columns: ["group_id"]
+            isOneToOne: false
+            referencedRelation: "athlete_groups"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      grupo_avisos_enviados: {
+        Row: {
+          autor_user_id: string | null
+          destinatario_athlete_id: string
+          enviado_en: string
+          id: string
+          item_id: string | null
+          item_tipo: string | null
+          motivo: string
+        }
+        Insert: {
+          autor_user_id?: string | null
+          destinatario_athlete_id: string
+          enviado_en?: string
+          id?: string
+          item_id?: string | null
+          item_tipo?: string | null
+          motivo: string
+        }
+        Update: {
+          autor_user_id?: string | null
+          destinatario_athlete_id?: string
+          enviado_en?: string
+          id?: string
+          item_id?: string | null
+          item_tipo?: string | null
+          motivo?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "grupo_avisos_enviados_destinatario_athlete_id_fkey"
+            columns: ["destinatario_athlete_id"]
+            isOneToOne: false
+            referencedRelation: "athletes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      grupo_comentarios: {
+        Row: {
+          autor_athlete_id: string | null
+          autor_user_id: string
+          borrado_en: string | null
+          borrado_por: string | null
+          creado_en: string
+          cuerpo: string
+          dueno_athlete_id: string
+          group_id: string
+          id: string
+          item_id: string
+          item_tipo: string
+        }
+        Insert: {
+          autor_athlete_id?: string | null
+          autor_user_id: string
+          borrado_en?: string | null
+          borrado_por?: string | null
+          creado_en?: string
+          cuerpo: string
+          dueno_athlete_id: string
+          group_id: string
+          id?: string
+          item_id: string
+          item_tipo: string
+        }
+        Update: {
+          autor_athlete_id?: string | null
+          autor_user_id?: string
+          borrado_en?: string | null
+          borrado_por?: string | null
+          creado_en?: string
+          cuerpo?: string
+          dueno_athlete_id?: string
+          group_id?: string
+          id?: string
+          item_id?: string
+          item_tipo?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "grupo_comentarios_autor_athlete_id_fkey"
+            columns: ["autor_athlete_id"]
+            isOneToOne: false
+            referencedRelation: "athletes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "grupo_comentarios_dueno_athlete_id_fkey"
+            columns: ["dueno_athlete_id"]
+            isOneToOne: false
+            referencedRelation: "athletes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "grupo_comentarios_group_id_fkey"
+            columns: ["group_id"]
+            isOneToOne: false
+            referencedRelation: "athlete_groups"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      grupo_consentimientos_historial: {
+        Row: {
+          athlete_id: string
+          cambiado_en: string
+          comparte_entrenos: boolean
+          comparte_insignias: boolean
+          consentimiento_version: string | null
+          en_rankings: boolean
+          id: string
+        }
+        Insert: {
+          athlete_id: string
+          cambiado_en?: string
+          comparte_entrenos: boolean
+          comparte_insignias: boolean
+          consentimiento_version?: string | null
+          en_rankings: boolean
+          id?: string
+        }
+        Update: {
+          athlete_id?: string
+          cambiado_en?: string
+          comparte_entrenos?: boolean
+          comparte_insignias?: boolean
+          consentimiento_version?: string | null
+          en_rankings?: boolean
+          id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "grupo_consentimientos_historial_athlete_id_fkey"
+            columns: ["athlete_id"]
+            isOneToOne: false
+            referencedRelation: "athletes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      grupo_insignias: {
+        Row: {
+          athlete_id: string
+          clave: string
+          detalle: Json
+          ganada_en: string
+          id: string
+          periodo: string
+        }
+        Insert: {
+          athlete_id: string
+          clave: string
+          detalle?: Json
+          ganada_en?: string
+          id?: string
+          periodo: string
+        }
+        Update: {
+          athlete_id?: string
+          clave?: string
+          detalle?: Json
+          ganada_en?: string
+          id?: string
+          periodo?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "grupo_insignias_athlete_id_fkey"
+            columns: ["athlete_id"]
+            isOneToOne: false
+            referencedRelation: "athletes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      grupo_social_ajustes: {
+        Row: {
+          actualizado_en: string
+          athlete_id: string
+          comparte_entrenos: boolean
+          comparte_insignias: boolean
+          consentido_en: string | null
+          consentimiento_version: string | null
+          en_rankings: boolean
+        }
+        Insert: {
+          actualizado_en?: string
+          athlete_id: string
+          comparte_entrenos?: boolean
+          comparte_insignias?: boolean
+          consentido_en?: string | null
+          consentimiento_version?: string | null
+          en_rankings?: boolean
+        }
+        Update: {
+          actualizado_en?: string
+          athlete_id?: string
+          comparte_entrenos?: boolean
+          comparte_insignias?: boolean
+          consentido_en?: string | null
+          consentimiento_version?: string | null
+          en_rankings?: boolean
+        }
+        Relationships: [
+          {
+            foreignKeyName: "grupo_social_ajustes_athlete_id_fkey"
+            columns: ["athlete_id"]
+            isOneToOne: true
+            referencedRelation: "athletes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      grupo_tablon: {
+        Row: {
+          adjunto_bytes: number | null
+          adjunto_mime: string | null
+          adjunto_path: string | null
+          coach_id: string
+          creado_en: string
+          cuerpo: string
+          fijado: boolean
+          group_id: string
+          id: string
+        }
+        Insert: {
+          adjunto_bytes?: number | null
+          adjunto_mime?: string | null
+          adjunto_path?: string | null
+          coach_id: string
+          creado_en?: string
+          cuerpo?: string
+          fijado?: boolean
+          group_id: string
+          id?: string
+        }
+        Update: {
+          adjunto_bytes?: number | null
+          adjunto_mime?: string | null
+          adjunto_path?: string | null
+          coach_id?: string
+          creado_en?: string
+          cuerpo?: string
+          fijado?: boolean
+          group_id?: string
+          id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "grupo_tablon_group_id_fkey"
+            columns: ["group_id"]
+            isOneToOne: false
+            referencedRelation: "athlete_groups"
             referencedColumns: ["id"]
           },
         ]
@@ -5279,6 +5588,10 @@ export type Database = {
         Args: { p_group_id: string }
         Returns: boolean
       }
+      fn_grupo_path_group: {
+        Args: { p_name: string }
+        Returns: string
+      }
       fn_injury_restriction_code_valid: {
         Args: { p_code: string }
         Returns: boolean
@@ -5354,6 +5667,234 @@ export type Database = {
         Returns: {
           block_id: number
         }[]
+      }
+      grupo_aplaudir: {
+        Args: { p_item_id: string; p_item_tipo: string }
+        Returns: number
+      }
+      grupo_borrar_comentario: {
+        Args: { p_comentario_id: string }
+        Returns: boolean
+      }
+      grupo_comentar: {
+        Args: { p_cuerpo: string; p_item_id: string; p_item_tipo: string }
+        Returns: string
+      }
+      grupo_comentarios_de: {
+        Args: { p_item_id: string; p_item_tipo: string }
+        Returns: {
+          autor_es_entrenador: boolean
+          autor_nombre: string
+          creado_en: string
+          cuerpo: string
+          es_mio: boolean
+          id: string
+          puedo_borrar: boolean
+        }[]
+      }
+      grupo_consentimientos: {
+        Args: { p_group_id: string }
+        Returns: {
+          athlete_id: string
+          comparte_entrenos: boolean
+          comparte_insignias: boolean
+          consentido_en: string
+          consentimiento_version: string
+          en_rankings: boolean
+          es_menor: boolean
+          nombre: string
+        }[]
+      }
+      grupo_estadisticas_para_insignias: {
+        Args: {
+          p_athlete_ids?: string[]
+          p_hasta?: string
+          p_secreto: string
+          p_semanas?: number
+        }
+        Returns: {
+          athlete_id: string
+          ganadas: Json
+          group_id: string
+          meses: Json
+          records: Json
+          semanas: Json
+        }[]
+      }
+      grupo_feed: {
+        Args: { p_antes?: string; p_group_id?: string; p_limite?: number }
+        Returns: {
+          athlete_id: string
+          cursor_feed: string
+          deporte: string
+          dia: string
+          distancia_m: number
+          duracion_s: number
+          es_mio: boolean
+          franja: string
+          insignia_clave: string
+          insignia_periodo: string
+          item_id: string
+          item_tipo: string
+          n_aplausos: number
+          n_comentarios: number
+          nombre: string
+          titulo: string
+          yo_aplaudi: boolean
+        }[]
+      }
+      grupo_guardar_ajustes: {
+        Args: {
+          p_athlete_id?: string
+          p_comparte_entrenos: boolean
+          p_comparte_insignias: boolean
+          p_en_rankings: boolean
+          p_version: string
+        }
+        Returns: undefined
+      }
+      grupo_insignias_de: {
+        Args: { p_athlete_id?: string }
+        Returns: {
+          athlete_id: string
+          clave: string
+          detalle: Json
+          ganada_en: string
+          id: string
+          periodo: string
+        }[]
+      }
+      grupo_meta_semana: {
+        Args: { p_group_id?: string; p_semana?: string }
+        Returns: {
+          alcanzada: boolean
+          hechas: number
+          meta_pct: number
+          participantes: number
+          pct: number
+          planificadas: number
+          semana: string
+        }[]
+      }
+      grupo_mis_ajustes: {
+        Args: never
+        Returns: {
+          athlete_id: string
+          comparte_entrenos: boolean
+          comparte_insignias: boolean
+          consentido_en: string
+          consentimiento_version: string
+          en_rankings: boolean
+          es_menor: boolean
+          group_id: string
+          group_nombre: string
+        }[]
+      }
+      grupo_mis_estadisticas_para_insignias: {
+        Args: { p_hasta?: string; p_semanas?: number }
+        Returns: {
+          athlete_id: string
+          ganadas: Json
+          group_id: string
+          meses: Json
+          records: Json
+          semanas: Json
+        }[]
+      }
+      grupo_otorgar_insignias: {
+        Args: { p_insignias: Json; p_secreto: string }
+        Returns: {
+          athlete_id: string
+          clave: string
+          detalle: Json
+          ganada_en: string
+          id: string
+          periodo: string
+        }[]
+      }
+      grupo_push_destinos_cron: {
+        Args: { p_athlete_ids: string[]; p_secreto: string }
+        Returns: {
+          athlete_id: string
+          auth: string
+          endpoint: string
+          p256dh: string
+        }[]
+      }
+      grupo_push_destinos_grupo: {
+        Args: { p_group_id: string }
+        Returns: {
+          athlete_id: string
+          auth: string
+          endpoint: string
+          p256dh: string
+        }[]
+      }
+      grupo_push_destinos_item: {
+        Args: { p_item_id: string; p_item_tipo: string; p_motivo: string }
+        Returns: {
+          athlete_id: string
+          auth: string
+          autores: string[]
+          endpoint: string
+          p256dh: string
+          total_autores: number
+        }[]
+      }
+      grupo_push_soltar: {
+        Args: { p_endpoint: string }
+        Returns: undefined
+      }
+      grupo_push_soltar_cron: {
+        Args: { p_endpoint: string; p_secreto: string }
+        Returns: undefined
+      }
+      grupo_quitar_aplauso: {
+        Args: { p_item_id: string; p_item_tipo: string }
+        Returns: number
+      }
+      grupo_rankings_semana: {
+        Args: { p_group_id?: string; p_semana?: string }
+        Returns: {
+          athlete_id: string
+          es_mio: boolean
+          nombre: string
+          puesto: number
+          ranking: string
+          valor: number
+        }[]
+      }
+      grupo_tablon_borrar: {
+        Args: { p_id: string }
+        Returns: string
+      }
+      grupo_tablon_fijar: {
+        Args: { p_fijado: boolean; p_id: string }
+        Returns: boolean
+      }
+      grupo_tablon_leer: {
+        Args: { p_group_id?: string; p_limite?: number }
+        Returns: {
+          adjunto_mime: string
+          adjunto_path: string
+          coach_nombre: string
+          creado_en: string
+          cuerpo: string
+          fijado: boolean
+          group_id: string
+          id: string
+        }[]
+      }
+      grupo_tablon_publicar: {
+        Args: {
+          p_adjunto_bytes?: number
+          p_adjunto_mime?: string
+          p_adjunto_path?: string
+          p_cuerpo: string
+          p_fijado?: boolean
+          p_group_id: string
+        }
+        Returns: string
       }
       guardar_series_de_pieza_compartida: {
         Args: {
