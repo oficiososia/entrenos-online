@@ -9,6 +9,10 @@
  *
  * Lo usan `channel-composer.tsx` (subir) y `message-attachment.tsx` (ver). La
  * lógica sin navegador —tipos, topes, rutas— está en `lib/messages/attachments.ts`.
+ *
+ * También la foto del TABLÓN del grupo (`components/grupos/comunidad/`): mismo
+ * reducir-y-subir, a otro bucket privado (`grupo-adjuntos/<group_id>/…`), por
+ * eso subir, descartar y firmar aceptan el bucket (por defecto, el del chat).
  */
 
 import { createClient } from "@/lib/supabase/client";
@@ -75,17 +79,21 @@ export type UploadResult =
   | { ok: true; path: string }
   | { ok: false; error: string };
 
-/** Sube un fichero a `chat-adjuntos/<athleteId>/<uuid>.<ext>`. */
+/**
+ * Sube un fichero a `<bucket>/<folder>/<uuid>.<ext>`: por defecto
+ * `chat-adjuntos/<athleteId>/…`; el tablón pasa `grupo-adjuntos` y el grupo.
+ */
 export async function uploadAttachment(
-  athleteId: string,
+  folder: string,
   file: PreparedFile,
+  bucket: string = ATTACHMENT_BUCKET,
 ): Promise<UploadResult> {
-  const path = buildAttachmentPath(athleteId, crypto.randomUUID(), file.mime);
+  const path = buildAttachmentPath(folder, crypto.randomUUID(), file.mime);
   if (!path) return { ok: false, error: "Ese tipo de fichero no se puede enviar." };
 
   const supabase = createClient();
   const { error } = await supabase.storage
-    .from(ATTACHMENT_BUCKET)
+    .from(bucket)
     .upload(path, file.blob, { contentType: file.mime, upsert: false });
 
   if (error) {
@@ -96,18 +104,18 @@ export async function uploadAttachment(
 }
 
 /** Borra un fichero recién subido cuyo mensaje no llegó a guardarse. Best-effort. */
-export async function discardUploadedAttachment(path: string): Promise<void> {
+export async function discardUploadedAttachment(path: string, bucket: string = ATTACHMENT_BUCKET): Promise<void> {
   try {
-    await createClient().storage.from(ATTACHMENT_BUCKET).remove([path]);
+    await createClient().storage.from(bucket).remove([path]);
   } catch (error) {
     console.error("[discardUploadedAttachment]", error);
   }
 }
 
 /** URL de lectura de un adjunto (firmada, ~1 h), o `null` si no se pudo firmar. */
-export async function signedAttachmentUrl(path: string): Promise<string | null> {
+export async function signedAttachmentUrl(path: string, bucket: string = ATTACHMENT_BUCKET): Promise<string | null> {
   const { data, error } = await createClient()
-    .storage.from(ATTACHMENT_BUCKET)
+    .storage.from(bucket)
     .createSignedUrl(path, SIGNED_URL_SECONDS);
   if (error || !data) {
     console.error("[signedAttachmentUrl]", error);

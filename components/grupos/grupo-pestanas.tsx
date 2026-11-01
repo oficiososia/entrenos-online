@@ -4,11 +4,12 @@
  * grupo-pestanas.tsx — Las PESTAÑAS de la ficha del grupo
  * (`app/(app)/athletes/grupos/[id]/page.tsx`): Grupo · Carreras · Temporada,
  * elegidas por el entrenador el 15-oct-2026 («que el grupo tenga pestañas para
- * trabajar más cómodo»). El mismo control que la ficha del atleta
- * (`components/ui/tabs`, como `athlete-detail-tabs.tsx`).
+ * trabajar más cómodo»), y Comunidad (la sección social, 1-nov-2026). El
+ * mismo control que la ficha del atleta (`components/ui/tabs`, como
+ * `athlete-detail-tabs.tsx`).
  *
  * La pestaña va en la URL (`?tab=`) para poder volver a ella. El contenido de
- * las tres llega ya pintado del servidor y las tres se quedan MONTADAS
+ * todas llega ya pintado del servidor (Comunidad, en streaming) y se quedan MONTADAS
  * (`keepMounted`): cambiar de pestaña no pierde el borrador del mapa ni la
  * semana abierta, y no vuelve al servidor (la URL cambia con
  * `history.replaceState`, que Next sincroniza con `useSearchParams`).
@@ -26,6 +27,7 @@ export function GrupoPestanas({
   grupo,
   carreras,
   temporada,
+  comunidad,
 }: {
   /** La pestaña sin `?tab=` (Temporada si se llega a aplicar un alta o a un plan). */
   porDefecto: PestanaDelGrupo;
@@ -33,6 +35,7 @@ export function GrupoPestanas({
   grupo: React.ReactNode;
   carreras: React.ReactNode;
   temporada: React.ReactNode;
+  comunidad: React.ReactNode;
 }) {
   const searchParams = useSearchParams();
   const crudo = searchParams.get("tab");
@@ -59,6 +62,7 @@ export function GrupoPestanas({
           <TabsTrigger value="temporada" data-ayuda="pestana-temporada">
             Temporada
           </TabsTrigger>
+          <TabsTrigger value="comunidad">Comunidad</TabsTrigger>
         </TabsList>
       </div>
       <TabsContent value="grupo" keepMounted className="min-w-0 pt-2">
@@ -69,6 +73,9 @@ export function GrupoPestanas({
       </TabsContent>
       <TabsContent value="temporada" keepMounted className="min-w-0 pt-2">
         {temporada}
+      </TabsContent>
+      <TabsContent value="comunidad" keepMounted className="min-w-0 pt-2">
+        {comunidad}
       </TabsContent>
     </Tabs>
   );

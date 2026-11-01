@@ -2,12 +2,49 @@ import { describe, expect, it } from "vitest";
 
 import {
   buildChatPushPayload,
+  buildInsigniaPushPayload,
+  buildTablonPushPayload,
   CHAT_PUSH_TAG,
   CHAT_PUSH_URL,
   COACH_NAME_FALLBACK,
+  GRUPO_NOMBRE_FALLBACK,
   PUSH_BODY_MAX,
   truncateForPush,
 } from "@/lib/push/payload";
+
+describe("buildTablonPushPayload", () => {
+  it("título = el grupo, cuerpo = el texto truncado, url /grupo, tag grupo-tablon", () => {
+    expect(buildTablonPushPayload({ grupoNombre: " Tritones ", cuerpo: "Quedada\nel sábado", conFoto: true })).toEqual({
+      title: "Tritones",
+      body: "Quedada el sábado",
+      url: "/grupo",
+      tag: "grupo-tablon",
+    });
+    expect(Array.from(buildTablonPushPayload({ grupoNombre: "G", cuerpo: "a".repeat(500), conFoto: false }).body)).toHaveLength(
+      PUSH_BODY_MAX,
+    );
+  });
+
+  it("solo foto → «📷 Foto»; sin nombre → «Tu grupo»", () => {
+    const p = buildTablonPushPayload({ grupoNombre: null, cuerpo: "  ", conFoto: true });
+    expect(p.title).toBe(GRUPO_NOMBRE_FALLBACK);
+    expect(p.body).toBe("📷 Foto");
+  });
+});
+
+describe("buildInsigniaPushPayload", () => {
+  it("una: «Nueva insignia»; varias: «N insignias nuevas» con sus nombres", () => {
+    expect(buildInsigniaPushPayload(["8 semanas seguidas"])).toEqual({
+      title: "Nueva insignia",
+      body: "8 semanas seguidas",
+      url: "/grupo",
+      tag: "grupo-insignia",
+    });
+    const p = buildInsigniaPushPayload(["Semana cumplida", "Mes récord"]);
+    expect(p.title).toBe("2 insignias nuevas");
+    expect(p.body).toBe("Semana cumplida · Mes récord");
+  });
+});
 
 describe("truncateForPush", () => {
   it("deja intacto un texto corto y colapsa los saltos de línea", () => {
