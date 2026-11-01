@@ -13,6 +13,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import type { Database } from "@/lib/database.types";
 import { throwOnQueryError } from "@/lib/athletes/query-errors";
+import { firmarFotosDeAtletas } from "@/lib/athletes/photo";
 import { isMissingColumnError } from "@/lib/athletes/test-visibility";
 import {
   arranqueDelPmc,
@@ -773,6 +774,7 @@ export async function fetchCoachRoster(
     goalEventsMap,
     thresholdFreshnessMap,
     lesionesLeidas,
+    fotos,
   ] = await Promise.all([
     batchLastActivity(supabase, athleteIds),
     batchCompliance(supabase, athleteIds, monIso, sunIso, today),
@@ -780,6 +782,7 @@ export async function fetchCoachRoster(
     batchGoalEvents(supabase, athleteIds, today),
     batchThresholdFreshness(supabase, athleteIds),
     lesionesDeVariosAtletas(supabase, athleteIds),
+    firmarFotosDeAtletas(supabase, athletes.map((a) => a.photo_path)),
   ]);
 
   // La forma prevista, solo para quien cae en el camino «previsto» de las
@@ -807,13 +810,7 @@ export async function fetchCoachRoster(
       daysSinceSync = Math.floor((Date.now() - lastMs) / 86400000);
     }
 
-    let avatar_url: string | null = null;
-    if (a.photo_path) {
-      const { data: urlData } = supabase.storage
-        .from("athlete-photos")
-        .getPublicUrl(a.photo_path);
-      avatar_url = urlData?.publicUrl ?? null;
-    }
+    const avatar_url = a.photo_path ? (fotos.get(a.photo_path) ?? null) : null;
 
     // Señales de riesgo (review-2-backlog.md #2): real cuando hay suficiente
     // historial, y si no la forma PREVISTA de su plan (la de la Foto y el

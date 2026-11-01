@@ -78,6 +78,7 @@ en cada fichero de `lib/` diciendo qué hace y quién lo llama.
 | `lib/export/` | Exportación CSV/ZWO/TrainingPeaks |
 | `lib/messages/` | Mensajería entrenador↔atleta; los adjuntos (foto/audio, bucket privado `chat-adjuntos`) en `attachments.ts` |
 | `lib/push/` | El emisor Web Push de los avisos del chat cuando escribe el entrenador (VAPID, sin service_role; las suscripciones se leen con `coach_push_targets`): `payload.ts` y `send-core.ts` puros, `chat-push.ts` el cableado |
+| `lib/rgpd/` | **Los derechos RGPD del atleta** (1-nov-2026): EL borrado completo (`borrado-de-atleta.ts`, RPC `rgpd_borrar_atleta` + ficheros por la API de Storage con la sesión de quien borra; lo llaman `deleteAthlete` y «Borrar mi cuenta» de Nexo, que tiene su ESPEJO idéntico), los plazos de conservación como constantes con nombre (`plazos.ts`) y la pasada del cron diario (`purga.ts`, `app/api/cron/rgpd/`). La migración es `20261101180000_rgpd_borrado_y_plazos.sql`; en Nexo viven además «Descargar mis datos» (`mis-datos.ts`) y la confirmación de «Borrar mi cuenta» |
 | `lib/mcp/` | El servidor MCP de dominio (`app/api/mcp/`): lectura + propuesta |
 | `lib/salud/` | El motor de `npm run salud` y sus comprobaciones (`comprobaciones/`) |
 | `lib/coaching/` · `lib/sessions/` · `lib/search/` · `lib/chat/` · `lib/auth/` · `lib/schemas/` | Dominios pequeños: análisis del entrenador, sesiones, buscador global, cliente SSE del chat, formulario de logout, esquemas zod de propuestas/plantillas/sesiones |

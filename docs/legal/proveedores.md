@@ -1,38 +1,55 @@
 # Proveedores (subencargados) y transferencias internacionales
 
-> Borrador, 23-oct-2026. Censo hecho sobre el código de las dos apps ese día (ver
-> `../specs/apis-integracion/garmin/alta-starter.md` §1.3). Lo marcado **[VERIFICAR]**
-> se comprueba en la web del proveedor al aceptar su contrato.
+> Borrador, 23-oct-2026; **revisado el 1-nov-2026** contra el código de las dos apps
+> (auditoría legal). Lo marcado **[VERIFICAR]** no se ha podido comprobar desde el
+> código: lo comprueba el responsable o los titulares en la web o el panel del
+> proveedor y lo apunta aquí (lista en [`PENDIENTE-responsable.md`](PENDIENTE-responsable.md)).
+> La política (`entrenos-atleta/app/privacidad`, §6) **no afirma** ninguna certificación:
+> dice el mecanismo (adecuación, Marco de Privacidad o cláusulas tipo) sin decir cuál
+> tiene cada empresa.
 
-El RGPD (art. 28.2 y 28.4) exige que el encargado (el titular) solo use subencargados
-con **autorización del responsable** (el entrenador: va en el contrato de encargo) y
-con **un contrato que les imponga las mismas obligaciones** (su DPA). Si están fuera
-del Espacio Económico Europeo, además una **base para la transferencia** (art. 44-46).
+El RGPD (art. 28.2 y 28.4) exige que el encargado (los titulares) solo use
+subencargados con **autorización del responsable** (el entrenador: va en el contrato
+de encargo) y con **un contrato que les imponga las mismas obligaciones** (su DPA). Si
+están fuera del Espacio Económico Europeo, además una **garantía para la
+transferencia** (arts. 44-46) y decirlo en la política (art. 13.1.f).
 
 ## Subencargados
 
-| Proveedor | Qué hace | Datos que recibe | Dónde | Contrato a aceptar | Transferencia | Estado |
+| Proveedor | Qué hace | Datos que recibe | Dónde | Contrato | Transferencia (arts. 44-46) | Estado |
 |---|---|---|---|---|---|---|
-| **Supabase Inc.** | Base de datos, ficheros y cuentas | Todos | Irlanda (`eu-west-1`) | DPA de Supabase (se acepta desde el panel de la organización) | Los datos están en la UE; la empresa es de EE. UU. → cláusulas contractuales tipo de su DPA [VERIFICAR] | ❌ Aceptar el DPA. **Ojo:** el proyecto está en la organización de Supabase de oficiosos, no en la de Miguel: lo acepta quien la administra |
-| **Vercel Inc.** | Alojamiento y funciones de las dos apps | Todo el tráfico | Funciones en Dublín (`dub1`); red global | DPA de Vercel (en su web; se incorpora a sus términos) [VERIFICAR] | EE. UU.: Marco de Privacidad de Datos UE-EE. UU. y/o cláusulas tipo [VERIFICAR] | ❌ Comprobar y guardar copia |
-| **OpenAI** (API) | El asistente de IA del entrenador y el dictado por voz | Contexto de entrenamiento del atleta, texto y audio del entrenador | EE. UU. | DPA de OpenAI para la API (formulario en su web) [VERIFICAR] | EE. UU.: cláusulas tipo de su DPA / Marco de Privacidad [VERIFICAR] | ❌ Firmar el DPA. Valorar pedir **retención cero** de datos |
-| **Open-Meteo** | El tiempo que hizo en cada actividad | Coordenada y fecha (sin identidad) | UE (Suiza/Alemania) [VERIFICAR] | Sus condiciones; el plan gratuito es **no comercial** (encaja hoy, sin lucro) | — | ✅ Mientras no haya lucro. **No** se usa con datos de Garmin |
-| **CARTO / OpenStreetMap, BRouter, IGN** | Mapas, rutas y desnivel | Zona o puntos de una ruta, sin identidad | Varios | Sus condiciones de uso | — | ✅ Mencionados en la política |
+| **Supabase Inc.** | Base de datos, cuentas y ficheros (foto del atleta, adjuntos del chat: fotos y audios) | Todos | Empresa de EE. UU.; región del proyecto **[VERIFICAR]** (este documento decía Irlanda, `eu-west-1`; no se ha podido comprobar: el proyecto está en la organización de oficiosos y el MCP no tiene permiso) | DPA de Supabase (se acepta desde el panel de la organización) | Marco de Privacidad UE-EE. UU. si Supabase está adherida, o cláusulas tipo de su DPA **[VERIFICAR cuál]** | ❌ Aceptar el DPA (lo acepta quien administra la organización) |
+| **Vercel Inc.** | Alojamiento y funciones de las dos apps | Todo el tráfico | Funciones en Dublín (`dub1` en el `vercel.json` de las dos apps, comprobado 1-nov); red global | DPA de Vercel (se incorpora a sus términos) **[VERIFICAR]** | Marco de Privacidad o cláusulas tipo **[VERIFICAR cuál]** | ❌ Comprobar y guardar copia |
+| **OpenAI** (API) | Copiloto del entrenador, borradores de respuesta al atleta, dictado por voz (Whisper) y, **desde Nexo**, el buscador libre de «Dónde entrenar» (`entrenos-atleta/lib/rutas/interpretar-con-ia.ts`, la frase recortada a **300 caracteres**, sin nombre ni ubicación) | Perfil del atleta **con datos de salud** (lesiones, peso, ciclo; `lib/ai/tools.ts`, `get_athlete_profile`), plan, resumen de actividades, mensajes recientes del chat y RPE/sensaciones/nota (`lib/ai/messages/draft.ts`), texto y audio del entrenador, frase del buscador | EE. UU. | DPA de OpenAI para la API (formulario en su web) | Marco de Privacidad o cláusulas tipo de su DPA **[VERIFICAR cuál]** | ❌ Firmar el DPA. Valorar **retención cero** de datos |
+| **Anthropic PBC** | Claude: los titulares lo usan (Claude Code) para desarrollar y mantener la plataforma, con acceso a la base al investigar fallos; y el entrenador puede conectarlo al **servidor MCP** de su app (`app/api/mcp/route.ts`: lectura de sus atletas y propuestas) | Lo que haga falta en cada tarea; por el MCP, roster, ficha del atleta, estado del plan | EE. UU. | Condiciones comerciales y DPA de Anthropic **[VERIFICAR qué plan/cuenta se usa y si su DPA cubre ese uso]** | Marco de Privacidad o cláusulas tipo **[VERIFICAR cuál]** | ❌ Declarado como subencargado por decisión del responsable (1-nov-2026); falta aceptar el DPA |
+| **Servicios push** (Apple, Google, Mozilla) | Llevar el aviso al dispositivo del atleta | Payload **cifrado** (no lo pueden leer), el endpoint de la suscripción y la IP del dispositivo | EE. UU. | Sus condiciones; no hay DPA que firmar | Marco de Privacidad o cláusulas tipo **[VERIFICAR]** | ⚠️ Solo si el usuario activa los avisos. La suscripción se guarda en `push_subscriptions` |
+| **Open-Meteo** (Suiza) | Previsión, tiempo histórico y geocoding de los sitios del tiempo | Coordenada a 2 decimales y fecha, o el nombre buscado; **desde nuestros servidores** (`lib/meteo/open-meteo.ts`, `server-only`), sin identidad ni IP del atleta | Suiza (**decisión de adecuación**, art. 45; no es UE) | Sus condiciones. **Depende de `OPEN_METEO_API_KEY`**: con la clave se llama a `customer-api.open-meteo.com` (plan de pago); sin ella, a la API pública, cuyas condiciones son de uso no comercial | Adecuación (art. 45) | ✅ Comprobar en Vercel que la clave está puesta en las dos apps **[VERIFICAR]**. **No** se usa con datos de Garmin |
+| **OpenStreetMap Foundation** (teselas) | Las imágenes del mapa (`tile.openstreetmap.org`, Leaflet en `components/actividades/mapa-del-recorrido.tsx` y `components/rutas/mapa-bucle.tsx`) | **La IP del atleta** y la zona que mira: las pide su navegador | Reino Unido (decisión de adecuación); su CDN **[VERIFICAR]** | Su política de uso de teselas | Adecuación (art. 45) | ✅ En la política §6 |
+| **Overpass** (servidores públicos de OSM) | Instalaciones y tramos de «Dónde entrenar», nombre de los sitios del tiempo | Zona o punto de la búsqueda, desde nuestros servidores, sin identidad | Espejos en `entrenos-atleta/lib/overpass.ts`: `overpass.openstreetmap.fr`, `overpass-api.de`, `overpass.private.coffee`, `overpass.kumi.systems` (país de cada uno **[VERIFICAR]**) | Sus condiciones de uso | Sin datos personales identificables | ✅ |
+| **BRouter** (`brouter.de`) | Rutas en bucle | Puntos de la ruta, desde nuestros servidores, sin identidad | Alemania | Sus condiciones | — | ✅ |
+| **IGN / IDEE** (`api-processes.idee.es`) | Desnivel de las rutas | Puntos de la ruta, sin identidad | España | Sus condiciones | — | ✅ |
+
+**Retirado**: **CARTO** ya no se usa (1-nov-2026: ningún `basemaps.cartocdn` ni
+`carto` en el código de las dos apps).
 
 Notas:
 
-- **El cliente MCP** (`app/api/mcp/route.ts` de la app del entrenador) solo funciona si
-  el entrenador lo configura con su propio agente: el entrenador es quien decide
-  mandarle datos. No es un subencargado del titular, pero **nunca** puede recibir
-  datos de Garmin (acuerdo de Garmin §5.2(o)).
+- **Chat con fotos y audios**: los adjuntos viven en un bucket privado de Supabase y
+  se abren con URLs firmadas de una hora. No salen a ningún proveedor más, salvo que
+  el entrenador pida un borrador al copiloto (entonces entran los **textos** de los
+  últimos 12 mensajes, no los adjuntos).
 - **ExerciseDB** (imágenes de ejercicios de fuerza en la app del entrenador) no recibe
   datos de nadie; su licencia es de uso personal y hay que quitarlo si algún día hay
   lucro (`lib/strength/exercisedb.ts`).
 - **Vercel Web Analytics** (solo app del entrenador) no usa cookies ni identifica.
+- **Dictado «Navegador (Web Speech)»** en la app del entrenador
+  (`components/settings/voice-provider-card.tsx`): en Chrome el reconocimiento lo
+  hacen los servidores de Google. Es audio del entrenador, no del atleta; se menciona
+  para que el responsable lo sepa.
 
 ## Terceros que NO son subencargados
 
-intervals.icu y Garmin (cuando haya alta): el atleta conecta **su** cuenta con ellos. Cada uno es
-responsable de lo que hace con sus datos según sus propias condiciones; nosotros
-recibimos o enviamos lo que el atleta autoriza. Por eso van en la política como
-**origen o destino** de datos, no como proveedores nuestros.
+intervals.icu y Garmin (cuando haya alta): el atleta conecta **su** cuenta con ellos.
+Cada uno es responsable de lo que hace con sus datos según sus propias condiciones;
+nosotros recibimos o enviamos lo que el atleta autoriza. Por eso van en la política
+como **origen o destino** de datos, no como proveedores nuestros.

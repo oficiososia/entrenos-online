@@ -49,6 +49,7 @@ import {
 import { fecharUmbral } from "@/lib/athletes/umbrales-con-fecha-core";
 import { leerFotosDeUmbrales } from "@/lib/actividades/metrics-sql";
 import { registrarError } from "@/lib/errores-registro";
+import { borrarAtletaPorCompleto } from "@/lib/rgpd/borrado-de-atleta";
 import { parseYearsExperienceFields } from "@/lib/athletes/experience";
 import { DISCIPLINE_KIND_BY_ID } from "@/lib/zones";
 
@@ -948,33 +949,24 @@ export async function removeAthletePhoto(
 export async function deleteAthlete(
   athleteId: string,
 ): Promise<ActionResult> {
-  // Defensa en profundidad: además de la RLS (athletes.coach_id ↔ sesión),
-  // exigimos sesión explícita en la capa app. Sin esto, una llamada sin sesión
-  // cae en el no-op de RLS y la UI redirige "como si hubiera funcionado".
+  // Defensa en profundidad: además de la comprobación de la RPC (solo su
+  // entrenador o él mismo), exigimos sesión explícita en la capa app.
   const user = await getCurrentCoach();
   if (!user) {
     return { ok: false, error: "Sesión expirada. Vuelve a iniciar sesión." };
   }
 
+  // Borrado COMPLETO (RGPD): ficha + cascada, altas, usuario de auth salvo que
+  // sea entrenador, y sus ficheros. El mismo que «Borrar mi cuenta» de Nexo.
   const supabase = await createClient();
-  // `.select("id")` devuelve las filas realmente borradas: si el id no existe o
-  // es de otro coach (RLS lo oculta), `data` viene vacío y NO redirigimos con un
-  // falso positivo — devolvemos un error claro.
-  const { data, error } = await supabase
-    .from("athletes")
-    .delete()
-    .eq("id", athleteId)
-    .select("id");
-
-  if (error) {
-    console.error("[deleteAthlete]", error);
-    return { ok: false, error: "No hemos podido eliminar el atleta." };
-  }
-
-  if (!data || data.length === 0) {
+  const r = await borrarAtletaPorCompleto(supabase, athleteId);
+  if (!r.ok) {
     return {
       ok: false,
-      error: "No hemos encontrado ese atleta (o no es tuyo).",
+      error:
+        r.motivo === "sin_permiso"
+          ? "No hemos encontrado ese atleta (o no es tuyo)."
+          : "No hemos podido eliminar el atleta.",
     };
   }
 

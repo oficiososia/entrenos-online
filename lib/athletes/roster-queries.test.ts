@@ -105,7 +105,7 @@ function makeFakeSupabase(responses: Record<string, FakeResult[]>) {
       return makeBuilder(result, perCall[idx]);
     },
     storage: {
-      from: () => ({ getPublicUrl: () => ({ data: { publicUrl: null } }) }),
+      from: () => ({ createSignedUrls: async () => ({ data: [], error: null }) }),
     },
   };
   return Object.assign(client as unknown as SC, {

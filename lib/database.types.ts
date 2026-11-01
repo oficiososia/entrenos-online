@@ -1164,6 +1164,7 @@ export type Database = {
           first_name: string
           gender: string | null
           id: string
+          inactivo_desde: string | null
           includes_gym: boolean
           intervals_icu_athlete_id: string | null
           is_active: boolean
@@ -1195,6 +1196,7 @@ export type Database = {
           first_name: string
           gender?: string | null
           id?: string
+          inactivo_desde?: string | null
           includes_gym?: boolean
           intervals_icu_athlete_id?: string | null
           is_active?: boolean
@@ -1226,6 +1228,7 @@ export type Database = {
           first_name?: string
           gender?: string | null
           id?: string
+          inactivo_desde?: string | null
           includes_gym?: boolean
           intervals_icu_athlete_id?: string | null
           is_active?: boolean
@@ -5536,6 +5539,29 @@ export type Database = {
         Returns: Json
       }
       validar_codigo_alta: { Args: { p_codigo: string }; Returns: string }
+      rgpd_borrar_atleta: { Args: { p_athlete_id: string }; Returns: Json }
+      rgpd_mis_consentimientos: {
+        Args: never
+        Returns: {
+          consentimiento_salud: boolean
+          consentimiento_salud_en: string
+          consentimiento_version: string | null
+          creada_en: string
+          datos: Json
+          datos_borrados_en: string | null
+          estado: string
+          resuelta_en: string | null
+          tutor_nombre: string | null
+        }[]
+      }
+      rgpd_purga: {
+        Args: {
+          p_alta_resuelta_antes_de: string
+          p_baja_antes_de: string
+          p_secret: string
+        }
+        Returns: Json
+      }
     }
     Enums: {
       [_ in never]: never
