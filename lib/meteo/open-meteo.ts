@@ -38,11 +38,13 @@ import type { CondicionMeteo } from "./tipos";
  * "Professional" o superior. La usa `historico.ts` (el clima de una
  * actividad pasada) solo para lo que tiene más de 92 días.
  *
- * Atribución CC BY 4.0 (texto exacto de `open-meteo.com/en/licence`):
- * enlazar a https://open-meteo.com/ con el texto de `ATRIBUCION_OPEN_METEO`
- * en cualquier pantalla que muestre estos datos.
+ * Atribución CC BY 4.0 (`open-meteo.com/en/licence`): nombrar la fuente,
+ * enlazar a https://open-meteo.com/ y decir la licencia, con el texto de
+ * `ATRIBUCION_OPEN_METEO`, en cualquier pantalla que muestre estos datos. En
+ * CASTELLANO desde el 1-nov-2026 (decisión del entrenador): la licencia exige
+ * citar la fuente, no el idioma de la frase.
  */
-export const ATRIBUCION_OPEN_METEO = "Weather data by Open-Meteo.com (https://open-meteo.com/), CC BY 4.0.";
+export const ATRIBUCION_OPEN_METEO = "Datos: Open-Meteo.com (https://open-meteo.com/) · CC BY 4.0";
 
 /**
  * La MISMA atribución para cuando el texto ya es un enlace a open-meteo.com.
@@ -53,8 +55,7 @@ export const ATRIBUCION_OPEN_METEO = "Weather data by Open-Meteo.com (https://op
  * `ATRIBUCION_OPEN_METEO` (con la URL dentro) se queda para donde NO se pueda
  * enlazar: texto plano, una exportación, un pie de gráfico.
  */
-export const ATRIBUCION_OPEN_METEO_ENLACE =
-  "Weather data by Open-Meteo.com, CC BY 4.0.";
+export const ATRIBUCION_OPEN_METEO_ENLACE = "Datos: Open-Meteo.com · CC BY 4.0";
 
 /**
  * La clave del plan de pago (`OPEN_METEO_API_KEY`, la suscripción de la app).
