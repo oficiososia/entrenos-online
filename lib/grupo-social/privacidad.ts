@@ -54,7 +54,8 @@ export function columnasProhibidas(columnas: readonly string[]): string[] {
 export function sqlSinComentarios(sql: string): string {
   return sql
     .split("\n")
-    .map((linea) => linea.replace(/--.*$/, ""))
+    // Sin `$`: con CRLF, el retorno de carro final impedía quitar el comentario.
+    .map((linea) => linea.replace(/--.*/, ""))
     .join("\n")
     .replace(/'(?:[^']|'')*'/g, "''");
 }
