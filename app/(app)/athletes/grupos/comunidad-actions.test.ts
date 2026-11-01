@@ -116,18 +116,17 @@ describe("tablón, feed, comentarios y meta", () => {
   it("comentar y borrar comentario validan el ítem y devuelven la lista releída", async () => {
     expect((await comentarAction("post", "a", "hola")).ok).toBe(false);
     escritura.comentar.mockResolvedValue({ ok: false, error: "x" });
-    await comentarAction("sesion", "a1", "hola", "Series");
+    await comentarAction("sesion", "a1", "hola");
     expect(programarAvisoDeComentario).not.toHaveBeenCalled();
 
     escritura.comentar.mockResolvedValue({ ok: true, datos: { id: "c1" } });
-    expect(await comentarAction("sesion", "a1", " hola ", "Series 6x400")).toEqual({ ok: true, datos: [] });
+    expect(await comentarAction("sesion", "a1", " hola ")).toEqual({ ok: true, datos: [] });
     expect(lecturas.leerComentarios).toHaveBeenCalledWith({ fake: true }, "sesion", "a1");
     expect(programarAvisoDeComentario).toHaveBeenCalledWith(
       { fake: true },
-      { tipo: "sesion", itemId: "a1", cuerpo: "hola", tituloItem: "Series 6x400" },
+      // El título del ítem NO lo manda el cliente: lo lee la base (titulo_item).
+      { tipo: "sesion", itemId: "a1", cuerpo: "hola" },
     );
-    await comentarAction("sesion", "a1", "hola", "x".repeat(200));
-    expect(programarAvisoDeComentario.mock.calls[1]![1]).toMatchObject({ tituloItem: null });
 
     expect((await borrarComentarioAction("sesion", "a1", "no-uuid")).ok).toBe(false);
     escritura.borrarComentario.mockResolvedValue({ ok: true, datos: undefined });

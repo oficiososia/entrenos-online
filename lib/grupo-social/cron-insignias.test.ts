@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   entradaDesdeEstadisticas,
+  LOTE_DE_ESTADISTICAS,
   LOTE_DE_OTORGAR,
   pasadaDeInsignias,
   titulosPorAtleta,
@@ -29,9 +30,25 @@ const SEMANA = {
 
 type Respuesta = { data: unknown; error: { message?: string } | null };
 
-function cliente(estadisticas: Respuesta, otorgar: (lote: unknown[]) => Respuesta = (l) => ({ data: l.map(conId), error: null })) {
+/**
+ * El cliente simulado: `grupo_atletas_para_insignias` devuelve los atletas de
+ * las estadísticas (o `atletas`), y `grupo_estadisticas_para_insignias` solo
+ * las filas del lote pedido (`p_athlete_ids`).
+ */
+function cliente(
+  estadisticas: Respuesta,
+  otorgar: (lote: unknown[]) => Respuesta = (l) => ({ data: l.map(conId), error: null }),
+  atletas?: Respuesta,
+) {
+  const filas = Array.isArray(estadisticas.data) ? (estadisticas.data as Array<{ athlete_id: string }>) : null;
+  const lista: Respuesta = atletas ?? { data: (filas ?? [{ athlete_id: "a" }]).map((f) => ({ athlete_id: f.athlete_id })), error: null };
   const rpc = vi.fn(async (fn: string, args?: Record<string, unknown>) => {
-    if (fn === "grupo_estadisticas_para_insignias") return estadisticas;
+    if (fn === "grupo_atletas_para_insignias") return lista;
+    if (fn === "grupo_estadisticas_para_insignias") {
+      if (!filas) return estadisticas;
+      const ids = args!.p_athlete_ids as string[];
+      return { data: filas.filter((f) => ids.includes(f.athlete_id)), error: null };
+    }
     if (fn === "grupo_otorgar_insignias") return otorgar(args!.p_insignias as unknown[]);
     return { data: null, error: null };
   });
@@ -98,7 +115,8 @@ describe("pasadaDeInsignias", () => {
     const avisar = vi.fn(async () => ({ sent: 1, dropped: 0, failed: 0 }));
     const r = await pasadaDeInsignias({ supabase: c, secreto: "s3", hoy: HOY, avisar });
 
-    expect(c.rpc).toHaveBeenCalledWith("grupo_estadisticas_para_insignias", { p_secreto: "s3" });
+    expect(c.rpc).toHaveBeenCalledWith("grupo_atletas_para_insignias", { p_secreto: "s3" });
+    expect(c.rpc).toHaveBeenCalledWith("grupo_estadisticas_para_insignias", { p_secreto: "s3", p_athlete_ids: ["a"] });
     const otorgar = c.rpc.mock.calls.find((x) => x[0] === "grupo_otorgar_insignias")!;
     expect(otorgar[1]).toMatchObject({ p_secreto: "s3" });
     expect(otorgar[1]!.p_insignias).toEqual([{ athlete_id: "a", clave: "semana_cumplida", periodo: "2026-W45", detalle: { pct: 100 } }]);
@@ -121,13 +139,29 @@ describe("pasadaDeInsignias", () => {
     const c = cliente({ data: [{ athlete_id: "a", semanas: [] }], error: null });
     const r = await pasadaDeInsignias({ supabase: c, secreto: "s", hoy: HOY });
     expect(r).toMatchObject({ ok: true, propuestas: 0, otorgadas: 0 });
-    expect(c.rpc.mock.calls.map((x) => x[0])).toEqual(["grupo_estadisticas_para_insignias"]);
+    expect(c.rpc.mock.calls.map((x) => x[0])).toEqual(["grupo_atletas_para_insignias", "grupo_estadisticas_para_insignias"]);
   });
 
   it("estadísticas que fallan (secreto mal, migración sin aplicar): ok false sin otorgar", async () => {
     const c = cliente({ data: null, error: { message: "secreto no válido" } });
     expect(await pasadaDeInsignias({ supabase: c, secreto: "s", hoy: HOY })).toMatchObject({ ok: false, motivo: "estadisticas" });
+    expect(c.rpc).toHaveBeenCalledTimes(2);
+  });
+
+  it("la lista de atletas que falla: ok false sin leer ni otorgar", async () => {
+    const c = cliente({ data: [], error: null }, undefined, { data: null, error: { message: "unauthorized" } });
+    expect(await pasadaDeInsignias({ supabase: c, secreto: "s", hoy: HOY })).toMatchObject({ ok: false, motivo: "estadisticas" });
     expect(c.rpc).toHaveBeenCalledTimes(1);
+  });
+
+  it("lee las estadísticas en lotes de atletas (lejos del statement_timeout)", async () => {
+    const sesenta = Array.from({ length: 60 }, (_, i) => ({ athlete_id: `a${i}`, semanas: [] }));
+    const c = cliente({ data: sesenta, error: null });
+    const r = await pasadaDeInsignias({ supabase: c, secreto: "s", hoy: HOY });
+    const lotes = c.rpc.mock.calls.filter((x) => x[0] === "grupo_estadisticas_para_insignias").map((x) => (x[1]!.p_athlete_ids as string[]).length);
+    expect(LOTE_DE_ESTADISTICAS).toBe(25);
+    expect(lotes).toEqual([25, 25, 10]);
+    expect(r).toMatchObject({ ok: true, atletas: 60 });
   });
 
   it("por lotes; si un lote falla, avisa de lo ya guardado y lo dice", async () => {

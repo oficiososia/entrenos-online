@@ -23,8 +23,9 @@ vi.mock("next/server", () => ({ after: (fn: () => unknown) => afterMock(fn) }));
 import { avisarDeComentario, programarAvisoDeComentario } from "@/lib/push/comentario-push";
 
 const CONFIG = { subject: "mailto:c@example.com", publicKey: "pub", privateKey: "priv" };
-const AVISO = { tipo: "sesion" as const, itemId: "a1", cuerpo: "¡Qué buena serie!", tituloItem: "Series 6x400" };
-const T = { athlete_id: "a1", endpoint: "https://push.example/1", p256dh: "k", auth: "s", autores: ["Borja"], total_autores: 1 };
+const AVISO = { tipo: "sesion" as const, itemId: "a1", cuerpo: "¡Qué buena serie!" };
+// El título del ítem lo devuelve la BASE (titulo_item), nunca lo manda el cliente.
+const T = { athlete_id: "a1", endpoint: "https://push.example/1", p256dh: "k", auth: "s", autores: ["Borja"], total_autores: 1, titulo_item: "Series 6x400" };
 
 function cliente(targets: unknown[] = [T], error: { message: string } | null = null) {
   return {
@@ -57,8 +58,8 @@ describe("avisarDeComentario", () => {
     expect(r).toEqual({ sent: 1, dropped: 0, failed: 0 });
   });
 
-  it("sin nombre en la RPC, «Tu entrenador»; sin título, «entreno»", async () => {
-    await avisarDeComentario(cliente([{ ...T, autores: null }]), { ...AVISO, tituloItem: null }, CONFIG);
+  it("sin nombre en la RPC, «Tu entrenador»; sin título de la base, «entreno»", async () => {
+    await avisarDeComentario(cliente([{ ...T, autores: null, titulo_item: null }]), AVISO, CONFIG);
     const p = JSON.parse(sendNotification.mock.calls[0]![1] as string);
     expect(p.title).toBe("Tu entrenador");
     expect(p.body).toBe("Comentó tu entreno: ¡Qué buena serie!");

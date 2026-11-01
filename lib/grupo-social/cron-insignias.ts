@@ -3,8 +3,10 @@
  * UTC, después de la traída de intervals.icu de las 05:00 para que lo de ayer
  * ya cuente):
  *
- *   1. `grupo_estadisticas_para_insignias(secreto)` → la serie de cada miembro
- *      activo de algún grupo (semanas, meses, récords y lo ya ganado);
+ *   1. `grupo_atletas_para_insignias(secreto)` → los miembros activos de algún
+ *      grupo; y `grupo_estadisticas_para_insignias(secreto, …, p_athlete_ids)`
+ *      en lotes de 25 → la serie de cada uno (semanas, meses, récords y lo ya
+ *      ganado);
  *   2. `evaluarInsignias` (`insignias.ts`, puro) → las nuevas de cada uno;
  *   3. `grupo_otorgar_insignias(secreto, …)` → las inserta y devuelve SOLO las
  *      que de verdad entraron (las repetidas se ignoran: dos pasadas el mismo
@@ -48,6 +50,9 @@ export interface CronRpcLike {
 
 /** Cuántas insignias por llamada a `grupo_otorgar_insignias` (el jsonb no crece sin tope). */
 export const LOTE_DE_OTORGAR = 500;
+
+/** Cuántos atletas por llamada a `grupo_estadisticas_para_insignias` (cada llamada, lejos del statement_timeout). */
+export const LOTE_DE_ESTADISTICAS = 25;
 
 const num = (v: unknown): number => {
   const n = typeof v === "number" ? v : Number(v);
@@ -144,21 +149,50 @@ export interface DependenciasDeLaPasada {
   avisar?: (titulos: ReadonlyMap<string, readonly string[]>) => Promise<SendSummary | null>;
 }
 
+type FilaDeEstadisticas = {
+  athlete_id?: unknown;
+  semanas?: unknown;
+  meses?: unknown;
+  records?: unknown;
+  ganadas?: unknown;
+};
+
+/**
+ * Las estadísticas de todos, en lotes de `LOTE_DE_ESTADISTICAS` atletas: una
+ * sola llamada con todos los miembros puede pasar del statement_timeout del
+ * rol (la RPC recorre hasta 60 semanas y toda la historia mensual de cada uno).
+ */
+async function leerEstadisticas(deps: DependenciasDeLaPasada): Promise<FilaDeEstadisticas[] | null> {
+  const lista = await deps.supabase.rpc(RPC_GRUPO.atletasParaInsignias, { p_secreto: deps.secreto });
+  if (lista.error) {
+    console.error("[cron.grupo] atletas", lista.error.message);
+    return null;
+  }
+  const ids = (Array.isArray(lista.data) ? lista.data : [])
+    .map((x) => (x as { athlete_id?: unknown }).athlete_id)
+    .filter((x): x is string => typeof x === "string");
+  const filas: FilaDeEstadisticas[] = [];
+  for (let i = 0; i < ids.length; i += LOTE_DE_ESTADISTICAS) {
+    const { data, error } = await deps.supabase.rpc(RPC_GRUPO.estadisticasParaInsignias, {
+      p_secreto: deps.secreto,
+      p_athlete_ids: ids.slice(i, i + LOTE_DE_ESTADISTICAS),
+    });
+    if (error) {
+      console.error("[cron.grupo] estadísticas", error.message);
+      return null;
+    }
+    filas.push(...((Array.isArray(data) ? data : []) as FilaDeEstadisticas[]));
+  }
+  return filas;
+}
+
 export async function pasadaDeInsignias(deps: DependenciasDeLaPasada): Promise<ResultadoDeLaPasada> {
   const hoy = deps.hoy ?? hoyEnMadrid();
 
-  const { data, error } = await deps.supabase.rpc(RPC_GRUPO.estadisticasParaInsignias, { p_secreto: deps.secreto });
-  if (error) {
-    console.error("[cron.grupo] estadísticas", error.message);
+  const filas = await leerEstadisticas(deps);
+  if (filas === null) {
     return { ok: false, motivo: "estadisticas", mensaje: "No se pudieron leer las estadísticas." };
   }
-  const filas = (Array.isArray(data) ? data : []) as Array<{
-    athlete_id?: unknown;
-    semanas?: unknown;
-    meses?: unknown;
-    records?: unknown;
-    ganadas?: unknown;
-  }>;
 
   const propuestas: Array<{ athlete_id: string; clave: string; periodo: string; detalle: InsigniaNueva["detalle"] }> = [];
   for (const fila of filas) {

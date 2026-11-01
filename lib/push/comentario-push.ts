@@ -8,10 +8,12 @@ import "server-only";
  * tag `grupo-comentario`).
  *
  * Destinos: `grupo_push_destinos_item(p_item_tipo, p_item_id, 'comentario')`
- * (SECURITY DEFINER: exige que quien llama acabe de comentar ese ítem, < 10
- * min; devuelve las suscripciones del dueño y en `autores` el nombre del
- * entrenador —display_name o «Tu entrenador»—, que es el título). Caducadas
- * (404/410): `grupo_push_soltar`.
+ * con la sesión del ENTRENADOR del grupo y sin secreto (SECURITY DEFINER:
+ * exige que acabe de comentar ese ítem, < 10 min, y cada comentario avisa una
+ * vez; devuelve las suscripciones del dueño, en `autores` el nombre del
+ * entrenador —display_name o «Tu entrenador»—, que es el título, y en
+ * `titulo_item` el título del ítem tal como sale en el feed, que lee la BASE:
+ * nunca lo manda el cliente). Caducadas (404/410): `grupo_push_soltar`.
  *
  * Las mismas reglas que `chat-push.ts`: sesión del entrenador (sin clave de
  * servicio), `after()`, nunca lanza y sin claves VAPID no hace nada.
@@ -33,8 +35,6 @@ export interface AvisoDeComentario {
   itemId: string;
   /** El texto del comentario (ya validado). */
   cuerpo: string;
-  /** El título del ítem tal como se ve en el feed; sin él, «entreno». */
-  tituloItem: string | null;
 }
 
 /** Manda el aviso. No lanza. Devuelve el resumen, o `null` si no envió. */
@@ -54,13 +54,15 @@ export async function avisarDeComentario(
       console.error("[push] grupo_push_destinos_item", error.message);
       return null;
     }
-    const filas = (data ?? []) as Array<{ autores?: unknown }>;
+    const filas = (data ?? []) as Array<{ autores?: unknown; titulo_item?: unknown }>;
     const targets = (filas as unknown[]).filter(isPushTarget);
     if (targets.length === 0) return null;
 
     const autores = filas[0]?.autores;
     const autor = Array.isArray(autores) && typeof autores[0] === "string" ? autores[0] : null;
-    const payload = buildComentarioPushPayload({ autor, tituloItem: aviso.tituloItem, cuerpo: aviso.cuerpo });
+    const titulo = filas[0]?.titulo_item;
+    const tituloItem = typeof titulo === "string" ? titulo : null;
+    const payload = buildComentarioPushPayload({ autor, tituloItem, cuerpo: aviso.cuerpo });
 
     return await enviarWebPush(
       targets,

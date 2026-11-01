@@ -89,13 +89,13 @@ describe("leerMeta", () => {
   it("normaliza números (numeric llega como texto) y respeta los null de un grupo pequeño", async () => {
     const c = cliente({
       grupo_meta_semana: {
-        data: [{ semana: "2026-10-26", planificadas: null, hechas: null, pct: null, meta_pct: "85", alcanzada: true, participantes: 2 }],
+        data: [{ semana: "2026-10-26", planificadas: null, hechas: null, pct: null, meta_pct: "85", alcanzada: true, participantes: null }],
         error: null,
       },
     });
     expect(await leerMeta(c, GRUPO)).toEqual({
       estado: "ok",
-      datos: { semana: "2026-10-26", planificadas: null, hechas: null, pct: null, meta_pct: 85, alcanzada: true, participantes: 2 },
+      datos: { semana: "2026-10-26", planificadas: null, hechas: null, pct: null, meta_pct: 85, alcanzada: true, participantes: null },
     });
   });
 });

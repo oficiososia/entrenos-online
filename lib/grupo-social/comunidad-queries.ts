@@ -106,7 +106,7 @@ export function leerTablon(supabase: ComunidadSupabase, groupId: string): Promis
   return llamar(supabase, RPC_GRUPO.tablonLeer, { p_group_id: groupId, p_limite: TABLON_LIMITE }, "tablón", filas<FilaTablon>);
 }
 
-/** La meta de esta semana; `null` si la RPC no devuelve fila. Las cifras pueden llegar a `null` (grupo de < 3). */
+/** La meta de esta semana; `null` si la RPC no devuelve fila. Las cifras y `participantes` pueden llegar a `null` (menos de 3 con plan que comparten). */
 export function leerMeta(supabase: ComunidadSupabase, groupId: string): Promise<Seccion<FilaMeta | null>> {
   return llamar(supabase, RPC_GRUPO.metaSemana, { p_group_id: groupId }, "meta", (data) => {
     const f = filas<Record<string, unknown>>(data)[0];
@@ -118,7 +118,7 @@ export function leerMeta(supabase: ComunidadSupabase, groupId: string): Promise<
       pct: num(f.pct),
       meta_pct: num(f.meta_pct) ?? 0,
       alcanzada: f.alcanzada === true,
-      participantes: num(f.participantes) ?? 0,
+      participantes: num(f.participantes),
     };
   });
 }

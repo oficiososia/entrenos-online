@@ -57,6 +57,8 @@ export interface ParametrosGrupoSocial {
   metaMinimoParticipantes: number;
   /** Como mucho un aviso de aplausos por destinatario cada tantas horas. */
   ventanaAplausosHoras: number;
+  /** Como mucho un aviso de comentario por autor y destinatario cada tantos minutos (y cada comentario avisa una vez). */
+  ventanaComentariosMinutos: number;
   /** Menores de esta edad fuera del feed y de los rankings. */
   edadMinima: number;
   /** Semanas anteriores con que se compara «Mejora». */
@@ -65,7 +67,7 @@ export interface ParametrosGrupoSocial {
   franjas: { mananaDesde: number; tardeDesde: number; nocheDesde: number };
   /** Caracteres máximos de un comentario. */
   maxComentario: number;
-  /** Días hacia atrás que enseña el feed. */
+  /** Días hacia atrás que enseña el feed (y en los que se puede aplaudir, comentar y leer comentarios). */
   diasDelFeed: number;
   /**
    * Las insignias celebran lo que pasa DESDE el lanzamiento: un periodo que
@@ -100,6 +102,7 @@ export const PARAMETROS_GRUPO_SOCIAL: ParametrosGrupoSocial = {
   metaDelGrupo: 0.85,
   metaMinimoParticipantes: 3,
   ventanaAplausosHoras: 3,
+  ventanaComentariosMinutos: 10,
   edadMinima: 16,
   semanasMejora: 4,
   franjas: { mananaDesde: 5, tardeDesde: 14, nocheDesde: 21 },
@@ -120,6 +123,7 @@ export function parametrosParaLaBase(p: ParametrosGrupoSocial = PARAMETROS_GRUPO
     minimo_sesiones_semana: p.minimoSesionesSemana,
     meta_del_grupo: p.metaDelGrupo,
     ventana_aplausos_horas: p.ventanaAplausosHoras,
+    ventana_comentarios_minutos: p.ventanaComentariosMinutos,
     edad_minima: p.edadMinima,
     franja_manana_desde: p.franjas.mananaDesde,
     franja_tarde_desde: p.franjas.tardeDesde,

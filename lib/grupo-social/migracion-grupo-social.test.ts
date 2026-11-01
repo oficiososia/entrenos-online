@@ -44,6 +44,8 @@ const LUNES = lunesDe(HOY);
 /** Un día de ESTA semana que ya ha llegado (el lunes). */
 const DIA = LUNES;
 const SEMANA_PASADA = sumarDias(LUNES, -7);
+/** El secreto `grupo_cron` del esquema de prueba (assert_webhook_secret de abajo). */
+const SECRETO = "s3creto-del-grupo";
 
 const ESQUEMA = `
 create role anon; create role authenticated; create role service_role;
@@ -303,14 +305,16 @@ describe("el feed", () => {
     const nado = porId.get(ids.anaNado)!;
     expect(nado).toMatchObject({ nombre: "Ana G.", es_mio: true, deporte: "natacion", titulo: "Técnica de crol", duracion_s: 3300, distancia_m: 2510, franja: "mañana" });
     const libre = porId.get(ids.anaLibre)!;
-    expect(libre).toMatchObject({ deporte: "ciclismo", titulo: "Ciclismo · RODILLO", duracion_s: 3600, franja: null });
+    // Un Libre se titula con su deporte: su texto es del entrenador (notas, sitio, lesión…).
+    expect(libre).toMatchObject({ deporte: "ciclismo", titulo: "Ciclismo", duracion_s: 3600, franja: null });
     const carrera = porId.get("i2")!;
     expect(carrera).toMatchObject({ item_tipo: "actividad", titulo: "Carrera", franja: "tarde", distancia_m: 10200 });
-    expect(porId.get(ids.luis)).toMatchObject({ nombre: "Luis P.", es_mio: false, franja: "noche" });
+    // Sin actividad real casada no hay franja: la hora PLANIFICADA (21:30) no dice cuándo entrenó.
+    expect(porId.get(ids.luis)).toMatchObject({ nombre: "Luis P.", es_mio: false, franja: null });
 
     // Ni una sola columna con hora, pulso, rpe, notas o nombre de la actividad.
     const texto = JSON.stringify(filas);
-    expect(texto).not.toMatch(/07:30|19:00|21:30|Piscina Madrid|Madrid Running|me dolió/);
+    expect(texto).not.toMatch(/07:30|19:00|21:30|Piscina Madrid|Madrid Running|me dolió|RODILLO|1h Z2/);
     expect(Object.keys(filas[0]!)).not.toContain("average_heartrate");
   });
 
@@ -393,20 +397,30 @@ describe("aplausos, comentarios y avisos", () => {
     expect(f).toMatchObject({ n_aplausos: 1, yo_aplaudi: true });
   });
 
-  it("aviso de aplauso al dueño, agrupado: como mucho uno cada 3 h", async () => {
+  it("los destinos de push NUNCA llegan al JWT de un atleta", async () => {
     await como(U_LUIS);
-    const r = await q<{ athlete_id: string; endpoint: string; autores: string[]; total_autores: number }>(
-      `select * from public.grupo_push_destinos_item('sesion', $1, 'aplauso')`,
-      [ids.anaNado],
+    expect(await falla(`select * from public.grupo_push_destinos_item('sesion', $1, 'aplauso')`, [ids.anaNado])).toContain("solo_entrenador");
+    expect(await falla(`select * from public.grupo_push_destinos_item('sesion', $1, 'aplauso', 'mal', $2)`, [ids.anaNado, U_LUIS])).toContain(
+      "unauthorized",
     );
-    expect(r).toEqual([{ athlete_id: ANA, endpoint: "https://push/ana", p256dh: "k1", auth: "a1", autores: ["Luis P."], total_autores: 1 }]);
-    await q(`select public.grupo_aplaudir('sesion', $1)`, [ids.anaLibre]);
-    expect(await q(`select * from public.grupo_push_destinos_item('sesion', $1, 'aplauso')`, [ids.anaLibre])).toEqual([]);
   });
 
-  it("sin haber aplaudido no se pide aviso", async () => {
-    await como(U_ANA);
-    expect(await falla(`select * from public.grupo_push_destinos_item('sesion', $1, 'aplauso')`, [ids.luis])).toContain("sin_accion");
+  it("aviso de aplauso por el servidor de Nexo (secreto + autor), agrupado: como mucho uno cada 3 h", async () => {
+    await como(U_LUIS); // Nexo llama con la sesión del atleta y el secreto
+    const r = await q(`select * from public.grupo_push_destinos_item('sesion', $1, 'aplauso', $2, $3)`, [ids.anaNado, SECRETO, U_LUIS]);
+    expect(r).toEqual([
+      { athlete_id: ANA, endpoint: "https://push/ana", p256dh: "k1", auth: "a1", autores: ["Luis P."], total_autores: 1, titulo_item: "Técnica de crol" },
+    ]);
+    await q(`select public.grupo_aplaudir('sesion', $1)`, [ids.anaLibre]);
+    expect(await q(`select * from public.grupo_push_destinos_item('sesion', $1, 'aplauso', $2, $3)`, [ids.anaLibre, SECRETO, U_LUIS])).toEqual([]);
+  });
+
+  it("sin haber aplaudido no se pide aviso (ni el entrenador, que no aplaude)", async () => {
+    await como(null);
+    expect(await falla(`select * from public.grupo_push_destinos_item('sesion', $1, 'aplauso', $2, $3)`, [ids.luis, SECRETO, U_ANA])).toContain("sin_accion");
+    expect(await falla(`select * from public.grupo_push_destinos_item('sesion', $1, 'aplauso', $2, null)`, [ids.luis, SECRETO])).toContain("sin_accion");
+    await como(COACH);
+    expect(await falla(`select * from public.grupo_push_destinos_item('sesion', $1, 'aplauso')`, [ids.anaNado])).toContain("sin_accion");
   });
 
   it("quitar el aplauso", async () => {
@@ -414,16 +428,40 @@ describe("aplausos, comentarios y avisos", () => {
     expect((await q<{ n: number }>(`select public.grupo_quitar_aplauso('sesion', $1) as n`, [ids.anaLibre]))[0]!.n).toBe(0);
   });
 
-  it("comentar, avisar al dueño, y borrar: su autor o el entrenador", async () => {
+  it("comentar, avisar al dueño UNA vez, y borrar: su autor o el entrenador (el texto se vacía)", async () => {
     await como(U_LUIS);
     const [{ id }] = await q<{ id: string }>(`select public.grupo_comentar('sesion', $1, '  ¡Bien!  ') as id`, [ids.anaNado]);
-    const aviso = await q<{ endpoint: string; autores: string[] }>(`select * from public.grupo_push_destinos_item('sesion', $1, 'comentario')`, [ids.anaNado]);
-    expect(aviso.map((a) => [a.endpoint, a.autores])).toEqual([["https://push/ana", ["Luis P."]]]);
+    const destinos = () =>
+      q<{ endpoint: string; autores: string[]; titulo_item: string }>(
+        `select * from public.grupo_push_destinos_item('sesion', $1, 'comentario', $2, $3)`,
+        [ids.anaNado, SECRETO, U_LUIS],
+      );
+    expect((await destinos()).map((a) => [a.endpoint, a.autores, a.titulo_item])).toEqual([["https://push/ana", ["Luis P."], "Técnica de crol"]]);
+    // El mismo comentario no vuelve a dar destinos por mucho que se pida.
+    for (let i = 0; i < 4; i++) expect(await destinos()).toEqual([]);
+    // Otro comentario del mismo autor al mismo dueño dentro de la ventana: agrupado (cero filas), y también queda marcado.
+    const [{ id: otra }] = await q<{ id: string }>(`select public.grupo_comentar('sesion', $1, 'Otra') as id`, [ids.anaNado]);
+    expect(await destinos()).toEqual([]);
+    expect(await destinos()).toEqual([]);
+    const marcados = await q<{ n: number }>(`select count(*)::int as n from public.grupo_comentarios where autor_user_id = $1 and avisado_en is not null`, [U_LUIS]);
+    expect(marcados[0]!.n).toBe(2);
+    expect((await q<{ n: number }>(`select count(*)::int as n from public.grupo_avisos_enviados where motivo = 'comentario'`))[0]!.n).toBe(1);
+    expect((await q<{ b: boolean }>(`select public.grupo_borrar_comentario($1) as b`, [otra]))[0]!.b).toBe(true);
+
     expect(await falla(`select public.grupo_comentar('sesion', $1, '   ')`, [ids.anaNado])).toContain("texto_no_valido");
     expect(await falla(`select public.grupo_comentar('sesion', $1, $2)`, [ids.anaNado, "x".repeat(501)])).toContain("texto_no_valido");
 
+    // El entrenador comenta y pide los destinos con SU sesión (sin secreto).
     await como(COACH);
     await q(`select public.grupo_comentar('sesion', $1, 'Muy bien, Ana')`, [ids.anaNado]);
+    const delEntrenador = await q<{ autores: string[]; titulo_item: string }>(
+      `select * from public.grupo_push_destinos_item('sesion', $1, 'comentario')`,
+      [ids.anaNado],
+    );
+    expect(delEntrenador.map((a) => [a.autores, a.titulo_item])).toEqual([[["Borja"], "Técnica de crol"]]);
+    // Otro entrenador, no.
+    await como(COACH2);
+    expect(await falla(`select * from public.grupo_push_destinos_item('sesion', $1, 'comentario')`, [ids.anaNado])).toContain("solo_entrenador");
 
     await como(U_ANA);
     const coms = await q<{ autor_nombre: string; cuerpo: string; puedo_borrar: boolean; autor_es_entrenador: boolean }>(
@@ -437,6 +475,9 @@ describe("aplausos, comentarios y avisos", () => {
     expect((await q<{ b: boolean }>(`select public.grupo_borrar_comentario($1) as b`, [id]))[0]!.b).toBe(false);
     await como(COACH);
     expect((await q<{ b: boolean }>(`select public.grupo_borrar_comentario($1) as b`, [id]))[0]!.b).toBe(true);
+    // Del borrado queda que se borró, no lo que decía.
+    const [borrado] = await q<{ cuerpo: string; borrado_por: string }>(`select cuerpo, borrado_por from public.grupo_comentarios where id = $1`, [id]);
+    expect(borrado).toEqual({ cuerpo: "", borrado_por: COACH });
     await como(U_ANA);
     const f = (await q<Fila>(`select * from public.grupo_feed()`)).find((x) => x.item_id === ids.anaNado)!;
     expect(f.n_comentarios).toBe(1);
@@ -475,28 +516,58 @@ describe("rankings y meta", () => {
     expect(r.every((x) => x.nombre === "Ana G." || x.nombre === "Luis P.")).toBe(true);
   });
 
-  it("la meta común la ve cualquier miembro, y suma a todos los mayores", async () => {
+  it("el atleta solo ve los rankings de esta semana o de la anterior; el entrenador, cualquiera", async () => {
+    await como(U_ANA);
+    expect((await q(`select * from public.grupo_rankings_semana($1::date)`, [SEMANA_PASADA])).length).toBeGreaterThan(0);
+    const err = await falla(`select * from public.grupo_rankings_semana($1::date)`, [sumarDias(LUNES, -14)]);
+    expect(err).toContain("grupo_social: semana_no_permitida");
+    await como(COACH);
+    await q(`select * from public.grupo_rankings_semana($1::date, $2)`, [sumarDias(LUNES, -14), G]);
+  });
+
+  type M = { planificadas: number | null; hechas: number | null; pct: number | null; meta_pct: number; alcanzada: boolean; participantes: number | null };
+
+  it("la meta común solo suma a los mayores que COMPARTEN sus entrenos, y sin 3 OTROS no enseña cifras", async () => {
+    // Comparten Ana (3 puestas, 2 hechas) y Luis (2, 1); Eva no comparte y Nino es menor: fuera del agregado.
     await como(U_EVA);
-    const [m] = await q<{ planificadas: number; hechas: number; pct: number; meta_pct: number; alcanzada: boolean; participantes: number }>(
-      `select * from public.grupo_meta_semana()`,
-    );
-    // Ana 3 (2 hechas) + Luis 2 (1) + Eva 2 (2); Nino fuera.
-    expect(m).toMatchObject({ planificadas: 7, hechas: 5, pct: 71, meta_pct: 85, alcanzada: false, participantes: 3 });
+    const [deEva] = await q<M>(`select * from public.grupo_meta_semana()`);
+    expect(deEva).toMatchObject({ planificadas: null, hechas: null, pct: null, participantes: null, meta_pct: 85, alcanzada: false });
+    await como(COACH);
+    const [delEntrenador] = await q<M>(`select * from public.grupo_meta_semana(null, $1)`, [G]);
+    expect(delEntrenador).toMatchObject({ planificadas: null, participantes: null, alcanzada: false });
+
+    // Eva empieza a compartir: hay 3 con plan. El entrenador ve las cifras; Ana no (sin ella quedan 2 OTROS).
+    await como(U_EVA);
+    await q(`select public.grupo_guardar_ajustes(true, false, false, '2026-11-01')`);
+    await como(COACH);
+    const [conEva] = await q<M>(`select * from public.grupo_meta_semana(null, $1)`, [G]);
+    expect(conEva).toMatchObject({ planificadas: 7, hechas: 5, pct: 71, meta_pct: 85, alcanzada: false, participantes: 3 });
+    await como(U_ANA);
+    const [deAna] = await q<M>(`select * from public.grupo_meta_semana()`);
+    expect(deAna).toMatchObject({ planificadas: null, hechas: null, pct: null, participantes: null, alcanzada: false });
+    await como(U_EVA);
+    await q(`select public.grupo_guardar_ajustes(false, false, false, null)`);
   });
 
   it("en un grupo pequeño la meta no enseña cifras, solo si se alcanzó", async () => {
     await como(U_OTRO);
-    const [m] = await q<{ planificadas: number | null; hechas: number | null; pct: number | null; meta_pct: number; alcanzada: boolean; participantes: number }>(
-      `select * from public.grupo_meta_semana()`,
-    );
-    expect(m).toEqual({ semana: expect.anything(), planificadas: null, hechas: null, pct: null, meta_pct: 85, alcanzada: true, participantes: 1 });
+    const [m] = await q<M>(`select * from public.grupo_meta_semana()`);
+    expect(m).toEqual({ semana: expect.anything(), planificadas: null, hechas: null, pct: null, meta_pct: 85, alcanzada: true, participantes: null });
+  });
+
+  it("el atleta solo ve la meta de esta semana o de la anterior", async () => {
+    await como(U_EVA);
+    await q(`select * from public.grupo_meta_semana($1::date)`, [SEMANA_PASADA]);
+    expect(await falla(`select * from public.grupo_meta_semana($1::date)`, [sumarDias(LUNES, -21)])).toContain("semana_no_permitida");
+    await como(COACH);
+    await q(`select * from public.grupo_meta_semana($1::date, $2)`, [sumarDias(LUNES, -21), G]);
   });
 
   it("la meta del grupo es configurable", async () => {
-    await q(`update public.athlete_groups set meta_semanal_pct = 70 where id = $1`, [G]);
+    await q(`update public.athlete_groups set meta_semanal_pct = 50 where id = $1`, [G]);
     await como(COACH);
     const [m] = await q<{ meta_pct: number; alcanzada: boolean }>(`select * from public.grupo_meta_semana(null, $1)`, [G]);
-    expect(m).toMatchObject({ meta_pct: 70, alcanzada: true });
+    expect(m).toMatchObject({ meta_pct: 50, alcanzada: true }); // 3 de 5 = 60 %
     await q(`update public.athlete_groups set meta_semanal_pct = null where id = $1`, [G]);
   });
 });
@@ -550,11 +621,18 @@ describe("insignias (cron con secreto)", () => {
       `select * from public.grupo_estadisticas_para_insignias('s3creto-del-grupo', null, 2)`,
     );
     expect(filas.map((f) => f.athlete_id).sort()).toEqual([ANA, LUIS, EVA, NINO, OTRO].sort());
+    // En lotes: la lista de atletas y luego sus estadísticas por p_athlete_ids.
+    const atletas = await q<{ athlete_id: string }>(`select * from public.grupo_atletas_para_insignias($1)`, [SECRETO]);
+    expect(atletas.map((a) => a.athlete_id).sort()).toEqual([ANA, LUIS, EVA, NINO, OTRO].sort());
+    expect(await falla(`select * from public.grupo_atletas_para_insignias('mal')`)).toContain("unauthorized");
+    const lote = await q<{ athlete_id: string }>(`select * from public.grupo_estadisticas_para_insignias($1, null, 2, $2::uuid[])`, [SECRETO, [ANA, EVA]]);
+    expect(lote.map((f) => f.athlete_id).sort()).toEqual([ANA, EVA].sort());
     const ana = filas.find((f) => f.athlete_id === ANA)!;
     expect(ana.group_id).toBe(G);
     expect(ana.semanas).toHaveLength(2);
     expect(ana.semanas[0]).toMatchObject({ semana: SEMANA_PASADA, planificadas: 2, hechas: 2, lesion: false });
-    expect(ana.semanas[1]).toMatchObject({ semana: LUNES, planificadas: 3, hechas: 2, nados_hechos: 1, grupo_planificadas: 7, grupo_hechas: 5 });
+    // El agregado del grupo (solo el cron lo recibe) es el de la meta común: los mayores que comparten (Ana 3/2 + Luis 2/1; Eva no).
+    expect(ana.semanas[1]).toMatchObject({ semana: LUNES, planificadas: 3, hechas: 2, nados_hechos: 1, grupo_planificadas: 5, grupo_hechas: 3 });
     // Récords: la carrera de Garmin (no la de Strava) y el nado.
     expect(ana.records.map((r) => [r.deporte, r.metros])).toEqual(expect.arrayContaining([["carrera", 10200], ["natacion", 2510]]));
     expect(ana.records.some((r) => r.metros === 5000)).toBe(false);
@@ -581,8 +659,11 @@ describe("insignias (cron con secreto)", () => {
 
   it("el atleta lee SUS estadísticas y su vitrina, pero no puede darse insignias", async () => {
     await como(U_ANA);
-    const mias = await q<{ athlete_id: string }>(`select * from public.grupo_mis_estadisticas_para_insignias(null, 1)`);
+    const mias = await q<{ athlete_id: string; semanas: Array<Record<string, unknown>> }>(`select * from public.grupo_mis_estadisticas_para_insignias(null, 2)`);
     expect(mias.map((m) => m.athlete_id)).toEqual([ANA]);
+    // SIN el agregado del grupo: restando lo suyo se deduciría lo de quien no consiente.
+    expect(mias[0]!.semanas.length).toBe(2);
+    for (const s of mias[0]!.semanas) expect(s).toMatchObject({ grupo_planificadas: null, grupo_hechas: null });
     const vitrina = await q<{ clave: string }>(`select * from public.grupo_insignias_de()`);
     expect(vitrina.map((v) => v.clave)).toEqual(["primera_distancia"]);
     expect((await q(`select * from public.grupo_insignias_de($1)`, [LUIS])).length).toBe(0);
@@ -594,6 +675,167 @@ describe("insignias (cron con secreto)", () => {
     const d = await q<{ endpoint: string }>(`select * from public.grupo_push_destinos_cron('s3creto-del-grupo', $1::uuid[])`, [[ANA]]);
     expect(d.map((x) => x.endpoint)).toEqual(["https://push/ana"]);
   });
+});
+
+describe("lo que cazó el validador (1-nov)", () => {
+  type R = { ranking: string; nombre: string; valor: string };
+  const rachaDe = async (nombre: string): Promise<number | null> => {
+    await como(COACH);
+    const r = await q<R>(`select * from public.grupo_rankings_semana(null, $1)`, [G]);
+    const fila = r.find((x) => x.ranking === "racha" && x.nombre === nombre);
+    return fila ? Number(fila.valor) : null;
+  };
+
+  it("push: un atleta no borra la suscripción de un compañero; su entrenador sí; con secreto, sí", async () => {
+    const quedan = async () => (await q<{ n: number }>(`select count(*)::int as n from public.push_subscriptions where endpoint = 'https://push/luis'`))[0]!.n;
+    await como(U_ANA);
+    expect(await falla(`select public.grupo_push_soltar('https://push/luis')`)).toContain("solo_entrenador");
+    expect(await quedan()).toBe(1);
+    await como(COACH2);
+    expect(await falla(`select public.grupo_push_soltar('https://push/luis')`)).toContain("solo_entrenador");
+    expect(await quedan()).toBe(1);
+    await como(COACH);
+    await q(`select public.grupo_push_soltar('https://push/luis')`);
+    expect(await quedan()).toBe(0);
+    await q(`insert into public.push_subscriptions (athlete_id, endpoint, p256dh, auth) values ($1, 'https://push/luis', 'k2', 'a2')`, [LUIS]);
+    await como(U_ANA);
+    expect(await falla(`select public.grupo_push_soltar('https://push/luis', 'mal')`)).toContain("unauthorized");
+    await q(`select public.grupo_push_soltar('https://push/luis', $1)`, [SECRETO]);
+    expect(await quedan()).toBe(0);
+    await q(`insert into public.push_subscriptions (athlete_id, endpoint, p256dh, auth) values ($1, 'https://push/luis', 'k2', 'a2')`, [LUIS]);
+  });
+
+  it("los comentarios de quien deja de compartir no se ven ni se cuentan; los del entrenador, siempre", async () => {
+    await como(U_ANA);
+    await q(`select public.grupo_comentar('sesion', $1, 'Vamos Luis')`, [ids.luis]);
+    await como(COACH);
+    await q(`select public.grupo_comentar('sesion', $1, 'Bien, Luis')`, [ids.luis]);
+    await como(U_LUIS);
+    const antes = await q<{ autor_nombre: string }>(`select * from public.grupo_comentarios_de('sesion', $1)`, [ids.luis]);
+    expect(antes.map((c) => c.autor_nombre)).toEqual(["Ana G.", "Borja"]);
+
+    await como(U_ANA);
+    await q(`select public.grupo_guardar_ajustes(false, false, false, null)`);
+    await como(U_LUIS);
+    const despues = await q<{ autor_nombre: string }>(`select * from public.grupo_comentarios_de('sesion', $1)`, [ids.luis]);
+    expect(despues.map((c) => c.autor_nombre)).toEqual(["Borja"]);
+    const f = (await q<Fila>(`select * from public.grupo_feed()`)).find((x) => x.item_id === ids.luis)!;
+    expect(f.n_comentarios).toBe(1);
+    await como(U_ANA);
+    await q(`select public.grupo_guardar_ajustes(true, true, true, '2026-11-01')`);
+  });
+
+  it("aplausos y comentarios de OTRO grupo (alguien cambió de grupo) no se ven ni se cuentan", async () => {
+    await q(
+      `insert into public.grupo_comentarios (item_tipo, item_id, dueno_athlete_id, group_id, autor_user_id, autor_athlete_id, cuerpo)
+       values ('sesion', $1, $2, $3, $4, $5, 'del grupo viejo')`,
+      [ids.luis, LUIS, G2, U_ANA, ANA],
+    );
+    await q(`insert into public.grupo_aplausos (item_tipo, item_id, autor_athlete_id, dueno_athlete_id, group_id) values ('sesion', $1, $2, $3, $4)`, [
+      ids.luis,
+      ANA,
+      LUIS,
+      G2,
+    ]);
+    await como(U_LUIS);
+    const coms = await q<{ cuerpo: string }>(`select * from public.grupo_comentarios_de('sesion', $1)`, [ids.luis]);
+    expect(coms.map((c) => c.cuerpo)).not.toContain("del grupo viejo");
+    const f = (await q<Fila>(`select * from public.grupo_feed()`)).find((x) => x.item_id === ids.luis)!;
+    expect(f).toMatchObject({ n_aplausos: 0, n_comentarios: 2 });
+    await como(U_ANA);
+    const g = (await q<Fila>(`select * from public.grupo_feed()`)).find((x) => x.item_id === ids.luis)!;
+    expect(g.yo_aplaudi).toBe(false);
+  });
+
+  it("lo de hace más de 90 días ya no se aplaude, ni se comenta, ni se leen sus comentarios", async () => {
+    const mc = await microciclo(ANA);
+    const viejo = await sesion(mc, { scheduled_date: sumarDias(HOY, -100), session_id: u(901), status: "completed" });
+    await como(U_LUIS);
+    expect(await falla(`select public.grupo_aplaudir('sesion', $1)`, [viejo])).toContain("no_visible");
+    expect(await falla(`select public.grupo_comentar('sesion', $1, 'hola')`, [viejo])).toContain("no_visible");
+    expect(await falla(`select * from public.grupo_comentarios_de('sesion', $1)`, [viejo])).toContain("no_visible");
+  });
+
+  it("la racha del ranking NO deja deducir lesiones: una semana con lesión sin cumplir rompe como cualquiera", async () => {
+    // Luis: hace 3 semanas 2/2, hace 2 semanas 0/2, la pasada 2/2.
+    const mc = await microciclo(LUIS);
+    const h3 = sumarDias(LUNES, -21);
+    const h2 = sumarDias(LUNES, -14);
+    for (const [dia, st] of [[h3, "completed"], [h3, "completed"], [h2, "planned"], [h2, "planned"], [SEMANA_PASADA, "completed"], [SEMANA_PASADA, "completed"]] as const) {
+      await sesion(mc, { scheduled_date: dia, session_id: u(901), status: st });
+    }
+    const sinLesion = await rachaDe("Luis P.");
+    await q(`insert into public.athlete_injuries (athlete_id, started_on, resolved_on, notes) values ($1, $2::date, $2::date + 6, 'rodilla')`, [LUIS, h2]);
+    const conLesion = await rachaDe("Luis P.");
+    expect(sinLesion).toBe(1);
+    expect(conLesion).toBe(sinLesion);
+  });
+
+  it("la racha del ranking cuenta la semana en curso solo si ya está cumplida (como la vitrina: cerradas)", async () => {
+    expect(await rachaDe("Luis P.")).toBe(1); // esta semana: 1 de 2, aún no cumplida → no cuenta ni rompe
+    const [{ id }] = await q<{ id: string }>(
+      `select wa.id from public.workout_assignments wa
+         join public.microcycles mc on mc.id = wa.microcycle_id
+         join public.mesocycles me on me.id = mc.mesocycle_id
+         join public.periodizations p on p.id = me.periodization_id
+        where p.athlete_id = $1 and wa.scheduled_date = $2 and wa.status = 'planned'`,
+      [LUIS, DIA],
+    );
+    await q(`update public.workout_assignments set status = 'completed' where id = $1`, [id]);
+    expect(await rachaDe("Luis P.")).toBe(2);
+    await q(`update public.workout_assignments set status = 'planned' where id = $1`, [id]);
+  });
+
+  it("del autor de un aviso, si se borra su usuario, queda el aviso sin autor (FK set null)", async () => {
+    const [fk] = await q<{ confdeltype: string; tabla: string }>(
+      `select c.confdeltype, c.confrelid::regclass::text as tabla from pg_constraint c where c.conname = 'grupo_avisos_enviados_autor_fk'`,
+    );
+    expect(fk).toEqual({ confdeltype: "n", tabla: "auth.users" });
+  });
+});
+
+describe("encima de la PRIMERA versión de la migración (la de e75d8465)", () => {
+  it("se aplica sin error, dos veces, y solo quedan las firmas nuevas", async () => {
+    const vieja = readFileSync(path.resolve(__dirname, "__fixtures__/grupo_social.v1-e75d8465.sql"), "utf8");
+    const otra = new PGlite();
+    await otra.exec(ESQUEMA);
+    await otra.exec(vieja);
+    // La vieja dejaba al JWT de un atleta pedir endpoints: existe con 3 argumentos.
+    const firmas = async (nombre: string) =>
+      (
+        await otra.query<{ firma: string }>(
+          `select p.oid::regprocedure::text as firma from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+            where p.proname = $1 order by 1`,
+          [nombre],
+        )
+      ).rows.map((r) => r.firma);
+    expect(await firmas("grupo_push_destinos_item")).toEqual(["grupo_push_destinos_item(text,text,text)"]);
+
+    await otra.exec(MIGRACION);
+    await otra.exec(MIGRACION); // idempotente
+    expect(await firmas("grupo_push_destinos_item")).toEqual(["grupo_push_destinos_item(text,text,text,text,uuid)"]);
+    expect(await firmas("grupo_push_soltar")).toEqual(["grupo_push_soltar(text,text)"]);
+    expect(await firmas("grupo_estadisticas")).toEqual(["private.grupo_estadisticas(uuid[],date,integer,boolean)"]);
+    expect(await firmas("grupo_meta_calculo")).toEqual(["private.grupo_meta_calculo(uuid,date,uuid)"]);
+    expect(await firmas("grupo_item_dueno")).toEqual([]);
+    expect(await firmas("grupo_cabecera_libre")).toEqual([]);
+
+    // Columnas, constraints y parámetros nuevos, también encima de la vieja.
+    const col = await otra.query(`select 1 from information_schema.columns where table_name = 'grupo_comentarios' and column_name = 'avisado_en'`);
+    expect(col.rows).toHaveLength(1);
+    const cons = await otra.query<{ conname: string }>(
+      `select conname from pg_constraint where conname in ('grupo_comentarios_cuerpo_check', 'grupo_comentarios_cuerpo_valido', 'grupo_avisos_enviados_autor_fk') order by 1`,
+    );
+    expect(cons.rows.map((r) => r.conname)).toEqual(["grupo_avisos_enviados_autor_fk", "grupo_comentarios_cuerpo_valido"]);
+    const par = await otra.query(`select 1 from private.grupo_social_parametros where clave = 'ventana_comentarios_minutos'`);
+    expect(par.rows).toHaveLength(1);
+
+    // Y la nueva funciona: un atleta con su JWT no recibe endpoints.
+    await otra.query(`select set_config('request.jwt.claim.sub', $1, false)`, [U_ANA]);
+    await otra.query(`select public.grupo_guardar_ajustes(true, true, true, '2026-11-01')`);
+    await expect(otra.query(`select * from public.grupo_push_destinos_item('sesion', $1, 'aplauso')`, [u(999)])).rejects.toThrow(/solo_entrenador/);
+    await otra.close();
+  }, 60_000);
 });
 
 describe("permisos", () => {

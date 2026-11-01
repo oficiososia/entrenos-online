@@ -118,7 +118,6 @@ export function Feed({ groupId, inicial }: { groupId: string; inicial: PaginaDel
                         <Comentarios
                           tipo={f.item_tipo}
                           itemId={f.item_id}
-                          tituloItem={queDelItem(f)}
                           alCambiar={(n) => contar(k, n)}
                         />
                       </td>

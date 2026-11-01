@@ -124,15 +124,14 @@ export async function cargarComentariosAction(tipo: string, itemId: string): Pro
 }
 
 /**
- * Comenta y avisa por push al dueño del ítem («Comentó tu <título>: …»).
- * `tituloItem` es el título que se ve en la fila del feed: solo da forma al
- * aviso (sin él, o si no encaja, «entreno»).
+ * Comenta y avisa por push al dueño del ítem («Comentó tu <título>: …»). El
+ * título del ítem lo pone la BASE (`titulo_item` de grupo_push_destinos_item):
+ * el cliente no lo manda, así no se puede colar otro texto en el aviso.
  */
 export async function comentarAction(
   tipo: string,
   itemId: string,
   cuerpo: string,
-  tituloItem: string | null = null,
 ): Promise<ResultadoComunidad<FilaComentario[]>> {
   await requireCoach();
   const item = validarItem(tipo, itemId);
@@ -140,12 +139,10 @@ export async function comentarAction(
   const supabase = await createClient();
   const r = await comentar(supabase, item.valor.tipo, item.valor.id, cuerpo);
   if (!r.ok) return r;
-  const titulo = typeof tituloItem === "string" && tituloItem.trim().length <= 120 ? tituloItem.trim() || null : null;
   programarAvisoDeComentario(supabase, {
     tipo: item.valor.tipo,
     itemId: item.valor.id,
     cuerpo: typeof cuerpo === "string" ? cuerpo.trim() : "",
-    tituloItem: titulo,
   });
   return conSeccion(await leerComentarios(supabase, item.valor.tipo, item.valor.id));
 }

@@ -68,7 +68,7 @@ const DATOS: ComunidadLeida = {
   },
   meta: {
     estado: "ok",
-    datos: { semana: "2026-10-26", planificadas: null, hechas: null, pct: null, meta_pct: 85, alcanzada: false, participantes: 2 },
+    datos: { semana: "2026-10-26", planificadas: null, hechas: null, pct: null, meta_pct: 85, alcanzada: false, participantes: null },
   },
   metaFijada: { estado: "ok", datos: null },
   rankings: {

@@ -118,26 +118,27 @@ describe("semana cumplida", () => {
 describe("rachas", () => {
   it("racha_4 al llegar a 4", () => {
     const r = evaluar({ semanas: semanas("C C C C C") });
-    expect(claves(r, "racha")).toEqual(["racha_4@2026-W05"]);
+    // El periodo es la semana en que EMPEZÓ la racha.
+    expect(claves(r, "racha")).toEqual(["racha_4@2026-W02"]);
     expect(r.find((x) => x.clave === "racha_4")!.detalle).toEqual({ semanas: 4 });
   });
 
   it("una semana sin plan no rompe ni cuenta", () => {
-    expect(claves(evaluar({ semanas: semanas("C C - C C") }), "racha")).toEqual(["racha_4@2026-W06"]);
+    expect(claves(evaluar({ semanas: semanas("C C - C C") }), "racha")).toEqual(["racha_4@2026-W02"]);
     // una semana con 1 sola sesión planificada es «sin plan»
     const s = semanas("C C C C");
     s.splice(2, 0, { ...s[0]!, semana: "x", planificadas: 1, hechas: 0 });
     const reindexadas = s.map((x, i) => ({ ...x, semana: sumarDias(L0, 7 * i) }));
-    expect(claves(evaluar({ semanas: reindexadas }), "racha")).toEqual(["racha_4@2026-W06"]);
+    expect(claves(evaluar({ semanas: reindexadas }), "racha")).toEqual(["racha_4@2026-W02"]);
   });
 
   it("una semana con lesión no rompe ni cuenta, aunque la cumpla", () => {
-    expect(claves(evaluar({ semanas: semanas("C C L C C") }), "racha")).toEqual(["racha_4@2026-W06"]);
+    expect(claves(evaluar({ semanas: semanas("C C L C C") }), "racha")).toEqual(["racha_4@2026-W02"]);
     expect(claves(evaluar({ semanas: semanas("C C LC C") }), "racha")).toEqual([]);
   });
 
   it("una semana rota la reinicia", () => {
-    expect(claves(evaluar({ semanas: semanas("C C C R C C C C") }), "racha")).toEqual(["racha_4@2026-W09"]);
+    expect(claves(evaluar({ semanas: semanas("C C C R C C C C") }), "racha")).toEqual(["racha_4@2026-W06"]);
   });
 
   it("8, 12 y 26 en la misma racha; y una racha nueva vuelve a dar la de 4", () => {
@@ -153,8 +154,30 @@ describe("rachas", () => {
     // desde = domingo de la 6.ª semana
     const desde = sumarDias(L0, 7 * 5 + 6);
     const r = evaluar({ semanas: s }, desde);
-    expect(claves(r, "racha")).toEqual(["racha_8@2026-W09"]);
+    expect(claves(r, "racha")).toEqual(["racha_8@2026-W02"]);
     expect(claves(r, "semana")).toEqual(["semana_cumplida@2026-W07", "semana_cumplida@2026-W08", "semana_cumplida@2026-W09"]);
+  });
+
+  it("con la ventana de 60 semanas del cron, una racha de 70 no se vuelve a premiar al correrse la ventana", () => {
+    // 70 semanas cumplidas con ≥ 3 nados: la primera pasada ve todo y otorga.
+    const todas = semanas(Array.from({ length: 70 }, () => "C").join(" "), { nadosHechos: 3 });
+    const primera = evaluar({ semanas: todas });
+    expect(claves(primera, "racha")).toEqual(["racha_4@2026-W02", "racha_8@2026-W02", "racha_12@2026-W02", "racha_26@2026-W02"]);
+    expect(claves(primera, "agua")).toHaveLength(17); // 4, 8, … 68
+    const ganadas = primera.map(({ clave, periodo }) => ({ clave, periodo }));
+    // Las pasadas siguientes solo ven las últimas 60: la racha «empieza» 10 semanas más tarde.
+    for (const corte of [1, 10, 30]) {
+      const ventana = todas.slice(corte, corte + 60);
+      const otra = evaluar({ semanas: ventana, ganadas });
+      expect(claves(otra, "racha"), `corte ${corte}`).toEqual([]);
+      expect(claves(otra, "agua"), `corte ${corte}`).toEqual([]);
+    }
+  });
+
+  it("una racha NUEVA (tras romperse) sí vuelve a dar sus umbrales aunque ya los ganara antes", () => {
+    const s = semanas("C C C C R C C C C");
+    const ganadas = [{ clave: "racha_4" as const, periodo: "2026-W02" }];
+    expect(claves(evaluar({ semanas: s, ganadas }), "racha")).toEqual(["racha_4@2026-W07"]);
   });
 
   it("por defecto, nada anterior al lanzamiento", () => {
@@ -179,17 +202,17 @@ describe("agua constante", () => {
     }));
 
   it("≥ 3 nados 4 semanas seguidas, y otra vez a las 8", () => {
-    expect(claves(evaluar({ semanas: conNados("3 3 4 3") }), "agua")).toEqual(["agua_constante@2026-W05"]);
+    expect(claves(evaluar({ semanas: conNados("3 3 4 3") }), "agua")).toEqual(["agua_constante@2026-W02+4"]);
     expect(claves(evaluar({ semanas: conNados("3 3 3 3 3 3 3 3") }), "agua")).toEqual([
-      "agua_constante@2026-W05",
-      "agua_constante@2026-W09",
+      "agua_constante@2026-W02+4",
+      "agua_constante@2026-W02+8",
     ]);
   });
 
   it("una semana con 2 rompe; lesión o sin plan no rompen", () => {
     expect(claves(evaluar({ semanas: conNados("3 3 2 3 3") }), "agua")).toEqual([]);
-    expect(claves(evaluar({ semanas: conNados("3 3 L 3 3") }), "agua")).toEqual(["agua_constante@2026-W06"]);
-    expect(claves(evaluar({ semanas: conNados("3 - 3 3 3") }), "agua")).toEqual(["agua_constante@2026-W06"]);
+    expect(claves(evaluar({ semanas: conNados("3 3 L 3 3") }), "agua")).toEqual(["agua_constante@2026-W02+4"]);
+    expect(claves(evaluar({ semanas: conNados("3 - 3 3 3") }), "agua")).toEqual(["agua_constante@2026-W02+4"]);
   });
 });
 

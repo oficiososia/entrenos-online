@@ -27,13 +27,10 @@ type Estado = { estado: "cargando" } | { estado: "ok"; filas: FilaComentario[] }
 export function Comentarios({
   tipo,
   itemId,
-  tituloItem,
   alCambiar,
 }: {
   tipo: ItemTipo;
   itemId: string;
-  /** El título de la fila del feed, para el aviso al dueño («Comentó tu …»). */
-  tituloItem: string;
   /** Cuántos quedan vivos, para el contador de la fila. */
   alCambiar: (n: number) => void;
 }) {
@@ -64,7 +61,7 @@ export function Comentarios({
     const t = texto.trim();
     if (!t || enviando) return;
     setEnviando(true);
-    const r = await comentarAction(tipo, itemId, t, tituloItem);
+    const r = await comentarAction(tipo, itemId, t);
     setEnviando(false);
     if (!r.ok) {
       toast.error(r.error);
