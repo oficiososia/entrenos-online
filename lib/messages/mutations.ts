@@ -20,6 +20,7 @@ import "server-only";
  */
 
 import { isMissingRelationError } from "@/lib/periodization/validation-queue";
+import type { MessageAttachment } from "@/lib/messages/attachments";
 import { normalizeMessageBody, type MessageSenderRole } from "@/lib/messages/types";
 
 export interface MutationsSupabaseLike {
@@ -34,9 +35,24 @@ const TABLE = "coach_athlete_messages";
 export const MESSAGES_UNAVAILABLE_MESSAGE =
   "La conversación estará disponible tras la próxima actualización.";
 
+/** `athleteId` = el canal donde cayó el mensaje: es a quien avisa el Web Push. */
 export type MessageWriteResult =
-  | { ok: true; messageId: string; periodizationId: string | null }
+  | { ok: true; messageId: string; periodizationId: string | null; athleteId: string }
   | { ok: false; error: string };
+
+/** Las columnas `attachment_*` de un INSERT, o NADA si no hay adjunto: así un
+ *  mensaje de texto escribe exactamente las mismas columnas que antes de la
+ *  migración 20261101120000 y no depende de que esté aplicada. */
+function attachmentColumns(attachment: MessageAttachment | null | undefined) {
+  if (!attachment) return {};
+  return {
+    attachment_path: attachment.path,
+    attachment_kind: attachment.kind,
+    attachment_mime: attachment.mime,
+    attachment_bytes: attachment.bytes,
+    attachment_duration_s: attachment.durationS,
+  };
+}
 
 export type MarkReadResult =
   | { ok: true; marked: number; periodizationId: string | null }
@@ -107,7 +123,13 @@ export async function resolveAssignmentAnchor(
  */
 export async function insertMessageAsCoach(
   supabase: MutationsSupabaseLike,
-  input: { assignmentId: string; senderUserId: string; body: string },
+  input: {
+    assignmentId: string;
+    senderUserId: string;
+    body: string;
+    /** Foto o audio ya subido al bucket; con él `body` puede ir vacío. */
+    attachment?: MessageAttachment | null;
+  },
 ): Promise<MessageWriteResult> {
   const anchor = await resolveAssignmentAnchor(supabase, input.assignmentId);
   if (!anchor) {
@@ -125,6 +147,7 @@ export async function insertMessageAsCoach(
       sender_user_id: input.senderUserId,
       sender_role: senderRole,
       body,
+      ...attachmentColumns(input.attachment),
     })
     .select("id")
     .single();
@@ -141,6 +164,7 @@ export async function insertMessageAsCoach(
     ok: true,
     messageId: String((data as { id: string }).id),
     periodizationId: anchor.periodizationId,
+    athleteId: anchor.athleteId,
   };
 }
 
@@ -212,6 +236,8 @@ export async function insertMessageToChannel(
     body: string;
     /** Solo lo rellena la difusión; un mensaje individual va sin lote. */
     broadcastId?: string | null;
+    /** Foto o audio ya subido al bucket; con él `body` puede ir vacío. */
+    attachment?: MessageAttachment | null;
   },
 ): Promise<MessageWriteResult> {
   const body = normalizeMessageBody(input.body);
@@ -226,6 +252,7 @@ export async function insertMessageToChannel(
       sender_role: senderRole,
       body,
       broadcast_id: input.broadcastId ?? null,
+      ...attachmentColumns(input.attachment),
     })
     .select("id")
     .single();
@@ -244,6 +271,7 @@ export async function insertMessageToChannel(
     // La bandeja no vive dentro de un plan: no hay ruta de periodización que
     // revalidar. `null` es la respuesta honesta, no un hueco.
     periodizationId: null,
+    athleteId: input.athleteId,
   };
 }
 

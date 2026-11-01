@@ -30,6 +30,8 @@ import {
 } from "@/lib/messages/types";
 import { formatAthleteFeeling, formatAthleteRpe } from "@/lib/periodization/utils";
 
+import { MessageAttachmentView } from "./message-attachment";
+
 interface ChannelThreadProps {
   messages: readonly CoachAthleteMessage[];
   cited: Record<string, CitedAssignment>;
@@ -178,9 +180,16 @@ export function ChannelThread({
                 )}
               >
                 {citation ? <CitationCard cited={citation} /> : null}
-                <p className="whitespace-pre-wrap break-words text-sm leading-relaxed">
-                  {m.body}
-                </p>
+                {m.attachment_path ? (
+                  <div className={cn(m.body !== "" && "mb-1.5")}>
+                    <MessageAttachmentView message={m} />
+                  </div>
+                ) : null}
+                {m.body !== "" ? (
+                  <p className="whitespace-pre-wrap break-words text-sm leading-relaxed">
+                    {m.body}
+                  </p>
+                ) : null}
               </div>
             </li>
           </React.Fragment>

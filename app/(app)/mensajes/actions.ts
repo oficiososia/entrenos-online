@@ -25,6 +25,7 @@ import {
   fetchCitedAssignments,
 } from "@/lib/messages/assignment-context";
 import type { CitedAssignment } from "@/lib/messages/citation";
+import { isPathInAthleteFolder, type MessageAttachment } from "@/lib/messages/attachments";
 import { fetchFullChannel } from "@/lib/messages/queries";
 import {
   broadcastToAthletes,
@@ -32,11 +33,14 @@ import {
   markChannelReadAsCoach,
 } from "@/lib/messages/mutations";
 import {
+  attachmentCaptionSchema,
   broadcastCreateSchema,
   firstMessageIssue,
+  messageAttachmentSchema,
   messageBodySchema,
 } from "@/lib/messages/schemas";
 import type { CoachAthleteMessage, InboxEntry } from "@/lib/messages/types";
+import { scheduleChatPush } from "@/lib/push/chat-push";
 
 import { fetchInbox } from "./fetch-inbox";
 
@@ -83,11 +87,23 @@ export async function fetchChannel(
   return { messages, cited: Object.fromEntries(cited), citable };
 }
 
-/** El COACH escribe en el canal, con o sin sesión citada. */
+/**
+ * El COACH escribe en el canal, con o sin sesión citada y con o sin adjunto.
+ *
+ * El adjunto (foto o audio) lo sube el NAVEGADOR directamente al bucket
+ * `chat-adjuntos` con la sesión del coach (la policy de storage ya acota la
+ * carpeta a sus atletas) y aquí solo se ENLAZA: se valida de nuevo en servidor
+ * —tipo, MIME de la lista, ≤ 10 MB y que el path esté en la carpeta de ESTE
+ * atleta— y se guarda la fila. Con adjunto el texto es opcional.
+ *
+ * Tras guardar, el atleta recibe un aviso Web Push (`scheduleChatPush`, con
+ * `after()`: no retrasa esta respuesta y su fallo nunca la tumba).
+ */
 export async function postToChannel(input: {
   athleteId: string;
   assignmentId: string | null;
   body: string;
+  attachment?: MessageAttachment | null;
 }): Promise<MessageActionResult> {
   const user = await requireCoach();
 
@@ -100,7 +116,21 @@ export async function postToChannel(input: {
     return { ok: false, error: "Sesión inválida." };
   }
 
-  const bodyCheck = messageBodySchema.safeParse(input.body);
+  let attachment: z.output<typeof messageAttachmentSchema> | null = null;
+  if (input.attachment) {
+    const attachmentCheck = messageAttachmentSchema.safeParse(input.attachment);
+    if (!attachmentCheck.success) {
+      return { ok: false, error: firstMessageIssue(attachmentCheck.error) };
+    }
+    if (!isPathInAthleteFolder(attachmentCheck.data.path, athleteCheck.data)) {
+      return { ok: false, error: "El adjunto no es de este atleta." };
+    }
+    attachment = attachmentCheck.data;
+  }
+
+  const bodyCheck = (attachment ? attachmentCaptionSchema : messageBodySchema).safeParse(
+    input.body,
+  );
   if (!bodyCheck.success) {
     return { ok: false, error: firstMessageIssue(bodyCheck.error) };
   }
@@ -111,9 +141,25 @@ export async function postToChannel(input: {
     assignmentId: input.assignmentId,
     senderUserId: user.id,
     body: bodyCheck.data,
+    attachment: attachment
+      ? {
+          path: attachment.path,
+          kind: attachment.kind,
+          mime: attachment.mime,
+          bytes: attachment.bytes,
+          durationS: attachment.durationS ?? null,
+        }
+      : null,
   });
 
   if (!result.ok) return result;
+
+  scheduleChatPush(supabase, {
+    athleteIds: [result.athleteId],
+    coachUserId: user.id,
+    body: bodyCheck.data,
+    attachmentKind: attachment?.kind ?? null,
+  });
   return { ok: true };
 }
 
@@ -245,5 +291,15 @@ export async function sendBroadcast(input: {
   if (result.sent === 0) {
     return { ok: false, error: "No hemos podido enviar el aviso a nadie." };
   }
+
+  // Un aviso al móvil por atleta al que el mensaje SÍ llegó (los que fallaron
+  // no tienen mensaje que anunciar).
+  const failed = new Set(result.failed);
+  scheduleChatPush(supabase, {
+    athleteIds: parsed.data.athlete_ids.filter((id) => !failed.has(id)),
+    coachUserId: user.id,
+    body: parsed.data.body,
+    attachmentKind: null,
+  });
   return { ok: true, sent: result.sent, failed: result.failed.length };
 }

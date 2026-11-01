@@ -22,6 +22,7 @@ import "server-only";
  */
 
 import { isMissingRelationError } from "@/lib/periodization/validation-queue";
+import type { MessageAttachment } from "@/lib/messages/attachments";
 import { normalizeMessageBody } from "@/lib/messages/types";
 
 export interface RpcSupabaseLike {
@@ -67,12 +68,29 @@ function unavailable(
  */
 export async function athletePostMessage(
   supabase: RpcSupabaseLike,
-  input: { athleteId: string; assignmentId: string | null; body: string },
+  input: {
+    athleteId: string;
+    assignmentId: string | null;
+    body: string;
+    /** Foto o audio ya subido a `chat-adjuntos`; con él `body` puede ir vacío.
+     *  Los `p_attachment_*` solo viajan si hay adjunto, así la llamada de
+     *  siempre no cambia (migración 20261101120000: parámetros con default). */
+    attachment?: MessageAttachment | null;
+  },
 ): Promise<AthletePostResult> {
   const { data, error } = await supabase.rpc("athlete_post_message", {
     p_athlete_id: input.athleteId,
     p_body: normalizeMessageBody(input.body),
     p_assignment_id: input.assignmentId,
+    ...(input.attachment
+      ? {
+          p_attachment_path: input.attachment.path,
+          p_attachment_kind: input.attachment.kind,
+          p_attachment_mime: input.attachment.mime,
+          p_attachment_bytes: input.attachment.bytes,
+          p_attachment_duration_s: input.attachment.durationS,
+        }
+      : {}),
   });
 
   if (error) {

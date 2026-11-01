@@ -12,6 +12,11 @@
 
 import { z } from "zod";
 
+import {
+  ATTACHMENT_MAX_BYTES,
+  ATTACHMENT_MIMES,
+  attachmentKindForMime,
+} from "@/lib/messages/attachments";
 import { MESSAGE_BODY_MAX, MESSAGE_BODY_MIN } from "@/lib/messages/types";
 
 /** Cuerpo del mensaje: recortado ANTES de medir (igual que `btrim` en la RPC). */
@@ -20,6 +25,41 @@ export const messageBodySchema = z
   .trim()
   .min(MESSAGE_BODY_MIN, "Escribe un mensaje.")
   .max(MESSAGE_BODY_MAX, `El mensaje no puede pasar de ${MESSAGE_BODY_MAX} caracteres.`);
+
+/**
+ * Cuerpo de un mensaje CON adjunto: el texto es opcional (un audio o una foto
+ * hablan solos), pero si viene respeta el mismo tope. Es la otra mitad del CHECK
+ * de la tabla (`body` vacío solo si hay adjunto).
+ */
+export const attachmentCaptionSchema = z
+  .string()
+  .trim()
+  .max(MESSAGE_BODY_MAX, `El mensaje no puede pasar de ${MESSAGE_BODY_MAX} caracteres.`);
+
+/**
+ * El adjunto que el navegador ya subió al bucket y ahora pide enlazar a un
+ * mensaje. Se valida en servidor con las mismas reglas del bucket y del CHECK de
+ * la tabla; que el `path` esté dentro de la carpeta del atleta es una
+ * comprobación aparte (`isPathInAthleteFolder`), porque depende del atleta.
+ */
+export const messageAttachmentSchema = z
+  .object({
+    path: z.string().min(1).max(200),
+    kind: z.enum(["image", "audio"]),
+    mime: z.enum(ATTACHMENT_MIMES, "Ese tipo de fichero no se puede enviar."),
+    bytes: z
+      .number()
+      .int()
+      .min(1, "El fichero está vacío.")
+      .max(ATTACHMENT_MAX_BYTES, "Pesa más de 10 MB."),
+    durationS: z.number().int().min(0).max(600).nullable().optional(),
+  })
+  .refine((a) => attachmentKindForMime(a.mime) === a.kind, {
+    message: "El tipo de fichero no coincide.",
+  })
+  .refine((a) => a.kind === "audio" || a.durationS == null, {
+    message: "Solo un audio lleva duración.",
+  });
 
 /**
  * Alta de mensaje. `assignment_id` es nullable EN EL SCHEMA (el modelo lo

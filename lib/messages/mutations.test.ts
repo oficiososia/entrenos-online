@@ -20,6 +20,7 @@ import { describe, it, expect, vi, afterEach } from "vitest";
 import {
   MESSAGES_UNAVAILABLE_MESSAGE,
   insertMessageAsCoach,
+  insertMessageToChannel,
   markThreadReadAsCoach,
   resolveAssignmentAnchor,
 } from "./mutations";
@@ -180,6 +181,7 @@ describe("insertMessageAsCoach", () => {
       ok: true,
       messageId: "new-msg",
       periodizationId: PERIODIZATION,
+      athleteId: ATHLETE,
     });
     expect(fx.inserts).toHaveLength(1);
     expect(fx.inserts[0]).toEqual({
@@ -265,5 +267,58 @@ describe("markThreadReadAsCoach", () => {
       assignmentId: ASSIGNMENT,
     });
     expect(res).toEqual({ ok: false, error: MESSAGES_UNAVAILABLE_MESSAGE });
+  });
+});
+
+describe("adjuntos", () => {
+  const ATTACHMENT = {
+    path: `${ATHLETE}/33333333-3333-4333-8333-333333333333.jpg`,
+    kind: "image" as const,
+    mime: "image/jpeg",
+    bytes: 4321,
+    durationS: null,
+  };
+
+  it("el canal guarda las columnas attachment_* y admite body vacío", async () => {
+    const fx = makeFixture();
+    const res = await insertMessageToChannel(makeSupabase(fx), {
+      athleteId: ATHLETE,
+      assignmentId: null,
+      senderUserId: COACH_USER,
+      body: "  ",
+      attachment: ATTACHMENT,
+    });
+    expect(res).toEqual({ ok: true, messageId: "new-msg", periodizationId: null, athleteId: ATHLETE });
+    expect(fx.inserts[0]).toMatchObject({
+      body: "",
+      attachment_path: ATTACHMENT.path,
+      attachment_kind: "image",
+      attachment_mime: "image/jpeg",
+      attachment_bytes: 4321,
+      attachment_duration_s: null,
+    });
+  });
+
+  it("sin adjunto NO escribe ninguna columna attachment_* (no depende de la migración)", async () => {
+    const fx = makeFixture();
+    await insertMessageToChannel(makeSupabase(fx), {
+      athleteId: ATHLETE,
+      assignmentId: null,
+      senderUserId: COACH_USER,
+      body: "hola",
+    });
+    expect(Object.keys(fx.inserts[0] as object).some((k) => k.startsWith("attachment_"))).toBe(false);
+  });
+
+  it("el hilo de una sesión también lleva el adjunto y devuelve el atleta resuelto", async () => {
+    const fx = makeFixture();
+    const res = await insertMessageAsCoach(makeSupabase(fx), {
+      assignmentId: ASSIGNMENT,
+      senderUserId: COACH_USER,
+      body: "",
+      attachment: ATTACHMENT,
+    });
+    expect(res).toMatchObject({ ok: true, athleteId: ATHLETE });
+    expect(fx.inserts[0]).toMatchObject({ attachment_path: ATTACHMENT.path });
   });
 });

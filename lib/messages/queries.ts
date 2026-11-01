@@ -56,8 +56,32 @@ export interface MessagesRpcSupabaseLike {
 }
 
 const TABLE = "coach_athlete_messages";
-const ROW_COLUMNS =
+/** Las columnas de siempre, sin los adjuntos. */
+const BASE_COLUMNS =
   "id, athlete_id, assignment_id, sender_user_id, sender_role, body, created_at, read_at, broadcast_id";
+const ROW_COLUMNS = `${BASE_COLUMNS}, attachment_path, attachment_kind, attachment_mime, attachment_bytes, attachment_duration_s`;
+
+/**
+ * Lee con las columnas de adjunto y, si la BD todavía no las tiene (42703,
+ * `undefined_column`: este código llegó a producción antes de la migración
+ * 20261101120000), repite con las de siempre. Sin esto, desplegar antes de
+ * aplicar la migración dejaría TODA la mensajería en "disponible tras la
+ * próxima actualización" por una columna de más — el mismo patrón deploy-gated
+ * de este fichero, pero para una columna y no para la tabla.
+ */
+async function conFallbackDeAdjuntos<
+  T extends {
+    data: unknown;
+    error: { code?: string | null; message?: string | null } | null;
+  },
+>(run: (columns: string) => PromiseLike<T>): Promise<T> {
+  const first = await run(ROW_COLUMNS);
+  const e = first.error;
+  if (e && (e.code === "42703" || /attachment_/.test(e.message ?? ""))) {
+    return run(BASE_COLUMNS);
+  }
+  return first;
+}
 
 /** Tope defensivo de filas por hilo: una conversación 1:1 sobre UNA sesión no
  *  llega ni de lejos, y evita que un canal patológico tire la petición. */
@@ -111,19 +135,19 @@ export async function fetchThread(
   supabase: MessagesSupabaseLike,
   key: ThreadKey,
 ): Promise<CoachAthleteMessage[] | null> {
-  let query = supabase
-    .from(TABLE)
-    .select(ROW_COLUMNS)
-    .eq("athlete_id", key.athleteId);
+  const { data, error } = await conFallbackDeAdjuntos((columns) => {
+    let query = supabase
+      .from(TABLE)
+      .select(columns)
+      .eq("athlete_id", key.athleteId);
 
-  query =
-    key.assignmentId === null
-      ? query.is("assignment_id", null)
-      : query.eq("assignment_id", key.assignmentId);
+    query =
+      key.assignmentId === null
+        ? query.is("assignment_id", null)
+        : query.eq("assignment_id", key.assignmentId);
 
-  const { data, error } = await query
-    .order("created_at", { ascending: true })
-    .limit(THREAD_LIMIT);
+    return query.order("created_at", { ascending: true }).limit(THREAD_LIMIT);
+  });
 
   if (error) {
     logUnexpected("[fetchThread]", error);
@@ -147,13 +171,15 @@ export async function fetchChannelWindow(
 ): Promise<CoachAthleteMessage[] | null> {
   const since = new Date(Date.now() - days * 86400000).toISOString();
 
-  const { data, error } = await supabase
-    .from(TABLE)
-    .select(ROW_COLUMNS)
-    .eq("athlete_id", athleteId)
-    .gte("created_at", since)
-    .order("created_at", { ascending: true })
-    .limit(CHANNEL_WINDOW_LIMIT);
+  const { data, error } = await conFallbackDeAdjuntos((columns) =>
+    supabase
+      .from(TABLE)
+      .select(columns)
+      .eq("athlete_id", athleteId)
+      .gte("created_at", since)
+      .order("created_at", { ascending: true })
+      .limit(CHANNEL_WINDOW_LIMIT),
+  );
 
   if (error) {
     logUnexpected("[fetchChannelWindow]", error);
@@ -179,12 +205,14 @@ export async function fetchFullChannel(
   supabase: MessagesSupabaseLike,
   athleteId: string,
 ): Promise<CoachAthleteMessage[] | null> {
-  const { data, error } = await supabase
-    .from(TABLE)
-    .select(ROW_COLUMNS)
-    .eq("athlete_id", athleteId)
-    .order("created_at", { ascending: true })
-    .limit(CHANNEL_WINDOW_LIMIT);
+  const { data, error } = await conFallbackDeAdjuntos((columns) =>
+    supabase
+      .from(TABLE)
+      .select(columns)
+      .eq("athlete_id", athleteId)
+      .order("created_at", { ascending: true })
+      .limit(CHANNEL_WINDOW_LIMIT),
+  );
 
   if (error) {
     logUnexpected("[fetchFullChannel]", error);

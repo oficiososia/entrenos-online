@@ -15,10 +15,15 @@
  *     del atleta. También rellena y también se edita.
  *
  * Las tres comparten la misma regla: acercan el texto, no lo mandan.
+ *
+ * Y los ADJUNTOS: una foto (se reduce a ~1600 px en el navegador) o un audio
+ * (grabado con el micrófono, hasta 5 min) quedan "pendientes" encima del texto —
+ * se ven y se oyen antes de enviar, y se pueden quitar — y se suben al bucket
+ * privado recién al pulsar Enviar. Con adjunto el texto es opcional.
  */
 
 import * as React from "react";
-import { Loader2, Send } from "lucide-react";
+import { ImagePlus, Loader2, Mic, Send, Square, X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -39,14 +44,41 @@ import {
   quickReplyHeading,
   readFeedbackTone,
 } from "@/lib/messages/quick-replies";
+import {
+  attachmentProblem,
+  formatDuration,
+  type MessageAttachment,
+} from "@/lib/messages/attachments";
 import { MESSAGE_BODY_MAX, isSendableBody } from "@/lib/messages/types";
+
+import {
+  discardUploadedAttachment,
+  prepareImage,
+  uploadAttachment,
+  type PreparedFile,
+} from "./attachment-client";
+import { useAudioRecorder, type RecordedAudio } from "./use-audio-recorder";
 
 /** Valor centinela del select: "sin sesión citada" (un `Select` no admite `null`). */
 const NO_CITATION = "__none__";
 
+/** Un adjunto ya elegido (o grabado) pero todavía sin subir. */
+interface StagedAttachment extends PreparedFile {
+  kind: "image" | "audio";
+  durationS: number | null;
+  /** URL local (blob) para ver la foto / oír el audio antes de enviar; se revoca al soltarlo. */
+  previewUrl: string;
+}
+
 interface ChannelComposerProps {
+  /** El atleta del canal: la carpeta del bucket donde se sube el adjunto. */
+  athleteId: string;
   /** Devuelve un error legible, o `null` si fue bien. */
-  onSubmit: (body: string, assignmentId: string | null) => Promise<string | null>;
+  onSubmit: (
+    body: string,
+    assignmentId: string | null,
+    attachment: MessageAttachment | null,
+  ) => Promise<string | null>;
   /** Sesiones recientes del atleta que se pueden citar. */
   citable: readonly CitedAssignment[];
   /** Pide un borrador a la IA para la sesión citada (o para el canal si no hay). */
@@ -58,6 +90,7 @@ interface ChannelComposerProps {
 }
 
 export function ChannelComposer({
+  athleteId,
   onSubmit,
   citable,
   onDraft,
@@ -71,6 +104,71 @@ export function ChannelComposer({
   const [drafting, setDrafting] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const textareaRef = React.useRef<HTMLTextAreaElement>(null);
+  const fileInputRef = React.useRef<HTMLInputElement>(null);
+  const [staged, setStaged] = React.useState<StagedAttachment | null>(null);
+  const [preparing, setPreparing] = React.useState(false);
+
+  // La URL local vigente en una ref para revocarla al desmontar sin depender de
+  // cuándo se renderice.
+  const previewRef = React.useRef<string | null>(null);
+
+  const stage = React.useCallback(
+    (file: PreparedFile & { kind: "image" | "audio"; durationS: number | null }) => {
+      if (previewRef.current) URL.revokeObjectURL(previewRef.current);
+      const previewUrl = URL.createObjectURL(file.blob);
+      previewRef.current = previewUrl;
+      setStaged({ ...file, previewUrl });
+    },
+    [],
+  );
+
+  const unstage = React.useCallback(() => {
+    if (previewRef.current) URL.revokeObjectURL(previewRef.current);
+    previewRef.current = null;
+    setStaged(null);
+  }, []);
+
+  React.useEffect(
+    () => () => {
+      if (previewRef.current) URL.revokeObjectURL(previewRef.current);
+    },
+    [],
+  );
+
+  const recorder = useAudioRecorder({
+    onFinish: (audio: RecordedAudio) => {
+      const problem = attachmentProblem({ mime: audio.mime, bytes: audio.blob.size });
+      if (problem) {
+        setError(problem);
+        return;
+      }
+      setError(null);
+      stage({ blob: audio.blob, mime: audio.mime, kind: "audio", durationS: audio.durationS });
+    },
+    onError: setError,
+  });
+
+  async function handlePickPhoto(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    // Se vacía el input: elegir la MISMA foto dos veces seguidas debe volver a disparar el cambio.
+    e.target.value = "";
+    if (!file) return;
+    setError(null);
+    setPreparing(true);
+    try {
+      const prepared = await prepareImage(file);
+      const problem = attachmentProblem({ mime: prepared.mime, bytes: prepared.blob.size });
+      if (problem) {
+        setError(problem);
+        return;
+      }
+      stage({ ...prepared, kind: "image", durationS: null });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "No se ha podido leer la foto.");
+    } finally {
+      setPreparing(false);
+    }
+  }
 
   const citation = React.useMemo(
     () => citable.find((c) => c.id === citationId) ?? null,
@@ -94,7 +192,8 @@ export function ChannelComposer({
       })
     : [];
 
-  const canSend = !pending && !disabled && isSendableBody(draft);
+  const busy = pending || preparing || recorder.recording;
+  const canSend = !busy && !disabled && (staged !== null || isSendableBody(draft));
 
   function applyDraft(text: string) {
     setDraft(text);
@@ -126,10 +225,30 @@ export function ChannelComposer({
     if (!canSend) return;
     setPending(true);
     setError(null);
+    let uploadedPath: string | null = null;
     try {
-      const err = await onSubmit(draft, citation?.id ?? null);
+      let attachment: MessageAttachment | null = null;
+      if (staged) {
+        const uploaded = await uploadAttachment(athleteId, staged);
+        if (!uploaded.ok) {
+          setError(uploaded.error);
+          return;
+        }
+        uploadedPath = uploaded.path;
+        attachment = {
+          path: uploaded.path,
+          kind: staged.kind,
+          mime: staged.mime,
+          bytes: staged.blob.size,
+          durationS: staged.durationS,
+        };
+      }
+
+      const err = await onSubmit(draft, citation?.id ?? null, attachment);
       if (err) {
         setError(err);
+        // El mensaje no se guardó: el fichero recién subido quedaría huérfano.
+        if (uploadedPath) void discardUploadedAttachment(uploadedPath);
         return;
       }
       // Solo se limpia si el envío fue bien: un fallo no debe costarle al coach
@@ -137,6 +256,7 @@ export function ChannelComposer({
       // rara vez habla de la misma sesión.
       setDraft("");
       setCitationId(NO_CITATION);
+      unstage();
     } finally {
       setPending(false);
     }
@@ -172,6 +292,76 @@ export function ChannelComposer({
         </div>
       ) : null}
 
+      {staged ? (
+        <div className="flex items-center gap-2 rounded-lg border border-border bg-muted/30 p-2">
+          {staged.kind === "image" ? (
+            // eslint-disable-next-line @next/next/no-img-element -- vista previa local (blob), no se optimiza
+            <img
+              src={staged.previewUrl}
+              alt="Foto pendiente de enviar"
+              className="size-16 shrink-0 rounded-md object-cover"
+            />
+          ) : (
+            <audio
+              controls
+              src={staged.previewUrl}
+              className="h-11 min-w-0 flex-1"
+              aria-label="Audio pendiente de enviar"
+            />
+          )}
+          <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
+            {staged.kind === "image"
+              ? "Foto"
+              : `Audio · ${formatDuration(staged.durationS ?? 0)}`}
+          </span>
+          <Button
+            type="button"
+            size="icon"
+            variant="ghost"
+            className="pointer-coarse:size-11"
+            onClick={unstage}
+            disabled={pending}
+            aria-label="Quitar el adjunto"
+          >
+            <X aria-hidden="true" />
+          </Button>
+        </div>
+      ) : null}
+
+      {recorder.recording ? (
+        <div
+          className="flex items-center gap-2 rounded-lg border border-destructive/40 bg-destructive/5 p-2"
+          role="status"
+        >
+          <span
+            aria-hidden="true"
+            className="size-2.5 shrink-0 animate-pulse rounded-full bg-destructive"
+          />
+          <span className="text-sm font-medium tabular-nums">
+            Grabando {formatDuration(recorder.elapsed)}
+          </span>
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            className="ml-auto pointer-coarse:min-h-11"
+            onClick={recorder.cancel}
+          >
+            Cancelar
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            className="pointer-coarse:min-h-11"
+            onClick={recorder.stop}
+          >
+            <Square aria-hidden="true" />
+            Parar
+          </Button>
+        </div>
+      ) : null}
+
       <Textarea
         ref={textareaRef}
         value={draft}
@@ -189,6 +379,43 @@ export function ChannelComposer({
       />
 
       <div className="flex flex-wrap items-center gap-2">
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept="image/*"
+          className="sr-only"
+          tabIndex={-1}
+          onChange={(e) => void handlePickPhoto(e)}
+        />
+        <Button
+          type="button"
+          size="icon"
+          variant="ghost"
+          className="pointer-coarse:size-11"
+          onClick={() => fileInputRef.current?.click()}
+          disabled={disabled || busy || staged !== null}
+          aria-label="Adjuntar una foto"
+        >
+          {preparing ? (
+            <Loader2 aria-hidden="true" className="animate-spin" />
+          ) : (
+            <ImagePlus aria-hidden="true" />
+          )}
+        </Button>
+        {recorder.supported ? (
+          <Button
+            type="button"
+            size="icon"
+            variant="ghost"
+            className="pointer-coarse:size-11"
+            onClick={() => void recorder.start()}
+            disabled={disabled || busy || staged !== null}
+            aria-label="Grabar un audio"
+          >
+            <Mic aria-hidden="true" />
+          </Button>
+        ) : null}
+
         {citable.length > 0 ? (
           <Select
             value={citationId}

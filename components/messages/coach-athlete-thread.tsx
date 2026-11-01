@@ -29,6 +29,8 @@ import {
   type MessageSenderRole,
 } from "@/lib/messages/types";
 
+import { MessageAttachmentView } from "./message-attachment";
+
 export interface CoachAthleteThreadProps {
   messages: readonly CoachAthleteMessage[];
   /** Con qué sombrero mira quien está delante: alinea burbujas y etiquetas. */
@@ -115,16 +117,21 @@ export function CoachAthleteThread({
                   {authorLabel(m.sender_role, viewerRole)}
                   {m.created_at ? ` · ${formatStamp(m.created_at)}` : null}
                 </span>
-                <p
+                <div
                   className={cn(
-                    "whitespace-pre-wrap rounded-md px-2.5 py-1.5 text-[13px] leading-relaxed",
+                    "flex min-w-0 flex-col gap-1.5 rounded-md px-2.5 py-1.5",
                     mine
                       ? "bg-primary/10 text-foreground"
                       : "border border-border bg-muted/40 text-foreground",
                   )}
                 >
-                  {m.body}
-                </p>
+                  {m.attachment_path ? <MessageAttachmentView message={m} /> : null}
+                  {m.body !== "" ? (
+                    <p className="whitespace-pre-wrap text-[13px] leading-relaxed">
+                      {m.body}
+                    </p>
+                  ) : null}
+                </div>
               </li>
             );
           })}

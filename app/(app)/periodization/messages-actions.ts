@@ -36,6 +36,7 @@ import {
 } from "@/lib/messages/mutations";
 import { firstMessageIssue, messageBodySchema } from "@/lib/messages/schemas";
 import type { CoachAthleteMessage } from "@/lib/messages/types";
+import { scheduleChatPush } from "@/lib/push/chat-push";
 
 const uuidSchema = z.string().uuid();
 
@@ -105,6 +106,15 @@ export async function postMessageAsCoach(input: {
   });
 
   if (!result.ok) return result;
+
+  // El atleta recibe el aviso en el móvil (Web Push, tras responder; nunca falla
+  // el mensaje).
+  scheduleChatPush(supabase, {
+    athleteIds: [result.athleteId],
+    coachUserId: user.id,
+    body: bodyCheck.data,
+    attachmentKind: null,
+  });
 
   // Misma revalidación best-effort que `updateAssignment`: el plan repinta los
   // puntos de no-leídos sin que el cliente tenga que recargar a mano.

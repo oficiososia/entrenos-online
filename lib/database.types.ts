@@ -1437,6 +1437,11 @@ export type Database = {
         Row: {
           assignment_id: string | null
           athlete_id: string
+          attachment_bytes: number | null
+          attachment_duration_s: number | null
+          attachment_kind: string | null
+          attachment_mime: string | null
+          attachment_path: string | null
           body: string
           broadcast_id: string | null
           created_at: string
@@ -1448,6 +1453,11 @@ export type Database = {
         Insert: {
           assignment_id?: string | null
           athlete_id: string
+          attachment_bytes?: number | null
+          attachment_duration_s?: number | null
+          attachment_kind?: string | null
+          attachment_mime?: string | null
+          attachment_path?: string | null
           body: string
           broadcast_id?: string | null
           created_at?: string
@@ -1459,6 +1469,11 @@ export type Database = {
         Update: {
           assignment_id?: string | null
           athlete_id?: string
+          attachment_bytes?: number | null
+          attachment_duration_s?: number | null
+          attachment_kind?: string | null
+          attachment_mime?: string | null
+          attachment_path?: string | null
           body?: string
           broadcast_id?: string | null
           created_at?: string
@@ -5067,7 +5082,16 @@ export type Database = {
         Returns: undefined
       }
       athlete_post_message: {
-        Args: { p_assignment_id?: string; p_athlete_id: string; p_body: string }
+        Args: {
+          p_assignment_id?: string
+          p_athlete_id: string
+          p_attachment_bytes?: number
+          p_attachment_duration_s?: number
+          p_attachment_kind?: string
+          p_attachment_mime?: string
+          p_attachment_path?: string
+          p_body: string
+        }
         Returns: string
       }
       athlete_propose_threshold: {
@@ -5143,6 +5167,10 @@ export type Database = {
         Returns: undefined
       }
       borrar_datos_alta: { Args: { p_alta: string }; Returns: string }
+      coach_drop_push_subscription: {
+        Args: { p_endpoint: string }
+        Returns: undefined
+      }
       coach_inbox_summary: {
         Args: never
         Returns: {
@@ -5154,6 +5182,15 @@ export type Database = {
           last_sender_role: string
           total_count: number
           unread_count: number
+        }[]
+      }
+      coach_push_targets: {
+        Args: { p_athlete_ids: string[] }
+        Returns: {
+          athlete_id: string
+          auth: string
+          endpoint: string
+          p256dh: string
         }[]
       }
       colgar_piezas_en_bloque_canonico: {

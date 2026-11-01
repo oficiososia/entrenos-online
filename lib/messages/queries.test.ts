@@ -20,6 +20,7 @@ import { describe, it, expect, vi, afterEach } from "vitest";
 
 import {
   fetchChannelWindow,
+  fetchFullChannel,
   fetchInboxSummary,
   fetchThread,
   fetchUnreadByAthlete,
@@ -346,5 +347,49 @@ describe("fetchInboxSummary", () => {
     const result = await fetchInboxSummary(supabase);
     expect(result.readError).toBe(true);
     expect(spy).toHaveBeenCalled();
+  });
+});
+
+describe("DEPLOY-GATED: columnas de adjunto sin migrar (42703)", () => {
+  function makeSelectRecorder(failWithAttachments: boolean) {
+    const selects: string[] = [];
+    const api = {
+      select(cols: string) {
+        selects.push(cols);
+        return api;
+      },
+      eq: () => api,
+      order: () => api,
+      limit: () => api,
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      then(resolve: (v: any) => unknown) {
+        const last = selects[selects.length - 1] ?? "";
+        const missing = failWithAttachments && last.includes("attachment_");
+        return Promise.resolve({
+          data: missing ? null : [row({ body: "hola" })],
+          error: missing
+            ? { code: "42703", message: "column coach_athlete_messages.attachment_path does not exist" }
+            : null,
+        }).then(resolve);
+      },
+    };
+    return { supabase: { from: () => api }, selects };
+  }
+
+  it("pide los adjuntos y, si la BD aún no los tiene, repite con las columnas de siempre", async () => {
+    const { supabase, selects } = makeSelectRecorder(true);
+    const out = await fetchFullChannel(supabase, ATHLETE);
+    expect(out).toHaveLength(1);
+    expect(out?.[0].attachment_path).toBeNull();
+    expect(selects).toHaveLength(2);
+    expect(selects[0]).toContain("attachment_path");
+    expect(selects[1]).not.toContain("attachment_");
+  });
+
+  it("con la migración aplicada, una sola lectura con adjuntos", async () => {
+    const { supabase, selects } = makeSelectRecorder(false);
+    await fetchFullChannel(supabase, ATHLETE);
+    expect(selects).toHaveLength(1);
+    expect(selects[0]).toContain("attachment_kind");
   });
 });

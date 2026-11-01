@@ -13,6 +13,8 @@
  * hilo. Lo que toca BD vive en `queries.ts` / `mutations.ts`.
  */
 
+import { attachmentLabel, type AttachmentKind } from "@/lib/messages/attachments";
+
 /** Con qué sombrero se escribió la fila. Capturado al escribir, NUNCA derivado
  *  de `profiles.role` (flag global de cuenta: la misma persona puede ser coach
  *  de unos y atleta de otro). Espeja el CHECK de la tabla. */
@@ -45,6 +47,16 @@ export interface CoachAthleteMessage {
    * por la misma RLS que cualquier otra.
    */
   broadcast_id: string | null;
+  /**
+   * ADJUNTO (foto o audio) en el bucket privado `chat-adjuntos`. Los cinco
+   * campos son nulos a la vez (mensaje de texto) o están presentes a la vez
+   * (salvo la duración, solo audio). Con adjunto, `body` puede ir vacío.
+   */
+  attachment_path: string | null;
+  attachment_kind: AttachmentKind | null;
+  attachment_mime: string | null;
+  attachment_bytes: number | null;
+  attachment_duration_s: number | null;
 }
 
 /**
@@ -168,7 +180,56 @@ export function parseMessageRow(raw: unknown): CoachAthleteMessage | null {
     // 20260808120000 no traen la columna, y una difusión ausente es null, no
     // `undefined` — el tipo del modelo no admite `undefined`.
     broadcast_id: (r.broadcast_id as string | null) ?? null,
+    // Mismo criterio que `broadcast_id`: las filas anteriores a la migración
+    // 20261101120000 no traen estas columnas, y su ausencia es `null`.
+    ...parseAttachmentColumns(r),
   };
+}
+
+/** Las cinco columnas `attachment_*` de una fila cruda, o todo `null`. Un
+ *  adjunto a medias (sin path, o con un `kind` desconocido) se descarta entero
+ *  en vez de pintar una burbuja rota. */
+function parseAttachmentColumns(
+  r: Record<string, unknown>,
+): Pick<
+  CoachAthleteMessage,
+  | "attachment_path"
+  | "attachment_kind"
+  | "attachment_mime"
+  | "attachment_bytes"
+  | "attachment_duration_s"
+> {
+  const none = {
+    attachment_path: null,
+    attachment_kind: null,
+    attachment_mime: null,
+    attachment_bytes: null,
+    attachment_duration_s: null,
+  };
+  const kind = r.attachment_kind;
+  if (typeof r.attachment_path !== "string" || r.attachment_path === "") return none;
+  if (kind !== "image" && kind !== "audio") return none;
+  return {
+    attachment_path: r.attachment_path,
+    attachment_kind: kind,
+    attachment_mime: typeof r.attachment_mime === "string" ? r.attachment_mime : null,
+    attachment_bytes: typeof r.attachment_bytes === "number" ? r.attachment_bytes : null,
+    attachment_duration_s:
+      typeof r.attachment_duration_s === "number" ? r.attachment_duration_s : null,
+  };
+}
+
+/**
+ * Lo que dice un mensaje en un sitio donde no cabe el adjunto (la lista de la
+ * bandeja, un hilo corto, el aviso push): el texto si lo hay, y si no, "📷 Foto"
+ * / "🎤 Audio". Un mensaje con texto Y adjunto enseña el texto.
+ */
+export function messageSummary(m: {
+  body: string;
+  attachment_kind: AttachmentKind | null;
+}): string {
+  if (m.body.trim() !== "") return m.body;
+  return m.attachment_kind ? attachmentLabel(m.attachment_kind) : "";
 }
 
 /**
@@ -264,7 +325,9 @@ export function buildInbox(
     return {
       athleteId: athlete.id,
       athleteName: athlete.name,
-      lastBody: row?.last_body ?? null,
+      // `coach_inbox_summary` no trae el tipo de adjunto: un último mensaje de
+      // texto vacío es, por el CHECK de la tabla, un mensaje con adjunto.
+      lastBody: row ? (row.last_body === "" ? "📎 Adjunto" : row.last_body) : null,
       lastAt: row?.last_at ?? null,
       lastSenderRole: row?.last_sender_role ?? null,
       unreadCount: row?.unread_count ?? 0,

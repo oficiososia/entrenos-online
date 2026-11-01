@@ -29,6 +29,11 @@ function msg(over: Partial<CoachAthleteMessage> = {}): CoachAthleteMessage {
     created_at: "2026-08-01T10:00:00.000Z",
     read_at: null,
     broadcast_id: null,
+    attachment_path: null,
+    attachment_kind: null,
+    attachment_mime: null,
+    attachment_bytes: null,
+    attachment_duration_s: null,
     ...over,
   };
 }

@@ -25,6 +25,7 @@ import { ArrowLeft, Megaphone, RefreshCw } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import type { MessageAttachment } from "@/lib/messages/attachments";
 import {
   totalInboxUnread,
   upsertMessage,
@@ -146,10 +147,16 @@ export function MessagesInbox({ initialEntries }: MessagesInboxProps) {
   async function handleSend(
     body: string,
     assignmentId: string | null,
+    attachment: MessageAttachment | null,
   ): Promise<string | null> {
     if (!selectedId) return "Elige una conversación.";
 
-    const result = await postToChannel({ athleteId: selectedId, assignmentId, body });
+    const result = await postToChannel({
+      athleteId: selectedId,
+      assignmentId,
+      body,
+      attachment,
+    });
     if (!result.ok) return result.error;
 
     // Relectura desde el servidor: el `id` y el `created_at` los pone la BD.
@@ -280,6 +287,10 @@ export function MessagesInbox({ initialEntries }: MessagesInboxProps) {
               )}
 
               <ChannelComposer
+                // Una conversación, un compositor: cambiar de atleta no arrastra
+                // el texto ni el adjunto pendiente al canal de otro.
+                key={selected.athleteId}
+                athleteId={selected.athleteId}
                 onSubmit={handleSend}
                 citable={channel?.citable ?? []}
                 onDraft={handleDraft}
