@@ -105,6 +105,29 @@ export function buildTablonPushPayload(input: {
   };
 }
 
+/** Un comentario nuevo en un entreno sustituye al aviso del anterior. */
+export const COMENTARIO_PUSH_TAG = "grupo-comentario";
+
+/**
+ * El aviso al DUEÑO de un ítem del feed cuando alguien lo comenta (el mismo
+ * formato en Nexo y aquí): título = quien comenta («Tu entrenador» si no hay
+ * nombre); cuerpo = «Comentó tu <título del ítem>: <texto truncado a 140>», o
+ * «Comentó tu entreno: …» sin título.
+ */
+export function buildComentarioPushPayload(input: {
+  autor: string | null | undefined;
+  tituloItem: string | null | undefined;
+  cuerpo: string;
+}): ChatPushPayload {
+  const titulo = input.tituloItem?.replace(/\s+/g, " ").trim() || "entreno";
+  return {
+    title: input.autor?.trim() || COACH_NAME_FALLBACK,
+    body: `Comentó tu ${titulo}: ${truncateForPush(input.cuerpo)}`,
+    url: GRUPO_PUSH_URL,
+    tag: COMENTARIO_PUSH_TAG,
+  };
+}
+
 /**
  * El aviso de insignias ganadas (una o varias la misma noche, UN aviso):
  * cuerpo = sus nombres visibles («8 semanas seguidas · Semana cumplida»).

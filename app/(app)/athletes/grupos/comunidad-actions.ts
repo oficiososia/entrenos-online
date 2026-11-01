@@ -8,8 +8,9 @@
  * (`components/grupos/comunidad/*`) la pone en su sitio.
  *
  * Publicar en el tablón avisa por push a los miembros del grupo
- * (`programarAvisoDelTablon`, con `after()`: nunca retrasa ni tumba la
- * publicación). La foto la sube el navegador a `grupo-adjuntos/<group_id>/…`
+ * (`programarAvisoDelTablon`) y comentar avisa al dueño del ítem
+ * (`programarAvisoDeComentario`), los dos con `after()`: nunca retrasan ni
+ * tumban la escritura. La foto la sube el navegador a `grupo-adjuntos/<group_id>/…`
  * con la sesión del entrenador; aquí solo se enlaza (y la RPC comprueba que
  * existe y es de la carpeta del grupo).
  */
@@ -36,6 +37,7 @@ import {
   type Seccion,
 } from "@/lib/grupo-social/comunidad-queries";
 import type { FilaComentario, FilaMeta, FilaTablon } from "@/lib/grupo-social/contrato";
+import { programarAvisoDeComentario } from "@/lib/push/comentario-push";
 import { programarAvisoDelTablon } from "@/lib/push/tablon-push";
 
 const uuid = z.string().uuid();
@@ -121,10 +123,16 @@ export async function cargarComentariosAction(tipo: string, itemId: string): Pro
   return leerComentarios(await createClient(), item.valor.tipo, item.valor.id);
 }
 
+/**
+ * Comenta y avisa por push al dueño del ítem («Comentó tu <título>: …»).
+ * `tituloItem` es el título que se ve en la fila del feed: solo da forma al
+ * aviso (sin él, o si no encaja, «entreno»).
+ */
 export async function comentarAction(
   tipo: string,
   itemId: string,
   cuerpo: string,
+  tituloItem: string | null = null,
 ): Promise<ResultadoComunidad<FilaComentario[]>> {
   await requireCoach();
   const item = validarItem(tipo, itemId);
@@ -132,6 +140,13 @@ export async function comentarAction(
   const supabase = await createClient();
   const r = await comentar(supabase, item.valor.tipo, item.valor.id, cuerpo);
   if (!r.ok) return r;
+  const titulo = typeof tituloItem === "string" && tituloItem.trim().length <= 120 ? tituloItem.trim() || null : null;
+  programarAvisoDeComentario(supabase, {
+    tipo: item.valor.tipo,
+    itemId: item.valor.id,
+    cuerpo: typeof cuerpo === "string" ? cuerpo.trim() : "",
+    tituloItem: titulo,
+  });
   return conSeccion(await leerComentarios(supabase, item.valor.tipo, item.valor.id));
 }
 

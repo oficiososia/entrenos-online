@@ -41,6 +41,10 @@ const programarAvisoDelTablon = vi.fn();
 vi.mock("@/lib/push/tablon-push", () => ({
   programarAvisoDelTablon: (...a: unknown[]) => programarAvisoDelTablon(...a),
 }));
+const programarAvisoDeComentario = vi.fn();
+vi.mock("@/lib/push/comentario-push", () => ({
+  programarAvisoDeComentario: (...a: unknown[]) => programarAvisoDeComentario(...a),
+}));
 
 import {
   borrarComentarioAction,
@@ -58,6 +62,7 @@ const TABLON = [{ id: ENTRADA, cuerpo: "hola" }];
 beforeEach(() => {
   for (const f of [...Object.values(escritura), ...Object.values(lecturas)]) f.mockReset();
   programarAvisoDelTablon.mockReset();
+  programarAvisoDeComentario.mockReset();
   requireCoach.mockClear();
   lecturas.leerTablon.mockResolvedValue({ estado: "ok", datos: TABLON });
   lecturas.leerComentarios.mockResolvedValue({ estado: "ok", datos: [] });
@@ -110,9 +115,19 @@ describe("tablón, feed, comentarios y meta", () => {
 
   it("comentar y borrar comentario validan el ítem y devuelven la lista releída", async () => {
     expect((await comentarAction("post", "a", "hola")).ok).toBe(false);
+    escritura.comentar.mockResolvedValue({ ok: false, error: "x" });
+    await comentarAction("sesion", "a1", "hola", "Series");
+    expect(programarAvisoDeComentario).not.toHaveBeenCalled();
+
     escritura.comentar.mockResolvedValue({ ok: true, datos: { id: "c1" } });
-    expect(await comentarAction("sesion", "a1", "hola")).toEqual({ ok: true, datos: [] });
+    expect(await comentarAction("sesion", "a1", " hola ", "Series 6x400")).toEqual({ ok: true, datos: [] });
     expect(lecturas.leerComentarios).toHaveBeenCalledWith({ fake: true }, "sesion", "a1");
+    expect(programarAvisoDeComentario).toHaveBeenCalledWith(
+      { fake: true },
+      { tipo: "sesion", itemId: "a1", cuerpo: "hola", tituloItem: "Series 6x400" },
+    );
+    await comentarAction("sesion", "a1", "hola", "x".repeat(200));
+    expect(programarAvisoDeComentario.mock.calls[1]![1]).toMatchObject({ tituloItem: null });
 
     expect((await borrarComentarioAction("sesion", "a1", "no-uuid")).ok).toBe(false);
     escritura.borrarComentario.mockResolvedValue({ ok: true, datos: undefined });

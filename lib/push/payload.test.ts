@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   buildChatPushPayload,
+  buildComentarioPushPayload,
   buildInsigniaPushPayload,
   buildTablonPushPayload,
   CHAT_PUSH_TAG,
@@ -29,6 +30,24 @@ describe("buildTablonPushPayload", () => {
     const p = buildTablonPushPayload({ grupoNombre: null, cuerpo: "  ", conFoto: true });
     expect(p.title).toBe(GRUPO_NOMBRE_FALLBACK);
     expect(p.body).toBe("📷 Foto");
+  });
+});
+
+describe("buildComentarioPushPayload", () => {
+  it("«Comentó tu <título>: <texto>», url /grupo, tag grupo-comentario", () => {
+    expect(buildComentarioPushPayload({ autor: "Borja", tituloItem: "Series 6x400", cuerpo: "¡Muy bien\nhoy!" })).toEqual({
+      title: "Borja",
+      body: "Comentó tu Series 6x400: ¡Muy bien hoy!",
+      url: "/grupo",
+      tag: "grupo-comentario",
+    });
+  });
+
+  it("sin título, «entreno»; sin autor, «Tu entrenador»; el texto se trunca a 140", () => {
+    const p = buildComentarioPushPayload({ autor: null, tituloItem: "  ", cuerpo: "a".repeat(500) });
+    expect(p.title).toBe(COACH_NAME_FALLBACK);
+    expect(p.body.startsWith("Comentó tu entreno: ")).toBe(true);
+    expect(Array.from(p.body.slice("Comentó tu entreno: ".length))).toHaveLength(PUSH_BODY_MAX);
   });
 });
 

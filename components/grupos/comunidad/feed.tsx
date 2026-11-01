@@ -115,7 +115,12 @@ export function Feed({ groupId, inicial }: { groupId: string; inicial: PaginaDel
                   {abierto === k ? (
                     <tr className="border-b border-border bg-muted/30">
                       <td colSpan={8} className="px-2">
-                        <Comentarios tipo={f.item_tipo} itemId={f.item_id} alCambiar={(n) => contar(k, n)} />
+                        <Comentarios
+                          tipo={f.item_tipo}
+                          itemId={f.item_id}
+                          tituloItem={queDelItem(f)}
+                          alCambiar={(n) => contar(k, n)}
+                        />
                       </td>
                     </tr>
                   ) : null}
