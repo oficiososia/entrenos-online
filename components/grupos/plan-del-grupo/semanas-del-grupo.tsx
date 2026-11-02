@@ -334,6 +334,7 @@ function SemanaDelGrupoFila({
             planId={plan.plan.id}
             semana={{ id: s.id, numero: s.numero, weekStart: s.weekStart }}
             huecos={deLaSemana.length}
+            huecosDeOrigen={deLaSemana}
           />
           <ResumenDeLaSemana totales={totales} horasObjetivo={horasObjetivo} />
         </div>

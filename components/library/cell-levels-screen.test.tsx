@@ -412,7 +412,7 @@ describe("CellLevelsScreen — la promesa: lo suyo se queda", () => {
     fireEvent.click(screen.getByRole("button", { name: /Bajar N10 a todos los niveles/ }));
     const tabla = await screen.findByTestId("bajar-el-nivel");
     expect(tabla.querySelector('tr[data-nivel="9"]')!.textContent).toContain("tuyo");
-    expect(tabla.querySelector('tr[data-nivel="8"]')!.textContent).toContain("máquina");
+    expect(tabla.querySelector('tr[data-nivel="8"]')!.textContent).toContain("IA");
     expect(tabla.querySelector('tr[data-nivel="7"]')!.textContent).toContain("6x75Z4");
     expect(screen.getByRole("button", { name: "Escribir en 1 sitio" })).toBeTruthy();
     expect(generarNivelEnDiez).not.toHaveBeenCalled();

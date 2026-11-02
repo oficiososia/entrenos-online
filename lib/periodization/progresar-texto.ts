@@ -14,7 +14,9 @@
  *   2. Si no casa, SUBE POR VOLUMEN EN ZONA con el lector (`progresarTexto`):
  *      las palancas de su deporte del «Pide un entreno» (`siguientePaso`,
  *      escalera-del-bloque.ts: el bloque +20-25 %, la sesión entera +5-10 %),
- *      un paso por semana de carga desde la base.
+ *      un paso por semana de carga desde la base, que cabe en el TECHO medido
+ *      de la sesión entera (`caeEnSuTecho`, 2-nov-2026): si la vuelta de más
+ *      lo rompe, una repetición más de dentro; si nada cabe, se copia.
  *   3. RODAJES Z1 (todo en Z1 o sin zona): «solo los largos». Un rodaje desde
  *      `RODAJE_LARGO_DESDE_S` de su deporte (bici 130’, carrera 60’, medidos en
  *      su histórico) sube ~+8 % por semana de carga (`SUBIDA_DEL_RODAJE_LARGO`,
@@ -54,7 +56,8 @@ import type { DisciplineCode } from "@/lib/workouts/parser";
 import { GRANO_DE_SALIDA_S, granoAlEscalar } from "@/lib/workouts/grano";
 import { leerSesion, type PiezaLeida, type SesionLeida } from "@/lib/workouts/sesion-leida";
 import type { PlanPhase } from "./discipline-volume";
-import { medidaDelTexto } from "./progresar-por-tendencia";
+import { zonasDelTexto as zonasMencionadas } from "@/lib/library/warmup-picker";
+import { caeEnSuTecho, medidaDelTexto } from "./progresar-por-tendencia";
 
 /* -------------------------------------------------------------------------- */
 /* Parámetros                                                                  */
@@ -180,6 +183,45 @@ export function esSerieSinZona(texto: string, disciplina: DisciplineCode, p: Par
 /** ¿Calidad? Lo que no es rodaje, y las series sin zona (`esSerieSinZona`). Lo que sube en IMPACTO. */
 export function esCalidad(texto: string, disciplina: DisciplineCode, p: ParametrosDelTexto = PARAMETROS_DEL_TEXTO): boolean {
   return !esRodaje(texto, disciplina, p) || esSerieSinZona(texto, disciplina, p);
+}
+
+/**
+ * Las zonas que escribe un texto («Z1», «Z5»…), sin repetir y ordenadas, con
+ * la lectura de la notación de la biblioteca (`zonasDelTexto` de
+ * warmup-picker.ts: también las pegadas a los metros, «25Z2»). PURA.
+ */
+export function zonasEscritas(texto: string): string[] {
+  return [...new Set(zonasMencionadas(texto).map((z) => z.toUpperCase()))].sort();
+}
+
+/**
+ * ¿`despues` respeta las zonas de `antes`? Una sesión SUAVE (no es calidad,
+ * `esCalidad`) nunca cambia sus zonas (doctrina: «nado suave: Z1 es la
+ * sesión»; 2-nov-2026, el banco cazó técnicas Z1-Z2 que «otra forma» dejaba en
+ * Z1). La calidad sí puede cambiar de forma, pero no de FUNCIÓN: sus zonas de
+ * calidad (desde `ZONA_DE_CALIDAD_DESDE`) se quedan — el juez ciego del mismo
+ * día cazó una bici de IMPACTO Z4-Z5-Z6 que pasaba a «5x5' Z4» y nados que
+ * perdían su única serie Z4/Z6. PURA.
+ */
+export function respetaSusZonas(antes: string, despues: string, disciplina: DisciplineCode, p: ParametrosDelTexto = PARAMETROS_DEL_TEXTO): boolean {
+  const clave = (t: string, desde: number) => zonasEscritas(t).filter((z) => Number(z.slice(1)) >= desde).join(",");
+  const desde = esCalidad(antes, disciplina, p) ? ZONA_DE_CALIDAD_DESDE : 0;
+  return clave(antes, desde) === clave(despues, desde);
+}
+
+/** ⚠️ PARÁMETRO — desde qué zona una zona escrita es de CALIDAD (la función que otra forma no cambia): Z3. */
+export const ZONA_DE_CALIDAD_DESDE = 3;
+
+/**
+ * LA DOCTRINA DE UNA COPIA, sobre la sesión FINAL contra la de ORIGEN: cabe en
+ * su techo medido (`caeEnSuTecho`, en `pasos` semanas de carga) y, si era
+ * suave, no cambia sus zonas (`respetaSusZonas`). La miran las etapas que
+ * proponen un texto (la palanca, otra forma, el volumen de la semana) y
+ * `planDeDuplicarHuecos` sobre lo compuesto. PURA.
+ */
+export function respetaLaDoctrina(antes: string, despues: string, disciplina: DisciplineCode, pasos = 1, p: ParametrosDelTexto = PARAMETROS_DEL_TEXTO): boolean {
+  if (antes.trim() === despues.trim()) return true;
+  return caeEnSuTecho(antes, despues, disciplina, pasos) && respetaSusZonas(antes, despues, disciplina, p);
 }
 
 /* -------------------------------------------------------------------------- */
@@ -311,15 +353,53 @@ function duracionYDistanciaTras(
   return { duracionS: nueva, distanciaM: escalarDistancia(distanciaM, duracionS > 0 ? nueva / duracionS : 1) };
 }
 
-/** `pasos` palancas de su deporte sobre `texto` (`siguientePaso`), hasta su meseta. */
-function subirPorPalanca(texto: string, disciplina: DisciplineCode, zona: string | null, pasos: number): string {
+/**
+ * `pasos` palancas de su deporte sobre `texto` (`siguientePaso`), hasta su
+ * meseta. Cada paso tiene que caber en el TECHO medido de la sesión entera
+ * (`caeEnSuTecho`; `entera` compone la sesión cuando `texto` es solo una parte
+ * suya): si la palanca que toca lo rompe, se prueba otra; si ninguna cabe, ahí
+ * se queda (2-nov-2026: «2X 1400» → «3X 1400» era +50 % en un nado).
+ */
+function subirPorPalanca(
+  texto: string,
+  disciplina: DisciplineCode,
+  zona: string | null,
+  pasos: number,
+  entera: (parte: string) => string = (t) => t,
+): string {
   let actual = texto;
   for (let k = 0; k < pasos; k++) {
-    const sig = siguientePaso(actual, disciplina, zona ?? "Z1");
-    if (sig.palanca == null) break;
-    actual = sig.texto;
+    const antes = entera(actual);
+    const cabe = (t: string) => caeEnSuTecho(antes, entera(t), disciplina);
+    const sig = siguientePaso(actual, disciplina, zona ?? "Z1", { cabe });
+    if (sig.palanca != null) {
+      actual = sig.texto;
+      continue;
+    }
+    // La palanca de su deporte (una vuelta más) rompe el techo: una repetición más dentro.
+    const dentro = sig.motivo === "cabe" ? unaRepeticionDentro(actual, disciplina, zona, cabe) : null;
+    if (dentro == null) break;
+    actual = dentro;
   }
   return actual;
+}
+
+/**
+ * Cuando la vuelta de más rompe su techo (`2x(6x10")` → `3x(…)` es +50 %): una
+ * repetición más en una pieza de trabajo de dentro (`2x(7x10")`), la de zona
+ * más alta primero, si cabe. null si ninguna.
+ */
+function unaRepeticionDentro(texto: string, disciplina: DisciplineCode, zona: string | null, cabe: (t: string) => boolean): string | null {
+  const s = leerSesion(texto, disciplina, { zonaDeCelda: zona });
+  if (!s) return null;
+  const piezas = s.piezas
+    .filter((x) => x.trabajo && x.reps && !x.reps.fijo && x.repsValor >= 1)
+    .sort((a, b) => numeroDeZona(b.zona) - numeroDeZona(a.zona) || a.indice - b.indice);
+  for (const pieza of piezas) {
+    const r = cambiarReps(s, pieza, pieza.repsValor + 1);
+    if (r && r.texto !== texto && cabe(r.texto)) return r.texto;
+  }
+  return null;
 }
 
 /** Una línea que solo separa las partes de su sesión (`-----`). */
@@ -387,9 +467,10 @@ function subirUnaParte(
     const zona = zonaDelTexto(parte.texto, disciplina);
     const s = leerSesion(parte.texto, disciplina, { zonaDeCelda: zona });
     if (!s || s.dosisSinMedir) continue;
-    const subida = subirPorPalanca(parte.texto, disciplina, zona, pasos);
+    const conParte = (t: string) => [...lineas.slice(0, parte.desde), t, ...lineas.slice(parte.hasta)].join("\n");
+    const subida = subirPorPalanca(parte.texto, disciplina, zona, pasos, conParte);
     if (subida === parte.texto) continue;
-    const nuevo = [...lineas.slice(0, parte.desde), subida, ...lineas.slice(parte.hasta)].join("\n");
+    const nuevo = conParte(subida);
     // La sesión entera tiene que seguir leyéndose si se leía.
     if (leidaEntera && !leerSesion(nuevo, disciplina, { zonaDeCelda: zonaDelTexto(nuevo, disciplina) })) continue;
     return { texto: nuevo, antes: parte.texto, despues: subida };
@@ -433,7 +514,11 @@ export function progresarTexto(args: {
   if (!s) return igual("no_se_lee");
 
   const impacto = args.impacto === true;
-  if (esRodaje(texto, disciplina, p) && !(impacto && esSerieSinZona(texto, disciplina, p))) return rodaje(s, args, p, pasos, igual);
+  if (esRodaje(texto, disciplina, p) && !(impacto && esSerieSinZona(texto, disciplina, p))) {
+    const r = rodaje(s, args, p, pasos, igual);
+    // El largo sube en su banda (+5-17 %), que en carrera larga pasa su techo (+10 %): manda el techo.
+    return r.cambia && !caeEnSuTecho(texto, r.texto, disciplina, pasos) ? igual("meseta") : r;
+  }
 
   const actual = s.dosisSinMedir ? texto : subirPorPalanca(texto, disciplina, zona, pasos);
   if (actual !== texto) {

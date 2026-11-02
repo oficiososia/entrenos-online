@@ -19,11 +19,17 @@
  * escribe (`lib/grupos/aplicar-plan.ts`); al confirmar se recalcula (nunca se
  * fía de lo que tiene el navegador). El resultado se deshace entero desde el
  * aviso (D5). Lo monta `plan-del-grupo.tsx`.
+ *
+ * Se lee DE UN VISTAZO (2-nov-2026): el resumen y el de cada atleta son
+ * contadores («1 de 4 atletas · 8 cambian · 2 de día…», la frase entera en su
+ * `title`), cada sesión por lesión es un ENTRENO (`FilaPorLesion`, con lo que
+ * quita lo recortado tachado) y el aviso de un hueco movido va en una línea
+ * («mié → jue · no entrena el mié · …», `avisoDeDiaCorto`).
  */
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { AlertTriangle, ArrowRight, HeartPulse, Loader2 } from "lucide-react";
+import { AlertTriangle, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -31,7 +37,11 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { cn } from "@/lib/utils";
 import { formatLongDate } from "@/lib/periodization/utils";
 import type { AccionVista, AtletaVista, VistaPrevia } from "@/lib/grupos/plan-del-grupo-escritura";
+import type { ResumenDeAplicacion } from "@/lib/grupos/aplicar-plan";
 import { COLOR_POR_LESION, FilaPorLesion } from "@/components/athletes/lesiones/fila-por-lesion";
+import { TarjetaDeEntreno, deporteDelEntreno, seLeePorBloques } from "@/components/workouts/tarjeta-de-entreno";
+import { PorqueAlTocar } from "@/components/domain/porque-al-tocar";
+import { avisoDeDiaCorto } from "@/lib/grupos/aviso-de-dia";
 import type { DecisionPorLesion } from "@/lib/athletes/lesiones/por-lesion";
 import {
   aplicarPlanDelGrupoAction,
@@ -209,17 +219,20 @@ export function VistaPreviaContenido({
 }) {
   const conflictos = data.atletas.flatMap((a) => a.acciones.filter(esDeConflicto).map((x) => clave(a.athleteId, x.huecoId)));
   const porDecidir = data.atletas.reduce((n, a) => n + a.acciones.filter((x) => x.porLesion && !x.porLesion.decision).length, 0);
+  const r = data.resumen;
   return (
     <>
-      <p className="rounded-md bg-muted/50 px-3 py-2 text-sm font-medium" data-resumen-aplicar data-ayuda="aplicar-resumen">
-        {data.resumen.frase}
-      </p>
-      {porDecidir > 0 ? (
-        <p className="flex items-center gap-2 rounded-md border border-rose-500/40 bg-rose-500/5 px-3 py-2 text-sm" data-por-lesion-por-decidir>
-          <HeartPulse className="size-4 text-rose-600" aria-hidden="true" />
-          {porDecidir} por lesión sin decidir
-        </p>
-      ) : null}
+      <PorqueAlTocar
+        data-resumen-aplicar
+        data-ayuda="aplicar-resumen"
+        porque={r.frase}
+        marcas={
+          <>
+            <Contador n={r.atletasAfectados} texto={`de ${r.atletas} atleta${r.atletas === 1 ? "" : "s"}`} fuerte />
+            <Contadores r={r} porDecidir={porDecidir} />
+          </>
+        }
+      />
       {conflictos.length > 0 ? (
         <div
           data-ayuda="aplicar-conflictos"
@@ -254,6 +267,55 @@ export function VistaPreviaContenido({
           />
         ))}
       </ul>
+    </>
+  );
+}
+
+/** Lo que cuentan el resumen de la vista previa y el de cada atleta (los dos tienen estas cifras). */
+type Cifras = Pick<
+  ResumenDeAplicacion,
+  "entran" | "cambian" | "quitan" | "movidos" | "tuyos" | "conflictos" | "pasados" | "porLesion" | "porLesionPorDecidir" | "sinDia" | "semanasSuyas" | "noVa" | "fueraDeSuPlan"
+>;
+
+/** Una cifra con su palabra: «8 cambian». */
+function Contador({ n, texto, tono, fuerte, title, ...resto }: { n: number; texto: string; tono?: string; fuerte?: boolean; title?: string } & Record<`data-${string}`, unknown>) {
+  return (
+    <span
+      {...resto}
+      title={title}
+      className={cn("inline-flex items-baseline gap-1 rounded px-1.5 py-0.5 text-xs", tono ?? "bg-muted/60 text-muted-foreground", fuerte && "text-sm")}
+    >
+      <span className="font-mono font-semibold tabular-nums text-foreground">{n}</span>{" "}
+      {texto}
+    </span>
+  );
+}
+
+/** Las cifras que no son cero, en contadores compactos (la frase entera, en el `title` de quien los monta). */
+function Contadores({ r, porDecidir }: { r: Cifras; porDecidir?: number }) {
+  const sinDecidir = porDecidir ?? r.porLesionPorDecidir;
+  const lista: Array<{ n: number; texto: string; tono?: string; title?: string; data?: string }> = [
+    { n: r.entran, texto: "entran", tono: COLOR.crear },
+    { n: r.cambian, texto: "cambian", tono: COLOR.reemplazar },
+    { n: r.quitan, texto: "se quitan", tono: COLOR.quitar },
+    { n: r.movidos, texto: "de día", tono: "bg-sky-500/15 text-sky-800 dark:text-sky-200", title: "Movidos de día: a revisar" },
+    { n: r.conflictos, texto: "conflicto" + (r.conflictos === 1 ? "" : "s"), tono: COLOR.conflicto },
+    { n: r.tuyos, texto: r.tuyos === 1 ? "tuyo" : "tuyos", tono: COLOR.respetado, title: "Cambios tuyos que se respetan" },
+    { n: r.porLesion, texto: "por lesión", tono: COLOR_POR_LESION },
+    { n: sinDecidir, texto: "sin decidir", tono: "bg-rose-500/25 text-rose-900 dark:text-rose-100", title: "Por lesión sin decidir: no se escriben", data: "por-lesion-por-decidir" },
+    { n: r.sinDia, texto: "sin día" },
+    { n: r.semanasSuyas, texto: "en semana suya", title: "En semanas suyas: no se pisan" },
+    { n: r.noVa, texto: "no va", title: "De subgrupos a los que no va" },
+    { n: r.fueraDeSuPlan, texto: "fuera de su plan" },
+    { n: r.pasados, texto: "no se tocan", title: "Ya pasados o hechos: no se tocan" },
+  ];
+  return (
+    <>
+      {lista
+        .filter((x) => x.n > 0)
+        .map((x) => (
+          <Contador key={x.texto} n={x.n} texto={x.texto} tono={x.tono} title={x.title} {...(x.data ? { [`data-${x.data}`]: "" } : {})} />
+        ))}
     </>
   );
 }
@@ -298,20 +360,7 @@ function AtletaEnLaVista({
   onDecidirPorLesion: (claves: readonly string[], d: DecisionPorLesion) => void;
 }) {
   const r = atleta.resumen;
-  const n = (k: number, uno: string, varios: string) => (k > 0 ? `${k} ${k === 1 ? uno : varios}` : null);
-  const partes = [
-    n(r.entran, "entra", "entran"),
-    n(r.cambian, "cambia", "cambian"),
-    n(r.quitan, "se quita", "se quitan"),
-    n(r.movidos, "movido de día", "movidos de día"),
-    n(r.tuyos, "cambio tuyo se respeta", "cambios tuyos se respetan"),
-    n(r.conflictos, "conflicto", "conflictos"),
-    n(r.semanasSuyas, "en semana suya", "en semanas suyas"),
-    n(r.sinDia, "sin día", "sin día"),
-    n(r.noVa, "de un subgrupo al que no va", "de subgrupos a los que no va"),
-    n(r.porLesion, "adaptada por lesión", "adaptadas por lesión"),
-    n(r.porLesionPorDecidir, "por lesión sin decidir", "por lesión sin decidir"),
-  ].filter(Boolean);
+  const algo = (Object.keys(r) as Array<keyof typeof r>).some((k) => k !== "decididos" && k !== "pasados" && r[k] > 0);
   const conflictosDeEste = atleta.acciones.filter(esDeConflicto).length;
   // «Aceptar todas»: su sesión de texto no entra (la elige él, una a una).
   const deLesion = atleta.acciones.filter((a) => a.porLesion && a.porLesion.accion !== "sin_propuesta" && a.porLesion.accion !== "elegir");
@@ -323,12 +372,7 @@ function AtletaEnLaVista({
       <details open={r.conflictos > 0 || r.porLesion > 0 || r.porLesionPorDecidir > 0}>
         <summary className="touch-target flex cursor-pointer list-none flex-wrap items-center gap-x-2 gap-y-1 px-3 py-2 [&::-webkit-details-marker]:hidden">
           <span className="font-medium">{atleta.nombre}</span>
-          <span className="text-xs text-muted-foreground">{partes.length > 0 ? partes.join(" · ") : "nada cambia"}</span>
-          {r.pasados > 0 ? (
-            <span className="text-xs text-muted-foreground">
-              · {r.pasados === 1 ? "1 ya pasado: no se toca" : `${r.pasados} ya pasados: no se tocan`}
-            </span>
-          ) : null}
+          {algo || r.pasados > 0 ? <Contadores r={r} /> : <span className="text-xs text-muted-foreground">nada cambia</span>}
           <span className="basis-full text-xs text-muted-foreground">{atleta.destino}</span>
         </summary>
         <div className="flex flex-col gap-1.5 border-t border-border px-3 py-2">
@@ -364,7 +408,7 @@ function AtletaEnLaVista({
                 original={a.delGrupo ?? a.titulo}
                 etiquetaOriginal="Grupo"
                 etiquetaSinAdaptar="Como el grupo"
-                aviso={a.aviso}
+                aviso={a.aviso ? avisoDeDiaCorto(a.aviso) : null}
                 onDecidir={(d) => onDecidirPorLesion([clave(atleta.athleteId, a.huecoId)], d)}
               />
             ) : (
@@ -392,6 +436,12 @@ function LoQueCambia({ diferencias, lado }: { diferencias: AccionVista["diferenc
   );
 }
 
+/** ¿Los dos textos son del mismo deporte (por su cabecera)? Solo entonces se marcan las series que cambian. */
+function mismoDeporte(a: string | null | undefined, b: string | null | undefined): boolean {
+  const da = deporteDelEntreno(null, a);
+  return da != null && da === deporteDelEntreno(null, b);
+}
+
 function FilaDeAccion({ a, decision, onDecidir }: { a: AccionVista; decision: Decision | undefined; onDecidir: (d: Decision) => void }) {
   const conflicto = esDeConflicto(a);
   return (
@@ -401,14 +451,20 @@ function FilaDeAccion({ a, decision, onDecidir }: { a: AccionVista; decision: De
           {a.tipo === "reemplazar" && a.porque === "Adoptas lo del grupo" ? "Adoptas lo del grupo" : ETIQUETA[a.tipo]}
         </span>
         <span className="font-mono text-xs tabular-nums text-muted-foreground">{formatLongDate(a.fecha ?? a.fechaDelGrupo)}</span>
-        {a.antes ? (
-          <span className="inline-flex flex-wrap items-center gap-1">
-            <span className="text-muted-foreground line-through">{a.antes}</span>
-            <ArrowRight className="size-3" aria-hidden="true" />
-          </span>
-        ) : null}
-        {a.titulo && !(conflicto && a.delGrupo) ? <span className="min-w-0">{a.titulo}</span> : null}
       </div>
+      {conflicto && a.delGrupo ? null : a.antes && a.titulo ? (
+        mismoDeporte(a.antes, a.titulo) && seLeePorBloques(a.antes, null) && seLeePorBloques(a.titulo, null) ? (
+          // Lo que cambia, en el entreno que entra: lo de antes que ya no está, tachado debajo.
+          <TarjetaDeEntreno texto={a.titulo} frente={a.antes} conLasQueSalen />
+        ) : (
+          <div className="grid gap-1 sm:grid-cols-2">
+            <TarjetaDeEntreno texto={a.antes} apagada />
+            <TarjetaDeEntreno texto={a.titulo} />
+          </div>
+        )
+      ) : a.titulo || a.antes ? (
+        <TarjetaDeEntreno texto={a.titulo ?? a.antes} apagada={a.tipo === "quitar"} />
+      ) : null}
       {a.porque && a.porque !== "Adoptas lo del grupo" ? <p className="text-xs text-muted-foreground">{a.porque}</p> : null}
       {a.tecnica ? (
         <p data-tecnica-del-atleta className="font-mono text-[11px] text-violet-700 dark:text-violet-300">
@@ -416,23 +472,33 @@ function FilaDeAccion({ a, decision, onDecidir }: { a: AccionVista; decision: De
         </p>
       ) : null}
       {conflicto && a.delGrupo ? (
-        <div className="grid gap-1 text-xs sm:grid-cols-2">
-          <span className="rounded border border-border px-1.5 py-1">
-            <span className="text-muted-foreground">Tiene ahora (tuyo): </span>
-            {a.titulo ?? "—"}
-            <LoQueCambia diferencias={a.diferencias} lado="suyo" />
-          </span>
-          <span className="rounded border border-border px-1.5 py-1">
-            <span className="text-muted-foreground">El grupo ahora (a su nivel): </span>
-            {a.delGrupo}
-            <LoQueCambia diferencias={a.diferencias} lado="grupo" />
-          </span>
+        <div className="grid gap-1 sm:grid-cols-2">
+          <TarjetaDeEntreno
+            data-lado="suyo"
+            texto={a.titulo}
+            cabecera={
+              <span className="text-[11px] text-muted-foreground">
+                Tuyo
+                <LoQueCambia diferencias={a.diferencias} lado="suyo" />
+              </span>
+            }
+          />
+          <TarjetaDeEntreno
+            data-lado="grupo"
+            texto={a.delGrupo}
+            frente={mismoDeporte(a.titulo, a.delGrupo) && seLeePorBloques(a.titulo, null) ? a.titulo : null}
+            cabecera={
+              <span className="text-[11px] text-muted-foreground">
+                Grupo, a su nivel
+                <LoQueCambia diferencias={a.diferencias} lado="grupo" />
+              </span>
+            }
+          />
         </div>
       ) : null}
       {a.aviso ? (
-        <p className="rounded bg-sky-500/10 px-1.5 py-1 text-xs text-sky-900 dark:text-sky-100">
-          {a.movido ? "Para revisar: " : ""}
-          {a.aviso}
+        <p className="rounded bg-sky-500/10 px-1.5 py-1 text-xs text-sky-900 dark:text-sky-100" title={a.aviso} data-aviso-de-dia>
+          {avisoDeDiaCorto(a.aviso)}
         </p>
       ) : null}
       {conflicto ? (

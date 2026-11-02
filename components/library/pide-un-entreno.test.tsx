@@ -349,7 +349,7 @@ describe("PideUnEntreno", () => {
     const filas = tabla.querySelectorAll("tr");
     expect([...filas].map((f) => f.querySelector("th")?.textContent)).toEqual(["N10", "N7 · Ana, Luis"]);
     expect(filas[0]!.querySelector("td")?.textContent).toBe("8x3’Z4 r=2’Z1");
-    expect(filas[1]!.querySelector("td")?.textContent).toBe("6x3’Z4 r=2’Z1máquina");
+    expect(filas[1]!.querySelector("td")?.textContent).toBe("6x3’Z4 r=2’Z1IA");
   });
 
   it("en la biblioteca (sin onPoner) no hay «Poner», pero sí «Proponer uno nuevo» y su «Guardar»", async () => {

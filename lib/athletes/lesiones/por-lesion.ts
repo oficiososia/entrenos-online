@@ -204,6 +204,8 @@ export interface EntradaDeAdaptarSesiones {
   decisiones?: ReadonlyMap<string, DecisionPorLesion>;
   /** Sus ritmos por zona: pasan sus metros a tiempo al trasladar su sesión de texto. */
   ritmos?: RitmosDelAtleta;
+  /** Su carrera más larga de los últimos 30 días (s): tope de la carrera trasladada desde la bici (ver EntradaAdaptar en adaptar.ts). */
+  carreraMasLarga30dS?: number | null;
 }
 
 /** Lo que un camino necesita para adaptar por lesión, sin sus sesiones (lo arma `entradaDeLesionDelAtleta`). */
@@ -276,6 +278,7 @@ export function adaptarLasSesiones(e: EntradaDeAdaptarSesiones): Map<string, Lin
       catalogo: catalogoPara(e.catalogo, s.peldano),
       hoy: e.hoy,
       ritmos: e.ritmos,
+      carreraMasLarga30dS: e.carreraMasLarga30dS ?? null,
     });
     if (r.accion === "mantener") continue;
     const original: SesionOriginal = { workoutId: s.workoutId, titulo: s.titulo, duracionS: s.duracionS, disciplina: s.disciplina, zona: s.zona };
@@ -319,7 +322,8 @@ export interface VistaPorLesion {
   procedencia: "RESPALDO" | "DOCTRINA";
   avisos: string[];
   /** «Cambiar»: las otras opciones de su celda, ya con su entreno. En `elegir`, las de su sesión de texto (`titulo` = el texto). */
-  alternativas: Array<{ id: string; texto: string; titulo: string | null }>;
+  /** `disciplina`: el deporte de la opción (de donde se construye: `por.disciplina`); null en «quitar». `vistaPorLesion` la rellena siempre; opcional en el tipo solo para no romper las vistas de prueba de la pantalla. */
+  alternativas: Array<{ id: string; texto: string; titulo: string | null; disciplina?: string | null }>;
   /** `elegir` (o sin propuesta por eso): la opción de su sesión de texto que no cabe, con su porqué. */
   noCaben?: Array<{ id: string; texto: string; porque: string }>;
   /** La que rige (la suya o, con plan de gestión, «aceptar»). null = por decidir: no se escribe. */
@@ -372,6 +376,7 @@ export function vistaPorLesion(
       id: x.id,
       texto: x.texto,
       titulo: x.accion === "sustituir" ? nombre(x.por.workoutId, x.por.workoutId == null ? x.por.titulo : null) : null,
+      disciplina: x.accion === "sustituir" ? x.por.disciplina : null,
     })),
     noCaben: ajuste.accion === "elegir" || ajuste.accion === "sin_propuesta" ? (ajuste.noCaben ?? []) : [],
     decision,

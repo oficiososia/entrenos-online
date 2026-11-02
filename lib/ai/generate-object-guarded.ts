@@ -225,7 +225,8 @@ export async function generateObjectGuarded<S extends z.ZodType>(
 export async function generateTextGuarded(
   args: {
     model: LanguageModelArg;
-    system: string;
+    /** Ausente = sin mensaje de sistema (el prompt lo dice todo, como el de la progresión de la semana). */
+    system?: string;
     prompt: string;
   },
   opts: GuardedCallOptions = {},
@@ -241,7 +242,7 @@ export async function generateTextGuarded(
   try {
     const { text, usage } = await generateText({
       model: args.model,
-      system: args.system,
+      ...(args.system != null ? { system: args.system } : {}),
       prompt: args.prompt,
       abortSignal: controller.signal,
       maxRetries,

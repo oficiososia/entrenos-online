@@ -9,8 +9,11 @@ import {
   esRodaje,
   esSerieSinZona,
   progresarTexto,
+  respetaSusZonas,
   SUBIDA_DEL_RODAJE_LARGO,
+  zonasEscritas,
 } from "./progresar-texto";
+import { caeEnSuTecho } from "./progresar-por-tendencia";
 
 /**
  * La semana REAL del grupo (19-oct-2026, 14 huecos, 12 de texto de TP): con
@@ -183,7 +186,8 @@ describe("progresarTexto — IMPACTO: la calidad sube también (decisión del 29
 
   it("en IMPACTO las series sin zona suben por su palanca; en CARGA se copian como antes", () => {
     const bici = { texto: `2x(6x10" ALL OUT)`, disciplina: "ciclismo" as const, duracionS: 5160 };
-    expect(progresarTexto({ ...impacto, ...bici })).toMatchObject({ texto: `3x(6x10" ALL OUT)`, cambia: true, motivo: "sube_palanca", duracionS: 5220 });
+    // Una vuelta más (3x) es +50 % de lo que lee el lector, sobre su techo (+25 %): una repetición dentro (2-nov-2026).
+    expect(progresarTexto({ ...impacto, ...bici })).toMatchObject({ texto: `2x(7x10" ALL OUT)`, cambia: true, motivo: "sube_palanca", duracionS: 5180 });
     expect(progresarTexto({ ...base, ...bici })).toMatchObject({ texto: bici.texto, cambia: false, motivo: "rodaje_corto" });
     const rectas = { texto: `6x40" Progresivos`, disciplina: "carrera" as const, duracionS: 3120 };
     expect(progresarTexto({ ...impacto, ...rectas })).toMatchObject({ texto: `7x40" Progresivos`, motivo: "sube_palanca", duracionS: 3160 });
@@ -199,13 +203,13 @@ describe("progresarTexto — IMPACTO: la calidad sube también (decisión del 29
     expect(progresarTexto({ ...base, texto: MIERCOLES, disciplina: "carrera", duracionS: 3690 })).toMatchObject({ texto: MIERCOLES, cambia: false, motivo: "meseta" });
   });
 
-  it("en IMPACTO un nado que el lector no mide entero sube por su bloque de calidad (+1 vuelta), con sus metros y su duración", () => {
+  it("en IMPACTO un nado sube por su calidad más alta dentro de su techo: una vuelta más (+600 m, +18 %) lo pasa; una repetición de la Z8 en cada vuelta", () => {
     const r = progresarTexto({ ...impacto, texto: NADO_VIERNES, disciplina: "natacion", duracionS: 3374, distanciaM: 3400 });
     expect(r).toMatchObject({ cambia: true, motivo: "sube_palanca" });
-    expect(r.texto).toBe(NADO_VIERNES.replace("-----\n3x\n", "-----\n4x\n"));
-    // 4x25 + 2x100 + 4x25 + 200 = 600 m por vuelta, al ritmo de la sesión.
-    expect(r.distanciaM).toBe(4000);
-    expect(r.duracionS).toBe(Math.round((3374 * 4000) / 3400));
+    expect(r.texto).toBe(NADO_VIERNES.replace(`4x25/15"Z8`, `5x25/15"Z8`));
+    // 25 m más en cada una de sus 3 vueltas, al ritmo de la sesión.
+    expect(r.distanciaM).toBe(3475);
+    expect(r.duracionS).toBe(Math.round((3374 * 3475) / 3400));
     expect(progresarTexto({ ...base, texto: NADO_VIERNES, disciplina: "natacion", duracionS: 3374, distanciaM: 3400 })).toMatchObject({ cambia: false, motivo: "dosis_sin_medir" });
   });
 
@@ -239,5 +243,39 @@ describe("cambiarElTrozo — el trozo de la serie principal de un nado", () => {
 
   it("un nado de una pieza no tiene trozo", () => {
     expect(cambiarElTrozo({ texto: "2000 Z1", disciplina: "natacion", sentido: 1 })).toBeNull();
+  });
+});
+
+describe("la palanca no rompe su techo, y una sesión suave no cambia de zonas (2-nov-2026)", () => {
+  it("una palanca que salta por encima de su techo medido no se da (nado 2X → 3X, +50 %)", () => {
+    const n = `2X 1400Z1 4x200/15" Z2`;
+    const r = progresarTexto({ ...base, texto: n, disciplina: "natacion", duracionS: 3826, distanciaM: 4400 });
+    expect(r.texto).not.toContain("3X");
+    expect(caeEnSuTecho(n, r.texto, "natacion")).toBe(true);
+  });
+  it("tampoco en IMPACTO: 3x(3x20\") → 4x(…) es +33 % en bici corta (techo +25 %)", () => {
+    const n = `3x(3x20" al 100% R’=3’ ) R’=5’Z1`;
+    const r = progresarTexto({ ...base, impacto: true, texto: n, disciplina: "ciclismo", duracionS: 8400 });
+    expect(caeEnSuTecho(n, r.texto, "ciclismo")).toBe(true);
+    const c = `3x(2'Z4-1'Z1-1'Z4-1'Z1-1'Z4-1'Z1) 4x(30"Z6-1'30 Z1)`;
+    expect(caeEnSuTecho(c, progresarTexto({ ...base, impacto: true, texto: c, disciplina: "carrera", duracionS: 3720 }).texto, "carrera")).toBe(true);
+  });
+  it("las zonas que escribe un texto, también pegadas a los metros («25Z2»)", () => {
+    expect(zonasEscritas("16'Z1 4x1'Z5/1'z1 10'Z1")).toEqual(["Z1", "Z5"]);
+    expect(zonasEscritas(`12x75/10" 6/Z1 6/25Z1-25Z2-25Z1 pa`)).toEqual(["Z1", "Z2"]);
+  });
+  it("una sesión SUAVE no cambia sus zonas; la calidad sí puede cambiar de forma", () => {
+    const suave = `6x100/10" 3Z1-1EST 6x100/10" AL 1- RESP C3/C5 1- PN 4 POS. 2x100/20" PROG 2x800 LOCOMOTOR Z1-Z2 200Z1`;
+    expect(respetaSusZonas(suave, `4x200/10" TUBO BR pa 75Z1-25 MAX DESL. 400AL PA Z1 200Z1`, "natacion")).toBe(false);
+    expect(respetaSusZonas(suave, `12x75/10" 6/Z1 6/25Z1-25Z2-25Z1 pa 200 Z1`, "natacion")).toBe(true);
+    expect(respetaSusZonas("10'Z1 2x6' Z4/2' suave 10'Z1", "15'Z1 6x3' Z4/2' 5'Z1", "carrera")).toBe(true);
+  });
+  it("la calidad cambia de forma pero no de función: sus zonas de calidad (Z3 y más) se quedan (el juez ciego, 2-nov-2026)", () => {
+    // Bici de IMPACTO Z4+Z5+Z6 → «5x5' Z4 EN SUBIDA» pierde su Z5 y su Z6.
+    expect(respetaSusZonas("4x3'Z4 4x2'Z5 4x1' Z6", "5x5' Z4 EN SUBIDA", "ciclismo")).toBe(false);
+    // El nado con su única serie Z4/Z6 no pasa a una técnica Z1.
+    const conCalidad = `10x100/20" 2-Z1 2-AL 50 ESP/50Z1 ------ 2x 4x100/15"Z4 4x50/30"Z6 100 Z1 ------ 200Z1`;
+    expect(respetaSusZonas(conCalidad, `4x200/10" TUBO BR pa 75Z1-25 MAX DESL. 3x 4x75/10" 25PM LAT 200Z1`, "natacion")).toBe(false);
+    expect(respetaSusZonas("16'Z1 4x40\" PROG 10x1'Z5/1'Z1 10'Z1", "20'Z1 8x1'Z5/1'Z1 3x30\" 10'Z1", "carrera")).toBe(true);
   });
 });

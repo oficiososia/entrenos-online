@@ -14,6 +14,8 @@ import {
   semanasSiguientes,
   type SemanaDelPlanDelGrupo,
 } from "./duplicar-huecos";
+import { partirLibre } from "@/lib/periodization/disciplina-del-libre";
+import { formasNuevas, medirForma, type FormaDelRepertorio } from "./forma-nueva";
 import type { HuecoDelGrupo } from "./hueco";
 
 /**
@@ -1012,7 +1014,8 @@ describe("«Progresar» a una semana de IMPACTO: la calidad sube también (decis
   it("en IMPACTO la meseta de su serie no frena la calidad: sube un paso por su palanca", () => {
     const n = porId(plan(IMPACTO));
     expect(n.get("o-x")).toMatchObject({ titulo: MIERCOLES.replace("2x(3x100Z8", "3x(3x100Z8"), motivoDelTexto: "sube_palanca", porQue: "regla" });
-    expect(n.get("o-j")).toMatchObject({ titulo: `Ciclismo\n3x(6x10" ALL OUT)`, duracionPedidaS: 5220, motivoDelTexto: "sube_palanca" });
+    // 3x(…) pasaría su techo (+50 % de lo que lee el lector): una repetición dentro (2-nov-2026).
+    expect(n.get("o-j")).toMatchObject({ titulo: `Ciclismo\n2x(7x10" ALL OUT)`, duracionPedidaS: 5180, motivoDelTexto: "sube_palanca" });
     expect(n.get("o-v")).toMatchObject({ titulo: `Carrera\n7x40" Progresivos`, duracionPedidaS: 3160, motivoDelTexto: "sube_palanca" });
     // El rodaje sigue a su serie: meseta.
     expect(n.get("o-m")).toMatchObject({ titulo: "Ciclismo\n100'Z1", motivoDelTexto: "meseta", porQue: "meseta" });
@@ -1073,5 +1076,95 @@ describe("lineasDelDestino — lo que sale al sustituir (31-oct-2026, «sí, sus
     expect(d.estado).toBe("ocupada");
     expect(d.sustituidos ?? []).toEqual([]);
     expect(lineasDelDestino(d, () => null, new Map())).toEqual([]);
+  });
+});
+
+describe("«Otra forma» respeta la doctrina sobre la sesión FINAL (2-nov-2026)", () => {
+  const SEM: SemanaDelPlanDelGrupo[] = [
+    { id: "o", weekStart: "2026-10-19", microcycleType: "CARGA", mesocycleId: "b", descarga: false, fase: "base" },
+    { id: "d", weekStart: "2026-10-26", microcycleType: "CARGA", mesocycleId: "b", descarga: false, fase: "base" },
+  ];
+  const deTexto = (id: string, disciplina: string, titulo: string, duracionPedidaS: number, distanciaPedidaM: number | null = null) =>
+    hueco({ id, microcycleId: "o", weekStart: "2026-10-19", dia: 3, disciplina, zona: null, familyId: null, peldano: null, workoutId: null, nivelRef: null, fijado: true, titulo, notas: null, carreraId: null, duracionPedidaS, distanciaPedidaM });
+  const forma = (clave: string, texto: string, disciplina: string, distanciaM: number | null = null) =>
+    medirForma({ clave, origen: "corpus", disciplina, texto, duracionS: 3600, distanciaM, workoutId: null })!;
+  const plan = (h: HuecoDelGrupo, repertorio: FormaDelRepertorio[]) =>
+    planDeDuplicarHuecos({
+      origen: SEM[0]!,
+      huecosDelOrigen: [h],
+      destinos: [SEM[1]!],
+      existentes: new Map(),
+      hoy: HOY_ANTES,
+      sustituir: false,
+      formas: { repertorio, series: new Map([[h.id, [partirLibre(h.titulo!).cuerpo, partirLibre(h.titulo!).cuerpo]]]) },
+    }).destinos[0]!.nuevos[0]!;
+
+  it("una forma que pasa su techo medido (+40 % en carrera corta) no es la propuesta ni una alternativa", () => {
+    const h = deTexto("x", "carrera", "Carrera\n10'Z1 4x3' Z4/2' 10'Z1", 2400);
+    const larga = forma("a-larga", "20'Z1 12' Z4 20'Z1", "carrera");
+    const cabe = forma("b-cabe", "10'Z1 2x(3x2' Z4/1') 10'Z1", "carrera");
+    // Las dos son de su repertorio para esta serie (misma función y zona).
+    expect(formasNuevas({ actual: { texto: "10'Z1 4x3' Z4/2' 10'Z1", disciplina: "carrera" }, repertorio: [larga, cabe] }).map((x) => x.clave)).toEqual(["a-larga", "b-cabe"]);
+    const c = plan(h, [larga, cabe]);
+    expect(c.porQue).toBe("forma");
+    expect(c.titulo).toBe("Carrera\n10'Z1 2x(3x2' Z4/1') 10'Z1");
+    expect(c.alternativas?.map((a) => a.clave)).toEqual(["b-cabe", "progresada"]);
+  });
+
+  it("la red sobre lo compuesto: una etapa que se salta el techo (25’ → 35’) deja la copia como el origen", () => {
+    const h = deTexto("r", "carrera", "Carrera\n25' continuos", 1500);
+    const c = planDeDuplicarHuecos({
+      origen: SEM[0]!,
+      huecosDelOrigen: [h],
+      destinos: [SEM[1]!],
+      existentes: new Map(),
+      hoy: HOY_ANTES,
+      sustituir: false,
+      progresarTexto: () => ({ tipo: "texto", titulo: "Carrera\n35' continuos", duracionPedidaS: 2100, distanciaPedidaM: null, motivo: "sube_palanca", cambia: true }),
+    }).destinos[0]!;
+    expect(c.nuevos[0]).toMatchObject({ titulo: "Carrera\n25' continuos", duracionPedidaS: 1500, motivoDelTexto: "meseta" });
+    expect(c.progresados).toBe(0);
+  });
+
+  it("un nado suave no cambia sus zonas por otra forma (la técnica Z1-Z2 no se queda en Z1)", () => {
+    const N = `6x100/10" 3Z1-1EST\n2x800 LOCOMOTOR Z1-Z2\n200Z1`;
+    const h = deTexto("n", "natacion", `Natación\n${N}`, 2160, 2400);
+    const soloZ1 = forma("a-solo-z1", `4x200/10" 75Z1-25 MAX DESL.\n1400 AL PA Z1\n200Z1`, "natacion", 2400);
+    const conZ2 = forma("b-con-z2", `6x100/10" 3Z1-1EST\n4x400 PROG Z1-Z2\n200Z1`, "natacion", 2400);
+    const nuevas = formasNuevas({ actual: { texto: N, disciplina: "natacion", distanciaM: 2400 }, repertorio: [soloZ1, conZ2] }).map((x) => x.clave);
+    expect(nuevas).toContain("a-solo-z1");
+    const c = plan(h, [soloZ1, conZ2]);
+    expect(c.alternativas?.map((a) => a.clave) ?? []).not.toContain("a-solo-z1");
+    expect(c.titulo).not.toContain("1400 AL PA Z1");
+  });
+
+  it("otra forma no clona otra sesión de la semana ni repite la que ya eligió otro hueco (el juez ciego: el mismo nado el lunes y el jueves)", () => {
+    const A = `8x100/10" 3Z1-1EST\n2x800 LOCOMOTOR Z1-Z2\n200Z1`;
+    const B = `6x100/10" 3Z1-1EST\n4x400 PROG Z1-Z2\n200Z1`;
+    const C = `2x 4x100/10" 3Z1-1EST\n2x400 PROG Z1-Z2\n200Z1`;
+    const D = `4x200/10" 3Z1-1EST\n1600 LOCOMOTOR Z1-Z2\n200Z1`;
+    const h1 = { ...deTexto("lun", "natacion", `Natación\n${A}`, 2160, 2600), dia: 1 };
+    const h2 = { ...deTexto("jue", "natacion", `Natación\n${B}`, 2160, 2600), dia: 4 };
+    const h3 = { ...deTexto("vie", "natacion", `Natación\n${A}`, 2160, 2600), dia: 5 };
+    const rep = [forma("a-b", B, "natacion", 2600), forma("b-c", C, "natacion", 2600), forma("c-d", D, "natacion", 2600)];
+    const cuerpo = (h: HuecoDelGrupo) => partirLibre(h.titulo!).cuerpo;
+    const d = planDeDuplicarHuecos({
+      origen: SEM[0]!,
+      huecosDelOrigen: [h1, h2, h3],
+      destinos: [SEM[1]!],
+      existentes: new Map(),
+      hoy: HOY_ANTES,
+      sustituir: false,
+      formas: { repertorio: rep, series: new Map([h1, h3].map((h) => [h.id, [cuerpo(h), cuerpo(h)]] as const)) },
+    }).destinos[0]!;
+    const por = new Map(d.nuevos.map((n) => [n.origenId, n]));
+    // B es la sesión del jueves: no es «otra forma» del lunes (ni la propuesta ni una alternativa).
+    const lun = por.get("lun")!;
+    const vie = por.get("vie")!;
+    expect([`Natación\n${C}`, `Natación\n${D}`]).toContain(lun.titulo);
+    expect(lun.alternativas?.map((a) => a.clave)).not.toContain("a-b");
+    // El viernes repetía la del lunes: otra de su repertorio, no la misma que ya tiene el lunes.
+    expect([`Natación\n${C}`, `Natación\n${D}`]).toContain(vie.titulo);
+    expect(vie.titulo).not.toBe(lun.titulo);
   });
 });

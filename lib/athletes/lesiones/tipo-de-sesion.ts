@@ -9,6 +9,9 @@
  *
  *  · gimnasio                          → gym
  *  · zona ≥ Z3                          → series
+ *  · sin zona, un esfuerzo al máximo escrito («ALL OUT», «al 100 %»,
+ *    `esEsfuerzoMaximo`)                → series (batería del 2-nov-2026: los
+ *    sprints de bici se leían como rodaje y pasaban un tope de Z2)
  *  · el título o la familia dicen técnica → tecnica
  *  · la sesión más larga de esa disciplina en la semana (con duración, y sin
  *    empate: dos igual de largas no son larga ninguna) → larga
@@ -21,6 +24,7 @@
 
 import { TIPOS_DE_SESION, type TipoDeSesion } from "@/lib/periodization/mini-semana";
 import { zonaMaximaDelTexto } from "@/lib/library/warmup-checks";
+import { esEsfuerzoMaximo } from "@/lib/workouts/segmentar-sesion";
 import { zoneNumber } from "@/lib/zones";
 
 /** Zona a partir de la cual una sesión es «series» (calidad). */
@@ -58,6 +62,7 @@ export function tipoSeguroAlPoner(s: SesionParaTipo): TipoDeSesion | null {
   const zona = zonaDeLaSesion(s);
   const z = zona ? zoneNumber(zona) : null;
   if (z != null && z >= ZONA_MINIMA_DE_SERIES) return "series";
+  if (s.zona == null && s.titulo && esEsfuerzoMaximo(s.titulo)) return "series";
   if (s.titulo && TECNICA.test(s.titulo)) return "tecnica";
   return null;
 }

@@ -30,6 +30,7 @@
     "eval:calentamiento-agente": "npx dotenvx run -f .env.local --quiet -- npx tsx --tsconfig scripts/eval/tsconfig.json scripts/eval/calentamiento-agente.ts",
     "eval:calentamientos": "npx dotenvx run -f .env.local --quiet -- npx tsx --tsconfig scripts/eval/tsconfig.json scripts/eval/calentamientos-propuestos.ts",
     "eval:variantes-agente": "npx dotenvx run -f .env.local --quiet -- npx tsx --tsconfig scripts/eval/tsconfig.json scripts/eval/variantes-agente.ts",
+    "eval:progresion-semana": "npx dotenvx run -f .env.local --quiet -- npx tsx --tsconfig scripts/eval/tsconfig.json scripts/eval/progresion-semana-bucle.ts",
     "eval:natacion": "npx dotenvx run -f .env.test -f .env.local --quiet -- npx tsx --tsconfig scripts/eval/tsconfig.json scripts/eval/swim-quality-battery.ts",
     "eval:integration:catalogo": "npx dotenvx run -f .env.local --quiet -- npx tsx --tsconfig scripts/eval/tsconfig.json scripts/eval/catalog-actions-integration.ts",
     "ia:smoke": "npx dotenvx run -f .env.local --quiet -- npx tsx --tsconfig scripts/eval/tsconfig.json scripts/eval/smoke-models.ts",

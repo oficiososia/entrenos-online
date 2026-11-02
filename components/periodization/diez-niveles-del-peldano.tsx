@@ -28,6 +28,7 @@ import {
 } from "@/app/(app)/library/generar-diez-niveles-actions";
 import type { DiezNiveles } from "@/lib/library/generar-diez-niveles";
 import type { AccionDeNivel } from "@/lib/library/derivar/diez-niveles";
+import { PALABRA_DE_IA } from "@/components/workouts/marca-de-ia";
 
 export const ESTADO_DE_NIVEL: Record<AccionDeNivel, string> = {
   semilla: "este",
@@ -35,7 +36,7 @@ export const ESTADO_DE_NIVEL: Record<AccionDeNivel, string> = {
   sustituir: "nuevo",
   suyo: "tuyo",
   bloqueado: "candado",
-  ocupado_maquina: "máquina",
+  ocupado_maquina: PALABRA_DE_IA,
   sin_derivada: "—",
 };
 

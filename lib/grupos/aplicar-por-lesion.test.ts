@@ -399,6 +399,7 @@ describe("«Aplicar» un hueco de TEXTO a un lesionado (29-oct: que elija él)",
     const filas = await filasDe(db, ANA);
     expect(filas).toHaveLength(1);
     expect(filas[0]!.workout_id).toBeNull();
-    expect(String(filas[0]!.custom_description)).toMatch(/^Ciclismo\n12' Z1\n4x30" Progresivos\n2x\(3x\d+"Z8 r=2'\)R=5'Z1\n2x2'Z6\/2' suaves\n10' suaves$/);
+    // Carrera → bici (investigación del 2-nov, C2): lo suave ×2, la calidad ×1.
+    expect(String(filas[0]!.custom_description)).toMatch(/^Ciclismo\n24' Z1\n4x30" Progresivos\n2x\(3x\d+"Z8 r=2'\)R=5'Z1\n2x2'Z6\/2' suaves\n20' suaves$/);
   });
 });

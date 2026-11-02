@@ -26,6 +26,14 @@
  * ella); y el entreno escrito con su marco (`marco-del-entreno.tsx`).
  * Encima de los bloques (no en `compacto`), la línea discreta del material de
  * todo el entreno con sus metros (`lib/workouts/material-de-sesion.ts`).
+ *
+ * Con `frente` (2-nov-2026), el entreno ENTERO con las series que no están en
+ * ese otro texto marcadas (`data-cambia`): la copia de «Duplicar semana» frente
+ * a la semana de origen; y con `conLasQueSalen`, debajo y tachadas, las del
+ * otro que aquí ya no están (la opción «por lesión» frente a la del grupo).
+ * `envolver`: en compacto, las filas parten de línea en vez de cortarse (lo
+ * que el lector no leyó nunca se pierde). En tarjeta, con su deporte y su
+ * medida: `TarjetaDeEntreno` (tarjeta-de-entreno.tsx).
  */
 
 import * as React from "react";
@@ -60,6 +68,9 @@ export function EntrenoPorBloquesDeTexto({
   disciplina,
   compacto = false,
   referencia,
+  frente,
+  conLasQueSalen = false,
+  envolver = false,
   fallback = null,
   className,
 }: {
@@ -68,6 +79,12 @@ export function EntrenoPorBloquesDeTexto({
   compacto?: boolean;
   /** Solo las series que cambian respecto a este texto (la sesión del nivel de referencia). */
   referencia?: string | null;
+  /** El entreno entero, con las series que no están en este otro texto marcadas. */
+  frente?: string | null;
+  /** Con `frente`: también las series del otro que aquí no están, tachadas. */
+  conLasQueSalen?: boolean;
+  /** En compacto, las filas parten de línea en vez de cortarse. */
+  envolver?: boolean;
   /** Lo que se pinta si no hay nada legible. */
   fallback?: React.ReactNode;
   className?: string;
@@ -78,6 +95,16 @@ export function EntrenoPorBloquesDeTexto({
   );
   const entreno = React.useMemo(() => leer(texto), [leer, texto]);
   const deReferencia = React.useMemo(() => (referencia != null ? leer(referencia) : undefined), [leer, referencia]);
+  const delFrente = React.useMemo(() => (frente != null ? leer(frente) : null), [leer, frente]);
+  const cambian = React.useMemo(() => {
+    if (!entreno || !delFrente) return undefined;
+    // `filasQueCambian` filtra sin copiar: las filas que quedan SON las del entreno.
+    return new Set(filasQueCambian(entreno, delFrente)?.secciones.flatMap((s) => s.filas) ?? []);
+  }, [entreno, delFrente]);
+  const salen = React.useMemo(
+    () => (conLasQueSalen && entreno && delFrente ? filasQueCambian(delFrente, entreno) : null),
+    [conLasQueSalen, entreno, delFrente],
+  );
   const igual = (
     <span data-testid="entreno-por-bloques" data-igual className={cn("text-muted-foreground", className)}>
       Igual
@@ -88,7 +115,11 @@ export function EntrenoPorBloquesDeTexto({
     // y en compacto, una sola línea como las demás.
     if (referencia != null && (texto ?? "").trim() === referencia.trim()) return igual;
     if (compacto && texto?.trim()) {
-      return (
+      return envolver ? (
+        <span data-testid="entreno-sin-leer" className={cn("block whitespace-pre-wrap break-words font-mono text-[11px] text-foreground", className)}>
+          {texto.trim()}
+        </span>
+      ) : (
         <span className={cn("block truncate text-[11px] text-foreground", className)} title={texto}>
           {texto.replace(/\s+/g, " ")}
         </span>
@@ -101,21 +132,31 @@ export function EntrenoPorBloquesDeTexto({
     if (!cambia) return igual;
     return <VistaPorBloques entreno={cambia} compacto={compacto} className={className} />;
   }
-  return <VistaPorBloques entreno={entreno} compacto={compacto} className={className} />;
+  return <VistaPorBloques entreno={entreno} compacto={compacto} envolver={envolver} cambian={cambian} salen={salen} className={className} />;
 }
 
 export function VistaPorBloques({
   entreno,
   compacto = false,
   sinTotal = false,
+  envolver = false,
+  cambian,
+  salen = null,
   className,
 }: {
   entreno: EntrenoPorBloques;
   compacto?: boolean;
   /** Sin la línea del total: la pone quien la envuelve (el total con el marco, `marco-del-entreno.tsx`). */
   sinTotal?: boolean;
+  /** En compacto, las filas parten de línea en vez de cortarse. */
+  envolver?: boolean;
+  /** Las filas que cambian frente a otro entreno: van marcadas. */
+  cambian?: ReadonlySet<Fila>;
+  /** Las filas de otro entreno que aquí ya no están: debajo, tachadas. */
+  salen?: EntrenoPorBloques | null;
   className?: string;
 }) {
+  const corta = compacto && !envolver;
   return (
     <div
       data-testid="entreno-por-bloques"
@@ -130,9 +171,16 @@ export function VistaPorBloques({
               {s.total ? <span className="font-mono normal-case tabular-nums tracking-normal">{s.total}</span> : null}
             </div>
           ) : null}
-          <Filas filas={s.filas} compacto={compacto} />
+          <Filas filas={s.filas} compacto={compacto} corta={corta} cambian={cambian} />
         </section>
       ))}
+      {salen ? (
+        <section data-testid="filas-que-salen" className={cn("flex min-w-0 flex-col text-muted-foreground opacity-80 line-through [&_*]:line-through", compacto ? "mt-0.5" : "mt-1")}>
+          {salen.secciones.map((s, i) => (
+            <Filas key={i} filas={s.filas} compacto={compacto} corta={corta} />
+          ))}
+        </section>
+      ) : null}
       {entreno.total && !compacto && !sinTotal ? (
         <div className="flex justify-end border-t border-border pt-1 font-mono font-semibold tabular-nums text-foreground">{entreno.total}</div>
       ) : null}
@@ -158,30 +206,49 @@ function LineaDeMaterial({ material }: { material: EntrenoPorBloques["material"]
   );
 }
 
-function Filas({ filas, compacto }: { filas: readonly Fila[]; compacto: boolean }) {
+/** La marca de una fila que cambia frente a otro entreno. */
+const CLASE_CAMBIA = "rounded-sm bg-primary/10";
+
+function Filas({
+  filas,
+  compacto,
+  corta = compacto,
+  cambian,
+}: {
+  filas: readonly Fila[];
+  compacto: boolean;
+  /** Las filas se cortan con «…» en vez de partir de línea. */
+  corta?: boolean;
+  cambian?: ReadonlySet<Fila>;
+}) {
   return (
     // Una rejilla para todas las filas de la lista (subgrid): las dosis quedan en columna.
     <ol className={cn("grid min-w-0 gap-x-3", compacto ? "grid-cols-[auto_minmax(0,1fr)]" : "grid-cols-[auto_minmax(0,1fr)_auto]")}>
       {filas.map((f, i) =>
         f.tipo === "texto" ? (
-          <li key={i} className={cn("col-span-full min-w-0 text-muted-foreground", compacto ? "truncate" : "whitespace-pre-wrap break-words py-0.5")} title={compacto ? f.texto : undefined}>
+          <li
+            key={i}
+            data-cambia={cambian?.has(f) || undefined}
+            className={cn("col-span-full min-w-0 text-muted-foreground", corta ? "truncate" : "whitespace-pre-wrap break-words", !compacto && "py-0.5", cambian?.has(f) && CLASE_CAMBIA)}
+            title={corta ? f.texto : undefined}
+          >
             {f.texto}
           </li>
         ) : f.tipo === "grupo" && compacto && f.filas.length === 1 && f.filas[0]!.tipo === "serie" ? (
           // En compacto, un grupo de una sola serie va en SU línea: «3× 3 × 300 /20″ …».
-          <FilaDeSerie key={i} f={f.filas[0]!} compacto prefijo={`${f.veces}× `} />
+          <FilaDeSerie key={i} f={f.filas[0]!} compacto corta={corta} cambia={cambian?.has(f)} prefijo={`${f.veces}× `} />
         ) : f.tipo === "grupo" ? (
-          <li key={i} className="col-span-full flex min-w-0 flex-col">
+          <li key={i} data-cambia={cambian?.has(f) || undefined} className={cn("col-span-full flex min-w-0 flex-col", cambian?.has(f) && CLASE_CAMBIA)}>
             <div className={cn("flex items-baseline justify-between gap-2", !compacto && "py-0.5")}>
               <span className="font-mono font-semibold tabular-nums text-foreground">{f.veces}×</span>
               {f.total && !compacto ? <span className="font-mono text-xs tabular-nums text-muted-foreground">{f.total}</span> : null}
             </div>
             <div className={cn("border-l border-border", compacto ? "ml-1 pl-2" : "ml-1.5 pl-3")}>
-              <Filas filas={f.filas} compacto={compacto} />
+              <Filas filas={f.filas} compacto={compacto} corta={corta} />
             </div>
           </li>
         ) : (
-          <FilaDeSerie key={i} f={f} compacto={compacto} />
+          <FilaDeSerie key={i} f={f} compacto={compacto} corta={corta} cambia={cambian?.has(f)} />
         ),
       )}
     </ol>
@@ -268,13 +335,27 @@ function Descripcion({ f }: { f: FilaSerie }) {
   );
 }
 
-function FilaDeSerie({ f, compacto, prefijo }: { f: FilaSerie; compacto: boolean; prefijo?: string }) {
+function FilaDeSerie({
+  f,
+  compacto,
+  corta = compacto,
+  cambia = false,
+  prefijo,
+}: {
+  f: FilaSerie;
+  compacto: boolean;
+  corta?: boolean;
+  cambia?: boolean;
+  prefijo?: string;
+}) {
   return (
     <li
       data-fila-serie
+      data-cambia={cambia || undefined}
       className={cn(
         "col-span-full grid min-w-0 grid-cols-subgrid items-baseline",
         !compacto && "py-0.5",
+        cambia && CLASE_CAMBIA,
       )}
     >
       <span className="whitespace-nowrap font-mono font-semibold tabular-nums text-foreground">
@@ -284,7 +365,7 @@ function FilaDeSerie({ f, compacto, prefijo }: { f: FilaSerie; compacto: boolean
         {f.descanso ? <span className="font-normal text-muted-foreground"> /{f.descanso}</span> : null}
         {f.salida ? <span className="font-normal text-muted-foreground"> {f.salida}</span> : null}
       </span>
-      <span className={cn("min-w-0 text-foreground", compacto ? "truncate" : "break-words")}>
+      <span className={cn("min-w-0 text-foreground", corta ? "truncate" : "break-words")}>
         <Descripcion f={f} />
       </span>
       {compacto ? null : <span className="whitespace-nowrap text-right font-mono text-xs tabular-nums text-muted-foreground">{f.total}</span>}

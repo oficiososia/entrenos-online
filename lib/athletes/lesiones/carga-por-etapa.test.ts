@@ -162,11 +162,11 @@ describe("la cumplen los caminos", () => {
     expect(parseRestrictions([l], null, { fecha: "2026-11-02", hoy: HOY }).zoneCapByDiscipline.get("carrera")).toBe("Z1");
   });
 
-  it("un rodaje de texto libre se recorta a su fracción, con su título y la marca «por lesión»", () => {
+  it("un rodaje de texto libre se recorta a su fracción, CON su texto (antes decía 45′ y duraba 35′) y la marca «por lesión»", () => {
     const r = adaptar(sesion(), [alejandro]);
     expect(r.accion).toBe("reducir");
     if (r.accion !== "reducir") return;
-    expect(r.por).toMatchObject({ workoutId: null, titulo: "Carrera\n45'Z1", duracionS: 2100 });
+    expect(r.por).toMatchObject({ workoutId: null, titulo: "Carrera\n35'Z1", duracionS: 2100 });
     expect(r.porque).toBe("por lesión: tobillo izquierdo · vuelta progresiva · semana 3 · rodaje de carrera (leída como rodaje) → 73 % · 35′");
     expect(r.sinPlan).toBe(true);
   });
@@ -186,5 +186,26 @@ describe("la cumplen los caminos", () => {
     expect(factorDeCargaPorLesion([alejandro], "2026-11-02", HOY)).toEqual({ carrera: 0.73 });
     expect(factorDeCargaPorLesion([alejandro, aguda], "2026-11-02", HOY)).toEqual({ carrera: 0 });
     expect(factorDeCargaPorLesion([alejandro], "2026-12-01", HOY)).toEqual({});
+  });
+});
+
+describe("clavícula con rodillo (batería del 2-nov)", () => {
+  // Su decisión del 24-oct: «clavícula: depende de si tiene rodillo». Con rodillo la etapa
+  // trae `solo_rodillo` y la bici SE MANTIENE; la carga del hueso (factor 0 en aguda) no la quita.
+  const conRodillo = (e: Etapa) =>
+    lesion("clavicula", etapa(e, "2026-10-20", { restrictions: ["sin:natacion", "solo_rodillo"] }), { tejido: "hueso" });
+
+  it("en aguda la carga quita el agua, no la bici en rodillo", () => {
+    const c = cargaEnLaFecha(conRodillo("aguda"), "2026-11-02", HOY)!;
+    expect(c.disciplinas).toEqual(["natacion"]);
+    expect(codigosDeLaCarga(c)).toEqual(["sin:natacion"]);
+    const r = parseRestrictions([conRodillo("aguda")], null, { fecha: "2026-11-02", hoy: HOY });
+    expect(r.excludedDisciplines.has("ciclismo")).toBe(false);
+    expect(r.bikeIndoorOnly).toBe(true);
+  });
+
+  it("sin rodillo (sin:ciclismo en la etapa) la bici sigue fuera", () => {
+    const l = lesion("clavicula", etapa("aguda", "2026-10-20", { restrictions: ["sin:natacion", "sin:ciclismo"] }), { tejido: "hueso" });
+    expect(cargaEnLaFecha(l, "2026-11-02", HOY)!.disciplinas).toEqual(["natacion", "ciclismo"]);
   });
 });

@@ -546,8 +546,9 @@ export interface EtapaDePlantilla {
  *    (caminar 30′ + 10 saltos a una pierna sin dolor) → vuelta → alta.
  *  · tendón (R3 — Silbernagel 2007): controlada (se sigue haciendo dentro del
  *    umbral, sin calidad) → vuelta → alta.
- *  · músculo, articulación, otro: sin respaldo específico en el brief → las
- *    cuatro etapas sin restricciones: las pone él.
+ *  · músculo, articulación, otro: sin respaldo específico en el brief; por su
+ *    decisión del 2-nov-2026 restringen por etapa como los otros, con
+ *    `RESTRICCION_POR_TEJIDO` (espejo de hueso y tendón, DOCTRINA a calibrar).
  *  · `material`: el del atleta; decide la bici de las `ZONAS_CON_BICI_EN_RODILLO`
  *    (con rodillo, `solo_rodillo`; sin él, `sin:ciclismo`).
  */
@@ -582,13 +583,35 @@ export function plantillaDeEtapas(tejido: Tejido, bodyZone: string, material: Ma
       { etapa: "alta", semanas: null, restrictions: [], criterio_paso: null, procedencia: "RESPALDO" },
     ];
   }
+  // Músculo, articulación, otro (su decisión del 2-nov-2026: «que restrinjan por etapa
+  // como los otros»): la forma de hueso y tendón, con lo que dice `RESTRICCION_POR_TEJIDO`.
+  const porEtapa = RESTRICCION_POR_TEJIDO[tejido];
+  const de = (r: RestriccionDeEtapa): string[] => (r === "sin" ? sin : r === "suave" ? suave : []);
   return [
-    { etapa: "aguda", semanas: 1, restrictions: [], criterio_paso: null, procedencia: "DOCTRINA" },
-    { etapa: "controlada", semanas: 2, restrictions: [], criterio_paso: null, procedencia: "DOCTRINA" },
-    { etapa: "vuelta", semanas: 3, restrictions: [], criterio_paso: null, procedencia: "DOCTRINA" },
+    { etapa: "aguda", semanas: 1, restrictions: de(porEtapa.aguda), criterio_paso: null, procedencia: "DOCTRINA" },
+    { etapa: "controlada", semanas: 2, restrictions: de(porEtapa.controlada), criterio_paso: null, procedencia: "DOCTRINA" },
+    { etapa: "vuelta", semanas: 3, restrictions: de(porEtapa.vuelta), criterio_paso: null, procedencia: "DOCTRINA" },
     { etapa: "alta", semanas: null, restrictions: [], criterio_paso: null, procedencia: "DOCTRINA" },
   ];
 }
+
+/** Lo que restringe una etapa de la plantilla: la disciplina que carga fuera, al tope suave (Z2), o nada. */
+export type RestriccionDeEtapa = "sin" | "suave" | "nada";
+
+/**
+ * Qué restringe cada etapa de la plantilla de músculo, articulación y otro. A
+ * CALIBRAR por el entrenador (su decisión del 2-nov-2026 fue «que restrinjan
+ * por etapa»; los valores son el ESPEJO de las que ya tienen respaldo, no
+ * números nuevos): músculo y otro como el TENDÓN en controlada y vuelta (al
+ * tope suave) con la aguda del HUESO (sin la disciplina que carga);
+ * articulación como el HUESO (fuera en aguda y controlada, suave en la vuelta).
+ * Las semanas (1 · 2 · 3) son las de partida que ya había.
+ */
+export const RESTRICCION_POR_TEJIDO: Readonly<Record<"musculo" | "articulacion" | "otro", Readonly<Record<"aguda" | "controlada" | "vuelta", RestriccionDeEtapa>>>> = {
+  musculo: { aguda: "sin", controlada: "suave", vuelta: "suave" },
+  articulacion: { aguda: "sin", controlada: "sin", vuelta: "suave" },
+  otro: { aguda: "sin", controlada: "suave", vuelta: "suave" },
+};
 
 /** Una etapa de plantilla puesta en el calendario, empezando en `desde`. */
 export interface EtapaConFechas extends EtapaDePlantilla {

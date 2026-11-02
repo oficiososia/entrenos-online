@@ -61,7 +61,14 @@ export type AiTask =
    * (lib/ai/pedido-de-entreno.ts). Poco anclada a propósito: el prompt lleva
    * su notación, no sus peldaños.
    */
-  | "workout_request";
+  | "workout_request"
+  /**
+   * «Revisar con IA» en «Duplicar semana» con «Progresar» del plan del grupo:
+   * el código propone la N+1 y el modelo la corrige con su doctrina
+   * (lib/ai/progresion-semana-modelo.ts; el prompt, el del banco,
+   * lib/ai/progresion-semana-prompt.ts). A petición, nunca en cada refresco.
+   */
+  | "week_progression_review";
 
 /**
  * Proveedores soportados por `resolveModel`. Solo "openai" está cableado en
@@ -182,6 +189,15 @@ const TASK_MODEL_SPEC = {
   // cada casilla lo elige el entrenador por celda
   // (`ParametrosLibres.bloquesPorCasilla`), y ése es el mando para ajustarlo.
   workout_ladder: { provider: "openai", modelId: "gpt-5.6-terra" },
+  // «Revisar con IA» de la progresión de la semana del grupo (2-nov-2026).
+  // Decisión del entrenador POR GAMA, no por marca: en el banco
+  // (scripts/eval/progresion-semana-bucle.ts, juez ciego «¿lo aceptaría él?»
+  // 0-10) el código solo saca 5,0; código + un modelo de GAMA MEDIA, 6,3
+  // (2,0 retoques por semana frente a 2,9); su semana real, 6,6. El de gama
+  // pequeña no mejoraba al código (más saltos sobre el techo). Terra es la
+  // gama media de esta frontera y la que ya se paga aquí; el prompt ronda
+  // 8-10k tokens (bajo el tramo de contexto largo).
+  week_progression_review: { provider: "openai", modelId: "gpt-5.6-terra" },
 
   // ─── gpt-5-mini: structured output con constraints ─────────────────
   methodology_suggestion: { provider: "openai", modelId: "gpt-5-mini" },

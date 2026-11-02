@@ -164,9 +164,15 @@ describe("plantillas por tejido (punto de partida, a calibrar)", () => {
     expect(plantillaDeEtapas("hueso", "rodilla", { rodillo: true })[0]!.restrictions).toEqual(["sin:carrera"]);
   });
 
-  it("músculo: sin respaldo en el brief → etapas sin restricciones, DOCTRINA", () => {
-    const p = plantillaDeEtapas("musculo", "isquios");
-    expect(p.every((e) => e.restrictions.length === 0 && e.procedencia === "DOCTRINA")).toBe(true);
+  it("músculo, articulación y otro restringen por etapa como hueso y tendón (su decisión del 2-nov), DOCTRINA", () => {
+    const r = (t: "musculo" | "articulacion" | "otro", zona = "rodilla") => plantillaDeEtapas(t, zona).map((e) => [e.etapa, e.restrictions]);
+    expect(r("musculo")).toEqual([["aguda", ["sin:carrera"]], ["controlada", ["tope_zona:carrera:Z2"]], ["vuelta", ["tope_zona:carrera:Z2"]], ["alta", []]]);
+    expect(r("articulacion")).toEqual([["aguda", ["sin:carrera"]], ["controlada", ["sin:carrera"]], ["vuelta", ["tope_zona:carrera:Z2"]], ["alta", []]]);
+    expect(r("otro")).toEqual(r("musculo"));
+    expect(plantillaDeEtapas("musculo", "hombro")[0]!.restrictions).toEqual(["sin:natacion"]);
+    expect(plantillaDeEtapas("musculo", "isquios").every((e) => e.procedencia === "DOCTRINA")).toBe(true);
+    // Las semanas de partida no cambian (1 · 2 · 3).
+    expect(plantillaDeEtapas("musculo", "rodilla").map((e) => e.semanas)).toEqual([1, 2, 3, null]);
   });
 
   it("con fechas encadenadas desde el inicio", () => {

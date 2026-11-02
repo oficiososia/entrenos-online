@@ -31,13 +31,25 @@ import {
   deshacerDuplicadoDeHuecos,
   duplicarHuecos,
   previsualizarDuplicadoDeHuecos,
+  revisarDuplicadoConIA,
 } from "./duplicar-huecos-escritura";
 import type { HuecoDelGrupo } from "./hueco";
 import { quitarHueco } from "./plan-del-grupo-escritura";
 import { aHueco, huecosPendientes, leerHuecosDelGrupo } from "./plan-del-grupo-queries";
 import { controlesDeLaCopia } from "./retoque-de-la-copia";
+import { sesionDeLaCopia } from "@/lib/ai/progresion-semana-revision";
+import type { LlamadaDelModelo } from "@/lib/ai/progresion-semana-modelo";
 
 vi.setConfig(TIEMPOS_PGLITE);
+
+// «Revisar con IA» se prueba con la llamada INYECTADA: si algo llegara a la de
+// producción, revienta (orden del entrenador: ningún modelo de verdad en un test).
+vi.mock("@/lib/ai/generate-object-guarded", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/ai/generate-object-guarded")>()),
+  generateTextGuarded: () => {
+    throw new Error("PROHIBIDO: un test ha intentado llamar a un modelo de verdad");
+  },
+}));
 
 const GRUPO ="20000000-0000-0000-0000-000000000001";
 const PLAN = "30000000-0000-0000-0000-0000000000a1";
@@ -826,5 +838,139 @@ describe("duplicarHuecos — los retoques rápidos de la vista previa (29-oct-20
       .map((n) => ({ day_of_week: n.dia, titulo: n.titulo, duracion_pedida_s: n.duracionPedidaS ?? null }))
       .sort((a, b) => a.day_of_week - b.day_of_week);
     expect(escritas).toEqual(prometidas);
+  });
+});
+
+describe("«Revisar con IA» (2-nov-2026): la corrección validada es una edición más, y vista previa == escritura", () => {
+  const MIGRACION_DURACION = readFileSync(
+    path.resolve(__dirname, "../../supabase/migrations/20261016200000_duracion_en_huecos_del_grupo.sql"),
+    "utf8",
+  );
+  /** Su biblioteca: la escalera del martes (familia FAMILIA × N5). */
+  const catalogo = () => ({
+    index: [510, 520, 501, 530, 540, 550].map((workoutId, i) => ({
+      workoutId,
+      disciplineId: 3,
+      zoneId: 4,
+      zoneCode: "Z4",
+      objectiveId: 1,
+      levelId: 55,
+      estimatedTss: 50,
+      variationIndex: i + 1,
+      familyId: FAMILIA,
+      blockId: 70,
+      source: workoutId === 540 ? "machine_generated" : "coach_authored",
+    })) as CatalogBlockRow[],
+    levelIdByN: new Map([[5, 55]]),
+    codigoDeFase: new Map<number, string>(),
+  });
+  // Con «Progresar», sin mapa ni corpus ni repertorio (lo que el diálogo devuelve tras la primera vista previa).
+  const pedido = {
+    planId: PLAN,
+    origenId: SEM[0]!,
+    cuantas: 2,
+    sustituir: false,
+    progresar: true,
+    hoy: "2026-10-01",
+    horasDelMapa: null,
+    frecuenciaDelGrupo: null,
+    repertorio: null,
+  };
+
+  async function sembrarTextos() {
+    await db.exec(MIGRACION_DURACION);
+    // Su jueves de series en bici y su domingo de rodaje, de texto (como los de TrainingPeaks).
+    await db.exec(`
+      insert into public.group_plan_slots (periodization_id, microcycle_id, day_of_week, orden, discipline, titulo, fijado, duracion_pedida_s)
+        values ('${PLAN}', '${SEM[0]}', 4, 0, 'ciclismo', 'Ciclismo\n20''Z1 3x10''Z3/3''Z1 10''Z1', true, 3540),
+               ('${PLAN}', '${SEM[0]}', 7, 0, 'carrera', 'Carrera\n45''Z1', true, 2700);
+    `);
+  }
+
+  it("el modelo corrige el domingo (+5' de rodaje, válido) y el jueves (a Z5, no): entra el domingo marcado «ia», se escribe EXACTAMENTE eso", async () => {
+    await sembrarTextos();
+    const delCodigo = await previsualizarDuplicadoDeHuecos(cliente, { ...pedido, catalogo: catalogo() });
+    if (!delCodigo.ok) throw new Error(delCodigo.error);
+    const copias = delCodigo.data.destinos[0]!.nuevos;
+    const domingo = copias.find((n) => n.dia === 7)!;
+    expect(domingo.titulo).toBe("Carrera\n45'Z1");
+
+    // El modelo (falso): la semana del código, con el domingo a 50' y el jueves a Z5.
+    const textos: Record<number, string> = { 501: "8x400 Z4", 502: "Rodaje 50 min" };
+    const semana = copias.flatMap((n) => {
+      const s = sesionDeLaCopia(n, (id) => textos[id]);
+      if (!s) return [];
+      if (n.dia === 7) return [{ ...s, texto: "50'Z1", duracion_s: 3000, cambio: "rodaje +5'" }];
+      if (n.dia === 4) return [{ ...s, texto: "20'Z1 3x10'Z5/3'Z1 10'Z1", cambio: "más intensidad" }];
+      return [{ ...s, cambio: "igual" }];
+    });
+    const llamar = vi.fn<LlamadaDelModelo>(async () => ({ text: JSON.stringify(semana), usage: { inputTokens: 9000, outputTokens: 1200 } }));
+    const registrar = vi.fn(async () => null);
+    const suya = { semana: SEM[2]!, origen: domingo.origenId, accion: "igual" as const };
+    const r = await revisarDuplicadoConIA(cliente, { ...pedido, catalogo: catalogo(), ediciones: [suya] }, { llamar, registrar });
+    if (!r.ok) throw new Error(r.error);
+    expect(cliente.escrituras()).toBe(0);
+
+    // El prompt es el del banco, con la N y la propuesta del código.
+    const prompt = llamar.mock.calls[0]![0];
+    expect(prompt).toContain("### Semana N (la que se progresa) — lunes 2026-10-19");
+    expect(prompt).toContain("## La propuesta del motor (código)");
+    expect(registrar).toHaveBeenCalledWith(expect.objectContaining({ task: "week_progression_review" }));
+
+    expect(r.data).toMatchObject({ estado: "corregida", semana: SEM[1], descartesPorMotivo: { doctrina: 1 } });
+    expect(r.data.aceptadas).toEqual([expect.objectContaining({ origen: domingo.origenId, antes: "45'Z1", despues: "50'Z1" })]);
+    expect(r.data.mensaje).toBe("La IA corrige 1 sesión (marcadas con «IA»). Quité 1 propuesta de la IA: 1 porque no respetaba la sesión de origen.");
+    // Sus ediciones siguen, y la de la IA se suma.
+    expect(r.data.ediciones).toEqual([
+      suya,
+      { semana: SEM[1]!, origen: domingo.origenId, accion: "texto", titulo: "Carrera\n50'Z1", duracionS: 3000, ia: true },
+    ]);
+    const nuevos = r.data.vista.destinos[0]!.nuevos;
+    expect(nuevos.find((n) => n.dia === 7)).toMatchObject({ titulo: "Carrera\n50'Z1", duracionPedidaS: 3000, porQue: "ia", editado: "texto" });
+    expect(nuevos.find((n) => n.dia === 4)!.titulo).toBe(copias.find((n) => n.dia === 4)!.titulo);
+    expect(r.data.vista.lineas[SEM[1]!]!.find((l) => l.fecha === "2026-11-01")).toMatchObject({ porQue: "ia", texto: "Carrera\n50'Z1" });
+    expect(r.data.vista.huella).not.toBe(delCodigo.data.huella);
+
+    // Escribir con lo que devolvió: EXACTAMENTE la vista previa.
+    const hecho = await duplicarHuecos(cliente, { ...pedido, catalogo: catalogo(), ediciones: r.data.ediciones, huella: r.data.vista.huella });
+    if (!hecho.ok) throw new Error(hecho.error);
+    const escritas = (
+      await db.query<{ day_of_week: number; titulo: string | null; duracion_pedida_s: number | null }>(
+        `select day_of_week, titulo, duracion_pedida_s from public.group_plan_slots
+          where microcycle_id = $1 and borrado_en is null and titulo is not null and discipline <> 'gimnasio' order by day_of_week`,
+        [SEM[1]],
+      )
+    ).rows;
+    const prometidas = nuevos
+      .filter((n) => n.titulo != null && n.disciplina !== "gimnasio")
+      .map((n) => ({ day_of_week: n.dia, titulo: n.titulo, duracion_pedida_s: n.duracionPedidaS ?? null }))
+      .sort((a, b) => a.day_of_week - b.day_of_week);
+    expect(escritas).toEqual(prometidas);
+    expect(escritas.find((f) => f.day_of_week === 7)).toEqual({ day_of_week: 7, titulo: "Carrera\n50'Z1", duracion_pedida_s: 3000 });
+  });
+
+  it("si el modelo falla, la vista previa es la del código, se dice y no se pierden sus ediciones (las de una IA anterior, fuera)", async () => {
+    await sembrarTextos();
+    const delCodigo = await previsualizarDuplicadoDeHuecos(cliente, { ...pedido, catalogo: catalogo() });
+    if (!delCodigo.ok) throw new Error(delCodigo.error);
+    const domingo = delCodigo.data.destinos[0]!.nuevos.find((n) => n.dia === 7)!;
+    const deUnaIAAnterior = { semana: SEM[1]!, origen: domingo.origenId, accion: "texto" as const, titulo: "Carrera\n50'Z1", ia: true };
+    const r = await revisarDuplicadoConIA(
+      cliente,
+      { ...pedido, catalogo: catalogo(), ediciones: [deUnaIAAnterior] },
+      { llamar: async () => Promise.reject(new Error("503 del proveedor")), registrar: async () => null },
+    );
+    if (!r.ok) throw new Error(r.error);
+    expect(r.data).toMatchObject({ estado: "fallo", ediciones: [], aceptadas: [] });
+    expect(r.data.mensaje).toMatch(/sigue como la propuso el código/);
+    expect(r.data.vista.huella).toBe(delCodigo.data.huella);
+    expect(cliente.escrituras()).toBe(0);
+  });
+
+  it("sin «Progresar» no hay nada que revisar (y no se llama al modelo)", async () => {
+    const llamar = vi.fn();
+    const r = await revisarDuplicadoConIA(cliente, { ...pedido, progresar: false }, { llamar });
+    expect(r).toEqual({ ok: false, error: "«Revisar con IA» va con «Progresar»." });
+    expect(llamar).not.toHaveBeenCalled();
   });
 });

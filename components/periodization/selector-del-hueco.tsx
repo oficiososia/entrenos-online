@@ -22,7 +22,6 @@ import * as React from "react";
 import { Bike, ChevronLeft, ChevronRight, Dumbbell, Footprints, Loader2, Waves, type LucideIcon } from "lucide-react";
 
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { LevelBadge } from "@/components/domain/level-badge";
 import { ZoneBadge } from "@/components/domain/zone-badge";
@@ -47,6 +46,7 @@ import {
 import type { CeldaDelHueco } from "@/lib/periodization/selector-del-hueco-datos";
 import { celdaParaElHueco } from "@/app/(app)/periodization/[id]/planificador-actions";
 import { EntrenoEntero } from "./entreno-entero";
+import { MarcaDeIA } from "@/components/workouts/marca-de-ia";
 
 export const NOMBRE_DEL_DEPORTE: Record<DeporteDelHueco, string> = {
   natacion: "Natación",
@@ -251,9 +251,6 @@ export function useCeldasDelHueco(): (coord: CoordDelHueco) => Promise<Resultado
 /** Para quién se pone: un atleta (su nivel) o el grupo (los niveles de sus atletas). */
 export type ModoDelHueco = { tipo: "atleta"; nivel: number | null } | { tipo: "grupo"; niveles: NivelConNombres[] };
 
-function MarcaDeMaquina() {
-  return <Badge variant="secondary">máquina</Badge>;
-}
 
 /**
  * Los peldaños de la celda en N10, en su orden; tocar uno abre su detalle.
@@ -334,7 +331,7 @@ export function CeldaDelHuecoVista({
                 <span className="w-7 shrink-0 font-mono text-xs tabular-nums text-muted-foreground">#{p.variation_index}</span>
                 <span className="line-clamp-2 min-w-0 flex-1 font-mono text-xs leading-tight text-foreground">{p.texto || "—"}</span>
                 {medida ? <span className="shrink-0 font-mono text-xs tabular-nums text-muted-foreground">{medida}</span> : null}
-                {esDeMaquina(p.source) ? <MarcaDeMaquina /> : null}
+                {esDeMaquina(p.source) ? <MarcaDeIA /> : null}
                 <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
               </button>
             </li>
@@ -377,7 +374,7 @@ export function TablaDeNiveles({ filas, etiqueta = "Niveles" }: { filas: readonl
               {f.sinDerivar && !f.texto ? <span className="font-sans text-destructive">sin derivar</span> : f.texto || "—"}
               {f.maquina ? (
                 <span className="ml-1.5 inline-block align-middle">
-                  <MarcaDeMaquina />
+                  <MarcaDeIA />
                 </span>
               ) : null}
             </td>
@@ -438,7 +435,7 @@ function DetalleDelPeldano({
         <span className="text-sm font-semibold text-foreground">{nombre}</span>
         <span className="font-mono text-sm tabular-nums text-foreground">#{indice}</span>
         {ensenado ? <LevelBadge n={ensenado.nivel} size="sm" /> : null}
-        {ensenado && esDeMaquina(ensenado.source) ? <MarcaDeMaquina /> : null}
+        {ensenado && esDeMaquina(ensenado.source) ? <MarcaDeIA /> : null}
         {totales.length > 0 ? (
           <span className="ml-auto font-mono text-xs tabular-nums text-muted-foreground">{totales.join(" · ")}</span>
         ) : null}

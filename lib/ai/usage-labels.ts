@@ -75,6 +75,10 @@ export const TASK_META: Record<AiUsageTask, TaskMeta> = {
   },
 
   // ── Planificación ───────────────────────────────────────────────────────
+  week_progression_review: {
+    label: "Revisar progresión con IA",
+    group: "planificacion",
+  },
   week_generation: {
     label: "Generar semana",
     group: "planificacion",

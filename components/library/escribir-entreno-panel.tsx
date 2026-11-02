@@ -82,6 +82,7 @@ import {
 } from "@/lib/library/catalog-scaffold";
 import type { DisciplineCode } from "@/lib/workouts/parser";
 import { cn } from "@/lib/utils";
+import { MarcaDeIA } from "@/components/workouts/marca-de-ia";
 
 /* -------------------------------------------------------------------------- */
 /* Lo que pide quien lo abre                                                   */
@@ -366,7 +367,7 @@ export function EscribirEntrenoPanel({
       }
       setNivelLleno(null);
       const hecho = res.data;
-      const donde = ` · #${hecho.variation_index}${hecho.sustituyo ? ", en el sitio de uno de máquina" : ""}`;
+      const donde = ` · #${hecho.variation_index}${hecho.sustituyo ? ", en el sitio de uno de la IA" : ""}`;
       const conPiezas =
         hecho.piezas.length > 0
           ? ` · con ${hecho.piezas.map((p) => (p.kind === "warmup" ? "calentamiento" : "vuelta a la calma")).join(" y ")}`
@@ -957,7 +958,7 @@ function ElegirQueSustituir({
         >
           <span className="w-7 shrink-0 tabular-nums text-muted-foreground">#{f.variation_index}</span>
           <code className="min-w-0 flex-1 break-words font-mono">{f.texto}</code>
-          {f.maquina ? <span className="shrink-0 rounded bg-muted px-1 text-[11px] text-muted-foreground">máquina</span> : null}
+          {f.maquina ? <MarcaDeIA /> : null}
           {f.en_uso ? <span className="shrink-0 rounded bg-muted px-1 text-[11px] text-muted-foreground">en uso</span> : null}
         </button>
       ))}

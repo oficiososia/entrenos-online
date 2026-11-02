@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  caeEnSuTecho,
   emparejarSemanas,
   moldeDe,
   pasoQueToca,
@@ -106,5 +107,23 @@ describe("progresarPorTendencia", () => {
     expect(progresarPorTendencia({ ...base, descarga: true, serie: ["90'Z1", "90'Z1"], disciplina: "ciclismo" })).toBeNull();
     expect(progresarPorTendencia({ ...base, pasos: 0, serie: ["90'Z1", "90'Z1"], disciplina: "ciclismo" })).toBeNull();
     expect(progresarPorTendencia({ ...base, serie: ["50'Z1", "45'Z1", "40'Z1"], disciplina: "carrera" })).toBeNull();
+  });
+});
+
+describe("caeEnSuTecho — el techo se mide sobre la sesión FINAL contra la de origen (2-nov-2026)", () => {
+  it("nado (+17 %): 2X 1400 → 3X es +50 %, no cabe; una repetición más de la serie corta sí", () => {
+    const n = `2X 1400Z1 4x200/15" Z2`;
+    expect(caeEnSuTecho(n, `3X 1400Z1 4x200/15" Z2`, "natacion")).toBe(false);
+    expect(caeEnSuTecho(n, `2X 1400Z1 5x200/15" Z2`, "natacion")).toBe(true);
+  });
+  it("carrera corta (+20 %): 25’ → 35’ no cabe; 25’ → 30’ sí; en dos semanas de carga, compuesto", () => {
+    const n = "25' cotinuos despues de cada bloque de fuerza";
+    expect(caeEnSuTecho(n, n.replace("25'", "35'"), "carrera")).toBe(false);
+    expect(caeEnSuTecho(n, n.replace("25'", "30'"), "carrera")).toBe(true);
+    expect(caeEnSuTecho(n, n.replace("25'", "35'"), "carrera", 2)).toBe(true);
+  });
+  it("lo que el lector no mide en el origen no tiene contra qué medirse; si mide el origen y no la propuesta, no cabe", () => {
+    expect(caeEnSuTecho("MUY suave", "60'Z1", "carrera")).toBe(true);
+    expect(caeEnSuTecho("40'Z1", "MUY suave", "carrera")).toBe(false);
   });
 });

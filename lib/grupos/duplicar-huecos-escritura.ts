@@ -30,6 +30,15 @@
  * `updated_at` de antes: tras duplicar y deshacer no queda nada «pendiente de
  * aplicar» ni ninguna revisión movida.
  *
+ * ── «REVISAR CON IA» (2-nov-2026) ────────────────────────────────────────────
+ * Con «Progresar», a petición (`revisarDuplicadoConIA`): la MISMA lectura y el
+ * MISMO plan; el prompt del banco con la propuesta del código para la primera
+ * semana destino (la N+1); el modelo la corrige y cada corrección se valida
+ * (`correccionesDeLaIA`) antes de entrar como edición de la vista previa
+ * (`ia: true`), así que lo que se enseña sigue siendo lo que se escribe. Si el
+ * modelo falla o tarda, la vista previa se queda como la hizo el código y se
+ * dice. Ninguna regla de la IA vive aquí: `lib/ai/progresion-semana-*.ts`.
+ *
  * Solo lee columnas sueltas (sin embebidos): corre igual en Supabase y en el
  * Postgres en memoria de sus tests (`duplicar-huecos-escritura.test.ts`).
  * Lo llaman las server actions de `app/(app)/athletes/grupos/plan-del-grupo-actions.ts`.
@@ -76,6 +85,26 @@ import { frecuenciaDelGrupo, horasDelMapaDelGrupo, type HorasDelMapa } from "./v
 import type { FrecuenciaHabitual } from "./volumen-de-la-semana";
 import { formaRepetida, funcionDeLaSerie, type FormaDelRepertorio } from "./forma-nueva";
 import { repertorioDelGrupo } from "./forma-nueva-queries";
+import { horasDeResistencia } from "@/lib/periodization/evaluar-progresion-semana";
+import {
+  SEMANAS_DE_HISTORIA,
+  objetivoDeLaSemana,
+  promptDeLaProgresion,
+  type SemanaDelPrompt,
+} from "@/lib/ai/progresion-semana-prompt";
+import {
+  correccionesDeLaIA,
+  descartesPorMotivo,
+  mensajeDeLaRevision,
+  sesionDeLaCopia,
+  sesionDelHueco,
+  type CorreccionAceptada,
+  type CorreccionDescartada,
+  type MotivoDeDescarte,
+} from "@/lib/ai/progresion-semana-revision";
+import { sinLasDeIA } from "@/lib/ai/progresion-semana-ediciones";
+import { pedirRevisionDeLaSemana, type LlamadaDelModelo } from "@/lib/ai/progresion-semana-modelo";
+import type { CosteDeLlamada, RecordAiUsageInput } from "@/lib/ai/usage-recorder";
 
 /** La escritura se niega: lo que se enseñó ya no es lo que se escribiría. */
 export const MENSAJE_HA_CAMBIADO = "La semana o la biblioteca han cambiado, vuelve a revisar.";
@@ -148,6 +177,12 @@ interface Planificado {
   horasDelMapa: HorasDelMapa | null;
   frecuenciaDelGrupo: FrecuenciaHabitual | null;
   repertorio: FormaDelRepertorio[] | null;
+  /** Las semanas del plan, la de origen y el tipo de cada una (CARGA, IMPACTO, REC…; para «Revisar con IA»). */
+  semanas: SemanaDelPlanDelGrupo[];
+  origen: SemanaDelPlanDelGrupo;
+  tipoDe: ReadonlyMap<string, string | null>;
+  /** Con «Progresar»: los huecos de las semanas anteriores que lee su serie, por semana. */
+  historial: ReadonlyMap<string, HuecoDelGrupo[]>;
 }
 
 /** Lee lo justo y calcula el plan. La comparten la vista previa y la escritura. */
@@ -261,6 +296,7 @@ async function leerYPlanificar(supabase: SupabaseLike, p: PeticionDeDuplicado, a
   let formas: { repertorio: readonly FormaDelRepertorio[]; series: ReadonlyMap<string, readonly string[]> } | undefined;
   let duracionDe: ((workoutId: number) => number | null) | undefined;
   const elecciones: EleccionesDelGrupo = p.progresar ? eleccionesPorSemana(p.elecciones) : new Map();
+  const historial = new Map<string, HuecoDelGrupo[]>();
   if (p.progresar) {
     let index = p.catalogo?.index;
     let levelIdByN = p.catalogo?.levelIdByN;
@@ -291,7 +327,6 @@ async function leerYPlanificar(supabase: SupabaseLike, p: PeticionDeDuplicado, a
     // SU SERIE: los huecos de las semanas anteriores del plan (sin las de
     // descarga), con los que cada texto busca cómo lo venía progresando él.
     const anteriores = semanasAnteriores(semanas, origen);
-    const historial = new Map<string, HuecoDelGrupo[]>();
     if (anteriores.length > 0) {
       const aRes = await leerHuecosDelGrupo(supabase, (q) => q.in("microcycle_id", anteriores.map((s) => s.id)).is("borrado_en", null));
       if (aRes.error) return fallo(aRes.error, "leer las semanas anteriores");
@@ -374,6 +409,10 @@ async function leerYPlanificar(supabase: SupabaseLike, p: PeticionDeDuplicado, a
       horasDelMapa,
       frecuenciaDelGrupo: frecuencia,
       repertorio,
+      semanas,
+      origen,
+      tipoDe: new Map(filas.map((m, i) => [m.id, tipos[i] ?? null] as const)),
+      historial,
     },
   };
 }
@@ -397,7 +436,12 @@ export async function previsualizarDuplicadoDeHuecos(
 ): Promise<Resultado<PrevisualizacionDeHuecos>> {
   const r = await leerYPlanificar(supabase, p);
   if (!r.ok) return r;
-  const { plan, progresion, delOrigen, horasDelMapa, frecuenciaDelGrupo: frecuencia, repertorio } = r.data;
+  return vistaDelPlan(supabase, r.data);
+}
+
+/** La vista previa de un plan ya calculado: su tabla y sus escaleras. */
+async function vistaDelPlan(supabase: SupabaseLike, planificado: Planificado): Promise<Resultado<PrevisualizacionDeHuecos>> {
+  const { plan, progresion, delOrigen, horasDelMapa, frecuenciaDelGrupo: frecuencia, repertorio } = planificado;
 
   // La escalera de cada hueco que se elige (la MISMA que recorre la política)
   // y el texto de lo que va sin selector (un fijado enseña su entreno).
@@ -422,6 +466,166 @@ export async function previsualizarDuplicadoDeHuecos(
     lineas[d.microcycleId] = lineasDelDestino(d, (id) => claveDe.get(id) ?? null, leido.data.textos);
   }
   return { ok: true, data: { ...plan, lineas, escaleras: leido.data.escaleras, ...(progresion ? { horasDelMapa, frecuenciaDelGrupo: frecuencia, repertorio } : {}) } };
+}
+
+/* -------------------------------------------------------------------------- */
+/* «Revisar con IA»                                                            */
+/* -------------------------------------------------------------------------- */
+
+export interface RevisionConIA {
+  /** «corregida» = entró alguna corrección; «sin_cambios» = el modelo contestó y nada cambia; «fallo» = no contestó (o no se pudo leer). */
+  estado: "corregida" | "sin_cambios" | "fallo";
+  /** Lo que se le dice, en una frase llana (en «fallo», que la vista previa es la del código). */
+  mensaje: string;
+  /** La semana destino revisada (la N+1, `microcycles.id`). */
+  semana: string;
+  /**
+   * Las ediciones con las que sigue el diálogo: las suyas y las de la IA
+   * (`ia: true`). Van en las siguientes vistas previas y en la escritura.
+   */
+  ediciones: EdicionDeLaCopia[];
+  aceptadas: CorreccionAceptada[];
+  descartadas: CorreccionDescartada[];
+  descartesPorMotivo: Partial<Record<MotivoDeDescarte, number>>;
+  /** La vista previa con esas ediciones: lo que se escribe. En «fallo», la del código. */
+  vista: PrevisualizacionDeHuecos;
+  /** Lo que costó la llamada (null = no se pudo medir). */
+  coste: CosteDeLlamada | null;
+}
+
+/** Lo que se inyecta en los tests (nunca se llama a un modelo de verdad en ellos). */
+export interface DependenciasDeLaRevision {
+  llamar?: LlamadaDelModelo;
+  registrar?: (input: RecordAiUsageInput) => Promise<CosteDeLlamada | null>;
+  timeoutMs?: number;
+}
+
+const tipoDeLaSemana = (t: string | null | undefined) => (t ?? "CARGA").trim().toUpperCase() || "CARGA";
+const porDiaYOrden = <T extends { dia: number; orden: number }>(xs: readonly T[]) => [...xs].sort((a, b) => a.dia - b.dia || a.orden - b.orden);
+
+/**
+ * «Revisar con IA»: la propuesta del código para la primera semana destino
+ * (la N+1), corregida por el modelo con la doctrina del entrenador. Cada
+ * corrección se valida antes de enseñarla; las buenas entran como ediciones
+ * (`ia: true`) y la vista previa se recalcula con ellas. Las ediciones de IA
+ * que traiga la petición se descartan antes (se revisa otra vez desde el
+ * código y lo suyo). Si el modelo falla o tarda, `estado: "fallo"` y la vista
+ * previa del código.
+ */
+export async function revisarDuplicadoConIA(
+  supabase: SupabaseLike,
+  p: PeticionDeDuplicado,
+  deps: DependenciasDeLaRevision = {},
+): Promise<Resultado<RevisionConIA>> {
+  if (!p.progresar) return { ok: false, error: "«Revisar con IA» va con «Progresar»." };
+  const base: PeticionDeDuplicado = { ...p, ediciones: sinLasDeIA(p.ediciones), huella: undefined };
+  const r = await leerYPlanificar(supabase, base);
+  if (!r.ok) return r;
+  const planificado = r.data;
+  const { plan, delOrigen, origen, semanas, tipoDe, historial, horasDelMapa } = planificado;
+  const destino = plan.destinos[0];
+  if (!destino || destino.nuevos.length === 0) {
+    return { ok: false, error: "La semana siguiente no recibe copias: no hay nada que revisar." };
+  }
+  const semanaDestino = semanas.find((s) => s.id === destino.microcycleId)!;
+
+  // El texto de lo que va por la biblioteca (origen, su historia y las copias).
+  const anteriores = semanasAnteriores(semanas, origen, SEMANAS_DE_HISTORIA).reverse();
+  const ids = new Set<number>();
+  for (const h of [...delOrigen, ...anteriores.flatMap((s) => historial.get(s.id) ?? []), ...destino.nuevos]) {
+    if (h.workoutId != null) ids.add(h.workoutId);
+  }
+  let textos = new Map<number, string>();
+  if (ids.size > 0) {
+    const leido = await cargarEscalerasParaElegir(supabase, [], ids);
+    if (!leido.ok) return leido;
+    textos = leido.data.textos;
+  }
+  const textoDe = (id: number) => textos.get(id);
+
+  const semanaDelPrompt = (s: SemanaDelPlanDelGrupo, huecos: readonly HuecoDelGrupo[]): SemanaDelPrompt => {
+    const sesiones = porDiaYOrden(huecos).flatMap((h) => sesionDelHueco(h, textoDe) ?? []);
+    return { lunes: s.weekStart, tipo: tipoDeLaSemana(tipoDe.get(s.id)), horasResistencia: horasDeResistencia(sesiones), sesiones };
+  };
+  const n = semanaDelPrompt(origen, delOrigen);
+  const tipoS = tipoDeLaSemana(tipoDe.get(semanaDestino.id));
+  // Una semana que nació sola, sin bloque (la temporada continua), sigue el de la N.
+  const mismoBloque = semanaDestino.mesocycleId == null || semanaDestino.mesocycleId === origen.mesocycleId;
+  const objetivo = objetivoDeLaSemana({
+    sesionesDeN: n.sesiones,
+    mapaN: horasDelMapa?.[origen.weekStart],
+    mapaS: horasDelMapa?.[semanaDestino.weekStart],
+    tipoN: n.tipo,
+    tipoS,
+    mismoBloque,
+  });
+  const prompt = promptDeLaProgresion(
+    {
+      historia: anteriores.map((s) => semanaDelPrompt(s, historial.get(s.id) ?? [])),
+      n,
+      siguiente: { lunes: semanaDestino.weekStart, tipo: tipoS, mismoBloque, objetivo },
+    },
+    porDiaYOrden(destino.nuevos).flatMap((x) => sesionDeLaCopia(x, textoDe) ?? []),
+  );
+
+  const respuesta = await pedirRevisionDeLaSemana(prompt, { ...deps, supabase });
+  const sinCambios = async (estado: "sin_cambios" | "fallo", mensaje: string, extra?: Pick<RevisionConIA, "descartadas">): Promise<Resultado<RevisionConIA>> => {
+    const vista = await vistaDelPlan(supabase, planificado);
+    if (!vista.ok) return vista;
+    const descartadas = extra?.descartadas ?? [];
+    return {
+      ok: true as const,
+      data: {
+        estado,
+        mensaje,
+        semana: destino.microcycleId,
+        ediciones: [...(base.ediciones ?? [])],
+        aceptadas: [],
+        descartadas,
+        descartesPorMotivo: descartesPorMotivo(descartadas),
+        vista: vista.data,
+        coste: respuesta.coste,
+      },
+    };
+  };
+  if (!respuesta.ok) return sinCambios("fallo", respuesta.error);
+
+  const c = correccionesDeLaIA({
+    semana: destino.microcycleId,
+    copias: destino.nuevos,
+    huecosDelOrigen: delOrigen,
+    propuestas: respuesta.sesiones,
+    pasos: 1,
+    textoDe,
+  });
+  if (c.ediciones.length === 0) return sinCambios("sin_cambios", mensajeDeLaRevision(c), c);
+
+  // Lo que entra, por el mismo camino que sus ediciones: vista previa == escritura.
+  const ediciones = [...(base.ediciones ?? []), ...c.ediciones];
+  const conIA = await leerYPlanificar(supabase, {
+    ...base,
+    ediciones,
+    horasDelMapa: planificado.horasDelMapa,
+    frecuenciaDelGrupo: planificado.frecuenciaDelGrupo,
+    repertorio: planificado.repertorio,
+  });
+  if (!conIA.ok) return conIA;
+  const vista = await vistaDelPlan(supabase, conIA.data);
+  if (!vista.ok) return vista;
+  return {
+    ok: true,
+    data: {
+      estado: "corregida",
+      mensaje: mensajeDeLaRevision(c),
+      semana: destino.microcycleId,
+      ediciones,
+      aceptadas: c.aceptadas,
+      descartadas: c.descartadas,
+      descartesPorMotivo: descartesPorMotivo(c.descartadas),
+      vista: vista.data,
+      coste: respuesta.coste,
+    },
+  };
 }
 
 export interface DuplicadoHecho {

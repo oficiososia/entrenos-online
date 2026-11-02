@@ -4,7 +4,7 @@
  * DuplicateWeekDialog — el resumen es donde se MOLDEA el bloque (decisión del
  * entrenador, 15-oct-2026): cada semana × sesión enseña el peldaño que se va a
  * escribir y un selector con SUS peldaños de ese nivel, en su orden, con
- * «máquina» marcado. Lo que elige viaja al resumen y al pegado; «Escribir otro»
+ * «IA» marcado. Lo que elige viaja al resumen y al pegado; «Escribir otro»
  * abre el panel de la biblioteca en esa celda y el peldaño nuevo queda elegido.
  * Y cero textos que expliquen la pantalla.
  */
@@ -193,12 +193,15 @@ describe("DuplicateWeekDialog · sin textos que expliquen la pantalla", () => {
 })
 
 describe("DuplicateWeekDialog · el bloque se moldea en la tabla", () => {
-  it("cada sesión enseña el peldaño que se escribe, con «máquina» si no lo escribió él, y la fuerza con su dosis", async () => {
+  it("cada sesión enseña el peldaño que se escribe, como entreno, con «IA» si no lo escribió él, y la fuerza con su dosis", async () => {
     abrir(true)
     const selector = await screen.findByTestId("selector-peldano")
-    expect(within(selector).getByText("7x400 Z4")).toBeTruthy()
-    expect(within(selector).getByText("máquina")).toBeTruthy()
-    expect(screen.getByText("4 x 5 (10) ~80% 1RM. R:2m30")).toBeTruthy()
+    expect(selector.getAttribute("data-peldano")).toBe("2")
+    expect(within(selector).getByText("IA")).toBeTruthy()
+    const tarjeta = selector.closest("[data-tarjeta-de-entreno]") as HTMLElement
+    expect(within(tarjeta).getByTestId("entreno-por-bloques").textContent).toContain("7 ×")
+    // La fuerza, como estructura: su dosis en una línea.
+    expect(screen.getByTestId("fuerza-escrita").textContent).toContain("4×5 (10)~80% 1RMr 2′30″")
   })
 
   it("lo que elige en el selector viaja al resumen y al pegado, igual", async () => {
@@ -211,7 +214,7 @@ describe("DuplicateWeekDialog · el bloque se moldea en la tabla", () => {
     await waitFor(() =>
       expect(previewMock).toHaveBeenLastCalledWith("a", ["b"], { progresar: true, elecciones: eleccion }),
     )
-    await waitFor(() => expect(within(screen.getByTestId("selector-peldano")).getByText("8x400 Z4")).toBeTruthy())
+    await waitFor(() => expect(screen.getByTestId("selector-peldano").getAttribute("data-peldano")).toBe("3"))
 
     fireEvent.click(screen.getByRole("button", { name: "Duplicar" }))
     await waitFor(() => expect(duplicateMock).toHaveBeenCalled())

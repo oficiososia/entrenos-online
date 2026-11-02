@@ -60,6 +60,7 @@ import {
 import type { EslabonEnConstruccion } from "@/lib/library/progresiones-de-celda";
 import type { DisciplineCode } from "@/lib/workouts/parser";
 import { cn } from "@/lib/utils";
+import { MarcaDeIA } from "@/components/workouts/marca-de-ia";
 
 /** La coordenada del nivel que se pinta. */
 export interface CoordenadaDeRejilla {
@@ -180,11 +181,7 @@ export function TablaDerivada({
                     className={cn(FIJA_IZQUIERDA, "border-b px-2 py-1 text-left align-top text-xs font-medium tabular-nums")}
                   >
                     <span className="block pt-1.5">#{f.variation_index}</span>
-                    {f.maquina ? (
-                      <span className="mt-0.5 inline-block rounded bg-muted px-1 text-[11px] font-normal text-muted-foreground">
-                        máquina
-                      </span>
-                    ) : null}
+                    {f.maquina ? <MarcaDeIA className="mt-0.5 font-normal" /> : null}
                     {r?.estado === "en_uso" ? (
                       <span className="mt-0.5 block text-[11px] font-normal text-muted-foreground">en uso</span>
                     ) : null}

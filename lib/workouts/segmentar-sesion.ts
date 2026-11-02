@@ -269,7 +269,25 @@ const RE_TECHNIQUE =
 const RE_PROG = /\bprog(?:resiv\w*|resion\w*)?\b/i;
 const RE_PROG_RANGE = /prog\w*\s*\d\s*-\s*\d/i;
 const RE_SALIDAS = /\bsalida/i;
-const RE_MAX = /al\s*100\s*%|all\s*out|\btope\b|a\s*muerte/i;
+const RE_MAX = /al\s*100\s*%|all\s*out|\ba\s+tope\b|a\s*muerte|\bm[aá]ximos?\b|\bpmax\b/i;
+
+/**
+ * Un esfuerzo AL MÁXIMO escrito sin zona («ALL OUT», «al 100 %», «a tope», «a
+ * muerte», «máximo», «PMAX»): por encima de cualquier tope de zona aunque no
+ * diga cuál. Un «tope» SUELTO no lo es («FC tope 150», «tope Z2»: validador
+ * del 2-nov-2026); por eso «a tope» va entero. (El lector
+ * no le inventa una, `parser.ts`). Lo usa la lesión (`lib/athletes/lesiones/`,
+ * `lib/workouts/trasladar-sesion.ts`) para no dejar pasar unos sprints con un
+ * tope de Z2.
+ */
+export function esEsfuerzoMaximo(texto: string): boolean {
+  return RE_MAX.test(texto);
+}
+
+/** El texto con cada esfuerzo máximo escrito («ALL OUT», «a tope»…) cambiado por `por` (los progresivos de un traslado a carrera). */
+export function conEsfuerzoMaximoComo(texto: string, por: string): string {
+  return texto.replace(new RegExp(RE_MAX.source, "gi"), por);
+}
 const RE_RACE =
   /race\s*pace|@\s*\d+\s*%|\d+\s*%\s*FTP|\bRT\s*\d+|ritmo\s*(?:de\s*)?(?:carrera|competici)/i;
 const RE_RECOVERY_ISLAND = /^R\s*['\u00b4]?\s*[:=]|^R:/i;
@@ -684,7 +702,7 @@ export function mainZoneOf(mainText: string): string | null {
   if (!mainText || !mainText.trim()) return null;
   const z = maxZone(mainText);
   if (z !== null && z >= 3) return "Z" + z;
-  if (/al\s*100\s*%|all\s*out|\btope\b/i.test(mainText)) return "al 100%";
+  if (RE_MAX.test(mainText)) return "al 100%";
   if (/race\s*pace/i.test(mainText)) return "race pace";
   if (/@\s*\d+\s*%|\d+\s*%\s*FTP/i.test(mainText)) return "%FTP";
   if (/\bRT\s*\d+/i.test(mainText)) return "RT (ritmo de distancia)";

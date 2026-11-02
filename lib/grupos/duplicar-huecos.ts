@@ -67,7 +67,14 @@
  *   lleva 2 semanas o más con la misma forma propone por defecto otra de su
  *   repertorio (forma-nueva.ts: misma disciplina, función y zona principal,
  *   volumen en zona igual o algo mayor); la vieja progresada y las otras
- *   quedan como alternativas en la vista previa (`alternativas`).
+ *   quedan como alternativas en la vista previa (`alternativas`). Nunca una
+ *   que sea otra sesión de la semana o la que ya eligió otro hueco.
+ * · LA DOCTRINA, SOBRE LA SESIÓN FINAL (2-nov-2026): lo que sale de componer
+ *   su serie, la regla, otra forma y el volumen se mide contra la sesión de
+ *   ORIGEN (`respetaLaDoctrina`, progresar-texto.ts): cabe en su techo medido
+ *   y una suave no cambia de zonas (la calidad no pierde sus zonas de
+ *   calidad). Cada etapa la mira al elegir; y una red, antes del volumen,
+ *   devuelve al origen la copia que se la salte.
  *
  * Lo prueba `duplicar-huecos.test.ts` (y la escritura, contra un Postgres en
  * memoria, `duplicar-huecos-escritura.test.ts`).
@@ -94,6 +101,7 @@ import {
   esRodaje,
   PARAMETROS_DEL_TEXTO,
   progresarTexto,
+  respetaLaDoctrina,
   zonaDelTexto,
   type MotivoDelTexto,
   type ParametrosDelTexto,
@@ -103,7 +111,7 @@ import { progresarPorTendencia, serieDeLaSesion, type MotivoDeTendencia, type Se
 import { esDelEntrenador } from "@/lib/library/version-lineage";
 import type { DisciplineCode } from "@/lib/workouts/parser";
 import type { AjustesPorNivel } from "./ajustes-por-nivel";
-import { formaRepetida, formasNuevas, moldeDelTexto, type FormaDelRepertorio } from "./forma-nueva";
+import { formaRepetida, formasNuevas, moldeDelTexto, PARAMETROS_DE_FORMA, type FormaDelRepertorio } from "./forma-nueva";
 import {
   sesionDelVolumen,
   volumenDeLaSemana,
@@ -275,6 +283,13 @@ export interface EdicionDeLaCopia {
    * Un día que ya pasó no cuenta: la copia se queda en el suyo.
    */
   dia?: number;
+  /**
+   * La propuso «Revisar con IA» (2-nov-2026, `lib/ai/progresion-semana-revision.ts`):
+   * una «texto» que ya pasó sus reglas. La copia sale con `porQue: "ia"` (la
+   * vista previa le pone la marca de IA) y «Deshacer IA» quita las que lo
+   * llevan. Lo que se escribe es lo mismo con o sin la marca.
+   */
+  ia?: boolean;
 }
 
 /** Las ediciones de la vista previa: semana destino → hueco origen → edición. */
@@ -332,7 +347,7 @@ export function aplicarEdicion(n: HuecoNuevoDeCopia, h: HuecoDelGrupo, e: Edicio
     ...(cambiaTexto ? { titulo, workoutId: null, familyId: null, peldano: null, nivelRef: null, motivo: null } : {}),
     duracionPedidaS: e.duracionS !== undefined ? e.duracionS : (n.duracionPedidaS ?? null),
     distanciaPedidaM: e.distanciaM !== undefined ? e.distanciaM : (n.distanciaPedidaM ?? null),
-    porQue: null,
+    porQue: e.ia === true ? "ia" : null,
     editado: "texto",
   };
 }
@@ -342,9 +357,10 @@ export const TITULO_MAXIMO = 200;
 
 /**
  * Quién decide un hueco de texto con «Progresar»: su serie (meseta, racha),
- * las reglas, el volumen de la semana, o una forma nueva de su repertorio.
+ * las reglas, el volumen de la semana, una forma nueva de su repertorio, o la
+ * corrección de «Revisar con IA» (`EdicionDeLaCopia.ia`).
  */
-export type PorQueDelTexto = "meseta" | "racha" | "regla" | "volumen" | "forma";
+export type PorQueDelTexto = "meseta" | "racha" | "regla" | "volumen" | "forma" | "ia";
 
 /** La palabra de la vista previa para lo que decidió «Progresar» con un hueco de texto. PURA. */
 export function porQueDelCambio(c: CambioDeTexto): PorQueDelTexto {
@@ -524,6 +540,9 @@ export function planDeDuplicarHuecos(args: {
     let chocan = 0;
     let progresados = 0;
     const entradas: Array<{ copia: HuecoNuevoDeCopia; h: HuecoDelGrupo }> = [];
+    // Las formas de la semana de origen y las ya elegidas en esta: otra forma no clona ninguna.
+    const moldesDeLaSemana = new Set(origen.filter((x) => esHuecoDeTexto(x) && x.titulo).map((x) => moldeDelTexto(x.titulo!)));
+    const formasElegidas = new Set<string>();
     for (const h of origen) {
       if (fechaDe(semana.weekStart, h.dia) < args.hoy) {
         saltadosPorPasados += 1;
@@ -545,6 +564,7 @@ export function planDeDuplicarHuecos(args: {
       let motivo: EstadoDelPeldano | null = null;
       let motivoDelTexto: MotivoDelTexto | MotivoDeTendencia | null = null;
       let porQue: PorQueDelTexto | null = null;
+      const progresadosAntes = progresados;
       // ── EL ENCHUFE DE LA PROGRESIÓN ── (solo huecos con escalera, sin fijar)
       if (args.elegirPeldano && seEligePeldano(h)) {
         const r = args.elegirPeldano(h, destino);
@@ -593,10 +613,24 @@ export function planDeDuplicarHuecos(args: {
           actual: { texto: libre.cuerpo, disciplina: h.disciplina, distanciaM: distanciaPedidaM },
           repertorio: args.formas!.repertorio,
           usadas: serie.map(moldeDelTexto),
+          parametros: { maximas: Number.POSITIVE_INFINITY },
         });
-        // Lo que cabe en el hueco: `group_plan_slots.titulo` tiene un CHECK de 200 caracteres.
-        const caben = nuevas.filter((a) => libre.volver(a.texto).length <= TITULO_MAXIMO);
+        // Lo que cabe en el hueco (`group_plan_slots.titulo` tiene un CHECK de 200 caracteres) y en
+        // su doctrina, contra la sesión de ORIGEN (2-nov-2026: su banda mira el volumen en zona y
+        // la sesión entera pasaba su techo; y una técnica suave Z1-Z2 se quedaba en Z1).
+        // Y que no sea OTRA sesión de la semana ni la que ya eligió otro hueco (el juez ciego, 2-nov:
+        // su repertorio trae las sesiones de esta misma semana y el lunes clonaba el nado del jueves).
+        const caben = nuevas
+          .filter(
+            (a) =>
+              libre.volver(a.texto).length <= TITULO_MAXIMO &&
+              !moldesDeLaSemana.has(a.molde) &&
+              !formasElegidas.has(a.molde) &&
+              respetaLaDoctrinaDelHueco(h, a.texto, destino.pasos),
+          )
+          .slice(0, PARAMETROS_DE_FORMA.maximas);
         if (caben.length > 0) {
+          formasElegidas.add(caben[0]!.molde);
           alternativas = [
             ...caben.map((a) => ({
               clave: a.clave,
@@ -613,6 +647,17 @@ export function planDeDuplicarHuecos(args: {
           distanciaPedidaM = a.distanciaM;
           porQue = "forma";
         }
+      }
+      // ── LA DOCTRINA, SOBRE LO COMPUESTO ── (su serie + la palanca + otra forma, contra el origen):
+      // cada etapa ya la mira; esto es la red, por si una se la salta. Se queda como el origen.
+      if (esHuecoDeTexto(h) && titulo && titulo !== h.titulo && workoutId == null && !respetaLaDoctrinaDelHueco(h, partirLibre(titulo).cuerpo, destino.pasos)) {
+        titulo = h.titulo;
+        duracionPedidaS = h.duracionPedidaS ?? null;
+        distanciaPedidaM = h.distanciaPedidaM ?? null;
+        motivoDelTexto = "meseta";
+        porQue = "regla";
+        alternativas = alternativas?.filter((a) => a.origen !== "progresada");
+        progresados = progresadosAntes;
       }
       const copia: HuecoNuevoDeCopia = {
         origenId: h.id,
@@ -1028,6 +1073,13 @@ const DISCIPLINAS_DE_TEXTO: ReadonlySet<string> = new Set(["natacion", "ciclismo
 
 function disciplinaDeTexto(h: Pick<HuecoDelGrupo, "disciplina">): DisciplineCode | null {
   return DISCIPLINAS_DE_TEXTO.has(h.disciplina) ? (h.disciplina as DisciplineCode) : null;
+}
+
+/** ¿El cuerpo `despues` respeta la doctrina frente al texto de ORIGEN del hueco (`respetaLaDoctrina`)? */
+function respetaLaDoctrinaDelHueco(h: Pick<HuecoDelGrupo, "disciplina" | "titulo">, despues: string, pasos: number): boolean {
+  const disciplina = disciplinaDeTexto(h);
+  if (!disciplina || !h.titulo) return true;
+  return respetaLaDoctrina(partirLibre(h.titulo).cuerpo, despues, disciplina, pasos);
 }
 
 /** Las semanas del plan del grupo en la forma de `pasosRelativosDesdeLaBase`. */

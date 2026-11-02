@@ -3,7 +3,7 @@
 /**
  * El diálogo del hueco, pieza a pieza: las baldosas del deporte y la cascada
  * zona → tipo (solo lo que existe, y cada cambio vacía lo de debajo); la celda
- * elegida en N10 en SU orden con «máquina»; y el detalle de un peldaño con la
+ * elegida en N10 en SU orden con «IA»; y el detalle de un peldaño con la
  * tabla «nivel → texto» (atleta: N10 + su nivel; grupo: cada nivel con sus
  * nombres) y «Poner» con la versión que toca. Cero frases explicativas.
  */
@@ -158,11 +158,11 @@ async function filasDeLaLista() {
 }
 
 describe("la celda elegida: sus peldaños en N10, en SU orden", () => {
-  it("N10 por variation_index, con «máquina» donde no lo escribió él", async () => {
+  it("N10 por variation_index, con «IA» donde no lo escribió él", async () => {
     montar({ tipo: "atleta", nivel: 7 });
     const filas = await filasDeLaLista();
     expect(filas.map((b) => b.textContent?.slice(0, 2))).toEqual(["#1", "#2", "#3"]);
-    expect(filas.map((b) => /máquina/.test(b.textContent ?? ""))).toEqual([false, true, false]);
+    expect(filas.map((b) => /IA/.test(b.textContent ?? ""))).toEqual([false, true, false]);
     expect(filas.every((b) => b.className.includes("min-h-11"))).toBe(true);
   });
 
@@ -189,7 +189,7 @@ describe("el detalle de un peldaño", () => {
     const filas = within(screen.getByRole("table", { name: "Niveles" })).getAllByRole("row");
     expect(filas.map((f) => within(f).getByRole("rowheader").textContent)).toEqual(["N10", "N7"]);
     expect(filas.map((f) => within(f).getByRole("cell").textContent)).toEqual([
-      "11x200/10\" Z2máquina",
+      "11x200/10\" Z2IA",
       "8x200/10\" Z2",
     ]);
 

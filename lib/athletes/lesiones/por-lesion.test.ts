@@ -15,6 +15,7 @@ import {
   lunesDe,
   registroDeLinea,
   resultadoPorLesion,
+  vistaPorLesion,
   type SesionParaAdaptar,
 } from "@/lib/athletes/lesiones/por-lesion";
 
@@ -151,6 +152,18 @@ describe("su sesión de texto (elegir)", () => {
     expect(resultadoPorLesion({ tipo: "aceptar" }, l.ajuste, l.original)).toBeNull();
     const r = resultadoPorLesion({ tipo: "alternativa", id: "trasladar" }, l.ajuste, l.original);
     expect(r).toMatchObject({ tipo: "poner", accion: "sustituir", workoutId: null, disciplina: "ciclismo" });
-    expect(r && r.tipo === "poner" && r.titulo?.startsWith("Ciclismo\n12' Z1\n2x(3x")).toBe(true);
+    expect(r && r.tipo === "poner" && r.titulo?.startsWith("Ciclismo\n24' Z1\n2x(3x")).toBe(true);
+  });
+});
+
+describe("la vista de cada opción lleva su deporte (para la pantalla, sin leer la cabecera del texto)", () => {
+  it("trasladar → ciclismo; quitar → null", () => {
+    const base = { clave: "k", fecha: "2026-10-28", disciplina: "carrera", zona: null, tipo: "series" as const, duracionS: 3000, workoutId: null, titulo: "Carrera\n12' Z1\n2x(3x100Z8 r=2')R=5'Z1\n10' suaves", peldano: null };
+    const l = adaptarLasSesiones(entrada({ sesiones: [base] })).get("k")!;
+    const v =vistaPorLesion(l.ajuste, l.decision, l.elegida, l.resultado, () => null);
+    expect(v.alternativas.map((x) => [x.id, x.disciplina])).toEqual([
+      ["trasladar", "ciclismo"],
+      ["quitar", null],
+    ]);
   });
 });

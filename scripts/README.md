@@ -80,6 +80,7 @@ base van en seco por defecto; donde no, se dice.
 | `eval:calentamiento-agente` | el agente de calentamientos contra el modelo real (`-- --recon` gratis; gasta) → `reports/eval/` |
 | `eval:calentamientos` | propuestas de calentamiento en las tres disciplinas (`-- --recon` gratis; gasta) → `reports/eval/` |
 | `eval:variantes-agente` | las tres variantes del agente (`-- --recon` gratis; gasta) → `reports/eval/` |
+| `eval:progresion-semana -- casos\|copiar\|codigo\|puntuar` | banco de la progresión semana N → N+1 del grupo Adarraga: casos y prompts (solo lectura), el motor de hoy, la base «copiar» y la puntuación contra lo que escribió él (no llama a ningún modelo) → `scripts/eval/_bucle/progresion/` |
 | `ia:smoke` | comprueba que los IDs de modelo responden (1 token cada uno) |
 
 ### Dureza

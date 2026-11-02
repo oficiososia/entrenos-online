@@ -11,6 +11,11 @@ describe("tipoSeguroAlPoner", () => {
     expect(tipoSeguroAlPoner({ disciplina: "natacion", zona: "Z1", titulo: "Técnica de crol" })).toBe("tecnica");
     expect(tipoSeguroAlPoner({ disciplina: "carrera", zona: "Z1" })).toBeNull();
   });
+
+  it("unos esfuerzos al máximo sin zona escrita son series, no un rodaje (batería del 2-nov)", () => {
+    expect(tipoSeguroAlPoner({ disciplina: "ciclismo", zona: null, titulo: 'Ciclismo\n2x(6x10" ALL OUT)' })).toBe("series");
+    expect(tipoSeguroAlPoner({ disciplina: "carrera", zona: null, titulo: 'Carrera\n5x6" al 100%' })).toBe("series");
+  });
 });
 
 describe("deducirTipoDeSesion", () => {
@@ -32,5 +37,12 @@ describe("deducirTipoDeSesion", () => {
   it("las de calidad no compiten por la larga", () => {
     const semana = [carrera(1800), carrera(2400), carrera(6000, "Z4")];
     expect(semana.map((s) => deducirTipoDeSesion(s, semana))).toEqual(["suave", "larga", "series"]);
+  });
+});
+
+describe("un «tope» suelto no hace series (validador del 2-nov)", () => {
+  it("«FC tope 150» y «tope Z2» no son series", () => {
+    expect(tipoSeguroAlPoner({ disciplina: "carrera", zona: null, titulo: "Carrera\n45' Z2 con FC tope 150" })).toBeNull();
+    expect(tipoSeguroAlPoner({ disciplina: "carrera", zona: null, titulo: "Carrera\nRodaje suave 50', tope Z2" })).toBeNull();
   });
 });

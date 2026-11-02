@@ -327,7 +327,7 @@ export interface LineaDeProyeccion {
    * Un texto del plan del grupo con «Progresar»: quién lo decidió (su serie,
    * progresar-por-tendencia.ts, o las reglas). Ausente = no aplica.
    */
-  porQue?: "meseta" | "racha" | "regla" | "volumen" | "forma";
+  porQue?: "meseta" | "racha" | "regla" | "volumen" | "forma" | "ia";
   /*
    * Lo que el plan del GRUPO añade para editar cada copia en la vista previa
    * (duplicar-huecos.ts, `lineasDelDestino`). Ausentes en el plan de un atleta.
@@ -360,8 +360,11 @@ export interface PeldanoParaElegir {
   indice: number;
   /** Su notación (`workouts.description`). */
   texto: string;
-  /** Lo escribió la máquina (o no consta quién): se marca «máquina». */
+  /** Lo escribió la máquina (o no consta quién): se marca «IA». */
   maquina: boolean;
+  /** La medida de su nivel (`workout_blocks.target_duration_seconds` / `target_volume_meters`), para la tarjeta. */
+  duracionS?: number | null;
+  distanciaM?: number | null;
 }
 
 /** Dónde escribir otro peldaño de ese nivel (el panel de la biblioteca). */

@@ -62,8 +62,8 @@ describe("carrera · Z4 · desarrollo_progresion · N10 — la tabla del §4", (
       .getAllByRole("columnheader")
       .map((th) => th.textContent);
     expect(cabeceras).toEqual(["#", "−vol", "−dens", "tuyo", "+dens", "+vol"]);
-    // Todos son suyos en esta celda: ninguna marca «máquina».
-    expect(screen.queryByText("máquina")).toBeNull();
+    // Todos son suyos en esta celda: ninguna marca «IA».
+    expect(screen.queryByText("IA")).toBeNull();
   });
 
   it("#1, casilla a casilla", () => {
@@ -100,11 +100,11 @@ describe("una casilla sin derivada queda VACÍA y MUDA", () => {
 });
 
 describe("los de máquina llevan su marca corta", () => {
-  it("una fila de máquina dice «máquina» y una suya no", () => {
+  it("una fila de máquina dice «IA» y una suya no", () => {
     const vista = rejillaDeNivel(celdaFija("carrera", "Z3", "desarrollo_activar"), 1);
     render(<TablaDerivada vista={vista} onTocar={vi.fn()} />);
-    expect(within(fila(1)).getByText("máquina")).toBeTruthy();
-    expect(within(fila(10)).queryByText("máquina")).toBeNull();
+    expect(within(fila(1)).getByText("IA")).toBeTruthy();
+    expect(within(fila(10)).queryByText("IA")).toBeNull();
   });
 });
 

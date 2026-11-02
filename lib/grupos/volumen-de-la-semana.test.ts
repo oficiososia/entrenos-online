@@ -163,3 +163,37 @@ describe("frecuenciaHabitual y ritmoDelNado", () => {
     expect(ritmoDelNado([])).toBe(0.9);
   });
 });
+
+describe("volumenDeLaSemana — el techo de un rodaje es el de lo que ESCRIBE, no el de su hueco (2-nov-2026)", () => {
+  it("«25’ continuos tras la fuerza» en un hueco de 50’ sube como mucho a 30’ (+20 %), no a 35’", () => {
+    const tras = "Carrera\n25' cotinuos despues de cada bloque de fuerza";
+    const semana = [s("l-car", 1, "carrera", 50, tras), s("x-car", 3, "carrera", 40, "Carrera\n16'Z1 3x1'Z5/1'Z1 10'Z1")];
+    const r = volumenDeLaSemana({ copias: semana, origen: semana, horasOrigen: { carrera: 1.5 }, horasDestino: { carrera: 1.75 } })!;
+    const rodaje = r.propuestas.find((x) => x.tipo === "rodaje");
+    expect(rodaje).toMatchObject({ id: "l-car", deltaS: 300 });
+    expect(rodaje && "titulo" in rodaje ? rodaje.titulo : "").toContain("30'");
+  });
+});
+
+describe("volumenDeLaSemana — ni relleno ni recortes en una carga (2-nov-2026, el juez ciego)", () => {
+  it("la sesión nueva de bici o carrera es un rodaje de UNA pieza: nunca la calidad, el regenerativo «muy suave» ni el rodaje con progresivos", () => {
+    const semana = [
+      s("cal", 1, "carrera", 41, "Carrera\n5'Z1 12x1' Z4/1' suave 10'Z1"),
+      s("reg", 2, "carrera", 45, "Carrera\nmuy suave"),
+      s("pro", 3, "carrera", 47, "Carrera\n30' suaves 6x40\" progresivos 5' suaves"),
+      s("rod", 5, "carrera", 40, "Carrera\n40'Z1"),
+    ];
+    expect(hermanaDe(semana, "carrera")!.id).toBe("rod");
+    expect(hermanaDe(semana.filter((x) => x.id !== "rod"), "carrera")).toBeNull();
+    // Ni la carrera que va pegada a la fuerza (su hueco de 50’ lleva 25’ escritos): no es una sesión por sí sola.
+    const conFuerza = [s("fza", 1, "carrera", 50, "Carrera\n25' cotinuos despues de cada bloque de fuerza"), s("rod", 5, "carrera", 40, "Carrera\n40'Z1")];
+    expect(hermanaDe(conFuerza, "carrera")!.id).toBe("rod");
+    expect(hermanaDe(conFuerza.slice(0, 1), "carrera")).toBeNull();
+  });
+
+  it("una semana que SUBE (factor ≥ 1) no baja rodajes ni quita sesiones aunque la progresión se pase del objetivo", () => {
+    const copias = SEMANA.map((x) => (x.id === "s-bic" ? { ...x, duracionS: 240 * 60, titulo: "Ciclismo\n240'Z1" } : x));
+    const v = volumenDeLaSemana({ copias, origen: SEMANA, horasOrigen: MAPA, horasDestino: sube(1.02) })!;
+    expect(v.propuestas).toEqual([]);
+  });
+});

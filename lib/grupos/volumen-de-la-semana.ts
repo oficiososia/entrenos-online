@@ -26,7 +26,8 @@
  *      (lo que planificó en TP, `frecuenciaHabitual`); si ninguna, la que más
  *      horas pierde frente al reparto del mapa. Una HERMANA del
  *      repertorio de la semana (la de esa disciplina de duración más cercana a
- *      la mediana, ni el largo ni un test), el día que no tiene esa
+ *      la mediana, ni el largo ni un test; en bici y carrera, solo un rodaje
+ *      de UNA pieza, nunca la calidad ni el regenerativo), el día que no tiene esa
  *      disciplina ni un largo, con menos sesiones (y antes). Solo si la
  *      diferencia es al menos `umbralDeSesion` de lo que dura la hermana.
  *   2. Lo que falte (aunque quede DENTRO de la tolerancia: su decisión del
@@ -36,8 +37,11 @@
  *      5’), un grano por rodaje y vuelta (repartido, no todo en uno), sin
  *      PASARSE del objetivo, y sin que ninguno crezca sobre su sesión de
  *      origen más que su techo medido por sesión (`TECHO_MEDIDO`,
- *      progresar-por-tendencia.ts: carrera corta +20 %, bici corta +25 %).
+ *      progresar-por-tendencia.ts: carrera corta +20 %, bici corta +25 %),
+ *      medido sobre lo que ESCRIBE (`medidaDelTexto`), no sobre su hueco.
  *      La natación no sube por duración.
+ * Si la progresión se pasa del objetivo en una semana que SUBE (factor ≥ 1),
+ * no se recorta nada (2-nov-2026).
  * En la DESCARGA, lo contrario: quitar una sesión suave de la disciplina que
  * más se pasa (un rodaje corto o un nado Z1; nunca la calidad, que la descarga
  * conserva), y después bajar los rodajes en su grano hasta `bajadaMaxima`.
@@ -52,8 +56,8 @@
  */
 
 import { partirLibre } from "@/lib/periodization/disciplina-del-libre";
-import { techoDe, TECHO_MEDIDO, type TechoDeLaSesion } from "@/lib/periodization/progresar-por-tendencia";
-import { cambiarRodaje, esRodaje, RODAJE_LARGO_DESDE_S, SUBIDA_DEL_RODAJE_LARGO } from "@/lib/periodization/progresar-texto";
+import { medidaDelTexto, techoDe, TECHO_MEDIDO, type TechoDeLaSesion } from "@/lib/periodization/progresar-por-tendencia";
+import { cambiarRodaje, esRodaje, esSerieSinZona, RODAJE_LARGO_DESDE_S, SUBIDA_DEL_RODAJE_LARGO } from "@/lib/periodization/progresar-texto";
 import type { DisciplineCode } from "@/lib/workouts/parser";
 
 import type { HuecoDelGrupo } from "./hueco";
@@ -195,6 +199,23 @@ function esSuave(x: SesionDelVolumen): boolean {
   return esRodajeDe(x);
 }
 
+/**
+ * ¿Un rodaje de bici o carrera de UNA pieza de tiempo (`40'Z1`, la que sabe
+ * alargar `cambiarRodaje`) que es una sesión por sí sola: lo que escribe llena
+ * su hueco (±`HUECO_LLENO`; «25’ continuos tras la fuerza» en un hueco de 50’
+ * va pegado a otra cosa)? La hermana de la sesión nueva. PURA.
+ */
+function rodajeDeUnaPieza(x: SesionDelVolumen): boolean {
+  const c = cuerpo(x);
+  if (!c || !esRodajeDe(x) || esSerieSinZona(c, x.disciplina as DisciplineCode)) return false;
+  if (cambiarRodaje({ texto: c, disciplina: x.disciplina as DisciplineCode, deltaS: 60, duracionS: x.duracionS }) == null) return false;
+  const escrito = medidaDelTexto(c, x.disciplina as DisciplineCode);
+  return escrito != null && x.duracionS != null && Math.abs(escrito - x.duracionS) <= HUECO_LLENO * x.duracionS;
+}
+
+/** ⚠️ PARÁMETRO — cuánto puede diferir lo escrito de su hueco para ser una sesión por sí sola: ±10 %. */
+const HUECO_LLENO = 0.1;
+
 /** ¿Un test? (lo que nunca se duplica ni se quita por volumen). */
 function esTest(x: SesionDelVolumen): boolean {
   return /\btest\b/i.test(x.titulo ?? "");
@@ -231,6 +252,9 @@ export function volumenDeLaSemana(args: {
   const sube = objetivoS > actual;
   // Bajando, dentro de la tolerancia no se toca nada; subiendo, los rodajes cortos aún pueden acercarla (paso 2).
   if (!sube && Math.abs(objetivoS - actual) <= margen) return { resumen: resumen(actual), propuestas };
+  // Y solo se baja en una semana que BAJA (la descarga, factor < 1): en una carga que se pasa por su
+  // progresión no se recorta (2-nov-2026: el largo de 180’ bajaba a 165’ en una CARGA tras otra).
+  if (!sube && factor >= 1) return { resumen: resumen(actual), propuestas };
 
   // Lo que le toca a cada disciplina según el reparto del mapa de esa semana.
   const porDisciplina = (xs: readonly SesionDelVolumen[]) => {
@@ -288,8 +312,14 @@ export function volumenDeLaSemana(args: {
     .filter((x) => cambiarRodaje({ texto: cuerpo(x)!, disciplina: x.disciplina as DisciplineCode, deltaS: (sube ? 1 : -1) * (p.granoS[x.disciplina as DisciplineCode] ?? 300), duracionS: x.duracionS }) != null)
     .sort((a, b) => (sube ? falta(b.disciplina as DisciplinaDelVolumen) - falta(a.disciplina as DisciplinaDelVolumen) : 0) || a.duracionS! - b.duracionS! || a.dia - b.dia);
   const delta = new Map<string, number>();
-  // Subiendo, el techo es sobre su sesión de ORIGEN (lo que ya subió por su serie cuenta).
-  const enElOrigen = new Map(args.origen.map((x) => [x.id, x.duracionS] as const));
+  // Subiendo, el techo es sobre su sesión de ORIGEN (lo que ya subió por su serie cuenta), y sobre lo
+  // que ESCRIBE (`medidaDelTexto`, la medida de su techo), no sobre su hueco: «25’ continuos» tras la
+  // fuerza en un hueco de 50’ subía a 35’ (+40 %) dentro del +20 % de los 50’ (2-nov-2026).
+  const enElOrigen = new Map(args.origen.map((x) => [x.id, x] as const));
+  const medida = (x: SesionDelVolumen | undefined): number | null => {
+    const c = x ? cuerpo(x) : null;
+    return c && esDelVolumen(x!.disciplina) ? medidaDelTexto(c, x!.disciplina) : null;
+  };
   const seguir = () => (sube ? objetivoS - actual > 0 : Math.abs(objetivoS - actual) > margen);
   for (let vuelta = 0; vuelta < 20 && seguir(); vuelta++) {
     let movido = false;
@@ -303,8 +333,11 @@ export function volumenDeLaSemana(args: {
       if (sube) {
         // Sin pasarse del objetivo, y dentro de su techo medido.
         if (paso > gap) continue;
-        const base = enElOrigen.get(r.id) ?? r.duracionS!;
-        if (r.duracionS! + ya + paso > base * (1 + techoDe(disciplina, base, p.techo)) + 1e-6) continue;
+        const deOrigen = enElOrigen.get(r.id);
+        const mOrigen = medida(deOrigen);
+        const mCopia = medida(r);
+        const [base, ahora] = mOrigen != null && mCopia != null ? [mOrigen, mCopia] : [deOrigen?.duracionS ?? r.duracionS!, r.duracionS!];
+        if (ahora + ya + paso > base * (1 + techoDe(disciplina, base, p.techo)) + 1e-6) continue;
       } else {
         if (Math.abs(ya + paso) > r.duracionS! * p.bajadaMaxima + 1e-6) continue;
         // No pasarse: un paso que deja más lejos del objetivo no se da.
@@ -333,10 +366,16 @@ export function volumenDeLaSemana(args: {
 /**
  * La hermana de la disciplina `d` en la semana de origen: de las suyas (ni
  * el largo ni un test, con duración), la de duración más cercana a la
- * mediana; a igualdad, la de antes. null si no hay.
+ * mediana; a igualdad, la de antes. null si no hay. En bici y carrera, solo
+ * un RODAJE DE UNA PIEZA de tiempo (`40'Z1`, `rodajeDeUnaPieza`): el juez
+ * ciego del 2-nov-2026 cazó copias de la calidad (una tercera carrera de
+ * series), del regenerativo «muy suave» y del rodaje con progresivos como
+ * sesión de relleno.
  */
 export function hermanaDe(origen: readonly SesionDelVolumen[], d: string): SesionDelVolumen | null {
-  const suyas = origen.filter((x) => x.disciplina === d && x.duracionS != null && !esLargo(x) && !esTest(x));
+  const suyas = origen.filter(
+    (x) => x.disciplina === d && x.duracionS != null && !esLargo(x) && !esTest(x) && (d === "natacion" || rodajeDeUnaPieza(x)),
+  );
   if (suyas.length === 0) return null;
   const ds = suyas.map((x) => x.duracionS!).sort((a, b) => a - b);
   const mediana = ds[Math.floor((ds.length - 1) / 2)]!;

@@ -40,8 +40,10 @@ import {
   deshacerDuplicadoDeHuecos,
   duplicarHuecos,
   previsualizarDuplicadoDeHuecos,
+  revisarDuplicadoConIA,
   type DuplicadoHecho,
   type PrevisualizacionDeHuecos,
+  type RevisionConIA,
 } from "@/lib/grupos/duplicar-huecos-escritura";
 import { MAX_SEMANAS_DUPLICAR } from "@/lib/periodization/duplicate-week";
 import { marcoEditadoSchema } from "@/lib/workouts/marco-editado";
@@ -314,6 +316,8 @@ const duplicarSchema = z.object({
         distanciaM: z.number().positive().max(1_000_000).nullable().optional(),
         /** Otro día de la semana (los retoques rápidos de la vista previa). */
         dia: z.number().int().min(1).max(7).optional(),
+        /** La propuso «Revisar con IA» (lleva la marca; «Deshacer IA» la quita). */
+        ia: z.boolean().optional(),
       }),
     )
     .max(MAX_SEMANAS_DUPLICAR * 40)
@@ -360,6 +364,23 @@ export async function previsualizarDuplicadoDeHuecosAction(
   if (!p.success) return { ok: false, error: "Petición no válida." };
   const supabase = await createClient();
   return previsualizarDuplicadoDeHuecos(supabase, p.data);
+}
+
+/**
+ * «Revisar con IA» de la vista previa de «Duplicar semana» con «Progresar»: el
+ * modelo corrige la propuesta del código para la semana siguiente y las
+ * correcciones que pasan sus reglas vuelven como ediciones (`ia: true`) con la
+ * vista previa ya recalculada. No escribe nada. Si el modelo falla o tarda,
+ * `estado: "fallo"` y la vista previa del código (lib/grupos/duplicar-huecos-escritura.ts).
+ */
+export async function revisarDuplicadoConIAAction(
+  input: z.input<typeof duplicarSchema>,
+): Promise<Resultado<RevisionConIA>> {
+  await requireCoach();
+  const p = duplicarSchema.safeParse(input);
+  if (!p.success) return { ok: false, error: "Petición no válida." };
+  const supabase = await createClient();
+  return revisarDuplicadoConIA(supabase, p.data);
 }
 
 /** «Duplicar semana» en el plan del grupo: los huecos tal cual a las N siguientes. */

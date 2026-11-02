@@ -118,7 +118,7 @@ describe("PanelHuecoDelGrupo — el mismo diálogo, con los niveles del grupo", 
     expect(filas.map((f) => within(f).getByRole("rowheader").textContent)).toEqual(["N10", "N7 · Javi, Miguel", "N5 · Ana"]);
     expect(filas.map((f) => within(f).getByRole("cell").textContent)).toEqual([
       "12x200/10\" Z2",
-      "9x200/10\" Z2máquina",
+      "9x200/10\" Z2IA",
       "—",
     ]);
     expect(screen.getByTestId("entreno-entero").textContent).toBe("103");

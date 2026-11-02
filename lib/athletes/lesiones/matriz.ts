@@ -11,8 +11,11 @@
  *     partida que él retoca.
  *
  * Diseño: docs/specs/gestion-de-lesiones/propuesta.md §5, aprobado el
- * 22-oct-2026 (decisión 3: los cuatro objetivos mueven la matriz; decisión 6:
- * la larga de carrera pasa a bici con un factor de tiempo, ×1,3 de partida).
+ * 22-oct-2026 (decisión 3: los cuatro objetivos mueven la matriz). Los
+ * factores de tiempo ENTRE disciplinas son los de la investigación del
+ * 2-nov-2026 (`REGLAS_DEL_TRASLADO_Y_EL_RECORTE`, `lib/workouts/trasladar-sesion.ts`;
+ * `docs/investigacion/lesion-traslado-y-recorte.md`): bici→carrera ×0,5;
+ * carrera→bici lo suave ×2 y la calidad ×1 (sustituyen el ×1,3 de la decisión 6).
  * La primera opción de cada celda es la de `mantener_forma`; las demás son
  * las alternativas que se le ofrecen. Sus excepciones por etapa viven en
  * `injury_stages.politica` (`lib/athletes/lesiones/etapas.ts`).
@@ -21,13 +24,14 @@
  */
 
 import type { TipoDeSesion } from "@/lib/periodization/mini-semana";
+import { REGLAS_DEL_TRASLADO_Y_EL_RECORTE as R } from "@/lib/workouts/trasladar-sesion";
 
 /** Los números de la matriz. A CALIBRAR todos. */
 export const PARAMETROS_DE_LA_MATRIZ = {
-  /** Larga de carrera → larga de bici: factor de tiempo (decisión 6, «propuesta de partida ×1,3»). */
-  factorLargaCarreraABici: 1.3,
   /** Series en pico: el volumen que se conserva (−40-60 % con la misma intensidad, R7 extrapolado). */
   factorSeriesEnPico: 0.5,
+  /** Rodaje en pico: la fracción que se conserva al pasarlo a otra disciplina («bici suave corta»). */
+  factorSuaveEnPico: 0.5,
   /** La zona de una sesión «suave» que se propone en otra disciplina. */
   zonaSuave: "Z1",
   /** Semanas de cruzado a partir de las que se avisa (R5: la literatura no pasa de 6). */
@@ -46,8 +50,10 @@ export interface OpcionDeCelda {
   a?: "natacion" | "ciclismo" | "carrera" | null;
   /** Zona del destino: la misma, la suave, o el tope de la restricción. */
   zona?: "misma" | "suave" | "tope";
-  /** Factor sobre la duración de la sesión original (1 = el mismo tiempo). */
+  /** Factor sobre la duración de la sesión original (1 = el mismo tiempo): el de la disciplina por el de la fase. */
   factorDuracion?: number;
+  /** La parte de ese factor que es de la FASE (el pico reduce); el traslado de su texto la aplica sobre sus partes. */
+  factorDeFase?: number;
   /** Cómo lo dice la regla del «por lesión: …». */
   texto: string;
 }
@@ -85,23 +91,24 @@ function otraFase(suave: OpcionDeCelda | null): Celda {
 
 /* ---- sin:carrera (§5.2, el caso más común: R11) ---------------------------- */
 
-const seriesBici = op("series_bici", { accion: "sustituir", a: "ciclismo", zona: "misma", factorDuracion: 1, texto: "series de bici en la misma zona" });
+const seriesBici = op("series_bici", { accion: "sustituir", a: "ciclismo", zona: "misma", factorDuracion: R.carreraABiciCalidad, texto: "series de bici en la misma zona" });
 const seriesBiciReducidas = op("series_bici_reducidas", {
   accion: "sustituir",
   a: "ciclismo",
   zona: "misma",
-  factorDuracion: P.factorSeriesEnPico,
+  factorDuracion: R.carreraABiciCalidad * P.factorSeriesEnPico,
+  factorDeFase: P.factorSeriesEnPico,
   texto: "series de bici reducidas, misma zona",
 });
-const suaveBici = op("suave_bici", { accion: "sustituir", a: "ciclismo", zona: "suave", factorDuracion: 1, texto: "bici suave, el mismo tiempo" });
-const suaveBiciCorta = op("suave_bici_corta", { accion: "sustituir", a: "ciclismo", zona: "suave", factorDuracion: 0.5, texto: "bici suave corta" });
+const suaveBici = op("suave_bici", { accion: "sustituir", a: "ciclismo", zona: "suave", factorDuracion: R.carreraABiciSuave, texto: R.carreraABiciSuave === 2 ? "bici suave, el doble de tiempo" : `bici suave (×${String(R.carreraABiciSuave).replace(".", ",")} del tiempo)` });
+const suaveBiciCorta = op("suave_bici_corta", { accion: "sustituir", a: "ciclismo", zona: "suave", factorDuracion: R.carreraABiciSuave * P.factorSuaveEnPico, factorDeFase: P.factorSuaveEnPico, texto: "bici suave corta" });
 const suaveNado = op("suave_nado", { accion: "sustituir", a: "natacion", zona: "suave", factorDuracion: 1, texto: "nado suave" });
 const largaBici = op("larga_bici", {
   accion: "sustituir",
   a: "ciclismo",
   zona: "suave",
-  factorDuracion: P.factorLargaCarreraABici,
-  texto: `larga de bici (×${String(P.factorLargaCarreraABici).replace(".", ",")} del tiempo)`,
+  factorDuracion: R.carreraABiciSuave,
+  texto: `larga de bici (×${String(R.carreraABiciSuave).replace(".", ",")} del tiempo)`,
 });
 
 export const MATRIZ_SIN_CARRERA: MatrizDeUnaRestriccion = {
@@ -185,8 +192,8 @@ export const MATRIZ_SIN_NATACION: MatrizDeUnaRestriccion = {
 
 /* ---- sin:ciclismo (§5.5) --------------------------------------------------- */
 
-const seriesCarrera = op("series_carrera", { accion: "sustituir", a: "carrera", zona: "misma", factorDuracion: 1, texto: "series de carrera en la misma zona" });
-const suaveCarrera = op("suave_carrera", { accion: "sustituir", a: "carrera", zona: "suave", factorDuracion: 0.5, texto: "carrera suave corta" });
+const seriesCarrera = op("series_carrera", { accion: "sustituir", a: "carrera", zona: "misma", factorDuracion: R.biciACarrera, texto: `series de carrera en la misma zona (×${String(R.biciACarrera).replace(".", ",")} del tiempo)` });
+const suaveCarrera = op("suave_carrera", { accion: "sustituir", a: "carrera", zona: "suave", factorDuracion: R.biciACarrera, texto: "carrera suave corta" });
 
 export const MATRIZ_SIN_CICLISMO: MatrizDeUnaRestriccion = {
   series: {

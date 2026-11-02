@@ -336,6 +336,31 @@ export function medidaDelTexto(texto: string, disciplina: DisciplineCode): numbe
 }
 
 /**
+ * ¿`despues` cabe en su techo medido frente a `antes`? EL TECHO ES DE LA SESIÓN
+ * FINAL (2-nov-2026): se mide lo que sale de componer todo (su serie, la
+ * palanca, otra forma, el volumen de la semana) contra la sesión de ORIGEN,
+ * con lo que mide el lector (`medidaDelTexto`), compuesto en `pasos` semanas de
+ * carga (×(1 + techo)^pasos). Antes cada etapa miraba su trozo y se apilaban:
+ * en el banco del 2-nov, 15 sesiones del motor pasaban su techo. Si el lector
+ * no mide `antes` no hay contra qué medir (cabe); si mide `antes` y no
+ * `despues`, no se puede asegurar (no cabe). PURA.
+ */
+export function caeEnSuTecho(
+  antes: string,
+  despues: string,
+  disciplina: DisciplineCode,
+  pasos = 1,
+  techos: ParametrosDeTendencia["techo"] = TECHO_MEDIDO,
+): boolean {
+  const a = medidaDelTexto(antes, disciplina);
+  if (a == null) return true;
+  const b = medidaDelTexto(despues, disciplina);
+  if (b == null) return false;
+  const k = Math.max(1, Math.floor(pasos));
+  return b <= a * (1 + techoDe(disciplina, a, techos)) ** k + 1e-6;
+}
+
+/**
  * UN paso de su serie sobre `texto`, acotado por el techo: el paso entero si
  * cabe; si no, el mismo paso en proporción más pequeño (en su grano y, si ni
  * así, en el fino), el más grande que quepa. null = no cabe ninguno, o el texto

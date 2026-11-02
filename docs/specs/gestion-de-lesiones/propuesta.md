@@ -859,6 +859,15 @@ Todas juntas, como encuesta. La recomendación va en negrita.
 
    *Sin respaldo específico en el brief*: es doctrina suya.
 
+   > **2-nov-2026 — sustituida.** La investigación
+   > [`docs/investigacion/lesion-traslado-y-recorte.md`](../../investigacion/lesion-traslado-y-recorte.md)
+   > fija los factores entre disciplinas con la ECO: carrera→bici lo suave ×2 y
+   > la calidad ×1; bici→carrera ×0,5 en todo tipo de sesión (con el tope de su
+   > carrera más larga de 30 días y sin esprints máximos); y el recorte a un
+   > tope de tiempo quita lo suave hasta su suelo y después repeticiones
+   > enteras. Son parámetros: `REGLAS_DEL_TRASLADO_Y_EL_RECORTE`
+   > (`lib/workouts/trasladar-sesion.ts`).
+
 7. **El tipo de sesión del hueco del grupo (series / larga / suave…):**
    - (a) Se deduce de zona, duración y familia, enseñando «leída como larga».
    - **(b) Se guarda en el hueco al ponerlo (columna `tipo` en

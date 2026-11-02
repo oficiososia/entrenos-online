@@ -198,7 +198,9 @@ export function cargaEnLaFecha(
   if (l.status === "historica") return null;
   const etapa = etapaEnLaFecha({ etapas: l.etapas ?? [], etapa_actual_id: l.etapa_actual_id ?? null }, fecha, hoy);
   if (!etapa || etapa.etapa === "alta") return null;
-  const disciplinas = disciplinasQueCargan(l.body_zone);
+  // `solo_rodillo` en la etapa (clavícula con rodillo, su decisión del 24-oct): la bici
+  // SE MANTIENE en rodillo; la carga no se la quita (batería del 2-nov: la quitaba en aguda).
+  const disciplinas = disciplinasQueCargan(l.body_zone).filter((d) => !(d === "ciclismo" && (etapa.restrictions ?? []).includes("solo_rodillo")));
   if (disciplinas.length === 0) return null;
   const numeros = cargaDeLaEtapa(l, etapa);
   const inicio = inicioDe(etapa) ?? fecha;

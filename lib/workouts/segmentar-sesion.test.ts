@@ -188,3 +188,15 @@ describe("bordes", () => {
     expect(r.emitible).toBe(false);
   });
 });
+
+import { esEsfuerzoMaximo } from "./segmentar-sesion";
+
+describe("esEsfuerzoMaximo — un «tope» suelto no es un esfuerzo máximo (validador del 2-nov)", () => {
+  it("«a tope», «al 100 %», «all out», «a muerte», «máximo», «PMAX» sí", () => {
+    for (const t of ["6x10\" a tope", "5x6\" al 100%", "2x(6x10\" ALL OUT)", "4x20\" a muerte", "8x15\" máximo", "6x8\" PMAX"]) expect(esEsfuerzoMaximo(t)).toBe(true);
+  });
+  it("«FC tope 150» y «tope Z2» no", () => {
+    expect(esEsfuerzoMaximo("45' Z2 con FC tope 150")).toBe(false);
+    expect(esEsfuerzoMaximo("Rodaje suave 50', tope Z2")).toBe(false);
+  });
+});

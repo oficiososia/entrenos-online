@@ -43,13 +43,23 @@
  * origen; lo que propone para llegar (una sesión «nueva», rodajes que suben o
  * bajan) sale marcado y se edita como lo demás. Las horas del mapa se leen en
  * la primera vista previa y se devuelven en las siguientes (`horasDelMapa`).
+ *
+ * SE LEE COMO ENTRENOS (2-nov-2026): cada copia es una tarjeta con su deporte,
+ * su medida y su estructura por bloques, y lo que cambia frente a su hueco de
+ * origen (`huecosDeOrigen`) en marcas cortas («40′→45′», «4×→5×»); el editor
+ * enseña el entreno EN VIVO mientras los ± lo retocan, y el texto crudo queda
+ * detrás de «Texto». Mientras llega otra vista previa (al tocar un
+ * interruptor), la anterior sigue a la vista, atenuada, con el mismo tamaño, y
+ * el diálogo va anclado arriba: nada se mueve bajo el dedo.
  */
 
 import * as React from "react";
-import { Copy, Loader2, Minus, Plus, TrendingUp } from "lucide-react";
+import { ChevronDown, Copy, Loader2, Minus, Plus, TrendingUp } from "lucide-react";
 
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { TarjetaDeEntreno } from "@/components/workouts/tarjeta-de-entreno";
+import { medidaCorta } from "@/lib/workouts/medida-corta";
 import { distanciaEnTexto, leerDistancia, leerDuracion, relojLargo, unidadDeDistancia } from "@/lib/workouts/medida-escrita";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
@@ -68,35 +78,71 @@ import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
 import { dayInitial, formatShortDate, parseDate, shiftIso, todayIso } from "@/lib/periodization/utils";
 import { controlesDeLaCopia, type Retoque } from "@/lib/grupos/retoque-de-la-copia";
+import { bloquesDelNado, type BloqueARetocar } from "@/lib/grupos/retoque-por-bloque";
+import { piezaQueCambiaDeZona } from "@/lib/grupos/pieza-de-la-zona";
 import { MAX_SEMANAS_DUPLICAR } from "@/lib/periodization/duplicate-week";
 import type { DestinoDelDuplicado, EdicionDeLaCopia } from "@/lib/grupos/duplicar-huecos";
 import type { PrevisualizacionDeHuecos } from "@/lib/grupos/duplicar-huecos-escritura";
+import type { HuecoDelGrupo } from "@/lib/grupos/hueco";
 import type { EscalerasParaElegir, LineaDeProyeccion } from "@/lib/periodization/proyectar-semana";
 import {
   TablaDePeldanos,
   useEleccionesDePeldano,
   type CasillaAEscribir,
+  type OrigenDeLaLinea,
 } from "@/components/periodization/tabla-de-peldanos";
 import { useEscribirOtroPeldano } from "@/components/periodization/escribir-otro-peldano";
 import {
   deshacerDuplicadoDeHuecosAction,
   duplicarHuecosAction,
   previsualizarDuplicadoDeHuecosAction,
+  revisarDuplicadoConIAAction,
 } from "@/app/(app)/athletes/grupos/plan-del-grupo-actions";
+import { MarcaDeIA } from "@/components/workouts/marca-de-ia";
+import { esDeIA, sinLasDeIA } from "@/lib/ai/progresion-semana-ediciones";
+import { PorqueAlTocar } from "@/components/domain/porque-al-tocar";
+
+const SIN_HUECOS: ReadonlyArray<never> = [];
+
+/** Lo editado que viaja: el de las semanas con tabla, en orden estable (la huella depende del orden). */
+function edicionesDe(porCopia: Readonly<Record<string, EdicionDeLaCopia>>, destinos: readonly string[]): EdicionDeLaCopia[] {
+  return Object.values(porCopia)
+    .filter((e) => destinos.includes(e.semana))
+    .sort((a, b) => a.semana.localeCompare(b.semana) || a.origen.localeCompare(b.origen));
+}
+
+/** Lo editado, por «semana|origen». */
+const porSuCasilla = (ediciones: readonly EdicionDeLaCopia[]): Record<string, EdicionDeLaCopia> =>
+  Object.fromEntries(ediciones.map((e) => [`${e.semana}|${e.origen}`, e]));
 
 export function DuplicarSemanaDelGrupo({
   grupoId,
   planId,
   semana,
   huecos,
+  huecosDeOrigen = SIN_HUECOS,
 }: {
   grupoId: string;
   planId: string;
   semana: { id: string; numero: number; weekStart: string };
   /** Huecos de la semana (sin ninguno no hay qué duplicar). */
   huecos: number;
+  /** Los huecos de esta semana: cada copia dice lo que cambia frente al suyo. */
+  huecosDeOrigen?: ReadonlyArray<Pick<HuecoDelGrupo, "id" | "workoutId" | "titulo" | "duracionPedidaS" | "distanciaPedidaM">>;
 }) {
   const router = useRouter();
+  const origenPorId = React.useMemo(
+    () =>
+      new Map<string, OrigenDeLaLinea>(
+        huecosDeOrigen.map((h) => [
+          h.id,
+          { workoutId: h.workoutId, texto: h.titulo, duracionS: h.duracionPedidaS ?? null, distanciaM: h.distanciaPedidaM ?? null },
+        ]),
+      ),
+    [huecosDeOrigen],
+  );
+  // Una sesión «nueva» (`nueva:<hermana>`) no tiene origen: es nueva.
+  const origenDe = React.useCallback((sourceId: string) => origenPorId.get(sourceId) ?? null, [origenPorId]);
   const [abierto, setAbierto] = React.useState(false);
   const [cuantas, setCuantas] = React.useState(1);
   /** Encendido de salida: en una semana llena, Duplicar sustituye (y sin semanas llenas no cambia nada). */
@@ -122,6 +168,13 @@ export function DuplicarSemanaDelGrupo({
   } | null>(null);
   // Al elegir un peldaño se sigue viendo la tabla anterior mientras llega la nueva.
   const mostrado = previa?.base === claveBase ? previa : null;
+  /**
+   * Y al tocar un interruptor (otra base), también: atenuada y sin tocar, con su
+   * tamaño, hasta que llega la nueva (si no, el diálogo encogía a un spinner y
+   * el siguiente toque caía fuera y lo cerraba).
+   */
+  const enPantalla = mostrado ?? previa;
+  const anterior = mostrado == null && previa != null;
 
   /** Las semanas con tabla (a las que entra algo): lo elegido en otras no cuenta. */
   const conTabla =
@@ -138,18 +191,13 @@ export function DuplicarSemanaDelGrupo({
   const frecuencia = React.useRef<PrevisualizacionDeHuecos["frecuenciaDelGrupo"]>(undefined);
   const repertorio = React.useRef<PrevisualizacionDeHuecos["repertorio"]>(undefined);
   const [editando, setEditando] = React.useState<{ semana: string; origen: string } | null>(null);
-  const ediciones = React.useMemo(
-    () =>
-      Object.values(porCopia)
-        .filter((e) => destinos.includes(e.semana))
-        .sort((a, b) => a.semana.localeCompare(b.semana) || a.origen.localeCompare(b.origen)),
-    [porCopia, destinos],
-  );
+  const ediciones = React.useMemo(() => edicionesDe(porCopia, destinos), [porCopia, destinos]);
   const firmaEdiciones = JSON.stringify(ediciones);
   const editar = React.useCallback((semana: string, origen: string, e: Omit<EdicionDeLaCopia, "semana" | "origen"> | null) => {
     setPorCopia((prev) => {
       const k = `${semana}|${origen}`;
-      const { [k]: _fuera, ...resto } = prev;
+      const resto = { ...prev };
+      delete resto[k];
       return e ? { ...resto, [k]: { semana, origen, ...e } } : resto;
     });
   }, []);
@@ -158,22 +206,52 @@ export function DuplicarSemanaDelGrupo({
   /** Y con lo elegido (y la biblioteca releída): lo que se va a escribir. */
   const clave = `${claveBase}|${firma}|${firmaEdiciones}|${recarga}`;
 
+  /**
+   * LA petición de la vista previa: la misma para «Revisar con IA» (lo que
+   * revisa es exactamente lo que se ve) y, con la huella, para la escritura.
+   */
+  const peticion = () => ({
+    planId,
+    origenId: semana.id,
+    cuantas,
+    sustituir,
+    progresar,
+    ...(elecciones.length > 0 ? { elecciones } : {}),
+    ...(ediciones.length > 0 ? { ediciones } : {}),
+    ...(progresar && horasDelMapa.current !== undefined ? { horasDelMapa: horasDelMapa.current } : {}),
+    ...(progresar && frecuencia.current !== undefined ? { frecuenciaDelGrupo: frecuencia.current } : {}),
+    ...(progresar && repertorio.current !== undefined ? { repertorio: repertorio.current } : {}),
+  });
+
+  /*
+   * «REVISAR CON IA» (2-nov-2026, «IA de gama media encima del código»): la IA
+   * revisa la vista previa del código (`revisarDuplicadoConIAAction`) y
+   * devuelve la vista con sus correcciones (`vista`) y las ediciones con las
+   * que sigue el diálogo (las suyas `ia: true` y las de él, que mandan). Esa
+   * vista ES la vista previa (no se vuelve a pedir: `deLaIA`), y «Duplicar»
+   * escribe con esas ediciones y su huella. Mientras piensa (hasta ~25 s), la
+   * tabla sigue a la vista, atenuada y quieta, como al tocar un interruptor.
+   */
+  const [revisando, setRevisando] = React.useState(false);
+  const [segundos, setSegundos] = React.useState(0);
+  const [revision, setRevision] = React.useState<{ tipo: "corregida" | "sin_cambios" | "fallo" | "error"; mensaje: string } | null>(null);
+  /** La clave de la vista previa que trajo la IA: esa no se vuelve a pedir. */
+  const deLaIA = React.useRef<string | null>(null);
+  React.useEffect(() => {
+    if (!revisando) return;
+    const t = setInterval(() => setSegundos((s) => s + 1), 1000);
+    return () => clearInterval(t);
+  }, [revisando]);
+
   React.useEffect(() => {
     if (!abierto || tope < 1) return;
+    // La que trajo la IA ya está: no se pide. Una sola vez (si no casó, no vale para luego).
+    const yaEsta = deLaIA.current === clave;
+    deLaIA.current = null;
+    if (yaEsta) return;
     let vivo = true;
     const base = claveBase;
-    previsualizarDuplicadoDeHuecosAction({
-      planId,
-      origenId: semana.id,
-      cuantas,
-      sustituir,
-      progresar,
-      ...(elecciones.length > 0 ? { elecciones } : {}),
-      ...(ediciones.length > 0 ? { ediciones } : {}),
-      ...(progresar && horasDelMapa.current !== undefined ? { horasDelMapa: horasDelMapa.current } : {}),
-      ...(progresar && frecuencia.current !== undefined ? { frecuenciaDelGrupo: frecuencia.current } : {}),
-      ...(progresar && repertorio.current !== undefined ? { repertorio: repertorio.current } : {}),
-    })
+    previsualizarDuplicadoDeHuecosAction(peticion())
       .then((r) => {
         if (r.ok && r.data.repertorio !== undefined) repertorio.current = r.data.repertorio;
         if (r.ok && r.data.horasDelMapa !== undefined) horasDelMapa.current = r.data.horasDelMapa;
@@ -186,7 +264,42 @@ export function DuplicarSemanaDelGrupo({
     return () => {
       vivo = false;
     };
+    // `peticion` lee lo mismo que estas dependencias.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [abierto, tope, planId, semana.id, cuantas, sustituir, progresar, clave, claveBase, elecciones, ediciones]);
+
+  async function revisarConIA() {
+    if (!progresar || revisando || pendiente || !vigente?.plan) return;
+    setSegundos(0);
+    setRevisando(true);
+    setRevision(null);
+    try {
+      const r = await revisarDuplicadoConIAAction(peticion());
+      if (!r.ok) {
+        setRevision({ tipo: "error", mensaje: r.error });
+        return;
+      }
+      const d = r.data;
+      const nuevas = porSuCasilla(d.ediciones);
+      const susDestinos = d.vista.destinos.filter((x) => x.nuevos.length > 0).map((x) => x.microcycleId);
+      const suClave = `${claveBase}|${firma}|${JSON.stringify(edicionesDe(nuevas, susDestinos))}|${recarga}`;
+      deLaIA.current = suClave;
+      setPorCopia(nuevas);
+      setPrevia({ clave: suClave, base: claveBase, plan: d.vista, error: null });
+      setRevision({ tipo: d.estado, mensaje: d.mensaje });
+    } catch {
+      setRevision({ tipo: "error", mensaje: "No he podido revisar con la IA." });
+    } finally {
+      setRevisando(false);
+    }
+  }
+
+  /** «Deshacer IA»: fuera sus ediciones (las de él se quedan) y se vuelve a calcular. */
+  const conIA = ediciones.some(esDeIA);
+  function deshacerIA() {
+    setPorCopia((prev) => porSuCasilla(sinLasDeIA(Object.values(prev))));
+    setRevision(null);
+  }
 
   const vigente = previa?.clave === clave ? previa : null;
   const plan = mostrado?.plan ?? null;
@@ -280,7 +393,8 @@ export function DuplicarSemanaDelGrupo({
           </Button>
         }
       />
-      <DialogContent className="sm:max-w-3xl">
+      {/* Anclado arriba: lo que crece o encoge debajo no mueve la cabecera ni los interruptores. */}
+      <DialogContent className="top-4 translate-y-0 sm:top-[5dvh] sm:max-w-3xl">
         <DialogHeader>
           <DialogTitle>Duplicar semana</DialogTitle>
           <DialogDescription>
@@ -288,7 +402,7 @@ export function DuplicarSemanaDelGrupo({
           </DialogDescription>
         </DialogHeader>
 
-        <div className="flex max-h-[70dvh] flex-col gap-3 overflow-y-auto">
+        <div className="flex max-h-[70dvh] flex-col gap-3 overflow-x-hidden overflow-y-auto">
           <div role="group" aria-label="Semanas siguientes" data-ayuda="duplicar-cuantas" className="flex flex-wrap gap-1.5">
             {Array.from({ length: tope }, (_, i) => i + 1).map((n) => (
               <Button
@@ -305,16 +419,49 @@ export function DuplicarSemanaDelGrupo({
             ))}
           </div>
 
-          <label
-            data-ayuda="duplicar-progresar"
-            className="flex items-center justify-between gap-3 rounded-md border border-border/60 px-2.5 py-2 text-xs pointer-coarse:min-h-11"
-          >
-            <span className="flex items-center gap-1 font-medium text-foreground">
-              <TrendingUp className="size-3 text-muted-foreground" aria-hidden="true" />
-              Progresar los entrenos
-            </span>
-            <Switch checked={progresar} onCheckedChange={setProgresar} size="sm" disabled={pendiente} aria-label="Progresar los entrenos" />
-          </label>
+          <div className="flex flex-wrap items-stretch gap-1.5">
+            <label
+              data-ayuda="duplicar-progresar"
+              className="flex min-w-0 flex-1 items-center justify-between gap-3 rounded-md border border-border/60 px-2.5 py-2 text-xs pointer-coarse:min-h-11"
+            >
+              <span className="flex items-center gap-1 font-medium text-foreground">
+                <TrendingUp className="size-3 text-muted-foreground" aria-hidden="true" />
+                Progresar los entrenos
+              </span>
+              <Switch checked={progresar} onCheckedChange={setProgresar} size="sm" disabled={pendiente || revisando} aria-label="Progresar los entrenos" />
+            </label>
+            <Button
+              type="button"
+              variant="outline"
+              className="h-auto min-h-9 gap-1.5 px-2.5 text-xs pointer-coarse:min-h-11"
+              data-ayuda="duplicar-revisar-ia"
+              aria-label="Revisar con IA"
+              disabled={!progresar || revisando || pendiente || !vigente?.plan}
+              aria-busy={revisando || undefined}
+              onClick={() => void revisarConIA()}
+            >
+              {revisando ? <Loader2 className="animate-spin" aria-hidden="true" /> : <MarcaDeIA className="bg-transparent px-0" />}
+              {revisando ? (
+                <span>
+                  Revisando… <span className="font-mono tabular-nums">{segundos}s</span>
+                </span>
+              ) : (
+                "Revisar con IA"
+              )}
+            </Button>
+            {conIA && !revisando ? (
+              <Button
+                type="button"
+                variant="ghost"
+                className="h-auto min-h-9 px-2.5 text-xs pointer-coarse:min-h-11"
+                disabled={pendiente}
+                onClick={deshacerIA}
+              >
+                Deshacer IA
+              </Button>
+            ) : null}
+          </div>
+          {revision ? <LineaDeLaRevision r={revision} /> : null}
 
           {ocupadas.length > 0 ? (
             <label className="flex items-center justify-between gap-3 rounded-md border border-destructive/30 px-2.5 py-2 text-xs pointer-coarse:min-h-11">
@@ -330,35 +477,51 @@ export function DuplicarSemanaDelGrupo({
             </label>
           ) : null}
 
-          {mostrado == null ? (
+          {enPantalla == null ? (
             <div className="flex items-center justify-center py-4">
               <Loader2 className="size-4 animate-spin text-muted-foreground" aria-hidden="true" />
             </div>
-          ) : mostrado.error ? (
+          ) : enPantalla.error && !anterior ? (
             <p role="alert" className="text-xs text-destructive">
-              {mostrado.error}
+              {enPantalla.error}
             </p>
-          ) : plan ? (
-            <ul className="flex flex-col gap-1" aria-label="Vista previa" data-ayuda="duplicar-vista">
-              {plan.destinos.map((d) => (
-                <FilaDeDestino
-                  key={d.microcycleId}
-                  d={d}
-                  lineas={plan.lineas[d.microcycleId] ?? []}
-                  escaleras={plan.escaleras}
-                  deshabilitado={pendiente}
-                  onElegir={elegir}
-                  onEscribirOtro={escribirOtro.onEscribirOtro}
-                  editando={editando?.semana === d.microcycleId ? editando.origen : null}
-                  onEditar={(origen) =>
-                    setEditando((x) => (x?.semana === d.microcycleId && x.origen === origen ? null : { semana: d.microcycleId, origen }))
-                  }
-                  edicionDe={(origen) => porCopia[`${d.microcycleId}|${origen}`] ?? null}
-                  onCambiarEdicion={(origen, e) => editar(d.microcycleId, origen, e)}
-                  onCerrarEditor={() => setEditando(null)}
-                />
-              ))}
-            </ul>
+          ) : enPantalla.plan ? (
+            <div className="relative" aria-busy={anterior || revisando || undefined}>
+              <ul
+                className={cn("flex flex-col gap-1", (anterior || revisando) && "pointer-events-none opacity-50")}
+                aria-label="Vista previa"
+                data-ayuda="duplicar-vista"
+                data-anterior={anterior || undefined}
+                data-revisando={revisando || undefined}
+              >
+                {enPantalla.plan.destinos.map((d) => (
+                  <FilaDeDestino
+                    key={d.microcycleId}
+                    d={d}
+                    lineas={enPantalla.plan!.lineas[d.microcycleId] ?? []}
+                    escaleras={enPantalla.plan!.escaleras}
+                    numeroDeOrigen={semana.numero}
+                    origenDe={origenDe}
+                    cargando={vigente == null}
+                    deshabilitado={pendiente || anterior || revisando}
+                    onElegir={elegir}
+                    onEscribirOtro={escribirOtro.onEscribirOtro}
+                    editando={editando?.semana === d.microcycleId ? editando.origen : null}
+                    onEditar={(origen) =>
+                      setEditando((x) => (x?.semana === d.microcycleId && x.origen === origen ? null : { semana: d.microcycleId, origen }))
+                    }
+                    edicionDe={(origen) => porCopia[`${d.microcycleId}|${origen}`] ?? null}
+                    onCambiarEdicion={(origen, e) => editar(d.microcycleId, origen, e)}
+                    onCerrarEditor={() => setEditando(null)}
+                  />
+                ))}
+              </ul>
+              {anterior || revisando ? (
+                <div className="absolute inset-x-0 top-0 flex justify-center pt-6" data-testid="vista-previa-cargando">
+                  <Loader2 className="size-5 animate-spin text-muted-foreground" aria-hidden="true" />
+                </div>
+              ) : null}
+            </div>
           ) : null}
 
           {escribirOtro.diezNiveles}
@@ -385,6 +548,40 @@ export function DuplicarSemanaDelGrupo({
   );
 }
 
+/**
+ * Lo que dijo la revisión, en UNA línea: corregida o sin cambios, su primera
+ * frase (la entera, al tocarla); un fallo, tal cual y a la vista (la vista
+ * previa es la del código: nunca se dice «sin cambios»); un error, como error.
+ */
+function LineaDeLaRevision({ r }: { r: { tipo: "corregida" | "sin_cambios" | "fallo" | "error"; mensaje: string } }) {
+  if (r.tipo === "error") {
+    return (
+      <p role="alert" data-revision="error" className="text-xs text-destructive">
+        {r.mensaje}
+      </p>
+    );
+  }
+  if (r.tipo === "fallo") {
+    return (
+      <p data-revision="fallo" className="rounded-md bg-amber-500/10 px-2 py-1 text-xs text-amber-900 dark:text-amber-100">
+        {r.mensaje}
+      </p>
+    );
+  }
+  const primera = /^[^.]*\.?/.exec(r.mensaje)?.[0] ?? r.mensaje;
+  const linea = (
+    <span className="flex min-w-0 items-center gap-1.5 text-xs text-foreground">
+      <MarcaDeIA />
+      <span className="min-w-0">{primera}</span>
+    </span>
+  );
+  return primera.trim() === r.mensaje.trim() ? (
+    <div data-revision={r.tipo}>{linea}</div>
+  ) : (
+    <PorqueAlTocar data-revision={r.tipo} marcas={linea} porque={r.mensaje} />
+  );
+}
+
 /** «Sustituir 14 huecos en 1 semana»: el interruptor y el botón final dicen lo mismo. */
 function textoDeSustituir(huecos: number, semanas: number): string {
   return `Sustituir ${huecos} hueco${huecos === 1 ? "" : "s"} en ${semanas} semana${semanas === 1 ? "" : "s"}`;
@@ -393,17 +590,13 @@ function textoDeSustituir(huecos: number, semanas: number): string {
 /** Lo que cuenta el volumen de la semana (`escritaS`, duplicar-huecos.ts): la fuerza no. */
 const DEPORTES_DEL_VOLUMEN: ReadonlySet<string> = new Set(["natacion", "ciclismo", "carrera"]);
 
-const ESTADO: Record<DestinoDelDuplicado["estado"], string> = {
-  copiar: "",
-  ocupada: "ya tiene",
-  sustituir: "sustituye",
-  pasada: "pasada",
-};
-
 function FilaDeDestino({
   d,
   lineas,
   escaleras,
+  numeroDeOrigen,
+  origenDe,
+  cargando,
   deshabilitado,
   onElegir,
   onEscribirOtro,
@@ -417,6 +610,11 @@ function FilaDeDestino({
   /** Con «Progresar»: su tabla (vacía sin ella). */
   lineas: readonly LineaDeProyeccion[];
   escaleras: EscalerasParaElegir;
+  /** El número de la semana que se duplica («+3 % vs sem 2»). */
+  numeroDeOrigen: number;
+  origenDe: (sourceId: string) => OrigenDeLaLinea | null;
+  /** Aún no ha llegado la vista previa de lo último que se pidió. */
+  cargando: boolean;
   deshabilitado: boolean;
   onElegir: (semana: string, origen: string, workoutId: number) => void;
   onEscribirOtro: (casilla: CasillaAEscribir) => void;
@@ -447,30 +645,31 @@ function FilaDeDestino({
         d.estado === "sustituir" && "border-destructive/40",
       )}
     >
-      <div className="flex items-center gap-2">
-        <span className="font-mono tabular-nums">{formatShortDate(d.weekStart)}</span>
-        {d.estado === "copiar" || (d.estado === "sustituir" && d.quitables === 0) ? null : (
-          <span>
-            {ESTADO[d.estado]}
-            {d.estado === "ocupada" || d.estado === "sustituir" ? ` ${d.quitables}` : ""}
-          </span>
-        )}
+      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5" data-testid="cabecera-del-destino">
+        <span className="font-medium tabular-nums text-foreground">
+          {formatShortDate(d.weekStart)}–{formatShortDate(shiftIso(d.weekStart, 6))}
+        </span>
+        {d.estado === "ocupada" ? <span>ya tiene {d.quitables}</span> : d.estado === "pasada" ? <span>pasada</span> : null}
         {d.cambiosIndividuales > 0 && d.estado !== "pasada" ? (
           <span className="text-violet-700 dark:text-violet-300">
             {d.cambiosIndividuales} cambio{d.cambiosIndividuales === 1 ? "" : "s"} individual{d.cambiosIndividuales === 1 ? "" : "es"}
           </span>
         ) : null}
         {d.descarga && d.estado !== "pasada" ? <span className="rounded border border-border px-1 text-muted-foreground">descarga</span> : null}
-        {d.volumen ? <VolumenDeLaFila v={{ ...d.volumen, escritaS: d.volumen.escritaS + ajusteS }} /> : null}
-        <span className="ml-auto flex items-center gap-2 font-mono tabular-nums text-foreground">
-          {d.progresados > 0 ? (
-            <span className="flex items-center gap-0.5" aria-label={`${d.progresados} cambian de peldaño`}>
-              <TrendingUp className="size-3" aria-hidden="true" />
-              {d.progresados}
+        {d.volumen ? <VolumenDeLaFila v={{ ...d.volumen, escritaS: d.volumen.escritaS + ajusteS }} numeroDeOrigen={numeroDeOrigen} /> : null}
+        {d.nuevos.length > 0 ? (
+          <span className="ml-auto flex items-baseline gap-2 text-muted-foreground" data-testid="sesiones-del-destino">
+            <span>
+              <span className="font-mono tabular-nums text-foreground">{d.nuevos.length}</span> sesi{d.nuevos.length === 1 ? "ón" : "ones"}
             </span>
-          ) : null}
-          {d.nuevos.length > 0 ? <span>+{d.nuevos.length}</span> : null}
-        </span>
+            {d.progresados > 0 ? (
+              <span className="flex items-baseline gap-1">
+                <TrendingUp className="size-3 self-center" aria-hidden="true" />
+                <span className="font-mono tabular-nums text-foreground">{d.progresados}</span> progresa{d.progresados === 1 ? "" : "n"}
+              </span>
+            ) : null}
+          </span>
+        ) : null}
       </div>
       {lineas.length > 0 ? (
         <TablaDePeldanos
@@ -481,6 +680,7 @@ function FilaDeDestino({
           onElegir={onElegir}
           onEscribirOtro={onEscribirOtro}
           onEditar={onEditar}
+          origenDe={origenDe}
           editando={editando}
           editor={
             enEdicion ? (
@@ -489,6 +689,8 @@ function FilaDeDestino({
                 linea={enEdicion}
                 weekStart={d.weekStart}
                 edicion={edicionDe(enEdicion.sourceId)}
+                deOrigen={textoDeOrigen(origenDe(enEdicion.sourceId), escaleras, enEdicion)}
+                cargando={cargando}
                 deshabilitado={deshabilitado}
                 onCambiar={(e) => onCambiarEdicion(enEdicion.sourceId, e)}
                 onCerrar={onCerrarEditor}
@@ -501,16 +703,27 @@ function FilaDeDestino({
   );
 }
 
+/** El texto de la sesión de origen de una copia (su peldaño, si es de catálogo), para marcar lo que cambia. */
+function textoDeOrigen(origen: OrigenDeLaLinea | null, escaleras: EscalerasParaElegir, l: LineaDeProyeccion): string | null {
+  if (!origen) return null;
+  if (origen.workoutId == null) return origen.texto;
+  const escalera = l.escalera ? escaleras[l.escalera] : undefined;
+  return escalera?.peldanos.find((p) => p.workoutId === origen.workoutId)?.texto ?? null;
+}
+
 /**
  * El editor de UNA copia, en el sitio: la propuesta, «Igual» (como la semana
- * de origen), «Quitar» / «Poner», y su texto, duración y distancia (se aplican
- * con «Hecho» o al salir del campo: la vista previa se recalcula con cada
- * cambio, no con cada tecla).
+ * de origen), «Quitar» / «Poner»; el ENTRENO en vivo (lo que cambia frente a
+ * su origen, marcado) con sus retoques rápidos debajo; y detrás de «Texto», su
+ * texto, duración y distancia (se aplican con «Hecho» o al salir del campo: la
+ * vista previa se recalcula con cada cambio, no con cada tecla).
  */
 function EditorDeLaCopia({
   linea,
   weekStart,
   edicion,
+  deOrigen,
+  cargando,
   deshabilitado,
   onCambiar,
   onCerrar,
@@ -519,19 +732,49 @@ function EditorDeLaCopia({
   /** El lunes de su semana destino (para su fila de días). */
   weekStart: string;
   edicion: EdicionDeLaCopia | null;
+  /** El texto de su sesión de origen; null = no lo hay (una «nueva»). */
+  deOrigen: string | null;
+  /** Aún no ha llegado la vista previa de lo último que se pidió. */
+  cargando: boolean;
   deshabilitado: boolean;
   onCambiar: (e: Omit<EdicionDeLaCopia, "semana" | "origen"> | null) => void;
   onCerrar: () => void;
 }) {
   const disciplina = linea.disciplina ?? "carrera";
-  const [texto, setTexto] = React.useState(() => linea.texto ?? linea.titulo ?? "");
-  const [duracionTxt, setDuracionTxt] = React.useState(() => relojLargo(linea.duracionS));
-  const [distanciaTxt, setDistanciaTxt] = React.useState(() => distanciaEnTexto(linea.distanciaM, disciplina));
+  /*
+   * LO QUE SE VE ES LO QUE SE ESCRIBE (2-nov-2026, validador): la línea de la
+   * vista previa manda. Lo escrito o retocado aquí es un BORRADOR sobre la
+   * línea en la que se hizo (`de`): en cuanto llega otra línea (la vista previa
+   * ya lo trae, o «Igual» / «Propuesta» la cambiaron), el borrador deja de
+   * valer. «Igual», «Propuesta» y «Quitar» lo tiran en el acto, y mientras su
+   * vista previa no llega el entreno se ve en espera y los ± no actúan sobre
+   * un texto que ya no es el que se va a escribir. «Hecho» solo manda lo que
+   * escribió él (un borrador vivo), nunca lo de antes.
+   */
+  const deLaLinea = {
+    texto: linea.texto ?? linea.titulo ?? "",
+    duracionTxt: relojLargo(linea.duracionS),
+    distanciaTxt: distanciaEnTexto(linea.distanciaM, disciplina),
+  };
+  const firma = `${deLaLinea.texto}|${deLaLinea.duracionTxt}|${deLaLinea.distanciaTxt}`;
+  const [borrador, setBorrador] = React.useState<(typeof deLaLinea & { de: string }) | null>(null);
+  const vivo = borrador?.de === firma ? borrador : null;
+  const { texto, duracionTxt, distanciaTxt } = vivo ?? deLaLinea;
+  const escribir = (cambio: Partial<typeof deLaLinea>) => setBorrador({ ...(vivo ?? deLaLinea), ...cambio, de: firma });
+  /** La línea que había al pedir «Igual» / «Propuesta» / otra alternativa: hasta que cambie, en espera. */
+  const [esperando, setEsperando] = React.useState<string | null>(null);
+  const enEspera = esperando === firma && cargando;
   const accion = edicion?.accion ?? null;
   const fuera = linea.fuera === true;
+  /** El texto crudo y sus medidas, detrás de «Texto»: lo primero es el entreno. */
+  const [verTexto, setVerTexto] = React.useState(false);
+  const leidaS = leerDuracion(duracionTxt);
+  const leidaM = leerDistancia(distanciaTxt, disciplina);
 
   /** Lo escrito, como edición «texto» (solo lo que cambió). */
   function aplicarLoEscrito() {
+    // Sin nada escrito aquí no hay nada que mandar (lo demás ya viajó, o lo deshizo «Igual»).
+    if (!vivo) return;
     const t = texto.trim();
     const s = leerDuracion(duracionTxt);
     const m = leerDistancia(distanciaTxt, disciplina);
@@ -551,9 +794,8 @@ function EditorDeLaCopia({
 
   /** Un retoque rápido: su texto (y su duración y distancia) pasan a ser lo editado. */
   function retocar(r: Retoque) {
-    setTexto(r.titulo);
-    setDuracionTxt(relojLargo(r.duracionS));
-    setDistanciaTxt(distanciaEnTexto(r.distanciaM, disciplina));
+    if (enEspera) return;
+    escribir({ texto: r.titulo, duracionTxt: relojLargo(r.duracionS), distanciaTxt: distanciaEnTexto(r.distanciaM, disciplina) });
     onCambiar({
       accion: "texto",
       titulo: r.titulo,
@@ -561,6 +803,13 @@ function EditorDeLaCopia({
       distanciaM: r.distanciaM,
       ...(edicion?.dia !== undefined ? { dia: edicion.dia } : {}),
     });
+  }
+
+  /** «Propuesta», «Igual», «Quitar»: lo de aquí se tira y se espera a la vista previa que lo trae. */
+  function decidir(e: Omit<EdicionDeLaCopia, "semana" | "origen"> | null) {
+    setBorrador(null);
+    setEsperando(firma);
+    onCambiar(e);
   }
 
   /** Otro día: con lo que ya llevara editado (o la propuesta, «poner»). */
@@ -579,7 +828,7 @@ function EditorDeLaCopia({
           aria-pressed={accion == null}
           className={BOTON}
           disabled={deshabilitado}
-          onClick={() => onCambiar(null)}
+          onClick={() => decidir(null)}
         >
           {linea.nueva ? "Nueva" : "Propuesta"}
         </Button>
@@ -591,7 +840,7 @@ function EditorDeLaCopia({
             aria-pressed={accion === "igual"}
             className={BOTON}
             disabled={deshabilitado}
-            onClick={() => onCambiar({ accion: "igual", ...(edicion?.dia !== undefined ? { dia: edicion.dia } : {}) })}
+            onClick={() => decidir({ accion: "igual", ...(edicion?.dia !== undefined ? { dia: edicion.dia } : {}) })}
           >
             Igual
           </Button>
@@ -603,7 +852,7 @@ function EditorDeLaCopia({
             variant="outline"
             className={BOTON}
             disabled={deshabilitado}
-            onClick={() => onCambiar(accion === "quitar" ? null : { accion: "poner" })}
+            onClick={() => decidir(accion === "quitar" ? null : { accion: "poner" })}
           >
             Poner
           </Button>
@@ -615,7 +864,7 @@ function EditorDeLaCopia({
             aria-pressed={accion === "quitar"}
             className={BOTON}
             disabled={deshabilitado}
-            onClick={() => onCambiar({ accion: "quitar" })}
+            onClick={() => decidir({ accion: "quitar" })}
           >
             Quitar
           </Button>
@@ -625,61 +874,100 @@ function EditorDeLaCopia({
         </Button>
       </div>
       {fuera || accion === "quitar" ? null : (
-        <RetoquesRapidos
-          disciplina={disciplina}
-          texto={texto}
-          duracionTxt={duracionTxt}
-          distanciaTxt={distanciaTxt}
-          fecha={linea.fecha}
-          weekStart={weekStart}
-          deshabilitado={deshabilitado}
-          onRetocar={retocar}
-          onMover={moverA}
-        />
+        <>
+          {/* Lo que se va a escribir, EN VIVO: cada retoque se ve en el entreno. */}
+          <TarjetaDeEntreno
+            data-testid="entreno-en-vivo"
+            texto={texto}
+            disciplina={disciplina}
+            medida={medidaCorta({ disciplina, duracionS: leidaS || null, distanciaM: leidaM || null })}
+            frente={deOrigen}
+            data-en-espera={enEspera || undefined}
+            aria-busy={enEspera || undefined}
+            className={cn("bg-background", enEspera && "opacity-50")}
+          />
+          <RetoquesRapidos
+            disciplina={disciplina}
+            texto={texto}
+            duracionTxt={duracionTxt}
+            distanciaTxt={distanciaTxt}
+            fecha={linea.fecha}
+            weekStart={weekStart}
+            deshabilitado={deshabilitado || enEspera}
+            onRetocar={retocar}
+            onMover={moverA}
+          />
+        </>
       )}
       {!fuera && linea.alternativas && linea.alternativas.length > 0 ? (
-        <div role="radiogroup" aria-label="Alternativas" data-testid="alternativas-de-la-copia" className="flex flex-col gap-1">
+        <div
+          role="radiogroup"
+          aria-label="Alternativas"
+          data-testid="alternativas-de-la-copia"
+          className="grid gap-1 sm:grid-cols-[repeat(auto-fill,minmax(16rem,1fr))]"
+        >
           {linea.alternativas.map((a, i) => {
             const puesta = (linea.texto ?? linea.titulo ?? "").trim() === a.titulo.trim();
+            const elegir = () => {
+              if (deshabilitado) return;
+              // La primera es la propuesta: elegirla es quitar la edición.
+              if (i === 0) {
+                decidir(null);
+                return;
+              }
+              escribir({ texto: a.titulo, duracionTxt: relojLargo(a.duracionS), distanciaTxt: distanciaEnTexto(a.distanciaM, disciplina) });
+              onCambiar({ accion: "texto", titulo: a.titulo, duracionS: a.duracionS, distanciaM: a.distanciaM });
+            };
             return (
-              <button
+              <TarjetaDeEntreno
                 key={a.clave}
-                type="button"
                 role="radio"
                 aria-checked={puesta}
-                disabled={deshabilitado}
-                onClick={() => {
-                  // La primera es la propuesta: elegirla es quitar la edición.
-                  if (i === 0) onCambiar(null);
-                  else onCambiar({ accion: "texto", titulo: a.titulo, duracionS: a.duracionS, distanciaM: a.distanciaM });
-                  setTexto(a.titulo);
-                  setDuracionTxt(relojLargo(a.duracionS));
-                  setDistanciaTxt(distanciaEnTexto(a.distanciaM, disciplina));
+                aria-disabled={deshabilitado || undefined}
+                tabIndex={deshabilitado ? -1 : 0}
+                onClick={elegir}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    elegir();
+                  }
                 }}
-                className={cn(
-                  "flex min-h-11 w-full items-center gap-2 rounded-md border px-2 py-1 text-left",
-                  puesta ? "border-primary bg-primary/10" : "border-border hover:bg-muted",
-                )}
-              >
-                <span className="w-16 shrink-0 text-[11px] text-muted-foreground">{a.origen === "progresada" ? "progresada" : a.origen === "corpus" ? "TP" : "biblioteca"}</span>
-                <span className="min-w-0 flex-1 break-words font-mono text-xs">{a.titulo.replace(/^[^\n]*\n/, "")}</span>
-                <span className="shrink-0 font-mono text-[11px] tabular-nums text-muted-foreground">
-                  {a.distanciaM && disciplina === "natacion" ? `${a.distanciaM} m` : a.duracionS ? relojLargo(a.duracionS) : ""}
-                </span>
-              </button>
+                texto={a.titulo}
+                disciplina={disciplina}
+                medida={medidaCorta({ disciplina, duracionS: a.duracionS, distanciaM: a.distanciaM })}
+                cabecera={
+                  <span className="text-[11px] text-muted-foreground">
+                    {a.origen === "progresada" ? "progresada" : a.origen === "corpus" ? "TP" : "biblioteca"}
+                  </span>
+                }
+                className={cn("min-h-11 cursor-pointer", puesta ? "border-primary bg-primary/10" : "hover:bg-muted")}
+              />
             );
           })}
         </div>
       ) : null}
       {fuera ? null : (
-        <>
+        <div className="flex flex-col gap-2">
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            className="min-h-11 w-fit gap-1 px-2 text-muted-foreground"
+            aria-expanded={verTexto}
+            onClick={() => setVerTexto((x) => !x)}
+          >
+            <ChevronDown className={cn("transition-transform", !verTexto && "-rotate-90")} aria-hidden="true" />
+            Texto
+          </Button>
+          {verTexto ? (
+            <>
           <Textarea
             aria-label="Texto"
             maxLength={200}
             className="min-h-16 font-mono text-xs"
             value={texto}
             disabled={deshabilitado}
-            onChange={(e) => setTexto(e.target.value)}
+            onChange={(e) => escribir({ texto: e.target.value })}
             onBlur={aplicarLoEscrito}
           />
           <div className="grid grid-cols-2 gap-2 sm:max-w-sm">
@@ -691,7 +979,7 @@ function EditorDeLaCopia({
               value={duracionTxt}
               disabled={deshabilitado}
               aria-invalid={leerDuracion(duracionTxt) === false || undefined}
-              onChange={(e) => setDuracionTxt(e.target.value)}
+              onChange={(e) => escribir({ duracionTxt: e.target.value })}
               onBlur={aplicarLoEscrito}
             />
             <Input
@@ -702,14 +990,24 @@ function EditorDeLaCopia({
               value={distanciaTxt}
               disabled={deshabilitado}
               aria-invalid={leerDistancia(distanciaTxt, disciplina) === false || undefined}
-              onChange={(e) => setDistanciaTxt(e.target.value)}
+              onChange={(e) => escribir({ distanciaTxt: e.target.value })}
               onBlur={aplicarLoEscrito}
             />
           </div>
-        </>
+            </>
+          ) : null}
+        </div>
       )}
     </div>
   );
+}
+
+/** El bloque que se retoca de salida: la serie con más metros (si no hay series, la primera pieza). */
+function bloquePrincipal(bloques: readonly BloqueARetocar[]): BloqueARetocar | undefined {
+  const metros = (b: BloqueARetocar) => b.valor * Number(/[xX×]\s*(\d+)/.exec(b.etiqueta)?.[1] ?? 1);
+  const series = bloques.filter((b) => b.tipo === "series");
+  if (series.length > 0) return series.reduce((a, b) => (metros(b) > metros(a) ? b : a));
+  return bloques[0];
 }
 
 /**
@@ -747,6 +1045,17 @@ function RetoquesRapidos({
     () => controlesDeLaCopia({ texto, disciplina, duracionS, distanciaM }),
     [texto, disciplina, duracionS, distanciaM],
   );
+  // Un nado: cada bloque con su − / + (repeticiones de una serie, metros de una pieza); él elige cuál.
+  const bloques = React.useMemo(() => bloquesDelNado({ texto, disciplina, duracionS, distanciaM }), [texto, disciplina, duracionS, distanciaM]);
+  const [elegido, setElegido] = React.useState<string | null>(null);
+  const bloque = bloques.find((b) => b.clave === elegido) ?? bloquePrincipal(bloques);
+  // En el agua, las series van por bloque: sin el − / + de la serie principal, que sería el mismo dos veces.
+  const series = bloques.length > 0 ? null : c.series;
+  // A qué trozo de su texto le cambia la zona el selector (o «todo», si las cambia todas).
+  const piezaDeLaZona = React.useMemo(() => {
+    const otra = c.zona?.opciones.find((o) => o.zona !== c.zona!.actual);
+    return otra ? piezaQueCambiaDeZona(texto, otra.retoque.titulo) : null;
+  }, [c.zona, texto]);
   const hoy = todayIso();
   const dias = [1, 2, 3, 4, 5, 6, 7].map((dia) => ({ dia, fecha: shiftIso(weekStart, dia - 1) }));
   // Un nado que se mide en metros enseña sus metros; lo demás, su tiempo.
@@ -772,7 +1081,7 @@ function RetoquesRapidos({
           </Button>
         ))}
       </div>
-      {c.duracion || c.series || c.trozo ? (
+      {c.duracion || series || c.trozo ? (
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           {c.duracion ? (
             <div role="group" aria-label="Duración" className="flex items-center gap-1">
@@ -803,7 +1112,7 @@ function RetoquesRapidos({
               </Button>
             </div>
           ) : null}
-          {c.series ? (
+          {series ? (
             <div role="group" aria-label="Series" className="flex items-center gap-1">
               <Button
                 type="button"
@@ -811,13 +1120,13 @@ function RetoquesRapidos({
                 variant="outline"
                 className={MASMENOS}
                 aria-label="Una serie menos"
-                disabled={deshabilitado || !c.series.menos}
-                onClick={() => c.series?.menos && onRetocar(c.series.menos)}
+                disabled={deshabilitado || !series.menos}
+                onClick={() => series.menos && onRetocar(series.menos)}
               >
                 <Minus aria-hidden="true" />
               </Button>
               <span data-testid="retoque-series" className="min-w-10 text-center font-mono text-sm text-foreground">
-                {c.series.valor}x
+                {series.valor}x
               </span>
               <Button
                 type="button"
@@ -825,8 +1134,8 @@ function RetoquesRapidos({
                 variant="outline"
                 className={MASMENOS}
                 aria-label="Una serie más"
-                disabled={deshabilitado || !c.series.mas}
-                onClick={() => c.series?.mas && onRetocar(c.series.mas)}
+                disabled={deshabilitado || !series.mas}
+                onClick={() => series.mas && onRetocar(series.mas)}
               >
                 <Plus aria-hidden="true" />
               </Button>
@@ -863,8 +1172,70 @@ function RetoquesRapidos({
           ) : null}
         </div>
       ) : null}
+      {bloque ? (
+        <div className="flex flex-wrap items-center gap-1">
+          {bloques.length > 1 ? (
+            <div role="radiogroup" aria-label="Bloque" className="flex flex-wrap gap-1">
+              {bloques.map((b) => (
+                <Button
+                  key={b.clave}
+                  type="button"
+                  role="radio"
+                  size="sm"
+                  variant={b.clave === bloque.clave ? "default" : "outline"}
+                  aria-checked={b.clave === bloque.clave}
+                  className="min-h-11 px-2 font-mono text-xs"
+                  disabled={deshabilitado}
+                  onClick={() => setElegido(b.clave)}
+                >
+                  {b.etiqueta}
+                </Button>
+              ))}
+            </div>
+          ) : (
+            <span data-testid="pieza-del-bloque" className="mr-1 whitespace-nowrap rounded bg-background px-1.5 py-0.5 font-mono text-xs text-foreground ring-1 ring-border">
+              {bloque.etiqueta}
+            </span>
+          )}
+          <div role="group" aria-label={`Bloque ${bloque.etiqueta}`} className="flex items-center gap-1">
+            <Button
+              type="button"
+              size="icon"
+              variant="outline"
+              className={MASMENOS}
+              aria-label={bloque.tipo === "series" ? "Una serie menos" : "Menos metros"}
+              disabled={deshabilitado || !bloque.menos}
+              onClick={() => bloque.menos && onRetocar(bloque.menos)}
+            >
+              <Minus aria-hidden="true" />
+            </Button>
+            <span
+              data-testid={bloque.tipo === "series" ? "retoque-series" : "retoque-pieza"}
+              className="min-w-12 text-center font-mono text-sm text-foreground"
+            >
+              {bloque.tipo === "series" ? `${bloque.valor}x` : `${bloque.valor} m`}
+            </span>
+            <Button
+              type="button"
+              size="icon"
+              variant="outline"
+              className={MASMENOS}
+              aria-label={bloque.tipo === "series" ? "Una serie más" : "Más metros"}
+              disabled={deshabilitado || !bloque.mas}
+              onClick={() => bloque.mas && onRetocar(bloque.mas)}
+            >
+              <Plus aria-hidden="true" />
+            </Button>
+          </div>
+        </div>
+      ) : null}
       {c.zona ? (
-        <div role="radiogroup" aria-label="Zona" className="flex flex-wrap gap-1">
+        <div role="radiogroup" aria-label={piezaDeLaZona ? `Zona de ${piezaDeLaZona}` : "Zona"} className="flex flex-wrap items-center gap-1">
+          {piezaDeLaZona ? (
+            <span data-testid="pieza-de-la-zona" className="mr-1 whitespace-nowrap rounded bg-background px-1.5 py-0.5 font-mono text-xs text-foreground ring-1 ring-border">
+              {piezaDeLaZona}
+            </span>
+          ) : null}
           {c.zona.opciones.map((o) => {
             const puesta = o.zona === c.zona!.actual;
             return (
@@ -895,15 +1266,23 @@ function horas(s: number): string {
   return `${Math.floor(m / 60)}h${String(m % 60).padStart(2, "0")}`;
 }
 
-/** El volumen de una semana: lo que se escribe, su objetivo y lo que cambia frente a la de origen. */
-function VolumenDeLaFila({ v }: { v: NonNullable<DestinoDelDuplicado["volumen"]> }) {
+/** El volumen de una semana: «13h22 de 13h27 · +3 % vs sem 2» (lo que se escribe, su objetivo y frente a la de origen). */
+function VolumenDeLaFila({ v, numeroDeOrigen }: { v: NonNullable<DestinoDelDuplicado["volumen"]>; numeroDeOrigen: number }) {
   const pct = v.origenS > 0 ? Math.round(((v.escritaS - v.origenS) / v.origenS) * 100) : 0;
   const lejos = v.objetivoS > 0 && Math.abs(v.escritaS - v.objetivoS) > v.objetivoS * 0.03;
   return (
-    <span data-testid="volumen-de-la-semana" className="flex items-baseline gap-1.5 font-mono tabular-nums">
-      <span className={cn("text-foreground", lejos && "text-amber-700 dark:text-amber-300")}>{horas(v.escritaS)}</span>
-      <span className="text-muted-foreground">/ {horas(v.objetivoS)}</span>
-      <span className="text-muted-foreground">{pct >= 0 ? `+${pct}` : pct} %</span>
+    <span data-testid="volumen-de-la-semana" className="flex items-baseline gap-1.5 text-muted-foreground">
+      <span className={cn("font-mono font-medium tabular-nums text-foreground", lejos && "text-amber-700 dark:text-amber-300")}>{horas(v.escritaS)}</span>
+      {v.objetivoS > 0 ? (
+        <span>
+          de <span className="font-mono tabular-nums">{horas(v.objetivoS)}</span>
+        </span>
+      ) : null}
+      {v.origenS > 0 ? (
+        <span>
+          · <span className="font-mono tabular-nums">{pct >= 0 ? `+${pct}` : pct}%</span> vs sem {numeroDeOrigen}
+        </span>
+      ) : null}
     </span>
   );
 }

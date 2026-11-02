@@ -60,11 +60,17 @@ export async function cargarEscalerasParaElegir(
   }
   if (ids.size === 0) return { ok: true, data: { escaleras: {}, textos: new Map() } };
 
-  const [workouts, disciplinas, objetivos, niveles] = await Promise.all([
+  const [workouts, disciplinas, objetivos, niveles, bloques] = await Promise.all([
     supabase.from("workouts").select("id, description, source").in("id", [...ids]),
     supabase.from("disciplines").select("id, code"),
     supabase.from("objectives").select("id, code"),
     supabase.from("athlete_levels").select("id, n"),
+    // La medida de cada peldaño (la de su nivel, `workouts.block_id`, como en la semana): solo adorna
+    // la tarjeta; si no se lee, va sin ella.
+    supabase
+      .from("workout_blocks")
+      .select("id, target_duration_seconds, target_volume_meters")
+      .in("id", [...new Set([...porClave.values()].flat().flatMap((r) => (r.blockId != null ? [r.blockId] : [])))]),
   ]);
   const fallo = [workouts, disciplinas, objetivos, niveles].find((r) => r.error);
   if (fallo) {
@@ -78,6 +84,14 @@ export async function cargarEscalerasParaElegir(
     textos.set(w.id, (w.description ?? "").trim());
     // «Máquina»: la misma marca que la progresión automática no recorre.
     maquina.set(w.id, esDeMaquina(w.source));
+  }
+  const medidaDelNivel = new Map<number, { duracionS: number | null; distanciaM: number | null }>();
+  for (const b of (bloques.error ? [] : (bloques.data ?? [])) as Array<{
+    id: number;
+    target_duration_seconds: number | null;
+    target_volume_meters: number | null;
+  }>) {
+    medidaDelNivel.set(b.id, { duracionS: b.target_duration_seconds ?? null, distanciaM: b.target_volume_meters ?? null });
   }
   const codigoDisciplina = new Map(
     ((disciplinas.data ?? []) as Array<{ id: number; code: string }>).map((d) => [d.id, d.code]),
@@ -110,6 +124,7 @@ export async function cargarEscalerasParaElegir(
         indice: r.variationIndex ?? 0,
         texto: textos.get(r.workoutId) ?? "",
         maquina: maquina.get(r.workoutId) ?? true,
+        ...(r.blockId != null ? medidaDelNivel.get(r.blockId) : undefined),
       })),
       coordenada,
     };
