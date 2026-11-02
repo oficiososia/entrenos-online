@@ -229,7 +229,7 @@ export function DuplicarSemanaDelGrupo({
    * devuelve la vista con sus correcciones (`vista`) y las ediciones con las
    * que sigue el diálogo (las suyas `ia: true` y las de él, que mandan). Esa
    * vista ES la vista previa (no se vuelve a pedir: `deLaIA`), y «Duplicar»
-   * escribe con esas ediciones y su huella. Mientras piensa (hasta ~25 s), la
+   * escribe con esas ediciones y su huella. Mientras piensa (hasta `TIEMPO_TOPE_DE_LA_REVISION_MS`), la
    * tabla sigue a la vista, atenuada y quieta, como al tocar un interruptor.
    */
   const [revisando, setRevisando] = React.useState(false);

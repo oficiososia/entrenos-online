@@ -88,7 +88,7 @@ export interface GuardedCallOptions {
    * `generateSwimObject`, aquí NO se fuerza "low" por defecto: cada tarea
    * decide si su latencia lo justifica.
    */
-  reasoningEffort?: "low" | "medium" | "high";
+  reasoningEffort?: "minimal" | "low" | "medium" | "high";
   /**
    * Tope de tokens de SALIDA de la llamada (en gpt-5 el razonamiento cuenta
    * DENTRO de este tope). Sin valor = no se manda y manda el default del

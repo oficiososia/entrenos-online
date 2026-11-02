@@ -15,7 +15,12 @@ vi.mock("@/lib/ai/generate-object-guarded", async (importOriginal) => {
   };
 });
 
-import { pedirRevisionDeLaSemana, type LlamadaDelModelo } from "./progresion-semana-modelo";
+import {
+  pedirRevisionDeLaSemana,
+  RAZONAMIENTO_DE_LA_REVISION,
+  TIEMPO_TOPE_DE_LA_REVISION_MS,
+  type LlamadaDelModelo,
+} from "./progresion-semana-modelo";
 
 const SEMANA = '[{"dia":2,"disciplina":"ciclismo","texto":"60\'Z1","duracion_s":3600,"distancia_m":null,"cambio":"igual"}]';
 const USO = { inputTokens: 9000, outputTokens: 1500 };
@@ -30,7 +35,7 @@ describe("pedirRevisionDeLaSemana", () => {
     const llamar: LlamadaDelModelo = vi.fn(async () => ({ text: SEMANA, usage: USO }));
     const r = await pedirRevisionDeLaSemana("el prompt", { llamar, registrar });
     expect(r).toMatchObject({ ok: true, sesiones: [{ dia: 2, texto: "60'Z1" }], coste: { costUsd: 0.036 } });
-    expect(llamar).toHaveBeenCalledWith("el prompt", { timeoutMs: 25_000 });
+    expect(llamar).toHaveBeenCalledWith("el prompt", { timeoutMs: TIEMPO_TOPE_DE_LA_REVISION_MS });
     expect(registrar).toHaveBeenCalledWith(expect.objectContaining({ task: "week_progression_review", usage: USO, metadata: { resultado: "ok", sesiones: 1 } }));
   });
 
@@ -63,5 +68,12 @@ describe("pedirRevisionDeLaSemana", () => {
   it("sin `llamar` va a la de producción (aquí, la trampa: nunca un modelo de verdad en un test)", async () => {
     const r = await pedirRevisionDeLaSemana("p", { registrar: registro() });
     expect(r).toMatchObject({ ok: false, causa: "fallo" });
+  });
+});
+
+describe("los parámetros de la llamada", () => {
+  it("razonamiento «minimal» y un tope que da para una semana entera (la 1.ª prueba real se cortó a los 25 s)", () => {
+    expect(RAZONAMIENTO_DE_LA_REVISION).toBe("minimal");
+    expect(TIEMPO_TOPE_DE_LA_REVISION_MS).toBeGreaterThanOrEqual(60_000);
   });
 });

@@ -22,8 +22,18 @@ import { recordAiUsage, type CosteDeLlamada, type RawUsage, type RecordAiUsageIn
 import type { SesionDelBanco } from "@/lib/periodization/evaluar-progresion-semana";
 import { leerRespuestaDelModelo } from "./progresion-semana-revision";
 
-/** ⚠️ PARÁMETRO — lo que espera el entrenador a la IA antes de quedarse con lo del código (ms). */
-export const TIEMPO_TOPE_DE_LA_REVISION_MS = 25_000;
+/**
+ * ⚠️ PARÁMETRO — lo que espera el entrenador a la IA antes de quedarse con lo del código (ms).
+ * La pide él a propósito y ve los segundos en el botón. 25 s no bastaban: la 1.ª prueba real
+ * (2-nov, semana entera de 14 sesiones con razonamiento «low») se cortó por tiempo.
+ */
+export const TIEMPO_TOPE_DE_LA_REVISION_MS = 90_000;
+
+/**
+ * ⚠️ PARÁMETRO — el razonamiento del modelo. «minimal», como `generateSwimSession`: en el bucle
+ * swim-pro (31-oct) «low» tardaba 70-80 s por llamada y «minimal» 8-13 s sin bajar la nota del juez.
+ */
+export const RAZONAMIENTO_DE_LA_REVISION = "minimal" as const;
 
 /** ⚠️ PARÁMETRO — tope de tokens de salida (la semana entera en JSON ronda 1.500-2.500; el resto, razonamiento). */
 export const SALIDA_MAXIMA_DE_LA_REVISION = 8_000;
@@ -41,7 +51,7 @@ export type RespuestaDeLaRevision =
 const llamarDeVerdad: LlamadaDelModelo = (prompt, { timeoutMs }) =>
   generateTextGuarded(
     { model: modelFor("week_progression_review"), prompt },
-    { timeoutMs, maxRetries: 0, reasoningEffort: "low", maxOutputTokens: SALIDA_MAXIMA_DE_LA_REVISION },
+    { timeoutMs, maxRetries: 0, reasoningEffort: RAZONAMIENTO_DE_LA_REVISION, maxOutputTokens: SALIDA_MAXIMA_DE_LA_REVISION },
   );
 
 const MENSAJE: Record<CausaDelFallo, string> = {
