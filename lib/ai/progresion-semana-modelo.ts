@@ -30,10 +30,12 @@ import { leerRespuestaDelModelo } from "./progresion-semana-revision";
 export const TIEMPO_TOPE_DE_LA_REVISION_MS = 90_000;
 
 /**
- * ⚠️ PARÁMETRO — el razonamiento del modelo. «minimal», como `generateSwimSession`: en el bucle
- * swim-pro (31-oct) «low» tardaba 70-80 s por llamada y «minimal» 8-13 s sin bajar la nota del juez.
+ * ⚠️ PARÁMETRO — el razonamiento del modelo: el más corto que admite. En el bucle swim-pro
+ * (31-oct) «low» tardaba 70-80 s por llamada y el mínimo 8-13 s sin bajar la nota del juez.
+ * gpt-5.6-terra no admite «minimal» (2.ª prueba real, 2-nov: «Supported values are: 'none',
+ * 'low', …»): su mínimo es «none».
  */
-export const RAZONAMIENTO_DE_LA_REVISION = "minimal" as const;
+export const RAZONAMIENTO_DE_LA_REVISION = "none" as const;
 
 /** ⚠️ PARÁMETRO — tope de tokens de salida (la semana entera en JSON ronda 1.500-2.500; el resto, razonamiento). */
 export const SALIDA_MAXIMA_DE_LA_REVISION = 8_000;
