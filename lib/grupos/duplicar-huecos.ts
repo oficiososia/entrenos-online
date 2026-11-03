@@ -423,8 +423,11 @@ export interface DestinoDelDuplicado {
    * copia del origen desaparece sin estar aquí o en `nuevos` (salvo las de días ya pasados).
    */
   fuera?: HuecoNuevoDeCopia[];
-  /** Los huecos que se quedan por sus cambios individuales, para enseñarlos (no entra en la huella: ya van `conservados`). */
-  conservadosDeLaVista?: HuecoSustituidoDeLaVista[];
+  /**
+   * Los huecos que se quedan por sus cambios individuales, con su medida: la vista previa los
+   * enseña y «Revisar con IA» los da como fijos (no entra en la huella: ya van `conservados`).
+   */
+  conservadosDeLaVista?: Array<HuecoSustituidoDeLaVista & Pick<HuecoDelGrupo, "duracionPedidaS" | "distanciaPedidaM">>;
   /** Con «Progresar» y el mapa: el objetivo de la semana y dónde queda (s). `escritaS` = lo que se escribe. */
   volumen?: (VolumenDeLaSemana & { escritaS: number }) | null;
 }
@@ -809,7 +812,16 @@ export function planDeDuplicarHuecos(args: {
       ...base,
       estado: desdeHoy.length > 0 ? "sustituir" : "copiar",
       conservados: conservados.map((h) => h.id),
-      conservadosDeLaVista: conservados.map((h) => ({ id: h.id, dia: h.dia, orden: h.orden, disciplina: h.disciplina, titulo: h.titulo, workoutId: h.workoutId })),
+      conservadosDeLaVista: conservados.map((h) => ({
+        id: h.id,
+        dia: h.dia,
+        orden: h.orden,
+        disciplina: h.disciplina,
+        titulo: h.titulo,
+        workoutId: h.workoutId,
+        duracionPedidaS: h.duracionPedidaS ?? null,
+        distanciaPedidaM: h.distanciaPedidaM ?? null,
+      })),
       nuevos,
       aQuitar: quitables.map((h) => h.id),
       sustituidos: quitables.map((h) => ({ id: h.id, dia: h.dia, orden: h.orden, disciplina: h.disciplina, titulo: h.titulo, workoutId: h.workoutId })),

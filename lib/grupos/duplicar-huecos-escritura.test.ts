@@ -967,6 +967,49 @@ describe("«Revisar con IA» (2-nov-2026): la corrección validada es una edici�
     expect(cliente.escrituras()).toBe(0);
   });
 
+  it("lo que se queda por cambios individuales va al modelo como FIJO, y lo que conteste sobre ello ni entra ni cuenta como descarte (Adarraga 9-nov)", async () => {
+    await sembrarTextos();
+    // El domingo de la N+1 ya tiene su rodaje, con un cambio individual de un atleta del grupo (p. ej. por lesión).
+    await db.exec(`insert into public.athlete_group_members (group_id, athlete_id) values ('${GRUPO}', '${ATLETA_B}');`);
+    const queda = (
+      await db.query<{ id: string }>(
+        `insert into public.group_plan_slots (periodization_id, microcycle_id, day_of_week, orden, discipline, titulo, fijado, duracion_pedida_s)
+           values ($1, $2, 7, 0, 'carrera', 'Carrera\n40''Z1', true, 2400) returning id`,
+        [PLAN, SEM[1]],
+      )
+    ).rows[0]!.id;
+    await db.query(
+      `insert into public.group_slot_overrides (athlete_id, slot_id, tipo, assignment_id, revision_vista, despues) values ($1, $2, 'quitado', null, 1, null)`,
+      [ATLETA_B, queda],
+    );
+    // «Sustituir», como en el caso real: la N+1 ya tenía sus sesiones.
+    const conSustituir = { ...pedido, sustituir: true };
+    const delCodigo = await previsualizarDuplicadoDeHuecos(cliente, { ...conSustituir, catalogo: catalogo() });
+    if (!delCodigo.ok) throw new Error(delCodigo.error);
+    const destino = delCodigo.data.destinos[0]!;
+    expect(destino.nuevos.some((n) => n.dia === 7)).toBe(false);
+    expect(destino.conservadosDeLaVista).toEqual([expect.objectContaining({ id: queda, dia: 7, duracionPedidaS: 2400 })]);
+
+    // El modelo (falso) devuelve la semana del código y, además, toca el domingo fijado.
+    const semana = [
+      ...destino.nuevos.flatMap((n) => {
+        const s = sesionDeLaCopia(n, (id) => ({ 501: "8x400 Z4", 502: "Rodaje 50 min" })[id]);
+        return s ? [{ ...s, cambio: "igual" }] : [];
+      }),
+      { dia: 7, disciplina: "carrera", texto: "60'Z1", duracion_s: 3600, distancia_m: null, cambio: "rodaje más largo" },
+    ];
+    const llamar = vi.fn<LlamadaDelModelo>(async () => ({ text: JSON.stringify(semana), usage: null }));
+    const r = await revisarDuplicadoConIA(cliente, { ...conSustituir, catalogo: catalogo() }, { llamar, registrar: async () => null });
+    if (!r.ok) throw new Error(r.error);
+
+    const prompt = llamar.mock.calls[0]![0];
+    expect(prompt).toContain("## Sesiones de la N+1 que ya están fijadas");
+    expect(prompt).toContain("- **dia 7 (domingo) · carrera** · duracion_s 2400 (40')");
+    expect(r.data).toMatchObject({ estado: "sin_cambios", aceptadas: [] });
+    expect(r.data.descartadas.filter((d) => d.dia === 7)).toEqual([]);
+    expect(cliente.escrituras()).toBe(0);
+  });
+
   it("sin «Progresar» no hay nada que revisar (y no se llama al modelo)", async () => {
     const llamar = vi.fn();
     const r = await revisarDuplicadoConIA(cliente, { ...pedido, progresar: false }, { llamar });

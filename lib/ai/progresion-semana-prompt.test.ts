@@ -5,6 +5,7 @@
  */
 import { describe, expect, it } from "vitest";
 
+import type { SesionDelBanco } from "@/lib/periodization/evaluar-progresion-semana";
 import { TECHO_MEDIDO } from "@/lib/periodization/progresar-por-tendencia";
 import { DOCTRINA, ESQUEMA, hm, objetivoDeLaSemana, promptDeLaProgresion, type EntradaDelPrompt, type SemanaDelPrompt } from "./progresion-semana-prompt";
 
@@ -63,6 +64,19 @@ describe("promptDeLaProgresion", () => {
     expect(i).toBeLessThan(p.indexOf("## Formato de la respuesta"));
     expect(p).toContain("**Revísala: quédate con lo que esté bien y corrige lo que no siga su doctrina.**");
     expect(p).toContain("- **dia 1 (lunes) · carrera** · duracion_s 3900 (65') · distancia_m null · cambio: racha\n\n  ```\n  65'Z1\n  ```");
+  });
+
+  it("las sesiones que se quedan por cambios individuales van como FIJAS: suman horas y no se proponen (Adarraga 9-nov, 3-nov)", () => {
+    const codigo: SesionDelBanco[] = [{ dia: 1, disciplina: "carrera", texto: "65'Z1", duracion_s: 3900, distancia_m: null, cambio: "racha" }];
+    const fijas: SesionDelBanco[] = [{ dia: 3, disciplina: "carrera", texto: `12' Z1\n4x30" Progresivos`, duracion_s: 1800, distancia_m: null }];
+    const p = promptDeLaProgresion(ENTRADA, codigo, fijas);
+    const i = p.indexOf("## Sesiones de la N+1 que ya están fijadas");
+    expect(i).toBeGreaterThan(p.indexOf("## La propuesta del motor (código)"));
+    expect(i).toBeLessThan(p.indexOf("## Formato de la respuesta"));
+    expect(p).toContain("Suman 0h30 al objetivo de horas. **No las incluyas en tu respuesta**");
+    expect(p).toContain("- **dia 3 (miércoles) · carrera** · duracion_s 1800 (30')");
+    // Sin fijas, el prompt es el de siempre (el del banco).
+    expect(promptDeLaProgresion(ENTRADA, codigo, [])).toBe(promptDeLaProgresion(ENTRADA, codigo));
   });
 });
 

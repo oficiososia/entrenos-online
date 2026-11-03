@@ -194,9 +194,15 @@ export function semanaEnPrompt(titulo: string, s: SemanaDelPrompt): string {
 
 /**
  * El prompt entero. Con `codigo` (la propuesta del motor), la variante
- * HÍBRIDA: el modelo la revisa y devuelve la semana entera. PURA.
+ * HÍBRIDA: el modelo la revisa y devuelve la semana entera. Con `fijas`, las
+ * sesiones de la N+1 que ya están y no se tocan (huecos con cambios
+ * individuales de algún atleta): cuentan para las horas, no se proponen. PURA.
  */
-export function promptDeLaProgresion(c: EntradaDelPrompt, codigo?: readonly SesionDelBanco[]): string {
+export function promptDeLaProgresion(
+  c: EntradaDelPrompt,
+  codigo?: readonly SesionDelBanco[],
+  fijas: readonly SesionDelPrompt[] = [],
+): string {
   const o = c.siguiente.objetivo;
   const por = Object.entries(o.porDisciplina)
     .map(([d, h]) => `${d} ${hm(h!)}`)
@@ -220,6 +226,13 @@ export function promptDeLaProgresion(c: EntradaDelPrompt, codigo?: readonly Sesi
       `## La propuesta del motor (código)`,
       `El motor de la app ya ha propuesto esta N+1 con sus reglas (\`cambio\` = qué regla decidió: «meseta» = la serie la dejó igual, «racha» = repite su último paso, «regla» = reglas fijas, «volumen» = para llegar al objetivo, «forma» = otra forma de su repertorio). **Revísala: quédate con lo que esté bien y corrige lo que no siga su doctrina.** Devuelve la semana ENTERA (también lo que no cambies), y en \`cambio\` di si la mantienes o qué corriges.`,
       codigo.map(sesionEnPrompt).join("\n"),
+    );
+  }
+  if (fijas.length > 0) {
+    partes.push(
+      `## Sesiones de la N+1 que ya están fijadas`,
+      `Estas ya están en la semana y **no se tocan** (tienen cambios individuales de algún atleta). Suman ${hm(horasDeResistencia(fijas))} al objetivo de horas. **No las incluyas en tu respuesta** ni pongas otra sesión de su mismo día y deporte.`,
+      fijas.map(sesionEnPrompt).join("\n"),
     );
   }
   partes.push(ESQUEMA);

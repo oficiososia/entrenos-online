@@ -532,7 +532,8 @@ export async function revisarDuplicadoConIA(
   // El texto de lo que va por la biblioteca (origen, su historia y las copias).
   const anteriores = semanasAnteriores(semanas, origen, SEMANAS_DE_HISTORIA).reverse();
   const ids = new Set<number>();
-  for (const h of [...delOrigen, ...anteriores.flatMap((s) => historial.get(s.id) ?? []), ...destino.nuevos]) {
+  const quedan = destino.conservadosDeLaVista ?? [];
+  for (const h of [...delOrigen, ...anteriores.flatMap((s) => historial.get(s.id) ?? []), ...destino.nuevos, ...quedan]) {
     if (h.workoutId != null) ids.add(h.workoutId);
   }
   let textos = new Map<number, string>();
@@ -566,6 +567,8 @@ export async function revisarDuplicadoConIA(
       siguiente: { lunes: semanaDestino.weekStart, tipo: tipoS, mismoBloque, objetivo },
     },
     porDiaYOrden(destino.nuevos).flatMap((x) => sesionDeLaCopia(x, textoDe) ?? []),
+    // Las que se quedan por cambios individuales: el modelo las ve (cuentan para las horas) y no las toca.
+    porDiaYOrden(quedan).flatMap((h) => sesionDelHueco(h, textoDe) ?? []),
   );
 
   const respuesta = await pedirRevisionDeLaSemana(prompt, { ...deps, supabase });
@@ -594,7 +597,8 @@ export async function revisarDuplicadoConIA(
     semana: destino.microcycleId,
     copias: destino.nuevos,
     huecosDelOrigen: delOrigen,
-    propuestas: respuesta.sesiones,
+    // Lo que conteste sobre una sesión fijada no es una corrección: ni entra ni cuenta como descarte.
+    propuestas: respuesta.sesiones.filter((s) => !quedan.some((h) => h.dia === s.dia && h.disciplina === s.disciplina)),
     pasos: 1,
     textoDe,
   });
