@@ -22,6 +22,9 @@
  *   se queda, con sus cambios, y la copia de ese día y esa disciplina no entra
  *   (una por cada hueco que se queda). Sustituirlo haría que «Aplicar»
  *   devolviera lo que quitaste a Luis o le doblara la sesión que le cambiaste.
+ *   Esa copia va a `fuera` con `fueraPor` (3-nov-2026: antes se saltaba sin
+ *   rastro y la vista previa perdía la sesión), no se puede «Poner», y el
+ *   volumen de la semana cuenta el hueco que se queda.
  * · PROGRESIÓN: por defecto, ninguna (el mismo peldaño). Con «Progresar», la
  *   del entrenador (`progresionPorOrdenDelGrupo`: la MISMA política que el plan
  *   de un atleta, progresion-por-orden.ts, sobre la escalera del hueco). Solo
@@ -68,7 +71,9 @@
  *   repertorio (forma-nueva.ts: misma disciplina, función y zona principal,
  *   volumen en zona igual o algo mayor); la vieja progresada y las otras
  *   quedan como alternativas en la vista previa (`alternativas`). Nunca una
- *   que sea otra sesión de la semana o la que ya eligió otro hueco.
+ *   que sea otra sesión de la semana o la que ya eligió otro hueco. Y nunca
+ *   sobre una sesión cuya SERIE decide (MESETA o RACHA: doctrina #7 «su serie
+ *   manda» antes que #12 «varía», 3-nov-2026): rota lo que su serie no lee.
  * · LA DOCTRINA, SOBRE LA SESIÓN FINAL (2-nov-2026): lo que sale de componer
  *   su serie, la regla, otra forma y el volumen se mide contra la sesión de
  *   ORIGEN (`respetaLaDoctrina`, progresar-texto.ts): cabe en su techo medido
@@ -240,6 +245,12 @@ export interface HuecoNuevoDeCopia {
   nueva?: boolean;
   /** La propuesta de volumen la deja fuera (una descarga quita una suave): entra solo con «Poner». */
   fueraPorVolumen?: boolean;
+  /**
+   * No entra NUNCA (ni con «Poner»): su día y su disciplina los ocupa un hueco
+   * del destino que se queda por tener cambios individuales («lo individual no
+   * se pisa»). Va en `fuera` para que la vista previa diga por qué falta.
+   */
+  fueraPor?: "cambios_individuales";
   /** Las formas que se le ofrecen (otra forma de su repertorio, y la vieja progresada); ausente = ninguna. */
   alternativas?: AlternativaDeLaCopia[];
 }
@@ -405,8 +416,15 @@ export interface DestinoDelDuplicado {
   chocan: number;
   /** Copias que cambiaron de peldaño (por `elegirPeldano`). */
   progresados: number;
-  /** Las que entrarían pero él quitó en la vista previa (para volver a ponerlas). */
+  /**
+   * Las que NO entran, cada una con su porqué: las que quitó él o la propuesta
+   * de volumen (para volver a ponerlas), y las que chocan con un hueco que se
+   * queda por sus cambios individuales (`fueraPor`, no se pueden poner). Ninguna
+   * copia del origen desaparece sin estar aquí o en `nuevos` (salvo las de días ya pasados).
+   */
   fuera?: HuecoNuevoDeCopia[];
+  /** Los huecos que se quedan por sus cambios individuales, para enseñarlos (no entra en la huella: ya van `conservados`). */
+  conservadosDeLaVista?: HuecoSustituidoDeLaVista[];
   /** Con «Progresar» y el mapa: el objetivo de la semana y dónde queda (s). `escritaS` = lo que se escribe. */
   volumen?: (VolumenDeLaSemana & { escritaS: number }) | null;
 }
@@ -548,11 +566,14 @@ export function planDeDuplicarHuecos(args: {
         saltadosPorPasados += 1;
         continue;
       }
+      // Su día y su disciplina los ocupa un hueco que se queda (cambios individuales): la copia no
+      // entra, pero se calcula y va a `fuera` con su porqué. Antes se saltaba sin rastro y la vista
+      // previa perdía la sesión en silencio (Adarraga 9-nov-2026: las tres carreras de la semana).
       const j = libres.findIndex((c) => c.dia === h.dia && c.disciplina === h.disciplina);
-      if (j >= 0) {
+      const choca = j >= 0;
+      if (choca) {
         libres.splice(j, 1);
         chocan += 1;
-        continue;
       }
       let peldano = h.peldano;
       let workoutId = h.workoutId;
@@ -605,8 +626,14 @@ export function planDeDuplicarHuecos(args: {
         }
       }
       // ── OTRA FORMA ── (una serie que repite forma: la de su repertorio por defecto)
+      // SU SERIE MANDA SOBRE «VARÍA» (doctrina #7 sobre #12, 3-nov-2026): si su serie decidió
+      // (MESETA o RACHA, `progresarPorTendencia`), la sesión sigue su serie y no rota. Rota solo lo
+      // que su serie no lee (un salto suelto, sin serie). Y una copia que no entra (`choca`) no
+      // gasta una forma de la semana.
+      const decideSuSerie = motivoDelTexto === "meseta" || motivoDelTexto === "racha";
       let alternativas: AlternativaDeLaCopia[] | undefined;
-      const serie = args.formas && esHuecoDeTexto(h) && destino.descarga !== true ? args.formas.series.get(h.id) : undefined;
+      const serie =
+        args.formas && esHuecoDeTexto(h) && destino.descarga !== true && !decideSuSerie && !choca ? args.formas.series.get(h.id) : undefined;
       if (serie && titulo && formaRepetida(serie)) {
         const libre = partirLibre(titulo);
         const nuevas = formasNuevas({
@@ -684,7 +711,10 @@ export function planDeDuplicarHuecos(args: {
         porQue,
         ajustesPorNivel: h.ajustesPorNivel ?? null,
         ...(alternativas ? { alternativas } : {}),
+        ...(choca ? { fueraPor: "cambios_individuales" as const } : {}),
       };
+      // La que no entra no cuenta como progresada.
+      if (choca) progresados = progresadosAntes;
       entradas.push({ copia, h });
     }
 
@@ -695,12 +725,15 @@ export function planDeDuplicarHuecos(args: {
       const duracionDe = args.volumen.duracionDe;
       const diasLibres = [1, 2, 3, 4, 5, 6, 7].filter((d) => fechaDe(semana.weekStart, d) >= args.hoy);
       const v = volumenDeLaSemana({
-        copias: entradas.map((e) => sesionDelVolumen({ ...e.copia, id: e.copia.origenId }, duracionDe)),
+        copias: entradas.filter((e) => !e.copia.fueraPor).map((e) => sesionDelVolumen({ ...e.copia, id: e.copia.origenId }, duracionDe)),
+        // Lo que se queda con sus cambios individuales también está en la semana: cuenta, y no se toca.
+        fijas: conservados.filter((c) => fechaDe(semana.weekStart, c.dia) >= args.hoy).map((c) => sesionDelVolumen(c, duracionDe)),
         origen: origen.map((h) => sesionDelVolumen(h, duracionDe)),
         horasOrigen: args.volumen.horasOrigen,
         horasDestino,
         diasLibres,
         frecuencia: args.volumen.frecuencia ?? null,
+        descarga: destino.descarga === true,
         parametros: args.volumen.parametros,
       });
       if (v) {
@@ -726,9 +759,12 @@ export function planDeDuplicarHuecos(args: {
             const hermana = entradas.find((x) => x.copia.origenId === pr.hermana);
             const h = origen.find((x) => x.id === pr.hermana);
             if (hermana && h) {
+              // La nueva entra aunque su hermana choque (va en otro día).
+              const deLaHermana: HuecoNuevoDeCopia = { ...hermana.copia };
+              delete deLaHermana.fueraPor;
               entradas.push({
                 copia: {
-                  ...hermana.copia,
+                  ...deLaHermana,
                   origenId: `nueva:${pr.hermana}`,
                   dia: pr.dia,
                   orden: 90,
@@ -755,6 +791,11 @@ export function planDeDuplicarHuecos(args: {
         : x;
     for (const { copia, h } of entradas.sort((a, b) => a.copia.dia - b.copia.dia || a.copia.orden - b.copia.orden)) {
       const e = edicionesDeLaSemana?.get(copia.origenId);
+      // Lo individual no se pisa: ni «Poner» la mete.
+      if (copia.fueraPor) {
+        fuera.push(copia);
+        continue;
+      }
       if (copia.fueraPorVolumen) {
         if (e?.accion === "poner") nuevos.push(enSuDia({ ...copia, ...(e.dia !== undefined ? { dia: e.dia } : {}), fueraPorVolumen: false, editado: "poner" }, copia));
         else fuera.push(copia);
@@ -768,6 +809,7 @@ export function planDeDuplicarHuecos(args: {
       ...base,
       estado: desdeHoy.length > 0 ? "sustituir" : "copiar",
       conservados: conservados.map((h) => h.id),
+      conservadosDeLaVista: conservados.map((h) => ({ id: h.id, dia: h.dia, orden: h.orden, disciplina: h.disciplina, titulo: h.titulo, workoutId: h.workoutId })),
       nuevos,
       aQuitar: quitables.map((h) => h.id),
       sustituidos: quitables.map((h) => ({ id: h.id, dia: h.dia, orden: h.orden, disciplina: h.disciplina, titulo: h.titulo, workoutId: h.workoutId })),
@@ -983,15 +1025,25 @@ export function lineasDelDestino(
   d: Pick<DestinoDelDuplicado, "weekStart" | "nuevos"> & {
     fuera?: readonly HuecoNuevoDeCopia[];
     sustituidos?: readonly HuecoSustituidoDeLaVista[];
+    conservadosDeLaVista?: readonly HuecoSustituidoDeLaVista[];
   },
   /** La clave (en `EscalerasParaElegir`) de la escalera del hueco origen; null = sin escalera. */
   claveDeEscalera: (origenId: string) => string | null,
   /** El texto de cada entreno (`workouts.description`). */
   textos: ReadonlyMap<number, string>,
 ): LineaDeProyeccion[] {
+  const textoDe = (h: HuecoSustituidoDeLaVista) => (h.workoutId != null ? textos.get(h.workoutId) || null : null) ?? h.titulo ?? "—";
+  // Lo que se queda por sus cambios individuales, en la fila de la copia que choca con él.
+  const quedan = [...(d.conservadosDeLaVista ?? [])].sort((a, b) => a.dia - b.dia || a.orden - b.orden || a.id.localeCompare(b.id));
+  const loQueQueda = (n: HuecoNuevoDeCopia): string | null => {
+    if (!n.fueraPor) return null;
+    const i = quedan.findIndex((c) => c.dia === n.dia && c.disciplina === n.disciplina);
+    return i >= 0 ? textoDe(quedan.splice(i, 1)[0]!) : null;
+  };
   const linea = (n: HuecoNuevoDeCopia, fuera: boolean): LineaDeProyeccion => {
-    const escalera = seEligePeldano(n) && n.workoutId != null ? claveDeEscalera(n.origenId) : null;
+    const escalera = seEligePeldano(n) && n.workoutId != null && !n.fueraPor ? claveDeEscalera(n.origenId) : null;
     const texto = n.workoutId != null ? textos.get(n.workoutId) || null : null;
+    const queda = loQueQueda(n);
     return {
       sourceId: n.origenId,
       fecha: fechaDe(d.weekStart, n.dia),
@@ -1007,6 +1059,8 @@ export function lineasDelDestino(
       distanciaM: n.distanciaPedidaM ?? null,
       ...(n.editado ? { editado: n.editado } : {}),
       ...(fuera ? { fuera: true } : {}),
+      ...(n.fueraPor ? { fueraPor: n.fueraPor } : {}),
+      ...(queda != null ? { queda } : {}),
       ...(n.nueva ? { nueva: true } : {}),
       ...(n.alternativas ? { alternativas: n.alternativas } : {}),
     };
@@ -1018,7 +1072,6 @@ export function lineasDelDestino(
   if (!d.sustituidos || d.sustituidos.length === 0) return copias.map((x) => x.l);
 
   // Lo que sale: en la fila de la copia de su día y su disciplina (la primera que entra).
-  const textoDe = (h: HuecoSustituidoDeLaVista) => (h.workoutId != null ? textos.get(h.workoutId) || null : null) ?? h.titulo ?? "—";
   const libres = [...d.sustituidos].sort((a, b) => a.dia - b.dia || a.orden - b.orden || a.id.localeCompare(b.id));
   for (const c of copias) {
     if (c.l.fuera) continue;

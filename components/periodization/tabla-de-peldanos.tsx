@@ -118,6 +118,7 @@ function diaCorto(fecha: string): string {
 
 /** La palabra técnica de por qué una casilla acaba como acaba: solo para el `title` de su marca. */
 function porQueTecnico(l: LineaDeProyeccion): string | undefined {
+  if (l.fueraPor === "cambios_individuales") return "tiene cambios individuales: no se pisa";
   if (l.porQue === "ia") return undefined;
   if (l.porQue) return l.porQue;
   if (l.motivo === "repite_fin_de_escalera") return "último peldaño";
@@ -135,6 +136,7 @@ interface Marca {
 
 /** Las marcas de una casilla, en palabras suyas: lo que cambia frente a su origen, «igual», «nueva»… */
 function marcasDeLaLinea(l: LineaDeProyeccion, origen: OrigenDeLaLinea | null, escalera: EscaleraParaElegir | undefined): Marca[] {
+  if (l.fueraPor === "cambios_individuales") return [{ texto: "se queda la suya", tono: "igual" }];
   if (l.fuera) return [{ texto: "quitada", tono: "quitada" }];
   if (l.nueva) return [{ texto: "nueva", tono: "nueva" }];
   if (l.editado === "igual") return [{ texto: "igual", tono: "igual" }];
@@ -373,6 +375,13 @@ function CasillaDeLaTabla({
           </>
         }
       />
+    );
+  }
+
+  // Su día lo ocupa un hueco con cambios individuales: se enseña el que se queda, y no se edita.
+  if (l.fueraPor) {
+    return (
+      <TarjetaDeEntreno data-testid="linea-que-se-queda" texto={l.queda ?? texto} disciplina={disciplina} cabecera={marcas} />
     );
   }
 

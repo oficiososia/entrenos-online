@@ -12,6 +12,7 @@ import {
   progresionPorOrdenDelGrupo,
   semanasAnteriores,
   semanasSiguientes,
+  seriesDeLosTextos,
   type SemanaDelPlanDelGrupo,
 } from "./duplicar-huecos";
 import { partirLibre } from "@/lib/periodization/disciplina-del-libre";
@@ -1166,5 +1167,151 @@ describe("«Otra forma» respeta la doctrina sobre la sesión FINAL (2-nov-2026)
     // El viernes repetía la del lunes: otra de su repertorio, no la misma que ya tiene el lunes.
     expect([`Natación\n${C}`, `Natación\n${D}`]).toContain(vie.titulo);
     expect(vie.titulo).not.toBe(lun.titulo);
+  });
+});
+
+/*
+ * Adarraga, PRODUCCIÓN (3-nov-2026): duplicar la 2-nov (IMPACTO) a la 9-nov
+ * (CARGA), que ya tenía su semana escrita y tres carreras con cambios
+ * individuales. Los textos, los suyos de TP.
+ */
+describe("Adarraga 2-nov → 9-nov: ninguna sesión desaparece en silencio y su serie manda sobre «otra forma»", () => {
+  const B = "bloque";
+  const sem = (id: string, weekStart: string, microcycleType: string): SemanaDelPlanDelGrupo => ({
+    id,
+    weekStart,
+    microcycleType,
+    mesocycleId: B,
+    descarga: false,
+    fase: "base",
+  });
+  const semanas = [sem("s19", "2026-10-19", "CARGA"), sem("s26", "2026-10-26", "CARGA"), sem("s02", "2026-11-02", "IMPACTO"), sem("s09", "2026-11-09", "CARGA")];
+  const [S19, S26, S02, S09] = semanas as [SemanaDelPlanDelGrupo, SemanaDelPlanDelGrupo, SemanaDelPlanDelGrupo, SemanaDelPlanDelGrupo];
+  const t = (s: SemanaDelPlanDelGrupo, id: string, dia: number, disciplina: string, titulo: string, duracionPedidaS: number | null = null, distanciaPedidaM: number | null = null) =>
+    hueco({ id, microcycleId: s.id, weekStart: s.weekStart, dia, disciplina, zona: null, familyId: null, peldano: null, workoutId: null, nivelRef: null, fijado: true, titulo, notas: null, carreraId: null, duracionPedidaS, distanciaPedidaM });
+  const cuerpo = (h: HuecoDelGrupo) => partirLibre(h.titulo!).cuerpo;
+
+  const SERIE_MX = (z8: string, z6: number) => `Carrera\n12' Z1\n4x30" Progresivos\n2x(${z8} r=2')R=5'Z1\n${z6}x2'Z6/2' suaves\n5' suaves`;
+  const MIERCOLES = `Natación\n4x150/15" 50Z1-25BZ\n8x50/10" 25PMD-25prog\n4x150/15" AL VML\n8x25/10" Prog 1-4\n4x150/15" 25 sensaciones - 25 Z1\n8x50/10" 25X-25Z1`;
+  const JUEVES = (n: number) =>
+    `Natación\n2x200/20" pa tubo\n2x\n4x25/20" AL OND SUB\n2x100/10" VML\n200/20" resp c3/c5\n6x50/10" 1Z1-1PROGZ3\n-----\n${n}x75/10" Z2\n-----\n200Z1`;
+  const JUEVES_19 = `Natación\n12x50/10" 12,5 X- 37,5 Z1 4M-4ESP-4BZ 2x300/10 MAT CRUZ 12x50/10" 25TCA - 25Z1 4 recobro tocando cabeza 4 recobro tocando agua 4 recobro brazo estirado 8x50/10" PROG 1-3 2x300/10 MAT CRUZ`;
+
+  describe("BUG 1: las carreras que chocan con un hueco que se queda van a `fuera` con su porqué", () => {
+    const origen = [
+      t(S02, "lun-carrera", 1, "carrera", "Carrera\n50'Z1", 3000, 10900),
+      t(S02, "mie-carrera", 3, "carrera", SERIE_MX(`4x20"Z8`, 3), 3940, 14200),
+      t(S02, "mie-nado", 3, "natacion", MIERCOLES, 3220, 2800),
+      t(S02, "vie-carrera", 5, "carrera", `Carrera\n6x40" Progresivos`, 3420, 12800),
+      t(S02, "mar-bici", 2, "ciclismo", "Ciclismo\n100'Z1", 6000),
+    ];
+    // Su 9-nov: las tres carreras con cambios individuales (se quedan) y lo demás (se sustituye).
+    const suyas = [
+      t(S09, "d-lun-carrera", 1, "carrera", "Carrera\n50'Z1", 3000, 10900),
+      t(S09, "d-mie-carrera", 3, "carrera", SERIE_MX(`3x30"Z8`, 4), 3960, 14600),
+      t(S09, "d-vie-carrera", 5, "carrera", `Carrera\n6x40" Progresivos`, 3720, 14000),
+      t(S09, "d-mie-nado", 3, "natacion", MIERCOLES, 3220, 2800),
+      t(S09, "d-mar-bici", 2, "ciclismo", "Ciclismo\n100'Z1", 6000),
+    ];
+    const cambios = new Map([
+      ["d-lun-carrera", 1],
+      ["d-mie-carrera", 1],
+      ["d-vie-carrera", 1],
+    ]);
+    const plan = (extra: Partial<Parameters<typeof planDeDuplicarHuecos>[0]> = {}) =>
+      planDeDuplicarHuecos({ origen: S02, huecosDelOrigen: origen, destinos: [S09], existentes: new Map([["s09", suyas]]), hoy: HOY_ANTES, sustituir: true, cambios, ...extra }).destinos[0]!;
+
+    it("cada sesión del origen está en `nuevos` o en `fuera`; las tres carreras, fuera por cambios individuales", () => {
+      const d = plan();
+      expect(d.chocan).toBe(3);
+      expect([...d.nuevos, ...(d.fuera ?? [])].map((n) => n.origenId).sort()).toEqual(origen.map((h) => h.id).sort());
+      expect((d.fuera ?? []).map((n) => [n.origenId, n.fueraPor])).toEqual([
+        ["lun-carrera", "cambios_individuales"],
+        ["mie-carrera", "cambios_individuales"],
+        ["vie-carrera", "cambios_individuales"],
+      ]);
+      expect(d.nuevos.map((n) => n.origenId)).toEqual(["mar-bici", "mie-nado"]);
+    });
+
+    it("«Poner» no la mete: lo individual no se pisa", () => {
+      const ediciones = edicionesPorSemana([{ semana: "s09", origen: "lun-carrera", accion: "poner" }]);
+      const d = plan({ ediciones });
+      expect(d.nuevos.map((n) => n.origenId)).not.toContain("lun-carrera");
+      expect((d.fuera ?? []).find((n) => n.origenId === "lun-carrera")?.fueraPor).toBe("cambios_individuales");
+    });
+
+    it("la vista previa la enseña con lo que se queda en su día", () => {
+      const lineas = lineasDelDestino(plan(), () => null, new Map());
+      expect(lineas.find((l) => l.sourceId === "mie-carrera")).toMatchObject({ fuera: true, fueraPor: "cambios_individuales", queda: SERIE_MX(`3x30"Z8`, 4) });
+      expect(lineas.filter((l) => l.fueraPor).map((l) => l.sourceId)).toEqual(["lun-carrera", "mie-carrera", "vie-carrera"]);
+    });
+
+    it("el volumen cuenta lo que se queda, y una CARGA tras un IMPACTO (menos horas en el mapa) no pierde una sesión", () => {
+      // El mapa baja un 4 % (la CARGA tras el IMPACTO): no es una descarga.
+      const d = plan({
+        volumen: {
+          horasOrigen: { natacion: 1, ciclismo: 2, carrera: 3 },
+          horasPorSemana: new Map([["s09", { natacion: 0.96, ciclismo: 1.92, carrera: 2.88 }]]),
+        },
+      });
+      const suma = origen.reduce((n, h) => n + (h.duracionPedidaS ?? 0), 0);
+      expect(d.volumen?.progresadaS).toBe(suma - (3000 + 3940 + 3420) + (3000 + 3960 + 3720));
+      expect((d.fuera ?? []).filter((n) => !n.fueraPor)).toEqual([]);
+      expect(d.nuevos.map((n) => n.origenId)).toEqual(["mar-bici", "mie-nado"]);
+    });
+  });
+
+  describe("BUG 2: si su serie decide (meseta o racha), sigue su serie y no rota", () => {
+    const forma = (clave: string, texto: string, disciplina: string, distanciaM: number | null = null) =>
+      medirForma({ clave, origen: "corpus", disciplina, texto, duracionS: 3600, distanciaM, workoutId: null })!;
+    // Las mismas piezas en otro orden: otra forma de su repertorio, misma función, mismos metros.
+    const MIERCOLES_OTRA = `8x50/10" 25PMD-25prog\n4x150/15" 50Z1-25BZ\n8x25/10" Prog 1-4\n4x150/15" AL VML\n8x50/10" 25X-25Z1\n4x150/15" 25 sensaciones - 25 Z1`;
+    const JUEVES_OTRA = `6x50/10" 1Z1-1PROGZ3\n2x200/20" pa tubo\n2x\n4x25/20" AL OND SUB\n2x100/10" VML\n200/20" resp c3/c5\n-----\n15x75/10" Z2\n-----\n200Z1`;
+    const repertorio = [forma("mie-otra", MIERCOLES_OTRA, "natacion", 2800), forma("jue-otra", JUEVES_OTRA, "natacion", 3400)];
+
+    const plan = (origen: HuecoDelGrupo[], historial: Map<string, HuecoDelGrupo[]>) => {
+      const base = { semanas, origen: S02, huecosDelOrigen: origen, historial };
+      return planDeDuplicarHuecos({
+        origen: S02,
+        huecosDelOrigen: origen,
+        destinos: [S09],
+        existentes: new Map(),
+        hoy: HOY_ANTES,
+        sustituir: false,
+        progresarTexto: progresionDeTextosDelGrupo(base),
+        formas: { repertorio, series: seriesDeLosTextos(base) },
+      }).destinos[0]!;
+    };
+
+    it("MESETA (el miércoles, igual el 26-oct y el 2-nov): se copia igual aunque su repertorio tenga otra forma", () => {
+      const mie = t(S02, "mie", 3, "natacion", MIERCOLES, 3220, 2800);
+      // Precondición: su repertorio SÍ trae otra forma para él.
+      expect(formasNuevas({ actual: { texto: cuerpo(mie), disciplina: "natacion", distanciaM: 2800 }, repertorio }).map((x) => x.clave)).toContain("mie-otra");
+      const d = plan([mie], new Map([["s26", [t(S26, "mie26", 3, "natacion", MIERCOLES, 3220, 2800)]]]));
+      expect(d.nuevos[0]).toMatchObject({ titulo: MIERCOLES, motivoDelTexto: "meseta", porQue: "meseta" });
+      expect(d.nuevos[0]!.alternativas).toBeUndefined();
+    });
+
+    it("RACHA (+2 dos semanas seguidas): repite su paso y no rota", () => {
+      const jue = t(S02, "jue", 4, "natacion", JUEVES(14), 3768, 3250);
+      const historial = new Map([
+        ["s26", [t(S26, "jue26", 4, "natacion", JUEVES(12), 3189, 3100)]],
+        ["s19", [t(S19, "jue19", 4, "natacion", JUEVES(10), 3000, 2950)]],
+      ]);
+      const d = plan([jue], historial);
+      expect(d.nuevos[0]).toMatchObject({ titulo: JUEVES(16), motivoDelTexto: "racha", porQue: "racha" });
+      expect(d.nuevos[0]!.alternativas).toBeUndefined();
+    });
+
+    it("un salto suelto no es su serie (doctrina #7): el jueves real (el 19-oct era otro nado; 12→14 una vez) sí rota", () => {
+      const jue = t(S02, "jue", 4, "natacion", JUEVES(14), 3768, 3250);
+      const historial = new Map([
+        ["s26", [t(S26, "jue26", 4, "natacion", JUEVES(12), 3189, 3100)]],
+        ["s19", [t(S19, "jue19", 4, "natacion", JUEVES_19, 2496, 2800)]],
+      ]);
+      const d = plan([jue], historial);
+      expect(d.nuevos[0]!.motivoDelTexto).not.toBe("racha");
+      expect(d.nuevos[0]!.porQue).toBe("forma");
+    });
   });
 });

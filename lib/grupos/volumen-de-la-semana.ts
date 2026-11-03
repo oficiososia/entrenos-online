@@ -229,12 +229,25 @@ function esTest(x: SesionDelVolumen): boolean {
  */
 export function volumenDeLaSemana(args: {
   copias: readonly SesionDelVolumen[];
+  /**
+   * Lo que ya está en la semana y se queda (los huecos con cambios
+   * individuales, `planDeDuplicarHuecos`): cuenta en lo puesto y ocupa su día,
+   * pero ninguna propuesta lo toca. Ausente = nada.
+   */
+  fijas?: readonly SesionDelVolumen[];
   origen: readonly SesionDelVolumen[];
   horasOrigen: HorasPorDisciplina;
   horasDestino: HorasPorDisciplina;
   diasLibres?: readonly number[];
   /** SU reparto en sesiones (`frecuenciaHabitual`): la sesión nueva va primero a la disciplina que tiene menos de las que él suele poner. */
   frecuencia?: FrecuenciaHabitual | null;
+  /**
+   * ¿La semana destino es de DESCARGA? Dicho, manda sobre el factor: solo una
+   * descarga se baja (3-nov-2026: la CARGA tras un IMPACTO tiene menos horas en
+   * el mapa que el IMPACTO, factor < 1, y se le quitaba un nado entero).
+   * Ausente = el factor (< 1) hace de descarga.
+   */
+  descarga?: boolean;
   parametros?: Partial<ParametrosDelVolumen>;
 }): { resumen: VolumenDeLaSemana; propuestas: PropuestaDeVolumen[] } | null {
   const p: ParametrosDelVolumen = { ...PARAMETROS_DEL_VOLUMEN, ...(args.parametros ?? {}) };
@@ -244,7 +257,9 @@ export function volumenDeLaSemana(args: {
   if (!(tOrigen > 0) || !(tDestino > 0) || !(origenS > 0)) return null;
   const factor = tDestino / tOrigen;
   const objetivoS = Math.round(origenS * factor);
-  const progresadaS = suma(args.copias);
+  // Lo puesto: las copias y lo que se queda (`fijas`); solo las copias se proponen cambiar.
+  const enLaSemana = [...args.copias, ...(args.fijas ?? [])];
+  const progresadaS = suma(enLaSemana);
   const propuestas: PropuestaDeVolumen[] = [];
   const resumen = (propuestaS: number): VolumenDeLaSemana => ({ origenS, objetivoS, progresadaS, propuestaS, factor });
   let actual = progresadaS;
@@ -254,7 +269,7 @@ export function volumenDeLaSemana(args: {
   if (!sube && Math.abs(objetivoS - actual) <= margen) return { resumen: resumen(actual), propuestas };
   // Y solo se baja en una semana que BAJA (la descarga, factor < 1): en una carga que se pasa por su
   // progresión no se recorta (2-nov-2026: el largo de 180’ bajaba a 165’ en una CARGA tras otra).
-  if (!sube && factor >= 1) return { resumen: resumen(actual), propuestas };
+  if (!sube && (args.descarga !== undefined ? !args.descarga : factor >= 1)) return { resumen: resumen(actual), propuestas };
 
   // Lo que le toca a cada disciplina según el reparto del mapa de esa semana.
   const porDisciplina = (xs: readonly SesionDelVolumen[]) => {
@@ -262,7 +277,7 @@ export function volumenDeLaSemana(args: {
     for (const x of xs) if (esDelVolumen(x.disciplina)) m.set(x.disciplina, (m.get(x.disciplina) ?? 0) + (x.duracionS ?? 0));
     return m;
   };
-  const puesto = porDisciplina(args.copias);
+  const puesto = porDisciplina(enLaSemana);
   const falta = (d: DisciplinaDelVolumen) => objetivoS * ((args.horasDestino[d] ?? 0) / tDestino) - (puesto.get(d) ?? 0);
   const dias = new Set(args.diasLibres ?? [1, 2, 3, 4, 5, 6, 7]);
 
@@ -270,7 +285,7 @@ export function volumenDeLaSemana(args: {
   // Subiendo: primero la que tiene MENOS sesiones de las que él suele poner
   // (`frecuencia`, su reparto en sesiones); después, la que más horas pierde
   // frente al reparto del mapa. Bajando: la que más se pasa del mapa.
-  const cuantas = (d: string) => args.copias.filter((x) => x.disciplina === d).length;
+  const cuantas = (d: string) => enLaSemana.filter((x) => x.disciplina === d).length;
   const leFaltaUna = (d: DisciplinaDelVolumen) => (args.frecuencia?.[d] ?? 0) > cuantas(d);
   const disciplinas = sube
     ? [
@@ -287,7 +302,7 @@ export function volumenDeLaSemana(args: {
       const hermana = hermanaDe(args.origen, d);
       if (!hermana || hermana.duracionS == null) continue;
       if (gap < p.umbralDeSesion * hermana.duracionS) continue;
-      const dia = diaParaLaNueva(args.copias, d, dias);
+      const dia = diaParaLaNueva(enLaSemana, d, dias);
       if (dia == null) continue;
       propuestas.push({ tipo: "nueva", hermana: hermana.id, dia, disciplina: d, duracionS: hermana.duracionS });
       actual += hermana.duracionS;

@@ -343,6 +343,12 @@ export interface LineaDeProyeccion {
   editado?: "igual" | "texto" | "quitar" | "poner";
   /** No entra (la quitó él, o la propuesta de volumen): se enseña tachada para volver a ponerla. */
   fuera?: boolean;
+  /**
+   * No entra y NO se puede poner: su día y su disciplina los ocupa un hueco que
+   * se queda por sus cambios individuales (`queda`, su texto). Con `fuera`.
+   */
+  fueraPor?: "cambios_individuales";
+  queda?: string;
   /** Una sesión que la semana no tenía (la propuesta de volumen): se acepta o se quita. */
   nueva?: boolean;
   /** Lo que la semana destino tiene ese día y en esa disciplina y se sustituye por esta copia (su texto). */
