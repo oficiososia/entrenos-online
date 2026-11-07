@@ -5,6 +5,7 @@ import {
   mapDateToTargetWeek,
   buildDuplicatedAssignmentRows,
   pasosRelativosDesdeLaBase,
+  bloqueAnteriorDe,
   lunesQueFaltan,
   MAX_SEMANAS_DUPLICAR,
   type CopyableAssignmentFields,
@@ -478,6 +479,50 @@ describe("pasosRelativosDesdeLaBase — una semana de ENTRADA reinicia la escale
   it("sin semanas de ENTRADA no cambia nada", () => {
     const sinEntrada = PLAN.map((s) => ({ ...s, entrada: false }));
     expect(pasosRelativosDesdeLaBase(sinEntrada, "2026-01-05", "2026-02-09")).toBe(5);
+  });
+});
+
+describe("bloqueAnteriorDe — la base y el impacto del bloque que acaba (7-nov-2026, «bloque nuevo → punto medio»)", () => {
+  const sem = (id: string, week_start: string, mesocycle_id: string, extra: Partial<SemanaDelPlanParaDuplicar> = {}): SemanaDelPlanParaDuplicar => ({
+    id,
+    week_start,
+    mesocycle_id,
+    deload: false,
+    ...extra,
+  });
+  // El plan de Adarraga (casos 9-12 del banco): descarga el 21-sep, bloque 28-sep..12-oct con su IMPACTO, y el
+  // bloque siguiente empieza el 19-oct sin descarga en medio. El punto medio, SOLO tras una descarga (su respuesta, 7-nov-2026).
+  const PLAN: SemanaDelPlanParaDuplicar[] = [
+    sem("s14", "2026-09-14", "D"),
+    sem("s21", "2026-09-21", "D", { deload: true }),
+    sem("s28", "2026-09-28", "B1"),
+    sem("o05", "2026-10-05", "B1"),
+    sem("o12", "2026-10-12", "B1", { impacto: true }),
+    sem("o19", "2026-10-19", "B2"),
+    sem("o26", "2026-10-26", "B2"),
+  ];
+
+  // Con su descarga entre medias (el 19-oct de descarga; el bloque B2 empieza el 26-oct).
+  const CON_DESCARGA = [...PLAN.slice(0, 5), sem("o19", "2026-10-19", "B1", { deload: true }), sem("o26", "2026-10-26", "B2")];
+
+  it("tras su descarga, la primera CARGA del bloque nuevo mira la base (28-sep) y el IMPACTO (12-oct) del anterior", () => {
+    expect(bloqueAnteriorDe(CON_DESCARGA, "2026-10-26")).toEqual({ base: "2026-09-28", impacto: "2026-10-12" });
+  });
+
+  it("caso 11 (sin descarga entre medias: IMPACTO → CARGA del bloque siguiente): no hay punto medio", () => {
+    expect(bloqueAnteriorDe(PLAN, "2026-10-19")).toBeNull();
+  });
+
+  it("sin IMPACTO, su última semana de carga; una semana de ENTRADA es la base de su ciclo", () => {
+    const sinImpacto = CON_DESCARGA.map((s) => ({ ...s, impacto: false }));
+    expect(bloqueAnteriorDe(sinImpacto, "2026-10-26")).toEqual({ base: "2026-09-28", impacto: "2026-10-12" });
+    const conEntrada = CON_DESCARGA.map((s) => (s.id === "o05" ? { ...s, entrada: true } : s));
+    expect(bloqueAnteriorDe(conEntrada, "2026-10-26")).toEqual({ base: "2026-10-05", impacto: "2026-10-12" });
+  });
+
+  it("null si no hay bloque anterior o es de una sola semana", () => {
+    expect(bloqueAnteriorDe(PLAN, "2026-09-14")).toBeNull();
+    expect(bloqueAnteriorDe([sem("a", "2026-01-05", "M1"), sem("r", "2026-01-12", "M1", { deload: true }), sem("b", "2026-01-19", "M2")], "2026-01-19")).toBeNull();
   });
 });
 

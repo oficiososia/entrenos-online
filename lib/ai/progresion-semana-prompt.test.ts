@@ -6,7 +6,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { SesionDelBanco } from "@/lib/periodization/evaluar-progresion-semana";
-import { TECHO_MEDIDO } from "@/lib/periodization/progresar-por-tendencia";
+import { PARAMETROS_DE_TENDENCIA, TECHO_MEDIDO } from "@/lib/periodization/progresar-por-tendencia";
 import { DOCTRINA, ESQUEMA, hm, objetivoDeLaSemana, promptDeLaProgresion, type EntradaDelPrompt, type SemanaDelPrompt } from "./progresion-semana-prompt";
 
 const semana = (lunes: string, tipo: string, textos: string[]): SemanaDelPrompt => ({
@@ -57,6 +57,16 @@ describe("promptDeLaProgresion", () => {
     expect(DOCTRINA).toContain(`natación **+${TECHO_MEDIDO.natacion.corta * 100} %** (en metros)`);
   });
 
+  it("la tendencia y el punto medio del bloque nuevo (7-nov-2026) salen de sus parámetros", () => {
+    expect(DOCTRINA).toContain(`si subió el mismo número ${PARAMETROS_DE_TENDENCIA.rachaParaSubir} semanas seguidas`);
+    expect(DOCTRINA).toContain("repite el paso MENOR");
+    expect(DOCTRINA).toContain(`va al **punto medio** (el ${PARAMETROS_DE_TENDENCIA.fraccionDelBloqueNuevo * 100} % del camino de la base al impacto)`);
+    expect(DOCTRINA).not.toContain("se arranca desde la base");
+    const p = promptDeLaProgresion({ ...ENTRADA, siguiente: { ...ENTRADA.siguiente, tipo: "CARGA", mismoBloque: false } });
+    expect(p).toContain("**Bloque nuevo**: tras una descarga, al punto medio entre la base del bloque anterior y su impacto");
+    expect(DOCTRINA).toContain("10. **Bloque nuevo tras una descarga**");
+  });
+
   it("con la propuesta del código (la variante híbrida), la pide revisar y la enseña con su `cambio`", () => {
     const p = promptDeLaProgresion(ENTRADA, [{ dia: 1, disciplina: "carrera", texto: "65'Z1", duracion_s: 3900, distancia_m: null, cambio: "racha" }]);
     const i = p.indexOf("## La propuesta del motor (código)");
@@ -105,6 +115,21 @@ describe("objetivoDeLaSemana", () => {
     expect(o.fuente).toBe("estimado");
     expect(o.total).toBeCloseTo(3.5 * 1.04, 1);
     expect(o.explicacion).toContain("+4 % de rampa en el mismo bloque");
+  });
+
+  it("bloque nuevo con su bloque anterior conocido (caso 11): el total es el punto medio de su base y su impacto, repartido como el mapa", () => {
+    const o = objetivoDeLaSemana({
+      sesionesDeN: n,
+      mapaN: { natacion: 1, ciclismo: 4, carrera: 2 },
+      mapaS: { natacion: 1, ciclismo: 4.4, carrera: 2.2 },
+      tipoN: "IMPACTO",
+      tipoS: "CARGA",
+      mismoBloque: false,
+      puntoMedio: { baseS: 32097, impactoS: 40513 },
+    });
+    expect(o).toMatchObject({ fuente: "punto_medio", total: 10.08 });
+    expect(o.porDisciplina.ciclismo! / o.porDisciplina.carrera!).toBeCloseTo(2, 1);
+    expect(o.explicacion).toBe("bloque nuevo: el punto medio entre la base del bloque anterior (8h55) y su impacto (11h15)");
   });
 
   it("hm escribe las horas como él", () => {

@@ -56,7 +56,13 @@
  * serie, la regla, otra forma) no la vuelve a subir el volumen.
  * Si la progresión se pasa del objetivo en una semana que SUBE (factor ≥ 1),
  * no se recorta nada (2-nov-2026). Y la primera semana de un bloque nuevo
- * (`sinSubir`: cero pasos desde su base, doctrina #10) no se sube.
+ * (`sinSubir`: cero pasos desde su base, doctrina #10) no se sube. Si viene de
+ * una descarga y se sabe
+ * lo que duraron la base y el impacto del bloque anterior (`bloqueNuevo`, su
+ * decisión del 7-nov-2026), su objetivo es su PUNTO MEDIO
+ * (`objetivoDelBloqueNuevo`) y, si se pasa, BAJA hacia él: los rodajes que no
+ * movió nada en su grano (no los que su serie ya llevó al punto medio), sin
+ * quitar ninguna sesión (es una semana de carga, 3-nov-2026).
  * En la DESCARGA, lo contrario: quitar una sesión suave de la disciplina que
  * más se pasa (un rodaje corto o un nado Z1; nunca la calidad, que la descarga
  * conserva), y después bajar los rodajes en su grano hasta `bajadaMaxima`.
@@ -71,7 +77,14 @@
  */
 
 import { partirLibre } from "@/lib/periodization/disciplina-del-libre";
-import { caeEnSuTecho, medidaDelTexto, techoDe, TECHO_MEDIDO, type TechoDeLaSesion } from "@/lib/periodization/progresar-por-tendencia";
+import {
+  caeEnSuTecho,
+  medidaDelTexto,
+  PARAMETROS_DE_TENDENCIA,
+  techoDe,
+  TECHO_MEDIDO,
+  type TechoDeLaSesion,
+} from "@/lib/periodization/progresar-por-tendencia";
 import {
   cambiarRodaje,
   esRodaje,
@@ -189,8 +202,10 @@ export interface VolumenDeLaSemana {
   progresadaS: number;
   /** Con las propuestas de volumen (s). */
   propuestaS: number;
-  /** El factor del mapa entre las dos semanas (destino / origen). */
+  /** El factor del mapa entre las dos semanas (destino / origen); en un bloque nuevo, el de su punto medio sobre el origen. */
   factor: number;
+  /** En un bloque nuevo con su bloque anterior conocido: lo que duraron su base y su impacto (s), de donde sale el objetivo. */
+  puntoMedio?: { baseS: number; impactoS: number };
 }
 
 function esDelVolumen(d: string): d is DisciplinaDelVolumen {
@@ -281,6 +296,16 @@ export function volumenDeLaSemana(args: {
   descarga?: boolean;
   /** La primera semana de un bloque nuevo (cero pasos desde su base): no se sube (doctrina #10, 4-nov-2026). */
   sinSubir?: boolean;
+  /**
+   * La primera semana de un bloque nuevo cuyo bloque anterior se conoce: lo que duraron su BASE y su
+   * IMPACTO (s, resistencia). Su objetivo es el PUNTO MEDIO (7-nov-2026), no la razón del mapa.
+   */
+  bloqueNuevo?: { baseS: number; impactoS: number } | null;
+  /**
+   * Con `bloqueNuevo`: por copia, su sesión del IMPACTO del bloque anterior. Contra ella (no contra la N
+   * recortada por la descarga) se mide el techo de lo que el volumen sube.
+   */
+  referencias?: ReadonlyMap<string, SesionDelVolumen>;
   parametros?: Partial<ParametrosDelVolumen>;
 }): { resumen: VolumenDeLaSemana; propuestas: PropuestaDeVolumen[] } | null {
   const p: ParametrosDelVolumen = { ...PARAMETROS_DEL_VOLUMEN, ...(args.parametros ?? {}) };
@@ -288,23 +313,33 @@ export function volumenDeLaSemana(args: {
   const tDestino = total(args.horasDestino);
   const origenS = suma(args.origen);
   if (!(tOrigen > 0) || !(tDestino > 0) || !(origenS > 0)) return null;
-  const factor = tDestino / tOrigen;
-  const objetivoS = Math.round(origenS * factor);
+  const bloque = args.bloqueNuevo && args.bloqueNuevo.baseS > 0 && args.bloqueNuevo.impactoS > 0 ? args.bloqueNuevo : null;
+  const objetivoS = bloque ? objetivoDelBloqueNuevo(bloque) : Math.round(origenS * (tDestino / tOrigen));
+  const factor = bloque ? objetivoS / origenS : tDestino / tOrigen;
   // Lo puesto: las copias y lo que se queda (`fijas`); solo las copias se proponen cambiar.
   const enLaSemana = [...args.copias, ...(args.fijas ?? [])];
   const progresadaS = suma(enLaSemana);
   const propuestas: PropuestaDeVolumen[] = [];
-  const resumen = (propuestaS: number): VolumenDeLaSemana => ({ origenS, objetivoS, progresadaS, propuestaS, factor });
+  const resumen = (propuestaS: number): VolumenDeLaSemana => ({
+    origenS,
+    objetivoS,
+    progresadaS,
+    propuestaS,
+    factor,
+    ...(bloque ? { puntoMedio: { baseS: bloque.baseS, impactoS: bloque.impactoS } } : {}),
+  });
   let actual = progresadaS;
   const margen = p.tolerancia * objetivoS;
   const sube = objetivoS > actual;
   // Bajando, dentro de la tolerancia no se toca nada; subiendo, los rodajes cortos aún pueden acercarla (paso 2).
   if (!sube && Math.abs(objetivoS - actual) <= margen) return { resumen: resumen(actual), propuestas };
   // Y solo se baja en una semana que BAJA (la descarga, factor < 1): en una carga que se pasa por su
-  // progresión no se recorta (2-nov-2026: el largo de 180’ bajaba a 165’ en una CARGA tras otra).
-  if (!sube && (args.descarga !== undefined ? !args.descarga : factor >= 1)) return { resumen: resumen(actual), propuestas };
-  // La primera semana de un bloque nuevo arranca de su base: no se sube (doctrina #10).
-  if (sube && args.sinSubir === true) return { resumen: resumen(actual), propuestas };
+  // progresión no se recorta (2-nov-2026: el largo de 180’ bajaba a 165’ en una CARGA tras otra). Ni en un
+  // bloque nuevo, salvo hacia su punto medio (7-nov-2026).
+  if (!sube && !bloque && (args.descarga !== undefined ? !args.descarga : factor >= 1)) return { resumen: resumen(actual), propuestas };
+  // La primera semana de un bloque nuevo no se sube (doctrina #10); con su punto medio, solo baja hacia él.
+  // Tras una descarga (`bloqueNuevo`), sí: sube hasta su punto medio con sus palancas (su respuesta del 7-nov-2026).
+  if (sube && args.sinSubir === true && !bloque) return { resumen: resumen(actual), propuestas };
 
   // Lo que le toca a cada disciplina según el reparto del mapa de esa semana.
   const porDisciplina = (xs: readonly SesionDelVolumen[]) => {
@@ -319,6 +354,8 @@ export function volumenDeLaSemana(args: {
   const cuantas = (d: string) => enLaSemana.filter((x) => x.disciplina === d).length;
   const leFaltaUna = (d: DisciplinaDelVolumen) => (args.frecuencia?.[d] ?? 0) > cuantas(d);
   const enElOrigen = new Map(args.origen.map((x) => [x.id, x] as const));
+  // Contra qué se mide el techo de lo que sube: su sesión de ORIGEN o, en un bloque nuevo tras una descarga, la del impacto.
+  const deReferencia = (id: string) => (bloque ? args.referencias?.get(id) : undefined) ?? enElOrigen.get(id);
   const medida = (x: SesionDelVolumen | undefined): number | null => {
     const c = x ? cuerpo(x) : null;
     return c && esDelVolumen(x!.disciplina) ? medidaDelTexto(c, x!.disciplina) : null;
@@ -330,7 +367,8 @@ export function volumenDeLaSemana(args: {
   };
 
   // ── 1 · BAJANDO (la descarga): UNA SESIÓN MENOS, la suave de la que más se pasa del mapa ──
-  if (!sube) {
+  // (En un bloque nuevo no: es una semana de carga, y quitarle una sesión entera no es lo suyo, 3-nov-2026.)
+  if (!sube && !bloque) {
     let quitadas = 0;
     for (const d of [...DISCIPLINAS_DEL_VOLUMEN].filter((x) => falta(x) < 0).sort((a, b) => falta(a) - falta(b))) {
       if (quitadas >= p.sesionesMaximas) break;
@@ -354,7 +392,7 @@ export function volumenDeLaSemana(args: {
       .filter((x) => x.disciplina === "natacion" && dias.has(x.dia) && x.duracionS != null && cuerpo(x) != null && !yaCambio(x))
       .sort((a, b) => b.duracionS! - a.duracionS! || a.dia - b.dia);
     for (const nado of nados) {
-      const deOrigen = enElOrigen.get(nado.id) ?? nado;
+      const deOrigen = deReferencia(nado.id) ?? nado;
       const subido = unaRepeticionMasDelNado({ texto: cuerpo(nado)!, duracionS: nado.duracionS, distanciaM: nado.distanciaM });
       const deltaS = subido?.duracionS != null ? subido.duracionS - nado.duracionS! : 0;
       // Dentro de su techo (nado +17 %) sobre su sesión de origen, y sin pasarse del objetivo.
@@ -369,8 +407,9 @@ export function volumenDeLaSemana(args: {
   const quitados = new Set(propuestas.flatMap((x) => (x.tipo === "quitar" ? [x.id] : [])));
   const cambiable = (x: SesionDelVolumen) =>
     cambiarRodaje({ texto: cuerpo(x)!, disciplina: x.disciplina as DisciplineCode, deltaS: (sube ? 1 : -1) * (p.granoS[x.disciplina as DisciplineCode] ?? 300), duracionS: x.duracionS }) != null;
+  // Una palanca por sesión: subiendo, y bajando hacia el punto medio de un bloque nuevo (lo que ya llevó su serie ahí no se vuelve a bajar).
   const rodajes = args.copias
-    .filter((x) => !quitados.has(x.id) && dias.has(x.dia) && esRodajeDe(x) && x.duracionS != null && (sube ? !esLargo(x) && !yaCambio(x) : true))
+    .filter((x) => !quitados.has(x.id) && dias.has(x.dia) && esRodajeDe(x) && x.duracionS != null && (sube ? !esLargo(x) && !yaCambio(x) : !bloque || !yaCambio(x)))
     // Solo los que se saben cambiar (una pieza de tiempo: «4x22’ fáciles» no).
     .filter(cambiable)
     .sort((a, b) => (sube ? falta(b.disciplina as DisciplinaDelVolumen) - falta(a.disciplina as DisciplinaDelVolumen) : 0) || a.duracionS! - b.duracionS! || a.dia - b.dia);
@@ -405,7 +444,7 @@ export function volumenDeLaSemana(args: {
         // Subiendo, el techo es sobre su sesión de ORIGEN, y sobre lo que ESCRIBE (`medidaDelTexto`, la medida
         // de su techo), no sobre su hueco: «25’ continuos» tras la fuerza en un hueco de 50’ subía a 35’ (+40 %)
         // dentro del +20 % de los 50’ (2-nov-2026).
-        const deOrigen = enElOrigen.get(r.id);
+        const deOrigen = deReferencia(r.id);
         const mOrigen = medida(deOrigen);
         const mCopia = medida(r);
         const [base, ahora] = mOrigen != null && mCopia != null ? [mOrigen, mCopia] : [deOrigen?.duracionS ?? r.duracionS!, r.duracionS!];
@@ -458,6 +497,16 @@ export function volumenDeLaSemana(args: {
     }
   }
   return { resumen: resumen(actual), propuestas };
+}
+
+/**
+ * El objetivo (s) de la primera semana de un bloque nuevo: el PUNTO MEDIO
+ * entre lo que duraron la base y el impacto del bloque anterior, base +
+ * `fraccionDelBloqueNuevo` × (impacto − base) (su decisión del 7-nov-2026; la
+ * fracción es la de las sesiones, `PARAMETROS_DE_TENDENCIA`). PURA.
+ */
+export function objetivoDelBloqueNuevo(b: { baseS: number; impactoS: number }, fraccion = PARAMETROS_DE_TENDENCIA.fraccionDelBloqueNuevo): number {
+  return Math.round(b.baseS + Math.min(1, Math.max(0, fraccion)) * (b.impactoS - b.baseS));
 }
 
 /**

@@ -30,9 +30,20 @@
  *     decisión del 29-oct-2026): hacia una semana de IMPACTO la meseta de una
  *     sesión de CALIDAD no decide (lo resuelve quien llama,
  *     `progresionDeTextosDelGrupo`).
- *   · RACHA: sus dos últimos pasos fueron el MISMO (misma palanca, mismo
- *     tamaño) → se repite ese paso. Medido: lo repite el 54 %; tras un salto
- *     suelto solo el 36 %, y por eso un salto suelto NO decide.
+ *   · RACHA: sus dos últimos pasos SUBIERON los mismos números (la misma
+ *     palanca, en la misma dirección) → se repite su paso; si fueron de
+ *     distinto tamaño, el MENOR (TENDENCIA, su decisión del 7-nov-2026: el
+ *     rodillo `4x17'`→`4x20'`→`4x22'` ⇒ `4x24'`, +2'). Medido: el mismo paso
+ *     lo repite el 54 %; tras un salto suelto solo el 36 %, y por eso una
+ *     subida sola NO decide (`4x15'`→`4x17'` no dice nada todavía).
+ *   · BLOQUE NUEVO (su decisión del 7-nov-2026): la primera semana de un
+ *     bloque nuevo TRAS UNA DESCARGA (cero pasos; sin descarga entre medias,
+ *     progresa como una carga normal desde la N) no vuelve a la base del bloque anterior ni
+ *     sigue al nivel de su impacto: va al PUNTO MEDIO, base +
+ *     `fraccionDelBloqueNuevo` × (impacto − base), número a número y en su
+ *     grano, si su serie llega a esa base (`alPuntoMedio`; la base y el
+ *     impacto los busca `bloqueAnteriorDe`, duplicate-week.ts). Las horas de
+ *     la semana van al mismo punto medio (volumen-de-la-semana.ts).
  * Lo demás (un salto suelto, una forma nueva, sin semana anterior) lo deciden
  * las reglas de `progresar-texto.ts`. Y un paso de su racha que sube las
  * VUELTAS de un bloque entero más de lo que deja su techo por su propia razón
@@ -42,8 +53,9 @@
  * mide el lector de la sesión entera): si su paso lo pasa, el mismo paso más
  * pequeño en su grano (el múltiplo que él usa en esa serie: 15’, 5’, 100 m…),
  * y si ni el más pequeño cabe, en el grano fino (el minuto entero, como el
- * rodaje largo de `progresar-texto.ts`). En DESCARGA, o con cero pasos desde
- * la base, no decide la serie: deciden las reglas.
+ * rodaje largo de `progresar-texto.ts`). En DESCARGA no decide la serie, ni con
+ * cero pasos desde la base salvo al punto medio del bloque nuevo: deciden las
+ * reglas.
  *
  * Todos los números son PARÁMETROS de doctrina (`PARAMETROS_DE_TENDENCIA`): los
  * calibra él. La medición contra sus dos años está en el informe del 25-oct-2026
@@ -71,7 +83,7 @@ export interface TechoDeLaSesion {
 }
 
 export interface ParametrosDeTendencia {
-  /** Cuántas veces seguidas tiene que haber dado el MISMO paso para repetirlo. */
+  /** Cuántos pasos seguidos tiene que haber subido los MISMOS números (del mismo tamaño o no) para repetir su paso (el menor). */
   rachaParaSubir: number;
   /** Cuántas semanas anteriores se miran como mucho. */
   maxAntecesores: number;
@@ -81,6 +93,11 @@ export interface ParametrosDeTendencia {
   maxRatioDeEmparejar: number;
   /** A CERO pasos de su base (la primera semana de un bloque nuevo, o de ENTRADA): lo que puede crecer, «igual». */
   holguraSinPasos: number;
+  /**
+   * La primera semana de un bloque nuevo va a base + esto × (impacto − base) del bloque anterior:
+   * sus horas (volumen-de-la-semana.ts) y cada sesión cuya serie llegue a su base (`alPuntoMedio`).
+   */
+  fraccionDelBloqueNuevo: number;
 }
 
 /**
@@ -107,11 +124,18 @@ export const TECHO_MEDIDO: Readonly<Record<DisciplineCode, TechoDeLaSesion>> = O
 
 /**
  * ⚠️ PARÁMETROS DE DOCTRINA — propuesta del 25-oct-2026 (medida; ver la cabecera).
- * `holguraSinPasos` (4-nov-2026, doctrina #10 «bloque nuevo: se arranca desde
- * la base, no se sigue subiendo»): a cero pasos de su base una sesión no crece;
+ * `holguraSinPasos` (4-nov-2026, doctrina #10 «bloque nuevo: no se sigue
+ * subiendo»): a cero pasos de su base una sesión no crece;
  * cabe lo que su clasificación de pasos llama «igual» (±5 %,
  * `PASO_DE_VOLUMEN.igual`, siguiente-peldano.ts), para que otra forma pueda
  * cambiarla sin subirla.
+ * `rachaParaSubir` (7-nov-2026, su decisión): dos subidas seguidas de los
+ * mismos números son tendencia aunque no sean del mismo tamaño, y se repite el
+ * paso menor (hasta entonces tenía que ser el MISMO paso; tras un salto suelto
+ * solo lo repite el 36 % de las veces, y por eso una subida sola no decide).
+ * `fraccionDelBloqueNuevo` (7-nov-2026, su decisión: «bloque nuevo → punto
+ * medio»): 0,5, la mitad del camino entre la base del bloque anterior y su
+ * impacto. Sustituye a «se arranca desde la base» cuando la base se conoce.
  */
 export const PARAMETROS_DE_TENDENCIA: Readonly<ParametrosDeTendencia> = Object.freeze({
   rachaParaSubir: 2,
@@ -119,6 +143,7 @@ export const PARAMETROS_DE_TENDENCIA: Readonly<ParametrosDeTendencia> = Object.f
   techo: TECHO_MEDIDO,
   maxRatioDeEmparejar: 1.4,
   holguraSinPasos: PASO_DE_VOLUMEN.igual,
+  fraccionDelBloqueNuevo: 0.5,
 });
 
 /**
@@ -268,10 +293,12 @@ export function serieDeLaSesion(
 
 /** Por qué el texto acaba como acaba, cuando decide su serie. */
 export type MotivoDeTendencia =
-  /** Sus dos últimos pasos fueron el mismo: lo repite, dentro de su techo. */
+  /** Sus dos últimos pasos subieron lo mismo (el mismo paso, o de distinto tamaño): repite el menor, dentro de su techo. */
   | "racha"
   /** La semana pasada lo dejó igual: se copia igual. */
-  | "meseta";
+  | "meseta"
+  /** Primera semana de un bloque nuevo: al punto medio entre su base del bloque anterior y su impacto. */
+  | "punto_medio";
 
 export interface TextoPorTendencia {
   texto: string;
@@ -296,17 +323,24 @@ const esCero = (a: readonly number[]) => a.every((x) => x === 0);
 
 /**
  * El paso que toca después de `pasos` (del más antiguo al último), o `null` si
- * su serie no decide: el último fue cero → cero (MESETA); el último se repite
- * `racha` veces seguidas → otra vez el último (RACHA); si no, null.
+ * su serie no decide: el último fue cero → cero (MESETA); sus `racha` últimos
+ * pasos fueron el mismo → otra vez ese (RACHA); sus `racha` últimos pasos
+ * SUBIERON los mismos números, aunque de distinto tamaño → el MENOR de cada
+ * número (TENDENCIA, su decisión del 7-nov-2026: `4x17'`→`4x20'`→`4x22'` ⇒
+ * +2'); si no, null. Una subida suelta, otro número o una bajada no deciden.
  */
 export function pasoQueToca(pasos: readonly (readonly number[])[], racha: number): number[] | null {
   const n = pasos.length;
   if (n === 0) return null;
   const ultimo = pasos[n - 1]!;
   if (esCero(ultimo)) return [...ultimo];
-  let seguidos = 1;
-  while (seguidos < n && iguales(pasos[n - 1 - seguidos]!, ultimo)) seguidos++;
-  return seguidos >= racha ? [...ultimo] : null;
+  const k = Math.max(1, Math.floor(racha));
+  if (n < k) return null;
+  const ultimos = pasos.slice(n - k);
+  if (ultimos.every((p) => iguales(p, ultimo))) return [...ultimo];
+  // TENDENCIA: todos suben, y en los mismos números que el último.
+  const subenLosMismos = ultimos.every((p) => p.length === ultimo.length && p.every((d, i) => (d === 0) === (ultimo[i] === 0) && d >= 0));
+  return subenLosMismos ? ultimo.map((_, i) => Math.min(...ultimos.map((p) => p[i]!))) : null;
 }
 
 /** El grano de un número en su serie: el mayor que divide todos sus valores. */
@@ -534,12 +568,20 @@ export function progresarPorTendencia(args: {
   descarga: boolean;
   duracionS?: number | null;
   distanciaM?: number | null;
+  /**
+   * La N+1 es la primera semana de un BLOQUE NUEVO tras una descarga (cero pasos) y su sesión llega a la
+   * base del bloque anterior (`bloqueAnteriorDe`, duplicate-week.ts): sus textos en esa base y en su
+   * impacto (el último de `serie`, sobre el que se escribe), y `desde`, el de la N si no es el impacto (la
+   * descarga, que la recortó): el punto medio sale de la base y el impacto, nunca de ella.
+   */
+  bloqueNuevo?: { base: string; impacto: string; desde?: string } | null;
   parametros?: Partial<ParametrosDeTendencia>;
 }): TextoPorTendencia | null {
   const p: ParametrosDeTendencia = { ...PARAMETROS_DE_TENDENCIA, ...(args.parametros ?? {}) };
   const serie = args.serie.slice(-(p.maxAntecesores + 1));
   const pasos = Number.isFinite(args.pasos) ? Math.max(0, Math.floor(args.pasos)) : 0;
-  if (args.descarga || pasos === 0) return null;
+  if (args.descarga) return null;
+  if (pasos === 0) return args.bloqueNuevo ? alPuntoMedio({ ...args, serie, bloqueNuevo: args.bloqueNuevo }, p) : null;
   if (serie.length < 2) return null;
   const moldes = serie.map(moldeDe);
   if (moldes.some((m) => m.clave !== moldes[0]!.clave || m.numeros.length !== moldes[0]!.numeros.length)) return null;
@@ -570,5 +612,67 @@ export function progresarPorTendencia(args: {
     motivo: "racha",
     duracionS: duracionS != null ? Math.round(duracionS * factor) : null,
     distanciaM: escalarDistancia(distanciaM, factor),
+  };
+}
+
+/**
+ * BLOQUE NUEVO (su decisión del 7-nov-2026): cada número de la sesión va al
+ * PUNTO MEDIO entre su valor en la BASE del bloque anterior y en su IMPACTO,
+ * base + `fraccionDelBloqueNuevo` × (impacto − base), en el grano de su serie
+ * (el empate, hacia la base), siempre entre los dos: lo que no se movió en el
+ * bloque se queda igual, y lo que BAJÓ hacia el impacto (un bloque que acaba
+ * por debajo de su base) vuelve hacia la base en la misma fracción. Se escribe sobre el último texto de `serie`: su sesión
+ * del impacto (si la N es la descarga, no la descarga, que la recortó; su
+ * respuesta del 7-nov-2026). null si su base no es la misma sesión (otro
+ * molde), si no cambia nada sobre la N (`desde`), o si el lector no mide alguno
+ * de los dos textos: entonces, como antes, deciden las reglas.
+ */
+function alPuntoMedio(
+  args: {
+    serie: readonly string[];
+    disciplina: DisciplineCode;
+    duracionS?: number | null;
+    distanciaM?: number | null;
+    bloqueNuevo: { base: string; impacto: string; desde?: string };
+  },
+  p: ParametrosDeTendencia,
+): TextoPorTendencia | null {
+  const texto = args.serie[args.serie.length - 1];
+  if (texto == null) return null;
+  const molde = moldeDe(texto);
+  const base = moldeDe(args.bloqueNuevo.base);
+  const impacto = moldeDe(args.bloqueNuevo.impacto);
+  const mismo = (m: Molde) => m.clave === molde.clave && m.numeros.length === molde.numeros.length;
+  if (!mismo(base) || !mismo(impacto) || molde.numeros.length === 0) return null;
+  const f = Math.min(1, Math.max(0, p.fraccionDelBloqueNuevo));
+  const todos = [...args.serie.map(moldeDe), base, impacto];
+  const valores = molde.numeros.map((n, i) => {
+    const b = base.numeros[i]!.valor;
+    const im = impacto.numeros[i]!.valor;
+    if (im === b) return im;
+    const g = granoDe(n.escritura, todos.map((m) => m.numeros[i]!.valor)).grueso;
+    const x = b + f * (im - b);
+    const abajo = Math.floor(x / g + 1e-9) * g;
+    const arriba = Math.ceil(x / g - 1e-9) * g;
+    // En su grano; el empate, hacia la base.
+    const haciaLaBase = b < im ? abajo : arriba;
+    const v = Math.abs(x - abajo - (arriba - x)) < 1e-9 ? haciaLaBase : x - abajo < arriba - x ? abajo : arriba;
+    return Math.min(Math.max(b, im), Math.max(Math.min(b, im), v));
+  });
+  const nuevo = conValores(texto, molde, valores);
+  // Nada que cambiar sobre la N: deciden las reglas, como antes (desde la descarga, su sesión del impacto ya es un cambio).
+  const desde = args.bloqueNuevo.desde ?? texto;
+  if (nuevo == null || nuevo === desde) return null;
+  const antes = medidaDelTexto(texto, args.disciplina);
+  const despues = medidaDelTexto(nuevo, args.disciplina);
+  if (antes == null || despues == null) return null;
+  const factor = despues / antes;
+  const duracionS = args.duracionS ?? null;
+  return {
+    texto: nuevo,
+    cambia: true,
+    motivo: "punto_medio",
+    duracionS: duracionS != null ? Math.round(duracionS * factor) : null,
+    distanciaM: escalarDistancia(args.distanciaM ?? null, factor),
   };
 }

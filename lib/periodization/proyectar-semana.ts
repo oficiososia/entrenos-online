@@ -327,7 +327,7 @@ export interface LineaDeProyeccion {
    * Un texto del plan del grupo con «Progresar»: quién lo decidió (su serie,
    * progresar-por-tendencia.ts, o las reglas). Ausente = no aplica.
    */
-  porQue?: "meseta" | "racha" | "regla" | "volumen" | "forma" | "ia";
+  porQue?: "meseta" | "racha" | "punto medio" | "regla" | "volumen" | "forma" | "ia";
   /*
    * Lo que el plan del GRUPO añade para editar cada copia en la vista previa
    * (duplicar-huecos.ts, `lineasDelDestino`). Ausentes en el plan de un atleta.

@@ -60,7 +60,21 @@ describe("pasoQueToca", () => {
   it("racha: los dos últimos pasos iguales", () => expect(pasoQueToca([[0], [300], [300]], 2)).toEqual([300]));
   it("un salto suelto no decide", () => {
     expect(pasoQueToca([[0], [300]], 2)).toBeNull();
-    expect(pasoQueToca([[120], [180], [120]], 2)).toBeNull();
+    expect(pasoQueToca([[300]], 2)).toBeNull();
+  });
+  // Su decisión del 7-nov-2026: dos subidas seguidas del MISMO número, aunque de distinto tamaño, son tendencia.
+  it("TENDENCIA: dos subidas seguidas del mismo número, de distinto tamaño → el paso MENOR", () => {
+    expect(pasoQueToca([[0, 120], [0, 180]], 2)).toEqual([0, 120]);
+    expect(pasoQueToca([[0, 180], [0, 120]], 2)).toEqual([0, 120]);
+    // Varios números que suben juntos: el menor de cada uno.
+    expect(pasoQueToca([[2, 60], [1, 120]], 2)).toEqual([1, 60]);
+  });
+  it("no es tendencia: otro número, una bajada, o una subida tras una meseta", () => {
+    expect(pasoQueToca([[0, 120], [1, 0]], 2)).toBeNull();
+    expect(pasoQueToca([[0, 120], [1, 120]], 2)).toBeNull();
+    expect(pasoQueToca([[0, -120], [0, -60]], 2)).toBeNull();
+    expect(pasoQueToca([[0, 120], [0, -60]], 2)).toBeNull();
+    expect(pasoQueToca([[0, 0], [0, 120]], 2)).toBeNull();
   });
 });
 
@@ -100,6 +114,24 @@ describe("progresarPorTendencia", () => {
     expect(progresarPorTendencia({ ...base, serie: ["40'Z1", "60'Z1", "80'Z1"], disciplina: "carrera", parametros: { maxRatioDeEmparejar: 3 } })!.texto).toBe("85'Z1");
   });
 
+  // El rodillo de los casos 10 y 12 del banco (Adarraga, oct-2026).
+  it("TENDENCIA (caso 12): `4x17' faciles.` → `4x20'` → `4x22'` ⇒ `4x24'` (+2', el paso menor)", () => {
+    const r = progresarPorTendencia({ ...base, serie: ["4x17' faciles.", "4x20' faciles.", "4x22' faciles."], disciplina: "ciclismo", duracionS: 6000 });
+    expect(r).toMatchObject({ texto: "4x24' faciles.", cambia: true, motivo: "racha", duracionS: 6545 });
+  });
+
+  it("una sola subida (caso 10: `4x15'` → `4x17'`) sigue siendo un salto suelto: no decide", () => {
+    expect(progresarPorTendencia({ ...base, serie: ["4x15' faciles.", "4x17' faciles."], disciplina: "ciclismo", duracionS: 4800 })).toBeNull();
+  });
+
+  it("la tendencia se acota por su techo y su grano, y no se aplica en descarga", () => {
+    // 60→70→75’ en carrera larga (techo +10 %): el menor es +5’ → 80’ (+6,7 %).
+    expect(progresarPorTendencia({ ...base, serie: ["60'Z1", "70'Z1", "75'Z1"], disciplina: "carrera" })!.texto).toBe("80'Z1");
+    // 40→60→75’ (+20’, +15’): el menor, +15’, no cabe en 75’ (+20 % > +10 %); en su grano (5’), 80’.
+    expect(progresarPorTendencia({ ...base, serie: ["40'Z1", "60'Z1", "75'Z1"], disciplina: "carrera", parametros: { maxRatioDeEmparejar: 3 } })!.texto).toBe("80'Z1");
+    expect(progresarPorTendencia({ ...base, descarga: true, serie: ["4x17' faciles.", "4x20' faciles.", "4x22' faciles."], disciplina: "ciclismo" })).toBeNull();
+  });
+
   it("varias semanas de carga: la racha se repite cada semana", () => {
     expect(progresarPorTendencia({ ...base, pasos: 2, serie: ["150'Z1", "165'Z1", "180'Z1"], disciplina: "ciclismo" })!.texto).toBe("210'Z1");
   });
@@ -111,6 +143,49 @@ describe("progresarPorTendencia", () => {
     expect(progresarPorTendencia({ ...base, descarga: true, serie: ["90'Z1", "90'Z1"], disciplina: "ciclismo" })).toBeNull();
     expect(progresarPorTendencia({ ...base, pasos: 0, serie: ["90'Z1", "90'Z1"], disciplina: "ciclismo" })).toBeNull();
     expect(progresarPorTendencia({ ...base, serie: ["50'Z1", "45'Z1", "40'Z1"], disciplina: "carrera" })).toBeNull();
+  });
+});
+
+describe("progresarPorTendencia — bloque nuevo: al PUNTO MEDIO entre su base y su impacto (7-nov-2026)", () => {
+  const bloqueNuevo = (serie: readonly string[]) => ({ pasos: 0, descarga: false, serie, bloqueNuevo: { base: serie[0]!, impacto: serie[serie.length - 1]! } });
+
+  // Los textos del caso 11 del banco (base 28-sep, IMPACTO 12-oct). Quien llama solo pide el punto medio tras una descarga (`bloqueAnteriorDe`).
+  it("textos del caso 11: el rodillo `4x15'` (base) → `4x17'` → `4x20'` (impacto) ⇒ `4x17'` (17,5’ en su grano, el empate hacia la base)", () => {
+    const r = progresarPorTendencia({ ...bloqueNuevo(["4x15' faciles.", "4x17' faciles.", "4x20' faciles."]), disciplina: "ciclismo", duracionS: 5520 });
+    expect(r).toMatchObject({ texto: "4x17' faciles.", cambia: true, motivo: "punto_medio", duracionS: 4692 });
+  });
+
+  it("textos del caso 11: el largo de bici 120’ → 135’ → 160’ ⇒ 140’; el nado 6 → 6 → 8 repeticiones ⇒ 7", () => {
+    expect(progresarPorTendencia({ ...bloqueNuevo(["120'Z1", "135'Z1", "160'Z1"]), disciplina: "ciclismo", duracionS: 9600 })).toMatchObject({ texto: "140'Z1", duracionS: 8400 });
+    const nado = (n: number) => `3x100/10" 75Z1-25DESC ${n}x100/10" AL N1BZO ${n}x50/10" PROG 1-3 (Z1-Z2) ${n}x100/10" br pa tubo (25 REM-25Z1) ${n}x50/10" PROG 1-3 (Z1-Z2)`;
+    expect(progresarPorTendencia({ ...bloqueNuevo([nado(6), nado(6), nado(8)]), disciplina: "natacion", distanciaM: 2700 })).toMatchObject({ texto: nado(7), motivo: "punto_medio" });
+  });
+
+  it("la fracción es su parámetro; siempre entre su base y su impacto", () => {
+    const serie = ["120'Z1", "135'Z1", "160'Z1"];
+    expect(progresarPorTendencia({ ...bloqueNuevo(serie), disciplina: "ciclismo", parametros: { fraccionDelBloqueNuevo: 0.25 } })!.texto).toBe("130'Z1");
+    expect(progresarPorTendencia({ ...bloqueNuevo(serie), disciplina: "ciclismo", parametros: { fraccionDelBloqueNuevo: 0 } })!.texto).toBe("120'Z1");
+    expect(progresarPorTendencia({ ...bloqueNuevo(serie), disciplina: "ciclismo", parametros: { fraccionDelBloqueNuevo: 1 } })).toBeNull();
+    // Lo que bajó en el bloque (10 → 8 repeticiones; caso 30 del banco: su impacto mide menos que su base) vuelve
+    // hacia la base en la misma fracción: 9.
+    expect(progresarPorTendencia({ ...bloqueNuevo(["16'Z1 10x1'Z5/1'Z1", "16'Z1 8x1'Z5/1'Z1"]), disciplina: "carrera" })!.texto).toBe("16'Z1 9x1'Z5/1'Z1");
+    // 47’ → 40’: 43,5’ en su minuto, el empate hacia la base (44’).
+    expect(progresarPorTendencia({ ...bloqueNuevo(["47'Z1", "40'Z1"]), disciplina: "carrera" })!.texto).toBe("44'Z1");
+  });
+
+  it("como hoy (no decide) sin su base, con otra forma, o si su impacto no subió sobre la base", () => {
+    expect(progresarPorTendencia({ pasos: 0, descarga: false, serie: ["30'Z1", "35'Z1"], disciplina: "carrera" })).toBeNull();
+    expect(progresarPorTendencia({ ...bloqueNuevo(["90'Z1", "90'Z1", "90'Z1"]), disciplina: "ciclismo" })).toBeNull();
+    expect(
+      progresarPorTendencia({ pasos: 0, descarga: false, serie: ["16'Z1 4x1'Z5/1'Z1/1'Z6/1'Z1 10'Z1"], disciplina: "carrera", bloqueNuevo: { base: "16'Z1 8x1'Z5/1'Z1 10'Z1", impacto: "16'Z1 4x1'Z5/1'Z1/1'Z6/1'Z1 10'Z1" } }),
+    ).toBeNull();
+    // En el mismo bloque (pasos > 0) no aplica: decide su racha.
+    expect(progresarPorTendencia({ ...bloqueNuevo(["120'Z1", "135'Z1", "150'Z1"]), pasos: 1, disciplina: "ciclismo" })!.motivo).toBe("racha");
+  });
+
+  it("desde la DESCARGA (la N es la descarga): al punto medio de su base y su impacto, sobre el texto de la descarga", () => {
+    const r = progresarPorTendencia({ pasos: 0, descarga: false, serie: ["120'Z1", "135'Z1", "160'Z1", "105'Z1"], disciplina: "ciclismo", bloqueNuevo: { base: "120'Z1", impacto: "160'Z1" } });
+    expect(r).toMatchObject({ texto: "140'Z1", cambia: true, motivo: "punto_medio" });
   });
 });
 

@@ -11,6 +11,7 @@ import {
   progresionDeTextosDelGrupo,
   progresionPorOrdenDelGrupo,
   semanasAnteriores,
+  semanasQueLeeLaProgresion,
   semanasSiguientes,
   seriesDeLosTextos,
   type SemanaDelPlanDelGrupo,
@@ -786,11 +787,13 @@ describe("«Progresar» un texto por SU SERIE: meseta y racha antes que las regl
     expect(n.get("mar")).toMatchObject({ titulo: "Ciclismo\n90'Z1", motivoDelTexto: "meseta", porQue: "meseta" });
   });
 
-  it("un salto suelto no es racha: el largo de bici (+15, +25, +10) lo deciden las reglas", () => {
+  // Hasta el 7-nov-2026 (+25 y +10 no eran «el mismo paso») lo decidían las reglas; su decisión: dos subidas
+  // seguidas del mismo número son tendencia, y se repite la menor.
+  it("TENDENCIA: el largo de bici (+15, +25, +10) sube dos semanas seguidas → repite el paso menor (+10’)", () => {
     expect(porId(plan([semanas[4]!])).get("sab")).toMatchObject({
       titulo: "Ciclismo\n180'Z1",
-      motivoDelTexto: "sube_rodaje_largo",
-      porQue: "regla",
+      motivoDelTexto: "racha",
+      porQue: "racha",
     });
   });
 
@@ -799,7 +802,7 @@ describe("«Progresar» un texto por SU SERIE: meseta y racha antes que las regl
     const de = (id: string) => lineas.find((l) => l.sourceId === id)!;
     expect(de("vie")).toMatchObject({ motivo: "sube", porQue: "racha" });
     expect(de("mar")).toMatchObject({ motivo: "fijado", porQue: "meseta" });
-    expect(de("sab").porQue).toBe("regla");
+    expect(de("sab").porQue).toBe("racha");
   });
 
   it("en la descarga no decide la serie (las reglas la copian igual), y sin historial deciden las reglas", () => {
@@ -1496,5 +1499,225 @@ describe("Adarraga 2-nov → 9-nov: ninguna sesión desaparece en silencio y su 
       expect(d.nuevos[0]!.motivoDelTexto).not.toBe("racha");
       expect(d.nuevos[0]!.porQue).toBe("forma");
     });
+  });
+});
+
+describe("Bloque nuevo TRAS UNA DESCARGA → PUNTO MEDIO entre su base y su impacto (7-nov-2026, textos del caso 11)", () => {
+  // Adarraga: el bloque B1 empieza el 28-sep (su base) y acaba en el IMPACTO del 12-oct. En el caso 11 real el 19-oct
+  // ya empieza B2 (sin descarga); con descarga, el 19-oct es la REC de B1 y B2 empieza el 26-oct.
+  const sem = (id: string, weekStart: string, microcycleType: string, mesocycleId: string): SemanaDelPlanDelGrupo => ({
+    id,
+    weekStart,
+    microcycleType,
+    mesocycleId,
+    descarga: microcycleType === "REC",
+    fase: "base",
+  });
+  const comunes = [sem("s28", "2026-09-28", "CARGA", "B1"), sem("o05", "2026-10-05", "CARGA", "B1"), sem("o12", "2026-10-12", "IMPACTO", "B1")];
+  const [S28, O05, O12] = comunes as [SemanaDelPlanDelGrupo, SemanaDelPlanDelGrupo, SemanaDelPlanDelGrupo];
+  const R19 = sem("r19", "2026-10-19", "REC", "B1");
+  const C26 = sem("c26", "2026-10-26", "CARGA", "B2");
+  const O19 = sem("o19", "2026-10-19", "CARGA", "B2");
+  const t = (s: SemanaDelPlanDelGrupo, id: string, dia: number, disciplina: string, titulo: string, duracionPedidaS: number | null = null, distanciaPedidaM: number | null = null) =>
+    hueco({ id, microcycleId: s.id, weekStart: s.weekStart, dia, disciplina, zona: null, familyId: null, peldano: null, workoutId: null, nivelRef: null, fijado: true, titulo, notas: null, carreraId: null, duracionPedidaS, distanciaPedidaM });
+  // 2026-09-28 CARGA
+  const S28_H = [
+    t(S28, "s28-1-car", 1, "carrera", "Carrera\n30'Z1", 1800, 6554),
+    t(S28, "s28-1-nat", 1, "natacion", "Natación\n2X 8x75/15\" 1-Z1 1-M/BZ/ESP 8x25/10\" 1-PN OND 1-PN PROG 200/20\" TUBO pa", 1978, 2000),
+    t(S28, "s28-2-cic", 2, "ciclismo", "Ciclismo\n90'Z1", 5400, null),
+    t(S28, "s28-3-car", 3, "carrera", "Carrera\n16'Z1 4x40\" PROG 8x1'Z5/1'Z1 10'Z1", 3000, 10260),
+    t(S28, "s28-3-nat", 3, "natacion", "Natación\n3x100/10\" 75Z1-25DESC 6x100/10\" AL N1BZO 6x50/10\" PROG 1-3 (Z1-Z2) 6x100/10\" br pa tubo (25 REM-25Z1) 6x50/10\" PROG 1-3 (Z1-Z2)", 1881, 2100),
+    t(S28, "s28-4-cic", 4, "ciclismo", "Ciclismo\n4x15' faciles.", 4320, null),
+    t(S28, "s28-4-nat", 4, "natacion", "Natación\n12x50/10\" 12,5 X- 37,5 Z1 4M-4ESP-4BZ 2x200/10 MAT CRUZ 12x50/10\" 25TCA - 25Z1 4 recobro tocando cabeza 4 recobro tocando agua 4 recobro brazo estirado 2x200/10 MAT CRUZ", 1804, 2000),
+    t(S28, "s28-5-car", 5, "carrera", "Carrera\n20'Z1 3x4'Z4/2' 10'Z1", 2880, 10700),
+    t(S28, "s28-5-nat", 5, "natacion", "Natación\n4x150/10\" pa AL Z1 2x 4x75/10\" 25Z1-25PN ESP-25Z1 4x25/10\" PROG 1-4 -------- 2x 4x25/30\" SUB OND 200z1 respc3/c5", 1834, 2000),
+    t(S28, "s28-6-cic", 6, "ciclismo", "Ciclismo\n120'Z1", 7200, null),
+  ];
+  // 2026-10-05 CARGA
+  const O05_H = [
+    t(O05, "o05-1-car", 1, "carrera", "Carrera\n30'Z1", 1800, 6554),
+    t(O05, "o05-1-nat", 1, "natacion", "Natación\n2X 8x75/15\" 1-Z1 1-M/BZ/ESP 8x25/10\" 1-PN OND 1-PN PROG 200/20\" TUBO pa", 1978, 2000),
+    t(O05, "o05-2-cic", 2, "ciclismo", "Ciclismo\n90'Z1", 5400, null),
+    t(O05, "o05-3-car", 3, "carrera", "Carrera\n16'Z1 4x40\" PROG 10x1'Z5/1'Z1 10'Z1", 3240, null),
+    t(O05, "o05-3-nat", 3, "natacion", "Natación\n3x100/10\" 75Z1-25DESC 6x100/10\" AL N1BZO 6x50/10\" PROG 1-3 (Z1-Z2) 6x100/10\" br pa tubo (25 REM-25Z1) 6x50/10\" PROG 1-3 (Z1-Z2)", 1881, 2100),
+    t(O05, "o05-4-cic", 4, "ciclismo", "Ciclismo\n4x17' faciles.", 4800, null),
+    t(O05, "o05-4-nat", 4, "natacion", "Natación\n12x50/10\" 12,5 X- 37,5 Z1 4M-4ESP-4BZ 2x200/10 MAT CRUZ 12x50/10\" 25TCA - 25Z1 4 recobro tocando cabeza 4 recobro tocando agua 4 recobro brazo estirado 2x200/10 MAT CRUZ", 1804, 2000),
+    t(O05, "o05-5-car", 5, "carrera", "Carrera\n30'Z1", 1800, 6554),
+    t(O05, "o05-5-nat", 5, "natacion", "Natación\n4x150/10\" pa AL Z1 2x 4x75/10\" 25Z1-25PN ESP-25Z1 4x25/10\" PROG 1-4 -------- 2x 4x25/30\" SUB OND 200z1 respc3/c5", 1834, 2000),
+    t(O05, "o05-6-cic", 6, "ciclismo", "Ciclismo\n135'Z1", 8100, null),
+    t(O05, "o05-7-car", 7, "carrera", "Carrera\n20'Z1 4x4'Z4/2' 10'Z1", 3240, null),
+  ];
+  // 2026-10-12 IMPACTO
+  const O12_H = [
+    t(O12, "o12-1-car", 1, "carrera", "Carrera\n35'Z1", 2100, 7646),
+    t(O12, "o12-1-nat", 1, "natacion", "Natación\n2X 8x75/15\" 1-Z1 1-M/BZ/ESP 400/20\" TUBO pa 8x25/10\" 1-PN OND 1-PN PROG 400/20\" TUBO pa", 2286, 2400),
+    t(O12, "o12-2-cic", 2, "ciclismo", "Ciclismo\n90'Z1", 5400, null),
+    t(O12, "o12-3-car", 3, "carrera", "Carrera\n16'Z1 4x40\" PROG 4x1'Z5/1'Z1/1'Z6/1'Z1 10'Z1", 2960, 10092),
+    t(O12, "o12-3-nat", 3, "natacion", "Natación\n3x100/10\" 75Z1-25DESC 8x100/10\" AL N1BZO 8x50/10\" PROG 1-3 (Z1-Z2) 8x100/10\" br pa tubo (25 REM-25Z1) 8x50/10\" PROG 1-3 (Z1-Z2)", 2421, 2700),
+    t(O12, "o12-4-cic", 4, "ciclismo", "Ciclismo\n4x20' faciles.", 5520, null),
+    t(O12, "o12-4-nat", 4, "natacion", "Natación\n12x50/10\" 12,5 X- 37,5 Z1 4M-4ESP-4BZ 2x200/10 MAT CRUZ 12x50/10\" 25TCA - 25Z1 4 recobro tocando cabeza 4 recobro tocando agua 4 recobro brazo estirado 8x50/10\" PROG 1-3 2x200/10 MAT CRUZ", 2188, 2400),
+    t(O12, "o12-5-car", 5, "carrera", "Carrera\n35'Z1", 2100, 7646),
+    t(O12, "o12-5-nat", 5, "natacion", "Natación\n4x150/10\" pa AL Z1 2x 6x75/10\" 25Z1-25PN ESP-25Z1 6x25/10\" PROG 1-4 -------- 2x 6x25/30\" SUB OND 200z1 respc3/c5", 2338, 2500),
+    t(O12, "o12-6-car", 6, "carrera", "Carrera\n60'Z1", 3600, 13108),
+    t(O12, "o12-7-cic", 7, "ciclismo", "Ciclismo\n160'Z1", 9600, null),
+  ];
+  const historial = new Map([
+    ["s28", S28_H],
+    ["o05", O05_H],
+  ]);
+  // El mapa del grupo pide ×0,927 sobre el IMPACTO (10,43 h); el punto medio es (8,92 + 11,25) / 2 = 10,08 h.
+  const MAPA_CARGA = { natacion: 3.07, ciclismo: 5.52, carrera: 3.68 };
+  const volumen = {
+    horasOrigen: { natacion: 3.31, ciclismo: 5.96, carrera: 3.97 },
+    horasPorSemana: new Map([
+      ["o19", MAPA_CARGA],
+      ["r19", { natacion: 2.32, ciclismo: 4.17, carrera: 2.78 }],
+      ["c26", MAPA_CARGA],
+    ]),
+  };
+  /** Con descarga: se duplica el IMPACTO a la REC y a la primera CARGA de B2 (la que se mira). Sin ella, el caso 11 real. */
+  const plan = (conHistoria = true, conDescarga = true) => {
+    const semanas = conDescarga ? [...comunes, R19, C26] : [...comunes, O19];
+    const destinos = conDescarga ? [R19, C26] : [O19];
+    const base = { semanas, origen: O12, huecosDelOrigen: O12_H, historial: conHistoria ? historial : new Map<string, HuecoDelGrupo[]>() };
+    return planDeDuplicarHuecos({
+      origen: O12,
+      huecosDelOrigen: O12_H,
+      destinos,
+      existentes: new Map(),
+      hoy: HOY_ANTES,
+      sustituir: false,
+      progresarTexto: progresionDeTextosDelGrupo(base),
+      volumen,
+    }).destinos[destinos.length - 1]!;
+  };
+  const de = (d: ReturnType<typeof plan>, id: string) => d.nuevos.find((n) => n.origenId === id);
+
+  it("el objetivo de horas es el punto medio de su base (28-sep) y su impacto (12-oct), no la razón del mapa", () => {
+    const d = plan();
+    expect(d.pasosDesdeLaBase).toBe(0);
+    expect(d.volumen).toMatchObject({ origenS: 40513, objetivoS: Math.round((32097 + 40513) / 2) });
+  });
+
+  it("cada sesión cuya serie llega a su base va a su punto medio, y lo dice («punto medio»)", () => {
+    const d = plan();
+    expect(de(d, "o12-4-cic")).toMatchObject({ titulo: "Ciclismo\n4x17' faciles.", duracionPedidaS: 4692, porQue: "punto medio", motivoDelTexto: "punto_medio" });
+    expect(de(d, "o12-7-cic")).toMatchObject({ titulo: "Ciclismo\n140'Z1", duracionPedidaS: 8400, porQue: "punto medio" });
+    expect(de(d, "o12-3-nat")!.titulo).toContain(`7x100/10" AL N1BZO 7x50/10"`);
+    expect(de(d, "o12-5-nat")!.titulo).toContain(`2x 5x75/10"`);
+    // 30’ (base) → 35’ (impacto): 32,5’ en su grano de 5’, el empate hacia la base.
+    expect(de(d, "o12-1-car")).toMatchObject({ titulo: "Carrera\n30'Z1", porQue: "punto medio" });
+    // Lo que no subió en el bloque (90’ las tres semanas) no se toca.
+    expect(de(d, "o12-2-cic")).toMatchObject({ titulo: "Ciclismo\n90'Z1" });
+  });
+
+  it("la semana queda en su punto medio (dentro de su tolerancia) y no se quita ninguna sesión", () => {
+    const d = plan();
+    expect(d.fuera ?? []).toEqual([]);
+    expect(d.nuevos).toHaveLength(O12_H.length);
+    const objetivo = d.volumen!.objetivoS;
+    expect(Math.abs(d.volumen!.escritaS - objetivo)).toBeLessThanOrEqual(0.03 * objetivo);
+  });
+
+  it("sin la base (no hay historia), como antes: la copia del impacto y no se sube ni se baja", () => {
+    const d = plan(false);
+    expect(d.nuevos.map((n) => n.titulo)).toEqual(O12_H.map((h) => h.titulo));
+    expect(d.volumen!.propuestaS).toBe(d.volumen!.progresadaS);
+  });
+
+  it("caso 11 real (IMPACTO → CARGA del bloque siguiente, sin descarga entre medias): sin punto medio, como una carga normal desde la N", () => {
+    const d = plan(true, false);
+    expect(d.pasosDesdeLaBase).toBe(0);
+    expect(d.nuevos.some((n) => n.porQue === "punto medio")).toBe(false);
+    expect(d.volumen!.puntoMedio).toBeUndefined();
+    // El objetivo vuelve a ser el del mapa (×0,927 sobre el impacto), y lo que ya pasa de él no se recorta.
+    expect(d.volumen!.objetivoS).toBe(Math.round(40513 * (12.27 / 13.24)));
+    expect(de(d, "o12-4-cic")!.titulo).toBe("Ciclismo\n4x20' faciles.");
+    expect(de(d, "o12-7-cic")!.titulo).toBe("Ciclismo\n160'Z1");
+  });
+});
+
+describe("D→C: la N es la DESCARGA y la N+1 la primera carga del bloque nuevo (7-nov-2026, banco v2)", () => {
+  // Un bloque de 6 cargas (su base, el 5-ene; su IMPACTO, el 9-feb), su REC el 16-feb y B2 el 23-feb.
+  const sem = (id: string, weekStart: string, microcycleType: string, mesocycleId: string): SemanaDelPlanDelGrupo => ({
+    id,
+    weekStart,
+    microcycleType,
+    mesocycleId,
+    descarga: microcycleType === "REC",
+    fase: "base",
+  });
+  const lunes = ["2026-01-05", "2026-01-12", "2026-01-19", "2026-01-26", "2026-02-02", "2026-02-09"];
+  const cargas = lunes.map((l, i) => sem(`w${i + 1}`, l, i === 5 ? "IMPACTO" : "CARGA", "B1"));
+  const REC = sem("rec", "2026-02-16", "REC", "B1");
+  const NUEVA = sem("nueva", "2026-02-23", "CARGA", "B2");
+  const semanas = [...cargas, REC, NUEVA];
+  const t = (s: SemanaDelPlanDelGrupo, id: string, dia: number, disciplina: string, titulo: string, duracionPedidaS: number | null = null) =>
+    hueco({ id, microcycleId: s.id, weekStart: s.weekStart, dia, disciplina, zona: null, familyId: null, peldano: null, workoutId: null, nivelRef: null, fijado: true, titulo, notas: null, carreraId: null, duracionPedidaS });
+  // El rodillo 15’→20’ y el largo de bici 120’→170’ a lo largo del bloque; la carrera, 30’→35’.
+  const rodillo = [15, 16, 17, 18, 19, 20];
+  const largo = [120, 130, 140, 150, 160, 170];
+  const carrera = [30, 30, 30, 35, 35, 35];
+  const historial = new Map(
+    cargas.map((s, i) => [
+      s.id,
+      [
+        t(s, `${s.id}-rod`, 4, "ciclismo", `Ciclismo\n4x${rodillo[i]}' faciles.`, 4 * rodillo[i]! * 60),
+        t(s, `${s.id}-lar`, 6, "ciclismo", `Ciclismo\n${largo[i]}'Z1`, largo[i]! * 60),
+        t(s, `${s.id}-car`, 2, "carrera", `Carrera\n${carrera[i]}'Z1`, carrera[i]! * 60),
+      ],
+    ]),
+  );
+  // La descarga recortó el rodillo y el largo; la carrera de la descarga es MÁS larga que la del bloque (la cambió).
+  const DESCARGA = [
+    t(REC, "rec-rod", 4, "ciclismo", "Ciclismo\n4x12' faciles.", 2880),
+    t(REC, "rec-lar", 6, "ciclismo", "Ciclismo\n100'Z1", 6000),
+    t(REC, "rec-car", 2, "carrera", "Carrera\n50'Z1", 3000),
+  ];
+  const plan = (conHistoria = true) => {
+    const base = { semanas, origen: REC, huecosDelOrigen: DESCARGA, historial: conHistoria ? historial : new Map<string, HuecoDelGrupo[]>() };
+    return planDeDuplicarHuecos({
+      origen: REC,
+      huecosDelOrigen: DESCARGA,
+      destinos: [NUEVA],
+      existentes: new Map(),
+      hoy: "2026-01-01",
+      sustituir: false,
+      progresarTexto: progresionDeTextosDelGrupo(base),
+      volumen: { horasOrigen: { ciclismo: 2, carrera: 1, natacion: 1 }, horasPorSemana: new Map([["nueva", { ciclismo: 2.6, carrera: 1.3, natacion: 1.3 }]]) },
+    }).destinos[0]!;
+  };
+  const de = (d: ReturnType<typeof plan>, id: string) => d.nuevos.find((n) => n.origenId === id)!;
+
+  it("su punto de partida no es la descarga sino su sesión del bloque: base y impacto, aunque la base esté a 6 semanas", () => {
+    const d = plan();
+    // 4x15’ (base) y 4x20’ (impacto): 17,5’ → 4x17’, no el 4x12’ recortado.
+    expect(de(d, "rec-rod")).toMatchObject({ titulo: "Ciclismo\n4x17' faciles.", porQue: "punto medio", duracionPedidaS: 4080 });
+    // 120’ y 170’: 145’ (no se queda en los 100’ de la descarga).
+    expect(de(d, "rec-lar")).toMatchObject({ titulo: "Ciclismo\n145'Z1", porQue: "punto medio" });
+  });
+
+  it("una sesión de la descarga que ya mide más que su punto medio no se baja a él (solo el volumen la acerca a sus horas)", () => {
+    const car = de(plan(), "rec-car");
+    expect(car.motivoDelTexto).not.toBe("punto_medio");
+    expect(["Carrera\n50'Z1", "Carrera\n45'Z1", "Carrera\n40'Z1"]).toContain(car.titulo);
+  });
+
+  it("las horas: el objetivo es el punto medio de la base y el impacto, y la semana sube hacia él", () => {
+    const d = plan();
+    const baseS = (4 * 15 + 120 + 30) * 60;
+    const impactoS = (4 * 20 + 170 + 35) * 60;
+    expect(d.volumen).toMatchObject({ objetivoS: Math.round((baseS + impactoS) / 2), puntoMedio: { baseS, impactoS } });
+    expect(d.volumen!.escritaS).toBeGreaterThan(d.volumen!.origenS);
+  });
+
+  it("sin el bloque anterior (no hay historia), como antes: la copia de la descarga", () => {
+    const d = plan(false);
+    expect(d.nuevos.map((n) => n.titulo).sort()).toEqual(DESCARGA.map((h) => h.titulo).sort());
+  });
+
+  it("producción lee el bloque anterior ENTERO, de su base a su impacto, no solo las 3 semanas de la serie", () => {
+    expect(semanasQueLeeLaProgresion(semanas, REC, [NUEVA]).map((s) => s.id)).toEqual(["w6", "w5", "w4", "w3", "w2", "w1"]);
+    expect(semanasAnteriores(semanas, REC).map((s) => s.id)).toEqual(["w6", "w5", "w4"]);
   });
 });

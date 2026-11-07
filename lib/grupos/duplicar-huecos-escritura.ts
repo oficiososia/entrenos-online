@@ -68,6 +68,7 @@ import {
   progresionPorOrdenDelGrupo,
   seEligePeldano,
   semanasAnteriores,
+  semanasQueLeeLaProgresion,
   semanasSiguientes,
   seriesDeLosTextos,
   type EdicionDeLaCopia,
@@ -325,8 +326,9 @@ async function leerYPlanificar(supabase: SupabaseLike, p: PeticionDeDuplicado, a
     const enlaces = enlacesDeLosTextos({ huecos: delOrigen, index, textos, discIdPorCodigo, nByLevelId });
 
     // SU SERIE: los huecos de las semanas anteriores del plan (sin las de
-    // descarga), con los que cada texto busca cómo lo venía progresando él.
-    const anteriores = semanasAnteriores(semanas, origen);
+    // descarga), con los que cada texto busca cómo lo venía progresando él; y la
+    // base y el impacto del bloque anterior de un destino que empieza bloque.
+    const anteriores = semanasQueLeeLaProgresion(semanas, origen, destinos);
     if (anteriores.length > 0) {
       const aRes = await leerHuecosDelGrupo(supabase, (q) => q.in("microcycle_id", anteriores.map((s) => s.id)).is("borrado_en", null));
       if (aRes.error) return fallo(aRes.error, "leer las semanas anteriores");
@@ -559,6 +561,8 @@ export async function revisarDuplicadoConIA(
     tipoN: n.tipo,
     tipoS,
     mismoBloque,
+    // La primera semana de un bloque nuevo: el mismo punto medio que puso el motor.
+    puntoMedio: destino.volumen?.puntoMedio ?? null,
   });
   const prompt = promptDeLaProgresion(
     {

@@ -90,6 +90,14 @@
  *   base (`pasosRelativosDesdeLaBase`): la primera semana de un BLOQUE NUEVO
  *   está a cero pasos y no crece (4-nov-2026, doctrina #10: ni otra forma ni
  *   el volumen la suben sobre la última carga).
+ * · BLOQUE NUEVO → PUNTO MEDIO (su decisión del 7-nov-2026): esa primera
+ *   semana, SOLO si la de justo antes es de descarga, va entre la BASE del bloque anterior y su IMPACTO
+ *   (`bloqueAnteriorDe`, duplicate-week.ts; `fraccionDelBloqueNuevo`): cada
+ *   texto cuya serie llega a esa base, a su punto medio número a número
+ *   (`progresarPorTendencia`, «punto medio»; la red de arriba no lo mide: sus
+ *   números quedan entre dos textos suyos), y las horas de la semana a su punto
+ *   medio (`volumenDeLaSemana`, `bloqueNuevo`: baja los rodajes que no se
+ *   movieron, sin quitar sesiones; no sube). Sin esa base, como antes.
  * · UN TEXTO QUE NO CAMBIA DE VALOR NO CAMBIA DE ESCRITURA (4-nov-2026): si
  *   un texto enlaza con un peldaño suyo y su escalera lo deja en el mismo
  *   peldaño, se copia su texto, no la notación de la biblioteca («4KM Z4» no
@@ -99,7 +107,7 @@
  * memoria, `duplicar-huecos-escritura.test.ts`).
  */
 
-import { pasosRelativosDesdeLaBase } from "@/lib/periodization/duplicate-week";
+import { bloqueAnteriorDe, pasosRelativosDesdeLaBase } from "@/lib/periodization/duplicate-week";
 import {
   peldanoDeLaSemana,
   type DesdeSuEleccion,
@@ -130,6 +138,7 @@ import {
 import {
   medidaDelTexto,
   PARAMETROS_DE_TENDENCIA,
+  emparejarSemanas,
   progresarPorTendencia,
   techoDe,
   serieDeLaSesion,
@@ -150,6 +159,7 @@ import {
   type FormaDelRepertorio,
 } from "./forma-nueva";
 import {
+  DISCIPLINAS_DEL_VOLUMEN,
   ritmoDelNado,
   sesionDelVolumen,
   volumenDeLaSemana,
@@ -218,8 +228,24 @@ export type CambioDeTexto =
       cambia: boolean;
     };
 
-/** EL ENCHUFE de la progresión de un texto: `null` = no se toca. */
-export type ProgresarTextoDelHueco = (hueco: HuecoDelGrupo, semanaDestino: SemanaDestino) => CambioDeTexto | null;
+/**
+ * EL ENCHUFE de la progresión de un texto: `null` = no se toca. Quien lo
+ * monta con la historia del plan (`progresionDeTextosDelGrupo`) dice también
+ * qué semanas del bloque anterior mira un bloque nuevo (`bloqueAnterior`: sus
+ * huecos de la BASE y del IMPACTO), y con ellas el volumen pone las horas de
+ * esa semana al punto medio (7-nov-2026).
+ */
+export type ProgresarTextoDelHueco = ((hueco: HuecoDelGrupo, semanaDestino: SemanaDestino) => CambioDeTexto | null) & {
+  bloqueAnterior?: (semanaDestino: SemanaDestino) => HuecosDelBloqueAnterior | null;
+};
+
+/** Los huecos de la base y del impacto del bloque anterior a un bloque nuevo (`bloqueAnteriorDe`). */
+export interface HuecosDelBloqueAnterior {
+  base: readonly HuecoDelGrupo[];
+  impacto: readonly HuecoDelGrupo[];
+  /** Por hueco de la N, su sesión en el impacto (`sesionesEnElBloqueAnterior`): contra ella mide el volumen su techo. */
+  referencias?: ReadonlyMap<string, HuecoDelGrupo>;
+}
 
 /** ¿Es un hueco de TEXTO al que «Progresar» puede preguntar? (sin entreno de catálogo y con texto). PURA. */
 export function esHuecoDeTexto(h: Pick<HuecoDelGrupo, "workoutId" | "titulo" | "familyId">): boolean {
@@ -404,11 +430,13 @@ export const TITULO_MAXIMO = 200;
  * las reglas, el volumen de la semana, una forma nueva de su repertorio, o la
  * corrección de «Revisar con IA» (`EdicionDeLaCopia.ia`).
  */
-export type PorQueDelTexto = "meseta" | "racha" | "regla" | "volumen" | "forma" | "ia";
+export type PorQueDelTexto = "meseta" | "racha" | "punto medio" | "regla" | "volumen" | "forma" | "ia";
 
 /** La palabra de la vista previa para lo que decidió «Progresar» con un hueco de texto. PURA. */
 export function porQueDelCambio(c: CambioDeTexto): PorQueDelTexto {
-  return c.tipo === "texto" && (c.motivo === "meseta" || c.motivo === "racha") ? c.motivo : "regla";
+  if (c.tipo !== "texto") return "regla";
+  if (c.motivo === "punto_medio") return "punto medio";
+  return c.motivo === "meseta" || c.motivo === "racha" ? c.motivo : "regla";
 }
 
 export type EstadoDelDestino =
@@ -687,7 +715,12 @@ export function planDeDuplicarHuecos(args: {
       // gasta una forma de la semana.
       // Y un TEST no rota: vuelve a su sesión de antes (`progresionDeTextosDelGrupo`), o se queda.
       const decideSuSerie =
-        motivoDelTexto === "meseta" || motivoDelTexto === "racha" || motivoDelTexto === "test" || motivoDelTexto === "test_sin_sesion" || quietoEnSuPeldano;
+        motivoDelTexto === "meseta" ||
+        motivoDelTexto === "racha" ||
+        motivoDelTexto === "punto_medio" ||
+        motivoDelTexto === "test" ||
+        motivoDelTexto === "test_sin_sesion" ||
+        quietoEnSuPeldano;
       let alternativas: AlternativaDeLaCopia[] | undefined;
       const serie =
         args.formas && esHuecoDeTexto(h) && destino.descarga !== true && !decideSuSerie && !choca ? args.formas.series.get(h.id) : undefined;
@@ -747,13 +780,16 @@ export function planDeDuplicarHuecos(args: {
       }
       // ── LA DOCTRINA, SOBRE LO COMPUESTO ── (su serie + la palanca + otra forma, contra el origen):
       // cada etapa ya la mira; esto es la red, por si una se la salta. Se queda como el origen.
-      // (Un TEST que vuelve a su sesión de antes no se mide contra el test: es otra sesión, la suya.)
+      // (Un TEST que vuelve a su sesión de antes no se mide contra el test: es otra sesión, la suya. Ni el
+      // PUNTO MEDIO de un bloque nuevo: sus números quedan entre los de dos textos suyos del mismo molde, su
+      // base y su impacto, y su origen puede ser la descarga.)
       if (
         esHuecoDeTexto(h) &&
         titulo &&
         titulo !== h.titulo &&
         workoutId == null &&
         motivoDelTexto !== "test" &&
+        motivoDelTexto !== "punto_medio" &&
         !respetaLaDoctrinaDelHueco(h, partirLibre(titulo).cuerpo, pasosDesdeLaBase)
       ) {
         titulo = h.titulo;
@@ -802,6 +838,7 @@ export function planDeDuplicarHuecos(args: {
     if (args.volumen && horasDestino) {
       const duracionDe = args.volumen.duracionDe;
       const diasLibres = [1, 2, 3, 4, 5, 6, 7].filter((d) => fechaDe(semana.weekStart, d) >= args.hoy);
+      const bloqueAnterior = pasosDesdeLaBase === 0 ? (args.progresarTexto?.bloqueAnterior?.(destino) ?? null) : null;
       const v = volumenDeLaSemana({
         copias: entradas.filter((e) => !e.copia.fueraPor).map((e) => sesionDelVolumen({ ...e.copia, id: e.copia.origenId }, duracionDe)),
         // Lo que se queda con sus cambios individuales también está en la semana: cuenta, y no se toca.
@@ -813,6 +850,10 @@ export function planDeDuplicarHuecos(args: {
         frecuencia: args.volumen.frecuencia ?? null,
         descarga: destino.descarga === true,
         sinSubir: pasosDesdeLaBase === 0,
+        bloqueNuevo: bloqueAnterior ? horasDelBloqueAnterior(bloqueAnterior, duracionDe) : null,
+        referencias: bloqueAnterior?.referencias
+          ? new Map([...bloqueAnterior.referencias].map(([id, h]) => [id, sesionDelVolumen(h, duracionDe)] as const))
+          : undefined,
         parametros: args.volumen.parametros,
       });
       if (v) {
@@ -1279,6 +1320,27 @@ function duracionDeLaForma(
   return { duracionS, distanciaM };
 }
 
+/**
+ * Lo que duraron (s, resistencia) la base y el impacto del bloque anterior
+ * (`ProgresarTextoDelHueco.bloqueAnterior`), contadas como cuenta el volumen
+ * (`sesionDelVolumen`, con la duración de los de la biblioteca). null si no se
+ * saben las dos. PURA.
+ */
+function horasDelBloqueAnterior(
+  b: HuecosDelBloqueAnterior | null,
+  duracionDe?: (workoutId: number) => number | null,
+): { baseS: number; impactoS: number } | null {
+  if (!b) return null;
+  const s = (hs: readonly HuecoDelGrupo[]) =>
+    hs.reduce((n, h) => {
+      const x = sesionDelVolumen(h, duracionDe);
+      return n + ((DISCIPLINAS_DEL_VOLUMEN as readonly string[]).includes(x.disciplina) ? (x.duracionS ?? 0) : 0);
+    }, 0);
+  const baseS = s(b.base);
+  const impactoS = s(b.impacto);
+  return baseS > 0 && impactoS > 0 ? { baseS, impactoS } : null;
+}
+
 /** Las semanas del plan del grupo en la forma de `pasosRelativosDesdeLaBase`. */
 function planParaContarPasos(semanas: readonly SemanaDelPlanDelGrupo[]) {
   return semanas.map((s) => ({
@@ -1287,6 +1349,7 @@ function planParaContarPasos(semanas: readonly SemanaDelPlanDelGrupo[]) {
     mesocycle_id: s.mesocycleId ?? "",
     deload: s.descarga === true,
     entrada: esSemanaDeEntrada(s.microcycleType),
+    impacto: esSemanaDeImpacto(s.microcycleType),
   }));
 }
 
@@ -1377,12 +1440,15 @@ export function enlacesDeLosTextos(args: {
  * (`progresarPorTendencia`): el mismo texto en las semanas anteriores del plan
  * (`historial`, sin las de descarga; emparejado con `serieDeLaSesion` entre
  * TODOS los huecos de texto de cada semana) — meseta o racha deciden y las
- * reglas no se miran. Si su serie no decide: si el hueco ENLAZA con un
+ * reglas no se miran; en la primera semana de un BLOQUE NUEVO (cero pasos),
+ * si su serie llega a la base del bloque anterior (`bloqueAnteriorDe`), va al
+ * PUNTO MEDIO entre su base y su impacto (7-nov-2026). Si su serie no decide: si el hueco ENLAZA con un
  * peldaño suyo (`enlaces`), sube por su escalera con la MISMA política que los
  * demás (`progresion.elegirPeldano`, sobre un hueco con ese peldaño); si no,
  * sube el texto (`progresarTexto`: rodaje largo ~+8 %, la palanca de su
  * deporte, o igual con su motivo). Los pasos, los de `pasosRelativosDesdeLaBase`
- * con las semanas del plan del grupo. PURA.
+ * con las semanas del plan del grupo. Y dice (`bloqueAnterior`) los huecos de
+ * esa base y ese impacto, para las horas del bloque nuevo. PURA.
  */
 export function progresionDeTextosDelGrupo(args: {
   semanas: readonly SemanaDelPlanDelGrupo[];
@@ -1397,6 +1463,28 @@ export function progresionDeTextosDelGrupo(args: {
 }): ProgresarTextoDelHueco {
   const plan = planParaContarPasos(args.semanas);
   const series = seriesDeLosTextos(args);
+  const huecosDe = (weekStart: string): readonly HuecoDelGrupo[] | null => {
+    if (weekStart === args.origen.weekStart) return args.huecosDelOrigen ?? null;
+    const s = args.semanas.find((x) => x.weekStart === weekStart);
+    const hs = s ? args.historial?.get(s.id) : undefined;
+    return hs ? hs.filter((x) => !x.borrado) : null;
+  };
+  // BLOQUE NUEVO tras una descarga (7-nov-2026): la base y el impacto del bloque anterior, si el destino está a cero pasos.
+  const bloqueAnterior = (destino: SemanaDestino) =>
+    destino.weekStart > args.origen.weekStart && destino.descarga !== true && pasosRelativosDesdeLaBase(plan, args.origen.weekStart, destino.weekStart) === 0
+      ? bloqueAnteriorDe(plan, destino.weekStart)
+      : null;
+  // Y la sesión de cada hueco de la N en ese bloque (en su impacto y su base), una vez por bloque.
+  const enElBloque = new Map<string, Map<string, SesionEnElBloqueAnterior>>();
+  const sesionesDelBloque = (ba: { base: string; impacto: string }) => {
+    const clave = `${ba.base}|${ba.impacto}`;
+    let m = enElBloque.get(clave);
+    if (!m) {
+      m = sesionesEnElBloqueAnterior({ semanas: args.semanas, origen: args.origen, huecosDe, base: ba.base, impacto: ba.impacto });
+      enElBloque.set(clave, m);
+    }
+    return m;
+  };
   // La semana de entrenamiento justo antes de la de origen (sin descargas): de ella sale lo que sustituye a un test.
   const anterior = semanasAnteriores(args.semanas, args.origen, 1)[0];
   const deLaAnterior = anterior ? (args.historial?.get(anterior.id) ?? []).filter((x) => !x.borrado) : [];
@@ -1404,7 +1492,7 @@ export function progresionDeTextosDelGrupo(args: {
     [...deLaAnterior]
       .sort((a, b) => a.orden - b.orden || a.id.localeCompare(b.id))
       .find((x) => x.dia === h.dia && x.disciplina === h.disciplina && esHuecoDeTexto(x) && !esSesionDeTest(x.titulo)) ?? null;
-  return (h, destino) => {
+  const progresar: ProgresarTextoDelHueco = (h, destino) => {
     if (!esHuecoDeTexto(h)) return null;
     const disciplina = disciplinaDeTexto(h);
     if (!disciplina) return null;
@@ -1424,6 +1512,26 @@ export function progresionDeTextosDelGrupo(args: {
             cambia: antes.titulo !== h.titulo,
           }
         : { tipo: "texto", titulo: h.titulo!, duracionPedidaS: h.duracionPedidaS ?? null, distanciaPedidaM: h.distanciaPedidaM ?? null, motivo: "test_sin_sesion", cambia: false };
+    }
+    // ── BLOQUE NUEVO TRAS UNA DESCARGA: al punto medio de SU sesión del bloque anterior (no de la N recortada) ──
+    const ba = bloqueAnterior(destino);
+    const suya = ba ? sesionesDelBloque(ba).get(h.id) : undefined;
+    if (suya?.base != null) {
+      const t = progresarPorTendencia({
+        serie: suya.serie,
+        disciplina,
+        pasos,
+        descarga: false,
+        duracionS: suya.impacto.duracionPedidaS ?? null,
+        distanciaM: suya.impacto.distanciaPedidaM ?? null,
+        bloqueNuevo: { base: suya.base, impacto: suya.serie[suya.serie.length - 1]!, desde: libre.cuerpo },
+      });
+      // Desde la DESCARGA, el punto medio sube lo que ella recortó; una sesión suya que ya mide más (no la recortó: la
+      // cambió) no se baja a él, se queda (en el banco: su `120'Z1` emparejado con el `75'Z1` del impacto).
+      const recortada = !t || ba!.impacto === args.origen.weekStart || !midePorEncima(libre.cuerpo, h.duracionPedidaS ?? null, t.texto, t.duracionS, disciplina);
+      if (t && recortada) {
+        return { tipo: "texto", titulo: libre.volver(t.texto), duracionPedidaS: t.duracionS, distanciaPedidaM: t.distanciaM, motivo: t.motivo, cambia: t.cambia };
+      }
     }
     // ── SU SERIE, antes que las reglas ── (en IMPACTO, su meseta no frena la calidad)
     const serie = series.get(h.id);
@@ -1486,6 +1594,99 @@ export function progresionDeTextosDelGrupo(args: {
       cambia: r.cambia,
     };
   };
+  progresar.bloqueAnterior = (destino) => {
+    const ba = bloqueAnterior(destino);
+    const base = ba ? huecosDe(ba.base) : null;
+    const impacto = ba ? huecosDe(ba.impacto) : null;
+    if (!ba || !base || !impacto || base.length === 0 || impacto.length === 0) return null;
+    const referencias = new Map([...sesionesDelBloque(ba)].map(([id, x]) => [id, x.impacto] as const));
+    return { base, impacto, referencias };
+  };
+  return progresar;
+}
+
+/**
+ * ¿La sesión `a` (su texto y su duración) mide MÁS que `b`? Con lo que mide el
+ * lector si mide las dos; si no, con sus duraciones. Sin saberlo, no. PURA.
+ */
+function midePorEncima(a: string, duracionA: number | null, b: string, duracionB: number | null, disciplina: DisciplineCode): boolean {
+  const ma = medidaDelTexto(a, disciplina);
+  const mb = medidaDelTexto(b, disciplina);
+  if (ma != null && mb != null) return ma > mb + 1e-6;
+  return duracionA != null && duracionB != null && duracionA > duracionB;
+}
+
+/** La sesión de un hueco de la N en el bloque anterior: la del IMPACTO y su serie hacia atrás hasta la BASE. */
+export interface SesionEnElBloqueAnterior {
+  /** Su sesión en la semana de impacto (la misma de la N si la N es el impacto). */
+  impacto: HuecoDelGrupo;
+  /** Sus cuerpos, de la base (o lo más atrás que llegue) al impacto. */
+  serie: string[];
+  /** Su cuerpo en la BASE, si se encuentra (la misma sesión: su molde). */
+  base: string | null;
+}
+
+/**
+ * Cada hueco de texto de la N, en el bloque anterior a un bloque nuevo (su
+ * respuesta del 7-nov-2026: tras una DESCARGA, su punto de partida no es la
+ * descarga, que la recortó, sino su sesión del bloque anterior). Su sesión en
+ * el IMPACTO: la del mismo molde (`emparejarSemanas`, con la holgura de un
+ * recorte: ×`maxRatioDeEmparejar`²) o, si no la hay, la del mismo día y
+ * deporte. Y su serie desde el impacto hacia atrás por TODAS las semanas de
+ * carga leídas del bloque hasta su BASE (sin el tope de 3 de la serie: se
+ * salta las que no se leyeron); si la cadena se rompe antes, la de la base de
+ * su mismo molde, con la holgura de las semanas que las separan. PURA.
+ */
+export function sesionesEnElBloqueAnterior(args: {
+  semanas: readonly SemanaDelPlanDelGrupo[];
+  origen: Pick<SemanaDelPlanDelGrupo, "weekStart">;
+  huecosDe: (weekStart: string) => readonly HuecoDelGrupo[] | null;
+  base: string;
+  impacto: string;
+}): Map<string, SesionEnElBloqueAnterior> {
+  const out = new Map<string, SesionEnElBloqueAnterior>();
+  const textos = (weekStart: string) => (args.huecosDe(weekStart) ?? []).flatMap((h) => sesionDeTexto(h) ?? []);
+  const delOrigen = textos(args.origen.weekStart);
+  const huecosDelImpacto = args.huecosDe(args.impacto) ?? [];
+  const delImpacto = textos(args.impacto);
+  if (delOrigen.length === 0 || delImpacto.length === 0) return out;
+  const r = PARAMETROS_DE_TENDENCIA.maxRatioDeEmparejar;
+  // Su sesión en el impacto: la misma (por molde, con la holgura de un recorte) o la de su día y deporte.
+  const pareja =
+    args.origen.weekStart === args.impacto
+      ? new Map(delOrigen.map((s) => [s.id, s.id] as const))
+      : emparejarSemanas(delOrigen, delImpacto, { maxRatioDeEmparejar: r * r });
+  const usadas = new Set(pareja.values());
+  for (const s of delOrigen) {
+    if (pareja.has(s.id)) continue;
+    const mismoDia = delImpacto.find((x) => !usadas.has(x.id) && x.dia === s.dia && x.disciplina === s.disciplina);
+    if (mismoDia) {
+      pareja.set(s.id, mismoDia.id);
+      usadas.add(mismoDia.id);
+    }
+  }
+  // Las semanas de carga leídas del bloque, del impacto a la base.
+  const semanasDelBloque = [...args.semanas]
+    .filter((s) => s.descarga !== true && s.weekStart >= args.base && s.weekStart <= args.impacto && args.huecosDe(s.weekStart) != null)
+    .sort((a, b) => b.weekStart.localeCompare(a.weekStart));
+  const sesiones = semanasDelBloque.map((s) => textos(s.weekStart));
+  const llegaALaBase = semanasDelBloque[semanasDelBloque.length - 1]?.weekStart === args.base;
+  const deLaBase = llegaALaBase ? sesiones[sesiones.length - 1]! : [];
+  for (const [id, idImpacto] of pareja) {
+    const impacto = huecosDelImpacto.find((h) => h.id === idImpacto);
+    const yo = delImpacto.find((x) => x.id === idImpacto);
+    if (!impacto || !yo) continue;
+    const serie = serieDeLaSesion(idImpacto, sesiones, { maxRatioDeEmparejar: r, maxAntecesores: sesiones.length });
+    if (llegaALaBase && serie.length === sesiones.length && sesiones.length > 1) {
+      out.set(id, { impacto, serie, base: serie[0]! });
+      continue;
+    }
+    // La cadena se rompe antes de la base: la de la base de su mismo molde, con la holgura de las semanas entre medias.
+    const directa = llegaALaBase && sesiones.length > 1 ? emparejarSemanas([yo], deLaBase, { maxRatioDeEmparejar: r ** (sesiones.length - 1) }).get(idImpacto) : undefined;
+    const base = directa ? deLaBase.find((x) => x.id === directa)!.texto : null;
+    out.set(id, { impacto, serie: base != null ? [base, yo.texto] : [yo.texto], base });
+  }
+  return out;
 }
 
 /**
@@ -1502,6 +1703,31 @@ export function semanasAnteriores<S extends SemanaDelPlanDelGrupo>(
     .filter((s) => s.weekStart < origen.weekStart && s.descarga !== true)
     .sort((a, b) => b.weekStart.localeCompare(a.weekStart))
     .slice(0, cuantas);
+}
+
+/**
+ * Las semanas ANTERIORES a `origen` que hay que leer para su serie
+ * (`semanasAnteriores`) y, para cada destino que empieza un bloque nuevo, la
+ * base y el impacto de su bloque anterior (`bloqueAnteriorDe`): con ellos se
+ * pone esa semana al punto medio (7-nov-2026). Sin repetir, de la más
+ * reciente a la más antigua. PURA.
+ */
+export function semanasQueLeeLaProgresion<S extends SemanaDelPlanDelGrupo>(
+  semanas: readonly S[],
+  origen: Pick<SemanaDelPlanDelGrupo, "weekStart">,
+  destinos: readonly Pick<SemanaDelPlanDelGrupo, "weekStart" | "descarga">[],
+): S[] {
+  const plan = planParaContarPasos(semanas);
+  const lunes = new Set<string>();
+  for (const d of destinos) {
+    if (d.descarga === true || pasosRelativosDesdeLaBase(plan, origen.weekStart, d.weekStart) !== 0) continue;
+    // Todo el bloque anterior, de su base a su impacto: su serie lo recorre entero (`sesionesEnElBloqueAnterior`).
+    const ba = bloqueAnteriorDe(plan, d.weekStart);
+    if (ba) for (const s of plan) if (!s.deload && s.week_start >= ba.base && s.week_start <= ba.impacto && s.week_start < origen.weekStart) lunes.add(s.week_start);
+  }
+  const out = [...semanasAnteriores(semanas, origen)];
+  for (const s of semanas) if (lunes.has(s.weekStart) && !out.some((x) => x.id === s.id)) out.push(s);
+  return out.sort((a, b) => b.weekStart.localeCompare(a.weekStart));
 }
 
 /** Un hueco de texto como sesión de su serie (su cuerpo, sin la cabecera del Libre). */

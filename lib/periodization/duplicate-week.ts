@@ -232,6 +232,8 @@ export interface SemanaDelPlanParaDuplicar {
    * escalera vuelve a arrancar en ella. Ausente = no.
    */
   entrada?: boolean;
+  /** ¿Es semana de IMPACTO? (`esSemanaDeImpacto`: el pico del bloque). Solo la mira `bloqueAnteriorDe`. Ausente = no. */
+  impacto?: boolean;
 }
 
 /**
@@ -335,4 +337,35 @@ export function pasosRelativosDesdeLaBase(
       s.week_start <= targetWeekStart &&
       !s.deload,
   ).length;
+}
+
+/**
+ * La BASE y el IMPACTO del bloque que acaba antes de `targetWeekStart` (su
+ * decisión del 7-nov-2026, «bloque nuevo → punto medio»: la primera semana de
+ * un bloque nuevo va entre las dos). La base es la misma de
+ * `pasosRelativosDesdeLaBase`: la semana de carga en la que su cuenta está a
+ * cero (la primera de su bloque o, si la hay después, su semana de ENTRADA). El
+ * impacto, su última semana de IMPACTO; sin ella, su última de carga. Las
+ * descargas no son ni una ni otra. SOLO TRAS UNA DESCARGA (su respuesta del
+ * 7-nov-2026): si la semana justo antes de la nueva no es de descarga (el
+ * caso 11 del banco: IMPACTO → CARGA del bloque siguiente), no hay punto
+ * medio y la semana progresa como una carga normal desde la N. null entonces,
+ * o si no hay bloque anterior, o la base y el impacto son la misma semana.
+ * Lunes ISO. PURA.
+ */
+export function bloqueAnteriorDe(
+  semanas: readonly SemanaDelPlanParaDuplicar[],
+  targetWeekStart: string,
+): { base: string; impacto: string } | null {
+  const justoAntes = semanas.filter((s) => s.week_start < targetWeekStart).sort((a, b) => b.week_start.localeCompare(a.week_start))[0];
+  if (!justoAntes?.deload) return null;
+  const antes = semanas.filter((s) => s.week_start < targetWeekStart && !s.deload).sort((a, b) => a.week_start.localeCompare(b.week_start));
+  const ultima = antes[antes.length - 1];
+  if (!ultima) return null;
+  const delBloque = antes.filter((s) => s.mesocycle_id === ultima.mesocycle_id);
+  const entrada = [...delBloque].reverse().find((s) => s.entrada === true);
+  const ciclo = entrada ? delBloque.filter((s) => s.week_start >= entrada.week_start) : delBloque;
+  const base = ciclo[0]!;
+  const impacto = [...ciclo].reverse().find((s) => s.impacto === true) ?? ultima;
+  return impacto.week_start > base.week_start ? { base: base.week_start, impacto: impacto.week_start } : null;
 }

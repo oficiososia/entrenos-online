@@ -119,6 +119,46 @@ describe("volumenDeLaSemana", () => {
     expect(v.propuestas).toEqual([]);
   });
 
+  describe("bloque nuevo con su bloque anterior conocido: al PUNTO MEDIO de su base y su impacto (7-nov-2026)", () => {
+    const origenS = SEMANA.reduce((n, x) => n + (["natacion", "ciclismo", "carrera"].includes(x.disciplina) ? (x.duracionS ?? 0) : 0), 0);
+    it("el objetivo es base + 0,5 × (impacto − base), no la razón del mapa", () => {
+      const v = volumenDeLaSemana({ copias: SEMANA, origen: SEMANA, horasOrigen: MAPA, horasDestino: sube(0.93), sinSubir: true, bloqueNuevo: { baseS: origenS - 7200, impactoS: origenS } })!;
+      expect(v.resumen).toMatchObject({ objetivoS: origenS - 3600, puntoMedio: { baseS: origenS - 7200, impactoS: origenS } });
+    });
+    it("se pasa de su punto medio: baja los rodajes en su grano, sin quitar ninguna sesión ni tocar la calidad", () => {
+      const v = volumenDeLaSemana({ copias: SEMANA, origen: SEMANA, horasOrigen: MAPA, horasDestino: sube(0.93), sinSubir: true, bloqueNuevo: { baseS: origenS - 7200, impactoS: origenS } })!;
+      expect(v.propuestas.some((p) => p.tipo === "quitar")).toBe(false);
+      expect(v.propuestas.some((p) => "id" in p && p.id === "x-car")).toBe(false);
+      expect(v.propuestas.length).toBeGreaterThan(0);
+      expect(v.propuestas.every((p) => p.tipo === "rodaje" && p.deltaS < 0)).toBe(true);
+      expect(Math.abs(v.resumen.propuestaS - v.resumen.objetivoS)).toBeLessThanOrEqual(0.03 * v.resumen.objetivoS);
+    });
+    it("lo que su serie ya llevó al punto medio no lo vuelve a bajar el volumen", () => {
+      const copias = SEMANA.map((x) => (x.id === "l-car" ? { ...x, duracionS: 35 * 60, titulo: "Carrera\n35'Z1" } : x));
+      const v = volumenDeLaSemana({ copias, origen: SEMANA, horasOrigen: MAPA, horasDestino: sube(0.93), sinSubir: true, bloqueNuevo: { baseS: origenS - 7200, impactoS: origenS } })!;
+      expect(v.propuestas.some((p) => "id" in p && p.id === "l-car")).toBe(false);
+    });
+
+    // Su respuesta del 7-nov-2026: tras una descarga la semana vuelve de verdad al punto medio (antes «no se sube»).
+    it("si se queda corta (la N es la descarga), SUBE hasta su punto medio con sus palancas, sin pasarse", () => {
+      const v = volumenDeLaSemana({ copias: SEMANA, origen: SEMANA, horasOrigen: MAPA, horasDestino: sube(0.93), sinSubir: true, bloqueNuevo: { baseS: origenS + 3600, impactoS: origenS + 7200 } })!;
+      expect(v.resumen.objetivoS).toBe(origenS + 5400);
+      expect(v.propuestas.length).toBeGreaterThan(0);
+      expect(v.resumen.propuestaS).toBeGreaterThan(v.resumen.progresadaS);
+      expect(v.resumen.propuestaS).toBeLessThanOrEqual(v.resumen.objetivoS * 1.03);
+    });
+
+    it("el techo de lo que sube se mide contra su sesión del IMPACTO (`referencias`), no contra la N recortada", () => {
+      // La N (descarga) dejó el largo de bici en 120’; en el impacto era 170’.
+      const recortada = SEMANA.map((x) => (x.id === "s-bic" ? { ...x, duracionS: 120 * 60, titulo: "Ciclismo\n120'Z1" } : x));
+      const args = { copias: recortada, origen: recortada, horasOrigen: MAPA, horasDestino: sube(0.93), sinSubir: true, bloqueNuevo: { baseS: origenS + 3600, impactoS: origenS + 7200 } };
+      const sinRef = volumenDeLaSemana(args)!;
+      const conRef = volumenDeLaSemana({ ...args, referencias: new Map([["s-bic", s("s-bic", 6, "ciclismo", 170, "Ciclismo\n170'Z1")]]) })!;
+      const delta = (v: typeof sinRef) => v.propuestas.flatMap((p) => (p.tipo === "rodaje" && p.id === "s-bic" ? [p.deltaS] : []))[0] ?? 0;
+      expect(delta(conRef)).toBeGreaterThan(delta(sinRef));
+    });
+  });
+
   it("un corto que ya subió por su serie no lo vuelve a subir el volumen (una palanca por sesión; su techo es sobre el ORIGEN)", () => {
     // El lunes ya va a 45’ (su racha desde 40’).
     const copias = SEMANA.map((x) => (x.id === "l-car" ? { ...x, duracionS: 45 * 60, titulo: "Carrera\n45'Z1" } : x));
