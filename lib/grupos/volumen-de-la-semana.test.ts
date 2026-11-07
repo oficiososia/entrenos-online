@@ -45,12 +45,19 @@ describe("volumenDeLaSemana", () => {
     expect(v.propuestas.some((p) => p.tipo === "nueva")).toBe(false);
   });
 
-  it("sin su frecuencia, la sesión nueva va a la disciplina que más horas pierde frente al mapa", () => {
+  it("sin su frecuencia, ninguna sesión nueva: suben el LARGO y los rodajes (4-nov-2026, el juez ciego de la ronda 3)", () => {
     const v = volumenDeLaSemana({ copias: SEMANA, origen: SEMANA, horasOrigen: MAPA, horasDestino: sube(1.13) })!;
-    expect(v.propuestas.find((p) => p.tipo === "nueva")).toMatchObject({ disciplina: "carrera", dia: 2 });
+    expect(v.propuestas.some((p) => p.tipo === "nueva")).toBe(false);
+    // Primero el nado (le faltan horas de nado: una repetición), y el largo de cada disciplina antes que sus cortos:
+    // la carrera de 65’ +5’ (su techo de larga, +10 %) y la bici de 170’ +15’.
+    expect(v.propuestas.slice(0, 3).map((p) => (p.tipo === "rodaje" || p.tipo === "serie" ? [p.tipo, p.id] : p.tipo))).toEqual([
+      ["serie", "l-nad"],
+      ["rodaje", "d-car"],
+      ["rodaje", "s-bic"],
+    ]);
   });
 
-  it("si no llega: primero UNA sesión hermana de la disciplina que le falta según SU reparto, el día sin ella ni largo", () => {
+  it("si aun así no llega: UNA sesión hermana de la disciplina que tiene menos de las que él suele poner, el día sin ella ni largo", () => {
     const v = volumenDeLaSemana({
       copias: SEMANA,
       origen: SEMANA,
@@ -63,17 +70,20 @@ describe("volumenDeLaSemana", () => {
     // Nado: la hermana de duración mediana (45’), el martes (sin nado ni largo, con una sola sesión).
     expect(nueva).toMatchObject({ tipo: "nueva", disciplina: "natacion", dia: 2, duracionS: 45 * 60 });
     expect(["l-nad", "x-nad"]).toContain((nueva as { hermana: string }).hermana);
-    // Y después los rodajes cortos, sin pasarse (su techo medido no deja cerrarlo del todo).
-    expect(v.resumen.propuestaS).toBeLessThanOrEqual(v.resumen.objetivoS);
+    // Antes, el largo y los rodajes, sin pasarse (su techo medido no deja cerrarlo del todo); la nueva, la última.
+    expect(v.propuestas.at(-1)!.tipo).toBe("nueva");
+    expect(v.propuestas.filter((p) => p.tipo === "rodaje").map((p) => (p.tipo === "rodaje" ? p.id : ""))).toEqual(["d-car", "s-bic", "l-car", "v-car", "m-bic"]);
+    // La nueva puede pasar el objetivo hasta su tolerancia (±3 %: «en el objetivo»), no más.
+    expect(v.resumen.propuestaS).toBeLessThanOrEqual(v.resumen.objetivoS * 1.03);
     expect(v.resumen.propuestaS).toBeGreaterThan(v.resumen.progresadaS + 45 * 60);
   });
 
-  it("por debajo del objetivo, AUNQUE sea dentro de la tolerancia, suben los rodajes cortos sin pasarse (29-oct-2026)", () => {
+  it("por debajo del objetivo, AUNQUE sea dentro de la tolerancia, suben el largo y los rodajes sin pasarse (29-oct-2026)", () => {
     const v = volumenDeLaSemana({ copias: SEMANA, origen: SEMANA, horasOrigen: MAPA, horasDestino: sube(1.02) })!;
-    // Faltan ~15’: la bici (grano 15’) no cabe sin pasarse; las dos carreras de 40’, +5’ cada una (repartido).
-    expect(v.propuestas.map((p) => (p.tipo === "rodaje" ? [p.id, p.deltaS] : p.tipo))).toEqual([
-      ["l-car", 300],
-      ["v-car", 300],
+    // Faltan ~15’: una repetición de nado (le faltan horas de nado), y el largo de carrera (65’) +5’; la bici (grano 15’) no cabe.
+    expect(v.propuestas.map((p) => (p.tipo === "rodaje" || p.tipo === "serie" ? [p.tipo, p.id] : p.tipo))).toEqual([
+      ["serie", "l-nad"],
+      ["rodaje", "d-car"],
     ]);
     expect(v.resumen.propuestaS).toBeLessThanOrEqual(v.resumen.objetivoS);
     expect(v.resumen.propuestaS).toBeGreaterThan(v.resumen.progresadaS);
@@ -84,19 +94,33 @@ describe("volumenDeLaSemana", () => {
     expect(v.propuestas).toEqual([]);
   });
 
-  it("y lo que falte, subiendo los rodajes CORTOS en su grano (el largo no), repartidos y dentro de su techo medido", () => {
+  it("el largo y los cortos en su grano, repartidos y dentro de su techo medido (el largo, también de su banda)", () => {
     const v = volumenDeLaSemana({ copias: SEMANA, origen: SEMANA, horasOrigen: MAPA, horasDestino: sube(1.25) })!;
     // Carrera corta: +20 % de 40’ = 48’ → +5’ (50’ se pasa). Bici corta: +25 % de 90’ = 112,5’ → +15’.
+    // Carrera larga: +10 % de 65’ = 71,5’ → +5’. Bici larga: +17 % (su banda) de 170’ = 198,9’ → +15’ (200’ se pasa).
     expect(v.propuestas.flatMap((p) => (p.tipo === "rodaje" ? [[p.id, p.deltaS, p.titulo]] : [])).sort()).toEqual([
+      ["d-car", 300, "Carrera\n70'Z1"],
       ["l-car", 300, "Carrera\n45'Z1"],
       ["m-bic", 900, "Ciclismo\n105'Z1"],
+      ["s-bic", 900, "Ciclismo\n185'Z1"],
       ["v-car", 300, "Carrera\n45'Z1"],
     ]);
-    expect(v.propuestas.some((p) => p.tipo === "rodaje" && (p.id === "d-car" || p.id === "s-bic"))).toBe(false);
   });
 
-  it("el techo es sobre la sesión de ORIGEN: un corto que ya subió por su serie no pasa de su techo", () => {
-    // El lunes ya va a 45’ (su racha desde 40’): con +20 %, 48’ como mucho; +5’ más se pasaría.
+  it("una palanca por sesión: lo que ya subió (su serie, la regla) no lo vuelve a subir el volumen (4-nov-2026)", () => {
+    const copias = SEMANA.map((x) => (x.id === "s-bic" ? { ...x, duracionS: 180 * 60, titulo: "Ciclismo\n180'Z1" } : x));
+    const v = volumenDeLaSemana({ copias, origen: SEMANA, horasOrigen: MAPA, horasDestino: sube(1.25) })!;
+    expect(v.propuestas.some((p) => p.tipo === "rodaje" && p.id === "s-bic")).toBe(false);
+    expect(v.propuestas.some((p) => p.tipo === "rodaje" && p.id === "d-car")).toBe(true);
+  });
+
+  it("la primera semana de un bloque nuevo no se sube (doctrina #10, 4-nov-2026)", () => {
+    const v = volumenDeLaSemana({ copias: SEMANA, origen: SEMANA, horasOrigen: MAPA, horasDestino: sube(1.13), sinSubir: true })!;
+    expect(v.propuestas).toEqual([]);
+  });
+
+  it("un corto que ya subió por su serie no lo vuelve a subir el volumen (una palanca por sesión; su techo es sobre el ORIGEN)", () => {
+    // El lunes ya va a 45’ (su racha desde 40’).
     const copias = SEMANA.map((x) => (x.id === "l-car" ? { ...x, duracionS: 45 * 60, titulo: "Carrera\n45'Z1" } : x));
     const v = volumenDeLaSemana({ copias, origen: SEMANA, horasOrigen: MAPA, horasDestino: sube(1.25) })!;
     expect(v.propuestas.some((p) => p.tipo === "rodaje" && p.id === "l-car")).toBe(false);
@@ -195,5 +219,24 @@ describe("volumenDeLaSemana — ni relleno ni recortes en una carga (2-nov-2026,
     const copias = SEMANA.map((x) => (x.id === "s-bic" ? { ...x, duracionS: 240 * 60, titulo: "Ciclismo\n240'Z1" } : x));
     const v = volumenDeLaSemana({ copias, origen: SEMANA, horasOrigen: MAPA, horasDestino: sube(1.02) })!;
     expect(v.propuestas).toEqual([]);
+  });
+});
+
+describe("volumenDeLaSemana — el nado también tiene palanca (ronda 3b, 4-nov-2026)", () => {
+  it("si faltan horas de nado: una repetición de la serie principal del nado más largo que quepa en su techo (+17 %)", () => {
+    const semana = [s("l-nad", 1, "natacion", 45, "Natación\n6x100 Z1"), s("v-nad", 5, "natacion", 47, "Natación\n4x150 Z1"), s("d-car", 7, "carrera", 65, "Carrera\n65'Z1")];
+    const v = volumenDeLaSemana({ copias: semana, origen: semana, horasOrigen: { natacion: 1.53, carrera: 1.08 }, horasDestino: { natacion: 1.8, carrera: 1.08 } })!;
+    // El de 47’ (4x150 → 5x150 es +25 %) no cabe; el de 45’ (6x100 → 7x100, +16,7 %) sí.
+    expect(v.propuestas[0]).toMatchObject({ tipo: "serie", id: "l-nad", titulo: "Natación\n7x100 Z1" });
+    expect(v.resumen.propuestaS).toBeLessThanOrEqual(v.resumen.objetivoS);
+  });
+
+  it("el ritmo de nado de la semana solo cuenta los nados que se creen (un 3 s/m de TP mal puesto, fuera)", () => {
+    expect(ritmoDelNado([{ disciplina: "natacion", duracionPedidaS: 2700, distanciaPedidaM: 3000 }, { disciplina: "natacion", duracionPedidaS: 9000, distanciaPedidaM: 3000 }])).toBe(0.9);
+  });
+
+  it("un TEST no se duplica ni se quita: la única definición, la de `esSesionDeTest` («PRUEBA 3»)", () => {
+    const semana = [s("pru", 3, "carrera", 50, "Carrera · PRUEBA 3\n4KM Z4"), s("rod", 5, "carrera", 40, "Carrera\n40'Z1")];
+    expect(hermanaDe(semana, "carrera")!.id).toBe("rod");
   });
 });

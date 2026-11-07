@@ -34,7 +34,10 @@
  *     tamaño) → se repite ese paso. Medido: lo repite el 54 %; tras un salto
  *     suelto solo el 36 %, y por eso un salto suelto NO decide.
  * Lo demás (un salto suelto, una forma nueva, sin semana anterior) lo deciden
- * las reglas de `progresar-texto.ts`.
+ * las reglas de `progresar-texto.ts`. Y un paso de su racha que sube las
+ * VUELTAS de un bloque entero más de lo que deja su techo por su propia razón
+ * (`subeLasVueltasDeMas`, 4-nov-2026) tampoco: deciden las reglas, que suben
+ * una repetición dentro.
  * El paso de la racha se acota con SU techo medido (`TECHO_MEDIDO`, sobre lo que
  * mide el lector de la sesión entera): si su paso lo pasa, el mismo paso más
  * pequeño en su grano (el múltiplo que él usa en esa serie: 15’, 5’, 100 m…),
@@ -50,7 +53,9 @@
 import { tiempoDeLaEstructura } from "@/lib/library/tiempo-de-la-sesion";
 import { parseWorkoutDescription, type DisciplineCode } from "@/lib/workouts/parser";
 import { summarizeWorkload } from "@/lib/workouts/progression";
-import { escanearNumeros, escribirTiempo, normalizarTexto } from "@/lib/workouts/sesion-leida";
+import { escanearNumeros, escribirTiempo, leerSesion, normalizarTexto } from "@/lib/workouts/sesion-leida";
+import type { Step } from "@/lib/workouts/structure";
+import { PASO_DE_VOLUMEN } from "./siguiente-peldano";
 
 /* -------------------------------------------------------------------------- */
 /* Parámetros                                                                  */
@@ -74,6 +79,8 @@ export interface ParametrosDeTendencia {
   techo: Readonly<Record<DisciplineCode, TechoDeLaSesion>>;
   /** Más allá de esta razón media entre sus números, dos textos del mismo molde NO son la misma sesión. */
   maxRatioDeEmparejar: number;
+  /** A CERO pasos de su base (la primera semana de un bloque nuevo, o de ENTRADA): lo que puede crecer, «igual». */
+  holguraSinPasos: number;
 }
 
 /**
@@ -98,17 +105,30 @@ export const TECHO_MEDIDO: Readonly<Record<DisciplineCode, TechoDeLaSesion>> = O
   natacion: Object.freeze({ corte: null, corta: 0.17, larga: 0.17 }),
 });
 
-/** ⚠️ PARÁMETROS DE DOCTRINA — propuesta del 25-oct-2026 (medida; ver la cabecera). */
+/**
+ * ⚠️ PARÁMETROS DE DOCTRINA — propuesta del 25-oct-2026 (medida; ver la cabecera).
+ * `holguraSinPasos` (4-nov-2026, doctrina #10 «bloque nuevo: se arranca desde
+ * la base, no se sigue subiendo»): a cero pasos de su base una sesión no crece;
+ * cabe lo que su clasificación de pasos llama «igual» (±5 %,
+ * `PASO_DE_VOLUMEN.igual`, siguiente-peldano.ts), para que otra forma pueda
+ * cambiarla sin subirla.
+ */
 export const PARAMETROS_DE_TENDENCIA: Readonly<ParametrosDeTendencia> = Object.freeze({
   rachaParaSubir: 2,
   maxAntecesores: 3,
   techo: TECHO_MEDIDO,
   maxRatioDeEmparejar: 1.4,
+  holguraSinPasos: PASO_DE_VOLUMEN.igual,
 });
 
-/** El techo de una sesión que mide `medida` (s o m, la de `medidaDelTexto`). */
-export function techoDe(disciplina: DisciplineCode, medida: number, techo: ParametrosDeTendencia["techo"] = TECHO_MEDIDO): number {
+/**
+ * El techo de una sesión que mide `medida` (s o m, la de `medidaDelTexto`).
+ * Sin medida (`null`: el lector no la mide entera y no se sabe su duración),
+ * el más estricto de su deporte: no se sabe si es corta o larga.
+ */
+export function techoDe(disciplina: DisciplineCode, medida: number | null, techo: ParametrosDeTendencia["techo"] = TECHO_MEDIDO): number {
   const t = techo[disciplina];
+  if (medida == null) return Math.min(t.corta, t.larga);
   return t.corte != null && medida >= t.corte ? t.larga : t.corta;
 }
 
@@ -335,15 +355,71 @@ export function medidaDelTexto(texto: string, disciplina: DisciplineCode): numbe
   return s != null && s > 0 ? s : null;
 }
 
+/** Lo que escribe una sesión, por PARTES: los segundos y los metros de TRABAJO, y los segundos de descanso. */
+export interface MedidaPorPartes {
+  /** Segundos de trabajo (sus piezas en tiempo, también las suaves). */
+  s: number;
+  /** Metros de trabajo. */
+  m: number;
+  /** Segundos de descanso (`r=`, `R=`, `/30"`): cuentan para lo que dura, no para lo que carga. */
+  descanso: number;
+}
+
+/**
+ * Lo que escribe una sesión que el lector lee, por partes (`MedidaPorPartes`),
+ * aunque no la pueda medir ENTERA (`medidaDelTexto` null): una carrera en
+ * metros sin ritmo (`2x(8x200Z6 r=30"Z1)R=5'Z1`), o que mezcla metros y
+ * minutos (`20'Z1 … 2x 1000/1' Z6 800/1' Z6 …`). null si no se lee. PURA.
+ */
+export function medidaPorPartes(texto: string, disciplina: DisciplineCode): MedidaPorPartes | null {
+  const p = parseWorkoutDescription(texto, disciplina);
+  if (!p.structure || p.status === "unparsed") return null;
+  const out: MedidaPorPartes = { s: 0, m: 0, descanso: 0 };
+  const recorrer = (pasos: readonly Step[], k: number) => {
+    for (const x of pasos) {
+      if (x.type === "repeat") recorrer(x.children ?? [], k * Math.max(1, x.reps ?? 1));
+      else if (x.type === "rest") out.descanso += (x.duration_s ?? 0) * k;
+      else if (x.duration_s !== undefined) out.s += x.duration_s * k;
+      else if (x.distance_m !== undefined) out.m += x.distance_m * k;
+    }
+  };
+  recorrer(p.structure.steps ?? [], 1);
+  return out.s > 0 || out.m > 0 ? out : null;
+}
+
+/**
+ * Cuánto crece, COMO MUCHO, la CARGA de una sesión que el lector no mide
+ * entera: la mayor de las razones de su trabajo (segundos con segundos, metros
+ * con metros). Sea cual sea el ritmo, (s'+m'·r)/(s+m·r) nunca pasa de la
+ * mayor de s'/s y m'/m: es la cota del paso por SU PROPIA razón (`2x(…)` →
+ * `3x(…)` es ×1,5). El DESCANSO no carga y no cuenta (4-nov-2026: `8x400Z5`
+ * → `8x400Z5 r=1'` era «crecer sin cota»). Un trabajo que no estaba y aparece
+ * sí es crecer sin cota (Infinity). PURA.
+ */
+export function razonPorPartes(antes: Pick<MedidaPorPartes, "s" | "m">, despues: Pick<MedidaPorPartes, "s" | "m">): number {
+  let r = 0;
+  for (const k of ["s", "m"] as const) {
+    if (antes[k] > 0) r = Math.max(r, despues[k] / antes[k]);
+    else if (despues[k] > 0) return Number.POSITIVE_INFINITY;
+  }
+  return r;
+}
+
 /**
  * ¿`despues` cabe en su techo medido frente a `antes`? EL TECHO ES DE LA SESIÓN
  * FINAL (2-nov-2026): se mide lo que sale de componer todo (su serie, la
  * palanca, otra forma, el volumen de la semana) contra la sesión de ORIGEN,
  * con lo que mide el lector (`medidaDelTexto`), compuesto en `pasos` semanas de
  * carga (×(1 + techo)^pasos). Antes cada etapa miraba su trozo y se apilaban:
- * en el banco del 2-nov, 15 sesiones del motor pasaban su techo. Si el lector
- * no mide `antes` no hay contra qué medir (cabe); si mide `antes` y no
- * `despues`, no se puede asegurar (no cabe). PURA.
+ * en el banco del 2-nov, 15 sesiones del motor pasaban su techo.
+ * A CERO pasos (la primera semana de un bloque nuevo, 4-nov-2026) no crece:
+ * cabe lo «igual» (`holguraSinPasos`).
+ * Si el lector no la mide ENTERA (4-nov-2026; hasta entonces «cabía» siempre, y
+ * `2x(8x200Z6 r=30"Z1)R=5’Z1` pasaba a 3x, +50 %): el paso se acota por SU
+ * PROPIA razón (`razonPorPartes`) contra el techo de su deporte, el de su
+ * tamaño si se sabe su `duracionS` y, si no, el más estricto. Si `antes` no se
+ * lee no hay contra qué medir (cabe); si se lee `antes` y no `despues`, no se
+ * puede asegurar (no cabe). PURA.
  */
 export function caeEnSuTecho(
   antes: string,
@@ -351,13 +427,43 @@ export function caeEnSuTecho(
   disciplina: DisciplineCode,
   pasos = 1,
   techos: ParametrosDeTendencia["techo"] = TECHO_MEDIDO,
+  duracionS: number | null = null,
+  holguraSinPasos: number = PARAMETROS_DE_TENDENCIA.holguraSinPasos,
 ): boolean {
+  const k = Math.max(0, Math.floor(Number.isFinite(pasos) ? pasos : 0));
+  const tope = (techo: number) => (k === 0 ? 1 + holguraSinPasos : (1 + techo) ** k);
   const a = medidaDelTexto(antes, disciplina);
-  if (a == null) return true;
-  const b = medidaDelTexto(despues, disciplina);
-  if (b == null) return false;
-  const k = Math.max(1, Math.floor(pasos));
-  return b <= a * (1 + techoDe(disciplina, a, techos)) ** k + 1e-6;
+  const b = a != null ? medidaDelTexto(despues, disciplina) : null;
+  if (a != null && b != null) return b <= a * tope(techoDe(disciplina, a, techos)) + 1e-6;
+  // No la mide entera: por sus partes.
+  const pa = medidaPorPartes(antes, disciplina);
+  if (pa == null) return a == null;
+  const pb = medidaPorPartes(despues, disciplina);
+  if (pb == null) return false;
+  const tamano = disciplina === "natacion" ? (a ?? (pa.m > 0 ? pa.m : null)) : duracionS != null && duracionS > 0 ? duracionS : null;
+  return razonPorPartes(pa, pb) <= tope(techoDe(disciplina, tamano, techos)) + 1e-6;
+}
+
+/**
+ * ¿`despues` sube las VUELTAS de un bloque entero (`3x(…)` → `4x(…)`, el `Nx`
+ * que envuelve la serie, `SesionLeida.vueltas`) más de lo que deja el techo de
+ * su deporte, contando SU PROPIA razón (3→4 es +33 %)? (4-nov-2026, el juez
+ * ciego: la serie Z5/Z6/Z7 de 3 a 4 vueltas cabía en el techo de la sesión
+ * entera y era el mando más grande de la semana.) Entonces, una repetición
+ * dentro (`unaRepeticionDentro`, progresar-texto.ts). PURA.
+ */
+export function subeLasVueltasDeMas(
+  antes: string,
+  despues: string,
+  disciplina: DisciplineCode,
+  duracionS: number | null = null,
+  techos: ParametrosDeTendencia["techo"] = TECHO_MEDIDO,
+): boolean {
+  const a = leerSesion(antes.trim(), disciplina, { zonaDeCelda: null });
+  const b = leerSesion(despues.trim(), disciplina, { zonaDeCelda: null });
+  if (!a?.vueltas || !b?.vueltas || !(b.vueltas.valor > a.vueltas.valor)) return false;
+  const tamano = disciplina === "natacion" ? medidaDelTexto(antes, disciplina) : duracionS ?? medidaDelTexto(antes, disciplina);
+  return b.vueltas.valor / a.vueltas.valor - 1 > techoDe(disciplina, tamano, techos) + 1e-9;
 }
 
 /**
@@ -372,6 +478,7 @@ function darUnPaso(
   paso: readonly number[],
   granos: readonly { grueso: number; fino: number }[],
   techos: ParametrosDeTendencia["techo"],
+  duracionS: number | null,
 ): { texto: string; antes: number; despues: number } | null {
   const molde = moldeDe(texto);
   const antes = medidaDelTexto(texto, disciplina);
@@ -398,6 +505,8 @@ function darUnPaso(
       if (despues == null) continue;
       if (despues > antes * (1 + techo) + 1e-6) continue;
       if (despues < antes) continue; // una racha que acorta la sesión es de descarga, no de carga
+      // Las vueltas de un bloque entero, solo si su propia razón cabe (si no, deciden las reglas: una repetición dentro).
+      if (subeLasVueltasDeMas(texto, nuevo, disciplina, duracionS, techos)) continue;
       return { texto: nuevo, antes, despues };
     }
   }
@@ -449,7 +558,7 @@ export function progresarPorTendencia(args: {
   let actual = texto;
   let factor = 1;
   for (let k = 0; k < pasos; k++) {
-    const r = darUnPaso(actual, args.disciplina, siguiente, granos, p.techo);
+    const r = darUnPaso(actual, args.disciplina, siguiente, granos, p.techo, duracionS);
     if (!r) break;
     actual = r.texto;
     factor *= r.despues / r.antes;

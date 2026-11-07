@@ -599,7 +599,8 @@ export async function revisarDuplicadoConIA(
     huecosDelOrigen: delOrigen,
     // Lo que conteste sobre una sesión fijada no es una corrección: ni entra ni cuenta como descarte.
     propuestas: respuesta.sesiones.filter((s) => !quedan.some((h) => h.dia === s.dia && h.disciplina === s.disciplina)),
-    pasos: 1,
+    // Los pasos desde su base, los mismos con los que el código midió sus copias (0 en un bloque nuevo).
+    pasos: destino.pasosDesdeLaBase ?? 1,
     textoDe,
   });
   if (c.ediciones.length === 0) return sinCambios("sin_cambios", mensajeDeLaRevision(c), c);

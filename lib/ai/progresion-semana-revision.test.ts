@@ -179,3 +179,18 @@ describe("las sesiones del plan como las ve el prompt", () => {
     expect(sinLasDeIA(undefined)).toEqual([]);
   });
 });
+
+describe("correccionesDeLaIA — la MISMA red que la del código (ronda 3b, 4-nov-2026)", () => {
+  const PISTA = hueco("pis", 1, "carrera", "Carrera\n2x(8x200Z6 r=30\"Z1)R=5'Z1", { duracionPedidaS: 3000 });
+  const propuesta: SesionDelBanco = { dia: 1, disciplina: "carrera", texto: "2x(9x200Z6 r=30\"Z1)R=5'Z1", duracion_s: 3300, distancia_m: null, cambio: "+1 rep" };
+  const conPasos = (pasos: number) => correccionesDeLaIA({ semana: SEMANA, copias: [copia(PISTA)], huecosDelOrigen: [PISTA], propuestas: [propuesta], pasos });
+
+  it("con la duración del hueco: la repetición de más que el código daría (×1,125 en una carrera corta) entra", () => {
+    expect(conPasos(1).ediciones).toHaveLength(1);
+  });
+
+  it("y con los pasos desde la base: en la primera semana de un bloque nuevo (0) no entra", () => {
+    expect(conPasos(0).ediciones).toHaveLength(0);
+    expect(conPasos(0).descartadas).toEqual([expect.objectContaining({ origen: "pis", motivo: "doctrina" })]);
+  });
+});

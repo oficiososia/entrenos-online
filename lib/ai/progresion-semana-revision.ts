@@ -192,7 +192,7 @@ export function correccionesDeLaIA(args: {
   huecosDelOrigen: readonly HuecoDelGrupo[];
   /** La semana que propone el modelo (ya validada). */
   propuestas: readonly SesionDelBanco[];
-  /** Semanas de carga desde el origen (1 = la N+1). */
+  /** Semanas de carga desde su BASE (`DestinoDelDuplicado.pasosDesdeLaBase`: 1 = la N+1 del mismo bloque, 0 = un bloque nuevo). */
   pasos?: number;
   textoDe?: TextoDelEntreno;
 }): CorreccionesDeLaIA {
@@ -248,7 +248,9 @@ export function correccionesDeLaIA(args: {
       tirar(p, n.origenId, violacion);
       continue;
     }
-    if (!respetaLaDoctrina(deN.texto, p.texto, p.disciplina, pasos)) {
+    // La MISMA red que la del código (`planDeDuplicarHuecos`): con la duración del hueco de origen (el techo
+    // de su tamaño aunque el lector no la mida entera) y los pasos desde su base.
+    if (!respetaLaDoctrina(deN.texto, p.texto, p.disciplina, pasos, undefined, h.duracionPedidaS ?? null)) {
       tirar(p, n.origenId, "doctrina");
       continue;
     }

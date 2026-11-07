@@ -74,12 +74,26 @@
  *   que sea otra sesión de la semana o la que ya eligió otro hueco. Y nunca
  *   sobre una sesión cuya SERIE decide (MESETA o RACHA: doctrina #7 «su serie
  *   manda» antes que #12 «varía», 3-nov-2026): rota lo que su serie no lee.
+ *   Y (4-nov-2026, el juez ciego de la ronda 3) la forma nueva SOSTIENE su
+ *   sesión de origen (`formaSostieneElOrigen`: no mide menos ni baja su
+ *   volumen de calidad), no copia un bloque de otra sesión de la semana
+ *   (`copiaUnBloque`: el calentamiento del lunes), y su duración es la de lo
+ *   que escribe: en natación, sus metros al ritmo del grupo (`ritmoDelNado`);
+ *   en bici y carrera, la de origen con lo que cambia lo que mide el lector.
+ *   La que traía de su temporada («90’ para 4.600 m») no vale.
  * · LA DOCTRINA, SOBRE LA SESIÓN FINAL (2-nov-2026): lo que sale de componer
  *   su serie, la regla, otra forma y el volumen se mide contra la sesión de
  *   ORIGEN (`respetaLaDoctrina`, progresar-texto.ts): cabe en su techo medido
  *   y una suave no cambia de zonas (la calidad no pierde sus zonas de
  *   calidad). Cada etapa la mira al elegir; y una red, antes del volumen,
- *   devuelve al origen la copia que se la salte.
+ *   devuelve al origen la copia que se la salte. Los pasos son los de su
+ *   base (`pasosRelativosDesdeLaBase`): la primera semana de un BLOQUE NUEVO
+ *   está a cero pasos y no crece (4-nov-2026, doctrina #10: ni otra forma ni
+ *   el volumen la suben sobre la última carga).
+ * · UN TEXTO QUE NO CAMBIA DE VALOR NO CAMBIA DE ESCRITURA (4-nov-2026): si
+ *   un texto enlaza con un peldaño suyo y su escalera lo deja en el mismo
+ *   peldaño, se copia su texto, no la notación de la biblioteca («4KM Z4» no
+ *   pasa a «4000Z4»).
  *
  * Lo prueba `duplicar-huecos.test.ts` (y la escritura, contra un Postgres en
  * memoria, `duplicar-huecos-escritura.test.ts`).
@@ -103,6 +117,7 @@ import { partirLibre } from "@/lib/periodization/disciplina-del-libre";
 import {
   enlazarTextoASuPeldano,
   esCalidad,
+  esSesionDeTest,
   esRodaje,
   PARAMETROS_DEL_TEXTO,
   progresarTexto,
@@ -112,12 +127,30 @@ import {
   type ParametrosDelTexto,
   type PeldanoConTexto,
 } from "@/lib/periodization/progresar-texto";
-import { progresarPorTendencia, serieDeLaSesion, type MotivoDeTendencia, type SesionDeTexto } from "@/lib/periodization/progresar-por-tendencia";
+import {
+  medidaDelTexto,
+  PARAMETROS_DE_TENDENCIA,
+  progresarPorTendencia,
+  techoDe,
+  serieDeLaSesion,
+  type MotivoDeTendencia,
+  type SesionDeTexto,
+} from "@/lib/periodization/progresar-por-tendencia";
 import { esDelEntrenador } from "@/lib/library/version-lineage";
 import type { DisciplineCode } from "@/lib/workouts/parser";
 import type { AjustesPorNivel } from "./ajustes-por-nivel";
-import { formaRepetida, formasNuevas, moldeDelTexto, PARAMETROS_DE_FORMA, type FormaDelRepertorio } from "./forma-nueva";
 import {
+  copiaUnBloque,
+  formaRepetida,
+  formaSostieneElOrigen,
+  formasNuevas,
+  metrosCreibles,
+  moldeDelTexto,
+  PARAMETROS_DE_FORMA,
+  type FormaDelRepertorio,
+} from "./forma-nueva";
+import {
+  ritmoDelNado,
   sesionDelVolumen,
   volumenDeLaSemana,
   type FrecuenciaHabitual,
@@ -430,6 +463,11 @@ export interface DestinoDelDuplicado {
   conservadosDeLaVista?: Array<HuecoSustituidoDeLaVista & Pick<HuecoDelGrupo, "duracionPedidaS" | "distanciaPedidaM">>;
   /** Con «Progresar» y el mapa: el objetivo de la semana y dónde queda (s). `escritaS` = lo que se escribe. */
   volumen?: (VolumenDeLaSemana & { escritaS: number }) | null;
+  /**
+   * Semanas de carga desde su BASE (`pasosRelativosDesdeLaBase`; 0 = la primera de un bloque nuevo): con
+   * ellas se mide la doctrina de sus copias, y con ellas la mide «Revisar con IA». No entra en la huella.
+   */
+  pasosDesdeLaBase?: number;
 }
 
 /** Un hueco del destino que se sustituye, tal como lo compara la vista previa. */
@@ -526,6 +564,10 @@ export function planDeDuplicarHuecos(args: {
     .filter((h) => !h.borrado)
     .sort((a, b) => a.dia - b.dia || a.orden - b.orden || a.id.localeCompare(b.id));
   const cambiosDe = (id: string) => args.cambios?.get(id) ?? 0;
+  // Los pasos de cada destino desde su BASE (un bloque nuevo reinicia a cero), con las semanas seguidas que se ven.
+  const planDeLosPasos = planParaContarPasos([args.origen, ...args.destinos]);
+  // El ritmo de nado de la semana de origen: la duración de un nado de otra forma, a sus metros.
+  const ritmoDeNado = ritmoDelNado(origen);
 
   const destinos: DestinoDelDuplicado[] = args.destinos.map((semana, i) => {
     const yaHay = (args.existentes.get(semana.id) ?? [])
@@ -536,10 +578,12 @@ export function planDeDuplicarHuecos(args: {
     const conservados = desdeHoy.filter((h) => cambiosDe(h.id) > 0);
     const quitables = desdeHoy.filter((h) => cambiosDe(h.id) === 0);
     const domingo = shiftIso(semana.weekStart, 6);
+    const pasosDesdeLaBase = pasosRelativosDesdeLaBase(planDeLosPasos, args.origen.weekStart, semana.weekStart);
     const base = {
       microcycleId: semana.id,
       weekStart: semana.weekStart,
       descarga: semana.descarga === true,
+      pasosDesdeLaBase,
       quitables: quitables.length,
       cambiosIndividuales: conservados.reduce((n, h) => n + cambiosDe(h.id), 0),
     };
@@ -564,6 +608,7 @@ export function planDeDuplicarHuecos(args: {
     // Las formas de la semana de origen y las ya elegidas en esta: otra forma no clona ninguna.
     const moldesDeLaSemana = new Set(origen.filter((x) => esHuecoDeTexto(x) && x.titulo).map((x) => moldeDelTexto(x.titulo!)));
     const formasElegidas = new Set<string>();
+    const textosElegidos: string[] = [];
     for (const h of origen) {
       if (fechaDe(semana.weekStart, h.dia) < args.hoy) {
         saltadosPorPasados += 1;
@@ -588,6 +633,7 @@ export function planDeDuplicarHuecos(args: {
       let motivo: EstadoDelPeldano | null = null;
       let motivoDelTexto: MotivoDelTexto | MotivoDeTendencia | null = null;
       let porQue: PorQueDelTexto | null = null;
+      let quietoEnSuPeldano = false;
       const progresadosAntes = progresados;
       // ── EL ENCHUFE DE LA PROGRESIÓN ── (solo huecos con escalera, sin fijar)
       if (args.elegirPeldano && seEligePeldano(h)) {
@@ -609,7 +655,13 @@ export function planDeDuplicarHuecos(args: {
         // ── Y EL DE LOS TEXTOS ── (los de TrainingPeaks: enlazar o subir el texto)
         const c = args.progresarTexto(h, destino);
         porQue = c ? porQueDelCambio(c) : null;
-        if (c?.tipo === "enlazado") {
+        if (c?.tipo === "enlazado" && !c.cambia) {
+          // Su escalera lo deja en el mismo peldaño: se queda SU texto, no la notación de la biblioteca;
+          // ni rota a otra forma (su peldaño manda) ni dice que la regla lo cambió.
+          motivo = c.motivo;
+          porQue = null;
+          quietoEnSuPeldano = true;
+        } else if (c?.tipo === "enlazado") {
           familyId = c.familyId;
           peldano = c.peldano;
           workoutId = c.workoutId;
@@ -633,7 +685,9 @@ export function planDeDuplicarHuecos(args: {
       // (MESETA o RACHA, `progresarPorTendencia`), la sesión sigue su serie y no rota. Rota solo lo
       // que su serie no lee (un salto suelto, sin serie). Y una copia que no entra (`choca`) no
       // gasta una forma de la semana.
-      const decideSuSerie = motivoDelTexto === "meseta" || motivoDelTexto === "racha";
+      // Y un TEST no rota: vuelve a su sesión de antes (`progresionDeTextosDelGrupo`), o se queda.
+      const decideSuSerie =
+        motivoDelTexto === "meseta" || motivoDelTexto === "racha" || motivoDelTexto === "test" || motivoDelTexto === "test_sin_sesion" || quietoEnSuPeldano;
       let alternativas: AlternativaDeLaCopia[] | undefined;
       const serie =
         args.formas && esHuecoDeTexto(h) && destino.descarga !== true && !decideSuSerie && !choca ? args.formas.series.get(h.id) : undefined;
@@ -650,24 +704,37 @@ export function planDeDuplicarHuecos(args: {
         // la sesión entera pasaba su techo; y una técnica suave Z1-Z2 se quedaba en Z1).
         // Y que no sea OTRA sesión de la semana ni la que ya eligió otro hueco (el juez ciego, 2-nov:
         // su repertorio trae las sesiones de esta misma semana y el lunes clonaba el nado del jueves).
+        // Y que SOSTENGA su sesión de origen (ni menos medida ni menos calidad) y no copie un bloque de
+        // otra sesión de la semana (el juez ciego, 4-nov: «repite el calentamiento del lunes»).
+        const delOrigen = partirLibre(h.titulo!).cuerpo;
+        const otrasDeLaSemana = [
+          ...origen.filter((x) => x.id !== h.id && x.disciplina === h.disciplina && esHuecoDeTexto(x)).map((x) => partirLibre(x.titulo!).cuerpo),
+          ...textosElegidos,
+        ];
         const caben = nuevas
           .filter(
             (a) =>
               libre.volver(a.texto).length <= TITULO_MAXIMO &&
               !moldesDeLaSemana.has(a.molde) &&
               !formasElegidas.has(a.molde) &&
-              respetaLaDoctrinaDelHueco(h, a.texto, destino.pasos),
+              respetaLaDoctrinaDelHueco(h, a.texto, pasosDesdeLaBase) &&
+              (!disciplinaDeTexto(h) ||
+                formaSostieneElOrigen(delOrigen, a.texto, disciplinaDeTexto(h)!, {
+                  origenM: h.distanciaPedidaM ?? null,
+                  tope: disciplinaDeTexto(h) === "natacion" ? topeDeLaForma("natacion", pasosDesdeLaBase) : undefined,
+                })) &&
+              !copiaUnBloque(a.texto, otrasDeLaSemana),
           )
           .slice(0, PARAMETROS_DE_FORMA.maximas);
         if (caben.length > 0) {
           formasElegidas.add(caben[0]!.molde);
+          textosElegidos.push(caben[0]!.texto);
           alternativas = [
             ...caben.map((a) => ({
               clave: a.clave,
               origen: a.origen,
               titulo: libre.volver(a.texto),
-              duracionS: a.duracionS ?? duracionPedidaS,
-              distanciaM: a.distanciaM,
+              ...duracionDeLaForma(h, a, ritmoDeNado),
             })),
             { clave: "progresada", origen: "progresada" as const, titulo, duracionS: duracionPedidaS, distanciaM: distanciaPedidaM },
           ];
@@ -680,7 +747,15 @@ export function planDeDuplicarHuecos(args: {
       }
       // ── LA DOCTRINA, SOBRE LO COMPUESTO ── (su serie + la palanca + otra forma, contra el origen):
       // cada etapa ya la mira; esto es la red, por si una se la salta. Se queda como el origen.
-      if (esHuecoDeTexto(h) && titulo && titulo !== h.titulo && workoutId == null && !respetaLaDoctrinaDelHueco(h, partirLibre(titulo).cuerpo, destino.pasos)) {
+      // (Un TEST que vuelve a su sesión de antes no se mide contra el test: es otra sesión, la suya.)
+      if (
+        esHuecoDeTexto(h) &&
+        titulo &&
+        titulo !== h.titulo &&
+        workoutId == null &&
+        motivoDelTexto !== "test" &&
+        !respetaLaDoctrinaDelHueco(h, partirLibre(titulo).cuerpo, pasosDesdeLaBase)
+      ) {
         titulo = h.titulo;
         duracionPedidaS = h.duracionPedidaS ?? null;
         distanciaPedidaM = h.distanciaPedidaM ?? null;
@@ -737,12 +812,15 @@ export function planDeDuplicarHuecos(args: {
         diasLibres,
         frecuencia: args.volumen.frecuencia ?? null,
         descarga: destino.descarga === true,
+        sinSubir: pasosDesdeLaBase === 0,
         parametros: args.volumen.parametros,
       });
       if (v) {
         volumen = v.resumen;
+        // La nueva es la copia de su hermana ANTES del volumen (la que contó el volumen), no la que él sube.
+        const antesDelVolumen = new Map(entradas.map((e) => [e.copia.origenId, e.copia] as const));
         for (const pr of v.propuestas) {
-          if (pr.tipo === "rodaje") {
+          if (pr.tipo === "rodaje" || pr.tipo === "serie") {
             const e = entradas.find((x) => x.copia.origenId === pr.id);
             if (e) {
               e.copia = {
@@ -758,13 +836,17 @@ export function planDeDuplicarHuecos(args: {
             const e = entradas.find((x) => x.copia.origenId === pr.id);
             if (e) e.copia = { ...e.copia, fueraPorVolumen: true, porQue: "volumen" };
           } else {
-            // La sesión nueva: la copia (ya progresada) de su hermana, otro día.
-            const hermana = entradas.find((x) => x.copia.origenId === pr.hermana);
+            // La sesión nueva: la copia (ya progresada, sin el volumen) de su hermana, otro día.
+            const hermana = antesDelVolumen.get(pr.hermana);
             const h = origen.find((x) => x.id === pr.hermana);
             if (hermana && h) {
-              // La nueva entra aunque su hermana choque (va en otro día).
-              const deLaHermana: HuecoNuevoDeCopia = { ...hermana.copia };
+              // La nueva entra aunque su hermana choque (va en otro día). Si choca, el volumen no la tenía entre
+              // sus copias y contó la de ORIGEN: entra la de origen (lo contado == lo escrito).
+              const deLaHermana: HuecoNuevoDeCopia = hermana.fueraPor
+                ? { ...hermana, titulo: h.titulo, duracionPedidaS: h.duracionPedidaS ?? null, distanciaPedidaM: h.distanciaPedidaM ?? null, motivoDelTexto: null, alternativas: undefined }
+                : { ...hermana };
               delete deLaHermana.fueraPor;
+              if (!deLaHermana.alternativas) delete deLaHermana.alternativas;
               entradas.push({
                 copia: {
                   ...deLaHermana,
@@ -1140,11 +1222,61 @@ function disciplinaDeTexto(h: Pick<HuecoDelGrupo, "disciplina">): DisciplineCode
   return DISCIPLINAS_DE_TEXTO.has(h.disciplina) ? (h.disciplina as DisciplineCode) : null;
 }
 
-/** ¿El cuerpo `despues` respeta la doctrina frente al texto de ORIGEN del hueco (`respetaLaDoctrina`)? */
-function respetaLaDoctrinaDelHueco(h: Pick<HuecoDelGrupo, "disciplina" | "titulo">, despues: string, pasos: number): boolean {
+/**
+ * ¿El cuerpo `despues` respeta la doctrina frente al texto de ORIGEN del hueco
+ * (`respetaLaDoctrina`, en `pasos` desde su base y con su duración: el techo de
+ * su tamaño aunque el lector no la mida entera)?
+ */
+function respetaLaDoctrinaDelHueco(
+  h: Pick<HuecoDelGrupo, "disciplina" | "titulo" | "duracionPedidaS">,
+  despues: string,
+  pasos: number,
+): boolean {
   const disciplina = disciplinaDeTexto(h);
   if (!disciplina || !h.titulo) return true;
-  return respetaLaDoctrina(partirLibre(h.titulo).cuerpo, despues, disciplina, pasos);
+  return respetaLaDoctrina(partirLibre(h.titulo).cuerpo, despues, disciplina, pasos, PARAMETROS_DEL_TEXTO, h.duracionPedidaS ?? null);
+}
+
+/**
+ * Lo que puede crecer otra forma sobre su origen a `pasos` de su base: su techo
+ * medido compuesto (como `caeEnSuTecho`) y, a cero pasos, lo «igual». Lo usa
+ * `formaSostieneElOrigen` con los metros CREÍBLES de un nado (el lector puede
+ * leerlo a medias y `caeEnSuTecho` no lo vería). PURA.
+ */
+function topeDeLaForma(disciplina: DisciplineCode, pasos: number): number {
+  const k = Math.max(0, Math.floor(pasos));
+  return k === 0 ? 1 + PARAMETROS_DE_TENDENCIA.holguraSinPasos : (1 + techoDe(disciplina, null)) ** k;
+}
+
+/**
+ * La duración y la distancia de una forma nueva en el hueco `h`: las de lo que
+ * ESCRIBE (4-nov-2026; hasta entonces, las que traía de su temporada, y salían
+ * «90’ para 4.600 m»). Natación: sus metros (los que mide el lector, o los
+ * suyos de TP) al ritmo de nado de la semana (`ritmoDelNado`). Bici y carrera:
+ * la del hueco de origen con lo que cambia lo que mide el lector, y la
+ * distancia en proporción; si el lector no mide alguna de las dos, las suyas.
+ * PURA.
+ */
+function duracionDeLaForma(
+  h: Pick<HuecoDelGrupo, "disciplina" | "titulo" | "duracionPedidaS" | "distanciaPedidaM">,
+  forma: Pick<FormaDelRepertorio, "texto" | "duracionS" | "distanciaM">,
+  ritmoDeNadoSPorM: number,
+): { duracionS: number | null; distanciaM: number | null } {
+  const disciplina = disciplinaDeTexto(h);
+  const suyas = { duracionS: forma.duracionS ?? h.duracionPedidaS ?? null, distanciaM: forma.distanciaM };
+  if (!disciplina || !h.titulo) return suyas;
+  if (disciplina === "natacion") {
+    // Los metros que escribe: los del lector, que la lee entera (si no, no habría entrado: `formaSostieneElOrigen`).
+    const metros = metrosCreibles(forma.texto, null);
+    return metros != null && metros > 0 ? { duracionS: Math.round(metros * ritmoDeNadoSPorM), distanciaM: metros } : suyas;
+  }
+  const antes = medidaDelTexto(partirLibre(h.titulo).cuerpo, disciplina);
+  const despues = medidaDelTexto(forma.texto, disciplina);
+  const dur = h.duracionPedidaS ?? null;
+  if (antes == null || despues == null || dur == null || !(dur > 0)) return suyas;
+  const duracionS = Math.round(dur + (despues - antes));
+  const distanciaM = h.distanciaPedidaM != null ? Math.round((h.distanciaPedidaM * duracionS) / dur / 10) * 10 : null;
+  return { duracionS, distanciaM };
 }
 
 /** Las semanas del plan del grupo en la forma de `pasosRelativosDesdeLaBase`. */
@@ -1236,7 +1368,12 @@ export function enlacesDeLosTextos(args: {
 }
 
 /**
- * La progresión de los huecos de TEXTO del grupo. Primero SU SERIE
+ * La progresión de los huecos de TEXTO del grupo. Antes que nada, un TEST
+ * (`esSesionDeTest`, 4-nov-2026, el juez ciego del caso 1: `800l`, `PMAX`,
+ * `4KM Z4` se repetían o progresaban): no se repite ni se progresa; vuelve a la
+ * sesión de entrenamiento del mismo día y deporte de la semana anterior a la de
+ * origen (`historial`), tal cual; si no la hay, se queda como estaba y lo dice
+ * (`test_sin_sesion`). Ni rota a otra forma. Después, SU SERIE
  * (`progresarPorTendencia`): el mismo texto en las semanas anteriores del plan
  * (`historial`, sin las de descarga; emparejado con `serieDeLaSesion` entre
  * TODOS los huecos de texto de cada semana) — meseta o racha deciden y las
@@ -1260,6 +1397,13 @@ export function progresionDeTextosDelGrupo(args: {
 }): ProgresarTextoDelHueco {
   const plan = planParaContarPasos(args.semanas);
   const series = seriesDeLosTextos(args);
+  // La semana de entrenamiento justo antes de la de origen (sin descargas): de ella sale lo que sustituye a un test.
+  const anterior = semanasAnteriores(args.semanas, args.origen, 1)[0];
+  const deLaAnterior = anterior ? (args.historial?.get(anterior.id) ?? []).filter((x) => !x.borrado) : [];
+  const sesionDeAntesDelTest = (h: HuecoDelGrupo): HuecoDelGrupo | null =>
+    [...deLaAnterior]
+      .sort((a, b) => a.orden - b.orden || a.id.localeCompare(b.id))
+      .find((x) => x.dia === h.dia && x.disciplina === h.disciplina && esHuecoDeTexto(x) && !esSesionDeTest(x.titulo)) ?? null;
   return (h, destino) => {
     if (!esHuecoDeTexto(h)) return null;
     const disciplina = disciplinaDeTexto(h);
@@ -1267,6 +1411,20 @@ export function progresionDeTextosDelGrupo(args: {
     const pasos = pasosRelativosDesdeLaBase(plan, args.origen.weekStart, destino.weekStart);
     const libre = partirLibre(h.titulo!);
     const impacto = esSemanaDeImpacto(destino.microcycleType);
+    // ── UN TEST no se repite ni se progresa: vuelve a su sesión de entrenamiento de antes ──
+    if (esSesionDeTest(h.titulo)) {
+      const antes = sesionDeAntesDelTest(h);
+      return antes
+        ? {
+            tipo: "texto",
+            titulo: antes.titulo!,
+            duracionPedidaS: antes.duracionPedidaS ?? null,
+            distanciaPedidaM: antes.distanciaPedidaM ?? null,
+            motivo: "test",
+            cambia: antes.titulo !== h.titulo,
+          }
+        : { tipo: "texto", titulo: h.titulo!, duracionPedidaS: h.duracionPedidaS ?? null, distanciaPedidaM: h.distanciaPedidaM ?? null, motivo: "test_sin_sesion", cambia: false };
+    }
     // ── SU SERIE, antes que las reglas ── (en IMPACTO, su meseta no frena la calidad)
     const serie = series.get(h.id);
     if (serie) {
@@ -1303,7 +1461,8 @@ export function progresionDeTextosDelGrupo(args: {
           workoutId: ref,
           nivelRef: enlace.nivelRef,
           motivo: typeof r === "number" ? "sube" : r.motivo,
-          cambia: true,
+          // En el mismo peldaño su texto no cambia de valor: no cambia de escritura.
+          cambia: ref !== enlace.workoutId,
         };
       }
     }

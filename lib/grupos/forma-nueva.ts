@@ -32,8 +32,10 @@
  * modal del hueco en carrera y bici).
  */
 
-import { moldeDe } from "@/lib/periodization/progresar-por-tendencia";
-import { esRodaje } from "@/lib/periodization/progresar-texto";
+import { medidaDelTexto, moldeDe } from "@/lib/periodization/progresar-por-tendencia";
+import { PASO_DE_VOLUMEN } from "@/lib/periodization/siguiente-peldano";
+import { esRodaje, ZONA_DE_CALIDAD_DESDE } from "@/lib/periodization/progresar-texto";
+import { normalizarTexto } from "@/lib/workouts/sesion-leida";
 import { partirLibre } from "@/lib/periodization/disciplina-del-libre";
 import { palancasDe } from "@/lib/library/pedido/natacion";
 import { parseWorkoutDescription, type DisciplineCode } from "@/lib/workouts/parser";
@@ -51,23 +53,43 @@ export interface ParametrosDeForma {
   maximas: number;
   /** Desde qué zona es trabajo (la zona principal de una serie). */
   zonaDeTrabajoDesde: number;
+  /** Cuántas series SEGUIDAS puede copiar de otra sesión de su semana (más es copiarle un bloque: el calentamiento). */
+  seriesCopiadasMaximas: number;
+  /** La pieza de su zona más alta: lo que puede cambiar de largo en otra forma (×min…×max): el ESTÍMULO. */
+  bandaDeLaPieza: { min: number; max: number };
+  /** Nado: cuánto puede discrepar lo que mide el lector de los metros de TP antes de no creerle (lectura parcial). */
+  desacuerdoConTp: number;
 }
 
 /**
  * ⚠️ PARÁMETROS DE DOCTRINA — propuesta inicial, A CALIBRAR POR EL ENTRENADOR.
  *   · 2 semanas: el encargo («2 o más semanas con la misma forma»).
  *   · −5 % / +15 %: «equivalente o algo mayor»; −5 % es el «igual» de su
- *     clasificación de pasos (`PASO_DE_VOLUMEN.igual`, siguiente-peldano.ts) y
+ *     clasificación de pasos (`PASO_DE_VOLUMEN.igual`, siguiente-peldano.ts:
+ *     de ahí sale, no es otro número) y
  *     +15 % la banda que mide «la misma función» en las prueba ciega.
  *   · 4 alternativas: las del modal de natación (`ALTERNATIVAS_MAXIMAS`).
- *   · trabajo desde Z3: por debajo es rodaje o recuperación.
+ *   · trabajo desde Z3 (`ZONA_DE_CALIDAD_DESDE`, progresar-texto.ts: la misma
+ *     «calidad» de toda la progresión): por debajo es rodaje o recuperación.
+ *   · 1 serie seguida copiada de otra sesión de la semana (un `200Z1` o un
+ *     `8x50 prog 1-4` se repiten solos); dos o más seguidas son un bloque
+ *     copiado (4-nov-2026, el juez ciego: «repite el calentamiento del lunes»).
+ *   · la pieza de su zona más alta, de ×0,5 a ×2 (4-nov-2026, PROPUESTA: el
+ *     juez ciego cazó `10x1'Z5` → `2x6'Z5`, el mismo tiempo en zona y otro
+ *     estímulo).
+ *   · nado: si el lector lo lee a medias y se aparta más de ±10 % de los
+ *     metros de TP, manda TP (`1600 LOCOMOTOR Z1-Z2` no lo lee y mide 1.000 de
+ *     2.600 m); si lo lee entero, manda el texto.
  */
 export const PARAMETROS_DE_FORMA: Readonly<ParametrosDeForma> = Object.freeze({
   semanasConLaMismaForma: 2,
-  bajadaMaxima: 0.05,
+  bajadaMaxima: PASO_DE_VOLUMEN.igual,
   subidaMaxima: 0.15,
   maximas: 4,
-  zonaDeTrabajoDesde: 3,
+  zonaDeTrabajoDesde: ZONA_DE_CALIDAD_DESDE,
+  seriesCopiadasMaximas: 1,
+  bandaDeLaPieza: Object.freeze({ min: 0.5, max: 2 }),
+  desacuerdoConTp: 0.1,
 });
 
 /** La función de una serie: su zona principal y el volumen en ella y por encima. */
@@ -235,4 +257,145 @@ export function formasNuevas(args: {
         a.clave.localeCompare(b.clave),
     )
     .slice(0, p.maximas);
+}
+
+/* -------------------------------------------------------------------------- */
+/* Lo que una forma nueva no puede hacer en la semana (4-nov-2026)             */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Los METROS de un nado que se creen (4-nov-2026): la distancia que se escribe
+ * es la del texto que se escribe. Si el lector lo lee ENTERO, los suyos (los de
+ * TP pueden no cuadrar con el texto: «4x100 … 6x300 … 12x50 … 100» suma 2.900
+ * y TP decía 4.600). Si lo lee A MEDIAS (`1600 LOCOMOTOR Z1-Z2` se lo salta y
+ * mide 1.000 de 2.600 m): los suyos si cuadran con los de TP (`distanciaM`,
+ * dentro de `desacuerdoConTp`) y, si no, los de TP; sin TP, null: no se puede
+ * comparar a ciegas. PURA.
+ */
+export function metrosCreibles(texto: string, distanciaM: number | null | undefined, p: ParametrosDeForma = PARAMETROS_DE_FORMA): number | null {
+  const lector = medidaDelTexto(texto, "natacion");
+  if (lector != null && parseWorkoutDescription(texto, "natacion").status === "parsed") return lector;
+  const tp = distanciaM != null && distanciaM > 0 ? distanciaM : null;
+  if (tp == null) return null;
+  return lector != null && Math.abs(lector - tp) <= p.desacuerdoConTp * tp + 1e-6 ? lector : tp;
+}
+
+/** La pieza más larga de cada unidad en la zona `z` (s y m), de una estructura. */
+function piezaMasLargaEn(steps: readonly Step[], z: number): { s: number; m: number } {
+  const out = { s: 0, m: 0 };
+  const visitar = (xs: readonly Step[]) => {
+    for (const x of xs) {
+      if (x.type === "repeat") visitar(x.children ?? []);
+      else if (x.type === "interval" && numeroDeZona(x.target?.zone) === z) {
+        if (x.duration_s) out.s = Math.max(out.s, x.duration_s);
+        if (x.distance_m) out.m = Math.max(out.m, x.distance_m);
+      }
+    }
+  };
+  visitar(steps);
+  return out;
+}
+
+/**
+ * ¿La forma `nueva` SOSTIENE su sesión de ORIGEN? (4-nov-2026, el juez ciego
+ * de la ronda 3: un nado de 3.600 m pasaba a 2.902 m, «baja el principal de
+ * 22x100 Z4 a 12x100 Z4» y `10x1'Z5` pasaba a `2x6'Z5`.)
+ *   · Mide lo mismo o más que el origen («lo mismo» es su «igual»,
+ *     `bajadaMaxima` = `PASO_DE_VOLUMEN.igual`, −5 %), y no más de `tope` (el
+ *     techo de quien llama), con lo que mide el lector. En natación, el
+ *     ORIGEN con sus metros CREÍBLES (`metrosCreibles`, con los suyos de TP,
+ *     `origenM`); la NUEVA, solo si el lector la lee ENTERA: sus metros de TP
+ *     son de OTRO texto (4-nov-2026: el miércoles del caso 12 declaraba 3.100 m
+ *     y su texto sumaba ~2.100), y lo que no se verifica no entra.
+ *   · No baja su volumen de CALIDAD: para cada zona de calidad del origen
+ *     (desde `zonaDeTrabajoDesde`, la de `ZONA_DE_CALIDAD_DESDE`), lo que
+ *     lleva en ella y por encima, en segundos y en metros, lo mismo o más.
+ *   · Mantiene su ESTÍMULO: la pieza más larga de su zona más alta, de
+ *     `bandaDeLaPieza.min` a `.max` veces la suya (en su unidad).
+ * PURA.
+ */
+export function formaSostieneElOrigen(
+  origen: string,
+  nueva: string,
+  disciplina: DisciplineCode,
+  opciones: { origenM?: number | null; tope?: number } = {},
+  p: ParametrosDeForma = PARAMETROS_DE_FORMA,
+): boolean {
+  const igual = 1 - p.bajadaMaxima;
+  const medir = (t: string, tp: number | null | undefined) => (disciplina === "natacion" ? metrosCreibles(t, tp, p) : medidaDelTexto(t, disciplina));
+  const a = medir(origen, opciones.origenM);
+  // La nueva, sin TP: solo lo que el lector lee entero (`metrosCreibles` sin TP es null si lee a medias).
+  const b = medir(nueva, null);
+  if (disciplina === "natacion" && (a == null || b == null)) return false;
+  if (a != null) {
+    if (b == null || b < a * igual - 1e-6) return false;
+    if (opciones.tope != null && b > a * opciones.tope + 1e-6) return false;
+  }
+  const leer = (t: string) => parseWorkoutDescription(t, disciplina).structure?.steps ?? null;
+  const so = leer(origen);
+  if (!so) return true;
+  const sn = leer(nueva);
+  const vo = volumenPorZona(so);
+  const umbrales = [...new Set([...vo.s.keys(), ...vo.m.keys()].map(numeroDeZona))].filter((z) => z >= p.zonaDeTrabajoDesde);
+  if (umbrales.length === 0) return true;
+  if (!sn) return false;
+  const vn = volumenPorZona(sn);
+  const desde = (mapa: Map<string, number>, z: number) => [...mapa].reduce((n, [k, v]) => n + (numeroDeZona(k) >= z ? v : 0), 0);
+  if (!umbrales.every((z) => desde(vn.s, z) >= desde(vo.s, z) * igual - 1e-6 && desde(vn.m, z) >= desde(vo.m, z) * igual - 1e-6)) return false;
+  // El estímulo: la pieza de su zona más alta.
+  const alta = Math.max(...umbrales);
+  const po = piezaMasLargaEn(so, alta);
+  const pn = piezaMasLargaEn(sn, alta);
+  const enBanda = (o: number, n: number) => o === 0 || (n >= o * p.bandaDeLaPieza.min - 1e-6 && n <= o * p.bandaDeLaPieza.max + 1e-6);
+  return enBanda(po.s, pn.s) && enBanda(po.m, pn.m);
+}
+
+/** Una serie empieza en su `Nx` (`8x50`, `2X (`, `4x 4x50`: la cabecera va con la que la sigue). */
+const INICIO_DE_SERIE = /(^|\s)(\d+\s*[xX])(?=\s*[\d(])/g;
+const SOLO_CABECERA = /^\s*\d+\s*[xX]\s*$/;
+
+/**
+ * Las SERIES de un texto, en su orden y normalizadas (`normalizarTexto`): lo que
+ * separan sus `-----`, sus líneas y cada `Nx` que abre una serie (sus textos de
+ * TP llegan en UNA línea). Solo lo que empieza por su `Nx`: un `200Z1` suelto
+ * para soltar no es una serie. PURA.
+ */
+export function seriesDelTexto(texto: string): string[] {
+  const out: string[] = [];
+  for (const trozo of texto.split(/\n|-{3,}/)) {
+    const cortes = [0];
+    for (const m of trozo.matchAll(INICIO_DE_SERIE)) {
+      const i = m.index! + m[1]!.length;
+      if (i > 0 && !SOLO_CABECERA.test(trozo.slice(cortes.at(-1)!, i))) cortes.push(i);
+    }
+    cortes.push(trozo.length);
+    for (let k = 0; k + 1 < cortes.length; k++) {
+      const t = normalizarTexto(trozo.slice(cortes[k], cortes[k + 1]).trim());
+      if (/^\d+x/i.test(t)) out.push(t);
+    }
+  }
+  return out;
+}
+
+/**
+ * ¿La forma `nueva` copia un BLOQUE de otra sesión de su semana: más de
+ * `seriesCopiadasMaximas` series SEGUIDAS idénticas (`seriesDelTexto`)?
+ * (4-nov-2026, el juez ciego: la forma del viernes traía el calentamiento
+ * entero del nado del lunes.) PURA.
+ */
+export function copiaUnBloque(nueva: string, otras: readonly string[], p: ParametrosDeForma = PARAMETROS_DE_FORMA): boolean {
+  const n = seriesDelTexto(nueva);
+  const largo = p.seriesCopiadasMaximas + 1;
+  if (n.length < largo) return false;
+  for (const otra of otras) {
+    const o = seriesDelTexto(otra);
+    for (let i = 0; i + largo <= n.length; i++) {
+      for (let j = 0; j + largo <= o.length; j++) {
+        let k = 0;
+        while (k < largo && n[i + k] === o[j + k]) k++;
+        if (k === largo) return true;
+      }
+    }
+  }
+  return false;
 }

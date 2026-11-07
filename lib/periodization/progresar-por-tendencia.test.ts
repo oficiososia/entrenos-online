@@ -3,10 +3,14 @@ import { describe, expect, it } from "vitest";
 import {
   caeEnSuTecho,
   emparejarSemanas,
+  medidaDelTexto,
+  medidaPorPartes,
   moldeDe,
   pasoQueToca,
   progresarPorTendencia,
+  razonPorPartes,
   serieDeLaSesion,
+  subeLasVueltasDeMas,
   techoDe,
   TECHO_MEDIDO,
   type SesionDeTexto,
@@ -125,5 +129,76 @@ describe("caeEnSuTecho — el techo se mide sobre la sesión FINAL contra la de 
   it("lo que el lector no mide en el origen no tiene contra qué medirse; si mide el origen y no la propuesta, no cabe", () => {
     expect(caeEnSuTecho("MUY suave", "60'Z1", "carrera")).toBe(true);
     expect(caeEnSuTecho("40'Z1", "MUY suave", "carrera")).toBe(false);
+  });
+});
+
+describe("caeEnSuTecho — la sesión que el lector no mide entera se acota por SU PROPIA razón (4-nov-2026)", () => {
+  // Caso 2 del banco (carrera del lunes, 62’ en TP): 3x es +50 % y cabía «porque no había contra qué medir».
+  const PISTA = `2x(8x200Z6 r=30"Z1)R=5’Z1`;
+  // Caso 3 del banco (carrera del miércoles, metros y minutos mezclados).
+  const MEZCLA = `20'Z1 4x40" progresivos -------- 2x 1000/1' Z6 800/1' Z6 600/1' Z6 5' Z1 6x30"Z8 / 30"andando. -------- 5'Z1`;
+
+  it("el lector no la mide entera (metros sin ritmo), pero la lee por partes", () => {
+    expect(medidaDelTexto(PISTA, "carrera")).toBeNull();
+    // Su trabajo son metros; sus descansos (r= y R=) cuentan para lo que dura, no para lo que carga.
+    expect(medidaPorPartes(PISTA, "carrera")).toEqual({ s: 0, m: 3200, descanso: 2 * (8 * 30 + 300) });
+    expect(medidaDelTexto(MEZCLA, "carrera")).toBeNull();
+    expect(medidaPorPartes(MEZCLA, "carrera")?.m).toBe(4800);
+  });
+
+  it("2x → 3x es ×1,5: no cabe; tampoco 2x(9x200) en una carrera larga (+12,5 % frente a +10 %)", () => {
+    expect(caeEnSuTecho(PISTA, PISTA.replace("2x(", "3x("), "carrera", 1, TECHO_MEDIDO, 3708)).toBe(false);
+    expect(caeEnSuTecho(PISTA, PISTA.replace("8x200", "9x200"), "carrera", 1, TECHO_MEDIDO, 3708)).toBe(false);
+    // En una corta (+20 %), una repetición sí.
+    expect(caeEnSuTecho(PISTA, PISTA.replace("8x200", "9x200"), "carrera", 1, TECHO_MEDIDO, 3000)).toBe(true);
+    // Sin su duración, el techo más estricto de su deporte (+10 %).
+    expect(caeEnSuTecho(PISTA, PISTA.replace("8x200", "9x200"), "carrera")).toBe(false);
+  });
+
+  it("en la mezcla, 3x de los metros no cabe; una repetición de 30\" Z8 dentro, sí", () => {
+    expect(caeEnSuTecho(MEZCLA, MEZCLA.replace("2x 1000", "3x 1000"), "carrera", 1, TECHO_MEDIDO, 3850)).toBe(false);
+    expect(caeEnSuTecho(MEZCLA, MEZCLA.replace(`6x30"Z8`, `7x30"Z8`), "carrera", 1, TECHO_MEDIDO, 3850)).toBe(true);
+  });
+
+  it("la razón por partes es la cota de cualquier ritmo; una parte que aparece no tiene cota", () => {
+    expect(razonPorPartes({ s: 100, m: 1000 }, { s: 150, m: 1100 })).toBe(1.5);
+    expect(razonPorPartes({ s: 100, m: 0 }, { s: 100, m: 200 })).toBe(Number.POSITIVE_INFINITY);
+  });
+
+  it("a cero pasos de su base (bloque nuevo) no crece: cabe lo «igual» (±5 %)", () => {
+    expect(caeEnSuTecho("40'Z1", "45'Z1", "carrera", 0)).toBe(false);
+    expect(caeEnSuTecho("40'Z1", "42'Z1", "carrera", 0)).toBe(true);
+    expect(caeEnSuTecho("40'Z1", "45'Z1", "carrera", 1)).toBe(true);
+  });
+});
+
+describe("subeLasVueltasDeMas — las vueltas de un bloque entero, solo si su propia razón cabe (4-nov-2026)", () => {
+  // Caso 12 del banco: la serie Z5/Z6/Z7 de 3 a 4 vueltas (+33 %) cabía en el techo de la sesión entera (+11 %).
+  const SERIE = `16'Z1 4x40" PROG 3x1'Z5/1'Z1/1'Z6/1'Z1/30"Z7/1'Z1 10'Z1`;
+  it("3→4 vueltas es +33 %: pasa el techo de carrera corta (+20 %) aunque la sesión entera suba solo +11 %", () => {
+    const cuatro = SERIE.replace("3x1'Z5", "4x1'Z5");
+    expect(caeEnSuTecho(SERIE, cuatro, "carrera", 1, TECHO_MEDIDO, 3000)).toBe(true);
+    expect(subeLasVueltasDeMas(SERIE, cuatro, "carrera", 3000)).toBe(true);
+  });
+  it("5→6 vueltas (+20 %) sí cabe en una carrera corta; lo que no son vueltas no cuenta", () => {
+    expect(subeLasVueltasDeMas(`5x(2'Z4/1'Z1)`, `6x(2'Z4/1'Z1)`, "carrera", 1800)).toBe(false);
+    expect(subeLasVueltasDeMas(`8x1'Z5/1'Z1`, `9x1'Z5/1'Z1`, "carrera", 1800)).toBe(false);
+  });
+  it("la racha que sube vueltas de más no decide: deciden las reglas", () => {
+    // 5→6 vueltas es +20 % (techo de nado +17 %), aunque la sesión entera suba solo +6 %.
+    const serie = ["1500Z1 3x(4x50Z5) 1000Z1", "1500Z1 4x(4x50Z5) 1000Z1", "1500Z1 5x(4x50Z5) 1000Z1"];
+    expect(caeEnSuTecho(serie[2]!, "1500Z1 6x(4x50Z5) 1000Z1", "natacion")).toBe(true);
+    expect(progresarPorTendencia({ pasos: 1, descarga: false, serie, disciplina: "natacion" })).toBeNull();
+    // Con vueltas que caben (de 8 a 9, +12,5 %), su racha decide.
+    const larga = ["1500Z1 6x(4x50Z5) 1000Z1", "1500Z1 7x(4x50Z5) 1000Z1", "1500Z1 8x(4x50Z5) 1000Z1"];
+    expect(progresarPorTendencia({ pasos: 1, descarga: false, serie: larga, disciplina: "natacion" })?.texto).toBe("1500Z1 9x(4x50Z5) 1000Z1");
+  });
+});
+
+describe("ronda 3b: el descanso no carga (4-nov-2026)", () => {
+  it("poner un descanso (`8x400Z5` → `8x400Z5 r=1'`) no es crecer sin cota; poner trabajo nuevo, sí", () => {
+    expect(caeEnSuTecho("8x400Z5", "8x400Z5 r=1'", "carrera", 1, TECHO_MEDIDO, 2400)).toBe(true);
+    expect(razonPorPartes({ s: 0, m: 3200 }, { s: 0, m: 3200 })).toBe(1);
+    expect(caeEnSuTecho("8x400Z5", "8x400Z5 10'Z1", "carrera", 1, TECHO_MEDIDO, 2400)).toBe(false);
   });
 });

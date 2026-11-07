@@ -29,12 +29,12 @@
  *      ZONA (`esSerieSinZona`: repeticiones de menos de `SERIE_SIN_ZONA_HASTA_S`,
  *      `6x40" Progresivos`, `2x(6x10" ALL OUT)`), que por su zona son
  *      «rodaje» y en CARGA se copian, suben como calidad. (b) Si la sesión
- *      entera no tiene palanca (varias piezas de trabajo, o el lector no la
- *      mide entera), sube su PARTE de calidad más alta que el lector lea
- *      entera (`subirUnaParte`: un bloque entre sus `-----` o una línea), y el
- *      resto del texto igual: `2x(3x100Z8)` → `3x(3x100Z8)`. Lo que ninguna
- *      parte deja medir se copia con su motivo. (Y su serie no decide la
- *      meseta de la calidad en IMPACTO: `progresionDeTextosDelGrupo`.)
+ *      entera no tiene palanca (varias piezas de trabajo, o una cantidad que
+ *      el lector no mide), sube su PIEZA de calidad más alta (`subirUnaPieza`,
+ *      4-nov-2026: un minuto o una repetición, UN paso) y el resto del texto
+ *      igual: `2x(3x100Z8)` → `2x(4x100Z8)`. Lo que ninguna pieza deja subir
+ *      se copia con su motivo. (Y su serie no decide la meseta de la calidad
+ *      en IMPACTO: `progresionDeTextosDelGrupo`.)
  * La duración y la distancia se mueven con lo que mide el lector
  * (`duracionYDistanciaTras`; en natación, sus METROS a su ritmo).
  * La DESCARGA no se inventa: el texto se copia igual (lo dice `descarga`).
@@ -51,13 +51,21 @@ import { firmaExacta } from "@/lib/library/firma-exacta";
 import { siguientePaso } from "@/lib/library/pedido/escalera-del-bloque";
 import { esDelEntrenador } from "@/lib/library/version-lineage";
 import { zonaPicoDeTextos } from "@/lib/workouts/escalado-nivel";
-import { cambiarDosis, cambiarReps, cambiarVueltas } from "@/lib/workouts/operadores";
+import { cambiarDosis, cambiarReps, cambiarVueltas, type Aplicado } from "@/lib/workouts/operadores";
 import type { DisciplineCode } from "@/lib/workouts/parser";
 import { GRANO_DE_SALIDA_S, granoAlEscalar } from "@/lib/workouts/grano";
 import { leerSesion, type PiezaLeida, type SesionLeida } from "@/lib/workouts/sesion-leida";
 import type { PlanPhase } from "./discipline-volume";
 import { zonasDelTexto as zonasMencionadas } from "@/lib/library/warmup-picker";
-import { caeEnSuTecho, medidaDelTexto } from "./progresar-por-tendencia";
+import {
+  caeEnSuTecho,
+  medidaDelTexto,
+  medidaPorPartes,
+  razonPorPartes,
+  subeLasVueltasDeMas,
+  TECHO_MEDIDO,
+} from "./progresar-por-tendencia";
+import { PASO_DE_VOLUMEN } from "./siguiente-peldano";
 
 /* -------------------------------------------------------------------------- */
 /* Parámetros                                                                  */
@@ -121,6 +129,19 @@ export const SUBIDA_DEL_RODAJE_LARGO: Readonly<SubidaDelRodaje> = Object.freeze(
   granoS: Object.freeze({ ciclismo: 900, carrera: 300, natacion: 300 }),
 });
 
+/**
+ * ⚠️ PARÁMETRO — cómo nombra él un TEST en TrainingPeaks (su título o su texto):
+ * «PRUEBA 3», «Natación · prueba 1», «test». La ÚNICA definición de «es un
+ * test» (4-nov-2026): la usan el volumen de la semana (no se duplica ni se
+ * quita) y la progresión de los textos (no se repite ni progresa).
+ */
+export const SESION_DE_TEST = /\b(?:test|prueba)\b/i;
+
+/** ¿Es un TEST (`SESION_DE_TEST`, sobre el texto entero del hueco, con su cabecera)? PURA. */
+export function esSesionDeTest(titulo: string | null | undefined): boolean {
+  return titulo != null && SESION_DE_TEST.test(titulo);
+}
+
 /** ⚠️ PARÁMETRO — la zona más alta de un rodaje (todo en ella, o sin zona): Z1. */
 export const ZONA_MAXIMA_DE_RODAJE = 1;
 
@@ -135,11 +156,60 @@ export const ZONA_MAXIMA_DE_RODAJE = 1;
  */
 export const SERIE_SIN_ZONA_HASTA_S = 60;
 
+/** Un ritmo (s/m) que se cree: entre `min` y `max`. */
+export interface BandaDeRitmo {
+  min: number;
+  max: number;
+}
+
+/**
+ * ⚠️ PARÁMETRO — PROPUESTA del 4-nov-2026, A CALIBRAR POR ÉL. Los ritmos (s/m,
+ * con sus descansos) que se creen al sacarlos de lo que planificó en TP: carrera
+ * de 2:30 a 10:00 el km, bici de 90 a 18 km/h, nado de 1:00 a 3:20 los 100 m.
+ * Cuando el lector no mide una carrera o una bici entera (metros sin ritmo:
+ * `2x(8x200Z6 …)`) y su paso mueve metros, su duración nueva sale del ritmo
+ * que dice SU hueco (lo que no declara en segundos, entre sus metros), llevado
+ * a esta banda si se sale (su duración de TP no cubre lo que escribe): así
+ * sube y baja igual, y nunca sin cota. El ritmo de nado de la semana
+ * (`ritmoDelNado`, volumen-de-la-semana.ts) solo cuenta los nados que caen en
+ * ella. Solo mueve duraciones; el techo no lo usa.
+ */
+export const RITMO_CREIBLE_S_POR_M: Readonly<Record<DisciplineCode, BandaDeRitmo>> = Object.freeze({
+  carrera: Object.freeze({ min: 0.15, max: 0.6 }),
+  ciclismo: Object.freeze({ min: 0.04, max: 0.2 }),
+  natacion: Object.freeze({ min: 0.6, max: 2 }),
+});
+
+/** Cuánto sube una pieza de calidad en IMPACTO (`subirUnaPieza`). */
+export interface PalancaDeLaPieza {
+  /** Lo que se alarga (s) una pieza en tiempo (bici y carrera)… */
+  minutoS: number;
+  /** …si dura al menos esto (s) y va en minutos enteros. */
+  desdeS: number;
+  /** Lo que puede crecer la PIEZA en un paso (+50 %: 1’ → 2’ no; 2’ → 3’ sí). */
+  saltoMaximo: number;
+}
+
+/**
+ * ⚠️ PARÁMETRO — la palanca de una pieza de calidad en IMPACTO (4-nov-2026):
+ * un minuto (el grano del «Pide un entreno»), en piezas de un minuto o más,
+ * mientras la pieza no salte más que el techo del paso de su escalera
+ * (`PASO_DE_VOLUMEN.techo`, +50 %). Si no cabe, una repetición; si tampoco, meseta.
+ */
+export const PALANCA_DE_LA_PIEZA: Readonly<PalancaDeLaPieza> = Object.freeze({
+  minutoS: 60,
+  desdeS: 60,
+  saltoMaximo: PASO_DE_VOLUMEN.techo,
+});
+
 export interface ParametrosDelTexto {
   rodajeLargoDesdeS: Readonly<Record<DisciplineCode, number | null>>;
   subidaDelRodaje: SubidaDelRodaje;
   zonaMaximaDeRodaje: number;
   serieSinZonaHastaS: number;
+  ritmoCreible: Readonly<Record<DisciplineCode, BandaDeRitmo>>;
+  /** La palanca de una PIEZA en IMPACTO (`subirUnaPieza`). */
+  palancaDeLaPieza: PalancaDeLaPieza;
 }
 
 export const PARAMETROS_DEL_TEXTO: Readonly<ParametrosDelTexto> = Object.freeze({
@@ -147,6 +217,8 @@ export const PARAMETROS_DEL_TEXTO: Readonly<ParametrosDelTexto> = Object.freeze(
   subidaDelRodaje: SUBIDA_DEL_RODAJE_LARGO,
   zonaMaximaDeRodaje: ZONA_MAXIMA_DE_RODAJE,
   serieSinZonaHastaS: SERIE_SIN_ZONA_HASTA_S,
+  ritmoCreible: RITMO_CREIBLE_S_POR_M,
+  palancaDeLaPieza: PALANCA_DE_LA_PIEZA,
 });
 
 /* -------------------------------------------------------------------------- */
@@ -214,14 +286,23 @@ export const ZONA_DE_CALIDAD_DESDE = 3;
 
 /**
  * LA DOCTRINA DE UNA COPIA, sobre la sesión FINAL contra la de ORIGEN: cabe en
- * su techo medido (`caeEnSuTecho`, en `pasos` semanas de carga) y, si era
- * suave, no cambia sus zonas (`respetaSusZonas`). La miran las etapas que
- * proponen un texto (la palanca, otra forma, el volumen de la semana) y
- * `planDeDuplicarHuecos` sobre lo compuesto. PURA.
+ * su techo medido (`caeEnSuTecho`, en `pasos` semanas de carga desde su base:
+ * a cero, «igual»; con `duracionS`, la de origen, el techo de su tamaño aunque
+ * el lector no la mida entera) y, si era suave, no cambia sus zonas
+ * (`respetaSusZonas`). La miran las etapas que proponen un texto (la palanca,
+ * otra forma, el volumen de la semana) y `planDeDuplicarHuecos` sobre lo
+ * compuesto. PURA.
  */
-export function respetaLaDoctrina(antes: string, despues: string, disciplina: DisciplineCode, pasos = 1, p: ParametrosDelTexto = PARAMETROS_DEL_TEXTO): boolean {
+export function respetaLaDoctrina(
+  antes: string,
+  despues: string,
+  disciplina: DisciplineCode,
+  pasos = 1,
+  p: ParametrosDelTexto = PARAMETROS_DEL_TEXTO,
+  duracionS: number | null = null,
+): boolean {
   if (antes.trim() === despues.trim()) return true;
-  return caeEnSuTecho(antes, despues, disciplina, pasos) && respetaSusZonas(antes, despues, disciplina, p);
+  return caeEnSuTecho(antes, despues, disciplina, pasos, TECHO_MEDIDO, duracionS) && respetaSusZonas(antes, despues, disciplina, p);
 }
 
 /* -------------------------------------------------------------------------- */
@@ -290,7 +371,11 @@ export type MotivoDelTexto =
   /** Cero pasos desde la base (primera semana de un bloque nuevo, o de ENTRADA). */
   | "base"
   /** El volumen de la semana (`volumen-de-la-semana.ts`): un rodaje que sube o baja para llegar a su objetivo. */
-  | "volumen";
+  | "volumen"
+  /** Un TEST (`esSesionDeTest`): vuelve a su sesión de entrenamiento de la semana de antes. */
+  | "test"
+  /** Un TEST sin sesión de antes (ni ese día ni ese deporte): se queda como estaba, y avisa. */
+  | "test_sin_sesion";
 
 export interface TextoProgresado {
   texto: string;
@@ -323,54 +408,83 @@ function escalarDistancia(distanciaM: number | null, factor: number): number | n
 
 /**
  * La duración y la distancia de la sesión tras cambiar `antes` por `despues`
- * (la sesión entera o una parte suya; el resto del texto no se mueve), con lo
- * que mide el lector (`medidaDelTexto`: segundos en bici y carrera, METROS en
- * natación). En bici y carrera, los segundos de más y la distancia en
- * proporción. En natación, los metros de más y la duración a su ritmo (su
- * duración entre su distancia, o entre lo que mide entera `sesionM`): hasta el
- * 29-oct-2026 un nado que subía una repetición no movía su duración, y el
- * volumen de la semana no lo contaba. Lo que el lector no mide, igual.
+ * (la sesión entera o una parte suya, y entonces `entera` es la sesión entera
+ * de antes; el resto del texto no se mueve), con lo que mide el lector
+ * (`medidaDelTexto`: segundos en bici y carrera, METROS en natación). En bici
+ * y carrera, los segundos de más y la distancia en proporción. En natación,
+ * los metros de más y la duración a su ritmo (su duración entre su distancia,
+ * o entre lo que mide entera): hasta el 29-oct-2026 un nado que subía una
+ * repetición no movía su duración, y el volumen de la semana no lo contaba.
+ * Lo que el lector no mide ENTERO (4-nov-2026; hasta entonces se quedaba igual
+ * y `2x(8x200Z6 …)` → `3x(…)` no movía su duración): por sus partes
+ * (`medidaPorPartes`), los segundos que declara de más y, si mueve metros, a
+ * su ritmo creíble (`ritmoCreible`) o, sin él, con la cota de su propia razón
+ * sobre la sesión entera.
  */
-function duracionYDistanciaTras(
-  antes: string,
-  despues: string,
-  disciplina: DisciplineCode,
-  duracionS: number | null,
-  distanciaM: number | null,
-  sesionM: number | null = null,
-): { duracionS: number | null; distanciaM: number | null } {
+function duracionYDistanciaTras(args: {
+  antes: string;
+  despues: string;
+  disciplina: DisciplineCode;
+  duracionS: number | null;
+  distanciaM: number | null;
+  entera?: string;
+  p?: ParametrosDelTexto;
+}): { duracionS: number | null; distanciaM: number | null } {
+  const { antes, despues, disciplina, duracionS, distanciaM } = args;
+  const p = args.p ?? PARAMETROS_DEL_TEXTO;
+  const igual = { duracionS, distanciaM };
   const a = medidaDelTexto(antes, disciplina);
   const b = medidaDelTexto(despues, disciplina);
-  if (a == null || b == null) return { duracionS, distanciaM };
-  const delta = b - a;
-  if (disciplina === "natacion") {
-    const base = distanciaM != null && distanciaM > 0 ? distanciaM : sesionM;
-    const dur = duracionS != null && base != null && base > 0 ? Math.round((duracionS * (base + delta)) / base) : duracionS;
-    return { duracionS: dur, distanciaM: distanciaM != null ? distanciaM + delta : null };
+  if (a != null && b != null) {
+    const delta = b - a;
+    if (disciplina === "natacion") {
+      const base = distanciaM != null && distanciaM > 0 ? distanciaM : medidaDelTexto(args.entera ?? antes, disciplina);
+      const dur = duracionS != null && base != null && base > 0 ? Math.round((duracionS * (base + delta)) / base) : duracionS;
+      return { duracionS: dur, distanciaM: distanciaM != null ? distanciaM + delta : null };
+    }
+    if (duracionS == null) return igual;
+    const nueva = duracionS + delta;
+    return { duracionS: nueva, distanciaM: escalarDistancia(distanciaM, duracionS > 0 ? nueva / duracionS : 1) };
   }
-  if (duracionS == null) return { duracionS, distanciaM };
-  const nueva = duracionS + delta;
-  return { duracionS: nueva, distanciaM: escalarDistancia(distanciaM, duracionS > 0 ? nueva / duracionS : 1) };
+  // No lo mide entero: por sus partes (bici y carrera; un nado que no se mide en metros, igual).
+  if (disciplina === "natacion" || duracionS == null || !(duracionS > 0)) return igual;
+  const pa = medidaPorPartes(antes, disciplina);
+  const pb = medidaPorPartes(despues, disciplina);
+  const toda = args.entera ? medidaPorPartes(args.entera, disciplina) : pa;
+  if (!pa || !pb || !toda) return igual;
+  // Lo que declara en segundos (trabajo y descanso) cuenta tal cual.
+  const ds = pb.s + pb.descanso - (pa.s + pa.descanso);
+  const dm = pb.m - pa.m;
+  let nueva = duracionS + ds;
+  if (dm !== 0) {
+    // El ritmo de su hueco: lo que la sesión ENTERA no declara en segundos, entre sus metros, llevado a su banda creíble.
+    const declarados = toda.s + toda.descanso;
+    const banda = p.ritmoCreible[disciplina];
+    const suyo = toda.m > 0 ? (duracionS - declarados) / toda.m : banda.min;
+    const ritmo = Math.min(banda.max, Math.max(banda.min, suyo));
+    nueva = duracionS + ds + dm * ritmo;
+  }
+  nueva = Math.round(nueva);
+  if (!Number.isFinite(nueva) || !(nueva > 0) || nueva === duracionS) return igual;
+  return { duracionS: nueva, distanciaM: escalarDistancia(distanciaM, nueva / duracionS) };
 }
 
 /**
  * `pasos` palancas de su deporte sobre `texto` (`siguientePaso`), hasta su
  * meseta. Cada paso tiene que caber en el TECHO medido de la sesión entera
- * (`caeEnSuTecho`; `entera` compone la sesión cuando `texto` es solo una parte
- * suya): si la palanca que toca lo rompe, se prueba otra; si ninguna cabe, ahí
- * se queda (2-nov-2026: «2X 1400» → «3X 1400» era +50 % en un nado).
+ * (`caeEnSuTecho`, el de su tamaño `duracionS` aunque el lector no la mida
+ * entera): si la palanca que toca lo rompe, se prueba otra; si ninguna cabe,
+ * ahí se queda (2-nov-2026: «2X 1400» → «3X 1400» era +50 % en un nado). Y las
+ * VUELTAS de un bloque entero suben solo si su propia razón cabe en el techo
+ * (`subeLasVueltasDeMas`, 4-nov-2026: 3→4 vueltas es +33 %); si no, una
+ * repetición más dentro (`unaRepeticionDentro`).
  */
-function subirPorPalanca(
-  texto: string,
-  disciplina: DisciplineCode,
-  zona: string | null,
-  pasos: number,
-  entera: (parte: string) => string = (t) => t,
-): string {
+function subirPorPalanca(texto: string, disciplina: DisciplineCode, zona: string | null, pasos: number, duracionS: number | null): string {
   let actual = texto;
   for (let k = 0; k < pasos; k++) {
-    const antes = entera(actual);
-    const cabe = (t: string) => caeEnSuTecho(antes, entera(t), disciplina);
+    const antes = actual;
+    const cabe = (t: string) =>
+      caeEnSuTecho(antes, t, disciplina, 1, TECHO_MEDIDO, duracionS) && !subeLasVueltasDeMas(antes, t, disciplina, duracionS);
     const sig = siguientePaso(actual, disciplina, zona ?? "Z1", { cabe });
     if (sig.palanca != null) {
       actual = sig.texto;
@@ -386,14 +500,18 @@ function subirPorPalanca(
 
 /**
  * Cuando la vuelta de más rompe su techo (`2x(6x10")` → `3x(…)` es +50 %): una
- * repetición más en una pieza de trabajo de dentro (`2x(7x10")`), la de zona
- * más alta primero, si cabe. null si ninguna.
+ * repetición más en una pieza de trabajo de DENTRO de esas vueltas
+ * (`2x(7x10")`), la de zona más alta primero, si cabe. Solo de dentro
+ * (4-nov-2026): en `16'Z1 4x40" PROG 3x1'Z5/…` la pieza con repeticiones era
+ * la de los progresivos de calentar, y subía la que no es el estímulo. null si
+ * ninguna.
  */
 function unaRepeticionDentro(texto: string, disciplina: DisciplineCode, zona: string | null, cabe: (t: string) => boolean): string | null {
   const s = leerSesion(texto, disciplina, { zonaDeCelda: zona });
   if (!s) return null;
+  const dentro = (x: PiezaLeida) => !s.vueltas || s.vueltas.rutas.some((r) => x.ruta.startsWith(`${r}.`));
   const piezas = s.piezas
-    .filter((x) => x.trabajo && x.reps && !x.reps.fijo && x.repsValor >= 1)
+    .filter((x) => x.trabajo && x.reps && !x.reps.fijo && x.repsValor >= 1 && dentro(x))
     .sort((a, b) => numeroDeZona(b.zona) - numeroDeZona(a.zona) || a.indice - b.indice);
   for (const pieza of piezas) {
     const r = cambiarReps(s, pieza, pieza.repsValor + 1);
@@ -450,30 +568,50 @@ function partesDeCalidad(texto: string, disciplina: DisciplineCode, p: Parametro
 }
 
 /**
- * IMPACTO, cuando la sesión entera no tiene palanca (el lector no la mide
- * entera, o tiene varias piezas de trabajo): la palanca de su deporte en su
- * PARTE de calidad más alta que el lector lea entera, y el resto del texto
- * igual. `null` si ninguna parte sube.
+ * IMPACTO, cuando la sesión entera no tiene palanca (varias piezas de trabajo,
+ * o una cantidad que el lector no mide: casi todos sus nados de técnica): la
+ * palanca de su deporte en su PIEZA de calidad más alta (la de zona más alta
+ * desde `ZONA_DE_CALIDAD_DESDE`, nunca una Z2 de calentar; después, una serie
+ * sin zona; a igualdad, la de más volumen) y el resto del texto
+ * igual: en bici y carrera, alargarla un minuto y, si no, una repetición más;
+ * en natación, una repetición más (`3x\n4x25/15"Z8` → `5x25/15"Z8` en cada
+ * vuelta). Si la más alta no tiene palanca, la siguiente. La pieza no salta
+ * más que `palancaDeLaPieza.saltoMaximo` (`4x1'Z6` no pasa a `4x2'`, +100 %:
+ * a `5x1'`) y la sesión entera cabe en su techo. `reescribir` (sesion-leida.ts)
+ * comprueba que solo se mueve ese número. Hasta el 4-nov-2026 se buscaba la
+ * PARTE por líneas y por `-----`, y sus textos de TP llegan en UNA línea: en el
+ * banco, ningún nado de IMPACTO subía. `null` si ninguna pieza sube.
  */
-function subirUnaParte(
-  texto: string,
-  disciplina: DisciplineCode,
-  pasos: number,
-  p: ParametrosDelTexto,
-): { texto: string; antes: string; despues: string } | null {
-  const lineas = texto.split("\n");
-  const leidaEntera = leerSesion(texto, disciplina, { zonaDeCelda: zonaDelTexto(texto, disciplina) }) != null;
-  for (const parte of partesDeCalidad(texto, disciplina, p)) {
-    const zona = zonaDelTexto(parte.texto, disciplina);
-    const s = leerSesion(parte.texto, disciplina, { zonaDeCelda: zona });
-    if (!s || s.dosisSinMedir) continue;
-    const conParte = (t: string) => [...lineas.slice(0, parte.desde), t, ...lineas.slice(parte.hasta)].join("\n");
-    const subida = subirPorPalanca(parte.texto, disciplina, zona, pasos, conParte);
-    if (subida === parte.texto) continue;
-    const nuevo = conParte(subida);
-    // La sesión entera tiene que seguir leyéndose si se leía.
-    if (leidaEntera && !leerSesion(nuevo, disciplina, { zonaDeCelda: zonaDelTexto(nuevo, disciplina) })) continue;
-    return { texto: nuevo, antes: parte.texto, despues: subida };
+function subirUnaPieza(texto: string, disciplina: DisciplineCode, duracionS: number | null, p: ParametrosDelTexto): string | null {
+  const s = leerSesion(texto, disciplina, { zonaDeCelda: zonaDelTexto(texto, disciplina) });
+  if (!s) return null;
+  // Calidad: desde `ZONA_DE_CALIDAD_DESDE` (Z3; una Z2 es de calentar), y la serie sin zona, por debajo de todas.
+  const picoDe = (x: PiezaLeida): number | null => {
+    const z = numeroDeZona(x.zona);
+    if (z >= ZONA_DE_CALIDAD_DESDE) return z;
+    const sinZona =
+      disciplina !== "natacion" && x.zona == null && x.unidad === "s" && x.multiplicador > 1 && x.valor > 0 && x.valor < p.serieSinZonaHastaS;
+    return sinZona ? 0 : null;
+  };
+  const piezas = s.piezas
+    .flatMap((x) => {
+      const pico = x.trabajo ? picoDe(x) : null;
+      return pico == null ? [] : [{ x, pico }];
+    })
+    .sort((a, b) => b.pico - a.pico || b.x.valor * b.x.multiplicador - a.x.valor * a.x.multiplicador || a.x.indice - b.x.indice);
+  const cabe = (t: string) =>
+    caeEnSuTecho(texto, t, disciplina, 1, TECHO_MEDIDO, duracionS) && !subeLasVueltasDeMas(texto, t, disciplina, duracionS);
+  const pl = p.palancaDeLaPieza;
+  for (const { x } of piezas) {
+    const palancas: Array<{ aplicado: Aplicado | null; salto: number }> = [];
+    if (disciplina !== "natacion" && x.unidad === "s" && x.dosis && x.valor >= pl.desdeS && x.valor % pl.minutoS === 0) {
+      palancas.push({ aplicado: cambiarDosis(s, x, x.valor + pl.minutoS), salto: pl.minutoS / x.valor });
+    }
+    if (x.reps && !x.reps.fijo && x.repsValor >= 1) palancas.push({ aplicado: cambiarReps(s, x, x.repsValor + 1), salto: 1 / x.repsValor });
+    for (const { aplicado, salto } of palancas) {
+      if (!aplicado || aplicado.texto === texto || salto > pl.saltoMaximo + 1e-9) continue;
+      if (cabe(aplicado.texto)) return aplicado.texto;
+    }
   }
   return null;
 }
@@ -517,18 +655,14 @@ export function progresarTexto(args: {
   if (esRodaje(texto, disciplina, p) && !(impacto && esSerieSinZona(texto, disciplina, p))) {
     const r = rodaje(s, args, p, pasos, igual);
     // El largo sube en su banda (+5-17 %), que en carrera larga pasa su techo (+10 %): manda el techo.
-    return r.cambia && !caeEnSuTecho(texto, r.texto, disciplina, pasos) ? igual("meseta") : r;
+    return r.cambia && !caeEnSuTecho(texto, r.texto, disciplina, pasos, TECHO_MEDIDO, duracionS) ? igual("meseta") : r;
   }
 
-  const actual = s.dosisSinMedir ? texto : subirPorPalanca(texto, disciplina, zona, pasos);
-  if (actual !== texto) {
-    return { texto: actual, cambia: true, motivo: "sube_palanca", ...duracionYDistanciaTras(texto, actual, disciplina, duracionS, distanciaM) };
-  }
-  // ── IMPACTO: la calidad sube por su parte ──
-  const parte = impacto ? subirUnaParte(texto, disciplina, pasos, p) : null;
-  if (parte) {
-    const tras = duracionYDistanciaTras(parte.antes, parte.despues, disciplina, duracionS, distanciaM, medidaDelTexto(texto, disciplina));
-    return { texto: parte.texto, cambia: true, motivo: "sube_palanca", ...tras };
+  const actual = s.dosisSinMedir ? texto : subirPorPalanca(texto, disciplina, zona, pasos, duracionS);
+  // ── IMPACTO: si la sesión entera no tiene palanca, la calidad sube por su pieza más alta (UN paso) ──
+  const subido = actual !== texto ? actual : impacto ? subirUnaPieza(texto, disciplina, duracionS, p) : null;
+  if (subido != null) {
+    return { texto: subido, cambia: true, motivo: "sube_palanca", ...duracionYDistanciaTras({ antes: texto, despues: subido, disciplina, duracionS, distanciaM, p }) };
   }
   return igual(s.dosisSinMedir ? "dosis_sin_medir" : "meseta");
 }
@@ -597,6 +731,33 @@ export function cambiarRodaje(args: {
   return { texto: aplicado.texto, cambia: true, motivo: "volumen", duracionS, distanciaM: escalarDistancia(args.distanciaM ?? null, factor) };
 }
 
+/**
+ * El NADO cuando a la semana le faltan horas de nado (el volumen de la semana,
+ * `volumen-de-la-semana.ts`; 4-nov-2026, el juez ciego: «la natación tenía que
+ * crecer ~10’»): una repetición más de su SERIE PRINCIPAL (la de
+ * `piezaPrincipal`: la de zona más alta y, a igualdad, más metros, entre las
+ * que tienen repeticiones; caso 6: `2x200 Z2`, no el `8x50 prog`), y su
+ * duración y su distancia con ella, a
+ * su ritmo. También en un nado con cantidades que el lector no mide (sus nados
+ * de técnica): `reescribir` comprueba que solo se mueve ese número. Si esa no
+ * puede, la siguiente. El techo lo mira quien llama, contra la sesión de
+ * ORIGEN. null si ninguna serie sube. PURA.
+ */
+export function unaRepeticionMasDelNado(args: { texto: string; duracionS?: number | null; distanciaM?: number | null }): TextoProgresado | null {
+  const texto = args.texto.trim();
+  const s = leerSesion(texto, "natacion", { zonaDeCelda: zonaDelTexto(texto, "natacion") });
+  if (!s) return null;
+  // Su serie principal: la de `piezaPrincipal` (zona más alta, después más volumen; nunca un progresivo o una
+  // técnica sin zona por delante de su Z2), entre las que tienen repeticiones que subir.
+  for (const x of piezasPorPrincipal(s, (y) => y.reps != null && !y.reps.fijo && y.repsValor >= 1)) {
+    const r = cambiarReps(s, x, x.repsValor + 1);
+    if (!r || r.texto === texto) continue;
+    const tras = duracionYDistanciaTras({ antes: texto, despues: r.texto, disciplina: "natacion", duracionS: args.duracionS ?? null, distanciaM: args.distanciaM ?? null });
+    return { texto: r.texto, cambia: true, motivo: "volumen", ...tras };
+  }
+  return null;
+}
+
 /* -------------------------------------------------------------------------- */
 /* Los retoques rápidos de la vista previa (29-oct-2026)                       */
 /* -------------------------------------------------------------------------- */
@@ -651,7 +812,7 @@ export function cambiarLaPiezaDelRodaje(args: {
     texto: aplicado.texto,
     cambia: true,
     motivo: "volumen",
-    ...duracionYDistanciaTras(texto, aplicado.texto, args.disciplina, args.duracionS ?? null, args.distanciaM ?? null),
+    ...duracionYDistanciaTras({ antes: texto, despues: aplicado.texto, disciplina: args.disciplina, duracionS: args.duracionS ?? null, distanciaM: args.distanciaM ?? null, p }),
   };
 }
 
@@ -660,16 +821,21 @@ function numeroDeZona(z: string | null | undefined): number {
   return Number(/^Z(\d+)/i.exec(z ?? "")?.[1] ?? 0);
 }
 
-/** La pieza de trabajo PRINCIPAL de una sesión leída: la de zona más alta y, a igualdad, la de más volumen. */
+/**
+ * Las piezas de trabajo de una sesión leída por orden de PRINCIPAL: la de zona
+ * más alta y, a igualdad, la de más volumen (la que no escribe zona —un
+ * progresivo, una técnica— va detrás de todas). `filtro`: solo las que valen
+ * para quien pregunta (las que tienen repeticiones que subir).
+ */
+function piezasPorPrincipal(s: SesionLeida, filtro: (x: PiezaLeida) => boolean = () => true): PiezaLeida[] {
+  return [...s.piezas]
+    .filter((x) => x.trabajo && filtro(x))
+    .sort((a, b) => numeroDeZona(b.zona) - numeroDeZona(a.zona) || b.valor * b.multiplicador - a.valor * a.multiplicador || a.indice - b.indice);
+}
+
+/** La pieza de trabajo PRINCIPAL de una sesión leída (`piezasPorPrincipal`). */
 function piezaPrincipal(s: SesionLeida): PiezaLeida | null {
-  return (
-    [...s.piezas]
-      .filter((x) => x.trabajo)
-      .sort(
-        (a, b) =>
-          numeroDeZona(b.zona) - numeroDeZona(a.zona) || b.valor * b.multiplicador - a.valor * a.multiplicador || a.indice - b.indice,
-      )[0] ?? null
-  );
+  return piezasPorPrincipal(s)[0] ?? null;
 }
 
 /** Las repeticiones de SU serie principal: las vueltas que la envuelven o las suyas. */
@@ -703,7 +869,7 @@ function serieDelTexto(texto: string, disciplina: DisciplineCode, delta: number)
  * con `delta` más o menos: la vuelta que la envuelve si la hay
  * (`2x(3x100Z8)` → `3x(3x100Z8)`), si no las suyas (`3x10'Z3` → `4x10'Z3`). Si
  * la sesión entera no se lee, la de su parte de calidad más alta que el lector
- * lea entera (como `subirUnaParte`), y el resto del texto igual. `valor` = las
+ * lea entera (`partesDeCalidad`), y el resto del texto igual. `valor` = las
  * repeticiones que lleva; `cambio` null = ese paso no se puede (por debajo de 1,
  * o el lector no lo acepta). `null` = no hay serie que el lector mida.
  */
@@ -725,7 +891,7 @@ export function cambiarLaSerie(args: {
   if (entera) {
     if (!entera.texto) return { valor: entera.valor, cambio: null };
     // Un nado sin distancia planificada: su duración, a lo que mide entero.
-    const tras = duracionYDistanciaTras(texto, entera.texto, disciplina, duracionS, distanciaM, medidaDelTexto(texto, disciplina));
+    const tras = duracionYDistanciaTras({ antes: texto, despues: entera.texto, disciplina, duracionS, distanciaM, p });
     return { valor: entera.valor, cambio: { texto: entera.texto, cambia: true, motivo: "sube_palanca", ...tras } };
   }
   // La sesión entera no la mide: su parte de calidad más alta que sí.
@@ -737,7 +903,7 @@ export function cambiarLaSerie(args: {
     if (!r.texto) return { valor: r.valor, cambio: null };
     const nuevo = [...lineas.slice(0, parte.desde), r.texto, ...lineas.slice(parte.hasta)].join("\n");
     if (leidaEntera && !leerSesion(nuevo, disciplina, { zonaDeCelda: zonaDelTexto(nuevo, disciplina) })) return { valor: r.valor, cambio: null };
-    const tras = duracionYDistanciaTras(parte.texto, r.texto, disciplina, duracionS, distanciaM, medidaDelTexto(texto, disciplina));
+    const tras = duracionYDistanciaTras({ antes: parte.texto, despues: r.texto, disciplina, duracionS, distanciaM, entera: texto, p });
     return { valor: r.valor, cambio: { texto: nuevo, cambia: true, motivo: "sube_palanca", ...tras } };
   }
   return null;
@@ -794,7 +960,7 @@ export function cambiarElTrozo(args: {
   const entera = trozoDelTexto(texto, disciplina, sentido);
   if (entera) {
     if (!entera.texto) return { valor: entera.valor, cambio: null };
-    const tras = duracionYDistanciaTras(texto, entera.texto, disciplina, duracionS, distanciaM, medidaDelTexto(texto, disciplina));
+    const tras = duracionYDistanciaTras({ antes: texto, despues: entera.texto, disciplina, duracionS, distanciaM, p });
     return { valor: entera.valor, cambio: { texto: entera.texto, cambia: true, motivo: "volumen", ...tras } };
   }
   const leidaEntera = leerSesion(texto, disciplina, { zonaDeCelda: zonaDelTexto(texto, disciplina) }) != null;
@@ -805,7 +971,7 @@ export function cambiarElTrozo(args: {
     if (!r.texto) return { valor: r.valor, cambio: null };
     const nuevo = [...lineas.slice(0, parte.desde), r.texto, ...lineas.slice(parte.hasta)].join("\n");
     if (leidaEntera && !leerSesion(nuevo, disciplina, { zonaDeCelda: zonaDelTexto(nuevo, disciplina) })) return { valor: r.valor, cambio: null };
-    const tras = duracionYDistanciaTras(parte.texto, r.texto, disciplina, duracionS, distanciaM, medidaDelTexto(texto, disciplina));
+    const tras = duracionYDistanciaTras({ antes: parte.texto, despues: r.texto, disciplina, duracionS, distanciaM, entera: texto, p });
     return { valor: r.valor, cambio: { texto: nuevo, cambia: true, motivo: "volumen", ...tras } };
   }
   return null;

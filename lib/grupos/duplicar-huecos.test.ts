@@ -621,20 +621,20 @@ describe("«Progresar» los huecos de TEXTO (decisión del 25-oct-2026)", () => 
     });
   const porId = (d: ReturnType<typeof plan>["destinos"][number]) => new Map(d.nuevos.map((n) => [n.origenId, n]));
 
-  it("el 26-oct: suben la bici de 170’, la carrera de 65’ y la carrera con cambios de ritmo; lo demás, igual", () => {
+  it("el 26-oct: suben la bici de 170’ y la carrera de 65’; la de cambios de ritmo no (3→4 vueltas pasa su techo por su propia razón, 4-nov-2026); lo demás, igual", () => {
     const p = plan([semanas[1]!]);
     const n = porId(p.destinos[0]!);
     expect(n.get("b170")).toMatchObject({ titulo: "Ciclismo\n180'Z1", duracionPedidaS: 10800, motivoDelTexto: "sube_rodaje_largo", fijado: true });
     expect(n.get("c65")).toMatchObject({ titulo: "Carrera\n70'Z1", duracionPedidaS: 4200, distanciaPedidaM: 15290, motivoDelTexto: "sube_rodaje_largo" });
-    expect(n.get("cPROG")!.titulo).toBe(`Carrera\n16'Z1 4x40" PROG 4x1'Z5/1'Z1/1'Z6/1'Z1/30"Z7/1'Z1 10'Z1`);
-    expect(n.get("cPROG")!.motivoDelTexto).toBe("sube_palanca");
+    expect(n.get("cPROG")!.titulo).toBe(tituloDe("cPROG"));
+    expect(n.get("cPROG")!.motivoDelTexto).toBe("meseta");
     for (const id of ["c40a", "c40b", "b90", "rod"]) {
       expect(n.get(id)).toMatchObject({ titulo: tituloDe(id), motivoDelTexto: "rodaje_corto" });
     }
     expect(n.get("n1")!.titulo).toBe(tituloDe("n1"));
     // El gimnasio no es un texto que se suba aquí, y sigue siendo gimnasio.
     expect(n.get("gymA")).toMatchObject({ titulo: tituloDe("gymA"), tipoSesion: "gym", motivoDelTexto: null });
-    expect(p.progresados).toBe(3);
+    expect(p.progresados).toBe(2);
   });
 
   it("la tabla enseña lo que sube sin la marca «fijado»", () => {
@@ -1014,7 +1014,8 @@ describe("«Progresar» a una semana de IMPACTO: la calidad sube también (decis
 
   it("en IMPACTO la meseta de su serie no frena la calidad: sube un paso por su palanca", () => {
     const n = porId(plan(IMPACTO));
-    expect(n.get("o-x")).toMatchObject({ titulo: MIERCOLES.replace("2x(3x100Z8", "3x(3x100Z8"), motivoDelTexto: "sube_palanca", porQue: "regla" });
+    // La Z8 no cabe por su propia razón (metros sin ritmo, 4-nov-2026): sube un minuto la Z6, y su duración con él.
+    expect(n.get("o-x")).toMatchObject({ titulo: MIERCOLES.replace("2x2'Z6", "2x3'Z6"), duracionPedidaS: 3810, motivoDelTexto: "sube_palanca", porQue: "regla" });
     // 3x(…) pasaría su techo (+50 % de lo que lee el lector): una repetición dentro (2-nov-2026).
     expect(n.get("o-j")).toMatchObject({ titulo: `Ciclismo\n2x(7x10" ALL OUT)`, duracionPedidaS: 5180, motivoDelTexto: "sube_palanca" });
     expect(n.get("o-v")).toMatchObject({ titulo: `Carrera\n7x40" Progresivos`, duracionPedidaS: 3160, motivoDelTexto: "sube_palanca" });
@@ -1143,6 +1144,7 @@ describe("«Otra forma» respeta la doctrina sobre la sesión FINAL (2-nov-2026)
     const A = `8x100/10" 3Z1-1EST\n2x800 LOCOMOTOR Z1-Z2\n200Z1`;
     const B = `6x100/10" 3Z1-1EST\n4x400 PROG Z1-Z2\n200Z1`;
     const C = `2x 4x100/10" 3Z1-1EST\n2x400 PROG Z1-Z2\n200Z1`;
+    // El lector no lee «1600 LOCOMOTOR» suelto (mide 1.000 de sus 2.600 m de TP): mandan los de TP (4-nov-2026).
     const D = `4x200/10" 3Z1-1EST\n1600 LOCOMOTOR Z1-Z2\n200Z1`;
     const h1 = { ...deTexto("lun", "natacion", `Natación\n${A}`, 2160, 2600), dia: 1 };
     const h2 = { ...deTexto("jue", "natacion", `Natación\n${B}`, 2160, 2600), dia: 4 };
@@ -1162,11 +1164,190 @@ describe("«Otra forma» respeta la doctrina sobre la sesión FINAL (2-nov-2026)
     // B es la sesión del jueves: no es «otra forma» del lunes (ni la propuesta ni una alternativa).
     const lun = por.get("lun")!;
     const vie = por.get("vie")!;
-    expect([`Natación\n${C}`, `Natación\n${D}`]).toContain(lun.titulo);
+    expect(lun.titulo).toBe(`Natación\n${C}`);
     expect(lun.alternativas?.map((a) => a.clave)).not.toContain("a-b");
-    // El viernes repetía la del lunes: otra de su repertorio, no la misma que ya tiene el lunes.
-    expect([`Natación\n${C}`, `Natación\n${D}`]).toContain(vie.titulo);
+    // El viernes repetía la del lunes: no la misma que ya tiene el lunes. Y D, que el lector lee a medias
+    // («1600 LOCOMOTOR»), no entra en ninguna (ronda 3b): no se puede verificar ni medir.
     expect(vie.titulo).not.toBe(lun.titulo);
+    expect([lun, vie].flatMap((n) => [n.titulo, ...(n.alternativas ?? []).map((a) => a.titulo)])).not.toContain(`Natación\n${D}`);
+  });
+});
+
+describe("«Otra forma» sostiene su origen, no copia bloques y dura lo que escribe (4-nov-2026, el juez ciego de la ronda 3)", () => {
+  const SEM: SemanaDelPlanDelGrupo[] = [
+    { id: "o", weekStart: "2026-11-02", microcycleType: "CARGA", mesocycleId: "b", descarga: false, fase: "base" },
+    { id: "d", weekStart: "2026-11-09", microcycleType: "CARGA", mesocycleId: "b", descarga: false, fase: "base" },
+    { id: "n", weekStart: "2026-11-09", microcycleType: "CARGA", mesocycleId: "otro", descarga: false, fase: "base" },
+  ];
+  const nado = (id: string, dia: number, cuerpo: string, duracionPedidaS: number, distanciaPedidaM: number) =>
+    hueco({ id, microcycleId: "o", weekStart: "2026-11-02", dia, disciplina: "natacion", zona: null, familyId: null, peldano: null, workoutId: null, nivelRef: null, fijado: true, titulo: `Natación\n${cuerpo}`, notas: null, carreraId: null, duracionPedidaS, distanciaPedidaM });
+  const forma = (clave: string, texto: string, distanciaM: number, duracionS = 5400) =>
+    medirForma({ clave, origen: "corpus", disciplina: "natacion", texto, duracionS, distanciaM, workoutId: null })!;
+  // Caso 7 del banco: el lunes y el viernes reales.
+  const LUNES = `6x100/10" AL pa 1- M/ESP/BZ/CR 1- 25 SUB/50Z1 6x100/10" 1- 50 PN LAT C6 PAT/50 PROG 1- RESP C3-C5 8x50/10" prog 1-4 4x400/20" BR PA 200Z1`;
+  const VIERNES = `6x100/10" 3Z1-1EST 6x100/10" AL 1- RESP C3/C5 1- PN 4 POS. 2x100/20" PROG 2x800 LOCOMOTOR Z1-Z2 200Z1`;
+  const lun = nado("lun", 1, LUNES, 2909, 3400);
+  const vie = nado("vie", 5, VIERNES, 2677, 3200);
+  const plan = (repertorio: FormaDelRepertorio[], destino = SEM[1]!) =>
+    planDeDuplicarHuecos({
+      origen: SEM[0]!,
+      huecosDelOrigen: [lun, vie],
+      destinos: [destino],
+      existentes: new Map(),
+      hoy: HOY_ANTES,
+      sustituir: false,
+      formas: { repertorio, series: new Map([[vie.id, [VIERNES, VIERNES]]]) },
+    }).destinos[0]!.nuevos.find((n) => n.origenId === "vie")!;
+
+  it("la que copia el calentamiento del lunes o mide la mitad no es la propuesta; la que lo sostiene, sí, con la duración de sus metros", () => {
+    const conElDelLunes = forma("a-lunes", `6x100/10" AL pa 1- M/ESP/BZ/CR 1- 25 SUB/50Z1 6x100/10" 1- 50 PN LAT C6 PAT/50 PROG 1- RESP C3-C5 8x50/10" prog 1-4 3X (1BRPA-1PA-1N) 300/30" Z2 200/30 Z2 100/10" Z2 100Z1`, 3400);
+    const mitad = forma("b-mitad", `8x75/10" AL. 3Z1-1EST 8x100/10" 1- RESP C3/C5 1- PN 4 POS. 8x25/10" PROG 1-4 200Z1`, 3300);
+    const buena = forma("c-buena", `8x100/10" 3Z1-1EST 4x100/10" AL 1- RESP C3/C5 1- PN 4 POS. 2x100/20" PROG 1-4 2x800 LOCOMOTOR Z1-Z2 200Z1`, 3200);
+    const c = plan([conElDelLunes, mitad, buena]);
+    expect(c).toMatchObject({ porQue: "forma", titulo: `Natación\n${buena.texto}` });
+    expect(c.alternativas?.map((a) => a.clave)).toEqual(["c-buena", "progresada"]);
+    // Sus 3.200 m al ritmo de nado de la semana (la mediana de sus nados, s/m), no los 90’ que traía.
+    const metros = 3200;
+    const ritmo = [2909 / 3400, 2677 / 3200].sort((a, b) => a - b)[0]!;
+    expect(c.distanciaPedidaM).toBe(metros);
+    expect(c.duracionPedidaS).toBe(Math.round(metros * ritmo));
+  });
+
+  it("la primera semana de un BLOQUE NUEVO no crece: una forma +12 % no entra (en el mismo bloque, sí)", () => {
+    // 3.600 m frente a 3.200 (+12,5 %): cabe en su techo de una semana de carga, no en la primera de un bloque.
+    const mas = forma("d-mas", `8x100/10" 3Z1-1EST 6x100/10" AL 1- RESP C3/C5 1- PN 4 POS. 4x100/20" PROG 1-4 2x800 LOCOMOTOR Z1-Z2 200Z1`, 3600);
+    expect(plan([mas]).porQue).toBe("forma");
+    expect(plan([mas], SEM[2]!)).toMatchObject({ titulo: vie.titulo, porQue: null });
+  });
+});
+
+describe("Un texto que no cambia de valor no cambia de escritura (4-nov-2026, caso 1 del banco)", () => {
+  it("«4KM Z4» enlaza con su peldaño «4000Z4», pero si su escalera lo deja en el mismo, se queda su texto", () => {
+    const SEM: SemanaDelPlanDelGrupo[] = [
+      { id: "o", weekStart: "2026-11-02", microcycleType: "CARGA", mesocycleId: "b", descarga: false, fase: "base" },
+      { id: "d", weekStart: "2026-11-09", microcycleType: "CARGA", mesocycleId: "b", descarga: false, fase: "base" },
+    ];
+    const h = hueco({ id: "km", microcycleId: "o", weekStart: "2026-11-02", dia: 3, disciplina: "carrera", zona: null, familyId: null, peldano: null, workoutId: null, nivelRef: null, fijado: true, titulo: "Carrera\n4KM Z4", notas: null, carreraId: null, duracionPedidaS: 3020 });
+    const enlaces = new Map([["km", { familyId: "fam", peldano: 1, workoutId: 77, nivelRef: 5 }]]);
+    // Su escalera no sube (el mismo peldaño).
+    const progresion = { elegirPeldano: () => ({ peldano: 1, motivo: "repite_fin_de_escalera" as const }), referenciaEnPeldano: () => 77 };
+    const n = planDeDuplicarHuecos({
+      origen: SEM[0]!,
+      huecosDelOrigen: [h],
+      destinos: [SEM[1]!],
+      existentes: new Map(),
+      hoy: HOY_ANTES,
+      sustituir: false,
+      progresarTexto: progresionDeTextosDelGrupo({ semanas: SEM, origen: SEM[0]!, enlaces, progresion }),
+    }).destinos[0]!.nuevos[0]!;
+    expect(n).toMatchObject({ titulo: "Carrera\n4KM Z4", workoutId: null, familyId: null, duracionPedidaS: 3020 });
+  });
+
+  it("y quieto en su peldaño no rota a otra forma ni dice que la regla lo cambió (ronda 3b)", () => {
+    const SEM: SemanaDelPlanDelGrupo[] = [
+      { id: "o", weekStart: "2026-11-02", microcycleType: "CARGA", mesocycleId: "b", descarga: false, fase: "base" },
+      { id: "d", weekStart: "2026-11-09", microcycleType: "CARGA", mesocycleId: "b", descarga: false, fase: "base" },
+    ];
+    const h = hueco({ id: "z4", microcycleId: "o", weekStart: "2026-11-02", dia: 3, disciplina: "carrera", zona: null, familyId: null, peldano: null, workoutId: null, nivelRef: null, fijado: true, titulo: "Carrera\n10'Z1 4x5'Z4/2' 10'Z1", notas: null, carreraId: null, duracionPedidaS: 3000 });
+    const enlaces = new Map([["z4", { familyId: "fam", peldano: 2, workoutId: 78, nivelRef: 5 }]]);
+    const progresion = { elegirPeldano: () => ({ peldano: 2, motivo: "repite_fin_de_escalera" as const }), referenciaEnPeldano: () => 78 };
+    const otra = medirForma({ clave: "otra", origen: "corpus", disciplina: "carrera", texto: "10'Z1 5x4'Z4/1'30 10'Z1", duracionS: 3000, distanciaM: null, workoutId: null })!;
+    const n = planDeDuplicarHuecos({
+      origen: SEM[0]!,
+      huecosDelOrigen: [h],
+      destinos: [SEM[1]!],
+      existentes: new Map(),
+      hoy: HOY_ANTES,
+      sustituir: false,
+      progresarTexto: progresionDeTextosDelGrupo({ semanas: SEM, origen: SEM[0]!, enlaces, progresion }),
+      formas: { repertorio: [otra], series: new Map([["z4", ["10'Z1 4x5'Z4/2' 10'Z1", "10'Z1 4x5'Z4/2' 10'Z1"]]]) },
+    }).destinos[0]!.nuevos[0]!;
+    expect(n).toMatchObject({ titulo: h.titulo, porQue: null, motivo: "repite_fin_de_escalera" });
+    expect(n.alternativas).toBeUndefined();
+  });
+});
+
+describe("Una semana de TEST no se repite ni se progresa (ronda 3b, caso 1 del banco)", () => {
+  const SEM: SemanaDelPlanDelGrupo[] = [
+    { id: "a", weekStart: "2026-10-26", microcycleType: "CARGA", mesocycleId: "b", descarga: false, fase: "base" },
+    { id: "o", weekStart: "2026-11-02", microcycleType: "CARGA", mesocycleId: "b", descarga: false, fase: "base" },
+    { id: "d", weekStart: "2026-11-09", microcycleType: "CARGA", mesocycleId: "b", descarga: false, fase: "base" },
+  ];
+  const t = (semana: SemanaDelPlanDelGrupo, id: string, dia: number, disciplina: string, titulo: string, duracionPedidaS: number) =>
+    hueco({ id, microcycleId: semana.id, weekStart: semana.weekStart, dia, disciplina, zona: null, familyId: null, peldano: null, workoutId: null, nivelRef: null, fijado: true, titulo, notas: null, carreraId: null, duracionPedidaS });
+  const FARLEK = "Carrera · FARLEK\n20'Z1 5x(2'Z4-1'Z1-2x30\"Z5/30\"Z1-2'Z1) 10'Z1";
+  const origen = [
+    t(SEM[1]!, "km", 3, "carrera", "Carrera · PRUEBA 3\n4KM Z4", 3020),
+    t(SEM[1]!, "pmax", 5, "ciclismo", "Ciclismo · PRUEBA 4\n10x 5\" PMAX 15\"Z6 1' Z1 2'Z2", 5600),
+  ];
+  const historial = new Map([["a", [t(SEM[0]!, "far", 3, "carrera", FARLEK, 3900), t(SEM[0]!, "nad", 5, "natacion", "Natación\n8x100 Z1", 3000)]]]);
+  const plan = () =>
+    planDeDuplicarHuecos({
+      origen: SEM[1]!,
+      huecosDelOrigen: origen,
+      destinos: [SEM[2]!],
+      existentes: new Map(),
+      hoy: HOY_ANTES,
+      sustituir: false,
+      progresarTexto: progresionDeTextosDelGrupo({ semanas: SEM, origen: SEM[1]!, huecosDelOrigen: origen, historial }),
+    }).destinos[0]!;
+
+  it("el test vuelve a la sesión de entrenamiento de ese día y deporte de la semana de antes, tal cual", () => {
+    const n = new Map(plan().nuevos.map((x) => [x.origenId, x]));
+    expect(n.get("km")).toMatchObject({ titulo: FARLEK, duracionPedidaS: 3900, motivoDelTexto: "test" });
+  });
+
+  it("si no la hay (ningún ciclismo el viernes de antes), se queda como estaba y lo dice", () => {
+    const n = new Map(plan().nuevos.map((x) => [x.origenId, x]));
+    expect(n.get("pmax")).toMatchObject({ titulo: origen[1]!.titulo, motivoDelTexto: "test_sin_sesion" });
+  });
+});
+
+describe("Lo que cuenta el volumen es lo que se escribe (ronda 3b)", () => {
+  it("la sesión nueva de una hermana que choca con un hueco que se queda: la de ORIGEN, la que contó", () => {
+    const SEM: SemanaDelPlanDelGrupo[] = [
+      { id: "o", weekStart: "2026-11-02", microcycleType: "CARGA", mesocycleId: "b", descarga: false, fase: "base" },
+      { id: "d", weekStart: "2026-11-09", microcycleType: "CARGA", mesocycleId: "b", descarga: false, fase: "base" },
+    ];
+    const c = (id: string, dia: number, titulo: string, dur: number, disciplina = "carrera") =>
+      hueco({ id, microcycleId: "o", weekStart: "2026-11-02", dia, disciplina, zona: null, familyId: null, peldano: null, workoutId: null, nivelRef: null, fijado: true, titulo, notas: null, carreraId: null, duracionPedidaS: dur });
+    const origen = [c("c1", 1, "Carrera\n40'Z1", 2400), c("c5", 5, "Carrera\n40'Z1", 2400), c("b2", 2, "Ciclismo\n90'Z1", 5400, "ciclismo")];
+    // El lunes del destino ya tiene una carrera con cambios individuales: la copia del lunes choca.
+    const queda = hueco({ id: "x", microcycleId: "d", weekStart: "2026-11-09", dia: 1, disciplina: "carrera", zona: null, familyId: null, peldano: null, workoutId: null, nivelRef: null, fijado: true, titulo: "Carrera\n30'Z1", notas: null, carreraId: null, duracionPedidaS: 1800 });
+    const d = planDeDuplicarHuecos({
+      origen: SEM[0]!,
+      huecosDelOrigen: origen,
+      destinos: [SEM[1]!],
+      existentes: new Map([["d", [queda]]]),
+      hoy: HOY_ANTES,
+      sustituir: true,
+      cambios: new Map([["x", 1]]),
+      // La regla sube la carrera del lunes (la que choca).
+      progresarTexto: (h) =>
+        h.id === "c1"
+          ? { tipo: "texto", titulo: "Carrera\n45'Z1", duracionPedidaS: 2700, distanciaPedidaM: null, motivo: "sube_palanca", cambia: true }
+          : { tipo: "texto", titulo: h.titulo!, duracionPedidaS: h.duracionPedidaS ?? null, distanciaPedidaM: null, motivo: "rodaje_corto", cambia: false },
+      volumen: {
+        horasOrigen: { carrera: 1.33, ciclismo: 1.5 },
+        horasPorSemana: new Map([["d", { carrera: 2.4, ciclismo: 1.5 }]]),
+        frecuencia: { carrera: 3, ciclismo: 1 },
+      },
+    }).destinos[0]!;
+    const nueva = d.nuevos.find((x) => x.nueva);
+    expect(nueva).toMatchObject({ titulo: "Carrera\n40'Z1", duracionPedidaS: 2400 });
+    // Lo escrito (las copias que entran) más lo que se queda (sus 30’) es lo que contó el volumen.
+    expect(d.volumen!.escritaS + 1800).toBe(d.volumen!.propuestaS);
+  });
+
+  it("y la doctrina de cada destino se mide con sus pasos desde la base (0 en un bloque nuevo), los que usa «Revisar con IA»", () => {
+    const SEM: SemanaDelPlanDelGrupo[] = [
+      { id: "o", weekStart: "2026-11-02", microcycleType: "CARGA", mesocycleId: "b", descarga: false, fase: "base" },
+      { id: "d", weekStart: "2026-11-09", microcycleType: "CARGA", mesocycleId: "b", descarga: false, fase: "base" },
+      { id: "n", weekStart: "2026-11-16", microcycleType: "CARGA", mesocycleId: "otro", descarga: false, fase: "base" },
+    ];
+    const h = hueco({ id: "r", microcycleId: "o", weekStart: "2026-11-02", dia: 1, disciplina: "carrera", titulo: "Carrera\n40'Z1", familyId: null, peldano: null, workoutId: null, fijado: true });
+    const p = planDeDuplicarHuecos({ origen: SEM[0]!, huecosDelOrigen: [h], destinos: [SEM[1]!, SEM[2]!], existentes: new Map(), hoy: HOY_ANTES, sustituir: false });
+    expect(p.destinos.map((x) => x.pasosDesdeLaBase)).toEqual([1, 0]);
   });
 });
 
@@ -1266,7 +1447,9 @@ describe("Adarraga 2-nov → 9-nov: ninguna sesión desaparece en silencio y su 
       medirForma({ clave, origen: "corpus", disciplina, texto, duracionS: 3600, distanciaM, workoutId: null })!;
     // Las mismas piezas en otro orden: otra forma de su repertorio, misma función, mismos metros.
     const MIERCOLES_OTRA = `8x50/10" 25PMD-25prog\n4x150/15" 50Z1-25BZ\n8x25/10" Prog 1-4\n4x150/15" AL VML\n8x50/10" 25X-25Z1\n4x150/15" 25 sensaciones - 25 Z1`;
-    const JUEVES_OTRA = `6x50/10" 1Z1-1PROGZ3\n2x200/20" pa tubo\n2x\n4x25/20" AL OND SUB\n2x100/10" VML\n200/20" resp c3/c5\n-----\n15x75/10" Z2\n-----\n200Z1`;
+    // (Su 6x50 con la Z3, dentro de su `2x` como en el jueves: fuera, la Z3 se queda en la mitad y otra forma no baja
+    // su calidad, 4-nov-2026.)
+    const JUEVES_OTRA = `2x200/20" pa tubo\n2x\n6x50/10" 1Z1-1PROGZ3\n4x25/20" AL OND SUB\n2x100/10" VML\n200/20" resp c3/c5\n-----\n15x75/10" Z2\n-----\n200Z1`;
     const repertorio = [forma("mie-otra", MIERCOLES_OTRA, "natacion", 2800), forma("jue-otra", JUEVES_OTRA, "natacion", 3400)];
 
     const plan = (origen: HuecoDelGrupo[], historial: Map<string, HuecoDelGrupo[]>) => {

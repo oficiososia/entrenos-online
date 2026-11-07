@@ -31,6 +31,8 @@ import { normalizarTexto } from "@/lib/workouts/sesion-leida";
 import { parseWorkoutDescription, type DisciplineCode } from "@/lib/workouts/parser";
 import { medidaDelTexto, moldeDe, techoDe } from "./progresar-por-tendencia";
 import { esRodaje, esSerieSinZona, zonasEscritas } from "./progresar-texto";
+// El ritmo con que se cuenta un nado sin duración: el del motor (`ritmoDelNado` por defecto), no otro.
+import { RITMO_DE_NADO_POR_DEFECTO_S_POR_M } from "@/lib/grupos/volumen-de-la-semana";
 
 /* -------------------------------------------------------------------------- */
 /* El esquema                                                                  */
@@ -141,13 +143,11 @@ export function emparejarPorDia<T extends SesionDelBanco>(reales: readonly T[], 
 const RESISTENCIA: ReadonlySet<string> = new Set(["natacion", "ciclismo", "carrera"]);
 export const esResistencia = (d: string): d is DisciplineCode => RESISTENCIA.has(d);
 
-/** ⚠️ El ritmo con que se cuenta un nado sin duración (s por metro; el de `ritmoDelNado` por defecto). */
-export const RITMO_DE_NADO_S_POR_M = 0.9;
 
 /** Lo que dura una sesión para las horas de la semana (un nado sin duración, por sus metros). */
 export function duracionParaLaSemana(s: Pick<SesionDelBanco, "disciplina" | "duracion_s" | "distancia_m">): number {
   if (s.duracion_s != null && s.duracion_s > 0) return s.duracion_s;
-  if (s.disciplina === "natacion" && s.distancia_m != null && s.distancia_m > 0) return Math.round(s.distancia_m * RITMO_DE_NADO_S_POR_M);
+  if (s.disciplina === "natacion" && s.distancia_m != null && s.distancia_m > 0) return Math.round(s.distancia_m * RITMO_DE_NADO_POR_DEFECTO_S_POR_M);
   return 0;
 }
 
