@@ -1,0 +1,529 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Insignias y motivación en los grupos · Nexo</title>
+<style>
+@font-face { font-family: "Schibsted Grotesk"; src: url("fonts/schibsted-grotesk-latin.woff2") format("woff2"); font-weight: 400 900; unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+2074, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: "Schibsted Grotesk"; src: url("fonts/schibsted-grotesk-latin-ext.woff2") format("woff2"); font-weight: 400 900; unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+:root { --noche:#121A26; --papel:#F7F5F0; --laton:#B08A4A; --laton-ink:#7D5F2C; --muted:#3A4250; --sub:#5B6270; --borde:#E2DED5; --surf:#EFECE5; --ok:#147739; }
+@page { size: A4; margin: 15mm 14mm 16mm; }
+* { box-sizing: border-box; }
+html { font-family: "Schibsted Grotesk", system-ui, sans-serif; color: var(--noche); font-size: 10.2pt; line-height: 1.45; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+body { margin: 0; background: #fff; }
+h1,h2,h3,h4 { margin: 0; line-height: 1.15; }
+h2 { font-size: 21pt; font-weight: 800; letter-spacing: -.01em; margin-bottom: 3mm; }
+h2 + .lead { margin-top: 0; }
+h3 { font-size: 12.5pt; font-weight: 700; }
+p { margin: 0 0 2.5mm; }
+.lead { font-size: 11pt; color: var(--muted); max-width: 150mm; }
+.kicker { text-transform: uppercase; letter-spacing: .14em; font-size: 7.8pt; font-weight: 700; color: var(--laton-ink); margin-bottom: 2mm; }
+.pag { break-before: page; }
+section { break-inside: auto; }
+
+/* portada */
+.portada { height: 266mm; background: var(--noche); color: var(--papel); margin: -15mm -14mm -16mm; padding: 28mm 20mm 20mm; position: relative; overflow: hidden; break-after: page; display: flex; flex-direction: column; }
+.portada .marca { font-weight: 800; font-size: 15pt; letter-spacing: .02em; color: var(--laton); }
+.portada h1 { font-size: 38pt; font-weight: 800; letter-spacing: -.02em; margin: 22mm 0 6mm; max-width: 150mm; }
+.portada .sub { font-size: 13pt; color: #CFCABD; max-width: 140mm; }
+.portada .fila { margin-top: auto; display: grid; grid-template-columns: repeat(6, 1fr); gap: 3mm; }
+.portada .fila img { width: 100%; background: var(--papel); border-radius: 3mm; }
+.portada .pie { margin-top: 8mm; font-size: 9pt; color: #A9A396; }
+
+/* índice */
+.indice { list-style: none; padding: 0; margin: 8mm 0 0; counter-reset: i; }
+.indice li { display: flex; gap: 5mm; padding: 4mm 0; border-bottom: .3mm solid var(--borde); align-items: baseline; }
+.indice li b { font-size: 12pt; font-weight: 700; flex: 0 0 8mm; color: var(--laton-ink); }
+.indice li span { flex: 1; font-size: 12pt; font-weight: 600; }
+.indice li small { color: var(--sub); font-size: 9pt; }
+
+/* cajas */
+.caja { background: var(--papel); border: .3mm solid var(--borde); border-radius: 3mm; padding: 4mm 5mm; margin: 4mm 0; break-inside: avoid; }
+.caja h4 { font-size: 10pt; margin-bottom: 1.5mm; }
+.caja ul { margin: 0; padding-left: 4.5mm; }
+.caja li { margin-bottom: 1mm; }
+
+/* chips de estado */
+.chip { display: inline-block; font-size: 7.6pt; font-weight: 700; padding: .6mm 2.4mm; border-radius: 6mm; letter-spacing: .03em; white-space: nowrap; vertical-align: 1px; }
+.prod { background: #DDF1E3; color: #0F5C2D; }
+.conf { background: #FBEBC8; color: #7A5410; }
+.des  { background: #DCE6F7; color: #1F3F7A; }
+.dis  { background: #E9E4F3; color: #4B3A7A; }
+
+
+/* insignias nuevas */
+.nue { background: #F6E3D0; color: #7A3A0F; }
+.fam { border: .3mm solid var(--borde); border-radius: 3mm; padding: 3mm 4mm; margin: 3mm 0; background: #fff; break-inside: avoid; }
+.fam .cab { display: flex; justify-content: space-between; align-items: baseline; gap: 3mm; }
+.fam h3 { font-size: 11pt; margin: 0; }
+.fam .como { font-size: 8.6pt; color: var(--muted); margin: 1mm 0 2mm; }
+.fam .tira { display: flex; flex-wrap: wrap; gap: 1.6mm; background: var(--papel); border-radius: 2mm; padding: 2mm; }
+.fam .tira figure { margin: 0; width: 16.5mm; text-align: center; }
+.fam .tira img { width: 16mm; height: 16mm; display: block; }
+.fam .tira figcaption { font-size: 6.4pt; color: var(--sub); line-height: 1.15; margin-top: .3mm; }
+.fam dl { margin: 2mm 0 0; font-size: 7.9pt; display: grid; grid-template-columns: 17mm 1fr; gap: .6mm 1.5mm; color: var(--sub); }
+.fam dt { font-weight: 700; color: var(--laton-ink); }
+.fam dd { margin: 0; }
+
+/* fichas de insignias */
+.rejilla { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4mm; margin-top: 4mm; }
+.ficha { border: .3mm solid var(--borde); border-radius: 3mm; padding: 3mm; background: #fff; break-inside: avoid; display: flex; flex-direction: column; }
+.ficha .img { background: var(--papel); border-radius: 2mm; padding: 1.5mm; display: flex; justify-content: center; }
+.ficha .img img { width: 27mm; height: 27mm; display: block; }
+.ficha h3 { font-size: 10.5pt; margin: 2.5mm 0 1mm; }
+.ficha .como { font-size: 8.6pt; color: var(--muted); margin-bottom: 1.5mm; }
+.ficha dl { margin: auto 0 0; font-size: 7.9pt; display: grid; grid-template-columns: 17mm 1fr; gap: .6mm 1.5mm; color: var(--sub); }
+.ficha dt { font-weight: 700; color: var(--noche); }
+.ficha dd { margin: 0; }
+.ficha .est { margin-top: 1.5mm; }
+
+/* móvil + texto */
+.mov { display: grid; grid-template-columns: 62mm 1fr; gap: 8mm; align-items: start; margin: 5mm 0 7mm; break-inside: avoid; }
+.mov.inv { grid-template-columns: 1fr 62mm; }
+.mov.inv figure { order: 2; }
+.mov figure { margin: 0; }
+.mov figure img { width: 100%; display: block; border: .35mm solid #CFC9BC; border-radius: 4mm; box-shadow: 0 1mm 3mm rgba(18,26,38,.15); }
+.mov figcaption { font-size: 7.6pt; color: var(--sub); margin-top: 1.5mm; text-align: center; }
+.mov h3 { margin-bottom: 1.5mm; }
+.mov .que { font-size: 9.4pt; }
+.mov ul { margin: 0 0 2.5mm; padding-left: 4.5mm; font-size: 9.4pt; }
+.mov li { margin-bottom: 1mm; }
+.dosmov { display: grid; grid-template-columns: 1fr 1fr; gap: 6mm; }
+.rank5 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3.5mm; margin: 3mm 0 4mm; }
+.rank5 figure { margin: 0; break-inside: avoid; }
+.rank5 img { width: 100%; border: .3mm solid var(--borde); border-radius: 3mm; display: block; }
+.rank5 figcaption { font-size: 7.6pt; color: var(--sub); margin-top: 1mm; }
+
+table { width: 100%; border-collapse: collapse; font-size: 8.8pt; margin: 3mm 0; }
+th { text-align: left; font-size: 7.8pt; text-transform: uppercase; letter-spacing: .06em; color: var(--sub); border-bottom: .4mm solid var(--noche); padding: 1.6mm 2mm; }
+td { border-bottom: .25mm solid var(--borde); padding: 2mm; vertical-align: top; }
+tr { break-inside: avoid; }
+
+/* ideas */
+.idea { display: grid; grid-template-columns: 11mm 1fr; gap: 4mm; border-top: .3mm solid var(--borde); padding: 2.4mm 0; break-inside: avoid; }
+.idea .n { width: 9mm; height: 9mm; border-radius: 50%; background: var(--noche); color: var(--laton); font-weight: 800; display: grid; place-items: center; font-size: 11pt; }
+.idea h3 { margin-bottom: 1mm; }
+.idea p { font-size: 8.9pt; margin-bottom: 1mm; line-height:1.38; }
+.etq { font-size: 7.8pt; color: var(--sub); }
+.etq b { color: var(--noche); }
+</style>
+</head>
+<body>
+
+<!-- PORTADA -->
+<div class="portada">
+  <div class="marca">NEXO · ENTRENOS ONLINE</div>
+  <h1>Insignias y motivación en los grupos</h1>
+  <div class="sub">Todo lo que la app da hoy al atleta para animarse a entrenar con su grupo, con las capturas reales de la app en móvil.</div>
+  <div class="fila">
+    <img src="img/ins-racha_4.png" alt=""><img src="img/ins-racha_8.png" alt=""><img src="img/ins-racha_12.png" alt="">
+    <img src="img/ins-racha_26.png" alt=""><img src="img/ins-agua_constante.png" alt=""><img src="img/ins-mes_record.png" alt="">
+  </div>
+  <div class="pie">Documento para el entrenador · 8 de noviembre de 2026 · Capturas de la app del atleta (Nexo) a 390 × 844 con atletas y grupo de PRUEBA (datos inventados).</div>
+</div>
+
+<!-- ÍNDICE -->
+<section>
+  <div class="kicker">Contenido</div>
+  <h2>Índice</h2>
+  <ol class="indice">
+    <li><b>1</b><span>Cómo funciona el grupo, en una página</span></li>
+    <li><b>2</b><span>Las insignias <small>· 89 diseños de 23 tipos; las nuevas, en tiras por familia</small></span></li>
+    <li><b>3</b><span>Cómo se motiva hoy al atleta dentro del grupo <small>· 9 mecanismos con captura</small></span></li>
+    <li><b>4</b><span>Lo que ve y hace el entrenador <small>· pestaña «Comunidad»</small></span></li>
+    <li><b>5</b><span>Avisos al móvil (push)</span></li>
+    <li><b>6</b><span>Estado de cada pieza y lo que falta por confirmar</span></li>
+    <li><b>7</b><span>Ideas para motivar más <small>· 7 propuestas priorizadas</small></span></li>
+  </ol>
+  <div class="caja" style="margin-top:12mm">
+    <h4>Cómo leer este documento</h4>
+    <ul>
+      <li><span class="chip prod">EN PRODUCCIÓN</span> la pieza existe en el código y fue desplegada (estado del 2 de noviembre).</li>
+      <li><span class="chip conf">POR CONFIRMAR</span> hay un dato que no he podido comprobar sin tocar producción.</li>
+      <li><span class="chip des">EN DESARROLLO</span> está programado pero aún no se ha visto en producción.</li>
+      <li><span class="chip dis">SOLO DISEÑADO</span> está pensado, no construido (solo aparece en las ideas del final).</li>
+      <li>Todos los umbrales (80 %, 85 %, 3 nados…) son <b>parámetros configurables</b>, no cifras fijas: se pueden cambiar sin rehacer nada.</li>
+    </ul>
+  </div>
+</section>
+
+<!-- 1. CÓMO FUNCIONA -->
+<section class="pag">
+  <div class="kicker">1 · Visión general</div>
+  <h2>Cómo funciona el grupo</h2>
+  <p class="lead">«El grupo» es la sección social de la app del atleta, al estilo de los clubes de Strava: cada uno ve lo que hacen sus compañeros y se anima con ellos. Con tres ideas de fondo, que decidió el entrenador:</p>
+
+  <div class="caja">
+    <h4>Las decisiones de diseño</h4>
+    <ul>
+      <li><b>Motivar a todos, no solo a los de arriba.</b> Hay cinco rankings distintos (cada uno con ganadores distintos) y cada tarjeta enseña el podio y <i>tu</i> puesto; nunca la cola de la clasificación.</li>
+      <li><b>Compites contra tu propio plan.</b> La constancia se mide sobre lo que el entrenador le puso a <i>ese</i> atleta, no sobre kilómetros absolutos. Solo el ranking de «Horas» es absoluto, y va el último.</li>
+      <li><b>Nadie comparte sin querer.</b> Al entrar por primera vez se pide permiso con tres interruptores apagados. Quien no comparte, no ve lo de los demás.</li>
+    </ul>
+  </div>
+
+  <div class="mov">
+    <figure><img src="img/m-grupo-consentimiento.png" alt="Hoja de consentimiento"><figcaption>La hoja de permiso, tal como la ve el atleta (se pidió solo para esta captura: no se guardó nada)</figcaption></figure>
+    <div>
+      <h3>El permiso, por partes <span class="chip prod">EN PRODUCCIÓN</span></h3>
+      <ul>
+        <li><b>Compartir mis entrenos</b> con el grupo: título, deporte, duración, distancia y franja («mañana», «tarde»).</li>
+        <li><b>Compartir mis insignias</b>: que el grupo vea cuándo las gano.</li>
+        <li><b>Aparecer en los rankings.</b></li>
+      </ul>
+      <p class="que"><b>Lo que nunca se comparte:</b> pulso, potencia, ritmo, mapa o GPS, hora exacta, esfuerzo percibido, sensaciones, notas al entrenador, lesiones ni peso. Los menores de 16 años quedan fuera del feed y de los rankings. Los datos de Strava no entran en nada de esta sección.</p>
+      <p class="que">Se puede cambiar o retirar cuando se quiera desde el icono de ajustes de la cabecera del grupo.</p>
+      <h3 style="margin-top:5mm">Dónde vive en la app</h3>
+      <p class="que">La pestaña de la barra inferior que antes era «Coach» ahora es <b>«Grupo»</b>. Arriba hay un selector <b>Grupo · Entrenador</b>: el chat con el entrenador sigue ahí como segunda vista. Además, «Hoy» enseña un resumen del grupo. Si el atleta no tiene grupo, la pestaña lleva directamente al chat.</p>
+    </div>
+  </div>
+</section>
+
+<!-- 2. INSIGNIAS -->
+<section class="pag">
+  <div class="kicker">2 · Insignias</div>
+  <h2>Las insignias</h2>
+  <p class="lead">Hay <b>23 tipos</b> de insignia en el catálogo: los 11 de siempre más «Desnivel» y 11 de logros nuevos (ver la página siguiente). «Primera distancia» tiene un dorsal distinto por deporte y distancia (16 diseños); en total la vitrina cuenta <b>89 diseños</b>. Son de esmalte y metal (cobre, plata y oro), diseñadas para parecerse a las de Strava o Garmin; el entrenador las aprobó en octubre/noviembre. Las gana el atleta <b>solo</b>: no las puede darse él ni asignarlas nadie a mano (hoy).</p>
+
+  <div class="caja">
+    <h4>Reglas comunes</h4>
+    <ul>
+      <li><b>Semana</b> = de lunes a domingo (hora de Madrid). Solo cuentan semanas <b>cerradas</b>.</li>
+      <li><b>«Semana cumplida»</b> = hecho al menos el <b>80 %</b> de lo planificado, con un mínimo de <b>2 sesiones</b> puestas en el plan. Una semana sin plan no cuenta ni rompe la racha; una semana con plan y sin cumplir <b>sí la rompe</b>.</li>
+      <li><b>Las insignias no miran las lesiones</b> (para que no delaten a quien estuvo lesionado). Lo que se mide es el plan del atleta, que el entrenador ya ha adaptado.</li>
+      <li>Se otorgan de noche (06:00 UTC) con un proceso automático, y el atleta recibe un aviso al móvil. Solo se premia lo que pasa <b>desde el 2 de noviembre de 2026</b>: el histórico anterior no se reparte de golpe.</li>
+      <li>La vitrina («Mis insignias») también enseña las <b>próximas</b> con su progreso («3 de 4 semanas», «7,5 de 10 km»).</li>
+    </ul>
+  </div>
+
+  <div class="rejilla">
+    <div class="ficha"><div class="img"><img src="img/ins-semana_cumplida.png" alt="Semana cumplida"></div>
+      <h3>Semana cumplida</h3><div class="como">Haces al menos el 80 % de tu semana de plan. Es la insignia «de base»: se repite cada semana que se cumple.</div>
+      <dl><dt>Umbral</dt><dd>≥ 80 %, mín. 2 sesiones</dd><dt>Deporte</dt><dd>Todos</dd><dt>Datos</dt><dd>Plan hecho / planificado</dd></dl><div class="est"><span class="chip prod">EN PRODUCCIÓN</span></div></div>
+
+    <div class="ficha"><div class="img"><img src="img/ins-racha_4.png" alt="4 semanas seguidas"></div>
+      <h3>4 semanas seguidas</h3><div class="como">Cuatro semanas cumplidas sin cortar la racha. Cobre.</div>
+      <dl><dt>Umbral</dt><dd>4 semanas cumplidas seguidas</dd><dt>Deporte</dt><dd>Todos</dd><dt>Nivel</dt><dd>Cobre</dd></dl><div class="est"><span class="chip prod">EN PRODUCCIÓN</span></div></div>
+
+    <div class="ficha"><div class="img"><img src="img/ins-racha_8.png" alt="8 semanas seguidas"></div>
+      <h3>8 semanas seguidas</h3><div class="como">Dos meses cumpliendo el plan. Plata.</div>
+      <dl><dt>Umbral</dt><dd>8 semanas cumplidas seguidas</dd><dt>Deporte</dt><dd>Todos</dd><dt>Nivel</dt><dd>Plata</dd></dl><div class="est"><span class="chip prod">EN PRODUCCIÓN</span></div></div>
+
+    <div class="ficha"><div class="img"><img src="img/ins-racha_12.png" alt="12 semanas seguidas"></div>
+      <h3>12 semanas seguidas</h3><div class="como">Un trimestre entero de constancia. Oro con laurel.</div>
+      <dl><dt>Umbral</dt><dd>12 semanas cumplidas seguidas</dd><dt>Deporte</dt><dd>Todos</dd><dt>Nivel</dt><dd>Oro</dd></dl><div class="est"><span class="chip prod">EN PRODUCCIÓN</span></div></div>
+
+    <div class="ficha"><div class="img"><img src="img/ins-racha_26.png" alt="26 semanas seguidas"></div>
+      <h3>26 semanas seguidas</h3><div class="como">Medio año cumpliendo el plan. Oro, cinta y estrellas: la más difícil de la serie.</div>
+      <dl><dt>Umbral</dt><dd>26 semanas cumplidas seguidas</dd><dt>Deporte</dt><dd>Todos</dd><dt>Nivel</dt><dd>Oro</dd></dl><div class="est"><span class="chip prod">EN PRODUCCIÓN</span></div></div>
+
+    <div class="ficha"><div class="img"><img src="img/ins-mes_constante.png" alt="Mes constante"></div>
+      <h3>Mes constante</h3><div class="como">Haces al menos el 85 % de tu plan del mes completo. Se da al cerrar el mes.</div>
+      <dl><dt>Umbral</dt><dd>≥ 85 % del mes, mín. 4 sesiones</dd><dt>Deporte</dt><dd>Todos</dd><dt>Datos</dt><dd>Plan</dd></dl><div class="est"><span class="chip prod">EN PRODUCCIÓN</span></div></div>
+
+    <div class="ficha"><div class="img"><img src="img/ins-vuelta.png" alt="La vuelta"></div>
+      <h3>La vuelta</h3><div class="como">Vuelves a cumplir tu plan después de unas semanas difíciles: dos semanas cumplidas tras dos semanas muy bajas. Premia volver, no no haber fallado.</div>
+      <dl><dt>Umbral</dt><dd>2 semanas &lt; 30 %, luego 2 cumplidas</dd><dt>Deporte</dt><dd>Todos</dd><dt>Datos</dt><dd>Plan</dd></dl><div class="est"><span class="chip prod">EN PRODUCCIÓN</span></div></div>
+
+    <div class="ficha"><div class="img"><img src="img/ins-agua_constante.png" alt="Agua constante"></div>
+      <h3>Agua constante</h3><div class="como">Tres nados por semana durante cuatro semanas seguidas. Se repite en cada múltiplo (8, 12… semanas).</div>
+      <dl><dt>Umbral</dt><dd>≥ 3 nados/semana × 4 semanas</dd><dt>Deporte</dt><dd>Natación</dd><dt>Datos</dt><dd>Nados hechos del plan</dd></dl><div class="est"><span class="chip prod">EN PRODUCCIÓN</span></div></div>
+
+    <div class="ficha"><div class="img"><img src="img/ins-meta_del_grupo.png" alt="Meta del grupo"></div>
+      <h3>Meta del grupo</h3><div class="como">El grupo llegó a su meta de la semana y tú cumpliste la tuya. Tres figuritas unidas en cordada.</div>
+      <dl><dt>Umbral</dt><dd>Meta común (85 % por defecto, cambiable por grupo)</dd><dt>Deporte</dt><dd>Todos</dd><dt>Quién</dt><dd>Solo quien comparte y cumplió</dd></dl><div class="est"><span class="chip prod">EN PRODUCCIÓN</span> <span class="chip conf">POR CONFIRMAR</span></div></div>
+
+    <div class="ficha"><div class="img"><img src="img/ins-mes_record.png" alt="Mes récord"></div>
+      <h3>Mes récord</h3><div class="como">Tu mes con más horas de entreno de toda tu historia (necesita al menos 3 meses de histórico previo).</div>
+      <dl><dt>Umbral</dt><dd>Más horas que cualquier mes anterior</dd><dt>Deporte</dt><dd>Todos</dd><dt>Datos</dt><dd>Plan + actividades (sin Strava)</dd></dl><div class="est"><span class="chip prod">EN PRODUCCIÓN</span></div></div>
+
+    <div class="ficha"><div class="img"><img src="img/ins-dist_carrera_10.png" alt="Primeros 10 km corriendo"></div>
+      <h3>Primeros 10 km corriendo</h3><div class="como">Dorsal de carrera (verde). Primera vez que llega a los 10 km.</div>
+      <dl><dt>Umbral</dt><dd>10 km</dd><dt>Deporte</dt><dd>Carrera</dd><dt>Datos</dt><dd>Actividades (sin Strava)</dd></dl><div class="est"><span class="chip prod">EN PRODUCCIÓN</span></div></div>
+
+    <div class="ficha"><div class="img"><img src="img/ins-dist_carrera_21.png" alt="Primeros 21,1 km corriendo"></div>
+      <h3>Primeros 21,1 km corriendo</h3><div class="como">Su primera media maratón.</div>
+      <dl><dt>Umbral</dt><dd>21,1 km</dd><dt>Deporte</dt><dd>Carrera</dd><dt>Datos</dt><dd>Actividades (sin Strava)</dd></dl><div class="est"><span class="chip prod">EN PRODUCCIÓN</span></div></div>
+
+    <div class="ficha"><div class="img"><img src="img/ins-dist_carrera_42.png" alt="Primeros 42,2 km corriendo"></div>
+      <h3>Primeros 42,2 km corriendo</h3><div class="como">Su primera maratón.</div>
+      <dl><dt>Umbral</dt><dd>42,2 km</dd><dt>Deporte</dt><dd>Carrera</dd><dt>Datos</dt><dd>Actividades (sin Strava)</dd></dl><div class="est"><span class="chip prod">EN PRODUCCIÓN</span></div></div>
+
+    <div class="ficha"><div class="img"><img src="img/ins-dist_ciclismo_100.png" alt="Primeros 100 km en bici"></div>
+      <h3>Primeros 100 km en bici</h3><div class="como">Dorsal de ciclismo (naranja). Su primer «centenario».</div>
+      <dl><dt>Umbral</dt><dd>100 km</dd><dt>Deporte</dt><dd>Ciclismo</dd><dt>Datos</dt><dd>Actividades (sin Strava)</dd></dl><div class="est"><span class="chip prod">EN PRODUCCIÓN</span></div></div>
+
+  </div>
+
+  <div class="caja">
+    <h4>Lo que conviene que sepas</h4>
+    <ul>
+      <li>Hoy <b>no hay insignias de carrera continua, de bici constante ni de fuerza</b>: solo «agua constante» tiene versión por deporte. Ver las ideas del final.</li>
+      <li>Las distancias de «Primera distancia» no se piden por deporte en el plan: se miden por lo que el atleta <i>hizo</i> (actividades que llegan de su reloj), nunca por lo planificado.</li>
+      <li>Las insignias de rachas, mes constante y vuelta miran el <b>plan</b>; por eso un buen plan adaptado a cada atleta es lo que decide si las gana.</li>
+    </ul>
+  </div>
+</section>
+
+<!-- 2b. INSIGNIAS NUEVAS -->
+<section class="pag">
+  <div class="kicker">2 · Insignias · nuevas de noviembre</div>
+  <h2>Insignias nuevas (8 de noviembre de 2026)</h2>
+  <p class="lead">15 familias nuevas o ampliadas, <b>75 dibujos nuevos</b>. Todas con el mismo esmalte y metal que las demás: cobre, plata y oro suben con el escalón. Se otorgan de noche igual que el resto y solo cuentan lo que se cruza <b>desde el 2 de noviembre</b> (sin histórico). Strava no cuenta nunca (su licencia lo prohíbe).</p>
+  <div class="caja">
+    <h4>Qué falta para que salgan</h4>
+    <ul>
+      <li><span class="chip nue">EN CÓDIGO, SIN DESPLEGAR</span>: la lógica ya está en las dos apps y en el proceso nocturno; basta desplegar.</li>
+      <li><span class="chip nue">MIGRACIÓN SIN APLICAR</span>: además necesitan las migraciones <b>20261108120000</b> y <b>20261108130000</b> en la base de datos (las aplica el dueño, en ese orden y después de la 20261102210000). Mientras no estén, la app no rompe: simplemente no se otorgan.</li>
+    </ul>
+  </div>
+
+  <div class="fam"><div class="cab"><h3>Natación: 1 a 10 km en una sola sesión</h3><span class="chip nue">NUEVA · EN CÓDIGO, SIN DESPLEGAR</span></div><div class="como">Un dorsal por kilómetro, del 1 al 10. «Seguido» = en UNA sola sesión: se mide la distancia total de la actividad, así que no se sabe si hubo paradas. Cobre de 1 a 3 km, plata de 4 a 6, oro de 7 a 10. Sustituye a los antiguos 2, 3 y 4 km.</div>
+    <div class="tira"><figure><img src="img/ins-nat1.png" alt="1 km"><figcaption>1 km</figcaption></figure><figure><img src="img/ins-nat2.png" alt="2 km"><figcaption>2 km</figcaption></figure><figure><img src="img/ins-nat3.png" alt="3 km"><figcaption>3 km</figcaption></figure><figure><img src="img/ins-nat4.png" alt="4 km"><figcaption>4 km</figcaption></figure><figure><img src="img/ins-nat5.png" alt="5 km"><figcaption>5 km</figcaption></figure><figure><img src="img/ins-nat6.png" alt="6 km"><figcaption>6 km</figcaption></figure><figure><img src="img/ins-nat7.png" alt="7 km"><figcaption>7 km</figcaption></figure><figure><img src="img/ins-nat8.png" alt="8 km"><figcaption>8 km</figcaption></figure><figure><img src="img/ins-nat9.png" alt="9 km"><figcaption>9 km</figcaption></figure><figure><img src="img/ins-nat10.png" alt="10 km"><figcaption>10 km</figcaption></figure></div>
+    <dl><dt>Umbral</dt><dd>1, 2, 3 … 10 km en una actividad</dd><dt>Datos</dt><dd>Actividades (sin Strava)</dd></dl></div>
+
+  <div class="fam"><div class="cab"><h3>Bici: 100, 150 y 200 km</h3><span class="chip nue">NUEVA · EN CÓDIGO, SIN DESPLEGAR</span></div><div class="como">El hito de 160 km se cambia por 150 y se añade el de 200. Quien ya había ganado el 160 conserva el logro como «150 km» (la migración renombra el periodo).</div>
+    <div class="tira"><figure><img src="img/ins-dist_ciclismo_100.png" alt="100 km"><figcaption>100 km</figcaption></figure><figure><img src="img/ins-dist_ciclismo_150.png" alt="150 km"><figcaption>150 km</figcaption></figure><figure><img src="img/ins-dist_ciclismo_200.png" alt="200 km"><figcaption>200 km</figcaption></figure></div>
+    <dl><dt>Umbral</dt><dd>100 / 150 / 200 km en una salida</dd><dt>Datos</dt><dd>Actividades (sin Strava)</dd></dl></div>
+
+  <div class="fam"><div class="cab"><h3>Desnivel en una salida: carrera</h3><span class="chip nue">NUEVA · MIGRACIÓN SIN APLICAR</span></div><div class="como">Desnivel positivo de una sola actividad. 8.848 m es un «Everesting»: la altura del Everest subida de una vez. Metal por escalón.</div>
+    <div class="tira"><figure><img src="img/ins-desn_carrera_500.png" alt="+500 m"><figcaption>+500 m</figcaption></figure><figure><img src="img/ins-desn_carrera_1000.png" alt="+1.000 m"><figcaption>+1.000 m</figcaption></figure><figure><img src="img/ins-desn_carrera_2000.png" alt="+2.000 m"><figcaption>+2.000 m</figcaption></figure><figure><img src="img/ins-desn_carrera_8848.png" alt="+8.848 m"><figcaption>+8.848 m</figcaption></figure></div>
+    <dl><dt>Umbral</dt><dd>500 / 1.000 / 2.000 / 8.848 m D+</dd><dt>Datos</dt><dd>Actividades (sin Strava), sin cinta</dd></dl></div>
+
+  <div class="fam"><div class="cab"><h3>Desnivel en una salida: bici</h3><span class="chip nue">NUEVA · MIGRACIÓN SIN APLICAR</span></div><div class="como">Lo mismo en bici. Sin rodillo (el desnivel virtual no es subir).</div>
+    <div class="tira"><figure><img src="img/ins-desn_ciclismo_500.png" alt="+500 m"><figcaption>+500 m</figcaption></figure><figure><img src="img/ins-desn_ciclismo_1000.png" alt="+1.000 m"><figcaption>+1.000 m</figcaption></figure><figure><img src="img/ins-desn_ciclismo_2000.png" alt="+2.000 m"><figcaption>+2.000 m</figcaption></figure><figure><img src="img/ins-desn_ciclismo_3000.png" alt="+3.000 m"><figcaption>+3.000 m</figcaption></figure><figure><img src="img/ins-desn_ciclismo_8848.png" alt="+8.848 m"><figcaption>+8.848 m</figcaption></figure></div>
+    <dl><dt>Umbral</dt><dd>500 / 1.000 / 2.000 / 3.000 / 8.848 m D+</dd><dt>Datos</dt><dd>Actividades (sin Strava), sin rodillo</dd></dl></div>
+
+  <div class="fam"><div class="cab"><h3>Salida larga</h3><span class="chip nue">NUEVA · MIGRACIÓN SIN APLICAR</span></div><div class="como">Tiempo en movimiento de UNA actividad, por deporte. Dura lo que dura una salida, parones incluidos.</div>
+    <div class="tira"><figure><img src="img/ins-sl_nat_3600.png" alt="1 h nado"><figcaption>1 h nado</figcaption></figure><figure><img src="img/ins-sl_nat_5400.png" alt="1,5 h"><figcaption>1,5 h</figcaption></figure><figure><img src="img/ins-sl_nat_7200.png" alt="2 h"><figcaption>2 h</figcaption></figure><figure><img src="img/ins-sl_car_5400.png" alt="1,5 h correr"><figcaption>1,5 h correr</figcaption></figure><figure><img src="img/ins-sl_car_7200.png" alt="2 h"><figcaption>2 h</figcaption></figure><figure><img src="img/ins-sl_car_10800.png" alt="3 h"><figcaption>3 h</figcaption></figure><figure><img src="img/ins-sl_car_14400.png" alt="4 h"><figcaption>4 h</figcaption></figure><figure><img src="img/ins-sl_bici_7200.png" alt="2 h bici"><figcaption>2 h bici</figcaption></figure><figure><img src="img/ins-sl_bici_10800.png" alt="3 h"><figcaption>3 h</figcaption></figure><figure><img src="img/ins-sl_bici_14400.png" alt="4 h"><figcaption>4 h</figcaption></figure><figure><img src="img/ins-sl_bici_21600.png" alt="6 h"><figcaption>6 h</figcaption></figure></div>
+    <dl><dt>Umbral</dt><dd>Nado 1 / 1,5 / 2 h · carrera 1,5 / 2 / 3 / 4 h · bici 2 / 3 / 4 / 6 h</dd><dt>Datos</dt><dd>Tiempo en movimiento de la actividad</dd></dl></div>
+
+  <div class="fam"><div class="cab"><h3>Gran fondo</h3><span class="chip nue">NUEVA · MIGRACIÓN SIN APLICAR</span></div><div class="como">Una salida en bici de al menos 100 km con al menos 1.500 m de desnivel positivo, las dos a la vez. Una sola insignia.</div>
+    <div class="tira"><figure><img src="img/ins-gran_fondo.png" alt="100 km + 1.500 m"><figcaption>100 km + 1.500 m</figcaption></figure></div>
+    <dl><dt>Umbral</dt><dd>≥ 100 km y ≥ 1.500 m D+ en la misma salida</dd><dt>Datos</dt><dd>Distancia y desnivel de la actividad (sin rodillo)</dd></dl></div>
+
+  <div class="fam"><div class="cab"><h3>Brick</h3><span class="chip nue">NUEVA · MIGRACIÓN SIN APLICAR</span></div><div class="como">Bici y carrera el mismo día, al menos 30 minutos de cada una.</div>
+    <div class="tira"><figure><img src="img/ins-brick_1.png" alt="1.er brick"><figcaption>1.er brick</figcaption></figure><figure><img src="img/ins-brick_5.png" alt="5"><figcaption>5</figcaption></figure><figure><img src="img/ins-brick_20.png" alt="20"><figcaption>20</figcaption></figure></div>
+    <dl><dt>Umbral</dt><dd>1 / 5 / 20 días con brick</dd><dt>Datos</dt><dd>Dos actividades del mismo día</dd></dl></div>
+
+  <div class="fam"><div class="cab"><h3>Semana de triatleta</h3><span class="chip nue">NUEVA · MIGRACIÓN SIN APLICAR</span></div><div class="como">Nado, bici y carrera en la misma semana (lunes a domingo).</div>
+    <div class="tira"><figure><img src="img/ins-tri_1.png" alt="1 semana"><figcaption>1 semana</figcaption></figure><figure><img src="img/ins-tri_5.png" alt="5"><figcaption>5</figcaption></figure><figure><img src="img/ins-tri_10.png" alt="10"><figcaption>10</figcaption></figure></div>
+    <dl><dt>Umbral</dt><dd>1 / 5 / 10 semanas</dd><dt>Datos</dt><dd>Tipo de las actividades</dd></dl></div>
+
+  <div class="fam"><div class="cab"><h3>Aniversario</h3><span class="chip nue">NUEVA · MIGRACIÓN SIN APLICAR</span></div><div class="como">Años desde el alta con el entrenador.</div>
+    <div class="tira"><figure><img src="img/ins-aniv_1.png" alt="1 año"><figcaption>1 año</figcaption></figure><figure><img src="img/ins-aniv_2.png" alt="2"><figcaption>2</figcaption></figure><figure><img src="img/ins-aniv_3.png" alt="3"><figcaption>3</figcaption></figure><figure><img src="img/ins-aniv_5.png" alt="5"><figcaption>5</figcaption></figure></div>
+    <dl><dt>Umbral</dt><dd>1 / 2 / 3 / 5 años</dd><dt>Datos</dt><dd>Fecha de alta del atleta</dd></dl></div>
+
+  <div class="fam"><div class="cab"><h3>Sesiones hechas</h3><span class="chip nue">NUEVA · EN CÓDIGO, SIN DESPLEGAR</span></div><div class="como">Sesiones de su plan hechas, en total (se acumulan por meses).</div>
+    <div class="tira"><figure><img src="img/ins-ses_50.png" alt="50"><figcaption>50</figcaption></figure><figure><img src="img/ins-ses_100.png" alt="100"><figcaption>100</figcaption></figure><figure><img src="img/ins-ses_250.png" alt="250"><figcaption>250</figcaption></figure><figure><img src="img/ins-ses_500.png" alt="500"><figcaption>500</figcaption></figure><figure><img src="img/ins-ses_1000.png" alt="1.000"><figcaption>1.000</figcaption></figure></div>
+    <dl><dt>Umbral</dt><dd>50 / 100 / 250 / 500 / 1.000 sesiones</dd><dt>Datos</dt><dd>Plan hecho (sin aplicar histórico: cuenta lo que se cruza desde el 2 nov)</dd></dl></div>
+
+  <div class="fam"><div class="cab"><h3>Alba y noche</h3><span class="chip nue">NUEVA · MIGRACIÓN SIN APLICAR</span></div><div class="como">Días entrenando antes de las 7:00 (alba) o a partir de las 21:00 (noche).</div>
+    <div class="tira"><figure><img src="img/ins-alba_10.png" alt="alba 10"><figcaption>alba 10</figcaption></figure><figure><img src="img/ins-alba_50.png" alt="50"><figcaption>50</figcaption></figure><figure><img src="img/ins-alba_100.png" alt="100"><figcaption>100</figcaption></figure><figure><img src="img/ins-noche_10.png" alt="noche 10"><figcaption>noche 10</figcaption></figure><figure><img src="img/ins-noche_50.png" alt="50"><figcaption>50</figcaption></figure><figure><img src="img/ins-noche_100.png" alt="100"><figcaption>100</figcaption></figure></div>
+    <dl><dt>Umbral</dt><dd>10 / 50 / 100 días de cada uno</dd><dt>Datos</dt><dd>Hora local de inicio de la actividad</dd></dl></div>
+
+  <div class="fam"><div class="cab"><h3>Días seguidos</h3><span class="chip nue">NUEVA · MIGRACIÓN SIN APLICAR</span></div><div class="como">Días consecutivos con alguna actividad. La propia insignia avisa de que descansar también forma parte del plan.</div>
+    <div class="tira"><figure><img src="img/ins-dias_7.png" alt="7 días"><figcaption>7 días</figcaption></figure><figure><img src="img/ins-dias_14.png" alt="14"><figcaption>14</figcaption></figure><figure><img src="img/ins-dias_30.png" alt="30"><figcaption>30</figcaption></figure></div>
+    <dl><dt>Umbral</dt><dd>7 / 14 / 30 días seguidos</dd><dt>Datos</dt><dd>Día de cada actividad</dd></dl></div>
+
+  <div class="fam"><div class="cab"><h3>Animador</h3><span class="chip nue">NUEVA · MIGRACIÓN SIN APLICAR</span></div><div class="como">Aplausos y comentarios que ha dado a compañeros (solo los suyos; los comentarios borrados no cuentan).</div>
+    <div class="tira"><figure><img src="img/ins-anim_ap50.png" alt="50 aplausos"><figcaption>50 aplausos</figcaption></figure><figure><img src="img/ins-anim_ap200.png" alt="200"><figcaption>200</figcaption></figure><figure><img src="img/ins-anim_co25.png" alt="25 comentarios"><figcaption>25 comentarios</figcaption></figure></div>
+    <dl><dt>Umbral</dt><dd>50 / 200 aplausos · 25 comentarios</dd><dt>Datos</dt><dd>Aplausos y comentarios dados</dd></dl></div>
+
+  <div class="fam"><div class="cab"><h3>Kilómetros del año</h3><span class="chip nue">NUEVA · MIGRACIÓN SIN APLICAR</span></div><div class="como">Kilómetros acumulados en el año natural, por deporte. Se reinicia cada 1 de enero.</div>
+    <div class="tira"><figure><img src="img/ins-km_nat_50.png" alt="nado 50"><figcaption>nado 50</figcaption></figure><figure><img src="img/ins-km_nat_100.png" alt="100"><figcaption>100</figcaption></figure><figure><img src="img/ins-km_nat_250.png" alt="250"><figcaption>250</figcaption></figure><figure><img src="img/ins-km_car_500.png" alt="correr 500"><figcaption>correr 500</figcaption></figure><figure><img src="img/ins-km_car_1000.png" alt="1.000"><figcaption>1.000</figcaption></figure><figure><img src="img/ins-km_car_2000.png" alt="2.000"><figcaption>2.000</figcaption></figure><figure><img src="img/ins-km_bici_2000.png" alt="bici 2.000"><figcaption>bici 2.000</figcaption></figure><figure><img src="img/ins-km_bici_5000.png" alt="5.000"><figcaption>5.000</figcaption></figure><figure><img src="img/ins-km_bici_10000.png" alt="10.000"><figcaption>10.000</figcaption></figure></div>
+    <dl><dt>Umbral</dt><dd>Nado 50 / 100 / 250 km · carrera 500 / 1.000 / 2.000 · bici 2.000 / 5.000 / 10.000</dd><dt>Datos</dt><dd>Distancia de las actividades (sin Strava)</dd></dl></div>
+
+  <div class="fam"><div class="cab"><h3>Desnivel del mes</h3><span class="chip nue">NUEVA · MIGRACIÓN SIN APLICAR</span></div><div class="como">Desnivel positivo acumulado en un mes natural, corriendo o en bici.</div>
+    <div class="tira"><figure><img src="img/ins-dm_car_1000.png" alt="correr 1.000"><figcaption>correr 1.000</figcaption></figure><figure><img src="img/ins-dm_car_2500.png" alt="2.500"><figcaption>2.500</figcaption></figure><figure><img src="img/ins-dm_car_5000.png" alt="5.000"><figcaption>5.000</figcaption></figure><figure><img src="img/ins-dm_bici_2500.png" alt="bici 2.500"><figcaption>bici 2.500</figcaption></figure><figure><img src="img/ins-dm_bici_5000.png" alt="5.000"><figcaption>5.000</figcaption></figure><figure><img src="img/ins-dm_bici_10000.png" alt="10.000"><figcaption>10.000</figcaption></figure></div>
+    <dl><dt>Umbral</dt><dd>Carrera 1.000 / 2.500 / 5.000 m · bici 2.500 / 5.000 / 10.000 m</dd><dt>Datos</dt><dd>Desnivel de las actividades (sin Strava, sin rodillo)</dd></dl></div>
+
+</section>
+
+<!-- 3. MECANISMOS -->
+<section class="pag">
+  <div class="kicker">3 · Mecanismos de motivación</div>
+  <h2>Cómo se motiva hoy al atleta dentro del grupo</h2>
+  <p class="lead">La pantalla «Grupo» se lee de arriba abajo en este orden. Cada bloque empuja algo distinto: sentirse acompañado, sentirse visto, ver cómo avanza el equipo y tener un siguiente objetivo cerca.</p>
+
+  <div class="mov">
+    <figure><img src="img/m-grupo-tablon.png" alt="Tablón del entrenador"><figcaption>El tablón, con foto y fijado (contenido de prueba)</figcaption></figure>
+    <div>
+      <h3>1 · Tablón del entrenador <span class="chip prod">EN PRODUCCIÓN</span></h3>
+      <p class="que">Es la voz del entrenador dentro del grupo y lo primero que se ve. Puede llevar <b>texto y foto</b> y fijarse arriba. Cada publicación nueva llega como <b>aviso al móvil</b> a todos los miembros.</p>
+      <p class="que"><b>Para qué sirve:</b> dar la consigna de la semana, felicitar al grupo, recordar una carrera. Es el único mensaje común del entrenador que el atleta recibe sin abrir el chat.</p>
+      <p class="que">Un atleta que no ha dado su permiso <b>sí</b> ve el tablón y la meta común (no el feed de los compañeros).</p>
+      <h3 style="margin-top:6mm">2 · Meta común de la semana <span class="chip prod">EN PRODUCCIÓN</span></h3>
+      <p class="que">Una barra <b>cooperativa</b>: «el grupo lleva el 78 % de lo planificado, la meta es el 85 %». No hay ganador ni perdedor: llega el grupo, o no. La meta por defecto es el 85 % y <b>el entrenador puede cambiarla por grupo</b>. Si el grupo llega, quienes compartieron y cumplieron su semana reciben la insignia <i>Meta del grupo</i>.</p>
+      <p class="que">Con menos de 3 miembros con plan esa semana no se enseñan cifras, solo si se alcanzó (en un grupo de dos, el dato delataría a cada uno).</p>
+      <img src="img/m-grupo-meta.png" style="width:100%;border:.3mm solid var(--borde);border-radius:3mm" alt="Meta común">
+    </div>
+  </div>
+</section>
+
+<section class="pag">
+  <h3>3 · Rankings de la semana <span class="chip prod">EN PRODUCCIÓN</span></h3>
+  <p class="que">Un carrusel de cinco tarjetas que se reinician cada lunes. Cada una muestra el <b>podio (3 puestos)</b> y <b>tu puesto</b>, nunca el final de la lista, y con empates comparten el puesto. Cinco rankings = cinco ganadores distintos, que es lo que anima al resto:</p>
+  <div class="rank5">
+    <figure><img src="img/m-ranking-0.png" alt=""><figcaption><b>Constancia</b> · % de TU plan hecho esta semana</figcaption></figure>
+    <figure><img src="img/m-ranking-1.png" alt=""><figcaption><b>Racha</b> · semanas seguidas cumpliendo tu plan</figcaption></figure>
+    <figure><img src="img/m-ranking-2.png" alt=""><figcaption><b>Mejora</b> · horas frente a tu media de las 4 semanas anteriores</figcaption></figure>
+    <figure><img src="img/m-ranking-3.png" alt=""><figcaption><b>El que más anima</b> · aplausos y comentarios dados</figcaption></figure>
+    <figure><img src="img/m-ranking-4.png" alt=""><figcaption><b>Horas</b> · volumen de la semana (el único absoluto; va el último)</figcaption></figure>
+  </div>
+  <p class="que">Los números de las capturas son de un grupo de prueba de dos atletas con poca actividad esta semana. En el ranking de <b>Racha</b> no se miran las lesiones (no puede delatar quién estuvo lesionado).</p>
+
+  <div class="mov" style="margin-top:8mm">
+    <figure><img src="img/m-grupo-feed-top.png" alt="Feed del grupo"><figcaption>«Ahora en el grupo»: entrenos de los compañeros con 👏 y 💬</figcaption></figure>
+    <div>
+      <h3>4 · Feed de entrenos <span class="chip prod">EN PRODUCCIÓN</span></h3>
+      <p class="que">Lo que han hecho los compañeros que comparten: <b>nombre, deporte, duración, distancia, día y franja</b> («por la mañana»). Va mezclado con las insignias ganadas («Ana ganó 8 semanas seguidas»), de la más reciente a la más antigua. Cubre los últimos 90 días.</p>
+      <p class="que"><b>Para qué sirve:</b> ver que los demás entrenan, también en días flojos. Nunca se muestra pulso, ritmo, mapa ni hora exacta.</p>
+      <h3 style="margin-top:5mm">5 · Aplausos 👏 <span class="chip prod">EN PRODUCCIÓN</span></h3>
+      <p class="que">Un toque en la mano que aplaude, en cada entreno del feed y en «Tu grupo» de Hoy. Al dueño del entreno le llega un aviso <b>agrupado</b> («Luis y 2 más te aplauden», como mucho uno cada 3 horas, para no agobiar). Cuenta para el ranking «El que más anima».</p>
+      <h3 style="margin-top:5mm">6 · Comentarios 💬 <span class="chip prod">EN PRODUCCIÓN</span></h3>
+      <p class="que">Hasta 500 caracteres por comentario. Cada comentario avisa al dueño del entreno (como mucho 1 por autor cada 10 minutos). El entrenador puede <b>borrar</b> comentarios desde su panel.</p>
+    </div>
+  </div>
+</section>
+
+<section class="pag">
+  <div class="dosmov">
+    <div>
+      <figure style="margin:0"><img src="img/m-grupo-insignias.png" style="width:100%;border:.35mm solid #CFC9BC;border-radius:4mm;box-shadow:0 1mm 3mm rgba(18,26,38,.15);display:block" alt="Mis insignias"><figcaption style="font-size:7.6pt;color:var(--sub);text-align:center;margin-top:1.5mm">«Mis insignias»: lo ganado y lo que viene (esta atleta de prueba aún no ha ganado ninguna)</figcaption></figure>
+      <h3 style="margin-top:4mm">7 · Mis insignias: la vitrina <span class="chip prod">EN PRODUCCIÓN</span></h3>
+      <p class="que">Al final de «Grupo»: las ganadas (con el número de veces si se repiten) y las <b>próximas</b>, en gris, con progreso («3 de 4 semanas»). Es el «siguiente objetivo» siempre a la vista.</p>
+      <p class="que"><b>Al ganar una:</b> aviso al móvil a la mañana siguiente; aparece como «Nueva insignia» en <b>Hoy</b> durante 7 días, con una animación de desbloqueo la primera vez que se ve; y, si el atleta comparte sus insignias, se anuncia en el feed del grupo.</p>
+    </div>
+    <div>
+      <figure style="margin:0"><img src="img/m-hoy.png" style="width:100%;border:.35mm solid #CFC9BC;border-radius:4mm;box-shadow:0 1mm 3mm rgba(18,26,38,.15);display:block" alt="Hoy"><figcaption style="font-size:7.6pt;color:var(--sub);text-align:center;margin-top:1.5mm">«Hoy»: más abajo de la sesión del día, la tarjeta «Tu grupo»</figcaption></figure>
+      <h3 style="margin-top:4mm">8 · El grupo en «Hoy» <span class="chip prod">EN PRODUCCIÓN</span></h3>
+      <p class="que">La pantalla que se abre cada día lleva la tarjeta <b>«Tu grupo»</b>: las tres últimas actividades de los compañeros, cada una con su aplauso, y la meta común. Ahí aparece también la «Nueva insignia». En el detalle de un día hay un bloque <b>«El grupo hoy»</b> con quién entrenó (solo lo hecho; el plan de los demás nunca se enseña).</p>
+    </div>
+  </div>
+
+  <h3 style="margin-top:3mm">9 · Dos momentos de celebración <span class="chip prod">EN PRODUCCIÓN</span></h3>
+  <p class="que">La app celebra con efecto visual solo <b>dos</b> momentos: marcar una sesión como hecha (sello dorado «¡Bien, Carla!» y confeti) y ganar una insignia (desbloqueo).</p>
+
+  <div class="mov inv" style="margin-top:6mm;grid-template-columns:1fr 50mm">
+    <div>
+      <h3>Aparte: el chat con el entrenador <span class="chip prod">EN PRODUCCIÓN</span> <span class="chip conf">POR CONFIRMAR</span></h3>
+      <p class="que">La segunda vista del selector es el chat uno a uno con el entrenador (texto, fotos y notas de voz), con avisos al móvil. No es del grupo, pero es el canal de motivación personal. <b>Por confirmar:</b> en mi memoria del proyecto consta como verificado en local; no he comprobado si los avisos push ya llegan a móviles reales.</p>
+    </div>
+    <figure><img src="img/m-coach.png" alt="Chat con el entrenador"><figcaption>Vista «Entrenador» (conversación de prueba)</figcaption></figure>
+  </div>
+</section>
+
+<!-- 4. ENTRENADOR -->
+<section>
+  <div class="kicker" style="margin-top:6mm">4 · Panel del entrenador</div>
+  <h2>Lo que ve y hace el entrenador</h2>
+  <p class="lead">En la ficha de cada grupo de la app del entrenador hay una pestaña nueva, <b>«Comunidad»</b>. Es su mando de control de todo lo anterior.</p>
+
+  <div class="mov" style="grid-template-columns:50mm 1fr">
+    <figure><img src="img/c-comunidad-top.png" alt="Comunidad: tablón"><figcaption>Pestaña «Comunidad» del grupo (versión móvil de la app del entrenador)</figcaption></figure>
+    <div>
+      <h3>Qué puede hacer <span class="chip prod">EN PRODUCCIÓN</span></h3>
+      <ul>
+        <li><b>Publicar en el tablón</b> con texto y foto; fijarlo, soltarlo o borrarlo. Al publicar, a todos los miembros les llega aviso al móvil.</li>
+        <li><b>Cambiar la meta común</b> del grupo (85 % por defecto) y ver cuánto se ha hecho esa semana.</li>
+        <li><b>Ver los rankings</b> de la semana en una tabla con todos los atletas (a diferencia del atleta, él ve a todos), con las cinco columnas.</li>
+        <li><b>Ver el feed</b> del grupo tal como lo ve el grupo, con aplausos y comentarios por entreno, y <b>moderar</b> (borrar comentarios).</li>
+        <li><b>Ver quién ha dado su permiso</b> (entrenos, insignias, rankings, fecha y versión del texto). No puede forzar a nadie.</li>
+        <li>Responder a los comentarios del feed; le llegan al atleta como los de cualquier compañero.</li>
+      </ul>
+      <p class="que" style="font-size:8.4pt;color:var(--sub)">Las tablas de rankings, feed y «Quién comparte» se desplazan de lado en pantalla de móvil, por eso no se reproducen aquí.</p>
+    </div>
+  </div>
+</section>
+
+<!-- 5. PUSH -->
+<section class="pag">
+  <div class="kicker">5 · Avisos</div>
+  <h2>Avisos al móvil (push)</h2>
+  <p class="lead">Los avisos llegan a la pantalla de bloqueo con el título «Tu grupo» (o el nombre del grupo, en el caso del tablón) y llevan directamente a la sección.</p>
+  <table>
+    <thead><tr><th>Qué pasa</th><th>Quién lo recibe</th><th>Cómo se agrupa</th><th>Texto de ejemplo</th></tr></thead>
+    <tbody>
+      <tr><td>Tablón nuevo del entrenador</td><td>Todos los miembros del grupo</td><td>Uno por publicación</td><td>El texto del tablón (o «📷 Foto»)</td></tr>
+      <tr><td>Aplauso a un entreno</td><td>El dueño del entreno</td><td>Como mucho 1 cada 3 horas</td><td>«Luis y 2 más te aplauden»</td></tr>
+      <tr><td>Comentario en un entreno</td><td>El dueño del entreno</td><td>1 por autor cada 10 min</td><td>«Luis comentó tu Rodaje suave: …»</td></tr>
+      <tr><td>Insignia ganada</td><td>El propio atleta</td><td>Proceso nocturno (06:00 UTC)</td><td>El nombre de la insignia</td></tr>
+    </tbody>
+  </table>
+  <p class="que" style="font-size:9pt;color:var(--sub)">Estado: <span class="chip prod">EN PRODUCCIÓN</span> el código y las claves de envío. <span class="chip conf">POR CONFIRMAR</span> la entrega real en un móvil: en el último estado que consta (2 de noviembre) los avisos reales no se habían probado en un teléfono.</p>
+</section>
+
+<!-- 6. ESTADO -->
+<section style="margin-top:8mm">
+  <div class="kicker">6 · Estado</div>
+  <h2>Qué está en producción y qué falta por confirmar</h2>
+  <p class="lead">Resumen honesto. Lo desplegado se refiere al estado documentado el 2 de noviembre de 2026; yo no he tocado producción ni he mirado datos reales para este documento.</p>
+  <table>
+    <thead><tr><th style="width:42mm">Pieza</th><th style="width:30mm">Estado</th><th>Notas</th></tr></thead>
+    <tbody>
+      <tr><td>Sección «Grupo» y consentimiento</td><td><span class="chip prod">EN PRODUCCIÓN</span></td><td>Las dos apps, desde el 2 de nov. El rediseño visual «Amanecer» está en el código principal; <span class="chip conf">POR CONFIRMAR</span> que esa versión visual ya esté desplegada.</td></tr>
+      <tr><td>Tablón, meta común, 5 rankings, feed, aplausos, comentarios</td><td><span class="chip prod">EN PRODUCCIÓN</span></td><td>Verificados en pantalla con un grupo y atletas de prueba.</td></tr>
+      <tr><td>Panel «Comunidad» del entrenador</td><td><span class="chip prod">EN PRODUCCIÓN</span></td><td>Con proceso diario (cron) a las 06:00 UTC.</td></tr>
+      <tr><td>Las insignias de siempre (11 tipos)</td><td><span class="chip prod">EN PRODUCCIÓN</span></td><td>Dibujos conectados en la vitrina, el feed y «Hoy». <span class="chip conf">POR CONFIRMAR</span> si algún atleta real ya ha ganado alguna: solo cuentan los periodos desde el 2 de nov.; la atleta de prueba no tiene ninguna.</td></tr>
+      <tr><td>Insignias nuevas de noviembre (12 tipos)</td><td><span class="chip nue">SIN DESPLEGAR</span></td><td>Natación 1-10 km, bici 100/150/200, desnivel por salida y 11 logros nuevos. Código listo en las dos apps; hacen falta las migraciones 20261108120000 y 20261108130000 (las aplica el dueño) y desplegar el cron. Sin ellas no se otorgan, y la app no falla.</td></tr>
+      <tr><td>Avisos push al móvil</td><td><span class="chip conf">POR CONFIRMAR</span></td><td>Código y claves listos; entrega en móviles reales sin comprobar (según la última nota).</td></tr>
+      <tr><td>Insignia «Meta del grupo»</td><td><span class="chip conf">POR CONFIRMAR</span></td><td>La decide la base de datos por grupo; no he podido ver una semana real cerrada con meta alcanzada.</td></tr>
+      <tr><td>Chat con el entrenador y sus avisos</td><td><span class="chip conf">POR CONFIRMAR</span></td><td>Verificado en local el 1 de nov.; entrega real sin comprobar.</td></tr>
+      <tr><td>«Descargar mis datos» con lo del grupo</td><td><span class="chip des">EN DESARROLLO</span></td><td>Mención de la nota del 2 de nov. como pendiente; un commit posterior habla de descarga completa, por lo que puede estar ya hecho: por confirmar.</td></tr>
+      <tr><td>Retos, objetivos mensuales, reacciones distintas al aplauso, insignias de entrenador o por carrera/bici/fuerza</td><td><span class="chip dis">NO EXISTE</span></td><td>No existe en el código. Solo aparece en las ideas del final.</td></tr>
+    </tbody>
+  </table>
+  <div class="caja">
+    <h4>Dos detalles técnicos que pueden sorprender</h4>
+    <ul>
+      <li>La racha de insignias <b>no mira lesiones</b>: la especificación original decía que una semana con lesión no la rompía, pero la regla vigente en la app del atleta (cambio del 2 de nov.) es que una semana con plan y sin cumplir la <b>rompe</b> haya lesión o no. Si hay lesión, lo que protege la racha es que el entrenador adapte o vacíe el plan de esa semana.</li>
+      <li>La racha mostrada en el <b>ranking</b> y la de la <b>vitrina</b> usan reglas ligeramente distintas (la del ranking cuenta solo semanas con plan cumplidas seguidas y puede confundir si se comparan).</li>
+    </ul>
+  </div>
+</section>
+
+<!-- 7. IDEAS -->
+<section class="pag">
+  <div class="kicker">7 · Ideas</div>
+  <h2>Ideas para motivar más</h2>
+  <p class="lead">Siete propuestas, ordenadas por lo que más motivación aportaría por el menor esfuerzo, aprovechando lo que ya existe. Ninguna está construida; son propuestas para que el entrenador decida.</p>
+
+  <div class="idea"><div class="n">1</div><div>
+    <h3>Aviso a mitad de semana: «al grupo le faltan 2 sesiones»</h3>
+    <p>La meta común hoy solo se ve si abres la pantalla. Un aviso suave el jueves («el grupo va al 71 %, meta 85 %») convierte la barra en una llamada a la acción y refuerza que cada sesión cuenta para todos. El motor de avisos ya existe; solo faltaría un proceso semanal que lo dispare.</p>
+    <p class="etq"><b>Impacto:</b> alto · <b>Esfuerzo:</b> bajo · <b>Cuidado:</b> no avisar si no hay meta posible o en grupos de menos de 3.</p></div></div>
+
+  <div class="idea"><div class="n">2</div><div>
+    <h3>Insignias de constancia por deporte: carrera, bici y fuerza</h3>
+    <p>«Agua constante» es la única insignia por deporte; el que corre o va en bici no tiene nada propio. Calcadas del mismo molde («3 salidas a la semana, 4 semanas»), darían a cada atleta una insignia que habla de <i>su</i> deporte. Y «fuerza constante» premiaría justo la sesión que más se salta. El umbral lo fija el entrenador, no es una cifra fija.</p>
+    <p class="etq"><b>Impacto:</b> alto · <b>Esfuerzo:</b> medio (reglas fáciles, dibujos nuevos) · <b>Cuidado:</b> umbrales por nivel del atleta.</p></div></div>
+
+  <div class="idea"><div class="n">3</div><div>
+    <h3>El «Reconocimiento del entrenador»: una insignia que da él a mano</h3>
+    <p>Todas las insignias actuales las gana quien ya cumple. Una insignia que solo el entrenador puede dar («Esfuerzo de la semana», «Ejemplo de regularidad», «Gran carrera») permite reconocer a quien <b>no está en el podio</b> pero lo está dando todo, que es exactamente a quien hay que sostener. Llevaría una frase suya, que hace que pese más.</p>
+    <p class="etq"><b>Impacto:</b> alto · <b>Esfuerzo:</b> medio · <b>Cuidado:</b> repartir con criterio para que no se devalúe; encaja con el tablón.</p></div></div>
+
+  <div class="idea"><div class="n">4</div><div>
+    <h3>Resumen del lunes: «Tu semana» en una tarjeta</h3>
+    <p>Cada lunes, una tarjeta en Hoy y un aviso: cuántas sesiones hiciste, tu racha, qué insignia está más cerca y quién te animó. Cierra el ciclo de la semana y da un motivo para abrir la app justo cuando se planifica la siguiente. Todos los datos ya se calculan.</p>
+    <p class="etq"><b>Impacto:</b> medio-alto · <b>Esfuerzo:</b> bajo-medio.</p></div></div>
+
+  <div class="idea"><div class="n">5</div><div>
+    <h3>Reto del grupo con fecha: un objetivo colectivo mensual</h3>
+    <p>La meta común es semanal y de porcentaje. Un reto mensual lanzado desde el tablón («entre todos, 500 km en bici en noviembre», «todos 4 nados esta semana») con una barra compartida y una insignia colectiva crea el sentido de equipo que hoy solo da el feed. Sirve además de motivo para una quedada real.</p>
+    <p class="etq"><b>Impacto:</b> medio-alto · <b>Esfuerzo:</b> medio-alto (necesita datos y pantalla nuevos) · <b>Cuidado:</b> medir con lo hecho por quien comparte.</p></div></div>
+
+  <div class="idea"><div class="n">6</div><div>
+    <h3>Racha con comodín: una semana de gracia por trimestre</h3>
+    <p>Hoy, una sola semana con plan y sin cumplir pone la racha a cero, aunque haya sido por un viaje o una gripe. Perder 20 semanas por una mala semana es un motivo clásico para abandonar. Un «comodín» (una semana perdonada cada tres meses, o la que el entrenador marque como «semana de descanso») protege lo ganado. Es una decisión de método del entrenador, no técnica.</p>
+    <p class="etq"><b>Impacto:</b> medio · <b>Esfuerzo:</b> medio · <b>Cuidado:</b> decide el entrenador qué cuenta como excusa válida.</p></div></div>
+
+  <div class="idea"><div class="n">7</div><div>
+    <h3>Más reacciones que el aplauso, y «quedada» en una sesión del plan</h3>
+    <p>Hoy solo hay 👏 y comentarios. Dos o tres reacciones más («qué fuerte», «ánimo, mañana más») cuestan poco y sirven para el día malo. Y una marca «Voy a entrenar con alguien» en una sesión planificada permitiría quedar, con aviso al grupo: el tipo de motivación que más retiene. Más delicado de privacidad, porque hoy el plan de los demás no se ve nunca.</p>
+    <p class="etq"><b>Impacto:</b> medio · <b>Esfuerzo:</b> bajo (reacciones) / alto (quedada) · <b>Cuidado:</b> la quedada exigiría un nuevo permiso.</p></div></div>
+</section>
+
+</body>
+</html>
