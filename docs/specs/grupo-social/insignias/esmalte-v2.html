@@ -1,0 +1,1061 @@
+<!doctype html>
+<html lang="es" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Insignias Esmalte v2</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@700;800;900&family=Schibsted+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script>
+  try {
+    var t = localStorage.getItem('nx-esmalte-v2-tema');
+    if (!t) t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    document.documentElement.dataset.theme = t;
+  } catch (e) {}
+</script>
+<style>
+/* ── Nexo · tokens v1.0 (docs/marca/nexo-tokens.css) ───────────────────── */
+:root, [data-theme="light"] {
+  color-scheme: light;
+  --nx-noche: #121A26; --nx-papel: #F7F5F0;
+  --nx-laton: #B08A4A; --nx-laton-ink: #7D5F2C;
+  --nx-bg: #F7F5F0; --nx-surface: #FFFFFF; --nx-surface-2: #EFECE5;
+  --nx-border: #E2DED5; --nx-border-subtle: #ECE9E2;
+  --nx-fg: #121A26; --nx-fg-muted: #3A4250; --nx-fg-subtle: #5B6270;
+  --nx-primary: #121A26; --nx-primary-fg: #F7F5F0; --nx-focus: #B08A4A;
+  --nx-success-text: #147739;
+  --nx-discipline-natacion: #0891b2; --nx-discipline-ciclismo: #d97706; --nx-discipline-carrera: #16a34a;
+  --nx-font: "Schibsted Grotesk", system-ui, sans-serif;
+  --nx-shadow-layer: 0 8px 24px rgb(18 26 38 / .12);
+  --num: "Big Shoulders Display", "Schibsted Grotesk", sans-serif;
+
+  /* La vitrina: terciopelo Noche en los dos temas (los metales piden fondo oscuro) */
+  --tray: #121A26; --tray-2: #1B2534; --tray-fg: #F2EFE8; --tray-sub: #8E96A3;
+  --scrim: rgb(11 16 24 / .55);
+  --ease-out: cubic-bezier(.16,1,.3,1);
+}
+[data-theme="dark"] {
+  color-scheme: dark;
+  --nx-bg: #0B1018; --nx-surface: #121A26; --nx-surface-2: #1A2332;
+  --nx-border: #2A3442; --nx-border-subtle: #1E2836;
+  --nx-fg: #F2EFE8; --nx-fg-muted: #C3C8D0; --nx-fg-subtle: #8E96A3;
+  --nx-primary: #F2EFE8; --nx-primary-fg: #121A26; --nx-focus: #C9A468;
+  --nx-success-text: #22c55e;
+  --nx-discipline-natacion: #22d3ee; --nx-discipline-ciclismo: #fbbf24; --nx-discipline-carrera: #4ade80;
+  --nx-shadow-layer: 0 8px 24px rgb(0 0 0 / .45);
+  --tray: #141D2A; --tray-2: #1C2738;
+  --scrim: rgb(0 0 0 / .62);
+}
+
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0; font-family: var(--nx-font); background: var(--nx-bg); color: var(--nx-fg);
+  font-size: 16px; line-height: 1.5; -webkit-font-smoothing: antialiased; overflow-x: hidden;
+}
+.themed { background: var(--nx-bg); color: var(--nx-fg); }
+button { font: inherit; color: inherit; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--nx-focus); outline-offset: 2px; }
+.num { font-variant-numeric: tabular-nums; }
+.bn { font-family: var(--num); }
+.bw { font-family: var(--nx-font); }
+svg.pin { display: block; overflow: visible; }
+h1, h2, h3, p { margin: 0; }
+
+.wrap { width: 100%; max-width: 1200px; margin: 0 auto; padding: 0 32px; }
+@media (max-width: 640px) { .wrap { padding: 0 16px; } .top b span { display: none; } }
+
+/* ── Cabecera ───────────────────────────────────────────────────────── */
+.top {
+  position: sticky; top: 0; z-index: 20;
+  background: color-mix(in srgb, var(--nx-bg) 90%, transparent);
+  backdrop-filter: saturate(1.4) blur(10px); -webkit-backdrop-filter: saturate(1.4) blur(10px);
+  border-bottom: 1px solid var(--nx-border-subtle);
+}
+.top .wrap { display: flex; align-items: center; justify-content: space-between; height: 60px; gap: 16px; }
+.top b { font-size: 15px; font-weight: 700; letter-spacing: -.01em; }
+.top b span { color: var(--nx-fg-subtle); font-weight: 500; }
+.seg { display: inline-flex; background: var(--nx-surface-2); padding: 3px; border-radius: 8px; }
+.seg button {
+  border: 0; background: transparent; height: 34px; padding: 0 14px; border-radius: 6px;
+  font-size: 14px; font-weight: 600; color: var(--nx-fg-subtle);
+  transition: background-color .25s var(--ease-out), color .25s var(--ease-out);
+}
+.seg button[aria-pressed="true"] { background: var(--nx-surface); color: var(--nx-fg); box-shadow: 0 1px 2px rgb(18 26 38 / .12); }
+
+/* ── Secciones ──────────────────────────────────────────────────────── */
+.intro { padding-top: 56px; padding-bottom: 40px; }
+.intro h1 { font-size: 40px; line-height: 1.05; font-weight: 700; letter-spacing: -.03em; max-width: 14ch; }
+.intro p { margin-top: 16px; max-width: 54ch; color: var(--nx-fg-muted); font-size: 17px; }
+section.blk { padding-top: 72px; }
+section.blk > .wrap > h2, .col > h2 { font-size: 24px; font-weight: 700; letter-spacing: -.02em; }
+.lede { margin-top: 6px; color: var(--nx-fg-subtle); font-size: 15px; max-width: 60ch; }
+@media (max-width: 640px) { .intro h1 { font-size: 32px; } section.blk { padding-top: 56px; } }
+
+/* ── Bandeja de vitrina ─────────────────────────────────────────────── */
+.tray {
+  position: relative; margin-top: 20px; border-radius: 20px; overflow: hidden;
+  padding: 36px 36px 28px;
+  background:
+    radial-gradient(120% 70% at 30% 0%, var(--tray-2), transparent 70%),
+    var(--tray);
+  box-shadow: inset 0 2px 0 rgb(255 255 255 / .04), inset 0 -40px 80px rgb(0 0 0 / .25), 0 1px 0 rgb(255 255 255 / .03);
+  color: var(--tray-fg);
+}
+.tray::before { /* fibra del terciopelo */
+  content: ""; position: absolute; inset: 0; pointer-events: none; opacity: .5; mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .5 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+.tray-row { position: relative; display: grid; grid-template-columns: 1fr; gap: 16px; padding: 24px 0 28px; }
+.tray-row + .tray-row { border-top: 1px solid rgb(255 255 255 / .06); }
+.tray-row > h3 { font-size: 15px; font-weight: 600; color: var(--tray-fg); padding-top: 4px; }
+.tray-row > h3 small { display: block; font-size: 13px; font-weight: 400; color: var(--tray-sub); margin-top: 2px; }
+.slots { display: flex; flex-wrap: wrap; gap: 28px 32px; }
+.slot { width: 120px; display: flex; flex-direction: column; align-items: center; text-align: center; }
+.slot .pin { width: 120px; height: 120px; transition: transform .5s var(--ease-out); }
+.slot:hover .pin { transform: translateY(-3px); }
+.slot b { margin-top: 8px; font-size: 13px; font-weight: 600; line-height: 1.25; }
+.slot span { font-size: 12px; color: var(--tray-sub); line-height: 1.3; margin-top: 2px; }
+.slots.dist { gap: 28px 24px; }
+.sport-group { display: flex; flex-wrap: wrap; gap: 28px 8px; }
+@media (max-width: 900px) {
+  .tray { padding: 24px 20px 16px; }
+}
+@media (max-width: 640px) {
+  .tray { padding: 16px 12px 8px; border-radius: 16px; }
+  .slots, .sport-group { gap: 20px 4px; }
+  .slot { width: calc((100vw - 32px - 24px - 8px) / 3); }
+  .slot .pin { width: 100%; height: auto; aspect-ratio: 1; max-width: 104px; }
+  .slots.dist { gap: 20px 4px; }
+}
+
+/* ── Ganada / bloqueada ─────────────────────────────────────────────── */
+.states { margin-top: 24px; display: grid; grid-template-columns: repeat(4, 1fr); border: 1px solid var(--nx-border); border-radius: 10px; background: var(--nx-surface); overflow: hidden; }
+.state { padding: 24px 16px 20px; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 4px; }
+.state + .state { border-left: 1px solid var(--nx-border); }
+.state .pin { width: 120px; height: 120px; margin-bottom: 8px; }
+.state b { font-size: 14px; font-weight: 600; }
+.state span { font-size: 13px; color: var(--nx-fg-subtle); }
+.state .bar { width: 72px; height: 4px; border-radius: 2px; background: var(--nx-surface-2); margin-top: 6px; overflow: hidden; }
+.state .bar i { display: block; height: 100%; background: var(--nx-fg); border-radius: 2px; }
+.states.second { margin-top: 12px; }
+@media (max-width: 760px) {
+  .states { grid-template-columns: repeat(2, 1fr); }
+  .state:nth-child(3) { border-left: 0; }
+  .state:nth-child(n+3) { border-top: 1px solid var(--nx-border); }
+  .state .pin { width: 104px; height: 104px; }
+}
+
+/* ── Duo claro/oscuro ───────────────────────────────────────────────── */
+.duo { display: grid; grid-template-columns: repeat(2, minmax(0, 390px)); gap: 24px; margin-top: 20px; }
+.duo-label { font-size: 13px; color: var(--nx-fg-subtle); margin-bottom: 8px; }
+@media (max-width: 860px) { .duo { grid-template-columns: minmax(0, 1fr); } }
+
+/* ── Tablón (feed) ──────────────────────────────────────────────────── */
+.feed { border-radius: 20px; padding: 12px; border: 1px solid var(--nx-border); display: grid; gap: 8px; }
+.fc { display: grid; grid-template-columns: 36px 1fr; gap: 12px; align-items: start; background: var(--nx-surface); border: 1px solid var(--nx-border); border-radius: 10px; padding: 14px; }
+.fc .pin { width: 36px; height: 36px; }
+.fc p { font-size: 15px; line-height: 1.4; color: var(--nx-fg); }
+.fc p em { font-style: normal; color: var(--nx-fg-subtle); }
+.fc .meta { display: flex; gap: 12px; align-items: center; margin-top: 6px; font-size: 13px; color: var(--nx-fg-subtle); }
+.fc .clap { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--nx-border); background: transparent; font-size: 13px; font-weight: 600; color: var(--nx-fg-muted); }
+
+/* ── Teléfono ───────────────────────────────────────────────────────── */
+.phone { width: 100%; max-width: 390px; border-radius: 28px; border: 1px solid var(--nx-border); overflow: hidden; box-shadow: var(--nx-shadow-layer); position: relative; }
+.app-top { display: flex; align-items: center; gap: 8px; height: 56px; padding: 0 8px; }
+.icon-btn { width: 44px; height: 44px; display: grid; place-items: center; border: 0; background: transparent; border-radius: 8px; }
+.app-top h3 { font-size: 20px; font-weight: 700; letter-spacing: -.015em; }
+.kf { margin: 4px 16px 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 1px; background: var(--nx-border); border: 1px solid var(--nx-border); border-radius: 10px; overflow: hidden; }
+.kf div { background: var(--nx-surface); padding: 10px 12px; }
+.kf small { display: block; font-size: 13px; color: var(--nx-fg-subtle); }
+.kf strong { font-size: 24px; font-weight: 700; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.kf strong i { font-variant-numeric: normal; font-style: normal; font-size: 15px; font-weight: 600; color: var(--nx-fg-subtle); }
+.vt-sec { padding: 20px 16px 4px; }
+.vt-sec h4 { margin: 0; font-size: 15px; font-weight: 700; display: flex; justify-content: space-between; align-items: baseline; }
+.vt-sec h4 span { font-size: 13px; font-weight: 500; color: var(--nx-fg-subtle); }
+.vt-grid { display: grid; gap: 14px 6px; margin-top: 12px; }
+.vt-grid.c4 { grid-template-columns: repeat(4, 1fr); }
+.vt-grid.c3 { grid-template-columns: repeat(3, 1fr); }
+.vt { display: flex; flex-direction: column; align-items: center; text-align: center; min-width: 0; }
+.vt .pin { width: 100%; height: auto; aspect-ratio: 1; max-width: 104px; }
+.vt b { font-size: 12px; font-weight: 600; line-height: 1.25; margin-top: 4px; }
+.vt span { font-size: 12px; color: var(--nx-fg-subtle); line-height: 1.25; }
+.vt.off b { color: var(--nx-fg-subtle); }
+.tabbar { margin-top: 20px; display: grid; grid-template-columns: repeat(5, 1fr); border-top: 1px solid var(--nx-border); background: var(--nx-surface); padding: 6px 0 14px; }
+.tabbar div { display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 11px; font-weight: 500; color: var(--nx-fg-subtle); }
+.tabbar div.on { color: var(--nx-fg); font-weight: 600; }
+
+/* ── Hoja de detalle ────────────────────────────────────────────────── */
+.sheet-wrap { position: relative; height: 760px; }
+.sheet-bg { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.sheet-bg::after { content: ""; position: absolute; inset: 0; background: var(--scrim); }
+.sheet {
+  position: absolute; left: 0; right: 0; bottom: 0; background: var(--nx-surface); border-radius: 20px 20px 0 0;
+  padding: 10px 20px 24px; box-shadow: 0 -8px 24px rgb(18 26 38 / .12);
+}
+.handle { width: 36px; height: 4px; border-radius: 2px; background: var(--nx-border); margin: 0 auto 8px; }
+.spot { display: grid; place-items: center; padding: 8px 0 4px; background: radial-gradient(50% 46% at 50% 52%, color-mix(in srgb, var(--nx-laton) 22%, transparent), transparent 72%); }
+.spot .pin { width: 200px; height: 200px; }
+.sheet h3 { text-align: center; font-size: 24px; font-weight: 700; letter-spacing: -.02em; margin-top: 4px; }
+.sheet .desc { text-align: center; color: var(--nx-fg-muted); font-size: 15px; margin-top: 4px; }
+.sheet .when { text-align: center; color: var(--nx-fg-subtle); font-size: 13px; margin-top: 2px; }
+.sheet .kf { margin: 16px 0 0; }
+.actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 16px; }
+.btn { height: 48px; border-radius: 8px; font-size: 16px; font-weight: 600; border: 1px solid var(--nx-border); background: var(--nx-surface); color: var(--nx-fg); transition: transform .2s var(--ease-out), background-color .2s var(--ease-out); }
+.btn:active { transform: scale(.98); }
+.btn.pri { background: var(--nx-primary); color: var(--nx-primary-fg); border-color: transparent; }
+
+/* ── Desbloqueo ─────────────────────────────────────────────────────── */
+.stage {
+  position: relative; height: 470px; border-radius: 28px; overflow: hidden;
+  background: radial-gradient(60% 46% at 50% 44%, #26344A, #121A26 70%, #0B1018);
+  color: #F2EFE8; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  border: 1px solid var(--nx-border);
+}
+.stage .pin { width: 200px; height: 200px; }
+.stage .cap { text-align: center; margin-top: 12px; }
+.stage .cap small { display: block; font-size: 13px; color: #A8B0BC; }
+.stage .cap strong { font-size: 24px; font-weight: 700; letter-spacing: -.02em; }
+.ctrl { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-top: 16px; }
+.ctrl .btn { padding: 0 20px; }
+.anim-text { opacity: 1; }
+
+.pin-body { transform-box: fill-box; transform-origin: 50% 100%; }
+.fx-shadow { transform-box: fill-box; transform-origin: 50% 50%; }
+.fx-sweep { opacity: 0; }
+.fx-spark { opacity: 0; transform-box: fill-box; transform-origin: 50% 50%; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .play .pin-body { animation: drop 980ms var(--ease-out) both; }
+  .play .fx-shadow { animation: shadowIn 980ms var(--ease-out) both; }
+  .play .fx-sweep { animation: sweep 900ms 760ms cubic-bezier(.45,.05,.25,1) both; }
+  .play .fx-spark { animation: spark 700ms calc(1150ms + var(--d, 0ms)) var(--ease-out) both; }
+  .play .anim-text { animation: rise 600ms 900ms var(--ease-out) both; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .play .pin-body, .play .anim-text { animation: fade 300ms ease-out both; }
+}
+@keyframes drop {
+  0%   { transform: translateY(-150px) rotate(-7deg) scale(1.08); opacity: 0; }
+  12%  { opacity: 1; }
+  52%  { transform: translateY(6px) rotate(1.6deg) scale(.985, .97); }
+  70%  { transform: translateY(-5px) rotate(-.7deg) scale(1); }
+  86%  { transform: translateY(1px) rotate(.2deg); }
+  100% { transform: none; opacity: 1; }
+}
+@keyframes shadowIn {
+  0%   { transform: scale(.35); opacity: 0; }
+  52%  { transform: scale(1.06); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
+@keyframes sweep {
+  0%   { transform: translateX(0); opacity: 1; }
+  100% { transform: translateX(190px); opacity: 1; }
+}
+@keyframes spark {
+  0%   { transform: scale(0) rotate(0deg); opacity: 0; }
+  40%  { transform: scale(1.15) rotate(30deg); opacity: 1; }
+  100% { transform: scale(0) rotate(60deg); opacity: 0; }
+}
+@keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes fade { from { opacity: 0; } to { opacity: 1; } }
+
+footer { padding: 72px 0 56px; color: var(--nx-fg-subtle); font-size: 13px; }
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><defs id="g-defs"></defs></svg>
+
+<header class="top">
+  <div class="wrap">
+    <b>Insignias de Nexo <span>· Esmalte v2</span></b>
+    <div class="seg" role="group" aria-label="Tema">
+      <button type="button" data-t="light">Claro</button>
+      <button type="button" data-t="dark">Oscuro</button>
+    </div>
+  </div>
+</header>
+
+<main>
+  <section class="intro wrap">
+    <h1>Esmalte duro, pieza a pieza</h1>
+    <p>Metal con bisel, campos de esmalte rehundidos entre filetes y una escena propia en cada insignia. La silueta dice la familia; las rachas suben de cobre a oro.</p>
+  </section>
+
+  <section class="blk" id="familia">
+    <div class="wrap">
+      <h2>La familia, en la vitrina</h2>
+      <div class="tray" id="tray"></div>
+    </div>
+  </section>
+
+  <section class="blk" id="estado">
+    <div class="wrap">
+      <h2>Ganada y bloqueada</h2>
+      <p class="lede">Sin ganar, la pieza es relieve en metal mate. El esmalte sube desde abajo con el progreso.</p>
+      <div class="states" id="states-a"></div>
+      <div class="states second" id="states-b"></div>
+    </div>
+  </section>
+
+  <section class="blk" id="tablon">
+    <div class="wrap">
+      <h2>En el tablón, a 36 px</h2>
+      <p class="lede">A este tamaño cada pieza pierde texto y filetes finos; se quedan la silueta, el color y la cifra.</p>
+      <div class="duo">
+        <div><div class="duo-label">Claro</div><div class="feed themed" data-theme="light" data-feed></div></div>
+        <div><div class="duo-label">Oscuro</div><div class="feed themed" data-theme="dark" data-feed></div></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="blk" id="vitrina">
+    <div class="wrap">
+      <h2>Mis insignias, a 390 px</h2>
+      <div class="duo">
+        <div><div class="duo-label">Claro</div><div class="phone themed" data-theme="light" data-vitrina></div></div>
+        <div><div class="duo-label">Oscuro</div><div class="phone themed" data-theme="dark" data-vitrina></div></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="blk" id="detalle">
+    <div class="wrap">
+      <div class="duo">
+        <div class="col">
+          <h2>Hoja de detalle</h2>
+          <div class="phone themed sheet-wrap" id="sheet" style="margin-top:20px"></div>
+        </div>
+        <div class="col">
+          <h2>Desbloqueo</h2>
+          <div class="stage" id="stage" style="margin-top:20px" aria-live="polite"></div>
+          <div class="ctrl">
+            <div class="seg" role="group" aria-label="Pieza">
+              <button type="button" data-a="r26" aria-pressed="true">26 semanas</button>
+              <button type="button" data-a="d-carrera-42">Maratón</button>
+              <button type="button" data-a="vuelta">La vuelta</button>
+            </div>
+            <button type="button" class="btn pri" id="play">Ver animación</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="wrap">Piezas dibujadas en SVG. El esmalte y el metal no cambian con el tema; cambian la bandeja, las superficies y el metal mate de las bloqueadas.</footer>
+
+<script>
+/* ═══════════════════════════════════════════════════════════════════════
+   Utilidades
+   ═══════════════════════════════════════════════════════════════════════ */
+const f = n => Math.round(n * 100) / 100;
+const D = Math.PI / 180;
+let uid = 0;
+
+const ICON = {
+  natacion: "M3 15.5c2 0 2.5-1.5 4.5-1.5S10 15.5 12 15.5s2.5-1.5 4.5-1.5 2.5 1.5 4.5 1.5M3 19.5c2 0 2.5-1.5 4.5-1.5S10 19.5 12 19.5s2.5-1.5 4.5-1.5 2.5 1.5 4.5 1.5M7 11l4-4.5 4 3M16 6.5a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0",
+  ciclismo: "M2.5 16a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0-7 0M14.5 16a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0-7 0M6 16l3.5-6.5h6.5L18 16M9.5 9.5L12 16M14 6.5h3",
+  carrera: "M3 16h13.5a4.5 4.5 0 0 0 4.5-4.5V11l-6-1.2-3-3.8-3 1v4L3 12ZM3 19.5h18M9 11.5l2 1M12 9.5l1.5 1",
+  hoy: "M8 12a4 4 0 1 0 8 0a4 4 0 1 0-8 0M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M5.6 18.4L7 17M17 7l1.4-1.4",
+  calendario: "M5 5.5h14a1 1 0 0 1 1 1V19a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6.5a1 1 0 0 1 1-1ZM4 10h16M8 3v4M16 3v4",
+  grupo: "M6 8a3 3 0 1 0 6 0a3 3 0 1 0-6 0M3 19.5v-1a5 5 0 0 1 5-5h2a5 5 0 0 1 5 5v1M15 5.2a2.6 2.6 0 1 1 0 5.1M17.5 13.6a4.5 4.5 0 0 1 3.5 4.4v1.5",
+  analitica: "M4 20h16M7 16v-4M12 16V6M17 16v-7",
+  ajustes: "M4 7h9M17 7h3M4 17h3M11 17h9M13 7a2 2 0 1 0 4 0a2 2 0 1 0-4 0M7 17a2 2 0 1 0 4 0a2 2 0 1 0-4 0",
+  atras: "M15 5l-7 7 7 7"
+};
+const uiIcon = (n, size = 24, sw = 1.75) =>
+  `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${ICON[n]}"/></svg>`;
+
+/* ═══════════════════════════════════════════════════════════════════════
+   Materiales: metales (bisel en dos sentidos) y esmaltes (tokens de Nexo)
+   ═══════════════════════════════════════════════════════════════════════ */
+const METAL = {
+  gold:   { s: ["#FFF3CF", "#E8C987", "#C9A468", "#9A773B", "#6B5226"], deep: "#4A3816", hi: "#FFF8E8" },
+  silver: { s: ["#FFFFFF", "#E4E8EC", "#B9C0C8", "#8A929C", "#5C636D"], deep: "#3A4049", hi: "#FFFFFF" },
+  copper: { s: ["#FFE4CF", "#EDB089", "#C77C4E", "#94512D", "#62331A"], deep: "#45220F", hi: "#FFF0E4" },
+  steel:  { s: ["#F1EFEB", "#D9D6D0", "#BDB9B1", "#A19D95", "#86827A"], deep: "#6E6A63", hi: "#FFFFFF", matte: true },
+  steeld: { s: ["#A6ADB8", "#8A919C", "#717884", "#5A616C", "#464C56"], deep: "#2A2F37", hi: "#C6CCD4", matte: true }
+};
+const BLANK = { light: { l: "#CBC7BF", d: "#B3AEA5" }, dark: { l: "#6C7380", d: "#585F6B" } };
+
+/* Esmaltes: los tokens de Nexo (marca, disciplinas, zonas) y sus tintas */
+const E = {
+  noche: "#16202E", noche2: "#26344A", papel: "#F7F5F0", arena: "#E6DCC6", sol: "#FCE3A6",
+  swim: "#0891b2", swimHi: "#22d3ee", swimDeep: "#0B6A80",
+  bike: "#d97706", run: "#16a34a", runDeep: "#0F6B33",
+  red: "#e11d48", redDeep: "#9F1239", coral: "#f87171", amber: "#fbbf24", orange: "#fb923c",
+  slate: "#5B6270", slate2: "#3A4250"
+};
+const DARK_ROLES = new Set(["noche", "noche2", "swimDeep", "runDeep", "redDeep", "slate", "slate2", "swim", "red", "run", "bike"]);
+
+function buildDefs() {
+  let s = "";
+  for (const [k, m] of Object.entries(METAL)) {
+    const st = (arr, offs) => arr.map((c, i) => `<stop offset="${offs[i]}" stop-color="${c}"/>`).join("");
+    const o5 = [0, .2, .5, .78, 1];
+    // aro exterior: luz arriba-izquierda
+    s += `<linearGradient id="rim-${k}" gradientUnits="userSpaceOnUse" x1="44" y1="8" x2="76" y2="112">${st(m.s, o5)}</linearGradient>`;
+    // bisel interior: al revés, para que el aro se lea en relieve
+    s += `<linearGradient id="in-${k}" gradientUnits="userSpaceOnUse" x1="44" y1="8" x2="76" y2="112">${st([m.s[4], m.s[3], m.s[2], m.s[1], m.s[0]], o5)}</linearGradient>`;
+    // filetes: metal pulido, siempre claro
+    s += `<linearGradient id="f-${k}" gradientUnits="userSpaceOnUse" x1="0" y1="10" x2="0" y2="110"><stop offset="0" stop-color="${m.s[0]}"/><stop offset=".5" stop-color="${m.s[1]}"/><stop offset="1" stop-color="${m.s[2]}"/></linearGradient>`;
+    // cara de relieve (cifras, hojas, estrellas)
+    s += `<linearGradient id="r-${k}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${m.s[0]}"/><stop offset=".45" stop-color="${m.s[1]}"/><stop offset="1" stop-color="${m.s[3]}"/></linearGradient>`;
+  }
+  s += `<linearGradient id="hiE" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".95"/><stop offset=".42" stop-color="#fff" stop-opacity="0"/></linearGradient>`;
+  s += `<linearGradient id="inS" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#000" stop-opacity=".55"/><stop offset=".2" stop-color="#000" stop-opacity="0"/><stop offset=".92" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#fff" stop-opacity=".18"/></linearGradient>`;
+  s += `<radialGradient id="gloss"><stop offset="0" stop-color="#fff" stop-opacity=".42"/><stop offset=".6" stop-color="#fff" stop-opacity=".1"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>`;
+  s += `<linearGradient id="sweep" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff" stop-opacity=".9"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>`;
+  s += `<filter id="fSoft" x="-30%" y="-200%" width="160%" height="500%"><feGaussianBlur stdDeviation="2.4"/></filter>`;
+  s += `<filter id="fLift" x="-20%" y="-20%" width="140%" height="150%"><feDropShadow dx="0" dy="2.2" stdDeviation="2.2" flood-color="#0B1018" flood-opacity=".26"/></filter>`;
+  s += `<filter id="fGrain" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency="1.6" numOctaves="2" seed="7"/><feColorMatrix values="0 0 0 0 .5  0 0 0 0 .5  0 0 0 0 .5  0 0 0 .9 0"/></filter>`;
+  document.getElementById("g-defs").innerHTML = s;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════
+   Siluetas (una por familia) y su retranqueo para aro, bisel y campo
+   ═══════════════════════════════════════════════════════════════════════ */
+const inset = (b, k) => ({ x: b.x + k, y: b.y + k, w: b.w - 2 * k, h: b.h - 2 * k });
+function rr(b, r) {
+  r = Math.min(r, b.w / 2, b.h / 2);
+  const { x, y, w, h } = b;
+  return `M${f(x + r)} ${f(y)}H${f(x + w - r)}A${f(r)} ${f(r)} 0 0 1 ${f(x + w)} ${f(y + r)}V${f(y + h - r)}A${f(r)} ${f(r)} 0 0 1 ${f(x + w - r)} ${f(y + h)}H${f(x + r)}A${f(r)} ${f(r)} 0 0 1 ${f(x)} ${f(y + h - r)}V${f(y + r)}A${f(r)} ${f(r)} 0 0 1 ${f(x + r)} ${f(y)}Z`;
+}
+function roundPoly(pts, r) {
+  let d = "";
+  const n = pts.length;
+  for (let i = 0; i < n; i++) {
+    const p = pts[i], a = pts[(i - 1 + n) % n], c = pts[(i + 1) % n];
+    const la = Math.hypot(a[0] - p[0], a[1] - p[1]), lc = Math.hypot(c[0] - p[0], c[1] - p[1]);
+    const k = Math.min(r, la / 2, lc / 2);
+    const p1 = [p[0] + (a[0] - p[0]) / la * k, p[1] + (a[1] - p[1]) / la * k];
+    const p2 = [p[0] + (c[0] - p[0]) / lc * k, p[1] + (c[1] - p[1]) / lc * k];
+    d += `${i ? "L" : "M"}${f(p1[0])} ${f(p1[1])}Q${f(p[0])} ${f(p[1])} ${f(p2[0])} ${f(p2[1])}`;
+  }
+  return d + "Z";
+}
+const SHAPES = {
+  circle: b => { const r = b.w / 2, cx = b.x + r, cy = b.y + r; return `M${f(cx - r)} ${f(cy)}a${f(r)} ${f(r)} 0 1 0 ${f(2 * r)} 0a${f(r)} ${f(r)} 0 1 0 ${f(-2 * r)} 0Z`; },
+  stadium: b => rr(b, b.h / 2),
+  sheet: b => rr(b, 8),
+  bib: b => rr(b, 5.5),
+  arch: b => {
+    const r = b.w / 2, rb = 9, { x, y, w, h } = b;
+    return `M${f(x)} ${f(y + r)}A${f(r)} ${f(r)} 0 0 1 ${f(x + w)} ${f(y + r)}V${f(y + h - rb)}Q${f(x + w)} ${f(y + h)} ${f(x + w - rb)} ${f(y + h)}H${f(x + rb)}Q${f(x)} ${f(y + h)} ${f(x)} ${f(y + h - rb)}Z`;
+  },
+  shield: b => {
+    const { x, y, w, h } = b, r = 7;
+    return `M${f(x + r)} ${f(y)}H${f(x + w - r)}Q${f(x + w)} ${f(y)} ${f(x + w)} ${f(y + r)}V${f(y + h * .46)}C${f(x + w)} ${f(y + h * .76)} ${f(x + w * .76)} ${f(y + h * .91)} ${f(x + w / 2)} ${f(y + h)}C${f(x + w * .24)} ${f(y + h * .91)} ${f(x)} ${f(y + h * .76)} ${f(x)} ${f(y + h * .46)}V${f(y + r)}Q${f(x)} ${f(y)} ${f(x + r)} ${f(y)}Z`;
+  },
+  wave: b => {
+    const a = 3, n = 5, sw = b.w / n, y0 = b.y + a, rb = 9, { x, w, h } = b, yb = b.y + h;
+    let d = `M${f(x)} ${f(y0)}q${f(sw / 2)} ${-2 * a} ${f(sw)} 0`;
+    for (let i = 1; i < n; i++) d += `t${f(sw)} 0`;
+    return d + `V${f(yb - rb)}Q${f(x + w)} ${f(yb)} ${f(x + w - rb)} ${f(yb)}H${f(x + rb)}Q${f(x)} ${f(yb)} ${f(x)} ${f(yb - rb)}Z`;
+  },
+  peak: b => {
+    const { x, y, w, h } = b;
+    return roundPoly([[x + w / 2, y], [x + w, y + h * .38], [x + w, y + h], [x, y + h], [x, y + h * .38]], 7.5);
+  }
+};
+
+/* ═══════════════════════════════════════════════════════════════════════
+   Ayudas de dibujo
+   ═══════════════════════════════════════════════════════════════════════ */
+function ctxFor(metal, lod, blank, dark, id) {
+  const m = METAL[metal], bk = BLANK[dark ? "dark" : "light"];
+  return {
+    m: metal, lod, L: lod !== "s", XL: lod === "xl", blank, id,
+    c: r => blank ? (DARK_ROLES.has(r) ? bk.d : bk.l) : (E[r] || r),
+    fil: `url(#f-${metal})`, face: `url(#r-${metal})`, deep: m.deep, hi: m.hi,
+    fw: lod === "s" ? 2.4 : 1.1
+  };
+}
+/* Letras y cifras en relieve: sombra abajo, luz arriba, cara de metal */
+function rtx(t, x, y, size, ctx, o = {}) {
+  const a = `x="${f(x)}" y="${f(y)}" font-size="${f(size)}" text-anchor="${o.anchor || "middle"}" letter-spacing="${o.ls || 0}" font-weight="${o.w || 900}" class="${o.cls || "bn"}"`;
+  return `<text ${a} dy="${f(size * .028 + .5)}" fill="${ctx.deep}" opacity=".8">${t}</text>` +
+         `<text ${a} dy="-.4" fill="${ctx.hi}" opacity=".75">${t}</text>` +
+         `<text ${a} fill="${o.fill || ctx.face}">${t}</text>`;
+}
+function star(cx, cy, R, r = R * .44, rot = -90) {
+  let d = "";
+  for (let i = 0; i < 10; i++) {
+    const rad = i % 2 ? r : R, a = (rot + i * 36) * D;
+    d += `${i ? "L" : "M"}${f(cx + rad * Math.cos(a))} ${f(cy + rad * Math.sin(a))}`;
+  }
+  return d + "Z";
+}
+const glint = (x, y, r) => `M${f(x)} ${f(y - r)}Q${f(x)} ${f(y)} ${f(x + r)} ${f(y)}Q${f(x)} ${f(y)} ${f(x)} ${f(y + r)}Q${f(x)} ${f(y)} ${f(x - r)} ${f(y)}Q${f(x)} ${f(y)} ${f(x)} ${f(y - r)}Z`;
+const circ = (cx, cy, r, attrs) => `<circle cx="${f(cx)}" cy="${f(cy)}" r="${f(r)}" ${attrs}/>`;
+
+/* Guilloché: soles (rayos) y anillos grabados en el metal bajo el esmalte */
+function sunburst(cx, cy, R, n, ctx, op = .4) {
+  let d = "";
+  for (let i = 0; i < n; i++) {
+    const a = i * 360 / n * D, r0 = i % 2 ? R * .18 : R * .06;
+    d += `M${f(cx + r0 * Math.cos(a))} ${f(cy + r0 * Math.sin(a))}L${f(cx + R * Math.cos(a))} ${f(cy + R * Math.sin(a))}`;
+  }
+  return `<path d="${d}" stroke="${ctx.deep}" stroke-width=".45" opacity="${op}" fill="none"/>`;
+}
+function rings(cx, cy, R, step, ctx, op = .35) {
+  let s = "";
+  for (let r = step; r < R; r += step) s += circ(cx, cy, r, `fill="none" stroke="${ctx.deep}" stroke-width=".4" opacity="${op}"`);
+  return s;
+}
+
+/* Laurel: rama con hojas que crecen hacia arriba y se abren afuera y adentro */
+function laurel(cx, cy, R, n, ctx, a0 = 116, a1 = 246, size = 1) {
+  const leaf = "M0 0Q5 -3.3 10.5 0Q5 3.3 0 0Z";
+  let g = "";
+  const p = (a, r) => [cx + r * Math.cos(a * D), cy + r * Math.sin(a * D)];
+  const [sx, sy] = p(a0, R), [ex, ey] = p(a1, R);
+  g += `<path d="M${f(sx)} ${f(sy)}A${R} ${R} 0 0 1 ${f(ex)} ${f(ey)}" fill="none" stroke="${ctx.face}" stroke-width="${ctx.L ? 1.4 : 2.4}" stroke-linecap="round"/>`;
+  for (let i = 0; i < n; i++) {
+    const a = a0 + (a1 - a0) * (i + .35) / n, t = a + 90;
+    const sc = size * (1.05 - .3 * (i / n));
+    for (const side of [-1, 1]) {
+      const [x, y] = p(a, R + side * .4);
+      const rot = t + side * 34;
+      g += `<g transform="translate(${f(x)} ${f(y)}) rotate(${f(rot)}) scale(${f(sc)})">` +
+           `<path d="${leaf}" fill="${ctx.face}" stroke="${ctx.deep}" stroke-width="${ctx.L ? .45 : .8}"/>` +
+           (ctx.L ? `<path d="M1.5 0H8.5" stroke="${ctx.deep}" stroke-width=".4" opacity=".55"/>` : "") + `</g>`;
+    }
+  }
+  // punta
+  const [tx, ty] = p(a1 + 4, R);
+  g += `<g transform="translate(${f(tx)} ${f(ty)}) rotate(${f(a1 + 90 + 4)}) scale(${f(size * .75)})"><path d="${leaf}" fill="${ctx.face}" stroke="${ctx.deep}" stroke-width="${ctx.L ? .45 : .8}"/></g>`;
+  return `<g>${g}</g><g transform="translate(${2 * cx} 0) scale(-1 1)">${g}</g>`;
+}
+
+/* Banderola horizontal con colas plegadas por detrás */
+function banner(ctx, cx, cy, w, h, enamel, text, fs) {
+  const x0 = cx - w / 2, x1 = cx + w / 2, y0 = cy - h / 2, y1 = cy + h / 2, t = ctx.L ? 8 : 9, n = h * .32;
+  const sw = ctx.L ? .9 : 2;
+  let s = "";
+  const tailL = `M${f(x0 + 5)} ${f(y0 + 3.2)}H${f(x0 - t)}l${f(n)} ${f(h / 2)}l${f(-n)} ${f(h / 2)}H${f(x0 + 5)}Z`;
+  const tailR = `M${f(x1 - 5)} ${f(y0 + 3.2)}H${f(x1 + t)}l${f(-n)} ${f(h / 2)}l${f(n)} ${f(h / 2)}H${f(x1 - 5)}Z`;
+  // sombra de la banderola sobre la pieza
+  s += `<path d="${tailL}${tailR}M${f(x0)} ${f(y0)}H${f(x1)}V${f(y1)}H${f(x0)}Z" transform="translate(0 1.6)" fill="${ctx.deep}" opacity=".45"/>`;
+  s += `<path d="${tailL}" fill="${ctx.c(enamel)}" stroke="${ctx.fil}" stroke-width="${sw}" stroke-linejoin="round"/><path d="${tailL}" fill="#000" opacity=".22"/>`;
+  s += `<path d="${tailR}" fill="${ctx.c(enamel)}" stroke="${ctx.fil}" stroke-width="${sw}" stroke-linejoin="round"/><path d="${tailR}" fill="#000" opacity=".22"/>`;
+  s += `<path d="M${f(x0)} ${f(y1)}L${f(x0 + 5)} ${f(y1 + 3.2)}V${f(y1)}ZM${f(x1)} ${f(y1)}L${f(x1 - 5)} ${f(y1 + 3.2)}V${f(y1)}Z" fill="${ctx.deep}"/>`;
+  s += `<rect x="${f(x0)}" y="${f(y0)}" width="${f(w)}" height="${f(h)}" rx=".8" fill="${ctx.c(enamel)}" stroke="${ctx.fil}" stroke-width="${sw}"/>`;
+  if (ctx.L) s += `<rect x="${f(x0 + 1)}" y="${f(y0 + .9)}" width="${f(w - 2)}" height="${f(h * .38)}" fill="#fff" opacity=".12"/>`;
+  if (text && ctx.XL) s += rtx(text, cx, y0 + h / 2 + fs * .36, fs * .86, ctx, { ls: fs * .12, w: 700, cls: "bw" });
+  return s;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════
+   Las escenas: una por insignia (dibujadas en la caja 120 × 120)
+   ═══════════════════════════════════════════════════════════════════════ */
+
+/* SEMANA CUMPLIDA: los siete días de la semana, cerrados, como barras de esmalte
+   de altura distinta (el volumen de cada día); el descanso, una pastilla corta. */
+function artSemana(ctx) {
+  const H = [24, 24, 24, 24, 24, 24, 24], col = ["swim", "run", "bike", "swim", "arena", "bike", "run"];
+  let s = "";
+  if (ctx.L) {
+    const w = 7.4, g = 2.9, x0 = 60 - (7 * w + 6 * g) / 2, base = 75.5;
+    s += `<rect x="${f(x0 - 3)}" y="${f(base + .8)}" width="${f(7 * w + 6 * g + 6)}" height="2.2" rx="1.1" fill="${ctx.fil}"/>`;
+    "LMXJVSD".split("").forEach((l, i) => {
+      const x = x0 + i * (w + g), h = H[i];
+      s += `<rect x="${f(x)}" y="${f(base - h)}" width="${w}" height="${h}" rx="${w / 2}" fill="${ctx.c(col[i])}" stroke="${ctx.fil}" stroke-width="1.1"/>`;
+      s += `<rect x="${f(x + 1.6)}" y="${f(base - h + 2)}" width="1.3" height="${f(Math.max(0, h - 5))}" rx=".65" fill="#fff" opacity=".28"/>`;
+      if (ctx.XL) s += rtx(l, x + w / 2, 46, 6, ctx, { cls: "bw", w: 700 });
+    });
+  } else {
+    const w = 8.4, g = 2.4, x0 = 60 - (7 * w + 6 * g) / 2, base = 76;
+    H.forEach((h0, i) => {
+      const h = 28;
+      s += `<rect x="${f(x0 + i * (w + g))}" y="${f(base - h)}" width="${w}" height="${f(h)}" rx="${w / 2}" fill="${ctx.c(col[i])}" stroke="${ctx.fil}" stroke-width="1.6"/>`;
+    });
+  }
+  return s;
+}
+
+/* RACHAS: la cifra en relieve; el aro lleva tantos remaches como semanas */
+function studs(cx, cy, r, n, size, ctx, rot = -90) {
+  let s = "";
+  for (let i = 0; i < n; i++) {
+    const a = (rot + i * 360 / n) * D, x = cx + r * Math.cos(a), y = cy + r * Math.sin(a);
+    s += circ(x, y + .35, size, `fill="${ctx.deep}" opacity=".6"`) + circ(x, y, size, `fill="${ctx.face}"`);
+    if (ctx.L && size > 1) s += circ(x - size * .3, y - size * .35, size * .35, `fill="${ctx.hi}" opacity=".9"`);
+  }
+  return s;
+}
+function artRacha(tier) {
+  return ctx => {
+    const L = ctx.L;
+    let s = "";
+    if (tier === 1) {
+      const cx = 60, cy = 56;
+      if (L) s += circ(cx, cy, 30.5, `fill="none" stroke="${ctx.fil}" stroke-width=".9"`);
+      s += L ? rtx("4", cx, 71.5, 44, ctx) : rtx("4", cx, 76, 58, ctx);
+      if (ctx.XL) s += rtx("SEMANAS", cx, 83.4, 5.6, ctx, { ls: .9, w: 700, cls: "bw" });
+    }
+    if (tier === 2) {
+      const cx = 60, cy = 56;
+      s += circ(cx, cy, 36, `fill="${ctx.face}"`);
+      if (L) s += rings(cx, cy, 36, 1.7, ctx, .38);
+      if (!ctx.blank) s += circ(cx, cy, 36, `fill="${ctx.c("noche")}" opacity=".86"`);
+      if (L) { s += circ(cx, cy, 29.2, `fill="none" stroke="${ctx.fil}" stroke-width="1"`); s += studs(cx, cy, 29.2, 8, 1.6, ctx); }
+      s += L ? rtx("8", cx, 68.5, 38, ctx) : rtx("8", cx, 72, 50, ctx);
+    }
+    if (tier === 3) {
+      const cx = 60, cy = 52;
+      s += circ(cx, cy, 34, `fill="${ctx.face}"`);
+      s += sunburst(cx, cy, 34, L ? 64 : 24, ctx, L ? .45 : .3);
+      if (!ctx.blank) s += circ(cx, cy, 34, `fill="${ctx.c("noche")}" opacity=".8"`);
+      if (L) s += studs(cx, cy, 26.4, 12, 1.25, ctx);
+      s += L ? rtx("12", cx, 62.5, 29, ctx, { ls: -.5 }) : rtx("12", cx, 66, 40, ctx, { ls: -.5 });
+    }
+    if (tier === 4) {
+      const cx = 60, cy = 51;
+      // anillo exterior de esmalte Noche con una marca por semana
+      s += circ(cx, cy, 31, `fill="${ctx.c("noche")}"`);
+      if (L) s += studs(cx, cy, 26.6, 26, .82, ctx);
+      s += circ(cx, cy, L ? 23.4 : 21.5, `fill="${ctx.face}" stroke="${ctx.fil}" stroke-width="${L ? 1.4 : 2.4}"`);
+      s += sunburst(cx, cy, 23.4, L ? 56 : 20, ctx, .45);
+      if (!ctx.blank) s += circ(cx, cy, L ? 22.6 : 20.5, `fill="${ctx.c("redDeep")}" opacity=".82"`);
+      s += L ? rtx("26", cx, 60, 25, ctx, { ls: -.5 }) : rtx("26", cx, 63, 33, ctx, { ls: -.5 });
+    }
+    return s;
+  };
+}
+function underRacha(tier) {
+  return ctx => {
+    let s = "";
+    if (tier === 4) {
+      // cinta de la medalla, colgando por detrás
+      for (const x of [43, 67]) {
+        const d = `M${x} 64H${x + 10}V${ctx.L ? 111 : 112}L${x + 5} ${ctx.L ? 106 : 106.5}L${x} ${ctx.L ? 111 : 112}Z`;
+        s += `<path d="${d}" transform="translate(0 1.4)" fill="${ctx.deep}" opacity=".5"/>`;
+        s += `<path d="${d}" fill="${ctx.c("red")}" stroke="${ctx.fil}" stroke-width="${ctx.L ? .9 : 2}" stroke-linejoin="round"/>`;
+        if (ctx.L) s += `<rect x="${x + 4}" y="64" width="2" height="41" fill="${ctx.c("papel")}" opacity=".9"/>`;
+      }
+      s += laurel(60, 51, 40.5, ctx.L ? 9 : 5, ctx, 112, 250, ctx.L ? 1 : 1.5);
+    }
+    if (tier === 3) s += laurel(60, 52, 41, ctx.L ? 8 : 5, ctx, 118, 244, ctx.L ? .95 : 1.45);
+    return s;
+  };
+}
+function rimRacha(tier) {
+  return ctx => {
+    if (tier === 1) return studs(60, 56, 38.4, 4, ctx.L ? 1.8 : 2.6, ctx, -90);
+    if (tier === 2) return ctx.L ? studs(60, 56, 38.4, 16, .7, ctx, -78.75) : "";
+    return "";
+  };
+}
+function overRacha(tier) {
+  return ctx => {
+    let s = "";
+    if (tier === 2) s += banner(ctx, 60, ctx.L ? 82.5 : 85, ctx.L ? 58 : 66, ctx.L ? 11 : 13, "swimDeep", "SEMANAS", 6.6);
+    if (tier === 3) s += banner(ctx, 60, ctx.L ? 79 : 81, ctx.L ? 62 : 70, ctx.L ? 11 : 13, "red", "SEMANAS", 6.6);
+    if (tier === 4) {
+      s += banner(ctx, 60, ctx.L ? 78 : 80, ctx.L ? 66 : 74, ctx.L ? 12 : 14, "red", "SEMANAS", 7);
+      const st = ctx.L ? [[48.5, 15.5, 4.2], [60, 11.5, 5.4], [71.5, 15.5, 4.2]] : [[46, 16, 6], [60, 11, 7.4], [74, 16, 6]];
+      for (const [x, y, r] of st) {
+        s += `<path d="${star(x, y + .8, r)}" fill="${ctx.deep}" opacity=".55"/>`;
+        s += `<path d="${star(x, y, r)}" fill="${ctx.face}" stroke="${ctx.deep}" stroke-width="${ctx.L ? .4 : .8}" stroke-linejoin="round"/>`;
+      }
+    }
+    return s;
+  };
+}
+
+/* MES CONSTANTE: la hoja del mes, días hechos en esmalte Noche */
+function artMes(ctx) {
+  let s = "";
+  const L = ctx.L;
+  // cabecera
+  s += `<rect x="20" y="20" width="80" height="${L ? 24 : 27}" fill="${ctx.c("noche")}"/>`;
+  s += `<path d="M20 ${L ? 44 : 47}H100" stroke="${ctx.fil}" stroke-width="${L ? 1.1 : 2.2}"/>`;
+  for (const x of [39, 81]) s += `<ellipse cx="${x}" cy="${L ? 31 : 32}" rx="${L ? 2.6 : 3.6}" ry="${L ? 1.9 : 2.6}" fill="#0B1018"/>`;
+  if (L) {
+    s += rtx("OCT", 60, 41, 11.5, ctx, { ls: 1.6 });
+    // perforación
+    s += `<path d="M30 47.3H90" stroke="${ctx.c("arena")}" stroke-width=".9" stroke-dasharray=".9 1.6"/>`;
+    const miss = new Set([3, 10, 17, 24, 31, 13, 26]); // lunes de descanso y dos fallos
+    const off = 3, pitchX = 8.35, pitchY = 9.3, cw = 6.3;
+    for (let d = 1; d <= 31; d++) {
+      const i = d - 1 + off, col = i % 7, row = Math.floor(i / 7);
+      const x = 30.8 + col * pitchX, y = 51.2 + row * pitchY;
+      const done = !miss.has(i);
+      s += `<rect x="${f(x)}" y="${f(y)}" width="${cw}" height="${cw}" rx="1.4" fill="${done ? ctx.c("noche") : ctx.c("arena")}" stroke="${ctx.fil}" stroke-width=".7"/>`;
+    }
+  } else {
+    for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) {
+      const done = !(r === 1 && c === 2);
+      s += `<rect x="${f(31.5 + c * 15)}" y="${f(54 + r * 14.5)}" width="11" height="10.5" rx="2" fill="${done ? ctx.c("noche") : ctx.c("arena")}" stroke="${ctx.fil}" stroke-width="1.6"/>`;
+    }
+  }
+  return s;
+}
+function overMes(ctx) {
+  // anillas de la hoja
+  let s = "";
+  const L = ctx.L;
+  for (const x of [39, 81]) {
+    const d = L ? `M${x - 2.4} 31V17.5a2.4 2.4 0 0 1 4.8 0V24` : `M${x - 3} 32V16a3 3 0 0 1 6 0V24`;
+    s += `<path d="${d}" transform="translate(.6 1)" fill="none" stroke="${ctx.deep}" stroke-width="${L ? 2.4 : 3.4}" stroke-linecap="round" opacity=".55"/>`;
+    s += `<path d="${d}" fill="none" stroke="${ctx.face}" stroke-width="${L ? 2.2 : 3.2}" stroke-linecap="round"/>`;
+    if (L) s += `<path d="M${x - 2.9} 18.5V27" stroke="${ctx.hi}" stroke-width=".6" stroke-linecap="round" opacity=".9"/>`;
+  }
+  return s;
+}
+
+/* LA VUELTA: un camino que sube entre colinas hacia el sol que sale */
+function artVuelta(ctx) {
+  const L = ctx.L, sw = L ? 1.1 : 2;
+  let s = "";
+  const cx = 60, cy = 78;
+  s += circ(cx, cy, 44, `fill="${ctx.c("papel")}"`);
+  s += circ(cx, cy, 33, `fill="${ctx.c("sol")}" stroke="${ctx.fil}" stroke-width="${sw}"`);
+  if (L) {
+    let d = "";
+    for (let i = 0; i < 9; i++) {
+      const a = (198 + i * 18) * D;
+      d += `M${f(cx + 22 * Math.cos(a))} ${f(cy + 22 * Math.sin(a))}L${f(cx + 29.5 * Math.cos(a))} ${f(cy + 29.5 * Math.sin(a))}`;
+    }
+    s += `<path d="${d}" stroke="${ctx.fil}" stroke-width="1.7" stroke-linecap="round"/>`;
+  }
+  s += circ(cx, cy, L ? 19 : 22, `fill="${ctx.c("orange")}" stroke="${ctx.fil}" stroke-width="${sw}"`);
+  s += circ(cx, cy, L ? 14 : 16, `fill="${ctx.c("amber")}" stroke="${ctx.fil}" stroke-width="${sw}"`);
+  // colinas
+  if (L) s += `<path d="M18 82C28 70 40 68 52 76C58 80 64 82 74 82H104V110H18Z" fill="${ctx.c("run")}" stroke="${ctx.fil}" stroke-width="${sw}"/>`;
+  s += `<path d="M18 ${L ? 92 : 88}C34 86 50 83 62 80C76 76 88 70 104 ${L ? 72 : 74}V110H18Z" fill="${ctx.c("runDeep")}" stroke="${ctx.fil}" stroke-width="${sw}"/>`;
+  // el camino, en S, se estrecha hacia el horizonte
+  const road = L
+    ? "M44 104C50 98 66 95 63.5 89.5C61.5 85.5 59 83 61 79.5L62.8 79.5C62 82.5 64 84.5 67.2 88C72 93.5 68 99 77 104Z"
+    : "M40 104C48 98 68 94 63 88C60 84.5 59 82.5 60.6 80L63.4 80C63 83 65 85 68.5 88C74 94 70 99 80 104Z";
+  s += `<path d="${road}" fill="${ctx.c("papel")}" stroke="${ctx.fil}" stroke-width="${sw}" stroke-linejoin="round"/>`;
+  if (L) s += `<path d="M60.5 104C60 99 68.5 95.8 65.6 89.6C63.6 85.6 61.4 83.5 61.9 80.5" fill="none" stroke="${ctx.c("noche")}" stroke-width=".9" stroke-dasharray="2.2 2.2"/>`;
+  return s;
+}
+
+/* AGUA CONSTANTE: la piscina vista desde arriba, corcheras y la ola que entra */
+function artAgua(ctx) {
+  const L = ctx.L, sw = L ? .8 : 1.6;
+  let s = "";
+  if (L) {
+    s += `<path d="M27 40q2.5-1.6 5 0t5 0M70 32q2.5-1.6 5 0t5 0M44 66q2.5-1.6 5 0t5 0M83 58q2.5-1.6 5 0t5 0M26 74q2.5-1.6 5 0t5 0" fill="none" stroke="${ctx.c("swimHi")}" stroke-width=".9" stroke-linecap="round" opacity=".85"/>`;
+    for (const x of [31, 50.3, 69.7, 89]) {
+      s += `<rect x="${f(x - 1.4)}" y="36" width="2.8" height="50" fill="${ctx.c("noche")}" opacity=".32"/>`;
+      s += `<rect x="${f(x - 4)}" y="36" width="8" height="2.8" fill="${ctx.c("noche")}" opacity=".32"/>`;
+    }
+    for (const x of [40.7, 60, 79.3]) {
+      for (let i = 0, y = 26; y < 96; i++, y += 5.3) {
+        const col = (i % 6) < 2 ? "red" : "papel";
+        s += circ(x, y, 2.25, `fill="${ctx.c(col)}" stroke="${ctx.fil}" stroke-width="${sw}"`);
+      }
+    }
+    s += `<path d="M14 92C24 84 34 84 42 89C50 94 58 92 66 86C74 80 86 82 92 87C96 90 100 91 106 89V110H14Z" fill="${ctx.c("swimHi")}" stroke="${ctx.fil}" stroke-width="1.1"/>`;
+    s += `<path d="M20 91.5C27 87 34 87.5 40 91M68 87.5C75 83 84 84 90 88.5" fill="none" stroke="${ctx.c("papel")}" stroke-width="1.6" stroke-linecap="round"/>`;
+  } else {
+    for (const x of [36, 84]) s += `<rect x="${x - 2.8}" y="30" width="5.6" height="60" fill="${ctx.c("noche")}" opacity=".35"/>`;
+    for (let i = 0, y = 27; y < 92; i++, y += 8) s += circ(60, y, 3.6, `fill="${ctx.c(i % 3 === 0 ? "red" : "papel")}" stroke="${ctx.fil}" stroke-width="${sw}"`);
+    s += `<path d="M14 90C26 80 38 82 48 88C58 94 70 84 80 82C90 80 98 86 106 88V110H14Z" fill="${ctx.c("swimHi")}" stroke="${ctx.fil}" stroke-width="2"/>`;
+  }
+  return s;
+}
+
+/* META DEL GRUPO: tres aros trenzados (nado, bici, carrera) bajo el escudo */
+function artMeta(ctx) {
+  const L = ctx.L;
+  let s = "";
+  s += `<rect x="20" y="16" width="80" height="${L ? 20 : 22}" fill="${ctx.c("arena")}"/>`;
+  s += `<path d="M20 ${L ? 36 : 38}H100" stroke="${ctx.fil}" stroke-width="${L ? 1.1 : 2.2}"/>`;
+  if (ctx.XL) s += `<text x="60" y="32.6" text-anchor="middle" font-size="7.4" font-weight="700" letter-spacing="1.6" class="bw" fill="${ctx.c("noche")}">GRUPO</text>`;
+  else if (L) for (const x of [49, 60, 71]) s += `<path d="${star(x, 26.6, 3.4)}" fill="${ctx.c("noche")}" stroke="${ctx.fil}" stroke-width=".6" stroke-linejoin="round"/>`;
+  const r = L ? 12.8 : 13.2, wG = L ? 7 : 9, wE = L ? 4.6 : 5.6;
+  const C = L ? [[51.2, 61.5], [68.8, 61.5], [60, 76.6]] : [[50.5, 61], [69.5, 61], [60, 77]];
+  const col = ["swim", "bike", "run"];
+  const ring = i => circ(C[i][0], C[i][1], r, `fill="none" stroke="${ctx.fil}" stroke-width="${wG}"`) +
+                    circ(C[i][0], C[i][1], r, `fill="none" stroke="${ctx.c(col[i])}" stroke-width="${wE}"`) +
+                    (L ? circ(C[i][0], C[i][1], r + .9, `fill="none" stroke="#fff" stroke-width=".5" opacity=".35"`) : "");
+  s += [0, 1, 2].map(ring).join("");
+  // trenzado: en cada pareja de cruces, uno pasa por encima y el otro por debajo
+  const inter = (a, b) => {
+    const [x1, y1] = C[a], [x2, y2] = C[b], dx = x2 - x1, dy = y2 - y1, d = Math.hypot(dx, dy);
+    const h = Math.sqrt(r * r - d * d / 4), mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
+    return [[mx - dy / d * h, my + dx / d * h], [mx + dy / d * h, my - dx / d * h]];
+  };
+  [[0, 1], [1, 2], [2, 0]].forEach(([a, b], k) => {
+    const P = inter(a, b);
+    [[P[0], a], [P[1], b]].forEach(([p, top], j) => {
+      const id = `w${ctx.id}_${k}_${j}`;
+      s += `<clipPath id="${id}">${circ(p[0], p[1], wG * .95, "")}</clipPath><g clip-path="url(#${id})">${ring(top)}</g>`;
+    });
+  });
+  return s;
+}
+
+/* MES RÉCORD: la cumbre de noche, la senda y la bandera arriba */
+function artRecord(ctx) {
+  const L = ctx.L, sw = L ? 1.1 : 2;
+  let s = "";
+  if (L) for (const [x, y, r] of [[38, 46, 2.4], [80, 36, 2], [87, 58, 1.5], [31, 63, 1.4], [72, 26, 1.2]]) s += `<path d="${glint(x, y, r)}" fill="${ctx.face}"/>`;
+  s += `<path d="M14 ${L ? 92 : 96}L30 ${L ? 72 : 78}L38 78L48 66L62 86V110H14Z" fill="${ctx.c("slate2")}" stroke="${ctx.fil}" stroke-width="${sw}" stroke-linejoin="round"/>`;
+  s += `<path d="M76 110L92 ${L ? 80 : 84}L108 94V110Z" fill="${ctx.c("slate2")}" stroke="${ctx.fil}" stroke-width="${sw}" stroke-linejoin="round"/>`;
+  // montaña principal, dos caras
+  s += `<path d="M26 110L60 ${L ? 46 : 44}L94 110Z" fill="${ctx.c("slate")}" stroke="${ctx.fil}" stroke-width="${sw}" stroke-linejoin="round"/>`;
+  s += `<path d="M60 ${L ? 46 : 44}L94 110H70L66 84L70 70Z" fill="${ctx.c("slate2")}" opacity=".85"/>`;
+  // nieve
+  s += L
+    ? `<path d="M60 46L70.5 65.8C68 64 66.5 63.2 64.6 64.8C63 66.2 61.6 66.6 60 64.8C58.4 63 56.8 63.6 55.2 65C53.6 66.4 51.8 65.6 49.6 65.6Z" fill="${ctx.c("papel")}" stroke="${ctx.fil}" stroke-width="1" stroke-linejoin="round"/>`
+    : `<path d="M60 44L72.5 67.5C69 65.5 66 66 63 68.5C61 66 58 66 56 68.5C53 66 50 66.5 47.5 67.5Z" fill="${ctx.c("papel")}" stroke="${ctx.fil}" stroke-width="2" stroke-linejoin="round"/>`;
+  if (L) s += `<path d="M48 103C64 99 64 95 56 91.5C48 88 52 82.5 61 79.5C68 77 65 72.5 60.5 69.5" fill="none" stroke="${ctx.face}" stroke-width="1.2" stroke-linecap="round" stroke-dasharray=".2 2.6"/>`;
+  // bandera
+  const fy = L ? 27 : 23;
+  s += `<path d="M60 ${L ? 46.5 : 45}V${fy}" stroke="${ctx.face}" stroke-width="${L ? 1.5 : 2.6}" stroke-linecap="round"/>`;
+  s += L
+    ? `<path d="M60.8 ${fy + .5}C66 ${fy - 1.2} 70 ${fy + 2.6} 77 ${fy + .8}L74.6 ${fy + 5.4}L77 ${fy + 10}C70 ${fy + 11.8} 66 ${fy + 8} 60.8 ${fy + 9.6}Z" fill="${ctx.c("red")}" stroke="${ctx.fil}" stroke-width=".9" stroke-linejoin="round"/>`
+    : `<path d="M61 ${fy}C67 ${fy - 1.6} 72 ${fy + 3} 80 ${fy + 1}L77 ${fy + 6.5}L80 ${fy + 12}C72 ${fy + 14} 67 ${fy + 9.4} 61 ${fy + 11}Z" fill="${ctx.c("red")}" stroke="${ctx.fil}" stroke-width="1.8" stroke-linejoin="round"/>`;
+  if (L) s += circ(60, fy - .6, 1.4, `fill="${ctx.face}"`);
+  return s;
+}
+
+/* PRIMERA DISTANCIA: dorsal de carrera con imperdibles */
+function artDorsal(dep, num, label) {
+  return ctx => {
+    const L = ctx.L;
+    let s = "";
+    const sy = L ? 46.5 : 51;
+    s += `<rect x="10" y="20" width="100" height="${sy - 20}" fill="${ctx.c(dep === "natacion" ? "swim" : dep === "ciclismo" ? "bike" : "run")}"/>`;
+    s += `<path d="M10 ${sy}H110" stroke="${ctx.fil}" stroke-width="${L ? 1.1 : 2.2}"/>`;
+    if (L) {
+      s += `<rect x="10" y="34.6" width="100" height="1.8" fill="#fff" opacity=".18"/>`;
+      s += `<g transform="translate(22 34.3) scale(.5)"><path d="${ICON[dep]}" fill="none" stroke="${ctx.c("papel")}" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/></g>`;
+      if (ctx.XL) s += `<text x="97" y="43" text-anchor="end" font-size="6" font-weight="700" letter-spacing=".8" class="bw" fill="${ctx.c("papel")}">${label}</text>`;
+      const size = num.length >= 4 ? 30 : num.length === 3 ? 31 : 34;
+      s += `<text x="60" y="79.5" text-anchor="middle" font-size="${size}" font-weight="900" class="bn" fill="${ctx.c("noche")}" stroke="${ctx.fil}" stroke-width="1.2" paint-order="stroke" letter-spacing="-.3">${num}<tspan font-size="10" font-weight="800" dx="1.6" letter-spacing=".6">KM</tspan></text>`;
+      s += `<path d="M21 84.6H99" stroke="${ctx.c("slate")}" stroke-width=".7" stroke-dasharray=".8 1.7" opacity=".7"/>`;
+    } else {
+      const size = num.length >= 4 ? 33 : num.length === 3 ? 38 : 42;
+      s += `<text x="60" y="${num.length >= 4 ? 79 : 81}" text-anchor="middle" font-size="${size}" font-weight="900" class="bn" fill="${ctx.c("noche")}" letter-spacing="-.4">${num}</text>`;
+    }
+    return s;
+  };
+}
+function safetyPin(x, y, dir, ctx, k = .8) {
+  // imperdible: capuchón, dos alambres y el muelle; dir 1 apunta a la derecha
+  const g = (face, deep, hi, sh) =>
+    `<path d="M4 -1.7H17.2M4 1.9H16.6" stroke="${face}" stroke-width="1.25" stroke-linecap="round"/>` +
+    `<circle cx="18.4" cy=".1" r="2.45" fill="none" stroke="${face}" stroke-width="1.25"/>` +
+    `<circle cx="18.4" cy=".1" r=".9" fill="${face}"/>` +
+    `<rect x="-1.6" y="-3.3" width="6.4" height="6.6" rx="2.6" fill="${face}" stroke="${deep}" stroke-width="${sh ? 0 : .45}"/>` +
+    (sh ? "" : `<path d="M-.2 -2H3.2" stroke="${hi}" stroke-width=".7" stroke-linecap="round" opacity=".95"/>`);
+  return `<g transform="translate(${f(x + .6)} ${f(y + .9)}) scale(${dir * k} ${k})" opacity=".42">${g(ctx.deep, ctx.deep, ctx.hi, true)}</g>` +
+         `<g transform="translate(${f(x)} ${f(y)}) scale(${dir * k} ${k})">${g(ctx.face, ctx.deep, ctx.hi, false)}</g>`;
+}
+function overDorsal(ctx) {
+  if (!ctx.L) {
+    return [[17.5, 33.5], [102.5, 33.5], [17.5, 87.5], [102.5, 87.5]].map(([x, y]) => circ(x, y, 2.6, `fill="${ctx.face}" stroke="${ctx.deep}" stroke-width=".8"`)).join("");
+  }
+  // imperdibles de latón sobre el aro de plata (en la bloqueada, del mismo metal mate)
+  const pc = ctx.blank ? ctx : Object.assign({}, ctx, { face: "url(#r-gold)", deep: METAL.gold.deep, hi: METAL.gold.hi });
+  return safetyPin(15.5, 28.6, 1, pc, .86) + safetyPin(104.5, 28.6, -1, pc, .86) + safetyPin(15.5, 93.6, 1, pc, .86) + safetyPin(104.5, 93.6, -1, pc, .86);
+}
+
+/* ═══════════════════════════════════════════════════════════════════════
+   Catálogo
+   ═══════════════════════════════════════════════════════════════════════ */
+const B = {};
+const def = (key, o) => (B[key] = Object.assign({ key }, o));
+def("semana", { name: "Semana cumplida", sub: "80 % de tu semana", fam: "constancia", shape: "stadium", box: { x: 6, y: 29, w: 108, h: 60 }, metal: "gold", field: "noche", art: artSemana });
+def("mes", { name: "Mes constante", sub: "85 % del plan del mes", fam: "constancia", shape: "sheet", box: { x: 22, y: 22, w: 76, h: 82 }, metal: "gold", field: "papel", art: artMes, over: overMes });
+def("vuelta", { name: "La vuelta", sub: "Vuelves tras semanas difíciles", fam: "constancia", shape: "arch", box: { x: 20, y: 14, w: 80, h: 90 }, metal: "gold", field: "papel", art: artVuelta });
+def("agua", { name: "Agua constante", sub: "3 nados a la semana, 4 semanas", fam: "constancia", shape: "wave", box: { x: 16, y: 18, w: 88, h: 86 }, metal: "silver", field: "swim", art: artAgua });
+def("meta", { name: "Meta del grupo", sub: "El grupo llega y tú también", fam: "constancia", shape: "shield", box: { x: 20, y: 16, w: 80, h: 90 }, metal: "gold", field: "noche", art: artMeta });
+def("record", { name: "Mes récord", sub: "Tu mes con más horas", fam: "constancia", shape: "peak", box: { x: 18, y: 12, w: 84, h: 92 }, metal: "gold", field: "noche", art: artRecord });
+[[1, 4, "copper", { x: 20, y: 16, w: 80, h: 80 }, "noche"], [2, 8, "silver", { x: 20, y: 16, w: 80, h: 80 }, "noche"], [3, 12, "gold", { x: 23, y: 15, w: 74, h: 74 }, "noche"], [4, 26, "gold", { x: 25, y: 16, w: 70, h: 70 }, "noche"]]
+  .forEach(([t, n, metal, box, field]) => def("r" + n, {
+    name: `${n} semanas seguidas`, sub: ["Cobre", "Plata", "Oro y laurel", "Oro, cinta y estrellas"][t - 1], fam: "racha", n,
+    shape: "circle", box, metal, field, art: artRacha(t), under: underRacha(t), rimDeco: rimRacha(t), over: overRacha(t)
+  }));
+const DIST = [["natacion", "2", "NADO"], ["natacion", "3", "NADO"], ["natacion", "4", "NADO"], ["carrera", "10", "CARRERA"], ["carrera", "21,1", "CARRERA"], ["carrera", "42,2", "CARRERA"], ["ciclismo", "100", "CICLISMO"], ["ciclismo", "160", "CICLISMO"]];
+const DIST_NAME = { "21,1": "Media maratón", "42,2": "Maratón" };
+DIST.forEach(([dep, num, label]) => {
+  const k = `d-${dep}-${num.split(",")[0]}`;
+  def(k, {
+    name: DIST_NAME[num] || `${num} km`, sub: { natacion: "Nado", carrera: "Carrera", ciclismo: "Bici" }[dep], fam: "dist", dep, num,
+    shape: "bib", box: { x: 12, y: 28, w: 96, h: 66 }, metal: "silver", field: "papel", art: artDorsal(dep, num, label), over: overDorsal, vb: "4 14 112 92"
+  });
+});
+
+/* ═══════════════════════════════════════════════════════════════════════
+   El pin: sombra de contacto, grosor, aro, bisel, campo, escena, brillo
+   ═══════════════════════════════════════════════════════════════════════ */
+function pin(key, o = {}) {
+  const d = B[key], lod = o.lod || "l", L = lod !== "s", id = ++uid;
+  const dark = !!o.dark, locked = !!o.locked;
+  const metal = locked ? (dark ? "steeld" : "steel") : d.metal;
+  const R1 = L ? 3 : 5.6, R2 = L ? 5.4 : 8.4;
+  const b0 = d.box, sh = k => SHAPES[d.shape](inset(b0, k));
+  const outer = sh(0), fieldD = sh(R2), fb = inset(b0, R2);
+  const ctxA = ctxFor(metal, lod, locked, dark, id);
+  let s = `<defs><clipPath id="cf${id}"><path d="${fieldD}"/></clipPath><clipPath id="co${id}"><path d="${outer}"/></clipPath>`;
+  const p = Math.max(0, Math.min(1, o.p || 0));
+  const fy = fb.y + fb.h * (1 - p);
+  if (locked && p > 0) s += `<clipPath id="cl${id}"><rect x="0" y="${f(fy)}" width="120" height="120"/></clipPath>`;
+  s += `</defs>`;
+
+  const bottom = b0.y + b0.h + (d.key === "r26" ? 14 : d.fam === "racha" && d.n === 12 ? 6 : 0);
+  let shadow = "";
+  if (L) shadow = `<ellipse class="fx-shadow" cx="60" cy="${f(Math.min(bottom + 3.4, 115))}" rx="${f(b0.w * .4)}" ry="3.2" fill="#0B1018" opacity="${dark ? .55 : .3}" filter="url(#fSoft)"/>`;
+
+  let body = "";
+  if (d.under) body += d.under(ctxA);
+  body += `<path d="${outer}" transform="translate(0 ${L ? 2.4 : 3.6})" fill="${METAL[metal].deep}"/>`;
+  body += `<path d="${outer}" fill="url(#rim-${metal})"/>`;
+  if (L) body += `<rect x="0" y="0" width="120" height="120" clip-path="url(#co${id})" filter="url(#fGrain)" opacity="${METAL[metal].matte ? .55 : .3}" style="mix-blend-mode:overlay"/>`;
+  if (d.rimDeco) body += d.rimDeco(ctxA);
+  body += `<path d="${sh(R1)}" fill="url(#in-${metal})"/>`;
+  if (!METAL[metal].matte) body += `<path d="${sh(.5)}" fill="none" stroke="url(#hiE)" stroke-width="${L ? .9 : 1.6}"/>`;
+  body += `<path d="${fieldD}" fill="${ctxA.c(d.field)}"/>`;
+  body += `<g clip-path="url(#cf${id})">${d.art(ctxA)}`;
+  if (locked && p > 0) {
+    const ctxC = ctxFor(metal, lod, false, dark, id + "c");
+    body += `<g clip-path="url(#cl${id})"><path d="${fieldD}" fill="${ctxC.c(d.field)}"/>${d.art(ctxC)}</g>`;
+    body += `<path d="M0 ${f(fy)}H120" stroke="${METAL[metal].hi}" stroke-width="${L ? .9 : 1.6}" opacity=".9"/>`;
+  }
+  body += `<path d="${fieldD}" fill="none" stroke="url(#inS)" stroke-width="${L ? 3.4 : 4}"/>`;
+  if (!locked) body += `<ellipse cx="${f(fb.x + fb.w * .3)}" cy="${f(fb.y + fb.h * .2)}" rx="${f(fb.w * .3)}" ry="${f(fb.h * .16)}" fill="url(#gloss)" opacity="${L ? .5 : .4}"/>`;
+  body += `</g>`;
+  if (d.over) body += d.over(ctxA);
+  if (o.fx) {
+    body += `<g clip-path="url(#co${id})"><rect class="fx-sweep" x="-60" y="0" width="34" height="120" fill="url(#sweep)" style="mix-blend-mode:screen"/></g>`;
+    for (const [x, y, r, dl] of [[b0.x + b0.w * .86, b0.y + 4, 4.2, 0], [b0.x + 6, b0.y + b0.h * .5, 3, 160], [b0.x + b0.w * .62, b0.y + b0.h - 2, 2.6, 300]])
+      body += `<path class="fx-spark" style="--d:${dl}ms" d="${glint(x, y, r)}" fill="#fff"/>`;
+  }
+  const vb = o.vb && d.vb ? d.vb : "0 0 120 120";
+  const label = locked ? `${d.name}, bloqueada${p > 0 ? `, ${Math.round(p * 100)} %` : ""}` : d.name;
+  return `<svg class="pin" viewBox="${vb}" role="img" aria-label="${label}">${s}${shadow}<g class="pin-body"${L ? ` filter="url(#fLift)"` : ""}>${body}</g></svg>`;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════
+   Secciones
+   ═══════════════════════════════════════════════════════════════════════ */
+const isDark = el => (el.closest("[data-theme]") || document.documentElement).dataset.theme === "dark";
+
+function renderTray() {
+  const dark = false; // la bandeja es siempre de terciopelo oscuro; los metales no cambian
+  const slot = k => `<div class="slot">${pin(k, { dark })}<b>${B[k].name}</b><span>${B[k].sub}</span></div>`;
+  const dist = dep => Object.keys(B).filter(k => B[k].dep === dep).map(slot).join("");
+  document.getElementById("tray").innerHTML =
+    `<div class="tray-row"><h3>Constancia</h3><div class="slots">${["semana", "mes", "vuelta", "agua", "meta", "record"].map(slot).join("")}</div></div>` +
+    `<div class="tray-row"><h3>Rachas</h3><div class="slots">${["r4", "r8", "r12", "r26"].map(slot).join("")}</div></div>` +
+    `<div class="tray-row"><h3>Primeras distancias</h3><div class="slots dist"><div class="sport-group">${dist("natacion")}</div><div class="sport-group">${dist("carrera")}</div><div class="sport-group">${dist("ciclismo")}</div></div></div>`;
+}
+
+function renderStates() {
+  const dark = document.documentElement.dataset.theme === "dark";
+  const cell = (k, p, title, sub) => `<div class="state">${pin(k, { locked: p < 1, p, dark })}<b>${title}</b><span>${sub}</span>${p < 1 ? `<div class="bar" aria-hidden="true"><i style="width:${p * 100}%"></i></div>` : ""}</div>`;
+  document.getElementById("states-a").innerHTML =
+    cell("r8", 0, "8 semanas seguidas", "Sin empezar") +
+    cell("r8", 3 / 8, "8 semanas seguidas", "3 de 8 semanas") +
+    cell("r8", 6 / 8, "8 semanas seguidas", "6 de 8 semanas") +
+    cell("r8", 1, "8 semanas seguidas", "Ganada el 2 nov");
+  document.getElementById("states-b").innerHTML =
+    cell("mes", .62, "Mes constante", "62 % del plan de octubre") +
+    cell("agua", .5, "Agua constante", "2 de 4 semanas") +
+    cell("d-carrera-42", 30 / 42.2, "Maratón", "Tu máximo, 30 km") +
+    cell("r26", 6 / 26, "26 semanas seguidas", "6 de 26 semanas");
+}
+
+const PEOPLE = [
+  ["MI", "Marta Ibáñez", "r12", "ha llegado a <b>12 semanas seguidas</b>", "hace 2 h", 7],
+  ["IZ", "Iker Zubiaurre", "d-carrera-21", "ha corrido su primera <b>media maratón</b>", "hace 5 h", 11],
+  ["LF", "Lucía Ferrer", "agua", "lleva <b>4 semanas de agua constante</b>", "ayer", 4],
+  ["DO", "Dani Ortega", "meta", "ha cerrado la <b>meta del grupo</b>", "ayer", 9],
+  ["NS", "Nerea Salgado", "vuelta", "ha vuelto: <b>la vuelta</b>", "lunes", 14],
+  ["PR", "Pablo Rey", "semana", "ha cumplido su <b>semana</b>", "lunes", 3]
+];
+function renderFeeds() {
+  document.querySelectorAll("[data-feed]").forEach(el => {
+    const dark = isDark(el);
+    el.innerHTML = PEOPLE.map(([ini, n, k, txt, when, claps]) =>
+      `<article class="fc">${pin(k, { lod: "s", dark })}<div><p><b>${n}</b> ${txt}</p><div class="meta"><span>${when}</span><button class="clap" type="button" aria-label="Aplaudir, ${claps} aplausos">Aplaudir <span class="num">${claps}</span></button></div></div></article>`
+    ).join("");
+  });
+}
+
+function renderVitrinas() {
+  document.querySelectorAll("[data-vitrina]").forEach(el => {
+    const dark = isDark(el);
+    const v = (k, opt = {}) => {
+      const p = opt.p == null ? 1 : opt.p, off = p < 1;
+      return `<div class="vt${off ? " off" : ""}">${pin(k, { dark, locked: off, p, vb: true })}<b>${opt.name || B[k].name}</b>${opt.sub ? `<span>${opt.sub}</span>` : ""}</div>`;
+    };
+    el.innerHTML = `
+      <div class="app-top"><button class="icon-btn" type="button" aria-label="Atrás">${uiIcon("atras")}</button><h3>Mis insignias</h3></div>
+      <div class="kf"><div><small>Ganadas</small><strong>11<i> /18</i></strong></div><div><small>Racha</small><strong>6<i> sem.</i></strong></div><div><small>Este mes</small><strong>3</strong></div></div>
+      <div class="vt-sec"><h4>Rachas <span>La siguiente, a las 8</span></h4>
+        <div class="vt-grid c4">${v("r4", { name: "4 sem.", sub: "×2" })}${v("r8", { p: .75, name: "8 sem.", sub: "6 de 8" })}${v("r12", { p: .5, name: "12 sem.", sub: "6 de 12" })}${v("r26", { p: 6 / 26, name: "26 sem.", sub: "6 de 26" })}</div></div>
+      <div class="vt-sec"><h4>Constancia</h4>
+        <div class="vt-grid c3">${v("semana", { sub: "×14" })}${v("mes", { sub: "×3" })}${v("vuelta", { sub: "×1" })}${v("agua", { sub: "×2" })}${v("meta", { sub: "×5" })}${v("record", { p: .88, sub: "a 3 h" })}</div></div>
+      <div class="vt-sec"><h4>Primeras distancias <span>5 de 8</span></h4>
+        <div class="vt-grid c3">${v("d-natacion-2", { name: "2 km nado" })}${v("d-natacion-3", { name: "3 km nado" })}${v("d-natacion-4", { p: .78, name: "4 km nado", sub: "máx. 3,1 km" })}${v("d-carrera-10", { name: "10 km" })}${v("d-carrera-21", { name: "Media maratón" })}${v("d-carrera-42", { p: 30 / 42.2, name: "Maratón", sub: "máx. 30 km" })}${v("d-ciclismo-100", { name: "100 km bici" })}${v("d-ciclismo-160", { p: .69, name: "160 km bici", sub: "máx. 110 km" })}</div></div>
+      <nav class="tabbar" aria-label="Pestañas">${[["hoy", "Hoy"], ["calendario", "Calendario"], ["grupo", "Grupo"], ["analitica", "Analítica"], ["ajustes", "Ajustes"]].map(([i, t]) => `<div class="${i === "grupo" ? "on" : ""}">${uiIcon(i, 24, i === "grupo" ? 2 : 1.75)}${t}</div>`).join("")}</nav>`;
+  });
+}
+
+function renderSheet() {
+  const el = document.getElementById("sheet");
+  el.dataset.theme = document.documentElement.dataset.theme;
+  const dark = isDark(el);
+  const tiny = k => pin(k, { dark, vb: true });
+  el.innerHTML = `
+    <div class="sheet-bg" aria-hidden="true">
+      <div class="app-top"><span class="icon-btn">${uiIcon("atras")}</span><h3>Mis insignias</h3></div>
+      <div class="vt-sec"><div class="vt-grid c4">${["r4", "r8", "r12", "r26"].map(k => `<div class="vt">${tiny(k)}</div>`).join("")}</div></div>
+      <div class="vt-sec"><div class="vt-grid c3">${["semana", "mes", "vuelta"].map(k => `<div class="vt">${tiny(k)}</div>`).join("")}</div></div>
+    </div>
+    <div class="sheet" role="dialog" aria-label="12 semanas seguidas">
+      <div class="handle"></div>
+      <div class="spot">${pin("r12", { dark, lod: "xl" })}</div>
+      <h3>12 semanas seguidas</h3>
+      <p class="desc">Un trimestre entero de constancia.</p>
+      <p class="when">Ganada el 2 nov 2026. Racha desde la semana del 10 ago.</p>
+      <div class="kf"><div><small>Semanas</small><strong>12</strong></div><div><small>Sesiones</small><strong>61</strong></div><div><small>En el grupo</small><strong>3</strong></div></div>
+      <div class="actions"><button class="btn" type="button">Cerrar</button><button class="btn pri" type="button">Compartir</button></div>
+    </div>`;
+}
+
+let animKey = "r26";
+function renderStage(play) {
+  const st = document.getElementById("stage");
+  st.classList.remove("play");
+  st.innerHTML = `${pin(animKey, { fx: true, dark: true, lod: "xl" })}<div class="cap anim-text"><small>Nueva insignia</small><strong>${B[animKey].name}</strong></div>`;
+  if (play) { void st.offsetWidth; st.classList.add("play"); }
+}
+
+function renderAll() {
+  renderTray(); renderStates(); renderFeeds(); renderVitrinas(); renderSheet(); renderStage(false);
+}
+
+/* Tema */
+function setTheme(t) {
+  document.documentElement.dataset.theme = t;
+  try { localStorage.setItem("nx-esmalte-v2-tema", t); } catch (e) {}
+  document.querySelectorAll(".top [data-t]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.t === t)));
+  renderStates(); renderSheet();
+}
+document.querySelectorAll(".top [data-t]").forEach(b => b.addEventListener("click", () => setTheme(b.dataset.t)));
+document.querySelectorAll(".ctrl [data-a]").forEach(b => b.addEventListener("click", () => {
+  animKey = b.dataset.a;
+  document.querySelectorAll(".ctrl [data-a]").forEach(x => x.setAttribute("aria-pressed", String(x === b)));
+  renderStage(true);
+}));
+document.getElementById("play").addEventListener("click", () => renderStage(true));
+
+buildDefs();
+renderAll();
+document.querySelectorAll(".top [data-t]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.t === document.documentElement.dataset.theme)));
+</script>
+</body>
+</html>

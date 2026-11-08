@@ -172,11 +172,8 @@ export interface SemanaJson {
   hechas: number;
   nados_hechos: number;
   segundos_hechos: number;
-  lesion: boolean;
-  /** Agregado del grupo (el de la meta común). SOLO lo recibe el cron; al atleta le llega `null`. */
-  grupo_planificadas: number | null;
-  grupo_hechas: number | null;
-  meta_pct: number | null;
+  /** El grupo llegó a su meta Y él comparte sus entrenos (20261102210000). SOLO lo recibe el cron; al atleta le llega `null`. Sin lesiones ni cifras del grupo. */
+  meta_alcanzada: boolean | null;
 }
 
 export interface MesJson {
@@ -187,7 +184,8 @@ export interface MesJson {
 }
 
 export interface RecordJson {
-  deporte: "natacion" | "carrera" | "ciclismo";
+  /** `desnivel_*` (20261108120000): récord de desnivel positivo de una salida (metros = D+), no de distancia. */
+  deporte: "natacion" | "carrera" | "ciclismo" | "desnivel_carrera" | "desnivel_ciclismo";
   dia: string;
   metros: number;
 }

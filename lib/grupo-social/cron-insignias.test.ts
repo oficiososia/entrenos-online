@@ -14,6 +14,7 @@ import {
   titulosPorAtleta,
   type CronRpcLike,
 } from "@/lib/grupo-social/cron-insignias";
+import { evaluarInsignias } from "@/lib/grupo-social/insignias";
 
 const HOY = "2026-11-12";
 const SEMANA = {
@@ -22,10 +23,7 @@ const SEMANA = {
   hechas: 4,
   nados_hechos: 1,
   segundos_hechos: 18000,
-  lesion: false,
-  grupo_planificadas: 12,
-  grupo_hechas: 6,
-  meta_pct: null,
+  meta_alcanzada: false,
 };
 
 type Respuesta = { data: unknown; error: { message?: string } | null };
@@ -70,7 +68,13 @@ describe("entradaDesdeEstadisticas", () => {
     const e = entradaDesdeEstadisticas({
       semanas: [SEMANA, { semana: "mal" }],
       meses: [{ mes: "2026-10", segundos: "3600", planificadas: 10, hechas: 9 }, { mes: 3 }],
-      records: [{ deporte: "carrera", dia: "2026-11-01", metros: 21100 }, { deporte: "remo", dia: "2026-11-01", metros: 1 }],
+      records: [
+        { deporte: "carrera", dia: "2026-11-01", metros: 21100 },
+        { deporte: "remo", dia: "2026-11-01", metros: 1 },
+        { deporte: "desnivel_ciclismo", dia: "2026-11-05", metros: 1250 },
+        { deporte: "desnivel_carrera", dia: "2026-11-06", metros: 640 },
+        { deporte: "desnivel_natacion", dia: "2026-11-06", metros: 5 },
+      ],
       ganadas: [{ clave: "racha_4", periodo: "2026-W40" }, { clave: "inventada", periodo: "x" }],
     });
     expect(e.semanas).toEqual([
@@ -80,20 +84,50 @@ describe("entradaDesdeEstadisticas", () => {
         hechas: 4,
         nadosHechos: 1,
         segundosHechos: 18000,
-        lesion: false,
-        grupoPlanificadas: 12,
-        grupoHechas: 6,
-        metaPct: null,
+        metaAlcanzada: false,
       },
     ]);
     expect(e.meses).toEqual([{ mes: "2026-10", segundos: 3600, planificadas: 10, hechas: 9 }]);
     expect(e.records).toEqual([{ deporte: "carrera", dia: "2026-11-01", metros: 21100 }]);
+    expect(e.desniveles).toEqual([
+      { deporte: "ciclismo", dia: "2026-11-05", metros: 1250 },
+      { deporte: "carrera", dia: "2026-11-06", metros: 640 },
+    ]);
     expect(e.ganadas).toEqual([{ clave: "racha_4", periodo: "2026-W40" }]);
+  });
+
+  it("el desnivel llega hasta evaluarInsignias: bici y carrera; lo cruzado antes del lanzamiento no se otorga", () => {
+    const e = entradaDesdeEstadisticas({
+      records: [
+        { deporte: "desnivel_ciclismo", dia: "2026-10-30", metros: 900 }, // antes de inicioInsignias (2026-11-02)
+        { deporte: "desnivel_ciclismo", dia: "2026-11-05", metros: 1250 },
+        { deporte: "desnivel_carrera", dia: "2026-11-06", metros: 640 },
+      ],
+    });
+    const r = evaluarInsignias(e, { hoy: HOY }).filter((x) => x.clave === "desnivel");
+    // La bici ya había cruzado 500 m el 30-oct: solo es nuevo el 1000. La carrera da su 500.
+    expect(r.map((x) => x.periodo).sort()).toEqual(["carrera-500", "ciclismo-1000"]);
+  });
+
+  it("los hechos de logros llegan al evaluador: gran fondo, salida larga y brick; lo de antes del lanzamiento no se otorga", () => {
+    const e = entradaDesdeEstadisticas({
+      records: [
+        { deporte: "gran_fondo", dia: "2026-11-05", metros: 120000, extra: 1800 },
+        { deporte: "tiempo_ciclismo", dia: "2026-11-05", metros: 11000 },
+        { deporte: "brick", dia: "2026-10-20", metros: 1 }, // antes de inicioInsignias
+        { deporte: "brick", dia: "2026-11-06", metros: 1 },
+      ],
+    });
+    expect(e.logros).toHaveLength(4);
+    const r = evaluarInsignias(e, { hoy: HOY }).map((x) => `${x.clave}@${x.periodo}`);
+    expect(r).toContain("gran_fondo@ciclismo");
+    expect(r).toContain("salida_larga@ciclismo-10800");
+    expect(r).not.toContain("brick@1"); // el primer brick fue el 20-oct; el segundo (nov) no llega al hito 5
   });
 
   it("acepta el jsonb como texto y lo vacío", () => {
     expect(entradaDesdeEstadisticas({ semanas: JSON.stringify([SEMANA]) }).semanas).toHaveLength(1);
-    expect(entradaDesdeEstadisticas({})).toEqual({ semanas: [], meses: [], records: [], ganadas: [] });
+    expect(entradaDesdeEstadisticas({})).toEqual({ semanas: [], meses: [], records: [], desniveles: [], logros: [], ganadas: [] });
   });
 });
 

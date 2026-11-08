@@ -27,12 +27,12 @@ import {
   RPC_GRUPO,
   type FilaInsignia,
   type MesJson,
-  type RecordJson,
   type SemanaJson,
 } from "@/lib/grupo-social/contrato";
 import {
   esClaveInsignia,
   evaluarInsignias,
+  separarRecords,
   tituloDeInsignia,
   type EntradaInsignias,
   type InsigniaNueva,
@@ -88,29 +88,19 @@ export function entradaDesdeEstadisticas(fila: {
       hechas: num(s.hechas),
       nadosHechos: num(s.nados_hechos),
       segundosHechos: num(s.segundos_hechos),
-      lesion: s.lesion === true,
-      grupoPlanificadas: num(s.grupo_planificadas),
-      grupoHechas: num(s.grupo_hechas),
-      metaPct: s.meta_pct == null ? null : num(s.meta_pct),
+      metaAlcanzada: typeof s.meta_alcanzada === "boolean" ? s.meta_alcanzada : null,
     }));
   const meses = lista(fila.meses)
     .map((x) => x as Partial<MesJson>)
     .filter((m) => typeof m.mes === "string" && /^\d{4}-\d{2}$/.test(m.mes))
     .map((m) => ({ mes: m.mes as string, segundos: num(m.segundos), planificadas: num(m.planificadas), hechas: num(m.hechas) }));
-  const records = lista(fila.records)
-    .map((x) => x as Partial<RecordJson>)
-    .filter(
-      (r) =>
-        (r.deporte === "natacion" || r.deporte === "carrera" || r.deporte === "ciclismo") &&
-        typeof r.dia === "string" &&
-        /^\d{4}-\d{2}-\d{2}$/.test(r.dia),
-    )
-    .map((r) => ({ deporte: r.deporte as RecordJson["deporte"], dia: r.dia as string, metros: num(r.metros) }));
+  // Distancia, desnivel por salida y logros viajan juntos en `records` (ver `separarRecords`).
+  const { records, desniveles, logros } = separarRecords(lista(fila.records));
   const ganadas = lista(fila.ganadas)
     .map((x) => x as { clave?: unknown; periodo?: unknown })
     .filter((g) => esClaveInsignia(g.clave) && typeof g.periodo === "string")
     .map((g) => ({ clave: g.clave as InsigniaNueva["clave"], periodo: g.periodo as string }));
-  return { semanas, meses, records, ganadas };
+  return { semanas, meses, records, desniveles, logros, ganadas };
 }
 
 /** Las insignias otorgadas → el nombre visible de cada una, agrupado por atleta (orden de llegada). PURA. */

@@ -1,4 +1,4 @@
-// ESPEJO en entrenos-atleta/lib/grupo-social/parametros.ts — idéntico (ORIGINAL aquí, 1-nov-2026; la copia la hace la tanda de Nexo con la cabecera «// ESPEJO de entrenos-online/lib/grupo-social/parametros.ts — idéntico»). Un arreglo aquí debe llevarse allí (y al revés).
+// ESPEJO en entrenos-atleta/lib/grupo-social/parametros.ts. Desde el 8-nov-2026 el ORIGINAL es el de Nexo; esta copia es idéntica salvo esta línea (lo vigila espejo-nexo.test.ts).
 /**
  * LOS PARÁMETROS de la sección social del grupo: los umbrales que el dueño dijo
  * que son configurables y NO constantes enterradas (spec
@@ -22,6 +22,54 @@ export interface HitosDeDistancia {
   ciclismo: readonly number[];
 }
 
+/** Desnivel positivo de UNA salida, en METROS (solo donde se sube: carrera y bici). */
+export interface HitosDeDesnivel {
+  carrera: readonly number[];
+  ciclismo: readonly number[];
+}
+
+/** Hitos por deporte (natación, carrera, ciclismo) en la unidad que diga cada uno. */
+export interface HitosPorDeporte {
+  natacion: readonly number[];
+  carrera: readonly number[];
+  ciclismo: readonly number[];
+}
+
+/**
+ * Los umbrales de las insignias de «logros» (8-nov-2026): lo que cuenta una
+ * sola actividad, lo que se acumula en el mes o el año, y los conteos.
+ * Los usa `logros.ts`. Lo que NO es un umbral (la hora de «madrugador», los
+ * 30 min de cada pierna del «brick», el mínimo de 50 km de «gran fondo») vive
+ * en la base (`grupo_estadisticas`, migración 20261108130000) y aquí solo se
+ * documenta.
+ */
+export interface HitosDeLogros {
+  /** «Salida larga»: segundos en movimiento de UNA actividad. */
+  salidaLargaSegundos: HitosPorDeporte;
+  /** «Gran fondo»: una salida en bici con las dos cosas a la vez. */
+  granFondo: { distanciaM: number; desnivelM: number };
+  /** «Brick»: nº de días con bici + carrera (≥ 30 min cada una). */
+  brick: readonly number[];
+  /** «Triatleta»: nº de semanas con nado + bici + carrera. */
+  triatleta: readonly number[];
+  /** «Aniversario»: años desde el alta. */
+  aniversarioAnios: readonly number[];
+  /** «Sesiones»: sesiones de su plan hechas, en total. */
+  sesiones: readonly number[];
+  /** «Alba» (antes de las 7:00) y «Noche» (desde las 21:00): días con actividad. */
+  alba: readonly number[];
+  noche: readonly number[];
+  /** «Días seguidos»: días consecutivos con actividad. */
+  rachaDias: readonly number[];
+  /** «Animador»: aplausos dados y comentarios escritos a compañeros. */
+  aplausos: readonly number[];
+  comentarios: readonly number[];
+  /** «Kilómetros del año» por deporte, en km. */
+  kmAnio: HitosPorDeporte;
+  /** «Desnivel del mes» (carrera y bici), en metros de D+. */
+  desnivelMes: { carrera: readonly number[]; ciclismo: readonly number[] };
+}
+
 export interface ParametrosGrupoSocial {
   /** «Semana cumplida»: fracción de lo planificado hecho (0,8 = 80 %). */
   semanaCumplida: number;
@@ -33,7 +81,7 @@ export interface ParametrosGrupoSocial {
   minimoSesionesMes: number;
   /** «Vuelta»: por debajo de esta fracción, la semana es «baja» (0,3 = 30 %). */
   vueltaBaja: number;
-  /** «Vuelta»: semanas bajas (o con lesión) seguidas que hacen falta antes. */
+  /** «Vuelta»: semanas bajas seguidas que hacen falta antes (las lesiones no se miran). */
   vueltaSemanasBajas: number;
   /** «Vuelta»: semanas cumplidas seguidas que la cierran. */
   vueltaSemanasCumplidas: number;
@@ -45,6 +93,10 @@ export interface ParametrosGrupoSocial {
   aguaSemanasSeguidas: number;
   /** «Primera distancia». */
   hitos: HitosDeDistancia;
+  /** «Desnivel»: metros de desnivel positivo en una sola salida. */
+  hitosDesnivel: HitosDeDesnivel;
+  /** Insignias de logros: umbrales (ver `HitosDeLogros`). */
+  logros: HitosDeLogros;
   /** «Mes récord»: meses de histórico ANTES del mes para que cuente. */
   mesRecordMinimoMeses: number;
   /** Meta común del grupo por defecto (0,85 = 85 %); cada grupo puede tener la suya. */
@@ -94,9 +146,37 @@ export const PARAMETROS_GRUPO_SOCIAL: ParametrosGrupoSocial = {
   aguaNadosPorSemana: 3,
   aguaSemanasSeguidas: 4,
   hitos: {
-    natacion: [2000, 3000, 4000],
+    // Natación: de 1 a 10 km en UNA sola sesión (la distancia total de la actividad).
+    natacion: [1000, 2000, 3000, 4000, 5000, 6000, 7000, 8000, 9000, 10000],
     carrera: [10000, 21100, 42200],
-    ciclismo: [100000, 160000],
+    // 150 km sustituye al antiguo 160 (los que ya tenían el 160 lo conservan: ver la migración 20261108120000).
+    ciclismo: [100000, 150000, 200000],
+  },
+  // Desnivel positivo en una salida: 500 m = una buena salida de montaña, 1.000 m = dura,
+  // 2.000 m = jornada de gran fondo (bici) o de ultra (carrera).
+  hitosDesnivel: {
+    // 8848 m = un Everesting: la altura del Everest subida en una sola salida.
+    carrera: [500, 1000, 2000, 8848],
+    ciclismo: [500, 1000, 2000, 3000, 8848],
+  },
+  logros: {
+    salidaLargaSegundos: {
+      natacion: [3600, 5400, 7200],
+      carrera: [5400, 7200, 10800, 14400],
+      ciclismo: [7200, 10800, 14400, 21600],
+    },
+    granFondo: { distanciaM: 100000, desnivelM: 1500 },
+    brick: [1, 5, 20],
+    triatleta: [1, 5, 10],
+    aniversarioAnios: [1, 2, 3, 5],
+    sesiones: [50, 100, 250, 500, 1000],
+    alba: [10, 50, 100],
+    noche: [10, 50, 100],
+    rachaDias: [7, 14, 30],
+    aplausos: [50, 200],
+    comentarios: [25],
+    kmAnio: { natacion: [50, 100, 250], carrera: [500, 1000, 2000], ciclismo: [2000, 5000, 10000] },
+    desnivelMes: { carrera: [1000, 2500, 5000], ciclismo: [2500, 5000, 10000] },
   },
   mesRecordMinimoMeses: 3,
   metaDelGrupo: 0.85,

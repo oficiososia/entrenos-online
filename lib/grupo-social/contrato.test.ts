@@ -3,7 +3,7 @@
  * El contrato TS y la migración dicen lo mismo: cada RPC nombrada existe, y
  * cada motivo de error que lanza la base está en la lista (y al revés).
  */
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 
 import { describe, expect, it } from "vitest";
@@ -27,7 +27,15 @@ describe("contrato ↔ migración", () => {
   });
 
   it("las claves de insignia del CHECK son las del catálogo", () => {
-    const check = /clave\s+text not null check \(clave in \(([\s\S]*?)\)\)/.exec(MIGRACION)?.[1] ?? "";
+    // La restricción vigente es la de la ÚLTIMA migración que la redefine (20261108120000 añadió «desnivel», y las siguientes añaden más).
+    const dir = path.resolve(__dirname, "../../supabase/migrations");
+    const textos = readdirSync(dir)
+      .filter((f) => /^\d{14}_.*\.sql$/.test(f) && f >= "20261101160000")
+      .sort()
+      .map((f) => readFileSync(path.join(dir, f), "utf8"))
+      .filter((t) => /grupo_insignias/.test(t));
+    const checks = textos.flatMap((t) => [...t.matchAll(/check \(clave in \(([\s\S]*?)\)\)/g)].map((m) => m[1]!));
+    const check = checks.at(-1) ?? "";
     const enLaBase = [...check.matchAll(/'([a-z_0-9]+)'/g)].map((m) => m[1]);
     expect(enLaBase).toEqual([...CLAVES_INSIGNIA]);
   });

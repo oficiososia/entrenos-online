@@ -1,0 +1,961 @@
+<!doctype html>
+<html lang="es" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Insignias de Nexo</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script>
+  try {
+    var t = localStorage.getItem('nx-insignias-tema');
+    if (!t) t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    document.documentElement.dataset.theme = t;
+  } catch (e) {}
+</script>
+<style>
+/* ── Nexo · tokens v1.0 (docs/marca/nexo-tokens.css) ───────────────────── */
+:root {
+  color-scheme: light;
+  --nx-noche: #121A26; --nx-papel: #F7F5F0;
+  --nx-laton: #B08A4A; --nx-laton-dark: #C9A468; --nx-laton-ink: #7D5F2C;
+  --nx-bg: #F7F5F0; --nx-surface: #FFFFFF; --nx-surface-2: #EFECE5;
+  --nx-border: #E2DED5; --nx-border-subtle: #ECE9E2;
+  --nx-fg: #121A26; --nx-fg-muted: #3A4250; --nx-fg-subtle: #5B6270;
+  --nx-primary: #121A26; --nx-primary-fg: #F7F5F0; --nx-focus: #B08A4A;
+  --nx-success: #22c55e; --nx-success-text: #147739;
+  --nx-discipline-natacion: #0891b2;
+  --nx-discipline-ciclismo: #d97706;
+  --nx-discipline-carrera: #16a34a;
+  --nx-font: "Schibsted Grotesk", system-ui, sans-serif;
+  --nx-shadow-layer: 0 8px 24px rgb(18 26 38 / 0.12);
+
+  /* Insignias: el metal y el esmalte (objetos, cambian poco con el tema) */
+  --metal: #B08A4A;          /* latón: la firma, aquí como metal */
+  --metal-hi: #F1DDB0;
+  --pin-papel: #FBF9F4;
+  --pin-arena: #E6DCC6;
+  --pin-noche: #121A26;
+  --pin-oro: #D6B477;
+  --pin-depth: #7D5F2C;
+  --pin-ink: #121A26;
+  --pin-ink-inv: #F7F5F0;
+  --scrim: rgb(11 16 24 / .92);
+  --ease-out: cubic-bezier(.22,.8,.24,1);
+  --ease-spring: cubic-bezier(.3,1.45,.55,1);
+}
+[data-theme="dark"] {
+  color-scheme: dark;
+  --nx-bg: #0B1018; --nx-surface: #121A26; --nx-surface-2: #1A2332;
+  --nx-border: #2A3442; --nx-border-subtle: #1E2836;
+  --nx-fg: #F2EFE8; --nx-fg-muted: #C3C8D0; --nx-fg-subtle: #8E96A3;
+  --nx-primary: #F2EFE8; --nx-primary-fg: #121A26; --nx-focus: #C9A468;
+  --nx-success-text: #22c55e;
+  --nx-discipline-natacion: #22d3ee; --nx-discipline-ciclismo: #fbbf24; --nx-discipline-carrera: #4ade80;
+  --nx-shadow-layer: 0 8px 24px rgb(0 0 0 / .45);
+  --metal: #C9A468;
+  --metal-hi: #F6E6C2;
+  --pin-papel: #F2EFE8;
+  --pin-arena: #DCCFB3;
+  --pin-noche: #1A2332;
+  --pin-oro: #D9B97E;
+  --pin-depth: #5A4419;
+}
+
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0; font-family: var(--nx-font); background: var(--nx-bg); color: var(--nx-fg);
+  font-size: 16px; line-height: 1.5; -webkit-font-smoothing: antialiased;
+}
+button { font: inherit; color: inherit; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--nx-focus); outline-offset: 2px; }
+.num { font-variant-numeric: tabular-nums; }
+svg text { font-family: var(--nx-font); }
+
+/* ── Cabecera ───────────────────────────────────────────────────────── */
+.top {
+  position: sticky; top: 0; z-index: 10; background: color-mix(in srgb, var(--nx-bg) 92%, transparent);
+  backdrop-filter: saturate(1.4) blur(10px); -webkit-backdrop-filter: saturate(1.4) blur(10px);
+  border-bottom: 1px solid var(--nx-border);
+}
+.top-in { max-width: 1180px; margin: 0 auto; padding: 10px 16px; display: flex; align-items: center; gap: 12px; }
+.wm { display: inline-flex; align-items: baseline; font-weight: 700; letter-spacing: -.04em; line-height: 1; font-size: 22px; color: var(--nx-fg); }
+.wm svg { height: .71em; width: .63em; margin-right: .03em; overflow: visible; }
+.top nav { display: flex; gap: 2px; margin-left: auto; }
+.top nav a {
+  font-size: 14px; font-weight: 600; color: var(--nx-fg-subtle); text-decoration: none;
+  min-width: 36px; height: 36px; display: inline-grid; place-items: center; border-radius: 8px; padding: 0 8px;
+}
+.top nav a:hover { color: var(--nx-fg); background: var(--nx-surface-2); }
+.seg { display: inline-flex; background: var(--nx-surface-2); padding: 3px; border-radius: 8px; }
+.seg button {
+  border: 0; background: transparent; height: 30px; padding: 0 10px; border-radius: 6px;
+  font-size: 13px; font-weight: 600; color: var(--nx-fg-subtle);
+}
+.seg button[aria-pressed="true"] { background: var(--nx-surface); color: var(--nx-fg); box-shadow: 0 1px 2px rgb(18 26 38 / .12); }
+@media (max-width: 520px) { .top nav a.long { display: none; } }
+
+/* ── Portada ────────────────────────────────────────────────────────── */
+.wrap { max-width: 1180px; margin: 0 auto; padding: 0 16px; }
+.intro { padding: 40px 0 8px; display: grid; gap: 20px; }
+.kick { font-size: 13px; font-weight: 600; color: var(--nx-fg-subtle); letter-spacing: .02em; }
+h1 { font-size: 28px; letter-spacing: -.025em; line-height: 1.15; margin: 4px 0 0; font-weight: 700; max-width: 18ch; }
+.picks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; max-width: 640px; }
+.pick {
+  display: grid; justify-items: center; gap: 6px; padding: 14px 6px 12px; border: 1px solid var(--nx-border);
+  border-radius: 10px; background: var(--nx-surface); text-decoration: none; color: var(--nx-fg);
+  transition: transform .5s var(--ease-out), border-color .3s var(--ease-out);
+}
+.pick:hover { transform: translateY(-2px); border-color: var(--nx-fg-subtle); }
+.pick b { font-size: 14px; }
+.pick span { font-size: 12px; color: var(--nx-fg-subtle); }
+@media (min-width: 900px) { h1 { font-size: 40px; } .intro { padding: 64px 0 16px; } }
+
+/* ── Dirección ──────────────────────────────────────────────────────── */
+.dir { padding: 48px 0 24px; border-top: 1px solid var(--nx-border); margin-top: 40px; scroll-margin-top: 56px; }
+.dir-hd { display: grid; grid-template-columns: auto 1fr; gap: 4px 16px; align-items: center; margin-bottom: 28px; }
+.dir-letter {
+  grid-row: span 2; width: 56px; height: 56px; border-radius: 10px; display: grid; place-items: center;
+  background: var(--nx-primary); color: var(--nx-primary-fg); font-size: 28px; font-weight: 700; letter-spacing: -.03em;
+}
+.dir-hd h2 { margin: 0; font-size: 28px; letter-spacing: -.025em; line-height: 1.1; }
+.dir-hd p { margin: 0; color: var(--nx-fg-subtle); font-size: 15px; max-width: 60ch; }
+.blk { margin-top: 32px; }
+.blk-t { display: flex; align-items: baseline; gap: 10px; margin: 0 0 14px; font-size: 13px; font-weight: 600; color: var(--nx-fg-subtle); }
+.blk-t b { color: var(--nx-fg); font-size: 16px; font-weight: 700; letter-spacing: -.01em; }
+
+/* Rejilla de la familia */
+.fam { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 20px 8px; }
+.fam-sub { grid-column: 1 / -1; font-size: 12px; font-weight: 600; color: var(--nx-fg-subtle); margin: 6px 0 -8px; letter-spacing: .02em; }
+.cell { display: grid; justify-items: center; text-align: center; gap: 6px; }
+.cell svg { display: block; overflow: visible; }
+.bname { font-size: 13px; font-weight: 600; line-height: 1.25; max-width: 13ch; }
+.bmeta { font-size: 12px; color: var(--nx-fg-subtle); line-height: 1.2; margin-top: -2px; }
+.cell.lock .bname { color: var(--nx-fg-muted); }
+.btn-tile { border: 0; background: transparent; padding: 4px; border-radius: 10px; display: grid; justify-items: center; gap: 6px; }
+.btn-tile:hover svg { transform: translateY(-2px); }
+.btn-tile svg { transition: transform .45s var(--ease-out); }
+@media (max-width: 400px) { .fam { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+
+/* Estados */
+.states { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 20px 8px; }
+.states .divider { grid-column: 1 / -1; height: 1px; background: var(--nx-border-subtle); }
+
+/* Aplicada: feed · vitrina · detalle */
+.apply { display: grid; gap: 24px; grid-template-columns: 1fr; margin-top: 32px; align-items: start; }
+@media (min-width: 1100px) { .apply { grid-template-columns: 1fr 1fr 1fr; } }
+@media (min-width: 720px) and (max-width: 1099px) { .apply { grid-template-columns: 1fr 1fr; } }
+.col { display: grid; gap: 14px; min-width: 0; }
+
+.phone {
+  width: 100%; max-width: 372px; margin: 0 auto; border: 1px solid var(--nx-border); border-radius: 28px;
+  background: var(--nx-bg); overflow: hidden; position: relative;
+}
+.scr { padding: 16px 16px 8px; }
+.apphd { display: flex; align-items: center; gap: 8px; height: 44px; margin: 0 -6px 4px; }
+.icb { width: 44px; height: 44px; border-radius: 8px; border: 0; background: transparent; display: grid; place-items: center; color: var(--nx-fg); }
+.apphd h4 { margin: 0; font-size: 20px; font-weight: 700; letter-spacing: -.015em; }
+.sum { margin: 0 0 14px; font-size: 15px; color: var(--nx-fg-subtle); }
+.sum b { color: var(--nx-fg); font-weight: 700; }
+.h5 { font-size: 13px; font-weight: 600; color: var(--nx-fg-subtle); margin: 18px 0 10px; display: flex; justify-content: space-between; }
+.vgrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px 4px; }
+.tabbar { display: grid; grid-template-columns: repeat(5, 1fr); border-top: 1px solid var(--nx-border); background: var(--nx-surface); padding: 6px 0 14px; margin-top: 16px; }
+.tab { display: grid; justify-items: center; gap: 2px; font-size: 11px; font-weight: 500; color: var(--nx-fg-subtle); }
+.tab.on { color: var(--nx-fg); font-weight: 600; }
+
+/* Feed */
+.feed { display: grid; gap: 10px; }
+.card {
+  background: var(--nx-surface); border: 1px solid var(--nx-border); border-radius: 10px;
+  padding: 12px 12px 12px 12px; display: grid; grid-template-columns: 36px 1fr auto; gap: 12px; align-items: center;
+}
+.card svg { display: block; overflow: visible; }
+.card p { margin: 0; font-size: 15px; line-height: 1.35; }
+.card .sub { font-size: 13px; color: var(--nx-fg-subtle); margin-top: 2px; }
+.clap {
+  height: 36px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--nx-border); background: var(--nx-surface);
+  font-size: 13px; font-weight: 600; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;
+  transition: background .2s var(--ease-out), transform .2s var(--ease-out);
+}
+.clap:active { transform: scale(.96); }
+.clap[aria-pressed="true"] { background: var(--nx-primary); color: var(--nx-primary-fg); border-color: var(--nx-primary); }
+.clap .n { font-variant-numeric: tabular-nums; }
+.feedhd { font-size: 13px; color: var(--nx-fg-subtle); font-weight: 600; margin: 4px 2px; }
+
+/* Hoja de detalle */
+.sheetph { min-height: 640px; display: flex; flex-direction: column; justify-content: flex-end; }
+.ghost { position: absolute; inset: 0; padding: 72px 16px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; align-content: start; opacity: .5; }
+.ghost i { aspect-ratio: 1; border-radius: 50%; background: var(--nx-surface-2); }
+.scrim { position: absolute; inset: 0; background: rgb(18 26 38 / .38); }
+.sheet {
+  position: relative; background: var(--nx-surface); border-radius: 20px 20px 0 0; padding: 10px 20px 22px;
+  box-shadow: var(--nx-shadow-layer), 0 0 0 1px var(--nx-border); text-align: center;
+}
+.handle { width: 36px; height: 4px; border-radius: 4px; background: var(--nx-border); margin: 0 auto 10px; }
+.sheet svg { display: block; margin: 4px auto 6px; overflow: visible; }
+.sheet h3 { margin: 4px 0 4px; font-size: 20px; letter-spacing: -.015em; }
+.sheet .desc { margin: 0 auto 16px; font-size: 15px; color: var(--nx-fg-muted); max-width: 30ch; line-height: 1.45; }
+.kf { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1px; background: var(--nx-border); border: 1px solid var(--nx-border); border-radius: 10px; overflow: hidden; text-align: left; }
+.kf div { background: var(--nx-surface); padding: 10px 12px; }
+.kf small { display: block; font-size: 13px; color: var(--nx-fg-subtle); }
+.kf strong { display: block; font-size: 20px; font-weight: 700; letter-spacing: -.015em; line-height: 1.25; }
+.kf em { display: block; font-style: normal; font-size: 12px; color: var(--nx-fg-subtle); }
+.btn {
+  height: 48px; padding: 0 20px; border-radius: 8px; font-size: 16px; font-weight: 600; border: 1px solid var(--nx-border);
+  background: var(--nx-surface); color: var(--nx-fg); width: 100%; margin-top: 16px;
+  transition: background .2s var(--ease-out), transform .2s var(--ease-out);
+}
+.btn:hover { background: var(--nx-bg); }
+.btn:active { transform: scale(.98); }
+.btn.pri { background: var(--nx-primary); color: var(--nx-primary-fg); border-color: var(--nx-primary); }
+.btn.pri:hover { opacity: .92; }
+
+/* Bloque de animación */
+.anim { background: var(--nx-surface); border: 1px solid var(--nx-border); border-radius: 10px; padding: 16px; display: grid; gap: 12px; }
+.chips { display: flex; gap: 8px; flex-wrap: wrap; }
+.chip {
+  height: 36px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--nx-border); background: transparent;
+  font-size: 13px; font-weight: 600; color: var(--nx-fg-subtle);
+}
+.chip[aria-pressed="true"] { color: var(--nx-fg); border-color: var(--nx-fg); }
+.anim .row { display: flex; align-items: center; gap: 14px; }
+.anim .row .btn { width: auto; margin: 0; flex: 1; }
+
+/* ── Escenario de la animación ──────────────────────────────────────── */
+.stage { position: fixed; inset: 0; z-index: 40; background: var(--scrim); display: grid; place-items: center; padding: 24px; }
+.stage[hidden] { display: none; }
+.stage-in { display: grid; justify-items: center; text-align: center; gap: 6px; color: #F2EFE8; max-width: 340px; }
+.st-kicker { font-size: 13px; font-weight: 600; letter-spacing: .04em; color: #C3C8D0; margin: 0; }
+.st-badge { position: relative; width: 200px; height: 200px; display: grid; place-items: center; perspective: 700px; margin: 6px 0; }
+.st-svg { position: relative; z-index: 1; display: grid; place-items: center; transform-style: preserve-3d; }
+.st-svg svg { overflow: visible; display: block; }
+.halo { position: absolute; inset: 22px; border-radius: 50%; border: 2px solid #C9A468; opacity: 0; }
+.rays { position: absolute; inset: 0; width: 200px; height: 200px; overflow: visible; }
+.st-name { margin: 6px 0 0; font-size: 24px; font-weight: 700; letter-spacing: -.02em; }
+.st-meta { margin: 0; font-size: 15px; color: #C3C8D0; }
+.st-act { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; width: 100%; margin-top: 18px; }
+.st-act .btn { margin: 0; background: transparent; color: #F2EFE8; border-color: #2A3442; }
+.st-act .btn.pri { background: #F2EFE8; color: #121A26; border-color: #F2EFE8; }
+
+/* Movimiento: solo transform y opacity */
+.stage.play .st-kicker, .stage.play .st-name, .stage.play .st-meta { animation: up .55s var(--ease-out) both; }
+.stage.play .st-kicker { animation-delay: .05s; }
+.stage.play .st-name { animation-delay: var(--t-text, .9s); }
+.stage.play .st-meta { animation-delay: calc(var(--t-text, .9s) + .08s); }
+@keyframes up { from { opacity: 0; transform: translateY(8px); } }
+.stage.play .halo { animation: halo 1.3s var(--t-halo, .7s) var(--ease-out) both; }
+@keyframes halo { 0% { transform: scale(.7); opacity: 0; } 25% { opacity: .9; } 100% { transform: scale(1.55); opacity: 0; } }
+
+/* A · la moneda cae girando y le pasa un brillo */
+.stage.play.dA .st-svg { animation: aflip 1.15s var(--ease-out) both; }
+@keyframes aflip {
+  0% { transform: translateY(-70px) rotateY(-900deg) scale(.45); opacity: 0; }
+  18% { opacity: 1; }
+  72% { transform: translateY(0) rotateY(14deg) scale(1.05); }
+  100% { transform: none; }
+}
+.stage.play.dA .fx-shine { animation: shine .8s 1.05s var(--ease-out) both; }
+@keyframes shine { 0% { opacity: 0; transform: translateX(0); } 25% { opacity: .6; } 100% { opacity: 0; transform: translateX(150px); } }
+
+/* B · el pin se estampa y se suelda el contorno */
+.stage.play.dB .st-svg { animation: bstamp .62s var(--ease-spring) both; }
+@keyframes bstamp { 0% { transform: scale(1.9) rotate(-14deg); opacity: 0; } 55% { opacity: 1; } 100% { transform: none; } }
+.stage.play.dB .fx-outline { animation: bdraw 1s .4s var(--ease-out) both; }
+@keyframes bdraw { 0% { stroke-dasharray: 0 100; opacity: 1; } 70% { stroke-dasharray: 100 0; opacity: 1; } 100% { stroke-dasharray: 100 0; opacity: 0; } }
+.stage.play.dB .ray { animation: ray .55s .5s var(--ease-out) both; }
+@keyframes ray { 0% { stroke-dashoffset: 14; opacity: 1; } 100% { stroke-dashoffset: -14; opacity: 0; } }
+.ray { stroke-dasharray: 14 28; stroke-dashoffset: 14; opacity: 0; }
+
+/* C · las marcas se encienden una a una y la cifra cuenta */
+.stage.play.dC .seg { animation: con .26s calc(var(--i) * var(--step, 55ms) + .15s) var(--ease-out) both; }
+@keyframes con { from { opacity: .1; } }
+.stage.play.dC .st-svg { animation: cpop .5s var(--t-pop, 1s) var(--ease-spring) both; }
+@keyframes cpop { 0% { transform: scale(1); } 45% { transform: scale(1.07); } 100% { transform: scale(1); } }
+
+.fx-shine, .fx-outline { opacity: 0; }
+
+@media (prefers-reduced-motion: reduce) {
+  .stage.play *, .stage.play .st-svg { animation: none !important; }
+  .stage.play .stage-in { animation: fade .25s linear both; }
+  .btn-tile svg, .pick { transition: none; }
+}
+@keyframes fade { from { opacity: 0; } }
+
+/* ── Comparativa ────────────────────────────────────────────────────── */
+.cmp { overflow-x: auto; margin: 0 -16px; padding: 0 16px; }
+table { border-collapse: collapse; width: 100%; min-width: 620px; font-size: 14px; }
+th, td { text-align: left; vertical-align: top; padding: 10px 12px; border-bottom: 1px solid var(--nx-border); }
+thead th { font-size: 13px; color: var(--nx-fg-subtle); font-weight: 600; border-bottom-color: var(--nx-fg); }
+tbody th { font-weight: 600; width: 22%; }
+td b { font-weight: 700; }
+.lvl { display: inline-block; font-size: 12px; font-weight: 700; padding: 1px 8px; border-radius: 999px; margin-right: 6px; background: var(--nx-surface-2); color: var(--nx-fg); }
+.lvl.hi { background: var(--nx-primary); color: var(--nx-primary-fg); }
+.verdict {
+  margin: 24px 0 64px; padding: 20px; border-radius: 10px; background: var(--nx-surface); border: 1px solid var(--nx-border);
+  display: grid; gap: 14px; grid-template-columns: 1fr;
+}
+@media (min-width: 760px) { .verdict { grid-template-columns: auto 1fr; align-items: start; gap: 24px; } }
+.verdict h3 { margin: 0 0 6px; font-size: 20px; letter-spacing: -.015em; }
+.verdict p { margin: 0 0 8px; color: var(--nx-fg-muted); font-size: 15px; max-width: 64ch; }
+.verdict ul { margin: 0; padding-left: 18px; color: var(--nx-fg-muted); font-size: 15px; }
+.verdict li { margin: 4px 0; }
+.trio { display: flex; gap: 6px; }
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="top-in">
+    <span class="wm" aria-label="Nexo">
+      <svg viewBox="12 9.5 40 45" aria-hidden="true">
+        <defs><mask id="nxcut" maskUnits="userSpaceOnUse" x="0" y="0" width="64" height="64">
+          <rect width="64" height="64" fill="#fff"/><path d="M17 14L47 50" stroke="#000" stroke-width="15" stroke-linecap="round"/>
+        </mask></defs>
+        <path d="M17 50V14M47 50V14" style="stroke:var(--nx-fg)" stroke-width="9" stroke-linecap="round" fill="none" mask="url(#nxcut)"/>
+        <path d="M17 14L47 50" style="stroke:var(--metal)" stroke-width="9" stroke-linecap="round"/>
+      </svg>exo
+    </span>
+    <nav aria-label="Secciones">
+      <a href="#A">A</a><a href="#B">B</a><a href="#C">C</a><a href="#comparar" class="long">Comparar</a>
+    </nav>
+    <div class="seg" role="group" aria-label="Tema">
+      <button type="button" data-theme-set="light">Claro</button>
+      <button type="button" data-theme-set="dark">Oscuro</button>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="intro">
+    <div>
+      <div class="kick">Grupo · Insignias · 2 nov 2026</div>
+      <h1>Tres direcciones para las insignias</h1>
+    </div>
+    <div class="picks" id="picks"></div>
+  </section>
+
+  <div id="dirs"></div>
+
+  <section class="dir" id="comparar">
+    <div class="dir-hd">
+      <div class="dir-letter" aria-hidden="true">=</div>
+      <h2>Comparativa</h2>
+      <p>Las mismas 18 piezas, los mismos datos.</p>
+    </div>
+    <div class="cmp">
+      <table>
+        <thead><tr><th></th><th>A · Acuñada</th><th>B · Esmalte</th><th>C · Esfera</th></tr></thead>
+        <tbody>
+          <tr><th>Lectura a 36 px</th>
+            <td><span class="lvl">Media</span>La cifra aguanta; el canto y el metal se vuelven una mancha. Cobre y latón se confunden.</td>
+            <td><span class="lvl hi">Alta</span>La silueta dice la familia antes que el icono: dorsal, arco, trébol, polígono.</td>
+            <td><span class="lvl hi">Alta</span>Cifra grande y anillo grueso. Todas son círculos: se distinguen por el contenido, no por la forma.</td></tr>
+          <tr><th>Coste de construir</th>
+            <td><span class="lvl">Alto</span>Cinco metales con degradados, ids únicos por SVG, relieve doble. Difícil de mantener igual en todas.</td>
+            <td><span class="lvl">Medio</span>Una silueta por familia (8 paths) + una plantilla común: contorno, grosor, diagonal, halo.</td>
+            <td><span class="lvl hi">Bajo</span>Un solo generador: anillo de N marcas + centro. Todo sale de los datos de la insignia.</td></tr>
+          <tr><th>Insignias nuevas</th>
+            <td>Metal + icono. La escala de metales se agota: tras «noche» no queda nada más alto.</td>
+            <td>Reusar una silueta o dibujar una nueva; la diagonal y el latón las mantienen en familia.</td>
+            <td>Casi gratis: cualquier cuenta (días, nados, km) ya es un anillo.</td></tr>
+          <tr><th>Presencia de objeto</th>
+            <td><span class="lvl hi">La más alta</span>Moneda, brillo, peso.</td>
+            <td><span class="lvl hi">Alta</span>Pin con grosor y metal, sin degradados de clipart.</td>
+            <td><span class="lvl">Baja</span>Elegante, pero es un dato, no un trofeo.</td></tr>
+          <tr><th>Encaje con Nexo</th>
+            <td>Usa el latón, pero el resto de la app no tiene relieve ni degradados.</td>
+            <td>La diagonal de la N cruza cada pieza: es la marca hecha objeto.</td>
+            <td>Lo más Nexo en tono: datos, sin ornamento; poca emoción.</td></tr>
+          <tr><th>Próximas</th>
+            <td>Anillo exterior genérico.</td>
+            <td>El contorno se va «soldando» con el progreso.</td>
+            <td>El progreso es la propia insignia: marcas encendidas.</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="verdict">
+      <div class="trio" id="verdict-badges"></div>
+      <div>
+        <h3>Recomendación: B · Esmalte</h3>
+        <p>Es la única que tiene presencia de coleccionable <b>y</b> se lee a 36 px, porque cada familia tiene silueta propia. Además lleva la diagonal de la N, así que no se parece a las de Strava ni a las de Garmin: es de Nexo.</p>
+        <ul>
+          <li>Que la racha sume lados (4 → 8 → 12 → 26) hace que 26 se vea mucho más que 4 sin tener que leer la cifra.</li>
+          <li>De C me quedaría con la regla de que el progreso sea parte de la insignia: en B, el contorno que se suelda.</li>
+          <li>Si el coste manda, C sale en una tarde y escala sola, pero da menos ganas de ganarlas.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+</main>
+
+<div class="stage" id="stage" hidden role="dialog" aria-modal="true" aria-labelledby="st-name">
+  <div class="stage-in">
+    <p class="st-kicker">Nueva insignia</p>
+    <div class="st-badge"><div class="halo"></div><svg class="rays" viewBox="0 0 200 200" aria-hidden="true"></svg><div class="st-svg"></div></div>
+    <h3 class="st-name" id="st-name"></h3>
+    <p class="st-meta"></p>
+    <div class="st-act">
+      <button class="btn" type="button" id="st-again">Repetir</button>
+      <button class="btn pri" type="button" id="st-close">Cerrar</button>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ═══ Iconos (docs/marca/iconos.json) + 2 nuevos en la misma retícula ═══ */
+const P = {
+  hoy: "M8 12a4 4 0 1 0 8 0a4 4 0 1 0-8 0M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M5.6 18.4L7 17M17 7l1.4-1.4",
+  calendario: "M5 5.5h14a1 1 0 0 1 1 1V19a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6.5a1 1 0 0 1 1-1ZM4 10h16M8 3v4M16 3v4",
+  grupo: "M6 8a3 3 0 1 0 6 0a3 3 0 1 0-6 0M3 19.5v-1a5 5 0 0 1 5-5h2a5 5 0 0 1 5 5v1M15 5.2a2.6 2.6 0 1 1 0 5.1M17.5 13.6a4.5 4.5 0 0 1 3.5 4.4v1.5",
+  analitica: "M4 20h16M7 16v-4M12 16V6M17 16v-7",
+  ajustes: "M4 7h9M17 7h3M4 17h3M11 17h9M13 7a2 2 0 1 0 4 0a2 2 0 1 0-4 0M7 17a2 2 0 1 0 4 0a2 2 0 1 0-4 0",
+  natacion: "M3 15.5c2 0 2.5-1.5 4.5-1.5S10 15.5 12 15.5s2.5-1.5 4.5-1.5 2.5 1.5 4.5 1.5M3 19.5c2 0 2.5-1.5 4.5-1.5S10 19.5 12 19.5s2.5-1.5 4.5-1.5 2.5 1.5 4.5 1.5M7 11l4-4.5 4 3M16 6.5a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0",
+  ciclismo: "M2.5 16a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0-7 0M14.5 16a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0-7 0M6 16l3.5-6.5h6.5L18 16M9.5 9.5L12 16M14 6.5h3",
+  carrera: "M3 16h13.5a4.5 4.5 0 0 0 4.5-4.5V11l-6-1.2-3-3.8-3 1v4L3 12ZM3 19.5h18M9 11.5l2 1M12 9.5l1.5 1",
+  hecho: "M5 12.5l4.5 4.5L19 7.5",
+  atras: "M15 5l-7 7 7 7",
+  /* nuevos, mismo trazo y retícula */
+  vuelta: "M20 12a8 8 0 1 1-2.34-5.66M17.66 6.34V2.6M17.66 6.34h-3.74",
+  record: "M4 20h16M7 17v-3M11 17v-6M15 17V7M19 17v-4M13 4h4"
+};
+
+/* ═══ Catálogo (lib/grupo-social/insignias.ts) ═══ */
+const DESC_DIST = "Una distancia que no habías hecho nunca.";
+const VERBO = { natacion: "nadando", carrera: "corriendo", ciclismo: "en bici" };
+const DEP_CORTO = { natacion: "Nado", carrera: "Carrera", ciclismo: "Bici" };
+const HITOS = { natacion: [2, 3, 4], carrera: [10, 21.1, 42.2], ciclismo: [100, 160] };
+const B = {
+  semana: { k: "semana_cumplida", fam: "semana", name: "Semana cumplida", desc: "Hiciste al menos el 80 % de tu semana." },
+  r4: { k: "racha_4", fam: "racha", w: 4, tier: 1, name: "4 semanas seguidas", desc: "Cuatro semanas cumplidas sin cortar la racha." },
+  r8: { k: "racha_8", fam: "racha", w: 8, tier: 2, name: "8 semanas seguidas", desc: "Dos meses cumpliendo tu plan." },
+  r12: { k: "racha_12", fam: "racha", w: 12, tier: 3, name: "12 semanas seguidas", desc: "Un trimestre entero de constancia." },
+  r26: { k: "racha_26", fam: "racha", w: 26, tier: 4, name: "26 semanas seguidas", desc: "Medio año cumpliendo tu plan." },
+  mes: { k: "mes_constante", fam: "mes", name: "Mes constante", desc: "Hiciste al menos el 85 % de tu plan del mes.", txt: "oct" },
+  vuelta: { k: "vuelta", fam: "vuelta", name: "La vuelta", desc: "Volviste a cumplir tu plan después de unas semanas difíciles." },
+  agua: { k: "agua_constante", fam: "agua", name: "Agua constante", desc: "3 nados por semana durante 4 semanas seguidas." },
+  meta: { k: "meta_del_grupo", fam: "meta", name: "Meta del grupo", desc: "El grupo llegó a su meta de la semana y tú cumpliste la tuya." },
+  record: { k: "mes_record", fam: "record", name: "Mes récord", desc: "Tu mes con más horas de entreno.", h: "42" }
+};
+[["natacion", 2, "2"], ["natacion", 3, "3"], ["natacion", 4, "4"], ["carrera", 10, "10"], ["carrera", 21.1, "21,1"],
+ ["carrera", 42.2, "42,2"], ["ciclismo", 100, "100"], ["ciclismo", 160, "160"]].forEach(([dep, km, t]) => {
+  B[`d-${dep}-${t}`] = { k: "primera_distancia", fam: "dist", dep, km, t, name: `Primeros ${t} km ${VERBO[dep]}`, short: `${t} km`, desc: DESC_DIST };
+});
+
+/* ═══ Utilidades SVG ═══ */
+let uid = 0;
+const f = n => +(+n).toFixed(2);
+const rad = d => d * Math.PI / 180;
+const pt = (r, deg, c = 50) => [f(c + r * Math.cos(rad(deg))), f(c + r * Math.sin(rad(deg)))];
+function arc(r, a0, a1) {
+  const [x0, y0] = pt(r, a0), [x1, y1] = pt(r, a1);
+  return `M${x0} ${y0}A${r} ${r} 0 ${(a1 - a0) > 180 ? 1 : 0} 1 ${x1} ${y1}`;
+}
+function ic(n, cx, cy, sz, col, sw, extra = "") {
+  const s = sz / 24;
+  return `<path d="${P[n]}" transform="translate(${f(cx - sz / 2)} ${f(cy - sz / 2)}) scale(${f(s)})" fill="none" style="stroke:${col}" stroke-width="${f(sw / s)}" stroke-linecap="round" stroke-linejoin="round" ${extra}/>`;
+}
+function tx(t, x, y, sz, col, o = {}) {
+  const halo = o.halo ? `;stroke:${o.halo};stroke-width:${o.hw || 7};paint-order:stroke;stroke-linejoin:round` : "";
+  return `<text x="${x}" y="${y}" text-anchor="middle" font-size="${f(sz)}" font-weight="${o.w || 700}" ${o.cls ? `class="${o.cls}"` : ""} ${o.data || ""} style="fill:${col};letter-spacing:${o.ls || "-0.04em"}${halo}">${t}</text>`;
+}
+const len = t => String(t).replace(",", "").length;
+function numSize(t, base) { const l = len(t); return base * (l === 1 ? 1 : l === 2 ? .84 : .7); }
+function svgWrap(inner, size, label) {
+  return `<svg viewBox="-8 -8 116 116" width="${size}" height="${size}" role="img" aria-label="${label}"><title>${label}</title>${inner}</svg>`;
+}
+function progRing(p, r = 54, w = 3.4) {
+  const a1 = -90 + Math.max(.02, Math.min(.999, p)) * 360;
+  return `<circle cx="50" cy="50" r="${r}" fill="none" style="stroke:var(--nx-border)" stroke-width="${w}"/>` +
+         `<path d="${arc(r, -90, a1)}" fill="none" style="stroke:var(--nx-fg)" stroke-width="${w}" stroke-linecap="round"/>`;
+}
+
+/* Contenido central compartido por A y B (icono o cifra) */
+function glyph(b, col, lod, o = {}) {
+  const halo = o.halo, k = lod === "s" ? 1.12 : 1, sw = (lod === "s" ? 4.4 : 3.3) * (o.swk || 1);
+  const H = (n, cx, cy, sz) => (halo ? ic(n, cx, cy, sz, halo, sw + 6) : "") + ic(n, cx, cy, sz, col, sw);
+  const cy = o.cy || 50;
+  switch (b.fam) {
+    case "semana": return H("hecho", 50, cy + 1, 46 * k);
+    case "racha": {
+      const sz = (b.w < 10 ? 50 : 42) * k * (o.nk || 1);
+      return tx(b.w, 50, cy + sz * .355, sz, col, { halo }) +
+        (lod === "l" && o.caption !== false ? tx("SEMANAS", 50, cy + sz * .355 + 11, 6.4, col, { ls: "0.18em", halo, hw: 3 }) : "");
+    }
+    case "mes": return o.mesTxt ? tx(b.txt, 50, cy + 9, 30 * k, col, { halo, ls: "-0.03em" }) : H("calendario", 50, cy, 42 * k);
+    case "vuelta": return H("vuelta", 50, cy, 42 * k);
+    case "agua": return H("natacion", 50, cy, 44 * k);
+    case "meta": return H("grupo", 50, cy + 1, 42 * k);
+    case "record": return H("record", 50, cy, 42 * k);
+    case "dist": {
+      const sz = numSize(b.t, 40) * k;
+      return tx(b.t, 50, cy + sz * .35 - (lod === "s" ? 0 : 3), sz, col, { halo }) +
+        (lod !== "s" ? tx("km", 50, cy + sz * .35 + 9, 9, col, { w: 600, ls: "0", halo, hw: 4 }) : "");
+    }
+  }
+  return "";
+}
+
+/* ═══════════════════════════════════════════════════════════════════
+   A · ACUÑADA — monedas; la racha sube de metal
+   ═══════════════════════════════════════════════════════════════════ */
+const MET = {
+  estano: { edge: "#8F8A80", lt: "#F3F0EA", dk: "#BCB6AB", field: "#DCD7CD", ink: "#121A26", hi: "#FFFFFF" },
+  cobre:  { edge: "#74432A", lt: "#F0C2A3", dk: "#A86A4A", field: "#C78767", ink: "#121A26", hi: "#F8DDCB" },
+  plata:  { edge: "#717A87", lt: "#F7F8FA", dk: "#AEB5BF", field: "#CFD4DB", ink: "#121A26", hi: "#FFFFFF" },
+  laton:  { edge: "#7D5F2C", lt: "#F0DBAE", dk: "#B08A4A", field: "#CDA96C", ink: "#121A26", hi: "#F8EACB" },
+  noche:  { edge: "#7D5F2C", lt: "#F0DBAE", dk: "#B08A4A", field: "#121A26", ink: "#D9BA80", hi: "#000000" }
+};
+function coinA(m, b, lod, o = {}) {
+  const id = ++uid, F = o.field || m.field, ink = o.field ? "#121A26" : m.ink;
+  const milled = o.milled !== false && lod !== "s";
+  let s = `<defs>
+    <linearGradient id="ga${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${m.lt}"/><stop offset=".5" stop-color="${m.dk}"/><stop offset="1" stop-color="${m.edge}"/></linearGradient>
+    <linearGradient id="gb${id}" x1="1" y1="1" x2="0" y2="0"><stop offset="0" stop-color="${m.lt}"/><stop offset=".7" stop-color="${m.dk}"/></linearGradient>
+    <radialGradient id="gs${id}" cx=".3" cy=".24" r=".8"><stop offset="0" stop-color="#fff" stop-opacity=".42"/><stop offset=".5" stop-color="#fff" stop-opacity="0"/></radialGradient>
+    <clipPath id="ca${id}"><circle cx="50" cy="50" r="48"/></clipPath>
+    <path id="rp${id}" d="${arc(40.8, 182, 358)}"/>
+  </defs>
+  <circle cx="50" cy="50" r="48" fill="${m.edge}"/>`;
+  if (milled) s += `<circle cx="50" cy="50" r="46.3" fill="none" stroke="${m.dk}" stroke-width="2.8" stroke-dasharray="1 1.3"/>`;
+  s += `<circle cx="50" cy="50" r="44" fill="url(#ga${id})"/>
+  <circle cx="50" cy="50" r="37.6" fill="url(#gb${id})"/>
+  <circle cx="50" cy="50" r="36" style="fill:${F}"/>`;
+  if (o.beads && lod !== "s") s += `<circle cx="50" cy="50" r="32.4" fill="none" stroke="${m.lt}" stroke-width="1.7" stroke-dasharray="0.01 3.4" stroke-linecap="round"/>`;
+  if (lod === "l" && o.rim) s += `<text font-size="5" font-weight="700" style="fill:${m.edge};letter-spacing:.22em" opacity=".85"><textPath href="#rp${id}" startOffset="50%" text-anchor="middle">${o.rim}</textPath></text>`;
+  if (o.content !== false) {
+    const g = o.glyph || (c => glyph(b, c, lod, o.gopt || {}));
+    s += `<g transform="translate(0 1.1)" opacity=".55">${g(m.hi === "#000000" ? "#000" : m.hi)}</g>${g(ink)}`;
+  }
+  s += `<circle cx="50" cy="50" r="44" fill="url(#gs${id})"/>
+  <g clip-path="url(#ca${id})"><g transform="rotate(24 50 50)"><rect class="fx-shine" x="-26" y="-30" width="20" height="160" fill="#fff"/></g></g>`;
+  return s;
+}
+function renderA(b, o) {
+  const lod = o.lod;
+  if (o.state === "locked") {
+    const mut = "var(--nx-fg-subtle)";
+    return `<circle cx="50" cy="50" r="48" style="fill:var(--nx-surface-2);stroke:var(--nx-border)" stroke-width="1.4"/>
+      <circle cx="50" cy="50" r="36.5" fill="none" style="stroke:var(--nx-border)" stroke-width="1.4"/>
+      <g opacity=".9">${glyph(b, mut, lod)}</g>` + progRing(o.p);
+  }
+  const rim = b.name.toUpperCase() + " · NEXO";
+  switch (b.fam) {
+    case "semana": return coinA(MET.estano, b, lod, { milled: false });
+    case "racha": return coinA([0, MET.cobre, MET.plata, MET.laton, MET.noche][b.tier], b, lod, { beads: b.tier === 4, rim });
+    case "mes": return coinA(MET.plata, b, lod, { rim });
+    case "vuelta": return coinA(MET.cobre, b, lod, { rim, milled: false });
+    case "agua": return coinA(MET.laton, b, lod, { field: "var(--nx-discipline-natacion)", rim });
+    case "record": return coinA(MET.laton, b, lod, { rim, beads: true });
+    case "dist": return coinA(MET.laton, b, lod, {
+      field: `var(--nx-discipline-${b.dep})`, rim: `${DEP_CORTO[b.dep].toUpperCase()} · PRIMERA DISTANCIA`,
+      glyph: c => glyph(b, c, lod) + (lod === "l" ? ic(b.dep, 50, 24, 13, c, 2) : "")
+    });
+    case "meta": {
+      const sc = (cx, cy, k, inner) => `<g transform="translate(${cx} ${cy}) scale(${k}) translate(-50 -50)">${inner}</g>`;
+      return sc(27, 33, .56, coinA(MET.cobre, b, lod, { content: false })) +
+             sc(73, 33, .56, coinA(MET.laton, b, lod, { content: false })) +
+             sc(50, 60, .8, coinA(MET.plata, b, lod, { rim, gopt: {} }));
+    }
+  }
+}
+
+/* ═══════════════════════════════════════════════════════════════════
+   B · ESMALTE — pines con la diagonal de la N; la racha suma lados
+   ═══════════════════════════════════════════════════════════════════ */
+const SH = {
+  circle: (r = 42) => `M${50 - r} 50a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0Z`,
+  poly: (n, r, rot) => { let d = ""; for (let i = 0; i < n; i++) { const [x, y] = pt(r, rot + i * 360 / n); d += (i ? "L" : "M") + x + " " + y; } return d + "Z"; },
+  ros: (n, r1, r2) => { let d = ""; for (let i = 0; i < 2 * n; i++) { const [x, y] = pt(i % 2 ? r2 : r1, -90 + i * 180 / n); d += (i ? "L" : "M") + x + " " + y; } return d + "Z"; },
+  rr: (x, y, w, h, r) => `M${x + r} ${y}H${x + w - r}A${r} ${r} 0 0 1 ${x + w} ${y + r}V${y + h - r}A${r} ${r} 0 0 1 ${x + w - r} ${y + h}H${x + r}A${r} ${r} 0 0 1 ${x} ${y + h - r}V${y + r}A${r} ${r} 0 0 1 ${x + r} ${y}Z`,
+  arch: "M14 91V50A36 36 0 0 1 86 50V91Z",
+  wave: "M9 30q10.25 -9 20.5 0t20.5 0t20.5 0t20.5 0V85a6 6 0 0 1-6 6H15a6 6 0 0 1-6-6Z",
+  peak: "M50 6L91 35V85a6 6 0 0 1-6 6H15a6 6 0 0 1-6-6V35Z"
+};
+function shapeB(b) {
+  switch (b.fam) {
+    case "semana": return SH.circle(43);
+    case "racha": return b.tier === 1 ? SH.poly(4, 50, -45) : b.tier === 2 ? SH.poly(8, 49, -67.5) : b.tier === 3 ? SH.poly(12, 48, -75) : SH.ros(26, 49, 44.5);
+    case "mes": return SH.rr(11, 18, 78, 73, 12);
+    case "vuelta": return SH.arch;
+    case "agua": return SH.wave;
+    case "dist": return SH.rr(7, 15, 86, 72, 7);
+    case "record": return SH.peak;
+    case "meta": return SH.circle(46);
+  }
+}
+const TRE = [[32, 61, 25], [68, 61, 25], [50, 31, 25]];
+function renderB(b, o) {
+  const id = ++uid, lod = o.lod, d = shapeB(b);
+  if (o.state === "locked") {
+    const mut = "var(--nx-fg-subtle)";
+    const base = b.fam === "meta"
+      ? TRE.map(([x, y, r]) => `<circle cx="${x}" cy="${y}" r="${r}" style="fill:var(--nx-surface-2);stroke:var(--nx-border)" stroke-width="3"/>`).join("") + TRE.map(([x, y, r]) => `<circle cx="${x}" cy="${y}" r="${r - 1.4}" style="fill:var(--nx-surface-2)"/>`).join("")
+      : `<path d="${d}" style="fill:var(--nx-surface-2);stroke:var(--nx-border)" stroke-width="3" stroke-linejoin="round"/>`;
+    const trace = b.fam === "meta" ? progRing(o.p, 54, 3.4)
+      : `<path d="${d}" pathLength="100" fill="none" style="stroke:var(--nx-fg)" stroke-width="3.6" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="${f(o.p * 100)} 100"/>`;
+    const g = b.fam === "dist" ? distBodyB(b, lod, mut, "var(--nx-surface-2)", true) : glyph(b, mut, lod, { mesTxt: true, cy: b.fam === "mes" ? 56 : b.fam === "agua" ? 60 : b.fam === "vuelta" ? 60 : b.fam === "record" ? 58 : 50 });
+    return base + g + trace;
+  }
+  let field = "var(--pin-papel)", ink = "var(--pin-ink)", metal = "var(--metal)", diag = true, cy = 50, opts = {};
+  switch (b.fam) {
+    case "semana": diag = false; break;
+    case "racha":
+      if (b.tier === 2) field = "var(--pin-arena)";
+      if (b.tier === 3) { field = "var(--pin-noche)"; ink = "var(--pin-ink-inv)"; }
+      if (b.tier === 4) { field = "var(--pin-oro)"; metal = "var(--pin-noche)"; }
+      break;
+    case "mes": field = "var(--pin-noche)"; ink = "var(--pin-ink-inv)"; cy = 57; opts.mesTxt = true; break;
+    case "vuelta": ink = "var(--nx-laton-ink)"; diag = false; cy = 61; break;
+    case "agua": field = "var(--nx-discipline-natacion)"; cy = 61; break;
+    case "meta": field = "var(--pin-noche)"; ink = "var(--pin-ink-inv)"; cy = 52; break;
+    case "record": field = "var(--pin-noche)"; ink = "var(--pin-ink-inv)"; cy = 58; break;
+    case "dist": diag = false; break;
+  }
+  const isMeta = b.fam === "meta";
+  const clip = isMeta ? TRE.map(([x, y, r]) => `<circle cx="${x}" cy="${y}" r="${r}"/>`).join("") : `<path d="${d}"/>`;
+  const shapeEls = (style, sw, tr = "") => isMeta
+    ? TRE.map(([x, y, r]) => `<circle cx="${x}" cy="${y}" r="${r}" ${tr} style="${style}" stroke-width="${sw}"/>`).join("")
+    : `<path d="${d}" ${tr} style="${style}" stroke-width="${sw}" stroke-linejoin="round"/>`;
+  let s = `<defs><clipPath id="kb${id}">${clip}</clipPath>
+    <linearGradient id="gl${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".26"/><stop offset=".45" stop-color="#fff" stop-opacity="0"/></linearGradient></defs>`;
+  // grosor del pin
+  s += shapeEls("fill:var(--pin-depth);stroke:var(--pin-depth)", 5.5, `transform="translate(0 3.4)"`);
+  // contorno de metal + esmalte
+  s += shapeEls(`fill:${field};stroke:${metal}`, 5.5);
+  if (isMeta) s += TRE.map(([x, y, r]) => `<circle cx="${x}" cy="${y}" r="${r - 2.6}" style="fill:${field}"/>`).join("");
+  s += `<g clip-path="url(#kb${id})">`;
+  if (diag) s += `<path d="M-4 -4L104 104" style="stroke:${metal}" stroke-width="${lod === "s" ? 7 : 6}"/>`;
+  if (b.fam === "racha" && b.tier === 4 && lod !== "s") s += `<circle cx="50" cy="50" r="36.5" fill="none" style="stroke:var(--pin-noche)" stroke-width="1.3"/>`;
+  if (b.fam === "dist") s += distBandB(b, lod);
+  s += `<rect x="-10" y="-10" width="120" height="70" fill="url(#gl${id})"/></g>`;
+  if (b.fam === "mes") s += [36, 64].map(x => `<rect x="${x - 3.5}" y="9" width="7" height="17" rx="3.5" style="fill:${metal};stroke:var(--pin-depth)" stroke-width="1.2"/>`).join("");
+  if (b.fam === "dist") s += distBodyB(b, lod, ink, field);
+  else s += glyph(b, ink, lod, Object.assign({ halo: diag ? field : null, cy }, opts));
+  // contorno que se suelda (animación)
+  s += isMeta ? "" : `<path class="fx-outline" d="${d}" pathLength="100" fill="none" style="stroke:var(--metal-hi)" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>`;
+  return s;
+}
+function distBandB(b, lod) {
+  return `<rect x="0" y="0" width="100" height="${lod === "s" ? 33 : 35}" style="fill:var(--nx-discipline-${b.dep})"/>`;
+}
+function distBodyB(b, lod, ink, field, locked) {
+  let s = "";
+  if (locked) s += `<path d="M7 35H93" style="stroke:var(--nx-border)" stroke-width="2"/>`;
+  if (lod !== "s") {
+    s += [[17, 24], [83, 24], [17, 78], [83, 78]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="2.6" style="fill:var(--nx-bg);stroke:${locked ? "var(--nx-border)" : "rgb(18 26 38 / .35)"}" stroke-width="1"/>`).join("");
+    s += ic(b.dep, 50, 25, 17, locked ? ink : "#121A26", 2.3);
+  }
+  const sz = numSize(b.t, lod === "s" ? 46 : 40);
+  s += tx(b.t, 50, (lod === "s" ? 76 : 70) - (lod === "s" ? 0 : 1), sz, ink);
+  return s;
+}
+
+/* ═══════════════════════════════════════════════════════════════════
+   C · ESFERA — cada marca es una semana, un día o un nado real
+   ═══════════════════════════════════════════════════════════════════ */
+function segs(n, k, o = {}) {
+  const r = o.r || 45, w = o.w || 6, gap = o.gap != null ? o.gap : (n <= 12 ? 9 : 4);
+  const capDeg = n <= 12 ? (w / r) * 57.3 : 0;
+  let s = "";
+  const step = 360 / n;
+  for (let i = 0; i < n; i++) {
+    const a0 = -90 + i * step + (gap + capDeg) / 2, a1 = -90 + (i + 1) * step - (gap + capDeg) / 2;
+    const col = i < k ? (o.col || "var(--nx-fg)") : "var(--nx-border)";
+    s += `<path class="seg" style="--i:${i};stroke:${col}" d="${arc(r, a0, a1)}" fill="none" stroke-width="${w}" stroke-linecap="${n <= 12 ? "round" : "butt"}"/>`;
+  }
+  return s;
+}
+function ticks(n, k, o = {}) {
+  const r1 = o.r1 || 41.5, r2 = o.r2 || 48.5, w = o.w || 2.2;
+  let s = "";
+  for (let i = 0; i < n; i++) {
+    const a = -90 + (i + .5) * 360 / n, [x1, y1] = pt(r1, a), [x2, y2] = pt(r2, a);
+    const col = i < k ? (o.col || "var(--nx-fg)") : "var(--nx-border)";
+    s += `<line class="seg" style="--i:${i};stroke:${col}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke-width="${w}" stroke-linecap="round"/>`;
+  }
+  return s;
+}
+function renderC(b, o) {
+  const lod = o.lod, L = o.state === "locked", p = L ? o.p : 1;
+  const fg = L ? "var(--nx-fg-subtle)" : "var(--nx-fg)";
+  const sw = lod === "s" ? 4.2 : 3.2, k = lod === "s" ? 1.12 : 1;
+  const disc = (fill, stroke) => `<circle cx="50" cy="50" r="37" style="fill:${fill}${stroke ? `;stroke:${stroke}` : ""}" stroke-width="1.6"/>`;
+  const plain = () => disc("var(--nx-surface)", "var(--nx-border)");
+  const num = (t, col, base, dy = 0, data = "") => {
+    const sz = numSize(t, base) * k;
+    return tx(t, 50, 50 + sz * .355 + dy, sz, col, { cls: "cnum", data });
+  };
+  let s = "";
+  switch (b.fam) {
+    case "semana":
+      s += plain() + segs(7, Math.round(7 * p), { w: 6 }) + ic("hecho", 50, 51, 40 * k, fg, sw); break;
+    case "racha": {
+      const t = b.tier, n = b.w, kk = Math.round(n * p);
+      const d = L ? plain() : t === 1 ? plain() : t === 2 ? disc("var(--nx-surface-2)") : disc("var(--nx-primary)");
+      const col = L ? "var(--nx-fg-subtle)" : t >= 3 ? "var(--nx-primary-fg)" : "var(--nx-fg)";
+      const ring = L ? "var(--nx-fg)" : t === 4 ? "var(--metal)" : "var(--nx-fg)";
+      s += d;
+      if (t === 4 && !L) s += `<circle cx="50" cy="50" r="52" fill="none" style="stroke:var(--metal)" stroke-width="1.3"/><circle cx="50" cy="50" r="33.5" fill="none" style="stroke:var(--metal)" stroke-width="1" opacity=".8"/>`;
+      s += n > 12 ? ticks(n, kk, { col: ring, w: lod === "s" ? 3 : 2.6, r1: 41.5, r2: 49 }) : segs(n, kk, { col: ring, w: n === 4 ? 7 : 6, gap: n === 4 ? 14 : 10 });
+      s += num(L ? kk : n, col, 46, lod === "l" ? -4 : 0, `data-n="${n}"`);
+      if (lod === "l") s += tx(L ? `DE ${n}` : "SEMANAS", 50, 70, 6.2, col, { ls: "0.18em" });
+      break;
+    }
+    case "mes":
+      s += disc(L ? "var(--nx-surface)" : "var(--nx-surface-2)", L ? "var(--nx-border)" : null) +
+        ticks(31, Math.round((L ? p : 27 / 31) * 31), { w: lod === "s" ? 2.4 : 1.8 }) +
+        tx(b.txt, 50, 59 + (lod === "s" ? 1 : 0), 27 * k, fg, { ls: "-0.03em" });
+      break;
+    case "vuelta": {
+      s += plain();
+      // antes · semanas difíciles · la vuelta
+      s += `<path class="seg" style="--i:0;stroke:var(--nx-fg-subtle)" d="${arc(45, 150, 215)}" fill="none" stroke-width="2.4" stroke-linecap="round" opacity=".7"/>`;
+      s += `<path class="seg" style="--i:1;stroke:var(--nx-fg-subtle)" d="${arc(45, 226, 268)}" fill="none" stroke-width="2.4" stroke-linecap="round" stroke-dasharray="0.01 5.2" opacity=".7"/>`;
+      s += `<path class="seg" style="--i:3;stroke:${L ? "var(--nx-border)" : "var(--nx-fg)"}" d="${arc(45, 280, 500)}" fill="none" stroke-width="6.5" stroke-linecap="round"/>`;
+      s += ic("vuelta", 50, 50, 38 * k, fg, sw);
+      break;
+    }
+    case "agua": {
+      s += plain();
+      const kk = Math.round(12 * p); let i = 0;
+      for (let g = 0; g < 4; g++) for (let j = 0; j < 3; j++, i++) {
+        const a0 = -90 + g * 90 + 9 + j * 25, a1 = a0 + 17;
+        s += `<path class="seg" style="--i:${i};stroke:${i < kk ? "var(--nx-discipline-natacion)" : "var(--nx-border)"}" d="${arc(45, a0, a1)}" fill="none" stroke-width="6" stroke-linecap="round"/>`;
+      }
+      s += ic("natacion", 50, 51, 42 * k, fg, sw);
+      break;
+    }
+    case "meta": {
+      s += disc(L ? "var(--nx-surface)" : "var(--nx-surface-2)", L ? "var(--nx-border)" : null);
+      s += `<circle cx="50" cy="50" r="45" fill="none" style="stroke:var(--nx-border)" stroke-width="1.2"/>`;
+      const kk = Math.round(12 * p);
+      for (let i = 0; i < 12; i++) { const [x, y] = pt(45, -90 + i * 30); s += `<circle class="seg" style="--i:${i};fill:${i < kk ? "var(--nx-fg)" : "var(--nx-border)"}" cx="${x}" cy="${y}" r="${lod === "s" ? 4.4 : 3.8}"/>`; }
+      s += ic("grupo", 50, 51, 40 * k, fg, sw);
+      break;
+    }
+    case "dist": {
+      const hs = HITOS[b.dep], max = hs[hs.length - 1], col = `var(--nx-discipline-${b.dep})`;
+      const frac = L ? o.best / max : b.km / max;
+      s += plain() + `<circle cx="50" cy="50" r="45" fill="none" style="stroke:var(--nx-border)" stroke-width="6"/>`;
+      s += frac >= .999 ? `<circle class="seg" style="--i:0;stroke:${col}" cx="50" cy="50" r="45" fill="none" stroke-width="6"/>`
+        : `<path class="seg" style="--i:0;stroke:${col}" d="${arc(45, -90, -90 + frac * 360)}" fill="none" stroke-width="6" stroke-linecap="round"/>`;
+      if (lod !== "s") hs.forEach(h => {
+        const a = -90 + h / max * 360, [x1, y1] = pt(50.5, a), [x2, y2] = pt(54.5, a);
+        s += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" style="stroke:${h === b.km ? "var(--nx-fg)" : "var(--nx-fg-subtle)"}" stroke-width="${h === b.km ? 2.4 : 1.4}" stroke-linecap="round"/>`;
+      });
+      if (lod !== "s") s += ic(b.dep, 50, 30, 13, col, 2);
+      s += num(b.t, fg, 38, lod === "s" ? 0 : 4);
+      if (lod === "l") s += tx("km", 50, 74, 7, fg, { w: 600, ls: "0" });
+      break;
+    }
+    case "record": {
+      s += plain();
+      const H = [3, 4.5, 3.5, 5, 6, 4, 5.5, 6.5, 5, 10, 0, 0];
+      const cur = L ? Math.round(9 * p) : -1;
+      for (let i = 0; i < 12; i++) {
+        const a = -90 + i * 30 + 15, h = i === 10 && L ? 10 * p : H[i];
+        if (!h) { const [x, y] = pt(43.5, a); s += `<circle cx="${x}" cy="${y}" r="1.2" style="fill:var(--nx-border)"/>`; continue; }
+        const [x1, y1] = pt(41.5, a), [x2, y2] = pt(41.5 + h, a);
+        const col = (!L && i === 9) || (L && i === 10) ? "var(--nx-fg)" : "var(--nx-border)";
+        s += `<line class="seg" style="--i:${i};stroke:${col}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke-width="${lod === "s" ? 5.5 : 4.6}" stroke-linecap="round"/>`;
+      }
+      s += num(L ? "31" : b.h, fg, 34, -2) + tx("h", 50, 68, 9, fg, { w: 600, ls: "0" });
+      break;
+    }
+  }
+  return s;
+}
+
+/* ═══ Despacho ═══ */
+const R = { A: renderA, B: renderB, C: renderC };
+function badge(dir, key, o = {}) {
+  const b = B[key], size = o.size || 88;
+  const lod = o.lod || (size < 56 ? "s" : size >= 140 ? "l" : "m");
+  const label = b.name + (o.state === "locked" ? " · próxima" : "");
+  return svgWrap(R[dir](b, Object.assign({ lod, state: "won", p: 1 }, o)), size, label);
+}
+
+/* ═══ Datos de ejemplo (iguales para las tres) ═══ */
+const FAMILIA = [
+  { sub: "Constancia" },
+  ["semana", "×14"], ["mes", "oct 2026"], ["vuelta", "sem. 41"], ["meta", "×3"], ["agua", "sem. 38"], ["record", "oct 2026"],
+  { sub: "Rachas" },
+  ["r4", "sem. 32"], ["r8", "sem. 36"], ["r12", "sem. 40"], ["r26", "sem. 44"],
+  { sub: "Primera distancia" },
+  ["d-natacion-2", "mar 2026"], ["d-natacion-3", "may 2026"], ["d-natacion-4", "sep 2026"],
+  ["d-carrera-10", "feb 2026"], ["d-carrera-21,1", "abr 2026"], ["d-carrera-42,2", "oct 2026"],
+  ["d-ciclismo-100", "jun 2026"], ["d-ciclismo-160", "ago 2026"]
+];
+const ESTADOS = [
+  ["r8", "won", "sem. 44"], ["mes", "won", "oct 2026"], ["semana", "won", "×3"],
+  "div",
+  ["r12", "locked", "9 de 12 semanas", { p: 9 / 12 }],
+  ["agua", "locked", "3 de 4 semanas", { p: 3 / 4 }],
+  ["d-carrera-42,2", "locked", "Tu mejor: 30 km", { p: 30 / 42.2, best: 30 }],
+  ["meta", "locked", "72 % de la meta", { p: .72 }]
+];
+const VIT_WON = [["r8", "sem. 44"], ["semana", "×14"], ["mes", "oct 2026"], ["agua", "sem. 38"], ["d-natacion-3", "may 2026"], ["d-carrera-10", "feb 2026"], ["meta", "×3"], ["vuelta", "sem. 41"], ["record", "oct 2026"]];
+const VIT_NEXT = [["r12", "9 de 12 sem.", { p: .75 }], ["d-natacion-4", "3,4 de 4 km", { p: 3.4 / 4, best: 3.4 }], ["d-carrera-21,1", "Mejor: 16 km", { p: 16 / 21.1, best: 16 }]];
+const FEED = [
+  ["Ana G.", "r8", "ganó <b>8 semanas seguidas</b>", "hace 2 h", 3],
+  ["Luis M.", "d-carrera-21,1", "ganó <b>Primeros 21,1 km corriendo</b>", "ayer", 5],
+  ["El grupo", "meta", "llegó a la <b>meta de la semana</b>", "sem. 44 · 9 de 11", 12]
+];
+const DIRS = [
+  { id: "A", name: "Acuñada", line: "Monedas con canto estriado. La racha sube de metal: cobre, plata, latón y, arriba del todo, noche con latón." },
+  { id: "B", name: "Esmalte", line: "Pines de esmalte cruzados por la diagonal de la N. Cada familia tiene su silueta; la racha suma lados." },
+  { id: "C", name: "Esfera", line: "Una esfera que cuenta: cada marca es una semana, un día o un nado de verdad." }
+];
+
+/* ═══ Pintar ═══ */
+const cell = (dir, key, meta, o = {}) =>
+  `<div class="cell ${o.state === "locked" ? "lock" : ""}">${badge(dir, key, o)}<div><div class="bname">${B[key].short ? DEP_CORTO[B[key].dep] + " " + B[key].short : B[key].name}</div><div class="bmeta">${meta}</div></div></div>`;
+const tabIcon = (n, on) => `<svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="${P[n]}" fill="none" stroke="currentColor" stroke-width="${on ? 2 : 1.75}" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+
+function dirHTML(D) {
+  const d = D.id;
+  const fam = FAMILIA.map(x => x.sub ? `<div class="fam-sub">${x.sub}</div>` : cell(d, x[0], x[1])).join("");
+  const est = ESTADOS.map(x => x === "div" ? `<div class="divider"></div>` : cell(d, x[0], x[2], Object.assign({ state: x[1] }, x[3] || {}))).join("");
+  const feed = FEED.map(([who, key, what, when, n], i) => `
+    <article class="card">${badge(d, key, { size: 36 })}
+      <div><p><b>${who}</b> ${what}</p><p class="sub">${when}</p></div>
+      <button class="clap" type="button" aria-pressed="false" data-n="${n}">Aplaudir <span class="n">${n}</span></button>
+    </article>`).join("");
+  const vitWon = VIT_WON.map(([k, m]) => `<button class="btn-tile" type="button" data-play="${d}|${k}|${m}">${cell(d, k, m)}</button>`).join("");
+  const vitNext = VIT_NEXT.map(([k, m, o]) => cell(d, k, m, Object.assign({ state: "locked" }, o))).join("");
+  const tabs = [["hoy", "Hoy"], ["calendario", "Calendario"], ["grupo", "Grupo"], ["analitica", "Analítica"], ["ajustes", "Ajustes"]]
+    .map(([n, l]) => `<div class="tab ${n === "grupo" ? "on" : ""}">${tabIcon(n, n === "grupo")}${l}</div>`).join("");
+  const chips = [["r26", "26 semanas"], ["d-carrera-21,1", "21,1 km"], ["meta", "Meta del grupo"]]
+    .map(([k, l], i) => `<button class="chip" type="button" aria-pressed="${i === 0}" data-k="${k}">${l}</button>`).join("");
+  return `
+  <section class="dir" id="${d}">
+    <div class="dir-hd"><div class="dir-letter" aria-hidden="true">${d}</div><h2>${D.name}</h2><p>${D.line}</p></div>
+
+    <div class="blk"><h3 class="blk-t"><b>La familia</b> 88 px · ganadas</h3><div class="fam">${fam}</div></div>
+
+    <div class="blk"><h3 class="blk-t"><b>Ganada y próxima</b></h3><div class="states">${est}</div></div>
+
+    <div class="apply">
+      <div class="col">
+        <h3 class="blk-t"><b>En el feed</b> 36 px</h3>
+        <div class="feed">${feed}</div>
+        <h3 class="blk-t" style="margin-top:18px"><b>Al ganarla</b></h3>
+        <div class="anim" data-dir="${d}">
+          <div class="chips">${chips}</div>
+          <div class="row"><span class="mini">${badge(d, "r26", { size: 56 })}</span><button class="btn pri" type="button" data-anim>Ver animación</button></div>
+        </div>
+      </div>
+      <div class="col">
+        <h3 class="blk-t"><b>Mis insignias</b> móvil</h3>
+        <div class="phone"><div class="scr">
+          <div class="apphd"><button class="icb" type="button" aria-label="Atrás">${tabIcon("atras")}</button><h4>Mis insignias</h4></div>
+          <p class="sum"><b class="num">9</b> ganadas · <b class="num">3</b> cerca</p>
+          <div class="h5"><span>Ganadas</span><span>Toca una</span></div>
+          <div class="vgrid">${vitWon}</div>
+          <div class="h5"><span>Próximas</span></div>
+          <div class="vgrid">${vitNext}</div>
+        </div><nav class="tabbar" aria-label="Pestañas">${tabs}</nav></div>
+      </div>
+      <div class="col">
+        <h3 class="blk-t"><b>Detalle</b> 160 px</h3>
+        <div class="phone sheetph">
+          <div class="ghost" aria-hidden="true">${"<i></i>".repeat(9)}</div><div class="scrim"></div>
+          <div class="sheet">
+            <div class="handle"></div>
+            ${badge(d, "r8", { size: 160 })}
+            <h3>8 semanas seguidas</h3>
+            <p class="desc">${B.r8.desc}</p>
+            <div class="kf">
+              <div><small>Ganada</small><strong>sem. 44</strong><em>26 oct – 1 nov</em></div>
+              <div><small>Veces</small><strong>×2</strong><em>1.ª: sem. 18</em></div>
+              <div><small>Racha</small><strong>9 sem.</strong><em>la próxima: 12</em></div>
+            </div>
+            <button class="btn" type="button">Cerrar</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>`;
+}
+
+document.getElementById("dirs").innerHTML = DIRS.map(dirHTML).join("");
+document.getElementById("picks").innerHTML = DIRS.map(D => `<a class="pick" href="#${D.id}">${badge(D.id, "r12", { size: 64 })}<b>${D.id} · ${D.name}</b><span>${D.id === "A" ? "monedas" : D.id === "B" ? "pines" : "esferas"}</span></a>`).join("");
+document.getElementById("verdict-badges").innerHTML = ["r26", "d-carrera-42,2", "meta"].map(k => badge("B", k, { size: 72 })).join("");
+
+/* Tema */
+function setTheme(t) {
+  document.documentElement.dataset.theme = t;
+  document.querySelectorAll("[data-theme-set]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.themeSet === t)));
+  try { localStorage.setItem("nx-insignias-tema", t); } catch (e) {}
+}
+document.querySelectorAll("[data-theme-set]").forEach(b => b.addEventListener("click", () => setTheme(b.dataset.themeSet)));
+setTheme(document.documentElement.dataset.theme || "light");
+
+/* Aplaudir */
+document.addEventListener("click", e => {
+  const c = e.target.closest(".clap"); if (!c) return;
+  const on = c.getAttribute("aria-pressed") !== "true", n = +c.dataset.n + (on ? 1 : 0);
+  c.setAttribute("aria-pressed", String(on)); c.querySelector(".n").textContent = n;
+});
+
+/* Chips de la animación */
+document.addEventListener("click", e => {
+  const ch = e.target.closest(".chip"); if (!ch) return;
+  const box = ch.closest(".anim");
+  box.querySelectorAll(".chip").forEach(x => x.setAttribute("aria-pressed", String(x === ch)));
+  box.querySelector(".mini").innerHTML = badge(box.dataset.dir, ch.dataset.k, { size: 56 });
+});
+
+/* ═══ El momento de ganarla ═══ */
+const stage = document.getElementById("stage"), stSvg = stage.querySelector(".st-svg"), rays = stage.querySelector(".rays");
+const reduce = matchMedia("(prefers-reduced-motion: reduce)");
+const PERIOD = { r26: "sem. 44 · medio año", "d-carrera-21,1": "abr 2026 · tu primera media", meta: "sem. 44 · todo el grupo" };
+let last = null, lastFocus = null, raf = 0;
+function play(dir, key, meta) {
+  last = [dir, key, meta];
+  const b = B[key];
+  stSvg.innerHTML = badge(dir, key, { size: 160 });
+  stage.querySelector(".st-name").textContent = b.name;
+  stage.querySelector(".st-meta").textContent = meta || PERIOD[key] || "";
+  rays.innerHTML = dir === "B" ? Array.from({ length: 10 }, (_, i) => {
+    const a = i * 36 + 18, [x1, y1] = pt(88, a, 100), [x2, y2] = pt(102, a, 100);
+    return `<line class="ray" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#C9A468" stroke-width="2.4" stroke-linecap="round"/>`;
+  }).join("") : "";
+  const nSeg = stSvg.querySelectorAll(".seg").length;
+  const step = nSeg > 20 ? 34 : 70;
+  stage.style.setProperty("--step", step + "ms");
+  const tC = .15 + nSeg * step / 1000 + .1;
+  stage.style.setProperty("--t-pop", tC + "s");
+  stage.style.setProperty("--t-text", (dir === "A" ? 1.05 : dir === "B" ? .75 : tC) + "s");
+  stage.style.setProperty("--t-halo", (dir === "A" ? .85 : dir === "B" ? .45 : tC) + "s");
+  stage.className = "stage d" + dir;
+  stage.hidden = false;
+  void stage.offsetWidth;
+  stage.classList.add("play");
+  // C: la cifra cuenta hasta su número
+  cancelAnimationFrame(raf);
+  const cn = stSvg.querySelector(".cnum[data-n]");
+  if (dir === "C" && cn && !reduce.matches) {
+    const target = +cn.dataset.n, dur = nSeg * step + 150, t0 = performance.now();
+    cn.textContent = "0";
+    const tick = now => { const k = Math.min(1, (now - t0) / dur); cn.textContent = Math.round(target * k); if (k < 1) raf = requestAnimationFrame(tick); };
+    raf = requestAnimationFrame(tick);
+  }
+  document.getElementById("st-close").focus();
+}
+function closeStage() { stage.hidden = true; stage.classList.remove("play"); cancelAnimationFrame(raf); if (lastFocus) lastFocus.focus(); }
+document.addEventListener("click", e => {
+  const a = e.target.closest("[data-anim]");
+  if (a) { lastFocus = a; const box = a.closest(".anim"); const k = box.querySelector('.chip[aria-pressed="true"]').dataset.k; play(box.dataset.dir, k); return; }
+  const t = e.target.closest("[data-play]");
+  if (t) { lastFocus = t; const [d, k, m] = t.dataset.play.split("|"); play(d, k, m); }
+});
+document.getElementById("st-close").addEventListener("click", closeStage);
+document.getElementById("st-again").addEventListener("click", () => last && play(...last));
+stage.addEventListener("click", e => { if (e.target === stage) closeStage(); });
+document.addEventListener("keydown", e => { if (e.key === "Escape" && !stage.hidden) closeStage(); });
+</script>
+</body>
+</html>
