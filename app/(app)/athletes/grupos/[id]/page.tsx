@@ -27,6 +27,7 @@ import { PlanDelGrupo } from "@/components/grupos/plan-del-grupo/plan-del-grupo"
 import { Comunidad } from "@/components/grupos/comunidad/comunidad";
 import { Skeleton } from "@/components/ui/skeleton";
 import { leerComunidad } from "@/lib/grupo-social/comunidad-queries";
+import { leerMetasDelGrupo } from "@/lib/grupo-social/metas-mes-queries";
 import { TraerAlAbrir } from "@/components/intervals/traer-al-momento";
 import {
   antesDeDeshacerCreacionAction,
@@ -234,8 +235,8 @@ export default async function GrupoPage({
 /** La pestaña Comunidad: sus seis lecturas en paralelo (cada una fail-soft) y la pantalla. */
 async function ComunidadDelGrupo({ grupoId }: { grupoId: string }) {
   const supabase = await createClient();
-  const datos = await leerComunidad(supabase, grupoId);
-  return <Comunidad groupId={grupoId} datos={datos} />;
+  const [datos, metas] = await Promise.all([leerComunidad(supabase, grupoId), leerMetasDelGrupo(supabase, grupoId)]);
+  return <Comunidad groupId={grupoId} datos={datos} metas={metas} />;
 }
 
 /** La pestaña Temporada: qué plan se abre, y el mapa con la semana debajo. */

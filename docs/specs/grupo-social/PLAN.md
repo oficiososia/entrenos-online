@@ -95,7 +95,7 @@ cumplida. El periodo de una racha (y del agua) es la semana en que EMPEZÓ.
 | `vuelta` | 2 semanas cumplidas tras ≥ 2 semanas por debajo del 30 % o lesión | plan + lesiones |
 | `agua_constante` | ≥ 3 nados hechos por semana, 4 semanas seguidas | plan |
 | `meta_del_grupo` | el grupo llega a la meta común; la reciben los que cumplieron | plan |
-| `primera_distancia` | primera vez ≥ 2/3/4 km nado, 10/21,1/42,2 km carrera, 100/160 km bici | actividades (no Strava) |
+| `primera_distancia` | primera vez ≥ 1…10 km nado (en una sola sesión), 10/21,1/42,2 km carrera, 100/150/200 km bici (8-nov-2026: 160 → 150 y 200 nuevo; nado de 1 a 10) | actividades (no Strava) |
 | `mes_record` | el mes con más horas de su historia (≥ 3 meses de histórico) | plan + actividades |
 
 Los umbrales (80 %, 85 %, 30 %, distancias) son **parámetros configurables**,

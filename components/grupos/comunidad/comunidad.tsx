@@ -13,15 +13,17 @@
  */
 
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import type { ComunidadLeida } from "@/lib/grupo-social/comunidad-queries";
+import type { ComunidadLeida, Seccion } from "@/lib/grupo-social/comunidad-queries";
+import type { MetasDelGrupo } from "@/lib/grupo-social/metas-mes-queries";
 
 import { Consentimientos } from "./consentimientos";
 import { EstadoDeSeccion } from "./estado-de-seccion";
 import { Feed } from "./feed";
+import { MetasDelMes } from "./metas-del-mes";
 import { MetaDeLaSemana, TablaDeRankings } from "./meta-y-rankings";
 import { Tablon } from "./tablon";
 
-export function Comunidad({ groupId, datos }: { groupId: string; datos: ComunidadLeida }) {
+export function Comunidad({ groupId, datos, metas }: { groupId: string; datos: ComunidadLeida; metas?: Seccion<MetasDelGrupo> }) {
   return (
     <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-2">
       <Card>
@@ -63,6 +65,17 @@ export function Comunidad({ groupId, datos }: { groupId: string; datos: Comunida
           </CardContent>
         </Card>
       </div>
+
+      {metas ? (
+        <Card className="xl:col-span-2">
+          <CardHeader>
+            <CardTitle>Metas del mes</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <MetasDelMes groupId={groupId} metas={metas} />
+          </CardContent>
+        </Card>
+      ) : null}
 
       <Card className="xl:col-span-2">
         <CardHeader>
