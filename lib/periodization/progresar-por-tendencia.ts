@@ -63,6 +63,7 @@
  */
 
 import { tiempoDeLaEstructura } from "@/lib/library/tiempo-de-la-sesion";
+import { metrosDelCambio } from "@/lib/workouts/bloques-en-su-notacion";
 import { parseWorkoutDescription, type DisciplineCode } from "@/lib/workouts/parser";
 import { summarizeWorkload } from "@/lib/workouts/progression";
 import { escanearNumeros, escribirTiempo, leerSesion, normalizarTexto } from "@/lib/workouts/sesion-leida";
@@ -98,6 +99,20 @@ export interface ParametrosDeTendencia {
    * sus horas (volumen-de-la-semana.ts) y cada sesión cuya serie llegue a su base (`alPuntoMedio`).
    */
   fraccionDelBloqueNuevo: number;
+  /**
+   * Tras una DESCARGA, las disciplinas cuya semana vuelve a la ESTRUCTURA de su bloque (las sesiones y los días
+   * de su impacto, cada una a su punto medio): la descarga las recortó o las cambió por otras de recuperar. Las
+   * demás (el nado) siguen desde la descarga, que ya trae las formas del bloque nuevo.
+   */
+  disciplinasDelBloque: readonly DisciplineCode[];
+  /** La resolución (s) en la que se escribe el punto medio de un RODAJE de una pieza: sus rodajes van de 5’ en 5’. */
+  resolucionDelRodajeS: number;
+  /** Y la fina (s): el minuto entero, lo más corto de un rodaje y su redondeo cuando la resolución no cabe. */
+  minutoS: number;
+  /** Lo escrito «llena» su hueco si mide al menos lo que dura menos esto (±10 %): si no, va pegado a otra cosa. */
+  huecoLleno: number;
+  /** Un registro (`36'24"Z1`) desde esto (s) se limpia en la resolución del rodaje; más corto, en el minuto (`3'30"` → `4'`). */
+  limpiarEnLaResolucionDesdeS: number;
 }
 
 /**
@@ -136,6 +151,14 @@ export const TECHO_MEDIDO: Readonly<Record<DisciplineCode, TechoDeLaSesion>> = O
  * `fraccionDelBloqueNuevo` (7-nov-2026, su decisión: «bloque nuevo → punto
  * medio»): 0,5, la mitad del camino entre la base del bloque anterior y su
  * impacto. Sustituye a «se arranca desde la base» cuando la base se conoce.
+ * `disciplinasDelBloque` (ronda 4, 7-nov-2026; lo leído en sus semanas D→C del
+ * banco y lo que pidieron los tres jueces ciegos): tras una descarga, bici y
+ * carrera vuelven a las sesiones de su bloque (el largo, la calidad); sus nados,
+ * en cambio, los sigue desde la descarga (en cinco de sus siete D→C los nados de
+ * su primera carga son los de la descarga, o variantes suyas).
+ * `resolucionDelRodajeS` (ronda 4): el punto medio de un rodaje se escribe en
+ * múltiplos de 5’ (sus rodajes: 30’, 45’, 90’, 135’), nunca con los segundos de
+ * un registro (`57'31"Z1`) ni a minuto suelto (`44'Z1`, el juez ciego del C30).
  */
 export const PARAMETROS_DE_TENDENCIA: Readonly<ParametrosDeTendencia> = Object.freeze({
   rachaParaSubir: 2,
@@ -144,6 +167,47 @@ export const PARAMETROS_DE_TENDENCIA: Readonly<ParametrosDeTendencia> = Object.f
   maxRatioDeEmparejar: 1.4,
   holguraSinPasos: PASO_DE_VOLUMEN.igual,
   fraccionDelBloqueNuevo: 0.5,
+  disciplinasDelBloque: Object.freeze(["ciclismo", "carrera"] as DisciplineCode[]),
+  resolucionDelRodajeS: 300,
+  minutoS: 60,
+  huecoLleno: 0.1,
+  limpiarEnLaResolucionDesdeS: 1800,
+});
+
+/**
+ * Un valor de rodaje escrito como un REGISTRO (con sus segundos) en su grano: desde
+ * `limpiarEnLaResolucionDesdeS`, la resolución del rodaje (5’); por debajo, el minuto. Hacia ARRIBA si sube o
+ * se limpia (`36'24"` → `40'`, nunca a `35'`: limpiar no recorta), hacia abajo si baja. PURA.
+ */
+export function rodajeEnSuGrano(valorS: number, sentido: 1 | -1, p: ParametrosDeTendencia = PARAMETROS_DE_TENDENCIA): number {
+  const g = valorS >= p.limpiarEnLaResolucionDesdeS ? p.resolucionDelRodajeS : p.minutoS;
+  const v = sentido > 0 ? Math.ceil(valorS / g - 1e-9) * g : Math.floor(valorS / g + 1e-9) * g;
+  return Math.max(p.minutoS, v);
+}
+
+/** Un ritmo (s/m) que se cree: entre `min` y `max`. */
+export interface BandaDeRitmo {
+  min: number;
+  max: number;
+}
+
+/**
+ * ⚠️ PARÁMETRO — PROPUESTA del 4-nov-2026, A CALIBRAR POR ÉL. Los ritmos (s/m,
+ * con sus descansos) que se creen al sacarlos de lo que planificó en TP: carrera
+ * de 2:30 a 10:00 el km, bici de 90 a 18 km/h, nado de 1:00 a 3:20 los 100 m.
+ * Cuando el lector no mide una carrera o una bici entera (metros sin ritmo:
+ * `2x(8x200Z6 …)`) y su paso mueve metros, su duración nueva sale del ritmo
+ * que dice SU hueco (lo que no declara en segundos, entre sus metros), llevado
+ * a esta banda si se sale (su duración de TP no cubre lo que escribe): así
+ * sube y baja igual, y nunca sin cota. El ritmo de nado de la semana
+ * (`ritmoDelNado`, volumen-de-la-semana.ts) solo cuenta los nados que caen en
+ * ella. Y (ronda 4) el techo de una sesión que el lector no mide entera, con su
+ * duración (`caeEnSuTecho`): sus metros de más, al ritmo más LENTO de su banda.
+ */
+export const RITMO_CREIBLE_S_POR_M: Readonly<Record<DisciplineCode, BandaDeRitmo>> = Object.freeze({
+  carrera: Object.freeze({ min: 0.15, max: 0.6 }),
+  ciclismo: Object.freeze({ min: 0.04, max: 0.2 }),
+  natacion: Object.freeze({ min: 0.6, max: 2 }),
 });
 
 /**
@@ -467,6 +531,9 @@ export function caeEnSuTecho(
   const k = Math.max(0, Math.floor(Number.isFinite(pasos) ? pasos : 0));
   const tope = (techo: number) => (k === 0 ? 1 + holguraSinPasos : (1 + techo) ** k);
   const a = medidaDelTexto(antes, disciplina);
+  // Un nado, con la MISMA lectura que lo que declara (`metrosDelCambio`, ronda 4c): sus metros más los de su notación.
+  const enSuNotacion = disciplina === "natacion" && a != null ? metrosDelCambio(antes, despues) : null;
+  if (enSuNotacion != null) return a! + enSuNotacion <= a! * tope(techoDe(disciplina, a, techos)) + 1e-6;
   const b = a != null ? medidaDelTexto(despues, disciplina) : null;
   if (a != null && b != null) return b <= a * tope(techoDe(disciplina, a, techos)) + 1e-6;
   // No la mide entera: por sus partes.
@@ -475,7 +542,15 @@ export function caeEnSuTecho(
   const pb = medidaPorPartes(despues, disciplina);
   if (pb == null) return false;
   const tamano = disciplina === "natacion" ? (a ?? (pa.m > 0 ? pa.m : null)) : duracionS != null && duracionS > 0 ? duracionS : null;
-  return razonPorPartes(pa, pb) <= tope(techoDe(disciplina, tamano, techos)) + 1e-6;
+  const limite = tope(techoDe(disciplina, tamano, techos)) + 1e-6;
+  if (razonPorPartes(pa, pb) <= limite) return true;
+  // Con lo que dura la sesión entera (bici y carrera; ronda 4, el C3 del AJUSTE: `2x(8x200Z6 …)` en un hueco de 62’ no
+  // podía pasar a `2x(9x200Z6 …)` porque lo escrito crecía +12,5 % aunque la sesión crezca un 4 %): lo que crece su
+  // trabajo, sus metros al ritmo más LENTO que se cree (`RITMO_CREIBLE_S_POR_M`: la cota de arriba), sobre lo que dura.
+  if (disciplina === "natacion" || tamano == null) return false;
+  // (El descanso de más no cuenta: no carga, la decisión de la ronda 3; contarlo dejaba sin subir `3x(5x200Z6 r=30"Z1)`, el C2.)
+  const crece = pb.s - pa.s + (pb.m - pa.m) * RITMO_CREIBLE_S_POR_M[disciplina].max;
+  return pb.s >= pa.s && pb.m >= pa.m ? 1 + crece / tamano <= limite : false;
 }
 
 /**
@@ -573,8 +648,11 @@ export function progresarPorTendencia(args: {
    * base del bloque anterior (`bloqueAnteriorDe`, duplicate-week.ts): sus textos en esa base y en su
    * impacto (el último de `serie`, sobre el que se escribe), y `desde`, el de la N si no es el impacto (la
    * descarga, que la recortó): el punto medio sale de la base y el impacto, nunca de ella.
+   * `siempre`: devuelve el punto medio aunque sea el texto de `desde` (con `cambia` false), para quien
+   * construye la semana desde el bloque. `rodaje`: es un RODAJE de una pieza de tiempo, y su punto medio
+   * se escribe limpio, en su resolución (`resolucionDelRodajeS`: `44'` → `45'`, nunca `58'46"`).
    */
-  bloqueNuevo?: { base: string; impacto: string; desde?: string } | null;
+  bloqueNuevo?: { base: string; impacto: string; desde?: string; siempre?: boolean; rodaje?: boolean } | null;
   parametros?: Partial<ParametrosDeTendencia>;
 }): TextoPorTendencia | null {
   const p: ParametrosDeTendencia = { ...PARAMETROS_DE_TENDENCIA, ...(args.parametros ?? {}) };
@@ -598,21 +676,13 @@ export function progresarPorTendencia(args: {
 
   const granos = moldes[0]!.numeros.map((n, i) => granoDe(n.escritura, moldes.map((m) => m.numeros[i]!.valor)));
   let actual = texto;
-  let factor = 1;
   for (let k = 0; k < pasos; k++) {
     const r = darUnPaso(actual, args.disciplina, siguiente, granos, p.techo, duracionS);
     if (!r) break;
     actual = r.texto;
-    factor *= r.despues / r.antes;
   }
   if (actual === texto) return null;
-  return {
-    texto: actual,
-    cambia: true,
-    motivo: "racha",
-    duracionS: duracionS != null ? Math.round(duracionS * factor) : null,
-    distanciaM: escalarDistancia(distanciaM, factor),
-  };
+  return { texto: actual, cambia: true, motivo: "racha", ...duracionTrasElCambio({ antes: texto, despues: actual, disciplina: args.disciplina, duracionS, distanciaM }) };
 }
 
 /**
@@ -633,7 +703,7 @@ function alPuntoMedio(
     disciplina: DisciplineCode;
     duracionS?: number | null;
     distanciaM?: number | null;
-    bloqueNuevo: { base: string; impacto: string; desde?: string };
+    bloqueNuevo: { base: string; impacto: string; desde?: string; siempre?: boolean; rodaje?: boolean };
   },
   p: ParametrosDeTendencia,
 ): TextoPorTendencia | null {
@@ -646,11 +716,24 @@ function alPuntoMedio(
   if (!mismo(base) || !mismo(impacto) || molde.numeros.length === 0) return null;
   const f = Math.min(1, Math.max(0, p.fraccionDelBloqueNuevo));
   const todos = [...args.serie.map(moldeDe), base, impacto];
+  // Un rodaje de una pieza de tiempo, al menos en su resolución (sus registros traen segundos: `57'31"Z1`).
+  const rodaje = args.bloqueNuevo.rodaje === true && molde.numeros.length === 1 && molde.numeros[0]!.escritura === "tiempo";
   const valores = molde.numeros.map((n, i) => {
     const b = base.numeros[i]!.valor;
     const im = impacto.numeros[i]!.valor;
+    const suyo = granoDe(n.escritura, todos.map((m) => m.numeros[i]!.valor)).grueso;
+    if (rodaje && suyo < p.resolucionDelRodajeS) {
+      const x = b + f * (im - b);
+      // En su resolución; el empate, hacia la base. Si no cabe entre las dos, en el minuto (sin segundos).
+      const r = p.resolucionDelRodajeS;
+      const abajo = Math.floor(x / r + 1e-9) * r;
+      const arriba = Math.ceil(x / r - 1e-9) * r;
+      const g = Math.abs(x - abajo - (arriba - x)) < 1e-9 ? (b < im ? abajo : arriba) : x - abajo < arriba - x ? abajo : arriba;
+      const enGrano = g >= Math.min(b, im) - 1e-9 && g <= Math.max(b, im) + 1e-9 ? g : Math.round(x / p.minutoS) * p.minutoS;
+      return Math.max(p.minutoS, enGrano);
+    }
     if (im === b) return im;
-    const g = granoDe(n.escritura, todos.map((m) => m.numeros[i]!.valor)).grueso;
+    const g = suyo;
     const x = b + f * (im - b);
     const abajo = Math.floor(x / g + 1e-9) * g;
     const arriba = Math.ceil(x / g - 1e-9) * g;
@@ -662,17 +745,91 @@ function alPuntoMedio(
   const nuevo = conValores(texto, molde, valores);
   // Nada que cambiar sobre la N: deciden las reglas, como antes (desde la descarga, su sesión del impacto ya es un cambio).
   const desde = args.bloqueNuevo.desde ?? texto;
-  if (nuevo == null || nuevo === desde) return null;
-  const antes = medidaDelTexto(texto, args.disciplina);
-  const despues = medidaDelTexto(nuevo, args.disciplina);
-  if (antes == null || despues == null) return null;
-  const factor = despues / antes;
+  if (nuevo == null || (nuevo === desde && args.bloqueNuevo.siempre !== true)) return null;
   const duracionS = args.duracionS ?? null;
+  if (!seLee(texto, args.disciplina) || !seLee(nuevo, args.disciplina)) return null;
   return {
     texto: nuevo,
-    cambia: true,
+    cambia: nuevo !== desde,
     motivo: "punto_medio",
-    duracionS: duracionS != null ? Math.round(duracionS * factor) : null,
-    distanciaM: escalarDistancia(args.distanciaM ?? null, factor),
+    ...duracionTrasElCambio({ antes: texto, despues: nuevo, disciplina: args.disciplina, duracionS, distanciaM: args.distanciaM ?? null }),
   };
+}
+
+/**
+ * LA DURACIÓN Y LA DISTANCIA tras cambiar `antes` por `despues` (la sesión entera o una parte suya, y entonces
+ * `entera` es la sesión entera de antes; el resto no se mueve): la ÚNICA cuenta, la de la racha, el punto medio,
+ * la palanca, el volumen y los retoques, y con la MISMA lectura que el techo (`medidaDelTexto`: segundos en bici
+ * y carrera, METROS en natación).
+ *   · Natación: los metros de más sobre su distancia, y la duración a su ritmo. Una repetición de más de una
+ *     pieza, en SU notación (`metrosDelCambio`, lib/workouts/bloques-en-su-notacion.ts); lo demás, el lector.
+ *   · Bici y carrera: los segundos que añade lo escrito, sumados a lo que dura (el C18: `10x1'Z6/2'` →
+ *     `12x1'Z6/2'` en un hueco de 120’ son +6’). Salvo si lo escrito no llena su hueco y dice «cada»
+ *     (`18' tras cada bloque`, el C11: el lector no sabe cuántos bloques): entonces el hueco crece en su
+ *     proporción, como antes de la ronda 4.
+ *   · Lo que no mide entero (metros sin ritmo: `2x(8x200Z6 r=30"Z1)R=5'Z1`): por sus partes, lo que declara
+ *     en segundos tal cual y los metros al ritmo de su hueco llevado a su banda creíble (`ritmoCreible`).
+ * PURA.
+ */
+export function duracionTrasElCambio(args: {
+  antes: string;
+  despues: string;
+  disciplina: DisciplineCode;
+  duracionS: number | null;
+  distanciaM: number | null;
+  entera?: string;
+  ritmoCreible?: Readonly<Record<DisciplineCode, BandaDeRitmo>>;
+  parametros?: Partial<ParametrosDeTendencia>;
+}): { duracionS: number | null; distanciaM: number | null } {
+  const { antes, despues, disciplina, duracionS, distanciaM } = args;
+  const p: ParametrosDeTendencia = { ...PARAMETROS_DE_TENDENCIA, ...(args.parametros ?? {}) };
+  const igual = { duracionS, distanciaM };
+  if (antes === despues) return igual;
+  const a = medidaDelTexto(antes, disciplina);
+  const b = medidaDelTexto(despues, disciplina);
+  // Natación: una repetición de más de una pieza, en SU notación (`metrosDelCambio`, ronda 4c: el lector no mide bien sus
+  // vueltas de una línea aunque crea medirlas enteras: C3, C4, C5, C6, C13, C15, C17, C18); lo demás, el lector.
+  const enSuNotacion = disciplina === "natacion" ? metrosDelCambio(antes, despues) : null;
+  if (enSuNotacion != null) {
+    const base = distanciaM != null && distanciaM > 0 ? distanciaM : (medidaDelTexto(args.entera ?? antes, disciplina) ?? a);
+    const dur = duracionS != null && base != null && base > 0 ? Math.round((duracionS * (base + enSuNotacion)) / base) : duracionS;
+    return { duracionS: dur, distanciaM: distanciaM != null ? distanciaM + enSuNotacion : null };
+  }
+  if (a != null && b != null) {
+    const delta = b - a;
+    if (disciplina === "natacion") {
+      const base = distanciaM != null && distanciaM > 0 ? distanciaM : medidaDelTexto(args.entera ?? antes, disciplina);
+      const dur = duracionS != null && base != null && base > 0 ? Math.round((duracionS * (base + delta)) / base) : duracionS;
+      return { duracionS: dur, distanciaM: distanciaM != null ? distanciaM + delta : null };
+    }
+    if (duracionS == null || !(duracionS > 0)) return igual;
+    const toda = medidaDelTexto(args.entera ?? antes, disciplina) ?? a;
+    const llena = toda >= duracionS * (1 - p.huecoLleno);
+    const nueva = !llena && /\bcada\b/i.test(args.entera ?? antes) && toda > 0 ? Math.round((duracionS * (toda + delta)) / toda) : Math.round(duracionS + delta);
+    if (!(nueva > 0)) return igual;
+    return { duracionS: nueva, distanciaM: escalarDistancia(distanciaM, nueva / duracionS) };
+  }
+  // No lo mide entero: por sus partes (bici y carrera; un nado que no se mide en metros, igual).
+  if (disciplina === "natacion" || duracionS == null || !(duracionS > 0)) return igual;
+  const pa = medidaPorPartes(antes, disciplina);
+  const pb = medidaPorPartes(despues, disciplina);
+  const toda = args.entera ? medidaPorPartes(args.entera, disciplina) : pa;
+  if (!pa || !pb || !toda) return igual;
+  const ds = pb.s + pb.descanso - (pa.s + pa.descanso);
+  const dm = pb.m - pa.m;
+  let nueva = duracionS + ds;
+  if (dm !== 0) {
+    const declarados = toda.s + toda.descanso;
+    const banda = (args.ritmoCreible ?? RITMO_CREIBLE_S_POR_M)[disciplina];
+    const suyo = toda.m > 0 ? (duracionS - declarados) / toda.m : banda.min;
+    nueva = duracionS + ds + dm * Math.min(banda.max, Math.max(banda.min, suyo));
+  }
+  nueva = Math.round(nueva);
+  if (!Number.isFinite(nueva) || !(nueva > 0) || nueva === duracionS) return igual;
+  return { duracionS: nueva, distanciaM: escalarDistancia(distanciaM, nueva / duracionS) };
+}
+
+/** ¿El lector lee la sesión, entera o por sus partes? (Lo que no lee no tiene duración que dar.) PURA. */
+function seLee(texto: string, disciplina: DisciplineCode): boolean {
+  return medidaDelTexto(texto, disciplina) != null || medidaPorPartes(texto, disciplina) != null;
 }

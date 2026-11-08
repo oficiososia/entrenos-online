@@ -54,6 +54,15 @@
  *      objetivo más que su `tolerancia`.
  * UNA PALANCA POR SESIÓN Y SEMANA (4-nov-2026): una copia que ya cambió (su
  * serie, la regla, otra forma) no la vuelve a subir el volumen.
+ * RONDA 4 (7-nov-2026, los jueces ciegos del AJUSTE): CADA DISCIPLINA TIENE SU
+ * OBJETIVO (`objetivoPorDisciplina`: lo suyo del origen × la razón de su mapa; en
+ * un bloque nuevo, su punto medio) y se mide contra él (ronda 4b: aunque la semana
+ * entera se pase, la disciplina que no llega sube; y solo baja, donde se puede
+ * bajar, la que se pasa de su tolerancia); UN GRANO por sesión (`granosPorSesion`),
+ * contando lo que de verdad escribe (un registro se limpia en su grano); el nado,
+ * una repetición en cada nado mientras le falte, sin pasarse de su tolerancia; la
+ * sesión de más, solo donde falta al menos `umbralDeSesion` de ella; y en un bloque
+ * nuevo, nada (rodaje ni nado) por encima de su sesión del impacto.
  * Si la progresión se pasa del objetivo en una semana que SUBE (factor ≥ 1),
  * no se recorta nada (2-nov-2026). Y la primera semana de un bloque nuevo
  * (`sinSubir`: cero pasos desde su base, doctrina #10) no se sube. Si viene de
@@ -81,6 +90,7 @@ import {
   caeEnSuTecho,
   medidaDelTexto,
   PARAMETROS_DE_TENDENCIA,
+  RITMO_CREIBLE_S_POR_M,
   techoDe,
   TECHO_MEDIDO,
   type TechoDeLaSesion,
@@ -91,9 +101,9 @@ import {
   esSerieSinZona,
   esSesionDeTest,
   RODAJE_LARGO_DESDE_S,
-  RITMO_CREIBLE_S_POR_M,
   SUBIDA_DEL_RODAJE_LARGO,
   unaRepeticionMasDelNado,
+  type BusquedaDeLaSerie,
 } from "@/lib/periodization/progresar-texto";
 import type { DisciplineCode } from "@/lib/workouts/parser";
 
@@ -121,6 +131,10 @@ export interface ParametrosDelVolumen {
   granoS: Readonly<Record<DisciplineCode, number>>;
   /** Lo que puede subir el LARGO de la semana sobre su sesión de origen (la banda de su subida), dentro de su techo. */
   subidaDelLargo: number;
+  /** Cuántos granos puede subir el volumen una misma sesión en una semana (bici +15’, carrera +5’ cada uno). */
+  granosPorSesion: number;
+  /** Tras cuántos nados subidos va antes un grano de otra disciplina a la que también le falte. */
+  nadosAntesDeOtraDisciplina: number;
 }
 
 /**
@@ -137,6 +151,12 @@ export interface ParametrosDelVolumen {
  *   · el grano, el medido de su rodaje (`SUBIDA_DEL_RODAJE_LARGO.granoS`).
  *   · el largo sube como mucho lo alto de la banda de su subida
  *     (`SUBIDA_DEL_RODAJE_LARGO.max`, +17 %, su P75), y nunca más que su techo.
+ *   · granosPorSesion 1 (ronda 4, 7-nov-2026; doctrina #8 «en su grano», y los
+ *     tres jueces ciegos: `180'`→`210'`, `120'`→`150'`, `50'`→`60'` eran dos
+ *     granos de golpe): subiendo, cada sesión sube UN grano como mucho; lo que
+ *     falte, en otras sesiones de esa disciplina o en una sesión más.
+ *   · nadosAntesDeOtraDisciplina 2 (ronda 4c, los jueces: cinco nados subidos y la
+ *     bici corta): tras dos nados, un grano de bici o carrera que falte va antes.
  */
 export const PARAMETROS_DEL_VOLUMEN: Readonly<ParametrosDelVolumen> = Object.freeze({
   tolerancia: 0.03,
@@ -146,6 +166,8 @@ export const PARAMETROS_DEL_VOLUMEN: Readonly<ParametrosDelVolumen> = Object.fre
   bajadaMaxima: 0.3,
   granoS: SUBIDA_DEL_RODAJE_LARGO.granoS,
   subidaDelLargo: SUBIDA_DEL_RODAJE_LARGO.max,
+  granosPorSesion: 1,
+  nadosAntesDeOtraDisciplina: 2,
 });
 
 /** SU reparto en sesiones: cuántas de cada disciplina pone en una semana cargada. */
@@ -206,6 +228,48 @@ export interface VolumenDeLaSemana {
   factor: number;
   /** En un bloque nuevo con su bloque anterior conocido: lo que duraron su base y su impacto (s), de donde sale el objetivo. */
   puntoMedio?: { baseS: number; impactoS: number };
+  /** El objetivo de cada disciplina (s): lo puesto en el origen por la razón de su mapa o, en un bloque nuevo, su punto medio. */
+  objetivoPorDisciplina?: Partial<Record<DisciplinaDelVolumen, number>>;
+}
+
+/** Lo que duraron la base y el impacto del bloque anterior (s, resistencia), en total y por disciplina. */
+export interface HorasDelBloqueAnterior {
+  baseS: number;
+  impactoS: number;
+  porDisciplina?: Partial<Record<DisciplinaDelVolumen, { baseS: number; impactoS: number }>>;
+}
+
+/**
+ * EL OBJETIVO DE CADA DISCIPLINA (ronda 4, 7-nov-2026; el juez ciego: el volumen ponía bici cuando faltaban
+ * nado y carrera): lo puesto en el origen en esa disciplina × la razón de SU mapa (destino / origen; sin
+ * mapa de esa disciplina, la de la semana entera); en un bloque nuevo tras una descarga, el punto medio de
+ * esa disciplina entre la base y el impacto. El objetivo de la semana es su suma. La MISMA cuenta que el
+ * objetivo del prompt (`objetivoDeLaSemana`, lib/ai/progresion-semana-prompt.ts). Hasta la ronda 3 cada
+ * disciplina llevaba su parte del MAPA, no la de su semana: con un mapa estimado (todas a la misma razón)
+ * cada una tocaba a un tercio. PURA.
+ */
+export function objetivoPorDisciplina(args: {
+  origenS: Partial<Record<DisciplinaDelVolumen, number>>;
+  horasOrigen: HorasPorDisciplina;
+  horasDestino: HorasPorDisciplina;
+  bloqueNuevo?: HorasDelBloqueAnterior | null;
+}): Record<DisciplinaDelVolumen, number> {
+  const out = {} as Record<DisciplinaDelVolumen, number>;
+  const b = args.bloqueNuevo?.porDisciplina;
+  if (b) {
+    for (const d of DISCIPLINAS_DEL_VOLUMEN) out[d] = b[d] ? objetivoDelBloqueNuevo(b[d]!) : 0;
+    return out;
+  }
+  const tO = total(args.horasOrigen);
+  const tD = total(args.horasDestino);
+  const razonTotal = tO > 0 ? tD / tO : 1;
+  for (const d of DISCIPLINAS_DEL_VOLUMEN) {
+    const o = args.horasOrigen[d] ?? 0;
+    const de = args.horasDestino[d] ?? 0;
+    // Sin esa disciplina en el mapa de origen, la razón de la semana; con ella, la suya (también si el destino la quita: 0).
+    out[d] = (args.origenS[d] ?? 0) * (o > 0 ? de / o : razonTotal);
+  }
+  return out;
 }
 
 function esDelVolumen(d: string): d is DisciplinaDelVolumen {
@@ -248,7 +312,7 @@ function esSuave(x: SesionDelVolumen): boolean {
 /**
  * ¿Un rodaje de bici o carrera de UNA pieza de tiempo (`40'Z1`, la que sabe
  * alargar `cambiarRodaje`) que es una sesión por sí sola: lo que escribe llena
- * su hueco (±`HUECO_LLENO`; «25’ continuos tras la fuerza» en un hueco de 50’
+ * su hueco (±`huecoLleno`, `PARAMETROS_DE_TENDENCIA`; «25’ continuos tras la fuerza» en un hueco de 50’
  * va pegado a otra cosa)? La hermana de la sesión nueva. PURA.
  */
 function rodajeDeUnaPieza(x: SesionDelVolumen): boolean {
@@ -256,11 +320,9 @@ function rodajeDeUnaPieza(x: SesionDelVolumen): boolean {
   if (!c || !esRodajeDe(x) || esSerieSinZona(c, x.disciplina as DisciplineCode)) return false;
   if (cambiarRodaje({ texto: c, disciplina: x.disciplina as DisciplineCode, deltaS: 60, duracionS: x.duracionS }) == null) return false;
   const escrito = medidaDelTexto(c, x.disciplina as DisciplineCode);
-  return escrito != null && x.duracionS != null && Math.abs(escrito - x.duracionS) <= HUECO_LLENO * x.duracionS;
+  return escrito != null && x.duracionS != null && Math.abs(escrito - x.duracionS) <= PARAMETROS_DE_TENDENCIA.huecoLleno * x.duracionS;
 }
 
-/** ⚠️ PARÁMETRO — cuánto puede diferir lo escrito de su hueco para ser una sesión por sí sola: ±10 %. */
-const HUECO_LLENO = 0.1;
 
 /** ¿Un test? (lo que nunca se duplica ni se quita por volumen): `esSesionDeTest`, la única definición. */
 function esTest(x: SesionDelVolumen): boolean {
@@ -300,12 +362,19 @@ export function volumenDeLaSemana(args: {
    * La primera semana de un bloque nuevo cuyo bloque anterior se conoce: lo que duraron su BASE y su
    * IMPACTO (s, resistencia). Su objetivo es el PUNTO MEDIO (7-nov-2026), no la razón del mapa.
    */
-  bloqueNuevo?: { baseS: number; impactoS: number } | null;
+  bloqueNuevo?: HorasDelBloqueAnterior | null;
   /**
    * Con `bloqueNuevo`: por copia, su sesión del IMPACTO del bloque anterior. Contra ella (no contra la N
    * recortada por la descarga) se mide el techo de lo que el volumen sube.
    */
   referencias?: ReadonlyMap<string, SesionDelVolumen>;
+  /**
+   * Con `bloqueNuevo`: las copias que son de su PICO (las que solo estuvieron en el impacto, sin cadena en el bloque): si
+   * su disciplina ya pasa lo suyo, se quedan fuera (ronda 4c), antes que recortar las de la estructura.
+   */
+  prescindibles?: ReadonlySet<string>;
+  /** La semana destino es de IMPACTO: si la natación sigue corta tras sus series principales, otra serie con zona (ronda 4d). */
+  impacto?: boolean;
   parametros?: Partial<ParametrosDelVolumen>;
 }): { resumen: VolumenDeLaSemana; propuestas: PropuestaDeVolumen[] } | null {
   const p: ParametrosDelVolumen = { ...PARAMETROS_DEL_VOLUMEN, ...(args.parametros ?? {}) };
@@ -314,7 +383,27 @@ export function volumenDeLaSemana(args: {
   const origenS = suma(args.origen);
   if (!(tOrigen > 0) || !(tDestino > 0) || !(origenS > 0)) return null;
   const bloque = args.bloqueNuevo && args.bloqueNuevo.baseS > 0 && args.bloqueNuevo.impactoS > 0 ? args.bloqueNuevo : null;
-  const objetivoS = bloque ? objetivoDelBloqueNuevo(bloque) : Math.round(origenS * (tDestino / tOrigen));
+  // Lo que le toca a cada disciplina (`objetivoPorDisciplina`): lo suyo del origen por la razón de su mapa, o su punto medio.
+  const porDisciplina = (xs: readonly SesionDelVolumen[]) => {
+    const m = new Map<DisciplinaDelVolumen, number>();
+    for (const x of xs) if (esDelVolumen(x.disciplina)) m.set(x.disciplina, (m.get(x.disciplina) ?? 0) + (x.duracionS ?? 0));
+    return m;
+  };
+  const objetivoDe = objetivoPorDisciplina({
+    origenS: Object.fromEntries(porDisciplina(args.origen)),
+    horasOrigen: args.horasOrigen,
+    horasDestino: args.horasDestino,
+    bloqueNuevo: bloque?.porDisciplina ? bloque : null,
+  });
+  const objetivoS =
+    bloque && !bloque.porDisciplina
+      ? objetivoDelBloqueNuevo(bloque)
+      : Math.round(DISCIPLINAS_DEL_VOLUMEN.reduce((n, d) => n + objetivoDe[d], 0));
+  // Sin el reparto del bloque por disciplina, cada una en proporción a lo suyo del origen.
+  if (bloque && !bloque.porDisciplina) {
+    const o = porDisciplina(args.origen);
+    for (const d of DISCIPLINAS_DEL_VOLUMEN) objetivoDe[d] = ((o.get(d) ?? 0) * objetivoS) / origenS;
+  }
   const factor = bloque ? objetivoS / origenS : tDestino / tOrigen;
   // Lo puesto: las copias y lo que se queda (`fijas`); solo las copias se proponen cambiar.
   const enLaSemana = [...args.copias, ...(args.fijas ?? [])];
@@ -327,28 +416,32 @@ export function volumenDeLaSemana(args: {
     propuestaS,
     factor,
     ...(bloque ? { puntoMedio: { baseS: bloque.baseS, impactoS: bloque.impactoS } } : {}),
+    objetivoPorDisciplina: Object.fromEntries(DISCIPLINAS_DEL_VOLUMEN.map((d) => [d, Math.round(objetivoDe[d])])),
   });
   let actual = progresadaS;
-  const margen = p.tolerancia * objetivoS;
-  const sube = objetivoS > actual;
-  // Bajando, dentro de la tolerancia no se toca nada; subiendo, los rodajes cortos aún pueden acercarla (paso 2).
-  if (!sube && Math.abs(objetivoS - actual) <= margen) return { resumen: resumen(actual), propuestas };
-  // Y solo se baja en una semana que BAJA (la descarga, factor < 1): en una carga que se pasa por su
-  // progresión no se recorta (2-nov-2026: el largo de 180’ bajaba a 165’ en una CARGA tras otra). Ni en un
-  // bloque nuevo, salvo hacia su punto medio (7-nov-2026).
-  if (!sube && !bloque && (args.descarga !== undefined ? !args.descarga : factor >= 1)) return { resumen: resumen(actual), propuestas };
-  // La primera semana de un bloque nuevo no se sube (doctrina #10); con su punto medio, solo baja hacia él.
-  // Tras una descarga (`bloqueNuevo`), sí: sube hasta su punto medio con sus palancas (su respuesta del 7-nov-2026).
-  if (sube && args.sinSubir === true && !bloque) return { resumen: resumen(actual), propuestas };
+  // CADA DISCIPLINA CONTRA SU OBJETIVO (ronda 4b; el validador del C32: el nado a −25 % de lo suyo no subía porque la
+  // bici pasaba la semana entera): sube la que no llega y, donde se puede bajar, baja la que se pasa.
+  //   · Se sube salvo en una DESCARGA (la que dice `descarga`; sin decirlo, un factor < 1) y salvo en la primera semana
+  //     de un bloque nuevo sin su bloque anterior (`sinSubir`, doctrina #10). Tras una descarga (`bloqueNuevo`), sí.
+  //   · Solo se baja en la descarga y hacia el punto medio de un bloque nuevo: en una carga que se pasa por su
+  //     progresión no se recorta (2-nov-2026: el largo de 180’ bajaba a 165’ en una CARGA tras otra).
+  const esDescarga = args.descarga !== undefined ? args.descarga : factor < 1;
+  const puedeSubir = !esDescarga && !(args.sinSubir === true && !bloque);
+  const puedeBajar = esDescarga || bloque != null;
 
-  // Lo que le toca a cada disciplina según el reparto del mapa de esa semana.
-  const porDisciplina = (xs: readonly SesionDelVolumen[]) => {
-    const m = new Map<DisciplinaDelVolumen, number>();
-    for (const x of xs) if (esDelVolumen(x.disciplina)) m.set(x.disciplina, (m.get(x.disciplina) ?? 0) + (x.duracionS ?? 0));
-    return m;
-  };
+  // Lo que falta en cada disciplina, al día con cada propuesta (`mover`), y su tolerancia.
   const puesto = porDisciplina(enLaSemana);
-  const falta = (d: DisciplinaDelVolumen) => objetivoS * ((args.horasDestino[d] ?? 0) / tDestino) - (puesto.get(d) ?? 0);
+  const falta = (d: DisciplinaDelVolumen) => (objetivoDe[d] ?? 0) - (puesto.get(d) ?? 0);
+  const margenDe = (d: DisciplinaDelVolumen) => p.tolerancia * (objetivoDe[d] ?? 0);
+  const mover = (d: string, deltaS: number) => {
+    if (esDelVolumen(d)) puesto.set(d, (puesto.get(d) ?? 0) + deltaS);
+    actual += deltaS;
+  };
+  /** +1 si la disciplina sube, −1 si baja (fuera de su tolerancia), 0 si se queda. */
+  const sentidoDe = (d: DisciplinaDelVolumen): 1 | -1 | 0 =>
+    puedeSubir && falta(d) > 0 ? 1 : puedeBajar && falta(d) < -margenDe(d) ? -1 : 0;
+  const sentidoInicial = new Map(DISCIPLINAS_DEL_VOLUMEN.map((d) => [d, sentidoDe(d)] as const));
+  if (DISCIPLINAS_DEL_VOLUMEN.every((d) => sentidoInicial.get(d) === 0)) return { resumen: resumen(actual), propuestas };
   const dias = new Set(args.diasLibres ?? [1, 2, 3, 4, 5, 6, 7]);
 
   const cuantas = (d: string) => enLaSemana.filter((x) => x.disciplina === d).length;
@@ -360,139 +453,212 @@ export function volumenDeLaSemana(args: {
     const c = x ? cuerpo(x) : null;
     return c && esDelVolumen(x!.disciplina) ? medidaDelTexto(c, x!.disciplina) : null;
   };
+  // En un bloque nuevo, nada por encima de su sesión del IMPACTO (doctrina #10: ni sigue al nivel de su impacto).
+  const porEncimaDelImpacto = (id: string, ahoraMasPaso: number) => {
+    const delImpacto = bloque ? args.referencias?.get(id) : undefined;
+    const m = delImpacto ? (medida(delImpacto) ?? delImpacto.duracionS) : null;
+    return m != null && ahoraMasPaso > m + 1e-6;
+  };
   // Una palanca por sesión y semana: lo que ya cambió (su serie, la regla, otra forma) no se vuelve a subir.
   const yaCambio = (x: SesionDelVolumen) => {
-    const o = enElOrigen.get(x.id);
+    // (Una sesión que entra del bloque anterior, contra la suya del impacto: si su punto medio la movió, ya cambió.)
+    const o = enElOrigen.get(x.id) ?? (bloque ? args.referencias?.get(x.id) : undefined);
     return o != null && (cuerpo(o) !== cuerpo(x) || o.duracionS !== x.duracionS);
   };
 
-  // ── 1 · BAJANDO (la descarga): UNA SESIÓN MENOS, la suave de la que más se pasa del mapa ──
+  // ── 1 · BAJANDO (la descarga): UNA SESIÓN MENOS, la suave de la que más se pasa de lo suyo ──
   // (En un bloque nuevo no: es una semana de carga, y quitarle una sesión entera no es lo suyo, 3-nov-2026.)
-  if (!sube && !bloque) {
+  if (esDescarga && !bloque) {
     let quitadas = 0;
-    for (const d of [...DISCIPLINAS_DEL_VOLUMEN].filter((x) => falta(x) < 0).sort((a, b) => falta(a) - falta(b))) {
+    for (const d of [...DISCIPLINAS_DEL_VOLUMEN].filter((x) => sentidoDe(x) < 0).sort((a, b) => falta(a) - falta(b))) {
       if (quitadas >= p.sesionesMaximas) break;
-      const gap = Math.abs(objetivoS - actual);
-      if (gap <= margen) break;
+      const gap = Math.abs(falta(d));
       const suaves = args.copias
         .filter((x) => x.disciplina === d && dias.has(x.dia) && esSuave(x) && !esTest(x) && x.duracionS != null)
         .sort((a, b) => Math.abs(a.duracionS! - gap) - Math.abs(b.duracionS! - gap) || a.dia - b.dia || a.id.localeCompare(b.id));
       const quitada = suaves[0];
-      if (!quitada || quitada.duracionS! > gap * (1 + p.tolerancia) + margen) continue;
+      if (!quitada || quitada.duracionS! > gap * (1 + p.tolerancia) + margenDe(d)) continue;
       propuestas.push({ tipo: "quitar", id: quitada.id, duracionS: quitada.duracionS! });
-      actual -= quitada.duracionS!;
+      mover(quitada.disciplina, -quitada.duracionS!);
       quitadas += 1;
     }
   }
 
-  // ── 2a · SUBIENDO, EL NADO: si le faltan horas de nado, una repetición más de la serie principal de su nado más largo ──
-  if (sube && falta("natacion") > 0) {
-    // Del más largo al más corto, el primero cuya repetición de más cabe.
-    const nados = args.copias
-      .filter((x) => x.disciplina === "natacion" && dias.has(x.dia) && x.duracionS != null && cuerpo(x) != null && !yaCambio(x))
-      .sort((a, b) => b.duracionS! - a.duracionS! || a.dia - b.dia);
-    for (const nado of nados) {
-      const deOrigen = deReferencia(nado.id) ?? nado;
-      const subido = unaRepeticionMasDelNado({ texto: cuerpo(nado)!, duracionS: nado.duracionS, distanciaM: nado.distanciaM });
-      const deltaS = subido?.duracionS != null ? subido.duracionS - nado.duracionS! : 0;
-      // Dentro de su techo (nado +17 %) sobre su sesión de origen, y sin pasarse del objetivo.
-      if (!subido || !(deltaS > 0) || deltaS > objetivoS - actual || !caeEnSuTecho(cuerpo(deOrigen)!, subido.texto, "natacion", 1, p.techo)) continue;
-      propuestas.push({ tipo: "serie", id: nado.id, titulo: partirLibre(nado.titulo!).volver(subido.texto), duracionS: subido.duracionS, distanciaM: subido.distanciaM, deltaS });
-      actual += deltaS;
-      break;
+  // ── 1b · EN UN BLOQUE NUEVO, LO DE SU PICO no entra si su disciplina ya pasa lo suyo (antes que recortar su estructura) ──
+  if (bloque && args.prescindibles && args.prescindibles.size > 0) {
+    for (const x of args.copias.filter((c) => args.prescindibles!.has(c.id) && c.duracionS != null).sort((a, b) => b.duracionS! - a.duracionS!)) {
+      const d = x.disciplina as DisciplinaDelVolumen;
+      if (!esDelVolumen(d) || !(falta(d) < -margenDe(d))) continue;
+      propuestas.push({ tipo: "quitar", id: x.id, duracionS: x.duracionS! });
+      mover(d, -x.duracionS!);
     }
   }
 
-  // ── 2 · EL LARGO Y LOS RODAJES: subirlos (bajar los rodajes, en la descarga), en su grano ──
+  // ── 2 · SUBIR DONDE FALTA Y BAJAR DONDE SOBRA, en su grano: el largo y los rodajes de bici y carrera, y la serie principal
+  //       de los nados (`unaRepeticionMasDelNado`) ──
   const quitados = new Set(propuestas.flatMap((x) => (x.tipo === "quitar" ? [x.id] : [])));
+  const sentido = (x: SesionDelVolumen) => (esDelVolumen(x.disciplina) ? (sentidoInicial.get(x.disciplina) ?? 0) : 0);
+  const granoDe = (x: SesionDelVolumen) => p.granoS[x.disciplina as DisciplineCode] ?? 300;
+  const delBloqueAnterior = (x: SesionDelVolumen) => {
+    const ref = bloque ? args.referencias?.get(x.id) : undefined;
+    return ref != null && ref.id !== x.id;
+  };
   const cambiable = (x: SesionDelVolumen) =>
-    cambiarRodaje({ texto: cuerpo(x)!, disciplina: x.disciplina as DisciplineCode, deltaS: (sube ? 1 : -1) * (p.granoS[x.disciplina as DisciplineCode] ?? 300), duracionS: x.duracionS }) != null;
-  // Una palanca por sesión: subiendo, y bajando hacia el punto medio de un bloque nuevo (lo que ya llevó su serie ahí no se vuelve a bajar).
+    sentido(x) !== 0 &&
+    cambiarRodaje({ texto: cuerpo(x)!, disciplina: x.disciplina as DisciplineCode, deltaS: sentido(x) * granoDe(x), duracionS: x.duracionS }) != null;
+  // Una palanca por sesión subiendo. Bajando hacia el punto medio de un bloque nuevo, lo que ya llevó su serie ahí NUNCA se
+  // vuelve a bajar (7-nov-2026; la ronda 4b lo bajaba si la disciplina pasaba su impacto, y perdió con los jueces: C28, C29, C32).
   const rodajes = args.copias
-    .filter((x) => !quitados.has(x.id) && dias.has(x.dia) && esRodajeDe(x) && x.duracionS != null && (sube ? !esLargo(x) && !yaCambio(x) : !bloque || !yaCambio(x)))
+    .filter((x) => !quitados.has(x.id) && dias.has(x.dia) && esRodajeDe(x) && x.duracionS != null)
+    // Ni, tras una descarga, una que viene de su bloque (su referencia es OTRA sesión, la del impacto): ya está en su punto
+    // medio, y bajarla la deja por debajo de él (ronda 4c, los jueces del C29: `75'`→`60'`, `30'`→`25'`).
+    .filter((x) => (sentido(x) > 0 ? !esLargo(x) && !yaCambio(x) : !bloque || (!yaCambio(x) && !delBloqueAnterior(x))))
     // Solo los que se saben cambiar (una pieza de tiempo: «4x22’ fáciles» no).
     .filter(cambiable)
-    .sort((a, b) => (sube ? falta(b.disciplina as DisciplinaDelVolumen) - falta(a.disciplina as DisciplinaDelVolumen) : 0) || a.duracionS! - b.duracionS! || a.dia - b.dia);
-  // Subiendo, primero el LARGO de cada disciplina (el más largo, si hay varios), antes que sus rodajes cortos:
-  // primero el de la que más le falta según el mapa (como los cortos, que tampoco se limitan a ella).
-  const largos = sube
-    ? [...DISCIPLINAS_DEL_VOLUMEN]
-        .sort((a, b) => falta(b) - falta(a))
-        .flatMap((d) => {
-          const l = args.copias
-            .filter((x) => x.disciplina === d && dias.has(x.dia) && esLargo(x) && !yaCambio(x))
-            .filter(cambiable)
-            .sort((a, b) => b.duracionS! - a.duracionS! || a.dia - b.dia)[0];
-          return l ? [l] : [];
-        })
-    : [];
+    .sort((a, b) => a.duracionS! - b.duracionS! || a.dia - b.dia);
+  // Subiendo, primero el LARGO de cada disciplina (el más largo, si hay varios), antes que sus rodajes cortos.
+  const largoDe = (d: DisciplinaDelVolumen) =>
+    args.copias
+      .filter((x) => x.disciplina === d && dias.has(x.dia) && esLargo(x) && !yaCambio(x) && x.duracionS != null)
+      .filter(cambiable)
+      .sort((a, b) => b.duracionS! - a.duracionS! || a.dia - b.dia)[0];
+  const largos = DISCIPLINAS_DEL_VOLUMEN.filter((d) => sentidoInicial.get(d) === 1).flatMap((d) => {
+    const l = largoDe(d);
+    return l ? [l] : [];
+  });
   const esElLargo = new Set(largos.map((x) => x.id));
-  const delta = new Map<string, number>();
-  const seguir = () => (sube ? objetivoS - actual > 0 : Math.abs(objetivoS - actual) > margen);
-  for (let vuelta = 0; vuelta < 20 && seguir(); vuelta++) {
-    let movido = false;
-    for (const r of [...largos, ...rodajes]) {
-      if (!seguir()) break;
-      const gap = objetivoS - actual;
-      const disciplina = r.disciplina as DisciplineCode;
-      const grano = p.granoS[disciplina] ?? 300;
-      const paso = sube ? grano : -grano;
-      const ya = delta.get(r.id) ?? 0;
-      if (sube) {
-        // Sin pasarse del objetivo, y dentro de su techo medido (el largo, también de su banda).
-        if (paso > gap) continue;
-        // Subiendo, el techo es sobre su sesión de ORIGEN, y sobre lo que ESCRIBE (`medidaDelTexto`, la medida
-        // de su techo), no sobre su hueco: «25’ continuos» tras la fuerza en un hueco de 50’ subía a 35’ (+40 %)
-        // dentro del +20 % de los 50’ (2-nov-2026).
-        const deOrigen = deReferencia(r.id);
-        const mOrigen = medida(deOrigen);
-        const mCopia = medida(r);
-        const [base, ahora] = mOrigen != null && mCopia != null ? [mOrigen, mCopia] : [deOrigen?.duracionS ?? r.duracionS!, r.duracionS!];
-        const techo = techoDe(disciplina, base, p.techo);
-        const tope = esElLargo.has(r.id) ? Math.min(techo, p.subidaDelLargo) : techo;
-        if (ahora + ya + paso > base * (1 + tope) + 1e-6) continue;
-      } else {
-        if (Math.abs(ya + paso) > r.duracionS! * p.bajadaMaxima + 1e-6) continue;
-        // No pasarse: un paso que deja más lejos del objetivo no se da.
-        if (Math.abs(gap - paso) > Math.abs(gap)) continue;
-      }
-      delta.set(r.id, ya + paso);
-      actual += paso;
-      movido = true;
+  // Lo pedido (granos) y lo que de verdad escribe (`cambiarRodaje`: un registro `32'31"` se limpia en su grano, +449 s
+  // y no +300; ronda 4b): el techo, lo que falta y la propuesta cuentan lo escrito.
+  const pedido = new Map<string, number>();
+  const escrito = new Map<string, { real: number; c: NonNullable<ReturnType<typeof cambiarRodaje>> }>();
+  /** Un grano más (o menos) en un rodaje; true si se da. */
+  const unGrano = (r: SesionDelVolumen, dir: 1 | -1): boolean => {
+    const d = r.disciplina as DisciplinaDelVolumen;
+    const grano = granoDe(r);
+    const ya = pedido.get(r.id) ?? 0;
+    const realYa = escrito.get(r.id)?.real ?? 0;
+    const n = ya + dir * grano;
+    const c = cambiarRodaje({ texto: partirLibre(r.titulo!).cuerpo, disciplina: d, deltaS: n, duracionS: r.duracionS, distanciaM: r.distanciaM });
+    if (!c || c.duracionS == null) return false;
+    const real = c.duracionS - r.duracionS!;
+    const paso = real - realYa;
+    if (dir > 0) {
+      // UN grano por sesión (`granosPorSesion`), sin pasarse de lo suyo, y dentro de su techo medido (el largo, también de su banda).
+      if (n > p.granosPorSesion * grano + 1e-6) return false;
+      // Solo si con él la disciplina queda MÁS CERCA de lo suyo que sin él (ronda 4d: el grano que pasa su objetivo más de lo
+      // que le faltaba no se da; C5, C16, C23).
+      if (!(Math.abs(falta(d) - paso) < Math.abs(falta(d)) - 1e-6)) return false;
+      // El techo es sobre su sesión de ORIGEN, y sobre lo que ESCRIBE (`medidaDelTexto`), no sobre su hueco:
+      // «25’ continuos» tras la fuerza en un hueco de 50’ subía a 35’ (+40 %) dentro del +20 % de los 50’ (2-nov-2026).
+      const deOrigen = deReferencia(r.id);
+      const mOrigen = medida(deOrigen);
+      const mCopia = medida(r);
+      const [base, ahora] = mOrigen != null && mCopia != null ? [mOrigen, mCopia] : [deOrigen?.duracionS ?? r.duracionS!, r.duracionS!];
+      const techo = techoDe(d, base, p.techo);
+      const tope = esElLargo.has(r.id) ? Math.min(techo, p.subidaDelLargo) : techo;
+      if (ahora + real > base * (1 + tope) + 1e-6) return false;
+      if (porEncimaDelImpacto(r.id, ahora + real)) return false;
+    } else {
+      if (Math.abs(real) > r.duracionS! * p.bajadaMaxima + 1e-6) return false;
+      // No pasarse: un paso que deja más lejos de lo suyo no se da.
+      if (Math.abs(falta(d) - paso) > Math.abs(falta(d))) return false;
     }
+    pedido.set(r.id, n);
+    escrito.set(r.id, { real, c });
+    mover(r.disciplina, paso);
+    return true;
+  };
+  /** Una repetición más en la serie principal de un nado; true si se da. */
+  const nadosSubidosIds = new Set<string>();
+  const unaRepeticion = (nado: SesionDelVolumen, busqueda: BusquedaDeLaSerie = "principal"): boolean => {
+    if (nadosSubidosIds.has(nado.id)) return false;
+    const deOrigen = deReferencia(nado.id) ?? nado;
+    const subido = unaRepeticionMasDelNado({ texto: cuerpo(nado)!, duracionS: nado.duracionS, distanciaM: nado.distanciaM, busqueda });
+    const deltaS = subido?.duracionS != null ? subido.duracionS - nado.duracionS! : 0;
+    // Solo si con ella el nado queda más cerca de lo suyo (ronda 4d).
+    if (!subido || !(deltaS > 0) || !(Math.abs(falta("natacion") - deltaS) < Math.abs(falta("natacion")) - 1e-6)) return false;
+    // Su techo (+17 %) sobre su sesión de origen, con la MISMA lectura que lo que declara (`caeEnSuTecho`).
+    if (!caeEnSuTecho(cuerpo(deOrigen)!, subido.texto, "natacion", 1, p.techo)) return false;
+    const mSubido = medidaDelTexto(subido.texto, "natacion");
+    if (mSubido != null && porEncimaDelImpacto(nado.id, mSubido)) return false;
+    propuestas.push({ tipo: "serie", id: nado.id, titulo: partirLibre(nado.titulo!).volver(subido.texto), duracionS: subido.duracionS, distanciaM: subido.distanciaM, deltaS });
+    mover("natacion", deltaS);
+    nadosSubidosIds.add(nado.id);
+    return true;
+  };
+
+  // SUBIENDO, UN PASO CADA VEZ, a la disciplina con más déficit RELATIVO (ronda 4c, los jueces: el nado subía en cinco
+  // sesiones a la vez y la bici se quedaba corta cuando un grano la cuadraba): su largo, sus rodajes, sus nados (del más
+  // largo al más corto, uno por paso). Y tras `nadosAntesDeOtraDisciplina` nados, va antes un grano de otra que falte.
+  type EnCola = { x: SesionDelVolumen; busqueda?: BusquedaDeLaSerie };
+  const cola = new Map<DisciplinaDelVolumen, EnCola[]>();
+  for (const d of DISCIPLINAS_DEL_VOLUMEN) {
+    if (sentidoInicial.get(d) !== 1) continue;
+    if (d === "natacion") {
+      const nados = args.copias
+        .filter((x) => x.disciplina === "natacion" && dias.has(x.dia) && x.duracionS != null && cuerpo(x) != null && !yaCambio(x))
+        .sort((a, b) => b.duracionS! - a.duracionS! || a.dia - b.dia);
+      // Primero sus series principales; en IMPACTO, si aún le falta, otra serie con zona de los que no subieron (ronda 4d).
+      // (Primero sus series de trabajo, Z2 o más, de todos los nados; después, una Z1 que no sea su calentamiento.)
+      cola.set(d, [
+        ...nados.map((x) => ({ x })),
+        ...(args.impacto ? nados.map((x) => ({ x, busqueda: "trabajo" as const })) : []),
+        ...(args.impacto ? nados.map((x) => ({ x, busqueda: "amplia" as const })) : []),
+      ]);
+    } else {
+      cola.set(d, [...largos.filter((x) => x.disciplina === d), ...rodajes.filter((x) => x.disciplina === d && sentido(x) > 0)].map((x) => ({ x })));
+    }
+  }
+  let nadosSubidos = 0;
+  const relativa = (d: DisciplinaDelVolumen) => falta(d) / Math.max(1, objetivoDe[d] ?? 0);
+  for (let vuelta = 0; vuelta < 100; vuelta++) {
+    const vivas = [...cola.entries()].filter(([d, xs]) => xs.length > 0 && falta(d) > 0).map(([d]) => d);
+    if (vivas.length === 0) break;
+    const otras = vivas.filter((d) => d !== "natacion");
+    const candidatas = nadosSubidos >= p.nadosAntesDeOtraDisciplina && otras.length > 0 ? otras : vivas;
+    const d = [...candidatas].sort((a, b) => relativa(b) - relativa(a))[0]!;
+    const xs = cola.get(d)!;
+    let dado = false;
+    while (xs.length > 0 && !dado) {
+      const e = xs.shift()!;
+      dado = d === "natacion" ? unaRepeticion(e.x, e.busqueda ?? "principal") : unGrano(e.x, 1);
+      // Con más de un grano por sesión, vuelve a la cola.
+      if (dado && d !== "natacion" && (pedido.get(e.x.id) ?? 0) < p.granosPorSesion * granoDe(e.x) - 1e-6) xs.push(e);
+    }
+    if (dado && d === "natacion") nadosSubidos += 1;
+  }
+
+  // BAJANDO (la descarga, el bloque nuevo), en vueltas por sus rodajes.
+  const aBajar = rodajes.filter((x) => sentido(x) < 0);
+  for (let vuelta = 0; vuelta < 20; vuelta++) {
+    let movido = false;
+    for (const r of aBajar) if (sentidoDe(r.disciplina as DisciplinaDelVolumen) < 0 && unGrano(r, -1)) movido = true;
     if (!movido) break;
   }
   for (const r of [...largos, ...rodajes]) {
-    const d = delta.get(r.id);
-    if (!d) continue;
-    const libre = partirLibre(r.titulo!);
-    const c = cambiarRodaje({ texto: libre.cuerpo, disciplina: r.disciplina as DisciplineCode, deltaS: d, duracionS: r.duracionS, distanciaM: r.distanciaM });
-    if (!c) {
-      actual -= d;
-      continue;
-    }
-    propuestas.push({ tipo: "rodaje", id: r.id, titulo: libre.volver(c.texto), duracionS: c.duracionS, distanciaM: c.distanciaM, deltaS: d });
+    const e = escrito.get(r.id);
+    if (!e || e.real === 0) continue;
+    propuestas.push({ tipo: "rodaje", id: r.id, titulo: partirLibre(r.titulo!).volver(e.c.texto), duracionS: e.c.duracionS, distanciaM: e.c.distanciaM, deltaS: e.real });
   }
 
-  // ── 3 · SUBIENDO, Y SOLO SI AUN ASÍ FALTA: UNA SESIÓN MÁS de una disciplina con menos sesiones de las suyas ──
-  if (sube) {
+  // ── 3 · Y SOLO SI AUN ASÍ FALTA: UNA SESIÓN MÁS de una disciplina con menos sesiones de las suyas ──
+  if (puedeSubir) {
     let puestas = 0;
     for (const d of DISCIPLINAS_DEL_VOLUMEN.filter(leFaltaUna).sort((a, b) => falta(b) - falta(a))) {
       if (puestas >= p.sesionesMaximas) break;
-      const gap = objetivoS - actual;
-      if (gap <= 0) break;
+      if (!(falta(d) > 0)) continue;
       const hermana = hermanaDe(args.origen, d);
       // Lo que dura la nueva: su hermana como entra en la semana (ya progresada por su serie o su regla, antes
       // del volumen), que es la que se copia (`planDeDuplicarHuecos`); hasta el 4-nov contaba la del origen.
       const duracionS = args.copias.find((x) => x.id === hermana?.id)?.duracionS ?? hermana?.duracionS ?? null;
       if (!hermana || duracionS == null) continue;
-      if (gap < p.umbralDeSesion * duracionS) continue;
-      // Sin pasar el objetivo más que su tolerancia.
-      if (actual + duracionS > objetivoS + margen) continue;
+      // Solo donde falta (el juez ciego: una carrera de más cuando la carrera ya sobraba), y sin pasar lo suyo más que su tolerancia.
+      if (falta(d) < p.umbralDeSesion * duracionS) continue;
+      if (duracionS > falta(d) + margenDe(d)) continue;
       const dia = diaParaLaNueva(enLaSemana, d, dias);
       if (dia == null) continue;
       propuestas.push({ tipo: "nueva", hermana: hermana.id, dia, disciplina: d, duracionS });
-      actual += duracionS;
+      mover(d, duracionS);
       puestas += 1;
     }
   }

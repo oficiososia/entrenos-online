@@ -25,8 +25,20 @@
  * No cuentan: el rango de un progresivo («PROG 1-3», «prog 0-100»), los
  * ciclos («5CL»), los segundos y las cuentas («3/50Z1»: 3 de).
  *
+ * ── Las VUELTAS de una cabecera `Kx` (`vueltasDeLaPosicion`, ronda 4c) ─────
+ * Sus textos de una línea abren vueltas con una cabecera suelta (`3x`, `2X`),
+ * y el lector no siempre sabe a qué alcanza: pegada a una pieza (`3x 4x100/30" Z6`,
+ * `4x 2x200Z2/10"+2x100Z4/20"`) alcanza solo a ese grupo; seguida de una
+ * ROTACIÓN, solo a su siguiente pieza (`4X (1BRPA-1PA-1pa-1N) 400/30" Z2
+ * 2x200/20 Z2`: la rotación es la de los 400); seguida de un trozo suelto o de
+ * una descripción, a todo lo que queda de su parte, hasta el `-----` o el final
+ * (`2X 1400Z1 5x200/15" Z2`, `------ 3x BR PA Z2 400/20" 4x100/10" -----`).
+ * Con ella, `metrosDelCambio`: los metros de una repetición de más.
+ *
  * Lo usan `lib/grupos/nado-en-su-notacion.ts` (escalar por nivel y comprobar
- * lo que propone swim-pro) y el lector (`parseWorkoutDescription`, un aviso).
+ * lo que propone swim-pro), el lector (`parseWorkoutDescription`, un aviso) y
+ * la progresión (`metrosDelCambio`: lo que declara y su techo,
+ * lib/periodization/progresar-por-tendencia.ts).
  */
 
 export interface BloqueEnSuNotacion {
@@ -169,4 +181,57 @@ export function repartoQueNoCuadra(texto: string): string[] {
     }
   }
   return out;
+}
+
+/** Una pieza de repeticiones al principio de una palabra: «4x100/30"», «2x200Z2/10"+…» (la dosis, de 2 a 4 cifras). */
+const PIEZA_AL_PRINCIPIO = /^\d{1,3}\s*[xX]\s*\d{2,4}(?!\s*[xX\d])/;
+/** Una cabecera de vueltas suelta: «3x», «2X». */
+const CABECERA_DE_VUELTAS = /^(\d{1,3})[xX]$/;
+
+/**
+ * Las vueltas que alcanzan a la posición `i` de un nado en su notación (ver la cabecera del módulo): la cabecera
+ * `Kx` más cercana por detrás, en su misma parte. 1 si ninguna. PURA.
+ */
+export function vueltasDeLaPosicion(texto: string, i: number): number {
+  const cortes = [...texto.matchAll(/-{3,}/g)].map((m) => [m.index!, m.index! + m[0].length] as const);
+  const desde = Math.max(0, ...cortes.filter(([, f]) => f <= i).map(([, f]) => f));
+  const cierre = cortes.find(([a]) => a >= i);
+  const hasta = cierre ? cierre[0] : texto.length;
+  const palabras = [...texto.slice(desde, hasta).matchAll(/\S+/g)].map((m) => ({ t: m[0], inicio: desde + m.index!, fin: desde + m.index! + m[0].length }));
+  const k = palabras.findIndex((w) => w.inicio <= i && i < w.fin);
+  if (k < 0) return 1;
+  for (let j = k - 1; j >= 0; j--) {
+    const m = CABECERA_DE_VUELTAS.exec(palabras[j]!.t);
+    if (!m) continue;
+    const K = Number(m[1]);
+    const siguiente = palabras[j + 1]?.t ?? "";
+    // Pegada a una pieza de repeticiones: solo a ese grupo.
+    if (PIEZA_AL_PRINCIPIO.test(siguiente)) return j + 1 === k ? K : 1;
+    // Seguida de una ROTACIÓN (`(1BRPA-1PA-1pa-1N)`: cada vuelta, la suya), solo a su siguiente pieza.
+    if (/^\(\s*\d/.test(siguiente)) return palabras.findIndex((w, x) => x > j + 1 && /^\d/.test(w.t)) === k ? K : 1;
+    // Seguida de un trozo suelto (`2X 1400Z1 5x200/15" Z2`, el C1) o de una descripción (`3x BR PA Z2 400/20" 4x100/10"`):
+    // a todo lo que queda de su parte.
+    return K;
+  }
+  return 1;
+}
+
+/**
+ * Los METROS que añade (o quita) a un nado cambiar las REPETICIONES de una pieza `NxD` (y nada más), en su
+ * notación: (N' − N) × D × las vueltas que la alcanzan (`vueltasDeLaPosicion`). null si el cambio no es ese (las
+ * vueltas de una cabecera, una dosis): entonces, lo que diga el lector. PURA.
+ */
+export function metrosDelCambio(antes: string, despues: string): number | null {
+  if (antes === despues) return 0;
+  let i = 0;
+  while (i < antes.length && i < despues.length && antes[i] === despues[i]) i++;
+  while (i > 0 && /\d/.test(antes[i - 1]!)) i--;
+  const pieza = new RegExp(CABEZA_DE_REPETICIONES.source, "y");
+  pieza.lastIndex = i;
+  const ma = pieza.exec(antes);
+  pieza.lastIndex = i;
+  const mb = pieza.exec(despues);
+  if (!ma || !mb || ma[3] !== mb[3]) return null;
+  if (antes.slice(i + ma[0].length) !== despues.slice(i + mb[0].length)) return null;
+  return (Number(mb[1]) - Number(ma[1])) * Number(ma[3]) * vueltasDeLaPosicion(antes, i);
 }

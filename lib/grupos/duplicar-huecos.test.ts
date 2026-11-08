@@ -1300,9 +1300,25 @@ describe("Una semana de TEST no se repite ni se progresa (ronda 3b, caso 1 del b
     expect(n.get("km")).toMatchObject({ titulo: FARLEK, duracionPedidaS: 3900, motivoDelTexto: "test" });
   });
 
-  it("si no la hay (ningún ciclismo el viernes de antes), se queda como estaba y lo dice", () => {
-    const n = new Map(plan().nuevos.map((x) => [x.origenId, x]));
-    expect(n.get("pmax")).toMatchObject({ titulo: origen[1]!.titulo, motivoDelTexto: "test_sin_sesion" });
+  it("si no la hay pero su semana tiene un rodaje de bici: ese rodaje, a lo que duraba el test y en su grano (ronda 4b, el C1)", () => {
+    const conRodaje = [...origen, t(SEM[1]!, "sab", 6, "ciclismo", "Ciclismo\n120'Z1", 7200)];
+    const d = planDeDuplicarHuecos({
+      origen: SEM[1]!,
+      huecosDelOrigen: conRodaje,
+      destinos: [SEM[2]!],
+      existentes: new Map(),
+      hoy: HOY_ANTES,
+      sustituir: false,
+      progresarTexto: progresionDeTextosDelGrupo({ semanas: SEM, origen: SEM[1]!, huecosDelOrigen: conRodaje, historial }),
+    }).destinos[0]!;
+    // 93’ de test → 90’ (de 15’ en 15’), el viernes, en vez de quedarse la bici corta.
+    expect(d.nuevos.find((x) => x.origenId === "pmax")).toMatchObject({ dia: 5, titulo: "Ciclismo\n90'Z1", duracionPedidaS: 5400, motivoDelTexto: "test_sin_sesion" });
+  });
+
+  it("si no la hay (ningún ciclismo el viernes de antes), no entra: queda fuera con su porqué y «Poner» la devuelve (ronda 4, C1)", () => {
+    const d = plan();
+    expect(d.nuevos.some((x) => x.origenId === "pmax")).toBe(false);
+    expect((d.fuera ?? []).find((x) => x.origenId === "pmax")).toMatchObject({ titulo: origen[1]!.titulo, motivoDelTexto: "test_sin_sesion", fueraPorVolumen: true });
   });
 });
 
@@ -1469,13 +1485,21 @@ describe("Adarraga 2-nov → 9-nov: ninguna sesión desaparece en silencio y su 
       }).destinos[0]!;
     };
 
-    it("MESETA (el miércoles, igual el 26-oct y el 2-nov): se copia igual aunque su repertorio tenga otra forma", () => {
+    it("MESETA de un NADO idéntico dos semanas (el miércoles, 26-oct y 2-nov): rota a otra forma con sus mismos metros (ronda 4, doctrina #12)", () => {
       const mie = t(S02, "mie", 3, "natacion", MIERCOLES, 3220, 2800);
       // Precondición: su repertorio SÍ trae otra forma para él.
       expect(formasNuevas({ actual: { texto: cuerpo(mie), disciplina: "natacion", distanciaM: 2800 }, repertorio }).map((x) => x.clave)).toContain("mie-otra");
       const d = plan([mie], new Map([["s26", [t(S26, "mie26", 3, "natacion", MIERCOLES, 3220, 2800)]]]));
-      expect(d.nuevos[0]).toMatchObject({ titulo: MIERCOLES, motivoDelTexto: "meseta", porQue: "meseta" });
-      expect(d.nuevos[0]!.alternativas).toBeUndefined();
+      expect(d.nuevos[0]).toMatchObject({ titulo: `Natación
+${MIERCOLES_OTRA}`, porQue: "forma", distanciaPedidaM: 2800 });
+      // La suya, como alternativa.
+      expect(d.nuevos[0]!.alternativas?.some((a) => a.origen === "progresada" && a.titulo === MIERCOLES)).toBe(true);
+    });
+
+    it("una meseta de una sola semana (sin la anterior igual) no rota: su serie aún no dice «copiado»", () => {
+      const mie = t(S02, "mie", 3, "natacion", MIERCOLES, 3220, 2800);
+      const d = plan([mie], new Map());
+      expect(d.nuevos[0]!.titulo).toBe(MIERCOLES);
     });
 
     it("RACHA (+2 dos semanas seguidas): repite su paso y no rota", () => {
@@ -1601,7 +1625,7 @@ describe("Bloque nuevo TRAS UNA DESCARGA → PUNTO MEDIO entre su base y su impa
 
   it("cada sesión cuya serie llega a su base va a su punto medio, y lo dice («punto medio»)", () => {
     const d = plan();
-    expect(de(d, "o12-4-cic")).toMatchObject({ titulo: "Ciclismo\n4x17' faciles.", duracionPedidaS: 4692, porQue: "punto medio", motivoDelTexto: "punto_medio" });
+    expect(de(d, "o12-4-cic")).toMatchObject({ titulo: "Ciclismo\n4x17' faciles.", duracionPedidaS: 5520 - 4 * 180, porQue: "punto medio", motivoDelTexto: "punto_medio" });
     expect(de(d, "o12-7-cic")).toMatchObject({ titulo: "Ciclismo\n140'Z1", duracionPedidaS: 8400, porQue: "punto medio" });
     expect(de(d, "o12-3-nat")!.titulo).toContain(`7x100/10" AL N1BZO 7x50/10"`);
     expect(de(d, "o12-5-nat")!.titulo).toContain(`2x 5x75/10"`);
@@ -1630,8 +1654,9 @@ describe("Bloque nuevo TRAS UNA DESCARGA → PUNTO MEDIO entre su base y su impa
     expect(d.pasosDesdeLaBase).toBe(0);
     expect(d.nuevos.some((n) => n.porQue === "punto medio")).toBe(false);
     expect(d.volumen!.puntoMedio).toBeUndefined();
-    // El objetivo vuelve a ser el del mapa (×0,927 sobre el impacto), y lo que ya pasa de él no se recorta.
-    expect(d.volumen!.objetivoS).toBe(Math.round(40513 * (12.27 / 13.24)));
+    // El objetivo vuelve a ser el del mapa (×0,927 sobre el impacto), disciplina a disciplina (lo suyo × la razón de su
+    // mapa, ronda 4), y lo que ya pasa de él no se recorta.
+    expect(d.volumen!.objetivoS).toBe(Math.round(10760 * (3.68 / 3.97) + 9233 * (3.07 / 3.31) + 20520 * (5.52 / 5.96)));
     expect(de(d, "o12-4-cic")!.titulo).toBe("Ciclismo\n4x20' faciles.");
     expect(de(d, "o12-7-cic")!.titulo).toBe("Ciclismo\n160'Z1");
   });
@@ -1700,7 +1725,7 @@ describe("D→C: la N es la DESCARGA y la N+1 la primera carga del bloque nuevo 
   it("una sesión de la descarga que ya mide más que su punto medio no se baja a él (solo el volumen la acerca a sus horas)", () => {
     const car = de(plan(), "rec-car");
     expect(car.motivoDelTexto).not.toBe("punto_medio");
-    expect(["Carrera\n50'Z1", "Carrera\n45'Z1", "Carrera\n40'Z1"]).toContain(car.titulo);
+    expect(["Carrera\n50'Z1", "Carrera\n45'Z1", "Carrera\n40'Z1", "Carrera\n35'Z1"]).toContain(car.titulo);
   });
 
   it("las horas: el objetivo es el punto medio de la base y el impacto, y la semana sube hacia él", () => {
@@ -1719,5 +1744,114 @@ describe("D→C: la N es la DESCARGA y la N+1 la primera carga del bloque nuevo 
   it("producción lee el bloque anterior ENTERO, de su base a su impacto, no solo las 3 semanas de la serie", () => {
     expect(semanasQueLeeLaProgresion(semanas, REC, [NUEVA]).map((s) => s.id)).toEqual(["w6", "w5", "w4", "w3", "w2", "w1"]);
     expect(semanasAnteriores(semanas, REC).map((s) => s.id)).toEqual(["w6", "w5", "w4"]);
+  });
+
+  describe("ronda 4: bici y carrera vuelven a la ESTRUCTURA de su bloque (C27-C33 del AJUSTE)", () => {
+    // El bloque lleva una calidad de carrera el viernes (3x4'Z4 → 3x8'Z4) y un nado el lunes; la descarga cambió la
+    // calidad por un «muy suave» y el nado por otro suyo.
+    const calidad = [4, 5, 6, 6, 7, 8];
+    const conBloque = new Map(
+      cargas.map((s, i) => [
+        s.id,
+        [
+          ...historial.get(s.id)!,
+          t(s, `${s.id}-cal`, 5, "carrera", `Carrera\n15'Z1 3x${calidad[i]}'Z4/2' 10'Z1`, (25 + 3 * calidad[i]! + 4) * 60),
+          t(s, `${s.id}-nad`, 1, "natacion", `Natación\n${6 + i}x200/20" Z1`, (6 + i) * 240),
+        ],
+      ]),
+    );
+    const DESCARGA_SUAVE = [...DESCARGA, t(REC, "rec-sua", 5, "carrera", "Carrera\nmuy suave", 2400), t(REC, "rec-nad", 1, "natacion", `Natación\n4x300/20" Z1 AL`, 1500)];
+    const d = () =>
+      planDeDuplicarHuecos({
+        origen: REC,
+        huecosDelOrigen: DESCARGA_SUAVE,
+        destinos: [NUEVA],
+        existentes: new Map(),
+        hoy: "2026-01-01",
+        sustituir: false,
+        progresarTexto: progresionDeTextosDelGrupo({ semanas, origen: REC, huecosDelOrigen: DESCARGA_SUAVE, historial: conBloque }),
+      }).destinos[0]!;
+
+    it("la sesión de recuperar de la descarga deja su sitio a la del bloque de su día, a su punto medio (4’ y 8’ → 6’)", () => {
+      const r = d();
+      const viernes = r.nuevos.filter((n) => n.dia === 5 && n.disciplina === "carrera");
+      expect(viernes).toHaveLength(1);
+      expect(viernes[0]).toMatchObject({ titulo: "Carrera\n15'Z1 3x6'Z4/2' 10'Z1", porQue: "punto medio" });
+    });
+
+    it("el nado sigue desde la descarga (sus nados del bloque nuevo), no vuelve al del bloque", () => {
+      const nado = d().nuevos.find((n) => n.disciplina === "natacion")!;
+      expect(nado.titulo).toBe(`Natación\n4x300/20" Z1 AL`);
+    });
+  });
+
+  describe("ronda 4b: lo que reprodujo el validador", () => {
+    const tres = ["2026-01-05", "2026-01-12", "2026-01-19"].map((l, i) => sem(`v${i + 1}`, l, i === 2 ? "IMPACTO" : "CARGA", "B1"));
+    const REC3 = sem("rec3", "2026-01-26", "REC", "B1");
+    const NUEVA3 = sem("nueva3", "2026-02-02", "CARGA", "B2");
+    const semanas3 = [...tres, REC3, NUEVA3];
+    const plan3 = (historial: Map<string, HuecoDelGrupo[]>, descarga: HuecoDelGrupo[], extra: Partial<Parameters<typeof planDeDuplicarHuecos>[0]> = {}) =>
+      planDeDuplicarHuecos({
+        origen: REC3,
+        huecosDelOrigen: descarga,
+        destinos: [NUEVA3],
+        existentes: new Map(),
+        hoy: "2026-01-01",
+        sustituir: false,
+        progresarTexto: progresionDeTextosDelGrupo({ semanas: semanas3, origen: REC3, huecosDelOrigen: descarga, historial }),
+        ...extra,
+      }).destinos[0]!;
+
+    it("la de la descarga que se queda la suya va al DÍA de su sesión del bloque: ni dos el sábado ni el domingo vacío (C29)", () => {
+      const cal = [2, 3, 3];
+      const lar = [70, 80, 90];
+      const historial = new Map(
+        tres.map((s, i) => [
+          s.id,
+          [t(s, `${s.id}-sab`, 6, "ciclismo", `Ciclismo\n${cal[i]}x10'Z5/8'`, 7200), t(s, `${s.id}-dom`, 7, "ciclismo", `Ciclismo\n${lar[i]}'Z1`, lar[i]! * 60)],
+        ]),
+      );
+      const d = plan3(historial, [t(REC3, "rec-sab", 6, "ciclismo", "Ciclismo\n120'Z1", 7200)]);
+      expect(d.nuevos.filter((n) => n.dia === 6).map((n) => n.titulo)).toEqual(["Ciclismo\n2x10'Z5/8'"]);
+      expect(d.nuevos.filter((n) => n.dia === 7).map((n) => n.titulo)).toEqual(["Ciclismo\n120'Z1"]);
+    });
+
+    it("lo que solo estuvo en el impacto (su pico) entra, pero el volumen lo deja fuera si su disciplina ya pasa lo suyo (ronda 4c)", () => {
+      const historial = new Map(tres.map((s, i) => [s.id, i === 2 ? [t(s, `${s.id}-cal`, 5, "carrera", "Carrera\n15'Z1 3x8'Z4/2' 10'Z1", 3600)] : [t(s, `${s.id}-bic`, 6, "ciclismo", "Ciclismo\n100'Z1", 6000)]]));
+      const descarga = [t(REC3, "rec-bic", 6, "ciclismo", "Ciclismo\n100'Z1", 6000)];
+      const volumen = { horasOrigen: { ciclismo: 1, carrera: 1, natacion: 1 }, horasPorSemana: new Map([["nueva3", { ciclismo: 1, carrera: 1, natacion: 1 }]]) };
+      const d = plan3(historial, descarga, { volumen });
+      // La carrera del impacto (pico) pasaría lo de la carrera en su punto medio: queda fuera, con «Poner».
+      expect(d.nuevos.some((n) => n.origenId === "bloque:v3-cal")).toBe(false);
+      expect((d.fuera ?? []).find((n) => n.origenId === "bloque:v3-cal")).toMatchObject({ fueraPorVolumen: true });
+    });
+
+    it("no se cambia al día que ocupa un hueco de su deporte que se queda por sus cambios individuales", () => {
+      const calidad = [4, 6, 8];
+      const historial = new Map(tres.map((s, i) => [s.id, [t(s, `${s.id}-cal`, 5, "carrera", `Carrera\n15'Z1 3x${calidad[i]}'Z4/2' 10'Z1`, 2400)]]));
+      const yaVie = t(NUEVA3, "ya-vie", 5, "carrera", "Carrera\n40'Z1", 2400);
+      const d = plan3(historial, [t(REC3, "rec-sua", 3, "carrera", "Carrera\nmuy suave", 2400)], { existentes: new Map([["nueva3", [yaVie]]]), cambios: new Map([["ya-vie", 2]]), sustituir: true });
+      const carreras = d.nuevos.filter((n) => n.disciplina === "carrera");
+      expect(carreras.every((n) => n.dia !== 5)).toBe(true);
+      expect(carreras).toHaveLength(1);
+    });
+
+    it("la sesión del bloque que ocupa el sitio de la de recuperar lleva SU envoltorio (zona, tipo, notas, hora, cabecera)", () => {
+      const calidad = [4, 6, 8];
+      const historial = new Map(
+        tres.map((s, i) => [
+          s.id,
+          [{ ...t(s, `${s.id}-cal`, 5, "carrera", `Carrera · Z4\n15'Z1 3x${calidad[i]}'Z4/2' 10'Z1`, 2400), zona: "Z4", notas: "en pista", hora: "18:00:00", orden: 1 }],
+        ]),
+      );
+      const d = plan3(historial, [{ ...t(REC3, "rec-sua", 5, "carrera", "Carrera · Z1\nmuy suave", 2400), zona: "Z1", notas: "suave", hora: "07:00:00" }]);
+      expect(d.nuevos.find((n) => n.origenId === "rec-sua")).toMatchObject({
+        titulo: "Carrera · Z4\n15'Z1 3x6'Z4/2' 10'Z1",
+        zona: "Z4",
+        notas: "en pista",
+        hora: "18:00:00",
+        orden: 1,
+      });
+    });
   });
 });

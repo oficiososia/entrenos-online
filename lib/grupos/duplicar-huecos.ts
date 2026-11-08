@@ -98,6 +98,18 @@
  *   números quedan entre dos textos suyos), y las horas de la semana a su punto
  *   medio (`volumenDeLaSemana`, `bloqueNuevo`: baja los rodajes que no se
  *   movieron, sin quitar sesiones; no sube). Sin esa base, como antes.
+ *   RONDA 4 (7-nov-2026, los tres jueces ciegos del AJUSTE: «tras descarga» 4,3):
+ *   BICI Y CARRERA VUELVEN A LA ESTRUCTURA DE SU BLOQUE (`disciplinasDelBloque`,
+ *   `estructuraDelBloque`): cada sesión de bici y carrera de su IMPACTO entra en su
+ *   día a su punto medio, la lleve la N (la misma sesión, la de su día o, si no, la
+ *   que queda de su deporte) o no (`bloque:<hueco>`, `nueva`); la de la N sin sesión
+ *   en el bloque cuyo día ocupa una del bloque le deja su sitio (`fueraPorVolumen`,
+ *   «Poner» la devuelve). Sin cadena en el bloque, la de su día en la semana del
+ *   MEDIO del bloque (`delMedio`). El nado sigue desde la descarga. Y el volumen
+ *   nunca sube una sesión por encima de su sesión del impacto.
+ * · Un NADO idéntico sus últimas semanas (`nadoCopiado`, ronda 4) rota a otra
+ *   forma de su repertorio a sus mismos metros aunque su serie lo deje en meseta;
+ *   un TEST sin sesión de antes no entra (ronda 4, fuera con «Poner»).
  * · UN TEXTO QUE NO CAMBIA DE VALOR NO CAMBIA DE ESCRITURA (4-nov-2026): si
  *   un texto enlaza con un peldaño suyo y su escalera lo deja en el mismo
  *   peldaño, se copia su texto, no la notación de la biblioteca («4KM Z4» no
@@ -124,7 +136,12 @@ import type { PlanPhase } from "@/lib/periodization/discipline-volume";
 import { partirLibre } from "@/lib/periodization/disciplina-del-libre";
 import {
   enlazarTextoASuPeldano,
+  cambiarRodaje,
   esCalidad,
+  esSerieSinZona,
+  limpiarRodaje,
+  SUBIDA_DEL_RODAJE_LARGO,
+  unaRepeticionMasDelNado,
   esSesionDeTest,
   esRodaje,
   PARAMETROS_DEL_TEXTO,
@@ -137,6 +154,7 @@ import {
 } from "@/lib/periodization/progresar-texto";
 import {
   medidaDelTexto,
+  medidaPorPartes,
   PARAMETROS_DE_TENDENCIA,
   emparejarSemanas,
   progresarPorTendencia,
@@ -151,6 +169,7 @@ import type { AjustesPorNivel } from "./ajustes-por-nivel";
 import {
   copiaUnBloque,
   formaRepetida,
+  nadoCopiado,
   formaSostieneElOrigen,
   formasNuevas,
   metrosCreibles,
@@ -160,10 +179,12 @@ import {
 } from "./forma-nueva";
 import {
   DISCIPLINAS_DEL_VOLUMEN,
+  hermanaDe,
   ritmoDelNado,
   sesionDelVolumen,
   volumenDeLaSemana,
   type FrecuenciaHabitual,
+  type HorasDelBloqueAnterior,
   type HorasPorDisciplina,
   type ParametrosDelVolumen,
   type VolumenDeLaSemana,
@@ -217,6 +238,10 @@ export type CambioDeTexto =
       distanciaPedidaM: number | null;
       motivo: MotivoDelTexto | MotivoDeTendencia;
       cambia: boolean;
+      /** Otro día: el de su sesión del bloque (tras una descarga, bici y carrera vuelven a los días de su impacto). */
+      dia?: number;
+      /** La sesión del bloque cuyo texto toma (otra que la de recuperar): de ella, su zona, su tipo, sus notas, su orden y su hora. */
+      envoltorio?: HuecoDelGrupo;
     }
   | {
       tipo: "enlazado";
@@ -237,6 +262,8 @@ export type CambioDeTexto =
  */
 export type ProgresarTextoDelHueco = ((hueco: HuecoDelGrupo, semanaDestino: SemanaDestino) => CambioDeTexto | null) & {
   bloqueAnterior?: (semanaDestino: SemanaDestino) => HuecosDelBloqueAnterior | null;
+  /** Tras una descarga: las sesiones del bloque que entran y las de la N que les dejan su sitio (bici y carrera). */
+  estructuraDelBloque?: (semanaDestino: SemanaDestino) => EstructuraDelBloque | null;
 };
 
 /** Los huecos de la base y del impacto del bloque anterior a un bloque nuevo (`bloqueAnteriorDe`). */
@@ -302,7 +329,10 @@ export interface HuecoNuevoDeCopia {
   editado?: AccionDeLaCopia | null;
   /** Una sesión que la semana de origen no tenía: la propone el volumen (`origenId` = «nueva:<hermana>»). */
   nueva?: boolean;
-  /** La propuesta de volumen la deja fuera (una descarga quita una suave): entra solo con «Poner». */
+  /**
+   * La propuesta la deja fuera: el volumen (una descarga quita una suave) o, tras una descarga, la estructura
+   * del bloque (la de recuperar deja su sitio a la de su bloque, `porQue: "punto medio"`). Entra solo con «Poner».
+   */
   fueraPorVolumen?: boolean;
   /**
    * No entra NUNCA (ni con «Poner»): su día y su disciplina los ocupa un hueco
@@ -637,6 +667,8 @@ export function planDeDuplicarHuecos(args: {
     const moldesDeLaSemana = new Set(origen.filter((x) => esHuecoDeTexto(x) && x.titulo).map((x) => moldeDelTexto(x.titulo!)));
     const formasElegidas = new Set<string>();
     const textosElegidos: string[] = [];
+    // Tras una descarga, la estructura del bloque (bici y carrera): lo que entra de su impacto y lo de la N que le deja su sitio.
+    const estructura = args.progresarTexto && pasosDesdeLaBase === 0 ? (args.progresarTexto.estructuraDelBloque?.(destino) ?? null) : null;
     for (const h of origen) {
       if (fechaDe(semana.weekStart, h.dia) < args.hoy) {
         saltadosPorPasados += 1;
@@ -662,6 +694,9 @@ export function planDeDuplicarHuecos(args: {
       let motivoDelTexto: MotivoDelTexto | MotivoDeTendencia | null = null;
       let porQue: PorQueDelTexto | null = null;
       let quietoEnSuPeldano = false;
+      let dia = h.dia;
+      // Lo que va alrededor del texto (zona, tipo, notas, orden, hora): el suyo, o el de la sesión del bloque que toma.
+      let envoltorio: HuecoDelGrupo = h;
       const progresadosAntes = progresados;
       // ── EL ENCHUFE DE LA PROGRESIÓN ── (solo huecos con escalera, sin fijar)
       if (args.elegirPeldano && seEligePeldano(h)) {
@@ -706,6 +741,23 @@ export function planDeDuplicarHuecos(args: {
             distanciaPedidaM = c.distanciaPedidaM;
             progresados += 1;
           }
+          // El día de su sesión del bloque, si no ha pasado ni lo ocupa un hueco de su deporte que se queda por sus cambios
+          // individuales (ronda 4b: si no, dos carreras el viernes en silencio).
+          if (
+            c.dia !== undefined &&
+            fechaDe(semana.weekStart, c.dia) >= args.hoy &&
+            !conservados.some((x) => x.dia === c.dia && x.disciplina === h.disciplina)
+          ) {
+            dia = c.dia;
+          }
+          if (c.envoltorio && c.cambia) envoltorio = c.envoltorio;
+          // Lo que viene del bloque se escribe limpio (nunca los segundos de un registro).
+          if (c.motivo === "punto_medio" && (c.cambia || c.dia !== undefined)) {
+            const l = escritoLimpio({ titulo, duracionPedidaS, distanciaPedidaM, disciplina: h.disciplina });
+            titulo = l.titulo;
+            duracionPedidaS = l.duracionPedidaS;
+            distanciaPedidaM = l.distanciaPedidaM;
+          }
         }
       }
       // ── OTRA FORMA ── (una serie que repite forma: la de su repertorio por defecto)
@@ -714,8 +766,18 @@ export function planDeDuplicarHuecos(args: {
       // que su serie no lee (un salto suelto, sin serie). Y una copia que no entra (`choca`) no
       // gasta una forma de la semana.
       // Y un TEST no rota: vuelve a su sesión de antes (`progresionDeTextosDelGrupo`), o se queda.
+      // Un NADO idéntico sus últimas semanas (`nadoCopiado`, ronda 4) rota aunque su serie lo deje en meseta (doctrina #12:
+      // él varía sus nados); no la calidad de un IMPACTO, que sube, ni lo que sube por su racha.
+      const serieDelHueco = args.formas?.series.get(h.id);
+      const nadoQueRota =
+        h.disciplina === "natacion" &&
+        motivoDelTexto === "meseta" &&
+        titulo === h.titulo &&
+        serieDelHueco != null &&
+        nadoCopiado(serieDelHueco) &&
+        !(esSemanaDeImpacto(destino.microcycleType) && esCalidad(partirLibre(h.titulo!).cuerpo, "natacion"));
       const decideSuSerie =
-        motivoDelTexto === "meseta" ||
+        (motivoDelTexto === "meseta" && !nadoQueRota) ||
         motivoDelTexto === "racha" ||
         motivoDelTexto === "punto_medio" ||
         motivoDelTexto === "test" ||
@@ -754,7 +816,8 @@ export function planDeDuplicarHuecos(args: {
               (!disciplinaDeTexto(h) ||
                 formaSostieneElOrigen(delOrigen, a.texto, disciplinaDeTexto(h)!, {
                   origenM: h.distanciaPedidaM ?? null,
-                  tope: disciplinaDeTexto(h) === "natacion" ? topeDeLaForma("natacion", pasosDesdeLaBase) : undefined,
+                  // El nado que rota por copiado, a sus mismos metros («igual»): rota, no sube.
+                  tope: disciplinaDeTexto(h) === "natacion" ? topeDeLaForma("natacion", nadoQueRota ? 0 : pasosDesdeLaBase) : undefined,
                 })) &&
               !copiaUnBloque(a.texto, otrasDeLaSemana),
           )
@@ -778,6 +841,22 @@ export function planDeDuplicarHuecos(args: {
           porQue = "forma";
         }
       }
+      // Un nado idéntico sus últimas semanas que no encuentra otra forma no se copia una vez más: una repetición en su serie
+      // (ronda 4d, los jueces: C10 `3x200`→`4x200 tubo`, C13 `3x300`→`4x300`), si cabe en su techo; solo su serie
+      // principal, nunca un calentamiento, técnica ni PROG.
+      if (nadoQueRota && porQue !== "forma" && titulo === h.titulo && !choca) {
+        const libre = partirLibre(h.titulo!);
+        // Su serie PRINCIPAL (no la búsqueda amplia: subía calentamientos Z1, `8x100`→`9x100`, en C15, C17, C18, C24).
+        const r = unaRepeticionMasDelNado({ texto: libre.cuerpo, duracionS: duracionPedidaS, distanciaM: distanciaPedidaM });
+        if (r && respetaLaDoctrinaDelHueco(h, r.texto, Math.max(1, pasosDesdeLaBase))) {
+          titulo = libre.volver(r.texto);
+          duracionPedidaS = r.duracionS;
+          distanciaPedidaM = r.distanciaM;
+          motivoDelTexto = "sube_palanca";
+          porQue = "regla";
+          progresados += 1;
+        }
+      }
       // ── LA DOCTRINA, SOBRE LO COMPUESTO ── (su serie + la palanca + otra forma, contra el origen):
       // cada etapa ya la mira; esto es la red, por si una se la salta. Se queda como el origen.
       // (Un TEST que vuelve a su sesión de antes no se mide contra el test: es otra sesión, la suya. Ni el
@@ -789,6 +868,7 @@ export function planDeDuplicarHuecos(args: {
         titulo !== h.titulo &&
         workoutId == null &&
         motivoDelTexto !== "test" &&
+        motivoDelTexto !== "test_sin_sesion" &&
         motivoDelTexto !== "punto_medio" &&
         !respetaLaDoctrinaDelHueco(h, partirLibre(titulo).cuerpo, pasosDesdeLaBase)
       ) {
@@ -803,33 +883,77 @@ export function planDeDuplicarHuecos(args: {
       const copia: HuecoNuevoDeCopia = {
         origenId: h.id,
         microcycleId: semana.id,
-        dia: h.dia,
-        orden: h.orden,
-        hora: h.hora,
+        dia,
+        orden: envoltorio.orden,
+        hora: envoltorio.hora,
         disciplina: h.disciplina,
-        zona: h.zona,
+        zona: envoltorio.zona,
         familyId,
         peldano,
         workoutId,
         nivelRef,
         titulo,
         fijado: h.fijado,
-        notas: h.notas,
+        notas: envoltorio.notas,
         carreraId: h.carreraId ?? null,
         duracionPedidaS,
         distanciaPedidaM,
-        marcoEditado: h.marcoEditado ?? null,
-        tipoSesion: h.tipoSesion ?? null,
+        marcoEditado: envoltorio.marcoEditado ?? null,
+        tipoSesion: envoltorio.tipoSesion ?? null,
         motivo,
         motivoDelTexto,
         porQue,
         ajustesPorNivel: h.ajustesPorNivel ?? null,
         ...(alternativas ? { alternativas } : {}),
         ...(choca ? { fueraPor: "cambios_individuales" as const } : {}),
+        // Tras una descarga, la de recuperar deja su sitio a la de su bloque (entra con «Poner»).
+        ...(!choca && estructura?.ceden.has(h.id) ? { fueraPorVolumen: true, porQue: "punto medio" as const } : {}),
+        // Un TEST sin sesión de antes a la que volver no se repite: el rodaje de su semana en su sitio o, sin él, no entra
+        // (ronda 4, el C1), y «Poner» lo devuelve.
+        ...(!choca && motivoDelTexto === "test_sin_sesion" && titulo === h.titulo ? { fueraPorVolumen: true, porQue: "regla" as const } : {}),
       };
       // La que no entra no cuenta como progresada.
-      if (choca) progresados = progresadosAntes;
+      if (choca || copia.fueraPorVolumen) progresados = progresadosAntes;
       entradas.push({ copia, h });
+    }
+    // ── LA ESTRUCTURA DEL BLOQUE ── (tras una descarga: las de bici y carrera de su impacto que la N no tenía)
+    for (const { hueco: x, cambio: crudo } of estructura?.nuevas ?? []) {
+      if (fechaDe(semana.weekStart, x.dia) < args.hoy) continue;
+      const cambio = escritoLimpio({ ...crudo, disciplina: x.disciplina });
+      // Su día y su disciplina los ocupa un hueco que se queda por sus cambios individuales: no entra.
+      const j = libres.findIndex((c) => c.dia === x.dia && c.disciplina === x.disciplina);
+      if (j >= 0) libres.splice(j, 1);
+      entradas.push({
+        copia: {
+          origenId: `${PREFIJO_DEL_BLOQUE}${x.id}`,
+          microcycleId: semana.id,
+          dia: x.dia,
+          orden: x.orden,
+          hora: x.hora,
+          disciplina: x.disciplina,
+          zona: x.zona,
+          familyId: null,
+          peldano: null,
+          workoutId: null,
+          nivelRef: null,
+          titulo: cambio.titulo,
+          fijado: x.fijado,
+          notas: x.notas,
+          carreraId: x.carreraId ?? null,
+          duracionPedidaS: cambio.duracionPedidaS,
+          distanciaPedidaM: cambio.distanciaPedidaM,
+          marcoEditado: x.marcoEditado ?? null,
+          tipoSesion: x.tipoSesion ?? null,
+          motivo: null,
+          motivoDelTexto: "punto_medio",
+          porQue: "punto medio",
+          ajustesPorNivel: x.ajustesPorNivel ?? null,
+          nueva: true,
+          ...(j >= 0 ? { fueraPor: "cambios_individuales" as const } : {}),
+        },
+        h: x,
+      });
+      if (j < 0) progresados += 1;
     }
 
     // ── EL VOLUMEN DE LA SEMANA ── (propone; él decide abajo)
@@ -840,7 +964,7 @@ export function planDeDuplicarHuecos(args: {
       const diasLibres = [1, 2, 3, 4, 5, 6, 7].filter((d) => fechaDe(semana.weekStart, d) >= args.hoy);
       const bloqueAnterior = pasosDesdeLaBase === 0 ? (args.progresarTexto?.bloqueAnterior?.(destino) ?? null) : null;
       const v = volumenDeLaSemana({
-        copias: entradas.filter((e) => !e.copia.fueraPor).map((e) => sesionDelVolumen({ ...e.copia, id: e.copia.origenId }, duracionDe)),
+        copias: entradas.filter((e) => !e.copia.fueraPor && !e.copia.fueraPorVolumen).map((e) => sesionDelVolumen({ ...e.copia, id: e.copia.origenId }, duracionDe)),
         // Lo que se queda con sus cambios individuales también está en la semana: cuenta, y no se toca.
         fijas: conservados.filter((c) => fechaDe(semana.weekStart, c.dia) >= args.hoy).map((c) => sesionDelVolumen(c, duracionDe)),
         origen: origen.map((h) => sesionDelVolumen(h, duracionDe)),
@@ -854,6 +978,8 @@ export function planDeDuplicarHuecos(args: {
         referencias: bloqueAnterior?.referencias
           ? new Map([...bloqueAnterior.referencias].map(([id, h]) => [id, sesionDelVolumen(h, duracionDe)] as const))
           : undefined,
+        prescindibles: new Set((estructura?.nuevas ?? []).filter((n) => n.pico).map((n) => `${PREFIJO_DEL_BLOQUE}${n.hueco.id}`)),
+        impacto: esSemanaDeImpacto(destino.microcycleType),
         parametros: args.volumen.parametros,
       });
       if (v) {
@@ -890,7 +1016,8 @@ export function planDeDuplicarHuecos(args: {
               if (!deLaHermana.alternativas) delete deLaHermana.alternativas;
               entradas.push({
                 copia: {
-                  ...deLaHermana,
+                  // Una sesión nueva se escribe limpia: el rodaje de su hermana sin los segundos de su registro.
+                  ...escritoLimpio(deLaHermana),
                   origenId: `nueva:${pr.hermana}`,
                   dia: pr.dia,
                   orden: 90,
@@ -1329,16 +1456,18 @@ function duracionDeLaForma(
 function horasDelBloqueAnterior(
   b: HuecosDelBloqueAnterior | null,
   duracionDe?: (workoutId: number) => number | null,
-): { baseS: number; impactoS: number } | null {
+): HorasDelBloqueAnterior | null {
   if (!b) return null;
-  const s = (hs: readonly HuecoDelGrupo[]) =>
+  const s = (hs: readonly HuecoDelGrupo[], d?: string) =>
     hs.reduce((n, h) => {
       const x = sesionDelVolumen(h, duracionDe);
-      return n + ((DISCIPLINAS_DEL_VOLUMEN as readonly string[]).includes(x.disciplina) ? (x.duracionS ?? 0) : 0);
+      return n + ((d ? x.disciplina === d : (DISCIPLINAS_DEL_VOLUMEN as readonly string[]).includes(x.disciplina)) ? (x.duracionS ?? 0) : 0);
     }, 0);
   const baseS = s(b.base);
   const impactoS = s(b.impacto);
-  return baseS > 0 && impactoS > 0 ? { baseS, impactoS } : null;
+  if (!(baseS > 0 && impactoS > 0)) return null;
+  const porDisciplina = Object.fromEntries(DISCIPLINAS_DEL_VOLUMEN.map((d) => [d, { baseS: s(b.base, d), impactoS: s(b.impacto, d) }] as const));
+  return { baseS, impactoS, porDisciplina };
 }
 
 /** Las semanas del plan del grupo en la forma de `pasosRelativosDesdeLaBase`. */
@@ -1435,8 +1564,8 @@ export function enlacesDeLosTextos(args: {
  * (`esSesionDeTest`, 4-nov-2026, el juez ciego del caso 1: `800l`, `PMAX`,
  * `4KM Z4` se repetían o progresaban): no se repite ni se progresa; vuelve a la
  * sesión de entrenamiento del mismo día y deporte de la semana anterior a la de
- * origen (`historial`), tal cual; si no la hay, se queda como estaba y lo dice
- * (`test_sin_sesion`). Ni rota a otra forma. Después, SU SERIE
+ * origen (`historial`), tal cual; si no la hay, lo dice (`test_sin_sesion`) y
+ * no entra (ronda 4: queda fuera, con «Poner» para devolverlo). Ni rota a otra forma. Después, SU SERIE
  * (`progresarPorTendencia`): el mismo texto en las semanas anteriores del plan
  * (`historial`, sin las de descarga; emparejado con `serieDeLaSesion` entre
  * TODOS los huecos de texto de cada semana) — meseta o racha deciden y las
@@ -1492,6 +1621,20 @@ export function progresionDeTextosDelGrupo(args: {
     [...deLaAnterior]
       .sort((a, b) => a.orden - b.orden || a.id.localeCompare(b.id))
       .find((x) => x.dia === h.dia && x.disciplina === h.disciplina && esHuecoDeTexto(x) && !esSesionDeTest(x.titulo)) ?? null;
+  // Un TEST sin sesión de antes en bici o carrera: el RODAJE de su semana (`hermanaDe`) a lo que duraba el test, en su grano
+  // (ronda 4b, el C1 que perdió con los dos jueces: quitar el PMAX dejaba la bici corta). Si no hay rodaje, fuera.
+  const rodajeEnLugarDelTest = (h: HuecoDelGrupo): Extract<CambioDeTexto, { tipo: "texto" }> | null => {
+    const d = disciplinaDeTexto(h);
+    if (!d || d === "natacion" || !(h.duracionPedidaS! > 0)) return null;
+    const hermana = hermanaDe((args.huecosDelOrigen ?? []).filter((x) => !x.borrado && x.id !== h.id).map((x) => sesionDelVolumen(x)), h.disciplina);
+    if (!hermana?.titulo || hermana.duracionS == null) return null;
+    const grano = SUBIDA_DEL_RODAJE_LARGO.granoS[d];
+    const libre = partirLibre(hermana.titulo);
+    const deltaS = Math.round((h.duracionPedidaS! - hermana.duracionS) / grano) * grano;
+    const c = deltaS === 0 ? { texto: libre.cuerpo, duracionS: hermana.duracionS, distanciaM: hermana.distanciaM } : cambiarRodaje({ texto: libre.cuerpo, disciplina: d, deltaS, duracionS: hermana.duracionS, distanciaM: hermana.distanciaM });
+    if (!c) return null;
+    return { tipo: "texto", titulo: libre.volver(c.texto), duracionPedidaS: c.duracionS, distanciaPedidaM: c.distanciaM, motivo: "test_sin_sesion", cambia: true };
+  };
   const progresar: ProgresarTextoDelHueco = (h, destino) => {
     if (!esHuecoDeTexto(h)) return null;
     const disciplina = disciplinaDeTexto(h);
@@ -1511,12 +1654,33 @@ export function progresionDeTextosDelGrupo(args: {
             motivo: "test",
             cambia: antes.titulo !== h.titulo,
           }
-        : { tipo: "texto", titulo: h.titulo!, duracionPedidaS: h.duracionPedidaS ?? null, distanciaPedidaM: h.distanciaPedidaM ?? null, motivo: "test_sin_sesion", cambia: false };
+        : (rodajeEnLugarDelTest(h) ?? { tipo: "texto", titulo: h.titulo!, duracionPedidaS: h.duracionPedidaS ?? null, distanciaPedidaM: h.distanciaPedidaM ?? null, motivo: "test_sin_sesion", cambia: false });
     }
     // ── BLOQUE NUEVO TRAS UNA DESCARGA: al punto medio de SU sesión del bloque anterior (no de la N recortada) ──
+    // Bici y carrera vuelven a la ESTRUCTURA del bloque (`disciplinasDelBloque`, ronda 4): la sesión del impacto que le
+    // toca (la misma, o la de su día y deporte), a su punto medio y en SU día. El nado, solo si es la misma sesión.
     const ba = bloqueAnterior(destino);
     const suya = ba ? sesionesDelBloque(ba).get(h.id) : undefined;
-    if (suya?.base != null) {
+    const delBloque = esDeLaEstructuraDelBloque(disciplina);
+    // Bici y carrera sin su base en el bloque: su sesión del medio del bloque, tal cual (su punto medio en otra forma),
+    // con su envoltorio (su zona, su tipo, sus notas, su hora: ronda 4b).
+    if (suya && delBloque && suya.delMedio && !suya.porMolde && suya.base == null && suya.serie.length <= 1) {
+      const m = suya.delMedio;
+      return {
+        tipo: "texto",
+        titulo: m.titulo!,
+        duracionPedidaS: m.duracionPedidaS ?? null,
+        distanciaPedidaM: m.distanciaPedidaM ?? null,
+        motivo: "punto_medio",
+        cambia: m.titulo !== h.titulo,
+        envoltorio: m,
+        ...(suya.impacto.dia !== h.dia ? { dia: suya.impacto.dia } : {}),
+      };
+    }
+    // Sin su base: lo más atrás que llega su cadena en el bloque (la ronda 4: el `2x5' Z4` de su `2x7'`; sin cadena, la del
+    // impacto, que ocupa el sitio de la de recuperar).
+    const base = suya ? (suya.base ?? (delBloque ? (suya.serie[0] ?? null) : null)) : null;
+    if (suya && base != null && (suya.porMolde || delBloque)) {
       const t = progresarPorTendencia({
         serie: suya.serie,
         disciplina,
@@ -1524,13 +1688,38 @@ export function progresionDeTextosDelGrupo(args: {
         descarga: false,
         duracionS: suya.impacto.duracionPedidaS ?? null,
         distanciaM: suya.impacto.distanciaPedidaM ?? null,
-        bloqueNuevo: { base: suya.base, impacto: suya.serie[suya.serie.length - 1]!, desde: libre.cuerpo },
+        bloqueNuevo: {
+          base,
+          impacto: suya.serie[suya.serie.length - 1]!,
+          desde: libre.cuerpo,
+          siempre: delBloque,
+          rodaje: esRodajeDeUnaPieza(partirLibre(suya.impacto.titulo!).cuerpo, disciplina),
+        },
       });
       // Desde la DESCARGA, el punto medio sube lo que ella recortó; una sesión suya que ya mide más (no la recortó: la
-      // cambió) no se baja a él, se queda (en el banco: su `120'Z1` emparejado con el `75'Z1` del impacto).
-      const recortada = !t || ba!.impacto === args.origen.weekStart || !midePorEncima(libre.cuerpo, h.duracionPedidaS ?? null, t.texto, t.duracionS, disciplina);
-      if (t && recortada) {
-        return { tipo: "texto", titulo: libre.volver(t.texto), duracionPedidaS: t.duracionS, distanciaPedidaM: t.distanciaM, motivo: t.motivo, cambia: t.cambia };
+      // cambió) no se baja a él, se queda (en el banco: su `120'Z1` emparejado con el `75'Z1` del impacto). Solo si es la
+      // MISMA sesión: la de su día en el bloque es otra, y su sitio es de la del bloque.
+      const seQuedaLaSuya =
+        t != null && suya.porMolde && ba!.impacto !== args.origen.weekStart && midePorEncima(libre.cuerpo, h.duracionPedidaS ?? null, t.texto, t.duracionS, disciplina);
+      // Su día, el de su sesión del bloque (bici y carrera: «las sesiones y los días de su impacto»), también si se queda la suya:
+      // si no, su pareja no entra y quedan dos el mismo día y otro vacío (ronda 4b, el C29).
+      const suDia = delBloque && suya.impacto.dia !== h.dia ? { dia: suya.impacto.dia } : {};
+      if (t && seQuedaLaSuya && delBloque && suDia.dia !== undefined) {
+        return { tipo: "texto", titulo: h.titulo!, duracionPedidaS: h.duracionPedidaS ?? null, distanciaPedidaM: h.distanciaPedidaM ?? null, motivo: "punto_medio", cambia: false, ...suDia };
+      }
+      if (t && !seQuedaLaSuya) {
+        // La del bloque que ocupa el sitio de la de recuperar (otra sesión, no la misma) lleva su envoltorio y su cabecera.
+        const otra = delBloque && !suya.porMolde;
+        return {
+          tipo: "texto",
+          titulo: t.cambia ? (otra ? partirLibre(suya.impacto.titulo!) : libre).volver(t.texto) : h.titulo!,
+          duracionPedidaS: t.cambia ? t.duracionS : (h.duracionPedidaS ?? null),
+          distanciaPedidaM: t.cambia ? t.distanciaM : (h.distanciaPedidaM ?? null),
+          motivo: t.motivo,
+          cambia: t.cambia,
+          ...(otra && t.cambia ? { envoltorio: suya.impacto } : {}),
+          ...suDia,
+        };
       }
     }
     // ── SU SERIE, antes que las reglas ── (en IMPACTO, su meseta no frena la calidad)
@@ -1581,6 +1770,8 @@ export function progresionDeTextosDelGrupo(args: {
       descarga: destino.descarga === true,
       fase: destino.fase ?? "base",
       impacto,
+      // La zona que dice su cabecera de TP (`Natación · Z6`): la de su serie de calidad sin zona escrita (ronda 4d).
+      zonaDeLaSesion: /(?<![A-Za-z])Z(\d)(?!\d)/.exec(libre.cabecera ?? "")?.[0] ?? null,
       duracionS: h.duracionPedidaS ?? null,
       distanciaM: h.distanciaPedidaM ?? null,
       parametros: args.parametros,
@@ -1594,15 +1785,119 @@ export function progresionDeTextosDelGrupo(args: {
       cambia: r.cambia,
     };
   };
+  // ── LA ESTRUCTURA DEL BLOQUE tras una descarga (ronda 4): lo de bici y carrera de su impacto que no tiene sesión en la
+  // N entra (a su punto medio, en su día), y lo de la N de bici y carrera sin sesión en el bloque deja su sitio a la
+  // del bloque de su día (si la hay; si no, se queda).
+  const estructuraDelBloque = (destino: SemanaDestino): EstructuraDelBloque | null => {
+    const ba = bloqueAnterior(destino);
+    if (!ba) return null;
+    const delImpacto = (huecosDe(ba.impacto) ?? []).filter((x) => {
+      const d = esHuecoDeTexto(x) ? disciplinaDeTexto(x) : null;
+      return d != null && esDeLaEstructuraDelBloque(d) && !esSesionDeTest(x.titulo) && seLeeDelBloque(partirLibre(x.titulo!).cuerpo, d);
+    });
+    if (delImpacto.length === 0) return null;
+    const pareadas = sesionesDelBloque(ba);
+    const conPareja = new Set([...pareadas.values()].map((x) => x.impacto.id));
+    // Su serie en el bloque, la de cada sesión del impacto (como si se duplicara el impacto).
+    const enSuBloque = sesionesEnElBloqueAnterior({ semanas: args.semanas, origen: { weekStart: ba.impacto }, huecosDe, base: ba.base, impacto: ba.impacto });
+    const nuevas: EstructuraDelBloque["nuevas"] = [];
+    for (const x of delImpacto) {
+      if (conPareja.has(x.id)) continue;
+      const d = disciplinaDeTexto(x)!;
+      const libre = partirLibre(x.titulo!);
+      const s = enSuBloque.get(x.id);
+      if (s?.delMedio) {
+        const m = s.delMedio;
+        nuevas.push({
+          hueco: x,
+          cambio: { tipo: "texto", titulo: m.titulo!, duracionPedidaS: m.duracionPedidaS ?? null, distanciaPedidaM: m.distanciaPedidaM ?? null, motivo: "punto_medio", cambia: true },
+        });
+        continue;
+      }
+      // Sin su base, lo más atrás de su cadena; sin cadena (ni su sesión del medio), es de su PICO: entra a su nivel, pero el
+      // volumen la deja fuera si su disciplina ya pasa lo suyo (ronda 4c: «que no entren las sesiones de pico»).
+      if (!s) continue;
+      const base = s.base ?? s.serie[0] ?? libre.cuerpo;
+      const pico = s.base == null && s.serie.length <= 1;
+      const t = progresarPorTendencia({
+        serie: s.serie.length > 0 ? s.serie : [libre.cuerpo],
+        disciplina: d,
+        pasos: 0,
+        descarga: false,
+        duracionS: x.duracionPedidaS ?? null,
+        distanciaM: x.distanciaPedidaM ?? null,
+        bloqueNuevo: { base, impacto: libre.cuerpo, desde: libre.cuerpo, siempre: true, rodaje: esRodajeDeUnaPieza(libre.cuerpo, d) },
+      });
+      nuevas.push({
+        hueco: x,
+        ...(pico ? { pico: true } : {}),
+        cambio: {
+          tipo: "texto",
+          titulo: t ? libre.volver(t.texto) : x.titulo!,
+          duracionPedidaS: t ? t.duracionS : (x.duracionPedidaS ?? null),
+          distanciaPedidaM: t ? t.distanciaM : (x.distanciaPedidaM ?? null),
+          motivo: "punto_medio",
+          cambia: true,
+        },
+      });
+    }
+    const ocupados = new Set(delImpacto.map((x) => `${x.dia}|${x.disciplina}`));
+    const ceden = new Set(
+      (args.huecosDelOrigen ?? [])
+        .filter((h) => {
+          const d = !h.borrado && esHuecoDeTexto(h) ? disciplinaDeTexto(h) : null;
+          return d != null && esDeLaEstructuraDelBloque(d) && !esSesionDeTest(h.titulo) && !pareadas.has(h.id) && ocupados.has(`${h.dia}|${h.disciplina}`);
+        })
+        .map((h) => h.id),
+    );
+    return { nuevas, ceden };
+  };
+  progresar.estructuraDelBloque = estructuraDelBloque;
   progresar.bloqueAnterior = (destino) => {
     const ba = bloqueAnterior(destino);
     const base = ba ? huecosDe(ba.base) : null;
     const impacto = ba ? huecosDe(ba.impacto) : null;
     if (!ba || !base || !impacto || base.length === 0 || impacto.length === 0) return null;
-    const referencias = new Map([...sesionesDelBloque(ba)].map(([id, x]) => [id, x.impacto] as const));
+    // Contra qué mide el volumen su techo: la MISMA sesión del impacto, o la del bloque que ocupa su sitio (bici y carrera).
+    const referencias = new Map<string, HuecoDelGrupo>();
+    for (const [id, x] of sesionesDelBloque(ba)) if (x.porMolde || esDeLaEstructuraDelBloque(x.impacto.disciplina)) referencias.set(id, x.impacto);
+    for (const n of estructuraDelBloque(destino)?.nuevas ?? []) referencias.set(`${PREFIJO_DEL_BLOQUE}${n.hueco.id}`, n.hueco);
     return { base, impacto, referencias };
   };
   return progresar;
+}
+
+/** El `origenId` de una sesión que entra desde el impacto del bloque anterior (no la tenía la N): «bloque:<hueco>». */
+export const PREFIJO_DEL_BLOQUE = "bloque:";
+
+/** Lo que pone y lo que quita la estructura del bloque en la primera carga tras una descarga. */
+export interface EstructuraDelBloque {
+  /** Las sesiones de bici y carrera de su impacto sin sesión en la N, cada una con su texto a su punto medio. */
+  nuevas: Array<{ hueco: HuecoDelGrupo; cambio: Extract<CambioDeTexto, { tipo: "texto" }>; pico?: boolean }>;
+  /** Los huecos de bici y carrera de la N sin sesión en el bloque cuyo día y deporte ocupa una del bloque: dejan su sitio. */
+  ceden: ReadonlySet<string>;
+}
+
+/**
+ * Un texto nuevo de bici o carrera (una sesión que entra, o su punto medio) escrito LIMPIO: un rodaje con los
+ * segundos de un registro (`58'46"Z1`) pasa a su resolución (`limpiarRodaje`). PURA.
+ */
+function escritoLimpio<T extends { titulo: string | null; duracionPedidaS?: number | null; distanciaPedidaM?: number | null; disciplina: string }>(x: T): T {
+  const d = disciplinaDeTexto(x);
+  if (!d || !x.titulo) return x;
+  const libre = partirLibre(x.titulo);
+  const l = limpiarRodaje({ texto: libre.cuerpo, disciplina: d, duracionS: x.duracionPedidaS ?? null, distanciaM: x.distanciaPedidaM ?? null });
+  return l ? { ...x, titulo: libre.volver(l.texto), duracionPedidaS: l.duracionS, distanciaPedidaM: l.distanciaM } : x;
+}
+
+/** ¿Vuelve esta disciplina a la estructura de su bloque tras una descarga (`disciplinasDelBloque`)? PURA. */
+function esDeLaEstructuraDelBloque(d: string): boolean {
+  return (PARAMETROS_DE_TENDENCIA.disciplinasDelBloque as readonly string[]).includes(d);
+}
+
+/** ¿Un RODAJE (todo en Z1, sin series sin zona) de bici o carrera? Su punto medio se escribe limpio. PURA. */
+function esRodajeDeUnaPieza(cuerpo: string, disciplina: DisciplineCode): boolean {
+  return disciplina !== "natacion" && esRodaje(cuerpo, disciplina) && !esSerieSinZona(cuerpo, disciplina);
 }
 
 /**
@@ -1620,10 +1915,18 @@ function midePorEncima(a: string, duracionA: number | null, b: string, duracionB
 export interface SesionEnElBloqueAnterior {
   /** Su sesión en la semana de impacto (la misma de la N si la N es el impacto). */
   impacto: HuecoDelGrupo;
-  /** Sus cuerpos, de la base (o lo más atrás que llegue) al impacto. */
+  /** Sus cuerpos, de la base (o lo más atrás que llegue su cadena dentro del bloque) al impacto. */
   serie: string[];
   /** Su cuerpo en la BASE, si se encuentra (la misma sesión: su molde). */
   base: string | null;
+  /** ¿Es la MISMA sesión (su molde, con la holgura de un recorte)? Si no, es la de su mismo día y deporte. */
+  porMolde: boolean;
+  /**
+   * Si su sesión del impacto no llega a la base del bloque: la de su mismo día y
+   * deporte en la semana del MEDIO del bloque (`fraccionDelBloqueNuevo` del camino, de su base a su impacto), su
+   * punto medio en otra forma (el juez ciego del C29: `6x3' Z5 /1' andando` → el `6x2' Z5 6' Z4` de la semana de antes).
+   */
+  delMedio?: HuecoDelGrupo | null;
 }
 
 /**
@@ -1632,7 +1935,8 @@ export interface SesionEnElBloqueAnterior {
  * descarga, que la recortó, sino su sesión del bloque anterior). Su sesión en
  * el IMPACTO: la del mismo molde (`emparejarSemanas`, con la holgura de un
  * recorte: ×`maxRatioDeEmparejar`²) o, si no la hay, la del mismo día y
- * deporte. Y su serie desde el impacto hacia atrás por TODAS las semanas de
+ * deporte; y, en bici y carrera (`disciplinasDelBloque`), la que quede de su deporte, la del día más
+ * cerca. Y su serie desde el impacto hacia atrás por TODAS las semanas de
  * carga leídas del bloque hasta su BASE (sin el tope de 3 de la serie: se
  * salta las que no se leyeron); si la cadena se rompe antes, la de la base de
  * su mismo molde, con la holgura de las semanas que las separan. PURA.
@@ -1648,14 +1952,33 @@ export function sesionesEnElBloqueAnterior(args: {
   const textos = (weekStart: string) => (args.huecosDe(weekStart) ?? []).flatMap((h) => sesionDeTexto(h) ?? []);
   const delOrigen = textos(args.origen.weekStart);
   const huecosDelImpacto = args.huecosDe(args.impacto) ?? [];
-  const delImpacto = textos(args.impacto);
+  // Solo las que el lector lee (entera o por partes): «Competición en Rates…» no es una sesión a la que volver.
+  const delImpacto = textos(args.impacto).filter((x) => seLeeDelBloque(x.texto, x.disciplina));
   if (delOrigen.length === 0 || delImpacto.length === 0) return out;
   const r = PARAMETROS_DE_TENDENCIA.maxRatioDeEmparejar;
   // Su sesión en el impacto: la misma (por molde, con la holgura de un recorte) o la de su día y deporte.
+  // En bici y carrera (que vuelven a la estructura de su bloque), antes la MISMA sesión en su MISMO día: el `120'Z1` del
+  // jueves de la descarga es el `180'Z1` del jueves del bloque, no su `90'Z1` del martes (ronda 4, el C28).
+  const enSuDia = new Map<string, string>();
+  if (args.origen.weekStart !== args.impacto) {
+    for (let dia = 1; dia <= 7; dia++) {
+      const deN = delOrigen.filter((x) => x.dia === dia && esDeLaEstructuraDelBloque(x.disciplina));
+      const deI = delImpacto.filter((x) => x.dia === dia && esDeLaEstructuraDelBloque(x.disciplina));
+      if (deN.length > 0 && deI.length > 0) for (const [a, b] of emparejarSemanas(deN, deI, { maxRatioDeEmparejar: r * r })) enSuDia.set(a, b);
+    }
+  }
   const pareja =
     args.origen.weekStart === args.impacto
       ? new Map(delOrigen.map((s) => [s.id, s.id] as const))
-      : emparejarSemanas(delOrigen, delImpacto, { maxRatioDeEmparejar: r * r });
+      : new Map([
+          ...enSuDia,
+          ...emparejarSemanas(
+            delOrigen.filter((x) => !enSuDia.has(x.id)),
+            delImpacto.filter((x) => ![...enSuDia.values()].includes(x.id)),
+            { maxRatioDeEmparejar: r * r },
+          ),
+        ]);
+  const porMolde = new Set(pareja.keys());
   const usadas = new Set(pareja.values());
   for (const s of delOrigen) {
     if (pareja.has(s.id)) continue;
@@ -1665,6 +1988,18 @@ export function sesionesEnElBloqueAnterior(args: {
       usadas.add(mismoDia.id);
     }
   }
+  // Y en las disciplinas que vuelven a la estructura de su bloque (bici y carrera, tras una descarga), la que queda de su
+  // deporte, la del día más cerca: la sesión de recuperar deja su sitio a la del bloque (ronda 4).
+  for (const s of delOrigen) {
+    if (pareja.has(s.id) || !esDeLaEstructuraDelBloque(s.disciplina) || args.origen.weekStart === args.impacto) continue;
+    const otra = delImpacto
+      .filter((x) => !usadas.has(x.id) && x.disciplina === s.disciplina)
+      .sort((a, b) => Math.abs(a.dia - s.dia) - Math.abs(b.dia - s.dia) || a.dia - b.dia)[0];
+    if (otra) {
+      pareja.set(s.id, otra.id);
+      usadas.add(otra.id);
+    }
+  }
   // Las semanas de carga leídas del bloque, del impacto a la base.
   const semanasDelBloque = [...args.semanas]
     .filter((s) => s.descarga !== true && s.weekStart >= args.base && s.weekStart <= args.impacto && args.huecosDe(s.weekStart) != null)
@@ -1672,21 +2007,52 @@ export function sesionesEnElBloqueAnterior(args: {
   const sesiones = semanasDelBloque.map((s) => textos(s.weekStart));
   const llegaALaBase = semanasDelBloque[semanasDelBloque.length - 1]?.weekStart === args.base;
   const deLaBase = llegaALaBase ? sesiones[sesiones.length - 1]! : [];
+  // La semana del medio del bloque (de las leídas, de la base al impacto), y su sesión de ese día y deporte.
+  const delBloqueEnOrden = [...semanasDelBloque].reverse();
+  const f = Math.min(1, Math.max(0, PARAMETROS_DE_TENDENCIA.fraccionDelBloqueNuevo));
+  const medio = delBloqueEnOrden.length > 2 ? delBloqueEnOrden[Math.round(f * (delBloqueEnOrden.length - 1))] : undefined;
+  const huecosDelMedio = medio && medio.weekStart !== args.impacto ? (args.huecosDe(medio.weekStart) ?? []) : [];
+  // Una sola vez cada una (ronda 4c, el C27: dos carreras del jueves cogían el mismo `2x6'Z4` y se perdía el `12x1'Z4`).
+  const delMedioUsadas = new Set<string>();
+  const delMedioDe = (x: HuecoDelGrupo): HuecoDelGrupo | null => {
+    const libres = huecosDelMedio.filter(
+      (y) => !y.borrado && !delMedioUsadas.has(y.id) && esHuecoDeTexto(y) && y.dia === x.dia && y.disciplina === x.disciplina && !esSesionDeTest(y.titulo),
+    );
+    const m = libres.find((y) => seLeeDelBloque(partirLibre(y.titulo!).cuerpo, y.disciplina)) ?? null;
+    if (m) delMedioUsadas.add(m.id);
+    return m;
+  };
   for (const [id, idImpacto] of pareja) {
     const impacto = huecosDelImpacto.find((h) => h.id === idImpacto);
     const yo = delImpacto.find((x) => x.id === idImpacto);
     if (!impacto || !yo) continue;
     const serie = serieDeLaSesion(idImpacto, sesiones, { maxRatioDeEmparejar: r, maxAntecesores: sesiones.length });
+    const mismo = porMolde.has(id);
     if (llegaALaBase && serie.length === sesiones.length && sesiones.length > 1) {
-      out.set(id, { impacto, serie, base: serie[0]! });
+      out.set(id, { impacto, serie, base: serie[0]!, porMolde: mismo });
       continue;
     }
     // La cadena se rompe antes de la base: la de la base de su mismo molde, con la holgura de las semanas entre medias.
     const directa = llegaALaBase && sesiones.length > 1 ? emparejarSemanas([yo], deLaBase, { maxRatioDeEmparejar: r ** (sesiones.length - 1) }).get(idImpacto) : undefined;
     const base = directa ? deLaBase.find((x) => x.id === directa)!.texto : null;
-    out.set(id, { impacto, serie: base != null ? [base, yo.texto] : [yo.texto], base });
+    // Sin su base, su cadena dentro del bloque tal cual (lo más atrás que llega); sin cadena, la del medio del bloque.
+    // Sin cadena en el bloque (solo su impacto): la de su día en la semana del medio.
+    const sinCadena = base == null && serie.length <= 1;
+    out.set(id, {
+      impacto,
+      serie: base != null ? [base, yo.texto] : serie.length > 0 ? serie : [yo.texto],
+      base,
+      porMolde: mismo,
+      ...(sinCadena ? { delMedio: delMedioDe(impacto) } : {}),
+    });
   }
   return out;
+}
+
+/** ¿El lector lee esta sesión (entera o por partes)? Las que no, no son una sesión del bloque a la que volver. PURA. */
+function seLeeDelBloque(texto: string, disciplina: string): boolean {
+  const d = disciplinaDeTexto({ disciplina });
+  return d != null && (medidaDelTexto(texto, d) != null || medidaPorPartes(texto, d) != null);
 }
 
 /**

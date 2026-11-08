@@ -6,6 +6,7 @@ import {
   cambiarLaSerie,
   duracionDelRodajeLargo,
   esSesionDeTest,
+  limpiarRodaje,
   unaRepeticionMasDelNado,
   enlazarTextoASuPeldano,
   esCalidad,
@@ -16,7 +17,7 @@ import {
   SUBIDA_DEL_RODAJE_LARGO,
   zonasEscritas,
 } from "./progresar-texto";
-import { caeEnSuTecho } from "./progresar-por-tendencia";
+import { caeEnSuTecho, duracionTrasElCambio } from "./progresar-por-tendencia";
 
 /**
  * La semana REAL del grupo (19-oct-2026, 14 huecos, 12 de texto de TP): con
@@ -287,9 +288,9 @@ describe("la palanca no rompe su techo, y una sesión suave no cambia de zonas (
 });
 
 describe("progresarTexto — la sesión que el lector no mide entera (4-nov-2026, banco de la ronda 3)", () => {
-  it("caso 2: la pista en metros sin ritmo ya no sube a 3x (+50 %) con su duración congelada; en una carrera larga no cabe nada", () => {
+  it("caso 2: la pista en metros sin ritmo ya no sube a 3x (+50 %) con su duración congelada; en un hueco de 62’, una repetición dentro (ronda 4, C3)", () => {
     const pista = `2x(8x200Z6 r=30"Z1)R=5’Z1`;
-    expect(progresarTexto({ ...base, texto: pista, disciplina: "carrera", duracionS: 3708 })).toMatchObject({ texto: pista, cambia: false, motivo: "meseta" });
+    expect(progresarTexto({ ...base, texto: pista, disciplina: "carrera", duracionS: 3708 })).toMatchObject({ texto: `2x(9x200Z6 r=30"Z1)R=5’Z1`, cambia: true });
     // En una carrera corta (+20 %), una repetición dentro (×1,125), y su duración a su ritmo (el de su hueco, creíble).
     const corta = progresarTexto({ ...base, texto: pista, disciplina: "carrera", duracionS: 3000 });
     expect(corta.texto).toBe(`2x(9x200Z6 r=30"Z1)R=5’Z1`);
@@ -297,13 +298,12 @@ describe("progresarTexto — la sesión que el lector no mide entera (4-nov-2026
     expect(corta.duracionS).toBe(3000 + 60 + 400 * 0.6);
   });
 
-  it("caso 3: metros y minutos mezclados, 3x no cabe; sube una repetición de su pieza más alta (Z8), y la duración con ella", () => {
+  it("caso 3: metros y minutos mezclados, 3x no cabe; se alarga su PRINCIPAL (la de 1000 Z6), no las zancadas (ronda 4, C5)", () => {
     const mezcla = `20'Z1 4x40" progresivos -------- 2x 1000/1' Z6 800/1' Z6 600/1' Z6 5' Z1 6x30"Z8 / 30"andando. -------- 5'Z1`;
     const r = progresarTexto({ ...base, texto: mezcla, disciplina: "carrera", duracionS: 3850, distanciaM: 15271 });
-    expect(r.texto).toBe(mezcla.replace(`6x30"Z8`, `7x30"Z8`));
-    // Solo mueve segundos: 2 vueltas × (30" + 30" andando).
-    expect(r.duracionS).toBe(3850 + 120);
-    expect(r.distanciaM).toBeGreaterThan(15271);
+    expect(r.texto).toBe(mezcla.replace(`2x 1000/1'`, `2x 1100/1'`));
+    // Mueve metros (2 vueltas × 100 m): su duración, a su ritmo, el de su hueco llevado a su banda creíble (0,15 s/m): +30 s.
+    expect(r).toMatchObject({ duracionS: 3880, distanciaM: 15390 });
   });
 });
 
@@ -316,15 +316,16 @@ describe("progresarTexto — IMPACTO en sus textos de TP de UNA línea: la pieza
     // En CARGA, como antes: una cantidad que el lector no mide, se copia.
     expect(progresarTexto({ ...base, texto: t, disciplina: "natacion", duracionS: 3490, distanciaM: 4000 })).toMatchObject({ cambia: false, motivo: "dosis_sin_medir" });
   });
-  it("caso 7, nado del jueves: la Z6 por encima de la Z4 (4x50 Z6 → 5x50, en sus dos vueltas)", () => {
+  it("caso 7, nado del jueves: en IMPACTO su serie de CALIDAD (Z5 o más) sube aunque mida menos que la Z4 (ronda 4d: 4x50 Z6 → 5x50, en sus dos vueltas)", () => {
     const t = `10x100/20" 2-Z1 2-AL 50 ESP/50Z1 2-AL 50 PN LAT/50 PROG 2-RESP C3-C5 2-5CL PROG/5CLZ1 ------ 2x 4x100/15"Z4 4x50/30"Z6 100 Z1 ------ 200Z1`;
     const r = progresarTexto({ ...impacto, texto: t, disciplina: "natacion", duracionS: 2537, distanciaM: 2700 });
     expect(r.texto).toBe(t.replace(`4x50/30"Z6`, `5x50/30"Z6`));
-    expect(r.distanciaM).toBe(2800);
+    // (Sus metros, en su notación: el `2x` va pegado a los 4x100, como en el C12 de los jueces; +50.)
+    expect(r.distanciaM).toBe(2750);
   });
-  it("caso 6, bici de varias piezas: la Z6 no se alarga al doble (4x1' → 4x2' es +100 %): una repetición más", () => {
+  it("caso 6, bici de varias piezas: sube la de más volumen en calidad (la Z4 de 3’, un minuto: +33 %, dentro del salto)", () => {
     const r = progresarTexto({ ...impacto, texto: "4x3'Z4 4x2'Z5 4x1' Z6", disciplina: "ciclismo", duracionS: 5880 });
-    expect(r).toMatchObject({ texto: "4x3'Z4 4x2'Z5 5x1' Z6", duracionS: 5940 });
+    expect(r).toMatchObject({ texto: "4x4'Z4 4x2'Z5 4x1' Z6", duracionS: 6120 });
   });
   it("caso 6, carrera de dos piezas sin repeticiones: se alarga un minuto la más alta", () => {
     expect(progresarTexto({ ...impacto, texto: "10' progresivos a Z6 10' Z5", disciplina: "carrera", duracionS: 2700 })).toMatchObject({
@@ -370,7 +371,8 @@ describe("ronda 3b (4-nov-2026): lo que cazaron el validador y los jueces", () =
   it("el nado de más cuando faltan horas de nado: una repetición de su serie principal, también en sus nados de técnica (caso 2)", () => {
     const t = `8x75/10" 1-Z1 1-M-ESP-BZ 1-PN 1-PROG Z3 2x 8x50/10" TUBO BR (25REM-25Z1) 8x25/10" PROG 1-4 22x100/10" BR PA Z2 200Z1`;
     const r = unaRepeticionMasDelNado({ texto: t, duracionS: 4026, distanciaM: 4200 });
-    expect(r).toMatchObject({ texto: t.replace("22x100", "23x100"), distanciaM: 4400, duracionS: Math.round((4026 * 4400) / 4200) });
+    // Los metros, en SU notación (ronda 4c, `metrosDelCambio`: el `2x` va pegado a los 8x50, no alcanza a los 100): +100 m.
+    expect(r).toMatchObject({ texto: t.replace("22x100", "23x100"), distanciaM: 4300, duracionS: Math.round((4026 * 4300) / 4200) });
   });
 });
 
@@ -380,5 +382,73 @@ describe("duelo r3 vs r3b: la serie principal del nado es la de `piezaPrincipal`
     const r = unaRepeticionMasDelNado({ texto: t, duracionS: 3650, distanciaM: 4200 });
     expect(r?.texto).toBe(t.replace("2x200/20 Z2", "3x200/20 Z2"));
     expect(r!.distanciaM!).toBeGreaterThan(4200);
+  });
+});
+
+describe("ronda 4c: el nado sube SOLO por su serie principal (los jueces del AJUSTE: C14, C16, C17, C18, C5)", () => {
+  const mas = (texto: string, distanciaM: number) => unaRepeticionMasDelNado({ texto, duracionS: 3000, distanciaM })?.texto ?? null;
+  it("su serie Z2 o más de más metros; un Z1 solo si es el nado entero", () => {
+    expect(mas(`8x100/10" Z1 12x100/10" BR PA Z2 200Z1`, 2200)).toBe(`8x100/10" Z1 13x100/10" BR PA Z2 200Z1`);
+    expect(mas(`8x500/30" Z1`, 4000)).toBe(`9x500/30" Z1`);
+  });
+  it("nunca un calentamiento Z1, una pieza de dentro de otra (`1º 8x100` de un `5x800`) ni un progresivo", () => {
+    expect(mas(`8x100/10" Z1 ---- 2x 300/15" AL 50Z1/50ESP 6x75/10" PUÑOS-OK-MANOS 8x50/15" PROG 1-3 ---- 2x300/15" MAT CRUZ`, 3700)).toBeNull();
+    expect(mas(`5x800/40" 1º 8x100/10" Z1 2º 2x400/30" 100Z1-100PROGZ2 3º,4º LOCMOOTOR Z1-Z3 5º Z1`, 4000)).toBeNull();
+    expect(mas(`6x100/10" Z1 4x50/20" prog Z3 200Z1`, 1000)).toBeNull();
+  });
+});
+
+describe("ronda 4d: en IMPACTO, la serie de CALIDAD del nado es la que sube (C3 del AJUSTE)", () => {
+  const D2 = `9x200 3/ 25 DESC - 25 PN ESP - 100Z1 3/ PROG Z2 pa 3/ 5 CL PROG - 5 CLZ1 2x 9x50 C/50" 200 BR 4x150/10" AL (25 SUB - 125 Z1) 200Z1`;
+  it("su cabecera dice Z6 y ninguna pieza la escribe: su serie a salida fija (`2x 9x50 C/50\"` → `2x 10x50`)", () => {
+    const r = progresarTexto({ ...base, impacto: true, texto: D2, disciplina: "natacion", duracionS: 3500, distanciaM: 3900, zonaDeLaSesion: "Z6" });
+    expect(r.texto).toBe(D2.replace("2x 9x50", "2x 10x50"));
+  });
+  it("un PROG nunca es la principal: `4x50/20\" prog Z3` no sube en IMPACTO", () => {
+    const t = `3X 4x200/10" I/Z1 II/25N-25X 4x100/10" AL 25Z3-75Z1 (cada 100 salto un 25 la Z3) 4x50/20" prog Z3`;
+    const r = progresarTexto({ ...base, impacto: true, texto: t, disciplina: "natacion", duracionS: 3700, distanciaM: 4100 });
+    expect(r.texto).not.toContain(`5x50/20" prog Z3`);
+  });
+  it("búsqueda amplia (la natación sigue corta en IMPACTO): otra serie con zona, también la Z1 que no es medio nado", () => {
+    const t = `8x150/10" Z1 3X 6x25/10" PN tabla 6x25/5" prog 1-3 400 Z1 pa 6x100/10" AL. 25M-75 Z1 100Z1`;
+    expect(unaRepeticionMasDelNado({ texto: t, distanciaM: 4000, duracionS: 3800 })).toBeNull();
+    expect(unaRepeticionMasDelNado({ texto: t, distanciaM: 4000, duracionS: 3800, busqueda: "amplia" })?.texto).toBe(t.replace("8x150", "9x150"));
+  });
+  it("ni en la búsqueda amplia un calentamiento Z1: el de su primera parte (`8x100 Z1 ----`) o el primero que no es claramente su serie", () => {
+    const parte = `8x100/10" Z1 ---- 2x 300/15" AL 50Z1/50ESP 6x75/10" PUÑOS-OK-MANOS 6x25/15" PROG 1-6 ---- 2x300/15" MAT CRUZ`;
+    expect(unaRepeticionMasDelNado({ texto: parte, distanciaM: 3200, duracionS: 2900, busqueda: "amplia" })).toBeNull();
+    const primero = `6x100/10" Z1 2x300/20" MAT CRUZ 6x100/10" Z1`;
+    expect(unaRepeticionMasDelNado({ texto: primero, distanciaM: 1800, duracionS: 1700, busqueda: "amplia" })?.texto).toBe(`6x100/10" Z1 2x300/20" MAT CRUZ 7x100/10" Z1`);
+  });
+});
+
+describe("ronda 4b: los rodajes se escriben limpios sin recortar ni inflar (el validador)", () => {
+  it("un registro se limpia hacia ARRIBA en su grano: `36'24\"` → 40’ (no 35’), `3'30\"` → 4’ (no 5’)", () => {
+    expect(limpiarRodaje({ texto: `36'24"Z1`, disciplina: "carrera", duracionS: 2184 })).toMatchObject({ texto: "40'Z1", duracionS: 2400 });
+    expect(limpiarRodaje({ texto: `3'30"Z1`, disciplina: "carrera", duracionS: 210 })).toMatchObject({ texto: "4'Z1", duracionS: 240 });
+    expect(limpiarRodaje({ texto: "45'Z1", disciplina: "carrera", duracionS: 2700 })).toBeNull();
+  });
+  it("«tras cada bloque» en un hueco que no llena: crece en su proporción (C11: 2 bloques de 16’ → 18’), no solo los 2’ escritos", () => {
+    const r = progresarTexto({ ...base, texto: "16' cotinuos despues de cada bloque de fuerza", disciplina: "carrera", duracionS: 2880, pasos: 1 });
+    // Sin serie, su regla: un rodaje corto se copia; la cuenta se prueba con la de la duración.
+    expect(r.cambia).toBe(false);
+    expect(duracionTrasElCambio({ antes: "16' tras cada bloque", despues: "18' tras cada bloque", disciplina: "carrera", duracionS: 2880, distanciaM: null })).toEqual({ duracionS: 3240, distanciaM: null });
+    // Y sin «cada», lo escrito de más, sumado (el C18).
+    expect(duracionTrasElCambio({ antes: "10x1'Z6/2' suaves", despues: "12x1'Z6/2' suaves", disciplina: "ciclismo", duracionS: 7200, distanciaM: null })).toEqual({ duracionS: 7560, distanciaM: null });
+  });
+});
+
+describe("ronda 4: la pieza PRINCIPAL es la de más volumen en calidad, nunca las zancadas (C5, C6, C7 del AJUSTE)", () => {
+  it("IMPACTO (C6): `… 2x1000/1' Z6 2x800/1' Z6 … 6x30\"Z8` sube la serie Z6, no las zancadas Z8", () => {
+    const texto = `15'Z1 4x40" progresivos -------- 2x1000/1' Z6 2x800/1' Z6 2x600/1' Z6 2x400/1' Z6 5' Z1 6x30"Z8 / 30"andando. -------- 5'Z1`;
+    const r = progresarTexto({ ...base, impacto: true, texto, disciplina: "carrera", duracionS: 3840 });
+    expect(r).toMatchObject({ texto: texto.replace(`2x1000/1'`, `2x1100/1'`), cambia: true, duracionS: 3888 });
+  });
+
+  it("IMPACTO (C7): `6x2' Z5 6' Z4 6x30\" Z6` sube la principal Z5, no los 30\" Z6", () => {
+    const r = progresarTexto({ ...base, impacto: true, texto: `6x2' Z5 6' Z4 6x30" Z6`, disciplina: "carrera", duracionS: 3420 });
+    expect(r).toMatchObject({ texto: `7x2' Z5 6' Z4 6x30" Z6`, cambia: true, duracionS: 3540 });
+    expect(r.texto).not.toBe(`6x2' Z5 6' Z4 6x30" Z6`);
+    expect(r.texto.startsWith(`6x2' Z5`)).toBe(false);
   });
 });

@@ -90,7 +90,7 @@ export function sesionDelHueco(
 export function sesionDeLaCopia(n: HuecoNuevoDeCopia, textoDe?: TextoDelEntreno): SesionDelBanco | null {
   const s = sesionDelHueco(n, textoDe);
   if (!s) return null;
-  const porque = n.nueva ? "volumen (sesión nueva)" : (n.porQue ?? n.motivoDelTexto ?? n.motivo ?? "igual");
+  const porque = n.nueva ? (n.porQue === "punto medio" ? "punto medio (sesión del bloque)" : "volumen (sesión nueva)") : (n.porQue ?? n.motivoDelTexto ?? n.motivo ?? "igual");
   return { dia: s.dia, disciplina: s.disciplina, texto: s.texto, duracion_s: s.duracion_s, distancia_m: s.distancia_m, cambio: String(porque) };
 }
 

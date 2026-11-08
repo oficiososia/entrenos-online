@@ -117,7 +117,8 @@ describe("progresarPorTendencia", () => {
   // El rodillo de los casos 10 y 12 del banco (Adarraga, oct-2026).
   it("TENDENCIA (caso 12): `4x17' faciles.` → `4x20'` → `4x22'` ⇒ `4x24'` (+2', el paso menor)", () => {
     const r = progresarPorTendencia({ ...base, serie: ["4x17' faciles.", "4x20' faciles.", "4x22' faciles."], disciplina: "ciclismo", duracionS: 6000 });
-    expect(r).toMatchObject({ texto: "4x24' faciles.", cambia: true, motivo: "racha", duracionS: 6545 });
+    // Lo que dura: los 8’ que añade lo escrito, sobre su hueco (ronda 4, el juez ciego del C26: 6000 + 480, no ×1,09).
+    expect(r).toMatchObject({ texto: "4x24' faciles.", cambia: true, motivo: "racha", duracionS: 6480 });
   });
 
   it("una sola subida (caso 10: `4x15'` → `4x17'`) sigue siendo un salto suelto: no decide", () => {
@@ -152,7 +153,7 @@ describe("progresarPorTendencia — bloque nuevo: al PUNTO MEDIO entre su base y
   // Los textos del caso 11 del banco (base 28-sep, IMPACTO 12-oct). Quien llama solo pide el punto medio tras una descarga (`bloqueAnteriorDe`).
   it("textos del caso 11: el rodillo `4x15'` (base) → `4x17'` → `4x20'` (impacto) ⇒ `4x17'` (17,5’ en su grano, el empate hacia la base)", () => {
     const r = progresarPorTendencia({ ...bloqueNuevo(["4x15' faciles.", "4x17' faciles.", "4x20' faciles."]), disciplina: "ciclismo", duracionS: 5520 });
-    expect(r).toMatchObject({ texto: "4x17' faciles.", cambia: true, motivo: "punto_medio", duracionS: 4692 });
+    expect(r).toMatchObject({ texto: "4x17' faciles.", cambia: true, motivo: "punto_medio", duracionS: 5520 - 4 * 180 });
   });
 
   it("textos del caso 11: el largo de bici 120’ → 135’ → 160’ ⇒ 140’; el nado 6 → 6 → 8 repeticiones ⇒ 7", () => {
@@ -221,9 +222,11 @@ describe("caeEnSuTecho — la sesión que el lector no mide entera se acota por 
     expect(medidaPorPartes(MEZCLA, "carrera")?.m).toBe(4800);
   });
 
-  it("2x → 3x es ×1,5: no cabe; tampoco 2x(9x200) en una carrera larga (+12,5 % frente a +10 %)", () => {
+  it("2x → 3x es ×1,5: no cabe; 2x(9x200) en un hueco de 62’ sí (ronda 4: +400 m al ritmo más lento, +6,5 % de la sesión)", () => {
     expect(caeEnSuTecho(PISTA, PISTA.replace("2x(", "3x("), "carrera", 1, TECHO_MEDIDO, 3708)).toBe(false);
-    expect(caeEnSuTecho(PISTA, PISTA.replace("8x200", "9x200"), "carrera", 1, TECHO_MEDIDO, 3708)).toBe(false);
+    expect(caeEnSuTecho(PISTA, PISTA.replace("8x200", "9x200"), "carrera", 1, TECHO_MEDIDO, 3708)).toBe(true);
+    // En una sesión que es casi solo eso (30’), +400 m al ritmo más lento pasa su techo: por su propia razón (+12,5 %, corta +20 %) sí cabe.
+    expect(caeEnSuTecho(PISTA, PISTA.replace("2x(", "4x("), "carrera", 1, TECHO_MEDIDO, 3708)).toBe(false);
     // En una corta (+20 %), una repetición sí.
     expect(caeEnSuTecho(PISTA, PISTA.replace("8x200", "9x200"), "carrera", 1, TECHO_MEDIDO, 3000)).toBe(true);
     // Sin su duración, el techo más estricto de su deporte (+10 %).

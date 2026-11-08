@@ -59,6 +59,11 @@ export interface ParametrosDeForma {
   bandaDeLaPieza: { min: number; max: number };
   /** Nado: cuánto puede discrepar lo que mide el lector de los metros de TP antes de no creerle (lectura parcial). */
   desacuerdoConTp: number;
+  /**
+   * Un NADO que lleva estas semanas IDÉNTICO (el mismo texto, una meseta de su serie) rota a otra forma de su
+   * repertorio con sus mismos metros (±«igual»), su zona y su función, aunque su serie lo deje igual.
+   */
+  semanasIgualParaRotarElNado: number;
 }
 
 /**
@@ -80,6 +85,11 @@ export interface ParametrosDeForma {
  *   · nado: si el lector lo lee a medias y se aparta más de ±10 % de los
  *     metros de TP, manda TP (`1600 LOCOMOTOR Z1-Z2` no lo lee y mide 1.000 de
  *     2.600 m); si lo lee entero, manda el texto.
+ *   · un nado idéntico 2 semanas seguidas rota (ronda 4, 7-nov-2026; su doctrina
+ *     #12 «varía, no copies»: él repite literal ~1 de cada 4 nados y los tres
+ *     jueces ciegos del AJUSTE cazaron 4-5 de 5 nados copiados): a sus mismos
+ *     metros (±5 %, el «igual»), su zona y su función. No rota el que sube por
+ *     su racha (su serie manda) ni la calidad de un IMPACTO (sube).
  */
 export const PARAMETROS_DE_FORMA: Readonly<ParametrosDeForma> = Object.freeze({
   semanasConLaMismaForma: 2,
@@ -90,6 +100,7 @@ export const PARAMETROS_DE_FORMA: Readonly<ParametrosDeForma> = Object.freeze({
   seriesCopiadasMaximas: 1,
   bandaDeLaPieza: Object.freeze({ min: 0.5, max: 2 }),
   desacuerdoConTp: 0.1,
+  semanasIgualParaRotarElNado: 2,
 });
 
 /** La función de una serie: su zona principal y el volumen en ella y por encima. */
@@ -205,6 +216,17 @@ export function formaRepetida(serie: readonly string[], p: ParametrosDeForma = P
   const n = Math.max(2, p.semanasConLaMismaForma);
   if (serie.length < n) return false;
   const ultimas = serie.slice(-n).map(moldeDelTexto);
+  return ultimas.every((x) => x === ultimas[0]);
+}
+
+/**
+ * ¿Un nado que lleva `semanasIgualParaRotarElNado` semanas con el MISMO texto (`serie`, del más antiguo al de la
+ * semana de origen)? El que rota aunque su serie lo deje en meseta. PURA.
+ */
+export function nadoCopiado(serie: readonly string[], p: ParametrosDeForma = PARAMETROS_DE_FORMA): boolean {
+  const n = Math.max(1, Math.floor(p.semanasIgualParaRotarElNado));
+  if (serie.length < n) return false;
+  const ultimas = serie.slice(-n).map((x) => x.replace(/\s+/g, " ").trim());
   return ultimas.every((x) => x === ultimas[0]);
 }
 
