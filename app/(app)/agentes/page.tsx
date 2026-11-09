@@ -7,6 +7,7 @@ import { createClient } from "@/lib/supabase/server";
 import { describeMcpConfig } from "@/lib/mcp/config";
 import { AGENT_IDS, AGENT_META, agentToolNames } from "@/lib/ai/agent-router";
 import { resolveAgentIdentity } from "@/lib/ai/agent-identity";
+import { etiquetaDeHerramienta } from "@/lib/ai/tool-labels";
 import { leerFuncionesEnReserva } from "@/lib/ajustes/funciones-en-reserva-queries";
 import type { ClaveFuncionEnReserva } from "@/lib/ajustes/funciones-en-reserva";
 import { AgentAvatar } from "@/components/domain/agent-avatar";
@@ -190,8 +191,8 @@ export default async function AgentesPage() {
                     </p>
                     <div className="flex flex-wrap gap-1.5">
                       {agent.tools.map((tool) => (
-                        <Badge key={tool} variant="secondary" className="font-mono text-xs">
-                          {tool}
+                        <Badge key={tool} variant="secondary" className="text-xs" title={tool}>
+                          {etiquetaDeHerramienta(tool)}
                         </Badge>
                       ))}
                     </div>
@@ -200,7 +201,7 @@ export default async function AgentesPage() {
                   {/* Knowledge scope */}
                   <div>
                     <p className="text-xs font-medium text-muted-foreground mb-2">
-                      Alcance del conocimiento RAG
+                      Qué conocimiento consulta
                     </p>
                     {agent.knowledgeScope === "transversal" ? (
                       <Badge variant="outline" className="text-xs">
@@ -213,11 +214,11 @@ export default async function AgentesPage() {
                         </Badge>
                         <Badge variant="outline" className="text-xs w-fit gap-1">
                           <Lock className="h-3 w-3" />
-                          scoped por metodología activa
+                          solo de la metodología activa
                         </Badge>
                         <Badge variant="outline" className="text-xs w-fit gap-1">
                           <Lock className="h-3 w-3" />
-                          scoped por deporte activo
+                          solo del deporte activo
                         </Badge>
                       </div>
                     )}
@@ -232,7 +233,7 @@ export default async function AgentesPage() {
       {/* Base de conocimiento: resumen; se gestiona en su pestaña */}
       <section>
         <h2 className="text-base font-semibold text-foreground mb-1">
-          Base de conocimiento (RAG)
+          Base de conocimiento
         </h2>
         <p className="text-sm text-muted-foreground">
           {docs.length} documentos &middot; {totalChunks} fragmentos indexados,

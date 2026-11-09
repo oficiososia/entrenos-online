@@ -80,7 +80,9 @@ function formatUsd(value: number): string {
 }
 
 function formatInt(value: number): string {
-  return formatNumber(Math.round(value));
+  // Con separador de millar SIEMPRE: en es-ES el navegador no agrupa los de 4
+  // cifras («5156» junto a «207.625»), y en la misma columna se leen como dos sistemas.
+  return Math.round(value).toLocaleString("es-ES", { useGrouping: "always" });
 }
 
 /**
@@ -320,7 +322,7 @@ export default async function UsagePage({ searchParams }: PageProps) {
       <div className="grid grid-cols-1 divide-y divide-border rounded-[10px] border border-border bg-card md:grid-cols-3 md:divide-x md:divide-y-0">
         <UsageKpiCard label="Total del periodo" value={formatUsd(totalReal)} />
         <UsageKpiCard
-          label={`Hipotético · ${modelLabel(COMPARISON_MODEL)}`}
+          label={`Si fuera con ${modelLabel(COMPARISON_MODEL)}`}
           value={formatUsd(totalSonnetIncomplete)}
         />
         <UsageKpiCard
@@ -388,7 +390,7 @@ export default async function UsagePage({ searchParams }: PageProps) {
                     className="border-b border-border last:border-b-0"
                   >
                     <td className="whitespace-nowrap px-2 py-2.5 font-mono tabular-nums text-muted-foreground">
-                      {ts.toLocaleDateString("es-ES")}{" "}
+                      {ts.toLocaleDateString("es-ES", { day: "numeric", month: "short" })}{" "}
                       {ts.toLocaleTimeString("es-ES", {
                         hour: "2-digit",
                         minute: "2-digit",

@@ -95,7 +95,7 @@ export const AGENT_META: Record<AgentId, AgentMeta> = {
       "Propone sesiones y microciclos para atletas concretos respetando su perfil, fase del mesociclo y metodología activa.",
     tagline: "Propone sesiones y semanas para un atleta concreto.",
     whenRouted:
-      "Superficies de planificación y el chat general (/chat). No pasa por el router de biblioteca: responde en todo turno que NO trae contexto de biblioteca. Sin atleta fijado, el contexto se lo dice y pregunta a cuál se refiere.",
+      "Pantallas de planificación y el chat general. Responde en todo turno que NO trae contexto de biblioteca. Sin atleta fijado, el contexto se lo dice y pregunta a cuál se refiere.",
     knowledgeScope: "scoped",
     icon: "calendario",
     accentIndex: 2,
@@ -113,7 +113,7 @@ export const AGENT_META: Record<AgentId, AgentMeta> = {
       "Genera sesiones completas y variadas de natación (estilo OpenSwim): a partir de un objetivo + zona + nivel crea calentamiento, técnica, serie principal y vuelta a la calma, variando estilo, modo y material. También TRANSFORMA un entreno que el coach pegue (mismo volumen, misma zona objetivo y misma arquitectura, cambiando solo el material/estilo que pida) y propone CALENTAMIENTOS variados que se guardan asociados al bloque.",
     tagline: "Crea, varía y transforma entrenos de natación por partes.",
     whenRouted:
-      "Copiloto de Biblioteca. El router lo elige cuando el turno pide CREAR o VARIAR natación (léxico de natación, una pieza suelta, o disciplina activa natación con intención de crear), cuando el coach PEGA un entreno de natación en el mensaje, o cuando pide TRANSFORMAR uno referenciado. NUNCA con ciclismo o carrera como disciplina activa, a menos que nombres el deporte («natación», «nadar», «piscina», «crol»…): el material —palas, aletas, snorkel— no basta para sacarte de la disciplina que tienes en pantalla.",
+      "Copiloto de Biblioteca. Se le da la palabra cuando el turno pide CREAR o VARIAR natación (léxico de natación, una pieza suelta, o disciplina activa natación con intención de crear), cuando el coach PEGA un entreno de natación en el mensaje, o cuando pide TRANSFORMAR uno referenciado. NUNCA con ciclismo o carrera como disciplina activa, a menos que nombres el deporte («natación», «nadar», «piscina», «crol»…): el material —palas, aletas, snorkel— no basta para sacarte de la disciplina que tienes en pantalla.",
     knowledgeScope: "transversal",
     icon: "olas",
     accentIndex: 1,

@@ -110,7 +110,7 @@ export const TASK_META: Record<AiUsageTask, TaskMeta> = {
 
   // ── Soporte (no son generación) ─────────────────────────────────────────
   embedding: {
-    label: "Embeddings RAG",
+    label: "Indexar la base de conocimiento",
     group: "soporte",
   },
   voice_transcription: {

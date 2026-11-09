@@ -48,7 +48,7 @@ export function UsageDailyChart({
   const textos = points.map((p) =>
     [
       new Date(p.day + "T00:00:00").toLocaleDateString("es-ES", {
-        day: "2-digit",
+        day: "numeric",
         month: "short",
       }),
       `Real: ${formatUsd(p.real_cost)}`,
@@ -95,7 +95,7 @@ export function UsageDailyChart({
       <div className="flex justify-between text-xs text-muted-foreground">
         <span className="font-mono tabular-nums">
           {new Date(points[0].day + "T00:00:00").toLocaleDateString("es-ES", {
-            day: "2-digit",
+            day: "numeric",
             month: "short",
           })}
         </span>
@@ -103,7 +103,7 @@ export function UsageDailyChart({
           {new Date(
             points[points.length - 1].day + "T00:00:00",
           ).toLocaleDateString("es-ES", {
-            day: "2-digit",
+            day: "numeric",
             month: "short",
           })}
         </span>

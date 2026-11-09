@@ -82,8 +82,8 @@ export function UsageBreakdownTable({
             <TableHead className="text-right">Tokens</TableHead>
             <TableHead className="text-right">Coste real</TableHead>
             <TableHead className="w-[110px] text-right">% del total</TableHead>
-            <TableHead className="text-right">Hipotético Sonnet</TableHead>
-            <TableHead className="text-right">Δ</TableHead>
+            <TableHead className="text-right">Si fuera Sonnet</TableHead>
+            <TableHead className="text-right">Diferencia</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
