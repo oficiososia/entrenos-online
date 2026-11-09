@@ -12,6 +12,20 @@ const CommandPalette = dynamic(
   () => import("@/components/layout/command-palette"),
 );
 
+/**
+ * Con Cache Components, Next avisa (en desarrollo) de que esta ruta «bloquea»:
+ * la sesión (`requireCoachPage` → `supabase.auth.getUser()`, lib/auth.ts) se lee
+ * al pedir la página, fuera de un `<Suspense>`, y la ruta no tiene cascarón
+ * estático. Aquí es a propósito: TODA la app del entrenador exige sesión y rol
+ * antes de pintar nada (auditoría oct-2026, A3), y el HTML con sus datos nunca
+ * se sirve prerrenderizado. Es la opción [block] del propio aviso
+ * (docs de Next, «Instant navigation → Opting out»): no cambia lo que se
+ * renderiza, solo deja de exigir un cascarón estático que esta app no tiene
+ * ni quiere. Meter la sesión tras un `<Suspense>` en cada página sería otra
+ * migración (parpadeo del lateral, fallbacks por ruta) sin ganancia aquí.
+ */
+export const instant = false;
+
 export default async function AppLayout({
   children,
 }: {

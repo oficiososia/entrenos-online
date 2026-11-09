@@ -381,6 +381,8 @@ describe("La cabecera de la semana en el iPad (QA 16-oct)", () => {
     const suma = minimos[0]! + repeticiones * minimos[1]! + repeticiones * 0.25;
     expect(ANCHO_MINIMO_SEMANAS).toBe(`min-w-[${suma}rem]`);
     expect(suma * 16).toBeLessThanOrEqual(1052);
+    // Y en el iPad vertical (1024 con el lateral plegado: 862 px): el domingo no se corta.
+    expect(suma * 16).toBeLessThanOrEqual(862);
   });
 
   it("las filas de acciones dan a cada botón 36 px a la vista y 8-12 px de hueco al tacto", () => {

@@ -5,6 +5,13 @@ import { ThemeToggle } from "@/components/layout/theme-toggle";
 import { SanitizeUrlEffect } from "@/components/auth/sanitize-url-effect";
 import { NexoLogo } from "@/components/brand/nexo-logo";
 
+/**
+ * Lee la sesión al pedir la página (para mandar a /dashboard a quien ya la
+ * tiene), fuera de un `<Suspense>`: es la misma opción [block] del aviso de
+ * Cache Components que `app/(app)/layout.tsx` (ver su comentario).
+ */
+export const instant = false;
+
 export default async function AuthLayout({
   children,
 }: {

@@ -68,16 +68,15 @@ interface TabMeta {
   icon: LucideIcon;
 }
 
-// Tres fichas: importar VARIOS entrenos de golpe (la primera y la de por
-// defecto) y las dos piezas sueltas reutilizables, calentamiento y vuelta a la
-// calma. El entreno suelto (el bloque principal) ya no se escribe aquí: se
-// escribe en el panel «Escribir un entreno» («+ Nuevo › Entreno» o tocando una
-// celda de la rejilla), donde el entrenador elige disciplina, zona y nivel.
+// Tres fichas: las dos piezas sueltas reutilizables que se CREAN aquí
+// (calentamiento, la de por defecto, y vuelta a la calma) y, como segunda
+// opción, importar VARIOS entrenos de golpe de TrainingPeaks. Quien llega a
+// «Nuevo entrenamiento» sin más viene a crear algo: abrir en «Importar» le
+// enseñaba un ZIP, un CSV y un código `10N.TOP-Z6.D.A` antes que un formulario
+// (QA 9-nov, ENT-14). El entreno suelto (el bloque principal) ya no se escribe
+// aquí: se escribe en el panel «Escribir un entreno» («+ Nuevo › Entreno» o
+// tocando una celda de la rejilla), donde el entrenador elige disciplina, zona y nivel.
 const TAB_META: Record<PieceTab, TabMeta> = {
-  import_tp: {
-    label: "Importar de TrainingPeaks",
-    icon: Download,
-  },
   warmup: {
     label: "Calentamiento",
     icon: Flame,
@@ -85,6 +84,10 @@ const TAB_META: Record<PieceTab, TabMeta> = {
   cooldown: {
     label: "Vuelta a la calma",
     icon: Snowflake,
+  },
+  import_tp: {
+    label: "Importar de TrainingPeaks",
+    icon: Download,
   },
 };
 
@@ -101,7 +104,7 @@ export function NewPieceForm({
 }) {
   const router = useRouter();
   const [activeTab, setActiveTab] = React.useState<PieceTab>(
-    initialTab ?? "import_tp",
+    initialTab ?? "warmup",
   );
   const [disciplineCode, setDisciplineCode] = React.useState<string>("");
   const [name, setName] = React.useState("");

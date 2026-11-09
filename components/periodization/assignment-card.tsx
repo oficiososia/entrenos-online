@@ -243,7 +243,7 @@ export function AssignmentCard({ assignment, draggable }: AssignmentCardProps) {
             tarjeta de ~110 px, y a 24 px el dedo se equivoca de botón. Las tres
             acciones (completar, saltar, quitar) están, a 44 px, en el pie del
             detalle que abre tocar la tarjeta. */}
-        <div className="-my-1 flex items-center gap-1 text-muted-foreground/70 pointer-coarse:hidden">
+        <div className="-my-1 flex flex-wrap items-center gap-1 text-muted-foreground/70 pointer-coarse:hidden">
           <button
             type="button"
             onClick={(e) =>

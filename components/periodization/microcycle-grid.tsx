@@ -72,15 +72,17 @@ import {
  * comparten la cabecera de días y la fila de la semana del GRUPO
  * (`components/grupos/plan-del-grupo/semanas-del-grupo.tsx`).
  *
- * Sus mínimos suman `ANCHO_MINIMO_SEMANAS` (9 + 7×6,5 + 7 huecos de 0,25 =
- * 56,25 rem = 900 px), y eso tiene que caber en el iPad horizontal (1366) con
- * el lateral abierto: allí la semana del mapa tiene 1052 px. Lo que sobra va a
+ * Sus mínimos suman `ANCHO_MINIMO_SEMANAS` (8,5 + 7×6 + 7 huecos de 0,25 =
+ * 52,25 rem = 836 px), y eso tiene que caber en el iPad horizontal (1366) con
+ * el lateral abierto (allí la semana del mapa tiene 1052 px) y en el iPad
+ * VERTICAL (1024, lateral plegado: 862 px; con 900 px el domingo se cortaba
+ * sin pista de desplazamiento, QA 9-nov ENT-04). Lo que sobra va a
  * los días (`1fr`), una vez la cabecera llega a sus 11 rem.
  */
-export const COLUMNAS_SEMANA = "grid grid-cols-[minmax(9rem,11rem)_repeat(7,minmax(6.5rem,1fr))] gap-1";
+export const COLUMNAS_SEMANA = "grid grid-cols-[minmax(8.5rem,11rem)_repeat(7,minmax(6rem,1fr))] gap-1";
 
 /** La suma de los mínimos de `COLUMNAS_SEMANA`: por debajo, la semana se desplaza. */
-export const ANCHO_MINIMO_SEMANAS = "min-w-[56.25rem]";
+export const ANCHO_MINIMO_SEMANAS = "min-w-[52.25rem]";
 
 /**
  * La caja de la cabecera de una semana (la primera columna de la fila), con el

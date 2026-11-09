@@ -240,7 +240,9 @@ export function SessionSegmentRow({
             className="h-7 w-36 text-[11px]"
             aria-label="Tipo de segmento"
           >
-            <SelectValue />
+            {/* Sin children explícitos, <SelectValue> pinta el `value` crudo
+                («warmup», «main», «cooldown»): se pone el rótulo en español. */}
+            <SelectValue>{meta.label}</SelectValue>
           </SelectTrigger>
           <SelectContent>
             {SEGMENT_KIND_OPTIONS.map((k) => {

@@ -17,8 +17,9 @@ import {
 import { Badge } from "@/components/ui/badge";
 import type { ActivityLite } from "@/lib/carga/coach-queries";
 import { etiquetaOrigen } from "@/lib/actividades/fusion";
-import { sportLabel, sportToDiscipline } from "@/lib/actividades/discipline";
+import { sportLabel } from "@/lib/actividades/discipline";
 import { formatNumber } from "@/lib/format";
+import { formatShortDate } from "@/lib/periodization/utils";
 import { VerdictBadge } from "./verdict-badge";
 import {
   computeVerdict,
@@ -181,7 +182,6 @@ export function ActivitiesTable(props: ActivitiesTableProps) {
               </TableRow>
             )}
             {activities.map((a) => {
-              const discipline = sportToDiscipline(a.sport_type);
               const linked = a.matched_assignment_id
                 ? assignmentsById[a.matched_assignment_id]
                 : null;
@@ -197,17 +197,12 @@ export function ActivitiesTable(props: ActivitiesTableProps) {
                       href={`/athletes/${athleteId}/actividades/${a.id}`}
                       className="inline-flex min-h-11 items-center text-foreground underline-offset-2 hover:underline"
                     >
-                      {a.start_date_local.slice(0, 10)}
+                      {formatShortDate(a.start_date_local.slice(0, 10))}
                     </Link>
                   </TableCell>
                   <TableCell>
                     <span className="flex items-center gap-2 text-sm">
                       <span>{sportLabel(a.sport_type)}</span>
-                      {discipline && (
-                        <Badge variant="outline" className="text-[10px]">
-                          {discipline}
-                        </Badge>
-                      )}
                       {a.manual_pair && (
                         <Badge variant="secondary" className="text-[10px]">
                           manual
