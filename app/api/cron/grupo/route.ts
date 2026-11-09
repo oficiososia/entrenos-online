@@ -2,12 +2,13 @@
  * GET /api/cron/grupo — EL CRON de las insignias del grupo (Vercel Cron,
  * `vercel.json`, 06:00 UTC: después de la traída de intervals.icu de las
  * 05:00). Evalúa, otorga y avisa por push a quien ganó alguna
- * (`pasadaDeInsignias`, lib/grupo-social/cron-insignias.ts).
+ * (`pasadaDeInsignias`, lib/grupo-social/cron-insignias.ts); y, de las metas
+ * del mes del grupo, las insignias del mes cerrado y el aviso de meta/récord.
  *
  * Seguridad: Vercel manda `Authorization: Bearer <CRON_SECRET>`; sin ese
  * secreto, 401. A la base se habla sin sesión y con `GRUPO_CRON_DB_SECRET`
  * (RPC con secreto `grupo_cron`, aparte del de la traída). Sin claves VAPID
- * otorga igual, sin avisar.
+ * otorga igual, sin avisar (ni apunta avisos de metas: saldrán cuando haya claves).
  *
  * Fino a propósito: valida el borde y delega.
  */
@@ -17,6 +18,7 @@ import { pasadaDeInsignias } from "@/lib/grupo-social/cron-insignias";
 import { secretoValido } from "@/lib/intervals/traida-automatica";
 import { readVapidConfig } from "@/lib/push/config";
 import { avisarDeInsignias } from "@/lib/push/insignia-push";
+import { avisarDeMetas } from "@/lib/push/metas-push";
 import { clienteSinSesion } from "@/lib/supabase/sin-sesion";
 
 export const maxDuration = 300;
@@ -42,6 +44,7 @@ export async function GET(request: Request): Promise<Response> {
     supabase,
     secreto,
     avisar: vapid ? (titulos) => avisarDeInsignias(supabase, secreto, titulos, vapid) : undefined,
+    avisarMetas: vapid ? (avisos, mes) => avisarDeMetas(supabase, secreto, avisos, mes, vapid) : undefined,
   });
   if (!r.ok) return NextResponse.json({ ok: false, motivo: r.motivo, mensaje: r.mensaje }, { status: 500 });
   return NextResponse.json(r);

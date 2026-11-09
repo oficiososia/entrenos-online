@@ -216,27 +216,130 @@ const num = (v: unknown): number | null => {
   return Number.isFinite(n) ? n : null;
 };
 
+/** Una fila cruda de la RPC → `FilaMetaMes`, o `null` si no encaja. */
+function filaDeMeta(x: Record<string, unknown> | null | undefined): FilaMetaMes | null {
+  if (!x || !esClaveMeta(x.clave) || typeof x.mes !== "string") return null;
+  return {
+    mes: x.mes.slice(0, 7),
+    clave: x.clave,
+    unidad: UNIDAD_DE_META[x.clave],
+    modo: x.modo === "descarga" || x.modo === "sin_meta" ? x.modo : "auto",
+    hecho: num(x.hecho),
+    objetivo: num(x.objetivo),
+    record: num(x.record),
+    alcanzada: x.alcanzada === true,
+    record_batido: x.record_batido === true,
+    mi_parte: num(x.mi_parte),
+    participantes: num(x.participantes),
+  };
+}
+
 /** Valida y normaliza las filas de la RPC; lo que no encaja se descarta. */
 export function filasDeMetas(data: unknown): FilaMetaMes[] {
   if (!Array.isArray(data)) return [];
-  const fuera: FilaMetaMes[] = [];
-  for (const x of data as Record<string, unknown>[]) {
-    if (!x || !esClaveMeta(x.clave) || typeof x.mes !== "string") continue;
-    fuera.push({
-      mes: x.mes.slice(0, 7),
-      clave: x.clave,
-      unidad: UNIDAD_DE_META[x.clave],
-      modo: x.modo === "descarga" || x.modo === "sin_meta" ? x.modo : "auto",
-      hecho: num(x.hecho),
-      objetivo: num(x.objetivo),
-      record: num(x.record),
-      alcanzada: x.alcanzada === true,
-      record_batido: x.record_batido === true,
-      mi_parte: num(x.mi_parte),
-      participantes: num(x.participantes),
-    });
-  }
+  const fuera = (data as Record<string, unknown>[]).map(filaDeMeta).filter((f): f is FilaMetaMes => f !== null);
   return fuera.sort((a, b) => CLAVES_META.indexOf(a.clave) - CLAVES_META.indexOf(b.clave));
+}
+
+/* ───────────────────────── El historial (la hoja de detalle) ───────────────────────── */
+
+/** Una fila de `grupo_metas_historial`: la de `grupo_metas_mes` y si ese mes el grupo tuvo metas (`abierta`). */
+export interface FilaDeHistorial extends FilaMetaMes {
+  abierta: boolean;
+}
+
+/** Valida las filas de `grupo_metas_historial`; lo que no encaja se descarta. */
+export function filasDeHistorial(data: unknown): FilaDeHistorial[] {
+  if (!Array.isArray(data)) return [];
+  const fuera: FilaDeHistorial[] = [];
+  for (const x of data as Record<string, unknown>[]) {
+    const f = filaDeMeta(x);
+    if (f) fuera.push({ ...f, abierta: x.abierta === true });
+  }
+  return fuera;
+}
+
+/** Cuántos meses enseña la hoja de detalle de una meta (el actual incluido). */
+export const MESES_DE_HISTORIAL = 6;
+
+/** Un mes de la hoja de detalle de una meta. */
+export interface MesDelHistorial {
+  /** «YYYY-MM». */
+  mes: string;
+  /** «noviembre». */
+  nombre: string;
+  actual: boolean;
+  /** «barra»: hay cifras del grupo; «sin_cifras»: grupo pequeño (solo si se llegó); «sin_meta»: ese mes el grupo no tuvo esta meta. */
+  tipo: "barra" | "sin_cifras" | "sin_meta";
+  hecho: string | null;
+  objetivo: string | null;
+  /** 0-100, con la MISMA escala para todos los meses (se comparan de un vistazo). */
+  relleno: number;
+  marcaMeta: number | null;
+  alcanzada: boolean;
+  /** El grupo batió su récord ese mes: la estrella. */
+  recordBatido: boolean;
+  /** Lo suyo (solo lo ve él); `null` si no aportó nada. */
+  miParte: string | null;
+  /** Para lectores de pantalla. */
+  texto: string;
+}
+
+/**
+ * Los últimos `n` meses de UNA meta, del más reciente al más antiguo. El mes en
+ * curso sale de `actual` (lo que pinta la tarjeta, recién abierto); los demás,
+ * de `grupo_metas_historial`. Un mes sin metas abiertas no tiene barra, solo
+ * «Tu parte». Positivo siempre: de un mes sin llegar no se dice nada malo.
+ */
+export function historialDeMeta(
+  filas: readonly FilaDeHistorial[],
+  actual: FilaMetaMes | null,
+  clave: ClaveMeta,
+  hoy: string,
+  n: number = MESES_DE_HISTORIAL,
+): MesDelHistorial[] {
+  let mes = claveMes(hoy);
+  const meses: Array<{ mes: string; fila: FilaDeHistorial | null }> = [];
+  for (let i = 0; i < n; i++) {
+    const deLaBase = filas.find((f) => f.mes === mes && f.clave === clave) ?? null;
+    const fila = i === 0 && actual && actual.clave === clave ? { ...actual, abierta: true } : deLaBase;
+    meses.push({ mes, fila });
+    mes = mesAnterior(mes);
+  }
+  const conCifras = (f: FilaDeHistorial | null) => !!f && f.abierta && f.modo !== "sin_meta" && f.hecho != null && f.objetivo != null;
+  const escala = Math.max(1e-9, ...meses.filter((m) => conCifras(m.fila)).flatMap((m) => [m.fila!.hecho!, m.fila!.objetivo!]));
+  const pos = (v: number) => Math.min(100, Math.max(0, (v / escala) * 100));
+  const unidad = UNIDAD_DE_META[clave];
+  return meses.map(({ mes: m, fila }, i) => {
+    const nombre = nombreDelMes(m);
+    const miParte = fila?.mi_parte != null && fila.mi_parte > 0 ? formatearMeta(unidad, fila.mi_parte) : null;
+    const abierta = !!fila && fila.abierta && fila.modo !== "sin_meta";
+    const alcanzada = abierta && fila!.alcanzada;
+    const recordBatido = abierta && fila!.record_batido;
+    const base = { mes: m, nombre, actual: i === 0, alcanzada, recordBatido, miParte };
+    if (conCifras(fila)) {
+      const hecho = formatearMeta(unidad, fila!.hecho!);
+      const objetivo = formatearMeta(unidad, fila!.objetivo!);
+      return {
+        ...base,
+        tipo: "barra" as const,
+        hecho,
+        objetivo,
+        relleno: pos(fila!.hecho!),
+        marcaMeta: pos(fila!.objetivo!),
+        texto: `${nombre}: ${hecho} de ${objetivo}${alcanzada ? ", meta conseguida" : ""}${recordBatido ? ", récord del grupo" : ""}`,
+      };
+    }
+    return {
+      ...base,
+      tipo: abierta ? ("sin_cifras" as const) : ("sin_meta" as const),
+      hecho: null,
+      objetivo: null,
+      relleno: abierta && alcanzada ? 100 : 0,
+      marcaMeta: null,
+      texto: `${nombre}: ${recordBatido ? "récord del grupo" : alcanzada ? "meta conseguida" : abierta ? "meta del grupo" : "sin meta del grupo"}${miParte ? `, tu parte ${miParte}` : ""}`,
+    };
+  });
 }
 
 /**

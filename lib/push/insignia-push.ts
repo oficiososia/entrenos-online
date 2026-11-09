@@ -17,7 +17,7 @@ import "server-only";
 import { RPC_GRUPO } from "@/lib/grupo-social/contrato";
 import type { VapidConfig } from "@/lib/push/config";
 import { enviarWebPush, isPushTarget } from "@/lib/push/emisor";
-import { buildInsigniaPushPayload, CHAT_PUSH_TTL_SECONDS } from "@/lib/push/payload";
+import { buildInsigniaPushPayload, CHAT_PUSH_TTL_SECONDS, type ChatPushPayload } from "@/lib/push/payload";
 import type { PushTarget, SendSummary } from "@/lib/push/send-core";
 
 /** Solo `rpc` (sintaxis de método: el cliente tipado de `clienteSinSesion` encaja). */
@@ -36,8 +36,27 @@ export async function avisarDeInsignias(
   titulosPorAtleta: ReadonlyMap<string, readonly string[]>,
   config: VapidConfig,
 ): Promise<SendSummary | null> {
+  const payloads = new Map<string, ChatPushPayload>();
+  for (const [athleteId, titulos] of titulosPorAtleta) payloads.set(athleteId, buildInsigniaPushPayload(titulos));
+  return avisarDelGrupoSinSesion(supabase, secreto, payloads, config, "aviso de insignias");
+}
+
+/**
+ * EL EMISOR del cron del grupo: a cada atleta, SU aviso (`payloads`), a todas
+ * sus suscripciones. Destinos con `grupo_push_destinos_cron` y caducadas fuera
+ * con `grupo_push_soltar_cron` (las dos con el secreto). Un aviso con cuerpo
+ * vacío no se manda. Nunca lanza: `null` si no se pudo ni leer a quién enviar.
+ * Lo usan las insignias (aquí) y las metas del mes (`metas-push.ts`).
+ */
+export async function avisarDelGrupoSinSesion(
+  supabase: RpcLike,
+  secreto: string,
+  payloads: ReadonlyMap<string, ChatPushPayload>,
+  config: VapidConfig,
+  que = "aviso del grupo",
+): Promise<SendSummary | null> {
   try {
-    const ids = [...titulosPorAtleta.keys()];
+    const ids = [...payloads.keys()];
     if (ids.length === 0) return { sent: 0, dropped: 0, failed: 0 };
     const { data, error } = await supabase.rpc(RPC_GRUPO.pushDestinosCron, { p_secreto: secreto, p_athlete_ids: ids });
     if (error) {
@@ -58,8 +77,8 @@ export async function avisarDeInsignias(
 
     const total: SendSummary = { sent: 0, dropped: 0, failed: 0 };
     for (const [athleteId, targets] of porAtleta) {
-      const payload = buildInsigniaPushPayload(titulosPorAtleta.get(athleteId) ?? []);
-      if (payload.body === "") continue;
+      const payload = payloads.get(athleteId);
+      if (!payload || payload.body === "") continue;
       const r = await enviarWebPush(targets, payload, config, drop, { ttl: CHAT_PUSH_TTL_SECONDS, urgency: "normal" });
       total.sent += r.sent;
       total.dropped += r.dropped;
@@ -67,7 +86,7 @@ export async function avisarDeInsignias(
     }
     return total;
   } catch (error) {
-    console.error("[push] aviso de insignias", error);
+    console.error(`[push] ${que}`, error);
     return null;
   }
 }

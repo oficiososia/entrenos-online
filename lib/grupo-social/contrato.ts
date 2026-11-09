@@ -40,6 +40,10 @@ export const RPC_GRUPO = {
   pushDestinosCron: "grupo_push_destinos_cron",
   pushSoltar: "grupo_push_soltar",
   pushSoltarCron: "grupo_push_soltar_cron",
+  // Metas mensuales, fase 2 (20261109110000):
+  metasHitos: "grupo_metas_hitos",
+  metasAvisosMarcar: "grupo_metas_avisos_marcar",
+  metasHistorial: "grupo_metas_historial",
 } as const;
 
 /** El bucket privado de la foto del tablón: `<group_id>/<uuid>.<ext>`. */
@@ -178,9 +182,12 @@ export interface SemanaJson {
 
 export interface MesJson {
   mes: string;
+  /** El Total de LA medición de las metas (`private.grupo_mes_atleta`), en segundos (20261109110000). */
   segundos: number;
   planificadas: number;
   hechas: number;
+  /** Lo de cada deporte en la unidad de su meta (natacion/carrera km, ciclismo h, fuerza sesiones); 20261109110000. */
+  por_deporte?: Partial<Record<"natacion" | "ciclismo" | "carrera" | "fuerza", number>>;
 }
 
 export interface RecordJson {

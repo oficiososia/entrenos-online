@@ -428,3 +428,45 @@ El dueño aprobó las seis recomendaciones de §9 («sí» a todas) y pidió imp
 6. Los parámetros viven en `metas-mes.ts` y en `metas_*` de la base (un test los ata) hasta que la sesión de insignias suelte `parametros.ts`.
 
 **NO hecho (fase 2):** insignias `meta_mes_*` / `record_grupo_*` y el `mes_record` ampliado (otra sesión edita `lib/insignias`); celebración con sello al cruzar la meta y push `meta_mes`/`record_grupo`/`cierre_mes`/`empujon_mes`; hoja de detalle con los 6 meses de historia (RPC `grupo_metas_historial`); zonas Fondo/Calidad (hay que persistir `zonas_min`, el permiso RGPD propio y medir la cobertura de streams); «Descargar mis datos» con las referencias; entrada en `PENDIENTE-responsable.md`.
+
+---
+
+## 11. Fase 2 (9-nov-2026) · hecho, sin commit y con las migraciones SIN aplicar
+
+**Migraciones** (las pega el dueño; ver `docs/entregables/aplicar-en-supabase/LEEME.md`, punto 11):
+`20261109110000_metas_insignias_avisos_historial.sql` (→ `11-…sql`) y, opcional y apagada,
+`20261109120000_metas_zonas_preparada_apagada.sql` (→ `11b-…APAGADA.sql`). Las dos probadas en PGlite
+sobre toda la cadena viva (`lib/grupo-social/migracion-metas-fase2.test.ts`).
+
+1. **Insignias** `meta_mes_{total,natacion,ciclismo,carrera,fuerza}` y `record_grupo_{…}` (periodo `YYYY-MM`, sin cifras
+   en el detalle). Regla pura `insigniasDeMetasDelMes` (`lib/grupo-social/insignias.ts`, espejo): mes CERRADO, que acaba
+   desde `inicioInsignias`, y solo a quien comparte y aportó ≥ 1 actividad de ese deporte (en el Total, de cualquiera).
+   Los hitos los da `grupo_metas_hitos(secreto, mes)` (solo el cron). El cron (`cron-insignias.ts`) mira cada día el mes
+   anterior (lo repetido no entra: `grupo_otorgar_insignias` es único por atleta+clave+periodo), así que se otorgan el
+   día 1. Un mes que nadie abrió no tuvo meta y no se abre a posteriori; el mes en curso lo abre el cron el día 1.
+   Dibujo: el «emblema» de `components/insignias` (mes «NOV» + «META»/«RÉCORD» + disco del deporte; el Total, estrella),
+   escudo de plata (oro en el Total) para la meta y cumbre de oro para el récord. Vitrina: «en camino» (se entrega el día 1)
+   y «próxima» con el % del grupo si hay cifras.
+2. **«Mes récord» ampliado**: `private.grupo_estadisticas` (versión viva de 20261108142000, md5 comprobado) saca los meses
+   de `private.grupo_mes_atleta`: `segundos` = su Total y `por_deporte` = cada deporte en su unidad. El Total conserva su
+   periodo (`2026-10`); los deportes van como `natacion-2026-10` (misma clave `mes_record`, sin claves nuevas).
+3. **Celebración**: en vivo en la tarjeta (sello que se estampa una vez por meta, mes y dispositivo; anuncio para lectores
+   de pantalla; quieto con `prefers-reduced-motion`). **Push** «Tu grupo» al día siguiente desde el cron, con el MISMO
+   emisor de las insignias (`avisarDelGrupoSinSesion`, `lib/push/metas-push.ts`): uno por atleta y día; cada meta/récord
+   se avisa una sola vez por mes (`grupo_metas_avisos_marcar` devuelve solo lo nuevo; índice único parcial en
+   `grupo_avisos_enviados`). Sin claves VAPID no se apunta nada (se avisará cuando las haya) y la pasada no falla.
+   El resumen del día 1 viaja en el aviso de insignias (las del mes cerrado). Pendiente: «empujón» 5 días antes.
+4. **Hoja de detalle** (Nexo): tocar una meta abre sus 6 últimos meses con escala común, la marca de la meta, la estrella
+   del récord y «Tu parte» (`historialDeMeta`, RPC `grupo_metas_historial`: mes abierto = agregado de siempre; mes sin
+   metas = solo lo propio).
+
+**Zonas (§2.6): NO activadas.** Medido el 9-nov (solo lectura, últimos 90 días, sin Strava): 61 de 141 actividades
+tienen streams (43 %; bici 28/62, carrera 33/62, **natación 0/17**), por debajo del 70 % que pide §2.6 para la Calidad,
+y siguen pendientes las bandas de pulso de Borja. Queda preparado y apagado tras `metas_zonas_activas = 0`:
+`zonas_min`/`zonas_min_motivo` en `intervals_activities` y `trainingpeaks_activities`, el permiso propio
+`grupo_social_ajustes.aporta_zonas` (+ historial), `private.grupo_mes_zonas` (Fondo Z1..`metas_fondo_zona_max`,
+Calidad `metas_calidad_zona_min`..Z8, solo de quien dio el permiso) y las claves `fondo`/`calidad` en
+`grupo_metas_del_mes`. Para encenderlo: escribir `zonas_min` en el mismo camino que `eco` (`minutosPorZona`) y
+ampliar `scripts/rellenar-carga-nuestra.ts`; ampliar `grupo_guardar_ajustes` y la tarjeta del permiso en Nexo;
+unir `grupo_mes_zonas` a `grupo_mes_atleta`; que `grupo_metas_abrir` abra `fondo` (y `calidad` con su objetivo del
+plan, `porZona`); el texto en `docs/legal/PENDIENTE-responsable.md`; y poner el parámetro a 1.

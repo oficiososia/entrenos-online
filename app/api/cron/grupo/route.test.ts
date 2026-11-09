@@ -48,7 +48,7 @@ describe("GET /api/cron/grupo", () => {
   });
 
   it("con el secreto, delega con el de la base; sin VAPID, sin aviso", async () => {
-    pasada.mockResolvedValue({ ok: true, atletas: 3, propuestas: 2, otorgadas: 2, avisos: null });
+    pasada.mockResolvedValue({ ok: true, atletas: 3, propuestas: 2, otorgadas: 2, avisos: null, avisosDeMetas: null });
     const r = await pedir("Bearer cron-xyz");
     expect(r.status).toBe(200);
     expect(await r.json()).toMatchObject({ ok: true, otorgadas: 2 });
@@ -57,7 +57,7 @@ describe("GET /api/cron/grupo", () => {
 
   it("con claves VAPID, pasa el aviso", async () => {
     for (const [k, v] of Object.entries(VAPID)) vi.stubEnv(k, v);
-    pasada.mockResolvedValue({ ok: true, atletas: 0, propuestas: 0, otorgadas: 0, avisos: null });
+    pasada.mockResolvedValue({ ok: true, atletas: 0, propuestas: 0, otorgadas: 0, avisos: null, avisosDeMetas: null });
     await pedir("Bearer cron-xyz");
     expect(typeof pasada.mock.calls[0][0].avisar).toBe("function");
   });

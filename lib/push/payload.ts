@@ -141,3 +141,35 @@ export function buildInsigniaPushPayload(titulos: readonly string[]): ChatPushPa
     tag: INSIGNIA_PUSH_TAG,
   };
 }
+
+/** El tag de los avisos de metas del mes del grupo (uno reemplaza al anterior en la bandeja). */
+export const METAS_PUSH_TAG = "grupo-metas";
+
+/** Un hito de las metas del mes, para el aviso: meta alcanzada o récord del grupo batido. */
+export interface AvisoDeMetaParaPush {
+  tipo: "meta" | "record";
+  /** Cómo se dice la meta en la frase: «bici», «natación», «el total». */
+  nombre: string;
+}
+
+/**
+ * El aviso de las metas del mes (UNO al día por atleta, aunque haya varias):
+ * título «Tu grupo»; cuerpo «Meta de noviembre conseguida: bici y natación ·
+ * Récord del grupo: el total». Positivo siempre: nunca «vais mal».
+ */
+export function buildMetasPushPayload(avisos: readonly AvisoDeMetaParaPush[], nombreDelMes: string): ChatPushPayload {
+  const lista = (xs: string[]) => (xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} y ${xs[xs.length - 1]}`);
+  const unicos = (t: "meta" | "record") => [...new Set(avisos.filter((a) => a.tipo === t).map((a) => a.nombre.trim()).filter(Boolean))];
+  const metas = unicos("meta");
+  const records = unicos("record");
+  const partes = [
+    ...(metas.length ? [`Meta de ${nombreDelMes} conseguida: ${lista(metas)}`] : []),
+    ...(records.length ? [`Récord del grupo: ${lista(records)}`] : []),
+  ];
+  return {
+    title: "Tu grupo",
+    body: truncateForPush(partes.join(" · ")),
+    url: GRUPO_PUSH_URL,
+    tag: METAS_PUSH_TAG,
+  };
+}

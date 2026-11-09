@@ -37,6 +37,26 @@ Pega UNO A UNO, en este orden, y comprueba que cada uno acaba sin error antes de
    Probada en PGlite (`lib/actividades/picos-persistidos.migracion.test.ts`). Después de aplicarla, desplegar Nexo (`entrenos-atleta`).
    Guía de qué mirar en el panel: `docs/qa/GUIA-presupuesto-disco-supabase.md`.
 
+10. `10-sugerencias.sql` — TEMPORAL: «Mandar una mejora» de Nexo (tabla `nexo_sugerencias`: fallos e ideas de los atletas, máx. 10 por
+   atleta y día, RLS atleta = las suyas / entrenador = las de sus atletas, se borran con su cuenta). Se puede pegar sola (usa las
+   `fn_mis_atletas_*` de la 8, ya en producción). Sin ella, la pantalla de Nexo dice que no se ha podido enviar y /sugerencias del
+   entrenador sale vacía con aviso. Copia idéntica: `supabase/migrations/20261109100000_nexo_sugerencias.sql`; probada en PGlite
+   (`lib/sugerencias/migracion-sugerencias.test.ts`). Para QUITARLA: `10-sugerencias-QUITAR.sql` (borra las sugerencias) después de
+   retirar el código de los dos repos (`QUITAR-SUGERENCIAS.md`).
+
+11. `11-metas-insignias-avisos-historial.sql` — metas mensuales del grupo, FASE 2: claves de insignia `meta_mes_*` («Meta del mes») y
+   `record_grupo_*` («Récord del grupo») en el CHECK de `grupo_insignias`; «Mes récord» con LA medición de las metas
+   (`private.grupo_estadisticas` saca los meses de `private.grupo_mes_atleta`: Total + `por_deporte`; parte de la versión VIVA, la de la 4,
+   comprobada el 9-nov por md5); `grupo_metas_hitos` (cron), avisos de meta sin repetir (motivos `meta_mes`/`record_grupo` en
+   `grupo_avisos_enviados` + `grupo_metas_avisos_marcar`) y `grupo_metas_historial` (la hoja de detalle de Nexo). Contiene dos
+   `drop constraint` (los CHECK que se amplían), es normal. Va DESPUÉS de la 7 (ya aplicada). Copia idéntica:
+   `supabase/migrations/20261109110000_metas_insignias_avisos_historial.sql`; probada en PGlite sobre toda la cadena
+   (`lib/grupo-social/migracion-metas-fase2.test.ts`). Después: desplegar `entrenos-online` (el cron que otorga y avisa) y Nexo.
+   Sin ella, el cron sigue otorgando lo de siempre (las metas se saltan) y Nexo no enseña la hoja con meses anteriores.
+   `11b-metas-zonas-APAGADA.sql` — OPCIONAL, no cambia nada visible: deja preparadas las metas por zonas (columnas `zonas_min`,
+   permiso propio `aporta_zonas` apagado y `private.grupo_mes_zonas`) tras el parámetro `metas_zonas_activas = 0`. Pégala solo cuando
+   se decida construir la fase de zonas (ver DISENO §11). Copia idéntica: `supabase/migrations/20261109120000_metas_zonas_preparada_apagada.sql`.
+
 Ya aplicada (no repetir): `20261108130000_metas_mensuales_grupo.sql` (metas mensuales).
 
 Después: desplegar la app del entrenador (`entrenos-online`) — el cron que OTORGA las insignias vive ahí.

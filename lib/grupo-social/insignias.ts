@@ -28,6 +28,15 @@
  *    ANTES de `inicioInsignias` no se otorga (sin histórico).
  *  - Lo que acaba antes de `inicioInsignias` no se otorga (el histórico no se
  *    reparte de golpe la primera noche).
+ *  - «Mes récord» (9-nov-2026, metas mensuales fase 2) sale de LA medición de
+ *    las metas (`private.grupo_mes_atleta`): el Total en horas (periodo
+ *    «2026-10», como siempre) y, además, uno por deporte (nado km, bici h,
+ *    carrera km, fuerza sesiones; periodo «natacion-2026-10»).
+ *  - «Meta del mes» y «Récord del grupo» (`meta_mes_*`, `record_grupo_*`) los
+ *    decide el grupo, no el atleta: los da `insigniasDeMetasDelMes` con lo que
+ *    manda la base al cerrar el mes (`grupo_metas_hitos`). La recibe quien
+ *    comparte sus entrenos y aportó al menos una actividad ese mes en ese
+ *    deporte (en el Total, en cualquiera). Sin cifras en el detalle.
  *
  * Los datos los da la base: `grupo_estadisticas_para_insignias` (el cron del
  * entrenador, con secreto) o `grupo_mis_estadisticas_para_insignias` (el
@@ -45,6 +54,7 @@ import {
   type ClaveDeLogro,
   type LogroDeBase,
 } from "@/lib/grupo-social/logros";
+import { CLAVES_META, NOMBRE_DE_META, type ClaveMeta } from "@/lib/grupo-social/metas-mes";
 import {
   claveSemana,
   domingoDe,
@@ -68,6 +78,17 @@ export const CLAVES_INSIGNIA = [
   "desnivel",
   // Logros (8-nov-2026; los decide `logros.ts`):
   ...CLAVES_DE_LOGRO,
+  // Metas mensuales del grupo (9-nov-2026; las decide `insigniasDeMetasDelMes`):
+  "meta_mes_total",
+  "meta_mes_natacion",
+  "meta_mes_ciclismo",
+  "meta_mes_carrera",
+  "meta_mes_fuerza",
+  "record_grupo_total",
+  "record_grupo_natacion",
+  "record_grupo_ciclismo",
+  "record_grupo_carrera",
+  "record_grupo_fuerza",
 ] as const;
 
 export type ClaveInsignia = (typeof CLAVES_INSIGNIA)[number];
@@ -102,10 +123,21 @@ export interface SemanaDeAtleta {
 export interface MesDeAtleta {
   /** «YYYY-MM». */
   mes: string;
+  /** Lo hecho, en segundos: el Total de la medición de las metas (nado + bici + carrera + fuerza). */
   segundos: number;
   planificadas: number;
   hechas: number;
+  /**
+   * Lo hecho por deporte en la unidad de su meta (nado y carrera km, bici h,
+   * fuerza sesiones): `private.grupo_mes_atleta`. Sin él (base antigua), no hay
+   * «Mes récord» por deporte.
+   */
+  porDeporte?: Partial<Record<DeporteDeMesRecord, number>>;
 }
+
+/** Los deportes con «Mes récord» propio (el Total va en `segundos`). */
+export type DeporteDeMesRecord = Exclude<ClaveMeta, "total">;
+export const DEPORTES_DE_MES_RECORD: readonly DeporteDeMesRecord[] = ["natacion", "ciclismo", "carrera", "fuerza"];
 
 /** Un récord de distancia: la primera vez que superó lo que había hecho antes en ese deporte. */
 export interface RecordDeDistancia {
@@ -349,6 +381,19 @@ export function evaluarInsignias(entrada: EntradaInsignias, opciones: OpcionesIn
     maxAnterior = Math.max(maxAnterior, m.segundos);
   }
 
+  // Mes récord por deporte: la misma regla, con lo de ese deporte (desde su primer mes con algo).
+  for (const d of DEPORTES_DE_MES_RECORD) {
+    const serie = meses.map((m) => ({ mes: m.mes, valor: m.porDeporte?.[d] ?? 0 }));
+    const primero = serie.find((m) => m.valor > 0)?.mes ?? null;
+    let max = 0;
+    for (const m of serie) {
+      if (mesCerrado(m.mes, hoy) && primero !== null && mesesEntre(primero, m.mes) >= p.mesRecordMinimoMeses && m.valor > max) {
+        dar("mes_record", periodoDeMesRecord(d, m.mes), ultimoDiaDelMes(m.mes), { deporte: d, valor: Math.round(m.valor * 10) / 10 });
+      }
+      max = Math.max(max, m.valor);
+    }
+  }
+
   // Primera distancia: el primer récord que llega a cada hito.
   const records = [...entrada.records].sort((a, b) => a.dia.localeCompare(b.dia));
   for (const deporte of ["natacion", "carrera", "ciclismo"] as const) {
@@ -377,6 +422,98 @@ export function evaluarInsignias(entrada: EntradaInsignias, opciones: OpcionesIn
 /** La semana ISO con que empieza un periodo de racha o agua («2026-W45» de «2026-W45+8»). */
 function inicioDelPeriodo(periodo: string): string {
   return periodo.slice(0, 8);
+}
+
+/**
+ * El `por_deporte` de un mes tal como lo manda la base (jsonb
+ * `{natacion: 12.4, ciclismo: 9.5, …}`) → `porDeporte`. Lo que no es número se
+ * descarta; sin nada, `undefined`. El ÚNICO sitio que lo traduce (cron y vitrina).
+ */
+export function porDeporteDeMes(crudo: unknown): MesDeAtleta["porDeporte"] {
+  if (!crudo || typeof crudo !== "object") return undefined;
+  const r = crudo as Record<string, unknown>;
+  const out: Partial<Record<DeporteDeMesRecord, number>> = {};
+  for (const d of DEPORTES_DE_MES_RECORD) {
+    const n = Number(r[d]);
+    if (r[d] != null && Number.isFinite(n)) out[d] = n;
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
+/** El periodo de un «Mes récord» de un deporte: «natacion-2026-10» (el del Total es solo «2026-10»). */
+export function periodoDeMesRecord(deporte: DeporteDeMesRecord, mes: string): string {
+  return `${deporte}-${mes}`;
+}
+
+/** El deporte de un periodo de «Mes récord» (`null` = el Total). */
+export function deporteDeMesRecord(periodo: string): DeporteDeMesRecord | null {
+  const d = /^([a-z]+)-\d{4}-\d{2}$/.exec(periodo)?.[1];
+  return (DEPORTES_DE_MES_RECORD as readonly string[]).includes(d ?? "") ? (d as DeporteDeMesRecord) : null;
+}
+
+// ---------------------------------------------------------------------------
+// Las metas mensuales del grupo: «Meta del mes» y «Récord del grupo»
+// ---------------------------------------------------------------------------
+
+/** La insignia de «Meta del mes» de una meta: `meta_mes_natacion`. */
+export function claveDeMetaDelMes(meta: ClaveMeta): ClaveInsignia {
+  return `meta_mes_${meta}` as ClaveInsignia;
+}
+
+/** La insignia de «Récord del grupo» de una meta: `record_grupo_natacion`. */
+export function claveDeRecordDelGrupo(meta: ClaveMeta): ClaveInsignia {
+  return `record_grupo_${meta}` as ClaveInsignia;
+}
+
+/** ¿Es de las metas mensuales? Devuelve cuál y de qué tipo; `null` si no. */
+export function metaDeInsignia(clave: string): { tipo: "meta" | "record"; meta: ClaveMeta } | null {
+  const m = /^(meta_mes|record_grupo)_([a-z]+)$/.exec(clave);
+  if (!m || !(CLAVES_META as readonly string[]).includes(m[2]!)) return null;
+  return { tipo: m[1] === "meta_mes" ? "meta" : "record", meta: m[2] as ClaveMeta };
+}
+
+/**
+ * Lo que la base manda de un mes CERRADO por grupo, meta y atleta
+ * (`grupo_metas_hitos`): si el grupo llegó a la meta, si batió su récord y si
+ * el atleta (que comparte) aportó al menos una actividad. Nada de cifras.
+ */
+export interface HitoDeMetaDelMes {
+  athleteId: string;
+  /** «YYYY-MM». */
+  mes: string;
+  meta: ClaveMeta;
+  alcanzada: boolean;
+  recordBatido: boolean;
+  aporto: boolean;
+}
+
+/**
+ * Las insignias de las metas de un mes: «Meta del mes» si el grupo llegó y
+ * «Récord del grupo» si lo batió, para quien aportó (≥ 1 actividad). Solo
+ * meses cerrados y que acaban desde `inicioInsignias`. Las repetidas las
+ * ignora `grupo_otorgar_insignias`. PURA.
+ */
+export function insigniasDeMetasDelMes(
+  hitos: readonly HitoDeMetaDelMes[],
+  opciones: OpcionesInsignias,
+): Array<InsigniaNueva & { athleteId: string }> {
+  const p = opciones.parametros ?? PARAMETROS_GRUPO_SOCIAL;
+  const desde = opciones.desde === undefined ? p.inicioInsignias : opciones.desde;
+  const fuera: Array<InsigniaNueva & { athleteId: string }> = [];
+  const vistas = new Set<string>();
+  for (const h of hitos) {
+    if (!h.aporto || !/^\d{4}-\d{2}$/.test(h.mes) || !mesCerrado(h.mes, opciones.hoy)) continue;
+    if (desde !== null && ultimoDiaDelMes(h.mes) < desde) continue;
+    const dar = (clave: ClaveInsignia) => {
+      const k = `${h.athleteId}|${clave}|${h.mes}`;
+      if (vistas.has(k)) return;
+      vistas.add(k);
+      fuera.push({ athleteId: h.athleteId, clave, periodo: h.mes, detalle: {} });
+    };
+    if (h.alcanzada) dar(claveDeMetaDelMes(h.meta));
+    if (h.recordBatido) dar(claveDeRecordDelGrupo(h.meta));
+  }
+  return fuera;
 }
 
 /** El periodo de una «primera distancia»: «carrera-21100». */
@@ -469,7 +606,7 @@ export function catalogoDeInsignias(p: ParametrosGrupoSocial = PARAMETROS_GRUPO_
       nombre: "Primera distancia",
       descripcion: "Una distancia que no habías hecho nunca, en una sola sesión (la distancia total de la actividad).",
     },
-    mes_record: { nombre: "Mes récord", descripcion: "Tu mes con más horas de entreno." },
+    mes_record: { nombre: "Mes récord", descripcion: "Tu mejor mes: en horas (todos los deportes) o en un deporte (nado y carrera en km, bici en horas, fuerza en sesiones)." },
     desnivel: {
       nombre: "Desnivel",
       descripcion: "Un desnivel positivo que no habías subido nunca en una sola salida, corriendo o en bici.",
@@ -488,7 +625,35 @@ export function catalogoDeInsignias(p: ParametrosGrupoSocial = PARAMETROS_GRUPO_
     animador: { nombre: "Animador", descripcion: "Aplausos y comentarios que has dado a tus compañeros del grupo." },
     km_anio: { nombre: "Kilómetros del año", descripcion: "Kilómetros acumulados en el año natural, por deporte." },
     desnivel_mes: { nombre: "Desnivel del mes", descripcion: "Desnivel positivo acumulado en un mes natural, corriendo o en bici." },
+    ...fichasDeMetas(),
   };
+}
+
+const EN_LA_META: Record<ClaveMeta, string> = {
+  total: "entre todos los deportes",
+  natacion: "en natación",
+  ciclismo: "en bici",
+  carrera: "en carrera",
+  fuerza: "en fuerza",
+};
+
+type ClaveDeMetaMensual = `meta_mes_${ClaveMeta}` | `record_grupo_${ClaveMeta}`;
+
+/** Las fichas de «Meta del mes» y «Récord del grupo», una por meta. */
+function fichasDeMetas(): Record<ClaveDeMetaMensual, FichaDeInsignia> {
+  const out = {} as Record<ClaveDeMetaMensual, FichaDeInsignia>;
+  for (const m of CLAVES_META) {
+    const deporte = m === "total" ? "Total" : NOMBRE_DE_META[m];
+    out[`meta_mes_${m}`] = {
+      nombre: `Meta del mes · ${deporte}`,
+      descripcion: `Tu grupo llegó a su meta del mes ${EN_LA_META[m]} y tú pusiste tu parte.`,
+    };
+    out[`record_grupo_${m}`] = {
+      nombre: `Récord del grupo · ${deporte}`,
+      descripcion: `Tu grupo hizo su mejor mes ${EN_LA_META[m]} y tú pusiste tu parte.`,
+    };
+  }
+  return out;
 }
 
 const NOMBRE_DEPORTE: Record<DeporteDeHito, string> = {
@@ -524,6 +689,10 @@ export function tituloDeInsignia(clave: ClaveInsignia, periodo: string, p: Param
     const d = deporte as DeporteConDesnivel;
     const m = Number(metros);
     if (NOMBRE_DEPORTE_DESNIVEL[d] && Number.isFinite(m) && m > 0) return `+${m} m de desnivel ${NOMBRE_DEPORTE_DESNIVEL[d]}`;
+  }
+  if (clave === "mes_record") {
+    const d = deporteDeMesRecord(periodo);
+    if (d) return `Mes récord · ${NOMBRE_DE_META[d]}`;
   }
   return catalogoDeInsignias(p)[clave]?.nombre ?? "Insignia";
 }

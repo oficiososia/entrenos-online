@@ -16,9 +16,15 @@ const MIGRACION = readFileSync(
   "utf8",
 );
 
+/** Todas las migraciones del grupo social (la primera y las que la amplían: metas, fase 2…). */
+const TODAS = readdirSync(path.resolve(__dirname, "../../supabase/migrations"))
+  .filter((f) => /^\d{14}_.*\.sql$/.test(f) && f >= "20261101160000")
+  .map((f) => readFileSync(path.resolve(__dirname, "../../supabase/migrations", f), "utf8"))
+  .join("\n");
+
 describe("contrato ↔ migración", () => {
   it.each(Object.values(RPC_GRUPO))("existe public.%s", (rpc) => {
-    expect(MIGRACION).toContain(`create or replace function public.${rpc}(`);
+    expect(TODAS).toContain(`create or replace function public.${rpc}(`);
   });
 
   it("los motivos de error son los que lanza la base", () => {

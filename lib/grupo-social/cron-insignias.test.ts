@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   entradaDesdeEstadisticas,
+  filasDeHitos,
   LOTE_DE_ESTADISTICAS,
   LOTE_DE_OTORGAR,
   pasadaDeInsignias,
@@ -155,7 +156,7 @@ describe("pasadaDeInsignias", () => {
     expect(otorgar[1]).toMatchObject({ p_secreto: "s3" });
     expect(otorgar[1]!.p_insignias).toEqual([{ athlete_id: "a", clave: "semana_cumplida", periodo: "2026-W45", detalle: { pct: 100 } }]);
     expect(avisar).toHaveBeenCalledWith(new Map([["a", ["Semana cumplida"]]]));
-    expect(r).toEqual({ ok: true, atletas: 1, propuestas: 1, otorgadas: 1, avisos: { sent: 1, dropped: 0, failed: 0 } });
+    expect(r).toEqual({ ok: true, atletas: 1, propuestas: 1, otorgadas: 1, avisos: { sent: 1, dropped: 0, failed: 0 }, avisosDeMetas: null });
   });
 
   it("si la base no devuelve nada nuevo (ya estaban), no avisa", async () => {
@@ -173,7 +174,7 @@ describe("pasadaDeInsignias", () => {
     const c = cliente({ data: [{ athlete_id: "a", semanas: [] }], error: null });
     const r = await pasadaDeInsignias({ supabase: c, secreto: "s", hoy: HOY });
     expect(r).toMatchObject({ ok: true, propuestas: 0, otorgadas: 0 });
-    expect(c.rpc.mock.calls.map((x) => x[0])).toEqual(["grupo_atletas_para_insignias", "grupo_estadisticas_para_insignias"]);
+    expect(c.rpc.mock.calls.map((x) => x[0])).toEqual(["grupo_atletas_para_insignias", "grupo_estadisticas_para_insignias", "grupo_metas_hitos"]);
   });
 
   it("estadísticas que fallan (secreto mal, migración sin aplicar): ok false sin otorgar", async () => {
@@ -211,5 +212,89 @@ describe("pasadaDeInsignias", () => {
     expect(llamada).toBe(2);
     const avisados = (avisar.mock.calls[0] as unknown as [Map<string, string[]>])[0];
     expect(avisados.size).toBe(LOTE_DE_OTORGAR);
+  });
+});
+
+describe("metas del mes del grupo (fase 2)", () => {
+  const G = "00000000-0000-0000-0000-000000000031";
+  const hito = (x: Record<string, unknown>) => ({
+    group_id: G,
+    mes: "2026-10-01",
+    athlete_id: "a",
+    clave: "natacion",
+    alcanzada: true,
+    record_batido: false,
+    aporto: true,
+    ...x,
+  });
+
+  /** Cliente con hitos por mes y marcar que devuelve lo que le pasen (o `marcados`). */
+  function conMetas(hitosPorMes: Record<string, unknown[]>, marcados?: unknown[]) {
+    const base = cliente({ data: [], error: null }, (l) => ({ data: l.map(conId), error: null }), { data: [], error: null });
+    const rpc = vi.fn(async (fn: string, args?: Record<string, unknown>) => {
+      if (fn === "grupo_metas_hitos") return { data: hitosPorMes[String(args!.p_mes).slice(0, 7)] ?? [], error: null };
+      if (fn === "grupo_metas_avisos_marcar") return { data: marcados ?? (args!.p_avisos as unknown[]), error: null };
+      return base.rpc(fn, args);
+    });
+    return { rpc };
+  }
+
+  it("al cerrar el mes otorga «Meta del mes» y «Récord del grupo» a quien aportó; el que no aportó, nada", async () => {
+    const c = conMetas({ "2026-11": [hito({}), hito({ clave: "total", record_batido: true }), hito({ athlete_id: "b", aporto: false })].map((x) => ({ ...x, mes: "2026-11-01" })) });
+    const avisar = vi.fn(async () => ({ sent: 1, dropped: 0, failed: 0 }));
+    const r = await pasadaDeInsignias({ supabase: c, secreto: "s", hoy: "2026-12-02", avisar });
+    expect(r).toMatchObject({ ok: true, otorgadas: 3 });
+    const otorgar = c.rpc.mock.calls.find(([fn]) => fn === "grupo_otorgar_insignias")!;
+    expect((otorgar[1]!.p_insignias as Array<{ athlete_id: string; clave: string; periodo: string }>).map((x) => `${x.athlete_id}:${x.clave}:${x.periodo}`)).toEqual([
+      "a:meta_mes_natacion:2026-11",
+      "a:meta_mes_total:2026-11",
+      "a:record_grupo_total:2026-11",
+    ]);
+    expect(avisar).toHaveBeenCalledWith(new Map([["a", ["Meta del mes · Natación", "Meta del mes · Total", "Récord del grupo · Total"]]]));
+  });
+
+  it("del mes en curso: apunta los avisos y avisa SOLO de los nuevos, uno por atleta", async () => {
+    const c = conMetas(
+      { "2026-11": [hito({ mes: "2026-11-01" }), hito({ mes: "2026-11-01", clave: "ciclismo", record_batido: true })] },
+      [
+        { athlete_id: "a", motivo: "meta_mes", item_id: `${G}:2026-11:ciclismo` },
+        { athlete_id: "a", motivo: "record_grupo", item_id: `${G}:2026-11:ciclismo` },
+      ],
+    );
+    const avisarMetas = vi.fn(async () => ({ sent: 1, dropped: 0, failed: 0 }));
+    const r = await pasadaDeInsignias({ supabase: c, secreto: "s", hoy: "2026-11-12", avisarMetas });
+    expect(r).toMatchObject({ ok: true, avisosDeMetas: { sent: 1 } });
+    const marcar = c.rpc.mock.calls.find(([fn]) => fn === "grupo_metas_avisos_marcar")!;
+    expect(marcar[1]!.p_avisos).toEqual([
+      { athlete_id: "a", motivo: "meta_mes", item_id: `${G}:2026-11:natacion` },
+      { athlete_id: "a", motivo: "meta_mes", item_id: `${G}:2026-11:ciclismo` },
+      { athlete_id: "a", motivo: "record_grupo", item_id: `${G}:2026-11:ciclismo` },
+    ]);
+    expect(avisarMetas).toHaveBeenCalledWith(
+      new Map([["a", [{ tipo: "meta", meta: "ciclismo" }, { tipo: "record", meta: "ciclismo" }]]]),
+      "2026-11",
+    );
+  });
+
+  it("sin claves VAPID (sin avisarMetas) ni se apunta nada: se avisará cuando las haya", async () => {
+    const c = conMetas({ "2026-11": [hito({ mes: "2026-11-01" })] });
+    const r = await pasadaDeInsignias({ supabase: c, secreto: "s", hoy: "2026-11-12" });
+    expect(r).toMatchObject({ ok: true, avisosDeMetas: null });
+    expect(c.rpc.mock.calls.some(([fn]) => fn === "grupo_metas_avisos_marcar")).toBe(false);
+  });
+
+  it("sin la migración (la función de hitos falla) la pasada de insignias sigue", async () => {
+    const base = cliente({ data: [], error: null }, undefined, { data: [], error: null });
+    const rpc = vi.fn(async (fn: string, args?: Record<string, unknown>) =>
+      fn === "grupo_metas_hitos" ? { data: null, error: { message: "function does not exist" } } : base.rpc(fn, args),
+    );
+    const r = await pasadaDeInsignias({ supabase: { rpc }, secreto: "s", hoy: "2026-11-12", avisarMetas: vi.fn() });
+    expect(r).toMatchObject({ ok: true, otorgadas: 0, avisosDeMetas: null });
+  });
+
+  it("filasDeHitos descarta lo que no encaja", () => {
+    expect(filasDeHitos([hito({ clave: "remo" }), hito({ mes: "x" }), null, hito({})])).toEqual([
+      { group_id: G, mes: "2026-10", athlete_id: "a", clave: "natacion", alcanzada: true, record_batido: false, aporto: true },
+    ]);
   });
 });
