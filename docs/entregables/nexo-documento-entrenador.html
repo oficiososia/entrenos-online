@@ -1,0 +1,939 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nexo · Guía para el entrenador</title>
+<style>
+@font-face { font-family: "Schibsted Grotesk"; src: url("fonts/schibsted-grotesk-latin.woff2") format("woff2"); font-weight: 400 900; unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+2074, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: "Schibsted Grotesk"; src: url("fonts/schibsted-grotesk-latin-ext.woff2") format("woff2"); font-weight: 400 900; unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+:root { --noche:#121A26; --papel:#F7F5F0; --laton:#B08A4A; --laton-ink:#7D5F2C; --muted:#3A4250; --sub:#5B6270; --borde:#E2DED5; --surf:#EFECE5; --ok:#147739; --warn:#915e06; --nat:#0891b2; --bici:#d97706; --car:#16a34a; }
+@page { size: A4; margin: 14mm 14mm 15mm; }
+@page :first { margin: 0; }
+* { box-sizing: border-box; }
+html { font-family: "Schibsted Grotesk", system-ui, sans-serif; color: var(--noche); font-size: 10.2pt; line-height: 1.45; -webkit-print-color-adjust: exact; print-color-adjust: exact; background: var(--papel); }
+body { margin: 0; background: var(--papel); }
+img { display: block; max-width: 100%; }
+h1,h2,h3,h4 { margin: 0; line-height: 1.15; }
+h2 { font-size: 22pt; font-weight: 800; letter-spacing: -.015em; margin-bottom: 2.5mm; }
+h3 { font-size: 12.5pt; font-weight: 700; margin: 5mm 0 1.8mm; }
+h4 { font-size: 10.5pt; font-weight: 700; margin: 0 0 1mm; }
+p { margin: 0 0 2.4mm; }
+ul { margin: 0 0 2.4mm; padding-left: 5mm; }
+li { margin-bottom: 1mm; }
+b, strong { font-weight: 700; }
+.lead { font-size: 11.2pt; color: var(--muted); max-width: 165mm; margin-bottom: 5mm; }
+.kicker { text-transform: uppercase; letter-spacing: .14em; font-size: 7.8pt; font-weight: 700; color: var(--laton-ink); margin-bottom: 1.5mm; }
+.pag { break-before: page; }
+.nb { break-inside: avoid; }
+.sub { color: var(--sub); }
+.small { font-size: 8.8pt; }
+
+/* chips de estado */
+.e { display: inline-block; font-size: 7.4pt; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; padding: .5mm 2mm; border-radius: 99px; vertical-align: 1px; white-space: nowrap; }
+.e-ok { background: #DDF1E3; color: var(--ok); }
+.e-act { background: #F1E6D2; color: var(--laton-ink); }
+.e-conf { background: #FBEBCB; color: var(--warn); }
+.e-prox { background: var(--surf); color: var(--sub); }
+.e-cons { background: #DCE8F7; color: #0b4fa8; }
+
+/* portada */
+.portada { min-height: 297mm; background: var(--noche); color: var(--papel); padding: 26mm 20mm 18mm; display: flex; flex-direction: column; break-after: page; position: relative; overflow: hidden; }
+.portada::before { content: ""; position: absolute; right: -60mm; top: -50mm; width: 190mm; height: 190mm; border-radius: 50%; background: radial-gradient(circle, rgba(201,164,104,.35), rgba(201,164,104,0) 65%); }
+.marca { font-weight: 800; font-size: 26pt; letter-spacing: -.02em; color: var(--papel); position: relative; }
+.marca span { color: var(--laton); }
+.portada h1 { font-size: 40pt; font-weight: 800; letter-spacing: -.025em; margin: 30mm 0 6mm; max-width: 160mm; position: relative; }
+.portada .sub2 { font-size: 13.5pt; color: #CFCABD; max-width: 140mm; position: relative; }
+.portada .fila { margin-top: auto; display: grid; grid-template-columns: repeat(6, 1fr); gap: 3mm; position: relative; }
+.portada .fila img { width: 100%; background: var(--papel); border-radius: 3mm; padding: 1.5mm; }
+.portada .pie { margin-top: 8mm; font-size: 9pt; color: #A9A396; position: relative; }
+
+/* índice */
+.indice { list-style: none; padding: 0; margin: 4mm 0 6mm; display: grid; grid-template-columns: 1fr 1fr; gap: 2mm 8mm; }
+.indice li { display: flex; gap: 3mm; align-items: baseline; border-bottom: 1px solid var(--borde); padding: 2mm 0; margin: 0; }
+.indice .n { font-weight: 800; color: var(--laton); min-width: 7mm; }
+
+/* tarjetas */
+.cards { display: grid; grid-template-columns: 1fr 1fr; gap: 4mm; margin-bottom: 4mm; }
+.cards.c3 { grid-template-columns: 1fr 1fr 1fr; }
+.card { background: #fff; border: 1px solid var(--borde); border-radius: 3mm; padding: 4mm 4.5mm; break-inside: avoid; }
+.card.oscura { background: var(--noche); color: var(--papel); border-color: var(--noche); }
+.card.oscura .sub { color: #B9B4A8; }
+.card p:last-child, .card ul:last-child { margin-bottom: 0; }
+.big { font-size: 26pt; font-weight: 800; letter-spacing: -.02em; line-height: 1; color: var(--laton-ink); }
+.card.oscura .big { color: var(--laton); }
+
+/* pantallas */
+.pantalla { display: grid; grid-template-columns: 46mm 1fr; gap: 7mm; align-items: start; margin-bottom: 6mm; break-inside: avoid; }
+.pantalla.dos { grid-template-columns: 44mm 44mm 1fr; gap: 5mm; }
+.tel { border-radius: 4.5mm; border: 1.6mm solid var(--noche); background: var(--noche); overflow: hidden; }
+.tel img { width: 100%; }
+.pie-foto { font-size: 8pt; color: var(--sub); margin-top: 1.5mm; text-align: center; }
+.pantalla h3 { margin-top: 0; font-size: 15pt; }
+.pantalla .que { margin-top: 3mm; }
+
+/* tablas */
+table { width: 100%; border-collapse: collapse; font-size: 9pt; margin: 1mm 0 4mm; background: #fff; border-radius: 2mm; overflow: hidden; }
+th, td { text-align: left; padding: 1.8mm 2.4mm; border-bottom: 1px solid var(--borde); vertical-align: top; }
+th { background: var(--noche); color: var(--papel); font-weight: 700; font-size: 8.4pt; }
+tr { break-inside: avoid; }
+td.si { color: var(--ok); font-weight: 700; }
+td.no { color: #c30000; }
+table.compacta td, table.compacta th { padding: 1.2mm 2mm; font-size: 8.4pt; }
+td.n { font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* insignias */
+.fam { background: var(--papel); border: 1px solid var(--borde); border-radius: 3mm; padding: 3mm 3.5mm; margin-bottom: 3mm; break-inside: avoid; }
+.fam-cab { display: flex; justify-content: space-between; align-items: baseline; gap: 3mm; flex-wrap: wrap; }
+.fam-cab h4 { font-size: 11pt; }
+.fam .regla { font-size: 9pt; color: var(--muted); margin: 1mm 0 2.5mm; }
+.ins { display: flex; flex-wrap: wrap; gap: 2.5mm 2mm; }
+.ins figure { margin: 0; width: 14mm; text-align: center; }
+.ins img { width: 14mm; height: 14mm; object-fit: contain; }
+.ins figcaption { font-size: 7.6pt; color: var(--sub); line-height: 1.2; margin-top: .6mm; }
+.dos-col { display: grid; grid-template-columns: 1fr 1fr; gap: 3.5mm; }
+.dos-col .fam { margin-bottom: 0; }
+.ins.apretada figure { width: 11.8mm; } .ins.apretada img { width: 11.8mm; height: 11.8mm; } .ins.apretada { gap: 2.5mm 1.5mm; }
+
+/* coach capturas */
+.ancho { border-radius: 2.5mm; overflow: hidden; border: 1px solid var(--borde); margin: 2mm 0 1mm; break-inside: avoid; }
+
+.cita { border-left: 1.2mm solid var(--laton); background: #fff; padding: 3mm 4.5mm; border-radius: 0 2.5mm 2.5mm 0; margin: 2mm 0 4mm; font-size: 10pt; break-inside: avoid; }
+.pasos { counter-reset: p; list-style: none; padding: 0; }
+.pasos li { counter-increment: p; position: relative; padding-left: 9mm; margin-bottom: 2.4mm; }
+.pasos li::before { content: counter(p); position: absolute; left: 0; top: -.2mm; width: 6mm; height: 6mm; border-radius: 50%; background: var(--noche); color: var(--papel); font-weight: 800; font-size: 8.4pt; display: flex; align-items: center; justify-content: center; }
+.faq h4 { margin-top: 3.5mm; }
+.faq p { color: var(--muted); }
+.aviso { background: #FBEBCB; color: #5d3d04; border-radius: 2.5mm; padding: 3mm 4mm; font-size: 9.4pt; margin: 2mm 0 4mm; break-inside: avoid; }
+
+/* pantalla y móvil */
+@media print { html, body { background: #fff; } }
+@media screen {
+  body { max-width: 210mm; margin: 0 auto; }
+  .hoja { padding: 14mm 14mm 6mm; }
+  .portada { min-height: auto; padding: 18mm 16mm 14mm; }
+  .portada h1 { margin-top: 16mm; }
+  .pag { border-top: 1px dashed var(--borde); }
+}
+@media screen and (max-width: 700px) {
+  html { font-size: 11pt; }
+  .hoja { padding: 8mm 16px 4mm; }
+  .portada { padding: 32px 20px; }
+  .portada h1 { font-size: 30pt; }
+  .portada .fila { grid-template-columns: repeat(3, 1fr); margin-top: 28px; }
+  .indice, .cards, .cards.c3, .dos-col { grid-template-columns: 1fr; }
+  .pantalla, .pantalla.dos { grid-template-columns: 1fr; }
+  .pantalla .tel { max-width: 260px; margin: 0 auto; }
+  table { font-size: 9.5pt; display: block; overflow-x: auto; }
+  h2 { font-size: 20pt; }
+}
+</style>
+</head>
+<body>
+
+<!-- PORTADA -->
+<section class="portada">
+  <div class="marca">N<span>e</span>xo</div>
+  <h1>Todo lo que tiene hoy tu app y la de tus atletas</h1>
+  <p class="sub2">Qué ve el atleta pantalla a pantalla, qué controlas tú, cómo se motiva al grupo, cómo lo hemos probado y cómo dar de alta a tu gente.</p>
+  <div class="fila">
+    <img src="img/doc-ins-racha_12.png" alt="">
+    <img src="img/doc-ins-nat5.png" alt="">
+    <img src="img/doc-ins-dist_ciclismo_200.png" alt="">
+    <img src="img/doc-ins-desn_ciclismo_8848.png" alt="">
+    <img src="img/doc-ins-brick_5.png" alt="">
+    <img src="img/doc-ins-meta_del_grupo.png" alt="">
+  </div>
+  <p class="pie">Documento para el entrenador · 9 de noviembre de 2026 · Capturas reales de la app con la atleta de PRUEBA «Carla» y un grupo de prueba (datos inventados).</p>
+</section>
+
+<!-- ÍNDICE -->
+<section class="hoja">
+  <div class="kicker">Contenido</div>
+  <h2>Índice</h2>
+  <ol class="indice">
+    <li><span class="n">1</span>Qué es Nexo en una página</li>
+    <li><span class="n">2</span>Lo que ve tu atleta, pantalla a pantalla</li>
+    <li><span class="n">3</span>Lo que tienes tú en tu app</li>
+    <li><span class="n">4</span>Motivación del grupo: insignias y metas del mes</li>
+    <li><span class="n">5</span>Ventajas frente a la competencia</li>
+    <li><span class="n">6</span>Calidad: cómo lo hemos probado</li>
+    <li><span class="n">7</span>Cómo dar de alta a tus atletas y qué decirles</li>
+    <li><span class="n">8</span>Lo que viene</li>
+    <li><span class="n">9</span>Preguntas frecuentes</li>
+    <li><span class="n">·</span>Lo que queda por confirmar</li>
+  </ol>
+  <h3>Cómo leer las etiquetas</h3>
+  <table>
+    <tr><th style="width:38mm">Etiqueta</th><th>Qué quiere decir</th></tr>
+    <tr><td><span class="e e-ok">Funciona</span></td><td>Está en la app publicada y lo hemos visto en pantalla.</td></tr>
+    <tr><td><span class="e e-act">Falta activarlo</span></td><td>Está hecho, pero falta un paso técnico nuestro (por ejemplo, configurar una clave). No depende de ti.</td></tr>
+    <tr><td><span class="e e-conf">Por confirmar</span></td><td>Hay un dato que no hemos podido comprobar sin tocar la app real o sin un móvil de verdad.</td></tr>
+    <tr><td><span class="e e-cons">En construcción</span></td><td>Se está haciendo ahora.</td></tr>
+    <tr><td><span class="e e-prox">Próximamente</span></td><td>Pensado o empezado, aún no está.</td></tr>
+  </table>
+  <p class="sub small">Las capturas son de móvil (Android simulado, 412 px de ancho, y algún iPhone) con la cuenta de prueba. Ningún dato es de un atleta real. Todas las cifras de reglas (80 %, 85 %, +5 %…) son ajustes que se pueden cambiar sin rehacer nada.</p>
+</section>
+
+<!-- 1 -->
+<section class="hoja pag">
+  <div class="kicker">1 · Visión general</div>
+  <h2>Qué es Nexo en una página</h2>
+  <p class="lead">Nexo es la app de tus atletas: les dice qué toca hoy, con el tiempo que va a hacer, y te lo devuelve a ti hecho, con cómo les fue. Tú planificas en tu app; ellos entrenan con Nexo. Las dos comparten los mismos datos.</p>
+
+  <div class="cards">
+    <div class="card">
+      <h4>Para tu atleta</h4>
+      <ul>
+        <li><b>Su entreno de hoy</b> lo primero al abrir, con un botón grande para marcarlo hecho.</li>
+        <li><b>El tiempo junto al entreno</b>: lluvia y viento por horas y la mejor hora para su sesión al aire libre.</li>
+        <li><b>Su semana y su mes</b> en el calendario, con lo cumplido.</li>
+        <li><b>Su carga y su forma</b> (CTL, ATL, TSB, TSS) gratis, con una ayuda que explica cada sigla.</li>
+        <li><b>El grupo</b>: compañeros, aplausos, rankings, insignias y metas del mes.</li>
+        <li><b>Tu voz</b>: chat contigo con texto, fotos y notas de voz.</li>
+        <li><b>Su reloj</b>: recibe los entrenos y devuelve lo hecho (a través de intervals.icu).</li>
+      </ul>
+    </div>
+    <div class="card oscura">
+      <h4>Para ti</h4>
+      <ul>
+        <li>Ves <b>lo que hicieron y cómo les fue</b>: esfuerzo (RPE), sensaciones, dolor y notas.</li>
+        <li><b>Lesiones a la vista</b> del atleta como estado del plan, no como nota perdida.</li>
+        <li>Un <b>canal directo</b> con cada atleta y un <b>tablón</b> para todo el grupo.</li>
+        <li>Las <b>zonas y umbrales</b> los fijas tú; el atleta puede proponer un cambio y tú lo revisas.</li>
+        <li>Un grupo que <b>se motiva solo</b>: insignias y metas que se calculan sin que hagas nada, y tú al volante si quieres cambiar algo.</li>
+        <li>Altas por enlace o código, sin papeleo.</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="cards c3">
+    <div class="card"><div class="big">5</div><p class="sub">pestañas: Calendario · Grupo · <b>Hoy</b> (en el centro) · Analítica · Ajustes</p></div>
+    <div class="card"><div class="big">0 €</div><p class="sub">para el atleta: la app es gratuita y sin ánimo de lucro (así lo dicen sus términos de uso)</p></div>
+    <div class="card"><div class="big">2</div><p class="sub">apps conectadas: la tuya (planificar) y Nexo (entrenar). Mismos datos, al momento</p></div>
+  </div>
+
+  <h3>Cómo se usa: un día normal</h3>
+  <ol class="pasos">
+    <li>Tú dejas puesta la semana del atleta (o del grupo) en tu app.</li>
+    <li>El atleta abre Nexo: ve su sesión de hoy y el tiempo, y si quiere la manda a su reloj.</li>
+    <li>Entrena. Al acabar toca «Hecho según el plan» o le llega solo lo del reloj, y te cuenta cómo le fue.</li>
+    <li>Tú lo ves en su ficha; el grupo ve que entrenó (si él lo permite) y le aplaude.</li>
+  </ol>
+  <p class="sub small">Nexo es una app web que se instala en la pantalla de inicio del móvil (iPhone o Android), sin pasar por App Store ni Google Play. Funciona en móvil, tablet y ordenador.</p>
+</section>
+
+<!-- 2 -->
+<section class="hoja pag">
+  <div class="kicker">2 · La app del atleta</div>
+  <h2>Lo que ve tu atleta, pantalla a pantalla</h2>
+  <p class="lead">Las capturas son de un móvil Android de tamaño normal. En iPhone se ve igual. Lo marcado en latón es lo que más usa.</p>
+
+  <div class="pantalla">
+    <div><div class="tel"><img src="img/doc-hoy.png" alt="Pantalla Hoy"></div><div class="pie-foto">Hoy</div></div>
+    <div>
+      <h3>Hoy <span class="e e-ok">Funciona</span></h3>
+      <p>Es la pantalla que se abre siempre y el botón grande del centro de la barra (la «N»).</p>
+      <ul>
+        <li><b>Saludo y el tiempo de ahora</b> arriba: temperatura, máxima y mínima, probabilidad de lluvia y su localidad. Tocarlo abre la previsión completa.</li>
+        <li><b>La tira de la semana</b> (L a D) con puntos de colores por deporte.</li>
+        <li><b>La sesión de hoy</b> en grande: deporte, duración, distancia y la línea de lo que toca.</li>
+        <li>Botón <b>«Hecho según el plan»</b> (con celebración al marcarlo), «Ver la sesión», «Añadir cómo fue», «Saltar» y «Enviar al reloj».</li>
+        <li>Debajo: cómo va su semana, el tiempo por horas, los próximos días, <b>su forma</b> (CTL · ATL · TSB), su próxima carrera, su lesión si la tiene y <b>«Tu grupo»</b> con lo último de los compañeros.</li>
+        <li>Si hace calor: aviso de cuánto más lento ir en carrera (por ejemplo, «unos 0,5 % más lento»).</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="pantalla">
+    <div><div class="tel"><img src="img/doc-tiempo.png" alt="El tiempo"></div><div class="pie-foto">El tiempo, al tocar la cabecera de Hoy</div></div>
+    <div>
+      <h3>El tiempo, junto al entreno <span class="e e-ok">Funciona</span></h3>
+      <p>Lo que no tiene ninguna otra app de entrenamiento: el tiempo <b>pensado para la sesión que toca</b>.</p>
+      <ul>
+        <li>Para cada sesión al aire libre (bici, carrera, aguas abiertas): <b>«mejor de 17 a 18»</b> y un consejo, por ejemplo ir algo más lento por la temperatura.</li>
+        <li>Gráfica por horas: temperatura, lluvia, viento con dirección y rachas, amanecer y atardecer; y la previsión de 7 días.</li>
+        <li>Hasta <b>5 sitios guardados</b> (casa, el pueblo, la zona de la tirada) y una tabla para <b>comparar 2 a 4 sitios</b> hora a hora antes de una ruta en bici.</li>
+        <li>Usa su localidad guardada o, si está de viaje, la ubicación del móvil (si da permiso).</li>
+        <li>Piscina, rodillo y gimnasio no llevan tiempo.</li>
+      </ul>
+      <p class="sub small">Datos: Open-Meteo, en su plan gratuito. Está previsto pasar a AEMET (gratis y con uso comercial) cuando llegue la clave <span class="e e-prox">Próximamente</span>.</p>
+    </div>
+  </div>
+</section>
+
+<section class="hoja">
+  <div class="pantalla dos">
+    <div><div class="tel"><img src="img/doc-calendario.png" alt="Calendario"></div><div class="pie-foto">Calendario · semana</div></div>
+    <div><div class="tel"><img src="img/doc-sesion.png" alt="Detalle del día"></div><div class="pie-foto">La sesión de un día</div></div>
+    <div>
+      <h3>Calendario <span class="e e-ok">Funciona</span></h3>
+      <p>Vista <b>Semana</b> (la de siempre) y <b>Mes</b>. Cada día con sus sesiones, duración o distancia y un aro que dice cómo la cumplió (pendiente, hecha, no realizada). En la semana, el tiempo previsto de cada día.</p>
+      <h3>La sesión <span class="e e-ok">Funciona</span></h3>
+      <p>Al tocar un día: la sesión <b>paso a paso</b>, su mejor hora y la ficha <b>«¿Cómo te ha ido?»</b>:</p>
+      <ul>
+        <li>Esfuerzo percibido (RPE) de 0 a 10.</li>
+        <li>Sensaciones: de «Muy mal» a «Muy bien».</li>
+        <li>Dolor de 0 a 10.</li>
+        <li>Una nota para ti.</li>
+      </ul>
+      <p>Se puede saltar una sesión, reabrirla y mandarla al reloj. Desde el 8-nov el atleta también puede borrar lo que puso.</p>
+    </div>
+  </div>
+
+  <div class="pantalla dos">
+    <div><div class="tel"><img src="img/doc-analitica.png" alt="Analítica"></div><div class="pie-foto">Analítica</div></div>
+    <div><div class="tel"><img src="img/doc-carga.png" alt="Carga"></div><div class="pie-foto">Carga y forma (en Actividades)</div></div>
+    <div>
+      <h3>Analítica y carga, gratis <span class="e e-ok">Funciona</span></h3>
+      <p><b>Analítica</b> («Tu progreso»): totales por deporte (4 semanas, este año o siempre), tiempo en cada zona, mejores marcas y curvas de potencia de bici y de carrera cuando hay datos del reloj.</p>
+      <p><b>Carga</b>: la gráfica de forma (CTL, ATL y TSB) con la previsión de las semanas que vienen según tu plan. Se llega desde «Tu forma» de Hoy o desde Actividades.</p>
+      <p>El TSS y la carga <b>los calculamos nosotros</b>, igual para todas las fuentes; no usamos los números de intervals.icu. Cada sigla tiene un botón de ayuda con una frase de lectura (añadido el 9-nov).</p>
+      <p class="sub small">Si las actividades llegan solo con el resumen (por ejemplo, el histórico de TrainingPeaks), no hay tiempo en zonas ni gráfica de la actividad, y la app lo dice.</p>
+    </div>
+  </div>
+</section>
+
+<section class="hoja">
+  <div class="pantalla dos">
+    <div><div class="tel"><img src="img/doc-grupo.png" alt="Grupo"></div><div class="pie-foto">Grupo</div></div>
+    <div><div class="tel"><img src="img/doc-coach.png" alt="Chat con el entrenador"></div><div class="pie-foto">Grupo · Entrenador (el chat)</div></div>
+    <div>
+      <h3>Grupo <span class="e e-ok">Funciona</span></h3>
+      <p>La parte social, al estilo de los clubes de Strava pero <b>cerrada a tu grupo</b>: tu tablón, la meta común de la semana, las metas del mes, cinco rankings, lo que entrenan los compañeros con aplausos y comentarios, y la vitrina de insignias. Todo en la sección 4.</p>
+      <p>Al entrar la primera vez se pide permiso con <b>tres interruptores apagados</b>. Quien no comparte, no ve lo de los demás (sí ve tu tablón).</p>
+      <h3>Tu chat con él <span class="e e-ok">Funciona</span></h3>
+      <p>Arriba en Grupo hay un selector <b>Grupo · Entrenador</b>. En «Entrenador» está la conversación contigo: texto, fotos y notas de voz. Si el atleta no tiene grupo, la pestaña lleva directo al chat.</p>
+      <p>Avisos al móvil de tus mensajes: <span class="e e-act">Falta activarlo</span> (ver sección 7).</p>
+    </div>
+  </div>
+
+  <div class="pantalla dos">
+    <div><div class="tel"><img src="img/doc-ajustes.png" alt="Ajustes"></div><div class="pie-foto">Ajustes</div></div>
+    <div><div class="tel"><img src="img/doc-zonas.png" alt="Zonas"></div><div class="pie-foto">Zonas y umbrales</div></div>
+    <div>
+      <h3>Ajustes <span class="e e-ok">Funciona</span></h3>
+      <p>Arriba, <b>«Lo que tu entrenador necesita saber»</b>: lo que falta sale en ámbar («Falta pulso de umbral», «Falta tu carrera»).</p>
+      <ul>
+        <li><b>Disponibilidad</b>: días, horas a la semana, gimnasio, piscina y material.</li>
+        <li><b>Zonas y umbrales</b>: sus zonas Z1–Z8 por deporte con su ritmo o vatios. Los umbrales los fijas tú; él puede proponer un cambio, que tú revisas (y retirarlo).</li>
+        <li><b>Objetivos</b>: sus carreras con fecha y prioridad.</li>
+        <li><b>Tu grupo</b> (sus permisos), <b>Dónde entrenar</b>, <b>Tus sitios para el tiempo</b>, <b>Integraciones</b> (el reloj), avisos, descargar la app, repetir el tutorial.</li>
+        <li><b>Descargar mis datos</b> y <b>Borrar mi cuenta</b>, dentro de la app (RGPD).</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section class="hoja">
+  <div class="pantalla dos">
+    <div><div class="tel"><img src="img/doc-integraciones.png" alt="Integraciones"></div><div class="pie-foto">Conectar el reloj</div></div>
+    <div><div class="tel"><img src="img/doc-donde.png" alt="Dónde entrenar"></div><div class="pie-foto">Dónde entrenar</div></div>
+    <div>
+      <h3>Conectar el reloj <span class="e e-ok">Funciona</span></h3>
+      <p>Un asistente de 4 pasos en lenguaje llano para Garmin, COROS, Wahoo o Suunto, a través de intervals.icu (gratis). Lo detallamos en la sección 7.</p>
+      <h3>Dónde entrenar <span class="e e-ok">Funciona</span></h3>
+      <p><b>Al aire libre</b>: rutas y tramos para sus series cerca de donde esté (los tramos con desnivel, solo en España). <b>Interior</b>: piscinas, pistas y gimnasios cercanos. Tiene un buscador libre («6×1000 en llano»).</p>
+      <p class="sub small">El buscador libre usa IA de respaldo y necesita una clave en la app publicada: <span class="e e-conf">Por confirmar</span> que esté puesta.</p>
+    </div>
+  </div>
+
+  <div class="pantalla dos">
+    <div><div class="tel"><img src="img/doc-tutorial.png" alt="Tutorial"></div><div class="pie-foto">Tutorial, paso 1 de 10</div></div>
+    <div><div class="tel"><img src="img/doc-instalar.png" alt="Instalar"></div><div class="pie-foto">Instrucciones para instalarla</div></div>
+    <div>
+      <h3>El tutorial <span class="e e-ok">Funciona</span></h3>
+      <p>La primera vez, un recorrido de <b>10 pasos sobre las pantallas reales</b>: el entreno de hoy, mandarlo al reloj, la semana, el calendario, la analítica, hablar contigo, lo que necesitas saber de él, dónde entrenar, conectar el reloj. Se puede saltar y repetir desde Ajustes.</p>
+      <h3>Instalarla como una app <span class="e e-ok">Funciona</span></h3>
+      <p>La propia app enseña cómo: en iPhone, desde el botón Compartir de Safari; en Android, desde el menú del navegador. Una vez instalada abre a pantalla completa con su icono.</p>
+      <h3>Más cosas</h3>
+      <ul>
+        <li><b>Lesión</b>: si la tiene, sale en Hoy («Rodilla derecha · Carrera: nada por encima de Z2») con su límite y fecha prevista de alta.</li>
+        <li><b>Actividades</b>: lo que llega del reloj o de TrainingPeaks, con distancia, tiempo y pulso.</li>
+        <li><b>Avisos</b> (la campana): lo pendiente.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- 3 -->
+<section class="hoja pag">
+  <div class="kicker">3 · Tu app</div>
+  <h2>Lo que tienes tú en tu app</h2>
+  <p class="lead">Tu app es donde planificas y miras. Aquí solo lo que más tiene que ver con Nexo y el grupo; las capturas son de la cuenta de entrenador de prueba.</p>
+
+  <div class="cards">
+    <div class="card">
+      <h4>Planificación <span class="e e-ok">Funciona</span></h4>
+      <p>En la ficha de cada atleta, <b>Temporada</b>: el mapa del año por meses y bloques, con tipo de semana (carga, intensidad, descarga), horas y CTL/ATL/TSB; y el calendario del mes para poner, cambiar o quitar sesiones. «Duplicar semana» repite una semana con la subida que elijas (suave, la tuya o rápida). Desde la tabla del equipo, «Planificar» va directo al atleta.</p>
+      <p class="sub small">Además: PMC, Carga (tabla de volúmenes por semanas y meses), Actividades, Zonas, Carreras y Foto de la temporada.</p>
+    </div>
+    <div class="card">
+      <h4>Biblioteca <span class="e e-ok">Funciona</span></h4>
+      <p>Tus entrenos por deporte y nivel, más bloques (calentamientos, vueltas a la calma, transiciones) y <b>sesiones</b> de varios bloques que asignas con un toque. Puedes importar lo tuyo de TrainingPeaks, escribir la sesión o dictarla.</p>
+      <h4 style="margin-top:3mm">Mensajes y tablón</h4>
+      <p>La bandeja de conversaciones con cada atleta y el <b>tablón</b> del grupo con texto y foto, fijable arriba.</p>
+    </div>
+  </div>
+
+  <div class="ancho"><img src="img/doc-c-temporada.png" alt="Temporada del atleta en la app del entrenador"></div>
+  <p class="pie-foto">La Temporada de una atleta de prueba (ordenador).</p>
+
+  <div class="nb"><h3>La Comunidad del grupo</h3>
+  <div class="pantalla">
+    <div><div class="tel"><img src="img/c-comunidad-top.png" alt="Comunidad del grupo"></div><div class="pie-foto">Comunidad, en móvil</div></div>
+    <div>
+      <p>En cada grupo, la pestaña <b>Comunidad</b> es tu mando de todo lo social:</p>
+      <ul>
+        <li><b>Tablón</b>: publicar con texto y foto, fijar, soltar o borrar. A todos les llega aviso.</li>
+        <li><b>Meta de la semana</b>: el % común (85 % por defecto), cámbialo por grupo.</li>
+        <li><b>Rankings</b>: tú ves la tabla entera, con todos los atletas.</li>
+        <li><b>Feed</b>: lo que ve el grupo, con aplausos y comentarios; puedes responder y borrar comentarios.</li>
+        <li><b>Quién comparte</b> y qué: no puedes forzar a nadie.</li>
+        <li><b>Metas del mes</b> (abajo).</li>
+      </ul>
+    </div>
+  </div></div>
+</section>
+
+<section class="hoja">
+  <h3>Metas del mes: lo que puedes hacer <span class="e e-ok">Funciona</span></h3>
+  <div class="ancho"><img src="img/doc-c-metas.png" alt="Metas del mes en la Comunidad"></div>
+  <p class="pie-foto">Metas del mes en tu app: hecho, objetivo, récord, modo y «a mano» por meta (grupo de prueba con 2 atletas).</p>
+  <table>
+    <tr><th style="width:42mm">Quieres…</th><th>Cómo</th></tr>
+    <tr><td><b>Dejarlo en automático</b></td><td>No haces nada. «Modo: Auto». El objetivo se calcula solo cada mes (ver sección 4).</td></tr>
+    <tr><td><b>Fijar el objetivo a mano</b></td><td>Escribe la cifra en «A mano» y pulsa <b>Enter</b> (no hay botón de guardar).</td></tr>
+    <tr><td><b>Mes de descarga</b></td><td>«Modo: Descarga»: el objetivo baja al 75 %. Se guarda al elegirlo.</td></tr>
+    <tr><td><b>Sin meta este mes</b></td><td>«Modo: Sin meta»: el atleta deja de verla; tú sigues viéndola para reactivarla.</td></tr>
+    <tr><td><b>Sacar a alguien en silencio</b></td><td>«Sacar del mes» en su fila (viaje, enfermedad, lesión larga). Ni él ni el grupo ven nada distinto: él sigue viendo «Tu parte». «Devolver» lo deshace.</td></tr>
+  </table>
+  <p>Solo tú ves las cifras por atleta: lo hecho, lo que cuenta para la barra y su referencia («ref»). El atleta nunca ve las de los demás.</p>
+
+  <div class="nb"><h3>Altas y acceso <span class="e e-ok">Funciona</span></h3>
+  <p>En <b>Atletas → Invitar</b> creas un enlace de alta de tres tipos: <b>una persona</b> (un uso), <b>grupo</b> (lo usan muchos, caduca en 3, 7 o 30 días, con tope opcional) o <b>completar ficha</b> (para quien ya tienes, por ejemplo importado de TrainingPeaks). Lo que mandan aparece en <b>«Por verificar»</b>; le pones nivel, creas la ficha y le copias su <b>enlace de acceso</b>. Paso a paso en la sección 7.</p></div>
+
+  <h3>Lo que te llega de cada atleta</h3>
+  <table>
+    <tr><th>Dato</th><th>De dónde sale</th></tr>
+    <tr><td>Sesión hecha o saltada</td><td>Del botón del atleta o, si tiene reloj conectado, de la actividad.</td></tr>
+    <tr><td>RPE, sensaciones, dolor, nota</td><td>De «¿Cómo te ha ido?».</td></tr>
+    <tr><td>Disponibilidad, material, objetivos</td><td>De sus Ajustes (lo que falte sale en ámbar en su pantalla).</td></tr>
+    <tr><td>Propuesta de umbral (FTP, ritmo…)</td><td>Él la propone; tú la aceptas o la rechazas.</td></tr>
+    <tr><td>Actividades, pulso, potencia, carga</td><td>De su reloj vía intervals.icu, o del histórico de TrainingPeaks.</td></tr>
+  </table>
+</section>
+
+<!-- 4 -->
+<section class="hoja">
+  <div class="kicker" style="margin-top:8mm">4 · Motivación del grupo</div>
+  <h2>Insignias y metas del mes</h2>
+  <p class="lead">Tres ideas que decidiste tú: motivar a todos, no solo a los de arriba; cada uno compite contra su propio plan; nadie comparte sin querer.</p>
+
+  <div class="cards c3">
+    <div class="card"><h4>Rankings de la semana</h4><p class="small">Cinco tarjetas que se reinician cada lunes: <b>Constancia</b> (% de su plan), <b>Racha</b>, <b>Mejora</b> (frente a su media), <b>El que más anima</b> y <b>Horas</b> (el único absoluto, el último). Cada una enseña el podio y tu puesto, nunca la cola.</p></div>
+    <div class="card"><h4>Meta común semanal</h4><p class="small">Una barra cooperativa: «el grupo lleva el 78 %, la meta es el 85 %». No hay ganador: llega el grupo o no. Con menos de 3 con plan, solo dice si se alcanzó.</p></div>
+    <div class="card"><h4>Feed, aplausos y comentarios</h4><p class="small">Lo que hicieron los compañeros (deporte, duración, distancia, día y franja). Aplausos 👏 y comentarios de hasta 500 caracteres, con aviso agrupado al dueño.</p></div>
+  </div>
+  <div class="aviso"><b>Lo que nunca se comparte:</b> pulso, potencia, ritmo, mapa o GPS, hora exacta, esfuerzo, sensaciones, notas, lesiones ni peso. Los menores de 16 quedan fuera del feed y de los rankings. Los datos de Strava no cuentan para nada (su licencia lo prohíbe).</div>
+
+  <h3>Las insignias: reglas comunes</h3>
+  <ul>
+    <li>Las gana el atleta solo; nadie puede darlas a mano (hoy). Se otorgan <b>de noche</b>, con un proceso automático, y salen en Hoy como «Nueva insignia» durante 7 días, con una animación la primera vez.</li>
+    <li><b>Semana cumplida</b> = al menos el 80 % de lo planificado, con un mínimo de 2 sesiones. Semana = lunes a domingo (hora de Madrid).</li>
+    <li>Las insignias <b>no miran las lesiones</b> (para no delatar a nadie): miden el plan, que tú ya adaptas.</li>
+    <li>Solo cuenta lo que pasa <b>desde el 2 de noviembre de 2026</b>: el histórico no se reparte de golpe.</li>
+    <li>La vitrina «Mis insignias» enseña también las próximas con su progreso («3 de 4 semanas»).</li>
+    <li>Metal por escalón: <b>cobre, plata y oro</b>. Las de distancia llevan un dorsal con el color de su deporte.</li>
+  </ul>
+
+  <div class="dos-col">
+    <div class="fam">
+      <div class="fam-cab"><h4>Constancia con el plan</h4><span class="e e-ok">Funciona</span></div>
+      <p class="regla">Semana cumplida (≥ 80 %), rachas de 4, 8, 12 y 26 semanas cumplidas seguidas.</p>
+      <div class="ins">
+        <figure><img src="img/doc-ins-semana_cumplida.png" alt=""><figcaption>Semana cumplida</figcaption></figure>
+        <figure><img src="img/doc-ins-racha_4.png" alt=""><figcaption>4 semanas</figcaption></figure>
+        <figure><img src="img/doc-ins-racha_8.png" alt=""><figcaption>8</figcaption></figure>
+        <figure><img src="img/doc-ins-racha_12.png" alt=""><figcaption>12</figcaption></figure>
+        <figure><img src="img/doc-ins-racha_26.png" alt=""><figcaption>26</figcaption></figure>
+      </div>
+    </div>
+    <div class="fam">
+      <div class="fam-cab"><h4>Del mes y de volver</h4><span class="e e-ok">Funciona</span></div>
+      <p class="regla">Mes constante: ≥ 85 % del mes (mín. 4 sesiones). La vuelta: 2 semanas cumplidas tras 2 por debajo del 30 %. Mes récord: su mes con más horas (con 3 meses de histórico).</p>
+      <div class="ins">
+        <figure><img src="img/doc-ins-mes_constante.png" alt=""><figcaption>Mes constante</figcaption></figure>
+        <figure><img src="img/doc-ins-vuelta.png" alt=""><figcaption>La vuelta</figcaption></figure>
+        <figure><img src="img/doc-ins-mes_record.png" alt=""><figcaption>Mes récord</figcaption></figure>
+      </div>
+    </div>
+    <div class="fam">
+      <div class="fam-cab"><h4>Agua constante y meta del grupo</h4><span class="e e-ok">Funciona</span></div>
+      <p class="regla">Agua constante: ≥ 3 nados por semana durante 4 semanas (se repite cada 4). Meta del grupo: el grupo llega a su meta semanal y tú cumpliste la tuya (solo quien comparte).</p>
+      <div class="ins">
+        <figure><img src="img/doc-ins-agua_constante.png" alt=""><figcaption>Agua constante</figcaption></figure>
+        <figure><img src="img/doc-ins-meta_del_grupo.png" alt=""><figcaption>Meta del grupo</figcaption></figure>
+      </div>
+    </div>
+    <div class="fam">
+      <div class="fam-cab"><h4>Primeras distancias corriendo</h4><span class="e e-ok">Funciona</span></div>
+      <p class="regla">La primera vez que llega a 10 km, 21,1 km y 42,2 km en una actividad (lo hecho, nunca lo planificado).</p>
+      <div class="ins">
+        <figure><img src="img/doc-ins-dist_carrera_10.png" alt=""><figcaption>10 km</figcaption></figure>
+        <figure><img src="img/doc-ins-dist_carrera_21.png" alt=""><figcaption>Media</figcaption></figure>
+        <figure><img src="img/doc-ins-dist_carrera_42.png" alt=""><figcaption>Maratón</figcaption></figure>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="hoja">
+  <h3>Insignias nuevas de noviembre <span class="e e-ok">Funciona</span></h3>
+  <p>Activas desde el 9 de noviembre en las dos apps y en la base de datos. Cuentan también las actividades del histórico de TrainingPeaks (sin contar dos veces la misma sesión) y, como todas, solo lo que pasa desde el 2 de noviembre.</p>
+
+  <div class="fam">
+    <div class="fam-cab"><h4>Natación: de 1 a 10 km en una sola sesión</h4></div>
+    <p class="regla">Un dorsal por kilómetro. Se mide la distancia total de la actividad. Cobre de 1 a 3 km, plata de 4 a 6, oro de 7 a 10.</p>
+    <div class="ins">
+      <figure><img src="img/doc-ins-nat1.png" alt=""><figcaption>1 km</figcaption></figure>
+      <figure><img src="img/doc-ins-nat2.png" alt=""><figcaption>2</figcaption></figure>
+      <figure><img src="img/doc-ins-nat3.png" alt=""><figcaption>3</figcaption></figure>
+      <figure><img src="img/doc-ins-nat4.png" alt=""><figcaption>4</figcaption></figure>
+      <figure><img src="img/doc-ins-nat5.png" alt=""><figcaption>5</figcaption></figure>
+      <figure><img src="img/doc-ins-nat6.png" alt=""><figcaption>6</figcaption></figure>
+      <figure><img src="img/doc-ins-nat7.png" alt=""><figcaption>7</figcaption></figure>
+      <figure><img src="img/doc-ins-nat8.png" alt=""><figcaption>8</figcaption></figure>
+      <figure><img src="img/doc-ins-nat9.png" alt=""><figcaption>9</figcaption></figure>
+      <figure><img src="img/doc-ins-nat10.png" alt=""><figcaption>10 km</figcaption></figure>
+    </div>
+  </div>
+
+  <div class="dos-col">
+    <div class="fam">
+      <div class="fam-cab"><h4>Bici: 100, 150 y 200 km</h4></div>
+      <p class="regla">En una salida. El antiguo 160 km pasa a ser el de 150.</p>
+      <div class="ins">
+        <figure><img src="img/doc-ins-dist_ciclismo_100.png" alt=""><figcaption>100 km</figcaption></figure>
+        <figure><img src="img/doc-ins-dist_ciclismo_150.png" alt=""><figcaption>150</figcaption></figure>
+        <figure><img src="img/doc-ins-dist_ciclismo_200.png" alt=""><figcaption>200</figcaption></figure>
+      </div>
+      <p class="sub small" style="margin-top:2mm">El de 100 km ya funcionaba antes.</p>
+    </div>
+    <div class="fam">
+      <div class="fam-cab"><h4>Gran fondo</h4></div>
+      <p class="regla">Una salida en bici con ≥ 100 km y ≥ 1.500 m de desnivel positivo a la vez (sin rodillo).</p>
+      <div class="ins"><figure><img src="img/doc-ins-gran_fondo.png" alt=""><figcaption>Gran fondo</figcaption></figure></div>
+    </div>
+  </div>
+
+  <div class="fam" style="margin-top:3.5mm">
+    <div class="fam-cab"><h4>Desnivel en una salida y Everesting</h4></div>
+    <p class="regla">Desnivel positivo de una sola actividad. <b>8.848 m es un Everesting</b>: la altura del Everest de una vez. Corriendo: 500, 1.000, 2.000 y 8.848 m. En bici: 500, 1.000, 2.000, 3.000 y 8.848 m (sin rodillo: el desnivel virtual no cuenta).</p>
+    <div class="ins">
+      <figure><img src="img/doc-ins-desn_carrera_500.png" alt=""><figcaption>Correr +500</figcaption></figure>
+      <figure><img src="img/doc-ins-desn_carrera_1000.png" alt=""><figcaption>+1.000</figcaption></figure>
+      <figure><img src="img/doc-ins-desn_carrera_2000.png" alt=""><figcaption>+2.000</figcaption></figure>
+      <figure><img src="img/doc-ins-desn_carrera_8848.png" alt=""><figcaption>Everesting</figcaption></figure>
+      <figure><img src="img/doc-ins-desn_ciclismo_500.png" alt=""><figcaption>Bici +500</figcaption></figure>
+      <figure><img src="img/doc-ins-desn_ciclismo_1000.png" alt=""><figcaption>+1.000</figcaption></figure>
+      <figure><img src="img/doc-ins-desn_ciclismo_2000.png" alt=""><figcaption>+2.000</figcaption></figure>
+      <figure><img src="img/doc-ins-desn_ciclismo_3000.png" alt=""><figcaption>+3.000</figcaption></figure>
+      <figure><img src="img/doc-ins-desn_ciclismo_8848.png" alt=""><figcaption>Everesting</figcaption></figure>
+    </div>
+  </div>
+
+  <div class="fam">
+    <div class="fam-cab"><h4>Salida larga (tiempo en movimiento de una actividad)</h4></div>
+    <p class="regla">Nado 1 · 1,5 · 2 h · carrera 1,5 · 2 · 3 · 4 h · bici 2 · 3 · 4 · 6 h.</p>
+    <div class="ins">
+      <figure><img src="img/doc-ins-sl_nat_3600.png" alt=""><figcaption>Nado 1 h</figcaption></figure>
+      <figure><img src="img/doc-ins-sl_nat_5400.png" alt=""><figcaption>1,5 h</figcaption></figure>
+      <figure><img src="img/doc-ins-sl_nat_7200.png" alt=""><figcaption>2 h</figcaption></figure>
+      <figure><img src="img/doc-ins-sl_car_5400.png" alt=""><figcaption>Correr 1,5 h</figcaption></figure>
+      <figure><img src="img/doc-ins-sl_car_7200.png" alt=""><figcaption>2 h</figcaption></figure>
+      <figure><img src="img/doc-ins-sl_car_10800.png" alt=""><figcaption>3 h</figcaption></figure>
+      <figure><img src="img/doc-ins-sl_car_14400.png" alt=""><figcaption>4 h</figcaption></figure>
+      <figure><img src="img/doc-ins-sl_bici_7200.png" alt=""><figcaption>Bici 2 h</figcaption></figure>
+      <figure><img src="img/doc-ins-sl_bici_10800.png" alt=""><figcaption>3 h</figcaption></figure>
+      <figure><img src="img/doc-ins-sl_bici_14400.png" alt=""><figcaption>4 h</figcaption></figure>
+      <figure><img src="img/doc-ins-sl_bici_21600.png" alt=""><figcaption>6 h</figcaption></figure>
+    </div>
+  </div>
+</section>
+
+<section class="hoja">
+  <h3>Logros <span class="e e-ok">Funciona</span></h3>
+  <div class="dos-col">
+    <div class="fam">
+      <div class="fam-cab"><h4>Brick</h4></div>
+      <p class="regla">Bici y carrera el mismo día, ≥ 30 min de cada. 1, 5 y 20 días.</p>
+      <div class="ins">
+        <figure><img src="img/doc-ins-brick_1.png" alt=""><figcaption>1.er brick</figcaption></figure>
+        <figure><img src="img/doc-ins-brick_5.png" alt=""><figcaption>5</figcaption></figure>
+        <figure><img src="img/doc-ins-brick_20.png" alt=""><figcaption>20</figcaption></figure>
+      </div>
+    </div>
+    <div class="fam">
+      <div class="fam-cab"><h4>Semana de triatleta</h4></div>
+      <p class="regla">Nado, bici y carrera en la misma semana. 1, 5 y 10 semanas.</p>
+      <div class="ins">
+        <figure><img src="img/doc-ins-tri_1.png" alt=""><figcaption>1 semana</figcaption></figure>
+        <figure><img src="img/doc-ins-tri_5.png" alt=""><figcaption>5</figcaption></figure>
+        <figure><img src="img/doc-ins-tri_10.png" alt=""><figcaption>10</figcaption></figure>
+      </div>
+    </div>
+    <div class="fam">
+      <div class="fam-cab"><h4>Sesiones hechas</h4></div>
+      <p class="regla">Sesiones de su plan hechas, en total: 50, 100, 250, 500 y 1.000.</p>
+      <div class="ins">
+        <figure><img src="img/doc-ins-ses_50.png" alt=""><figcaption>50</figcaption></figure>
+        <figure><img src="img/doc-ins-ses_100.png" alt=""><figcaption>100</figcaption></figure>
+        <figure><img src="img/doc-ins-ses_250.png" alt=""><figcaption>250</figcaption></figure>
+        <figure><img src="img/doc-ins-ses_500.png" alt=""><figcaption>500</figcaption></figure>
+        <figure><img src="img/doc-ins-ses_1000.png" alt=""><figcaption>1.000</figcaption></figure>
+      </div>
+    </div>
+    <div class="fam">
+      <div class="fam-cab"><h4>Aniversario</h4></div>
+      <p class="regla">Años desde el alta contigo: 1, 2, 3 y 5.</p>
+      <div class="ins">
+        <figure><img src="img/doc-ins-aniv_1.png" alt=""><figcaption>1 año</figcaption></figure>
+        <figure><img src="img/doc-ins-aniv_2.png" alt=""><figcaption>2</figcaption></figure>
+        <figure><img src="img/doc-ins-aniv_3.png" alt=""><figcaption>3</figcaption></figure>
+        <figure><img src="img/doc-ins-aniv_5.png" alt=""><figcaption>5</figcaption></figure>
+      </div>
+    </div>
+    <div class="fam">
+      <div class="fam-cab"><h4>Alba y noche</h4></div>
+      <p class="regla">Días entrenando antes de las 7:00 o desde las 21:00. 10, 50 y 100 de cada.</p>
+      <div class="ins apretada">
+        <figure><img src="img/doc-ins-alba_10.png" alt=""><figcaption>Alba 10</figcaption></figure>
+        <figure><img src="img/doc-ins-alba_50.png" alt=""><figcaption>50</figcaption></figure>
+        <figure><img src="img/doc-ins-alba_100.png" alt=""><figcaption>100</figcaption></figure>
+        <figure><img src="img/doc-ins-noche_10.png" alt=""><figcaption>Noche 10</figcaption></figure>
+        <figure><img src="img/doc-ins-noche_50.png" alt=""><figcaption>50</figcaption></figure>
+        <figure><img src="img/doc-ins-noche_100.png" alt=""><figcaption>100</figcaption></figure>
+      </div>
+    </div>
+    <div class="fam">
+      <div class="fam-cab"><h4>Días seguidos y Animador</h4></div>
+      <p class="regla">7, 14 y 30 días seguidos con actividad (la propia insignia recuerda que descansar es parte del plan). Animador: 50 y 200 aplausos o 25 comentarios dados.</p>
+      <div class="ins apretada">
+        <figure><img src="img/doc-ins-dias_7.png" alt=""><figcaption>7 días</figcaption></figure>
+        <figure><img src="img/doc-ins-dias_14.png" alt=""><figcaption>14</figcaption></figure>
+        <figure><img src="img/doc-ins-dias_30.png" alt=""><figcaption>30</figcaption></figure>
+        <figure><img src="img/doc-ins-anim_ap50.png" alt=""><figcaption>50 👏</figcaption></figure>
+        <figure><img src="img/doc-ins-anim_ap200.png" alt=""><figcaption>200 👏</figcaption></figure>
+        <figure><img src="img/doc-ins-anim_co25.png" alt=""><figcaption>25 💬</figcaption></figure>
+      </div>
+    </div>
+  </div>
+
+  <div class="fam" style="margin-top:3.5mm">
+    <div class="fam-cab"><h4>Kilómetros del año (se reinicia cada 1 de enero)</h4></div>
+    <p class="regla">Nado 50 · 100 · 250 km · carrera 500 · 1.000 · 2.000 km · bici 2.000 · 5.000 · 10.000 km.</p>
+    <div class="ins">
+      <figure><img src="img/doc-ins-km_nat_50.png" alt=""><figcaption>Nado 50</figcaption></figure>
+      <figure><img src="img/doc-ins-km_nat_100.png" alt=""><figcaption>100</figcaption></figure>
+      <figure><img src="img/doc-ins-km_nat_250.png" alt=""><figcaption>250</figcaption></figure>
+      <figure><img src="img/doc-ins-km_car_500.png" alt=""><figcaption>Correr 500</figcaption></figure>
+      <figure><img src="img/doc-ins-km_car_1000.png" alt=""><figcaption>1.000</figcaption></figure>
+      <figure><img src="img/doc-ins-km_car_2000.png" alt=""><figcaption>2.000</figcaption></figure>
+      <figure><img src="img/doc-ins-km_bici_2000.png" alt=""><figcaption>Bici 2.000</figcaption></figure>
+      <figure><img src="img/doc-ins-km_bici_5000.png" alt=""><figcaption>5.000</figcaption></figure>
+      <figure><img src="img/doc-ins-km_bici_10000.png" alt=""><figcaption>10.000</figcaption></figure>
+    </div>
+  </div>
+  <div class="fam">
+    <div class="fam-cab"><h4>Desnivel del mes</h4></div>
+    <p class="regla">Desnivel positivo acumulado en un mes. Corriendo 1.000 · 2.500 · 5.000 m; en bici 2.500 · 5.000 · 10.000 m (sin rodillo).</p>
+    <div class="ins">
+      <figure><img src="img/doc-ins-dm_car_1000.png" alt=""><figcaption>Correr 1.000</figcaption></figure>
+      <figure><img src="img/doc-ins-dm_car_2500.png" alt=""><figcaption>2.500</figcaption></figure>
+      <figure><img src="img/doc-ins-dm_car_5000.png" alt=""><figcaption>5.000</figcaption></figure>
+      <figure><img src="img/doc-ins-dm_bici_2500.png" alt=""><figcaption>Bici 2.500</figcaption></figure>
+      <figure><img src="img/doc-ins-dm_bici_5000.png" alt=""><figcaption>5.000</figcaption></figure>
+      <figure><img src="img/doc-ins-dm_bici_10000.png" alt=""><figcaption>10.000</figcaption></figure>
+    </div>
+  </div>
+</section>
+
+<section class="hoja">
+  <h3>Metas del mes del grupo <span class="e e-ok">Funciona</span></h3>
+  <p>En Grupo, debajo de la meta semanal, una tarjeta <b>«Metas de noviembre · día 8 de 30»</b>: una barra para el grupo en total y una por deporte, cada una con <b>«Tu parte»</b> (lo que has aportado tú, que solo ves tú). Es cooperativa: no hay ganador ni «te faltan».</p>
+  <table>
+    <tr><th style="width:38mm">Meta</th><th style="width:30mm">Se cuenta en</th><th>Por qué</th></tr>
+    <tr><td><b>Total del grupo</b></td><td>horas</td><td>Existen en todas las actividades, de cualquier deporte.</td></tr>
+    <tr><td><b>Natación</b></td><td>km</td><td>Como se habla de nadar.</td></tr>
+    <tr><td><b>Bici</b></td><td>horas</td><td>El km en rodillo o con viento no es comparable; las horas sí.</td></tr>
+    <tr><td><b>Carrera</b></td><td>km</td><td>Idem. El desnivel queda como dato, no como meta.</td></tr>
+  </table>
+
+  <div class="cards">
+    <div class="card">
+      <h4>Cómo se fija el objetivo, solo</h4>
+      <ul class="small">
+        <li>Para cada atleta, su <b>referencia</b> = la media de lo que hizo en sus <b>3 últimos meses</b> cerrados.</li>
+        <li>Meta del grupo = suma de referencias <b>+5 %</b>.</li>
+        <li>Si su plan de ese mes es menor (porque lo has adaptado), manda el plan.</li>
+        <li>Quien no tiene datos de esos meses no pesa ese mes; entra al siguiente.</li>
+        <li>El objetivo <b>se congela al empezar el mes</b>: no cambia si alguien entra o sale.</li>
+        <li><b>Récord</b> del grupo: su mejor mes con la gente de hoy (hace falta 3 meses de histórico).</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h4>Justo para todos</h4>
+      <ul class="small">
+        <li><b>Tope del 130 %</b>: de cada uno cuenta como mucho el 130 % de su referencia. Él ve sus kilómetros reales; la barra no depende de un solo fuera de serie.</li>
+        <li><b>Mínimo 3</b>: si quien mira no tiene al menos 3 compañeros dentro, solo ve si se alcanzó, sin cifras (en grupos pequeños la cifra delataría a alguien).</li>
+        <li>Nunca se ve un objetivo individual, quién aporta más ni quién no aporta.</li>
+        <li><b>Privacidad</b>: solo entra quien comparte sus entrenos; Strava no cuenta; menores de 16 fuera; no se lee ninguna lesión. Retirar el permiso le saca en el acto.</li>
+      </ul>
+    </div>
+  </div>
+  <p class="sub small">Las cifras (+5 %, 130 %, 3 meses, mínimo 3) son ajustes que se pueden cambiar. Las metas cuentan también las actividades del histórico de TrainingPeaks, sin duplicar la misma sesión. La meta de fuerza (en sesiones) estaba en el diseño y hoy no sale en la tarjeta: se está revisando.</p>
+</section>
+
+<!-- 5 -->
+<section class="hoja pag">
+  <div class="kicker">5 · Frente a los demás</div>
+  <h2>Ventajas frente a la competencia</h2>
+  <p class="lead">Comparativa hecha en las rondas de QA del 8 y 9 de noviembre. Donde otras apps son mejores, también lo decimos.</p>
+  <table class="compacta">
+    <tr><th style="width:44mm"></th><th>Nexo</th><th>TrainingPeaks</th><th>Strava</th><th>Garmin Connect</th><th>intervals.icu</th></tr>
+    <tr><td><b>Tiempo dentro del entreno</b>, con mejor hora y ajuste por calor</td><td class="si">Sí, único</td><td>No</td><td>No</td><td>Widget aparte</td><td>No</td></tr>
+    <tr><td><b>Carga y forma</b> (CTL/ATL/TSB)</td><td class="si">Gratis</td><td>De pago</td><td>De pago</td><td>Parcial</td><td>Gratis, más completa</td></tr>
+    <tr><td><b>Plan de su entrenador</b> con RPE, sensaciones y dolor</td><td class="si">Sí</td><td>Sí</td><td>No</td><td>No</td><td>Parcial</td></tr>
+    <tr><td><b>Lesión</b> visible como estado del plan</td><td class="si">Sí</td><td>No</td><td>No</td><td>No</td><td>No</td></tr>
+    <tr><td><b>Chat con el entrenador</b>, fotos y voz</td><td class="si">Sí</td><td>Básico</td><td>No</td><td>No</td><td>No</td></tr>
+    <tr><td><b>Grupo cerrado</b>: tablón, rankings, insignias, metas</td><td class="si">Sí</td><td>No</td><td>Muy superior (abierto)</td><td>Conexiones</td><td>No</td></tr>
+    <tr><td><b>Zonas editables por el entrenador</b>, con propuestas del atleta</td><td class="si">Sí</td><td>Sí</td><td>No</td><td>Sí</td><td>Sí</td></tr>
+    <tr><td><b>RGPD dentro de la app</b> (descargar y borrar)</td><td class="si">Sí</td><td>Parcial</td><td>Parcial</td><td>Parcial</td><td>Parcial</td></tr>
+    <tr><td><b>Gráfica y mapa</b> de la actividad</td><td class="no">Aún no</td><td>Sí</td><td>Sí</td><td>Sí</td><td>Sí</td></tr>
+    <tr><td><b>Avisos al móvil</b></td><td class="no">Falta activarlo</td><td>Sí</td><td>Sí</td><td>Sí</td><td>Parcial</td></tr>
+  </table>
+
+  <h3>Lo que más pesa al contárselo a un atleta</h3>
+  <div class="cards c3">
+    <div class="card"><h4>1 · Tiempo y entreno en un solo sitio</h4><p class="small">No tiene que abrir otra app para saber si llueve a las 18:00. La sesión le dice cuándo salir y si ir algo más lento por el calor. En todas las pruebas, lo mejor valorado.</p></div>
+    <div class="card"><h4>2 · Métricas de carga gratis</h4><p class="small">CTL, ATL, TSB y TSS sin suscripción, calculados por nosotros igual para todos los deportes, con una ayuda que explica cada sigla.</p></div>
+    <div class="card"><h4>3 · Tu voz, no un plan automático</h4><p class="small">Chat con fotos y voz, tu nota en la sesión, la lesión adaptada por ti. Las apps de plan automático (Runna, TrainerRoad) no lo tienen.</p></div>
+    <div class="card"><h4>4 · Un grupo que motiva sin exponer</h4><p class="small">Rankings que premian a cinco tipos de atleta, metas cooperativas y privacidad por defecto: pulso, ritmo, mapa y lesiones no salen nunca.</p></div>
+    <div class="card"><h4>5 · Pensada para quien «no sabe de esto»</h4><p class="small">Español natural, tuteo, tutorial sobre la pantalla real y un asistente del reloj paso a paso.</p></div>
+    <div class="card"><h4>6 · Sus datos son suyos</h4><p class="small">Descargar y borrar todo desde Ajustes, con permisos del grupo por separado. Sin anuncios: sus datos no se usan para ganar dinero.</p></div>
+  </div>
+</section>
+
+<!-- 6 -->
+<section class="hoja pag">
+  <div class="kicker">6 · Calidad</div>
+  <h2>Calidad: cómo lo hemos probado</h2>
+  <p class="lead">Seis rondas de pruebas el 8 y 9 de noviembre, siempre en móvil primero y siempre en modo «solo mirar»: nada se guardó en datos reales.</p>
+  <div class="cards c3">
+    <div class="card"><div class="big">12</div><p class="sub small">tipos de móvil y tablet simulados: iPhone SE, 13, 15 Pro Max (también en horizontal), Galaxy S9+ y S24, Pixel 7, iPad Mini y iPad Pro</p></div>
+    <div class="card"><div class="big">≈14.150</div><p class="sub small">toques, teclas y desplazamientos al azar para intentar romperla: 0 cierres, 0 pantallas en blanco que se quedaran</p></div>
+    <div class="card"><div class="big">0</div><p class="sub small">pantallas que se salgan de lado en ningún móvil, incluido el más estrecho (320 px)</p></div>
+  </div>
+  <table>
+    <tr><th style="width:45mm">Ronda</th><th>Qué se hizo</th><th style="width:52mm">Resultado</th></tr>
+    <tr><td><b>Nexo en móvil</b> (8-nov)</td><td>22 pantallas en 4 tamaños (móvil, tablet, iPad en vertical y horizontal).</td><td>Ningún error grave. 15 detalles anotados.</td></tr>
+    <tr><td><b>Segunda pasada móvil</b> (8-nov)</td><td>Cada formulario, el teclado abierto, horizontal, accesibilidad.</td><td>17 detalles; casi todos arreglados el mismo día.</td></tr>
+    <tr><td><b>Dispositivos</b> (9-nov)</td><td>12 perfiles; motor de Safari y de Chrome; app instalada; teclado simulado.</td><td>0 errores, 0 desbordes; sin diferencias entre Safari y Chrome.</td></tr>
+    <tr><td><b>Resiliencia</b> (9-nov)</td><td>Cinco «personas»: el impaciente (10 pestañas, toques dobles), el del metro (3G y cortes), el que toca todo, el despistado (direcciones absurdas) y el multitarea. 2 h 15 min.</td><td>0 ataques que funcionen (22 intentos), 0 redirecciones peligrosas; ≈374 escrituras bloqueadas, ninguna llegó.</td></tr>
+    <tr><td><b>Personas</b> (9-nov)</td><td>8 perfiles: María (52, letra grande), Pablo (ironman), Lucía (nadadora, iPhone pequeño), Juan (lesionado), Ana (daltónica), Marcos (lector de pantalla), el recién llegado y el escéptico. 18 tareas medidas en toques.</td><td>Notas de 5 a 7 sobre 10; las 10 mejoras más valiosas, en marcha.</td></tr>
+    <tr><td><b>Tu app</b> (9-nov)</td><td>30 pantallas en 5 tamaños con la cuenta de entrenador de prueba; ~140 botones pulsados.</td><td>0 botones muertos, 0 enlaces rotos; 23 detalles.</td></tr>
+  </table>
+
+  <div class="nb"><h3>Qué se arregló ya</h3>
+  <div class="cards">
+    <div class="card">
+      <h4>En Nexo</h4>
+      <ul class="small">
+        <li><b>Letra que crece</b> con el «texto grande» del móvil (antes no cambiaba) y textos mínimos más grandes.</li>
+        <li><b>Glosario</b>: cada sigla (CTL, ATL, TSB, TSS, FTP, CSS, zonas, RPE, forma) con su ayuda.</li>
+        <li>Totales de la semana y del mes que no cuadraban; límites a umbrales imposibles (un FTP de 5 W ya no se acepta).</li>
+        <li>El atleta puede <b>retirar</b> una propuesta de umbral y <b>borrar</b> su RPE o su nota.</li>
+        <li>Alta: mensaje claro si el código no existe. Tutorial, botones más fáciles de pulsar, títulos de pantalla.</li>
+        <li>Mensajes de error legibles y día del calendario imposible con su pantalla amable.</li>
+        <li>Pantallas más rápidas y que gastan menos: las marcas de Analítica se guardan en vez de recalcularse, y las consultas pesadas ya no se cortan.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h4>En tu app</h4>
+      <ul class="small">
+        <li>Biblioteca que se salía de la pantalla en móvil; cuadrícula de la semana; tarjeta de asignación; Actividades sin códigos internos.</li>
+        <li>Metas del mes y rankings: que cuenten el histórico de TrainingPeaks y que no salgan cosas como «Mejora −100 %».</li>
+        <li>Agentes y consumo de IA con nombres legibles.</li>
+      </ul>
+      <h4 style="margin-top:3mm">Lo que sigue abierto</h4>
+      <ul class="small">
+        <li>Avisos al móvil (falta una clave).</li>
+        <li>Gráfica y mapa de cada actividad.</li>
+        <li>Un botón «Me duele algo» siempre a mano.</li>
+        <li>Pruebas en un iPhone y un Android de verdad (las de hoy son simuladas).</li>
+      </ul>
+    </div>
+  </div></div>
+  <p class="sub small">Todas las pruebas se hicieron sobre la versión de desarrollo y con simuladores. Lo propio de un iPhone real (notch, teclado real, avisos con la app instalada) queda por comprobar en un teléfono.</p>
+</section>
+
+<!-- 7 -->
+<section class="hoja pag">
+  <div class="kicker">7 · Altas</div>
+  <h2>Cómo dar de alta a tus atletas y qué decirles</h2>
+
+  <div class="pantalla">
+    <div><div class="tel"><img src="img/doc-alta.png" alt="Alta con código"></div><div class="pie-foto">Alta con código, en Nexo</div></div>
+    <div>
+      <h3 style="font-size:12.5pt">Paso a paso</h3>
+      <ol class="pasos">
+        <li><b>Tú</b>: en tu app, <b>Atletas → Invitar</b>. Elige «Una persona» o «Grupo» (para todo un grupo, con caducidad de 3, 7 o 30 días). Copia o comparte el enlace.</li>
+        <li><b>El atleta</b>: abre el enlace (o escribe el código en la pantalla «Alta» de Nexo) y rellena su cuestionario: datos, disponibilidad, objetivos y salud, con su consentimiento.</li>
+        <li><b>Tú</b>: aparece en <b>«Por verificar»</b>. Le pones nivel y creas su ficha.</li>
+        <li><b>Tú</b>: copia su <b>enlace de acceso</b> desde su ficha y mándaselo por WhatsApp. (La app ya no manda correos para esto.)</li>
+        <li><b>El atleta</b>: abre el enlace, pone su contraseña y entra. Ve el tutorial.</li>
+        <li><b>El atleta</b>: la instala en el móvil y conecta su reloj (abajo).</li>
+      </ol>
+    </div>
+  </div>
+
+  <div class="cards">
+    <div class="card">
+      <h4>Instalarla en el móvil</h4>
+      <p class="small"><b>iPhone</b>: abrir Nexo en <b>Safari</b> → botón <b>Compartir</b> → <b>«Añadir a pantalla de inicio»</b> → Añadir.<br>
+      <b>Android</b>: abrir Nexo en <b>Chrome</b> → menú <b>⋮</b> → <b>«Instalar aplicación»</b> (o «Añadir a pantalla de inicio»).<br>
+      La app enseña estos pasos ella misma desde Hoy o Ajustes.</p>
+      <p class="small">Dirección: <b>entrenos-atleta.vercel.app</b> <span class="e e-conf">Por confirmar</span> si va a haber un dominio propio.</p>
+    </div>
+    <div class="card">
+      <h4>Activar los avisos <span class="e e-act">Falta activarlo</span></h4>
+      <p class="small">Los avisos al móvil (tus mensajes, el tablón, aplausos, insignias) están hechos, pero en la app publicada falta configurar una clave. Hasta entonces, en Ajustes el botón «Activar avisos» sale apagado. Cuando esté: Ajustes → <b>Avisos de entrenos y mensajes</b> → Activar. En iPhone hace falta tener la app <b>instalada</b> (iOS 16.4 o más).</p>
+    </div>
+  </div>
+
+  <div class="pantalla">
+    <div><div class="tel"><img src="img/doc-integraciones.png" alt="Asistente del reloj"></div><div class="pie-foto">Ajustes → Integraciones</div></div>
+    <div>
+      <h3 style="font-size:12.5pt">Conectar el reloj (vía intervals.icu, gratis)</h3>
+      <ol class="pasos">
+        <li><b>Crea tu cuenta en intervals.icu</b> (gratis, sin suscripción) y vuelve a Nexo.</li>
+        <li><b>Enlaza tu reloj</b>: en los ajustes de intervals.icu, conecta tu Garmin, COROS, Wahoo o Suunto.</li>
+        <li><b>Activa el envío de entrenos</b>: con Garmin, marca «Upload planned workouts» y acepta el permiso (los dos permisos de Garmin activados).</li>
+        <li><b>Añade a tu entrenador</b>: en «Athletes», «Add Coach», busca la cuenta que indica la app y envía la solicitud.</li>
+      </ol>
+      <p class="small">Hecho esto, los entrenos llegan al reloj con «Enviar al reloj» y lo que hace vuelve solo a Nexo y a tu app.</p>
+      <p class="small sub">La cuenta de entrenador que la app pide buscar hoy es «MiguelBenito Castellanos» <span class="e e-conf">Por confirmar</span> que sea la que quieres. Hay una conexión directa de un toque esperando el permiso de intervals.icu <span class="e e-conf">Por confirmar</span>.</p>
+    </div>
+  </div>
+</section>
+
+<section class="hoja">
+  <h3>Qué decirles: un mensaje para copiar</h3>
+  <div class="cita">
+    ¡Hola! A partir de ahora tus entrenos van en <b>Nexo</b>, nuestra app. Abre este enlace y rellena tu ficha: [enlace]. Cuando la revise te mando otro para poner tu contraseña.<br><br>
+    Después: instálala en el móvil (en iPhone, Safari → Compartir → «Añadir a pantalla de inicio»; en Android, menú → «Instalar aplicación») y conecta tu reloj en <b>Ajustes → Integraciones</b> (son 4 pasos y es gratis).<br><br>
+    Cada día: abre <b>Hoy</b>, mira tu sesión y el tiempo, y al acabar márcala hecha y cuéntame cómo te ha ido. En <b>Grupo</b> están los compañeros y nuestro chat. ¡Nos vemos!
+  </div>
+  <h3>Cinco cosas que conviene que sepan</h3>
+  <ul>
+    <li><b>«Hecho según el plan»</b> marca la sesión como hecha tal como estaba puesta. Si tiene reloj conectado, lo hecho llega solo y manda lo real.</li>
+    <li><b>«¿Cómo te ha ido?»</b> es lo que más te ayuda: esfuerzo, sensaciones, dolor y una nota. Medio minuto.</li>
+    <li>Si algo duele, que lo apunte en <b>Dolor</b> o te escriba en el chat. Si tiene una lesión puesta, la ve en Hoy con lo que puede hacer.</li>
+    <li>En <b>Grupo</b> decide qué comparte, con tres interruptores, y lo puede cambiar cuando quiera. Nada de pulso, ritmo, mapa ni lesiones sale nunca.</li>
+    <li>El <b>tutorial</b> se repite desde Ajustes. Las siglas (CTL, TSS…) tienen un botón de ayuda al lado.</li>
+  </ul>
+</section>
+
+<!-- 8 -->
+<section class="hoja pag">
+  <div class="kicker">8 · Lo que viene</div>
+  <h2>Lo que viene</h2>
+  <div class="cards">
+    <div class="card">
+      <h4>Metas del mes, fase 2</h4>
+      <ul class="small">
+        <li><span class="e e-cons">En construcción</span> <b>Insignias de grupo</b>: «Meta del mes» y «Récord del grupo» por deporte y en total, para quien aportó al menos una actividad.</li>
+        <li><span class="e e-cons">En construcción</span> <b>Celebración</b> al llegar a la meta o batir el récord (el mismo sello dorado), resumen del mes cerrado el día 1.</li>
+        <li><span class="e e-prox">Próximamente</span> <b>Avisos</b>: meta alcanzada, récord, cierre del mes y un empujón 5 días antes del final solo si es alcanzable. Nunca «vais mal». Máximo uno al día.</li>
+        <li><span class="e e-cons">En construcción</span> <b>Historial</b>: tocar una meta abre los últimos 6 meses del grupo con el récord marcado.</li>
+        <li><span class="e e-prox">Próximamente</span> <b>Metas por zonas</b>: <b>Fondo</b> (Z1–Z2) con meta y récord, y <b>Calidad</b> (Z4 en adelante) que se llena hasta lo que tú planificaste y no más, para no empujar a ir más fuerte. Con su propio permiso, y solo si la mayoría de actividades traen datos de pulso o potencia.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h4>En la app del atleta</h4>
+      <ul class="small">
+        <li><span class="e e-cons">En construcción</span> <b>«Mandar una mejora»</b>: desde Ajustes, tus atletas podrán enviarte fallos e ideas de la app. Es una sección temporal.</li>
+        <li><span class="e e-prox">Próximamente</span> <b>Gráfica y mapa de la sesión</b>, y el tiempo a lo largo de la ruta (empezado).</li>
+        <li><b>Modo oscuro</b> completo.</li>
+        <li><b>Avisos al móvil</b> en marcha en cuanto esté la clave.</li>
+        <li><b>«Me duele algo»</b>: zona, intensidad y desde cuándo, con aviso para ti.</li>
+        <li>El tiempo de AEMET en lugar de Open-Meteo.</li>
+      </ul>
+      <h4 style="margin-top:3mm">Ideas para el grupo, para que decidas</h4>
+      <ul class="small">
+        <li>Aviso a mitad de semana: «al grupo le faltan 2 sesiones».</li>
+        <li>Constancia por deporte: carrera, bici y fuerza.</li>
+        <li>Una insignia que das tú a mano («Esfuerzo de la semana»).</li>
+        <li>Racha con comodín: una semana perdonada por trimestre.</li>
+        <li>Resumen del lunes «Tu semana».</li>
+      </ul>
+    </div>
+  </div>
+  <h3>Ideas de Strava que no vamos a copiar, y por qué</h3>
+  <table>
+    <tr><th style="width:55mm">Idea</th><th>Por qué no</th></tr>
+    <tr><td><b>Segmentos, KOM y récords por tramo</b></td><td>Son datos de Strava y su licencia prohíbe usarlos así. Además no tenemos los tramos.</td></tr>
+    <tr><td><b>Usar las actividades de Strava</b> para insignias, metas o rankings</td><td>La licencia de Strava lo prohíbe. Por eso todo se mide con lo que llega del reloj (intervals.icu) o de TrainingPeaks.</td></tr>
+    <tr><td><b>«Con tu grupo»</b>: entrenar el mismo día que otro 10 veces</td><td>Cruza datos de varios atletas: delicado de privacidad. Aparcada.</td></tr>
+    <tr><td><b>Récord personal en 5 km, 10 km, media…</b></td><td>Sin los datos por tramos solo se podría aproximar con la actividad entera: riesgo de dar récords falsos.</td></tr>
+    <tr><td><b>Ranking del que más aporta</b> a la meta del mes</td><td>Pondría en el centro al que más hace y señalaría al que menos, justo lo contrario de lo que querías.</td></tr>
+  </table>
+</section>
+
+<!-- 9 -->
+<section class="hoja pag faq">
+  <div class="kicker">9 · Dudas</div>
+  <h2>Preguntas frecuentes</h2>
+  <h4>¿Le cuesta algo al atleta?</h4>
+  <p>No. Nexo es gratuita y sin ánimo de lucro. intervals.icu, para el reloj, también es gratis.</p>
+  <h4>¿Necesita reloj?</h4>
+  <p>No. Puede marcar «Hecho según el plan» y contarte cómo le fue. Con reloj, lo hecho llega solo y la carga es más fiel.</p>
+  <h4>¿Hay que descargarla de App Store o Google Play?</h4>
+  <p>No. Se abre en el navegador y se instala en la pantalla de inicio desde ahí. Queda con su icono, como una app.</p>
+  <h4>¿Los compañeros ven su pulso, su ritmo o si está lesionado?</h4>
+  <p>Nunca. Solo título, deporte, duración, distancia, día y franja, y solo si él da permiso. Las lesiones no salen de su pantalla y la tuya.</p>
+  <h4>Un atleta está lesionado o de viaje: ¿le hunde la meta del mes?</h4>
+  <p>No. Si adaptas su plan, su referencia baja sola. Y puedes «Sacar del mes» a quien quieras, sin que nadie lo note.</p>
+  <h4>¿Y si el grupo es pequeño?</h4>
+  <p>Con menos de 3 compañeros dentro, la meta solo dice si se alcanzó, sin cifras, para que nadie quede expuesto.</p>
+  <h4>¿Por qué no cuentan las actividades de Strava?</h4>
+  <p>Porque la licencia de Strava no permite usarlas para esto. Por eso pedimos conectar el reloj con intervals.icu.</p>
+  <h4>¿De dónde salen el TSS y la forma?</h4>
+  <p>Los calculamos nosotros con los umbrales que fijas tú, igual para todas las fuentes. Sin umbrales (por ejemplo, sin FTP o sin CSS) esa actividad no suma carga; por eso Ajustes le avisa en ámbar de lo que falta.</p>
+  <h4>¿Puede un atleta irse y llevarse sus datos?</h4>
+  <p>Sí. Desde Ajustes descarga todo lo suyo y puede borrar su cuenta (tiene que escribir «BORRAR» para confirmar).</p>
+  <h4>¿Puedo cambiar el 80 %, el 85 % o el +5 %?</h4>
+  <p>Sí: son ajustes, no cifras fijas. La meta semanal la cambias tú en Comunidad; el resto, pídenoslo.</p>
+</section>
+
+<section class="hoja pag">
+  <div class="kicker">Para cerrar</div>
+  <h2>Lo que queda por confirmar</h2>
+  <p class="lead">Lo que ya quedó activo y lo que todavía falta de verdad.</p>
+  <table>
+    <tr><th style="width:62mm">Qué</th><th>Qué falta</th></tr>
+    <tr><td><b>Ya activo y comprobado el 9-nov</b></td><td>Insignias nuevas (nado, bici, desnivel, Everesting, logros), insignias y metas del mes que cuentan TrainingPeaks, borrar RPE/nota y retirar una propuesta de umbral, rapidez y marcas guardadas de Analítica. Las dos apps, publicadas.</td></tr>
+    <tr><td><b>Avisos al móvil</b> (chat, tablón, aplausos, insignias)</td><td>Configurar la clave pública de avisos en la app publicada de Nexo y probarlos en un iPhone y un Android reales.</td></tr>
+    <tr><td><b>Conexión directa con intervals.icu</b></td><td>Respuesta de intervals.icu a la solicitud enviada el 26-oct. Mientras, el asistente de 4 pasos.</td></tr>
+    <tr><td><b>Cuenta de entrenador en intervals.icu</b></td><td>La app pide añadir a «MiguelBenito Castellanos». Decide si tus atletas deben añadir esa cuenta o la tuya.</td></tr>
+    <tr><td><b>Buscador libre de «Dónde entrenar»</b></td><td>Que la clave de IA esté puesta en la app publicada.</td></tr>
+    <tr><td><b>Dirección de la app</b></td><td>Hoy entrenos-atleta.vercel.app; ¿dominio propio?</td></tr>
+    <tr><td><b>Insignia «Meta del grupo»</b></td><td>Ver una semana real cerrada con la meta alcanzada.</td></tr>
+    <tr><td><b>iPhone real</b></td><td>Notch, teclado, app instalada y avisos: solo se ha probado en simulador.</td></tr>
+  </table>
+  <p class="sub small" style="margin-top:6mm">Fuentes: informes de QA del 8 y 9 de noviembre (docs/qa), diseño del grupo social y de las metas mensuales (docs/specs/grupo-social), el documento de insignias del 8-nov y el código de las dos apps a 9 de noviembre de 2026.</p>
+</section>
+
+</body>
+</html>
