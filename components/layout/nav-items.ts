@@ -9,6 +9,7 @@ import {
   Bot,
   LayoutDashboard,
   Library,
+  Lightbulb,
   LineChart,
   MessageCircle,
   Settings,
@@ -69,5 +70,7 @@ export const PRIMARY_NAV_ITEMS: NavItem[] = [
 
 export const SECONDARY_NAV_ITEMS: NavItem[] = [
   { href: "/usage", label: "Consumo IA", icon: LineChart },
+  // TEMPORAL («Mandar una mejora» de Nexo): se quita con QUITAR-SUGERENCIAS.md.
+  { href: "/sugerencias", label: "Mejoras", icon: Lightbulb },
   { href: "/settings", label: "Ajustes", icon: Settings },
 ];
