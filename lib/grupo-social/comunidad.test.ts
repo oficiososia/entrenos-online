@@ -139,6 +139,21 @@ describe("tablaDeRankings", () => {
     expect(t[2]!.celdas.racha).toEqual({ puesto: 1, texto: "6 sem." });
   });
 
+  it("Constancia 0 % y Mejora −100 % se marcan «sin sustancia» (nada esta semana): no se coronan con un 1º", () => {
+    const t = tablaDeRankings([
+      fila("constancia", 1, "a", "Ana G.", 0),
+      fila("mejora", 1, "a", "Ana G.", -100),
+      fila("mejora", 2, "b", "Bea R.", -40),
+      fila("constancia", 2, "b", "Bea R.", 50),
+    ]);
+    const ana = t.find((f) => f.athleteId === "a")!;
+    const bea = t.find((f) => f.athleteId === "b")!;
+    expect(ana.celdas.constancia?.sinSustancia).toBe(true);
+    expect(ana.celdas.mejora?.sinSustancia).toBe(true);
+    expect(bea.celdas.mejora?.sinSustancia).toBeUndefined();
+    expect(bea.celdas.constancia?.sinSustancia).toBeUndefined();
+  });
+
   it("ignora rankings que no son del catálogo", () => {
     expect(tablaDeRankings([fila("otro" as FilaRanking["ranking"], 1, "a", "Ana G.", 1)])).toEqual([]);
   });

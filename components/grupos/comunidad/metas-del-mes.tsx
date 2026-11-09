@@ -7,6 +7,9 @@
  * otra por atleta (referencia congelada, lo real y lo contado, y el botón de
  * sacarlo del mes EN SILENCIO: el atleta no recibe aviso ni ve nada distinto).
  * Él ve las cifras por atleta; el atleta, nunca las de los demás.
+ * En móvil las filas se apilan (cada cifra con su etiqueta) para que el ajuste
+ * y «Sacar del mes» no queden fuera de pantalla: la tabla de metas es tabla desde
+ * md (768) y la de atletas, más ancha, desde lg (1024).
  *
  * Los datos los lee el servidor (`leerMetasDelGrupo`); las escrituras son las
  * actions de `app/(app)/athletes/grupos/metas-mes-actions.ts`, que devuelven
@@ -23,7 +26,16 @@ import { Input } from "@/components/ui/input";
 import { ajustarMetaAction, excluirAtletaAction, type ResultadoMetas } from "@/app/(app)/athletes/grupos/metas-mes-actions";
 import { MIGRACION_METAS_MES, type MetasDelGrupo } from "@/lib/grupo-social/metas-mes-queries";
 import type { Seccion } from "@/lib/grupo-social/comunidad-queries";
-import { CLAVES_META, NOMBRE_DE_META, UNIDAD_DE_META, formatearMeta, nombreDelMes, type ClaveMeta, type ModoMeta } from "@/lib/grupo-social/metas-mes";
+import {
+  CLAVES_META,
+  NOMBRE_DE_META,
+  UNIDAD_DE_META,
+  formatearMeta,
+  nombreDelMes,
+  type ClaveMeta,
+  type FilaMetaMes,
+  type ModoMeta,
+} from "@/lib/grupo-social/metas-mes";
 
 const MODOS: { valor: ModoMeta; texto: string }[] = [
   { valor: "auto", texto: "Auto" },
@@ -32,6 +44,76 @@ const MODOS: { valor: ModoMeta; texto: string }[] = [
 ];
 
 const cifra = (clave: ClaveMeta, v: number | null) => (v == null ? "—" : formatearMeta(UNIDAD_DE_META[clave], v));
+
+const CELDA = "md:table-cell md:py-2 md:pr-3";
+
+/** Una cifra de la tabla de metas: en móvil lleva su etiqueta encima (sin cabecera); desde md la pone la cabecera. */
+function Cifra({ etiqueta, children }: { etiqueta: string; children: React.ReactNode }) {
+  return (
+    <td className={`${CELDA} md:text-right md:whitespace-nowrap md:tabular-nums`}>
+      <span className="block text-xs text-muted-foreground md:hidden">{etiqueta}</span>
+      <span className="tabular-nums">{children}</span>
+    </td>
+  );
+}
+
+/**
+ * El ajuste del mes de UNA meta: el modo y el objetivo a mano se EDITAN y se
+ * guardan juntos con «Guardar» (o Enter en el campo). Antes el modo se guardaba
+ * al cambiar el desplegable, sin confirmar, y el objetivo solo con Enter.
+ * Guardar con el campo vacío devuelve el objetivo al automático.
+ */
+function AjusteDeMeta({
+  fila,
+  ocupado,
+  onGuardar,
+}: {
+  fila: FilaMetaMes;
+  ocupado: boolean;
+  onGuardar: (modo: ModoMeta, objetivo: string) => void;
+}) {
+  const [modo, setModo] = React.useState<ModoMeta>(fila.modo);
+  const [objetivo, setObjetivo] = React.useState("");
+  const cambiado = modo !== fila.modo || objetivo.trim() !== "";
+  const unidad = UNIDAD_DE_META[fila.clave] === "sesiones" ? "ses." : UNIDAD_DE_META[fila.clave];
+  const nombre = NOMBRE_DE_META[fila.clave];
+  return (
+    <form
+      className="flex flex-wrap items-center gap-2"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (cambiado && !ocupado) onGuardar(modo, objetivo);
+      }}
+    >
+      <select
+        aria-label={`Modo de ${nombre}`}
+        className="min-h-11 rounded-md border border-input bg-background px-2 text-sm"
+        value={modo}
+        disabled={ocupado}
+        onChange={(e) => setModo(e.target.value as ModoMeta)}
+      >
+        {MODOS.map((m) => (
+          <option key={m.valor} value={m.valor}>
+            {m.texto}
+          </option>
+        ))}
+      </select>
+      <Input
+        aria-label={`Objetivo a mano de ${nombre} (${unidad})`}
+        className="min-h-11 w-24"
+        inputMode="decimal"
+        placeholder="auto"
+        value={objetivo}
+        disabled={ocupado}
+        onChange={(e) => setObjetivo(e.target.value)}
+      />
+      <span className="text-xs text-muted-foreground">{unidad}</span>
+      <Button type="submit" className="min-h-11" disabled={!cambiado || ocupado}>
+        Guardar
+      </Button>
+    </form>
+  );
+}
 
 export function MetasDelMes({ groupId, metas: inicial }: { groupId: string; metas: Seccion<MetasDelGrupo> }) {
   const router = useRouter();
@@ -78,71 +160,43 @@ export function MetasDelMes({ groupId, metas: inicial }: { groupId: string; meta
     <div className="flex flex-col gap-5">
       <p className="text-sm font-medium capitalize">{nombreDelMes(mes)}</p>
 
-      <div className="overflow-x-auto">
-        <table className="w-full border-collapse text-sm">
-          <thead>
-            <tr className="border-b border-border text-left text-xs font-medium text-muted-foreground">
-              <th className="py-1.5 pr-3 font-medium">Meta</th>
-              <th className="py-1.5 pr-3 text-right font-medium">Hecho</th>
-              <th className="py-1.5 pr-3 text-right font-medium">Objetivo</th>
-              <th className="py-1.5 pr-3 text-right font-medium">Récord</th>
-              <th className="py-1.5 pr-3 font-medium">Modo</th>
-              <th className="py-1.5 font-medium">A mano</th>
+      <table className="w-full border-collapse text-sm">
+        <thead className="hidden md:table-header-group">
+          <tr className="border-b border-border text-left text-xs font-medium text-muted-foreground">
+            <th className="py-1.5 pr-3 font-medium">Meta</th>
+            <th className="py-1.5 pr-3 text-right font-medium">Hecho</th>
+            <th className="py-1.5 pr-3 text-right font-medium">Objetivo</th>
+            <th className="py-1.5 pr-3 text-right font-medium">Récord</th>
+            <th className="py-1.5 pr-3 font-medium">Ajuste del mes</th>
+          </tr>
+        </thead>
+        <tbody>
+          {filas.map((f) => (
+            <tr key={f.clave} className="grid grid-cols-3 gap-x-3 gap-y-1 border-b border-border py-3 last:border-0 md:table-row md:py-0">
+              <td className={`col-span-3 font-medium md:whitespace-nowrap ${CELDA}`}>
+                {NOMBRE_DE_META[f.clave]}
+                {f.record_batido ? <Badge className="ml-2">Récord</Badge> : f.alcanzada ? <Badge variant="secondary" className="ml-2">Meta</Badge> : null}
+              </td>
+              <Cifra etiqueta="Hecho">{cifra(f.clave, f.hecho)}</Cifra>
+              <Cifra etiqueta="Objetivo">{cifra(f.clave, f.objetivo)}</Cifra>
+              <Cifra etiqueta="Récord">{cifra(f.clave, f.record)}</Cifra>
+              <td className={`col-span-3 mt-1 md:mt-0 ${CELDA}`}>
+                <AjusteDeMeta
+                  key={`${f.clave}-${f.modo}-${f.objetivo}`}
+                  fila={f}
+                  ocupado={ocupado === f.clave}
+                  onGuardar={(modo, objetivo) => aplicar(f.clave, ajustarMetaAction({ groupId, mes, clave: f.clave, modo, objetivo }))}
+                />
+              </td>
             </tr>
-          </thead>
-          <tbody>
-            {filas.map((f) => (
-              <tr key={f.clave} className="border-b border-border last:border-0">
-                <td className="py-2 pr-3 font-medium whitespace-nowrap">
-                  {NOMBRE_DE_META[f.clave]}
-                  {f.record_batido ? <Badge className="ml-2">Récord</Badge> : f.alcanzada ? <Badge variant="secondary" className="ml-2">Meta</Badge> : null}
-                </td>
-                <td className="py-2 pr-3 text-right whitespace-nowrap tabular-nums">{cifra(f.clave, f.hecho)}</td>
-                <td className="py-2 pr-3 text-right whitespace-nowrap tabular-nums">{cifra(f.clave, f.objetivo)}</td>
-                <td className="py-2 pr-3 text-right whitespace-nowrap tabular-nums">{cifra(f.clave, f.record)}</td>
-                <td className="py-2 pr-3">
-                  <select
-                    aria-label={`Modo de ${NOMBRE_DE_META[f.clave]}`}
-                    className="h-8 rounded-md border border-input bg-background px-2 text-sm"
-                    value={f.modo}
-                    disabled={ocupado === f.clave}
-                    onChange={(e) =>
-                      aplicar(f.clave, ajustarMetaAction({ groupId, mes, clave: f.clave, modo: e.target.value as ModoMeta, objetivo: "" }))
-                    }
-                  >
-                    {MODOS.map((m) => (
-                      <option key={m.valor} value={m.valor}>
-                        {m.texto}
-                      </option>
-                    ))}
-                  </select>
-                </td>
-                <td className="py-2">
-                  <Input
-                    key={`${f.clave}-${f.objetivo}`}
-                    aria-label={`Objetivo a mano de ${NOMBRE_DE_META[f.clave]}`}
-                    className="h-8 w-24"
-                    inputMode="decimal"
-                    placeholder="auto"
-                    defaultValue=""
-                    disabled={ocupado === f.clave}
-                    onKeyDown={(e) => {
-                      if (e.key !== "Enter") return;
-                      const objetivo = e.currentTarget.value;
-                      aplicar(f.clave, ajustarMetaAction({ groupId, mes, clave: f.clave, modo: f.modo, objetivo }));
-                    }}
-                  />
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+          ))}
+        </tbody>
+      </table>
 
       {atletas.length > 0 ? (
-        <div className="overflow-x-auto">
+        <div className="relative overflow-x-auto">
           <table className="w-full border-collapse text-sm">
-            <thead>
+            <thead className="hidden lg:table-header-group">
               <tr className="border-b border-border text-left text-xs font-medium text-muted-foreground">
                 <th className="py-1.5 pr-3 font-medium">Atleta</th>
                 {claves.map((c) => (
@@ -158,37 +212,45 @@ export function MetasDelMes({ groupId, metas: inicial }: { groupId: string; meta
                 const suyas = detalle.filter((d) => d.athlete_id === id);
                 const fuera = suyas.some((d) => d.excluida);
                 const comparte = suyas.every((d) => d.comparte);
+                const sacar = (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant={fuera ? "default" : "outline"}
+                    disabled={ocupado === id}
+                    onClick={() => aplicar(id, excluirAtletaAction({ groupId, mes, athleteId: id, excluir: !fuera }))}
+                  >
+                    {fuera ? "Devolver" : "Sacar del mes"}
+                  </Button>
+                );
                 return (
-                  <tr key={id} className={`border-b border-border last:border-0 ${fuera || !comparte ? "text-muted-foreground" : ""}`}>
-                    <td className="py-2 pr-3 font-medium whitespace-nowrap">{nombre}</td>
+                  <tr
+                    key={id}
+                    className={`grid grid-cols-2 gap-x-3 gap-y-2 border-b border-border py-3 last:border-0 lg:table-row lg:py-0 ${fuera || !comparte ? "text-muted-foreground" : ""}`}
+                  >
+                    <td className={`col-span-2 flex items-center justify-between gap-3 font-medium lg:whitespace-nowrap lg:table-cell lg:py-2 lg:pr-3`}>
+                      <span>{nombre}</span>
+                      <span className="lg:hidden">{sacar}</span>
+                    </td>
                     {claves.map((c) => {
                       const d = suyas.find((x) => x.clave === c);
                       return (
-                        <td key={c} className="py-2 pr-3 text-right whitespace-nowrap tabular-nums">
+                        <td key={c} className={`lg:table-cell lg:py-2 lg:pr-3 lg:text-right lg:whitespace-nowrap lg:tabular-nums`}>
+                          <span className="block text-xs text-muted-foreground lg:hidden">{NOMBRE_DE_META[c]}</span>
                           {d ? (
-                            <>
-                              {cifra(c, d.contado)}
-                              <span className="ml-1.5 text-xs text-muted-foreground">
-                                {cifra(c, d.real)} · ref {cifra(c, d.referencia)}
+                            <span className="tabular-nums">
+                              <span title="Contado para la meta (con tope)">{cifra(c, d.contado)}</span>
+                              <span className="ml-1.5 text-xs text-muted-foreground" title="Lo real del mes · la referencia congelada">
+                                real {cifra(c, d.real)} · ref {cifra(c, d.referencia)}
                               </span>
-                            </>
+                            </span>
                           ) : (
                             "—"
                           )}
                         </td>
                       );
                     })}
-                    <td className="py-2 text-right">
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant={fuera ? "default" : "outline"}
-                        disabled={ocupado === id}
-                        onClick={() => aplicar(id, excluirAtletaAction({ groupId, mes, athleteId: id, excluir: !fuera }))}
-                      >
-                        {fuera ? "Devolver" : "Sacar del mes"}
-                      </Button>
-                    </td>
+                    <td className="hidden text-right lg:table-cell lg:py-2">{sacar}</td>
                   </tr>
                 );
               })}

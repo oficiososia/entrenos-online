@@ -150,8 +150,10 @@ export function TablaDeRankings({ filas }: { filas: FilaRanking[] }) {
                   <td key={r.clave} className="py-2 pr-3 text-right whitespace-nowrap tabular-nums">
                     {c ? (
                       <>
-                        <span className={c.puesto <= 3 ? "font-semibold" : "text-muted-foreground"}>{c.puesto}º</span>
-                        <span className="ml-1.5">{c.texto}</span>
+                        {c.sinSustancia ? null : (
+                          <span className={`mr-1.5 ${c.puesto <= 3 ? "font-semibold" : "text-muted-foreground"}`}>{c.puesto}º</span>
+                        )}
+                        <span className={c.sinSustancia ? "text-muted-foreground" : undefined}>{c.texto}</span>
                       </>
                     ) : (
                       <span className="text-muted-foreground">—</span>

@@ -159,6 +159,19 @@ export function queDelItem(fila: Pick<FilaFeed, "item_tipo" | "titulo" | "deport
 export interface CeldaDeRanking {
   puesto: number;
   texto: string;
+  /**
+   * El valor es un «nada hecho» (Constancia 0 % o Mejora −100 %: no ha entrenado
+   * esta semana). El cálculo es correcto —Mejora compara con su media de 4
+   * semanas—, pero coronarlo «1º» engaña: la tabla lo pinta sin puesto.
+   */
+  sinSustancia?: true;
+}
+
+/** Constancia 0 % y Mejora −100 % no son un puesto que presumir: son «nada esta semana». */
+export function esValorSinSustancia(clave: ClaveRanking, valor: number | string): boolean {
+  const n = typeof valor === "number" ? valor : Number(valor);
+  if (!Number.isFinite(n)) return false;
+  return (clave === "constancia" && n <= 0) || (clave === "mejora" && n <= -100);
 }
 
 export interface FilaDeLaTablaDeRankings {
@@ -185,7 +198,11 @@ export function tablaDeRankings(filas: readonly FilaRanking[]): FilaDeLaTablaDeR
       };
       porAtleta.set(f.athlete_id, fila);
     }
-    fila.celdas[f.ranking] = { puesto: f.puesto, texto: formatearValor(f.ranking, f.valor) };
+    fila.celdas[f.ranking] = {
+      puesto: f.puesto,
+      texto: formatearValor(f.ranking, f.valor),
+      ...(esValorSinSustancia(f.ranking, f.valor) ? { sinSustancia: true as const } : {}),
+    };
   }
   return [...porAtleta.values()].sort((a, b) => {
     const pa = a.celdas.constancia?.puesto ?? Number.POSITIVE_INFINITY;
