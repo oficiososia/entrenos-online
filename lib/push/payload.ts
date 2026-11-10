@@ -173,3 +173,53 @@ export function buildMetasPushPayload(avisos: readonly AvisoDeMetaParaPush[], no
     tag: METAS_PUSH_TAG,
   };
 }
+
+const listaEnFrase = (xs: readonly string[]) => (xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} y ${xs[xs.length - 1]}`);
+const conMayuscula = (s: string) => (s ? s[0]!.toUpperCase() + s.slice(1) : s);
+
+/**
+ * El «empujón» de los últimos días del mes (UNO por atleta y mes): ánimo de
+ * equipo, sin cifras, sin «te faltan» y sin señalar a nadie. `metas`: cómo se
+ * dice cada meta en la frase («bici», «el total»).
+ */
+export function buildEmpujonPushPayload(metas: readonly string[], nombreDelMes: string): ChatPushPayload {
+  const nombres = [...new Set(metas.map((m) => m.trim()).filter(Boolean))];
+  const en = nombres.length ? ` en ${listaEnFrase(nombres)}` : "";
+  return {
+    title: "Tu grupo",
+    body: truncateForPush(`Últimos días de ${nombreDelMes}: el grupo está cerca de su meta${en}. ¡Cada sesión suma!`),
+    url: GRUPO_PUSH_URL,
+    tag: METAS_PUSH_TAG,
+  };
+}
+
+/**
+ * El cierre del mes del grupo (el día 1, UNO por atleta, aparte del aviso de
+ * insignias): cuántas metas se consiguieron y qué récords se batieron. Sin
+ * cifras de volumen ni de nadie. `records`: cómo se dice cada uno en la frase.
+ */
+export function buildCierrePushPayload(input: {
+  nombreDelMes: string;
+  conseguidas: number;
+  total: number;
+  records: readonly string[];
+}): ChatPushPayload {
+  const { conseguidas, total } = input;
+  const records = [...new Set(input.records.map((r) => r.trim()).filter(Boolean))];
+  const metas =
+    conseguidas <= 0
+      ? ""
+      : total === 1
+        ? "consiguió su meta"
+        : conseguidas >= total
+          ? `consiguió sus ${total} metas`
+          : `consiguió ${conseguidas} de ${total} metas`;
+  const record = records.length ? `batió su récord en ${listaEnFrase(records)}` : "";
+  const hecho = [metas, record].filter(Boolean).join(" y ");
+  return {
+    title: "Tu grupo",
+    body: truncateForPush(`${conMayuscula(input.nombreDelMes)} cerrado: el grupo ${hecho}. ¡Gracias por sumar!`),
+    url: GRUPO_PUSH_URL,
+    tag: METAS_PUSH_TAG,
+  };
+}

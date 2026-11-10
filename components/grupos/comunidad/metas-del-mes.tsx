@@ -87,7 +87,7 @@ function AjusteDeMeta({
     >
       <select
         aria-label={`Modo de ${nombre}`}
-        className="min-h-11 rounded-md border border-input bg-background px-2 text-sm"
+        className="foco-campo min-h-11 rounded-lg border border-input bg-background px-2 text-sm focus-visible:border-ring"
         value={modo}
         disabled={ocupado}
         onChange={(e) => setModo(e.target.value as ModoMeta)}
@@ -107,7 +107,7 @@ function AjusteDeMeta({
         disabled={ocupado}
         onChange={(e) => setObjetivo(e.target.value)}
       />
-      <span className="text-xs text-muted-foreground">{unidad}</span>
+      <span className="w-7 text-xs text-muted-foreground">{unidad}</span>
       <Button type="submit" className="min-h-11" disabled={!cambiado || ocupado}>
         Guardar
       </Button>

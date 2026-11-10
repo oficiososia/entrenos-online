@@ -3,7 +3,8 @@
  * `vercel.json`, 06:00 UTC: después de la traída de intervals.icu de las
  * 05:00). Evalúa, otorga y avisa por push a quien ganó alguna
  * (`pasadaDeInsignias`, lib/grupo-social/cron-insignias.ts); y, de las metas
- * del mes del grupo, las insignias del mes cerrado y el aviso de meta/récord.
+ * del mes del grupo, las insignias del mes cerrado y los avisos «Tu grupo»
+ * (meta/récord, cierre del mes y empujón de los últimos días; uno al día).
  *
  * Seguridad: Vercel manda `Authorization: Bearer <CRON_SECRET>`; sin ese
  * secreto, 401. A la base se habla sin sesión y con `GRUPO_CRON_DB_SECRET`
@@ -44,7 +45,7 @@ export async function GET(request: Request): Promise<Response> {
     supabase,
     secreto,
     avisar: vapid ? (titulos) => avisarDeInsignias(supabase, secreto, titulos, vapid) : undefined,
-    avisarMetas: vapid ? (avisos, mes) => avisarDeMetas(supabase, secreto, avisos, mes, vapid) : undefined,
+    avisarMetas: vapid ? (avisos) => avisarDeMetas(supabase, secreto, avisos, vapid) : undefined,
   });
   if (!r.ok) return NextResponse.json({ ok: false, motivo: r.motivo, mensaje: r.mensaje }, { status: 500 });
   return NextResponse.json(r);

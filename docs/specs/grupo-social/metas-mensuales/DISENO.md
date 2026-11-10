@@ -456,6 +456,13 @@ sobre toda la cadena viva (`lib/grupo-social/migracion-metas-fase2.test.ts`).
    se avisa una sola vez por mes (`grupo_metas_avisos_marcar` devuelve solo lo nuevo; índice único parcial en
    `grupo_avisos_enviados`). Sin claves VAPID no se apunta nada (se avisará cuando las haya) y la pasada no falla.
    El resumen del día 1 viaja en el aviso de insignias (las del mes cerrado). Pendiente: «empujón» 5 días antes.
+   **Completado el 9-nov (migración `20261109130000`, → `12-avisos-metas.sql`, SIN aplicar):** el **cierre del mes** va en su
+   propio aviso (días 1-7, «Octubre cerrado: el grupo consiguió 3 de 5 metas y batió su récord en natación», solo si hubo alguna
+   meta o récord, a quien comparte, sin cifras) y el **empujón** (quedan 1-5 días, meta en modo auto por detrás del ritmo lineal
+   pero con lo hecho ≥ 85 % de lo esperado y proyección ≥ 95 %; solo a quien participa en esa meta, no excluido, no de descarga
+   esta semana —microciclo REC o mesociclo «descarga»— y con ≥ 3 OTROS en la meta; uno por atleta y mes, sin cifras ni «te faltan»).
+   Como mucho UN aviso de metas por atleta y día (cierre > meta/récord > empujón; lo que no cabe se apunta otro día). Selección pura
+   en `lib/grupo-social/avisos-metas.ts`; interruptores `metas_aviso_empujon` / `metas_aviso_cierre` en la base.
 4. **Hoja de detalle** (Nexo): tocar una meta abre sus 6 últimos meses con escala común, la marca de la meta, la estrella
    del récord y «Tu parte» (`historialDeMeta`, RPC `grupo_metas_historial`: mes abierto = agregado de siempre; mes sin
    metas = solo lo propio).

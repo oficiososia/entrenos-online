@@ -271,8 +271,7 @@ describe("metas del mes del grupo (fase 2)", () => {
       { athlete_id: "a", motivo: "record_grupo", item_id: `${G}:2026-11:ciclismo` },
     ]);
     expect(avisarMetas).toHaveBeenCalledWith(
-      new Map([["a", [{ tipo: "meta", meta: "ciclismo" }, { tipo: "record", meta: "ciclismo" }]]]),
-      "2026-11",
+      new Map([["a", { tipo: "hitos", mes: "2026-11", avisos: [{ tipo: "meta", meta: "ciclismo" }, { tipo: "record", meta: "ciclismo" }] }]]),
     );
   });
 
@@ -296,5 +295,132 @@ describe("metas del mes del grupo (fase 2)", () => {
     expect(filasDeHitos([hito({ clave: "remo" }), hito({ mes: "x" }), null, hito({})])).toEqual([
       { group_id: G, mes: "2026-10", athlete_id: "a", clave: "natacion", alcanzada: true, record_batido: false, aporto: true },
     ]);
+  });
+});
+
+describe("metas del mes: cierre y empujón (20261109130000)", () => {
+  const G = "00000000-0000-0000-0000-000000000031";
+  const fila = (x: Record<string, unknown>) => ({
+    group_id: G,
+    mes: "2026-11-01",
+    clave: "total",
+    modo: "auto",
+    hecho: 96,
+    objetivo: 120,
+    alcanzada: false,
+    record_batido: false,
+    participantes: 5,
+    athlete_id: "a",
+    participa: true,
+    de_descarga: false,
+    ...x,
+  });
+
+  /** Cliente con estado e hitos por mes, parámetros y un marcar que recuerda lo apuntado (idempotente). */
+  function conAvisos(opts: { estado?: Record<string, unknown[]>; hitos?: Record<string, unknown[]>; parametros?: unknown[] | "falla" }) {
+    const base = cliente({ data: [], error: null }, (l) => ({ data: l.map(conId), error: null }), { data: [], error: null });
+    const apuntados = new Set<string>();
+    const rpc = vi.fn(async (fn: string, args?: Record<string, unknown>) => {
+      const mes = String(args?.p_mes ?? "").slice(0, 7);
+      if (fn === "grupo_metas_hitos") return { data: opts.hitos?.[mes] ?? [], error: null };
+      if (fn === "grupo_metas_avisos_estado") return { data: opts.estado?.[mes] ?? [], error: null };
+      if (fn === "grupo_metas_avisos_parametros") {
+        return opts.parametros === "falla" ? { data: null, error: { message: "function does not exist" } } : { data: opts.parametros ?? [], error: null };
+      }
+      if (fn === "grupo_metas_avisos_marcar") {
+        const nuevos = (args!.p_avisos as Array<{ athlete_id: string; motivo: string; item_id: string }>).filter((a) => {
+          const k = `${a.athlete_id}|${a.motivo}|${a.item_id}`;
+          if (apuntados.has(k)) return false;
+          apuntados.add(k);
+          return true;
+        });
+        return { data: nuevos, error: null };
+      }
+      return base.rpc(fn, args);
+    });
+    return { rpc, apuntados };
+  }
+
+  it("el día 2: el cierre de octubre, uno por atleta; la segunda pasada ya no avisa", async () => {
+    const c = conAvisos({
+      estado: {
+        "2026-10": [
+          fila({ mes: "2026-10-01", alcanzada: true }),
+          fila({ mes: "2026-10-01", clave: "natacion", record_batido: true }),
+          fila({ mes: "2026-10-01", athlete_id: "b", participa: false, alcanzada: true }),
+          fila({ mes: "2026-10-01", clave: "natacion", athlete_id: "b", record_batido: true }),
+        ],
+      },
+    });
+    const avisarMetas = vi.fn(async () => ({ sent: 2, dropped: 0, failed: 0 }));
+    await pasadaDeInsignias({ supabase: c, secreto: "s", hoy: "2026-11-02", avisarMetas });
+    const cierre = { tipo: "cierre", mes: "2026-10", conseguidas: 1, total: 2, records: ["natacion"] };
+    expect(avisarMetas).toHaveBeenCalledWith(new Map([["a", cierre], ["b", cierre]]));
+    avisarMetas.mockClear();
+    await pasadaDeInsignias({ supabase: c, secreto: "s", hoy: "2026-11-03", avisarMetas });
+    expect(avisarMetas).not.toHaveBeenCalled();
+  });
+
+  it("como mucho UN aviso de metas al día: el cierre gana y la meta del mes en curso se apunta otro día", async () => {
+    const hito = { group_id: G, mes: "2026-11-01", athlete_id: "a", clave: "ciclismo", alcanzada: true, record_batido: false, aporto: true };
+    const c = conAvisos({ estado: { "2026-10": [fila({ mes: "2026-10-01", alcanzada: true })] }, hitos: { "2026-11": [hito] } });
+    const avisarMetas = vi.fn(async () => null);
+    await pasadaDeInsignias({ supabase: c, secreto: "s", hoy: "2026-11-02", avisarMetas });
+    expect((avisarMetas.mock.calls[0] as unknown as [Map<string, { tipo: string }>])[0].get("a")!.tipo).toBe("cierre");
+    expect([...c.apuntados].some((k) => k.includes("meta_mes"))).toBe(false);
+    await pasadaDeInsignias({ supabase: c, secreto: "s", hoy: "2026-11-03", avisarMetas });
+    expect((avisarMetas.mock.calls[1] as unknown as [Map<string, { tipo: string }>])[0].get("a")).toEqual({
+      tipo: "hitos",
+      mes: "2026-11",
+      avisos: [{ tipo: "meta", meta: "ciclismo" }],
+    });
+  });
+
+  it("el empujón a 5 días del fin: uno por atleta y mes aunque el cron corra a diario", async () => {
+    // 26-nov: esperado = 120 × 26/30 = 104; hecho 100 → por detrás (96 %) y proyección 115,4 ≥ 114.
+    const c = conAvisos({ estado: { "2026-11": [fila({ hecho: 100 }), fila({ clave: "ciclismo", hecho: 100 })] } });
+    const avisarMetas = vi.fn(async () => null);
+    await pasadaDeInsignias({ supabase: c, secreto: "s", hoy: "2026-11-26", avisarMetas });
+    expect(avisarMetas).toHaveBeenCalledWith(new Map([["a", { tipo: "empujon", mes: "2026-11", metas: ["total", "ciclismo"] }]]));
+    expect([...c.apuntados]).toEqual([`a|empujon_mes|${G}:2026-11:empujon`]);
+    avisarMetas.mockClear();
+    await pasadaDeInsignias({ supabase: c, secreto: "s", hoy: "2026-11-27", avisarMetas });
+    expect(avisarMetas).not.toHaveBeenCalled();
+  });
+
+  it("fuera de la ventana no se pide ni el estado", async () => {
+    const c = conAvisos({ estado: { "2026-11": [fila({ hecho: 100 })] } });
+    await pasadaDeInsignias({ supabase: c, secreto: "s", hoy: "2026-11-12", avisarMetas: vi.fn() });
+    expect(c.rpc.mock.calls.some(([fn]) => fn === "grupo_metas_avisos_estado")).toBe(false);
+  });
+
+  it("con los interruptores a 0, ni cierre ni empujón", async () => {
+    const parametros = [{ clave: "metas_aviso_empujon", valor: 0 }, { clave: "metas_aviso_cierre", valor: "0" }];
+    const c = conAvisos({
+      parametros,
+      estado: { "2026-10": [fila({ mes: "2026-10-01", alcanzada: true })], "2026-11": [fila({ hecho: 100 })] },
+    });
+    const avisarMetas = vi.fn(async () => null);
+    await pasadaDeInsignias({ supabase: c, secreto: "s", hoy: "2026-11-02", avisarMetas });
+    await pasadaDeInsignias({ supabase: c, secreto: "s", hoy: "2026-11-26", avisarMetas });
+    expect(avisarMetas).not.toHaveBeenCalled();
+    expect(c.apuntados.size).toBe(0);
+  });
+
+  it("sin la migración (parámetros que fallan) no hay ni cierre ni empujón, y la meta/récord sigue", async () => {
+    const hito = { group_id: G, mes: "2026-11-01", athlete_id: "a", clave: "total", alcanzada: true, record_batido: false, aporto: true };
+    const c = conAvisos({ parametros: "falla", hitos: { "2026-11": [hito] }, estado: { "2026-11": [fila({ hecho: 100 })] } });
+    const avisarMetas = vi.fn(async () => null);
+    const r = await pasadaDeInsignias({ supabase: c, secreto: "s", hoy: "2026-11-26", avisarMetas });
+    expect(r).toMatchObject({ ok: true });
+    expect((avisarMetas.mock.calls[0] as unknown as [Map<string, { tipo: string }>])[0].get("a")!.tipo).toBe("hitos");
+    expect(c.rpc.mock.calls.some(([fn]) => fn === "grupo_metas_avisos_estado")).toBe(false);
+  });
+
+  it("sin claves VAPID (sin avisarMetas) no se lee ni se apunta nada", async () => {
+    const c = conAvisos({ estado: { "2026-10": [fila({ mes: "2026-10-01", alcanzada: true })] } });
+    await pasadaDeInsignias({ supabase: c, secreto: "s", hoy: "2026-11-02" });
+    expect(c.apuntados.size).toBe(0);
+    expect(c.rpc.mock.calls.some(([fn]) => String(fn).startsWith("grupo_metas_avisos"))).toBe(false);
   });
 });

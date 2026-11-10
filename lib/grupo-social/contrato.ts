@@ -44,6 +44,9 @@ export const RPC_GRUPO = {
   metasHitos: "grupo_metas_hitos",
   metasAvisosMarcar: "grupo_metas_avisos_marcar",
   metasHistorial: "grupo_metas_historial",
+  // Avisos de empujón y cierre del mes (20261109130000):
+  metasAvisosEstado: "grupo_metas_avisos_estado",
+  metasAvisosParametros: "grupo_metas_avisos_parametros",
 } as const;
 
 /** El bucket privado de la foto del tablón: `<group_id>/<uuid>.<ext>`. */

@@ -5,7 +5,9 @@
  * desnivel y logros, metas, estadísticas y metas con TrainingPeaks):
  *   · 20261109110000: claves nuevas de insignia, «Mes récord» con LA medición
  *     (por_deporte), grupo_metas_hitos, avisos de meta sin repetir e historial;
- *   · 20261109120000: zonas PREPARADAS y APAGADAS (no cambian nada).
+ *   · 20261109120000: zonas PREPARADAS y APAGADAS (no cambian nada);
+ *   · 20261109130000: avisos de empujón y cierre (parámetros, motivos nuevos,
+ *     grupo_metas_avisos_estado y grupo_metas_avisos_parametros).
  */
 import { readFileSync } from "node:fs";
 import path from "node:path";
@@ -13,6 +15,7 @@ import path from "node:path";
 import { PGlite } from "@electric-sql/pglite";
 import { beforeAll, describe, expect, it } from "vitest";
 
+import { filasDeEstado, parametrosAvisosParaLaBase, parametrosDesdeFilas, PARAMETROS_AVISOS_METAS } from "@/lib/grupo-social/avisos-metas";
 import { entradaDesdeEstadisticas } from "@/lib/grupo-social/cron-insignias";
 import { CLAVES_INSIGNIA } from "@/lib/grupo-social/insignias";
 import { hoyEnMadrid } from "@/lib/grupo-social/semana";
@@ -28,6 +31,7 @@ const CADENA = [
 ];
 const FASE2 = leer("20261109110000_metas_insignias_avisos_historial.sql");
 const ZONAS = leer("20261109120000_metas_zonas_preparada_apagada.sql");
+const AVISOS = leer("20261109130000_metas_avisos_empujon_cierre.sql");
 const SECRETO = "s3creto-del-grupo";
 
 const u = (n: number) => `00000000-0000-0000-0000-${String(n).padStart(12, "0")}`;
@@ -75,8 +79,16 @@ create table public.athlete_group_members (
   added_at timestamptz not null default now()
 );
 create table public.periodizations (id uuid primary key default gen_random_uuid(), athlete_id uuid references public.athletes(id));
-create table public.mesocycles (id uuid primary key default gen_random_uuid(), periodization_id uuid not null references public.periodizations(id));
-create table public.microcycles (id uuid primary key default gen_random_uuid(), mesocycle_id uuid not null references public.mesocycles(id));
+create table public.training_phases (id smallint primary key, code text not null unique);
+insert into public.training_phases values (1, 'base'), (4, 'descarga');
+create table public.mesocycles (
+  id uuid primary key default gen_random_uuid(), periodization_id uuid not null references public.periodizations(id),
+  phase_id smallint references public.training_phases(id), start_date date, end_date date
+);
+create table public.microcycles (
+  id uuid primary key default gen_random_uuid(), mesocycle_id uuid not null references public.mesocycles(id),
+  week_start date, microcycle_type text
+);
 create table public.disciplines (id integer primary key, code text not null);
 create table public.workout_blocks (id integer primary key, discipline_id integer, target_duration_seconds integer);
 create table public.workouts (id integer primary key, block_id integer);
@@ -179,6 +191,7 @@ beforeAll(async () => {
   for (const f of CADENA) await db.exec(leer(f));
   await db.exec(FASE2);
   await db.exec(ZONAS);
+  await db.exec(AVISOS);
 
   // Tres meses anteriores: A1..A4 pedalean 10 h al mes; A2 además nada 3 km; A6 (no comparte) 40 h.
   for (const n of [3, 2, 1]) {
@@ -381,5 +394,95 @@ describe("fase 2 · zonas preparadas y apagadas", () => {
   it("no nace ninguna meta de zonas al abrir un mes", async () => {
     const r = await q(`select 1 from public.grupo_metas_del_mes where clave in ('fondo', 'calidad')`);
     expect(r).toEqual([]);
+  });
+});
+
+describe("20261109130000 · avisos de empujón y cierre", () => {
+  type FilaE = Record<string, unknown> & { athlete_id: string; clave: string };
+  const estado = async (m: string | null = null) =>
+    // Como lo da PostgREST: la fecha y los numeric como texto.
+    q<FilaE>(
+      `select group_id::text, mes::text, clave, modo, hecho::text, objetivo::text, alcanzada, record_batido, participantes,
+              athlete_id::text, participa, de_descarga
+         from public.grupo_metas_avisos_estado($1, $2::date) where group_id = $3`,
+      [SECRETO, m, G],
+    );
+
+  it("siembra los parámetros de avisos-metas.ts y el cron los lee (con el mínimo de participantes)", async () => {
+    const bloque = /insert into private\.grupo_social_parametros[\s\S]*?on conflict/i.exec(AVISOS)?.[0] ?? "";
+    const sembrados = Object.fromEntries([...bloque.matchAll(/\('([a-z_]+)',\s*([0-9.]+)/g)].map((m) => [m[1], Number(m[2])]));
+    expect(sembrados).toEqual(parametrosAvisosParaLaBase());
+    const filas = await q(`select * from public.grupo_metas_avisos_parametros($1)`, [SECRETO]);
+    expect(parametrosDesdeFilas(filas)).toEqual({ ...PARAMETROS_AVISOS_METAS, minimoParticipantes: 3 });
+  });
+
+  it("apagar un interruptor es cambiar un número en la base", async () => {
+    await q(`update private.grupo_social_parametros set valor = 0 where clave = 'metas_aviso_empujon'`);
+    expect(parametrosDesdeFilas(await q(`select * from public.grupo_metas_avisos_parametros($1)`, [SECRETO])).empujon).toBe(0);
+    await q(`update private.grupo_social_parametros set valor = 1 where clave = 'metas_aviso_empujon'`);
+  });
+
+  it("empujón y cierre: se apuntan una sola vez por atleta y mes; la segunda pasada no devuelve nada", async () => {
+    const avisos = JSON.stringify([
+      { athlete_id: A1.aid, motivo: "empujon_mes", item_id: `${G}:${mes(0).slice(0, 7)}:empujon` },
+      { athlete_id: A1.aid, motivo: "cierre_mes", item_id: `${G}:${mes(1).slice(0, 7)}:cierre` },
+      { athlete_id: A2.aid, motivo: "empujon_mes", item_id: `${G}:${mes(0).slice(0, 7)}:empujon` },
+    ]);
+    expect(await q(`select * from public.grupo_metas_avisos_marcar($1, $2::jsonb)`, [SECRETO, avisos])).toHaveLength(3);
+    expect(await q(`select * from public.grupo_metas_avisos_marcar($1, $2::jsonb)`, [SECRETO, avisos])).toEqual([]);
+    // Los de la fase 2 siguen sin repetirse.
+    const meta = JSON.stringify([{ athlete_id: A3.aid, motivo: "meta_mes", item_id: `${G}:${mes(0).slice(0, 7)}:total` }]);
+    expect(await q(`select * from public.grupo_metas_avisos_marcar($1, $2::jsonb)`, [SECRETO, meta])).toHaveLength(1);
+    expect(await q(`select * from public.grupo_metas_avisos_marcar($1, $2::jsonb)`, [SECRETO, meta])).toEqual([]);
+  });
+
+  it("estado del mes en curso: solo quien comparte; participa = con referencia y sin excluir", async () => {
+    const r = filasDeEstado(await estado());
+    const ids = new Set(r.map((x) => x.athlete_id));
+    expect(ids.has(A6.aid)).toBe(false); // no comparte
+    expect(ids.has(A1.aid)).toBe(true);
+    const bici = (a: string) => r.find((x) => x.athlete_id === a && x.clave === "ciclismo")!;
+    expect(bici(A1.aid).participa).toBe(true);
+    expect(bici(A5.aid).participa).toBe(false); // sin referencia
+    expect(r.find((x) => x.athlete_id === A1.aid && x.clave === "natacion")?.participa ?? false).toBe(false);
+    expect(bici(A1.aid).objetivo).toBe(20);
+    expect(bici(A1.aid).hecho).not.toBeNull();
+
+    await como(COACH);
+    await q(`select public.grupo_metas_excluir($1, $2::date, $3, true)`, [G, mes(0), A3.aid]);
+    await como(null);
+    expect(filasDeEstado(await estado()).find((x) => x.athlete_id === A3.aid && x.clave === "ciclismo")!.participa).toBe(false);
+    await como(COACH);
+    await q(`select public.grupo_metas_excluir($1, $2::date, $3, false)`, [G, mes(0), A3.aid]);
+    await como(null);
+  });
+
+  it("de descarga: microciclo REC esta semana o mesociclo de fase «descarga» que cubre hoy (sin mirar lesiones)", async () => {
+    const id = async (sql: string, params: unknown[]) => (await q<{ id: string }>(sql, params))[0]!.id;
+    const per4 = await id(`insert into public.periodizations (athlete_id) values ($1) returning id`, [A4.aid]);
+    const me4 = await id(
+      `insert into public.mesocycles (periodization_id, phase_id, start_date, end_date) values ($1, 1, current_date - 30, current_date + 30) returning id`,
+      [per4],
+    );
+    await q(`insert into public.microcycles (mesocycle_id, week_start, microcycle_type) values ($1, private.grupo_lunes(), 'REC')`, [me4]);
+    const per1 = await id(`insert into public.periodizations (athlete_id) values ($1) returning id`, [A1.aid]);
+    await q(`insert into public.mesocycles (periodization_id, phase_id, start_date, end_date) values ($1, 4, current_date - 3, current_date + 3)`, [per1]);
+    // Una lesión activa NO cuenta como descarga.
+    await q(`insert into public.athlete_injuries (athlete_id, status) values ($1, 'activa')`, [A2.aid]);
+    const r = filasDeEstado(await estado());
+    const de = (a: string) => r.filter((x) => x.athlete_id === a);
+    expect(de(A4.aid).length).toBeGreaterThan(0);
+    expect(de(A4.aid).every((x) => x.de_descarga)).toBe(true);
+    expect(de(A1.aid).every((x) => x.de_descarga)).toBe(true);
+    expect(de(A2.aid).some((x) => x.de_descarga)).toBe(false);
+    expect(de(A3.aid).some((x) => x.de_descarga)).toBe(false);
+  });
+
+  it("un mes pasado sin abrir no devuelve nada; un mes futuro, error; sin secreto, nada", async () => {
+    expect(await estado(mes(2))).toEqual([]);
+    const futuro = new Date(Date.UTC(Number(mes(0).slice(0, 4)), Number(mes(0).slice(5, 7)), 1)).toISOString().slice(0, 10);
+    expect(await falla(`select * from public.grupo_metas_avisos_estado($1, $2::date)`, [SECRETO, futuro])).toMatch(/mes_no_permitido/);
+    expect(await falla(`select * from public.grupo_metas_avisos_estado('x', null)`)).toMatch(/unauthorized/);
+    expect(await falla(`select * from public.grupo_metas_avisos_parametros('x')`)).toMatch(/unauthorized/);
   });
 });

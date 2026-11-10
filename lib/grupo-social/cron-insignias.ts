@@ -23,6 +23,13 @@
  *     «Tu grupo» de la meta alcanzada / récord batido, UNO por atleta, meta y
  *     mes (`grupo_metas_avisos_marcar` devuelve solo los nuevos) y como mucho
  *     uno al día. Sin claves VAPID no se apunta nada (se avisará cuando las haya).
+ *   · `grupo_metas_avisos_estado` (20261109130000) → el CIERRE del mes pasado
+ *     (los primeros días, aparte del aviso de insignias) y el EMPUJÓN de los
+ *     últimos días del mes en curso; a quién, en `avisos-metas.ts` (puro).
+ *     Como mucho UN aviso de metas por atleta y día, por este orden: cierre,
+ *     meta/récord, empujón (lo que no cabe hoy no se apunta y sale otro día).
+ *     Cada uno se apunta en `grupo_metas_avisos_marcar` (uno por atleta y mes)
+ *     y se avisa solo de lo nuevo. Interruptores en la base (`metas_aviso_*`).
  *   Si la base aún no tiene las funciones de metas, se sigue sin ellas.
  *
  * SIN sesión y SIN clave de servicio: cliente anon (`clienteSinSesion`) y las
@@ -51,9 +58,22 @@ import {
   type EntradaInsignias,
   type InsigniaNueva,
 } from "@/lib/grupo-social/insignias";
+import {
+  filasDeEstado,
+  nuevosDe,
+  parametrosDesdeFilas,
+  seleccionarCierre,
+  seleccionarEmpujon,
+  enVentanaDeCierre,
+  enVentanaDeEmpujon,
+  type AvisoDeMeta,
+  type AvisoDelDia,
+  type AvisoMarcable,
+  type FilaEstadoMeta,
+  type ParametrosAvisosMetas,
+} from "@/lib/grupo-social/avisos-metas";
 import { esClaveMeta } from "@/lib/grupo-social/metas-mes";
 import { claveMes, hoyEnMadrid, mesAnterior } from "@/lib/grupo-social/semana";
-import type { AvisoDeMeta } from "@/lib/push/metas-push";
 import type { SendSummary } from "@/lib/push/send-core";
 
 /** Solo `rpc` (sintaxis de método: el cliente tipado de `clienteSinSesion` encaja). */
@@ -161,8 +181,8 @@ export interface DependenciasDeLaPasada {
   hoy?: string;
   /** El aviso (`avisarDeInsignias` con las claves VAPID); sin él, no se avisa. */
   avisar?: (titulos: ReadonlyMap<string, readonly string[]>) => Promise<SendSummary | null>;
-  /** El aviso de metas del mes (`avisarDeMetas` con las claves VAPID); sin él, ni se avisa ni se apunta. */
-  avisarMetas?: (avisos: ReadonlyMap<string, readonly AvisoDeMeta[]>, mes: string) => Promise<SendSummary | null>;
+  /** Los avisos de metas del día, uno por atleta (`avisarDeMetas` con las claves VAPID); sin él, ni se avisa ni se apunta. */
+  avisarMetas?: (avisos: ReadonlyMap<string, AvisoDelDia>) => Promise<SendSummary | null>;
 }
 
 /** Una fila de `grupo_metas_hitos` ya validada. */
@@ -239,19 +259,74 @@ async function leerHitos(deps: DependenciasDeLaPasada, mes: string): Promise<Fil
   return filasDeHitos(data);
 }
 
-/** Los avisos de metas del mes en curso: apunta (solo los nuevos vuelven) y avisa. Nunca lanza. */
-async function avisarMetasDelMes(deps: DependenciasDeLaPasada, mes: string): Promise<SendSummary | null> {
+/** Apunta en `grupo_metas_avisos_marcar` y devuelve lo que la base dio por NUEVO (`null` si falló). */
+async function marcar(deps: DependenciasDeLaPasada, avisos: readonly unknown[]): Promise<unknown[] | null> {
+  if (avisos.length === 0) return [];
+  const r = await deps.supabase.rpc(RPC_GRUPO.metasAvisosMarcar, { p_secreto: deps.secreto, p_avisos: avisos });
+  if (r.error) {
+    console.error("[cron.grupo] metas: marcar avisos", r.error.message);
+    return null;
+  }
+  return Array.isArray(r.data) ? r.data : [];
+}
+
+/** Los parámetros de empujón y cierre; `null` sin la migración 20261109130000 (y entonces no hay ni uno ni otro). */
+async function leerParametrosAvisos(deps: DependenciasDeLaPasada): Promise<ParametrosAvisosMetas | null> {
+  const { data, error } = await deps.supabase.rpc(RPC_GRUPO.metasAvisosParametros, { p_secreto: deps.secreto });
+  if (error) {
+    console.error("[cron.grupo] metas: parámetros de avisos", error.message);
+    return null;
+  }
+  return parametrosDesdeFilas(data);
+}
+
+async function leerEstado(deps: DependenciasDeLaPasada, mes: string): Promise<FilaEstadoMeta[]> {
+  const { data, error } = await deps.supabase.rpc(RPC_GRUPO.metasAvisosEstado, { p_secreto: deps.secreto, p_mes: `${mes}-01` });
+  if (error) {
+    console.error("[cron.grupo] metas: estado", error.message);
+    return [];
+  }
+  return filasDeEstado(data);
+}
+
+/**
+ * Los avisos de metas del día: cierre del mes pasado, meta/récord del mes en
+ * curso y empujón, en ese orden y como mucho UNO por atleta (a quien ya tiene
+ * uno hoy no se le apunta el siguiente: saldrá otro día). Apunta (solo lo nuevo
+ * vuelve) y avisa. Nunca lanza.
+ */
+async function avisarMetasDelDia(deps: DependenciasDeLaPasada, hoy: string): Promise<SendSummary | null> {
   if (!deps.avisarMetas) return null;
   try {
-    const candidatos = avisosCandidatos(await leerHitos(deps, mes));
-    if (candidatos.length === 0) return null;
-    const r = await deps.supabase.rpc(RPC_GRUPO.metasAvisosMarcar, { p_secreto: deps.secreto, p_avisos: candidatos });
-    if (r.error) {
-      console.error("[cron.grupo] metas: marcar avisos", r.error.message);
-      return null;
+    const mes = claveMes(hoy);
+    const hoyPorAtleta = new Map<string, AvisoDelDia>();
+    const libres = <T extends { athlete_id: string }>(xs: readonly T[]) => xs.filter((x) => !hoyPorAtleta.has(x.athlete_id));
+    const apuntar = async (candidatos: readonly AvisoMarcable[]) => {
+      const marcados = await marcar(deps, candidatos.map(({ athlete_id, motivo, item_id }) => ({ athlete_id, motivo, item_id })));
+      for (const n of nuevosDe(candidatos, marcados)) if (!hoyPorAtleta.has(n.athlete_id)) hoyPorAtleta.set(n.athlete_id, n.aviso);
+    };
+
+    const p = await leerParametrosAvisos(deps);
+
+    // 1) El cierre del mes pasado (los primeros días).
+    if (p && p.cierre >= 1 && enVentanaDeCierre(hoy)) {
+      await apuntar(seleccionarCierre(await leerEstado(deps, mesAnterior(mes)), hoy, p));
     }
-    const porAtleta = avisosPorAtleta(r.data);
-    return porAtleta.size > 0 ? await deps.avisarMetas(porAtleta, mes) : null;
+
+    // 2) Meta alcanzada / récord batido del mes en curso.
+    const candidatos = libres(avisosCandidatos(await leerHitos(deps, mes)));
+    if (candidatos.length > 0) {
+      for (const [athleteId, avisos] of avisosPorAtleta(await marcar(deps, candidatos))) {
+        if (!hoyPorAtleta.has(athleteId)) hoyPorAtleta.set(athleteId, { tipo: "hitos", mes, avisos });
+      }
+    }
+
+    // 3) El empujón de los últimos días.
+    if (p && p.empujon >= 1 && enVentanaDeEmpujon(hoy, p)) {
+      await apuntar(libres(seleccionarEmpujon(await leerEstado(deps, mes), hoy, p)));
+    }
+
+    return hoyPorAtleta.size > 0 ? await deps.avisarMetas(hoyPorAtleta) : null;
   } catch (e) {
     console.error("[cron.grupo] metas: avisos", e);
     return null;
@@ -339,6 +414,6 @@ export async function pasadaDeInsignias(deps: DependenciasDeLaPasada): Promise<R
   }
 
   const avisos = otorgadas.length > 0 && deps.avisar ? await deps.avisar(titulosPorAtleta(otorgadas)) : null;
-  const avisosDeMetas = await avisarMetasDelMes(deps, mesActual);
+  const avisosDeMetas = await avisarMetasDelDia(deps, hoy);
   return { ok: true, atletas: filas.length, propuestas: propuestas.length, otorgadas: otorgadas.length, avisos, avisosDeMetas };
 }
