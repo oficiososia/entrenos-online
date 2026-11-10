@@ -288,17 +288,24 @@ function ContenidoDelHueco({
 
         <section aria-label="Tu biblioteca" className="flex flex-col gap-2">
           {deporteConCatalogo(seleccion.deporte) ? (
-            <>
-              <h3 className="text-sm font-semibold text-foreground">Buscar en tu biblioteca</h3>
-              <BuscadorDeBiblioteca
-                microcycleId={hueco.microcycleId}
-                date={hueco.date}
-                periodizationId={periodizationId}
-                athleteLevels={athleteLevels}
-                filtro={{ disciplina: seleccion.deporte, zona: seleccion.zona, objetivo: seleccion.objetivo }}
-                onPuesto={onClose}
-              />
-            </>
+            // Plegado: con «Pide un entreno» arriba, dos buscadores abiertos
+            // competían (QA 9-nov, flujo 3). Este busca por NOMBRE.
+            <details className="group/buscar">
+              <summary className="foco touch-target flex min-h-11 cursor-pointer list-none items-center gap-1.5 rounded-lg text-sm font-semibold text-foreground [&::-webkit-details-marker]:hidden">
+                <ChevronRight className="size-4 transition-transform group-open/buscar:rotate-90" aria-hidden />
+                Buscar por nombre en tu biblioteca
+              </summary>
+              <div className="pt-2">
+                <BuscadorDeBiblioteca
+                  microcycleId={hueco.microcycleId}
+                  date={hueco.date}
+                  periodizationId={periodizationId}
+                  athleteLevels={athleteLevels}
+                  filtro={{ disciplina: seleccion.deporte, zona: seleccion.zona, objetivo: seleccion.objetivo }}
+                  onPuesto={onClose}
+                />
+              </div>
+            </details>
           ) : null}
           <Button variant="outline" size="sm" className="min-h-11 self-start" onClick={onMasOpciones}>
             <Plus aria-hidden />
@@ -409,7 +416,7 @@ export function TarjetaDeSugerencia({
         onClick={() => setAbierta((v) => !v)}
         aria-expanded={abierta}
         aria-controls={idDetalle}
-        className="flex items-start gap-1.5 text-left pointer-coarse:min-h-11 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="flex items-start gap-1.5 text-left pointer-coarse:min-h-11 foco"
       >
         {abierta ? (
           <ChevronDown className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" aria-hidden />

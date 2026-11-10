@@ -30,7 +30,7 @@ import {
  */
 
 const SEGMENTO =
-  "touch-target inline-flex h-8 items-center px-2.5 text-xs font-medium whitespace-nowrap outline-none transition-colors focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/50";
+  "touch-target inline-flex h-8 items-center px-2.5 text-xs font-medium whitespace-nowrap outline-none transition-colors foco focus-visible:ring-inset ";
 
 export function SelectorPeriodoCurva({
   base,

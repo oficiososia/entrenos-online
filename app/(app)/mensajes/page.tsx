@@ -1,6 +1,7 @@
 import { requireCoachPage } from "@/lib/auth";
 import { MessagesInbox } from "@/components/messages/messages-inbox";
 import { InboxSummaryErrorBanner } from "@/components/messages/inbox-summary-error-banner";
+import { TestAthletesToggle } from "@/components/athletes/test-athletes-toggle";
 import { totalInboxUnread } from "@/lib/messages/types";
 
 import { fetchInbox } from "./fetch-inbox";
@@ -17,9 +18,14 @@ import { fetchInbox } from "./fetch-inbox";
  * Server component fino: compone la bandeja y delega el resto en el cliente,
  * que es donde vive el tiempo real.
  */
-export default async function MensajesPage() {
+export default async function MensajesPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   await requireCoachPage();
-  const { entries, summaryReadError } = await fetchInbox();
+  const { entries, summaryReadError, includeTest, testAthleteCount } =
+    await fetchInbox(await searchParams);
   const unread = totalInboxUnread(entries);
 
   return (
@@ -34,6 +40,11 @@ export default async function MensajesPage() {
             {unread} sin leer
           </span>
         ) : null}
+        <TestAthletesToggle
+          includeTest={includeTest}
+          testAthleteCount={testAthleteCount}
+          className="ml-auto flex items-center gap-2"
+        />
       </div>
       {summaryReadError ? <InboxSummaryErrorBanner /> : null}
       <MessagesInbox initialEntries={entries} />

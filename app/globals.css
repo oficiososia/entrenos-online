@@ -151,6 +151,74 @@
 }
 
 /*
+ * FOCO — UN solo indicador de teclado en toda la app: 2 px de latón (`--ring`)
+ * a opacidad plena, el mismo que pinta `*:focus-visible` en la capa base (ver
+ * allí el porqué del contraste). Los primitivos de `components/ui` llevaban
+ * además su propio aro de 3 px al 50 % (2,3:1, por debajo de WCAG 1.4.11) y
+ * cada control se enfocaba distinto. Ahora:
+ *   - `foco`        botones, pestañas, insignias, interruptores: separado 2 px.
+ *   - `foco-campo`  campos (input, textarea, select): pegado al borde, que ya
+ *                   cambia a `--ring`. Dentro de un `input-group` lo pinta el
+ *                   grupo, no el campo.
+ * Longhands a propósito (la abreviatura `outline:` la tira Lightning CSS).
+ */
+@utility foco {
+  &:focus-visible {
+    outline-width: 2px;
+    outline-style: solid;
+    outline-color: var(--ring);
+    outline-offset: 2px;
+  }
+}
+
+@utility foco-campo {
+  &:focus-visible:not([data-slot="input-group-control"]) {
+    outline-width: 2px;
+    outline-style: solid;
+    outline-color: var(--ring);
+    outline-offset: 0;
+  }
+}
+
+/*
+ * RADIOS — escala corta y REGLA CONCÉNTRICA (la misma que Nexo,
+ * `entrenos-atleta/app/globals.css`, «ESCALA DE RADIOS»).
+ *
+ *   rounded-sm    6 px  insignia, casilla de dato, miniatura
+ *   rounded-lg   10 px  control suelto: botón, campo, select, caja de pestañas
+ *   rounded-xl   14 px  tarjeta, panel, diálogo
+ *   rounded-full        píldora, avatar
+ *   (rounded-md 8 px queda para lo que ya lo usa; lo nuevo no lo estrena.)
+ *
+ * Lo que va DENTRO de una caja redondeada y toca su esquina lleva
+ *   radio interior = radio exterior − separación (relleno + borde)
+ * nunca menos de 4 px. No se calcula a mano: la caja lleva `concentrica` (o
+ * `concentrica-tarjeta`) con su `--relleno`, y cada hijo `rounded-interior`.
+ * Ej.: caja de pestañas de 10 px con 3 px de relleno → pestaña de 7 px.
+ */
+@utility concentrica {
+  --radio-exterior: var(--radius-lg);
+  --radio-interior: max(
+    calc(var(--radio-exterior) - var(--relleno, 3px) - var(--borde, 0px)),
+    4px
+  );
+  border-radius: var(--radio-exterior);
+}
+
+@utility concentrica-tarjeta {
+  --radio-exterior: var(--radius-xl);
+  --radio-interior: max(
+    calc(var(--radio-exterior) - var(--relleno, 3px) - var(--borde, 0px)),
+    4px
+  );
+  border-radius: var(--radio-exterior);
+}
+
+@utility rounded-interior {
+  border-radius: var(--radio-interior, var(--radius-sm));
+}
+
+/*
  * `riel:` — el lateral de la app se está viendo como CARRIL DE ICONOS.
  * Cuelga del `data-lateral` que pinta `components/layout/app-shell.tsx`:
  * `plegado` lo pliega siempre; `auto` (sin preferencia guardada) lo pliega solo

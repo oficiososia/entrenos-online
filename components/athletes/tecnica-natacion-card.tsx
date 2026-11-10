@@ -48,7 +48,7 @@ export interface TecnicaNatacionCardProps {
 }
 
 const CHIP =
-  "inline-flex min-h-11 items-center rounded-full border px-3.5 text-sm font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring";
+  "inline-flex min-h-11 items-center rounded-full border px-3.5 text-sm font-medium transition-colors outline-none foco";
 const CHIP_ACTIVO = "border-foreground/30 bg-foreground text-background";
 const CHIP_INACTIVO = "border-border bg-background text-muted-foreground hover:text-foreground";
 

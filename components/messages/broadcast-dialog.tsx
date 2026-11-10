@@ -155,7 +155,7 @@ function BroadcastForm({
                     disabled={pending}
                     className={cn(
                       "flex items-center gap-1 rounded-full border px-2.5 py-1 pointer-coarse:min-h-11 pointer-coarse:px-3.5 text-[11px] transition-colors",
-                      "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50",
+                      "foco disabled:opacity-50",
                       on
                         ? "border-primary bg-primary/10 text-foreground"
                         : "border-border bg-muted/30 text-muted-foreground hover:bg-muted",

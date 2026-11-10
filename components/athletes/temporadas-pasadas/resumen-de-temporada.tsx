@@ -47,7 +47,7 @@ function BotonEvidencias({
       onClick={onToggle}
       aria-expanded={abierto}
       aria-label={`${n} evidencias`}
-      className="inline-flex h-7 min-w-10 items-center justify-end gap-0.5 rounded-md px-1.5 font-mono text-xs tabular-nums outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:h-11 pointer-coarse:min-w-11"
+      className="inline-flex h-7 min-w-10 items-center justify-end gap-0.5 rounded-md px-1.5 font-mono text-xs tabular-nums outline-none foco pointer-coarse:h-11 pointer-coarse:min-w-11"
     >
       {n}
       <Icono className="size-3.5 text-muted-foreground" aria-hidden="true" />

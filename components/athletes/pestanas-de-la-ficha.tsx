@@ -14,6 +14,7 @@ import * as React from "react";
 import { useSearchParams, useSelectedLayoutSegment } from "next/navigation";
 
 import { ConmutadorDeEnlaces } from "@/components/ui/conmutador-de-enlaces";
+import { DesplazamientoHorizontal } from "@/components/ui/desplazamiento-horizontal";
 import { PESTANAS_DE_LA_FICHA, hrefDePestana, pestanaActiva } from "@/lib/athletes/pestanas-de-la-ficha";
 
 /** Las pestañas que señala algún paso a paso de ayuda (`lib/ayuda/`). */
@@ -27,17 +28,20 @@ export function PestanasDeLaFicha({ athleteId }: { athleteId: string }) {
   const segmento = useSelectedLayoutSegment();
   const tab = useSearchParams().get("tab");
   const activa = pestanaActiva(segmento, tab);
+  // En el móvil no caben las siete: el carril desvanece el borde y pone
+  // flechas (QA ENT-20: «PMC · Carga · Actividades» quedaban fuera sin pista).
   return (
-    <ConmutadorDeEnlaces
-      etiqueta="Pestañas de la ficha"
-      className="max-w-full overflow-x-auto"
-      opciones={PESTANAS_DE_LA_FICHA.map((p) => ({
-        clave: p.clave,
-        etiqueta: p.etiqueta,
-        href: hrefDePestana(athleteId, p.clave),
-        actual: activa === p.clave,
-        ayuda: AYUDA[p.clave],
-      }))}
-    />
+    <DesplazamientoHorizontal className="max-w-full self-start" flechas etiquetaFlechas="pestañas">
+      <ConmutadorDeEnlaces
+        etiqueta="Pestañas de la ficha"
+        opciones={PESTANAS_DE_LA_FICHA.map((p) => ({
+          clave: p.clave,
+          etiqueta: p.etiqueta,
+          href: hrefDePestana(athleteId, p.clave),
+          actual: activa === p.clave,
+          ayuda: AYUDA[p.clave],
+        }))}
+      />
+    </DesplazamientoHorizontal>
   );
 }

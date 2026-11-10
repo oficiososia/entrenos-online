@@ -27,6 +27,13 @@ export type TestVisibilitySearchParams = Record<
 >;
 
 /**
+ * Cookie que RECUERDA el interruptor entre pantallas (QA ENT-19: el parámetro
+ * solo vivía en la URL y se perdía al navegar por el menú). La escribe
+ * `TestAthletesToggle`; la lee `leerIncluirAtletasDePrueba` (servidor).
+ */
+export const TEST_ATHLETES_COOKIE = "testAthletes";
+
+/**
  * `true` sólo cuando `?testAthletes=1`. Cualquier otro valor (o la ausencia del
  * parámetro) significa "ocultos", que es el estado por defecto de la app.
  */
@@ -36,6 +43,20 @@ export function parseIncludeTestAthletes(
   const value = raw[TEST_ATHLETES_PARAM];
   const first = Array.isArray(value) ? value[0] : value;
   return first === "1";
+}
+
+/**
+ * La URL manda si trae el parámetro (`1` muestra, cualquier otro valor oculta);
+ * sin parámetro, decide la cookie recordada. Puro, para testearlo sin Next.
+ */
+export function resolveIncludeTestAthletes(
+  raw: TestVisibilitySearchParams,
+  cookieValue: string | undefined,
+): boolean {
+  const value = raw[TEST_ATHLETES_PARAM];
+  const first = Array.isArray(value) ? value[0] : value;
+  if (first !== undefined) return first === "1";
+  return cookieValue === "1";
 }
 
 /**

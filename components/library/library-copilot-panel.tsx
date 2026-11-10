@@ -659,7 +659,7 @@ export function LibraryCopilotPanel({
             data-testid="suggestions-toggle"
             onClick={() => setShowSuggestions((v) => !v)}
             aria-expanded={suggestionsExpanded}
-            className="flex h-8 shrink-0 items-center gap-1 px-3 text-xs font-semibold text-muted-foreground transition-colors pointer-coarse:h-11 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="flex h-8 shrink-0 items-center gap-1 px-3 text-xs font-semibold text-muted-foreground transition-colors pointer-coarse:h-11 hover:text-foreground foco"
           >
             <ChevronRight
               className={cn(

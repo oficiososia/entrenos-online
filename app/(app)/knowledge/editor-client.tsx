@@ -185,7 +185,7 @@ export function KnowledgeEditorClient({ methodologies = [], initialData }: Edito
                 </Label>
                 <select
                   id="doc-category"
-                  className="flex h-9 w-full rounded-lg border border-input bg-background px-3 py-1 text-sm pointer-coarse:h-11 pointer-coarse:text-base shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
+                  className="flex h-9 w-full rounded-lg border border-input bg-background px-3 py-1 text-sm pointer-coarse:h-11 pointer-coarse:text-base shadow-sm transition-colors foco disabled:cursor-not-allowed disabled:opacity-50"
                   value={category}
                   onChange={(e) => setCategory(e.target.value)}
                   disabled={isPending}
@@ -207,7 +207,7 @@ export function KnowledgeEditorClient({ methodologies = [], initialData }: Edito
                 </Label>
                 <select
                   id="doc-methodology"
-                  className="flex h-9 w-full rounded-lg border border-input bg-background px-3 py-1 text-sm pointer-coarse:h-11 pointer-coarse:text-base shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
+                  className="flex h-9 w-full rounded-lg border border-input bg-background px-3 py-1 text-sm pointer-coarse:h-11 pointer-coarse:text-base shadow-sm transition-colors foco disabled:cursor-not-allowed disabled:opacity-50"
                   value={methodologyCode}
                   onChange={(e) => setMethodologyCode(e.target.value)}
                   disabled={isPending}
@@ -230,7 +230,7 @@ export function KnowledgeEditorClient({ methodologies = [], initialData }: Edito
                 </Label>
                 <select
                   id="doc-sport"
-                  className="flex h-9 w-full rounded-lg border border-input bg-background px-3 py-1 text-sm pointer-coarse:h-11 pointer-coarse:text-base shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
+                  className="flex h-9 w-full rounded-lg border border-input bg-background px-3 py-1 text-sm pointer-coarse:h-11 pointer-coarse:text-base shadow-sm transition-colors foco disabled:cursor-not-allowed disabled:opacity-50"
                   value={sportCode}
                   onChange={(e) => setSportCode(e.target.value)}
                   disabled={isPending}

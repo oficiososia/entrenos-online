@@ -106,7 +106,7 @@ export function TablaTemporadasPasadas({
                       disabled={!conResumen}
                       aria-expanded={conResumen ? estaAbierta : undefined}
                       onClick={() => setAbierta((a) => (a === f.id ? null : f.id))}
-                      className="inline-flex h-8 items-center gap-1 rounded-md pr-2 font-mono text-sm tabular-nums outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default pointer-coarse:h-11"
+                      className="inline-flex h-8 items-center gap-1 rounded-md pr-2 font-mono text-sm tabular-nums outline-none foco disabled:cursor-default pointer-coarse:h-11"
                     >
                       <Chevron
                         className={cn("size-4", conResumen ? "text-muted-foreground" : "text-transparent")}

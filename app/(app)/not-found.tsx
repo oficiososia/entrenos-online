@@ -14,6 +14,7 @@ export default function NotFoundInApp() {
       <EmptyState
         icon={<MapPin className="size-8 text-muted-foreground" aria-hidden="true" />}
         title="Página no encontrada"
+        titleAs="h1"
         description="El recurso que buscas no existe o fue movido."
         action={{ label: "Volver al inicio", href: "/dashboard" }}
       />

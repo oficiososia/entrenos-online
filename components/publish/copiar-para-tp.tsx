@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * «Copiar» · «Copiar día» · «Copiar semana» — el texto para pegar en
+ * «Copiar» · «Copiar día» · «Copiar texto» (la semana) — el texto para pegar en
  * TrainingPeaks, en SU notación. El texto lo arma `lib/publish/sesion-para-pegar.ts`
  * con las partes del compositor (`componerSesionesParaPegar`), el mismo que
  * usa la publicación en intervals.icu. Confirmación: «Copiado». La bici de los
@@ -126,7 +126,7 @@ async function alPortapapeles(texto: Promise<string>): Promise<void> {
 }
 
 interface BotonCopiarProps {
-  /** «Copiar», «Copiar día», «Copiar semana». */
+  /** «Copiar», «Copiar día», «Copiar texto» (la semana). */
   etiqueta: string;
   /** Lo que se copia: se pide al tocar. */
   texto: () => Promise<string>;

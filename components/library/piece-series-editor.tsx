@@ -458,7 +458,7 @@ export function PieceSeriesEditor({
                         swimRole: (e.target.value || null) as SwimRole | null,
                       })
                     }
-                    className="h-7 rounded-md border border-border bg-background px-2 text-xs text-foreground pointer-coarse:h-11 pointer-coarse:text-base focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    className="h-7 rounded-md border border-border bg-background px-2 text-xs text-foreground pointer-coarse:h-11 pointer-coarse:text-base foco"
                   >
                     <option value="">Sin rol</option>
                     {SWIM_ROLES.map((r) => (

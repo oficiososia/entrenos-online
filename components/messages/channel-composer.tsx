@@ -281,7 +281,7 @@ export function ChannelComposer({
                 disabled={disabled || pending}
                 className={cn(
                   "max-w-full truncate rounded-lg border border-border bg-card px-3 py-1.5 pointer-coarse:min-h-11 text-xs text-foreground",
-                  "transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                  "transition-colors hover:bg-muted foco",
                   "disabled:opacity-50",
                 )}
               >

@@ -11,6 +11,7 @@ import {
   hideTestAthletes,
   isMissingColumnError,
   parseIncludeTestAthletes,
+  resolveIncludeTestAthletes,
 } from "@/lib/athletes/test-visibility";
 
 describe("parseIncludeTestAthletes", () => {
@@ -33,6 +34,19 @@ describe("parseIncludeTestAthletes", () => {
       true,
     );
     expect(parseIncludeTestAthletes({ [TEST_ATHLETES_PARAM]: [] })).toBe(false);
+  });
+});
+
+describe("resolveIncludeTestAthletes", () => {
+  it("sin parámetro, decide la cookie recordada", () => {
+    expect(resolveIncludeTestAthletes({}, undefined)).toBe(false);
+    expect(resolveIncludeTestAthletes({}, "1")).toBe(true);
+    expect(resolveIncludeTestAthletes({}, "0")).toBe(false);
+  });
+
+  it("la URL manda sobre la cookie", () => {
+    expect(resolveIncludeTestAthletes({ [TEST_ATHLETES_PARAM]: "0" }, "1")).toBe(false);
+    expect(resolveIncludeTestAthletes({ [TEST_ATHLETES_PARAM]: "1" }, undefined)).toBe(true);
   });
 });
 

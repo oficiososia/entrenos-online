@@ -154,7 +154,7 @@ export function MarcoDelDia({
           data-ayuda="semana-anadir"
           aria-expanded={abierto}
           className={cn(
-            "mt-auto flex items-center justify-center gap-1 rounded-md border border-transparent py-1 pointer-coarse:min-h-11 text-xs text-muted-foreground transition-colors hover:border-border hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+            "mt-auto flex items-center justify-center gap-1 rounded-md border border-transparent py-1 pointer-coarse:min-h-11 text-xs text-muted-foreground transition-colors hover:border-border hover:bg-muted hover:text-foreground foco",
             abierto && "border-border bg-muted text-foreground",
           )}
         >

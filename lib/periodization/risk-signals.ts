@@ -507,7 +507,9 @@ function noSyncSignal(daysSinceSync: number | null): RiskSignal | null {
   if (daysSinceSync == null || daysSinceSync <= NO_SYNC_DAYS) return null;
   return {
     kind: "no_sync",
-    label: "Sin sync reciente",
+    // Corto para que no parta en dos líneas (QA ENT-05); los días están a la
+    // vista en la columna/celda «Actividad», no solo en el tooltip (ENT-06).
+    label: "Sin actividad",
     detail: `Última actividad recibida hace ${daysSinceSync} días (aviso a partir de ${NO_SYNC_DAYS}).`,
     source: "n/a",
     priority: PRIORITY.no_sync,

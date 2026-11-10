@@ -239,7 +239,7 @@ function DayPicker({
             disabled={disabled}
             aria-pressed={selected}
             className={cn(
-              "inline-flex h-7 w-7 items-center justify-center rounded-md border text-xs font-medium transition-colors outline-none pointer-coarse:size-11 focus-visible:ring-2 focus-visible:ring-ring",
+              "inline-flex h-7 w-7 items-center justify-center rounded-md border text-xs font-medium transition-colors outline-none pointer-coarse:size-11 foco",
               selected
                 ? "border-foreground/30 bg-foreground text-background"
                 : "border-border bg-background text-muted-foreground hover:text-foreground",

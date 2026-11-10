@@ -240,7 +240,7 @@ export function LibraryWorkspace({
             aria-expanded={false}
             aria-controls="library-copilot-aside"
             aria-label="Abrir copiloto de la biblioteca"
-            className="touch-target absolute bottom-6 right-6 z-40 flex items-center gap-2 rounded-full border bg-primary px-4 py-3 text-sm font-semibold text-primary-foreground shadow-lg transition-transform hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+            className="touch-target absolute bottom-6 right-6 z-40 flex items-center gap-2 rounded-full border bg-primary px-4 py-3 text-sm font-semibold text-primary-foreground shadow-lg transition-transform hover:scale-105 foco"
           >
             <Sparkles className="size-4" aria-hidden />
             Copiloto

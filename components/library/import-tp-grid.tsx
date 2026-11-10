@@ -816,7 +816,7 @@ function Cell({
       onClick={onToggle}
       className={cn(
         "flex min-h-16 w-full flex-col gap-1 rounded-md border px-2 py-1.5 text-left transition-all",
-        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background",
+        "foco ",
         s.ring,
         approved ? "ring-2 ring-accent" : "hover:bg-muted/40",
       )}

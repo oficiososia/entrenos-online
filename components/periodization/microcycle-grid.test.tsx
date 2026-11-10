@@ -357,7 +357,7 @@ describe("La cabecera de la semana en el iPad (QA 16-oct)", () => {
 
   it("el objetivo de TSS lleva su etiqueta a la vista, no en un `title`", () => {
     const { container } = render(<MicrocycleGrid {...baseProps} microcycle={microciclo()} />);
-    expect(screen.getByLabelText("TSS obj.")).toBeTruthy();
+    expect(screen.getByLabelText("TSS objetivo")).toBeTruthy();
     expect(container.querySelector('[title="Objetivo de TSS de la semana"]')).toBeNull();
   });
 

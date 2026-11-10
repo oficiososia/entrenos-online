@@ -35,7 +35,7 @@ export function BotonDeAyuda({
       aria-label="Ayuda: ¿qué quieres hacer?"
       className={cn(
         "flex min-h-11 min-w-11 items-center gap-2 rounded-md text-sm text-muted-foreground transition-colors",
-        "hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none active:bg-muted",
+        "hover:bg-muted hover:text-foreground foco active:bg-muted",
         soloIcono ? "justify-center" : "w-full px-3 text-left riel:justify-center riel:px-0",
         className,
       )}

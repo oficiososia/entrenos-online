@@ -1,10 +1,9 @@
-import Link from "next/link";
-
 import { requireCoachPage } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { FILTROS, fechaHora, leerFiltro } from "@/lib/sugerencias/sugerencias";
 import { MAX_FILAS, leerSugerenciasDeMisAtletas } from "@/lib/sugerencias/sugerencias-queries";
 import { cn } from "@/lib/utils";
+import { ConmutadorDeEnlaces } from "@/components/ui/conmutador-de-enlaces";
 
 export const metadata = { title: "Mejoras de los atletas" };
 
@@ -20,23 +19,18 @@ export default async function SugerenciasPage({ searchParams }: { searchParams: 
 
   return (
     <div className="mx-auto flex w-full max-w-screen-xl flex-col gap-4 px-4 py-6 sm:px-6">
-      <div className="flex flex-wrap items-baseline justify-between gap-3 border-b border-border pb-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
         <h1 className="text-[28px] font-bold tracking-[-0.025em] text-foreground">Mejoras de los atletas</h1>
-        <nav aria-label="Tipo" className="flex gap-1">
-          {FILTROS.map((f) => (
-            <Link
-              key={f.id}
-              href={f.id === "todas" ? "/sugerencias" : `/sugerencias?tipo=${f.id}`}
-              aria-current={filtro === f.id ? "page" : undefined}
-              className={cn(
-                "touch-target inline-flex items-center rounded-md px-3 text-sm font-medium transition-colors",
-                filtro === f.id ? "bg-foreground text-background" : "text-muted-foreground hover:bg-muted",
-              )}
-            >
-              {f.etiqueta}
-            </Link>
-          ))}
-        </nav>
+        {/* El mismo conmutador que «Mapa · Foto» o «Lista · Temporada». */}
+        <ConmutadorDeEnlaces
+          etiqueta="Tipo"
+          opciones={FILTROS.map((f) => ({
+            clave: f.id,
+            etiqueta: f.etiqueta,
+            href: f.id === "todas" ? "/sugerencias" : `/sugerencias?tipo=${f.id}`,
+            actual: filtro === f.id,
+          }))}
+        />
       </div>
 
       {!lectura.ok ? (

@@ -132,7 +132,18 @@ export function WorkoutsSidePanel({
 
   // Lo que llega ya viene acotado por la consulta; volver a filtrarlo aquí solo
   // podría quitar filas que el servidor SÍ considera coincidencias.
-  const filtered = workouts;
+  // De la zona más suave a la más dura y, dentro, por nivel: la lista abría
+  // en «Z7 N1» (QA ENT-15).
+  const filtered = React.useMemo(
+    () =>
+      [...workouts].sort(
+        (a, b) =>
+          a.zone_code.localeCompare(b.zone_code, "es", { numeric: true }) ||
+          a.level_n - b.level_n ||
+          a.variation_index - b.variation_index,
+      ),
+    [workouts],
+  );
 
   return (
     <aside className="flex h-full w-full flex-col gap-2 border-l border-border bg-card p-3 lg:max-w-xs">

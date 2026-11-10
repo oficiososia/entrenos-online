@@ -7,6 +7,8 @@ import { RUTA_TEMPORADA_DEL_EQUIPO } from "@/lib/periodization/ruta-del-plan";
 interface OnboardingBannerProps {
   athletesCount: number;
   periodizationsCount: number;
+  /** Atletas de prueba OCULTOS: con ellos, «crea tu primer atleta» mentía (QA ENT-19). */
+  hiddenTestAthletes?: number;
 }
 
 /**
@@ -17,7 +19,12 @@ interface OnboardingBannerProps {
 export function OnboardingBanner({
   athletesCount,
   periodizationsCount,
+  hiddenTestAthletes = 0,
 }: OnboardingBannerProps) {
+  // Con atletas de prueba ocultos no hay que «crear el primero»: el roster de
+  // abajo ya lo dice junto a su interruptor.
+  if (athletesCount === 0 && hiddenTestAthletes > 0) return null;
+
   if (athletesCount === 0) {
     return (
       <div className="flex flex-col gap-3 rounded-[10px] border border-border bg-card p-4 sm:flex-row sm:items-center sm:justify-between">

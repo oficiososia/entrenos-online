@@ -879,7 +879,7 @@ function ThresholdCell({
     <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
       <Link
         href={zonesHref}
-        className="inline-flex items-center gap-1 rounded-sm text-sm text-foreground underline-offset-4 outline-none pointer-coarse:min-h-11 hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+        className="inline-flex items-center gap-1 rounded-sm text-sm text-foreground underline-offset-4 outline-none pointer-coarse:min-h-11 hover:underline foco"
         aria-label={
           label
             ? `${kind} de ${row.name}: ${label}. Editar en Zonas`
@@ -898,7 +898,7 @@ function ThresholdCell({
         <Link
           href={zonesHref}
           data-testid="ficha-threshold-proposal"
-          className="inline-flex items-center gap-1 rounded-sm bg-amber-500/10 px-1.5 py-0.5 text-[11px] whitespace-nowrap text-amber-700 outline-none pointer-coarse:min-h-11 hover:bg-amber-500/20 focus-visible:ring-2 focus-visible:ring-ring dark:text-amber-300"
+          className="inline-flex items-center gap-1 rounded-sm bg-amber-500/10 px-1.5 py-0.5 text-[11px] whitespace-nowrap text-amber-700 outline-none pointer-coarse:min-h-11 hover:bg-amber-500/20 foco dark:text-amber-300"
           title={
             row.proposal.currentLabel
               ? `El atleta propone ${row.proposal.proposedLabel} (tuyo ahora: ${row.proposal.currentLabel}). Se adopta o descarta en Zonas.`

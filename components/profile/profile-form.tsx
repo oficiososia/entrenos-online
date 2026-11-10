@@ -205,7 +205,7 @@ function ModalitySection({
                 aria-checked={isSelected}
                 onClick={() => handleSelect(opt.value)}
                 className={cn(
-                  "touch-target flex flex-col items-start gap-0.5 rounded-md border px-3 py-2.5 text-left transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                  "touch-target flex flex-col items-start gap-0.5 rounded-md border px-3 py-2.5 text-left transition-colors outline-none foco",
                   isSelected
                     ? "border-foreground/30 bg-foreground text-background"
                     : "border-border bg-background text-foreground hover:bg-accent",
@@ -320,7 +320,7 @@ function GeneralSection({
                   aria-pressed={selected}
                   onClick={() => toggleDay(d)}
                   className={cn(
-                    "touch-target inline-flex h-9 w-9 items-center justify-center rounded-md border text-xs font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                    "touch-target inline-flex h-9 w-9 items-center justify-center rounded-md border text-xs font-medium transition-colors outline-none foco",
                     selected
                       ? "border-foreground/30 bg-foreground text-background"
                       : "border-border bg-background text-muted-foreground hover:text-foreground",
@@ -435,7 +435,7 @@ function FormSection({
                   aria-checked={isSelected}
                   onClick={() => handleRecovery(opt.value)}
                   className={cn(
-                    "touch-target inline-flex items-center rounded-md border px-2.5 py-1.5 text-xs font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                    "touch-target inline-flex items-center rounded-md border px-2.5 py-1.5 text-xs font-medium transition-colors outline-none foco",
                     isSelected
                       ? "border-foreground/30 bg-foreground text-background"
                       : "border-border bg-background text-muted-foreground hover:text-foreground",

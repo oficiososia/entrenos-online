@@ -53,7 +53,7 @@ export function ChatEmptyState({ onPick }: EmptyStateProps) {
             <button
               type="button"
               onClick={() => onPick(prompt)}
-              className="touch-target group flex w-full items-start gap-2 rounded-md border border-border bg-background px-3 py-2 text-left text-sm text-foreground transition-colors hover:border-foreground/30 hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="touch-target group flex w-full items-start gap-2 rounded-md border border-border bg-background px-3 py-2 text-left text-sm text-foreground transition-colors hover:border-foreground/30 hover:bg-muted/40 foco"
             >
               <Sparkles
                 className="mt-0.5 size-3.5 shrink-0 text-muted-foreground group-hover:text-foreground"

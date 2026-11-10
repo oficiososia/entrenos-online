@@ -118,7 +118,10 @@ export async function signedAttachmentUrl(path: string, bucket: string = ATTACHM
     .storage.from(bucket)
     .createSignedUrl(path, SIGNED_URL_SECONDS);
   if (error || !data) {
-    console.error("[signedAttachmentUrl]", error);
+    // `warn` y no `error`: el fallo YA se enseña («Foto no disponible» /
+    // «No se puede mostrar el adjunto»). Como `console.error` encendía el «1 Issue» del
+    // overlay de desarrollo (QA 9-nov) por un fichero que falta en Storage.
+    console.warn("[signedAttachmentUrl]", error);
     return null;
   }
   return data.signedUrl;

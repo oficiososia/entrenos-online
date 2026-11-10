@@ -471,7 +471,7 @@ export function BlockObjectiveEditor({
               onToggle={(e) => setExpanded(m.id, e.currentTarget.open)}
             >
               <summary
-                className="touch-target flex w-full cursor-pointer list-none flex-wrap items-center gap-x-3 gap-y-1.5 rounded-t-xl px-4 py-3 outline-none [&::-webkit-details-marker]:hidden hover:bg-muted/30 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/50"
+                className="touch-target flex w-full cursor-pointer list-none flex-wrap items-center gap-x-3 gap-y-1.5 rounded-t-xl px-4 py-3 outline-none [&::-webkit-details-marker]:hidden hover:bg-muted/30 foco focus-visible:ring-inset "
               >
                 <ChevronDown
                   className="size-3.5 shrink-0 text-muted-foreground transition-transform group-open/block:rotate-180"
@@ -674,7 +674,7 @@ function DisciplineIntentFields({
               onClick={() => toggle(code)}
               aria-pressed={active}
               className={cn(
-                "touch-target cursor-pointer rounded-full border px-3 py-1 text-xs font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50",
+                "touch-target cursor-pointer rounded-full border px-3 py-1 text-xs font-medium outline-none transition-colors foco disabled:cursor-not-allowed disabled:opacity-50",
                 active
                   ? "border-primary bg-primary/10 text-primary"
                   : "border-border/60 text-muted-foreground hover:bg-muted",
@@ -748,7 +748,7 @@ function DisciplineIntentFields({
                         aria-label={`${meta.label}: ${QUALITY_EMPHASIS_LABELS[step.value]}`}
                         title={QUALITY_EMPHASIS_LABELS[step.value]}
                         className={cn(
-                          "touch-target h-6 w-8 cursor-pointer font-mono text-xs outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50",
+                          "touch-target h-6 w-8 cursor-pointer font-mono text-xs outline-none transition-colors duration-150 foco focus-visible:ring-inset disabled:cursor-not-allowed disabled:opacity-50",
                           i > 0 && "border-l border-border/60",
                           row.qualityEmphasis === step.value
                             ? "bg-primary/10 font-semibold text-primary"
@@ -819,7 +819,7 @@ function DisciplineIntentFields({
                       aria-label={`Nota de intención — ${meta.label}${hasNote ? " (con contenido)" : ""}`}
                       title={hasNote ? "Nota escrita (solo anotación)" : "Añadir nota (solo anotación)"}
                       className={cn(
-                        "relative inline-flex size-7 cursor-pointer items-center justify-center rounded-md outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-ring/50",
+                        "relative inline-flex size-7 cursor-pointer items-center justify-center rounded-md outline-none transition-colors duration-150 foco",
                         hasNote
                           ? "text-primary hover:bg-primary/10"
                           : "text-muted-foreground hover:bg-muted hover:text-foreground",
@@ -860,7 +860,7 @@ function DisciplineIntentFields({
                     onClick={() =>
                       onChange(value.filter((r) => r.disciplineCode !== row.disciplineCode))
                     }
-                    className="touch-target cursor-pointer rounded-sm text-xs text-muted-foreground outline-none underline-offset-2 transition-colors hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50"
+                    className="touch-target cursor-pointer rounded-sm text-xs text-muted-foreground outline-none underline-offset-2 transition-colors hover:text-foreground hover:underline foco disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     Quitar
                   </button>

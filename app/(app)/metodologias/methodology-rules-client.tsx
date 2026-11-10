@@ -684,7 +684,7 @@ function PhaseCard({ phase }: { phase: PhaseGuidance }) {
 
         {phase.ai_guidance && (
           <details className="group rounded-lg border border-border/60 bg-muted/20 px-3 py-2.5">
-            <summary className="flex cursor-pointer select-none list-none items-center gap-1.5 rounded pointer-coarse:min-h-11 text-[11px] font-semibold text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring/50">
+            <summary className="flex cursor-pointer select-none list-none items-center gap-1.5 rounded pointer-coarse:min-h-11 text-[11px] font-semibold text-muted-foreground outline-none foco">
               <Info className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               Guidance para la IA
               <ChevronRight
@@ -1070,7 +1070,7 @@ function KnowledgeRefs({ refs }: { refs: KnowledgeRef[] }) {
                 <li key={ref.id}>
                   <Link
                     href={`/knowledge/${ref.id}/edit`}
-                    className="group -mx-2 flex items-center gap-3 rounded-md px-2 py-2.5 outline-none transition-colors hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-ring/50"
+                    className="group -mx-2 flex items-center gap-3 rounded-md px-2 py-2.5 outline-none transition-colors hover:bg-muted/40 foco"
                   >
                     <FileText
                       className="h-4 w-4 shrink-0 text-muted-foreground/70"
@@ -1184,7 +1184,7 @@ function MethodologyDetail({ methodology }: { methodology: MethodologyWithRules 
 
             {methodology.evidence_summary && (
               <details className="group rounded-lg border border-border/60 bg-muted/20 px-3 py-2.5">
-                <summary className="flex cursor-pointer select-none list-none items-center gap-1.5 rounded pointer-coarse:min-h-11 text-[11px] font-semibold text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring/50">
+                <summary className="flex cursor-pointer select-none list-none items-center gap-1.5 rounded pointer-coarse:min-h-11 text-[11px] font-semibold text-muted-foreground outline-none foco">
                   <BarChart2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                   Resumen de evidencia
                   <ChevronRight

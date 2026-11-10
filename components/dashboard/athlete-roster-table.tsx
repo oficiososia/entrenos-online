@@ -85,6 +85,8 @@ interface AthleteRosterTableProps {
    *  docs/specs/comunicacion-coach-atleta/spec.md). Vacío = migración sin
    *  aplicar o sin mensajes: la columna muestra 0 y nada más cambia. */
   unreadByAthlete?: Record<string, number>;
+  /** Texto del estado vacío (sin filtro). Por defecto «Sin atletas activos». */
+  emptyLabel?: string;
 }
 
 const EMPTY_UNREAD: Record<string, number> = {};
@@ -381,6 +383,7 @@ export function AthleteRosterTable({
   rows,
   filterCondition,
   unreadByAthlete = EMPTY_UNREAD,
+  emptyLabel,
 }: AthleteRosterTableProps) {
   // Orden por defecto: más señales/más graves primero (review-2-backlog.md
   // #2 — "que se vea en 5 segundos quién necesita atención"), no alfabético.
@@ -404,7 +407,9 @@ export function AthleteRosterTable({
   if (sorted.length === 0) {
     return (
       <p className="py-8 text-sm text-muted-foreground">
-        {filterCondition ? "Ningún atleta cumple ese filtro." : "Sin atletas activos"}
+        {filterCondition
+          ? "Ningún atleta cumple ese filtro."
+          : (emptyLabel ?? "Sin atletas activos")}
       </p>
     );
   }
@@ -434,7 +439,6 @@ export function AthleteRosterTable({
               <Th col="daysSinceSync" sort={sort} onSort={toggleSort} className="text-center">
                 Actividad
               </Th>
-              <TableHead>Próximo A</TableHead>
               <Th col="missedThisWeek" sort={sort} onSort={toggleSort} className="text-center">
                 Sin hacer
               </Th>
@@ -464,8 +468,23 @@ export function AthleteRosterTable({
                       ) : null}
                       <AvatarFallback>{initials(row.name)}</AvatarFallback>
                     </Avatar>
-                    <span className="font-medium text-foreground">
-                      {row.name}
+                    <span className="flex min-w-0 flex-col">
+                      <span className="font-medium text-foreground">
+                        {row.name}
+                      </span>
+                      {/* «Próximo A» bajo el nombre y no en su columna: la tabla
+                          no cabía en el iPad vertical (QA ENT-05). */}
+                      {row.nextAEvent ? (
+                        <span
+                          className="flex max-w-[220px] items-baseline gap-1 text-xs text-muted-foreground"
+                          title={row.nextAEvent.name}
+                        >
+                          <span className="truncate">A: {row.nextAEvent.name}</span>
+                          <span className="shrink-0 tabular-nums">
+                            · {row.nextAEvent.weeksUntil} sem
+                          </span>
+                        </span>
+                      ) : null}
                     </span>
                   </Link>
                 </TableCell>
@@ -499,23 +518,6 @@ export function AthleteRosterTable({
                 {/* Last sync */}
                 <TableCell className="text-center">
                   {syncBadge(row.daysSinceSync)}
-                </TableCell>
-
-                {/* Next A event */}
-                <TableCell>
-                  {row.nextAEvent ? (
-                    <span
-                      className="inline-flex max-w-[180px] items-baseline gap-1.5 text-sm"
-                      title={row.nextAEvent.name}
-                    >
-                      <span className="truncate">{row.nextAEvent.name}</span>
-                      <span className="shrink-0 tabular-nums text-muted-foreground">
-                        {row.nextAEvent.weeksUntil} sem
-                      </span>
-                    </span>
-                  ) : (
-                    <span className="text-muted-foreground text-xs">—</span>
-                  )}
                 </TableCell>
 
                 {/* Missed */}

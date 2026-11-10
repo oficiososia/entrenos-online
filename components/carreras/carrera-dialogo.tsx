@@ -33,7 +33,7 @@ import type { GoalSport } from "@/lib/periodization/goal-events-queries";
 import { actualizarCarreraAction, crearCarreraAction } from "@/app/(app)/carreras/actions";
 
 const SELECT =
-  "h-9 w-full rounded-md border border-input bg-background px-2.5 text-sm pointer-coarse:h-11 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50";
+  "h-9 w-full rounded-md border border-input bg-background px-2.5 text-sm pointer-coarse:h-11 foco disabled:opacity-50";
 
 export function CarreraDialogo({
   abierto,

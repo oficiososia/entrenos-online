@@ -90,7 +90,7 @@ export function MessageAttachmentView({ message }: { message: AttachmentFields }
         onClick={() => url && setOpen(true)}
         disabled={!url}
         aria-label="Ver la foto a pantalla completa"
-        className="block min-h-11 overflow-hidden rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="block min-h-11 overflow-hidden rounded-md foco"
       >
         {url ? (
           // eslint-disable-next-line @next/next/no-img-element -- URL firmada de Storage, caduca en 1 h: no es candidata a next/image

@@ -324,7 +324,7 @@ function SemanaDelGrupoFila({
           </p>
           {deLaSemana.length > 0 ? (
             <BotonCopiar
-              etiqueta="Copiar semana"
+              etiqueta="Copiar texto"
               texto={() => textoDeHuecos(dias.flatMap((huecos, d) => huecosParaPegar(huecos, shiftIso(s.weekStart, d), recibe)))}
               className="h-6 w-fit px-1.5 text-xs pointer-coarse:h-9"
             />
@@ -464,7 +464,7 @@ function TarjetaDeHueco({
         }}
         aria-label={`Ver el entreno: ${t.texto.slice(0, 80)}`}
         data-ayuda="hueco-tarjeta"
-        className={cn("flex min-w-0 flex-col gap-1 focus-visible:outline-none", t.noLeLlega && "line-through")}
+        className={cn("flex min-w-0 flex-col gap-1 foco", t.noLeLlega && "line-through")}
       >
         <WorkoutCardBody
           discCode={t.disciplina}

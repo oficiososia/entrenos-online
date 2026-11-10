@@ -79,6 +79,11 @@ export function RosterSectionClient({
             rows={rows}
             filterCondition={condition}
             unreadByAthlete={unreadByAthlete}
+            emptyLabel={
+              !includeTest && testAthleteCount > 0
+                ? `Solo tienes atletas de prueba (${testAthleteCount}), ocultos.`
+                : undefined
+            }
           />
           {/* PROCEDENCIA DE LAS DOS COLUMNAS DE CARGA. Hasta hoy no la decían, y
               el mismo atleta salía con CTL 7 aquí y 15,8 en su pestaña PMC — sin

@@ -516,7 +516,7 @@ export function AddAssignmentSheet({
                         onClick={() => handlePickWorkout(w)}
                         disabled={pendingId !== null}
                         className={cn(
-                          "touch-target group flex w-full flex-col gap-1 rounded-md border border-border bg-background p-2 text-left text-xs transition-colors hover:border-accent hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                          "touch-target group flex w-full flex-col gap-1 rounded-md border border-border bg-background p-2 text-left text-xs transition-colors hover:border-accent hover:bg-muted/50 foco",
                           pendingId === w.id && "opacity-60",
                         )}
                       >
@@ -677,7 +677,7 @@ export function AddAssignmentSheet({
                         onClick={() => handlePickSession(s)}
                         disabled={pendingId !== null}
                         className={cn(
-                          "touch-target group flex w-full flex-col gap-1 rounded-md border border-border bg-background p-2 text-left text-xs transition-colors hover:border-accent hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                          "touch-target group flex w-full flex-col gap-1 rounded-md border border-border bg-background p-2 text-left text-xs transition-colors hover:border-accent hover:bg-muted/50 foco",
                           pendingId === s.id && "opacity-60",
                         )}
                       >

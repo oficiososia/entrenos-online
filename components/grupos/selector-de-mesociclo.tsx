@@ -19,7 +19,7 @@ import { etiquetaDelMesociclo, type MesocicloDelGrupo } from "@/lib/grupos/por-m
 export type Seleccion = "temporada" | string;
 
 const CHIP =
-  "inline-flex min-h-11 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border px-3 text-sm font-medium whitespace-nowrap outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-ring";
+  "inline-flex min-h-11 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border px-3 text-sm font-medium whitespace-nowrap outline-none transition-colors duration-150 foco";
 const ACTIVO = "border-foreground/30 bg-foreground text-background";
 const INACTIVO = "border-border bg-background text-muted-foreground hover:text-foreground";
 

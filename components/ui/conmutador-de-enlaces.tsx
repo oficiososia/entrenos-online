@@ -24,7 +24,7 @@ export function ConmutadorDeEnlaces({
   etiqueta?: string;
 }) {
   return (
-    <nav aria-label={etiqueta} className={cn("inline-flex items-center gap-0.5 self-start rounded-lg border border-border bg-muted/50 p-0.5", className)}>
+    <nav aria-label={etiqueta} className={cn("concentrica inline-flex items-center gap-0.5 self-start border border-border bg-muted/50 p-0.5 [--borde:1px] [--relleno:2px]", className)}>
       {opciones.map((o) => (
         <Link
           key={o.clave}
@@ -32,7 +32,7 @@ export function ConmutadorDeEnlaces({
           aria-current={o.actual ? "page" : undefined}
           data-ayuda={o.ayuda}
           className={cn(
-            "inline-flex h-11 shrink-0 items-center rounded-md px-4 text-sm font-medium transition-colors",
+            "foco inline-flex h-11 shrink-0 items-center rounded-interior px-4 text-sm font-medium transition-colors",
             o.actual ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground",
           )}
         >

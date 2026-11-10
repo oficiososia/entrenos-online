@@ -360,15 +360,15 @@ export function DuplicateWeekDialog({
         <DialogHeader>
           <DialogTitle>Duplicar semana</DialogTitle>
           <DialogDescription>
-            {sourceAssignmentsCount} entreno{sourceAssignmentsCount === 1 ? "" : "s"} · semana del{" "}
-            {formatShortDate(sourceWeekStart)}
+            Origen: semana del {formatShortDate(sourceWeekStart)} · {sourceAssignmentsCount} entreno
+            {sourceAssignmentsCount === 1 ? "" : "s"}
           </DialogDescription>
         </DialogHeader>
 
         <div className="flex max-h-[65vh] flex-col gap-3 overflow-y-auto">
           <div className="grid grid-cols-[1fr_auto] gap-2">
             <div className="flex flex-col gap-1.5">
-              <span className="text-xs font-medium text-foreground">Desde la semana</span>
+              <span className="text-xs font-medium text-foreground">Primera semana de destino</span>
               <Select value={effectiveTargetId} onValueChange={(v) => setTargetId(v as string)}>
                 <SelectTrigger size="sm" className="w-full" aria-label="Primera semana destino">
                   {/* @base-ui no deriva la etiqueta del trigger de los items del

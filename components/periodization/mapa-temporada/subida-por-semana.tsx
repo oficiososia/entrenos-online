@@ -58,7 +58,7 @@ export function SubidaPorSemana({
 
   return (
     <div role="group" aria-label="Subida por semana de carga" data-ayuda="mapa-subida" className="flex flex-wrap items-center gap-1.5 text-xs">
-      <span className="mr-1 font-semibold text-foreground/70">Subida</span>
+      <span className="mr-1 font-semibold text-foreground/70">Subida semanal</span>
       <div role="radiogroup" aria-label="Ritmo de subida" className="flex items-center gap-1.5">
         {ORDEN.map((r) => {
           const activo = ritmo === r;
@@ -70,7 +70,7 @@ export function SubidaPorSemana({
               aria-checked={activo}
               onClick={() => onCambiar(r === "suya" ? null : RITMOS_DE_SUBIDA[r])}
               className={cn(
-                "touch-target inline-flex min-h-11 items-center gap-1.5 rounded border px-2.5",
+                "foco touch-target inline-flex min-h-11 items-center gap-1.5 rounded-lg border px-2.5",
                 activo ? "border-primary bg-primary/10 text-primary" : "border-border bg-background",
               )}
             >
@@ -82,10 +82,12 @@ export function SubidaPorSemana({
       </div>
       <label
         className={cn(
-          "inline-flex min-h-11 items-center gap-1 rounded border px-2",
+          "inline-flex min-h-11 items-center gap-1 rounded-lg border px-2 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-ring",
           ritmo == null ? "border-primary bg-primary/10 text-primary" : "border-border bg-background",
         )}
       >
+        {/* Visible y no solo `aria-label`: un «4 %» suelto no decía qué era (QA ENT-21). */}
+        <span className="font-medium text-foreground/70">Otra</span>
         <input
           aria-label="Subida por semana, en porcentaje"
           inputMode="decimal"

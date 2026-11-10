@@ -474,6 +474,7 @@ function flattenSteps(steps: Step[]): Step[] {
 export function estimatePlannedTss(
   structure: WorkoutStructure | null | undefined,
   discipline: DisciplineCode | null,
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- firma estable: ver el párrafo de `thresholds` arriba
   _thresholds: PhysiologyThresholds,
 ): number | null {
   if (!structure?.steps?.length) return null;

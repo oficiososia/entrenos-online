@@ -127,7 +127,7 @@ export function TarjetaDeCarrera({
           type="button"
           onClick={() => setAbierta((v) => !v)}
           aria-expanded={abierta}
-          className="flex min-h-11 min-w-0 flex-1 items-center gap-3 rounded-md text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="flex min-h-11 min-w-0 flex-1 items-center gap-3 rounded-md text-left foco"
         >
           <h3 className="min-w-0 flex-1 text-sm font-semibold leading-snug text-foreground">{carrera.nombre}</h3>
           <span className="shrink-0 font-mono text-xs tabular-nums text-muted-foreground">

@@ -44,7 +44,7 @@ export function SidebarSearchButton({ onOpen, soloIcono, className }: SidebarSea
       aria-label={`Buscar (${shortcutLabel})`}
       className={cn(
         "group flex min-h-11 min-w-11 items-center gap-2 rounded-md text-sm text-muted-foreground transition-colors",
-        "hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none",
+        "hover:bg-muted hover:text-foreground foco",
         soloIcono
           ? "justify-center"
           : "w-full border border-input bg-background px-3 text-left riel:justify-center riel:border-transparent riel:bg-transparent riel:px-0",

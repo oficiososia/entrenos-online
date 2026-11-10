@@ -163,7 +163,7 @@ function Editor({
                           onClick={() => tocar(disciplina, tipo, dia)}
                           className={cn(
                             // Diana de 44 px: el iPad del entrenador.
-                            "inline-flex size-11 cursor-pointer items-center justify-center border text-sm font-medium outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-ring",
+                            "inline-flex size-11 cursor-pointer items-center justify-center border text-sm font-medium outline-none transition-colors duration-150 foco",
                             // Color Y forma: larga redonda, calidad cuadrada.
                             tipo === "larga" ? "rounded-full" : "rounded-md",
                             activo

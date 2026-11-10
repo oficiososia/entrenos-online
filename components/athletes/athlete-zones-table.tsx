@@ -425,7 +425,7 @@ function ZoneCell({
       <PopoverTrigger
         aria-label={`Editar ${nombreZona}`}
         className={cn(
-          "group/celda flex h-11 w-full items-center justify-between gap-2 rounded-md px-1.5 text-left font-mono tabular-nums text-foreground outline-none transition-colors hover:bg-muted/60 focus-visible:ring-3 focus-visible:ring-ring/50",
+          "group/celda flex h-11 w-full items-center justify-between gap-2 rounded-md px-1.5 text-left font-mono tabular-nums text-foreground outline-none transition-colors hover:bg-muted/60 foco",
           open && "bg-muted/60",
         )}
       >

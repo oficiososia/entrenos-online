@@ -98,7 +98,7 @@ function DimensionAccordion({
                 onClick={() => onToggle(tag.code)}
                 aria-pressed={active}
                 className={cn(
-                  "inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-medium transition-colors pointer-coarse:min-h-11 pointer-coarse:px-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
+                  "inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-medium transition-colors pointer-coarse:min-h-11 pointer-coarse:px-3 foco",
                   active
                     ? "border-accent bg-accent text-accent-foreground"
                     : "border-border bg-background text-muted-foreground hover:border-accent/50 hover:text-foreground",

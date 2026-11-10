@@ -4,7 +4,7 @@ import Link from "next/link";
 import { requireCoachPage } from "@/lib/auth";
 import { formatNumber } from "@/lib/format";
 import { createClient } from "@/lib/supabase/server";
-import { ACTIVE_MODEL, COMPARISON_MODEL } from "@/lib/ai/pricing";
+import { COMPARISON_MODEL } from "@/lib/ai/pricing";
 import { modelLabel, taskLabel, toolLabel } from "@/lib/ai/usage-labels";
 import { isMissingColumnError } from "@/lib/ai/usage-recorder";
 

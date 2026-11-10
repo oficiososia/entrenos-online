@@ -57,7 +57,7 @@ function SessionCard({ card }: { card: SessionCardData }) {
         "border-l-[3px]",
         disciplineAccentClass(card.disc_code),
         "hover:border-foreground/30",
-        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
+        "foco ",
       )}
     >
       <div className="flex flex-wrap items-center gap-1.5">
@@ -113,7 +113,7 @@ function DisciplineSection({
         className={cn(
           "touch-target flex w-full items-center gap-3 rounded-t-lg px-4 py-3",
           "transition-colors hover:bg-card/70",
-          "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
+          "foco ",
         )}
       >
         {hasBadge ? (

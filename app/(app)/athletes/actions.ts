@@ -44,7 +44,6 @@ import {
   esColumnaDelTss,
   hoyUtc,
   inicioDelValorQueSeVa,
-  mensajeSinFechar,
 } from "@/lib/athletes/umbrales-con-fecha";
 import { fecharUmbral } from "@/lib/athletes/umbrales-con-fecha-core";
 import { leerFotosDeUmbrales } from "@/lib/actividades/metrics-sql";

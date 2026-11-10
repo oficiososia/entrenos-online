@@ -21,7 +21,7 @@ import { NewAthleteDialog } from "@/components/athletes/new-athlete-dialog";
 import { CuentaDeAtletas } from "@/components/athletes/cuenta-de-atletas";
 import { Button } from "@/components/ui/button";
 import { AthletesEmptyTrigger } from "@/components/athletes/athletes-empty-trigger";
-import { parseIncludeTestAthletes } from "@/lib/athletes/test-visibility";
+import { leerIncluirAtletasDePrueba } from "@/lib/athletes/test-visibility-server";
 import { parseVistaDeAtletas } from "@/lib/athletes/vista-de-atletas";
 import { fetchTestAthleteIdsResult } from "@/lib/athletes/roster-queries";
 import { leerEquipo } from "@/lib/periodization/equipo/equipo-queries";
@@ -40,7 +40,7 @@ interface AthletesPageProps {
   searchParams: Promise<RawSearchParams>;
 }
 
-function parseSearchParams(raw: RawSearchParams): {
+function parseSearchParams(raw: RawSearchParams, includeTest: boolean): {
   q: string;
   onlyActive: boolean;
   includeTest: boolean;
@@ -52,9 +52,10 @@ function parseSearchParams(raw: RawSearchParams): {
   return {
     q: (q ?? "").toString().slice(0, 200),
     onlyActive: active !== "0",
-    // `?testAthletes=1` revela los atletas de la batería de evaluación. Por
-    // defecto, fuera del listado y fuera de los contadores de la cabecera.
-    includeTest: parseIncludeTestAthletes(raw),
+    // `?testAthletes=1` (o la cookie que recuerda el interruptor) revela los
+    // atletas de la batería de evaluación. Por defecto, fuera del listado y de
+    // los contadores de la cabecera.
+    includeTest,
     // `?grupo=<id>` filtra a un grupo; `?grupo=ninguno`, a los que no tienen.
     grupo: grupo ? grupo.toString().slice(0, 64) : null,
   };
@@ -65,7 +66,7 @@ export default async function AthletesPage({
 }: AthletesPageProps) {
   const user = await requireCoachPage();
   const raw = await searchParams;
-  const filters = parseSearchParams(raw);
+  const filters = parseSearchParams(raw, await leerIncluirAtletasDePrueba(raw));
   const vista = parseVistaDeAtletas(raw);
   // `?verificar=<alta>`: la abre en «Por verificar» (desde la ficha del atleta).
   const verificarRaw = Array.isArray(raw.verificar) ? raw.verificar[0] : raw.verificar;

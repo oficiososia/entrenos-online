@@ -277,7 +277,7 @@ export function AthletesTable({
                       href={`/athletes/${row.id}`}
                       data-ayuda="atletas-fila"
                       onClick={(e) => e.stopPropagation()}
-                      className="block truncate text-sm font-medium text-foreground outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+                      className="block truncate text-sm font-medium text-foreground outline-none hover:underline foco"
                     >
                       {fullName}
                     </Link>
@@ -398,7 +398,7 @@ export function AthletesTable({
                         href={`/athletes/${row.id}`}
                         data-ayuda="atletas-fila"
                         onClick={(e) => e.stopPropagation()}
-                        className="touch-target text-sm font-medium text-foreground outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+                        className="touch-target text-sm font-medium text-foreground outline-none hover:underline foco"
                       >
                         {fullName}
                       </Link>

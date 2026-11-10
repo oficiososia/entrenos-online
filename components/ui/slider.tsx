@@ -20,7 +20,7 @@ function Slider({
         </SliderPrimitive.Track>
         <SliderPrimitive.Thumb
           data-slot="slider-thumb"
-          className="block size-4 pointer-coarse:size-6 shrink-0 rounded-full border border-primary bg-background shadow transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50"
+          className="block size-4 pointer-coarse:size-6 shrink-0 rounded-full border border-primary bg-background shadow transition-colors foco disabled:pointer-events-none disabled:opacity-50"
         />
       </SliderPrimitive.Control>
     </SliderPrimitive.Root>

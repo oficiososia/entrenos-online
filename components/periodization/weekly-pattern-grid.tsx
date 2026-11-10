@@ -101,7 +101,7 @@ function PinChip({
       className={cn(
         // Área clicable generosa (32×24px) + cursor-pointer + transición corta:
         // el hover cambia color, nunca tamaño (sin saltos de layout).
-        "touch-target inline-flex h-6 w-8 cursor-pointer items-center justify-center text-xs font-semibold outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-ring",
+        "touch-target inline-flex h-6 w-8 cursor-pointer items-center justify-center text-xs font-semibold outline-none transition-colors duration-150 foco",
         // FORMA por slot (además del color): La redonda, Ca cuadrada.
         tone === "long" ? "rounded-full" : "rounded-sm",
         active

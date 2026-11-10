@@ -17,7 +17,11 @@ import "server-only";
 
 import { requireCoach } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
-import { fetchCoachAthleteOptions } from "@/lib/athletes/roster-queries";
+import {
+  countTestAthletes,
+  fetchCoachAthleteOptions,
+} from "@/lib/athletes/roster-queries";
+import { leerIncluirAtletasDePrueba } from "@/lib/athletes/test-visibility-server";
 import {
   fetchAthletesWithAccount,
   fetchInboxSummary,
@@ -34,15 +38,26 @@ export interface InboxResult {
    * sin leer", no la lista de atletas.
    */
   summaryReadError: boolean;
+  /** Si la bandeja incluye los atletas de prueba (URL o cookie recordada). */
+  includeTest: boolean;
+  /** Cuántos atletas de prueba hay (para el interruptor; 0 = no se pinta). */
+  testAthleteCount: number;
 }
 
-export async function fetchInbox(): Promise<InboxResult> {
+export async function fetchInbox(
+  searchParams: Record<string, string | string[] | undefined> = {},
+): Promise<InboxResult> {
   const user = await requireCoach();
   const supabase = await createClient();
+  // Mismo criterio que Inicio y Atletas (QA ENT-19): con los atletas de prueba
+  // ocultos, la bandeja decía «No tienes atletas activos» frente a un listado
+  // que sí los enseñaba.
+  const includeTest = await leerIncluirAtletasDePrueba(searchParams);
+  const testCountPromise = countTestAthletes(supabase, user.id).catch(() => 0);
 
   // El roster va primero y solo: `fetchAthletesWithAccount` necesita sus ids.
   // El resumen NO depende de él, así que se lanza en paralelo con la segunda.
-  const rosterPromise = fetchCoachAthleteOptions(supabase, user.id);
+  const rosterPromise = fetchCoachAthleteOptions(supabase, user.id, { includeTest });
   const summaryPromise = fetchInboxSummary(supabase);
 
   const roster = await rosterPromise;
@@ -62,5 +77,10 @@ export async function fetchInbox(): Promise<InboxResult> {
       hasAccount: withAccount.has(a.id),
     })),
   );
-  return { entries, summaryReadError: summary.readError };
+  return {
+    entries,
+    summaryReadError: summary.readError,
+    includeTest,
+    testAthleteCount: await testCountPromise,
+  };
 }

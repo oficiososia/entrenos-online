@@ -42,7 +42,7 @@ function TransitionCard({ card }: { card: TransitionCardData }) {
         "flex h-full flex-col gap-3 rounded-lg border border-border bg-card p-4 transition-all scroll-mt-4",
         "border-l-[3px] border-l-violet-500 dark:border-l-violet-400",
         "hover:border-violet-500/70",
-        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
+        "foco ",
       )}
     >
       <div className="flex flex-wrap items-center gap-1.5">

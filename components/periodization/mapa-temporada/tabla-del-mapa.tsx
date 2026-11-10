@@ -50,6 +50,7 @@ import { GripVertical } from "lucide-react";
 
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
+import { mascaraDeLados, useLadosDesplazables } from "@/components/ui/desplazamiento-horizontal";
 import { formatHorasMinutos, formatNumber, formatNumberConSigno } from "@/lib/format";
 import { microcycleTypeLabel } from "@/lib/periodization/microcycle-type-label";
 import { formatShortDate, parseDate } from "@/lib/periodization/utils";
@@ -329,6 +330,9 @@ export function TablaDelMapa({
     candidatosIniciales: [semanaAbierta, lunesDe(hoy), vista.inicio],
   });
   const { scroller, leerMes, meses } = desplazamiento;
+  // Solo el borde DERECHO se desvanece: a la izquierda va la columna fija de
+  // etiquetas, y para saltar ya están ◀ ▶ arriba.
+  const { derecha: hayMasALaDerecha } = useLadosDesplazables(scroller);
 
   /* ------------------------------- arrastre -------------------------------- */
 
@@ -420,7 +424,7 @@ export function TablaDelMapa({
         data-mapa-scroll
         onScroll={leerMes}
         className="snap-x snap-mandatory overflow-x-auto overscroll-x-contain rounded-md border border-border"
-        style={{ scrollPaddingLeft: ETIQUETA_PX }}
+        style={{ scrollPaddingLeft: ETIQUETA_PX, ...mascaraDeLados({ izquierda: false, derecha: hayMasALaDerecha }) }}
       >
         <table className="table-fixed border-collapse text-xs" style={{ width: ETIQUETA_PX + n * SEMANA_PX }}>
           <colgroup>
@@ -670,7 +674,7 @@ export function TablaDelMapa({
                       style={{ touchAction: "none" }}
                       className={cn(
                         "absolute inset-y-0 -right-[22px] z-10 flex w-11 cursor-ew-resize items-center justify-center",
-                        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                        "foco ",
                       )}
                     >
                       <span

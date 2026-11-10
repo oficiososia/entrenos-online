@@ -25,7 +25,7 @@ import {
 } from "@/lib/athletes/roster-queries";
 import { throwOnQueryError } from "@/lib/athletes/query-errors";
 import { isMissingColumnError } from "@/lib/periodization/validation-queue";
-import { parseIncludeTestAthletes } from "@/lib/athletes/test-visibility";
+import { leerIncluirAtletasDePrueba } from "@/lib/athletes/test-visibility-server";
 import { fetchUnreadByAthlete } from "@/lib/messages/queries";
 import { isDisciplineCode } from "@/lib/workouts/codigos";
 
@@ -119,6 +119,7 @@ async function countUpcomingAssignments(
   supabase: LibrarySupabase,
   options: { includeTest?: boolean } = {},
 ): Promise<number> {
+  // «Próximos 7 días» = hoy y los 6 siguientes (antes `lte` hoy+7 contaba 8).
   const today = new Date().toISOString().slice(0, 10);
   const plus7 = new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10);
   // Sin `includeTest`, las sesiones de los atletas de prueba ocultos NO cuentan
@@ -136,9 +137,13 @@ async function countUpcomingAssignments(
         { count: "exact", head: true },
       )
       .gte("scheduled_date", today)
-      .lte("scheduled_date", plus7);
+      .lt("scheduled_date", plus7);
     if (conAtleta) {
       q = q.eq("microcycles.mesocycles.periodizations.athletes.is_test", false);
+    } else {
+      // Las sesiones de un plan de GRUPO (sin atleta) no son de nadie: con los
+      // atletas de prueba visibles se sumaban a las suyas (81 para 4 atletas).
+      q = q.not("microcycles.mesocycles.periodizations.athlete_id", "is", null);
     }
     return q;
   };
@@ -167,11 +172,13 @@ async function StatsAndGreeting({
   let totalAthletes: number;
   let totalPeriodizations: number;
   let upcomingCount: number;
+  let testAthletes: number;
   try {
-    [totalAthletes, totalPeriodizations, upcomingCount] = await Promise.all([
+    [totalAthletes, totalPeriodizations, upcomingCount, testAthletes] = await Promise.all([
       countCoachAthletes(supabase, userId, { includeTest }),
       countCoachPeriodizations(supabase, { includeTest }),
       countUpcomingAssignments(supabase, { includeTest }),
+      includeTest ? Promise.resolve(0) : countTestAthletes(supabase, userId),
     ]);
   } catch (err) {
     // `countCoachAthletes`/`countCoachPeriodizations` ahora PROPAGAN un error
@@ -193,6 +200,7 @@ async function StatsAndGreeting({
       <OnboardingBanner
         athletesCount={totalAthletes}
         periodizationsCount={totalPeriodizations}
+        hiddenTestAthletes={testAthletes}
       />
       <div className="flex flex-col gap-1">
         <h1 className="text-[28px] font-bold tracking-[-0.025em] text-foreground">
@@ -274,12 +282,12 @@ async function RosterSection({
 type LibrarySupabase = Awaited<ReturnType<typeof createClient>>;
 
 /**
- * Las 7 consultas del resumen de biblioteca, extraídas a su propia función
+ * Las consultas del resumen de biblioteca, extraídas a su propia función
  * para que `libraryData` (abajo) tenga un tipo INFERIDO por TypeScript en vez
  * de duplicado a mano — evita que una anotación manual se desincronice del
  * `select(...)` real.
  *
- * LAS SIETE PROPAGAN, y hasta hoy solo lo hacían dos. El arreglo de agosto
+ * TODAS PROPAGAN, y hasta hoy solo lo hacían dos. El arreglo de agosto
  * endureció `countCoachAthletes`/`countCoachPeriodizations` (viven en
  * lib/athletes/roster-queries.ts) y dejó a sus cinco compañeras de tanda
  * tirando el `error` al destructurar, con el fallback `?? []`/`?? 0` haciendo
@@ -306,7 +314,6 @@ async function loadLibraryStats(
     disciplinesRes,
     objectivesRes,
     blockStatsRes,
-    upcomingCount,
   ] = await Promise.all([
     supabase.from("workouts").select("id", { count: "exact", head: true }),
     countCoachAthletes(supabase, userId, { includeTest }),
@@ -328,7 +335,6 @@ async function loadLibraryStats(
       .select(
         "id, discipline_id, level_id, objective_id, zone_id, workouts(id)",
       ),
-    countUpcomingAssignments(supabase),
   ]);
 
   // Una a una, con su tabla y su `status`: es el `status` lo único que queda
@@ -363,7 +369,6 @@ async function loadLibraryStats(
     disciplinesData,
     objectivesData,
     blockStats,
-    upcomingCount,
   };
 }
 
@@ -592,7 +597,7 @@ export default async function DashboardPage({
   // `?testAthletes=1` revela los atletas `is_test` (los escenarios de la
   // batería de evaluación) en TODO el dashboard — roster, saludo y KPIs — no
   // sólo en la tabla. Por defecto, ocultos.
-  const includeTest = parseIncludeTestAthletes(await searchParams);
+  const includeTest = await leerIncluirAtletasDePrueba(await searchParams);
 
   return (
     <div className="mx-auto flex w-full max-w-screen-2xl flex-col gap-8 px-6 py-6">

@@ -140,7 +140,7 @@ export function NewPieceForm({
                 onClick={() => setActiveTab(tab)}
                 className={cn(
                   "-mb-px min-h-11 border-b-2 px-3 text-sm transition-colors",
-                  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                  "foco ",
                   isActive
                     ? "border-foreground font-semibold text-foreground"
                     : "border-transparent text-muted-foreground hover:text-foreground",
@@ -169,7 +169,7 @@ export function NewPieceForm({
                 aria-checked={active}
                 onClick={() => setDisciplineCode(d.code)}
                 className={cn(
-                  "rounded-full transition-all pointer-coarse:flex pointer-coarse:min-h-11 pointer-coarse:items-center pointer-coarse:px-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
+                  "rounded-full transition-all pointer-coarse:flex pointer-coarse:min-h-11 pointer-coarse:items-center pointer-coarse:px-1 foco",
                   active
                     ? "ring-2 ring-accent ring-offset-2 ring-offset-background"
                     : "opacity-75 hover:opacity-100",

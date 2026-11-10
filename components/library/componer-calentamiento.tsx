@@ -487,7 +487,7 @@ export function ComponerCalentamiento({
                       papel: (e.target.value || null) as SwimRole | null,
                     })
                   }
-                  className="pointer-coarse:min-h-11 h-7 rounded-md border border-border bg-background px-1.5 text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  className="pointer-coarse:min-h-11 h-7 rounded-md border border-border bg-background px-1.5 text-xs text-foreground foco"
                 >
                   <option value="">Ponle papel</option>
                   {SWIM_ROLES.map((r) => (

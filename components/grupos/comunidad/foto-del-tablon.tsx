@@ -39,7 +39,7 @@ export function FotoDelTablon({ path }: { path: string }) {
         onClick={() => url && setAbierta(true)}
         disabled={!url}
         aria-label="Ver la foto a pantalla completa"
-        className="block min-h-11 overflow-hidden rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="foco block min-h-11 overflow-hidden rounded-lg"
       >
         {url ? (
           // eslint-disable-next-line @next/next/no-img-element -- URL firmada de Storage, caduca en 1 h: no es candidata a next/image

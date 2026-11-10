@@ -71,7 +71,7 @@ export function InboxList({
               aria-current={selected ? "true" : undefined}
               className={cn(
                 "flex min-h-11 w-full items-start gap-2 rounded-lg px-2.5 py-2 text-left transition-colors",
-                "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                "foco ",
                 selected && "bg-muted",
               )}
             >

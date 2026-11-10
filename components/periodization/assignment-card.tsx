@@ -51,7 +51,7 @@ interface AssignmentCardProps {
  * con el mismo cuerpo (`WorkoutCardBody`): las dos semanas se ven iguales.
  */
 export const CLASE_TARJETA_DE_SESION =
-  "group relative flex cursor-pointer flex-col gap-1 rounded-lg border border-border bg-card p-2 text-xs transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+  "group relative flex cursor-pointer flex-col gap-1 rounded-lg border border-border bg-card p-2 text-xs transition-colors hover:bg-muted/40 foco";
 
 export function AssignmentCard({ assignment, draggable }: AssignmentCardProps) {
   const router = useRouter();

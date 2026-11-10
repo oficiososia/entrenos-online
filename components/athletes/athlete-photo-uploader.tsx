@@ -109,8 +109,10 @@ export function AthletePhotoUploader({
   }
 
   return (
-    <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2.5 gap-y-1">
-      <div className="relative shrink-0">
+    // En el móvil, rejilla: el avatar a la izquierda del nombre y los botones
+    // debajo del nombre (antes el `flex-wrap` subía el avatar encima, QA ENT-20).
+    <div className="grid min-w-0 flex-1 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2.5 gap-y-1 sm:flex sm:flex-wrap">
+      <div className="relative row-span-2 shrink-0">
         <AthleteAvatar
           firstName={firstName}
           lastName={lastName}
@@ -132,10 +134,12 @@ export function AthletePhotoUploader({
         type="file"
         accept={ACCEPTED_MIME}
         className="sr-only"
+        aria-label="Foto del atleta"
+        tabIndex={-1}
         onChange={handleFileChange}
         disabled={isPending}
       />
-      <div className="flex shrink-0 items-center gap-1">
+      <div className="col-start-2 flex shrink-0 items-center gap-1">
         {/* El formato admitido va en el `title`: si el archivo no vale, el
             aviso lo dice con las mismas palabras. */}
         <Button

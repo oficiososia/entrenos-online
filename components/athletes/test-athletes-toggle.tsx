@@ -5,7 +5,10 @@ import { useRouter, usePathname, useSearchParams } from "next/navigation";
 
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
-import { TEST_ATHLETES_PARAM } from "@/lib/athletes/test-visibility";
+import {
+  TEST_ATHLETES_COOKIE,
+  TEST_ATHLETES_PARAM,
+} from "@/lib/athletes/test-visibility";
 
 interface TestAthletesToggleProps {
   /** Valor actual de `?testAthletes=1` (lo parsea el server component). */
@@ -42,6 +45,11 @@ export function TestAthletesToggle({
 
   function handleToggle(checked: boolean) {
     const params = new URLSearchParams(searchParams?.toString() ?? "");
+    // La cookie lo recuerda al cambiar de pantalla (QA ENT-19); la URL sigue
+    // llevándolo para que el enlace compartido diga lo mismo.
+    document.cookie = checked
+      ? `${TEST_ATHLETES_COOKIE}=1; path=/; max-age=31536000; samesite=lax`
+      : `${TEST_ATHLETES_COOKIE}=; path=/; max-age=0; samesite=lax`;
     if (checked) {
       params.set(TEST_ATHLETES_PARAM, "1");
     } else {

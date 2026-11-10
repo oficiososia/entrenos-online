@@ -210,7 +210,7 @@ export function GruposSeccion({
                     href={hrefFiltro(activo ? null : g.id)}
                     aria-current={activo ? "true" : undefined}
                     className={cn(
-                      "relative z-10 inline-flex min-h-8 shrink-0 items-center rounded-md px-2 text-xs font-medium underline-offset-4 outline-none transition-colors hover:underline focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:min-h-11 pointer-coarse:px-3",
+                      "relative z-10 inline-flex min-h-8 shrink-0 items-center rounded-md px-2 text-xs font-medium underline-offset-4 outline-none transition-colors hover:underline foco pointer-coarse:min-h-11 pointer-coarse:px-3",
                       activo ? "text-foreground" : "text-muted-foreground hover:text-foreground",
                     )}
                   >

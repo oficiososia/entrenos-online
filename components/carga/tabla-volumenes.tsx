@@ -53,7 +53,7 @@ import {
  */
 
 const SEGMENTO =
-  "touch-target inline-flex h-8 items-center px-3 text-xs font-medium whitespace-nowrap outline-none transition-colors focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/50";
+  "touch-target inline-flex h-8 items-center px-3 text-xs font-medium whitespace-nowrap outline-none transition-colors foco focus-visible:ring-inset ";
 
 /** El conmutador Semanas | Meses: dos enlaces al mismo periodo. */
 export function ConmutadorDeAgrupacion({
@@ -297,7 +297,7 @@ function MarcaDeLesion({ lesiones }: { lesiones: readonly PeriodoDeLesion[] }) {
     <details className="relative inline-block" data-lesion-semana>
       <summary
         aria-label="Lesión"
-        className="touch-target flex size-4 cursor-pointer list-none items-center justify-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring/50 [&::-webkit-details-marker]:hidden"
+        className="touch-target flex size-4 cursor-pointer list-none items-center justify-center rounded-full outline-none foco [&::-webkit-details-marker]:hidden"
       >
         <span className="size-2 rounded-full" style={{ backgroundColor: "var(--carga-lesion)" }} />
       </summary>

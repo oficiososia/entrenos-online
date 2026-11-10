@@ -101,7 +101,7 @@ export function GrupoDialogo({
                   onClick={() => setColor(c)}
                   disabled={isPending}
                   className={cn(
-                    "inline-flex size-7 items-center justify-center rounded-full border outline-none pointer-coarse:size-11 focus-visible:ring-2 focus-visible:ring-ring",
+                    "inline-flex size-7 items-center justify-center rounded-full border outline-none pointer-coarse:size-11 foco",
                     color === c ? "border-foreground" : "border-transparent",
                   )}
                 >

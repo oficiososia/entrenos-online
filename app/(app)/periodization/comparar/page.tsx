@@ -9,10 +9,8 @@ import { Button } from "@/components/ui/button";
 import { fetchPeriodizationsByCoach } from "@/lib/periodization/queries";
 import { fetchCompareTable } from "@/lib/periodization/fetch-compare";
 import { fetchTestAthleteIds } from "@/lib/athletes/roster-queries";
-import {
-  hideTestAthletes,
-  parseIncludeTestAthletes,
-} from "@/lib/athletes/test-visibility";
+import { hideTestAthletes } from "@/lib/athletes/test-visibility";
+import { leerIncluirAtletasDePrueba } from "@/lib/athletes/test-visibility-server";
 import { PeriodizationCompareTable } from "@/components/periodization/periodization-compare-table";
 import { PeriodizationComparePicker } from "@/components/periodization/periodization-compare-picker";
 import { TestAthletesToggle } from "@/components/athletes/test-athletes-toggle";
@@ -49,7 +47,7 @@ export default async function PeriodizationComparePage({
     .split(",")
     .map((s) => s.trim())
     .filter(Boolean);
-  const includeTest = parseIncludeTestAthletes(raw);
+  const includeTest = await leerIncluirAtletasDePrueba(raw);
   const supabase = await createClient();
 
   const [planes, testAthleteIds] = await Promise.all([

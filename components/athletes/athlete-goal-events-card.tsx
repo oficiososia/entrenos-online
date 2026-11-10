@@ -224,7 +224,7 @@ export function AthleteGoalEventsCard({
                 onClick={() => setAbierta(e)}
                 aria-haspopup="dialog"
                 className={cn(
-                  "flex min-h-11 w-full items-center justify-between gap-3 px-3 py-2 text-left transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                  "flex min-h-11 w-full items-center justify-between gap-3 px-3 py-2 text-left transition-colors hover:bg-muted/50 foco",
                   e.event_date < today && "opacity-60",
                 )}
               >
@@ -592,7 +592,7 @@ function GoalEventDialog({ athleteId, otrosAtletas = [], acciones, aviso, state,
                     disabled={isPending}
                     onClick={() => setPriority(p)}
                     className={cn(
-                      "inline-flex h-9 min-w-12 items-center justify-center gap-2 rounded-md border px-3 text-sm font-medium transition-colors outline-none pointer-coarse:h-11 focus-visible:ring-2 focus-visible:ring-ring",
+                      "inline-flex h-9 min-w-12 items-center justify-center gap-2 rounded-md border px-3 text-sm font-medium transition-colors outline-none pointer-coarse:h-11 foco",
                       selected
                         ? PRIORITY_CLASS[p] + " font-semibold"
                         : "border-border bg-background text-muted-foreground hover:text-foreground",

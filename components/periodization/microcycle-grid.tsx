@@ -203,10 +203,14 @@ const DIAS_CABECERA = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"] as con
  * `relative`: lo que va `absolute` dentro (los `sr-only` de cada día) tiene que
  * quedarse DENTRO del desplazamiento; sin un ancestro posicionado aquí, en
  * móvil ensanchaban la página entera a 900 px.
+ *
+ * En táctil el margen sube a 16 px: el área de 44 px (`touch-target`) de los
+ * botones del domingo sobresalía ~13 px y dejaba 3 px de scroll lateral en el
+ * iPad vertical, sin nada que ver.
  */
 export function SemanasConCabecera({ children }: { children: React.ReactNode }) {
   return (
-    <div className="relative -mx-1 overflow-x-auto px-1 pb-1">
+    <div className="relative -mx-1 overflow-x-auto px-1 pb-1 pointer-coarse:-mx-4 pointer-coarse:px-4">
       <div className={cn("flex flex-col gap-2", ANCHO_MINIMO_SEMANAS)}>
         <div className={cn(COLUMNAS_SEMANA, "sticky top-0 z-[1]")} aria-hidden="true">
           <span className="px-2 text-xs font-semibold text-muted-foreground">
@@ -406,7 +410,7 @@ export function MicrocycleGrid({
           {total > 0 ? (
             <div className={ACCIONES_DE_SEMANA}>
               <BotonCopiar
-                etiqueta="Copiar semana"
+                etiqueta="Copiar texto"
                 texto={() => textoDeAsignaciones(microcycle.assignments, { modo: "lista", delDia: microcycle.assignments })}
                 className={BOTON_DE_SEMANA}
               />
@@ -477,20 +481,21 @@ function TargetTssInput({
   microcycleId: string;
   initialValue: number | null;
 }) {
-  const [value, setValue] = React.useState<string>(
-    initialValue == null ? "" : String(Math.round(initialValue)),
-  );
+  const initialStr = initialValue == null ? "" : String(Math.round(initialValue));
+  const [value, setValue] = React.useState<string>(initialStr);
+  const [syncedFrom, setSyncedFrom] = React.useState<string>(initialStr);
   const [pending, startTransition] = React.useTransition();
-  const lastSavedRef = React.useRef<string>(
-    initialValue == null ? "" : String(Math.round(initialValue)),
-  );
+  const lastSavedRef = React.useRef<string>(initialStr);
 
-  // Sync from server (en revalidación) si la prop cambió.
+  // Sync from server (en revalidación) si la prop cambió: se ajusta durante el
+  // render (patrón de React) en vez de con un setState dentro de un efecto.
+  if (syncedFrom !== initialStr) {
+    setSyncedFrom(initialStr);
+    setValue(initialStr);
+  }
   React.useEffect(() => {
-    const next = initialValue == null ? "" : String(Math.round(initialValue));
-    setValue(next);
-    lastSavedRef.current = next;
-  }, [initialValue]);
+    lastSavedRef.current = initialStr;
+  }, [initialStr]);
 
   const commit = () => {
     const trimmed = value.trim();
@@ -519,7 +524,7 @@ function TargetTssInput({
 
   return (
     <label className="touch-target inline-flex w-fit items-center gap-1 rounded-[6px] border border-border px-1.5 py-0.5">
-      <span className="text-muted-foreground">TSS obj.</span>
+      <span className="text-muted-foreground">TSS objetivo</span>
       <Input
         type="number"
         inputMode="numeric"
@@ -541,7 +546,7 @@ function TargetTssInput({
           }
         }}
         className={cn(
-          "h-5 w-14 border-none bg-transparent px-1 text-xs tabular-nums shadow-none focus-visible:bg-background focus-visible:ring-1 pointer-coarse:h-11 pointer-coarse:w-16",
+          "h-5 w-14 border-none bg-transparent px-1 text-xs tabular-nums shadow-none focus-visible:bg-background pointer-coarse:h-11 pointer-coarse:w-16",
           pending && "opacity-50",
         )}
       />

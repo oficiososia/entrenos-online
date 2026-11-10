@@ -179,7 +179,7 @@ export function SessionSegmentRow({
         {useSortableDnd ? (
           <button
             type="button"
-            className="touch-target cursor-grab touch-none text-muted-foreground/50 hover:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="touch-target cursor-grab touch-none text-muted-foreground/50 hover:text-muted-foreground foco"
             aria-label="Arrastrar para reordenar"
             {...attributes}
             {...listeners}

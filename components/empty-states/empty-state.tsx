@@ -19,6 +19,8 @@ export interface EmptyStateProps {
   description?: string;
   action?: EmptyStateAction;
   secondaryAction?: EmptyStateAction;
+  /** El título es el `h1` de la página cuando el estado vacío ES la página (404). */
+  titleAs?: "p" | "h1";
   /** Optional extra content rendered between description and actions. */
   children?: React.ReactNode;
   className?: string;
@@ -51,14 +53,15 @@ export function EmptyState({
   secondaryAction,
   children,
   className,
+  titleAs: Titulo = "p",
 }: EmptyStateProps) {
   return (
     <Card className={className}>
       <CardContent className="flex flex-col items-center gap-3 py-12 text-center">
         {icon}
-        <p className="text-[18px] font-semibold leading-snug text-foreground">
+        <Titulo className="text-[18px] font-semibold leading-snug text-foreground">
           {title}
-        </p>
+        </Titulo>
         {description ? (
           <p className="max-w-md text-sm text-muted-foreground">
             {description}

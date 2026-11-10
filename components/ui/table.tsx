@@ -3,12 +3,22 @@
 import * as React from "react"
 
 import { cn } from "@/lib/utils"
+import {
+  mascaraDeLados,
+  useLadosDesplazables,
+} from "@/components/ui/desplazamiento-horizontal"
 
 function Table({ className, ...props }: React.ComponentProps<"table">) {
+  // Una tabla más ancha que su caja desvanece el borde por el que sigue: sin
+  // eso, en el iPad parecía terminada (QA 9-nov).
+  const contenedor = React.useRef<HTMLDivElement>(null)
+  const lados = useLadosDesplazables(contenedor)
   return (
     <div
+      ref={contenedor}
       data-slot="table-container"
       className="relative w-full overflow-x-auto"
+      style={mascaraDeLados(lados)}
     >
       <table
         data-slot="table"
