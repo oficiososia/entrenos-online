@@ -87,6 +87,11 @@ export function terminosUrl(): string {
   return `${athleteAppUrl()}/terminos`;
 }
 
+/** El aviso legal (LSSI art. 10), también público y en la app del atleta (10-nov-2026). */
+export function avisoLegalUrl(): string {
+  return `${athleteAppUrl()}/aviso-legal`;
+}
+
 /**
  * ¿Está hecha el alta? Se mira el `client_id`, que NO es un secreto: puede
  * estar en las dos apps sin riesgo, y aquí sirve solo para saber qué contarle

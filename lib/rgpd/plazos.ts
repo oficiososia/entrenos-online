@@ -16,6 +16,10 @@
  *     conserva la prueba del consentimiento (fecha, versión, tutor, estado).
  *   · Sitios del tiempo: hasta que el atleta los borre o se borre la cuenta;
  *     sin plazo propio (lo hace la cascada de `athletes`).
+ *   · Prueba de los consentimientos de una ficha BORRADA (`consentimientos`,
+ *     filas con `bloqueada_en`, migración 20261110100000): `ANOS_PRUEBA_CONSENTIMIENTO`
+ *     desde el borrado (arts. 5.2 y 7.1 RGPD; 3 años = prescripción de las
+ *     infracciones muy graves, LOPDGDD art. 72 ⚖️). La quita `consentimientos_purgar`.
  *
  * Puro: sin BD ni reloj propio (la hora entra por parámetro).
  */
@@ -26,11 +30,16 @@ export const MESES_TRAS_LA_BAJA = 12;
 /** Días que se conservan los datos de un alta ya resuelta. */
 export const DIAS_DATOS_DEL_ALTA = 30;
 
+/** Años que se guarda, bloqueada, la prueba de los consentimientos tras borrar la ficha. */
+export const ANOS_PRUEBA_CONSENTIMIENTO = 3;
+
 export interface LimitesDeConservacion {
   /** Se borra por completo quien esté de baja desde ANTES de esta fecha. */
   bajaAntesDe: Date;
   /** Se vacían los datos de las altas resueltas ANTES de esta fecha. */
   altaResueltaAntesDe: Date;
+  /** Se borra la prueba de consentimiento bloqueada ANTES de esta fecha. */
+  pruebaBloqueadaAntesDe: Date;
 }
 
 /** `fecha` menos `meses` meses de calendario (UTC). El 31 de marzo − 1 mes = 28/29 de febrero. */
@@ -56,5 +65,6 @@ export function limitesDeConservacion(ahora: Date): LimitesDeConservacion {
   return {
     bajaAntesDe: restarMeses(ahora, MESES_TRAS_LA_BAJA),
     altaResueltaAntesDe: new Date(ahora.getTime() - DIAS_DATOS_DEL_ALTA * 86_400_000),
+    pruebaBloqueadaAntesDe: restarMeses(ahora, ANOS_PRUEBA_CONSENTIMIENTO * 12),
   };
 }

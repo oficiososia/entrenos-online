@@ -35,14 +35,32 @@ describe("pasadaDeLaPurga", () => {
           p_alta_resuelta_antes_de: "2026-10-02T03:30:00.000Z",
         },
       },
+      { fn: "consentimientos_purgar", args: { p_secret: "s", p_bloqueada_antes_de: "2023-11-01T03:30:00.000Z" } },
     ]);
     expect(r).toEqual({
       ok: true,
       altasVaciadas: 2,
       atletasBorrados: 1,
       pendientes: [{ bucket: "chat-adjuntos", path: "a/1.jpg" }],
+      pruebasPurgadas: 0,
     });
     expect(console.warn).toHaveBeenCalledOnce();
+  });
+
+  it("si falta consentimientos_purgar (sin la migración 13), la pasada sigue siendo buena", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const c = {
+      rpc: (fn: string) =>
+        Promise.resolve(
+          fn === "rgpd_purga"
+            ? { data: { altas_vaciadas: 0, atletas_borrados: 0, pendientes: [] }, error: null }
+            : { data: null, error: { message: "no existe", code: "PGRST202" } },
+        ),
+    };
+    expect(await pasadaDeLaPurga({ cliente: c, secreto: "s", ahora: new Date() })).toMatchObject({
+      ok: true,
+      pruebasPurgadas: null,
+    });
   });
 
   it("si la RPC falla, lo dice", async () => {

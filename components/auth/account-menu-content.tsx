@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { LogOut, Settings as SettingsIcon, User as UserIcon } from "lucide-react";
+import { FileText, LogOut, Settings as SettingsIcon, User as UserIcon } from "lucide-react";
 
 import {
   DropdownMenuContent,
@@ -11,6 +11,7 @@ import {
   DropdownMenuLabel,
   DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
+import { TEXTOS_LEGALES } from "@/components/legal/enlaces-legales";
 import { submitLogoutForm } from "@/lib/auth/logout-form";
 
 interface AccountMenuContentProps {
@@ -34,7 +35,7 @@ const ROLES_DE_COACH = new Set(["coach", "admin", "prueba"]);
 
 /**
  * Contenido del menú de cuenta (nombre+email, «Tu cuenta»/«Tu perfil»,
- * «Cerrar sesión»). Lo abre un único botón: la cuenta al pie del lateral
+ * Privacidad · Términos · Aviso legal, «Cerrar sesión»). Lo abre un único botón: la cuenta al pie del lateral
  * (`components/layout/sidebar-user.tsx`), desplegado o como iniciales en el
  * carril de iconos. Hubo un segundo botón en la barra superior, que repetía
  * lo mismo arriba a la derecha; se fue con ella.
@@ -81,6 +82,17 @@ export function AccountMenuContent({
           Tu perfil
         </DropdownMenuItem>
       )}
+      <DropdownMenuSeparator />
+      {/* Privacidad, términos y aviso legal (auditoría 10-nov-2026, R-08):
+          redirigen a los textos de Nexo, el único sitio donde viven. */}
+      <DropdownMenuGroup>
+        {TEXTOS_LEGALES.map((t) => (
+          <DropdownMenuItem key={t.href} render={<a href={t.href} />}>
+            <FileText className="size-4" />
+            {t.texto}
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuGroup>
       <DropdownMenuSeparator />
       <DropdownMenuItem variant="destructive" onClick={submitLogoutForm}>
         <LogOut className="size-4" />

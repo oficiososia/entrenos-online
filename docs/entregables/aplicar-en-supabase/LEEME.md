@@ -57,6 +57,35 @@ Pega UNO A UNO, en este orden, y comprueba que cada uno acaba sin error antes de
    permiso propio `aporta_zonas` apagado y `private.grupo_mes_zonas`) tras el parámetro `metas_zonas_activas = 0`. Pégala solo cuando
    se decida construir la fase de zonas (ver DISENO §11). Copia idéntica: `supabase/migrations/20261109120000_metas_zonas_preparada_apagada.sql`.
 
+12. `12-avisos-metas.sql` — metas mensuales del grupo: los dos avisos push que faltaban. «Empujón» (últimos 5 días del mes, meta por
+   detrás pero alcanzable, uno por atleta y mes, nunca a excluidos, de descarga o sin compartir) y cierre del mes (días 1-7, aparte
+   del aviso de insignias, sin cifras de nadie). Parámetros nuevos `metas_aviso_empujon` / `metas_aviso_cierre` (1 = encendido; para
+   apagar uno: `update private.grupo_social_parametros set valor = 0 where clave = 'metas_aviso_empujon';`) y `metas_empujon_*`;
+   motivos `empujon_mes`/`cierre_mes` en `grupo_avisos_enviados` (un `drop constraint` y un `drop index` que se recrean ampliados, es
+   normal); `grupo_metas_avisos_marcar` acepta los cuatro motivos; nuevas `grupo_metas_avisos_estado` y `grupo_metas_avisos_parametros`
+   (solo el cron, con el secreto). Va DESPUÉS de la 11 (el 9-nov ya estaba viva en producción: `grupo_metas_avisos_marcar` y el CHECK
+   coinciden). Copia idéntica: `supabase/migrations/20261109130000_metas_avisos_empujon_cierre.sql`; probada en PGlite sobre toda la
+   cadena (`lib/grupo-social/migracion-metas-fase2.test.ts`). Sin ella el cron sigue igual (sin empujón ni cierre). Ningún aviso sale
+   mientras falten las claves VAPID en el Vercel del entrenador (`NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`).
+
+13. `13-consentimientos.sql` — RGPD (auditoría 10-nov, R-01/R-03/R-08): los consentimientos del atleta en UN sitio, la tabla
+   `consentimientos` (términos, salud e «IA con mis datos de salud», con versión, texto literal, fecha, origen y retirada; nunca se
+   reescribe una fila) y la vista `consentimientos_vigentes`. RLS: el atleta lee y AÑADE los suyos (dar o retirar), el entrenador
+   solo lee los de sus atletas. Migra el «sí» de salud de las altas de antes; `enviar_alta` de 5 argumentos (la nueva Nexo) y la de 4
+   (la desplegada) escriben aquí. Al borrar una ficha su prueba queda BLOQUEADA 3 años (invisible) y la quita
+   `consentimientos_purgar` (secreto `rgpd_purga`). Va después de todo lo del alta (ya en producción); se puede pegar sola. Copia
+   idéntica: `supabase/migrations/20261110100000_consentimientos.sql`; probada en PGlite (`lib/consentimientos/migracion-consentimientos.test.ts`).
+   Sin ella: Nexo no pide nada al entrar y la IA del entrenador NO ve la salud de nadie. Después: desplegar las dos apps.
+
+14. `14-derechos.sql` — RGPD (auditoría 10-nov, R-05/R-06): al borrar un atleta se BORRAN los mensajes del copiloto que leyeron sus datos
+   (su id en herramientas, citas o texto) y su nombre completo se cambia por «[atleta borrado]» en el resto (mensajes, títulos, voz,
+   propuestas); redefine `private.rgpd_borrar_atleta_interno` (lo demás del borrado, igual). Y `rgpd_mis_datos_privados`: «Descargar mis
+   datos» de Nexo lee las tablas que el atleta no ve con su sesión (lesiones, ajustes por lesión, avisos del grupo recibidos…), solo lo
+   suyo y por páginas. No toca la prueba del consentimiento (la conserva la 13), pero da al cron (`anon` + secreto) el permiso para
+   `consentimientos_purgar`, que la 13 no daba: sin él la prueba no se purgaría nunca a los 3 años. Va DESPUÉS de la 13. Copia idéntica: `supabase/migrations/20261110110000_derechos_copiloto_y_descarga.sql`;
+   probada en PGlite junto a la 13 (`lib/rgpd/migracion-derechos.test.ts`). Sin ella: el borrado sigue como hoy y la descarga marca esas
+   secciones como «aún no activada». Después: desplegar Nexo.
+
 Ya aplicada (no repetir): `20261108130000_metas_mensuales_grupo.sql` (metas mensuales).
 
 Después: desplegar la app del entrenador (`entrenos-online`) — el cron que OTORGA las insignias vive ahí.
