@@ -31,26 +31,28 @@ vi.mock("@/lib/supabase/server", () => ({
 
 import { fichaDeportivaParaPrompt } from "./injuries-queries";
 
+const CONSENTIDO = { permitido: true, motivo: "consentido" } as const;
+
 describe("fichaDeportivaParaPrompt — la piscina viene de la columna", () => {
   beforeEach(() => {
     piscina = { data: { pool_length_m: 50 }, error: null };
   });
 
   it("pone la línea con el valor de la columna (y no el 33 viejo del JSON)", async () => {
-    const t = await fichaDeportivaParaPrompt("a1");
+    const t = await fichaDeportivaParaPrompt("a1", CONSENTIDO);
     expect(t).toContain("Largo de piscina: 50 m");
     expect(t).not.toContain("33");
   });
 
   it("columna a NULL: no hay línea", async () => {
     piscina = { data: { pool_length_m: null }, error: null };
-    expect(await fichaDeportivaParaPrompt("a1")).not.toContain("Largo de piscina");
+    expect(await fichaDeportivaParaPrompt("a1", CONSENTIDO)).not.toContain("Largo de piscina");
   });
 
   it("sin la columna (42703) o con error: no hay línea y no revienta", async () => {
     piscina = { data: null, error: { code: "42703", message: "column athletes.pool_length_m does not exist" } };
-    expect(await fichaDeportivaParaPrompt("a1")).not.toContain("Largo de piscina");
+    expect(await fichaDeportivaParaPrompt("a1", CONSENTIDO)).not.toContain("Largo de piscina");
     piscina = { data: null, error: { code: "57014", message: "timeout" } };
-    expect(await fichaDeportivaParaPrompt("a1")).not.toContain("Largo de piscina");
+    expect(await fichaDeportivaParaPrompt("a1", CONSENTIDO)).not.toContain("Largo de piscina");
   });
 });

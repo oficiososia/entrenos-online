@@ -10,6 +10,8 @@
  */
 import { ctlAnclaDeHoy } from "@/lib/periodization/ctl-de-hoy";
 import { fichaDeportivaParaPrompt } from "@/lib/athletes/injuries-queries";
+import { AVISO_SIN_SALUD, saludParaLaIA } from "@/lib/consentimientos/ia-salud";
+import { leerPermisoSaludIA } from "@/lib/consentimientos/ia-salud-queries";
 import "server-only";
 
 import { tool } from "ai";
@@ -339,10 +341,17 @@ const getAthleteProfile = tool({
     // el 29-ago y la IA citaba aquel número como el de hoy). `null` = sin
     // carga que lo sostenga.
     const ctlDeHoy = await ctlAnclaDeHoy(supabase, athlete_id);
+    // Los datos de SALUD (lesiones, peso, ciclo) solo salen hacia la IA con el
+    // consentimiento de IA del atleta (lib/consentimientos/ia-salud.ts; R-01).
+    const permisoSalud = await leerPermisoSaludIA(supabase, athlete_id);
+    const salud = saludParaLaIA(permisoSalud, {
+      body_weight_kg: data.body_weight_kg,
+      menstrual_cycle_tracking: data.menstrual_cycle_tracking,
+    });
     // Lesiones en vigor (con sus restricciones) y material: la ficha
     // estructurada, la MISMA que recorta el plan del motor. Sustituye al texto
     // libre `constraints_notes`, retirado el 12-oct.
-    const fichaDeportiva = await fichaDeportivaParaPrompt(athlete_id);
+    const fichaDeportiva = await fichaDeportivaParaPrompt(athlete_id, permisoSalud);
     // Días y horas que MANDAN (excepción → grupo → ficha, los tres números de
     // las horas juntos): los que usa el motor, no los de la ficha.
     const pertenencia = await fetchPertenencia(supabase, athlete_id);
@@ -433,9 +442,10 @@ const getAthleteProfile = tool({
         // generate_swim_technique_block las usa si se pide técnica sin decir cuál.
         tecnica_natacion: tecnicaNatacion,
         gender: data.gender,
-        menstrual_cycle_tracking: data.menstrual_cycle_tracking,
+        menstrual_cycle_tracking: salud.menstrual_cycle_tracking,
         years_experience_by_discipline: yearsExperienceByDiscipline,
-        body_weight_kg: data.body_weight_kg,
+        body_weight_kg: salud.body_weight_kg,
+        datos_de_salud: permisoSalud.permitido ? "autorizados por el atleta" : AVISO_SIN_SALUD,
         current_ctl: ctlDeHoy,
         recovery_cycle_weeks: data.recovery_cycle_weeks,
         priority_a_event: priorityAEvent

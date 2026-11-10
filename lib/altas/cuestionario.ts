@@ -34,10 +34,14 @@
  * lados de lesión, material) repiten los de `lib/athletes/injuries.ts` y
  * `components/athletes/athlete-equipment-card.tsx` porque este fichero no
  * puede importar nada del repo; `cuestionario.test.ts` comprueba que son los
- * mismos.
+ * mismos. La única excepción es `lib/consentimientos/textos.ts`, que también
+ * es espejo idéntico en las dos apps: los textos y versiones de los
+ * consentimientos viven allí (auditoría 10-nov-2026).
  */
 
 import { z } from "zod";
+
+import { VERSIONES, textoDe } from "@/lib/consentimientos/textos";
 
 export const VERSION_CUESTIONARIO = 3 as const;
 
@@ -63,10 +67,11 @@ export const RESPONSABLE_DE_LOS_DATOS = "mi entrenador (contacto: oficiososia@gm
 export const URL_PRIVACIDAD = "/privacidad";
 
 /**
- * La versión del texto que se acepta: se guarda con cada alta
- * (`altas_pendientes.consentimiento_version`). Cambia el texto ⇒ cambia esto.
+ * La versión del texto de SALUD que se acepta en el alta. Vive en
+ * `lib/consentimientos/textos.ts` (con los de términos e IA); aquí se
+ * reexporta para el contrato de `enviar_alta` (`p_version`).
  */
-export const CONSENTIMIENTO_VERSION = "salud-2026-10-24.1";
+export const CONSENTIMIENTO_VERSION = VERSIONES.salud;
 
 /** Por debajo de esta edad acepta su madre, padre o tutor. */
 export const EDAD_MINIMA_SIN_TUTOR = 14;
@@ -75,15 +80,9 @@ export function altaDisponible(): boolean {
   return RESPONSABLE_DE_LOS_DATOS.trim() !== "";
 }
 
-/** El texto de la casilla, con o sin tutor. */
+/** El texto de la casilla de salud, con o sin tutor (`textoDe("salud")`). */
 export function textoDelConsentimiento(conTutor: boolean): string {
-  const quien = conTutor ? "Como su madre, padre o tutor, acepto" : "Acepto";
-  const de = conTutor ? "sus" : "mis";
-  return (
-    `${quien} que ${RESPONSABLE_DE_LOS_DATOS || "…"} trate ${de} datos de salud ` +
-    "(lesiones, peso, ciclo menstrual y notas de salud) solo para planificar los entrenos. " +
-    "Se puede retirar en cualquier momento pidiéndoselo al entrenador."
-  );
+  return textoDe("salud", conTutor);
 }
 
 /* ── Vocabularios ─────────────────────────────────────────────────────────── */
@@ -381,7 +380,11 @@ export function esquemaDelCuestionario(deGrupo: boolean): z.ZodType<Cuestionario
   return deGrupo ? cuestionarioDeGrupoSchema : cuestionarioSchema;
 }
 
-/** El envío entero: el cuestionario + la casilla de datos de salud, obligatoria. */
+/**
+ * El envío entero: el cuestionario + sus tres casillas, separadas
+ * (`lib/consentimientos/textos.ts`): términos y salud, obligatorias; la de
+ * la IA con sus datos de salud, OPCIONAL (sin ella se envía igual).
+ */
 export function esquemaDelEnvio(deGrupo: boolean) {
   return z.strictObject({
     codigo: z
@@ -390,8 +393,10 @@ export function esquemaDelEnvio(deGrupo: boolean) {
       .toLowerCase()
       .regex(/^[a-z0-9]{8,32}$/u, "Código no válido"),
     datos: esquemaDelCuestionario(deGrupo),
-    consentimiento: z.literal(true, "Marca la casilla para enviar"),
+    terminos: z.literal(true, "Acepta los términos y la privacidad para enviar"),
+    consentimiento: z.literal(true, "Marca la casilla de salud para enviar"),
     version_consentimiento: z.literal(CONSENTIMIENTO_VERSION),
+    ia_salud: z.boolean(),
   });
 }
 

@@ -1,45 +1,73 @@
 # Los consentimientos, con su texto exacto
 
-> Borrador, 23-oct-2026. Un consentimiento solo vale si se puede demostrar **qué texto**
-> vio la persona y **cuándo** dijo que sí (RGPD art. 7.1). Por eso cada texto lleva
-> versión, y cambiar una coma es una versión nueva. El sitio donde se guardan todos
-> los nuevos es la tabla `consentimientos` (diseño en
-> `../specs/apis-integracion/garmin/diseno.md` §3, sin migrar).
+> Actualizado el 10-nov-2026 (auditoría `AUDITORIA-CUMPLIMIENTO-2026-11-10.md`, R-01, R-03,
+> R-04, R-08; decisión del dueño: **consentimiento de IA aparte**). Un consentimiento solo
+> vale si se puede demostrar **qué texto** vio la persona y **cuándo** dijo que sí (RGPD
+> art. 7.1). Cada texto lleva versión y cambiar una coma es una versión nueva.
+>
+> **UN sitio:** la tabla `consentimientos` (migración
+> `supabase/migrations/20261110100000_consentimientos.sql`, SIN APLICAR: entregable
+> `docs/entregables/aplicar-en-supabase/13-consentimientos.sql`). Una fila por cada «sí» o
+> «no», con tipo, versión, **texto literal**, fecha (la pone la base), origen (`alta`,
+> `nexo`, `ajustes`, `migracion`), quién y tutor; nunca se reescribe. El vigente: vista
+> `consentimientos_vigentes`. Los textos y versiones viven en `lib/consentimientos/textos.ts`
+> (espejo idéntico en las dos apps).
 
-| Tipo | Versión | Dónde se pide | Estado |
+| Tipo | Versión vigente | Dónde se pide | Se retira |
 |---|---|---|---|
-| Datos de salud | `salud-2026-10-20.3` en producción → **`salud-2026-10-24.1`** en la rama `claude/garmin-privacidad` (cambia el correo) | Alta del atleta | ✅ En producción la anterior (`lib/altas/cuestionario.ts`, espejo de las dos apps; se guarda en `altas_pendientes`) |
-| Términos de uso y política | `terminos-AAAA-MM-DD` | Alta del atleta | ❌ Falta: casilla nueva en el alta (lo exige el acuerdo de Garmin §5.3) |
-| Enviar entrenos a Garmin | `garmin-envio-AAAA-MM-DD` | Al conectar Garmin | ⏳ Cuando exista la conexión |
-| Datos de Garmin en la IA | `garmin-ia-AAAA-MM-DD` | Al conectar Garmin | ⏳ Cuando exista la conexión |
+| `terminos` — Términos de uso y política | `terminos-2026-11-10.1` | Alta (casilla) y, a quien le falte, pantalla al entrar a Nexo | No: para irse, «Borrar mi cuenta» |
+| `salud` — Datos de salud (obligatorio) | `salud-2026-11-10.1` (antes `salud-2026-10-24.1`; a quien la tenga se le pide la nueva al entrar) | Alta y pantalla al entrar | Ajustes › Privacidad (con confirmación) |
+| `ia_salud` — Salud en el asistente de IA (**opcional, desmarcado**) | `ia-salud-2026-11-10.1` | Alta y pantalla al entrar (se puede dejar sin marcar) | Ajustes › Privacidad, un toque |
+| Enviar entrenos a Garmin | `garmin-envio-AAAA-MM-DD` | Al conectar Garmin | ⏳ Tipo nuevo de la misma tabla cuando exista |
+| Datos de Garmin en la IA | `garmin-ia-AAAA-MM-DD` | Al conectar Garmin | ⏳ Ídem |
 
-## Datos de salud (en producción)
+**Dónde se hace cumplir el de IA:** `lib/consentimientos/ia-salud.ts` (`saludParaLaIA`) en
+la app del entrenador. Sin `salud` **y** `ia_salud` en «sí», ningún dato de salud (lesiones
+con su nota, dolor y restricciones, peso, ciclo, RPE, sensación, nota del atleta sobre una
+sesión, pulso para valorar su estado) sale hacia OpenAI ni Anthropic; lo no comprobado es
+NO. Lo prueban `lib/consentimientos/ia-salud.test.ts` (copiloto y borradores de mensajes).
+**Límite conocido:** el hilo del chat que entra en el borrador de un mensaje es texto libre
+y puede contener salud escrita por el atleta; no se filtra.
 
-> **Problema conocido, decisión aplazada por el responsable (1-nov-2026)**: este texto
-> no nombra la inteligencia artificial, aunque esos datos llegan hoy a OpenAI; la
-> casilla es **obligatoria** para darse de alta; los atletas creados a mano no tienen
-> prueba de consentimiento; y no se puede retirar desde la app. Detalle y salidas en
-> [`PENDIENTE-responsable.md`](PENDIENTE-responsable.md). No se ha cambiado.
+**Al borrar la cuenta (decisión de este cambio, la política §9 debe decir lo mismo):** la
+prueba NO se borra con la ficha. Queda **bloqueada** (invisible con sesión) durante **3
+años** —tipo, versión, texto, fecha, origen y tutor— y la quita `consentimientos_purgar`
+(cron RGPD; **falta enchufarla** en `lib/rgpd/purga.ts` con el corte de 3 años). Frase para
+la política §9: «Solo se conserva, bloqueada, la prueba de tus consentimientos (qué texto
+aceptaste o retiraste y cuándo) durante 3 años, para poder demostrar que se trataron con tu
+permiso.» ⚖️
 
-Sin tutor:
-> Acepto que mi entrenador (contacto: oficiososia@gmail.com) trate mis datos de salud (lesiones,
-> peso, ciclo menstrual y notas de salud) solo para planificar los entrenos. Se puede
-> retirar en cualquier momento pidiéndoselo al entrenador.
+**Columnas antiguas:** `altas_pendientes.consentimiento_salud*` siguen escribiéndose como
+registro del envío del alta, pero ya no son el estado. Retirarlas cuando
+`rgpd_mis_consentimientos` y la bandeja del entrenador lean de `consentimientos`.
 
-Con tutor (menos de 14 años):
-> Como su madre, padre o tutor, acepto que mi entrenador (contacto: oficiososia@gmail.com) trate
-> sus datos de salud (…).
+## Los textos vigentes
 
-El texto sale de `textoDelConsentimiento()`; el contacto, de `lib/legal/titular.ts`.
-Si cambia el correo, **cambia el texto → subir la versión**.
+Salen de `textoDe(tipo, conTutor)`; con tutor (menos de 14 años) van en boca de la madre,
+padre o tutor. El correo, `CONTACTO_CONSENTIMIENTOS` (= `CONTACTO_DATOS` de
+`lib/legal/titular.ts` de Nexo, lo vigila un test).
 
-## Términos de uso (nuevo)
+- **Términos:** «He leído y acepto los términos de uso y la política de privacidad de
+  Entrenos.» (con los dos enlaces debajo de la casilla).
+- **Salud:** «Acepto que mi entrenador trate mis datos de salud (lesiones y su evolución,
+  dolor que se reporte, restricciones, peso, ciclo menstrual si lo activo, notas de salud,
+  el esfuerzo y las sensaciones anotadas tras entrenar y el pulso de mis actividades cuando
+  se use para valorar mi estado) para planificar y adaptar mis entrenos. Puedo retirarlo
+  cuando quiera desde Ajustes › Privacidad o escribiendo a oficiososia@gmail.com; desde
+  entonces no se usarán.»
+- **IA:** «Permito que los asistentes de inteligencia artificial que usa mi entrenador (de
+  OpenAI y Anthropic, con servidores en EE. UU.) lean también mis datos de salud (lesiones,
+  dolor, restricciones, peso, ciclo menstrual, esfuerzo y sensaciones tras entrenar, y
+  pulso) para ayudarle a preparar mis sesiones. No se usan para entrenar ningún modelo. Si
+  no lo permito, la app funciona igual y el asistente no los verá. Lo puedo cambiar cuando
+  quiera desde Ajustes › Privacidad.» ⚖️ («no se usan para entrenar» depende de los DPA de
+  R-02.)
 
-> He leído y acepto los [términos de uso] y la [política de privacidad] de Entrenos.
+## Historia: el de salud de antes (`salud-2026-10-24.1`)
 
-Con tutor:
-> Como su madre, padre o tutor, he leído y acepto en su nombre los [términos de uso] y
-> la [política de privacidad] de Entrenos.
+> No nombraba la IA, era la única casilla y no se retiraba en la app (R-01). Se migra a la
+> tabla con su fecha y versión (origen `alta`, texto NULL: el de esa versión en el
+> historial de git de `lib/altas/cuestionario.ts`).
 
 ## Enviar entrenos a Garmin (nuevo)
 

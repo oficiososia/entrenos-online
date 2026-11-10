@@ -83,16 +83,16 @@ describe("el cuestionario de alta", () => {
     const datos = cuestionarioDePrueba();
     const v = CONSENTIMIENTO_VERSION;
     expect(
-      envioAltaSchema.safeParse({ codigo: "A1B2C3D4E5F6", datos, consentimiento: false, version_consentimiento: v }).success,
+      envioAltaSchema.safeParse({ codigo: "A1B2C3D4E5F6", datos, consentimiento: false, version_consentimiento: v, terminos: true, ia_salud: false }).success,
     ).toBe(false);
     expect(envioAltaSchema.safeParse({ codigo: "A1B2C3D4E5F6", datos, consentimiento: true }).success).toBe(false);
     expect(
       envioAltaSchema.safeParse({ codigo: "A1B2C3D4E5F6", datos, consentimiento: true, version_consentimiento: "otra" }).success,
     ).toBe(false);
-    const r = envioAltaSchema.safeParse({ codigo: " A1B2C3D4E5F6 ", datos, consentimiento: true, version_consentimiento: v });
+    const r = envioAltaSchema.safeParse({ codigo: " A1B2C3D4E5F6 ", datos, consentimiento: true, version_consentimiento: v, terminos: true, ia_salud: false });
     expect(r.success && r.data.codigo).toBe("a1b2c3d4e5f6");
     expect(
-      envioAltaSchema.safeParse({ codigo: "../x", datos, consentimiento: true, version_consentimiento: v }).success,
+      envioAltaSchema.safeParse({ codigo: "../x", datos, consentimiento: true, version_consentimiento: v, terminos: true, ia_salud: false }).success,
     ).toBe(false);
   });
 

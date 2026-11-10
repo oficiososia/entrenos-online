@@ -89,11 +89,11 @@ export function AltasPorVerificar({
   return (
     <section className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-sm font-semibold text-foreground">Por verificar · {pendientes.length}</h2>
+        <h2 className="text-sm font-semibold text-foreground">Altas por verificar · {pendientes.length}</h2>
         <div className="flex flex-wrap gap-2">
           {conDatos.length > 0 ? (
             <Button variant="outline" className="min-h-11" onClick={() => setVerResueltas(true)}>
-              Resueltas · {conDatos.length}
+              Altas resueltas · {conDatos.length}
             </Button>
           ) : null}
           <Button variant="outline" className="min-h-11" disabled={exportando} onClick={exportar}>

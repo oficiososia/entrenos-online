@@ -23,6 +23,7 @@ import {
   type EquipmentProfile,
 } from "@/lib/athletes/injuries";
 import { COLUMNAS_DE_ETAPA, ordenadas, type InjuryStageRow } from "@/lib/athletes/lesiones/etapas";
+import { AVISO_SIN_SALUD, saludParaLaIA, type PermisoSaludIA } from "@/lib/consentimientos/ia-salud";
 
 /**
  * injuries-queries.ts — Loader de la FICHA DEPORTIVA (lesiones + material +
@@ -324,24 +325,31 @@ export async function fetchYearsExperience(
  *
  * `null` = no hay nada que decir. Si la lectura FALLA se dice en el texto —un
  * atleta lesionado no puede leerse como sano por un timeout—.
+ *
+ * Las lesiones son DATOS DE SALUD: solo entran si `permiso` lo dice
+ * (`saludParaLaIA`, lib/consentimientos/ia-salud.ts). Sin él, ni se leen: el
+ * texto lleva el material y `AVISO_SIN_SALUD`.
  */
-export async function fichaDeportivaParaPrompt(athleteId: string): Promise<string | null> {
+export async function fichaDeportivaParaPrompt(athleteId: string, permiso: PermisoSaludIA): Promise<string | null> {
   const supabase = await createClient();
   const [injuries, equipment, piscina] = await Promise.all([
-    fetchAthleteInjuries(athleteId),
+    permiso.permitido ? fetchAthleteInjuries(athleteId) : null,
     fetchAthleteEquipment(athleteId),
     // El largo de la piscina vive en UNA columna (`athletes.pool_length_m`).
     // Fail-soft: sin la columna o con error, la línea simplemente no sale.
     leerPiscinaNatacion(supabase, "athletes", athleteId),
   ]);
-  if (injuries.readError) {
+  const { lesiones } = saludParaLaIA(permiso, { lesiones: injuries });
+  if (lesiones?.readError) {
     return "Ficha deportiva: NO se han podido leer las lesiones del atleta; pregúntale al entrenador antes de asumir que no tiene ninguna.";
   }
-  return describeFichaForPrompt(
-    injuries.rows,
+  const texto = describeFichaForPrompt(
+    lesiones?.rows ?? [],
     equipment.profile,
     piscina.estado === "ok" ? piscina.piscina : null,
-  ) || null;
+  );
+  if (!lesiones) return texto ? `${texto}\n- ${AVISO_SIN_SALUD}` : `- ${AVISO_SIN_SALUD}`;
+  return texto || null;
 }
 
 /** Ficha completa para la página del atleta. Una llamada, tres consultas en paralelo. */

@@ -71,6 +71,8 @@ import { textoCiclo, textoDias, textoHoras } from "@/lib/grupos/grupos";
 import { diasDelAtleta, horasDelAtleta, textoDelRango } from "@/lib/periodization/horas-del-bloque";
 import { resolverCicloDeRecuperacion } from "@/lib/periodization/ciclo-de-recuperacion";
 import { HerenciaNota } from "@/components/grupos/herencia-nota";
+import { ConsentimientosDelAtleta } from "@/components/athletes/consentimientos-del-atleta";
+import { leerEstadoDeConsentimientos } from "@/lib/consentimientos/ia-salud-queries";
 
 interface ProfilePageProps {
   params: Promise<{ id: string }>;
@@ -123,6 +125,7 @@ export default async function AthleteProfilePage({
     piscinaNatacion,
     umbralesPorTemporada,
     contextoDeLesiones,
+    consentimientos,
   ] = await Promise.all([
     fetchAthleteById(id),
     fetchDisciplines(),
@@ -189,6 +192,8 @@ export default async function AthleteProfilePage({
     createClient()
       .then((supabase) => leerContextoDeLesiones(supabase, id, todayIso()))
       .catch(() => null),
+    // Sus consentimientos (los da él en Nexo; aquí solo se leen). `null` = no comprobado.
+    createClient().then((supabase) => leerEstadoDeConsentimientos(supabase, id)),
   ]);
 
   const fieldOrigins = fieldOriginsResult?.field_origins ?? {};
@@ -559,7 +564,10 @@ export default async function AthleteProfilePage({
               intervals_icu_athlete_id: athlete.intervals_icu_athlete_id ?? "",
             }}
             lesiones={
-              /* La ficha que el motor lee (F0: captura y avisa). */
+              /* La ficha que el motor lee (F0: captura y avisa), con sus
+                 consentimientos encima: si se pueden tratar y si la IA los ve. */
+              <div className="flex flex-col gap-4">
+              <ConsentimientosDelAtleta estado={consentimientos} />
               <AthleteInjuriesCard
                 athleteId={athlete.id}
                 injuries={ficha.injuries}
@@ -569,6 +577,7 @@ export default async function AthleteProfilePage({
                 hoy={todayIso()}
                 material={ficha.equipment}
               />
+              </div>
             }
             material={
               <AthleteEquipmentCard

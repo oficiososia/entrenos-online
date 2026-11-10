@@ -26,6 +26,8 @@ import type { CitedAssignment } from "@/lib/messages/citation";
 import type { CoachAthleteMessage } from "@/lib/messages/types";
 import { formatAthleteFeeling, formatAthleteRpe } from "@/lib/periodization/utils";
 import { getAthletePmcCompleto } from "@/lib/actividades/metrics-sql";
+import { saludParaLaIA, type PermisoSaludIA } from "@/lib/consentimientos/ia-salud";
+import { leerPermisoSaludIA } from "@/lib/consentimientos/ia-salud-queries";
 
 /** Cuántos mensajes recientes del hilo entran en el prompt. */
 const THREAD_CONTEXT_MESSAGES = 12;
@@ -38,6 +40,12 @@ export interface DraftContext {
   citation: CitedAssignment | null;
   /** Estado de carga actual. `null` cuando no hay historial (atleta nuevo). */
   load: { ctl: number; tsb: number; date: string } | null;
+  /**
+   * `true` si lo que reportó de la sesión (RPE, sensación, nota) se ha
+   * quitado por no tener su consentimiento de IA (`citaParaLaIA`): el prompt
+   * lo dice en vez de afirmar que no reportó nada.
+   */
+  saludOculta?: boolean;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -77,8 +85,26 @@ function renderThread(messages: readonly CoachAthleteMessage[]): string {
     .join("\n");
 }
 
+/**
+ * La sesión citada, con lo que reportó el atleta (RPE, sensación y su nota:
+ * datos de SALUD) solo si puede verlo la IA (`saludParaLaIA`, R-01).
+ */
+export function citaParaLaIA(
+  citation: CitedAssignment | null,
+  permiso: PermisoSaludIA,
+): { citation: CitedAssignment | null; saludOculta: boolean } {
+  if (!citation) return { citation: null, saludOculta: false };
+  const { rpe, feeling, note } = saludParaLaIA(permiso, {
+    rpe: citation.rpe,
+    feeling: citation.feeling,
+    note: citation.note,
+  });
+  const habia = citation.rpe != null || citation.feeling != null || Boolean(citation.note);
+  return { citation: { ...citation, rpe, feeling, note }, saludOculta: !permiso.permitido && habia };
+}
+
 /** La sesión citada, con su feedback ya formateado a lenguaje humano. */
-function renderCitation(citation: CitedAssignment | null): string {
+function renderCitation(citation: CitedAssignment | null, saludOculta = false): string {
   if (!citation) return "(el entrenador no ha citado ninguna sesión concreta)";
 
   const rpe = formatAthleteRpe(citation.rpe);
@@ -88,7 +114,9 @@ function renderCitation(citation: CitedAssignment | null): string {
   if (rpe) lines.push(`RPE reportado por el atleta: ${rpe} (escala 0-10)`);
   if (feeling) lines.push(`Sensación reportada: ${feeling.label}`);
   if (citation.note) lines.push(`Nota del atleta: "${citation.note}"`);
-  if (!rpe && !feeling && !citation.note) {
+  if (saludOculta) {
+    lines.push("Lo que el atleta reportó de esta sesión (esfuerzo, sensación, nota) no se comparte con el asistente: no ha autorizado que la IA vea sus datos de salud. No lo supongas.");
+  } else if (!rpe && !feeling && !citation.note) {
     lines.push("El atleta no ha reportado nada sobre esta sesión.");
   }
   return lines.join("\n");
@@ -120,7 +148,7 @@ export function buildDraftPrompt(context: DraftContext): string {
     renderThread(context.recentMessages),
     "",
     "SESIÓN SOBRE LA QUE SE RESPONDE:",
-    renderCitation(context.citation),
+    renderCitation(context.citation, context.saludOculta),
     "",
     "ESTADO DE CARGA:",
     renderLoad(context.load),
@@ -188,13 +216,18 @@ export async function draftCoachReply(
   supabase: DraftSupabaseLike,
   input: DraftInput,
 ): Promise<string | null> {
-  const load = await fetchLoad(supabase, input.athleteId);
+  const [load, permiso] = await Promise.all([
+    fetchLoad(supabase, input.athleteId),
+    leerPermisoSaludIA(supabase, input.athleteId),
+  ]);
+  const { citation, saludOculta } = citaParaLaIA(input.citation, permiso);
 
   const prompt = buildDraftPrompt({
     athleteName: input.athleteName,
     recentMessages: recentThreadWindow(input.messages),
-    citation: input.citation,
+    citation,
     load,
+    saludOculta,
   });
 
   // generateTextGuarded (no generateText crudo, audit motores-duplicados
