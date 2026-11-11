@@ -1,0 +1,316 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chat del grupo · Entrenador</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* Tokens de entrenos-online (design-system/entrenos-online/MASTER.md, sistema Nexo 29-oct). */
+:root {
+  --background: #f7f5f0; --foreground: #121a26; --card: #ffffff; --muted: #efece5; --muted-fg: #5b6270;
+  --accent: #ece9e2; --border: #e2ded5; --input: #cfcabf; --primary: #121a26; --primary-fg: #f7f5f0;
+  --ring: #b08a4a; --laton: #b08a4a; --laton-ink: #7d5f2c; --destructive: #c4302b;
+  --coach: #2a4a7a; --warn: #915e06; --ok: #116633;
+  --nado: #0891b2; --bici: #d97706; --carrera: #16a34a;
+  --radius: 10px; --gap: 8px; --pad: 12px;
+}
+* { box-sizing: border-box; margin: 0; }
+html { background: #d9d4ca; }
+body { font-family: "Schibsted Grotesk", system-ui, sans-serif; color: var(--foreground); padding: 32px 24px 48px; font-size: 14px; }
+.lamina { max-width: 1480px; margin: 0 auto; }
+.lamina > h1 { font-size: 22px; letter-spacing: -.02em; }
+.lamina > p { color: #3a4250; margin: 6px 0 24px; max-width: 80ch; }
+.pie { color: #3a4250; margin: 10px 0 40px; max-width: 110ch; font-size: 13px; }
+.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+svg { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0; }
+.i20 { width: 20px; height: 20px; }
+
+.pantalla { background: var(--background); border-radius: 12px; overflow: hidden; box-shadow: 0 30px 60px -24px rgb(0 0 0 / .45); display: grid; position: relative; }
+#escritorio { width: 1440px; height: 900px; grid-template-columns: 96px 300px 1fr 360px; }
+#ipad { width: 1024px; height: 768px; grid-template-columns: 96px 280px 1fr; }
+
+/* lateral (carril plegado) */
+.lateral { background: #fff; border-right: 1px solid var(--border); display: flex; flex-direction: column; align-items: center; padding: 14px 0; gap: 4px; }
+.lateral .logo { width: 36px; height: 36px; border-radius: 10px; background: var(--primary); color: var(--primary-fg); display: grid; place-items: center; font-weight: 700; margin-bottom: 14px; }
+.lateral a { width: 80px; padding: 8px 0; border-radius: 10px; display: grid; justify-items: center; gap: 4px; font-size: 11px; color: var(--muted-fg); text-decoration: none; }
+.lateral a.on { background: var(--accent); color: var(--foreground); font-weight: 600; }
+
+/* bandeja */
+.bandeja { border-right: 1px solid var(--border); background: #fff; display: flex; flex-direction: column; min-width: 0; }
+.bandeja header { padding: 16px 14px 10px; }
+.bandeja h1 { font-size: 20px; letter-spacing: -.01em; }
+.buscar { margin-top: 10px; height: 36px; border: 1px solid var(--input); border-radius: var(--radius); display: flex; align-items: center; gap: 8px; padding: 0 10px; color: var(--muted-fg); }
+.seccion { padding: 12px 14px 4px; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted-fg); font-weight: 600; }
+.conv { display: grid; grid-template-columns: 36px 1fr auto; gap: 10px; align-items: center; padding: 8px 14px; border-left: 2px solid transparent; }
+.conv.on { background: var(--accent); border-left-color: var(--laton); }
+.conv .av { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; font-weight: 700; font-size: 12px; background: var(--muted); color: var(--muted-fg); }
+.conv .av.g { background: var(--primary); color: var(--primary-fg); }
+.conv b { font-weight: 600; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.conv span { color: var(--muted-fg); font-size: 13px; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.conv .der { display: grid; justify-items: end; gap: 4px; font-size: 12px; color: var(--muted-fg); }
+.nl { min-width: 20px; height: 20px; padding: 0 6px; border-radius: 99px; background: var(--primary); color: var(--primary-fg); font-size: 11px; font-weight: 700; display: grid; place-items: center; }
+
+/* hilo */
+.hilo-col { display: flex; flex-direction: column; min-width: 0; position: relative; }
+.hilo-cab { display: flex; align-items: center; gap: 12px; padding: 14px 20px; border-bottom: 1px solid var(--border); background: #fff; }
+.hilo-cab .av { width: 40px; height: 40px; border-radius: 12px; background: var(--primary); color: var(--primary-fg); display: grid; place-items: center; font-weight: 700; }
+.hilo-cab h2 { font-size: 17px; font-weight: 700; }
+.hilo-cab small { color: var(--muted-fg); font-size: 13px; }
+.btn { height: 36px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--border); background: #fff; display: inline-flex; align-items: center; gap: 6px; font-weight: 600; font-size: 13px; color: var(--foreground); white-space: nowrap; }
+.btn.pri { background: var(--primary); color: var(--primary-fg); border-color: var(--primary); }
+.btn.peligro { color: var(--destructive); }
+.ml { margin-left: auto; }
+.mensajes { flex: 1; min-height: 0; overflow: hidden; justify-content: flex-end; padding: 16px 24px; display: flex; flex-direction: column; gap: 6px; }
+.mensajes > * { flex-shrink: 0; }
+.dia { align-self: center; font-size: 12px; color: var(--muted-fg); padding: 6px 0; }
+.m { display: grid; grid-template-columns: 32px minmax(0, 560px) auto; gap: 10px; align-items: start; padding: 4px 8px; border-radius: 10px; position: relative; }
+.m.hover { background: var(--accent); }
+.m .av { width: 32px; height: 32px; border-radius: 99px; background: var(--muted); color: var(--muted-fg); font-size: 11px; font-weight: 700; display: grid; place-items: center; }
+.m .av.c { background: var(--coach); color: #fff; }
+.m .quien { font-weight: 600; font-size: 13px; display: flex; gap: 8px; align-items: baseline; }
+.m .quien time { color: var(--muted-fg); font-weight: 400; font-size: 12px; }
+.m p { line-height: 1.45; }
+.m .meta { font-size: 12px; color: var(--muted-fg); display: flex; gap: 10px; align-items: center; margin-top: 2px; }
+.etq { font-size: 11px; font-weight: 600; padding: 1px 6px; border-radius: 6px; background: color-mix(in srgb, var(--coach) 12%, transparent); color: var(--coach); }
+.etq.silencio { background: var(--muted); color: var(--muted-fg); }
+.borrado { font-style: italic; color: var(--muted-fg); }
+.foto { width: 240px; height: 140px; border-radius: 8px; margin-top: 6px; background: linear-gradient(135deg, #3d6b8f, #8fb8c9 55%, #e8d9b5); }
+.sis { align-self: center; display: flex; gap: 8px; align-items: center; padding: 6px 12px; border: 1px solid var(--border); border-radius: 999px; background: #fff; font-size: 13px; color: #3a4250; }
+.sis.warn svg { color: var(--warn); } .sis.cancel svg { color: var(--destructive); } .sis.logro { border-color: var(--laton); } .sis.logro svg { color: var(--laton); }
+.sis b { color: var(--foreground); font-weight: 600; }
+.acciones { position: absolute; right: 8px; top: -14px; display: flex; background: #fff; border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 6px 16px -8px rgb(18 26 38 / .3); }
+.acciones span { width: 32px; height: 30px; display: grid; place-items: center; color: var(--muted-fg); }
+.menu { position: absolute; right: 8px; top: 20px; z-index: 3; width: 230px; background: #fff; border: 1px solid var(--border); border-radius: var(--radius); box-shadow: 0 16px 40px -16px rgb(18 26 38 / .35); padding: 4px; }
+.menu div { display: flex; gap: 10px; align-items: center; padding: 8px 10px; border-radius: 6px; }
+.menu .sep { height: 1px; padding: 0; background: var(--border); margin: 4px 0; }
+.menu .t { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted-fg); font-weight: 600; padding-bottom: 2px; }
+.menu .hl { background: var(--accent); }
+.menu .r { color: var(--destructive); }
+.menu .sub { padding-left: 36px; font-size: 13px; color: #3a4250; }
+.compositor { padding: 12px 24px 18px; }
+.compositor .caja { border: 1px solid var(--input); border-radius: var(--radius); background: #fff; padding: 10px 12px; }
+.compositor .caja span { color: var(--muted-fg); }
+.compositor .fila { display: flex; gap: 8px; align-items: center; margin-top: 10px; }
+.chk { display: inline-flex; gap: 6px; align-items: center; color: #3a4250; font-size: 13px; }
+.chk i { width: 16px; height: 16px; border: 1.5px solid var(--input); border-radius: 4px; }
+
+/* panel fijado */
+.panel { border-left: 1px solid var(--border); background: #fff; display: flex; flex-direction: column; min-width: 0; overflow: hidden; }
+.panel header { padding: 16px 16px 8px; display: flex; align-items: center; gap: 8px; }
+.panel h3 { font-size: 15px; font-weight: 700; }
+.bloque { padding: 6px 16px 12px; border-bottom: 1px solid var(--border); }
+.bloque .t { display: flex; align-items: center; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted-fg); font-weight: 600; padding: 6px 0; }
+.bloque .t .btn { height: 28px; padding: 0 10px; margin-left: auto; text-transform: none; letter-spacing: 0; font-size: 12px; }
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+td { padding: 7px 4px; border-top: 1px solid var(--border); vertical-align: middle; }
+tr:first-child td { border-top: 0; }
+.dot { width: 8px; height: 8px; border-radius: 99px; display: inline-block; }
+.dias { display: flex; gap: 2px; }
+.dias span { width: 18px; height: 18px; border-radius: 4px; font-size: 10px; font-weight: 600; display: grid; place-items: center; background: var(--muted); color: var(--muted-fg); }
+.dias .on { background: var(--primary); color: var(--primary-fg); }
+.tach { text-decoration: line-through; color: var(--muted-fg); }
+.rojo { color: var(--destructive); font-weight: 600; }
+.amb { color: var(--warn); font-weight: 600; }
+.mut { color: var(--muted-fg); }
+.form { margin-top: 8px; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 10px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--background); }
+.form label { display: grid; gap: 4px; font-size: 12px; color: var(--muted-fg); font-weight: 500; }
+.form .in { height: 36px; border: 1px solid var(--input); border-radius: var(--radius); background: #fff; display: flex; align-items: center; padding: 0 10px; color: var(--foreground); font-size: 13px; gap: 6px; }
+.form .full { grid-column: 1 / -1; }
+.form .acc { grid-column: 1 / -1; display: flex; justify-content: flex-end; gap: 8px; }
+.anu { font-size: 13px; line-height: 1.4; padding: 8px 0; border-top: 1px solid var(--border); display: flex; gap: 8px; }
+.anu:first-of-type { border-top: 0; }
+
+/* hoja lateral iPad */
+.hoja-lat { position: absolute; right: 0; top: 0; bottom: 0; width: 380px; background: #fff; border-left: 1px solid var(--border); box-shadow: -20px 0 40px -20px rgb(18 26 38 / .35); z-index: 4; display: flex; flex-direction: column; }
+.velo { position: absolute; inset: 0; background: rgb(11 16 24 / .25); z-index: 3; }
+</style>
+</head>
+<body>
+<svg style="display:none">
+  <symbol id="i-inicio" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></symbol>
+  <symbol id="i-atletas" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2 20c0-4 3-6 7-6s7 2 7 6M16 4.5a3.5 3.5 0 0 1 0 7M22 20c0-3-1.5-5-4-5.7"/></symbol>
+  <symbol id="i-msg" viewBox="0 0 24 24"><path d="M4 4h16v12H8l-4 4z"/></symbol>
+  <symbol id="i-bib" viewBox="0 0 24 24"><path d="M4 4v16M9 4v16M14 4l4 16M20 4"/></symbol>
+  <symbol id="i-copa" viewBox="0 0 24 24"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0zM17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3"/></symbol>
+  <symbol id="i-ajustes" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></symbol>
+  <symbol id="i-lupa" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></symbol>
+  <symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 17v5M8 3h8l-1 7 3 3v2H6v-2l3-3z"/></symbol>
+  <symbol id="i-resp" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 5 5v6"/></symbol>
+  <symbol id="i-mas" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></symbol>
+  <symbol id="i-papelera" viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></symbol>
+  <symbol id="i-mute" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M10 9v6M14 9v6"/></symbol>
+  <symbol id="i-ficha" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m15 9-6 6M9 9l6 6"/></symbol>
+  <symbol id="i-aviso" viewBox="0 0 24 24"><path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17h0"/></symbol>
+  <symbol id="i-medalla" viewBox="0 0 24 24"><circle cx="12" cy="14" r="6"/><path d="M8.5 9 6 3h4l2 4 2-4h4l-2.5 6"/></symbol>
+  <symbol id="i-campana" viewBox="0 0 24 24"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10 21a2 2 0 0 0 4 0"/></symbol>
+  <symbol id="i-clip" viewBox="0 0 24 24"><path d="M21 11 12 20a5 5 0 0 1-7-7l9-9a3.5 3.5 0 0 1 5 5l-9 9a2 2 0 0 1-3-3l8-8"/></symbol>
+  <symbol id="i-ojo" viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="i-cal" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></symbol>
+  <symbol id="i-lugar" viewBox="0 0 24 24"><path d="M12 22s7-6.5 7-12a7 7 0 1 0-14 0c0 5.5 7 12 7 12z"/><circle cx="12" cy="10" r="2.5"/></symbol>
+  <symbol id="i-nube" viewBox="0 0 24 24"><path d="M7 18a4 4 0 1 1 .8-7.9A6 6 0 0 1 19 11a3.5 3.5 0 0 1-1 7z"/></symbol>
+  <symbol id="i-cerrar" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+</svg>
+
+<div class="lamina">
+  <h1>Chat del grupo · app del entrenador</h1>
+  <p>Maquetas de la fase 1 (docs/specs/grupo-chat/DISENO.md). Escritorio a 1440: bandeja de /mensajes con los grupos arriba, el hilo y el panel «Fijado» editable. iPad horizontal a 1024: el panel pasa a hoja lateral y la moderación sale al mantener pulsado (sin hover).</p>
+
+  <!-- ═══════════ ESCRITORIO 1440 ═══════════ -->
+  <div class="pantalla" id="escritorio">
+    <nav class="lateral">
+      <div class="logo">N</div>
+      <a><svg class="i20"><use href="#i-inicio"/></svg>Inicio</a>
+      <a><svg class="i20"><use href="#i-atletas"/></svg>Atletas</a>
+      <a class="on"><svg class="i20"><use href="#i-msg"/></svg>Mensajes</a>
+      <a><svg class="i20"><use href="#i-bib"/></svg>Biblioteca</a>
+      <a><svg class="i20"><use href="#i-copa"/></svg>Carreras</a>
+      <a style="margin-top:auto"><svg class="i20"><use href="#i-ajustes"/></svg>Ajustes</a>
+    </nav>
+
+    <aside class="bandeja">
+      <header><h1>Mensajes</h1><div class="buscar"><svg><use href="#i-lupa"/></svg>Buscar atleta o grupo</div></header>
+      <div class="seccion">Grupos</div>
+      <div class="conv on"><span class="av g">TR</span><div><b>Tritones Alcobendas</b><span>Ana G.: ¿Alguien se apunta a rodar…</span></div><div class="der"><span class="num">20:31</span><span class="nl">4</span></div></div>
+      <div class="conv"><span class="av g">IN</span><div><b>Iniciación natación</b><span>Aviso: mañana piscina 7:00</span></div><div class="der"><span class="num">18:00</span></div></div>
+      <div class="seccion">Atletas</div>
+      <div class="conv"><span class="av">CR</span><div><b>Carla R.</b><span>Perfecto, el jueves lo hago</span></div><div class="der"><span class="num">19:12</span><span class="nl">1</span></div></div>
+      <div class="conv"><span class="av">LP</span><div><b>Luis P.</b><span>Tú: Mira la sesión del sábado</span></div><div class="der"><span class="num">ayer</span></div></div>
+      <div class="conv"><span class="av">MN</span><div><b>Marta N.</b><span>Me noto la rodilla al bajar</span></div><div class="der"><span class="num">lun</span></div></div>
+      <div class="conv"><span class="av">JM</span><div><b>Jorge M.</b><span>Tú: ¿Qué tal la vuelta?</span></div><div class="der"><span class="num">9 nov</span></div></div>
+    </aside>
+
+    <main class="hilo-col">
+      <div class="hilo-cab">
+        <span class="av">TR</span>
+        <div><h2>Tritones Alcobendas</h2><small>12 miembros · 1 silenciado</small></div>
+        <span class="btn ml"><svg><use href="#i-atletas"/></svg>Miembros</span>
+        <span class="btn">Ver grupo</span>
+      </div>
+      <div class="mensajes">
+        <div class="dia">Ayer</div>
+        <div class="sis cancel"><svg><use href="#i-x"/></svg><span><b>Cancelada la piscina del miércoles 12</b> · avisados 11 por push</span></div>
+        <div class="m"><span class="av c">MB</span><div><div class="quien">Miguel B. <span class="etq">Entrenador</span><time class="num">20:14</time></div><p>Quien quiera, el miércoles hacemos el rodaje suave de 45' por su cuenta.</p><div class="meta"><svg><use href="#i-ojo"/></svg>Leído por <span class="num">9 de 12</span></div></div></div>
+        <div class="m hover">
+          <span class="av">AG</span><div><div class="quien">Ana G.<time class="num">20:31</time></div><p>¿Alguien se apunta a rodar a las 19:00 por el Juan Carlos I?</p></div>
+          <div class="acciones"><span><svg><use href="#i-resp"/></svg></span><span><svg><use href="#i-pin"/></svg></span><span style="color:var(--foreground)"><svg><use href="#i-mas"/></svg></span></div>
+          <div class="menu">
+            <div><svg><use href="#i-resp"/></svg>Responder</div>
+            <div><svg><use href="#i-pin"/></svg>Fijar arriba</div>
+            <div class="r"><svg><use href="#i-papelera"/></svg>Borrar mensaje</div>
+            <div class="sep"></div>
+            <div class="t">Ana G.</div>
+            <div class="hl"><svg><use href="#i-mute"/></svg>Silenciar…</div>
+            <div class="sub">1 hora · 24 horas · 7 días · Hasta que lo quite</div>
+            <div><svg><use href="#i-ficha"/></svg>Ver ficha</div>
+          </div>
+        </div>
+        <div class="m"><span class="av">PS</span><div><div class="quien">Pablo S.<time class="num">20:33</time></div><p>Yo voy, a las 19:00 en la entrada norte</p></div></div>
+        <div class="m"><span class="av">JM</span><div><div class="quien">Jorge M. <span class="etq silencio">Silenciado hasta jue 13</span><time class="num">21:40</time></div><p class="borrado">Borraste este mensaje · 21:42</p></div></div>
+        <div class="dia">Hoy</div>
+        <div class="sis logro"><svg><use href="#i-medalla"/></svg><span><b>Luis P.</b> ha ganado <b>Racha de 8 semanas</b></span></div>
+        <div class="sis warn"><svg><use href="#i-aviso"/></svg><span><b>Tirada del sábado 8:30:</b> lluvia 60 %, rachas de 38 km/h en Valdelatas</span></div>
+        <div class="m"><span class="av">CR</span><div><div class="quien">Carla R.<time class="num">08:02</time></div><p>Foto del material para el sábado</p><div class="foto"></div></div></div>
+      </div>
+      <div class="compositor">
+        <div class="caja"><span>Escribe a Tritones Alcobendas…</span>
+          <div class="fila"><span class="btn"><svg><use href="#i-clip"/></svg>Foto</span><label class="chk"><i></i>Fijar como anuncio</label><span class="btn pri ml">Enviar</span></div>
+        </div>
+      </div>
+    </main>
+
+    <aside class="panel">
+      <header><svg><use href="#i-pin"/></svg><h3>Fijado arriba del chat</h3></header>
+      <div class="bloque">
+        <div class="t">Horario fijo<span class="btn">+ Horario</span></div>
+        <table>
+          <tr><td><span class="dot" style="background:var(--nado)"></span></td><td><b>Piscina</b><br><span class="mut">CN Alcobendas</span></td><td><div class="dias"><span class="on">L</span><span>M</span><span class="on">X</span><span>J</span><span class="on">V</span></div></td><td class="num">7:00</td><td><svg><use href="#i-mas"/></svg></td></tr>
+          <tr><td><span class="dot" style="background:var(--bici)"></span></td><td><b>Rodillo</b><br><span class="mut">Club, sala 2</span></td><td><div class="dias"><span>L</span><span class="on">M</span><span>X</span><span class="on">J</span><span>V</span></div></td><td class="num">19:30</td><td><svg><use href="#i-mas"/></svg></td></tr>
+        </table>
+        <div class="t" style="padding-top:10px">Esta semana</div>
+        <table>
+          <tr><td class="num tach">mié 12 · 7:00</td><td class="tach">Piscina</td><td class="rojo">Cancelada</td></tr>
+          <tr><td class="num">vie 14 · 7:00</td><td>Piscina</td><td class="mut">cubierta</td></tr>
+        </table>
+      </div>
+      <div class="bloque">
+        <div class="t">Quedadas</div>
+        <table>
+          <tr><td class="num">sáb 15 · 8:30</td><td><b>Tirada larga</b><br><span class="mut">Valdelatas</span></td><td class="amb"><svg><use href="#i-nube"/></svg> 60 %</td></tr>
+        </table>
+        <div class="form">
+          <label class="full">Título<span class="in">Bici: ruta a Miraflores</span></label>
+          <label>Día<span class="in"><svg><use href="#i-cal"/></svg><span class="num">dom 23 nov</span></span></label>
+          <label>Hora<span class="in num">9:00</span></label>
+          <label class="full">Lugar<span class="in"><svg><use href="#i-lugar"/></svg>Colmenar Viejo · rotonda de la M-607</span></label>
+          <label class="full"><span class="chk" style="color:var(--foreground)"><i style="background:var(--primary);border-color:var(--primary)"></i>Al aire libre (avisar si hace mal tiempo)</span></label>
+          <div class="acc"><span class="btn">Cancelar</span><span class="btn pri">Publicar en el chat</span></div>
+        </div>
+      </div>
+      <div class="bloque" style="border-bottom:0">
+        <div class="t">Anuncios fijados <span class="mut" style="margin-left:6px;text-transform:none;letter-spacing:0">1 de 3</span></div>
+        <div class="anu"><svg><use href="#i-pin"/></svg><span>El sábado traed chubasquero; si llueve fuerte lo movemos al domingo.</span></div>
+      </div>
+    </aside>
+  </div>
+  <p class="pie"><b>Escritorio.</b> Los grupos van arriba en la misma bandeja de /mensajes (no hay pantalla nueva). Moderación desde «⋯» o clic derecho: borrar, fijar, silenciar con plazo. «Leído por 9 de 12» solo en sus mensajes. El panel derecho es lo fijado: horario (regla) y esta semana (excepciones), quedadas con su tiempo, y anuncios (el tablón fundido). Publicar escribe el aviso en el chat y manda el push.</p>
+
+  <!-- ═══════════ IPAD 1024 ═══════════ -->
+  <div class="pantalla" id="ipad">
+    <nav class="lateral">
+      <div class="logo">N</div>
+      <a><svg class="i20"><use href="#i-inicio"/></svg>Inicio</a>
+      <a><svg class="i20"><use href="#i-atletas"/></svg>Atletas</a>
+      <a class="on"><svg class="i20"><use href="#i-msg"/></svg>Mensajes</a>
+      <a><svg class="i20"><use href="#i-bib"/></svg>Biblioteca</a>
+      <a style="margin-top:auto"><svg class="i20"><use href="#i-ajustes"/></svg>Ajustes</a>
+    </nav>
+    <aside class="bandeja">
+      <header><h1>Mensajes</h1><div class="buscar"><svg><use href="#i-lupa"/></svg>Buscar</div></header>
+      <div class="seccion">Grupos</div>
+      <div class="conv on"><span class="av g">TR</span><div><b>Tritones Alcobendas</b><span>Ana G.: ¿Alguien se apunta…</span></div><div class="der"><span class="nl">4</span></div></div>
+      <div class="conv"><span class="av g">IN</span><div><b>Iniciación natación</b><span>Aviso: mañana piscina</span></div><div class="der"></div></div>
+      <div class="seccion">Atletas</div>
+      <div class="conv"><span class="av">CR</span><div><b>Carla R.</b><span>Perfecto, el jueves lo hago</span></div><div class="der"><span class="nl">1</span></div></div>
+      <div class="conv"><span class="av">LP</span><div><b>Luis P.</b><span>Tú: Mira la sesión del sábado</span></div><div class="der"></div></div>
+    </aside>
+    <main class="hilo-col">
+      <div class="hilo-cab">
+        <span class="av">TR</span>
+        <div><h2>Tritones Alcobendas</h2><small>12 miembros</small></div>
+        <span class="btn ml pri"><svg><use href="#i-pin"/></svg>Horario y quedadas</span>
+      </div>
+      <div class="mensajes">
+        <div class="sis"><svg><use href="#i-campana"/></svg><span><b>Mañana:</b> Piscina 7:00 en CN Alcobendas</span></div>
+        <div class="m"><span class="av c">MB</span><div><div class="quien">Miguel B. <span class="etq">Entrenador</span><time class="num">20:14</time></div><p>Quien quiera, el miércoles hacemos el rodaje suave de 45' por su cuenta.</p><div class="meta"><svg><use href="#i-ojo"/></svg>Leído por <span class="num">9 de 12</span></div></div></div>
+        <div class="m"><span class="av">AG</span><div><div class="quien">Ana G.<time class="num">20:31</time></div><p>¿Alguien se apunta a rodar a las 19:00?</p></div></div>
+      </div>
+      <div class="compositor"><div class="caja"><span>Escribe al grupo…</span><div class="fila"><span class="btn"><svg><use href="#i-clip"/></svg>Foto</span><span class="btn pri ml">Enviar</span></div></div></div>
+    </main>
+    <div class="velo"></div>
+    <aside class="hoja-lat">
+      <header style="padding:16px;display:flex;align-items:center;gap:8px;border-bottom:1px solid var(--border)"><svg><use href="#i-pin"/></svg><h3 style="font-size:15px">Horario y quedadas</h3><span class="btn ml" style="width:36px;padding:0;justify-content:center"><svg><use href="#i-cerrar"/></svg></span></header>
+      <div class="bloque">
+        <div class="t">Horario fijo<span class="btn">+ Horario</span></div>
+        <table>
+          <tr><td><span class="dot" style="background:var(--nado)"></span></td><td><b>Piscina</b><br><span class="mut">CN Alcobendas</span></td><td><div class="dias"><span class="on">L</span><span>M</span><span class="on">X</span><span>J</span><span class="on">V</span></div></td><td class="num">7:00</td></tr>
+          <tr><td><span class="dot" style="background:var(--bici)"></span></td><td><b>Rodillo</b><br><span class="mut">Club, sala 2</span></td><td><div class="dias"><span>L</span><span class="on">M</span><span>X</span><span class="on">J</span><span>V</span></div></td><td class="num">19:30</td></tr>
+        </table>
+        <div class="t" style="padding-top:10px">Esta semana</div>
+        <table>
+          <tr><td class="num">mié 12 · 7:00</td><td>Piscina</td><td><span class="btn peligro" style="height:32px">Cancelar solo esta</span></td></tr>
+          <tr><td class="num">vie 14 · 7:00</td><td>Piscina</td><td><span class="btn" style="height:32px">Mover solo esta</span></td></tr>
+        </table>
+      </div>
+      <div class="bloque" style="border-bottom:0">
+        <div class="t">Quedadas<span class="btn">+ Quedada</span></div>
+        <table><tr><td class="num">sáb 15 · 8:30</td><td><b>Tirada larga</b><br><span class="mut">Valdelatas</span></td><td class="amb">60 %</td></tr></table>
+      </div>
+    </aside>
+  </div>
+  <p class="pie"><b>iPad horizontal (1024).</b> Sin columna fija para lo fijado: botón en la cabecera que abre la hoja lateral. Botones de 32–36 con diana táctil; «Cancelar solo esta» crea una excepción sin tocar el horario. En vertical (768) la bandeja se pliega como hoy en /mensajes.</p>
+</div>
+</body>
+</html>
