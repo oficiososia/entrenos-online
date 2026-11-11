@@ -1,14 +1,14 @@
 /**
  * payload.ts — el CONTENIDO de los avisos Web Push que manda el entrenador, y
- * nada más (puro: sin web-push, sin Supabase): un mensaje del chat, una
- * entrada nueva del tablón del grupo y una insignia ganada.
+ * nada más (puro: sin web-push, sin Supabase): un mensaje del chat, un
+ * mensaje del chat del grupo y una insignia ganada.
  *
  * El contrato con el service worker de la app del atleta («Nexo») es
  * `{ title, body, url, tag }` (el tipo se llama `ChatPushPayload` porque nació
  * con el chat; vale para los tres). Si ese contrato cambia, cambia aquí y allí
  * a la vez; el test de este fichero lo fija.
  *
- * Quién lo llama: `chat-push.ts`, `tablon-push.ts` e `insignia-push.ts`, que
+ * Quién lo llama: `chat-push.ts`, `grupo-chat-push.ts` e `insignia-push.ts`, que
  * componen el payload y lo mandan con `emisor.ts`.
  */
 
@@ -72,38 +72,20 @@ export function buildChatPushPayload(input: {
 }
 
 // ---------------------------------------------------------------------------
-// El grupo: tablón e insignias (spec docs/specs/grupo-social/PLAN.md §Avisos)
+// El grupo: su chat e insignias (spec docs/specs/grupo-social/PLAN.md §Avisos)
 // ---------------------------------------------------------------------------
 
 /** La ruta de Nexo de la sección social del grupo. */
 export const GRUPO_PUSH_URL = "/grupo";
 
-/** Una entrada nueva del tablón sustituye a la anterior en la pantalla de bloqueo. */
-export const TABLON_PUSH_TAG = "grupo-tablon";
-
-/** Las insignias, con su propio tag (no pisan un aviso del tablón ni del chat). */
+/** Las insignias, con su propio tag (no pisan un aviso del chat). */
 export const INSIGNIA_PUSH_TAG = "grupo-insignia";
 
-/** Título del aviso del tablón cuando no se puede leer el nombre del grupo. */
+/** Título del aviso del grupo cuando no se puede leer su nombre. */
 export const GRUPO_NOMBRE_FALLBACK = "Tu grupo";
 
-/**
- * El aviso de una entrada nueva del tablón: título = nombre del grupo; cuerpo =
- * el texto truncado, o «📷 Foto» si solo lleva foto.
- */
-export function buildTablonPushPayload(input: {
-  grupoNombre: string | null | undefined;
-  cuerpo: string;
-  conFoto: boolean;
-}): ChatPushPayload {
-  const text = truncateForPush(input.cuerpo);
-  return {
-    title: input.grupoNombre?.trim() || GRUPO_NOMBRE_FALLBACK,
-    body: text !== "" ? text : input.conFoto ? attachmentLabel("image") : "",
-    url: GRUPO_PUSH_URL,
-    tag: TABLON_PUSH_TAG,
-  };
-}
+/** El aviso del chat del grupo: vive en el contrato del chat (espejo en Nexo, que también lo manda). */
+export { avisoDelChatDelGrupo as buildGrupoChatPushPayload } from "@/lib/grupo-chat/contrato";
 
 /** Un comentario nuevo en un entreno sustituye al aviso del anterior. */
 export const COMENTARIO_PUSH_TAG = "grupo-comentario";

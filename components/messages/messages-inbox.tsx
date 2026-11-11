@@ -18,6 +18,11 @@
  *     a reconciliarla después con la que llega por realtime.
  *  4. Si la feature no está disponible (tabla sin aplicar), se dice — no se
  *     pinta un hilo vacío que se leería como "no os habéis hablado nunca".
+ *
+ * LOS CHATS DE GRUPO (11-nov-2026, `docs/specs/grupo-chat/DISENO.md`) van
+ * arriba en la misma lista (`GruposDeLaBandeja`); al elegir uno, la columna
+ * de la conversación es `ChatDelGrupo` (con su propio tiempo real y lo
+ * fijado). Un atleta y un grupo no se eligen a la vez.
  */
 
 import * as React from "react";
@@ -46,14 +51,44 @@ import { ChannelComposer } from "./channel-composer";
 import { ChannelThread } from "./channel-thread";
 import { InboxList } from "./inbox-list";
 import { useMessagesRealtime } from "./use-messages-realtime";
+import { useTablaEnVivo } from "./use-tabla-en-vivo";
+import { ChatDelGrupo } from "@/components/grupos/chat/chat-del-grupo";
+import { GruposDeLaBandeja } from "@/components/grupos/chat/grupos-de-la-bandeja";
+import { noLeidosDeGruposAction } from "@/app/(app)/mensajes/grupo-chat-actions";
+import type { GrupoDeLaBandeja } from "@/lib/grupo-chat/bandeja-queries";
 
 interface MessagesInboxProps {
   initialEntries: InboxEntry[];
+  /** Los chats de grupo del entrenador (vacío si no tiene grupos o falta la migración). */
+  grupos?: GrupoDeLaBandeja[];
+  /** `?grupo=<id>`: abrir ese chat de grupo al entrar (desde la pestaña Comunidad). */
+  grupoInicial?: string | null;
 }
 
-export function MessagesInbox({ initialEntries }: MessagesInboxProps) {
+export function MessagesInbox({ initialEntries, grupos: gruposIniciales = [], grupoInicial = null }: MessagesInboxProps) {
   const [entries, setEntries] = React.useState<InboxEntry[]>(initialEntries);
-  const [selectedId, setSelectedId] = React.useState<string | null>(null);
+  const [selectedId, setSelectedIdRaw] = React.useState<string | null>(null);
+  const [grupos, setGrupos] = React.useState<GrupoDeLaBandeja[]>(gruposIniciales);
+  const [grupoId, setGrupoIdRaw] = React.useState<string | null>(
+    grupoInicial && gruposIniciales.some((g) => g.groupId === grupoInicial) ? grupoInicial : null,
+  );
+  // Un atleta y un grupo no se eligen a la vez.
+  const setSelectedId = React.useCallback((id: string | null) => {
+    setSelectedIdRaw(id);
+    if (id) setGrupoIdRaw(null);
+  }, []);
+  const setGrupoId = React.useCallback((id: string | null) => {
+    setGrupoIdRaw(id);
+    if (id) setSelectedIdRaw(null);
+  }, []);
+  const refrescarGrupos = React.useCallback(async () => {
+    try {
+      const nl = await noLeidosDeGruposAction();
+      setGrupos((gs) => gs.map((g) => ({ ...g, noLeidos: nl[g.groupId] ?? 0 })));
+    } catch (error) {
+      console.error("[MessagesInbox] noLeidosDeGrupos", error);
+    }
+  }, []);
   const [channel, setChannel] = React.useState<ChannelPayload | null>(null);
   const [loadingChannel, setLoadingChannel] = React.useState(false);
   const [unavailable, setUnavailable] = React.useState(false);
@@ -104,7 +139,7 @@ export function MessagesInbox({ initialEntries }: MessagesInboxProps) {
         setLoadingChannel(false);
       }
     },
-    [entries, reloadInbox],
+    [entries, reloadInbox, setSelectedId],
   );
 
   /* ---------------------------------------------------------------------- */
@@ -134,6 +169,11 @@ export function MessagesInbox({ initialEntries }: MessagesInboxProps) {
     },
     [reloadInbox],
   );
+
+  // Los no leídos de los grupos, en vivo (la RLS solo entrega los de SUS grupos).
+  const leerSenal = React.useCallback((fila: unknown) => (fila && typeof fila === "object" ? true : null), []);
+  const alCambiarGrupo = React.useCallback(() => void refrescarGrupos(), [refrescarGrupos]);
+  useTablaEnVivo({ tabla: "grupo_chat_mensajes", leer: leerSenal, alCambiar: alCambiarGrupo, enabled: grupos.length > 0 });
 
   const realtimeStatus = useMessagesRealtime({
     onMessage: handleRealtime,
@@ -191,7 +231,7 @@ export function MessagesInbox({ initialEntries }: MessagesInboxProps) {
         <aside
           className={cn(
             "flex min-h-0 w-full flex-col gap-2 sm:w-72 sm:shrink-0",
-            selectedId ? "hidden sm:flex" : "flex",
+            selectedId || grupoId ? "hidden sm:flex" : "flex",
           )}
         >
           <div className="flex items-center justify-between gap-2">
@@ -229,24 +269,28 @@ export function MessagesInbox({ initialEntries }: MessagesInboxProps) {
             </div>
           </div>
 
+          <div className="min-h-0 flex-1 overflow-y-auto pr-1">
+          <GruposDeLaBandeja grupos={grupos} seleccionado={grupoId} onSelect={setGrupoId} />
           <InboxList
             entries={entries}
             selectedAthleteId={selectedId}
             onSelect={(id) => void openChannel(id)}
-            className="min-h-0 flex-1 overflow-y-auto pr-1"
           />
+          </div>
         </aside>
 
         {/* Conversación */}
         <section
           className={cn(
             "min-h-0 min-w-0 flex-1 flex-col rounded-[10px] border",
-            selectedId ? "flex" : "hidden sm:flex",
+            selectedId || grupoId ? "flex" : "hidden sm:flex",
           )}
         >
-          {!selected ? (
+          {grupoId ? (
+            <ChatDelGrupo key={grupoId} groupId={grupoId} onVolver={() => setGrupoId(null)} onLeido={() => void refrescarGrupos()} />
+          ) : !selected ? (
             <div className="flex flex-1 items-center justify-center p-8">
-              <p className="text-sm text-muted-foreground">Elige un atleta.</p>
+              <p className="text-sm text-muted-foreground">Elige un grupo o un atleta.</p>
             </div>
           ) : (
             <>

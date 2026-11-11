@@ -36,9 +36,6 @@ const cargarComentariosAction = vi.fn(async () => ({
   ],
 }));
 vi.mock("@/app/(app)/athletes/grupos/comunidad-actions", () => ({
-  publicarEnTablonAction: vi.fn(),
-  fijarEnTablonAction: vi.fn(),
-  borrarDelTablonAction: vi.fn(),
   cargarFeedAction: vi.fn(),
   cargarComentariosAction: () => cargarComentariosAction(),
   comentarAction: vi.fn(),
@@ -51,20 +48,9 @@ const { Comunidad } = await import("@/components/grupos/comunidad/comunidad");
 const GRUPO = "11111111-1111-4111-8111-111111111111";
 
 const DATOS: ComunidadLeida = {
-  tablon: {
+  anuncios: {
     estado: "ok",
-    datos: [
-      {
-        id: "t1",
-        group_id: GRUPO,
-        cuerpo: "Quedada el sábado",
-        adjunto_path: null,
-        adjunto_mime: null,
-        fijado: true,
-        creado_en: "2026-11-01T09:00:00Z",
-        coach_nombre: "Borja",
-      },
-    ],
+    datos: [{ id: "t1", cuerpo: "Quedada el sábado", adjuntoPath: null, fijadoEn: "2026-11-01T09:00:00Z", creadoEn: "2026-11-01T09:00:00Z", autorNombre: "Borja" }],
   },
   meta: {
     estado: "ok",

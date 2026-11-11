@@ -1,4 +1,6 @@
 import { requireCoachPage } from "@/lib/auth";
+import { leerGruposDeLaBandeja } from "@/lib/grupo-chat/bandeja-queries";
+import { createClient } from "@/lib/supabase/server";
 import { MessagesInbox } from "@/components/messages/messages-inbox";
 import { InboxSummaryErrorBanner } from "@/components/messages/inbox-summary-error-banner";
 import { TestAthletesToggle } from "@/components/athletes/test-athletes-toggle";
@@ -23,9 +25,13 @@ export default async function MensajesPage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  await requireCoachPage();
-  const { entries, summaryReadError, includeTest, testAthleteCount } =
-    await fetchInbox(await searchParams);
+  const coach = await requireCoachPage();
+  const params = await searchParams;
+  const [{ entries, summaryReadError, includeTest, testAthleteCount }, grupos] = await Promise.all([
+    fetchInbox(params),
+    createClient().then((s) => leerGruposDeLaBandeja(s, coach.id)),
+  ]);
+  const grupoInicial = typeof params.grupo === "string" ? params.grupo : null;
   const unread = totalInboxUnread(entries);
 
   return (
@@ -47,7 +53,11 @@ export default async function MensajesPage({
         />
       </div>
       {summaryReadError ? <InboxSummaryErrorBanner /> : null}
-      <MessagesInbox initialEntries={entries} />
+      <MessagesInbox
+        initialEntries={entries}
+        grupos={grupos.estado === "ok" ? grupos.datos : []}
+        grupoInicial={grupoInicial}
+      />
     </div>
   );
 }

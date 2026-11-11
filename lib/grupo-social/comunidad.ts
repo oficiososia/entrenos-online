@@ -1,7 +1,7 @@
 /**
  * LA COMUNIDAD del grupo vista por el ENTRENADOR (pestaña «Comunidad» de la
  * ficha del grupo, `components/grupos/comunidad/`): lo puro que necesita esa
- * pantalla y sus actions — validar lo que escribe (tablón, comentario, meta),
+ * pantalla y sus actions — validar lo que escribe (comentario, meta; el tablón se fundió en el chat del grupo el 11-nov, `lib/grupo-chat/`),
  * cómo se lee cada fila del feed y la tabla entera de los rankings (él la ve
  * completa: `grupo_rankings_semana` con `p_group_id`).
  *
@@ -11,56 +11,15 @@
  * `comunidad.test.ts`.
  */
 
-import { IMAGE_MIMES, isPathInAthleteFolder } from "@/lib/messages/attachments";
 import type { ClaveRanking, FilaFeed, FilaRanking, ItemTipo } from "@/lib/grupo-social/contrato";
 import { esClaveInsignia, tituloDeInsignia } from "@/lib/grupo-social/insignias";
 import { PARAMETROS_GRUPO_SOCIAL } from "@/lib/grupo-social/parametros";
 import { formatearValor, RANKINGS } from "@/lib/grupo-social/rankings";
 
-/** Lo más largo que admite `grupo_tablon_publicar` (y el CHECK de `grupo_tablon.cuerpo`). */
-export const TABLON_TEXTO_MAX = 2000;
-
 /** Lo más largo de un comentario: `max_comentario` de `private.grupo_social_parametros`. */
 export const COMENTARIO_MAX = 500;
 
-/** Tope de la foto del tablón: el `file_size_limit` del bucket `grupo-adjuntos`. */
-export const TABLON_FOTO_MAX_BYTES = 10 * 1024 * 1024;
-
 export type Validado<T> = { ok: true; valor: T } | { ok: false; error: string };
-
-/** El texto de una entrada del tablón: recortado; vacío solo si lleva foto. */
-export function validarTextoTablon(cuerpo: unknown, conFoto: boolean): Validado<string> {
-  const texto = typeof cuerpo === "string" ? cuerpo.trim() : "";
-  if (Array.from(texto).length > TABLON_TEXTO_MAX) return { ok: false, error: `Como mucho ${TABLON_TEXTO_MAX} caracteres.` };
-  if (texto === "" && !conFoto) return { ok: false, error: "Escribe algo o añade una foto." };
-  return { ok: true, valor: texto };
-}
-
-export interface AdjuntoDelTablon {
-  path: string;
-  mime: string;
-  bytes: number;
-}
-
-/**
- * La foto ya subida: carpeta de ESTE grupo (`<group_id>/<uuid>.<ext>`, la
- * misma forma que genera `buildAttachmentPath`), una imagen de la lista del
- * bucket y ≤ 10 MB. La RPC y la policy de storage lo vuelven a exigir; esto
- * da un error legible antes.
- */
-export function validarAdjuntoTablon(adjunto: unknown, groupId: string): Validado<AdjuntoDelTablon> {
-  const a = adjunto as Partial<AdjuntoDelTablon> | null;
-  if (!a || typeof a.path !== "string" || typeof a.mime !== "string" || typeof a.bytes !== "number") {
-    return { ok: false, error: "La foto no es válida." };
-  }
-  // `isPathInAthleteFolder` comprueba «<carpeta>/<uuid>.<ext>»: aquí la carpeta es el grupo.
-  if (!isPathInAthleteFolder(a.path, groupId)) return { ok: false, error: "La foto no es de este grupo." };
-  if (!(IMAGE_MIMES as readonly string[]).includes(a.mime)) return { ok: false, error: "Solo fotos (JPEG, PNG, WebP o HEIC)." };
-  if (!Number.isInteger(a.bytes) || a.bytes <= 0 || a.bytes > TABLON_FOTO_MAX_BYTES) {
-    return { ok: false, error: "La foto pesa más de 10 MB." };
-  }
-  return { ok: true, valor: { path: a.path, mime: a.mime, bytes: a.bytes } };
-}
 
 /** Un comentario: 1..`COMENTARIO_MAX` caracteres tras recortar. */
 export function validarComentario(cuerpo: unknown): Validado<string> {

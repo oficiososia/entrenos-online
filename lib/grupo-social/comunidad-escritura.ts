@@ -1,7 +1,7 @@
 /**
  * Las ESCRITURAS de la pestaña «Comunidad» del grupo (app del entrenador):
- * publicar, fijar y borrar en el tablón (y quitar su foto del bucket), comentar
- * y moderar comentarios, y fijar la meta común del grupo.
+ * comentar y moderar comentarios, y fijar la meta común del grupo (el tablón
+ * se fundió en el chat del grupo el 11-nov: `lib/grupo-chat/escrituras.ts`).
  *
  * Validan con `comunidad.ts` y escriben por las RPC de `contrato.ts`, que
  * vuelven a comprobar en SQL que el grupo es de quien llama
@@ -14,28 +14,17 @@
  * Las llaman las actions de `app/(app)/athletes/grupos/comunidad-actions.ts`.
  */
 
-import { BUCKET_GRUPO, RPC_GRUPO, type ItemTipo } from "@/lib/grupo-social/contrato";
-import {
-  validarAdjuntoTablon,
-  validarComentario,
-  validarMetaSemanal,
-  validarTextoTablon,
-  type AdjuntoDelTablon,
-} from "@/lib/grupo-social/comunidad";
+import { RPC_GRUPO, type ItemTipo } from "@/lib/grupo-social/contrato";
+import { validarComentario, validarMetaSemanal } from "@/lib/grupo-social/comunidad";
 import { esSinActivar, mensajeDeError, MIGRACION_GRUPO_SOCIAL, type ErrorDeBd } from "@/lib/grupo-social/comunidad-queries";
 
 export type Escrito<T = undefined> = { ok: true; datos: T } | { ok: false; error: string };
 
-/** El cliente de sesión: RPC, tablas y el storage para quitar la foto. */
+/** El cliente de sesión: RPC y tablas. */
 export interface ComunidadEscrituraSupabase {
   rpc: (fn: string, args?: Record<string, unknown>) => PromiseLike<{ data: unknown; error: ErrorDeBd }>;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   from: (table: string) => any;
-  storage: {
-    from: (bucket: string) => {
-      remove: (paths: string[]) => PromiseLike<{ error: { message?: string } | null }>;
-    };
-  };
 }
 
 export const MENSAJE_SIN_ACTIVAR = `La comunidad está pendiente de activar: falta la migración ${MIGRACION_GRUPO_SOCIAL}.`;
@@ -56,73 +45,6 @@ async function rpc(
   } catch (e) {
     return { data: null, error: { message: e instanceof Error ? e.message : String(e) } };
   }
-}
-
-// ---------------------------------------------------------------------------
-// Tablón
-// ---------------------------------------------------------------------------
-
-export interface PublicacionDelTablon {
-  groupId: string;
-  cuerpo: unknown;
-  adjunto?: unknown;
-  fijado?: boolean;
-}
-
-/** Publica (texto 0..2000, vacío solo con foto ya subida a `grupo-adjuntos/<group_id>/…`). Devuelve el id. */
-export async function publicarEnTablon(
-  supabase: ComunidadEscrituraSupabase,
-  entrada: PublicacionDelTablon,
-): Promise<Escrito<{ id: string; cuerpo: string; adjunto: AdjuntoDelTablon | null }>> {
-  let adjunto: AdjuntoDelTablon | null = null;
-  if (entrada.adjunto != null) {
-    const a = validarAdjuntoTablon(entrada.adjunto, entrada.groupId);
-    if (!a.ok) return a;
-    adjunto = a.valor;
-  }
-  const t = validarTextoTablon(entrada.cuerpo, adjunto !== null);
-  if (!t.ok) return t;
-
-  const { data, error } = await rpc(supabase, RPC_GRUPO.tablonPublicar, {
-    p_group_id: entrada.groupId,
-    p_cuerpo: t.valor,
-    p_adjunto_path: adjunto?.path ?? null,
-    p_adjunto_mime: adjunto?.mime ?? null,
-    p_adjunto_bytes: adjunto?.bytes ?? null,
-    p_fijado: entrada.fijado === true,
-  });
-  if (error || typeof data !== "string") return fallo(error, "publicar en el tablón", "No se pudo publicar.");
-  return { ok: true, datos: { id: data, cuerpo: t.valor, adjunto } };
-}
-
-export async function fijarEnTablon(
-  supabase: ComunidadEscrituraSupabase,
-  id: string,
-  fijado: boolean,
-): Promise<Escrito> {
-  const { data, error } = await rpc(supabase, RPC_GRUPO.tablonFijar, { p_id: id, p_fijado: fijado });
-  if (error) return fallo(error, "fijar en el tablón", "No se pudo cambiar.");
-  if (data !== true) return { ok: false, error: "Esa entrada ya no está." };
-  return { ok: true, datos: undefined };
-}
-
-/**
- * Quita la entrada y, si llevaba foto, la borra del bucket (la policy de
- * borrado de `grupo-adjuntos` es del entrenador del grupo). Si el fichero no
- * se puede borrar, la entrada ya no está y eso es lo que importa: se registra.
- */
-export async function borrarDelTablon(supabase: ComunidadEscrituraSupabase, id: string): Promise<Escrito> {
-  const { data, error } = await rpc(supabase, RPC_GRUPO.tablonBorrar, { p_id: id });
-  if (error) return fallo(error, "borrar del tablón", "No se pudo borrar.");
-  if (typeof data === "string" && data !== "") {
-    try {
-      const { error: e } = await supabase.storage.from(BUCKET_GRUPO).remove([data]);
-      if (e) console.error("[comunidad] borrar la foto del tablón", e);
-    } catch (e) {
-      console.error("[comunidad] borrar la foto del tablón", e);
-    }
-  }
-  return { ok: true, datos: undefined };
 }
 
 // ---------------------------------------------------------------------------

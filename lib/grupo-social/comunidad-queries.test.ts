@@ -51,28 +51,30 @@ describe("esSinActivar y mensajeDeError", () => {
 });
 
 describe("leerComunidad", () => {
-  it("lee las seis secciones con p_group_id", async () => {
+  it("lee las seis secciones con p_group_id (los anuncios, del chat del grupo)", async () => {
     const c = cliente({});
     const r = await leerComunidad(c, GRUPO);
     const llamadas = c.rpc.mock.calls.map((x) => x[0]);
     expect(llamadas.sort()).toEqual(
-      ["grupo_consentimientos", "grupo_feed", "grupo_meta_semana", "grupo_rankings_semana", "grupo_tablon_leer"].sort(),
+      ["grupo_chat_fijados", "grupo_consentimientos", "grupo_feed", "grupo_meta_semana", "grupo_rankings_semana"].sort(),
     );
     for (const [, args] of c.rpc.mock.calls as unknown as Array<[string, Record<string, unknown>]>) {
       expect(args.p_group_id).toBe(GRUPO);
     }
     expect(c.from).toHaveBeenCalledWith("athlete_groups");
-    expect(r.tablon).toEqual({ estado: "ok", datos: [] });
+    expect(r.anuncios).toEqual({ estado: "ok", datos: [] });
     expect(r.metaFijada).toEqual({ estado: "ok", datos: null });
   });
 
   it("sin la migración: pendiente; con otro fallo: error con mensaje (no vacío)", async () => {
     const c = cliente({
-      grupo_tablon_leer: { data: null, error: { code: "PGRST202", message: "Could not find the function" } },
+      grupo_chat_fijados: { data: null, error: { code: "PGRST202", message: "Could not find the function" } },
+      grupo_meta_semana: { data: null, error: { code: "PGRST202", message: "Could not find the function" } },
       grupo_rankings_semana: { data: null, error: { code: "42501", message: "grupo_social: solo_entrenador" } },
     });
     const r = await leerComunidad(c, GRUPO);
-    expect(r.tablon).toEqual({ estado: "pendiente" });
+    expect(r.anuncios).toEqual({ estado: "no_activado" });
+    expect(r.meta).toEqual({ estado: "pendiente" });
     expect(r.rankings).toEqual({ estado: "error", mensaje: "Este grupo no es tuyo." });
   });
 
@@ -80,7 +82,7 @@ describe("leerComunidad", () => {
     const c = cliente({});
     c.rpc.mockRejectedValueOnce(new Error("red"));
     const r = await leerComunidad(c, GRUPO);
-    const estados = [r.tablon, r.meta, r.rankings, r.consentimientos, r.feed].map((s) => s.estado);
+    const estados = [r.anuncios, r.meta, r.rankings, r.consentimientos, r.feed].map((s) => s.estado);
     expect(estados).toContain("error");
   });
 });

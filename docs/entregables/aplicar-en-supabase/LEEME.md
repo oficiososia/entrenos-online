@@ -86,6 +86,17 @@ Pega UNO A UNO, en este orden, y comprueba que cada uno acaba sin error antes de
    probada en PGlite junto a la 13 (`lib/rgpd/migracion-derechos.test.ts`). Sin ella: el borrado sigue como hoy y la descarga marca esas
    secciones como «aún no activada». Después: desplegar Nexo.
 
+15. `15-grupo-chat.sql` — EL CHAT DEL GRUPO (spec `docs/specs/grupo-chat/DISENO.md`, decisiones del 11-nov): tablas
+   `grupo_chat_mensajes`, `grupo_chat_lecturas`, `grupo_citas` (horario fijo y quedadas) y `grupo_citas_excepciones`; columnas
+   `athlete_group_members.chat_silenciado_*` y `grupo_social_ajustes.chat_avisos`; RLS rápida con `fn_mis_grupos_ids` /
+   `fn_mis_grupos_gestionados_ids`; RPC `grupo_chat_*`, `grupo_citas_*`, `grupo_push_destinos_chat` y la purga `grupo_chat_purgar`
+   (secreto `rgpd_purga`); la tabla entra en Realtime. FUNDE EL TABLÓN: cada entrada pasa a mensaje fijado del entrenador y se
+   QUITAN `grupo_tablon`, `grupo_tablon_*` y `grupo_push_destinos_grupo` (los `drop` son a propósito). Va DESPUÉS de la 14 (y de
+   la 12, por el CHECK de motivos que amplía). Copia idéntica: `supabase/migrations/20261111100000_grupo_chat.sql`; probada en
+   PGlite (`lib/grupo-chat/migracion-grupo-chat.test.ts`). Después: desplegar LAS DOS apps (sin ella el chat sale como «aún no
+   activado» y el tablón deja de verse; desplegar sin pegarla deja el tablón oculto hasta pegarla) y añadir el cron
+   `/api/cron/grupo-vispera` (va en `vercel.json`).
+
 Ya aplicada (no repetir): `20261108130000_metas_mensuales_grupo.sql` (metas mensuales).
 
 Después: desplegar la app del entrenador (`entrenos-online`) — el cron que OTORGA las insignias vive ahí.

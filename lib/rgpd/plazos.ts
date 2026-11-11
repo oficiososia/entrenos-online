@@ -20,6 +20,13 @@
  *     filas con `bloqueada_en`, migración 20261110100000): `ANOS_PRUEBA_CONSENTIMIENTO`
  *     desde el borrado (arts. 5.2 y 7.1 RGPD; 3 años = prescripción de las
  *     infracciones muy graves, LOPDGDD art. 72 ⚖️). La quita `consentimientos_purgar`.
+ *   · El CHAT DEL GRUPO (decisión D4 del dueño, 11-nov-2026, spec
+ *     docs/specs/grupo-chat/DISENO.md §6): cada mensaje `MESES_CHAT_GRUPO`
+ *     desde que se escribe; sus fotos `DIAS_FOTOS_CHAT_GRUPO` (queda «Foto
+ *     caducada»); los avisos del sistema `DIAS_AVISOS_SISTEMA_CHAT`; y el
+ *     registro de avisos push enviados (`grupo_avisos_enviados`, que solo
+ *     sirve para agrupar) `DIAS_AVISOS_ENVIADOS`. Lo ejecuta `grupo_chat_purgar`
+ *     (`lib/rgpd/purga-chat-grupo.ts`), en el mismo cron.
  *
  * Puro: sin BD ni reloj propio (la hora entra por parámetro).
  */
@@ -32,6 +39,18 @@ export const DIAS_DATOS_DEL_ALTA = 30;
 
 /** Años que se guarda, bloqueada, la prueba de los consentimientos tras borrar la ficha. */
 export const ANOS_PRUEBA_CONSENTIMIENTO = 3;
+
+/** Meses que se conserva cada mensaje del chat del grupo desde que se escribe. */
+export const MESES_CHAT_GRUPO = 12;
+
+/** Días que se conserva la foto de un mensaje del chat del grupo. */
+export const DIAS_FOTOS_CHAT_GRUPO = 90;
+
+/** Días que se conservan los avisos del sistema en el chat del grupo. */
+export const DIAS_AVISOS_SISTEMA_CHAT = 90;
+
+/** Días que se conserva el registro de avisos push del grupo ya enviados. */
+export const DIAS_AVISOS_ENVIADOS = 90;
 
 export interface LimitesDeConservacion {
   /** Se borra por completo quien esté de baja desde ANTES de esta fecha. */
@@ -66,5 +85,23 @@ export function limitesDeConservacion(ahora: Date): LimitesDeConservacion {
     bajaAntesDe: restarMeses(ahora, MESES_TRAS_LA_BAJA),
     altaResueltaAntesDe: new Date(ahora.getTime() - DIAS_DATOS_DEL_ALTA * 86_400_000),
     pruebaBloqueadaAntesDe: restarMeses(ahora, ANOS_PRUEBA_CONSENTIMIENTO * 12),
+  };
+}
+
+export interface LimitesDelChatDelGrupo {
+  mensajesAntesDe: Date;
+  fotosAntesDe: Date;
+  sistemaAntesDe: Date;
+  avisosEnviadosAntesDe: Date;
+}
+
+/** Las fechas de corte del chat del grupo para una pasada hecha en `ahora`. */
+export function limitesDelChatDelGrupo(ahora: Date): LimitesDelChatDelGrupo {
+  const dias = (n: number) => new Date(ahora.getTime() - n * 86_400_000);
+  return {
+    mensajesAntesDe: restarMeses(ahora, MESES_CHAT_GRUPO),
+    fotosAntesDe: dias(DIAS_FOTOS_CHAT_GRUPO),
+    sistemaAntesDe: dias(DIAS_AVISOS_SISTEMA_CHAT),
+    avisosEnviadosAntesDe: dias(DIAS_AVISOS_ENVIADOS),
   };
 }

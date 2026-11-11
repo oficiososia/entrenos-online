@@ -1,6 +1,6 @@
 /**
  * Las LECTURAS de la pestaña «Comunidad» del grupo (app del entrenador): el
- * tablón, la meta común (la que rige y la que él fijó), los rankings enteros,
+ * la meta común (la que rige y la que él fijó), los rankings enteros,
  * quién comparte, el feed tal como lo ve el grupo y los comentarios de un
  * ítem. Todo por las RPC de `contrato.ts` con `p_group_id` (SECURITY DEFINER:
  * comprueban en SQL que el grupo es de quien llama) salvo la meta fijada, que
@@ -15,6 +15,8 @@
  * y las actions de `app/(app)/athletes/grupos/comunidad-actions.ts`.
  */
 
+import type { AnuncioFijado } from "@/lib/grupo-chat/contrato";
+import { leerAnunciosFijados, type LecturaDelChat } from "@/lib/grupo-chat/lecturas";
 import {
   motivoDelError,
   RPC_GRUPO,
@@ -23,7 +25,6 @@ import {
   type FilaFeed,
   type FilaMeta,
   type FilaRanking,
-  type FilaTablon,
   type ItemTipo,
 } from "@/lib/grupo-social/contrato";
 
@@ -99,13 +100,6 @@ const filas = <T>(data: unknown): T[] => (Array.isArray(data) ? (data as T[]) : 
 
 // ---------------------------------------------------------------------------
 
-/** Cuántas entradas del tablón se leen (lo fijado primero). */
-export const TABLON_LIMITE = 50;
-
-export function leerTablon(supabase: ComunidadSupabase, groupId: string): Promise<Seccion<FilaTablon[]>> {
-  return llamar(supabase, RPC_GRUPO.tablonLeer, { p_group_id: groupId, p_limite: TABLON_LIMITE }, "tablón", filas<FilaTablon>);
-}
-
 /** La meta de esta semana; `null` si la RPC no devuelve fila. Las cifras y `participantes` pueden llegar a `null` (menos de 3 con plan que comparten). */
 export function leerMeta(supabase: ComunidadSupabase, groupId: string): Promise<Seccion<FilaMeta | null>> {
   return llamar(supabase, RPC_GRUPO.metaSemana, { p_group_id: groupId }, "meta", (data) => {
@@ -176,7 +170,8 @@ export function leerComentarios(
 }
 
 export interface ComunidadLeida {
-  tablon: Seccion<FilaTablon[]>;
+  /** Los anuncios fijados del chat del grupo (lo que era el tablón; se escriben en el chat). */
+  anuncios: LecturaDelChat<AnuncioFijado[]>;
   meta: Seccion<FilaMeta | null>;
   metaFijada: Seccion<number | null>;
   rankings: Seccion<FilaRanking[]>;
@@ -186,13 +181,13 @@ export interface ComunidadLeida {
 
 /** Todo lo de la pestaña, en paralelo. */
 export async function leerComunidad(supabase: ComunidadSupabase, groupId: string): Promise<ComunidadLeida> {
-  const [tablon, meta, metaFijada, rankings, consentimientos, feed] = await Promise.all([
-    leerTablon(supabase, groupId),
+  const [anuncios, meta, metaFijada, rankings, consentimientos, feed] = await Promise.all([
+    leerAnunciosFijados(supabase, groupId),
     leerMeta(supabase, groupId),
     leerMetaFijada(supabase, groupId),
     leerRankings(supabase, groupId),
     leerConsentimientos(supabase, groupId),
     leerFeed(supabase, groupId),
   ]);
-  return { tablon, meta, metaFijada, rankings, consentimientos, feed };
+  return { anuncios, meta, metaFijada, rankings, consentimientos, feed };
 }

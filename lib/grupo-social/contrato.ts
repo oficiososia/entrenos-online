@@ -26,17 +26,12 @@ export const RPC_GRUPO = {
   comentar: "grupo_comentar",
   borrarComentario: "grupo_borrar_comentario",
   comentariosDe: "grupo_comentarios_de",
-  tablonLeer: "grupo_tablon_leer",
-  tablonPublicar: "grupo_tablon_publicar",
-  tablonFijar: "grupo_tablon_fijar",
-  tablonBorrar: "grupo_tablon_borrar",
   insigniasDe: "grupo_insignias_de",
   estadisticasParaInsignias: "grupo_estadisticas_para_insignias",
   atletasParaInsignias: "grupo_atletas_para_insignias",
   misEstadisticasParaInsignias: "grupo_mis_estadisticas_para_insignias",
   otorgarInsignias: "grupo_otorgar_insignias",
   pushDestinosItem: "grupo_push_destinos_item",
-  pushDestinosGrupo: "grupo_push_destinos_grupo",
   pushDestinosCron: "grupo_push_destinos_cron",
   pushSoltar: "grupo_push_soltar",
   pushSoltarCron: "grupo_push_soltar_cron",
@@ -48,9 +43,6 @@ export const RPC_GRUPO = {
   metasAvisosEstado: "grupo_metas_avisos_estado",
   metasAvisosParametros: "grupo_metas_avisos_parametros",
 } as const;
-
-/** El bucket privado de la foto del tablón: `<group_id>/<uuid>.<ext>`. */
-export const BUCKET_GRUPO = "grupo-adjuntos";
 
 export type ItemTipo = "sesion" | "actividad" | "insignia";
 
@@ -148,18 +140,6 @@ export interface FilaComentario {
   cuerpo: string;
   creado_en: string;
   puedo_borrar: boolean;
-}
-
-/** `grupo_tablon_leer(p_group_id, p_limite)`. */
-export interface FilaTablon {
-  id: string;
-  group_id: string;
-  cuerpo: string;
-  adjunto_path: string | null;
-  adjunto_mime: string | null;
-  fijado: boolean;
-  creado_en: string;
-  coach_nombre: string;
 }
 
 /** `grupo_insignias_de(p_athlete_id)` y lo que devuelve `grupo_otorgar_insignias`. */

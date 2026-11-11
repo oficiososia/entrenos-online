@@ -2,8 +2,9 @@
 
 /**
  * comunidad.tsx — LA PESTAÑA «Comunidad» de la ficha del grupo (spec
- * `docs/specs/grupo-social/PLAN.md` §Lo que ve el entrenador): el tablón,
- * la meta común, los rankings de la semana, el feed con su moderación y
+ * `docs/specs/grupo-social/PLAN.md` §Lo que ve el entrenador): los anuncios
+ * fijados del chat del grupo (el tablón se fundió en el chat el 11-nov; se
+ * escriben y fijan en el chat, `/mensajes?grupo=<id>`), la meta común, los rankings de la semana, el feed con su moderación y
  * quién comparte. Cada sección pinta su propio estado (pendiente de activar
  * o error) sin tumbar a las demás.
  *
@@ -21,23 +22,12 @@ import { EstadoDeSeccion } from "./estado-de-seccion";
 import { Feed } from "./feed";
 import { MetasDelMes } from "./metas-del-mes";
 import { MetaDeLaSemana, TablaDeRankings } from "./meta-y-rankings";
-import { Tablon } from "./tablon";
+import { AnunciosDelChat } from "./anuncios-del-chat";
 
 export function Comunidad({ groupId, datos, metas }: { groupId: string; datos: ComunidadLeida; metas?: Seccion<MetasDelGrupo> }) {
   return (
     <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-2">
-      <Card>
-        <CardHeader>
-          <CardTitle>Tablón</CardTitle>
-        </CardHeader>
-        <CardContent>
-          {datos.tablon.estado === "ok" ? (
-            <Tablon groupId={groupId} inicial={datos.tablon.datos} />
-          ) : (
-            <EstadoDeSeccion seccion={datos.tablon} />
-          )}
-        </CardContent>
-      </Card>
+      <AnunciosDelChat groupId={groupId} anuncios={datos.anuncios} />
 
       <div className="flex min-w-0 flex-col gap-4">
         <Card>

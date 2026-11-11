@@ -29,6 +29,10 @@
     {
       "path": "/api/cron/grupo",
       "schedule": "0 6 * * *"
+    },
+    {
+      "path": "/api/cron/grupo-vispera",
+      "schedule": "0 18 * * *"
     }
   ]
 }

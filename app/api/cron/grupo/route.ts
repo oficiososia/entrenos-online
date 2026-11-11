@@ -5,6 +5,9 @@
  * (`pasadaDeInsignias`, lib/grupo-social/cron-insignias.ts); y, de las metas
  * del mes del grupo, las insignias del mes cerrado y los avisos «Tu grupo»
  * (meta/récord, cierre del mes y empujón de los últimos días; uno al día).
+ * Y el CHAT DEL GRUPO (`pasadaDelDia`, lib/grupo-chat/cron-chat.ts): el tiempo
+ * adverso de las citas que quedan hoy y los logros recién otorgados (en el
+ * chat aunque no haya claves VAPID; el push, solo con ellas).
  *
  * Seguridad: Vercel manda `Authorization: Bearer <CRON_SECRET>`; sin ese
  * secreto, 401. A la base se habla sin sesión y con `GRUPO_CRON_DB_SECRET`
@@ -15,7 +18,10 @@
  */
 import { NextResponse } from "next/server";
 
+import { pasadaDelDia } from "@/lib/grupo-chat/cron-chat";
 import { pasadaDeInsignias } from "@/lib/grupo-social/cron-insignias";
+import { obtenerPrevisionHoraria } from "@/lib/meteo/open-meteo";
+import { avisoDelChatDesdeElCron } from "@/lib/push/grupo-chat-push";
 import { secretoValido } from "@/lib/intervals/traida-automatica";
 import { readVapidConfig } from "@/lib/push/config";
 import { avisarDeInsignias } from "@/lib/push/insignia-push";
@@ -41,12 +47,26 @@ export async function GET(request: Request): Promise<Response> {
   const vapid = readVapidConfig();
   if (!vapid) console.warn("[cron.grupo] sin claves VAPID: se otorgan las insignias sin avisar.");
 
+  const otorgadas: { athlete_id: string; clave: string; periodo: string }[] = [];
   const r = await pasadaDeInsignias({
     supabase,
     secreto,
     avisar: vapid ? (titulos) => avisarDeInsignias(supabase, secreto, titulos, vapid) : undefined,
     avisarMetas: vapid ? (avisos) => avisarDeMetas(supabase, secreto, avisos, vapid) : undefined,
+    alOtorgar: (filas) => {
+      otorgadas.push(...filas);
+    },
   });
-  if (!r.ok) return NextResponse.json({ ok: false, motivo: r.motivo, mensaje: r.mensaje }, { status: 500 });
-  return NextResponse.json(r);
+  // El chat va aparte: un fallo de las insignias no lo apaga, ni al revés.
+  const chat = await pasadaDelDia(
+    {
+      supabase,
+      secreto,
+      prevision: obtenerPrevisionHoraria,
+      avisar: vapid ? avisoDelChatDesdeElCron(supabase, secreto, vapid) : undefined,
+    },
+    otorgadas,
+  ).catch((e) => ({ ok: false as const, mensaje: String(e) }));
+  if (!r.ok) return NextResponse.json({ ok: false, motivo: r.motivo, mensaje: r.mensaje, chat }, { status: 500 });
+  return NextResponse.json({ ...r, chat });
 }

@@ -4,7 +4,7 @@ import {
   buildChatPushPayload,
   buildComentarioPushPayload,
   buildInsigniaPushPayload,
-  buildTablonPushPayload,
+  buildGrupoChatPushPayload,
   CHAT_PUSH_TAG,
   CHAT_PUSH_URL,
   COACH_NAME_FALLBACK,
@@ -13,23 +13,23 @@ import {
   truncateForPush,
 } from "@/lib/push/payload";
 
-describe("buildTablonPushPayload", () => {
-  it("título = el grupo, cuerpo = el texto truncado, url /grupo, tag grupo-tablon", () => {
-    expect(buildTablonPushPayload({ grupoNombre: " Tritones ", cuerpo: "Quedada\nel sábado", conFoto: true })).toEqual({
-      title: "Tritones",
-      body: "Quedada el sábado",
-      url: "/grupo",
-      tag: "grupo-tablon",
-    });
-    expect(Array.from(buildTablonPushPayload({ grupoNombre: "G", cuerpo: "a".repeat(500), conFoto: false }).body)).toHaveLength(
-      PUSH_BODY_MAX,
-    );
+describe("buildGrupoChatPushPayload", () => {
+  it("título = el grupo, cuerpo = «Autor: texto», url /grupo/chat, tag grupo-chat", () => {
+    expect(
+      buildGrupoChatPushPayload({ grupoNombre: " Tritones ", autorNombre: "Ana G.", cuerpo: "Quedada\nel sábado", conFoto: false, esSistema: false }),
+    ).toEqual({ title: "Tritones", body: "Ana G.: Quedada el sábado", url: "/grupo/chat", tag: "grupo-chat" });
+    expect(
+      Array.from(buildGrupoChatPushPayload({ grupoNombre: "G", autorNombre: "A", cuerpo: "a".repeat(500), conFoto: false, esSistema: false }).body),
+    ).toHaveLength(PUSH_BODY_MAX);
   });
 
-  it("solo foto → «📷 Foto»; sin nombre → «Tu grupo»", () => {
-    const p = buildTablonPushPayload({ grupoNombre: null, cuerpo: "  ", conFoto: true });
+  it("aviso del sistema: su texto sin autor; solo foto → «📷 Foto»; sin nombre → «Tu grupo»", () => {
+    expect(
+      buildGrupoChatPushPayload({ grupoNombre: "G", autorNombre: null, cuerpo: "Mañana: Piscina 7:00", conFoto: false, esSistema: true }).body,
+    ).toBe("Mañana: Piscina 7:00");
+    const p = buildGrupoChatPushPayload({ grupoNombre: null, autorNombre: "Borja", cuerpo: "  ", conFoto: true, esSistema: false });
     expect(p.title).toBe(GRUPO_NOMBRE_FALLBACK);
-    expect(p.body).toBe("📷 Foto");
+    expect(p.body).toBe("Borja: 📷 Foto");
   });
 });
 

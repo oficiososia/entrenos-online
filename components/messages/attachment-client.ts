@@ -10,8 +10,8 @@
  * Lo usan `channel-composer.tsx` (subir) y `message-attachment.tsx` (ver). La
  * lógica sin navegador —tipos, topes, rutas— está en `lib/messages/attachments.ts`.
  *
- * También la foto del TABLÓN del grupo (`components/grupos/comunidad/`): mismo
- * reducir-y-subir, a otro bucket privado (`grupo-adjuntos/<group_id>/…`), por
+ * También la foto del CHAT DEL GRUPO (`components/grupos/chat/`): mismo
+ * reducir-y-subir, a otro bucket privado (`grupo-adjuntos/<group_id>/chat/…`), por
  * eso subir, descartar y firmar aceptan el bucket (por defecto, el del chat).
  */
 
@@ -81,7 +81,7 @@ export type UploadResult =
 
 /**
  * Sube un fichero a `<bucket>/<folder>/<uuid>.<ext>`: por defecto
- * `chat-adjuntos/<athleteId>/…`; el tablón pasa `grupo-adjuntos` y el grupo.
+ * `chat-adjuntos/<athleteId>/…`; el chat del grupo pasa `grupo-adjuntos` y `<grupo>/chat`.
  */
 export async function uploadAttachment(
   folder: string,

@@ -7,7 +7,7 @@ import "server-only";
  * suscripción con el `drop` que se le pase, que es la RPC de cada caso).
  *
  * UN sitio para esto: lo usan los avisos del entrenador —
- * `chat-push.ts` (mensaje), `tablon-push.ts` (tablón del grupo),
+ * `chat-push.ts` (mensaje), `grupo-chat-push.ts` (chat del grupo),
  * `comentario-push.ts` (comentario en el feed) e `insignia-push.ts`
  * (insignia ganada, desde el cron)—. Cada uno decide a
  * quién (su RPC de destinos) y qué (`payload.ts`); esto solo entrega.

@@ -7,12 +7,9 @@
  * carreras…): cada una devuelve la sección ya releída y la pantalla
  * (`components/grupos/comunidad/*`) la pone en su sitio.
  *
- * Publicar en el tablón avisa por push a los miembros del grupo
- * (`programarAvisoDelTablon`) y comentar avisa al dueño del ítem
- * (`programarAvisoDeComentario`), los dos con `after()`: nunca retrasan ni
- * tumban la escritura. La foto la sube el navegador a `grupo-adjuntos/<group_id>/…`
- * con la sesión del entrenador; aquí solo se enlaza (y la RPC comprueba que
- * existe y es de la carpeta del grupo).
+ * Comentar avisa al dueño del ítem (`programarAvisoDeComentario`, con
+ * `after()`: nunca retrasa ni tumba la escritura). El tablón se fundió en el
+ * chat del grupo el 11-nov: sus actions viven en `app/(app)/mensajes/grupo-chat-actions.ts`.
  */
 
 import { z } from "zod";
@@ -20,25 +17,16 @@ import { z } from "zod";
 import { requireCoach } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { validarItem } from "@/lib/grupo-social/comunidad";
-import {
-  borrarComentario,
-  borrarDelTablon,
-  comentar,
-  fijarEnTablon,
-  guardarMetaSemanal,
-  publicarEnTablon,
-} from "@/lib/grupo-social/comunidad-escritura";
+import { borrarComentario, comentar, guardarMetaSemanal } from "@/lib/grupo-social/comunidad-escritura";
 import {
   leerComentarios,
   leerFeed,
   leerMeta,
-  leerTablon,
   type PaginaDelFeed,
   type Seccion,
 } from "@/lib/grupo-social/comunidad-queries";
-import type { FilaComentario, FilaMeta, FilaTablon } from "@/lib/grupo-social/contrato";
+import type { FilaComentario, FilaMeta } from "@/lib/grupo-social/contrato";
 import { programarAvisoDeComentario } from "@/lib/push/comentario-push";
-import { programarAvisoDelTablon } from "@/lib/push/tablon-push";
 
 const uuid = z.string().uuid();
 
@@ -53,56 +41,6 @@ const INVALIDO = { ok: false as const, error: "Petición no válida." };
 /** Tras escribir, la sección releída (o `null` si no se pudo releer). */
 function conSeccion<T>(s: Seccion<T>): ResultadoComunidad<T> {
   return { ok: true, datos: s.estado === "ok" ? s.datos : null };
-}
-
-// ---------------------------------------------------------------------------
-// Tablón
-// ---------------------------------------------------------------------------
-
-export async function publicarEnTablonAction(entrada: {
-  groupId: string;
-  cuerpo: string;
-  adjunto: { path: string; mime: string; bytes: number } | null;
-  fijado: boolean;
-}): Promise<ResultadoComunidad<FilaTablon[]>> {
-  await requireCoach();
-  if (!uuid.safeParse(entrada.groupId).success) return INVALIDO;
-  const supabase = await createClient();
-  const r = await publicarEnTablon(supabase, {
-    groupId: entrada.groupId,
-    cuerpo: entrada.cuerpo,
-    adjunto: entrada.adjunto,
-    fijado: entrada.fijado,
-  });
-  if (!r.ok) return r;
-  programarAvisoDelTablon(supabase, {
-    groupId: entrada.groupId,
-    cuerpo: r.datos.cuerpo,
-    conFoto: r.datos.adjunto !== null,
-  });
-  return conSeccion(await leerTablon(supabase, entrada.groupId));
-}
-
-export async function fijarEnTablonAction(
-  groupId: string,
-  id: string,
-  fijado: boolean,
-): Promise<ResultadoComunidad<FilaTablon[]>> {
-  await requireCoach();
-  if (!uuid.safeParse(groupId).success || !uuid.safeParse(id).success) return INVALIDO;
-  const supabase = await createClient();
-  const r = await fijarEnTablon(supabase, id, fijado === true);
-  if (!r.ok) return r;
-  return conSeccion(await leerTablon(supabase, groupId));
-}
-
-export async function borrarDelTablonAction(groupId: string, id: string): Promise<ResultadoComunidad<FilaTablon[]>> {
-  await requireCoach();
-  if (!uuid.safeParse(groupId).success || !uuid.safeParse(id).success) return INVALIDO;
-  const supabase = await createClient();
-  const r = await borrarDelTablon(supabase, id);
-  if (!r.ok) return r;
-  return conSeccion(await leerTablon(supabase, groupId));
 }
 
 // ---------------------------------------------------------------------------

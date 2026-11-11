@@ -8,50 +8,12 @@ import {
   formatearMomento,
   META_POR_DEFECTO_PCT,
   queDelItem,
-  TABLON_TEXTO_MAX,
   tablaDeRankings,
-  validarAdjuntoTablon,
   validarComentario,
   validarItem,
   validarMetaSemanal,
-  validarTextoTablon,
 } from "@/lib/grupo-social/comunidad";
 
-const GRUPO = "11111111-1111-4111-8111-111111111111";
-const FICHERO = "33333333-3333-4333-8333-333333333333";
-
-describe("validarTextoTablon", () => {
-  it("recorta; vacío solo vale con foto", () => {
-    expect(validarTextoTablon("  hola  ", false)).toEqual({ ok: true, valor: "hola" });
-    expect(validarTextoTablon("   ", false).ok).toBe(false);
-    expect(validarTextoTablon("", true)).toEqual({ ok: true, valor: "" });
-    expect(validarTextoTablon(undefined, true)).toEqual({ ok: true, valor: "" });
-  });
-
-  it("el tope es el de la RPC (2000), contado por caracteres y no por UTF-16", () => {
-    expect(validarTextoTablon("a".repeat(TABLON_TEXTO_MAX), false).ok).toBe(true);
-    expect(validarTextoTablon("a".repeat(TABLON_TEXTO_MAX + 1), false).ok).toBe(false);
-    expect(validarTextoTablon("👏".repeat(TABLON_TEXTO_MAX), false).ok).toBe(true);
-  });
-});
-
-describe("validarAdjuntoTablon", () => {
-  const bueno = { path: `${GRUPO}/${FICHERO}.jpg`, mime: "image/jpeg", bytes: 200_000 };
-
-  it("acepta una foto de la carpeta del grupo", () => {
-    expect(validarAdjuntoTablon(bueno, GRUPO)).toEqual({ ok: true, valor: bueno });
-  });
-
-  it("rechaza otra carpeta, rutas raras, no-imágenes y > 10 MB", () => {
-    expect(validarAdjuntoTablon({ ...bueno, path: `otro/${FICHERO}.jpg` }, GRUPO).ok).toBe(false);
-    expect(validarAdjuntoTablon({ ...bueno, path: `${GRUPO}/../x.jpg` }, GRUPO).ok).toBe(false);
-    expect(validarAdjuntoTablon({ ...bueno, path: `${GRUPO}/a/${FICHERO}.jpg` }, GRUPO).ok).toBe(false);
-    expect(validarAdjuntoTablon({ ...bueno, mime: "audio/mp4" }, GRUPO).ok).toBe(false);
-    expect(validarAdjuntoTablon({ ...bueno, bytes: 10 * 1024 * 1024 + 1 }, GRUPO).ok).toBe(false);
-    expect(validarAdjuntoTablon({ ...bueno, bytes: 0 }, GRUPO).ok).toBe(false);
-    expect(validarAdjuntoTablon(null, GRUPO).ok).toBe(false);
-  });
-});
 
 describe("validarComentario y validarItem", () => {
   it("comentario de 1..500 caracteres", () => {

@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const pasada = vi.fn();
 vi.mock("@/lib/rgpd/purga", () => ({ pasadaDeLaPurga: (...a: unknown[]) => pasada(...a) }));
+vi.mock("@/lib/rgpd/purga-chat-grupo", () => ({ pasadaDelChatDelGrupo: async () => ({ ok: false, sinActivar: true }) }));
 vi.mock("@/lib/supabase/sin-sesion", () => ({ clienteSinSesion: () => ({ rpc: vi.fn() }) }));
 
 import { GET } from "./route";

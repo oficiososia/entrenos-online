@@ -181,6 +181,8 @@ export interface DependenciasDeLaPasada {
   hoy?: string;
   /** El aviso (`avisarDeInsignias` con las claves VAPID); sin él, no se avisa. */
   avisar?: (titulos: ReadonlyMap<string, readonly string[]>) => Promise<SendSummary | null>;
+  /** Las insignias que acaban de entrar (las celebra el chat del grupo, `lib/grupo-chat/cron-chat.ts`). Con o sin claves VAPID. */
+  alOtorgar?: (otorgadas: readonly FilaInsignia[]) => void;
   /** Los avisos de metas del día, uno por atleta (`avisarDeMetas` con las claves VAPID); sin él, ni se avisa ni se apunta. */
   avisarMetas?: (avisos: ReadonlyMap<string, AvisoDelDia>) => Promise<SendSummary | null>;
 }
@@ -412,6 +414,7 @@ export async function pasadaDeInsignias(deps: DependenciasDeLaPasada): Promise<R
     }
     otorgadas.push(...((Array.isArray(r.data) ? r.data : []) as FilaInsignia[]));
   }
+  deps.alOtorgar?.(otorgadas);
 
   const avisos = otorgadas.length > 0 && deps.avisar ? await deps.avisar(titulosPorAtleta(otorgadas)) : null;
   const avisosDeMetas = await avisarMetasDelDia(deps, hoy);
