@@ -27,7 +27,8 @@ export const INIT = () => {
       font:600 14px/1.25 var(--font-nexo, "Schibsted Grotesk", system-ui, sans-serif);letter-spacing:.005em;
       z-index:2147483647;pointer-events:none;opacity:0;transition:opacity .45s ease,transform .45s ease;
       box-shadow:0 6px 20px rgba(0,0,0,.22)}
-    #__rot.on{opacity:1;transform:translate(-50%,0)}`;
+    #__rot.on{opacity:1;transform:translate(-50%,0)}
+    #__rot.arriba{bottom:auto;top:60px}`;
   const mount = () => {
     if (document.getElementById("__rot")) return;
     const root = document.documentElement; if (!root) return;
@@ -50,8 +51,8 @@ export const INIT = () => {
 
 export class Demo {
   constructor(page) { this.page = page; this.base = Date.now(); this.cortes = []; }
-  async rotulo(texto, ms = 0) {
-    await this.page.evaluate((t) => { const r = document.getElementById("__rot"); if (!r) return; r.classList.remove("on"); setTimeout(() => { r.textContent = t; r.classList.add("on"); }, 250); }, texto);
+  async rotulo(texto, ms = 0, arriba = false) {
+    await this.page.evaluate(([t, ar]) => { const r = document.getElementById("__rot"); if (!r) return; r.classList.remove("on"); setTimeout(() => { r.classList.toggle("arriba", ar); r.textContent = t; r.classList.add("on"); }, 250); }, [texto, arriba]);
     if (ms) await sleep(ms);
   }
   async quitaRotulo() { await this.page.evaluate(() => document.getElementById("__rot")?.classList.remove("on")); }
@@ -131,5 +132,5 @@ export class Demo {
       return true;
     } catch (e) { console.log("  (no se pudo tocar:", String(e).split("\n")[0], ")"); return false; }
   }
-  async lee(ms = 1600) { await sleep(ms); }
+  async lee(ms = 1600) { await sleep(Math.round(ms * 0.8)); }
 }

@@ -22,10 +22,11 @@ const browser = await chromium.launch();
   const w = await browser.newContext({ storageState: state, viewport: { width: 390, height: 844 } });
   const wp = await w.newPage();
   await w.route("http://localhost:3000/**", (r) => (r.request().method() === "GET" ? r.continue() : r.abort()));
-  for (const u of ["/", "/calendario", "/calendario?vista=mes", "/analitica", "/analitica?range=90&metric=hr&sport=all", "/grupo", "/coach", "/ajustes", "/zonas", "/objetivos", "/ajustes/disponibilidad", "/donde-entrenar", "/ajustes/tiempo", "/integraciones", "/calendario/dia/" + new Date().toISOString().slice(0, 10)]) {
+  for (const u of ["/", "/calendario", "/calendario?vista=mes", "/analitica", "/analitica?range=90&metric=hr&sport=all", "/grupo", "/coach", "/ajustes", "/zonas", "/objetivos", "/ajustes/disponibilidad", "/donde-entrenar", "/ajustes/tiempo", "/integraciones", "/ajustes/mejora", "/calendario/dia/" + new Date().toISOString().slice(0, 10)]) {
     await wp.goto("http://localhost:3000" + u, { waitUntil: "load" }).catch(() => {});
     await wp.waitForLoadState("networkidle", { timeout: 25000 }).catch(() => {});
   }
+  await w.storageState({ path: state }); // el token de refresco rota: se devuelve a la sesión guardada
   await w.close();
 }
 const ctx = await browser.newContext({
@@ -67,10 +68,39 @@ if (quiero("hoy")) {
   await d.scroll(300, 1500); await d.lee(1600);
   await d.rotulo("La previsión por horas, junto a tu sesión", 2200);
   await d.scroll(320, 1500); await d.lee(1700);
+  const duele = page.getByText("Me duele algo", { exact: true });
+  if (await duele.count()) {
+    await d.mostrar(duele, 0.5);
+    await d.rotulo("¿Algo te molesta? Cuéntalo desde aquí", 1400);
+    const bx = await duele.first().boundingBox();
+    if (bx) await d.mueveCursor(bx.x + bx.width / 2, bx.y + bx.height / 2); // solo se señala, sin tocar
+    await d.lee(1800);
+  }
   await d.rotulo("Tu semana: tiempo, distancia y carga", 2000);
   await d.scroll(360, 1500); await d.lee(1500);
+  const forma = page.getByRole("button", { name: /¿Qué es Tu forma\?/ });
+  if (await forma.count()) {
+    await d.mostrar(forma, 0.4);
+    await d.rotulo("El «?» te explica cada sigla", 1200);
+    await d.toca(forma, { espera: 600 });
+    await d.rotulo("El «?» te explica cada sigla", 2200, true);
+    await shot("glosario");
+    await page.keyboard.press("Escape");
+    await sleep(1000);
+  }
   await shot("hoy-abajo");
   await d.arriba(1300); await d.lee(800);
+  const editarHoy = page.getByRole("button", { name: /(Editar|Añadir) cómo fue/ }).first();
+  if (await editarHoy.count()) {
+    await d.mostrar(editarHoy, 0.5);
+    await d.rotulo("Cuenta cómo fue: esfuerzo, sensación, dolor y nota", 1500);
+    await d.toca(editarHoy, { espera: 700 });
+    await d.rotulo("Sin guardar nada: solo lo enseñamos", 2800, true);
+    await shot("feedback");
+    await page.keyboard.press("Escape"); // cierra SIN guardar
+    await sleep(1200);
+    await d.arriba(1000);
+  }
   await d.rotulo("Un toque y ves la sesión entera", 1200);
   await d.toca(page.getByRole("link", { name: "Ver la sesión" }), { espera: 2400 });
 }
@@ -79,6 +109,19 @@ if (quiero("hoy")) {
 if (quiero("sesion")) {
   L("sesion");
   if (!/calendario\/dia\//.test(page.url())) await d.ir("/calendario/dia/" + new Date().toISOString().slice(0, 10), 2200);
+  const reloj = page.getByText(/Según tu reloj/).first();
+  if (await reloj.count()) {
+    await d.mostrar(reloj, 0.4);
+    await d.rotulo("Lo hecho, «según tu reloj»", 2400);
+    await d.arriba(900);
+  }
+  const acor = page.locator("button[aria-expanded][aria-controls]:visible");
+  if ((await acor.count()) > 1) {
+    await d.rotulo("Varias sesiones el mismo día: se despliegan una a una", 1200);
+    await d.toca(acor.nth(1), { espera: 2000 });
+    await d.arriba(900);
+    await d.toca(acor.nth(1), { espera: 900 });
+  }
   await d.rotulo("La sesión por dentro: pasos y zonas con tus ritmos", 2600);
   await d.scroll(330, 1600); await d.lee(1600);
   await d.scroll(330, 1600); await d.lee(1400);
@@ -132,17 +175,34 @@ if (quiero("grupo")) {
   await d.rotulo("Grupo: entrenas acompañado", 2400);
   await d.scroll(380, 1600); await d.lee(1500);
   await d.rotulo("Meta común, metas del mes y rankings", 2200);
-  await d.scroll(420, 1600); await d.lee(1600);
-  await d.scroll(420, 1600); await d.lee(1600);
-  await d.rotulo("Lo último del grupo, con sus aplausos", 2200);
-  await d.scroll(420, 1600); await d.lee(1500);
   await d.scroll(420, 1600); await d.lee(1200);
+  const hist = page.locator('button[aria-label$="Ver los últimos meses"]');
+  if (await hist.count()) {
+    await d.mostrar(hist.first(), 0.45);
+    await d.rotulo("Toca una meta y ves sus últimos 6 meses", 1300);
+    await d.toca(hist.first(), { espera: 600 });
+    await d.rotulo("Su historial de los últimos 6 meses", 2600, true);
+    await shot("historial");
+    await page.keyboard.press("Escape");
+    await sleep(1000);
+  }
+  await d.rotulo("Lo último del grupo, con sus aplausos", 2000);
+  await d.scroll(420, 1600); await d.lee(1500);
   const vit = page.locator("#grupo-insignias");
   if (await vit.count()) {
     await d.mostrar(vit, 0.2); // baja hasta la vitrina, con scroll suave
     await d.scroll(10, 300);
     await d.rotulo("Tu vitrina de insignias y las próximas", 2400);
-    await d.scroll(300, 1500); await d.lee(1500);
+    await d.scroll(300, 1500); await d.lee(1400);
+    const prox = page.getByRole("button", { name: /Meta del mes · Total|Meta del mes · Natación|Récord del grupo ·/ }).last();
+    if (await prox.count()) {
+      await d.rotulo("Y las próximas: meta del mes, récord del grupo…", 1500);
+      await d.toca(prox, { espera: 600 });
+      await d.rotulo("Cada insignia te dice qué falta", 2400, true);
+      await shot("proxima");
+      await page.keyboard.press("Escape");
+      await sleep(900);
+    }
     await shot("grupo-vitrina");
   }
 }
@@ -192,6 +252,22 @@ if (quiero("ajustes")) {
   await fila(/^Dónde entrenar/, "Dónde entrenar: rutas, tramos y piscinas", 1);
   await fila(/^Tus sitios para el tiempo/, "Tus sitios para la previsión del tiempo", 1);
   await fila(/^Integraciones/, "Conecta tu reloj o intervals.icu", 1);
+  {
+    const ok = await d.toca(page.locator("a:visible").filter({ hasText: /^Mandar una mejora/ }), { espera: 300 });
+    if (ok) {
+      await page.waitForURL((u) => u.pathname !== "/ajustes", { timeout: 20000 }).catch(() => {});
+      await d.listo();
+      await d.rotulo("¿Un fallo o una idea? Mándala desde aquí", 2200);
+      const ta = page.locator("textarea:visible").first();
+      if (await ta.count()) {
+        await d.toca(ta, { espera: 500 });
+        await page.keyboard.type("Estaría bien poder ver mis marcas por temporada.", { delay: 55 }); // ejemplo: NO se envía
+        await d.lee(1800);
+        await shot("mejora");
+      }
+      await volver();
+    }
+  }
   // Descargar app y tutorial (hojas; se cierran sin hacer nada)
   await d.scroll(400, 1400); await d.lee(600);
   const desc = page.getByRole("button", { name: /Descargar app/ });
@@ -203,9 +279,12 @@ if (quiero("ajustes")) {
   const tut = page.getByRole("button", { name: /Ver el tutorial/ });
   if (await tut.count()) {
     await d.toca(tut, { espera: 1800 });
-    await d.rotulo("Y si dudas, el tutorial te lo enseña", 2600);
+    await d.rotulo("Y si dudas, el tutorial te lo enseña", 2600, true);
     await shot("tutorial");
-    await page.keyboard.press("Escape"); await sleep(1000);
+    const saltar = page.getByRole("button", { name: /^Saltar$/ });
+    if (await saltar.count()) await d.toca(saltar, { espera: 900, scrollear: false });
+    else await page.keyboard.press("Escape");
+    await sleep(800);
   }
 }
 
@@ -219,6 +298,7 @@ if (quiero("cierre")) {
 
 fs.writeFileSync(`${out}/cortes.json`, JSON.stringify(d.cortes));
 const vid = page.video();
+await ctx.storageState({ path: state });
 await ctx.close();
 console.log("VIDEO", await vid.path());
 await browser.close();
