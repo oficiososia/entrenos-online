@@ -61,6 +61,7 @@ function makeBuilder(result: FakeResult, eqCalls: EqCall[] = []) {
       return builder;
     },
     in: () => builder,
+    neq: () => builder,
     not: (column: string, op: string, value: unknown) => {
       eqCalls.push({ column: `not:${column}:${op}`, value });
       return builder;

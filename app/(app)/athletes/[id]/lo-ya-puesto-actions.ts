@@ -3,7 +3,8 @@
 /**
  * lo-ya-puesto-actions.ts — Server actions del BANNER DE LESIÓN (gestión de
  * lesiones L4): leer lo que hay que revisar y devolver, aplicar lo decidido en
- * «Revisar», «Devolver» al alta y «Visto» en un aviso de dolor. FINAS:
+ * «Revisar», «Devolver» al alta, «Visto» en un aviso de dolor y la respuesta a
+ * «Me he recuperado» del atleta («Confirmar alta» / «Aún no»). FINAS:
  * validan el borde y delegan en `lib/athletes/lesiones/lo-ya-puesto-queries.ts`.
  * La RLS decide quién puede (el atleta es del entrenador).
  *
@@ -16,6 +17,7 @@ import { z } from "zod";
 import { requireCoach } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { aplicarRevision, devolver, leerLoYaPuesto, marcarDolorVisto, type LoYaPuesto } from "@/lib/athletes/lesiones/lo-ya-puesto-queries";
+import { aunNoRecuperado, confirmarRecuperacion } from "@/lib/athletes/lesiones/recuperacion-queries";
 import { decisionesPorLesionSchema, mapaDeDecisionesPorLesion, type DecisionPorLesion } from "@/lib/athletes/lesiones/por-lesion";
 import { todayIso } from "@/lib/periodization/utils";
 
@@ -71,5 +73,34 @@ export async function marcarDolorVistoAction(input: { athleteId: string; reporte
   if (!p.success) return { ok: false, error: "Datos no válidos." };
   const r = await marcarDolorVisto(await createClient(), p.data.athleteId, p.data.reporteId);
   if (r.ok) refrescar(p.data.athleteId);
+  return r;
+}
+
+/**
+ * «Confirmar alta» a un «Me he recuperado»: el alta de siempre, hoy. Lo
+ * adaptado NO se toca (decisión del 12-nov): queda en «Devolver».
+ */
+export async function confirmarRecuperacionAction(input: { athleteId: string; injuryId: string }): Promise<Resultado<null>> {
+  await requireCoach();
+  const p = z.object({ athleteId: UUID, injuryId: UUID }).safeParse(input);
+  if (!p.success) return { ok: false, error: "Datos no válidos." };
+  const r = await confirmarRecuperacion(await createClient(), p.data.injuryId, p.data.athleteId, todayIso());
+  if (r.ok) {
+    refrescar(p.data.athleteId);
+    revalidatePath("/dashboard"); // el chip «Dice recuperado» del roster
+  }
+  return r;
+}
+
+/** «Aún no» a un «Me he recuperado»: la lesión sigue igual y él puede volver a pedirlo. */
+export async function aunNoRecuperadoAction(input: { athleteId: string; injuryId: string }): Promise<Resultado<null>> {
+  await requireCoach();
+  const p = z.object({ athleteId: UUID, injuryId: UUID }).safeParse(input);
+  if (!p.success) return { ok: false, error: "Datos no válidos." };
+  const r = await aunNoRecuperado(await createClient(), p.data.injuryId, p.data.athleteId);
+  if (r.ok) {
+    refrescar(p.data.athleteId);
+    revalidatePath("/dashboard");
+  }
   return r;
 }

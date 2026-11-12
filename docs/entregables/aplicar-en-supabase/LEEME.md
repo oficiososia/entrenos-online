@@ -97,6 +97,14 @@ Pega UNO A UNO, en este orden, y comprueba que cada uno acaba sin error antes de
    activado» y el tablón deja de verse; desplegar sin pegarla deja el tablón oculto hasta pegarla) y añadir el cron
    `/api/cron/grupo-vispera` (va en `vercel.json`).
 
+16. `16-lesiones.sql` — LA RECUPERACIÓN DE UNA LESIÓN (decisión del 12-nov, `docs/specs/lesiones/REVISION.md` §3.1): columnas
+   `athlete_injuries.recuperacion_pedida_en` y `recuperacion_rechazada_en`; RPC `fn_me_he_recuperado` («Me he recuperado» /
+   «Deshacer» del atleta, solo en su lesión abierta, con `fn_mis_atletas_ids`); un trigger que deja poner la petición solo al atleta y
+   el «Aún no» solo a su entrenador; y `fn_mis_lesiones()` devuelve las dos fechas (se recrea: el `drop function` es a propósito).
+   No cierra nada ni toca el plan. Aditiva; va después de todo lo de lesiones (ya en producción). Copia idéntica:
+   `supabase/migrations/20261112100000_lesiones_recuperacion.sql`; probada en PGlite (`lib/athletes/lesiones/migracion-recuperacion.test.ts`).
+   Sin ella: Nexo no enseña «Me he recuperado» y el entrenador no ve peticiones; lo demás sigue igual. Después: desplegar las dos apps.
+
 Ya aplicada (no repetir): `20261108130000_metas_mensuales_grupo.sql` (metas mensuales).
 
 Después: desplegar la app del entrenador (`entrenos-online`) — el cron que OTORGA las insignias vive ahí.

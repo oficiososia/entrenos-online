@@ -423,3 +423,16 @@ describe("computeAthleteRiskSignals — con lesión", () => {
     expect(baja.find((s) => s.kind === "carga_sube_con_lesion")).toBeUndefined();
   });
 });
+
+describe("computeAthleteRiskSignals — «Dice recuperado» (12-nov)", () => {
+  it("su «Me he recuperado» sin contestar es un chip con la zona y el día", () => {
+    const s = computeAthleteRiskSignals({ ...baseCtx(), recuperacionPedida: { zona: "Rodilla derecha", desde: "2026-11-10" } });
+    const d = s.find((x) => x.kind === "dice_recuperado");
+    expect(d?.label).toBe("Dice recuperado");
+    expect(d?.detail).toContain("Rodilla derecha");
+    expect(d?.source).toBe("n/a");
+  });
+  it("sin petición, ningún chip", () => {
+    expect(computeAthleteRiskSignals(baseCtx()).some((x) => x.kind === "dice_recuperado")).toBe(false);
+  });
+});

@@ -137,6 +137,8 @@ export type RiskSignalKind =
   | "acwr_out_of_range"
   /** La carga sube con una lesión en aguda o controlada (la etapa dice que su disciplina no se hace). */
   | "carga_sube_con_lesion"
+  /** El atleta dijo «Me he recuperado» en Nexo y espera que su entrenador lo confirme (12-nov). */
+  | "dice_recuperado"
   | "thresholds_stale"
   | "no_sync";
 
@@ -196,6 +198,12 @@ export interface AthleteSignalContext {
    * Ausente = sin lesión.
    */
   lesion?: { zona: string; etapa: "aguda" | "controlada" | "vuelta" } | null;
+  /**
+   * Su «Me he recuperado» sin contestar (la más antigua si hay varias): la
+   * zona y el día. Ausente = nada pedido. No es riesgo de carga: es algo que
+   * él tiene que contestar (docs/specs/lesiones/REVISION.md §3.1).
+   */
+  recuperacionPedida?: { zona: string; desde: string } | null;
   /** Inyectable para tests deterministas; por defecto `new Date()`. */
   now?: Date;
 }
@@ -209,6 +217,7 @@ const PRIORITY: Record<RiskSignalKind, number> = {
   tsb_very_negative: 1,
   ramp_high: 2,
   carga_sube_con_lesion: 2,
+  dice_recuperado: 2,
   acwr_out_of_range: 3,
   thresholds_stale: 4,
   no_sync: 5,
@@ -221,6 +230,7 @@ const SEVERITY_WEIGHT: Record<RiskSignalKind, number> = {
   tsb_very_negative: 4,
   ramp_high: 3,
   carga_sube_con_lesion: 3,
+  dice_recuperado: 2,
   acwr_out_of_range: 2,
   thresholds_stale: 1,
   no_sync: 1,
@@ -540,6 +550,16 @@ export function computeAthleteRiskSignals(
 
   const stale = thresholdsStaleSignal(ctx.latestThresholdUpdateAt, now);
   if (stale) signals.push(stale);
+
+  if (ctx.recuperacionPedida) {
+    signals.push({
+      kind: "dice_recuperado",
+      label: "Dice recuperado",
+      detail: `Dice que se ha recuperado: ${ctx.recuperacionPedida.zona} (desde el ${ctx.recuperacionPedida.desde}). Confírmalo o di «Aún no» en su ficha.`,
+      source: "n/a",
+      priority: PRIORITY.dice_recuperado,
+    });
+  }
 
   const pmc = resolvePmc(ctx.real, ctx.planned);
   const lesion = ctx.lesion ?? null;

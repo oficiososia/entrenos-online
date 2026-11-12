@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { BODY_ZONE_LABEL, INJURY_SIDE_LABEL, RESTRICTION_DISCIPLINES, parseRestrictionCode } from "@/lib/athletes/injuries";
 import { ETAPA_LABEL, etapaActual, type InjuryStageRow } from "@/lib/athletes/lesiones/etapas";
 import {
+  altasConfirmadas,
   ETAPA_EN_PALABRAS,
   LADO,
   ZONA_DEL_CUERPO,
@@ -89,6 +90,7 @@ describe("tarjetaDeLesion", () => {
       criterio: "Caminar 30′ sin dolor",
       nota: "Hielo después de la bici.",
       pideDolor: true,
+      recuperacion: null,
     });
   });
 
@@ -155,5 +157,21 @@ describe("periodosDeLesion (la vista Carga de las dos apps)", () => {
     expect(periodoDelDia(ps, "2026-09-20")?.etapa).toBe("controlada");
     expect(periodoDelDia(ps, "2026-08-31")).toBeNull();
     expect(periodosEntre(ps, "2026-09-28", "2026-10-04").map((p) => p.etapa)).toEqual(["controlada", "vuelta"]);
+  });
+});
+
+describe("la recuperación (decisión del 12-nov)", () => {
+  const etapas = [etapa({ id: "E1", orden: 1, etapa: "aguda", inicio_real: "2026-10-01" })];
+  it("pedida, «aún no» o nada; la lesión sigue abierta", () => {
+    expect(tarjetaDeLesion({ ...lesion, recuperacion_pedida_en: "2026-11-10T08:00:00Z" }, etapas, "2026-11-12")?.recuperacion).toBe("pedida");
+    expect(tarjetaDeLesion({ ...lesion, recuperacion_rechazada_en: "2026-11-11T08:00:00Z" }, etapas, "2026-11-12")?.recuperacion).toBe("aun_no");
+    expect(tarjetaDeLesion(lesion, etapas, "2026-11-12")?.recuperacion).toBeNull();
+  });
+  it("«Alta confirmada» solo de las que él pidió y durante 7 días", () => {
+    const cerrada: MiLesion = { ...lesion, status: "historica", resolved_on: "2026-11-06", recuperacion_pedida_en: "2026-11-05T08:00:00Z" };
+    expect(altasConfirmadas([cerrada], "2026-11-12")).toEqual([{ id: "L1", zona: "Rodilla derecha", texto: "Alta confirmada · 6 nov" }]);
+    expect(altasConfirmadas([cerrada], "2026-11-13")).toEqual([]);
+    expect(altasConfirmadas([{ ...cerrada, recuperacion_pedida_en: null }], "2026-11-12")).toEqual([]);
+    expect(altasConfirmadas([{ ...cerrada, status: "activa" }], "2026-11-12")).toEqual([]);
   });
 });

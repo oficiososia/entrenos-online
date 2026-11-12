@@ -5,7 +5,10 @@
  * del atleta (gestión de lesiones L4, propuesta §6 y §7.2): sus lesiones
  * vigentes con su etapa, «Revisar N» (lo ya puesto que su lesión cambiaría),
  * «Devolver N» (lo que sigue adaptado tras el alta) y los avisos de dolor que
- * apuntó en su app, con «Visto». Sin lesiones ni nada pendiente, no pinta
+ * apuntó en su app, con «Visto». Por lesión, el resumen semanal de su dolor
+ * (`resumen-de-dolor.ts`) y, si él dijo «Me he recuperado» en Nexo,
+ * «Confirmar alta» / «Aún no» (decisión del 12-nov: confirmar NO devuelve lo
+ * adaptado; queda en «Devolver»). Sin lesiones ni nada pendiente, no pinta
  * nada. Nada se escribe sin su clic, y lo que se enseña lo recalcula el
  * servidor al escribir (`lo-ya-puesto-queries.ts`). iPad: 44 px, sin hover.
  */
@@ -20,6 +23,8 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {
   aplicarRevisionAction,
+  aunNoRecuperadoAction,
+  confirmarRecuperacionAction,
   devolverAction,
   leerLoYaPuestoAction,
   marcarDolorVistoAction,
@@ -35,6 +40,7 @@ export function BannerDeLesion({ athleteId, className }: { athleteId: string; cl
   const [error, setError] = React.useState<string | null>(null);
   const [recarga, setRecarga] = React.useState(0);
   const [abierto, setAbierto] = React.useState<"revisar" | "devolver" | null>(null);
+  const [respondiendo, startRespuesta] = React.useTransition();
 
   React.useEffect(() => {
     let vivo = true;
@@ -94,6 +100,70 @@ export function BannerDeLesion({ athleteId, className }: { athleteId: string; cl
           ) : null}
         </span>
       </div>
+      {datos.devolver.length > 0 ? (
+        <p className="text-xs text-muted-foreground">Alta dada · {datos.devolver.length} siguen adaptadas: ajústalas a mano</p>
+      ) : null}
+      {datos.lesiones.some((l) => l.recuperacionPedidaEn || l.resumen) ? (
+        <ul aria-label="Recuperación y semana" className="flex flex-col gap-1">
+          {datos.lesiones.map((l) =>
+            l.recuperacionPedidaEn || l.resumen ? (
+              <li key={l.id} className="flex flex-col gap-1 text-xs">
+                {l.resumen ? (
+                  <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5" data-resumen-dolor>
+                    <span className="font-medium">Dolor · {l.zona}</span>
+                    <span className="font-mono tabular-nums text-muted-foreground">{l.resumen.rango}</span>
+                    {l.resumen.datos.map((d) => (
+                      <span key={d} className={cn("tabular-nums", l.resumen?.tendencia === "sube" && d.startsWith("sube") && "font-medium text-rose-700 dark:text-rose-300")}>
+                        {d}
+                      </span>
+                    ))}
+                  </span>
+                ) : null}
+                {l.recuperacionPedidaEn ? (
+                  <span className="flex flex-wrap items-center gap-2 rounded bg-emerald-500/10 px-2 py-1 text-emerald-900 dark:text-emerald-100" data-recuperacion-pedida>
+                    <span className="font-medium">Dice que se ha recuperado · {l.zona}</span>
+                    <span className="font-mono tabular-nums">{formatShortDate(l.recuperacionPedidaEn.slice(0, 10))}</span>
+                    <span className="ml-auto flex gap-1.5">
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        className="pointer-coarse:min-h-11"
+                        disabled={respondiendo}
+                        onClick={() =>
+                          startRespuesta(async () => {
+                            const r = await aunNoRecuperadoAction({ athleteId, injuryId: l.id });
+                            if (!r.ok) return void toast.error(r.error);
+                            setRecarga((n) => n + 1);
+                          })
+                        }
+                      >
+                        Aún no
+                      </Button>
+                      <Button
+                        size="sm"
+                        className="pointer-coarse:min-h-11"
+                        disabled={respondiendo}
+                        onClick={() =>
+                          startRespuesta(async () => {
+                            const r = await confirmarRecuperacionAction({ athleteId, injuryId: l.id });
+                            if (!r.ok) return void toast.error(r.error);
+                            toast.success("Alta dada. Lo adaptado sigue: revisa «Devolver»");
+                            setRecarga((n) => n + 1);
+                            router.refresh();
+                          })
+                        }
+                      >
+                        {respondiendo ? <Loader2 className="animate-spin" aria-hidden="true" /> : null}
+                        Confirmar alta
+                      </Button>
+                    </span>
+                  </span>
+                ) : null}
+              </li>
+            ) : null,
+          )}
+        </ul>
+      ) : null}
       {datos.dolor.length > 0 ? (
         <ul aria-label="Dolor" className="flex flex-col gap-1">
           {datos.dolor.map((a) => (

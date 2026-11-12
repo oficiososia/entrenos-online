@@ -15,6 +15,7 @@ import {
   CalendarClock,
   WifiOff,
   AlertTriangle,
+  HeartPulse,
 } from "lucide-react";
 
 import {
@@ -162,6 +163,7 @@ const SIGNAL_ICON: Record<RiskSignalKind, React.ComponentType<{ className?: stri
   ramp_high: TrendingUp,
   acwr_out_of_range: Gauge,
   carga_sube_con_lesion: TrendingUp,
+  dice_recuperado: HeartPulse,
   thresholds_stale: CalendarClock,
   no_sync: WifiOff,
 };
@@ -172,6 +174,7 @@ const SIGNAL_BADGE_CLASS: Record<RiskSignalKind, string> = {
   ramp_high: "bg-amber-500/15 text-amber-700 dark:text-amber-400",
   acwr_out_of_range: "bg-amber-500/15 text-amber-700 dark:text-amber-400",
   carga_sube_con_lesion: "bg-amber-500/15 text-amber-700 dark:text-amber-400",
+  dice_recuperado: "bg-emerald-500/15 text-emerald-800 dark:text-emerald-300",
   thresholds_stale: "bg-amber-500/15 text-amber-700 dark:text-amber-400",
   no_sync: "bg-amber-500/15 text-amber-700 dark:text-amber-400",
 };
@@ -196,6 +199,9 @@ function signalHref(kind: RiskSignalKind, athleteId: string): string | null {
   switch (kind) {
     case "thresholds_stale":
       return `/athletes/${athleteId}?tab=zones`;
+    case "dice_recuperado":
+      // La ficha: su banner de lesión tiene «Confirmar alta» y «Aún no».
+      return `/athletes/${athleteId}`;
     case "lectura_fallida":
     case "tsb_very_negative":
     case "ramp_high":

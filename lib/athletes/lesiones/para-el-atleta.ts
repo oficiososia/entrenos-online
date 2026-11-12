@@ -33,6 +33,12 @@ export interface MiLesion {
   nota_para_atleta: string | null;
   /** El título que puso el entrenador; ausente con la función de antes de 20261024190000. */
   title?: string | null;
+  /** Cuándo dijo «Me he recuperado» (20261112100000); ausente sin esa migración. */
+  recuperacion_pedida_en?: string | null;
+  /** El último «Aún no» de su entrenador (20261112100000). */
+  recuperacion_rechazada_en?: string | null;
+  /** Para «Alta confirmada»: el día del alta. */
+  resolved_on?: string | null;
 }
 
 /** Lo que el atleta lee de cada etapa (`injury_stages`). */
@@ -147,6 +153,12 @@ export interface TarjetaDeLesion {
   nota: string | null;
   /** Mientras no es de alta se le pide el dolor en cada sesión (decisión 9b). */
   pideDolor: boolean;
+  /**
+   * «Me he recuperado» (decisión del 12-nov): `pedida` = lo dijo y espera a su
+   * entrenador; `aun_no` = su entrenador dijo «Aún no» y puede volver a
+   * pedirlo; `null` = nada. La lesión sigue abierta en los tres casos.
+   */
+  recuperacion: "pedida" | "aun_no" | null;
 }
 
 const ZONAS_FEMENINAS = new Set(["rodilla", "clavicula", "cadera", "espalda_lumbar", "muneca", "costillas", "otra"]);
@@ -199,12 +211,28 @@ export function tarjetaDeLesion(l: MiLesion, etapas: readonly MiEtapa[], hoy: st
     criterio: actual?.criterio_paso?.trim() || null,
     nota: l.nota_para_atleta?.trim() || null,
     pideDolor: true,
+    recuperacion: l.recuperacion_pedida_en ? "pedida" : l.recuperacion_rechazada_en ? "aun_no" : null,
   };
 }
 
 /** Las tarjetas de sus lesiones que no son de alta, la más reciente primero. PURA. */
 export function tarjetasDeLesiones(ls: readonly MiLesion[], etapas: readonly MiEtapa[], hoy: string): TarjetaDeLesion[] {
   return ls.map((l) => tarjetaDeLesion(l, etapas, hoy)).filter((t): t is TarjetaDeLesion => t != null);
+}
+
+/** Días que se enseña «Alta confirmada» tras el alta de una lesión que él dio por recuperada. */
+export const DIAS_DE_ALTA_CONFIRMADA = 7;
+
+/**
+ * Las altas recientes de lesiones que ÉL dio por recuperadas: «Alta confirmada
+ * · 12 nov» durante `DIAS_DE_ALTA_CONFIRMADA` días, para que la tarjeta no
+ * desaparezca sin más. PURA.
+ */
+export function altasConfirmadas(ls: readonly MiLesion[], hoy: string): { id: string; zona: string; texto: string }[] {
+  const desde = diaAntes(hoy, DIAS_DE_ALTA_CONFIRMADA - 1);
+  return ls
+    .filter((l) => l.status === "historica" && l.recuperacion_pedida_en && l.resolved_on && l.resolved_on >= desde && l.resolved_on <= hoy)
+    .map((l) => ({ id: l.id, zona: zonaYLadoParaElAtleta(l), texto: `Alta confirmada · ${fechaCorta(l.resolved_on!)}` }));
 }
 
 /* -------------------------------------------------------------------------- */
@@ -214,15 +242,17 @@ export function tarjetasDeLesiones(ls: readonly MiLesion[], etapas: readonly MiE
 /** Una fila de `injury_reports` tal como la lee el atleta. */
 export interface MiReporte {
   assignment_id: string | null;
+  /** A qué lesión va (para el resumen semanal de cada una); ausente en lecturas viejas. */
+  injury_id?: string | null;
   fecha: string;
   tipo: "sesion" | "manana_siguiente";
   dolor: number | null;
   como_siempre: boolean | null;
 }
 
-function diaAntes(iso: string): string {
+function diaAntes(iso: string, dias = 1): string {
   const d = new Date(Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10)));
-  d.setUTCDate(d.getUTCDate() - 1);
+  d.setUTCDate(d.getUTCDate() - dias);
   return d.toISOString().slice(0, 10);
 }
 

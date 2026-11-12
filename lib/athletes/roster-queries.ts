@@ -6,6 +6,7 @@
  */
 import { etapaQueRige, zonaYLado, type AthleteInjuryRow } from "@/lib/athletes/injuries";
 import { lesionesDeVariosAtletas } from "@/lib/athletes/lesiones/lesiones-para-adaptar-queries";
+import { leerRecuperacionesPedidas, type RecuperacionPedida } from "@/lib/athletes/lesiones/recuperacion-queries";
 import { leerCarrerasEfectivasDeVarios } from "@/lib/carreras/leer-carreras";
 import "server-only";
 
@@ -562,6 +563,17 @@ function lesionEnCurso(lesiones: readonly AthleteInjuryRow[], hoy: string): { zo
   return mejor;
 }
 
+/** Su «Me he recuperado» sin contestar más antiguo, con la zona de la lesión (chip «Dice recuperado»). */
+function recuperacionPedidaDe(
+  pedidas: readonly RecuperacionPedida[],
+  lesiones: readonly AthleteInjuryRow[],
+): { zona: string; desde: string } | null {
+  const primera = [...pedidas].sort((x, y) => x.pedidaEn.localeCompare(y.pedidaEn))[0];
+  if (!primera) return null;
+  const l = lesiones.find((x) => x.id === primera.injuryId);
+  return { zona: l ? zonaYLado(l) : "una lesión", desde: primera.pedidaEn.slice(0, 10) };
+}
+
 export async function countCoachAthletes(
   supabase: SC,
   coachId: string,
@@ -775,6 +787,7 @@ export async function fetchCoachRoster(
     thresholdFreshnessMap,
     lesionesLeidas,
     fotos,
+    recuperaciones,
   ] = await Promise.all([
     batchLastActivity(supabase, athleteIds),
     batchCompliance(supabase, athleteIds, monIso, sunIso, today),
@@ -783,6 +796,7 @@ export async function fetchCoachRoster(
     batchThresholdFreshness(supabase, athleteIds),
     lesionesDeVariosAtletas(supabase, athleteIds),
     firmarFotosDeAtletas(supabase, athletes.map((a) => a.photo_path)),
+    leerRecuperacionesPedidas(supabase, athleteIds),
   ]);
 
   // La forma prevista, solo para quien cae en el camino «previsto» de las
@@ -827,6 +841,10 @@ export async function fetchCoachRoster(
       daysSinceSync,
       latestThresholdUpdateAt: thresholdFreshnessMap.get(a.id) ?? null,
       lesion: lesionEnCurso(lesionesLeidas.ok ? (lesionesLeidas.porAtleta.get(a.id) ?? []) : [], today),
+      recuperacionPedida: recuperacionPedidaDe(
+        recuperaciones.ok ? recuperaciones.data.filter((r) => r.athleteId === a.id) : [],
+        lesionesLeidas.ok ? (lesionesLeidas.porAtleta.get(a.id) ?? []) : [],
+      ),
     });
 
     return {

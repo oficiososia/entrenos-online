@@ -24,6 +24,8 @@ import { isMissingRelationError, leerLesionesConEtapas } from "@/lib/athletes/in
 import { zonaYLado, type AthleteInjuryRow } from "@/lib/athletes/injuries";
 import { avisosDeDolor, COLUMNAS_DE_REPORTE, type AvisoDeDolor, type ReporteDeDolor } from "@/lib/athletes/lesiones/dolor";
 import { ETAPA_LABEL, etapaActual } from "@/lib/athletes/lesiones/etapas";
+import { leerRecuperacionesPedidas } from "@/lib/athletes/lesiones/recuperacion-queries";
+import { datosDelResumen, rangoDeLaSemana, resumenDeDolor, type Tendencia } from "@/lib/athletes/lesiones/resumen-de-dolor";
 import { entradaDeLesionDelAtleta, fasesDelPlan, registrarAjustes } from "@/lib/athletes/lesiones/lesiones-para-adaptar-queries";
 import { filasParaDevolver, lineasParaRevisar, type AjusteVivo, type FilaParaDevolver, type SesionYaPuesta } from "@/lib/athletes/lesiones/lo-ya-puesto";
 import {
@@ -52,6 +54,10 @@ export interface LesionDelBanner {
   id: string;
   zona: string;
   etapa: string | null;
+  /** Cuándo dijo «Me he recuperado» y espera respuesta (`null` = no lo ha dicho). */
+  recuperacionPedidaEn: string | null;
+  /** El resumen semanal de su dolor (`resumen-de-dolor.ts`); `null` = sin partes. */
+  resumen: { rango: string; datos: string[]; tendencia: Tendencia | null } | null;
 }
 
 /** Una fila de «Revisar», lista para pintar. */
@@ -87,6 +93,9 @@ interface Leido {
   lineas: Map<string, LineaPorLesion>;
   paraDevolver: FilaParaDevolver[];
   dolor: AvisoDeDolor[];
+  reportes: ReporteDeDolor[];
+  /** injuryId → cuándo dijo «Me he recuperado». */
+  pedidas: Map<string, string>;
 }
 
 /** Sus planes → sus semanas → lo de hoy en adelante. */
@@ -144,11 +153,13 @@ async function leer(supabase: SupabaseLike, athleteId: string, hoy: string, deci
   if (todas.error) return todas.noDesplegada ? { ok: true, data: null } : { ok: false, error: "No he podido leer sus lesiones." };
   if (todas.rows.length === 0) return { ok: true, data: null };
 
-  const [ajRes, repRes, ses] = await Promise.all([
+  const [ajRes, repRes, ses, pedidas] = await Promise.all([
     supabase.from("injury_adjustments").select("id, injury_id, assignment_id, slot_id, accion, antes, despues, porque").eq("athlete_id", athleteId).is("revertido_en", null),
     supabase.from("injury_reports").select(COLUMNAS_DE_REPORTE).eq("athlete_id", athleteId).gte("fecha", shiftDays(hoy, -60)),
     sesionesDesdeHoy(supabase, athleteId, hoy),
+    leerRecuperacionesPedidas(supabase, [athleteId]),
   ]);
+  if (!pedidas.ok) return pedidas;
   if (ajRes.error && !isMissingRelationError(ajRes.error)) return { ok: false, error: "No he podido leer lo adaptado por lesión." };
   if (!ses.ok) return ses;
   const ajustes: AjusteVivo[] = ((ajRes.data ?? []) as Array<Record<string, unknown>>).map((a) => ({
@@ -207,6 +218,8 @@ async function leer(supabase: SupabaseLike, athleteId: string, hoy: string, deci
       lineas,
       paraDevolver: filasParaDevolver(ajustes, deAlta, sesiones, hoy),
       dolor: avisosDeDolor(reportes, todas.rows, hoy),
+      reportes,
+      pedidas: new Map(pedidas.data.map((p) => [p.injuryId, p.pedidaEn] as const)),
     },
   };
 }
@@ -237,7 +250,17 @@ export async function leerLoYaPuesto(
         .filter((l) => l.status !== "historica")
         .map((l) => {
           const e = etapaActual({ etapas: l.etapas ?? [], etapa_actual_id: l.etapa_actual_id ?? null });
-          return { id: l.id, zona: zonaYLado(l), etapa: e ? ETAPA_LABEL[e.etapa] : null };
+          const r = resumenDeDolor(
+            d.reportes.filter((x) => x.injury_id === l.id),
+            hoy,
+          );
+          return {
+            id: l.id,
+            zona: zonaYLado(l),
+            etapa: e ? ETAPA_LABEL[e.etapa] : null,
+            recuperacionPedidaEn: d.pedidas.get(l.id) ?? null,
+            resumen: r ? { rango: rangoDeLaSemana(r.semana), datos: datosDelResumen(r), tendencia: r.tendencia } : null,
+          };
         }),
       revisar: [...d.lineas.values()]
         .map((l) => ({
