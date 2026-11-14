@@ -13,12 +13,13 @@
  */
 
 import { attachmentLabel, type AttachmentKind } from "@/lib/messages/attachments";
+import { ENTRENADOR_SIN_NOMBRE, nombreDelEntrenador } from "@/lib/messages/nombre-del-entrenador";
 
 /** Cuántos caracteres del mensaje enseña el aviso (la pantalla de bloqueo corta antes). */
 export const PUSH_BODY_MAX = 140;
 
 /** Título cuando no se puede leer el nombre del entrenador. */
-export const COACH_NAME_FALLBACK = "Tu entrenador";
+export const COACH_NAME_FALLBACK = ENTRENADOR_SIN_NOMBRE;
 
 /** La ruta de la app del atleta a la que lleva el aviso: su chat. */
 export const CHAT_PUSH_URL = "/coach";
@@ -50,7 +51,7 @@ export function truncateForPush(text: string, max = PUSH_BODY_MAX): string {
 /**
  * El aviso de un mensaje del entrenador.
  *
- *  - título: el nombre del entrenador, o «Tu entrenador»;
+ *  - título: el nombre del entrenador (si es un usuario o un email, «Tu entrenador»);
  *  - cuerpo: el TEXTO del mensaje (decisión del dueño) truncado; si no hay texto
  *    y sí adjunto, «📷 Foto» / «🎤 Audio».
  */
@@ -59,7 +60,8 @@ export function buildChatPushPayload(input: {
   body: string;
   attachmentKind: AttachmentKind | null;
 }): ChatPushPayload {
-  const name = input.coachName?.trim() || COACH_NAME_FALLBACK;
+  // `display_name` a veces es el usuario o el email: pasa por la regla común.
+  const name = nombreDelEntrenador(input.coachName);
   const text = truncateForPush(input.body);
   const body = text !== "" ? text : input.attachmentKind ? attachmentLabel(input.attachmentKind) : "";
 
@@ -103,7 +105,7 @@ export function buildComentarioPushPayload(input: {
 }): ChatPushPayload {
   const titulo = input.tituloItem?.replace(/\s+/g, " ").trim() || "entreno";
   return {
-    title: input.autor?.trim() || COACH_NAME_FALLBACK,
+    title: nombreDelEntrenador(input.autor),
     body: `Comentó tu ${titulo}: ${truncateForPush(input.cuerpo)}`,
     url: GRUPO_PUSH_URL,
     tag: COMENTARIO_PUSH_TAG,

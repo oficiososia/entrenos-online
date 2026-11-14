@@ -33,6 +33,15 @@ describe("buildGrupoChatPushPayload", () => {
   });
 });
 
+describe("nombre crudo del entrenador (usuario o email)", () => {
+  it.each(["miguelbenito2003", "ana@club.es"])("el aviso del chat 1-a-1 con «%s» sale como «Tu entrenador»", (crudo) => {
+    expect(buildChatPushPayload({ coachName: crudo, body: "x", attachmentKind: null }).title).toBe(COACH_NAME_FALLBACK);
+  });
+  it.each(["miguelbenito2003", "ana@club.es"])("el comentario del entrenador «%s» sale como «Tu entrenador»", (crudo) => {
+    expect(buildComentarioPushPayload({ autor: crudo, tituloItem: "Series", cuerpo: "bien" }).title).toBe(COACH_NAME_FALLBACK);
+  });
+});
+
 describe("buildComentarioPushPayload", () => {
   it("«Comentó tu <título>: <texto>», url /grupo, tag grupo-comentario", () => {
     expect(buildComentarioPushPayload({ autor: "Borja", tituloItem: "Series 6x400", cuerpo: "¡Muy bien\nhoy!" })).toEqual({

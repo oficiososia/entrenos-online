@@ -25,6 +25,7 @@ import { after } from "next/server";
 
 import { RPC_CHAT } from "@/lib/grupo-chat/contrato";
 import { RPC_GRUPO } from "@/lib/grupo-social/contrato";
+import { nombreDelEntrenador } from "@/lib/messages/nombre-del-entrenador";
 import { readVapidConfig, type VapidConfig } from "@/lib/push/config";
 import { enviarWebPush, isPushTarget } from "@/lib/push/emisor";
 import { buildGrupoChatPushPayload, CHAT_PUSH_TTL_SECONDS } from "@/lib/push/payload";
@@ -64,9 +65,12 @@ export async function avisarDelChat(
     const filas = ((data ?? []) as unknown[]).filter(isPushTarget) as unknown as FilaDestino[];
     if (filas.length === 0) return null;
     const f = filas[0]!;
+    // Sin secreto = el entrenador con su sesión: el autor ES el entrenador y la
+    // base manda su `display_name` crudo (a veces un usuario o un email). Con el
+    // secreto del cron solo hay avisos del sistema, sin autor.
     const payload = buildGrupoChatPushPayload({
       grupoNombre: f.grupo_nombre,
-      autorNombre: f.autor_nombre,
+      autorNombre: secreto === null && f.es_sistema !== true ? nombreDelEntrenador(f.autor_nombre) : f.autor_nombre,
       cuerpo: f.cuerpo ?? "",
       conFoto: f.con_foto === true,
       esSistema: f.es_sistema === true,
