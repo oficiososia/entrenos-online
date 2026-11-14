@@ -312,7 +312,9 @@ export async function leerCargaDeAtletas(
   if (athleteIds.length === 0) return out;
 
   const [act, cor, mar] = await Promise.all([
-    leerActividades(supabase, { athleteIds, desde: desdeIso }),
+    // Solo las columnas de la carga (14-nov-2026): año y medio de filas en
+    // cada visita, de las que el PMC usa día, deporte, duración y TSS.
+    leerActividades(supabase, { athleteIds, desde: desdeIso, soloCarga: true }),
     leerCorreccionesDeCarga(supabase, athleteIds, { desde: desdeIso }),
     leerSesionesMarcadas(supabase, athleteIds, { desde: desdeIso }),
   ]);

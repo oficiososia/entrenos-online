@@ -14,7 +14,7 @@ const CommandPalette = dynamic(
 
 /**
  * Con Cache Components, Next avisa (en desarrollo) de que esta ruta «bloquea»:
- * la sesión (`requireCoachPage` → `supabase.auth.getUser()`, lib/auth.ts) se lee
+ * la sesión (`requireCoachPage` → `supabase.auth.getClaims()`, lib/auth.ts) se lee
  * al pedir la página, fuera de un `<Suspense>`, y la ruta no tiene cascarón
  * estático. Aquí es a propósito: TODA la app del entrenador exige sesión y rol
  * antes de pintar nada (auditoría oct-2026, A3), y el HTML con sus datos nunca

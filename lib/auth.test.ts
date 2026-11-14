@@ -22,7 +22,13 @@ const estado = vi.hoisted(() => ({
 }));
 vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => ({
-    auth: { getUser: async () => ({ data: { user: estado.user } }) },
+    auth: {
+      // La sesión sale del JWT verificado en local (`getClaims`, 14-nov-2026);
+      // `getUser` queda como respaldo si la verificación falla.
+      getClaims: async () =>
+        estado.user ? { data: { claims: { sub: estado.user.id, aud: "authenticated" } }, error: null } : { data: null, error: null },
+      getUser: async () => ({ data: { user: estado.user } }),
+    },
     from: () => ({
       select: () => ({
         eq: () => ({
@@ -52,7 +58,7 @@ describe("requireCoach (acciones)", () => {
   it("con rol de entrenador devuelve el usuario", async () => {
     for (const role of ["coach", "admin", "prueba"]) {
       estado.perfil = { role };
-      await expect(auth.requireCoach()).resolves.toEqual({ id: "u1" });
+      await expect(auth.requireCoach()).resolves.toMatchObject({ id: "u1" });
     }
   });
 
@@ -77,7 +83,7 @@ describe("requireCoach (acciones)", () => {
 
 describe("requireCoachPage (páginas y layout)", () => {
   it("entrenador: el usuario", async () => {
-    await expect(auth.requireCoachPage()).resolves.toEqual({ id: "u1" });
+    await expect(auth.requireCoachPage()).resolves.toMatchObject({ id: "u1" });
   });
   it("sin sesión → /login; atleta → /sin-acceso (fuera de (app) y (auth): sin bucle)", async () => {
     estado.user = null;
@@ -90,7 +96,7 @@ describe("requireCoachPage (páginas y layout)", () => {
 
 describe("getCurrentCoach", () => {
   it("el usuario solo si es entrenador; null sin sesión o sin rol", async () => {
-    await expect(auth.getCurrentCoach()).resolves.toEqual({ id: "u1" });
+    await expect(auth.getCurrentCoach()).resolves.toMatchObject({ id: "u1" });
     estado.perfil = null;
     await expect(auth.getCurrentCoach()).resolves.toBeNull();
     estado.user = null;
@@ -100,7 +106,7 @@ describe("getCurrentCoach", () => {
 
 describe("coachDeLaRuta (rutas /api)", () => {
   it("entrenador: usuario y sin respuesta", async () => {
-    await expect(auth.coachDeLaRuta()).resolves.toEqual({ user: { id: "u1" }, respuesta: null });
+    await expect(auth.coachDeLaRuta()).resolves.toMatchObject({ user: { id: "u1" }, respuesta: null });
   });
   it("sin sesión: 401 (o /login si se pide)", async () => {
     estado.user = null;
@@ -178,5 +184,15 @@ describe("guardia: ninguna acción ni ruta del entrenador sin puerta de entrenad
     const paginas = ficheros(path.join(RAIZ, "app", "(app)"), (f) => /[\\/](page|layout)\.tsx$/.test(f));
     const conRequireUser = paginas.map(rel).filter((r) => /\brequireUser\b/.test(fs.readFileSync(path.join(RAIZ, r), "utf8")));
     expect(conRequireUser).toEqual([]);
+  });
+});
+
+describe("usuarioDeLosClaims", () => {
+  it("saca id, correo y metadatos del JWT; sin `sub`, null", () => {
+    expect(
+      auth.usuarioDeLosClaims({ sub: "u9", aud: "authenticated", email: "c@x.es", user_metadata: { a: 1 } } as never),
+    ).toMatchObject({ id: "u9", aud: "authenticated", email: "c@x.es", user_metadata: { a: 1 }, app_metadata: {} });
+    expect(auth.usuarioDeLosClaims({ aud: "x" } as never)).toBeNull();
+    expect(auth.usuarioDeLosClaims(null)).toBeNull();
   });
 });

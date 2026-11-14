@@ -2,7 +2,8 @@
  * Sesión del lado servidor: usuario actual, su perfil, `requireUser`
  * (redirige a `/login` si no hay sesión) y las puertas del ENTRENADOR
  * (`requireCoach`, `requireCoachPage`, `getCurrentCoach`, `coachDeLaRuta`).
- * Memoizado por request con `React.cache`.
+ * Memoizado por request con `React.cache`. La sesión se lee del JWT
+ * verificado en local (`getClaims`, sin viaje al servidor de Auth; 14-nov-2026).
  *
  * Quién es entrenador: una cuenta con fila en `profiles` y rol
  * coach/admin/prueba. Los atletas NO tienen fila en `profiles` (el trigger
@@ -19,7 +20,7 @@ import "server-only";
 
 import { cache } from "react";
 import { redirect } from "next/navigation";
-import type { User } from "@supabase/supabase-js";
+import type { JwtPayload, User } from "@supabase/supabase-js";
 
 import { createClient } from "@/lib/supabase/server";
 import type { Database } from "@/lib/database.types";
@@ -31,16 +32,47 @@ type Profile = Pick<
 >;
 
 /**
- * Returns the currently authenticated Supabase user, or `null` if there is no
- * active session.
+ * El usuario de un JWT YA VERIFICADO (`getClaims`): id, correo, teléfono,
+ * metadatos y rol, que van en el token. `created_at` no viaja en el JWT y sale
+ * vacío (nadie lo lee de aquí). `null` si no hay `sub`. Pura.
+ */
+export function usuarioDeLosClaims(claims: JwtPayload | null | undefined): User | null {
+  if (!claims || typeof claims.sub !== "string" || claims.sub === "") return null;
+  const aud = Array.isArray(claims.aud) ? (claims.aud[0] ?? "") : (claims.aud ?? "");
+  return {
+    id: claims.sub,
+    aud,
+    role: typeof claims.role === "string" ? claims.role : undefined,
+    email: claims.email,
+    phone: claims.phone,
+    is_anonymous: claims.is_anonymous,
+    app_metadata: claims.app_metadata ?? {},
+    user_metadata: claims.user_metadata ?? {},
+    created_at: "",
+  };
+}
+
+/**
+ * El usuario autenticado, o `null` si no hay sesión. Memoizado por request
+ * (`React.cache`): layout, página y componentes server lo comparten.
  *
- * Memoizado con `React.cache` para evitar múltiples llamadas a
- * `auth.getUser()` por request. Cada llamada hace una RPC a Supabase Auth,
- * así que deduplicar entre layout + página + componentes server ahorra
- * fácilmente 100-300ms en el TTFB.
+ * SIN VIAJE AL SERVIDOR DE AUTH (14-nov-2026, como Nexo): `getClaims()`
+ * verifica la firma del JWT en local con la clave pública del proyecto (ES256;
+ * el JWKS se cachea en memoria del proceso). Antes era `getUser()`: una
+ * petición a Supabase Auth en CADA navegación y precarga. El token ya lo ha
+ * refrescado el proxy (`lib/supabase/middleware.ts`). Contrapartida: una
+ * sesión revocada en Auth vale hasta que caduca su JWT (≤ 1 h); la RLS sigue
+ * mandando en cada consulta. Si la verificación local falla por lo que sea,
+ * cae a `getUser()` como antes.
  */
 export const getCurrentUser = cache(async (): Promise<User | null> => {
   const supabase = await createClient();
+  const { data, error } = await supabase.auth.getClaims();
+  if (!error) {
+    if (!data) return null;
+    const user = usuarioDeLosClaims(data.claims);
+    if (user) return user;
+  }
   const {
     data: { user },
   } = await supabase.auth.getUser();
@@ -48,11 +80,17 @@ export const getCurrentUser = cache(async (): Promise<User | null> => {
 });
 
 /**
+ * El id del usuario autenticado, o null (`getCurrentUser` ya no pregunta al
+ * servidor de Auth: esto es solo su `id`). Mismo nombre que en Nexo.
+ */
+export const getCurrentUserId = cache(async (): Promise<string | null> => (await getCurrentUser())?.id ?? null);
+
+/**
  * Returns the profile row for the currently authenticated user, or `null` if
  * there is no active session or the profile row is missing.
  *
- * También memoizado: reusa el `getCurrentUser` cacheado, así que la RPC de
- * auth no se repite y la query a `profiles` se deduplica por request.
+ * También memoizado: reusa el `getCurrentUser` cacheado (sin viaje a Auth) y
+ * la query a `profiles` se deduplica por request.
  */
 export const getCurrentProfile = cache(async (): Promise<Profile | null> => {
   const user = await getCurrentUser();

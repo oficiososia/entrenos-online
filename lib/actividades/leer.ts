@@ -60,6 +60,14 @@ export interface FiltroActividades {
   completa?: boolean;
   /** Qué detalle traer (zonas, streams, vueltas…). Sin esto, `detalle: null`. */
   detalle?: readonly CampoDetalle[];
+  /**
+   * Solo lo que la CARGA necesita (`ICU_CARGA`, `TP_CARGA`): el PMC lee ~545
+   * días y de cada fila usa su día, deporte, duración, TSS y emparejado. Las
+   * actividades salen fundidas igual (los campos que deciden la pareja y el
+   * TSS están dentro); el resto de campos, vacíos. No combina con `completa`
+   * ni `detalle`.
+   */
+  soloCarga?: boolean;
 }
 
 /* ------------------------------------------------------------- Columnas */
@@ -91,6 +99,25 @@ const TP_LIGERAS = [
   "tss_tp", "if_tp",
 ];
 const TP_COMPLETAS = ["comentario_atleta", "comentario_entrenador"];
+
+/**
+ * LA LECTURA DE LA CARGA (`soloCarga`, 14-nov-2026): las columnas que deciden
+ * la pareja intervals.icu ↔ TrainingPeaks (`emparejarTp`: día, deporte,
+ * duración), el TSS que se elige (`fusionar`) y lo que leen `cargaDiaria` y
+ * `aActividadDelDia` (día, deporte, duración, emparejado, a mano). Ni nombres
+ * ni pulsos ni potencias: el PMC lee año y medio de filas en cada visita. Que
+ * funda IGUAL que la lectura entera lo comprueba `leer-carga.test.ts`.
+ */
+export const ICU_CARGA = [
+  "id", "athlete_id", "source", "start_date_local", "type",
+  "moving_time_s", "elapsed_time_s", "matched_assignment_id",
+];
+/** Las de `ICU_CARGA` que añade la migración 20261013100000. */
+export const ICU_CARGA_EXTRA = ["tss", "manual_pair"];
+export const TP_CARGA = [
+  "id", "athlete_id", "workout_day", "start_date_local", "sport_type",
+  "moving_time_s", "tss", "tss_tp",
+];
 
 /** Qué detalle tiene la tabla de detalle de intervals.icu. */
 const DETALLE_ICU: readonly CampoDetalle[] = [
@@ -272,7 +299,9 @@ async function leerIntervals(
   let usaDetalle = esquemaIcu.detalle && detallePedido.length > 0;
 
   for (let intento = 0; intento < 3; intento++) {
-    const columnas = usaExtra ? [...ICU_BASE, ...ICU_EXTRA] : ICU_BASE;
+    const columnas = f.soloCarga
+      ? usaExtra ? [...ICU_CARGA, ...ICU_CARGA_EXTRA] : ICU_CARGA
+      : usaExtra ? [...ICU_BASE, ...ICU_EXTRA] : ICU_BASE;
     const tabla = usaDetalle ? "intervals_activity_details" : null;
     const sel = seleccion(columnas, tabla, tabla ? detallePedido : []);
     const r = await leerTabla<Record<string, unknown>>(() => consultar(supabase, "intervals_activities", sel), f);
@@ -316,7 +345,7 @@ async function leerTp(
 ): Promise<{ filas: FilaTp[]; error: string | null }> {
   if (f.asignaciones) return { filas: [], error: null };
   const pedido = (f.detalle ?? []).length > 0;
-  const columnas = f.completa ? [...TP_LIGERAS, ...TP_COMPLETAS] : TP_LIGERAS;
+  const columnas = f.soloCarga ? TP_CARGA : f.completa ? [...TP_LIGERAS, ...TP_COMPLETAS] : TP_LIGERAS;
   const sel = seleccion(columnas, null, []);
   const r = await leerTabla<Record<string, unknown>>(() => consultar(supabase, "trainingpeaks_activities", sel), f);
   if (r.error) return { filas: [], error: r.error.message };

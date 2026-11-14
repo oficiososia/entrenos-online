@@ -44,7 +44,14 @@ const sb = vi.hoisted(() => ({
 }))
 vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => ({
-    auth: { getUser: async () => ({ data: { user: sb.user } }) },
+    auth: {
+      // La sesión sale del JWT verificado en local (`getClaims`, lib/auth.ts).
+      getClaims: async () =>
+        sb.user
+          ? { data: { claims: { sub: sb.user.id, email: sb.user.email, aud: "authenticated" } }, error: null }
+          : { data: null, error: null },
+      getUser: async () => ({ data: { user: sb.user } }),
+    },
     from: () => ({
       select: () => ({
         eq: () => ({ maybeSingle: async () => ({ data: sb.perfil, error: null }) }),

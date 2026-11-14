@@ -27,11 +27,24 @@
  * pantalla sigue funcionando exactamente como antes del tiempo real: los datos
  * se ven al cargar y al enviar. Un buzón que no parpadea es peor que uno que
  * revienta, pero mucho mejor que uno que se cuelga.
+ *
+ * EL CLIENTE, DIFERIDO (14-nov-2026): se importa al suscribir (`cargarCliente`),
+ * no arriba del fichero, para que no viaje en el JS inicial de la pantalla. Es
+ * el MISMO fichero en las dos apps (`entrenos-online/components/messages/` y
+ * `entrenos-atleta/components/coach-chat/`, lo vigila `espejo-nexo.test.ts`).
  */
 
 import * as React from "react";
 
-import { createClient } from "@/lib/supabase/client";
+import type { SupabaseClient } from "@supabase/supabase-js";
+
+/**
+ * El cliente de Supabase del navegador (con Realtime, ~240 kB sin comprimir)
+ * se carga DESPUÉS de pintar, al montar la suscripción: lo que se ve al abrir
+ * el chat llega en el HTML (en Nexo, también las fotos, firmadas en el
+ * servidor). Antes viajaba en el JS inicial de la pantalla del chat.
+ */
+const cargarCliente = () => import("@/lib/supabase/client").then((m) => m.createClient());
 
 export type RealtimeStatus = "connecting" | "live" | "off";
 
@@ -88,11 +101,13 @@ export function useTablaEnVivo<T>({
   React.useEffect(() => {
     if (!enabled) return;
 
-    const supabase = createClient();
-    let channel: ReturnType<typeof supabase.channel> | null = null;
+    let supabase: SupabaseClient | null = null;
+    let channel: ReturnType<SupabaseClient["channel"]> | null = null;
     let cancelled = false;
 
     void (async () => {
+      supabase = await cargarCliente();
+      if (cancelled) return;
       /**
        * EL TOKEN, ANTES DE SUSCRIBIR. Este paso no es opcional y su ausencia
        * falla de la peor manera posible: en SILENCIO.
@@ -133,7 +148,7 @@ export function useTablaEnVivo<T>({
 
     return () => {
       cancelled = true;
-      if (channel) void supabase.removeChannel(channel);
+      if (channel && supabase) void supabase.removeChannel(channel);
     };
   }, [enabled, topic, tabla, filtro]);
 
