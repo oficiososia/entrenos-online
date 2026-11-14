@@ -124,6 +124,8 @@ function Editor({
     }
     setPrefs(r.prefs);
     setPropuesta(false);
+    // Guarda al tocar: lo dice, igual que la técnica («Técnica guardada»).
+    toast.success("Semana tipo guardada");
   }
 
   return (
@@ -166,10 +168,11 @@ function Editor({
                             "inline-flex size-11 cursor-pointer items-center justify-center border text-sm font-medium outline-none transition-colors duration-150 foco",
                             // Color Y forma: larga redonda, calidad cuadrada.
                             tipo === "larga" ? "rounded-full" : "rounded-md",
+                            // Marcado SÓLIDO: a simple vista se distingue qué está puesto.
                             activo
                               ? tipo === "larga"
-                                ? "border-sky-500/50 bg-sky-500/20 text-sky-800 dark:text-sky-200"
-                                : "border-amber-500/50 bg-amber-500/20 text-amber-800 dark:text-amber-200"
+                                ? "border-sky-700 bg-sky-700 text-white dark:border-sky-400 dark:bg-sky-400 dark:text-sky-950"
+                                : "border-amber-500 bg-amber-500 text-amber-950 dark:border-amber-400 dark:bg-amber-400"
                               : "border-border bg-background text-muted-foreground hover:text-foreground",
                             "disabled:cursor-not-allowed disabled:opacity-50",
                           )}
