@@ -6,7 +6,16 @@
  * que se leen en pantalla.
  *
  * Las reglas son las de la spec (`docs/specs/grupo-social/PLAN.md`
- * §Insignias), con los umbrales de `parametros.ts`:
+ * §Insignias), con los umbrales de `parametros.ts`. Desde el 15-nov-2026 cada
+ * familia es una ESCALERA de cinco niveles (cobre · plata · oro · platino ·
+ * aurora; `escaleraDeInsignia`), más difícil y graduada
+ * (`docs/specs/grupo-social/insignias/DIFICULTAD.md`):
+ *  - «Semana cumplida» ya no se da cada semana: se dan las semanas cumplidas
+ *    del AÑO natural (6, 13, 26…; periodo «13-2026»). Igual «Meta del grupo»
+ *    (semanas del año con la meta alcanzada y la tuya cumplida). «Mes
+ *    constante» = meses constantes SEGUIDOS (periodo «3-2026-09»: cuántos y
+ *    desde qué mes). Las ganadas antes, con su periodo de semana o de mes, se
+ *    conservan y se leen como antes (nivel cobre).
  *  - «Semana cumplida» = ≥ 80 % de lo planificado hecho, con al menos 2
  *    sesiones planificadas. Solo semanas CERRADAS (su domingo ya pasó).
  *  - Una semana sin plan (menos del mínimo) NO rompe la racha ni cuenta. Con
@@ -48,10 +57,12 @@
 import { PARAMETROS_GRUPO_SOCIAL, type ParametrosGrupoSocial } from "@/lib/grupo-social/parametros";
 import {
   CLAVES_DE_LOGRO,
+  escaleraDeLogro,
   evaluarLogros,
   esTipoDeLogro,
   tituloDeLogro,
   type ClaveDeLogro,
+  type DefinicionDeEscalera,
   type LogroDeBase,
 } from "@/lib/grupo-social/logros";
 import { CLAVES_META, NOMBRE_DE_META, type ClaveMeta } from "@/lib/grupo-social/metas-mes";
@@ -67,8 +78,10 @@ export const CLAVES_INSIGNIA = [
   "semana_cumplida",
   "racha_4",
   "racha_8",
-  "racha_12",
+  "racha_12", // fuera de la escalera desde el 15-nov-2026: solo se lee (las ganadas)
+  "racha_16",
   "racha_26",
+  "racha_52",
   "mes_constante",
   "vuelta",
   "agua_constante",
@@ -247,8 +260,6 @@ function mesesEntre(desde: string, hasta: string): number {
   return (a2! - a1!) * 12 + (m2! - m1!);
 }
 
-const pct = (x: number) => Math.round(x * 100);
-
 /**
  * Las insignias NUEVAS de un atleta (las que no estaban en `ganadas`), en
  * orden cronológico. No escribe nada: el cron las manda a
@@ -295,12 +306,26 @@ export function evaluarInsignias(entrada: EntradaInsignias, opciones: OpcionesIn
   let agua = 0;
   let aguaInicio = "";
   let aguaTruncada = true;
+  const cumplidasDelAnio = new Map<string, number>();
+  const metaDelAnio = new Map<string, number>();
   for (const s of semanas) {
     const fin = domingoDe(s.semana);
     const periodo = claveSemana(s.semana);
     const cumplida = semanaCumplida(s, p);
 
-    if (cumplida) dar("semana_cumplida", periodo, fin, { pct: pct(fraccionHecha(s)!) });
+    // Semanas cumplidas (y de meta del grupo) del AÑO: en cada peldaño, la semana que lo cruza.
+    const anio = s.semana.slice(0, 4);
+    if (cumplida) {
+      const n = (cumplidasDelAnio.get(anio) ?? 0) + 1;
+      cumplidasDelAnio.set(anio, n);
+      if (p.semanasCumplidasAnio.includes(n)) dar("semana_cumplida", periodoDelAnio(n, anio), fin, { semanas: n, anio });
+      // Meta del grupo: el grupo llegó (y él comparte: lo dice la base) y él cumplió. Sin cifras del grupo.
+      if (s.metaAlcanzada === true) {
+        const m = (metaDelAnio.get(anio) ?? 0) + 1;
+        metaDelAnio.set(anio, m);
+        if (p.metaDelGrupoAnio.includes(m)) dar("meta_del_grupo", periodoDelAnio(m, anio), fin, { semanas: m, anio });
+      }
+    }
 
     // Rachas: sin plan, neutra; con plan y sin cumplir, rota (haya lesión o no).
     if (!semanaNeutra(s, p)) {
@@ -324,7 +349,7 @@ export function evaluarInsignias(entrada: EntradaInsignias, opciones: OpcionesIn
       if (s.nadosHechos >= p.aguaNadosPorSemana) {
         if (agua === 0) aguaInicio = periodo;
         agua++;
-        if (agua % p.aguaSemanasSeguidas === 0 && !ganadaEnLaRacha("agua_constante", aguaInicio, periodo, aguaTruncada, agua)) {
+        if (p.aguaSemanas.includes(agua) && !ganadaEnLaRacha("agua_constante", aguaInicio, periodo, aguaTruncada, agua)) {
           dar("agua_constante", `${aguaInicio}+${agua}`, fin, { semanas: agua });
         }
       } else {
@@ -332,10 +357,6 @@ export function evaluarInsignias(entrada: EntradaInsignias, opciones: OpcionesIn
         aguaTruncada = false;
       }
     }
-
-    // Meta del grupo: el grupo llegó (y él comparte: lo dice la base) y él
-    // cumplió. Sin cifras del grupo en el detalle.
-    if (cumplida && s.metaAlcanzada === true) dar("meta_del_grupo", periodo, fin, {});
   }
 
   // Vuelta: ≥ 2 semanas bajas (< 30 % de su plan) y luego 2 cumplidas. Se
@@ -360,15 +381,24 @@ export function evaluarInsignias(entrada: EntradaInsignias, opciones: OpcionesIn
     }
   }
 
-  // Meses: constante y récord.
+  // Meses: constantes seguidos y récord.
   const meses = [...entrada.meses].sort((a, b) => a.mes.localeCompare(b.mes));
   const primerMesConDatos = meses.find((m) => m.segundos > 0)?.mes ?? null;
   let maxAnterior = 0;
+  // Meses constantes seguidos: un mes sin plan suficiente (o sin fila) ni rompe ni cuenta, como la semana.
+  let constantes = 0;
+  let constantesDesde = "";
   for (const m of meses) {
     const cerrado = mesCerrado(m.mes, hoy);
     const fin = ultimoDiaDelMes(m.mes);
-    if (cerrado && m.planificadas >= p.minimoSesionesMes && m.hechas / m.planificadas >= p.mesConstante - 1e-9) {
-      dar("mes_constante", m.mes, fin, { pct: pct(Math.min(1, m.hechas / m.planificadas)) });
+    if (cerrado && m.planificadas >= p.minimoSesionesMes) {
+      if (m.hechas / m.planificadas >= p.mesConstante - 1e-9) {
+        if (constantes === 0) constantesDesde = m.mes;
+        constantes++;
+        if (p.mesesConstantesSeguidos.includes(constantes)) {
+          dar("mes_constante", `${constantes}-${constantesDesde}`, fin, { meses: constantes, desde: constantesDesde });
+        }
+      } else constantes = 0;
     }
     if (
       cerrado &&
@@ -417,6 +447,11 @@ export function evaluarInsignias(entrada: EntradaInsignias, opciones: OpcionesIn
   return nuevas
     .sort((a, b) => a.orden.localeCompare(b.orden))
     .map(({ clave, periodo, detalle }) => ({ clave, periodo, detalle }));
+}
+
+/** El periodo de lo que se cuenta en el año: «13-2026» (13 semanas en 2026). */
+export function periodoDelAnio(n: number, anio: string): string {
+  return `${n}-${anio}`;
 }
 
 /** La semana ISO con que empieza un periodo de racha o agua («2026-W45» de «2026-W45+8»). */
@@ -535,6 +570,14 @@ export function proximas(
   racha: number;
   siguienteRacha: number | null;
   aguaSeguidas: number;
+  /** El siguiente peldaño del agua (semanas seguidas); `null` si ya está arriba. */
+  siguienteAgua: number | null;
+  /** Semanas cumplidas en el año de `hoy` (cerradas) y el siguiente peldaño. */
+  cumplidasAnio: number;
+  siguienteCumplidasAnio: number | null;
+  /** Meses constantes seguidos que lleva (cerrados) y el siguiente peldaño. */
+  mesesConstantes: number;
+  siguienteMesesConstantes: number | null;
   siguienteHito: Record<DeporteDeHito, { mejor: number; hito: number } | null>;
   siguienteDesnivel: Record<DeporteConDesnivel, { mejor: number; hito: number } | null>;
 } {
@@ -562,7 +605,29 @@ export function proximas(
     const hito = p.hitosDesnivel[d].find((h) => h > mejor);
     siguienteDesnivel[d] = hito === undefined ? null : { mejor, hito };
   }
-  return { racha, siguienteRacha: p.rachas.find((n) => n > racha) ?? null, aguaSeguidas: agua, siguienteHito, siguienteDesnivel };
+  const anio = hoy.slice(0, 4);
+  const cumplidasAnio = cerradas.filter((s) => s.semana.startsWith(anio) && semanaCumplida(s, p)).length;
+  let mesesConstantes = 0;
+  const meses = [...entrada.meses].filter((m) => mesCerrado(m.mes, hoy)).sort((a, b) => a.mes.localeCompare(b.mes));
+  for (let i = meses.length - 1; i >= 0; i--) {
+    const m = meses[i]!;
+    if (m.planificadas < p.minimoSesionesMes) continue;
+    if (m.hechas / m.planificadas >= p.mesConstante - 1e-9) mesesConstantes++;
+    else break;
+  }
+  const siguiente = (escalera: readonly number[], n: number) => escalera.find((x) => x > n) ?? null;
+  return {
+    racha,
+    siguienteRacha: siguiente(p.rachas, racha),
+    aguaSeguidas: agua,
+    siguienteAgua: siguiente(p.aguaSemanas, agua),
+    cumplidasAnio,
+    siguienteCumplidasAnio: siguiente(p.semanasCumplidasAnio, cumplidasAnio),
+    mesesConstantes,
+    siguienteMesesConstantes: siguiente(p.mesesConstantesSeguidos, mesesConstantes),
+    siguienteHito,
+    siguienteDesnivel,
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -580,15 +645,17 @@ export function catalogoDeInsignias(p: ParametrosGrupoSocial = PARAMETROS_GRUPO_
   return {
     semana_cumplida: {
       nombre: "Semana cumplida",
-      descripcion: `Hiciste al menos el ${porcentaje(p.semanaCumplida)} de tu semana.`,
+      descripcion: `Semanas del año en que hiciste al menos el ${porcentaje(p.semanaCumplida)} de tu plan. Las semanas sin plan no cuentan en contra.`,
     },
     racha_4: { nombre: "4 semanas seguidas", descripcion: "Cuatro semanas cumplidas sin cortar la racha." },
     racha_8: { nombre: "8 semanas seguidas", descripcion: "Dos meses cumpliendo tu plan." },
     racha_12: { nombre: "12 semanas seguidas", descripcion: "Un trimestre entero de constancia." },
+    racha_16: { nombre: "16 semanas seguidas", descripcion: "Cuatro meses cumpliendo tu plan, descansos incluidos." },
     racha_26: { nombre: "26 semanas seguidas", descripcion: "Medio año cumpliendo tu plan." },
+    racha_52: { nombre: "52 semanas seguidas", descripcion: "Un año entero cumpliendo tu plan, semana a semana." },
     mes_constante: {
       nombre: "Mes constante",
-      descripcion: `Hiciste al menos el ${porcentaje(p.mesConstante)} de tu plan del mes.`,
+      descripcion: `Meses seguidos en que hiciste al menos el ${porcentaje(p.mesConstante)} de tu plan.`,
     },
     vuelta: {
       nombre: "La vuelta",
@@ -596,11 +663,11 @@ export function catalogoDeInsignias(p: ParametrosGrupoSocial = PARAMETROS_GRUPO_
     },
     agua_constante: {
       nombre: "Agua constante",
-      descripcion: `${p.aguaNadosPorSemana} nados por semana durante ${p.aguaSemanasSeguidas} semanas seguidas.`,
+      descripcion: `${p.aguaNadosPorSemana} nados de tu plan por semana, semanas seguidas.`,
     },
     meta_del_grupo: {
       nombre: "Meta del grupo",
-      descripcion: "El grupo llegó a su meta de la semana y tú cumpliste la tuya.",
+      descripcion: "Semanas del año en que el grupo llegó a su meta y tú cumpliste la tuya.",
     },
     primera_distancia: {
       nombre: "Primera distancia",
@@ -614,20 +681,26 @@ export function catalogoDeInsignias(p: ParametrosGrupoSocial = PARAMETROS_GRUPO_
     salida_larga: { nombre: "Salida larga", descripcion: "Tiempo seguido en una sola actividad (parones incluidos), sin más límite que tu reloj." },
     gran_fondo: {
       nombre: "Gran fondo",
-      descripcion: `Una salida en bici de ${p.logros.granFondo.distanciaM / 1000} km con ${p.logros.granFondo.desnivelM} m de desnivel positivo, las dos a la vez.`,
+      descripcion: `Una salida en bici con distancia y desnivel a la vez: de ${granFondoTexto(p.logros.granFondo[0])} a ${granFondoTexto(p.logros.granFondo[p.logros.granFondo.length - 1])}.`,
     },
     brick: { nombre: "Brick", descripcion: "Bici y carrera el mismo día, al menos 30 minutos de cada una." },
     triatleta: { nombre: "Semana de triatleta", descripcion: "Nado, bici y carrera en la misma semana." },
     aniversario: { nombre: "Aniversario", descripcion: "Años desde que entrenas con tu entrenador." },
     sesiones: { nombre: "Sesiones hechas", descripcion: "Sesiones de tu plan hechas, en total." },
     horario: { nombre: "Alba y noche", descripcion: "Días entrenando antes de las 7:00 (alba) o a partir de las 21:00 (noche)." },
-    racha_dias: { nombre: "Días seguidos", descripcion: "Días consecutivos con alguna actividad. Descansar también forma parte del plan: no la busques a toda costa." },
+    racha_dias: {
+      nombre: "Días seguidos",
+      descripcion: "Días consecutivos con alguna actividad. Ya no se entrega: descansar es parte del plan, y la constancia la cuentan tus semanas seguidas.",
+    },
     animador: { nombre: "Animador", descripcion: "Aplausos y comentarios que has dado a tus compañeros del grupo." },
     km_anio: { nombre: "Kilómetros del año", descripcion: "Kilómetros acumulados en el año natural, por deporte." },
     desnivel_mes: { nombre: "Desnivel del mes", descripcion: "Desnivel positivo acumulado en un mes natural, corriendo o en bici." },
     ...fichasDeMetas(),
   };
 }
+
+const granFondoTexto = (g: { distanciaM: number; desnivelM: number } | undefined) =>
+  g ? `${g.distanciaM / 1000} km con ${g.desnivelM.toLocaleString("es-ES")} m` : "";
 
 const EN_LA_META: Record<ClaveMeta, string> = {
   total: "entre todos los deportes",
@@ -694,7 +767,145 @@ export function tituloDeInsignia(clave: ClaveInsignia, periodo: string, p: Param
     const d = deporteDeMesRecord(periodo);
     if (d) return `Mes récord · ${NOMBRE_DE_META[d]}`;
   }
+  // Las de la escalera de 15-nov-2026; las ganadas antes (periodo de semana o de mes) se leen como siempre.
+  const anual = /^(\d+)-(\d{4})$/.exec(periodo);
+  if (anual && clave === "semana_cumplida") return `${anual[1]} semanas cumplidas en ${anual[2]}`;
+  if (anual && clave === "meta_del_grupo") return `Meta del grupo · ${anual[1]} semanas en ${anual[2]}`;
+  const seguidos = /^(\d+)-\d{4}-\d{2}$/.exec(periodo);
+  if (seguidos && clave === "mes_constante") return `${seguidos[1]} meses constantes seguidos`;
+  const agua = /\+(\d+)$/.exec(periodo);
+  if (agua && clave === "agua_constante") return `Agua constante · ${agua[1]} semanas`;
   return catalogoDeInsignias(p)[clave]?.nombre ?? "Insignia";
+}
+
+// ---------------------------------------------------------------------------
+// La escalera: el NIVEL de cada insignia (15-nov-2026)
+// ---------------------------------------------------------------------------
+
+/** Los cinco niveles, de abajo arriba. El peldaño k de una escalera es el nivel k. */
+export const NIVELES = ["cobre", "plata", "oro", "platino", "aurora"] as const;
+export type NivelDeInsignia = (typeof NIVELES)[number];
+
+export const NOMBRE_DE_NIVEL: Record<NivelDeInsignia, string> = {
+  cobre: "Cobre",
+  plata: "Plata",
+  oro: "Oro",
+  platino: "Platino",
+  aurora: "Aurora",
+};
+
+export interface PeldanoDeEscalera {
+  valor: number;
+  /** «1,5 km», «16», «+500 m», «2 h». */
+  etiqueta: string;
+  nivel: NivelDeInsignia;
+  /** El periodo que tiene la insignia de ese peldaño (para su dibujo). */
+  periodo: string;
+}
+
+export interface EscaleraDeInsignia {
+  peldanos: PeldanoDeEscalera[];
+  /** El peldaño de ESTA insignia: el más alto que su valor alcanza (-1 si queda por debajo del primero: nivel cobre). */
+  indice: number;
+  nivel: NivelDeInsignia;
+  /**
+   * Ganada con un umbral de antes del 15-nov-2026 que ya no es un peldaño
+   * (nado 1 km, racha de 12, una «semana cumplida» suelta…): se conserva con
+   * su título y toma el nivel del peldaño más alto que alcanza (o cobre).
+   */
+  antigua: boolean;
+}
+
+const nivelDeIndice = (i: number): NivelDeInsignia => NIVELES[Math.max(0, Math.min(NIVELES.length - 1, i))]!;
+
+function montar(d: DefinicionDeEscalera): EscaleraDeInsignia {
+  let indice = -1;
+  d.valores.forEach((v, k) => {
+    if (d.valor >= v - 1e-9) indice = k;
+  });
+  return {
+    peldanos: d.valores.map((v, k) => ({ valor: v, etiqueta: d.etiqueta(v), nivel: nivelDeIndice(k), periodo: d.periodoDe(v) })),
+    indice,
+    nivel: nivelDeIndice(Math.max(0, indice)),
+    antigua: !d.valores.some((v) => Math.abs(v - d.valor) < 1e-9),
+  };
+}
+
+const kmCorto = (m: number) => `${(m / 1000).toLocaleString("es-ES", { maximumFractionDigits: 1 })} km`;
+const numero = (n: number) => n.toLocaleString("es-ES");
+
+/**
+ * La escalera de una insignia (sus cinco peldaños y en cuál está) a partir de
+ * su clave y su periodo. Las de «Meta del mes» y «Récord del grupo» suben con
+ * las VECES que se tienen (`veces`; sin él, `null`). `null` también para las
+ * que no tienen escalera («La vuelta», «Mes récord»: su dificultad es batirse
+ * a uno mismo) y para un periodo sin forma. El ÚNICO sitio que decide el
+ * nivel: lo leen el dibujo (su metal), la hoja de detalle y el censo.
+ */
+export function escaleraDeInsignia(
+  clave: ClaveInsignia,
+  periodo: string,
+  veces?: number,
+  p: ParametrosGrupoSocial = PARAMETROS_GRUPO_SOCIAL,
+): EscaleraDeInsignia | null {
+  const d = definicionDeEscalera(clave, periodo, veces, p);
+  return d ? montar(d) : null;
+}
+
+/** El nivel de una insignia; `null` si no tiene escalera (lleva su metal fijo). */
+export function nivelDeInsignia(
+  clave: ClaveInsignia,
+  periodo: string,
+  veces?: number,
+  p: ParametrosGrupoSocial = PARAMETROS_GRUPO_SOCIAL,
+): NivelDeInsignia | null {
+  return escaleraDeInsignia(clave, periodo, veces, p)?.nivel ?? null;
+}
+
+function definicionDeEscalera(clave: ClaveInsignia, periodo: string, veces: number | undefined, p: ParametrosGrupoSocial): DefinicionDeEscalera | null {
+  const racha = /^racha_(\d+)$/.exec(clave);
+  if (racha) return { valores: p.rachas, valor: Number(racha[1]), etiqueta: numero, periodoDe: () => "" };
+  const meta = metaDeInsignia(clave);
+  if (meta) {
+    if (!veces || veces < 1) return null;
+    const valores = meta.tipo === "meta" ? p.vecesMetaDelMes : p.vecesRecordDelGrupo;
+    return { valores, valor: veces, etiqueta: (v) => (v === 1 ? "1 vez" : `${v} veces`), periodoDe: () => periodo };
+  }
+  if ((CLAVES_DE_LOGRO as readonly string[]).includes(clave)) return escaleraDeLogro(clave as ClaveDeLogro, periodo, p);
+  const t = periodo.split("-");
+  switch (clave) {
+    case "semana_cumplida":
+    case "meta_del_grupo": {
+      const valores = clave === "semana_cumplida" ? p.semanasCumplidasAnio : p.metaDelGrupoAnio;
+      const m = /^(\d+)-(\d{4})$/.exec(periodo);
+      // Una semana suelta de antes («2026-W45»): nivel cobre.
+      const anio = m?.[2] ?? periodo.slice(0, 4);
+      return { valores, valor: m ? Number(m[1]) : 0, etiqueta: numero, periodoDe: (v) => periodoDelAnio(v, anio) };
+    }
+    case "mes_constante": {
+      const m = /^(\d+)-(\d{4}-\d{2})$/.exec(periodo);
+      const desde = m?.[2] ?? periodo;
+      return { valores: p.mesesConstantesSeguidos, valor: m ? Number(m[1]) : 0, etiqueta: numero, periodoDe: (v) => `${v}-${desde}` };
+    }
+    case "agua_constante": {
+      const m = /^(.*)\+(\d+)$/.exec(periodo);
+      return { valores: p.aguaSemanas, valor: m ? Number(m[2]) : 0, etiqueta: numero, periodoDe: (v) => `${m?.[1] ?? ""}+${v}` };
+    }
+    case "primera_distancia": {
+      const valores = p.hitos[t[0] as DeporteDeHito];
+      return valores && Number(t[1]) > 0
+        ? { valores, valor: Number(t[1]), etiqueta: kmCorto, periodoDe: (v) => periodoDeDistancia(t[0] as DeporteDeHito, v) }
+        : null;
+    }
+    case "desnivel": {
+      const valores = t[0] === "carrera" || t[0] === "ciclismo" ? p.hitosDesnivel[t[0]] : undefined;
+      return valores && Number(t[1]) > 0
+        ? { valores, valor: Number(t[1]), etiqueta: (v) => `+${numero(v)} m`, periodoDe: (v) => periodoDeDesnivel(t[0] as DeporteConDesnivel, v) }
+        : null;
+    }
+    default:
+      return null;
+  }
 }
 
 /**

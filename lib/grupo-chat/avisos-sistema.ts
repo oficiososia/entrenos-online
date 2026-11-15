@@ -78,7 +78,9 @@ export function avisoDeTiempo(o: Ocurrencia, texto: string, hoy: string): AvisoD
 export const INSIGNIAS_AL_CHAT: ReadonlySet<string> = new Set<string>([
   "racha_8",
   "racha_12",
+  "racha_16",
   "racha_26",
+  "racha_52",
   "primera_distancia",
   "mes_record",
   "desnivel",

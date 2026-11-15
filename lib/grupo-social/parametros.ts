@@ -46,8 +46,12 @@ export interface HitosPorDeporte {
 export interface HitosDeLogros {
   /** «Salida larga»: segundos en movimiento de UNA actividad. */
   salidaLargaSegundos: HitosPorDeporte;
-  /** «Gran fondo»: una salida en bici con las dos cosas a la vez. */
-  granFondo: { distanciaM: number; desnivelM: number };
+  /**
+   * «Gran fondo»: una salida en bici con las dos cosas a la vez. Una escalera
+   * (15-nov-2026): cada peldaño, su distancia Y su desnivel. El de 100 km +
+   * 1.500 m es el de antes (las ganadas con periodo «ciclismo» son ese).
+   */
+  granFondo: readonly { distanciaM: number; desnivelM: number }[];
   /** «Brick»: nº de días con bici + carrera (≥ 30 min cada una). */
   brick: readonly number[];
   /** «Triatleta»: nº de semanas con nado + bici + carrera. */
@@ -59,8 +63,15 @@ export interface HitosDeLogros {
   /** «Alba» (antes de las 7:00) y «Noche» (desde las 21:00): días con actividad. */
   alba: readonly number[];
   noche: readonly number[];
-  /** «Días seguidos»: días consecutivos con actividad. */
+  /**
+   * «Días seguidos»: días consecutivos con actividad. RETIRADA el 15-nov-2026
+   * (`rachaDiasSeOtorga: false`): premiaba no descansar (en el histórico, 3 de
+   * 7 atletas encadenaban 73-153 días). Los umbrales se quedan para leer el
+   * nivel de las ya ganadas; la constancia sana la mide la racha de semanas
+   * cumplidas, que respeta el descanso del plan.
+   */
   rachaDias: readonly number[];
+  rachaDiasSeOtorga: boolean;
   /** «Animador»: aplausos dados y comentarios escritos a compañeros. */
   aplausos: readonly number[];
   comentarios: readonly number[];
@@ -85,12 +96,28 @@ export interface ParametrosGrupoSocial {
   vueltaSemanasBajas: number;
   /** «Vuelta»: semanas cumplidas seguidas que la cierran. */
   vueltaSemanasCumplidas: number;
-  /** Longitudes de racha que dan insignia. */
+  /**
+   * Longitudes de racha (semanas cumplidas seguidas) que dan insignia. Cada una
+   * es su clave (`racha_N`): un número nuevo necesita su clave en
+   * `CLAVES_INSIGNIA` y en el CHECK de la base.
+   */
   rachas: readonly number[];
+  /**
+   * «Semana cumplida» (15-nov-2026): ya no se da cada semana; se dan las
+   * semanas cumplidas acumuladas en el AÑO natural, en estos peldaños.
+   */
+  semanasCumplidasAnio: readonly number[];
+  /** «Mes constante» (15-nov-2026): meses constantes SEGUIDOS (los meses sin plan, neutros). */
+  mesesConstantesSeguidos: readonly number[];
+  /** «Meta del grupo» (15-nov-2026): semanas del año con la meta del grupo alcanzada y la tuya cumplida. */
+  metaDelGrupoAnio: readonly number[];
+  /** «Meta del mes» y «Récord del grupo»: se siguen dando cada mes; su NIVEL sale de cuántas veces se tienen. */
+  vecesMetaDelMes: readonly number[];
+  vecesRecordDelGrupo: readonly number[];
   /** «Agua constante»: nados hechos por semana… */
   aguaNadosPorSemana: number;
-  /** …durante tantas semanas seguidas. */
-  aguaSemanasSeguidas: number;
+  /** …durante tantas semanas seguidas (cada peldaño, una insignia de esa racha). */
+  aguaSemanas: readonly number[];
   /** «Primera distancia». */
   hitos: HitosDeDistancia;
   /** «Desnivel»: metros de desnivel positivo en una sola salida. */
@@ -142,41 +169,61 @@ export const PARAMETROS_GRUPO_SOCIAL: ParametrosGrupoSocial = {
   vueltaBaja: 0.3,
   vueltaSemanasBajas: 2,
   vueltaSemanasCumplidas: 2,
-  rachas: [4, 8, 12, 26],
+  // LA ESCALERA (15-nov-2026, `docs/specs/grupo-social/insignias/DIFICULTAD.md`):
+  // cinco peldaños por familia, cobre · plata · oro · platino · aurora (el
+  // peldaño k es el nivel k). El primero lo consigue en semanas un atleta
+  // constante; el último, muy pocos en una temporada. Calibrado con el
+  // histórico de los atletas (intervals.icu sin Strava + TrainingPeaks).
+  rachas: [4, 8, 16, 26, 52],
+  semanasCumplidasAnio: [6, 13, 26, 39, 48],
+  mesesConstantesSeguidos: [2, 3, 6, 9, 12],
+  metaDelGrupoAnio: [4, 10, 20, 30, 40],
+  vecesMetaDelMes: [1, 3, 6, 9, 12],
+  vecesRecordDelGrupo: [1, 2, 4, 6, 10],
   aguaNadosPorSemana: 3,
-  aguaSemanasSeguidas: 4,
+  aguaSemanas: [4, 8, 16, 26, 52],
   hitos: {
-    // Natación: de 1 a 10 km en UNA sola sesión (la distancia total de la actividad).
-    natacion: [1000, 2000, 3000, 4000, 5000, 6000, 7000, 8000, 9000, 10000],
-    carrera: [10000, 21100, 42200],
-    // 150 km sustituye al antiguo 160 (los que ya tenían el 160 lo conservan: ver la migración 20261108120000).
-    ciclismo: [100000, 150000, 200000],
+    // Natación, en UNA sola sesión: olímpico, 70.3, Ironman, 6 km y la maratón de 10 km.
+    natacion: [1500, 1900, 3800, 6000, 10000],
+    // 21100 y 42200 como siempre (las ganadas con esos periodos son las mismas).
+    carrera: [10000, 15000, 21100, 30000, 42200],
+    ciclismo: [60000, 100000, 150000, 200000, 250000],
   },
-  // Desnivel positivo en una salida: 500 m = una buena salida de montaña, 1.000 m = dura,
-  // 2.000 m = jornada de gran fondo (bici) o de ultra (carrera).
+  // Desnivel positivo en UNA salida. El Everesting (8848) sale de la escalera:
+  // nadie lo tenía; quien lo gane antes del cambio, lo conserva (aurora).
   hitosDesnivel: {
-    // 8848 m = un Everesting: la altura del Everest subida en una sola salida.
-    carrera: [500, 1000, 2000, 8848],
-    ciclismo: [500, 1000, 2000, 3000, 8848],
+    carrera: [250, 500, 1000, 1500, 2500],
+    ciclismo: [500, 1000, 2000, 3000, 4500],
   },
   logros: {
     salidaLargaSegundos: {
-      natacion: [3600, 5400, 7200],
-      carrera: [5400, 7200, 10800, 14400],
-      ciclismo: [7200, 10800, 14400, 21600],
+      natacion: [3600, 5400, 7200, 9000, 10800],
+      carrera: [3600, 5400, 7200, 10800, 14400],
+      ciclismo: [7200, 10800, 14400, 21600, 28800],
     },
-    granFondo: { distanciaM: 100000, desnivelM: 1500 },
-    brick: [1, 5, 20],
-    triatleta: [1, 5, 10],
-    aniversarioAnios: [1, 2, 3, 5],
-    sesiones: [50, 100, 250, 500, 1000],
-    alba: [10, 50, 100],
-    noche: [10, 50, 100],
+    granFondo: [
+      { distanciaM: 80000, desnivelM: 1000 },
+      { distanciaM: 100000, desnivelM: 1500 },
+      { distanciaM: 130000, desnivelM: 2000 },
+      { distanciaM: 160000, desnivelM: 2500 },
+      { distanciaM: 200000, desnivelM: 3500 },
+    ],
+    brick: [3, 10, 25, 50, 100],
+    triatleta: [4, 12, 26, 52, 100],
+    aniversarioAnios: [1, 2, 3, 5, 10],
+    sesiones: [50, 150, 400, 800, 1500],
+    alba: [10, 25, 50, 100, 200],
+    noche: [10, 25, 50, 100, 200],
     rachaDias: [7, 14, 30],
-    aplausos: [50, 200],
-    comentarios: [25],
-    kmAnio: { natacion: [50, 100, 250], carrera: [500, 1000, 2000], ciclismo: [2000, 5000, 10000] },
-    desnivelMes: { carrera: [1000, 2500, 5000], ciclismo: [2500, 5000, 10000] },
+    rachaDiasSeOtorga: false,
+    aplausos: [25, 100, 250, 500, 1000],
+    comentarios: [10, 50, 100, 250, 500],
+    kmAnio: {
+      natacion: [100, 250, 500, 750, 1000],
+      carrera: [250, 500, 1000, 1500, 2000],
+      ciclismo: [1000, 2500, 5000, 8000, 12000],
+    },
+    desnivelMes: { carrera: [1000, 2000, 3500, 5000, 8000], ciclismo: [3000, 6000, 10000, 15000, 20000] },
   },
   mesRecordMinimoMeses: 3,
   metaDelGrupo: 0.85,

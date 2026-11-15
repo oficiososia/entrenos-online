@@ -18,6 +18,8 @@ import {
 import { evaluarInsignias } from "@/lib/grupo-social/insignias";
 
 const HOY = "2026-11-12";
+/** Un récord de 10 km corriendo, de después del lanzamiento: «Primeros 10 km corriendo». */
+const DIEZ_KM = { deporte: "carrera", dia: "2026-11-08", metros: 10500 };
 const SEMANA = {
   semana: "2026-11-02",
   planificadas: 4,
@@ -106,8 +108,8 @@ describe("entradaDesdeEstadisticas", () => {
       ],
     });
     const r = evaluarInsignias(e, { hoy: HOY }).filter((x) => x.clave === "desnivel");
-    // La bici ya había cruzado 500 m el 30-oct: solo es nuevo el 1000. La carrera da su 500.
-    expect(r.map((x) => x.periodo).sort()).toEqual(["carrera-500", "ciclismo-1000"]);
+    // La bici ya había cruzado 500 m el 30-oct: solo es nuevo el 1000. La carrera da su 250 y su 500.
+    expect(r.map((x) => x.periodo).sort()).toEqual(["carrera-250", "carrera-500", "ciclismo-1000"]);
   });
 
   it("los hechos de logros llegan al evaluador: gran fondo, salida larga y brick; lo de antes del lanzamiento no se otorga", () => {
@@ -121,9 +123,10 @@ describe("entradaDesdeEstadisticas", () => {
     });
     expect(e.logros).toHaveLength(4);
     const r = evaluarInsignias(e, { hoy: HOY }).map((x) => `${x.clave}@${x.periodo}`);
-    expect(r).toContain("gran_fondo@ciclismo");
+    expect(r).toContain("gran_fondo@ciclismo-80");
+    expect(r).toContain("gran_fondo@ciclismo-100");
     expect(r).toContain("salida_larga@ciclismo-10800");
-    expect(r).not.toContain("brick@1"); // el primer brick fue el 20-oct; el segundo (nov) no llega al hito 5
+    expect(r.filter((x) => x.startsWith("brick"))).toEqual([]); // dos bricks: aún no llega al primer peldaño (3)
   });
 
   it("acepta el jsonb como texto y lo vacío", () => {
@@ -146,7 +149,7 @@ describe("titulosPorAtleta", () => {
 
 describe("pasadaDeInsignias", () => {
   it("lee con el secreto, otorga lo nuevo y avisa con lo que entró", async () => {
-    const c = cliente({ data: [{ athlete_id: "a", group_id: "g", semanas: [SEMANA], meses: [], records: [], ganadas: [] }], error: null });
+    const c = cliente({ data: [{ athlete_id: "a", group_id: "g", semanas: [SEMANA], meses: [], records: [DIEZ_KM], ganadas: [] }], error: null });
     const avisar = vi.fn(async () => ({ sent: 1, dropped: 0, failed: 0 }));
     const r = await pasadaDeInsignias({ supabase: c, secreto: "s3", hoy: HOY, avisar });
 
@@ -154,14 +157,16 @@ describe("pasadaDeInsignias", () => {
     expect(c.rpc).toHaveBeenCalledWith("grupo_estadisticas_para_insignias", { p_secreto: "s3", p_athlete_ids: ["a"] });
     const otorgar = c.rpc.mock.calls.find((x) => x[0] === "grupo_otorgar_insignias")!;
     expect(otorgar[1]).toMatchObject({ p_secreto: "s3" });
-    expect(otorgar[1]!.p_insignias).toEqual([{ athlete_id: "a", clave: "semana_cumplida", periodo: "2026-W45", detalle: { pct: 100 } }]);
-    expect(avisar).toHaveBeenCalledWith(new Map([["a", ["Semana cumplida"]]]));
+    expect(otorgar[1]!.p_insignias).toEqual([
+      { athlete_id: "a", clave: "primera_distancia", periodo: "carrera-10000", detalle: { deporte: "carrera", metros: 10000, dia: "2026-11-08" } },
+    ]);
+    expect(avisar).toHaveBeenCalledWith(new Map([["a", ["Primeros 10 km corriendo"]]]));
     expect(r).toEqual({ ok: true, atletas: 1, propuestas: 1, otorgadas: 1, avisos: { sent: 1, dropped: 0, failed: 0 }, avisosDeMetas: null });
   });
 
   it("si la base no devuelve nada nuevo (ya estaban), no avisa", async () => {
     const c = cliente(
-      { data: [{ athlete_id: "a", semanas: [SEMANA] }], error: null },
+      { data: [{ athlete_id: "a", semanas: [SEMANA], records: [DIEZ_KM] }], error: null },
       () => ({ data: [], error: null }),
     );
     const avisar = vi.fn();
@@ -200,7 +205,7 @@ describe("pasadaDeInsignias", () => {
   });
 
   it("por lotes; si un lote falla, avisa de lo ya guardado y lo dice", async () => {
-    const muchos = Array.from({ length: LOTE_DE_OTORGAR + 1 }, (_, i) => ({ athlete_id: `a${i}`, semanas: [SEMANA] }));
+    const muchos = Array.from({ length: LOTE_DE_OTORGAR + 1 }, (_, i) => ({ athlete_id: `a${i}`, semanas: [SEMANA], records: [DIEZ_KM] }));
     let llamada = 0;
     const c = cliente({ data: muchos, error: null }, (lote) => {
       llamada += 1;

@@ -3,8 +3,10 @@ import { describe, expect, it } from "vitest";
 import {
   CLAVES_INSIGNIA,
   catalogoDeInsignias,
+  escaleraDeInsignia,
   esClaveInsignia,
   evaluarInsignias,
+  nivelDeInsignia,
   proximas,
   rachaActual,
   semanaCumplida,
@@ -96,25 +98,43 @@ describe("reglas de la semana", () => {
   });
 });
 
-describe("semana cumplida", () => {
-  it("una por semana cerrada cumplida", () => {
-    const r = evaluar({ semanas: semanas("C R C") });
-    expect(claves(r, "semana")).toEqual(["semana_cumplida@2026-W02", "semana_cumplida@2026-W04"]);
-    expect(r[0]!.detalle).toEqual({ pct: 100 });
+describe("semana cumplida (las del año, 15-nov-2026)", () => {
+  const cumplidas = (n: number, rotas = "") => semanas(`${rotas}${Array.from({ length: n }, () => "C").join(" ")}`.trim());
+
+  it("ya no se da cada semana: se dan las cumplidas del año en sus peldaños (6, 13…)", () => {
+    expect(PARAMETROS_GRUPO_SOCIAL.semanasCumplidasAnio).toEqual([6, 13, 26, 39, 48]);
+    expect(claves(evaluar({ semanas: cumplidas(5) }), "semana")).toEqual([]);
+    const r = evaluar({ semanas: cumplidas(13) });
+    expect(claves(r, "semana")).toEqual(["semana_cumplida@6-2026", "semana_cumplida@13-2026"]);
+    expect(r.find((x) => x.periodo === "6-2026")!.detalle).toEqual({ semanas: 6, anio: "2026" });
   });
 
-  it("la semana en curso no se da (aún puede cambiar el plan)", () => {
-    const s = semanas("C C");
-    // hoy = domingo de la segunda semana → solo la primera está cerrada.
-    expect(claves(evaluar({ semanas: s }, null, sumarDias(L0, 13)), "semana")).toEqual(["semana_cumplida@2026-W02"]);
+  it("las rotas no cuentan pero tampoco borran lo del año (no es una racha)", () => {
+    expect(claves(evaluar({ semanas: semanas("C C R C C R C C") }), "semana")).toEqual(["semana_cumplida@6-2026"]);
   });
 
-  it("no repite lo ya ganado", () => {
-    const r = evaluar({
-      semanas: semanas("C C"),
-      ganadas: [{ clave: "semana_cumplida", periodo: "2026-W02" }],
-    });
-    expect(claves(r, "semana")).toEqual(["semana_cumplida@2026-W03"]);
+  it("la semana en curso no cuenta (aún puede cambiar el plan)", () => {
+    // hoy = domingo de la 6.ª semana → solo 5 cerradas.
+    expect(claves(evaluar({ semanas: cumplidas(6) }, null, sumarDias(L0, 7 * 5 + 5)), "semana")).toEqual([]);
+  });
+
+  it("cada año empieza de cero", () => {
+    const s = semanas(Array.from({ length: 56 }, () => "C").join(" "));
+    // L0 = 5-ene-2026: 52 semanas en 2026 y 4 en 2027 (aún no llega a 6).
+    expect(claves(evaluar({ semanas: s }), "semana")).toEqual([
+      "semana_cumplida@6-2026",
+      "semana_cumplida@13-2026",
+      "semana_cumplida@26-2026",
+      "semana_cumplida@39-2026",
+      "semana_cumplida@48-2026",
+    ]);
+  });
+
+  it("no repite lo ya ganado, y las semanas sueltas de antes se leen como siempre", () => {
+    const r = evaluar({ semanas: cumplidas(6), ganadas: [{ clave: "semana_cumplida", periodo: "6-2026" }] });
+    expect(claves(r, "semana")).toEqual([]);
+    expect(tituloDeInsignia("semana_cumplida", "13-2026")).toBe("13 semanas cumplidas en 2026");
+    expect(tituloDeInsignia("semana_cumplida", "2026-W45")).toBe("Semana cumplida");
   });
 });
 
@@ -144,10 +164,11 @@ describe("rachas", () => {
     expect(claves(evaluar({ semanas: semanas("C C C R C C C C") }), "racha")).toEqual(["racha_4@2026-W06"]);
   });
 
-  it("8, 12 y 26 en la misma racha; y una racha nueva vuelve a dar la de 4", () => {
+  it("8, 16 y 26 en la misma racha (el 12 ya no es peldaño); y una racha nueva vuelve a dar la de 4", () => {
+    expect(PARAMETROS_GRUPO_SOCIAL.rachas).toEqual([4, 8, 16, 26, 52]);
     const larga = Array.from({ length: 26 }, () => "C").join(" ");
     const r = evaluar({ semanas: semanas(`${larga} R C C C C`) });
-    expect(claves(r, "racha").map((x) => x.split("@")[0])).toEqual(["racha_4", "racha_8", "racha_12", "racha_26", "racha_4"]);
+    expect(claves(r, "racha").map((x) => x.split("@")[0])).toEqual(["racha_4", "racha_8", "racha_16", "racha_26", "racha_4"]);
     const dosCuatro = r.filter((x) => x.clave === "racha_4").map((x) => x.periodo);
     expect(new Set(dosCuatro).size).toBe(2);
   });
@@ -158,15 +179,22 @@ describe("rachas", () => {
     const desde = sumarDias(L0, 7 * 5 + 6);
     const r = evaluar({ semanas: s }, desde);
     expect(claves(r, "racha")).toEqual(["racha_8@2026-W02"]);
-    expect(claves(r, "semana")).toEqual(["semana_cumplida@2026-W07", "semana_cumplida@2026-W08", "semana_cumplida@2026-W09"]);
+    // La 6.ª del año se cumplió la semana del corte: cuenta (el año suma las anteriores).
+    expect(claves(r, "semana")).toEqual(["semana_cumplida@6-2026"]);
   });
 
   it("con la ventana de 60 semanas del cron, una racha de 70 no se vuelve a premiar al correrse la ventana", () => {
     // 70 semanas cumplidas con ≥ 3 nados: la primera pasada ve todo y otorga.
     const todas = semanas(Array.from({ length: 70 }, () => "C").join(" "), { nadosHechos: 3 });
     const primera = evaluar({ semanas: todas });
-    expect(claves(primera, "racha")).toEqual(["racha_4@2026-W02", "racha_8@2026-W02", "racha_12@2026-W02", "racha_26@2026-W02"]);
-    expect(claves(primera, "agua")).toHaveLength(17); // 4, 8, … 68
+    expect(claves(primera, "racha")).toEqual([
+      "racha_4@2026-W02",
+      "racha_8@2026-W02",
+      "racha_16@2026-W02",
+      "racha_26@2026-W02",
+      "racha_52@2026-W02",
+    ]);
+    expect(claves(primera, "agua")).toHaveLength(5); // 4, 8, 16, 26, 52
     const ganadas = primera.map(({ clave, periodo }) => ({ clave, periodo }));
     // Las pasadas siguientes solo ven las últimas 60: la racha «empieza» 10 semanas más tarde.
     for (const corte of [1, 10, 30]) {
@@ -201,12 +229,14 @@ describe("agua constante", () => {
       metaAlcanzada: null,
     }));
 
-  it("≥ 3 nados 4 semanas seguidas, y otra vez a las 8", () => {
+  it("≥ 3 nados 4 semanas seguidas, y otra vez en cada peldaño (8, 16…), no en cada múltiplo de 4", () => {
     expect(claves(evaluar({ semanas: conNados("3 3 4 3") }), "agua")).toEqual(["agua_constante@2026-W02+4"]);
-    expect(claves(evaluar({ semanas: conNados("3 3 3 3 3 3 3 3") }), "agua")).toEqual([
+    expect(claves(evaluar({ semanas: conNados(Array.from({ length: 16 }, () => "3").join(" ")) }), "agua")).toEqual([
       "agua_constante@2026-W02+4",
       "agua_constante@2026-W02+8",
+      "agua_constante@2026-W02+16",
     ]);
+    expect(tituloDeInsignia("agua_constante", "2026-W02+16")).toBe("Agua constante · 16 semanas");
   });
 
   it("una semana con plan y menos de 3 nados rompe (haya lesión o no); sin plan, no", () => {
@@ -216,23 +246,27 @@ describe("agua constante", () => {
   });
 });
 
-describe("meta del grupo", () => {
-  it("el grupo llega (lo dice la base) y él cumple; el detalle NO lleva cifras del grupo", () => {
-    const r = evaluar({ semanas: semanas("C", { metaAlcanzada: true }) });
-    expect(claves(r, "meta")).toEqual(["meta_del_grupo@2026-W02"]);
-    expect(r.find((x) => x.clave === "meta_del_grupo")!.detalle).toEqual({});
+describe("meta del grupo (semanas del año, 15-nov-2026)", () => {
+  it("el grupo llega (lo dice la base) y él cumple, 4 semanas del año; el detalle NO lleva cifras del grupo", () => {
+    expect(PARAMETROS_GRUPO_SOCIAL.metaDelGrupoAnio).toEqual([4, 10, 20, 30, 40]);
+    expect(claves(evaluar({ semanas: semanas("C C C", { metaAlcanzada: true }) }), "meta")).toEqual([]);
+    const r = evaluar({ semanas: semanas("C C R C C", { metaAlcanzada: true }) });
+    expect(claves(r, "meta")).toEqual(["meta_del_grupo@4-2026"]);
+    expect(r.find((x) => x.clave === "meta_del_grupo")!.detalle).toEqual({ semanas: 4, anio: "2026" });
+    expect(tituloDeInsignia("meta_del_grupo", "4-2026")).toBe("Meta del grupo · 4 semanas en 2026");
+    expect(tituloDeInsignia("meta_del_grupo", "2026-W45")).toBe("Meta del grupo");
   });
 
   it("el grupo no llega (o él no comparte: la base manda false), no", () => {
-    expect(claves(evaluar({ semanas: semanas("C", { metaAlcanzada: false }) }), "meta")).toEqual([]);
+    expect(claves(evaluar({ semanas: semanas("C C C C", { metaAlcanzada: false }) }), "meta")).toEqual([]);
   });
 
   it("él no cumplió, no (aunque el grupo llegue)", () => {
-    expect(claves(evaluar({ semanas: semanas("R", { metaAlcanzada: true }) }), "meta")).toEqual([]);
+    expect(claves(evaluar({ semanas: semanas("R R R R", { metaAlcanzada: true }) }), "meta")).toEqual([]);
   });
 
   it("sin el dato (lo que lee el atleta: null), no se decide", () => {
-    expect(claves(evaluar({ semanas: semanas("C") }), "meta")).toEqual([]);
+    expect(claves(evaluar({ semanas: semanas("C C C C") }), "meta")).toEqual([]);
   });
 });
 
@@ -272,13 +306,26 @@ describe("la vuelta", () => {
 describe("meses", () => {
   const mes = (m: string, segundos: number, planificadas = 0, hechas = 0): MesDeAtleta => ({ mes: m, segundos, planificadas, hechas });
 
-  it("mes constante: ≥ 85 % con al menos 4 sesiones, solo meses cerrados", () => {
+  it("mes constante: meses SEGUIDOS ≥ 85 % (con ≥ 4 sesiones; los de menos, neutros), solo cerrados", () => {
+    expect(PARAMETROS_GRUPO_SOCIAL.mesesConstantesSeguidos).toEqual([2, 3, 6, 9, 12]);
     const r = evaluar(
-      { meses: [mes("2026-01", 0, 20, 17), mes("2026-02", 0, 20, 16), mes("2026-03", 0, 3, 3), mes("2026-04", 0, 20, 20)] },
+      {
+        meses: [
+          mes("2026-01", 0, 20, 17),
+          mes("2026-02", 0, 3, 3), // sin plan suficiente: ni rompe ni cuenta
+          mes("2026-03", 0, 20, 18),
+          mes("2026-04", 0, 20, 16), // 80 %: rompe
+          mes("2026-05", 0, 20, 20),
+          mes("2026-06", 0, 20, 20), // en curso
+        ],
+      },
       null,
-      "2026-04-15",
+      "2026-06-15",
     );
-    expect(claves(r, "mes_constante")).toEqual(["mes_constante@2026-01"]);
+    expect(claves(r, "mes_constante")).toEqual(["mes_constante@2-2026-01"]);
+    expect(r.find((x) => x.clave === "mes_constante")!.detalle).toEqual({ meses: 2, desde: "2026-01" });
+    expect(tituloDeInsignia("mes_constante", "3-2026-01")).toBe("3 meses constantes seguidos");
+    expect(tituloDeInsignia("mes_constante", "2026-01")).toBe("Mes constante");
   });
 
   it("mes récord: más horas que ningún mes anterior, con ≥ 3 meses de histórico", () => {
@@ -314,44 +361,44 @@ describe("primera distancia", () => {
     });
     expect(claves(r, "primera")).toEqual([
       "primera_distancia@carrera-10000",
-      "primera_distancia@natacion-1000",
-      "primera_distancia@natacion-2000",
+      "primera_distancia@natacion-1500",
+      "primera_distancia@natacion-1900",
+      "primera_distancia@carrera-15000",
       "primera_distancia@carrera-21100",
+      "primera_distancia@ciclismo-60000",
     ]);
     expect(r.find((x) => x.periodo === "carrera-10000")!.detalle).toEqual({ deporte: "carrera", metros: 10000, dia: "2026-03-01" });
   });
 
   it("un récord grande da todos los hitos que cruza el mismo día", () => {
     const r = evaluar({ records: [{ deporte: "ciclismo", dia: "2026-06-01", metros: 170000 }] });
-    expect(claves(r, "primera")).toEqual(["primera_distancia@ciclismo-100000", "primera_distancia@ciclismo-150000"]);
-  });
-
-  it("bici: 100, 150 y 200 km; el 160 ya no es un hito (170 km da el 150, no un 160)", () => {
-    expect(PARAMETROS_GRUPO_SOCIAL.hitos.ciclismo).toEqual([100000, 150000, 200000]);
-    const r = evaluar({ records: [{ deporte: "ciclismo", dia: "2026-06-01", metros: 205000 }] });
     expect(claves(r, "primera")).toEqual([
+      "primera_distancia@ciclismo-60000",
       "primera_distancia@ciclismo-100000",
       "primera_distancia@ciclismo-150000",
-      "primera_distancia@ciclismo-200000",
     ]);
-    expect(evaluar({ records: [{ deporte: "ciclismo", dia: "2026-06-01", metros: 149999 }] }).map((x) => x.periodo)).toEqual(["ciclismo-100000"]);
   });
 
-  it("natación: un km por escalón, del 1 al 10, y solo el que cruza (en UNA sesión)", () => {
-    expect(PARAMETROS_GRUPO_SOCIAL.hitos.natacion).toEqual([1000, 2000, 3000, 4000, 5000, 6000, 7000, 8000, 9000, 10000]);
+  it("bici: 60, 100, 150, 200 y 250 km (el 160 de antes no es peldaño)", () => {
+    expect(PARAMETROS_GRUPO_SOCIAL.hitos.ciclismo).toEqual([60000, 100000, 150000, 200000, 250000]);
+    const r = evaluar({ records: [{ deporte: "ciclismo", dia: "2026-06-01", metros: 205000 }] });
+    expect(r.map((x) => x.periodo)).toEqual(["ciclismo-60000", "ciclismo-100000", "ciclismo-150000", "ciclismo-200000"]);
+  });
+
+  it("natación: olímpico, 70.3, Ironman, 6 y 10 km, y solo el que cruza (en UNA sesión)", () => {
+    expect(PARAMETROS_GRUPO_SOCIAL.hitos.natacion).toEqual([1500, 1900, 3800, 6000, 10000]);
     const r = evaluar({ records: [{ deporte: "natacion", dia: "2026-06-01", metros: 3450 }] });
-    expect(r.map((x) => x.periodo)).toEqual(["natacion-1000", "natacion-2000", "natacion-3000"]);
-    const diez = evaluar({ records: [{ deporte: "natacion", dia: "2026-06-01", metros: 10000 }] });
-    expect(diez).toHaveLength(10);
-    expect(evaluar({ records: [{ deporte: "natacion", dia: "2026-06-01", metros: 999 }] })).toEqual([]);
-    // Dos nados de 1,5 km NO suman 3 km: cada récord es de una sesión.
+    expect(r.map((x) => x.periodo)).toEqual(["natacion-1500", "natacion-1900"]);
+    expect(evaluar({ records: [{ deporte: "natacion", dia: "2026-06-01", metros: 10000 }] })).toHaveLength(5);
+    expect(evaluar({ records: [{ deporte: "natacion", dia: "2026-06-01", metros: 1499 }] })).toEqual([]);
+    // Dos nados de 1 km NO suman 2 km: cada récord es de una sesión.
     const sueltos = evaluar({
       records: [
         { deporte: "natacion", dia: "2026-06-01", metros: 1500 },
         { deporte: "natacion", dia: "2026-06-03", metros: 1500 },
       ],
     });
-    expect(sueltos.map((x) => x.periodo)).toEqual(["natacion-1000"]);
+    expect(sueltos.map((x) => x.periodo)).toEqual(["natacion-1500"]);
   });
 
   it("lo que se cruzó antes del lanzamiento no se reparte (sin histórico)", () => {
@@ -371,8 +418,8 @@ describe("primera distancia", () => {
       PARAMETROS_GRUPO_SOCIAL.inicioInsignias,
       "2026-11-08",
     );
-    // Los km 1 y 2 ya estaban cruzados en octubre; 3 y 4 son nuevos.
-    expect(despues.map((x) => x.periodo)).toEqual(["natacion-3000", "natacion-4000"]);
+    // 1,5 y 1,9 km ya estaban cruzados en octubre; 3,8 es nuevo.
+    expect(despues.map((x) => x.periodo)).toEqual(["natacion-3800"]);
   });
 
   it("no da lo que aún no ha pasado ni lo ya ganado", () => {
@@ -382,7 +429,7 @@ describe("primera distancia", () => {
           { deporte: "carrera", dia: "2026-03-01", metros: 10000 },
           { deporte: "natacion", dia: "2026-03-01", metros: 3000 },
         ],
-        ganadas: [{ clave: "primera_distancia", periodo: "natacion-2000" }],
+        ganadas: [{ clave: "primera_distancia", periodo: "natacion-1900" }],
       },
       null,
       "2026-02-28",
@@ -392,8 +439,8 @@ describe("primera distancia", () => {
 });
 
 describe("desnivel en una salida", () => {
-  it("umbrales: carrera 500/1000/2000 y bici 500/1000/2000/3000", () => {
-    expect(PARAMETROS_GRUPO_SOCIAL.hitosDesnivel).toEqual({ carrera: [500, 1000, 2000, 8848], ciclismo: [500, 1000, 2000, 3000, 8848] });
+  it("umbrales: carrera 250 a 2500 y bici 500 a 4500 (el Everesting sale de la escalera)", () => {
+    expect(PARAMETROS_GRUPO_SOCIAL.hitosDesnivel).toEqual({ carrera: [250, 500, 1000, 1500, 2500], ciclismo: [500, 1000, 2000, 3000, 4500] });
   });
 
   it("da cada hito que cruza una sola salida, por deporte", () => {
@@ -403,11 +450,11 @@ describe("desnivel en una salida", () => {
         { deporte: "carrera", dia: "2026-05-02", metros: 480 },
       ],
     });
-    expect(claves(r, "desnivel")).toEqual(["desnivel@ciclismo-500", "desnivel@ciclismo-1000"]);
+    expect(claves(r, "desnivel")).toEqual(["desnivel@ciclismo-500", "desnivel@ciclismo-1000", "desnivel@carrera-250"]);
     expect(r[0]!.detalle).toEqual({ deporte: "ciclismo", metros: 500, dia: "2026-05-01" });
   });
 
-  it("3000 m en bici llega a todos; 2000 m corriendo es el techo de la carrera", () => {
+  it("3100 m en bici se queda en el 3000; 2600 m corriendo llega al techo de la carrera", () => {
     const r = evaluar({
       desniveles: [
         { deporte: "ciclismo", dia: "2026-05-01", metros: 3100 },
@@ -421,17 +468,22 @@ describe("desnivel en una salida", () => {
       "ciclismo-3000",
     ]);
     expect(r.filter((x) => x.clave === "desnivel" && x.periodo.startsWith("carrera")).map((x) => x.periodo)).toEqual([
+      "carrera-250",
       "carrera-500",
       "carrera-1000",
-      "carrera-2000",
-    ]); // 2600 m: aún no llega al Everesting (8848)
+      "carrera-1500",
+      "carrera-2500",
+    ]);
   });
 
   it("sin datos de desnivel (base antigua) no hay nada, y lo ya ganado no se repite", () => {
     expect(evaluar({})).toEqual([]);
     const r = evaluar({
       desniveles: [{ deporte: "carrera", dia: "2026-05-02", metros: 600 }],
-      ganadas: [{ clave: "desnivel", periodo: "carrera-500" }],
+      ganadas: [
+        { clave: "desnivel", periodo: "carrera-250" },
+        { clave: "desnivel", periodo: "carrera-500" },
+      ],
     });
     expect(r).toEqual([]);
   });
@@ -448,12 +500,13 @@ describe("desnivel en una salida", () => {
   it("próximas: el siguiente hito de desnivel de cada deporte", () => {
     const p = proximas({ ...vacio, desniveles: [{ deporte: "ciclismo", dia: "2026-01-01", metros: 1200 }] }, HOY);
     expect(p.siguienteDesnivel.ciclismo).toEqual({ mejor: 1200, hito: 2000 });
-    expect(p.siguienteDesnivel.carrera).toEqual({ mejor: 0, hito: 500 });
+    expect(p.siguienteDesnivel.carrera).toEqual({ mejor: 0, hito: 250 });
     const tope = proximas({ ...vacio, desniveles: [{ deporte: "carrera", dia: "2026-01-01", metros: 9000 }] }, HOY);
     expect(tope.siguienteDesnivel.carrera).toBeNull();
-    // Everesting: 8848 m en una salida.
+    // El Everesting ya no se otorga; el de quien lo tuviera se lee como aurora.
     const ev = evaluar({ desniveles: [{ deporte: "ciclismo", dia: "2026-05-01", metros: 8900 }] });
-    expect(ev.map((x) => x.periodo)).toContain("ciclismo-8848");
+    expect(ev.map((x) => x.periodo)).not.toContain("ciclismo-8848");
+    expect(nivelDeInsignia("desnivel", "ciclismo-8848")).toBe("aurora");
   });
 
   it("títulos", () => {
@@ -485,8 +538,18 @@ describe("próximas (la vitrina)", () => {
     expect(p.racha).toBe(6);
     expect(p.siguienteRacha).toBe(8);
     expect(p.aguaSeguidas).toBe(6);
-    expect(p.siguienteHito.carrera).toEqual({ mejor: 12000, hito: 21100 });
-    expect(p.siguienteHito.natacion).toEqual({ mejor: 0, hito: 1000 });
+    expect(p.siguienteAgua).toBe(8);
+    expect(p.cumplidasAnio).toBe(0); // HOY es de 2027: el año empieza de cero
+    expect(p.siguienteCumplidasAnio).toBe(6);
+    expect(p.siguienteHito.carrera).toEqual({ mejor: 12000, hito: 15000 });
+    expect(p.siguienteHito.natacion).toEqual({ mejor: 0, hito: 1500 });
+  });
+
+  it("meses constantes seguidos: los que lleva y el siguiente peldaño", () => {
+    const m = (mes: string, hechas: number) => ({ mes, segundos: 0, planificadas: 20, hechas });
+    const p = proximas({ ...vacio, meses: [m("2026-01", 10), m("2026-02", 18), m("2026-03", 19), m("2026-04", 20)] }, "2026-04-10");
+    expect(p.mesesConstantes).toBe(2);
+    expect(p.siguienteMesesConstantes).toBe(3);
   });
 
   it("la racha de la vitrina cuenta como el ranking: la semana en curso solo si ya está cumplida", () => {
@@ -497,8 +560,8 @@ describe("próximas (la vitrina)", () => {
   });
 
   it("con todas las rachas y todos los hitos, nada siguiente", () => {
-    const larga = Array.from({ length: 27 }, () => "C").join(" ");
-    const p = proximas({ ...vacio, semanas: semanas(larga), records: [{ deporte: "ciclismo", dia: "2026-01-01", metros: 200000 }] }, HOY);
+    const larga = Array.from({ length: 53 }, () => "C").join(" ");
+    const p = proximas({ ...vacio, semanas: semanas(larga), records: [{ deporte: "ciclismo", dia: "2026-01-01", metros: 250000 }] }, HOY);
     expect(p.siguienteRacha).toBeNull();
     expect(p.siguienteHito.ciclismo).toBeNull();
   });
@@ -521,12 +584,72 @@ describe("catálogo", () => {
     // El 160 que alguien ya ganó antes del cambio sigue leyéndose (el título sale del periodo).
     expect(tituloDeInsignia("primera_distancia", "ciclismo-160000")).toBe("Primeros 160 km en bici");
     expect(tituloDeInsignia("primera_distancia", "natacion-10000")).toBe("Primeros 10 km nadando");
+    expect(tituloDeInsignia("primera_distancia", "natacion-1900")).toBe("Primeros 1,9 km nadando");
     expect(tituloDeInsignia("racha_8", "2026-W45")).toBe("8 semanas seguidas");
+    expect(tituloDeInsignia("racha_52", "2026-W45")).toBe("52 semanas seguidas");
+    expect(tituloDeInsignia("racha_12", "2026-W45")).toBe("12 semanas seguidas");
     expect(tituloDeInsignia("primera_distancia", "rara")).toBe("Primera distancia");
   });
 
   it("valida las claves", () => {
     expect(esClaveInsignia("racha_26")).toBe(true);
+    expect(esClaveInsignia("racha_16")).toBe(true);
     expect(esClaveInsignia("racha_5")).toBe(false);
+  });
+
+  it("cada peldaño de cada escalera es una clave (las rachas, en el CHECK de la base)", () => {
+    for (const n of PARAMETROS_GRUPO_SOCIAL.rachas) expect(esClaveInsignia(`racha_${n}`), `racha_${n}`).toBe(true);
+  });
+});
+
+describe("la escalera (15-nov-2026)", () => {
+  it("cinco peldaños, cobre a aurora: el k es el nivel k", () => {
+    const e = escaleraDeInsignia("primera_distancia", "carrera-21100")!;
+    expect(e.peldanos.map((x) => x.nivel)).toEqual(["cobre", "plata", "oro", "platino", "aurora"]);
+    expect(e.peldanos.map((x) => x.etiqueta)).toEqual(["10 km", "15 km", "21,1 km", "30 km", "42,2 km"]);
+    expect(e.indice).toBe(2);
+    expect(e.nivel).toBe("oro");
+    expect(e.antigua).toBe(false);
+    expect(e.peldanos[4]!.periodo).toBe("carrera-42200");
+  });
+
+  it("las ganadas con un umbral de antes se conservan y toman el peldaño más alto que alcanzan (o cobre)", () => {
+    expect(escaleraDeInsignia("primera_distancia", "natacion-1000")).toMatchObject({ nivel: "cobre", antigua: true, indice: -1 });
+    expect(nivelDeInsignia("primera_distancia", "natacion-2000")).toBe("plata"); // ≥ 1,9 km
+    expect(nivelDeInsignia("primera_distancia", "natacion-7000")).toBe("platino"); // ≥ 6 km
+    expect(nivelDeInsignia("primera_distancia", "ciclismo-160000")).toBe("oro"); // ≥ 150 km
+    expect(nivelDeInsignia("racha_12", "2026-W02")).toBe("plata"); // ≥ 8
+    expect(nivelDeInsignia("racha_52", "2026-W02")).toBe("aurora");
+    expect(nivelDeInsignia("semana_cumplida", "2026-W45")).toBe("cobre");
+    expect(nivelDeInsignia("meta_del_grupo", "2026-W45")).toBe("cobre");
+    expect(nivelDeInsignia("mes_constante", "2026-10")).toBe("cobre");
+    expect(nivelDeInsignia("agua_constante", "2026-W02+12")).toBe("plata");
+    expect(nivelDeInsignia("desnivel_mes", "ciclismo-2500-2026-11")).toBe("cobre");
+    expect(nivelDeInsignia("racha_dias", "14-2026-10-26")).toBe("plata");
+    expect(nivelDeInsignia("gran_fondo", "ciclismo")).toBe("plata"); // el de 100 km + 1.500 m
+  });
+
+  it("las del año, los meses seguidos y el agua", () => {
+    expect(nivelDeInsignia("semana_cumplida", "26-2026")).toBe("oro");
+    expect(nivelDeInsignia("mes_constante", "12-2026-01")).toBe("aurora");
+    expect(escaleraDeInsignia("semana_cumplida", "13-2026")!.peldanos.map((x) => x.periodo)).toEqual([
+      "6-2026",
+      "13-2026",
+      "26-2026",
+      "39-2026",
+      "48-2026",
+    ]);
+  });
+
+  it("meta del mes y récord del grupo suben con las veces; sin veces, sin nivel", () => {
+    expect(nivelDeInsignia("meta_mes_total", "2026-11", 1)).toBe("cobre");
+    expect(nivelDeInsignia("meta_mes_total", "2026-11", 7)).toBe("oro");
+    expect(nivelDeInsignia("record_grupo_carrera", "2026-11", 10)).toBe("aurora");
+    expect(nivelDeInsignia("meta_mes_total", "2026-11")).toBeNull();
+  });
+
+  it("sin escalera: la vuelta y el mes récord", () => {
+    expect(escaleraDeInsignia("vuelta", "2026-W05")).toBeNull();
+    expect(escaleraDeInsignia("mes_record", "2026-10")).toBeNull();
   });
 });

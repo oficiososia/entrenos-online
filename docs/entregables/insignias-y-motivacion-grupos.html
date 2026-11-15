@@ -97,6 +97,9 @@ section { break-inside: auto; }
 table { width: 100%; border-collapse: collapse; font-size: 8.8pt; margin: 3mm 0; }
 th { text-align: left; font-size: 7.8pt; text-transform: uppercase; letter-spacing: .06em; color: var(--sub); border-bottom: .4mm solid var(--noche); padding: 1.6mm 2mm; }
 td { border-bottom: .25mm solid var(--borde); padding: 2mm; vertical-align: top; }
+table.esc { font-size: 8pt; margin: 2mm 0; }
+table.esc td { padding: .8mm 1.4mm; white-space: nowrap; }
+table.esc td:first-child { font-weight: 700; }
 tr { break-inside: avoid; }
 
 /* ideas */
@@ -119,7 +122,7 @@ tr { break-inside: avoid; }
     <img src="img/ins-racha_4.png" alt=""><img src="img/ins-racha_8.png" alt=""><img src="img/ins-racha_12.png" alt="">
     <img src="img/ins-racha_26.png" alt=""><img src="img/ins-agua_constante.png" alt=""><img src="img/ins-mes_record.png" alt="">
   </div>
-  <div class="pie">Documento para el entrenador · 8 de noviembre de 2026 · Capturas de la app del atleta (Nexo) a 390 × 844 con atletas y grupo de PRUEBA (datos inventados).</div>
+  <div class="pie">Documento para el entrenador · 8 de noviembre de 2026, con la escalera de dificultad del 15 de noviembre · Capturas de la app del atleta (Nexo) a 390 × 844 con atletas y grupo de PRUEBA (datos inventados).</div>
 </div>
 
 <!-- ÍNDICE -->
@@ -128,7 +131,7 @@ tr { break-inside: avoid; }
   <h2>Índice</h2>
   <ol class="indice">
     <li><b>1</b><span>Cómo funciona el grupo, en una página</span></li>
-    <li><b>2</b><span>Las insignias <small>· 89 diseños de 23 tipos; las nuevas, en tiras por familia</small></span></li>
+    <li><b>2</b><span>Las insignias <small>· la escalera de cinco niveles (15 nov) y el catálogo por familia</small></span></li>
     <li><b>3</b><span>Cómo se motiva hoy al atleta dentro del grupo <small>· 9 mecanismos con captura</small></span></li>
     <li><b>4</b><span>Lo que ve y hace el entrenador <small>· pestaña «Comunidad»</small></span></li>
     <li><b>5</b><span>Avisos al móvil (push)</span></li>
@@ -198,7 +201,7 @@ tr { break-inside: avoid; }
 
   <div class="rejilla">
     <div class="ficha"><div class="img"><img src="img/ins-semana_cumplida.png" alt="Semana cumplida"></div>
-      <h3>Semana cumplida</h3><div class="como">Haces al menos el 80 % de tu semana de plan. Es la insignia «de base»: se repite cada semana que se cumple.</div>
+      <h3>Semana cumplida</h3><div class="como">Haces al menos el 80 % de tu semana de plan. Es la insignia «de base»: se repite cada semana que se cumple. <b>(15-nov: ver «La escalera».)</b></div>
       <dl><dt>Umbral</dt><dd>≥ 80 %, mín. 2 sesiones</dd><dt>Deporte</dt><dd>Todos</dd><dt>Datos</dt><dd>Plan hecho / planificado</dd></dl><div class="est"><span class="chip prod">EN PRODUCCIÓN</span></div></div>
 
     <div class="ficha"><div class="img"><img src="img/ins-racha_4.png" alt="4 semanas seguidas"></div>
@@ -210,7 +213,7 @@ tr { break-inside: avoid; }
       <dl><dt>Umbral</dt><dd>8 semanas cumplidas seguidas</dd><dt>Deporte</dt><dd>Todos</dd><dt>Nivel</dt><dd>Plata</dd></dl><div class="est"><span class="chip prod">EN PRODUCCIÓN</span></div></div>
 
     <div class="ficha"><div class="img"><img src="img/ins-racha_12.png" alt="12 semanas seguidas"></div>
-      <h3>12 semanas seguidas</h3><div class="como">Un trimestre entero de constancia. Oro con laurel.</div>
+      <h3>12 semanas seguidas</h3><div class="como">Un trimestre entero de constancia. Oro con laurel. <b>(15-nov: ver «La escalera».)</b></div>
       <dl><dt>Umbral</dt><dd>12 semanas cumplidas seguidas</dd><dt>Deporte</dt><dd>Todos</dd><dt>Nivel</dt><dd>Oro</dd></dl><div class="est"><span class="chip prod">EN PRODUCCIÓN</span></div></div>
 
     <div class="ficha"><div class="img"><img src="img/ins-racha_26.png" alt="26 semanas seguidas"></div>
@@ -218,7 +221,7 @@ tr { break-inside: avoid; }
       <dl><dt>Umbral</dt><dd>26 semanas cumplidas seguidas</dd><dt>Deporte</dt><dd>Todos</dd><dt>Nivel</dt><dd>Oro</dd></dl><div class="est"><span class="chip prod">EN PRODUCCIÓN</span></div></div>
 
     <div class="ficha"><div class="img"><img src="img/ins-mes_constante.png" alt="Mes constante"></div>
-      <h3>Mes constante</h3><div class="como">Haces al menos el 85 % de tu plan del mes completo. Se da al cerrar el mes.</div>
+      <h3>Mes constante</h3><div class="como">Haces al menos el 85 % de tu plan del mes completo. Se da al cerrar el mes. <b>(15-nov: ver «La escalera».)</b></div>
       <dl><dt>Umbral</dt><dd>≥ 85 % del mes, mín. 4 sesiones</dd><dt>Deporte</dt><dd>Todos</dd><dt>Datos</dt><dd>Plan</dd></dl><div class="est"><span class="chip prod">EN PRODUCCIÓN</span></div></div>
 
     <div class="ficha"><div class="img"><img src="img/ins-vuelta.png" alt="La vuelta"></div>
@@ -226,11 +229,11 @@ tr { break-inside: avoid; }
       <dl><dt>Umbral</dt><dd>2 semanas &lt; 30 %, luego 2 cumplidas</dd><dt>Deporte</dt><dd>Todos</dd><dt>Datos</dt><dd>Plan</dd></dl><div class="est"><span class="chip prod">EN PRODUCCIÓN</span></div></div>
 
     <div class="ficha"><div class="img"><img src="img/ins-agua_constante.png" alt="Agua constante"></div>
-      <h3>Agua constante</h3><div class="como">Tres nados por semana durante cuatro semanas seguidas. Se repite en cada múltiplo (8, 12… semanas).</div>
+      <h3>Agua constante</h3><div class="como">Tres nados por semana durante cuatro semanas seguidas. Se repite en cada múltiplo (8, 12… semanas). <b>(15-nov: ver «La escalera».)</b></div>
       <dl><dt>Umbral</dt><dd>≥ 3 nados/semana × 4 semanas</dd><dt>Deporte</dt><dd>Natación</dd><dt>Datos</dt><dd>Nados hechos del plan</dd></dl><div class="est"><span class="chip prod">EN PRODUCCIÓN</span></div></div>
 
     <div class="ficha"><div class="img"><img src="img/ins-meta_del_grupo.png" alt="Meta del grupo"></div>
-      <h3>Meta del grupo</h3><div class="como">El grupo llegó a su meta de la semana y tú cumpliste la tuya. Tres figuritas unidas en cordada.</div>
+      <h3>Meta del grupo</h3><div class="como">El grupo llegó a su meta de la semana y tú cumpliste la tuya. Tres figuritas unidas en cordada. <b>(15-nov: ver «La escalera».)</b></div>
       <dl><dt>Umbral</dt><dd>Meta común (85 % por defecto, cambiable por grupo)</dd><dt>Deporte</dt><dd>Todos</dd><dt>Quién</dt><dd>Solo quien comparte y cumplió</dd></dl><div class="est"><span class="chip prod">EN PRODUCCIÓN</span> <span class="chip conf">POR CONFIRMAR</span></div></div>
 
     <div class="ficha"><div class="img"><img src="img/ins-mes_record.png" alt="Mes récord"></div>
@@ -265,6 +268,77 @@ tr { break-inside: avoid; }
   </div>
 </section>
 
+
+<!-- 2a. LA ESCALERA (15-nov-2026) -->
+<section class="pag">
+  <div class="kicker">2 · Insignias · la escalera de dificultad</div>
+  <h2>La escalera: cinco niveles por familia (15 de noviembre de 2026)</h2>
+  <p class="lead">Las insignias eran demasiado fáciles (nado de 1 km, una «semana cumplida» cada semana) y casi todas tenían tres escalones. Ahora cada familia es una <b>escalera de cinco niveles</b>: <b>cobre · plata · oro · platino · aurora</b>. El cobre lo consigue en semanas un atleta constante; la aurora, muy pocos en una temporada. La aurora es el metal propio de Nexo: del rosa del alba al violeta de la noche. Calibrada con el histórico real de los atletas (intervals.icu sin Strava y TrainingPeaks); detalle y cifras en <code>docs/specs/grupo-social/insignias/DIFICULTAD.md</code>.</p>
+  <div class="caja">
+    <h4>Estado <span class="chip nue">EN CÓDIGO, SIN DESPLEGAR</span> <span class="chip nue">MIGRACIÓN SIN APLICAR</span></h4>
+    <ul>
+      <li>Los umbrales viven en <code>parametros.ts</code> (las dos apps): son variables. Basta desplegar las dos apps.</li>
+      <li>La migración <b>18-insignias-dificultad.sql</b> (20261115120000) solo añade dos claves de racha (16 y 52 semanas). Sin ella, esas dos no se pueden guardar; todo lo demás funciona.</li>
+      <li>En Nexo, el metal de cada pin es el de su nivel, y su hoja enseña la escalera («Nivel Oro · 3 de 5» con los cinco peldaños).</li>
+      <li><b>No se quita nada a nadie</b>: lo ganado antes se conserva con su título y toma el nivel del peldaño más alto que alcanza (cobre si queda por debajo): nado 1 km → cobre, nado 2 km → plata, 160 km en bici → oro, racha de 12 → plata, «semana cumplida» suelta → cobre.</li>
+    </ul>
+  </div>
+  <div class="fam"><div class="cab"><h3>Racha: semanas cumplidas seguidas</h3><span class="chip nue">4 · 8 · 16 · 26 · 52</span></div><div class="como">Sobre el plan: una semana de descanso planificada que se cumple suma; sin plan, ni rompe ni cuenta. La de 12 sale de la escalera.</div>
+    <div class="tira"><figure><img src="img/esc-racha_4__.png" alt="4 · cobre"><figcaption>4 · cobre</figcaption></figure><figure><img src="img/esc-racha_8__.png" alt="8 · plata"><figcaption>8 · plata</figcaption></figure><figure><img src="img/esc-racha_16__.png" alt="16 · oro"><figcaption>16 · oro</figcaption></figure><figure><img src="img/esc-racha_26__.png" alt="26 · platino"><figcaption>26 · platino</figcaption></figure><figure><img src="img/esc-racha_52__.png" alt="52 · aurora"><figcaption>52 · aurora</figcaption></figure></div></div>
+  <div class="fam"><div class="cab"><h3>Primera distancia · nado (una sesión)</h3><span class="chip nue">1,5 · 1,9 · 3,8 · 6 · 10 km</span></div><div class="como">Olímpico, 70.3, Ironman, 6 km y la maratón de aguas abiertas. Sustituye a los diez escalones de un km.</div>
+    <div class="tira"><figure><img src="img/esc-primera_distancia__natacion-1500.png" alt="1,5 km"><figcaption>1,5 km</figcaption></figure><figure><img src="img/esc-primera_distancia__natacion-1900.png" alt="1,9 km"><figcaption>1,9 km</figcaption></figure><figure><img src="img/esc-primera_distancia__natacion-3800.png" alt="3,8 km"><figcaption>3,8 km</figcaption></figure><figure><img src="img/esc-primera_distancia__natacion-6000.png" alt="6 km"><figcaption>6 km</figcaption></figure><figure><img src="img/esc-primera_distancia__natacion-10000.png" alt="10 km"><figcaption>10 km</figcaption></figure></div></div>
+  <div class="fam"><div class="cab"><h3>Gran fondo: distancia Y desnivel en una salida</h3><span class="chip nue">de 80 km +1.000 m a 200 km +3.500 m</span></div><div class="como">Pasa de una insignia a cinco. El de antes (100 km +1.500 m) es el de plata.</div>
+    <div class="tira"><figure><img src="img/esc-gran_fondo__ciclismo-80.png" alt="80 km"><figcaption>80 km</figcaption></figure><figure><img src="img/esc-gran_fondo__ciclismo-100.png" alt="100 km"><figcaption>100 km</figcaption></figure><figure><img src="img/esc-gran_fondo__ciclismo-130.png" alt="130 km"><figcaption>130 km</figcaption></figure><figure><img src="img/esc-gran_fondo__ciclismo-160.png" alt="160 km"><figcaption>160 km</figcaption></figure><figure><img src="img/esc-gran_fondo__ciclismo-200.png" alt="200 km"><figcaption>200 km</figcaption></figure></div></div>
+</section>
+
+<section class="pag">
+  <div class="kicker">2 · Insignias · la escalera, familia a familia</div>
+  <h2>Los peldaños de cada familia</h2>
+  <p class="lead">«Ya lo alcanzan» = de los 7 atletas con histórico real, cuántos llegan ya a ese peldaño con su historia (no se reparte con efecto retroactivo: solo cuenta lo que se cruza desde el 2 de noviembre). «s/d» = aún sin datos (el plan dentro de la app es nuevo; TrainingPeaks no trae hora ni desnivel).</p>
+  <table class="esc">
+    <thead><tr><th>Familia</th><th>Cobre</th><th>Plata</th><th>Oro</th><th>Platino</th><th>Aurora</th><th>Ya lo alcanzan (1.º / 5.º)</th></tr></thead>
+    <tbody>
+      <tr><td>Racha (semanas seguidas)</td><td>4</td><td>8</td><td>16</td><td>26</td><td>52</td><td>100 % / 0 %*</td></tr>
+      <tr><td>Semanas cumplidas del año</td><td>6</td><td>13</td><td>26</td><td>39</td><td>48</td><td>s/d</td></tr>
+      <tr><td>Meses constantes seguidos</td><td>2</td><td>3</td><td>6</td><td>9</td><td>12</td><td>s/d</td></tr>
+      <tr><td>Agua constante (semanas)</td><td>4</td><td>8</td><td>16</td><td>26</td><td>52</td><td>0 % / 0 %</td></tr>
+      <tr><td>Meta del grupo (semanas del año)</td><td>4</td><td>10</td><td>20</td><td>30</td><td>40</td><td>s/d</td></tr>
+      <tr><td>Meta del mes (veces)</td><td>1</td><td>3</td><td>6</td><td>9</td><td>12</td><td>s/d</td></tr>
+      <tr><td>Récord del grupo (veces)</td><td>1</td><td>2</td><td>4</td><td>6</td><td>10</td><td>s/d</td></tr>
+      <tr><td>Distancia · nado</td><td>1,5 km</td><td>1,9 km</td><td>3,8 km</td><td>6 km</td><td>10 km</td><td>86 % / 0 %</td></tr>
+      <tr><td>Distancia · carrera</td><td>10 km</td><td>15 km</td><td>21,1 km</td><td>30 km</td><td>42,2 km</td><td>100 % / 14 %</td></tr>
+      <tr><td>Distancia · bici</td><td>60 km</td><td>100 km</td><td>150 km</td><td>200 km</td><td>250 km</td><td>100 % / 0 %</td></tr>
+      <tr><td>Desnivel en una salida · bici</td><td>500 m</td><td>1.000 m</td><td>2.000 m</td><td>3.000 m</td><td>4.500 m</td><td>43 % / 0 %</td></tr>
+      <tr><td>Desnivel en una salida · carrera</td><td>250 m</td><td>500 m</td><td>1.000 m</td><td>1.500 m</td><td>2.500 m</td><td>0 % / 0 %</td></tr>
+      <tr><td>Salida larga · nado</td><td>1 h</td><td>1,5 h</td><td>2 h</td><td>2,5 h</td><td>3 h</td><td>86 % / 0 %</td></tr>
+      <tr><td>Salida larga · carrera</td><td>1 h</td><td>1,5 h</td><td>2 h</td><td>3 h</td><td>4 h</td><td>100 % / 29 %</td></tr>
+      <tr><td>Salida larga · bici</td><td>2 h</td><td>3 h</td><td>4 h</td><td>6 h</td><td>8 h</td><td>100 % / 0 %</td></tr>
+      <tr><td>Gran fondo</td><td>80 km +1.000</td><td>100 +1.500</td><td>130 +2.000</td><td>160 +2.500</td><td>200 +3.500</td><td>29 % / 0 %</td></tr>
+      <tr><td>Km del año · nado</td><td>100</td><td>250</td><td>500</td><td>750</td><td>1.000</td><td>86 % / 0 %</td></tr>
+      <tr><td>Km del año · carrera</td><td>250</td><td>500</td><td>1.000</td><td>1.500</td><td>2.000</td><td>100 % / 0 %</td></tr>
+      <tr><td>Km del año · bici</td><td>1.000</td><td>2.500</td><td>5.000</td><td>8.000</td><td>12.000</td><td>100 % / 14 %</td></tr>
+      <tr><td>Desnivel del mes · carrera</td><td>1.000 m</td><td>2.000 m</td><td>3.500 m</td><td>5.000 m</td><td>8.000 m</td><td>14 % / 0 %</td></tr>
+      <tr><td>Desnivel del mes · bici</td><td>3.000 m</td><td>6.000 m</td><td>10.000 m</td><td>15.000 m</td><td>20.000 m</td><td>14 % / 0 %</td></tr>
+      <tr><td>Sesiones hechas</td><td>50</td><td>150</td><td>400</td><td>800</td><td>1.500</td><td>s/d</td></tr>
+      <tr><td>Brick (días)</td><td>3</td><td>10</td><td>25</td><td>50</td><td>100</td><td>100 % / 0 %</td></tr>
+      <tr><td>Semana de triatleta</td><td>4</td><td>12</td><td>26</td><td>52</td><td>100</td><td>86 % / 0 %</td></tr>
+      <tr><td>Alba / noche (días)</td><td>10</td><td>25</td><td>50</td><td>100</td><td>200</td><td>s/d</td></tr>
+      <tr><td>Animador · aplausos</td><td>25</td><td>100</td><td>250</td><td>500</td><td>1.000</td><td>s/d</td></tr>
+      <tr><td>Animador · comentarios</td><td>10</td><td>50</td><td>100</td><td>250</td><td>500</td><td>s/d</td></tr>
+      <tr><td>Aniversario (años)</td><td>1</td><td>2</td><td>3</td><td>5</td><td>10</td><td>por calendario</td></tr>
+    </tbody>
+  </table>
+  <p class="etq">* Con la actividad, a falta de plan: semanas seguidas con ≥ 4 actividades (máx. 51). Sin escalera, a propósito: <b>La vuelta</b> (carácter) y <b>Mes récord</b> (batirse a uno mismo).</p>
+  <div class="caja">
+    <h4>No premiar el sobreentrenamiento</h4>
+    <ul>
+      <li><b>«Días seguidos» se retira</b>: 3 de los 7 atletas encadenaron 73, 128 y 153 días sin un día libre; una escalera de días empujaba a no descansar. La constancia la cuentan las semanas del plan, que ya traen sus descansos. Las tres ya ganadas se conservan.</li>
+      <li>«Semana cumplida» y «Meta del grupo» dejan de darse cada semana: se cuentan las del año (y cada año empieza de cero). «Mes constante» pasa a meses seguidos.</li>
+      <li>Los techos de volumen están en lo que hace en una temporada el atleta más fuerte del grupo: la aurora no pide entrenar más que él. El Everesting (8.848 m) sale de la escalera.</li>
+    </ul>
+  </div>
+</section>
+
 <!-- 2b. INSIGNIAS NUEVAS -->
 <section class="pag">
   <div class="kicker">2 · Insignias · nuevas de noviembre</div>
@@ -278,7 +352,7 @@ tr { break-inside: avoid; }
     </ul>
   </div>
 
-  <div class="fam"><div class="cab"><h3>Natación: 1 a 10 km en una sola sesión</h3><span class="chip nue">NUEVA · EN CÓDIGO, SIN DESPLEGAR</span></div><div class="como">Un dorsal por kilómetro, del 1 al 10. «Seguido» = en UNA sola sesión: se mide la distancia total de la actividad, así que no se sabe si hubo paradas. Cobre de 1 a 3 km, plata de 4 a 6, oro de 7 a 10. Sustituye a los antiguos 2, 3 y 4 km.</div>
+  <div class="fam"><div class="cab"><h3>Natación: 1 a 10 km en una sola sesión <small>(sustituida el 15-nov por 1,5 · 1,9 · 3,8 · 6 · 10 km)</small></h3><span class="chip nue">NUEVA · EN CÓDIGO, SIN DESPLEGAR</span></div><div class="como">Un dorsal por kilómetro, del 1 al 10. «Seguido» = en UNA sola sesión: se mide la distancia total de la actividad, así que no se sabe si hubo paradas. Cobre de 1 a 3 km, plata de 4 a 6, oro de 7 a 10. Sustituye a los antiguos 2, 3 y 4 km.</div>
     <div class="tira"><figure><img src="img/ins-nat1.png" alt="1 km"><figcaption>1 km</figcaption></figure><figure><img src="img/ins-nat2.png" alt="2 km"><figcaption>2 km</figcaption></figure><figure><img src="img/ins-nat3.png" alt="3 km"><figcaption>3 km</figcaption></figure><figure><img src="img/ins-nat4.png" alt="4 km"><figcaption>4 km</figcaption></figure><figure><img src="img/ins-nat5.png" alt="5 km"><figcaption>5 km</figcaption></figure><figure><img src="img/ins-nat6.png" alt="6 km"><figcaption>6 km</figcaption></figure><figure><img src="img/ins-nat7.png" alt="7 km"><figcaption>7 km</figcaption></figure><figure><img src="img/ins-nat8.png" alt="8 km"><figcaption>8 km</figcaption></figure><figure><img src="img/ins-nat9.png" alt="9 km"><figcaption>9 km</figcaption></figure><figure><img src="img/ins-nat10.png" alt="10 km"><figcaption>10 km</figcaption></figure></div>
     <dl><dt>Umbral</dt><dd>1, 2, 3 … 10 km en una actividad</dd><dt>Datos</dt><dd>Actividades (sin Strava)</dd></dl></div>
 
@@ -298,7 +372,7 @@ tr { break-inside: avoid; }
     <div class="tira"><figure><img src="img/ins-sl_nat_3600.png" alt="1 h nado"><figcaption>1 h nado</figcaption></figure><figure><img src="img/ins-sl_nat_5400.png" alt="1,5 h"><figcaption>1,5 h</figcaption></figure><figure><img src="img/ins-sl_nat_7200.png" alt="2 h"><figcaption>2 h</figcaption></figure><figure><img src="img/ins-sl_car_5400.png" alt="1,5 h correr"><figcaption>1,5 h correr</figcaption></figure><figure><img src="img/ins-sl_car_7200.png" alt="2 h"><figcaption>2 h</figcaption></figure><figure><img src="img/ins-sl_car_10800.png" alt="3 h"><figcaption>3 h</figcaption></figure><figure><img src="img/ins-sl_car_14400.png" alt="4 h"><figcaption>4 h</figcaption></figure><figure><img src="img/ins-sl_bici_7200.png" alt="2 h bici"><figcaption>2 h bici</figcaption></figure><figure><img src="img/ins-sl_bici_10800.png" alt="3 h"><figcaption>3 h</figcaption></figure><figure><img src="img/ins-sl_bici_14400.png" alt="4 h"><figcaption>4 h</figcaption></figure><figure><img src="img/ins-sl_bici_21600.png" alt="6 h"><figcaption>6 h</figcaption></figure></div>
     <dl><dt>Umbral</dt><dd>Nado 1 / 1,5 / 2 h · carrera 1,5 / 2 / 3 / 4 h · bici 2 / 3 / 4 / 6 h</dd><dt>Datos</dt><dd>Tiempo en movimiento de la actividad</dd></dl></div>
 
-  <div class="fam"><div class="cab"><h3>Gran fondo</h3><span class="chip nue">NUEVA · MIGRACIÓN SIN APLICAR</span></div><div class="como">Una salida en bici de al menos 100 km con al menos 1.500 m de desnivel positivo, las dos a la vez. Una sola insignia.</div>
+  <div class="fam"><div class="cab"><h3>Gran fondo</h3><span class="chip nue">NUEVA · MIGRACIÓN SIN APLICAR</span></div><div class="como">Una salida en bici de al menos 100 km con al menos 1.500 m de desnivel positivo, las dos a la vez. Una sola insignia. <b>(15-nov: escalera de cinco, ver «La escalera».)</b></div>
     <div class="tira"><figure><img src="img/ins-gran_fondo.png" alt="100 km + 1.500 m"><figcaption>100 km + 1.500 m</figcaption></figure></div>
     <dl><dt>Umbral</dt><dd>≥ 100 km y ≥ 1.500 m D+ en la misma salida</dd><dt>Datos</dt><dd>Distancia y desnivel de la actividad (sin rodillo)</dd></dl></div>
 
@@ -322,7 +396,7 @@ tr { break-inside: avoid; }
     <div class="tira"><figure><img src="img/ins-alba_10.png" alt="alba 10"><figcaption>alba 10</figcaption></figure><figure><img src="img/ins-alba_50.png" alt="50"><figcaption>50</figcaption></figure><figure><img src="img/ins-alba_100.png" alt="100"><figcaption>100</figcaption></figure><figure><img src="img/ins-noche_10.png" alt="noche 10"><figcaption>noche 10</figcaption></figure><figure><img src="img/ins-noche_50.png" alt="50"><figcaption>50</figcaption></figure><figure><img src="img/ins-noche_100.png" alt="100"><figcaption>100</figcaption></figure></div>
     <dl><dt>Umbral</dt><dd>10 / 50 / 100 días de cada uno</dd><dt>Datos</dt><dd>Hora local de inicio de la actividad</dd></dl></div>
 
-  <div class="fam"><div class="cab"><h3>Días seguidos</h3><span class="chip nue">NUEVA · MIGRACIÓN SIN APLICAR</span></div><div class="como">Días consecutivos con alguna actividad. La propia insignia avisa de que descansar también forma parte del plan.</div>
+  <div class="fam"><div class="cab"><h3>Días seguidos</h3><span class="chip conf">RETIRADA EL 15-NOV · LAS GANADAS SE CONSERVAN</span></div><div class="como">Días consecutivos con alguna actividad. La propia insignia avisa de que descansar también forma parte del plan.</div>
     <div class="tira"><figure><img src="img/ins-dias_7.png" alt="7 días"><figcaption>7 días</figcaption></figure><figure><img src="img/ins-dias_14.png" alt="14"><figcaption>14</figcaption></figure><figure><img src="img/ins-dias_30.png" alt="30"><figcaption>30</figcaption></figure></div>
     <dl><dt>Umbral</dt><dd>7 / 14 / 30 días seguidos</dd><dt>Datos</dt><dd>Día de cada actividad</dd></dl></div>
 

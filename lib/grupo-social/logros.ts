@@ -111,11 +111,13 @@ export function evaluarLogros(
     }
   }
 
-  // Gran fondo: una salida en bici con distancia Y desnivel.
-  const gf = logros
-    .filter((l) => l.tipo === "gran_fondo" && l.valor >= L.granFondo.distanciaM && (l.extra ?? 0) >= L.granFondo.desnivelM && l.dia <= hoy)
-    .sort((a, b) => a.dia.localeCompare(b.dia))[0];
-  if (gf) dar("gran_fondo", "ciclismo", gf.dia, { distancia_m: L.granFondo.distanciaM, desnivel_m: L.granFondo.desnivelM, dia: gf.dia });
+  // Gran fondo: una salida en bici con distancia Y desnivel, en cada peldaño
+  // (periodo «ciclismo-130»: los km del peldaño). La primera salida que llega.
+  const salidas = logros.filter((l) => l.tipo === "gran_fondo" && l.dia <= hoy).sort((a, b) => a.dia.localeCompare(b.dia));
+  for (const g of L.granFondo) {
+    const r = salidas.find((l) => l.valor >= g.distanciaM && (l.extra ?? 0) >= g.desnivelM);
+    if (r) dar("gran_fondo", periodoDeGranFondo(g.distanciaM), r.dia, { distancia_m: g.distanciaM, desnivel_m: g.desnivelM, dia: r.dia });
+  }
 
   // Conteos de días / semanas: el día del n-ésimo.
   const nesimo = (tipo: string, hitos: readonly number[], clave: ClaveDeLogro, periodo: (h: number) => string) => {
@@ -147,7 +149,8 @@ export function evaluarLogros(
   }
 
   // Días seguidos: cada racha completa que manda la base (dia = el primero, valor = su largo).
-  for (const r of logros.filter((l) => l.tipo === "racha_dias")) {
+  // RETIRADA (`rachaDiasSeOtorga`): premiaba no descansar. Las ganadas se conservan.
+  for (const r of L.rachaDiasSeOtorga ? logros.filter((l) => l.tipo === "racha_dias") : []) {
     for (const h of L.rachaDias) {
       if (r.valor >= h) {
         const fin = sumarDiasISO(r.dia, h - 1);
@@ -211,7 +214,8 @@ export function tituloDeLogro(clave: ClaveDeLogro, periodo: string): string | nu
     case "salida_larga":
       return EN[t[0]!] && n > 0 ? `${horas(n)} seguidas ${EN[t[0]!]}` : null;
     case "gran_fondo":
-      return "Gran fondo";
+      // «ciclismo» (las de antes del 15-nov) era el de 100 km + 1.500 m.
+      return n > 0 ? `Gran fondo · ${n} km` : "Gran fondo";
     case "brick":
       return Number(periodo) > 0 ? (Number(periodo) === 1 ? "Tu primer brick" : `${periodo} bricks`) : null;
     case "triatleta":
@@ -230,6 +234,73 @@ export function tituloDeLogro(clave: ClaveDeLogro, periodo: string): string | nu
       return EN[t[0]!] && n > 0 && t[2] ? `${n.toLocaleString("es-ES")} km ${EN[t[0]!]} en ${t[2]}` : null;
     case "desnivel_mes":
       return (t[0] === "carrera" || t[0] === "ciclismo") && n > 0 ? `+${n.toLocaleString("es-ES")} m en un mes ${EN[t[0]!]}` : null;
+  }
+}
+
+/** El periodo de un peldaño de «Gran fondo»: «ciclismo-130» (los km). */
+export function periodoDeGranFondo(distanciaM: number): string {
+  return `ciclismo-${Math.round(distanciaM / 1000)}`;
+}
+
+// ---------------------------------------------------------------------------
+// La escalera de cada logro (su nivel; lo lee `escaleraDeInsignia`)
+// ---------------------------------------------------------------------------
+
+/** Una escalera sin montar: los valores de sus peldaños, el de esta insignia y cómo se escribe cada uno. */
+export interface DefinicionDeEscalera {
+  valores: readonly number[];
+  /** El valor de ESTA insignia (en la unidad de `valores`); 0 si su periodo no lo dice. */
+  valor: number;
+  etiqueta: (v: number) => string;
+  periodoDe: (v: number) => string;
+}
+
+const es = (n: number) => n.toLocaleString("es-ES");
+const horasCortas = (s: number) => `${String(s / 3600).replace(".", ",")} h`;
+
+/** La escalera de un logro a partir de su periodo; `null` si el periodo no tiene la forma esperada. */
+export function escaleraDeLogro(clave: ClaveDeLogro, periodo: string, p: ParametrosGrupoSocial = PARAMETROS_GRUPO_SOCIAL): DefinicionDeEscalera | null {
+  const L = p.logros;
+  const t = periodo.split("-");
+  const n = Number(t[1]);
+  const simple = (valores: readonly number[], unidad = ""): DefinicionDeEscalera | null =>
+    Number(periodo) > 0 ? { valores, valor: Number(periodo), etiqueta: (v) => `${es(v)}${unidad}`, periodoDe: (v) => String(v) } : null;
+  switch (clave) {
+    case "salida_larga": {
+      const valores = L.salidaLargaSegundos[t[0] as DeporteDeLogro];
+      return valores && n > 0 ? { valores, valor: n, etiqueta: horasCortas, periodoDe: (v) => `${t[0]}-${v}` } : null;
+    }
+    case "gran_fondo": {
+      const valores = L.granFondo.map((g) => g.distanciaM / 1000);
+      // «ciclismo» sin km: el peldaño de 100 km + 1.500 m, el único que había.
+      return { valores, valor: n > 0 ? n : 100, etiqueta: (v) => `${es(v)} km`, periodoDe: (v) => periodoDeGranFondo(v * 1000) };
+    }
+    case "brick":
+      return simple(L.brick);
+    case "triatleta":
+      return simple(L.triatleta);
+    case "aniversario":
+      return simple(L.aniversarioAnios, Number(periodo) === 1 ? " año" : " años");
+    case "sesiones":
+      return simple(L.sesiones);
+    case "horario":
+      return (t[0] === "alba" || t[0] === "noche") && n > 0
+        ? { valores: L[t[0]], valor: n, etiqueta: es, periodoDe: (v) => `${t[0]}-${v}` }
+        : null;
+    case "racha_dias":
+      return Number(t[0]) > 0 ? { valores: L.rachaDias, valor: Number(t[0]), etiqueta: (v) => `${v} d`, periodoDe: (v) => `${v}-${t.slice(1).join("-")}` } : null;
+    case "animador":
+      return (t[0] === "aplausos" || t[0] === "comentarios") && n > 0
+        ? { valores: t[0] === "aplausos" ? L.aplausos : L.comentarios, valor: n, etiqueta: es, periodoDe: (v) => `${t[0]}-${v}` }
+        : null;
+    case "km_anio": {
+      const valores = L.kmAnio[t[0] as DeporteDeLogro];
+      return valores && n > 0 ? { valores, valor: n, etiqueta: (v) => `${es(v)} km`, periodoDe: (v) => `${t[0]}-${v}-${t[2] ?? ""}` } : null;
+    }
+    case "desnivel_mes": {
+      const valores = t[0] === "carrera" || t[0] === "ciclismo" ? L.desnivelMes[t[0]] : undefined;
+      return valores && n > 0 ? { valores, valor: n, etiqueta: (v) => `+${es(v)} m`, periodoDe: (v) => `${t[0]}-${v}-${t.slice(2).join("-")}` } : null;
+    }
   }
 }
 
