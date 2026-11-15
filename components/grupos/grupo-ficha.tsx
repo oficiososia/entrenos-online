@@ -15,7 +15,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Loader2, Pencil } from "lucide-react";
+import { Pencil } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -248,30 +248,76 @@ function LoQueDecide({ grupo, miembros }: { grupo: GrupoDeLaFicha; miembros: str
   const [horas, setHoras] = React.useState<ValoresDeHoras>(() => valoresDeHoras(grupo));
   const [error, setError] = React.useState<string | null>(null);
   const [isPending, startTransition] = React.useTransition();
-  // «Sin guardar»: lo escrito frente a lo que el grupo tiene guardado.
-  const sucio =
-    ciclo !== grupo.recovery_cycle_weeks ||
-    diasActivos !== (grupo.available_days != null) ||
-    (diasActivos && JSON.stringify([...dias].sort()) !== JSON.stringify([...(grupo.available_days ?? [1, 2, 3, 4, 5, 6])].sort())) ||
-    JSON.stringify(horas) !== JSON.stringify(valoresDeHoras(grupo));
-  useAvisoSinGuardar(sucio);
+  // Lo último guardado de las horas: al salir de ellas solo se guarda si cambiaron.
+  const [horasGuardadas, setHorasGuardadas] = React.useState(() => JSON.stringify(valoresDeHoras(grupo)));
+  // Horas escritas y aún sin salir de ellas: avisa si se abandona la página.
+  useAvisoSinGuardar(JSON.stringify(horas) !== horasGuardadas);
 
-  function guardar() {
+  /**
+   * Autoguardado, como la técnica y la semana tipo de al lado (15-nov-2026):
+   * cada toque guarda al momento; las horas, al salir de los tres campos (la
+   * regla mínimo ≤ horas ≤ máximo se mira con los tres, no a mitad de escribir).
+   * Si falla, vuelve a lo de antes y lo dice.
+   */
+  function guardar(
+    siguiente: { ciclo: number | null; diasActivos: boolean; dias: number[]; horas: ValoresDeHoras },
+    deshacer: () => void,
+  ) {
     setError(null);
     startTransition(async () => {
       const r = await guardarHerenciaDelGrupoAction(
         grupo.id,
-        { recovery_cycle_weeks: ciclo, available_days: diasActivos ? dias : null, ...horas },
+        {
+          recovery_cycle_weeks: siguiente.ciclo,
+          available_days: siguiente.diasActivos ? siguiente.dias : null,
+          ...siguiente.horas,
+        },
         miembros,
       );
       if (!r.ok) {
+        deshacer();
         setError(r.error);
         toast.error(r.error);
         return;
       }
+      setHorasGuardadas(JSON.stringify(siguiente.horas));
       toast.success("Guardado");
       router.refresh();
     });
+  }
+
+  // Un toque guarda también las horas escritas si son válidas: así nunca pisa
+  // con las viejas lo que el salir de las horas está guardando a la vez.
+  function horasParaUnToque(): ValoresDeHoras {
+    return errorDeHoras(horas) == null ? horas : (JSON.parse(horasGuardadas) as ValoresDeHoras);
+  }
+
+  function cambiarCiclo(n: number | null) {
+    if (n === ciclo) return;
+    const antes = ciclo;
+    setCiclo(n);
+    guardar({ ciclo: n, diasActivos, dias, horas: horasParaUnToque() }, () => setCiclo(antes));
+  }
+
+  function cambiarDiasActivos(activos: boolean) {
+    setDiasActivos(activos);
+    guardar({ ciclo, diasActivos: activos, dias, horas: horasParaUnToque() }, () =>
+      setDiasActivos(!activos),
+    );
+  }
+
+  function alternarDia(d: number) {
+    const antes = dias;
+    const siguientes = dias.includes(d) ? dias.filter((x) => x !== d) : [...dias, d].sort();
+    setDias(siguientes);
+    guardar({ ciclo, diasActivos, dias: siguientes, horas: horasParaUnToque() }, () => setDias(antes));
+  }
+
+  function alSalirDeLasHoras(e: React.FocusEvent<HTMLDivElement>) {
+    // Entre los tres campos no se guarda: solo al salir del conjunto.
+    if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
+    if (JSON.stringify(horas) === horasGuardadas || errorDeHoras(horas) != null) return;
+    guardar({ ciclo, diasActivos, dias, horas }, () => undefined);
   }
 
   return (
@@ -279,11 +325,11 @@ function LoQueDecide({ grupo, miembros }: { grupo: GrupoDeLaFicha; miembros: str
       <CardHeader>
         <CardTitle>Lo que decide el grupo</CardTitle>
       </CardHeader>
-      <CardContent className="flex flex-col gap-4">
+      <CardContent className="flex flex-col gap-4" aria-busy={isPending}>
         <div className="flex flex-col gap-1.5">
           <span className="text-sm font-medium">Ciclo de recuperación</span>
           <div role="radiogroup" aria-label="Ciclo de recuperación del grupo" className="flex flex-wrap gap-1.5">
-            <OptionButton selected={ciclo == null} disabled={isPending} onClick={() => setCiclo(null)} className="py-1">
+            <OptionButton selected={ciclo == null} disabled={isPending} onClick={() => cambiarCiclo(null)} className="py-1">
               Sin fijar
             </OptionButton>
             {CICLOS_DE_GRUPO.map((n) => (
@@ -291,7 +337,7 @@ function LoQueDecide({ grupo, miembros }: { grupo: GrupoDeLaFicha; miembros: str
                 key={n}
                 selected={ciclo === n}
                 disabled={isPending}
-                onClick={() => setCiclo(n)}
+                onClick={() => cambiarCiclo(n)}
                 className="py-1 font-mono tabular-nums"
               >
                 {textoCiclo(n)}
@@ -306,7 +352,7 @@ function LoQueDecide({ grupo, miembros }: { grupo: GrupoDeLaFicha; miembros: str
               type="checkbox"
               className="size-4"
               checked={diasActivos}
-              onChange={(e) => setDiasActivos(e.target.checked)}
+              onChange={(e) => cambiarDiasActivos(e.target.checked)}
               disabled={isPending}
             />
             Días de referencia del grupo
@@ -314,7 +360,7 @@ function LoQueDecide({ grupo, miembros }: { grupo: GrupoDeLaFicha; miembros: str
           {diasActivos ? (
             <DayToggles
               days={dias}
-              onToggle={(d) => setDias((cur) => (cur.includes(d) ? cur.filter((x) => x !== d) : [...cur, d].sort()))}
+              onToggle={alternarDia}
               disabled={isPending}
               ariaLabel="Días de referencia del grupo"
               size="sm"
@@ -322,34 +368,21 @@ function LoQueDecide({ grupo, miembros }: { grupo: GrupoDeLaFicha; miembros: str
           ) : null}
         </div>
 
-        <EditorDeHoras
-          idBase="grupo-horas"
-          valores={horas}
-          onCambio={(campo, valor) => setHoras((h) => ({ ...h, [campo]: valor }))}
-          disabled={isPending}
-          className="max-w-md"
-        />
+        {/* Sin `disabled` mientras guarda: pasar de un campo a otro no debe perder el foco. */}
+        <div onBlur={alSalirDeLasHoras}>
+          <EditorDeHoras
+            idBase="grupo-horas"
+            valores={horas}
+            onCambio={(campo, valor) => setHoras((h) => ({ ...h, [campo]: valor }))}
+            className="max-w-md"
+          />
+        </div>
 
         {error ? (
           <p role="alert" className="text-xs text-destructive">
             {error}
           </p>
         ) : null}
-        <div className="flex items-center gap-2">
-          <Button
-            onClick={guardar}
-            variant={sucio ? "default" : "outline"}
-            disabled={isPending || errorDeHoras(horas) != null}
-          >
-            {isPending ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : null}
-            Guardar
-          </Button>
-          {sucio ? (
-            <span role="status" className="text-xs font-medium text-amber-700 dark:text-amber-300">
-              Sin guardar
-            </span>
-          ) : null}
-        </div>
       </CardContent>
     </Card>
   );
