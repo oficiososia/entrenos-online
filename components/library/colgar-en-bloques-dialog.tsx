@@ -89,9 +89,16 @@ export function ColgarEnBloquesDialog({ pieza, tipo, onClose }: Props) {
   const [marcados, setMarcados] = React.useState<Set<number>>(new Set());
   const [guardando, setGuardando] = React.useState(false);
 
+  // Otra pieza u otro tipo → vuelve a «cargando» (ajuste de estado durante el
+  // render; el efecto de abajo solo lee).
+  const [lectura, setLectura] = React.useState({ id: pieza.id, tipo });
+  if (lectura.id !== pieza.id || lectura.tipo !== tipo) {
+    setLectura({ id: pieza.id, tipo });
+    setCargando(true);
+  }
+
   React.useEffect(() => {
     let vivo = true;
-    setCargando(true);
     bloquesParaLaPieza({ sessionId: pieza.id, tipo })
       .then((r) => {
         if (!vivo) return;

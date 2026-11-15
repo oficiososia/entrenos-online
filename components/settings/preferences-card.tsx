@@ -16,11 +16,13 @@ const THEME_OPTIONS: Array<{ value: ThemeOption; label: string }> = [
 
 export function PreferencesCard() {
   const { theme, setTheme } = useTheme();
-  const [mounted, setMounted] = React.useState(false);
-
-  React.useEffect(() => {
-    setMounted(true);
-  }, []);
+  // «Ya en el cliente»: falso en el servidor y al hidratar, verdadero después
+  // (el tema solo se conoce en el navegador).
+  const mounted = React.useSyncExternalStore(
+    () => () => {},
+    () => true,
+    () => false,
+  );
 
   const activeTheme: ThemeOption =
     !mounted || !theme

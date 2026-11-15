@@ -70,7 +70,8 @@ export function FieldHistoryModal({
 }: FieldHistoryModalProps) {
   const [open, setOpen] = React.useState(false);
   const [items, setItems] = React.useState<FieldHistoryEntry[] | null>(null);
-  const [isPending, setIsPending] = React.useState(false);
+  // Cargando = abierto y todavía sin filas (se deriva, no se guarda).
+  const isPending = open && items === null;
 
   const fetcher = loadHistory ?? fetchFieldHistory;
 
@@ -78,7 +79,6 @@ export function FieldHistoryModal({
     if (!open || items !== null) return;
 
     let cancelled = false;
-    setIsPending(true);
     fetcher({
       athleteId,
       field: field as AthleteEditableField,
@@ -91,9 +91,6 @@ export function FieldHistoryModal({
         // Ante cualquier fallo: empty state, sin crash.
         console.error("[FieldHistoryModal]", err);
         if (!cancelled) setItems([]);
-      })
-      .finally(() => {
-        if (!cancelled) setIsPending(false);
       });
 
     return () => {

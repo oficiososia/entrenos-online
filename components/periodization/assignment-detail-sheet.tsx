@@ -916,10 +916,26 @@ function ExportSection({
   >({ fase: "cargando" });
   const workoutId = workout?.id;
 
+  // Cualquier cosa que cambie la petición → vuelve a «cargando» (ajuste de
+  // estado durante el render; el efecto de abajo solo lee).
+  const entradasDeLaSesion = [
+    showCopyDual,
+    workoutId,
+    assignment.id,
+    assignment.override_warmup_session_id,
+    assignment.override_cooldown_session_id,
+    assignment.planned_duration_s,
+    assignment.marco_editado,
+  ];
+  const [entradasVistas, setEntradasVistas] = React.useState(entradasDeLaSesion);
+  if (entradasVistas.some((v, i) => v !== entradasDeLaSesion[i])) {
+    setEntradasVistas(entradasDeLaSesion);
+    if (showCopyDual && workoutId != null) setSesionCompleta({ fase: "cargando" });
+  }
+
   React.useEffect(() => {
     if (!showCopyDual || workoutId == null) return;
     let vivo = true;
-    setSesionCompleta({ fase: "cargando" });
     componerSesionParaCopiar({
       workout_id: workoutId,
       override_warmup_session_id: assignment.override_warmup_session_id,

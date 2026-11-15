@@ -92,7 +92,7 @@ export async function runCleanup(
     // The pipeline may create microcycles that were never returned to the caller
     // (e.g. partial runs). Find them all from the tracked mesocycle IDs so we
     // don't leave orphan rows.
-    let allMicrocycleIds = new Set(microcycleIds);
+    const allMicrocycleIds = new Set(microcycleIds);
 
     if (mesocycleIds.length > 0) {
       const { data: discoveredMicros, error: discoverErr } = await supabase
@@ -112,7 +112,7 @@ export async function runCleanup(
     const allMicrocycleIdsArr = [...allMicrocycleIds];
 
     // ── Step 2: Discover assignments under all microcycles ────────────────────
-    let allAssignmentIds = new Set(assignmentIds);
+    const allAssignmentIds = new Set(assignmentIds);
 
     if (allMicrocycleIdsArr.length > 0) {
       const { data: discoveredAssignments, error: discoverAssignErr } = await supabase

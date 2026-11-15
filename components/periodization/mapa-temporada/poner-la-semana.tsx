@@ -62,11 +62,20 @@ export function PonerLaSemana({ planId, mesocicloId, titulo }: { planId: string;
   const [pendiente, startTransition] = React.useTransition();
 
   // Las semanas del bloque, al abrir. La primera que aún no ha pasado queda elegida.
+  // Al abrir (o cambiar de bloque) se vacía lo leído antes: ajuste de estado
+  // durante el render; el efecto de abajo solo lee.
+  const [lecturaDeSemanas, setLecturaDeSemanas] = React.useState({ abierto, planId, mesocicloId });
+  if (lecturaDeSemanas.abierto !== abierto || lecturaDeSemanas.planId !== planId || lecturaDeSemanas.mesocicloId !== mesocicloId) {
+    setLecturaDeSemanas({ abierto, planId, mesocicloId });
+    if (abierto) {
+      setSemanas(null);
+      setErrorSemanas(null);
+    }
+  }
+
   React.useEffect(() => {
     if (!abierto) return;
     let vivo = true;
-    setSemanas(null);
-    setErrorSemanas(null);
     semanasParaPonerAction({ planId, mesocicloId })
       .then((r) => {
         if (!vivo) return;

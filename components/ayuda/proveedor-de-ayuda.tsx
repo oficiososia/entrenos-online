@@ -35,10 +35,9 @@ const Contexto = React.createContext<ContextoDeAyuda | null>(null);
 
 const CLAVE = "ayuda:recorrido";
 
-function leerGuardado(): Recorrido | null {
+function recorridoDe(crudo: string | null): Recorrido | null {
+  if (!crudo) return null;
   try {
-    const crudo = window.sessionStorage.getItem(CLAVE);
-    if (!crudo) return null;
     const r = JSON.parse(crudo) as Recorrido;
     return typeof r?.id === "string" && Number.isInteger(r.paso) && tareaPorId(r.id) ? r : null;
   } catch {
@@ -46,31 +45,50 @@ function leerGuardado(): Recorrido | null {
   }
 }
 
+// El recorrido vive en un almacén externo (memoria + `sessionStorage`) que se
+// lee con `useSyncExternalStore`: en el servidor no hay nada, y al hidratar se
+// recupera lo guardado sin un efecto que lo copie a un estado. `memoria` manda
+// (si el navegador no deja guardar, el recorrido sigue vivo hasta la recarga).
+let memoria: string | null | undefined;
+const oyentes = new Set<() => void>();
+
+function leerCrudo(): string | null {
+  if (memoria === undefined) {
+    try {
+      memoria = window.sessionStorage.getItem(CLAVE);
+    } catch {
+      memoria = null;
+    }
+  }
+  return memoria;
+}
+
+function suscribir(avisar: () => void) {
+  oyentes.add(avisar);
+  return () => {
+    oyentes.delete(avisar);
+  };
+}
+
 function guardar(r: Recorrido | null) {
+  memoria = r ? JSON.stringify(r) : null;
   try {
-    if (r) window.sessionStorage.setItem(CLAVE, JSON.stringify(r));
+    if (memoria) window.sessionStorage.setItem(CLAVE, memoria);
     else window.sessionStorage.removeItem(CLAVE);
   } catch {
     // Sin almacenamiento: el recorrido no sobrevive a una recarga, nada más.
   }
+  oyentes.forEach((avisar) => avisar());
 }
 
 export function ProveedorDeAyuda({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const ruta = usePathname();
   const [panelAbierto, setPanelAbierto] = React.useState(false);
-  const [recorrido, setRecorridoEstado] = React.useState<Recorrido | null>(null);
-
-  const setRecorrido = React.useCallback((r: Recorrido | null) => {
-    setRecorridoEstado(r);
-    guardar(r);
-  }, []);
-
   // Tras una recarga, seguir donde iba.
-  React.useEffect(() => {
-    const g = leerGuardado();
-    if (g) setRecorridoEstado(g);
-  }, []);
+  const crudo = React.useSyncExternalStore(suscribir, leerCrudo, () => null);
+  const recorrido = React.useMemo(() => recorridoDe(crudo), [crudo]);
+  const setRecorrido = guardar;
 
   const iniciar = React.useCallback(
     (tareaId: string) => {

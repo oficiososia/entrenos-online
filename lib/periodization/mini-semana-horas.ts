@@ -241,7 +241,7 @@ export function repartirLasHoras(entrada: EntradaDeHoras): RepartoDeHoras {
     clave: keyof typeof cedido,
   ) => {
     if (presupuesto == null) return;
-    let falta = suma() - presupuesto;
+    const falta = suma() - presupuesto;
     if (falta <= 0) return;
     const margen = candidatas.map((x) => Math.max(0, margenDe(x)));
     const total = margen.reduce((a, b) => a + b, 0);

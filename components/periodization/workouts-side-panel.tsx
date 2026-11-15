@@ -66,8 +66,9 @@ export function WorkoutsSidePanel({
   onSelectDiscipline,
 }: WorkoutsSidePanelProps) {
   const [workouts, setWorkouts] = React.useState<SuggestedWorkout[]>([]);
-  const [loading, setLoading] = React.useState(false);
-  const [error, setError] = React.useState<string | null>(null);
+  // Qué consulta respondió ya y con qué error: «cargando» y «error» se derivan
+  // de comparar con la consulta actual (no se copian a estados desde el efecto).
+  const [respuesta, setRespuesta] = React.useState<{ clave: string; error: string | null } | null>(null);
   const [q, setQ] = React.useState("");
   const [debouncedQ, setDebouncedQ] = React.useState("");
   const [selectedTagCodes, setSelectedTagCodes] = React.useState<string[]>([]);
@@ -92,19 +93,19 @@ export function WorkoutsSidePanel({
   }, [q]);
 
   // Fetch whenever discipline, tag selection or search text changes
+  // `q` VIAJA al servidor (el filtro va en la consulta, no sobre una rebanada).
+  const url = urlDelCatalogo({
+    disciplina: selectedDiscipline,
+    niveles: athleteLevels,
+    etiquetas: selectedTagCodes,
+    q: debouncedQ,
+    limite: 60,
+  });
+  const loading = respuesta?.clave !== url;
+  const error = respuesta?.clave === url ? respuesta.error : null;
+
   React.useEffect(() => {
     let cancelled = false;
-    setLoading(true);
-    setError(null);
-
-    // `q` VIAJA al servidor (el filtro va en la consulta, no sobre una rebanada).
-    const url = urlDelCatalogo({
-      disciplina: selectedDiscipline,
-      niveles: athleteLevels,
-      etiquetas: selectedTagCodes,
-      q: debouncedQ,
-      limite: 60,
-    });
 
     fetch(url)
       .then((res) => {
@@ -114,21 +115,20 @@ export function WorkoutsSidePanel({
       .then((data) => {
         if (!cancelled) {
           setWorkouts(data.workouts);
-          setLoading(false);
+          setRespuesta({ clave: url, error: null });
         }
       })
       .catch((err: unknown) => {
         if (!cancelled) {
           console.error("[WorkoutsSidePanel] fetch error", err);
-          setError("No se han podido cargar los entrenos.");
-          setLoading(false);
+          setRespuesta({ clave: url, error: "No se han podido cargar los entrenos." });
         }
       });
 
     return () => {
       cancelled = true;
     };
-  }, [selectedDiscipline, athleteLevels, selectedTagCodes, debouncedQ]);
+  }, [url]);
 
   // Lo que llega ya viene acotado por la consulta; volver a filtrarlo aquí solo
   // podría quitar filas que el servidor SÍ considera coincidencias.

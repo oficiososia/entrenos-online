@@ -370,51 +370,59 @@ function GoalEventDialog({ athleteId, otrosAtletas = [], acciones, aviso, state,
   const [tambienPara, setTambienPara] = React.useState<string[]>([]);
   const [error, setError] = React.useState<string | null>(null);
 
-  // Reset error each time we (re)open the dialog.
-  React.useEffect(() => {
-    if (state) setError(null);
-  }, [state]);
-
   const open = state !== null;
   const initial = state?.mode === "edit" ? state.event : null;
   const mode = state?.mode ?? "create";
 
+  // Los campos controlados nacen (y se reinician cada vez que cambia `state`)
+  // desde el evento que se edita, o desde los valores de «crear».
+  const valoresDe = (s: GoalEventDialogProps["state"]) =>
+    s?.mode === "edit"
+      ? {
+          priority: s.event.priority as GoalPriority,
+          sport: s.event.sport ?? "",
+          distance: s.event.distance ?? "",
+          targetCtl: s.event.target_ctl != null ? String(s.event.target_ctl) : "",
+          tsb: String(s.event.tsb_target_race_day ?? 20),
+        }
+      : { priority: "A" as GoalPriority, sport: "", distance: "", targetCtl: "", tsb: "20" };
+  const inicial = valoresDe(state);
+
   // Priority is controlled so we can render an attractive chip selector.
-  const [priority, setPriority] = React.useState<GoalPriority>("A");
+  const [priority, setPriority] = React.useState<GoalPriority>(inicial.priority);
   // Sport is controlled because shadcn <Select> doesn't post to FormData by
   // itself — we mirror its value through a hidden input.
-  const [sport, setSport] = React.useState<string>("");
+  const [sport, setSport] = React.useState<string>(inicial.sport);
   // Distance is controlled for the same reason as sport.
-  const [distance, setDistance] = React.useState<string>("");
+  const [distance, setDistance] = React.useState<string>(inicial.distance);
   // Fase 1 copiloto de individualizacion — ancla PMC del evento.
-  const [targetCtl, setTargetCtl] = React.useState<string>("");
-  const [tsbTargetRaceDay, setTsbTargetRaceDay] = React.useState<string>("20");
+  const [targetCtl, setTargetCtl] = React.useState<string>(inicial.targetCtl);
+  const [tsbTargetRaceDay, setTsbTargetRaceDay] = React.useState<string>(inicial.tsb);
 
-  React.useEffect(() => {
-    if (state?.mode === "edit") {
-      setPriority(state.event.priority);
-      setSport(state.event.sport ?? "");
-      setDistance(state.event.distance ?? "");
-      setTargetCtl(
-        state.event.target_ctl != null ? String(state.event.target_ctl) : "",
-      );
-      setTsbTargetRaceDay(String(state.event.tsb_target_race_day ?? 20));
-    } else if (state?.mode === "create") {
-      setPriority("A");
-      setSport("");
-      setDistance("");
-      setTargetCtl("");
-      setTsbTargetRaceDay("20");
+  // Cada vez que se (re)abre el diálogo con otro `state`: se limpia el error y
+  // se reinician los campos. Ajuste de estado durante el render (patrón de
+  // React para «estado que depende de una prop»), sin efecto ni parpadeo.
+  const [stateVisto, setStateVisto] = React.useState(state);
+  if (state !== stateVisto) {
+    setStateVisto(state);
+    if (state) setError(null);
+    if (state) {
+      setPriority(inicial.priority);
+      setSport(inicial.sport);
+      setDistance(inicial.distance);
+      setTargetCtl(inicial.targetCtl);
+      setTsbTargetRaceDay(inicial.tsb);
     }
-  }, [state]);
+  }
 
-  // When sport changes, reset distance if the current distance is not valid for the new sport.
-  React.useEffect(() => {
-    if (!distance) return;
-    const opts = getDistanceOptions(sport as GoalSport | "");
-    const stillValid = opts.some((o) => o.value === distance);
-    if (!stillValid) setDistance("");
-  }, [sport]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Al cambiar el deporte, la distancia se vacía si ya no es válida para él.
+  function cambiarDeporte(nuevo: string) {
+    setSport(nuevo);
+    if (distance) {
+      const opts = getDistanceOptions(nuevo as GoalSport | "");
+      if (!opts.some((o) => o.value === distance)) setDistance("");
+    }
+  }
 
   function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -508,7 +516,7 @@ function GoalEventDialog({ athleteId, otrosAtletas = [], acciones, aviso, state,
               <Select
                 value={sport === "" ? SPORT_CLEAR : sport}
                 onValueChange={(v: string | null) =>
-                  setSport(!v || v === SPORT_CLEAR ? "" : v)
+                  cambiarDeporte(!v || v === SPORT_CLEAR ? "" : v)
                 }
                 disabled={isPending}
               >

@@ -116,9 +116,13 @@ function ConPlan({
   // Tras aplicar, la versión nueva tarda en llegar: se dice hasta que llega.
   const [actualizando, setActualizando] = React.useState(false);
   const versionVista = ultima ? `${ultima.id}:${ultima.deshecha}` : "";
-  React.useEffect(() => {
+  // Llega la versión nueva → se deja de decir «actualizando» (ajuste de estado
+  // durante el render, sin efecto).
+  const [versionAnterior, setVersionAnterior] = React.useState(versionVista);
+  if (versionAnterior !== versionVista) {
+    setVersionAnterior(versionVista);
     setActualizando(false);
-  }, [versionVista]);
+  }
   React.useEffect(() => {
     if (!actualizando) return;
     const t = setTimeout(() => setActualizando(false), 30_000);

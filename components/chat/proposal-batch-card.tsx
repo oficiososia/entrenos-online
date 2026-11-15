@@ -132,12 +132,16 @@ function formatHours(h: number): string {
 function useUndoCountdown(active: boolean, onExpire: () => void): number {
   const [remaining, setRemaining] = React.useState<number>(UNDO_WINDOW_SECONDS);
 
-  React.useEffect(() => {
-    if (!active) {
-      setRemaining(UNDO_WINDOW_SECONDS);
-      return;
-    }
+  // Cada vez que se (re)arma la cuenta atrás vuelve a la ventana completa
+  // (ajuste de estado durante el render, no en un efecto).
+  const [armado, setArmado] = React.useState({ active, onExpire });
+  if (armado.active !== active || armado.onExpire !== onExpire) {
+    setArmado({ active, onExpire });
     setRemaining(UNDO_WINDOW_SECONDS);
+  }
+
+  React.useEffect(() => {
+    if (!active) return;
     const start = Date.now();
     const interval = window.setInterval(() => {
       const elapsedSec = Math.floor((Date.now() - start) / 1000);

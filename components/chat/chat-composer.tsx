@@ -50,7 +50,11 @@ export function ChatComposer({
 }: ChatComposerProps) {
   const [value, setValue] = React.useState("");
   const textareaRef = React.useRef<HTMLTextAreaElement | null>(null);
-  const lastPrefillRef = React.useRef<string | undefined>(undefined);
+  // Último valor de `prefill` visto, y último aplicado (este se limpia al enviar).
+  const [prefillVisto, setPrefillVisto] = React.useState<string | undefined>(undefined);
+  const [lastPrefill, setLastPrefill] = React.useState<string | undefined>(undefined);
+  // Cuenta de veces que hay que enfocar el textarea tras un prefill.
+  const [enfocar, setEnfocar] = React.useState(0);
 
   // Auto-grow up to ~6 lines.
   const autoResize = React.useCallback(() => {
@@ -66,15 +70,23 @@ export function ChatComposer({
   }, [value, autoResize]);
 
   // Prefill controlado por el padre (starter prompts). Solo aplica cuando el
-  // valor cambia y es no vacío. Sustituye el valor actual y enfoca.
+  // valor cambia y es no vacío. Sustituye el valor actual y enfoca. Se ajusta
+  // durante el render (estado que depende de una prop), no en un efecto.
+  if (prefill !== prefillVisto) {
+    setPrefillVisto(prefill);
+    if (prefill !== undefined && prefill !== lastPrefill) {
+      setLastPrefill(prefill);
+      if (prefill.trim().length > 0) {
+        setValue(prefill);
+        setEnfocar((n) => n + 1);
+      }
+    }
+  }
   React.useEffect(() => {
-    if (prefill === undefined) return;
-    if (prefill === lastPrefillRef.current) return;
-    lastPrefillRef.current = prefill;
-    if (prefill.trim().length === 0) return;
-    setValue(prefill);
-    requestAnimationFrame(() => textareaRef.current?.focus());
-  }, [prefill]);
+    if (enfocar === 0) return;
+    const marco = requestAnimationFrame(() => textareaRef.current?.focus());
+    return () => cancelAnimationFrame(marco);
+  }, [enfocar]);
 
   // One-time: pick up any voice dictation parked in sessionStorage by the
   // periodization FAB. We clear the key so it doesn't leak across pages.
@@ -83,11 +95,14 @@ export function ChatComposer({
     try {
       const stashed = sessionStorage.getItem(VOICE_PREFILL_STORAGE_KEY);
       if (stashed && stashed.trim().length > 0) {
-        setValue((prev) => (prev.length > 0 ? prev : stashed));
         sessionStorage.removeItem(VOICE_PREFILL_STORAGE_KEY);
         sessionStorage.removeItem("entrenos.voice.prefill.context");
-        // Focus the textarea so the user is one Enter away from sending.
-        requestAnimationFrame(() => textareaRef.current?.focus());
+        // El texto entra y se enfoca el textarea en el siguiente fotograma
+        // (no de forma síncrona en el efecto): el usuario queda a un Enter de enviar.
+        requestAnimationFrame(() => {
+          setValue((prev) => (prev.length > 0 ? prev : stashed));
+          textareaRef.current?.focus();
+        });
       }
     } catch (err) {
       console.warn("[ChatComposer] prefill read failed", err);
@@ -109,7 +124,7 @@ export function ChatComposer({
     onSubmit(text);
     setValue("");
     // Permite repetir el mismo prefill después de enviar.
-    lastPrefillRef.current = undefined;
+    setLastPrefill(undefined);
     const el = textareaRef.current;
     if (el) {
       el.style.height = "auto";

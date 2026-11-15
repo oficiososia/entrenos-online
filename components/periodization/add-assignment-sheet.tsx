@@ -139,11 +139,10 @@ export function AddAssignmentSheet({
   // Lazy-loaded workouts from the API — fetched when the sheet opens or
   // when the discipline filter changes.
   const [fetchedWorkouts, setFetchedWorkouts] = React.useState<SuggestedWorkout[]>([]);
-  const [workoutsLoading, setWorkoutsLoading] = React.useState(false);
-  // P1-7: distingue "fallo de red/servidor" de "catálogo vacío" — antes ambos
-  // casos caían en el mismo mensaje "No hay entrenamientos que coincidan.".
-  const [workoutsError, setWorkoutsError] = React.useState(false);
   const [retryToken, setRetryToken] = React.useState(0);
+  // Qué consulta respondió ya, y si falló. «Cargando» y «error» se DERIVAN de
+  // comparar con la consulta actual (no se copian a estados desde el efecto).
+  const [respuesta, setRespuesta] = React.useState<{ clave: string; error: boolean } | null>(null);
 
   // Reset state when the sheet transitions to closed (during render —
   // avoids cascading effects).
@@ -159,7 +158,7 @@ export function AddAssignmentSheet({
       setWorkoutTab("catalogo");
       setMode("workout");
       setFetchedWorkouts([]);
-      setWorkoutsError(false);
+      setRespuesta(null);
     }
   }
 
@@ -173,15 +172,21 @@ export function AddAssignmentSheet({
 
   // Fetch workouts when the sheet opens, cambia la disciplina, la zona o el
   // texto buscado, o el coach pide reintentar (retryToken) tras un error de red.
+  const catalogoActivo = open && mode === "workout" && workoutTab === "catalogo";
+  const urlDelCatalogoActual = urlDelCatalogo({ disciplina: selectedDisc, niveles: athleteLevels, q: debouncedQuery, zona: selectedZone, limite: 60 });
+  const claveDeConsulta = `${urlDelCatalogoActual}#${retryToken}`;
+  const workoutsLoading = catalogoActivo && respuesta?.clave !== claveDeConsulta;
+  // P1-7: distingue "fallo de red/servidor" de "catálogo vacío" — antes ambos
+  // casos caían en el mismo mensaje "No hay entrenamientos que coincidan.".
+  const workoutsError = catalogoActivo && respuesta?.clave === claveDeConsulta && respuesta.error;
+
   React.useEffect(() => {
-    if (!open || mode !== "workout" || workoutTab !== "catalogo") return;
+    if (!catalogoActivo) return;
 
     let cancelled = false;
-    setWorkoutsLoading(true);
-    setWorkoutsError(false);
 
     // `q` y `zone` VIAJAN al servidor (el filtro va en la consulta).
-    fetch(urlDelCatalogo({ disciplina: selectedDisc, niveles: athleteLevels, q: debouncedQuery, zona: selectedZone, limite: 60 }))
+    fetch(urlDelCatalogoActual)
       .then((res) => {
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         return res.json() as Promise<{ workouts: SuggestedWorkout[] }>;
@@ -189,31 +194,21 @@ export function AddAssignmentSheet({
       .then((data) => {
         if (!cancelled) {
           setFetchedWorkouts(data.workouts);
-          setWorkoutsLoading(false);
+          setRespuesta({ clave: claveDeConsulta, error: false });
         }
       })
       .catch((err: unknown) => {
         if (!cancelled) {
           console.error("[AddAssignmentSheet] fetch error", err);
           setFetchedWorkouts([]);
-          setWorkoutsError(true);
-          setWorkoutsLoading(false);
+          setRespuesta({ clave: claveDeConsulta, error: true });
         }
       });
 
     return () => {
       cancelled = true;
     };
-  }, [
-    open,
-    mode,
-    workoutTab,
-    selectedDisc,
-    athleteLevels,
-    debouncedQuery,
-    selectedZone,
-    retryToken,
-  ]);
+  }, [catalogoActivo, urlDelCatalogoActual, claveDeConsulta]);
 
   const sourceWorkouts = fetchedWorkouts;
 

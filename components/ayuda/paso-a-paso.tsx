@@ -84,9 +84,21 @@ export function PasoAPaso({
   const [viewport, setViewport] = React.useState({ w: 0, h: 0 });
   const elementoRef = React.useRef<HTMLElement | null>(null);
   const tarjetaRef = React.useRef<HTMLDivElement | null>(null);
-  const [montado, setMontado] = React.useState(false);
+  // «Ya en el cliente» (para el portal): falso en el servidor, verdadero al hidratar.
+  const montado = React.useSyncExternalStore(
+    () => () => {},
+    () => true,
+    () => false,
+  );
 
-  React.useEffect(() => setMontado(true), []);
+  // Al cambiar de paso o de pantalla se vuelve a esperar desde cero: caja y
+  // «perdido» se reinician durante el render (no en un efecto).
+  const [vista, setVista] = React.useState({ paso, ruta });
+  if (vista.paso !== paso || vista.ruta !== ruta) {
+    setVista({ paso, ruta });
+    setPerdido(false);
+    setCaja(null);
+  }
 
   const avanzar = React.useCallback(() => {
     if (ultimo) onSalir();
@@ -96,7 +108,9 @@ export function PasoAPaso({
   // Los toques de la tarjeta, cortados antes de que los oiga un diálogo
   // abierto (que se cerraría). Los botones van por `data-accion`.
   const acciones = React.useRef({ avanzar, onSalir, atras: () => onIndice(Math.max(0, indice - 1)) });
-  acciones.current = { avanzar, onSalir, atras: () => onIndice(Math.max(0, indice - 1)) };
+  React.useLayoutEffect(() => {
+    acciones.current = { avanzar, onSalir, atras: () => onIndice(Math.max(0, indice - 1)) };
+  });
   React.useEffect(() => {
     const dentro = (e: Event) => {
       const t = e.target;
@@ -156,8 +170,6 @@ export function PasoAPaso({
       ultimoCambio = performance.now();
     });
     observador.observe(document.body, { childList: true, subtree: true, attributes: true, characterData: true });
-    setPerdido(false);
-    setCaja(null);
     elementoRef.current = null;
 
     const vuelta = () => {

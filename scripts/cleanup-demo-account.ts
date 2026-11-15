@@ -83,7 +83,7 @@ function chunk<T>(arr: T[], size = 200): T[][] {
 
 /** Fetch ALL rows for a select, paginating past the 1000-row cap. */
 async function fetchAll<T>(
-  build: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: any }>,
+  build: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>,
 ): Promise<T[]> {
   const page = 1000;
   let from = 0;
@@ -176,9 +176,9 @@ async function main() {
 
   // ── Count what hangs off the test plans (cascade preview) ────────────────
   const testPlanIds = testPlans.map((p) => p.id);
-  let mesoIds: string[] = [];
-  let microIds: string[] = [];
-  let assignmentIds: string[] = [];
+  const mesoIds: string[] = [];
+  const microIds: string[] = [];
+  const assignmentIds: string[] = [];
   let goalEventCount = 0;
   let dayPrefCount = 0;
   let mesoIntentCount = 0;
@@ -332,7 +332,7 @@ async function main() {
     if (ids.length === 0) return 0;
     let total = 0;
     for (const c of chunk(ids)) {
-      const { data, error } = await sb.from(table as any).delete().in(col, c).select("id");
+      const { data, error } = await sb.from(table as never).delete().in(col, c).select("id");
       if (error) throw new Error(`delete ${table}: ${error.message}`);
       total += (data ?? []).length;
     }

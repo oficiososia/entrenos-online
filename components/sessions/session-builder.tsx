@@ -708,31 +708,41 @@ function AssignSheet({
 
   // Periodizations fetched lazily when an athlete is selected.
   const [periodizations, setPeriodizations] = React.useState<PeriodizationOption[]>([])
-  const [loadingPeriodizations, setLoadingPeriodizations] = React.useState(false)
+  // De qué atleta son las periodizaciones ya leídas: «cargando» se deriva de
+  // compararlo con el atleta elegido (no se copia a un estado desde el efecto).
+  const [cargadasDe, setCargadasDe] = React.useState<string>("")
+  const loadingPeriodizations = athleteId !== "" && cargadasDe !== athleteId
 
-  // Reset all cascading state when the sheet closes.
-  React.useEffect(() => {
+  // Reset all cascading state when the sheet closes (durante el render).
+  const [wasOpen, setWasOpen] = React.useState(open)
+  if (wasOpen !== open) {
+    setWasOpen(open)
     if (!open) {
       setAthleteId("")
       setPeriodizationId("")
       setMicrocycleId("")
       setDate("")
       setPeriodizations([])
+      setCargadasDe("")
     }
-  }, [open])
+  }
+
+  // Cambiar de atleta o de periodización reinicia lo que cuelga de ello.
+  function elegirAtleta(id: string) {
+    setAthleteId(id)
+    setPeriodizationId("")
+    setMicrocycleId("")
+    if (!id) setPeriodizations([])
+  }
+  function elegirPeriodizacion(id: string) {
+    setPeriodizationId(id)
+    setMicrocycleId("")
+  }
 
   // Fetch periodizations when athlete changes.
   React.useEffect(() => {
-    if (!athleteId) {
-      setPeriodizations([])
-      setPeriodizationId("")
-      setMicrocycleId("")
-      return
-    }
+    if (!athleteId) return
     let cancelled = false
-    setLoadingPeriodizations(true)
-    setPeriodizationId("")
-    setMicrocycleId("")
     getPeriodizationsForAthlete(athleteId)
       .then((data) => {
         if (!cancelled) setPeriodizations(data)
@@ -741,15 +751,10 @@ function AssignSheet({
         if (!cancelled) setPeriodizations([])
       })
       .finally(() => {
-        if (!cancelled) setLoadingPeriodizations(false)
+        if (!cancelled) setCargadasDe(athleteId)
       })
     return () => { cancelled = true }
   }, [athleteId])
-
-  // Reset microcycle when periodization changes.
-  React.useEffect(() => {
-    setMicrocycleId("")
-  }, [periodizationId])
 
   const selectedPeriodization = periodizations.find((p) => p.id === periodizationId)
 
@@ -787,7 +792,7 @@ function AssignSheet({
             </label>
             <Select
               value={athleteId}
-              onValueChange={(v) => setAthleteId(typeof v === "string" ? v : "")}
+              onValueChange={(v) => elegirAtleta(typeof v === "string" ? v : "")}
             >
               <SelectTrigger id="assign-athlete" className="h-9">
                 <SelectValue placeholder="Selecciona un atleta" />
@@ -827,7 +832,7 @@ function AssignSheet({
                 <Select
                   value={periodizationId}
                   onValueChange={(v) =>
-                    setPeriodizationId(typeof v === "string" ? v : "")
+                    elegirPeriodizacion(typeof v === "string" ? v : "")
                   }
                 >
                   <SelectTrigger id="assign-periodization" className="h-9">

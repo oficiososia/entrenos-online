@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 
 import { Button } from "@/components/ui/button";
@@ -47,9 +47,13 @@ export function PmcTssPanel({
   // Lo que se acaba de guardar, hasta que llega la lista refrescada: la fila
   // cambia al guardar, sin esperar a la página.
   const [guardadas, setGuardadas] = useState<Record<string, { actual_tss: number | null; actual_tss_source: AssignmentTssRow["actual_tss_source"] }>>({});
-  useEffect(() => {
+  // Al llegar la lista refrescada se descartan las filas provisionales
+  // (ajuste de estado durante el render, sin efecto).
+  const [asignacionesVistas, setAsignacionesVistas] = useState(assignments);
+  if (assignments !== asignacionesVistas) {
+    setAsignacionesVistas(assignments);
     setGuardadas({});
-  }, [assignments]);
+  }
 
   /**
    * Guarda el TSS real, o lo QUITA cuando el campo se deja vacío.

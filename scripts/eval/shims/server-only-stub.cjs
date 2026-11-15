@@ -9,8 +9,8 @@
  * importándolo el PRIMERO en el arnés (lo hace `scripts/eval/swim-pro-bucle.ts`).
  * Idempotente.
  */
-const Module = require("node:module");
-const path = require("node:path");
+const Module = process.getBuiltinModule("node:module");
+const path = process.getBuiltinModule("node:path");
 
 if (!Module.__stubServerOnly) {
   Module.__stubServerOnly = true;

@@ -82,9 +82,13 @@ export function TarjetaDeCarrera({
   // Lo último que fijó aquí, hasta que llega la carrera refrescada: el contador
   // cambia al guardar, sin esperar a la página.
   const [fijadoAqui, setFijadoAqui] = React.useState<{ af?: number | null; tr?: number | null }>({});
-  React.useEffect(() => {
+  // Llega la carrera refrescada → se descarta lo provisional (ajuste de estado
+  // durante el render, sin efecto).
+  const [diasVistos, setDiasVistos] = React.useState({ af: carrera.dias_afinamiento, tr: carrera.dias_transicion });
+  if (diasVistos.af !== carrera.dias_afinamiento || diasVistos.tr !== carrera.dias_transicion) {
+    setDiasVistos({ af: carrera.dias_afinamiento, tr: carrera.dias_transicion });
     setFijadoAqui({});
-  }, [carrera.dias_afinamiento, carrera.dias_transicion]);
+  }
 
   function hacer(accion: () => Promise<Resultado>, ok: string, alExito?: () => void) {
     startTransition(async () => {

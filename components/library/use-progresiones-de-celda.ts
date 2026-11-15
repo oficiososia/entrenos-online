@@ -99,9 +99,17 @@ export function useProgresionesDeCelda(
 
   const { discipline_code, zone_code, objective_code } = coordenada;
 
+  // Otra celda, o una recarga pedida → vuelve a «cargando» (ajuste de estado
+  // durante el render; el efecto solo lee).
+  const claveDeLectura = `${discipline_code}|${zone_code}|${objective_code}|${recarga}`;
+  const [claveVista, setClaveVista] = React.useState(claveDeLectura);
+  if (claveVista !== claveDeLectura) {
+    setClaveVista(claveDeLectura);
+    setLectura({ fase: "cargando" });
+  }
+
   React.useEffect(() => {
     let vivo = true;
-    setLectura({ fase: "cargando" });
     listarProgresionesDeCelda({ discipline_code, zone_code, objective_code })
       .then((res) => {
         if (!vivo) return;

@@ -91,16 +91,35 @@ export function LibraryWorkspace({
   // Siempre cerrado al llegar: el copiloto es a petición.
   const [desktopOpen, setDesktopOpen] = React.useState(false);
 
+  // Al abrir el copiloto desde una pieza (?improve=<workoutId>) o al pedir
+  // hablar de un entreno (?about=<workoutId>) el copiloto queda visible, UNA
+  // sola vez por valor de la señal: se DERIVA (no se copia a un estado desde un
+  // efecto) y vale para el canal que esté activo en ese momento (anclado o
+  // Sheet). Si el coach lo cierra a mano, anotamos esa señal como cerrada y la
+  // misma señal no lo vuelve a forzar; una señal nueva sí.
+  const [senalCerrada, setSenalCerrada] = React.useState<string | null>(null);
+  const forzado = openParam != null && openParam !== senalCerrada;
+  const desktopAbierto = desktopOpen || forzado;
+  const mobileAbierto = mobileOpen || forzado;
+  const cerrarDesktop = React.useCallback(() => {
+    setDesktopOpen(false);
+    setSenalCerrada(openParam);
+  }, [openParam]);
+  const cerrarMobile = () => {
+    setMobileOpen(false);
+    setSenalCerrada(openParam);
+  };
+
   /* ---------------------------- Cerrar con Esc ---------------------------- */
   // Solo el panel anclado de desktop: la Sheet móvil ya cierra con Esc sola.
   React.useEffect(() => {
-    if (!isDesktop || !desktopOpen) return;
+    if (!isDesktop || !desktopAbierto) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setDesktopOpen(false);
+      if (e.key === "Escape") cerrarDesktop();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [isDesktop, desktopOpen]);
+  }, [isDesktop, desktopAbierto, cerrarDesktop]);
 
   /* ------------------------- Estado de hilos --------------------------- */
   // El hilo activo y sus mensajes viven en cliente: al cambiar de hilo cargamos
@@ -157,21 +176,6 @@ export function LibraryWorkspace({
     });
   }, [switching]);
 
-  // Al abrir el copiloto desde una pieza (?improve=<workoutId>) o al pedir
-  // hablar de un entreno (?about=<workoutId>) garantizamos que sea visible, UNA
-  // sola vez por valor de la señal. Se hace en un efecto (no durante el render)
-  // porque el primer render usa isDesktop=true (SSR-safe default) y en móvil no
-  // corregiría el canal correcto — el efecto corre DESPUÉS de que isDesktop sea
-  // el valor real del dispositivo. Si el coach lo cierra a mano después, la misma
-  // señal no lo vuelve a forzar.
-  const [seenOpenParam, setSeenOpenParam] = React.useState<string | null>(null);
-  React.useEffect(() => {
-    if (!openParam || seenOpenParam === openParam) return;
-    setSeenOpenParam(openParam);
-    if (isDesktop) setDesktopOpen(true);
-    else setMobileOpen(true);
-  }, [openParam, seenOpenParam, isDesktop]);
-
   const panel = (
     <React.Suspense fallback={<CopilotFallback />}>
       <LibraryCopilotPanel
@@ -183,7 +187,7 @@ export function LibraryWorkspace({
         onSelectThread={handleSelectThread}
         onNewThread={handleNewThread}
         onThreadsChanged={refreshThreads}
-        onCollapse={() => (isDesktop ? setDesktopOpen(false) : setMobileOpen(false))}
+        onCollapse={() => (isDesktop ? cerrarDesktop() : cerrarMobile())}
       />
     </React.Suspense>
   );
@@ -204,7 +208,10 @@ export function LibraryWorkspace({
           Copiloto
         </button>
 
-        <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
+        <Sheet
+          open={mobileAbierto}
+          onOpenChange={(abierto) => (abierto ? setMobileOpen(true) : cerrarMobile())}
+        >
           <SheetContent
             side="right"
             showCloseButton={false}
@@ -233,7 +240,7 @@ export function LibraryWorkspace({
         {/* Botón de abrir: vive en la esquina de la REJILLA (no del viewport)
             y solo con el panel cerrado — abierto, se cierra desde el propio
             panel («Ocultar copiloto») o con Escape, y no pisa la tabla. */}
-        {!desktopOpen ? (
+        {!desktopAbierto ? (
           <button
             type="button"
             onClick={() => setDesktopOpen(true)}
@@ -254,7 +261,7 @@ export function LibraryWorkspace({
       <aside
         id="library-copilot-aside"
         aria-label="Copiloto de la biblioteca"
-        hidden={!desktopOpen}
+        hidden={!desktopAbierto}
         className="h-full w-[clamp(380px,26vw,420px)] shrink-0 overflow-hidden"
       >
         {panel}
