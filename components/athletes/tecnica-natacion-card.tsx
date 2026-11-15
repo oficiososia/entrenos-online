@@ -18,6 +18,7 @@ import * as React from "react";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 
+import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 import { SWIM_CARENCIA_CODES, SWIM_CARENCIAS, type SwimCarenciaCode } from "@/lib/ai/swim/technique-drills";
@@ -45,12 +46,21 @@ export interface TecnicaNatacionCardProps {
   alGuardar?: (entrada: { carencias: string[]; nota: string }) => Promise<{ ok: true; tecnica: TecnicaNatacion | null } | { ok: false; error: string }>;
   /** Avisa de lo guardado (quien la monta lleva la cuenta de lo que rige). */
   onGuardada?: (tecnica: TecnicaNatacion | null) => void;
+  /**
+   * Solo en la ficha de un ATLETA de un grupo: la técnica que rige hoy en su
+   * grupo. Sin carencias suyas recibe esas (`carenciasParaElAtleta`,
+   * lib/grupos/tecnica-por-atleta.ts), así que se enseñan, en suave y con
+   * «Del grupo». El primer toque parte de ellas: lo que se ve es lo que queda.
+   */
+  delGrupo?: { nombre: string; carencias: readonly SwimCarenciaCode[] } | null;
 }
 
 const CHIP =
   "inline-flex min-h-11 items-center rounded-full border px-3.5 text-sm font-medium transition-colors outline-none foco";
 const CHIP_ACTIVO = "border-foreground/30 bg-foreground text-background";
 const CHIP_INACTIVO = "border-border bg-background text-muted-foreground hover:text-foreground";
+/** Heredada del grupo: se ve marcada, pero en suave (no es suya). */
+const CHIP_DEL_GRUPO = "border-dashed border-foreground/40 bg-foreground/10 text-foreground";
 
 /** Los dos chips de la piscina: se guarda al tocar; tocar la marcada la quita. */
 function ChipsDePiscina({
@@ -129,6 +139,7 @@ export function TecnicaNatacionCard({
   piscina = null,
   alGuardar,
   onGuardada,
+  delGrupo = null,
 }: TecnicaNatacionCardProps) {
   const [carencias, setCarencias] = React.useState<SwimCarenciaCode[]>(inicial?.carencias ?? []);
   const [nota, setNota] = React.useState(inicial?.nota ?? "");
@@ -147,7 +158,11 @@ export function TecnicaNatacionCard({
   const fallo = React.useRef(false);
   const vivo = React.useRef(true);
   const props = React.useRef({ destino, alGuardar, onGuardada, bloqueado });
-  props.current = { destino, alGuardar, onGuardada, bloqueado };
+  // Se refresca tras pintar (no durante el render): las lecturas son siempre
+  // de eventos y efectos, que ven ya lo último.
+  React.useLayoutEffect(() => {
+    props.current = { destino, alGuardar, onGuardada, bloqueado };
+  });
 
   const guardar = React.useCallback(async () => {
     if (enVuelo.current) return;
@@ -188,8 +203,12 @@ export function TecnicaNatacionCard({
     };
   }, [guardar]);
 
+  // Sin carencias suyas rigen las del grupo: se ven y el toque parte de ellas.
+  const heredada = carencias.length === 0 && delGrupo != null && delGrupo.carencias.length > 0;
+  const vistas: readonly SwimCarenciaCode[] = heredada ? delGrupo.carencias : carencias;
+
   function alternar(c: SwimCarenciaCode) {
-    const nuevas = carencias.includes(c) ? carencias.filter((x) => x !== c) : SWIM_CARENCIA_CODES.filter((x) => x === c || carencias.includes(x));
+    const nuevas = vistas.includes(c) ? vistas.filter((x) => x !== c) : SWIM_CARENCIA_CODES.filter((x) => x === c || vistas.includes(x));
     setCarencias(nuevas);
     ultimo.current = { carencias: nuevas, nota };
     fallo.current = false;
@@ -215,9 +234,14 @@ export function TecnicaNatacionCard({
           No se pudo leer la técnica guardada.
         </p>
       ) : null}
+      {heredada ? (
+        <Badge variant="outline" className="self-start">
+          Del grupo {delGrupo.nombre}
+        </Badge>
+      ) : null}
       <div role="group" aria-label="Carencias de técnica" className="flex flex-wrap gap-1.5">
         {SWIM_CARENCIA_CODES.map((c) => {
-          const activa = carencias.includes(c);
+          const activa = vistas.includes(c);
           return (
             <button
               key={c}
@@ -225,7 +249,11 @@ export function TecnicaNatacionCard({
               aria-pressed={activa}
               disabled={bloqueado}
               onClick={() => alternar(c)}
-              className={cn(CHIP, activa ? CHIP_ACTIVO : CHIP_INACTIVO, bloqueado && "cursor-not-allowed opacity-50")}
+              className={cn(
+                CHIP,
+                activa ? (heredada ? CHIP_DEL_GRUPO : CHIP_ACTIVO) : CHIP_INACTIVO,
+                bloqueado && "cursor-not-allowed opacity-50",
+              )}
             >
               {SWIM_CARENCIAS[c].label}
             </button>

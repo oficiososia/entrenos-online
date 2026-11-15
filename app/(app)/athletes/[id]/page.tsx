@@ -51,6 +51,8 @@ import { leerFotosDeUmbrales } from "@/lib/actividades/metrics-sql";
 import { leerUmbralesPorTemporada } from "@/lib/athletes/umbrales-por-temporada-queries";
 import { UmbralesPorTemporada } from "@/components/athletes/umbrales-por-temporada";
 import { leerTecnicaNatacion } from "@/lib/athletes/tecnica-natacion-queries";
+import { leerTecnicasDelGrupo } from "@/lib/grupos/tecnica-por-atleta-queries";
+import { planDelGrupoVigente } from "@/lib/grupos/plan-del-grupo-escritura";
 import { leerPiscinaNatacion } from "@/lib/athletes/piscina-natacion-queries";
 import { TecnicaNatacionCard } from "@/components/athletes/tecnica-natacion-card";
 import { cargaDeLaDisciplina } from "@/lib/athletes/threshold-sync";
@@ -203,6 +205,20 @@ export default async function AthleteProfilePage({
   }
 
   const fullName = `${athlete.first_name} ${athlete.last_name}`.trim();
+
+  // La técnica que rige HOY en su grupo (la del mesociclo de hoy o la del
+  // grupo): la que recibe si no tiene la suya (`carenciasParaElAtleta`). Se
+  // enseña en su ficha como «Del grupo». Fail-soft: si falla, null.
+  const tecnicaDelGrupo = pertenencia
+    ? await createClient()
+        .then(async (supabase) => {
+          const hoy = todayIso();
+          const planId = await planDelGrupoVigente(supabase, pertenencia.grupo.id, hoy);
+          const t = await leerTecnicasDelGrupo(supabase, { grupoId: pertenencia.grupo.id, athleteIds: [], planId });
+          return t.delGrupoEn(hoy);
+        })
+        .catch(() => null)
+    : null;
 
   // ── HERENCIA DEL GRUPO (lib/grupos/quien-manda.ts) — se ve, no se esconde.
   const grupoRef = pertenencia
@@ -590,6 +606,11 @@ export default async function AthleteProfilePage({
               <TecnicaNatacionCard
                 destino={{ tipo: "atleta", id: athlete.id }}
                 inicial={tecnicaNatacion.estado === "ok" ? tecnicaNatacion.tecnica : null}
+                delGrupo={
+                  pertenencia && tecnicaDelGrupo && tecnicaDelGrupo.carencias.length > 0
+                    ? { nombre: pertenencia.grupo.nombre, carencias: tecnicaDelGrupo.carencias }
+                    : null
+                }
                 pendiente={tecnicaNatacion.estado === "pendiente"}
                 errorDeLectura={tecnicaNatacion.estado === "error"}
                 piscina={{
