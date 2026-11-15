@@ -24,6 +24,8 @@ import { leerLesionesConEtapas, isMissingRelationError } from "@/lib/athletes/in
 import { zonasDelAtletaCon } from "@/lib/athletes/zones-queries";
 import { ritmosDeSusZonas } from "@/lib/workouts/trasladar-sesion";
 import { parseEquipmentProfile, type AthleteInjuryRow } from "@/lib/athletes/injuries";
+import { materialQueRige } from "@/lib/grupos/material-del-grupo";
+import { leerMaterialDelGrupoDelAtleta } from "@/lib/grupos/material-del-grupo-queries";
 import type { DecisionPorLesion, EntradaDeLesion, FaseDeLaSemana, RegistroDeAjuste } from "@/lib/athletes/lesiones/por-lesion";
 import { cargarTraducciones, nivelesDeAtletas } from "@/lib/grupos/plan-del-grupo-queries";
 import { representativeLevelN } from "@/lib/periodization/clone-level-adaptation";
@@ -89,12 +91,14 @@ export async function entradaDeLesionDelAtleta(
     nombresDeLasEscaleras(supabase, les.lesiones),
     a.diasDePiscina !== undefined
       ? Promise.resolve(a.diasDePiscina)
-      : supabase
-          .from("athletes")
-          .select("equipment_profile")
-          .eq("id", a.athleteId)
-          .maybeSingle()
-          .then((r: { data: { equipment_profile?: unknown } | null }) => parseEquipmentProfile(r.data?.equipment_profile).pool_days ?? null),
+      : Promise.all([
+          supabase.from("athletes").select("equipment_profile").eq("id", a.athleteId).maybeSingle(),
+          // Lo que el atleta no puso lo marca su grupo (`materialQueRige`, fail-soft).
+          leerMaterialDelGrupoDelAtleta(supabase, a.athleteId),
+        ]).then(
+          ([r, delGrupo]: [{ data: { equipment_profile?: unknown } | null }, Awaited<ReturnType<typeof leerMaterialDelGrupoDelAtleta>>]) =>
+            materialQueRige(parseEquipmentProfile(r.data?.equipment_profile), delGrupo?.material).perfil.pool_days ?? null,
+        ),
     // Sus ritmos (de sus zonas): su sesión de texto trasladada pasa los metros a tiempo a SU ritmo.
     zonasDelAtletaCon(supabase, a.athleteId).then(ritmosDeSusZonas),
   ]);

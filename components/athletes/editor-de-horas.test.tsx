@@ -76,13 +76,17 @@ describe("la ficha del GRUPO usa el MISMO editor: tres números, no uno", () => 
     max_weekly_hours: 17,
   };
 
-  it("pinta referencia, mínimo y máximo del grupo y los guarda juntos", async () => {
+  it("pinta referencia, mínimo y máximo del grupo y los guarda juntos al salir de ellos", async () => {
+    guardar.mockClear();
     render(<PestanaGrupo grupo={GRUPO} miembros={[]} />);
     expect(screen.getByLabelText("Horas/semana")).toHaveProperty("value", "15");
     expect(screen.getByLabelText("Mínimo")).toHaveProperty("value", "12");
     expect(screen.getByLabelText("Máximo")).toHaveProperty("value", "17");
     fireEvent.change(screen.getByLabelText("Máximo"), { target: { value: "18" } });
-    fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
+    // Pasar a otro de los tres no guarda: solo al salir del conjunto.
+    fireEvent.blur(screen.getByLabelText("Máximo"), { relatedTarget: screen.getByLabelText("Mínimo") });
+    expect(guardar).not.toHaveBeenCalled();
+    fireEvent.blur(screen.getByLabelText("Máximo"), { relatedTarget: null });
     await vi.waitFor(() => expect(guardar).toHaveBeenCalled());
     expect(guardar.mock.calls[0]![1]).toMatchObject({
       recovery_cycle_weeks: 3,
@@ -92,9 +96,19 @@ describe("la ficha del GRUPO usa el MISMO editor: tres números, no uno", () => 
     });
   });
 
-  it("con la curva rota no deja guardar", () => {
+  it("con la curva rota no guarda", () => {
+    guardar.mockClear();
     render(<PestanaGrupo grupo={GRUPO} miembros={[]} />);
     fireEvent.change(screen.getByLabelText("Máximo"), { target: { value: "13" } });
-    expect(screen.getByRole("button", { name: "Guardar" })).toHaveProperty("disabled", true);
+    fireEvent.blur(screen.getByLabelText("Máximo"), { relatedTarget: null });
+    expect(guardar).not.toHaveBeenCalled();
+  });
+
+  it("el ciclo se guarda al tocarlo, con las horas que hay", async () => {
+    guardar.mockClear();
+    render(<PestanaGrupo grupo={GRUPO} miembros={[]} />);
+    fireEvent.click(screen.getByRole("radio", { name: "Sin fijar" }));
+    await vi.waitFor(() => expect(guardar).toHaveBeenCalled());
+    expect(guardar.mock.calls[0]![1]).toMatchObject({ recovery_cycle_weeks: null, weekly_hours_target: "15" });
   });
 });

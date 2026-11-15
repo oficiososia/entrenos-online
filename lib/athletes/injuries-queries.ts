@@ -13,6 +13,8 @@ import "server-only";
 import { createClient } from "@/lib/supabase/server";
 import { isMissingColumnError } from "@/lib/athletes/test-visibility";
 import { leerPiscinaNatacion } from "@/lib/athletes/piscina-natacion-queries";
+import { materialQueRige } from "@/lib/grupos/material-del-grupo";
+import { leerMaterialDelGrupoDelAtleta } from "@/lib/grupos/material-del-grupo-queries";
 import {
   describeFichaForPrompt,
   parseEquipmentProfile,
@@ -430,9 +432,11 @@ export async function loadEngineConstraints(
   const empty = parseRestrictions([], null);
   if (!athleteId) return { status: "ok", constraints: empty };
 
-  const [injuriesRes, athleteRes] = await Promise.all([
+  const [injuriesRes, athleteRes, delGrupo] = await Promise.all([
     leerLesionesConEtapas(supabase, (q) => q.eq("athlete_id", athleteId)),
     supabase.from("athletes").select("equipment_profile").eq("id", athleteId).maybeSingle(),
+    // Lo que el atleta no puso lo marca su grupo (fail-soft: null = nada).
+    leerMaterialDelGrupoDelAtleta(supabase, athleteId),
   ]);
 
   if (injuriesRes.error) {
@@ -461,6 +465,7 @@ export async function loadEngineConstraints(
   } else {
     equipment = parseEquipmentProfile(athleteRes.data?.equipment_profile);
   }
+  equipment = materialQueRige(equipment, delGrupo?.material).perfil;
 
   return { status: "ok", constraints: parseRestrictions(injuriesRes.rows, equipment, cuando) };
 }

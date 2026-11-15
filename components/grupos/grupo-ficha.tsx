@@ -28,6 +28,8 @@ import { GrupoChip } from "@/components/grupos/grupo-chip";
 import { GrupoDialogo } from "@/components/grupos/grupo-dialogo";
 import { TecnicaDelGrupoCard } from "@/components/grupos/tecnica-del-grupo-card";
 import { SemanaTipoCard } from "@/components/grupos/semana-tipo-card";
+import { EquipmentEditor } from "@/components/athletes/athlete-equipment-card";
+import { MIGRACION_MATERIAL_DEL_GRUPO, type leerMaterialDelGrupo } from "@/lib/grupos/material-del-grupo-queries";
 import { useAvisoSinGuardar } from "@/lib/use-aviso-sin-guardar";
 import type { SemanaTipoDelGrupoLeida } from "@/lib/grupos/semana-tipo-del-grupo-queries";
 import type { TecnicaLeida } from "@/lib/athletes/tecnica-natacion-queries";
@@ -41,6 +43,7 @@ import {
   borrarCarreraDeGrupoAction,
   crearCarreraDeGrupoAction,
   guardarHerenciaDelGrupoAction,
+  guardarMaterialDelGrupoAction,
 } from "@/app/(app)/athletes/grupos-actions";
 
 export interface GrupoDeLaFicha {
@@ -79,9 +82,12 @@ export function PestanaGrupo({
   piscina,
   semanaTipo,
   mesociclos,
+  material,
 }: {
   grupo: GrupoDeLaFicha;
   miembros: MiembroDeGrupo[];
+  /** Su material y entorno (`athlete_groups.equipment_profile`); lo heredan sus atletas por apartado. */
+  material?: Awaited<ReturnType<typeof leerMaterialDelGrupo>>;
   /** La semana tipo del plan del grupo (larga y calidad por deporte). */
   semanaTipo?: SemanaTipoDelGrupoLeida;
   /** Los mesociclos del plan del grupo, con su técnica propia (18-oct-2026). */
@@ -132,6 +138,31 @@ export function PestanaGrupo({
         <LoQueDecide grupo={grupo} miembros={miembros.map((m) => m.athleteId)} />
         <Miembros grupo={grupo} miembros={miembros} />
       </div>
+      {material ? (
+        <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
+          <Card>
+            <CardHeader>
+              <CardTitle>Material y entorno</CardTitle>
+            </CardHeader>
+            <CardContent>
+              {material.estado === "ok" ? (
+                <EquipmentEditor
+                  profile={material.material}
+                  alGuardar={(entrada) => guardarMaterialDelGrupoAction(grupo.id, entrada)}
+                />
+              ) : material.estado === "pendiente" ? (
+                <p role="status" className="text-xs text-amber-700 dark:text-amber-400">
+                  Falta aplicar la migración <code className="font-mono">{MIGRACION_MATERIAL_DEL_GRUPO}</code>.
+                </p>
+              ) : (
+                <p role="alert" className="text-xs text-destructive">
+                  No se pudo leer el material del grupo. Recarga la página para reintentar.
+                </p>
+              )}
+            </CardContent>
+          </Card>
+        </div>
+      ) : null}
     </div>
   );
 }

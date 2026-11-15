@@ -82,6 +82,8 @@ import {
 } from "../strength/session-plan";
 import type { StrengthEquipment, StrengthPhase } from "../strength/catalog";
 import { availableGymEquipment, parseEquipmentProfile, type EngineConstraints } from "../athletes/injuries";
+import { materialQueRige } from "../grupos/material-del-grupo";
+import { leerMaterialDelGrupoDelAtleta } from "../grupos/material-del-grupo-queries";
 import { diasDelAtleta } from "./horas-del-bloque";
 import { fetchPertenencia } from "@/lib/grupos/pertenencia";
 import { leerMiniSemanaDelMesociclo } from "./mini-semana-queries";
@@ -377,7 +379,11 @@ export async function assignStrengthSessions(
       // no la trae y `availableGymEquipment({})` devuelve undefined — igual que
       // «sin material declarado». No hay try/catch: un fallo de select cae por
       // el `data: null` habitual, no revienta.
-      availableEquipment = availableGymEquipment(parseEquipmentProfile(row?.equipment_profile));
+      // Lo que el atleta no puso lo marca su grupo (`materialQueRige`, fail-soft).
+      const delGrupo = await leerMaterialDelGrupoDelAtleta(supabase, athleteId);
+      availableEquipment = availableGymEquipment(
+        materialQueRige(parseEquipmentProfile(row?.equipment_profile), delGrupo?.material).perfil,
+      );
     }
   }
 

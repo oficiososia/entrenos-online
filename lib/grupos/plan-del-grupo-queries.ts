@@ -34,6 +34,8 @@ import { leerLesionesConEtapas } from "@/lib/athletes/injuries-queries";
 import { zonasDelAtletaCon } from "@/lib/athletes/zones-queries";
 import { ritmosDeSusZonas, type RitmosDelAtleta } from "@/lib/workouts/trasladar-sesion";
 import { parseEquipmentProfile, type AthleteInjuryRow } from "@/lib/athletes/injuries";
+import { materialQueRige } from "./material-del-grupo";
+import { leerMaterialDelGrupo } from "./material-del-grupo-queries";
 import { estadoFrenteAlGrupo, fraseDeCambio, hayDiferencia, type FotoDeEntreno, type TipoDeCambio } from "./cambios-del-atleta";
 import { esDescarga, tiposDeLasSemanasGuardadas, tiposDeSemana } from "./estructura-del-plan";
 import { coordenadaDeEntreno, resolverHueco, textoDeEscalera, type FilaDelIndice, type HuecoDelGrupo, type NivelesDelCatalogo } from "./hueco";
@@ -1014,7 +1016,7 @@ export async function cargarParaAplicar(
   const est = await leerEstructura(supabase, planId, g.recovery_cycle_weeks ?? null);
   if (!est.ok) return { ok: false, error: est.error };
 
-  const [hRes, mRes, indexDelCatalogo, t] = await Promise.all([
+  const [hRes, mRes, indexDelCatalogo, t, materialDelGrupo] = await Promise.all([
     leerHuecosDelGrupo(supabase, (q) => q.eq("periodization_id", planId)),
     supabase
       .from("athlete_group_members")
@@ -1022,6 +1024,8 @@ export async function cargarParaAplicar(
       .eq("group_id", p.group_id),
     cargarIndiceDelCatalogo(supabase),
     cargarTraducciones(supabase),
+    // Lo que cada atleta no puso lo marca el grupo (`materialQueRige`, fail-soft).
+    leerMaterialDelGrupo(supabase, p.group_id),
   ]);
   if (hRes.error) return { ok: false, error: "No he podido leer los huecos del grupo." };
   if (mRes.error) return { ok: false, error: "No he podido leer quién está en el grupo." };
@@ -1196,7 +1200,11 @@ export async function cargarParaAplicar(
         ? {
             gestion: {
               lesiones: lesionesPorAtleta.get(m.athlete_id)!,
-              diasDePiscina: parseEquipmentProfile(a?.equipment_profile).pool_days ?? null,
+              diasDePiscina:
+                materialQueRige(
+                  parseEquipmentProfile(a?.equipment_profile),
+                  materialDelGrupo.estado === "ok" ? materialDelGrupo.material : null,
+                ).perfil.pool_days ?? null,
               ritmos: ritmosPorAtleta.get(m.athlete_id),
             },
           }

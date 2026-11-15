@@ -12,6 +12,7 @@ import { leerPlanDelGrupo, type PlanDelGrupoLeido } from "@/lib/grupos/plan-del-
 import { leerMapaDelGrupo, type MapaDelGrupoLeido } from "@/lib/grupos/mapa-del-grupo-queries";
 import { infoDeCarreras } from "@/lib/carreras/carreras-queries";
 import { leerTecnicaNatacion } from "@/lib/athletes/tecnica-natacion-queries";
+import { leerMaterialDelGrupo } from "@/lib/grupos/material-del-grupo-queries";
 import { leerPiscinaNatacion } from "@/lib/athletes/piscina-natacion-queries";
 import { leerSemanaTipoDelGrupo, type SemanaTipoDelGrupoLeida } from "@/lib/grupos/semana-tipo-del-grupo-queries";
 import { leerMesociclosDelPlan, type MesociclosLeidos } from "@/lib/grupos/por-mesociclo-queries";
@@ -116,7 +117,7 @@ export default async function GrupoPage({
   }
 
   // Lugar, enlace y con cuántos la comparte (sin la migración de carreras: vacío).
-  const [info, mapa, plan, tecnica, piscina] = await Promise.all([
+  const [info, mapa, plan, tecnica, piscina, material] = await Promise.all([
     infoDeCarreras(supabase, res.carreras.map((c) => c.carrera_id)),
     leerMapaDelGrupo(supabase, id, { planId }),
     leerPlanDelGrupo(supabase, id, { planId }),
@@ -124,6 +125,8 @@ export default async function GrupoPage({
     leerTecnicaNatacion(supabase, "athlete_groups", id),
     // Su piscina, 25 o 50 (fail-soft: sin la columna, `pendiente`).
     leerPiscinaNatacion(supabase, "athlete_groups", id),
+    // Su material y entorno, que heredan sus atletas (fail-soft: sin la columna, `pendiente`).
+    leerMaterialDelGrupo(supabase, id),
   ]);
 
   // La semana tipo del plan abierto (sin plan: la tarjeta lo dice; plan
@@ -186,6 +189,7 @@ export default async function GrupoPage({
             miembros={res.miembros}
             tecnica={tecnica}
             piscina={piscina}
+            material={material}
             semanaTipo={semanaTipo}
             mesociclos={mesociclos}
           />

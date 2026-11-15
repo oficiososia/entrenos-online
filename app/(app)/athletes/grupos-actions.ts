@@ -29,6 +29,7 @@ import {
 import { esCampoDeExcepcion, type HerenciaCruda, type PertenenciaCruda } from "@/lib/grupos/grupos";
 import { guardarTecnicaNatacion, type TecnicaGuardada } from "@/lib/athletes/tecnica-natacion-queries";
 import { guardarPiscinaNatacion, type PiscinaGuardada } from "@/lib/athletes/piscina-natacion-queries";
+import { guardarMaterialDelGrupo } from "@/lib/grupos/material-del-grupo-queries";
 import {
   guardarTecnicaDelMesociclo,
   usarLaTecnicaDeLaTemporada,
@@ -122,6 +123,23 @@ export async function guardarPiscinaDelGrupoAction(grupoId: string, piscina: 25 
   const supabase = await createClient();
   const r = await guardarPiscinaNatacion(supabase, "athlete_groups", grupoId, piscina);
   if (r.ok) revalidarGrupo(grupoId);
+  return r;
+}
+
+/** El material y entorno del grupo (`athlete_groups.equipment_profile`); lo heredan sus atletas por apartado. */
+export async function guardarMaterialDelGrupoAction(
+  grupoId: string,
+  entrada: unknown,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  await requireCoach();
+  if (!grupoId) return { ok: false, error: "Falta el grupo." };
+  const supabase = await createClient();
+  const r = await guardarMaterialDelGrupo(supabase, grupoId, entrada);
+  // Sus atletas lo enseñan «Del grupo» en su ficha.
+  if (r.ok) {
+    revalidarGrupo(grupoId);
+    revalidatePath("/athletes/[id]", "page");
+  }
   return r;
 }
 

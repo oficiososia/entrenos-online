@@ -18,7 +18,9 @@ import {
   isMissingRelationError,
 } from "@/lib/periodization/validation-queue";
 import { STRENGTH_REGIMENS, type StrengthRegimen } from "@/lib/strength/catalog";
-import { GYM_EQUIPMENT_FLAGS } from "@/lib/athletes/injuries";
+import { GYM_EQUIPMENT_FLAGS, parseEquipmentProfile } from "@/lib/athletes/injuries";
+import { materialQueRige } from "@/lib/grupos/material-del-grupo";
+import { leerMaterialDeLosGrupos } from "@/lib/grupos/material-del-grupo-queries";
 import { leerPertenenciasDeVarios } from "@/lib/carreras/leer-carreras";
 import { horasDelAtleta } from "@/lib/periodization/horas-del-bloque";
 
@@ -279,8 +281,16 @@ export async function getGymCatalogSnapshot(): Promise<GymCatalogResult<GymCatal
         // MISMO criterio que `availableGymEquipment` (lib/athletes/injuries.ts):
         // sin ningún flag marcado se devuelve `null` = sin restricción, que es
         // lo que asume el motor. Con al menos uno, `ninguno` entra siempre.
-        const materialDe = (p: Record<string, unknown> | null): string[] | null => {
-          if (p == null || typeof p !== "object") return null;
+        // Lo que cada atleta no puso lo marca su grupo (`materialQueRige`, fail-soft).
+        const materialesDeGrupo = await leerMaterialDeLosGrupos(
+          supabase,
+          rows.map((a) => a.id),
+        );
+        const materialDe = (a: { id: string; equipment_profile: Record<string, unknown> | null }): string[] | null => {
+          const p = materialQueRige(
+            parseEquipmentProfile(a.equipment_profile),
+            materialesDeGrupo.get(a.id)?.material,
+          ).perfil as Record<string, unknown>;
           const flags = Object.entries(p)
             .filter(([k, v]) => v === true && GYM_EQUIPMENT_KEYS.has(k))
             .map(([k]) => k);
@@ -297,14 +307,14 @@ export async function getGymCatalogSnapshot(): Promise<GymCatalogResult<GymCatal
           valor: {
             total: rows.length,
             conGimnasio: rows.filter((a) => a.includes_gym === true).length,
-            conMaterialDeclarado: rows.filter((a) => materialDe(a.equipment_profile) != null).length,
+            conMaterialDeclarado: rows.filter((a) => materialDe(a) != null).length,
             conPeso: rows.filter((a) => a.body_weight_kg != null).length,
             gimnasio: rows
               .filter((a) => a.includes_gym === true)
               .map((a) => ({
                 id: a.id,
                 nombre: [a.first_name, a.last_name].filter(Boolean).join(" ").trim() || "Sin nombre",
-                material: materialDe(a.equipment_profile),
+                material: materialDe(a),
                 horasSemanales: horasDelAtleta(a.weekly_hours_target, pertenencias.get(a.id)).horas,
                 pesoKg: a.body_weight_kg,
                 esDePrueba: a.is_test === true,

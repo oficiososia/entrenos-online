@@ -53,6 +53,7 @@ import { UmbralesPorTemporada } from "@/components/athletes/umbrales-por-tempora
 import { leerTecnicaNatacion } from "@/lib/athletes/tecnica-natacion-queries";
 import { leerTecnicasDelGrupo } from "@/lib/grupos/tecnica-por-atleta-queries";
 import { planDelGrupoVigente } from "@/lib/grupos/plan-del-grupo-escritura";
+import { leerMaterialDelGrupoDelAtleta } from "@/lib/grupos/material-del-grupo-queries";
 import { leerPiscinaNatacion } from "@/lib/athletes/piscina-natacion-queries";
 import { TecnicaNatacionCard } from "@/components/athletes/tecnica-natacion-card";
 import { cargaDeLaDisciplina } from "@/lib/athletes/threshold-sync";
@@ -217,6 +218,13 @@ export default async function AthleteProfilePage({
           const t = await leerTecnicasDelGrupo(supabase, { grupoId: pertenencia.grupo.id, athleteIds: [], planId });
           return t.delGrupoEn(hoy);
         })
+        .catch(() => null)
+    : null;
+  // El material de su grupo: cada apartado que el atleta no puso lo marca el
+  // grupo (`materialQueRige`); su tarjeta lo enseña «Del grupo». Fail-soft.
+  const materialDelGrupo = pertenencia
+    ? await createClient()
+        .then((supabase) => leerMaterialDelGrupoDelAtleta(supabase, athlete.id))
         .catch(() => null)
     : null;
 
@@ -600,6 +608,11 @@ export default async function AthleteProfilePage({
                 athleteId={athlete.id}
                 profile={ficha.equipment}
                 equipmentAvailable={ficha.equipmentAvailable}
+                delGrupo={
+                  pertenencia && materialDelGrupo
+                    ? { nombre: pertenencia.grupo.nombre, material: materialDelGrupo.material }
+                    : null
+                }
               />
             }
             tecnicaNatacion={
