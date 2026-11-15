@@ -68,15 +68,15 @@ export async function leerMetasDelGrupo(
   try {
     const args: Record<string, unknown> = { p_group_id: groupId };
     if (mes) args.p_mes = `${mes}-01`;
-    // Las metas primero: abren el mes (congelan referencias) y el detalle las necesita.
-    const metas = await supabase.rpc("grupo_metas_mes", args);
+    // Las dos a la vez: ninguna abre el mes (solo leen; si no está abierto, las
+    // dos calculan la misma foto de ahora: migración 20261115100000).
+    const [metas, det] = await Promise.all([supabase.rpc("grupo_metas_mes", args), supabase.rpc("grupo_metas_detalle", args)]);
     if (metas.error) {
       if (esSinActivar(metas.error)) return { estado: "pendiente" };
       console.error("[comunidad] metas del mes", metas.error.message);
       return { estado: "error", mensaje: "No se pudieron cargar las metas." };
     }
     const filas = filasDeMetas(metas.data);
-    const det = await supabase.rpc("grupo_metas_detalle", args);
     if (det.error) {
       if (esSinActivar(det.error)) return { estado: "pendiente" };
       console.error("[comunidad] detalle de metas", det.error.message);

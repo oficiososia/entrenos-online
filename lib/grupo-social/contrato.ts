@@ -42,6 +42,8 @@ export const RPC_GRUPO = {
   // Avisos de empujón y cierre del mes (20261109130000):
   metasAvisosEstado: "grupo_metas_avisos_estado",
   metasAvisosParametros: "grupo_metas_avisos_parametros",
+  // El cron abre el mes en curso; las lecturas ya no (20261115100000):
+  metasAbrirMes: "grupo_metas_abrir_mes",
 } as const;
 
 export type ItemTipo = "sesion" | "actividad" | "insignia";

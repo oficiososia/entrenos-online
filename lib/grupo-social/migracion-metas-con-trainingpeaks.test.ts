@@ -166,6 +166,8 @@ beforeAll(async () => {
   await db.exec(MIGRACION_GRUPO);
   await db.exec(MIGRACION_METAS);
   await db.exec(MIGRACION);
+  // Y la de rendimiento (20261115100000): los mismos casos, con la lectura que ya no abre el mes.
+  await db.exec(leer("20261115100000_metas_rendimiento.sql"));
 }, 90_000);
 
 describe("metas: lo hecho cuenta TrainingPeaks sin duplicar", () => {

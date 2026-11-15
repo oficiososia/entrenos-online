@@ -5,6 +5,9 @@
  * (`pasadaDeInsignias`, lib/grupo-social/cron-insignias.ts); y, de las metas
  * del mes del grupo, las insignias del mes cerrado y los avisos «Tu grupo»
  * (meta/récord, cierre del mes y empujón de los últimos días; uno al día).
+ * Antes de nada abre el mes de las metas del grupo (`abrirMetasDelMes`: el
+ * día 1 congela la foto del mes; las lecturas de Nexo y del entrenador ya no
+ * escriben).
  * Y el CHAT DEL GRUPO (`pasadaDelDia`, lib/grupo-chat/cron-chat.ts): el tiempo
  * adverso de las citas que quedan hoy y los logros recién otorgados (en el
  * chat aunque no haya claves VAPID; el push, solo con ellas).
@@ -20,6 +23,7 @@ import { NextResponse } from "next/server";
 
 import { pasadaDelDia } from "@/lib/grupo-chat/cron-chat";
 import { pasadaDeInsignias } from "@/lib/grupo-social/cron-insignias";
+import { abrirMetasDelMes } from "@/lib/grupo-social/metas-abrir-mes";
 import { obtenerPrevisionHoraria } from "@/lib/meteo/open-meteo";
 import { avisoDelChatDesdeElCron } from "@/lib/push/grupo-chat-push";
 import { secretoValido } from "@/lib/intervals/traida-automatica";
@@ -47,6 +51,9 @@ export async function GET(request: Request): Promise<Response> {
   const vapid = readVapidConfig();
   if (!vapid) console.warn("[cron.grupo] sin claves VAPID: se otorgan las insignias sin avisar.");
 
+  // El mes de las metas, abierto antes de los hitos y avisos (que también lo abrirían). Nunca tumba el cron.
+  const metas = await abrirMetasDelMes(supabase, secreto);
+
   const otorgadas: { athlete_id: string; clave: string; periodo: string }[] = [];
   const r = await pasadaDeInsignias({
     supabase,
@@ -67,6 +74,6 @@ export async function GET(request: Request): Promise<Response> {
     },
     otorgadas,
   ).catch((e) => ({ ok: false as const, mensaje: String(e) }));
-  if (!r.ok) return NextResponse.json({ ok: false, motivo: r.motivo, mensaje: r.mensaje, chat }, { status: 500 });
-  return NextResponse.json({ ...r, chat });
+  if (!r.ok) return NextResponse.json({ ok: false, motivo: r.motivo, mensaje: r.mensaje, chat, metas }, { status: 500 });
+  return NextResponse.json({ ...r, chat, metas });
 }

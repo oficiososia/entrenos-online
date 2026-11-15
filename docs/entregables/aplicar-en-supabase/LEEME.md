@@ -105,6 +105,24 @@ Pega UNO A UNO, en este orden, y comprueba que cada uno acaba sin error antes de
    `supabase/migrations/20261112100000_lesiones_recuperacion.sql`; probada en PGlite (`lib/athletes/lesiones/migracion-recuperacion.test.ts`).
    Sin ella: Nexo no enseña «Me he recuperado» y el entrenador no ve peticiones; lo demás sigue igual. Después: desplegar las dos apps.
 
+17. `17-metas-rendimiento.sql` — METAS DEL MES: lectura ~10× más barata y SIN escrituras. `private.grupo_metas_calculo` con CTE
+   materializadas y una sola medición (en producción ejecutaba `grupo_mes_atleta` 19 veces: ~55.000 búferes y 350 ms por lectura
+   → ~6.000); `grupo_metas_mes` y `grupo_metas_detalle` pasan a STABLE y ya no abren el mes (si no está abierto, calculan la foto
+   de ahora sin escribir); `private.grupo_metas_foto` / `grupo_metas_refs_foto` (LA foto, que usa también `grupo_metas_abrir`);
+   `grupo_metas_hitos` y `grupo_metas_historial` redefinidas (mismo resultado), y NUEVA `grupo_metas_abrir_mes(secreto)`, que el cron
+   diario `/api/cron/grupo` llama para abrir el mes en curso. Mismos resultados que antes. Va DESPUÉS de la 11 y la 12 (y de la 7).
+   Copia idéntica: `supabase/migrations/20261115100000_metas_rendimiento.sql`; probada en PGlite (`lib/grupo-social/migracion-metas-rendimiento.test.ts`,
+   antes = después, y los casos de las tres pruebas de metas anteriores). Después: desplegar la app del entrenador (el cron la llama;
+   desplegado sin ella, solo registra un error y sigue; pegada sin desplegar, el mes lo siguen abriendo `grupo_metas_hitos` y
+   `grupo_metas_avisos_estado` del cron, y hasta entonces las lecturas enseñan la foto de ahora). Nexo no cambia de llamadas.
+
+18. `18-insignias-dificultad.sql` — LA ESCALERA DE LAS INSIGNIAS (15-nov, `docs/specs/grupo-social/insignias/DIFICULTAD.md`): amplía
+   el CHECK de `grupo_insignias.clave` con `racha_16` y `racha_52` (rachas 4 · 8 · 16 · 26 · 52; `racha_12` se queda para las ya
+   ganadas). Nada más: ni funciones ni datos; no quita ni reescribe ninguna insignia ganada. Va después de la 11 (parte de su CHECK
+   de 33 claves); es independiente de la 17. Copia idéntica: `supabase/migrations/20261115120000_insignias_dificultad.sql`; probada
+   en PGlite (`lib/grupo-social/migracion-insignias-dificultad.test.ts`). Después: desplegar LAS DOS apps (umbrales nuevos en
+   `parametros.ts`, espejo). Sin ella, el cron no puede guardar `racha_16`/`racha_52` (esa pasada registra el error); lo demás sigue.
+
 Ya aplicada (no repetir): `20261108130000_metas_mensuales_grupo.sql` (metas mensuales).
 
 Después: desplegar la app del entrenador (`entrenos-online`) — el cron que OTORGA las insignias vive ahí.

@@ -10,6 +10,10 @@ const pasada = vi.fn();
 vi.mock("@/lib/grupo-social/cron-insignias", () => ({
   pasadaDeInsignias: (...a: unknown[]) => pasada(...a),
 }));
+const abrir = vi.fn();
+vi.mock("@/lib/grupo-social/metas-abrir-mes", () => ({
+  abrirMetasDelMes: (...a: unknown[]) => abrir(...a),
+}));
 vi.mock("@/lib/push/insignia-push", () => ({ avisarDeInsignias: vi.fn() }));
 vi.mock("@/lib/supabase/sin-sesion", () => ({ clienteSinSesion: () => ({ rpc: vi.fn() }) }));
 
@@ -22,6 +26,8 @@ beforeEach(() => {
   for (const [k, v] of Object.entries(ENV)) vi.stubEnv(k, v);
   for (const k of Object.keys(VAPID)) vi.stubEnv(k, "");
   pasada.mockReset();
+  abrir.mockReset();
+  abrir.mockResolvedValue({ ok: true, abiertos: 0 });
   vi.spyOn(console, "error").mockImplementation(() => {});
   vi.spyOn(console, "warn").mockImplementation(() => {});
 });
@@ -37,6 +43,7 @@ describe("GET /api/cron/grupo", () => {
     expect((await pedir()).status).toBe(401);
     expect((await pedir("Bearer otro")).status).toBe(401);
     expect(pasada).not.toHaveBeenCalled();
+    expect(abrir).not.toHaveBeenCalled();
   });
 
   it("sin GRUPO_CRON_DB_SECRET, 500 sin nombrar variables ni valores", async () => {
@@ -53,6 +60,16 @@ describe("GET /api/cron/grupo", () => {
     expect(r.status).toBe(200);
     expect(await r.json()).toMatchObject({ ok: true, otorgadas: 2 });
     expect(pasada.mock.calls[0][0]).toMatchObject({ secreto: "bd-xyz", avisar: undefined });
+  });
+
+  it("abre el mes de las metas con el secreto de la base; si falla, la pasada sigue", async () => {
+    abrir.mockResolvedValue({ ok: false, mensaje: "function does not exist" });
+    pasada.mockResolvedValue({ ok: true, atletas: 0, propuestas: 0, otorgadas: 0, avisos: null, avisosDeMetas: null });
+    const r = await pedir("Bearer cron-xyz");
+    expect(abrir.mock.calls[0][1]).toBe("bd-xyz");
+    expect(r.status).toBe(200);
+    expect(await r.json()).toMatchObject({ ok: true, metas: { ok: false } });
+    expect(pasada).toHaveBeenCalledTimes(1);
   });
 
   it("con claves VAPID, pasa el aviso", async () => {

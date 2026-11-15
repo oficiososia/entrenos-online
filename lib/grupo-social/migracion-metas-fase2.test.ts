@@ -192,6 +192,10 @@ beforeAll(async () => {
   await db.exec(FASE2);
   await db.exec(ZONAS);
   await db.exec(AVISOS);
+  // Y la de rendimiento (20261115100000): los mismos casos, con la lectura que ya no abre el mes.
+  await db.exec(leer("20261115100000_metas_rendimiento.sql"));
+  // Y la escalera de insignias (20261115120000): solo amplía el CHECK de claves (racha_16, racha_52).
+  await db.exec(leer("20261115120000_insignias_dificultad.sql"));
 
   // Tres meses anteriores: A1..A4 pedalean 10 h al mes; A2 además nada 3 km; A6 (no comparte) 40 h.
   for (const n of [3, 2, 1]) {

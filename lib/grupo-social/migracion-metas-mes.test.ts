@@ -174,6 +174,8 @@ beforeAll(async () => {
   await db.exec(ESQUEMA);
   await db.exec(MIGRACION_GRUPO);
   await db.exec(MIGRACION);
+  // Y la de rendimiento (20261115100000): los mismos casos, con la lectura que ya no abre el mes.
+  await db.exec(leer("20261115100000_metas_rendimiento.sql"));
 
   // Los 3 meses anteriores: A1..A4 pedalean 10 h cada mes, A5 2 h, A6 (no comparte) 40; A2 nada 3 km al mes.
   for (const n of [3, 2, 1]) {

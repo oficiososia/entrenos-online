@@ -8,8 +8,9 @@
  *   · La BASE (`private.grupo_metas_*`, migración `20261108130000_metas_mensuales_grupo.sql`)
  *     es la ÚNICA que cruza atletas: mide lo hecho por atleta y mes
  *     (`private.grupo_mes_atleta`, la misma medición que alimentará el
- *     `mes_record` personal), congela las referencias el día 1 y devuelve solo
- *     el AGREGADO. Nunca llega al atleta nada de otro atleta.
+ *     `mes_record` personal), congela las referencias el día 1 (el cron
+ *     diario, `grupo_metas_abrir_mes`; las lecturas no escriben, migración
+ *     `20261115100000`) y devuelve solo el AGREGADO. Nunca llega al atleta nada de otro atleta.
  *   · Este módulo, PURO, tiene (1) las FÓRMULAS tal como las implementa la base
  *     —referencia, tope, objetivo, récord, mínimo de participantes—, que el
  *     test `metas-mes.test.ts` fija y el test de la migración sobre PGlite
