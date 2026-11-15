@@ -87,7 +87,9 @@ export async function icuGet<T>(
       reason: "forbidden",
       status: 403,
       message:
-        "intervals.icu no te deja ver a este atleta. Tiene que aceptarte como entrenador allí, o conectar su cuenta desde aquí.",
+        // Nov-2026: intervals.icu exige además que el ATLETA permita a las apps
+        // de su entrenador leer sus datos (Settings → Apps). Solo lo cambia él.
+        "intervals.icu no te deja ver a este atleta. En su intervals.icu tiene que aceptarte como entrenador y, en Settings → Apps, poner «Who can access your data using apps» en «Your coaches». O conectar su cuenta desde aquí.",
     };
   }
 
