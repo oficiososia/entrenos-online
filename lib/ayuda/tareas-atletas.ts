@@ -102,6 +102,28 @@ export const TAREAS_DE_ATLETAS: TareaDeAyuda[] = [
     ],
   },
   {
+    id: "atletas-tecnica-y-material-propios",
+    seccion: "atletas",
+    titulo: "Ponerle su propia técnica o su material (si no, manda el del grupo)",
+    empieza: "/athletes",
+    pantallas: ["/athletes", "/athletes/[id]"],
+    palabras: ["técnica", "natación", "material", "heredar", "del grupo", "propio", "excepción"],
+    pasos: [
+      ABRIR_SU_FICHA,
+      {
+        donde: "ficha-tecnica",
+        frase: "Lo marcado «Del grupo» es del grupo; tócalo y pasa a ser suyo.",
+        avanza: "siguiente",
+      },
+      {
+        donde: "ficha-material",
+        frase: "Igual con el material: cada apartado «Del grupo» se hace suyo al tocarlo.",
+        avanza: "siguiente",
+      },
+      { donde: "material-guardar", frase: "Toca «Guardar material».", opcional: true },
+    ],
+  },
+  {
     id: "atletas-lesion",
     seccion: "atletas",
     titulo: "Registrar una lesión",

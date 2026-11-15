@@ -45,7 +45,7 @@ const TIPOS: Array<{ tipo: SlotKind; nombre: string }> = [
 
 export function SemanaTipoCard({ grupoId, leida }: { grupoId: string; leida: SemanaTipoDelGrupoLeida }) {
   return (
-    <Card>
+    <Card data-ayuda="grupo-semana-tipo">
       <CardHeader>
         <CardTitle>Semana tipo</CardTitle>
       </CardHeader>

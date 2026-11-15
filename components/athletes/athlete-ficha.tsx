@@ -270,12 +270,12 @@ export function AthleteFicha({
             {lesiones}
           </FichaCard>
 
-          <FichaCard title="Material y entorno">
+          <FichaCard title="Material y entorno" ayuda="ficha-material">
             {material}
           </FichaCard>
 
           {tecnicaNatacion ? (
-            <FichaCard title="Técnica de natación">{tecnicaNatacion}</FichaCard>
+            <FichaCard title="Técnica de natación" ayuda="ficha-tecnica">{tecnicaNatacion}</FichaCard>
           ) : null}
         </div>
 

@@ -257,7 +257,7 @@ export function EquipmentEditor({
           {dirty ? (
             <span className="text-[11px] text-muted-foreground">Cambios sin guardar</span>
           ) : null}
-          <Button type="button" size="sm" onClick={handleSave} disabled={isPending || !dirty}>
+          <Button type="button" size="sm" onClick={handleSave} disabled={isPending || !dirty} data-ayuda="material-guardar">
             {isPending ? (
               <>
                 <Loader2 className="size-4 animate-spin" aria-hidden />

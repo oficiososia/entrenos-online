@@ -19,6 +19,8 @@ import type { PasoDeAyuda, TareaDeAyuda } from "@/lib/ayuda/tipos";
 const ABRIR_EL_GRUPO: PasoDeAyuda = { donde: "grupo-tarjeta", frase: "Abre el grupo.", opcional: true };
 const ABRIR_SU_FICHA: PasoDeAyuda = { donde: "atletas-fila", frase: "Abre su ficha.", opcional: true };
 const PESTANA_TEMPORADA: PasoDeAyuda = { donde: "pestana-temporada", frase: "Toca «Temporada»." };
+/** La pestaña Grupo es la que abre por defecto: el paso solo hace falta si está en otra. */
+const PESTANA_GRUPO: PasoDeAyuda = { donde: "pestana-grupo", frase: "Toca «Grupo».", opcional: true };
 
 const GRUPO = ["/athletes", "/athletes/grupos/[id]"];
 const ATLETA = ["/athletes", "/athletes/[id]", "/athletes/[id]/temporada"];
@@ -33,6 +35,75 @@ const CREAR_EL_PLAN: PasoDeAyuda[] = [
 ];
 
 export const TAREAS_DE_PERIODIZACION: TareaDeAyuda[] = [
+  // ── La pestaña Grupo (15-nov-2026): todo se guarda solo al tocar, sin botón,
+  // salvo el material, que lleva su «Guardar material». Lo que el grupo marca
+  // lo heredan sus atletas mientras no pongan lo suyo.
+  {
+    id: "periodizacion-lo-que-decide-el-grupo",
+    seccion: "periodizacion",
+    titulo: "Fijar el ciclo, los días y las horas del grupo",
+    empieza: "/athletes",
+    pantallas: GRUPO,
+    palabras: ["ciclo", "recuperación", "descarga", "horas", "días", "disponibilidad", "grupo"],
+    pasos: [
+      ABRIR_EL_GRUPO,
+      PESTANA_GRUPO,
+      { donde: "grupo-ciclo", frase: "Elige su ciclo de recuperación: se guarda al tocarlo.", avanza: "siguiente" },
+      { donde: "grupo-horas", frase: "Escribe sus horas; se guardan al salir de las tres casillas.", avanza: "siguiente" },
+    ],
+  },
+  {
+    id: "periodizacion-semana-tipo-grupo",
+    seccion: "periodizacion",
+    titulo: "Marcar la semana tipo del grupo",
+    empieza: "/athletes",
+    pantallas: GRUPO,
+    palabras: ["semana tipo", "larga", "calidad", "días", "grupo"],
+    pasos: [
+      ABRIR_EL_GRUPO,
+      PESTANA_GRUPO,
+      {
+        donde: "grupo-semana-tipo",
+        frase: "Toca el día de la larga y los de calidad de cada deporte: se guarda solo.",
+        avanza: "siguiente",
+      },
+    ],
+  },
+  {
+    id: "periodizacion-tecnica-grupo",
+    seccion: "periodizacion",
+    titulo: "Marcar la técnica de natación del grupo",
+    empieza: "/athletes",
+    pantallas: GRUPO,
+    palabras: ["técnica", "natación", "carencias", "respiración", "patada", "piscina", "grupo"],
+    pasos: [
+      ABRIR_EL_GRUPO,
+      PESTANA_GRUPO,
+      {
+        donde: "grupo-tecnica",
+        frase: "Toca lo que trabaja el grupo; sus atletas lo heredan si no tienen lo suyo.",
+        avanza: "siguiente",
+      },
+    ],
+  },
+  {
+    id: "periodizacion-material-grupo",
+    seccion: "periodizacion",
+    titulo: "Poner el material y entorno del grupo",
+    empieza: "/athletes",
+    pantallas: GRUPO,
+    palabras: ["material", "rodillo", "gimnasio", "piscina", "días", "entorno", "grupo"],
+    pasos: [
+      ABRIR_EL_GRUPO,
+      PESTANA_GRUPO,
+      {
+        donde: "grupo-material",
+        frase: "Marca su material y sus días; sus atletas lo heredan si no ponen lo suyo.",
+        avanza: "siguiente",
+      },
+      { donde: "material-guardar", frase: "Toca «Guardar material»." },
+    ],
+  },
   {
     id: "periodizacion-crear-temporada-atleta",
     seccion: "periodizacion",

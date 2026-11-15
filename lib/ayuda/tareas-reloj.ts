@@ -63,4 +63,23 @@ export const TAREAS_DEL_RELOJ: TareaDeAyuda[] = [
       { donde: "icu-estado", frase: "Aquí ves si el entreno le baja al reloj.", avanza: "siguiente" },
     ],
   },
+  {
+    // Nov-2026: intervals.icu exige que el atleta permita a las apps de su
+    // entrenador leer sus datos. Solo lo cambia él, en su intervals.icu.
+    id: "reloj-permiso-de-apps",
+    seccion: "reloj",
+    titulo: "Si intervals.icu no te deja ver a un atleta",
+    empieza: "/athletes",
+    pantallas: ["/athletes", "/athletes/[id]"],
+    palabras: ["403", "permiso", "no te deja", "acceso", "apps", "settings", "no le llegan"],
+    pasos: [
+      ABRIR_SU_FICHA,
+      {
+        donde: "ficha-conexiones",
+        frase: "Él, en intervals.icu: Settings → Apps y pon «Your coaches».",
+        avanza: "siguiente",
+      },
+      { donde: "icu-comprobar", frase: "Cuando lo cambie, toca «Comprobar ahora»." },
+    ],
+  },
 ];

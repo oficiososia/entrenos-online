@@ -53,7 +53,7 @@ export function GrupoPestanas({
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <div className="min-w-0 flex-1">{cabecera}</div>
         <TabsList>
-          <TabsTrigger value="grupo">
+          <TabsTrigger value="grupo" data-ayuda="pestana-grupo">
             Grupo
           </TabsTrigger>
           <TabsTrigger value="carreras" data-ayuda="pestana-carreras">

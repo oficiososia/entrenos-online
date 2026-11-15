@@ -105,7 +105,7 @@ export function PestanaGrupo({
       {tecnica || semanaTipo ? (
         <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
           {tecnica ? (
-            <Card>
+            <Card data-ayuda="grupo-tecnica">
               <CardHeader>
                 <CardTitle>Técnica de natación</CardTitle>
               </CardHeader>
@@ -140,7 +140,7 @@ export function PestanaGrupo({
       </div>
       {material ? (
         <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
-          <Card>
+          <Card data-ayuda="grupo-material">
             <CardHeader>
               <CardTitle>Material y entorno</CardTitle>
             </CardHeader>
@@ -359,7 +359,7 @@ function LoQueDecide({ grupo, miembros }: { grupo: GrupoDeLaFicha; miembros: str
       <CardContent className="flex flex-col gap-4" aria-busy={isPending}>
         <div className="flex flex-col gap-1.5">
           <span className="text-sm font-medium">Ciclo de recuperación</span>
-          <div role="radiogroup" aria-label="Ciclo de recuperación del grupo" className="flex flex-wrap gap-1.5">
+          <div role="radiogroup" aria-label="Ciclo de recuperación del grupo" className="flex flex-wrap gap-1.5" data-ayuda="grupo-ciclo">
             <OptionButton selected={ciclo == null} disabled={isPending} onClick={() => cambiarCiclo(null)} className="py-1">
               Sin fijar
             </OptionButton>
@@ -400,7 +400,7 @@ function LoQueDecide({ grupo, miembros }: { grupo: GrupoDeLaFicha; miembros: str
         </div>
 
         {/* Sin `disabled` mientras guarda: pasar de un campo a otro no debe perder el foco. */}
-        <div onBlur={alSalirDeLasHoras}>
+        <div onBlur={alSalirDeLasHoras} data-ayuda="grupo-horas">
           <EditorDeHoras
             idBase="grupo-horas"
             valores={horas}
