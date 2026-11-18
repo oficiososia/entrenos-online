@@ -123,6 +123,12 @@ Pega UNO A UNO, en este orden, y comprueba que cada uno acaba sin error antes de
    en PGlite (`lib/grupo-social/migracion-insignias-dificultad.test.ts`). Después: desplegar LAS DOS apps (umbrales nuevos en
    `parametros.ts`, espejo). Sin ella, el cron no puede guardar `racha_16`/`racha_52` (esa pasada registra el error); lo demás sigue.
 
+19. `19-mis-rutas.sql` — «MIS RUTAS» DE NEXO (18-nov, `docs/specs/mis-rutas/DISENO.md`): tabla NUEVA `athlete_routes` (las rutas
+   guardadas del atleta: GPX o pueblos de paso, forma simplificada, como mucho 50) con RLS de solo el propio atleta (el patrón de
+   `athlete_weather_places`) y dos triggers (el tope y `updated_at`). SOLO CREA, sin un `drop`: vale por el MCP. Independiente de
+   todo lo demás. Copia idéntica: `supabase/migrations/20261118100000_mis_rutas.sql`; probada en PGlite
+   (`lib/athletes/migracion-mis-rutas.test.ts`). Sin ella, Nexo enseña «Aún no se pueden guardar rutas» y no se rompe.
+
 Ya aplicada (no repetir): `20261108130000_metas_mensuales_grupo.sql` (metas mensuales).
 
 Después: desplegar la app del entrenador (`entrenos-online`) — el cron que OTORGA las insignias vive ahí.
