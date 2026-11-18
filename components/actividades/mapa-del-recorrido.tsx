@@ -2,44 +2,34 @@
 
 /**
  * EL MAPA DEL RECORRIDO de una actividad: su traza (la polilínea simplificada
- * de `lib/actividades/traza.ts`) sobre las teselas de OpenStreetMap, con su
- * atribución (la licencia ODbL la exige visible). Leaflet no se puede pintar
- * en el servidor: cada primitiva se carga con `ssr: false`.
+ * de `lib/actividades/traza.ts`) sobre el mapa de la app (`MapaBase`: MapLibre
+ * con el dibujo de OpenFreeMap; la atribución la pinta él).
  *
  * Lo pinta el detalle de una actividad del atleta
  * (`app/(app)/athletes/[id]/actividades/[actividadId]/page.tsx`) ARRIBA, tras
  * la cabecera y antes de las cifras —como intervals.icu—, y solo si hay traza:
  * una actividad sin GPS (rodillo, piscina) no deja hueco. Su gemelo en la app
- * del atleta es `entrenos-atleta/components/actividades/mapa-del-recorrido.tsx`.
+ * del atleta es `entrenos-atleta/components/actividades/mapa-del-recorrido.tsx`
+ * (misma pieza de mapa, `components/mapa/mapa-base.tsx`, que es ESPEJO).
  *
  * DOS MODOS, según el puntero, decididos al montar:
- *  · Táctil (`pointer: coarse`, el iPad): el mapa es una VISTA, sin arrastre ni
- *    pellizco, para que el dedo que pasa por encima siga desplazando la página
- *    (Leaflet solo pone `touch-action: none` si el arrastre o el zoom táctil
- *    están activos). «Ampliar» abre el mismo mapa a pantalla completa con todo
- *    el gesto.
- *  · Ratón: arrastre y botones de zoom en el sitio; la rueda NO hace zoom (la
- *    rueda es para bajar por la página).
+ *  · Táctil (`pointer: coarse`, el iPad): el mapa es una VISTA, sin gestos,
+ *    para que el dedo que pasa por encima siga desplazando la página. «Ampliar»
+ *    abre el mismo mapa a pantalla completa con todo el gesto y el botón «3D».
+ *  · Ratón: se arrastra en el sitio y lleva «3D»; la rueda sola NO hace zoom
+ *    (es para bajar por la página): Ctrl + rueda o los botones.
  *
- * El color de la traza es el de la disciplina (`--color-discipline-*`): una
- * clase en la ruta SVG (`[stroke:var(--color-ruta)]`) pisa el atributo `stroke`
- * que escribe Leaflet, así que no hay colores a fuego ni variables leídas en JS.
+ * El color de la traza es el de la disciplina (`--color-discipline-*`), con
+ * una funda del color del fondo para que se lea sobre las calles.
  */
-import "leaflet/dist/leaflet.css";
-
-import dynamic from "next/dynamic";
-import { useMemo, useState, useSyncExternalStore, type CSSProperties } from "react";
+import { useMemo, useState, useSyncExternalStore } from "react";
 import { Maximize2 } from "lucide-react";
-import type { LatLngBoundsExpression, LatLngTuple } from "leaflet";
 
 import { decodificarPolilinea } from "@/lib/actividades/traza";
+import { cajaDe, coleccionDelMapa, lineaDelMapa, puntoDelMapa } from "@/lib/mapa/geometria";
+import { MapaBase, type CapaDelMapa, type ControlesDelMapa } from "@/components/mapa/mapa-base";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
-
-const MapContainer = dynamic(() => import("react-leaflet").then((m) => m.MapContainer), { ssr: false });
-const TileLayer = dynamic(() => import("react-leaflet").then((m) => m.TileLayer), { ssr: false });
-const Polyline = dynamic(() => import("react-leaflet").then((m) => m.Polyline), { ssr: false });
-const CircleMarker = dynamic(() => import("react-leaflet").then((m) => m.CircleMarker), { ssr: false });
 
 const COLOR_DE_DISCIPLINA: Record<string, string> = {
   natacion: "var(--color-discipline-natacion)",
@@ -47,16 +37,9 @@ const COLOR_DE_DISCIPLINA: Record<string, string> = {
   carrera: "var(--color-discipline-carrera)",
 };
 
-// Clases que van en las rutas SVG de Leaflet: una propiedad de CSS gana al
-// atributo de presentación que pone él.
-const RUTA = "[stroke:var(--color-ruta)]";
-const SALIDA = "[stroke:var(--color-ruta)] [fill:var(--color-background)]";
-const LLEGADA = "[stroke:var(--color-background)] [fill:var(--color-foreground)]";
-
-// La caja: `isolate` encierra los z-index de Leaflet (sus capas van de 400 a
-// 1000) para que no se pinten encima de la cabecera pegada o de un menú.
-const LIENZO =
-  "relative isolate overflow-hidden rounded-md border border-border bg-muted [&_.leaflet-container]:bg-muted [&_.leaflet-container]:font-[inherit]";
+// La caja: `isolate` encierra los z-index del mapa (sus controles van por
+// encima del lienzo) para que no se pinten encima de la cabecera pegada o de un menú.
+const LIENZO = "relative isolate overflow-hidden rounded-md border border-border bg-muted";
 
 const CONSULTA_TACTIL = "(pointer: coarse)";
 
@@ -75,33 +58,23 @@ function useEsTactil(): boolean {
   );
 }
 
-function Mapa({ puntos, interactivo }: { puntos: LatLngTuple[]; interactivo: boolean }) {
+/** «3D»: enciende y apaga el relieve (apagado por defecto). Sin WebGL2 no hay mapa y no sale. */
+function Boton3d({ c }: { c: ControlesDelMapa }) {
+  if (c.sinMapa) return null;
   return (
-    <MapContainer
-      bounds={puntos as LatLngBoundsExpression}
-      boundsOptions={{ padding: [20, 20] }}
-      scrollWheelZoom={false}
-      dragging={interactivo}
-      touchZoom={interactivo}
-      doubleClickZoom={interactivo}
-      boxZoom={interactivo}
-      keyboard={interactivo}
-      zoomControl={interactivo}
-      style={{ height: "100%", width: "100%" }}
+    <button
+      type="button"
+      onClick={c.alternar3d}
+      disabled={!c.listo}
+      aria-pressed={c.tresD}
+      aria-label="Relieve en 3D"
+      className={cn(
+        "absolute top-2 left-2 z-[2] inline-flex min-h-11 min-w-11 items-center justify-center rounded-full border px-3.5 text-xs font-semibold shadow-sm disabled:opacity-60",
+        c.tresD ? "border-foreground bg-foreground text-background" : "border-border bg-background text-foreground",
+      )}
     >
-      <TileLayer
-        url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
-        attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
-        maxZoom={19}
-      />
-      <Polyline positions={puntos} pathOptions={{ className: RUTA, weight: 3, opacity: 1 }} />
-      <CircleMarker center={puntos[0]} radius={4} pathOptions={{ className: SALIDA, weight: 2, fillOpacity: 1 }} />
-      <CircleMarker
-        center={puntos[puntos.length - 1]}
-        radius={4}
-        pathOptions={{ className: LLEGADA, weight: 2, fillOpacity: 1 }}
-      />
-    </MapContainer>
+      3D
+    </button>
   );
 }
 
@@ -115,36 +88,67 @@ export function MapaDelRecorrido({
   disciplina: string | null;
   className?: string;
 }) {
-  const puntos = useMemo<LatLngTuple[]>(() => decodificarPolilinea(traza).map(([la, ln]) => [la, ln] as LatLngTuple), [traza]);
+  const puntos = useMemo(() => decodificarPolilinea(traza), [traza]);
+  const encuadre = useMemo(() => cajaDe(puntos), [puntos]);
+  const capas = useMemo<CapaDelMapa[]>(() => {
+    if (puntos.length < 2) return [];
+    const color = (disciplina && COLOR_DE_DISCIPLINA[disciplina]) || "var(--color-brand)";
+    return [
+      { tipo: "linea", id: "recorrido", datos: lineaDelMapa(puntos), color, ancho: 3.5, funda: "var(--color-background)" },
+      {
+        tipo: "puntos",
+        id: "llegada",
+        datos: coleccionDelMapa([puntoDelMapa(puntos[puntos.length - 1])]),
+        color: "var(--color-foreground)",
+        borde: "var(--color-background)",
+        radio: 5,
+      },
+      { tipo: "puntos", id: "salida", datos: coleccionDelMapa([puntoDelMapa(puntos[0])]), color: "var(--color-background)", borde: color, radio: 5 },
+    ];
+  }, [puntos, disciplina]);
   const tactil = useEsTactil();
   const [ampliado, setAmpliado] = useState(false);
-  if (puntos.length < 2) return null;
-  const color = { "--color-ruta": (disciplina && COLOR_DE_DISCIPLINA[disciplina]) || "var(--color-brand)" } as CSSProperties;
+  if (!encuadre || capas.length === 0) return null;
   return (
-    <div className={className} style={color} data-testid="mapa-del-recorrido">
+    <div className={className} data-testid="mapa-del-recorrido">
       {/* Alto pensado para el iPad: cabe el mapa y asoman las cifras debajo. */}
-      <div className={cn(LIENZO, "h-64 sm:h-80 lg:h-[26rem]")} role="region" aria-label="Mapa del recorrido">
-        {/* La `key` remonta el mapa si el modo cambia al hidratar: las opciones
-            de `MapContainer` solo se leen al crearlo. */}
-        <Mapa key={tactil ? "quieto" : "vivo"} puntos={puntos} interactivo={!tactil} />
+      <div className={cn(LIENZO, "h-64 sm:h-80 lg:h-[26rem]")}>
+        <MapaBase
+          encuadre={encuadre}
+          capas={capas}
+          interactivo={!tactil}
+          con3d={!tactil}
+          etiqueta="Mapa del recorrido"
+          className="absolute inset-0"
+          controles={tactil ? undefined : Boton3d}
+        />
         {tactil && (
           <button
             type="button"
             onClick={() => setAmpliado(true)}
-            className="absolute top-2 right-2 z-[1000] inline-flex min-h-11 items-center gap-1.5 rounded-full border border-border bg-background px-3.5 text-xs font-medium text-foreground shadow-sm"
+            className="absolute top-2 right-2 z-[2] inline-flex min-h-11 items-center gap-1.5 rounded-full border border-border bg-background px-3.5 text-xs font-medium text-foreground shadow-sm"
           >
             <Maximize2 className="size-3.5" aria-hidden />
             Ampliar
           </button>
         )}
       </div>
-      {/* Pantalla completa (casi): el mapa con todo el gesto. El portal saca
-          el diálogo de este envoltorio, así que el color va otra vez en el lienzo. */}
+      {/* Pantalla completa (casi): el mapa con todo el gesto. */}
       <Dialog open={ampliado} onOpenChange={setAmpliado}>
         <DialogContent className="flex h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] max-w-none flex-col gap-3 p-3 sm:max-w-none">
           <DialogTitle className="pr-10 text-sm">Recorrido</DialogTitle>
-          <div style={color} className={cn(LIENZO, "min-h-0 flex-1")}>
-            {ampliado && <Mapa puntos={puntos} interactivo />}
+          <div className={cn(LIENZO, "min-h-0 flex-1")}>
+            {ampliado && (
+              <MapaBase
+                encuadre={encuadre}
+                capas={capas}
+                llenaLaPantalla
+                con3d
+                etiqueta="Mapa del recorrido, ampliado"
+                className="absolute inset-0"
+                controles={Boton3d}
+              />
+            )}
           </div>
         </DialogContent>
       </Dialog>

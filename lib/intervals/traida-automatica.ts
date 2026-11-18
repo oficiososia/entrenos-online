@@ -32,7 +32,10 @@ import "server-only";
  *    `DETALLE_SIN_SESION_POR_ATLETA` por pasada y solo de las que aún no los
  *    tienen) por la RPC `icu_traida_detalle` (migración 20261026160000). De
  *    ahí salen los picos de ritmo y la MMP, igual que de lo que trae el botón.
- *    Sin la migración, no se piden.
+ *    Sin la migración, no se piden. Con los mismos streams se guarda la TRAZA
+ *    RESUMIDA de la actividad (`trazaParaGuardar`, la misma función que con
+ *    sesión) por la RPC `icu_traida_traza` (migración 20261118110000); sin
+ *    ella, el detalle se guarda igual y la traza no.
  *
  * La credencial es la clave del entrenador (`INTERVALS_ICU_API_KEY`): sin
  * sesión no se puede leer el token OAuth de cada atleta (su RPC comprueba
@@ -60,7 +63,9 @@ import {
   type FotoDeUmbrales,
   type UmbralesDeUnaTemporada,
 } from "@/lib/actividades/metrics-sql";
+import { serieDeStreams } from "@/lib/actividades/serie";
 import type { StreamsCompactos } from "@/lib/actividades/streams";
+import { trazaParaGuardar } from "@/lib/actividades/traza-resumida";
 import { emparejarPendientes, puertoSinSesion } from "@/lib/intervals/emparejado-automatico";
 import { esDeStrava, ventanaDeDias } from "@/lib/intervals/traer-actividades";
 
@@ -86,9 +91,43 @@ export function idsConPicos(traidas: readonly IcuActividadTraida[]): string[] {
 }
 
 /**
+ * La traza resumida de UNA actividad recién traída, por la RPC con secreto.
+ * Accesoria: un fallo se registra y la traída sigue; sin la migración
+ * 20261118110000 no hace nada. Devuelve si la guardó.
+ */
+export async function trazaSinSesion(input: {
+  supabase: ClienteSinSesion;
+  secreto: string;
+  athleteId: string;
+  actividad: Pick<IcuActividadTraida["fila"], "id" | "type" | "trainer">;
+  streams: StreamsCompactos | null;
+}): Promise<boolean> {
+  const fila = trazaParaGuardar({
+    actividadId: input.actividad.id,
+    athleteId: input.athleteId,
+    tipo: input.actividad.type,
+    rodillo: input.actividad.trainer,
+    serie: serieDeStreams(input.streams),
+  });
+  if (!fila) return false;
+  const g = await input.supabase.rpc("icu_traida_traza", {
+    p_secret: input.secreto,
+    p_athlete_id: input.athleteId,
+    p_activity_id: input.actividad.id,
+    p_traza: fila as unknown as Json,
+  });
+  if (g.error) {
+    if (!faltaFuncion(g.error, "icu_traida_traza")) console.error("[icu.traida] traza", input.actividad.id, g.error.message);
+    return false;
+  }
+  return g.data === true;
+}
+
+/**
  * El detalle (streams y vueltas) de las carreras y bicis traídas que aún no lo
- * tienen, por la RPC con secreto. Devuelve a cuántas se les guardó. Nunca lanza;
- * sin la migración no pide nada a su API.
+ * tienen, por la RPC con secreto, y con sus streams, su traza resumida.
+ * Devuelve a cuántas se les guardó el detalle. Nunca lanza; sin la migración no
+ * pide nada a su API.
  */
 export async function detalleSinSesion(input: {
   supabase: ClienteSinSesion;
@@ -129,7 +168,12 @@ export async function detalleSinSesion(input: {
         console.error("[icu.traida] detalle", id, g.error.message);
         continue;
       }
-      if (g.data === true) guardadas++;
+      if (g.data !== true) continue;
+      guardadas++;
+      const actividad = input.traidas.find((t) => t.fila.id === id)?.fila;
+      if (actividad && d.streams) {
+        await trazaSinSesion({ supabase: input.supabase, secreto: input.secreto, athleteId: input.athleteId, actividad, streams: d.streams });
+      }
     }
     return guardadas;
   } catch (e) {

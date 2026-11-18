@@ -69,9 +69,13 @@ function distanciaAlSegmento(p: Punto, a: Punto, b: Punto): number {
   return Math.hypot(px - (ax + u * dx), py - (ay + u * dy));
 }
 
-/** Douglas-Peucker (iterativo): los puntos que se apartan más de `toleranciaM` de la recta. */
-export function simplificar(puntos: readonly Punto[], toleranciaM: number): Punto[] {
-  if (puntos.length <= 2) return [...puntos];
+/**
+ * Douglas-Peucker (iterativo): los ÍNDICES de los puntos que se quedan, los que se apartan más de
+ * `toleranciaM` de la recta (el primero y el último, siempre). Los índices son los que necesita la
+ * traza resumida (`traza-resumida.ts`), que guarda más cosas que la posición en cada vértice.
+ */
+export function indicesSimplificados(puntos: readonly Punto[], toleranciaM: number): number[] {
+  if (puntos.length <= 2) return puntos.map((_, k) => k);
   const guardar = new Uint8Array(puntos.length);
   guardar[0] = 1;
   guardar[puntos.length - 1] = 1;
@@ -92,7 +96,15 @@ export function simplificar(puntos: readonly Punto[], toleranciaM: number): Punt
       pila.push([i, peor], [peor, j]);
     }
   }
-  return puntos.filter((_, k) => guardar[k] === 1);
+  const out: number[] = [];
+  for (let k = 0; k < puntos.length; k++) if (guardar[k] === 1) out.push(k);
+  return out;
+}
+
+/** Douglas-Peucker: los puntos que se apartan más de `toleranciaM` de la recta. */
+export function simplificar(puntos: readonly Punto[], toleranciaM: number): Punto[] {
+  if (puntos.length <= 2) return [...puntos];
+  return indicesSimplificados(puntos, toleranciaM).map((k) => puntos[k]);
 }
 
 /** Simplifica subiendo la tolerancia (desde 2 m) hasta que quepa en `maximo` puntos. */

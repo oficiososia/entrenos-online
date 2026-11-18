@@ -129,6 +129,18 @@ Pega UNO A UNO, en este orden, y comprueba que cada uno acaba sin error antes de
    todo lo demás. Copia idéntica: `supabase/migrations/20261118100000_mis_rutas.sql`; probada en PGlite
    (`lib/athletes/migracion-mis-rutas.test.ts`). Sin ella, Nexo enseña «Aún no se pueden guardar rutas» y no se rompe.
 
+20. `20-actividad-trazas.sql` — LA TRAZA RESUMIDA DE CADA ACTIVIDAD CON GPS (18-nov, «Mis rutas» fase 2, etapa F0,
+   `docs/specs/mis-rutas/FASE2-MAPA-3D.md` §9): tabla NUEVA `actividad_trazas` (una fila por actividad con recorrido: polilínea +
+   canales acumulados por vértice + caja indexada; ~8,5 KB por hora de salida) con RLS del patrón rápido (el atleta, las suyas; su
+   entrenador, las de sus atletas; nunca el grupo) y la RPC `icu_traida_traza` para la traída sin sesión (secreto `icu_traida`, ya
+   registrado). SOLO CREA, sin un `drop`: vale por el MCP; vuelve a declarar idénticas `fn_mis_atletas_ids` y
+   `fn_mis_atletas_gestionados_ids`. Necesita las tablas `intervals_activities` y `trainingpeaks_activities` (ya están).
+   Independiente de la 19. Copia idéntica: `supabase/migrations/20261118110000_actividad_trazas.sql`; probada en PGlite
+   (`lib/actividades/migracion-actividad-trazas.test.ts`). Sin ella, las apps traen actividades igual y no guardan traza; el mapa
+   de Nexo (`/rutas/mapa`) pinta solo las trazas de TrainingPeaks. DESPUÉS de aplicarla y de desplegar las dos apps, UNA vez, las
+   actividades ya guardadas: `npm run trazas:rellenar` (en seco: enseña cuántas y cuánto ocupan) y luego
+   `npm run trazas:rellenar -- --apply --backup=trazas-copia.json` (deshacer: `-- --deshacer=trazas-copia.json`).
+
 Ya aplicada (no repetir): `20261108130000_metas_mensuales_grupo.sql` (metas mensuales).
 
 Después: desplegar la app del entrenador (`entrenos-online`) — el cron que OTORGA las insignias vive ahí.

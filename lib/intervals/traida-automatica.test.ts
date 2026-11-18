@@ -10,6 +10,7 @@ import {
   procesarWebhook,
   secretoValido,
   traerDelAtletaSinSesion,
+  trazaSinSesion,
 } from "./traida-automatica";
 import { deActividadIcu } from "./activities";
 
@@ -369,5 +370,59 @@ describe("la carga NUESTRA sin sesión (28-oct-2026)", () => {
     expect(r).toMatchObject({ ok: true, conCarga: 1 });
     const g = llamadas.find((l) => l.fn === "icu_traida_carga")!;
     expect(g.args).toMatchObject({ p_athlete_id: "a1", p_cargas: [expect.objectContaining({ id: "i201822434", tss: 34.3 })] });
+  });
+});
+
+describe("trazaSinSesion (la traza resumida de lo recién traído)", () => {
+  /** Diez minutos a 1 Hz hacia el noreste, con posición. */
+  const conGps = () => {
+    const t = Array.from({ length: 600 }, (_, i) => i);
+    return {
+      bucket_s: 1,
+      sampled_at_s: t,
+      lat: t.map((i) => 40.6 + i * 0.00005 + 0.0003 * Math.sin(i / 20)),
+      lng: t.map((i) => -3.7 + i * 0.00004),
+      distance: t.map((i) => i * 7),
+      watts: t.map(() => 200),
+    };
+  };
+  const fila = (id: string, extra: Record<string, unknown> = {}) => deActividadIcu(raw(id, extra), "a1")!.fila;
+
+  function cliente(respuesta: { data: unknown; error: { code?: string; message: string } | null } = { data: true, error: null }) {
+    const llamadas: Llamada[] = [];
+    const rpc = async (fn: string, args: Record<string, unknown>) => {
+      llamadas.push({ fn, args });
+      return respuesta;
+    };
+    return { supabase: { rpc } as never, llamadas };
+  }
+
+  it("una salida con GPS se guarda por la RPC, con su polilínea, sus canales y su caja", async () => {
+    const { supabase, llamadas } = cliente();
+    const ok = await trazaSinSesion({ supabase, secreto: SECRETO, athleteId: "a1", actividad: fila("i7", { type: "Ride" }), streams: conGps() });
+    expect(ok).toBe(true);
+    expect(llamadas).toHaveLength(1);
+    expect(llamadas[0].fn).toBe("icu_traida_traza");
+    expect(llamadas[0].args).toMatchObject({ p_secret: SECRETO, p_athlete_id: "a1", p_activity_id: "i7" });
+    const traza = llamadas[0].args.p_traza as Record<string, unknown>;
+    expect(traza).toMatchObject({ actividad_id: "i7", athlete_id: "a1", version: 1 });
+    expect(Object.keys(traza.canales as object).sort()).toEqual(["d_m", "mov_s", "np4", "t_s", "trabajo_j"]);
+    expect(traza.min_lat as number).toBeLessThan(traza.max_lat as number);
+  });
+
+  it("el rodillo, un mundo virtual y lo que no tiene GPS no se guardan (ni se llama a la base)", async () => {
+    const { supabase, llamadas } = cliente();
+    const base = { supabase, secreto: SECRETO, athleteId: "a1" };
+    expect(await trazaSinSesion({ ...base, actividad: fila("i7", { type: "VirtualRide" }), streams: conGps() })).toBe(false);
+    expect(await trazaSinSesion({ ...base, actividad: fila("i7", { type: "Ride", trainer: true }), streams: conGps() })).toBe(false);
+    expect(await trazaSinSesion({ ...base, actividad: fila("i7"), streams: { bucket_s: 1, sampled_at_s: [0, 1, 2], watts: [1, 2, 3] } })).toBe(false);
+    expect(await trazaSinSesion({ ...base, actividad: fila("i7"), streams: null })).toBe(false);
+    expect(llamadas).toHaveLength(0);
+  });
+
+  it("sin la migración no se guarda y no es un error", async () => {
+    const { supabase } = cliente({ data: null, error: { code: "PGRST202", message: "Could not find the function public.icu_traida_traza" } });
+    expect(await trazaSinSesion({ supabase, secreto: SECRETO, athleteId: "a1", actividad: fila("i7"), streams: conGps() })).toBe(false);
+    expect(console.error).not.toHaveBeenCalled();
   });
 });

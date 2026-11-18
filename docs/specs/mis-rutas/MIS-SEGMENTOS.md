@@ -1,0 +1,630 @@
+# Mis rutas — «Mis segmentos»: diseño para construir
+
+> 18-nov-2026. Diseño, sin código de app ni migración aplicada. Etapa F2 de
+> [`FASE2-MAPA-3D.md`](FASE2-MAPA-3D.md). Petición del dueño: «copiar un poco el
+> sistema de Garmin con *mis segmentos*». Nombre en pantalla elegido por él:
+> **«Mis segmentos»**.
+>
+> **Regla que manda:** el segmento del atleta es EL MISMO modelo que el «tramo»
+> del entrenador de [`tramos-propios/propuesta.md`](../tramos-propios/propuesta.md)
+> (puertas de inicio y fin, corredor, cobertura), con otro dueño. Una tabla, un
+> detector, un nombre. Este documento sustituye el §3 (modelo) y el §1.4
+> (nombres) de aquella propuesta y deja en pie su §4 (algoritmo) y su §8
+> (riesgos), con los cambios que se dicen aquí.
+>
+> Depende de F0 (la traza resumida) y de F1b (el mapa único), que otro agente
+> construye hoy. Lo que se cita de ellas se leyó de su árbol de trabajo a
+> mediodía y **puede cambiar hasta su commit**: antes de codificar, releer
+> `lib/actividades/traza-resumida.ts` y `components/mapa/mapa-base.tsx`.
+
+---
+
+## 1. Censo (medido el 18-nov, código de las dos apps y BD en solo lectura)
+
+### 1.1 Qué hay construido de `tramos-propios`
+
+| Pieza de la propuesta | Estado |
+|---|---|
+| Tablas `tramos` y `tramo_pasos` | **No existen** (ni en la BD ni en ninguna migración) |
+| `lib/tramos/` (`detectar.ts`, `subidas.ts`) | **No existe** en ningún repo |
+| Mover la polilínea a `lib/geo/polilinea.ts` | No hecho; vive en `lib/actividades/traza.ts` (ESPEJO en las dos apps) y ahí se queda |
+| F0 · `latlng` en la traída de icu | Hecho (25-oct). Hoy **172** actividades de icu con posición, 4 atletas (esta mañana eran 75: `scripts/rellenar-gps-icu.ts` recuperó el resto) |
+| F0 · la traza resumida (§2.2) | **En el árbol de trabajo, sin commit**: `lib/actividades/traza-resumida.ts` (ESPEJO) y la migración `20261118110000_actividad_trazas.sql`. **La tabla `actividad_trazas` aún no está en producción** (0 filas, no existe) |
+| F0 · traza desde el .FIT de TP | No. Las 479 de `trainingpeaks_detalle` siguen siendo solo la línea, sin tiempo |
+| Mapa | `components/mapa/mapa-base.tsx` + `lib/mapa/` (MapLibre), sin commit; `leaflet` sigue en los dos `package.json` |
+| «Mis rutas» fase 1 | En producción: `athlete_routes` existe, 0 filas |
+
+Lo medido sobre las 172 con posición (lo que hoy se puede cronometrar):
+
+| Tipo | n | Muestras (media) | KB de serie | Con vatios | Con pulso | Con altitud y distancia |
+|---|---|---|---|---|---|---|
+| Run | 76 | 2.667 | 66 | 70 | 76 | 76 |
+| Ride | 75 | 6.523 | 179 | 75 | 52 | 75 |
+| OpenWaterSwim | 17 | 1.862 | 32 | 0 | 17 | — |
+| Hike | 4 | 4.370 | 107 | 0 | 4 | 4 |
+
+### 1.2 Lo que F0 deja y este diseño usa tal cual
+
+`actividad_trazas`: UNA fila por actividad con recorrido, clave `actividad_id`
+(el id de la FUENTE: `i…` de icu o `tp-<uuid>`), `athlete_id`, `polilinea`,
+`canales` (cada canal como texto codificado) y la caja `min_lat … max_lon`
+indexada por atleta. En memoria, `TrazaResumida`: `t_s` (reloj de pared),
+`d_m`, `mov_s` (segundos grabando), y si los hay `alt_m`, `trabajo_j`, `np4`,
+`latidos`, `ciclos`. Vértices: Douglas-Peucker a 3 m, los dos lados de cada
+pausa y uno cada 10 s como mucho; tope 3.000. ~8,5 KB por hora (medido por F0
+con una salida inventada; falta medirlo con reales).
+
+Las medias de CUALQUIER trozo salen de dos restas (fórmulas de su cabecera):
+potencia = Δ`trabajo_j` / Δ`mov_s`; NP = 10·(Δ`np4` / Δ`mov_s`)^¼;
+pulso = 60·Δ`latidos` / Δ`mov_s`; cadencia = 60·Δ`ciclos` / Δ`mov_s`.
+**Este diseño no pide ningún campo nuevo a la traza.**
+
+### 1.3 Los nombres: qué significa ya cada palabra
+
+| Palabra | Dónde | Qué es | ¿Choca? |
+|---|---|---|---|
+| «segmento» (pantalla, entrenador) | tarjetas de sesión de la biblioteca («3 segmentos»), `session-segment-row.tsx` | Parte de una SESIÓN planificada (`session_segments`, `segment_kind`) | **Sí, en la app del entrenador** (decisión D1) |
+| «segmento» (pantalla, Nexo) | — | No se usa | No: «Mis segmentos» está libre en Nexo |
+| «tramo» (pantalla, Nexo) | Dónde entrenar → «Tramos para las series» (`buscador-tramos.tsx`, tabla `tramos_zonas`) | Calle de OSM apta para las series de HOY | Por eso lo nuevo NO se llama «tramo» en Nexo |
+| «tramo» (pantalla, Nexo) | `/rutas/[id]`, la tabla «tramo a tramo» | Trozo de una ruta en la previsión (`TramoDeRuta`, `paso-por-la-ruta.ts`) | Ídem |
+| `Tramo` (código) | `lib/actividades/parciales.ts` | Un parcial o una vuelta | Solo código |
+| «paso» (código) | `paso-por-la-ruta.ts` | A qué hora PASARÁS por cada punto (previsión) | Mismo verbo; lo nuevo es lo MEDIDO: `PasoPorSegmento` |
+| `docs/biblioteca/VOCABULARIO.md` | — | No nombra ni «tramo» ni «segmento» | Añadir la fila al cerrar el paso 1 |
+
+**Propuesta de nombres (una palabra, pantalla y código):** el concepto es
+**segmento**; cada vez que alguien lo recorre es un **paso**. Tablas
+`segmentos` y `segmento_pasos`, código en `lib/segmentos/`. En inglés
+(`segment*`) queda lo de la sesión; en español (`segmento*`) lo del terreno, y
+la cabecera de `lib/segmentos/` lo dice. No se crea `lib/tramos/`.
+En pantalla, la tabla de pasos se titula «Tiempos» y su recuento «Veces»
+(«Pasos» se lee como pasos de podómetro).
+
+---
+
+## 2. Modelo de datos
+
+Una tabla para los dos dueños. Lo que cambia respecto a `tramos-propios` §3, y por qué:
+
+| Cambio | Por qué |
+|---|---|
+| `athlete_id` **o** `coach_id`, exactamente uno | El dueño es lo único nuevo |
+| `puntos` + `alturas smallint[]` a la par (no `polilinea` + `alturas_m` cada 25 m) | El formato de `athlete_routes` (fase 1): UN formato para «línea guardada con altitud», y se reutiliza `lib/rutas/forma-de-la-ruta.ts` |
+| `deporte` obligatorio (`bici`/`carrera`), no `disciplina` opcional | Los valores de `athlete_routes`; subir a pie y en bici no se comparan y las columnas de la tabla cambian. «Duplicar para carrera» es un toque |
+| Sin columna `sentido` | Un segmento = un sentido (la opción recomendada de su pregunta 3). «Crear el de vuelta» es un toque |
+| `origen` gana `'ruta'`; `origen_ref` en vez de `origen_actividad` | Se crea también desde una ruta guardada |
+| `actividad_id` del paso con clave foránea a `actividad_trazas` | Sin traza no hay paso; si la traza se borra, sus pasos se van solos |
+| `buscado_at` | Saber si la búsqueda en el histórico terminó (estado, no texto) |
+
+### 2.1 Migración (boceto, solo crea; `20261119100000_mis_segmentos.sql`)
+
+Va DESPUÉS de `20261118110000_actividad_trazas.sql` (por la clave foránea).
+Copia en `docs/entregables/aplicar-en-supabase/` con el siguiente número libre y
+prueba en PGlite (`lib/segmentos/migracion-mis-segmentos.test.ts`), como
+`athlete_routes`. Ni un `drop`; se puede pegar dos veces.
+
+```sql
+begin;
+
+create table if not exists public.segmentos (
+  id            uuid primary key default gen_random_uuid(),
+  -- EL DUEÑO: el atleta (Nexo, «Mis segmentos») o el entrenador (tramos-propios). Exactamente uno.
+  athlete_id    uuid references public.athletes(id) on delete cascade,
+  coach_id      uuid references public.profiles(id) on delete cascade,
+  nombre        text not null check (char_length(btrim(nombre)) between 1 and 80),
+  deporte       text not null check (deporte in ('bici', 'carrera')),
+  tipo          text not null default 'otro' check (tipo in ('subida', 'recta', 'otro')),
+  -- La forma, como en athlete_routes: polilínea (precisión 5) y alturas a la par.
+  puntos        text not null check (char_length(puntos) between 4 and 30000),
+  alturas       smallint[] check (alturas is null or cardinality(alturas) between 2 and 1000),
+  largo_m       integer not null check (largo_m between 200 and 100000),
+  subida_m      integer not null default 0 check (subida_m between 0 and 10000),   -- ACUMULADA
+  pendiente_pct numeric(4,1) not null default 0 check (pendiente_pct between -40 and 40), -- neta / largo
+  tolerancia_m  smallint not null default 25 check (tolerancia_m between 15 and 60),
+  min_lat       double precision not null check (min_lat between -90 and 90),
+  min_lon       double precision not null check (min_lon between -180 and 180),
+  max_lat       double precision not null check (max_lat between -90 and 90),
+  max_lon       double precision not null check (max_lon between -180 and 180),
+  origen        text not null check (origen in ('actividad', 'ruta', 'subida_detectada', 'dibujado')),
+  origen_ref    text check (origen_ref is null or char_length(origen_ref) <= 64), -- id de la actividad o de la ruta
+  version       integer not null default 1 check (version >= 1), -- sube si cambia la forma o la tolerancia
+  buscado_at    timestamptz,   -- fin de la última búsqueda completa en el histórico; null = a medias
+  archivado_at  timestamptz,
+  created_at    timestamptz not null default now(),
+  updated_at    timestamptz not null default now(),
+  constraint segmentos_un_dueno check (num_nonnulls(athlete_id, coach_id) = 1),
+  constraint segmentos_caja_ordenada check (min_lat <= max_lat and min_lon <= max_lon)
+);
+create index if not exists segmentos_del_atleta     on public.segmentos (athlete_id) where athlete_id is not null;
+create index if not exists segmentos_del_entrenador on public.segmentos (coach_id)   where coach_id   is not null;
+
+create table if not exists public.segmento_pasos (
+  id               uuid primary key default gen_random_uuid(),
+  segmento_id      uuid not null references public.segmentos(id) on delete cascade,
+  segmento_version integer not null,
+  athlete_id       uuid not null references public.athletes(id) on delete cascade,
+  actividad_id     text not null references public.actividad_trazas(actividad_id) on delete cascade,
+  indice           smallint not null check (indice between 1 and 50),  -- 1.º, 2.º… en la misma actividad
+  inicio_at        timestamptz not null,
+  t_inicio_s       real not null check (t_inicio_s >= 0),   -- dentro de la actividad, interpolado en la puerta
+  duracion_s       real not null check (duracion_s > 0),    -- RELOJ DE PARED entre puertas (con paradas)
+  pausa_s          real not null default 0 check (pausa_s >= 0),
+  distancia_m      real not null check (distancia_m > 0),
+  potencia_w real, np_w real, w_kg real, fc_media real, cadencia real,
+  velocidad_ms real, vam_mh real,
+  calidad          text not null default 'ok' check (calidad in ('ok', 'gps_dudoso', 'con_pausa')),
+  detectado_at     timestamptz not null default now(),
+  constraint segmento_pasos_unico unique (segmento_id, actividad_id, indice)
+);
+create index if not exists segmento_pasos_del_segmento   on public.segmento_pasos (segmento_id, inicio_at desc);
+create index if not exists segmento_pasos_de_la_actividad on public.segmento_pasos (actividad_id);
+create index if not exists segmento_pasos_del_atleta     on public.segmento_pasos (athlete_id);
+
+-- TOPES (trigger con candado por dueño, como athlete_routes_tope): 100 por atleta, 300 por entrenador.
+-- updated_at por trigger (como athlete_routes_actualizada).
+-- COHERENCIA del paso (trigger before insert/update, security definer, solo lee):
+--   · la traza es de new.athlete_id;
+--   · el segmento es SUYO (segmentos.athlete_id = new.athlete_id) o de SU entrenador
+--     (segmentos.coach_id = athletes.coach_id de new.athlete_id);
+--   · new.segmento_version = segmentos.version.
+
+alter table public.segmentos      enable row level security;
+alter table public.segmento_pasos enable row level security;
+-- Policies (una por operación, creadas solo si faltan, con los arrays de 20261108160000):
+--  segmentos
+--   select  atleta      athlete_id = any ((select fn_mis_atletas_ids())::uuid[])
+--   select  entrenador  coach_id = (select auth.uid())
+--                       or athlete_id = any ((select fn_mis_atletas_gestionados_ids())::uuid[])
+--   insert/update/delete atleta      coach_id is null and athlete_id = any (fn_mis_atletas_ids())
+--   insert/update/delete entrenador  athlete_id is null and coach_id = (select auth.uid())
+--                                    and (select fn_is_coach_or_admin())
+--   → el entrenador VE los de sus atletas y no los toca.
+--  segmento_pasos
+--   select/insert/update/delete atleta      athlete_id = any (fn_mis_atletas_ids())
+--   select/insert/update/delete entrenador  athlete_id = any (fn_mis_atletas_gestionados_ids())
+--  anon: nada. Ninguna policy nombra grupos: nadie del grupo los ve.
+
+-- ESCRITURA (tres funciones, las tres reemplazan los pasos de UN par segmento-actividad en una transacción):
+--   segmento_pasos_reemplazar(p_segmento_id uuid, p_actividad_id text, p_pasos jsonb) returns int
+--     security INVOKER: con sesión (Nexo y la app del entrenador); la RLS decide.
+--   icu_traida_segmentos(p_secret text, p_athlete_id uuid) returns jsonb
+--     security definer + private.assert_webhook_secret('icu_traida', …): los segmentos que le tocan
+--     a ese atleta (los suyos y los de su entrenador), para la traída sin sesión.
+--   icu_traida_pasos(p_secret text, p_athlete_id uuid, p_segmento_id uuid, p_actividad_id text, p_pasos jsonb)
+--     la misma escritura, sin sesión (patrón de icu_traida_traza).
+
+revoke all on public.segmentos, public.segmento_pasos from anon;
+grant select, insert, update, delete on public.segmentos, public.segmento_pasos to authenticated;
+commit;
+```
+
+### 2.2 Límites
+
+| Límite | Valor | Dónde |
+|---|---|---|
+| Segmentos por atleta / por entrenador | 100 / 300 | trigger |
+| Largo | 200 m – 100 km | CHECK (NO VERIFICADO el mínimo: con un vértice cada 10 s el error de cada puerta es ~1 s) |
+| Puntos de la forma | ≤ 1.000 (`simplificarRuta(puntos, 1000)`) | app + CHECK |
+| Tolerancia | 15–60 m, 25 por defecto | CHECK |
+| Pasos por actividad y segmento | 50 | CHECK |
+| Nombre | 1–80 | CHECK |
+
+### 2.3 Lo que no cambia de sitio
+
+- **RGPD**: los pasos y los segmentos del atleta caen con su ficha (cascada).
+  Añadir `segmentos` y `segmento_pasos` a `lib/rgpd/mis-datos.ts` (descarga) y a
+  la política de privacidad («recorridos y segmentos»).
+- **Grupo**: ninguna consulta de `lib/grupo-social/` puede nombrar estas tablas
+  (test que lo comprueba, al lado de `privacidad.ts`). Sin insignias ni avisos al
+  grupo por un mejor tiempo.
+- **Confianza**: el atleta puede escribir sus propios pasos con su sesión, igual
+  que hoy puede escribir `intervals_activity_details`. Se acepta.
+
+---
+
+## 3. Crear un segmento en el móvil
+
+El servidor corta la forma: el navegador manda **de dónde sale y dos distancias**
+(`origen`, `origen_ref`, `d_inicio_m`, `d_fin_m`, nombre), nunca coordenadas.
+En la URL solo van ids (regla de la fase 1).
+
+`crearSegmento` (acción de servidor, `lib/segmentos/segmentos-escritura.ts`):
+lee la línea de origen con la RLS de quien llama → corta entre las dos
+distancias → `simplificarRuta` + `codificarRuta` + `medidaDeLaRuta`
+(`forma-de-la-ruta.ts`) → `tipo = 'subida'` si pendiente ≥ 3 % y subida ≥ 20 m
+(NO VERIFICADO; editable) → inserta → devuelve el id. Para una actividad de icu
+corta de **la serie entera** (`intervals_activity_details.streams`, una fila)
+y no de la traza resumida: la forma del segmento sale a 1 Hz.
+
+### 3.1 Desde una actividad (el camino principal)
+
+Entrada: botón «Crear segmento» en la tarjeta del mapa del detalle
+(`mapa-del-recorrido.tsx`, hueco `controles` de `MapaBase`). Abre
+`/rutas/segmentos/nuevo?actividad=<id>`.
+
+Pantalla a 375 px, de arriba abajo:
+
+1. **Mapa** (40 % del alto): el recorrido entero fino y gris; el trozo elegido,
+   grueso; punto de inicio y bandera de fin. Tocar la línea lleva ahí el extremo
+   más cercano.
+2. **Perfil** (112 px, el dibujo de `Perfil` de `detalle-del-recorrido.tsx`,
+   extraído a un componente) con **dos tiradores** de 44 px de zona de toque y el
+   trozo sombreado. Sin altitud, una barra de distancia.
+3. **Ajuste fino**: `Inicio ‹ ›` y `Fin ‹ ›`, 10 m por toque (mantener: 100 m).
+   `− +` acerca el perfil al trozo; al soltar un tirador, si el trozo ocupa menos
+   del 20 % de la ventana, el perfil se acerca solo hasta que ocupe la mitad
+   (en una salida de 100 km un píxel son ~290 m: sin esto no se puede marcar
+   una cuesta de 500 m).
+4. **Cifras del trozo**, una línea: `1,82 km · 6,4 % · 117 m+ · 7:42`
+   (el tiempo de ese día, si la traza lo tiene).
+5. **Atajos** (paso 2): fichas con las subidas detectadas y con las vueltas del
+   reloj; tocar una pone los dos tiradores.
+6. `Nombre` (obligatorio) y «Guardar» (apagado con menos de 200 m o sin nombre).
+
+Al guardar va a `/rutas/segmentos/[id]`, que busca en el histórico (§4.4) y va
+llenando la tabla.
+
+Una actividad con solo la línea de TrainingPeaks sirve para crear (la forma),
+sin el tiempo del día.
+
+### 3.2 Desde una ruta guardada
+
+`/rutas/[id]` → menú ⋯ → «Crear segmento» → la misma pantalla
+(`?ruta=<uuid>`) con la línea y las `alturas` de `athlete_routes`. Sin tiempo.
+`origen = 'ruta'`. Atajo «La ruta entera» si mide ≤ 100 km.
+
+### 3.3 Subidas detectadas del perfil
+
+`lib/segmentos/subidas.ts`, puro, ESPEJO: entra `(d_m[], alt_m[])` — de la serie
+entera si la página ya la tiene, de la traza resumida si no — y sale la lista de
+subidas de ESA salida. Se calcula al pintar el detalle; no escribe nada.
+
+1. Altitud llevada a la distancia y suavizada con las piezas de
+   `lib/actividades/altitud.ts` (`PASO_M` 10, `VENTANA_M` 100): no se escribe
+   otro suavizado.
+2. Una subida se abre al empezar a ganar y se cierra cuando se baja más de
+   `max(cierreM, cierrePct × ganado)` desde su máximo.
+3. Se queda si pasa TODOS los umbrales de su deporte.
+
+`UMBRALES_DE_SUBIDA` — parámetros con nombre, **configurables, NO VERIFICADOS**
+(los de bici son los de `tramos-propios` §5 más la puntuación que usa la
+detección de subidas de los ciclocomputadores, citada de memoria y sin leer la
+fuente hoy; los de carrera son nuestros):
+
+| Parámetro | Bici | Carrera |
+|---|---|---|
+| `largoMinM` | 500 | 200 |
+| `pendienteMinPct` | 3 | 4 |
+| `subidaMinM` | 20 | 15 |
+| `puntosMin` (largo en m × pendiente en %) | 1.500 | 800 |
+| `cierreM` / `cierrePct` | 10 / 0,10 | 10 / 0,10 |
+| `maximasPorActividad` | 20 | 20 |
+
+Sin categorías (D3). Cada subida lleva «Guardar» (un toque: crea el segmento con
+`origen = 'subida_detectada'` y pide el nombre). Si sus dos puertas caen a
+< 50 m de las de un segmento que ya existe con el mismo sentido, en vez del
+botón sale el nombre de ese segmento. Se comparan **puertas geográficas**, nunca
+perfiles entre sí (§6).
+
+---
+
+## 4. Casar los pasos
+
+### 4.1 El detector (`lib/segmentos/detectar.ts`, puro, ESPEJO, test al lado)
+
+```ts
+detectarPasos(segmento: SegmentoParaDetectar, traza: TrazaResumida, p = PARAMETROS_DE_DETECCION): PasoDetectado[]
+cajaContiene(cajaDeLaActividad, cajaDelSegmento, toleranciaM): boolean
+```
+
+Es el §4 de `tramos-propios` con cuatro cambios. Coordenadas a metros en una
+proyección plana local centrada en el segmento.
+
+| Paso | Regla | Parámetro (NO VERIFICADO salvo que se diga) |
+|---|---|---|
+| 0. Prefiltro | La caja de la actividad, ensanchada en la tolerancia, **contiene** la del segmento (*cambio 1*: antes «la corta»; contenerla es condición necesaria y descarta mucho más) y el deporte casa | — |
+| 1. Puertas | Perpendiculares al segmento en su primer y último punto; rumbo con los primeros/últimos 30 m | ancho = 2 × tolerancia |
+| 2. Cruce de inicio | Un lado de la traza corta la puerta y su rumbo va a < 60° del del segmento | `anguloMax` 60° |
+| 3. Instante en la puerta | Interpolado en el lado: `t`, `d` y cada acumulado. El tiempo no depende de cuándo grabó el reloj | — |
+| 4. Cruce de fin | El primero con el mismo sentido **después de recorrer ≥ 0,9 × largo** (*cambio 2*: un circuito, con inicio y fin juntos, antes casaba el fin a los 0 m y perdía el paso) y antes de 1,15 × largo + 2 × tolerancia. Otro cruce de inicio antes reinicia | `largoMin` 0,9 · `largoMax` 1,15 |
+| 5a. Corredor | Los vértices entre puertas, a ≤ tolerancia de la línea del segmento; hasta un 5 % del recorrido fuera, ninguno a > 3 × tolerancia | `fueraMax` 0,05 |
+| 5b. Cobertura | El segmento remuestreado cada 25 m: el 95 % de sus puntos tiene un LADO de la traza (no un vértice: en recta están a ~80 m) a ≤ tolerancia (*cambio 3*: antes el 100 %) | `coberturaMin` 0,95 |
+| 6. Medidas | `duracion_s` = Δ`t_s`; `pausa_s` = Δ`t_s` − Δ`mov_s`; `distancia_m` = Δ`d_m`; potencia, NP (solo si dura ≥ 60 s), pulso y cadencia con las fórmulas de §1.2 (*cambio 4*: el divisor es Δ`mov_s`, el canal que F0 añadió); velocidad = distancia / duración; VAM = `subida_m` DEL SEGMENTO / duración, solo si `tipo = 'subida'` | — |
+| 7. Calidad | `con_pausa` si `pausa_s` > 10; `gps_dudoso` si usó la holgura de 5a o 5b. Se guardan igual; **el mejor solo cuenta los `ok`** | `PAUSA_S` (ya existe) |
+
+Sentido: solo el del segmento. Bajarlo no cuenta. Varias pasadas en una salida
+(series en cuesta) dan `indice` 1, 2, 3…
+
+Deporte de la actividad: `esAlAireLibre` (de `traza-resumida.ts`) y la familia
+de `lib/actividades/fusion.ts` (`familiaDeporte`) → `bici` (carretera, grava,
+montaña) o `carrera` (asfalto, trail). Rodillo, virtual, natación y senderismo,
+fuera. No se escribe otro clasificador.
+
+`w_kg`: con el peso de la fisiología vigente ese día; sin peso, vacío.
+
+### 4.2 Dónde corre (las lecturas no escriben)
+
+| Camino | Cuándo | Con qué cliente | Qué hace |
+|---|---|---|---|
+| **A · Al llegar** | Justo después de guardar la traza, en las tres escrituras que ya usan `trazaParaGuardar`: `detalle.ts` con sesión (las dos apps), `traida-automatica.ts` sin sesión (cron 05:00, webhook, `/api/atleta/traer`) y `scripts/rellenar-trazas.ts` | Sesión → RLS + `segmento_pasos_reemplazar`; sin sesión → `icu_traida_segmentos` + `icu_traida_pasos` | UNA función, `detectarAlLlegar` (`lib/segmentos/al-llegar.ts`): los segmentos del atleta y de su entrenador, prefiltro en memoria, detector, reemplazo |
+| **B · Al crear** | La acción de crear o de cambiar la tolerancia | Sesión | La búsqueda en el histórico (§4.4) |
+| **C · Red** | En el mismo cron diario, para atletas con algún segmento: las trazas con `updated_at` de las últimas 48 h | Sin sesión | Lo mismo que A. Cubre una traza guardada desde el detalle de una actividad antigua y un A que falló |
+| **D · A mano** | ⋯ → «Buscar otra vez» en la ficha del segmento | Sesión | B entero |
+
+Las tres pantallas (lista, ficha, detalle de la actividad) hacen **solo
+`select`** de `segmento_pasos`. Las subidas detectadas se calculan al pintar y
+no se guardan. Ninguna página llama al detector.
+
+Si A falla, la traída no falla: se registra y sigue (lo recoge C).
+
+### 4.3 Coste (estimado; se mide en el paso 1)
+
+- Detector: O(vértices) con una rejilla de 50 m sobre el segmento; ~800
+  vértices por 2 h → **< 1 ms** por par.
+- Al llegar: ≤ 100 + 300 cajas en memoria, casi siempre < 10 pares → ms.
+- Histórico de un atleta: ~250 salidas/año × ~10-17 KB = 2,5-4 MB por año de
+  trazas; el prefiltro de caja deja pasar las de su zona. Tandas de 50 trazas.
+- Terceros: **0 €**. Ni IA, ni Overpass, ni CNIG, ni API de pago.
+
+### 4.4 El histórico
+
+`buscarEnHistorico(segmentoId, cursor?)` (acción de servidor,
+`lib/segmentos/historico.ts`):
+
+1. Lista ligera de sus actividades (id, tipo, comienzo) con `leerTodas`
+   (PostgREST corta en 1.000 filas y no avisa).
+2. Trazas del atleta cuya caja contiene la del segmento, ordenadas por
+   `actividad_id`, de 50 en 50 desde el cursor; las de otro deporte se saltan
+   en memoria.
+3. Detector y `segmento_pasos_reemplazar` por actividad.
+4. Devuelve `{ miradas, encontradas, siguiente }`; con ~8 s gastados corta y
+   devuelve el cursor. El navegador repite mientras haya `siguiente`. Al acabar,
+   `buscado_at = now()`.
+
+Si el atleta se va a medias, `buscado_at` sigue vacío y la ficha enseña «Seguir
+buscando». Relanzar es seguro (clave única y reemplazo). Cambiar la tolerancia
+sube `version`, borra los pasos y relanza. **La forma no se edita** en los pasos
+1 y 2: para otros extremos, otro segmento.
+
+Qué histórico hay: lo que tenga tiempo por vértice, es decir **lo de icu** (172
+hoy, en cuanto `npm run trazas:rellenar` las pase a `actividad_trazas`). Los dos
+años de TrainingPeaks no se pueden cronometrar hasta reimportar sus .FIT (D4).
+Cuando lleguen, la misma sesión tendrá dos trazas (`i…` y `tp-…`): al guardar
+los pasos de una `tp-…` se salta si su grupo fundido (`agruparFuentes`) ya tiene
+traza de icu.
+
+### 4.5 Precisión, a medir antes de dar el paso 1 por bueno
+
+Sobre 20 pasos reales: (a) el tiempo del detector contra el de la serie de 1 s
+de icu — si la diferencia pasa de 1 s, los pasos encontrados se afinan con la
+serie de su actividad (una fila por actividad con paso, no por actividad
+mirada); (b) el porcentaje de `gps_dudoso` — si pasa del 20 %, se revisan
+tolerancia y holguras antes de enseñar nada.
+
+---
+
+## 5. Pantallas (Nexo, móvil primero; tablas densas, sin leyendas; de tú)
+
+### 5.1 Cómo vive dentro de `/rutas`
+
+La sección sigue llamándose «Mis rutas» y gana un selector de tres:
+**Rutas · Mapa · Segmentos** (`/rutas`, la pestaña de mapa de F1,
+`/rutas/segmentos`). Si F1 ya trae su selector, «Segmentos» es su tercera
+entrada; no se hace otro.
+
+| Ruta | Qué |
+|---|---|
+| `/rutas/segmentos` | La lista |
+| `/rutas/segmentos/[id]` | La ficha |
+| `/rutas/segmentos/nuevo?actividad=…` · `?ruta=…` | Crear (§3) |
+
+En la pestaña Mapa, una ficha «Segmentos» enciende su capa (línea de otro color
+sobre las trazas); tocar uno abre su ficha. Entradas: el detalle de una
+actividad y el menú ⋯ de una ruta. Sin pestaña nueva en la barra.
+
+### 5.2 Lista — «Mis segmentos»
+
+Sin mapa (no se gasta un contexto WebGL en una lista). Una fila por segmento,
+los de pasada más reciente primero; archivados, plegados al final.
+
+| Segmento | Mejor | Último | Δ |
+|---|---|---|---|
+| **Alto del León** 🚲<br><small>6,9 km · 7,1 % · 38</small> | 21:04 | 22:10 · 12-oct | +1:06 |
+
+La segunda línea del nombre lleva km · % · veces: a 375 px no caben como
+columnas. Desde 768 px pasan a columnas (`km`, `%`, `m+`, `Veces`). Arriba,
+fichas `Bici · Carrera` si hay de los dos. Vacía: «Aún no tienes segmentos» y el
+botón «Crear desde una actividad» (abre sus actividades con recorrido).
+
+### 5.3 Ficha del segmento
+
+1. Nombre; ⋯ → Renombrar · Ancho (Estrecho 15 · Normal 25 · Ancho 40) · Buscar
+   otra vez · Crear el de vuelta · Archivar · Borrar.
+2. Una línea: `6,9 km · 7,1 % · 490 m+`.
+3. **Mapa** (`MapaBase`, estilo `calles`, con su botón 3D): la línea, inicio y fin.
+4. **Perfil** del segmento (sus `alturas`).
+5. Dos cifras grandes: **Mejor** `21:04 · 3-jun-2026` · **Último** `22:10 · 12-oct · +1:06`.
+6. **Tendencia**: un SVG de puntos, fecha en horizontal y tiempo en vertical con
+   lo rápido arriba, el mejor relleno. Sin ejes rotulados ni texto: los números
+   están en la tabla de debajo. Con menos de 3 pasos no se pinta.
+7. **Tiempos**: una fila por paso, el más reciente primero; tocar una cabecera
+   ordena; tocar una fila abre la actividad.
+
+| Fecha | Tiempo | Δ | W | FC | VAM |
+|---|---|---|---|---|---|
+| 12-oct-26 | 22:10 | +1:06 | 251 | 158 | 1.326 |
+| 3-jun-26 | **21:04** | — | 268 | 164 | 1.396 |
+
+Carrera: `Ritmo` en vez de `W` (y `W` si la traza lo trae). `VAM` solo en
+subidas. Columnas sin dato en ningún paso, no se pintan. `con_pausa` y
+`gps_dudoso` van como una marca pegada al tiempo (`22:10 ⏸`, `22:10 ~`) con su
+texto para lector de pantalla. La primera columna queda fija al desplazar de
+lado (el patrón `FIJA`). Con más de un año, fichas por año.
+
+Mientras `buscado_at` está vacío: una barra fina de progreso y «Seguir buscando»
+si se paró.
+
+### 5.4 En el detalle de una actividad
+
+En `detalle-del-recorrido.tsx` (el mismo componente, gemelo en la app del
+entrenador), dos tablas nuevas, solo si tienen filas:
+
+**Segmentos**
+
+| Segmento | Tiempo | Δ | W | n.º |
+|---|---|---|---|---|
+| Alto del León | 22:10 | +1:06 | 251 | 4 de 38 |
+| Cuesta del cementerio · 1 | **3:41** | Mejor | 312 | 1 de 12 |
+
+`n.º` es el puesto entre SUS pasos `ok`. Tocar la fila abre la ficha.
+
+**Subidas** (paso 2)
+
+| km | Largo | % | m+ | Tiempo | W | |
+|---|---|---|---|---|---|---|
+| 23,4 | 1,8 km | 6,4 | 117 | 7:42 | 262 | Guardar |
+
+En la app del entrenador se ven las dos (la RLS ya le deja leer los segmentos y
+pasos de sus atletas), sin «Guardar» ni «Crear» hasta el paso 3.
+
+---
+
+## 6. Límites legales (reglas para quien lo construya)
+
+1. **Nada de Strava.** Ni sus segmentos, ni sus nombres, ni sus ids, ni
+   clasificaciones, ni trazas que vinieran de Strava (la traída ya las descarta:
+   `esDeStrava`). La pantalla de crear no acepta enlaces ni ids de segmentos de
+   nadie: un segmento sale de una actividad o una ruta DEL atleta y el nombre lo
+   escribe él.
+2. **Nada importado de Garmin Connect «Segments»**, ni se manda un segmento al
+   reloj, ni se guía en vivo. El dato de Garmin llega solo por intervals.icu,
+   con la conexión del atleta.
+3. **Medir lo pasado, no recomendar lo futuro.** Queda fuera del casamiento
+   perfil-a-perfil patentado (`tramos-propios` §8.1). Prohibido sin revisión
+   legal: «este segmento te sirve para el entreno de hoy», buscar un segmento
+   «parecido» a una subida de la carrera objetivo, ordenar segmentos por lo que
+   toca entrenar. **Comprobable:** `lib/segmentos/` no importa nada de
+   `lib/rutas/exigencia.ts`, `lib/rutas/sesion-de-hoy.ts`, `lib/planning/` ni
+   `lib/workouts/`, y «Dónde entrenar» no importa `lib/segmentos/` (test de
+   dependencias).
+4. **Sin clasificaciones entre atletas.** Un paso lo ven su atleta y su
+   entrenador, que ya ve la actividad entera. Enseñar a B el paso de A hecho con
+   datos de Garmin puede ser redistribuir (§5.2(o) de su licencia): no entra.
+5. **Si icu corta lo de Garmin** (anunciado el 9-oct, sin fecha), se pierden los
+   pasos NUEVOS de quien use Garmin; lo guardado sigue midiendo. Qué pasa con
+   conservar lo ya guardado no se ha mirado con el texto en la mano.
+6. **Sin búsqueda de patentes** sobre casar una traza con un segmento fijo
+   (`tramos-propios` §8.1): hacerla antes de abrirlo más allá de los atletas de
+   prueba. Esto no es opinión legal.
+7. **Mapa**: la atribución la pinta `MapaBase`; el segmento no se ajusta a
+   calles de OSM.
+
+---
+
+## 7. Pasos de entrega
+
+Antes de empezar: F0 con commit, su migración aplicada y `npm run trazas:rellenar`
+pasado; F1b con `MapaBase` en las dos apps.
+
+### Paso 1 — Crear desde una actividad y medir (Nexo)
+
+Migración §2.1 + su prueba · `lib/segmentos/` (`detectar`, `al-llegar`,
+`historico`, lecturas y escrituras; lo puro, ESPEJO) · crear desde una actividad
+(§3.1 sin atajos) · caminos A, B y C (§4.2) · lista y ficha sin tendencia ·
+RGPD y test del grupo · fila en `VOCABULARIO.md` · nota en la cabecera de
+`tramos-propios/propuesta.md` que apunte aquí.
+
+Hecho cuando:
+
+- [ ] La prueba de la migración en PGlite pasa: un atleta no lee ni escribe los
+      de otro; su entrenador los lee y no los cambia; otro entrenador, nada;
+      `anon`, nada; el tope y la coherencia del paso saltan.
+- [ ] La actividad de la que se creó un segmento da SIEMPRE un paso, con el
+      tiempo que enseñaba la pantalla de crear ± 1 s.
+- [ ] Tests del detector con trazas de forma real: sentido contrario no cuenta;
+      la calle paralela no cuenta; el atajo no cuenta; un circuito cerrado
+      cuenta; 6 series en cuesta dan 6 pasos; una parada da `con_pausa`.
+- [ ] Medido sobre 20 pasos reales (§4.5): error contra la serie de 1 s y
+      porcentaje de `gps_dudoso`, escritos en este documento.
+- [ ] Una actividad nueva que pasa por un segmento aparece en su ficha tras la
+      traída, sin abrir ninguna pantalla.
+- [ ] Abrir lista, ficha y detalle de actividad no hace ninguna escritura
+      (comprobado en el registro de la base).
+- [ ] Sin la migración, la lista dice que aún no se pueden guardar segmentos y
+      nada se rompe (el patrón `sin-tabla` de `rutas-queries.ts`).
+- [ ] Crear y ficha vistos en un iPhone y un Android reales a 375 px: los
+      tiradores se cogen con el pulgar y se marca una cuesta de 500 m en una
+      salida de 100 km.
+
+### Paso 2 — En la actividad, desde una ruta y las subidas
+
+Tablas «Segmentos» y «Subidas» en el detalle (las dos apps) · crear desde una
+ruta · `subidas.ts` + «Guardar» + atajos de subidas y vueltas en la pantalla de
+crear · tendencia · capa en la pestaña Mapa · «Buscar otra vez», «Crear el de
+vuelta», «Ancho».
+
+Hecho cuando:
+
+- [ ] El entrenador ve, en el detalle de la actividad de su atleta, los mismos
+      pasos que el atleta; no puede crear ni cambiar.
+- [ ] Las subidas detectadas de 10 salidas reales, revisadas a ojo contra su
+      perfil; los umbrales que se queden, escritos aquí con «NO VERIFICADO» o
+      con su fuente.
+- [ ] Una subida ya guardada sale con el nombre de su segmento, no con «Guardar».
+- [ ] El test de dependencias del §6.3 pasa.
+
+### Paso 3 — El entrenador y lo repetido
+
+Los segmentos DEL ENTRENADOR sobre las mismas tablas (`tramos-propios` §6:
+lista, ficha «Por atleta», crear desde la actividad de un atleta) · el atleta ve
+sus pasos en los de su entrenador (D2; una policy más de `select`) · subidas
+repetidas en ≥ 3 salidas como sugerencia (columna `estado`, migración propia) ·
+el histórico de TrainingPeaks (D4).
+
+Hecho cuando:
+
+- [ ] `git grep -i "tramo_pasos\|lib/tramos"` no encuentra nada: no nació un
+      segundo modelo.
+- [ ] Un segmento del entrenador mide a todos sus atletas y cada atleta ve solo
+      sus pasos.
+
+---
+
+## 8. Decisiones del dueño (la recomendada, primero)
+
+**D1 · El nombre, en las dos apps y en el código**
+- **A) «Segmentos» en las dos apps y `segmentos` / `segmento_pasos` en el
+  código. En la app del entrenador, las tarjetas de sesión dejan de decir
+  «3 segmentos» y dicen «3 partes». «Tramos para las series» de Nexo se queda
+  como está.** *(recomendada: una palabra para una cosa, y es la que elegiste)*
+- B) «Mis segmentos» en Nexo y «Tramos» en la app del entrenador (dos palabras
+  para lo mismo).
+- C) «Tramos» en todo y renombrar «Tramos para las series».
+
+**D2 · ¿Ve el atleta sus tiempos en los segmentos de su entrenador?**
+- **A) Sí, solo los suyos, marcados «De tu entrenador», en el paso 3.**
+  *(recomendada)*
+- B) No: cada uno ve solo los que creó.
+- C) Sí, y con la clasificación del grupo (necesita mirar antes la licencia de
+  Garmin; no recomendada).
+
+**D3 · Las subidas que la app detecta sola**
+- **A) Se proponen en la actividad y las guardas tú con un toque; sin
+  categorías.** *(recomendada)*
+- B) Las que repitas tres veces se guardan solas.
+- C) Sin subidas automáticas.
+
+**D4 · Los dos años de TrainingPeaks**
+- **A) Empezar con lo que ya tiene tiempo (lo de intervals.icu) y, en el paso 3,
+  volver a subir los .FIT del ZIP para medir también lo anterior.**
+  *(recomendada: no frena el paso 1)*
+- B) Reimportar los .FIT antes de empezar.
+- C) No reimportar: los segmentos miden solo desde que hay intervals.icu.
+
+---
+
+## Decisiones del dueño (18-nov-2026, encuesta)
+
+- **D1 · Nombre:** «Segmentos» en las dos apps (`segmentos` / `segmento_pasos` en código). Las tarjetas de sesión del entrenador pasan a decir «partes». «Tramos para las series» de Nexo se queda.
+- **D2 · Segmentos del entrenador:** el atleta ve sus tiempos en ellos, solo los suyos. Sin clasificación del grupo.
+- **D3 · Subidas detectadas:** se proponen en el entreno y el atleta las guarda con un toque. Sin categorías.
+- **D4 · Histórico de TrainingPeaks:** empezar con lo de intervals.icu y reimportar los .FIT en el paso 3.

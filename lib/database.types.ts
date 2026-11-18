@@ -43,6 +43,56 @@ export type Database = {
           },
         ]
       }
+      actividad_trazas: {
+        Row: {
+          actividad_id: string
+          athlete_id: string
+          canales: Json
+          created_at: string
+          max_lat: number
+          max_lon: number
+          min_lat: number
+          min_lon: number
+          polilinea: string
+          updated_at: string
+          version: number
+        }
+        Insert: {
+          actividad_id: string
+          athlete_id: string
+          canales: Json
+          created_at?: string
+          max_lat: number
+          max_lon: number
+          min_lat: number
+          min_lon: number
+          polilinea: string
+          updated_at?: string
+          version?: number
+        }
+        Update: {
+          actividad_id?: string
+          athlete_id?: string
+          canales?: Json
+          created_at?: string
+          max_lat?: number
+          max_lon?: number
+          min_lat?: number
+          min_lon?: number
+          polilinea?: string
+          updated_at?: string
+          version?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "actividad_trazas_athlete_id_fkey"
+            columns: ["athlete_id"]
+            isOneToOne: false
+            referencedRelation: "athletes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       ai_conversations: {
         Row: {
           created_at: string
@@ -6031,6 +6081,15 @@ export type Database = {
       icu_traida_sin_streams: {
         Args: { p_athlete_id: string; p_ids: string[]; p_secret: string }
         Returns: string[]
+      }
+      icu_traida_traza: {
+        Args: {
+          p_activity_id: string
+          p_athlete_id: string
+          p_secret: string
+          p_traza: Json
+        }
+        Returns: boolean
       }
       icu_traida_turno: {
         Args: { p_secret: string; p_segundos: number; p_soltar?: boolean }

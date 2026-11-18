@@ -16,6 +16,10 @@ import "server-only";
  * sparkline, la gráfica y la tabla de vueltas. Se guardan en `intervals_activity_details` (migración
  * 20261013100000); sin ella, se avisa y no pasa nada más.
  *
+ * Con los streams recién traídos se guarda también la TRAZA RESUMIDA de la
+ * actividad (`guardarTrazaIcu` → `actividad_trazas`, migración 20261118110000):
+ * lo que pinta el mapa de «Mis rutas» de Nexo y lo que medirán los segmentos.
+ *
  * Lo llaman la traída (`app/api/intervals-icu/sync/route.ts`) y el detalle de
  * la actividad (`app/(app)/actividades/[id]/page.tsx`); en entrenos-online,
  * también la traída sin sesión (cron y «traer al momento», que guarda por su
@@ -24,7 +28,9 @@ import "server-only";
 
 import { icuGet } from "@/lib/intervals/http";
 import type { IcuCredential } from "@/lib/intervals/auth";
+import { serieDeStreams } from "@/lib/actividades/serie";
 import { compactarStreams, type StreamsCompactos } from "@/lib/actividades/streams";
+import { trazaParaGuardar } from "@/lib/actividades/traza-resumida";
 import { esFaltaDeEsquema, type ClienteActividades } from "@/lib/actividades/leer";
 import type { Json, TablesInsert } from "@/lib/database.types";
 
@@ -140,10 +146,44 @@ export function picoDeVatios(streams: StreamsCompactos | null): number {
 }
 
 /**
+ * Guarda la traza resumida de UNA actividad (`lib/actividades/traza-resumida.ts`)
+ * a partir de sus streams, si tiene recorrido: ni rodillo, ni mundo virtual, ni
+ * GPS quieto. Lee de la actividad su atleta, su deporte y si fue en rodillo.
+ * Es accesorio: nunca tumba la traída; sin la migración 20261118110000 lo dice
+ * y sigue. Devuelve si la guardó.
+ */
+export async function guardarTrazaIcu(supabase: ClienteActividades, icuActivityId: string, streams: StreamsCompactos | null): Promise<boolean> {
+  if (!streams?.lat || !streams.lng) return false;
+  try {
+    const { data: actividad, error } = await supabase
+      .from("intervals_activities")
+      .select("athlete_id, type, trainer")
+      .eq("id", icuActivityId)
+      .maybeSingle();
+    if (error || !actividad) return false;
+    const fila = trazaParaGuardar({
+      actividadId: icuActivityId,
+      athleteId: actividad.athlete_id,
+      tipo: actividad.type,
+      rodillo: actividad.trainer,
+      serie: serieDeStreams(streams),
+    });
+    if (!fila) return false;
+    const { error: e } = await supabase.from("actividad_trazas").upsert(fila, { onConflict: "actividad_id" });
+    if (!e) return true;
+    if (esFaltaDeEsquema(e)) console.warn("[icu.detalle] actividad_trazas no existe (migración 20261118110000): la traza no se guarda.");
+    else console.warn("[icu.detalle] traza", icuActivityId, e.message);
+  } catch (e) {
+    console.warn("[icu.detalle] traza", icuActivityId, e instanceof Error ? e.message : "error");
+  }
+  return false;
+}
+
+/**
  * Trae streams e intervalos de UNA actividad de intervals.icu y los guarda en
  * su detalle (sin tocar las zonas, que se guardan al traer la actividad). El
  * pico de potencia (`max_watts`), que su modelo de actividad no da, sale de
- * los streams.
+ * los streams; y de ellos, también, su traza resumida.
  */
 export async function traerDetalleIcu(input: {
   supabase: ClienteActividades;
@@ -169,6 +209,8 @@ export async function traerDetalleIcu(input: {
     console.error("[icu.detalle] upsert", icuActivityId, error);
     return { ok: false, motivo: "base", mensaje: error.message };
   }
+
+  await guardarTrazaIcu(supabase, icuActivityId, streams);
 
   const pico = picoDeVatios(streams);
   if (pico > 0) {

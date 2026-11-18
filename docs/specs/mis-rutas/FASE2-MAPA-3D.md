@@ -4,8 +4,11 @@
 > con SELECT de esquema y recuentos, y las páginas reales de los proveedores).
 > Petición del dueño: «copiar un poco el sistema de Garmin con *mis segmentos*;
 > un mapa 3D de tus rutas, con todas las rutas de tus entrenos en el mapa».
-> Estado: PROPUESTA. Nada construido. La fase 1 de «Mis rutas» (`/rutas`: GPX y
-> pueblos guardados con el tiempo por el camino) la construye otro agente.
+> Estado (18-nov, tarde): **F0, F1b y F1 CONSTRUIDAS** en el árbol de trabajo de
+> las dos apps, sin commit y con la migración sin aplicar: qué se hizo y qué
+> cambió del plan, en **§9**. F2 («Mis segmentos») está diseñada en
+> [`MIS-SEGMENTOS.md`](MIS-SEGMENTOS.md). Los §1-§8 son el estudio de la mañana
+> y se dejan como estaban (sus cifras son las de entonces).
 
 **Antecedente obligado:** [`docs/specs/tramos-propios/propuesta.md`](../tramos-propios/propuesta.md)
 (24-oct) ya diseña los segmentos del ENTRENADOR («tramos»): modelo, detección por
@@ -225,6 +228,127 @@ El histórico de TP sirve para el mapa desde F1; para segmentos hay que **reimpo
   al llegar.** *(recomendada: gratis, y la ventana se puede cerrar sin aviso)*
 - B) Solo desde ahora.
 - C) Esperar a Garmin directo.
+
+---
+
+## 9. Lo construido el 18-nov (F0 · F1b · F1) y lo que cambió del plan
+
+Decisiones del dueño aplicadas: D1 = A (MapLibre para todo, Leaflet retirado en
+el mismo paso), D2 = A (OpenFreeMap; relieve de Mapterhorn), D4 = A, 3D apagado
+tras un botón, y el mapa solo para el atleta (y su entrenador), nunca el grupo.
+
+### 9.1 F0 · la traza resumida
+
+- **Una TABLA, `actividad_trazas`** (migración `20261118110000_actividad_trazas.sql`,
+  copia `docs/entregables/aplicar-en-supabase/20-actividad-trazas.sql`, probada en
+  PGlite: `lib/actividades/migracion-actividad-trazas.test.ts`), no una columna
+  del detalle de intervals.icu: es de CUALQUIER fuente (clave = el id de la
+  fuente, `i…` o `tp-…`, como `actividad_clima`), lleva `athlete_id` (RLS del
+  patrón rápido: el atleta las suyas, su entrenador las de sus atletas; al
+  guardar, la actividad tiene que ser de ese atleta) y su caja indexada. La
+  escritura sin sesión, por la RPC `icu_traida_traza` (secreto `icu_traida`).
+- **El contrato** es `lib/actividades/traza-resumida.ts` (ESPEJO idéntico en las
+  dos apps, con su test): la polilínea + `t_s`, `d_m`, `alt_m`, `trabajo_j`,
+  `np4`, `latidos`, `ciclos` de `tramos-propios` §2.2. Vértices: Douglas-Peucker
+  a 3 m + los dos lados de cada pausa + uno cada 10 s; tope de 3.000.
+- **Quién la escribe** (los tres con la MISMA función, `trazaParaGuardar`): el
+  detalle con sesión (`guardarTrazaIcu` en `detalle.ts`, las dos apps: «Traer
+  actividades» y abrir una actividad sin detalle), la traída sin sesión
+  (`trazaSinSesion` en `lib/intervals/traida-automatica.ts`: cron y «traer al
+  momento») y, para lo ya guardado, `scripts/rellenar-trazas.ts`
+  (`npm run trazas:rellenar`; en seco por defecto, `--apply --backup`,
+  `--deshacer`, `--rehacer`). Abrir una pantalla NO calcula ni guarda nada.
+
+**Cambios sobre el plan y sobre §2.2:**
+
+| Cambio | Por qué |
+|---|---|
+| Canal nuevo **`mov_s`** (segundos GRABANDO acumulados) | Las medias de un trozo con una pausa dentro necesitan el tiempo grabado como divisor; `t_s` es reloj de pared. Potencia = Δ`trabajo_j`/Δ`mov_s`; pulso = 60·Δ`latidos`/Δ`mov_s` |
+| **`np4` va dividido**: Σ (media de 30 s / 10)⁴·s → NP = 10·(Δ`np4`/Δ`mov_s`)^¼ | El acumulado sin dividir pasa de 10¹⁴ y cuesta el doble de guardar |
+| Los canales se guardan como **TEXTO codificado** (diferencias en base 32, el truco de la polilínea), no como listas | Una lista de números en jsonb cuesta ~10 bytes por número. Medido con una salida INVENTADA de 2 h a 1 Hz: 819 vértices, **17 KB** la fila (2,8 KB la polilínea) frente a 47 KB como listas en JSON. ~8,5 KB por hora. §2.2 estimaba 10-25 KB por salida de 2 h: se cumple solo así. **Sobre salidas reales no está medido**: lo dice el modo en seco del relleno |
+| La traza de TrainingPeaks NO se movió | Sigue en `trainingpeaks_detalle.detalle->>'traza'` (solo la línea). El mapa la pinta como segunda fuente; para medir hay que reimportar los .FIT (MIS-SEGMENTOS, D4) |
+| F0 (b), rellenar el GPS de ago-sep | Lo hizo antes `scripts/rellenar-gps-icu.ts` (172 de 182 con posición): aquí no se tocó |
+
+### 9.2 F1b · un solo motor
+
+- **`components/mapa/mapa-base.tsx`** es la única pieza que pinta un mapa, y es
+  ESPEJO idéntico en las dos apps (con `lib/mapa/proveedores.ts` y
+  `lib/mapa/geometria.ts`). Recibe una caja que encuadrar y capas en GeoJSON
+  (líneas, puntos, flechas); no sabe qué es una actividad.
+- Migrados: `mapa-del-recorrido.tsx` (las DOS apps; el del entrenador era el
+  único mapa de esa app) y `mapa-bucle.tsx` (Nexo; `ajuste-de-tamano.tsx`
+  desaparece: la pieza reencuadra sola). `leaflet`, `react-leaflet` y
+  `@types/leaflet` fuera de los dos `package.json`; `git grep -i leaflet` solo
+  encuentra documentos.
+- **MapLibre 6.18.0, fijado sin `^`** (no la 6.19.0 del estudio: salió el
+  17-nov, un día antes; la 6.18.0 llevaba una semana). v6 funciona con este
+  Next (16.4, Turbopack): solo ESM y WebGL2. Su **worker** va aparte y v6 lo
+  busca junto a su propio fichero; empaquetado no está ahí, así que la pieza le
+  dice dónde (`setWorkerUrl(new URL("maplibre-gl/dist/maplibre-gl-worker.mjs", import.meta.url))`).
+- **Peso, medido en el `next build` de Nexo:** MapLibre **290 KB gzip** (236
+  brotli, 1.070 KB crudo) + su worker **144 KB gzip** (119 brotli) — el estudio
+  (§3) solo contaba lo primero — + 9,8 KB gzip de CSS. Antes, Leaflet: ~42 KB +
+  3,5 de CSS. El JS se pide SOLO al ir a verse un mapa (`import()` dentro del
+  efecto: ningún manifiesto de ruta lo nombra) y el CSS solo va en las cuatro
+  rutas con mapa (`/actividades/[id]`, `/donde-entrenar`, `/rutas/[id]`,
+  `/rutas/mapa`).
+- Varias fichas con mapa (los bucles de «Dónde entrenar») no son varios
+  contextos WebGL: cada mapa se crea al acercarse a la pantalla y se suelta al
+  alejarse.
+- Un mapa dentro de una página que se desplaza se mueve con DOS dedos (o
+  Ctrl + rueda); con uno, sigue bajando la página. El de la actividad en táctil
+  sigue siendo una vista quieta con «Ampliar».
+- **Sin WebGL2** (iOS < 15) no hay mapa: se dibujan solo las líneas, en SVG.
+  No es «el mismo mapa en 2D» que decía §3: MapLibre 6 no pinta sin WebGL2.
+- **Atribución**: la pinta MapLibre con lo que trae cada fuente (OpenFreeMap ·
+  OpenMapTiles · OpenStreetMap siempre; «© Mapterhorn» con el 3D encendido), en
+  letra de 10 px para que quepa en una línea; lo encuadrado deja sitio debajo.
+- **Privacidad y proveedores**: la política de Nexo (`app/privacidad/page.tsx`,
+  §6) nombraba `tile.openstreetmap.org`; ahora nombra OpenFreeMap y Mapterhorn.
+  **La versión del texto NO se ha subido** (subirla vuelve a pedir el
+  consentimiento a todos: lo decide el responsable). `docs/legal/proveedores.md`,
+  al día, con sus [VERIFICAR].
+
+### 9.3 F1 · el mapa de todas
+
+- **`/rutas/mapa`** (pantalla propia, no pestaña ni encima de la lista: `/rutas`
+  es donde se mira el tiempo de una ruta y no debe cargar el mapa ni leer las
+  trazas). Se entra por «Mapa» en `/rutas`.
+- Una capa de líneas (estilo Positron, gris): color por deporte, tinta más fina
+  cuantas más salidas; las rutas guardadas encima, en tinta con funda. Chips:
+  cada deporte enciende y apaga el suyo (su punto es la leyenda) y el periodo
+  (3 meses · 12 meses · Todo); filtran en el propio mapa. Tocar una ruta
+  guardada pone su nombre con el enlace a su detalle. «3D»: relieve + sombreado
+  + inclinación. Se abre encuadrando el 90 % de las salidas más cercanas a la
+  del medio (una carrera lejos no aleja el mapa).
+- Lo que viaja: cada línea aligerada en el servidor a 10 m y ≤ 400 puntos
+  (`lib/rutas/mapa-de-trazas.ts`); la lectura (`lib/rutas/trazas-queries.ts`)
+  usa `leerActividades`, así que la misma sesión por intervals.icu y por
+  TrainingPeaks sale UNA vez (manda la traza de icu).
+- **`/rutas/[id]`**: la ruta en el sentido elegido y una flecha de viento en
+  mitad de cada tramo de la tabla (hacia donde va el aire; rojo de cara, verde
+  a favor), que cambia con la hora, el sentido y la velocidad.
+- «Mis datos» (RGPD) ya exporta `actividad_trazas` y `athlete_routes` (esta
+  faltaba desde la fase 1).
+
+**No hecho:** tocar una línea de entreno → su actividad (§5: con cientos de
+líneas superpuestas el toque elige una al azar; queda para cuando haya una lista
+al lado); el filtro por año (son tres periodos); sombreado en 2D (el relieve
+solo se pide con el 3D, para no bajar teselas de más en el móvil).
+
+### 9.4 Sin verificar
+
+- En un iPhone y un Android reales (memoria del 3D, gestos de dos dedos, la
+  atribución que se pliega al mover el mapa). Las capturas (`entrenos-atleta/.qa-shots/mapa/`,
+  375×812, 1024×1366 y 1366×1024) son de Chromium sin pantalla con WebGL por
+  software y datos INVENTADOS (rutas de BRouter por carreteras del norte de
+  Madrid), con ganchos temporales ya retirados.
+- Contra la base: la tabla no existe hasta aplicar la migración. La RLS y la
+  RPC, solo en PGlite; el relleno no se ha ejecutado.
+- El mapa de la app del entrenador: compila y pasa sus tests, no se ha mirado
+  en pantalla.
+- Tamaños y número de vértices sobre salidas reales; el 10 s entre vértices
+  con relojes en «grabación inteligente».
 
 ---
 

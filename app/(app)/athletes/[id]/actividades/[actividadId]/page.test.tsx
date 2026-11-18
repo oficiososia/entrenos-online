@@ -4,7 +4,7 @@
  * parciales…) no sale si la traza era lo único. Sin GPS no hay mapa ni hueco.
  *
  * La página es un Server Component async: se llama y se pinta a HTML estático.
- * El mapa (Leaflet, solo cliente) se finge; el detalle del recorrido es el de
+ * El mapa (MapLibre, solo cliente) se finge; el detalle del recorrido es el de
  * verdad, porque es él quien decide si hay algo más que pintar.
  */
 import { createElement } from "react";
