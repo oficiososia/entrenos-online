@@ -242,6 +242,24 @@ describe("detectarPasos", () => {
     expect(detectarPasos(segmentoDeLaTraza(circuito, 2500, 3450), circuito).length).toBeGreaterThanOrEqual(2);
   });
 
+  it("un segmento de VARIAS VUELTAS al mismo circuito (tres a una pista de 400 m): cada paso son tres vueltas, uno por cada vuelta en la que se pudo empezar", () => {
+    // Diez vueltas y un segmento de 1.200 m: las dos puertas están en el mismo sitio y la traza las cruza en cada
+    // vuelta. Cada cruce de fin cierra un paso con el cruce de inicio de tres vueltas antes: ocho pasos que SE PISAN
+    // (vueltas 1-3, 2-4… 8-10), todos del segmento entero. «Veces» cuenta ocho, no tres.
+    const pista = traza([...camino([[63.66, -200], [63.66, 0]]), ...circulo(0, 0, 63.66, 10)], { velocidad: () => 3.5, ruidoM: 1.5 });
+    const pasos = detectarPasos(segmentoDeLaTraza(pista, 1000, 2200), pista);
+    expect(pasos).toHaveLength(8);
+    for (const p of pasos) {
+      expect(p.calidad).toBe("ok");
+      expect(Math.abs(p.distancia_m - 1200)).toBeLessThan(30);
+      expect(Math.abs(p.duracion_s - 1200 / 3.5)).toBeLessThan(9);
+    }
+    // Uno por vuelta: cada uno empieza una vuelta (400 m) después del anterior.
+    for (let i = 1; i < pasos.length; i++) expect(Math.abs(pasos[i].t_inicio_s - pasos[i - 1].t_inicio_s - 400 / 3.5)).toBeLessThan(6);
+    // Y uno es el trozo del que se cortó.
+    expect(pasos.some((p) => Math.abs(p.t_inicio_s - 1000 / 3.5) < 6)).toBe(true);
+  });
+
   it("una ida y vuelta por la misma recta, cinco veces: el trozo de ida da cinco pasos y la vuelta, ninguno", () => {
     const recta = camino([[0, 0], [600, 0]]);
     const salida = traza(Array.from({ length: 5 }, () => [...recta, ...alReves(recta)]).flat(), { velocidad: () => 3.5 });

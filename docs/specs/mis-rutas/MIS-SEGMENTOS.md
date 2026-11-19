@@ -1,11 +1,13 @@
 # Mis rutas — «Mis segmentos»: diseño para construir
 
 > 18-nov-2026. Etapa F2 de [`FASE2-MAPA-3D.md`](FASE2-MAPA-3D.md). **El PASO 1
-> (crear desde una actividad y medir, en Nexo) está CONSTRUIDO** en el árbol de
-> trabajo de las dos apps, sin commit y con la migración sin aplicar: qué se
-> hizo, qué cambió de este diseño y qué queda sin verificar, en **§9**. Los
-> §1-§8 son el diseño tal como se escribió por la mañana (donde §9 dice otra
-> cosa, manda §9). Petición del dueño: «copiar un poco el
+> (crear desde una actividad y medir, en Nexo) está EN PRODUCCIÓN** (19-nov:
+> Nexo `76a130f`, app del entrenador `8f84029b`, migración 21 aplicada): qué se
+> hizo, qué cambió de este diseño y qué queda sin verificar, en **§9**. **El
+> PASO 2 del lado del atleta** (en la actividad, desde una ruta, las subidas
+> que se proponen y «Archivar») está construido en el árbol de trabajo de Nexo,
+> sin commit: **§9.7**. Los §1-§8 son el diseño tal como se escribió el 18 por
+> la mañana (donde §9 dice otra cosa, manda §9). Petición del dueño: «copiar un poco el
 > sistema de Garmin con *mis segmentos*». Nombre en pantalla elegido por él:
 > **«Mis segmentos»**.
 >
@@ -580,12 +582,17 @@ vuelta», «Ancho».
 Hecho cuando:
 
 - [ ] El entrenador ve, en el detalle de la actividad de su atleta, los mismos
-      pasos que el atleta; no puede crear ni cambiar.
+      pasos que el atleta; no puede crear ni cambiar. **Fuera del encargo del
+      19-nov** (la interfaz del entrenador): sin hacer.
 - [ ] Las subidas detectadas de 10 salidas reales, revisadas a ojo contra su
       perfil; los umbrales que se queden, escritos aquí con «NO VERIFICADO» o
-      con su fuente.
-- [ ] Una subida ya guardada sale con el nombre de su segmento, no con «Guardar».
-- [ ] El test de dependencias del §6.3 pasa.
+      con su fuente. **Sin hacer**: los umbrales están en §9.7, todos NO
+      VERIFICADOS, probados solo con perfiles inventados.
+- [x] Una subida ya guardada no vuelve a salir con «Guardar». Cambiado: no
+      sale en «Subidas» (ya está, con su nombre y su tiempo, en la tabla
+      «Segmentos» de encima). `en-la-actividad.test.ts`, `segmentos-queries.test.ts`.
+- [x] El test de dependencias del §6.3 pasa (`fronteras.test.ts` de Nexo: cubre
+      también `subidas.ts` y `en-la-actividad.ts`).
 
 ### Paso 3 — El entrenador y lo repetido
 
@@ -765,13 +772,13 @@ dos «2 pasos» eran dos pasadas de verdad.
   `mapa-de-rutas.module.css`, no visto con un mapa (el atleta de prueba no
   tiene salidas con GPS).
 - **`w_kg`** queda vacío (ninguna pantalla lo enseña; falta decidir de dónde
-  sale el peso de cada día).
+  sale el peso de cada día). *(Mirado en el paso 2 y dejado, con el porqué: §9.7.)*
 - **Crear desde una actividad que solo tiene la línea de TrainingPeaks**
   (§3.1): no. El botón sale solo en las de intervals.icu con traza guardada.
-- **«Archivar»**: la columna está y la lista los manda al final; no hay botón.
+- **«Archivar»**: la columna está y la lista los manda al final; no hay botón. *(Hecho en el paso 2: §9.7.)*
 - **La política de privacidad** («recorridos y segmentos», §2.3): no se ha
   tocado el texto (subir su versión vuelve a pedir el consentimiento: lo decide
-  el responsable).
+  el responsable). *(El texto, en el paso 2: §9.7; la versión sigue sin subir.)*
 - **`cortar.ts` no es ESPEJO**: usa `lib/rutas/forma-de-la-ruta.ts`, que la app
   del entrenador no tiene. Para el paso 3 (el entrenador crea) hay que llevar
   las dos allí.
@@ -779,3 +786,100 @@ dos «2 pasos» eran dos pasadas de verdad.
   secciones nuevas (como pasó con `athlete_routes`): aplicar antes de desplegar.
 - «Traer actividades» del entrenador (con sesión) no mide al momento: lo
   recoge el cron siguiente.
+
+### 9.7 Lo construido el 19-nov (paso 2, solo el lado del atleta)
+
+En el árbol de trabajo de Nexo, **sin commit**. Sin migración: la del paso 1 ya
+traía `origen = 'ruta' | 'subida_detectada'` y `archivado_at`. La app del
+entrenador no cambia (salvo un test del detector, igual en las dos).
+
+| Pieza | Dónde (Nexo) |
+|---|---|
+| Las subidas de una salida, pura | `lib/segmentos/subidas.ts` (`detectarSubidas`, `UMBRALES_DE_SUBIDA`) + test. NO es ESPEJO todavía: en la app del entrenador no la usa nadie hasta el paso 3 |
+| Las dos tablas del detalle, puras | `lib/segmentos/en-la-actividad.ts` (`pasosEnLaActividad`: tiempo, Δ, puesto; `subidasPropuestas`: las que aún no son un segmento, con lo de ese día) + test |
+| La lectura | `leerSegmentosDeLaActividad` y `leerOrigenDeRuta` en `segmentos-queries.ts` (solo `select`; sustituye a `tieneRecorridoParaSegmento`) + test |
+| La escritura | `segmentos-escritura.ts`: UNA inserción para los tres orígenes (`actividad`, `ruta`, `subida_detectada`), `insertarSegmentoDeRuta`, `archivarSegmento`; `cortar.ts` gana `lineaDeLaRuta` y el tipo dicho. La action `crearSegmento` es la única creación (actividad o ruta, y `subidaDetectada`) |
+| Pantallas | `components/segmentos/segmentos-de-la-actividad.tsx` («Segmentos» y «Subidas», en la pestaña «Recorrido» del detalle de una actividad) y `guardar-subida.tsx`; `crear-segmento.tsx` es la MISMA pieza de los dos tiradores para una actividad o una ruta (`/rutas/segmentos/nuevo?ruta=…`, con «La ruta entera»); «Crear segmento» bajo el mapa de `/rutas/[id]` y en el ⋯ de cada ruta; «Archivar» / «Recuperar» en el ⋯ de la ficha y los archivados plegados tras un chip en la lista |
+| Guía y privacidad | `lib/ayuda/guia.ts`; `app/privacidad/page.tsx` gana el dato «Tus segmentos» (**sin subir `VERSION_PRIVACIDAD`**: lo decide el responsable) |
+
+**Las subidas (§3.3), como quedaron.** `UMBRALES_DE_SUBIDA`, con nombre,
+configurables y **NO VERIFICADOS** (ninguna salida real mirada):
+
+| Parámetro | Bici | Carrera | De dónde |
+|---|---|---|---|
+| `largoMinM` | 500 | 200 | `tramos-propios` §5 / nuestro |
+| `pendienteMinPct` | 3 | 4 | ídem |
+| `subidaMinM` | 20 | 15 | ídem |
+| `cierreM` / `cierrePct` | 10 / 0,10 | 10 / 0,10 | ídem |
+| `maximasPorActividad` | 20 | 20 | nuestro |
+
+- **`puntosMin` se quitó**: largo (m) × pendiente (%) = 100 × el desnivel neto,
+  así que 1.500 puntos eran «≥ 15 m» y 800, «≥ 8 m»: el mismo umbral que
+  `subidaMinM` (20 / 15), que siempre mandaba.
+- **Regla nueva, sin parámetro propio — el recorte**: del pie a la cima, la
+  subida es la parte que MÁS GANA POR ENCIMA de la recta de `pendienteMinPct`
+  (lo que sobra a cada lado se vuelve a mirar). Sin ella, cinco kilómetros de
+  falso llano delante de un puerto lo dejaban en un 2 % de media y se perdía
+  (test). Un primer intento con «donde 100 m ya suben al x %» fallaba con ±1 m
+  de temblor en la altitud.
+- La altitud es la de la **traza resumida** (un vértice cada ≤ 10 s), llevada a
+  10 m y suavizada a 100 m con `perfilDeAltitud` de `altitud.ts` (no hay otro
+  suavizado). El detalle no lee la serie para esto.
+- **«Guardar» es un toque**: guarda ya, con un nombre de partida («Subida de
+  1,8 km al 6,4 %»), busca en sus salidas y ENTONCES pide el nombre en una hoja
+  (cerrarla lo deja como está). Nace con `tipo = 'subida'` aunque sus medidas no
+  lleguen al umbral de `segmento.ts` (el de carrera es más bajo).
+- **Una subida que ya es un segmento no se propone** (el diseño ponía su nombre
+  en vez del botón). «Ya lo es» = un paso de ESA salida por un segmento suyo
+  comparte con ella ≥ `SUBIDA_YA_GUARDADA.solapeMin` (0,6, NO VERIFICADO) del
+  más largo de los dos. Se compara con lo que midió el detector, no las dos
+  puertas a < 50 m: el pie de una subida detectada se mueve más que eso de una
+  salida a otra. Consecuencias: si el detector no da paso en la propia salida
+  (raro, §9.6) o el segmento está archivado y la salida es posterior, la subida
+  se vuelve a proponer.
+- Lo que la tabla enseña de cada subida (largo, %, m+) es lo de la forma que se
+  guardaría (`formaDelSegmento`), no lo del perfil suavizado.
+
+**Las tablas del detalle (§5.4).** A 375 px, el puesto («2 de 7») y las medidas
+de la subida van bajo la primera celda; desde 768 son columnas. El puesto y el
+«Mejor» solo cuentan los pasos `ok`; un paso dudoso o con parada no tiene
+puesto. El atleta no ve aún los segmentos de su entrenador: sus pasos por ellos
+no salen aquí (paso 3).
+
+**Desde una ruta (§3.2).** Una ruta EN LÍNEA RECTA entre pueblos no deja crear
+(no es un camino). La forma se corta de los puntos guardados de la ruta; sin
+tiempo.
+
+**Lo que se dejó, y por qué:**
+
+- **`w_kg` sigue vacío.** El peso existe (`athletes.body_weight_kg`), pero es UN
+  valor, sin fecha: no hay «el peso vigente ese día» que pide §4.1, y la
+  búsqueda en el histórico pondría el de hoy a pasos de hace meses. Además el
+  camino que más pasos escribe (la traída sin sesión) no ve el peso sin cambiar
+  `icu_traida_segmentos` (migración a pegar), y `segmento_pasos_reemplazar` no
+  reescribe un paso igual para añadírselo: quedaría a trozos. Ninguna pantalla
+  del atleta lo enseña; donde hace falta es en «Por atleta» del entrenador
+  (paso 3), que ya trae migración.
+- **Un segmento de varias vueltas al mismo circuito: sin cambio en el
+  detector.** Funciona (test nuevo, en las dos apps: tres vueltas a una pista,
+  diez vueltas → 8 pasos), pero los pasos SE PISAN (vueltas 1-3, 2-4…): «Veces»
+  y el puesto cuentan de más. Que no se pisen no es un cambio pequeño: hay que
+  elegir cuáles se quedan, y cualquier elección puede dejar fuera el trozo del
+  que se cortó (rompe «la salida de origen da siempre el paso que enseñaba la
+  pantalla de crear»). Decisión del dueño.
+- **`PARAMETROS_DE_DETECCION` no se han tocado**: no hay que repetir la medida
+  de §9.6 por este paso.
+- Del paso 2 del diseño quedan: las dos tablas en la app del entrenador, los
+  atajos de subidas y vueltas dentro de la pantalla de crear (§3.1.5), la capa
+  de segmentos en la pestaña Mapa, «Crear el de vuelta» y «Ancho».
+
+**Arreglo de paso:** el ⋯ de cada ruta en `/rutas` se abría hacia arriba dentro
+de una lista que recorta lo que se sale: en la primera fila el menú no se veía
+(con 0 rutas en producción nadie lo había visto). `mis-rutas.module.css`,
+`.listaConMenu`.
+
+**Sin verificar:** nada contra la base (las lecturas nuevas y el archivado,
+solo con la base de mentira de los tests); en un teléfono real; las subidas,
+con salidas reales. Capturas en `entrenos-atleta/.qa-shots/segmentos-2/`
+(Chromium sin pantalla a 375×812, 1024×1366 y 1366×1024, datos INVENTADOS,
+ganchos temporales retirados).
