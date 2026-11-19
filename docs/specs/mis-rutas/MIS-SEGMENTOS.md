@@ -5,8 +5,10 @@
 > Nexo `76a130f`, app del entrenador `8f84029b`, migración 21 aplicada): qué se
 > hizo, qué cambió de este diseño y qué queda sin verificar, en **§9**. **El
 > PASO 2 del lado del atleta** (en la actividad, desde una ruta, las subidas
-> que se proponen y «Archivar») está construido en el árbol de trabajo de Nexo,
-> sin commit: **§9.7**. Los §1-§8 son el diseño tal como se escribió el 18 por
+> que se proponen y «Archivar») está en producción: **§9.7**. **El PASO 3a** (el
+> entrenador crea los suyos y ve a todos sus atletas; el atleta ve sus tiempos
+> en los de su entrenador) está construido en el árbol de trabajo de las dos
+> apps, sin commit y con la migración 22 sin aplicar: **§9.8**. Los §1-§8 son el diseño tal como se escribió el 18 por
 > la mañana (donde §9 dice otra cosa, manda §9). Petición del dueño: «copiar un poco el
 > sistema de Garmin con *mis segmentos*». Nombre en pantalla elegido por él:
 > **«Mis segmentos»**.
@@ -581,9 +583,9 @@ vuelta», «Ancho».
 
 Hecho cuando:
 
-- [ ] El entrenador ve, en el detalle de la actividad de su atleta, los mismos
-      pasos que el atleta; no puede crear ni cambiar. **Fuera del encargo del
-      19-nov** (la interfaz del entrenador): sin hacer.
+- [x] El entrenador ve, en el detalle de la actividad de su atleta, los mismos
+      pasos que el atleta (y los de sus propios segmentos); los del atleta no
+      los cambia. Hecho en el paso 3a (§9.8), sin ver contra la base.
 - [ ] Las subidas detectadas de 10 salidas reales, revisadas a ojo contra su
       perfil; los umbrales que se queden, escritos aquí con «NO VERIFICADO» o
       con su fuente. **Sin hacer**: los umbrales están en §9.7, todos NO
@@ -604,10 +606,12 @@ el histórico de TrainingPeaks (D4).
 
 Hecho cuando:
 
-- [ ] `git grep -i "tramo_pasos\|lib/tramos"` no encuentra nada: no nació un
-      segundo modelo.
-- [ ] Un segmento del entrenador mide a todos sus atletas y cada atleta ve solo
-      sus pasos.
+- [x] `git grep -i "tramo_pasos\|lib/tramos"` no encuentra nada en el código:
+      no nació un segundo modelo (lo fija `lib/segmentos/fronteras.test.ts` de
+      la app del entrenador).
+- [x] Un segmento del entrenador mide a todos sus atletas y cada atleta ve solo
+      sus pasos. Sobre PGlite (`migracion-segmentos-del-entrenador.test.ts`) y
+      con la base de mentira; **no visto contra la base** (§9.8).
 
 ---
 
@@ -781,7 +785,7 @@ dos «2 pasos» eran dos pasadas de verdad.
   el responsable). *(El texto, en el paso 2: §9.7; la versión sigue sin subir.)*
 - **`cortar.ts` no es ESPEJO**: usa `lib/rutas/forma-de-la-ruta.ts`, que la app
   del entrenador no tiene. Para el paso 3 (el entrenador crea) hay que llevar
-  las dos allí.
+  las dos allí. *(Hecho en el paso 3a: §9.8.)*
 - Sin la migración, la descarga de «Mis datos» marca con error las dos
   secciones nuevas (como pasó con `athlete_routes`): aplicar antes de desplegar.
 - «Traer actividades» del entrenador (con sesión) no mide al momento: lo
@@ -859,7 +863,9 @@ tiempo.
   `icu_traida_segmentos` (migración a pegar), y `segmento_pasos_reemplazar` no
   reescribe un paso igual para añadírselo: quedaría a trozos. Ninguna pantalla
   del atleta lo enseña; donde hace falta es en «Por atleta» del entrenador
-  (paso 3), que ya trae migración.
+  (paso 3), que ya trae migración. *(Resuelto en el paso 3a de otra forma: el
+  peso de cada día SÍ estaba, en la actividad, y los W/kg se derivan al leer:
+  §9.8.)*
 - **Un segmento de varias vueltas al mismo circuito: sin cambio en el
   detector.** Funciona (test nuevo, en las dos apps: tres vueltas a una pista,
   diez vueltas → 8 pasos), pero los pasos SE PISAN (vueltas 1-3, 2-4…): «Veces»
@@ -883,3 +889,106 @@ solo con la base de mentira de los tests); en un teléfono real; las subidas,
 con salidas reales. Capturas en `entrenos-atleta/.qa-shots/segmentos-2/`
 (Chromium sin pantalla a 375×812, 1024×1366 y 1366×1024, datos INVENTADOS,
 ganchos temporales retirados).
+
+### 9.8 Lo construido el 19-nov (paso 3a: el entrenador, y el atleta ve los de su entrenador)
+
+En el árbol de trabajo de las dos apps, **sin commit**. La migración 22
+(`20261119110000_segmentos_del_entrenador.sql`), **sin aplicar**. Fuera de este
+paso: el histórico de TrainingPeaks (D4, lo estudia `REIMPORTAR-FIT-TP.md`), qué
+hacer con los pasos que se pisan en un circuito y las clasificaciones.
+
+| Pieza | Dónde |
+|---|---|
+| Migración 22 (solo crea: una función y UNA policy de lectura) | `supabase/migrations/20261119110000_segmentos_del_entrenador.sql`; copia `docs/entregables/aplicar-en-supabase/22-segmentos-del-entrenador.sql`; prueba en PGlite `lib/segmentos/migracion-segmentos-del-entrenador.test.ts` (8 pruebas). Ni un `drop` ni un `delete`: vale por el MCP |
+| Lo que pasó a ser ESPEJO idéntico en las dos apps | `lib/segmentos/`: `cortar.ts` (+ `columnasDeLaForma` y `motivoDeLaForma`: la forma → las columnas de `segmentos`, una vez), `subidas.ts`, `en-la-actividad.ts`, `resumen.ts`, `perfil.ts`, `historico.ts` (la búsqueda por tandas, ahora por DUEÑO: `{ athleteId }` o `{ coachId }`), con sus tests. Y `lib/rutas/forma-de-la-ruta.ts` (ver «lo movido») |
+| Solo en la app del entrenador | `lib/segmentos/por-atleta.ts` (puro: la tabla por atleta, los W/kg, el resumen de la lista), `del-entrenador-queries.ts` (solo lee), `del-entrenador-escritura.ts`, `fronteras.test.ts`; actions `app/(app)/athletes/segmentos/actions.ts` |
+| Pantallas del entrenador | `/athletes/segmentos` (la lista), `/athletes/segmentos/nuevo` (elegir salida → los dos tiradores), `/athletes/segmentos/[id]` (la ficha: mapa, perfil y «Tiempos» de TODOS sus atletas, con filtro por atleta), la pestaña «Segmentos» de la ficha del atleta (`/athletes/[id]/segmentos`) y, en el detalle de una actividad, «Crear segmento» bajo el mapa y las tablas «Segmentos» y «Subidas». `components/segmentos/` |
+| Nexo | `segmentos-queries.ts` lee también los del entrenador; «De tu entrenador» en la lista, en la ficha (sin ⋯) y en la tabla del detalle de una actividad; una línea en la guía |
+
+**Dónde vive en la app del entrenador.** Cuelga de Atletas, como los grupos
+(`/athletes/segmentos`): es trabajo con las mismas personas y la entrada
+«Atletas» del lateral sigue marcada. Se entra por el botón «Segmentos» de la
+cabecera de `/athletes`, por «Crear segmento» bajo el mapa de una actividad y
+por la pestaña nueva de la ficha (la octava). No hay entrada nueva en el
+lateral.
+
+**Lo movido de `lib/rutas/` (un concepto, un sitio).** `cortar.ts` necesitaba
+`forma-de-la-ruta.ts`, y esta dependía del horario de una ruta
+(`paso-por-la-ruta.ts`, el modelo de velocidad con viento) solo para medir el
+largo y el desnivel, y del lector de GPX solo por el tipo `PuntoDeRuta`. En vez
+de llevar los tres ficheros a la app del entrenador, se dio la vuelta a la
+dependencia: el punto (`PuntoDeRuta`), el remuestreo (`remuestrearRuta`) y sus
+dos números (`REMUESTREO_DE_RUTA`: 25 m y 150 m) viven ahora en
+`forma-de-la-ruta.ts`; el horario y el GPX (que se quedan solo en Nexo) los
+toman de ahí. La misma cuenta y los mismos tests. En la app del entrenador
+entra UN fichero de `lib/rutas/`. De paso, `resumen.ts` escribe el reloj con
+`formatReloj` de `@/lib/format` en las dos apps (en Nexo es un alias de
+`formatTimePrecise`: una sola cuenta).
+
+**Cambios respecto al diseño, y por qué:**
+
+- **`w_kg` NO se guarda: se deriva al leer.** El peso «de ese día» SÍ existe:
+  intervals.icu lo manda en cada actividad y ya está guardado
+  (`intervals_activities.datos->icu_weight`; medido en la base el 19-nov: 181
+  de 184 actividades lo traen, 151 de las 153 de bici y carrera).
+  `athletes.body_weight_kg` es un valor sin fecha y habría dado el peso de hoy
+  a un paso de hace meses. Así que la tabla «Tiempos» del entrenador calcula
+  W/kg = potencia del paso ÷ el peso de SU actividad (`wKgDe`, con un peso
+  creíble de 30 a 200 kg), en una lectura aparte que, si falla, deja la tabla
+  sin esa columna. Sin migración, sin tocar `icu_traida_segmentos` ni
+  `segmento_pasos_reemplazar`, y sin el problema del paso «igual» que no se
+  reescribe. **La columna `segmento_pasos.w_kg` se queda vacía a propósito**
+  (nadie la lee ni la escribe); quitarla es un `drop` que tendría que pegar el
+  dueño. En Nexo no se enseña.
+- **El atleta ve un segmento de su entrenador solo si ya tiene algún tiempo en
+  él.** D2 pide «sus tiempos en los segmentos de su entrenador»: uno por el
+  que aún no ha pasado no tiene tiempos que enseñar, enseñarlo sería decirle
+  adónde ir (§6.3) y además es la forma de una carretera cortada de la salida
+  de OTRO atleta. La policy deja leer todos los de su entrenador; el filtro
+  está en `segmentos-queries.ts` (lista y ficha).
+- **Un segmento del entrenador se guarda SIN `origen_ref`.** Con la policy
+  nueva sus atletas leen esa fila, y la actividad de la que se cortó es de uno
+  de ellos. En la fila queda el trozo de terreno y el nombre que le pone el
+  entrenador (test: ni el id del atleta ni el de la actividad están en lo
+  guardado).
+- **Las subidas SÍ se enseñan al entrenador** (`subidas.ts` pasa a ESPEJO): en
+  el detalle de una actividad, «Subidas» con «Crear segmento»; y en la pantalla
+  de crear, como atajos que ponen los dos tiradores (el §3.1.5 del diseño, que
+  en Nexo sigue sin hacer). El enlace lleva `?subida=n` (su n.º en esa salida),
+  no distancias. No hay «Guardar» de un toque: un segmento del entrenador mide
+  a todos, y se le pone nombre antes.
+- **La ficha vale para dos dueños.** `/athletes/segmentos/[id]` abre también
+  el segmento de un ATLETA (la RLS ya se lo dejaba leer): los mismos dibujos,
+  sus tiempos, sin ⋯. Es donde el entrenador ve «los suyos, solo lectura».
+- **Sin clasificación.** La tabla por atleta se ordena por cualquier columna,
+  pero la diferencia de cada paso es contra el mejor de ESE atleta y no hay
+  puestos entre atletas. Solo la ve el entrenador.
+- **`buscarEnHistorico` es UNA función para los dos dueños.** Con
+  `{ coachId }` no filtra por atleta: la RLS ya deja ver al entrenador solo las
+  trazas de los suyos, y cada paso se guarda con el atleta de su traza.
+- **El deporte y el comienzo de una actividad se leen en UN sitio**
+  (`leerActividadesParaMedir`, `al-llegar.ts`): cuando haya trazas de
+  TrainingPeaks (`tp-…`), se añaden ahí. La parte de TP no está hecha.
+
+**Sin verificar:**
+
+- **Nada contra la base**: la migración 22, solo en PGlite; las lecturas y
+  escrituras nuevas, con la base de mentira de los tests. En producción hay 0
+  segmentos y 0 pasos (19-nov), así que ninguna pantalla se ha visto con datos
+  de verdad.
+- **Crear de verdad desde la pantalla** (guardar → buscar en las salidas →
+  abrir la ficha): no se ha pulsado «Guardar» (escribe en la base). Los
+  tiradores, las flechas y los atajos sí, en Chromium con pantalla táctil.
+- **En un iPad real.** Las capturas (`docs/qa/capturas/segmentos-entrenador/`,
+  1366×1024 y 1024×1366; `entrenos-atleta/.qa-shots/segmentos-3/`) son de
+  Chromium sin pantalla, con datos INVENTADOS y ganchos temporales ya
+  retirados. La cuenta de prueba no tiene actividades de intervals.icu: las
+  tablas del detalle de una actividad se capturaron en una página temporal, no
+  dentro de la página de verdad.
+- **`lib/database.types.ts` no se regeneró**: `segmentos` y `segmento_pasos`
+  no están en él y el código nuevo usa el cliente sin tipos de tabla (como
+  `al-llegar.ts`).
+- **«Traer actividades» con sesión** sigue sin medir al momento (lo recoge el
+  cron), y el tope de 300 por entrenador sigue sin prueba en PGlite.
+- Los W/kg dependen de que la actividad siga trayendo `icu_weight`; si
+  intervals.icu deja de mandarlo, la columna no sale (no es un error).

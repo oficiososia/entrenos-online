@@ -4,9 +4,9 @@
  *
  * Desde el 24-oct-2026 todas viven DENTRO de la ficha, bajo la misma cabecera
  * (`app/(app)/athletes/[id]/layout.tsx`): Resumen, Zonas y Carreras son
- * `?tab=` de la página de la ficha; Temporada, PMC, Carga y Actividades son
- * rutas anidadas (`/athletes/[id]/temporada`, `/pmc`, `/carga`,
- * `/actividades`) con el layout compartido, así que se enlazan por su URL sin
+ * `?tab=` de la página de la ficha; Temporada, PMC, Carga, Actividades y
+ * Segmentos (19-nov-2026) son rutas anidadas (`/athletes/[id]/temporada`,
+ * `/pmc`, `/carga`, `/actividades`, `/segmentos`) con el layout compartido, así que se enlazan por su URL sin
  * salir de la ficha. «Análisis y carga» (y su «Calendario de cumplimiento»)
  * se retiró: `/athletes/[id]/analysis` redirige con `destinoDelAnalisisViejo`.
  *
@@ -25,6 +25,7 @@ export const PESTANAS_DE_LA_FICHA = [
   { clave: "pmc", etiqueta: "PMC" },
   { clave: "carga", etiqueta: "Carga" },
   { clave: "actividades", etiqueta: "Actividades" },
+  { clave: "segmentos", etiqueta: "Segmentos" },
 ] as const;
 
 export type PestanaDeLaFicha = (typeof PESTANAS_DE_LA_FICHA)[number]["clave"];

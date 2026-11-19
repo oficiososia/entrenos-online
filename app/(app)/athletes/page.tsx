@@ -1,6 +1,6 @@
 import * as React from "react";
 import Link from "next/link";
-import { Upload } from "lucide-react";
+import { Flag, Upload } from "lucide-react";
 
 import { leerBandeja } from "@/lib/altas/bandeja-queries";
 import { athleteAppUrl } from "@/lib/intervals/oauth";
@@ -171,6 +171,10 @@ export default async function AthletesPage({
               triggerClassName={BOTON_DE_CABECERA}
             />
           ) : null}
+          <Button variant="outline" render={<Link href="/athletes/segmentos" />} className={BOTON_DE_CABECERA}>
+            <Flag aria-hidden="true" />
+            Segmentos
+          </Button>
           <Button variant="outline" render={<Link href="/athletes/importar" />} className={BOTON_DE_CABECERA}>
             <Upload aria-hidden="true" />
             Importar de TrainingPeaks

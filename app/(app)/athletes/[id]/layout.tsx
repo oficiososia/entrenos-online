@@ -28,7 +28,7 @@ const UUID = /^[0-9a-f-]{36}$/i;
  * correo, estado, modalidad, grupo), sus pestañas debajo y el
  * banner de lesión, para TODAS sus pestañas. Debajo va cada una: Resumen,
  * Zonas y Carreras son `?tab=` de `page.tsx`; Temporada (`temporada/`), PMC
- * (`pmc/`), Carga (`carga/`) y Actividades (`actividades/`) son rutas
+ * (`pmc/`), Carga (`carga/`), Actividades (`actividades/`) y Segmentos (`segmentos/`) son rutas
  * anidadas que leen solo lo suyo (`lib/athletes/pestanas-de-la-ficha.ts`).
  * Así la temporada se ve dentro de la ficha sin salir de ella (24-oct-2026).
  *
@@ -136,7 +136,7 @@ async function CabeceraDeLaFicha({ params }: { params: Promise<{ id: string }> }
             </div>
           </AthletePhotoUploader>
       </div>
-      {/* Las pestañas en su propia fila: con siete, compartir fila con la
+      {/* Las pestañas en su propia fila: con ocho, compartir fila con la
           cabecera la partía en cuatro líneas en el iPad. */}
       <PestanasDeLaFicha athleteId={athlete.id} />
     </>

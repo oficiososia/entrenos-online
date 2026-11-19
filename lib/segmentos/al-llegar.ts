@@ -4,6 +4,11 @@
  * `docs/specs/mis-rutas/MIS-SEGMENTOS.md` §4.2, entrenos-online). LAS
  * PANTALLAS NO LLAMAN A ESTO: abrir una lista o una ficha solo lee.
  *
+ *   · `leerActividadesParaMedir`: el deporte, el rodillo y el comienzo de unas
+ *     actividades — LA lectura de eso para todo lo que mide con sesión (aquí y
+ *     en `historico.ts`). Hoy solo hay trazas con tiempo de intervals.icu
+ *     (`i…`); cuando las haya de TrainingPeaks (`tp-…`), se leen AQUÍ y nada
+ *     más cambia;
  *   · `pasosParaGuardar`: los pasos del detector → la lista que entiende la
  *     base (`segmento_pasos_reemplazar`), con el instante de cada uno;
  *   · `medirYGuardar`: UN segmento contra UNA traza — el prefiltro (deporte y
@@ -42,6 +47,28 @@ export interface ActividadParaMedir {
   rodillo: boolean | null;
   /** Cuándo empezó (instante, ISO); sin él no se puede fechar un paso. */
   inicio: string | null;
+}
+
+/**
+ * Lo que hace falta de cada actividad para medirla, por su id; `null` si no se
+ * pudo leer. Las que no salen en el mapa no se pueden medir (no son de
+ * intervals.icu, o quien llama no las ve).
+ */
+export async function leerActividadesParaMedir(supabase: ClienteActividades, ids: readonly string[]): Promise<Map<string, ActividadParaMedir> | null> {
+  const actividades = new Map<string, ActividadParaMedir>();
+  if (ids.length === 0) return actividades;
+  const { data, error } = await (supabase as unknown as SupabaseClient)
+    .from("intervals_activities")
+    .select("id, type, trainer, start_date, start_date_local")
+    .in("id", [...ids]);
+  if (error) {
+    console.error("[segmentos] actividades para medir", error.message);
+    return null;
+  }
+  for (const f of data ?? []) {
+    actividades.set(f.id, { id: f.id, tipo: f.type ?? null, rodillo: f.trainer ?? null, inicio: f.start_date ?? f.start_date_local ?? null });
+  }
+  return actividades;
 }
 
 /** Un paso como lo guarda `segmento_pasos_reemplazar`. */
@@ -96,18 +123,13 @@ type FilaLeida = Pick<FilaDeTraza, "actividad_id" | "athlete_id" | "version" | "
 export async function detectarAlLlegar(supabase: ClienteActividades, actividadId: string): Promise<number> {
   const sb = supabase as unknown as SupabaseClient;
   try {
-    const [t, a] = await Promise.all([
+    const [t, actividades] = await Promise.all([
       sb.from("actividad_trazas").select("actividad_id, athlete_id, version, polilinea, canales, min_lat, min_lon, max_lat, max_lon").eq("actividad_id", actividadId).maybeSingle(),
-      sb.from("intervals_activities").select("type, trainer, start_date, start_date_local").eq("id", actividadId).maybeSingle(),
+      leerActividadesParaMedir(supabase, [actividadId]),
     ]);
-    if (t.error || a.error || !t.data || !a.data) return 0;
+    const actividad = actividades?.get(actividadId);
+    if (t.error || !t.data || !actividad) return 0;
     const fila = t.data as FilaLeida;
-    const actividad: ActividadParaMedir = {
-      id: actividadId,
-      tipo: a.data.type ?? null,
-      rodillo: a.data.trainer ?? null,
-      inicio: a.data.start_date ?? a.data.start_date_local ?? null,
-    };
     const deporte = deporteDeLaActividad(actividad);
     const traza = deporte ? trazaDeLaFila(fila) : null;
     if (!deporte || !traza) return 0;

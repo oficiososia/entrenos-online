@@ -3,8 +3,10 @@
  * un circuito) y sus PASOS: cada vez que alguien lo recorre, con su tiempo y
  * sus medias. Es UN modelo para los dos dueños (decisión del dueño,
  * 18-nov-2026: `docs/specs/mis-rutas/MIS-SEGMENTOS.md` en entrenos-online): el
- * atleta («Mis segmentos», en Nexo) o el entrenador (más adelante, sobre las
- * mismas tablas `segmentos` y `segmento_pasos`, migración 20261119100000).
+ * atleta («Mis segmentos», en Nexo) o el entrenador (en su app, sobre las
+ * mismas tablas `segmentos` y `segmento_pasos`, migración 20261119100000). Un
+ * segmento del entrenador mide a TODOS sus atletas; cada atleta ve en Nexo sus
+ * tiempos en él (solo los suyos) y no puede cambiarlo (`delEntrenador`).
  *
  * OJO CON EL NOMBRE: en inglés (`segment*`, `session_segments`) es la PARTE de
  * una sesión planificada; en español (`segmento*`), esto: el terreno.
@@ -15,7 +17,8 @@
  * la par.
  *
  * Lo usan el detector (`detectar.ts`), las lecturas y escrituras de
- * `lib/segmentos/` y las pantallas de `/rutas/segmentos` de Nexo.
+ * `lib/segmentos/` y las pantallas: `/rutas/segmentos` de Nexo y
+ * `/athletes/segmentos` de la app del entrenador.
  *
  * PURO. ES EL MISMO FICHERO EN LAS DOS APPS.
  */
@@ -54,16 +57,19 @@ export type Caja = readonly [minLat: number, minLon: number, maxLat: number, max
 
 /** Las columnas de `segmentos` que se piden: sin la forma (las listas) y con ella (medir, pintar). */
 export const COLUMNAS_DE_SEGMENTO =
-  "id, nombre, deporte, tipo, largo_m, subida_m, pendiente_pct, tolerancia_m, min_lat, min_lon, max_lat, max_lon, version, buscado_at, archivado_at";
+  "id, athlete_id, coach_id, nombre, deporte, tipo, largo_m, subida_m, pendiente_pct, tolerancia_m, min_lat, min_lon, max_lat, max_lon, version, buscado_at, archivado_at";
 export const COLUMNAS_DE_SEGMENTO_CON_FORMA = `${COLUMNAS_DE_SEGMENTO}, puntos, alturas`;
 
 /** Las columnas de `segmento_pasos` que se piden. */
 export const COLUMNAS_DE_PASO =
-  "id, segmento_id, actividad_id, indice, inicio_at, duracion_s, pausa_s, distancia_m, potencia_w, np_w, fc_media, cadencia, velocidad_ms, vam_mh, calidad";
+  "id, segmento_id, athlete_id, actividad_id, indice, inicio_at, duracion_s, pausa_s, distancia_m, potencia_w, np_w, fc_media, cadencia, velocidad_ms, vam_mh, calidad";
 
 /** La fila de `segmentos` tal como llega de PostgREST (con o sin la forma). */
 export interface FilaDeSegmento {
   id: string;
+  /** El dueño: el atleta o el entrenador, exactamente uno. */
+  athlete_id?: string | null;
+  coach_id?: string | null;
   nombre: string;
   deporte: string;
   tipo: string;
@@ -84,6 +90,10 @@ export interface FilaDeSegmento {
 
 export interface Segmento {
   id: string;
+  /** Es de un entrenador (mide a todos sus atletas); si no, de un atleta. */
+  delEntrenador: boolean;
+  /** El atleta dueño; `null` si es de un entrenador. */
+  athleteId: string | null;
   nombre: string;
   deporte: DeporteDeSegmento;
   tipo: TipoDeSegmento;
@@ -119,6 +129,8 @@ export function segmentoDeFila(f: FilaDeSegmento): Segmento | null {
   if (!esDeporte(f.deporte) || !esTipo(f.tipo)) return null;
   return {
     id: f.id,
+    delEntrenador: f.coach_id != null,
+    athleteId: f.athlete_id ?? null,
     nombre: f.nombre,
     deporte: f.deporte,
     tipo: f.tipo,
@@ -147,6 +159,7 @@ export function segmentoConFormaDeFila(f: FilaDeSegmento): SegmentoConForma | nu
 export interface FilaDePaso {
   id: string;
   segmento_id: string;
+  athlete_id?: string | null;
   actividad_id: string;
   indice: number;
   inicio_at: string;
@@ -166,6 +179,8 @@ export interface FilaDePaso {
 export interface PasoPorSegmento {
   id: string;
   segmentoId: string;
+  /** Quién lo recorrió; `null` si la lectura no lo pidió. */
+  athleteId: string | null;
   actividadId: string;
   /** 1.º, 2.º… en la misma actividad. */
   indice: number;
@@ -189,6 +204,7 @@ export function pasoDeFila(f: FilaDePaso): PasoPorSegmento | null {
   return {
     id: f.id,
     segmentoId: f.segmento_id,
+    athleteId: f.athlete_id ?? null,
     actividadId: f.actividad_id,
     indice: f.indice,
     inicioAt: f.inicio_at,

@@ -1,6 +1,6 @@
 /**
  * UNA BASE DE MENTIRA para los tests de `lib/segmentos/` que hablan con
- * Supabase (`al-llegar`, `historico`, `segmentos-escritura`): unas tablas en
+ * Supabase (`al-llegar`, `historico`, las lecturas y las escrituras): unas tablas en
  * memoria con lo justo del cliente de PostgREST que esos módulos usan
  * (`select` con sus filtros, `order`, `limit`, `range`, `maybeSingle`,
  * `insert`, `update`, `delete` y `rpc`), y el registro de lo que se escribió.
@@ -80,10 +80,12 @@ export function baseDePrueba(
       gt: (c: string, v: string | number) => (filtros.push((f) => (f[c] as string | number) > v), q),
       gte: (c: string, v: string | number) => (filtros.push((f) => (f[c] as string | number) >= v), q),
       lte: (c: string, v: string | number) => (filtros.push((f) => (f[c] as string | number) <= v), q),
-      // `or(athlete_id.eq.X,coach_id.not.is.null)`: lo único que se usa.
+      // `or(athlete_id.eq.X,coach_id.not.is.null)` y `or(athlete_id.eq.X,coach_id.eq.Y)`: lo único que se usa.
       or: (texto: string) => {
         const atleta = /athlete_id\.eq\.([^,)]+)/.exec(texto)?.[1];
-        filtros.push((f) => f.athlete_id === atleta || f.coach_id != null);
+        const coach = /coach_id\.eq\.([^,)]+)/.exec(texto)?.[1];
+        const deCualquiera = texto.includes("coach_id.not.is.null");
+        filtros.push((f) => f.athlete_id === atleta || (deCualquiera ? f.coach_id != null : coach !== undefined && f.coach_id === coach));
         return q;
       },
       order: (c: string, o?: { ascending?: boolean }) => ((orden = [...orden, [c, o?.ascending !== false]]), q),

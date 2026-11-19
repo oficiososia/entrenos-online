@@ -58,8 +58,8 @@ function useEsTactil(): boolean {
   );
 }
 
-/** «3D»: enciende y apaga el relieve (apagado por defecto). Sin WebGL2 no hay mapa y no sale. */
-function Boton3d({ c }: { c: ControlesDelMapa }) {
+/** «3D»: enciende y apaga el relieve (apagado por defecto). Sin WebGL2 no hay mapa y no sale. Lo usan también los mapas de `components/segmentos/`. */
+export function Boton3d({ c }: { c: ControlesDelMapa }) {
   if (c.sinMapa) return null;
   return (
     <button

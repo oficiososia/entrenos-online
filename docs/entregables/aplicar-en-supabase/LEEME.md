@@ -153,6 +153,14 @@ Pega UNO A UNO, en este orden, y comprueba que cada uno acaba sin error antes de
    Sin ella, Nexo dice «Aún no se pueden guardar segmentos» y la traída no mide nada (no es un error). Después: desplegar LAS DOS apps
    (Nexo, las pantallas; la del entrenador, el cron que mide lo que llega).
 
+22. `22-segmentos-del-entrenador.sql` — EL ATLETA VE LOS SEGMENTOS DE SU ENTRENADOR (19-nov, «Segmentos» paso 3a,
+   `docs/specs/mis-rutas/MIS-SEGMENTOS.md` §9.8, decisión D2): UNA función (`fn_mis_entrenadores_ids`, el patrón de
+   `fn_mis_atletas_ids`) y UNA policy de LECTURA más en `segmentos` (`segmentos_athlete_select_del_entrenador`). No cambia quién
+   escribe ni toca `segmento_pasos`: cada atleta sigue viendo SOLO sus pasos. SOLO CREA, sin un `drop` ni un `delete`: vale por el
+   MCP. VA DESPUÉS DE LA 21. Copia idéntica: `supabase/migrations/20261119110000_segmentos_del_entrenador.sql`; probada en PGlite
+   (`lib/segmentos/migracion-segmentos-del-entrenador.test.ts`). Sin ella, Nexo no enseña los segmentos del entrenador (lee cero
+   filas, no es un error); la app del entrenador no la necesita. Da igual el orden con el despliegue.
+
 Ya aplicada (no repetir): `20261108130000_metas_mensuales_grupo.sql` (metas mensuales).
 
 Después: desplegar la app del entrenador (`entrenos-online`) — el cron que OTORGA las insignias vive ahí.

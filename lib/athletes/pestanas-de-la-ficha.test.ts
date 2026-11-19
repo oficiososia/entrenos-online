@@ -11,7 +11,7 @@ import {
 const A = "f9c80290-70b2-4c30-8bfd-158a38746fd5";
 
 describe("las pestañas de la ficha", () => {
-  it("son las siete del entrenador, en su orden, sin «Análisis y carga» ni «Calendario»", () => {
+  it("son las ocho del entrenador, en su orden, sin «Análisis y carga» ni «Calendario»", () => {
     expect(PESTANAS_DE_LA_FICHA.map((p) => p.etiqueta)).toEqual([
       "Resumen",
       "Zonas",
@@ -20,6 +20,7 @@ describe("las pestañas de la ficha", () => {
       "PMC",
       "Carga",
       "Actividades",
+      "Segmentos",
     ]);
   });
 
@@ -31,6 +32,7 @@ describe("las pestañas de la ficha", () => {
     expect(hrefDePestana(A, "pmc")).toBe(`/athletes/${A}/pmc`);
     expect(hrefDePestana(A, "carga")).toBe(`/athletes/${A}/carga`);
     expect(hrefDePestana(A, "actividades")).toBe(`/athletes/${A}/actividades`);
+    expect(hrefDePestana(A, "segmentos")).toBe(`/athletes/${A}/segmentos`);
   });
 
   it("la marcada sale del segmento y, en la página, de `?tab=`", () => {
@@ -41,6 +43,7 @@ describe("las pestañas de la ficha", () => {
     expect(pestanaActiva("pmc", "zones")).toBe("pmc");
     expect(pestanaActiva("carga", null)).toBe("carga");
     expect(pestanaActiva("actividades", null)).toBe("actividades");
+    expect(pestanaActiva("segmentos", null)).toBe("segmentos");
     // Un segmento que no es pestaña (ni uno de `?tab=` disfrazado) no marca ninguna.
     expect(pestanaActiva("analysis", null)).toBeNull();
     expect(pestanaActiva("zones", null)).toBeNull();

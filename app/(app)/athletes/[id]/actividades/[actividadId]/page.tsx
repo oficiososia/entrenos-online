@@ -3,6 +3,9 @@
  * primero tras la cabecera (como intervals.icu; sin GPS no sale ni deja hueco),
  * luego el resumen y lo reconstruido de la serie del reloj (altitud, parciales,
  * vueltas, largos, mejores marcas y clima; `lib/actividades/detalle-queries.ts`).
+ * Si es una salida de bici o carrera con su recorrido guardado: «Crear
+ * segmento» bajo el mapa y, antes del detalle, por qué segmentos pasó y las
+ * subidas de su perfil (`lib/segmentos/del-entrenador-queries.ts`; solo lee).
  * Cuelga de la pestaña «Actividades» de la ficha (la cabecera del atleta y las
  * pestañas son de `../../layout.tsx`, con «Actividades» marcada); se llega
  * desde su tabla (`ActivitiesTable`) y se vuelve a ella.
@@ -13,7 +16,7 @@
  */
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, Flag } from "lucide-react";
 
 import { requireCoachPage } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
@@ -21,11 +24,13 @@ import { leerActividad } from "@/lib/actividades/leer";
 import { esIdIntervals, esIdTp, etiquetaOrigen } from "@/lib/actividades/fusion";
 import { sportLabel, sportToDiscipline } from "@/lib/actividades/discipline";
 import { leerDetalleCompleto } from "@/lib/actividades/detalle-queries";
+import { leerSegmentosDeLaActividad } from "@/lib/segmentos/del-entrenador-queries";
 import { formatNumber, formatReloj } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import { TouchLabel, BOTON_ICONO_CON_ETIQUETA_TACTIL } from "@/components/ui/touch-label";
 import { DetalleDelRecorrido } from "@/components/actividades/detalle-del-recorrido";
 import { MapaDelRecorrido } from "@/components/actividades/mapa-del-recorrido";
+import { SegmentosDeLaActividad } from "@/components/segmentos/segmentos-de-la-actividad";
 
 const FECHA = new Intl.DateTimeFormat("es-ES", { weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 const HORA = new Intl.DateTimeFormat("es-ES", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Madrid" });
@@ -42,7 +47,11 @@ export default async function DetalleDeActividadPage({ params }: { params: Promi
   if (!a || a.athlete_id !== id) notFound();
   if (a.id !== actividadId) redirect(`/athletes/${id}/actividades/${a.id}`);
 
-  const datos = await leerDetalleCompleto(supabase, a);
+  // Los segmentos, solo de una salida de intervals.icu (las de TrainingPeaks aún no tienen traza con tiempo).
+  const [datos, segmentos] = await Promise.all([
+    leerDetalleCompleto(supabase, a),
+    a.intervals_id ? leerSegmentosDeLaActividad(id, a.intervals_id, a.sport_type, a.trainer) : null,
+  ]);
   const disciplina = sportToDiscipline(a.sport_type);
   const dia = new Date(`${a.start_date_local.slice(0, 10)}T12:00:00Z`);
   const instante = a.start_date ?? datos.detalle?.salida.instante ?? null;
@@ -95,6 +104,14 @@ export default async function DetalleDeActividadPage({ params }: { params: Promi
 
       {/* EL MAPA — lo primero tras la cabecera, antes de las cifras. */}
       {traza && <MapaDelRecorrido traza={traza} disciplina={disciplina} />}
+      {segmentos && (
+        <div className="-mt-3">
+          <Button variant="outline" render={<Link href={`/athletes/segmentos/nuevo?atleta=${id}&actividad=${encodeURIComponent(a.intervals_id ?? a.id)}`} />} className="min-h-11 px-3 text-sm">
+            <Flag aria-hidden="true" />
+            Crear segmento
+          </Button>
+        </div>
+      )}
 
       {resumen.length > 0 && (
         <dl className="grid grid-cols-[repeat(auto-fit,minmax(7.5rem,1fr))] gap-px overflow-hidden rounded-md border border-border bg-border">
@@ -106,6 +123,8 @@ export default async function DetalleDeActividadPage({ params }: { params: Promi
           ))}
         </dl>
       )}
+
+      {segmentos && <SegmentosDeLaActividad athleteId={id} actividadId={a.intervals_id ?? a.id} datos={segmentos} />}
 
       <DetalleDelRecorrido datos={datos} disciplina={disciplina} />
     </div>

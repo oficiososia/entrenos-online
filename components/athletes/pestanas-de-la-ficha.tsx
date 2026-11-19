@@ -28,7 +28,7 @@ export function PestanasDeLaFicha({ athleteId }: { athleteId: string }) {
   const segmento = useSelectedLayoutSegment();
   const tab = useSearchParams().get("tab");
   const activa = pestanaActiva(segmento, tab);
-  // En el móvil no caben las siete: el carril desvanece el borde y pone
+  // En el móvil no caben las ocho: el carril desvanece el borde y pone
   // flechas (QA ENT-20: «PMC · Carga · Actividades» quedaban fuera sin pista).
   return (
     <DesplazamientoHorizontal className="max-w-full self-start" flechas etiquetaFlechas="pestañas">
