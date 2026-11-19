@@ -67,6 +67,7 @@ describe("deshacerImportacion — ida y vuelta", () => {
       importacionId,
       sesionesBorradas: 0,
       potenciasBorradas: 0,
+      recorridosBorrados: 0,
       planificadasBorradas: 0,
       temporadasBorradas: 0,
       competicionesBorradas: 0,
@@ -368,6 +369,7 @@ describe("deshacerImportacion — las sesiones de TrainingPeaks", () => {
       importacionId,
       sesionesBorradas: 3,
       potenciasBorradas: 0,
+      recorridosBorrados: 0,
       planificadasBorradas: 0,
       temporadasBorradas: 0,
       competicionesBorradas: 0,
@@ -409,7 +411,25 @@ describe("deshacerImportacion — las sesiones de TrainingPeaks", () => {
     bd.tablas.tp_importaciones[0].resumen = { hechas: 12, ficheros: 2 };
     await guardarSesiones(bd.cliente(), COACH, importacionId, id("Lucía"), [carrera("2026-03-01"), carrera("2026-03-02")]);
     await deshacerImportacion(bd.cliente(), COACH, importacionId);
-    expect(bd.filas("tp_importaciones")[0].resumen).toEqual({ hechas: 12, ficheros: 2, sesionesBorradas: 2, planificadasBorradas: 0, potenciasBorradas: 0, competicionesBorradas: 0 });
+    expect(bd.filas("tp_importaciones")[0].resumen).toEqual({ hechas: 12, ficheros: 2, sesionesBorradas: 2, planificadasBorradas: 0, potenciasBorradas: 0, recorridosBorrados: 0, competicionesBorradas: 0 });
+  });
+
+  it("los RECORRIDOS: borra los de su sello y los de las sesiones que borra (aunque los guardara otra importación); ni uno de intervals.icu", async () => {
+    const bd = baseDeDatos();
+    const { importacionId, id } = await aplicada(bd);
+    await guardarSesiones(bd.cliente(), COACH, importacionId, id("Lucía"), [carrera("2026-03-01"), carrera("2026-03-02")]);
+    const [s1, s2] = bd.filas("trainingpeaks_activities").map((f) => String(f.id));
+    bd.tablas.actividad_trazas = [
+      { actividad_id: s1, athlete_id: id("Lucía"), importacion_id: importacionId },
+      // Otra importación (un ZIP vuelto a soltar) le puso el recorrido a una sesión de ESTA.
+      { actividad_id: s2, athlete_id: id("Lucía"), importacion_id: "otra-importacion" },
+      { actividad_id: "tp-de-otra-sesion", athlete_id: "viejo-1", importacion_id: "otra-importacion" },
+      { actividad_id: "i100", athlete_id: "viejo-1", importacion_id: null },
+    ];
+    const r = await deshacerImportacion(bd.cliente(), COACH, importacionId);
+    expect(r).toMatchObject({ ok: true, sesionesBorradas: 2, recorridosBorrados: 1 });
+    expect(bd.filas("actividad_trazas").map((f) => f.actividad_id)).toEqual(["tp-de-otra-sesion", "i100"]);
+    expect(bd.filas("tp_importaciones")[0].resumen).toMatchObject({ recorridosBorrados: 1 });
   });
 
   it("una importación sin sesiones: 0, y no pregunta más de lo necesario", async () => {

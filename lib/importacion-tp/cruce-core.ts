@@ -70,6 +70,8 @@ export interface CruceLeido {
    * fichero; solo si se pidió (`conEntrenos`), si no `undefined`.
    */
   sesionesTp?: SesionGuardada[];
+  /** Con `sesionesTp`: la base aún no puede guardar recorridos (falta la migración 20261119120000). */
+  recorridosSinMigracion?: boolean;
   /** Los días en que ya tiene una carrera (suya, también una baja, o de su grupo). */
   fechasDeCarreras?: string[];
 }
@@ -174,7 +176,7 @@ export async function leerCruce(
             huellas: [...huellas.huellas],
             huellasPlanificadas: [...planificadas.huellas],
             umbrales,
-            ...(sesionesTp ? { sesionesTp: sesionesTp.sesiones } : {}),
+            ...(sesionesTp ? { sesionesTp: sesionesTp.sesiones, recorridosSinMigracion: sesionesTp.recorridosSinMigracion } : {}),
             fechasDeCarreras: carreras.fechas,
           },
         };

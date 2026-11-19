@@ -2,7 +2,10 @@
 import { describe, expect, it } from "vitest";
 
 import { crcFit, escalon, fitSintetico, gz, zipCon } from "@/tests/fixtures/fit-sintetico";
-import { deporteDeFit, leerEntreno, pareceFit } from "./fichero-de-entreno";
+import { serieDeRegistrosFit } from "@/lib/actividades/serie";
+import { trazaDeLaFila } from "@/lib/actividades/traza-resumida";
+import { camino, salidaPor } from "@/lib/segmentos/salida-inventada";
+import { deporteDeFit, leerEntreno, pareceFit, registrosParaLaSerie, sinHuecosEnMarcha, trazaDelFichero } from "./fichero-de-entreno";
 
 /** Un sábado de mayo a las 07:30 UTC (09:30 en Madrid). */
 const INICIO = new Date("2026-05-09T07:30:00Z");
@@ -192,5 +195,141 @@ describe("leerEntreno — el detalle reconstruido (mapa, perfil, parciales)", ()
   it("sin GPS ni distancia (un rodillo sin velocidad): sin detalle", async () => {
     const e = await leido(fitSintetico({ inicio: INICIO, segundos: 600, vatios: escalon }));
     expect(e.detalle).toBeNull();
+  });
+});
+
+describe("leerEntreno — el recorrido (la traza resumida): solo bici y carrera al aire libre", () => {
+  // El mismo bucle INVENTADO de 7,2 km alrededor de un punto de Madrid, ahora en bici a 8 m/s y 200 W.
+  const R = 1146;
+  const pos = (t: number) => {
+    const a = (8 * t) / R;
+    return [40.4 + ((R * Math.sin(a)) / 6_371_000) * (180 / Math.PI), -3.7 + ((R * (1 - Math.cos(a))) / 4_855_000) * (180 / Math.PI)] as const;
+  };
+  const salida = (extra: Partial<Parameters<typeof fitSintetico>[0]> = {}) =>
+    fitSintetico({ inicio: INICIO, segundos: 900, deporte: "cycling", vatios: () => 200, posicion: pos, distancia: (t) => 8 * t, altitud: () => 650, ...extra });
+
+  it("una salida con GPS da una traza cuyas medias salen de dos restas", async () => {
+    const e = await leido(salida());
+    expect(e.sinTraza).toBeNull();
+    const traza = trazaDeLaFila(e.traza!)!;
+    const n = traza.t_s.length - 1;
+    // Viaja sin ids: los pone el servidor al casarla con su sesión.
+    expect(Object.keys(e.traza!).sort()).toEqual(["canales", "max_lat", "max_lon", "min_lat", "min_lon", "polilinea", "version"]);
+    expect(traza.t_s[0]).toBe(0);
+    expect(traza.t_s[n]).toBe(899);
+    expect(traza.d_m[n]).toBeCloseTo(8 * 899, 0);
+    // De un vértice a otro: la potencia es Δtrabajo / Δmov y el pulso 60·Δlatidos / Δmov.
+    const a = Math.floor(n / 3);
+    const b = Math.floor((2 * n) / 3);
+    const mov = traza.mov_s[b] - traza.mov_s[a];
+    expect(mov).toBe(traza.t_s[b] - traza.t_s[a]);
+    expect((traza.trabajo_j![b] - traza.trabajo_j![a]) / mov).toBeCloseTo(200, 0);
+    expect((60 * (traza.latidos![b] - traza.latidos![a])) / mov).toBeCloseTo(140, 0);
+  });
+
+  it("rodillo, cinta y mundo virtual no dan traza aunque el fichero traiga posiciones", async () => {
+    expect(await leido(salida({ subDeporte: "indoor_cycling" }))).toMatchObject({ traza: null, sinTraza: "interior" });
+    expect(await leido(salida({ subDeporte: "virtual_activity" }))).toMatchObject({ traza: null, sinTraza: "interior" });
+    expect(await leido(salida({ deporte: "running", subDeporte: "treadmill" }))).toMatchObject({ traza: null, sinTraza: "interior" });
+  });
+
+  it("un GPS que no se mueve del sitio, o sin GPS: sin recorrido", async () => {
+    expect(await leido(salida({ posicion: () => [40.4, -3.7] }))).toMatchObject({ traza: null, sinTraza: "sin_recorrido" });
+    expect(await leido(salida({ posicion: undefined }))).toMatchObject({ traza: null, sinTraza: "sin_recorrido" });
+  });
+
+  it("otro deporte (nado en aguas abiertas, senderismo, bici eléctrica) no la lleva: fuera del alcance", async () => {
+    for (const deporte of ["swimming", "hiking", "e_biking", "walking"]) {
+      expect(await leido(salida({ deporte })), deporte).toMatchObject({ traza: null, sinTraza: "otro_deporte" });
+    }
+    expect((await leido(salida({ deporte: "running" }))).traza).toBeTruthy();
+    expect((await leido(salida({ subDeporte: "mountain" }))).traza).toBeTruthy();
+  });
+
+  it("una parada del cronómetro sigue siendo una pausa: el tiempo en marcha no la cuenta", async () => {
+    const traza = trazaDeLaFila((await leido(salida({ pausa: [300, 600] }))).traza!)!;
+    const n = traza.t_s.length - 1;
+    expect(traza.t_s[n]).toBe(899);
+    // 299 s antes de la parada y 299 s después: los 300 s parado no cuentan.
+    expect(traza.mov_s[n]).toBe(598);
+  });
+});
+
+describe("trazaDelFichero", () => {
+  const serie = salidaPor(camino([[0, 0], [3000, 400]]));
+  const base = { serie, deporte: "Ride", enInterior: false, multideporte: false, desfaseS: 0 };
+
+  it("un fichero con varios deportes (un triatlón) no da traza", () => {
+    expect(trazaDelFichero({ ...base, multideporte: true })).toEqual({ traza: null, sinTraza: "multideporte" });
+    expect(trazaDelFichero({ ...base, deporte: null })).toEqual({ traza: null, sinTraza: "otro_deporte" });
+  });
+
+  it("el tiempo cuenta desde el comienzo de la sesión: si el primer registro llega después, la traza lo lleva", () => {
+    const sin = trazaDeLaFila(trazaDelFichero(base).traza!)!;
+    const con = trazaDeLaFila(trazaDelFichero({ ...base, desfaseS: 7.4 }).traza!)!;
+    expect(con.t_s[0]).toBe(sin.t_s[0] + 7);
+    expect(con.t_s.at(-1)).toBe(sin.t_s.at(-1)! + 7);
+    // La duración de cualquier trozo no cambia.
+    expect(con.mov_s).toEqual(sin.mov_s);
+    // Un reloj con la hora rota (horas de desfase) no da una traza fiable.
+    expect(trazaDelFichero({ ...base, desfaseS: 7 * 3600 })).toEqual({ traza: null, sinTraza: "sin_recorrido" });
+  });
+});
+
+describe("sinHuecosEnMarcha — la «grabación inteligente» no es una pausa", () => {
+  const T0 = Date.parse("2026-05-09T07:30:00Z");
+  const en = (s: number, extra: Record<string, unknown> = {}) => ({ timestamp: new Date(T0 + s * 1000), power: 200, heart_rate: 140, ...extra });
+  const evento = (s: number, tipo: string) => ({ timestamp: new Date(T0 + s * 1000), event: "timer", event_type: tipo });
+  const segundos = (rs: ReadonlyArray<Record<string, unknown>>) => rs.map((r) => ((r.timestamp as Date).getTime() - T0) / 1000);
+
+  it("un hueco de más de 10 s SIN parada del cronómetro se rellena con muestras que repiten la que lo cierra", () => {
+    const registros = [en(0), en(5), en(30, { power: 250, position_lat: 40.4, distance: 240 }), en(35)];
+    const r = sinHuecosEnMarcha(registros, [evento(0, "start"), evento(35, "stop_all")]);
+    const t = segundos(r);
+    expect(t[0]).toBe(0);
+    expect(t.at(-1)).toBe(35);
+    // Ningún hueco pasa ya de 10 s.
+    expect(Math.max(...t.slice(1).map((x, i) => x - t[i]))).toBeLessThanOrEqual(10);
+    const relleno = r.filter((x) => !registros.includes(x as never));
+    expect(relleno.length).toBeGreaterThanOrEqual(2);
+    // El relleno lleva la potencia de la muestra que cierra el hueco, y ni posición ni distancia.
+    expect(relleno.every((x) => x.power === 250 && x.position_lat === undefined && x.distance === undefined)).toBe(true);
+    // Con él, la serie cuenta esos 25 s como tiempo en marcha.
+    const serie = serieDeRegistrosFit(r)!;
+    let mov = 0;
+    for (let i = 1; i < serie.t.length; i++) mov += serie.t[i] - serie.t[i - 1] <= 10 ? serie.t[i] - serie.t[i - 1] : 0;
+    expect(mov).toBe(35);
+  });
+
+  it("un hueco que cae en una parada del cronómetro se queda: es una pausa de verdad", () => {
+    const registros = [en(0), en(5), en(65), en(70)];
+    const r = sinHuecosEnMarcha(registros, [evento(0, "start"), evento(6, "stop_all"), evento(64, "start"), evento(70, "stop_all")]);
+    expect(r).toBe(registros);
+  });
+
+  it("sin eventos del cronómetro no se sabe qué hueco es una parada: no se toca nada", () => {
+    const registros = [en(0), en(5), en(30), en(35)];
+    expect(sinHuecosEnMarcha(registros, [])).toBe(registros);
+  });
+});
+
+describe("registrosParaLaSerie — el árbitro del relleno es el cronómetro del propio reloj", () => {
+  const T0 = Date.parse("2026-05-09T07:30:00Z");
+  const en = (s: number) => ({ timestamp: new Date(T0 + s * 1000), power: 200 });
+  const evento = (s: number, tipo: string) => ({ timestamp: new Date(T0 + s * 1000), event: "timer", event_type: tipo });
+  // 0-5 s, un hueco de 25 s sin evento de parada, y 30-35 s.
+  const registros = [en(0), en(1), en(2), en(3), en(4), en(5), en(30), en(31), en(32), en(33), en(34), en(35)];
+  const eventos = [evento(0, "start"), evento(35, "stop_all")];
+
+  it("si el reloj dice que estuvo en marcha los 35 s, el hueco era «grabación inteligente»: se rellena", () => {
+    expect(registrosParaLaSerie(registros, eventos, 35)).not.toBe(registros);
+  });
+
+  it("si el reloj dice 10 s, se paró solo sin apuntar el evento: el hueco se queda como pausa", () => {
+    expect(registrosParaLaSerie(registros, eventos, 10)).toBe(registros);
+  });
+
+  it("sin cronómetro con que comparar no se toca nada", () => {
+    expect(registrosParaLaSerie(registros, eventos, null)).toBe(registros);
   });
 });

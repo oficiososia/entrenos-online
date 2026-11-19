@@ -23,6 +23,11 @@
  *     solo `{ dia, deporte, duracionS, mmp, np, ritmo }` por fichero (los ficheros se
  *     leen en el navegador); el servidor los casa con sus sesiones guardadas y
  *     guarda la potencia (`entrenos-core.ts`).
+ *   · `guardarTrazasAction`: de esos mismos ficheros, el RECORRIDO de los de
+ *     bici y carrera al aire libre (la traza resumida, ~11 KB cada una), en
+ *     llamadas que no pasan de ~400 KB; el servidor la casa, comprueba su hora
+ *     contra el detalle guardado, la guarda y la mide contra los segmentos
+ *     (`trazas-core.ts`).
  *   · `guardarCompeticionesAction`: las competiciones detectadas de UN atleta
  *     (las seguras y las que el entrenador marcó en la pasada), como
  *     `{ dia, tipo, duracionMin, tramos, confianza }`; el servidor las guarda
@@ -45,7 +50,15 @@ import { calcularCarga, type ResultadoCarga } from "@/lib/importacion-tp/carga-c
 import { guardarCompeticiones, type ResultadoGuardarCompeticiones } from "@/lib/importacion-tp/competiciones-core";
 import { leerCruce, type ResultadoCruce } from "@/lib/importacion-tp/cruce-core";
 import { deshacerImportacion, type ResultadoDeshacer } from "@/lib/importacion-tp/deshacer-core";
-import { CUENTA_DE_ENTRENOS_VACIA, DETALLES_POR_LLAMADA, ENTRENOS_POR_LLAMADA, type ResultadoGuardarEntrenos } from "@/lib/importacion-tp/entrenos";
+import {
+  CUENTA_DE_ENTRENOS_VACIA,
+  DETALLES_POR_LLAMADA,
+  ENTRENOS_POR_LLAMADA,
+  type EntrenoConTraza,
+  type ResultadoGuardarEntrenos,
+  type ResultadoGuardarTrazas,
+} from "@/lib/importacion-tp/entrenos";
+import { guardarTrazas } from "@/lib/importacion-tp/trazas-core";
 import { guardarEntrenos } from "@/lib/importacion-tp/entrenos-core";
 import { guardarDetalles, type ResultadoGuardarDetalles } from "@/lib/importacion-tp/detalles-core";
 import { leerDetalleReconstruido } from "@/lib/actividades/detalle-reconstruido";
@@ -306,6 +319,64 @@ export async function guardarDetallesAction(
     valida.data.atletaId,
     valida.data.entrenos.map((e) => ({ dia: e.dia, deporte: e.deporte, duracionS: e.duracionS, detalle: leerDetalleReconstruido(e.detalle) })),
   );
+}
+
+/* ------------------------------------------------------------------ */
+/* Los recorridos de los ficheros de entreno (la traza resumida)       */
+/* ------------------------------------------------------------------ */
+
+const grados = (tope: number) => z.number().min(-tope).max(tope);
+
+/** La fila de `actividad_trazas` sin sus ids: lo que arma `trazaDelFichero` en el navegador. */
+const traza = z.object({
+  version: z.number().int().min(1).max(99),
+  polilinea: z.string().min(4).max(60_000),
+  canales: z.record(z.string().max(12), z.string().max(250_000)).refine((c) => Object.keys(c).length <= 12, "demasiados canales"),
+  min_lat: grados(90),
+  min_lon: grados(180),
+  max_lat: grados(90),
+  max_lon: grados(180),
+});
+
+const entradaTrazas = z.object({
+  importacionId: z.uuid(),
+  atletaId: z.uuid(),
+  // La pantalla parte por días enteros sin pasar de `BYTES_DE_TRAZAS_POR_LLAMADA`; el tope del número es un seguro.
+  entrenos: z
+    .array(
+      z.object({
+        dia,
+        deporte: z.string().max(40).nullable(),
+        duracionS: z.number().int().min(0).max(7 * 86_400).nullable(),
+        inicioMs: z.number().finite(),
+        traza: traza.nullable(),
+      }),
+    )
+    .min(1)
+    .max(ENTRENOS_POR_LLAMADA),
+});
+
+/**
+ * Guarda el recorrido (la traza resumida) de los ficheros de bici y carrera al
+ * aire libre de UN atleta en las sesiones con que casan, y lo mide contra sus
+ * segmentos (`trazas-core.ts`). Va DESPUÉS del detalle (la hora de una traza
+ * es la del detalle guardado) y es accesorio: sin la migración, `sinColumna`.
+ * Reintentar no duplica.
+ */
+export async function guardarTrazasAction(importacionId: string, atletaId: string, entrenos: EntrenoConTraza[]): Promise<ResultadoGuardarTrazas> {
+  const user = await requireCoach();
+  const valida = entradaTrazas.safeParse({ importacionId, atletaId, entrenos });
+  if (!valida.success) {
+    return { ok: false, error: "Lo que ha llegado al servidor no tiene la forma esperada. Reintenta; si sigue igual, recarga la página." };
+  }
+  const supabase = await createClient();
+  const r = await guardarTrazas(supabase, user.id, valida.data.importacionId, valida.data.atletaId, valida.data.entrenos);
+  // Los pasos nuevos cambian la ficha de sus segmentos y la pestaña del atleta.
+  if (r.ok && r.pasos > 0) {
+    revalidatePath("/athletes/segmentos", "layout");
+    revalidatePath(`/athletes/${valida.data.atletaId}`, "layout");
+  }
+  return r;
 }
 
 /* ------------------------------------------------------------------ */

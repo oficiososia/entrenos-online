@@ -14,6 +14,7 @@ import {
   leerSalidasParaCrear,
   leerSegmentoConSusAtletas,
   leerSegmentosDeLaActividad,
+  leerSegmentosDeLaSesion,
   leerSegmentosDelAtleta,
   leerSegmentosDelEntrenador,
 } from "./del-entrenador-queries";
@@ -279,9 +280,9 @@ describe("leerSegmentosDeLaActividad", () => {
 
   it("sin las tablas no hay pasos ni propuestas; otro fallo se dice (`pasos: null`)", async () => {
     base = baseDePrueba({ actividad_trazas: [{ ...filaDeLaTraza(TRAZA, "i100", ANA) }] }, { errores: { segmento_pasos: { code: "PGRST205", message: "no existe" } } });
-    expect(await leerSegmentosDeLaActividad(ANA, "i100", "Ride", null)).toEqual({ deporte: "bici", pasos: [], subidas: [] });
+    expect(await leerSegmentosDeLaActividad(ANA, "i100", "Ride", null)).toEqual({ actividadId: "i100", deporte: "bici", pasos: [], subidas: [] });
     base = baseDePrueba({ actividad_trazas: [{ ...filaDeLaTraza(TRAZA, "i100", ANA) }] }, { errores: { segmento_pasos: { code: "57014", message: "timeout" } } });
-    expect(await leerSegmentosDeLaActividad(ANA, "i100", "Ride", null)).toEqual({ deporte: "bici", pasos: null, subidas: [] });
+    expect(await leerSegmentosDeLaActividad(ANA, "i100", "Ride", null)).toEqual({ actividadId: "i100", deporte: "bici", pasos: null, subidas: [] });
   });
 });
 
@@ -311,5 +312,46 @@ describe("leerSegmentosDelAtleta", () => {
     ]);
     expect(base.escrituras).toEqual([]);
     expect(base.rpcs).toEqual([]);
+  });
+});
+
+describe("las salidas de TrainingPeaks con su recorrido reimportado (`tp-…`)", () => {
+  const TP = "tp-30000000-0000-4000-8000-000000000001";
+  const tablas = () => ({
+    actividad_trazas: [{ ...filaDeLaTraza(TRAZA, "i100", ANA) }, { ...filaDeLaTraza(TRAZA, TP, ANA) }],
+    intervals_activities: [],
+    trainingpeaks_activities: [{ id: TP, athlete_id: ANA, workout_day: "2025-03-01", sport_type: "Ride", moving_time_s: 1200, name: "Rodaje por la sierra" }],
+    // `instante` suelto: la base de mentira no entiende `detalle->salida->>instante`.
+    trainingpeaks_detalle: [{ actividad_id: TP, instante: "2025-03-01T08:00:00.000Z" }],
+    athletes: ATLETAS,
+    segmentos: [segmento("c1", { coach_id: COACH }, "Cuesta del entrenador")],
+    segmento_pasos: [paso("p1", "c1", ANA, TP, "2025-03-01", T1 - T0)],
+  });
+
+  it("el detalle de una sesión que solo está en TrainingPeaks enseña sus pasos, medidos sobre SU traza", async () => {
+    base = baseDePrueba(tablas());
+    const r = (await leerSegmentosDeLaSesion(ANA, { intervals_id: null, trainingpeaks_id: TP, sport_type: "Ride", trainer: null }))!;
+    expect(r.actividadId).toBe(TP);
+    expect(r.pasos).toHaveLength(1);
+    expect(base.escrituras).toEqual([]);
+    expect(base.rpcs).toEqual([]);
+  });
+
+  it("si la sesión está por las dos fuentes y la de icu tiene traza, manda la de icu; si no la tiene, la de TrainingPeaks", async () => {
+    base = baseDePrueba(tablas());
+    const dos = { intervals_id: "i100", trainingpeaks_id: TP, sport_type: "Ride", trainer: false };
+    expect((await leerSegmentosDeLaSesion(ANA, dos))!.actividadId).toBe("i100");
+    base = baseDePrueba({ ...tablas(), actividad_trazas: [{ ...filaDeLaTraza(TRAZA, TP, ANA) }] });
+    expect((await leerSegmentosDeLaSesion(ANA, dos))!.actividadId).toBe(TP);
+    // Sin ninguna traza (un rodillo, una sesión sin fichero) no hay nada que enseñar.
+    base = baseDePrueba({ ...tablas(), actividad_trazas: [] });
+    expect(await leerSegmentosDeLaSesion(ANA, dos)).toBeNull();
+  });
+
+  it("se puede cortar un segmento de ella: el origen dice su nombre y su día", async () => {
+    base = baseDePrueba(tablas());
+    const r = await leerOrigenParaCrear(ANA, TP);
+    expect(r.estado).toBe("ok");
+    expect(r.estado === "ok" && r.datos).toMatchObject({ actividadId: TP, nombre: "Rodaje por la sierra", dia: "2025-03-01", deporte: "bici" });
   });
 });

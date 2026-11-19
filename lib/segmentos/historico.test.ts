@@ -135,3 +135,33 @@ describe("buscarEnHistorico", () => {
     expect(base.tablas.segmentos[0].buscado_at).toEqual(expect.any(String));
   });
 });
+
+describe("buscarEnHistorico — también las salidas reimportadas de TrainingPeaks (`tp-…`)", () => {
+  const TP_SOLA = "tp-30000000-0000-4000-8000-000000000001";
+  const TP_GEMELA = "tp-30000000-0000-4000-8000-000000000002";
+
+  it("«Buscar otra vez» encuentra el paso de una salida de 2025 que solo está en TrainingPeaks, con su fecha y hora reales; la que también está en icu da UN paso", async () => {
+    base = baseDePrueba({
+      segmentos: [segmento()],
+      actividad_trazas: [filaDeLaTraza(PASA, "i100", ATLETA), filaDeLaTraza(PASA, TP_SOLA, ATLETA), filaDeLaTraza(PASA, TP_GEMELA, ATLETA)],
+      intervals_activities: [{ ...actividad("i100"), athlete_id: ATLETA, moving_time_s: 3600 }],
+      trainingpeaks_activities: [
+        { id: TP_SOLA, athlete_id: ATLETA, workout_day: "2025-03-01", sport_type: "Ride", moving_time_s: 3000 },
+        // La misma salida que i100: mismo día, misma familia, 30 s de diferencia.
+        { id: TP_GEMELA, athlete_id: ATLETA, workout_day: "2026-10-12", sport_type: "Ride", moving_time_s: 3630 },
+      ],
+      // `instante` suelto: la base de mentira no entiende `detalle->salida->>instante`.
+      trainingpeaks_detalle: [
+        { actividad_id: TP_SOLA, instante: "2025-03-01T07:15:00.000Z" },
+        { actividad_id: TP_GEMELA, instante: "2026-10-12T08:00:02.000Z" },
+      ],
+    } as never);
+    const r = await buscarEnHistorico({ athleteId: ATLETA }, "seg", null);
+    expect(r).toMatchObject({ ok: true, tanda: { encontrados: 2, siguiente: null } });
+    const pasosDe = new Map(base.rpcs.map((x) => [x.args.p_actividad_id as string, x.args.p_pasos as Array<{ inicio_at: string; t_inicio_s: number }>]));
+    expect(pasosDe.get("i100")).toHaveLength(1);
+    expect(pasosDe.get(TP_GEMELA)).toEqual([]);
+    const [deTp] = pasosDe.get(TP_SOLA)!;
+    expect(Date.parse(deTp.inicio_at)).toBe(Date.parse("2025-03-01T07:15:00.000Z") + deTp.t_inicio_s * 1000);
+  });
+});

@@ -31,7 +31,7 @@ import { columnasDeActividad } from "./actividad-de-fila";
 import { casarEntrenos, type SesionACasar } from "./casar-entrenos";
 import { grupoDeViva, type VivaDelRango } from "./cruce";
 import type { EntrenoLeido } from "./fichero-de-entreno";
-import type { EntrenoConDetalle } from "./entrenos";
+import type { EntrenoConDetalle, EntrenoConTraza } from "./entrenos";
 import type { FilaTp } from "./filas";
 import { unirFicheros } from "./huella";
 import { emparejarTp } from "@/lib/actividades/fusion";
@@ -56,6 +56,8 @@ export interface SesionGuardada extends SesionACasar {
   ritmoGuardado?: RitmoGuardado | null;
   /** Su MMP guardada; `null` = fila sin MMP (solo ritmo). */
   mmpGuardada?: MmpGuardada | null;
+  /** Ya tiene su recorrido (la traza resumida) guardado. Ausente = no se ha mirado. */
+  conTraza?: boolean;
 }
 
 /**
@@ -247,6 +249,21 @@ export function entrenosConDetalleAEnviar(ficheros: readonly FicheroConEntrenos[
   }));
 }
 
+/**
+ * Lo que viaja para los RECORRIDOS (`trazas-core.ts`): TODOS los ficheros del
+ * atleta, en el mismo orden y sin las copias, con su comienzo y su traza o
+ * `null` (uno sin traza también ocupa su sesión al casar).
+ */
+export function entrenosConTrazaAEnviar(ficheros: readonly FicheroConEntrenos[], atletaRef: string): EntrenoConTraza[] {
+  return entrenosUnicos(ficheros, atletaRef).unicos.map(({ dia, deporte, duracionS, inicioMs, traza }) => ({
+    dia,
+    deporte,
+    duracionS,
+    inicioMs,
+    traza: traza ?? null,
+  }));
+}
+
 /** Las sesiones hechas de los CSV del atleta, sin repetir, con la forma que casa (id = huella). */
 function sesionesDeLosCsv(csv: readonly FicheroCsvDelAtleta[], atletaRef: string): SesionACasar[] {
   const suyos = csv.filter((f) => f.atletaRef === atletaRef);
@@ -258,6 +275,89 @@ function sesionesDeLosCsv(csv: readonly FicheroCsvDelAtleta[], atletaRef: string
     if (columnas) out.push({ id: huella, dia: columnas.workout_day, deporte: columnas.sport_type, duracionS: columnas.moving_time_s });
   }
   return out;
+}
+
+type SesionDeLaPasada = SesionACasar & Pick<SesionGuardada, "conPotencia" | "npGuardada" | "ritmoVacio" | "mmpGuardada" | "ritmoGuardado" | "conTraza">;
+
+/**
+ * El casado de los ficheros de UN atleta con sus sesiones — las guardadas MÁS
+ * las nuevas de los CSV, cada huella una vez (la guardada sabe lo que ya
+ * tiene). UNA vez: de aquí salen las cifras de la potencia y las de los
+ * recorridos.
+ */
+function casarLosDelAtleta(atletaRef: string, ficheros: readonly FicheroConEntrenos[], csv: readonly FicheroCsvDelAtleta[], datos: DatosDeEntrenos) {
+  const { unicos, repetidos } = entrenosUnicos(ficheros, atletaRef);
+  const porHuella = new Map<string, SesionDeLaPasada>();
+  for (const s of datos.guardadas) {
+    porHuella.set(s.huella, {
+      id: s.huella,
+      dia: s.dia,
+      deporte: s.deporte,
+      duracionS: s.duracionS,
+      conPotencia: s.conPotencia,
+      npGuardada: s.npGuardada,
+      ritmoVacio: s.ritmoVacio,
+      mmpGuardada: s.mmpGuardada,
+      ritmoGuardado: s.ritmoGuardado,
+      conTraza: s.conTraza,
+    });
+  }
+  for (const s of sesionesDeLosCsv(csv, atletaRef)) if (!porHuella.has(s.id)) porHuella.set(s.id, { ...s, conPotencia: false });
+  const sesiones = [...porHuella.values()];
+  return { unicos, repetidos, porHuella, sesiones, casados: casarEntrenos(unicos, sesiones) };
+}
+
+/** Los recorridos (trazas resumidas) de los ficheros de UN atleta: solo bici y carrera al aire libre (decisión R4). */
+export interface RecorridosDeAtleta {
+  /** Con recorrido y casan con una sesión que aún no tiene el suyo: se guardarán. */
+  nuevos: number;
+  /** Con recorrido, de una sesión que ya lo tenía guardado. */
+  yaEstaban: number;
+  /** Con recorrido, pero sin sesión con que casar: no se guardan. */
+  sinCasar: number;
+  /** De bici o carrera en interior (rodillo, cinta, mundo virtual): no hay recorrido. */
+  interior: number;
+  /** De bici o carrera al aire libre sin GPS (o que no se mueve del sitio). */
+  sinGps: number;
+  /** Con varios deportes en un fichero (triatlón): no se guardan. */
+  multideporte: number;
+}
+
+/**
+ * Qué pasará con los recorridos de los ficheros de UN atleta, o `null` si aún
+ * no se sabe lo que tiene. El MISMO casado que la potencia; el servidor
+ * (`trazas-core.ts`) pide además que la hora del fichero sea la del detalle
+ * guardado de su sesión.
+ */
+export function pasadaDeRecorridos(
+  atletaRef: string,
+  ficheros: readonly FicheroConEntrenos[],
+  csv: readonly FicheroCsvDelAtleta[],
+  datos: DatosDeEntrenos | null,
+): RecorridosDeAtleta | null {
+  if (!datos) return null;
+  const { unicos, porHuella, casados } = casarLosDelAtleta(atletaRef, ficheros, csv, datos);
+  const r: RecorridosDeAtleta = { nuevos: 0, yaEstaban: 0, sinCasar: 0, interior: 0, sinGps: 0, multideporte: 0 };
+  unicos.forEach((e, i) => {
+    if (!e.traza) {
+      if (e.sinTraza === "interior") r.interior++;
+      else if (e.sinTraza === "sin_recorrido") r.sinGps++;
+      else if (e.sinTraza === "multideporte") r.multideporte++;
+      return;
+    }
+    const id = casados[i];
+    if (id == null) r.sinCasar++;
+    else if (porHuella.get(id)?.conTraza) r.yaEstaban++;
+    else r.nuevos++;
+  });
+  return r;
+}
+
+/** Cuántos recorridos se guardarán, sumando atletas (uno que aún se comprueba no suma). La cifra del botón y del resumen. */
+export function recorridosQueEntran(recorridos: Iterable<RecorridosDeAtleta | null>): number {
+  let n = 0;
+  for (const r of recorridos) n += r?.nuevos ?? 0;
+  return n;
 }
 
 /**
@@ -272,25 +372,7 @@ export function pasadaDeEntrenos(
   datos: DatosDeEntrenos | null,
 ): EntrenosDeAtleta | null {
   if (!datos) return null;
-  const { unicos, repetidos } = entrenosUnicos(ficheros, atletaRef);
-
-  // Las guardadas y las nuevas de los CSV, cada huella una vez (la guardada sabe si ya tiene potencia).
-  const porHuella = new Map<string, SesionACasar & Pick<SesionGuardada, "conPotencia" | "npGuardada" | "ritmoVacio" | "mmpGuardada" | "ritmoGuardado">>();
-  for (const s of datos.guardadas) {
-    porHuella.set(s.huella, {
-      id: s.huella,
-      dia: s.dia,
-      deporte: s.deporte,
-      duracionS: s.duracionS,
-      conPotencia: s.conPotencia,
-      npGuardada: s.npGuardada,
-      ritmoVacio: s.ritmoVacio,
-      mmpGuardada: s.mmpGuardada,
-      ritmoGuardado: s.ritmoGuardado,
-    });
-  }
-  for (const s of sesionesDeLosCsv(csv, atletaRef)) if (!porHuella.has(s.id)) porHuella.set(s.id, { ...s, conPotencia: false });
-  const sesiones = [...porHuella.values()];
+  const { unicos, repetidos, porHuella, sesiones, casados } = casarLosDelAtleta(atletaRef, ficheros, csv, datos);
 
   // Qué sesiones se funden con una viva que ya trae potencia (la regla del cruce).
   const conVivaConPotencia = new Set<string>();
@@ -309,7 +391,6 @@ export function pasadaDeEntrenos(
     for (const [id, i] of pareja) if (i != null && datos.vivas[i].conPotencia) conVivaConPotencia.add(id);
   }
 
-  const casados = casarEntrenos(unicos, sesiones);
   const r: EntrenosDeAtleta = {
     ficheros: unicos.length,
     repetidos,

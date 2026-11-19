@@ -24,7 +24,7 @@ import { leerActividad } from "@/lib/actividades/leer";
 import { esIdIntervals, esIdTp, etiquetaOrigen } from "@/lib/actividades/fusion";
 import { sportLabel, sportToDiscipline } from "@/lib/actividades/discipline";
 import { leerDetalleCompleto } from "@/lib/actividades/detalle-queries";
-import { leerSegmentosDeLaActividad } from "@/lib/segmentos/del-entrenador-queries";
+import { leerSegmentosDeLaSesion } from "@/lib/segmentos/del-entrenador-queries";
 import { formatNumber, formatReloj } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import { TouchLabel, BOTON_ICONO_CON_ETIQUETA_TACTIL } from "@/components/ui/touch-label";
@@ -47,11 +47,8 @@ export default async function DetalleDeActividadPage({ params }: { params: Promi
   if (!a || a.athlete_id !== id) notFound();
   if (a.id !== actividadId) redirect(`/athletes/${id}/actividades/${a.id}`);
 
-  // Los segmentos, solo de una salida de intervals.icu (las de TrainingPeaks aún no tienen traza con tiempo).
-  const [datos, segmentos] = await Promise.all([
-    leerDetalleCompleto(supabase, a),
-    a.intervals_id ? leerSegmentosDeLaActividad(id, a.intervals_id, a.sport_type, a.trainer) : null,
-  ]);
+  // Los segmentos, con la traza resumida de la sesión: la de intervals.icu si la tiene; si no, la de su fichero de TrainingPeaks.
+  const [datos, segmentos] = await Promise.all([leerDetalleCompleto(supabase, a), leerSegmentosDeLaSesion(id, a)]);
   const disciplina = sportToDiscipline(a.sport_type);
   const dia = new Date(`${a.start_date_local.slice(0, 10)}T12:00:00Z`);
   const instante = a.start_date ?? datos.detalle?.salida.instante ?? null;
@@ -106,7 +103,7 @@ export default async function DetalleDeActividadPage({ params }: { params: Promi
       {traza && <MapaDelRecorrido traza={traza} disciplina={disciplina} />}
       {segmentos && (
         <div className="-mt-3">
-          <Button variant="outline" render={<Link href={`/athletes/segmentos/nuevo?atleta=${id}&actividad=${encodeURIComponent(a.intervals_id ?? a.id)}`} />} className="min-h-11 px-3 text-sm">
+          <Button variant="outline" render={<Link href={`/athletes/segmentos/nuevo?atleta=${id}&actividad=${encodeURIComponent(segmentos.actividadId)}`} />} className="min-h-11 px-3 text-sm">
             <Flag aria-hidden="true" />
             Crear segmento
           </Button>
@@ -124,7 +121,7 @@ export default async function DetalleDeActividadPage({ params }: { params: Promi
         </dl>
       )}
 
-      {segmentos && <SegmentosDeLaActividad athleteId={id} actividadId={a.intervals_id ?? a.id} datos={segmentos} />}
+      {segmentos && <SegmentosDeLaActividad athleteId={id} actividadId={segmentos.actividadId} datos={segmentos} />}
 
       <DetalleDelRecorrido datos={datos} disciplina={disciplina} />
     </div>

@@ -41,7 +41,7 @@ import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { CONSENTIMIENTO_TEXTO } from "@/lib/importacion-tp/consentimiento";
 import type { CruceDeAtleta, TssFrenteATp } from "@/lib/importacion-tp/cruce";
-import type { EntrenosDeAtleta } from "@/lib/importacion-tp/pasada-entrenos";
+import type { EntrenosDeAtleta, RecorridosDeAtleta } from "@/lib/importacion-tp/pasada-entrenos";
 import type { TipoDeCompeticion } from "@/lib/importacion-tp/competiciones";
 import {
   claveDeCompeticion,
@@ -89,6 +89,12 @@ export interface PasoPasadaProps {
   potenciasACompletar?: number;
   /** ZIP con ficheros de entreno y sin atleta: no entran. */
   entrenosSinAtleta?: ReadonlyArray<{ nombre: string; ficheros: number }>;
+  /** Los recorridos (trazas resumidas) de los ficheros de cada atleta (`null` = comprobando lo que ya tiene). */
+  recorridos?: ReadonlyMap<string, RecorridosDeAtleta | null>;
+  /** Recorridos que se guardarán (suma de los atletas; 0 si la base aún no puede guardarlos). */
+  recorridosNuevos?: number;
+  /** La base aún no puede guardar recorridos (falta la migración 20261119120000). */
+  recorridosSinMigracion?: boolean;
   /** Competiciones que se guardarán (las seguras + las marcadas, sin las que ya estaban). */
   competicionesNuevas?: number;
   /** Las competiciones no seguras que el entrenador ha marcado (`claveDeCompeticion`). */
@@ -107,6 +113,8 @@ export function PasoPasada(p: PasoPasadaProps) {
   const potenciasACompletar = p.potenciasACompletar ?? 0;
   const entrenosSinAtleta = p.entrenosSinAtleta ?? [];
   const competicionesNuevas = p.competicionesNuevas ?? 0;
+  const recorridosNuevos = p.recorridosNuevos ?? 0;
+  const recorridosDe = (ref: string) => (p.recorridos?.has(ref) ? { r: p.recorridos.get(ref) ?? null, sinMigracion: p.recorridosSinMigracion === true } : null);
   const conTarjeta = new Set(p.pasada.atletas.map((t) => t.atletaRef));
   const soloEntrenos = [...entrenos.keys()].filter((ref) => !conTarjeta.has(ref));
   return (
@@ -137,7 +145,7 @@ export function PasoPasada(p: PasoPasadaProps) {
               Se guardarán <strong className="font-medium">{plural(p.sesionesNuevas, "sesión hecha", "sesiones hechas")}</strong>
               , sin repetir lo que ya está.
             </>
-          ) : hayFicheros && !p.lectura.cargando && p.planificadasNuevas === 0 && potenciasNuevas === 0 && potenciasACompletar === 0 ? (
+          ) : hayFicheros && !p.lectura.cargando && p.planificadasNuevas === 0 && potenciasNuevas === 0 && potenciasACompletar === 0 && recorridosNuevos === 0 ? (
             <span className="text-muted-foreground">No hay sesiones nuevas que guardar: lo de tus ficheros ya estaba.</span>
           ) : null}
           {p.planificadasNuevas > 0 ? (
@@ -167,6 +175,16 @@ export function PasoPasada(p: PasoPasadaProps) {
                 {plural(potenciasACompletar, "sesión", "sesiones")}
               </strong>{" "}
               que ya tenían su potencia (NP, ritmo o más duración).
+            </>
+          ) : null}
+          {recorridosNuevos > 0 ? (
+            <>
+              {" "}
+              Se guardarán{" "}
+              <strong className="font-medium" data-testid="recorridos-nuevos">
+                {plural(recorridosNuevos, "recorrido (GPS)", "recorridos (GPS)")}
+              </strong>{" "}
+              de bici y carrera al aire libre.
             </>
           ) : null}
           {competicionesNuevas > 0 ? (
@@ -220,7 +238,9 @@ export function PasoPasada(p: PasoPasadaProps) {
             onClick={p.onCrear}
           >
             {p.creando ? <Loader2 className="animate-spin" aria-hidden="true" /> : null}
-            {p.creando ? "Importando…" : etiquetaDelBoton(p.nuevas, p.sesionesNuevas, p.planificadasNuevas, potenciasNuevas + potenciasACompletar, competicionesNuevas)}
+            {p.creando
+              ? "Importando…"
+              : etiquetaDelBoton(p.nuevas, p.sesionesNuevas, p.planificadasNuevas, potenciasNuevas + potenciasACompletar, competicionesNuevas, recorridosNuevos)}
           </Button>
           <p id="motivo-de-crear" className="text-sm text-muted-foreground" data-testid="motivo-de-crear">
             {p.motivoApagado ?? "Podrás deshacerlo."}
@@ -253,7 +273,7 @@ export function PasoPasada(p: PasoPasadaProps) {
               <Tarjeta
                 t={t}
                 quien={p.nombres.get(t.atletaRef)}
-                entrenos={entrenos.has(t.atletaRef) ? <Entrenos e={entrenos.get(t.atletaRef) ?? null} /> : null}
+                entrenos={entrenos.has(t.atletaRef) ? <Entrenos e={entrenos.get(t.atletaRef) ?? null} recorridos={recorridosDe(t.atletaRef)} /> : null}
                 competiciones={
                   t.competiciones.length > 0 ? (
                     <Competiciones
@@ -270,7 +290,7 @@ export function PasoPasada(p: PasoPasadaProps) {
           ))}
           {soloEntrenos.map((ref) => (
             <li key={ref}>
-              <TarjetaDeEntrenos quien={p.nombres.get(ref)} e={entrenos.get(ref) ?? null} />
+              <TarjetaDeEntrenos quien={p.nombres.get(ref)} e={entrenos.get(ref) ?? null} recorridos={recorridosDe(ref)} />
             </li>
           ))}
         </ul>
@@ -470,7 +490,7 @@ function Competiciones({
 }
 
 /** La tarjeta de un atleta que solo trae ficheros de entreno (ningún CSV de resumen). */
-function TarjetaDeEntrenos({ quien, e }: { quien: NombreDeAtleta | undefined; e: EntrenosDeAtleta | null }) {
+function TarjetaDeEntrenos({ quien, e, recorridos }: { quien: NombreDeAtleta | undefined; e: EntrenosDeAtleta | null; recorridos: RecorridosEnLaTarjeta | null }) {
   return (
     <article
       aria-label={quien?.nombre ?? "Atleta sin nombre"}
@@ -483,13 +503,41 @@ function TarjetaDeEntrenos({ quien, e }: { quien: NombreDeAtleta | undefined; e:
           <Etiqueta tono={quien.nueva ? "ok" : "neutro"}>{quien.nueva ? "Se creará" : "Ya está en tu lista"}</Etiqueta>
         ) : null}
       </header>
-      <Entrenos e={e} />
+      <Entrenos e={e} recorridos={recorridos} />
     </article>
   );
 }
 
+/** Los recorridos de un atleta tal como los pinta su tarjeta. */
+interface RecorridosEnLaTarjeta {
+  r: RecorridosDeAtleta | null;
+  sinMigracion: boolean;
+}
+
+/**
+ * UNA línea: qué pasará con los recorridos (GPS) de sus ficheros. Solo bici y
+ * carrera al aire libre (decisión R4); lo que es 0 no se nombra.
+ */
+function Recorridos({ r, sinMigracion }: RecorridosEnLaTarjeta) {
+  if (!r) return null;
+  const partes = [
+    sinMigracion ? `${r.nuevos.toLocaleString("es-ES")} no se guardarán (falta la migración 23 en la base)` : plural(r.nuevos, "nuevo", "nuevos"),
+    r.yaEstaban > 0 ? plural(r.yaEstaban, "ya guardado", "ya guardados") : null,
+    r.interior > 0 ? `${r.interior.toLocaleString("es-ES")} en interior` : null,
+    r.sinGps > 0 ? `${r.sinGps.toLocaleString("es-ES")} sin GPS` : null,
+    r.multideporte > 0 ? `${r.multideporte.toLocaleString("es-ES")} multideporte` : null,
+    r.sinCasar > 0 ? `${r.sinCasar.toLocaleString("es-ES")} sin sesión` : null,
+  ].filter(Boolean);
+  return (
+    <p className="text-sm tabular-nums" data-testid="recorridos">
+      <span className="font-medium">Recorridos (GPS) · bici y carrera al aire libre:</span>{" "}
+      <span className="text-muted-foreground">{partes.join(" · ")}</span>
+    </p>
+  );
+}
+
 /** Los ficheros de entreno de un atleta: qué casa, qué potencia se guarda, qué no. */
-function Entrenos({ e }: { e: EntrenosDeAtleta | null }) {
+function Entrenos({ e, recorridos }: { e: EntrenosDeAtleta | null; recorridos: RecorridosEnLaTarjeta | null }) {
   if (!e) {
     return (
       <p className="text-sm text-muted-foreground" data-testid="entrenos-pendiente">
@@ -519,6 +567,7 @@ function Entrenos({ e }: { e: EntrenosDeAtleta | null }) {
         <Cifra titulo="Sin sesión con que casar" valor={e.sinCasar} nota={e.sinCasar > 0 ? "no se guardan" : undefined} />
       </dl>
       {aparte.length > 0 ? <p className="text-xs text-muted-foreground">{aparte.join(" · ")}</p> : null}
+      {recorridos ? <Recorridos {...recorridos} /> : null}
     </div>
   );
 }

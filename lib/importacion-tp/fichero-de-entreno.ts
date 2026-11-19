@@ -48,6 +48,26 @@
  * dando el desfase). Sin ese mensaje se usa la zona del navegador (la del
  * entrenador; sus atletas entrenan en la misma, casi siempre).
  *
+ * ## El recorrido (la traza resumida), solo de bici y carrera al aire libre
+ *
+ * De la MISMA serie del detalle sale la traza resumida del fichero
+ * (`trazaResumidaDeLaSerie`, `lib/actividades/traza-resumida.ts`): la línea y,
+ * en cada vértice, el tiempo, la distancia y los acumulados con que «Mis
+ * segmentos» mide un paso. Solo de lo que se mide (`deporteDeLaActividad`:
+ * bici y carrera al aire libre; decisión R4 de
+ * `docs/specs/mis-rutas/REIMPORTAR-FIT-TP.md`): rodillo, cinta, mundo virtual,
+ * otro deporte, un fichero con varios deportes (triatlón) o un GPS que no se
+ * mueve del sitio NO la llevan, y se dice por qué (`sinTraza`). Viaja sin ids:
+ * el servidor la casa con su sesión y la guarda como `tp-<uuid>`
+ * (`trazas-core.ts`).
+ *
+ * El reloj en «grabación inteligente» deja huecos de más de `PAUSA_S` sin
+ * muestra aunque no se haya parado, y la serie los contaría como pausa: el
+ * hueco que NO cae en una parada del cronómetro (sus eventos `timer`) se
+ * rellena antes de montar la serie (`sinHuecosEnMarcha`), y solo si con ello
+ * el tiempo en marcha se acerca al del cronómetro del reloj
+ * (`registrosParaLaSerie`).
+ *
  * ## Lo que no se lee, se dice
  *
  * Cada fichero que no se puede usar vuelve con su MOTIVO (`MotivoSinLeer`), y
@@ -62,13 +82,24 @@ import { compactarStreams } from "@/lib/actividades/streams";
 import { detalleConAlgo, reconstruirDetalle, type DetalleReconstruido } from "@/lib/actividades/detalle-reconstruido";
 import { largosDeFit } from "@/lib/actividades/largos";
 import { vueltasDeFit } from "@/lib/actividades/parciales";
-import { serieDeRegistrosFit } from "@/lib/actividades/serie";
+import { PAUSA_S, serieDeRegistrosFit, type SerieActividad } from "@/lib/actividades/serie";
+import { filaDeLaTraza, trazaResumidaDeLaSerie, type FilaDeTraza } from "@/lib/actividades/traza-resumida";
 import { sportToDiscipline } from "@/lib/actividades/discipline";
 import { mmpDeVatios, type MmpGuardada } from "@/lib/actividades/mmp-guardada";
 import { ritmoDeRegistrosFit } from "@/lib/carga/picos-de-carrera";
 import type { RitmoGuardado } from "@/lib/actividades/mejores-marcas";
 import { potenciaNormalizada } from "@/lib/carga/potencia-normalizada";
+import { deporteDeLaActividad } from "@/lib/segmentos/detectar";
 import { descomprimirGzip, esGzip, pareceZip } from "@/lib/workouts/tp-zip";
+
+/**
+ * La traza resumida de un fichero tal como viaja y se guarda: la fila de
+ * `actividad_trazas` sin sus dos ids (los pone el servidor al casarla).
+ */
+export type TrazaDelFichero = Omit<FilaDeTraza, "actividad_id" | "athlete_id">;
+
+/** Por qué un fichero no lleva traza resumida. */
+export type MotivoSinTraza = "otro_deporte" | "interior" | "multideporte" | "sin_recorrido";
 
 /** Lo que se saca de un fichero de entreno. */
 export interface EntrenoLeido {
@@ -94,6 +125,13 @@ export interface EntrenoLeido {
   ritmo?: RitmoGuardado | null;
   /** Mapa, perfil, parciales, vueltas y largos; `null` si el fichero no da para nada de eso (ausente: un lector de antes). */
   detalle?: DetalleReconstruido | null;
+  /**
+   * La traza resumida de su recorrido, solo si es de bici o carrera al aire
+   * libre; `null` si no la lleva (`sinTraza` dice por qué). Su tiempo cuenta
+   * desde `inicioMs`. Ausente: un lector de antes.
+   */
+  traza?: TrazaDelFichero | null;
+  sinTraza?: MotivoSinTraza | null;
 }
 
 /** Los `sub_sport` del FIT que son en interior: su «traza» no es un recorrido ni su clima el del atleta. */
@@ -205,6 +243,132 @@ function diaEnZona(ms: number, zona: string): string {
   return `${p("year")}-${p("month")}-${p("day")}`;
 }
 
+/** Los tramos `[desde, hasta]` (ms) en que el cronómetro estuvo PARADO, de los eventos `timer` del fichero. */
+function paradasDelCronometro(eventos: ReadonlyArray<Record<string, unknown>>): Array<[number, number]> {
+  const delCrono = eventos
+    .filter((e) => e.event === "timer" && ms(e.timestamp) != null)
+    .sort((a, b) => ms(a.timestamp)! - ms(b.timestamp)!);
+  const paradas: Array<[number, number]> = [];
+  let parado: number | null = null;
+  for (const e of delCrono) {
+    const tipo = typeof e.event_type === "string" ? e.event_type : "";
+    const t = ms(e.timestamp)!;
+    if (tipo.startsWith("stop")) parado ??= t;
+    else if (tipo === "start" && parado != null) {
+      paradas.push([parado, t]);
+      parado = null;
+    }
+  }
+  return paradas;
+}
+
+/** Un hueco relleno nunca deja más de esto entre dos muestras (s): por debajo de `PAUSA_S` aun redondeando al segundo. */
+const RELLENO_CADA_S = PAUSA_S - 1;
+
+/**
+ * Los registros (con hora, en orden) SIN los huecos falsos de la «grabación
+ * inteligente»: el reloj deja de grabar muestras cuando nada cambia, y un
+ * hueco de más de `PAUSA_S` la serie lo cuenta como pausa aunque el cronómetro
+ * siguiera en marcha (medido el 19-nov-2026 sobre los ZIP reales: ver
+ * `REIMPORTAR-FIT-TP.md` §6). Cada hueco así que NO toca una parada del
+ * cronómetro se rellena con muestras sin posición ni distancia que repiten la
+ * potencia, el pulso, la cadencia y la velocidad de la muestra que lo cierra
+ * (la misma lectura que `porSegundo`: una muestra vale por el hueco que la
+ * precede). Sin eventos del cronómetro no se sabe qué hueco es una parada: se
+ * devuelven tal cual.
+ */
+export function sinHuecosEnMarcha(
+  registros: ReadonlyArray<Record<string, unknown>>,
+  eventos: ReadonlyArray<Record<string, unknown>>,
+): ReadonlyArray<Record<string, unknown>> {
+  if (!eventos.some((e) => e.event === "timer")) return registros;
+  const paradas = paradasDelCronometro(eventos);
+  const MARGEN_MS = 1000;
+  let out: Array<Record<string, unknown>> | null = null;
+  for (let i = 1; i < registros.length; i++) {
+    const a = ms(registros[i - 1].timestamp)!;
+    const b = ms(registros[i].timestamp)!;
+    const huecoS = (b - a) / 1000;
+    const esFalso = huecoS > PAUSA_S && !paradas.some(([desde, hasta]) => desde <= b + MARGEN_MS && hasta >= a - MARGEN_MS);
+    if (esFalso) {
+      out ??= registros.slice(0, i);
+      const trozos = Math.ceil(huecoS / RELLENO_CADA_S);
+      const r = registros[i];
+      for (let k = 1; k < trozos; k++) {
+        out.push({
+          timestamp: new Date(a + Math.round((huecoS * k) / trozos) * 1000),
+          power: r.power,
+          heart_rate: r.heart_rate,
+          cadence: r.cadence,
+          enhanced_speed: r.enhanced_speed,
+          speed: r.speed,
+        });
+      }
+    }
+    out?.push(registros[i]);
+  }
+  return out ?? registros;
+}
+
+/** Los segundos EN MARCHA de unos registros con hora, como los contará la serie: cada hueco de más de `PAUSA_S`, fuera. */
+function enMarchaS(registros: ReadonlyArray<Record<string, unknown>>): number {
+  let s = 0;
+  for (let i = 1; i < registros.length; i++) {
+    const dt = (ms(registros[i].timestamp)! - ms(registros[i - 1].timestamp)!) / 1000;
+    if (dt > 0 && dt <= PAUSA_S) s += dt;
+  }
+  return s;
+}
+
+/**
+ * Los registros de los que sale la serie: con los huecos de la «grabación
+ * inteligente» rellenos (`sinHuecosEnMarcha`) SOLO si así el tiempo en marcha
+ * se acerca al cronómetro del propio reloj (`cronoS`, el `total_timer_time` de
+ * sus sesiones), que es el árbitro. Hay relojes que se paran solos sin apuntar
+ * el evento, y ficheros con un hueco de horas que no es de nadie: rellenar ahí
+ * contaría una parada como marcha (medido: ver `REIMPORTAR-FIT-TP.md` §6). Sin
+ * cronómetro con que comparar no se toca nada.
+ */
+export function registrosParaLaSerie(
+  registros: ReadonlyArray<Record<string, unknown>>,
+  eventos: ReadonlyArray<Record<string, unknown>>,
+  cronoS: number | null,
+): ReadonlyArray<Record<string, unknown>> {
+  if (cronoS == null || !(cronoS > 0)) return registros;
+  const rellenos = sinHuecosEnMarcha(registros, eventos);
+  if (rellenos === registros) return registros;
+  return Math.abs(enMarchaS(rellenos) - cronoS) < Math.abs(enMarchaS(registros) - cronoS) ? rellenos : registros;
+}
+
+/** Un fichero cuyo primer registro se lleva más que esto con el comienzo de su sesión no da una traza fiable (s). */
+const DESFASE_MAXIMO_DE_LA_TRAZA_S = 6 * 3600;
+
+/**
+ * La traza resumida del fichero y, si no la lleva, por qué. `desfaseS` es lo
+ * que el primer registro (el origen del tiempo de la serie) se lleva con el
+ * comienzo de la sesión (`inicioMs`, el instante que se guarda): el tiempo de
+ * la traza se cuenta desde `inicioMs`, para que la hora de un paso salga de UN
+ * instante.
+ */
+export function trazaDelFichero(e: {
+  serie: SerieActividad | null;
+  deporte: string | null;
+  enInterior: boolean;
+  multideporte: boolean;
+  desfaseS: number;
+}): { traza: TrazaDelFichero | null; sinTraza: MotivoSinTraza | null } {
+  if (e.multideporte) return { traza: null, sinTraza: "multideporte" };
+  if (!deporteDeLaActividad({ tipo: e.deporte, rodillo: false })) return { traza: null, sinTraza: "otro_deporte" };
+  if (e.enInterior) return { traza: null, sinTraza: "interior" };
+  const desfase = Math.round(e.desfaseS);
+  const resumida = Math.abs(desfase) <= DESFASE_MAXIMO_DE_LA_TRAZA_S ? trazaResumidaDeLaSerie(e.serie) : null;
+  if (!resumida) return { traza: null, sinTraza: "sin_recorrido" };
+  const { actividad_id: _a, athlete_id: _b, ...fila } = filaDeLaTraza(desfase === 0 ? resumida : { ...resumida, t_s: resumida.t_s.map((t) => t + desfase) }, "", "");
+  void _a;
+  void _b;
+  return { traza: fila, sinTraza: null };
+}
+
 /**
  * Lee UN fichero del ZIP. `zona` es la zona horaria para cuando el fichero no
  * trae su hora local (por defecto, la del navegador).
@@ -285,15 +449,29 @@ export async function leerEntreno(nombre: string, crudos: Uint8Array, zona: stri
   // El ritmo, solo de las carreras (la «Peaks - Pace: Run»), con la MISMA cuenta que la curva.
   const ritmo = sportToDiscipline(deporte) === "carrera" ? ritmoDeRegistrosFit(conTiempo as unknown as ReadonlyArray<Record<string, unknown>>) : null;
 
-  // El detalle (mapa, perfil, parciales, vueltas, largos), de la misma serie a cubos de 1 s.
+  // La serie a cubos de 1 s, UNA: de ella salen el detalle y la traza resumida.
+  const enInterior = sesiones.some((s) => typeof s.sub_sport === "string" && SUB_SPORTS_EN_INTERIOR.has(s.sub_sport));
+  let serie: SerieActividad | null = null;
+  try {
+    serie = serieDeRegistrosFit(
+      registrosParaLaSerie(
+        conTiempo as unknown as ReadonlyArray<Record<string, unknown>>,
+        (datos.events ?? []) as unknown as ReadonlyArray<Record<string, unknown>>,
+        conCrono.length > 0 ? duracion : null,
+      ),
+    );
+  } catch {
+    serie = null;
+  }
+
+  // El detalle (mapa, perfil, parciales, vueltas, largos).
   let detalle: DetalleReconstruido | null = null;
   try {
     const disciplina = sportToDiscipline(deporte);
     const s0 = sesiones[0] as Record<string, unknown> | undefined;
-    const enInterior = sesiones.some((s) => typeof s.sub_sport === "string" && SUB_SPORTS_EN_INTERIOR.has(s.sub_sport));
     const piscina = disciplina === "natacion" && s0?.sub_sport !== "open_water" ? num(s0?.pool_length) : null;
     const d = reconstruirDetalle({
-      serie: serieDeRegistrosFit(conTiempo as unknown as ReadonlyArray<Record<string, unknown>>),
+      serie,
       disciplina,
       inicioIso: new Date(inicioMs).toISOString(),
       enInterior,
@@ -305,6 +483,20 @@ export async function leerEntreno(nombre: string, crudos: Uint8Array, zona: stri
   } catch {
     // Un fichero raro no tumba lo demás: la MMP y el ritmo ya están.
     detalle = null;
+  }
+
+  // El recorrido, solo de bici y carrera al aire libre (accesorio: si falla, el fichero va sin él).
+  let recorrido: ReturnType<typeof trazaDelFichero> = { traza: null, sinTraza: "sin_recorrido" };
+  try {
+    recorrido = trazaDelFichero({
+      serie,
+      deporte,
+      enInterior,
+      multideporte: deportes.size > 1,
+      desfaseS: conTiempo.length > 0 ? (ms(conTiempo[0].timestamp)! - inicioMs) / 1000 : 0,
+    });
+  } catch {
+    recorrido = { traza: null, sinTraza: "sin_recorrido" };
   }
 
   return {
@@ -319,6 +511,8 @@ export async function leerEntreno(nombre: string, crudos: Uint8Array, zona: stri
       np,
       ritmo,
       detalle,
+      traza: recorrido.traza,
+      sinTraza: recorrido.sinTraza,
     },
   };
 }

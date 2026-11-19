@@ -8,6 +8,9 @@
 > .FIT en el último paso») bajada a tierra. Ningún dato personal aquí: solo
 > recuentos; los atletas van numerados.
 >
+> **19-nov, más tarde:** el dueño decidió (al final, «Decisiones del dueño») y
+> se midió y se construyó: **§6** dice qué salió y qué hay.
+>
 > **Lo que cambia el encargo:** no hay que construir un importador de .FIT.
 > **Ya existe** (F5 del importador, 15/25-oct), lee los ZIP en el navegador con
 > `fit-file-parser` y ya construye, por cada fichero, la MISMA serie de la que
@@ -533,3 +536,212 @@ Hecho cuando:
 - **R2 · Qué se guarda:** solo la traza resumida en la base. Los ZIP los mueve el dueño a una carpeta con copia; no se suben a Supabase.
 - **R3 · Consentimiento:** la casilla pasa a nombrar «y los recorridos (GPS)» y sube su versión.
 - **R4 · Alcance:** bici y carrera al aire libre de los seis atletas con las dos temporadas completas; pedir el ZIP que falta de la séptima.
+
+---
+
+## 6. Lo medido (R0) y lo construido (R1 y R2) — 19-nov-2026
+
+En el árbol de trabajo de las dos apps, **sin commit**. La migración 23
+(`20261119120000_actividad_trazas_importacion.sql`), **sin aplicar**. Nada se ha
+ejecutado contra la base de producción: la reimportación de verdad la hace el
+dueño (§6.7).
+
+### 6.1 R0 · qué se midió y cómo
+
+`scripts/medir-reimportacion-fit.ts` (no escribe nada: ni en el disco ni en la
+base; solo imprime recuentos, tiempos, tamaños y diferencias). La parte que no
+necesita base se ejecutó sobre **los 15 ZIP enteros, no sobre 20 ficheros**:
+4.637 `.fit.gz` de 7 personas (leerlos todos cuesta 15-20 min). Las personas
+van por letra según el orden de nombre del ZIP, que **no es** el de §1.5: aquí
+la A es la del corte de julio (la «G» de §1.5) y las seis con las dos
+temporadas son B-G.
+
+Tres pasadas: (1) con la regla de siempre (pausa = cualquier hueco de más de
+10 s), (2) rellenando todo hueco sin parada del cronómetro y (3) con el árbitro
+de §6.2, que es lo que quedó. La traza que mide el script es, fichero a
+fichero, la que da `leerEntreno` (4.133 de 4.133 iguales).
+
+| | Medido | Umbral de §3.3 | |
+|---|---|---|---|
+| **M9** reparto | 4.637 ficheros: **4.133 con recorrido (89,1 %)** · 196 en interior · 26 sin GPS · 3 con GPS quieto · **0 multideporte** · 279 de otro deporte · **0 que no se lean**. De los 4.358 de bici y carrera, el 95 % (bici 1.970, carrera 2.163). Las seis personas con las dos temporadas: 3.961 ficheros, **3.607 con recorrido** (471 a 784 cada una) | se apunta | — |
+| **M9** primer registro − `start_time` | **0 s en los 4.133** | ≤ 1-2 s | **pasa** |
+| **M3** `mov_s` contra el cronómetro del reloj, regla de siempre | a ± 2 % en 3.951 de 4.133 (**95,6 %**); 166 por debajo en más del 2 % | ≥ 95 % | pasa por poco |
+| **M3** huecos | El 40 % de los ficheros NO graba a 1 Hz (mediana entre registros: 1 s en 2.476, 1-3 s en 592, **más de 3 s en 1.065**). 18.442 huecos de más de 10 s; 13.014 caen en una parada del cronómetro; **5.428 no**, en **656 ficheros (16 %)**: 23 s de mediana por fichero, 326 s el p90 | — | de aquí sale §6.2 |
+| **M3** con el relleno y su árbitro (lo que guarda la app) | a ± 2 % en **4.090 de 4.133 (99,0 %)**; 27 por debajo en más del 2 % (eran 166) y 16 por encima (eran 15). Se rellenan huecos en 553 ficheros. Diferencia con el cronómetro: mediana 1,3 s, p90 19 s, p99 64 s | ≥ 95 % | **pasa** |
+| **M4** distancia | a ± 2 % en 4.129 de 4.133 (99,9 %); mediana 0,01 % | ≥ 95 % | **pasa** |
+| **M5** NP | a ± 3 % en el 95,4 % (2.156 de 2.261) | ± 3 % | **pasa** |
+| **M5** potencia media | a ± 2 % solo en el **77 %** (1.893 de 2.448). De las 555 que se salen, la traza va por debajo en 552, y 262 cuadran con la media SIN ceros de la serie: **la media del reloj no cuenta los ceros** (es un ajuste del reloj); la de la traza sí, como la de intervals.icu | ± 2 % | **no pasa, y no es comparable** |
+| **M5** pulso medio | a ± 2 % en el 94,8 % (2.840 de 2.995). De las 155 que se salen, 146 tienen menos del 98 % de muestras con pulso: una muestra sin dato cuenta como 0 en la traza (regla del contrato, igual con icu) | ± 2 % | no pasa por 0,2 puntos |
+| **M7** tamaño | **10,5 KB de media** (mediana 7,1; p90 21,5; p99 43,6; **máx. 54,5**); **8,3 KB por hora**; 631 vértices de media, máx. 2.963; 3 a más del 95 % del tope de 3.000. Las 4.133: 42,4 MB; las 3.607 del alcance, **~37 MB** | ≤ 12 KB/h | **pasa** |
+| **M8** un ZIP de 12 meses por el camino de la pantalla (`leerFicheroDeTp`, ya con la traza) | 18-207 s por ZIP en Node (82-486 ms por fichero, con la máquina ocupada); **lo que se queda en memoria al acabar: 3-7,6 MB por ZIP** (trazas, 1,7-5,1); el montón de JS del proceso tocó 190-480 MB mientras leía (Node, que recoge tarde: no es una cifra de iPad); **5-15 llamadas de ≤ 400 KB** por ZIP | se apunta | — |
+| **M1** (sin base) | Días con dos ficheros del mismo deporte y duración dentro de la tolerancia del casado: de 1 a 15 por persona, **45 en total** (el 1 % de los ficheros). Ahí es donde un fichero puede casar con la sesión hermana: lo para la regla del instante (§2.5) | — | — |
+| **M1, M2, M6** (con base) | **Sin medir**: piden las credenciales de la base. La orden, en §6.8 | | pendiente |
+
+**El detector sobre trazas de .FIT** (criterio de R2; referencia: la serie a 1 s
+del propio fichero, que el script tiene en memoria):
+
+| | Pasos | Error medio | p90 | Máximo | A ≤ 1 s | `gps_dudoso` | `con_pausa` |
+|---|---|---|---|---|---|---|---|
+| Propios (contra la serie, por distancia) | 10 | 0,2 s | 0,4 s | 1,0 s | 100 % | 0 % | 20 % |
+| Cruzados (otro día por el mismo sitio) | 40 | 0,1 s | 0,3 s | 0,8 s | 100 % | 3 % | 0 % |
+
+Dentro de los umbrales de `MIS-SEGMENTOS.md` §4.5 (≤ 1 s; `gps_dudoso` ≤ 20 %).
+4 de 14 segmentos de prueba no dieron exactamente un paso en su propia salida
+(lo mismo que con icu, §9.6 de `MIS-SEGMENTOS.md`: vueltas al mismo sitio), y
+la traza y la serie dieron el mismo número de pasos en todas las salidas.
+Estas cifras son de la tercera pasada (con el relleno y su árbitro); en las dos anteriores salieron iguales.
+
+### 6.2 Lo que R0 decidió
+
+- **La pausa de un .FIT sale de los eventos del cronómetro, con el cronómetro
+  como árbitro.** La regla del hueco pasa el umbral por poco (95,6 %), pero el
+  fallo no es ruido: es la «grabación inteligente», que deja de grabar justo
+  donde nada cambia — una recta, una subida a ritmo —, que es donde se ponen
+  los segmentos. Un paso por ahí saldría `con_pausa` sin serlo y fuera del
+  «Mejor». El arreglo no toca el contrato ni `serie.ts`: antes de montar la
+  serie, cada hueco de más de 10 s que no cae en una parada del cronómetro se
+  rellena con muestras sin posición (`sinHuecosEnMarcha`,
+  `fichero-de-entreno.ts`). Rellenar SIEMPRE arreglaba 140 ficheros y
+  estropeaba 11 (de 15 a 26 con `mov_s` un 2 % por encima): hay relojes que se
+  paran solos sin apuntar el evento, y un fichero con un hueco de 50 horas. Por
+  eso se rellena **solo si con ello el tiempo en marcha se acerca al
+  `total_timer_time` del propio reloj** (`registrosParaLaSerie`).
+- **El origen del tiempo no se toca**: el primer registro y `start_time`
+  coinciden al segundo en todos. El código lo lleva igual (si un fichero los
+  trajera separados, el tiempo de su traza se cuenta desde `start_time`).
+- **Multideporte**: 0 ficheros en los 15 ZIP. Sin traza, como estaba previsto.
+- **El troceo**, por bytes: `BYTES_DE_TRAZAS_POR_LLAMADA` = 400 KB (la mayor
+  traza pesa 54,5 KB, no los 46 que se estimaban).
+
+### 6.3 R1 · qué hay (app del entrenador)
+
+| Pieza | Dónde |
+|---|---|
+| La traza de cada fichero | `lib/importacion-tp/fichero-de-entreno.ts`: `EntrenoLeido.traza` (la fila de `actividad_trazas` sin sus ids) y `sinTraza` (por qué no la lleva); `trazaDelFichero`, `sinHuecosEnMarcha`, `registrosParaLaSerie`. UNA serie por fichero: de ella salen el detalle y la traza |
+| El alcance R4 | `deporteDeLaActividad` (`lib/segmentos/detectar.ts`): bici y carrera al aire libre. En el navegador (no viaja traza de lo demás) y otra vez en el servidor, con el deporte de la sesión guardada |
+| El guardado | `lib/importacion-tp/trazas-core.ts` (`guardarTrazas`, `contarTrazas`, `borrarTrazas`) y `guardarTrazasAction`. Después del detalle; mismo casado; lo ya guardado no se pisa; mide lo recién guardado contra los segmentos |
+| El troceo | `entrenos.ts`: `trocearPorBytes` (días enteros, ≤ 400 KB) y `pesoDeLaTraza` |
+| La hora | La traza solo se escribe si `trainingpeaks_detalle.detalle.salida.instante` de su sesión es el del fichero (± 2 s, `MARGEN_DEL_INSTANTE_MS`). Si no, se cuenta («sin la hora de su fichero en la sesión») |
+| Migración 23 | `supabase/migrations/20261119120000_actividad_trazas_importacion.sql` (una columna NULL con clave foránea en cascada a `tp_importaciones` y un índice parcial); copia `docs/entregables/aplicar-en-supabase/23-trazas-de-la-importacion.sql`; prueba en PGlite `lib/importacion-tp/migracion-trazas-importacion.test.ts` (7 pruebas, encima de las migraciones 20 y 21). Ni un `drop` ni un `delete`: vale por el MCP |
+| Deshacer | `deshacer-core.ts` paso 2c: las trazas de su sello y las de las sesiones que borra aunque las guardara otra importación; con cada una se van sus pasos (cascada). `recorridosBorrados` en el resultado y en el resumen |
+| La pasada en seco | `pasada-entrenos.ts`: `pasadaDeRecorridos` (el mismo casado que la potencia) y `recorridosQueEntran`; el cruce dice qué sesiones tienen ya su traza (`conTrazaGuardada`, `entrenos-core.ts`) y si falta la migración. **El botón se enciende cuando lo único nuevo son recorridos** (antes, un ZIP ya importado decía «no hay nada nuevo que importar»: lo de §2.8.5, verificado) |
+| La pantalla | `paso-pasada.tsx`: UNA línea por atleta («Recorridos (GPS) · bici y carrera al aire libre: N nuevos · N ya guardados · N en interior · N sin GPS · N multideporte · N sin sesión») y el botón «Importar N recorridos (GPS)»; `recorridos-importados.tsx`: el avance y el total, con los pasos por segmentos |
+| El consentimiento (R3) | `consentimiento.ts`: «…incluidos pulso, RPE, sensaciones, comentarios **y los recorridos (GPS)** de sus salidas.», versión `2026-11-19` |
+| «Importaciones anteriores» | Cuenta también los recorridos de cada importación (`anteriores.ts`): una que solo guardó recorridos dice cuántos |
+| Guía | `docs/importar-trainingpeaks.md`, la fila de los ficheros de actividad |
+
+**Los cinco atletas importados antes del 25-oct (sin `trainingpeaks_detalle`)**:
+no hay que hacer nada especial. Al volver a soltar sus ZIP, el paso del detalle
+—que va antes y ya corría para todos los atletas con ficheros— guarda el
+detalle que les falta, con el instante de cada fichero; el paso de los
+recorridos, que va detrás, lo encuentra y escribe la traza. Lo que hacía falta
+era que el botón dejara importar (arriba). De regalo entra el detalle (mapa,
+perfil, parciales, largos) de TODAS sus sesiones con fichero, también las de
+nado: ~12 MB (§2.7). Y si su potencia guardada es de la cuenta de antes del
+26-oct, la pasada dirá «se completarán N» y, al completarla, se recalculan sus
+umbrales y su TSS (lo de siempre al completar potencia; no es de este paso).
+
+### 6.4 R2 · qué hay (las dos apps)
+
+| Pieza | Dónde |
+|---|---|
+| LA lectura del deporte y el comienzo, para `i…` y `tp-…` | `leerActividadesParaMedir` (`lib/segmentos/al-llegar.ts`, ESPEJO). `tp-…`: deporte de `trainingpeaks_activities.sport_type`, comienzo de `trainingpeaks_detalle.detalle.salida.instante`, nunca rodillo. Da también el nombre y el día (los usa quien corta un segmento) |
+| La misma salida, UN paso (manda icu) | La `tp-…` cuya gemela de icu tiene traza va marcada `eclipsadaPor` y no deja pasos (los que tuviera se quitan al medirla). La gemela es la de toda la app (`emparejarTp`), casada contra TODAS las de icu de esos días y no solo las que tienen traza. Si la de icu llega después (`medirTrazasRecienGuardadas` con una `i…`), ahí se quitan los de su gemela |
+| Medir al importar | `medirTrazasRecienGuardadas` (ESPEJO): las trazas de cada llamada de la importación, contra los segmentos del atleta y de su entrenador. Los segmentos se leen UNA vez; sin ninguno, cuesta una consulta |
+| «Buscar otra vez» | `historico.ts` no cambia de código: recorre `actividad_trazas` y pregunta a la lectura única. Test: una salida de 2025 que solo está en TrainingPeaks da su paso con su fecha y hora |
+| La ficha del segmento | «Tiempos» (Nexo y entrenador) lee `segmento_pasos`: los de TrainingPeaks salen solos, con su enlace a la actividad. Sin W/kg (el peso de ese día solo lo trae intervals.icu) |
+| El detalle de una actividad | `leerSegmentosDeLaSesion` (las dos apps): los segmentos y las subidas de una sesión con la traza de icu si la tiene y, si no, con la de su fichero de TrainingPeaks. «Crear segmento» lleva el id de esa traza |
+| Crear desde una salida de TrainingPeaks | La escritura y el origen (`insertarSegmento…`, `leerOrigen…`) usan la lectura única. Se llega desde el detalle de la actividad |
+| El mapa de Nexo | `lib/rutas/mapa-de-trazas.ts`: `lineasPorFuente`. Ya pintaba una línea por sesión (las líneas van por el id de su fuente); la traza resumida `tp-…` pisa a la línea del detalle, que tiene el mismo id. Test nuevo |
+
+### 6.5 Cambios respecto al diseño, y por qué
+
+- **La pausa** (§2.4.1 proponía que `serieDeRegistrosFit` marcara las pausas):
+  se rellenan los huecos ANTES de la serie, en `fichero-de-entreno.ts`, y con
+  árbitro. `serie.ts` es ESPEJO y Nexo no lee ficheros: así no cambia. Como
+  la serie del fichero es UNA, el detalle que se guarde a partir de ahora
+  (parciales por km) también cuenta ese tiempo como marcha; los detalles ya
+  guardados no cambian (no se pisan). La MMP, la NP y el ritmo no se tocan:
+  salen de otra cuenta.
+- **El aviso de «falta la migración» sale ya en la pasada en seco**, no solo al
+  guardar: el cruce pregunta por la columna y la tarjeta dice «N no se
+  guardarán (falta la migración 23 en la base)».
+- **`conTrazaGuardada` vive en `entrenos-core.ts`**, con las demás lecturas de
+  la pasada, y no en `trazas-core.ts` (los dos módulos se importarían en
+  círculo).
+- **La clave foránea del sello es en cascada**, como en `trainingpeaks_mmp` y
+  `trainingpeaks_detalle` (el diseño solo decía «una columna»).
+- **`leerSegmentosDeLaSesion`** no estaba en el diseño: sin ella, el detalle de
+  una salida que solo está en TrainingPeaks no enseñaba sus pasos.
+- **No se sustituye una traza de versión menor** (§3.1, riesgo 9): hoy solo
+  existe la versión 1 y no se puede probar. Cuando cambie
+  `TRAZA_RESUMIDA.version`, `guardarTrazas` tendrá que actualizar en vez de
+  contar «ya estaba».
+- **El criterio «`git grep intervals_activities -- lib/segmentos` no encuentra
+  nada» NO se cumple del todo.** Fuera de la pieza única quedan: las listas de
+  salidas para elegir (`leerSalidasParaCrear` del entrenador,
+  `leerActividadesConRecorrido` de Nexo), que siguen enseñando solo las de
+  intervals.icu —una de TrainingPeaks se elige desde su detalle—, y el peso
+  del día para los W/kg (`pesosDe`), que solo existe en icu.
+- **La red del cron no quita los pasos de una gemela.** Sin sesión solo ve
+  trazas `i…` (su función hace JOIN con `intervals_activities`: las `tp-…` ni
+  se cuelan ni estorban). Si la traza de icu de una sesión antigua llegara por
+  ahí después de importada la de TrainingPeaks, esa salida tendría dos pasos
+  hasta el siguiente «Buscar otra vez». Hoy la traída automática solo trae lo
+  reciente y TrainingPeaks acaba el 23-oct: no debería darse.
+
+### 6.6 Sin verificar
+
+- **Nada contra la base de producción.** La migración 23, solo en PGlite; el
+  guardado, el deshacer y las lecturas nuevas, con las bases de mentira de los
+  tests. No se ha reimportado a ningún atleta.
+- **M1, M2 y M6** (§6.8). M6 —la traza del fichero contra la de icu de la misma
+  salida— es la única medida de que las dos fuentes dan el mismo tiempo en un
+  segmento.
+- **En un iPad de verdad**: la memoria de Safari leyendo un ZIP de 57 MB con la
+  traza de cada fichero (en Node, lo retenido son 3-8 MB por ZIP; el pico de
+  trabajo no se puede trasladar).
+- **El mapa de Nexo y las tablas de tiempos con trazas `tp-…` de verdad.** Las
+  capturas (`docs/qa/capturas/reimportar-tp/`, 1366×1024 y 1024×1366) son del
+  paso 3 de la pantalla de importar en Chromium sin pantalla, con cifras
+  INVENTADAS y un arnés temporal ya retirado.
+- De los «hecho cuando» de §4 quedan los que piden la base: reimportar UN
+  atleta y contar, el mapa contado y «una sesión con dos fuentes da UN paso»
+  contado en la base (el test sí está).
+
+### 6.7 Cómo reimportar (lo hace el dueño)
+
+1. **Los ZIP, fuera de Descargas y con copia** (R2). No dependen de nada más.
+2. **Aplicar la migración 23** (`23-trazas-de-la-importacion.sql`) y desplegar
+   las dos apps. Sin la migración la pantalla lo dice y no guarda recorridos.
+3. En **Atletas → Importar de TrainingPeaks**, UN atleta cada vez y fuera de
+   las horas de uso (son ~4-10 MB de trazas por atleta, más el detalle, en una instancia
+   pequeña). Soltar sus dos `WorkoutFileExport-…zip` (los de los ficheros; el
+   ZIP del resumen no hace falta: sus sesiones ya están). Empezar por la
+   persona de los ZIP más pequeños (225 + 255 ficheros), que es la que ya
+   tiene el detalle guardado: su pasada tiene que decir ~471 recorridos nuevos.
+4. Lo que se ve: en el paso 2, «N ficheros de entreno» y el atleta propuesto
+   por el nombre del ZIP; en el paso 3, su tarjeta con «Recorridos (GPS) · bici
+   y carrera al aire libre: N nuevos · …» y, si su potencia era de la cuenta
+   vieja, «se completarán N»; marcar la casilla (el texto nuevo) y pulsar
+   «Importar N recorridos (GPS)» (si además hay potencia que completar, el
+   botón nombra la potencia). Al acabar: «N recorridos (GPS) guardados · …».
+   «N sin la hora de su fichero en la sesión» debería ser 0 o casi.
+5. Comprobar: `select count(*) from actividad_trazas where actividad_id like 'tp-%'`
+   tiene que dar la suma de lo guardado. En total se esperan ~3.600 trazas y
+   ~37 MB (más ~12 MB del detalle de los cinco atletas que no lo tenían).
+6. Se puede deshacer cada importación desde «Importaciones anteriores»: quita
+   sus recorridos, sus pasos y el detalle que guardó; no toca nada de icu.
+7. Pedir a TrainingPeaks el ZIP de ficheros que falta de la séptima persona.
+
+### 6.8 La orden que falta (la lanza el dueño; solo lee)
+
+```
+npx dotenvx run -f .env.local --quiet -- npx tsx --tsconfig scripts/eval/tsconfig.json scripts/medir-reimportacion-fit.ts --carpeta="C:\Users\<usuario>\Downloads" --personas=E,G --base
+```
+
+`E` es la persona de los ZIP de 225 + 255 ficheros (la que tiene detalle
+guardado: M2) y `G` la de 468 + 427 (la de más sesiones; si es la que tiene las
+trazas de icu, da M6). Tarda unos 10 minutos. Sin `--personas` mide a las
+siete (~25 min). Empareja cada ZIP con su atleta por el nombre del fichero,
+como la pantalla, y no imprime ningún nombre.

@@ -31,8 +31,11 @@ import { COLUMNAS_DE_SEGMENTO_CON_FORMA, segmentoConFormaDeFila, type FilaDeSegm
  *      `buscado_at`.
  *
  * Relanzar es seguro: la escritura sustituye los pasos de cada actividad y no
- * toca los que ya están igual. Hoy solo hay trazas de intervals.icu (`i…`);
- * las de TrainingPeaks no tienen tiempo por vértice y no se miran.
+ * toca los que ya están igual. Se miran TODAS las trazas guardadas, vengan de
+ * intervals.icu (`i…`) o de un .FIT de TrainingPeaks (`tp-…`, las que guarda
+ * la importación del entrenador): el deporte y el comienzo de cada una los da
+ * `leerActividadesParaMedir`, y la misma salida por las dos fuentes deja pasos
+ * UNA vez (manda la de icu; los de su gemela se quitan aquí si los tuviera).
  *
  * Lo llaman las actions de cada app: `app/(app)/rutas/segmentos/actions.ts`
  * en Nexo y `app/(app)/athletes/segmentos/actions.ts` en la del entrenador.

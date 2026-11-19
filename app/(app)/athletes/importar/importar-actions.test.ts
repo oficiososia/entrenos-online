@@ -7,6 +7,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { CONSENTIMIENTO_VERSION } from "@/lib/importacion-tp/consentimiento";
 import { BdFalsa } from "@/lib/importacion-tp/bd-falsa";
 import { COLUMNAS_TP } from "@/lib/importacion-tp/filas";
 
@@ -147,7 +148,7 @@ describe("cruceAction", () => {
 });
 
 describe("aplicarImportacionAction", () => {
-  const consentimiento = { declarado: true, version: "2026-10-14" };
+  const consentimiento = { declarado: true, version: CONSENTIMIENTO_VERSION };
 
   it("`conFicheros` deja apuntar una importación sin atletas nuevos y revalida", async () => {
     const r = await aplicarImportacionAction({

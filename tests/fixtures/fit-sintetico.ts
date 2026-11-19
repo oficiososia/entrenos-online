@@ -77,7 +77,7 @@ const DEPORTE: Record<string, number> = {
   generic: 0, running: 1, cycling: 2, transition: 3, swimming: 5, training: 10, walking: 11,
   cross_country_skiing: 12, rowing: 15, hiking: 17, multisport: 18, paddling: 19, e_biking: 21,
 };
-const SUBDEPORTE: Record<string, number> = { generic: 0, road: 7, mountain: 8, strength_training: 20 };
+const SUBDEPORTE: Record<string, number> = { generic: 0, treadmill: 1, indoor_cycling: 6, road: 7, mountain: 8, strength_training: 20, virtual_activity: 58 };
 
 /** Segundos entre 1970-01-01 y 1989-12-31 UTC (el «cero» de los instantes de un FIT). */
 const EPOCA_FIT_S = 631_065_600;

@@ -30,7 +30,10 @@
  * tabla e importación, sin traer filas, así que el corte de 1.000 de PostgREST
  * no lo toca. La potencia se cuenta con `contarPotencias` (`entrenos-core.ts`),
  * el mismo recuento con que «Deshacer» dice cuántas quitó. Una importación
- * solo de .FIT tiene 0 sesiones y N potencias: la lista lo dice así.
+ * solo de .FIT tiene 0 sesiones y N potencias: la lista lo dice así. Y los
+ * RECORRIDOS (las trazas resumidas de sus ficheros, `recorridos`), con
+ * `contarTrazas` (`trazas-core.ts`): un ZIP vuelto a soltar puede no guardar
+ * más que eso. Sin la columna de su sello (migración 20261119120000), 0.
  *
  * Una deshecha ya no tiene ninguno: lo que borró queda en su `resumen`
  * (`sesionesBorradas`, `planificadasBorradas`, `potenciasBorradas`). Si un
@@ -50,6 +53,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database.types";
 import { registrarError } from "@/lib/errores-registro";
 import { contarPotencias } from "./entrenos-core";
+import { contarTrazas } from "./trazas-core";
 import { leerResumen, type ResumenGuardado } from "./resumen";
 
 /** Un atleta o un grupo creado por la importación que sigue en la lista. */
@@ -84,6 +88,8 @@ export interface ImportacionAnterior {
   planificadas: number | "no_comprobado" | null;
   /** Lo mismo con las sesiones a las que guardó la potencia de sus ficheros de entreno (.FIT). */
   potencias: number | "no_comprobado" | null;
+  /** Lo mismo con los recorridos (trazas resumidas) que guardó de sus ficheros (`contarTrazas`; sin su migración, 0). */
+  recorridos: number | "no_comprobado" | null;
 }
 
 export type LecturaDeAnteriores =
@@ -106,6 +112,7 @@ const QUE_CUENTA = {
   sesiones: "Contar las sesiones de TrainingPeaks de tus importaciones",
   planificadas: "Contar los días planificados de tus importaciones",
   potencias: "Contar las sesiones con potencia de tus importaciones",
+  recorridos: "Contar los recorridos de tus importaciones",
 } as const;
 
 type Cliente = SupabaseClient<Database>;
@@ -197,7 +204,12 @@ export async function leerImportacionesAnteriores(
         );
 
   // Cuántas sesiones, días planificados y sesiones con potencia tiene guardados cada importación en pie.
-  const cuentas = { sesiones: new Map<string, Cuenta>(), planificadas: new Map<string, Cuenta>(), potencias: new Map<string, Cuenta>() };
+  const cuentas = {
+    sesiones: new Map<string, Cuenta>(),
+    planificadas: new Map<string, Cuenta>(),
+    potencias: new Map<string, Cuenta>(),
+    recorridos: new Map<string, Cuenta>(),
+  };
   const anotar = async (
     que: keyof typeof cuentas,
     importacionId: string,
@@ -214,6 +226,10 @@ export async function leerImportacionesAnteriores(
     const r = await contarPotencias(supabase, importacionId);
     return r.ok ? { count: r.n, error: null } : { count: null, error: r.error };
   };
+  const recorridosDe = async (importacionId: string) => {
+    const r = await contarTrazas(supabase, importacionId);
+    return r.ok ? { count: r.n, error: null } : { count: null, error: r.error };
+  };
   const enPie = filas.filter((f) => !f.deshecha_at);
   for (let i = 0; i < enPie.length; i += CONTEOS_A_LA_VEZ) {
     await Promise.all(
@@ -223,6 +239,7 @@ export async function leerImportacionesAnteriores(
           anotar("sesiones", f.id, porSello("trainingpeaks_activities", f.id)),
           anotar("planificadas", f.id, porSello("corpus_sesiones", f.id)),
           anotar("potencias", f.id, potenciasDe(f.id)),
+          anotar("recorridos", f.id, recorridosDe(f.id)),
         ]),
     );
   }
@@ -249,6 +266,7 @@ export async function leerImportacionesAnteriores(
         sesiones: cuentas.sesiones.get(f.id) ?? null,
         planificadas: cuentas.planificadas.get(f.id) ?? null,
         potencias: cuentas.potencias.get(f.id) ?? null,
+        recorridos: cuentas.recorridos.get(f.id) ?? null,
       };
     }),
   };

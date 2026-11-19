@@ -12,9 +12,10 @@
  * entrenador enseñó), no el recuento de lo escrito: lo realmente guardado se
  * cuenta contra la base (`anteriores.ts`). `potencias` es la cifra del botón
  * («Importar la potencia de N sesiones»), con la MISMA cuenta
- * (`potenciasQueEntran`). Lo único que se añade después es `sesionesBorradas`,
- * `planificadasBorradas` y `potenciasBorradas`, que anota `deshacer-core.ts`
- * al deshacer.
+ * (`potenciasQueEntran`), y `recorridos`, la de los recorridos que iban a
+ * guardarse (`recorridosQueEntran`). Lo único que se añade después es
+ * `sesionesBorradas`, `planificadasBorradas`, `potenciasBorradas` y
+ * `recorridosBorrados`, que anota `deshacer-core.ts` al deshacer.
  *
  * Una fila de antes de que existiera una cifra la lee como 0, y la lista no
  * pinta ceros de estas cifras: de lo que no se sabe no dice nada.
@@ -23,7 +24,7 @@
  */
 
 import { temporadasConPlanificadas, type PasadaEnSeco } from "./pasada-en-seco";
-import { potenciasQueEntran, potenciasQueSeCompletan, type EntrenosDeAtleta } from "./pasada-entrenos";
+import { potenciasQueEntran, potenciasQueSeCompletan, recorridosQueEntran, type EntrenosDeAtleta, type RecorridosDeAtleta } from "./pasada-entrenos";
 
 export interface ResumenGuardado {
   /** Ficheros que se enseñaron y estaban asignados a un atleta. */
@@ -52,12 +53,16 @@ export interface ResumenGuardado {
   potencias: number;
   /** Sesiones que ya tenían su potencia y a las que los ficheros iban a COMPLETAR algo (NP, ritmo, MMP más larga). */
   potenciasCompletadas: number;
+  /** Recorridos (trazas resumidas de bici y carrera al aire libre) que iban a guardarse de sus ficheros. */
+  recorridos: number;
   /** Sesiones de TrainingPeaks que borró «Deshacer» (0 mientras la importación está en pie). */
   sesionesBorradas: number;
   /** Días planificados del corpus que borró «Deshacer». */
   planificadasBorradas: number;
   /** Sesiones a las que «Deshacer» quitó la potencia que guardó la importación. */
   potenciasBorradas: number;
+  /** Recorridos que borró «Deshacer». */
+  recorridosBorrados: number;
 }
 
 export const RESUMEN_VACIO: ResumenGuardado = {
@@ -74,13 +79,19 @@ export const RESUMEN_VACIO: ResumenGuardado = {
   solas: 0,
   potencias: 0,
   potenciasCompletadas: 0,
+  recorridos: 0,
   sesionesBorradas: 0,
   planificadasBorradas: 0,
   potenciasBorradas: 0,
+  recorridosBorrados: 0,
 };
 
 /** Las cifras de la pasada en seco: la de las filas y la de los ficheros de entreno de cada atleta. */
-export function resumenDeLaPasada(pasada: PasadaEnSeco, entrenosDeAtletas: Iterable<EntrenosDeAtleta | null> = []): ResumenGuardado {
+export function resumenDeLaPasada(
+  pasada: PasadaEnSeco,
+  entrenosDeAtletas: Iterable<EntrenosDeAtleta | null> = [],
+  recorridosDeAtletas: Iterable<RecorridosDeAtleta | null> = [],
+): ResumenGuardado {
   const entrenos = [...entrenosDeAtletas];
   return {
     ficheros: pasada.atletas.reduce((n, a) => n + a.ficheros.length, 0),
@@ -96,9 +107,11 @@ export function resumenDeLaPasada(pasada: PasadaEnSeco, entrenosDeAtletas: Itera
     solas: pasada.atletas.reduce((n, a) => n + (a.cruce?.solas ?? 0), 0),
     potencias: potenciasQueEntran(entrenos),
     potenciasCompletadas: potenciasQueSeCompletan(entrenos),
+    recorridos: recorridosQueEntran(recorridosDeAtletas),
     sesionesBorradas: 0,
     planificadasBorradas: 0,
     potenciasBorradas: 0,
+    recorridosBorrados: 0,
   };
 }
 

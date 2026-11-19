@@ -119,7 +119,7 @@ function enumerar(partes: readonly string[]): string {
  * si no aplica (deshecha). Solo lo que no es 0; un recuento fallido, dicho.
  */
 function loQueTieneGuardado(i: ImportacionAnterior): string | null {
-  const cuentas = [i.sesiones, i.planificadas, i.potencias];
+  const cuentas = [i.sesiones, i.planificadas, i.potencias, i.recorridos];
   if (cuentas.includes("no_comprobado")) return "No he podido contar lo que guardó: recarga la página para reintentar.";
   if (cuentas.every((c) => c === null)) return null;
   const n = (c: number | "no_comprobado" | null) => (typeof c === "number" ? c : 0);
@@ -127,6 +127,7 @@ function loQueTieneGuardado(i: ImportacionAnterior): string | null {
     { n: n(i.sesiones), texto: plural(n(i.sesiones), "sesión de TrainingPeaks", "sesiones de TrainingPeaks"), femenina: true },
     { n: n(i.planificadas), texto: plural(n(i.planificadas), "día planificado en el corpus", "días planificados en el corpus"), femenina: false },
     { n: n(i.potencias), texto: plural(n(i.potencias), "sesión con potencia", "sesiones con potencia"), femenina: true },
+    { n: n(i.recorridos), texto: plural(n(i.recorridos), "recorrido (GPS)", "recorridos (GPS)"), femenina: false },
   ].filter((p) => p.n > 0);
   if (partes.length === 0) return "No tiene nada guardado.";
   // El participio concuerda con lo que va justo detrás: «guardadas 12 sesiones», «guardados 3 días».
@@ -141,6 +142,7 @@ function loQueBorro(r: ResumenGuardado): string | null {
     { n: r.planificadasBorradas, texto: plural(r.planificadasBorradas, "día planificado", "días planificados"), singular: r.planificadasBorradas === 1 },
     // «se borró LA POTENCIA de 12 sesiones»: singular, sean cuantas sean.
     { n: r.potenciasBorradas, texto: `la potencia de ${plural(r.potenciasBorradas, "sesión", "sesiones")}`, singular: true },
+    { n: r.recorridosBorrados, texto: plural(r.recorridosBorrados, "recorrido (GPS)", "recorridos (GPS)"), singular: r.recorridosBorrados === 1 },
   ].filter((p) => p.n > 0);
   if (partes.length === 0) return null;
   const singular = partes.length === 1 && partes[0].singular;
@@ -154,6 +156,7 @@ function loQueTraian(r: ResumenGuardado): string | null {
       ? [plural(r.hechas, "sesión hecha", "sesiones hechas"), plural(r.planificadas, "día planificado", "días planificados")]
       : [];
   if (r.potencias > 0) partes.push(plural(r.potencias, "sesión con potencia", "sesiones con potencia"));
+  if (r.recorridos > 0) partes.push(plural(r.recorridos, "recorrido (GPS)", "recorridos (GPS)"));
   return partes.length > 0 ? `Los ficheros que enseñaste traían ${enumerar(partes)}.` : null;
 }
 

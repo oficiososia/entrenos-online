@@ -20,6 +20,7 @@
 
 import type { EntrenoAEnviar } from "./pasada-entrenos";
 import type { DetalleReconstruido } from "@/lib/actividades/detalle-reconstruido";
+import type { TrazaDelFichero } from "./fichero-de-entreno";
 
 /** Cuánto se ha guardado (y si falla, lo que SÍ llegó a escribirse: se puede deshacer). */
 export interface CuentaDeEntrenos {
@@ -57,6 +58,71 @@ export interface EntrenoConDetalle {
   duracionS: number | null;
   detalle: DetalleReconstruido | null;
 }
+
+/**
+ * Lo que pesa, como mucho, una llamada con los RECORRIDOS (las trazas
+ * resumidas; `trazas-core.ts`): una traza son ~11 KB de media y hasta ~46
+ * (medido sobre los ZIP reales, `REIMPORTAR-FIT-TP.md` §6) y el cuerpo de una
+ * server action, 1 MB. Por BYTES y no por número: 20 de las grandes no caben.
+ */
+export const BYTES_DE_TRAZAS_POR_LLAMADA = 400_000;
+
+/** Un fichero tal como viaja para su recorrido: lo que casa con su sesión, su comienzo y su traza (o `null`). */
+export interface EntrenoConTraza {
+  dia: string;
+  deporte: string | null;
+  duracionS: number | null;
+  /** Su comienzo (ms desde 1970): tiene que ser el del detalle guardado de la sesión con que case. */
+  inicioMs: number;
+  traza: TrazaDelFichero | null;
+}
+
+/** Lo que el servidor cuenta al guardar los recorridos de una llamada. */
+export interface CuentaDeTrazas {
+  /** Recorridos guardados ahora. */
+  guardadas: number;
+  /** Sesiones que ya tenían el suyo: no se pisa. */
+  yaEstaban: number;
+  /** Casan con una sesión cuyo detalle guardado no es de este fichero (otra hora, o sin detalle): no se escriben. */
+  sinSuHora: number;
+  /** Pasos por segmentos que han salido de los recorridos nuevos. */
+  pasos: number;
+}
+
+export const CUENTA_DE_TRAZAS_VACIA: CuentaDeTrazas = { guardadas: 0, yaEstaban: 0, sinSuHora: 0, pasos: 0 };
+
+export type ResultadoGuardarTrazas =
+  /** `sinColumna`: la migración 20261119120000 no está aplicada y no se ha escrito ninguno. */
+  | ({ ok: true; sinColumna: boolean } & CuentaDeTrazas)
+  | { ok: false; error: string };
+
+/**
+ * Los entrenos en llamadas que no pasan de `maxBytes` (lo que diga `pesoDe` de
+ * cada uno), por días ENTEROS y en orden de día. Un día que por sí solo pasa
+ * va solo.
+ */
+export function trocearPorBytes<T extends { dia: string }>(entrenos: readonly T[], pesoDe: (e: T) => number, maxBytes = BYTES_DE_TRAZAS_POR_LLAMADA): T[][] {
+  const porDia = new Map<string, T[]>();
+  for (const e of [...entrenos].sort((a, b) => a.dia.localeCompare(b.dia))) porDia.set(e.dia, [...(porDia.get(e.dia) ?? []), e]);
+  const llamadas: T[][] = [];
+  let actual: T[] = [];
+  let peso = 0;
+  for (const del of porDia.values()) {
+    const suPeso = del.reduce((s, e) => s + pesoDe(e), 0);
+    if (actual.length > 0 && peso + suPeso > maxBytes) {
+      llamadas.push(actual);
+      actual = [];
+      peso = 0;
+    }
+    actual.push(...del);
+    peso += suPeso;
+  }
+  if (actual.length > 0) llamadas.push(actual);
+  return llamadas;
+}
+
+/** Lo que pesa un fichero en la llamada de los recorridos (su traza en JSON y un poco de lo demás). */
+export const pesoDeLaTraza = (e: EntrenoConTraza): number => 120 + (e.traza ? JSON.stringify(e.traza).length : 0);
 
 /** Los entrenos en llamadas de como mucho `max`, por días ENTEROS y en orden de día. */
 export function trocearEntrenos<T extends Pick<EntrenoAEnviar, "dia">>(entrenos: readonly T[], max = ENTRENOS_POR_LLAMADA): T[][] {

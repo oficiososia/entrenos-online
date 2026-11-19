@@ -39,6 +39,8 @@ describe("resumenDeLaPasada", () => {
       planificadasBorradas: 0,
       potenciasBorradas: 0,
       potenciasCompletadas: 0,
+      recorridos: 0,
+      recorridosBorrados: 0,
     });
     expect(Object.values(r).every((v) => typeof v === "number")).toBe(true);
   });

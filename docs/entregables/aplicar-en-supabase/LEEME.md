@@ -161,6 +161,16 @@ Pega UNO A UNO, en este orden, y comprueba que cada uno acaba sin error antes de
    (`lib/segmentos/migracion-segmentos-del-entrenador.test.ts`). Sin ella, Nexo no enseña los segmentos del entrenador (lee cero
    filas, no es un error); la app del entrenador no la necesita. Da igual el orden con el despliegue.
 
+23. `23-trazas-de-la-importacion.sql` — EL SELLO DE LA IMPORTACIÓN EN LAS TRAZAS (19-nov, reimportar los .FIT de TrainingPeaks,
+   `docs/specs/mis-rutas/REIMPORTAR-FIT-TP.md` §6, paso R1): UNA columna (`actividad_trazas.importacion_id uuid` NULL, con clave
+   foránea a `tp_importaciones` en cascada) y UN índice parcial. Con ella la importación de `/athletes/importar` guarda el recorrido
+   (la traza resumida, `tp-<uuid>`) de cada salida de bici y carrera al aire libre y «Deshacer» lo borra por ese sello (con sus pasos
+   por segmentos, en cascada). Vacía en las trazas de intervals.icu: ninguna fila existente cambia. SOLO AÑADE, sin un `drop` ni un
+   `delete`: vale por el MCP. VA DESPUÉS DE LA 20. Copia idéntica:
+   `supabase/migrations/20261119120000_actividad_trazas_importacion.sql`; probada en PGlite
+   (`lib/importacion-tp/migracion-trazas-importacion.test.ts`). Sin ella, la importación sigue como antes y NO guarda recorridos (lo
+   dice en la tarjeta de cada atleta y en el resultado). APLICAR ANTES de volver a soltar los ZIP.
+
 Ya aplicada (no repetir): `20261108130000_metas_mensuales_grupo.sql` (metas mensuales).
 
 Después: desplegar la app del entrenador (`entrenos-online`) — el cron que OTORGA las insignias vive ahí.

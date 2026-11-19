@@ -9,7 +9,7 @@
 | Fichero | Entra | Qué se saca |
 |---|---|---|
 | ZIP de «Export Data» con el **resumen de entrenos** (`workouts.csv`) | Sí | Lo HECHO → actividades del atleta (carga, CTL). Lo PLANIFICADO (título, tipo, descripción, día, duración y distancia planificadas) → su corpus y sus temporadas pasadas |
-| ZIP con los **ficheros de actividad** (`.fit`, `.fit.gz`) | Sí | Solo la potencia máxima por duración (curva de potencia). Se leen en el navegador; no se suben |
+| ZIP con los **ficheros de actividad** (`.fit`, `.fit.gz`) | Sí | La potencia máxima por duración (curva de potencia), el detalle (mapa, perfil, parciales) y, desde el 19-nov-2026, el **recorrido** de las salidas de bici y carrera al aire libre (la traza resumida, con la que se miden los segmentos; no en rodillo, cinta ni triatlones de un solo fichero). Se leen en el navegador; los ficheros no se suben. **Volver a soltar un ZIP ya importado** no duplica nada y añade lo que falte (el detalle y el recorrido de las sesiones de antes del 25-oct). Diseño: [`specs/mis-rutas/REIMPORTAR-FIT-TP.md`](specs/mis-rutas/REIMPORTAR-FIT-TP.md) |
 | `workouts.csv` suelto (fuera del ZIP) | Sí, eligiendo el atleta a mano | Lo mismo que el ZIP |
 | `.tcx`, `.pwx`, `.gpx` | No (se cuentan como «no se leen») | — |
 | `metrics.csv` (peso, sueño, VFC) | No | El peso se pone a mano en la ficha |

@@ -130,6 +130,34 @@ export async function conPotenciaGuardada(
 }
 
 /**
+ * De estas sesiones (`tp-…`), las que ya tienen su traza guardada, y si la
+ * tabla puede llevar el sello de la importación (`sinColumna`: falta la
+ * migración 20261119120000, o la tabla entera).
+ */
+export async function conTrazaGuardada(
+  supabase: Cliente,
+  ids: readonly string[],
+): Promise<{ ok: true; con: Set<string>; sinColumna: boolean } | { ok: false; error: ErrorPg }> {
+  const con = new Set<string>();
+  // `actividad_trazas` aún no está en los tipos generados.
+  const sb = supabase as unknown as SupabaseClient;
+  // La columna del sello se pregunta UNA vez, sin traer filas.
+  const sello = await sb.from("actividad_trazas").select("importacion_id").limit(1);
+  if (sello.error && !esFaltaDeEsquema(sello.error)) return { ok: false, error: sello.error };
+  const sinColumna = !!sello.error;
+  for (let i = 0; i < ids.length; i += IDS_POR_CONSULTA) {
+    const { data, error } = await sb.from("actividad_trazas").select("actividad_id").in("actividad_id", ids.slice(i, i + IDS_POR_CONSULTA));
+    if (error) {
+      // Sin la tabla (migración 20261118110000 sin aplicar), ninguna la tiene.
+      if (esFaltaDeEsquema(error)) return { ok: true, con, sinColumna: true };
+      return { ok: false, error };
+    }
+    for (const f of data ?? []) con.add(String(f.actividad_id));
+  }
+  return { ok: true, con, sinColumna };
+}
+
+/**
  * De estas sesiones, las que ya tienen su fila de potencia y qué tiene cada una
  * (su NP, si el ritmo está vacío, su MMP y su ritmo): con eso la pasada anticipa
  * qué completará o corregirá el ZIP. Sin las columnas opcionales (migración sin
@@ -173,7 +201,9 @@ async function detalleGuardado(
 }
 
 /**
- * Las sesiones de TrainingPeaks del atleta en el rango y si ya tienen su MMP:
+ * Las sesiones de TrainingPeaks del atleta en el rango, si ya tienen su MMP y
+ * si ya tienen su recorrido (`conTraza`; `recorridosSinMigracion` = falta la
+ * migración 20261119120000 y la importación no podrá guardar ninguno):
  * lo que la pasada en seco necesita para casar los ficheros. Un fallo (también
  * la tabla `trainingpeaks_mmp` sin crear) es un error: sin saber qué está ya
  * guardado, la pasada no puede decir qué entraría.
@@ -183,17 +213,19 @@ export async function leerSesionesParaEntrenos(
   atletaId: string,
   desde: string,
   hasta: string,
-): Promise<{ ok: true; sesiones: SesionGuardada[] } | { ok: false; error: ErrorPg }> {
+): Promise<{ ok: true; sesiones: SesionGuardada[]; recorridosSinMigracion: boolean } | { ok: false; error: ErrorPg }> {
   const s = await sesionesDelRango(supabase, atletaId, desde, hasta);
   if (!s.ok) return s;
-  const det = await detalleGuardado(
-    supabase,
-    s.sesiones.map((x) => x.id),
-  );
+  const ids = s.sesiones.map((x) => x.id);
+  const det = await detalleGuardado(supabase, ids);
   if (!det.ok) return det;
+  // Cuáles tienen ya su recorrido (la traza resumida) y si se pueden guardar más (`trazas-core.ts`).
+  const trazas = await conTrazaGuardada(supabase, ids);
+  if (!trazas.ok) return trazas;
   // Hacia la pantalla, la sesión se identifica por su HUELLA (la que calcula ella para las del CSV).
   return {
     ok: true,
+    recorridosSinMigracion: trazas.sinColumna,
     sesiones: s.sesiones.map((x) => {
       const g = det.filas.get(x.id);
       return {
@@ -203,6 +235,7 @@ export async function leerSesionesParaEntrenos(
         deporte: x.deporte,
         duracionS: x.duracionS,
         conPotencia: g !== undefined,
+        conTraza: trazas.con.has(x.id),
         // Lo que tiene su fila: con esto la pasada anticipa «se completarán N».
         ...(g
           ? {

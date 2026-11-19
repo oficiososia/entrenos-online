@@ -2,9 +2,11 @@ import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import type { ClienteActividades } from "@/lib/actividades/leer";
 import { trazaDeLaFila } from "@/lib/actividades/traza-resumida";
 import { createClient } from "@/lib/supabase/server";
 
+import { leerActividadesParaMedir } from "./al-llegar";
 import { columnasDeLaForma, cortarLinea, formaDelSegmento, lineaDeLaTraza, motivoDeLaForma } from "./cortar";
 import { deporteDeLaActividad } from "./detectar";
 import { LIMITES_DE_SEGMENTO } from "./segmento";
@@ -46,7 +48,7 @@ function motivoDe(error: { code?: string; message?: string }): string {
 
 export interface SegmentoNuevoDelEntrenador {
   coachId: string;
-  /** El atleta de cuya actividad se corta, y la actividad (de intervals.icu, `i…`). */
+  /** El atleta de cuya actividad se corta, y la actividad: el id de la fuente de su traza (`i…` de intervals.icu o `tp-…` de TrainingPeaks). */
   athleteId: string;
   actividadId: string;
   desdeM: number;
@@ -60,14 +62,16 @@ export async function insertarSegmentoDelEntrenador(s: SegmentoNuevoDelEntrenado
   const sb = await cliente();
   const [t, a] = await Promise.all([
     sb.from("actividad_trazas").select("version, polilinea, canales, min_lat, min_lon, max_lat, max_lon").eq("actividad_id", s.actividadId).eq("athlete_id", s.athleteId).maybeSingle(),
-    sb.from("intervals_activities").select("type, trainer").eq("id", s.actividadId).eq("athlete_id", s.athleteId).maybeSingle(),
+    // El deporte, de la lectura única de las dos fuentes (`i…` y `tp-…`).
+    leerActividadesParaMedir(sb as unknown as ClienteActividades, [s.actividadId]),
   ]);
-  if (t.error || a.error) {
-    console.error("[segmentos] crear: origen", t.error?.message ?? a.error?.message);
+  if (t.error || !a) {
+    console.error("[segmentos] crear: origen", t.error?.message ?? "no se pudo leer la actividad");
     return { ok: false, motivo: "No se ha podido leer esa actividad. Inténtalo en un momento." };
   }
   const traza = t.data ? trazaDeLaFila(t.data) : null;
-  const deporte = a.data ? deporteDeLaActividad({ tipo: a.data.type, rodillo: a.data.trainer }) : null;
+  const actividad = a.get(s.actividadId);
+  const deporte = actividad ? deporteDeLaActividad(actividad) : null;
   if (!traza || !deporte) return { ok: false, motivo: "Esa actividad no tiene un recorrido del que sacar un segmento." };
   const r = formaDelSegmento(cortarLinea(lineaDeLaTraza(traza), s.desdeM, s.hastaM), s.subidaDetectada ? "subida" : undefined);
   if (!r.ok) return { ok: false, motivo: motivoDeLaForma(r.motivo) };

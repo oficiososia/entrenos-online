@@ -27,6 +27,8 @@ const aplicarAction = vi.fn();
 const deshacerAction = vi.fn();
 const guardarAction = vi.fn();
 const guardarEntrenosAction = vi.fn();
+const guardarDetallesAction = vi.fn();
+const guardarTrazasAction = vi.fn();
 const guardarCompeticionesAction = vi.fn();
 const cruceAction = vi.fn();
 const calcularUmbralesAction = vi.fn();
@@ -37,6 +39,8 @@ vi.mock("@/app/(app)/athletes/importar/importar-actions", () => ({
   deshacerImportacionAction: (...a: unknown[]) => deshacerAction(...a),
   guardarSesionesAction: (...a: unknown[]) => guardarAction(...a),
   guardarEntrenosAction: (...a: unknown[]) => guardarEntrenosAction(...a),
+  guardarDetallesAction: (...a: unknown[]) => guardarDetallesAction(...a),
+  guardarTrazasAction: (...a: unknown[]) => guardarTrazasAction(...a),
   guardarCompeticionesAction: (...a: unknown[]) => guardarCompeticionesAction(...a),
   cruceAction: (...a: unknown[]) => cruceAction(...a),
   calcularUmbralesDelImportadoAction: (...a: unknown[]) => calcularUmbralesAction(...a),
@@ -128,6 +132,8 @@ const RESUMEN = {
   sesionesBorradas: 0,
   planificadasBorradas: 0,
   potenciasBorradas: 0,
+  recorridos: 0,
+  recorridosBorrados: 0,
 };
 
 beforeEach(() => {
@@ -505,6 +511,7 @@ describe("Deshacer", () => {
       importacionId: ID,
       sesionesBorradas: 5,
       potenciasBorradas: 0,
+      recorridosBorrados: 0,
       planificadasBorradas: 14,
       temporadasBorradas: 2,
       competicionesBorradas: 0,
@@ -550,7 +557,7 @@ describe("Importaciones anteriores — sus dos respuestas, nunca una lista vací
       anteriores: {
         estado: "ok",
         importaciones: [
-          { id: "i1", creadaEn: "2026-10-14T10:30:00Z", atletasCreados: 3, gruposCreados: 1, deshechaEn: null, resumen: null, siguen: null, sesiones: null, planificadas: null, potencias: null },
+          { id: "i1", creadaEn: "2026-10-14T10:30:00Z", atletasCreados: 3, gruposCreados: 1, deshechaEn: null, resumen: null, siguen: null, sesiones: null, planificadas: null, potencias: null, recorridos: null },
           {
             id: "i2",
             creadaEn: "2026-10-01T09:00:00Z",
@@ -562,6 +569,7 @@ describe("Importaciones anteriores — sus dos respuestas, nunca una lista vací
             sesiones: null,
             planificadas: null,
             potencias: null,
+            recorridos: null,
           },
         ],
       },
@@ -584,7 +592,7 @@ describe("Importaciones anteriores — lo que SIGUE en tu lista tras deshacer (s
   const deshechaCon = (siguen: ImportacionAnterior["siguen"]): LecturaDeAnteriores => ({
     estado: "ok",
     importaciones: [
-      { id: "i2", creadaEn: "2026-10-01T09:00:00Z", atletasCreados: 2, gruposCreados: 1, deshechaEn: "2026-10-02T09:00:00Z", resumen: null, siguen, sesiones: null, planificadas: null, potencias: null },
+      { id: "i2", creadaEn: "2026-10-01T09:00:00Z", atletasCreados: 2, gruposCreados: 1, deshechaEn: "2026-10-02T09:00:00Z", resumen: null, siguen, sesiones: null, planificadas: null, potencias: null, recorridos: null },
     ],
   });
 
@@ -626,7 +634,7 @@ describe("Importaciones anteriores — lo que SIGUE en tu lista tras deshacer (s
     pintar({
       anteriores: {
         estado: "ok",
-        importaciones: [{ id: "i1", creadaEn: "2026-10-14T10:30:00Z", atletasCreados: 1, gruposCreados: 0, deshechaEn: null, resumen: null, siguen: null, sesiones: null, planificadas: null, potencias: null }],
+        importaciones: [{ id: "i1", creadaEn: "2026-10-14T10:30:00Z", atletasCreados: 1, gruposCreados: 0, deshechaEn: null, resumen: null, siguen: null, sesiones: null, planificadas: null, potencias: null, recorridos: null }],
       },
     });
     expect(within(region()).queryByTestId("siguen-en-la-lista")).toBeNull();
@@ -634,7 +642,7 @@ describe("Importaciones anteriores — lo que SIGUE en tu lista tras deshacer (s
   });
 
   describe("el resultado en vivo NO desaparece con el refresco del servidor", () => {
-    const base = { id: "i1", creadaEn: "2026-10-14T10:30:00Z", atletasCreados: 1, gruposCreados: 1, resumen: null, sesiones: null, planificadas: null, potencias: null };
+    const base = { id: "i1", creadaEn: "2026-10-14T10:30:00Z", atletasCreados: 1, gruposCreados: 1, resumen: null, sesiones: null, planificadas: null, potencias: null, recorridos: null };
     const enPie: LecturaDeAnteriores = { estado: "ok", importaciones: [{ ...base, deshechaEn: null, siguen: null }] };
     // Lo que llega cuando el servidor refresca tras deshacer: la misma fila, ya deshecha.
     const refrescada = (siguen: ImportacionAnterior["siguen"]): LecturaDeAnteriores => ({
@@ -648,6 +656,7 @@ describe("Importaciones anteriores — lo que SIGUE en tu lista tras deshacer (s
         importacionId: "i1",
         sesionesBorradas: 0,
         potenciasBorradas: 0,
+        recorridosBorrados: 0,
         planificadasBorradas: 0,
         temporadasBorradas: 0,
         competicionesBorradas: 0,
@@ -1213,7 +1222,7 @@ describe("Importaciones anteriores — las sesiones que guardó cada una", () =>
   const una = (extra: Partial<ImportacionAnterior>): LecturaDeAnteriores => ({
     estado: "ok",
     importaciones: [
-      { id: "i1", creadaEn: "2026-10-14T10:30:00Z", atletasCreados: 1, gruposCreados: 0, deshechaEn: null, resumen: null, siguen: null, sesiones: null, planificadas: null, potencias: null, ...extra },
+      { id: "i1", creadaEn: "2026-10-14T10:30:00Z", atletasCreados: 1, gruposCreados: 0, deshechaEn: null, resumen: null, siguen: null, sesiones: null, planificadas: null, potencias: null, recorridos: null, ...extra },
     ],
   });
 
@@ -1256,7 +1265,7 @@ describe("Importaciones anteriores — la potencia de sus ficheros de entreno (.
   const una = (extra: Partial<ImportacionAnterior>): LecturaDeAnteriores => ({
     estado: "ok",
     importaciones: [
-      { id: "i1", creadaEn: "2026-10-14T10:30:00Z", atletasCreados: 0, gruposCreados: 0, deshechaEn: null, resumen: null, siguen: null, sesiones: null, planificadas: null, potencias: null, ...extra },
+      { id: "i1", creadaEn: "2026-10-14T10:30:00Z", atletasCreados: 0, gruposCreados: 0, deshechaEn: null, resumen: null, siguen: null, sesiones: null, planificadas: null, potencias: null, recorridos: null, ...extra },
     ],
   });
   const texto = () => within(region()).getByTestId("importacion-anterior").textContent ?? "";
@@ -1483,6 +1492,144 @@ describe("ficheros de entreno (.FIT) — su potencia, para la curva", () => {
     // Solo se vuelve a mandar la potencia: la importación no se vuelve a crear.
     expect(guardarEntrenosAction).toHaveBeenCalledTimes(2);
     expect(aplicarAction).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("recorridos (GPS) de los ficheros de entreno: la traza resumida, solo bici y carrera al aire libre", () => {
+  const ZIP_GPS = "WorkoutFileExport-Ortiz-Mario-2026-05-01-2026-05-31.zip";
+
+  beforeAll(async () => {
+    await import("fit-file-parser");
+  });
+  const inicio = (d: string) => new Date(`${d}T07:30:00Z`);
+  // Un bucle INVENTADO de 7,2 km alrededor de un punto de Madrid, en bici a 8 m/s.
+  const R = 1146;
+  const pos = (t: number) => {
+    const a = (8 * t) / R;
+    return [40.4 + ((R * Math.sin(a)) / 6_371_000) * (180 / Math.PI), -3.7 + ((R * (1 - Math.cos(a))) / 4_855_000) * (180 / Math.PI)] as const;
+  };
+  const salida = (d: string, extra: Partial<Parameters<typeof fitSintetico>[0]> = {}) =>
+    fitSintetico({ inicio: inicio(d), segundos: 900, deporte: "cycling", vatios: () => 200, posicion: pos, distancia: (t) => 8 * t, altitud: () => 650, ...extra });
+
+  /** Un ZIP vuelto a soltar: dos salidas con GPS (el 9 y el 10) y un rodillo (el 11). */
+  function zipConRecorridos(): File {
+    const bytes = zipCon([
+      { nombre: "2026-05-09.fit", bytes: salida("2026-05-09") },
+      { nombre: "2026-05-10.fit.gz", bytes: gz(salida("2026-05-10")) },
+      { nombre: "2026-05-11.fit", bytes: salida("2026-05-11", { subDeporte: "indoor_cycling" }) },
+    ]);
+    const f = new File([bytes.slice().buffer], ZIP_GPS);
+    if (typeof f.arrayBuffer !== "function") {
+      Object.defineProperty(f, "arrayBuffer", { value: async () => bytes.slice().buffer });
+    }
+    return f;
+  }
+
+  /** Una sesión ya importada, con su potencia; `conTraza` = ya tiene su recorrido. */
+  const guardada = (d: string, conTraza: boolean) => ({
+    id: `r2|${d}`,
+    huella: `r2|${d}`,
+    dia: d,
+    deporte: "Ride",
+    duracionS: 900,
+    conPotencia: true,
+    conTraza,
+  });
+  const cruce = (extra: Record<string, unknown> = {}) =>
+    cruceAction.mockImplementation(async (ids: string[]) => ({
+      ok: true,
+      atletas: ids.map((atletaId) => ({
+        atletaId,
+        vivas: [],
+        huellas: [],
+        huellasPlanificadas: [],
+        umbrales: SIN_UMBRALES,
+        // El 9 ya tiene su recorrido; el 10, no; el rodillo del 11 está importado.
+        sesionesTp: [guardada("2026-05-09", true), guardada("2026-05-10", false), guardada("2026-05-11", false)],
+        recorridosSinMigracion: false,
+        ...extra,
+      })),
+    }));
+
+  beforeEach(() => {
+    guardarEntrenosAction.mockReset();
+    guardarEntrenosAction.mockResolvedValue({ ok: true, casan: 3, guardadas: 0, yaEstaban: 3, completadas: 0, sinPotencia: 0, sinCasar: 0 });
+    guardarDetallesAction.mockReset();
+    guardarDetallesAction.mockResolvedValue({ ok: true, guardados: 2, yaEstaban: 0, sinTabla: false });
+    guardarTrazasAction.mockReset();
+    guardarTrazasAction.mockResolvedValue({ ok: true, sinColumna: false, guardadas: 1, yaEstaban: 1, sinSuHora: 0, pasos: 2 });
+    cruce();
+  });
+
+  it("la casilla del consentimiento nombra los recorridos (GPS), y su versión es la del 19-nov", () => {
+    expect(CONSENTIMIENTO_TEXTO).toContain("y los recorridos (GPS)");
+    expect(CONSENTIMIENTO_VERSION).toBe("2026-11-19");
+  });
+
+  it("pasada en seco: UNA línea con lo que pasará con los recorridos, y el botón deja importar aunque lo demás ya estuviera", async () => {
+    pintar();
+    await elegirFicheros(zipConRecorridos());
+    await waitFor(() => expect(boton().textContent).toBe("Importar 1 recorrido (GPS)"));
+    const linea = within(pasoPasada()).getByTestId("recorridos").textContent ?? "";
+    expect(linea).toMatch(/Recorridos \(GPS\) · bici y carrera al aire libre:/);
+    expect(linea).toMatch(/1 nuevo · 1 ya guardado · 1 en interior/);
+    expect(screen.getByTestId("recorridos-nuevos").textContent).toMatch(/1 recorrido \(GPS\)/);
+  });
+
+  it("importar: tras el detalle manda TODOS los ficheros con su comienzo y su traza (o null), y cuenta lo guardado y los pasos", async () => {
+    aplicarAction.mockResolvedValue(creadoOk({ atletas: [] }));
+    pintar();
+    await elegirFicheros(zipConRecorridos());
+    await waitFor(() => expect(boton().textContent).toBe("Importar 1 recorrido (GPS)"));
+    consentir();
+    await waitFor(() => expect(boton().disabled).toBe(false));
+    fireEvent.click(boton());
+
+    await waitFor(() => expect(guardarTrazasAction).toHaveBeenCalledTimes(1));
+    expect(aplicarAction.mock.calls[0][0]).toMatchObject({ conFicheros: true, consentimiento: { declarado: true, version: CONSENTIMIENTO_VERSION } });
+    expect(aplicarAction.mock.calls[0][0].resumen).toMatchObject({ recorridos: 1 });
+    // El detalle va ANTES: la hora de una traza es la del detalle guardado de su sesión.
+    expect(guardarDetallesAction.mock.invocationCallOrder[0]).toBeLessThan(guardarTrazasAction.mock.invocationCallOrder[0]);
+    const [importacionId, atletaId, enviados] = guardarTrazasAction.mock.calls[0];
+    expect([importacionId, atletaId]).toEqual(["11111111-1111-4111-8111-111111111111", "r2"]);
+    expect(enviados).toHaveLength(3);
+    expect(enviados[0]).toMatchObject({ dia: "2026-05-09", deporte: "Ride", duracionS: 900, inicioMs: inicio("2026-05-09").getTime() });
+    expect(Object.keys(enviados[0].traza).sort()).toEqual(["canales", "max_lat", "max_lon", "min_lat", "min_lon", "polilinea", "version"]);
+    // El rodillo viaja sin traza (ocupa su sesión al casar).
+    expect(enviados[2]).toMatchObject({ dia: "2026-05-11", traza: null });
+    // La potencia ya estaba y no hay nada que completarle: no se manda.
+    expect(guardarEntrenosAction).not.toHaveBeenCalled();
+    const total = await screen.findByTestId("total-de-recorridos");
+    expect(total.textContent).toMatch(/1 recorrido \(GPS\) guardado · 1 ya estaba · 2 pasos por segmentos/);
+  });
+
+  it("con la migración sin aplicar lo dice en la tarjeta y no cuenta los recorridos como algo que importar", async () => {
+    cruce({ recorridosSinMigracion: true });
+    pintar();
+    await elegirFicheros(zipConRecorridos());
+    await waitFor(() => expect(within(pasoPasada()).getByTestId("recorridos").textContent).toMatch(/1 no se guardarán \(falta la migración 23 en la base\)/));
+    expect(boton().disabled).toBe(true);
+    expect(screen.queryByTestId("recorridos-nuevos")).toBeNull();
+  });
+
+  it("si el servidor dice que le falta la columna, o falla, se avisa y la importación sigue siendo buena", async () => {
+    aplicarAction.mockResolvedValue(creadoOk({ atletas: [] }));
+    guardarTrazasAction.mockResolvedValue({ ok: true, sinColumna: true, guardadas: 0, yaEstaban: 0, sinSuHora: 0, pasos: 0 });
+    pintar();
+    await elegirFicheros(zipConRecorridos());
+    await waitFor(() => expect(boton().textContent).toBe("Importar 1 recorrido (GPS)"));
+    consentir();
+    fireEvent.click(boton());
+    expect((await screen.findByTestId("recorridos-sin-migracion")).textContent).toMatch(/migración 23/);
+
+    cleanup();
+    guardarTrazasAction.mockResolvedValue({ ok: false, error: "No he podido guardar los recorridos." });
+    pintar();
+    await elegirFicheros(zipConRecorridos());
+    await waitFor(() => expect(boton().textContent).toBe("Importar 1 recorrido (GPS)"));
+    consentir();
+    fireEvent.click(boton());
+    expect((await screen.findByTestId("fallos-de-recorridos")).textContent).toMatch(/Mario Ortiz: No he podido guardar los recorridos/);
   });
 });
 

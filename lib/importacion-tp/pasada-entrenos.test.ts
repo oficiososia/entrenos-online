@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import type { EntrenoLeido } from "./fichero-de-entreno";
+import type { EntrenoLeido, TrazaDelFichero } from "./fichero-de-entreno";
 import { leerFilasDeTp, type FilaTp } from "./filas";
-import { completaLaFila, entrenosAEnviar, mmpQueCorrige, npQueCorrige, pasadaDeEntrenos, potenciasQueEntran, potenciasQueSeCompletan, ritmoQueCorrige, type DatosDeEntrenos, type SesionGuardada } from "./pasada-entrenos";
+import { completaLaFila, entrenosAEnviar, entrenosConTrazaAEnviar, pasadaDeRecorridos, recorridosQueEntran, mmpQueCorrige, npQueCorrige, pasadaDeEntrenos, potenciasQueEntran, potenciasQueSeCompletan, ritmoQueCorrige, type DatosDeEntrenos, type SesionGuardada } from "./pasada-entrenos";
 
 const A1 = "10000000-0000-0000-0000-000000000001";
 const MMP = { "5": 400, "60": 320, "300": 280 } as const;
@@ -220,5 +220,46 @@ describe("ritmoQueCorrige", () => {
   });
   it("el orden de las claves no cuenta", () => {
     expect(ritmoQueCorrige({ "1000": 230, "400": 80 }, { "400": 80, "1000": 230 })).toBe(false);
+  });
+});
+
+describe("pasadaDeRecorridos — qué pasará con los recorridos (GPS): solo bici y carrera al aire libre", () => {
+  const TRAZA: TrazaDelFichero = { version: 1, polilinea: "_p~iF~ps|U_ulLnnqC", canales: { t_s: "?I", d_m: "?g@", mov_s: "?I" }, min_lat: 40, min_lon: -4, max_lat: 41, max_lon: -3 };
+  const con = (e: EntrenoLeido): EntrenoLeido => ({ ...e, traza: TRAZA, sinTraza: null });
+  const sin = (e: EntrenoLeido, sinTraza: NonNullable<EntrenoLeido["sinTraza"]>): EntrenoLeido => ({ ...e, traza: null, sinTraza });
+
+  const yaLaTenia = con(entreno("2026-06-01", "Ride", 3600));
+  const nueva = con(entreno("2026-06-02", "Ride", 3600));
+  const nuevaDelCsv = con(entreno("2026-06-03", "Run", 1800));
+  const sinSesion = con(entreno("2026-06-04", "Ride", 3600));
+  const rodillo = sin(entreno("2026-06-05", "Ride", 3600), "interior");
+  const sinGps = sin(entreno("2026-06-06", "Run", 1800), "sin_recorrido");
+  const triatlon = sin(entreno("2026-06-07", "Run", 7200), "multideporte");
+  const nado = sin(entreno("2026-06-08", "Swim", 1800), "otro_deporte");
+  const ficheros = [{ atletaRef: A1, entrenos: [yaLaTenia, nueva, nuevaDelCsv, sinSesion, rodillo, sinGps, triatlon, nado] }];
+  const csv = [{ nombre: "workouts.csv", atletaRef: A1, filas: filas("Rodaje,Run,2026-06-03,0.5") }];
+  const datos: DatosDeEntrenos = {
+    guardadas: [
+      { ...guardada("h1", "2026-06-01", "Ride", 3600, true), conTraza: true },
+      { ...guardada("h2", "2026-06-02", "Ride", 3600, true), conTraza: false },
+      guardada("h5", "2026-06-05", "Ride", 3600, true),
+    ],
+    vivas: [],
+  };
+
+  it("cuenta los nuevos, los que ya estaban, los que no casan y por qué no llevan recorrido los demás; el nado ni se nombra", () => {
+    expect(pasadaDeRecorridos(A1, ficheros, csv, datos)).toEqual({ nuevos: 2, yaEstaban: 1, sinCasar: 1, interior: 1, sinGps: 1, multideporte: 1 });
+    expect(recorridosQueEntran([pasadaDeRecorridos(A1, ficheros, csv, datos), null])).toBe(2);
+  });
+
+  it("sin saber aún lo que tiene el atleta: `null`, no un cero", () => {
+    expect(pasadaDeRecorridos(A1, ficheros, csv, null)).toBeNull();
+  });
+
+  it("al servidor viajan TODOS los ficheros (el casado es uno a uno), con su comienzo y su traza o `null`", () => {
+    const enviados = entrenosConTrazaAEnviar(ficheros, A1);
+    expect(enviados).toHaveLength(8);
+    expect(enviados[0]).toEqual({ dia: "2026-06-01", deporte: "Ride", duracionS: 3600, inicioMs: yaLaTenia.inicioMs, traza: TRAZA });
+    expect(enviados[4]).toMatchObject({ dia: "2026-06-05", traza: null });
   });
 });

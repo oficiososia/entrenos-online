@@ -28,6 +28,9 @@ export function ResultadoDeDeshacer({ resultado }: { resultado: DeshechoOk }) {
             la potencia de {plural(resultado.potenciasBorradas, "sesión", "sesiones")},{" "}
           </span>
         ) : null}
+        {resultado.recorridosBorrados > 0 ? (
+          <span data-testid="recorridos-borrados">{plural(resultado.recorridosBorrados, "recorrido (GPS)", "recorridos (GPS)")}, </span>
+        ) : null}
         <span data-testid="planificadas-borradas">
           {plural(resultado.planificadasBorradas, "día planificado borrado", "días planificados borrados")}
         </span>

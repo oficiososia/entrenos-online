@@ -21,6 +21,12 @@
  *      colgar de sesiones de OTRA importación, que se quedan. Va antes que las
  *      sesiones para contarla entera (las de sus sesiones se irían en cascada
  *      sin contarse). Si falla, para: no se borra nada más.
+ *   2c. Borra los RECORRIDOS (trazas resumidas) que guardó (`actividad_trazas`
+ *      con su `importacion_id`, `trazas-core.ts`) y los de las sesiones que va
+ *      a borrar en el paso 3 aunque los guardara otra importación (esa tabla
+ *      no cuelga de la sesión: quedarían huérfanos). Con cada uno se van sus
+ *      pasos por segmentos (cascada). Nunca toca un recorrido de intervals.icu.
+ *      Si falla, para.
  *   3. Borra las SESIONES de TrainingPeaks que guardó (`trainingpeaks_activities`
  *      con su `importacion_id`), de TODOS los atletas a los que llegó —los
  *      que creó y los que ya existían—, y cuenta cuántas. Va ANTES de mirar si
@@ -107,6 +113,7 @@ import { borrarCompeticiones } from "./competiciones-core";
 import { borrarDetalles } from "./detalles-core";
 import { borrarPotencias } from "./entrenos-core";
 import { borrarPlanificadas } from "./planificadas-core";
+import { borrarTrazas } from "./trazas-core";
 import { registrarError } from "@/lib/errores-registro";
 
 type Cliente = SupabaseClient<Database>;
@@ -155,6 +162,8 @@ export type ResultadoDeshacer =
       sesionesBorradas: number;
       /** Sesiones a las que se les ha quitado la potencia de su fichero de entreno (la que guardó la importación). */
       potenciasBorradas: number;
+      /** Recorridos (trazas resumidas) de sus ficheros de entreno que se han borrado. */
+      recorridosBorrados: number;
       /** Días planificados borrados del corpus. */
       planificadasBorradas: number;
       /** Temporadas del corpus que se quedaron sin días y se borraron. */
@@ -320,6 +329,24 @@ export async function deshacerImportacion(
   const detalles = await borrarDetalles(supabase, coachId, importacionId);
   if (!detalles.ok) return { ok: false, error: `${detalles.error} No se ha borrado ningún atleta.` };
 
+  // 2c · Los recorridos que guardó (por SU sello) y los de las sesiones que se van a borrar ahora.
+  const suyas = await leerTodas<{ id: string }>((desde, hasta) =>
+    supabase.from("trainingpeaks_activities").select("id").eq("importacion_id", importacionId).order("id", { ascending: true }).range(desde, hasta),
+  );
+  if (suyas.error) {
+    return {
+      ok: false,
+      error:
+        registrarError("importacion_tp.deshacer.leer_sesiones_con_recorrido", suyas.error, {
+          userId: coachId,
+          queIntentaba: "Comprobar qué sesiones de la importación tienen su recorrido guardado",
+        }).mensaje + " No se ha borrado ningún atleta.",
+    };
+  }
+  const recorridos = await borrarTrazas(supabase, coachId, importacionId, suyas.filas.map((f) => f.id));
+  if (!recorridos.ok) return { ok: false, error: `${recorridos.error} No se ha borrado ningún atleta.` };
+  const recorridosBorrados = recorridos.borradas;
+
   // 3 · Las sesiones de TrainingPeaks que guardó (también las de atletas que ya existían).
   const sesiones = await borrarSesiones(supabase, coachId, importacionId);
   if (!sesiones.ok) return { ok: false, error: `${sesiones.error} No se ha borrado ningún atleta.` };
@@ -465,7 +492,7 @@ export async function deshacerImportacion(
     .from("tp_importaciones")
     .update({
       deshecha_at: new Date().toISOString(),
-      resumen: { ...resumenPrevio, sesionesBorradas, planificadasBorradas, potenciasBorradas, competicionesBorradas },
+      resumen: { ...resumenPrevio, sesionesBorradas, planificadasBorradas, potenciasBorradas, recorridosBorrados, competicionesBorradas },
     })
     .eq("id", importacionId);
   if (errMarcar) {
@@ -485,6 +512,7 @@ export async function deshacerImportacion(
     importacionId,
     sesionesBorradas,
     potenciasBorradas,
+    recorridosBorrados,
     planificadasBorradas,
     temporadasBorradas,
     competicionesBorradas,

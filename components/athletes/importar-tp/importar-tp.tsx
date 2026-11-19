@@ -78,11 +78,15 @@ import {
 import { CONSENTIMIENTO_VERSION } from "@/lib/importacion-tp/consentimiento";
 import type { DatosDelCruce } from "@/lib/importacion-tp/cruce";
 import {
+  CUENTA_DE_TRAZAS_VACIA,
   DETALLES_POR_LLAMADA,
   entrenosVaciosDe,
   guardarEntrenosEnOrden,
+  pesoDeLaTraza,
   trocearEntrenos,
+  trocearPorBytes,
   type EntrenoConDetalle,
+  type EntrenoConTraza,
   type EntrenosDeAtletaGuardados,
   type TrabajoDeEntrenos,
 } from "@/lib/importacion-tp/entrenos";
@@ -99,12 +103,16 @@ import {
 import {
   entrenosAEnviar,
   entrenosConDetalleAEnviar,
+  entrenosConTrazaAEnviar,
   pasadaDeEntrenos,
+  pasadaDeRecorridos,
   potenciasQueEntran,
   potenciasQueSeCompletan,
+  recorridosQueEntran,
   type DatosDeEntrenos,
   type EntrenosDeAtleta,
   type FicheroConEntrenos,
+  type RecorridosDeAtleta,
 } from "@/lib/importacion-tp/pasada-entrenos";
 import { resumenDeLaPasada } from "@/lib/importacion-tp/resumen";
 import type { FicheroParaDetectar } from "@/lib/importacion-tp/competiciones";
@@ -121,6 +129,7 @@ import {
   guardarEntrenosAction,
   guardarDetallesAction,
   guardarSesionesAction,
+  guardarTrazasAction,
 } from "@/app/(app)/athletes/importar/importar-actions";
 import { CompeticionesGuardadas, competicionesGuardadas, type EstadoDeCompeticiones } from "./competiciones-guardadas";
 import { UmbralesCalculados, type EstadoDeUmbrales } from "./umbrales-calculados";
@@ -129,6 +138,7 @@ import { PasoAtletas } from "./paso-atletas";
 import { PasoFicheros, type FicheroConAsignacion, type FicheroEnPantalla } from "./paso-ficheros";
 import { PasoPasada, type NombreDeAtleta } from "./paso-pasada";
 import { PotenciaImportada, actualizadasDeLaPotencia, potenciasGuardadas, type EstadoDePotencia } from "./potencia-importada";
+import { RecorridosImportados, recorridosGuardados, type EstadoDeRecorridos } from "./recorridos-importados";
 import { ResultadoDeCrear } from "./resultado-de-crear";
 import type { EstadoDeSesiones } from "./sesiones-importadas";
 import { useCruces, type NecesidadDeCruce } from "./use-cruces";
@@ -173,6 +183,8 @@ interface TrabajoEnCurso {
   competiciones: TrabajoDeCompeticiones[];
   /** El detalle de los ficheros (mapa, parciales…), DESPUÉS de la potencia; accesorio: si falla, se avisa y sigue. */
   detalles?: Array<{ atletaId: string; nombre: string; llamadas: EntrenoConDetalle[][] }>;
+  /** Los recorridos (trazas resumidas), DESPUÉS del detalle (su hora es la del detalle guardado); accesorio. */
+  trazas?: Array<{ atletaId: string; nombre: string; llamadas: EntrenoConTraza[][] }>;
   avisos: string[];
 }
 
@@ -207,6 +219,7 @@ export function ImportarTp({
   const [resultado, setResultado] = React.useState<ResultadoAplicar | null>(null);
   const [guardado, setGuardado] = React.useState<EstadoDeSesiones | null>(null);
   const [potencia, setPotencia] = React.useState<EstadoDePotencia | null>(null);
+  const [recorridosImportados, setRecorridosImportados] = React.useState<EstadoDeRecorridos | null>(null);
   const [competiciones, setCompeticiones] = React.useState<EstadoDeCompeticiones | null>(null);
   const [umbrales, setUmbrales] = React.useState<EstadoDeUmbrales | null>(null);
   /** Las competiciones no seguras que el entrenador ha marcado para guardar (`claveDeCompeticion`). */
@@ -450,6 +463,23 @@ export function ImportarTp({
       ? [{ nombre: f.fichero.nombre, ficheros: f.fichero.entrenos.leidos.length }]
       : [],
   );
+  // Los recorridos (trazas resumidas) de esos mismos ficheros: solo bici y carrera al aire libre.
+  const recorridos = React.useMemo(() => {
+    const m = new Map<string, RecorridosDeAtleta | null>();
+    for (const ref of entrenos.keys()) {
+      let datos: DatosDeEntrenos | null = null;
+      if (esRefDeLinea(ref)) datos = { guardadas: [], vivas: [] };
+      else {
+        const c = cruces.datos.get(ref);
+        if (c?.sesionesTp) datos = { guardadas: c.sesionesTp, vivas: c.vivas };
+      }
+      m.set(ref, pasadaDeRecorridos(ref, ficherosConEntrenos, ficherosLeidos, datos));
+    }
+    return m;
+  }, [entrenos, ficherosConEntrenos, ficherosLeidos, cruces.datos]);
+  // Sin la migración del sello no se guarda ninguno: no cuentan como algo nuevo.
+  const recorridosSinMigracion = [...cruces.datos.values()].some((c) => c.recorridosSinMigracion === true);
+  const recorridosNuevos = recorridosSinMigracion ? 0 : recorridosQueEntran(recorridos.values());
   const potenciasNuevas = potenciasQueEntran(entrenos.values());
   const potenciasACompletar = potenciasQueSeCompletan(entrenos.values());
   const sesionesNuevas = pasada.atletas.reduce((n, a) => n + a.hechasQueEntran, 0);
@@ -457,7 +487,7 @@ export function ImportarTp({
   const temporadasNuevas = temporadasConPlanificadas(pasada);
   const competicionesNuevas = pasada.atletas.reduce((n, a) => n + competicionesQueEntran(a, marcadas).length, 0);
   const hayFilasNuevas = sesionesNuevas > 0 || planificadasNuevas > 0;
-  const hayAlgoNuevo = hayFilasNuevas || potenciasNuevas > 0 || potenciasACompletar > 0 || competicionesNuevas > 0;
+  const hayAlgoNuevo = hayFilasNuevas || potenciasNuevas > 0 || potenciasACompletar > 0 || competicionesNuevas > 0 || recorridosNuevos > 0;
 
   const nombres = React.useMemo(() => {
     const m = new Map<string, NombreDeAtleta>();
@@ -496,7 +526,7 @@ export function ImportarTp({
    */
   async function guardarLasSesiones(trabajo: TrabajoEnCurso, reanudar?: Reanudar) {
     trabajoEnCurso.current = trabajo;
-    const { importacionId, trabajos, entrenos: deEntrenos, competiciones: deCompeticiones, detalles: deDetalles = [], avisos } = trabajo;
+    const { importacionId, trabajos, entrenos: deEntrenos, competiciones: deCompeticiones, detalles: deDetalles = [], trazas: deTrazas = [], avisos } = trabajo;
 
     let parado = false;
     // Los atletas a los que esta importación ha guardado algo: al terminar, sus umbrales.
@@ -562,6 +592,42 @@ export function ImportarTp({
       }
     }
 
+    // Los recorridos (la traza resumida de bici y carrera al aire libre), con el detalle ya guardado: su hora es la de
+    // ese detalle. Accesorio como él: un fallo se dice y la importación sigue (volver a soltar el ZIP guarda los que falten).
+    if (!parado && deTrazas.length > 0 && !soloCompeticiones) {
+      const total = deTrazas.reduce((n, t) => n + t.llamadas.length, 0);
+      const estado: EstadoDeRecorridos = { fase: "trabajando", hechas: 0, total, cuenta: { ...CUENTA_DE_TRAZAS_VACIA }, sinColumna: false, fallos: [] };
+      setRecorridosImportados({ ...estado });
+      atletas: for (const t of deTrazas) {
+        for (const llamada of t.llamadas) {
+          let r: Awaited<ReturnType<typeof guardarTrazasAction>>;
+          try {
+            r = await guardarTrazasAction(importacionId, t.atletaId, llamada);
+          } catch (e) {
+            r = { ok: false, error: e instanceof Error ? e.message : "no he podido hablar con el servidor" };
+          }
+          estado.hechas++;
+          if (!r.ok) {
+            estado.fallos = [...estado.fallos, `${t.nombre}: ${r.error}`];
+            setRecorridosImportados({ ...estado });
+            continue atletas;
+          }
+          if (r.sinColumna) {
+            estado.sinColumna = true;
+            break atletas;
+          }
+          estado.cuenta = {
+            guardadas: estado.cuenta.guardadas + r.guardadas,
+            yaEstaban: estado.cuenta.yaEstaban + r.yaEstaban,
+            sinSuHora: estado.cuenta.sinSuHora + r.sinSuHora,
+            pasos: estado.cuenta.pasos + r.pasos,
+          };
+          setRecorridosImportados({ ...estado });
+        }
+      }
+      setRecorridosImportados({ ...estado, fase: "terminado" });
+    }
+
     // Las competiciones, con las sesiones ya guardadas (reintentar no duplica: casan por fecha).
     if (!parado && deCompeticiones.length > 0) {
       setCompeticiones({ fase: "trabajando", porAtleta: [], parada: null });
@@ -621,6 +687,12 @@ export function ImportarTp({
     const planDeDetalles = [...entrenos.keys()]
       .map((ref) => ({ ref, entrenos: entrenosConDetalleAEnviar(ficherosConEntrenos, ref), nombre: nombres.get(ref)?.nombre ?? "Atleta" }))
       .filter((p) => p.entrenos.some((e) => e.detalle));
+    // Los recorridos: de los atletas con alguno nuevo, TODOS sus ficheros (el casado es uno a uno).
+    const planDeTrazas = recorridosSinMigracion
+      ? []
+      : [...recorridos]
+          .filter(([, r]) => (r?.nuevos ?? 0) > 0)
+          .map(([ref]) => ({ ref, entrenos: entrenosConTrazaAEnviar(ficherosConEntrenos, ref), nombre: nombres.get(ref)?.nombre ?? "Atleta" }));
     // Las competiciones que se guardan: las seguras y las marcadas, tal como están AHORA.
     const planDeCompeticiones = pasada.atletas
       .map((t) => ({
@@ -639,6 +711,7 @@ export function ImportarTp({
     empezarACrear(async () => {
       setGuardado(null);
       setPotencia(null);
+      setRecorridosImportados(null);
       setCompeticiones(null);
       setUmbrales(null);
       try {
@@ -647,13 +720,13 @@ export function ImportarTp({
           grupoPorDefecto: nombreGrupoPorDefecto,
           gruposQueNoSeCrean: sinCrearVigentes,
           consentimiento: { declarado: consentimiento, version: CONSENTIMIENTO_VERSION },
-          resumen: { ...resumenDeLaPasada(pasada, entrenos.values()) },
-          conFicheros: conFicheros || planDeEntrenos.length > 0,
+          resumen: { ...resumenDeLaPasada(pasada, entrenos.values(), recorridosSinMigracion ? [] : recorridos.values()) },
+          conFicheros: conFicheros || planDeEntrenos.length > 0 || planDeTrazas.length > 0,
         });
         setResultado(r);
         // Lo declarado vale para esta importación: otra pide su propia casilla.
         if (r.ok || r.importacionId) setConsentimiento(false);
-        if (!r.ok || (plan.length === 0 && planDeEntrenos.length === 0 && planDeCompeticiones.length === 0)) return;
+        if (!r.ok || (plan.length === 0 && planDeEntrenos.length === 0 && planDeCompeticiones.length === 0 && planDeTrazas.length === 0)) return;
 
         // Las líneas nuevas ya tienen id: se traducen sus referencias.
         const idDeLinea = new Map(r.atletas.map((a) => [a.linea, a.id]));
@@ -692,6 +765,11 @@ export function ImportarTp({
           const atletaId = esRefDeLinea(p.ref) ? idDeLinea.get(numeroDeRefDeLinea(p.ref) ?? -1) : p.ref;
           if (atletaId) deDetalles.push({ atletaId, nombre: p.nombre, llamadas: trocearEntrenos(p.entrenos, DETALLES_POR_LLAMADA) });
         }
+        const deTrazas: NonNullable<TrabajoEnCurso["trazas"]> = [];
+        for (const p of planDeTrazas) {
+          const atletaId = esRefDeLinea(p.ref) ? idDeLinea.get(numeroDeRefDeLinea(p.ref) ?? -1) : p.ref;
+          if (atletaId) deTrazas.push({ atletaId, nombre: p.nombre, llamadas: trocearPorBytes(p.entrenos, pesoDeLaTraza) });
+        }
         const deCompeticiones: TrabajoDeCompeticiones[] = [];
         for (const p of planDeCompeticiones) {
           const atletaId = esRefDeLinea(p.ref) ? idDeLinea.get(numeroDeRefDeLinea(p.ref) ?? -1) : p.ref;
@@ -703,7 +781,7 @@ export function ImportarTp({
           }
           deCompeticiones.push({ atletaId, nombre: p.nombre, competiciones: p.competiciones });
         }
-        if (trabajos.length === 0 && deEntrenos.length === 0 && deCompeticiones.length === 0) {
+        if (trabajos.length === 0 && deEntrenos.length === 0 && deCompeticiones.length === 0 && deTrazas.length === 0) {
           setGuardado({ fase: "terminado", progreso: null, porAtleta: [], parada: null, avisos });
           return;
         }
@@ -717,6 +795,7 @@ export function ImportarTp({
           entrenos: deEntrenos,
           competiciones: deCompeticiones,
           detalles: deDetalles,
+          trazas: deTrazas,
           avisos,
         });
       } catch (err) {
@@ -772,6 +851,7 @@ export function ImportarTp({
     setResultado(null);
     setGuardado(null);
     setPotencia(null);
+    setRecorridosImportados(null);
     setCompeticiones(null);
     setUmbrales(null);
     setMarcadas(new Set());
@@ -846,6 +926,9 @@ export function ImportarTp({
         potenciasNuevas={potenciasNuevas}
         potenciasACompletar={potenciasACompletar}
         entrenosSinAtleta={entrenosSinAtleta}
+        recorridos={recorridos}
+        recorridosNuevos={recorridosNuevos}
+        recorridosSinMigracion={recorridosSinMigracion}
         competicionesNuevas={competicionesNuevas}
         competicionesMarcadas={marcadas}
         onMarcarCompeticion={(clave, marcada) =>
@@ -869,13 +952,14 @@ export function ImportarTp({
             reintentando={creando}
             actualizadas={actualizadasDeLaPotencia(potencia)}
             ademas={
-              potencia || competiciones || umbrales
+              potencia || recorridosImportados || competiciones || umbrales
                 ? {
                     nodo: (
                       <>
                         {potencia ? (
                           <PotenciaImportada estado={potencia} onReintentar={reintentarLaPotencia} reintentando={creando} />
                         ) : null}
+                        {recorridosImportados ? <RecorridosImportados estado={recorridosImportados} /> : null}
                         {competiciones ? (
                           <CompeticionesGuardadas
                             estado={competiciones}
@@ -886,9 +970,12 @@ export function ImportarTp({
                         {umbrales ? <UmbralesCalculados estado={umbrales} /> : null}
                       </>
                     ),
-                    guardado: potenciasGuardadas(potencia) + competicionesGuardadas(competiciones),
+                    guardado: potenciasGuardadas(potencia) + recorridosGuardados(recorridosImportados) + competicionesGuardadas(competiciones),
                     trabajando:
-                      potencia?.fase === "trabajando" || competiciones?.fase === "trabajando" || umbrales?.fase === "trabajando",
+                      potencia?.fase === "trabajando" ||
+                      recorridosImportados?.fase === "trabajando" ||
+                      competiciones?.fase === "trabajando" ||
+                      umbrales?.fase === "trabajando",
                   }
                 : null
             }

@@ -969,6 +969,7 @@ entra UN fichero de `lib/rutas/`. De paso, `resumen.ts` escribe el reloj con
 - **El deporte y el comienzo de una actividad se leen en UN sitio**
   (`leerActividadesParaMedir`, `al-llegar.ts`): cuando haya trazas de
   TrainingPeaks (`tp-…`), se añaden ahí. La parte de TP no está hecha.
+  *(Hecha el 19-nov, con la reimportación de los .FIT: `REIMPORTAR-FIT-TP.md` §6.)*
 
 **Sin verificar:**
 

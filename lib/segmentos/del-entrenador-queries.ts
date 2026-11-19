@@ -2,10 +2,11 @@ import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-import { leerTodas } from "@/lib/actividades/leer";
+import { leerTodas, type ClienteActividades } from "@/lib/actividades/leer";
 import { trazaDeLaFila, type FilaDeTraza } from "@/lib/actividades/traza-resumida";
 import { createClient } from "@/lib/supabase/server";
 
+import { leerActividadesParaMedir } from "./al-llegar";
 import { deporteDeLaActividad } from "./detectar";
 import { pasosEnLaActividad, subidasPropuestas, type PasoEnLaActividad, type SegmentoDelPaso, type SubidaPropuesta } from "./en-la-actividad";
 import { filasPorAtleta, ordenarLosDelEntrenador, resumenDelEntrenador, type FilaPorAtleta, type ResumenDelEntrenador } from "./por-atleta";
@@ -42,6 +43,9 @@ import {
  *     atletas, para elegir de cuál se corta un segmento;
  *   · `leerOrigenParaCrear`: el recorrido de UNA de esas salidas, con sus
  *     subidas (los atajos de la pantalla de crear);
+ *   · `leerSegmentosDeLaSesion`: lo mismo que la siguiente, eligiendo la
+ *     traza de la sesión (la de intervals.icu si la tiene; si no, la de su
+ *     fichero de TrainingPeaks);
  *   · `leerSegmentosDeLaActividad`: lo que el detalle de una actividad de un
  *     atleta enseña de esto — por qué segmentos pasó (los del atleta y los del
  *     entrenador) y las subidas de su perfil que aún no lo son;
@@ -269,23 +273,26 @@ const COLUMNAS_DE_TRAZA = "version, polilinea, canales, min_lat, min_lon, max_la
 type TrazaLeida = Pick<FilaDeTraza, "version" | "polilinea" | "canales" | "min_lat" | "min_lon" | "max_lat" | "max_lon">;
 
 /**
- * El recorrido de una actividad (de intervals.icu) de uno de sus atletas para
- * cortar un segmento; `datos: null` si no es de ese atleta, no tiene traza
- * guardada o no es de bici ni de carrera al aire libre.
+ * El recorrido de una actividad de uno de sus atletas para cortar un segmento
+ * (`actividadId` es el id de la fuente de su traza: `i…` de intervals.icu o
+ * `tp-…` de TrainingPeaks); `datos: null` si no es de ese atleta, no tiene
+ * traza guardada o no es de bici ni de carrera al aire libre.
  */
 export async function leerOrigenParaCrear(athleteId: string, actividadId: string): Promise<Lectura<OrigenParaCrear | null>> {
   const sb = await cliente();
-  const [t, a, n] = await Promise.all([
+  const [t, actividades, n] = await Promise.all([
     sb.from("actividad_trazas").select(COLUMNAS_DE_TRAZA).eq("actividad_id", actividadId).eq("athlete_id", athleteId).maybeSingle(),
-    sb.from("intervals_activities").select("name, type, trainer, start_date_local").eq("id", actividadId).eq("athlete_id", athleteId).maybeSingle(),
+    // El deporte, el nombre y el día, de la lectura única de las dos fuentes.
+    leerActividadesParaMedir(sb as unknown as ClienteActividades, [actividadId]),
     nombresDe(sb, [athleteId]),
   ]);
   if (t.error) return fallo("origen: traza", t.error);
-  if (a.error) return fallo("origen: actividad", a.error);
+  if (!actividades) return { estado: "error" };
   if (n.error) return fallo("origen: atleta", n.error);
   const atleta = n.nombres.get(athleteId);
-  if (!t.data || !a.data || !atleta) return { estado: "ok", datos: null };
-  const deporte = deporteDeLaActividad({ tipo: a.data.type, rodillo: a.data.trainer });
+  const actividad = actividades.get(actividadId);
+  if (!t.data || !actividad || !atleta) return { estado: "ok", datos: null };
+  const deporte = deporteDeLaActividad(actividad);
   const fila = t.data as TrazaLeida;
   const traza = deporte ? trazaDeLaFila(fila) : null;
   if (!deporte || !traza) return { estado: "ok", datos: null };
@@ -298,8 +305,8 @@ export async function leerOrigenParaCrear(athleteId: string, actividadId: string
       actividadId,
       athleteId,
       atleta,
-      nombre: a.data.name ?? "Actividad",
-      dia: String(a.data.start_date_local).slice(0, 10),
+      nombre: actividad.nombre ?? "Actividad",
+      dia: actividad.dia ?? "",
       deporte,
       traza: { ...fila, canales },
       subidas: subidasPropuestas(traza, deporte, []).map(({ desdeM, hastaM, largoM, pendientePct, subidaM }) => ({ desdeM, hastaM, largoM, pendientePct, subidaM })),
@@ -314,6 +321,8 @@ export type SubidaConNumero = SubidaPropuesta & { numero: number };
 
 /** Lo de los segmentos que enseña el detalle de una actividad de un atleta. */
 export interface SegmentosDeLaActividad {
+  /** El id de la fuente de la traza con la que se ha medido (`i…` o `tp-…`): el que lleva «Crear segmento». */
+  actividadId: string;
   deporte: DeporteDeSegmento;
   /** Por qué segmentos pasó (los del atleta y los del entrenador), en su orden; `null` si no se han podido leer (se dice, no se calla). */
   pasos: PasoEnLaActividad[] | null;
@@ -345,7 +354,7 @@ export async function leerSegmentosDeLaActividad(athleteId: string, actividadId:
   if (!traza) return null;
   if (p.error) {
     // Sin las tablas no hay nada que enseñar; otro fallo se dice.
-    return { deporte, pasos: fallo("actividad: pasos", p.error).estado === "sin-tabla" ? [] : null, subidas: [] };
+    return { actividadId, deporte, pasos: fallo("actividad: pasos", p.error).estado === "sin-tabla" ? [] : null, subidas: [] };
   }
   const filas = (p.data ?? []) as unknown as FilaDePasoConInicio[];
   const ids = [...new Set(filas.map((f) => f.segmento_id))];
@@ -355,7 +364,7 @@ export async function leerSegmentosDeLaActividad(athleteId: string, actividadId:
     const [s, todos] = await Promise.all([sb.from("segmentos").select("id, nombre, deporte, tipo, coach_id").in("id", ids), pasosBrevesDe(sb, ids, athleteId)]);
     if (s.error || todos.error) {
       console.error("[segmentos] actividad: segmentos", s.error?.message ?? todos.error?.message);
-      return { deporte, pasos: null, subidas: [] };
+      return { actividadId, deporte, pasos: null, subidas: [] };
     }
     for (const f of (s.data ?? []) as unknown as Array<Omit<SegmentoDelPaso, "delEntrenador"> & { coach_id: string | null }>) {
       if ((f.deporte === "bici" || f.deporte === "carrera") && typeof f.nombre === "string") {
@@ -373,7 +382,23 @@ export async function leerSegmentosDeLaActividad(athleteId: string, actividadId:
   // El n.º de cada una es su sitio entre TODAS las de la salida (las que enseña la pantalla de crear, `leerOrigenParaCrear`).
   const todas = subidasPropuestas(traza, deporte, []);
   const subidas = subidasPropuestas(traza, deporte, yaMedidos).map((s) => ({ ...s, numero: 1 + todas.findIndex((t) => t.desdeM === s.desdeM && t.hastaM === s.hastaM) }));
-  return { deporte, pasos: pasosEnLaActividad(deEsta, segmentos, deCadaSegmento), subidas };
+  return { actividadId, deporte, pasos: pasosEnLaActividad(deEsta, segmentos, deCadaSegmento), subidas };
+}
+
+/**
+ * Lo mismo, de una SESIÓN que puede estar por las dos fuentes: con la traza de
+ * intervals.icu si la tiene (manda ella: es la que se mide) y, si no, con la
+ * de su fichero de TrainingPeaks. `null` si ninguna tiene traza.
+ */
+export async function leerSegmentosDeLaSesion(
+  athleteId: string,
+  sesion: { intervals_id: string | null; trainingpeaks_id: string | null; sport_type: string | null; trainer: boolean | null },
+): Promise<SegmentosDeLaActividad | null> {
+  for (const id of [sesion.intervals_id, sesion.trainingpeaks_id]) {
+    const r = id ? await leerSegmentosDeLaActividad(athleteId, id, sesion.sport_type, sesion.trainer) : null;
+    if (r) return r;
+  }
+  return null;
 }
 
 // ───────────────────────────────────────────────── En la ficha de un atleta
