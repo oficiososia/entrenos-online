@@ -36,6 +36,11 @@ import "server-only";
  *    RESUMIDA de la actividad (`trazaParaGuardar`, la misma función que con
  *    sesión) por la RPC `icu_traida_traza` (migración 20261118110000); sin
  *    ella, el detalle se guarda igual y la traza no.
+ *  · **Los segmentos** (18-nov): al acabar la traída de cada atleta se miden
+ *    sus trazas de las últimas 48 h contra sus segmentos y los de su entrenador
+ *    (`segmentosSinSesion`, `lib/segmentos/sin-sesion.ts`; migración
+ *    20261119100000). Un atleta sin segmentos cuesta una llamada; sin la
+ *    migración, nada.
  *
  * La credencial es la clave del entrenador (`INTERVALS_ICU_API_KEY`): sin
  * sesión no se puede leer el token OAuth de cada atleta (su RPC comprueba
@@ -66,6 +71,7 @@ import {
 import { serieDeStreams } from "@/lib/actividades/serie";
 import type { StreamsCompactos } from "@/lib/actividades/streams";
 import { trazaParaGuardar } from "@/lib/actividades/traza-resumida";
+import { segmentosSinSesion } from "@/lib/segmentos/sin-sesion";
 import { emparejarPendientes, puertoSinSesion } from "@/lib/intervals/emparejado-automatico";
 import { esDeStrava, ventanaDeDias } from "@/lib/intervals/traer-actividades";
 
@@ -377,6 +383,8 @@ export async function traerDelAtletaSinSesion(input: {
           });
     // La carga, DESPUÉS del detalle: así entran los streams recién guardados.
     const conCarga = await cargaSinSesion({ supabase: input.supabase, secreto: input.secreto, athleteId, traidas: propias });
+    // Los pasos por sus segmentos, DESPUÉS del detalle: así entran las trazas recién guardadas (y las que quedaran sin medir).
+    await segmentosSinSesion({ supabase: input.supabase, secreto: input.secreto, athleteId, hoy: input.hoy });
     return {
       athleteId,
       ok: true,

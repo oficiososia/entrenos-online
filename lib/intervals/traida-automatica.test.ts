@@ -150,6 +150,19 @@ describe("traerDelAtletaSinSesion", () => {
     expect((g.args.p_filas as Array<{ id: string }>).map((f) => f.id)).toEqual(["i1"]);
   });
 
+  it("al acabar mide sus segmentos (después de la carga), y si eso falla la traída no", async () => {
+    // El cliente de prueba no conoce `icu_traida_segmentos`: contesta con error, como una base caída.
+    const { supabase, llamadas } = clienteRpc();
+    const r = await traerDelAtletaSinSesion({
+      supabase, secreto: SECRETO, athleteId: "a1", icuAthleteId: "i9", credential: CLAVE, hoy: HOY, fetchImpl: api({ i9: [raw("i1")] }),
+    });
+    expect(r).toMatchObject({ ok: true, guardadas: 1 });
+    const orden = llamadas.map((l) => l.fn);
+    expect(orden.at(-1)).toBe("icu_traida_segmentos");
+    expect(orden.indexOf("icu_traida_segmentos")).toBeGreaterThan(orden.indexOf("icu_traida_contexto_carga"));
+    expect(llamadas.at(-1)!.args).toEqual({ p_secret: SECRETO, p_athlete_id: "a1" });
+  });
+
   it("un fallo de su API o de la base sale como resultado, sin lanzar", async () => {
     const { supabase } = clienteRpc({ guardarFallaPara: "a1" });
     const deApi = await traerDelAtletaSinSesion({

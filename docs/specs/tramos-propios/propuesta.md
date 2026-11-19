@@ -8,6 +8,15 @@
 >
 > Estado: DISEÑO. Nada construido, nada en la BD. Las decisiones abiertas van en
 > la encuesta del final (§9).
+>
+> **18-nov-2026 — el modelo y el nombre de aquí están SUSTITUIDOS.** El «tramo»
+> del entrenador y el segmento del atleta son UN modelo, y se llama **segmento**
+> (tablas `segmentos` y `segmento_pasos`, `lib/segmentos/`; decisión D1 del
+> dueño): ver [`../mis-rutas/MIS-SEGMENTOS.md`](../mis-rutas/MIS-SEGMENTOS.md),
+> que sustituye el §3 (modelo) y el §1.4 (nombres) de este documento y deja en
+> pie su §4 (algoritmo, con los cambios de su §9) y su §8 (riesgos). El paso 1
+> (el atleta crea y mide los suyos en Nexo) está construido; lo del entrenador
+> (§6 de aquí) va sobre esas mismas tablas. No se crea `tramos` ni `lib/tramos/`.
 
 ---
 

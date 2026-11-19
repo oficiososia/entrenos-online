@@ -1,7 +1,11 @@
 # Mis rutas — «Mis segmentos»: diseño para construir
 
-> 18-nov-2026. Diseño, sin código de app ni migración aplicada. Etapa F2 de
-> [`FASE2-MAPA-3D.md`](FASE2-MAPA-3D.md). Petición del dueño: «copiar un poco el
+> 18-nov-2026. Etapa F2 de [`FASE2-MAPA-3D.md`](FASE2-MAPA-3D.md). **El PASO 1
+> (crear desde una actividad y medir, en Nexo) está CONSTRUIDO** en el árbol de
+> trabajo de las dos apps, sin commit y con la migración sin aplicar: qué se
+> hizo, qué cambió de este diseño y qué queda sin verificar, en **§9**. Los
+> §1-§8 son el diseño tal como se escribió por la mañana (donde §9 dice otra
+> cosa, manda §9). Petición del dueño: «copiar un poco el
 > sistema de Garmin con *mis segmentos*». Nombre en pantalla elegido por él:
 > **«Mis segmentos»**.
 >
@@ -535,25 +539,36 @@ RGPD y test del grupo · fila en `VOCABULARIO.md` · nota en la cabecera de
 
 Hecho cuando:
 
-- [ ] La prueba de la migración en PGlite pasa: un atleta no lee ni escribe los
+- [x] La prueba de la migración en PGlite pasa: un atleta no lee ni escribe los
       de otro; su entrenador los lee y no los cambia; otro entrenador, nada;
       `anon`, nada; el tope y la coherencia del paso saltan.
-- [ ] La actividad de la que se creó un segmento da SIEMPRE un paso, con el
-      tiempo que enseñaba la pantalla de crear ± 1 s.
-- [ ] Tests del detector con trazas de forma real: sentido contrario no cuenta;
+      (`lib/segmentos/migracion-mis-segmentos.test.ts`, 18 pruebas.)
+- [x] La actividad de la que se creó un segmento da SIEMPRE un paso, con el
+      tiempo que enseñaba la pantalla de crear ± 1 s. (Con salidas INVENTADAS:
+      `cortar.test.ts`, cinco trozos, también desde el primer metro y hasta el
+      último.)
+- [x] Tests del detector con trazas de forma real: sentido contrario no cuenta;
       la calle paralela no cuenta; el atajo no cuenta; un circuito cerrado
       cuenta; 6 series en cuesta dan 6 pasos; una parada da `con_pausa`.
+      (`detectar.test.ts`; «forma real» = la traza resumida de verdad de una
+      serie inventada a 1 s con ruido de GPS, no de una salida de nadie.)
 - [ ] Medido sobre 20 pasos reales (§4.5): error contra la serie de 1 s y
-      porcentaje de `gps_dudoso`, escritos en este documento.
+      porcentaje de `gps_dudoso`, escritos en este documento. **El script está
+      (`scripts/medir-segmentos.ts`) y no se ha ejecutado** (§9.5).
 - [ ] Una actividad nueva que pasa por un segmento aparece en su ficha tras la
-      traída, sin abrir ninguna pantalla.
+      traída, sin abrir ninguna pantalla. Enganchado y con sus tests; **no visto
+      contra la base** (la migración está sin aplicar).
 - [ ] Abrir lista, ficha y detalle de actividad no hace ninguna escritura
-      (comprobado en el registro de la base).
-- [ ] Sin la migración, la lista dice que aún no se pueden guardar segmentos y
+      (comprobado en el registro de la base). Comprobado SOBRE EL CÓDIGO
+      (`fronteras.test.ts`: las pantallas no importan el detector ni la
+      búsqueda, y la lectura no tiene ni un `insert`/`update`/`rpc`); en el
+      registro de la base, no.
+- [x] Sin la migración, la lista dice que aún no se pueden guardar segmentos y
       nada se rompe (el patrón `sin-tabla` de `rutas-queries.ts`).
 - [ ] Crear y ficha vistos en un iPhone y un Android reales a 375 px: los
       tiradores se cogen con el pulgar y se marca una cuesta de 500 m en una
-      salida de 100 km.
+      salida de 100 km. Visto solo en Chromium sin pantalla (375×812,
+      1024×1366 y 1366×1024), con el ratón.
 
 ### Paso 2 — En la actividad, desde una ruta y las subidas
 
@@ -628,3 +643,139 @@ Hecho cuando:
 - **D2 · Segmentos del entrenador:** el atleta ve sus tiempos en ellos, solo los suyos. Sin clasificación del grupo.
 - **D3 · Subidas detectadas:** se proponen en el entreno y el atleta las guarda con un toque. Sin categorías.
 - **D4 · Histórico de TrainingPeaks:** empezar con lo de intervals.icu y reimportar los .FIT en el paso 3.
+
+---
+
+## 9. Lo construido el 18-nov (paso 1) y lo que cambió del diseño
+
+Sin commit en ninguna de las dos apps y con la migración **sin aplicar**.
+
+### 9.1 Qué hay
+
+| Pieza | Dónde |
+|---|---|
+| Migración (solo crea) | `supabase/migrations/20261119100000_mis_segmentos.sql`; copia `docs/entregables/aplicar-en-supabase/21-segmentos.sql`; prueba en PGlite `lib/segmentos/migracion-mis-segmentos.test.ts` |
+| Lo puro, ESPEJO idéntico en las dos apps | `lib/segmentos/`: `segmento.ts` (modelo, topes), `detectar.ts` (detector, `PARAMETROS_DE_DETECCION`), `medidas.ts` (las medias de un trozo), `al-llegar.ts` (medir una actividad con sesión; `medirYGuardar` es LA escritura de pasos con sesión) |
+| Solo en Nexo | `cortar.ts` (la forma entre dos distancias), `historico.ts` (la búsqueda por tandas), `segmentos-queries.ts` (solo lee), `segmentos-escritura.ts`, `resumen.ts` (mejor/último/Δ, la tabla), `perfil.ts` (la ventana del perfil y su zoom) |
+| Solo en la app del entrenador | `sin-sesion.ts` (`segmentosSinSesion`, enganchada al final de `traerDelAtletaSinSesion`: cron de las 05:00 y «traer al momento»), `precision.ts` + `scripts/medir-segmentos.ts` (§4.5) |
+| Pantallas (Nexo) | `/rutas/segmentos` (lista), `/rutas/segmentos/[id]` (ficha: mapa, perfil, mejor/último, tendencia, «Tiempos», ⋯ con Cambiar el nombre · Buscar otra vez · Borrar), `/rutas/segmentos/nuevo` (elegir salida → los dos tiradores); `components/segmentos/`; el selector Rutas · Mapa · Segmentos (`components/rutas/secciones-de-mis-rutas.tsx`) en las tres; «Crear segmento» bajo el mapa del detalle de una actividad |
+| Guía y «Mis datos» | `lib/ayuda/guia.ts` (sección «Mis segmentos»), `lib/rgpd/mis-datos.ts` (`segmentos`, `segmento_pasos`) |
+| Fronteras, sobre el código | `lib/segmentos/fronteras.test.ts` (Nexo): nada del grupo nombra estas tablas; `lib/segmentos/` no importa `exigencia`, `sesion-de-hoy`, `planning`, `workouts` ni `ai`; «Dónde entrenar» no importa `lib/segmentos/`; las pantallas no importan el detector |
+
+Dónde se mide (y solo ahí): al crear (`crearSegmento` lanza la primera tanda),
+«Buscar otra vez» / «Seguir buscando», al guardar una traza desde el detalle de
+una actividad de Nexo (`detectarAlLlegar`) y al final de cada traída sin sesión
+(las trazas de las últimas 48 h: lo recién traído y lo que quedara sin medir —
+los caminos A y C de §4.2 son UNA llamada).
+
+### 9.2 Cambios en el detector (§4.1), todos por un test que falló
+
+| Cambio | Por qué |
+|---|---|
+| **La forma se corta de la TRAZA RESUMIDA, no de la serie a 1 s** (§3 pedía la serie) | Con una salida inventada con 2 m de ruido, la línea de la serie salía un 12 % más larga que lo recorrido y la propia actividad de origen no pasaba el mínimo de largo. La traza es la misma clase de línea con la que luego se compara, es la que mira la pantalla y ahorra leer 60-180 KB |
+| **Lo recorrido se mide sobre la LÍNEA de la traza**, no con la distancia del reloj (el paso guarda la del reloj en `distancia_m`) | El largo del segmento es el de una línea de GPS: se comparan dos medidas de la misma clase. Lo que va «fuera del corredor» sí se cuenta con la distancia del reloj (un salto del GPS alarga la línea, no lo recorrido) |
+| **El rumbo en una puerta se mira en 30 m de traza** (cómo SALE de la de inicio, cómo LLEGA a la de fin), no en el lado que la corta | Un lado suelto es a menudo un temblor del GPS de 4 m: en el test apuntaba a 61° del segmento y el paso se perdía |
+| **`margenDePuertaM` = 15** (nuevo): quien arranca o se da la vuelta a ≤ 15 m de una puerta sin cruzarla cuenta, medido desde ahí o hasta ahí | Sin esto, unas series en cuesta con el segmento marcado justo donde se da la vuelta daban 0 pasos, y una salida que empieza en el primer metro del segmento, también. El mínimo de largo (0,9) sigue mandando |
+| **Corredor y cobertura comparan cada punto con el trozo del otro que le toca por distancia** (`ventanaM` = 100), en vez de una rejilla de 50 m | Cuesta lo que mide la traza, y en un circuito o una ida y vuelta no se da por bueno un punto por estar cerca de OTRA parte de la línea. Medido: un segmento de 60 km contra una salida de 6 h, < 250 ms en el test |
+| `gps_dudoso` gana a `con_pausa` (una columna, dos cosas) | La marca ⏸ de la pantalla sale también de `pausa_s`, así que no se pierde |
+| **`gps_dudoso` pide algo material** (19-nov, decisión del dueño): más del 3 % del recorrido fuera de la tolerancia (`dudosoFuera`), o algún vértice a más de 1,5 tolerancias (`dudosoDesvio`, 37,5 m con 25), o menos del 98 % del segmento cubierto (`dudosoCobertura`). Antes bastaba UN vértice fuera o UN punto sin cubrir. Lo que DESCARTA un paso no cambia (5 % fuera, 3 tolerancias, 95 % de cobertura) | Con una salida real, 1 vértice de 59 a 27,7 m (el 1,1 % del recorrido, cobertura del 100 %, largo 0,997) marcaba como dudoso un paso limpio. Los tres son parámetros con nombre, NO VERIFICADOS |
+| Fuera: bici eléctrica, andar y senderismo | `familiaDeporte` los mete con bici y carrera; no se comparan |
+
+**19-nov — «otro cruce de inicio anula el anterior» se quitó.** La medida sobre
+salidas reales (§9.6) dio 0 pasos a un segmento en la propia salida de la que se
+cortó. Reproducido con salidas inventadas (`cortar.test.ts`): si la salida
+repite un circuito MÁS CORTO que el segmento (una pista de 400 m y un segmento
+de 950), la traza vuelve a pasar por la puerta de inicio dentro del segmento y
+la regla anulaba todos los candidatos. Ahora: cada cruce de inicio se mira con
+el primer cruce de fin con el que de verdad fue por el segmento (corredor y
+cobertura por ventana ya descartan al que dio la vuelta); si varios inicios
+valen con el mismo fin, manda el último desde el que aún se recorre el mínimo;
+cada cruce de fin cierra un solo paso. `explicarPasos` (el mismo código) cuenta
+cada cruce y cada intento: lo usa `scripts/medir-segmentos.ts --diagnostico`.
+
+### 9.3 Cambios en la base (§2.1)
+
+- **La versión la lleva la base** (trigger `segmentos_version`): cambiar la
+  forma, la tolerancia o el deporte sube `version`, borra los pasos y vacía
+  `buscado_at`. «Ancho» (paso 2) solo tiene que hacer el `update` y relanzar.
+- `segmento_pasos_reemplazar` lee ella el atleta y la versión (no llegan de
+  fuera), devuelve −1 si quien llama no ve el segmento o la traza, y **no
+  escribe si lo guardado ya es lo mismo**.
+- Una función más para la traída sin sesión: `icu_traida_trazas_recientes`.
+- El atleta TODAVÍA no ve los segmentos de su entrenador (D2 = sí, en el paso
+  3: una policy de lectura más). Sus pasos en ellos ya los vería.
+
+### 9.4 Cambios en las pantallas (§3 y §5)
+
+- **La búsqueda al crear corre en la pantalla de crear** (la primera tanda,
+  dentro de la propia action) y luego abre la ficha; la ficha NO busca sola al
+  abrirse (§3.1 decía que sí): solo enseña «Seguir buscando» si se quedó a
+  medias. Leer no escribe.
+- «Crear segmento» va **debajo** del mapa del detalle de la actividad, no en el
+  hueco `controles` de `MapaBase` (en táctil ahí está «Ampliar»).
+- `/rutas/segmentos/nuevo` sin actividad enseña sus últimas salidas con
+  recorrido para elegir (es adonde lleva «Crear» de la lista).
+- Tocar la línea en el mapa mueve el extremo más cercano **sin tocar
+  `MapaBase`**: el recorrido va en ≤ 300 trozos tocables y cada uno lleva su
+  distancia.
+- El perfil de la actividad (`Perfil` de `detalle-del-recorrido.tsx`) NO se
+  extrajo: el de aquí es otro dibujo (ventana, tiradores) y vive en
+  `lib/segmentos/perfil.ts`.
+- Entraron ya, porque lo pedía el encargo: la tendencia y «Buscar otra vez».
+- `MenuDeAcciones` ganó `abre="abajo"` y `tono="cielo"` (la ficha lo lleva en
+  la cabecera, sobre el cielo).
+- La fecha de las tablas es «12-oct-26» (sin el año, si es el de ahora, en la
+  lista y en «Último»).
+
+### 9.6 Medido sobre salidas reales (19-nov, lo ejecutó el dueño; ANTES del arreglo de arriba)
+
+8 segmentos de prueba, 19 series leídas. La migración quedó aplicada ese día.
+
+| | Pasos | Error medio | Mediana | p90 | Máximo | A ≤ 1 s | `gps_dudoso` | `con_pausa` |
+|---|---|---|---|---|---|---|---|---|
+| Propios (contra la serie a 1 s, por distancia) | 5 | 0,4 s | 0,1 s | 0,9 s | 0,9 s | 100 % | 0 % | 20 % |
+| Cruzados (contra el detector sobre la serie a 1 s) | 20 | 0,2 s | 0,1 s | 0,2 s | 1,4 s | 95 % | 25 % | 10 % |
+
+- La traza resumida y la serie a 1 s dieron el mismo número de pasos en todas.
+- 3 de 8 segmentos no dieron exactamente un paso en su propia salida: uno, 0
+  (el fallo arreglado arriba) y dos, 2.
+- **`gps_dudoso` 25 % en cruzados, por encima del 20 % de §4.5.** Con el
+  diagnóstico (19-nov): el dudoso mirado era UN vértice de 59 a 27,7 m. De ahí
+  la regla nueva de §9.2 (algo material). **Falta repetir la medida con ella.**
+
+Con el diagnóstico sobre esas salidas (`--diagnostico`, 19-nov): el 0 pasos era
+el circuito más corto que el segmento (la traza volvía a la puerta de inicio a
+los 565 m; con el arreglo, 1 paso de 390,7 s frente a 388,4 s de la serie); los
+dos «2 pasos» eran dos pasadas de verdad.
+
+### 9.5 No hecho, o sin verificar
+
+- **Medir sobre salidas reales (§4.5)**: no se ha ejecutado (pide la clave de
+  servicio). `npx dotenvx run -f .env.local --quiet -- npx tsx --tsconfig scripts/eval/tsconfig.json scripts/medir-segmentos.ts`
+  (solo lee). Hasta entonces, `PARAMETROS_DE_DETECCION` y el ± 1 s están
+  probados solo con salidas inventadas.
+- **La migración**, solo en PGlite; la RLS, los triggers y las cuatro
+  funciones no se han visto contra la base. El tope de 300 del entrenador no
+  tiene prueba (el de 100 sí).
+- **En un teléfono real**: los tiradores con el pulgar, los dos dedos del mapa.
+  Las capturas (`entrenos-atleta/.qa-shots/segmentos/`) son de Chromium sin
+  pantalla, con datos INVENTADOS y ganchos temporales ya retirados.
+- **El alto del mapa de `/rutas/mapa`** con la cabecera nueva (el selector la
+  hace 65 px más alta; 25 desde 1024): ajustado por cuenta en
+  `mapa-de-rutas.module.css`, no visto con un mapa (el atleta de prueba no
+  tiene salidas con GPS).
+- **`w_kg`** queda vacío (ninguna pantalla lo enseña; falta decidir de dónde
+  sale el peso de cada día).
+- **Crear desde una actividad que solo tiene la línea de TrainingPeaks**
+  (§3.1): no. El botón sale solo en las de intervals.icu con traza guardada.
+- **«Archivar»**: la columna está y la lista los manda al final; no hay botón.
+- **La política de privacidad** («recorridos y segmentos», §2.3): no se ha
+  tocado el texto (subir su versión vuelve a pedir el consentimiento: lo decide
+  el responsable).
+- **`cortar.ts` no es ESPEJO**: usa `lib/rutas/forma-de-la-ruta.ts`, que la app
+  del entrenador no tiene. Para el paso 3 (el entrenador crea) hay que llevar
+  las dos allí.
+- Sin la migración, la descarga de «Mis datos» marca con error las dos
+  secciones nuevas (como pasó con `athlete_routes`): aplicar antes de desplegar.
+- «Traer actividades» del entrenador (con sesión) no mide al momento: lo
+  recoge el cron siguiente.

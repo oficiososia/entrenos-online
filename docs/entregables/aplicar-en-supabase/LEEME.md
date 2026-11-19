@@ -141,6 +141,18 @@ Pega UNO A UNO, en este orden, y comprueba que cada uno acaba sin error antes de
    actividades ya guardadas: `npm run trazas:rellenar` (en seco: enseña cuántas y cuánto ocupan) y luego
    `npm run trazas:rellenar -- --apply --backup=trazas-copia.json` (deshacer: `-- --deshacer=trazas-copia.json`).
 
+21. `21-segmentos.sql` — SEGMENTOS Y SUS PASOS (18-nov, «Mis segmentos» de Nexo, paso 1, `docs/specs/mis-rutas/MIS-SEGMENTOS.md` §9):
+   tablas NUEVAS `segmentos` (un trozo de terreno con UN dueño —el atleta o el entrenador—, su forma como la de `athlete_routes`,
+   como mucho 100 por atleta y 300 por entrenador) y `segmento_pasos` (cada vez que un atleta lo recorre; clave foránea a
+   `actividad_trazas`), con RLS del patrón rápido (el atleta, los suyos; su entrenador los VE y no los cambia; nunca el grupo),
+   cuatro triggers (tope, `updated_at`, versión —cambiar la forma o la tolerancia borra los pasos— y coherencia del paso) y cuatro
+   funciones: `segmento_pasos_reemplazar` (con sesión) y, para la traída sin sesión (secreto `icu_traida`, ya registrado),
+   `icu_traida_segmentos`, `icu_traida_trazas_recientes` e `icu_traida_pasos`. SOLO CREA, sin un `drop`: vale por el MCP. VA DESPUÉS
+   DE LA 20 (clave foránea a `actividad_trazas` y sus dos funciones `fn_mis_atletas_*`). Copia idéntica:
+   `supabase/migrations/20261119100000_mis_segmentos.sql`; probada en PGlite (`lib/segmentos/migracion-mis-segmentos.test.ts`).
+   Sin ella, Nexo dice «Aún no se pueden guardar segmentos» y la traída no mide nada (no es un error). Después: desplegar LAS DOS apps
+   (Nexo, las pantallas; la del entrenador, el cron que mide lo que llega).
+
 Ya aplicada (no repetir): `20261108130000_metas_mensuales_grupo.sql` (metas mensuales).
 
 Después: desplegar la app del entrenador (`entrenos-online`) — el cron que OTORGA las insignias vive ahí.
