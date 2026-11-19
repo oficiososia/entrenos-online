@@ -356,7 +356,7 @@ export function runExpertChecks(
       severity: "P0",
       dimension: "coherencia",
       message: "La estructura de la sesión no es válida o no tiene pasos (falló el parseo).",
-      suggestedFix: "Revisa la notación de cada segmento; corrige lo que no parsea antes de continuar.",
+      suggestedFix: "Revisa la notación de cada parte; corrige lo que no parsea antes de continuar.",
     });
     // Sin estructura válida el resto de checks no tienen sentido.
     return issues;
@@ -368,10 +368,10 @@ export function runExpertChecks(
       id: "segmento_no_parseable",
       severity: "P0",
       dimension: "coherencia",
-      message: `La sesión tiene segmentos que no se pudieron parsear: ${session.warnings
+      message: `La sesión tiene partes que no se pudieron parsear: ${session.warnings
         .filter((w) => /no parseable/i.test(w))
         .join(" ")}`,
-      suggestedFix: "Reescribe el segmento en notación numérica limpia (sin palabras en \"text\").",
+      suggestedFix: "Reescribe la parte en notación numérica limpia (sin palabras en \"text\").",
     });
   }
 

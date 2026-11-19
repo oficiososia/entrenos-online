@@ -93,7 +93,7 @@ function TransitionCard({ card }: { card: TransitionCardData }) {
         <span className="inline-flex items-center gap-1 font-mono tabular-nums text-muted-foreground">
           <Layers aria-hidden="true" className="size-3" />
           {card.segment_count}{" "}
-          {card.segment_count === 1 ? "segmento" : "segmentos"}
+          {card.segment_count === 1 ? "parte" : "partes"}
         </span>
       </div>
     </Link>

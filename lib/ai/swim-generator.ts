@@ -872,7 +872,7 @@ export function assembleSwimStructure(out: SwimAssembleInput): AssembledSwim {
       if (parsedOk(repaired)) r = repaired;
     }
     if (!parsedOk(r) || !r.structure) {
-      warnings.push(`Segmento "${seg.role}" no parseable: "${seg.text}" (revisa la notación).`);
+      warnings.push(`Parte "${seg.role}" no parseable: "${seg.text}" (revisa la notación).`);
       continue;
     }
     // PISCINA DE 50 (17-oct): TODA distancia del segmento —calentamiento,
@@ -980,7 +980,7 @@ export function assembleSwimVariation(
       "natacion",
     );
     if (r.status !== "parsed" || !r.structure || !isValidStructure(r.structure) || r.structure.steps.length === 0) {
-      warnings.push(`Segmento "${seg.role}" no parseable: "${seg.text}" (revisa la notación).`);
+      warnings.push(`Parte "${seg.role}" no parseable: "${seg.text}" (revisa la notación).`);
       continue;
     }
     const segSteps = alinearEstructuraAPiscina(r.structure.steps, out.pool_length_m === 50 ? 50 : 25).steps;
@@ -2402,7 +2402,7 @@ export async function generateSwimSession(
     ];
     if (technique.carencias.length > 0 && !object.segments.some(isTechniqueSegment)) {
       warnings.push(
-        "La sesión no trae ningún segmento de técnica para las carencias a trabajar: pídeme la técnica aparte (bloque de técnica) o regenera la parte de técnica.",
+        "La sesión no trae ninguna parte de técnica para las carencias a trabajar: pídeme la técnica aparte (bloque de técnica) o regenera la parte de técnica.",
       );
     }
     const accepted = assembled.accepted;
@@ -2992,7 +2992,7 @@ export function assembleSwimBlock(
   warnings.push(...single.warnings);
   if (dropped > 0) {
     warnings.push(
-      `Se ignoró ${dropped} segmento(s) "main": un bloque "${role}" es una pieza suelta, no una sesión.`,
+      `Se ignoró ${dropped} parte(s) "main": un bloque "${role}" es una pieza suelta, no una sesión.`,
     );
   }
   return { structure, warnings, accepted, mainSteps };

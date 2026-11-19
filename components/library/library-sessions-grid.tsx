@@ -67,7 +67,7 @@ function SessionCard({ card }: { card: SessionCardData }) {
         <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">
           <Layers aria-hidden="true" className="size-3" />
           {card.segment_count}{" "}
-          {card.segment_count === 1 ? "segmento" : "segmentos"}
+          {card.segment_count === 1 ? "parte" : "partes"}
         </span>
       </div>
       <p className="text-sm font-semibold text-foreground">{card.name}</p>

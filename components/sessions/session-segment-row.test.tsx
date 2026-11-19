@@ -190,7 +190,7 @@ describe("A. SegmentEmptyState — toggle visual/texto", () => {
   it("el grupo de tabs tiene aria-label descriptivo", () => {
     render(<SessionSegmentRow {...baseProps()} />)
     expect(
-      screen.getByRole("group", { name: /Modo de entrada del segmento/i }),
+      screen.getByRole("group", { name: /Modo de entrada de la parte/i }),
     ).toBeTruthy()
   })
 
@@ -648,7 +648,7 @@ describe("C. ParsePreview — estado 'unparsed'", () => {
     )
     // El botón de eliminar (Trash2) sigue accesible
     expect(
-      screen.getByRole("button", { name: /Eliminar este segmento/i }),
+      screen.getByRole("button", { name: /Eliminar esta parte/i }),
     ).toBeTruthy()
   })
 
@@ -706,24 +706,24 @@ describe("D. SessionSegmentRow — comportamiento general", () => {
 
   it("renderiza el aria-label del segmento con su posición y tipo", () => {
     render(<SessionSegmentRow {...baseProps({ kind: "warmup", index: 0 })} />)
-    // aria-label="Segmento 1: Calentamiento"
+    // aria-label="Parte 1: Calentamiento"
     expect(
-      screen.getByRole("region", { name: /Segmento 1: Calentamiento/i }),
+      screen.getByRole("region", { name: /Parte 1: Calentamiento/i }),
     ).toBeTruthy()
   })
 
-  it("el botón 'Eliminar este segmento' llama a onRemove", () => {
+  it("el botón 'Eliminar esta parte' llama a onRemove", () => {
     const onRemove = vi.fn()
     render(<SessionSegmentRow {...baseProps({ onRemove })} />)
     fireEvent.click(
-      screen.getByRole("button", { name: /Eliminar este segmento/i }),
+      screen.getByRole("button", { name: /Eliminar esta parte/i }),
     )
     expect(onRemove).toHaveBeenCalledTimes(1)
   })
 
   it("el selector de tipo de segmento está presente con el tipo correcto", () => {
     render(<SessionSegmentRow {...baseProps({ kind: "main" })} />)
-    const trigger = screen.getByRole("combobox", { name: /Tipo de segmento/i })
+    const trigger = screen.getByRole("combobox", { name: /Tipo de parte/i })
     expect(trigger).toBeTruthy()
   })
 
@@ -733,7 +733,7 @@ describe("D. SessionSegmentRow — comportamiento general", () => {
         {...baseProps({ sortable: false, index: 0, total: 3 })}
       />,
     )
-    const btn = screen.getByRole("button", { name: /Mover segmento hacia arriba/i })
+    const btn = screen.getByRole("button", { name: /Mover parte hacia arriba/i })
     expect((btn as HTMLButtonElement).disabled).toBe(true)
   })
 
@@ -743,7 +743,7 @@ describe("D. SessionSegmentRow — comportamiento general", () => {
         {...baseProps({ sortable: false, index: 2, total: 3 })}
       />,
     )
-    const btn = screen.getByRole("button", { name: /Mover segmento hacia abajo/i })
+    const btn = screen.getByRole("button", { name: /Mover parte hacia abajo/i })
     expect((btn as HTMLButtonElement).disabled).toBe(true)
   })
 
@@ -753,7 +753,7 @@ describe("D. SessionSegmentRow — comportamiento general", () => {
       screen.getByRole("button", { name: /Arrastrar para reordenar/i }),
     ).toBeTruthy()
     expect(
-      screen.queryByRole("button", { name: /Mover segmento hacia arriba/i }),
+      screen.queryByRole("button", { name: /Mover parte hacia arriba/i }),
     ).toBeNull()
   })
 
@@ -761,7 +761,7 @@ describe("D. SessionSegmentRow — comportamiento general", () => {
     // Estado vacío: no debe aparecer el botón Quitar
     const { rerender } = render(<SessionSegmentRow {...baseProps()} />)
     expect(
-      screen.queryByRole("button", { name: /Quitar contenido del segmento/i }),
+      screen.queryByRole("button", { name: /Quitar contenido de la parte/i }),
     ).toBeNull()
 
     // Estado con texto: debe aparecer el botón Quitar
@@ -771,7 +771,7 @@ describe("D. SessionSegmentRow — comportamiento general", () => {
       />,
     )
     expect(
-      screen.getByRole("button", { name: /Quitar contenido del segmento/i }),
+      screen.getByRole("button", { name: /Quitar contenido de la parte/i }),
     ).toBeTruthy()
   })
 
@@ -783,7 +783,7 @@ describe("D. SessionSegmentRow — comportamiento general", () => {
       />,
     )
     fireEvent.click(
-      screen.getByRole("button", { name: /Quitar contenido del segmento/i }),
+      screen.getByRole("button", { name: /Quitar contenido de la parte/i }),
     )
     expect(onClear).toHaveBeenCalledTimes(1)
   })

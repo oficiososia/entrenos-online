@@ -124,7 +124,7 @@ export async function createSession(
     await supabase.from("workout_sessions").delete().eq("id", created.id)
     return {
       ok: false,
-      error: "No hemos podido guardar los segmentos de la sesión.",
+      error: "No hemos podido guardar las partes de la sesión.",
     }
   }
 

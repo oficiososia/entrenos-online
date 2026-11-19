@@ -59,7 +59,7 @@ export const sessionSegmentInputSchema = z
         v.custom_description.trim().length > 0),
     {
       message:
-        "Cada segmento debe tener un workout asignado o una descripción libre.",
+        "Cada parte debe tener un workout asignado o una descripción libre.",
       path: ["workout_id"],
     },
   )
@@ -88,14 +88,14 @@ export const createSessionSchema = z
     notes: optionalTrimmedStringOrNull,
     segments: z
       .array(sessionSegmentInputSchema)
-      .min(1, "La sesión necesita al menos un segmento con contenido."),
+      .min(1, "La sesión necesita al menos una parte con contenido."),
   })
   .refine(
     (v) => {
       const positions = v.segments.map((s) => s.position)
       return new Set(positions).size === positions.length
     },
-    { message: "Las posiciones de los segmentos deben ser únicas.", path: ["segments"] },
+    { message: "Las posiciones de las partes deben ser únicas.", path: ["segments"] },
   )
 
 export type CreateSessionInput = z.infer<typeof createSessionSchema>

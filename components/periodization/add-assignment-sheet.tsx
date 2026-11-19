@@ -694,7 +694,7 @@ export function AddAssignmentSheet({
                                 entera. */}
                             {s.total_duration_estimate_s
                               ? formatDuration(s.total_duration_estimate_s)
-                              : `${s.segments_count} ${s.segments_count === 1 ? "segmento" : "segmentos"}`}
+                              : `${s.segments_count} ${s.segments_count === 1 ? "parte" : "partes"}`}
                           </span>
                           {pendingId === s.id ? (
                             <Loader2

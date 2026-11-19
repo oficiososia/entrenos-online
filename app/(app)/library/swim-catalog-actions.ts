@@ -295,7 +295,7 @@ const saveSwimSessionSchema = z.object({
   rationale: z.string().trim().max(2000).nullish(),
   segments: z
     .array(saveSwimSessionSegmentSchema)
-    .min(1, "La sesión no tiene segmentos que guardar."),
+    .min(1, "La sesión no tiene partes que guardar."),
 });
 
 export type SaveSwimSessionInput = z.input<typeof saveSwimSessionSchema>;

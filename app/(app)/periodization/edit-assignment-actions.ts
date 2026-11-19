@@ -155,7 +155,7 @@ export async function editAssignmentStructure(
     return {
       ok: false,
       error:
-        "Esta asignación es una sesión compuesta; su edición por segmentos aún no está disponible.",
+        "Esta asignación es una sesión compuesta; su edición por partes aún no está disponible.",
     };
   }
   if (assignment.workout_id == null) {

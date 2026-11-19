@@ -171,7 +171,7 @@ export function SessionSegmentRow({
         "flex flex-col gap-2 rounded-md border border-border bg-card p-3 transition-colors",
         isDragging && "z-50 shadow-lg",
       )}
-      aria-label={`Segmento ${index + 1}: ${meta.label}`}
+      aria-label={`Parte ${index + 1}: ${meta.label}`}
     >
       {/* Header */}
       <header className="flex flex-wrap items-center gap-2">
@@ -194,7 +194,7 @@ export function SessionSegmentRow({
               disabled={index === 0}
               onClick={onMoveUp}
               className="touch-target text-muted-foreground/50 hover:text-muted-foreground disabled:pointer-events-none disabled:opacity-30"
-              aria-label="Mover segmento hacia arriba"
+              aria-label="Mover parte hacia arriba"
             >
               <ChevronUp className="size-3.5" aria-hidden="true" />
             </button>
@@ -203,7 +203,7 @@ export function SessionSegmentRow({
               disabled={index === total - 1}
               onClick={onMoveDown}
               className="touch-target text-muted-foreground/50 hover:text-muted-foreground disabled:pointer-events-none disabled:opacity-30"
-              aria-label="Mover segmento hacia abajo"
+              aria-label="Mover parte hacia abajo"
             >
               <ChevronDown className="size-3.5" aria-hidden="true" />
             </button>
@@ -238,7 +238,7 @@ export function SessionSegmentRow({
           <SelectTrigger
             size="sm"
             className="h-7 w-36 text-[11px]"
-            aria-label="Tipo de segmento"
+            aria-label="Tipo de parte"
           >
             {/* Sin children explícitos, <SelectValue> pinta el `value` crudo
                 («warmup», «main», «cooldown»): se pone el rótulo en español. */}
@@ -279,7 +279,7 @@ export function SessionSegmentRow({
           <SelectTrigger
             size="sm"
             className="h-7 w-20 text-[11px] text-muted-foreground"
-            aria-label="Nivel de este segmento"
+            aria-label="Nivel de esta parte"
             disabled={!onLevelChange}
           >
             <SelectValue placeholder="Nivel" />
@@ -310,7 +310,7 @@ export function SessionSegmentRow({
             size="sm"
             className="h-7 px-2 text-[11px] text-muted-foreground pointer-coarse:h-11 pointer-coarse:px-3"
             onClick={onClear}
-            aria-label="Quitar contenido del segmento"
+            aria-label="Quitar contenido de la parte"
           >
             <X className="size-3" aria-hidden="true" />
             Quitar
@@ -324,7 +324,7 @@ export function SessionSegmentRow({
           size="sm"
           className="h-7 px-2 text-muted-foreground pointer-coarse:h-11 pointer-coarse:min-w-11 hover:text-destructive"
           onClick={onRemove}
-          aria-label="Eliminar este segmento"
+          aria-label="Eliminar esta parte"
         >
           <Trash2 className="size-3.5" aria-hidden="true" />
         </Button>
@@ -412,7 +412,7 @@ function SegmentEmptyState({
       {/* Toggle visual / texto */}
       <div
         role="group"
-        aria-label="Modo de entrada del segmento"
+        aria-label="Modo de entrada de la parte"
         className="inline-flex rounded-md border border-border bg-muted p-0.5 gap-0.5"
       >
         <button

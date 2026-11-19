@@ -2197,7 +2197,7 @@ function SessionBody({ assignment }: { assignment: AssignmentRow }) {
         </p>
       ) : null}
       <h3 className="text-xs font-semibold text-muted-foreground">
-        Segmentos
+        Partes
       </h3>
       <div className="flex flex-col gap-2">
         <SegmentAccordionItem kind="warmup" segments={warmup} defaultOpen />
