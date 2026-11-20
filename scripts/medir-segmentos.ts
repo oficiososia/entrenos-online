@@ -49,7 +49,7 @@ import type { Database } from "@/lib/database.types";
 import { serieDeStreams, type SerieActividad } from "@/lib/actividades/serie";
 import type { StreamsCompactos } from "@/lib/actividades/streams";
 import { trazaDeLaFila, type FilaDeTraza, type TrazaResumida } from "@/lib/actividades/traza-resumida";
-import { cajaContiene, deporteDeLaActividad, detectarPasos, explicarPasos, type CruceExplicado, type ExplicacionDePasos } from "@/lib/segmentos/detectar";
+import { cajaContiene, deporteDeLaActividad, detectarPasos, explicarPasos, PARAMETROS_DE_DETECCION, type CruceExplicado, type ExplicacionDePasos } from "@/lib/segmentos/detectar";
 import { compararPasos, resumenDeLaMedida, segmentoDeUnTrozo, tiempoPorDistancia, trazaDeReferencia, type PasoComparado } from "@/lib/segmentos/precision";
 import type { DeporteDeSegmento, SegmentoParaDetectar } from "@/lib/segmentos/segmento";
 
@@ -245,8 +245,8 @@ async function main() {
       segmentos++;
       const etiqueta = `${origen.dia} ${origen.id} ${origen.deporte} km ${(desde / 1000).toFixed(2)}–${(hasta / 1000).toFixed(2)}${segmento.tipo === "subida" ? ` (subida, ${segmento.subidaM} m+)` : ""}`;
 
-      // PROPIO: tiene que dar un paso, y se compara con la serie por distancia.
-      const suyos = detectarPasos(segmento, origen.traza);
+      // PROPIO: tiene que dar un paso (con el ancla en el metro del corte, como en la app), y se compara con la serie por distancia.
+      const suyos = detectarPasos(segmento, origen.traza, PARAMETROS_DE_DETECCION, desde);
       const real = tiempoPorDistancia(serie, desde, hasta);
       if (suyos.length !== 1) {
         fallos.push(`${etiqueta}: ${suyos.length} pasos en su propia salida`);

@@ -72,7 +72,7 @@ import { esRuido, leerEntreno, registrosParaLaSerie, type EntrenoLeido } from "@
 import { leerFicheroDeTp } from "@/lib/importacion-tp/leer-fichero";
 import { leerNombreDelZip } from "@/lib/importacion-tp/nombre-del-fichero";
 import { TOLERANCIA_DURACION, TOLERANCIA_DURACION_TP_S } from "@/lib/actividades/reglas";
-import { cajaContiene, deporteDeLaActividad, detectarPasos } from "@/lib/segmentos/detectar";
+import { cajaContiene, deporteDeLaActividad, detectarPasos, PARAMETROS_DE_DETECCION } from "@/lib/segmentos/detectar";
 import { compararPasos, resumenDeLaMedida, segmentoDeUnTrozo, tiempoPorDistancia, trazaDeReferencia, type PasoComparado } from "@/lib/segmentos/precision";
 import type { DeporteDeSegmento } from "@/lib/segmentos/segmento";
 import { abrirZip, descomprimirGzip, esGzip, type EntradaDeZip, type ZipAbierto } from "@/lib/workouts/tp-zip";
@@ -559,7 +559,7 @@ async function precisionDelDetector(porPersona: Map<string, DeUnZip[]>) {
         const segmento = segmentoDeUnTrozo(traza, origen.m.deporte!, desde, hasta);
         if (!segmento) continue;
         segmentos++;
-        const suyos = detectarPasos(segmento, traza);
+        const suyos = detectarPasos(segmento, traza, PARAMETROS_DE_DETECCION, desde);
         const real = tiempoPorDistancia(serie, desde, hasta);
         if (suyos.length !== 1) fallos++;
         else propios.push({ indice: 1, resumidaS: suyos[0].duracion_s, referenciaS: real, diferenciaS: real != null ? r1(suyos[0].duracion_s - real) : null, calidad: suyos[0].calidad });
