@@ -58,7 +58,32 @@ export type Caja = readonly [minLat: number, minLon: number, maxLat: number, max
 /** Las columnas de `segmentos` que se piden: sin la forma (las listas) y con ella (medir, pintar). */
 export const COLUMNAS_DE_SEGMENTO =
   "id, athlete_id, coach_id, nombre, deporte, tipo, largo_m, subida_m, pendiente_pct, tolerancia_m, min_lat, min_lon, max_lat, max_lon, version, buscado_at, archivado_at";
-export const COLUMNAS_DE_SEGMENTO_CON_FORMA = `${COLUMNAS_DE_SEGMENTO}, puntos, alturas`;
+export const COLUMNAS_DE_SEGMENTO_CON_FORMA = `${COLUMNAS_DE_SEGMENTO}, puntos, alturas, origen_ref`;
+
+/**
+ * De qué salida y desde qué metro (distancia del reloj de esa salida) se cortó
+ * un segmento. Lo guarda `segmentos.origen_ref` como «<id de la actividad>@<metro>»
+ * (`referenciaDelCorte`). Es lo que deja al detector quedarse SIEMPRE con el
+ * paso del que se cortó cuando hay varios que se pisarían (un segmento de
+ * varias vueltas a un circuito: `detectar.ts`, el 8). Los guardados antes del
+ * 20-nov-2026 solo llevan el id (sin «@»): sin corte conocido. Un segmento de
+ * una ruta (su uuid) o del entrenador (sin `origen_ref`, a propósito), tampoco.
+ */
+export interface CorteDeOrigen {
+  actividadId: string;
+  desdeM: number;
+}
+
+/** El `origen_ref` de un segmento cortado de una actividad entre `desdeM` y lo que sea. */
+export function referenciaDelCorte(actividadId: string, desdeM: number): string {
+  return `${actividadId}@${Math.max(0, Math.round(desdeM))}`;
+}
+
+/** El corte de un `origen_ref`; `null` si no lo dice (uno antiguo, una ruta, ninguno). */
+export function corteDeLaReferencia(ref: string | null | undefined): CorteDeOrigen | null {
+  const m = typeof ref === "string" ? /^(i\d+|tp-[0-9a-f-]{36})@(\d{1,7})$/i.exec(ref) : null;
+  return m ? { actividadId: m[1], desdeM: Number(m[2]) } : null;
+}
 
 /** Las columnas de `segmento_pasos` que se piden. */
 export const COLUMNAS_DE_PASO =
@@ -86,6 +111,7 @@ export interface FilaDeSegmento {
   archivado_at: string | null;
   puntos?: string | null;
   alturas?: number[] | null;
+  origen_ref?: string | null;
 }
 
 export interface Segmento {
@@ -115,6 +141,8 @@ export interface SegmentoConForma extends Segmento {
   puntos: Punto[];
   /** Altitud de cada punto (m), a la par; `null` sin altitud. */
   alturas: number[] | null;
+  /** De qué salida y desde qué metro se cortó, si se sabe (`CorteDeOrigen`). */
+  corte?: CorteDeOrigen | null;
 }
 
 /** Lo que el detector necesita de un segmento. */
@@ -152,7 +180,7 @@ export function segmentoConFormaDeFila(f: FilaDeSegmento): SegmentoConForma | nu
   const puntos = decodificarPolilinea(f.puntos);
   if (puntos.length < 2) return null;
   const alturas = f.alturas && f.alturas.length === puntos.length ? f.alturas : null;
-  return { ...s, puntos, alturas };
+  return { ...s, puntos, alturas, corte: corteDeLaReferencia(f.origen_ref) };
 }
 
 /** La fila de `segmento_pasos`. */

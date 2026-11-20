@@ -779,6 +779,8 @@ dos «2 pasos» eran dos pasadas de verdad.
   sale el peso de cada día). *(Mirado en el paso 2 y dejado, con el porqué: §9.7.)*
 - **Crear desde una actividad que solo tiene la línea de TrainingPeaks**
   (§3.1): no. El botón sale solo en las de intervals.icu con traza guardada.
+  *(Con la traza de su .FIT reimportado, sí: `REIMPORTAR-FIT-TP.md` §6.4 y,
+  lo que faltaba para que funcionara, §9.9.)*
 - **«Archivar»**: la columna está y la lista los manda al final; no hay botón. *(Hecho en el paso 2: §9.7.)*
 - **La política de privacidad** («recorridos y segmentos», §2.3): no se ha
   tocado el texto (subir su versión vuelve a pedir el consentimiento: lo decide
@@ -807,7 +809,8 @@ entrenador no cambia (salvo un test del detector, igual en las dos).
 | Guía y privacidad | `lib/ayuda/guia.ts`; `app/privacidad/page.tsx` gana el dato «Tus segmentos» (**sin subir `VERSION_PRIVACIDAD`**: lo decide el responsable) |
 
 **Las subidas (§3.3), como quedaron.** `UMBRALES_DE_SUBIDA`, con nombre,
-configurables y **NO VERIFICADOS** (ninguna salida real mirada):
+configurables; **MEDIDOS el 20-nov-2026 sobre 154 salidas reales y sin
+cambiar** (las cifras, en §9.9; al escribirse esto eran «NO VERIFICADOS»):
 
 | Parámetro | Bici | Carrera | De dónde |
 |---|---|---|---|
@@ -835,8 +838,9 @@ configurables y **NO VERIFICADOS** (ninguna salida real mirada):
   lleguen al umbral de `segmento.ts` (el de carrera es más bajo).
 - **Una subida que ya es un segmento no se propone** (el diseño ponía su nombre
   en vez del botón). «Ya lo es» = un paso de ESA salida por un segmento suyo
-  comparte con ella ≥ `SUBIDA_YA_GUARDADA.solapeMin` (0,6, NO VERIFICADO) del
-  más largo de los dos. Se compara con lo que midió el detector, no las dos
+  comparte con ella ≥ `SUBIDA_YA_GUARDADA.solapeMin` (0,6) del más largo de
+  los dos. *(Medido el 20-nov y cambiado ese día, §9.9: ahora es «el paso
+  cubre ≥ 0,6 DE LA SUBIDA».)* Se compara con lo que midió el detector, no las dos
   puertas a < 50 m: el pie de una subida detectada se mueve más que eso de una
   salida a otra. Consecuencias: si el detector no da paso en la propia salida
   (raro, §9.6) o el segmento está archivado y la salida es posterior, la subida
@@ -872,7 +876,8 @@ tiempo.
   y el puesto cuentan de más. Que no se pisen no es un cambio pequeño: hay que
   elegir cuáles se quedan, y cualquier elección puede dejar fuera el trozo del
   que se cortó (rompe «la salida de origen da siempre el paso que enseñaba la
-  pantalla de crear»). Decisión del dueño.
+  pantalla de crear»). Decisión del dueño. *(Decidida el 20-nov, «Sí, uno por
+  vuelta», y hecha: §9.9.)*
 - **`PARAMETROS_DE_DETECCION` no se han tocado**: no hay que repetir la medida
   de §9.6 por este paso.
 - Del paso 2 del diseño quedan: las dos tablas en la app del entrenador, los
@@ -993,3 +998,224 @@ entra UN fichero de `lib/rutas/`. De paso, `resumen.ts` escribe el reloj con
   cron), y el tope de 300 por entrenador sigue sin prueba en PGlite.
 - Los W/kg dependen de que la actividad siga trayendo `icu_weight`; si
   intervals.icu deja de mandarlo, la columna no sale (no es un error).
+
+### 9.9 Lo construido el 20-nov (dos cabos: las salidas de TrainingPeaks al elegir, y medir las subidas)
+
+En el árbol de trabajo de las dos apps, **sin commit**. Sin migración. En
+producción ese día: 175 trazas, todas de intervals.icu (4 atletas, desde el
+27-jul-2026), **0 de TrainingPeaks** (la reimportación aún no se ha lanzado),
+0 segmentos y 0 pasos.
+
+| Pieza | Dónde |
+|---|---|
+| LA lista de «elegir una salida», para las dos fuentes | `leerSalidasConRecorrido` (`lib/segmentos/al-llegar.ts`, ESPEJO): las últimas actividades de CADA fuente → las que tienen traza → lo de cada una por `leerActividadesParaMedir` (que gana `distanciaM`). Una `tp-…` eclipsada no sale: sale su gemela de icu, aunque no estuviera entre las últimas de icu que se miraron. Solo lee |
+| Quién la usa | Nexo: `leerActividadesConRecorrido` (`segmentos-queries.ts`; mira 200 de cada fuente, enseña 60). Entrenador: `leerSalidasParaCrear` (`del-entrenador-queries.ts`; 400 y 100). Ninguna de las dos lee ya `intervals_activities` |
+| El id de una salida con traza | `esIdConTraza` (`lib/actividades/fusion.ts`, en las dos apps): `i…` o `tp-…`. Lo validan las dos pantallas de crear y sus dos actions |
+| Medir las subidas | `lib/segmentos/subidas-medida.ts` (puro, con test; solo en la app del entrenador) y `scripts/medir-subidas.ts` (solo lee; solo imprime números) |
+| «Subidas» con muchas filas | `subidasALaVista` y `SUBIDAS_A_LA_VISTA` = 5 (`lib/segmentos/en-la-actividad.ts`, ESPEJO) y `components/segmentos/filas-plegadas.tsx` en cada app (no es ESPEJO: cada una con sus estilos, la misma conducta) |
+
+**Lo que estaba roto y nadie había visto (0 trazas `tp-…` en producción).** El
+detalle de una salida que solo está en TrainingPeaks ofrecía «Crear segmento»
+(y, en Nexo, «Guardar» de cada subida) con su id `tp-…`, pero la pantalla de
+crear respondía 404 y la action lo rechazaba: las dos seguían validando con
+`esIdIntervals`. La lectura del origen y la escritura ya aceptaban las dos
+fuentes (`REIMPORTAR-FIT-TP.md` §6.4); faltaba la puerta. Ahora las cuatro
+validan con `esIdConTraza`, y hay un test por action con un id `tp-…`.
+
+**Las listas.** Sin columna nueva ni marca de fuente: una salida es una salida.
+Dos del mismo día van por su hora (la de TrainingPeaks, la de su fichero). La
+ventana es por fuente y por fecha: en un atleta con las dos, las de
+TrainingPeaks anteriores a su alta en icu salen detrás de las de icu y solo
+mientras quepan en el tope (60 en Nexo, 100 en la del entrenador); una más
+antigua se sigue eligiendo desde su detalle. Coste: 2 consultas de ids, la de
+trazas en trozos de 100 y la lectura única (antes, 2 consultas en Nexo y de 2
+a 5 en la del entrenador).
+
+**Los W/kg de un paso de TrainingPeaks se quedan vacíos, a propósito.** Mirado
+en la base (20-nov): el único peso con fecha es `icu_weight` de cada actividad
+de icu (183 de 186), y TrainingPeaks no trae ninguno —ni en las 45 claves de
+`trainingpeaks_activities.datos` ni en `trainingpeaks_detalle`; no hay otra
+columna de peso que `athletes.body_weight_kg`, sin fecha—. Un paso `tp-…` solo
+existe cuando la sesión NO tiene gemela de icu con traza (si la tiene, el paso
+es el de icu y ya lleva su peso), así que casi todos son de antes del
+27-jul-2026: ponerles el peso de hoy sería lo que §9.8 descartó. Queda fuera,
+dicho: una sesión con gemela de icu SIN traza tendría peso en la gemela y no se
+usa (caso de paso: la traza de icu llega con la traída siguiente y el paso
+cambia de fuente). `pesosDe` ya no pregunta a icu por ids `tp-…`. Si algún día
+se quiere, el dato tendría que entrar por la importación (TrainingPeaks
+exporta aparte sus métricas diarias; la importación no las lee, y no se ha
+mirado si ese fichero trae el peso de estos atletas).
+
+**Medir las subidas (lo que §9.7 dejó sin verificar).** El script recorre
+TODAS las trazas guardadas (las dos fuentes, cada salida una vez) y, por
+deporte, imprime: (1) subidas por salida —reparto, salidas con 0, máximo,
+cuántas chocan con el tope—; (2) largo, pendiente, desnivel y duración en
+percentiles; (3) qué parte queda pegada a los mínimos (corta < 1,5 × el largo
+mínimo, tendida a < 1 punto de la pendiente mínima, poco desnivel < 1,5 × el
+mínimo: `CERCA_DEL_UMBRAL`); (4) cuántas se enseñan con una pendiente o un
+largo por debajo del mínimo (la tabla pinta las medidas de la forma, no las del
+perfil suavizado) y cuántas detectadas no se pueden proponer; (5) cuántas
+saldrían cambiando UN umbral cada vez; (6) la misma subida otro día; (7) los ms
+por traza de lo que hace la pantalla.
+
+El punto 6 es la medida de `solapeMin`: cada subida de unas salidas de
+referencia se convierte en segmento en memoria y se busca con el detector de
+PASOS en las demás salidas de ese atleta y deporte (la geometría decide que es
+el mismo sitio, nunca el parecido de dos perfiles). Por cada paso de otro día:
+la subida que el detector ve ESE día ahí TAPA la guardada (solape ≥ 0,6: no se
+vuelve a proponer), coincide menos (SE VOLVERÍA A PROPONER, el fallo que
+importa) o no hay ninguna; cuánto se mueven su pie y su cima (m); qué parte
+tendría las dos puertas a < 50 m (la regla del diseño que se cambió por el
+solape, §9.7); y qué parte quedaría tapada con cada `solapeMin` de 0,3 a 0,9.
+El solape del script es LA cuenta de `subidasPropuestas` (hay un test que lo
+ata).
+
+```
+npx dotenvx run -f .env.local --quiet -- npx tsx --tsconfig scripts/eval/tsconfig.json scripts/medir-subidas.ts
+```
+
+Solo lee; con las 175 trazas de hoy tarda segundos. `--athlete=<uuid>`,
+`--referencias=N` (60) y `--minutos=N` (4, por deporte) lo acotan cuando
+entren las ~3.600 de TrainingPeaks.
+
+**RESULTADO (20-nov-2026, lo lanzó el dueño).** 175 trazas, 154 de bici o
+carrera al aire libre, 4 atletas, del 27-jul al 19-nov; todas de intervals.icu.
+
+| | Bici (76 salidas) | Carrera (78 salidas) |
+|---|---|---|
+| Subidas | 238 · 5,7 por cada 100 km | 15 · 1,9 por cada 100 km |
+| Por salida | p50 2 · p75 4 · p90 7 · máx 12 · 10,5 % sin ninguna · ninguna llega al tope de 20 | el 84,6 % sin ninguna · máx 4 |
+| Largo | p50 830 m · p90 2,39 km · máx 11,4 km | p50 610 m · máx 850 m |
+| Pendiente | p50 4,9 % · p90 6,8 % | p50 6,0 % |
+| Desnivel | p50 41 m · p90 154 m · máx 912 m | p50 38 m · máx 50 m |
+| Pegadas al umbral | cortas (< 750 m) 40,8 % · tendidas (< 4 %) 13,4 % · poco desnivel (< 30 m) 18,1 % · alguna de las tres 51,7 % | 20,0 % · 13,3 % · 13,3 % · 33,3 % |
+| Enseñadas por debajo del mínimo | pendiente 0 · largo 1 de 238 | 0 |
+| Lo que tarda la pantalla | 1,0 ms de mediana por traza · máx 9,6 | 0,2 ms |
+
+Con otro umbral (bici, uno cambiado cada vez; subidas y salidas sin ninguna):
+`subidaMinM` 30 → 192 y 18,4 % · 40 → 129 y 31,6 %; `largoMinM` 800 → 125 y
+31,6 % · 1.000 → 79 y 51,3 %; `pendienteMinPct` 4 → 165 y 22,4 % · 5 → 89 y
+40,8 %; `cierreM` y `cierrePct` no mueven nada (238 → 238 / 237).
+
+**`UMBRALES_DE_SUBIDA` no se cambian**: están medidos, no recalibrados. Con
+esas cifras se le pregunta al entrenador (la mitad de las propuestas de bici va
+pegada a algún mínimo, pero subir cualquiera deja sin ninguna a entre el 18 y
+el 51 % de las salidas). Carrera se queda como está.
+
+**La misma subida otro día (bici, 491 pasos de otros días por 77 subidas).**
+Con la regla de la app (0,6 sobre el más largo): la subida de ese día TAPA la
+guardada en el 80,7 %, **se volvería a proponer en el 15,3 %** y ese día no
+sale ninguna en el 4,1 %; nunca sale partida en dos. El pie se mueve poco (p50
+17 m, p90 68 m); la cima, mucho algunos días (p50 25 m, p75 74 m, **p90
+1.542 m**, máx 6,8 km). Bajar `solapeMin` casi no arregla nada (0,3 → 87,6 %):
+no es el valor, es sobre qué se mide. La regla de las dos puertas a < 50 m que
+proponía el diseño habría tapado solo el 65,2 %. En carrera (40 pasos, 5
+subidas) el 70 % de los días el detector no ve subida ahí y nunca se vuelve a
+proponer (solape mínimo 0,92). En 7 de 111 subidas de bici (y 1 de 15 de
+carrera) la propia salida no da UN paso tapado por ella (la versión siguiente
+del script dice si es por dos pasadas, ninguna o una sin tapar).
+
+**La regla de «ya es un segmento» cambió el 20-nov (decisión tras la segunda
+medida).** Antes una subida no se proponía si compartía ≥ 0,6 del MÁS LARGO de
+los dos (ella y el paso): exigía que fueran casi el mismo trozo. Ahora, si un
+paso ya medido **cubre ≥ 0,6 DE LA SUBIDA** (`subidasPropuestas`: una línea, la
+duración del paso sale del `Math.max`; ESPEJO, igual en las dos apps). Lo
+medido sobre los mismos 491 pasos de bici, con las tres reglas que el script
+sigue imprimiendo (`REGLAS_DE_YA_GUARDADA`; `REGLA_DE_LA_APP` dice cuál es):
+
+| Regla | Tapada / se propone / sin subida ese día (solapeMin 0,6) | De 0,5 a 0,8, tapada |
+|---|---|---|
+| `elMasLargo` (la de antes) | 80,7 % / 15,3 % / 4,1 % | 84,1 → 76,2 % |
+| **`laPropuesta` (la de la app)** | **81,5 % / 14,5 % / 4,1 %** | 84,9 → 77,6 % |
+| `elMasCorto` (descartada) | 95,9 % / 0,0 % / 4,1 % | 95,9 % siempre |
+
+- Con la de antes se proponían 75 subidas: **4 eran un trozo de una ya
+  guardada** (duraban de 0,04 a 0,48 veces el paso) y **71 CONTENÍAN la
+  guardada** (de 1,67 a 15 veces el paso; p50 3,37). Ninguna desplazada ni
+  vecina.
+- El «15 % que se vuelve a proponer» no era un fallo: casi todo es el puerto
+  entero cuando lo guardado es una rampa suya, otro segmento que es correcto
+  ofrecer. Los únicos duplicados de verdad eran los 4 trozos, y `laPropuesta`
+  quita exactamente esos: con ella quedan las 71, el 100 % conteniendo la
+  guardada. El 14,5 % que queda es eso.
+- `elMasCorto` taparía también esos 71 puertos (0 % propuestos): con una rampa
+  guardada, su puerto no se ofrecería nunca. Descartada.
+- A cambio de la regla nueva: una rampa suelta dentro de un puerto ya guardado
+  deja de proponerse (se puede crear a mano).
+- Las 7 subidas de bici (y 1 de carrera) cuya propia salida no daba «un paso
+  tapado por ella» son, todas, salidas que pasaron dos o más veces por la
+  subida; ninguna sin paso.
+- Tests de la regla adoptada (`en-la-actividad.test.ts`, en las dos apps): un
+  trozo de una subida ya guardada no se propone; una subida larga que contiene
+  una rampa guardada sí. Y uno que ata lo que mide el script con lo que hace
+  la pantalla (`subidas-medida.test.ts`).
+
+`SUBIDA_YA_GUARDADA.solapeMin` sigue en 0,6 (configurable; moverlo de 0,5 a 0,8
+cambia lo tapado del 84,9 al 77,6 %). En carrera nada cambia: nunca se volvía a
+proponer.
+
+**Uno por vuelta (decisión del dueño, 20-nov-2026: «Sí, uno por vuelta»).** En
+un circuito recorrido varias veces, los pasos de UNA salida por un segmento ya
+no se pisan. El detector (`detectar.ts`, ESPEJO, el 8 de su cabecera) saca los
+mismos candidatos que antes y se queda, en orden de tiempo, con cada uno que
+empieza donde acabó el anterior o después (holgura: la tolerancia del
+segmento, porque en un circuito el fin de una vuelta y el inicio de la
+siguiente son el mismo cruce). Diez vueltas a una pista y un segmento de tres:
+**3 pasos (1-3, 4-6, 7-9), antes 8**. Se eligió así porque es determinista, no
+depende de ningún umbral nuevo y es el que más pasos deja.
+
+- **El trozo del que se cortó se queda siempre.** Sin más, esa regla lo perdía
+  (cortado de las vueltas 3-5, la regla da 1-3, 4-6…). Así que el segmento
+  guarda DE DÓNDE se cortó: `origen_ref` pasa de «i123» a «i123@1000» (el metro
+  de la salida en el que empieza el trozo; `referenciaDelCorte` y
+  `corteDeLaReferencia` en `segmento.ts`, ESPEJO). Sin migración: la columna
+  ya existía, nadie la leía y admite 64 letras. Al medir ESA salida
+  (`pasosDeLaActividad`), el detector recibe el metro (`anclaM`): el candidato
+  que empieza ahí se queda y los demás se eligen alrededor sin pisarlo (en la
+  pista: 3-5 y 6-8). Los que se quedan fuera llevan `se_pisa` en
+  `explicarPasos`.
+- **Sin corte conocido, la regla sola**: los segmentos de una ruta (no hay
+  salida de origen), los del entrenador (guardan `origen_ref` vacío a
+  propósito: la salida es de un atleta) y los guardados antes de esto. En un
+  segmento del entrenador de varias vueltas, el paso exacto que enseñaba la
+  pantalla de crear puede no salir (sale el de las mismas vueltas empezando
+  por la primera).
+- **Lo guardado se pone al día solo**: `segmento_pasos_reemplazar` sustituye
+  TODOS los pasos de (segmento, actividad) cada vez que se mide, así que los
+  pasos que se pisaban desaparecen en la siguiente medida de esa salida
+  («Buscar otra vez», o la llegada de la actividad). En producción hay 0
+  segmentos (20-nov): no hay filas que tocar.
+- **Los scripts** (`medir-segmentos.ts`, `medir-reimportacion-fit.ts`,
+  `medir-subidas.ts`) pasan el ancla al medir el trozo en su propia salida,
+  como la app. `PARAMETROS_DE_DETECCION` no cambian; la selección sí: las
+  cifras de §9.6 y de §9.9 (punto 6) se sacaron con la de antes.
+- Tests (las dos apps): diez vueltas → 3 pasos sin pisarse; con el ancla el
+  corte se queda; un ancla que no casa o que cae en la primera vuelta no
+  cambia nada; `explicarPasos` marca 5 `se_pisa`; `origen_ref` se escribe y se
+  lee; solo la salida de origen recibe el ancla.
+
+**«Subidas» con muchas filas (decisión del 20-nov).** Hasta 12 propuestas en
+una salida es ruido: la tabla enseña las 5 que más suben (en el orden en que se
+subieron) y pliega el resto tras UN control, «Ver las N» (abierta, «Ver
+menos»), sin más texto. El título sigue diciendo cuántas son. Con 6 se ven las
+6: plegar una sola fila tras un control no ahorra nada. Igual en Nexo y en la
+app del entrenador.
+
+**Sin verificar:**
+
+- **Las listas con trazas `tp-…` de verdad**: no hay ninguna en producción;
+  solo con la base de mentira de los tests. Tampoco en un navegador (no han
+  cambiado de aspecto: mismas columnas).
+- **Crear de verdad desde una salida de TrainingPeaks** (la pantalla y
+  «Guardar»): los tests cubren las dos actions y las lecturas; nadie lo ha
+  pulsado.
+- **La regla nueva de «ya es un segmento»** está medida sobre las trazas
+  reales con el script (segmentos en memoria), no vista en la app: en
+  producción hay 0 segmentos guardados.
+- **«Ver las N»** se ha visto en Chromium con datos INVENTADOS en una página
+  temporal ya retirada (Nexo a 375×812 y 1024×1366; entrenador a 1366×1024 y
+  1024×1366), no dentro del detalle de una actividad de verdad ni en un
+  teléfono o un iPad.
+- El tiempo del script con ~3.600 trazas es una estimación (con 175, segundos).
+- El coste de las listas con las dos fuentes (más consultas que antes) no se
+  ha medido contra la base.

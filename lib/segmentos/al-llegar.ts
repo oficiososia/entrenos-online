@@ -5,10 +5,13 @@
  * PANTALLAS NO LLAMAN A ESTO: abrir una lista o una ficha solo lee.
  *
  *   · `leerActividadesParaMedir`: el deporte, el rodillo y el comienzo (y el
- *     nombre y el día) de unas actividades — LA lectura de eso para todo lo
- *     que mide o corta con sesión (aquí, `historico.ts` y quien crea un
- *     segmento de una salida), venga la traza de intervals.icu (`i…`) o de un
- *     .FIT de TrainingPeaks (`tp-…`);
+ *     nombre, el día y la distancia) de unas actividades — LA lectura de eso
+ *     para todo lo que mide o corta con sesión (aquí, `historico.ts` y quien
+ *     crea un segmento de una salida), venga la traza de intervals.icu (`i…`)
+ *     o de un .FIT de TrainingPeaks (`tp-…`);
+ *   · `leerSalidasConRecorrido`: las últimas salidas de las que se puede
+ *     cortar un segmento, de las DOS fuentes y cada una UNA vez (manda la de
+ *     icu) — la lista de «elegir una salida» de las dos apps. Solo lee;
  *   · `pasosParaGuardar`: los pasos del detector → la lista que entiende la
  *     base (`segmento_pasos_reemplazar`), con el instante de cada uno;
  *   · `medirYGuardar`: UN segmento contra UNA traza — el prefiltro (deporte y
@@ -45,6 +48,9 @@
  * su serie (`app/(app)/actividades/[id]/page.tsx`); en entrenos-online, la
  * importación de TrainingPeaks al guardar los recorridos de sus ficheros
  * (`lib/importacion-tp/trazas-core.ts`) y quien guarde una traza con sesión.
+ * Las dos lecturas (`leerActividadesParaMedir`, `leerSalidasConRecorrido`),
+ * las de cada app: `segmentos-queries.ts` en Nexo y
+ * `del-entrenador-queries.ts` en entrenos-online.
  *
  * ES EL MISMO FICHERO EN LAS DOS APPS (por eso el cliente va sin tipos de
  * tabla: la app del entrenador aún no tiene estas en su `database.types.ts`).
@@ -55,7 +61,7 @@ import { emparejarTp, esIdTp, type FilaIntervals, type FilaTp } from "@/lib/acti
 import { esFaltaDeEsquema, leerTodas, type ClienteActividades } from "@/lib/actividades/leer";
 import { trazaDeLaFila, type FilaDeTraza, type TrazaResumida } from "@/lib/actividades/traza-resumida";
 
-import { cajaContiene, deporteDeLaActividad, detectarPasos, type PasoDetectado } from "./detectar";
+import { cajaContiene, deporteDeLaActividad, detectarPasos, PARAMETROS_DE_DETECCION, type PasoDetectado } from "./detectar";
 import { COLUMNAS_DE_SEGMENTO_CON_FORMA, segmentoConFormaDeFila, type DeporteDeSegmento, type FilaDeSegmento, type SegmentoConForma } from "./segmento";
 
 /** Lo que hace falta saber de la actividad para medirla. */
@@ -66,9 +72,10 @@ export interface ActividadParaMedir {
   rodillo: boolean | null;
   /** Cuándo empezó (instante, ISO); sin él no se puede fechar un paso. */
   inicio: string | null;
-  /** Cómo se llama y de qué día (local, `AAAA-MM-DD`) es: lo que enseña quien corta un segmento de ella. */
+  /** Cómo se llama, de qué día (local, `AAAA-MM-DD`) es y cuánto midió (m): lo que enseña quien corta un segmento de ella. */
   nombre?: string | null;
   dia?: string | null;
+  distanciaM?: number | null;
   /**
    * Solo en una `tp-…`: el id de su gemela de intervals.icu CON traza
    * guardada. La misma salida no se mide dos veces: manda la de icu.
@@ -86,18 +93,24 @@ function enTrozos<T>(xs: readonly T[], n = IDS_POR_CONSULTA): T[][] {
 
 type SesionDeTp = FilaTp;
 
+/** Una distancia de la base (PostgREST da un `numeric` como número o como texto), en metros; `null` si no la hay. */
+function metros(v: unknown): number | null {
+  const n = typeof v === "number" ? v : typeof v === "string" ? Number(v) : NaN;
+  return Number.isFinite(n) && n > 0 ? n : null;
+}
+
 /** Las sesiones de TrainingPeaks `ids`, con lo que mira el casado con intervals.icu. `null` si no se pudo leer. */
 async function sesionesDeTp(sb: SupabaseClient, ids: readonly string[]): Promise<SesionDeTp[] | null> {
   const out: SesionDeTp[] = [];
   for (const trozo of enTrozos(ids)) {
-    const { data, error } = await sb.from("trainingpeaks_activities").select("id, athlete_id, workout_day, sport_type, moving_time_s, name").in("id", trozo);
+    const { data, error } = await sb.from("trainingpeaks_activities").select("id, athlete_id, workout_day, sport_type, moving_time_s, name, distance_m").in("id", trozo);
     if (error) {
       console.error("[segmentos] sesiones de TrainingPeaks para medir", error.message);
       return null;
     }
     for (const f of data ?? []) {
       const dia = String(f.workout_day).slice(0, 10);
-      out.push({ id: f.id, athlete_id: f.athlete_id, workout_day: dia, start_date_local: `${dia}T00:00:00+00:00`, sport_type: f.sport_type ?? null, moving_time_s: f.moving_time_s ?? null, name: f.name ?? null });
+      out.push({ id: f.id, athlete_id: f.athlete_id, workout_day: dia, start_date_local: `${dia}T00:00:00+00:00`, sport_type: f.sport_type ?? null, moving_time_s: f.moving_time_s ?? null, name: f.name ?? null, distance_m: f.distance_m ?? null });
     }
   }
   return out;
@@ -164,7 +177,7 @@ export async function leerActividadesParaMedir(supabase: ClienteActividades, ids
   const deIcu = ids.filter((id) => !esIdTp(id));
 
   for (const trozo of enTrozos(deIcu)) {
-    const { data, error } = await sb.from("intervals_activities").select("id, type, trainer, start_date, start_date_local, name").in("id", trozo);
+    const { data, error } = await sb.from("intervals_activities").select("id, type, trainer, start_date, start_date_local, name, distance_m").in("id", trozo);
     if (error) {
       console.error("[segmentos] actividades para medir", error.message);
       return null;
@@ -177,6 +190,7 @@ export async function leerActividadesParaMedir(supabase: ClienteActividades, ids
         inicio: f.start_date ?? f.start_date_local ?? null,
         nombre: f.name ?? null,
         dia: f.start_date_local ? String(f.start_date_local).slice(0, 10) : null,
+        distanciaM: metros(f.distance_m),
       });
     }
   }
@@ -205,10 +219,93 @@ export async function leerActividadesParaMedir(supabase: ClienteActividades, ids
       inicio: instantes.get(s.id) ?? null,
       nombre: s.name ?? null,
       dia: s.workout_day,
+      distanciaM: metros(s.distance_m),
       eclipsadaPor: gemelas.get(s.id) ?? null,
     });
   }
   return actividades;
+}
+
+/** Una salida de la que se puede cortar un segmento: de bici o carrera al aire libre y con su traza guardada. */
+export interface SalidaConRecorrido {
+  /** El id de la fuente de su traza (`i…` o `tp-…`): el de `actividad_trazas`. */
+  id: string;
+  athleteId: string;
+  nombre: string;
+  /** El día local de la salida (`AAAA-MM-DD`). */
+  dia: string;
+  deporte: DeporteDeSegmento;
+  distanciaM: number | null;
+}
+
+/**
+ * Las últimas salidas de bici y carrera al aire libre CON traza guardada, de
+ * la más reciente a la más antigua: las de un atleta (`athleteId`) o las de
+ * todos los que quien llama ve (la RLS: el atleta, las suyas; el entrenador,
+ * las de sus atletas). `null` si no se pudo leer.
+ *
+ * Mira las `seMiran` últimas actividades de CADA fuente y enseña `cuantas`. Lo
+ * de cada una (deporte, día, nombre, distancia) lo da
+ * `leerActividadesParaMedir`, y con ello la regla de las dos fuentes: una
+ * sesión de TrainingPeaks cuya gemela de intervals.icu tiene traza no sale —
+ * sale la de icu, que es la que se mide (aunque no estuviera entre las últimas
+ * de icu que se miraron). SOLO LEE.
+ */
+export async function leerSalidasConRecorrido(
+  supabase: ClienteActividades,
+  de: { athleteId?: string; seMiran: number; cuantas: number },
+): Promise<SalidaConRecorrido[] | null> {
+  const sb = supabase as unknown as SupabaseClient;
+  // Solo el id de las últimas de cada fuente; `start_date_local` está en las dos (en TrainingPeaks es su día).
+  const ultimas = (tabla: "intervals_activities" | "trainingpeaks_activities") => {
+    const q = sb.from(tabla).select("id");
+    return (de.athleteId ? q.eq("athlete_id", de.athleteId) : q).order("start_date_local", { ascending: false }).order("id").limit(de.seMiran);
+  };
+  const [icu, tp] = await Promise.all([ultimas("intervals_activities"), ultimas("trainingpeaks_activities")]);
+  if (icu.error || tp.error) {
+    console.error("[segmentos] salidas con recorrido", (icu.error ?? tp.error)?.message);
+    return null;
+  }
+  const candidatas = [...(icu.data ?? []), ...(tp.data ?? [])].map((f) => f.id as string);
+
+  // Cuáles tienen su traza guardada, y de qué atleta es cada una.
+  const atletaDe = new Map<string, string>();
+  const trazas = await Promise.all(enTrozos(candidatas).map((trozo) => sb.from("actividad_trazas").select("actividad_id, athlete_id").in("actividad_id", trozo)));
+  for (const t of trazas) {
+    if (t.error) {
+      console.error("[segmentos] salidas con recorrido: trazas", t.error.message);
+      return null;
+    }
+    for (const f of t.data ?? []) atletaDe.set(f.actividad_id as string, f.athlete_id as string);
+  }
+  const actividades = await leerActividadesParaMedir(supabase, [...atletaDe.keys()]);
+  if (!actividades) return null;
+
+  // La gemela de icu de una sesión eclipsada puede no estar entre las últimas que se miraron: se trae (su traza existe).
+  const faltan = new Map<string, string>();
+  for (const [id, a] of actividades) {
+    const atleta = atletaDe.get(id);
+    if (a.eclipsadaPor && atleta && !atletaDe.has(a.eclipsadaPor)) faltan.set(a.eclipsadaPor, atleta);
+  }
+  if (faltan.size > 0) {
+    const gemelas = await leerActividadesParaMedir(supabase, [...faltan.keys()]);
+    if (!gemelas) return null;
+    for (const [id, a] of gemelas) {
+      actividades.set(id, a);
+      atletaDe.set(id, faltan.get(id)!);
+    }
+  }
+
+  const salidas: Array<{ salida: SalidaConRecorrido; inicio: number }> = [];
+  for (const [id, a] of actividades) {
+    const athleteId = atletaDe.get(id);
+    const deporte = a.eclipsadaPor ? null : deporteDeLaActividad(a);
+    if (!deporte || !athleteId || !a.dia) continue;
+    const inicio = a.inicio ? Date.parse(a.inicio) : NaN;
+    salidas.push({ salida: { id, athleteId, nombre: a.nombre ?? "Actividad", dia: a.dia, deporte, distanciaM: a.distanciaM ?? null }, inicio: Number.isFinite(inicio) ? inicio : 0 });
+  }
+  salidas.sort((a, b) => (a.salida.dia < b.salida.dia ? 1 : a.salida.dia > b.salida.dia ? -1 : b.inicio - a.inicio || (a.salida.id < b.salida.id ? -1 : 1)));
+  return salidas.slice(0, de.cuantas).map((s) => s.salida);
 }
 
 /** Un paso como lo guarda `segmento_pasos_reemplazar`. */
@@ -225,13 +322,15 @@ export function pasosParaGuardar(pasos: readonly PasoDetectado[], inicio: string
  * Los pasos de la actividad por el segmento, o `null` si no le toca (otro
  * deporte, o su caja no lo contiene). Una sesión de TrainingPeaks cuya gemela
  * de intervals.icu tiene traza no deja ninguno (lista vacía: los que tuviera
- * se quitan).
+ * se quitan). Si la actividad es aquella de la que se cortó el segmento, el
+ * detector sabe desde qué metro (`segmento.corte`): ese paso se queda siempre.
  */
 export function pasosDeLaActividad(segmento: SegmentoConForma, actividad: ActividadParaMedir, traza: TrazaResumida): PasoParaGuardar[] | null {
   if (deporteDeLaActividad(actividad) !== segmento.deporte) return null;
   if (!cajaContiene(traza.caja, segmento.caja, segmento.toleranciaM)) return null;
   if (actividad.eclipsadaPor) return [];
-  return pasosParaGuardar(detectarPasos(segmento, traza), actividad.inicio);
+  const ancla = segmento.corte && segmento.corte.actividadId === actividad.id ? segmento.corte.desdeM : null;
+  return pasosParaGuardar(detectarPasos(segmento, traza, PARAMETROS_DE_DETECCION, ancla), actividad.inicio);
 }
 
 /** Deja en la base los pasos (también «ninguno») de una actividad por un segmento. Cuántos quedan; `null` si no se pudo. */

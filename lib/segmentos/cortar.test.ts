@@ -4,7 +4,7 @@ import { decodificarPolilinea, distanciaM } from "@/lib/actividades/traza";
 import { trazaResumidaDeLaSerie } from "@/lib/actividades/traza-resumida";
 
 import { cortarLinea, formaDelSegmento, lineaDeLaRuta, lineaDeLaTraza } from "./cortar";
-import { detectarPasos } from "./detectar";
+import { detectarPasos, PARAMETROS_DE_DETECCION } from "./detectar";
 import { instanteALaDistancia, medidasDelTrozo } from "./medidas";
 import { aGrados, alReves, camino, circulo, curva, salidaPor, type Metro } from "./salida-inventada";
 import type { SegmentoParaDetectar } from "./segmento";
@@ -152,13 +152,13 @@ describe("la actividad de la que se crea un segmento da SIEMPRE un paso", () => 
 });
 
 describe("la actividad de origen, cuando repite el terreno (medido con salidas reales el 19-nov-2026)", () => {
-  /** El segmento que se guardaría de ese trozo de esa salida, y los pasos de ESA salida por él. */
+  /** El segmento que se guardaría de ese trozo de esa salida, y los pasos de ESA salida por él (con el ancla en el corte, como en la app). */
   function pasosDeSuPropiaSalida(c: readonly Metro[], desde: number, hasta: number) {
     const traza = trazaResumidaDeLaSerie(salidaPor(c, { velocidad: () => 3.5, ruidoM: 1.5 }))!;
     const r = formaDelSegmento(cortarLinea(lineaDeLaTraza(traza), desde, hasta));
     if (!r.ok) throw new Error(r.motivo);
     const segmento: SegmentoParaDetectar = { deporte: "carrera", tipo: r.forma.tipo, puntos: decodificarPolilinea(r.forma.puntos), subidaM: r.forma.subidaM, toleranciaM: 25, caja: r.forma.caja };
-    return detectarPasos(segmento, traza);
+    return detectarPasos(segmento, traza, PARAMETROS_DE_DETECCION, desde);
   }
   const empiezaA = (pasos: ReturnType<typeof detectarPasos>, metros: number) => pasos.some((p) => Math.abs(p.t_inicio_s - metros / 3.5) < 20);
 

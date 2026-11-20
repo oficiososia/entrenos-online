@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, Bike, Footprints } from "lucide-react";
 
-import { esIdIntervals } from "@/lib/actividades/fusion";
+import { esIdConTraza } from "@/lib/actividades/fusion";
 import { requireCoachPage } from "@/lib/auth";
 import { leerOrigenParaCrear, leerSalidasParaCrear } from "@/lib/segmentos/del-entrenador-queries";
 import { diaEnMadrid, fechaDeTabla, kmSolos } from "@/lib/segmentos/resumen";
@@ -27,7 +27,8 @@ const uno = (v: string | string[] | undefined): string | undefined => (Array.isA
  * `/athletes/segmentos/nuevo` — CREAR UN SEGMENTO TUYO, en dos pasos:
  *
  *   1. sin actividad: las últimas salidas con recorrido de tus atletas (de
- *      todos, o de uno con `?atleta=`), para elegir de cuál se corta;
+ *      todos, o de uno con `?atleta=`; las de intervals.icu y las de
+ *      TrainingPeaks, cada salida una vez), para elegir de cuál se corta;
  *   2. con `?atleta=…&actividad=…`: los dos tiradores sobre su perfil
  *      (`CrearSegmento`). `&subida=n` la abre con la subida n.ª de esa salida
  *      ya marcada (desde «Subidas» del detalle de la actividad).
@@ -40,7 +41,7 @@ export default async function NuevoSegmentoPage({ searchParams }: { searchParams
   const atleta = uno(raw.atleta);
   const actividad = uno(raw.actividad);
   if (atleta !== undefined && !UUID.test(atleta)) notFound();
-  if (actividad !== undefined && (!atleta || !esIdIntervals(actividad))) notFound();
+  if (actividad !== undefined && (!atleta || !esIdConTraza(actividad))) notFound();
   const subida = Number(uno(raw.subida));
 
   if (atleta && actividad) {
@@ -63,12 +64,11 @@ export default async function NuevoSegmentoPage({ searchParams }: { searchParams
   }
 
   // Todas las salidas (para las fichas de atleta) y, de ellas, las del elegido.
-  const lectura = await leerSalidasParaCrear();
+  // De UN atleta se leen las suyas aparte: entre las últimas de todos puede no haber ninguna.
+  const [lectura, delAtleta] = await Promise.all([leerSalidasParaCrear(), atleta ? leerSalidasParaCrear(atleta) : null]);
   const anoActual = Number(diaEnMadrid(new Date().toISOString()).slice(0, 4));
   const todas = lectura.estado === "ok" ? lectura.datos : [];
   const atletas = [...new Map(todas.map((s) => [s.athleteId, s.atleta])).entries()].sort((a, b) => a[1].localeCompare(b[1], "es"));
-  // De UN atleta se leen las suyas aparte: entre las últimas de todos puede no haber ninguna.
-  const delAtleta = atleta ? await leerSalidasParaCrear(atleta) : null;
   const salidas = delAtleta ? (delAtleta.estado === "ok" ? delAtleta.datos : []) : todas;
   const fallo = lectura.estado !== "ok" ? lectura.estado : delAtleta && delAtleta.estado !== "ok" ? delAtleta.estado : null;
 

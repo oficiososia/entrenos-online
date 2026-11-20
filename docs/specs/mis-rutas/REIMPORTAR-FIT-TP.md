@@ -683,6 +683,10 @@ umbrales y su TSS (lo de siempre al completar potencia; no es de este paso).
   `leerActividadesConRecorrido` de Nexo), que siguen enseñando solo las de
   intervals.icu —una de TrainingPeaks se elige desde su detalle—, y el peso
   del día para los W/kg (`pesosDe`), que solo existe en icu.
+  *(Cerrado el 20-nov: las dos listas leen de `leerSalidasConRecorrido`
+  (`al-llegar.ts`) y enseñan también las `tp-…`; `pesosDe` se queda, con el
+  porqué escrito. Y «se elige desde su detalle» NO funcionaba: la pantalla de
+  crear y su action rechazaban un id `tp-…`. `MIS-SEGMENTOS.md` §9.9.)*
 - **La red del cron no quita los pasos de una gemela.** Sin sesión solo ve
   trazas `i…` (su función hace JOIN con `intervals_activities`: las `tp-…` ni
   se cuelan ni estorban). Si la traza de icu de una sesión antigua llegara por

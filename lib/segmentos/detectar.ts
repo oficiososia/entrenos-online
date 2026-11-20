@@ -34,9 +34,9 @@
  *      pasar por la puerta de inicio DENTRO del segmento, y anularlo dejaba
  *      sin ningún paso a la propia salida de la que se cortó (medido con
  *      salidas reales el 19-nov-2026). Quien no fue por el segmento ya lo
- *      descarta el paso 5. Cada cruce de fin cierra UN paso. En ese circuito
- *      más corto que el segmento, cada vuelta abre el suyo y se pisan (cada
- *      uno es el segmento entero): así el trozo del que se cortó es uno de ellos.
+ *      descarta el paso 5. Cada cruce de fin cierra UN paso candidato. En ese
+ *      circuito más corto que el segmento, cada vuelta abre el suyo y los
+ *      candidatos se pisan (cada uno es el segmento entero): el 8 elige.
  *   5. QUE DE VERDAD FUE POR AHÍ:
  *      a. corredor — los vértices de la traza entre las puertas, a ≤ tolerancia
  *         de la línea del segmento; hasta `fueraMax` del recorrido puede salirse
@@ -59,6 +59,21 @@
  *      que roza el borde NO marca el paso (decisión del dueño, 19-nov-2026:
  *      con salidas reales, 1 vértice de 59 a 27,7 m —el 1,1 % del recorrido,
  *      cobertura del 100 %— marcaba como dudoso un paso que no lo era).
+ *   8. UNO POR VUELTA (decisión del dueño, 20-nov-2026: «Sí, uno por vuelta»):
+ *      los pasos de UNA salida por un segmento no se pisan. De los candidatos,
+ *      en orden de tiempo, se queda cada uno que empieza donde acabó el
+ *      anterior o después (con la tolerancia del segmento de holgura: en un
+ *      circuito, el fin de una vuelta y el inicio de la siguiente son el mismo
+ *      cruce). Diez vueltas a una pista con un segmento de tres: 3 pasos
+ *      (1-3, 4-6, 7-9), no los 8 que se pisaban. Es determinista y es el que
+ *      más pasos deja. SI SE SABE DE DÓNDE SE CORTÓ (`anclaM`: el metro de la
+ *      salida de origen en el que empieza el trozo, solo cuando la salida que
+ *      se mide ES esa), el candidato que empieza ahí se queda siempre —la
+ *      salida de origen da el paso que enseñaba la pantalla de crear— y los
+ *      demás se eligen igual alrededor de él (antes, los que acaban antes de
+ *      que empiece). Con el ancla pueden salir menos pasos que sin ella (en esa
+ *      pista, cortado de la 3.ª vuelta: 3-5 y 6-8). Los que se quedan fuera, en
+ *      `explicarPasos`, llevan `se_pisa`.
  *
  * Además: quien ARRANCA de la puerta de inicio o LLEGA a la de fin sin cruzarla
  * (la salida empieza o acaba ahí, o se dio la vuelta a menos de
@@ -369,6 +384,8 @@ export type VeredictoDelIntento =
   | "cobertura"
   /** Valía, pero otro cruce de inicio posterior también vale con el mismo fin: manda ese. */
   | "sustituido"
+  /** Valía, pero pisa a otro paso de la misma salida que se queda (uno por vuelta, el 8 de la cabecera). */
+  | "se_pisa"
   /** Las dos puertas en el mismo instante, o sin avanzar. */
   | "sin_medida";
 
@@ -429,6 +446,8 @@ interface Evaluacion {
   veredicto: VeredictoDelIntento;
   medidas: MedidasDelTrozo | null;
   t_inicio_s: number;
+  /** El metro de la salida (distancia del reloj) en el que empieza: lo que se compara con el ancla. */
+  d_inicio_m: number;
   nota: IntentoExplicado;
 }
 
@@ -439,7 +458,7 @@ const rumboDe = (g: Puerta) => Math.round(((Math.atan2(g.dx, g.dy) * 180) / Math
  * El detector, en un solo sitio: `detectarPasos` se queda con los pasos y
  * `explicarPasos` con todo lo que se miró. Si `notas` llega, se rellena.
  */
-function analizar(segmento: SegmentoParaDetectar, traza: TrazaResumida, p: ParametrosDeDeteccion, notas: ExplicacionDePasos | null): PasoDetectado[] {
+function analizar(segmento: SegmentoParaDetectar, traza: TrazaResumida, p: ParametrosDeDeteccion, anclaM: number | null, notas: ExplicacionDePasos | null): PasoDetectado[] {
   const vertices = decodificarPolilinea(traza.polilinea);
   const n = vertices.length;
   if (segmento.puntos.length < 2 || n < 2 || traza.t_s.length !== n || traza.d_m.length !== n || traza.mov_s.length !== n) return [];
@@ -540,6 +559,7 @@ function analizar(segmento: SegmentoParaDetectar, traza: TrazaResumida, p: Param
       veredicto,
       medidas,
       t_inicio_s: r1(desde.t_s),
+      d_inicio_m: desde.d_m,
       nota: {
         inicio_m: Math.round(a.d),
         fin_m: Math.round(b.d),
@@ -583,10 +603,11 @@ function analizar(segmento: SegmentoParaDetectar, traza: TrazaResumida, p: Param
     veredicto,
   });
 
-  const pasos: PasoDetectado[] = [];
-  // Cada cruce de fin cierra UN paso: el siguiente paso acaba en uno posterior.
+  /** Los pasos candidatos, en orden: sus dos cruces, su evaluación y su nota (para marcarla si se queda fuera). */
+  const candidatos: Array<{ a: Cruce; b: Cruce; e: Evaluacion; nota: IntentoExplicado }> = [];
+  // Cada cruce de fin cierra UN candidato: el siguiente acaba en uno posterior.
   let desdeLlegada = 0;
-  for (let k = 0; k < salidas.length && pasos.length < LIMITES_DE_SEGMENTO.pasosPorActividad; k++) {
+  for (let k = 0; k < salidas.length; k++) {
     const a = salidas[k];
     // 4. El primer cruce de fin, después de haber recorrido lo suficiente, con el que de verdad fue por el segmento.
     while (desdeLlegada < llegadas.length && llegadas[desdeLlegada].d - a.d < minimo) desdeLlegada++;
@@ -619,30 +640,59 @@ function analizar(segmento: SegmentoParaDetectar, traza: TrazaResumida, p: Param
       hallado = { a: salidas[j], b: hallado.b, e, j: hallado.j };
       k = j;
     }
-    notas?.intentos.push(hallado.e.nota);
+    const nota = { ...hallado.e.nota };
+    notas?.intentos.push(nota);
     desdeLlegada = hallado.j + 1;
-    const medidas = hallado.e.medidas!;
+    candidatos.push({ a: hallado.a, b: hallado.b, e: hallado.e, nota });
+  }
+
+  // 8. Uno por vuelta: los que se quedan no se pisan. El del ancla (el trozo del que se cortó), siempre.
+  let ancla = -1;
+  if (anclaM != null) {
+    let mejor = 2 * tol + p.margenDePuertaM;
+    candidatos.forEach((c, i) => {
+      const lejos = Math.abs(c.e.d_inicio_m - anclaM);
+      if (lejos <= mejor) {
+        mejor = lejos;
+        ancla = i;
+      }
+    });
+  }
+  const pasos: PasoDetectado[] = [];
+  let finAnterior = Number.NEGATIVE_INFINITY;
+  for (const [i, c] of candidatos.entries()) {
+    const cabe = c.a.d >= finAnterior - tol && (ancla < 0 || i >= ancla || c.b.d <= candidatos[ancla].a.d + tol);
+    if ((i !== ancla && !cabe) || pasos.length >= LIMITES_DE_SEGMENTO.pasosPorActividad) {
+      c.nota.veredicto = "se_pisa";
+      continue;
+    }
+    finAnterior = c.b.d;
+    const medidas = c.e.medidas!;
     pasos.push({
       ...medidas,
       indice: pasos.length + 1,
-      t_inicio_s: hallado.e.t_inicio_s,
+      t_inicio_s: c.e.t_inicio_s,
       vam_mh: segmento.tipo === "subida" ? vamDe(segmento.subidaM, medidas.duracion_s) : null,
-      calidad: hallado.e.veredicto as CalidadDelPaso,
+      calidad: c.e.veredicto as CalidadDelPaso,
     });
   }
   return pasos;
 }
 
 /**
- * Los pasos de la actividad por el segmento, en orden. Sin ninguno, lista
- * vacía. No comprueba el deporte ni la caja: eso es el prefiltro de quien llama.
+ * Los pasos de la actividad por el segmento, en orden y sin pisarse. Sin
+ * ninguno, lista vacía. No comprueba el deporte ni la caja: eso es el
+ * prefiltro de quien llama. `anclaM`: si esta salida es aquella de la que se
+ * cortó el segmento, el metro (distancia del reloj) en el que empieza el trozo:
+ * ese paso se queda siempre (el 8 de la cabecera).
  */
 export function detectarPasos(
   segmento: SegmentoParaDetectar,
   traza: TrazaResumida,
   p: ParametrosDeDeteccion = PARAMETROS_DE_DETECCION,
+  anclaM: number | null = null,
 ): PasoDetectado[] {
-  return analizar(segmento, traza, p, null);
+  return analizar(segmento, traza, p, anclaM, null);
 }
 
 /**
@@ -656,8 +706,9 @@ export function explicarPasos(
   segmento: SegmentoParaDetectar,
   traza: TrazaResumida,
   p: ParametrosDeDeteccion = PARAMETROS_DE_DETECCION,
+  anclaM: number | null = null,
 ): ExplicacionDePasos {
   const notas: ExplicacionDePasos = { segmento: null, traza: null, salidas: [], llegadas: [], intentos: [], pasos: [] };
-  notas.pasos = analizar(segmento, traza, p, notas);
+  notas.pasos = analizar(segmento, traza, p, anclaM, notas);
   return notas;
 }

@@ -2,11 +2,12 @@ import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { esIdTp } from "@/lib/actividades/fusion";
 import { leerTodas, type ClienteActividades } from "@/lib/actividades/leer";
 import { trazaDeLaFila, type FilaDeTraza } from "@/lib/actividades/traza-resumida";
 import { createClient } from "@/lib/supabase/server";
 
-import { leerActividadesParaMedir } from "./al-llegar";
+import { leerActividadesParaMedir, leerSalidasConRecorrido, type SalidaConRecorrido } from "./al-llegar";
 import { deporteDeLaActividad } from "./detectar";
 import { pasosEnLaActividad, subidasPropuestas, type PasoEnLaActividad, type SegmentoDelPaso, type SubidaPropuesta } from "./en-la-actividad";
 import { filasPorAtleta, ordenarLosDelEntrenador, resumenDelEntrenador, type FilaPorAtleta, type ResumenDelEntrenador } from "./por-atleta";
@@ -40,7 +41,8 @@ import {
  *     atletas (la tabla «Tiempos»). Vale también para el segmento de uno de
  *     sus atletas (lo ve, no lo cambia): entonces los pasos son de ese atleta;
  *   · `leerSalidasParaCrear`: las últimas salidas con recorrido de sus
- *     atletas, para elegir de cuál se corta un segmento;
+ *     atletas (de intervals.icu y de TrainingPeaks, cada una UNA vez), para
+ *     elegir de cuál se corta un segmento;
  *   · `leerOrigenParaCrear`: el recorrido de UNA de esas salidas, con sus
  *     subidas (los atajos de la pantalla de crear);
  *   · `leerSegmentosDeLaSesion`: lo mismo que la siguiente, eligiendo la
@@ -161,10 +163,21 @@ export interface SegmentoConSusAtletas {
   filas: FilaPorAtleta[];
 }
 
-/** El peso (kg) que cada actividad traía ese día, por id de actividad. Accesorio: si falla, no hay W/kg. */
+/**
+ * El peso (kg) que cada actividad traía ese día, por id de actividad.
+ * Accesorio: si falla, no hay W/kg.
+ *
+ * SOLO LAS DE INTERVALS.ICU LO TRAEN (`datos->icu_weight`). Un paso medido
+ * sobre un fichero de TrainingPeaks (`tp-…`) se queda sin W/kg A PROPÓSITO:
+ * TrainingPeaks no guarda el peso de cada día (ni su resumen ni su detalle;
+ * mirado en la base el 20-nov-2026), y `athletes.body_weight_kg` es un valor
+ * sin fecha que daría el peso de hoy a un paso de hace dos años. Cuando la
+ * misma salida está también en intervals.icu con su traza, el paso ya es el
+ * de icu y lleva su peso (`MIS-SEGMENTOS.md` §9.9).
+ */
 async function pesosDe(sb: SupabaseClient, actividadIds: readonly string[]): Promise<Map<string, number>> {
   const pesos = new Map<string, number>();
-  for (const trozo of enTrozos(actividadIds)) {
+  for (const trozo of enTrozos(actividadIds.filter((id) => !esIdTp(id)))) {
     const { data, error } = await sb.from("intervals_activities").select("id, peso:datos->icu_weight").in("id", trozo);
     if (error) {
       console.error("[segmentos] pesos", error.message);
@@ -208,44 +221,25 @@ export async function leerSegmentoConSusAtletas(coachId: string, id: string): Pr
 
 // ───────────────────────────────────────────────────────────────── Crear
 
-export interface SalidaParaCrear {
-  id: string;
-  athleteId: string;
+/** Una salida de la que se puede cortar un segmento (su `id` es el de la fuente de su traza: `i…` o `tp-…`), con el nombre de su atleta. */
+export interface SalidaParaCrear extends SalidaConRecorrido {
   atleta: string;
-  nombre: string;
-  /** El día local de la salida (`AAAA-MM-DD`). */
-  dia: string;
-  deporte: DeporteDeSegmento;
-  distanciaM: number | null;
 }
 
-/** Cuántas de las últimas actividades de sus atletas se miran, y cuántas salidas se enseñan. */
+/** Cuántas de las últimas actividades de sus atletas se miran (de cada fuente), y cuántas salidas se enseñan. */
 const ACTIVIDADES_QUE_SE_MIRAN = 400;
 export const SALIDAS_PARA_ELEGIR = 100;
 
 /**
  * Las últimas salidas de bici y carrera con recorrido guardado de sus atletas
- * (o de uno), de la más reciente a la más antigua.
+ * (o de uno), de la más reciente a la más antigua: las de intervals.icu y las
+ * de TrainingPeaks, cada salida UNA vez (`leerSalidasConRecorrido`).
  */
 export async function leerSalidasParaCrear(athleteId?: string): Promise<Lectura<SalidaParaCrear[]>> {
   const sb = await cliente();
-  let q = sb.from("intervals_activities").select("id, athlete_id, name, type, trainer, start_date_local, distance_m");
-  if (athleteId) q = q.eq("athlete_id", athleteId);
-  const a = await q.order("start_date_local", { ascending: false }).limit(ACTIVIDADES_QUE_SE_MIRAN);
-  if (a.error) return fallo("salidas", a.error);
-  const candidatas: Array<Omit<SalidaParaCrear, "atleta">> = [];
-  for (const f of a.data ?? []) {
-    const deporte = deporteDeLaActividad({ tipo: f.type, rodillo: f.trainer });
-    if (deporte) candidatas.push({ id: f.id, athleteId: f.athlete_id, nombre: f.name ?? "Actividad", dia: String(f.start_date_local).slice(0, 10), deporte, distanciaM: f.distance_m ?? null });
-  }
-  if (candidatas.length === 0) return { estado: "ok", datos: [] };
-  const conTraza = new Set<string>();
-  for (const trozo of enTrozos(candidatas.map((c) => c.id))) {
-    const t = await sb.from("actividad_trazas").select("actividad_id").in("actividad_id", trozo);
-    if (t.error) return fallo("salidas: trazas", t.error);
-    for (const f of t.data ?? []) conTraza.add(f.actividad_id as string);
-  }
-  const salidas = candidatas.filter((c) => conTraza.has(c.id)).slice(0, SALIDAS_PARA_ELEGIR);
+  const salidas = await leerSalidasConRecorrido(sb as unknown as ClienteActividades, { athleteId, seMiran: ACTIVIDADES_QUE_SE_MIRAN, cuantas: SALIDAS_PARA_ELEGIR });
+  if (!salidas) return { estado: "error" };
+  if (salidas.length === 0) return { estado: "ok", datos: [] };
   const n = await nombresDe(sb, [...new Set(salidas.map((x) => x.athleteId))]);
   if (n.error) return fallo("salidas: atletas", n.error);
   return { estado: "ok", datos: salidas.filter((x) => n.nombres.has(x.athleteId)).map((x) => ({ ...x, atleta: n.nombres.get(x.athleteId)! })) };

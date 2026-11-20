@@ -622,6 +622,15 @@ export function esIdTp(id: string): boolean {
   return /^tp-[0-9a-f-]{36}$/i.test(id);
 }
 
+/**
+ * ¿Es el id de una actividad que puede tener su traza resumida guardada
+ * (`actividad_trazas.actividad_id`)? Las de intervals.icu y las de
+ * TrainingPeaks: de las dos se corta un segmento.
+ */
+export function esIdConTraza(id: string): boolean {
+  return esIdIntervals(id) || esIdTp(id);
+}
+
 /** Etiqueta corta del origen, para el indicador discreto de las listas. */
 export function etiquetaOrigen(a: Pick<Actividad, "fuentes" | "origen">): string {
   const plataforma = a.origen ? NOMBRE_PLATAFORMA[a.origen] ?? null : null;

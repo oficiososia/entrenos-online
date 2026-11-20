@@ -39,8 +39,14 @@ describe("crearSegmento", () => {
     expect(revalidatePath).toHaveBeenCalledWith("/athletes", "layout");
   });
 
-  it("no acepta coordenadas ni campos de más, ni una actividad que no sea de intervals.icu, ni un dueño que llegue de fuera", async () => {
-    for (const mala of [nuevo({ puntos: "abc" }), nuevo({ coachId: "otro" }), nuevo({ actividadId: "tp-00000000-0000-4000-8000-000000000001" }), nuevo({ athleteId: "no-es-un-id" }), nuevo({ nombre: "   " })]) {
+  it("de la salida de un fichero de TrainingPeaks (`tp-…`) también: es el id de la fuente de su traza", async () => {
+    const TP = "tp-00000000-0000-4000-8000-000000000001";
+    expect((await crearSegmento(nuevo({ actividadId: TP }))).ok).toBe(true);
+    expect(insertar).toHaveBeenCalledWith(expect.objectContaining({ coachId: "c1", athleteId: ATLETA, actividadId: TP }));
+  });
+
+  it("no acepta coordenadas ni campos de más, ni una actividad cuyo id no sea de intervals.icu ni de TrainingPeaks, ni un dueño que llegue de fuera", async () => {
+    for (const mala of [nuevo({ puntos: "abc" }), nuevo({ coachId: "otro" }), nuevo({ actividadId: "tp-abc" }), nuevo({ actividadId: "16034977123" }), nuevo({ athleteId: "no-es-un-id" }), nuevo({ nombre: "   " })]) {
       expect((await crearSegmento(mala)).ok).toBe(false);
     }
     expect((await crearSegmento(nuevo({ desdeM: 3800, hastaM: 2000 }))).ok).toBe(false);

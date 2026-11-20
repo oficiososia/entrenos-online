@@ -220,6 +220,39 @@ describe("crear: las salidas y el origen", () => {
     expect(deAna.datos.map((s) => s.id)).toEqual(["i100"]);
   });
 
+  it("también las de los ficheros de TrainingPeaks (`tp-…`), y la que está por las dos fuentes sale UNA vez, con la de icu", async () => {
+    const TP_GEMELA = "tp-30000000-0000-4000-8000-000000000001";
+    const TP_SOLA = "tp-30000000-0000-4000-8000-000000000002";
+    base = baseDePrueba({
+      ...tablas(),
+      intervals_activities: [actividad("i100", ANA, "Ride", "2026-10-12", { moving_time_s: 3600 })],
+      trainingpeaks_activities: [
+        // La del 12-oct es la misma salida que i100 (mismo día, familia y duración); la de 2025 solo está en TrainingPeaks.
+        { id: TP_GEMELA, athlete_id: ANA, workout_day: "2026-10-12", sport_type: "Ride", moving_time_s: 3620, name: "Puerto (TP)", distance_m: 6000 },
+        { id: TP_SOLA, athlete_id: BEA, workout_day: "2025-03-01", sport_type: "Run", moving_time_s: 2700, name: "Rodaje largo", distance_m: "21097.50" },
+      ],
+      // `instante` suelto: la base de mentira no entiende `detalle->salida->>instante`.
+      trainingpeaks_detalle: [
+        { actividad_id: TP_GEMELA, instante: "2026-10-12T07:00:01.000Z" },
+        { actividad_id: TP_SOLA, instante: "2025-03-01T07:15:00.000Z" },
+      ],
+      actividad_trazas: [{ ...filaDeLaTraza(TRAZA, "i100", ANA) }, { ...filaDeLaTraza(TRAZA, TP_GEMELA, ANA) }, { ...filaDeLaTraza(TRAZA, TP_SOLA, BEA) }],
+    });
+    const r = await leerSalidasParaCrear();
+    if (r.estado !== "ok") throw new Error(r.estado);
+    expect(r.datos.map((s) => [s.id, s.atleta, s.deporte, s.dia, s.distanciaM])).toEqual([
+      ["i100", "Ana Ruiz", "bici", "2026-10-12", 6000],
+      [TP_SOLA, "Bea Gil", "carrera", "2025-03-01", 21097.5],
+    ]);
+    expect(base.escrituras).toEqual([]);
+    expect(base.rpcs).toEqual([]);
+  });
+
+  it("si las salidas no se pueden leer, se dice (`error`), no una lista vacía", async () => {
+    base = baseDePrueba(tablas(), { errores: { trainingpeaks_activities: { code: "57014", message: "timeout" } } });
+    expect(await leerSalidasParaCrear()).toEqual({ estado: "error" });
+  });
+
   it("el origen: la traza solo con lo que la pantalla enseña (sin potencia ni pulso) y las subidas de la salida", async () => {
     base = baseDePrueba(tablas());
     const r = await leerOrigenParaCrear(ANA, "i100");

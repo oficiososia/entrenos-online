@@ -10,7 +10,9 @@
  *     una parada lleva su marca y no tiene puesto.
  *   · «Subidas»: las cuestas de su perfil que aún no son un segmento, con su
  *     tiempo de ese día. «Crear segmento» abre la pantalla de crear con los
- *     dos tiradores ya puestos en esa subida.
+ *     dos tiradores ya puestos en esa subida. Con muchas, se ven las cinco
+ *     que más suben y las demás van plegadas tras «Ver las N»
+ *     (`subidasALaVista`, `FilasPlegadas`).
  *
  * Su gemelo en Nexo es
  * `entrenos-atleta/components/segmentos/segmentos-de-la-actividad.tsx` (las
@@ -22,8 +24,11 @@
 import Link from "next/link";
 
 import type { SegmentosDeLaActividad as Datos } from "@/lib/segmentos/del-entrenador-queries";
+import { subidasALaVista } from "@/lib/segmentos/en-la-actividad";
 import { entero, kmSolos, largoCorto, marcaDelPaso, masQueElMejor, pendienteSola, reloj, ritmoDe } from "@/lib/segmentos/resumen";
 import { cn } from "@/lib/utils";
+
+import { FilasPlegadas } from "./filas-plegadas";
 
 const TH = "px-2.5 py-1.5 text-[11px] font-medium text-muted-foreground whitespace-nowrap";
 const TD = "px-2.5 py-1.5 font-mono text-[13px] tabular-nums whitespace-nowrap";
@@ -45,6 +50,7 @@ export function SegmentosDeLaActividad({ athleteId, actividadId, datos }: { athl
   const corriendo = deporte === "carrera";
   const pasosConVatios = !!pasos?.some((f) => f.paso.potenciaW != null);
   const subidasConVatios = subidas.some((s) => s.potenciaW != null);
+  const aLaVista = subidasALaVista(subidas);
   // El n.º de cada subida entre TODAS las de la salida no se sabe aquí (las ya guardadas no llegan): viaja su posición en la lista entera.
   const crear = (n: number) => `/athletes/segmentos/nuevo?atleta=${athleteId}&actividad=${encodeURIComponent(actividadId)}&subida=${n}`;
 
@@ -125,24 +131,29 @@ export function SegmentosDeLaActividad({ athleteId, actividadId, datos }: { athl
                   </th>
                 </tr>
               </thead>
-              <tbody>
-                {subidas.map((s) => (
-                  <tr key={s.desdeM} className="border-b border-border/60 last:border-0">
-                    <td className={cn(TD, R)}>{kmSolos(s.desdeM)}</td>
-                    <td className={cn(TD, R)}>{largoCorto(s.largoM)}</td>
-                    <td className={cn(TD, R)}>{pendienteSola(s.pendientePct)}</td>
-                    <td className={cn(TD, R)}>{entero(s.subidaM)}</td>
-                    <td className={cn(TD, R)}>{s.duracionS != null ? reloj(s.duracionS) : "—"}</td>
-                    {corriendo && <td className={cn(TD, R)}>{ritmoDe(s.velocidadMs)}</td>}
-                    {subidasConVatios && <td className={cn(TD, R)}>{entero(s.potenciaW)}</td>}
-                    <td className="p-0 text-right text-sm font-medium">
-                      <Link href={crear(s.numero)} className={cn(ENLACE, "justify-end")} aria-label={`Crear un segmento con la subida del km ${kmSolos(s.desdeM)}`}>
-                        Crear segmento
-                      </Link>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
+              <FilasPlegadas
+                columnas={6 + (corriendo ? 1 : 0) + (subidasConVatios ? 1 : 0)}
+                filas={subidas.map((s, i) => ({
+                  clave: s.desdeM,
+                  aLaVista: aLaVista[i],
+                  fila: (
+                    <tr className="border-b border-border/60 last:border-0">
+                      <td className={cn(TD, R)}>{kmSolos(s.desdeM)}</td>
+                      <td className={cn(TD, R)}>{largoCorto(s.largoM)}</td>
+                      <td className={cn(TD, R)}>{pendienteSola(s.pendientePct)}</td>
+                      <td className={cn(TD, R)}>{entero(s.subidaM)}</td>
+                      <td className={cn(TD, R)}>{s.duracionS != null ? reloj(s.duracionS) : "—"}</td>
+                      {corriendo && <td className={cn(TD, R)}>{ritmoDe(s.velocidadMs)}</td>}
+                      {subidasConVatios && <td className={cn(TD, R)}>{entero(s.potenciaW)}</td>}
+                      <td className="p-0 text-right text-sm font-medium">
+                        <Link href={crear(s.numero)} className={cn(ENLACE, "justify-end")} aria-label={`Crear un segmento con la subida del km ${kmSolos(s.desdeM)}`}>
+                          Crear segmento
+                        </Link>
+                      </td>
+                    </tr>
+                  ),
+                }))}
+              />
             </table>
           </div>
         </Seccion>

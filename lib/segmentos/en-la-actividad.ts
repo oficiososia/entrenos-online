@@ -13,16 +13,20 @@
  *     que el atleta guarde la que quiera (decisión D3). Las medidas que se
  *     enseñan (largo, pendiente, desnivel) son las de la forma que se
  *     guardaría (`cortar.ts`), no las del perfil suavizado: lo que ve es lo
- *     que queda.
+ *     que queda. Con muchas, la tabla enseña de entrada las que más suben
+ *     (`subidasALaVista`).
  *
  * UNA SUBIDA QUE YA ES UN SEGMENTO NO SE PROPONE. «Ya es un segmento» = uno de
- * los pasos de ESTA salida por un segmento suyo coincide con la subida en al
- * menos `SUBIDA_YA_GUARDADA.solapeMin` del más largo de los dos (en tiempo
- * dentro de la salida). Se compara con lo que ya midió el detector (puertas
- * geográficas), nunca un perfil con otro. El diseño pedía mirar si las dos
- * puertas caían a < 50 m de las del segmento: el pie de una subida detectada
- * se mueve más que eso de una salida a otra (depende del perfil de ese día) y
- * la misma cuesta se habría propuesto otra vez.
+ * los pasos de ESTA salida por un segmento suyo cubre al menos
+ * `SUBIDA_YA_GUARDADA.solapeMin` DE LA SUBIDA (en tiempo dentro de la
+ * salida): la cuesta entera ya guardada, o un trozo de una guardada más
+ * larga. Una subida mucho más larga que solo ARRANCA en una rampa guardada sí
+ * se propone: es otro segmento (el puerto entero). Se compara con lo que ya
+ * midió el detector (puertas geográficas), nunca un perfil con otro. El
+ * diseño pedía mirar si las dos puertas caían a < 50 m de las del segmento:
+ * el pie de una subida detectada se mueve más que eso de una salida a otra
+ * (depende del perfil de ese día) y la misma cuesta se habría propuesto otra
+ * vez (medido: solo el 65 % de los pasos lo cumple).
  *
  * Lo usa la lectura de cada app (`segmentos-queries.ts` en Nexo,
  * `del-entrenador-queries.ts` en la del entrenador) y lo pinta su
@@ -88,11 +92,54 @@ export function pasosEnLaActividad(
   return filas;
 }
 
-/** Cuándo una subida detectada ya es un segmento. Valor nuestro, NO VERIFICADO. */
+/**
+ * Cuándo una subida detectada ya es un segmento. Valor nuestro, configurable.
+ * MEDIDO el 20-nov-2026 sobre salidas reales (`scripts/medir-subidas.ts` de
+ * entrenos-online; `MIS-SEGMENTOS.md` §9.9): 491 pasos de bici de otros días
+ * por 77 subidas guardadas.
+ *
+ * LA REGLA (adoptada ese día): lo compartido se mide sobre LA SUBIDA de ese
+ * día, no sobre el más largo de los dos como al principio. Con 0,6:
+ *   · en el 81,5 % de los pasos la subida de ese día queda tapada;
+ *   · en el 4,1 % ese día el detector no ve ninguna ahí;
+ *   · en el 14,5 % se propone una — y las 71 son subidas que CONTIENEN la
+ *     guardada y duran de 1,7 a 15 veces el paso (mediana, 3,4): el puerto
+ *     entero cuando lo guardado es una rampa suya. Proponerlo es lo correcto.
+ * La regla de antes (sobre el más largo) proponía además 4 trozos de una
+ * subida ya guardada: duplicados de verdad, los únicos, y esta los quita.
+ * Medir sobre el MÁS CORTO taparía también esos 71 puertos (0 % propuestos):
+ * descartada. El valor apenas mueve nada (de 0,5 a 0,8: del 84,9 al 77,6 %
+ * tapado). En carrera (40 pasos) nunca se vuelve a proponer.
+ */
 export const SUBIDA_YA_GUARDADA = {
-  /** Parte del más largo de los dos (la subida y el paso) que tienen que compartir. */
+  /** Parte de la subida propuesta que tiene que cubrir un paso ya medido. */
   solapeMin: 0.6,
 } as const;
+
+/**
+ * Cuántas subidas propuestas enseña de entrada la tabla «Subidas»; las demás
+ * van plegadas tras «Ver las N». Valor nuestro: medido el 20-nov-2026, una
+ * salida de bici propone 2 de mediana, 7 en el percentil 90 y hasta 12.
+ */
+export const SUBIDAS_A_LA_VISTA = 5;
+
+/**
+ * Cuáles de las subidas propuestas se ven de entrada: las `cuantas` que MÁS
+ * SUBEN (a igual desnivel, la que se subió antes). Una marca por subida, a la
+ * par y en su orden. Si solo quedaría UNA plegada se ven todas: el control
+ * ocuparía lo mismo que su fila.
+ */
+export function subidasALaVista(subidas: ReadonlyArray<Pick<SubidaPropuesta, "subidaM">>, cuantas: number = SUBIDAS_A_LA_VISTA): boolean[] {
+  if (subidas.length <= cuantas + 1) return subidas.map(() => true);
+  const lasQueMasSuben = new Set(
+    subidas
+      .map((s, i) => ({ i, subidaM: s.subidaM }))
+      .sort((a, b) => b.subidaM - a.subidaM || a.i - b.i)
+      .slice(0, cuantas)
+      .map((x) => x.i),
+  );
+  return subidas.map((_, i) => lasQueMasSuben.has(i));
+}
 
 /** Un paso ya medido de esta salida: cuándo empezó dentro de ella y cuánto duró (s). */
 export interface TramoMedido {
@@ -133,7 +180,8 @@ export function subidasPropuestas(
     const dura = llega.t_s - sale.t_s;
     const yaEsUnSegmento = yaMedidos.some((m) => {
       const comparten = Math.min(llega.t_s, m.tInicioS + m.duracionS) - Math.max(sale.t_s, m.tInicioS);
-      return comparten >= SUBIDA_YA_GUARDADA.solapeMin * Math.max(dura, m.duracionS, 1);
+      // Sobre lo que dura la SUBIDA: un paso más largo que la contiene la tapa; uno corto dentro de ella, no.
+      return comparten >= SUBIDA_YA_GUARDADA.solapeMin * Math.max(dura, 1);
     });
     if (yaEsUnSegmento) continue;
     const medidas = medidasDelTrozo(sale, llega);

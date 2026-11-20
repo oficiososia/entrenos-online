@@ -1,13 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { codificarPolilinea } from "@/lib/actividades/traza";
+import { codificarPolilinea, decodificarPolilinea } from "@/lib/actividades/traza";
 import { filaDeLaTraza, trazaResumidaDeLaSerie } from "@/lib/actividades/traza-resumida";
 
-import { detectarAlLlegar, leerActividadesParaMedir, medirTrazasRecienGuardadas, medirYGuardar, pasosDeLaActividad, pasosParaGuardar, type ActividadParaMedir } from "./al-llegar";
+import { detectarAlLlegar, leerActividadesParaMedir, leerSalidasConRecorrido, medirTrazasRecienGuardadas, medirYGuardar, pasosDeLaActividad, pasosParaGuardar, type ActividadParaMedir } from "./al-llegar";
 import { baseDePrueba } from "./base-de-prueba";
 import type { PasoDetectado } from "./detectar";
-import { aGrados, camino, curva, salidaPor, type Metro } from "./salida-inventada";
-import { segmentoConFormaDeFila, type FilaDeSegmento } from "./segmento";
+import { aGrados, camino, circulo, curva, salidaPor, type Metro } from "./salida-inventada";
+import { corteDeLaReferencia, referenciaDelCorte, segmentoConFormaDeFila, type FilaDeSegmento } from "./segmento";
 
 const ATLETA = "00000000-0000-0000-0000-000000000021";
 const COACH = "00000000-0000-0000-0000-000000000001";
@@ -184,9 +184,9 @@ describe("las dos fuentes: intervals.icu (`i…`) y TrainingPeaks (`tp-…`)", (
   it("el deporte y el comienzo de cada una salen de su sitio: UNA lectura para las dos", async () => {
     const base = baseDePrueba(tablas());
     const m = (await leerActividadesParaMedir(base.cliente, ["i100", TP_SOLA, SIN_DETALLE]))!;
-    expect(m.get("i100")).toEqual({ id: "i100", tipo: "Ride", rodillo: false, inicio: "2026-10-12T08:00:00Z", nombre: null, dia: "2026-10-12" });
+    expect(m.get("i100")).toEqual({ id: "i100", tipo: "Ride", rodillo: false, inicio: "2026-10-12T08:00:00Z", nombre: null, dia: "2026-10-12", distanciaM: null });
     // La sesión de TrainingPeaks no tiene hora: la pone el detalle de su fichero. Nunca es rodillo (solo se guarda al aire libre).
-    expect(m.get(TP_SOLA)).toEqual({ id: TP_SOLA, tipo: "Ride", rodillo: false, inicio: "2025-03-01T07:15:00.000Z", nombre: null, dia: "2025-03-01", eclipsadaPor: null });
+    expect(m.get(TP_SOLA)).toEqual({ id: TP_SOLA, tipo: "Ride", rodillo: false, inicio: "2025-03-01T07:15:00.000Z", nombre: null, dia: "2025-03-01", distanciaM: null, eclipsadaPor: null });
     // Sin detalle guardado no hay comienzo: sus pasos no se pueden fechar.
     expect(m.get(SIN_DETALLE)).toMatchObject({ tipo: "Run", inicio: null });
     expect(pasosParaGuardar([{ indice: 1, t_inicio_s: 10, duracion_s: 20 } as PasoDetectado], m.get(SIN_DETALLE)!.inicio)).toEqual([]);
@@ -247,5 +247,115 @@ describe("las dos fuentes: intervals.icu (`i…`) y TrainingPeaks (`tp-…`)", (
       expect(await medirTrazasRecienGuardadas(sinSegmentos.cliente, ATLETA, filas)).toBe(0);
       expect(sinSegmentos.lecturas).toEqual(["segmentos"]);
     });
+  });
+
+  describe("las salidas para elegir de cuál se corta un segmento: las dos fuentes, cada salida UNA vez", () => {
+    const OTRA = "00000000-0000-0000-0000-000000000022";
+    const todas = { seMiran: 200, cuantas: 60 };
+    const ids = async (base: ReturnType<typeof baseDePrueba>, de: Parameters<typeof leerSalidasConRecorrido>[1] = todas) => (await leerSalidasConRecorrido(base.cliente, de))?.map((s) => s.id);
+
+    it("de la más reciente a la más antigua; la que está por las dos fuentes sale con la de icu, y la que no tiene traza no sale", async () => {
+      const base = baseDePrueba(
+        tablas({
+          intervals_activities: [
+            { id: "i100", athlete_id: ATLETA, type: "Ride", trainer: false, name: "Puerto", start_date: "2026-10-12T08:00:00Z", start_date_local: "2026-10-12T10:00:00", moving_time_s: 3600, distance_m: 42000 },
+          ],
+          trainingpeaks_activities: [
+            { id: TP_GEMELA, athlete_id: ATLETA, workout_day: "2026-10-12", sport_type: "Ride", moving_time_s: 3620 },
+            { id: TP_SOLA, athlete_id: ATLETA, workout_day: "2025-03-01", sport_type: "Ride", moving_time_s: 2700, name: "Vuelta al pantano", distance_m: "30500.00" },
+            { id: SIN_DETALLE, athlete_id: ATLETA, workout_day: "2025-03-02", sport_type: "Run", moving_time_s: 1800 },
+          ],
+        }),
+      );
+      expect(await leerSalidasConRecorrido(base.cliente, todas)).toEqual([
+        { id: "i100", athleteId: ATLETA, nombre: "Puerto", dia: "2026-10-12", deporte: "bici", distanciaM: 42000 },
+        { id: TP_SOLA, athleteId: ATLETA, nombre: "Vuelta al pantano", dia: "2025-03-01", deporte: "bici", distanciaM: 30500 },
+      ]);
+      // Solo lee.
+      expect(base.rpcs).toEqual([]);
+      expect(base.escrituras).toEqual([]);
+    });
+
+    it("si la de icu no tiene traza, sale la de TrainingPeaks (que es la que se mide)", async () => {
+      const base = baseDePrueba(tablas({ actividad_trazas: [{ ...FILA_DE_TRAZA, actividad_id: TP_GEMELA }, { ...FILA_DE_TRAZA, actividad_id: TP_SOLA }] }));
+      expect(await ids(base)).toEqual([TP_GEMELA, TP_SOLA]);
+    });
+
+    it("la gemela de icu sale aunque no estuviera entre las últimas de icu que se miraron", async () => {
+      const base = baseDePrueba(
+        tablas({
+          intervals_activities: [
+            { id: "i100", athlete_id: ATLETA, type: "Ride", trainer: false, start_date: "2026-10-12T08:00:00Z", start_date_local: "2026-10-12T10:00:00", moving_time_s: 3600 },
+            { id: "i200", athlete_id: ATLETA, type: "Swim", trainer: false, start_date: "2026-11-01T08:00:00Z", start_date_local: "2026-11-01T09:00:00", moving_time_s: 1800 },
+          ],
+          trainingpeaks_activities: [{ id: TP_GEMELA, athlete_id: ATLETA, workout_day: "2026-10-12", start_date_local: "2026-10-12T00:00:00+00:00", sport_type: "Ride", moving_time_s: 3620 }],
+        }),
+      );
+      // Con UNA de cada fuente, la de icu que se mira es la natación del 1-nov.
+      expect(await ids(base, { seMiran: 1, cuantas: 60 })).toEqual(["i100"]);
+    });
+
+    it("no salen el rodillo ni lo que no es bici o carrera; `cuantas` corta; con `athleteId`, solo las de ese atleta", async () => {
+      const base = baseDePrueba(
+        tablas({
+          intervals_activities: [
+            { id: "i100", athlete_id: ATLETA, type: "Ride", trainer: false, start_date: "2026-10-12T08:00:00Z", start_date_local: "2026-10-12T10:00:00", moving_time_s: 3600 },
+            { id: "i101", athlete_id: ATLETA, type: "VirtualRide", trainer: true, start_date: "2026-10-13T08:00:00Z", start_date_local: "2026-10-13T10:00:00", moving_time_s: 3600 },
+            { id: "i102", athlete_id: ATLETA, type: "Swim", trainer: false, start_date: "2026-10-14T08:00:00Z", start_date_local: "2026-10-14T10:00:00", moving_time_s: 1800 },
+            { id: "i103", athlete_id: ATLETA, type: "Run", trainer: false, start_date: "2026-10-12T17:00:00Z", start_date_local: "2026-10-12T19:00:00", moving_time_s: 2400 },
+            { id: "i300", athlete_id: OTRA, type: "TrailRun", trainer: false, start_date: "2026-10-20T08:00:00Z", start_date_local: "2026-10-20T10:00:00", moving_time_s: 5400 },
+          ],
+          trainingpeaks_activities: [],
+          actividad_trazas: ["i100", "i101", "i102", "i103"].map((id) => ({ ...FILA_DE_TRAZA, actividad_id: id })).concat([{ ...FILA_DE_TRAZA, actividad_id: "i300", athlete_id: OTRA }]),
+        }),
+      );
+      // Dos el mismo día: la de la tarde, antes.
+      expect((await leerSalidasConRecorrido(base.cliente, todas))!.map((s) => [s.id, s.athleteId, s.deporte])).toEqual([
+        ["i300", OTRA, "carrera"],
+        ["i103", ATLETA, "carrera"],
+        ["i100", ATLETA, "bici"],
+      ]);
+      expect(await ids(base, { seMiran: 200, cuantas: 2 })).toEqual(["i300", "i103"]);
+      expect(await ids(base, { ...todas, athleteId: ATLETA })).toEqual(["i103", "i100"]);
+    });
+
+    it("si no se puede leer alguna de las tablas, `null` (nunca una lista a medias)", async () => {
+      for (const tabla of ["intervals_activities", "trainingpeaks_activities", "actividad_trazas", "trainingpeaks_detalle"]) {
+        const rota = baseDePrueba(tablas(), { errores: { [tabla]: { code: "57014", message: "timeout" } } });
+        expect(await leerSalidasConRecorrido(rota.cliente, todas)).toBeNull();
+      }
+    });
+  });
+});
+
+describe("el corte de origen: de qué salida y desde qué metro se cortó", () => {
+  const TP = "tp-30000000-0000-4000-8000-000000000009";
+
+  it("se escribe y se lee en `origen_ref` («<actividad>@<metro>»); lo que no lo dice, sin corte", () => {
+    expect(referenciaDelCorte("i100", 1000.4)).toBe("i100@1000");
+    expect(corteDeLaReferencia(referenciaDelCorte(TP, 2500))).toEqual({ actividadId: TP, desdeM: 2500 });
+    // Uno guardado antes del 20-nov-2026 (solo el id), el de una ruta (su uuid) y el del entrenador (vacío).
+    for (const viejo of ["i100", "00000000-0000-4000-8000-000000000001", null, undefined, "i100@", "i100@-5", "otra@100"]) expect(corteDeLaReferencia(viejo)).toBeNull();
+    expect(segmentoConFormaDeFila(filaDeSegmento("cuesta", CUESTA, { origen_ref: "i100@1118" } as never))!.corte).toEqual({ actividadId: "i100", desdeM: 1118 });
+    expect(segmentoConFormaDeFila(filaDeSegmento("cuesta", CUESTA))!.corte).toBeNull();
+  });
+
+  it("solo en la salida de la que se cortó, el detector recibe el ancla: en un circuito, ese paso se queda", () => {
+    // Una pista de 400 m, diez vueltas, y un segmento de tres vueltas cortado de los 1.000 m de ESTA salida.
+    const pista = trazaResumidaDeLaSerie(salidaPor([...camino([[63.66, -200], [63.66, 0]]), ...circulo(0, 0, 63.66, 10)], { velocidad: () => 3.5, ruidoM: 1.5 }))!;
+    const vertices = decodificarPolilinea(pista.polilinea);
+    const puntos = vertices.filter((_, i) => pista.d_m[i] >= 1000 && pista.d_m[i] <= 2200);
+    const [minLat, maxLat] = [Math.min(...puntos.map((p) => p[0])), Math.max(...puntos.map((p) => p[0]))];
+    const [minLon, maxLon] = [Math.min(...puntos.map((p) => p[1])), Math.max(...puntos.map((p) => p[1]))];
+    const fila = { ...filaDeSegmento("pista", CUESTA), tipo: "otro", puntos: codificarPolilinea(puntos), min_lat: minLat, max_lat: maxLat, min_lon: minLon, max_lon: maxLon, origen_ref: "i100@1000" } as FilaDeSegmento;
+    const segmento = segmentoConFormaDeFila(fila)!;
+    const actividad: ActividadParaMedir = { id: "i100", tipo: "Ride", rodillo: false, inicio: "2026-10-12T08:00:00Z" };
+    const empiezaA = (pasos: ReadonlyArray<{ t_inicio_s: number }>, m: number) => pasos.some((p) => Math.abs(p.t_inicio_s - m / 3.5) < 6);
+    // En ella, el paso de los 1.000 m está.
+    expect(empiezaA(pasosDeLaActividad(segmento, actividad, pista)!, 1000)).toBe(true);
+    // La misma traza como si fuera OTRA salida: uno por vuelta desde la primera (200, 1.400, 2.600 m); el de los 1.000, no.
+    const otra = pasosDeLaActividad(segmento, { ...actividad, id: "i101" }, pista)!;
+    expect(otra).toHaveLength(3);
+    expect(empiezaA(otra, 1000)).toBe(false);
   });
 });

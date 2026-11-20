@@ -226,38 +226,67 @@ describe("detectarPasos", () => {
     // vuelve a pasar por la puerta de inicio a los 400 m, DENTRO del segmento. Con salidas reales (19-nov-2026) esto
     // dejaba sin ningún paso a la salida de la que se cortó.
     const pista = traza(circulo(0, 0, 63.66, 10), { velocidad: () => 3.5, ruidoM: 1.5 });
-    const pasos = detectarPasos(segmentoDeLaTraza(pista, 1000, 1950), pista);
-    expect(pasos.length).toBeGreaterThanOrEqual(3);
+    const segmento = segmentoDeLaTraza(pista, 1000, 1950);
+    // Con el ancla en el corte (lo que hace la app con la salida de origen): uno es el trozo del que se cortó.
+    const pasos = detectarPasos(segmento, pista, PARAMETROS_DE_DETECCION, 1000);
+    expect(pasos.length).toBeGreaterThanOrEqual(2);
     for (const p of pasos) {
       expect(p.calidad).toBe("ok");
       expect(Math.abs(p.duracion_s - 950 / 3.5)).toBeLessThan(8);
     }
-    // Uno por vuelta (cada uno, el segmento entero: se pisan), cada uno con su cruce de fin.
-    for (let i = 1; i < pasos.length; i++) expect(pasos[i].t_inicio_s - pasos[i - 1].t_inicio_s).toBeGreaterThan(350 / 3.5);
-    // Uno de ellos es el trozo del que se cortó: empieza a los 1.000 m.
     expect(pasos.some((p) => Math.abs(p.t_inicio_s - 1000 / 3.5) < 20)).toBe(true);
+    // Uno por vuelta: ninguno empieza antes de que acabe el anterior.
+    for (const pasada of [pasos, detectarPasos(segmento, pista)]) {
+      for (let i = 1; i < pasada.length; i++) expect(pasada[i].t_inicio_s).toBeGreaterThanOrEqual(pasada[i - 1].t_inicio_s + pasada[i - 1].duracion_s - 25 / 3.5);
+    }
 
     // Lo mismo con un circuito de 700 m.
     const circuito = traza(circulo(0, 0, 111.4, 8), { velocidad: () => 3.5, ruidoM: 1.5 });
-    expect(detectarPasos(segmentoDeLaTraza(circuito, 2500, 3450), circuito).length).toBeGreaterThanOrEqual(2);
+    expect(detectarPasos(segmentoDeLaTraza(circuito, 2500, 3450), circuito, PARAMETROS_DE_DETECCION, 2500).length).toBeGreaterThanOrEqual(2);
   });
 
-  it("un segmento de VARIAS VUELTAS al mismo circuito (tres a una pista de 400 m): cada paso son tres vueltas, uno por cada vuelta en la que se pudo empezar", () => {
+  describe("un segmento de VARIAS VUELTAS al mismo circuito (tres a una pista de 400 m): uno por vuelta, sin pisarse", () => {
     // Diez vueltas y un segmento de 1.200 m: las dos puertas están en el mismo sitio y la traza las cruza en cada
-    // vuelta. Cada cruce de fin cierra un paso con el cruce de inicio de tres vueltas antes: ocho pasos que SE PISAN
-    // (vueltas 1-3, 2-4… 8-10), todos del segmento entero. «Veces» cuenta ocho, no tres.
+    // vuelta. Antes salían ocho pasos que SE PISABAN (vueltas 1-3, 2-4… 8-10). Decisión del dueño (20-nov-2026):
+    // uno por vuelta. La traza llega a la pista a los 200 m: las vueltas empiezan a los 200, 600, 1.000… m.
     const pista = traza([...camino([[63.66, -200], [63.66, 0]]), ...circulo(0, 0, 63.66, 10)], { velocidad: () => 3.5, ruidoM: 1.5 });
-    const pasos = detectarPasos(segmentoDeLaTraza(pista, 1000, 2200), pista);
-    expect(pasos).toHaveLength(8);
-    for (const p of pasos) {
-      expect(p.calidad).toBe("ok");
-      expect(Math.abs(p.distancia_m - 1200)).toBeLessThan(30);
-      expect(Math.abs(p.duracion_s - 1200 / 3.5)).toBeLessThan(9);
-    }
-    // Uno por vuelta: cada uno empieza una vuelta (400 m) después del anterior.
-    for (let i = 1; i < pasos.length; i++) expect(Math.abs(pasos[i].t_inicio_s - pasos[i - 1].t_inicio_s - 400 / 3.5)).toBeLessThan(6);
-    // Y uno es el trozo del que se cortó.
-    expect(pasos.some((p) => Math.abs(p.t_inicio_s - 1000 / 3.5) < 6)).toBe(true);
+    const segmento = segmentoDeLaTraza(pista, 1000, 2200);
+    const empiezaA = (p: { t_inicio_s: number }, m: number) => Math.abs(p.t_inicio_s - m / 3.5) < 6;
+    const sinPisarse = (pasos: ReadonlyArray<{ t_inicio_s: number; duracion_s: number }>) => {
+      for (let i = 1; i < pasos.length; i++) expect(pasos[i].t_inicio_s).toBeGreaterThanOrEqual(pasos[i - 1].t_inicio_s + pasos[i - 1].duracion_s - 25 / 3.5);
+    };
+
+    it("diez vueltas y un segmento de tres: 3 pasos (vueltas 1-3, 4-6 y 7-9), no 8", () => {
+      const pasos = detectarPasos(segmento, pista);
+      expect(pasos.map((p) => p.indice)).toEqual([1, 2, 3]);
+      for (const p of pasos) {
+        expect(p.calidad).toBe("ok");
+        expect(Math.abs(p.distancia_m - 1200)).toBeLessThan(30);
+        expect(Math.abs(p.duracion_s - 1200 / 3.5)).toBeLessThan(9);
+      }
+      sinPisarse(pasos);
+      expect([200, 1400, 2600].every((m, i) => empiezaA(pasos[i], m))).toBe(true);
+    });
+
+    it("en la salida de la que se cortó (ancla en el metro del corte), el trozo del que se cortó se queda; los demás, alrededor y sin pisarlo", () => {
+      // Cortado de las vueltas 3-5 (los 1.000 m): sin ancla no saldría (empieza dentro del paso 200-1.400).
+      const pasos = detectarPasos(segmento, pista, PARAMETROS_DE_DETECCION, 1000);
+      expect(pasos.some((p) => empiezaA(p, 1000))).toBe(true);
+      expect(pasos.map((p) => p.indice)).toEqual([1, 2]);
+      expect(empiezaA(pasos[1], 2200)).toBe(true);
+      sinPisarse(pasos);
+      // Cortado de la primera posible, el ancla no cambia nada.
+      expect(detectarPasos(segmento, pista, PARAMETROS_DE_DETECCION, 200).map((p) => p.t_inicio_s)).toEqual(detectarPasos(segmento, pista).map((p) => p.t_inicio_s));
+      // Un ancla que no casa con ningún paso (otro metro), tampoco.
+      expect(detectarPasos(segmento, pista, PARAMETROS_DE_DETECCION, 1200).map((p) => p.t_inicio_s)).toEqual(detectarPasos(segmento, pista).map((p) => p.t_inicio_s));
+    });
+
+    it("`explicarPasos` dice cuáles se quedaron fuera por pisarse", () => {
+      const e = explicarPasos(segmento, pista);
+      expect(e.pasos).toHaveLength(3);
+      expect(e.intentos.filter((i) => i.veredicto === "se_pisa")).toHaveLength(5);
+      expect(e.intentos.filter((i) => i.veredicto === "ok")).toHaveLength(3);
+    });
   });
 
   it("una ida y vuelta por la misma recta, cinco veces: el trozo de ida da cinco pasos y la vuelta, ninguno", () => {

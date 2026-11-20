@@ -25,8 +25,16 @@
  *   4. Se queda si mide y sube lo mínimo de su deporte (la pendiente mínima ya
  *      la cumple por cómo se recorta).
  *
- * `UMBRALES_DE_SUBIDA` son parámetros con nombre, CONFIGURABLES y NO
- * VERIFICADOS con salidas reales. Los de bici son los de
+ * `UMBRALES_DE_SUBIDA` son parámetros con nombre y CONFIGURABLES. MEDIDOS el
+ * 20-nov-2026 sobre 154 salidas reales de 4 atletas (`scripts/medir-subidas.ts`
+ * de entrenos-online; las cifras, en `MIS-SEGMENTOS.md` §9.9) y NO CAMBIADOS:
+ *   · bici (76 salidas, 238 subidas, 5,7 por cada 100 km): por salida, p50 2,
+ *     p90 7, máximo 12 (ninguna llega al tope de 20) y el 10,5 % sin ninguna;
+ *     largo p50 830 m (el 40,8 % mide menos de 750), pendiente p50 4,9 %,
+ *     desnivel p50 41 m (el 18,1 % sube menos de 30);
+ *   · carrera (78 salidas, 15 subidas): el 84,6 % de las salidas sin ninguna.
+ * Qué umbral conviene es decisión del entrenador: con esas cifras se le
+ * pregunta, no se recalibra aquí. De dónde salieron: los de bici son los de
  * `docs/specs/tramos-propios/propuesta.md` §5 (largo y pendiente mínimos como
  * los de la detección de subidas de los ciclocomputadores, citados de memoria,
  * sin leer la fuente); los de carrera son nuestros. La
@@ -59,7 +67,7 @@ export interface UmbralesDeSubida {
   maximasPorActividad: number;
 }
 
-/** CONFIGURABLES · NO VERIFICADOS (ver la cabecera). */
+/** CONFIGURABLES · MEDIDOS el 20-nov-2026 sobre 154 salidas reales y sin cambiar (ver la cabecera). */
 export const UMBRALES_DE_SUBIDA: Record<DeporteDeSegmento, UmbralesDeSubida> = {
   bici: { largoMinM: 500, pendienteMinPct: 3, subidaMinM: 20, cierreM: 10, cierrePct: 0.1, maximasPorActividad: 20 },
   carrera: { largoMinM: 200, pendienteMinPct: 4, subidaMinM: 15, cierreM: 10, cierrePct: 0.1, maximasPorActividad: 20 },

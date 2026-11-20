@@ -7,6 +7,7 @@ import {
   deporteComun,
   emparejarTp,
   entradaTss,
+  esIdConTraza,
   esIdIntervals,
   esIdTp,
   etiquetaOrigen,
@@ -430,6 +431,9 @@ describe("TrainingPeaks como segunda fuente", () => {
     expect(esIdIntervals("i77181234")).toBe(true);
     expect(esIdIntervals("16034977123")).toBe(false);
     expect(esIdIntervals("tp-1b4e28ba-2fa1-11d2-883f-0016d3cca427")).toBe(false);
+    // Las dos pueden tener su traza guardada (de las dos se corta un segmento); lo demás, no.
+    expect(["i77181234", "tp-1b4e28ba-2fa1-11d2-883f-0016d3cca427"].map(esIdConTraza)).toEqual([true, true]);
+    expect(["16034977123", "tp-abc", "", "i12 or 1=1"].map(esIdConTraza)).toEqual([false, false, false, false]);
   });
 
   it("etiqueta discreta del origen nombra TrainingPeaks", () => {

@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { trazaResumidaDeLaSerie } from "@/lib/actividades/traza-resumida";
 
 import { cortarLinea, formaDelSegmento, lineaDeLaTraza } from "./cortar";
-import { nombreDeLaSubida, pasosEnLaActividad, SUBIDA_YA_GUARDADA, subidasPropuestas, type SegmentoDelPaso } from "./en-la-actividad";
+import { nombreDeLaSubida, pasosEnLaActividad, SUBIDA_YA_GUARDADA, SUBIDAS_A_LA_VISTA, subidasALaVista, subidasPropuestas, type SegmentoDelPaso } from "./en-la-actividad";
 import { instanteALaDistancia } from "./medidas";
 import type { PasoBreve } from "./resumen";
 import { camino, curva, salidaPor } from "./salida-inventada";
@@ -138,16 +138,29 @@ describe("subidasPropuestas", () => {
     expect(quedan.map((s) => s.desdeM)).toEqual([otra.desdeM]);
   });
 
-  it("un segmento mucho más largo que la contiene, o uno corto dentro de ella, no la tapan", () => {
+  it("un trozo de una subida ya guardada (un paso más largo la contiene) no se propone", () => {
+    const [una, otra] = subidasPropuestas(TRAZA, "bici", []);
+    const t0 = instanteALaDistancia(TRAZA, una.desdeM, "sale").t_s;
+    const t1 = instanteALaDistancia(TRAZA, una.hastaM, "llega").t_s;
+    const dura = t1 - t0;
+    // Lo guardado es un puerto cinco veces más largo que pasa por encima de esta cuesta: ella es un trozo suyo.
+    const quedan = subidasPropuestas(TRAZA, "bici", [{ tInicioS: t0 - dura * 2, duracionS: dura * 5 }]);
+    expect(quedan.map((s) => s.desdeM)).not.toContain(una.desdeM);
+    // La otra cuesta de la salida, que ese paso no toca, se sigue proponiendo.
+    expect(subidasPropuestas(TRAZA, "bici", [{ tInicioS: t0 - dura * 0.2, duracionS: dura * 1.4 }]).map((s) => s.desdeM)).toEqual([otra.desdeM]);
+  });
+
+  it("una subida larga que contiene una RAMPA guardada se sigue proponiendo: es otro segmento", () => {
     const [una] = subidasPropuestas(TRAZA, "bici", []);
     const t0 = instanteALaDistancia(TRAZA, una.desdeM, "sale").t_s;
     const t1 = instanteALaDistancia(TRAZA, una.hastaM, "llega").t_s;
     const dura = t1 - t0;
     expect(SUBIDA_YA_GUARDADA.solapeMin).toBeGreaterThan(0.5);
-    const larga = subidasPropuestas(TRAZA, "bici", [{ tInicioS: t0 - dura * 2, duracionS: dura * 5 }]);
-    expect(larga).toHaveLength(2);
-    const corta = subidasPropuestas(TRAZA, "bici", [{ tInicioS: t0 + dura * 0.3, duracionS: dura * 0.3 }]);
-    expect(corta).toHaveLength(2);
+    // Lo guardado es la rampa del principio (el primer 30 %) o un trozo de en medio: no llega a cubrir la subida.
+    expect(subidasPropuestas(TRAZA, "bici", [{ tInicioS: t0, duracionS: dura * 0.3 }])).toHaveLength(2);
+    expect(subidasPropuestas(TRAZA, "bici", [{ tInicioS: t0 + dura * 0.3, duracionS: dura * 0.3 }])).toHaveLength(2);
+    // Con la rampa cubriendo casi toda la subida (el 70 %), ya es la misma: no se propone.
+    expect(subidasPropuestas(TRAZA, "bici", [{ tInicioS: t0, duracionS: dura * 0.7 }])).toHaveLength(1);
   });
 
   it("sin altitud no propone nada", () => {
@@ -167,5 +180,26 @@ describe("nombreDeLaSubida", () => {
   it("dice lo que mide y lo que sube, sin categoría", () => {
     expect(nombreDeLaSubida({ largoM: 1820, pendientePct: 6.4 })).toBe("Subida de 1,82 km al 6,4 %");
     expect(nombreDeLaSubida({ largoM: 640, pendientePct: 8 })).toBe("Subida de 640 m al 8 %");
+  });
+});
+
+describe("subidasALaVista", () => {
+  const con = (...desniveles: number[]) => desniveles.map((subidaM) => ({ subidaM }));
+
+  it("con muchas, se ven las cinco que más suben, en el orden en que se subieron; las demás, plegadas", () => {
+    expect(SUBIDAS_A_LA_VISTA).toBe(5);
+    // Doce subidas: las de 300, 250, 120, 90 y 80 m son las que se ven.
+    expect(subidasALaVista(con(25, 300, 40, 120, 22, 80, 30, 250, 21, 90, 35, 60))).toEqual([false, true, false, true, false, true, false, true, false, true, false, false]);
+  });
+
+  it("a igual desnivel, la que se subió antes", () => {
+    expect(subidasALaVista(con(50, 50, 50, 50), 2)).toEqual([true, true, false, false]);
+  });
+
+  it("si caben, o solo quedaría una plegada, se ven todas", () => {
+    expect(subidasALaVista([])).toEqual([]);
+    expect(subidasALaVista(con(20, 30, 40, 50, 60))).toEqual([true, true, true, true, true]);
+    expect(subidasALaVista(con(20, 30, 40, 50, 60, 70))).toEqual([true, true, true, true, true, true]);
+    expect(subidasALaVista(con(20, 30, 40, 50, 60, 70, 80)).filter(Boolean)).toHaveLength(5);
   });
 });

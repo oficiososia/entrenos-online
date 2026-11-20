@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
-import { esIdIntervals } from "@/lib/actividades/fusion";
+import { esIdConTraza } from "@/lib/actividades/fusion";
 import { getCurrentCoach } from "@/lib/auth";
 import {
   archivarSegmentoDelEntrenador,
@@ -16,7 +16,8 @@ import { LIMITES_DE_SEGMENTO } from "@/lib/segmentos/segmento";
 
 /**
  * LAS ACTIONS DE LOS SEGMENTOS DEL ENTRENADOR (`/athletes/segmentos`): crear
- * uno de la actividad de un atleta (el navegador manda de dónde sale y DOS
+ * uno de la actividad de un atleta —de intervals.icu (`i…`) o de un fichero de
+ * TrainingPeaks (`tp-…`)— (el navegador manda de dónde sale y DOS
  * DISTANCIAS, nunca coordenadas: la forma la corta el servidor), buscarlo en
  * las salidas ya guardadas de TODOS sus atletas, renombrarlo, archivarlo y
  * borrarlo. Finas: validan la entrada (zod) y la sesión (`getCurrentCoach`) y
@@ -38,7 +39,7 @@ const Archivar = Id.extend({ archivar: z.boolean() });
 const Crear = z
   .object({
     athleteId: z.string().uuid(),
-    actividadId: z.string().max(40).refine(esIdIntervals),
+    actividadId: z.string().max(40).refine(esIdConTraza),
     desdeM: z.number().finite().min(0).max(2_000_000),
     hastaM: z.number().finite().min(0).max(2_000_000),
     nombre: Nombre,
