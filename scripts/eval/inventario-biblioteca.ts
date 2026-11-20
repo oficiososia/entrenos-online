@@ -33,6 +33,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import ts from "typescript";
+import { marcaFecha, sinFechaDelCenso } from "../../lib/salud/censo-fecha";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Configuración
@@ -781,7 +782,7 @@ function generarMd(censo: ReturnType<typeof censar>, veredictos: Record<string, 
   L.push("# Inventario del dominio de biblioteca");
   L.push("");
   L.push(
-    `> **Documento generado.** Lo escribe \`scripts/eval/inventario-biblioteca.ts\` leyendo el código, no una persona recordando. Última pasada: **${hoy}**.`,
+    `> **Documento generado.** Lo escribe \`scripts/eval/inventario-biblioteca.ts\` leyendo el código, no una persona recordando. Última pasada: ${marcaFecha(hoy)}.`,
   );
   L.push(">");
   L.push(
@@ -794,7 +795,7 @@ function generarMd(censo: ReturnType<typeof censar>, veredictos: Record<string, 
   L.push("");
   L.push("> [!IMPORTANT]");
   L.push(
-    `> **Un «sin llamante» CADUCA.** Todo lo que dice este documento es cierto **el ${hoy}** y puede dejar de serlo mañana, porque basta con que alguien enchufe la pieza.`,
+    `> **Un «sin llamante» CADUCA.** Todo lo que dice este documento es cierto ${marcaFecha(hoy, true)} y puede dejar de serlo mañana, porque basta con que alguien enchufe la pieza.`,
   );
   L.push(">");
   L.push(
@@ -1193,9 +1194,8 @@ function main() {
 
   if (args.includes("--check")) {
     const actual = fs.existsSync(destino) ? fs.readFileSync(destino, "utf8") : "";
-    // La fecha de la pasada cambia cada día: se compara todo menos esa línea.
-    const sinFecha = (s: string) => s.replace(/Última pasada: \*\*\d{4}-\d{2}-\d{2}\*\*/g, "");
-    if (sinFecha(actual) !== sinFecha(md)) {
+    // La fecha cambia cada día y no es contenido: se compara sin ella (censo-fecha.ts).
+    if (sinFechaDelCenso(actual) !== sinFechaDelCenso(md)) {
       console.error(
         `✗ ${SALIDA_MD} está desactualizado. Corre: npm run inventario:biblioteca`,
       );
