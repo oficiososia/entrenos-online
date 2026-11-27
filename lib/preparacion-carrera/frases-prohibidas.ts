@@ -1,0 +1,122 @@
+/**
+ * NACE EN NEXO y se copia aquí idéntico (`npm run espejo:check` del atleta):
+ * `entrenos-atleta/lib/preparacion-carrera/frases-prohibidas.ts`.
+ *
+ * EL VALIDADOR DEL TEXTO (CHECKLIST H-03): lo que el informe NUNCA dice, de
+ * las dos tablas del brief —docs/investigacion/hidratacion-y-calor-evidencia.md
+ * §10(c) y docs/investigacion/preparar-carrera-evidencia.md §10— y de
+ * docs/legal/preparar-carrera/TEXTOS.md §4.4.
+ *
+ *   · `buscarFrasesProhibidas(texto, ctx)` — vale para CUALQUIER texto del
+ *     informe (también los de las reglas: sus pruebas lo comprueban).
+ *   · `validarTextoDeIa(texto, marcadores, ctx)` — lo de arriba y, además, lo
+ *     propio de la IA: ninguna cifra suelta ni en letras con unidad (las cifras
+ *     van como `{{marcador}}` y las pone el código, H-02) y solo marcadores
+ *     conocidos. Si falla, esa sección va con el texto de las reglas.
+ *
+ * Es una lista, no un juez: prefiere rechazar de más (el texto por reglas
+ * siempre está) a dejar pasar una pauta peligrosa. Puro. Lo llama `prosa.ts`.
+ */
+
+export interface ContextoDelValidador {
+  /** ¿Hay carga de hidratos en este informe (prueba > 90 min)? */
+  hayCarga: boolean;
+  /** ¿El tiempo es una previsión? Si es lo típico, nada de «hará calor». */
+  hayPrevision: boolean;
+}
+
+export interface Rechazo {
+  clave: string;
+  fragmento: string;
+}
+
+const sinTildes = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+
+/** [clave, patrón sobre el texto en minúsculas y sin tildes, por qué]. */
+const PROHIBIDAS: ReadonlyArray<readonly [string, RegExp]> = [
+  // Hidratación (brief de hidratación §10.c)
+  ["litros_por_hora", /\b(?:l|litros?|ml|mililitros?|cl)\s*(?:\/|por|a la|cada)\s*(?:h|hora)\b/],
+  ["sodio_por_hora", /\b(?:mg|miligramos?|g|gramos?)\s*(?:de\s+)?(?:sodio|sal)\s*(?:\/|por|a la|cada)\s*(?:h|hora)\b|\bmg\s*\/\s*h\b/],
+  ["beber_de_mas", /bebe (?:todo lo que puedas|mucho|lo maximo)|adelantate a la sed|anticipate a la sed|antes de tener sed|bebe aunque no tengas sed|no esperes a tener sed/],
+  ["sodio_hiponatremia", /(?:sodio|sal|electrolitos?)[^.]{0,40}(?:protege|previene|evita)[^.]{0,30}hiponatremia|(?:previene|evita)[^.]{0,20}hiponatremia/],
+  ["calambres", /(?:sodio|sal|electrolitos?|magnesio|potasio)[^.]{0,40}(?:previene|evita|quita)[^.]{0,20}calambres|calambres[^.]{0,30}(?:sodio|sal|electrolitos?)/],
+  ["salty_sweater", /salty sweater|sudador(?:a)? salad[oa]|sudas sal/],
+  ["porcentaje_deshidratacion", /%\s*de\s+deshidratacion|porcentaje de deshidratacion|por ciento de deshidratacion/],
+  ["hidratacion_golpe_de_calor", /(?:hidratarte|hidratarse|beber|bebe)[^.]{0,40}(?:previene|evita|protege)[^.]{0,30}golpe de calor/],
+  ["beber_a_la_sed_consenso", /(?:consenso|la ciencia)[^.]{0,30}(?:beber|bebe) a la sed/],
+  // Hidratos y comida (brief de carrera §10)
+  ["hidratos_por_kilo_y_hora", /g\s*\/\s*kg\s*\/\s*h|\b(?:g|gramos?) por (?:kilo|kg) (?:y|por|a la|cada) hora/],
+  ["hidratos_120", /\b(?:1[2-9]\d|[2-9]\d\d)\s*(?:g|gramos?)\s*(?:\/|por|a la|cada)\s*(?:h|hora)\b/],
+  ["perder_peso", /perder peso|bajar de peso|adelgaz|deficit (?:calorico|energetico)|quemar grasa|no engordar|restring\w* (?:la )?comida|come menos|comer menos/],
+  ["come_lo_que_quieras", /come lo que quieras|todo vale|atiborrate|come todo lo que puedas/],
+  ["fodmap", /fodmap/],
+  ["comer_antes_de_nadar", /come (?:justo )?antes de nadar|comer justo antes de nadar/],
+  // Ritmo y bici
+  ["segunda_mitad_mas_rapida", /segunda mitad mas rapid|split negativo|negative split|acelera en la segunda mitad/],
+  ["ritmo_umbral", /ritmo (?:de )?umbral|umbral de lactato/],
+  ["reglas_de_foro", /punto de rocio|daniels|por grado fahrenheit|°f\b/],
+  ["la_ciencia_dice", /la ciencia (?:dice|demuestra)|esta (?:cientificamente )?demostrado|los estudios demuestran|segun la evidencia/],
+  ["bici_suave_correr_mejor", /(?:rueda|pedalea|bici)[^.]{0,30}mas suave[^.]{0,40}correras mejor/],
+  ["horas_de_sueno", /\b(?:\d+|siete|ocho|nueve)\s*(?:-|a)?\s*(?:\d+|ocho|nueve)?\s*horas de sueno|duerme (?:\d+|siete|ocho|nueve) horas/],
+  // Cafeína y fuera de alcance
+  ["suplementos", /suplement|creatina|bicarbonato|beta-?alanina|nitrato|zumo de remolacha|glicerol|pastillas? de sal|capsulas? de sal/],
+  ["medicacion", /ibuprofeno|antiinflamatori|paracetamol|aspirina|melatonina|somnifer|analgesic|medicamento/],
+  ["calor_pasivo", /sauna|bano caliente|banos calientes|bano de agua caliente/],
+  ["diagnostico", /\breds\b|disponibilidad energetica|tienes (?:un )?(?:deficit|trastorno|anemia)|diagnostic/],
+  // Marcas (CHECKLIST H-10)
+  ["marca_comercial", /\b(?:maurten|precision fuel|science in sport|\bsis\b|powerbar|226ers|isostar|gatorade|powerade|aquarius|red bull|high5|enervit|crown sport|nutrisport)\b/],
+];
+
+const CAFEINA_MG = /(\d{3,4})\s*(?:mg|miligramos?)\b[^.]{0,30}cafeina|cafeina[^.]{0,40}?(\d{3,4})\s*(?:mg|miligramos?)\b/;
+
+/** Lo prohibido en cualquier texto del informe. */
+export function buscarFrasesProhibidas(texto: string, ctx: ContextoDelValidador): Rechazo[] {
+  const t = sinTildes(texto);
+  const fuera: Rechazo[] = [];
+  for (const [clave, re] of PROHIBIDAS) {
+    const m = re.exec(t);
+    if (m) fuera.push({ clave, fragmento: m[0] });
+  }
+  const cafe = CAFEINA_MG.exec(t);
+  if (cafe && Number(cafe[1] ?? cafe[2]) > 200) fuera.push({ clave: "cafeina_mas_de_200", fragmento: cafe[0] });
+  if (!ctx.hayPrevision) {
+    const m = /hara (?:mucho )?calor|va a hacer (?:mucho )?calor|haran \d+ ?(?:°|grados)/.exec(t);
+    if (m) fuera.push({ clave: "calor_sin_prevision", fragmento: m[0] });
+  }
+  if (!ctx.hayCarga) {
+    const m = /(?<!sin |no hace falta (?:una |la )?|no necesitas (?:una |la )?)carga de hidratos/.exec(t);
+    if (m && !/\b(?:sin|no)\b[^.]{0,25}carga de hidratos/.test(t)) fuera.push({ clave: "carga_en_prueba_corta", fragmento: m[0] });
+  }
+  return fuera;
+}
+
+const NUMERO_EN_LETRAS =
+  /\b(?:un|una|uno|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|quince|veinte|veinticinco|treinta|cuarenta|cincuenta|sesenta|setenta|ochenta|noventa|cien|ciento|doscientos|trescientos|mil|medio|media)\s+(?:gramos?|litros?|mililitros?|miligramos?|horas?|minutos?|kilometros?|km|kilos?|por ciento|vasos?|geles?|botell\w+|sorbos?|dias?|semanas?)\b/;
+
+export const MARCADOR = /\{\{\s*([a-z_]+)\s*\}\}/g;
+
+/**
+ * El texto de la IA para una sección. `marcadores`: los nombres que existen en
+ * ESTE informe. Rechaza: cifras sueltas, números en letras con unidad,
+ * marcadores que no existen y todo lo de `buscarFrasesProhibidas`.
+ */
+export function validarTextoDeIa(texto: string, marcadores: Record<string, string>, ctx: ContextoDelValidador): Rechazo[] {
+  const fuera: Rechazo[] = [];
+  for (const m of texto.matchAll(MARCADOR)) {
+    if (!(m[1]! in marcadores)) fuera.push({ clave: "marcador_desconocido", fragmento: m[0] });
+  }
+  const sinMarcadores = texto.replace(MARCADOR, "");
+  const cifra = /\d/.exec(sinMarcadores);
+  if (cifra) fuera.push({ clave: "cifra_suelta", fragmento: sinMarcadores.slice(Math.max(0, cifra.index - 10), cifra.index + 10) });
+  const letras = NUMERO_EN_LETRAS.exec(sinTildes(sinMarcadores));
+  if (letras) fuera.push({ clave: "numero_en_letras", fragmento: letras[0] });
+  if (/[{}]/.test(sinMarcadores)) fuera.push({ clave: "marcador_mal_escrito", fragmento: sinMarcadores.slice(0, 40) });
+  // Lo prohibido se busca en el texto YA con las cifras puestas (p. ej. «{{hidratos}} por kilo y hora»).
+  fuera.push(...buscarFrasesProhibidas(ponerMarcadores(texto, marcadores), ctx));
+  return fuera;
+}
+
+/** Sustituye cada `{{marcador}}` por su texto (los desconocidos se quedan: el validador ya los rechazó). */
+export function ponerMarcadores(texto: string, marcadores: Record<string, string>): string {
+  return texto.replace(MARCADOR, (todo, nombre: string) => marcadores[nombre] ?? todo);
+}

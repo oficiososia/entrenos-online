@@ -1,0 +1,171 @@
+[
+  {
+    "clave": "maraton-sevilla",
+    "edicion": 2027,
+    "nombre": "Zurich Maratón de Sevilla",
+    "organizador": null,
+    "deporte": "run",
+    "distancia": "marathon",
+    "distancia_oficial": "Maratón",
+    "fecha": "2027-02-21",
+    "fecha_anterior": "2026-02-15",
+    "fecha_estado": "confirmada_oficial",
+    "ciudad": "Sevilla",
+    "provincia": "Sevilla",
+    "comunidad": "Andalucía",
+    "pais": "España",
+    "region": "espana",
+    "hora_salida": "08:30",
+    "web_oficial": "https://www.zurichmaratonsevilla.es",
+    "guia_atleta_url": null,
+    "recorrido": {},
+    "avituallamientos": {
+      "puntos": [
+        {
+          "tramo": "carrera",
+          "km": "5, 10, 15 y puestos intermedios 7,5/12,5/17,5/22,5/27,5/32,5/37,5",
+          "da": [
+            "agua",
+            "isotónica"
+          ]
+        },
+        {
+          "tramo": "carrera",
+          "km": "20, 25, 30, 35, 40 y meta",
+          "da": [
+            "agua",
+            "isotónica",
+            "geles",
+            "barritas",
+            "fruta",
+            "frutos secos"
+          ]
+        }
+      ],
+      "productos": null,
+      "textos_oficiales": [],
+      "nota": null
+    },
+    "cortes": {
+      "resumen": "6 h desde la salida del último corredor; meta cierra a las 15:00",
+      "textos_oficiales": [],
+      "url": null,
+      "nota": null
+    },
+    "normativa_url": "https://www.zurichmaratonsevilla.es/zms-reglamento",
+    "normativa_general_url": null,
+    "clima_tipico": null,
+    "participantes_aprox": 20000,
+    "inscripcion_estado": null,
+    "sello": "World Athletics Elite Label (logo 2026 en la web; no consta expresamente para 2027)",
+    "notas": [
+      "Fecha 2026 segun hdsports (no oficial)."
+    ],
+    "extra": {},
+    "fuentes": {
+      "fecha": "https://www.zurichmaratonsevilla.es",
+      "hora_salida": "https://www.zurichmaratonsevilla.es/zms-reglamento",
+      "cortes": "https://www.zurichmaratonsevilla.es/zms-reglamento",
+      "participantes_aprox": "https://www.zurichmaratonsevilla.es/zms-reglamento",
+      "avituallamientos": "https://www.zurichmaratonsevilla.es/zms-reglamento",
+      "sello": "https://www.zurichmaratonsevilla.es",
+      "fecha_anterior": "https://www.hdsports.org/running/maraton-espana",
+      "normativa_url": "https://www.zurichmaratonsevilla.es/zms-reglamento"
+    },
+    "origen": "importacion",
+    "origen_detalle": "medias-maratones-espana-2027.json"
+  },
+  {
+    "clave": "im-barcelona",
+    "edicion": 2027,
+    "nombre": "IRONMAN Calella-Barcelona",
+    "organizador": "IRONMAN",
+    "deporte": "triathlon",
+    "distancia": "ironman",
+    "distancia_oficial": "Larga distancia",
+    "fecha": "2027-10-03",
+    "fecha_anterior": null,
+    "fecha_estado": "confirmada_oficial",
+    "ciudad": "Calella",
+    "provincia": null,
+    "comunidad": null,
+    "pais": "España",
+    "region": "espana",
+    "hora_salida": null,
+    "web_oficial": "https://www.ironman.com/races/im-barcelona",
+    "guia_atleta_url": "https://www.ironman.com/races/im-barcelona/pre-race-info",
+    "recorrido": {
+      "natacion": {
+        "distancia_m": 3800,
+        "agua": "mar",
+        "temperatura_agua_c": 22,
+        "texto_oficial": "A 3.8 km (2.4 mile) lap in the warm waters of the Mediterranean Sea starts and finishes at Calella beach. Athletes will first swim away from the shore and then do a semicircular course that will bring them back to the sand. Maps are subject to change.",
+        "idioma_texto": "en"
+      },
+      "bici": {
+        "distancia_m": 180200,
+        "perfil": "Flat",
+        "desnivel_positivo_m": 750,
+        "circuito": "two-loop",
+        "drafting_permitido": false,
+        "texto_oficial": "Get ready to ride the two-loop 180.2 km (112 mile) with 750 meters of elevation gain bike course that winds along the breathtaking coastline from Calella to Badalona. This renewed course is designed to challenge and propel you towards self-improvement, with a focus on speed, performance, and breathtaking scenery. Maps are subject to change.",
+        "idioma_texto": "en"
+      },
+      "carrera": {
+        "distancia_m": 42200,
+        "perfil": "Flat",
+        "vueltas": "3 laps",
+        "texto_oficial": "The new Marathon circuit, consists in 3 laps between Calella and Pineda de Mar, alternating beach and urban sectors looking for more public cheering you on and above all a better surface to run faster on your 42.2km (26.2 miles). Maps are subject to change.",
+        "idioma_texto": "en"
+      }
+    },
+    "avituallamientos": {
+      "puntos": [],
+      "productos": {
+        "agua": null,
+        "isotonica": "Precision Fuel & Hydration PH 1000 (1.000 mg de sodio/L), premezclada en botellas en bici y en vasos en carrera",
+        "geles": "Maurten GEL 100 / GEL 100 CAF 100 (25 g de hidratos); Gel 160 solo en distancia completa",
+        "barritas": "Maurten Solid 160",
+        "sal": "PH 1000 aporta sodio (1.000 mg/L)",
+        "nota": "Productos oficiales de la serie según la página de recorrido; no indica qué avituallamientos los reparten."
+      },
+      "textos_oficiales": [],
+      "nota": null
+    },
+    "cortes": null,
+    "normativa_url": "https://www.ironman.com/races/im-barcelona/course-rules",
+    "normativa_general_url": "https://www.ironman.com/resources/rules-and-policies",
+    "clima_tipico": {
+      "mes": "octubre",
+      "aire_max_c": 25,
+      "aire_min_c": 12,
+      "aire_medio_c": null,
+      "agua_c": 22,
+      "viento_kmh": null,
+      "humedad_pct": null,
+      "nota": "Medias históricas del resumen oficial de la página de recorrido."
+    },
+    "participantes_aprox": null,
+    "inscripcion_estado": "Registration Sold Out",
+    "sello": null,
+    "notas": [
+      "La guía del atleta con cortes y avituallamientos definitivos se publica cerca de la prueba (las FAQ oficiales remiten a ella)."
+    ],
+    "extra": {
+      "medidas_nota": "Distancias estándar de la marca; el texto del recorrido de cada prueba puede variar ligeramente."
+    },
+    "fuentes": {
+      "fecha": "https://www.ironman.com/races/im-barcelona",
+      "ciudad": "https://www.ironman.com/races/im-barcelona",
+      "web_oficial": "https://www.ironman.com/races/im-barcelona",
+      "recorrido.natacion.agua": "https://www.ironman.com/races/im-barcelona/course",
+      "recorrido.natacion.temperatura_agua_c": "https://www.ironman.com/races/im-barcelona/course",
+      "recorrido.bici.perfil": "https://www.ironman.com/races/im-barcelona/course",
+      "recorrido.bici.desnivel_positivo_m": "https://www.ironman.com/races/im-barcelona/course",
+      "recorrido.bici.drafting_permitido": "https://www.ironman.com/races/im-barcelona/faqs",
+      "avituallamientos": "https://www.ironman.com/races/im-barcelona/course"
+    },
+    "origen": "importacion",
+    "origen_detalle": "triatlones-2027.json"
+  }
+]

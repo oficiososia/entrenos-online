@@ -75,6 +75,10 @@ export const TASK_META: Record<AiUsageTask, TaskMeta> = {
   },
 
   // ── Planificación ───────────────────────────────────────────────────────
+  race_report_prose: {
+    label: "Informe de carrera (D-7)",
+    group: "planificacion",
+  },
   week_progression_review: {
     label: "Revisar progresión con IA",
     group: "planificacion",

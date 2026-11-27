@@ -25,6 +25,10 @@ export const MODEL_PRICING = {
   // fallo que tuvo `gpt-5-nano`. Tarifa de contexto LARGO ($4/$18) no
   // modelada: los prompts del catálogo (~5k tokens) no la alcanzan.
   "openai/gpt-5.6-terra": { input_per_m: 2.0, output_per_m: 12.0, cached_input_per_m: 0.2 },
+  // Gama pequeña GPT-6 (oct 2026): $0,10/$0,50 por M (precio de
+  // entrenos-atleta/lib/ai/modelos.ts); cached = 10 % del input, como el resto.
+  // La usa la prosa del informe «Preparar carrera» (`race_report_prose`).
+  "openai/gpt-6-luna": { input_per_m: 0.1, output_per_m: 0.5, cached_input_per_m: 0.01 },
   // Embeddings del RAG ($0.02 por M de input; no hay tokens de salida ni
   // descuento de caché). Barato por llamada pero constante: cada búsqueda de
   // conocimiento y cada ingesta de documento pasa por aquí.

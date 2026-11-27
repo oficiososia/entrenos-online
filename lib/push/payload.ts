@@ -207,3 +207,17 @@ export function buildCierrePushPayload(input: {
     tag: METAS_PUSH_TAG,
   };
 }
+
+/**
+ * El aviso de «Preparar carrera» cuando el informe se rehace con la previsión
+ * a D-7 (TEXTOS.md §2.3, auditoría R-11: SIN cifras). Abre el informe en
+ * Nexo; un tag por informe, para que una versión nueva sustituya a la otra.
+ */
+export function buildInformeCarreraPushPayload(informeId: string, carrera: string): ChatPushPayload {
+  return {
+    title: "Preparar carrera",
+    body: truncateForPush(`Tu informe de ${carrera.trim() || "tu carrera"} está actualizado con el tiempo.`),
+    url: `/informe-carrera/${informeId}`,
+    tag: `informe-carrera-${informeId}`,
+  };
+}

@@ -22,18 +22,26 @@
  *   npm run catalogo-carreras:importar -- --apply
  *   npm run catalogo-carreras:importar -- --fichero=<ruta.json> [--edicion=2027]
  *   npm run catalogo-carreras:importar -- --sin-base     (solo valida los ficheros)
+ *   npm run catalogo-carreras:importar -- --coordenadas [--apply]
+ *       rellena `lat`/`lon` de las filas que NO las tienen con el geocoding de
+ *       Open-Meteo (`lib/preparacion-carrera/coordenadas.ts`): hace falta
+ *       `OPEN_METEO_API_KEY` (el gratuito es solo no comercial). Nunca pisa unas
+ *       coordenadas ya puestas; en seco enseña lo que pondría.
  */
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
 import { createClient } from "@supabase/supabase-js";
 
+import { claveOpenMeteo } from "@/lib/meteo/open-meteo";
 import { catalogoDesdeJson, columnasQueCambian, type FilaDelCatalogo } from "@/lib/preparacion-carrera/catalogo-desde-json";
+import { elegirSede, puedeGeocodificar, urlDeLaSede } from "@/lib/preparacion-carrera/coordenadas";
 import { TABLAS_PREPARAR } from "@/lib/preparacion-carrera/modelo";
 
 const arg = (k: string) => process.argv.find((a) => a.startsWith(`--${k}=`))?.slice(k.length + 3);
 const APPLY = process.argv.includes("--apply");
 const SIN_BASE = process.argv.includes("--sin-base");
+const COORDENADAS = process.argv.includes("--coordenadas");
 const EDICION = Number(arg("edicion") ?? "2027");
 const DATOS = path.resolve(process.cwd(), "docs/specs/preparar-carrera/datos");
 const FICHEROS = arg("fichero")
@@ -123,7 +131,44 @@ async function main(): Promise<void> {
   console.log(`\nEscritas ${escribir.length} filas (${nuevas.length} nuevas, ${cambian.length} actualizadas).`);
 }
 
-main().catch((e) => {
+/** `--coordenadas`: lat/lon de las filas de la edición que no las tienen (nunca pisa las puestas). */
+async function coordenadas(): Promise<void> {
+  const clave = claveOpenMeteo();
+  const puede = puedeGeocodificar(clave);
+  if (!puede.ok) throw new Error(puede.motivo);
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!url || !key) throw new Error("Faltan NEXT_PUBLIC_SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY");
+  const sb = createClient(url, key, { auth: { persistSession: false } });
+  const { data, error } = await sb.from(TABLAS_PREPARAR.catalogo).select("id, clave, ciudad, provincia, pais").eq("edicion", EDICION).is("lat", null);
+  if (error) throw new Error(`No se ha podido leer el catálogo: ${error.code} ${error.message}`);
+  const filas = (data ?? []) as Array<{ id: string; clave: string; ciudad: string | null; provincia: string | null; pais: string }>;
+  console.log(`Edición ${EDICION}: ${filas.length} sin coordenadas.`);
+  let puestas = 0;
+  for (const f of filas) {
+    const u = f.ciudad ? urlDeLaSede(f.ciudad, f.pais, clave) : null;
+    if (!u) {
+      console.log(`  ? ${f.clave}: sin ciudad o país «${f.pais}» fuera de la tabla`);
+      continue;
+    }
+    const r = await fetch(u, { signal: AbortSignal.timeout(15_000) });
+    const sede = r.ok ? elegirSede(await r.json(), f.pais, f.provincia) : null;
+    if (!sede) {
+      console.log(`  ? ${f.clave}: «${f.ciudad}» no encontrada`);
+      continue;
+    }
+    console.log(`  ${APPLY ? "✓" : "·"} ${f.clave}: ${sede.nombre} (${sede.zona ?? f.pais}) ${sede.lat}, ${sede.lon}`);
+    if (APPLY) {
+      const w = await sb.from(TABLAS_PREPARAR.catalogo).update({ lat: sede.lat, lon: sede.lon }).eq("id", f.id).is("lat", null);
+      if (w.error) throw new Error(`No se ha podido escribir ${f.clave}: ${w.error.code} ${w.error.message}`);
+      puestas++;
+    }
+    await new Promise((listo) => setTimeout(listo, 200));
+  }
+  console.log(APPLY ? `Puestas ${puestas} coordenadas.` : "EN SECO: no se ha escrito nada. Para escribir: -- --coordenadas --apply");
+}
+
+(COORDENADAS ? coordenadas() : main()).catch((e) => {
   console.error(e instanceof Error ? e.message : e);
   process.exit(1);
 });

@@ -68,7 +68,14 @@ export type AiTask =
    * (lib/ai/progresion-semana-modelo.ts; el prompt, el del banco,
    * lib/ai/progresion-semana-prompt.ts). A petición, nunca en cada refresco.
    */
-  | "week_progression_review";
+  | "week_progression_review"
+  /**
+   * La prosa del informe «Preparar carrera» en la regeneración de D-7 (cron,
+   * lib/preparacion-carrera/regenerar-d7.ts): párrafos cortos con marcadores
+   * encima de cifras por reglas. La primera versión la escribe Nexo
+   * (`entrenos-atleta/lib/ai/modelos.ts`, misma elección de modelo).
+   */
+  | "race_report_prose";
 
 /**
  * Proveedores soportados por `resolveModel`. Solo "openai" está cableado en
@@ -97,7 +104,10 @@ export type ModelId =
   // generador de contenido del catálogo. OJO: por encima del tramo de
   // contexto corto sube a $4/$18 — los prompts del catálogo rondan los 5k
   // tokens, muy por debajo de ese umbral.
-  | "gpt-5.6-terra";
+  | "gpt-5.6-terra"
+  // Gama pequeña de la frontera GPT-6 ($0,10/$0,50 por M): la prosa del
+  // informe de carrera (Nexo la usa también para su buscador libre).
+  | "gpt-6-luna";
 
 /**
  * Despacha un `(provider, modelId)` al SDK del proveedor correspondiente.
@@ -223,6 +233,14 @@ const TASK_MODEL_SPEC = {
 
   // ─── gpt-5-nano: parsing y tareas mecánicas ────────────────────────
   workout_parse: { provider: "openai", modelId: "gpt-5-nano" },
+
+  // ─── gpt-6-luna: prosa corta con marcadores (Preparar carrera) ─────
+  // La IA no pone ninguna cifra (las pone el código, marcadores `{{…}}`) y un
+  // validador rechaza lo que no cumpla: basta la gama pequeña. Frente a
+  // gpt-5-nano (más barato por token) se eligió la misma que Nexo para la
+  // primera versión del informe, así la D-7 suena igual que el original. Si
+  // las secciones caen al texto por reglas a menudo, subir aquí.
+  race_report_prose: { provider: "openai", modelId: "gpt-6-luna" },
 } as const satisfies Record<AiTask, TaskModelSpec>;
 
 /**

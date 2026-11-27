@@ -326,7 +326,9 @@ immutable
 set search_path = ''
 as $$
 declare
-  v_valores constant jsonb := '{"objetivo":["terminar","mejorar","competir"],"experiencia":["primera_vez","repite"],"volumen_semanal_h":["menos_de_3","3_a_6","6_a_10","mas_de_10"],"sesion_larga_min":["menos_de_60","60_a_120","120_a_180","mas_de_180"],"hidratos_entreno_g_h":["nunca","hasta_30","30_a_60","mas_de_60"]}';
+  v_valores constant jsonb := '{"objetivo":["terminar","mejorar","competir"],"experiencia":["primera_vez","repite"],"volumen_semanal_h":["menos_de_3","3_a_6","6_a_10","mas_de_10"],"sesion_larga_min":["menos_de_60","60_a_120","120_a_180","mas_de_180"],"hidratos_entreno_g_h":["nunca","hasta_30","30_a_60","mas_de_60"],"marca_distancia":["5k","10k","media","maraton"]}';
+  -- Los números enteros (espejo de `LIMITES_NUMERICOS_DE_RESPUESTA`): minutos del objetivo y segundos de la marca.
+  v_limites constant jsonb := '{"tiempo_objetivo_min":[10,3000],"marca_s":[600,36000]}';
   k text;
   v jsonb;
 begin
@@ -336,8 +338,9 @@ begin
   for k, v in select e.key, e.value from jsonb_each(p) e loop
     if jsonb_typeof(v) = 'null' then
       continue;
-    elsif k = 'tiempo_objetivo_min' then
-      if jsonb_typeof(v) <> 'number' or (v #>> '{}')::numeric not between 10 and 3000
+    elsif v_limites ? k then
+      if jsonb_typeof(v) <> 'number'
+         or (v #>> '{}')::numeric not between (v_limites -> k ->> 0)::numeric and (v_limites -> k ->> 1)::numeric
          or (v #>> '{}')::numeric <> trunc((v #>> '{}')::numeric) then
         return false;
       end if;
@@ -939,10 +942,10 @@ begin
   end if;
   return jsonb_build_object(
     'peticion', jsonb_build_object(
-      'email', v_p.email, 'tramo_edad', v_p.tramo_edad, 'actualizar_d7', v_p.actualizar_d7,
+      'peticion_id', v_p.id, 'email', v_p.email, 'tramo_edad', v_p.tramo_edad, 'actualizar_d7', v_p.actualizar_d7,
       'respuestas', v_p.respuestas, 'fecha_carrera', v_p.fecha_carrera,
       'pedida_at', v_p.created_at, 'confirmada_at', v_p.confirmado_at),
-    'carrera', (select jsonb_build_object('nombre', cc.nombre, 'edicion', cc.edicion, 'ciudad', cc.ciudad)
+    'carrera', (select jsonb_build_object('clave', cc.clave, 'nombre', cc.nombre, 'edicion', cc.edicion, 'ciudad', cc.ciudad)
                   from public.carreras_catalogo cc where cc.id = v_p.catalogo_id),
     'casillas', coalesce((select jsonb_agg(jsonb_build_object(
                     'tipo', c.tipo, 'version', c.version, 'otorgado', c.otorgado, 'texto', c.texto,
@@ -950,8 +953,10 @@ begin
                   from public.consentimientos c where c.peticion_id = v_p.id and c.bloqueada_en is null), '[]'::jsonb),
     'lista_comercial', exists (select 1 from public.destinatarios_comerciales d
                                 where d.coach_id = v_p.coach_id and d.email = v_p.email),
-    'informe', (select jsonb_build_object('version', i.version, 'estado', i.estado, 'cifras', i.cifras,
-                                          'secciones', i.secciones, 'generado_at', i.generado_at)
+    'informe', (select jsonb_build_object('informe_id', i.id, 'version', i.version, 'estado', i.estado,
+                                          'entradas', i.entradas, 'cifras', i.cifras, 'secciones', i.secciones,
+                                          'clima_origen', i.clima_origen, 'generado_at', i.generado_at,
+                                          'created_at', i.created_at)
                   from public.informes_carrera i where i.peticion_id = v_p.id));
 end $$;
 

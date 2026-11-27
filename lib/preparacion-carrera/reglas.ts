@@ -1,0 +1,794 @@
+/**
+ * NACE EN NEXO y se copia aquí idéntico (`npm run espejo:check` del atleta):
+ * `entrenos-atleta/lib/preparacion-carrera/reglas.ts`. Un cambio en un lado se
+ * lleva al otro en el mismo paso. Aquí lo usa el cron de D-7.
+ *
+ * LAS REGLAS DEL INFORME «PREPARAR CARRERA» (R1–R12 del brief
+ * docs/investigacion/preparar-carrera-evidencia.md §9, y H1–H2, las bandas de
+ * bebida y sodio del brief docs/investigacion/hidratacion-y-calor-evidencia.md
+ * §10). Puro: sin red, sin base, sin reloj (la fecha de hoy entra como dato).
+ *
+ * Cada número sale de un PARÁMETRO con nombre (`PARAMETROS_POR_DEFECTO`), con
+ * su valor por defecto, su grado de evidencia y su fuente, como los dejó el
+ * brief. Todos son del entrenador y configurables (`parametros` en la entrada,
+ * norma del proyecto «parámetros de doctrina configurables»); aquí no se
+ * recalibra ninguno. Cada salida lleva su `regla` y su `grado`: el informe los
+ * guarda (en `cifras.plan`) aunque al atleta no se le enseñen.
+ *
+ * Lo que NO hace, a propósito (brief §10, «Lo que el informe nunca dice»):
+ *   · hidratos en g/kg/h (en carrera NO dependen del peso), ni más de 90 g/h;
+ *   · el PESO no entra (`USAR_PESO_DEL_ATLETA = false`): la carga de hidratos y
+ *     la comida previa van en una TABLA por tramos de peso que la persona lee;
+ *   · la cafeína, «hasta 200 mg» por toma (sin peso no hay 3 mg/kg);
+ *   · nunca un ritmo único: siempre un RANGO; nada desde el ritmo umbral; el
+ *     ajuste por calor, solo con la PREVISIÓN (nunca con la climatología);
+ *   · el % de FTP de la bici NO tiene valor por defecto: si el entrenador no lo
+ *     fija, el informe dice que se acuerde con él;
+ *   · nunca L/h ni mg de sodio por hora: bandas baja · moderada · alta.
+ *
+ * Lo llaman `informe.ts` (las cifras y los textos por reglas) y sus pruebas.
+ */
+
+import type { Banda, BandaDelInforme, ClimaDelInforme, RangoGramosHora, RespuestasDelFormulario } from "./modelo";
+
+/** Sube al cambiar cualquier regla o valor por defecto (`informes_carrera.reglas_version`). */
+export const REGLAS_VERSION = "pc-reglas-1.0";
+
+/* ── Grados y parámetros ─────────────────────────────────────────────────── */
+
+/** Certeza del brief (estilo GRADE). `ausente`: no hay estudio; el valor es extrapolado o propuesta. */
+export type Grado = "alta" | "moderada" | "baja" | "muy_baja" | "ausente";
+
+export const IDS_DE_REGLA = ["R1", "R2", "R3", "R4", "R5", "R6", "R7", "R8", "R9", "R10", "R11", "R12", "H1", "H2", "AV"] as const;
+export type IdDeRegla = (typeof IDS_DE_REGLA)[number];
+
+export interface Parametro<T> {
+  valor: T;
+  grado: Grado;
+  /** De dónde sale (cita corta del brief). */
+  fuente: string;
+  /** PROPUESTA del brief, sin estudio que la fije. */
+  propuesta?: boolean;
+  /** Extrapolado de otra población o distancia. */
+  extrapolado?: boolean;
+}
+
+const p = <T>(valor: T, grado: Grado, fuente: string, marcas: { propuesta?: boolean; extrapolado?: boolean } = {}): Parametro<T> => ({
+  valor,
+  grado,
+  fuente,
+  ...marcas,
+});
+
+export interface Rango {
+  min: number;
+  max: number;
+}
+
+/** Las distancias que el motor sabe tratar (vocabulario de `carreras.distance`). */
+export const DISTANCIAS_DEL_MOTOR = ["5k", "10k", "half_marathon", "marathon", "sprint", "olympic", "70.3", "ironman"] as const;
+export type DistanciaDelMotor = (typeof DISTANCIAS_DEL_MOTOR)[number];
+
+export const ES_TRIATLON: Record<DistanciaDelMotor, boolean> = {
+  "5k": false,
+  "10k": false,
+  half_marathon: false,
+  marathon: false,
+  sprint: true,
+  olympic: true,
+  "70.3": true,
+  ironman: true,
+};
+
+/** Metros de carrera a pie de las distancias de asfalto (la de un triatlón sale del recorrido). */
+export const METROS_DE_CARRERA: Partial<Record<DistanciaDelMotor, number>> = {
+  "5k": 5000,
+  "10k": 10000,
+  half_marathon: 21097.5,
+  marathon: 42195,
+};
+
+/** Metros de la marca reciente (`respuestas.marca_distancia`). */
+export const METROS_DE_LA_MARCA = { "5k": 5000, "10k": 10000, media: 21097.5, maraton: 42195 } as const;
+
+export const PARAMETROS_POR_DEFECTO = {
+  /** Duración prevista cuando la persona no da objetivo ni marca (un popular a ritmo de terminar). */
+  duracion: {
+    tipica_min: p<Record<DistanciaDelMotor, number>>(
+      { "5k": 30, "10k": 60, half_marathon: 125, marathon: 270, sprint: 85, olympic: 165, "70.3": 360, ironman: 780 },
+      "muy_baja",
+      "estimación genérica de un popular; mejor con tu objetivo o una marca",
+      { propuesta: true },
+    ),
+    /** Reparto natación · bici · carrera a pie del tiempo total de un triatlón (para los avituallamientos). */
+    reparto_triatlon: p<Record<"sprint" | "olympic" | "70.3" | "ironman", { natacion: number; bici: number; carrera: number }>>(
+      {
+        sprint: { natacion: 0.15, bici: 0.5, carrera: 0.35 },
+        olympic: { natacion: 0.15, bici: 0.5, carrera: 0.35 },
+        "70.3": { natacion: 0.11, bici: 0.5, carrera: 0.39 },
+        ironman: { natacion: 0.1, bici: 0.52, carrera: 0.38 },
+      },
+      "muy_baja",
+      "reparto típico de un grupo de edad",
+      { propuesta: true },
+    ),
+  },
+  R1: {
+    corte_nada_min: p(45, "baja", "ACSM 2016 (no verificada en primaria)"),
+    corte_poco_min: p(75, "moderada", "Jeukendrup 2014; Burke 2011"),
+    corte_ultra_min: p(150, "moderada", "ACSM 2016; Jeukendrup 2014"),
+    banda_media_gh: p<Rango>({ min: 30, max: 60 }, "moderada", "ACSM 2016; Burke 2011"),
+    banda_larga_gh: p<Rango>({ min: 60, max: 90 }, "moderada", "ACSM 2016; Jeukendrup 2014"),
+    techo_una_fuente_gh: p(60, "moderada", "Jeukendrup 2014; Rowlands 2015"),
+    techo_absoluto_gh: p(90, "moderada", "ACSM 2016"),
+    techo_sin_intestino_gh: p(60, "baja", "brief §9 R1"),
+    carrera_a_pie_tope_inicial_gh: p(60, "baja", "Hansen 2014 (maratón)"),
+    ratio_fructosa_glucosa: p("0,8:1", "moderada", "Rowlands 2015"),
+  },
+  R2: {
+    dias_min_intestino: p(14, "moderada", "Miall 2018; Costa 2017"),
+    antelacion_aviso_dias: p(28, "baja", "14 de práctica + margen", { propuesta: true }),
+  },
+  R3: {
+    umbral_min: p(90, "moderada", "Hawley 1997; DGE 2020"),
+    banda_gkg_dia: p<Rango>({ min: 8, max: 10 }, "moderada", "DGE 2020; Jones 2026"),
+    horas: p<Rango>({ min: 36, max: 48 }, "moderada", "DGE 2020; Bussau 2002"),
+    pesos_kg: p([50, 55, 60, 65, 70, 75, 80, 85, 90, 95], "muy_baja", "tabla por tramos: el peso no se pide", { propuesta: true }),
+  },
+  R4: {
+    banda_gkg: p<Rango>({ min: 1, max: 4 }, "moderada", "DGE 2020"),
+    horas: p<Rango>({ min: 2, max: 3 }, "moderada", "DGE 2020"),
+    min_sin_comer_antes_de_nadar: p(30, "baja", "Rehrer 1992"),
+  },
+  R5: {
+    recorte_volumen_pct: p(50, "alta", "Bosquet 2007; Wang 2023"),
+    recorte_volumen_rango_pct: p<Rango>({ min: 41, max: 60 }, "alta", "Bosquet 2007; Wang 2023"),
+    recorte_frecuencia_max_pct: p(20, "moderada", "Mujika 2003"),
+    dias: p<Record<DistanciaDelMotor, Rango>>(
+      {
+        "5k": { min: 5, max: 10 },
+        "10k": { min: 5, max: 10 },
+        sprint: { min: 5, max: 10 },
+        olympic: { min: 5, max: 10 },
+        half_marathon: { min: 7, max: 10 },
+        "70.3": { min: 10, max: 14 },
+        marathon: { min: 14, max: 21 },
+        ironman: { min: 14, max: 21 },
+      },
+      "ausente",
+      "extrapolado de Bosquet 2007, Wang 2023 y Smyth 2021: no hay estudio por distancia",
+      { propuesta: true, extrapolado: true },
+    ),
+  },
+  R6: {
+    /** El brief pide el percentil 90 del WBGT a la hora de salida; sin histórico con licencia, la máxima típica del mes. */
+    aire_max_tipico_umbral_c: p(25, "muy_baja", "sustituye al percentil 90 de WBGT (brief R6/R10), que aún no se calcula", { propuesta: true }),
+    wbgt_umbral_c: p(20, "baja", "arranque de penalización en Mantzios 2022 y Ely 2007", { propuesta: true }),
+    dias_min: p(7, "alta", "Racinais 2015"),
+    dias_ideal: p(14, "alta", "Racinais 2015"),
+    min_sesion: p<Rango>({ min: 60, max: 90 }, "moderada", "Racinais 2015, tabla 1"),
+    inicio_dias_antes: p(21, "muy_baja", "14 días acabando una semana antes, dentro de la retención de 2–4 semanas", { propuesta: true }),
+  },
+  R7: {
+    k_riegel: p(1.06, "moderada", "Vickers 2016"),
+    k_riegel_lento: p(1.08, "moderada", "Vickers 2016"),
+    margen_maraton_min: p(10, "moderada", "Vickers 2016: ≥10 min demasiado rápido en la mitad"),
+    error_maraton_min: p(15, "moderada", "Vickers 2016 (ECM 228)"),
+    tolerancia_objetivo_pct: p(2, "muy_baja", "brief R8 (±2 %)", { propuesta: true }),
+    calor_wbgt_optimo_max_c: p(15, "moderada", "Mantzios 2022"),
+    calor_pct_por_c: p<Rango>({ min: 0.3, max: 0.4 }, "moderada", "Mantzios 2022 (élite)"),
+  },
+  R8: {
+    frenazo_segunda_mitad_pct: p<Rango>({ min: 11.7, max: 15.6 }, "alta", "Deaner 2015 (observacional)"),
+  },
+  R9: {
+    /** SIN valor por defecto: lo fija el entrenador (brief R9, PROPUESTA de no rellenarlo). */
+    pct_ftp: p<Partial<Record<"sprint" | "olympic" | "70.3" | "ironman", Rango>>>({}, "muy_baja", "opiniones de entrenador que no coinciden (BBS, TrainingPeaks, Friel)"),
+    iv_max: p(1.05, "muy_baja", "TrainingPeaks"),
+    primer_km_mas_lento_pct: p(5, "baja", "Hausswirth 2010"),
+  },
+  R10: {
+    horizonte_prevision_dias: p(7, "moderada", "Zhang 2019"),
+    /** El brief propone 3; el dueño decidió una sola regeneración a D-7 y el ajuste con ESA previsión. */
+    dias_ajuste_ritmo: p(7, "muy_baja", "decisión del dueño (el brief propone 3)", { propuesta: true }),
+  },
+  R11: {
+    mg_max_toma: p(200, "alta", "EFSA 2015"),
+    minutos_antes: p(60, "moderada", "IOC 2018; ISSN 2021"),
+    edad_min: p(18, "alta", "EFSA 2015"),
+  },
+  R12: {
+    texto: p("Esto conviene hablarlo con un profesional sanitario.", "alta", "IOC REDs 2023"),
+  },
+  H1: {
+    duracion_min_min: p(60, "moderada", "Holland 2017 (brief de hidratación §10.a)"),
+    wbgt_moderada_c: p(18, "muy_baja", "brief de hidratación §10 (bandas, sin cifra)", { propuesta: true }),
+    wbgt_alta_c: p(23, "muy_baja", "brief de hidratación §10 (bandas, sin cifra)", { propuesta: true }),
+    aire_max_moderada_c: p(20, "muy_baja", "sin WBGT: la máxima típica del aire", { propuesta: true }),
+    aire_max_alta_c: p(27, "muy_baja", "sin WBGT: la máxima típica del aire", { propuesta: true }),
+  },
+  H2: {
+    duracion_cuadrante_min: p(240, "baja", "brief de hidratación §10.e.10 (solo en sesión larga)", { propuesta: true }),
+  },
+  /** Cruzar los avituallamientos con lo que toca tomar (brief de hidratación §10.e.9: logística, no fisiología). */
+  AV: {
+    hueco_largo_min: p(45, "muy_baja", "señalar tramos largos sin puesto (brief de hidratación §10.e.9)", { propuesta: true }),
+  },
+};
+
+export type Parametros = typeof PARAMETROS_POR_DEFECTO;
+
+/** Lo que el entrenador puede cambiar: el VALOR de cualquier parámetro (el grado y la fuente se quedan). */
+export type ParametrosDelEntrenador = {
+  [R in keyof Parametros]?: { [K in keyof Parametros[R]]?: Parametros[R][K] extends Parametro<infer T> ? T : never };
+};
+
+/** Los parámetros con los valores del entrenador encima de los de por defecto. */
+export function parametrosCon(cambios: ParametrosDelEntrenador | null | undefined): Parametros {
+  const fuera = structuredClone(PARAMETROS_POR_DEFECTO) as Parametros;
+  if (!cambios) return fuera;
+  for (const [regla, valores] of Object.entries(cambios)) {
+    const bloque = (fuera as Record<string, Record<string, Parametro<unknown>>>)[regla];
+    if (!bloque || !valores) continue;
+    for (const [clave, valor] of Object.entries(valores)) {
+      if (bloque[clave] && valor !== undefined) bloque[clave] = { ...bloque[clave], valor };
+    }
+  }
+  return fuera;
+}
+
+/** La huella de una salida: de qué regla y con qué certeza. */
+export interface Traza {
+  regla: IdDeRegla;
+  grado: Grado;
+  propuesta?: boolean;
+  extrapolado?: boolean;
+}
+
+const traza = (regla: IdDeRegla, ...ps: Array<Parametro<unknown>>): Traza => {
+  // El grado de una salida es el del parámetro MÁS FLOJO que la decide.
+  const orden: Grado[] = ["alta", "moderada", "baja", "muy_baja", "ausente"];
+  const peor = ps.reduce<Grado>((g, x) => (orden.indexOf(x.grado) > orden.indexOf(g) ? x.grado : g), "alta");
+  const t: Traza = { regla, grado: ps.length > 0 ? peor : "moderada" };
+  if (ps.some((x) => x.propuesta)) t.propuesta = true;
+  if (ps.some((x) => x.extrapolado)) t.extrapolado = true;
+  return t;
+};
+
+/* ── La entrada ──────────────────────────────────────────────────────────── */
+
+export interface PuntoParaLasReglas {
+  tramo: "natacion" | "bici" | "carrera" | null;
+  km: string;
+  da: string[];
+}
+
+export interface EntradaDeLasReglas {
+  distancia: string | null;
+  deporte: string;
+  /** AAAA-MM-DD */
+  fecha: string | null;
+  /** HH:MM (o null) */
+  hora_salida: string | null;
+  /** Metros de cada tramo, si la organización los da. */
+  metros: { natacion: number | null; bici: number | null; carrera: number | null };
+  puntos: PuntoParaLasReglas[];
+  respuestas: RespuestasDelFormulario;
+  clima: ClimaDelInforme | null;
+  /** ¿Mayor de edad? `null` = no se sabe (el informe lo condiciona). */
+  adulto: boolean | null;
+  /** AAAA-MM-DD de hoy (la fecha la pone quien llama: aquí no hay reloj). */
+  hoy: string;
+  parametros?: ParametrosDelEntrenador | null;
+}
+
+/* ── Utilidades puras ────────────────────────────────────────────────────── */
+
+export function distanciaDelMotor(v: string | null | undefined): DistanciaDelMotor | null {
+  return typeof v === "string" && (DISTANCIAS_DEL_MOTOR as readonly string[]).includes(v) ? (v as DistanciaDelMotor) : null;
+}
+
+/** Días de `desde` a `hasta` (AAAA-MM-DD), en días naturales. */
+export function diasEntre(desde: string, hasta: string): number {
+  const a = Date.parse(`${desde}T00:00:00Z`);
+  const b = Date.parse(`${hasta}T00:00:00Z`);
+  return Math.round((b - a) / 86_400_000);
+}
+
+export function sumarDias(fecha: string, dias: number): string {
+  const t = Date.parse(`${fecha}T00:00:00Z`) + dias * 86_400_000;
+  return new Date(t).toISOString().slice(0, 10);
+}
+
+/** Riegel: T₂ = T₁ · (D₂/D₁)^k, en segundos. */
+export function riegel(t1_s: number, d1_m: number, d2_m: number, k: number): number {
+  return t1_s * Math.pow(d2_m / d1_m, k);
+}
+
+const redondear = (x: number, paso = 1) => Math.round(x / paso) * paso;
+
+/** «HH:MM» menos `horas` → «HH:MM» (el mismo día; si cruza la medianoche, null). */
+export function horaMenos(hora: string | null, horas: number): string | null {
+  if (!hora || !/^\d{2}:\d{2}$/.test(hora)) return null;
+  const [h, m] = hora.split(":").map(Number) as [number, number];
+  const min = h * 60 + m - Math.round(horas * 60);
+  if (min < 0) return null;
+  return `${String(Math.floor(min / 60)).padStart(2, "0")}:${String(min % 60).padStart(2, "0")}`;
+}
+
+/* ── Duración prevista ───────────────────────────────────────────────────── */
+
+export interface Duracion extends Traza {
+  min: number | null;
+  origen: "objetivo" | "marca" | "tipica" | null;
+}
+
+/** El tiempo previsto: el objetivo de la persona; si no, el de su marca (Riegel); si no, el típico. */
+export function duracionPrevista(e: EntradaDeLasReglas, P: Parametros, ritmo: RitmoDeCarrera | null): Duracion {
+  const d = distanciaDelMotor(e.distancia);
+  if (e.respuestas.tiempo_objetivo_min) return { min: e.respuestas.tiempo_objetivo_min, origen: "objetivo", regla: "R1", grado: "moderada" };
+  if (ritmo?.tiempo_s && ritmo.origen !== "objetivo") {
+    return { min: Math.round((ritmo.tiempo_s.rapido + ritmo.tiempo_s.lento) / 2 / 60), origen: "marca", ...traza("R7", P.R7.k_riegel) };
+  }
+  if (d) return { min: P.duracion.tipica_min.valor[d], origen: "tipica", ...traza("R1", P.duracion.tipica_min) };
+  return { min: null, origen: null, regla: "R1", grado: "muy_baja" };
+}
+
+/* ── R1 · Hidratos por hora ──────────────────────────────────────────────── */
+
+export interface HidratosEnCarrera extends Traza {
+  /** nada (< corte_nada) · poco (enjuague o pequeñas cantidades, sin gramos) · gramos. */
+  tipo: "nada" | "poco" | "gramos" | "sin_datos";
+  g_h: RangoGramosHora | null;
+  /** Por qué se recortó la banda, si se recortó. */
+  recortado_por: "intestino" | "carrera_a_pie" | null;
+  /** Por encima de la una fuente: glucosa + fructosa. */
+  dos_fuentes: boolean;
+  ratio_fructosa_glucosa: string | null;
+  /** En triatlón: la banda en la bici y en la carrera a pie. */
+  por_tramo: { bici: RangoGramosHora | null; carrera: RangoGramosHora | null } | null;
+  intestino_entrenado: boolean;
+}
+
+/** Recorta una banda a un techo sin dejarla en un solo número (lo que no cabe baja a la banda media). */
+function recortar(b: Rango, techo: number, media: Rango): Rango {
+  if (techo >= b.max) return b;
+  if (techo > b.min) return { min: b.min, max: techo };
+  return { min: Math.min(media.min, techo), max: techo };
+}
+
+export function hidratosEnCarrera(T: number | null, e: EntradaDeLasReglas, P: Parametros): HidratosEnCarrera {
+  const R = P.R1;
+  const d = distanciaDelMotor(e.distancia);
+  const tri = d ? ES_TRIATLON[d] : e.deporte === "triathlon";
+  const intestino_entrenado = e.respuestas.hidratos_entreno_g_h === "mas_de_60";
+  const base = { recortado_por: null, dos_fuentes: false, ratio_fructosa_glucosa: null, por_tramo: null, intestino_entrenado } as const;
+  if (T === null) return { tipo: "sin_datos", g_h: null, ...base, ...traza("R1", R.corte_nada_min) };
+  if (T < R.corte_nada_min.valor) return { tipo: "nada", g_h: null, ...base, ...traza("R1", R.corte_nada_min) };
+  if (T < R.corte_poco_min.valor) return { tipo: "poco", g_h: null, ...base, ...traza("R1", R.corte_poco_min) };
+
+  const larga = T > R.corte_ultra_min.valor;
+  let banda: Rango = larga ? { ...R.banda_larga_gh.valor } : { ...R.banda_media_gh.valor };
+  const usados: Array<Parametro<unknown>> = [larga ? R.banda_larga_gh : R.banda_media_gh];
+  let recortado_por: HidratosEnCarrera["recortado_por"] = null;
+  banda = recortar(banda, R.techo_absoluto_gh.valor, R.banda_media_gh.valor);
+  if (!intestino_entrenado && banda.max > R.techo_sin_intestino_gh.valor) {
+    banda = recortar(banda, R.techo_sin_intestino_gh.valor, R.banda_media_gh.valor);
+    recortado_por = "intestino";
+    usados.push(R.techo_sin_intestino_gh);
+  }
+  let por_tramo: HidratosEnCarrera["por_tramo"] = null;
+  if (tri) {
+    const carrera = recortar(banda, R.carrera_a_pie_tope_inicial_gh.valor, R.banda_media_gh.valor);
+    por_tramo = { bici: banda, carrera };
+    if (carrera.max < banda.max) usados.push(R.carrera_a_pie_tope_inicial_gh);
+  } else if (banda.max > R.carrera_a_pie_tope_inicial_gh.valor) {
+    banda = recortar(banda, R.carrera_a_pie_tope_inicial_gh.valor, R.banda_media_gh.valor);
+    recortado_por = recortado_por ?? "carrera_a_pie";
+    usados.push(R.carrera_a_pie_tope_inicial_gh);
+  }
+  const maximo = Math.max(banda.max, por_tramo?.bici?.max ?? 0);
+  const dos_fuentes = maximo > R.techo_una_fuente_gh.valor;
+  return {
+    tipo: "gramos",
+    g_h: banda,
+    recortado_por,
+    dos_fuentes,
+    ratio_fructosa_glucosa: dos_fuentes ? R.ratio_fructosa_glucosa.valor : null,
+    por_tramo,
+    intestino_entrenado,
+    ...traza("R1", ...usados),
+  };
+}
+
+/* ── R2 · Entrenar el intestino ──────────────────────────────────────────── */
+
+export interface EntrenarElIntestino extends Traza {
+  aplica: boolean;
+  /** Día respecto a la carrera en que empieza (negativo: D-28). */
+  desde_dia: number | null;
+  /** Ya pasó ese día cuando se hizo el informe: empezar cuanto antes. */
+  tarde: boolean;
+  dias_min: number;
+  /** Lo que ya toma (su tramo), y si la banda pide más. */
+  tolera_hasta_gh: number | null;
+  subir_hasta_gh: number | null;
+}
+
+const TOLERA: Record<string, number> = { nunca: 0, hasta_30: 30, "30_a_60": 60, mas_de_60: 90 };
+
+/** Lo que ya tolera según su respuesta (o null si no la dio). */
+export function toleraHasta(r: RespuestasDelFormulario): number | null {
+  return r.hidratos_entreno_g_h ? (TOLERA[r.hidratos_entreno_g_h] ?? null) : null;
+}
+
+export function entrenarElIntestino(h: HidratosEnCarrera, r: RespuestasDelFormulario, P: Parametros, faltanDias: number | null): EntrenarElIntestino {
+  const tr = traza("R2", P.R2.dias_min_intestino, P.R2.antelacion_aviso_dias);
+  const tolera = toleraHasta(r);
+  if (h.tipo !== "gramos" || !h.g_h) return { aplica: false, desde_dia: null, tarde: false, dias_min: P.R2.dias_min_intestino.valor, tolera_hasta_gh: tolera, subir_hasta_gh: null, ...tr };
+  const objetivo = Math.max(h.g_h.max, h.por_tramo?.bici?.max ?? 0);
+  const desde = -P.R2.antelacion_aviso_dias.valor;
+  return {
+    aplica: true,
+    desde_dia: desde,
+    tarde: faltanDias !== null && faltanDias < -desde,
+    dias_min: P.R2.dias_min_intestino.valor,
+    tolera_hasta_gh: tolera,
+    subir_hasta_gh: tolera === null || tolera < objetivo ? objetivo : null,
+    ...tr,
+  };
+}
+
+/* ── R3 · Carga de hidratos ──────────────────────────────────────────────── */
+
+export interface FilaPorPeso {
+  peso_kg: number;
+  g_min: number;
+  g_max: number;
+}
+
+export interface CargaDeHidratos extends Traza {
+  aplica: boolean;
+  gkg_dia: Rango;
+  horas: Rango;
+  /** g por DÍA para cada peso de la tabla (la persona busca su fila). */
+  tabla: FilaPorPeso[];
+}
+
+const tablaPorPeso = (pesos: number[], gkg: Rango, paso = 10): FilaPorPeso[] =>
+  pesos.map((kg) => ({ peso_kg: kg, g_min: redondear(kg * gkg.min, paso), g_max: redondear(kg * gkg.max, paso) }));
+
+export function cargaDeHidratos(T: number | null, P: Parametros): CargaDeHidratos {
+  const R = P.R3;
+  const aplica = T !== null && T > R.umbral_min.valor;
+  return {
+    aplica,
+    gkg_dia: R.banda_gkg_dia.valor,
+    horas: R.horas.valor,
+    tabla: aplica ? tablaPorPeso(R.pesos_kg.valor, R.banda_gkg_dia.valor) : [],
+    ...traza("R3", R.umbral_min, R.banda_gkg_dia, R.horas),
+  };
+}
+
+/* ── R4 · Comida previa ──────────────────────────────────────────────────── */
+
+export interface ComidaPrevia extends Traza {
+  gkg: Rango;
+  horas: Rango;
+  /** Ventana con la hora de salida (HH:MM), si se conoce. */
+  desde: string | null;
+  hasta: string | null;
+  tabla: FilaPorPeso[];
+  /** Triatlón: minutos sin comer antes de nadar. */
+  sin_comer_antes_de_nadar_min: number | null;
+}
+
+export function comidaPrevia(e: EntradaDeLasReglas, P: Parametros): ComidaPrevia {
+  const R = P.R4;
+  const d = distanciaDelMotor(e.distancia);
+  const tri = d ? ES_TRIATLON[d] : e.deporte === "triathlon";
+  return {
+    gkg: R.banda_gkg.valor,
+    horas: R.horas.valor,
+    desde: horaMenos(e.hora_salida, R.horas.valor.max),
+    hasta: horaMenos(e.hora_salida, R.horas.valor.min),
+    tabla: tablaPorPeso(P.R3.pesos_kg.valor, R.banda_gkg.valor, 5),
+    sin_comer_antes_de_nadar_min: tri ? R.min_sin_comer_antes_de_nadar.valor : null,
+    ...traza("R4", R.banda_gkg, R.horas, ...(tri ? [R.min_sin_comer_antes_de_nadar] : [])),
+  };
+}
+
+/* ── R5 · Afinamiento ────────────────────────────────────────────────────── */
+
+export interface Afinamiento extends Traza {
+  aplica: boolean;
+  dias: Rango | null;
+  recorte_volumen_pct: number;
+  recorte_volumen_rango_pct: Rango;
+  recorte_frecuencia_max_pct: number;
+  /** Faltan menos días que el afinamiento más corto: ya está dentro. */
+  ya_dentro: boolean;
+}
+
+export function afinamiento(e: EntradaDeLasReglas, P: Parametros): Afinamiento {
+  const R = P.R5;
+  const d = distanciaDelMotor(e.distancia);
+  const dias = d ? R.dias.valor[d] : null;
+  const faltan = e.fecha ? diasEntre(e.hoy, e.fecha) : null;
+  return {
+    aplica: dias !== null,
+    dias,
+    recorte_volumen_pct: R.recorte_volumen_pct.valor,
+    recorte_volumen_rango_pct: R.recorte_volumen_rango_pct.valor,
+    recorte_frecuencia_max_pct: R.recorte_frecuencia_max_pct.valor,
+    ya_dentro: dias !== null && faltan !== null && faltan < dias.min,
+    ...traza("R5", R.recorte_volumen_pct, R.recorte_frecuencia_max_pct, R.dias),
+  };
+}
+
+/* ── R6 · Aclimatación al calor (desde la climatología, solo si pide antelación) ── */
+
+export interface AclimatacionAlCalor extends Traza {
+  aplica: boolean;
+  motivo: "calor_tipico" | "calor_previsto_tarde" | "fresco" | "sin_clima" | "sin_margen";
+  dias: { min: number; ideal: number };
+  desde_dia: number | null;
+  hasta_dia: number | null;
+  /** Ya pasó el primer día cuando se hizo el informe: empezar cuanto antes. */
+  tarde: boolean;
+  min_sesion: Rango;
+}
+
+export function aclimatacionAlCalor(e: EntradaDeLasReglas, P: Parametros): AclimatacionAlCalor {
+  const R = P.R6;
+  const faltan = e.fecha ? diasEntre(e.hoy, e.fecha) : null;
+  const base = { dias: { min: R.dias_min.valor, ideal: R.dias_ideal.valor }, min_sesion: R.min_sesion.valor, tarde: false };
+  const c = e.clima;
+  if (!c) return { aplica: false, motivo: "sin_clima", desde_dia: null, hasta_dia: null, ...base, ...traza("R6", R.aire_max_tipico_umbral_c) };
+  if (c.origen === "prevision") {
+    // Con la previsión ya no hay antelación: solo un aviso si viene calor (la mayor parte se gana la primera semana).
+    const caluroso = c.wbgt_c !== null && c.wbgt_c >= R.wbgt_umbral_c.valor;
+    return {
+      aplica: caluroso,
+      motivo: caluroso ? "calor_previsto_tarde" : "fresco",
+      desde_dia: null,
+      hasta_dia: null,
+      ...base,
+      ...traza("R6", R.wbgt_umbral_c, R.dias_min),
+    };
+  }
+  const caluroso = c.aire_max_c !== null && c.aire_max_c >= R.aire_max_tipico_umbral_c.valor;
+  if (!caluroso) return { aplica: false, motivo: c.aire_max_c === null ? "sin_clima" : "fresco", desde_dia: null, hasta_dia: null, ...base, ...traza("R6", R.aire_max_tipico_umbral_c) };
+  if (faltan !== null && faltan < R.dias_min.valor) {
+    return { aplica: false, motivo: "sin_margen", desde_dia: null, hasta_dia: null, ...base, ...traza("R6", R.aire_max_tipico_umbral_c, R.dias_min) };
+  }
+  const desde = -R.inicio_dias_antes.valor;
+  return {
+    aplica: true,
+    motivo: "calor_tipico",
+    desde_dia: desde,
+    hasta_dia: desde + R.dias_ideal.valor - 1,
+    ...base,
+    tarde: faltan !== null && faltan < -desde,
+    ...traza("R6", R.aire_max_tipico_umbral_c, R.dias_ideal, R.inicio_dias_antes),
+  };
+}
+
+/* ── R7 + R8 · Ritmo de la carrera a pie (siempre un rango) ──────────────── */
+
+export interface TramoDeRitmo {
+  tramo: "primera_mitad" | "segunda_mitad";
+  desde_km: number;
+  hasta_km: number;
+  /** Segundos por km: el extremo rápido y el lento. */
+  s_km: { rapido: number; lento: number };
+}
+
+export interface RitmoDeCarrera extends Traza {
+  aplica: boolean;
+  motivo: "sin_marca_ni_objetivo" | "triatlon" | "sin_distancia" | null;
+  origen: "marca" | "objetivo" | null;
+  /** Tiempo total, extremo rápido y lento (s). */
+  tiempo_s: { rapido: number; lento: number } | null;
+  tramos: TramoDeRitmo[];
+  /** Maratón: el error típico de cualquier predicción (± min). */
+  incertidumbre_min: number | null;
+  /** El objetivo es más rápido que el extremo rápido de su marca. */
+  objetivo_mas_rapido_que_la_marca: boolean;
+  /** El ajuste por calor de la PREVISIÓN (nunca de la climatología). */
+  ajuste_calor: { wbgt_c: number; pct: Rango } | null;
+  frenazo_tipico_pct: Rango | null;
+}
+
+export function ritmoDeCarrera(e: EntradaDeLasReglas, P: Parametros): RitmoDeCarrera {
+  const R = P.R7;
+  const d = distanciaDelMotor(e.distancia);
+  const vacio = {
+    origen: null,
+    tiempo_s: null,
+    tramos: [],
+    incertidumbre_min: null,
+    objetivo_mas_rapido_que_la_marca: false,
+    ajuste_calor: null,
+    frenazo_tipico_pct: null,
+  };
+  if (d && ES_TRIATLON[d]) return { aplica: false, motivo: "triatlon", ...vacio, ...traza("R7", R.k_riegel) };
+  const metros = (d ? METROS_DE_CARRERA[d] : null) ?? e.metros.carrera;
+  if (!metros) return { aplica: false, motivo: "sin_distancia", ...vacio, ...traza("R7", R.k_riegel) };
+
+  const marcaDist = e.respuestas.marca_distancia;
+  const marcaS = e.respuestas.marca_s;
+  const objetivoS = e.respuestas.tiempo_objetivo_min ? e.respuestas.tiempo_objetivo_min * 60 : null;
+  const esMaraton = d === "marathon";
+  const usados: Array<Parametro<unknown>> = [];
+  let tiempo: { rapido: number; lento: number } | null = null;
+  let origen: RitmoDeCarrera["origen"] = null;
+
+  if (marcaDist && marcaS) {
+    const d1 = METROS_DE_LA_MARCA[marcaDist];
+    const rapido = riegel(marcaS, d1, metros, R.k_riegel.valor);
+    let lento = riegel(marcaS, d1, metros, R.k_riegel_lento.valor);
+    usados.push(R.k_riegel, R.k_riegel_lento);
+    if (esMaraton) {
+      lento = Math.max(lento, rapido + R.margen_maraton_min.valor * 60);
+      usados.push(R.margen_maraton_min);
+    }
+    tiempo = { rapido, lento: Math.max(lento, rapido) };
+    origen = "marca";
+  } else if (objetivoS) {
+    const tol = R.tolerancia_objetivo_pct.valor / 100;
+    tiempo = { rapido: objetivoS * (1 - tol), lento: objetivoS * (1 + tol) };
+    origen = "objetivo";
+    usados.push(R.tolerancia_objetivo_pct);
+  }
+  if (!tiempo) return { aplica: false, motivo: "sin_marca_ni_objetivo", ...vacio, ...traza("R7", R.k_riegel) };
+
+  // Calor: solo con la PREVISIÓN y dentro de los días de ajuste (R10).
+  let ajuste_calor: RitmoDeCarrera["ajuste_calor"] = null;
+  const c = e.clima;
+  const faltan = e.fecha ? diasEntre(e.hoy, e.fecha) : null;
+  if (
+    c?.origen === "prevision" &&
+    c.wbgt_c !== null &&
+    c.wbgt_c > R.calor_wbgt_optimo_max_c.valor &&
+    faltan !== null &&
+    faltan <= P.R10.dias_ajuste_ritmo.valor
+  ) {
+    const sobre = c.wbgt_c - R.calor_wbgt_optimo_max_c.valor;
+    const pct = { min: Math.round(sobre * R.calor_pct_por_c.valor.min * 10) / 10, max: Math.round(sobre * R.calor_pct_por_c.valor.max * 10) / 10 };
+    tiempo = { rapido: tiempo.rapido * (1 + pct.min / 100), lento: tiempo.lento * (1 + pct.max / 100) };
+    ajuste_calor = { wbgt_c: c.wbgt_c, pct };
+    usados.push(R.calor_pct_por_c, P.R10.dias_ajuste_ritmo);
+  }
+
+  tiempo = { rapido: Math.round(tiempo.rapido), lento: Math.round(tiempo.lento) };
+  const km = metros / 1000;
+  const s_km = { rapido: Math.round(tiempo.rapido / km), lento: Math.round(tiempo.lento / km) };
+  const mitad = Math.round((km / 2) * 10) / 10;
+  const objetivo_mas_rapido_que_la_marca = origen === "marca" && objetivoS !== null && objetivoS < tiempo.rapido;
+  return {
+    aplica: true,
+    motivo: null,
+    origen,
+    tiempo_s: tiempo,
+    tramos: [
+      { tramo: "primera_mitad", desde_km: 0, hasta_km: mitad, s_km },
+      { tramo: "segunda_mitad", desde_km: mitad, hasta_km: Math.round(km * 10) / 10, s_km },
+    ],
+    incertidumbre_min: esMaraton ? R.error_maraton_min.valor : null,
+    objetivo_mas_rapido_que_la_marca,
+    ajuste_calor,
+    frenazo_tipico_pct: esMaraton ? P.R8.frenazo_segunda_mitad_pct.valor : null,
+    ...traza("R7", ...usados),
+  };
+}
+
+/* ── R9 · Triatlón: bici y transición ────────────────────────────────────── */
+
+export interface BiciYTransicion extends Traza {
+  aplica: boolean;
+  /** La banda de % de FTP que fijó el entrenador, o null (= acordarla con él). */
+  pct_ftp: Rango | null;
+  iv_max: number | null;
+  primer_km_mas_lento_pct: number;
+}
+
+export function biciYTransicion(e: EntradaDeLasReglas, P: Parametros): BiciYTransicion {
+  const R = P.R9;
+  const d = distanciaDelMotor(e.distancia);
+  if (!d || !ES_TRIATLON[d]) return { aplica: false, pct_ftp: null, iv_max: null, primer_km_mas_lento_pct: R.primer_km_mas_lento_pct.valor, ...traza("R9", R.primer_km_mas_lento_pct) };
+  const pct = R.pct_ftp.valor[d as "sprint" | "olympic" | "70.3" | "ironman"] ?? null;
+  return {
+    aplica: true,
+    pct_ftp: pct,
+    iv_max: pct ? R.iv_max.valor : null,
+    primer_km_mas_lento_pct: R.primer_km_mas_lento_pct.valor,
+    ...traza("R9", R.primer_km_mas_lento_pct, ...(pct ? [R.pct_ftp, R.iv_max] : [])),
+  };
+}
+
+/* ── R10 · Clima típico y previsión ──────────────────────────────────────── */
+
+export interface ClimaDeLasReglas extends Traza {
+  origen: "tipico" | "prevision" | null;
+  /** ¿Se puede ajustar el ritmo con este tiempo? Solo con la previsión y a ≤ días de ajuste. */
+  ajuste_de_ritmo: boolean;
+  /** Días que faltan para que llegue la previsión (D-7), si aún no ha llegado. */
+  dias_hasta_la_prevision: number | null;
+}
+
+export function climaDeLasReglas(e: EntradaDeLasReglas, P: Parametros): ClimaDeLasReglas {
+  const R = P.R10;
+  const faltan = e.fecha ? diasEntre(e.hoy, e.fecha) : null;
+  const origen = e.clima?.origen ?? null;
+  return {
+    origen,
+    ajuste_de_ritmo: origen === "prevision" && faltan !== null && faltan <= R.dias_ajuste_ritmo.valor,
+    dias_hasta_la_prevision: origen === "prevision" || faltan === null ? null : Math.max(0, faltan - R.horizonte_prevision_dias.valor),
+    ...traza("R10", R.horizonte_prevision_dias, R.dias_ajuste_ritmo),
+  };
+}
+
+/* ── R11 · Cafeína ───────────────────────────────────────────────────────── */
+
+export interface Cafeina extends Traza {
+  aplica: boolean;
+  /** «hasta 200 mg» por toma: sin peso no hay 3 mg/kg (el techo de la EFSA vale para todo adulto). */
+  mg_max_toma: number;
+  minutos_antes: number;
+  /** El adulto no se sabe: se condiciona a serlo. */
+  solo_si_adulto: boolean;
+}
+
+export function cafeina(e: EntradaDeLasReglas, P: Parametros): Cafeina {
+  const R = P.R11;
+  return {
+    aplica: e.adulto !== false,
+    mg_max_toma: R.mg_max_toma.valor,
+    minutos_antes: R.minutos_antes.valor,
+    solo_si_adulto: e.adulto === null,
+    ...traza("R11", R.mg_max_toma, R.minutos_antes, R.edad_min),
+  };
+}
+
+/* ── R12 · Banderas sanitarias ───────────────────────────────────────────── */
+
+export interface BanderaSanitaria extends Traza {
+  /** El formulario no pregunta nada de salud: la frase va siempre, como aviso general. */
+  texto: string;
+}
+
+export const banderaSanitaria = (P: Parametros): BanderaSanitaria => ({ texto: P.R12.texto.valor, ...traza("R12", P.R12.texto) });
+
+/* ── H1 · H2 · Bandas de bebida y sodio ──────────────────────────────────── */
+
+export interface BandaConTraza extends BandaDelInforme, Traza {
+  /** Con qué se decidió: el WBGT previsto o la máxima típica del aire. */
+  indice: "wbgt" | "aire_max" | null;
+}
+
+export function bandaDeBebida(T: number | null, clima: ClimaDelInforme | null, P: Parametros): BandaConTraza {
+  const R = P.H1;
+  if (T !== null && T < R.duracion_min_min.valor) return { banda: null, motivo: "menos_de_60_min", indice: null, ...traza("H1", R.duracion_min_min) };
+  if (T === null || !clima) return { banda: null, motivo: "sin_datos", indice: null, ...traza("H1", R.duracion_min_min) };
+  if (clima.wbgt_c !== null) {
+    const w = clima.wbgt_c;
+    const banda: Banda = w >= R.wbgt_alta_c.valor ? "alta" : w >= R.wbgt_moderada_c.valor ? "moderada" : "baja";
+    return { banda, motivo: null, indice: "wbgt", ...traza("H1", R.wbgt_moderada_c, R.wbgt_alta_c) };
+  }
+  if (clima.aire_max_c !== null) {
+    const a = clima.aire_max_c;
+    const banda: Banda = a >= R.aire_max_alta_c.valor ? "alta" : a >= R.aire_max_moderada_c.valor ? "moderada" : "baja";
+    return { banda, motivo: null, indice: "aire_max", ...traza("H1", R.aire_max_moderada_c, R.aire_max_alta_c) };
+  }
+  return { banda: null, motivo: "sin_datos", indice: null, ...traza("H1", R.duracion_min_min) };
+}
+
+/** Sodio: «al gusto» (baja) salvo en el cuadrante estrecho, sesión larga con bebida moderada o alta. */
+export function bandaDeSodio(T: number | null, bebida: BandaConTraza, P: Parametros): BandaConTraza {
+  const R = P.H2;
+  if (bebida.banda === null) return { ...bebida, ...traza("H2", R.duracion_cuadrante_min) };
+  const larga = T !== null && T >= R.duracion_cuadrante_min.valor;
+  const banda: Banda = larga && bebida.banda !== "baja" ? bebida.banda : "baja";
+  return { banda, motivo: null, indice: bebida.indice, ...traza("H2", R.duracion_cuadrante_min) };
+}

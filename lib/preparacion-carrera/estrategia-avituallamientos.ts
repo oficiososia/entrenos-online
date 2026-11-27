@@ -1,0 +1,181 @@
+/**
+ * NACE EN NEXO y se copia aquí idéntico (`npm run espejo:check` del atleta):
+ * `entrenos-atleta/lib/preparacion-carrera/estrategia-avituallamientos.ts`.
+ *
+ * LA ESTRATEGIA DE AVITUALLAMIENTOS (regla «AV»): cruza los puntos que publica
+ * la organización (`carreras_catalogo.avituallamientos`, el km tal cual lo
+ * escriben: «5, 10, 15 y meta», «cada 2,5 km») con la banda de hidratos de R1
+ * y el tiempo previsto: cuántos minutos hay de un puesto al siguiente, cuántos
+ * gramos tocan en ese hueco y qué hueco es el más largo (brief de hidratación
+ * §10.e.9: «cruzar avituallamientos con WBGT previsto y señalar tramos largos
+ * sin puesto» — logística, no fisiología). La bebida, siempre «según la sed».
+ *
+ * Puro. Lo llama `informe.ts`; las pruebas, `estrategia-avituallamientos.test.ts`.
+ */
+
+import {
+  ES_TRIATLON,
+  distanciaDelMotor,
+  type EntradaDeLasReglas,
+  type HidratosEnCarrera,
+  type Parametros,
+  type Rango,
+  type RitmoDeCarrera,
+  type Traza,
+} from "./reglas";
+
+export type TramoConPuestos = "bici" | "carrera";
+
+export interface PuestoDelPlan {
+  km: number;
+  da: string[];
+  /** Da algo con hidratos (gel, barrita, isotónica, fruta…). */
+  con_hidratos: boolean;
+  /** Desde el puesto anterior (o la salida del tramo). */
+  hueco_km: number;
+  hueco_min: Rango | null;
+  /** Hidratos que tocan en ese hueco, en gramos (banda × horas). */
+  hueco_g: Rango | null;
+}
+
+export interface PuestosDelTramo {
+  tramo: TramoConPuestos;
+  /** Los km tal como los publicó la organización. */
+  textos: string[];
+  puestos: PuestoDelPlan[];
+  hueco_mas_largo: { desde_km: number; hasta_km: number; min: Rango | null } | null;
+}
+
+export interface EstrategiaDeAvituallamientos extends Traza {
+  /** ¿Publicó la organización los km? Si no, solo los productos. */
+  publicados: boolean;
+  tramos: PuestosDelTramo[];
+  /** Llevar hidratos propios: ningún puesto los da, o hay un hueco más largo que `AV.hueco_largo_min`. */
+  llevar_propio: boolean;
+  productos: Record<string, string | null> | null;
+}
+
+const sinTildes = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+
+const CON_HIDRATOS = ["gel", "barrit", "isoton", "fruta", "platan", "naranja", "dulce", "gominola", "cola", "bebida energetica", "energy", "sport drink"];
+
+export function daHidratos(da: readonly string[]): boolean {
+  return da.some((x) => CON_HIDRATOS.some((c) => sinTildes(x).includes(c)));
+}
+
+/**
+ * Los km de un texto publicado, ordenados y sin repetir, dentro de la
+ * distancia del tramo. «cada N km» se despliega. La meta no es un puesto.
+ * `null` si el texto no da ningún km legible.
+ */
+export function kmDelTexto(texto: string, distanciaKm: number | null): number[] | null {
+  const t = sinTildes(texto);
+  const fuera = new Set<number>();
+  const cada = /cada\s+(\d+(?:[.,]\d+)?)\s*(?:km|kilometros)/.exec(t);
+  if (cada && distanciaKm) {
+    const paso = Number(cada[1]!.replace(",", "."));
+    if (paso > 0) for (let k = paso; k < distanciaKm - 0.05; k += paso) fuera.add(Math.round(k * 10) / 10);
+  }
+  // Sin retroceder a medio número: «10:00» no da un «1», ni «7,5» un «7».
+  for (const m of t.matchAll(/(?<![\d.,])(\d+(?:[.,]\d+)?)(?![\d.,]*\d)(?!\s*(?:h\b|:|min\b|%))/g)) {
+    const i = m.index ?? 0;
+    if (i > 0 && t[i - 1] === ":") continue;
+    const n = Number(m[1]!.replace(",", "."));
+    if (!Number.isFinite(n) || n <= 0) continue;
+    if (cada && m[1] === cada[1]) continue;
+    if (distanciaKm !== null && n >= distanciaKm) continue;
+    fuera.add(Math.round(n * 10) / 10);
+  }
+  if (fuera.size === 0) return null;
+  return [...fuera].sort((a, b) => a - b);
+}
+
+interface Tramo {
+  km: number | null;
+  /** Segundos por km previstos: rango. */
+  s_km: Rango | null;
+  g_h: Rango | null;
+}
+
+function tramosDelPlan(e: EntradaDeLasReglas, T: number | null, h: HidratosEnCarrera, ritmo: RitmoDeCarrera, P: Parametros): Record<TramoConPuestos, Tramo> {
+  const d = distanciaDelMotor(e.distancia);
+  const tri = d ? ES_TRIATLON[d] : e.deporte === "triathlon";
+  const kmCarrera = e.metros.carrera ? e.metros.carrera / 1000 : ritmo.tramos.at(-1)?.hasta_km ?? null;
+  const kmBici = e.metros.bici ? e.metros.bici / 1000 : null;
+  if (!tri) {
+    const s_km = ritmo.tramos[0]?.s_km
+      ? { min: ritmo.tramos[0].s_km.rapido, max: ritmo.tramos[0].s_km.lento }
+      : T !== null && kmCarrera
+        ? { min: (T * 60) / kmCarrera, max: (T * 60) / kmCarrera }
+        : null;
+    return { carrera: { km: kmCarrera, s_km, g_h: h.g_h }, bici: { km: null, s_km: null, g_h: null } };
+  }
+  const reparto = d && d !== "5k" && d !== "10k" && d !== "half_marathon" && d !== "marathon" ? P.duracion.reparto_triatlon.valor[d] : null;
+  const s = (frac: number | undefined, km: number | null): Rango | null =>
+    T !== null && frac && km ? { min: (T * 60 * frac) / km, max: (T * 60 * frac) / km } : null;
+  return {
+    bici: { km: kmBici, s_km: s(reparto?.bici, kmBici), g_h: h.por_tramo?.bici ?? h.g_h },
+    carrera: { km: kmCarrera, s_km: s(reparto?.carrera, kmCarrera), g_h: h.por_tramo?.carrera ?? h.g_h },
+  };
+}
+
+export function estrategiaDeAvituallamientos(
+  e: EntradaDeLasReglas,
+  T: number | null,
+  h: HidratosEnCarrera,
+  ritmo: RitmoDeCarrera,
+  P: Parametros,
+  productos: Record<string, string | null> | null,
+): EstrategiaDeAvituallamientos {
+  const plan = tramosDelPlan(e, T, h, ritmo, P);
+  const tramos: PuestosDelTramo[] = [];
+  for (const tramo of ["bici", "carrera"] as const) {
+    const t = plan[tramo];
+    const suyos = e.puntos.filter((x) => (x.tramo ?? "carrera") === tramo);
+    if (suyos.length === 0) continue;
+    const porKm = new Map<number, Set<string>>();
+    for (const x of suyos) {
+      const kms = kmDelTexto(x.km, t.km);
+      for (const k of kms ?? []) {
+        const s = porKm.get(k) ?? new Set<string>();
+        for (const cosa of x.da) s.add(cosa);
+        porKm.set(k, s);
+      }
+    }
+    const kms = [...porKm.keys()].sort((a, b) => a - b);
+    let anterior = 0;
+    let mayor: PuestosDelTramo["hueco_mas_largo"] = null;
+    const puestos: PuestoDelPlan[] = kms.map((km) => {
+      const hueco_km = Math.round((km - anterior) * 10) / 10;
+      const hueco_min = t.s_km ? { min: Math.round((hueco_km * t.s_km.min) / 60), max: Math.round((hueco_km * t.s_km.max) / 60) } : null;
+      const hueco_g = hueco_min && t.g_h && h.tipo === "gramos" ? { min: Math.round((t.g_h.min * hueco_min.min) / 60 / 5) * 5, max: Math.round((t.g_h.max * hueco_min.max) / 60 / 5) * 5 } : null;
+      if (!mayor || hueco_km > mayor.hasta_km - mayor.desde_km) mayor = { desde_km: anterior, hasta_km: km, min: hueco_min };
+      anterior = km;
+      const da = [...(porKm.get(km) ?? [])];
+      return { km, da, con_hidratos: daHidratos(da), hueco_km, hueco_min, hueco_g };
+    });
+    // El último hueco, hasta la meta del tramo.
+    if (t.km && kms.length > 0 && t.km - anterior > 0) {
+      const hueco_km = t.km - anterior;
+      const min = t.s_km ? { min: Math.round((hueco_km * t.s_km.min) / 60), max: Math.round((hueco_km * t.s_km.max) / 60) } : null;
+      const m = mayor as PuestosDelTramo["hueco_mas_largo"];
+      if (!m || hueco_km > m.hasta_km - m.desde_km) mayor = { desde_km: anterior, hasta_km: Math.round(t.km * 10) / 10, min };
+    }
+    tramos.push({ tramo, textos: suyos.map((x) => x.km), puestos, hueco_mas_largo: puestos.length > 0 ? mayor : null });
+  }
+  const conPuestos = tramos.filter((t) => t.puestos.length > 0);
+  const largo = P.AV.hueco_largo_min.valor;
+  const llevar_propio =
+    h.tipo === "gramos" &&
+    (conPuestos.length === 0 ||
+      conPuestos.some((t) => !t.puestos.some((x) => x.con_hidratos) || (t.hueco_mas_largo?.min?.max ?? 0) > largo));
+  return {
+    publicados: conPuestos.length > 0,
+    tramos,
+    llevar_propio,
+    productos,
+    regla: "AV",
+    grado: P.AV.hueco_largo_min.grado,
+    propuesta: true,
+  };
+}

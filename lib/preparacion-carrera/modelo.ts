@@ -25,10 +25,12 @@
  * no duplicarlo en Nexo.
  *
  * Lo usan: el importador (`catalogo-desde-json.ts`, solo entrenador), las
- * lecturas de las dos apps (`*-queries.ts`), la solicitud pública de Nexo y,
- * cuando existan, el generador de cifras y el cron de D-7. Puro: sin red, sin
- * base, sin reloj propio.
+ * lecturas de las dos apps (`*-queries.ts`), la solicitud pública de Nexo, las
+ * reglas (`reglas.ts`), el generador (`informe.ts`, `generar.ts`) y el cron de
+ * D-7. Puro: sin red, sin base, sin reloj propio.
  */
+
+import type { PlanDelInforme } from "./plan";
 
 /* ── Los nombres en la base (un sitio) ───────────────────────────────────── */
 
@@ -229,17 +231,24 @@ export interface CifrasDelInforme {
   clima: ClimaDelInforme | null;
   /** Claves de avisos fijos («calor_alto», «sin_coordenadas»…), sin texto libre. */
   avisos: string[];
+  /**
+   * TODO lo que calcularon las reglas R1–R12 y H1–H2 (`reglas.ts`), cada
+   * salida con su regla y su grado de evidencia: lo que pinta el informe
+   * (tablas, calendario, ritmos, avituallamientos). La prosa se escribe
+   * ENCIMA y no cambia ningún número. Opcional: las filas de antes no lo traen.
+   */
+  plan?: PlanDelInforme | null;
 }
 
+/** Las secciones de la prosa, en el orden del informe (`informe.ts`). */
 export const CLAVES_DE_SECCION = [
   "resumen",
-  "clima",
-  "hidratacion",
-  "hidratos",
+  "prueba",
   "avituallamientos",
-  "recorrido",
-  "cortes",
-  "normativa",
+  "nutricion",
+  "dias_previos",
+  "gestion",
+  "tiempo",
 ] as const;
 export type ClaveDeSeccion = (typeof CLAVES_DE_SECCION)[number];
 
@@ -249,6 +258,8 @@ export interface SeccionDelInforme {
   titulo: string;
   texto: string;
   fuentes: string[];
+  /** Quién redactó el texto: la IA (validada) o las reglas (sin IA, o si la IA no pasó el validador). */
+  origen?: "ia" | "reglas";
 }
 
 export const ESTADOS_DEL_INFORME = ["pendiente", "listo", "error"] as const;
@@ -270,16 +281,32 @@ export const VALORES_DE_RESPUESTA = {
   sesion_larga_min: ["menos_de_60", "60_a_120", "120_a_180", "mas_de_180"],
   /** Los hidratos que YA toma en entrenos (práctica de entreno, no un síntoma). */
   hidratos_entreno_g_h: ["nunca", "hasta_30", "30_a_60", "mas_de_60"],
+  /** La distancia de su marca reciente (últimos 2 meses), para el rango de ritmo de Riegel (R7). */
+  marca_distancia: ["5k", "10k", "media", "maraton"],
 } as const;
 
 type ClaveDeTramo = keyof typeof VALORES_DE_RESPUESTA;
 
-/** Además de los tramos, un tiempo objetivo opcional en minutos enteros (10–3000). */
-export const CLAVES_DE_RESPUESTA = ["tiempo_objetivo_min", ...(Object.keys(VALORES_DE_RESPUESTA) as ClaveDeTramo[])] as const;
+/**
+ * Además de los tramos, dos números enteros opcionales: el tiempo objetivo en
+ * minutos y el de la marca reciente en SEGUNDOS (un minuto es un 4 % de un
+ * 5 km: no basta). Rendimiento, no salud. La base repite estos límites.
+ */
+export const LIMITES_NUMERICOS_DE_RESPUESTA = {
+  tiempo_objetivo_min: [10, 3000],
+  marca_s: [600, 36000],
+} as const;
 
-export type RespuestasDelFormulario = {
-  tiempo_objetivo_min?: number | null;
-} & { [K in ClaveDeTramo]?: (typeof VALORES_DE_RESPUESTA)[K][number] | null };
+type ClaveNumerica = keyof typeof LIMITES_NUMERICOS_DE_RESPUESTA;
+
+export const CLAVES_DE_RESPUESTA = [
+  ...(Object.keys(LIMITES_NUMERICOS_DE_RESPUESTA) as ClaveNumerica[]),
+  ...(Object.keys(VALORES_DE_RESPUESTA) as ClaveDeTramo[]),
+] as const;
+
+export type RespuestasDelFormulario = { [K in ClaveNumerica]?: number | null } & {
+  [K in ClaveDeTramo]?: (typeof VALORES_DE_RESPUESTA)[K][number] | null;
+};
 
 /** Solo el tramo que hace falta. Menos de 14 no se guarda (la RPC lo para). */
 export const TRAMOS_DE_EDAD = ["18_o_mas", "14_a_17", "menos_de_14"] as const;
@@ -310,6 +337,13 @@ export type FotoDeLaCarrera = Pick<
   | "cortes"
   | "clima_tipico"
   | "fuentes"
+  | "distancia_oficial"
+  | "descripcion"
+  | "web_oficial"
+  | "guia_atleta_url"
+  | "normativa_url"
+  | "normativa_general_url"
+  | "normativa_resumen"
 >;
 
 /** `informes_carrera.entradas`: lo que se usó para hacerlo (queda en la base, no va a la IA). */
@@ -374,13 +408,16 @@ export interface InformeDeCarrera {
   regenerar_at: string | null;
   generado_at: string | null;
   notificado_at: string | null;
+  /** El modelo que redactó la prosa y su coste (USD) de la última versión; null sin IA. */
+  modelo: string | null;
+  coste_usd: number | null;
   created_at: string;
   updated_at: string;
 }
 
 export const COLUMNAS_INFORME =
   "id, athlete_id, peticion_id, catalogo_id, carrera_id, fecha_carrera, version, estado, entradas, cifras, secciones, " +
-  "cambios, reglas_version, clima_origen, regenerar_at, generado_at, notificado_at, created_at, updated_at";
+  "cambios, reglas_version, clima_origen, regenerar_at, generado_at, notificado_at, modelo, coste_usd, created_at, updated_at";
 
 /* ── La regeneración de D-7 ───────────────────────────────────────────────── */
 
@@ -495,6 +532,8 @@ export function informeDeFila(f: Record<string, unknown>): InformeDeCarrera {
     regenerar_at: texto(f.regenerar_at),
     generado_at: texto(f.generado_at),
     notificado_at: texto(f.notificado_at),
+    modelo: texto(f.modelo),
+    coste_usd: numero(f.coste_usd),
     created_at: String(f.created_at ?? ""),
     updated_at: String(f.updated_at ?? ""),
   };
@@ -510,8 +549,9 @@ export function validarRespuestas(v: unknown): RespuestasDelFormulario | null {
   const fuera: Record<string, unknown> = {};
   for (const [k, valor] of Object.entries(o)) {
     if (valor === null || valor === undefined) continue;
-    if (k === "tiempo_objetivo_min") {
-      if (typeof valor !== "number" || !Number.isInteger(valor) || valor < 10 || valor > 3000) return null;
+    if (k in LIMITES_NUMERICOS_DE_RESPUESTA) {
+      const [min, max] = LIMITES_NUMERICOS_DE_RESPUESTA[k as ClaveNumerica];
+      if (typeof valor !== "number" || !Number.isInteger(valor) || valor < min || valor > max) return null;
     } else if (k in VALORES_DE_RESPUESTA) {
       const permitidos = VALORES_DE_RESPUESTA[k as ClaveDeTramo] as readonly string[];
       if (typeof valor !== "string" || !permitidos.includes(valor)) return null;
@@ -568,5 +608,12 @@ export function fotoDeLaCarrera(e: EntradaDelCatalogo): FotoDeLaCarrera {
     cortes: e.cortes,
     clima_tipico: e.clima_tipico,
     fuentes: e.fuentes,
+    distancia_oficial: e.distancia_oficial,
+    descripcion: e.descripcion,
+    web_oficial: e.web_oficial,
+    guia_atleta_url: e.guia_atleta_url,
+    normativa_url: e.normativa_url,
+    normativa_general_url: e.normativa_general_url,
+    normativa_resumen: e.normativa_resumen,
   };
 }

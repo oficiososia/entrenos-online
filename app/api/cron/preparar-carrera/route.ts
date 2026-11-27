@@ -1,0 +1,65 @@
+/**
+ * GET /api/cron/preparar-carrera — LA D-7 de «Preparar carrera» (Vercel Cron,
+ * `vercel.json`, a diario a las 5:15 UTC, después de la hora de
+ * `regenerar_at`): rehace con la previsión real los informes que tocan y avisa
+ * (`pasadaDeLaD7`, lib/preparacion-carrera/regenerar-d7.ts).
+ *
+ * Seguridad: como los demás crons — `Authorization: Bearer <CRON_SECRET>`; a
+ * la base, el secreto `preparar_carrera` (`PREPARAR_CARRERA_DB_SECRET`) con el
+ * cliente sin sesión. El push va por el emisor del grupo (secreto
+ * `grupo_cron`, `GRUPO_CRON_DB_SECRET`) y solo con claves VAPID; el correo a
+ * una petición, solo con proveedor de correo (hoy no hay: `correo.ts`).
+ *
+ * Sin `PREPARAR_CARRERA_DB_SECRET` (la función aún no está activada) responde
+ * 200 con `sin_configurar` y no hace nada: no es una avería diaria del cron.
+ * Fino a propósito: valida el borde y delega.
+ */
+import { NextResponse } from "next/server";
+
+import { secretoValido } from "@/lib/intervals/traida-automatica";
+import { previsionDeLaSede } from "@/lib/preparacion-carrera/prevision-de-la-sede";
+import { costeDeLaProsa, redactorDelCron } from "@/lib/preparacion-carrera/redactar-con-ia";
+import { pasadaDeLaD7 } from "@/lib/preparacion-carrera/regenerar-d7";
+import { readVapidConfig } from "@/lib/push/config";
+import { avisarDelGrupoSinSesion } from "@/lib/push/insignia-push";
+import { buildInformeCarreraPushPayload } from "@/lib/push/payload";
+import { clienteSinSesion } from "@/lib/supabase/sin-sesion";
+
+export const maxDuration = 300;
+
+export async function GET(request: Request): Promise<Response> {
+  const auth = request.headers.get("authorization") ?? "";
+  const recibido = auth.startsWith("Bearer ") ? auth.slice(7) : null;
+  if (!secretoValido(recibido, process.env.CRON_SECRET)) {
+    return NextResponse.json({ error: "No autorizado." }, { status: 401 });
+  }
+  const secreto = process.env.PREPARAR_CARRERA_DB_SECRET?.trim();
+  if (!secreto || secreto.length < 24) {
+    console.warn("[cron.preparar-carrera] sin PREPARAR_CARRERA_DB_SECRET: no se rehace nada");
+    return NextResponse.json({ ok: true, sin_configurar: true });
+  }
+  const cliente = clienteSinSesion();
+  const ahora = new Date();
+  const vapid = readVapidConfig();
+  const secretoDelGrupo = process.env.GRUPO_CRON_DB_SECRET?.trim();
+  const r = await pasadaDeLaD7({
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    cliente: cliente as any,
+    secreto,
+    ahora,
+    prevision: previsionDeLaSede(ahora),
+    redactor: redactorDelCron(),
+    coste: costeDeLaProsa,
+    avisarAtleta:
+      vapid && secretoDelGrupo
+        ? async (athleteId, informeId, carrera) => {
+            const s = await avisarDelGrupoSinSesion(cliente, secretoDelGrupo, new Map([[athleteId, buildInformeCarreraPushPayload(informeId, carrera)]]), vapid, "aviso de preparar carrera");
+            return (s?.sent ?? 0) > 0;
+          }
+        : undefined,
+    // Sin proveedor de correo (DU-03) no hay aviso a las peticiones públicas: quedan sin marcar.
+    avisarPeticion: undefined,
+  });
+  if (!r.ok) return NextResponse.json(r, { status: 500 });
+  return NextResponse.json(r);
+}

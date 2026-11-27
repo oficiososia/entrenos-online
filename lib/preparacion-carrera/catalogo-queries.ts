@@ -72,3 +72,33 @@ export async function leerEntradaDelCatalogo(
     return { ok: false, sinActivar: false };
   }
 }
+
+/**
+ * La edición más próxima (de hoy en adelante) de una carrera por su `clave`
+ * («maraton-sevilla», «im-barcelona»): la URL de la página pública. `datos:
+ * null` si no hay ninguna visible por venir.
+ */
+export async function leerEntradaPorClave(
+  cliente: ClienteDelCatalogo,
+  clave: string,
+  hoy: string,
+): Promise<LecturaDelCatalogo<EntradaDelCatalogo | null>> {
+  try {
+    const { data, error } = await cliente
+      .from(TABLAS_PREPARAR.catalogo)
+      .select(COLUMNAS_CATALOGO)
+      .eq("clave", clave)
+      .gte("fecha", hoy)
+      .order("fecha", { ascending: true })
+      .limit(1);
+    if (error) {
+      if (!esSinActivar(error)) console.error("[preparacion.catalogo.clave]", error.code, error.message);
+      return { ok: false, sinActivar: esSinActivar(error) };
+    }
+    const fila = ((data ?? []) as Array<Record<string, unknown>>)[0];
+    return { ok: true, datos: fila ? entradaDelCatalogoDeFila(fila) : null };
+  } catch (e) {
+    console.error("[preparacion.catalogo.clave]", e);
+    return { ok: false, sinActivar: false };
+  }
+}

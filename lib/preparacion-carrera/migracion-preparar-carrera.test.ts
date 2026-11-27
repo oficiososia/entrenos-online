@@ -29,7 +29,7 @@ import path from "node:path";
 import { PGlite } from "@electric-sql/pglite";
 import { beforeAll, describe, expect, it } from "vitest";
 
-import { CLAVES_PROHIBIDAS_PARA_LA_IA, VALORES_DE_RESPUESTA } from "./modelo";
+import { CLAVES_PROHIBIDAS_PARA_LA_IA, LIMITES_NUMERICOS_DE_RESPUESTA, VALORES_DE_RESPUESTA } from "./modelo";
 
 const DIR = path.resolve(__dirname, "../../supabase/migrations");
 const PRIMERA = readFileSync(path.join(DIR, "20261127100000_preparar_carrera.sql"), "utf8");
@@ -293,6 +293,9 @@ describe("el formulario público — antes de confirmar", () => {
     expect((await pedir({ email: "c3@ejemplo.es", respuestas: { comentario: "me duele" } })).resultado).toBe("datos_no_validos");
     expect((await pedir({ email: "c4@ejemplo.es", respuestas: { tiempo_objetivo_min: 12.5 } })).resultado).toBe("datos_no_validos");
     expect((await pedir({ email: "c5@ejemplo.es", respuestas: { tiempo_objetivo_min: 210, volumen_semanal_h: "6_a_10", sesion_larga_min: null } })).resultado).toBe("ok");
+    expect((await pedir({ email: "c6@ejemplo.es", respuestas: { marca_s: 599 } })).resultado).toBe("datos_no_validos");
+    expect((await pedir({ email: "c7@ejemplo.es", respuestas: { marca_distancia: "15k" } })).resultado).toBe("datos_no_validos");
+    expect((await pedir({ email: "c8@ejemplo.es", respuestas: { marca_s: 2700, marca_distancia: "10k" } })).resultado).toBe("ok");
   });
 
   it("solo carreras visibles con fecha de los próximos 11 meses; el correo, con forma de correo", async () => {
@@ -631,6 +634,12 @@ describe("las listas de la base y las del código coinciden", () => {
     const m = /v_valores constant jsonb := '(\{[^']*\})';/.exec(PRIMERA);
     expect(m).not.toBeNull();
     expect(JSON.parse(m![1]!)).toEqual(VALORES_DE_RESPUESTA);
+  });
+
+  it("los límites de los números (v_limites = LIMITES_NUMERICOS_DE_RESPUESTA)", () => {
+    const m = /v_limites constant jsonb := '(\{[^']*\})';/.exec(PRIMERA);
+    expect(m).not.toBeNull();
+    expect(JSON.parse(m![1]!)).toEqual(LIMITES_NUMERICOS_DE_RESPUESTA);
   });
 
   it("las claves prohibidas para la IA (CHECK de entradas_ia = CLAVES_PROHIBIDAS_PARA_LA_IA)", () => {

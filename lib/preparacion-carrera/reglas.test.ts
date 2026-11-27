@@ -1,0 +1,304 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  aclimatacionAlCalor,
+  afinamiento,
+  bandaDeBebida,
+  bandaDeSodio,
+  banderaSanitaria,
+  biciYTransicion,
+  cafeina,
+  cargaDeHidratos,
+  climaDeLasReglas,
+  comidaPrevia,
+  duracionPrevista,
+  entrenarElIntestino,
+  hidratosEnCarrera,
+  horaMenos,
+  PARAMETROS_POR_DEFECTO,
+  parametrosCon,
+  riegel,
+  ritmoDeCarrera,
+  type EntradaDeLasReglas,
+} from "./reglas";
+import type { ClimaDelInforme } from "./modelo";
+
+const P = PARAMETROS_POR_DEFECTO;
+
+function entrada(cambios: Partial<EntradaDeLasReglas> = {}): EntradaDeLasReglas {
+  return {
+    distancia: "marathon",
+    deporte: "run",
+    fecha: "2027-02-21",
+    hora_salida: "08:30",
+    metros: { natacion: null, bici: null, carrera: null },
+    puntos: [],
+    respuestas: {},
+    clima: null,
+    adulto: true,
+    hoy: "2026-12-01",
+    ...cambios,
+  };
+}
+
+const tipico = (aire_max_c: number | null): ClimaDelInforme => ({
+  origen: "tipico",
+  aire_max_c,
+  aire_min_c: null,
+  agua_c: null,
+  humedad_pct: null,
+  viento_kmh: null,
+  wbgt_c: null,
+  consultado_at: null,
+  fuente: null,
+});
+
+const prevision = (wbgt_c: number | null, aire_max_c: number | null = 25): ClimaDelInforme => ({ ...tipico(aire_max_c), origen: "prevision", wbgt_c });
+
+describe("R1 · hidratos por hora", () => {
+  const tri = entrada({ distancia: "ironman", deporte: "triathlon" });
+
+  it("los cortes por duración: < 45 nada, < 75 poco, ≤ 150 banda media, > 150 banda larga", () => {
+    expect(hidratosEnCarrera(44, entrada(), P).tipo).toBe("nada");
+    expect(hidratosEnCarrera(45, entrada(), P).tipo).toBe("poco");
+    expect(hidratosEnCarrera(74, entrada(), P).tipo).toBe("poco");
+    expect(hidratosEnCarrera(75, entrada(), P)).toMatchObject({ tipo: "gramos", g_h: { min: 30, max: 60 } });
+    expect(hidratosEnCarrera(150, tri, P).g_h).toEqual({ min: 30, max: 60 });
+    const largo = hidratosEnCarrera(151, { ...tri, respuestas: { hidratos_entreno_g_h: "mas_de_60" } }, P);
+    expect(largo.g_h).toEqual({ min: 60, max: 90 });
+    expect(hidratosEnCarrera(null, entrada(), P).tipo).toBe("sin_datos");
+  });
+
+  it("sin intestino entrenado, techo de 60 g/h; con él, hasta 90 y nunca más", () => {
+    const sin = hidratosEnCarrera(600, { ...tri, respuestas: { hidratos_entreno_g_h: "30_a_60" } }, P);
+    expect(sin).toMatchObject({ g_h: { min: 30, max: 60 }, recortado_por: "intestino", intestino_entrenado: false, dos_fuentes: false });
+    const con = hidratosEnCarrera(600, { ...tri, respuestas: { hidratos_entreno_g_h: "mas_de_60" } }, P);
+    expect(con.g_h!.max).toBe(90);
+    expect(con).toMatchObject({ dos_fuentes: true, ratio_fructosa_glucosa: "0,8:1" });
+    // El techo absoluto manda aunque el entrenador suba la banda larga.
+    const P2 = parametrosCon({ R1: { banda_larga_gh: { min: 60, max: 120 } } });
+    expect(hidratosEnCarrera(600, { ...tri, respuestas: { hidratos_entreno_g_h: "mas_de_60" } }, P2).g_h!.max).toBe(90);
+  });
+
+  it("carrera a pie: tope inicial de 60 g/h aunque tenga el intestino entrenado; en triatlón, a pie también", () => {
+    const pie = hidratosEnCarrera(240, entrada({ respuestas: { hidratos_entreno_g_h: "mas_de_60" } }), P);
+    expect(pie.g_h).toEqual({ min: 30, max: 60 });
+    expect(pie.recortado_por).toBe("carrera_a_pie");
+    const t = hidratosEnCarrera(600, { ...tri, respuestas: { hidratos_entreno_g_h: "mas_de_60" } }, P);
+    expect(t.por_tramo).toEqual({ bici: { min: 60, max: 90 }, carrera: { min: 30, max: 60 } });
+  });
+
+  it("no depende del peso ni del sexo (no los recibe) y cada salida lleva regla y grado", () => {
+    const h = hidratosEnCarrera(200, entrada(), P);
+    expect(h.regla).toBe("R1");
+    expect(h.grado).toBe("baja");
+  });
+
+  it("los cortes son parámetros del entrenador", () => {
+    const P2 = parametrosCon({ R1: { corte_nada_min: 30 } });
+    expect(hidratosEnCarrera(40, entrada(), P2).tipo).toBe("poco");
+    expect(PARAMETROS_POR_DEFECTO.R1.corte_nada_min.valor).toBe(45);
+  });
+});
+
+describe("R2 · entrenar el intestino", () => {
+  const h = hidratosEnCarrera(600, entrada({ distancia: "ironman", deporte: "triathlon", respuestas: { hidratos_entreno_g_h: "mas_de_60" } }), P);
+
+  it("aviso a D-28 cuando hay gramos; si queda menos, «tarde» (empezar cuanto antes)", () => {
+    expect(entrenarElIntestino(h, {}, P, 80)).toMatchObject({ aplica: true, desde_dia: -28, tarde: false, dias_min: 14 });
+    expect(entrenarElIntestino(h, {}, P, 10)).toMatchObject({ desde_dia: -28, tarde: true });
+    expect(entrenarElIntestino(h, {}, P, 28).tarde).toBe(false);
+    expect(entrenarElIntestino(hidratosEnCarrera(60, entrada(), P), {}, P, 80).aplica).toBe(false);
+  });
+
+  it("sube hasta la banda solo si lo que tolera se queda corto", () => {
+    expect(entrenarElIntestino(h, { hidratos_entreno_g_h: "hasta_30" }, P, 80)).toMatchObject({ tolera_hasta_gh: 30, subir_hasta_gh: 90 });
+    expect(entrenarElIntestino(h, { hidratos_entreno_g_h: "mas_de_60" }, P, 80).subir_hasta_gh).toBeNull();
+    expect(entrenarElIntestino(h, {}, P, 80).subir_hasta_gh).toBe(90);
+  });
+});
+
+describe("R3 · carga de hidratos (solo > 90 min, en tabla por peso)", () => {
+  it("el umbral es estricto", () => {
+    expect(cargaDeHidratos(90, P).aplica).toBe(false);
+    expect(cargaDeHidratos(91, P).aplica).toBe(true);
+    expect(cargaDeHidratos(null, P).aplica).toBe(false);
+  });
+
+  it("g por día de 8 a 10 g/kg, durante 36–48 h, por tramos de peso", () => {
+    const c = cargaDeHidratos(200, P);
+    expect(c).toMatchObject({ gkg_dia: { min: 8, max: 10 }, horas: { min: 36, max: 48 }, regla: "R3", grado: "moderada" });
+    expect(c.tabla[0]).toEqual({ peso_kg: 50, g_min: 400, g_max: 500 });
+    expect(c.tabla.at(-1)).toEqual({ peso_kg: 95, g_min: 760, g_max: 950 });
+    expect(cargaDeHidratos(60, P).tabla).toEqual([]);
+  });
+});
+
+describe("R4 · comida previa", () => {
+  it("1–4 g/kg entre 3 y 2 h antes de la salida", () => {
+    const c = comidaPrevia(entrada(), P);
+    expect(c).toMatchObject({ gkg: { min: 1, max: 4 }, desde: "05:30", hasta: "06:30", sin_comer_antes_de_nadar_min: null });
+    expect(c.tabla.find((f) => f.peso_kg === 70)).toEqual({ peso_kg: 70, g_min: 70, g_max: 280 });
+  });
+
+  it("sin hora o cruzando la medianoche, sin ventana; en triatlón, 30 min sin comer antes de nadar", () => {
+    expect(comidaPrevia(entrada({ hora_salida: null }), P).desde).toBeNull();
+    expect(horaMenos("01:00", 3)).toBeNull();
+    expect(horaMenos("09:15", 2)).toBe("07:15");
+    expect(comidaPrevia(entrada({ distancia: "olympic", deporte: "triathlon" }), P).sin_comer_antes_de_nadar_min).toBe(30);
+  });
+});
+
+describe("R5 · afinamiento", () => {
+  it("volumen −50 % (41–60), frecuencia −20 % como mucho; días por distancia EXTRAPOLADOS", () => {
+    const a = afinamiento(entrada(), P);
+    expect(a).toMatchObject({ aplica: true, dias: { min: 14, max: 21 }, recorte_volumen_pct: 50, recorte_volumen_rango_pct: { min: 41, max: 60 }, recorte_frecuencia_max_pct: 20 });
+    expect(a).toMatchObject({ regla: "R5", grado: "ausente", extrapolado: true, propuesta: true });
+    expect(afinamiento(entrada({ distancia: "half_marathon" }), P).dias).toEqual({ min: 7, max: 10 });
+    expect(afinamiento(entrada({ distancia: "70.3" }), P).dias).toEqual({ min: 10, max: 14 });
+    expect(afinamiento(entrada({ distancia: "custom" }), P).aplica).toBe(false);
+  });
+
+  it("si faltan menos días que el más corto, ya está dentro", () => {
+    expect(afinamiento(entrada({ hoy: "2027-02-08" }), P).ya_dentro).toBe(true);
+    expect(afinamiento(entrada({ hoy: "2027-02-07" }), P).ya_dentro).toBe(false);
+  });
+});
+
+describe("R6 · aclimatación al calor (desde la climatología y solo si pide antelación)", () => {
+  it("con la máxima típica en el umbral, de D-21 a D-8", () => {
+    expect(aclimatacionAlCalor(entrada({ clima: tipico(25) }), P)).toMatchObject({ aplica: true, motivo: "calor_tipico", desde_dia: -21, hasta_dia: -8, dias: { min: 7, ideal: 14 } });
+    expect(aclimatacionAlCalor(entrada({ clima: tipico(24.9) }), P)).toMatchObject({ aplica: false, motivo: "fresco" });
+    expect(aclimatacionAlCalor(entrada({ clima: null }), P).motivo).toBe("sin_clima");
+    expect(aclimatacionAlCalor(entrada({ clima: tipico(null) }), P).motivo).toBe("sin_clima");
+  });
+
+  it("sin margen (menos de 7 días) no se propone; con 10 días, «tarde»", () => {
+    expect(aclimatacionAlCalor(entrada({ clima: tipico(30), hoy: "2027-02-15" }), P).motivo).toBe("sin_margen");
+    expect(aclimatacionAlCalor(entrada({ clima: tipico(30), hoy: "2027-02-11" }), P)).toMatchObject({ desde_dia: -21, tarde: true });
+  });
+
+  it("con la previsión (D-7) solo avisa si viene calor: ya no hay antelación", () => {
+    expect(aclimatacionAlCalor(entrada({ clima: prevision(20) }), P)).toMatchObject({ aplica: true, motivo: "calor_previsto_tarde", desde_dia: null });
+    expect(aclimatacionAlCalor(entrada({ clima: prevision(19.9) }), P).aplica).toBe(false);
+  });
+});
+
+describe("R7 · ritmo (siempre un rango)", () => {
+  it("Riegel 1,06 da el extremo rápido y 1,08 el lento, hasta la media", () => {
+    const r = ritmoDeCarrera(entrada({ distancia: "half_marathon", respuestas: { marca_distancia: "10k", marca_s: 2700 } }), P);
+    expect(r.aplica).toBe(true);
+    expect(r.tiempo_s!.rapido).toBe(Math.round(riegel(2700, 10000, 21097.5, 1.06)));
+    expect(r.tiempo_s!.lento).toBe(Math.round(riegel(2700, 10000, 21097.5, 1.08)));
+    expect(r.tiempo_s!.lento).toBeGreaterThan(r.tiempo_s!.rapido);
+    expect(r.incertidumbre_min).toBeNull();
+    expect(r.tramos.map((t) => t.tramo)).toEqual(["primera_mitad", "segunda_mitad"]);
+  });
+
+  it("maratón: el lento es el mayor de Riegel 1,08 y Riegel + 10 min, con ±15 min dicho", () => {
+    const r = ritmoDeCarrera(entrada({ respuestas: { marca_distancia: "media", marca_s: 6300 } }), P);
+    const rapido = riegel(6300, 21097.5, 42195, 1.06);
+    expect(r.tiempo_s!.rapido).toBe(Math.round(rapido));
+    expect(r.tiempo_s!.lento).toBe(Math.round(Math.max(riegel(6300, 21097.5, 42195, 1.08), rapido + 600)));
+    expect(r.incertidumbre_min).toBe(15);
+    expect(r.frenazo_tipico_pct).toEqual({ min: 11.7, max: 15.6 });
+  });
+
+  it("solo con objetivo, ±2 % alrededor; sin nada, no hay ritmo; nunca desde el umbral", () => {
+    const r = ritmoDeCarrera(entrada({ respuestas: { tiempo_objetivo_min: 240 } }), P);
+    expect(r).toMatchObject({ origen: "objetivo", tiempo_s: { rapido: Math.round(14400 * 0.98), lento: Math.round(14400 * 1.02) } });
+    expect(ritmoDeCarrera(entrada(), P)).toMatchObject({ aplica: false, motivo: "sin_marca_ni_objetivo", tiempo_s: null });
+    expect(ritmoDeCarrera(entrada({ distancia: "ironman", deporte: "triathlon" }), P).motivo).toBe("triatlon");
+  });
+
+  it("avisa si el objetivo es más rápido que lo que da la marca", () => {
+    const r = ritmoDeCarrera(entrada({ respuestas: { marca_distancia: "media", marca_s: 6300, tiempo_objetivo_min: 210 } }), P);
+    expect(r.objetivo_mas_rapido_que_la_marca).toBe(true);
+    expect(ritmoDeCarrera(entrada({ respuestas: { marca_distancia: "media", marca_s: 6300, tiempo_objetivo_min: 240 } }), P).objetivo_mas_rapido_que_la_marca).toBe(false);
+  });
+
+  it("calor: solo con la PREVISIÓN, a ≤ 7 días y con WBGT > 15; 0,3–0,4 % por °C a todo el rango", () => {
+    const base = { respuestas: { marca_distancia: "media" as const, marca_s: 6300 } };
+    const sin = ritmoDeCarrera(entrada(base), P).tiempo_s!;
+    const con = ritmoDeCarrera(entrada({ ...base, clima: prevision(25), hoy: "2027-02-14" }), P);
+    expect(con.ajuste_calor).toEqual({ wbgt_c: 25, pct: { min: 3, max: 4 } });
+    expect(con.tiempo_s!.rapido).toBe(Math.round(sin.rapido * 1.03));
+    expect(ritmoDeCarrera(entrada({ ...base, clima: prevision(25), hoy: "2027-02-13" }), P).ajuste_calor).toBeNull();
+    expect(ritmoDeCarrera(entrada({ ...base, clima: prevision(15), hoy: "2027-02-14" }), P).ajuste_calor).toBeNull();
+    // Nunca desde la climatología, aunque el mes sea caluroso.
+    expect(ritmoDeCarrera(entrada({ ...base, clima: { ...tipico(35), wbgt_c: 30 }, hoy: "2027-02-14" }), P).ajuste_calor).toBeNull();
+  });
+});
+
+describe("R9 · triatlón: bici y transición", () => {
+  it("sin % de FTP por defecto: lo acuerda el entrenador", () => {
+    expect(biciYTransicion(entrada({ distancia: "ironman", deporte: "triathlon" }), P)).toMatchObject({ aplica: true, pct_ftp: null, iv_max: null, primer_km_mas_lento_pct: 5 });
+  });
+
+  it("con el % que fija el entrenador, y su índice de variabilidad", () => {
+    const P2 = parametrosCon({ R9: { pct_ftp: { ironman: { min: 65, max: 72 } } } });
+    expect(biciYTransicion(entrada({ distancia: "ironman", deporte: "triathlon" }), P2)).toMatchObject({ pct_ftp: { min: 65, max: 72 }, iv_max: 1.05 });
+    expect(biciYTransicion(entrada(), P).aplica).toBe(false);
+  });
+});
+
+describe("R10 · clima típico y previsión", () => {
+  it("el ajuste de ritmo solo con la previsión y dentro de los días de ajuste", () => {
+    expect(climaDeLasReglas(entrada({ clima: prevision(20), hoy: "2027-02-14" }), P).ajuste_de_ritmo).toBe(true);
+    expect(climaDeLasReglas(entrada({ clima: prevision(20), hoy: "2027-02-13" }), P).ajuste_de_ritmo).toBe(false);
+    expect(climaDeLasReglas(entrada({ clima: tipico(20), hoy: "2027-02-14" }), P).ajuste_de_ritmo).toBe(false);
+    expect(climaDeLasReglas(entrada({ clima: tipico(20), hoy: "2027-02-01" }), P).dias_hasta_la_prevision).toBe(13);
+  });
+});
+
+describe("R11 · cafeína: «hasta 200 mg», sin peso", () => {
+  it("solo adultos; si no se sabe, condicionada a serlo", () => {
+    expect(cafeina(entrada(), P)).toMatchObject({ aplica: true, mg_max_toma: 200, minutos_antes: 60, solo_si_adulto: false, grado: "moderada" });
+    expect(cafeina(entrada({ adulto: false }), P).aplica).toBe(false);
+    expect(cafeina(entrada({ adulto: null }), P)).toMatchObject({ aplica: true, solo_si_adulto: true });
+  });
+});
+
+describe("R12 · banderas sanitarias", () => {
+  it("una frase fija, sin más", () => {
+    expect(banderaSanitaria(P)).toEqual({ texto: "Esto conviene hablarlo con un profesional sanitario.", regla: "R12", grado: "alta" });
+  });
+});
+
+describe("H1 · H2 · bandas de bebida y sodio (nunca L/h ni mg/h)", () => {
+  it("menos de 60 min, nada que decir", () => {
+    expect(bandaDeBebida(59, prevision(30), P)).toMatchObject({ banda: null, motivo: "menos_de_60_min" });
+    expect(bandaDeBebida(60, prevision(17.9), P).banda).toBe("baja");
+  });
+
+  it("por WBGT de la previsión: 18 moderada, 23 alta", () => {
+    expect(bandaDeBebida(120, prevision(18), P)).toMatchObject({ banda: "moderada", indice: "wbgt" });
+    expect(bandaDeBebida(120, prevision(22.9), P).banda).toBe("moderada");
+    expect(bandaDeBebida(120, prevision(23), P).banda).toBe("alta");
+  });
+
+  it("sin WBGT, por la máxima típica: 20 moderada, 27 alta; sin clima, sin datos", () => {
+    expect(bandaDeBebida(120, tipico(19.9), P)).toMatchObject({ banda: "baja", indice: "aire_max" });
+    expect(bandaDeBebida(120, tipico(20), P).banda).toBe("moderada");
+    expect(bandaDeBebida(120, tipico(27), P).banda).toBe("alta");
+    expect(bandaDeBebida(120, null, P)).toMatchObject({ banda: null, motivo: "sin_datos" });
+  });
+
+  it("sodio: al gusto salvo en sesión larga (≥ 240 min) con bebida moderada o alta", () => {
+    const alta = bandaDeBebida(300, prevision(25), P);
+    expect(bandaDeSodio(239, alta, P).banda).toBe("baja");
+    expect(bandaDeSodio(240, alta, P)).toMatchObject({ banda: "alta", regla: "H2" });
+    expect(bandaDeSodio(300, bandaDeBebida(300, prevision(19), P), P).banda).toBe("moderada");
+    expect(bandaDeSodio(300, bandaDeBebida(300, prevision(10), P), P).banda).toBe("baja");
+    expect(bandaDeSodio(30, bandaDeBebida(30, prevision(25), P), P)).toMatchObject({ banda: null, motivo: "menos_de_60_min" });
+  });
+});
+
+describe("duración prevista", () => {
+  it("objetivo, si no la marca, si no la típica (marcada como genérica)", () => {
+    expect(duracionPrevista(entrada({ respuestas: { tiempo_objetivo_min: 230 } }), P, null)).toMatchObject({ min: 230, origen: "objetivo" });
+    const r = ritmoDeCarrera(entrada({ respuestas: { marca_distancia: "media", marca_s: 6300 } }), P);
+    expect(duracionPrevista(entrada(), P, r).origen).toBe("marca");
+    expect(duracionPrevista(entrada(), P, null)).toMatchObject({ min: 270, origen: "tipica", grado: "muy_baja", propuesta: true });
+  });
+});

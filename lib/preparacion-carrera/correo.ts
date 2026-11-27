@@ -1,0 +1,130 @@
+/**
+ * NACE EN NEXO y se copia aquí idéntico (`npm run espejo:check` del atleta):
+ * `entrenos-atleta/lib/preparacion-carrera/correo.ts`. Aquí lo usa el cron
+ * de D-7 (el aviso a una petición pública).
+ *
+ * LOS CORREOS DE «PREPARAR CARRERA», detrás de una INTERFAZ: hoy NO hay
+ * proveedor de correo (DU-03/DU-04, CHECKLIST C-05), así que el único
+ * `EnviadorDeCorreo` es el de CONSOLA, que no manda nada y lo dice (sin el
+ * cuerpo ni la dirección: G-01). Elegir proveedor = escribir un enviador que
+ * cumpla la interfaz (Resend, Postmark, Amazon SES, Brevo… con DPA y servidor
+ * en la UE o garantías) y devolverlo en `enviadorDelEntorno`.
+ *
+ * Los textos son los de docs/legal/preparar-carrera/TEXTOS.md §2 (servicio:
+ * confirmación, entrega, D-7) y §3 (comercial, con su pie y las cabeceras
+ * `List-Unsubscribe` + `List-Unsubscribe-Post`, RFC 8058). Los del servicio
+ * NO llevan ofertas (C-08) ni cifras del informe (H-05). Puro.
+ */
+
+export type TipoDeCorreo = "confirmacion" | "entrega" | "d7" | "comercial";
+
+export interface Correo {
+  tipo: TipoDeCorreo;
+  para: string;
+  asunto: string;
+  texto: string;
+  cabeceras: Record<string, string>;
+}
+
+export interface EnviadorDeCorreo {
+  /** Nombre para los registros («consola», «resend»…). */
+  nombre: string;
+  /** ¿Sale de verdad? El de consola, no. */
+  real: boolean;
+  enviar(c: Correo): Promise<{ enviado: boolean }>;
+}
+
+/** El de hoy: no envía, deja una línea sin datos personales. */
+export const enviadorDeConsola: EnviadorDeCorreo = {
+  nombre: "consola",
+  real: false,
+  async enviar(c) {
+    console.info(JSON.stringify({ event: "preparar_carrera.correo_sin_proveedor", tipo: c.tipo }));
+    return { enviado: false };
+  },
+};
+
+/** El enviador del servidor. Sin proveedor elegido, el de consola. */
+export function enviadorDelEntorno(env: Record<string, string | undefined> = process.env): EnviadorDeCorreo {
+  void env.PREPARAR_CARRERA_CORREO; // Aquí irá el proveedor que elija el dueño.
+  return enviadorDeConsola;
+}
+
+export interface DatosDelCorreo {
+  para: string;
+  carrera: string;
+  /** El nombre del entrenador (`RESPONSABLE_NOMBRE`) y su contacto. */
+  responsable: string;
+  contacto: string;
+  /** URL absolutas. */
+  paginaUrl: string;
+  privacidadUrl: string;
+  enlacePersonalUrl: string | null;
+}
+
+const pieDelServicio = (d: DatosDelCorreo) =>
+  [
+    "",
+    "—",
+    `Te escribimos porque pediste un informe de carrera en ${d.paginaUrl}.`,
+    d.enlacePersonalUrl ? `Gestiona tus datos (ver, descargar o borrar): ${d.enlacePersonalUrl}` : null,
+    `Privacidad: ${d.privacidadUrl}. Responsable: ${d.responsable} · ${d.contacto}`,
+  ]
+    .filter((x): x is string => x !== null)
+    .join("\n");
+
+/** TEXTOS §2.1. `soloInformeUrl` solo si marcó la casilla comercial. */
+export function correoDeConfirmacion(d: DatosDelCorreo, confirmarUrl: string, soloInformeUrl: string | null): Correo {
+  const texto = [
+    "Hola:",
+    "",
+    `Alguien —esperamos que tú— ha pedido un informe para ${d.carrera} con esta dirección. Para prepararlo, confírmalo:`,
+    confirmarUrl,
+    ...(soloInformeUrl ? ["", `Al confirmar, también se activan los correos de ${d.responsable} que pediste. Si ya no los quieres, confirma solo el informe:`, soloInformeUrl] : []),
+    "",
+    "Si no lo has pedido tú, no hagas nada: borraremos estos datos en 72 horas y no te volveremos a escribir.",
+    pieDelServicio(d),
+  ].join("\n");
+  return { tipo: "confirmacion", para: d.para, asunto: `Confirma tu correo para recibir tu informe de ${d.carrera}`, texto, cabeceras: {} };
+}
+
+/** TEXTOS §2.2. Sin cifras ni PDF adjunto (H-05). */
+export function correoDeEntrega(d: DatosDelCorreo, informeUrl: string, fechaD7: string | null, sinD7Url: string | null): Correo {
+  const texto = [
+    `Ya está: ${informeUrl}`,
+    "",
+    "Recuerda: es una pauta orientativa general, no consejo médico ni dietético. Prueba en tus entrenos lo que vayas a tomar en carrera.",
+    ...(fechaD7 ? ["", `El ${fechaD7} te mandaremos la versión con la previsión del tiempo.${sinD7Url ? ` ¿No la quieres? ${sinD7Url}` : ""}`] : []),
+    pieDelServicio(d),
+  ].join("\n");
+  return { tipo: "entrega", para: d.para, asunto: `Tu informe para ${d.carrera}`, texto, cabeceras: {} };
+}
+
+/** TEXTOS §2.3. */
+export function correoDeD7(d: DatosDelCorreo, informeUrl: string, cambioLaCarrera: boolean): Correo {
+  const texto = [
+    `Hemos rehecho tu informe con la previsión para el día de la carrera: ${informeUrl}`,
+    ...(cambioLaCarrera ? ["", "Ha cambiado información de la carrera desde tu primer informe; compruébala en la web oficial."] : []),
+    pieDelServicio(d),
+  ].join("\n");
+  return { tipo: "d7", para: d.para, asunto: `Tu informe de ${d.carrera}, actualizado con el tiempo`, texto, cabeceras: {} };
+}
+
+/** TEXTOS §3.1: el pie obligatorio y la baja en un clic (RFC 8058). El cuerpo lo escribe el entrenador. */
+export function correoComercial(d: DatosDelCorreo & { fechaConsentimiento: string }, asunto: string, cuerpo: string, bajaUrl: string, bajaPostUrl: string, avisoLegalUrl: string): Correo {
+  const texto = [
+    cuerpo,
+    "",
+    "—",
+    `Recibes este correo porque pediste a ${d.responsable} información sobre sus servicios cuando solicitaste tu informe de ${d.carrera} el ${d.fechaConsentimiento}.`,
+    `Darme de baja (un toque, sin contraseña): ${bajaUrl} · o escribe «baja» a ${d.contacto}.`,
+    `${d.responsable} · ${d.contacto} · Privacidad: ${d.privacidadUrl} · Aviso legal: ${avisoLegalUrl}`,
+  ].join("\n");
+  return {
+    tipo: "comercial",
+    para: d.para,
+    asunto,
+    texto,
+    cabeceras: { "List-Unsubscribe": `<${bajaPostUrl}>, <mailto:${d.contacto}?subject=baja>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" },
+  };
+}

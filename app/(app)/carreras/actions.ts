@@ -31,6 +31,7 @@ import {
   type ResultadoCon,
 } from "@/lib/carreras/carreras-escritura";
 import { leerListaDeCarreras } from "@/lib/carreras/importar";
+import { enlazarAlCatalogo } from "@/lib/preparacion-carrera/en-el-calendario";
 
 function revalidar(): void {
   revalidatePath("/carreras", "page");
@@ -130,6 +131,20 @@ export async function importarCarrerasAction(
     grupoId,
     altaDetalle: `pegado en el calendario el ${new Date().toISOString().slice(0, 10)}`,
   });
+  if (r.ok) revalidar();
+  return r;
+}
+
+/**
+ * «Preparar carrera»: enlaza una carrera del calendario a su ficha del
+ * catálogo común (`carreras.catalogo_id`), o la desenlaza con `null`. Delega
+ * en `lib/preparacion-carrera/en-el-calendario.ts`.
+ */
+export async function enlazarAlCatalogoAction(carreraId: string, catalogoId: string | null): Promise<Resultado> {
+  await requireCoach();
+  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  if (!uuid.test(carreraId) || (catalogoId !== null && !uuid.test(catalogoId))) return { ok: false, error: "Falta la carrera." };
+  const r = await enlazarAlCatalogo(await createClient(), carreraId, catalogoId);
   if (r.ok) revalidar();
   return r;
 }

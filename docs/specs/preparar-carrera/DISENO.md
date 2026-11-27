@@ -1,7 +1,9 @@
 # Preparar carrera — diseño de la capa de datos
 
-> **Estado (27-nov-2026)**: capa de datos ESCRITA y probada en PGlite; **sin aplicar** en
-> la base; **sin pantallas**; el formulario público **APAGADO**. Decisiones del dueño del
+> **Estado (27-nov-2026, tarde)**: capa de datos ESCRITA y probada en PGlite; **sin aplicar**
+> en la base. **Construidos** el motor de reglas, el validador, la prosa con IA, el informe
+> imprimible, el flujo de Nexo, la página pública (APAGADA), el cron de D-7 y lo del
+> entrenador en /carreras (§8). El formulario público sigue **APAGADO**. Decisiones del dueño del
 > 27-nov (abajo, §1) y borradores legales en [`docs/legal/preparar-carrera/`](../../legal/preparar-carrera/)
 > (`REGISTRO`, `EIPD`, `TEXTOS`, **`CHECKLIST`**). Datos del calendario en [`datos/`](datos/).
 > Evidencia de hidratación: [`docs/investigacion/hidratacion-y-calor-evidencia.md`](../../investigacion/hidratacion-y-calor-evidencia.md) §10.
@@ -98,7 +100,7 @@ persona es una **petición**, y la lista comercial son **destinatarios**.
    con 18+ y no se dio de baja **después** de marcarla, la apunta en la lista comercial
    con su ficha de baja y su propia prueba. «Confirmar solo el informe» guarda la
    retirada.
-5. El **generador** (no construido) lee la carrera, calcula las cifras **por reglas**, arma
+5. El **generador** (`generar.ts`, §8) lee la carrera, calcula las cifras **por reglas**, arma
    `entradas_ia` con `entradasParaLaIA` (lista blanca), pide la prosa y escribe con
    `informe_carrera_guardar` (por versión: si cambió entretanto, no escribe). Fija
    `clima_origen = 'tipico'` y `regenerar_at = momentoDeRegenerar(fecha)` (D-7, 5:00 UTC).
@@ -123,7 +125,7 @@ aunque haya dado `ia_salud`). «Descargar mis datos» lleva la sección `informe
 
 ### 3.3 La regeneración de D-7
 
-El cron (no construido) llama a `informes_carrera_para_regenerar(hasta = ahora)`: informes
+El cron (`/api/cron/preparar-carrera`, 5:15 UTC, entrenos-online) llama a `informes_carrera_para_regenerar(hasta = ahora)`: informes
 **listos**, hechos con el clima **típico**, con `regenerar_at` vencido y carrera no pasada
 (de una petición: solo confirmada y con `actualizar_d7`). Para cada uno: previsión de la
 sede (necesita `lat`/`lon` en el catálogo; sin ellas, queda con el típico y un aviso),
@@ -150,10 +152,10 @@ nuevas cifras, `informe_carrera_guardar(…, regeneracion = true)` (sube la vers
 |---|---|---|
 | Formulario público | **dos interruptores apagados**: `formulario_publico_activo = 0` en la base y `PREPARAR_CARRERA_PUBLICO` sin poner en el servidor | falta el visto bueno legal (`CHECKLIST.md` §1: AB-01, 02, 04, 05, 11, 12) |
 | Textos de las casillas | **BORRADOR** (`TEXTOS_PUBLICOS_SON_BORRADOR`; versiones `pc-…-borrador-…`) | revisión del abogado (AB-11); al aprobarse, versión nueva |
-| Protección contra bots | no existe | etapa siguiente (DU-09, F-01/F-02) |
-| Correos (confirmación, entrega, D-7, comerciales) | no existe proveedor | DU-03/DU-04 |
-| Generador de cifras y prosa, cron D-7, PDF | no construidos | las reglas vienen después (decisión 2); OpenAI con DPA y tope de gasto (DU-05) |
-| Pantallas (página pública, enlace personal, Nexo, bandeja del entrenador) | no construidas | esta etapa es la capa de datos |
+| Protección contra bots | campo trampa + tiempo mínimo (F-02) **hechos**; el proveedor, detrás de `ComprobadorDeBots` (`anti-bots.ts`), **sin elegir** | DU-09: Turnstile o Vercel BotID |
+| Correos (confirmación, entrega, D-7, comerciales) | textos y cabeceras hechos (`correo.ts`); el enviador es el de **consola** (no manda nada) | DU-03/DU-04: elegir proveedor |
+| Página pública y enlace personal | **construidos y APAGADOS**: sin `PREPARAR_CARRERA_PUBLICO=1` + secreto + `PREPARAR_CARRERA_ENTRENADOR_ID`, 404 | visto bueno legal; §14 de la política sin escribir (TEXTOS §6) |
+| Coordenadas del catálogo | `--coordenadas` en el importador, **sin pasar** | hace falta `OPEN_METEO_API_KEY` (el gratuito es no comercial) |
 
 ## 5. Quién decide qué (detalle en [`CHECKLIST.md`](../../legal/preparar-carrera/CHECKLIST.md) §0-§1)
 
@@ -200,3 +202,56 @@ nuevas cifras, `informe_carrera_guardar(…, regeneracion = true)` (sube la vers
 2. El dueño pega `25-preparar-carrera-a-mano.sql`.
 3. Cargar el catálogo: `npm run catalogo-carreras:importar` (en seco) → `-- --apply`.
 4. Desplegar las dos apps (el cron RGPD y «Mis datos»). El formulario sigue apagado.
+
+## 8. Lo construido el 27-nov (tarde)
+
+### 8.1 Módulos (Nexo origina; entrenos-online tiene copia idéntica, `npm run espejo:check`)
+
+| Fichero | Qué |
+|---|---|
+| `reglas.ts` | R1–R12 del brief de carrera §9 y H1–H2 (bandas de bebida y sodio del brief de hidratación §10), cada número un **parámetro con nombre, valor, grado y fuente** (`PARAMETROS_POR_DEFECTO`), configurable (`parametrosCon`); cada salida lleva `regla` y `grado`. `REGLAS_VERSION = pc-reglas-1.0` |
+| `estrategia-avituallamientos.ts` | «AV»: lee los km publicados («5, 10 y meta», «cada 2,5 km»), minutos y gramos de cada hueco, el hueco más largo, si hay que llevar hidratos |
+| `plan.ts` | corre todo y arma el calendario D-28…D-0 → `cifras.plan` |
+| `informe.ts` | catálogo + respuestas → cifras; textos POR REGLAS de cada sección; marcadores para la IA; formatos; `cambiosEntre` (D-7) |
+| `frases-prohibidas.ts` | el validador (H-03): las tablas de los dos briefs y TEXTOS §4.4; para la IA, además, **ninguna cifra** (ni en letras) y solo marcadores conocidos |
+| `prosa.ts` | una llamada por informe con `entradas_ia`; la IA escribe con `{{marcadores}}` y el código pone las cifras; sección que no pasa → texto por reglas (`origen`) |
+| `generar.ts` | pendiente/D-7 → `informe_carrera_guardar` (por versión), coste y modelo en la fila |
+| `correo.ts` | textos de TEXTOS §2–§3, `List-Unsubscribe` (RFC 8058) y el enviador de consola |
+
+Solo Nexo: `redactar-con-ia.ts` (`MODELO_POR_TAREA.prosaInformeCarrera`, gpt-6-luna, `store: false`),
+`del-atleta.ts`, `formulario.ts`, `pagina-publica.ts`, `anti-bots.ts`. Solo entrenador:
+`redactar-con-ia.ts` (tarea `race_report_prose`), `regenerar-d7.ts`, `prevision-de-la-sede.ts`,
+`en-el-calendario.ts`, `coordenadas.ts`.
+
+### 8.2 Decisiones de esta etapa
+
+- **Sin peso**: carga (8–10 g/kg/día) y comida previa (1–4 g/kg) en **tabla por tramos de peso**;
+  cafeína «hasta 200 mg» (EFSA) con sus exclusiones, y solo adultos (tramo de edad o
+  `birthdate` del atleta; sin dato, condicionada).
+- **Ritmo siempre rango**: Riegel 1,06–1,08 desde una **marca reciente** (respuesta nueva:
+  `marca_distancia` + `marca_s`, en la migración 24 y en `VALORES_DE_RESPUESTA`); en maratón,
+  el lento = máx(Riegel 1,08; Riegel + 10 min) y «±15 min». Sin marca, ±2 % del objetivo.
+  Nunca desde el umbral. Triatlón: sin ritmo a pie; la bici, el % de FTP que fije el
+  entrenador (sin valor por defecto: «acuérdalo con tu entrenador»).
+- **Calor en el ritmo solo con la previsión**: `R10.dias_ajuste_ritmo = 7` (el brief propone 3;
+  con una sola regeneración a D-7, con 3 no se aplicaría nunca). Aclimatación: desde la
+  climatología solo cuando pide antelación; sin percentil de WBGT con licencia, la máxima
+  típica ≥ 25 °C hace de umbral (MUY BAJA, propuesta).
+- **El calendario va siempre de D-28 a D-0** (lo ya pasado, en gris; «tarde» en R2/R6).
+- **El coste de la IA se apunta en el informe** (`modelo`, `coste_usd`) y en una línea de
+  registro: `ai_usage` solo admite filas del usuario con sesión y el cron no tiene usuario.
+- `peticion_informe_ver` devuelve ahora `peticion_id`, la `clave` de la carrera y el
+  informe con `entradas` (el enlace personal pinta y rehace el informe con eso).
+- El **parámetro del entrenador** no tiene dónde guardarse todavía: hoy todos van con los
+  valores por defecto (incluido el % de FTP vacío).
+
+### 8.3 Pantallas
+
+Nexo: `/objetivos` → «Preparar una carrera» → `/preparar-carrera` (sus informes, sus
+objetivos enlazados al catálogo, el catálogo) → `/preparar-carrera/nuevo` → el informe en
+`/informe-carrera/[id]` (A4, «Guardar en PDF» con el diálogo del navegador). Pública (APAGADA):
+`/preparar/[clave]`, `/enviado`, `/confirmar/[ficha]` (confirma el botón, no el enlace),
+`/mis-datos/[ficha]` (+ `/descargar`), `/informe/[ficha]`, `/baja/[ficha]`, `/condiciones`,
+`/borrado`; `POST /api/preparar/baja/[ficha]`. Entrenador: en `/carreras`, «Ficha del
+catálogo» en cada carrera abierta y la tabla «Informes de carrera de tus atletas» →
+`/carreras/informes/[id]` (con regla, grado y origen de cada texto).

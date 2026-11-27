@@ -40,7 +40,9 @@ import {
   fijarDiasDeCarreraAction,
   quitarParticipacionAction,
 } from "@/app/(app)/carreras/actions";
+import type { OpcionDelCatalogo } from "@/lib/preparacion-carrera/en-el-calendario";
 import { DiasDeCarrera } from "./dias-de-carrera";
+import { FichaDelCatalogo } from "./ficha-del-catalogo";
 import { TipoDeTransicion } from "./tipo-de-transicion";
 import { TEXTO_TIPO_TRANSICION, type TipoTransicion } from "@/lib/carreras/ventana-de-carrera";
 
@@ -61,6 +63,7 @@ export function TarjetaDeCarrera({
   onApuntar,
   onBorrar,
   onDiasDe,
+  preparar,
 }: {
   carrera: CarreraDelCalendario;
   atletas: ReadonlyMap<string, AtletaDelCalendario>;
@@ -71,6 +74,8 @@ export function TarjetaDeCarrera({
   onBorrar: () => void;
   /** Abre los días de UN participante (va con otra intención). */
   onDiasDe: (p: ParticipacionVista, nombre: string) => void;
+  /** «Preparar carrera»: su ficha del catálogo y las opciones; null sin la migración 24. */
+  preparar?: { catalogoId: string | null; opciones: OpcionDelCatalogo[] } | null;
 }) {
   const router = useRouter();
   const [pendiente, startTransition] = React.useTransition();
@@ -211,6 +216,8 @@ export function TarjetaDeCarrera({
           </Button>
         ) : null}
       </div>
+
+      {preparar ? <FichaDelCatalogo carreraId={carrera.id} fecha={carrera.fecha} catalogoId={preparar.catalogoId} opciones={preparar.opciones} /> : null}
 
       {/* Quién va */}
       <section aria-label={`Quién va a ${carrera.nombre}`} className="flex flex-col gap-1.5">

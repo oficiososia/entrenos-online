@@ -23,14 +23,15 @@ export interface Municipio {
   lon: number;
 }
 
-export function urlGeocoding(texto: string, clave: string | null): string {
-  const params = new URLSearchParams({ name: texto, count: "8", language: "es", countryCode: "ES", format: "json" });
+/** `pais` (ISO 3166-1 alfa-2): España por defecto; el importador del catálogo de carreras pide también las de fuera. */
+export function urlGeocoding(texto: string, clave: string | null, pais = "ES"): string {
+  const params = new URLSearchParams({ name: texto, count: "8", language: "es", countryCode: pais, format: "json" });
   if (clave) params.set("apikey", clave);
   return `${hostOpenMeteo("geocoding-api", clave)}/v1/search?${params.toString()}`;
 }
 
-/** JSON → municipios de España (sin repetidos). `null` = forma inesperada. */
-export function mapearGeocoding(json: unknown): Municipio[] | null {
+/** JSON → municipios de ese país (España por defecto; sin repetidos). `null` = forma inesperada. */
+export function mapearGeocoding(json: unknown, pais = "ES"): Municipio[] | null {
   if (!json || typeof json !== "object") return null;
   const r = (json as { results?: unknown }).results;
   if (r === undefined) return [];
@@ -38,7 +39,7 @@ export function mapearGeocoding(json: unknown): Municipio[] | null {
   const vistos = new Set<string>();
   const fuera: Municipio[] = [];
   for (const x of r as Record<string, unknown>[]) {
-    if (x.country_code !== "ES" || typeof x.name !== "string" || typeof x.latitude !== "number" || typeof x.longitude !== "number") continue;
+    if (x.country_code !== pais || typeof x.name !== "string" || typeof x.latitude !== "number" || typeof x.longitude !== "number") continue;
     const zona = typeof x.admin2 === "string" ? x.admin2 : typeof x.admin1 === "string" ? x.admin1 : null;
     const m = { nombre: x.name, zona, lat: redondearCoordenada(x.latitude), lon: redondearCoordenada(x.longitude) };
     const k = `${m.nombre}|${m.lat}|${m.lon}`;

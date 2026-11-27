@@ -37,6 +37,7 @@ import { DiasDeCarrera } from "./dias-de-carrera";
 import { TipoDeTransicion } from "./tipo-de-transicion";
 import { TEXTO_TIPO_TRANSICION } from "@/lib/carreras/ventana-de-carrera";
 import { ImportarDialogo } from "./importar-dialogo";
+import type { OpcionDelCatalogo } from "@/lib/preparacion-carrera/en-el-calendario";
 import { TarjetaDeCarrera } from "./tarjeta-de-carrera";
 
 const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
@@ -46,11 +47,14 @@ export function CalendarioDeCarreras({
   atletas,
   grupos,
   hoy,
+  preparar = null,
 }: {
   carreras: CarreraDelCalendario[];
   atletas: AtletaDelCalendario[];
   grupos: GrupoDelCalendario[];
   hoy: string;
+  /** «Preparar carrera»: la ficha del catálogo de cada carrera y las opciones; null sin la migración 24. */
+  preparar?: { enlaces: Record<string, string | null>; opciones: OpcionDelCatalogo[] } | null;
 }) {
   const [verPasadas, setVerPasadas] = React.useState(false);
   const [alta, setAlta] = React.useState(false);
@@ -119,6 +123,7 @@ export function CalendarioDeCarreras({
                   onApuntar={() => setApuntando(c)}
                   onBorrar={() => setBorrando(c)}
                   onDiasDe={(participacion, nombre) => setDias({ carrera: c, participacion, nombre })}
+                  preparar={preparar ? { catalogoId: preparar.enlaces[c.id] ?? null, opciones: preparar.opciones } : null}
                 />
               ))}
               </div>
