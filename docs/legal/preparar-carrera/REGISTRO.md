@@ -1,0 +1,186 @@
+# Preparar la carrera — actividades nuevas del registro (RGPD art. 30)
+
+> **Borrador, 27-nov-2026. No es asesoramiento jurídico**: lo redacta un agente para que
+> lo revise el abogado del dueño. Completa el registro vigente
+> ([`../registro-de-actividades.md`](../registro-de-actividades.md), actividades 1-8, y
+> las 9-10 propuestas en el anexo A.6 de la
+> [auditoría del 10-nov](../AUDITORIA-CUMPLIMIENTO-2026-11-10.md)). **Un concepto, un
+> sitio:** cuando el responsable apruebe estas filas, se copian a
+> `registro-de-actividades.md` y este fichero se queda como justificación (no como un
+> segundo registro).
+>
+> Marcas: ⚖️ **AB-nn** = lo decide el abogado · 🟧 **DU-nn** = lo decide o lo hace el
+> dueño (o el responsable) · **[VERIFICAR]** = no comprobado desde el código. La lista
+> completa de puntos abiertos está en [`CHECKLIST.md`](CHECKLIST.md) §0.
+>
+> Hoy **no hay código** de esta función: el registro describe **cómo debe construirse**.
+> Si el producto se construye distinto, este registro deja de ser cierto.
+
+## 0. Lo que cambia respecto a lo que ya hay
+
+| Antes (registro vigente) | Con «Preparar la carrera» |
+|---|---|
+| Solo se tratan datos de **atletas con ficha** (relación de entrenamiento) | Se tratan datos de **cualquier persona** que rellene una página pública, **sin cuenta** |
+| «No hay comunicaciones comerciales» (auditoría, L-04) | El entrenador **enviará comunicaciones comerciales** a quien lo pida (LSSI art. 21) |
+| «Gratuito y sin ánimo de lucro; tus datos no se usan para ganar dinero» (política §1 y §4) | Captar clientes para el entrenador **es actividad económica**. Esas frases dejan de ser ciertas tal como están (⚖️ **AB-02**) |
+| La IA recibe datos de atletas conocidos | La IA redacta un informe para desconocidos: **solo** recibe datos de la carrera y cifras ya calculadas, nunca identidad ni salud (§2.3) |
+
+## 1. Quién es quién
+
+| Papel | Quién | Nota |
+|---|---|---|
+| **Responsable** (art. 4.7) | **El entrenador**, Borja Langarica Gines (`RESPONSABLE_NOMBRE` de `entrenos-atleta/lib/legal/titular.ts`) · contacto `oficiososia@gmail.com` · NIF y domicilio: [POR COMPLETAR] | Decide para qué se piden los datos: darles el informe y, si lo aceptan, ofrecerles sus servicios. Es coherente con el reparto vigente (`../README.md`) |
+| **Encargados** (art. 28) | Los dos co-titulares (OficiosOsIA) | Operan la página, el motor de reglas, la IA y los envíos **por cuenta del entrenador**. Hay que **ampliar el contrato de encargo** con estas actividades (🟧 **DU-07**) |
+| **Subencargados** | §3 | Varios **están por elegir** (correo, protección contra bots) |
+
+⚖️ **AB-01 — ¿Responsable único o corresponsables?** Si los titulares usan también la
+página para su propio producto (enseñar la plataforma, captar entrenadores, medir uso
+para mejorarla), para esa parte dejarían de ser encargados (art. 28.10) y habría
+corresponsabilidad (art. 26) con un acuerdo escrito y su resumen en la política. Este
+borrador supone **responsable único = el entrenador**. Si se elige otra cosa, cambian
+este registro, los textos y el contrato.
+
+## 2. Las actividades nuevas (registro A, del responsable)
+
+### Actividad 11 — Informe de preparación de carrera desde la página pública
+
+| Campo (art. 30.1) | Contenido |
+|---|---|
+| **Finalidad** (30.1.b) | Preparar y enviar a quien lo pide un informe en PDF para **una** carrera de 2027 (descripción y reglamento, avituallamientos, hidratos por hora, bandas de hidratación, plan de los días previos, ritmos), y **actualizarlo a 7 días de la carrera** con la previsión del tiempo y avisarle |
+| **Base jurídica** | **Art. 6.1.b**: la persona pide el informe y se le da (servicio gratuito solicitado; Directrices EDPB 2/2019, §§ 30-33 sobre servicios pedidos por el interesado). Si se pide el peso: **art. 9.2.a**, consentimiento **explícito** aparte (🟧 **DU-01**, recomendación: no pedirlo). La actualización D-7 forma parte del servicio pedido y se puede rechazar con un toque (§ TEXTOS 1.2) |
+| **Interesados** (30.1.c) | Personas de **14 años o más** que rellenan la página (LOPDGDD art. 7.1); no tienen por qué ser atletas del entrenador |
+| **Datos** (30.1.c) | Ver la tabla §2.1. Mínimo: correo, carrera, objetivo (tiempo o nivel), nivel de entrenamiento reciente en bandas, hidratos que ya tolera en entreno (en bandas), declaración de edad. Opcional: nombre de pila. **Datos de salud: ninguno** en la versión recomendada |
+| **Datos derivados** | Las cifras del informe (hidratos/h, banda de hidratación, ritmos por tramo, plan de días previos) y el PDF. Es **elaboración de perfiles** en el sentido del art. 4.4 (evalúa aspectos de la persona para adaptarle la pauta), **sin decisiones automatizadas** con efectos jurídicos o similares (art. 22 no aplica: es una recomendación que la persona sigue o no). Se informa igual (LOPDGDD art. 11.2) |
+| **Destinatarios** (30.1.d) | Nadie fuera de los encargados y subencargados de §3. **No se ceden.** El entrenador ve la lista de peticiones (correo, carrera, fecha, estado de los consentimientos); **no** ve el peso si llegara a pedirse (🟧 **DU-01**) |
+| **Transferencias** (30.1.e) | EE. UU.: Vercel, Supabase (empresa), OpenAI y, según se elija, el proveedor de correo y el de protección contra bots. Garantía: Marco de Privacidad UE-EE. UU. (Decisión de Ejecución (UE) 2023/1795) si la empresa está adherida, o cláusulas tipo (Decisión (UE) 2021/914) de su DPA **[VERIFICAR cuál por proveedor]**. A OpenAI **no** van datos identificativos (§2.3) |
+| **Conservación** (30.1.f) | Petición y PDF: **hasta 30 días después de la carrera**, y **nunca más de 12 meses** desde la petición (art. 5.1.e). Petición **sin confirmar** el correo: **72 h**. La página solo ofrece carreras de los próximos 11 meses, para que la D-7 llegue siempre dentro del plazo. Prueba de lo aceptado: **bloqueada 3 años** tras el borrado (LOPDGDD art. 32 y plazos de prescripción de los arts. 72-74; mismo criterio que la política §9) ⚖️ **AB-07** |
+| **Seguridad** (30.1.g, art. 32) | §4 |
+
+#### 2.1 Los datos del formulario, uno a uno
+
+| Dato | ¿Salud? (art. 4.15 y 9.1) | ¿Hace falta? | Qué hacer |
+|---|---|---|---|
+| Correo electrónico | No | **Sí**: entrega, confirmación y actualización D-7 | Pedirlo. Confirmarlo antes de generar nada (doble confirmación, `CHECKLIST.md` B) |
+| Nombre | No | **No** para el informe; da un saludo | **Opcional, solo nombre de pila.** Nunca apellidos ni DNI |
+| Carrera (de la lista 2027) | No | **Sí** | De una lista cerrada (`docs/specs/preparar-carrera/datos/`), no texto libre |
+| Objetivo: tiempo o nivel | No | **Sí** (ritmos) | Tiempo objetivo **o** «terminar / mejorar / competir» |
+| Nivel de entrenamiento reciente | No | **Sí** (ritmos y plan previo) | **En bandas** (p. ej., km o horas por semana y la tirada más larga en las últimas 4-6 semanas), no el histórico |
+| **Masa corporal (peso)** | **Sí, por prudencia** ⚖️ **AB-03**: el registro vigente ya lo trata como salud (actividad 2); el TJUE interpreta ampliamente las categorías especiales cuando se pueden deducir (C-184/20, *OT*, 1-ago-2022; C-21/23, *Lindenapotheke*, 4-oct-2024) y en una pauta de alimentación el peso se usa para dosificar | **No.** Los hidratos **durante** la carrera son una cantidad absoluta (g/h), no por kilo; las bandas de hidratación del brief **no** se normalizan por peso (`docs/investigacion/hidratacion-y-calor-evidencia.md` §10(a): «normalizar por peso no la cierra»). Solo lo usaría la carga de hidratos de los días previos (g/kg/día) | 🟧 **DU-01**. **Recomendado: no pedirlo.** El PDF da la carga previa **en g/kg** y una tabla por tramos de peso para que la persona lea su fila. Si se pide igualmente: opcional, con consentimiento explícito aparte, **sin** enviarlo a la IA, borrado con la petición, y el entrenador no lo ve |
+| Edad | No (dato ordinario) | **No** para las cifras; **sí** para saber si puede dar el consentimiento | **No pedir la fecha de nacimiento.** Solo una declaración: «tengo 18 o más» / «tengo entre 14 y 17» (menos de 14: no se puede pedir, `CHECKLIST.md` E) |
+| Sexo | No es categoría especial por sí mismo | **No**: en sudor y necesidades, el efecto del sexo «se disuelve al ajustar» (brief §1.8) | **No pedirlo** |
+| Historial digestivo (molestias GI) | **Sí** (síntomas) | **No** tal cual. Lo útil es **cuánto hidrato ha probado ya en entreno**, que es una práctica de entrenamiento, no un síntoma (brief §7.3: «entrenar el estómago») | 🟧 **DU-02**. **Recomendado:** sustituirlo por «¿Cuántos hidratos por hora has tomado ya en entrenos? nunca / hasta 30 g / 30-60 g / más de 60 g», sin preguntar por molestias |
+
+**No preguntar nunca en la página pública** (principio de minimización, art. 5.1.c, y
+protección de datos por defecto, art. 25.2):
+
+- enfermedades, medicación, embarazo, ciclo menstrual, alergias o intolerancias,
+  antecedentes de golpe de calor o de hiponatremia, resultados de test de sudor, dieta
+  (vegana, celíaca…): **son salud** y la pauta no los necesita; el descargo manda a un
+  profesional a quien los tenga (`TEXTOS.md` §4);
+- fecha de nacimiento, teléfono, dirección, DNI, club, dorsal, foto, enlaces a Strava u
+  otras redes, ubicación del dispositivo;
+- **ningún campo de texto libre** («cuéntanos algo más»): atrae datos de salud y
+  acabaría en la IA.
+
+#### 2.2 Las cifras no las pone la IA
+
+Las cifras salen de **reglas** con su fuente (brief §10: bandas y no litros por hora,
+silencio por debajo de unos 60 min, nada de mg de sodio personalizados, nunca empujar a
+beber más). La IA solo redacta el texto alrededor. Es una medida de protección de datos
+(minimización hacia OpenAI) **y** de seguridad del contenido (EIPD, riesgos R-02 y R-03).
+
+#### 2.3 Lo que recibe OpenAI (minimización)
+
+| Va | No va nunca |
+|---|---|
+| La carrera (datos públicos del reglamento y de la organización) | Nombre, correo, IP, identificador de la petición |
+| La banda de objetivo y la de nivel | Peso, edad, sexo, cualquier dato de salud |
+| Las cifras ya calculadas (o marcadores que se sustituyen después: preferible) | El PDF o el texto final con cifras personales |
+| La previsión de la zona de la carrera (WBGT y componentes, D-7) | Nada del atleta de Nexo distinto de lo de la columna izquierda (§ actividad 13) |
+
+Con eso OpenAI recibe, en la práctica, **datos que no identifican a nadie por sí
+solos**. Para nosotros siguen siendo datos personales seudonimizados (considerando 26;
+Directrices EDPB 01/2025 sobre seudonimización); para un destinatario que no puede
+reidentificar podrían no serlo (TJUE C-413/23 P, *EDPS c. SRB*, 4-sep-2025
+**[VERIFICAR alcance]**). Por prudencia, OpenAI se trata como subencargado igual.
+
+### Actividad 12 — Comunicaciones comerciales del entrenador
+
+| Campo | Contenido |
+|---|---|
+| **Finalidad** | Que el entrenador envíe **por correo electrónico** información sobre **sus propios** servicios de entrenamiento (planes, plazas, novedades) a quien lo haya pedido |
+| **Base jurídica** | **Consentimiento** (RGPD art. 6.1.a) **y** solicitud o autorización expresa previa (**LSSI art. 21.1**). Casilla **aparte, sin marcar**, no condiciona el informe (RGPD art. 7.4; LOPDGDD art. 6.3; considerando 32; TJUE C-673/17, *Planet49*). **No** se apoya en la excepción del art. 21.2 LSSI: pedir un informe gratuito no es una «relación contractual previa» de contratación de productos o servicios similares ⚖️ **AB-06** |
+| **Interesados** | Personas de **18 años o más** que marcaron la casilla y confirmaron su correo (🟧 / ⚖️ **AB-05**) |
+| **Datos** | Correo, nombre de pila si lo dio, **carrera elegida** (para escribirle de lo suyo), fecha y versión del consentimiento, fecha de confirmación, fecha de baja. **Nunca** nivel, objetivo, peso ni nada del informe para segmentar: evita un perfilado comercial que no se ha informado (art. 21.2 y 21.3 RGPD) |
+| **Destinatarios** | Proveedor de envío de correo comercial **[POR ELEGIR]** (🟧 **DU-04**). No se ceden |
+| **Transferencias** | Según el proveedor. **Recomendado: uno con servidores y empresa en la UE** para no transferir **[VERIFICAR opciones gratuitas]** |
+| **Conservación** | **12 meses** desde el consentimiento (o desde su última renovación expresa), o hasta la baja si es antes (decisión del dueño). Tras la baja, solo el **correo en forma de huella (hash)** en una **lista de exclusión**, para no volver a escribirle aunque reaparezca en otra petición (art. 21.3 RGPD; criterio análogo al art. 23 LOPDGDD) ⚖️ **AB-07**. Prueba del consentimiento: bloqueada **3 años** (infracción grave del art. 38.3.c LSSI, prescripción del art. 45 LSSI **[VERIFICAR literal]**) |
+| **Seguridad** | §4 + baja con un toque en cada correo (LSSI art. 22.1) |
+
+**Nota:** la **Lista Robinson** (LOPDGDD art. 23) no hace falta consultarla para quien ha
+dado su consentimiento (art. 23.4), pero sí si algún día se escribiera a quien no lo dio
+(que este diseño no contempla).
+
+### Actividad 13 — Informe de preparación de carrera para atletas de Nexo
+
+| Campo | Contenido |
+|---|---|
+| **Finalidad** | El mismo informe, generado desde la ficha del atleta para sus carreras (`athlete_goal_events` / `carreras`), con la misma actualización D-7 y aviso en la app |
+| **Base jurídica** | **Art. 6.1.b** (relación de entrenamiento: preparar la carrera forma parte de entrenar para ella; fin compatible con el de la actividad 1, art. 6.4). Si usa el peso (`athletes.body_weight_kg`): el consentimiento de **salud** vigente (`salud-2026-11-10.1`) dice «para planificar y adaptar mis entrenos», **no** nombra la carrera ni la alimentación 🟧 **DU-10**: o versión nueva del texto (añadir «y preparar mis carreras, incluida la comida y la bebida»), que obliga a volver a pedirlo a todos al entrar (`obligatoriosQueFaltan`), o no usar el peso y dar la tabla por g/kg como en la página pública |
+| **Interesados** | Atletas con ficha |
+| **Datos** | Los de la actividad 1 que el informe necesite (carrera, objetivo, nivel, ritmos y umbrales) y, si DU-10 lo permite, el peso |
+| **IA** | **La misma minimización que en la actividad 11**: ni nombre ni salud, **aunque el atleta haya dado `ia_salud`**. El informe no necesita la salud para redactar; así no depende de ese consentimiento |
+| **Destinatarios** | Los de la actividad 1; servicio push para el aviso D-7 (actividad 7). **No** es comunicación comercial: sin ofertas ni novedades dentro (auditoría L-04 sigue en verde) |
+| **Transferencias** | Las de la actividad 1 |
+| **Conservación** | El PDF, hasta 30 días después de la carrera (se puede regenerar); los datos de origen, como la actividad 1 |
+
+**Si un atleta de Nexo usa la página pública**, su petición se trata como la de
+cualquiera (actividad 11): **no se cruza** con su ficha (criterio 8 de la lista de la
+AEPD: combinar registros de tratamientos distintos).
+
+## 3. Encargados y subencargados que entran o cambian
+
+| Proveedor | Qué hace aquí | Datos que recibe | Dónde | Contrato | Garantía de transferencia | Estado |
+|---|---|---|---|---|---|---|
+| **Supabase** | Peticiones, consentimientos, lista de exclusión, PDF en almacenamiento privado | Todos los de la actividad 11-12 | Región del proyecto **[VERIFICAR]** (se da por `eu-west-1`); empresa de EE. UU. | DPA de Supabase | DPF o cláusulas tipo **[VERIFICAR]** | ❌ Sin aceptar (ya pendiente, `../PENDIENTE-DUENO.md` §1) |
+| **Vercel** | Página pública, funciones (Dublín, `dub1`), cron de la D-7 y de la purga | Tráfico, IP, cabeceras | Funciones en Dublín; empresa y red de EE. UU. | DPA de Vercel | DPF o cláusulas tipo **[VERIFICAR]** | ❌ Sin guardar copia (ya pendiente) |
+| **OpenAI** (API) | Redacta el texto del informe | Solo §2.3 (sin identidad ni salud) | EE. UU. (**[VERIFICAR]** si la organización puede usar residencia de datos en Europa) | DPA de OpenAI | DPF o cláusulas tipo **[VERIFICAR]** | ❌ Sin firmar. Ajustes: `store: false` en la API, compartir datos con OpenAI **desactivado**, valorar retención cero (`CHECKLIST.md` J) |
+| **Proveedor de correo transaccional** (confirmación, informe, D-7) | Envía los correos del servicio | Correo, nombre de pila, enlace al informe | **[POR ELEGIR]** 🟧 **DU-03** | Su DPA | Según el proveedor | ❌ No existe: hoy ninguna app envía correo propio salvo los de Supabase Auth. **Hace falta un dominio** para firmar los correos (SPF, DKIM, DMARC): hoy no hay (`../README.md`) |
+| **Proveedor de correo comercial** | Envía las comunicaciones del entrenador y gestiona las bajas | Correo, nombre de pila, carrera | **[POR ELEGIR]** 🟧 **DU-04** (puede ser el mismo que el transaccional) | Su DPA | Según el proveedor | ❌ |
+| **Protección contra bots** | Distinguir personas de robots en el formulario | IP, señales del navegador | **[POR ELEGIR]** 🟧 **DU-09** (p. ej. la de Vercel, ya subencargado, o Cloudflare Turnstile **[VERIFICAR coste, cookies y DPA]**). **Evitar reCAPTCHA** (Google usa las señales para fines propios **[VERIFICAR]**) | Su DPA | Según el proveedor | ❌ |
+| **Open-Meteo** | Previsión de la zona de la carrera (D-7) | La coordenada **de la carrera** y la fecha; **ningún dato de la persona** | Suiza | Sus condiciones; clave de pago (`OPEN_METEO_API_KEY`) **[VERIFICAR]** | Adecuación (art. 45); de todas formas no son datos personales | ✅ si la clave está puesta |
+| **Servicios push** | Aviso D-7 en Nexo (actividad 13) | Lo de la actividad 7 | EE. UU. | Sus condiciones | — | Ya existente |
+
+## 4. Medidas de seguridad (art. 32; LOPDGDD art. 28)
+
+Las del registro vigente (cifrado en tránsito, RLS, buckets privados, mínimo privilegio),
+y además, propias de una página pública:
+
+1. **Doble confirmación del correo** antes de generar el informe o activar los comerciales.
+2. **Protección contra bots, límites por IP y por correo** y un tope diario de informes y
+   de gasto en la IA (también es una medida de disponibilidad).
+3. El formulario escribe por **una función del servidor que valida** (no una inserción
+   abierta a `anon`); la tabla de peticiones con RLS sin lectura pública.
+4. El PDF, en **almacenamiento privado**; se entrega con un **enlace aleatorio** (no
+   adivinable) que caduca; el correo **no** lleva datos del informe en el cuerpo ni
+   adjuntos.
+5. **Registros técnicos sin contenido**: ni el cuerpo del formulario ni el texto de la IA
+   en los logs; la IP, solo truncada o con huella y solo lo que dure el límite de
+   peticiones.
+6. **Purga diaria** (el cron RGPD existente, `/api/cron/rgpd`) con los plazos de §2.
+7. Acceso del entrenador a la lista de peticiones **sin** el peso (si se llegara a pedir).
+
+Detalle y responsable de cada punto en [`CHECKLIST.md`](CHECKLIST.md).
+
+## 5. Registro B (del encargado) — fila nueva
+
+| Por cuenta de | Categorías de tratamiento | Subencargados | Transferencias | Medidas |
+|---|---|---|---|---|
+| Borja Langarica Gines | Actividades 11, 12 y 13 | Supabase, Vercel, OpenAI, proveedor(es) de correo **[POR ELEGIR]**, protección contra bots **[POR ELEGIR]**, servicios push; sin datos personales: Open-Meteo | EE. UU. con DPF o cláusulas tipo **[VERIFICAR por proveedor]** | §4 |
+
+## 6. Delegado de protección de datos
+
+Sigue sin parecer obligatorio (art. 37.1; LOPDGDD art. 34): una página pública de un
+entrenador no es tratamiento «a gran escala» de categorías especiales, y menos si no se
+pide el peso. Si el volumen creciera mucho (miles de peticiones al año **y** con salud),
+revisarlo ⚖️ (auditoría R-15).

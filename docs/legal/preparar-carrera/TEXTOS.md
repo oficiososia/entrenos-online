@@ -1,0 +1,395 @@
+# Preparar la carrera — textos legales (borradores)
+
+> **Borrador, 27-nov-2026. No es asesoramiento jurídico**: todos los textos los revisa el
+> abogado antes de publicarse (⚖️ **AB-11**). Voz de la app: **tú**. Las llaves `{…}`
+> salen de `entrenos-atleta/lib/legal/titular.ts` (`{RESPONSABLE}` =
+> `RESPONSABLE_NOMBRE`, `{CONTACTO}` = `CONTACTO_DATOS`, `{TITULARES}` =
+> `OPERADOR_NOMBRE`, `{MARCA}` = `OPERADOR_MARCA`); `{carrera}`, `{fecha}`, `{enlace…}`
+> los pone el producto.
+>
+> **Un concepto, un sitio:** cuando se construya, los textos con casilla viven junto a
+> los demás en `lib/consentimientos/textos.ts` (espejo en las dos apps), con **versión**:
+> cambiar una coma es una versión nueva y se guarda el texto literal aceptado (RGPD
+> art. 7.1). Versiones propuestas: `pc-condiciones-2026-11-27.1`,
+> `pc-salud-2026-11-27.1` (solo versión B), `pc-comercial-2026-11-27.1`. Ojo: la tabla
+> `consentimientos` actual cuelga de un **atleta**; la página pública necesita guardar la
+> prueba **por petición**, sin ficha (decisión de diseño del producto,
+> `CHECKLIST.md` A-06).
+>
+> Marcas: ⚖️ **AB-nn** · 🟧 **DU-nn** · **[VERIFICAR]**.
+
+## 1. En el formulario (primera capa)
+
+Fuentes: RGPD arts. 12.1, 13 y 7.2; **LOPDGDD art. 11** (información por capas: la
+primera capa lleva como mínimo responsable, finalidad, derechos y, si hay perfiles, que
+los hay); AEPD, *Guía para el cumplimiento del deber de informar* (modelo de tabla
+básica); WP260 rev.01 §§ 35-38 (enfoque por capas).
+
+### 1.1 Antes del botón, siempre visible (no plegado)
+
+**Información básica sobre protección de datos**
+
+| | |
+|---|---|
+| **Responsable** | {RESPONSABLE}, entrenador. Contacto: {CONTACTO}. |
+| **Para qué** | Preparar tu informe para la carrera que eliges, enviártelo y actualizarlo 7 días antes con la previsión del tiempo. Si marcas la casilla de correos comerciales, también enviarte información de los servicios de {RESPONSABLE}. |
+| **Por qué podemos** | Porque nos pides el informe (art. 6.1.b del RGPD). Los correos comerciales, solo con tu consentimiento (art. 6.1.a del RGPD y art. 21 de la LSSI), que puedes retirar cuando quieras. |
+| **Quién más los trata** | Nadie los recibe para sus propios fines. Los tratan por encargo del entrenador quienes mantienen la plataforma y sus proveedores (alojamiento, base de datos, correo y la inteligencia artificial de OpenAI), algunos en EE. UU. con las garantías del RGPD. **La IA no recibe tu nombre ni tu correo.** |
+| **Perfil** | Las cifras se adaptan a tu objetivo y a tu nivel. No se toma ninguna decisión automática que te afecte. |
+| **Cuánto tiempo** | Hasta 30 días después de tu carrera, y nunca más de 12 meses. Si no confirmas tu correo, 72 horas. Correos comerciales: 12 meses o hasta que te des de baja. |
+| **Tus derechos** | Ver, corregir, borrar, oponerte, limitar o llevarte tus datos, y retirar tu consentimiento, con el enlace que va en cada correo o escribiendo a {CONTACTO}. Puedes reclamar ante la Agencia Española de Protección de Datos (aepd.es). |
+| **Más información** | [Política de privacidad › Preparar la carrera]({enlace a /privacidad#preparar-carrera}) |
+
+### 1.2 Las preguntas de control y las casillas (en este orden)
+
+**Edad** (obligatoria, **sin opción marcada por defecto**):
+
+> ¿Qué edad tienes?
+> ◯ 18 años o más ◯ Entre 14 y 17 ◯ Menos de 14
+
+- *Menos de 14* → no se envía nada y se muestra: «Con menos de 14 años no podemos
+  preparar el informe desde aquí. Pídeselo a tu entrenador o habla con tu madre, padre o
+  tutor.» (LOPDGDD art. 7.1; RGPD art. 8.)
+- *Entre 14 y 17* → el formulario sigue, **sin** la casilla comercial (⚖️ **AB-05**).
+
+**Casilla 1 — condiciones del informe** (obligatoria, **sin marcar**). No es un
+consentimiento: la base del informe es la petición (6.1.b); la casilla deja constancia de
+que ha leído la información y el descargo.
+
+> ☐ He leído la información básica de protección de datos y las [condiciones del
+> informe]({enlace §5}). Entiendo que el informe es una **pauta orientativa general, no
+> consejo médico ni dietético**.
+
+**Casilla 1b — solo en la versión B** (🟧 **DU-01**; aparece **solo** si rellena el
+peso; obligatoria para usar el peso, no para pedir el informe). Consentimiento explícito,
+RGPD art. 9.2.a; Directrices EDPB 05/2020 §§ 91-98:
+
+> ☐ Doy mi consentimiento explícito para que se use **mi peso**, que es un dato de salud,
+> **solo** para calcular los hidratos de los días previos de este informe. No se envía a
+> la inteligencia artificial, mi entrenador no lo ve y se borra con el informe. Si no lo
+> marco, el informe trae la tabla por kilos.
+
+**Actualización D-7** (marcada por defecto, porque es parte del servicio pedido; se puede
+quitar):
+
+> ☑ Mándame el informe actualizado 7 días antes de la carrera, con la previsión del
+> tiempo.
+
+**Casilla 2 — comunicaciones comerciales** (opcional, **sin marcar**, separada de las
+demás por espacio y con su propio título; solo para 18+). RGPD arts. 4.11, 7.2 y 7.4 y
+considerando 32; LOPDGDD art. 6.3; LSSI arts. 21.1 y 22.1; TJUE C-673/17 *Planet49*;
+EDPB, Directrices 3/2022 sobre patrones de diseño engañosos (mismo peso visual para
+marcar y no marcar, sin textos que culpabilicen):
+
+> **¿Quieres saber de {RESPONSABLE}?** (opcional)
+>
+> ☐ Sí, quiero que {RESPONSABLE} me envíe **por correo electrónico** información sobre
+> **sus servicios de entrenamiento** (planes, plazas y novedades). Puedo darme de baja en
+> cualquier momento con el enlace que va en cada correo.
+>
+> *Tu informe te llega igual marques o no esta casilla.*
+
+### 1.3 El botón y lo que pasa después
+
+- Botón: **«Pedir mi informe»** (nunca «Aceptar y suscribirme» ni nada que mezcle las dos
+  cosas).
+- Debajo: «Te enviaremos un correo para confirmar tu dirección. Hasta que lo confirmes no
+  preparamos nada, y si no lo confirmas en 72 horas borramos lo que has escrito.»
+
+## 2. Correos del servicio (no comerciales)
+
+Ninguno de estos correos puede llevar **ofertas, plazas ni novedades** del entrenador: si
+las llevara, serían comunicaciones comerciales (LSSI anexo f) y necesitarían la casilla 2
+(⚖️ **AB-06**). Pie común a los cuatro:
+
+> Te escribimos porque pediste un informe de carrera en {enlace a la página}.
+> Gestiona tus datos (ver, descargar o borrar): {enlace personal}. Privacidad:
+> {enlace a /privacidad#preparar-carrera}. Responsable: {RESPONSABLE} · {CONTACTO}.
+
+### 2.1 Confirmación del correo (doble confirmación)
+
+> **Asunto:** Confirma tu correo para recibir tu informe de {carrera}
+>
+> Hola{, nombre}:
+>
+> Alguien —esperamos que tú— ha pedido un informe para **{carrera}** con esta dirección.
+> Para prepararlo, confírmalo: **[Confirmar mi correo]**
+>
+> {Solo si marcó la casilla 2:} Al confirmar, también se activan los correos de
+> {RESPONSABLE} que pediste. Si ya no los quieres: **[Confirmar solo el informe]**.
+>
+> Si no lo has pedido tú, no hagas nada: borraremos estos datos en 72 horas y no te
+> volveremos a escribir.
+
+### 2.2 Entrega del informe
+
+> **Asunto:** Tu informe para {carrera}
+>
+> Ya está: **[Abrir mi informe]** (el enlace caduca el {fecha}; puedes pedir otro desde
+> {enlace personal}).
+>
+> Recuerda: es una pauta orientativa general, no consejo médico ni dietético. Prueba en
+> tus entrenos lo que vayas a tomar en carrera.
+>
+> {Si no quitó la D-7:} El {fecha D-7} te mandaremos la versión con la previsión del
+> tiempo. ¿No la quieres? **[No mandarme la actualización]**
+
+*El cuerpo no repite cifras del informe ni lleva el PDF adjunto (`CHECKLIST.md` H-05).*
+
+### 2.3 Actualización D-7
+
+> **Asunto:** Tu informe de {carrera}, actualizado con el tiempo
+>
+> Hemos rehecho tu informe con la previsión para el día de la carrera: **[Abrir]**.
+> {Si cambió algo de la organización:} Ha cambiado información de la carrera desde tu
+> primer informe; compruébala en la web oficial.
+
+*Aviso push en Nexo (actividad 13):* «Tu informe de {carrera} está actualizado con el
+tiempo.» Sin cifras (auditoría R-11).
+
+### 2.4 Página del enlace personal (derechos sin cuenta)
+
+> **Tus datos para {carrera}**
+>
+> Lo que tenemos: {lista: correo, nombre, carrera, objetivo, nivel, [peso], fechas, qué
+> casillas marcaste y cuándo}.
+> **[Descargar mis datos]** (fichero JSON) · **[Pedir otro enlace al informe]** ·
+> **[No mandarme la actualización D-7]** · **[Darme de baja de los correos comerciales]**
+> · **[Borrar todo ahora]**
+>
+> Para corregir algo u otra petición, escribe a {CONTACTO}. Te contestamos en un mes como
+> máximo (art. 12.3 del RGPD).
+
+«Borrar todo ahora» pide confirmación y deja solo la prueba bloqueada de lo aceptado y,
+si se dio de baja, la huella de su correo en la lista de exclusión (`REGISTRO.md`
+actividad 12).
+
+## 3. Comunicaciones comerciales (LSSI arts. 20, 21 y 22)
+
+### 3.1 En cada correo comercial
+
+- **Remitente reconocible** (LSSI art. 20.1): nombre «{RESPONSABLE}» y una dirección del
+  dominio que se elija (🟧 **DU-03**).
+- **Identificable como comunicación comercial** (art. 20.1): asunto honesto, sin
+  aparentar ser un correo del informe. La antigua obligación de poner «publi» al
+  principio del asunto se suprimió (Ley 56/2007) **[VERIFICAR con el abogado]**.
+- **Pie obligatorio** (art. 21.2 párrafo 2 y art. 22.1: procedimiento sencillo y
+  gratuito en cada comunicación, con una dirección electrónica válida):
+
+> Recibes este correo porque pediste a {RESPONSABLE} información sobre sus servicios
+> cuando solicitaste tu informe de {carrera} el {fecha}. **[Darme de baja]** (un toque,
+> sin contraseña) · o escribe «baja» a {CONTACTO}.
+> {RESPONSABLE} · {CONTACTO} · [Privacidad]({enlace}) · [Aviso legal]({enlace})
+
+- Cabeceras `List-Unsubscribe` y `List-Unsubscribe-Post` (baja en un clic, RFC 8058),
+  que además exigen Gmail y Yahoo a quien envía en volumen **[VERIFICAR umbral]**.
+
+### 3.2 Página de baja (sin pedir nada más)
+
+> **Hecho: ya no recibirás correos comerciales de {RESPONSABLE}.**
+> Si tienes un informe pendiente, ese sigue llegando. ¿Te has equivocado?
+> **[Volver a apuntarme]** (te pediremos confirmarlo por correo).
+
+Prohibido: pedir el motivo como condición, pedir iniciar sesión, «baja en 10 días».
+
+### 3.3 Lo que el entrenador no puede hacer con la lista
+
+- escribir a quien no marcó la casilla 2 o no la confirmó;
+- escribir a menores de 18;
+- usar el nivel, el objetivo, el peso o cualquier respuesta del informe para elegir a
+  quién escribir o qué decirle;
+- ceder o vender la lista, o importarla a otra herramienta sin DPA;
+- recomendar productos de marca con declaraciones de salud (Reglamento (CE)
+  1924/2006) ⚖️.
+
+## 4. Descargo médico y de contenido
+
+Base: brief `docs/investigacion/hidratacion-y-calor-evidencia.md` §10 (qué no decir
+nunca, y la regla de dirección: «ante la duda, la app no empuja a beber más») y §3.6-3.7.
+⚖️ **AB-04**: si una pauta personalizada de hidratos e hidratación invade funciones
+reservadas a los dietistas-nutricionistas (Ley 44/2003, art. 7.2.g **[VERIFICAR
+literal]**; intrusismo, Código Penal art. 403). El descargo **ayuda pero no lo resuelve
+solo**: lo resuelve que la pauta sea general, citada y sin tratar patologías.
+
+### 4.1 Corto (formulario, correos, pie de cada página del PDF)
+
+> Pauta orientativa general, basada en consensos científicos publicados. **No es consejo
+> médico, dietético ni sanitario** y no sustituye a tu médico ni a un dietista-nutricionista.
+
+### 4.2 Portada del PDF (recuadro, antes de cualquier cifra)
+
+> **Antes de usar este informe**
+>
+> - Es una **pauta orientativa general** para la carrera que elegiste, preparada a partir
+>   de consensos científicos publicados (citados al final) y de lo que nos dijiste.
+>   **No es consejo médico, dietético ni sanitario**, no es un diagnóstico y no sustituye
+>   a tu médico ni a un dietista-nutricionista.
+> - **Consulta antes con un profesional sanitario** si tienes una enfermedad del corazón,
+>   del riñón, diabetes o tensión alta; si estás embarazada; si tomas medicación (en
+>   especial diuréticos o antiinflamatorios); si tienes o has tenido un trastorno de la
+>   conducta alimentaria; si alguna vez sufriste un golpe de calor o una hiponatremia; o
+>   si tienes alergias o intolerancias (revisa los ingredientes de lo que tomes).
+> - **No pruebes nada nuevo el día de la carrera.** Ensaya en tus entrenos lo que vayas a
+>   comer y beber.
+> - Los datos de la carrera (recorrido, avituallamientos, horarios, cortes y reglas) son
+>   de fuentes públicas a fecha de {fecha fuente}. **Manda siempre el reglamento oficial**
+>   de la organización: {enlace}. Este informe no está hecho ni avalado por la
+>   organización.
+> - Parte del texto lo ha redactado una **inteligencia artificial** a partir de cifras
+>   calculadas con reglas. Puede contener errores: si algo no te cuadra, no lo sigas y
+>   pregunta.
+
+### 4.3 Junto a la hidratación (siempre, en el apartado de bebida)
+
+> - Las cifras son **bandas**, no una cantidad exacta para ti: la gente suda muy distinto.
+> - **Bebe según la sed** dentro de esa banda. **No bebas por beber** ni intentes reponer
+>   todo lo que sudas: beber de más no te protege del calor y puede ser peligroso
+>   (hiponatremia).
+> - **Si ganas peso durante la carrera, estás bebiendo de más.**
+> - Dolor de cabeza fuerte, náuseas o vómitos, confusión o hinchazón de manos: **para y
+>   pide ayuda a la asistencia médica de la carrera.**
+> - Con calor, sigue las indicaciones y banderas de la organización.
+
+{Si la carrera dura menos de unos 60 minutos: no se da banda de bebida (brief §10(e).1);
+en su lugar: «En una prueba de esta duración no hace falta un plan de bebida: bebe si
+tienes sed.»}
+
+### 4.4 Frases prohibidas en todo el informe (las vigila el validador, `CHECKLIST.md` H-03)
+
+Las del brief §10(c), entre ellas: un L/h personalizado; mg de sodio por hora
+personalizados; «bebe todo lo que puedas» o «adelántate a la sed»; «el sodio te protege
+de la hiponatremia»; «los electrolitos previenen los calambres»; «hidratarse previene el
+golpe de calor»; un «% de deshidratación»; cualquier mención a **perder peso**, déficit
+calórico o restringir comida.
+
+## 5. Condiciones del informe (enlazadas desde la casilla 1)
+
+> **Condiciones del informe de preparación de carrera**
+>
+> 1. **Qué es.** Un informe gratuito en PDF para una carrera, preparado por {RESPONSABLE}
+>    con la plataforma Entrenos, que mantienen {TITULARES} ({MARCA}). No hay que pagar
+>    ni crear cuenta.
+> 2. **Qué no es.** Una pauta orientativa general: no es consejo médico, dietético ni
+>    sanitario, ni un plan de entrenamiento individual (lee el recuadro de la portada).
+> 3. **Datos de la carrera.** Salen de fuentes públicas a la fecha que indica el informe.
+>    Pueden cambiar: manda el reglamento oficial. Los nombres de las carreras y de sus
+>    organizaciones son de sus titulares y se usan solo para identificarlas; el informe
+>    no está hecho ni avalado por ellas.
+> 4. **Inteligencia artificial.** Parte del texto lo redacta una IA a partir de cifras
+>    calculadas con reglas; las cifras no las decide la IA.
+> 5. **Responsabilidad.** Se prepara con cuidado, pero no se garantiza que sea exacto ni
+>    que sirva para tu caso. Nada de esto limita la responsabilidad por dolo o culpa
+>    grave ni tus derechos como consumidor (⚖️ TRLGDCU arts. 82-86 **[VERIFICAR si
+>    aplican a un servicio gratuito]**).
+> 6. **Uso.** Es para tu uso personal. No lo vendas ni lo publiques como tuyo.
+> 7. **Ley.** Ley española; si eres consumidor, los juzgados de tu domicilio.
+
+## 6. Añadidos a la política de privacidad (segunda capa)
+
+En `entrenos-atleta/app/privacidad/page.tsx` (el único texto de privacidad del producto).
+Hay que **subir `VERSION_PRIVACIDAD` y la fecha** y avisar en la app (política §14).
+
+### 6.1 Apartado nuevo «Preparar la carrera» (antes de «Cambios en esta política»)
+
+Insertarlo como nuevo punto 14 y pasar «Cambios» al 15 **[VERIFICAR referencias
+internas a «punto 14»]**. Ancla `#preparar-carrera`.
+
+> **14. Preparar la carrera (página pública y Nexo)**
+>
+> **Si pides un informe desde la página pública** (sin cuenta, seas o no atleta de
+> {RESPONSABLE}):
+>
+> - *Responsable:* {RESPONSABLE}. Los titulares de la plataforma lo tratan por su
+>   encargo (punto 1).
+> - *Qué datos:* tu correo; tu nombre de pila si nos lo das; la carrera; tu objetivo; tu
+>   nivel de entrenamiento reciente y los hidratos que ya tomas en entrenos, en tramos; y
+>   qué edad tienes en tramos (18 o más, 14-17). {Versión B: tu peso, solo si lo das y
+>   marcas su casilla: es un dato de salud.} No te pedimos fecha de nacimiento, sexo,
+>   teléfono, dirección ni nada sobre enfermedades o medicación.
+> - *Para qué y por qué:* preparar tu informe, enviártelo y, salvo que lo quites,
+>   actualizarlo 7 días antes con la previsión del tiempo. Es lo que pides (art. 6.1.b
+>   del RGPD). {Versión B: tu peso, con tu consentimiento explícito (art. 9.2.a), solo
+>   para la carga de hidratos de los días previos.}
+> - *Cómo se calcula:* las cifras (hidratos por hora, bandas de bebida, ritmos y plan de
+>   los días previos) salen de **reglas** basadas en consensos científicos publicados.
+>   Se adaptan a tu objetivo y tu nivel, lo que el RGPD llama elaborar un perfil, pero
+>   **no se toma ninguna decisión automática** que te afecte jurídicamente o de forma
+>   parecida: es una recomendación que tú sigues o no.
+> - *La inteligencia artificial:* OpenAI (EE. UU.) redacta el texto alrededor de esas
+>   cifras. **Solo recibe** la carrera, tus tramos de objetivo y nivel y las cifras ya
+>   calculadas; **nunca** tu nombre, tu correo{, tu peso} ni nada que te identifique, y
+>   no lo usa para entrenar sus modelos (punto 6).
+> - *Comunicaciones comerciales:* solo si marcas la casilla (18 o más) y confirmas tu
+>   correo, {RESPONSABLE} te enviará por correo información de sus servicios de
+>   entrenamiento. Para eso guarda **solo** tu correo, tu nombre de pila y la carrera, no
+>   lo que respondiste para el informe. Te das de baja con un toque en cada correo y se
+>   aplica al momento. Base: tu consentimiento (art. 6.1.a del RGPD y art. 21 de la LSSI).
+> - *Cuánto tiempo:* si no confirmas tu correo, 72 horas. El informe y tus respuestas,
+>   hasta 30 días después de la carrera y nunca más de 12 meses. Los datos para los
+>   correos comerciales, 12 meses desde que lo aceptaste o hasta que te des de baja. Si
+>   te das de baja, guardamos una huella cifrada de tu correo (no el correo) para no
+>   volver a escribirte. La prueba de lo que aceptaste y cuándo se guarda bloqueada 3
+>   años (punto 9).
+> - *Tus derechos:* con el **enlace personal** que va en cada correo puedes ver y
+>   descargar tus datos, borrarlos, quitar la actualización y darte de baja; para lo
+>   demás, {CONTACTO} (punto 10). Como no tienes cuenta, comprobamos que eres tú porque
+>   controlas ese correo.
+> - *Menores:* con menos de 14 años no se puede pedir desde la página. Entre 14 y 17, sí
+>   el informe, no los correos comerciales.
+> - *Proveedores:* los del punto 6 y, además, {proveedor de correo} para enviar los
+>   correos y {protección contra bots} para frenar robots en el formulario.
+>
+> **Si eres atleta de Nexo**, tu entrenador puede prepararte el mismo informe para tus
+> carreras con los datos de tu ficha, como parte de tu entrenamiento (punto 2). La
+> inteligencia artificial tampoco recibe tu nombre ni tus datos de salud para esto,
+> aunque hayas dado el consentimiento de IA. El aviso de la actualización te llega por
+> la app. **No** se usa para enviarte publicidad.
+
+### 6.2 Cambios en otros puntos
+
+- **Introducción**, añadir al final: «Si has pedido un informe de carrera desde la
+  página pública sin ser atleta, lo que te aplica está en el punto 14.»
+- **§1**, la frase «Entrenos no se comercializa: es gratuito y sin ánimo de lucro, nadie
+  paga por usarlo y tus datos no se usan para ganar dinero» **deja de ser cierta** si el
+  entrenador capta clientes con la página. Propuesta ⚖️ **AB-02**: «Nexo y Entrenos son
+  gratuitos para los atletas. Los datos de los atletas de Nexo no se usan para
+  publicidad. Tu entrenador solo envía información de sus servicios a quien se lo pide
+  expresamente desde la página pública (punto 14).»
+- **§5 (IA)**, añadir: «Para el informe de carrera, la IA solo redacta el texto alrededor
+  de cifras calculadas con reglas y no recibe tu nombre ni tus datos de salud (punto
+  14).»
+- **§6 (proveedores)**, añadir el proveedor de correo y el de protección contra bots,
+  cuando se elijan, con país y garantía.
+- **§9 (plazos)**, añadir una línea: «El informe de carrera y lo que pediste para él:
+  como se cuenta en el punto 14.»
+- **§12 (cookies)**, si la protección contra bots guarda algo en el dispositivo, añadirlo
+  a la lista como **técnico de seguridad** (exento, LSSI art. 22.2; AEPD, *Guía sobre el
+  uso de las cookies*, 2023) **[VERIFICAR qué guarda el proveedor elegido]**. Si se
+  añadiera analítica o píxeles de publicidad en la página, **hace falta banner**: no
+  añadirlos.
+
+### 6.3 Aviso legal
+
+Si el abogado confirma que la página es **actividad económica** del entrenador (⚖️
+**AB-02**: LSSI art. 10 y anexo a, que incluye servicios no remunerados por el
+destinatario), el aviso legal (`/aviso-legal`) debe identificar también a
+**{RESPONSABLE}** como prestador: nombre, NIF, domicilio, correo y, si su profesión
+está regulada en su comunidad autónoma (leyes autonómicas de profesiones del deporte),
+la titulación y el colegio o registro (art. 10.1.d) **[VERIFICAR]**. 🟧 **DU-08**.
+
+## 7. Nexo (atletas con ficha)
+
+- **En la pantalla de la carrera**: «Preparar mi informe» con el descargo corto (§4.1) y
+  un enlace al punto 14 de la política. Sin casilla comercial.
+- **Si el dueño decide usar el peso** (🟧 **DU-10**), versión nueva del consentimiento de
+  salud, `salud-AAAA-MM-DD.1` (se vuelve a pedir a todos al entrar):
+
+> Acepto que mi entrenador trate mis datos de salud (lesiones y su evolución, dolor que
+> se reporte, restricciones, peso, ciclo menstrual si lo activo, notas de salud, el
+> esfuerzo y las sensaciones anotadas tras entrenar y el pulso de mis actividades cuando
+> se use para valorar mi estado) para planificar y adaptar mis entrenos **y preparar mis
+> carreras, incluida la comida y la bebida**. Puedo retirarlo cuando quiera desde Ajustes
+> › Privacidad o escribiendo a {CONTACTO}; desde entonces no se usarán.
+
+  y la misma ampliación en la versión con tutor. Si no se decide, el informe de Nexo usa
+  la tabla por kilos, como el público.

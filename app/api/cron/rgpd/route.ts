@@ -6,6 +6,8 @@
  * en `lib/rgpd/plazos.ts`; la decisión abierta, en docs/legal/PENDIENTE-responsable.md).
  * Después, la conservación del chat del grupo (`lib/rgpd/purga-chat-grupo.ts`:
  * mensajes 12 meses, fotos 90 días, avisos 90 días), que no tumba la pasada.
+ * Y los plazos de «Preparar carrera» (`lib/rgpd/purga-preparar-carrera.ts`:
+ * peticiones públicas, sus informes, la lista comercial), que tampoco.
  *
  * Seguridad: Vercel manda `Authorization: Bearer <CRON_SECRET>`; sin ese
  * secreto, 401. A la base se habla con `RGPD_PURGA_DB_SECRET` (RPC con
@@ -18,6 +20,7 @@ import { NextResponse } from "next/server";
 import { secretoValido } from "@/lib/intervals/traida-automatica";
 import { pasadaDeLaPurga } from "@/lib/rgpd/purga";
 import { pasadaDelChatDelGrupo } from "@/lib/rgpd/purga-chat-grupo";
+import { pasadaDePrepararCarrera } from "@/lib/rgpd/purga-preparar-carrera";
 import { clienteSinSesion } from "@/lib/supabase/sin-sesion";
 
 export const maxDuration = 300;
@@ -39,6 +42,7 @@ export async function GET(request: Request): Promise<Response> {
   const ahora = new Date();
   const r = await pasadaDeLaPurga({ cliente, secreto, ahora });
   const chat = await pasadaDelChatDelGrupo({ cliente, secreto, ahora });
-  if (!r.ok) return NextResponse.json({ ok: false, mensaje: r.mensaje, chat }, { status: 500 });
-  return NextResponse.json({ ...r, chat });
+  const prepararCarrera = await pasadaDePrepararCarrera({ cliente, secreto, ahora });
+  if (!r.ok) return NextResponse.json({ ok: false, mensaje: r.mensaje, chat, prepararCarrera }, { status: 500 });
+  return NextResponse.json({ ...r, chat, prepararCarrera });
 }

@@ -86,3 +86,23 @@ Detalle de cada una en [`../entregables/aplicar-en-supabase/LEEME.md`](../entreg
   (`lib/consentimientos/textos.ts`), `contrato-encargo.md`,
   `registro-de-actividades.md` y `evaluacion-de-impacto.md`. Las 8 preguntas concretas
   están en la sección 6 de la auditoría.
+
+## 7. Preparar la carrera — página pública (27-nov-2026)
+
+Sale de [`preparar-carrera/CHECKLIST.md`](preparar-carrera/CHECKLIST.md) (§0, puntos DU y AB).
+Mientras no estén hechos los marcados «bloquea», la página pública **no se enciende**.
+
+- [ ] **DU-01** Decidir si la página pública pide el **peso** (recomendado: no; carga previa en g/kg con tabla por tramos). Bloquea.
+- [ ] **DU-02** Decidir si pide el **historial digestivo** (recomendado: no; preguntar «hidratos que ya tomas en entrenos» en tramos). Bloquea.
+- [ ] **DU-03** Elegir **proveedor de correo** del servicio y **dominio** propio para firmar los correos (SPF, DKIM, DMARC); preguntar antes de pagar. Bloquea.
+- [ ] **DU-04** Elegir la **herramienta del correo comercial** (mejor la misma que DU-03) y aceptar su DPA. Bloquea el primer envío comercial.
+- [ ] **DU-05** **OpenAI**: firmar el DPA, apagar compartir datos con OpenAI, pedir o descartar retención cero, valorar residencia en Europa y poner un **límite de gasto** mensual. Bloquea.
+- [ ] **DU-06** **DPA de Supabase y Vercel** (los del §1) también cubren esta página: sin ellos no se abre. Bloquea.
+- [ ] **DU-07** **Contrato de encargo**: añadir las actividades 11-13 (`preparar-carrera/REGISTRO.md`) y los subencargados nuevos, y firmarlo. Bloquea.
+- [ ] **DU-08** **NIF y domicilio del entrenador** para el aviso legal, si el abogado dice que la página es actividad económica (AB-02).
+- [ ] **DU-09** Elegir la **protección contra bots** (sin reCAPTCHA) y aceptar sus condiciones o DPA. Bloquea.
+- [ ] **DU-10** Nexo: decidir si el informe usa el **peso** del atleta (exige versión nueva del consentimiento de salud, `preparar-carrera/TEXTOS.md` §7).
+- [ ] **DU-11** **Firmar la EIPD** de `preparar-carrera/EIPD.md` (eligiendo versión A o B) y pasar las actividades 11-13 a `registro-de-actividades.md`. Bloquea.
+- [ ] **DU-12** El entrenador **aprueba** plantillas, descargo y una muestra de 10 informes, y se decide **quién contesta** las peticiones de derechos (un mes). Bloquea.
+- [ ] **DU-13** No usar «Nexo» en la página pública hasta la búsqueda de marca del §5.
+- [ ] **Abogado**: llevarle `preparar-carrera/` con sus 12 preguntas (AB-01 a AB-12 de `CHECKLIST.md` §0); bloquean AB-01 (papeles), AB-02 (actividad económica y «sin ánimo de lucro»), AB-04 (dietista-nutricionista), AB-05 (edades), AB-11 (textos) y AB-12 (EIPD).

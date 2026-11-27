@@ -24,6 +24,12 @@
  * Lo leen: el alta (`lib/altas/cuestionario.ts`, `lib/altas/enviar.ts`), la
  * pantalla al entrar y Ajustes › Privacidad de Nexo, y la ficha y el filtro de
  * IA de la app del entrenador. Puro: sin red ni base.
+ *
+ * Y, APARTE (no son del atleta, sino de una PETICIÓN sin cuenta), las dos
+ * casillas del formulario público de «Preparar carrera» (al final de este
+ * fichero; migraciones 20261127100000/110000; borradores legales
+ * docs/legal/preparar-carrera/TEXTOS.md §1.2). Son BORRADOR hasta que las
+ * revise el abogado (⚖️ AB-11): su versión lo lleva escrito.
  */
 
 export const TIPOS_DE_CONSENTIMIENTO = ["terminos", "salud", "ia_salud"] as const;
@@ -154,3 +160,59 @@ export function iaPuedeVerSalud(estado: EstadoDeConsentimientos | null): boolean
   if (!estado) return false;
   return estado.salud?.otorgado === true && estado.ia_salud?.otorgado === true;
 }
+
+/* ── «Preparar carrera»: las casillas de la petición pública (BORRADOR) ───── */
+
+/**
+ * BORRADOR PENDIENTE DEL ABOGADO (⚖️ AB-11, docs/legal/preparar-carrera/
+ * CHECKLIST.md). No se publican hasta su visto bueno; el formulario está
+ * apagado en la base (`formulario_publico_activo = 0`). Cuando se aprueben,
+ * versión NUEVA sin «borrador» (cambiar una coma es otra versión).
+ *
+ *  · `informe_carrera` — casilla 1, OBLIGATORIA, sin marcar: deja constancia
+ *    de que leyó la información y las condiciones del informe. No es la base
+ *    del informe (lo es la petición, art. 6.1.b: REGISTRO.md act. 11), pero la
+ *    prueba se guarda igual, por petición.
+ *  · `comunicaciones_entrenador` — casilla 2, OPCIONAL, sin marcar, solo con
+ *    18 o más: que el entrenador le escriba de sus servicios (LSSI art. 21.1).
+ *    El informe llega igual sin ella.
+ */
+export const TIPOS_DE_CASILLA_PUBLICA = ["informe_carrera", "comunicaciones_entrenador"] as const;
+export type TipoDeCasillaPublica = (typeof TIPOS_DE_CASILLA_PUBLICA)[number];
+
+export const TEXTOS_PUBLICOS_SON_BORRADOR = true;
+
+export const VERSIONES_CASILLA_PUBLICA: Record<TipoDeCasillaPublica, string> = {
+  informe_carrera: "pc-condiciones-borrador-2026-11-27.1",
+  comunicaciones_entrenador: "pc-comercial-borrador-2026-11-27.1",
+};
+
+export const NOMBRE_CASILLA_PUBLICA: Record<TipoDeCasillaPublica, string> = {
+  informe_carrera: "Condiciones del informe",
+  comunicaciones_entrenador: "Correos de tu entrenador",
+};
+
+/**
+ * El texto literal de cada casilla, el que se GUARDA. `responsable` es el
+ * nombre del entrenador que escribiría (LSSI art. 20: remitente identificado).
+ * Los enlaces («condiciones del informe») los pone la pantalla.
+ */
+export function textoDeCasillaPublica(tipo: TipoDeCasillaPublica, responsable: string): string {
+  if (tipo === "informe_carrera") {
+    return (
+      "He leído la información básica de protección de datos y las condiciones del informe. " +
+      "Entiendo que el informe es una pauta orientativa general, no consejo médico ni dietético."
+    );
+  }
+  return (
+    `Sí, quiero que ${responsable} me envíe por correo electrónico información sobre sus servicios de entrenamiento ` +
+    "(planes, plazas y novedades). Puedo darme de baja en cualquier momento con el enlace que va en cada correo."
+  );
+}
+
+/** El botón del correo de confirmación que confirma SIN la casilla 2 (TEXTOS.md §2.1): se guarda como retirada. */
+export const TEXTO_CONFIRMAR_SOLO_EL_INFORME = "Confirmar solo el informe";
+
+/** El botón del enlace personal que da de baja de los correos comerciales (TEXTOS.md §2.4): se guarda como retirada. */
+export const TEXTO_BAJA_COMERCIAL = "Darme de baja de los correos comerciales";
+

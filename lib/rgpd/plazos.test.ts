@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { DIAS_DATOS_DEL_ALTA, MESES_TRAS_LA_BAJA, limitesDeConservacion, restarMeses } from "./plazos";
+import { DIAS_DATOS_DEL_ALTA, MESES_TRAS_LA_BAJA, limitesDeConservacion, limitesDePrepararCarrera, restarMeses } from "./plazos";
 
 describe("plazos de conservación", () => {
   it("son los que decidió el responsable", () => {
@@ -28,5 +28,17 @@ describe("plazos de conservación", () => {
     const unDia = 86_400_000;
     expect(ahora.getTime() - l.bajaAntesDe.getTime()).toBeGreaterThan(unDia);
     expect(ahora.getTime() - l.altaResueltaAntesDe.getTime()).toBeGreaterThan(unDia);
+  });
+});
+
+describe("plazos de «Preparar carrera»", () => {
+  it("72 h sin confirmar, 30 días tras la carrera, 12 meses de tope y de lista comercial, 25 h de contadores, 3 años de envíos", () => {
+    const l = limitesDePrepararCarrera(new Date("2027-03-31T03:30:00.000Z"));
+    expect(l.sinConfirmarAntesDe.toISOString()).toBe("2027-03-28T03:30:00.000Z");
+    expect(l.carreraAntesDe).toBe("2027-03-01");
+    expect(l.pedidaAntesDe.toISOString()).toBe("2026-03-31T03:30:00.000Z");
+    expect(l.comercialAntesDe.toISOString()).toBe("2026-03-31T03:30:00.000Z");
+    expect(l.contadoresAntesDe.toISOString()).toBe("2027-03-30T02:30:00.000Z");
+    expect(l.enviosAntesDe.toISOString()).toBe("2024-03-31T03:30:00.000Z");
   });
 });

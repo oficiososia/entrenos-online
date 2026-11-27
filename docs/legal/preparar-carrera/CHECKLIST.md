@@ -1,0 +1,220 @@
+# Preparar la carrera — lo que tiene que existir antes de abrir la página pública
+
+> **Borrador, 27-nov-2026. No es asesoramiento jurídico.** Junta en un sitio lo que piden
+> [`REGISTRO.md`](REGISTRO.md), [`EIPD.md`](EIPD.md) y [`TEXTOS.md`](TEXTOS.md).
+> **Quién:** **Producto** (se construye; lo puede hacer un agente) · **Dueño** (decide o
+> firma el dueño o el responsable, el entrenador; ningún agente puede) · **Abogado**.
+> **Bloquea** = sin esto la página **no se enciende**.
+> Las tareas del dueño están también en [`../PENDIENTE-DUENO.md`](../PENDIENTE-DUENO.md) §7.
+
+## 0. Puntos abiertos
+
+### Para el abogado (⚖️)
+
+| ID | Pregunta | Dónde se usa | Bloquea |
+|---|---|---|---|
+| **AB-01** | ¿El entrenador es **responsable único** de la página y de su lista comercial, con los titulares como encargados? ¿O hay **corresponsabilidad** (art. 26) si los titulares la usan para su producto (art. 28.10)? | REGISTRO §1 | **Sí** |
+| **AB-02** | Captar clientes para el entrenador, ¿convierte la página en **actividad económica** (LSSI art. 10 y anexo a)? Si sí: aviso legal con NIF y domicilio del entrenador, titulación si su profesión está regulada en su comunidad (art. 10.1.d), y reescribir «gratuito, sin ánimo de lucro, tus datos no se usan para ganar dinero» (política §1). ¿Afecta a lo declarado a Garmin (`../README.md`, «Dos titulares sin empresa»)? | TEXTOS §6.2-6.3 | **Sí** |
+| **AB-03** | ¿El **peso** es dato de salud en este contexto (art. 4.15; TJUE C-184/20 y C-21/23)? El borrador lo trata como tal | REGISTRO §2.1 | Solo si se pide el peso |
+| **AB-04** | ¿Una pauta personalizada de hidratos e hidratación invade funciones del **dietista-nutricionista** (Ley 44/2003, art. 7.2.g; intrusismo, CP art. 403)? ¿Basta con pauta general + fuentes + descargo? ¿Responsabilidad civil (CC art. 1902) si alguien se daña siguiéndola? | TEXTOS §4; EIPD R-20 | **Sí** |
+| **AB-05** | Edades: **14** para pedir el informe (LOPDGDD art. 7.1) y **18** para los comerciales; ¿basta una **declaración** como comprobación «razonable» (RGPD art. 8.2)? | TEXTOS §1.2 | **Sí** |
+| **AB-06** | Confirmar que **no** cabe la excepción del art. 21.2 LSSI (relación contractual previa) ni para la página ni para los atletas de Nexo, y que los correos del servicio sin ofertas **no** son comunicaciones comerciales (LSSI anexo f) | REGISTRO act. 12; TEXTOS §2 | No (el diseño ya usa consentimiento) |
+| **AB-07** | Plazos: 72 h / 30 días tras la carrera (máx. 12 meses) / comerciales 12 meses; prueba **bloqueada 3 años** (LOPDGDD arts. 32 y 72-74; LSSI arts. 38 y 45); **lista de exclusión** con huella del correo sin plazo mientras haya envíos | REGISTRO act. 11-12 | No |
+| **AB-08** | Uso de **nombres de carreras y organizaciones** y del contenido de sus reglamentos (Ley 17/2001 de Marcas, art. 37; TRLPI arts. 10 y 13) | EIPD R-19 | No |
+| **AB-09** | **Reglamento de IA** (UE) 2024/1689: alfabetización (art. 4) y transparencia (art. 50) para un texto generado y entregado a una persona; calendario tras el «ómnibus digital» **[VERIFICAR]** | EIPD §5 | No |
+| **AB-10** | Garantía de cada **transferencia** a EE. UU. (DPF o cláusulas tipo) y si a OpenAI, sin identidad, siguen siendo datos personales para él (TJUE C-413/23 P **[VERIFICAR]**) | REGISTRO §3 | Con J-01 a J-05 |
+| **AB-11** | Revisar **todos los textos** de `TEXTOS.md` antes de publicarlos | TEXTOS | **Sí** |
+| **AB-12** | Confirmar que la EIPD es obligatoria y suficiente, y que no hace falta consulta previa (art. 36) | EIPD §1 y §6 | **Sí** (firmarla) |
+
+### Para el dueño o el responsable (🟧)
+
+| ID | Decisión o tarea | Recomendación | Bloquea |
+|---|---|---|---|
+| **DU-01** | ¿Se pide el **peso** en la página pública? | **No**: la carga previa va en g/kg con tabla por tramos. Si sí, versión B (más EIPD, casilla explícita) | **Sí** (hay que elegir) |
+| **DU-02** | ¿Se pide el **historial digestivo**? | **No**: sustituirlo por «hidratos que ya tomas en entrenos», en tramos | **Sí** (hay que elegir) |
+| **DU-03** | **Proveedor de correo** del servicio y **dominio** propio para firmar los correos (SPF, DKIM, DMARC). Hoy no hay dominio | Uno con servidores en la UE y plan gratuito si lo hay **[VERIFICAR]**; el dominio tiene un coste anual: preguntar antes de pagar | **Sí** |
+| **DU-04** | **Herramienta del correo comercial** (puede ser la misma) | La misma que DU-03, para no sumar un encargado | **Sí** (antes del primer envío comercial) |
+| **DU-05** | **OpenAI**: firmar el DPA; `store: false`; compartir datos con OpenAI **apagado**; valorar retención cero y residencia en Europa; **límite de gasto** mensual | Hacerlo todo | **Sí** |
+| **DU-06** | **DPA de Supabase y Vercel** aceptados y copia guardada (ya pendientes, `../PENDIENTE-DUENO.md` §1) | — | **Sí** |
+| **DU-07** | **Contrato de encargo**: añadir las actividades 11-13 y los subencargados nuevos; firmarlo | — | **Sí** |
+| **DU-08** | **NIF y domicilio del entrenador** para el aviso legal, si AB-02 dice que aplica | — | Según AB-02 |
+| **DU-09** | **Protección contra bots** (la de Vercel, Turnstile u otra) | Una sin fines propios del proveedor, sin coste **[VERIFICAR]**; **no** reCAPTCHA | **Sí** |
+| **DU-10** | Nexo: ¿el informe usa el **peso** del atleta? Exige versión nueva del consentimiento de salud (TEXTOS §7) | No de momento: tabla por kilos | No (para la página pública) |
+| **DU-11** | Firmar la **EIPD** (eligiendo A o B) y pasar las actividades 11-13 a `registro-de-actividades.md` | — | **Sí** |
+| **DU-12** | El entrenador **aprueba** las plantillas del informe, el descargo y una muestra de 10 informes; y decide **quién contesta** las peticiones de derechos (plazo: un mes) | — | **Sí** |
+| **DU-13** | Nombre y marca de la página (riesgo «Nexo», auditoría M-01) | No usar «Nexo» en la página pública hasta la búsqueda de marca | No |
+
+## 1. Los bloqueantes, en una tabla
+
+| # | Qué | Quién |
+|---|---|---|
+| 1 | Roles (AB-01) y si es actividad económica, con su aviso legal (AB-02, DU-08) | Abogado → Dueño |
+| 2 | Contrato de encargo ampliado y firmado; DPA de Supabase, Vercel, OpenAI y del proveedor de correo, con su garantía de transferencia apuntada | Dueño |
+| 3 | Elegir proveedor de correo, dominio y protección contra bots | Dueño |
+| 4 | Formulario mínimo: sin peso, sin historial digestivo, sin sexo, sin fecha de nacimiento, sin texto libre (o versión B con su casilla explícita) | Dueño decide · Producto construye |
+| 5 | Casillas separadas, la comercial sin marcar; el informe llega igual; prueba con versión y texto | Producto |
+| 6 | Doble confirmación del correo | Producto |
+| 7 | Barrera de edad (14 / 18) | Producto · Abogado confirma |
+| 8 | Baja en un toque en cada correo comercial y enlace personal de derechos | Producto |
+| 9 | Bots, límites, tope de gasto en IA | Producto · Dueño (panel) |
+| 10 | IA sin identidad ni salud; cifras por reglas; validador de frases prohibidas | Producto |
+| 11 | Purga con los plazos; registros técnicos sin contenido | Producto |
+| 12 | Descargo en formulario, correo y PDF; nada promocional en los correos del servicio | Producto · Dueño aprueba |
+| 13 | Política (punto 14 nuevo y cambios), registro y EIPD firmados | Dueño · Abogado |
+| 14 | Pregunta del dietista-nutricionista (AB-04) y revisión de todos los textos (AB-11) | Abogado |
+
+## 2. La lista completa
+
+### A. Formulario y consentimientos
+
+| ID | Qué tiene que existir | Por qué | Quién | Bloquea |
+|---|---|---|---|---|
+| A-01 | Solo los campos de `REGISTRO.md` §2.1; nada de la lista «no preguntar nunca»; **ningún campo de texto libre**; carrera de una **lista cerrada** | RGPD 5.1.c, 25.2 | Producto (Dueño: DU-01, DU-02) | **Sí** |
+| A-02 | Primera capa (`TEXTOS.md` §1.1) **visible antes del botón**, no plegada, con enlace a la segunda | RGPD 12.1, 13; LOPDGDD 11; WP260 | Producto | **Sí** |
+| A-03 | Casilla comercial **aparte, sin marcar**, con su título, **mismo peso visual** para no marcarla; texto «tu informe llega igual» | RGPD 4.11, 7.2, 7.4, cons. 32; LOPDGDD 6.3; LSSI 21.1; C-673/17; EDPB 3/2022 | Producto | **Sí** |
+| A-04 | El informe se genera **igual** sin la casilla comercial (prueba automática que lo compruebe) | RGPD 7.4; LOPDGDD 6.3 | Producto | **Sí** |
+| A-05 | Botón «Pedir mi informe»; ningún texto que mezcle informe y suscripción | RGPD 7.2 | Producto | **Sí** |
+| A-06 | **Prueba de cada casilla por petición** (la tabla `consentimientos` actual es por atleta): tipo, versión, **texto literal**, fecha de marcado, **fecha de confirmación del correo**, fecha de retirada; sin el resto de datos | RGPD 5.2, 7.1 | Producto | **Sí** |
+| A-07 | Versión B (si DU-01/DU-02 = sí): casilla explícita aparte que solo aparece si se rellena el dato; sin ella el dato no se guarda | RGPD 9.2.a; EDPB 05/2020 | Producto | Solo en B |
+| A-08 | Solo carreras de los **próximos 11 meses** (la D-7 cae siempre dentro de los 12 meses de plazo) | RGPD 5.1.e | Producto | No |
+
+### B. Doble confirmación del correo: **sí, para todo**
+
+**Por qué**, aunque ni el RGPD ni la LSSI la nombren:
+
+1. **Probar el consentimiento comercial** (RGPD 5.2 y 7.1): una casilla marcada prueba
+   que *alguien* la marcó, no que el dueño del correo quiera recibir publicidad. Mandar
+   comerciales a quien no los pidió es infracción de la LSSI (art. 38.3.c o 38.4.d
+   **[VERIFICAR]**), y quien envía tiene que demostrar el consentimiento.
+2. **No mandar a un extraño un informe hecho con respuestas de otro** (RGPD 5.1.d
+   exactitud, 5.1.f y 32 seguridad), ni dejar que alguien use el formulario para llenar de
+   correos el buzón de un tercero.
+3. **Entregabilidad**: sin confirmar, los correos rebotan y el dominio acaba en listas de
+   bloqueo.
+
+Coste: unos cuantos que no confirmen. Se acepta.
+
+| ID | Qué | Por qué | Quién | Bloquea |
+|---|---|---|---|---|
+| B-01 | Petición «sin confirmar» hasta que se pulse el enlace; **no** se genera el informe ni se llama a la IA antes | arriba | Producto | **Sí** |
+| B-02 | El correo de confirmación no dice nada del contenido; permite «confirmar solo el informe» (`TEXTOS.md` §2.1) | RGPD 7.2, 25 | Producto | **Sí** |
+| B-03 | Sin confirmar en **72 h** → borrado | RGPD 5.1.e | Producto | **Sí** |
+| B-04 | El enlace de confirmación es de un solo uso y caduca | RGPD 32 | Producto | **Sí** |
+
+### C. Correo comercial
+
+| ID | Qué | Por qué | Quién | Bloquea |
+|---|---|---|---|---|
+| C-01 | **Enlace de baja en cada correo comercial**, que funciona **sin iniciar sesión ni dar motivos**, y una dirección de correo válida para pedirla | LSSI 21.2 párr. 2, 22.1 | Producto | **Sí** (antes del primer envío) |
+| C-02 | Cabeceras `List-Unsubscribe` y `List-Unsubscribe-Post` (baja en un clic, RFC 8058) | Requisito de Gmail y Yahoo **[VERIFICAR umbral]**; LSSI 22.1 | Producto | **Sí** |
+| C-03 | La baja se aplica **al momento** (no «en 10 días») y llega a la herramienta de envío | RGPD 7.3, 21.3 | Producto | **Sí** |
+| C-04 | **Lista de exclusión** con la huella del correo: quien se dio de baja no vuelve a entrar en la lista aunque vuelva a pedir un informe, salvo que marque y confirme otra vez | RGPD 21.3 | Producto | **Sí** |
+| C-05 | Remitente identificable (nombre del entrenador) y correo reconocible como comercial | LSSI 20.1 | Producto · Dueño (DU-03) | **Sí** |
+| C-06 | La lista comercial guarda **solo** correo, nombre de pila y carrera; **sin** cruzarla con la petición ni con Nexo | RGPD 5.1.b, 5.1.c | Producto | **Sí** |
+| C-07 | Solo mayores de 18 | AB-05 | Producto | **Sí** |
+| C-08 | Los correos **del servicio** (confirmación, entrega, D-7) **no** llevan ofertas ni novedades | LSSI anexo f, 21.1 | Producto · Dueño | **Sí** |
+| C-09 | Caducidad de 12 meses aplicada por la purga (y, si se quiere conservar, pedir renovación expresa antes) | RGPD 5.1.e; decisión del dueño | Producto | No (antes de los 12 meses) |
+
+### D. Derechos sin cuenta
+
+| ID | Qué | Por qué | Quién | Bloquea |
+|---|---|---|---|---|
+| D-01 | **Enlace personal** en cada correo: ver y descargar (JSON), borrar todo, quitar la D-7, baja comercial, pedir otro enlace al PDF (`TEXTOS.md` §2.4) | RGPD 12.2, 15, 17, 20, 21; LOPDGDD 12 | Producto | **Sí** |
+| D-02 | Por correo a {CONTACTO}: identidad acreditada por **responder desde ese correo**; sin pedir DNI | RGPD 11, 12.6 | Dueño (quién contesta, DU-12) | **Sí** |
+| D-03 | Respuesta en **un mes** (ampliable dos, avisando); un registro simple de peticiones atendidas | RGPD 12.3, 5.2 | Dueño | **Sí** |
+| D-04 | Borrar desde el enlace borra también el PDF y la entrada en la lista comercial, y deja solo la prueba bloqueada y la huella de exclusión | RGPD 17; LOPDGDD 32 | Producto | **Sí** |
+
+### E. Menores (14 en España)
+
+| ID | Qué | Por qué | Quién | Bloquea |
+|---|---|---|---|---|
+| E-01 | Pregunta de edad en tramos, **obligatoria y sin opción por defecto** | LOPDGDD 7.1; RGPD 8 | Producto | **Sí** |
+| E-02 | Menos de 14 → no se envía nada y no se guarda nada (tampoco el correo) | LOPDGDD 7.1 | Producto | **Sí** |
+| E-03 | 14-17 → informe sí, casilla comercial **oculta** | AB-05 | Producto | **Sí** |
+| E-04 | Si se descubre que era menor de 14 (aviso de un padre, por ejemplo), borrado inmediato | RGPD 8, 17.1.f | Dueño | No |
+
+### F. Bots, abuso y gasto
+
+| ID | Qué | Por qué | Quién | Bloquea |
+|---|---|---|---|---|
+| F-01 | **Protección contra bots** en el envío del formulario (no en cada visita) | RGPD 32 | Producto · Dueño (DU-09) | **Sí** |
+| F-02 | Campo trampa invisible y tiempo mínimo de relleno | RGPD 32 | Producto | **Sí** |
+| F-03 | **Límites**: por IP (con huella, no la IP en claro) y por correo (p. ej. 3 peticiones al día por correo, 10 por IP **[a calibrar]**); reenvíos de confirmación limitados | RGPD 32 | Producto | **Sí** |
+| F-04 | **Tope diario de informes** y **límite de gasto** de OpenAI en su panel, con aviso al dueño al llegar | Disponibilidad (RGPD 32.1.b); «gratis, primera regla» | Producto · Dueño | **Sí** |
+| F-05 | La escritura entra por **una función del servidor que valida** (zod) y no por una inserción abierta a `anon`; RLS sin lectura pública | RGPD 32; auditoría S-04 | Producto | **Sí** |
+| F-06 | La protección elegida, si guarda algo en el dispositivo, apuntada en la política §12 como técnica de seguridad | LSSI 22.2 | Producto | **Sí** |
+
+### G. Registros técnicos (logs)
+
+| ID | Qué | Por qué | Quién | Bloquea |
+|---|---|---|---|---|
+| G-01 | **No registrar** el cuerpo del formulario, el texto de la IA ni el PDF; solo ids, estado y tiempos | RGPD 5.1.c, 32; auditoría R-06(4) | Producto | **Sí** |
+| G-02 | IP solo truncada o con huella, y solo lo que dure el límite (p. ej. 24 h) | RGPD 5.1.c, 5.1.e | Producto | **Sí** |
+| G-03 | Saber cuánto guardan los registros de Vercel y Supabase con el plan actual y apuntarlo | RGPD 30.1.f | Dueño **[VERIFICAR]** | No |
+| G-04 | Registro de envíos (a quién, qué tipo de correo, cuándo, baja) para poder demostrar consentimiento y bajas | RGPD 5.2 | Producto | **Sí** |
+
+### H. IA y contenido
+
+| ID | Qué | Por qué | Quién | Bloquea |
+|---|---|---|---|---|
+| H-01 | A OpenAI **solo** lo de `REGISTRO.md` §2.3; un test que falle si el prompt contiene correo, nombre, peso o el id de la petición | RGPD 5.1.c, 25 | Producto | **Sí** |
+| H-02 | Las **cifras por reglas** con su fuente (brief §10); la IA trabaja con marcadores y las cifras se ponen después | EIPD R-03 | Producto | **Sí** |
+| H-03 | **Validador** del texto de la IA: rechaza números con unidades y las frases prohibidas (`TEXTOS.md` §4.4); si falla, **texto fijo sin IA** | EIPD R-02, R-03 | Producto | **Sí** |
+| H-04 | Reglas de dirección del brief: bandas, no L/h; silencio por debajo de ~60 min; nada de sodio personalizado; nunca empujar a beber; nada de perder peso | Brief §10(c)-(e); EIPD R-02 | Producto · Dueño aprueba | **Sí** |
+| H-05 | Descargo corto en formulario y correos; recuadro en la portada del PDF; avisos junto a la bebida; el PDF **no** va adjunto ni con cifras en el cuerpo del correo | `TEXTOS.md` §4; RGPD 32 | Producto | **Sí** |
+| H-06 | Datos de la carrera con **fecha y enlace** a la fuente oficial; los de agregadores, marcados | EIPD R-16 | Producto | **Sí** |
+| H-07 | En el PDF, «parte del texto lo ha redactado una IA» | RGPD 12-13 (transparencia); AB-09 | Producto | **Sí** |
+| H-08 | Ajustes de la API: `store: false` en cada llamada; organización con compartir datos **apagado** | RGPD 28.3, 32 | Producto · Dueño (panel) | **Sí** |
+| H-09 | El entrenador revisa plantillas y una muestra de 10 informes de carreras distintas (corta, media, maratón, triatlón largo, calor) | EIPD R-02; DU-12 | Dueño | **Sí** |
+| H-10 | Sin marcas comerciales de productos ni declaraciones de salud de alimentos | Reglamento (CE) 1924/2006 | Producto | No |
+
+### I. Conservación y purga
+
+| ID | Qué | Por qué | Quién | Bloquea |
+|---|---|---|---|---|
+| I-01 | En el cron RGPD (`/api/cron/rgpd`): sin confirmar a 72 h; petición y PDF a 30 días tras la carrera (máx. 12 meses); comerciales a 12 meses o baja | RGPD 5.1.e | Producto | **Sí** |
+| I-02 | Prueba de casillas **bloqueada** 3 años y luego borrada | LOPDGDD 32; AB-07 | Producto | **Sí** |
+| I-03 | Ficheros del PDF borrados del almacenamiento (no solo la fila) | RGPD 17 | Producto | **Sí** |
+| I-04 | Una prueba de la purga con fechas falsas antes de abrir | RGPD 5.2 | Producto | **Sí** |
+
+### J. Encargados, DPA y ajustes del proveedor de IA
+
+| ID | Proveedor | Qué hay que tener | Estado hoy | Quién | Bloquea |
+|---|---|---|---|---|---|
+| J-01 | Supabase | DPA aceptado; región confirmada; DPF o cláusulas tipo apuntadas | ❌ (`../PENDIENTE-DUENO.md` §1-2) | Dueño | **Sí** |
+| J-02 | Vercel | DPA guardado; DPF o cláusulas tipo apuntadas | ❌ | Dueño | **Sí** |
+| J-03 | OpenAI | DPA firmado; DPF o cláusulas tipo; `store: false`; compartir datos apagado; retención cero pedida o descartada por escrito; residencia en Europa valorada **[VERIFICAR]**; límite de gasto | ❌ | Dueño | **Sí** |
+| J-04 | Correo transaccional | Elegido, DPA aceptado, país y garantía; dominio con SPF/DKIM/DMARC | ❌ No existe | Dueño | **Sí** |
+| J-05 | Correo comercial | Ídem (o el mismo que J-04) | ❌ No existe | Dueño | **Sí** (antes del primer envío) |
+| J-06 | Protección contra bots | Elegida; DPA o condiciones; qué datos ve y si los usa para sí | ❌ No existe | Dueño | **Sí** |
+| J-07 | Contrato de encargo | Ampliado con actividades 11-13 y estos subencargados; firmado | ❌ Sin firmar | Dueño | **Sí** |
+| J-08 | `proveedores.md` | Filas nuevas con todo lo anterior | ❌ | Producto (tras el dueño) | **Sí** |
+
+### K. Documentos
+
+| ID | Qué | Quién | Bloquea |
+|---|---|---|---|
+| K-01 | Política: punto 14 y cambios de `TEXTOS.md` §6; versión y fecha nuevas; aviso en la app | Producto · Abogado | **Sí** |
+| K-02 | Aviso legal con el entrenador como prestador si AB-02 lo pide | Producto · Dueño (DU-08) | Según AB-02 |
+| K-03 | Condiciones del informe (`TEXTOS.md` §5) publicadas y enlazadas | Producto · Abogado | **Sí** |
+| K-04 | Actividades 11-13 en `registro-de-actividades.md`; EIPD firmada | Dueño | **Sí** |
+| K-05 | Auditoría L-04 actualizada («ya hay comunicaciones comerciales, con consentimiento, solo desde la página pública») | Producto | No |
+
+### L. Nexo
+
+| ID | Qué | Quién | Bloquea |
+|---|---|---|---|
+| L-01 | El informe de Nexo usa la **misma** minimización hacia la IA (sin nombre ni salud, aunque haya `ia_salud`) | Producto | Sí, para Nexo |
+| L-02 | Peso: no se usa hasta decidir DU-10; si se decide, versión nueva del consentimiento de salud | Dueño · Producto | Sí, para usar el peso |
+| L-03 | Aviso D-7 por push con texto genérico, sin cifras | Producto | No |
+| L-04 | Las peticiones públicas **no** se cruzan con fichas de Nexo aunque coincida el correo | Producto | **Sí** |
+
+### M. Antes de encender
+
+| ID | Qué | Quién |
+|---|---|---|
+| M-01 | Recorrer el formulario en móvil y en iPad con los textos finales | Producto |
+| M-02 | Prueba de punta a punta: pedir, confirmar, recibir, D-7 con fecha simulada, baja, borrar, descargar | Producto |
+| M-03 | Comprobar que sin la casilla comercial no entra en la lista y con ella sí tras confirmar | Producto |
+| M-04 | Un agente que intente **tumbar** lo anterior (sin escribir), y su informe | Producto |
+| M-05 | Visto bueno del abogado a AB-01, AB-02, AB-04, AB-05, AB-11 y AB-12 | Abogado |

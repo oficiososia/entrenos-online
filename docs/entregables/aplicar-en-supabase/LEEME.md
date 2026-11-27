@@ -171,6 +171,29 @@ Pega UNO A UNO, en este orden, y comprueba que cada uno acaba sin error antes de
    (`lib/importacion-tp/migracion-trazas-importacion.test.ts`). Sin ella, la importación sigue como antes y NO guarda recorridos (lo
    dice en la tarjeta de cada atleta y en el resultado). APLICAR ANTES de volver a soltar los ZIP.
 
+24. `24-preparar-carrera.sql` — «PREPARAR CARRERA», la capa de datos (27-nov, `docs/specs/preparar-carrera/DISENO.md`; legal en
+   `docs/legal/preparar-carrera/`): el CATÁLOGO COMÚN `carreras_catalogo` (lo lee cualquiera, también sin sesión; lo escriben el
+   entrenador y el importador) y `carreras.catalogo_id` (opcional: la carrera del calendario apunta a su ficha); la PETICIÓN pública
+   sin cuenta `peticiones_informe` (sin confirmar hasta el enlace del correo, 72 h; tramo de edad; respuestas en tramos, sin salud);
+   la lista comercial aparte `destinatarios_comerciales` (LSSI 21) con su lista de exclusión y el registro de envíos (en `private`);
+   los informes `informes_carrera` (atleta o petición; lo de la IA aparte y sin identidad; versión y D-7); tres columnas en
+   `consentimientos` (`peticion_id`, `destinatario_id`, `confirmado_en`) y sus disparadores de bloqueo; el límite de peticiones en la
+   base y el INTERRUPTOR del formulario, APAGADO (`formulario_publico_activo = 0`); y las RPC. SOLO CREA, sin un `drop` ni un
+   `delete`: vale por el MCP. Copia idéntica: `supabase/migrations/20261127100000_preparar_carrera.sql`; probada en PGlite con la 25
+   (`lib/preparacion-carrera/migracion-preparar-carrera.test.ts`). DESPUÉS: registrar el secreto
+   `select private.set_webhook_secret('preparar_carrera', '<secreto de 24+>');` (el mismo valor que `PREPARAR_CARRERA_DB_SECRET`
+   del servidor que llame) y, cuando se quiera, cargar el catálogo: `npm run catalogo-carreras:importar` (en seco) y luego
+   `-- --apply`. Sin ella, nada cambia: el código nuevo dice «sin activar».
+
+25. `25-preparar-carrera-a-mano.sql` — LA PARTE QUE PEGA EL DUEÑO de «Preparar carrera» (el MCP la rechaza): AMPLÍA los CHECK de
+   `consentimientos` (tipos `informe_carrera` y `comunicaciones_entrenador`, origen `formulario_publico`, «de alguien» con petición
+   o lista; los cuatro `drop constraint` son a propósito; no cambia ninguna fila) y crea las funciones que BORRAN: la purga del cron
+   RGPD `preparar_carrera_purgar` (secreto `rgpd_purga`, ya registrado) y las tres del enlace del correo (`peticion_informe_borrar`,
+   `peticion_informe_baja_comercial`, `destinatario_comercial_baja`). VA DESPUÉS DE LA 24. Copia idéntica:
+   `supabase/migrations/20261127110000_preparar_carrera_a_mano.sql`. Sin ella, el formulario no puede guardar (falla entero) y el
+   cron RGPD registra «sin activar» para «Preparar carrera». Después: desplegar la app del entrenador (el cron) y Nexo («Mis datos»).
+   El formulario sigue APAGADO hasta el visto bueno legal (`docs/legal/preparar-carrera/CHECKLIST.md`).
+
 Ya aplicada (no repetir): `20261108130000_metas_mensuales_grupo.sql` (metas mensuales).
 
 Después: desplegar la app del entrenador (`entrenos-online`) — el cron que OTORGA las insignias vive ahí.

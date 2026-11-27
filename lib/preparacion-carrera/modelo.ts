@@ -1,0 +1,572 @@
+/**
+ * ORIGINAL; `entrenos-atleta/lib/preparacion-carrera/modelo.ts` es su ESPEJO
+ * idéntico (`npm run espejo:check` del atleta). Un cambio aquí se copia allí
+ * en el mismo paso.
+ *
+ * «PREPARAR CARRERA»: LA FORMA de sus datos, en un solo sitio (spec
+ * docs/specs/preparar-carrera/DISENO.md; migración 20261127100000):
+ *   · una ENTRADA DEL CATÁLOGO común (`carreras_catalogo`): recorrido por
+ *     tramo, avituallamientos, cortes, normativa, clima típico y fuentes;
+ *   · un INFORME (`informes_carrera`): lo que se usó (entradas), los números
+ *     (cifras: hidratos en g/h y bandas baja/moderada/alta de hidratación y
+ *     sodio — brief docs/investigacion/hidratacion-y-calor-evidencia.md §10:
+ *     NUNCA L/h ni mg/h personalizados), la prosa por secciones y su
+ *     regeneración a D-7 con la previsión real.
+ *
+ * OJO CON LAS PALABRAS: aquí «carrera» como TRAMO es la carrera a pie (como
+ * en los ficheros de datos y en lib/corpus); la carrera-evento es la entrada
+ * del catálogo o la `carreras` del entrenador. La distancia «media» de los
+ * ficheros (media maratón, media distancia) no se usa como banda: las bandas
+ * son baja · moderada · alta.
+ *
+ * `deporte` y `distancia` del catálogo usan el vocabulario cerrado de
+ * `carreras` (lib/periodization/vocabulario-modalidad.ts de la app del
+ * entrenador; la base lo comprueba con su CHECK): aquí van como texto para
+ * no duplicarlo en Nexo.
+ *
+ * Lo usan: el importador (`catalogo-desde-json.ts`, solo entrenador), las
+ * lecturas de las dos apps (`*-queries.ts`), la solicitud pública de Nexo y,
+ * cuando existan, el generador de cifras y el cron de D-7. Puro: sin red, sin
+ * base, sin reloj propio.
+ */
+
+/* ── Los nombres en la base (un sitio) ───────────────────────────────────── */
+
+export const TABLAS_PREPARAR = {
+  catalogo: "carreras_catalogo",
+  informes: "informes_carrera",
+  peticiones: "peticiones_informe",
+  destinatarios: "destinatarios_comerciales",
+} as const;
+
+/** Las RPC de las migraciones 20261127100000 y 20261127110000 (la segunda, «a mano»). */
+export const RPC_PREPARAR = {
+  // Servidor, secreto `preparar_carrera`.
+  solicitar: "informe_publico_solicitar",
+  confirmar: "informe_publico_confirmar",
+  nuevaFicha: "peticion_informe_nueva_ficha",
+  ver: "peticion_informe_ver",
+  sinD7: "peticion_informe_sin_d7",
+  registrarEnvio: "preparar_carrera_registrar_envio",
+  guardar: "informe_carrera_guardar",
+  paraRegenerar: "informes_carrera_para_regenerar",
+  marcarNotificado: "informe_carrera_marcar_notificado",
+  borrar: "peticion_informe_borrar",
+  bajaComercial: "peticion_informe_baja_comercial",
+  bajaDestinatario: "destinatario_comercial_baja",
+  // El atleta, con su sesión.
+  pedir: "informe_carrera_pedir",
+  // El cron RGPD, secreto `rgpd_purga`.
+  purgar: "preparar_carrera_purgar",
+} as const;
+
+/* ── El catálogo ─────────────────────────────────────────────────────────── */
+
+/** Lo seguro que es la fecha (vocabulario de docs/specs/preparar-carrera/datos/LEEME.md; CHECK en la base). */
+export const ESTADOS_DE_FECHA = [
+  "confirmada_oficial",
+  "confirmada_fuente_institucional",
+  "confirmada_nota_patrocinador",
+  "confirmada_fuente_prensa",
+  "confirmada_agregador",
+  "pendiente_anuncio",
+] as const;
+export type EstadoDeFecha = (typeof ESTADOS_DE_FECHA)[number];
+
+/** Los tramos de un recorrido. «carrera» = a pie. */
+export const TRAMOS = ["natacion", "bici", "carrera"] as const;
+export type Tramo = (typeof TRAMOS)[number];
+
+/** Un tramo del recorrido, con lo que publique la organización (lo demás, `null` o ausente). */
+export interface TramoDelRecorrido {
+  distancia_m?: number | null;
+  desnivel_positivo_m?: number | null;
+  /** «Flat», «Rolling», «Hilly»: tal cual lo dice la organización. */
+  perfil?: string | null;
+  vueltas?: number | string | null;
+  circuito?: string | null;
+  tipo_circuito?: string | null;
+  /** Solo natación: «mar», «lago», «río», «embalse». */
+  agua?: string | null;
+  temperatura_agua_c?: number | null;
+  neopreno_habitual?: boolean | string | null;
+  /** Solo bici. */
+  drafting_permitido?: boolean | null;
+  /** El texto oficial del recorrido y su idioma. */
+  texto_oficial?: string | null;
+  idioma_texto?: string | null;
+  notas?: string[];
+}
+
+export type Recorrido = Partial<Record<Tramo, TramoDelRecorrido>>;
+
+/** Un punto (o una serie) de avituallamiento: en qué tramo, en qué km (como lo publican) y qué dan. */
+export interface PuntoDeAvituallamiento {
+  tramo: Tramo | null;
+  /** «5, 10, 15 y meta», «aprox. cada 2 km»: el texto publicado, sin interpretar. */
+  km: string;
+  da: string[];
+  nota?: string | null;
+}
+
+export interface Avituallamientos {
+  puntos: PuntoDeAvituallamiento[];
+  /** Productos oficiales por clase (agua, isotónica, geles, barritas, sal). */
+  productos: Record<string, string | null> | null;
+  textos_oficiales: string[];
+  nota: string | null;
+}
+
+export interface Cortes {
+  resumen: string | null;
+  textos_oficiales: string[];
+  url: string | null;
+  nota: string | null;
+}
+
+/** Lo TÍPICO del mes en la sede (no una previsión). */
+export interface ClimaTipico {
+  mes: string | null;
+  aire_max_c: number | null;
+  aire_min_c: number | null;
+  aire_medio_c: number | null;
+  agua_c: number | null;
+  viento_kmh: number | null;
+  humedad_pct: number | null;
+  nota: string | null;
+}
+
+/** Una fila de `carreras_catalogo`. */
+export interface EntradaDelCatalogo {
+  id: string;
+  clave: string;
+  edicion: number;
+  nombre: string;
+  organizador: string | null;
+  deporte: string;
+  distancia: string | null;
+  distancia_oficial: string | null;
+  fecha: string | null;
+  fecha_anterior: string | null;
+  fecha_estado: EstadoDeFecha;
+  ciudad: string | null;
+  provincia: string | null;
+  comunidad: string | null;
+  pais: string;
+  region: string | null;
+  lat: number | null;
+  lon: number | null;
+  hora_salida: string | null;
+  web_oficial: string | null;
+  guia_atleta_url: string | null;
+  descripcion: string | null;
+  recorrido: Recorrido;
+  avituallamientos: Avituallamientos | null;
+  cortes: Cortes | null;
+  normativa_url: string | null;
+  normativa_general_url: string | null;
+  normativa_texto: string | null;
+  normativa_resumen: string | null;
+  clima_tipico: ClimaTipico | null;
+  participantes_aprox: number | null;
+  inscripcion_estado: string | null;
+  sello: string | null;
+  notas: string[];
+  extra: Record<string, unknown>;
+  /** La URL de cada dato: `{ "fecha": "https://…", "recorrido.bici.perfil": "https://…" }`. */
+  fuentes: Record<string, string>;
+  verificado_at: string | null;
+}
+
+/** Lo que se pide a la base de una entrada del catálogo (todas sus columnas de contenido). */
+export const COLUMNAS_CATALOGO =
+  "id, clave, edicion, nombre, organizador, deporte, distancia, distancia_oficial, fecha, fecha_anterior, fecha_estado, " +
+  "ciudad, provincia, comunidad, pais, region, lat, lon, hora_salida, web_oficial, guia_atleta_url, descripcion, recorrido, " +
+  "avituallamientos, cortes, normativa_url, normativa_general_url, normativa_texto, normativa_resumen, clima_tipico, " +
+  "participantes_aprox, inscripcion_estado, sello, notas, extra, fuentes, verificado_at";
+
+/* ── El informe ──────────────────────────────────────────────────────────── */
+
+/** Las bandas de hidratación y sodio (Baker 2017: low · moderate · high). Nunca una cifra personal. */
+export const BANDAS = ["baja", "moderada", "alta"] as const;
+export type Banda = (typeof BANDAS)[number];
+
+/** Una banda, o por qué no la hay (menos de 60 min no se dice nada: brief §10.a). */
+export interface BandaDelInforme {
+  banda: Banda | null;
+  motivo: "menos_de_60_min" | "sin_datos" | null;
+}
+
+/** Hidratos por hora, en gramos. */
+export interface RangoGramosHora {
+  min: number;
+  max: number;
+}
+
+export const ORIGENES_DEL_CLIMA = ["tipico", "prevision"] as const;
+export type OrigenDelClima = (typeof ORIGENES_DEL_CLIMA)[number];
+
+/** El tiempo que usó el informe: lo típico del mes o la previsión real (D-7). */
+export interface ClimaDelInforme {
+  origen: OrigenDelClima;
+  aire_max_c: number | null;
+  aire_min_c: number | null;
+  agua_c: number | null;
+  humedad_pct: number | null;
+  viento_kmh: number | null;
+  /** WBGT estimado (Liljegren), si se calculó: brief §10.b. */
+  wbgt_c: number | null;
+  /** Cuándo se pidió la previsión (ISO), si es previsión. */
+  consultado_at: string | null;
+  fuente: string | null;
+}
+
+export interface CifrasDelInforme {
+  duracion_estimada_min: number | null;
+  hidratos_g_h: RangoGramosHora | null;
+  hidratacion: BandaDelInforme;
+  sodio: BandaDelInforme;
+  clima: ClimaDelInforme | null;
+  /** Claves de avisos fijos («calor_alto», «sin_coordenadas»…), sin texto libre. */
+  avisos: string[];
+}
+
+export const CLAVES_DE_SECCION = [
+  "resumen",
+  "clima",
+  "hidratacion",
+  "hidratos",
+  "avituallamientos",
+  "recorrido",
+  "cortes",
+  "normativa",
+] as const;
+export type ClaveDeSeccion = (typeof CLAVES_DE_SECCION)[number];
+
+/** Un trozo de la prosa, con las URL de las que sale. */
+export interface SeccionDelInforme {
+  clave: ClaveDeSeccion;
+  titulo: string;
+  texto: string;
+  fuentes: string[];
+}
+
+export const ESTADOS_DEL_INFORME = ["pendiente", "listo", "error"] as const;
+export type EstadoDelInforme = (typeof ESTADOS_DEL_INFORME)[number];
+
+/**
+ * Lo que contesta la persona en el formulario (y el atleta en Nexo): SOLO
+ * estas claves, en TRAMOS, y NADA DE SALUD — ni peso, ni historial digestivo,
+ * ni sexo, ni fecha de nacimiento, ni texto libre (docs/legal/preparar-carrera/
+ * REGISTRO.md §2.1; decisiones DU-01 y DU-02 recomendadas: «no»). La carga de
+ * hidratos de los días previos va en g/kg con una TABLA por tramos de peso que
+ * la persona lee: su peso no se pide ni se guarda. La base lo comprueba igual
+ * (`private.informes_respuestas_validas`; un test vigila que coinciden).
+ */
+export const VALORES_DE_RESPUESTA = {
+  objetivo: ["terminar", "mejorar", "competir"],
+  experiencia: ["primera_vez", "repite"],
+  volumen_semanal_h: ["menos_de_3", "3_a_6", "6_a_10", "mas_de_10"],
+  sesion_larga_min: ["menos_de_60", "60_a_120", "120_a_180", "mas_de_180"],
+  /** Los hidratos que YA toma en entrenos (práctica de entreno, no un síntoma). */
+  hidratos_entreno_g_h: ["nunca", "hasta_30", "30_a_60", "mas_de_60"],
+} as const;
+
+type ClaveDeTramo = keyof typeof VALORES_DE_RESPUESTA;
+
+/** Además de los tramos, un tiempo objetivo opcional en minutos enteros (10–3000). */
+export const CLAVES_DE_RESPUESTA = ["tiempo_objetivo_min", ...(Object.keys(VALORES_DE_RESPUESTA) as ClaveDeTramo[])] as const;
+
+export type RespuestasDelFormulario = {
+  tiempo_objetivo_min?: number | null;
+} & { [K in ClaveDeTramo]?: (typeof VALORES_DE_RESPUESTA)[K][number] | null };
+
+/** Solo el tramo que hace falta. Menos de 14 no se guarda (la RPC lo para). */
+export const TRAMOS_DE_EDAD = ["18_o_mas", "14_a_17", "menos_de_14"] as const;
+export type TramoDeEdad = (typeof TRAMOS_DE_EDAD)[number];
+
+/**
+ * ¿Usa el informe de Nexo el peso guardado del atleta? NO hasta que haya
+ * versión nueva del consentimiento de salud que nombre la preparación de
+ * carreras (decisión DU-10 pendiente, TEXTOS.md §7): mientras, la tabla por
+ * kilos, como en la página pública.
+ */
+export const USAR_PESO_DEL_ATLETA = false;
+
+/** La foto de la carrera que usó el informe (sobrevive a cambios del catálogo). */
+export type FotoDeLaCarrera = Pick<
+  EntradaDelCatalogo,
+  | "clave"
+  | "edicion"
+  | "nombre"
+  | "deporte"
+  | "distancia"
+  | "fecha"
+  | "ciudad"
+  | "pais"
+  | "hora_salida"
+  | "recorrido"
+  | "avituallamientos"
+  | "cortes"
+  | "clima_tipico"
+  | "fuentes"
+>;
+
+/** `informes_carrera.entradas`: lo que se usó para hacerlo (queda en la base, no va a la IA). */
+export interface EntradasDelInforme {
+  respuestas: RespuestasDelFormulario;
+  carrera?: FotoDeLaCarrera;
+  clima?: ClimaDelInforme;
+  /** Lo del atleta de Nexo que use el generador: tramos y umbrales, nunca salud ni peso (`USAR_PESO_DEL_ATLETA`). */
+  atleta?: Record<string, unknown>;
+}
+
+/**
+ * LO ÚNICO QUE VE LA IA (`informes_carrera.entradas_ia`), ya minimizado:
+ * la carrera (datos públicos), los tramos de la persona, las cifras YA
+ * calculadas por el código y el tiempo. Ni nombre, ni correo, ni peso, ni IP,
+ * ni identificadores (REGISTRO.md §2.3; también para los atletas de Nexo,
+ * aunque hayan dado `ia_salud`). Se arma con `entradasParaLaIA`.
+ */
+export interface EntradasParaLaIA {
+  carrera: FotoDeLaCarrera;
+  respuestas: RespuestasDelFormulario;
+  cifras: CifrasDelInforme;
+  clima: ClimaDelInforme | null;
+}
+
+/**
+ * Claves que NUNCA pueden aparecer, a ninguna profundidad, en lo que va a la
+ * IA. La base las rechaza con la misma lista (CHECK de `entradas_ia`; un test
+ * vigila que coinciden).
+ */
+export const CLAVES_PROHIBIDAS_PARA_LA_IA = [
+  "email",
+  // `nombre` NO: es el de la carrera. La persona no da nombre; si algún día lo da, `nombre_pila`.
+  "nombre_pila",
+  "peso",
+  "peso_kg",
+  "body_weight_kg",
+  "ip",
+  "id",
+  "peticion_id",
+  "athlete_id",
+  "coach_id",
+  "informe_id",
+] as const;
+
+/** Una fila de `informes_carrera`. */
+export interface InformeDeCarrera {
+  id: string;
+  athlete_id: string | null;
+  peticion_id: string | null;
+  catalogo_id: string | null;
+  carrera_id: string | null;
+  fecha_carrera: string | null;
+  version: number;
+  estado: EstadoDelInforme;
+  entradas: EntradasDelInforme;
+  cifras: CifrasDelInforme | null;
+  secciones: SeccionDelInforme[] | null;
+  cambios: Record<string, unknown> | null;
+  reglas_version: string | null;
+  clima_origen: OrigenDelClima | null;
+  regenerar_at: string | null;
+  generado_at: string | null;
+  notificado_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export const COLUMNAS_INFORME =
+  "id, athlete_id, peticion_id, catalogo_id, carrera_id, fecha_carrera, version, estado, entradas, cifras, secciones, " +
+  "cambios, reglas_version, clima_origen, regenerar_at, generado_at, notificado_at, created_at, updated_at";
+
+/* ── La regeneración de D-7 ───────────────────────────────────────────────── */
+
+/** Días antes de la carrera en que el informe se rehace con la previsión real (decisión 3 del dueño). */
+export const DIAS_ANTES_DE_REGENERAR = 7;
+
+/** Hora (UTC) a la que toca: las 6:00 de la península en invierno, las 7:00 en verano. */
+export const HORA_UTC_DE_REGENERAR = 5;
+
+/**
+ * Cuándo rehacer el informe de una carrera del día `fecha` (AAAA-MM-DD), en
+ * ISO. `null` si no hay fecha válida. No mira el reloj: si ya pasó, el cron
+ * lo coge en su primera pasada.
+ */
+export function momentoDeRegenerar(fecha: string | null | undefined): string | null {
+  if (!fecha || !/^\d{4}-\d{2}-\d{2}$/.test(fecha)) return null;
+  const [y, m, d] = fecha.split("-").map(Number) as [number, number, number];
+  const t = Date.UTC(y, m - 1, d - DIAS_ANTES_DE_REGENERAR, HORA_UTC_DE_REGENERAR);
+  const comprobacion = new Date(Date.UTC(y, m - 1, d));
+  if (comprobacion.getUTCFullYear() !== y || comprobacion.getUTCMonth() !== m - 1 || comprobacion.getUTCDate() !== d) {
+    return null;
+  }
+  return new Date(t).toISOString();
+}
+
+/* ── Lectura tolerante de filas ───────────────────────────────────────────── */
+
+const texto = (v: unknown): string | null => (typeof v === "string" && v.trim() !== "" ? v : null);
+const numero = (v: unknown): number | null => {
+  const n = typeof v === "string" && v.trim() !== "" ? Number(v) : v;
+  return typeof n === "number" && Number.isFinite(n) ? n : null;
+};
+const objeto = (v: unknown): Record<string, unknown> | null =>
+  v !== null && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
+const listaDeTextos = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
+
+function deLista<T extends string>(v: unknown, lista: readonly T[], porDefecto: T): T;
+function deLista<T extends string>(v: unknown, lista: readonly T[], porDefecto: null): T | null;
+function deLista<T extends string>(v: unknown, lista: readonly T[], porDefecto: T | null): T | null {
+  return typeof v === "string" && (lista as readonly string[]).includes(v) ? (v as T) : porDefecto;
+}
+
+function fuentesDe(v: unknown): Record<string, string> {
+  const o = objeto(v);
+  if (!o) return {};
+  const fuera: Record<string, string> = {};
+  for (const [k, url] of Object.entries(o)) if (typeof url === "string" && url !== "") fuera[k] = url;
+  return fuera;
+}
+
+/** Una fila de `carreras_catalogo` tal cual llega de la base → entrada tipada. */
+export function entradaDelCatalogoDeFila(f: Record<string, unknown>): EntradaDelCatalogo {
+  return {
+    id: String(f.id ?? ""),
+    clave: String(f.clave ?? ""),
+    edicion: numero(f.edicion) ?? 0,
+    nombre: String(f.nombre ?? ""),
+    organizador: texto(f.organizador),
+    deporte: String(f.deporte ?? "other"),
+    distancia: texto(f.distancia),
+    distancia_oficial: texto(f.distancia_oficial),
+    fecha: texto(f.fecha),
+    fecha_anterior: texto(f.fecha_anterior),
+    fecha_estado: deLista(f.fecha_estado, ESTADOS_DE_FECHA, "pendiente_anuncio"),
+    ciudad: texto(f.ciudad),
+    provincia: texto(f.provincia),
+    comunidad: texto(f.comunidad),
+    pais: texto(f.pais) ?? "España",
+    region: texto(f.region),
+    lat: numero(f.lat),
+    lon: numero(f.lon),
+    hora_salida: texto(f.hora_salida),
+    web_oficial: texto(f.web_oficial),
+    guia_atleta_url: texto(f.guia_atleta_url),
+    descripcion: texto(f.descripcion),
+    recorrido: (objeto(f.recorrido) ?? {}) as Recorrido,
+    avituallamientos: objeto(f.avituallamientos) as Avituallamientos | null,
+    cortes: objeto(f.cortes) as Cortes | null,
+    normativa_url: texto(f.normativa_url),
+    normativa_general_url: texto(f.normativa_general_url),
+    normativa_texto: texto(f.normativa_texto),
+    normativa_resumen: texto(f.normativa_resumen),
+    clima_tipico: objeto(f.clima_tipico) as ClimaTipico | null,
+    participantes_aprox: numero(f.participantes_aprox),
+    inscripcion_estado: texto(f.inscripcion_estado),
+    sello: texto(f.sello),
+    notas: listaDeTextos(f.notas),
+    extra: objeto(f.extra) ?? {},
+    fuentes: fuentesDe(f.fuentes),
+    verificado_at: texto(f.verificado_at),
+  };
+}
+
+/** Una fila de `informes_carrera` → informe tipado. */
+export function informeDeFila(f: Record<string, unknown>): InformeDeCarrera {
+  const entradas = objeto(f.entradas) ?? {};
+  return {
+    id: String(f.id ?? ""),
+    athlete_id: texto(f.athlete_id),
+    peticion_id: texto(f.peticion_id),
+    catalogo_id: texto(f.catalogo_id),
+    carrera_id: texto(f.carrera_id),
+    fecha_carrera: texto(f.fecha_carrera),
+    version: numero(f.version) ?? 1,
+    estado: deLista(f.estado, ESTADOS_DEL_INFORME, "pendiente"),
+    entradas: { ...entradas, respuestas: (objeto(entradas.respuestas) ?? {}) as RespuestasDelFormulario } as EntradasDelInforme,
+    cifras: objeto(f.cifras) as CifrasDelInforme | null,
+    secciones: Array.isArray(f.secciones) ? (f.secciones as SeccionDelInforme[]) : null,
+    cambios: objeto(f.cambios),
+    reglas_version: texto(f.reglas_version),
+    clima_origen: deLista(f.clima_origen, ORIGENES_DEL_CLIMA, null),
+    regenerar_at: texto(f.regenerar_at),
+    generado_at: texto(f.generado_at),
+    notificado_at: texto(f.notificado_at),
+    created_at: String(f.created_at ?? ""),
+    updated_at: String(f.updated_at ?? ""),
+  };
+}
+
+/**
+ * Las respuestas del formulario, validadas con la MISMA regla que la base;
+ * `null` si algo sobra o no vale (la base lo rechazaría).
+ */
+export function validarRespuestas(v: unknown): RespuestasDelFormulario | null {
+  const o = objeto(v);
+  if (!o) return null;
+  const fuera: Record<string, unknown> = {};
+  for (const [k, valor] of Object.entries(o)) {
+    if (valor === null || valor === undefined) continue;
+    if (k === "tiempo_objetivo_min") {
+      if (typeof valor !== "number" || !Number.isInteger(valor) || valor < 10 || valor > 3000) return null;
+    } else if (k in VALORES_DE_RESPUESTA) {
+      const permitidos = VALORES_DE_RESPUESTA[k as ClaveDeTramo] as readonly string[];
+      if (typeof valor !== "string" || !permitidos.includes(valor)) return null;
+    } else {
+      return null;
+    }
+    fuera[k] = valor;
+  }
+  return fuera as RespuestasDelFormulario;
+}
+
+/** ¿Lleva `v`, a cualquier profundidad, alguna clave prohibida para la IA? */
+export function tieneClavesProhibidasParaLaIA(v: unknown): boolean {
+  if (Array.isArray(v)) return v.some(tieneClavesProhibidasParaLaIA);
+  const o = objeto(v);
+  if (!o) return false;
+  return Object.entries(o).some(
+    ([k, x]) => (CLAVES_PROHIBIDAS_PARA_LA_IA as readonly string[]).includes(k) || tieneClavesProhibidasParaLaIA(x),
+  );
+}
+
+/**
+ * Lo que va a la IA, armado por LISTA BLANCA desde lo que ya es público o
+ * está en tramos. Lanza si algo prohibido se cuela (p. ej. una clave `id`
+ * dentro de los `extra` de un recorrido): mejor no generar que filtrar.
+ */
+export function entradasParaLaIA(
+  carrera: EntradaDelCatalogo,
+  respuestas: RespuestasDelFormulario,
+  cifras: CifrasDelInforme,
+  clima: ClimaDelInforme | null,
+): EntradasParaLaIA {
+  const limpias = validarRespuestas(respuestas);
+  if (!limpias) throw new Error("entradasParaLaIA: respuestas no válidas");
+  const fuera: EntradasParaLaIA = { carrera: fotoDeLaCarrera(carrera), respuestas: limpias, cifras, clima };
+  if (tieneClavesProhibidasParaLaIA(fuera)) throw new Error("entradasParaLaIA: lleva una clave prohibida");
+  return fuera;
+}
+
+/** La foto de la carrera que se guarda en las entradas del informe. */
+export function fotoDeLaCarrera(e: EntradaDelCatalogo): FotoDeLaCarrera {
+  return {
+    clave: e.clave,
+    edicion: e.edicion,
+    nombre: e.nombre,
+    deporte: e.deporte,
+    distancia: e.distancia,
+    fecha: e.fecha,
+    ciudad: e.ciudad,
+    pais: e.pais,
+    hora_salida: e.hora_salida,
+    recorrido: e.recorrido,
+    avituallamientos: e.avituallamientos,
+    cortes: e.cortes,
+    clima_tipico: e.clima_tipico,
+    fuentes: e.fuentes,
+  };
+}

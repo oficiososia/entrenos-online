@@ -49,6 +49,7 @@
     "demo:atleta": "npx dotenvx run -f .env.local --quiet -- npx tsx --tsconfig scripts/eval/tsconfig.json scripts/demo-atleta.ts",
     "demo:grupo": "npx dotenvx run -f .env.local --quiet -- npx tsx --tsconfig scripts/eval/tsconfig.json scripts/demo-grupo.ts",
     "entrenador:prueba": "npx dotenvx run -f .env.local --quiet -- npx tsx --tsconfig scripts/eval/tsconfig.json scripts/crear-entrenador-de-prueba.ts",
+    "catalogo-carreras:importar": "npx dotenvx run -f .env.local --quiet -- npx tsx --tsconfig scripts/eval/tsconfig.json scripts/importar-catalogo-carreras.ts",
     "trazas:rellenar": "npx dotenvx run -f .env.local --quiet -- npx tsx --tsconfig scripts/eval/tsconfig.json scripts/rellenar-trazas.ts",
     "intervals:verificar": "node scripts/verify-intervals-icu.mjs",
     "seed:knowledge:enriquecer": "npx tsx scripts/enrich-methodology-docs.ts",

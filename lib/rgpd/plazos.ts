@@ -27,6 +27,18 @@
  *     registro de avisos push enviados (`grupo_avisos_enviados`, que solo
  *     sirve para agrupar) `DIAS_AVISOS_ENVIADOS`. Lo ejecuta `grupo_chat_purgar`
  *     (`lib/rgpd/purga-chat-grupo.ts`), en el mismo cron.
+ *   · «PREPARAR CARRERA» (migraciones 20261127100000/110000; borradores
+ *     legales docs/legal/preparar-carrera/REGISTRO.md act. 11-13, ⚖️ AB-07):
+ *     la petición pública SIN CONFIRMAR, `HORAS_PETICION_SIN_CONFIRMAR`; la
+ *     confirmada y su informe, hasta `DIAS_INFORME_TRAS_LA_CARRERA` después de
+ *     la carrera y nunca más de `MESES_MAX_PETICION` desde que se pidió (el
+ *     informe de un atleta de Nexo, también a los 30 días de su carrera: se
+ *     puede volver a pedir); la lista comercial, `MESES_LISTA_COMERCIAL` desde
+ *     el consentimiento (o hasta la baja); los contadores del límite de
+ *     peticiones, `HORAS_CONTADORES_DE_PETICIONES`; el registro de envíos,
+ *     `ANOS_PRUEBA_CONSENTIMIENTO` (es prueba). La prueba de cada casilla
+ *     queda bloqueada 3 años como la del atleta. Lo ejecuta
+ *     `preparar_carrera_purgar` (`lib/rgpd/purga-preparar-carrera.ts`).
  *
  * Puro: sin BD ni reloj propio (la hora entra por parámetro).
  */
@@ -51,6 +63,21 @@ export const DIAS_AVISOS_SISTEMA_CHAT = 90;
 
 /** Días que se conserva el registro de avisos push del grupo ya enviados. */
 export const DIAS_AVISOS_ENVIADOS = 90;
+
+/** Horas que se guarda una petición pública sin confirmar el correo (CHECKLIST.md B-03). */
+export const HORAS_PETICION_SIN_CONFIRMAR = 72;
+
+/** Días que se guardan la petición y su informe después de la carrera. */
+export const DIAS_INFORME_TRAS_LA_CARRERA = 30;
+
+/** Tope de una petición pública desde que se pidió, pase lo que pase con la carrera. */
+export const MESES_MAX_PETICION = 12;
+
+/** Meses que se guarda una entrada de la lista comercial desde su consentimiento. */
+export const MESES_LISTA_COMERCIAL = 12;
+
+/** Horas que se guardan los contadores del límite de peticiones (la ventana más larga es de un día). */
+export const HORAS_CONTADORES_DE_PETICIONES = 25;
 
 export interface LimitesDeConservacion {
   /** Se borra por completo quien esté de baja desde ANTES de esta fecha. */
@@ -103,5 +130,28 @@ export function limitesDelChatDelGrupo(ahora: Date): LimitesDelChatDelGrupo {
     fotosAntesDe: dias(DIAS_FOTOS_CHAT_GRUPO),
     sistemaAntesDe: dias(DIAS_AVISOS_SISTEMA_CHAT),
     avisosEnviadosAntesDe: dias(DIAS_AVISOS_ENVIADOS),
+  };
+}
+
+export interface LimitesDePrepararCarrera {
+  sinConfirmarAntesDe: Date;
+  /** AAAA-MM-DD (UTC): fuera las peticiones e informes de carreras de ANTES de este día. */
+  carreraAntesDe: string;
+  pedidaAntesDe: Date;
+  comercialAntesDe: Date;
+  contadoresAntesDe: Date;
+  enviosAntesDe: Date;
+}
+
+/** Las fechas de corte de «Preparar carrera» para una pasada hecha en `ahora`. */
+export function limitesDePrepararCarrera(ahora: Date): LimitesDePrepararCarrera {
+  const horas = (n: number) => new Date(ahora.getTime() - n * 3_600_000);
+  return {
+    sinConfirmarAntesDe: horas(HORAS_PETICION_SIN_CONFIRMAR),
+    carreraAntesDe: new Date(ahora.getTime() - DIAS_INFORME_TRAS_LA_CARRERA * 86_400_000).toISOString().slice(0, 10),
+    pedidaAntesDe: restarMeses(ahora, MESES_MAX_PETICION),
+    comercialAntesDe: restarMeses(ahora, MESES_LISTA_COMERCIAL),
+    contadoresAntesDe: horas(HORAS_CONTADORES_DE_PETICIONES),
+    enviosAntesDe: restarMeses(ahora, ANOS_PRUEBA_CONSENTIMIENTO * 12),
   };
 }
