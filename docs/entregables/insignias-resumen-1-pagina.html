@@ -2,128 +2,133 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<title>Insignias y motivación · resumen</title>
+<title>Insignias de Nexo · resumen</title>
 <style>
 @font-face { font-family: "Schibsted Grotesk"; src: url("fonts/schibsted-grotesk-latin.woff2") format("woff2"); font-weight: 400 900; unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+2074, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
 @font-face { font-family: "Schibsted Grotesk"; src: url("fonts/schibsted-grotesk-latin-ext.woff2") format("woff2"); font-weight: 400 900; unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
-:root { --noche:#121A26; --papel:#F7F5F0; --laton-ink:#7D5F2C; --sub:#5B6270; --borde:#E2DED5; }
-@page { size: A4; margin: 9mm 12mm; }
+:root { --noche:#121A26; --papel:#F7F5F0; --laton:#B08A4A; --laton-ink:#7D5F2C; --sub:#5B6270; --muted:#3A4250; --borde:#E2DED5; }
+@page { size: A4; margin: 8mm 10mm 7mm; }
 * { box-sizing: border-box; }
-html { font-family: "Schibsted Grotesk", system-ui, sans-serif; color: var(--noche); font-size: 9pt; line-height: 1.35; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-body { margin: 0; zoom: .76; }
-header { display: flex; justify-content: space-between; align-items: flex-end; border-bottom: .5mm solid var(--noche); padding-bottom: 2.5mm; }
-header h1 { font-size: 18pt; font-weight: 800; letter-spacing: -.01em; margin: 0; line-height: 1.1; }
-header .m { font-size: 7.5pt; font-weight: 800; letter-spacing: .12em; color: var(--laton-ink); text-align: right; }
-h2 { font-size: 7.8pt; text-transform: uppercase; letter-spacing: .14em; color: var(--laton-ink); margin: 4mm 0 2mm; font-weight: 700; }
-.nota { font-size: 8pt; color: var(--sub); margin: 0 0 2mm; }
-.rej { display: grid; grid-template-columns: repeat(8, 1fr); gap: 1.4mm; }
-.i { border: .3mm solid var(--borde); border-radius: 2mm; padding: 1.5mm; text-align: center; background: #fff; }
-.i .f { background: var(--papel); border-radius: 1.5mm; padding: 1mm; }
-.i img { width: 11mm; height: 11mm; display: block; margin: 0 auto; }
-.i b { display: block; font-size: 6.8pt; line-height: 1.15; margin-top: 1mm; }
-.i span { display: block; font-size: 6pt; color: var(--sub); line-height: 1.2; margin-top: .5mm; }
-table { width: 100%; border-collapse: collapse; font-size: 8pt; }
-th { text-align: left; font-size: 7pt; text-transform: uppercase; letter-spacing: .06em; color: var(--sub); border-bottom: .4mm solid var(--noche); padding: 1mm 1.5mm; }
-td { border-bottom: .25mm solid var(--borde); padding: .9mm 1.5mm; vertical-align: top; line-height: 1.25; }
-td:first-child { font-weight: 700; white-space: nowrap; }
-.chip { display: inline-block; font-size: 6.8pt; font-weight: 700; padding: .4mm 2mm; border-radius: 4mm; letter-spacing: .03em; white-space: nowrap; }
-.prod { background: #DDF1E3; color: #0F5C2D; }
-.conf { background: #FBEBC8; color: #7A5410; }
-.des { background: #DCE6F7; color: #1F3F7A; }
-.nue { background: #F6E3D0; color: #7A3A0F; }
-.pie { font-size: 7.2pt; color: var(--sub); margin-top: 2.5mm; border-top: .25mm solid var(--borde); padding-top: 1.5mm; }
+html { font-family: "Schibsted Grotesk", system-ui, sans-serif; color: var(--noche); font-size: 8pt; line-height: 1.3; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+body { margin: 0; background: #fff; }
+.mt { display:inline-block; width:2.4mm; height:2.4mm; border-radius:50%; vertical-align:-.2mm; margin-right:1mm; box-shadow: inset 0 0 0 .2mm rgba(0,0,0,.25); }
+.mt.cobre { background: linear-gradient(135deg,#F2C29E,#B8693B 60%,#7A3E1E); }
+.mt.plata { background: linear-gradient(135deg,#FFFFFF,#BFC5CC 55%,#7E8790); }
+.mt.oro { background: linear-gradient(135deg,#FFF0B8,#D9A93C 55%,#8E6514); }
+.mt.platino { background: linear-gradient(135deg,#F2F7FF,#9FB3CC 55%,#4E6380); }
+.mt.aurora { background: linear-gradient(135deg,#FFD3C2,#E58FB5 45%,#8C6BD6 80%,#4A3A8C); }
+header { background: var(--noche); color: var(--papel); border-radius: 2.5mm; padding: 2.8mm 4.5mm; display: grid; grid-template-columns: 1fr auto; gap: 4mm; align-items: center; }
+header h1 { font-size: 16pt; font-weight: 800; letter-spacing: -.015em; margin: 0; line-height: 1.05; }
+header p { margin: 1.2mm 0 0; color: #CFCABD; font-size: 8.2pt; max-width: 125mm; }
+header .marca { font-weight: 800; font-size: 15pt; letter-spacing: -.02em; text-align: right; }
+header .marca span { color: var(--laton); }
+header small { display: block; color: #A9A396; font-size: 6.8pt; text-align: right; margin-top: .6mm; }
+.esc { display: grid; grid-template-columns: auto 1fr; gap: 4mm; align-items: center; margin: 2.4mm 0 1.6mm; }
+.esc .pins { display: flex; gap: 1.2mm; }
+.esc figure { margin: 0; width: 14.6mm; text-align: center; }
+.esc img { width: 13mm; height: 13mm; display: block; margin: 0 auto; }
+.esc figcaption { font-size: 6.8pt; font-weight: 700; margin-top: .2mm; white-space: nowrap; }
+.esc p { margin: 0; font-size: 8pt; color: var(--muted); }
+.esc p b { color: var(--noche); }
+h2 { font-size: 7.4pt; text-transform: uppercase; letter-spacing: .14em; color: var(--laton-ink); margin: 1.6mm 0 1.2mm; font-weight: 800; }
+table { width: 100%; border-collapse: collapse; font-size: 7.8pt; }
+th { background: var(--noche); color: var(--papel); font-size: 7pt; text-align: center; padding: 1.1mm 1mm; font-weight: 700; white-space: nowrap; }
+th:first-child { text-align: left; padding-left: 2mm; border-radius: 1.5mm 0 0 0; width: 93mm; }
+th:last-child { border-radius: 0 1.5mm 0 0; }
+td { border-bottom: .25mm solid var(--borde); padding: .15mm .8mm; text-align: center; vertical-align: middle; line-height: 1.05; white-space: nowrap; }
+td.f { text-align: left; padding-left: 1mm; }
+td.f img { width: 4.3mm; height: 4.3mm; display: inline-block; vertical-align: middle; margin-right: 1.4mm; }
+td.f span { vertical-align: middle; }
+td.f b { font-weight: 700; }
+td.f small { color: var(--sub); font-size: 6.6pt; }
+td.f i { font-style: normal; color: var(--sub); font-size: 7.1pt; }
+tr.g td { background: var(--papel); text-align: left; font-weight: 800; font-size: 7.4pt; padding: .5mm 2mm; color: var(--laton-ink); }
+tr.g td span { font-weight: 500; color: var(--sub); font-size: 6.7pt; }
+tr { break-inside: avoid; }
+.dos { display: grid; grid-template-columns: 1.6fr 1fr; gap: 3mm; margin-top: 2.2mm; }
+.caja { background: var(--papel); border: .3mm solid var(--borde); border-radius: 2.5mm; padding: 2.2mm 3mm; }
+.caja h3 { font-size: 8.8pt; margin: 0 0 1mm; }
+.caja p { margin: 0 0 1mm; color: var(--muted); }
+.antes { display: flex; gap: 1mm; margin-top: 1mm; }
+.antes figure { margin: 0; width: 14mm; text-align: center; }
+.antes img { width: 10mm; height: 10mm; display: block; margin: 0 auto; }
+.antes figcaption { font-size: 6pt; line-height: 1.12; color: var(--sub); }
+.antes b { color: var(--noche); }
+ul { margin: 0; padding-left: 3.6mm; }
+li { margin-bottom: .6mm; }
+.pie { font-size: 6.6pt; color: var(--sub); margin-top: 1.4mm; }
 </style>
 </head>
 <body>
 <header>
-  <h1>Insignias y motivación<br>en los grupos</h1>
-  <div class="m">NEXO · ENTRENOS ONLINE<br><span style="font-weight:500;letter-spacing:0;color:var(--sub)">Resumen · 8 nov 2026 · escalera 15 nov</span></div>
+  <div><h1>Insignias de Nexo: cómo se sube de nivel</h1>
+  <p>Cada familia es una escalera de cinco niveles. Tus atletas las ganan solos, por la noche, con lo que entrenan: tú no tienes que hacer nada.</p></div>
+  <div><div class="marca">N<span>e</span>xo</div><small>Resumen para el entrenador<br>16 nov 2026 · escalera del 15 nov</small></div>
 </header>
 
-<h2>Las insignias · 23 tipos, 89 diseños</h2>
-<p class="nota">Se ganan solas, según el plan del atleta (semana lun-dom; «cumplida» = ≥ 80 % de lo planificado, mín. 2 sesiones). Umbrales configurables. Las lesiones no se miran. Solo cuenta lo ocurrido desde el 2 nov 2026.</p>
-<div class="rej">
-  <div class="i"><div class="f"><img src="img/ins-semana_cumplida.png" alt=""></div><b>Semana cumplida</b><span>≥ 80 % de tu semana</span></div>
-  <div class="i"><div class="f"><img src="img/ins-racha_4.png" alt=""></div><b>4 semanas seguidas</b><span>4 cumplidas seguidas · cobre</span></div>
-  <div class="i"><div class="f"><img src="img/ins-racha_8.png" alt=""></div><b>8 semanas seguidas</b><span>8 cumplidas seguidas · plata</span></div>
-  <div class="i"><div class="f"><img src="img/ins-racha_12.png" alt=""></div><b>12 semanas seguidas</b><span>12 cumplidas seguidas · oro</span></div>
-  <div class="i"><div class="f"><img src="img/ins-racha_26.png" alt=""></div><b>26 semanas seguidas</b><span>Medio año seguido · oro</span></div>
-  <div class="i"><div class="f"><img src="img/ins-mes_constante.png" alt=""></div><b>Mes constante</b><span>≥ 85 % del plan del mes</span></div>
-
-  <div class="i"><div class="f"><img src="img/ins-vuelta.png" alt=""></div><b>La vuelta</b><span>2 semanas bajas, luego 2 cumplidas</span></div>
-  <div class="i"><div class="f"><img src="img/ins-agua_constante.png" alt=""></div><b>Agua constante</b><span>3 nados/semana × 4 semanas</span></div>
-  <div class="i"><div class="f"><img src="img/ins-meta_del_grupo.png" alt=""></div><b>Meta del grupo</b><span>El grupo llega a su meta y tú cumples</span></div>
-  <div class="i"><div class="f"><img src="img/ins-mes_record.png" alt=""></div><b>Mes récord</b><span>Tu mes con más horas</span></div>
-
-  <div class="i"><div class="f"><img src="img/ins-dist_carrera_10.png" alt=""></div><b>10 km corriendo</b><span>Primera vez · dorsal carrera</span></div>
-  <div class="i"><div class="f"><img src="img/ins-dist_carrera_21.png" alt=""></div><b>21,1 km corriendo</b><span>Primera media maratón</span></div>
-  <div class="i"><div class="f"><img src="img/ins-dist_carrera_42.png" alt=""></div><b>42,2 km corriendo</b><span>Primera maratón</span></div>
-  <div class="i"><div class="f"><img src="img/ins-dist_ciclismo_100.png" alt=""></div><b>100 km en bici</b><span>Primera vez · dorsal bici</span></div>
+<div class="esc">
+  <div class="pins"><figure><img src="img/n5-racha-1.png" alt="Cobre"><figcaption><span class="mt cobre"></span>Cobre</figcaption></figure><figure><img src="img/n5-racha-2.png" alt="Plata"><figcaption><span class="mt plata"></span>Plata</figcaption></figure><figure><img src="img/n5-racha-3.png" alt="Oro"><figcaption><span class="mt oro"></span>Oro</figcaption></figure><figure><img src="img/n5-racha-4.png" alt="Platino"><figcaption><span class="mt platino"></span>Platino</figcaption></figure><figure><img src="img/n5-racha-5.png" alt="Aurora"><figcaption><span class="mt aurora"></span>Aurora</figcaption></figure></div>
+  <p><b>Cobre</b>: lo consigue en unas semanas un atleta constante. <b>Plata</b>: un par de meses. <b>Oro</b>: una temporada de alguien comprometido. <b>Platino</b>: pocos del grupo en una temporada. <b>Aurora</b>: muy pocos; es el metal propio de Nexo, del rosa del alba al violeta de la noche. El metal dice el nivel sin tener que leerlo.</p>
 </div>
 
-<h2 style="margin-top:3mm">Nuevas de noviembre <span class="chip nue">SIN DESPLEGAR / MIGRACIÓN SIN APLICAR</span></h2>
-<div class="rej">
-  <div class="i"><div class="f"><img src="img/ins-nat1.png" alt=""></div><b>Nado 1-10 km</b><span>1 km por escalón, en una sesión</span></div>
-  <div class="i"><div class="f"><img src="img/ins-dist_ciclismo_150.png" alt=""></div><b>150 km en bici</b><span>Sustituye al 160</span></div>
-  <div class="i"><div class="f"><img src="img/ins-dist_ciclismo_200.png" alt=""></div><b>200 km en bici</b><span>Nueva</span></div>
-  <div class="i"><div class="f"><img src="img/ins-desn_ciclismo_1000.png" alt=""></div><b>Desnivel en una salida</b><span>500 → 8.848 m (Everesting)</span></div>
-  <div class="i"><div class="f"><img src="img/ins-sl_bici_10800.png" alt=""></div><b>Salida larga</b><span>Tiempo en una actividad</span></div>
-  <div class="i"><div class="f"><img src="img/ins-gran_fondo.png" alt=""></div><b>Gran fondo</b><span>100 km + 1.500 m</span></div>
-  <div class="i"><div class="f"><img src="img/ins-brick_5.png" alt=""></div><b>Brick</b><span>Bici + carrera el mismo día</span></div>
-  <div class="i"><div class="f"><img src="img/ins-tri_5.png" alt=""></div><b>Semana de triatleta</b><span>Nado + bici + carrera</span></div>
-  <div class="i"><div class="f"><img src="img/ins-aniv_2.png" alt=""></div><b>Aniversario</b><span>Años con el entrenador</span></div>
-  <div class="i"><div class="f"><img src="img/ins-ses_100.png" alt=""></div><b>Sesiones hechas</b><span>50 → 1.000</span></div>
-  <div class="i"><div class="f"><img src="img/ins-alba_50.png" alt=""></div><b>Alba y noche</b><span>Antes de 7:00 / tras 21:00</span></div>
-  <div class="i"><div class="f"><img src="img/ins-dias_14.png" alt=""></div><b>Días seguidos</b><span>7 / 14 / 30</span></div>
-  <div class="i"><div class="f"><img src="img/ins-anim_ap50.png" alt=""></div><b>Animador</b><span>Aplausos y comentarios dados</span></div>
-  <div class="i"><div class="f"><img src="img/ins-km_bici_5000.png" alt=""></div><b>Kilómetros del año</b><span>Por deporte</span></div>
-  <div class="i"><div class="f"><img src="img/ins-dm_bici_5000.png" alt=""></div><b>Desnivel del mes</b><span>Corriendo o en bici</span></div>
-</div>
-
-<h2>La escalera (15 nov) · cobre · plata · oro · platino · aurora <span class="chip nue">SIN DESPLEGAR / MIGRACIÓN 18 SIN APLICAR</span></h2>
-<p class="nota">Cinco niveles por familia: el cobre, en semanas para un atleta constante; la aurora, muy pocos en una temporada. Lo ya ganado se conserva (toma el nivel del peldaño que alcanza). «Días seguidos» se retira (premiaba no descansar); «Semana cumplida» y «Meta del grupo» pasan a contarse en el año. Detalle: docs/specs/grupo-social/insignias/DIFICULTAD.md.</p>
-<div class="rej">
-  <div class="i"><div class="f"><img src="img/esc-racha_4__.png" alt=""></div><b>Racha</b><span>4 · 8 · 16 · 26 · 52 sem.</span></div>
-  <div class="i"><div class="f"><img src="img/esc-racha_52__.png" alt=""></div><b>52 seguidas</b><span>Aurora · nueva</span></div>
-  <div class="i"><div class="f"><img src="img/esc-semana_cumplida__6-2026.png" alt=""></div><b>Semanas del año</b><span>6 · 13 · 26 · 39 · 48</span></div>
-  <div class="i"><div class="f"><img src="img/esc-mes_constante__12-2026-01.png" alt=""></div><b>Meses seguidos</b><span>2 · 3 · 6 · 9 · 12</span></div>
-  <div class="i"><div class="f"><img src="img/esc-primera_distancia__natacion-1500.png" alt=""></div><b>Nado</b><span>1,5 · 1,9 · 3,8 · 6 · 10 km</span></div>
-  <div class="i"><div class="f"><img src="img/esc-primera_distancia__natacion-10000.png" alt=""></div><b>Nado 10 km</b><span>Aurora · la maratón</span></div>
-  <div class="i"><div class="f"><img src="img/esc-gran_fondo__ciclismo-130.png" alt=""></div><b>Gran fondo</b><span>80 km+1.000 → 200+3.500</span></div>
-  <div class="i"><div class="f"><img src="img/esc-desnivel__ciclismo-4500.png" alt=""></div><b>Desnivel salida</b><span>bici 500→4.500 · carr. 250→2.500</span></div>
-</div>
-<table style="margin-top:2mm">
-  <thead><tr><th>Familia</th><th>Peldaños (cobre → aurora)</th><th>Ya lo alcanzan 1.º / 5.º</th></tr></thead>
+<h2>Cómo subir de nivel, familia a familia</h2>
+<table class="subir ">
+  <thead><tr><th>Familia · qué cuenta</th><th><span class="mt cobre"></span>Cobre</th><th><span class="mt plata"></span>Plata</th><th><span class="mt oro"></span>Oro</th><th><span class="mt platino"></span>Platino</th><th><span class="mt aurora"></span>Aurora</th></tr></thead>
   <tbody>
-    <tr><td>Distancia carrera · bici</td><td>10 · 15 · 21,1 · 30 · 42,2 km · 60 · 100 · 150 · 200 · 250 km</td><td>100 % / 0–14 %</td></tr>
-    <tr><td>Salida larga</td><td>nado 1→3 h · carrera 1→4 h · bici 2→8 h</td><td>86–100 % / 0–29 %</td></tr>
-    <tr><td>Km del año</td><td>nado 100→1.000 · carrera 250→2.000 · bici 1.000→12.000</td><td>86–100 % / 0–14 %</td></tr>
-    <tr><td>Desnivel del mes</td><td>carrera 1.000→8.000 m · bici 3.000→20.000 m</td><td>14 % / 0 %</td></tr>
-    <tr><td>Brick · triatleta</td><td>3→100 días · 4→100 semanas</td><td>86–100 % / 0 %</td></tr>
-    <tr><td>Sesiones · alba/noche · animador</td><td>50→1.500 · 10→200 días · 25→1.000 aplausos, 10→500 coment.</td><td>s/d</td></tr>
-    <tr><td>Grupo</td><td>meta del grupo 4→40 semanas/año · meta del mes 1→12 veces · récord 1→10 veces</td><td>s/d</td></tr>
+<tr class="g"><td colspan="6">Constancia <span>· Sobre su plan: una semana de descanso que tú planificas y cumple suma; una semana sin plan ni suma ni rompe.</span></td></tr>
+<tr><td class="f"><img src="img/n5-racha-5.png" alt=""><span><b>Racha de semanas cumplidas</b> <i>· semanas seguidas cumpliendo su plan</i></span></td><td>4</td><td>8</td><td>16</td><td>26</td><td>52</td></tr>
+<tr><td class="f"><img src="img/n5-semana_cumplida-5.png" alt=""><span><b>Semanas cumplidas del año</b> <i>· semanas cumplidas en el año</i></span></td><td>6</td><td>13</td><td>26</td><td>39</td><td>48</td></tr>
+<tr><td class="f"><img src="img/n5-mes_constante-5.png" alt=""><span><b>Meses constantes seguidos</b> <i>· meses seguidos con el 85 % del plan</i></span></td><td>2</td><td>3</td><td>6</td><td>9</td><td>12</td></tr>
+<tr><td class="f"><img src="img/n5-agua_constante-5.png" alt=""><span><b>Agua constante</b> <i>· semanas seguidas con 3 nados del plan</i></span></td><td>4</td><td>8</td><td>16</td><td>26</td><td>52</td></tr>
+<tr class="g"><td colspan="6">Del grupo <span>· Las decide el grupo entero; solo las recibe quien comparte sus entrenos.</span></td></tr>
+<tr><td class="f"><img src="img/n5-meta_del_grupo-5.png" alt=""><span><b>Meta del grupo</b> <i>· semanas del año: el grupo llega y él cumple</i></span></td><td>4</td><td>10</td><td>20</td><td>30</td><td>40</td></tr>
+<tr><td class="f"><img src="img/n5-meta_mes-5.png" alt=""><span><b>Meta del mes</b> <i>· veces que el grupo cumple una meta del mes</i></span></td><td>1</td><td>3</td><td>6</td><td>9</td><td>12</td></tr>
+<tr><td class="f"><img src="img/n5-record_grupo-5.png" alt=""><span><b>Récord del grupo</b> <i>· veces que el grupo bate su mejor mes</i></span></td><td>1</td><td>2</td><td>4</td><td>6</td><td>10</td></tr>
+<tr class="g"><td colspan="6">En una sola sesión <span>· Se ganan una vez por peldaño, la primera vez que lo hace.</span></td></tr>
+<tr><td class="f"><img src="img/n5-dist_nat-5.png" alt=""><span><b>Distancia nadando</b> <i>· en una sola sesión</i></span></td><td>1,5 km</td><td>1,9 km</td><td>3,8 km</td><td>6 km</td><td>10 km</td></tr>
+<tr><td class="f"><img src="img/n5-dist_car-5.png" alt=""><span><b>Distancia corriendo</b> <i>· en una sola salida</i></span></td><td>10 km</td><td>15 km</td><td>21,1 km</td><td>30 km</td><td>42,2 km</td></tr>
+<tr><td class="f"><img src="img/n5-dist_bici-5.png" alt=""><span><b>Distancia en bici</b> <i>· en una sola salida</i></span></td><td>60 km</td><td>100 km</td><td>150 km</td><td>200 km</td><td>250 km</td></tr>
+<tr><td class="f"><img src="img/n5-desn_bici-5.png" alt=""><span><b>Desnivel en una salida · bici</b> <i>· subida en una salida, sin rodillo</i></span></td><td>+500 m</td><td>+1.000 m</td><td>+2.000 m</td><td>+3.000 m</td><td>+4.500 m</td></tr>
+<tr><td class="f"><img src="img/n5-desn_car-5.png" alt=""><span><b>Desnivel en una salida · carrera</b> <i>· subida en una salida, sin cinta</i></span></td><td>+250 m</td><td>+500 m</td><td>+1.000 m</td><td>+1.500 m</td><td>+2.500 m</td></tr>
+<tr><td class="f"><img src="img/n5-sl_nat-5.png" alt=""><span><b>Salida larga · nado</b> <i>· tiempo de una sola sesión</i></span></td><td>1 h</td><td>1,5 h</td><td>2 h</td><td>2,5 h</td><td>3 h</td></tr>
+<tr><td class="f"><img src="img/n5-sl_car-5.png" alt=""><span><b>Salida larga · carrera</b> <i>· tiempo de una sola salida</i></span></td><td>1 h</td><td>1,5 h</td><td>2 h</td><td>3 h</td><td>4 h</td></tr>
+<tr><td class="f"><img src="img/n5-sl_bici-5.png" alt=""><span><b>Salida larga · bici</b> <i>· tiempo de una sola salida</i></span></td><td>2 h</td><td>3 h</td><td>4 h</td><td>6 h</td><td>8 h</td></tr>
+<tr><td class="f"><img src="img/n5-gran_fondo-5.png" alt=""><span><b>Gran fondo · bici</b> <i>· distancia y desnivel a la vez</i></span></td><td>80 km<br>+1.000 m</td><td>100 km<br>+1.500 m</td><td>130 km<br>+2.000 m</td><td>160 km<br>+2.500 m</td><td>200 km<br>+3.500 m</td></tr>
+<tr class="g"><td colspan="6">Acumulado <span>· Se suma con el tiempo. Los techos están en lo que hace en una temporada el más fuerte del grupo, no más.</span></td></tr>
+<tr><td class="f"><img src="img/n5-km_nat-5.png" alt=""><span><b>Kilómetros del año · nado</b> <i>· km en el año natural</i></span></td><td>100</td><td>250</td><td>500</td><td>750</td><td>1.000</td></tr>
+<tr><td class="f"><img src="img/n5-km_car-5.png" alt=""><span><b>Kilómetros del año · carrera</b> <i>· km en el año natural</i></span></td><td>250</td><td>500</td><td>1.000</td><td>1.500</td><td>2.000</td></tr>
+<tr><td class="f"><img src="img/n5-km_bici-5.png" alt=""><span><b>Kilómetros del año · bici</b> <i>· km en el año natural</i></span></td><td>1.000</td><td>2.500</td><td>5.000</td><td>8.000</td><td>12.000</td></tr>
+<tr><td class="f"><img src="img/n5-dm_car-5.png" alt=""><span><b>Desnivel del mes · carrera</b> <i>· metros de subida en un mes</i></span></td><td>+1.000</td><td>+2.000</td><td>+3.500</td><td>+5.000</td><td>+8.000</td></tr>
+<tr><td class="f"><img src="img/n5-dm_bici-5.png" alt=""><span><b>Desnivel del mes · bici</b> <i>· metros de subida en un mes</i></span></td><td>+3.000</td><td>+6.000</td><td>+10.000</td><td>+15.000</td><td>+20.000</td></tr>
+<tr><td class="f"><img src="img/n5-sesiones-5.png" alt=""><span><b>Sesiones hechas</b> <i>· sesiones de su plan hechas</i></span></td><td>50</td><td>150</td><td>400</td><td>800</td><td>1.500</td></tr>
+<tr><td class="f"><img src="img/n5-brick-5.png" alt=""><span><b>Brick</b> <i>· días con bici y carrera de 30 min</i></span></td><td>3</td><td>10</td><td>25</td><td>50</td><td>100</td></tr>
+<tr><td class="f"><img src="img/n5-triatleta-5.png" alt=""><span><b>Semana de triatleta</b> <i>· semanas con los tres deportes</i></span></td><td>4</td><td>12</td><td>26</td><td>52</td><td>100</td></tr>
+<tr><td class="f"><img src="img/n5-alba-5.png" alt=""><span><b>Alba</b> <i>· días entrenando antes de las 7:00</i></span></td><td>10</td><td>25</td><td>50</td><td>100</td><td>200</td></tr>
+<tr><td class="f"><img src="img/n5-noche-5.png" alt=""><span><b>Noche</b> <i>· días entrenando desde las 21:00</i></span></td><td>10</td><td>25</td><td>50</td><td>100</td><td>200</td></tr>
+<tr><td class="f"><img src="img/n5-aplausos-5.png" alt=""><span><b>Animador · aplausos</b> <i>· aplausos dados a compañeros</i></span></td><td>25</td><td>100</td><td>250</td><td>500</td><td>1.000</td></tr>
+<tr><td class="f"><img src="img/n5-comentarios-5.png" alt=""><span><b>Animador · comentarios</b> <i>· comentarios escritos a compañeros</i></span></td><td>10</td><td>50</td><td>100</td><td>250</td><td>500</td></tr>
+<tr><td class="f"><img src="img/n5-aniversario-5.png" alt=""><span><b>Aniversario</b> <i>· años desde el alta</i></span></td><td>1</td><td>2</td><td>3</td><td>5</td><td>10</td></tr>
   </tbody>
 </table>
 
-<h2>Lo que ya está hecho para motivar en los grupos</h2>
-<table>
-  <thead><tr><th>Mecanismo</th><th>Qué hace</th><th>Estado</th></tr></thead>
-  <tbody>
-    <tr><td>Permiso del atleta</td><td>3 interruptores apagados (entrenos, insignias, rankings); nunca pulso, ritmo, GPS ni lesiones; menores de 16 fuera.</td><td><span class="chip prod">EN PRODUCCIÓN</span></td></tr>
-    <tr><td>Tablón del entrenador</td><td>Texto y foto, fijable; aviso al móvil a todo el grupo.</td><td><span class="chip prod">EN PRODUCCIÓN</span></td></tr>
-    <tr><td>Meta común semanal</td><td>Barra cooperativa del grupo (85 % por defecto, la cambia el entrenador).</td><td><span class="chip prod">EN PRODUCCIÓN</span></td></tr>
-    <tr><td>5 rankings semanales</td><td>Constancia, Racha, Mejora, El que más anima y Horas; podio + tu puesto, nunca la cola.</td><td><span class="chip prod">EN PRODUCCIÓN</span></td></tr>
-    <tr><td>Feed del grupo</td><td>Entrenos de los compañeros que comparten, mezclados con insignias ganadas.</td><td><span class="chip prod">EN PRODUCCIÓN</span></td></tr>
-    <tr><td>Aplausos y comentarios</td><td>Con aviso al móvil agrupado (aplausos 1 cada 3 h); el entrenador modera.</td><td><span class="chip prod">EN PRODUCCIÓN</span></td></tr>
-    <tr><td>Vitrina de insignias</td><td>Ganadas y próximas con progreso; «Nueva insignia» en Hoy con animación.</td><td><span class="chip prod">EN PRODUCCIÓN</span></td></tr>
-    <tr><td>«Tu grupo» en Hoy</td><td>Últimas 3 actividades con aplauso + meta; «El grupo hoy» en el detalle del día.</td><td><span class="chip prod">EN PRODUCCIÓN</span></td></tr>
-    <tr><td>Celebración al marcar «hecho»</td><td>Sello dorado y confeti (junto con el desbloqueo de insignia, los dos únicos momentos).</td><td><span class="chip prod">EN PRODUCCIÓN</span></td></tr>
-    <tr><td>Panel «Comunidad» (entrenador)</td><td>Tablón, meta, rankings de todos, feed con moderación y quién ha dado permiso.</td><td><span class="chip prod">EN PRODUCCIÓN</span></td></tr>
-    <tr><td>Avisos push en móvil real</td><td>Código y claves listos; entrega en teléfonos reales sin comprobar.</td><td><span class="chip conf">POR CONFIRMAR</span></td></tr>
-    <tr><td>Insignia «Meta del grupo» y chat push</td><td>Sin ver una semana real cerrada con meta alcanzada / entrega real sin comprobar.</td><td><span class="chip conf">POR CONFIRMAR</span></td></tr>
-    <tr><td>Diseño «Amanecer» y datos del grupo</td><td>Rediseño visual en el código; «Descargar mis datos» con lo del grupo.</td><td><span class="chip conf">POR CONFIRMAR</span> <span class="chip des">EN DESARROLLO</span></td></tr>
-  </tbody>
-</table>
-<p class="pie">Estado según lo documentado el 2 nov 2026; no se ha consultado producción. No existen aún: retos mensuales, insignias por carrera/bici/fuerza ni reacciones distintas al aplauso. Versión completa con capturas: insignias-y-motivacion-grupos.pdf.</p>
+<div class="dos">
+  <div class="caja">
+    <h3>Lo que ya tenías ganado se conserva</h3>
+    <p>No se quita nada a nadie. Lo ganado antes del 15 de noviembre sigue con su nombre y toma el nivel del peldaño más alto que alcanza (cobre si queda por debajo). En su ficha de Nexo se lee «umbral de antes».</p>
+    <div class="antes"><figure><img src="img/n5-antes-nat1.png" alt="Nado 1 km"><figcaption>Nado 1 km<br><b>Cobre</b></figcaption></figure><figure><img src="img/n5-antes-nat2.png" alt="Nado 2 km"><figcaption>Nado 2 km<br><b>Plata</b></figcaption></figure><figure><img src="img/n5-antes-bici160.png" alt="Bici 160 km"><figcaption>Bici 160 km<br><b>Oro</b></figcaption></figure><figure><img src="img/n5-antes-racha12.png" alt="Racha de 12"><figcaption>Racha de 12<br><b>Plata</b></figcaption></figure><figure><img src="img/n5-antes-semana.png" alt="Semana cumplida suelta"><figcaption>Semana cumplida suelta<br><b>Cobre</b></figcaption></figure><figure><img src="img/n5-antes-dmbici2500.png" alt="+2.500 m en un mes en bici"><figcaption>+2.500 m en un mes en bici<br><b>Cobre</b></figcaption></figure><figure><img src="img/n5-antes-everest.png" alt="Everesting (+8.848 m)"><figcaption>Everesting (+8.848 m)<br><b>Aurora</b></figcaption></figure></div>
+    <p style="margin:1.4mm 0 0">El 15 de noviembre había 9 insignias ganadas en la app (semanas cumplidas, metas del grupo, días seguidos y desnivel del mes): las 9 se quedan, cada una con su nivel.</p>
+  </div>
+  <div class="caja">
+    <h3>Reglas que conviene saber</h3>
+    <ul>
+      <li><b>Semana cumplida</b>: al menos el 80 % de lo planificado, con 2 sesiones puestas como mínimo.</li>
+      <li><b>«Días seguidos» se retira</b>: premiaba no descansar. Las ya ganadas se quedan.</li>
+      <li>Sin escalera, a propósito: <b>La vuelta</b> y <b>Mes récord</b>.</li>
+      <li>No miran lesiones. Solo cuenta lo hecho desde el 2 nov 2026. Strava no cuenta nunca.</li>
+      <li>Todas las cifras son ajustes: se cambian sin rehacer nada.</li>
+    </ul>
+  </div>
+</div>
+<p class="pie">Cifras sacadas del código de Nexo (umbrales del 15 nov 2026). El documento completo, «Insignias y motivación en los grupos», trae los cinco pines de cada familia y cuántos de tus atletas llegan ya a cada nivel.</p>
 </body>
 </html>

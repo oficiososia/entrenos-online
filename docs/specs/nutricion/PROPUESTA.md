@@ -1,6 +1,6 @@
-# Nutrición: notas de relevo (27-nov-2026). Parado a petición del dueño; lo sigue su compañero
+# Nutrición — PROPUESTA (borrador parado, 27-nov-2026: censo y competidores; el diseño, pendiente)
 
-No se ha escrito `docs/specs/nutricion/PROPUESTA.md`. No hay código, migraciones ni commit.
+Es un borrador: hay censo y competidores, falta la literatura y el diseño. No hay código, migraciones ni commit de código.
 
 ## Censo: lo que ya hay
 
