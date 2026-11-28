@@ -136,4 +136,15 @@ describe("la salida y la meta (logistica)", () => {
     expect(elegirLugarOsm([], SEDE_SEVILLA)).toEqual({ estado: "no_encontrado" });
     expect(elegirLugarOsm({ error: "x" }, SEDE_SEVILLA)).toEqual({ estado: "no_encontrado" });
   });
+
+  it("un término municipal grande cede su centro geométrico al punto de la ciudad (Zaragoza)", () => {
+    const r = [
+      { osm_type: "relation", addresstype: "city", name: "Zaragoza", lat: "41.6915847", lon: "-0.9101268", display_name: "Zaragoza, Aragón, España", address: { province: "Zaragoza" } },
+      { osm_type: "node", addresstype: "city", name: "Zaragoza", lat: "41.6521342", lon: "-0.8809428", display_name: "Zaragoza, Aragón, 50001, España", address: { province: "Zaragoza" } },
+    ];
+    expect(elegirSedeOsm(r, zonasEsperadas("Zaragoza", "Zaragoza"))).toMatchObject({ lat: 41.6521342, lon: -0.8809428, enSuZona: true });
+    // Un homónimo lejano no se cuela: el término se queda con lo suyo.
+    const lejos = [r[0], { ...r[1], lat: "40.0", lon: "-3.0" }];
+    expect(elegirSedeOsm(lejos, [])).toMatchObject({ lat: 41.6915847 });
+  });
 });

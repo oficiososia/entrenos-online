@@ -175,6 +175,9 @@ export function zonasEsperadas(provincia: string | null, ciudad: string): string
 }
 
 /** De la respuesta de Nominatim a la población elegida (o null): la que cae donde dice la ficha; si ninguna, la primera, marcada. */
+/** Un término municipal y su punto de población a menos de esto son el mismo sitio. */
+const MISMO_SITIO_M = 20_000;
+
 export function elegirSedeOsm(json: unknown, esperadas: string[]): SedeOsm | null {
   if (!Array.isArray(json)) return null;
   const poblaciones = json
@@ -186,9 +189,19 @@ export function elegirSedeOsm(json: unknown, esperadas: string[]): SedeOsm | nul
       const a = r.address && typeof r.address === "object" ? (r.address as Record<string, unknown>) : {};
       const zonas = zonasDe(a);
       const donde = sinTildes([...zonas, String(r.display_name ?? "")].join(" | "));
-      return Number.isFinite(lat) && Number.isFinite(lon) ? { nombre: String(r.name ?? ""), zona: zonas[0] ?? null, donde, lat, lon } : null;
+      return Number.isFinite(lat) && Number.isFinite(lon)
+        ? { nombre: String(r.name ?? ""), zona: zonas[0] ?? null, donde, lat, lon, nodo: r.osm_type === "node" }
+        : null;
     })
-    .filter((r): r is NonNullable<typeof r> => r !== null);
+    .filter((r): r is NonNullable<typeof r> => r !== null)
+    .map((m, _i, todas) => {
+      // Un término municipal grande (relación) trae el centro GEOMÉTRICO del término, a
+      // kilómetros de la ciudad (Zaragoza: 4,5 km). Si Nominatim da también el punto de esa
+      // misma población (mismo nombre, a menos de MISMO_SITIO_M), ese punto manda.
+      if (m.nodo) return m;
+      const punto = todas.find((o) => o.nodo && sinTildes(o.nombre) === sinTildes(m.nombre) && distanciaM([m.lat, m.lon], [o.lat, o.lon]) < MISMO_SITIO_M);
+      return punto ? { ...m, lat: punto.lat, lon: punto.lon } : m;
+    });
   if (poblaciones.length === 0) return null;
   const quitar = (m: (typeof poblaciones)[number]): Municipio => ({ nombre: m.nombre, zona: m.zona, lat: m.lat, lon: m.lon });
   if (esperadas.length === 0) return { ...quitar(poblaciones[0]!), enSuZona: null };
