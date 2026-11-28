@@ -23,7 +23,7 @@
  *     el `opening_hours` de cada sitio tal cual (`datos.horario`).
  *   · Si un supermercado o una farmacia ABRE el día antes y el día de la carrera
  *     (bloque B) NO se calcula aquí: lo lee la página con `abiertoEn` de
- *     `chat-horario.ts` (Nexo), el único lector de `opening_hours` (lo que no
+ *     `horario-osm.ts`, el único lector de `opening_hours` (lo que no
  *     entiende es «desconocido», nunca una suposición). `diasDeApertura` da las
  *     dos fechas.
  *

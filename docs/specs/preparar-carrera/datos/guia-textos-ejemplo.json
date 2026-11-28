@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "clave": "maraton-valencia",
+  "edicion": 2026,
+  "portada": { "titular": "", "subtitular": "" },
+  "carrera": { "entradilla": "", "parrafos": ["", "", ""] },
+  "tiempo": "",
+  "recorrido": "",
+  "avituallamientos": "",
+  "comer_y_beber": "",
+  "logistica": "",
+  "dia_d": "",
+  "alrededores": "",
+  "frases": ["", "", ""],
+  "cierre": ""
+}

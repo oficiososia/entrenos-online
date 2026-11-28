@@ -1,0 +1,18 @@
+{
+  "_leeme": "Fotos de la guía de carrera: SOLO Wikimedia Commons con licencia libre para uso comercial (CC0, dominio público, CC BY, CC BY-SA). Ni fotos del organizador ni de webs de carreras. Sin personas reconocibles en primer plano (derecho a la propia imagen, LO 1/1982: la licencia de la foto no lo cubre). Las descarga scripts/guia-carrera/fotos.ts FUERA del repo. GUIA-CARRERA.md §6 bis.",
+  "genericas": [
+    "File:Uphill - Explored - Flickr - Don McCullough.jpg"
+  ],
+  "carreras": {
+    "maraton-sevilla": [
+      "File:Plaza de España (Sevilla) - Central pavilion and lamp posts.jpg",
+      "File:Puente de Triana, Sevilla, España, 2015-12-06, DD 67.JPG",
+      "File:Sevilla - Plaza de España - 3.jpg"
+    ],
+    "maraton-valencia": [
+      "File:Ciudad de las Artes y las Ciencias, Valencia, España, 2014-06-29, DD 39.JPG",
+      "File:El Hemisférico, Ciudad de las Artes y las Ciencias, Valencia, España, 2014-06-29, DD 71.JPG",
+      "File:Hemisferic y Palacio de las Artes Reina Sofia, Valencia.jpg"
+    ]
+  }
+}

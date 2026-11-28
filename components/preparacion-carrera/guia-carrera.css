@@ -1,0 +1,1550 @@
+/*
+ * LA GUÍA DE CARRERA en papel (`guia-carrera.tsx`). La lee el script
+ * `scripts/guia-carrera/generar.ts` y la mete en el HTML que imprime
+ * Chromium. Una `.hoja` = una página EXACTA (alto fijo, sin desbordar: el
+ * script lo comprueba). Móvil primero (`.movil`, 120 × 240 mm); `.a4` cambia
+ * el tamaño y abre columnas. Colores y letra de Nexo (Amanecer); SIN
+ * `font-variant-numeric` (en Schibsted Grotesk las cifras tabulares separan
+ * las comas y los dos puntos).
+ */
+
+:root {
+  --noche: #121a26;
+  --noche-2: #1a2332;
+  --papel: #f7f5f0;
+  --blanco: #ffffff;
+  --superficie-2: #efece5;
+  --linea: #e2ded5;
+  --tinta: #121a26;
+  --tinta-2: #3a4250;
+  --tinta-3: #5b6270;
+  --laton: #b08a4a;
+  --laton-claro: #d9ad66;
+  --laton-tinta: #7d5f2c;
+  --laton-suave: #f6efe2;
+  --coach: #2a4a7a;
+  --agua: #0891b2;
+  --verde: #147739;
+  --rojo: #c30000;
+  --cielo: linear-gradient(170deg, #c99a55 0%, #dfb57a 30%, #efd5ab 62%, #f7f5f0 100%);
+  --oro: linear-gradient(100deg, #b08a4a, #d9ad66);
+  --radio: 18px;
+  --sombra: 0 10px 30px -18px rgb(18 26 38 / 0.45);
+}
+
+@page {
+  margin: 0;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body {
+  background: var(--papel);
+  color: var(--tinta);
+  font-family: "Nexo", system-ui, sans-serif;
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+
+a {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 2px;
+}
+
+svg {
+  flex: none;
+}
+
+/* ── Tamaños ─────────────────────────────────────────────────────────── */
+
+.guia {
+  --W: 120mm;
+  --H: 240mm;
+  --m: 18px;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.guia.a4 {
+  --W: 210mm;
+  --H: 297mm;
+  --m: 40px;
+  font-size: 14.5px;
+}
+
+.hoja {
+  position: relative;
+  width: var(--W);
+  height: var(--H);
+  overflow: hidden;
+  break-after: page;
+  page-break-after: always;
+  display: flex;
+  flex-direction: column;
+  background: var(--papel);
+}
+
+.hoja:last-child {
+  break-after: auto;
+}
+
+.hoja-dentro {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.cuerpo {
+  padding: 16px var(--m) 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.a4 .cuerpo {
+  padding-top: 24px;
+  gap: 16px;
+}
+
+/* ── Pie ─────────────────────────────────────────────────────────────── */
+
+.pie {
+  margin-top: auto;
+  padding: 8px var(--m) 10px;
+  font-size: 8.5px;
+  line-height: 1.35;
+  color: var(--tinta-3);
+}
+
+.pie-linea {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 6px;
+  border-top: 1px solid var(--linea);
+  font-weight: 600;
+  color: var(--tinta-2);
+}
+
+.pie-n {
+  font-weight: 800;
+  color: var(--laton-tinta);
+}
+
+.pie-atrib {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  margin-top: 3px;
+}
+
+.sin-margen .pie {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  color: rgb(247 245 240 / 0.78);
+}
+
+.sin-margen .pie-linea {
+  border-top-color: rgb(247 245 240 / 0.25);
+  color: rgb(247 245 240 / 0.9);
+}
+
+.sin-margen .pie-n {
+  color: var(--laton-claro);
+}
+
+/* ── Marca de prueba ─────────────────────────────────────────────────── */
+
+.marca-prueba {
+  position: absolute;
+  z-index: 50;
+  top: 10px;
+  left: 50%;
+  translate: -50% 0;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--rojo);
+  color: #fff;
+  font-size: 7.5px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.portada-arriba {
+  margin-top: 14px;
+}
+
+/* ── Logo ────────────────────────────────────────────────────────────── */
+
+.logo {
+  display: inline-flex;
+  align-items: baseline;
+  font-weight: 700;
+  letter-spacing: -0.04em;
+  line-height: 1;
+}
+
+.logo svg {
+  height: 0.71em;
+  width: 0.63em;
+  margin-right: 0.03em;
+  fill: none;
+}
+
+/* ── Portada ─────────────────────────────────────────────────────────── */
+
+.portada {
+  position: relative;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  padding: 22px var(--m) 52px;
+  color: var(--papel);
+  background: var(--noche) center / cover no-repeat;
+}
+
+.portada-velo,
+.frase-velo,
+.cierre-velo {
+  position: absolute;
+  inset: 0;
+}
+
+.portada-velo {
+  background:
+    linear-gradient(180deg, rgb(18 26 38 / 0.55) 0%, rgb(18 26 38 / 0.05) 28%, rgb(18 26 38 / 0.35) 52%, rgb(18 26 38 / 0.96) 80%),
+    linear-gradient(115deg, rgb(201 154 85 / 0.35), transparent 45%);
+}
+
+.portada > :not(.portada-velo) {
+  position: relative;
+}
+
+.portada-arriba {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.sello-guia {
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: var(--oro);
+  color: var(--noche);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.portada-disciplina {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: rgb(247 245 240 / 0.9);
+}
+
+.portada-centro {
+  margin-top: auto;
+}
+
+.portada-fecha {
+  align-self: flex-start;
+  width: fit-content;
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: rgb(18 26 38 / 0.72);
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--laton-claro);
+}
+
+.portada h1 {
+  margin-top: 8px;
+  font-size: 46px;
+  font-weight: 900;
+  line-height: 0.95;
+  letter-spacing: -0.035em;
+  text-wrap: balance;
+}
+
+.a4 .portada h1 {
+  font-size: 84px;
+  max-width: 90%;
+}
+
+.portada-titular {
+  margin-top: 12px;
+  font-size: 19px;
+  font-weight: 600;
+  line-height: 1.2;
+  color: rgb(247 245 240 / 0.92);
+  text-wrap: balance;
+}
+
+.a4 .portada-titular {
+  font-size: 28px;
+}
+
+.datos {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 18px;
+}
+
+.a4 .datos {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.dato {
+  display: grid;
+  gap: 2px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: rgb(247 245 240 / 0.12);
+  border: 1px solid rgb(247 245 240 / 0.22);
+  backdrop-filter: blur(8px);
+}
+
+.dato svg {
+  color: var(--laton-claro);
+}
+
+.dato strong {
+  font-size: 22px;
+  font-weight: 800;
+  line-height: 1.05;
+  letter-spacing: -0.02em;
+}
+
+.a4 .dato strong {
+  font-size: 30px;
+}
+
+.dato span {
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: rgb(247 245 240 / 0.75);
+}
+
+.portada-abajo {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 18px;
+}
+
+.cuenta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.cuenta strong {
+  font-size: 40px;
+  font-weight: 900;
+  line-height: 1;
+  background: var(--oro);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.cuenta span {
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.2;
+  color: rgb(247 245 240 / 0.85);
+}
+
+.cuenta small {
+  font-size: 9px;
+  font-weight: 500;
+  color: rgb(247 245 240 / 0.6);
+}
+
+.presenta {
+  display: grid;
+  justify-items: end;
+  gap: 3px;
+  text-align: right;
+}
+
+.presenta-de {
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: rgb(247 245 240 / 0.7);
+}
+
+.presenta strong {
+  font-size: 14px;
+  font-weight: 800;
+}
+
+/* ── Cabeceras de sección ────────────────────────────────────────────── */
+
+.cabecera {
+  position: relative;
+  padding: 26px var(--m) 18px;
+  background: var(--cielo);
+  color: var(--noche);
+}
+
+.cabecera.con-foto {
+  min-height: 150px;
+  display: flex;
+  align-items: flex-end;
+  color: var(--papel);
+  background-size: cover;
+  background-position: center;
+}
+
+.a4 .cabecera {
+  padding: 40px var(--m) 26px;
+}
+
+.a4 .cabecera.con-foto {
+  min-height: 300px;
+}
+
+.cabecera-velo {
+  position: absolute;
+  inset: 0;
+}
+
+.con-foto .cabecera-velo {
+  background: linear-gradient(180deg, rgb(18 26 38 / 0.05) 20%, rgb(18 26 38 / 0.88) 100%);
+}
+
+.cabecera-texto {
+  position: relative;
+}
+
+.antetitulo {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--noche);
+  color: var(--laton-claro);
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+}
+
+.con-foto .antetitulo {
+  background: var(--oro);
+  color: var(--noche);
+}
+
+.antetitulo.claro {
+  background: rgb(247 245 240 / 0.12);
+  color: var(--laton-claro);
+  border: 1px solid rgb(247 245 240 / 0.2);
+}
+
+.cabecera h2 {
+  margin-top: 8px;
+  font-size: 34px;
+  font-weight: 900;
+  line-height: 1;
+  letter-spacing: -0.03em;
+}
+
+.a4 .cabecera h2 {
+  font-size: 52px;
+}
+
+.entradilla {
+  margin-top: 8px;
+  font-size: 13.5px;
+  font-weight: 500;
+  line-height: 1.4;
+  color: var(--tinta-2);
+}
+
+.con-foto .entradilla {
+  color: rgb(247 245 240 / 0.9);
+}
+
+.a4 .entradilla {
+  font-size: 16px;
+  max-width: 80%;
+}
+
+/* ── Texto ───────────────────────────────────────────────────────────── */
+
+.destacado {
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.32;
+  letter-spacing: -0.01em;
+}
+
+.a4 .destacado {
+  font-size: 22px;
+}
+
+.prosa {
+  display: grid;
+  gap: 8px;
+  color: var(--tinta-2);
+}
+
+.dos-columnas {
+  display: grid;
+  gap: 12px;
+}
+
+.a4 .dos-columnas {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 22px;
+  align-items: start;
+}
+
+.fuente,
+.nota {
+  font-size: 10.5px;
+  line-height: 1.4;
+  color: var(--tinta-3);
+}
+
+.nota svg {
+  vertical-align: -2px;
+}
+
+.aviso-suave {
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--superficie-2);
+  font-size: 12px;
+  color: var(--tinta-2);
+}
+
+h3 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+
+h3 svg {
+  color: var(--laton);
+}
+
+/* ── Ficha ───────────────────────────────────────────────────────────── */
+
+.ficha {
+  display: grid;
+  gap: 1px;
+  overflow: hidden;
+  border-radius: var(--radio);
+  background: var(--linea);
+  box-shadow: var(--sombra);
+}
+
+.ficha > div {
+  padding: 9px 12px;
+  background: var(--blanco);
+}
+
+.ficha dt {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--laton-tinta);
+}
+
+.ficha dd {
+  margin-top: 1px;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+/* ── El tiempo y la luz ──────────────────────────────────────────────── */
+
+.tiempo {
+  padding: 16px;
+  border-radius: var(--radio);
+  color: var(--papel);
+  background: linear-gradient(150deg, #16233a, #24365a 55%, #6b5a48);
+  box-shadow: var(--sombra);
+}
+
+.tiempo.es-prevision {
+  background: linear-gradient(150deg, #7d5f2c, #b08a4a 55%, #d9ad66);
+  color: var(--noche);
+}
+
+.tiempo-etiqueta {
+  display: inline-block;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgb(247 245 240 / 0.16);
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.es-prevision .tiempo-etiqueta {
+  background: var(--noche);
+  color: var(--laton-claro);
+}
+
+.tiempo-cuando {
+  margin-top: 6px;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.tiempo-celdas {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.a4 .tiempo-celdas {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.tiempo-celdas div {
+  display: grid;
+  gap: 1px;
+}
+
+.tiempo-celdas strong {
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+}
+
+.tiempo-celdas span {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  opacity: 0.8;
+}
+
+.tiempo-nota {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 12px;
+  font-size: 11px;
+  opacity: 0.85;
+}
+
+.luz {
+  display: grid;
+  gap: 8px;
+  padding: 14px;
+  border-radius: var(--radio);
+  background: var(--blanco);
+  box-shadow: var(--sombra);
+}
+
+.arco {
+  width: 100%;
+  height: auto;
+}
+
+.arco-hora {
+  font-size: 11px;
+  font-weight: 700;
+  fill: var(--tinta-2);
+}
+
+.arco-marca {
+  font-size: 10.5px;
+  font-weight: 800;
+}
+
+.luz-datos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  font-size: 12.5px;
+}
+
+.luz-datos span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.luz-datos svg {
+  color: var(--laton);
+}
+
+/* ── Recorrido ───────────────────────────────────────────────────────── */
+
+.mapa {
+  display: block;
+  width: 100%;
+  object-fit: cover;
+}
+
+.a-sangre {
+  width: var(--W);
+  max-width: none;
+}
+
+.movil .hoja-recorrido .mapa {
+  height: 440px;
+}
+
+.movil .hoja-alrededores .mapa {
+  height: 430px;
+}
+
+.a4 .mapa {
+  height: 500px;
+}
+
+.regla {
+  width: 100%;
+  height: auto;
+}
+
+.regla-km {
+  font-size: 10px;
+  font-weight: 600;
+  fill: var(--tinta-3);
+}
+
+.regla-km.fuerte {
+  font-weight: 800;
+  fill: var(--tinta);
+}
+
+.regla-gel {
+  font-size: 9px;
+  font-weight: 800;
+  fill: var(--laton-tinta);
+}
+
+.leyenda {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  font-size: 11px;
+  color: var(--tinta-2);
+}
+
+.leyenda span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.punto {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+}
+
+.punto.agua {
+  background: var(--agua);
+}
+
+.punto.solido {
+  background: var(--coach);
+}
+
+.punto.gel {
+  background: var(--laton);
+}
+
+.perfil svg {
+  width: 100%;
+  height: auto;
+}
+
+.perfil figcaption {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+/* ── Frase ───────────────────────────────────────────────────────────── */
+
+.frase {
+  position: relative;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 40px var(--m) 70px;
+  color: var(--papel);
+  background: var(--noche) center / cover no-repeat;
+}
+
+.frase-velo {
+  background: linear-gradient(180deg, rgb(18 26 38 / 0) 30%, rgb(18 26 38 / 0.55) 75%), linear-gradient(120deg, rgb(201 154 85 / 0.35), transparent 60%);
+}
+
+.frase blockquote {
+  text-shadow: 0 2px 24px rgb(18 26 38 / 0.6);
+}
+
+.frase blockquote,
+.frase p {
+  position: relative;
+}
+
+.frase blockquote {
+  font-size: 34px;
+  font-weight: 800;
+  line-height: 1.08;
+  letter-spacing: -0.025em;
+  text-wrap: balance;
+}
+
+.a4 .frase blockquote {
+  font-size: 60px;
+}
+
+.comillas {
+  display: block;
+  font-size: 90px;
+  line-height: 0.6;
+  color: var(--laton-claro);
+}
+
+.frase-firma {
+  margin-top: 18px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--laton-claro);
+}
+
+/* ── Avituallamientos ────────────────────────────────────────────────── */
+
+.tabla-av {
+  overflow: hidden;
+  border-radius: var(--radio);
+  background: var(--blanco);
+  box-shadow: var(--sombra);
+}
+
+.tabla-av h3 {
+  padding: 10px 12px 0;
+}
+
+.av-cab,
+.av-fila {
+  display: grid;
+  grid-template-columns: 46px minmax(0, 1fr) 62px;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 12px;
+}
+
+.a4 .av-cab,
+.a4 .av-fila {
+  grid-template-columns: 70px minmax(0, 1fr) 110px;
+  padding: 7px 16px;
+}
+
+.av-cab {
+  padding-top: 9px;
+  background: var(--noche);
+  color: var(--laton-claro);
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.av-fila {
+  border-top: 1px solid var(--superficie-2);
+}
+
+.av-fila.con-gel {
+  background: linear-gradient(90deg, var(--laton-suave), transparent);
+}
+
+.av-km {
+  font-size: 18px;
+  font-weight: 900;
+  letter-spacing: -0.02em;
+}
+
+.av-km.pequeno {
+  font-size: 11px;
+}
+
+.av-iconos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  font-size: 11px;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 700;
+  background: var(--superficie-2);
+}
+
+.chip-agua {
+  background: #e0f4f8;
+  color: #066a82;
+}
+
+.chip-isotonica {
+  background: #e3ecf8;
+  color: var(--coach);
+}
+
+.chip-gel {
+  background: var(--laton);
+  color: var(--noche);
+}
+
+.chip-solido {
+  background: #e7f3ea;
+  color: var(--verde);
+}
+
+.av-hueco {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--tinta-3);
+  text-align: right;
+}
+
+/* ── Comer y beber ───────────────────────────────────────────────────── */
+
+.comer {
+  display: grid;
+  gap: 8px;
+  padding: 14px;
+  border-radius: var(--radio);
+  background: var(--blanco);
+  box-shadow: var(--sombra);
+}
+
+.comer > p {
+  font-size: 12.5px;
+  color: var(--tinta-2);
+}
+
+.comer-tarjetas,
+.rejilla {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.a4 .comer-tarjetas {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.tarjeta {
+  display: grid;
+  align-content: start;
+  gap: 3px;
+  padding: 11px 12px;
+  border-radius: 14px;
+  background: var(--superficie-2);
+}
+
+.rejilla .tarjeta {
+  background: var(--blanco);
+  box-shadow: var(--sombra);
+}
+
+.tarjeta.ancha {
+  grid-column: 1 / -1;
+}
+
+.tarjeta svg {
+  color: var(--laton);
+}
+
+.tarjeta strong {
+  font-size: 14px;
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.tarjeta span {
+  font-size: 11.5px;
+  line-height: 1.35;
+  color: var(--tinta-2);
+}
+
+.pautas {
+  display: grid;
+  gap: 4px;
+  list-style: none;
+  font-size: 11.5px;
+}
+
+.pautas li {
+  display: flex;
+  gap: 6px;
+}
+
+.pautas svg {
+  margin-top: 2px;
+  color: var(--verde);
+}
+
+.alarma {
+  display: flex;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #fbe9e9;
+  color: #8a0000;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.descargo {
+  font-size: 8.5px;
+  line-height: 1.4;
+  color: var(--tinta-3);
+}
+
+.gancho {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  padding-top: 8px;
+  border-top: 1px dashed var(--linea);
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--laton-tinta);
+}
+
+/* ── Logística ───────────────────────────────────────────────────────── */
+
+.bloque {
+  display: grid;
+  gap: 8px;
+  padding: 14px;
+  border-radius: var(--radio);
+  background: var(--blanco);
+  box-shadow: var(--sombra);
+}
+
+.lugar {
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.lugar small {
+  display: block;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--tinta-3);
+}
+
+.dias {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(80px, 1fr));
+  gap: 6px;
+}
+
+.dia {
+  display: grid;
+  justify-items: center;
+  padding: 8px 4px;
+  border-radius: 12px;
+  background: var(--noche);
+  color: var(--papel);
+  text-align: center;
+}
+
+.dia strong {
+  font-size: 28px;
+  font-weight: 900;
+  line-height: 1;
+  color: var(--laton-claro);
+}
+
+.dia-semana,
+.dia-mes {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.dia-hora {
+  margin-top: 4px;
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+/* ── El día D ────────────────────────────────────────────────────────── */
+
+.linea-tiempo {
+  position: relative;
+  display: grid;
+  gap: 4px;
+  list-style: none;
+  padding-left: 4px;
+}
+
+.linea-tiempo::before {
+  content: "";
+  position: absolute;
+  left: 92px;
+  top: 10px;
+  bottom: 10px;
+  width: 3px;
+  border-radius: 3px;
+  background: linear-gradient(180deg, var(--coach), var(--laton), var(--laton-claro));
+}
+
+.a4 .linea-tiempo::before {
+  left: 132px;
+}
+
+.linea-tiempo li {
+  position: relative;
+  display: grid;
+  grid-template-columns: 82px minmax(0, 1fr);
+  gap: 22px;
+  align-items: center;
+  padding: 8px 0;
+}
+
+.a4 .linea-tiempo li {
+  grid-template-columns: 122px minmax(0, 1fr);
+}
+
+.linea-tiempo li::after {
+  content: "";
+  position: absolute;
+  left: 82px;
+  width: 15px;
+  height: 15px;
+  border-radius: 999px;
+  background: var(--blanco);
+  border: 3px solid var(--laton);
+}
+
+.a4 .linea-tiempo li::after {
+  left: 122px;
+}
+
+.lt-hora {
+  font-size: 15px;
+  font-weight: 800;
+  text-align: right;
+  letter-spacing: -0.01em;
+  line-height: 1.15;
+}
+
+.lt-texto {
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.lt-de {
+  grid-column: 2;
+  margin-top: -6px;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--tinta-3);
+}
+
+.lt-luz .lt-hora,
+.lt-luz .lt-texto {
+  color: var(--tinta-3);
+  font-weight: 600;
+}
+
+.lt-luz::after {
+  border-color: var(--linea) !important;
+}
+
+.lt-salida .lt-hora {
+  font-size: 22px;
+  color: var(--laton-tinta);
+}
+
+.lt-salida .lt-texto {
+  font-size: 20px;
+  font-weight: 900;
+}
+
+.lt-salida::after {
+  background: var(--laton) !important;
+  border-color: var(--noche) !important;
+}
+
+/* ── Material y normas ───────────────────────────────────────────────── */
+
+.material {
+  display: grid;
+  gap: 10px;
+}
+
+.a4 .material {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.grupo {
+  padding: 12px;
+  border-radius: var(--radio);
+  background: var(--blanco);
+  box-shadow: var(--sombra);
+}
+
+.grupo h3 {
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--laton-tinta);
+}
+
+.grupo ul {
+  display: grid;
+  gap: 4px;
+  margin-top: 6px;
+  list-style: none;
+  font-size: 12.5px;
+}
+
+.grupo li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.casilla {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--noche);
+  border-radius: 4px;
+}
+
+.normas-titulo {
+  margin-top: 4px;
+}
+
+.normas {
+  display: grid;
+  gap: 6px;
+  list-style: none;
+}
+
+.normas li {
+  display: grid;
+  gap: 2px;
+  padding: 9px 12px;
+  border-left: 4px solid var(--rojo);
+  border-radius: 10px;
+  background: var(--blanco);
+  font-size: 12px;
+}
+
+.normas li span {
+  color: var(--tinta-2);
+}
+
+.normas li a {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--laton-tinta);
+}
+
+/* ── Alrededores ─────────────────────────────────────────────────────── */
+
+.lugares {
+  display: grid;
+  gap: 2px;
+}
+
+.lugares h3 {
+  margin-bottom: 4px;
+}
+
+.lugar-fila {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 8px;
+  padding: 5px 0;
+  border-bottom: 1px solid var(--superficie-2);
+  font-size: 12px;
+}
+
+.num {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  background: var(--noche);
+  color: var(--papel);
+  font-size: 10.5px;
+  font-weight: 800;
+}
+
+.lugar-nombre {
+  font-weight: 600;
+}
+
+.lugar-nombre small {
+  color: var(--laton);
+}
+
+.apertura {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--verde);
+}
+
+.apertura .cerrado {
+  color: var(--rojo);
+}
+
+.lugar-dist {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--tinta-3);
+}
+
+.emergencia {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--noche);
+  color: var(--papel);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.emergencia strong {
+  font-size: 26px;
+  font-weight: 900;
+  color: var(--laton-claro);
+}
+
+/* ── Cierre ──────────────────────────────────────────────────────────── */
+
+.cierre {
+  position: relative;
+  flex: 1;
+  display: flex;
+  color: var(--papel);
+  background: var(--noche);
+}
+
+.cierre-velo {
+  background:
+    radial-gradient(circle at 85% 12%, rgb(230 197 138 / 0.4), transparent 45%),
+    linear-gradient(170deg, #16233a 0%, #24365a 45%, #121a26 100%);
+}
+
+.cierre-dentro {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 32px var(--m) 60px;
+  width: 100%;
+}
+
+.cierre h2 {
+  font-size: 38px;
+  font-weight: 900;
+  line-height: 1;
+  letter-spacing: -0.03em;
+  text-wrap: balance;
+}
+
+.a4 .cierre h2 {
+  font-size: 64px;
+}
+
+.cierre-texto {
+  font-size: 14px;
+  color: rgb(247 245 240 / 0.85);
+}
+
+.cierre-lista {
+  display: grid;
+  gap: 8px;
+  list-style: none;
+}
+
+.cierre-lista li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: rgb(247 245 240 / 0.08);
+  border: 1px solid rgb(247 245 240 / 0.14);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.cierre-lista svg {
+  color: var(--laton-claro);
+}
+
+.boton {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 6px;
+  padding: 16px 18px;
+  border-radius: 999px;
+  background: var(--oro);
+  color: var(--noche);
+  font-size: 17px;
+  font-weight: 900;
+  text-decoration: none;
+  box-shadow: 0 12px 30px -10px rgb(217 173 102 / 0.7);
+}
+
+.boton-2 {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-size: 12px;
+  color: rgb(247 245 240 / 0.8);
+}
+
+.cierre-firma {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: auto;
+  padding-top: 14px;
+  border-top: 1px solid rgb(247 245 240 / 0.18);
+  font-size: 15px;
+}
+
+.cierre-legal {
+  font-size: 9px;
+  line-height: 1.4;
+  color: rgb(247 245 240 / 0.6);
+}
+
+.a4 .cierre-dentro {
+  padding: 60px 64px 80px;
+  gap: 20px;
+}
+
+.a4 .cierre-lista {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+/* ── Ajustes del A4 (los SVG no crecen con el ancho) ─────────────────── */
+
+.a4 .arco {
+  max-height: 260px;
+}
+
+.a4 .regla {
+  max-height: 150px;
+}
+
+.a4 .perfil svg {
+  max-height: 240px;
+}
+
+.a4 .luz {
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+  align-items: center;
+}
+
+.a4 .luz .nota {
+  grid-column: 1 / -1;
+}
+
+.a4 .luz-datos {
+  flex-direction: column;
+  font-size: 15px;
+}
+
+.a4 .lugares + .lugares {
+  margin-top: 0;
+}
+
+.tiempo.sin-dato {
+  padding: 12px 14px;
+}
+
+.ficha dd {
+  font-size: 12px;
+}
+
+/* En A4 el cuerpo se lee a más tamaño (la misma maqueta, más grande): llena la hoja. */
+.a4 .cuerpo {
+  zoom: 1.3;
+  padding-left: calc(var(--m) / 1.3);
+  padding-right: calc(var(--m) / 1.3);
+}
+
+/* Las tablas largas (más de una docena de puestos) caben en A4 con menos aumento. */
+.a4 .hoja-avituallamientos .cuerpo {
+  zoom: 1.12;
+}
