@@ -25,7 +25,7 @@ import { PuntoDeGrupo } from "@/components/grupos/grupo-chip";
 import { cn } from "@/lib/utils";
 import type { AtletaDelCalendario, CarreraDelCalendario, GrupoDelCalendario } from "@/lib/carreras/carreras-queries";
 import type { Participante } from "@/lib/carreras/carreras-escritura";
-import { apuntarAction } from "@/app/(app)/carreras/actions";
+import { apuntarAction } from "@/app/(app)/competiciones/carreras/actions";
 
 export function ApuntarDialogo({
   carrera,

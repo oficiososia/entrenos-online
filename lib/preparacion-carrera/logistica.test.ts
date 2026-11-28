@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { conservarCoordenadas, fuentesDeLogistica, horarioDelDia, logisticaDesdeJson, puntoDeSalida } from "./logistica";
+import { conservarCoordenadas, enlaceSeguro, fuentesDeLogistica, horarioDelDia, logisticaDesdeJson, puntoDeSalida } from "./logistica";
 
 // La forma de DISENO-chatbot-y-entorno.md §7.2, con datos de Sevilla 2027.
 const SEVILLA = {
@@ -49,7 +49,7 @@ describe("logisticaDesdeJson", () => {
       "logistica.dorsal.dias[0]: sin fecha YYYY-MM-DD válida",
       "logistica.dorsal.dias[1].desde: «10h» no es HH:MM",
       "logistica.dorsal.dias[1].hasta: «24:00» no es HH:MM",
-      "logistica.dorsal.url: «zurichmaratonsevilla.es» no es una URL http(s)",
+      "logistica.dorsal.url: «zurichmaratonsevilla.es» no es una URL https",
       "logistica.consigna.cierre: «7:45» no es HH:MM",
       "logistica.cajones: no es un objeto",
       "logistica.hotel: bloque desconocido",
@@ -65,6 +65,21 @@ describe("logisticaDesdeJson", () => {
     expect(logisticaDesdeJson(conCoords).logistica!.salida).toEqual(conCoords.salida);
     expect(logisticaDesdeJson({ salida: { lugar: "X", lat: 37.3, lon: null } }).logistica!.salida).toEqual({ lugar: "X", lat: null, lon: null });
     expect(logisticaDesdeJson({ salida: { lugar: "X", lat: 99, lon: 1 } }).logistica!.salida!.lat).toBeNull();
+  });
+});
+
+describe("enlaceSeguro (el CHECK https del catálogo, en un sitio)", () => {
+  it("solo https con anfitrión, sin espacios y con tope", () => {
+    expect(enlaceSeguro(" https://www.zurichmaratonsevilla.es/feria ")).toBe("https://www.zurichmaratonsevilla.es/feria");
+    for (const malo of ["http://x.es", "javascript:alert(1)", "data:text/html,x", "https://", "https:///x", "//x.es", "https://x.es/a b", `https://x.es/${"a".repeat(500)}`, 3, null]) {
+      expect(enlaceSeguro(malo), String(malo)).toBeNull();
+    }
+  });
+
+  it("la logística no guarda una URL http", () => {
+    const r = logisticaDesdeJson({ feria: { nombre: "Feria", url: "http://x.es/feria" } }, { conCoordenadas: false });
+    expect(r.logistica?.feria?.url).toBeNull();
+    expect(r.descartes).toEqual(["logistica.feria.url: «http://x.es/feria» no es una URL https"]);
   });
 });
 

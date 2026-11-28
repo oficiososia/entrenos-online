@@ -34,7 +34,7 @@ básica); WP260 rev.01 §§ 35-38 (enfoque por capas).
 | **Responsable** | {RESPONSABLE}, entrenador. Contacto: {CONTACTO}. |
 | **Para qué** | Preparar tu informe para la carrera que eliges, enviártelo y actualizarlo 7 días antes con la previsión del tiempo. Si marcas la casilla de correos comerciales, también enviarte información de los servicios de {RESPONSABLE}. |
 | **Por qué podemos** | Porque nos pides el informe (art. 6.1.b del RGPD). Los correos comerciales, solo con tu consentimiento (art. 6.1.a del RGPD y art. 21 de la LSSI), que puedes retirar cuando quieras. |
-| **Quién más los trata** | Nadie los recibe para sus propios fines. Los tratan por encargo del entrenador quienes mantienen la plataforma y sus proveedores (alojamiento, base de datos, correo y la inteligencia artificial de OpenAI), algunos en EE. UU. con las garantías del RGPD. **La IA no recibe tu nombre ni tu correo.** |
+| **Quién más los trata** | Nadie los recibe para sus propios fines. Los tratan por encargo del entrenador quienes mantienen la plataforma y sus proveedores (alojamiento, base de datos, correo y la inteligencia artificial de Anthropic), algunos en EE. UU. con las garantías del RGPD. **La IA no recibe tu nombre ni tu correo.** |
 | **Perfil** | Las cifras se adaptan a tu objetivo y a tu nivel. No se toma ninguna decisión automática que te afecte. |
 | **Cuánto tiempo** | Hasta 30 días después de tu carrera, y nunca más de 12 meses. Si no confirmas tu correo, 72 horas. Correos comerciales: 12 meses o hasta que te des de baja. |
 | **Tus derechos** | Ver, corregir, borrar, oponerte, limitar o llevarte tus datos, y retirar tu consentimiento, con el enlace que va en cada correo o escribiendo a {CONTACTO}. Puedes reclamar ante la Agencia Española de Protección de Datos (aepd.es). |
@@ -315,10 +315,10 @@ internas a «punto 14»]**. Ancla `#preparar-carrera`.
 >   Se adaptan a tu objetivo y tu nivel, lo que el RGPD llama elaborar un perfil, pero
 >   **no se toma ninguna decisión automática** que te afecte jurídicamente o de forma
 >   parecida: es una recomendación que tú sigues o no.
-> - *La inteligencia artificial:* OpenAI (EE. UU.) redacta el texto alrededor de esas
+> - *La inteligencia artificial:* Anthropic (EE. UU.), con su modelo Claude, redacta el texto alrededor de esas
 >   cifras. **Solo recibe** la carrera, tus tramos de objetivo y nivel y las cifras ya
 >   calculadas; **nunca** tu nombre, tu correo{, tu peso} ni nada que te identifique, y
->   no lo usa para entrenar sus modelos (punto 6).
+>   no lo usa para entrenar sus modelos **[VERIFICAR con las condiciones de Anthropic, CHECKLIST DU-14]** (punto 6).
 > - *Comunicaciones comerciales:* solo si marcas la casilla (18 o más) y confirmas tu
 >   correo, {RESPONSABLE} te enviará por correo información de sus servicios de
 >   entrenamiento. Para eso guarda **solo** tu correo, tu nombre de pila y la carrera, no

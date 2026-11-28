@@ -1,141 +1,173 @@
 /**
- * LA REGENERACIÓN DE D-7 de «Preparar carrera» (decisión 3 del dueño): cada
- * mañana, los informes LISTOS hechos con el tiempo TÍPICO cuya D-7 ya llegó
- * (`informes_carrera_para_regenerar`), se rehacen con la PREVISIÓN real de la
- * sede (Open-Meteo, como el cron de la víspera del grupo) por el mismo
- * generador (`generar.ts`): cifras por reglas, prosa con IA si hay clave,
- * `informe_carrera_guardar(…, regeneracion = true)` (sube la versión y guarda
- * qué cambió). Después, el aviso: push al atleta de Nexo (si hay claves VAPID;
- * sin ellas no se avisa y el informe queda SIN marcar, para avisar otro día no:
- * ya no vuelve a la lista) o correo a la petición pública (sin proveedor de
- * correo no se manda nada, y tampoco se marca). Solo lo avisado se marca con
- * `informe_carrera_marcar_notificado`.
+ * LA D-7 de «Preparar carrera» sobre el CICLO del motor único
+ * (docs/specs/preparar-carrera/MOTOR-UNICO.md §3.5 y D1). Cada mañana, para
+ * cada expediente de `informes_carrera_para_regenerar` (entregado con el
+ * tiempo TÍPICO, `d7_modo` ≠ `sin_d7`, su D-7 ya llegó):
+ *   1. la PREVISIÓN de la sede (Open-Meteo). Sin coordenadas o sin previsión
+ *      NO hay versión nueva: `informe_d7_sin_prevision` (la persona conserva
+ *      lo entregado);
+ *   2. abre la versión de D-7 (`informe_version_abrir(id, 'd7', secreto)`);
+ *   3. la arma el motor (`motor/preparar.ts`; la prosa con la IA si hay
+ *      redactor, `redactar-con-ia.ts`, y si no por reglas) y la guarda en la
+ *      VERSIÓN (`informe_version_guardar`), nunca en la fila;
+ *   4. compara con lo ENTREGADO (`cambiosEntreVersiones`, `cambioMaterial`) y
+ *      decide con el modo del entrenador (`decisionDeLaD7`): si sale sola,
+ *      `informe_aprobar_previa` (aprueba y pasa a la fila), push «actualizado
+ *      con el tiempo» y `informe_entregar(…, 'nexo', resultado)`; si no, se
+ *      queda «D-7 por revisar» y la persona no recibe nada.
  *
- * El ENTORNO (`carreras_entorno`, OpenStreetMap) se vuelve a leer aquí y entra
- * en el informe rehecho con las aperturas del día antes y del día D; si no se
- * puede leer (la tabla aún no existe), el informe conserva el de su versión
- * anterior (`generar.ts`).
+ * LO ENTREGADO. El cron no tiene sesión y la RLS no le deja leer la fila
+ * entregada (sus cifras y secciones), el `d7_modo` ni las enmiendas del
+ * entrenador; se lo da la RPC con secreto `informe_d7_contexto` (migración
+ * 20261128200000, `lectorDeLoEntregado`). Sin ellas, aprobar «sola» mandaría
+ * la versión SIN la nota ni los textos del entrenador, que él no ha visto así:
+ * si no se pueden leer (sin la 33, o falla), o si el entrenador tocó alguna
+ * enmienda DESPUÉS de aprobar lo entregado (`editadasDespues`: las vigentes ya
+ * no son las que aprobó), la D-7 queda por revisar. Sin lo entregado, los
+ * `cambios` de la versión se calculan contra las cifras de lo entregado
+ * REHECHAS desde su foto congelada (`entradas`: la carrera, las respuestas y
+ * lo típico de entonces).
  *
- * Sin `lat`/`lon` en el catálogo no hay previsión: el informe se reescribe con
- * lo típico y el aviso `sin_coordenadas`, y ya no se reintenta.
+ * Solo sale sola la de un atleta de Nexo (D11): la del externo y la guía las
+ * entrega el entrenador en PDF, y la petición pública (correo) es de la fase 4.
  *
- * Puro con sus dependencias inyectadas (cliente, previsión, redactor, avisos);
- * lo llama `app/api/cron/preparar-carrera/route.ts`. No registra textos (G-01).
+ * EL GASTO de la IA queda en la versión (`coste_usd`, `modelo`) y en la línea
+ * de registro `preparar_carrera.d7`: el cron no tiene usuario, así que no va a
+ * `ai_usage`. No registra textos (G-01): solo ids, claves y números.
+ *
+ * Con sus dependencias inyectadas (cliente, previsión, redactor, aviso); lo
+ * llama `app/api/cron/preparar-carrera/route.ts`.
  */
 
-import { leerEntornoDeLaCarrera, leerEntradaDelCatalogo, type ClienteDelCatalogo } from "./catalogo-queries";
-import { generarInforme, type RpcDelGenerador } from "./generar";
-import { RPC_PREPARAR, type ClimaDelInforme, type EntradasDelInforme, type RespuestasDelFormulario } from "./modelo";
-import type { Redactor, UsoDeLaIa } from "./prosa";
+import { esChatSinActivar as esSinActivar } from "@/lib/grupo-chat/contrato";
+
+import { leerEntradaDelCatalogo } from "./catalogo-queries";
+import { RPC_PREPARAR, type CifrasDelInforme, type ClimaDelInforme, type EntradaDelCatalogo, type EntradasDelInforme, type SeccionDelInforme } from "./modelo";
+import { cambioMaterial, cambiosEntreVersiones, decisionDeLaD7, MODOS_D7, type ModoD7 } from "./motor/ciclo";
+import { arrastrar, validacionFinal, type EnmiendaDelMotor } from "./motor/enmiendas";
+import { MOTOR_VERSION, preparar, prepararCifras, type EntradasDelMotor, type EstructuraDelInforme } from "./motor/preparar";
+import { enmiendaDeFila, leerEntornoDeLaCarrera, type ResultadoDeEntrega } from "./motor/queries";
+import type { Redactor, UsoDeLaIa } from "./motor/redaccion";
+import { estructuraDe, huella, RPC_MOTOR, type ClienteDelServidor } from "./motor/servidor";
+import { REGLAS_VERSION } from "./reglas";
+
+/** Las RPC con secreto del cron (migración 20261128160000). */
+export const RPC_D7 = {
+  abrir: RPC_MOTOR.abrir,
+  guardar: RPC_MOTOR.guardar,
+  aprobarPrevia: "informe_aprobar_previa",
+  entregar: RPC_MOTOR.entregar,
+  sinPrevision: "informe_d7_sin_prevision",
+  /** Migración 20261128200000 (la 33). */
+  contexto: "informe_d7_contexto",
+} as const;
 
 export interface FilaParaRegenerar {
   id: string;
+  /** La versión ENTREGADA (la de la fila). */
   version: number;
   athlete_id: string | null;
   peticion_id: string | null;
   catalogo_id: string | null;
   carrera_id: string | null;
   fecha_carrera: string | null;
+  /** Las de lo entregado. */
   entradas: EntradasDelInforme;
 }
 
 /** La previsión de la sede para la carrera (null si no se pudo pedir). */
 export type PrevisionDeLaSede = (q: { lat: number; lon: number; fecha: string; hora: string | null; duracionMin: number | null }) => Promise<ClimaDelInforme | null>;
 
+/** Lo que el cron necesita de lo entregado para decidir si sale sola (`informe_d7_contexto`). */
+export interface LoEntregado {
+  d7_modo: ModoD7;
+  /** La estructura de la fila (lo que la persona tiene delante). */
+  estructura: EstructuraDelInforme;
+  /** Las enmiendas vigentes del expediente. */
+  enmiendas: EnmiendaDelMotor[];
+  /** ¿Tocó el entrenador alguna enmienda después de aprobar lo entregado? Entonces se queda por revisar. */
+  editadasDespues?: boolean;
+}
+
+/** La respuesta de `informe_d7_contexto` → `LoEntregado`; `null` si falta algo (entonces, por revisar). */
+export function loEntregadoDe(data: unknown): LoEntregado | null {
+  const objeto = (v: unknown): Record<string, unknown> | null => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : null);
+  const o = objeto(data);
+  if (!o || typeof o.d7_modo !== "string" || !(MODOS_D7 as readonly string[]).includes(o.d7_modo)) return null;
+  const estructura = estructuraDe({
+    entradas: objeto(o.entradas) as EntradasDelInforme | null,
+    entradas_ia: null,
+    cifras: objeto(o.cifras) as CifrasDelInforme | null,
+    secciones: Array.isArray(o.secciones) ? (o.secciones as SeccionDelInforme[]) : null,
+  });
+  if (!estructura || !Array.isArray(o.enmiendas)) return null;
+  const filas = o.enmiendas.map(objeto);
+  if (filas.some((f) => !f)) return null;
+  const enmiendas = (filas as Array<Record<string, unknown>>).map(enmiendaDeFila);
+  if (enmiendas.some((e) => !e.id || !e.ruta || !e.creada_at)) return null;
+  return { d7_modo: o.d7_modo as ModoD7, estructura, enmiendas, editadasDespues: o.editadas_despues !== false };
+}
+
+/**
+ * `leerLoEntregado` de verdad: la RPC con secreto. Sin la migración, o si
+ * falla, `null` (la D-7 se queda por revisar). Lo cablea el cron.
+ */
+export function lectorDeLoEntregado(cliente: Pick<ClienteDelServidor, "rpc">, secreto: string): (informeId: string) => Promise<LoEntregado | null> {
+  return async (informeId) => {
+    const { data, error } = await cliente.rpc(RPC_D7.contexto, { p_secreto: secreto, p_informe_id: informeId });
+    if (error) {
+      if (!esSinActivar(error)) console.error("[cron.preparar-carrera] d7_contexto", informeId, error.code ?? "", error.message);
+      return null;
+    }
+    return loEntregadoDe(data);
+  };
+}
+
 export interface DependenciasDeLaD7 {
-  cliente: RpcDelGenerador & ClienteDelCatalogo;
+  cliente: ClienteDelServidor;
   secreto: string;
   ahora: Date;
   prevision: PrevisionDeLaSede;
   redactor: Redactor | null;
   coste: (uso: UsoDeLaIa) => number | null;
-  /** Push al atleta; devuelve si llegó a alguna suscripción. Ausente = sin VAPID. */
-  avisarAtleta?: (athleteId: string, informeId: string, carrera: string) => Promise<boolean>;
-  /** Correo a la petición pública; ausente o `false` = sin proveedor de correo. */
-  avisarPeticion?: (peticionId: string, informeId: string, carrera: string, cambioLaCarrera: boolean) => Promise<boolean>;
+  /** Push «actualizado con el tiempo» al atleta. Ausente = sin VAPID (`sin_proveedor`). */
+  avisarAtleta?: (athleteId: string, informeId: string, carrera: string) => Promise<ResultadoDeEntrega>;
+  /** Ausente o `null` = no se sabe qué entregó el entrenador: la D-7 queda por revisar. */
+  leerLoEntregado?: (informeId: string) => Promise<LoEntregado | null>;
   limite?: number;
 }
 
 export interface ResumenDeLaD7 {
   ok: boolean;
   revisados: number;
+  /** Versiones de D-7 guardadas (borrador). */
   rehechos: number;
+  salieronSolas: number;
+  porRevisar: number;
   sinCoordenadas: number;
   sinPrevision: number;
+  /** De las que salieron solas, las que llegaron por push. */
   avisados: number;
-  sinAvisar: number;
   fallidos: number;
   costeUsd: number;
 }
 
+type Rpc = (fn: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: { code?: string; message: string } | null }>;
+
 export async function pasadaDeLaD7(dep: DependenciasDeLaD7): Promise<ResumenDeLaD7> {
-  const r: ResumenDeLaD7 = { ok: true, revisados: 0, rehechos: 0, sinCoordenadas: 0, sinPrevision: 0, avisados: 0, sinAvisar: 0, fallidos: 0, costeUsd: 0 };
-  const { data, error } = await dep.cliente.rpc(RPC_PREPARAR.paraRegenerar, { p_secreto: dep.secreto, p_hasta: dep.ahora.toISOString(), p_limite: dep.limite ?? 50 });
+  const r: ResumenDeLaD7 = { ok: true, revisados: 0, rehechos: 0, salieronSolas: 0, porRevisar: 0, sinCoordenadas: 0, sinPrevision: 0, avisados: 0, fallidos: 0, costeUsd: 0 };
+  const rpc: Rpc = async (fn, args) => dep.cliente.rpc(fn, args);
+  const { data, error } = await rpc(RPC_PREPARAR.paraRegenerar, { p_secreto: dep.secreto, p_hasta: dep.ahora.toISOString(), p_limite: dep.limite ?? 50 });
   if (error) {
-    // Sin la migración 24 la función no existe: no es una avería del cron.
-    const sinActivar = error.code === "PGRST202" || error.code === "42883" || /does not exist|Could not find the function/i.test(error.message);
-    if (!sinActivar) console.error("[cron.preparar-carrera] para_regenerar", error.code ?? "", error.message);
-    return { ...r, ok: sinActivar };
+    // Sin la migración la función no existe: no es una avería del cron.
+    if (!esSinActivar(error)) console.error("[cron.preparar-carrera] para_regenerar", error.code ?? "", error.message);
+    return { ...r, ok: esSinActivar(error) };
   }
-  const filas = (Array.isArray(data) ? data : []) as FilaParaRegenerar[];
   const hoy = dep.ahora.toISOString().slice(0, 10);
-  for (const f of filas) {
+  for (const f of (Array.isArray(data) ? data : []) as FilaParaRegenerar[]) {
     r.revisados++;
     try {
-      const entrada = f.catalogo_id ? await leerEntradaDelCatalogo(dep.cliente, f.catalogo_id) : null;
-      const carrera = entrada?.ok ? entrada.datos : null;
-      const entorno = carrera ? await leerEntornoDeLaCarrera(dep.cliente, carrera.id) : null;
-      const respuestas = (f.entradas?.respuestas ?? {}) as RespuestasDelFormulario;
-      const adulto = typeof f.entradas?.atleta?.adulto === "boolean" ? (f.entradas.atleta.adulto as boolean) : null;
-      let prevision: ClimaDelInforme | null = null;
-      if (carrera && carrera.lat !== null && carrera.lon !== null && carrera.fecha) {
-        prevision = await dep.prevision({
-          lat: carrera.lat,
-          lon: carrera.lon,
-          fecha: carrera.fecha,
-          hora: carrera.hora_salida,
-          duracionMin: typeof f.entradas?.respuestas?.tiempo_objetivo_min === "number" ? f.entradas.respuestas.tiempo_objetivo_min : null,
-        });
-        if (!prevision) r.sinPrevision++;
-      } else if (carrera) {
-        r.sinCoordenadas++;
-      }
-      const g = await generarInforme(
-        {
-          informeId: f.id,
-          version: f.version,
-          carrera,
-          respuestas,
-          adulto,
-          hoy,
-          prevision,
-          // Sin previsión (sin coordenadas o la API no contestó) se reescribe con lo típico y NO se reprograma.
-          regeneracion: prevision !== null,
-          sinMasRegeneraciones: prevision === null,
-          anteriores: f.entradas,
-          entorno: entorno?.ok ? entorno.datos : null,
-        },
-        { cliente: dep.cliente, secreto: dep.secreto, redactor: dep.redactor, coste: dep.coste },
-      );
-      if (!g.ok) {
-        r.fallidos++;
-        continue;
-      }
-      r.rehechos++;
-      r.costeUsd += g.costeUsd ?? 0;
-      if (!prevision || !carrera) continue;
-      const cambio = g.cambios?.carrera_cambio === true;
-      const avisado = f.athlete_id
-        ? ((await dep.avisarAtleta?.(f.athlete_id, f.id, carrera.nombre)) ?? false)
-        : f.peticion_id
-          ? ((await dep.avisarPeticion?.(f.peticion_id, f.id, carrera.nombre, cambio)) ?? false)
-          : false;
-      if (avisado) {
-        await dep.cliente.rpc(RPC_PREPARAR.marcarNotificado, { p_secreto: dep.secreto, p_informe_id: f.id, p_version: g.version });
-        r.avisados++;
-      } else {
-        r.sinAvisar++;
-      }
+      await unaD7(f, dep, rpc, hoy, r);
     } catch (e) {
       r.fallidos++;
       console.error("[cron.preparar-carrera] informe", f.id, e instanceof Error ? e.message : "error");
@@ -143,4 +175,156 @@ export async function pasadaDeLaD7(dep: DependenciasDeLaD7): Promise<ResumenDeLa
   }
   r.costeUsd = Math.round(r.costeUsd * 1e6) / 1e6;
   return r;
+}
+
+async function unaD7(f: FilaParaRegenerar, dep: DependenciasDeLaD7, rpc: Rpc, hoy: string, r: ResumenDeLaD7): Promise<void> {
+  const sinPrevision = async (motivo: "sin_coordenadas" | "sin_prevision") => {
+    const { error } = await rpc(RPC_D7.sinPrevision, { p_secreto: dep.secreto, p_informe_id: f.id, p_motivo: motivo });
+    if (error) console.error("[cron.preparar-carrera] sin_prevision", f.id, error.code ?? "", error.message);
+    if (motivo === "sin_coordenadas") r.sinCoordenadas++;
+    else r.sinPrevision++;
+  };
+
+  // 1. La carrera de hoy y su previsión.
+  const leida = f.catalogo_id ? await leerEntradaDelCatalogo(dep.cliente, f.catalogo_id) : null;
+  if (leida && !leida.ok) {
+    // No se pudo leer el catálogo: mañana se vuelve a intentar.
+    r.fallidos++;
+    return;
+  }
+  const carrera = leida?.datos ?? null;
+  if (!carrera) return sinPrevision("sin_prevision");
+  if (carrera.lat === null || carrera.lon === null) return sinPrevision("sin_coordenadas");
+  const e: EntradasDelInforme = f.entradas ?? { respuestas: {} };
+  const respuestas = e.respuestas ?? {};
+  const fecha = carrera.fecha ?? f.fecha_carrera;
+  const prevision = fecha
+    ? await dep
+        .prevision({ lat: carrera.lat, lon: carrera.lon, fecha, hora: carrera.hora_salida, duracionMin: typeof respuestas.tiempo_objetivo_min === "number" ? respuestas.tiempo_objetivo_min : null })
+        .catch(() => null)
+    : null;
+  if (!prevision) return sinPrevision("sin_prevision");
+
+  // 2. La versión de D-7.
+  const abierta = await rpc(RPC_D7.abrir, { p_informe_id: f.id, p_motivo: "d7", p_secreto: dep.secreto });
+  const n = Number(abierta.data);
+  if (abierta.error || !Number.isInteger(n) || n < 1) {
+    console.error("[cron.preparar-carrera] abrir", f.id, abierta.error?.code ?? "", abierta.error?.message ?? "sin n");
+    r.fallidos++;
+    return;
+  }
+
+  // 3. El motor y la versión guardada.
+  let guardada = false;
+  try {
+    const entorno = await leerEntornoDeLaCarrera(dep.cliente, carrera.id);
+    const entradas: EntradasDelMotor = {
+      carrera,
+      alcance: e.alcance === "generico" ? "generico" : "personal",
+      respuestas,
+      adulto: typeof e.atleta?.adulto === "boolean" ? e.atleta.adulto : null,
+      parametros: e.parametros ?? null,
+      prevision,
+      entorno: entorno.ok ? entorno.datos : null,
+      entornoAnterior: e.entorno ?? null,
+      hoy,
+    };
+    const p = await preparar(entradas, dep.redactor);
+    const nueva = p.estructura;
+    const coste = p.uso ? dep.coste(p.uso) : null;
+    r.costeUsd += coste ?? 0;
+
+    // 4. Frente a lo entregado, con las enmiendas del entrenador encima (si se pueden leer).
+    const lo = dep.leerLoEntregado ? await dep.leerLoEntregado(f.id).catch(() => null) : null;
+    const cambios = cambiosEntreVersiones(lo ? lo.estructura : { entradas: e, cifras: cifrasDeLoEntregado(e, entradas) }, nueva);
+    const arrastre = lo ? arrastrar(lo.enmiendas, lo.estructura, nueva) : null;
+    const final = lo ? validacionFinal(nueva, lo.enmiendas) : null;
+    const clima_origen = nueva.entradas.clima?.origen ?? "tipico";
+    const modelo = p.uso?.modelo ?? null;
+    const { error: eg } = await rpc(RPC_D7.guardar, {
+      p_secreto: dep.secreto,
+      p_informe_id: f.id,
+      p_n: n,
+      p_contenido: {
+        estado: "borrador",
+        entradas: nueva.entradas,
+        entradas_ia: nueva.entradas_ia,
+        cifras: nueva.cifras,
+        secciones: nueva.secciones.map((s) => ({ ...s, visible: s.visible !== false })),
+        cambios,
+        validacion: p.rechazos,
+        reglas_version: REGLAS_VERSION,
+        motor_version: MOTOR_VERSION,
+        clima_origen,
+        modelo,
+        coste_usd: coste,
+        error_mensaje: null,
+        ...(arrastre ? { conflictos: arrastre.conflictos.map((c) => c.id) } : {}),
+      },
+    });
+    if (eg) throw new Error(`guardar: ${eg.code ?? ""} ${eg.message}`);
+    guardada = true;
+    r.rehechos++;
+
+    const { material, motivos } = cambioMaterial(cambios, {
+      conflictos: arrastre?.conflictos.length ?? 0,
+      rechazos: final ? Object.keys(final.validacion.rechazos).length + (final.validacion.entradasIaLimpias ? 0 : 1) : 0,
+    });
+    // Las enmiendas tocadas después de aprobar no las ha visto así: por revisar.
+    const decision = lo && f.athlete_id && !lo.editadasDespues ? decisionDeLaD7(lo.d7_modo, material) : "por_revisar";
+    let salio = false;
+    let aviso: ResultadoDeEntrega | null = null;
+    if (decision === "salir_sola" && final && f.athlete_id) {
+      // La misma forma y la misma firma que `aprobar` (motor/servidor.ts).
+      const estructuraFinal = { ...final.estructura, cambios, clima_origen, modelo, coste_usd: coste, reglas_version: REGLAS_VERSION };
+      const ap = await rpc(RPC_D7.aprobarPrevia, { p_secreto: dep.secreto, p_informe_id: f.id, p_n: n, p_final: estructuraFinal, p_hash: huella(final.estructura) });
+      if (ap.error) {
+        // modo_no_permite, version_vieja (alguien la tomó), hay_conflictos…: se queda por revisar.
+        console.warn("[cron.preparar-carrera] aprobar_previa", f.id, ap.error.code ?? "", ap.error.message);
+      } else {
+        salio = true;
+        aviso = dep.avisarAtleta ? await dep.avisarAtleta(f.athlete_id, f.id, carrera.nombre).catch((): ResultadoDeEntrega => "fallo") : "sin_proveedor";
+        const en = await rpc(RPC_D7.entregar, { p_secreto: dep.secreto, p_informe_id: f.id, p_n: n, p_canal: "nexo", p_resultado: aviso });
+        if (en.error) console.error("[cron.preparar-carrera] entregar", f.id, en.error.code ?? "", en.error.message);
+        if (aviso === "ok") r.avisados++;
+      }
+    }
+    if (salio) r.salieronSolas++;
+    else r.porRevisar++;
+
+    console.info(
+      JSON.stringify({
+        event: "preparar_carrera.d7",
+        informe: f.id,
+        n,
+        decision: salio ? "salio_sola" : "por_revisar",
+        sin_lo_entregado: !lo,
+        editadas_despues: lo?.editadasDespues === true,
+        motivos,
+        aviso,
+        con_ia: p.conIa,
+        rechazos: Object.keys(p.rechazos),
+        modelo,
+        tokens_entrada: p.uso?.entrada ?? 0,
+        tokens_salida: p.uso?.salida ?? 0,
+        coste_usd: coste,
+      }),
+    );
+  } catch (err) {
+    if (!guardada) {
+      await rpc(RPC_D7.guardar, { p_secreto: dep.secreto, p_informe_id: f.id, p_n: n, p_contenido: { estado: "error", error_mensaje: "fallo_del_motor" } }).catch(() => undefined);
+    }
+    throw err;
+  }
+}
+
+/**
+ * Las cifras de lo ENTREGADO, rehechas desde su foto congelada (la carrera,
+ * las respuestas, los parámetros y lo típico de entonces) con el reloj de hoy:
+ * el cron no puede leer las de la fila. `null` si la foto no está.
+ */
+function cifrasDeLoEntregado(e: EntradasDelInforme, ahora: EntradasDelMotor): CifrasDelInforme | null {
+  if (!e.carrera) return null;
+  const carrera = { ...ahora.carrera, ...e.carrera } as EntradaDelCatalogo;
+  return prepararCifras({ ...ahora, carrera, prevision: null, entorno: null, entornoAnterior: e.entorno ?? null }).cifras;
 }

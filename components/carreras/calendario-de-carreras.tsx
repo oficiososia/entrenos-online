@@ -5,7 +5,7 @@
  * (/carreras): sus carreras por fechas, agrupadas por mes, cada una con quién
  * va (grupo y atletas) y su subgrupo; alta, edición, apuntar/quitar, días de
  * afinamiento y transición carrera a carrera, e importar una lista pegada.
- * Lo monta `app/(app)/carreras/page.tsx`.
+ * Lo monta `app/(app)/competiciones/carreras/page.tsx`.
  */
 
 import * as React from "react";
@@ -30,7 +30,7 @@ import type {
   GrupoDelCalendario,
   ParticipacionVista,
 } from "@/lib/carreras/carreras-queries";
-import { borrarCarreraAction, fijarDiasDeParticipacionAction } from "@/app/(app)/carreras/actions";
+import { borrarCarreraAction, fijarDiasDeParticipacionAction } from "@/app/(app)/competiciones/carreras/actions";
 import { ApuntarDialogo } from "./apuntar-dialogo";
 import { CarreraDialogo } from "./carrera-dialogo";
 import { DiasDeCarrera } from "./dias-de-carrera";

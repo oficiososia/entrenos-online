@@ -29,7 +29,7 @@ import { cn } from "@/lib/utils";
 import { textoDeFechas } from "@/lib/carreras/carrera";
 import { claveDeCarrera, leerListaDeCarreras } from "@/lib/carreras/importar";
 import type { GrupoDelCalendario } from "@/lib/carreras/carreras-queries";
-import { importarCarrerasAction } from "@/app/(app)/carreras/actions";
+import { importarCarrerasAction } from "@/app/(app)/competiciones/carreras/actions";
 
 export function ImportarDialogo({
   abierto,

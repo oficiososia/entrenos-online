@@ -15,12 +15,11 @@
  * llegan con la migración del 28-nov, que puede aplicarse después que la del
  * catálogo. Por eso la logística se pide aparte: si la columna aún no existe,
  * se vuelve a pedir sin ella (la carrera sale con `logistica: null`, nunca
- * «sin activar» por culpa de una columna nueva). `leerEntornoDeLaCarrera` lo
- * lee cualquiera, como el catálogo (lo llaman los generadores del informe).
+ * «sin activar» por culpa de una columna nueva). El entorno lo lee solo el
+ * motor del entrenador (`leerEntornoDeLaCarrera`, motor/queries.ts).
  */
 import { esChatSinActivar as esSinActivar } from "@/lib/grupo-chat/contrato";
 
-import { desdeLaMejorReferencia, filasDeLaUltimaCarga, lugarDeFila, TABLA_DEL_ENTORNO, type LugarDelEntorno } from "./entorno-del-informe";
 import { COLUMNA_LOGISTICA, COLUMNAS_CATALOGO, entradaDelCatalogoDeFila, TABLAS_PREPARAR, type EntradaDelCatalogo } from "./modelo";
 
 export interface ClienteDelCatalogo {
@@ -116,29 +115,6 @@ export async function leerEntradaPorClave(
     return { ok: true, datos: fila ? entradaDelCatalogoDeFila(fila) : null };
   } catch (e) {
     console.error("[preparacion.catalogo.clave]", e);
-    return { ok: false, sinActivar: false };
-  }
-}
-
-/**
- * Los lugares de OpenStreetMap alrededor de una carrera del catálogo, todos
- * los tipos, por distancia. La tabla guarda como mucho unos 150 por carrera
- * y carga: el tope de 1.000 de PostgREST no se toca. Solo la ÚLTIMA carga de
- * cada tipo y, si ya hay filas medidas desde la salida, sin las de la sede
- * (`filasDeLaUltimaCarga`, `desdeLaMejorReferencia`). Sin la tabla, `sinActivar`.
- */
-export async function leerEntornoDeLaCarrera(cliente: ClienteDelCatalogo, catalogoId: string): Promise<LecturaDelCatalogo<LugarDelEntorno[]>> {
-  try {
-    const { data, error } = await cliente.from(TABLA_DEL_ENTORNO).select("*").eq("carrera_id", catalogoId).order("distancia_m", { ascending: true }).limit(1000);
-    if (error) {
-      if (!esSinActivar(error)) console.error("[preparacion.entorno.leer]", error.code, error.message);
-      return { ok: false, sinActivar: esSinActivar(error) };
-    }
-    const filas = filasDeLaUltimaCarga((data ?? []) as Array<Record<string, unknown>>);
-    const lugares = desdeLaMejorReferencia(filas.map(lugarDeFila).filter((x): x is LugarDelEntorno => x !== null));
-    return { ok: true, datos: lugares };
-  } catch (e) {
-    console.error("[preparacion.entorno.leer]", e instanceof Error ? e.message : "error");
     return { ok: false, sinActivar: false };
   }
 }

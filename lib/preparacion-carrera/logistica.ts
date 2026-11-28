@@ -16,8 +16,21 @@
  *     valida lo que haya y devuelve solo lo bien formado.
  *
  * Regla: lo mal formado se DESCARTA (una hora «10h», una fecha imposible, una
- * URL sin http) y se dice en `descartes`; nunca se arregla ni se adivina.
+ * URL que no es https) y se dice en `descartes`; nunca se arregla ni se adivina.
  */
+
+/**
+ * UN ENLACE DEL CATÁLOGO que se puede guardar y pintar: https con anfitrión,
+ * sin espacios y como mucho `tope` caracteres; si no, `null`. La MISMA regla
+ * que el CHECK `carreras_catalogo_enlaces_https` (20261128180000) sobre
+ * `fuentes`, `cortes.url` y `logistica.*.url`. Un sitio: lo usan esta
+ * logística y el importador del catálogo (`catalogo-desde-json.ts`).
+ */
+export function enlaceSeguro(v: unknown, tope = 500): string | null {
+  if (typeof v !== "string") return null;
+  const s = v.trim();
+  return s.length <= tope && /^https:\/\/[A-Za-z0-9]\S*$/.test(s) ? s : null;
+}
 
 export interface PuntoDeLaCarrera {
   /** Tal y como lo dice la organización («Avenida de María Luisa»). */
@@ -95,8 +108,9 @@ export function logisticaDesdeJson(v: unknown, { conCoordenadas = true }: { conC
   const enlace = (o: Crudo, b: string): string | null => {
     const x = o.url;
     if (x === null || x === undefined) return null;
-    if (typeof x === "string" && /^https?:\/\/\S+$/i.test(x.trim()) && x.trim().length <= 500) return x.trim();
-    descartes.push(`${ruta(b, "url")}: «${String(x)}» no es una URL http(s)`);
+    const url = enlaceSeguro(x);
+    if (url) return url;
+    descartes.push(`${ruta(b, "url")}: «${String(x)}» no es una URL https`);
     return null;
   };
   const coordenada = (o: Crudo, b: string, c: "lat" | "lon"): number | null => {

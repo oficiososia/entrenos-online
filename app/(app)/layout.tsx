@@ -3,6 +3,8 @@ import dynamic from "next/dynamic";
 
 import { getCurrentProfile, requireCoachPage } from "@/lib/auth";
 import { AppShell } from "@/components/layout/app-shell";
+import { leerPendientes } from "@/lib/preparacion-carrera/motor/queries";
+import { createClient } from "@/lib/supabase/server";
 import {
   COOKIE_LATERAL,
   leerEstadoLateral,
@@ -52,6 +54,9 @@ export default async function AppLayout({
   const estadoLateral = leerEstadoLateral(
     (await cookies()).get(COOKIE_LATERAL)?.value,
   );
+  // El contador de «Competiciones» (D10): lo que espera al entrenador. Sin la
+  // migración del motor o si falla la lectura, sin número (nunca rompe la app).
+  const pendientes = await leerPendientes(await createClient()).catch(() => null);
 
   return (
     <div className="flex min-h-svh">
@@ -67,6 +72,7 @@ export default async function AppLayout({
         email={email}
         role={profile?.role}
         estadoLateral={estadoLateral}
+        contadores={pendientes ? { "/competiciones": pendientes } : {}}
       >
         {children}
       </AppShell>

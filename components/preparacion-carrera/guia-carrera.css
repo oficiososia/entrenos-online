@@ -1425,6 +1425,28 @@ h3 svg {
   color: rgb(247 245 240 / 0.85);
 }
 
+/* La nota del entrenador (enmienda `nota.*`, aprobada en Competiciones). */
+.cierre-nota {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 10px 14px;
+  border-left: 3px solid var(--laton-claro);
+  background: rgb(247 245 240 / 0.06);
+  border-radius: 0 12px 12px 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: rgb(247 245 240 / 0.92);
+}
+
+.cierre-nota span {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--laton-claro);
+}
+
 .cierre-lista {
   display: grid;
   gap: 8px;

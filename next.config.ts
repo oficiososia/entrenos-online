@@ -1,5 +1,7 @@
 import type { NextConfig } from "next";
 
+import { CABECERAS_DE_SEGURIDAD } from "./lib/seguridad/cabeceras";
+
 const nextConfig: NextConfig = {
   // Cache Components (Next 16): habilita la directiva `'use cache'`,
   // `cacheTag` / `cacheLife` / `revalidateTag`. Permite cachear queries
@@ -36,6 +38,12 @@ const nextConfig: NextConfig = {
   // Nota: el coach no tiene PWA (public/ vacío), así que no añadimos headers
   // para /icon.svg, /manifest.webmanifest o /sw.js. Si se añaden en el futuro,
   // configurar Cache-Control aquí (ver entrenos-atleta/next.config.ts).
+
+  // Cabeceras de seguridad (lib/seguridad/cabeceras.ts): sin iframes ajenos,
+  // nosniff, referer corto y solo el micrófono.
+  async headers() {
+    return [{ source: "/:path*", headers: [...CABECERAS_DE_SEGURIDAD] }];
+  },
 };
 
 export default nextConfig;

@@ -1,0 +1,52 @@
+import Link from "next/link";
+
+import { Lanzar, type ParaQuien } from "@/components/competiciones/lanzar";
+import { ConmutadorDeEnlaces } from "@/components/ui/conmutador-de-enlaces";
+import { requireCoachPage } from "@/lib/auth";
+import { todayIso } from "@/lib/periodization/utils";
+import { opcionesDelCatalogo } from "@/lib/preparacion-carrera/en-el-calendario";
+import { leerMisAtletas } from "@/lib/preparacion-carrera/motor/queries";
+import { createClient } from "@/lib/supabase/server";
+
+/**
+ * `/competiciones/nuevo` — LANZAR (MOTOR-UNICO.md §5.2): `?para=atleta`
+ * (por defecto), `externo` o `guia`; `?catalogo=<id>` trae la carrera ya
+ * elegida (desde la ficha del catálogo).
+ */
+const PARA: ParaQuien[] = ["atleta", "externo", "guia"];
+const ROTULO: Record<ParaQuien, string> = { atleta: "Atleta", externo: "Externo", guia: "Guía" };
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export default async function NuevoPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const user = await requireCoachPage();
+  const raw = await searchParams;
+  const uno = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
+  const para: ParaQuien = PARA.includes(uno(raw.para) as ParaQuien) ? (uno(raw.para) as ParaQuien) : "atleta";
+  const catalogo = uno(raw.catalogo);
+  const supabase = await createClient();
+  const [carreras, atletas] = await Promise.all([opcionesDelCatalogo(supabase, todayIso()), leerMisAtletas(supabase, user.id)]);
+  const enlace = (p: ParaQuien) => `/competiciones/nuevo?para=${p}${catalogo && UUID.test(catalogo) ? `&catalogo=${catalogo}` : ""}`;
+
+  return (
+    <div className="mx-auto flex w-full max-w-4xl flex-col gap-4 px-4 py-6 sm:px-6">
+      <Link href="/competiciones" className="inline-flex min-h-11 items-center self-start text-sm text-muted-foreground hover:text-foreground foco">
+        ‹ Bandeja
+      </Link>
+      <h1 className="text-[26px] font-bold tracking-[-0.02em] text-foreground">Nuevo informe</h1>
+      <ConmutadorDeEnlaces etiqueta="Para quién" opciones={PARA.map((p) => ({ clave: p, etiqueta: ROTULO[p], href: enlace(p), actual: p === para }))} />
+      {!carreras.ok ? (
+        <p role="alert" className="text-sm text-muted-foreground">
+          {carreras.sinActivar ? "Falta activar el catálogo en la base." : "No se pudo leer el catálogo."}
+        </p>
+      ) : (
+        <Lanzar
+          key={para}
+          para={para}
+          carreras={carreras.datos}
+          atletas={atletas.ok ? atletas.datos : []}
+          catalogoInicial={catalogo && UUID.test(catalogo) && carreras.datos.some((c) => c.id === catalogo) ? catalogo : null}
+        />
+      )}
+    </div>
+  );
+}

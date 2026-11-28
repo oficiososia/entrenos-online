@@ -1,52 +1,45 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
-
 import { describe, expect, it } from "vitest";
 
-import { catalogoDesdeJson } from "./catalogo-desde-json";
-import type { LugarDelEntorno } from "./entorno-del-informe";
+import MUESTRAS from "./carreras-de-muestra.json";
+import ENTORNO from "./entorno-de-muestra.json";
+import { lugarDeFila, type LugarDelEntorno } from "./entorno-del-informe";
+import { claseDe } from "./estrategia-avituallamientos";
 import { buscarFrasesProhibidas } from "./frases-prohibidas";
 import {
-  claseDe,
-  diasEnTexto,
   enlaceDeCorreo,
   enlaceDeWhatsapp,
-  entradaDesdeFila,
+  estructuraAprobadaDe,
   guiaDeLaCarrera,
+  marcaDelEntrenador,
   perfilDeLaRuta,
-  usarPrevision,
+  type EstructuraDeLaGuia,
+  type ExpedienteDeLaGuia,
   type LectorDeHorario,
   type OpcionesDeLaGuia,
+  type VersionDeLaGuia,
 } from "./guia-carrera";
-import { CONSULTA_ANTES, DESCARGO_CORTO, PAUTAS_DE_COMER_Y_BEBER, PRUEBA_CORTA, SENALES_DE_ALARMA } from "./guia-textos";
-import type { ClimaDelInforme, EntradaDelCatalogo } from "./modelo";
+import { entradaDelCatalogoDeFila, type ClimaDelInforme, type EntradaDelCatalogo } from "./modelo";
+import { prepararPorReglas, usaPrevision } from "./motor/preparar";
+import { diasEnTexto } from "./motor/redaccion";
 
-const DATOS = join(process.cwd(), "docs/specs/preparar-carrera/datos");
+/*
+ * LA GUÍA PINTA LA ESTRUCTURA DEL MOTOR (MOTOR-UNICO.md §2.5, D7): aquí la
+ * estructura la hace el motor POR REGLAS con los datos de muestra (Sevilla
+ * 2027: catálogo y logística reales, lugares inventados), como la haría
+ * Competiciones, y el expediente es simulado (sin base). Las plantillas, los
+ * rasgos y los marcadores se prueban en `motor/redaccion.test.ts`.
+ */
 
-function delFichero(fichero: string, edicion: number, clave: string): EntradaDelCatalogo {
-  const leido = catalogoDesdeJson(JSON.parse(readFileSync(join(DATOS, fichero), "utf8")), edicion, fichero);
-  const fila = leido.filas.find((f) => f.clave === clave);
-  if (!fila) throw new Error(`${clave} no está en ${fichero}`);
-  return entradaDesdeFila(fila, { lat: 37.3826, lon: -5.9963 });
+function sevilla(): EntradaDelCatalogo {
+  const fila = (MUESTRAS as Array<Record<string, unknown>>).find((f) => f.clave === "maraton-sevilla")!;
+  const m = ENTORNO["maraton-sevilla"] as { sede: { lat: number; lon: number }; logistica: unknown };
+  return entradaDelCatalogoDeFila({ id: "cat-sevilla", ...fila, lat: m.sede.lat, lon: m.sede.lon, logistica: m.logistica });
 }
+const lugares = (): LugarDelEntorno[] => (ENTORNO["maraton-sevilla"].entorno as Array<Record<string, unknown>>).map(lugarDeFila).filter((x): x is LugarDelEntorno => x !== null);
 
-const sevilla = () => {
-  const e = delFichero("medias-maratones-espana-2027.json", 2027, "maraton-sevilla");
-  e.logistica = { ...e.logistica, salida: { lugar: e.logistica?.salida?.lugar ?? null, lat: 37.3772, lon: -5.9869 } };
-  return e;
-};
-
-const lugar = (tipo: LugarDelEntorno["tipo"], nombre: string, distancia_m: number, horario?: string): LugarDelEntorno => ({
-  tipo,
-  nombre,
-  lat: 37.38,
-  lon: -5.99,
-  distancia_m,
-  subtipo: null,
-  referencia: "salida",
-  osm: "node/1",
-  datos: horario ? { horario } : {},
-});
+const HOY = "2026-11-28";
+const estructura = (o: { hoy?: string; prevision?: ClimaDelInforme | null; entorno?: LugarDelEntorno[] } = {}): EstructuraDeLaGuia =>
+  prepararPorReglas({ carrera: sevilla(), alcance: "generico", respuestas: {}, adulto: null, prevision: o.prevision ?? null, entorno: o.entorno ?? lugares(), hoy: o.hoy ?? HOY });
 
 /** Un lector de horarios de mentira: abre los sábados y cierra los domingos. */
 const lector: LectorDeHorario = (_t, fecha) =>
@@ -55,40 +48,51 @@ const lector: LectorDeHorario = (_t, fecha) =>
     : { estado: "abierto", franjas: ["09:00–21:30"], salvoFestivo: false };
 
 const OPCIONES: OpcionesDeLaGuia = {
-  hoy: "2026-11-28",
-  prevision: null,
-  entorno: [lugar("hotel", "Hotel Uno", 300), lugar("supermercado", "Súper", 450, "Mo-Sa 09:00-21:30"), lugar("farmacia", "Farmacia", 200)],
+  hoy: HOY,
   ruta: null,
   abiertoEn: lector,
   entrenador: { nombre: "Club de Prueba", whatsapp: "+34 600 000 000", correo: "hola@ejemplo.es" },
 };
 
-describe("guiaDeLaCarrera (Sevilla 2027, datos reales del fichero)", () => {
-  const g = guiaDeLaCarrera(sevilla(), OPCIONES);
+describe("guiaDeLaCarrera: pinta la estructura genérica del motor (Sevilla 2027)", () => {
+  const s = estructura();
+  const g = guiaDeLaCarrera(s, OPCIONES);
 
-  it("los datos de la portada salen del catálogo", () => {
+  it("la portada sale de la foto de la carrera; «faltan» cuenta desde el día en que se pinta", () => {
     expect(g.carrera.nombre).toBe("Zurich Maratón de Sevilla");
     expect(g.carrera.distancia_texto).toBe("42,195 km");
     expect(g.portada.map((d) => d.icono)).toEqual(["distancia", "reloj", "avituallamiento", "corredores"]);
     expect(g.dias_que_faltan).toBe(85);
+    expect(guiaDeLaCarrera(s, { ...OPCIONES, hoy: "2027-02-14" }).dias_que_faltan).toBe(7);
   });
 
   it("sin cifras personales: ni hidratos, ni bandas, ni cafeína en el día D", () => {
+    expect(s.cifras.hidratos_g_h).toBeNull();
+    expect(s.cifras.plan).toBeNull();
     expect(g.dia_d?.filas.some((f) => f.clave === "cafeina")).toBe(false);
     expect(g.dia_d?.filas.map((f) => f.clave)).toContain("salida");
-    const todo = JSON.stringify({ textos: g.textos, comer: g.comer_y_beber, dia: g.dia_d });
-    expect(todo).not.toMatch(/g\/h|g\/kg|mg\b|banda/);
+    expect(JSON.stringify({ textos: g.textos, comer: g.comer_y_beber, dia: g.dia_d })).not.toMatch(/g\/h|g\/kg|mg\b|banda/);
   });
 
-  it("el tiempo es lo típico (la carrera queda a más de 16 días) y lo dice", () => {
-    expect(usarPrevision("2027-02-21", "2026-11-28")).toBe(false);
-    expect(g.tiempo.origen === "prevision").toBe(false);
-    expect(g.rasgos.prevision).toBe(false);
+  it("los textos son los de las secciones, con las cifras ya puestas y sin frases prohibidas", () => {
+    const prueba = s.secciones.find((x) => x.clave === "prueba")!.texto;
+    expect(prueba.startsWith(g.textos.carrera.entradilla)).toBe(true);
+    expect(g.textos.carrera.parrafos.length).toBeGreaterThan(0);
+    expect(g.textos.frases).toHaveLength(3);
+    expect(JSON.stringify(g.textos)).not.toMatch(/\{\{|\}\}/);
+    for (const t of [g.textos.portada.titular, g.textos.carrera.entradilla, ...g.textos.carrera.parrafos, g.textos.tiempo, g.textos.cierre]) {
+      expect(buscarFrasesProhibidas(t, { hayCarga: false, hayPrevision: false })).toEqual([]);
+    }
   });
 
-  it("una previsión para una carrera lejana no se usa", () => {
-    const clima: ClimaDelInforme = { origen: "prevision", aire_max_c: 30, aire_min_c: 20, agua_c: null, humedad_pct: 50, viento_kmh: 10, wbgt_c: 24, consultado_at: null, fuente: null };
-    expect(guiaDeLaCarrera(sevilla(), { ...OPCIONES, prevision: clima }).tiempo.origen).not.toBe("prevision");
+  it("el tiempo: lo típico a más de 7 días (D8); la previsión, solo si la estructura la trae, «a N días» de cuando se consultó", () => {
+    expect(usaPrevision("2027-02-21", HOY)).toBe(false);
+    expect(g.tiempo.origen).not.toBe("prevision");
+    const clima: ClimaDelInforme = { origen: "prevision", aire_max_c: 19, aire_min_c: 9, agua_c: null, humedad_pct: 60, viento_kmh: 10, wbgt_c: 15, consultado_at: "2027-02-16T07:00:00Z", fuente: null };
+    const conPrevision = guiaDeLaCarrera(estructura({ hoy: "2027-02-16", prevision: clima }), { ...OPCIONES, hoy: "2027-02-18" });
+    expect(conPrevision.tiempo.origen).toBe("prevision");
+    expect(conPrevision.tiempo.dias_hasta).toBe(5);
+    expect(conPrevision.dias_que_faltan).toBe(3);
   });
 
   it("avituallamientos por km, con lo que da cada uno y dónde hay geles", () => {
@@ -96,7 +100,6 @@ describe("guiaDeLaCarrera (Sevilla 2027, datos reales del fichero)", () => {
     expect(puestos[0]!.km).toBe(5);
     expect(puestos.find((p) => p.km === 20)!.clases).toEqual(expect.arrayContaining(["agua", "gel", "solido"]));
     expect(g.comer_y_beber.geles_km).toContain(20);
-    expect(g.marcadores.puestos_con_geles).toMatch(/^km 20/);
   });
 
   it("comer y beber: la ventana del desayuno sale del día D (R4: una hora, no una cantidad)", () => {
@@ -104,47 +107,107 @@ describe("guiaDeLaCarrera (Sevilla 2027, datos reales del fichero)", () => {
     expect(g.comer_y_beber.corta).toBe(false);
   });
 
-  it("alrededores numerados, con apertura del día antes (sábado) y del día D (domingo)", () => {
+  it("alrededores del entorno GUARDADO en la versión, numerados, con apertura del día antes y del día D", () => {
     expect(g.alrededores?.supermercados[0]).toMatchObject({ dia_antes: "09:00–21:30", dia_d: "cerrado" });
-    expect(g.mapa.map((p) => p.clase)).toEqual(["salida", "hotel", "supermercado", "farmacia"]);
-    expect(g.mapa.filter((p) => p.n !== null).map((p) => p.n)).toEqual([1, 2, 3]);
+    expect(g.mapa[0]!.clase).toBe("salida");
+    expect(g.mapa.filter((p) => p.n !== null).map((p) => p.n)).toEqual(g.mapa.filter((p) => p.n !== null).map((_, i) => i + 1));
+    expect(guiaDeLaCarrera(s, { ...OPCIONES, abiertoEn: null }).alrededores?.supermercados[0]!.dia_d).toBe("sin horario en OSM");
+    expect(guiaDeLaCarrera(estructura({ entorno: [] }), OPCIONES).alrededores).toBeNull();
   });
 
-  it("sin lector de horarios, «sin horario en OSM» (nunca una suposición)", () => {
-    const sin = guiaDeLaCarrera(sevilla(), { ...OPCIONES, abiertoEn: null });
-    expect(sin.alrededores?.supermercados[0]!.dia_d).toBe("sin horario en OSM");
-  });
-
-  it("los textos no tienen marcadores sin poner ni frases prohibidas", () => {
-    const todo = JSON.stringify(g.textos);
-    expect(todo).not.toMatch(/\{\{|\}\}/);
-    for (const t of [g.textos.portada.titular, g.textos.carrera.entradilla, ...g.textos.carrera.parrafos, g.textos.tiempo, g.textos.cierre]) {
-      expect(buscarFrasesProhibidas(t, { hayCarga: false, hayPrevision: false })).toEqual([]);
-    }
-    expect(g.textos.cierre).toContain("Club de Prueba");
-  });
-
-  it("los --textos mandan sobre la plantilla, y lo que no pasa se dice", () => {
-    const con = guiaDeLaCarrera(sevilla(), { ...OPCIONES, textos: [{ portada: { titular: "Sevilla, a tu paso" }, tiempo: "Con 20 grados." }] });
-    expect(con.textos.portada.titular).toBe("Sevilla, a tu paso");
-    expect(con.rechazos.map((r) => r.campo)).toEqual(["tiempo"]);
-  });
-
-  it("el botón de contacto lleva un mensaje ya escrito, sin datos de nadie", () => {
+  it("la marca es del pintado: dos marcas, la misma estructura", () => {
+    const otra = guiaDeLaCarrera(s, { ...OPCIONES, entrenador: { nombre: "Otro Club", whatsapp: null, correo: null } });
+    expect(otra.textos).toEqual(g.textos);
+    expect(otra.contacto).toMatchObject({ entrenador: "Otro Club", whatsapp_url: null, correo_url: null });
     expect(g.contacto.whatsapp_url).toMatch(/^https:\/\/wa\.me\/34600000000\?text=/);
     expect(g.contacto.correo_url).toMatch(/^mailto:hola@ejemplo\.es\?subject=/);
   });
+
+  it("sin ocultas ni nota: todas las hojas con su número, sin huecos", () => {
+    expect(g.ocultas).toEqual([]);
+    expect(g.nota).toBeNull();
+    expect(Object.values(g.numeros)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
+  });
 });
 
-describe("Valencia 2026 (el fichero del piloto)", () => {
-  it("hora de salida de la oleada 1, oleadas como rasgo, llano por la nota «circuito plano»", () => {
-    const e = delFichero("valencia-2026.json", 2026, "maraton-valencia");
-    const g = guiaDeLaCarrera(e, { ...OPCIONES, entorno: [] });
-    expect(g.carrera.hora_salida).toBe("08:15");
-    expect(g.rasgos.oleadas).toBe(true);
-    expect(g.rasgos.llano).toBe(true);
-    expect(g.marcadores.dorsal_dias).toBe("3, 4 y 5 de diciembre");
-    expect(g.alrededores).toBeNull();
+describe("guiaDeLaCarrera: lo que cambió el entrenador (enmiendas ya aplicadas en el `final`)", () => {
+  const base = estructura();
+  const editada: EstructuraDeLaGuia = {
+    ...base,
+    secciones: [
+      { clave: "nota", titulo: "Nota de tu entrenador", texto: "Nos vemos en la salida.", fuentes: [], origen: "entrenador", visible: true },
+      ...base.secciones.map((x) =>
+        x.clave === "logistica" || x.clave === "material" ? { ...x, visible: false } : x.clave === "prueba" ? { ...x, texto: "Una entradilla del entrenador.\n\nSu párrafo.", origen: "entrenador" as const } : x,
+      ),
+    ],
+  };
+  const g = guiaDeLaCarrera(editada, OPCIONES);
+
+  it("su texto manda, partido en las piezas de la hoja", () => {
+    expect(g.textos.carrera).toEqual({ entradilla: "Una entradilla del entrenador.", parrafos: ["Su párrafo."] });
+  });
+
+  it("la nota sale; lo oculto no (la logística se va; el material deja la normativa y su hoja)", () => {
+    expect(g.nota).toBe("Nos vemos en la salida.");
+    expect(g.ocultas).toEqual(["logistica", "material"]);
+    expect(g.textos.logistica).toBe("");
+    expect(g.numeros.logistica).toBe(0);
+    expect(g.numeros.dia_d).toBe(6);
+    expect(g.numeros.material).toBe(7);
+    expect(g.normativa.length).toBeGreaterThan(0);
+  });
+
+  it("una nota oculta no sale", () => {
+    const sinNota = guiaDeLaCarrera({ ...editada, secciones: editada.secciones.map((x) => (x.clave === "nota" ? { ...x, visible: false } : x)) }, OPCIONES);
+    expect(sinNota.nota).toBeNull();
+  });
+
+  it("si la foto trae las notas y el sello, la ficha los usa", () => {
+    const foto = { ...base.entradas.carrera!, notas: ["Salida: 08:30 (oleada 1)"], sello: "World Athletics Elite Label (2026)" };
+    const con = guiaDeLaCarrera({ ...base, entradas: { ...base.entradas, carrera: foto } }, OPCIONES);
+    expect(con.carrera.nota_salida).toBe("08:30 (oleada 1)");
+    expect(con.carrera.sello).toBe("World Athletics Elite Label (2026)");
+    expect(g.carrera.nota_salida).toBeNull();
+  });
+});
+
+describe("estructuraAprobadaDe: qué se pinta de un expediente simulado (D7: solo lo aprobado)", () => {
+  const s = estructura();
+  const final = { ...s, entradas_ia: {}, cambios: null } as unknown as Record<string, unknown>;
+  const conTitular = (t: string) => ({ ...final, secciones: s.secciones.map((x) => (x.clave === "portada" ? { ...x, texto: t } : x)) });
+  const guia: ExpedienteDeLaGuia = { tipo: "guia", estado: "pendiente", version: 0, entradas: null, cifras: null, secciones: null };
+  const v = (n: number, estado: string, f: Record<string, unknown> | null): VersionDeLaGuia => ({ n, estado, final: f });
+
+  it("la última aprobada (sin entregar) manda sobre la entregada; un borrador nunca", () => {
+    const r = estructuraAprobadaDe({ ...guia, estado: "listo" }, [v(1, "entregada", conTitular("Vieja")), v(2, "aprobada", conTitular("Nueva")), v(3, "borrador", null)]);
+    expect(r).toMatchObject({ ok: true, n: 2, de: "version", entregada: false });
+    if (r.ok) expect(guiaDeLaCarrera(r.estructura, OPCIONES).textos.portada.titular).toBe("Nueva");
+  });
+
+  it("solo la entregada: esa", () => {
+    expect(estructuraAprobadaDe({ ...guia, estado: "listo" }, [v(1, "entregada", final), v(2, "descartada", null)])).toMatchObject({ ok: true, n: 1, entregada: true });
+  });
+
+  it("sin versiones con `final` pero entregada en la fila: la fila", () => {
+    const fila: ExpedienteDeLaGuia = { tipo: "guia", estado: "listo", version: 4, entradas: s.entradas, cifras: s.cifras, secciones: s.secciones };
+    expect(estructuraAprobadaDe(fila, [])).toMatchObject({ ok: true, n: 4, de: "fila", entregada: true });
+  });
+
+  it("nada aprobado, un informe personal o un final que no es genérico: no se pinta", () => {
+    expect(estructuraAprobadaDe(guia, [v(1, "borrador", null), v(2, "en_revision", null)])).toEqual({ ok: false, motivo: "sin_aprobar" });
+    expect(estructuraAprobadaDe({ ...guia, tipo: "personal" }, [v(1, "aprobada", final)])).toEqual({ ok: false, motivo: "no_es_guia" });
+    const personal = { ...final, entradas: { ...s.entradas, alcance: "personal" } };
+    expect(estructuraAprobadaDe(guia, [v(1, "aprobada", personal)])).toEqual({ ok: false, motivo: "no_es_generica" });
+    expect(estructuraAprobadaDe(guia, [v(1, "aprobada", { entradas: {} })])).toEqual({ ok: false, motivo: "sin_aprobar" });
+  });
+});
+
+describe("marcaDelEntrenador", () => {
+  const args = { nombre: "Club de los argumentos", whatsapp: " +34600000000 ", correo: "" };
+  it("el nombre de su perfil si lo tiene; si no, el de los argumentos; el contacto, de los argumentos", () => {
+    expect(marcaDelEntrenador({ display_name: "Borja" }, args)).toEqual({ nombre: "Borja", whatsapp: "+34600000000", correo: null });
+    expect(marcaDelEntrenador({ display_name: "  " }, args).nombre).toBe("Club de los argumentos");
+    expect(marcaDelEntrenador(null, { nombre: null, whatsapp: null, correo: null })).toEqual({ nombre: null, whatsapp: null, correo: null });
   });
 });
 
@@ -171,12 +234,5 @@ describe("piezas", () => {
     expect(perfil!.subida_m).toBeGreaterThan(20);
     expect(linea!.length).toBeGreaterThan(10);
     expect(perfilDeLaRuta(null)).toEqual({ perfil: null, linea: null });
-  });
-
-  it("las pautas generales de comer y beber pasan el validador y no llevan ninguna cifra", () => {
-    for (const t of [...PAUTAS_DE_COMER_Y_BEBER, SENALES_DE_ALARMA, PRUEBA_CORTA, DESCARGO_CORTO, CONSULTA_ANTES]) {
-      expect(buscarFrasesProhibidas(t, { hayCarga: false, hayPrevision: false }), t).toEqual([]);
-      expect(t, t).not.toMatch(/\d/);
-    }
   });
 });

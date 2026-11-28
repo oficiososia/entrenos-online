@@ -52,7 +52,8 @@ import {
 
 import { ATRIBUCION_OSM, cabeceraDeDistancia, distanciaEnLaTabla } from "@/lib/preparacion-carrera/entorno-del-informe";
 import { fmtHoraDelDiaD, TEXTO_DEL_DIA_D } from "@/lib/preparacion-carrera/dia-d";
-import type { ClaseDeAvituallamiento, DatoDePortada, FotoDeLaGuia, GuiaDeCarrera } from "@/lib/preparacion-carrera/guia-carrera";
+import type { ClaseDeAvituallamiento } from "@/lib/preparacion-carrera/estrategia-avituallamientos";
+import type { DatoDePortada, FotoDeLaGuia, GuiaDeCarrera, HojaOcultable } from "@/lib/preparacion-carrera/guia-carrera";
 import { fmtDuracionTipica } from "@/lib/preparacion-carrera/guia-carrera";
 import { CONSULTA_ANTES, DESCARGO_CORTO, nombreDeLaDisciplina, PAUTAS_DE_COMER_Y_BEBER, PRUEBA_CORTA, SENALES_DE_ALARMA } from "@/lib/preparacion-carrera/guia-textos";
 import { fmtFecha } from "@/lib/preparacion-carrera/informe";
@@ -238,7 +239,7 @@ function HojaCarrera({ guia }: { guia: GuiaDeCarrera }) {
   if (g.carrera.sello) filas.push({ icono: ShieldAlert, que: "Sello", valor: g.carrera.sello.replace(/\s*\([^)]*\)\s*/g, " ").trim() });
   return (
     <>
-      <Cabecera n={1} titulo="La carrera" icono={Route} foto={g.fotos.secciones[0] ?? null} />
+      <Cabecera n={g.numeros.carrera} titulo="La carrera" icono={Route} foto={g.fotos.secciones[0] ?? null} />
       <div className="cuerpo">
         <p className="destacado">{g.textos.carrera.entradilla}</p>
         <div className="dos-columnas">
@@ -336,7 +337,7 @@ function HojaTiempo({ guia }: { guia: GuiaDeCarrera }) {
   const luz = g.luz;
   return (
     <>
-      <Cabecera n={2} titulo="El tiempo y la luz" icono={Sun} />
+      <Cabecera n={g.numeros.tiempo} titulo="El tiempo y la luz" icono={Sun} />
       <div className="cuerpo">
         <div className={`tiempo ${prevision ? "es-prevision" : "es-tipico"}${c ? "" : " sin-dato"}`}>
           <span className="tiempo-etiqueta">{prevision ? "Previsión" : c ? "Clima típico del mes" : "Sin clima típico"}</span>
@@ -470,7 +471,7 @@ function HojaRecorrido({ guia, mapa }: { guia: GuiaDeCarrera; mapa: string | nul
   const g = guia;
   return (
     <>
-      <Cabecera n={3} titulo="El recorrido" icono={Route} entradilla={g.textos.recorrido} />
+      <Cabecera n={g.numeros.recorrido} titulo="El recorrido" icono={Route} entradilla={g.textos.recorrido} />
       {mapa ? (
         <img className="mapa a-sangre" src={mapa} alt="Mapa de la salida y la meta" />
       ) : (
@@ -519,7 +520,7 @@ function HojaAvituallamientos({ guia, conComer }: { guia: GuiaDeCarrera; conCome
   const g = guia;
   return (
     <>
-      <Cabecera n={4} titulo="Avituallamientos" icono={CupSoda} entradilla={g.textos.avituallamientos} />
+      <Cabecera n={g.numeros.avituallamientos} titulo="Avituallamientos" icono={CupSoda} entradilla={g.textos.avituallamientos} />
       <div className="cuerpo">
         {g.avituallamientos.length === 0 && <p className="aviso-suave">La organización aún no ha publicado los puntos de avituallamiento.</p>}
         {g.avituallamientos.map((t) => (
@@ -627,7 +628,7 @@ function BloqueComer({ guia, conTitulo = true }: { guia: GuiaDeCarrera; conTitul
 function HojaComerSola({ guia }: { guia: GuiaDeCarrera }) {
   return (
     <>
-      <Cabecera n={5} titulo="Comer y beber" icono={Utensils} entradilla={guia.textos.comer_y_beber} />
+      <Cabecera n={guia.numeros.comer} titulo="Comer y beber" icono={Utensils} entradilla={guia.textos.comer_y_beber} />
       <div className="cuerpo">
         <BloqueComer guia={guia} conTitulo={false} />
       </div>
@@ -639,7 +640,7 @@ function HojaLogistica({ guia }: { guia: GuiaDeCarrera }) {
   const l = guia.logistica;
   return (
     <>
-      <Cabecera n={6} titulo="Logística" icono={Ticket} entradilla={guia.textos.logistica} />
+      <Cabecera n={guia.numeros.logistica} titulo="Logística" icono={Ticket} entradilla={guia.textos.logistica} />
       <div className="cuerpo">
         {!l && (
           <p className="aviso-suave">
@@ -716,7 +717,7 @@ function HojaDiaD({ guia }: { guia: GuiaDeCarrera }) {
   filas.sort((a, b) => a.orden.localeCompare(b.orden));
   return (
     <>
-      <Cabecera n={7} titulo="El día de la carrera" icono={Clock} entradilla={g.textos.dia_d} />
+      <Cabecera n={g.numeros.dia_d} titulo="El día de la carrera" icono={Clock} entradilla={g.textos.dia_d} />
       <div className="cuerpo">
         {filas.length === 0 ? (
           <p className="aviso-suave">Sin hora de salida publicada todavía.</p>
@@ -741,9 +742,9 @@ function HojaMaterial({ guia }: { guia: GuiaDeCarrera }) {
   const m = guia.material;
   return (
     <>
-      <Cabecera n={8} titulo="Material y normas" icono={Backpack} />
+      <Cabecera n={guia.numeros.material} titulo="Material y normas" icono={Backpack} />
       <div className="cuerpo">
-        {m && (
+        {m && !guia.ocultas.includes("material") && (
           <div className="material">
             {m.grupos.map((gr) => (
               <div key={gr.grupo} className="grupo">
@@ -817,9 +818,9 @@ function HojaAlrededores({ guia, mapa, parte }: { guia: GuiaDeCarrera; mapa: str
   return (
     <>
       {parte !== "listas" ? (
-        <Cabecera n={9} titulo="Alrededores" icono={MapPin} entradilla={guia.textos.alrededores} />
+        <Cabecera n={guia.numeros.alrededores} titulo="Alrededores" icono={MapPin} entradilla={guia.textos.alrededores} />
       ) : (
-        <Cabecera n={9} titulo="Compra y salud" icono={ShoppingCart} />
+        <Cabecera n={guia.numeros.alrededores} titulo="Compra y salud" icono={ShoppingCart} />
       )}
       {parte !== "listas" && mapa && <img className="mapa a-sangre" src={mapa} alt="Mapa de los alrededores de la salida" />}
       <div className="cuerpo">
@@ -859,6 +860,12 @@ function HojaCierre({ guia }: { guia: GuiaDeCarrera }) {
         </span>
         <h2>Tu plan personal de nutrición y ritmo</h2>
         <p className="cierre-texto">{guia.textos.cierre}</p>
+        {guia.nota && (
+          <blockquote className="cierre-nota">
+            <span>{c.entrenador ? `Nota de ${c.entrenador}` : "Nota de tu entrenador"}</span>
+            {guia.nota}
+          </blockquote>
+        )}
         <ul className="cierre-lista">
           <li>
             <Zap size={16} strokeWidth={2.25} /> Cuánto comer y beber por hora, para tu tiempo y tu calor
@@ -908,14 +915,15 @@ export function GuiaCarrera({ guia, formato, mapas, conRelieve, marcaDePrueba, a
   hojas.push({ clave: "portada", clase: "sin-margen", atrib: conFoto(g.fotos.portada), cuerpo: <Portada guia={g} /> });
   hojas.push({ clave: "carrera", atrib: conFoto(foto(0)), cuerpo: <HojaCarrera guia={g} /> });
   hojas.push({ clave: "tiempo", atrib: atribucionDelTiempo ? [atribucionDelTiempo, "Sol: cálculo propio (NOAA)"] : ["Sol: cálculo propio (NOAA)"], cuerpo: <HojaTiempo guia={g} /> });
-  hojas.push({ clave: "recorrido", atrib: mapas.recorrido ? [atribMapa] : [], cuerpo: <HojaRecorrido guia={g} mapa={mapas.recorrido} /> });
-  if (g.textos.frases[0]) hojas.push({ clave: "frase", clase: "sin-margen", atrib: conFoto(fotoFrase), cuerpo: <HojaFrase guia={g} frase={g.textos.frases[0]} foto={fotoFrase} /> });
+  const se = (k: HojaOcultable) => !g.ocultas.includes(k);
+  if (se("recorrido")) hojas.push({ clave: "recorrido", atrib: mapas.recorrido ? [atribMapa] : [], cuerpo: <HojaRecorrido guia={g} mapa={mapas.recorrido} /> });
+  if (se("frase") && g.textos.frases[0]) hojas.push({ clave: "frase", clase: "sin-margen", atrib: conFoto(fotoFrase), cuerpo: <HojaFrase guia={g} frase={g.textos.frases[0]} foto={fotoFrase} /> });
   hojas.push({ clave: "avituallamientos", atrib: [], cuerpo: <HojaAvituallamientos guia={g} conComer={false} /> });
   hojas.push({ clave: "comer", atrib: [], cuerpo: <HojaComerSola guia={g} /> });
-  hojas.push({ clave: "logistica", atrib: [], cuerpo: <HojaLogistica guia={g} /> });
-  hojas.push({ clave: "dia_d", atrib: [], cuerpo: <HojaDiaD guia={g} /> });
+  if (se("logistica")) hojas.push({ clave: "logistica", atrib: [], cuerpo: <HojaLogistica guia={g} /> });
+  if (se("dia_d")) hojas.push({ clave: "dia_d", atrib: [], cuerpo: <HojaDiaD guia={g} /> });
   hojas.push({ clave: "material", atrib: [], cuerpo: <HojaMaterial guia={g} /> });
-  if (g.alrededores) {
+  if (g.alrededores && se("entorno")) {
     const osm = [ATRIBUCION_OSM];
     hojas.push({ clave: "alrededores", atrib: mapas.alrededores ? [atribMapa] : osm, cuerpo: <HojaAlrededores guia={g} mapa={mapas.alrededores} parte="mapa" /> });
     hojas.push({ clave: "compra", atrib: osm, cuerpo: <HojaAlrededores guia={g} mapa={null} parte="listas" /> });

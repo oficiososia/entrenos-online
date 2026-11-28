@@ -1,14 +1,20 @@
 /**
  * GET /api/cron/preparar-carrera — LA D-7 de «Preparar carrera» (Vercel Cron,
  * `vercel.json`, a diario a las 5:15 UTC, después de la hora de
- * `regenerar_at`): rehace con la previsión real los informes que tocan y avisa
- * (`pasadaDeLaD7`, lib/preparacion-carrera/regenerar-d7.ts).
+ * `regenerar_at`): para cada expediente entregado con el tiempo típico, abre
+ * la versión de D-7 con la previsión real y decide si sale sola o se queda
+ * «D-7 por revisar» (`pasadaDeLaD7`, lib/preparacion-carrera/regenerar-d7.ts).
  *
  * Seguridad: como los demás crons — `Authorization: Bearer <CRON_SECRET>`; a
  * la base, el secreto `preparar_carrera` (`PREPARAR_CARRERA_DB_SECRET`) con el
  * cliente sin sesión. El push va por el emisor del grupo (secreto
- * `grupo_cron`, `GRUPO_CRON_DB_SECRET`) y solo con claves VAPID; el correo a
- * una petición, solo con proveedor de correo (hoy no hay: `correo.ts`).
+ * `grupo_cron`, `GRUPO_CRON_DB_SECRET`) y solo con claves VAPID.
+ *
+ * Lo entregado y las enmiendas del entrenador (que la RLS no deja leer sin
+ * sesión) los lee con el mismo secreto por `informe_d7_contexto`
+ * (`lectorDeLoEntregado`): así la de un atleta de Nexo con `d7_modo =
+ * sola_si_no_cambia` y sin cambio material sale sola, con sus enmiendas. Sin
+ * esa migración (la 33), toda D-7 queda por revisar.
  *
  * Sin `PREPARAR_CARRERA_DB_SECRET` (la función aún no está activada) responde
  * 200 con `sin_configurar` y no hace nada: no es una avería diaria del cron.
@@ -17,9 +23,10 @@
 import { NextResponse } from "next/server";
 
 import { secretoValido } from "@/lib/intervals/traida-automatica";
+import type { ClienteDelServidor } from "@/lib/preparacion-carrera/motor/servidor";
 import { previsionDeLaSede } from "@/lib/preparacion-carrera/prevision-de-la-sede";
 import { costeDeLaProsa, redactorDelCron } from "@/lib/preparacion-carrera/redactar-con-ia";
-import { pasadaDeLaD7 } from "@/lib/preparacion-carrera/regenerar-d7";
+import { lectorDeLoEntregado, pasadaDeLaD7 } from "@/lib/preparacion-carrera/regenerar-d7";
 import { readVapidConfig } from "@/lib/push/config";
 import { avisarDelGrupoSinSesion } from "@/lib/push/insignia-push";
 import { buildInformeCarreraPushPayload } from "@/lib/push/payload";
@@ -42,23 +49,24 @@ export async function GET(request: Request): Promise<Response> {
   const ahora = new Date();
   const vapid = readVapidConfig();
   const secretoDelGrupo = process.env.GRUPO_CRON_DB_SECRET?.trim();
+  // El cliente tipado de Supabase no encaja en la interfaz mínima del motor (`rpc(fn: string, …)`).
+  const delMotor = cliente as unknown as ClienteDelServidor;
   const r = await pasadaDeLaD7({
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    cliente: cliente as any,
+    cliente: delMotor,
     secreto,
     ahora,
     prevision: previsionDeLaSede(ahora),
     redactor: redactorDelCron(),
     coste: costeDeLaProsa,
+    leerLoEntregado: lectorDeLoEntregado(delMotor, secreto),
     avisarAtleta:
       vapid && secretoDelGrupo
         ? async (athleteId, informeId, carrera) => {
             const s = await avisarDelGrupoSinSesion(cliente, secretoDelGrupo, new Map([[athleteId, buildInformeCarreraPushPayload(informeId, carrera)]]), vapid, "aviso de preparar carrera");
-            return (s?.sent ?? 0) > 0;
+            if (!s) return "fallo";
+            return s.sent > 0 ? "ok" : s.failed > 0 ? "fallo" : "sin_suscripcion";
           }
         : undefined,
-    // Sin proveedor de correo (DU-03) no hay aviso a las peticiones públicas: quedan sin marcar.
-    avisarPeticion: undefined,
   });
   if (!r.ok) return NextResponse.json(r, { status: 500 });
   return NextResponse.json(r);

@@ -66,7 +66,8 @@ const NAV_ITEMS: Array<{
   { label: "Ir a Inicio", href: "/dashboard", icon: LayoutDashboard },
   { label: "Ir a Atletas", href: "/athletes", icon: Users },
   { label: "Ir a Biblioteca", href: "/library", icon: Library },
-  { label: "Ir a Carreras", href: "/carreras", icon: Trophy },
+  { label: "Ir a Competiciones", href: "/competiciones", icon: Trophy },
+  { label: "Ir a Carreras", href: "/competiciones/carreras", icon: Trophy },
   { label: "Ir a la temporada del equipo", href: RUTA_TEMPORADA_DEL_EQUIPO, icon: CalendarRange },
   { label: "Ir a Ajustes", href: "/settings", icon: Settings },
 ];

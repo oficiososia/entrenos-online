@@ -7,7 +7,7 @@
  *
  * Reciben el cliente de Supabase (RLS decide qué es del entrenador) y validan
  * con `carrera.ts`. Las llaman las server actions finas de
- * `app/(app)/carreras/actions.ts` y scripts/demo-grupo.ts. Nada se borra en
+ * `app/(app)/competiciones/carreras/actions.ts` y scripts/demo-grupo.ts. Nada se borra en
  * silencio: lo que una escritura no puede hacer, lo dice.
  */
 

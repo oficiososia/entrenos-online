@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { leerCatalogo, leerEntornoDeLaCarrera, leerEntradaDelCatalogo } from "./catalogo-queries";
+import { leerCatalogo, leerEntradaDelCatalogo } from "./catalogo-queries";
 
 /** Un cliente de mentira que apunta la cadena de llamadas y devuelve `resultado`. */
 function cliente(resultado: { data: unknown; error: { code?: string; message: string } | null }) {
@@ -78,27 +78,5 @@ describe("la logística y el entorno (migración del 28-nov, que puede llegar de
     const r = await leerEntradaDelCatalogo(c, "x");
     expect(r).toMatchObject({ ok: true, datos: { clave: "maraton-sevilla", logistica: null } });
     expect(columnas).toHaveLength(2);
-  });
-
-  it("el entorno: filas tipadas; sin la tabla, «sin activar»", async () => {
-    const fila = { tipo: "hotel", nombre: "Hotel", lat: 37.4, lon: -6, distancia_m: 200, referencia: "salida", datos: {} };
-    const hecho = (resultado: unknown) => {
-      const q: Record<string, unknown> = { select: () => q, eq: () => q, order: () => q, limit: async () => resultado };
-      return { from: () => q };
-    };
-    expect(await leerEntornoDeLaCarrera(hecho({ data: [fila, { tipo: "bar" }], error: null }), "x")).toMatchObject({ ok: true, datos: [{ nombre: "Hotel" }] });
-    expect(await leerEntornoDeLaCarrera(hecho({ data: null, error: { code: "PGRST205", message: "Could not find the table" } }), "x")).toEqual({ ok: false, sinActivar: true });
-  });
-
-  it("el entorno: la última carga de cada tipo y, si hay filas desde la salida, sin las de la sede", async () => {
-    const f = (nombre: string, actualizado_at: string, referencia: string) => ({ tipo: "hotel", nombre, lat: 37.4, lon: -6, distancia_m: 200, referencia, actualizado_at, datos: {} });
-    const q: Record<string, unknown> = { select: () => q, eq: () => q, order: () => q };
-    q.limit = async () => ({
-      data: [f("Viejo desde la sede", "2026-11-20T10:00:00+00:00", "sede"), f("Nuevo", "2026-11-28T10:00:00+00:00", "salida"), f("Nuevo sede", "2026-11-28T10:00:00+00:00", "sede")],
-      error: null,
-    });
-    const r = await leerEntornoDeLaCarrera({ from: () => q }, "x");
-    expect(r).toMatchObject({ ok: true });
-    expect(r.ok && r.datos.map((l) => l.nombre)).toEqual(["Nuevo"]);
   });
 });

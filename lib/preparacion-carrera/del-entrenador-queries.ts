@@ -1,15 +1,14 @@
 /**
  * Lo que el ENTRENADOR lee de «Preparar carrera» con su sesión (la RLS de la
  * migración 20261127100000 ya lo limita a lo suyo):
- *   · los informes de SUS atletas (`informes_carrera`, nunca los de una
+ *   · los informes de UN atleta suyo (`informes_carrera`, nunca los de una
  *     petición pública);
  *   · sus peticiones públicas CONFIRMADAS (correo, carrera, fechas: sin
  *     fichas ni respuestas; REGISTRO.md actividad 11);
  *   · su lista comercial (`destinatarios_comerciales`: correo y carrera
  *     elegida; sin cruzarla con la petición, CHECKLIST.md C-06).
- * Los informes los pinta /carreras (`leerInformesDeMisAtletas`, solo lectura)
- * y su vista `/carreras/informes/[id]`; la bandeja de peticiones, sin pantalla
- * todavía. Sin la migración: `sinActivar`, nunca «no hay nada».
+ * La bandeja y los informes de todos sus atletas viven en `motor/queries.ts`
+ * («Competiciones»). Sin la migración: `sinActivar`, nunca «no hay nada».
  */
 import "server-only";
 
@@ -79,18 +78,4 @@ export function leerListaComercial(cliente: ClienteDelCatalogo): Promise<Lectura
     cliente.from(TABLAS_PREPARAR.destinatarios).select(COLUMNAS_DESTINATARIO_ENTRENADOR).order("confirmado_en", { ascending: false }),
     (f) => f as unknown as DestinatarioComercial,
   );
-}
-
-/** Los informes de TODOS sus atletas con carrera desde `desde` (AAAA-MM-DD), del más próximo al más lejano. */
-export function leerInformesDeMisAtletas(cliente: ClienteDelCatalogo, desde: string): Promise<LecturaDelCatalogo<InformeDeCarrera[]>> {
-  return leer(
-    "informes_de_mis_atletas",
-    cliente.from(TABLAS_PREPARAR.informes).select(COLUMNAS_INFORME).not("athlete_id", "is", null).gte("fecha_carrera", desde).order("fecha_carrera", { ascending: true }),
-    informeDeFila,
-  );
-}
-
-/** Un informe de un atleta suyo por id (la RLS deja solo los suyos); `datos: []` si no. */
-export function leerInformeDeMiAtleta(cliente: ClienteDelCatalogo, id: string): Promise<LecturaDelCatalogo<InformeDeCarrera[]>> {
-  return leer("informe_de_mi_atleta", cliente.from(TABLAS_PREPARAR.informes).select(COLUMNAS_INFORME).eq("id", id).not("athlete_id", "is", null).limit(1), informeDeFila);
 }

@@ -1,24 +1,35 @@
+// @vitest-environment node
+// (el SDK de Anthropic se niega a crear un cliente en un entorno «de navegador» como jsdom)
 import { describe, expect, it, vi } from "vitest";
 
-import MUESTRAS from "./carreras-de-muestra.json";
-import { climaDeLasHoras } from "./prevision-de-la-sede";
-import { pasadaDeLaD7, type DependenciasDeLaD7 } from "./regenerar-d7";
-import type { ClimaDelInforme } from "./modelo";
+import { claudeDeMentira } from "@/lib/ai/claude-de-mentira";
 import type { CondicionMeteo } from "@/lib/meteo/tipos";
+
+import MUESTRAS from "./carreras-de-muestra.json";
+import type { ClimaDelInforme } from "./modelo";
+import type { EstructuraDelInforme } from "./motor/preparar";
+import { climaDeLasHoras } from "./prevision-de-la-sede";
+import { costeDeLaProsa, redactorDelCron } from "./redactar-con-ia";
+import { lectorDeLoEntregado, loEntregadoDe, pasadaDeLaD7, type DependenciasDeLaD7, type LoEntregado } from "./regenerar-d7";
 
 const SEVILLA = { id: "cat-1", lat: 37.39, lon: -5.99, ...(MUESTRAS as Array<Record<string, unknown>>)[0]! };
 
 const PREVISION: ClimaDelInforme = { origen: "prevision", aire_max_c: 24, aire_min_c: 12, agua_c: null, humedad_pct: 60, viento_kmh: 12, wbgt_c: 21, consultado_at: "2027-02-14T05:15:00Z", fuente: "Open-Meteo" };
 
+const SECRETO = "s".repeat(24);
+const AHORA = new Date("2027-02-14T05:15:00Z");
+
 function cliente(
   filas: unknown[],
-  catalogo: Record<string, unknown> | null = SEVILLA,
-  error: { code?: string; message: string } | null = null,
-  entorno: unknown[] | null = null,
+  opciones: { catalogo?: Record<string, unknown> | null; error?: { code?: string; message: string } | null; entorno?: unknown[] | null; fallos?: Record<string, string>; contexto?: unknown } = {},
 ) {
+  const { catalogo = SEVILLA, error = null, entorno = null, fallos = {}, contexto = null } = opciones;
   const rpc = vi.fn<(fn: string, args?: Record<string, unknown>) => Promise<{ data: unknown; error: { code?: string; message: string } | null }>>(async (fn) => {
+    if (fallos[fn]) return { data: null, error: { code: "55000", message: `${fn}: ${fallos[fn]}` } };
     if (fn === "informes_carrera_para_regenerar") return { data: error ? null : filas, error };
-    if (fn === "informe_carrera_guardar") return { data: 2, error: null };
+    if (fn === "informe_version_abrir" || fn === "informe_version_guardar" || fn === "informe_aprobar_previa") return { data: 2, error: null };
+    if (fn === "informe_entregar") return { data: "ent-1", error: null };
+    if (fn === "informe_d7_contexto") return { data: contexto, error: null };
     return { data: true, error: null };
   });
   const from = vi.fn((tabla: string) => {
@@ -29,7 +40,10 @@ function cliente(
     const q = { select: () => q, eq: () => q, maybeSingle: async () => ({ data: catalogo, error: null }) };
     return q;
   });
-  return { c: { rpc, from } as unknown as DependenciasDeLaD7["cliente"], rpc };
+  const llamada = (fn: string) => rpc.mock.calls.find(([f]) => f === fn)?.[1];
+  const hubo = (fn: string) => rpc.mock.calls.some(([f]) => f === fn);
+  const orden = () => rpc.mock.calls.map(([f]) => f);
+  return { c: { rpc, from } as unknown as DependenciasDeLaD7["cliente"], llamada, hubo, orden };
 }
 
 const FILA = {
@@ -43,58 +57,177 @@ const FILA = {
   entradas: { respuestas: { marca_distancia: "media", marca_s: 6300 }, atleta: { adulto: true } },
 };
 
-describe("pasadaDeLaD7", () => {
-  it("rehace con la previsión, avisa por push y marca lo avisado", async () => {
-    const { c, rpc } = cliente([FILA]);
-    const avisarAtleta = vi.fn(async () => true);
-    const r = await pasadaDeLaD7({ cliente: c, secreto: "s".repeat(24), ahora: new Date("2027-02-14T05:15:00Z"), prevision: async () => PREVISION, redactor: null, coste: () => null, avisarAtleta });
-    expect(r).toMatchObject({ ok: true, revisados: 1, rehechos: 1, avisados: 1, sinAvisar: 0 });
-    const guardar = rpc.mock.calls.find(([fn]) => fn === "informe_carrera_guardar")![1]!;
-    expect(guardar.p_regeneracion).toBe(true);
-    expect((guardar.p_contenido as Record<string, unknown>).clima_origen).toBe("prevision");
+const dep = (c: DependenciasDeLaD7["cliente"], resto: Partial<DependenciasDeLaD7> = {}): DependenciasDeLaD7 => ({
+  cliente: c,
+  secreto: SECRETO,
+  ahora: AHORA,
+  prevision: async () => PREVISION,
+  redactor: null,
+  coste: () => null,
+  ...resto,
+});
+
+/** Lo que el cron guarda con estas entradas: hace de «lo entregado» idéntico (no cambia nada material). */
+async function estructuraDeLaD7(): Promise<EstructuraDelInforme> {
+  const { c, llamada } = cliente([FILA]);
+  await pasadaDeLaD7(dep(c));
+  const k = llamada("informe_version_guardar")!.p_contenido as EstructuraDelInforme;
+  return { entradas: k.entradas, entradas_ia: k.entradas_ia, cifras: k.cifras, secciones: k.secciones };
+}
+
+const NOTA = { id: "0b8f5a3e-1c2d-4e5f-8a9b-0c1d2e3f4a5b", ruta: "nota.cabecera", despues: "Sal tranquila y disfruta.", version_n: 1, creada_at: "2027-01-10T10:00:00Z", retirada_at: null, conflicto_en: null };
+
+describe("pasadaDeLaD7 — la D-7 sobre el ciclo del motor único", () => {
+  it("abre la versión de D-7 con el secreto, la guarda como borrador con la previsión y, sin lo entregado, la deja por revisar", async () => {
+    const { c, llamada, hubo } = cliente([FILA]);
+    const avisarAtleta = vi.fn(async () => "ok" as const);
+    const r = await pasadaDeLaD7(dep(c, { avisarAtleta }));
+    expect(r).toMatchObject({ ok: true, revisados: 1, rehechos: 1, porRevisar: 1, salieronSolas: 0, avisados: 0, fallidos: 0 });
+    expect(llamada("informe_version_abrir")).toEqual({ p_informe_id: "inf-1", p_motivo: "d7", p_secreto: SECRETO });
+    const g = llamada("informe_version_guardar")!;
+    expect(g).toMatchObject({ p_secreto: SECRETO, p_informe_id: "inf-1", p_n: 2 });
+    const k = g.p_contenido as Record<string, unknown>;
+    expect(k).toMatchObject({ estado: "borrador", clima_origen: "prevision", coste_usd: null, modelo: null });
+    expect((k.cambios as { clima: string }).clima).toBe("prevision");
+    // Sin leer las enmiendas no se tocan sus conflictos.
+    expect("conflictos" in k).toBe(false);
+    expect(hubo("informe_aprobar_previa")).toBe(false);
+    expect(hubo("informe_entregar")).toBe(false);
+    expect(avisarAtleta).not.toHaveBeenCalled();
+    // Lo viejo, retirado.
+    expect(hubo("informe_carrera_guardar")).toBe(false);
+    expect(hubo("informe_carrera_marcar_notificado")).toBe(false);
+  });
+
+  it("sale sola si no cambia nada material: aprueba con el visto bueno previo (con la nota del entrenador), avisa y apunta la entrega por Nexo", async () => {
+    const lo: LoEntregado = { d7_modo: "sola_si_no_cambia", estructura: await estructuraDeLaD7(), enmiendas: [NOTA] };
+    const { c, llamada, orden } = cliente([FILA]);
+    const avisarAtleta = vi.fn(async () => "ok" as const);
+    const r = await pasadaDeLaD7(dep(c, { avisarAtleta, leerLoEntregado: async () => lo }));
+    expect(r).toMatchObject({ rehechos: 1, salieronSolas: 1, porRevisar: 0, avisados: 1 });
+    expect((llamada("informe_version_guardar")!.p_contenido as { conflictos: string[] }).conflictos).toEqual([]);
+    const ap = llamada("informe_aprobar_previa")!;
+    expect(ap).toMatchObject({ p_secreto: SECRETO, p_informe_id: "inf-1", p_n: 2 });
+    expect(ap.p_hash).toMatch(/^[0-9a-f]{64}$/);
+    const final = ap.p_final as { secciones: Array<{ clave: string; origen: string }>; clima_origen: string };
+    expect(final.clima_origen).toBe("prevision");
+    expect(final.secciones[0]).toMatchObject({ clave: "nota", origen: "entrenador" });
     expect(avisarAtleta).toHaveBeenCalledWith("at-1", "inf-1", expect.stringContaining("Sevilla"));
-    expect(rpc.mock.calls.find(([fn]) => fn === "informe_carrera_marcar_notificado")![1]).toMatchObject({ p_informe_id: "inf-1", p_version: 2 });
+    expect(llamada("informe_entregar")).toEqual({ p_secreto: SECRETO, p_informe_id: "inf-1", p_n: 2, p_canal: "nexo", p_resultado: "ok" });
+    // Aprobar (pasa a la fila) → aviso → apuntar la entrega con el resultado del aviso.
+    expect(orden().indexOf("informe_aprobar_previa")).toBeLessThan(orden().indexOf("informe_entregar"));
   });
 
-  it("vuelve a leer el entorno y lo guarda; sin la tabla, el informe sale igual", async () => {
-    const fila = { tipo: "supermercado", nombre: "Súper", lat: 37.39, lon: -5.99, distancia_m: 300, referencia: "sede", datos: { horario: "Mo-Sa 09:00-21:30; Su off" } };
-    const { c, rpc } = cliente([FILA], SEVILLA, null, [fila]);
-    await pasadaDeLaD7({ cliente: c, secreto: "s".repeat(24), ahora: new Date("2027-02-14T05:15:00Z"), prevision: async () => PREVISION, redactor: null, coste: () => null });
-    const contenido = rpc.mock.calls.find(([fn]) => fn === "informe_carrera_guardar")![1]!.p_contenido as { entradas: { entorno?: { lugares: unknown[] } } };
-    expect(contenido.entradas.entorno?.lugares).toHaveLength(1);
-
-    const sinTabla = cliente([FILA]);
-    const r = await pasadaDeLaD7({ cliente: sinTabla.c, secreto: "s".repeat(24), ahora: new Date("2027-02-14T05:15:00Z"), prevision: async () => PREVISION, redactor: null, coste: () => null });
-    expect(r).toMatchObject({ rehechos: 1, fallidos: 0 });
+  it("sin VAPID sale igual (la ve en Nexo) y la entrega queda «sin_proveedor»", async () => {
+    const lo: LoEntregado = { d7_modo: "sola_si_no_cambia", estructura: await estructuraDeLaD7(), enmiendas: [] };
+    const { c, llamada } = cliente([FILA]);
+    expect(await pasadaDeLaD7(dep(c, { leerLoEntregado: async () => lo }))).toMatchObject({ salieronSolas: 1, avisados: 0 });
+    expect(llamada("informe_entregar")).toMatchObject({ p_canal: "nexo", p_resultado: "sin_proveedor" });
   });
 
-  it("sin VAPID (sin avisador) rehace pero no marca", async () => {
-    const { c, rpc } = cliente([FILA]);
-    const r = await pasadaDeLaD7({ cliente: c, secreto: "s".repeat(24), ahora: new Date("2027-02-14T05:15:00Z"), prevision: async () => PREVISION, redactor: null, coste: () => null });
-    expect(r).toMatchObject({ rehechos: 1, avisados: 0, sinAvisar: 1 });
-    expect(rpc.mock.calls.some(([fn]) => fn === "informe_carrera_marcar_notificado")).toBe(false);
+  it("con el lector de verdad (informe_d7_contexto, la 33): sale sola con sus enmiendas", async () => {
+    const e = await estructuraDeLaD7();
+    const contexto = { d7_modo: "sola_si_no_cambia", version: 1, entradas: e.entradas, cifras: e.cifras, secciones: e.secciones, enmiendas: [NOTA], editadas_despues: false };
+    const { c, llamada } = cliente([FILA], { contexto });
+    const r = await pasadaDeLaD7(dep(c, { leerLoEntregado: lectorDeLoEntregado(c, SECRETO) }));
+    expect(r).toMatchObject({ salieronSolas: 1, porRevisar: 0 });
+    expect(llamada("informe_d7_contexto")).toEqual({ p_secreto: SECRETO, p_informe_id: "inf-1" });
+    expect((llamada("informe_aprobar_previa")!.p_final as { secciones: Array<{ clave: string }> }).secciones[0]!.clave).toBe("nota");
   });
 
-  it("sin coordenadas: lo típico, sin reprogramar y sin aviso", async () => {
-    const { c, rpc } = cliente([FILA], { ...SEVILLA, lat: null, lon: null });
+  it("si el entrenador tocó alguna enmienda después de aprobar, por revisar aunque no cambie nada material", async () => {
+    const lo: LoEntregado = { d7_modo: "sola_si_no_cambia", estructura: await estructuraDeLaD7(), enmiendas: [NOTA], editadasDespues: true };
+    const { c, hubo } = cliente([FILA]);
+    expect(await pasadaDeLaD7(dep(c, { leerLoEntregado: async () => lo }))).toMatchObject({ rehechos: 1, porRevisar: 1, salieronSolas: 0 });
+    expect(hubo("informe_aprobar_previa")).toBe(false);
+  });
+
+  it("el lector: sin la migración o con una respuesta rara, null (por revisar); sin decir si se editó, se da por editado", async () => {
+    const e = await estructuraDeLaD7();
+    const sinLa33 = { rpc: async () => ({ data: null, error: { code: "PGRST202", message: "Could not find the function" } }) };
+    expect(await lectorDeLoEntregado(sinLa33, SECRETO)("inf-1")).toBeNull();
+    const bien = { d7_modo: "revisar", entradas: e.entradas, cifras: e.cifras, secciones: e.secciones, enmiendas: [NOTA], editadas_despues: false };
+    expect(loEntregadoDe(bien)).toMatchObject({ d7_modo: "revisar", editadasDespues: false, enmiendas: [{ id: NOTA.id, ruta: "nota.cabecera" }] });
+    expect(loEntregadoDe({ ...bien, editadas_despues: undefined })?.editadasDespues).toBe(true);
+    for (const malo of [null, [], { ...bien, d7_modo: "otro" }, { ...bien, cifras: null }, { ...bien, enmiendas: [1] }, { ...bien, enmiendas: [{ ruta: "nota.cabecera" }] }]) {
+      expect(loEntregadoDe(malo)).toBeNull();
+    }
+  });
+
+  it("si cambia algo material (los hidratos), se queda por revisar y no se avisa a nadie", async () => {
+    const e = await estructuraDeLaD7();
+    const lo: LoEntregado = { d7_modo: "sola_si_no_cambia", estructura: { ...e, cifras: { ...e.cifras, hidratos_g_h: { min: 1, max: 2 } as unknown as typeof e.cifras.hidratos_g_h } }, enmiendas: [] };
+    const { c, llamada, hubo } = cliente([FILA]);
+    const avisarAtleta = vi.fn(async () => "ok" as const);
+    expect(await pasadaDeLaD7(dep(c, { avisarAtleta, leerLoEntregado: async () => lo }))).toMatchObject({ rehechos: 1, porRevisar: 1, salieronSolas: 0 });
+    expect((llamada("informe_version_guardar")!.p_contenido as { cambios: Record<string, unknown> }).cambios.hidratos_g_h).toBeDefined();
+    expect(hubo("informe_aprobar_previa")).toBe(false);
+    expect(avisarAtleta).not.toHaveBeenCalled();
+  });
+
+  it("con el modo «revisar», o si es de una petición pública, por revisar", async () => {
+    const estructura = await estructuraDeLaD7();
+    const revisar = cliente([FILA]);
+    expect(await pasadaDeLaD7(dep(revisar.c, { leerLoEntregado: async () => ({ d7_modo: "revisar", estructura, enmiendas: [] }) }))).toMatchObject({ porRevisar: 1 });
+    expect(revisar.hubo("informe_aprobar_previa")).toBe(false);
+    const peticion = cliente([{ ...FILA, athlete_id: null, peticion_id: "pet-1" }]);
+    expect(await pasadaDeLaD7(dep(peticion.c, { leerLoEntregado: async () => ({ d7_modo: "sola_si_no_cambia", estructura, enmiendas: [] }) }))).toMatchObject({ porRevisar: 1 });
+    expect(peticion.hubo("informe_aprobar_previa")).toBe(false);
+  });
+
+  it("si la base no deja aprobarla (alguien la tomó o el modo cambió), se queda por revisar sin aviso", async () => {
+    const lo: LoEntregado = { d7_modo: "sola_si_no_cambia", estructura: await estructuraDeLaD7(), enmiendas: [] };
+    const { c, hubo } = cliente([FILA], { fallos: { informe_aprobar_previa: "modo_no_permite" } });
+    const avisarAtleta = vi.fn(async () => "ok" as const);
+    expect(await pasadaDeLaD7(dep(c, { avisarAtleta, leerLoEntregado: async () => lo }))).toMatchObject({ porRevisar: 1, salieronSolas: 0, fallidos: 0 });
+    expect(avisarAtleta).not.toHaveBeenCalled();
+    expect(hubo("informe_entregar")).toBe(false);
+  });
+
+  it("sin coordenadas o sin previsión no hay versión nueva: lo apunta y no abre nada", async () => {
+    const sinCoord = cliente([FILA], { catalogo: { ...SEVILLA, lat: null, lon: null } });
     const prevision = vi.fn(async () => PREVISION);
-    const r = await pasadaDeLaD7({ cliente: c, secreto: "s".repeat(24), ahora: new Date("2027-02-14T05:15:00Z"), prevision, redactor: null, coste: () => null, avisarAtleta: async () => true });
+    expect(await pasadaDeLaD7(dep(sinCoord.c, { prevision }))).toMatchObject({ sinCoordenadas: 1, rehechos: 0 });
     expect(prevision).not.toHaveBeenCalled();
-    expect(r).toMatchObject({ sinCoordenadas: 1, rehechos: 1, avisados: 0 });
-    const guardar = rpc.mock.calls.find(([fn]) => fn === "informe_carrera_guardar")![1]!;
-    expect(guardar.p_regeneracion).toBe(false);
-    expect((guardar.p_contenido as Record<string, unknown>).regenerar_at).toBeNull();
+    expect(sinCoord.llamada("informe_d7_sin_prevision")).toEqual({ p_secreto: SECRETO, p_informe_id: "inf-1", p_motivo: "sin_coordenadas" });
+    expect(sinCoord.hubo("informe_version_abrir")).toBe(false);
+
+    const sinPrev = cliente([FILA]);
+    expect(await pasadaDeLaD7(dep(sinPrev.c, { prevision: async () => null }))).toMatchObject({ sinPrevision: 1, rehechos: 0 });
+    expect(sinPrev.llamada("informe_d7_sin_prevision")).toMatchObject({ p_motivo: "sin_prevision" });
+    expect(sinPrev.hubo("informe_version_abrir")).toBe(false);
   });
 
-  it("la petición pública sin proveedor de correo queda sin avisar", async () => {
-    const { c } = cliente([{ ...FILA, athlete_id: null, peticion_id: "pet-1" }]);
-    const r = await pasadaDeLaD7({ cliente: c, secreto: "s".repeat(24), ahora: new Date("2027-02-14T05:15:00Z"), prevision: async () => PREVISION, redactor: null, coste: () => null });
-    expect(r).toMatchObject({ rehechos: 1, sinAvisar: 1 });
+  it("vuelve a leer el entorno y lo guarda; sin la tabla, la versión sale igual", async () => {
+    const lugar = { tipo: "supermercado", nombre: "Súper", lat: 37.39, lon: -5.99, distancia_m: 300, referencia: "sede", datos: { horario: "Mo-Sa 09:00-21:30; Su off" } };
+    const con = cliente([FILA], { entorno: [lugar] });
+    await pasadaDeLaD7(dep(con.c));
+    expect((con.llamada("informe_version_guardar")!.p_contenido as { entradas: { entorno?: { lugares: unknown[] } } }).entradas.entorno?.lugares).toHaveLength(1);
+    const sin = cliente([FILA]);
+    expect(await pasadaDeLaD7(dep(sin.c))).toMatchObject({ rehechos: 1, fallidos: 0 });
+  });
+
+  it("la prosa con Claude (de mentira): el coste va a la versión y al resumen, no a ai_usage", async () => {
+    const { cliente: claude, peticiones } = claudeDeMentira([{ content: [], stop_reason: "max_tokens", usage: { input_tokens: 2000, output_tokens: 1000 } }]);
+    const { c, llamada, hubo } = cliente([FILA]);
+    const r = await pasadaDeLaD7(dep(c, { redactor: redactorDelCron({ cliente: claude }), coste: costeDeLaProsa }));
+    expect(peticiones).toHaveLength(1);
+    const k = llamada("informe_version_guardar")!.p_contenido as { coste_usd: number; modelo: string };
+    expect(k.coste_usd).toBeGreaterThan(0);
+    expect(k.modelo).toBeTruthy();
+    expect(r.costeUsd).toBeCloseTo(k.coste_usd, 6);
+    expect(hubo("record_ai_usage")).toBe(false);
+  });
+
+  it("si la base no abre la versión, cuenta un fallo y sigue con la siguiente", async () => {
+    const { c, hubo } = cliente([FILA, { ...FILA, id: "inf-2" }], { fallos: { informe_version_abrir: "ya_generando" } });
+    expect(await pasadaDeLaD7(dep(c))).toMatchObject({ revisados: 2, fallidos: 2, rehechos: 0 });
+    expect(hubo("informe_version_guardar")).toBe(false);
   });
 
   it("sin la migración aplicada no es una avería", async () => {
-    const { c } = cliente([], SEVILLA, { code: "PGRST202", message: "Could not find the function" });
-    expect((await pasadaDeLaD7({ cliente: c, secreto: "x", ahora: new Date(), prevision: async () => null, redactor: null, coste: () => null })).ok).toBe(true);
+    const { c } = cliente([], { error: { code: "PGRST202", message: "Could not find the function" } });
+    expect((await pasadaDeLaD7(dep(c, { secreto: "x", prevision: async () => null }))).ok).toBe(true);
   });
 });
 

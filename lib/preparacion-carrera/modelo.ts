@@ -26,16 +26,22 @@
  *
  * Lo usan: el importador (`catalogo-desde-json.ts`, solo entrenador), las
  * lecturas de las dos apps (`*-queries.ts`), la solicitud pública de Nexo, las
- * reglas (`reglas.ts`), el generador (`informe.ts`, `generar.ts`) y el cron de
- * D-7. Puro: sin red, sin base, sin reloj propio.
+ * reglas (`reglas.ts`), el motor (`informe.ts`, `motor/preparar.ts`) y el cron
+ * de D-7. Puro: sin red, sin base, sin reloj propio.
  */
 
 import type { DiaD } from "./dia-d";
+import type { TramoDeAvituallamientos } from "./estrategia-avituallamientos";
 import { logisticaDesdeJson, type Logistica } from "./logistica";
 import type { EntornoDelInforme } from "./entorno-del-informe";
 import type { LuzDeLaCarrera } from "./luz";
 import type { MaterialDelInforme } from "./material";
+import type { Alcance, ClaveDeSeccion } from "./motor/secciones";
 import type { PlanDelInforme } from "./plan";
+import type { ParametrosDelEntrenador } from "./reglas";
+
+/** La clave de una sección: la tabla `SECCIONES` (`motor/secciones.ts`) es su único sitio. */
+export type { ClaveDeSeccion };
 
 /* ── Los nombres en la base (un sitio) ───────────────────────────────────── */
 
@@ -46,7 +52,11 @@ export const TABLAS_PREPARAR = {
   destinatarios: "destinatarios_comerciales",
 } as const;
 
-/** Las RPC de las migraciones 20261127100000 y 20261127110000 (la segunda, «a mano»). */
+/**
+ * Las RPC de las migraciones 20261127100000, 20261127110000 (la segunda, «a
+ * mano») y 20261128160000 (el motor único). Las del entrenador del motor
+ * (abrir, guardar y aprobar versiones, entregar…) viven en `motor/servidor.ts`.
+ */
 export const RPC_PREPARAR = {
   // Servidor, secreto `preparar_carrera`.
   solicitar: "informe_publico_solicitar",
@@ -55,14 +65,12 @@ export const RPC_PREPARAR = {
   ver: "peticion_informe_ver",
   sinD7: "peticion_informe_sin_d7",
   registrarEnvio: "preparar_carrera_registrar_envio",
-  guardar: "informe_carrera_guardar",
   paraRegenerar: "informes_carrera_para_regenerar",
-  marcarNotificado: "informe_carrera_marcar_notificado",
   borrar: "peticion_informe_borrar",
   bajaComercial: "peticion_informe_baja_comercial",
   bajaDestinatario: "destinatario_comercial_baja",
-  // El atleta, con su sesión.
-  pedir: "informe_carrera_pedir",
+  // El atleta, con su sesión: se lo pide a su entrenador (no genera ni toca lo entregado, D6).
+  solicitarDelAtleta: "informe_carrera_solicitar",
   // El cron RGPD, secreto `rgpd_purga`.
   purgar: "preparar_carrera_purgar",
 } as const;
@@ -258,41 +266,61 @@ export interface CifrasDelInforme {
    * ENCIMA y no cambia ningún número. Opcional: las filas de antes no lo traen.
    */
   plan?: PlanDelInforme | null;
+  /** Los rasgos de la carrera que eligen los textos por reglas (`motor/redaccion.ts`). Opcional: las filas de antes no lo traen. */
+  rasgos?: RasgosDeLaCarrera | null;
+  /** Los puestos por km con lo que dan (`estrategia-avituallamientos.ts`, la tabla de la guía). Opcional. */
+  avituallamientos?: TramoDeAvituallamientos[] | null;
+}
+
+/* ── Los rasgos de una carrera (eligen los textos por reglas) ────────────── */
+
+export type DisciplinaDeLaGuia = "maraton" | "media" | "10k" | "5k" | "triatlon" | "otra";
+
+export interface RasgosDeLaCarrera {
+  disciplina: DisciplinaDeLaGuia;
+  /** Recorrido por la ciudad (tipo «urbano» o una calle en la salida). */
+  ciudad: boolean;
+  /** La organización lo da por llano o plano. */
+  llano: boolean;
+  /** Cerca del mar: natación en el mar, puerto, paseo marítimo, playa. */
+  mar: boolean;
+  /** Máxima (prevista o típica) de 22 °C o más. */
+  calor: boolean;
+  /** Mínima de 8 °C o menos. */
+  frio: boolean;
+  /** Vueltas al circuito, si lo publica (2 o más). */
+  vueltas: number | null;
+  /** Más de 10.000 corredores. */
+  multitud: boolean;
+  /** La salida es antes de que salga el sol. */
+  madrugada: boolean;
+  /** La llegada típica cae de noche. */
+  noche: boolean;
+  /** Salida en oleadas. */
+  oleadas: boolean;
+  /** Hay puestos con geles. */
+  geles: boolean;
+  /** El tiempo es una previsión (no lo típico). */
+  prevision: boolean;
 }
 
 /**
- * Las secciones del informe, en su orden (`informe.ts`, `informe-impreso.tsx`).
- * Las cuatro del 28-nov (`logistica`, `dia_d`, `material`, `entorno`) son
- * TABLAS por reglas, sin prosa y sin IA: la IA no ve ni la logística ni los
- * datos de OpenStreetMap (DISENO-chatbot-y-entorno.md §3, P4).
+ * Un trozo del informe (o de la guía), con las URL de las que sale. Las claves,
+ * su orden y sus títulos son de `SECCIONES` (`motor/secciones.ts`). Las tablas
+ * (logística, día D, material, entorno) las pinta el código desde `cifras`; su
+ * fila aquí solo lleva, si acaso, una frase y si se ve.
  */
-export const CLAVES_DE_SECCION = [
-  "resumen",
-  "prueba",
-  "logistica",
-  "dia_d",
-  "avituallamientos",
-  "nutricion",
-  "dias_previos",
-  "gestion",
-  "material",
-  "tiempo",
-  "entorno",
-] as const;
-export type ClaveDeSeccion = (typeof CLAVES_DE_SECCION)[number];
-
-/** Las que llevan prosa (de la IA validada o de las reglas): las del esquema de la IA (`prosa.ts`). */
-export const CLAVES_DE_SECCION_CON_PROSA = ["resumen", "prueba", "avituallamientos", "nutricion", "dias_previos", "gestion", "tiempo"] as const satisfies readonly ClaveDeSeccion[];
-export type ClaveDeSeccionConProsa = (typeof CLAVES_DE_SECCION_CON_PROSA)[number];
-
-/** Un trozo de la prosa, con las URL de las que sale. */
 export interface SeccionDelInforme {
   clave: ClaveDeSeccion;
   titulo: string;
   texto: string;
   fuentes: string[];
-  /** Quién redactó el texto: la IA (validada) o las reglas (sin IA, o si la IA no pasó el validador). */
-  origen?: "ia" | "reglas";
+  /** Quién redactó el texto: la IA (validada), las reglas (sin IA, o si la IA no pasó el validador) o el entrenador (una enmienda). */
+  origen?: "ia" | "reglas" | "entrenador";
+  /** `false` = el entrenador la ocultó: no se pinta y el chat no la cuenta. Ausente = se ve (filas de antes). */
+  visible?: boolean;
+  /** Los `{{marcadores}}` que usó el texto (para el conflicto de §3.3: si cambia su valor). */
+  marcadores?: string[];
 }
 
 export const ESTADOS_DEL_INFORME = ["pendiente", "listo", "error"] as const;
@@ -378,10 +406,13 @@ export type FotoDeLaCarrera = Pick<
   | "normativa_general_url"
   | "normativa_resumen"
   | "logistica"
->;
+> &
+  // Del motor único (28-nov): el chat lee la foto aprobada, no la ficha viva; la guía pinta el sello y la nota de la
+  // salida (`notas`). Opcionales: las fotos de antes no los traen.
+  Partial<Pick<EntradaDelCatalogo, "lat" | "lon" | "provincia" | "fecha_estado" | "participantes_aprox" | "sello" | "notas">>;
 
-/** Lo que la IA ve de la carrera: la foto SIN la logística (esta tanda la IA no la recibe). */
-export type FotoParaLaIA = Omit<FotoDeLaCarrera, "logistica">;
+/** Lo que la IA ve de la carrera: la foto SIN la logística (esta tanda la IA no la recibe), las coordenadas, el sello ni las notas. */
+export type FotoParaLaIA = Omit<FotoDeLaCarrera, "logistica" | "lat" | "lon" | "sello" | "notas">;
 
 /** `informes_carrera.entradas`: lo que se usó para hacerlo (queda en la base, no va a la IA). */
 export interface EntradasDelInforme {
@@ -396,6 +427,12 @@ export interface EntradasDelInforme {
   entorno?: EntornoDelInforme | null;
   /** Lo del atleta de Nexo que use el generador: tramos y umbrales, nunca salud ni peso (`USAR_PESO_DEL_ATLETA`). */
   atleta?: Record<string, unknown>;
+  /** Del motor único: personal (atleta, petición, externo) o genérico (la guía). Ausente = personal. */
+  alcance?: Alcance;
+  /** Los parámetros del entrenador que se aplicaron (solo lo que cambia: `parametrosCon`). */
+  parametros?: ParametrosDelEntrenador | null;
+  /** La versión del motor que la hizo (`MOTOR_VERSION`, `motor/preparar.ts`). */
+  motor_version?: string;
 }
 
 /**
@@ -456,11 +493,22 @@ export interface InformeDeCarrera {
   coste_usd: number | null;
   created_at: string;
   updated_at: string;
+  /* El ciclo del expediente (20261128160000), lo que ve también el atleta. */
+  /** La última petición (Nexo o el entrenador). */
+  solicitado_at: string | null;
+  /** El rechazo de la última petición (D12) y su motivo corto, que le llega al atleta. */
+  rechazado_at: string | null;
+  rechazo_motivo: string | null;
+  /** Cuándo se entregó lo que hay en la fila. */
+  entregado_at: string | null;
+  /** Cuántas versiones DISTINTAS se le han entregado: «Actualizado» en Nexo = `entregas_n > 1`. */
+  entregas_n: number;
 }
 
 export const COLUMNAS_INFORME =
   "id, athlete_id, peticion_id, catalogo_id, carrera_id, fecha_carrera, version, estado, entradas, cifras, secciones, " +
-  "cambios, reglas_version, clima_origen, regenerar_at, generado_at, notificado_at, modelo, coste_usd, created_at, updated_at";
+  "cambios, reglas_version, clima_origen, regenerar_at, generado_at, notificado_at, modelo, coste_usd, created_at, updated_at, " +
+  "solicitado_at, rechazado_at, rechazo_motivo, entregado_at, entregas_n";
 
 /* ── La regeneración de D-7 ───────────────────────────────────────────────── */
 
@@ -580,6 +628,11 @@ export function informeDeFila(f: Record<string, unknown>): InformeDeCarrera {
     coste_usd: numero(f.coste_usd),
     created_at: String(f.created_at ?? ""),
     updated_at: String(f.updated_at ?? ""),
+    solicitado_at: texto(f.solicitado_at),
+    rechazado_at: texto(f.rechazado_at),
+    rechazo_motivo: texto(f.rechazo_motivo),
+    entregado_at: texto(f.entregado_at),
+    entregas_n: numero(f.entregas_n) ?? 0,
   };
 }
 
@@ -679,12 +732,19 @@ export function fotoDeLaCarrera(e: EntradaDelCatalogo): FotoDeLaCarrera {
     normativa_general_url: e.normativa_general_url,
     normativa_resumen: e.normativa_resumen,
     logistica: e.logistica,
+    lat: e.lat,
+    lon: e.lon,
+    provincia: e.provincia,
+    fecha_estado: e.fecha_estado,
+    participantes_aprox: e.participantes_aprox,
+    sello: e.sello,
+    notas: e.notas,
   };
 }
 
-/** La foto que ve la IA: la de siempre sin la logística. */
+/** La foto que ve la IA: la de siempre sin la logística, las coordenadas, el sello ni las notas (igual que antes del 28-nov). */
 export function fotoParaLaIA(e: EntradaDelCatalogo): FotoParaLaIA {
-  const { logistica: _fuera, ...resto } = fotoDeLaCarrera(e);
-  void _fuera;
+  const { logistica: _fuera, lat: _lat, lon: _lon, sello: _sello, notas: _notas, ...resto } = fotoDeLaCarrera(e);
+  void [_fuera, _lat, _lon, _sello, _notas];
   return resto;
 }

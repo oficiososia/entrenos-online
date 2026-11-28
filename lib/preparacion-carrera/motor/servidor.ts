@@ -1,0 +1,796 @@
+/**
+ * EL MOTOR EN EL SERVIDOR (MOTOR-UNICO.md §2.6, §3 y §4.6): lo que hace el
+ * entrenador en «Competiciones» y que escribe en la base, SIEMPRE por las RPC
+ * del motor (`…_motor_unico.sql`) y con SU sesión. Las acciones de
+ * `app/(app)/competiciones/**` autentican y delegan aquí.
+ *
+ *   · lanzar y generar: abre una versión (`informe_version_abrir`), arma la
+ *     estructura con el motor puro (`motor/preparar.ts`: `preparar` con la IA,
+ *     `prepararPorReglas` sin ella) y la guarda en la VERSIÓN
+ *     (`informe_version_guardar`), nunca en la fila, con los cambios frente a
+ *     lo ENTREGADO (`cambiosEntreVersiones`, `motor/ciclo.ts`) y las enmiendas
+ *     vigentes que quedan en conflicto al arrastrarlas (`arrastrar`,
+ *     `motor/enmiendas.ts`). El gasto de la IA va a `ai_usage` del entrenador
+ *     (`recordAiUsage`) y a la versión;
+ *   · enmendar: textos y nota (D3), ocultar secciones, y respuestas y
+ *     parámetros (D2, dentro de su `rango_editable` de reglas.ts), que generan
+ *     otra versión. El fondo lo valida `validarEnmienda`; la RPC, la forma;
+ *   · revisar y aprobar: las enmiendas vigentes encima y la validación entera
+ *     (`validacionFinal`), firmada con sha256 de `serializacionCanonica`, a la
+ *     versión (`informe_aprobar`, con el modo D-7); la fila la escribe la
+ *     ENTREGA (`informe_entregar`);
+ *   · entregar (Nexo: push «Tu informe de … está listo» al atleta; PDF, desde
+ *     `/competiciones/[id]/imprimir`), descartar y rechazar (D12).
+ *
+ * Aquí no hay reglas del motor: todo lo que decide qué vale, qué está en
+ * conflicto o qué es material vive en `motor/*` y se importa.
+ *
+ * Nunca lanza: devuelve `{ ok: false, error }` con un texto corto para la
+ * pantalla, y `sinActivar` si la migración del motor aún no está. No registra
+ * textos de nadie (G-01): solo ids, versiones y claves de rechazo.
+ */
+import "server-only";
+
+import { createHash } from "node:crypto";
+
+import { recordAiUsage } from "@/lib/ai/usage-recorder";
+import { esChatSinActivar as esSinActivar } from "@/lib/grupo-chat/contrato";
+import { esUuid } from "@/lib/grupo-chat/validar";
+import { readVapidConfig } from "@/lib/push/config";
+import { enviarWebPush, isPushTarget } from "@/lib/push/emisor";
+import { buildInformeListoPushPayload, CHAT_PUSH_TTL_SECONDS } from "@/lib/push/payload";
+
+import { leerEntradaDelCatalogo, type ClienteDelCatalogo, type LecturaDelCatalogo } from "../catalogo-queries";
+import { buscarFrasesProhibidas, type Rechazo } from "../frases-prohibidas";
+import { validarRespuestas, type EntradasDelInforme, type SeccionDelInforme } from "../modelo";
+import { previsionDeLaSede } from "../prevision-de-la-sede";
+import { costeDeLaProsa, redactorDelCron } from "../redactar-con-ia";
+import { PARAMETROS_POR_DEFECTO, REGLAS_VERSION, type ParametrosDelEntrenador } from "../reglas";
+import {
+  cambioMaterial,
+  cambiosEntreVersiones,
+  decisionDeLaD7,
+  esEditable,
+  MODOS_D7,
+  versionVigente,
+  type CambioMaterial,
+  type CambiosEntreVersiones,
+  type DecisionDeLaD7,
+  type ModoD7,
+  type MotivoDeVersion,
+} from "./ciclo";
+import {
+  aplicarEnmiendas,
+  arrastrar,
+  CORREO,
+  ENLACE,
+  entradasConEnmiendas,
+  esVigente,
+  rangoEditable,
+  TELEFONO,
+  RUTA_DE_LA_NOTA,
+  serializacionCanonica,
+  validacionFinal,
+  validarEnmienda,
+  type ConflictoDeEnmienda,
+  type ValidacionFinal,
+} from "./enmiendas";
+import { preparar, prepararPorReglas, usaPrevision, type EntradasDelMotor, type EstructuraDelInforme, type Preparada } from "./preparar";
+import { contextoDelValidador, type Redactor, type UsoDeLaIa } from "./redaccion";
+import {
+  adultoDesde,
+  contarVersionesConIa,
+  leerEnmiendasVigentes as leerEnmiendas,
+  leerEntornoDeLaCarrera,
+  leerFilaDelExpediente,
+  leerVersion,
+  leerVersionesLigeras as leerVersiones,
+  type Canal,
+  type Enmienda,
+  type Expediente,
+  type ResultadoDeEntrega,
+  type VersionEntera,
+} from "./queries";
+
+/* ── El contrato con la base (§4.6) ───────────────────────────────────────── */
+
+export const RPC_MOTOR = {
+  lanzar: "informe_carrera_lanzar",
+  abrir: "informe_version_abrir",
+  guardar: "informe_version_guardar",
+  tomar: "informe_version_tomar",
+  enmendar: "informe_enmendar",
+  retirar: "informe_enmienda_retirar",
+  aprobar: "informe_aprobar",
+  entregar: "informe_entregar",
+  descartar: "informe_version_descartar",
+  rechazar: "informe_carrera_rechazar",
+} as const;
+
+export interface ClienteDelServidor extends ClienteDelCatalogo {
+  rpc(fn: string, args?: Record<string, unknown>): PromiseLike<{ data: unknown; error: { code?: string; message: string } | null }>;
+}
+
+export type Resultado<T = null> =
+  | { ok: true; datos: T }
+  | { ok: false; error: string; sinActivar?: boolean; rechazos?: Rechazo[] };
+
+/**
+ * Topes de lo que escribe el entrenador FUERA del informe (D12 y D4): el
+ * motivo del rechazo y la etiqueta del externo. Los del texto y la nota son
+ * de `TOPES_DE_ENMIENDA` (motor/enmiendas.ts).
+ */
+export const TOPES = { rechazo: 200, etiqueta: 60 } as const;
+
+/* ── La estructura de una versión ────────────────────────────────────────── */
+
+/** La estructura del motor que guarda una versión; `null` si aún no tiene contenido (generando o error). */
+export function estructuraDe(v: Pick<VersionEntera, "entradas" | "entradas_ia" | "cifras" | "secciones">): EstructuraDelInforme | null {
+  if (!v.entradas || !v.cifras || !v.secciones) return null;
+  return { entradas: v.entradas, entradas_ia: v.entradas_ia ?? ({} as EstructuraDelInforme["entradas_ia"]), cifras: v.cifras, secciones: v.secciones };
+}
+
+/**
+ * La huella de la estructura final (`final_hash`): sha256 de su forma
+ * canónica (`serializacionCanonica`). La usan aprobar (aquí) y el visto bueno
+ * previo de la D-7 (`regenerar-d7.ts`): la misma estructura, la misma huella.
+ */
+export const huella = (e: EstructuraDelInforme): string => createHash("sha256").update(serializacionCanonica(e)).digest("hex");
+
+/* ── Los parámetros que se cambian desde la revisión (⚙) ─────────────────── */
+
+export interface ParametroEditable {
+  /** En mayúsculas, como en `PARAMETROS_POR_DEFECTO` (`R1`, `AV`). */
+  regla: string;
+  clave: string;
+  min: number;
+  max: number;
+  paso: number;
+  porDefecto: number;
+  /** El que lleva la versión (el de por defecto si el entrenador no lo cambió). */
+  valor: number;
+}
+
+const decimales = (n: number) => (Number.isInteger(n) ? 0 : (String(n).split(".")[1]?.length ?? 0));
+
+/**
+ * Los parámetros NUMÉRICOS de una regla que el entrenador puede poner desde la
+ * revisión (el control ⚙ de un número): los que tienen `rango_editable`
+ * (reglas.ts, vía `rangoEditable`) y un valor que es un número. Los que son un
+ * rango o una tabla por distancia (las bandas de R1, los días de R5, el % de
+ * FTP de R9) no salen en este control, pero se guardan igual con
+ * `cambiarParametro` (la RPC admite las tres formas desde la 33).
+ */
+export function parametrosEditables(regla: string, aplicados: ParametrosDelEntrenador | null | undefined): ParametroEditable[] {
+  const bloque = (PARAMETROS_POR_DEFECTO as unknown as Record<string, Record<string, unknown>>)[regla];
+  if (!bloque) return [];
+  const puestos = (aplicados as Record<string, Record<string, unknown>> | null | undefined)?.[regla] ?? {};
+  return Object.keys(bloque).flatMap((clave) => {
+    const r = rangoEditable(regla, clave);
+    if (!r || typeof r.porDefecto !== "number") return [];
+    const actual = puestos[clave];
+    const paso = 10 ** -Math.max(decimales(r.rango.min), decimales(r.rango.max), decimales(r.porDefecto));
+    return [{ regla, clave, min: r.rango.min, max: r.rango.max, paso, porDefecto: r.porDefecto, valor: typeof actual === "number" ? actual : r.porDefecto }];
+  });
+}
+
+/* ── Las dependencias (inyectables en los tests) ─────────────────────────── */
+
+export type Avisador = (cliente: ClienteDelServidor, athleteId: string, informeId: string, carrera: string) => Promise<ResultadoDeEntrega>;
+
+/**
+ * EL TOPE DE GASTO: como mucho estas versiones CON IA por informe y día (UTC).
+ * Pasado, la versión sale por reglas (`prepararPorReglas`) y se avisa
+ * (`Generada.aviso`). 5 da para lanzar, un par de cambios de respuesta o de
+ * parámetro y regenerar; cada uno es una llamada a la IA (~0,02–0,05 $). La D-7
+ * del cron (una por informe) no cuenta aquí.
+ */
+export const TOPE_DE_VERSIONES_CON_IA_AL_DIA = 5;
+
+export interface Dependencias {
+  /** `null` = sin IA: la versión sale por reglas (`prepararPorReglas`). */
+  redactor: () => Redactor | null;
+  /** `TOPE_DE_VERSIONES_CON_IA_AL_DIA` (inyectable en los tests). */
+  topeDeVersionesConIa: number;
+  prevision: () => ReturnType<typeof previsionDeLaSede>;
+  hoy: () => string;
+  avisarAtleta: Avisador;
+  apuntarGasto: (cliente: ClienteDelServidor, coachId: string, uso: UsoDeLaIa, informeId: string, n: number) => Promise<void>;
+}
+
+const avisarPorNexo: Avisador = async (cliente, athleteId, informeId, carrera) => {
+  const config = readVapidConfig();
+  if (!config) return "sin_suscripcion";
+  try {
+    const { data, error } = await cliente.rpc("coach_push_targets", { p_athlete_ids: [athleteId] });
+    if (error) return "fallo";
+    const targets = ((data ?? []) as unknown[]).filter(isPushTarget);
+    if (targets.length === 0) return "sin_suscripcion";
+    const r = await enviarWebPush(
+      targets,
+      buildInformeListoPushPayload(informeId, carrera),
+      config,
+      async (endpoint) => {
+        const { error: e } = await cliente.rpc("coach_drop_push_subscription", { p_endpoint: endpoint });
+        if (e) throw new Error(e.message);
+      },
+      { ttl: CHAT_PUSH_TTL_SECONDS, urgency: "normal" },
+    );
+    return r.sent > 0 ? "ok" : "fallo";
+  } catch {
+    return "fallo";
+  }
+};
+
+export const DEPENDENCIAS: Dependencias = {
+  redactor: () => redactorDelCron(),
+  topeDeVersionesConIa: TOPE_DE_VERSIONES_CON_IA_AL_DIA,
+  prevision: () => previsionDeLaSede(new Date()),
+  hoy: () => new Date().toISOString().slice(0, 10),
+  avisarAtleta: avisarPorNexo,
+  apuntarGasto: async (cliente, coachId, uso, informeId, n) => {
+    await recordAiUsage({
+      task: "race_report_prose",
+      model: uso.modelo,
+      usage: { inputTokens: uso.entrada, outputTokens: uso.salida, cachedInputTokens: uso.cache },
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      supabase: cliente as any,
+      userId: coachId,
+      metadata: { informe_id: informeId, version: n },
+    });
+  },
+};
+
+/* ── Utilidades ───────────────────────────────────────────────────────────── */
+
+const esN = (n: unknown): n is number => typeof n === "number" && Number.isInteger(n) && n >= 1 && n <= 1000;
+const CLAVE = /^[a-z0-9_]{1,40}$/;
+
+async function llamar(cliente: ClienteDelServidor, fn: string, args: Record<string, unknown>): Promise<Resultado<unknown>> {
+  try {
+    const { data, error } = await cliente.rpc(fn, args);
+    if (error) {
+      if (esSinActivar(error)) return { ok: false, error: "Falta activar el motor en la base.", sinActivar: true };
+      console.error(`[competiciones.${fn}]`, error.code ?? "", error.message);
+      return { ok: false, error: mensajeDeLaBase(error.message) };
+    }
+    return { ok: true, datos: data };
+  } catch (e) {
+    console.error(`[competiciones.${fn}]`, e instanceof Error ? e.message : "error");
+    return { ok: false, error: "No se pudo guardar." };
+  }
+}
+
+/** El motivo de las RPC del motor («<rpc>: <motivo>», migración 20261128160000) → un texto corto para la pantalla. */
+const MOTIVOS_DE_LA_BASE: Record<string, string> = {
+  no_es_tuyo: "No tienes acceso a este informe.",
+  no_es_tu_atleta: "Ese atleta no es tuyo.",
+  no_es_tu_carrera: "Esa carrera no es tuya.",
+  destino_no_valido: "Falta a quién va.",
+  falta_la_carrera: "Elige la carrera.",
+  carrera_no_encontrada: "La carrera ya no está en el catálogo.",
+  respuestas_no_validas: "Alguna respuesta no vale.",
+  etiqueta_no_valida: "La etiqueta no vale (sin correo, teléfono ni enlaces).",
+  motivo_no_valido: "El motivo no vale (corto, sin enlaces, correos ni teléfonos).",
+  ruta_no_valida: "Esa enmienda no vale.",
+  valor_no_valido: "Ese valor no vale.",
+  final_no_valido: "La estructura final no vale.",
+  canal_no_disponible: "Ese canal no está disponible para este destinatario.",
+  version_no_abierta: "Esa versión ya no está abierta: recarga.",
+  version_vieja: "La versión cambió entretanto: recarga.",
+  ya_generando: "Ya se está generando una versión.",
+  hay_conflictos: "Hay enmiendas en conflicto.",
+  tomada_por_otro: "La está revisando otro entrenador.",
+  rechazado: "Está rechazado: tiene que volver a pedirlo.",
+  sin_solicitud: "No hay petición que rechazar.",
+  hay_borrador: "Hay un borrador abierto: descártalo antes.",
+  no_aprobada: "Esa versión no está aprobada.",
+  no_descartable: "Esa versión ya no se puede descartar.",
+  falta_a_mano: "Pendiente de activar.",
+  demasiadas_hoy: "Demasiadas por hoy.",
+};
+
+export function mensajeDeLaBase(m: string): string {
+  const motivo = /:\s*([a-z_]+)/.exec(m)?.[1];
+  return (motivo && MOTIVOS_DE_LA_BASE[motivo]) || "No se pudo guardar.";
+}
+
+/** El motivo de `validarEnmienda` (motor/enmiendas.ts) → un texto corto para la pantalla. */
+const MOTIVOS_DE_LA_ENMIENDA: Record<string, string> = {
+  ruta_no_valida: "Esa enmienda no vale.",
+  seccion_sin_texto: "Esa sección no lleva texto.",
+  no_es_texto: "Falta el texto.",
+  no_pasa_el_validador: "El texto no pasa el validador.",
+  no_es_si_o_no: "Falta si se ve o no.",
+  no_ocultable: "Esa sección no se puede ocultar.",
+  no_en_el_generico: "La guía no lleva respuestas.",
+  respuesta_no_valida: "Esa respuesta no vale.",
+  parametro_no_editable: "Ese parámetro no se puede cambiar.",
+  fuera_de_rango: "Fuera de su rango.",
+};
+
+/** Una lectura de `queries.ts` como `Resultado`, con el texto corto de la pantalla. */
+function comoResultado<T>(r: LecturaDelCatalogo<T>, error: string): Resultado<T> {
+  return r.ok ? r : { ok: false, error: r.sinActivar ? "Falta activar el motor en la base." : error, sinActivar: r.sinActivar };
+}
+
+const leerEnmiendasVigentes = async (cliente: ClienteDelServidor, informeId: string): Promise<Resultado<Enmienda[]>> =>
+  comoResultado(await leerEnmiendas(cliente, informeId), "No se pudieron leer las enmiendas.");
+
+async function versionDe(cliente: ClienteDelServidor, informeId: string, n: number): Promise<Resultado<VersionEntera>> {
+  const r = comoResultado(await leerVersion(cliente, informeId, n), "No se pudo leer la versión.");
+  if (!r.ok) return r;
+  if (!r.datos) return { ok: false, error: "No existe esa versión." };
+  return { ok: true, datos: r.datos };
+}
+
+/** La versión abierta con su estructura: lo que hace falta para enmendarla. */
+async function versionEditable(cliente: ClienteDelServidor, informeId: string, n: number): Promise<Resultado<{ version: VersionEntera; estructura: EstructuraDelInforme }>> {
+  const v = await versionDe(cliente, informeId, n);
+  if (!v.ok) return v;
+  if (!esEditable(v.datos.estado)) return { ok: false, error: "Esta versión ya no se puede editar." };
+  const estructura = estructuraDe(v.datos);
+  if (!estructura) return { ok: false, error: "Esta versión no tiene contenido." };
+  return { ok: true, datos: { version: v.datos, estructura } };
+}
+
+async function expedienteDe(cliente: ClienteDelServidor, informeId: string): Promise<Resultado<Expediente>> {
+  const r = comoResultado(await leerFilaDelExpediente(cliente, informeId), "No se pudo leer el informe.");
+  if (!r.ok) return r;
+  if (!r.datos) return { ok: false, error: "No existe ese informe." };
+  return { ok: true, datos: r.datos };
+}
+
+/** Lo entregado (la fila) como versión para comparar; `null` si la persona aún no tiene nada. */
+const entregadaDe = (e: Expediente) => (e.estado === "listo" && e.cifras ? { entradas: e.entradas, cifras: e.cifras } : null);
+
+/* ── Generar una versión ──────────────────────────────────────────────────── */
+
+export interface Generada {
+  informeId: string;
+  n: number;
+  conIa: boolean;
+  /** Para la pantalla: por qué salió sin IA aunque la hay (el tope del día). */
+  aviso?: string;
+}
+
+/**
+ * El redactor de esta versión, o `null` si el informe ya llegó hoy al tope de
+ * versiones con IA (o no se puede contar: entonces tampoco se gasta) y el
+ * aviso que lo explica.
+ */
+async function redactorConTope(cliente: ClienteDelServidor, informeId: string, dep: Dependencias): Promise<{ redactor: Redactor | null; aviso?: string }> {
+  const redactor = dep.redactor();
+  if (!redactor) return { redactor: null };
+  const hechas = await contarVersionesConIa(cliente, informeId, `${dep.hoy()}T00:00:00Z`);
+  if (!hechas.ok) return { redactor: null, aviso: "No se pudo comprobar el tope de IA de hoy: esta versión sale por reglas." };
+  if (hechas.datos >= dep.topeDeVersionesConIa) {
+    return { redactor: null, aviso: `Hoy ya van ${hechas.datos} versiones con IA de este informe (tope ${dep.topeDeVersionesConIa}): esta sale por reglas.` };
+  }
+  return { redactor };
+}
+
+/**
+ * Abre la versión n+1 y la rellena con el motor. Lee la carrera del catálogo
+ * (la foto se congela en la versión), el entorno, la previsión si faltan
+ * los días del umbral único (D8, `usaPrevision`) y lo entregado (para
+ * `cambios`). Las respuestas son las de la petición (o lo último usado) con
+ * las enmiendas de respuesta encima, y los parámetros, los de las enmiendas
+ * (`entradasConEnmiendas`; los de por defecto del entrenador son la fase 5).
+ */
+export async function generarVersion(
+  cliente: ClienteDelServidor,
+  coachId: string,
+  informeId: string,
+  motivo: MotivoDeVersion,
+  opciones: { adulto?: boolean | null } = {},
+  dep: Dependencias = DEPENDENCIAS,
+): Promise<Resultado<Generada>> {
+  if (!esUuid(informeId)) return { ok: false, error: "Falta el informe." };
+  const ex = await expedienteDe(cliente, informeId);
+  if (!ex.ok) return ex;
+  const e = ex.datos;
+  if (!e.catalogo_id) return { ok: false, error: "El informe no tiene carrera del catálogo." };
+
+  const abierta = await llamar(cliente, RPC_MOTOR.abrir, { p_informe_id: informeId, p_motivo: motivo });
+  if (!abierta.ok) return abierta;
+  const n = typeof abierta.datos === "number" ? abierta.datos : Number(abierta.datos);
+  if (!esN(n)) return { ok: false, error: "No se pudo abrir la versión." };
+
+  const fallar = async (mensaje: string, error: string): Promise<Resultado<Generada>> => {
+    await llamar(cliente, RPC_MOTOR.guardar, { p_secreto: null, p_informe_id: informeId, p_n: n, p_contenido: { estado: "error", error_mensaje: mensaje } });
+    return { ok: false, error };
+  };
+
+  try {
+    const [carrera, entorno, enmiendas, anterior] = await Promise.all([
+      leerEntradaDelCatalogo(cliente, e.catalogo_id),
+      leerEntornoDeLaCarrera(cliente, e.catalogo_id),
+      leerEnmiendasVigentes(cliente, informeId),
+      n > 1 ? leerVersion(cliente, informeId, n - 1) : Promise.resolve(null),
+    ]);
+    if (!carrera.ok || !carrera.datos) return await fallar("sin_carrera_del_catalogo", "La carrera ya no está en el catálogo.");
+    const previa = anterior && anterior.ok ? anterior.datos : null;
+    const vigentes = enmiendas.ok ? enmiendas.datos : [];
+    const guia = e.tipo === "guia";
+    const base = e.solicitud ?? previa?.entradas?.respuestas ?? e.entradas.respuestas ?? {};
+    const { respuestas, parametros } = entradasConEnmiendas({ respuestas: base, parametros: null }, vigentes);
+    const adulto =
+      opciones.adulto !== undefined && opciones.adulto !== null
+        ? opciones.adulto
+        : (e.adulto ?? (await adultoDelAtleta(cliente, e.athlete_id)) ?? leerAdulto(previa?.entradas) ?? leerAdulto(e.entradas));
+    const hoy = dep.hoy();
+    const fecha = carrera.datos.fecha;
+    const prevision =
+      usaPrevision(fecha, hoy, parametros) && carrera.datos.lat !== null && carrera.datos.lon !== null
+        ? await dep.prevision()({ lat: carrera.datos.lat, lon: carrera.datos.lon, fecha: fecha!, hora: carrera.datos.hora_salida, duracionMin: null }).catch(() => null)
+        : null;
+    const entradas: EntradasDelMotor = {
+      carrera: carrera.datos,
+      alcance: guia ? "generico" : "personal",
+      respuestas: guia ? {} : respuestas,
+      adulto: guia ? null : adulto,
+      parametros,
+      prevision,
+      entorno: entorno.ok ? entorno.datos : null,
+      entornoAnterior: previa?.entradas?.entorno ?? (e.estado === "listo" ? e.entradas.entorno : null) ?? null,
+      hoy,
+    };
+    const { redactor, aviso } = await redactorConTope(cliente, informeId, dep);
+    const p: Preparada = redactor ? await preparar(entradas, redactor) : { estructura: prepararPorReglas(entradas), uso: null, rechazos: {}, conIa: false };
+    const estructura: EstructuraDelInforme = { ...p.estructura, secciones: p.estructura.secciones.map((s) => ({ ...s, visible: s.visible !== false })) };
+    const entregada = entregadaDe(e);
+    const cambios: CambiosEntreVersiones | null = entregada ? cambiosEntreVersiones(entregada, estructura) : null;
+    // §3.3: las enmiendas vigentes que ya no encajan en la versión nueva (marcador cambiado, no pasa, sección fuera).
+    const conflictos = conflictosAlGuardar(vigentes, previa ? estructuraDe(previa) : null, estructura);
+    const uso = p.uso;
+    const coste = uso ? costeDeLaProsa(uso) : null;
+    if (uso) await dep.apuntarGasto(cliente, coachId, uso, informeId, n).catch(() => undefined);
+    const guardada = await llamar(cliente, RPC_MOTOR.guardar, {
+      p_secreto: null,
+      p_informe_id: informeId,
+      p_n: n,
+      p_contenido: {
+        estado: "borrador",
+        entradas: estructura.entradas,
+        entradas_ia: estructura.entradas_ia,
+        cifras: estructura.cifras,
+        secciones: estructura.secciones,
+        cambios,
+        validacion: p.rechazos,
+        reglas_version: REGLAS_VERSION,
+        motor_version: estructura.entradas.motor_version ?? null,
+        clima_origen: estructura.entradas.clima?.origen ?? "tipico",
+        modelo: uso?.modelo ?? null,
+        coste_usd: coste,
+        error_mensaje: null,
+        conflictos,
+      },
+    });
+    if (!guardada.ok) return guardada;
+    // G-01: solo ids y claves.
+    console.info(JSON.stringify({ event: "competiciones.version", informe: informeId, n, motivo, con_ia: p.conIa, tope_ia: aviso !== undefined, rechazos: Object.keys(p.rechazos), conflictos: conflictos.length, coste_usd: coste }));
+    return { ok: true, datos: { informeId, n, conIa: p.conIa, ...(aviso ? { aviso } : {}) } };
+  } catch (err) {
+    console.error("[competiciones.generar]", err instanceof Error ? err.message : "error");
+    return fallar("fallo_del_motor", "No se pudo generar el borrador.");
+  }
+}
+
+/** Los ids de las enmiendas en conflicto en la versión nueva: las del arrastre desde la anterior, o las de aplicarlas si no hay anterior. */
+export function conflictosAlGuardar(enmiendas: readonly Enmienda[], anterior: EstructuraDelInforme | null, nueva: EstructuraDelInforme): string[] {
+  const c = anterior ? arrastrar(enmiendas, anterior, nueva).conflictos : aplicarEnmiendas(nueva, enmiendas).conflictos;
+  return [...new Set(c.map((x) => x.id))];
+}
+
+function leerAdulto(entradas: EntradasDelInforme | null | undefined): boolean | null {
+  const a = entradas?.atleta?.adulto;
+  return typeof a === "boolean" ? a : null;
+}
+
+async function adultoDelAtleta(cliente: ClienteDelServidor, athleteId: string | null): Promise<boolean | null> {
+  if (!athleteId) return null;
+  try {
+    const { data } = await cliente.from("athletes").select("birthdate").eq("id", athleteId).maybeSingle();
+    return adultoDesde(typeof data?.birthdate === "string" ? data.birthdate : null);
+  } catch {
+    return null;
+  }
+}
+
+/* ── Lanzar ───────────────────────────────────────────────────────────────── */
+
+export type DestinoDelLanzar = { tipo: "atleta"; athlete_id: string } | { tipo: "externo"; etiqueta: string } | { tipo: "guia" };
+
+export interface PedidoDeLanzar {
+  destino: DestinoDelLanzar;
+  catalogoId: string;
+  respuestas: unknown;
+  adulto: boolean | null;
+}
+
+/** Valida el destino: un atleta (uuid), una etiqueta corta sin correo ni teléfono (D4) o la guía. */
+export function validarDestino(d: unknown): DestinoDelLanzar | string {
+  const o = d as Partial<{ tipo: string; athlete_id: string; etiqueta: string }> | null;
+  if (!o || typeof o !== "object") return "Falta a quién va.";
+  if (o.tipo === "guia") return { tipo: "guia" };
+  if (o.tipo === "atleta") return esUuid(o.athlete_id) ? { tipo: "atleta", athlete_id: o.athlete_id } : "Elige un atleta.";
+  if (o.tipo === "externo") {
+    const etiqueta = typeof o.etiqueta === "string" ? o.etiqueta.trim().replace(/\s+/g, " ") : "";
+    if (!etiqueta) return "Ponle una etiqueta.";
+    if (etiqueta.length > TOPES.etiqueta) return `La etiqueta, como mucho ${TOPES.etiqueta} caracteres.`;
+    if (CORREO.test(etiqueta) || TELEFONO.test(etiqueta)) return "La etiqueta no lleva correo ni teléfono.";
+    return { tipo: "externo", etiqueta };
+  }
+  return "Falta a quién va.";
+}
+
+export async function lanzar(cliente: ClienteDelServidor, coachId: string, p: PedidoDeLanzar, dep: Dependencias = DEPENDENCIAS): Promise<Resultado<Generada>> {
+  const destino = validarDestino(p.destino);
+  if (typeof destino === "string") return { ok: false, error: destino };
+  if (!esUuid(p.catalogoId)) return { ok: false, error: "Elige la carrera." };
+  const respuestas = destino.tipo === "guia" ? {} : validarRespuestas(p.respuestas ?? {});
+  if (!respuestas) return { ok: false, error: "Alguna respuesta no vale." };
+  const adulto = destino.tipo === "guia" ? null : typeof p.adulto === "boolean" ? p.adulto : null;
+  const r = await llamar(cliente, RPC_MOTOR.lanzar, { p_destino: destino, p_catalogo_id: p.catalogoId, p_respuestas: respuestas, p_adulto: adulto });
+  if (!r.ok) return r;
+  const id = typeof r.datos === "string" ? r.datos : (r.datos as { id?: unknown } | null)?.id;
+  if (!esUuid(id)) return { ok: false, error: "No se pudo crear el informe." };
+  return generarVersion(cliente, coachId, id, "solicitud", destino.tipo === "atleta" ? {} : { adulto }, dep);
+}
+
+/* ── Revisar y enmendar ───────────────────────────────────────────────────── */
+
+/** Toma la revisión (cerrojo, `en_revision`) si la versión aún es borrador. */
+async function tomarSiHaceFalta(cliente: ClienteDelServidor, v: VersionEntera): Promise<Resultado<unknown>> {
+  if (v.estado !== "borrador") return { ok: true, datos: null };
+  const r = await llamar(cliente, RPC_MOTOR.tomar, { p_informe_id: v.informe_id, p_n: v.n });
+  if (r.ok && (r.datos as { mia?: unknown } | null)?.mia === false) return { ok: false, error: "La está revisando otro entrenador." };
+  return r;
+}
+
+/**
+ * Valida el fondo con `validarEnmienda` (motor/enmiendas.ts) y la guarda por
+ * la RPC (que comprueba la forma; `antes` y el autor los pone la base).
+ */
+async function enmendar(cliente: ClienteDelServidor, informeId: string, n: number, ruta: string, despues: unknown): Promise<Resultado<null>> {
+  const ve = await versionEditable(cliente, informeId, n);
+  if (!ve.ok) return ve;
+  const veredicto = validarEnmienda(ruta, despues, ve.datos.estructura);
+  if (!veredicto.ok) {
+    const r = veredicto.motivo === "fuera_de_rango" ? rangoDeLaRuta(ruta) : null;
+    return { ok: false, error: r ? `Entre ${r.min} y ${r.max}.` : (MOTIVOS_DE_LA_ENMIENDA[veredicto.motivo] ?? "Esa enmienda no vale."), rechazos: veredicto.rechazos };
+  }
+  const t = await tomarSiHaceFalta(cliente, ve.datos.version);
+  if (!t.ok) return t;
+  const r = await llamar(cliente, RPC_MOTOR.enmendar, { p_informe_id: informeId, p_n: n, p_ruta: ruta, p_despues: despues, p_motivo: null });
+  return r.ok ? { ok: true, datos: null } : r;
+}
+
+function rangoDeLaRuta(ruta: string): { min: number; max: number } | null {
+  const [, regla, clave] = ruta.split(".");
+  return regla && clave ? (rangoEditable(regla.toUpperCase(), clave)?.rango ?? null) : null;
+}
+
+/** Cambia el texto de una sección (D3: sus cifras, solo las que ya están o como marcador). */
+export async function enmendarTexto(cliente: ClienteDelServidor, informeId: string, n: number, clave: string, texto: string): Promise<Resultado<null>> {
+  if (!esUuid(informeId) || !esN(n) || !CLAVE.test(clave)) return { ok: false, error: "Falta la sección." };
+  const limpio = texto.trim();
+  if (!limpio) return { ok: false, error: "El texto está vacío." };
+  return enmendar(cliente, informeId, n, `texto.${clave}`, limpio);
+}
+
+/** La nota del entrenador. Vacía = se retira la que hubiera (la base no admite una nota vacía). */
+export async function enmendarNota(cliente: ClienteDelServidor, informeId: string, n: number, texto: string): Promise<Resultado<null>> {
+  if (!esUuid(informeId) || !esN(n)) return { ok: false, error: "Falta el informe." };
+  const limpio = texto.trim();
+  if (!limpio) {
+    const ens = await leerEnmiendasVigentes(cliente, informeId);
+    if (!ens.ok) return ens;
+    const nota = ens.datos.find((x) => x.ruta === RUTA_DE_LA_NOTA);
+    return nota ? retirarEnmienda(cliente, nota.id) : { ok: true, datos: null };
+  }
+  const r = await enmendar(cliente, informeId, n, RUTA_DE_LA_NOTA, limpio);
+  return r.ok || r.error !== MOTIVOS_DE_LA_ENMIENDA.no_pasa_el_validador ? r : { ...r, error: "La nota no pasa el validador." };
+}
+
+/** Oculta o enseña una sección (solo las ocultables de `SECCIONES`). */
+export async function ocultarSeccion(cliente: ClienteDelServidor, informeId: string, n: number, clave: string, oculta: boolean): Promise<Resultado<null>> {
+  if (!esUuid(informeId) || !esN(n) || !CLAVE.test(clave)) return { ok: false, error: "Falta la sección." };
+  return enmendar(cliente, informeId, n, `ocultar.${clave}`, oculta === true);
+}
+
+/** Cambia una respuesta de la persona (D2): enmienda y versión nueva con el recálculo. */
+export async function cambiarRespuesta(cliente: ClienteDelServidor, coachId: string, informeId: string, n: number, clave: string, valor: unknown, dep: Dependencias = DEPENDENCIAS): Promise<Resultado<Generada>> {
+  if (!esUuid(informeId) || !esN(n) || !CLAVE.test(clave)) return { ok: false, error: "Falta la respuesta." };
+  if (valor === null || valor === undefined) return { ok: false, error: "Esa respuesta no vale." };
+  const e = await enmendar(cliente, informeId, n, `respuesta.${clave}`, valor);
+  if (!e.ok) return e;
+  return generarVersion(cliente, coachId, informeId, "respuestas", {}, dep);
+}
+
+/**
+ * Cambia un parámetro de una regla dentro de su `rango_editable` (D2):
+ * enmienda y versión nueva. `valor` con la forma del de por defecto: un
+ * número, un `{min, max}` (las bandas de R1) o un objeto por distancia de
+ * `{min, max}` (los días de R5, el % de FTP de R9); lo valida `validarEnmienda`.
+ */
+export async function cambiarParametro(
+  cliente: ClienteDelServidor,
+  coachId: string,
+  informeId: string,
+  n: number,
+  regla: string,
+  clave: string,
+  valor: unknown,
+  dep: Dependencias = DEPENDENCIAS,
+): Promise<Resultado<Generada>> {
+  if (!esUuid(informeId) || !esN(n) || !/^[A-Z]{1,2}\d{0,2}$/.test(regla) || !CLAVE.test(clave)) return { ok: false, error: "Falta el parámetro." };
+  if (!rangoEditable(regla, clave)) return { ok: false, error: MOTIVOS_DE_LA_ENMIENDA.parametro_no_editable! };
+  if (valor === null || valor === undefined) return { ok: false, error: "Ese valor no vale." };
+  const e = await enmendar(cliente, informeId, n, `parametro.${regla.toLowerCase()}.${clave}`, valor);
+  if (!e.ok) return e;
+  return generarVersion(cliente, coachId, informeId, "parametros", {}, dep);
+}
+
+export async function retirarEnmienda(cliente: ClienteDelServidor, enmiendaId: string): Promise<Resultado<null>> {
+  if (!esUuid(enmiendaId)) return { ok: false, error: "Falta la enmienda." };
+  const r = await llamar(cliente, RPC_MOTOR.retirar, { p_id: enmiendaId });
+  return r.ok ? { ok: true, datos: null } : r;
+}
+
+/** «Mantener» una enmienda en conflicto: se vuelve a validar contra ESTA versión y se enmienda otra vez (la base retira la vieja de esa ruta). */
+export async function mantenerEnmienda(cliente: ClienteDelServidor, informeId: string, n: number, enmiendaId: string): Promise<Resultado<null>> {
+  if (!esUuid(informeId) || !esN(n) || !esUuid(enmiendaId)) return { ok: false, error: "Falta la enmienda." };
+  const ens = await leerEnmiendasVigentes(cliente, informeId);
+  if (!ens.ok) return ens;
+  const vieja = ens.datos.find((x) => x.id === enmiendaId);
+  if (!vieja) return { ok: false, error: "Esa enmienda ya no está." };
+  const tipo = vieja.ruta.split(".")[0];
+  if (tipo === "respuesta" || tipo === "parametro") return { ok: false, error: "Esa enmienda no se puede mantener." };
+  return enmendar(cliente, informeId, n, vieja.ruta, vieja.despues);
+}
+
+/* ── Revisar y aprobar ────────────────────────────────────────────────────── */
+
+export interface Revision {
+  version: VersionEntera;
+  /** La estructura FINAL (las enmiendas vigentes encima); `null` si la versión no tiene contenido. */
+  estructura: EstructuraDelInforme | null;
+  secciones: SeccionDelInforme[];
+  conflictos: ConflictoDeEnmienda[];
+  /** La validación entera de la estructura final (§3.3); `null` sin contenido. */
+  validacion: ValidacionFinal | null;
+  enmiendas: Enmienda[];
+}
+
+/** Lo que se aprobaría: la versión con las enmiendas vigentes y su validación final (§3.3). */
+export async function revisar(cliente: ClienteDelServidor, informeId: string, n: number): Promise<Resultado<Revision>> {
+  const v = await versionDe(cliente, informeId, n);
+  if (!v.ok) return v;
+  const ens = await leerEnmiendasVigentes(cliente, informeId);
+  if (!ens.ok) return ens;
+  return { ok: true, datos: revisionDe(v.datos, ens.datos) };
+}
+
+export function revisionDe(version: VersionEntera, enmiendas: readonly Enmienda[]): Revision {
+  const vigentes = enmiendas.filter(esVigente);
+  const e = estructuraDe(version);
+  if (!e) return { version, estructura: null, secciones: version.secciones ?? [], conflictos: [], validacion: null, enmiendas: vigentes };
+  const { estructura, validacion } = validacionFinal(e, vigentes);
+  return { version, estructura, secciones: estructura.secciones, conflictos: validacion.conflictos, validacion, enmiendas: vigentes };
+}
+
+/** Lo que cambió frente a lo entregado, si es material (D1) y qué haría la D-7 con ello. */
+export interface ResumenDeCambios {
+  cambios: CambiosEntreVersiones | null;
+  material: boolean;
+  motivos: CambioMaterial[];
+  /** Solo en una versión de D-7: qué haría el cron con el modo elegido (`decisionDeLaD7`). */
+  d7: DecisionDeLaD7 | null;
+}
+
+export function resumenDeCambios(version: Pick<VersionEntera, "cambios" | "motivo">, validacion: ValidacionFinal | null, modo: ModoD7 | null): ResumenDeCambios {
+  const cambios = (version.cambios as CambiosEntreVersiones | null) ?? null;
+  const { material, motivos } = cambioMaterial(cambios ?? { clima: null, carrera_cambio: false }, {
+    conflictos: validacion?.conflictos.length ?? 0,
+    rechazos: Object.keys(validacion?.rechazos ?? {}).length,
+  });
+  return { cambios, material, motivos, d7: version.motivo === "d7" && modo ? decisionDeLaD7(modo, material) : null };
+}
+
+export async function aprobar(cliente: ClienteDelServidor, informeId: string, n: number, d7Modo: ModoD7): Promise<Resultado<{ hash: string }>> {
+  if (!esUuid(informeId) || !esN(n)) return { ok: false, error: "Falta la versión." };
+  if (!(MODOS_D7 as readonly string[]).includes(d7Modo)) return { ok: false, error: "Elige el modo de la D-7." };
+  const r = await revisar(cliente, informeId, n);
+  if (!r.ok) return r;
+  const { version, estructura, validacion } = r.datos;
+  if (!esEditable(version.estado)) return { ok: false, error: "Esta versión no está por aprobar." };
+  if (!estructura || !validacion) return { ok: false, error: "Esta versión no tiene contenido." };
+  const c = validacion.conflictos.length;
+  if (c > 0) return { ok: false, error: `${c} ${c === 1 ? "enmienda en conflicto" : "enmiendas en conflicto"}.` };
+  if (Object.keys(validacion.rechazos).length > 0) return { ok: false, error: "Algún texto no pasa el validador." };
+  if (!validacion.entradasIaLimpias) return { ok: false, error: "La estructura final no vale." };
+  const hash = huella(estructura);
+  const final = {
+    ...estructura,
+    cambios: version.cambios,
+    clima_origen: version.clima_origen ?? "tipico",
+    modelo: version.modelo,
+    coste_usd: version.coste_usd,
+    reglas_version: version.reglas_version,
+  };
+  const a = await llamar(cliente, RPC_MOTOR.aprobar, { p_informe_id: informeId, p_n: n, p_final: final, p_hash: hash, p_d7_modo: d7Modo });
+  return a.ok ? { ok: true, datos: { hash } } : a;
+}
+
+/* ── Entregar ─────────────────────────────────────────────────────────────── */
+
+export interface ResultadoDeEntregar {
+  canal: Canal;
+  resultado: ResultadoDeEntrega;
+}
+
+/**
+ * Entrega la versión aprobada por cada canal (§5.4): Nexo = push al atleta;
+ * PDF = lo guarda el entrenador desde `/competiciones/[id]/imprimir` y lo
+ * apunta aquí; correo = fase 4 (sin proveedor). Cada canal deja su fila en
+ * `informes_carrera_entregas`, y la base copia la versión a la fila.
+ */
+export async function entregar(cliente: ClienteDelServidor, informeId: string, n: number, canales: readonly Canal[], dep: Dependencias = DEPENDENCIAS): Promise<Resultado<ResultadoDeEntregar[]>> {
+  if (!esUuid(informeId) || !esN(n)) return { ok: false, error: "Falta la versión." };
+  const unicos = [...new Set(canales)].filter((c): c is Canal => c === "nexo" || c === "pdf" || c === "correo");
+  if (unicos.length === 0) return { ok: false, error: "Elige al menos un canal." };
+  const ex = await expedienteDe(cliente, informeId);
+  if (!ex.ok) return ex;
+  const e = ex.datos;
+  const vs = comoResultado(await leerVersiones(cliente, informeId), "No se pudieron leer las versiones.");
+  if (!vs.ok) return vs;
+  const vigente = versionVigente(vs.datos);
+  if (!vigente || vigente.n !== n) return { ok: false, error: "Esa versión no es la aprobada." };
+  const fuera: ResultadoDeEntregar[] = [];
+  for (const canal of unicos) {
+    let resultado: ResultadoDeEntrega;
+    if (canal === "nexo") {
+      if (!e.athlete_id) return { ok: false, error: "Nexo solo para atletas con la app." };
+      resultado = await dep.avisarAtleta(cliente, e.athlete_id, informeId, nombreDeLaCarrera(e));
+    } else if (canal === "correo") {
+      // Fase 4: Resend + `preparar_envios` desde la RPC.
+      resultado = "sin_proveedor";
+    } else {
+      resultado = "ok";
+    }
+    const r = await llamar(cliente, RPC_MOTOR.entregar, { p_secreto: null, p_informe_id: informeId, p_n: n, p_canal: canal, p_resultado: resultado });
+    if (!r.ok) return r;
+    fuera.push({ canal, resultado });
+  }
+  return { ok: true, datos: fuera };
+}
+
+const nombreDeLaCarrera = (e: Expediente) => e.entradas.carrera?.nombre ?? "tu carrera";
+
+/* ── Descartar y rechazar ─────────────────────────────────────────────────── */
+
+export async function descartar(cliente: ClienteDelServidor, informeId: string, n: number): Promise<Resultado<null>> {
+  if (!esUuid(informeId) || !esN(n)) return { ok: false, error: "Falta la versión." };
+  const r = await llamar(cliente, RPC_MOTOR.descartar, { p_informe_id: informeId, p_n: n });
+  return r.ok ? { ok: true, datos: null } : r;
+}
+
+/** Rechaza la petición (D12) con un motivo corto que verá el atleta: sin correos, teléfonos, enlaces ni frases prohibidas. */
+export async function rechazar(cliente: ClienteDelServidor, informeId: string, motivo: string): Promise<Resultado<null>> {
+  if (!esUuid(informeId)) return { ok: false, error: "Falta el informe." };
+  const limpio = motivo.trim().replace(/\s+/g, " ");
+  if (!limpio) return { ok: false, error: "Escribe el motivo." };
+  if (limpio.length > TOPES.rechazo) return { ok: false, error: `Como mucho ${TOPES.rechazo} caracteres.` };
+  const rechazos: Rechazo[] = [];
+  const correo = CORREO.exec(limpio);
+  if (correo) rechazos.push({ clave: "correo", fragmento: correo[0] });
+  const tel = TELEFONO.exec(limpio);
+  if (tel) rechazos.push({ clave: "telefono", fragmento: tel[0].trim() });
+  if (limpio.search(ENLACE) >= 0) rechazos.push({ clave: "enlace", fragmento: "" });
+  rechazos.push(...buscarFrasesProhibidas(limpio, contextoDelValidador({ plan: null, clima: null })));
+  if (rechazos.length > 0) return { ok: false, error: "El motivo no pasa el validador.", rechazos };
+  const r = await llamar(cliente, RPC_MOTOR.rechazar, { p_informe_id: informeId, p_motivo: limpio });
+  return r.ok ? { ok: true, datos: null } : r;
+}

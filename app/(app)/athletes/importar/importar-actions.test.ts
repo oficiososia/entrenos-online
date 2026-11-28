@@ -221,7 +221,7 @@ describe("guardarCompeticionesAction", () => {
     const bd = estado.bd as BdFalsa;
     expect(bd.filas("carreras")).toEqual([expect.objectContaining({ fecha: "2026-06-07", alta: "importacion", coach_id: COACH })]);
     expect(bd.filas("athlete_goal_events")).toEqual([expect.objectContaining({ athlete_id: ATLETA, priority: "C" })]);
-    expect(revalidatePathMock).toHaveBeenCalledWith("/carreras", "page");
+    expect(revalidatePathMock).toHaveBeenCalledWith("/competiciones/carreras", "page");
   });
 
   it("el borde: un tipo, unos tramos o una fecha que no son, nada", async () => {

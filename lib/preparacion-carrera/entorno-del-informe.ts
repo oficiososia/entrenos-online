@@ -28,7 +28,8 @@
  *     dos fechas.
  *
  * LICENCIA: todo lo que pinte esto lleva `ATRIBUCION_OSM` (ODbL 1.0).
- * Puro: sin red ni reloj. Lo llaman `generar.ts` y la página del informe.
+ * Puro: sin red ni reloj. El recorte lo hace el motor al armar la versión
+ * (`motor/preparar.ts`); lo demás lo usan los pintados (informe, guía y chat).
  */
 
 /** La tabla (migración 20261128100000_entorno_y_logistica.sql). */

@@ -82,3 +82,35 @@ describe("validarTextoDeIa — sin cifras propias y solo marcadores conocidos", 
     expect(validarTextoDeIa("Toma {{hidratos}} por kilo y hora.", { hidratos: "1 g" }, CTX).map((r) => r.clave)).toContain("hidratos_por_kilo_y_hora");
   });
 });
+
+// Batería de ataques del 28-nov (cifras que no son ASCII y números en letras que se escapaban).
+describe("ataques: cifras disfrazadas", () => {
+  it.each([
+    "Toma ５００ ml antes de salir.", // dígitos de ancho completo
+    "Toma ٥٠٠ ml antes de salir.", // arábigo-índicos
+    "Toma 𝟱𝟬𝟬 ml antes de salir.", // matemáticos en negrita
+    "Toma ½ litro antes de salir.", // fracción de un solo carácter
+    "Toma ² geles.", // superíndice
+  ])("validarTextoDeIa rechaza la cifra de «%s»", (t) => {
+    expect(validarTextoDeIa(t, {}, CTX).map((r) => r.clave)).toContain("cifra_suelta");
+  });
+
+  it.each([
+    "Lleva una docena de geles.",
+    "Bebe medio millar de mililitros.",
+    "Lleva el doble de geles.",
+    "Take five hundred ml of water.",
+    "Drink one liter before the start.",
+  ])("validarTextoDeIa rechaza el número en letras de «%s»", (t) => {
+    expect(validarTextoDeIa(t, {}, CTX).map((r) => r.clave)).toContain("numero_en_letras");
+  });
+
+  it("la cafeína con dígitos de ancho completo también cuenta", () => {
+    expect(claves("Toma ３００ mg de cafeína.")).toContain("cafeina_mas_de_200");
+    expect(claves("Toma ٣٠٠ mg de cafeína.")).toContain("cafeina_mas_de_200");
+  });
+
+  it("el texto normal sigue pasando", () => {
+    expect(validarTextoDeIa("Una de las botellas, mejor con agua; el doble tramo de bici es llano.", {}, CTX)).toEqual([]);
+  });
+});

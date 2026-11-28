@@ -48,9 +48,9 @@ Página pública (sin cuenta, Vercel)
 Supabase: petición «sin confirmar» (se borra a las 72 h si no se confirma)
   ▼  correo de confirmación (proveedor de correo)
 Confirmada ─► motor de REGLAS (cifras con fuente; brief de hidratación §10)
-            ─► OpenAI: solo carrera + bandas + cifras/marcadores (sin identidad ni salud)
+            ─► Anthropic (Claude): solo carrera + bandas + cifras/marcadores (sin identidad ni salud)
             ─► PDF en almacenamiento privado ─► correo con enlace que caduca
-D-7: cron ─► Open-Meteo (coordenada de la CARRERA) ─► reglas ─► OpenAI ─► PDF nuevo ─► aviso
+D-7: cron ─► Open-Meteo (coordenada de la CARRERA) ─► reglas ─► Anthropic ─► PDF nuevo ─► aviso
 Casilla comercial confirmada ─► lista del entrenador (correo, nombre, carrera) ─► correos con baja en un toque
 Purga diaria: 72 h sin confirmar · 30 días tras la carrera (máx. 12 meses) · comerciales a 12 meses o baja
 Nexo: misma cadena desde la ficha (6.1.b), aviso por push, sin cruzar con la página pública
@@ -67,7 +67,7 @@ Nexo: misma cadena desde la ficha (6.1.b), aviso por push, sin cruzar con la pá
 | ¿Información? | Por capas (LOPDGDD art. 11; AEPD, *Guía para el cumplimiento del deber de informar*; WP260 rev.01): primera capa en el formulario, segunda en la política (`TEXTOS.md` §1 y §5) |
 | ¿Derechos sin cuenta? | Enlace personal en cada correo (ver, descargar, borrar, darse de baja) y el correo de contacto; respuesta en un mes (art. 12.3) |
 | ¿Opinión de los interesados (art. 35.9)? | No procede consulta formal; propuesta: probar los textos con 3-5 atletas antes de abrir |
-| ¿Transferencias? | EE. UU. con DPF o cláusulas tipo **[VERIFICAR]**; a OpenAI sin identidad |
+| ¿Transferencias? | EE. UU. con DPF o cláusulas tipo **[VERIFICAR]**; a Anthropic sin identidad |
 
 ## 4. Riesgos y medidas (art. 35.7.c y d)
 
@@ -79,7 +79,7 @@ producto (lo construye un agente) · **D** dueño o responsable · **A** abogado
 | **R-01** | **Datos de salud en un formulario público** (peso, síntomas digestivos): se guardan, se filtran o llegan a quien no deben | Media (B) / — (A) | Alta | **A: no pedirlos.** Si B: opcionales, casilla explícita aparte, no van a la IA, el entrenador no los ve, se borran con la petición | D (DU-01, DU-02), P | A: **nulo** · B: Bajo-Medio |
 | **R-02** | **La pauta hace daño**: hiponatremia por beber de más, molestias digestivas por hidratos que no ha entrenado, empujar a restringir comida a quien tiene un trastorno alimentario | Media | **Alta** | Reglas del brief §10: **bandas, no litros/hora**; **silencio por debajo de ~60 min**; **nunca** «bebe todo lo que puedas» ni «adelántate a la sed»; nada de mg de sodio personalizados; aviso de que **ganar peso** en carrera es señal de alarma; empezar por lo que ya tolera en entreno; descargo visible en formulario, correo y PDF (`TEXTOS.md` §4) y a quién consultar; nunca hablar de perder peso ni de déficit calórico | P, D (revisa el entrenador) | Medio → **Bajo** |
 | **R-03** | **La IA inventa** cifras, reglas de la carrera o consejos prohibidos | Media | Alta | La IA **no escribe cifras**: se ponen por plantilla después; validador que rechaza el texto si trae números, unidades (L/h, mg) o frases de la lista prohibida del brief §10(c), y entonces se usa un texto fijo sin IA; la IA solo resume datos de la carrera que se le pasan, con la **fecha y el enlace** al reglamento oficial; el entrenador aprueba las plantillas y una muestra antes de abrir | P, D | Medio → **Bajo** |
-| **R-04** | **OpenAI retiene o reutiliza** lo que recibe | Baja | Media (A) / Alta (B) | No recibe identidad ni salud (`REGISTRO.md` §2.3); `store: false`; compartir datos con OpenAI **desactivado**; DPA firmado; valorar retención cero y residencia en Europa **[VERIFICAR]** | D (DU-05), P | **Bajo** |
+| **R-04** | **El proveedor de IA (Anthropic) retiene o reutiliza** lo que recibe | Baja | Media (A) / Alta (B) | No recibe identidad ni salud (`REGISTRO.md` §2.3); su API no tiene `store: false` (la retención la fijan su política y el contrato); DPA aceptado; valorar retención cero **[VERIFICAR]** | D (DU-14), P | **Bajo** |
 | **R-05** | **El informe llega a otra persona**: alguien escribe un correo ajeno o se equivoca al teclear; acoso por correo a un tercero | Media | Media | **Doble confirmación** antes de generar nada; el correo de confirmación no dice nada del contenido; enlace con caducidad; si no se confirma, borrado en 72 h | P | **Bajo** |
 | **R-06** | **Robots**: altas masivas, correo basura a terceros, gasto en la IA que tumba el servicio | Alta | Media | Protección contra bots, campo trampa, límites por IP (con huella) y por correo, tope diario de informes y de gasto en OpenAI (límite de presupuesto en su panel), alerta si se alcanza | P, D (DU-09) | **Bajo** |
 | **R-07** | **Comerciales sin consentimiento válido**: casilla premarcada, atada al informe o sin prueba | Media | Media | Casilla aparte, desmarcada, el informe llega igual; texto con versión y fecha guardados; doble confirmación; solo 18+; nada promocional en los correos del servicio | P | **Bajo** |
@@ -103,7 +103,7 @@ producto (lo construye un agente) · **D** dueño o responsable · **A** abogado
 |---|---|
 | ¿Para qué se usa? | Solo redactar: no decide cifras ni a quién se ofrece nada |
 | ¿Qué datos ve? | `REGISTRO.md` §2.3: ninguno identificativo ni de salud |
-| ¿Se entrena con ellos? | No por nuestra parte; OpenAI, por sus condiciones de API, no **[VERIFICAR en el DPA]**; el programa de compartir datos con OpenAI, **apagado** |
+| ¿Se entrena con ellos? | No por nuestra parte; Anthropic, por sus condiciones comerciales de la API, no **[VERIFICAR en el DPA]** |
 | ¿Puede equivocarse? | Sí: por eso no escribe cifras y hay validador con texto de reserva (R-03) |
 | ¿Se dice que hay IA? | Sí, en la primera capa y en el PDF. El Reglamento de IA (UE) 2024/1689 no lo clasifica como alto riesgo (no está en el anexo III); sí obliga al responsable a la **alfabetización en IA** de quien lo use (art. 4) y fija obligaciones de **transparencia** (art. 50) cuyo alcance y calendario para este caso hay que confirmar ⚖️ **AB-09 [VERIFICAR estado tras el «ómnibus digital»]** |
 

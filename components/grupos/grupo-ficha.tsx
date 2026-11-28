@@ -194,7 +194,7 @@ export function PestanaCarreras({
         <CardHeader>
           <CardTitle>Carreras del grupo</CardTitle>
           <CardAction>
-            <Link href="/carreras" className="text-xs underline underline-offset-2 pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center">
+            <Link href="/competiciones/carreras" className="text-xs underline underline-offset-2 pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center">
               Calendario de carreras
             </Link>
           </CardAction>
@@ -222,7 +222,7 @@ export function PestanaCarreras({
         <CardHeader>
           <CardTitle>Carreras de los subgrupos</CardTitle>
           <CardAction>
-            <Link href="/carreras" className="text-xs underline underline-offset-2 pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center">
+            <Link href="/competiciones/carreras" className="text-xs underline underline-offset-2 pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center">
               Apuntar
             </Link>
           </CardAction>

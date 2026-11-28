@@ -10,6 +10,7 @@ import { CollapsibleSidebar } from "@/components/layout/sidebar";
 import { MobileSidebar } from "@/components/layout/mobile-sidebar";
 import type { EstadoLateral } from "@/components/layout/lateral-estado";
 import { ProveedorDeAyuda } from "@/components/ayuda/proveedor-de-ayuda";
+import { ProveedorDeContadores, type ContadoresDelMenu } from "@/components/layout/contadores-del-menu";
 
 interface AppShellProps {
   displayName: string;
@@ -17,6 +18,8 @@ interface AppShellProps {
   role?: string | null;
   /** Estado del lateral leído de la cookie por el layout de servidor. */
   estadoLateral: EstadoLateral;
+  /** Los números junto a las entradas del lateral, por `href`. */
+  contadores?: ContadoresDelMenu;
   children: React.ReactNode;
 }
 
@@ -36,12 +39,14 @@ interface AppShellProps {
  * estado): este componente monta el proveedor del lateral y pinta
  * `data-lateral`, del que cuelga la variante CSS `riel:` (`app/globals.css`).
  */
-export function AppShell({ estadoLateral, ...props }: AppShellProps) {
+export function AppShell({ estadoLateral, contadores = {}, ...props }: AppShellProps) {
   return (
     <SidebarCollapseProvider estadoInicial={estadoLateral}>
       {/* La ayuda («¿Qué quieres hacer?» y su paso a paso), en toda la app. */}
       <ProveedorDeAyuda>
-        <AppShellInner {...props} />
+        <ProveedorDeContadores contadores={contadores}>
+          <AppShellInner {...props} />
+        </ProveedorDeContadores>
       </ProveedorDeAyuda>
     </SidebarCollapseProvider>
   );
@@ -52,7 +57,7 @@ function AppShellInner({
   email,
   role,
   children,
-}: Omit<AppShellProps, "estadoLateral">) {
+}: Omit<AppShellProps, "estadoLateral" | "contadores">) {
   const { estado } = useSidebarCollapse();
 
   return (

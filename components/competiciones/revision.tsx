@@ -1,0 +1,1003 @@
+"use client";
+
+/**
+ * LA REVISIÓN de un informe (MOTOR-UNICO.md §5.3–5.5): la vista densa con la
+ * edición en su sitio (texto y nota; ocultar las secciones que se pueden), la
+ * tabla de cifras con regla, grado y fuente (D2: una cifra se cambia por su
+ * respuesta, que genera otra versión), la tabla de secciones con su origen y
+ * su validador (y Mantener o Retirar una enmienda en conflicto), los
+ * parámetros de cada regla (⚙, dentro de su `rango_editable`; otra versión),
+ * los cambios frente a lo entregado (y si son materiales para la D-7) y el
+ * historial. La versión aprobada se imprime en A4 (`/imprimir`, canal PDF). Encima, las acciones del momento:
+ * Generar o Rechazar (D12) una petición; Regenerar, Descartar y Aprobar un
+ * borrador (con el modo D-7, D1, y los canales); Entregar lo aprobado.
+ *
+ * iPad: horizontal (≥ 1280) vista a la izquierda y datos a la derecha;
+ * vertical, pestañas y la barra de acciones fija abajo. Sin hover: todo son
+ * botones de 44 px. La monta `app/(app)/competiciones/[id]/page.tsx`.
+ */
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import * as React from "react";
+import { toast } from "sonner";
+
+import {
+  aprobarAction,
+  cambiarParametroAction,
+  cambiarRespuestaAction,
+  descartarAction,
+  enmendarNotaAction,
+  enmendarTextoAction,
+  entregarAction,
+  generarAction,
+  mantenerEnmiendaAction,
+  ocultarSeccionAction,
+  rechazarAction,
+  retirarEnmiendaAction,
+} from "@/app/(app)/competiciones/actions";
+import { OptionButton } from "@/components/athletes/athlete-fields";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { fmtHoraDelDiaD, TEXTO_DEL_DIA_D } from "@/lib/preparacion-carrera/dia-d";
+import type { CifrasDelInforme, FotoDeLaCarrera, RespuestasDelFormulario, SeccionDelInforme } from "@/lib/preparacion-carrera/modelo";
+import { LIMITES_NUMERICOS_DE_RESPUESTA, VALORES_DE_RESPUESTA } from "@/lib/preparacion-carrera/modelo";
+import type { CambioMaterial, DecisionDeLaD7, FaseDeLaBandeja, ModoD7 } from "@/lib/preparacion-carrera/motor/ciclo";
+import type { Canal, Enmienda, VersionLigera } from "@/lib/preparacion-carrera/motor/queries";
+import type { ParametroEditable } from "@/lib/preparacion-carrera/motor/servidor";
+import type { PlanDelInforme } from "@/lib/preparacion-carrera/plan";
+import { cn } from "@/lib/utils";
+
+import { CAMBIO_MATERIAL, CANAL, DECISION_D7, ESTADO_DE_VERSION, FASE, fmtDiaCorto, fmtMomento, MODO_D7, RESULTADO } from "./etiquetas";
+import type { FilaDelHistorial } from "./historial";
+import { filasDeCifras, InformeDenso, TrazaCorta } from "./informe-denso";
+import { ROTULOS_DE_RESPUESTA } from "./lanzar";
+
+export interface CanalDisponible {
+  canal: Canal;
+  disponible: boolean;
+  motivo: string | null;
+}
+
+export interface DatosDeLaRevision {
+  informeId: string;
+  hoy: string;
+  fase: FaseDeLaBandeja;
+  destinatario: string;
+  carrera: { id: string | null; nombre: string; fecha: string | null; ciudad: string | null };
+  dias: number | null;
+  versiones: VersionLigera[];
+  /** La versión que se ve; null = no hay ninguna todavía. */
+  version: {
+    n: number;
+    estado: VersionLigera["estado"];
+    motivo: VersionLigera["motivo"];
+    editable: boolean;
+    foto: FotoDeLaCarrera | null;
+    cifras: CifrasDelInforme | null;
+    respuestas: RespuestasDelFormulario;
+    cambios: Record<string, unknown> | null;
+    error: string | null;
+  } | null;
+  secciones: SeccionDelInforme[];
+  conflictos: string[];
+  rechazos: Record<string, string[]>;
+  enmiendasVigentes: Enmienda[];
+  /** La versión que ve la persona hoy (en la fila); null = nada. */
+  entregada: number | null;
+  editables: string[];
+  ocultables: string[];
+  marcadores: string[];
+  solicitud: RespuestasDelFormulario | null;
+  rechazo: string | null;
+  canales: CanalDisponible[];
+  d7Defecto: ModoD7;
+  historial: FilaDelHistorial[];
+  nota: string;
+  /** Topes del texto y la nota (`TOPES_DE_ENMIENDA`, motor/enmiendas.ts). */
+  topes: { texto: number; nota: number };
+  /** Por regla (`R1`…), los parámetros que se pueden cambiar desde aquí (⚙). */
+  parametros: Record<string, ParametroEditable[]>;
+  /** La validación final de la versión abierta: textos que pasan / con texto. */
+  validador: { validas: number; conTexto: number } | null;
+  /** ¿Es material lo que cambió frente a lo entregado (D1)? Y, en una D-7, qué haría con el modo elegido. */
+  material: { material: boolean; motivos: CambioMaterial[]; d7: DecisionDeLaD7 | null } | null;
+  /** La versión aprobada o entregada que se imprime en A4; null = ninguna. */
+  imprimir: number | null;
+}
+
+type Pestana = "vista" | "cifras" | "secciones" | "historial";
+
+/* ── Piezas ───────────────────────────────────────────────────────────────── */
+
+function Rechazos({ rechazos }: { rechazos: Array<{ clave: string; fragmento: string }> }) {
+  if (rechazos.length === 0) return null;
+  return (
+    <ul className="flex flex-wrap gap-1.5">
+      {rechazos.map((r, i) => (
+        <li key={`${r.clave}-${i}`}>
+          <Badge variant="destructive">
+            ✗ {r.clave}
+            {r.fragmento ? ` «${r.fragmento}»` : ""}
+          </Badge>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function Editor({
+  titulo,
+  inicial,
+  tope,
+  marcadores,
+  guardar,
+  cerrar,
+}: {
+  titulo: string;
+  inicial: string;
+  tope: number;
+  marcadores: string[];
+  guardar: (texto: string) => Promise<{ ok: boolean; error?: string; rechazos?: Array<{ clave: string; fragmento: string }> }>;
+  cerrar: () => void;
+}) {
+  const [texto, setTexto] = React.useState(inicial);
+  const [pendiente, startTransition] = React.useTransition();
+  const [rechazos, setRechazos] = React.useState<Array<{ clave: string; fragmento: string }>>([]);
+  const [error, setError] = React.useState<string | null>(null);
+  return (
+    <div className="mt-2 flex flex-col gap-2 rounded-md border border-border bg-muted/30 p-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="text-xs font-medium text-muted-foreground">{titulo}</span>
+        <div className="flex gap-2">
+          <Button
+            size="lg"
+            className="min-h-11"
+            disabled={pendiente || texto.trim().length > tope}
+            onClick={() =>
+              startTransition(async () => {
+                setError(null);
+                const r = await guardar(texto);
+                if (!r.ok) {
+                  setRechazos(r.rechazos ?? []);
+                  setError(r.error ?? "No se pudo guardar.");
+                  return;
+                }
+                cerrar();
+              })
+            }
+          >
+            Guardar
+          </Button>
+          <Button variant="outline" size="lg" className="min-h-11" disabled={pendiente} onClick={cerrar}>
+            Cancelar
+          </Button>
+        </div>
+      </div>
+      <Textarea value={texto} onChange={(e) => setTexto(e.target.value)} rows={6} disabled={pendiente} aria-label={titulo} />
+      <div className="flex flex-wrap items-center gap-2 text-xs">
+        <span className={cn("tabular-nums", texto.trim().length > tope ? "text-destructive" : "text-muted-foreground")}>
+          {texto.trim().length.toLocaleString("es-ES")} / {tope.toLocaleString("es-ES")}
+        </span>
+        <Rechazos rechazos={rechazos} />
+        {error && rechazos.length === 0 ? <span className="text-destructive">{error}</span> : null}
+      </div>
+      {marcadores.length > 0 ? (
+        <div className="flex flex-wrap gap-1">
+          {marcadores.map((m) => (
+            <button
+              key={m}
+              type="button"
+              disabled={pendiente}
+              onClick={() => setTexto((t) => `${t}${t.endsWith(" ") || t === "" ? "" : " "}{{${m}}}`)}
+              className="foco inline-flex min-h-11 items-center rounded-md border border-border px-2 font-mono text-[11px] text-muted-foreground"
+            >
+              {`{{${m}}}`}
+            </button>
+          ))}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function EditorDeRespuesta({
+  clave,
+  actual,
+  onCerrar,
+  guardar,
+}: {
+  clave: keyof RespuestasDelFormulario | null;
+  actual: unknown;
+  onCerrar: () => void;
+  guardar: (clave: string, valor: string | number) => Promise<void>;
+}) {
+  const [valor, setValor] = React.useState<string>("");
+  const [pendiente, startTransition] = React.useTransition();
+  const [ultima, setUltima] = React.useState<string | null>(null);
+  if (clave !== ultima) {
+    setUltima(clave);
+    setValor(actual === null || actual === undefined ? "" : String(actual));
+  }
+  const tramos = clave && clave in VALORES_DE_RESPUESTA ? (VALORES_DE_RESPUESTA[clave as keyof typeof VALORES_DE_RESPUESTA] as readonly string[]) : null;
+  const limites = clave && clave in LIMITES_NUMERICOS_DE_RESPUESTA ? LIMITES_NUMERICOS_DE_RESPUESTA[clave as keyof typeof LIMITES_NUMERICOS_DE_RESPUESTA] : null;
+  const numero = Number(valor);
+  const vale = tramos ? tramos.includes(valor) : !!limites && Number.isInteger(numero) && numero >= limites[0] && numero <= limites[1];
+  return (
+    <Dialog open={clave !== null} onOpenChange={(o) => (!o ? onCerrar() : undefined)}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>{clave ? clave.replace(/_/g, " ") : ""}</DialogTitle>
+        </DialogHeader>
+        {tramos ? (
+          <div role="radiogroup" className="flex flex-wrap gap-1.5">
+            {tramos.map((v) => (
+              <OptionButton key={v} selected={valor === v} disabled={pendiente} onClick={() => setValor(v)}>
+                {ROTULOS_DE_RESPUESTA[clave as string]?.[v] ?? v}
+              </OptionButton>
+            ))}
+          </div>
+        ) : limites ? (
+          <div className="flex items-center gap-2">
+            <Input inputMode="numeric" value={valor} onChange={(e) => setValor(e.target.value)} className="h-11 w-32 tabular-nums" aria-label={clave ?? ""} disabled={pendiente} />
+            <span className="text-xs text-muted-foreground">
+              {clave === "marca_s" ? "s" : "min"} · {limites[0]}–{limites[1]}
+            </span>
+          </div>
+        ) : null}
+        <DialogFooter>
+          <Button
+            size="lg"
+            className="min-h-11"
+            disabled={pendiente || !vale}
+            onClick={() =>
+              startTransition(async () => {
+                if (clave) await guardar(clave, tramos ? valor : Number(valor));
+              })
+            }
+          >
+            {pendiente ? "Generando…" : "Cambiar y regenerar"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function EditorDeParametros({
+  parametros,
+  onCerrar,
+  guardar,
+}: {
+  parametros: ParametroEditable[] | null;
+  onCerrar: () => void;
+  guardar: (p: ParametroEditable, valor: number) => Promise<void>;
+}) {
+  const [elegido, setElegido] = React.useState<ParametroEditable | null>(null);
+  const [valor, setValor] = React.useState("");
+  const [pendiente, startTransition] = React.useTransition();
+  const [ultimos, setUltimos] = React.useState<ParametroEditable[] | null>(null);
+  if (parametros !== ultimos) {
+    setUltimos(parametros);
+    const p = parametros?.[0] ?? null;
+    setElegido(p);
+    setValor(p ? String(p.valor) : "");
+  }
+  const numero = Number(valor.replace(",", "."));
+  const vale = !!elegido && valor.trim() !== "" && Number.isFinite(numero) && numero >= elegido.min && numero <= elegido.max && numero !== elegido.valor;
+  return (
+    <Dialog open={parametros !== null} onOpenChange={(o) => (!o ? onCerrar() : undefined)}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>⚙ {parametros?.[0]?.regla ?? ""}</DialogTitle>
+        </DialogHeader>
+        <div role="radiogroup" className="flex flex-wrap gap-1.5">
+          {(parametros ?? []).map((p) => (
+            <OptionButton
+              key={p.clave}
+              selected={elegido?.clave === p.clave}
+              disabled={pendiente}
+              onClick={() => {
+                setElegido(p);
+                setValor(String(p.valor));
+              }}
+            >
+              {p.clave.replace(/_/g, " ")}
+            </OptionButton>
+          ))}
+        </div>
+        {elegido ? (
+          <div className="flex items-center gap-2">
+            <Input inputMode="decimal" value={valor} onChange={(e) => setValor(e.target.value)} className="h-11 w-32 tabular-nums" aria-label={elegido.clave} disabled={pendiente} />
+            <span className="text-xs tabular-nums text-muted-foreground">
+              {elegido.min}–{elegido.max} · por defecto {elegido.porDefecto}
+            </span>
+          </div>
+        ) : null}
+        <DialogFooter>
+          <Button
+            size="lg"
+            className="min-h-11"
+            disabled={pendiente || !vale}
+            onClick={() =>
+              startTransition(async () => {
+                if (elegido) await guardar(elegido, numero);
+              })
+            }
+          >
+            {pendiente ? "Generando…" : "Cambiar y regenerar"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function HojaDeAprobar({
+  abierta,
+  onCerrar,
+  datos,
+  soloEntregar,
+}: {
+  abierta: boolean;
+  onCerrar: () => void;
+  datos: DatosDeLaRevision;
+  soloEntregar: boolean;
+}) {
+  const router = useRouter();
+  const [modo, setModo] = React.useState<ModoD7>(datos.d7Defecto);
+  const disponibles = datos.canales.filter((c) => c.disponible).map((c) => c.canal);
+  const [canales, setCanales] = React.useState<Canal[]>(disponibles.slice(0, 1));
+  const [pendiente, startTransition] = React.useTransition();
+  const v = datos.version!;
+  const conRechazo = Object.keys(datos.rechazos).length;
+  const conTexto = datos.validador?.conTexto ?? datos.secciones.filter((s) => s.texto.trim() !== "").length;
+  const validas = datos.validador?.validas ?? conTexto - conRechazo;
+  const cambios = textoDeCambios(v.cambios);
+  const material = datos.material?.material ? datos.material.motivos.map((m) => CAMBIO_MATERIAL[m]).join(" · ") : null;
+
+  const hacer = (entregarTambien: boolean) =>
+    startTransition(async () => {
+      // El PDF no se entrega aquí: se guarda desde la hoja A4 y se apunta allí (canal `pdf`).
+      const conPdf = entregarTambien && canales.includes("pdf");
+      const otros = entregarTambien ? canales.filter((c) => c !== "pdf") : [];
+      if (soloEntregar) {
+        if (otros.length > 0) {
+          const r = await entregarAction(datos.informeId, v.n, otros);
+          if (!r.ok) {
+            toast.error(r.error);
+            return;
+          }
+          toast.success(r.datos.map((e) => `${CANAL[e.canal]}: ${RESULTADO[e.resultado]}`).join(" · "));
+        }
+      } else {
+        const r = await aprobarAction(datos.informeId, v.n, modo, otros);
+        if (!r.ok) {
+          toast.error(r.error);
+          router.refresh();
+          return;
+        }
+        toast.success(r.datos.entregas.length > 0 ? `Aprobada · ${r.datos.entregas.map((e) => `${CANAL[e.canal]}: ${RESULTADO[e.resultado]}`).join(" · ")}` : "Aprobada");
+      }
+      onCerrar();
+      if (conPdf) router.push(`/competiciones/${datos.informeId}/imprimir`);
+      else router.refresh();
+    });
+
+  return (
+    <Dialog open={abierta} onOpenChange={(o) => (!o ? onCerrar() : undefined)}>
+      <DialogContent className="sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>{soloEntregar ? `Entregar v${v.n}` : `Aprobar v${v.n}`}</DialogTitle>
+        </DialogHeader>
+        <table className="w-full text-sm">
+          <tbody>
+            {!soloEntregar ? (
+              <>
+                <tr className="border-t border-border">
+                  <th scope="row" className="py-2 pr-3 text-left font-medium text-muted-foreground">Validador</th>
+                  <td className={cn("py-2", conRechazo > 0 && "text-destructive")}>
+                    {conRechazo > 0 ? `✗ ${conRechazo}` : "✓"} {validas} de {conTexto}
+                  </td>
+                </tr>
+                <tr className="border-t border-border">
+                  <th scope="row" className="py-2 pr-3 text-left font-medium text-muted-foreground">Enmiendas</th>
+                  <td className={cn("py-2", datos.conflictos.length > 0 && "text-destructive")}>
+                    {datos.enmiendasVigentes.length} vigentes · {datos.conflictos.length} en conflicto
+                  </td>
+                </tr>
+                <tr className="border-t border-border">
+                  <th scope="row" className="py-2 pr-3 text-left font-medium text-muted-foreground">Cambios frente a la entregada</th>
+                  <td className={cn("py-2", material && "text-destructive")}>
+                    {datos.entregada ? cambios || "ninguno" : "—"}
+                    {material ? ` · material: ${material}` : ""}
+                  </td>
+                </tr>
+                {datos.material?.d7 ? (
+                  <tr className="border-t border-border">
+                    <th scope="row" className="py-2 pr-3 text-left font-medium text-muted-foreground">Esta D-7</th>
+                    <td className="py-2">{DECISION_D7[datos.material.d7]}</td>
+                  </tr>
+                ) : null}
+                <tr className="border-t border-border">
+                  <th scope="row" className="py-2 pr-3 text-left font-medium text-muted-foreground">D-7</th>
+                  <td className="py-2">
+                    <div role="radiogroup" aria-label="D-7" className="flex flex-wrap gap-1.5">
+                      {(Object.keys(MODO_D7) as ModoD7[]).map((m) => (
+                        <OptionButton key={m} selected={modo === m} disabled={pendiente} onClick={() => setModo(m)}>
+                          {MODO_D7[m]}
+                        </OptionButton>
+                      ))}
+                    </div>
+                  </td>
+                </tr>
+              </>
+            ) : null}
+            <tr className="border-t border-border align-top">
+              <th scope="row" className="py-2 pr-3 text-left font-medium text-muted-foreground">Entregar por</th>
+              <td className="py-2">
+                <div className="flex flex-col gap-1">
+                  {datos.canales.map((c) => (
+                    <label key={c.canal} className={cn("flex min-h-11 items-center gap-2", !c.disponible && "opacity-50")}>
+                      <input
+                        type="checkbox"
+                        className="size-5"
+                        checked={canales.includes(c.canal)}
+                        disabled={!c.disponible || pendiente}
+                        onChange={(e) => setCanales((x) => (e.target.checked ? [...x, c.canal] : x.filter((y) => y !== c.canal)))}
+                      />
+                      <span>{CANAL[c.canal]}</span>
+                      {c.motivo ? <span className="text-xs text-muted-foreground">{c.motivo}</span> : null}
+                    </label>
+                  ))}
+                </div>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+        <DialogFooter>
+          {soloEntregar ? (
+            <Button size="lg" className="min-h-11" disabled={pendiente || canales.length === 0} onClick={() => hacer(true)}>
+              Entregar
+            </Button>
+          ) : (
+            <>
+              <Button variant="outline" size="lg" className="min-h-11" disabled={pendiente || datos.conflictos.length > 0 || conRechazo > 0} onClick={() => hacer(false)}>
+                Solo aprobar
+              </Button>
+              <Button size="lg" className="min-h-11" disabled={pendiente || datos.conflictos.length > 0 || conRechazo > 0 || canales.length === 0} onClick={() => hacer(true)}>
+                Aprobar y entregar
+              </Button>
+            </>
+          )}
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function Rechazar({ abierta, onCerrar, informeId }: { abierta: boolean; onCerrar: () => void; informeId: string }) {
+  const router = useRouter();
+  const [motivo, setMotivo] = React.useState("");
+  const [pendiente, startTransition] = React.useTransition();
+  const [error, setError] = React.useState<string | null>(null);
+  return (
+    <Dialog open={abierta} onOpenChange={(o) => (!o ? onCerrar() : undefined)}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Rechazar</DialogTitle>
+        </DialogHeader>
+        <Input value={motivo} maxLength={200} onChange={(e) => setMotivo(e.target.value)} placeholder="Motivo" aria-label="Motivo" className="h-11" disabled={pendiente} />
+        <div className="flex items-center justify-between text-xs">
+          <span className="tabular-nums text-muted-foreground">{motivo.trim().length} / 200</span>
+          {error ? <span className="text-destructive">{error}</span> : null}
+        </div>
+        <DialogFooter>
+          <Button
+            variant="destructive"
+            size="lg"
+            className="min-h-11"
+            disabled={pendiente || !motivo.trim()}
+            onClick={() =>
+              startTransition(async () => {
+                const r = await rechazarAction(informeId, motivo);
+                if (!r.ok) {
+                  setError(r.rechazos?.length ? r.rechazos.map((x) => x.clave).join(" · ") : r.error);
+                  return;
+                }
+                onCerrar();
+                router.refresh();
+              })
+            }
+          >
+            Rechazar
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** Los cambios frente a lo entregado, en una línea (`cambios` de la versión). */
+export function textoDeCambios(c: Record<string, unknown> | null): string {
+  if (!c) return "";
+  const fuera: string[] = [];
+  const par = (k: string, rotulo: string) => {
+    const x = c[k] as { antes?: unknown; ahora?: unknown } | undefined;
+    if (x && typeof x === "object") fuera.push(`${rotulo} ${fmtValor(x.antes)}→${fmtValor(x.ahora)}`);
+  };
+  par("hidratacion", "bebida");
+  par("sodio", "sodio");
+  par("hidratos_g_h", "hidratos");
+  par("ritmo_s", "ritmo");
+  par("neopreno", "neopreno");
+  if (Array.isArray(c.avisos_nuevos)) for (const a of c.avisos_nuevos) fuera.push(`aviso ${String(a)}`);
+  if (c.carrera_cambio === true) fuera.push("la carrera cambió");
+  return fuera.join(" · ");
+}
+
+function fmtValor(v: unknown): string {
+  if (v === null || v === undefined) return "—";
+  if (typeof v === "object" && v && "min" in v && "max" in v) return `${(v as { min: number }).min}–${(v as { max: number }).max}`;
+  if (typeof v === "object" && v && "rapido" in v && "lento" in v) return `${Math.round((v as { rapido: number }).rapido / 60)}–${Math.round((v as { lento: number }).lento / 60)} min`;
+  return String(v);
+}
+
+/* ── La pantalla ──────────────────────────────────────────────────────────── */
+
+export function Revision({ datos }: { datos: DatosDeLaRevision }) {
+  const router = useRouter();
+  const [pestana, setPestana] = React.useState<Pestana>("vista");
+  const [editando, setEditando] = React.useState<string | null>(null);
+  const [respuesta, setRespuesta] = React.useState<keyof RespuestasDelFormulario | null>(null);
+  const [regla, setRegla] = React.useState<string | null>(null);
+  const [aprobar, setAprobar] = React.useState<"aprobar" | "entregar" | null>(null);
+  const [rechazar, setRechazar] = React.useState(false);
+  const [pendiente, startTransition] = React.useTransition();
+  const v = datos.version;
+  const editable = !!v?.editable;
+  const plan = v?.cifras?.plan as PlanDelInforme | undefined;
+  const conflictoDe = (clave: string) => datos.enmiendasVigentes.find((e) => datos.conflictos.includes(e.id) && e.ruta.split(".").slice(1).join(".") === clave);
+  const ir = (n: number) => router.push(`/competiciones/${datos.informeId}?v=${n}`);
+
+  const accion = (fn: () => Promise<{ ok: boolean; error?: string } & ({ datos?: unknown } | object)>, ok?: (d: unknown) => void) =>
+    startTransition(async () => {
+      const r = (await fn()) as { ok: boolean; error?: string; datos?: unknown };
+      if (!r.ok) {
+        toast.error(r.error ?? "No se pudo.");
+        router.refresh();
+        return;
+      }
+      if (ok) ok(r.datos);
+      else router.refresh();
+    });
+
+  const generar = (motivo: "solicitud" | "regenerar") =>
+    accion(
+      () => generarAction(datos.informeId, motivo),
+      (d) => ir((d as { n: number }).n),
+    );
+
+  const esSolicitud = datos.fase === "solicitado";
+  const aprobada = v?.estado === "aprobada";
+  const entregadaVista = v?.estado === "entregada" && datos.entregada === v.n;
+  const otroCanal = entregadaVista && datos.canales.some((c) => c.disponible);
+
+  const barra = (
+    <div className="flex flex-wrap items-center justify-end gap-2">
+      {esSolicitud ? (
+        <>
+          <Button variant="outline" size="lg" className="min-h-11" disabled={pendiente} onClick={() => setRechazar(true)}>
+            Rechazar
+          </Button>
+          <Button size="lg" className="min-h-11" disabled={pendiente} onClick={() => generar("solicitud")}>
+            {pendiente ? "Generando…" : "Generar"}
+          </Button>
+        </>
+      ) : null}
+      {!esSolicitud && v && (editable || v.estado === "error" || v.estado === "generando") ? (
+        <>
+          <Button variant="outline" size="lg" className="min-h-11" disabled={pendiente} onClick={() => generar("regenerar")}>
+            Regenerar
+          </Button>
+          <Button variant="outline" size="lg" className="min-h-11" disabled={pendiente} onClick={() => accion(() => descartarAction(datos.informeId, v.n))}>
+            Descartar
+          </Button>
+        </>
+      ) : null}
+      {editable ? (
+        <Button size="lg" className="min-h-11" disabled={pendiente} onClick={() => setAprobar("aprobar")}>
+          Aprobar ▸
+        </Button>
+      ) : null}
+      {datos.imprimir !== null && v && v.n === datos.imprimir ? (
+        <Button variant="outline" size="lg" className="min-h-11" render={<Link href={`/competiciones/${datos.informeId}/imprimir`} />}>
+          PDF
+        </Button>
+      ) : null}
+      {aprobada || otroCanal ? (
+        <Button size="lg" className="min-h-11" disabled={pendiente} onClick={() => setAprobar("entregar")}>
+          Entregar ▸
+        </Button>
+      ) : null}
+    </div>
+  );
+
+  const vista = v?.cifras && v.foto ? (
+    <div className="flex flex-col gap-3">
+      {editable ? (
+        <div className="rounded-lg border border-dashed border-border px-3 py-2 text-sm">
+          <div className="flex min-h-11 items-center gap-2">
+            <p className="font-medium">Nota de tu entrenador</p>
+            {editando !== "nota" ? (
+              <Button variant="ghost" size="lg" className="ml-auto min-h-11" onClick={() => setEditando("nota")} aria-label="Editar la nota">
+                ✎
+              </Button>
+            ) : null}
+          </div>
+          {editando === "nota" ? (
+            <Editor
+              titulo="Nota de tu entrenador"
+              inicial={datos.nota}
+              tope={datos.topes.nota}
+              marcadores={datos.marcadores}
+              cerrar={() => {
+                setEditando(null);
+                router.refresh();
+              }}
+              guardar={(t) => enmendarNotaAction(datos.informeId, v.n, t)}
+            />
+          ) : datos.nota ? (
+            <p className="whitespace-pre-line">{datos.nota}</p>
+          ) : null}
+        </div>
+      ) : null}
+      <InformeDenso
+        carrera={v.foto}
+        cifras={v.cifras}
+        secciones={datos.secciones.filter((s) => (s.clave as string) !== "nota" || !editable)}
+        conCifras={false}
+        cabeceraDeSeccion={(s) =>
+          editable ? (
+            <>
+              {datos.editables.includes(s.clave) && editando !== s.clave ? (
+                <Button variant="ghost" size="lg" className="min-h-11" onClick={() => setEditando(s.clave)} aria-label={`Editar ${s.titulo}`}>
+                  ✎
+                </Button>
+              ) : null}
+              {datos.ocultables.includes(s.clave) ? (
+                <Button
+                  variant="ghost"
+                  size="lg"
+                  className="min-h-11"
+                  disabled={pendiente}
+                  aria-pressed={s.visible === false}
+                  aria-label={s.visible === false ? `Mostrar ${s.titulo}` : `Ocultar ${s.titulo}`}
+                  onClick={() => accion(() => ocultarSeccionAction(datos.informeId, v.n, s.clave, s.visible !== false))}
+                >
+                  {s.visible === false ? "○" : "●"}
+                </Button>
+              ) : null}
+            </>
+          ) : null
+        }
+        pieDeSeccion={(s) =>
+          editando === s.clave ? (
+            <Editor
+              titulo={s.titulo}
+              inicial={s.texto}
+              tope={datos.topes.texto}
+              marcadores={datos.marcadores}
+              cerrar={() => {
+                setEditando(null);
+                router.refresh();
+              }}
+              guardar={(t) => enmendarTextoAction(datos.informeId, v.n, s.clave, t)}
+            />
+          ) : null
+        }
+      />
+    </div>
+  ) : (
+    <p className="text-sm text-muted-foreground">{v?.estado === "generando" ? "Generando…" : v?.error ? `Error: ${v.error}` : "Sin versión."}</p>
+  );
+
+  const cifras =
+    plan && v?.cifras ? (
+      <section aria-labelledby="t-cifras" className="flex flex-col gap-2">
+        <h2 id="t-cifras" className="text-base font-semibold">Cifras</h2>
+        <div className="overflow-x-auto rounded-lg border border-border">
+          <table className="w-full text-sm">
+            <thead className="bg-muted/50 text-left text-xs uppercase tracking-wide text-muted-foreground">
+              <tr>
+                <th scope="col" className="px-2 py-2 font-medium">Dato</th>
+                <th scope="col" className="px-2 py-2 font-medium">Valor</th>
+                <th scope="col" className="px-2 py-2 font-medium">Regla · grado</th>
+                <th scope="col" className="px-2 py-2 font-medium">Fuente</th>
+                <th scope="col" className="px-2 py-2">
+                  <span className="sr-only">Cambiar</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {filasDeCifras(plan, v.cifras, v.respuestas).map((f) => (
+                <tr key={f.clave} className="border-t border-border">
+                  <td className="px-2 py-1.5">{f.dato}</td>
+                  <td className="px-2 py-1.5 font-medium tabular-nums">{f.valor}</td>
+                  <td className="px-2 py-1.5">
+                    <TrazaCorta t={f.traza} />
+                  </td>
+                  <td className="px-2 py-1.5 text-xs text-muted-foreground">{f.fuente}</td>
+                  <td className="px-2 py-1 text-right">
+                    <div className="flex justify-end gap-1">
+                      {editable && datos.parametros[f.traza.regla] ? (
+                        <Button variant="ghost" size="lg" className="min-h-11 text-xs" disabled={pendiente} onClick={() => setRegla(f.traza.regla)}>
+                          ⚙ {f.traza.regla}
+                        </Button>
+                      ) : null}
+                      {editable && f.accion ? (
+                        <Button variant="ghost" size="lg" className="min-h-11 text-xs" disabled={pendiente} onClick={() => setRespuesta(f.accion!.clave)}>
+                          ✎ resp
+                        </Button>
+                      ) : null}
+                    </div>
+                  </td>
+                </tr>
+              ))}
+              {(v.cifras.dia_d?.filas ?? [])
+                .filter((x) => x.origen.tipo === "oficial")
+                .map((x) => (
+                  <tr key={x.clave} className="border-t border-border">
+                    <td className="px-2 py-1.5">{TEXTO_DEL_DIA_D[x.clave]}</td>
+                    <td className="px-2 py-1.5 font-medium tabular-nums">{fmtHoraDelDiaD(x)}</td>
+                    <td className="px-2 py-1.5 text-xs">oficial</td>
+                    <td className="px-2 py-1.5 text-xs">
+                      {x.origen.tipo === "oficial" && x.origen.url ? (
+                        <a href={x.origen.url} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center underline underline-offset-2">
+                          web ↗
+                        </a>
+                      ) : (
+                        "—"
+                      )}
+                    </td>
+                    <td className="px-2 py-1 text-right">
+                      {datos.carrera.id ? (
+                        <Link href={`/competiciones/catalogo/${datos.carrera.id}`} className="inline-flex min-h-11 items-center text-xs underline underline-offset-2">
+                          ficha ↗
+                        </Link>
+                      ) : null}
+                    </td>
+                  </tr>
+                ))}
+            </tbody>
+          </table>
+        </div>
+        {datos.solicitud ? <Respuestas titulo="Petición" respuestas={datos.solicitud} /> : null}
+        <Respuestas titulo="Respuestas de esta versión" respuestas={v.respuestas} />
+      </section>
+    ) : datos.solicitud ? (
+      <Respuestas titulo="Petición" respuestas={datos.solicitud} />
+    ) : null;
+
+  const secciones = datos.secciones.length > 0 ? (
+    <section aria-labelledby="t-secciones" className="flex flex-col gap-2">
+      <h2 id="t-secciones" className="text-base font-semibold">Secciones</h2>
+      <div className="overflow-x-auto rounded-lg border border-border">
+        <table className="w-full text-sm">
+          <thead className="bg-muted/50 text-left text-xs uppercase tracking-wide text-muted-foreground">
+            <tr>
+              <th scope="col" className="px-2 py-2 font-medium">Sección</th>
+              <th scope="col" className="px-2 py-2 font-medium">Origen</th>
+              <th scope="col" className="px-2 py-2 font-medium">Validador</th>
+              <th scope="col" className="px-2 py-2 font-medium">Visible</th>
+              <th scope="col" className="px-2 py-2">
+                <span className="sr-only">Acciones</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {datos.secciones.map((s) => {
+              const conflicto = conflictoDe(s.clave);
+              const rech = datos.rechazos[s.clave];
+              return (
+                <tr key={s.clave} className="border-t border-border">
+                  <td className="px-2 py-1.5">{s.titulo}</td>
+                  <td className="px-2 py-1.5 text-xs">{s.origen === "ia" ? "IA" : (s.origen ?? "reglas")}</td>
+                  <td className={cn("px-2 py-1.5 text-xs", (conflicto || rech) && "text-destructive")}>{conflicto ? "⚠ conflicto" : rech ? `✗ ${rech.join(" · ")}` : "✓"}</td>
+                  <td className="px-2 py-1.5">{s.visible === false ? "○" : "●"}</td>
+                  <td className="px-2 py-1 text-right">
+                    {editable && conflicto ? (
+                      <div className="flex justify-end gap-1">
+                        <Button variant="outline" size="lg" className="min-h-11 text-xs" disabled={pendiente} onClick={() => accion(() => mantenerEnmiendaAction(datos.informeId, v!.n, conflicto.id))}>
+                          Mantener
+                        </Button>
+                        <Button variant="outline" size="lg" className="min-h-11 text-xs" disabled={pendiente} onClick={() => accion(() => retirarEnmiendaAction(datos.informeId, conflicto.id))}>
+                          Retirar
+                        </Button>
+                      </div>
+                    ) : editable && datos.editables.includes(s.clave) ? (
+                      <Button
+                        variant="ghost"
+                        size="lg"
+                        className="min-h-11"
+                        aria-label={`Editar ${s.titulo}`}
+                        onClick={() => {
+                          setEditando(s.clave);
+                          setPestana("vista");
+                        }}
+                      >
+                        ✎
+                      </Button>
+                    ) : null}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      {datos.entregada && v && v.n !== datos.entregada ? (
+        <p className="text-sm">
+          <span className="text-muted-foreground">Cambios frente a v{datos.entregada}: </span>
+          {textoDeCambios(v.cambios) || "ninguno"}
+          {datos.material?.material ? <span className="text-destructive"> · material: {datos.material.motivos.map((m) => CAMBIO_MATERIAL[m]).join(" · ")}</span> : null}
+        </p>
+      ) : null}
+    </section>
+  ) : null;
+
+  const historial = (
+    <section aria-labelledby="t-historial" className="flex flex-col gap-2">
+      <h2 id="t-historial" className="text-base font-semibold">Historial</h2>
+      <div className="overflow-x-auto rounded-lg border border-border">
+        <table className="w-full text-sm">
+          <thead className="bg-muted/50 text-left text-xs uppercase tracking-wide text-muted-foreground">
+            <tr>
+              <th scope="col" className="px-2 py-2 font-medium">Cuándo</th>
+              <th scope="col" className="px-2 py-2 font-medium">Quién</th>
+              <th scope="col" className="px-2 py-2 font-medium">Qué</th>
+              <th scope="col" className="px-2 py-2 font-medium">Ver.</th>
+              <th scope="col" className="px-2 py-2 font-medium">Detalle</th>
+            </tr>
+          </thead>
+          <tbody>
+            {datos.historial.map((h) => (
+              <tr key={h.clave} className="border-t border-border align-top">
+                <td className="whitespace-nowrap px-2 py-1.5 text-xs tabular-nums">{fmtMomento(h.at)}</td>
+                <td className="px-2 py-1.5 text-xs">{h.quien}</td>
+                <td className="px-2 py-1.5">{h.que}</td>
+                <td className="px-2 py-1.5 font-mono text-xs">{h.version ? `v${h.version}` : "—"}</td>
+                <td className="px-2 py-1.5 text-xs text-muted-foreground">{h.detalle}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+
+  const PESTANAS: Array<[Pestana, string]> = [
+    ["vista", "Vista"],
+    ["cifras", "Cifras"],
+    ["secciones", "Secciones"],
+    ["historial", "Historial"],
+  ];
+
+  return (
+    <div className="flex flex-col gap-4 pb-24 xl:pb-0">
+      <header className="flex flex-col gap-2">
+        <Link href="/competiciones" className="inline-flex min-h-11 items-center self-start text-sm text-muted-foreground hover:text-foreground foco">
+          ‹ Bandeja
+        </Link>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+          <h1 className="text-[22px] font-bold tracking-[-0.02em] text-foreground">
+            {datos.destinatario} · {datos.carrera.nombre}
+          </h1>
+          <span className="text-sm tabular-nums text-muted-foreground">
+            {fmtDiaCorto(datos.carrera.fecha, datos.hoy)}
+            {datos.dias !== null && datos.dias >= 0 ? (
+              <span className={cn(" font-mono", datos.dias <= 7 && datos.fase !== "entregado" && datos.fase !== "salio_sola" && "font-semibold text-destructive")}> · D-{datos.dias}</span>
+            ) : null}
+          </span>
+          <Badge variant="outline">{FASE[datos.fase]}</Badge>
+          {datos.versiones.length > 0 ? (
+            <select
+              aria-label="Versión"
+              className="h-11 rounded-md border border-input bg-background px-2 text-sm foco-campo"
+              value={v?.n ?? ""}
+              onChange={(e) => ir(Number(e.target.value))}
+            >
+              {datos.versiones.map((x) => (
+                <option key={x.n} value={x.n}>
+                  v{x.n} · {ESTADO_DE_VERSION[x.estado]}
+                  {x.motivo === "d7" ? " · D-7" : ""}
+                </option>
+              ))}
+            </select>
+          ) : null}
+          {datos.entregada && v && v.n !== datos.entregada ? <Badge variant="secondary">≠ entregada v{datos.entregada}</Badge> : null}
+        </div>
+        {datos.rechazo ? <p className="text-sm text-muted-foreground">Rechazado: «{datos.rechazo}»</p> : null}
+        <div className="hidden xl:block">{barra}</div>
+      </header>
+
+      <nav aria-label="Revisión" className="flex gap-1 xl:hidden">
+        {PESTANAS.map(([p, rotulo]) => (
+          <OptionButton key={p} selected={pestana === p} onClick={() => setPestana(p)} className="min-h-11 px-4 text-sm">
+            {rotulo}
+          </OptionButton>
+        ))}
+      </nav>
+
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+        <div className={cn(pestana !== "vista" && "hidden xl:block")}>{vista}</div>
+        <div className="flex flex-col gap-6">
+          <div className={cn(pestana !== "cifras" && "hidden xl:block")}>{cifras}</div>
+          <div className={cn(pestana !== "secciones" && "hidden xl:block")}>{secciones}</div>
+          <div className={cn(pestana !== "historial" && "hidden xl:block")}>{historial}</div>
+        </div>
+      </div>
+
+      <div className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-background/95 px-4 py-2 backdrop-blur xl:hidden lg:pl-[calc(var(--sidebar-width)+1rem)] lg:riel:pl-[calc(var(--sidebar-rail-width)+1rem)]">
+        {barra}
+      </div>
+
+      {v ? (
+        <>
+          <EditorDeRespuesta
+            clave={respuesta}
+            actual={respuesta ? (v.respuestas as Record<string, unknown>)[respuesta] : null}
+            onCerrar={() => setRespuesta(null)}
+            guardar={async (clave, valor) => {
+              const r = await cambiarRespuestaAction(datos.informeId, v.n, clave, valor);
+              if (!r.ok) {
+                toast.error(r.error);
+                return;
+              }
+              setRespuesta(null);
+              ir(r.datos.n);
+            }}
+          />
+          <EditorDeParametros
+            parametros={regla ? (datos.parametros[regla] ?? null) : null}
+            onCerrar={() => setRegla(null)}
+            guardar={async (p, valor) => {
+              const r = await cambiarParametroAction(datos.informeId, v.n, p.regla, p.clave, valor);
+              if (!r.ok) {
+                toast.error(r.error);
+                return;
+              }
+              setRegla(null);
+              ir(r.datos.n);
+            }}
+          />
+          {aprobar ? <HojaDeAprobar abierta onCerrar={() => setAprobar(null)} datos={datos} soloEntregar={aprobar === "entregar"} /> : null}
+        </>
+      ) : null}
+      <Rechazar abierta={rechazar} onCerrar={() => setRechazar(false)} informeId={datos.informeId} />
+    </div>
+  );
+}
+
+function Respuestas({ titulo, respuestas }: { titulo: string; respuestas: RespuestasDelFormulario }) {
+  const filas = Object.entries(respuestas).filter(([, v]) => v !== null && v !== undefined);
+  if (filas.length === 0) return null;
+  return (
+    <div className="flex flex-col gap-1">
+      <h3 className="text-sm font-medium text-muted-foreground">{titulo}</h3>
+      <table className="w-full text-sm">
+        <tbody>
+          {filas.map(([k, v]) => (
+            <tr key={k} className="border-t border-border">
+              <th scope="row" className="py-1.5 pr-3 text-left font-normal text-muted-foreground">{k.replace(/_/g, " ")}</th>
+              <td className="py-1.5 tabular-nums">{ROTULOS_DE_RESPUESTA[k]?.[String(v)] ?? String(v)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}

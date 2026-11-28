@@ -27,7 +27,7 @@ import {
   cambiarPrioridadAction,
   darDeBajaAction,
   quitarParticipacionAction,
-} from "@/app/(app)/carreras/actions";
+} from "@/app/(app)/competiciones/carreras/actions";
 
 type Resultado = { ok: boolean; error?: string };
 

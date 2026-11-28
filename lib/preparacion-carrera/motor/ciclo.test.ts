@@ -1,0 +1,152 @@
+import { describe, expect, it } from "vitest";
+
+import MUESTRAS from "../carreras-de-muestra.json";
+import ENTORNO from "../entorno-de-muestra.json";
+import { entradaDelCatalogoDeFila, type ClimaDelInforme, type EntradaDelCatalogo } from "../modelo";
+import {
+  cambioMaterial,
+  cambiosEntreVersiones,
+  decisionDeLaD7,
+  ESTADOS_DE_VERSION,
+  faseDeLaBandeja,
+  MODO_D7_POR_DEFECTO,
+  puedePasar,
+  TRANSICIONES,
+  type ExpedienteParaLaFase,
+  type VersionParaLaFase,
+} from "./ciclo";
+import { prepararPorReglas, type EntradasDelMotor } from "./preparar";
+
+/** El ciclo: estados, transiciones, la fase de la bandeja y la D-7 (MOTOR-UNICO §3). */
+
+function carrera(): EntradaDelCatalogo {
+  const fila = (MUESTRAS as Array<Record<string, unknown>>).find((f) => f.clave === "maraton-sevilla")!;
+  const m = ENTORNO["maraton-sevilla"] as { sede: { lat: number; lon: number }; logistica: unknown };
+  return entradaDelCatalogoDeFila({
+    id: "cat-sevilla",
+    ...fila,
+    lat: m.sede.lat,
+    lon: m.sede.lon,
+    logistica: m.logistica,
+    clima_tipico: { mes: "febrero", aire_max_c: 18, aire_min_c: 8, aire_medio_c: 13, agua_c: null, viento_kmh: 10, humedad_pct: 60, nota: null },
+  });
+}
+const entradas = (o: Partial<EntradasDelMotor> = {}): EntradasDelMotor => ({
+  carrera: carrera(),
+  alcance: "personal",
+  respuestas: { objetivo: "mejorar", marca_distancia: "media", marca_s: 6300, hidratos_entreno_g_h: "30_a_60" },
+  adulto: true,
+  prevision: null,
+  entorno: [],
+  hoy: "2027-01-10",
+  ...o,
+});
+const clima = (aire_max_c: number, wbgt_c: number): ClimaDelInforme => ({
+  origen: "prevision",
+  aire_max_c,
+  aire_min_c: 8,
+  agua_c: null,
+  humedad_pct: 60,
+  viento_kmh: 10,
+  wbgt_c,
+  consultado_at: null,
+  fuente: "Open-Meteo",
+});
+
+describe("estados y transiciones", () => {
+  it("una entrada por estado, y lo cerrado no se mueve", () => {
+    expect(Object.keys(TRANSICIONES).sort()).toEqual([...ESTADOS_DE_VERSION].sort());
+    expect(TRANSICIONES.sustituida).toEqual([]);
+    expect(TRANSICIONES.descartada).toEqual([]);
+  });
+
+  it("se aprueba desde borrador o en revisión; se entrega lo aprobado; no se descarta lo entregado", () => {
+    expect(puedePasar("borrador", "aprobada")).toBe(true);
+    expect(puedePasar("en_revision", "aprobada")).toBe(true);
+    expect(puedePasar("generando", "aprobada")).toBe(false);
+    expect(puedePasar("aprobada", "entregada")).toBe(true);
+    expect(puedePasar("entregada", "descartada")).toBe(false);
+  });
+
+  it("D1: el personal propone «sola si no cambia»; la guía, sin D-7", () => {
+    expect(MODO_D7_POR_DEFECTO).toEqual({ personal: "sola_si_no_cambia", generico: "sin_d7" });
+  });
+});
+
+describe("faseDeLaBandeja (derivada)", () => {
+  const exp = (o: Partial<ExpedienteParaLaFase> = {}): ExpedienteParaLaFase => ({
+    estado: "pendiente",
+    version_borrador: null,
+    solicitado_at: "2026-11-30T21:14:00Z",
+    entregado_at: null,
+    aprobado_at: null,
+    rechazado_at: null,
+    ...o,
+  });
+  const v = (n: number, estado: VersionParaLaFase["estado"], o: Partial<VersionParaLaFase> = {}): VersionParaLaFase => ({ n, estado, motivo: "solicitud", aprobacion: null, ...o });
+
+  it("del pedido a la entrega", () => {
+    expect(faseDeLaBandeja(exp(), [])).toBe("solicitado");
+    expect(faseDeLaBandeja(exp({ version_borrador: 1 }), [v(1, "generando")])).toBe("generando");
+    expect(faseDeLaBandeja(exp({ version_borrador: 1 }), [v(1, "borrador")])).toBe("borrador");
+    expect(faseDeLaBandeja(exp({ version_borrador: 1 }), [v(1, "en_revision")])).toBe("en_revision");
+    expect(faseDeLaBandeja(exp({ estado: "listo", aprobado_at: "2026-12-02T18:40:00Z" }), [v(1, "aprobada", { aprobacion: "manual" })])).toBe("aprobado");
+    expect(faseDeLaBandeja(exp({ estado: "listo", entregado_at: "2026-12-02T18:40:00Z" }), [v(1, "entregada", { aprobacion: "manual" })])).toBe("entregado");
+  });
+
+  it("la D-7: por revisar, o «salió sola» con visto bueno previo", () => {
+    const entregado = exp({ estado: "listo", entregado_at: "2026-12-02T18:40:00Z" });
+    expect(faseDeLaBandeja({ ...entregado, version_borrador: 2 }, [v(1, "sustituida"), v(2, "borrador", { motivo: "d7" })])).toBe("d7_por_revisar");
+    expect(faseDeLaBandeja(entregado, [v(1, "sustituida"), v(2, "entregada", { motivo: "d7", aprobacion: "previa" })])).toBe("salio_sola");
+  });
+
+  it("D6: una petición nueva sobre lo entregado vuelve a «solicitado»; D12: el rechazo", () => {
+    expect(faseDeLaBandeja(exp({ estado: "listo", entregado_at: "2026-12-02T18:40:00Z", solicitado_at: "2026-12-10T09:00:00Z" }), [v(1, "entregada")])).toBe("solicitado");
+    expect(faseDeLaBandeja(exp({ rechazado_at: "2026-12-01T09:00:00Z" }), [])).toBe("rechazado");
+    expect(faseDeLaBandeja(exp({ version_borrador: 1 }), [v(1, "error")])).toBe("error");
+  });
+});
+
+describe("cambiosEntreVersiones y cambioMaterial (D1)", () => {
+  const entregada = prepararPorReglas(entradas());
+
+  it("contra la ENTREGADA: lo mismo no cambia nada material", () => {
+    const igual = prepararPorReglas(entradas({ hoy: "2027-02-14" }));
+    const c = cambiosEntreVersiones(entregada, igual);
+    expect(c.carrera_cambio).toBe(false);
+    expect(cambioMaterial(c)).toEqual({ material: false, motivos: [] });
+    expect(decisionDeLaD7("sola_si_no_cambia", false)).toBe("salir_sola");
+  });
+
+  it("la previsión fresca con las mismas bandas no es material; con calor, sí", () => {
+    const fresca = prepararPorReglas(entradas({ hoy: "2027-02-14", prevision: clima(15, 12) }));
+    const c1 = cambiosEntreVersiones(entregada, fresca);
+    expect(c1.clima).toBe("prevision");
+    expect(cambioMaterial(c1).material).toBe(false);
+    const calor = prepararPorReglas(entradas({ hoy: "2027-02-14", prevision: clima(30, 26) }));
+    const c2 = cambiosEntreVersiones(entregada, calor);
+    const m = cambioMaterial(c2);
+    expect(m.material).toBe(true);
+    expect(m.motivos).toEqual(expect.arrayContaining(["hidratacion"]));
+    expect(decisionDeLaD7("sola_si_no_cambia", m.material)).toBe("por_revisar");
+  });
+
+  it("la organización cambia la hora de salida o los avituallamientos: material", () => {
+    const otra = { ...carrera(), hora_salida: "09:00" };
+    const c = cambiosEntreVersiones(entregada, prepararPorReglas(entradas({ carrera: otra, hoy: "2027-02-14" })));
+    expect(c).toMatchObject({ carrera_cambio: true, carrera_campos: ["hora_salida"] });
+    expect(cambioMaterial(c).motivos).toContain("carrera_cambio");
+  });
+
+  it("los avisos que salen solos con el tiempo no son materiales; un conflicto, sí", () => {
+    const c = { clima: "tipico" as const, carrera_cambio: false, avisos_nuevos: ["carrera_en_menos_de_28_dias"] };
+    expect(cambioMaterial(c).material).toBe(false);
+    expect(cambioMaterial(c, { conflictos: 1 }).motivos).toEqual(["conflictos"]);
+    expect(cambioMaterial({ ...c, avisos_nuevos: ["calor_previsto"] }).motivos).toEqual(["avisos_nuevos"]);
+  });
+
+  it("los modos: revisar siempre revisa; sin D-7 no se rehace", () => {
+    expect(decisionDeLaD7("revisar", false)).toBe("por_revisar");
+    expect(decisionDeLaD7("sin_d7", true)).toBe("no_rehacer");
+  });
+});

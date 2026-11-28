@@ -21,4 +21,12 @@ describe("esEntradaActiva", () => {
     expect(hrefs).not.toContain("/metodologias");
     expect(hrefs).not.toContain("/knowledge");
   });
+
+  it("«Competiciones» sustituye a «Carreras» y marca sus subrutas", () => {
+    const competiciones = PRIMARY_NAV_ITEMS.find((i) => i.href === "/competiciones")!;
+    expect(PRIMARY_NAV_ITEMS.map((i) => i.href)).not.toContain("/carreras");
+    for (const ruta of ["/competiciones", "/competiciones/carreras", "/competiciones/catalogo/x", "/competiciones/abc"]) {
+      expect(esEntradaActiva(competiciones, ruta)).toBe(true);
+    }
+  });
 });

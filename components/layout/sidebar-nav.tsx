@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 
 import { cn } from "@/lib/utils";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { useContador } from "@/components/layout/contadores-del-menu";
 import { esEntradaActiva, type NavItem } from "@/components/layout/nav-items";
 
 interface SidebarNavProps {
@@ -34,6 +35,7 @@ function NavLink({
   const pathname = usePathname();
   const Icon = item.icon;
   const isActive = esEntradaActiva(item, pathname);
+  const contador = useContador(item.href);
 
   return (
     <li>
@@ -45,9 +47,9 @@ function NavLink({
               data-ayuda={item.ayuda}
               onClick={onNavigate}
               aria-current={isActive ? "page" : undefined}
-              aria-label={item.label}
+              aria-label={contador > 0 ? `${item.label}, ${contador} pendientes` : item.label}
               className={cn(
-                "group flex min-h-11 items-center gap-2 rounded-md border-l-2 border-transparent px-3 text-sm cursor-pointer transition-colors",
+                "group relative flex min-h-11 items-center gap-2 rounded-md border-l-2 border-transparent px-3 text-sm cursor-pointer transition-colors",
                 "riel:min-h-14 riel:flex-col riel:justify-center riel:gap-1 riel:px-0.5",
                 isActive
                   ? "bg-muted text-foreground border-l-accent font-medium"
@@ -64,6 +66,14 @@ function NavLink({
             )}
           />
           <span className="truncate riel:hidden">{item.label}</span>
+          {contador > 0 ? (
+            <span
+              aria-hidden="true"
+              className="ml-auto inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1.5 text-[11px] font-semibold tabular-nums text-primary-foreground riel:absolute riel:top-1 riel:right-1 riel:ml-0"
+            >
+              {contador > 99 ? "99+" : contador}
+            </span>
+          ) : null}
           <span
             aria-hidden="true"
             className="hidden w-full truncate text-center text-[10px] leading-tight riel:block"

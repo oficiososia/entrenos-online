@@ -1,6 +1,10 @@
 # La guía de carrera (PDF): diseño (28-nov-2026)
 
 Continúa [`DISENO.md`](DISENO.md) y [`DISENO-chatbot-y-entorno.md`](DISENO-chatbot-y-entorno.md).
+**Desde el motor único (fase 3, [`MOTOR-UNICO.md`](MOTOR-UNICO.md) §2.5 y §7, D7 y D8): la guía
+se lanza, se revisa y se APRUEBA en Competiciones como cualquier informe (alcance genérico), y el
+script solo PINTA la versión aprobada (`--informe=<id>`).** El script ya no calcula: ni catálogo
+desde JSON, ni Nominatim u Overpass en vivo, ni `--textos`, ni `--con-ia`, ni consulta el tiempo.
 Es **otro producto** que el informe: el informe es personal (tus respuestas, tus hidratos,
 tu ritmo) y vive en Nexo; la guía es **una por carrera, igual para todos y sin datos de
 nadie**, en PDF, para que el entrenador la reparta y enganche a gente que aún no es atleta
@@ -12,8 +16,8 @@ suyo.
 |---|---|
 | Solo PDF, generado por un script local, gratis, sin página pública | `scripts/guia-carrera/generar.ts` con el Playwright/Chromium que ya está en el proyecto. Sale **fuera del repo** (`--salida=` o el scratchpad). |
 | Botón «Contacta con tu entrenador» (WhatsApp o correo, parametrizable) mientras el formulario público siga apagado | `--whatsapp=+34…` y/o `--correo=…`. El enlace de WhatsApp lleva un texto ya escrito con el nombre de la carrera (`wa.me/<n>?text=…`); el de correo, asunto y cuerpo. Sin ninguno, el cierre no lleva botón y el script avisa. |
-| Las dos marcas: Nexo, presentado por el entrenador | `--entrenador="Nombre o club"`. Portada: «Presentada por {entrenador}» y el logotipo de Nexo (la N de dos trazos y la diagonal latón, geometría de `entrenos-atleta/docs/marca/HANDOFF.md`). En cada página, el pie. |
-| No-OpenAI (cambio del dueño a media tarea) | Textos por **plantillas** por defecto; `--textos=<json>` para los escritos a mano; `--con-ia` opcional, **independiente del proveedor**, por defecto Claude (`claude-opus-5-5`) con el AI SDK. Simulada en las pruebas, nunca en vivo sin que el dueño lo decida. |
+| Las dos marcas: Nexo, presentado por el entrenador El nombre del **perfil del entrenador** (`profiles.display_name`) y, si no lo tiene, `--entrenador="Nombre o club"`. El contacto (`--whatsapp`, `--correo`) sale siempre de los argumentos: el perfil no lo guarda. Portada: «Presentada por {entrenador}» y el logotipo de Nexo (la N de dos trazos y la diagonal latón, geometría de `entrenos-atleta/docs/marca/HANDOFF.md`). En cada página, el pie. |
+| No-OpenAI (cambio del dueño a media tarea) | Los textos son los de la versión aprobada: reglas del motor, la IA del motor (Claude, `race_report_prose`) si se pidió al generar, y las **enmiendas** del entrenador encima. El script no llama a ninguna IA. |
 | Tipografía y colores de Nexo, sin `tabular-nums` | Schibsted Grotesk (los woff2 de `entrenos-atleta/app/fonts/`, incrustados en el PDF; licencia OFL). Noche `#121A26`, Papel `#F7F5F0`, latón `#B08A4A` (texto en latón: `#7D5F2C`), el cielo de Amanecer en la portada. Ni una regla `font-variant-numeric`. |
 | Móvil primero y bien en A4 | **Dos PDF del mismo HTML**: `…-movil.pdf` (hoja de 120 × 240 mm: en un teléfono la página ocupa la pantalla a lo ancho y se lee sin ampliar) y `…-a4.pdf` (A4, dos columnas donde cabe). `--formato=movil|a4|los-dos` (por defecto los dos). |
 
@@ -50,16 +54,16 @@ lugares, «© OpenStreetMap contributors» (y la del mapa, abajo).
 |---|---|---|---|---|
 | 1 | **Portada** | Cielo de Amanecer a sangre; «GUÍA DE CARRERA»; el nombre enorme; fecha, ciudad; cuatro cifras grandes (distancia, hora de salida, avituallamientos, corredores); el titular; «Presentada por {entrenador}» + Nexo; «faltan N días» (a la fecha de generar) | catálogo (`nombre`, `fecha`, `ciudad`, `distancia`, `hora_salida`, `participantes_aprox`, `avituallamientos`) | cifras **calculadas**; titular **redactado** |
 | 2 | **La carrera** | Entradilla + 2–3 párrafos; una ficha rápida (tipo de circuito, salida, meta, corte, sello) | catálogo (`recorrido.carrera.tipo_circuito`, `logistica.salida/meta.lugar`, `cortes.resumen`, `sello`, `notas`) | párrafos **redactados**; ficha copiada de los DATOS con su enlace |
-| 3 | **El tiempo y la luz** | Una etiqueta grande: **PREVISIÓN** (a {n} días, consultada el {fecha}) o **CLIMA TÍPICO** del mes (o «sin clima típico en la ficha»); aire mín–máx, viento, humedad, WBGT si hay previsión; el arco del Sol con amanecer, puesta, salida y llegada; «se rehace a 16 días» si es típico | previsión: `prevision-de-la-sede.ts` (Open-Meteo + WBGT) si la carrera cae en los próximos **16 días**; si no, `clima_tipico` del catálogo (`climaTipicoDelInforme`); luz: `luz.ts` | **calculado**; una frase **redactada** |
+| 3 | **El tiempo y la luz** | Una etiqueta grande: **PREVISIÓN** (a {n} días, consultada el {fecha}) o **CLIMA TÍPICO** del mes (o «sin clima típico en la ficha»); aire mín–máx, viento, humedad, WBGT si hay previsión; el arco del Sol con amanecer, puesta, salida y llegada; si es típico, lo dice | `cifras.clima` de la versión aprobada: la previsión la pidió el motor al generar si la carrera caía dentro del umbral único (**7 días**, D8, `usaPrevision`); si no, `clima_tipico` del catálogo; luz: `cifras.luz` | **calculado**; una frase **redactada** |
 | 4 | **Frase** | Una frase motivadora a toda página, sobre Noche | `guia-textos.ts` (banco propio por rasgos) | **redactado** |
-| 5 | **El recorrido** | Mapa (MapLibre + OpenFreeMap; con GPX, la línea y el relieve de Mapterhorn) con salida y meta; **perfil de desnivel en SVG** si hay GPX; sin GPX, la **regla de km** con los avituallamientos, los geles y los cortes encima | `logistica.salida/meta` (+ Nominatim si no tienen coordenadas, sin escribir en la base), `--gpx=` (solo GPX oficial), `forma-de-la-ruta.ts` (remuestreo y desnivel, el método de Mis rutas) | **calculado**; párrafo **redactado** |
+| 5 | **El recorrido** | Mapa (MapLibre + OpenFreeMap; con GPX, la línea y el relieve de Mapterhorn) con salida y meta; **perfil de desnivel en SVG** si hay GPX; sin GPX, la **regla de km** con los avituallamientos, los geles y los cortes encima | `logistica.salida/meta` de la foto aprobada (sin coordenadas, sin mapa), `--gpx=` (solo GPX oficial), `forma-de-la-ruta.ts` (remuestreo y desnivel, el método de Mis rutas) | **calculado**; párrafo **redactado** |
 | 6 | **Avituallamientos** | Tabla visual por km: una fila por puesto, con una marca por lo que dan (agua, isotónica, geles, sólido) y el hueco hasta el siguiente | `avituallamientos.puntos` → `kmDelTexto` (`estrategia-avituallamientos.ts`) | **calculado** (los km publicados, sin interpretar más) |
 | 6 bis | **Comer y beber** (media página; en las dos versiones, su propia hoja) | Desayuno, km con geles, supermercados que abren la víspera, pautas generales, señales de alarma, descargo y «cuánto por hora es personal: va en tu informe» | `dia-d.ts`, avituallamientos, alrededores, `PAUTAS_DE_COMER_Y_BEBER` (`guia-textos.ts`, de TEXTOS §4) | datos + textos **fijos**; entradilla **redactada** |
 | 7 | **Logística** | Dorsal (un bloque por día con su horario), feria, consigna, transporte | `logistica` (`horarioDelDia`, `logistica.ts`) | datos; nota de transporte **redactada** por quien busca los datos (§7.2 del diseño del chat) |
 | 8 | **El día D por horas** | Línea del tiempo: despertador, desayuno, llegar a la salida, consigna, cajones, salida (sin cafeína) + la llegada prevista típica de la luz | `dia-d.ts` (`diaD` sobre el plan **genérico**, sin respuestas) | **calculado**; una frase **redactada** |
 | 9 | **Material y lo que descalifica** | Lista para marcar por grupos; en triatlón, el neopreno con su umbral; la tabla de la normativa | `material.ts` (`materialDelInforme`, `normativaDeLaCarrera`) | **calculado** |
-| 10 | **Alrededores** | Mapa con los lugares numerados; hoteles cerca; supermercados con **si abren el día antes y el día D**; farmacia, urgencias y el 112 | entorno: `carreras_entorno` (`leerEntornoDeLaCarrera`) o, si la tabla no existe, OSM en vivo con `entorno.ts` (`consultaOverpass` + `mapearRespuesta`, sin escribir); aperturas: `abiertoEn` (el lector de `opening_hours` de Nexo, `chat-horario.ts`) | **calculado** (lo que no se entiende: «sin horario en OSM») |
-| 11 | **Cierre** | «Lo que esta guía no tiene: tu plan personal de nutrición y ritmo» con lo que trae el informe; el botón «Contacta con tu entrenador»; el entrenador; el descargo | parámetros del script | **redactado** (fijo) + el de `--textos` si lo hay |
+| 10 | **Alrededores** | Mapa con los lugares numerados; hoteles cerca; supermercados con **si abren el día antes y el día D**; farmacia, urgencias y el 112 | entorno: el GUARDADO en la versión (`entradas.entorno`, leído de `carreras_entorno` al generar); aperturas: `abiertoEn` (el lector de `opening_hours` de Nexo, `chat-horario.ts`) | **calculado** (lo que no se entiende: «sin horario en OSM») |
+| 11 | **Cierre** | «Lo que esta guía no tiene: tu plan personal de nutrición y ritmo» con lo que trae el informe; el botón «Contacta con tu entrenador»; el entrenador; el descargo | texto del motor; la **nota del entrenador** (enmienda `nota.*`) si la escribió; contacto: parámetros del script | **redactado** (reglas o enmienda) |
 
 Lo que falta no se rellena: sin hora de salida no hay día D; sin logística, la página dice
 «la organización aún no lo ha publicado» con el enlace a su web; sin entorno, no hay
@@ -67,87 +71,39 @@ alrededores.
 
 ## 4. El modelo puro: `lib/preparacion-carrera/guia-carrera.ts`
 
-`guiaDeLaCarrera(entrada, opciones) → GuiaDeCarrera`, puro (la fecha de hoy, el clima, el
-entorno, la ruta y el lector de horarios entran como datos):
+`guiaDeLaCarrera(estructura, opciones) → GuiaDeCarrera`, puro. **No calcula**: recibe la
+estructura aprobada (`entradas` + `cifras` + `secciones`, la forma de la fila) y arma las hojas.
 
-- llama a `cifrasDelInforme` con **respuestas vacías** y `adulto: null` (el plan genérico:
-  duración típica de la distancia), y de ahí toma `dia_d` (sin la fila de cafeína),
-  `luz` y `material`; nada más del plan;
-- `avituallamientos`: cada punto con `kmDelTexto`, juntos, ordenados, con lo que da cada uno
-  y el hueco;
-- `entorno`: `entornoDelInforme` + las aperturas con el lector inyectado;
-- `rasgos`: llano, ciudad, mar, calor, frío, vueltas, multitud, madrugada, noche, oleadas,
-  triatlón y distancia (lo que eligen las plantillas);
-- `marcadores`: los `{{…}}` de la guía (§5.2), con su texto ya formateado.
+- de `entradas.carrera` (la foto): portada, ficha, logística, normativa (`normativaDeLaCarrera`);
+- de `cifras` (ya genéricas: el motor quitó hidratos, bandas, plan y cafeína): `dia_d` (sin la
+  fila de cafeína, otra vez por si acaso), `luz`, `material`, `clima`, `avituallamientos`,
+  `rasgos` y la duración típica;
+- de `entradas.entorno`: los alrededores, con las aperturas del lector inyectado;
+- de `secciones`: los textos (`textosDeLasSecciones`, guia-textos.ts), las **ocultas** (su hoja
+  no sale; el material oculto deja la normativa) y la **nota** del entrenador; las cabeceras se
+  numeran sin huecos;
+- del PINTADO (`opciones`): la fecha de hoy («faltan N días»), la marca y el contacto, las fotos,
+  el GPX oficial (perfil y línea) y el lector de horarios. Dos marcas, la misma estructura.
 
-## 5. El texto redactado: `lib/preparacion-carrera/guia-textos.ts`
+`estructuraAprobadaDe(expediente, versiones)` (pura) decide QUÉ se pinta: la última versión
+`aprobada` o `entregada` (su `final`) y, si no hay, la fila si está entregada (`estado = listo`).
+Un borrador nunca; un informe personal tampoco. `marcaDelEntrenador(perfil, args)`: el nombre del
+perfil o el de los argumentos.
 
-### 5.1 Tres capas, de abajo arriba
+**Hueco conocido**: la foto (`FotoDeLaCarrera`, modelo.ts) no guarda `sello` ni `notas`; sin
+ellos, la ficha no lleva «Sello» y la hora no lleva la nota de la oleada. El pintor ya los usa si
+la foto los trae.
 
-1. **Plantillas por reglas** (por defecto). Varias por pieza, elegidas por los rasgos
-   (ciudad / llano / mar / calor / vueltas / multitud / triatlón…) y, entre las que valen,
-   por una huella estable de la clave (la misma carrera da siempre el mismo texto; dos
-   carreras parecidas, textos distintos). Todas pasan el validador (prueba).
-2. **`--textos=<ruta.json>`**: los textos escritos a mano sustituyen a los de las
-   plantillas, campo a campo. Se validan con `validarTextoDeIa` (`frases-prohibidas.ts`):
-   **ni una cifra** (dígitos ni números en letras con unidad); las cifras, con los
-   marcadores de §5.2. Un texto que no pasa **para el script** con la lista de rechazos:
-   está escrito a mano, mejor arreglarlo que tirarlo en silencio.
-3. **`--con-ia`** (opcional): reescribe ENCIMA de las plantillas, con el mismo esquema y el
-   mismo validador; lo que no pasa se queda con la plantilla (como `prosa.ts`). La IA solo
-   ve los datos **públicos** de la carrera (sin textos oficiales, sin logística, sin
-   entorno), los rasgos y la lista de marcadores. Independiente del proveedor: el script
-   arma un `Redactor` con el AI SDK (`generateObject`); por defecto
-   `anthropic:claude-opus-5-5` con `@ai-sdk/anthropic`, que **no está instalado** (no se
-   instala sin el dueño: el script lo dice y para). `openai:` está **prohibido** en la guía.
-   Orden: plantilla → IA → `--textos` (lo escrito a mano manda).
+## 5. El texto
 
-El contexto del validador: `hayCarga: false` (la guía no habla de carga: cualquier «carga de
-hidratos» se rechaza) y `hayPrevision` según el tiempo.
-
-### 5.2 Los marcadores
-
-`{{carrera}}`, `{{fecha}}`, `{{dia_semana}}`, `{{sede}}`, `{{distancia}}`,
-`{{hora_salida}}`, `{{corredores}}`, `{{avituallamientos}}`, `{{primer_puesto}}`,
-`{{puestos_con_geles}}`, `{{corte}}`, `{{lugar_salida}}`, `{{lugar_meta}}`,
-`{{amanecer}}`, `{{puesta}}`, `{{dorsal_dias}}`, `{{dorsal_lugar}}`, `{{vueltas}}`,
-`{{aire}}`, `{{agua}}`, `{{dias_que_faltan}}`, `{{entrenador}}`. Solo existen los que tienen
-dato en ESA carrera (un marcador sin dato es un marcador desconocido y se rechaza).
-
-### 5.3 El esquema de `--textos` (y la salida de la IA)
-
-Todo opcional; vacío o ausente = la plantilla. Tope por campo (caracteres): titular 90,
-subtitular 160, entradilla 320, cada párrafo 600, el resto 400, cada frase 140.
-
-```json
-{
-  "version": 1,
-  "clave": "maraton-valencia",
-  "edicion": 2026,
-  "portada": { "titular": "", "subtitular": "" },
-  "carrera": { "entradilla": "", "parrafos": ["", "", ""] },
-  "tiempo": "",
-  "recorrido": "",
-  "avituallamientos": "",
-  "comer_y_beber": "",
-  "logistica": "",
-  "dia_d": "",
-  "alrededores": "",
-  "frases": ["", "", ""],
-  "cierre": ""
-}
-```
-
-`clave` y `edicion`, si vienen, tienen que coincidir con la carrera (para no meter los
-textos de Valencia en Sevilla). Ejemplo vacío, listo para copiar:
-[`datos/guia-textos-ejemplo.json`](datos/guia-textos-ejemplo.json).
-
-### 5.4 Las frases motivadoras
-
-Un banco **propio** (nada de citas de famosos: sin derechos ni atribuciones dudosas),
-etiquetado por rasgo (general, maratón, media, triatlón, ciudad, llano, mar, calor, frío,
-madrugada, multitud, vueltas). Tres por guía: una a toda página, dos en las cabeceras de
-sección. Sin promesas de salud ni de marcas.
+Lo escriben el motor (`motor/redaccion.ts`: plantillas por rasgos, frases del banco propio y la
+IA opcional) y el entrenador (`motor/enmiendas.ts`), con el mismo validador que el informe. Lo
+aprobado llega en `secciones` con las cifras ya puestas. `guia-textos.ts` solo guarda la forma de
+las hojas (`TextosDeLaGuia`), el reparto de las secciones en piezas (la portada en titular y
+subtitular, la carrera en entradilla y párrafos, las tres frases) y los textos FIJOS de comer y
+beber (TEXTOS §4), que un test pasa por el validador. Las claves de la guía se funden con las del
+informe: `carrera` → `prueba`, `alrededores` → `entorno`, `comer_y_beber` → `nutricion`
+(`motor/secciones.ts`). El antiguo `--textos=<json>` son ahora enmiendas en `/competiciones/[id]`.
 
 ## 6. El mapa
 
@@ -189,22 +145,24 @@ maratón de Londres).
 | **react-dom/server** | MIT | De componente a HTML | Ya está |
 | d3-shape (propuesta, **no instalada**) | ISC | Curvas del perfil | Instalarla toca `package-lock.json` desde Windows, y un lockfile de Windows ya rompió el `npm ci` de Linux (memoria «CI: el lockfile de Windows rompe Linux»). El perfil, el arco del Sol y la regla de km son trazos SVG de pocas líneas, sin dependencia. Si el dueño la quiere, `npm install -D d3-shape` desde Linux |
 
-## 7. Cuándo funciona sin las migraciones 26 y 27
+## 7. Qué lee el script
 
-El script lee la carrera de la base (solo SELECT, con la clave pública si está; si no, la de
-servicio, sin escribir nada). Si la columna `logistica` o la tabla `carreras_entorno` no
-existen (o con `--fichero=`), lee la carrera del **JSON local** con `catalogoDesdeJson`
-(las coordenadas de la sede, de la base si la carrera está; si no, Nominatim en vivo) y el
-entorno de **OSM en vivo** con `entorno.ts`. Nominatim y Overpass: 1 petición por segundo,
-User-Agent propio, y al primer 429/5xx se para esa parte (la guía sale sin ella).
+`--informe=<id>`: con la clave de servicio y SOLO SELECT, el expediente (`tipo = 'guia'`), sus
+versiones aprobadas o entregadas y el `display_name` del entrenador. Nada se escribe: que conste
+como entregada es «Entregar · PDF» en `/competiciones/<id>`.
+
+`--fichero=<json>` (solo para VER EL DISEÑO, sin base): una estructura ya hecha (p. ej. un
+`final`) tal cual, o un fichero de datos del catálogo con `--clave` y `--edicion`, que arma el
+motor POR REGLAS (`prepararPorReglas`, alcance genérico) con la sede, la logística y los lugares
+inventados de `lib/preparacion-carrera/entorno-de-muestra.json` si los tiene. Cada hoja lleva
+«Prueba de diseño · sin aprobar · no repartir».
 
 ## 8. Lo legal (lo que el dueño debe saber antes de repartirla)
 
 1. **Open-Meteo gratis es NO comercial.** Una guía para captar clientes es uso comercial.
-   Sin `OPEN_METEO_API_KEY`, el script pide la previsión al plan gratuito SOLO si se le
-   pasa `--prueba-interna`, y entonces cada hoja lleva la marca «Prueba interna: no
-   repartir». Sin esa marca y sin clave, la guía va con el clima típico. Atribución
-   CC BY 4.0 en la página del tiempo.
+   La previsión ya no la pide el script sino el motor al generar (dentro de los 7 días): sin
+   `OPEN_METEO_API_KEY` donde corre el motor, una guía con previsión sale del plan gratuito y
+   no debería repartirse. Atribución CC BY 4.0 en la página del tiempo.
 2. **Repartir no es mandar en frío.** Un PDF con el botón del entrenador es comunicación
    comercial: por WhatsApp o correo, a quien la pida o en canales propios (estado, grupo
    que ya lo sigue, redes); no a contactos sin consentimiento (LSSI art. 21).
@@ -219,35 +177,31 @@ User-Agent propio, y al primer 429/5xx se para esa parte (la guía sale sin ella
 
 | Fichero | Qué |
 |---|---|
-| `lib/preparacion-carrera/guia-carrera.ts` (+ test) | el modelo puro de la guía (§4) |
-| `lib/preparacion-carrera/guia-textos.ts` (+ test) | plantillas, frases, marcadores, esquema de `--textos`, validación, petición a la IA (§5) |
+| `lib/preparacion-carrera/guia-carrera.ts` (+ test) | de la estructura aprobada a las hojas; qué versión se pinta; la marca (§4) |
+| `lib/preparacion-carrera/guia-textos.ts` (+ test) | la forma de los textos de las hojas, su reparto desde las secciones y los textos fijos de comer y beber (§5) |
 | `components/preparacion-carrera/guia-carrera.tsx` + `guia-carrera.css` | las hojas (React, a HTML estático con `renderToStaticMarkup`) |
-| `scripts/guia-carrera/generar.ts` | leer, calcular, pintar, imprimir |
+| `scripts/guia-carrera/generar.ts` | leer, pintar, imprimir |
+| `scripts/guia-carrera/leer.ts` | la versión aprobada (base, solo SELECT) o la de prueba (`--fichero`, por el motor) |
+| `scripts/guia-carrera/recursos.ts` | la letra de Nexo y las fotos ya bajadas |
 | `scripts/guia-carrera/mapa.ts` | el mapa en PNG (§6) |
-| `scripts/guia-carrera/fuentes-externas.ts` | catálogo de la base o del JSON, Nominatim, Overpass, fotos, el lector de horarios y las letras de Nexo |
 | `scripts/guia-carrera/fotos.ts` + `fotos.json` | la descarga repetible de las fotos (§6 bis) |
 | `scripts/guia-carrera/salida.ts` | la carpeta de salida (siempre fuera del repo) |
-| `docs/specs/preparar-carrera/datos/guia-textos-ejemplo.json` | el esquema de §5.3, vacío |
 
 ### 9.1 El comando
 
 ```
 npx tsx --env-file=.env.local --tsconfig scripts/eval/tsconfig.json scripts/guia-carrera/generar.ts \
-  --clave=maraton-valencia --edicion=2026 \
-  [--fichero=docs/specs/preparar-carrera/datos/valencia-2026.json] \
+  --informe=<id del expediente de la guía> \
   [--entrenador="Nombre o club"] [--whatsapp=+34600000000] [--correo=hola@ejemplo.es] \
-  [--textos=ruta.json] [--con-ia [--modelo=anthropic:claude-opus-5-5]] \
-  [--gpx=recorrido-oficial.gpx] [--formato=movil|a4|los-dos] [--salida=carpeta] \
-  [--capturas=carpeta] [--prueba-interna] [--sin-red]
+  [--gpx=recorrido-oficial.gpx] [--fotos=carpeta] [--formato=movil|a4|los-dos] [--salida=carpeta] \
+  [--capturas=carpeta] [--sin-red]
+
+# Ver el diseño sin base (sale marcada «no repartir»):
+npx tsx --tsconfig scripts/eval/tsconfig.json scripts/guia-carrera/generar.ts \
+  --fichero=docs/specs/preparar-carrera/datos/medias-maratones-espana-2027.json --clave=maraton-sevilla --edicion=2027
 ```
 
-## 9 bis. La IA opcional (`--con-ia`)
-
-Independiente del proveedor: `--modelo=<proveedor>:<modelo>` con el AI SDK
-(`generateObject` con `ESQUEMA_DE_TEXTOS`); por defecto `anthropic:claude-opus-5-5`, con
-`@ai-sdk/anthropic`, que **no está instalado**: el script lo dice y para (instalarlo es
-decisión del dueño). `openai:` está prohibido. Las pruebas usan un modelo simulado
-(`guia-textos.test.ts`); nunca hay llamadas reales en los tests.
+`--textos`, `--con-ia`, `--prueba-interna` y `--sin-base` se retiraron: el script lo dice y para.
 
 ## 10. Maqueta
 

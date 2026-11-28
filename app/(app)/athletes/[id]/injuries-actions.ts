@@ -291,7 +291,7 @@ export async function decidirCarreraDeLaLesionAction(input: {
   const r = await decidirCarrera(supabase, { coachId: user.id, ...p.data });
   if (r.ok) {
     revalidateAthlete(p.data.athleteId);
-    revalidatePath("/carreras", "page");
+    revalidatePath("/competiciones/carreras", "page");
   }
   return sinDatos(r);
 }

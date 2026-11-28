@@ -244,6 +244,51 @@ Pega UNO A UNO, en este orden, y comprueba que cada uno acaba sin error antes de
    `supabase/migrations/20261128150000_chat_por_ficha.sql`; probada en PGlite (`lib/preparacion-carrera/migracion-chat-carrera.test.ts`,
    «el chat por FICHA»). Nexo todavía no tiene la ruta: es la base preparada.
 
+30. `30-motor-unico.sql` — EL MOTOR ÚNICO de «Preparar carrera» (28-nov, `docs/specs/preparar-carrera/MOTOR-UNICO.md` §3-§4,
+   decisiones D1, D6, D11, D12): el expediente (`informes_carrera`) gana dueño, tipo (personal o guía), solicitud, rechazo con
+   motivo, etiqueta del externo, modo de la D-7 y `entregas_n`; tres tablas nuevas, `informes_carrera_versiones` (borradores e
+   historial, contenido inmutable), `informes_carrera_enmiendas` (lo que cambia el entrenador; solo se añade) e
+   `informes_carrera_entregas`, que solo lee el entrenador dueño; y las RPC del ciclo (pedir → generar → revisar → aprobar →
+   ENTREGAR; la persona solo ve lo entregado). `informe_carrera_pedir` e `informe_carrera_guardar` pasan a dar «retirada»: pegarla
+   cuando las dos apps lleven el motor nuevo. SOLO CREA Y REEMPLAZA, sin un `drop` ni un `delete`: vale por el MCP. VA DESPUÉS DE
+   LA 24-29. Copia idéntica: `supabase/migrations/20261128160000_motor_unico.sql`; probada en PGlite con la 30b
+   (`lib/preparacion-carrera/migracion-motor-unico.test.ts`). La cabecera del fichero tiene las firmas de todas las RPC.
+   `30b-motor-unico-a-mano.sql` — LA PARTE QUE PEGA EL DUEÑO (el MCP la rechaza): quita el CHECK viejo `informes_carrera_un_dueno`
+   (el `drop constraint` es a propósito: el nuevo, `informes_carrera_destino`, ya lo puso la 30; hoy hay 0 filas) y la purga RGPD
+   `preparar_carrera_purgar` borra también las guías y los externos 30 días después de su carrera. VA DESPUÉS DE LA 30. Copia
+   idéntica: `supabase/migrations/20261128170000_motor_unico_a_mano.sql`. Sin ella, lanzar una guía o un externo da
+   «falta_a_mano»; lo de los atletas de Nexo funciona igual.
+
+31. `31-seguridad-motor-unico.sql` — LO QUE CERRÓ LA BATERÍA DE ATAQUES del 28-nov contra «Preparar carrera» y
+   «Competiciones»: (1) el catálogo común ya no lo cambia cualquier entrenador con su sesión (se quita `insert, update` a
+   `authenticated`; lo escribe solo el script del dueño con la clave de servicio, y en producción ninguna ficha se ha
+   editado con sesión); (2) los enlaces del catálogo (`fuentes`, `cortes.url`, `logistica.*.url`) solo https (hoy están
+   todos bien); (3) el atleta ya no enlaza su petición a una ficha OCULTA; (4) el visto bueno previo de la D-7 deja de valer
+   si el atleta cambió de entrenador. SOLO CREA, REEMPLAZA Y QUITA PERMISOS, sin `drop` ni `delete`: vale por el MCP. VA
+   DESPUÉS DE LA 30. Copia idéntica: `supabase/migrations/20261128180000_seguridad_motor_unico.sql`; probada en PGlite
+   (`lib/preparacion-carrera/migracion-ataques.test.ts`: cada arreglo se ataca con y sin ella).
+
+32. `32-seguridad-fase2.sql` — SEGURIDAD, FASE 2 de la batería de ataques (28-nov): (1) el cerrojo de revisión (2 h)
+   también en `informe_aprobar`, `informe_version_descartar` e `informe_version_abrir` con sesión: nadie aprueba, descarta
+   ni regenera lo que otro entrenador está revisando (el cron de D-7, con secreto, sí rehace); error `tomada_por_otro`;
+   (2) `informe_entregar` por correo con `ok` declarado por el ENTRENADOR exige la prueba del envío en
+   `private.preparar_envios` de la última hora (error `sin_prueba_de_envio`) y no la duplica; (3) el chat con sesión gana
+   un tope GLOBAL de preguntas (`max_chat_global_dia` = 1000) y uno de GASTO de IA (`max_chat_gasto_usd_dia` = 5 $), en las
+   últimas 24 h y A CALIBRAR; pasado uno, `tope_global` (Nexo lo enseña con un 429). SOLO CREA Y REEMPLAZA, sin `drop`
+   ni `delete`: vale por el MCP. VA DESPUÉS DE LA 27 Y DE LA 30 (mejor, después de la 31). Copia idéntica:
+   `supabase/migrations/20261128190000_seguridad_fase2.sql`; probada en PGlite (`migracion-ataques.test.ts`, «G»).
+
+33. `33-d7-contexto.sql` — LA D-7 QUE SALE SOLA y LOS PARÁMETROS DE LAS ENMIENDAS (28-nov, `MOTOR-UNICO.md` §3.3 y §3.5):
+   (1) nueva `informe_d7_contexto` (solo con el secreto `preparar_carrera`): le da al cron de D-7 lo que la RLS no le deja
+   leer sin sesión, el modo de la D-7, la estructura ENTREGADA y las enmiendas vigentes. Sin ella, toda D-7 se queda «por
+   revisar»; con ella, la de un atleta de Nexo con «sale sola si no cambia» y sin cambio material sale sola, con la nota y
+   los textos del entrenador (si él tocó alguna enmienda después de aprobar, se queda por revisar). (2) `informe_enmendar`
+   (misma firma) guarda también los parámetros que son una banda o una tabla por distancia (bandas de R1, días de R5, % de
+   FTP de R9; antes solo números) y apunta bien el «antes» (lo buscaba en minúsculas y salía vacío). SOLO CREA Y REEMPLAZA,
+   sin `drop` ni `delete`: vale por el MCP. VA DESPUÉS DE LA 30 (no toca nada de la 31 ni de la 32). Copia idéntica:
+   `supabase/migrations/20261128200000_d7_contexto.sql`; probada en PGlite con y sin ella
+   (`lib/preparacion-carrera/migracion-d7-contexto.test.ts`). Después: desplegar `entrenos-online` (el cron la usa).
+
 Ya aplicada (no repetir): `20261108130000_metas_mensuales_grupo.sql` (metas mensuales).
 
 Después: desplegar la app del entrenador (`entrenos-online`) — el cron que OTORGA las insignias vive ahí.

@@ -86,7 +86,7 @@ export function DetalleDeCarrera({
           </div>
         ) : null}
       </dl>
-      <Button variant="outline" size="sm" className="self-start pointer-coarse:min-h-11" render={<Link href="/carreras" />}>
+      <Button variant="outline" size="sm" className="self-start pointer-coarse:min-h-11" render={<Link href="/competiciones/carreras" />}>
         <ExternalLink aria-hidden="true" />
         Abrir en Carreras
       </Button>

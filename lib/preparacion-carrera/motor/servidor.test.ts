@@ -1,0 +1,395 @@
+import { createHash } from "node:crypto";
+
+import { describe, expect, it, vi } from "vitest";
+
+vi.mock("server-only", () => ({}));
+vi.mock("@/lib/ai/usage-recorder", () => ({ recordAiUsage: vi.fn(async () => null) }));
+
+import { buildInformeListoPushPayload } from "@/lib/push/payload";
+
+import MUESTRAS from "../carreras-de-muestra.json";
+import ENTORNO from "../entorno-de-muestra.json";
+import { entradaDelCatalogoDeFila, type EntradaDelCatalogo } from "../modelo";
+import { serializacionCanonica } from "./enmiendas";
+import { prepararPorReglas, type EstructuraDelInforme } from "./preparar";
+import type { Enmienda, VersionEntera } from "./queries";
+import {
+  aprobar,
+  cambiarParametro,
+  conflictosAlGuardar,
+  DEPENDENCIAS,
+  enmendarTexto,
+  entregar,
+  estructuraDe,
+  generarVersion,
+  huella,
+  lanzar,
+  mensajeDeLaBase,
+  parametrosEditables,
+  rechazar,
+  resumenDeCambios,
+  revisionDe,
+  RPC_MOTOR,
+  TOPE_DE_VERSIONES_CON_IA_AL_DIA,
+  validarDestino,
+  type ClienteDelServidor,
+  type Dependencias,
+} from "./servidor";
+
+const ID = "11111111-1111-4111-8111-111111111111";
+const ATLETA = "22222222-2222-4222-8222-222222222222";
+const CATALOGO = "33333333-3333-4333-8333-333333333333";
+
+const FILA_DEL_CATALOGO = (() => {
+  const fila = (MUESTRAS as Array<Record<string, unknown>>).find((f) => f.clave === "maraton-sevilla")!;
+  const m = ENTORNO["maraton-sevilla"] as { sede: { lat: number; lon: number }; logistica: unknown };
+  return { ...fila, id: CATALOGO, lat: m.sede.lat, lon: m.sede.lon, logistica: m.logistica };
+})();
+const CARRERA: EntradaDelCatalogo = entradaDelCatalogoDeFila(FILA_DEL_CATALOGO);
+
+/** Una estructura de verdad (el motor por reglas), sin IA. */
+const estructura = (respuestas = { objetivo: "terminar" as const, tiempo_objetivo_min: 240 }): EstructuraDelInforme =>
+  prepararPorReglas({ carrera: CARRERA, alcance: "personal", respuestas, adulto: true, prevision: null, entorno: [], hoy: "2026-11-28" });
+
+function version(o: Partial<VersionEntera> = {}, e: EstructuraDelInforme = estructura()): VersionEntera {
+  return {
+    informe_id: ID,
+    n: 2,
+    basada_en: 1,
+    motivo: "solicitud",
+    estado: "en_revision",
+    clima_origen: "tipico",
+    modelo: null,
+    coste_usd: null,
+    creada_por: null,
+    creada_at: "2026-11-28T10:00:00Z",
+    tomada_por: null,
+    tomada_at: null,
+    aprobada_por: null,
+    aprobada_at: null,
+    aprobacion: null,
+    descartada_por: null,
+    descartada_at: null,
+    entradas: e.entradas,
+    entradas_ia: e.entradas_ia,
+    cifras: e.cifras,
+    secciones: e.secciones,
+    cambios: null,
+    validacion: null,
+    reglas_version: "pc-reglas-1.0",
+    motor_version: "pc-motor-1.0",
+    error_mensaje: null,
+    final_hash: null,
+    final: null,
+    ...o,
+  };
+}
+
+const enmienda = (ruta: string, despues: unknown, o: Partial<Enmienda> = {}): Enmienda => ({
+  id: `e-${ruta}`,
+  informe_id: ID,
+  version_n: 2,
+  ruta,
+  antes: null,
+  despues,
+  motivo: null,
+  autor: "coach",
+  creada_at: "2026-11-28T11:00:00Z",
+  retirada_por: null,
+  retirada_at: null,
+  conflicto_en: null,
+  ...o,
+});
+
+/* ── Un cliente de mentira ───────────────────────────────────────────────── */
+
+function clienteFalso(tablas: Record<string, unknown[]>, rpcs: Record<string, unknown> = {}) {
+  const llamadas: Array<{ fn: string; args: Record<string, unknown> }> = [];
+  const c: ClienteDelServidor = {
+    from: (t: string) => {
+      const cadena: Record<string, unknown> = {};
+      for (const m of ["select", "eq", "in", "is", "order", "limit", "not", "gte", "lt"]) cadena[m] = () => cadena;
+      cadena.maybeSingle = () => Promise.resolve({ data: (tablas[t] ?? [])[0] ?? null, error: null });
+      cadena.then = (ok: (v: unknown) => unknown) => Promise.resolve({ data: tablas[t] ?? [], error: null }).then(ok);
+      return cadena;
+    },
+    rpc: (fn: string, args: Record<string, unknown> = {}) => {
+      llamadas.push({ fn, args });
+      return Promise.resolve({ data: rpcs[fn] ?? null, error: null });
+    },
+  };
+  return { c, llamadas };
+}
+
+function dep(o: Partial<Dependencias> = {}): Dependencias {
+  return {
+    ...DEPENDENCIAS,
+    redactor: () => null,
+    prevision: () => async () => null,
+    hoy: () => "2026-11-28",
+    avisarAtleta: vi.fn(async () => "ok" as const),
+    apuntarGasto: vi.fn(async () => undefined),
+    ...o,
+  };
+}
+
+/* ── Piezas ──────────────────────────────────────────────────────────────── */
+
+describe("los parámetros que se cambian desde la revisión (⚙)", () => {
+  it("el control numérico, solo los NUMÉRICOS con `rango_editable` (los rangos y las tablas van por `cambiarParametro`)", () => {
+    const r1 = parametrosEditables("R1", null).map((p) => p.clave);
+    expect(r1).toContain("techo_absoluto_gh");
+    expect(r1).not.toContain("banda_media_gh");
+    expect(r1).not.toContain("corte_nada_min");
+    expect(parametrosEditables("R9", null).map((p) => p.clave)).not.toContain("pct_ftp");
+    expect(parametrosEditables("R12", null)).toEqual([]);
+  });
+
+  it("el paso sale de los decimales y el valor, de lo aplicado en la versión", () => {
+    const k = parametrosEditables("R7", { R7: { k_riegel: 1.08 } }).find((p) => p.clave === "k_riegel")!;
+    expect(k).toMatchObject({ min: 1.04, max: 1.1, porDefecto: 1.06, valor: 1.08, paso: 0.01 });
+    expect(parametrosEditables("R11", null).find((p) => p.clave === "mg_max_toma")).toMatchObject({ paso: 1, valor: 200 });
+  });
+});
+
+describe("la revisión: las enmiendas encima y la validación final (motor/enmiendas.ts)", () => {
+  it("texto, nota y ocultar; la nota va primero", () => {
+    const r = revisionDe(version(), [enmienda("texto.dias_previos", "Descansa los últimos días."), enmienda("nota.cabecera", "Ánimo."), enmienda("ocultar.entorno", true)]);
+    expect(r.conflictos).toEqual([]);
+    expect(r.secciones.find((s) => s.clave === "dias_previos")).toMatchObject({ texto: "Descansa los últimos días.", origen: "entrenador" });
+    expect(r.secciones[0]).toMatchObject({ clave: "nota", texto: "Ánimo.", origen: "entrenador" });
+    expect(r.validacion?.ok).toBe(true);
+  });
+
+  it("conflicto: sección fuera del alcance, ocultar lo que no se puede, o un texto con una cifra nueva", () => {
+    const r = revisionDe(version(), [enmienda("texto.portada", "Hola."), enmienda("ocultar.nutricion", true), enmienda("texto.resumen", "Toma 137 g/h.")]);
+    expect(r.conflictos.map((c) => c.id).sort()).toEqual(["e-ocultar.nutricion", "e-texto.portada", "e-texto.resumen"].sort());
+    expect(r.validacion?.ok).toBe(false);
+  });
+
+  it("las retiradas no cuentan; sin contenido, no hay estructura", () => {
+    const r = revisionDe(version(), [enmienda("ocultar.entorno", true, { retirada_at: "2026-11-28T12:00:00Z" })]);
+    expect(r.secciones.find((s) => s.clave === "entorno")?.visible).not.toBe(false);
+    expect(revisionDe(version({ estado: "error", entradas: null, cifras: null, secciones: null }), []).estructura).toBeNull();
+  });
+
+  it("al guardar una versión nueva, las enmiendas que ya no encajan", () => {
+    const e = estructura();
+    expect(conflictosAlGuardar([enmienda("texto.resumen", "Sal tranquilo.")], e, e)).toEqual([]);
+    expect(conflictosAlGuardar([enmienda("texto.portada", "Hola.")], e, e)).toEqual(["e-texto.portada"]);
+  });
+});
+
+describe("piezas", () => {
+  it("la huella es sha256 de la forma canónica y no depende del orden ni de lo que no es estructura", () => {
+    const e = estructura();
+    expect(huella(e)).toBe(createHash("sha256").update(serializacionCanonica(e)).digest("hex"));
+    expect(huella({ secciones: e.secciones, cifras: e.cifras, entradas_ia: e.entradas_ia, entradas: e.entradas })).toBe(huella(e));
+    const conMas = { ...e, cambios: null, modelo: null };
+    expect(huella(conMas)).toBe(huella(e));
+  });
+
+  it("destino: atleta, externo con etiqueta sin correo ni teléfono, o guía", () => {
+    expect(validarDestino({ tipo: "atleta", athlete_id: ATLETA })).toEqual({ tipo: "atleta", athlete_id: ATLETA });
+    expect(validarDestino({ tipo: "externo", etiqueta: "  Pedro  (WA) " })).toEqual({ tipo: "externo", etiqueta: "Pedro (WA)" });
+    expect(typeof validarDestino({ tipo: "externo", etiqueta: "pedro@x.es" })).toBe("string");
+    expect(typeof validarDestino({ tipo: "externo", etiqueta: "Pedro 600 123 456" })).toBe("string");
+    expect(validarDestino({ tipo: "guia" })).toEqual({ tipo: "guia" });
+  });
+
+  it("los motivos de la base, en corto", () => {
+    expect(mensajeDeLaBase("informe_aprobar: hay_conflictos")).toBe("Hay enmiendas en conflicto.");
+    expect(mensajeDeLaBase("informe_carrera_lanzar: falta_a_mano")).toBe("Pendiente de activar.");
+    expect(mensajeDeLaBase("algo raro")).toBe("No se pudo guardar.");
+  });
+
+  it("D1: material frente a lo entregado y qué haría la D-7", () => {
+    const material = { clima: "prevision" as const, carrera_cambio: false, hidratacion: { antes: "moderada", ahora: "alta" } };
+    expect(resumenDeCambios({ motivo: "d7", cambios: material }, null, "sola_si_no_cambia")).toMatchObject({ material: true, motivos: ["hidratacion"], d7: "por_revisar" });
+    expect(resumenDeCambios({ motivo: "d7", cambios: { clima: "prevision", carrera_cambio: false } }, null, "sola_si_no_cambia")).toMatchObject({ material: false, d7: "salir_sola" });
+    expect(resumenDeCambios({ motivo: "solicitud", cambios: null }, null, "revisar").d7).toBeNull();
+  });
+
+  it("el aviso de entrega, sin cifras y con el mismo destino que el de la D-7", () => {
+    expect(buildInformeListoPushPayload(ID, " Maratón de Sevilla ")).toEqual({ title: "Preparar carrera", body: "Tu informe de Maratón de Sevilla está listo.", url: `/informe-carrera/${ID}`, tag: `informe-carrera-${ID}` });
+  });
+});
+
+/* ── El ciclo ────────────────────────────────────────────────────────────── */
+
+describe("lanzar → versión (nunca la fila)", () => {
+  it("lanza, abre la v1 y la guarda como borrador por reglas, sin IA", async () => {
+    const { c, llamadas } = clienteFalso(
+      { informes_carrera: [{ id: ID, athlete_id: ATLETA, catalogo_id: CATALOGO, estado: "pendiente", version: 1, tipo: "personal", entradas: {} }], carreras_catalogo: [FILA_DEL_CATALOGO] },
+      { [RPC_MOTOR.lanzar]: ID, [RPC_MOTOR.abrir]: 1, [RPC_MOTOR.guardar]: 1 },
+    );
+    const r = await lanzar(c, "coach", { destino: { tipo: "atleta", athlete_id: ATLETA }, catalogoId: CATALOGO, respuestas: { objetivo: "terminar" }, adulto: null }, dep());
+    expect(r).toEqual({ ok: true, datos: { informeId: ID, n: 1, conIa: false } });
+    expect(llamadas.map((l) => l.fn)).toEqual([RPC_MOTOR.lanzar, RPC_MOTOR.abrir, RPC_MOTOR.guardar]);
+    const guardar = llamadas[2]!.args;
+    expect(guardar).toMatchObject({ p_secreto: null, p_informe_id: ID, p_n: 1 });
+    expect(guardar.p_contenido).toMatchObject({ estado: "borrador", reglas_version: "pc-reglas-1.0", motor_version: "pc-motor-1.0", cambios: null, conflictos: [], modelo: null });
+    expect(llamadas.some((l) => /informe_carrera_guardar|informe_aprobar/.test(l.fn))).toBe(false);
+  });
+
+  it("con algo entregado, los cambios frente a la entregada (motor/ciclo.ts)", async () => {
+    const e = estructura();
+    const { c, llamadas } = clienteFalso(
+      { informes_carrera: [{ id: ID, athlete_id: ATLETA, catalogo_id: CATALOGO, estado: "listo", version: 1, tipo: "personal", entradas: e.entradas, cifras: e.cifras }], carreras_catalogo: [FILA_DEL_CATALOGO] },
+      { [RPC_MOTOR.abrir]: 2, [RPC_MOTOR.guardar]: 2 },
+    );
+    expect((await generarVersion(c, "coach", ID, "regenerar", {}, dep())).ok).toBe(true);
+    const cambios = (llamadas.find((l) => l.fn === RPC_MOTOR.guardar)!.args.p_contenido as { cambios: Record<string, unknown> }).cambios;
+    expect(cambios).toMatchObject({ carrera_cambio: false });
+    expect(cambios.hidratos_g_h).toBeUndefined();
+  });
+
+  it("respuestas que no valen: ni se llama a la base", async () => {
+    const { c, llamadas } = clienteFalso({});
+    const r = await lanzar(c, "coach", { destino: { tipo: "guia" }, catalogoId: "x", respuestas: {}, adulto: null }, dep());
+    expect(r.ok).toBe(false);
+    expect(llamadas).toEqual([]);
+  });
+});
+
+describe("enmendar: el fondo lo valida el motor antes que la base", () => {
+  it("un texto con una cifra que no está en el informe no llega a la RPC (D3)", async () => {
+    const { c, llamadas } = clienteFalso({ informes_carrera_versiones: [version()] });
+    const r = await enmendarTexto(c, ID, 2, "resumen", "Toma 137 ml cada vez.");
+    expect(r).toMatchObject({ ok: false, error: "El texto no pasa el validador." });
+    expect(r.ok ? [] : r.rechazos?.map((x) => x.clave)).toContain("cifra_sin_fuente");
+    expect(llamadas).toEqual([]);
+  });
+
+  it("uno que pasa toma el borrador y se guarda", async () => {
+    const { c, llamadas } = clienteFalso({ informes_carrera_versiones: [version({ estado: "borrador" })] }, { [RPC_MOTOR.tomar]: { mia: true } });
+    expect((await enmendarTexto(c, ID, 2, "resumen", "Sal tranquilo y disfruta.")).ok).toBe(true);
+    expect(llamadas.map((l) => l.fn)).toEqual([RPC_MOTOR.tomar, RPC_MOTOR.enmendar]);
+    expect(llamadas[1]!.args).toMatchObject({ p_ruta: "texto.resumen", p_despues: "Sal tranquilo y disfruta." });
+  });
+
+  it("parámetro: con otra forma que la suya, o fuera de su `rango_editable`, no llega a la RPC", async () => {
+    const { c, llamadas } = clienteFalso({ informes_carrera_versiones: [version()] });
+    expect(await cambiarParametro(c, "coach", ID, 2, "R1", "banda_media_gh", 40, dep())).toEqual({ ok: false, error: "Entre 20 y 60." });
+    expect(await cambiarParametro(c, "coach", ID, 2, "R1", "banda_media_gh", { min: 50, max: 30 }, dep())).toMatchObject({ ok: false });
+    expect(await cambiarParametro(c, "coach", ID, 2, "R1", "techo_absoluto_gh", 120, dep())).toEqual({ ok: false, error: "Entre 60 y 90." });
+    expect(await cambiarParametro(c, "coach", ID, 2, "R1", "corte_nada_min", 50, dep())).toEqual({ ok: false, error: "Ese parámetro no se puede cambiar." });
+    expect(llamadas).toEqual([]);
+  });
+
+  it("parámetro que es un rango o una tabla por distancia (R1, R5, R9): también se guarda", async () => {
+    const tablas = { informes_carrera_versiones: [version()], informes_carrera: [{ id: ID, athlete_id: ATLETA, catalogo_id: CATALOGO, estado: "pendiente", version: 1, tipo: "personal", entradas: {} }], carreras_catalogo: [FILA_DEL_CATALOGO] };
+    for (const [regla, clave, valor] of [
+      ["R1", "banda_media_gh", { min: 30, max: 50 }],
+      ["R5", "dias", { marathon: { min: 10, max: 20 } }],
+      ["R9", "pct_ftp", { "70.3": { min: 70, max: 80 } }],
+    ] as const) {
+      const { c, llamadas } = clienteFalso(tablas, { [RPC_MOTOR.abrir]: 3, [RPC_MOTOR.guardar]: 3 });
+      expect(await cambiarParametro(c, "coach", ID, 2, regla, clave, valor, dep()), clave).toMatchObject({ ok: true });
+      expect(llamadas[0]!.args).toMatchObject({ p_ruta: `parametro.${regla.toLowerCase()}.${clave}`, p_despues: valor });
+    }
+  });
+
+  it("parámetro dentro del rango: enmienda (regla en minúsculas) y versión nueva", async () => {
+    const { c, llamadas } = clienteFalso(
+      { informes_carrera_versiones: [version()], informes_carrera: [{ id: ID, athlete_id: ATLETA, catalogo_id: CATALOGO, estado: "pendiente", version: 1, tipo: "personal", entradas: {} }], carreras_catalogo: [FILA_DEL_CATALOGO] },
+      { [RPC_MOTOR.abrir]: 3, [RPC_MOTOR.guardar]: 3 },
+    );
+    const r = await cambiarParametro(c, "coach", ID, 2, "R1", "techo_absoluto_gh", 80, dep());
+    expect(r).toMatchObject({ ok: true, datos: { n: 3 } });
+    expect(llamadas.map((l) => l.fn)).toEqual([RPC_MOTOR.enmendar, RPC_MOTOR.abrir, RPC_MOTOR.guardar]);
+    expect(llamadas[0]!.args).toMatchObject({ p_ruta: "parametro.r1.techo_absoluto_gh", p_despues: 80 });
+  });
+});
+
+describe("el tope de gasto: versiones con IA por informe y día", () => {
+  const conIa = (n: number) => ({ informe_id: ID, n, motivo: "regenerar", estado: "sustituida", modelo: "claude-x", creada_at: "2026-11-28T09:00:00Z" });
+  const tablas = (versiones: unknown[]) => ({
+    informes_carrera: [{ id: ID, athlete_id: ATLETA, catalogo_id: CATALOGO, estado: "pendiente", version: 1, tipo: "personal", entradas: {} }],
+    carreras_catalogo: [FILA_DEL_CATALOGO],
+    informes_carrera_versiones: versiones,
+  });
+
+  it("propuesto: 5", () => expect(TOPE_DE_VERSIONES_CON_IA_AL_DIA).toBe(5));
+
+  it("por debajo del tope, la IA redacta", async () => {
+    const redactor = vi.fn(async () => ({ texto: null, uso: null }));
+    const { c } = clienteFalso(tablas([conIa(1), conIa(2)]), { [RPC_MOTOR.abrir]: 3, [RPC_MOTOR.guardar]: 3 });
+    const r = await generarVersion(c, "coach", ID, "regenerar", {}, dep({ redactor: () => redactor as never }));
+    expect(r.ok && r.datos.aviso).toBeFalsy();
+    expect(redactor).toHaveBeenCalled();
+  });
+
+  it("al llegar al tope, sale por reglas, no llama a la IA y avisa", async () => {
+    const redactor = vi.fn(async () => ({ texto: null, uso: null }));
+    const versiones = Array.from({ length: TOPE_DE_VERSIONES_CON_IA_AL_DIA }, (_, i) => conIa(i + 1));
+    // Las de otro día o sin IA no cuentan.
+    versiones.push({ ...conIa(9), creada_at: "2026-11-27T23:00:00Z" }, { ...conIa(10), modelo: null as unknown as string });
+    const { c, llamadas } = clienteFalso(tablas(versiones), { [RPC_MOTOR.abrir]: 11, [RPC_MOTOR.guardar]: 11 });
+    const r = await generarVersion(c, "coach", ID, "regenerar", {}, dep({ redactor: () => redactor as never }));
+    expect(r).toMatchObject({ ok: true, datos: { n: 11, conIa: false, aviso: expect.stringContaining("tope 5") } });
+    expect(redactor).not.toHaveBeenCalled();
+    expect((llamadas.find((l) => l.fn === RPC_MOTOR.guardar)!.args.p_contenido as { modelo: unknown }).modelo).toBeNull();
+  });
+
+  it("el tope es un parámetro: con 2, la tercera ya va por reglas", async () => {
+    const redactor = vi.fn(async () => ({ texto: null, uso: null }));
+    const { c } = clienteFalso(tablas([conIa(1), conIa(2)]), { [RPC_MOTOR.abrir]: 3, [RPC_MOTOR.guardar]: 3 });
+    const r = await generarVersion(c, "coach", ID, "regenerar", {}, dep({ redactor: () => redactor as never, topeDeVersionesConIa: 2 }));
+    expect(r).toMatchObject({ ok: true, datos: { conIa: false, aviso: expect.stringContaining("tope 2") } });
+    expect(redactor).not.toHaveBeenCalled();
+  });
+});
+
+describe("rechazar (D12): el motivo, con el mismo validador de enlaces, correos y teléfonos", () => {
+  it("un enlace se rechaza siempre (la expresión global no guarda estado entre llamadas)", async () => {
+    const { c, llamadas } = clienteFalso({});
+    for (let i = 0; i < 3; i++) {
+      const r = await rechazar(c, ID, "Mira www.ejemplo.es");
+      expect(r.ok ? [] : r.rechazos?.map((x) => x.clave)).toContain("enlace");
+    }
+    expect((await rechazar(c, ID, "Escríbeme a a@b.es")).ok).toBe(false);
+    expect((await rechazar(c, ID, "Llama al 600 123 456")).ok).toBe(false);
+    expect(llamadas).toEqual([]);
+  });
+});
+
+describe("aprobar y entregar", () => {
+  it("con una enmienda en conflicto no aprueba", async () => {
+    const { c, llamadas } = clienteFalso({ informes_carrera_versiones: [version()], informes_carrera_enmiendas: [enmienda("texto.portada", "Hola.")] });
+    expect(await aprobar(c, ID, 2, "sola_si_no_cambia")).toMatchObject({ ok: false });
+    expect(llamadas.some((l) => l.fn === RPC_MOTOR.aprobar)).toBe(false);
+  });
+
+  it("aprueba la estructura final con su huella", async () => {
+    const { c, llamadas } = clienteFalso({ informes_carrera_versiones: [version()], informes_carrera_enmiendas: [enmienda("texto.dias_previos", "Descansa.")] }, { [RPC_MOTOR.aprobar]: 2 });
+    expect((await aprobar(c, ID, 2, "sola_si_no_cambia")).ok).toBe(true);
+    const a = llamadas.find((l) => l.fn === RPC_MOTOR.aprobar)!.args;
+    expect(a).toMatchObject({ p_informe_id: ID, p_n: 2, p_d7_modo: "sola_si_no_cambia" });
+    const final = a.p_final as EstructuraDelInforme;
+    expect(a.p_hash).toBe(huella(final));
+    expect(final.secciones.find((s) => s.clave === "dias_previos")!.origen).toBe("entrenador");
+    expect(estructuraDe(final)).not.toBeNull();
+  });
+
+  it("entrega por Nexo (push) y deja la fila de entrega con su resultado", async () => {
+    const avisar = vi.fn(async () => "sin_suscripcion" as const);
+    const { c, llamadas } = clienteFalso({
+      informes_carrera: [{ id: ID, athlete_id: ATLETA, catalogo_id: CATALOGO, estado: "pendiente", version: 1, entradas: { carrera: { nombre: "Maratón de Sevilla" } } }],
+      informes_carrera_versiones: [{ informe_id: ID, n: 2, estado: "aprobada", motivo: "solicitud" }],
+    });
+    const r = await entregar(c, ID, 2, ["nexo"], dep({ avisarAtleta: avisar }));
+    expect(r).toEqual({ ok: true, datos: [{ canal: "nexo", resultado: "sin_suscripcion" }] });
+    expect(avisar).toHaveBeenCalledWith(c, ATLETA, ID, "Maratón de Sevilla");
+    expect(llamadas).toEqual([{ fn: RPC_MOTOR.entregar, args: { p_secreto: null, p_informe_id: ID, p_n: 2, p_canal: "nexo", p_resultado: "sin_suscripcion" } }]);
+  });
+
+  it("PDF: lo apunta como entregado (la hoja A4 ya se guardó)", async () => {
+    const { c, llamadas } = clienteFalso({
+      informes_carrera: [{ id: ID, etiqueta: "Pedro (WA)", catalogo_id: CATALOGO, estado: "pendiente", version: 1, entradas: {} }],
+      informes_carrera_versiones: [{ informe_id: ID, n: 2, estado: "aprobada", motivo: "solicitud" }],
+    });
+    expect(await entregar(c, ID, 2, ["pdf"], dep())).toEqual({ ok: true, datos: [{ canal: "pdf", resultado: "ok" }] });
+    expect(llamadas[0]!.args).toMatchObject({ p_canal: "pdf", p_resultado: "ok" });
+  });
+});

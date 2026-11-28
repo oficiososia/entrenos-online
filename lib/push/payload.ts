@@ -214,10 +214,19 @@ export function buildCierrePushPayload(input: {
  * Nexo; un tag por informe, para que una versión nueva sustituya a la otra.
  */
 export function buildInformeCarreraPushPayload(informeId: string, carrera: string): ChatPushPayload {
-  return {
-    title: "Preparar carrera",
-    body: truncateForPush(`Tu informe de ${carrera.trim() || "tu carrera"} está actualizado con el tiempo.`),
-    url: `/informe-carrera/${informeId}`,
-    tag: `informe-carrera-${informeId}`,
-  };
+  return avisoDelInforme(informeId, `Tu informe de ${carrera.trim() || "tu carrera"} está actualizado con el tiempo.`);
+}
+
+/**
+ * El aviso de «Preparar carrera» cuando el entrenador ENTREGA el informe por
+ * Nexo (MOTOR-UNICO.md §5.4; TEXTOS.md §2.3: sin cifras). Mismo destino y
+ * mismo tag que el de la D-7: el último sustituye al anterior. Lo manda
+ * `lib/preparacion-carrera/motor/servidor.ts` (`entregar`, canal `nexo`).
+ */
+export function buildInformeListoPushPayload(informeId: string, carrera: string): ChatPushPayload {
+  return avisoDelInforme(informeId, `Tu informe de ${carrera.trim() || "tu carrera"} está listo.`);
+}
+
+function avisoDelInforme(informeId: string, cuerpo: string): ChatPushPayload {
+  return { title: "Preparar carrera", body: truncateForPush(cuerpo), url: `/informe-carrera/${informeId}`, tag: `informe-carrera-${informeId}` };
 }

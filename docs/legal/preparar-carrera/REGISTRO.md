@@ -52,7 +52,7 @@ este registro, los textos y el contrato.
 | **Datos** (30.1.c) | Ver la tabla §2.1. Mínimo: correo, carrera, objetivo (tiempo o nivel), nivel de entrenamiento reciente en bandas, hidratos que ya tolera en entreno (en bandas), declaración de edad. Opcional: nombre de pila. **Datos de salud: ninguno** en la versión recomendada |
 | **Datos derivados** | Las cifras del informe (hidratos/h, banda de hidratación, ritmos por tramo, plan de días previos) y el PDF. Es **elaboración de perfiles** en el sentido del art. 4.4 (evalúa aspectos de la persona para adaptarle la pauta), **sin decisiones automatizadas** con efectos jurídicos o similares (art. 22 no aplica: es una recomendación que la persona sigue o no). Se informa igual (LOPDGDD art. 11.2) |
 | **Destinatarios** (30.1.d) | Nadie fuera de los encargados y subencargados de §3. **No se ceden.** El entrenador ve la lista de peticiones (correo, carrera, fecha, estado de los consentimientos); **no** ve el peso si llegara a pedirse (🟧 **DU-01**) |
-| **Transferencias** (30.1.e) | EE. UU.: Vercel, Supabase (empresa), OpenAI y, según se elija, el proveedor de correo y el de protección contra bots. Garantía: Marco de Privacidad UE-EE. UU. (Decisión de Ejecución (UE) 2023/1795) si la empresa está adherida, o cláusulas tipo (Decisión (UE) 2021/914) de su DPA **[VERIFICAR cuál por proveedor]**. A OpenAI **no** van datos identificativos (§2.3) |
+| **Transferencias** (30.1.e) | EE. UU.: Vercel, Supabase (empresa), Anthropic (la IA del informe y del chat desde el 28-nov-2026, `CHECKLIST.md` DU-14) y, según se elija, el proveedor de correo y el de protección contra bots. Garantía: Marco de Privacidad UE-EE. UU. (Decisión de Ejecución (UE) 2023/1795) si la empresa está adherida, o cláusulas tipo (Decisión (UE) 2021/914) de su DPA **[VERIFICAR cuál por proveedor]**. A Anthropic **no** van datos identificativos (§2.3) |
 | **Conservación** (30.1.f) | Petición y PDF: **hasta 30 días después de la carrera**, y **nunca más de 12 meses** desde la petición (art. 5.1.e). Petición **sin confirmar** el correo: **72 h**. La página solo ofrece carreras de los próximos 11 meses, para que la D-7 llegue siempre dentro del plazo. Prueba de lo aceptado: **bloqueada 3 años** tras el borrado (LOPDGDD art. 32 y plazos de prescripción de los arts. 72-74; mismo criterio que la política §9) ⚖️ **AB-07** |
 | **Seguridad** (30.1.g, art. 32) | §4 |
 
@@ -87,9 +87,9 @@ protección de datos por defecto, art. 25.2):
 Las cifras salen de **reglas** con su fuente (brief §10: bandas y no litros por hora,
 silencio por debajo de unos 60 min, nada de mg de sodio personalizados, nunca empujar a
 beber más). La IA solo redacta el texto alrededor. Es una medida de protección de datos
-(minimización hacia OpenAI) **y** de seguridad del contenido (EIPD, riesgos R-02 y R-03).
+(minimización hacia el proveedor de IA, Anthropic) **y** de seguridad del contenido (EIPD, riesgos R-02 y R-03).
 
-#### 2.3 Lo que recibe OpenAI (minimización)
+#### 2.3 Lo que recibe la IA, Anthropic (minimización)
 
 | Va | No va nunca |
 |---|---|
@@ -98,11 +98,13 @@ beber más). La IA solo redacta el texto alrededor. Es una medida de protección
 | Las cifras ya calculadas (o marcadores que se sustituyen después: preferible) | El PDF o el texto final con cifras personales |
 | La previsión de la zona de la carrera (WBGT y componentes, D-7) | Nada del atleta de Nexo distinto de lo de la columna izquierda (§ actividad 13) |
 
-Con eso OpenAI recibe, en la práctica, **datos que no identifican a nadie por sí
+En el **chat de la carrera** (Nexo, con sesión) va, además, la pregunta que escribe el atleta (texto libre, hasta 500 caracteres) y las respuestas anteriores de esa conversación; tampoco su nombre, su correo ni su peso.
+
+Con eso Anthropic recibe, en la práctica, **datos que no identifican a nadie por sí
 solos**. Para nosotros siguen siendo datos personales seudonimizados (considerando 26;
 Directrices EDPB 01/2025 sobre seudonimización); para un destinatario que no puede
 reidentificar podrían no serlo (TJUE C-413/23 P, *EDPS c. SRB*, 4-sep-2025
-**[VERIFICAR alcance]**). Por prudencia, OpenAI se trata como subencargado igual.
+**[VERIFICAR alcance]**). Por prudencia, Anthropic se trata como subencargado igual.
 
 ### Actividad 12 — Comunicaciones comerciales del entrenador
 
@@ -144,7 +146,7 @@ AEPD: combinar registros de tratamientos distintos).
 |---|---|---|---|---|---|---|
 | **Supabase** | Peticiones, consentimientos, lista de exclusión, PDF en almacenamiento privado | Todos los de la actividad 11-12 | Región del proyecto **[VERIFICAR]** (se da por `eu-west-1`); empresa de EE. UU. | DPA de Supabase | DPF o cláusulas tipo **[VERIFICAR]** | ❌ Sin aceptar (ya pendiente, `../PENDIENTE-DUENO.md` §1) |
 | **Vercel** | Página pública, funciones (Dublín, `dub1`), cron de la D-7 y de la purga | Tráfico, IP, cabeceras | Funciones en Dublín; empresa y red de EE. UU. | DPA de Vercel | DPF o cláusulas tipo **[VERIFICAR]** | ❌ Sin guardar copia (ya pendiente) |
-| **OpenAI** (API) | Redacta el texto del informe | Solo §2.3 (sin identidad ni salud) | EE. UU. (**[VERIFICAR]** si la organización puede usar residencia de datos en Europa) | DPA de OpenAI | DPF o cláusulas tipo **[VERIFICAR]** | ❌ Sin firmar. Ajustes: `store: false` en la API, compartir datos con OpenAI **desactivado**, valorar retención cero (`CHECKLIST.md` J) |
+| **Anthropic** (API de Claude) | Redacta el texto del informe (también el de la D-7 y el de la guía en PDF) y las respuestas del chat de la carrera | Solo §2.3 (sin identidad ni salud) y, en el chat, la pregunta del atleta | EE. UU. **[VERIFICAR]** | DPA de Anthropic | DPF o cláusulas tipo **[VERIFICAR]** | ❌ Sin aceptar (`CHECKLIST.md` DU-14 y J-09). Su API no tiene `store: false`: lo que guarda lo fijan su política de retención y el contrato; valorar retención cero |
 | **Proveedor de correo transaccional** (confirmación, informe, D-7) | Envía los correos del servicio | Correo, nombre de pila, enlace al informe | **[POR ELEGIR]** 🟧 **DU-03** | Su DPA | Según el proveedor | ❌ No existe: hoy ninguna app envía correo propio salvo los de Supabase Auth. **Hace falta un dominio** para firmar los correos (SPF, DKIM, DMARC): hoy no hay (`../README.md`) |
 | **Proveedor de correo comercial** | Envía las comunicaciones del entrenador y gestiona las bajas | Correo, nombre de pila, carrera | **[POR ELEGIR]** 🟧 **DU-04** (puede ser el mismo que el transaccional) | Su DPA | Según el proveedor | ❌ |
 | **Protección contra bots** | Distinguir personas de robots en el formulario | IP, señales del navegador | **[POR ELEGIR]** 🟧 **DU-09** (p. ej. la de Vercel, ya subencargado, o Cloudflare Turnstile **[VERIFICAR coste, cookies y DPA]**). **Evitar reCAPTCHA** (Google usa las señales para fines propios **[VERIFICAR]**) | Su DPA | Según el proveedor | ❌ |
@@ -176,7 +178,7 @@ Detalle y responsable de cada punto en [`CHECKLIST.md`](CHECKLIST.md).
 
 | Por cuenta de | Categorías de tratamiento | Subencargados | Transferencias | Medidas |
 |---|---|---|---|---|
-| Borja Langarica Gines | Actividades 11, 12 y 13 | Supabase, Vercel, OpenAI, proveedor(es) de correo **[POR ELEGIR]**, protección contra bots **[POR ELEGIR]**, servicios push; sin datos personales: Open-Meteo | EE. UU. con DPF o cláusulas tipo **[VERIFICAR por proveedor]** | §4 |
+| Borja Langarica Gines | Actividades 11, 12 y 13 | Supabase, Vercel, Anthropic, proveedor(es) de correo **[POR ELEGIR]**, protección contra bots **[POR ELEGIR]**, servicios push; sin datos personales: Open-Meteo | EE. UU. con DPF o cláusulas tipo **[VERIFICAR por proveedor]** | §4 |
 
 ## 6. Delegado de protección de datos
 

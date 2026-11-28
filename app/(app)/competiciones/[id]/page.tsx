@@ -1,0 +1,142 @@
+import { notFound } from "next/navigation";
+
+import { filasDelHistorial } from "@/components/competiciones/historial";
+import { Revision, type CanalDisponible, type DatosDeLaRevision } from "@/components/competiciones/revision";
+import { requireCoachPage } from "@/lib/auth";
+import { esUuid } from "@/lib/grupo-chat/validar";
+import { todayIso } from "@/lib/periodization/utils";
+import type { SeccionDelInforme } from "@/lib/preparacion-carrera/modelo";
+import { esEditable, MODO_D7_POR_DEFECTO, versionAbierta, versionVigente } from "@/lib/preparacion-carrera/motor/ciclo";
+import { esVigente, RUTA_DE_LA_NOTA, TOPES_DE_ENMIENDA } from "@/lib/preparacion-carrera/motor/enmiendas";
+import { leerExpediente, leerVersion } from "@/lib/preparacion-carrera/motor/queries";
+import { marcadoresDe } from "@/lib/preparacion-carrera/motor/redaccion";
+import { esClaveDeSeccion, esOcultable, llevaTexto } from "@/lib/preparacion-carrera/motor/secciones";
+import { parametrosEditables, resumenDeCambios, revisionDe, type ParametroEditable } from "@/lib/preparacion-carrera/motor/servidor";
+import { diasEntre, IDS_DE_REGLA } from "@/lib/preparacion-carrera/reglas";
+import { readVapidConfig } from "@/lib/push/config";
+import { createClient } from "@/lib/supabase/server";
+
+/**
+ * `/competiciones/[id]` — UN EXPEDIENTE de «Preparar carrera» (MOTOR-UNICO.md
+ * §5.3–5.5; sustituye a `/carreras/informes/[id]`): la versión `?v=n` (por
+ * defecto la abierta; si no, la vigente) con sus enmiendas aplicadas, lo que
+ * se puede editar, los canales de entrega y el historial. La RLS deja solo
+ * los suyos: uno ajeno, 404. Lo pinta `components/competiciones/revision.tsx`.
+ */
+export default async function ExpedientePage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const user = await requireCoachPage();
+  const { id } = await params;
+  if (!esUuid(id)) notFound();
+  const raw = await searchParams;
+  const pedida = Number(Array.isArray(raw.v) ? raw.v[0] : raw.v);
+  const supabase = await createClient();
+  const r = await leerExpediente(supabase, id);
+  if (r.ok && !r.datos) notFound();
+  if (!r.ok || !r.datos) {
+    return (
+      <div className="mx-auto w-full max-w-7xl px-4 py-6 sm:px-6">
+        <p role="alert" className="text-sm text-muted-foreground">
+          {!r.ok && r.sinActivar ? "Falta activar el motor en la base." : "No se pudo leer el informe."}
+        </p>
+      </div>
+    );
+  }
+  const x = r.datos;
+  const e = x.expediente;
+  const hoy = todayIso();
+  const n =
+    x.versiones.find((v) => v.n === pedida)?.n ?? versionAbierta(e, x.versiones)?.n ?? versionVigente(x.versiones)?.n ?? x.versiones[0]?.n ?? null;
+  const lv = n !== null ? await leerVersion(supabase, id, n) : null;
+  const version = lv && lv.ok ? lv.datos : null;
+  const vigentes = x.enmiendas.filter(esVigente);
+  const editable = !!version && esEditable(version.estado) && e.version_borrador === version.n;
+  const alcance = e.tipo === "guia" ? "generico" : "personal";
+
+  // Lo abierto se ve con las enmiendas encima y su validación final; lo cerrado, como se aprobó.
+  const rev = version && editable ? revisionDe(version, vigentes) : null;
+  const final = version?.final?.secciones;
+  const secciones: SeccionDelInforme[] = rev ? rev.secciones : Array.isArray(final) ? (final as SeccionDelInforme[]) : (version?.secciones ?? []);
+  const validacion = rev?.validacion ?? null;
+  const conflictos = (rev?.conflictos ?? []).map((c) => c.id);
+  const rechazos = validacion?.rechazos ?? {};
+
+  const editables = secciones.filter((s) => esClaveDeSeccion(s.clave) && s.clave !== "nota" && llevaTexto(s.clave, alcance)).map((s) => s.clave as string);
+  const ocultables = secciones.filter((s) => esClaveDeSeccion(s.clave) && esOcultable(s.clave)).map((s) => s.clave as string);
+  const nota = vigentes.find((en) => en.ruta === RUTA_DE_LA_NOTA)?.despues;
+  const parametros: Record<string, ParametroEditable[]> =
+    editable && alcance === "personal" ? Object.fromEntries(IDS_DE_REGLA.map((r) => [r, parametrosEditables(r, version?.entradas?.parametros)]).filter(([, l]) => l.length > 0)) : {};
+  const modoD7 = e.d7_modo ?? MODO_D7_POR_DEFECTO[alcance];
+  const resumen = version ? resumenDeCambios(version, validacion, modoD7) : null;
+  const vigente = versionVigente(x.versiones);
+
+  const vapid = !!readVapidConfig();
+  const canales: CanalDisponible[] =
+    x.destinatario.tipo === "atleta"
+      ? [
+          { canal: "nexo", disponible: true, motivo: vapid ? null : "sin avisos" },
+          { canal: "pdf", disponible: true, motivo: null },
+        ]
+      : x.destinatario.tipo === "peticion"
+        ? [
+            { canal: "correo", disponible: false, motivo: "sin proveedor" },
+            { canal: "pdf", disponible: true, motivo: null },
+          ]
+        : [{ canal: "pdf", disponible: true, motivo: null }];
+
+  const datos: DatosDeLaRevision = {
+    informeId: id,
+    hoy,
+    fase: x.fase,
+    destinatario: x.destinatario.nombre,
+    carrera: x.carrera,
+    dias: x.carrera.fecha ? diasEntre(hoy, x.carrera.fecha) : null,
+    versiones: x.versiones,
+    version: version
+      ? {
+          n: version.n,
+          estado: version.estado,
+          motivo: version.motivo,
+          editable,
+          foto: version.entradas?.carrera ?? null,
+          cifras: version.cifras,
+          respuestas: version.entradas?.respuestas ?? {},
+          cambios: version.cambios,
+          error: version.error_mensaje,
+        }
+      : null,
+    secciones,
+    conflictos,
+    rechazos,
+    enmiendasVigentes: vigentes,
+    entregada: e.estado === "listo" ? e.version : null,
+    editables,
+    ocultables,
+    marcadores: version?.entradas && version.cifras ? Object.keys(marcadoresDe({ entradas: version.entradas, cifras: version.cifras })) : [],
+    solicitud: e.solicitud,
+    rechazo: e.rechazado_at ? (e.rechazo_motivo ?? "") : null,
+    canales,
+    d7Defecto: e.estado === "listo" && e.d7_modo ? e.d7_modo : MODO_D7_POR_DEFECTO[alcance],
+    parametros,
+    validador: validacion ? { validas: validacion.validas, conTexto: validacion.conTexto } : null,
+    material: resumen ? { material: resumen.material, motivos: resumen.motivos, d7: resumen.d7 } : null,
+    imprimir: vigente ? vigente.n : null,
+    historial: filasDelHistorial(
+      { expediente: e, versiones: x.versiones, enmiendas: x.enmiendas, entregas: x.entregas, nombres: x.nombres, titulos: Object.fromEntries(secciones.map((s) => [s.clave, s.titulo])) },
+      user.id,
+    ),
+    nota: typeof nota === "string" ? nota : "",
+    topes: TOPES_DE_ENMIENDA,
+  };
+
+  return (
+    <div className="mx-auto flex w-full max-w-[1600px] flex-col px-4 py-4 sm:px-6">
+      <Revision key={`${id}-${n ?? 0}`} datos={datos} />
+    </div>
+  );
+}

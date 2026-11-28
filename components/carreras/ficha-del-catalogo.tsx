@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import * as React from "react";
 import { toast } from "sonner";
 
-import { enlazarAlCatalogoAction } from "@/app/(app)/carreras/actions";
+import { enlazarAlCatalogoAction } from "@/app/(app)/competiciones/carreras/actions";
 import { Label } from "@/components/ui/label";
 import type { OpcionDelCatalogo } from "@/lib/preparacion-carrera/en-el-calendario";
 

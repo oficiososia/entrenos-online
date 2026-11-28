@@ -37,7 +37,7 @@ import {
   type Tramo,
   type TramoDelRecorrido,
 } from "./modelo";
-import { fuentesDeLogistica, logisticaDesdeJson, type Logistica } from "./logistica";
+import { enlaceSeguro, fuentesDeLogistica, logisticaDesdeJson, type Logistica } from "./logistica";
 
 /** Una fila lista para `upsert` en `carreras_catalogo` (onConflict: clave,edicion). */
 export interface FilaDelCatalogo {
@@ -102,10 +102,8 @@ const num = (v: unknown): number | null => (typeof v === "number" && Number.isFi
 const obj = (v: unknown): Crudo | null => (v !== null && typeof v === "object" && !Array.isArray(v) ? (v as Crudo) : null);
 const textos = (v: unknown): string[] =>
   Array.isArray(v) ? v.filter((x): x is string => typeof x === "string" && x.trim() !== "") : typeof v === "string" && v.trim() ? [v.trim()] : [];
-const url = (v: unknown): string | null => {
-  const s = txt(v);
-  return s && /^https?:\/\/\S+$/.test(s) && s.length <= 500 ? s : null;
-};
+/** Solo https (el CHECK del catálogo, `enlaceSeguro`): lo demás no se guarda. */
+const url = (v: unknown): string | null => enlaceSeguro(v);
 
 /** «Vitoria-Gasteiz» → «vitoria-gasteiz»; «A Coruña» → «a-coruna». */
 export function aClave(s: string): string {
@@ -157,12 +155,13 @@ function fuentesTraducidas(v: unknown, traduccion: Record<string, string>): Reco
     // Una LISTA de URL para un mismo dato (p. ej. «logistica»: tres páginas):
     // la primera con su nombre y las demás como `k[1]`, `k[2]`… (`fuentes` es texto → URL).
     if (Array.isArray(valor)) {
-      const urls = valor.filter((x): x is string => typeof x === "string" && x !== "");
+      const urls = valor.map((x) => enlaceSeguro(x)).filter((x): x is string => x !== null);
       urls.forEach((x, i) => (fuera[i === 0 ? k : `${k}[${i}]`] = x));
       continue;
     }
-    const u = valor;
-    if (typeof u !== "string" || u === "") continue;
+    // Una fuente que no es https no se guarda (la base la rechazaría entera).
+    const u = enlaceSeguro(valor);
+    if (!u) continue;
     const [cabeza, ...resto] = k.split(".");
     const directa = traduccion[k];
     const porTramo =

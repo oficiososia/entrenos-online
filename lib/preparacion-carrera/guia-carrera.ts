@@ -1,54 +1,47 @@
 /**
  * LA GUÍA DE CARRERA (docs/specs/preparar-carrera/GUIA-CARRERA.md): una por
  * carrera, IGUAL PARA TODOS y sin datos de nadie, en PDF, para que el
- * entrenador la reparta. Esto arma lo que pinta cada hoja a partir de una
- * entrada del catálogo; el HTML lo pone `components/preparacion-carrera/
+ * entrenador la reparta. Esto NO CALCULA: recibe la ESTRUCTURA que hizo el
+ * motor único (`motor/preparar.ts`, alcance genérico) y que el entrenador
+ * APROBÓ en Competiciones (MOTOR-UNICO.md §2.5, decisión D7), y arma lo que
+ * pinta cada hoja. El HTML lo pone `components/preparacion-carrera/
  * guia-carrera.tsx` y el PDF `scripts/guia-carrera/generar.ts`.
  *
- * NO DUPLICA el informe: llama a `cifrasDelInforme` con respuestas VACÍAS (el
- * plan genérico) y se queda solo con lo que es igual para todos —el día D por
- * horas (`dia-d.ts`, SIN la fila de cafeína: es una dosis), la luz (`luz.ts`),
- * el material y la normativa (`material.ts`)—; los avituallamientos los lee
- * `estrategia-avituallamientos.ts` (`kmDelTexto`) y el entorno,
- * `entorno-del-informe.ts`. Nada de hidratos, bandas, ritmos ni carga: eso es
- * el informe personal.
+ * De la estructura sale todo lo que es igual para todos: la foto de la carrera
+ * (`entradas.carrera`), el tiempo (`cifras.clima`, con el umbral único D8 ya
+ * aplicado), la luz, el día D SIN la fila de cafeína, el material, la tabla de
+ * avituallamientos, los rasgos, el entorno guardado (`entradas.entorno`) y los
+ * textos aprobados (`secciones`, con las enmiendas y las ocultas). Lo que NO
+ * es de la estructura es del PINTADO: la marca y el contacto del entrenador,
+ * las fotos, el GPX oficial (perfil y línea), el lector de horarios de OSM y la
+ * fecha de hoy («faltan N días»). Dos guías de la misma carrera con marcas
+ * distintas tienen la misma estructura.
  *
- * Puro: la fecha de hoy, el tiempo, el entorno, la ruta, las fotos y el lector
- * de horarios de OSM entran como datos (el lector es `abiertoEn` de Nexo,
- * `chat-horario.ts`; aquí solo su forma).
+ * Puro: la estructura y las opciones entran como datos. `estructuraAprobadaDe`
+ * elige, de un expediente y sus versiones ya leídos, lo aprobado; la lectura
+ * (clave de servicio, solo SELECT) la hace el script.
  */
 
 import { desnivel, suavizar } from "@/lib/actividades/altitud";
 import { REMUESTREO_DE_RUTA, remuestrearRuta, type PuntoDeRuta } from "@/lib/rutas/forma-de-la-ruta";
 
 import type { DiaD } from "./dia-d";
-import {
-  delTipo,
-  diasDeApertura,
-  entornoDelInforme,
-  type EntornoDelInforme,
-  type LugarDelEntorno,
-  type TipoDelEntorno,
-} from "./entorno-del-informe";
-import { cifrasDelInforme, fmtDuracion, fmtFecha } from "./informe";
+import { delTipo, diasDeApertura, type EntornoDelInforme, type LugarDelEntorno, type TipoDelEntorno } from "./entorno-del-informe";
+import type { TramoDeAvituallamientos } from "./estrategia-avituallamientos";
+import { fmtDuracion, fmtFecha } from "./informe";
 import type { Logistica } from "./logistica";
 import type { LuzDeLaCarrera } from "./luz";
 import { normativaDeLaCarrera, type FilaDeLaNormativa, type MaterialDelInforme } from "./material";
-import type { FilaDelCatalogo } from "./catalogo-desde-json";
-import { fotoDeLaCarrera, type ClimaDelInforme, type EntradaDelCatalogo } from "./modelo";
-import { distanciaDelMotor, ES_TRIATLON, METROS_DE_CARRERA, diasEntre } from "./reglas";
-import {
-  aplicarTextos,
-  conMarcadores,
-  textosPorPlantilla,
-  type DisciplinaDeLaGuia,
-  type RasgosDeLaCarrera,
-  type RechazoDeTexto,
-  type TextosDeLaGuia,
-  type TextosParciales,
-} from "./guia-textos";
+import type { ClimaDelInforme, DisciplinaDeLaGuia, FotoDeLaCarrera } from "./modelo";
+import type { EstructuraDelInforme } from "./motor/preparar";
+import { distanciaDeLaCarrera, disciplinaDe, notaDeSalida } from "./motor/redaccion";
+import { diasEntre } from "./reglas";
+import { textosDeLasSecciones, type TextosDeLaGuia } from "./guia-textos";
 
 /* ── Lo que entra ────────────────────────────────────────────────────────── */
+
+/** Lo que el pintado lee de la estructura (`entradas_ia` no hace falta). */
+export type EstructuraDeLaGuia = Pick<EstructuraDelInforme, "entradas" | "cifras" | "secciones">;
 
 /** El lector de `opening_hours` (Nexo: `chat-horario.ts`, `abiertoEn`). */
 export type LectorDeHorario = (
@@ -75,6 +68,7 @@ export interface FotosDeLaGuia {
   secciones: FotoDeLaGuia[];
 }
 
+/** La marca del pintado: quién la presenta y cómo contactarle. */
 export interface EntrenadorDeLaGuia {
   /** Nombre o club. */
   nombre: string | null;
@@ -84,41 +78,16 @@ export interface EntrenadorDeLaGuia {
 }
 
 export interface OpcionesDeLaGuia {
-  /** AAAA-MM-DD. */
+  /** AAAA-MM-DD: el día en que se pinta («faltan N días»). */
   hoy: string;
-  /** La previsión de la sede (solo si la carrera cae en los próximos `DIAS_DE_PREVISION`); si no, lo típico. */
-  prevision: ClimaDelInforme | null;
-  entorno: readonly LugarDelEntorno[];
   /** Los puntos del GPX OFICIAL, si lo hay. */
   ruta: readonly PuntoDeRuta[] | null;
   abiertoEn: LectorDeHorario | null;
   entrenador: EntrenadorDeLaGuia;
   fotos?: FotosDeLaGuia;
-  /** Los textos ya validados de la IA o de `--textos` (se aplican encima de las plantillas, en ese orden). */
-  textos?: TextosParciales[];
 }
-
-/** Open-Meteo da 16 días de previsión. */
-export const DIAS_DE_PREVISION = 16;
 
 /* ── Lo que sale ─────────────────────────────────────────────────────────── */
-
-export type ClaseDeAvituallamiento = "agua" | "isotonica" | "gel" | "solido" | "otro";
-
-export interface PuestoDeLaGuia {
-  km: number;
-  da: string[];
-  clases: ClaseDeAvituallamiento[];
-  hueco_km: number;
-}
-
-export interface TramoDeAvituallamientos {
-  tramo: "bici" | "carrera";
-  puestos: PuestoDeLaGuia[];
-  /** Lo que publica la organización sin km legible («meta», «cada puesto»). */
-  sin_km: Array<{ texto: string; da: string[] }>;
-  distancia_km: number | null;
-}
 
 export interface PerfilDeLaGuia {
   /** km y altitud (m), cada ~100 m. */
@@ -165,9 +134,16 @@ export interface DatoDePortada {
 export interface TiempoDeLaGuia {
   origen: "prevision" | "tipico" | null;
   clima: ClimaDelInforme | null;
-  /** Días que faltan cuando se generó (para «previsión a N días»). */
+  /** Días que faltaban cuando se consultó la previsión (para «previsión a N días»); sin previsión, los de hoy. */
   dias_hasta: number | null;
 }
+
+/** Las hojas que el entrenador puede ocultar (sus secciones de `SECCIONES` con `visible: false`). */
+export type HojaOcultable = "recorrido" | "logistica" | "dia_d" | "material" | "entorno" | "frase";
+
+/** Las hojas con número en la cabecera, en su orden. */
+export const HOJAS_NUMERADAS = ["carrera", "tiempo", "recorrido", "avituallamientos", "comer", "logistica", "dia_d", "material", "alrededores"] as const;
+export type HojaNumerada = (typeof HOJAS_NUMERADAS)[number];
 
 export interface GuiaDeCarrera {
   carrera: {
@@ -183,7 +159,7 @@ export interface GuiaDeCarrera {
     distancia_texto: string | null;
     distancia_km: number | null;
     hora_salida: string | null;
-    /** Lo que la ficha dice además de la hora («08:15 (oleada 1; …)»). */
+    /** Lo que la ficha dice además de la hora («08:15 (oleada 1; …)»), si la foto trae las notas. */
     nota_salida: string | null;
     participantes: number | null;
     web_oficial: string | null;
@@ -197,14 +173,14 @@ export interface GuiaDeCarrera {
   generada: string;
   dias_que_faltan: number | null;
   portada: DatoDePortada[];
-  rasgos: RasgosDeLaCarrera;
-  marcadores: Record<string, string>;
-  /** Con las cifras ya puestas: lo que se pinta. */
+  /** Los textos aprobados, por hoja (con las cifras ya puestas por el motor). */
   textos: TextosDeLaGuia;
-  /** Las plantillas SIN los marcadores puestos (lo que se le da a la IA como punto de partida). */
-  plantillas: TextosDeLaGuia;
-  /** Lo que no pasó el validador (IA o `--textos`), por campo. */
-  rechazos: RechazoDeTexto[];
+  /** La nota del entrenador (la enmienda `nota.*`), si la escribió y se ve. */
+  nota: string | null;
+  /** Las secciones que el entrenador ocultó: su hoja no se pinta (la normativa del material sí). */
+  ocultas: HojaOcultable[];
+  /** El número de cada hoja de contenido en su cabecera («01»…), sin huecos por las ocultas. */
+  numeros: Record<HojaNumerada, number>;
   tiempo: TiempoDeLaGuia;
   luz: LuzDeLaCarrera | null;
   /** La llegada de un tiempo TÍPICO de la distancia (para la luz): genérica, no la de nadie. */
@@ -238,46 +214,6 @@ export interface GuiaDeCarrera {
 
 /* ── Utilidades ──────────────────────────────────────────────────────────── */
 
-const sinTildes = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
-const coma = (x: number, dec = 1) => x.toLocaleString("es-ES", { maximumFractionDigits: dec });
-
-export function disciplinaDe(e: Pick<EntradaDelCatalogo, "distancia" | "deporte">): DisciplinaDeLaGuia {
-  const d = distanciaDelMotor(e.distancia);
-  if (d === "marathon") return "maraton";
-  if (d === "half_marathon") return "media";
-  if (d === "10k") return "10k";
-  if (d === "5k") return "5k";
-  if (d && ES_TRIATLON[d]) return "triatlon";
-  return e.deporte === "triathlon" ? "triatlon" : "otra";
-}
-
-/** «42,195 km»; en triatlón, «3,8 + 180 + 42,2 km». */
-export function distanciaDeLaCarrera(e: Pick<EntradaDelCatalogo, "distancia" | "recorrido" | "deporte">): { texto: string | null; km: number | null } {
-  const d = distanciaDelMotor(e.distancia);
-  const r = e.recorrido;
-  if (d && ES_TRIATLON[d]) {
-    const partes = [r.natacion?.distancia_m, r.bici?.distancia_m, r.carrera?.distancia_m];
-    if (partes.every((x) => typeof x === "number" && x > 0)) {
-      return { texto: `${partes.map((x) => coma(x! / 1000)).join(" + ")} km`, km: partes.reduce((a, b) => a! + b!, 0)! / 1000 };
-    }
-    return { texto: null, km: null };
-  }
-  const m = r.carrera?.distancia_m ?? (d ? METROS_DE_CARRERA[d] : null) ?? null;
-  return m ? { texto: `${coma(m / 1000, 3)} km`, km: m / 1000 } : { texto: null, km: null };
-}
-
-/** Qué clase de cosa da un puesto (para los iconos de la tabla). */
-export function claseDe(cosa: string): ClaseDeAvituallamiento {
-  const t = sinTildes(cosa);
-  if (/gel/.test(t)) return "gel";
-  if (/isoton|bebida|sport|electrolit/.test(t)) return "isotonica";
-  if (/agua/.test(t)) return "agua";
-  if (/barrit|fruta|platan|naranja|orejon|frutos secos|dulce|gominola|sandia|solid/.test(t)) return "solido";
-  return "otro";
-}
-
-const ORDEN_DE_CLASE: ClaseDeAvituallamiento[] = ["agua", "isotonica", "gel", "solido", "otro"];
-
 /** El enlace de WhatsApp con un mensaje ya escrito (solo el número; nada de quién lo abre). */
 export function enlaceDeWhatsapp(telefono: string, carrera: string): string | null {
   const n = telefono.replace(/[^\d]/g, "");
@@ -291,45 +227,6 @@ export function enlaceDeCorreo(correo: string, carrera: string): string | null {
   const asunto = `Preparar ${carrera}`;
   const cuerpo = `Hola, he visto la guía de ${carrera} y me gustaría prepararla contigo.`;
   return `mailto:${correo.trim()}?subject=${encodeURIComponent(asunto)}&body=${encodeURIComponent(cuerpo)}`;
-}
-
-/** «19 y 20 de febrero»; «3, 4 y 5 de diciembre»; meses distintos, cada uno con el suyo. */
-export function diasEnTexto(fechas: readonly string[]): string | null {
-  const v = fechas.filter((f) => /^\d{4}-\d{2}-\d{2}$/.test(f)).sort();
-  if (v.length === 0) return null;
-  const mismoMes = v.every((f) => f.slice(0, 7) === v[0]!.slice(0, 7));
-  if (mismoMes) {
-    const dias = v.map((f) => String(Number(f.slice(8, 10))));
-    const lista = dias.length === 1 ? dias[0]! : `${dias.slice(0, -1).join(", ")} y ${dias.at(-1)}`;
-    return `${lista} de ${fmtFecha(v[0]!, false, false).replace(/^\d+ de /, "")}`;
-  }
-  const t = v.map((f) => fmtFecha(f, false, false));
-  return t.length === 1 ? t[0]! : `${t.slice(0, -1).join(", ")} y ${t.at(-1)}`;
-}
-
-/* ── Los avituallamientos ────────────────────────────────────────────────── */
-
-function avituallamientosDe(
-  e: EntradaDelCatalogo,
-  tramos: ReadonlyArray<{ tramo: "bici" | "carrera"; puestos: ReadonlyArray<{ km: number; da: string[]; hueco_km: number }>; textos: string[] }>,
-  distanciaKm: number | null,
-): TramoDeAvituallamientos[] {
-  const fuera: TramoDeAvituallamientos[] = [];
-  const puntos = e.avituallamientos?.puntos ?? [];
-  for (const t of tramos) {
-    const puestos: PuestoDeLaGuia[] = t.puestos.map((p) => ({
-      km: p.km,
-      da: p.da,
-      clases: [...new Set(p.da.map(claseDe))].sort((a, b) => ORDEN_DE_CLASE.indexOf(a) - ORDEN_DE_CLASE.indexOf(b)),
-      hueco_km: p.hueco_km,
-    }));
-    const sin_km = puntos
-      .filter((x) => (x.tramo ?? "carrera") === t.tramo && !/\d/.test(x.km))
-      .map((x) => ({ texto: x.km, da: x.da ?? [] }));
-    const tramoKm = t.tramo === "bici" ? (e.recorrido.bici?.distancia_m ?? null) : (e.recorrido.carrera?.distancia_m ?? null);
-    fuera.push({ tramo: t.tramo, puestos, sin_km, distancia_km: tramoKm ? tramoKm / 1000 : t.tramo === "carrera" ? distanciaKm : null });
-  }
-  return fuera;
 }
 
 /* ── El perfil (solo con GPX oficial) ────────────────────────────────────── */
@@ -402,126 +299,125 @@ function alrededoresDe(entorno: EntornoDelInforme, lector: LectorDeHorario | nul
   return { alrededores: { referencia: entorno.referencia, hoteles, supermercados, farmacias, urgencias, estaciones, dias }, mapa };
 }
 
+/* ── Lo aprobado: qué estructura se pinta ────────────────────────────────── */
+
+/** Lo que hace falta del expediente (`informes_carrera`) y de sus versiones (`informes_carrera_versiones`). */
+export interface ExpedienteDeLaGuia {
+  tipo: "personal" | "guia";
+  estado: string;
+  version: number;
+  entradas: EstructuraDeLaGuia["entradas"] | null;
+  cifras: EstructuraDeLaGuia["cifras"] | null;
+  secciones: EstructuraDeLaGuia["secciones"] | null;
+}
+
+export interface VersionDeLaGuia {
+  n: number;
+  estado: string;
+  /** La estructura final aprobada (`informe_aprobar`); null sin aprobar. */
+  final: Record<string, unknown> | null;
+}
+
+export type GuiaAprobada =
+  | { ok: true; estructura: EstructuraDeLaGuia; n: number; de: "version" | "fila"; entregada: boolean }
+  | { ok: false; motivo: "no_es_guia" | "sin_aprobar" | "no_es_generica" };
+
+const esObjeto = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
+
+function estructuraDe(v: { entradas?: unknown; cifras?: unknown; secciones?: unknown }): EstructuraDeLaGuia | null {
+  if (!esObjeto(v.entradas) || !esObjeto(v.cifras) || !Array.isArray(v.secciones)) return null;
+  return { entradas: v.entradas as unknown as EstructuraDeLaGuia["entradas"], cifras: v.cifras as unknown as EstructuraDeLaGuia["cifras"], secciones: v.secciones as EstructuraDeLaGuia["secciones"] };
+}
+
 /**
- * Una fila de un fichero de datos (`catalogoDesdeJson`) como entrada del
- * catálogo: lo que la base añade (id, coordenadas de la sede, resumen de la
- * normativa) va vacío o lo da `extra` (p. ej. la sede que ya tiene la base).
+ * La estructura que pinta el PDF (D7: SOLO lo aprobado): la última versión
+ * `aprobada` o `entregada` (su `final`, que ya lleva las enmiendas y las
+ * ocultas) y, si no hay ninguna, la fila del expediente si está entregada
+ * (`estado = listo`). Un borrador nunca se pinta. Solo guías (`tipo = guia`,
+ * alcance genérico): un informe personal lleva datos de alguien.
  */
-export function entradaDesdeFila(f: FilaDelCatalogo, extra: Partial<EntradaDelCatalogo> = {}): EntradaDelCatalogo {
-  const { origen: _o, origen_detalle: _d, ...resto } = f;
-  void [_o, _d];
-  return {
-    ...resto,
-    id: "",
-    lat: null,
-    lon: null,
-    descripcion: null,
-    normativa_texto: null,
-    normativa_resumen: null,
-    verificado_at: null,
-    ...extra,
-  };
+export function estructuraAprobadaDe(e: ExpedienteDeLaGuia, versiones: readonly VersionDeLaGuia[]): GuiaAprobada {
+  if (e.tipo !== "guia") return { ok: false, motivo: "no_es_guia" };
+  let elegida: GuiaAprobada | null = null;
+  const v = [...versiones].sort((a, b) => b.n - a.n).find((x) => (x.estado === "aprobada" || x.estado === "entregada") && x.final);
+  const deVersion = v?.final ? estructuraDe(v.final) : null;
+  if (v && deVersion) elegida = { ok: true, estructura: deVersion, n: v.n, de: "version", entregada: v.estado === "entregada" };
+  else if (e.estado === "listo") {
+    const deFila = estructuraDe(e);
+    if (deFila) elegida = { ok: true, estructura: deFila, n: e.version, de: "fila", entregada: true };
+  }
+  if (!elegida) return { ok: false, motivo: "sin_aprobar" };
+  if (elegida.ok && (elegida.estructura.entradas.alcance ?? "personal") !== "generico") return { ok: false, motivo: "no_es_generica" };
+  return elegida;
+}
+
+/**
+ * La marca: el nombre del perfil del entrenador (`profiles.display_name`) si
+ * lo tiene y, si no, el de los argumentos. El perfil no guarda teléfono ni
+ * correo de contacto: salen siempre de los argumentos (nunca el correo con el
+ * que entra en la app).
+ */
+export function marcaDelEntrenador(perfil: { display_name?: string | null } | null, args: EntrenadorDeLaGuia): EntrenadorDeLaGuia {
+  const nombre = perfil?.display_name?.trim() || args.nombre?.trim() || null;
+  return { nombre, whatsapp: args.whatsapp?.trim() || null, correo: args.correo?.trim() || null };
 }
 
 /* ── La guía ─────────────────────────────────────────────────────────────── */
 
-/** ¿Qué tiempo se usa? La previsión solo si la carrera cae en los próximos 16 días (si no, lo típico). */
-export function usarPrevision(fecha: string | null, hoy: string): boolean {
-  if (!fecha) return false;
-  const d = diasEntre(hoy, fecha);
-  return d >= 0 && d <= DIAS_DE_PREVISION;
-}
+const OCULTABLES: readonly HojaOcultable[] = ["recorrido", "logistica", "dia_d", "material", "entorno", "frase"];
 
-export function guiaDeLaCarrera(e: EntradaDelCatalogo, o: OpcionesDeLaGuia): GuiaDeCarrera {
-  const prevision = o.prevision && usarPrevision(e.fecha, o.hoy) ? o.prevision : null;
-  const { cifras, plan, clima } = cifrasDelInforme({ carrera: e, respuestas: {}, prevision, adulto: null, hoy: o.hoy });
-  const disciplina = disciplinaDe(e);
-  const triatlon = plan.triatlon;
-  const dist = distanciaDeLaCarrera(e);
-  const luz = cifras.luz ?? null;
-  const diaD: DiaD | null = cifras.dia_d ? { ...cifras.dia_d, filas: cifras.dia_d.filas.filter((f) => f.clave !== "cafeina") } : null;
-  const material = cifras.material ?? null;
-  const normativa = normativaDeLaCarrera(fotoDeLaCarrera(e), material?.neopreno ?? null);
-  const avituallamientos = avituallamientosDe(e, plan.avituallamientos.tramos, dist.km);
+/** La sección que, oculta, quita la hoja (el material no: queda la normativa). */
+const SECCION_DE_LA_HOJA: Partial<Record<HojaNumerada, HojaOcultable>> = { recorrido: "recorrido", logistica: "logistica", dia_d: "dia_d", alrededores: "entorno" };
+
+export function guiaDeLaCarrera(s: EstructuraDeLaGuia, o: OpcionesDeLaGuia): GuiaDeCarrera {
+  // El sello y las notas van en la foto desde el 28-nov (`fotoDeLaCarrera`); las de antes no los traen.
+  const foto: FotoDeLaCarrera | undefined = s.entradas.carrera;
+  if (!foto) throw new Error("la estructura no trae la foto de la carrera (entradas.carrera)");
+  const c = s.cifras;
+  const clima = c.clima ?? s.entradas.clima ?? null;
+  const disciplina = c.rasgos?.disciplina ?? disciplinaDe(foto);
+  const dist = distanciaDeLaCarrera(foto);
+  const luz = c.luz ?? null;
+  // El motor ya la quita en el genérico; aquí otra vez, por si acaso (es una dosis).
+  const diaD: DiaD | null = c.dia_d ? { ...c.dia_d, filas: c.dia_d.filas.filter((f) => f.clave !== "cafeina") } : null;
+  const material = c.material ?? null;
+  const normativa = normativaDeLaCarrera(foto, material?.neopreno ?? null);
+  const avituallamientos = c.avituallamientos ?? [];
   const todosLosPuestos = avituallamientos.flatMap((t) => t.puestos);
 
-  const l = e.logistica;
-  const punto = (p: Logistica["salida"]) => (p && p.lat !== null && p.lon !== null ? { lat: p.lat, lon: p.lon, lugar: p.lugar } : null);
+  const l = foto.logistica ?? null;
+  const punto = (p: Logistica["salida"] | undefined) => (p && p.lat !== null && p.lon !== null ? { lat: p.lat, lon: p.lon, lugar: p.lugar } : null);
   const salida = punto(l?.salida);
   const meta = punto(l?.meta);
   const { perfil, linea } = perfilDeLaRuta(o.ruta);
 
-  const entorno = entornoDelInforme(o.entorno, e.fecha);
-  const { alrededores, mapa: lugaresDelMapa } = alrededoresDe(entorno, o.abiertoEn);
+  const entorno = s.entradas.entorno ?? null;
+  const { alrededores, mapa: lugaresDelMapa } = entorno ? alrededoresDe(entorno, o.abiertoEn) : { alrededores: null, mapa: [] };
   const mapa: PuntoDelMapa[] = [
     ...(salida ? [{ lat: salida.lat, lon: salida.lon, clase: "salida" as const, n: null, nombre: salida.lugar ?? "Salida" }] : []),
     ...(meta ? [{ lat: meta.lat, lon: meta.lon, clase: "meta" as const, n: null, nombre: meta.lugar ?? "Meta" }] : []),
     ...lugaresDelMapa,
   ];
 
-  const notas = [...e.notas, e.recorrido.carrera?.circuito ?? ""].join(" ");
-  const textoDelRecorrido = sinTildes([e.recorrido.carrera?.circuito, e.recorrido.carrera?.tipo_circuito, l?.salida?.lugar, l?.meta?.lugar].filter(Boolean).join(" "));
-  const perfiles = sinTildes(Object.values(e.recorrido).map((t) => t?.perfil ?? "").join(" ") + " " + sinTildes(notas));
-  const vueltas = typeof e.recorrido.carrera?.vueltas === "number" && e.recorrido.carrera.vueltas >= 2 ? e.recorrido.carrera.vueltas : null;
-  const notaSalida = e.notas.find((n) => /^Salida: /.test(n))?.replace(/^Salida: /, "") ?? null;
-  const rasgos: RasgosDeLaCarrera = {
-    disciplina,
-    ciudad: /urban|urbano|ciudad|calle|avenida|plaza|paseo/.test(textoDelRecorrido),
-    llano: /\bflat\b|\bllan[oa]\b|\bplan[oa]\b|circuito plano/.test(perfiles) || (perfil !== null && perfil.subida_m / Math.max(1, perfil.distancia_km) < 4),
-    mar: sinTildes(e.recorrido.natacion?.agua ?? "") === "mar" || /\bplaya\b|\bmaritim|\bmar\b|malecon/.test(textoDelRecorrido),
-    calor: (clima?.aire_max_c ?? -99) >= 22,
-    frio: (clima?.aire_min_c ?? 99) <= 8,
-    vueltas,
-    multitud: (e.participantes_aprox ?? 0) >= 10_000,
-    madrugada: luz?.salida_antes_del_amanecer === true,
-    noche: luz?.llegada_despues_de_la_puesta === true,
-    oleadas: /oleada/i.test(`${notaSalida ?? ""} ${notas}`),
-    geles: todosLosPuestos.some((p) => p.clases.includes("gel")),
-    prevision: clima?.origen === "prevision",
-  };
-
-  const faltan = e.fecha ? diasEntre(o.hoy, e.fecha) : null;
-  const m: Record<string, string> = { carrera: e.nombre, fecha: fmtFecha(e.fecha, true, false) };
-  if (e.fecha) m.dia_semana = fmtFecha(e.fecha).split(" ")[0]!;
-  if (e.ciudad) m.sede = e.ciudad;
-  if (dist.texto) m.distancia = dist.texto;
-  if (e.hora_salida) m.hora_salida = e.hora_salida;
-  if (e.participantes_aprox) m.corredores = `unos ${e.participantes_aprox.toLocaleString("es-ES")}`;
-  if (todosLosPuestos.length > 0) {
-    m.avituallamientos = String(todosLosPuestos.length);
-    m.primer_puesto = `el km ${coma(todosLosPuestos[0]!.km)}`;
-  }
+  const faltan = foto.fecha ? diasEntre(o.hoy, foto.fecha) : null;
+  const consultada = clima?.origen === "prevision" && clima.consultado_at ? clima.consultado_at.slice(0, 10) : null;
+  const vueltas = c.rasgos?.vueltas ?? null;
   const conGeles = todosLosPuestos.filter((p) => p.clases.includes("gel"));
-  if (conGeles.length > 0) m.puestos_con_geles = `km ${conGeles.map((p) => coma(p.km)).join(", ")}`;
-  if (e.cortes?.resumen) m.corte = e.cortes.resumen.replace(/[.;]\s*$/, "");
-  if (l?.salida?.lugar) m.lugar_salida = l.salida.lugar;
-  if (l?.meta?.lugar) m.lugar_meta = l.meta.lugar;
-  if (luz?.amanecer) m.amanecer = luz.amanecer;
-  if (luz?.puesta) m.puesta = luz.puesta;
-  if (l?.dorsal?.lugar) m.dorsal_lugar = l.dorsal.lugar;
-  const diasDorsal = diasEnTexto(l?.dorsal?.dias.map((d) => d.fecha) ?? []);
-  if (diasDorsal) m.dorsal_dias = diasDorsal;
-  if (vueltas) m.vueltas = String(vueltas);
-  if (clima && clima.aire_min_c !== null && clima.aire_max_c !== null) m.aire = `entre ${coma(clima.aire_min_c, 0)} y ${coma(clima.aire_max_c, 0)} °C`;
-  if (clima?.agua_c != null) m.agua = `${coma(clima.agua_c)} °C`;
-  if (faltan !== null && faltan >= 0) m.dias_que_faltan = String(faltan);
-  if (o.entrenador.nombre) m.entrenador = o.entrenador.nombre;
 
-  const ctx = { hayCarga: false, hayPrevision: rasgos.prevision };
-  const plantillas = textosPorPlantilla(rasgos, m, e.clave);
-  let textos = plantillas;
-  const rechazos: RechazoDeTexto[] = [];
-  for (const capa of o.textos ?? []) {
-    const r = aplicarTextos(textos, capa, m, ctx);
-    textos = r.textos;
-    rechazos.push(...r.rechazos);
-  }
+  const ocultas = OCULTABLES.filter((k) => s.secciones.some((x) => x.clave === k && x.visible === false));
+  const nota = s.secciones.find((x) => x.clave === "nota" && x.visible !== false)?.texto.trim() || null;
+
+  // Ocultar el material quita la lista, no la normativa: su hoja sigue. Sin entorno no hay alrededores.
+  const sale = (h: HojaNumerada) => !ocultas.includes(SECCION_DE_LA_HOJA[h] as HojaOcultable) && (h !== "alrededores" || alrededores !== null);
+  const numeros = {} as Record<HojaNumerada, number>;
+  let n = 0;
+  for (const h of HOJAS_NUMERADAS) numeros[h] = sale(h) ? ++n : 0;
 
   const portada: DatoDePortada[] = [];
   if (dist.texto) portada.push({ icono: "distancia", valor: dist.texto.replace(" km", ""), etiqueta: "km" });
-  if (e.hora_salida) portada.push({ icono: "reloj", valor: e.hora_salida, etiqueta: "salida" });
+  if (foto.hora_salida) portada.push({ icono: "reloj", valor: foto.hora_salida, etiqueta: "salida" });
   if (todosLosPuestos.length > 0) portada.push({ icono: "avituallamiento", valor: String(todosLosPuestos.length), etiqueta: "avituallamientos" });
-  if (e.participantes_aprox) portada.push({ icono: "corredores", valor: e.participantes_aprox.toLocaleString("es-ES"), etiqueta: "corredores" });
+  if (foto.participantes_aprox) portada.push({ icono: "corredores", valor: foto.participantes_aprox.toLocaleString("es-ES"), etiqueta: "corredores" });
   else if (vueltas) portada.push({ icono: "vueltas", valor: String(vueltas), etiqueta: "vueltas" });
   else if (perfil) portada.push({ icono: "desnivel", valor: `+${perfil.subida_m}`, etiqueta: "m de desnivel" });
   if (portada.length < 4 && conGeles.length > 0) portada.push({ icono: "geles", valor: String(conGeles.length), etiqueta: "puntos con geles" });
@@ -529,39 +425,38 @@ export function guiaDeLaCarrera(e: EntradaDelCatalogo, o: OpcionesDeLaGuia): Gui
   const nombre = o.entrenador.nombre;
   return {
     carrera: {
-      clave: e.clave,
-      edicion: e.edicion,
-      nombre: e.nombre,
-      fecha: e.fecha,
-      fecha_texto: fmtFecha(e.fecha),
-      ciudad: e.ciudad,
-      pais: e.pais,
+      clave: foto.clave,
+      edicion: foto.edicion,
+      nombre: foto.nombre,
+      fecha: foto.fecha,
+      fecha_texto: fmtFecha(foto.fecha),
+      ciudad: foto.ciudad,
+      pais: foto.pais,
       disciplina,
-      triatlon,
+      triatlon: disciplina === "triatlon",
       distancia_texto: dist.texto,
       distancia_km: dist.km,
-      hora_salida: e.hora_salida,
-      nota_salida: notaSalida,
-      participantes: e.participantes_aprox,
-      web_oficial: e.web_oficial,
-      normativa_url: e.normativa_url,
-      sello: e.sello,
-      tipo_circuito: e.recorrido.carrera?.tipo_circuito ?? null,
-      corte: e.cortes?.resumen ?? null,
-      corte_url: e.cortes?.url ?? e.fuentes["cortes"] ?? e.normativa_url,
-      fuentes: e.fuentes,
+      hora_salida: foto.hora_salida,
+      nota_salida: foto.notas ? notaDeSalida(foto.notas) : null,
+      participantes: foto.participantes_aprox ?? null,
+      web_oficial: foto.web_oficial,
+      normativa_url: foto.normativa_url,
+      sello: foto.sello ?? null,
+      tipo_circuito: foto.recorrido.carrera?.tipo_circuito ?? null,
+      corte: foto.cortes?.resumen ?? null,
+      corte_url: foto.cortes?.url ?? foto.fuentes["cortes"] ?? foto.normativa_url,
+      fuentes: foto.fuentes,
     },
     generada: o.hoy,
     dias_que_faltan: faltan,
     portada: portada.slice(0, 4),
-    rasgos,
-    marcadores: m,
-    textos: conMarcadores(textos, m),
-    plantillas,
-    rechazos,
-    tiempo: { origen: clima?.origen ?? null, clima, dias_hasta: faltan },
+    textos: textosDeLasSecciones(s.secciones),
+    nota,
+    ocultas,
+    numeros,
+    tiempo: { origen: clima?.origen ?? null, clima, dias_hasta: consultada && foto.fecha ? diasEntre(consultada, foto.fecha) : faltan },
     luz,
-    duracion_tipica_min: plan.duracion.origen === "tipica" ? plan.duracion.min : null,
+    duracion_tipica_min: c.duracion_estimada_min,
     recorrido: { salida, meta, perfil, linea },
     avituallamientos,
     logistica: l,
@@ -571,9 +466,9 @@ export function guiaDeLaCarrera(e: EntradaDelCatalogo, o: OpcionesDeLaGuia): Gui
         const f = diaD?.filas.find((x) => x.clave === "desayuno");
         return f ? { desde: f.hora, hasta: f.hasta } : null;
       })(),
-      geles_km: todosLosPuestos.filter((p) => p.clases.includes("gel")).map((p) => p.km),
+      geles_km: conGeles.map((p) => p.km),
       solido_km: todosLosPuestos.filter((p) => p.clases.includes("solido")).map((p) => p.km),
-      corta: plan.duracion.min !== null && plan.duracion.min < 60,
+      corta: c.hidratacion.motivo === "menos_de_60_min" || (c.duracion_estimada_min !== null && c.duracion_estimada_min < 60),
     },
     material,
     normativa,
@@ -583,8 +478,8 @@ export function guiaDeLaCarrera(e: EntradaDelCatalogo, o: OpcionesDeLaGuia): Gui
       entrenador: nombre,
       whatsapp: o.entrenador.whatsapp,
       correo: o.entrenador.correo,
-      whatsapp_url: o.entrenador.whatsapp ? enlaceDeWhatsapp(o.entrenador.whatsapp, e.nombre) : null,
-      correo_url: o.entrenador.correo ? enlaceDeCorreo(o.entrenador.correo, e.nombre) : null,
+      whatsapp_url: o.entrenador.whatsapp ? enlaceDeWhatsapp(o.entrenador.whatsapp, foto.nombre) : null,
+      correo_url: o.entrenador.correo ? enlaceDeCorreo(o.entrenador.correo, foto.nombre) : null,
     },
     fotos: o.fotos ?? { portada: null, secciones: [] },
   };
@@ -592,4 +487,3 @@ export function guiaDeLaCarrera(e: EntradaDelCatalogo, o: OpcionesDeLaGuia): Gui
 
 /** «4 h 30 min» (la duración típica, para la luz). */
 export const fmtDuracionTipica = (min: number) => fmtDuracion(min * 60);
-

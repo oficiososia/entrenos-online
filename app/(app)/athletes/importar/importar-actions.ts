@@ -423,7 +423,7 @@ export async function guardarCompeticionesAction(
   const supabase = await createClient();
   const r = await guardarCompeticiones(supabase, user.id, valida.data.importacionId, valida.data.atletaId, valida.data.competiciones);
   if (r.guardadas > 0) {
-    revalidatePath("/carreras", "page");
+    revalidatePath("/competiciones/carreras", "page");
     revalidatePath("/athletes/[id]", "page");
   }
   return r;

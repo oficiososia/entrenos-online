@@ -49,11 +49,13 @@ export const PRIMARY_NAV_ITEMS: NavItem[] = [
   // responder a alguien es más urgente que diseñar un entreno.
   { href: "/mensajes", label: "Mensajes", icon: MessageCircle },
   { href: "/library", label: "Biblioteca", icon: Library, ayuda: "nav-biblioteca" },
-  // Las carreras ordenan la temporada, y quién va a cada una (grupo y
-  // subgrupos) es lo que el plan del grupo usa. No hay entrada «Periodización»
-  // (15-oct-2026): la temporada de cada atleta, de cada grupo y del equipo
-  // vive dentro de Atletas, y `/periodization` redirige allí.
-  { href: "/carreras", label: "Carreras", icon: Trophy, ayuda: "nav-carreras" },
+  // «Competiciones» (28-nov-2026, MOTOR-UNICO.md §10): la bandeja de «Preparar
+  // carrera» (con el contador de lo que espera al entrenador, D10), el
+  // calendario de carreras (antes `/carreras`, que redirige) y el catálogo. Las
+  // carreras ordenan la temporada, y quién va a cada una (grupo y subgrupos) es
+  // lo que el plan del grupo usa. No hay entrada «Periodización» (15-oct-2026):
+  // la temporada vive dentro de Atletas, y `/periodization` redirige allí.
+  { href: "/competiciones", label: "Competiciones", labelCorto: "Compet.", icon: Trophy, ayuda: "nav-carreras" },
   // Una sola entrada para lo que la IA usa (18-oct-2026): los agentes, las
   // reglas fijas de cada metodología y la base de conocimiento RAG eran tres
   // entradas sueltas. Ahora son pestañas de una sección (`AgentesIaTabs`); las

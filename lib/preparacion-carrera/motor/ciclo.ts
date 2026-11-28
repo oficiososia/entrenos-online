@@ -1,0 +1,246 @@
+/**
+ * EL CICLO DE VIDA de un informe de «Preparar carrera» (docs/specs/
+ * preparar-carrera/MOTOR-UNICO.md §3): los estados de una versión, qué
+ * transiciones valen, la FASE de la bandeja (derivada, no se guarda), qué
+ * cambió entre la versión entregada y la nueva, y la decisión de la D-7.
+ *
+ *   · Tres cosas con estado: el expediente (`informes_carrera.estado`:
+ *     `pendiente` = nada aprobado, `listo` = hay aprobado), la versión
+ *     (`ESTADOS_DE_VERSION`) y la fase de la bandeja (`faseDeLaBandeja`).
+ *     «Editado» no es un estado: es que la versión tiene enmiendas vigentes.
+ *   · LA D-7 (D1): al aprobar, el entrenador elige el modo. Con
+ *     `sola_si_no_cambia`, la versión de D-7 se aprueba y se entrega SOLA si
+ *     no cambia nada MATERIAL (`cambioMaterial`, el único sitio que lo dice);
+ *     si cambia, se queda «D-7 por revisar» y no sale nada. Una «por revisar»
+ *     que nadie aprueba no sale nunca sola: la persona conserva la entregada.
+ *
+ * Puro. Lo usan `motor/servidor.ts` (el cron de D-7, aprobar) y
+ * `motor/queries.ts` (la bandeja).
+ */
+
+import type { CifrasDelInforme, EntradasDelInforme } from "../modelo";
+import type { ClaveDeAviso } from "../plan";
+import type { Alcance } from "./secciones";
+
+/* ── Los estados ─────────────────────────────────────────────────────────── */
+
+/** El CHECK de `informes_carrera_versiones.estado`. */
+export const ESTADOS_DE_VERSION = ["generando", "borrador", "en_revision", "aprobada", "entregada", "sustituida", "descartada", "error"] as const;
+export type EstadoDeVersion = (typeof ESTADOS_DE_VERSION)[number];
+
+/** El CHECK de `informes_carrera_versiones.motivo`. */
+export const MOTIVOS_DE_VERSION = ["solicitud", "regenerar", "respuestas", "parametros", "d7"] as const;
+export type MotivoDeVersion = (typeof MOTIVOS_DE_VERSION)[number];
+
+/** El CHECK de `informes_carrera.d7_modo` (§3.5). */
+export const MODOS_D7 = ["sola_si_no_cambia", "revisar", "sin_d7"] as const;
+export type ModoD7 = (typeof MODOS_D7)[number];
+
+/** El modo que propone la hoja de aprobar: D1 en el personal; la guía genérica no se rehace a D-7. */
+export const MODO_D7_POR_DEFECTO: Record<Alcance, ModoD7> = { personal: "sola_si_no_cambia", generico: "sin_d7" };
+
+/**
+ * Qué transiciones valen (§3.2). `generando` solo pasa a lo que sale del
+ * motor; lo aprobado solo se entrega o lo sustituye otra aprobada; lo
+ * sustituido y lo descartado ya no se mueven. «Descartar» solo antes de entregar.
+ */
+export const TRANSICIONES: Readonly<Record<EstadoDeVersion, readonly EstadoDeVersion[]>> = {
+  generando: ["borrador", "error"],
+  borrador: ["en_revision", "aprobada", "sustituida", "descartada"],
+  en_revision: ["aprobada", "sustituida", "descartada"],
+  aprobada: ["entregada", "sustituida"],
+  entregada: ["sustituida"],
+  sustituida: [],
+  descartada: [],
+  error: ["sustituida", "descartada"],
+};
+
+export const puedePasar = (de: EstadoDeVersion, a: EstadoDeVersion): boolean => TRANSICIONES[de].includes(a);
+
+/** Las versiones que el entrenador todavía puede tocar (enmendar, aprobar, descartar). */
+export const esEditable = (estado: EstadoDeVersion): boolean => estado === "borrador" || estado === "en_revision";
+
+/* ── La fase de la bandeja (derivada) ────────────────────────────────────── */
+
+/** §3.1, más «salió sola» (entregada con visto bueno previo) y «rechazado» (D12). */
+export const FASES_DE_LA_BANDEJA = [
+  "solicitado",
+  "generando",
+  "borrador",
+  "en_revision",
+  "d7_por_revisar",
+  "aprobado",
+  "entregado",
+  "salio_sola",
+  "rechazado",
+  "error",
+] as const;
+export type FaseDeLaBandeja = (typeof FASES_DE_LA_BANDEJA)[number];
+
+/** Lo que mira la fase del expediente (columnas de `informes_carrera`). */
+export interface ExpedienteParaLaFase {
+  estado: "pendiente" | "listo" | "error";
+  version_borrador: number | null;
+  solicitado_at: string | null;
+  entregado_at: string | null;
+  aprobado_at: string | null;
+  rechazado_at: string | null;
+}
+
+/** Lo que mira la fase de cada versión. */
+export interface VersionParaLaFase {
+  n: number;
+  estado: EstadoDeVersion;
+  motivo: MotivoDeVersion;
+  aprobacion: "manual" | "previa" | null;
+  aprobada_at?: string | null;
+}
+
+const ABIERTAS: readonly EstadoDeVersion[] = ["generando", "borrador", "en_revision", "error"];
+
+/** La versión abierta: la de `version_borrador` o, si no está, la última sin cerrar. */
+export function versionAbierta<V extends VersionParaLaFase>(e: Pick<ExpedienteParaLaFase, "version_borrador">, versiones: readonly V[]): V | null {
+  if (e.version_borrador !== null) {
+    const v = versiones.find((x) => x.n === e.version_borrador);
+    if (v && ABIERTAS.includes(v.estado)) return v;
+  }
+  return [...versiones].sort((a, b) => b.n - a.n).find((v) => ABIERTAS.includes(v.estado)) ?? null;
+}
+
+/** La última versión que la persona ve o va a ver (entregada o aprobada). */
+export function versionVigente<V extends VersionParaLaFase>(versiones: readonly V[]): V | null {
+  return [...versiones].sort((a, b) => b.n - a.n).find((v) => v.estado === "entregada" || v.estado === "aprobada") ?? null;
+}
+
+/**
+ * ¿Qué le toca al entrenador con este expediente? Lo abierto manda (y la de
+ * D-7 abierta es «D-7 por revisar»); si no, una petición posterior a lo
+ * entregado (D6: la entregada sigue a la vista y la petición entra como
+ * solicitada) o un rechazo posterior a la petición (D12); si no, lo vigente.
+ */
+export function faseDeLaBandeja(e: ExpedienteParaLaFase, versiones: readonly VersionParaLaFase[]): FaseDeLaBandeja {
+  const abierta = versionAbierta(e, versiones);
+  if (abierta) {
+    if (abierta.estado === "generando") return "generando";
+    if (abierta.estado === "error") return "error";
+    if (abierta.motivo === "d7") return "d7_por_revisar";
+    return abierta.estado === "en_revision" ? "en_revision" : "borrador";
+  }
+  const pedido = e.solicitado_at;
+  if (e.rechazado_at && (!pedido || e.rechazado_at >= pedido)) return "rechazado";
+  const vigente = versionVigente(versiones);
+  const cerrado = [e.entregado_at, e.aprobado_at, vigente?.aprobada_at].filter((x): x is string => !!x).sort().at(-1) ?? null;
+  if (pedido && (!cerrado || pedido > cerrado)) return "solicitado";
+  if (vigente) return vigente.estado === "aprobada" ? "aprobado" : vigente.aprobacion === "previa" ? "salio_sola" : "entregado";
+  if (e.estado === "listo") return "entregado";
+  return "solicitado";
+}
+
+/* ── Qué cambió entre la versión ENTREGADA y la nueva (§1.1 #12) ─────────── */
+
+/** `cambios` de una versión: sin texto libre, solo claves y valores de las cifras. */
+export interface CambiosEntreVersiones {
+  /** El origen del tiempo de la nueva. */
+  clima: "tipico" | "prevision" | null;
+  hidratos_g_h?: { antes: unknown; ahora: unknown };
+  hidratacion?: { antes: unknown; ahora: unknown };
+  sodio?: { antes: unknown; ahora: unknown };
+  ritmo_s?: { antes: unknown; ahora: unknown };
+  neopreno?: { antes: unknown; ahora: unknown };
+  /** Los avisos que tiene la nueva y no la entregada. */
+  avisos_nuevos?: string[];
+  /** ¿Cambió algo que publica la organización? Y qué. */
+  carrera_cambio: boolean;
+  carrera_campos?: string[];
+  /** El aviso de la clave de `material` (la lista: qué llevar), solo informativo. */
+  material_nuevo?: string[];
+}
+
+type VersionParaComparar = { entradas: EntradasDelInforme; cifras: CifrasDelInforme | null };
+
+const igual = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+
+const clavesDelMaterial = (c: CifrasDelInforme | null): string[] => (c?.material?.grupos ?? []).flatMap((g) => g.items as string[]);
+
+/**
+ * Lo que cambió de la versión ENTREGADA (`antes`) a la nueva (`ahora`): las
+ * cifras que mueve el tiempo y lo que publica la organización. Compara con lo
+ * que la persona tiene delante, no con lo típico recalculado.
+ */
+export function cambiosEntreVersiones(antes: VersionParaComparar, ahora: VersionParaComparar): CambiosEntreVersiones {
+  const a = antes.cifras;
+  const b = ahora.cifras;
+  const fuera: CambiosEntreVersiones = { clima: b?.clima?.origen ?? ahora.entradas.clima?.origen ?? null, carrera_cambio: false };
+  if (!igual(a?.hidratos_g_h, b?.hidratos_g_h)) fuera.hidratos_g_h = { antes: a?.hidratos_g_h ?? null, ahora: b?.hidratos_g_h ?? null };
+  if (!igual(a?.hidratacion?.banda, b?.hidratacion?.banda)) fuera.hidratacion = { antes: a?.hidratacion?.banda ?? null, ahora: b?.hidratacion?.banda ?? null };
+  if (!igual(a?.sodio?.banda, b?.sodio?.banda)) fuera.sodio = { antes: a?.sodio?.banda ?? null, ahora: b?.sodio?.banda ?? null };
+  if (!igual(a?.plan?.ritmo.tiempo_s, b?.plan?.ritmo.tiempo_s)) fuera.ritmo_s = { antes: a?.plan?.ritmo.tiempo_s ?? null, ahora: b?.plan?.ritmo.tiempo_s ?? null };
+  if (!igual(a?.material?.neopreno?.estado, b?.material?.neopreno?.estado)) {
+    fuera.neopreno = { antes: a?.material?.neopreno?.estado ?? null, ahora: b?.material?.neopreno?.estado ?? null };
+  }
+  const nuevos = (b?.avisos ?? []).filter((x) => !(a?.avisos ?? []).includes(x));
+  if (nuevos.length > 0) fuera.avisos_nuevos = nuevos;
+  const material = clavesDelMaterial(b).filter((k) => !clavesDelMaterial(a).includes(k));
+  if (material.length > 0) fuera.material_nuevo = material;
+  const c = antes.entradas.carrera;
+  const n = ahora.entradas.carrera;
+  if (c && n) {
+    const campos: string[] = [];
+    if (c.fecha !== n.fecha) campos.push("fecha");
+    if (c.hora_salida !== n.hora_salida) campos.push("hora_salida");
+    if (!igual(c.avituallamientos, n.avituallamientos)) campos.push("avituallamientos");
+    if (!igual(c.cortes, n.cortes)) campos.push("cortes");
+    // Una foto de antes del 28-nov no trae `logistica`: eso no es un cambio de la organización.
+    if (c.logistica !== undefined && !igual(c.logistica, n.logistica)) campos.push("logistica");
+    fuera.carrera_cambio = campos.length > 0;
+    if (campos.length > 0) fuera.carrera_campos = campos;
+  }
+  return fuera;
+}
+
+/* ── ¿Es material? (D1, un solo sitio) ───────────────────────────────────── */
+
+/**
+ * Los avisos nuevos que SÍ son materiales: el calor (cambia la bebida, el
+ * ritmo y la aclimatación) y que los puestos no cubran lo que toca (hay que
+ * llevar hidratos propios o la organización quitó los puestos). Los que salen
+ * solos con el paso del tiempo («faltan menos de 28 días», «la fecha pasó») o
+ * hablan de las respuestas no lo son: si no, ninguna D-7 saldría nunca sola.
+ */
+export const AVISOS_MATERIALES: readonly ClaveDeAviso[] = ["calor_previsto", "calor_tipico", "llevar_hidratos_propios", "sin_puestos_publicados"];
+
+/**
+ * Lo MATERIAL en la D-7 (D1). Material = lo que cambia lo que la persona
+ * HACE el día de la carrera, o lo que el entrenador aún no ha visto:
+ *   · `hidratos_g_h`, `hidratacion`, `sodio`: lo que come y bebe;
+ *   · `ritmo_s`: el tiempo previsto (la previsión de calor lo frena);
+ *   · `neopreno`: si puede, debe o no puede nadar con él;
+ *   · un aviso nuevo de `AVISOS_MATERIALES` (calor, puestos);
+ *   · `carrera_cambio`: la organización cambió la fecha, la hora de salida
+ *     (mueve todo el día D), los avituallamientos, los cortes o la logística;
+ *   · una enmienda en conflicto o un texto que no pasa el validador: nadie lo
+ *     ha revisado, no puede salir solo.
+ * NO es material: que el tiempo pase de típico a previsión con las mismas
+ * bandas, una prosa nueva, la luz, o que la lista de material gane una prenda
+ * (`material_nuevo`, se enseña pero no para la entrega).
+ */
+export const CAMBIOS_MATERIALES = ["hidratos_g_h", "hidratacion", "sodio", "ritmo_s", "neopreno", "avisos_nuevos", "carrera_cambio", "conflictos", "rechazos"] as const;
+export type CambioMaterial = (typeof CAMBIOS_MATERIALES)[number];
+
+export function cambioMaterial(cambios: CambiosEntreVersiones, validacion: { conflictos?: number; rechazos?: number } = {}): { material: boolean; motivos: CambioMaterial[] } {
+  const motivos: CambioMaterial[] = [];
+  for (const k of ["hidratos_g_h", "hidratacion", "sodio", "ritmo_s", "neopreno"] as const) if (cambios[k]) motivos.push(k);
+  if ((cambios.avisos_nuevos ?? []).some((a) => (AVISOS_MATERIALES as readonly string[]).includes(a))) motivos.push("avisos_nuevos");
+  if (cambios.carrera_cambio) motivos.push("carrera_cambio");
+  if ((validacion.conflictos ?? 0) > 0) motivos.push("conflictos");
+  if ((validacion.rechazos ?? 0) > 0) motivos.push("rechazos");
+  return { material: motivos.length > 0, motivos };
+}
+
+/** Qué hace el cron con la versión nueva de D-7 según el modo que eligió el entrenador al aprobar (§3.5). */
+export type DecisionDeLaD7 = "no_rehacer" | "salir_sola" | "por_revisar";
+
+export function decisionDeLaD7(modo: ModoD7, material: boolean): DecisionDeLaD7 {
+  if (modo === "sin_d7") return "no_rehacer";
+  return modo === "sola_si_no_cambia" && !material ? "salir_sola" : "por_revisar";
+}

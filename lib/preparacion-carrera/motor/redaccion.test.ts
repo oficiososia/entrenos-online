@@ -1,0 +1,304 @@
+import { describe, expect, it } from "vitest";
+
+import MUESTRAS from "../carreras-de-muestra.json";
+import ENTORNO from "../entorno-de-muestra.json";
+import { lugarDeFila, type LugarDelEntorno } from "../entorno-del-informe";
+import { buscarFrasesProhibidas, validarTextoDeIa } from "../frases-prohibidas";
+import { entradaDelCatalogoDeFila, type EntradaDelCatalogo, type RasgosDeLaCarrera, type RespuestasDelFormulario } from "../modelo";
+import { prepararCifras, type EntradasDelMotor } from "./preparar";
+import {
+  aplicarRedaccion,
+  contextoDelValidador,
+  esquemaDeLaRedaccion,
+  frasesDeLaGuia,
+  huella,
+  marcadoresDe,
+  marcadoresParaLaIA,
+  peticionDeLaRedaccion,
+  redactar,
+  textosPorPlantilla,
+  textosPorReglas,
+  TODAS_LAS_PLANTILLAS,
+  type Redactor,
+} from "./redaccion";
+
+/**
+ * LA REDACCIÓN DEL MOTOR: las piezas por reglas (las del informe y las de la
+ * guía) y UNA petición a la IA por versión, con un redactor DE MENTIRA (ni una
+ * llamada en vivo: orden del dueño).
+ */
+
+function carrera(clave: "maraton-sevilla" | "im-barcelona", conSede = true): EntradaDelCatalogo {
+  const fila = (MUESTRAS as Array<Record<string, unknown>>).find((f) => f.clave === clave)!;
+  const m = ENTORNO[clave] as { sede: { lat: number; lon: number }; logistica: unknown; hora_salida?: string };
+  return entradaDelCatalogoDeFila({
+    id: `cat-${clave}`,
+    ...fila,
+    lat: conSede ? m.sede.lat : null,
+    lon: conSede ? m.sede.lon : null,
+    logistica: m.logistica,
+    ...(m.hora_salida ? { hora_salida: m.hora_salida } : {}),
+  });
+}
+const lugares = (clave: "maraton-sevilla" | "im-barcelona") =>
+  (ENTORNO[clave].entorno as Array<Record<string, unknown>>).map(lugarDeFila).filter((x): x is LugarDelEntorno => x !== null);
+
+const RESPUESTAS: RespuestasDelFormulario = { objetivo: "mejorar", experiencia: "repite", marca_distancia: "media", marca_s: 6300, hidratos_entreno_g_h: "30_a_60" };
+
+const entradas = (o: Partial<EntradasDelMotor> = {}): EntradasDelMotor => ({
+  carrera: carrera("maraton-sevilla"),
+  alcance: "personal",
+  respuestas: RESPUESTAS,
+  adulto: true,
+  prevision: null,
+  entorno: lugares("maraton-sevilla"),
+  hoy: "2027-01-10",
+  ...o,
+});
+
+const PERSONAL = prepararCifras(entradas());
+const GENERICO = prepararCifras(entradas({ alcance: "generico" }));
+const USO = { modelo: "anthropic/claude-opus-5-5", entrada: 5000, salida: 600, cache: 0 };
+const redactorQueDice = (textos: Record<string, string>): Redactor => async () => ({ textos, uso: USO });
+
+const RASGOS: RasgosDeLaCarrera = {
+  disciplina: "maraton",
+  ciudad: true,
+  llano: true,
+  mar: false,
+  calor: false,
+  frio: false,
+  vueltas: null,
+  multitud: true,
+  madrugada: false,
+  noche: false,
+  oleadas: false,
+  geles: true,
+  prevision: false,
+};
+
+/** Todos los marcadores que puede dar una guía, con un texto de muestra. */
+const TODOS: Record<string, string> = {
+  carrera: "Maratón de Prueba",
+  fecha: "21 de febrero de 2027",
+  dia_semana: "domingo",
+  sede: "Sevilla",
+  distancia: "42,195 km",
+  hora_salida: "08:30",
+  corredores: "unos 20.000",
+  avituallamientos: "16",
+  primer_puesto: "el km 5",
+  puestos_con_geles: "km 20, 25",
+  corte: "6 h desde la salida",
+  lugar_salida: "Avenida de María Luisa",
+  lugar_meta: "Paseo de las Delicias",
+  amanecer: "08:05",
+  puesta: "19:10",
+  dorsal_lugar: "FIBES",
+  dorsal_dias: "19 y 20 de febrero",
+  vueltas: "2",
+  aire: "entre 8 y 19 °C",
+  agua: "17 °C",
+  dias_que_faltan: "85",
+  entrenador: "Club de Prueba",
+};
+
+const CTX = { hayCarga: false, hayPrevision: false };
+
+/* Las plantillas de la guía (eran de guia-textos.test.ts). */
+describe("plantillas", () => {
+  it("todas pasan el validador del informe con todos los marcadores (sin cifras ni frases prohibidas)", () => {
+    for (const t of TODAS_LAS_PLANTILLAS) {
+      expect(validarTextoDeIa(t, TODOS, CTX), t).toEqual([]);
+      expect(validarTextoDeIa(t, TODOS, { hayCarga: false, hayPrevision: true }), t).toEqual([]);
+    }
+  });
+
+  it("solo usan marcadores que existen", () => {
+    for (const t of TODAS_LAS_PLANTILLAS) for (const m of t.matchAll(/\{\{\s*([a-z_]+)\s*\}\}/g)) expect(TODOS, t).toHaveProperty(m[1]!);
+  });
+
+  it("con los marcadores justos de una carrera, ninguna plantilla elegida deja un marcador sin dato", () => {
+    const pocos = { carrera: "X", fecha: "1 de marzo de 2027" };
+    const t = textosPorPlantilla({ ...RASGOS, ciudad: false, llano: false, multitud: false, geles: false }, pocos, "x");
+    const todo = JSON.stringify(t);
+    for (const m of todo.matchAll(/\{\{\s*([a-z_]+)\s*\}\}/g)) expect(pocos).toHaveProperty(m[1]!);
+  });
+
+  it("es estable para la misma clave y cambia entre claves", () => {
+    expect(textosPorPlantilla(RASGOS, TODOS, "maraton-sevilla")).toEqual(textosPorPlantilla(RASGOS, TODOS, "maraton-sevilla"));
+    const distintas = new Set(["a", "b", "c", "d", "e", "f", "g", "h"].map((k) => JSON.stringify(textosPorPlantilla(RASGOS, TODOS, k))));
+    expect(distintas.size).toBeGreaterThan(1);
+    expect(huella("abc")).toBe(huella("abc"));
+  });
+
+  it("elige por rasgos: triatlón con mar no habla de una maratón", () => {
+    const t = textosPorPlantilla({ ...RASGOS, disciplina: "triatlon", mar: true, ciudad: false, llano: false, multitud: false }, TODOS, "im-x");
+    expect(t.portada.titular).toMatch(/Mar|deportes/);
+  });
+
+  it("tres frases motivadoras propias, sin repetir, primero las de sus rasgos", () => {
+    const f = frasesDeLaGuia(RASGOS, "maraton-sevilla");
+    expect(f).toHaveLength(3);
+    expect(new Set(f).size).toBe(3);
+    for (const x of f) expect(buscarFrasesProhibidas(x, CTX)).toEqual([]);
+  });
+});
+
+
+describe("textosPorReglas — el personal (eran los textos por reglas de informe.ts)", () => {
+  it("una sección por cada una del alcance, en su orden, sin la nota; las tablas con el texto vacío", () => {
+    const s = textosPorReglas(PERSONAL);
+    expect(s.map((x) => x.clave)).toEqual(["resumen", "prueba", "logistica", "dia_d", "avituallamientos", "nutricion", "dias_previos", "gestion", "material", "tiempo", "entorno"]);
+    expect(s.every((x) => x.origen === "reglas" && x.visible === true)).toBe(true);
+    expect(s.find((x) => x.clave === "material")!.texto).toBe("");
+    expect(s.find((x) => x.clave === "nutricion")!.titulo).toBe("Hidratos, bebida y sodio");
+  });
+
+  it("pasan el validador de frases prohibidas en las dos muestras, sin respuestas y con previsión", () => {
+    const casos = [
+      entradas(),
+      entradas({ carrera: carrera("im-barcelona"), respuestas: { objetivo: "terminar", experiencia: "primera_vez", tiempo_objetivo_min: 750, hidratos_entreno_g_h: "mas_de_60" }, hoy: "2027-08-20", entorno: lugares("im-barcelona") }),
+      entradas({ respuestas: {} }),
+      entradas({
+        hoy: "2027-02-16",
+        prevision: { origen: "prevision", aire_max_c: 27, aire_min_c: 14, agua_c: null, humedad_pct: 50, viento_kmh: 10, wbgt_c: 24, consultado_at: null, fuente: "Open-Meteo" },
+      }),
+    ];
+    for (const e of casos) {
+      const b = prepararCifras(e);
+      for (const s of textosPorReglas(b)) expect(buscarFrasesProhibidas(s.texto, contextoDelValidador(b.cifras)), `${s.clave}: ${s.texto}`).toEqual([]);
+    }
+  });
+
+  it("no hablan de carga en una prueba corta, ni dan bebida por debajo de 60 min", () => {
+    const b = prepararCifras(entradas({ carrera: { ...carrera("maraton-sevilla"), distancia: "10k" }, respuestas: { tiempo_objetivo_min: 55 } }));
+    const todo = textosPorReglas(b).map((s) => s.texto).join(" ");
+    expect(b.cifras.plan!.carga.aplica).toBe(false);
+    expect(todo).toContain("Sin carga de hidratos");
+    expect(todo).toContain("no hace falta un plan de bebida");
+    expect(todo).not.toMatch(/l\/h|mg\/h/);
+  });
+
+  it("la logística, el día D y los alrededores llevan una frase pública (de las plantillas de la guía)", () => {
+    const s = textosPorReglas(PERSONAL);
+    expect(s.find((x) => x.clave === "logistica")!.texto).toMatch(/dorsal/i);
+    expect(s.find((x) => x.clave === "entorno")!.texto).toMatch(/OpenStreetMap/);
+    for (const x of s) expect(x.texto).not.toMatch(/\{\{/);
+  });
+});
+
+describe("textosPorReglas — el genérico (la guía)", () => {
+  const s = textosPorReglas(GENERICO);
+
+  it("portada, carrera en piezas, frases y cierre; nada de cifras personales", () => {
+    expect(s.map((x) => x.clave)).toEqual(["portada", "prueba", "recorrido", "logistica", "dia_d", "avituallamientos", "nutricion", "material", "tiempo", "entorno", "frase", "cierre"]);
+    expect(s.find((x) => x.clave === "portada")!.texto.split("\n\n")).toHaveLength(2);
+    expect(s.find((x) => x.clave === "frase")!.texto.split("\n\n")).toHaveLength(3);
+    expect(s.find((x) => x.clave === "prueba")!.texto.split("\n\n").length).toBeGreaterThanOrEqual(2);
+    expect(JSON.stringify(s)).not.toMatch(/g\/h|g\/kg|mg\b|banda/);
+  });
+
+  it("los marcadores puestos y apuntados en la sección", () => {
+    const portada = s.find((x) => x.clave === "portada")!;
+    expect(portada.texto).not.toMatch(/\{\{/);
+    expect(portada.marcadores!.length).toBeGreaterThan(0);
+  });
+});
+
+describe("marcadoresDe — un conjunto", () => {
+  it("el personal: los del plan y los públicos; manda el del plan (la fecha con su día)", () => {
+    const m = marcadoresDe(PERSONAL);
+    expect(m.hidratos).toBe("30–60 g/h");
+    expect(m.fecha).toBe("domingo 21 de febrero de 2027");
+    expect(m.lugar_salida).toMatch(/María Luisa/);
+    expect(m.distancia).toBe("42,195 km");
+  });
+
+  it("el genérico: solo los públicos (ni hidratos, ni ritmo, ni cafeína)", () => {
+    const m = marcadoresDe(GENERICO);
+    for (const k of ["hidratos", "ritmo", "cafeina", "banda_bebida"]) expect(m).not.toHaveProperty(k);
+    expect(m.fecha).toBe("21 de febrero de 2027");
+    expect(m.dia_semana).toBe("domingo");
+  });
+
+  it("la IA del personal no ve los de la logística ni la luz (P4); la de la guía, sí", () => {
+    expect(marcadoresParaLaIA(PERSONAL)).not.toHaveProperty("lugar_salida");
+    expect(marcadoresParaLaIA(PERSONAL)).not.toHaveProperty("amanecer");
+    expect(marcadoresParaLaIA(GENERICO)).toHaveProperty("lugar_salida");
+  });
+});
+
+describe("la IA: UNA petición por versión", () => {
+  it("el esquema sale de las secciones con IA del alcance", () => {
+    expect(Object.keys(esquemaDeLaRedaccion("personal").shape)).toEqual(["resumen", "prueba", "avituallamientos", "nutricion", "dias_previos", "gestion", "tiempo"]);
+    expect(Object.keys(esquemaDeLaRedaccion("generico").shape)).toContain("portada");
+  });
+
+  it("lo que ve la IA: ni identidad, ni las tablas por peso, ni la logística ni OSM en el personal", () => {
+    const p = peticionDeLaRedaccion(PERSONAL, PERSONAL.entradas_ia);
+    expect(p.prompt).not.toMatch(/@|peso|"id"|athlete|peticion_id|coach/);
+    expect(p.prompt).not.toMatch(/consigna|cajones|FIBES|"logistica"|"entorno"|"dia_d"|"luz"/);
+    expect(p.prompt).toContain("{{hidratos}} = 30–60 g/h");
+    expect(p.sistema).toContain("dias_previos");
+    expect((PERSONAL.entradas_ia.cifras.plan!.carga.tabla ?? []).length).toBe(0);
+  });
+
+  it("en el genérico manda los textos de partida, sin cifras personales", () => {
+    const p = peticionDeLaRedaccion(GENERICO, GENERICO.entradas_ia);
+    expect(p.prompt).toContain("Textos de partida");
+    expect(p.prompt).not.toMatch(/g\/h|"hidratos_g_h":\{/);
+    expect(p.sistema).toContain("guía de carrera igual para todos");
+  });
+
+  it("sin IA, todo por reglas", async () => {
+    const r = await redactar(PERSONAL, PERSONAL.entradas_ia, null);
+    expect(r.conIa).toBe(false);
+    expect(r.secciones.every((s) => s.origen === "reglas")).toBe(true);
+  });
+
+  it("con IA válida: su texto, con las cifras puestas por el código; lo vacío se queda en reglas", async () => {
+    const r = await redactar(PERSONAL, PERSONAL.entradas_ia, redactorQueDice({ resumen: "Sal a {{ritmo}} y toma {{hidratos}} desde el principio.", nutricion: "" }));
+    const resumen = r.secciones.find((s) => s.clave === "resumen")!;
+    expect(resumen.origen).toBe("ia");
+    expect(resumen.texto).toMatch(/^Sal a \d:\d{2}–\d:\d{2} \/km y toma 30–60 g\/h desde el principio\.$/);
+    expect(resumen.marcadores).toEqual(["ritmo", "hidratos"]);
+    expect(r.secciones.find((s) => s.clave === "nutricion")!.origen).toBe("reglas");
+    expect(r.uso).toEqual(USO);
+    expect(r.conIa).toBe(true);
+  });
+
+  it("si una sección no pasa el validador, esa va por reglas (y se dice por qué, sin el texto)", async () => {
+    const r = await redactar(
+      PERSONAL,
+      PERSONAL.entradas_ia,
+      redactorQueDice({ resumen: "Toma 70 g por hora.", nutricion: "Bebe todo lo que puedas.", gestion: "Reparte parejo y no salgas rápido.", tiempo: "Sal de {{lugar_salida}}." }),
+    );
+    expect(r.secciones.find((s) => s.clave === "resumen")!.origen).toBe("reglas");
+    expect(r.secciones.find((s) => s.clave === "gestion")!.origen).toBe("ia");
+    expect(r.rechazos.resumen).toContain("cifra_suelta");
+    expect(r.rechazos.nutricion).toContain("beber_de_mas");
+    // P4: la IA del personal no puede usar un marcador de la logística.
+    expect(r.rechazos.tiempo).toContain("marcador_desconocido");
+  });
+
+  it("la guía: las piezas de la IA, separadas por una línea en blanco, con su tope", async () => {
+    const r = aplicarRedaccion(textosPorReglas(GENERICO), { portada: "Sevilla, a tu ritmo\n\n{{sede}}, {{fecha}}.", tiempo: "Hará calor en {{sede}}." }, GENERICO);
+    const portada = r.secciones.find((s) => s.clave === "portada")!;
+    expect(portada.origen).toBe("ia");
+    expect(portada.texto).toBe("Sevilla, a tu ritmo\n\nSevilla, 21 de febrero de 2027.");
+    expect(r.rechazos.tiempo).toContain("calor_sin_prevision");
+    expect(aplicarRedaccion(textosPorReglas(GENERICO), { portada: "Muy largo ".repeat(40) }, GENERICO).rechazos.portada).toContain("demasiado_largo");
+  });
+
+  it("si la IA falla, lanza o devuelve basura, todo por reglas", async () => {
+    const lanza: Redactor = async () => {
+      throw new Error("caída");
+    };
+    expect((await redactar(PERSONAL, PERSONAL.entradas_ia, lanza)).conIa).toBe(false);
+    const nula: Redactor = async () => ({ textos: null, uso: null });
+    expect((await redactar(PERSONAL, PERSONAL.entradas_ia, nula)).secciones.every((s) => s.origen === "reglas")).toBe(true);
+    const basura: Redactor = async () => ({ textos: { resumen: 7 }, uso: null });
+    expect((await redactar(PERSONAL, PERSONAL.entradas_ia, basura)).conIa).toBe(false);
+  });
+});

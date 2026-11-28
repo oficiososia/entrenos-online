@@ -2,8 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import MUESTRAS from "./carreras-de-muestra.json";
 import { daHidratos, kmDelTexto } from "./estrategia-avituallamientos";
-import { buscarFrasesProhibidas } from "./frases-prohibidas";
-import { cifrasDelInforme, marcadoresDelPlan, textosPorReglas, type DatosDelInforme } from "./informe";
+import { cifrasDelInforme, marcadoresDelPlan, type DatosDelInforme } from "./informe";
 import { entradaDelCatalogoDeFila, type EntradaDelCatalogo } from "./modelo";
 import { IDS_DE_REGLA } from "./reglas";
 
@@ -122,26 +121,8 @@ describe("el plan de un IRONMAN (Calella-Barcelona 2027, objetivo 12 h 30)", () 
   });
 });
 
-describe("los textos por reglas", () => {
-  it("pasan el validador de frases prohibidas en las dos muestras y con previsión", () => {
-    for (const d of [MARATON, IRONMAN, { ...MARATON, respuestas: {} }, { ...IRONMAN, hoy: "2027-09-26" }]) {
-      const { plan } = cifrasDelInforme(d);
-      for (const s of textosPorReglas(plan, d.carrera)) {
-        expect(buscarFrasesProhibidas(s.texto, { hayCarga: plan.carga.aplica, hayPrevision: plan.clima.origen === "prevision" })).toEqual([]);
-      }
-    }
-  });
-
-  it("no hablan de carga en una prueba corta, ni dan bebida por debajo de 60 min", () => {
-    const corta: DatosDelInforme = { ...MARATON, carrera: { ...MARATON.carrera, distancia: "10k" }, respuestas: { tiempo_objetivo_min: 55 } };
-    const { plan } = cifrasDelInforme(corta);
-    const todo = textosPorReglas(plan, corta.carrera).map((s) => s.texto).join(" ");
-    expect(plan.carga.aplica).toBe(false);
-    expect(todo).toContain("Sin carga de hidratos");
-    expect(todo).toContain("no hace falta un plan de bebida");
-    expect(todo).not.toMatch(/l\/h|mg\/h/);
-  });
-
+describe("los marcadores del plan", () => {
+  // Los textos por reglas se prueban en `motor/redaccion.test.ts` (son del motor único).
   it("los marcadores llevan el texto del código", () => {
     const { plan } = cifrasDelInforme(MARATON);
     const m = marcadoresDelPlan(plan, MARATON.carrera);

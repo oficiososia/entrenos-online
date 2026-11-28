@@ -1,109 +1,73 @@
 /**
  * scripts/guia-carrera/generar.ts — LA GUÍA DE CARRERA EN PDF
  * (docs/specs/preparar-carrera/GUIA-CARRERA.md): una por carrera, igual para
- * todos, sin datos de nadie. Lee la carrera (base o fichero de datos), la sitúa,
- * busca el entorno, el tiempo y las fotos, arma la guía con
- * `lib/preparacion-carrera/guia-carrera.ts`, la pinta con
- * `components/preparacion-carrera/guia-carrera.tsx` y la imprime con Chromium
- * (Playwright, ya en el proyecto) en dos tamaños: móvil y A4.
+ * todos, sin datos de nadie. PINTA LA VERSIÓN APROBADA (MOTOR-UNICO.md §2.5,
+ * decisión D7): lee de la base el expediente `tipo = 'guia'` y su versión
+ * aprobada (`informes_carrera_versiones.final`, o la fila si ya está
+ * entregada), la convierte en hojas con `lib/preparacion-carrera/guia-carrera.ts`,
+ * las pinta con `components/preparacion-carrera/guia-carrera.tsx` y las imprime
+ * con Chromium (Playwright, ya en el proyecto) en dos tamaños: móvil y A4.
  *
- * NO ESCRIBE en la base ni en el repo: los PDF van a `--salida=` (por defecto,
- * la carpeta temporal del sistema). NO llama a OpenAI; la IA es opcional
- * (`--con-ia`): Claude con el SDK oficial y el MISMO cliente que la app
- * (`lib/ai/claude.ts`, `ANTHROPIC_API_KEY` de `.env.local`), con el modelo de
- * `race_report_prose` (`lib/ai/model-config.ts`) salvo `--modelo=`.
+ * NO CALCULA: la carrera, el tiempo (con el umbral único D8), el entorno, los
+ * textos, las enmiendas y las ocultas son del motor único y los aprobó el
+ * entrenador en Competiciones. Aquí solo entra lo del PINTADO: la marca (el
+ * nombre del perfil del entrenador o `--entrenador`) y el contacto
+ * (`--whatsapp`, `--correo`), las fotos, el GPX oficial y los mapas.
+ *
+ * NO ESCRIBE en la base (clave de servicio, solo SELECT) ni en el repo: los PDF
+ * van a `--salida=` (por defecto, la carpeta temporal del sistema). NO llama a
+ * ninguna IA. Entregarla (que conste en el historial) es «Entregar · PDF» en
+ * `/competiciones/<id>`.
+ *
+ * `--fichero=<json>` es solo para VER EL DISEÑO sin base: una estructura ya
+ * hecha, o un fichero de datos del catálogo con `--clave` y `--edicion`, que
+ * arma el motor POR REGLAS (`motor/preparar.ts`). Sale marcada «no repartir».
  *
  * USO:
  *   npx tsx --env-file=.env.local --tsconfig scripts/eval/tsconfig.json scripts/guia-carrera/generar.ts \
- *     --clave=maraton-sevilla --edicion=2027 [--fichero=<json>] [--entrenador="Club"] \
- *     [--whatsapp=+34600000000] [--correo=hola@club.es] [--textos=<json>] [--con-ia [--modelo=claude-sonnet-5-5]] \
+ *     --informe=<id> [--entrenador="Club"] [--whatsapp=+34600000000] [--correo=hola@club.es] \
  *     [--gpx=<gpx oficial>] [--fotos=<carpeta>] [--formato=movil|a4|los-dos] [--salida=<carpeta>] \
- *     [--capturas=<carpeta>] [--prueba-interna] [--sin-red] [--sin-base]
+ *     [--capturas=<carpeta>] [--sin-red]
+ *   npx tsx --tsconfig scripts/eval/tsconfig.json scripts/guia-carrera/generar.ts \
+ *     --fichero=docs/specs/preparar-carrera/datos/medias-maratones-espana-2027.json --clave=maraton-sevilla --edicion=2027 […]
  */
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
-import type Anthropic from "@anthropic-ai/sdk";
-import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { chromium } from "@playwright/test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { GuiaCarrera, type FormatoDeLaGuia } from "@/components/preparacion-carrera/guia-carrera";
-import { clienteDeClaude, nombreDeClaude, porQueFallo, tokensDeClaude } from "@/lib/ai/claude";
-import { claudeModelFor, type ClaudeModelId } from "@/lib/ai/model-config";
-import { ATRIBUCION_OPEN_METEO, claveOpenMeteo } from "@/lib/meteo/open-meteo";
-import { guiaDeLaCarrera, usarPrevision, type GuiaDeCarrera, type OpcionesDeLaGuia } from "@/lib/preparacion-carrera/guia-carrera";
-import { aplicarTextos, ESQUEMA_DE_TEXTOS, leerTextosDeFichero, textosDeLaIa, type RedactorDeLaGuia, type TextosParciales } from "@/lib/preparacion-carrera/guia-textos";
+import { ATRIBUCION_OPEN_METEO } from "@/lib/meteo/open-meteo";
+import { guiaDeLaCarrera, marcaDelEntrenador, type EstructuraDeLaGuia } from "@/lib/preparacion-carrera/guia-carrera";
 import { abiertoEn } from "@/lib/preparacion-carrera/horario-osm";
-import { previsionDeLaSede } from "@/lib/preparacion-carrera/prevision-de-la-sede";
 import type { PuntoDeRuta } from "@/lib/rutas/forma-de-la-ruta";
 import { leerGpx } from "@/lib/rutas/gpx";
 
-import { fuentesDeNexo, leerCarrera, leerEntorno, leerFotos, situarCarrera } from "./fuentes-externas";
+import { clienteDeServicio, estructuraDePrueba, leerGuiaAprobada } from "./leer";
 import { pintarMapas, type PeticionDeMapa } from "./mapa";
+import { fuentesDeNexo, leerFotos } from "./recursos";
 import { carpetaPorDefecto, dentroDelRepo } from "./salida";
 
 const arg = (k: string) => process.argv.find((a) => a.startsWith(`--${k}=`))?.slice(k.length + 3);
 const bandera = (k: string) => process.argv.includes(`--${k}`);
+
+/** Lo que se retiró en la fase 3 (MOTOR-UNICO.md §7) y dónde va ahora. */
+const RETIRADOS: Record<string, string> = {
+  textos: "los textos a mano son enmiendas: escríbelos en la revisión de /competiciones/<id> y apruébala",
+  "con-ia": "la IA va en el motor único (motor/redaccion.ts), al generar la versión en Competiciones",
+  "prueba-interna": "la previsión la pide el motor al generar (umbral único D8); el script no consulta el tiempo",
+  "sin-base": "sin base, usa --fichero (solo para ver el diseño)",
+};
+
+const MARCA_DE_PRUEBA = "Prueba de diseño · sin aprobar · no repartir";
 
 /** Tamaño de cada formato: página (mm) y ancho en píxeles CSS (96 ppp) para los mapas. */
 const FORMATOS: Record<FormatoDeLaGuia, { ancho_mm: number; alto_mm: number; px: number; mapaRecorrido: number; mapaAlrededores: number }> = {
   movil: { ancho_mm: 120, alto_mm: 240, px: 454, mapaRecorrido: 440, mapaAlrededores: 430 },
   a4: { ancho_mm: 210, alto_mm: 297, px: 794, mapaRecorrido: 500, mapaAlrededores: 500 },
 };
-
-const MODELOS_DE_CLAUDE: readonly ClaudeModelId[] = ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"];
-const FORMATO_DE_LOS_TEXTOS = zodOutputFormat(ESQUEMA_DE_TEXTOS);
-
-/**
- * El redactor de la IA: Claude con el cliente de la app (`lib/ai/claude.ts`),
- * salida estructurada con `ESQUEMA_DE_TEXTOS`, pensamiento adaptativo y
- * `effort: "medium"`, sin `temperature` ni `top_p`. Solo modelos de Claude
- * (OpenAI no se usa en la guía: decisión del dueño, 28-nov). Se mira
- * `stop_reason` antes de leer el texto; si no es `end_turn`, se quedan las
- * plantillas.
- */
-function redactorConIa(pedido: string | undefined): RedactorDeLaGuia {
-  const id = (pedido ?? claudeModelFor("race_report_prose")).replace(/^anthropic:/, "");
-  if (!MODELOS_DE_CLAUDE.includes(id as ClaudeModelId)) {
-    throw new Error(`--modelo: «${pedido}» no vale; uno de ${MODELOS_DE_CLAUDE.join(", ")} (la guía solo usa Claude, decisión del dueño, 28-nov)`);
-  }
-  const cliente = clienteDeClaude();
-  if (!cliente) throw new Error("--con-ia necesita ANTHROPIC_API_KEY (en .env.local, con --env-file).");
-  return async ({ sistema, prompt }) => {
-    try {
-      const r = await cliente.messages.create(
-        {
-          model: id,
-          max_tokens: 16_000,
-          system: sistema,
-          messages: [{ role: "user", content: prompt }],
-          thinking: { type: "adaptive" },
-          output_config: { effort: "medium", format: FORMATO_DE_LOS_TEXTOS },
-        },
-        { signal: AbortSignal.timeout(120_000), maxRetries: 1 },
-      );
-      const t = tokensDeClaude(r.usage);
-      const uso = { modelo: nombreDeClaude(r), entrada: t.entrada, salida: t.salida };
-      if (r.stop_reason !== "end_turn") {
-        console.warn(`  (IA: paró con «${r.stop_reason}»; se quedan las plantillas)`);
-        return { textos: null, uso };
-      }
-      const texto = r.content.find((b): b is Anthropic.TextBlock => b.type === "text")?.text ?? "";
-      let textos: unknown = null;
-      try {
-        textos = JSON.parse(texto);
-      } catch {
-        console.warn("  (IA: la respuesta no es JSON; se quedan las plantillas)");
-      }
-      return { textos, uso };
-    } catch (x) {
-      console.warn(`  (IA: ${porQueFallo(x)}; se quedan las plantillas)`);
-      return { textos: null, uso: null };
-    }
-  };
-}
 
 /** Los puntos de un GPX OFICIAL con el lector de Mis rutas (`lib/rutas/gpx.ts`, espejo en Nexo). */
 function leerGpxOficial(ruta: string): PuntoDeRuta[] {
@@ -117,85 +81,54 @@ function hoyEnMadrid(): string {
 }
 
 async function main(): Promise<void> {
-  const clave = arg("clave");
-  const edicion = Number(arg("edicion") ?? "");
-  if (!clave || !Number.isInteger(edicion)) throw new Error("Uso: --clave=<clave> --edicion=<año> (mira la cabecera del script)");
+  const informe = arg("informe");
+  const fichero = arg("fichero");
+  for (const [k, por] of Object.entries(RETIRADOS)) {
+    if (bandera(k) || arg(k) !== undefined) throw new Error(`--${k} se retiró: ${por}.`);
+  }
+  if (!!informe === !!fichero) throw new Error("Uso: --informe=<id> (la guía aprobada) o --fichero=<json> (ver el diseño); mira la cabecera del script");
   const salida = resolve(arg("salida") ?? carpetaPorDefecto());
   if (dentroDelRepo(salida)) throw new Error(`--salida está dentro del repo (${salida}): los PDF van fuera`);
   const sinRed = bandera("sin-red");
-  const sinBase = bandera("sin-base");
   const formatos: FormatoDeLaGuia[] = arg("formato") === "movil" ? ["movil"] : arg("formato") === "a4" ? ["a4"] : ["movil", "a4"];
   const hoy = hoyEnMadrid();
   mkdirSync(salida, { recursive: true });
 
-  // 1. La carrera.
-  const leida = await leerCarrera(clave, edicion, arg("fichero") ? resolve(arg("fichero")!) : null, sinBase);
-  const e = leida.entrada;
-  console.log(`${e.nombre} · ${e.fecha ?? "sin fecha"} · de ${leida.origen === "base" ? "la base" : leida.fichero}`);
-  for (const a of leida.avisos) console.log(`  · ${a}`);
-  if (!sinRed) for (const n of await situarCarrera(e)) console.log(`  · ${n}`);
-
-  // 2. El entorno.
-  const entorno = await leerEntorno(e, sinBase, sinRed);
-  console.log(`  · entorno: ${entorno.lugares.length} lugares (${entorno.origen})`);
-
-  // 3. El tiempo: la previsión solo a 16 días o menos, y con la clave de pago (o como prueba interna).
-  let prevision: OpcionesDeLaGuia["prevision"] = null;
+  // 1. La estructura: la aprobada (base) o la de prueba (fichero).
+  let estructura: EstructuraDeLaGuia;
+  let perfil: { display_name: string | null } | null = null;
   let marcaDePrueba: string | null = null;
-  if (usarPrevision(e.fecha, hoy) && e.lat !== null && e.lon !== null && !sinRed) {
-    const conClave = claveOpenMeteo() !== null;
-    if (conClave || bandera("prueba-interna")) {
-      const lat = e.logistica?.salida?.lat ?? e.lat;
-      const lon = e.logistica?.salida?.lon ?? e.lon;
-      prevision = await previsionDeLaSede(new Date())({ lat, lon, fecha: e.fecha!, hora: e.hora_salida, duracionMin: 270 });
-      if (!conClave) marcaDePrueba = "Prueba interna · previsión del plan no comercial de Open-Meteo · no repartir";
-      console.log(`  · previsión: ${prevision ? `${prevision.aire_min_c}–${prevision.aire_max_c} °C, WBGT ${prevision.wbgt_c}` : "sin datos"}${conClave ? "" : " (plan gratuito: PRUEBA INTERNA)"}`);
-    } else {
-      console.log("  · previsión: NO pedida (sin OPEN_METEO_API_KEY el plan gratuito es no comercial; --prueba-interna para probar sin repartir)");
-    }
+  let etiqueta: string;
+  if (informe) {
+    const g = await leerGuiaAprobada(clienteDeServicio(), informe);
+    estructura = g.estructura;
+    perfil = g.perfil;
+    etiqueta = `v${g.n}`;
+    console.log(`versión ${g.n} ${g.de === "fila" ? "(la entregada, de la fila)" : g.entregada ? "(entregada)" : "(aprobada, sin entregar)"}`);
+  } else {
+    const p = estructuraDePrueba(resolve(fichero!), arg("clave"), Number(arg("edicion") ?? ""), hoy);
+    estructura = p.estructura;
+    marcaDePrueba = MARCA_DE_PRUEBA;
+    etiqueta = "prueba";
+    for (const a of p.avisos) console.log(`  · ${a}`);
   }
+  const foto = estructura.entradas.carrera;
+  if (!foto) throw new Error("la estructura no trae la carrera (entradas.carrera)");
+  console.log(`${foto.nombre} · ${foto.fecha ?? "sin fecha"} · tiempo ${estructura.cifras.clima?.origen ?? "sin datos"} · entorno ${estructura.entradas.entorno?.lugares.length ?? 0} lugares`);
 
-  // 4. Ruta, horarios y fotos.
+  // 2. Lo del pintado: la marca, el GPX y las fotos.
+  const entrenador = marcaDelEntrenador(perfil, { nombre: arg("entrenador") ?? null, whatsapp: arg("whatsapp") ?? null, correo: arg("correo") ?? null });
+  console.log(`  · presentada por: ${entrenador.nombre ?? "(sin nombre)"}${perfil?.display_name ? " (de su perfil)" : ""}`);
+  if (!entrenador.whatsapp && !entrenador.correo) console.log("  · sin --whatsapp ni --correo: el cierre no lleva botón de contacto");
   const ruta = arg("gpx") ? leerGpxOficial(resolve(arg("gpx")!)) : null;
-  const { fotos, aviso: avisoFotos } = leerFotos(resolve(arg("fotos") ?? join(carpetaPorDefecto(), "fotos")), clave);
+  const { fotos, aviso: avisoFotos } = leerFotos(resolve(arg("fotos") ?? join(carpetaPorDefecto(), "fotos")), foto.clave);
   if (avisoFotos) console.log(`  · ${avisoFotos}`);
 
-  const opciones: OpcionesDeLaGuia = {
-    hoy,
-    prevision,
-    entorno: entorno.lugares,
-    ruta,
-    abiertoEn,
-    fotos,
-    entrenador: { nombre: arg("entrenador") ?? null, whatsapp: arg("whatsapp") ?? null, correo: arg("correo") ?? null },
-  };
-  if (!opciones.entrenador.whatsapp && !opciones.entrenador.correo) console.log("  · sin --whatsapp ni --correo: el cierre no lleva botón de contacto");
+  const guia = guiaDeLaCarrera(estructura, { hoy, ruta, abiertoEn, fotos, entrenador });
+  if (guia.ocultas.length > 0) console.log(`  · ocultas por el entrenador: ${guia.ocultas.join(", ")}`);
+  const clave = `${foto.clave}-${foto.edicion}-${etiqueta}`;
 
-  // 5. Los textos: plantillas → IA (opcional) → los escritos a mano (mandan; si no pasan, se para).
-  const base = guiaDeLaCarrera(e, opciones);
-  const ctx = { hayCarga: false, hayPrevision: base.rasgos.prevision };
-  const capas: TextosParciales[] = [];
-  if (bandera("con-ia")) {
-    const redactor = redactorConIa(arg("modelo"));
-    const datos = { nombre: e.nombre, ciudad: e.ciudad, fecha: e.fecha, distancia: base.carrera.distancia_texto, circuito: base.carrera.tipo_circuito, hora_salida: e.hora_salida, corredores: e.participantes_aprox, sello: e.sello };
-    const ia = await textosDeLaIa(redactor, datos, base.rasgos, base.marcadores, base.plantillas, ctx);
-    console.log(`  · IA: ${ia.conIa ? `${ia.aplicados.length} campos aplicados, ${ia.rechazos.length} rechazados` : "sin respuesta: plantillas"}${ia.uso ? ` (${ia.uso.modelo}, ${ia.uso.entrada}+${ia.uso.salida} tokens)` : ""}`);
-    if (ia.conIa) capas.push(ia.textos);
-  }
-  if (arg("textos")) {
-    const leido = leerTextosDeFichero(JSON.parse(readFileSync(resolve(arg("textos")!), "utf8")), { clave: e.clave, edicion: e.edicion });
-    if (!leido.ok) throw new Error(`--textos: ${leido.error}`);
-    const prueba = aplicarTextos(base.plantillas, leido.textos, base.marcadores, ctx);
-    if (prueba.rechazos.length > 0) {
-      const lista = prueba.rechazos.map((r) => `  ${r.campo}: ${r.claves.join(", ")}`).join("\n");
-      throw new Error(`--textos no pasa el validador (sin cifras: usa los marcadores):\n${lista}\nMarcadores de esta carrera: ${Object.keys(base.marcadores).map((m) => `{{${m}}}`).join(" ")}`);
-    }
-    console.log(`  · textos a mano: ${prueba.aplicados.join(", ") || "ninguno (todos vacíos)"}`);
-    capas.push(leido.textos);
-  }
-  const guia: GuiaDeCarrera = capas.length > 0 ? guiaDeLaCarrera(e, { ...opciones, textos: capas }) : base;
-
-  // 6. Mapas, HTML y PDF.
+  // 3. Mapas, HTML y PDF.
   const css = readFileSync(join(process.cwd(), "components", "preparacion-carrera", "guia-carrera.css"), "utf8");
   const letras = fuentesDeNexo();
   const navegador = await chromium.launch({ args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
@@ -221,7 +154,7 @@ async function main(): Promise<void> {
         }),
       );
       const html = `<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Guía de carrera · ${guia.carrera.nombre}</title><style>${letras}\n${css}</style></head><body>${cuerpo}</body></html>`;
-      const base_ = join(salida, `guia-${clave}-${edicion}-${formato}`);
+      const base_ = join(salida, `guia-${clave}-${formato}`);
       writeFileSync(`${base_}.html`, html);
 
       const pagina = await navegador.newPage({ viewport: { width: F.px, height: Math.round((F.alto_mm / 25.4) * 96) }, deviceScaleFactor: formato === "movil" ? 2 : 1.5 });
@@ -240,7 +173,7 @@ async function main(): Promise<void> {
         const hojas = await pagina.$$(".hoja");
         for (let i = 0; i < hojas.length; i++) {
           const nombre = await hojas[i]!.getAttribute("data-hoja");
-          await hojas[i]!.screenshot({ path: join(resolve(capturas), `${clave}-${edicion}-${formato}-${String(i + 1).padStart(2, "0")}-${nombre}.png`) });
+          await hojas[i]!.screenshot({ path: join(resolve(capturas), `${clave}-${formato}-${String(i + 1).padStart(2, "0")}-${nombre}.png`) });
         }
       }
       await pagina.close();
@@ -248,11 +181,11 @@ async function main(): Promise<void> {
   } finally {
     await navegador.close();
   }
-  if (guia.rechazos.length > 0) console.log(`  · textos de la IA rechazados por el validador: ${guia.rechazos.map((r) => r.campo).join(", ")}`);
   console.log(`\n${hechos.map((h) => `→ ${h}`).join("\n")}`);
+  if (informe) console.log(`\nPara que conste como entregada: «Entregar · PDF» en /competiciones/${informe}.`);
 }
 
 main().catch((x) => {
   console.error(x instanceof Error ? x.message : x);
-  process.exit(1);
+  process.exitCode = 1;
 });

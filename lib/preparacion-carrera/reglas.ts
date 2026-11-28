@@ -1,7 +1,7 @@
 /**
- * NACE EN NEXO y se copia aquí idéntico (`npm run espejo:check` del atleta):
- * `entrenos-atleta/lib/preparacion-carrera/reglas.ts`. Un cambio en un lado se
- * lleva al otro en el mismo paso. Aquí lo usa el cron de D-7.
+ * ORIGINAL desde el motor único (D9: nace en entrenos-online); `entrenos-atleta/
+ * lib/preparacion-carrera/reglas.ts` es su ESPEJO idéntico (`npm run
+ * espejo:check` del atleta). Un cambio en un lado se lleva al otro en el mismo paso.
  *
  * LAS REGLAS DEL INFORME «PREPARAR CARRERA» (R1–R12 del brief
  * docs/investigacion/preparar-carrera-evidencia.md §9, y H1–H2, las bandas de
@@ -51,9 +51,17 @@ export interface Parametro<T> {
   propuesta?: boolean;
   /** Extrapolado de otra población o distancia. */
   extrapolado?: boolean;
+  /**
+   * Lo que el entrenador puede poner desde la revisión (MOTOR-UNICO.md §3.3,
+   * enmienda `parametro.<regla>.<clave>`): cada número del valor tiene que caer
+   * dentro. SIN rango = no se edita desde la revisión. Son límites de
+   * seguridad del brief (nunca más de 90 g/h, ni más de 200 mg de cafeína por
+   * toma…), no una recalibración: el valor por defecto no cambia.
+   */
+  rango_editable?: Rango;
 }
 
-const p = <T>(valor: T, grado: Grado, fuente: string, marcas: { propuesta?: boolean; extrapolado?: boolean } = {}): Parametro<T> => ({
+const p = <T>(valor: T, grado: Grado, fuente: string, marcas: { propuesta?: boolean; extrapolado?: boolean; rango_editable?: Rango } = {}): Parametro<T> => ({
   valor,
   grado,
   fuente,
@@ -117,12 +125,12 @@ export const PARAMETROS_POR_DEFECTO = {
     corte_nada_min: p(45, "baja", "ACSM 2016 (no verificada en primaria)"),
     corte_poco_min: p(75, "moderada", "Jeukendrup 2014; Burke 2011"),
     corte_ultra_min: p(150, "moderada", "ACSM 2016; Jeukendrup 2014"),
-    banda_media_gh: p<Rango>({ min: 30, max: 60 }, "moderada", "ACSM 2016; Burke 2011"),
-    banda_larga_gh: p<Rango>({ min: 60, max: 90 }, "moderada", "ACSM 2016; Jeukendrup 2014"),
-    techo_una_fuente_gh: p(60, "moderada", "Jeukendrup 2014; Rowlands 2015"),
-    techo_absoluto_gh: p(90, "moderada", "ACSM 2016"),
-    techo_sin_intestino_gh: p(60, "baja", "brief §9 R1"),
-    carrera_a_pie_tope_inicial_gh: p(60, "baja", "Hansen 2014 (maratón)"),
+    banda_media_gh: p<Rango>({ min: 30, max: 60 }, "moderada", "ACSM 2016; Burke 2011", { rango_editable: { min: 20, max: 60 } }),
+    banda_larga_gh: p<Rango>({ min: 60, max: 90 }, "moderada", "ACSM 2016; Jeukendrup 2014", { rango_editable: { min: 30, max: 90 } }),
+    techo_una_fuente_gh: p(60, "moderada", "Jeukendrup 2014; Rowlands 2015", { rango_editable: { min: 30, max: 60 } }),
+    techo_absoluto_gh: p(90, "moderada", "ACSM 2016", { rango_editable: { min: 60, max: 90 } }),
+    techo_sin_intestino_gh: p(60, "baja", "brief §9 R1", { rango_editable: { min: 30, max: 60 } }),
+    carrera_a_pie_tope_inicial_gh: p(60, "baja", "Hansen 2014 (maratón)", { rango_editable: { min: 30, max: 90 } }),
     ratio_fructosa_glucosa: p("0,8:1", "moderada", "Rowlands 2015"),
   },
   R2: {
@@ -141,9 +149,9 @@ export const PARAMETROS_POR_DEFECTO = {
     min_sin_comer_antes_de_nadar: p(30, "baja", "Rehrer 1992"),
   },
   R5: {
-    recorte_volumen_pct: p(50, "alta", "Bosquet 2007; Wang 2023"),
+    recorte_volumen_pct: p(50, "alta", "Bosquet 2007; Wang 2023", { rango_editable: { min: 41, max: 60 } }),
     recorte_volumen_rango_pct: p<Rango>({ min: 41, max: 60 }, "alta", "Bosquet 2007; Wang 2023"),
-    recorte_frecuencia_max_pct: p(20, "moderada", "Mujika 2003"),
+    recorte_frecuencia_max_pct: p(20, "moderada", "Mujika 2003", { rango_editable: { min: 0, max: 20 } }),
     dias: p<Record<DistanciaDelMotor, Rango>>(
       {
         "5k": { min: 5, max: 10 },
@@ -157,7 +165,7 @@ export const PARAMETROS_POR_DEFECTO = {
       },
       "ausente",
       "extrapolado de Bosquet 2007, Wang 2023 y Smyth 2021: no hay estudio por distancia",
-      { propuesta: true, extrapolado: true },
+      { propuesta: true, extrapolado: true, rango_editable: { min: 3, max: 28 } },
     ),
   },
   R6: {
@@ -166,15 +174,15 @@ export const PARAMETROS_POR_DEFECTO = {
     wbgt_umbral_c: p(20, "baja", "arranque de penalización en Mantzios 2022 y Ely 2007", { propuesta: true }),
     dias_min: p(7, "alta", "Racinais 2015"),
     dias_ideal: p(14, "alta", "Racinais 2015"),
-    min_sesion: p<Rango>({ min: 60, max: 90 }, "moderada", "Racinais 2015, tabla 1"),
+    min_sesion: p<Rango>({ min: 60, max: 90 }, "moderada", "Racinais 2015, tabla 1", { rango_editable: { min: 30, max: 120 } }),
     inicio_dias_antes: p(21, "muy_baja", "14 días acabando una semana antes, dentro de la retención de 2–4 semanas", { propuesta: true }),
   },
   R7: {
-    k_riegel: p(1.06, "moderada", "Vickers 2016"),
-    k_riegel_lento: p(1.08, "moderada", "Vickers 2016"),
+    k_riegel: p(1.06, "moderada", "Vickers 2016", { rango_editable: { min: 1.04, max: 1.1 } }),
+    k_riegel_lento: p(1.08, "moderada", "Vickers 2016", { rango_editable: { min: 1.04, max: 1.12 } }),
     margen_maraton_min: p(10, "moderada", "Vickers 2016: ≥10 min demasiado rápido en la mitad"),
     error_maraton_min: p(15, "moderada", "Vickers 2016 (ECM 228)"),
-    tolerancia_objetivo_pct: p(2, "muy_baja", "brief R8 (±2 %)", { propuesta: true }),
+    tolerancia_objetivo_pct: p(2, "muy_baja", "brief R8 (±2 %)", { propuesta: true, rango_editable: { min: 0, max: 5 } }),
     calor_wbgt_optimo_max_c: p(15, "moderada", "Mantzios 2022"),
     calor_pct_por_c: p<Rango>({ min: 0.3, max: 0.4 }, "moderada", "Mantzios 2022 (élite)"),
   },
@@ -183,18 +191,21 @@ export const PARAMETROS_POR_DEFECTO = {
   },
   R9: {
     /** SIN valor por defecto: lo fija el entrenador (brief R9, PROPUESTA de no rellenarlo). */
-    pct_ftp: p<Partial<Record<"sprint" | "olympic" | "70.3" | "ironman", Rango>>>({}, "muy_baja", "opiniones de entrenador que no coinciden (BBS, TrainingPeaks, Friel)"),
-    iv_max: p(1.05, "muy_baja", "TrainingPeaks"),
-    primer_km_mas_lento_pct: p(5, "baja", "Hausswirth 2010"),
+    pct_ftp: p<Partial<Record<"sprint" | "olympic" | "70.3" | "ironman", Rango>>>({}, "muy_baja", "opiniones de entrenador que no coinciden (BBS, TrainingPeaks, Friel)", {
+      rango_editable: { min: 50, max: 100 },
+    }),
+    iv_max: p(1.05, "muy_baja", "TrainingPeaks", { rango_editable: { min: 1, max: 1.15 } }),
+    primer_km_mas_lento_pct: p(5, "baja", "Hausswirth 2010", { rango_editable: { min: 0, max: 10 } }),
   },
   R10: {
+    /** También el umbral ÚNICO de cuándo se usa la previsión al generar, informe y guía (D8; `usaPrevision`, motor/preparar.ts). */
     horizonte_prevision_dias: p(7, "moderada", "Zhang 2019"),
     /** El brief propone 3; el dueño decidió una sola regeneración a D-7 y el ajuste con ESA previsión. */
     dias_ajuste_ritmo: p(7, "muy_baja", "decisión del dueño (el brief propone 3)", { propuesta: true }),
   },
   R11: {
-    mg_max_toma: p(200, "alta", "EFSA 2015"),
-    minutos_antes: p(60, "moderada", "IOC 2018; ISSN 2021"),
+    mg_max_toma: p(200, "alta", "EFSA 2015", { rango_editable: { min: 0, max: 200 } }),
+    minutos_antes: p(60, "moderada", "IOC 2018; ISSN 2021", { rango_editable: { min: 30, max: 90 } }),
     edad_min: p(18, "alta", "EFSA 2015"),
   },
   R12: {
@@ -212,7 +223,7 @@ export const PARAMETROS_POR_DEFECTO = {
   },
   /** Cruzar los avituallamientos con lo que toca tomar (brief de hidratación §10.e.9: logística, no fisiología). */
   AV: {
-    hueco_largo_min: p(45, "muy_baja", "señalar tramos largos sin puesto (brief de hidratación §10.e.9)", { propuesta: true }),
+    hueco_largo_min: p(45, "muy_baja", "señalar tramos largos sin puesto (brief de hidratación §10.e.9)", { propuesta: true, rango_editable: { min: 20, max: 90 } }),
   },
 };
 

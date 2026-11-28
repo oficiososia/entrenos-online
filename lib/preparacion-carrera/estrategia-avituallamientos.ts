@@ -1,6 +1,7 @@
 /**
- * NACE EN NEXO y se copia aquí idéntico (`npm run espejo:check` del atleta):
- * `entrenos-atleta/lib/preparacion-carrera/estrategia-avituallamientos.ts`.
+ * ORIGINAL desde el motor único (D9: nace en entrenos-online); `entrenos-atleta/
+ * lib/preparacion-carrera/estrategia-avituallamientos.ts` es su ESPEJO idéntico
+ * (`npm run espejo:check` del atleta).
  *
  * LA ESTRATEGIA DE AVITUALLAMIENTOS (regla «AV»): cruza los puntos que publica
  * la organización (`carreras_catalogo.avituallamientos`, el km tal cual lo
@@ -10,9 +11,16 @@
  * §10.e.9: «cruzar avituallamientos con WBGT previsto y señalar tramos largos
  * sin puesto» — logística, no fisiología). La bebida, siempre «según la sed».
  *
- * Puro. Lo llama `informe.ts`; las pruebas, `estrategia-avituallamientos.test.ts`.
+ * Y LA TABLA POR KM de lo que da cada puesto (`tablaDeAvituallamientos`, la de
+ * la guía): la guarda el motor en `cifras.avituallamientos` para los dos
+ * alcances (en el genérico no hay plan personal del que sacarla).
+ *
+ * Puro. Lo llaman `informe.ts` y `motor/preparar.ts` (la guía solo pinta la
+ * tabla que ya trae la estructura); las pruebas, `plan.test.ts` y
+ * `guia-carrera.test.ts`.
  */
 
+import type { Avituallamientos, Recorrido } from "./modelo";
 import {
   ES_TRIATLON,
   distanciaDelMotor,
@@ -178,4 +186,59 @@ export function estrategiaDeAvituallamientos(
     grado: P.AV.hueco_largo_min.grado,
     propuesta: true,
   };
+}
+
+/* ── La tabla por km (lo que da cada puesto; la pinta la guía) ───────────── */
+
+export type ClaseDeAvituallamiento = "agua" | "isotonica" | "gel" | "solido" | "otro";
+
+export interface PuestoDeLaGuia {
+  km: number;
+  da: string[];
+  clases: ClaseDeAvituallamiento[];
+  hueco_km: number;
+}
+
+export interface TramoDeAvituallamientos {
+  tramo: "bici" | "carrera";
+  puestos: PuestoDeLaGuia[];
+  /** Lo que publica la organización sin km legible («meta», «cada puesto»). */
+  sin_km: Array<{ texto: string; da: string[] }>;
+  distancia_km: number | null;
+}
+
+/** Qué clase de cosa da un puesto (para los iconos de la tabla). */
+export function claseDe(cosa: string): ClaseDeAvituallamiento {
+  const t = sinTildes(cosa);
+  if (/gel/.test(t)) return "gel";
+  if (/isoton|bebida|sport|electrolit/.test(t)) return "isotonica";
+  if (/agua/.test(t)) return "agua";
+  if (/barrit|fruta|platan|naranja|orejon|frutos secos|dulce|gominola|sandia|solid/.test(t)) return "solido";
+  return "otro";
+}
+
+const ORDEN_DE_CLASE: ClaseDeAvituallamiento[] = ["agua", "isotonica", "gel", "solido", "otro"];
+
+/**
+ * La tabla por km de una carrera, a partir de los tramos con puestos de la
+ * estrategia (`plan.avituallamientos.tramos`): las clases de cada puesto y lo
+ * publicado sin km. `distanciaKm`: la de la carrera a pie si el recorrido no la trae.
+ */
+export function tablaDeAvituallamientos(
+  c: { avituallamientos: Avituallamientos | null; recorrido: Recorrido },
+  tramos: ReadonlyArray<{ tramo: TramoConPuestos; puestos: ReadonlyArray<{ km: number; da: string[]; hueco_km: number }> }>,
+  distanciaKm: number | null,
+): TramoDeAvituallamientos[] {
+  const puntos = c.avituallamientos?.puntos ?? [];
+  return tramos.map((t) => {
+    const puestos: PuestoDeLaGuia[] = t.puestos.map((p) => ({
+      km: p.km,
+      da: p.da,
+      clases: [...new Set(p.da.map(claseDe))].sort((a, b) => ORDEN_DE_CLASE.indexOf(a) - ORDEN_DE_CLASE.indexOf(b)),
+      hueco_km: p.hueco_km,
+    }));
+    const sin_km = puntos.filter((x) => (x.tramo ?? "carrera") === t.tramo && !/\d/.test(x.km)).map((x) => ({ texto: x.km, da: x.da ?? [] }));
+    const tramoM = t.tramo === "bici" ? (c.recorrido.bici?.distancia_m ?? null) : (c.recorrido.carrera?.distancia_m ?? null);
+    return { tramo: t.tramo, puestos, sin_km, distancia_km: tramoM ? tramoM / 1000 : t.tramo === "carrera" ? distanciaKm : null };
+  });
 }

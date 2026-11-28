@@ -15,7 +15,8 @@
  *     conocidos. Si falla, esa sección va con el texto de las reglas.
  *
  * Es una lista, no un juez: prefiere rechazar de más (el texto por reglas
- * siempre está) a dejar pasar una pauta peligrosa. Puro. Lo llama `prosa.ts`.
+ * siempre está) a dejar pasar una pauta peligrosa. Puro. Lo llaman el motor
+ * (`motor/redaccion.ts`, `motor/enmiendas.ts`) y el chat de Nexo.
  */
 
 export interface ContextoDelValidador {
@@ -30,7 +31,25 @@ export interface Rechazo {
   fragmento: string;
 }
 
-const sinTildes = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+/**
+ * Cualquier dígito decimal de Unicode (\p{Nd}: ٥, ５, 𝟱…) → su dígito ASCII. Los
+ * \p{Nd} van en tramos contiguos de 0 a 9, así que su valor es la distancia al
+ * comienzo del tramo, módulo 10. Sin esto, «５００ ml» pasaba como texto.
+ */
+const digitosAscii = (s: string) =>
+  s.replace(/\p{Nd}/gu, (d) => {
+    if (d >= "0" && d <= "9") return d;
+    const cp = d.codePointAt(0)!;
+    let i = cp;
+    while (/\p{Nd}/u.test(String.fromCodePoint(i - 1))) i--;
+    return String((cp - i) % 10);
+  });
+
+/** NFKD (ancho completo, negritas, ½ → «1⁄2») + dígitos ASCII + sin tildes + minúsculas. */
+const sinTildes = (s: string) => digitosAscii(s.normalize("NFKD")).replace(/[̀-ͯ]/g, "").toLowerCase();
+
+/** Una cifra en cualquier escritura: dígitos (\p{Nd}), fracciones y superíndices (\p{No}) y romanos (\p{Nl}). */
+const CIFRA = /[\p{Nd}\p{No}\p{Nl}]/u;
 
 /** [clave, patrón sobre el texto en minúsculas y sin tildes, por qué]. */
 const PROHIBIDAS: ReadonlyArray<readonly [string, RegExp]> = [
@@ -91,7 +110,7 @@ export function buscarFrasesProhibidas(texto: string, ctx: ContextoDelValidador)
 }
 
 const NUMERO_EN_LETRAS =
-  /\b(?:un|una|uno|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|quince|veinte|veinticinco|treinta|cuarenta|cincuenta|sesenta|setenta|ochenta|noventa|cien|ciento|doscientos|trescientos|mil|medio|media)\s+(?:gramos?|litros?|mililitros?|miligramos?|horas?|minutos?|kilometros?|km|kilos?|por ciento|vasos?|geles?|botell\w+|sorbos?|dias?|semanas?)\b/;
+  /\b(?:un|una|uno|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|quince|veinte|veinticinco|treinta|cuarenta|cincuenta|sesenta|setenta|ochenta|noventa|cien|ciento|doscientos|trescientos|mil|medio|media|docenas?|decenas?|centenar(?:es)?|millar(?:es)?|doble|triple|one|two|three|four|five|six|seven|eight|nine|ten|twenty|thirty|forty|fifty|sixty|hundred|thousand|half|dozens?)\s+(?:de\s+|of\s+)?(?:gramos?|litros?|mililitros?|miligramos?|horas?|minutos?|kilometros?|km|kilos?|por ciento|vasos?|geles?|botell\w+|sorbos?|dias?|semanas?|grams?|lit(?:er|re)s?|ml|mg|hours?|minutes?|gels?|bottles?|cups?|percent)\b/;
 
 export const MARCADOR = /\{\{\s*([a-z_]+)\s*\}\}/g;
 
@@ -106,7 +125,7 @@ export function validarTextoDeIa(texto: string, marcadores: Record<string, strin
     if (!(m[1]! in marcadores)) fuera.push({ clave: "marcador_desconocido", fragmento: m[0] });
   }
   const sinMarcadores = texto.replace(MARCADOR, "");
-  const cifra = /\d/.exec(sinMarcadores);
+  const cifra = CIFRA.exec(sinMarcadores);
   if (cifra) fuera.push({ clave: "cifra_suelta", fragmento: sinMarcadores.slice(Math.max(0, cifra.index - 10), cifra.index + 10) });
   const letras = NUMERO_EN_LETRAS.exec(sinTildes(sinMarcadores));
   if (letras) fuera.push({ clave: "numero_en_letras", fragmento: letras[0] });

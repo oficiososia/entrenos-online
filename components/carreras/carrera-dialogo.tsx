@@ -30,7 +30,7 @@ import { LIMITES, type Carrera } from "@/lib/carreras/carrera";
 import { getDistanceOptions } from "@/lib/periodization/distance-options";
 import { OPCIONES_DEPORTE_EVENTO } from "@/lib/periodization/vocabulario-modalidad";
 import type { GoalSport } from "@/lib/periodization/goal-events-queries";
-import { actualizarCarreraAction, crearCarreraAction } from "@/app/(app)/carreras/actions";
+import { actualizarCarreraAction, crearCarreraAction } from "@/app/(app)/competiciones/carreras/actions";
 
 const SELECT =
   "h-9 w-full rounded-md border border-input bg-background px-2.5 text-sm pointer-coarse:h-11 foco disabled:opacity-50";

@@ -39,7 +39,7 @@ import {
   darDeBajaAction,
   fijarDiasDeCarreraAction,
   quitarParticipacionAction,
-} from "@/app/(app)/carreras/actions";
+} from "@/app/(app)/competiciones/carreras/actions";
 import type { OpcionDelCatalogo } from "@/lib/preparacion-carrera/en-el-calendario";
 import { DiasDeCarrera } from "./dias-de-carrera";
 import { FichaDelCatalogo } from "./ficha-del-catalogo";

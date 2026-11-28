@@ -1,16 +1,16 @@
 /**
- * «PREPARAR CARRERA» EN EL CALENDARIO DEL ENTRENADOR (/carreras), con su
+ * «PREPARAR CARRERA» EN EL CALENDARIO DEL ENTRENADOR (/competiciones/carreras), con su
  * sesión (la RLS ya lo limita a lo suyo):
  *   · `leerEnlacesAlCatalogo` — qué carrera suya apunta a qué ficha del
  *     catálogo (`carreras.catalogo_id`);
  *   · `enlazarAlCatalogo` — apuntarla (o quitarla). Es lo que hace que el
  *     informe de Nexo de sus atletas tome esa ficha;
  *   · `opcionesDelCatalogo` — las fichas de los próximos 12 meses, para elegir.
- * Los informes de sus atletas se leen en `del-entrenador-queries.ts`.
+ * Los informes de sus atletas se leen en `motor/queries.ts`.
  * Sin la migración 24 (`catalogo_id` y las tablas no existen): `sinActivar`,
  * y la pantalla esconde lo de Preparar carrera en vez de romperse.
  *
- * Lo llaman `app/(app)/carreras/page.tsx` y su acción.
+ * Lo llaman `app/(app)/competiciones/carreras/page.tsx` y su acción.
  */
 import "server-only";
 

@@ -34,7 +34,7 @@ import { leerListaDeCarreras } from "@/lib/carreras/importar";
 import { enlazarAlCatalogo } from "@/lib/preparacion-carrera/en-el-calendario";
 
 function revalidar(): void {
-  revalidatePath("/carreras", "page");
+  revalidatePath("/competiciones/carreras", "page");
   // Las fichas de atletas y grupos pintan sus carreras: se revalida la rama.
   revalidatePath("/athletes", "layout");
 }
