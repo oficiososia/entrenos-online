@@ -99,3 +99,13 @@ describe("entradasParaLaIA — lo único que va al modelo", () => {
     expect(tieneClavesProhibidasParaLaIA({ a: [{ b: { email: "x" } }] })).toBe(true);
   });
 });
+
+describe("la logística en la ficha (su lectura es de logistica.ts)", () => {
+  it("la IA no ve la logística: la foto que le llega va sin ella", () => {
+    const carrera = entradaDelCatalogoDeFila({ id: "c", clave: "k", nombre: "Maratón", logistica: { cajones: { cierre: "08:15", url: null } } });
+    expect(carrera.logistica).toEqual({ cajones: { cierre: "08:15", url: null } });
+    expect(entradaDelCatalogoDeFila({ id: "x", nombre: "y" }).logistica).toBeNull();
+    const ia = entradasParaLaIA(carrera, {}, CIFRAS, null);
+    expect("logistica" in ia.carrera).toBe(false);
+  });
+});

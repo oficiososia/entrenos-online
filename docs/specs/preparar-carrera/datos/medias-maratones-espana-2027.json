@@ -10,9 +10,9 @@
   "comunidad": "Andalucía",
   "web_oficial": "https://www.zurichmaratonsevilla.es",
   "url_reglamento": "https://www.zurichmaratonsevilla.es/zms-reglamento",
-  "circuito": null,
+  "circuito": "Salida en Avenida de María Luisa y meta en Paseo de las Delicias (Glorieta de Buenos Aires)",
   "desnivel_positivo_m": null,
-  "tipo_circuito": null,
+  "tipo_circuito": "urbano",
   "avituallamientos": [
    {
     "km": "5, 10, 15 y puestos intermedios 7,5/12,5/17,5/22,5/27,5/32,5/37,5",
@@ -45,9 +45,63 @@
    "avituallamientos": "https://www.zurichmaratonsevilla.es/zms-reglamento",
    "sello": "https://www.zurichmaratonsevilla.es",
    "fecha_2026": "https://www.hdsports.org/running/maraton-espana",
-   "url_reglamento": "https://www.zurichmaratonsevilla.es/zms-reglamento"
+   "url_reglamento": "https://www.zurichmaratonsevilla.es/zms-reglamento",
+   "circuito": "https://www.zurichmaratonsevilla.es/zms-recorrido",
+   "tipo_circuito": "https://www.zurichmaratonsevilla.es/zms-recorrido",
+   "logistica": [
+    "https://www.zurichmaratonsevilla.es/zms-plano-general-salida",
+    "https://www.zurichmaratonsevilla.es/zms-plano-general-meta",
+    "https://www.zurichmaratonsevilla.es/zms-recogida-dorsal-y-bolsa-del-corredor",
+    "https://www.zurichmaratonsevilla.es/zm2-feria-del-corredor",
+    "https://www.zurichmaratonsevilla.es/zms-guardarropa",
+    "https://www.zurichmaratonsevilla.es/zms-transportes"
+   ]
   },
-  "notas": "Fecha 2026 segun hdsports (no oficial)."
+  "notas": "Fecha 2026 segun hdsports (no oficial). Logística 2027 oficial; guardarropa abre 6:45 y cierra 15:30 (la web no da hora de cierre de depósito ni de cajones). Avituallamientos del reglamento 2027 coinciden con lo ya cargado.",
+  "logistica": {
+   "salida": {
+    "lugar": "Avenida de María Luisa, a la altura del Casino de la Exposición",
+    "lat": null,
+    "lon": null
+   },
+   "meta": {
+    "lugar": "Paseo de las Delicias, a la altura de la Glorieta de Buenos Aires",
+    "lat": null,
+    "lon": null
+   },
+   "dorsal": {
+    "lugar": "FIBES, Palacio de Exposiciones y Congresos",
+    "direccion": "Avda. Alcalde Luis Uruñuela, 1, 41020 Sevilla",
+    "dias": [
+     {
+      "fecha": "2027-02-19",
+      "desde": "10:00",
+      "hasta": "20:00"
+     },
+     {
+      "fecha": "2027-02-20",
+      "desde": "10:00",
+      "hasta": "20:00"
+     }
+    ],
+    "url": "https://www.zurichmaratonsevilla.es/zms-recogida-dorsal-y-bolsa-del-corredor"
+   },
+   "feria": {
+    "nombre": "Feria de la carrera (Expo Marathon)",
+    "lugar": "Pabellones de FIBES, Sevilla",
+    "url": "https://www.zurichmaratonsevilla.es/zm2-feria-del-corredor"
+   },
+   "consigna": {
+    "lugar": "Avenida Santiago Montoto, Puerto de Sevilla (junto al Acuario)",
+    "cierre": null,
+    "url": "https://www.zurichmaratonsevilla.es/zms-guardarropa"
+   },
+   "cajones": null,
+   "transporte": {
+    "nota": "Los autobuses de TUSSAM refuerzan frecuencias hacia la feria (19 y 20 feb) y la salida; el día de la prueba son gratis de 6:00 a 18:00 con el dorsal.",
+    "url": "https://www.zurichmaratonsevilla.es/zms-transportes"
+   }
+  }
  },
  {
   "nombre_oficial": "Zurich Marató de Barcelona",
@@ -62,7 +116,7 @@
   "url_reglamento": "https://zurichmaratobarcelona.es/soc-corredor-a/reglament/",
   "circuito": null,
   "desnivel_positivo_m": null,
-  "tipo_circuito": null,
+  "tipo_circuito": "urbano",
   "avituallamientos": [
    {
     "km": "5, 7,5, 10, 12,5, 15, 17,5, 20, 22,5, 25, 27,5, 30, 32,5, 35, 37,5, 40",
@@ -90,9 +144,53 @@
    "avituallamientos": "https://zurichmaratobarcelona.es/soc-corredor-a/reglament/",
    "sello": "https://zurichmaratobarcelona.es/soc-corredor-a/reglament/",
    "fecha_2026": "https://www.hdsports.org/running/maraton-espana",
-   "url_reglamento": "https://zurichmaratobarcelona.es/soc-corredor-a/reglament/"
+   "url_reglamento": "https://zurichmaratobarcelona.es/soc-corredor-a/reglament/",
+   "tipo_circuito": "https://zurichmaratobarcelona.es/soc-corredor-a/reglament/",
+   "logistica": [
+    "https://zurichmaratobarcelona.es/en/i-am-a-runner/course/",
+    "https://zurichmaratobarcelona.es/soc-corredor-a/fira-del-corredor-expo-sports/espai-visitant/",
+    "https://zurichmaratobarcelona.es/soc-corredor-a/reglament/"
+   ]
   },
-  "notas": "Cupo 37.000 dorsales; cierre al agotarse o 7-mar-2027. Fecha 2026 por hdsports (no oficial)."
+  "notas": "Cupo 37.000 dorsales; cierre al agotarse o 7-mar-2027. Fecha 2026 por hdsports (no oficial). Logística: horario de Expo Sports según la página «espai visitant» (cierre 21:00); la versión inglesa del buscador indica cierre 20:00, conflicto sin resolver. Sede de la feria, meta, consigna y cierre de cajones no publicados para 2027.",
+  "logistica": {
+   "salida": {
+    "lugar": "Passeig de Gràcia",
+    "lat": null,
+    "lon": null
+   },
+   "meta": null,
+   "dorsal": {
+    "lugar": "Expo Sports (sede 2027 pendiente de anunciar)",
+    "direccion": null,
+    "dias": [
+     {
+      "fecha": "2027-03-11",
+      "desde": "15:00",
+      "hasta": "21:00"
+     },
+     {
+      "fecha": "2027-03-12",
+      "desde": "09:00",
+      "hasta": "21:00"
+     },
+     {
+      "fecha": "2027-03-13",
+      "desde": "09:00",
+      "hasta": "21:00"
+     }
+    ],
+    "url": "https://zurichmaratobarcelona.es/soc-corredor-a/fira-del-corredor-expo-sports/espai-visitant/"
+   },
+   "feria": {
+    "nombre": "Expo Sports",
+    "lugar": null,
+    "url": "https://zurichmaratobarcelona.es/soc-corredor-a/fira-del-corredor-expo-sports/espai-visitant/"
+   },
+   "consigna": null,
+   "cajones": null,
+   "transporte": null
+  }
  },
  {
   "nombre_oficial": "Zurich Rock 'n' Roll Running Series Madrid - Maratón",
@@ -107,7 +205,7 @@
   "url_reglamento": "https://rocknrollmadridrun.com/reglamento/",
   "circuito": null,
   "desnivel_positivo_m": null,
-  "tipo_circuito": null,
+  "tipo_circuito": "urbano",
   "avituallamientos": [
    {
     "km": "5, 10,5, 16, 20, 25, 29, 32, 35,8, 38, 40 y meta",
@@ -128,9 +226,54 @@
    "tiempo_corte": "https://rocknrollmadridrun.com/reglamento/",
    "avituallamientos": "https://rocknrollmadridrun.com/reglamento/",
    "sello": "https://rocknrollmadridrun.com/reglamento/",
-   "recorrido_planos": "https://rocknrollmadridrun.com/recorridos/"
+   "recorrido_planos": "https://rocknrollmadridrun.com/recorridos/",
+   "tipo_circuito": "https://rocknrollmadridrun.com/reglamento/",
+   "logistica": [
+    "https://rocknrollmadridrun.com/faqs/?lang=en",
+    "https://rocknrollmadridrun.com/reglamento/"
+   ]
   },
-  "notas": "Reglamento: hora de salida de primera oleada 'por determinar'; sillas 8:30. Participantes: 17.000 plazas de maraton (esmadrid). Mapas/GPX 42K en /recorridos/ (PDF no leido; sin desnivel en texto)."
+  "notas": "Reglamento: hora de salida de primera oleada 'por determinar'; sillas 8:30. Participantes: 17.000 plazas de maraton (esmadrid). Mapas/GPX 42K en /recorridos/ (PDF no leido; sin desnivel en texto). Logística (FAQ 2027): horario de la expo no publicado; la expo de 2026 fue 24-25 abr 10:00-20:00 (https://rocknrollmadridrun.com/bib-number-collection/?lang=en). Guardarropa: la FAQ lo sitúa en el área de meta en Paseo de la Castellana, lo que contradice la meta en Recoletos; cierres 14:00 (21K) y 17:00 (42K) frente a ventana 7:00-15:30: contradicción, consigna sin lugar ni cierre. Cierre de cajones no publicado.",
+  "logistica": {
+   "salida": {
+    "lugar": "Paseo de la Castellana, junto a la Plaza de San Juan de la Cruz",
+    "lat": null,
+    "lon": null
+   },
+   "meta": {
+    "lugar": "Paseo de Recoletos, entre Plaza de Cibeles y Plaza de Colón",
+    "lat": null,
+    "lon": null
+   },
+   "dorsal": {
+    "lugar": "IFEMA Madrid (Feria de Madrid), Runner's Expo",
+    "direccion": null,
+    "dias": [
+     {
+      "fecha": "2027-04-23",
+      "desde": null,
+      "hasta": null
+     },
+     {
+      "fecha": "2027-04-24",
+      "desde": null,
+      "hasta": null
+     }
+    ],
+    "url": "https://rocknrollmadridrun.com/faqs/?lang=en"
+   },
+   "feria": {
+    "nombre": "Runner's Expo",
+    "lugar": "IFEMA Madrid (Feria de Madrid)",
+    "url": "https://rocknrollmadridrun.com/faqs/?lang=en"
+   },
+   "consigna": null,
+   "cajones": null,
+   "transporte": {
+    "nota": "Recomiendan metro: líneas 7 y 10 (Gregorio Marañón) o línea 5 (Rubén Darío) y no aparcar cerca de meta.",
+    "url": "https://rocknrollmadridrun.com/faqs/?lang=en"
+   }
+  }
  },
  {
   "nombre_oficial": "Maratón Zaragoza (Corre en Zaragoza)",
@@ -167,9 +310,59 @@
    "sello": "https://www.zaragozamaraton.com/en/reglamento_maraton.php",
    "avituallamientos": "https://www.zaragozamaraton.com/en/reglamento_maraton.php",
    "fecha_2026": "https://www.zaragoza.es/sede/portal/turismo/es-util/servicio/noticia/detail/351807",
-   "url_reglamento": "https://www.zaragozamaraton.com/en/reglamento_maraton.php"
+   "url_reglamento": "https://www.zaragozamaraton.com/en/reglamento_maraton.php",
+   "logistica": [
+    "https://www.zaragozamaraton.com/en/reglamento_maraton.php"
+   ]
   },
-  "notas": "Reglamento internamente inconsistente en el inicio de solidos."
+  "notas": "Reglamento internamente inconsistente en el inicio de solidos. Logística 2027 del reglamento oficial. Consigna: horario y cierre no publicados en el reglamento; la web (faq) la sitúa en el CDM Tenerías, Echegaray y Caballero s/n, a unos 500 m de salida y meta, y solo da horario 7:30-15:00 de ediciones anteriores. Sin feria ni transporte ni cierre de cajones publicados.",
+  "logistica": {
+   "salida": {
+    "lugar": "Plaza del Pilar",
+    "lat": null,
+    "lon": null
+   },
+   "meta": {
+    "lugar": "Plaza del Pilar",
+    "lat": null,
+    "lon": null
+   },
+   "dorsal": {
+    "lugar": "Hotel Hiberus, Sala Canariensis",
+    "direccion": "Paseo de los Puentes, 2, Zaragoza",
+    "dias": [
+     {
+      "fecha": "2027-04-16",
+      "desde": "10:00",
+      "hasta": "14:00"
+     },
+     {
+      "fecha": "2027-04-16",
+      "desde": "16:00",
+      "hasta": "20:00"
+     },
+     {
+      "fecha": "2027-04-17",
+      "desde": "10:00",
+      "hasta": "14:00"
+     },
+     {
+      "fecha": "2027-04-17",
+      "desde": "16:00",
+      "hasta": "19:00"
+     }
+    ],
+    "url": "https://www.zaragozamaraton.com/en/reglamento_maraton.php"
+   },
+   "feria": null,
+   "consigna": {
+    "lugar": "Pabellón Tenerías",
+    "cierre": null,
+    "url": "https://www.zaragozamaraton.com/en/reglamento_maraton.php"
+   },
+   "cajones": null,
+   "transporte": null
+  }
  },
  {
   "nombre_oficial": "XVII Marató bp Castelló",
@@ -184,7 +377,7 @@
   "url_reglamento": "https://www.maratonbpcastellon.com/?p=5331",
   "circuito": null,
   "desnivel_positivo_m": null,
-  "tipo_circuito": null,
+  "tipo_circuito": "urbano",
   "avituallamientos": [
    {
     "km": "cada 5 km (norma World Athletics); refuerzo de agua cada 2,5 km desde km 15; meta",
@@ -203,60 +396,235 @@
    "tiempo_corte": "https://www.maratonbpcastellon.com/?p=5331",
    "avituallamientos": "https://www.maratonbpcastellon.com/?p=5331",
    "fecha_2026": "https://www.hdsports.org/running/maraton-espana",
-   "url_reglamento": "https://www.maratonbpcastellon.com/?p=5331"
+   "url_reglamento": "https://www.maratonbpcastellon.com/?p=5331",
+   "tipo_circuito": "https://www.maratonbpcastellon.com/?p=5331",
+   "logistica": [
+    "https://www.maratonbpcastellon.com/?p=5331"
+   ]
   },
-  "notas": "Otras fuentes discrepan en el formato; la web oficial dice XVII Marató."
+  "notas": "Otras fuentes discrepan en el formato; la web oficial dice XVII Marató. Consigna abierta el día de la prueba de 7:45 a 15:00 (no se publica hora límite de depósito). Cierre de cajones y transporte no publicados (la web remite a «Planifica tu viaje»).",
+  "logistica": {
+   "salida": {
+    "lugar": "Avenida Vila-Real",
+    "lat": null,
+    "lon": null
+   },
+   "meta": {
+    "lugar": "Plataforma central del Parque Ribalta",
+    "lat": null,
+    "lon": null
+   },
+   "dorsal": {
+    "lugar": "Sala El Grau, junto al Casino de Puerto Azahar (El Grau)",
+    "direccion": null,
+    "dias": [
+     {
+      "fecha": "2027-02-12",
+      "desde": "17:00",
+      "hasta": "20:00"
+     },
+     {
+      "fecha": "2027-02-13",
+      "desde": "10:00",
+      "hasta": "14:00"
+     },
+     {
+      "fecha": "2027-02-13",
+      "desde": "16:00",
+      "hasta": "20:00"
+     }
+    ],
+    "url": "https://www.maratonbpcastellon.com/?p=5331"
+   },
+   "feria": {
+    "nombre": "Feria del Corredor",
+    "lugar": "Sala El Grau, junto al Casino de Puerto Azahar (El Grau)",
+    "url": "https://www.maratonbpcastellon.com/?p=5331"
+   },
+   "consigna": {
+    "lugar": "Colegio Gaetà Huguet",
+    "cierre": null,
+    "url": "https://www.maratonbpcastellon.com/?p=5331"
+   },
+   "cajones": null,
+   "transporte": null
+  }
  },
  {
   "nombre_oficial": "TotalEnergies Maratón de Murcia Costa Cálida",
   "distancia": "maraton",
   "fecha": "2027-02-07",
   "fecha_2026": "2026-02-01",
-  "fecha_estado": "confirmada_nota_patrocinador",
+  "fecha_estado": "confirmada_oficial",
   "ciudad": "Murcia",
   "provincia": "Murcia",
   "comunidad": "Región de Murcia",
-  "web_oficial": null,
-  "url_reglamento": null,
+  "web_oficial": "https://www.maratonmurcia.com",
+  "url_reglamento": "https://www.maratonmurcia.com/reglamento-42k",
   "circuito": null,
   "desnivel_positivo_m": null,
-  "tipo_circuito": null,
-  "avituallamientos": null,
-  "tiempo_corte": null,
+  "tipo_circuito": "urbano",
+  "avituallamientos": [
+   {
+    "km": "aprox. cada 5 km",
+    "da": [
+     "líquidos en todos",
+     "sólidos en algunos"
+    ]
+   }
+  ],
+  "tiempo_corte": "6 h; cortes: km 5 0:35, km 10 1:10, km 15 1:45, km 20 2:31, media 2:45, km 25 3:33, km 30 4:16, km 35 4:58, km 40 5:41",
   "salida_hora": "09:00",
   "participantes_aprox": null,
   "sello": null,
   "fuentes": {
-   "fecha": "https://enfaf.com/enfaf-patrocinador-maraton-murcia-2027/",
+   "fecha": "https://www.maratonmurcia.com/reglamento-42k",
    "salida_hora": "https://enfaf.com/enfaf-patrocinador-maraton-murcia-2027/",
-   "fecha_2026": "https://www.hdsports.org/running/maraton-espana"
+   "fecha_2026": "https://www.hdsports.org/running/maraton-espana",
+   "web_oficial": "https://www.maratonmurcia.com/",
+   "url_reglamento": "https://www.maratonmurcia.com/reglamento-42k",
+   "avituallamientos": "https://www.maratonmurcia.com/reglamento-42k",
+   "tiempo_corte": "https://www.maratonmurcia.com/reglamento-42k",
+   "tipo_circuito": "https://www.maratonmurcia.com/reglamento-42k",
+   "logistica": [
+    "https://www.maratonmurcia.com/feria-del-corredor",
+    "https://www.maratonmurcia.com/entrega-de-dorsales",
+    "https://www.maratonmurcia.com/reglamento-42k"
+   ]
   },
-  "notas": "Web oficial no localizada. Fecha de nota de prensa del patrocinador; Finishers daba hora 9:30 y otra fecha (21-feb): discrepancia."
+  "notas": "Web oficial no localizada. Fecha de nota de prensa del patrocinador; Finishers daba hora 9:30 y otra fecha (21-feb): discrepancia. Fecha 7-feb-2027 y salida 9:00 confirmadas en reglamento oficial (maratonmurcia.com). Feria 5-6 feb 2027, 10:00-20:00. Entrega de dorsales: la web dice «próximamente» (el reglamento anuncia lugar y hora pocos días antes). Salida/meta, consigna y cajones no publicados.",
+  "logistica": {
+   "salida": null,
+   "meta": null,
+   "dorsal": null,
+   "feria": {
+    "nombre": "Feria del Corredor TotalEnergies Maratón Murcia Costa Cálida",
+    "lugar": "Centro de Congresos Víctor Villegas, Avenida Primero de Mayo s/n, Murcia",
+    "url": "https://www.maratonmurcia.com/feria-del-corredor"
+   },
+   "consigna": null,
+   "cajones": null,
+   "transporte": null
+  }
  },
  {
   "nombre_oficial": "TUI Palma Marathon Mallorca",
   "distancia": "maraton",
   "fecha": "2027-10-17",
   "fecha_2026": "2026-10-18",
-  "fecha_estado": "confirmada_fuente_institucional",
+  "fecha_estado": "confirmada_oficial",
   "ciudad": "Palma",
   "provincia": "Illes Balears",
   "comunidad": "Illes Balears",
   "web_oficial": "https://www.palmademallorcamarathon.com/english",
-  "url_reglamento": null,
-  "circuito": null,
+  "url_reglamento": "https://www.palmademallorcamarathon.com/english/race-info/rules-and-regulations",
+  "circuito": "Dos vueltas más un tramo extra de ida y vuelta por C/ del Vicari Joaquim Fuster en la segunda vuelta",
   "desnivel_positivo_m": null,
   "tipo_circuito": null,
-  "avituallamientos": null,
-  "tiempo_corte": null,
-  "salida_hora": null,
+  "avituallamientos": [
+   {
+    "km": "4",
+    "da": [
+     "agua",
+     "isotónica",
+     "esponjas"
+    ]
+   },
+   {
+    "km": "8,5, 12,3, 20",
+    "da": [
+     "agua",
+     "isotónica",
+     "fruta"
+    ]
+   },
+   {
+    "km": "13,8",
+    "da": [
+     "agua"
+    ]
+   },
+   {
+    "km": "16",
+    "da": [
+     "agua",
+     "isotónica",
+     "special needs"
+    ]
+   },
+   {
+    "km": "25, 33,3",
+    "da": [
+     "geles (resto del contenido no detallado)"
+    ]
+   },
+   {
+    "km": "30,5, 37, 41",
+    "da": [
+     "contenido no especificado"
+    ]
+   }
+  ],
+  "tiempo_corte": "6 h; km 32 (Cuesta del Gas) antes de las 12:45; meta cierra 14:15",
+  "salida_hora": "08:05",
   "participantes_aprox": null,
   "sello": null,
   "fuentes": {
-   "fecha": "https://aims-worldrunning.org/countries/85.html",
-   "fecha_2026": "https://www.hdsports.org/running/maraton-espana"
+   "fecha": "https://www.palmademallorcamarathon.com/english/race-info",
+   "fecha_2026": "https://www.hdsports.org/running/maraton-espana",
+   "url_reglamento": "https://www.palmademallorcamarathon.com/english/race-info/rules-and-regulations",
+   "salida_hora": "https://www.palmademallorcamarathon.com/english/race-info/rules-and-regulations",
+   "circuito": "https://www.palmademallorcamarathon.com/english/race-info/rules-and-regulations",
+   "avituallamientos": "https://www.palmademallorcamarathon.com/english/race-info/rules-and-regulations",
+   "tiempo_corte": "https://www.palmademallorcamarathon.com/english/race-info/rules-and-regulations",
+   "logistica": [
+    "https://www.palmademallorcamarathon.com/english/race-info/rules-and-regulations",
+    "https://www.palmademallorcamarathon.com/english/race-info/schedule-and-maps",
+    "https://www.palmademallorcamarathon.com/english/race-info"
+   ]
   },
-  "notas": "Fecha de AIMS; la portada oficial rotula la edicion 2027 sin fecha."
+  "notas": "Fecha de AIMS; la portada oficial rotula la edicion 2027 sin fecha. Fecha 17-oct-2027 confirmada en la web oficial (race-info). Expo también el domingo 9:00-14:00. Guardarropa el día de la carrera 6:00-14:30 (obligatoria la bolsa oficial), sin lugar publicado. Sede del dorsal solo en un mapa (no leído). Las dos páginas dan 8:00 (race-info, es la del 10K) y 8:05 (maratón y media) de salida.",
+  "logistica": {
+   "salida": {
+    "lugar": "Autovía de Levante, lado tierra, frente a la Catedral (Parc de la Mar)",
+    "lat": null,
+    "lon": null
+   },
+   "meta": {
+    "lugar": "Parc de la Mar, junto a la Catedral (llegada por Plaça Reina y Antonio Maura)",
+    "lat": null,
+    "lon": null
+   },
+   "dorsal": {
+    "lugar": null,
+    "direccion": null,
+    "dias": [
+     {
+      "fecha": "2027-10-15",
+      "desde": "11:00",
+      "hasta": "19:00"
+     },
+     {
+      "fecha": "2027-10-16",
+      "desde": "11:00",
+      "hasta": "19:00"
+     }
+    ],
+    "url": "https://www.palmademallorcamarathon.com/english/race-info/schedule-and-maps"
+   },
+   "feria": {
+    "nombre": "Expo TUI Palma Marathon Mallorca",
+    "lugar": null,
+    "url": "https://www.palmademallorcamarathon.com/english/race-info/schedule-and-maps"
+   },
+   "consigna": {
+    "lugar": null,
+    "cierre": null,
+    "url": "https://www.palmademallorcamarathon.com/english/race-info/rules-and-regulations"
+   },
+   "cajones": null,
+   "transporte": null
+  }
  },
  {
   "nombre_oficial": "Valencia Trinidad Alfonso Maratón",
@@ -271,7 +639,7 @@
   "url_reglamento": "https://www.valenciaciudaddelrunning.com/en/marathon/regulations-valencia-marathon/",
   "circuito": null,
   "desnivel_positivo_m": null,
-  "tipo_circuito": null,
+  "tipo_circuito": "urbano",
   "avituallamientos": [
    {
     "km": "5, 10, 15, 20, 25, 30, 32, 35, 37,5, 40",
@@ -298,9 +666,36 @@
    "sello": "https://www.valenciaciudaddelrunning.com/en/marathon/regulations-valencia-marathon/",
    "avituallamientos": "https://www.valenciaciudaddelrunning.com/en/marathon/regulations-valencia-marathon/",
    "fecha_2026": "https://www.valenciaciudaddelrunning.com/en/marathon/",
-   "url_reglamento": "https://www.valenciaciudaddelrunning.com/en/marathon/regulations-valencia-marathon/"
+   "url_reglamento": "https://www.valenciaciudaddelrunning.com/en/marathon/regulations-valencia-marathon/",
+   "tipo_circuito": "https://www.valenciaciudaddelrunning.com/en/marathon/regulations-valencia-marathon/",
+   "logistica": [
+    "https://www.valenciaciudaddelrunning.com/en/marathon/regulations-valencia-marathon/",
+    "https://www.valenciaciudaddelrunning.com/maraton/servicios-de-la-carrera/"
+   ]
   },
-  "notas": "Datos de logistica = reglamento 2026 (referencia). 2027 no anunciado oficialmente; hdsports/intervals.icu proyectan 5-dic-2027 (no oficial)."
+  "notas": "Datos de logistica = reglamento 2026 (referencia). 2027 no anunciado oficialmente; hdsports/intervals.icu proyectan 5-dic-2027 (no oficial). Logística = edición 2026 (fecha_estado pendiente_anuncio). Dorsal 2026: jue 3-dic 17:00-21:00, vie 4-dic 9:00-21:00, sáb 5-dic 9:00-19:00 (el reglamento escribe «4rd December» el jueves, probable errata); por eso dias queda vacío. Salida/meta, cierre de cajones y transporte no publicados.",
+  "logistica": {
+   "salida": null,
+   "meta": null,
+   "dorsal": {
+    "lugar": "Expo 42K, Feria Valencia",
+    "direccion": "Av. de les Fires, s/n, 46035 València",
+    "dias": [],
+    "url": "https://www.valenciaciudaddelrunning.com/en/marathon/regulations-valencia-marathon/"
+   },
+   "feria": {
+    "nombre": "Expo 42K",
+    "lugar": "Feria Valencia",
+    "url": "https://www.valenciaciudaddelrunning.com/en/marathon/regulations-valencia-marathon/"
+   },
+   "consigna": {
+    "lugar": "Avenida del Profesor López Piñero (edición 2026; hay que contratarla antes)",
+    "cierre": null,
+    "url": "https://www.valenciaciudaddelrunning.com/maraton/servicios-de-la-carrera/"
+   },
+   "cajones": null,
+   "transporte": null
+  }
  },
  {
   "nombre_oficial": "Maratón Málaga (Generali)",
@@ -657,9 +1052,52 @@
    "sello": "https://www.mitjamarato.barcelona/soc-corredor-a/reglament/",
    "avituallamientos": "https://www.mitjamarato.barcelona/soc-corredor-a/reglament/",
    "fecha_2026": "https://www.hdsports.org/hrunning/medio-maraton-espana",
-   "url_reglamento": "https://www.mitjamarato.barcelona/soc-corredor-a/reglament/"
+   "url_reglamento": "https://www.mitjamarato.barcelona/soc-corredor-a/reglament/",
+   "logistica": [
+    "https://www.mitjamarato.barcelona/soc-corredor-a/recorregut/",
+    "https://www.mitjamarato.barcelona/soc-corredor-a/fira-del-corredor-expo-sports/espai-visitant/",
+    "https://www.mitjamarato.barcelona/soc-corredor-a/reglament/"
+   ]
   },
-  "notas": "Cupo 40.000, agotado en 7 dias (web oficial)."
+  "notas": "Cupo 40.000, agotado en 7 dias (web oficial). La web da un solo lugar («Passeig Picasso») sin separar salida y meta; meta, consigna, cajones (cambio hasta 15-dic-2026) y transporte no publicados.",
+  "logistica": {
+   "salida": {
+    "lugar": "Passeig Picasso",
+    "lat": null,
+    "lon": null
+   },
+   "meta": null,
+   "dorsal": {
+    "lugar": "Expo Sports (sede 2027 pendiente de anunciar)",
+    "direccion": null,
+    "dias": [
+     {
+      "fecha": "2027-02-11",
+      "desde": "15:00",
+      "hasta": "21:00"
+     },
+     {
+      "fecha": "2027-02-12",
+      "desde": "09:00",
+      "hasta": "21:00"
+     },
+     {
+      "fecha": "2027-02-13",
+      "desde": "09:00",
+      "hasta": "21:00"
+     }
+    ],
+    "url": "https://www.mitjamarato.barcelona/soc-corredor-a/fira-del-corredor-expo-sports/espai-visitant/"
+   },
+   "feria": {
+    "nombre": "Expo Sports",
+    "lugar": null,
+    "url": "https://www.mitjamarato.barcelona/soc-corredor-a/fira-del-corredor-expo-sports/espai-visitant/"
+   },
+   "consigna": null,
+   "cajones": null,
+   "transporte": null
+  }
  },
  {
   "nombre_oficial": "Movistar Madrid Medio Maratón",
@@ -672,9 +1110,9 @@
   "comunidad": "Comunidad de Madrid",
   "web_oficial": "https://www.mediomaratonmadrid.es",
   "url_reglamento": "https://www.mediomaratonmadrid.es/mm4-reglamento",
-  "circuito": null,
+  "circuito": "Salida y meta en Paseo de Recoletos; recorre Castellana, Plaza de Castilla, Bravo Murillo, Cuatro Caminos, Alcalá, Puerta del Sol, Gran Vía y Cibeles",
   "desnivel_positivo_m": null,
-  "tipo_circuito": null,
+  "tipo_circuito": "urbano",
   "avituallamientos": [
    {
     "km": "5, 10, 15",
@@ -702,9 +1140,61 @@
    "sello": "https://www.mediomaratonmadrid.es/mm4-reglamento",
    "avituallamientos": "https://www.mediomaratonmadrid.es/mm4-reglamento",
    "fecha_2026": "https://www.hdsports.org/hrunning/medio-maraton-espana",
-   "url_reglamento": "https://www.mediomaratonmadrid.es/mm4-reglamento"
+   "url_reglamento": "https://www.mediomaratonmadrid.es/mm4-reglamento",
+   "circuito": "https://www.mediomaratonmadrid.es/mm4-reglamento",
+   "tipo_circuito": "https://www.mediomaratonmadrid.es/mm4-reglamento",
+   "logistica": [
+    "https://www.mediomaratonmadrid.es/mm4-reglamento",
+    "https://www.mediomaratonmadrid.es/mm4-preguntas-frecuentes"
+   ]
   },
-  "notas": "4-abr tambien en AIMS."
+  "notas": "4-abr tambien en AIMS. Contradicciones oficiales: el reglamento no da lugar de la feria («a determinar») y la FAQ la sitúa en Distrito Telefónica; la consigna abre 8:00 en el reglamento y 7:30 en la FAQ. Cierre de cajones y transporte no publicados (solo enlaces a Renfe y transporte público).",
+  "logistica": {
+   "salida": {
+    "lugar": "Paseo de Recoletos, frente a la Biblioteca Nacional",
+    "lat": null,
+    "lon": null
+   },
+   "meta": {
+    "lugar": "Paseo de Recoletos, frente a la Biblioteca Nacional",
+    "lat": null,
+    "lon": null
+   },
+   "dorsal": {
+    "lugar": "Feria del Corredor, Distrito Telefónica (edificio Servicios, planta 1)",
+    "direccion": "Avda. Ronda de la Comunicación s/n, Madrid",
+    "dias": [
+     {
+      "fecha": "2027-04-01",
+      "desde": "13:00",
+      "hasta": "20:00"
+     },
+     {
+      "fecha": "2027-04-02",
+      "desde": "10:00",
+      "hasta": "20:00"
+     },
+     {
+      "fecha": "2027-04-03",
+      "desde": "10:00",
+      "hasta": "20:00"
+     }
+    ],
+    "url": "https://www.mediomaratonmadrid.es/mm4-preguntas-frecuentes"
+   },
+   "feria": {
+    "nombre": "Feria del Corredor",
+    "lugar": "Distrito Telefónica, Madrid",
+    "url": "https://www.mediomaratonmadrid.es/mm4-preguntas-frecuentes"
+   },
+   "consigna": {
+    "lugar": "Plaza de Colón, junto a salida y meta",
+    "cierre": null,
+    "url": "https://www.mediomaratonmadrid.es/mm4-preguntas-frecuentes"
+   },
+   "cajones": null,
+   "transporte": null
+  }
  },
  {
   "nombre_oficial": "Valencia Medio Maratón Trinidad Alfonso Zurich",
@@ -719,7 +1209,7 @@
   "url_reglamento": "https://www.valenciaciudaddelrunning.com/medio/reglamento-21k-valencia-2027/",
   "circuito": null,
   "desnivel_positivo_m": null,
-  "tipo_circuito": null,
+  "tipo_circuito": "urbano",
   "avituallamientos": [
    {
     "km": "5, 10, 15, 19 (aprox.)",
@@ -747,9 +1237,42 @@
    "sello": "https://www.valenciaciudaddelrunning.com/medio/reglamento-21k-valencia-2027/",
    "fecha_2026": "https://www.hdsports.org/hrunning/medio-maraton-espana",
    "url_reglamento": "https://www.valenciaciudaddelrunning.com/medio/reglamento-21k-valencia-2027/",
-   "avituallamientos": "https://www.valenciaciudaddelrunning.com/medio/reglamento-21k-valencia-2027/"
+   "avituallamientos": "https://www.valenciaciudaddelrunning.com/medio/reglamento-21k-valencia-2027/",
+   "tipo_circuito": "https://www.valenciaciudaddelrunning.com/medio/reglamento-21k-valencia-2027/",
+   "logistica": [
+    "https://www.valenciaciudaddelrunning.com/medio/reglamento-21k-valencia-2027/"
+   ]
   },
-  "notas": "Reglamento leido entero en art. 17."
+  "notas": "Reglamento leido entero en art. 17. Horarios de la expo «pendiente de definir» en el reglamento; guardarropa solo como extra contratable hasta el 30-sep, sin lugar; salida/meta, cajones y transporte no publicados (se leyeron los primeros 100.000 caracteres del reglamento).",
+  "logistica": {
+   "salida": null,
+   "meta": null,
+   "dorsal": {
+    "lugar": "Expo 21K, Feria Valencia",
+    "direccion": null,
+    "dias": [
+     {
+      "fecha": "2027-10-22",
+      "desde": null,
+      "hasta": null
+     },
+     {
+      "fecha": "2027-10-23",
+      "desde": null,
+      "hasta": null
+     }
+    ],
+    "url": "https://www.valenciaciudaddelrunning.com/medio/reglamento-21k-valencia-2027/"
+   },
+   "feria": {
+    "nombre": "Expo 21K",
+    "lugar": "Feria Valencia",
+    "url": "https://www.valenciaciudaddelrunning.com/medio/reglamento-21k-valencia-2027/"
+   },
+   "consigna": null,
+   "cajones": null,
+   "transporte": null
+  }
  },
  {
   "nombre_oficial": "Mitja Marató Internacional Vila de Santa Pola",
@@ -798,59 +1321,187 @@
    "sello": "https://mitjasantapola.com/la-carrera-mitja-marato-internacional-vila-de-santa-pola/21k-reglamento-mitja-marato-internacional-vila-de-santa-pola/",
    "avituallamientos": "https://mitjasantapola.com/la-carrera-mitja-marato-internacional-vila-de-santa-pola/21k-reglamento-mitja-marato-internacional-vila-de-santa-pola/",
    "fecha_2026": "https://www.hdsports.org/hrunning/medio-maraton-espana",
-   "url_reglamento": "https://mitjasantapola.com/la-carrera-mitja-marato-internacional-vila-de-santa-pola/21k-reglamento-mitja-marato-internacional-vila-de-santa-pola/"
+   "url_reglamento": "https://mitjasantapola.com/la-carrera-mitja-marato-internacional-vila-de-santa-pola/21k-reglamento-mitja-marato-internacional-vila-de-santa-pola/",
+   "logistica": [
+    "https://mitjasantapola.com/la-carrera-mitja-marato-internacional-vila-de-santa-pola/21k-reglamento-mitja-marato-internacional-vila-de-santa-pola/"
+   ]
   },
-  "notas": "Cupo 7.000 en reglamento; portada habla de casi 10.000 (incluye 10K)."
+  "notas": "Cupo 7.000 en reglamento; portada habla de casi 10.000 (incluye 10K). El reglamento habla de «zona de salida/meta» sin calle; el domingo 24 se entregan dorsales hasta las 9:00. Cierre de cajones (cinco grupos por tiempo) y transporte no publicados.",
+  "logistica": {
+   "salida": null,
+   "meta": null,
+   "dorsal": {
+    "lugar": "Feria del Corredor (dirección no publicada)",
+    "direccion": null,
+    "dias": [
+     {
+      "fecha": "2027-01-22",
+      "desde": "17:00",
+      "hasta": "20:00"
+     },
+     {
+      "fecha": "2027-01-23",
+      "desde": "10:00",
+      "hasta": "20:00"
+     },
+     {
+      "fecha": "2027-01-24",
+      "desde": null,
+      "hasta": "09:00"
+     }
+    ],
+    "url": "https://mitjasantapola.com/la-carrera-mitja-marato-internacional-vila-de-santa-pola/21k-reglamento-mitja-marato-internacional-vila-de-santa-pola/"
+   },
+   "feria": {
+    "nombre": "Feria del Corredor",
+    "lugar": null,
+    "url": "https://mitjasantapola.com/la-carrera-mitja-marato-internacional-vila-de-santa-pola/21k-reglamento-mitja-marato-internacional-vila-de-santa-pola/"
+   },
+   "consigna": {
+    "lugar": "Carpa en la zona del Castillo de Santa Pola, a unos 200 m de salida y meta",
+    "cierre": null,
+    "url": "https://mitjasantapola.com/la-carrera-mitja-marato-internacional-vila-de-santa-pola/21k-reglamento-mitja-marato-internacional-vila-de-santa-pola/"
+   },
+   "cajones": null,
+   "transporte": null
+  }
  },
  {
   "nombre_oficial": "TotalEnergies Medio Maratón de Málaga",
   "distancia": "media",
   "fecha": "2027-03-07",
   "fecha_2026": "2026-03-15",
-  "fecha_estado": "confirmada_agregador",
+  "fecha_estado": "confirmada_oficial",
   "ciudad": "Málaga",
   "provincia": "Málaga",
   "comunidad": "Andalucía",
   "web_oficial": "https://www.mediamaratonmalaga.com/",
-  "url_reglamento": null,
+  "url_reglamento": "https://www.mediamaratonmalaga.com/mlg-reglamento",
   "circuito": null,
   "desnivel_positivo_m": null,
   "tipo_circuito": null,
-  "avituallamientos": null,
-  "tiempo_corte": null,
+  "avituallamientos": [
+   {
+    "km": "5,5, 10,5, 13, 15,5, 18 y meta",
+    "da": [
+     "contenido no especificado"
+    ]
+   }
+  ],
+  "tiempo_corte": "3 h desde la salida de la última oleada; cortes km 5 40 min, km 10 1 h 20, km 15 2 h, km 20 2 h 40, meta 2 h 50",
   "salida_hora": "08:15",
   "participantes_aprox": null,
   "sello": null,
   "fuentes": {
-   "fecha": "https://www.finishers.com/es/evento/medio-maraton-de-malaga",
+   "fecha": "https://www.mediamaratonmalaga.com/mlg-reglamento",
    "salida_hora": "https://www.finishers.com/es/evento/medio-maraton-de-malaga",
-   "fecha_2026": "https://www.hdsports.org/hrunning/medio-maraton-espana"
+   "fecha_2026": "https://www.hdsports.org/hrunning/medio-maraton-espana",
+   "url_reglamento": "https://www.mediamaratonmalaga.com/mlg-reglamento",
+   "avituallamientos": "https://www.mediamaratonmalaga.com/mlg-reglamento",
+   "tiempo_corte": "https://www.mediamaratonmalaga.com/mlg-reglamento",
+   "logistica": [
+    "https://www.mediamaratonmalaga.com/mlg-reglamento",
+    "https://www.mediamaratonmalaga.com/mlg-guardarropa"
+   ]
   },
-  "notas": "Fecha y hora vistas en Finishers (que cita la web oficial); no verificadas en la web oficial."
+  "notas": "Fecha y hora vistas en Finishers (que cita la web oficial); no verificadas en la web oficial. Fecha 7-mar-2027 y salida 8:15 confirmadas en el reglamento oficial (oleadas 8:15, 8:20, 8:27, 8:35). Contradicción: el reglamento da avituallamientos en km 13 y la sección de servicios en km 12,5. Guardarropa 2026 (no vale para 2027): alrededor de la Plaza de Toros de la Malagueta, 6:45-12:00, sin depósito desde 20 min antes de cada oleada. La página del recorrido es de 2026 (no leída como 2027).",
+  "logistica": {
+   "salida": {
+    "lugar": "Paseo del Parque",
+    "lat": null,
+    "lon": null
+   },
+   "meta": {
+    "lugar": "Paseo del Parque",
+    "lat": null,
+    "lon": null
+   },
+   "dorsal": {
+    "lugar": "Feria del Corredor, Palacio de Deportes José María Martín Carpena",
+    "direccion": "C/ Miguel de Mérida Nicolich, 2, Ctra. de Cádiz, 29004 Málaga",
+    "dias": [
+     {
+      "fecha": "2027-03-05",
+      "desde": "10:00",
+      "hasta": "20:00"
+     },
+     {
+      "fecha": "2027-03-06",
+      "desde": "10:00",
+      "hasta": "20:00"
+     }
+    ],
+    "url": "https://www.mediamaratonmalaga.com/mlg-reglamento"
+   },
+   "feria": {
+    "nombre": "Feria del Corredor",
+    "lugar": "Palacio de Deportes José María Martín Carpena",
+    "url": "https://www.mediamaratonmalaga.com/mlg-reglamento"
+   },
+   "consigna": {
+    "lugar": "Cerca de la zona de salida (abre 6:45)",
+    "cierre": null,
+    "url": "https://www.mediamaratonmalaga.com/mlg-reglamento"
+   },
+   "cajones": null,
+   "transporte": null
+  }
  },
  {
   "nombre_oficial": "21K Murcia (junto a TotalEnergies Maratón Murcia Costa Cálida)",
   "distancia": "media",
   "fecha": "2027-02-07",
   "fecha_2026": null,
-  "fecha_estado": "confirmada_nota_patrocinador",
+  "fecha_estado": "confirmada_oficial",
   "ciudad": "Murcia",
   "provincia": "Murcia",
   "comunidad": "Región de Murcia",
-  "web_oficial": null,
-  "url_reglamento": null,
+  "web_oficial": "https://www.maratonmurcia.com",
+  "url_reglamento": "https://www.maratonmurcia.com/reglamento-21k",
   "circuito": null,
   "desnivel_positivo_m": null,
-  "tipo_circuito": null,
-  "avituallamientos": null,
-  "tiempo_corte": null,
-  "salida_hora": null,
+  "tipo_circuito": "urbano",
+  "avituallamientos": [
+   {
+    "km": "aprox. cada 5 km",
+    "da": [
+     "líquidos en todos",
+     "sólidos en algunos"
+    ]
+   }
+  ],
+  "tiempo_corte": "2 h 45 min; cortes km 5 0:35, km 10 1:10, km 15 1:45, km 20 2:31",
+  "salida_hora": "09:00",
   "participantes_aprox": null,
   "sello": null,
   "fuentes": {
-   "fecha": "https://enfaf.com/enfaf-patrocinador-maraton-murcia-2027/"
+   "fecha": "https://www.maratonmurcia.com/reglamento-21k",
+   "web_oficial": "https://www.maratonmurcia.com/",
+   "url_reglamento": "https://www.maratonmurcia.com/reglamento-21k",
+   "salida_hora": "https://www.maratonmurcia.com/reglamento-21k",
+   "avituallamientos": "https://www.maratonmurcia.com/reglamento-21k",
+   "tiempo_corte": "https://www.maratonmurcia.com/reglamento-21k",
+   "tipo_circuito": "https://www.maratonmurcia.com/reglamento-21k",
+   "logistica": [
+    "https://www.maratonmurcia.com/feria-del-corredor",
+    "https://www.maratonmurcia.com/entrega-de-dorsales",
+    "https://www.maratonmurcia.com/reglamento-21k"
+   ]
   },
-  "notas": null
+  "notas": "Fecha 7-feb-2027 oficial en maratonmurcia.com. Feria 5-6 feb 2027, 10:00-20:00; entrega de dorsales «próximamente». Contradicción en el reglamento 21K: límite 2:45:00 frente a «2 horas 24 minutos», y la página del recorrido 2026 daba 2:30:00. Salida/meta, consigna y cajones no publicados.",
+  "logistica": {
+   "salida": null,
+   "meta": null,
+   "dorsal": null,
+   "feria": {
+    "nombre": "Feria del Corredor TotalEnergies Maratón Murcia Costa Cálida",
+    "lugar": "Centro de Congresos Víctor Villegas, Avenida Primero de Mayo s/n, Murcia",
+    "url": "https://www.maratonmurcia.com/feria-del-corredor"
+   },
+   "consigna": null,
+   "cajones": null,
+   "transporte": null
+  }
  },
  {
   "nombre_oficial": "Mitja Marató Internacional de Granollers - La Mitja",
@@ -911,9 +1562,53 @@
    "circuito": "https://mediasmaratones.com/wp-content/uploads/Reglamento-Media-Maraton-Leon-2027.pdf",
    "avituallamientos": "https://mediasmaratones.com/wp-content/uploads/Reglamento-Media-Maraton-Leon-2027.pdf",
    "sello": "https://mediasmaratones.com/wp-content/uploads/Reglamento-Media-Maraton-Leon-2027.pdf",
-   "web_oficial": "https://mediasmaratones.com/wp-content/uploads/Reglamento-Media-Maraton-Leon-2027.pdf"
+   "web_oficial": "https://mediasmaratones.com/wp-content/uploads/Reglamento-Media-Maraton-Leon-2027.pdf",
+   "logistica": [
+    "https://mediasmaratones.com/wp-content/uploads/Reglamento-Media-Maraton-Leon-2027.pdf"
+   ]
   },
-  "notas": "Reglamento 2027 leido. Web oficial lamediadeleon.com citada por el reglamento (no abierta)."
+  "notas": "Reglamento 2027 leido. Web oficial lamediadeleon.com citada por el reglamento (no abierta). Dorsal también el día de la prueba (no recomendado) de 8:30 a 9:30 en la secretaría del Pabellón del Estadio Hispánico. El PDF 2027 trae el recorrido rotulado «Circuito 2026 ... pendiente de modificación». La web lamediadeleon.com no se pudo abrir. Transporte y cajones no publicados.",
+  "logistica": {
+   "salida": {
+    "lugar": "Estadio Hispánico (pista), León",
+    "lat": null,
+    "lon": null
+   },
+   "meta": {
+    "lugar": "Estadio Hispánico, León",
+    "lat": null,
+    "lon": null
+   },
+   "dorsal": {
+    "lugar": "Sala de Ámbito Cultural, planta 6 de El Corte Inglés de León",
+    "direccion": "Calle Fray Luis de León, 29, León",
+    "dias": [
+     {
+      "fecha": "2027-04-02",
+      "desde": "16:00",
+      "hasta": "19:00"
+     },
+     {
+      "fecha": "2027-04-03",
+      "desde": "10:30",
+      "hasta": "19:00"
+     }
+    ],
+    "url": "https://mediasmaratones.com/wp-content/uploads/Reglamento-Media-Maraton-Leon-2027.pdf"
+   },
+   "feria": {
+    "nombre": "Feria del Corredor",
+    "lugar": "Sala de Ámbito Cultural, El Corte Inglés de León",
+    "url": "https://mediasmaratones.com/wp-content/uploads/Reglamento-Media-Maraton-Leon-2027.pdf"
+   },
+   "consigna": {
+    "lugar": "Estadio Hispánico (hasta la salida)",
+    "cierre": null,
+    "url": "https://mediasmaratones.com/wp-content/uploads/Reglamento-Media-Maraton-Leon-2027.pdf"
+   },
+   "cajones": null,
+   "transporte": null
+  }
  },
  {
   "nombre_oficial": "Media Maratón Ciudad de Salamanca",
@@ -964,12 +1659,12 @@
   "distancia": "media",
   "fecha": "2027-10-16",
   "fecha_2026": "2026-10-17",
-  "fecha_estado": "confirmada_fuente_institucional",
+  "fecha_estado": "confirmada_oficial",
   "ciudad": "Bilbao",
   "provincia": "Bizkaia",
   "comunidad": "País Vasco",
-  "web_oficial": null,
-  "url_reglamento": null,
+  "web_oficial": "https://www.bilbaonightrun.com",
+  "url_reglamento": "https://www.bilbaonightrun.com/reglamento",
   "circuito": null,
   "desnivel_positivo_m": null,
   "tipo_circuito": null,
@@ -979,11 +1674,39 @@
   "participantes_aprox": null,
   "sello": null,
   "fuentes": {
-   "fecha": "https://www.bizkaia.eus/es/kirolbidepro/agenda/-/evento-detalle/inscripcion-media-maraton-nocturna-bilbao-2027",
+   "fecha": "https://www.bilbaonightrun.com/en-gb/lacarrera",
    "salida_hora": "https://www.bizkaia.eus/es/kirolbidepro/agenda/-/evento-detalle/inscripcion-media-maraton-nocturna-bilbao-2027",
-   "fecha_2026": "https://www.hdsports.org/hrunning/medio-maraton-espana"
+   "fecha_2026": "https://www.hdsports.org/hrunning/medio-maraton-espana",
+   "web_oficial": "https://www.bilbaonightrun.com/en-gb/lacarrera",
+   "url_reglamento": "https://www.bilbaonightrun.com/reglamento",
+   "logistica": [
+    "https://www.bilbaonightrun.com/reglamento",
+    "https://www.bilbaonightrun.com/en-gb/lacarrera"
+   ]
   },
-  "notas": "Ya no hay maraton completo (solo 21K y 10K). Nocturna."
+  "notas": "Ya no hay maraton completo (solo 21K y 10K). Nocturna. Fecha 16-oct-2027 19:00 en la cabecera de bilbaonightrun.com. El reglamento publicado es el de 2026 (17-oct-2026): dorsal en Euskalduna vie 16-oct 15:30-20:30 y sáb 17-oct 10:00-18:30; consigna y vestuarios en Zubiarte -1, 17:00-23:00; salidas escalonadas 19:00-20:04 por cajón; avituallamientos km 6, 10, 14 y 18; corte 2:45 y paso por km 10 en menos de 1:30. Meta no publicada en la web oficial.",
+  "logistica": {
+   "salida": {
+    "lugar": "Explanada del estadio San Mamés, Bilbao",
+    "lat": null,
+    "lon": null
+   },
+   "meta": null,
+   "dorsal": {
+    "lugar": "Palacio Euskalduna (edición 2026)",
+    "direccion": null,
+    "dias": [],
+    "url": "https://www.bilbaonightrun.com/reglamento"
+   },
+   "feria": null,
+   "consigna": {
+    "lugar": "Centro comercial Zubiarte, planta -1 (edición 2026)",
+    "cierre": null,
+    "url": "https://www.bilbaonightrun.com/reglamento"
+   },
+   "cajones": null,
+   "transporte": null
+  }
  },
  {
   "nombre_oficial": "Medio Maratón Ibercaja Ciudad de Zaragoza",

@@ -19,6 +19,9 @@
  *     dato en la fila (`natacion.agua` → `recorrido.natacion.agua`); las que
  *     no tienen traducción se quedan con su nombre.
  *   · Lo que no tiene columna va a `extra` o a `notas`.
+ *   · `logistica` (salida, meta, dorsal…) se valida con `logistica.ts`: lo mal
+ *     formado se descarta y sale en `avisos` (no para la importación); las
+ *     coordenadas de salida y meta nunca vienen del fichero.
  */
 
 import { esDeporteEvento, esDistanciaEvento } from "@/lib/periodization/vocabulario-modalidad";
@@ -34,6 +37,7 @@ import {
   type Tramo,
   type TramoDelRecorrido,
 } from "./modelo";
+import { fuentesDeLogistica, logisticaDesdeJson, type Logistica } from "./logistica";
 
 /** Una fila lista para `upsert` en `carreras_catalogo` (onConflict: clave,edicion). */
 export interface FilaDelCatalogo {
@@ -61,6 +65,8 @@ export interface FilaDelCatalogo {
   normativa_url: string | null;
   normativa_general_url: string | null;
   clima_tipico: ClimaTipico | null;
+  /** Salida, meta, dorsal, feria, consigna, cajones y transporte (logistica.ts); sin coordenadas: las pone --coordenadas. */
+  logistica: Logistica | null;
   participantes_aprox: number | null;
   inscripcion_estado: string | null;
   sello: string | null;
@@ -75,13 +81,15 @@ export interface CatalogoLeido {
   filas: FilaDelCatalogo[];
   /** «fila 12 (Media de X): …». Si hay alguno, no se importa nada. */
   errores: string[];
+  /** Lo mal formado que se ha DESCARTADO sin parar la importación (de `logistica`). */
+  avisos: string[];
 }
 
 /** Las columnas de contenido que compara la pasada en seco (lo demás lo pone la base). */
 export const COLUMNAS_COMPARADAS: readonly (keyof FilaDelCatalogo)[] = [
   "nombre", "organizador", "deporte", "distancia", "distancia_oficial", "fecha", "fecha_anterior", "fecha_estado",
   "ciudad", "provincia", "comunidad", "pais", "region", "hora_salida", "web_oficial", "guia_atleta_url", "recorrido",
-  "avituallamientos", "cortes", "normativa_url", "normativa_general_url", "clima_tipico", "participantes_aprox",
+  "avituallamientos", "cortes", "normativa_url", "normativa_general_url", "clima_tipico", "logistica", "participantes_aprox",
   "inscripcion_estado", "sello", "notas", "extra", "fuentes",
 ];
 
@@ -145,7 +153,15 @@ function horaDeSalida(v: unknown): { hora: string | null; nota: string | null } 
 function fuentesTraducidas(v: unknown, traduccion: Record<string, string>): Record<string, string> {
   const o = obj(v) ?? {};
   const fuera: Record<string, string> = {};
-  for (const [k, u] of Object.entries(o)) {
+  for (const [k, valor] of Object.entries(o)) {
+    // Una LISTA de URL para un mismo dato (p. ej. «logistica»: tres páginas):
+    // la primera con su nombre y las demás como `k[1]`, `k[2]`… (`fuentes` es texto → URL).
+    if (Array.isArray(valor)) {
+      const urls = valor.filter((x): x is string => typeof x === "string" && x !== "");
+      urls.forEach((x, i) => (fuera[i === 0 ? k : `${k}[${i}]`] = x));
+      continue;
+    }
+    const u = valor;
     if (typeof u !== "string" || u === "") continue;
     const [cabeza, ...resto] = k.split(".");
     const directa = traduccion[k];
@@ -235,6 +251,7 @@ function filaDePie(e: Crudo, edicion: number, origen: string): { fila: FilaDelCa
     normativa_url: url(e.url_reglamento),
     normativa_general_url: null,
     clima_tipico: null,
+    logistica: null,
     participantes_aprox: num(e.participantes_aprox),
     inscripcion_estado: null,
     sello: txt(e.sello),
@@ -298,6 +315,7 @@ function filaDeTri(e: Crudo, edicion: number, origen: string): { fila: FilaDelCa
   const clave = txt(e.id);
   if (!d) return { fila: null, error: `distancia «${String(e.distancia)}» desconocida` };
   if (!clave || aClave(clave) !== clave) return { fila: null, error: `id «${String(e.id)}» no sirve de clave` };
+  const salida = horaDeSalida(e.hora_salida);
 
   const recorrido: Recorrido = {};
   const natacion = tramoTri(obj(e.natacion), num(e.natacion_m), (o) => ({
@@ -373,7 +391,7 @@ function filaDeTri(e: Crudo, edicion: number, origen: string): { fila: FilaDelCa
     comunidad: null,
     pais: txt(e.pais) ?? "España",
     region: txt(e.region),
-    hora_salida: null,
+    hora_salida: salida.hora,
     web_oficial: url(e.web_oficial),
     guia_atleta_url: url(e.guia_atleta_url),
     recorrido,
@@ -382,10 +400,11 @@ function filaDeTri(e: Crudo, edicion: number, origen: string): { fila: FilaDelCa
     normativa_url: url(e.reglamento_url),
     normativa_general_url: url(e.reglamento_general_url),
     clima_tipico,
+    logistica: null,
     participantes_aprox: null,
     inscripcion_estado: txt(e.inscripcion_estado_oficial),
     sello: null,
-    notas: textos(e.notas),
+    notas: [...textos(e.notas), ...(salida.nota ? [salida.nota] : [])],
     extra: sinVacios({
       medidas_nota: txt(e.medidas_nota),
       web_local: url(e.web_local),
@@ -418,11 +437,12 @@ export function formatoDe(entradas: unknown[]): FormatoDeCalendario | null {
  * fila: el fichero se arregla y se vuelve a pasar.
  */
 export function catalogoDesdeJson(datos: unknown, edicion: number, origen: string): CatalogoLeido {
-  if (!Array.isArray(datos)) return { filas: [], errores: ["el fichero no es una lista"] };
+  if (!Array.isArray(datos)) return { filas: [], errores: ["el fichero no es una lista"], avisos: [] };
   const formato = formatoDe(datos);
-  if (!formato) return { filas: [], errores: ["no se reconoce el formato del fichero"] };
+  if (!formato) return { filas: [], errores: ["no se reconoce el formato del fichero"], avisos: [] };
   const filas: FilaDelCatalogo[] = [];
   const errores: string[] = [];
+  const avisos: string[] = [];
   const vistas = new Map<string, number>();
   datos.forEach((crudo, i) => {
     const e = obj(crudo);
@@ -443,9 +463,15 @@ export function catalogoDesdeJson(datos: unknown, edicion: number, origen: strin
       return;
     }
     vistas.set(fila.clave, i + 1);
+    // La logística, igual en los dos formatos. Lo mal formado se descarta y se avisa;
+    // sus URL van a `fuentes` («logistica.dorsal»), sin pisar las que ya trae el fichero.
+    const lg = logisticaDesdeJson(e.logistica, { conCoordenadas: false });
+    fila.logistica = lg.logistica;
+    fila.fuentes = { ...fuentesDeLogistica(lg.logistica), ...fila.fuentes };
+    avisos.push(...lg.descartes.map((d) => `${etiqueta}: ${d}`));
     filas.push(fila);
   });
-  return errores.length > 0 ? { filas: [], errores } : { filas, errores };
+  return errores.length > 0 ? { filas: [], errores, avisos } : { filas, errores, avisos };
 }
 
 /** JSON estable (claves ordenadas) para comparar contenido. */

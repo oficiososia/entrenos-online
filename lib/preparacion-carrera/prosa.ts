@@ -23,12 +23,25 @@ import { z } from "zod";
 
 import { ponerMarcadores, validarTextoDeIa, type ContextoDelValidador, type Rechazo } from "./frases-prohibidas";
 import { marcadoresDelPlan, textosPorReglas } from "./informe";
-import { CLAVES_DE_SECCION, type CifrasDelInforme, type ClaveDeSeccion, type EntradaDelCatalogo, type EntradasParaLaIA, type SeccionDelInforme } from "./modelo";
+import {
+  CLAVES_DE_SECCION_CON_PROSA,
+  type CifrasDelInforme,
+  type ClaveDeSeccion,
+  type ClaveDeSeccionConProsa,
+  type EntradaDelCatalogo,
+  type EntradasParaLaIA,
+  type SeccionDelInforme,
+} from "./modelo";
 import type { PlanDelInforme } from "./plan";
 
-/** Lo que devuelve la IA: un texto por sección (vacío = sin nada útil que añadir). Sin `.min()`: un mínimo en un campo ya dejó al modelo atascado. */
+/**
+ * Lo que devuelve la IA: un texto por sección CON PROSA (vacío = sin nada útil
+ * que añadir). Las tablas del 28-nov (logística, día D, material, entorno) no
+ * entran: van por reglas y la IA no ve sus datos. Sin `.min()`: un mínimo en un
+ * campo ya dejó al modelo atascado.
+ */
 export const ESQUEMA_DE_LA_PROSA = z.object(
-  Object.fromEntries(CLAVES_DE_SECCION.map((k) => [k, z.string()])) as Record<ClaveDeSeccion, z.ZodString>,
+  Object.fromEntries(CLAVES_DE_SECCION_CON_PROSA.map((k) => [k, z.string()])) as Record<ClaveDeSeccionConProsa, z.ZodString>,
 );
 
 export type ProsaDeLaIa = z.infer<typeof ESQUEMA_DE_LA_PROSA>;
@@ -74,13 +87,17 @@ export function peticionDeLaProsa(entradas: EntradasParaLaIA, marcadores: Record
 
 /**
  * Las cifras que ve la IA: las del informe sin las tablas por peso ni las
- * fechas del calendario (las pinta el código; a la IA solo le cuestan tokens).
+ * fechas del calendario (las pinta el código; a la IA solo le cuestan tokens),
+ * y SIN los bloques del 28-nov (día D, luz, material): llevan horas de la
+ * logística oficial y esta tanda la IA no las recibe.
  */
 export function cifrasParaLaIA(cifras: CifrasDelInforme): CifrasDelInforme {
-  const plan = cifras.plan;
-  if (!plan) return cifras;
+  const { dia_d: _d, luz: _l, material: _m, ...sinBloques } = cifras;
+  void [_d, _l, _m];
+  const plan = sinBloques.plan;
+  if (!plan) return sinBloques;
   return {
-    ...cifras,
+    ...sinBloques,
     plan: {
       ...plan,
       carga: { ...plan.carga, tabla: [] },
@@ -121,7 +138,7 @@ export async function prosaDelInforme(
   const ctx: ContextoDelValidador = { hayCarga: plan.carga.aplica, hayPrevision: plan.clima.origen === "prevision" };
   const rechazos: ProsaDelInforme["rechazos"] = {};
   const secciones = base.map((s) => {
-    const texto = (r.prosa?.[s.clave] ?? "").trim();
+    const texto = (r.prosa?.[s.clave as ClaveDeSeccionConProsa] ?? "").trim();
     if (texto === "") return s;
     const no: Rechazo[] = validarTextoDeIa(texto, marcadores, ctx);
     if (texto.length > MAX_CARACTERES_POR_SECCION) no.push({ clave: "demasiado_largo", fragmento: "" });

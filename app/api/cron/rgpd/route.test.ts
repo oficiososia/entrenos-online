@@ -10,6 +10,8 @@ vi.mock("@/lib/rgpd/purga", () => ({ pasadaDeLaPurga: (...a: unknown[]) => pasad
 vi.mock("@/lib/rgpd/purga-chat-grupo", () => ({ pasadaDelChatDelGrupo: async () => ({ ok: false, sinActivar: true }) }));
 const prepararCarrera = vi.fn();
 vi.mock("@/lib/rgpd/purga-preparar-carrera", () => ({ pasadaDePrepararCarrera: (...a: unknown[]) => prepararCarrera(...a) }));
+const chatCarrera = vi.fn();
+vi.mock("@/lib/rgpd/purga-chat-carrera", () => ({ pasadaDelChatDeLaCarrera: (...a: unknown[]) => chatCarrera(...a) }));
 vi.mock("@/lib/supabase/sin-sesion", () => ({ clienteSinSesion: () => ({ rpc: vi.fn() }) }));
 
 import { GET } from "./route";
@@ -20,6 +22,8 @@ beforeEach(() => {
   pasada.mockReset();
   prepararCarrera.mockReset();
   prepararCarrera.mockResolvedValue({ ok: false, sinActivar: true });
+  chatCarrera.mockReset();
+  chatCarrera.mockResolvedValue({ ok: false, sinActivar: true });
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
 afterEach(() => {
@@ -44,7 +48,8 @@ describe("GET /api/cron/rgpd", () => {
     expect(pasada.mock.calls[0][0]).toMatchObject({ secreto: "bd-xyz" });
     // «Preparar carrera» va en la misma pasada, con el mismo secreto; sin su migración no la tumba.
     expect(prepararCarrera.mock.calls[0][0]).toMatchObject({ secreto: "bd-xyz" });
-    expect(await r.json()).toMatchObject({ prepararCarrera: { ok: false, sinActivar: true } });
+    expect(chatCarrera.mock.calls[0][0]).toMatchObject({ secreto: "bd-xyz" });
+    expect(await r.json()).toMatchObject({ prepararCarrera: { ok: false, sinActivar: true }, chatCarrera: { ok: false, sinActivar: true } });
   });
 
   it("sin configurar, 500 sin nombrar variables ni valores", async () => {

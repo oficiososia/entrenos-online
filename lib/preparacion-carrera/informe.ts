@@ -9,13 +9,19 @@
  * la IA (`prosa.ts`) se escribe ENCIMA con marcadores y no cambia ninguno.
  *
  * Lo llaman `generar.ts` (las dos apps), el cron de D-7 y la página del informe
- * (los formatos `fmt*`).
+ * (los formatos `fmt*`). Las cifras de los bloques del 28-nov (el día D por
+ * horas, la luz y el material) salen de `dia-d.ts`, `luz.ts` y `material.ts`;
+ * van en `cifras` y NO a la IA (`cifrasParaLaIA`, prosa.ts).
  */
 
+import { diaD } from "./dia-d";
+import { luzDeLaCarrera } from "./luz";
+import { materialDelInforme } from "./material";
 import {
-  CLAVES_DE_SECCION,
+  CLAVES_DE_SECCION_CON_PROSA,
   type CifrasDelInforme,
   type ClaveDeSeccion,
+  type ClaveDeSeccionConProsa,
   type ClimaDelInforme,
   type EntradaDelCatalogo,
   type EntradasDelInforme,
@@ -137,6 +143,17 @@ export function cifrasDelInforme(d: DatosDelInforme): CifrasYPlan {
   const plan = planDelInforme(e, d.carrera.avituallamientos?.productos ?? null);
   const avisos: string[] = [...plan.avisos];
   if (d.carrera.lat === null || d.carrera.lon === null) avisos.push("sin_coordenadas");
+  const c = d.carrera;
+  const t = plan.ritmo.tiempo_s;
+  const duracion = t ? { min: t.rapido / 60, max: t.lento / 60 } : plan.duracion.min ? { min: plan.duracion.min, max: plan.duracion.min } : null;
+  const luz = luzDeLaCarrera({
+    fecha: c.fecha,
+    pais: c.pais,
+    salida: c.logistica?.salida ?? null,
+    sede: { lat: c.lat, lon: c.lon },
+    hora_salida: c.hora_salida,
+    duracion_min: duracion,
+  });
   return {
     clima: e.clima,
     plan,
@@ -148,6 +165,9 @@ export function cifrasDelInforme(d: DatosDelInforme): CifrasYPlan {
       clima: e.clima,
       avisos,
       plan,
+      dia_d: diaD(plan, c),
+      luz,
+      material: materialDelInforme(c, plan, e.clima),
     },
   };
 }
@@ -193,7 +213,11 @@ export const TITULOS_DE_SECCION: Record<ClaveDeSeccion, string> = {
   nutricion: "Comer y beber",
   dias_previos: "Los días previos",
   gestion: "Gestión de la carrera",
-  tiempo: "El tiempo",
+  tiempo: "El tiempo y la luz",
+  logistica: "Logística oficial",
+  dia_d: "El día de la carrera",
+  material: "Material y normativa",
+  entorno: "Alrededor de la salida",
 };
 
 const BEBIDA: Record<string, string> = {
@@ -211,7 +235,7 @@ const SODIO: Record<string, string> = {
 /** Los textos de cada sección calculados por reglas: van si no hay IA o si la IA no pasa el validador. */
 export function textosPorReglas(plan: PlanDelInforme, carrera: Pick<EntradaDelCatalogo, "nombre" | "fecha" | "ciudad" | "hora_salida" | "fuentes" | "normativa_url">): SeccionDelInforme[] {
   const m = marcadoresDelPlan(plan, carrera);
-  const t: Record<ClaveDeSeccion, string[]> = {
+  const t: Record<ClaveDeSeccionConProsa, string[]> = {
     resumen: [],
     prueba: [],
     avituallamientos: [],
@@ -323,7 +347,7 @@ export function textosPorReglas(plan: PlanDelInforme, carrera: Pick<EntradaDelCa
     t.tiempo.push(`Lo típico del mes en la sede, no una previsión${plan.clima.dias_hasta_la_prevision ? `: el informe se rehace con la previsión real a D-7` : ""}.`);
   else t.tiempo.push("No tenemos el tiempo típico de esta sede; el informe se rehace con la previsión real a D-7.");
 
-  return CLAVES_DE_SECCION.map((clave) => ({
+  return CLAVES_DE_SECCION_CON_PROSA.map((clave) => ({
     clave,
     titulo: TITULOS_DE_SECCION[clave],
     texto: t[clave].join(" "),
@@ -363,10 +387,21 @@ export function cambiosEntre(
   if (!igual(previas.plan?.ritmo.tiempo_s, cifras.plan?.ritmo.tiempo_s)) fuera.ritmo_s = { antes: previas.plan?.ritmo.tiempo_s ?? null, ahora: cifras.plan?.ritmo.tiempo_s ?? null };
   const nuevos = cifras.avisos.filter((x) => !previas.avisos.includes(x));
   if (nuevos.length > 0) fuera.avisos_nuevos = nuevos;
+  // El neopreno cambia con el agua de la previsión.
+  if (!igual(previas.material?.neopreno?.estado, cifras.material?.neopreno?.estado)) {
+    fuera.neopreno = { antes: previas.material?.neopreno?.estado ?? null, ahora: cifras.material?.neopreno?.estado ?? null };
+  }
   const c = antes?.carrera;
   const n = ahora.carrera;
   fuera.carrera_cambio =
-    !!c && !!n && (c.fecha !== n.fecha || c.hora_salida !== n.hora_salida || !igual(c.avituallamientos, n.avituallamientos) || !igual(c.cortes, n.cortes));
+    !!c &&
+    !!n &&
+    (c.fecha !== n.fecha ||
+      c.hora_salida !== n.hora_salida ||
+      !igual(c.avituallamientos, n.avituallamientos) ||
+      !igual(c.cortes, n.cortes) ||
+      // Una foto de antes del 28-nov no trae `logistica`: eso no es un cambio de la organización.
+      (c.logistica !== undefined && !igual(c.logistica, n.logistica)));
   return fuera;
 }
 

@@ -11,6 +11,11 @@
  * correo no se manda nada, y tampoco se marca). Solo lo avisado se marca con
  * `informe_carrera_marcar_notificado`.
  *
+ * El ENTORNO (`carreras_entorno`, OpenStreetMap) se vuelve a leer aquí y entra
+ * en el informe rehecho con las aperturas del día antes y del día D; si no se
+ * puede leer (la tabla aún no existe), el informe conserva el de su versión
+ * anterior (`generar.ts`).
+ *
  * Sin `lat`/`lon` en el catálogo no hay previsión: el informe se reescribe con
  * lo típico y el aviso `sin_coordenadas`, y ya no se reintenta.
  *
@@ -18,7 +23,7 @@
  * lo llama `app/api/cron/preparar-carrera/route.ts`. No registra textos (G-01).
  */
 
-import { leerEntradaDelCatalogo, type ClienteDelCatalogo } from "./catalogo-queries";
+import { leerEntornoDeLaCarrera, leerEntradaDelCatalogo, type ClienteDelCatalogo } from "./catalogo-queries";
 import { generarInforme, type RpcDelGenerador } from "./generar";
 import { RPC_PREPARAR, type ClimaDelInforme, type EntradasDelInforme, type RespuestasDelFormulario } from "./modelo";
 import type { Redactor, UsoDeLaIa } from "./prosa";
@@ -79,6 +84,7 @@ export async function pasadaDeLaD7(dep: DependenciasDeLaD7): Promise<ResumenDeLa
     try {
       const entrada = f.catalogo_id ? await leerEntradaDelCatalogo(dep.cliente, f.catalogo_id) : null;
       const carrera = entrada?.ok ? entrada.datos : null;
+      const entorno = carrera ? await leerEntornoDeLaCarrera(dep.cliente, carrera.id) : null;
       const respuestas = (f.entradas?.respuestas ?? {}) as RespuestasDelFormulario;
       const adulto = typeof f.entradas?.atleta?.adulto === "boolean" ? (f.entradas.atleta.adulto as boolean) : null;
       let prevision: ClimaDelInforme | null = null;
@@ -107,6 +113,7 @@ export async function pasadaDeLaD7(dep: DependenciasDeLaD7): Promise<ResumenDeLa
           regeneracion: prevision !== null,
           sinMasRegeneraciones: prevision === null,
           anteriores: f.entradas,
+          entorno: entorno?.ok ? entorno.datos : null,
         },
         { cliente: dep.cliente, secreto: dep.secreto, redactor: dep.redactor, coste: dep.coste },
       );

@@ -93,36 +93,47 @@
   "reglamento_general_url": "https://www.ironman.com/resources/rules-and-policies",
   "natacion": {
    "agua": "mar",
-   "neopreno_habitual": null,
+   "neopreno_habitual": true,
    "temperatura_agua_tipica_c": 22,
-   "vueltas": null,
-   "texto_oficial_en": "A 3.8 km (2.4 mile) lap in the warm waters of the Mediterranean Sea starts and finishes at Calella beach. Athletes will first swim away from the shore and then do a semicircular course that will bring them back to the sand. Maps are subject to change."
+   "vueltas": "1 lap",
+   "texto_oficial_en": "A 3.8 km (2.4 mile) lap in the warm waters of the Mediterranean Sea starts and finishes at Calella beach. Athletes will first swim away from the shore and then do a semicircular course that will bring them back to the sand. Maps are subject to change.",
+   "nota_neopreno": "Guía 2026: permitido hasta 24,6 °C de agua, obligatorio por debajo de 16 °C; grosor máximo 5 mm."
   },
   "bici": {
    "perfil_oficial": "Flat",
    "desnivel_positivo_m": 750,
    "circuito": "two-loop",
    "drafting_permitido": false,
-   "texto_oficial_en": "Get ready to ride the two-loop 180.2 km (112 mile) with 750 meters of elevation gain bike course that winds along the breathtaking coastline from Calella to Badalona. This renewed course is designed to challenge and propel you towards self-improvement, with a focus on speed, performance, and breathtaking scenery. Maps are subject to change."
+   "texto_oficial_en": "Get ready to ride the two-loop 180.2 km (112 mile) with 750 meters of elevation gain bike course that winds along the breathtaking coastline from Calella to Badalona. This renewed course is designed to challenge and propel you towards self-improvement, with a focus on speed, performance, and breathtaking scenery. Maps are subject to change.",
+   "nota_desnivel": "La web 2027 dice 750 m; la guía 2026, 758 m."
   },
   "carrera": {
    "perfil_oficial": "Flat",
    "desnivel_m": null,
    "vueltas": "3 laps",
-   "texto_oficial_en": "The new Marathon circuit, consists in 3 laps between Calella and Pineda de Mar, alternating beach and urban sectors looking for more public cheering you on and above all a better surface to run faster on your 42.2km (26.2 miles). Maps are subject to change."
+   "texto_oficial_en": "The new Marathon circuit, consists in 3 laps between Calella and Pineda de Mar, alternating beach and urban sectors looking for more public cheering you on and above all a better surface to run faster on your 42.2km (26.2 miles). Maps are subject to change.",
+   "nota_desnivel": "Guía 2026: «sin elevación»."
   },
   "avituallamientos": {
    "productos": {
-    "agua": null,
+    "agua": "Botellas de 750 ml en bici; vasos en carrera (guía 2026)",
     "isotonica": "Precision Fuel & Hydration PH 1000 (1.000 mg de sodio/L), premezclada en botellas en bici y en vasos en carrera",
     "geles": "Maurten GEL 100 / GEL 100 CAF 100 (25 g de hidratos); Gel 160 solo en distancia completa",
     "barritas": "Maurten Solid 160",
     "sal": "PH 1000 aporta sodio (1.000 mg/L)",
     "nota": "Productos oficiales de la serie según la página de recorrido; no indica qué avituallamientos los reparten."
    },
-   "km_y_numero_texto_oficial_en": null
+   "km_y_numero_texto_oficial_en": null,
+   "km": {
+    "bici": "28, 51, 76, 88,8, 112, 135 y 160",
+    "carrera": "cada 2,25 km"
+   },
+   "nota": "Bolsa de necesidades personales: bici en los km 64,5 y 151; carrera en los km 4,8, 18 y 31,2 (guía 2026). Comida: plátano en bici; naranja y plátano a pie; cola en carrera."
   },
-  "cortes_horarios": null,
+  "cortes_horarios": {
+   "texto": "Natación 2 h 20 min, bici 9 h 50 min y meta 16 h 20 min, contados desde la salida individual de cada atleta (guía 2026).",
+   "url": "https://www.ironman.com/sites/default/files/2026-09/AG%20ESP.pdf"
+  },
   "clima_tipico": {
    "mes": "octubre",
    "aire_max_c": 25,
@@ -140,11 +151,50 @@
    "bici.perfil_oficial": "https://www.ironman.com/races/im-barcelona/course",
    "bici.desnivel_positivo_m": "https://www.ironman.com/races/im-barcelona/course",
    "bici.drafting_permitido": "https://www.ironman.com/races/im-barcelona/faqs",
-   "avituallamientos": "https://www.ironman.com/races/im-barcelona/course"
+   "avituallamientos": "https://www.ironman.com/races/im-barcelona/course",
+   "natacion.vueltas": "https://www.ironman.com/races/im-barcelona/course",
+   "logistica": [
+    "https://www.ironman.com/races/im-barcelona/course",
+    "https://www.ironman.com/races/im-barcelona",
+    "https://www.ironman.com/sites/default/files/2026-09/AG%20ESP.pdf"
+   ],
+   "natacion.neopreno_habitual": "https://www.ironman.com/sites/default/files/2026-09/AG%20ESP.pdf",
+   "cortes_horarios": "https://www.ironman.com/sites/default/files/2026-09/AG%20ESP.pdf",
+   "avituallamientos.km": "https://www.ironman.com/sites/default/files/2026-09/AG%20ESP.pdf",
+   "hora_salida": "https://www.ironman.com/sites/default/files/2026-09/AG%20ESP.pdf",
+   "logistica.salida": "https://www.ironman.com/sites/default/files/2026-09/AG%20ESP.pdf"
   },
   "notas": [
-   "La guía del atleta con cortes y avituallamientos definitivos se publica cerca de la prueba (las FAQ oficiales remiten a ella)."
-  ]
+   "La guía del atleta con cortes y avituallamientos definitivos se publica cerca de la prueba (las FAQ oficiales remiten a ella).",
+   "Guía del atleta 2026 (la de 2027 se publica cerca de la prueba): registro jueves 14-18 h, viernes 10-18 h y sábado 10-14 h; check-in de bici y bolsas el sábado 14-19 h; el día D la transición abre de 6:00 a 7:40 y la salida es rolling start de 7:55 a 8:35 en la Platja Gran."
+  ],
+  "logistica": {
+   "salida": {
+    "lugar": "Platja Gran, Calella",
+    "lat": null,
+    "lon": null
+   },
+   "meta": null,
+   "dorsal": {
+    "lugar": "Carpa de registro, Platja del Garbí, Calella",
+    "direccion": null,
+    "dias": [],
+    "url": "https://www.ironman.com/sites/default/files/2026-09/AG%20ESP.pdf"
+   },
+   "feria": {
+    "nombre": "Área Expo",
+    "lugar": "Passeig Manuel Puigvert, Calella",
+    "url": "https://www.ironman.com/sites/default/files/2026-09/AG%20ESP.pdf"
+   },
+   "consigna": {
+    "lugar": "Área de transición, campo de fútbol (bolsas blancas)",
+    "cierre": null,
+    "url": "https://www.ironman.com/sites/default/files/2026-09/AG%20ESP.pdf"
+   },
+   "cajones": null,
+   "transporte": null
+  },
+  "hora_salida": "07:55"
  },
  {
   "id": "im-cascais",
@@ -772,16 +822,18 @@
   },
   "bici": {
    "perfil_oficial": "Hilly",
-   "desnivel_positivo_m": null,
+   "desnivel_positivo_m": 2550,
    "circuito": "one-loop",
    "drafting_permitido": false,
-   "texto_oficial_en": "The 180.2 km (112-mile) one-loop bike course is legendary, with breathtaking views, picturesque villages, and landmarks like Timanfaya National Park, La Geria, and Mirador del Río. Starting and ending in Puerto del Carmen, the course frequently features tough winds, adding to its reputation. IMPORTANT: Please be aware that the following sections of the bike course are ONLY accessible to cyclists on race day: 1.    Km 3.1/ Km. 174 – Rancho Texas Roundabout (Puerto del Carmen): Cyclists will ride in and out against the usual traffic flow. 2.    Km 25 – LZ-2: A turn point is used that is not permitted under normal traffic regulations. The IRONMAN Lanzarote organization is not responsible for participants training on the race course"
+   "texto_oficial_en": "The 180.2 km (112-mile) one-loop bike course is legendary, with breathtaking views, picturesque villages, and landmarks like Timanfaya National Park, La Geria, and Mirador del Río. Starting and ending in Puerto del Carmen, the course frequently features tough winds, adding to its reputation. IMPORTANT: Please be aware that the following sections of the bike course are ONLY accessible to cyclists on race day: 1.    Km 3.1/ Km. 174 – Rancho Texas Roundabout (Puerto del Carmen): Cyclists will ride in and out against the usual traffic flow. 2.    Km 25 – LZ-2: A turn point is used that is not permitted under normal traffic regulations. The IRONMAN Lanzarote organization is not responsible for participants training on the race course",
+   "nota_desnivel": "«Aprox.», guía del atleta 2024."
   },
   "carrera": {
    "perfil_oficial": "Rolling",
-   "desnivel_m": null,
+   "desnivel_m": 228,
    "vueltas": "three-loop",
-   "texto_oficial_en": "The three-loop, 42.2 km (26.2 miles) run course offers stunning views, intense sunshine, and an enthusiastic crowd. Athletes run along Avenida de Las Playas, next to the coast, enjoying the scenery and sea breeze as they head toward the finish line."
+   "texto_oficial_en": "The three-loop, 42.2 km (26.2 miles) run course offers stunning views, intense sunshine, and an enthusiastic crowd. Athletes run along Avenida de Las Playas, next to the coast, enjoying the scenery and sea breeze as they head toward the finish line.",
+   "nota_desnivel": "Guía del atleta 2024."
   },
   "avituallamientos": {
    "productos": {
@@ -792,9 +844,17 @@
     "sal": "PH 1000 aporta sodio (1.000 mg/L)",
     "nota": "Productos oficiales de la serie según la página de recorrido; no indica qué avituallamientos los reparten."
    },
-   "km_y_numero_texto_oficial_en": null
+   "km_y_numero_texto_oficial_en": null,
+   "km": {
+    "bici": "20,8 (solo líquido), 43,8, 64,9 (solo líquido), 87, 113, 136, 151 y 168 (solo líquido)",
+    "carrera": "0,2, 1, 3, 5, 8, 9, 11, 13, 15, 17, 19, 20,4, 21, 22, 24, 26, 26,5, 28,5, 30, 30,4, 31, 32, 35, 37, 37,5, 39, 41 y 42"
+   },
+   "nota": "Bolsa de necesidades personales en bici: km 93,6 (Los Valles). A pie, seis puestos de autoservicio repetidos en cada vuelta; el de salida/meta, solo líquido (guía 2024)."
   },
-  "cortes_horarios": null,
+  "cortes_horarios": {
+   "texto": "Natación 2 h 20 min desde la salida individual; bici: 12:00 en Tinguatón (km 45), 15:30 en Haría (km 103), 16:45 en el cruce de Teseguite (km 138) y 11 h 30 min desde la salida individual; meta 17 h desde la salida individual (guía 2024).",
+   "url": "https://www.clublasanta.com/app/webroot/uploads/pages/sports/events/ironman-lanzarote/im-athlete-guide-2024_en.pdf"
+  },
   "clima_tipico": {
    "mes": "mayo",
    "aire_max_c": 25,
@@ -811,11 +871,32 @@
    "natacion.temperatura_agua_tipica_c": "https://www.ironman.com/races/im-lanzarote/course",
    "bici.perfil_oficial": "https://www.ironman.com/races/im-lanzarote/course",
    "bici.drafting_permitido": "https://www.ironman.com/races/im-lanzarote/faqs",
-   "avituallamientos": "https://www.ironman.com/races/im-lanzarote/course"
+   "avituallamientos": "https://www.ironman.com/races/im-lanzarote/course",
+   "logistica": [
+    "https://www.ironman.com/races/im-lanzarote/course"
+   ],
+   "bici.desnivel_positivo_m": "https://www.clublasanta.com/app/webroot/uploads/pages/sports/events/ironman-lanzarote/im-athlete-guide-2024_en.pdf",
+   "carrera.desnivel_m": "https://www.clublasanta.com/app/webroot/uploads/pages/sports/events/ironman-lanzarote/im-athlete-guide-2024_en.pdf",
+   "cortes_horarios": "https://www.clublasanta.com/app/webroot/uploads/pages/sports/events/ironman-lanzarote/im-athlete-guide-2024_en.pdf",
+   "avituallamientos.km": "https://www.clublasanta.com/app/webroot/uploads/pages/sports/events/ironman-lanzarote/im-athlete-guide-2024_en.pdf"
   },
   "notas": [
-   "La guía del atleta con cortes y avituallamientos definitivos se publica cerca de la prueba (las FAQ oficiales remiten a ella)."
-  ]
+   "La guía del atleta con cortes y avituallamientos definitivos se publica cerca de la prueba (las FAQ oficiales remiten a ella).",
+   "Guía del atleta 2024 de Club La Santa, organizador (la de 2026 no está publicada y los enlaces de ironman.com están rotos): rolling start de grupos de edad 7:10-7:20; check-out de bici y bolsas 19:00-0:30."
+  ],
+  "logistica": {
+   "salida": {
+    "lugar": "Playa Grande, Puerto del Carmen",
+    "lat": null,
+    "lon": null
+   },
+   "meta": null,
+   "dorsal": null,
+   "feria": null,
+   "consigna": null,
+   "cajones": null,
+   "transporte": null
+  }
  },
  {
   "id": "im-leeds",

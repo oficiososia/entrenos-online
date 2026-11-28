@@ -1,6 +1,18 @@
 import { describe, expect, it } from "vitest";
 
-import { candidatosDeCiudad, elegirSede, elegirSedeOsm, fuenteDeCoordenadas, urlDeLaSede, urlNominatim, zonasEsperadas } from "./coordenadas";
+import {
+  candidatosDeCiudad,
+  candidatosDeLugar,
+  elegirLugarOsm,
+  elegirSede,
+  elegirSedeOsm,
+  fuenteDeCoordenadas,
+  LUGAR_MAXIMO_DE_LA_SEDE_M,
+  urlDeLaSede,
+  urlNominatim,
+  urlNominatimLugar,
+  zonasEsperadas,
+} from "./coordenadas";
 
 const RESPUESTA = {
   results: [
@@ -87,5 +99,41 @@ describe("coordenadas de la sede", () => {
     expect(elegirSedeOsm(r, zonasEsperadas(null, "Peguera (Calvià, Mallorca)"))).toMatchObject({ lat: 39.54, enSuZona: true });
     expect(elegirSedeOsm([r[0]], zonasEsperadas(null, "Peguera (Calvià, Mallorca)"))).toMatchObject({ enSuZona: false });
     expect(zonasEsperadas(null, "Sevilla")).toEqual([]);
+  });
+});
+
+describe("la salida y la meta (logistica)", () => {
+  const SEDE_SEVILLA = { lat: 37.3886, lon: -5.9953 };
+
+  it("busca el lugar con la ciudad (sin lo de entre paréntesis, sin repetirla) y el país", () => {
+    const u = new URL(urlNominatimLugar("Avenida de María Luisa", "Sevilla", "España")!);
+    expect(u.searchParams.get("q")).toBe("Avenida de María Luisa, Sevilla");
+    expect(u.searchParams.get("countrycodes")).toBe("es");
+    expect(new URL(urlNominatimLugar("Playa Grande, Puerto del Carmen", "Puerto del Carmen", "España")!).searchParams.get("q")).toBe(
+      "Playa Grande, Puerto del Carmen",
+    );
+    expect(new URL(urlNominatimLugar("Platja de Palmira", "Peguera (Calvià, Mallorca)", "España")!).searchParams.get("q")).toBe("Platja de Palmira, Peguera");
+    expect(urlNominatimLugar("x", "y", "Marte")).toBeNull();
+    expect(urlNominatimLugar("  ", "Sevilla", "España")).toBeNull();
+  });
+
+  it("sin coletillas: lo de antes de la primera coma", () => {
+    expect(candidatosDeLugar("Avenida de María Luisa, a la altura del Casino de la Exposición")).toEqual([
+      "Avenida de María Luisa, a la altura del Casino de la Exposición",
+      "Avenida de María Luisa",
+    ]);
+    expect(candidatosDeLugar("  Passeig de Gràcia ")).toEqual(["Passeig de Gràcia"]);
+  });
+
+  it("se queda con el primero a menos de 15 km de la sede; si ninguno, «lejos» y no se escribe", () => {
+    expect(LUGAR_MAXIMO_DE_LA_SEDE_M).toBe(15_000);
+    const lejos = { display_name: "Avenida de María Luisa, Madrid", lat: "40.4", lon: "-3.7" };
+    const cerca = { display_name: "Avenida de María Luisa, Sevilla", lat: "37.3770", lon: "-5.9890" };
+    const r = elegirLugarOsm([lejos, cerca], SEDE_SEVILLA);
+    expect(r).toMatchObject({ estado: "ok", nombre: "Avenida de María Luisa, Sevilla", lat: 37.377, lon: -5.989 });
+    expect(r.estado === "ok" && r.distanciaSedeM).toBeLessThan(2_000);
+    expect(elegirLugarOsm([lejos], SEDE_SEVILLA)).toMatchObject({ estado: "lejos", nombre: "Avenida de María Luisa, Madrid" });
+    expect(elegirLugarOsm([], SEDE_SEVILLA)).toEqual({ estado: "no_encontrado" });
+    expect(elegirLugarOsm({ error: "x" }, SEDE_SEVILLA)).toEqual({ estado: "no_encontrado" });
   });
 });

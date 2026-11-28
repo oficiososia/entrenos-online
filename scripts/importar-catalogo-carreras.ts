@@ -28,26 +28,41 @@
  *       (`lib/preparacion-carrera/coordenadas.ts`). Nunca pisa unas coordenadas
  *       ya puestas ni escribe una sede que no cae donde dice la ficha; en seco
  *       enseña lo que pondría y las cifras (encontradas, comprobadas, dudosas).
+ *       Después, la SALIDA y la META: `logistica.salida/meta.lugar` + ciudad con
+ *       Nominatim, solo en las que tienen `lugar` y no tienen lat/lon, y solo si
+ *       caen a menos de 15 km de la sede (`elegirLugarOsm`). Se guardan en la
+ *       base (`logistica.salida.lat/lon`), nunca en el fichero.
+ *
+ * LA LOGÍSTICA (`carreras_catalogo.logistica`, migración 20261128100000): viene
+ * del fichero SIN coordenadas; las que ya puso `--coordenadas` se conservan si
+ * el lugar es el mismo (`conservarCoordenadas`), así reimportar no las borra.
+ * Sin la migración (la columna no existe), la logística no se escribe y se avisa.
  */
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
-import { createClient } from "@supabase/supabase-js";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
 import { claveOpenMeteo } from "@/lib/meteo/open-meteo";
 import { catalogoDesdeJson, columnasQueCambian, type FilaDelCatalogo } from "@/lib/preparacion-carrera/catalogo-desde-json";
 import {
   candidatosDeCiudad,
+  candidatosDeLugar,
+  elegirLugarOsm,
   elegirSede,
   elegirSedeOsm,
   fuenteDeCoordenadas,
+  LUGAR_MAXIMO_DE_LA_SEDE_M,
   NOMINATIM_PAUSA_MS,
   NOMINATIM_USER_AGENT,
   urlDeLaSede,
   urlNominatim,
+  urlNominatimLugar,
   zonasEsperadas,
+  type LugarOsm,
   type SedeOsm,
 } from "@/lib/preparacion-carrera/coordenadas";
+import { conservarCoordenadas, logisticaDesdeJson, type Logistica } from "@/lib/preparacion-carrera/logistica";
 import { TABLAS_PREPARAR } from "@/lib/preparacion-carrera/modelo";
 
 const arg = (k: string) => process.argv.find((a) => a.startsWith(`--${k}=`))?.slice(k.length + 3);
@@ -74,6 +89,7 @@ function leerFicheros(): FilaDelCatalogo[] {
       continue;
     }
     console.log(`· ${nombre}: ${r.filas.length} carreras`);
+    for (const a of r.avisos) console.log(`    ! descartado: ${a}`);
     todas.push(...r.filas);
   }
   const claves = new Set<string>();
@@ -112,6 +128,23 @@ async function main(): Promise<void> {
   if (error) throw new Error(`No se ha podido leer el catálogo (¿migración 20261127100000 aplicada?): ${error.code} ${error.message}`);
   const porClave = new Map((existentes ?? []).map((e) => [String(e.clave), e as Record<string, unknown>]));
 
+  // ¿Existe ya la columna `logistica` (migración 20261128100000)? Sin ella, no se escribe.
+  const conLogistica = !(await sb.from(TABLAS_PREPARAR.catalogo).select("logistica").limit(1)).error;
+  if (!conLogistica) {
+    const cuantas = filas.filter((f) => f.logistica).length;
+    console.log(`\n! La columna carreras_catalogo.logistica aún no existe (migración 20261128100000 sin aplicar): ${cuantas} logísticas del fichero NO se escriben.`);
+  }
+  for (const f of filas) {
+    // Las coordenadas de salida y meta son de la base (las puso --coordenadas): se conservan.
+    f.logistica = conLogistica ? conservarCoordenadas(f.logistica, porClave.get(f.clave)?.logistica) : null;
+  }
+  const paraLaBase = (f: FilaDelCatalogo): Partial<FilaDelCatalogo> => {
+    if (conLogistica) return f;
+    const resto: Partial<FilaDelCatalogo> = { ...f };
+    delete resto.logistica;
+    return resto;
+  };
+
   const nuevas: FilaDelCatalogo[] = [];
   const cambian: Array<{ fila: FilaDelCatalogo; columnas: string[] }> = [];
   let iguales = 0;
@@ -119,7 +152,7 @@ async function main(): Promise<void> {
     const e = porClave.get(f.clave);
     if (!e) nuevas.push(f);
     else {
-      const columnas = columnasQueCambian(f, e);
+      const columnas = columnasQueCambian(f, conLogistica ? e : { ...e, logistica: null });
       if (columnas.length > 0) cambian.push({ fila: f, columnas });
       else iguales++;
     }
@@ -136,7 +169,7 @@ async function main(): Promise<void> {
     return;
   }
   for (let i = 0; i < escribir.length; i += POR_LOTE) {
-    const lote = escribir.slice(i, i + POR_LOTE);
+    const lote = escribir.slice(i, i + POR_LOTE).map(paraLaBase);
     const r = await sb.from(TABLAS_PREPARAR.catalogo).upsert(lote, { onConflict: "clave,edicion" });
     if (r.error) throw new Error(`Falló el lote ${i / POR_LOTE + 1}: ${r.error.code} ${r.error.message}`);
   }
@@ -189,6 +222,82 @@ async function coordenadas(): Promise<void> {
 Encontradas ${cuenta.encontradas}/${filas.length} (${pct(cuenta.encontradas)}) · comprobadas ${cuenta.comprobadas} · sin con qué comprobar ${cuenta.sinComprobar} · NO caen donde dice la ficha ${cuenta.fueraDeSuZona} · no encontradas ${cuenta.noEncontradas} · sin ciudad ${cuenta.sinCiudad}`);
   for (const d of dudosas) console.log(`  ! ${d}`);
   console.log(APPLY ? `Puestas ${cuenta.puestas} coordenadas (las que no caen donde dice la ficha, no).` : "EN SECO: no se ha escrito nada. Para escribir: -- --coordenadas --apply");
+  await salidaYMeta(sb);
+}
+
+/**
+ * La salida y la meta de `logistica`: las que tienen `lugar` y no lat/lon, con
+ * Nominatim (1 petición/s), solo si caen a menos de 15 km de la sede. Se
+ * escriben en la base (nunca en el fichero) y sin tocar lo demás de la logística.
+ */
+async function salidaYMeta(sb: SupabaseClient): Promise<void> {
+  const { data, error } = await sb
+    .from(TABLAS_PREPARAR.catalogo)
+    .select("id, clave, ciudad, pais, lat, lon, logistica")
+    .eq("edicion", EDICION)
+    .not("logistica", "is", null);
+  if (error) {
+    console.log(`\nSalida y meta: no se ha podido leer la logística (¿migración 20261128100000 aplicada?): ${error.code} ${error.message}`);
+    return;
+  }
+  const filas = (data ?? []) as Array<{ id: string; clave: string; ciudad: string | null; pais: string; lat: number | null; lon: number | null; logistica: unknown }>;
+  console.log(`\nSalida y meta (edición ${EDICION}): ${filas.length} carreras con logística · a menos de ${LUGAR_MAXIMO_DE_LA_SEDE_M / 1000} km de la sede`);
+  const cuenta = { buscadas: 0, encontradas: 0, lejos: 0, noEncontradas: 0, sinSede: 0, puestas: 0 };
+  for (const f of filas) {
+    const logistica = logisticaDesdeJson(f.logistica).logistica;
+    if (!logistica) continue;
+    const nueva: Logistica = { ...logistica };
+    let cambia = false;
+    for (const punto of ["salida", "meta"] as const) {
+      const p = logistica[punto];
+      if (!p?.lugar || (p.lat !== null && p.lon !== null)) continue;
+      if (f.lat === null || f.lon === null) {
+        cuenta.sinSede++;
+        console.log(`  ? ${f.clave} ${punto}: la carrera aún no tiene sede con la que comprobarla`);
+        continue;
+      }
+      cuenta.buscadas++;
+      const r = await lugarOsm(p.lugar, f.ciudad, f.pais, { lat: f.lat, lon: f.lon });
+      if (r.estado === "ok") {
+        cuenta.encontradas++;
+        console.log(`  ${APPLY ? "✓" : "·"} ${f.clave} ${punto}: «${p.lugar}» → ${r.lat.toFixed(5)}, ${r.lon.toFixed(5)} (a ${(r.distanciaSedeM / 1000).toFixed(1)} km de la sede) · ${r.nombre}`);
+        nueva[punto] = { ...p, lat: r.lat, lon: r.lon };
+        cambia = true;
+      } else if (r.estado === "lejos") {
+        cuenta.lejos++;
+        console.log(`  ! ${f.clave} ${punto}: «${p.lugar}» sale a ${(r.distanciaSedeM / 1000).toFixed(1)} km de la sede (${r.nombre}): NO se escribe`);
+      } else {
+        cuenta.noEncontradas++;
+        console.log(`  ? ${f.clave} ${punto}: «${p.lugar}» no encontrado`);
+      }
+    }
+    if (cambia && APPLY) {
+      const w = await sb.from(TABLAS_PREPARAR.catalogo).update({ logistica: nueva }).eq("id", f.id);
+      if (w.error) throw new Error(`No se ha podido escribir la logística de ${f.clave}: ${w.error.code} ${w.error.message}`);
+      cuenta.puestas++;
+    }
+  }
+  console.log(
+    `Buscadas ${cuenta.buscadas} · encontradas ${cuenta.encontradas} · a más de ${LUGAR_MAXIMO_DE_LA_SEDE_M / 1000} km ${cuenta.lejos} · no encontradas ${cuenta.noEncontradas} · sin sede ${cuenta.sinSede}`,
+  );
+  console.log(APPLY ? `Escrita la logística de ${cuenta.puestas} carreras.` : "EN SECO: no se ha escrito nada. Para escribir: -- --coordenadas --apply");
+}
+
+/** El lugar (y sin coletillas) con la ciudad y, si no sale nada a menos de 15 km, sin ella. */
+async function lugarOsm(lugar: string, ciudad: string | null, pais: string, sede: { lat: number; lon: number }): Promise<LugarOsm> {
+  let peor: LugarOsm = { estado: "no_encontrado" };
+  const intentos = candidatosDeLugar(lugar).flatMap((l) => (ciudad ? [[l, ciudad], [l, null]] : [[l, null]]) as Array<[string, string | null]>);
+  for (const [forma, conCiudad] of intentos) {
+    const u = urlNominatimLugar(forma, conCiudad, pais);
+    if (!u) return peor;
+    const r = await fetch(u, { headers: { "User-Agent": NOMINATIM_USER_AGENT }, signal: AbortSignal.timeout(20_000) });
+    await pausa(NOMINATIM_PAUSA_MS);
+    if (!r.ok) throw new Error(`Nominatim respondió ${r.status}: se para la carga (su política no admite insistir).`);
+    const elegido = elegirLugarOsm(await r.json(), sede);
+    if (elegido.estado === "ok") return elegido;
+    if (elegido.estado === "lejos") peor = elegido;
+  }
+  return peor;
 }
 
 const pausa = (ms: number) => new Promise((listo) => setTimeout(listo, ms));

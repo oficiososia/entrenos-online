@@ -30,6 +30,11 @@
  * D-7. Puro: sin red, sin base, sin reloj propio.
  */
 
+import type { DiaD } from "./dia-d";
+import { logisticaDesdeJson, type Logistica } from "./logistica";
+import type { EntornoDelInforme } from "./entorno-del-informe";
+import type { LuzDeLaCarrera } from "./luz";
+import type { MaterialDelInforme } from "./material";
 import type { PlanDelInforme } from "./plan";
 
 /* ── Los nombres en la base (un sitio) ───────────────────────────────────── */
@@ -138,6 +143,13 @@ export interface ClimaTipico {
   nota: string | null;
 }
 
+/**
+ * LA LOGÍSTICA OFICIAL (`carreras_catalogo.logistica`): su forma y su lectura
+ * son de `logistica.ts` (un sitio; contrato en DISENO-chatbot-y-entorno.md §7.2).
+ */
+/** La columna nueva (migración del entorno y la logística, 28-nov): se pide aparte para tolerar que aún no exista. */
+export const COLUMNA_LOGISTICA = "logistica";
+
 /** Una fila de `carreras_catalogo`. */
 export interface EntradaDelCatalogo {
   id: string;
@@ -178,6 +190,8 @@ export interface EntradaDelCatalogo {
   /** La URL de cada dato: `{ "fecha": "https://…", "recorrido.bici.perfil": "https://…" }`. */
   fuentes: Record<string, string>;
   verificado_at: string | null;
+  /** La logística oficial; `null` si no hay (o la columna aún no existe en la base). */
+  logistica: Logistica | null;
 }
 
 /** Lo que se pide a la base de una entrada del catálogo (todas sus columnas de contenido). */
@@ -231,6 +245,12 @@ export interface CifrasDelInforme {
   clima: ClimaDelInforme | null;
   /** Claves de avisos fijos («calor_alto», «sin_coordenadas»…), sin texto libre. */
   avisos: string[];
+  /** El día de la carrera por horas (`dia-d.ts`): solo con hora de salida. Opcional: las filas de antes no lo traen. */
+  dia_d?: DiaD | null;
+  /** Amanecer, puesta de sol y diferencia horaria con la península (`luz.ts`). */
+  luz?: LuzDeLaCarrera | null;
+  /** La lista de material por claves y el neopreno (`material.ts`). */
+  material?: MaterialDelInforme | null;
   /**
    * TODO lo que calcularon las reglas R1–R12 y H1–H2 (`reglas.ts`), cada
    * salida con su regla y su grado de evidencia: lo que pinta el informe
@@ -240,17 +260,30 @@ export interface CifrasDelInforme {
   plan?: PlanDelInforme | null;
 }
 
-/** Las secciones de la prosa, en el orden del informe (`informe.ts`). */
+/**
+ * Las secciones del informe, en su orden (`informe.ts`, `informe-impreso.tsx`).
+ * Las cuatro del 28-nov (`logistica`, `dia_d`, `material`, `entorno`) son
+ * TABLAS por reglas, sin prosa y sin IA: la IA no ve ni la logística ni los
+ * datos de OpenStreetMap (DISENO-chatbot-y-entorno.md §3, P4).
+ */
 export const CLAVES_DE_SECCION = [
   "resumen",
   "prueba",
+  "logistica",
+  "dia_d",
   "avituallamientos",
   "nutricion",
   "dias_previos",
   "gestion",
+  "material",
   "tiempo",
+  "entorno",
 ] as const;
 export type ClaveDeSeccion = (typeof CLAVES_DE_SECCION)[number];
+
+/** Las que llevan prosa (de la IA validada o de las reglas): las del esquema de la IA (`prosa.ts`). */
+export const CLAVES_DE_SECCION_CON_PROSA = ["resumen", "prueba", "avituallamientos", "nutricion", "dias_previos", "gestion", "tiempo"] as const satisfies readonly ClaveDeSeccion[];
+export type ClaveDeSeccionConProsa = (typeof CLAVES_DE_SECCION_CON_PROSA)[number];
 
 /** Un trozo de la prosa, con las URL de las que sale. */
 export interface SeccionDelInforme {
@@ -344,13 +377,23 @@ export type FotoDeLaCarrera = Pick<
   | "normativa_url"
   | "normativa_general_url"
   | "normativa_resumen"
+  | "logistica"
 >;
+
+/** Lo que la IA ve de la carrera: la foto SIN la logística (esta tanda la IA no la recibe). */
+export type FotoParaLaIA = Omit<FotoDeLaCarrera, "logistica">;
 
 /** `informes_carrera.entradas`: lo que se usó para hacerlo (queda en la base, no va a la IA). */
 export interface EntradasDelInforme {
   respuestas: RespuestasDelFormulario;
   carrera?: FotoDeLaCarrera;
   clima?: ClimaDelInforme;
+  /**
+   * Los lugares de OpenStreetMap que usó el informe (`entorno-del-informe.ts`):
+   * leídos de `carreras_entorno` AL GENERAR (y al rehacer en D-7), recortados
+   * a los que se pintan, con su horario de OSM tal cual. No va a la IA.
+   */
+  entorno?: EntornoDelInforme | null;
   /** Lo del atleta de Nexo que use el generador: tramos y umbrales, nunca salud ni peso (`USAR_PESO_DEL_ATLETA`). */
   atleta?: Record<string, unknown>;
 }
@@ -363,7 +406,7 @@ export interface EntradasDelInforme {
  * aunque hayan dado `ia_salud`). Se arma con `entradasParaLaIA`.
  */
 export interface EntradasParaLaIA {
-  carrera: FotoDeLaCarrera;
+  carrera: FotoParaLaIA;
   respuestas: RespuestasDelFormulario;
   cifras: CifrasDelInforme;
   clima: ClimaDelInforme | null;
@@ -508,6 +551,7 @@ export function entradaDelCatalogoDeFila(f: Record<string, unknown>): EntradaDel
     extra: objeto(f.extra) ?? {},
     fuentes: fuentesDe(f.fuentes),
     verificado_at: texto(f.verificado_at),
+    logistica: logisticaDesdeJson(f.logistica).logistica,
   };
 }
 
@@ -586,7 +630,7 @@ export function entradasParaLaIA(
 ): EntradasParaLaIA {
   const limpias = validarRespuestas(respuestas);
   if (!limpias) throw new Error("entradasParaLaIA: respuestas no válidas");
-  const fuera: EntradasParaLaIA = { carrera: fotoDeLaCarrera(carrera), respuestas: limpias, cifras, clima };
+  const fuera: EntradasParaLaIA = { carrera: fotoParaLaIA(carrera), respuestas: limpias, cifras, clima };
   if (tieneClavesProhibidasParaLaIA(fuera)) throw new Error("entradasParaLaIA: lleva una clave prohibida");
   return fuera;
 }
@@ -615,5 +659,13 @@ export function fotoDeLaCarrera(e: EntradaDelCatalogo): FotoDeLaCarrera {
     normativa_url: e.normativa_url,
     normativa_general_url: e.normativa_general_url,
     normativa_resumen: e.normativa_resumen,
+    logistica: e.logistica,
   };
+}
+
+/** La foto que ve la IA: la de siempre sin la logística. */
+export function fotoParaLaIA(e: EntradaDelCatalogo): FotoParaLaIA {
+  const { logistica: _fuera, ...resto } = fotoDeLaCarrera(e);
+  void _fuera;
+  return resto;
 }

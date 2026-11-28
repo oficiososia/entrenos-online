@@ -180,7 +180,7 @@ Pega UNO A UNO, en este orden, y comprueba que cada uno acaba sin error antes de
    `consentimientos` (`peticion_id`, `destinatario_id`, `confirmado_en`) y sus disparadores de bloqueo; el límite de peticiones en la
    base y el INTERRUPTOR del formulario, APAGADO (`formulario_publico_activo = 0`); y las RPC. SOLO CREA, sin un `drop` ni un
    `delete`: vale por el MCP. Copia idéntica: `supabase/migrations/20261127100000_preparar_carrera.sql`; probada en PGlite con la 25
-   (`lib/preparacion-carrera/migracion-preparar-carrera.test.ts`). DESPUÉS: registrar el secreto
+   (`lib/preparacion-carrera/migracion-preparar-carrera.test.ts`). DESPUÉS (OBLIGATORIO, aún sin hacer en producción): registrar el secreto
    `select private.set_webhook_secret('preparar_carrera', '<secreto de 24+>');` (el mismo valor que `PREPARAR_CARRERA_DB_SECRET`
    del servidor que llame) y, cuando se quiera, cargar el catálogo: `npm run catalogo-carreras:importar` (en seco) y luego
    `-- --apply`. Sin ella, nada cambia: el código nuevo dice «sin activar».
@@ -193,6 +193,34 @@ Pega UNO A UNO, en este orden, y comprueba que cada uno acaba sin error antes de
    `supabase/migrations/20261127110000_preparar_carrera_a_mano.sql`. Sin ella, el formulario no puede guardar (falla entero) y el
    cron RGPD registra «sin activar» para «Preparar carrera». Después: desplegar la app del entrenador (el cron) y Nexo («Mis datos»).
    El formulario sigue APAGADO hasta el visto bueno legal (`docs/legal/preparar-carrera/CHECKLIST.md`).
+
+26. `26-entorno-y-logistica.sql` — ENTORNO Y LOGÍSTICA (28-nov, «Preparar carrera», `docs/specs/preparar-carrera/DISENO-chatbot-y-entorno.md`):
+   la columna `carreras_catalogo.logistica` (salida y meta con sus coordenadas, dorsal, feria, consigna, cajones, transporte) y la tabla
+   `carreras_entorno` con hoteles, supermercados, atracciones, farmacias, urgencias, estaciones, aparcamientos, fuentes y parques de
+   alrededor de la salida (o de la sede si aún no se sabe dónde es: columna `referencia`), sacados de OpenStreetMap (ODbL: lo que los
+   muestre lleva «© OpenStreetMap contributors»). El entorno se lee igual que su carrera del catálogo (sin sesión, lo de las visibles;
+   el entrenador, todo); solo lo escribe `service_role`. SOLO CREA, sin un `drop` ni un `delete`: vale por el MCP. VA DESPUÉS DE LA 24.
+   Copia idéntica: `supabase/migrations/20261128100000_entorno_y_logistica.sql`; probada en PGlite
+   (`lib/preparacion-carrera/migracion-entorno.test.ts`). DESPUÉS, en este orden y primero en seco: `npm run catalogo-carreras:importar`
+   (trae `logistica` de los ficheros), `npm run catalogo-carreras:importar -- --coordenadas` (pone salida y meta), y
+   `npm run entorno-carreras:importar` (mide desde la salida); cada uno luego con `-- --apply`.
+
+27. `27-chat-carrera.sql` — «PREGÚNTALE A TU CARRERA», el chat de Nexo sobre un informe (28-nov, `DISENO-chatbot-y-entorno.md` §2, §5
+   y §7.3): tabla `chat_carrera_mensajes` (preguntas y respuestas con citas, herramientas, modelo y coste; el atleta lee las suyas, el
+   entrenador NO —decisión P5— y nadie escribe con sesión), el tope `max_chat_por_atleta_dia` = 20 en `private.informes_parametros`
+   (20 preguntas de la persona —sumando todas sus fichas de atleta— en las últimas 24 h, decisión P2) y dos RPC: `chat_carrera_preguntar` (el atleta: suyo y listo, el tope, guarda la
+   pregunta y da el historial corto) y `chat_carrera_responder` (el servidor de Nexo, secreto `preparar_carrera`). OJO: ese secreto
+   NO está registrado en producción (revisión del 28-nov; la 24 solo dice que hay que registrarlo). ANTES de que funcionen los
+   informes y el chat, el dueño ejecuta en el SQL Editor
+   `select private.set_webhook_secret('preparar_carrera', '<valor de PREPARAR_CARRERA_DB_SECRET>');` (el mismo valor que
+   `PREPARAR_CARRERA_DB_SECRET` en los servidores que llaman; sin él, la base rechaza el secreto y no se guarda ni un informe ni una respuesta). SOLO CREA, sin un `drop` ni un `delete`: vale por el MCP. VA DESPUÉS DE LA 24 (no necesita la 26). Copia idéntica:
+   `supabase/migrations/20261128120000_chat_carrera.sql`; probada en PGlite con la 27b (`lib/preparacion-carrera/migracion-chat-carrera.test.ts`).
+   Sin ella, Nexo dice «El chat aún no está disponible». Después: desplegar Nexo (necesita `OPENAI_API_KEY` y `PREPARAR_CARRERA_DB_SECRET`).
+   `27b-chat-carrera-a-mano.sql` — LA PARTE QUE PEGA EL DUEÑO (el MCP la rechaza: lleva un `delete` en una función): la purga
+   `chat_carrera_purgar` del cron RGPD (secreto `rgpd_purga`, ya registrado) borra las conversaciones de más de 30 días
+   (`DIAS_CHAT_CARRERA`, `lib/rgpd/plazos.ts`, decisión P1). VA DESPUÉS DE LA 27. Copia idéntica:
+   `supabase/migrations/20261128130000_chat_carrera_a_mano.sql`. Sin ella, el cron registra «sin activar» para el chat y las
+   conversaciones solo se van con su informe. Después: desplegar la app del entrenador (el cron).
 
 Ya aplicada (no repetir): `20261108130000_metas_mensuales_grupo.sql` (metas mensuales).
 

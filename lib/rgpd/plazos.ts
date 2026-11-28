@@ -39,6 +39,12 @@
  *     `ANOS_PRUEBA_CONSENTIMIENTO` (es prueba). La prueba de cada casilla
  *     queda bloqueada 3 años como la del atleta. Lo ejecuta
  *     `preparar_carrera_purgar` (`lib/rgpd/purga-preparar-carrera.ts`).
+ *   · «PREGÚNTALE A TU CARRERA», el chat de Nexo sobre un informe (migraciones
+ *     20261128120000/130000; decisión P1 del dueño, 28-nov-2026, spec
+ *     docs/specs/preparar-carrera/DISENO-chatbot-y-entorno.md §5): cada
+ *     pregunta y respuesta `DIAS_CHAT_CARRERA` desde que se escribe (y antes,
+ *     si se borra su informe). Lo ejecuta `chat_carrera_purgar`
+ *     (`lib/rgpd/purga-chat-carrera.ts`), en el mismo cron.
  *
  * Puro: sin BD ni reloj propio (la hora entra por parámetro).
  */
@@ -78,6 +84,9 @@ export const MESES_LISTA_COMERCIAL = 12;
 
 /** Horas que se guardan los contadores del límite de peticiones (la ventana más larga es de un día). */
 export const HORAS_CONTADORES_DE_PETICIONES = 25;
+
+/** Días que se guarda cada pregunta y respuesta del chat «Pregúntale a tu carrera» (P1, 28-nov-2026). */
+export const DIAS_CHAT_CARRERA = 30;
 
 export interface LimitesDeConservacion {
   /** Se borra por completo quien esté de baja desde ANTES de esta fecha. */
@@ -154,4 +163,9 @@ export function limitesDePrepararCarrera(ahora: Date): LimitesDePrepararCarrera 
     contadoresAntesDe: horas(HORAS_CONTADORES_DE_PETICIONES),
     enviosAntesDe: restarMeses(ahora, ANOS_PRUEBA_CONSENTIMIENTO * 12),
   };
+}
+
+/** El corte del chat «Pregúntale a tu carrera»: fuera lo escrito ANTES de esta fecha. */
+export function limiteDelChatDeLaCarrera(ahora: Date): Date {
+  return new Date(ahora.getTime() - DIAS_CHAT_CARRERA * 86_400_000);
 }

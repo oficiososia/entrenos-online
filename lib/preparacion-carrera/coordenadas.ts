@@ -15,8 +15,14 @@
  * provincia o comunidad), la que cae en su provincia si la hay; si no, la
  * primera. La sede real (un puerto, una playa) puede estar a unos km del
  * centro: para una previsión con rejilla de ~7 km, basta.
+ *
+ * Y LA SALIDA Y LA META (`logistica.salida/meta.lugar`, para medir el entorno
+ * desde donde se corre: DISENO-chatbot-y-entorno.md §7.1): con Nominatim, el
+ * lugar + la ciudad, y solo si cae a menos de `LUGAR_MAXIMO_DE_LA_SEDE_M` de
+ * la sede (`elegirLugarOsm`).
  */
 
+import { distanciaM } from "@/lib/actividades/traza";
 import { mapearGeocoding, urlGeocoding, type Municipio } from "@/lib/meteo/geocoding";
 
 /** El país del catálogo (como lo escriben los ficheros) → ISO 3166-1 alfa-2. */
@@ -188,4 +194,68 @@ export function elegirSedeOsm(json: unknown, esperadas: string[]): SedeOsm | nul
   if (esperadas.length === 0) return { ...quitar(poblaciones[0]!), enSuZona: null };
   const buena = poblaciones.find((m) => esperadas.some((e) => m.donde.includes(e)));
   return buena ? { ...quitar(buena), enSuZona: true } : { ...quitar(poblaciones[0]!), enSuZona: false };
+}
+
+// ── La salida y la meta (logistica.salida/meta.lugar) ───────────────────────
+
+/**
+ * Una salida o una meta tiene que caer a menos de esto de la sede (el centro de
+ * la ciudad del catálogo). Más lejos es otra «Playa Grande» u otra «Avenida de
+ * la Constitución»: mejor sin coordenadas que con las de otro sitio. 15 km
+ * cubren un IRONMAN cuya salida está en la playa de al lado del pueblo.
+ */
+export const LUGAR_MAXIMO_DE_LA_SEDE_M = 15_000;
+
+/** La búsqueda de un lugar de la carrera: «Avenida de María Luisa, Sevilla» (sin la ciudad si no se da). */
+export function urlNominatimLugar(lugar: string, ciudad: string | null, pais: string): string | null {
+  const iso = PAIS_ISO[pais];
+  if (!iso || !lugar.trim()) return null;
+  // La ciudad sin lo de entre paréntesis («Peguera (Calvià, Mallorca)» → Peguera).
+  const pueblo = ciudad ? ciudad.replace(/\([^)]*\)/g, " ").replace(/\s+/g, " ").trim() : "";
+  const params = new URLSearchParams({
+    q: pueblo && !sinTildes(lugar).includes(sinTildes(pueblo)) ? `${lugar}, ${pueblo}` : lugar,
+    countrycodes: iso.toLowerCase(),
+    format: "jsonv2",
+    limit: "5",
+    "accept-language": "es",
+  });
+  return `https://nominatim.openstreetmap.org/search?${params.toString()}`;
+}
+
+/**
+ * Las formas en que se busca un lugar: tal cual y, si lleva coletillas tras
+ * una coma («Avenida de María Luisa, a la altura del Casino de la
+ * Exposición»), solo lo de antes de la primera coma. Medido el 28-nov: con la
+ * coletilla, Nominatim no encuentra nada.
+ */
+export function candidatosDeLugar(lugar: string): string[] {
+  const limpio = lugar.replace(/\s+/g, " ").trim();
+  const cabeza = limpio.split(",")[0]!.trim();
+  return [...new Set([limpio, cabeza].filter((t) => t.length > 2))];
+}
+
+export type LugarOsm =
+  | { estado: "ok"; nombre: string; lat: number; lon: number; distanciaSedeM: number }
+  | { estado: "lejos"; nombre: string; distanciaSedeM: number }
+  | { estado: "no_encontrado" };
+
+const metrosEntre = (a: { lat: number; lon: number }, b: { lat: number; lon: number }) => Math.round(distanciaM([a.lat, a.lon], [b.lat, b.lon]));
+
+/**
+ * De la respuesta de Nominatim al lugar elegido: el PRIMERO (Nominatim ordena
+ * por relevancia) que cae a menos de `maximoM` de la sede. Si ninguno, «lejos»
+ * con el más cercano (para enseñarlo en la pasada en seco), y no se escribe.
+ */
+export function elegirLugarOsm(json: unknown, sede: { lat: number; lon: number }, maximoM = LUGAR_MAXIMO_DE_LA_SEDE_M): LugarOsm {
+  if (!Array.isArray(json)) return { estado: "no_encontrado" };
+  const puntos = json
+    .map((r) => (r && typeof r === "object" ? (r as Record<string, unknown>) : null))
+    .map((r) => (r ? { nombre: String(r.display_name ?? r.name ?? ""), lat: Number(r.lat), lon: Number(r.lon) } : null))
+    .filter((p): p is { nombre: string; lat: number; lon: number } => !!p && Number.isFinite(p.lat) && Number.isFinite(p.lon))
+    .map((p) => ({ ...p, distanciaSedeM: metrosEntre(sede, p) }));
+  if (puntos.length === 0) return { estado: "no_encontrado" };
+  const bueno = puntos.find((p) => p.distanciaSedeM <= maximoM);
+  if (bueno) return { estado: "ok", ...bueno };
+  const cercano = [...puntos].sort((a, b) => a.distanciaSedeM - b.distanciaSedeM)[0]!;
+  return { estado: "lejos", nombre: cercano.nombre, distanciaSedeM: cercano.distanciaSedeM };
 }

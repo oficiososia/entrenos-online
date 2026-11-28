@@ -1,0 +1,487 @@
+{
+  "_que_es": "DATOS DE MUESTRA para ver y probar los bloques del informe sin la base (tests y la página temporal de Nexo). Los LUGARES y sus horarios son INVENTADOS (nombres «Muestra …»). La logística y la hora de salida son las REALES de los ficheros de datos (28-nov-2026): Sevilla, de medias-maratones-espana-2027.json (zurichmaratonsevilla.es); IRONMAN Barcelona, de triatlones-2027.json (guía oficial del atleta 2026). Copia idéntica en entrenos-atleta/lib/preparacion-carrera/.",
+  "maraton-sevilla": {
+    "sede": {
+      "lat": 37.3891,
+      "lon": -5.9845
+    },
+    "logistica": {
+      "salida": {
+        "lugar": "Avenida de María Luisa, a la altura del Casino de la Exposición",
+        "lat": 37.3786,
+        "lon": -5.9878
+      },
+      "meta": {
+        "lugar": "Paseo de las Delicias, a la altura de la Glorieta de Buenos Aires",
+        "lat": null,
+        "lon": null
+      },
+      "dorsal": {
+        "lugar": "FIBES, Palacio de Exposiciones y Congresos",
+        "direccion": "Avda. Alcalde Luis Uruñuela, 1, 41020 Sevilla",
+        "dias": [
+          {
+            "fecha": "2027-02-19",
+            "desde": "10:00",
+            "hasta": "20:00"
+          },
+          {
+            "fecha": "2027-02-20",
+            "desde": "10:00",
+            "hasta": "20:00"
+          }
+        ],
+        "url": "https://www.zurichmaratonsevilla.es/zms-recogida-dorsal-y-bolsa-del-corredor"
+      },
+      "feria": {
+        "nombre": "Feria de la carrera (Expo Marathon)",
+        "lugar": "Pabellones de FIBES, Sevilla",
+        "url": "https://www.zurichmaratonsevilla.es/zm2-feria-del-corredor"
+      },
+      "consigna": {
+        "lugar": "Avenida Santiago Montoto, Puerto de Sevilla (junto al Acuario)",
+        "cierre": null,
+        "url": "https://www.zurichmaratonsevilla.es/zms-guardarropa"
+      },
+      "cajones": null,
+      "transporte": {
+        "nota": "Los autobuses de TUSSAM refuerzan frecuencias hacia la feria (19 y 20 feb) y la salida; el día de la prueba son gratis de 6:00 a 18:00 con el dorsal.",
+        "url": "https://www.zurichmaratonsevilla.es/zms-transportes"
+      }
+    },
+    "entorno": [
+      {
+        "tipo": "hotel",
+        "nombre": "Hotel Muestra Prado",
+        "osm_tipo": "way",
+        "osm_id": 100001,
+        "lat": 37.3795,
+        "lon": -5.9862,
+        "distancia_m": 220,
+        "subtipo": "hotel",
+        "referencia": "salida",
+        "datos": {
+          "estrellas": 4,
+          "web": "https://example.org/hotel-prado"
+        }
+      },
+      {
+        "tipo": "hotel",
+        "nombre": "Hostal Muestra Triana",
+        "osm_tipo": "node",
+        "osm_id": 100002,
+        "lat": 37.381,
+        "lon": -5.991,
+        "distancia_m": 480,
+        "subtipo": "guest_house",
+        "referencia": "salida",
+        "datos": {}
+      },
+      {
+        "tipo": "hotel",
+        "nombre": "Apartamentos Muestra Parque",
+        "osm_tipo": "node",
+        "osm_id": 100003,
+        "lat": 37.383,
+        "lon": -5.985,
+        "distancia_m": 610,
+        "subtipo": "apartment",
+        "referencia": "salida",
+        "datos": {
+          "web": "https://example.org/apartamentos-parque"
+        }
+      },
+      {
+        "tipo": "hotel",
+        "nombre": "Hotel Muestra Exposición",
+        "osm_tipo": "way",
+        "osm_id": 100004,
+        "lat": 37.374,
+        "lon": -5.99,
+        "distancia_m": 940,
+        "subtipo": "hotel",
+        "referencia": "salida",
+        "datos": {
+          "estrellas": 3
+        }
+      },
+      {
+        "tipo": "hotel",
+        "nombre": "Hotel Muestra Giralda",
+        "osm_tipo": "way",
+        "osm_id": 100005,
+        "lat": 37.386,
+        "lon": -5.992,
+        "distancia_m": 1850,
+        "subtipo": "hotel",
+        "referencia": "salida",
+        "datos": {
+          "estrellas": 5,
+          "web": "https://example.org/hotel-giralda"
+        }
+      },
+      {
+        "tipo": "supermercado",
+        "nombre": "Supermercado Muestra Uno",
+        "osm_tipo": "node",
+        "osm_id": 200001,
+        "lat": 37.38,
+        "lon": -5.986,
+        "distancia_m": 310,
+        "subtipo": "supermarket",
+        "referencia": "salida",
+        "datos": {
+          "horario": "Mo-Sa 09:00-21:30; Su off",
+          "marca": "Muestra"
+        }
+      },
+      {
+        "tipo": "supermercado",
+        "nombre": "Supermercado Muestra Dos",
+        "osm_tipo": "node",
+        "osm_id": 200002,
+        "lat": 37.381,
+        "lon": -5.989,
+        "distancia_m": 560,
+        "subtipo": "supermarket",
+        "referencia": "salida",
+        "datos": {
+          "horario": "Mo-Su 08:00-22:00"
+        }
+      },
+      {
+        "tipo": "supermercado",
+        "nombre": "Supermercado Muestra Tres",
+        "osm_tipo": "node",
+        "osm_id": 200003,
+        "lat": 37.383,
+        "lon": -5.99,
+        "distancia_m": 870,
+        "subtipo": "supermarket",
+        "referencia": "salida",
+        "datos": {
+          "horario": "Mo-Fr 09:00-14:00, Sa 10:00-14:00"
+        }
+      },
+      {
+        "tipo": "supermercado",
+        "nombre": "Supermercado Muestra Cuatro",
+        "osm_tipo": "node",
+        "osm_id": 200004,
+        "lat": 37.384,
+        "lon": -5.984,
+        "distancia_m": 1120,
+        "subtipo": "supermarket",
+        "referencia": "salida",
+        "datos": {}
+      },
+      {
+        "tipo": "farmacia",
+        "nombre": "Farmacia",
+        "osm_tipo": "node",
+        "osm_id": 300001,
+        "lat": 37.3801,
+        "lon": -5.9871,
+        "distancia_m": 260,
+        "subtipo": "pharmacy",
+        "referencia": "salida",
+        "datos": {
+          "horario": "Mo-Fr 09:30-21:00; Sa 10:00-14:00",
+          "nombre_generico": true
+        }
+      },
+      {
+        "tipo": "farmacia",
+        "nombre": "Farmacia Muestra 24 h",
+        "osm_tipo": "node",
+        "osm_id": 300002,
+        "lat": 37.384,
+        "lon": -5.99,
+        "distancia_m": 990,
+        "subtipo": "pharmacy",
+        "referencia": "salida",
+        "datos": {
+          "horario": "24/7"
+        }
+      },
+      {
+        "tipo": "urgencias",
+        "nombre": "Hospital Muestra",
+        "osm_tipo": "way",
+        "osm_id": 400001,
+        "lat": 37.37,
+        "lon": -5.98,
+        "distancia_m": 1400,
+        "subtipo": "hospital",
+        "referencia": "salida",
+        "datos": {
+          "direccion": "Avenida de Muestra 1, 41013 Sevilla"
+        }
+      },
+      {
+        "tipo": "estacion",
+        "nombre": "Parada Muestra Prado",
+        "osm_tipo": "node",
+        "osm_id": 500001,
+        "lat": 37.38,
+        "lon": -5.987,
+        "distancia_m": 240,
+        "subtipo": "tram_stop",
+        "referencia": "salida",
+        "datos": {}
+      },
+      {
+        "tipo": "estacion",
+        "nombre": "Estación Muestra San Bernardo",
+        "osm_tipo": "node",
+        "osm_id": 500002,
+        "lat": 37.382,
+        "lon": -5.98,
+        "distancia_m": 820,
+        "subtipo": "station",
+        "referencia": "salida",
+        "datos": {}
+      },
+      {
+        "tipo": "aparcamiento",
+        "nombre": "Aparcamiento Muestra Paseo",
+        "osm_tipo": "way",
+        "osm_id": 600001,
+        "lat": 37.377,
+        "lon": -5.989,
+        "distancia_m": 380,
+        "subtipo": "underground",
+        "referencia": "salida",
+        "datos": {}
+      },
+      {
+        "tipo": "fuente",
+        "nombre": "Fuente de agua potable",
+        "osm_tipo": "node",
+        "osm_id": 700001,
+        "lat": 37.3779,
+        "lon": -5.9881,
+        "distancia_m": 90,
+        "subtipo": "drinking_water",
+        "referencia": "salida",
+        "datos": {
+          "nombre_generico": true
+        }
+      },
+      {
+        "tipo": "fuente",
+        "nombre": "Fuente de agua potable",
+        "osm_tipo": "node",
+        "osm_id": 700002,
+        "lat": 37.3772,
+        "lon": -5.9861,
+        "distancia_m": 230,
+        "subtipo": "drinking_water",
+        "referencia": "salida",
+        "datos": {
+          "nombre_generico": true
+        }
+      },
+      {
+        "tipo": "parque",
+        "nombre": "Parque Muestra de María Luisa",
+        "osm_tipo": "way",
+        "osm_id": 800001,
+        "lat": 37.376,
+        "lon": -5.9885,
+        "distancia_m": 300,
+        "subtipo": "park",
+        "referencia": "salida",
+        "datos": {
+          "wikidata": "Q1"
+        }
+      },
+      {
+        "tipo": "atraccion",
+        "nombre": "Plaza Muestra",
+        "osm_tipo": "way",
+        "osm_id": 900001,
+        "lat": 37.377,
+        "lon": -5.987,
+        "distancia_m": 180,
+        "subtipo": "attraction",
+        "referencia": "salida",
+        "datos": {
+          "wikidata": "Q2"
+        }
+      },
+      {
+        "tipo": "atraccion",
+        "nombre": "Museo Muestra",
+        "osm_tipo": "way",
+        "osm_id": 900002,
+        "lat": 37.375,
+        "lon": -5.986,
+        "distancia_m": 420,
+        "subtipo": "museum",
+        "referencia": "salida",
+        "datos": {
+          "web": "https://example.org/museo"
+        }
+      },
+      {
+        "tipo": "atraccion",
+        "nombre": "Torre Muestra",
+        "osm_tipo": "way",
+        "osm_id": 900003,
+        "lat": 37.382,
+        "lon": -5.996,
+        "distancia_m": 1300,
+        "subtipo": "monument",
+        "referencia": "salida",
+        "datos": {}
+      }
+    ]
+  },
+  "im-barcelona": {
+    "sede": {
+      "lat": 41.6139,
+      "lon": 2.6563
+    },
+    "hora_salida": "07:55",
+    "logistica": {
+      "salida": {
+        "lugar": "Playa de Calella",
+        "lat": null,
+        "lon": null
+      },
+      "meta": {
+        "lugar": "Playa de Calella",
+        "lat": null,
+        "lon": null
+      },
+      "dorsal": {
+        "lugar": "Carpa de registro, Platja del Garbí, Calella",
+        "direccion": null,
+        "dias": [],
+        "url": "https://www.ironman.com/sites/default/files/2026-09/AG%20ESP.pdf"
+      },
+      "feria": {
+        "nombre": "Área Expo",
+        "lugar": "Passeig Manuel Puigvert, Calella",
+        "url": "https://www.ironman.com/sites/default/files/2026-09/AG%20ESP.pdf"
+      },
+      "consigna": {
+        "lugar": "Área de transición, campo de fútbol (bolsas blancas)",
+        "cierre": null,
+        "url": "https://www.ironman.com/sites/default/files/2026-09/AG%20ESP.pdf"
+      },
+      "cajones": null,
+      "transporte": null
+    },
+    "entorno": [
+      {
+        "tipo": "hotel",
+        "nombre": "Hotel Muestra Mar",
+        "osm_tipo": "way",
+        "osm_id": 110001,
+        "lat": 41.612,
+        "lon": 2.659,
+        "distancia_m": 150,
+        "subtipo": "hotel",
+        "referencia": "salida",
+        "datos": {
+          "estrellas": 4
+        }
+      },
+      {
+        "tipo": "hotel",
+        "nombre": "Hotel Muestra Riera",
+        "osm_tipo": "way",
+        "osm_id": 110002,
+        "lat": 41.614,
+        "lon": 2.655,
+        "distancia_m": 590,
+        "subtipo": "hotel",
+        "referencia": "salida",
+        "datos": {
+          "estrellas": 3,
+          "web": "https://example.org/hotel-riera"
+        }
+      },
+      {
+        "tipo": "supermercado",
+        "nombre": "Supermercado Muestra Calella",
+        "osm_tipo": "node",
+        "osm_id": 210001,
+        "lat": 41.613,
+        "lon": 2.657,
+        "distancia_m": 360,
+        "subtipo": "supermarket",
+        "referencia": "salida",
+        "datos": {
+          "horario": "Mo-Sa 09:00-21:00; Su 09:00-14:00"
+        }
+      },
+      {
+        "tipo": "farmacia",
+        "nombre": "Farmacia Muestra Calella",
+        "osm_tipo": "node",
+        "osm_id": 310001,
+        "lat": 41.614,
+        "lon": 2.656,
+        "distancia_m": 480,
+        "subtipo": "pharmacy",
+        "referencia": "salida",
+        "datos": {
+          "horario": "Mo-Fr 09:00-21:00; Sa 09:00-14:00; Su,PH off"
+        }
+      },
+      {
+        "tipo": "urgencias",
+        "nombre": "Hospital Muestra Comarcal",
+        "osm_tipo": "way",
+        "osm_id": 410001,
+        "lat": 41.645,
+        "lon": 2.7,
+        "distancia_m": 5200,
+        "subtipo": "hospital",
+        "referencia": "salida",
+        "datos": {}
+      },
+      {
+        "tipo": "estacion",
+        "nombre": "Estación Muestra de Calella",
+        "osm_tipo": "node",
+        "osm_id": 510001,
+        "lat": 41.6125,
+        "lon": 2.6585,
+        "distancia_m": 200,
+        "subtipo": "station",
+        "referencia": "salida",
+        "datos": {}
+      },
+      {
+        "tipo": "parque",
+        "nombre": "Parque Muestra Dalmau",
+        "osm_tipo": "way",
+        "osm_id": 810001,
+        "lat": 41.615,
+        "lon": 2.655,
+        "distancia_m": 650,
+        "subtipo": "park",
+        "referencia": "salida",
+        "datos": {}
+      },
+      {
+        "tipo": "atraccion",
+        "nombre": "Faro Muestra",
+        "osm_tipo": "way",
+        "osm_id": 910001,
+        "lat": 41.609,
+        "lon": 2.668,
+        "distancia_m": 700,
+        "subtipo": "attraction",
+        "referencia": "salida",
+        "datos": {
+          "wikidata": "Q3"
+        }
+      }
+    ]
+  }
+}

@@ -22,6 +22,8 @@ describe("los ficheros reales", () => {
     expect(formatoDe(PIE)).toBe("pie");
     const r = catalogoDesdeJson(PIE, 2027, "medias-maratones-espana-2027.json");
     expect(r.errores).toEqual([]);
+    // La logística que traigan, bien formada: nada descartado.
+    expect(r.avisos).toEqual([]);
     expect(r.filas).toHaveLength(PIE.length);
     expect(new Set(r.filas.map((f) => f.clave)).size).toBe(PIE.length);
     const sevilla = r.filas.find((f) => f.clave === "maraton-sevilla")!;
@@ -45,7 +47,8 @@ describe("los ficheros reales", () => {
       normativa_url: "https://www.zurichmaratonsevilla.es/zms-reglamento",
     });
     // Nada estimado: ni la distancia de la maratón ni un desnivel que no viene.
-    expect(sevilla.recorrido).toEqual({});
+    // (El circuito y su tipo sí vienen, de la web oficial.)
+    expect(sevilla.recorrido).toEqual({ carrera: { circuito: expect.stringMatching(/María Luisa/), tipo_circuito: "urbano" } });
   });
 
   it("una salida con oleadas guarda la primera hora y el texto entero en notas", () => {
@@ -58,6 +61,8 @@ describe("los ficheros reales", () => {
     expect(formatoDe(TRI)).toBe("triatlon");
     const r = catalogoDesdeJson(TRI, 2027, "triatlones-2027.json");
     expect(r.errores).toEqual([]);
+    // La logística que traigan, bien formada: nada descartado.
+    expect(r.avisos).toEqual([]);
     expect(r.filas).toHaveLength(TRI.length);
     const austria = r.filas.find((f) => f.clave === "im-austria")!;
     expect(austria).toMatchObject({ deporte: "triathlon", distancia: "ironman", fecha: "2027-06-13", pais: "Austria", region: "europa" });
@@ -74,8 +79,43 @@ describe("los ficheros reales", () => {
     // Cada fuente del fichero llega (con su nombre nuevo o el de siempre).
     for (const e of TRI as Array<{ id: string; fuentes: Record<string, string> }>) {
       const fila = r.filas.find((f) => f.clave === e.id)!;
-      expect(Object.keys(fila.fuentes)).toHaveLength(Object.keys(e.fuentes).length);
+      // (las de `logistica.<bloque>` salen también de las URL de la logística: se cuentan aparte)
+      const sinLogistica = (ks: string[]) => ks.filter((k) => !k.startsWith("logistica"));
+      expect(sinLogistica(Object.keys(fila.fuentes))).toHaveLength(sinLogistica(Object.keys(e.fuentes)).length);
     }
+  });
+
+  it("triatlón: la hora de salida (HH:MM, el resto a notas), la logística y las notas de tramo", () => {
+    const r = catalogoDesdeJson(TRI, 2027, "triatlones-2027.json");
+    const bcn = r.filas.find((f) => f.clave === "im-barcelona")!;
+    expect(bcn.hora_salida).toBe("07:55");
+    expect(bcn.fuentes.hora_salida).toMatch(/^https:\/\/www\.ironman\.com\//);
+    // La guía oficial 2026 nombra la Platja Gran para la salida; la meta solo sale en un mapa (sin nombre: no se pone).
+    expect(bcn.logistica!.salida).toEqual({ lugar: "Platja Gran, Calella", lat: null, lon: null });
+    expect(bcn.logistica!.meta ?? null).toBeNull();
+    expect(bcn.logistica!.dorsal!.url).toMatch(/^https:\/\//);
+    expect(bcn.fuentes["logistica.dorsal"]).toBe(bcn.logistica!.dorsal!.url);
+    // La lista de URL de `fuentes.logistica` del fichero: la primera y las demás numeradas.
+    expect(bcn.fuentes.logistica).toMatch(/^https:\/\//);
+    expect(bcn.fuentes["logistica[1]"]).toMatch(/^https:\/\//);
+    const lzt = r.filas.find((f) => f.clave === "im-lanzarote")!;
+    expect(lzt.logistica).toEqual({ salida: { lugar: "Playa Grande, Puerto del Carmen", lat: null, lon: null } });
+
+    const uno = TRI.find((e) => (e as { id: string }).id === "im-barcelona") as Record<string, unknown>;
+    const con = (extra: Record<string, unknown>) => catalogoDesdeJson([{ ...uno, ...extra }], 2027, "x").filas[0]!;
+    expect(con({ hora_salida: "7:55" }).hora_salida).toBeNull();
+    expect(con({ hora_salida: "7:55" }).notas).toContain("Salida: 7:55");
+    expect(con({ hora_salida: "07:55 (rolling start hasta 08:35)" })).toMatchObject({ hora_salida: "07:55" });
+    expect(con({ hora_salida: null }).hora_salida).toBeNull();
+    // Las notas de neopreno, desnivel y drafting de cada tramo se leen.
+    const notas = con({
+      natacion: { ...(uno.natacion as object), nota_neopreno: "Neopreno obligatorio por debajo de 16 °C" },
+      bici: { ...(uno.bici as object), nota_desnivel: "Dos subidas largas" },
+      carrera: { ...(uno.carrera as object), nota_desnivel: "Llano junto al mar" },
+    }).recorrido;
+    expect(notas.natacion!.notas).toContain("Neopreno obligatorio por debajo de 16 °C");
+    expect(notas.bici!.notas).toContain("Dos subidas largas");
+    expect(notas.carrera!.notas).toContain("Llano junto al mar");
   });
 
   it("los cortes y avituallamientos con texto oficial y por tramo", () => {
@@ -99,6 +139,42 @@ describe("las reglas", () => {
     expect(catalogoDesdeJson([uno, { ...uno, nombre_oficial: "Otra" }], 2027, "x").errores[0]).toMatch(/repetida/);
     expect(catalogoDesdeJson([{ ...uno, distancia: "10k" }], 2027, "x").errores[0]).toMatch(/desconocida/);
     expect(catalogoDesdeJson({}, 2027, "x").errores).toEqual(["el fichero no es una lista"]);
+  });
+
+  it("logistica: entra la forma de §7.2, sus URL van a fuentes, lo mal formado se avisa sin parar nada", () => {
+    const uno = PIE[0] as Record<string, unknown>;
+    const r = catalogoDesdeJson(
+      [
+        {
+          ...uno,
+          fuentes: { ...(uno.fuentes as object), "logistica.feria": "https://otra.example/feria" },
+          logistica: {
+            salida: { lugar: "Avenida de María Luisa", lat: 37.4, lon: -5.9 },
+            dorsal: { lugar: "FIBES", dias: [{ fecha: "2027-02-19", desde: "10:00", hasta: "20:00" }, { fecha: "19/02", desde: "10:00" }], url: "https://dorsal.example" },
+            feria: { nombre: "Expo", url: "https://feria.example" },
+            cajones: { cierre: "8:15" },
+          },
+        },
+      ],
+      2027,
+      "x",
+    );
+    expect(r.errores).toEqual([]);
+    const [f] = r.filas;
+    expect(f!.logistica).toEqual({
+      salida: { lugar: "Avenida de María Luisa", lat: null, lon: null },
+      dorsal: { lugar: "FIBES", direccion: null, dias: [{ fecha: "2027-02-19", desde: "10:00", hasta: "20:00" }], url: "https://dorsal.example" },
+      feria: { nombre: "Expo", lugar: null, url: "https://feria.example" },
+    });
+    expect(f!.fuentes["logistica.dorsal"]).toBe("https://dorsal.example");
+    // La del fichero manda sobre la del bloque.
+    expect(f!.fuentes["logistica.feria"]).toBe("https://otra.example/feria");
+    expect(r.avisos).toHaveLength(4);
+    expect(r.avisos.every((a) => a.startsWith("fila 1 ("))).toBe(true);
+    // Sin logística: null, y ningún aviso.
+    const sinLogistica = catalogoDesdeJson([{ ...uno, logistica: undefined }], 2027, "x");
+    expect(sinLogistica.filas[0]!.logistica).toBeNull();
+    expect(sinLogistica.avisos).toEqual([]);
   });
 
   it("la pasada en seco dice qué columnas cambian, sin falsos cambios por el orden de las claves", () => {

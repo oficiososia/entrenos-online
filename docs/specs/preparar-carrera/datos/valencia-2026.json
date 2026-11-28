@@ -1,0 +1,87 @@
+[
+  {
+    "nombre_oficial": "Valencia Trinidad Alfonso Maratón",
+    "distancia": "maraton",
+    "fecha": "2026-12-06",
+    "fecha_2026": null,
+    "fecha_estado": "confirmada_oficial",
+    "ciudad": "Valencia",
+    "provincia": "Valencia",
+    "comunidad": "Comunidad Valenciana",
+    "web_oficial": "https://www.valenciaciudaddelrunning.com",
+    "url_reglamento": "https://www.valenciaciudaddelrunning.com/en/marathon/regulations-valencia-marathon/",
+    "circuito": "Salida en la Plaça de la Marató y meta en la Ciutat de les Arts i les Ciències (sobre el lago del Hemisfèric); pasa por el puente de Monteolivet y El Cabanyal",
+    "desnivel_positivo_m": null,
+    "tipo_circuito": "urbano",
+    "recorrido_gpx_url": null,
+    "avituallamientos": [
+      {
+        "km": "5,5; 10; 14,5; 18,7; 23; 28,3; 33,1; 37,1; 40,4",
+        "da": ["agua", "isotónica"]
+      },
+      {
+        "km": "desde el 23 (mismos puestos)",
+        "da": ["plátano", "orejones"]
+      },
+      {
+        "km": "16,2; 25,8; 34 (puntos de geles)",
+        "da": ["geles", "geles con cafeína"]
+      },
+      {
+        "km": "meta",
+        "da": ["agua", "isotónica"]
+      }
+    ],
+    "tiempo_corte": "5 h 30 min desde el paso por la línea de salida; quien pase el km 25 después de las 12:57 se retira",
+    "salida_hora": "08:15 (oleada 1; oleadas cada 10 min hasta la 9 a las 09:35)",
+    "participantes_aprox": null,
+    "sello": null,
+    "fuentes": {
+      "fecha": "https://www.valenciaciudaddelrunning.com/en/marathon/",
+      "salida_hora": "https://www.valenciaciudaddelrunning.com/en/marathon/regulations-valencia-marathon/",
+      "tiempo_corte": "https://www.valenciaciudaddelrunning.com/en/marathon/race-guide/",
+      "avituallamientos": "https://www.valenciaciudaddelrunning.com/en/marathon/race-guide/",
+      "url_reglamento": "https://www.valenciaciudaddelrunning.com/en/marathon/regulations-valencia-marathon/",
+      "circuito": "https://www.valenciaciudaddelrunning.com/en/marathon/official-route-marathon/",
+      "tipo_circuito": "https://www.valenciaciudaddelrunning.com/en/marathon/regulations-valencia-marathon/",
+      "recorrido_planos": "https://cdn1.valenciaciudaddelrunning.com/wp-content/uploads/2026/11/plano-recorrido-42k-2026.pdf",
+      "logistica.salida": "https://www.valenciaciudaddelrunning.com/en/marathon/official-route-marathon/",
+      "logistica.meta": "https://www.valenciaciudaddelrunning.com/en/marathon/official-route-marathon/",
+      "logistica.dorsal": "https://www.valenciaciudaddelrunning.com/en/marathon/race-guide/",
+      "logistica.feria": "https://www.valenciaciudaddelrunning.com/en/marathon/race-guide/",
+      "logistica.consigna": "https://www.valenciaciudaddelrunning.com/en/marathon/race-guide/",
+      "logistica.cajones": "https://www.valenciaciudaddelrunning.com/en/marathon/race-guide/",
+      "logistica.transporte": "https://www.valenciaciudaddelrunning.com/en/marathon/race-guide/"
+    },
+    "notas": "Edición 2026 (domingo 6-dic-2026). Oleadas por tiempo acreditado: 1 <2:50 a las 08:15; 2 2:50-2:59 a las 08:25; 3 3:00-3:11 a las 08:35; 4 3:12-3:19 a las 08:45; 5 3:20-3:31 a las 08:55; 6 3:32-3:42 a las 09:05; 7 3:43-3:55 a las 09:15; 8 3:56-4:09 a las 09:25; 9 más de 4:10 a las 09:35. Los cajones abren a las 07:15; la guía dice que la salida cierra 15 min después del último pistoletazo y no da hora de cierre de cajones. El reglamento da avituallamientos en km 5, 10, 15, 20, 25, 30, 32, 35, 37,5 y 40; aquí se usan los km de la guía del corredor 2026 (más precisos); discrepancia sin resolver. Puntos de asistencia rápida (vaselina y spray) en km 24,5, 29,5 y 34,2. Dorsal: el reglamento escribe «jueves 4 de diciembre» (errata, es el 3). No se entregan dorsales el domingo. La web no da cifra de desnivel (solo «circuito plano»). Sin GPX ni KML oficial: solo plano del recorrido en PDF e imagen, y un visor de Google My Maps. Consigna: servicio abierto de 06:30 a 16:00, solo reservado antes, no hay hora de cierre de entrega publicada.",
+    "logistica": {
+      "salida": { "lugar": "Plaça de la Marató, Valencia", "lat": null, "lon": null },
+      "meta": { "lugar": "Ciutat de les Arts i les Ciències, sobre el lago del Hemisfèric, Valencia", "lat": null, "lon": null },
+      "dorsal": {
+        "lugar": "Expo 42K, Feria Valencia",
+        "direccion": "Av. de les Fires, s/n, 46035 València",
+        "dias": [
+          { "fecha": "2026-12-03", "desde": "17:00", "hasta": "21:00" },
+          { "fecha": "2026-12-04", "desde": "09:00", "hasta": "21:00" },
+          { "fecha": "2026-12-05", "desde": "09:00", "hasta": "19:00" }
+        ],
+        "url": "https://www.valenciaciudaddelrunning.com/en/marathon/race-guide/"
+      },
+      "feria": {
+        "nombre": "Expo 42K",
+        "lugar": "Feria Valencia (acceso en Metrovalencia línea 4)",
+        "url": "https://www.valenciaciudaddelrunning.com/en/marathon/race-guide/"
+      },
+      "consigna": {
+        "lugar": "Avenida del Profesor López Piñero, zona de carpas junto al grabado de medallas (solo con reserva previa)",
+        "cierre": null,
+        "url": "https://www.valenciaciudaddelrunning.com/en/marathon/race-guide/"
+      },
+      "cajones": null,
+      "transporte": {
+        "nota": "Metrovalencia línea 10 hasta Amado Granell-Montolivet desde las 6:00 del domingo; los corredores reciben una tarjeta con 4 viajes gratis del 4 al 7 de diciembre.",
+        "url": "https://www.valenciaciudaddelrunning.com/en/marathon/race-guide/"
+      }
+    }
+  }
+]
