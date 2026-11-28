@@ -13,8 +13,11 @@
  * plan-implementacion.md §2): todos los modelos se resuelven a través de
  * `resolveModel(provider, modelId)`, para que migrar una tarea a otro
  * proveedor sea un cambio de config (catálogo `ModelId` + mapping), no un
- * grep por el repo. V1 solo tiene proveedor "openai" cableado; el hueco para
- * "anthropic" queda documentado abajo (sin instalar `@ai-sdk/anthropic` aún).
+ * grep por el repo. Por el AI SDK solo va "openai". "anthropic" va por el SDK
+ * OFICIAL `@anthropic-ai/sdk` (`lib/ai/claude.ts`), no por un adaptador del
+ * AI SDK: hoy solo «Preparar carrera» (`race_report_prose`, decisión del
+ * dueño del 28-nov-2026). Esas tareas no tienen `LanguageModel`: su modelo se
+ * lee con `claudeModelFor(task)`.
  */
 
 import { openai } from "@ai-sdk/openai";
@@ -73,16 +76,25 @@ export type AiTask =
    * La prosa del informe «Preparar carrera» en la regeneración de D-7 (cron,
    * lib/preparacion-carrera/regenerar-d7.ts): párrafos cortos con marcadores
    * encima de cifras por reglas. La primera versión la escribe Nexo
-   * (`entrenos-atleta/lib/ai/modelos.ts`, misma elección de modelo).
+   * (`entrenos-atleta/lib/ai/modelos.ts`, misma elección de modelo). Con
+   * Claude por el SDK oficial (`lib/ai/claude.ts`); la guía en PDF
+   * (`scripts/guia-carrera/generar.ts --con-ia`) usa el mismo modelo.
    */
   | "race_report_prose";
 
 /**
- * Proveedores soportados por `resolveModel`. Solo "openai" está cableado en
- * V1; "anthropic" es el hueco para el A/B/migración de V2 (no instalar
- * `@ai-sdk/anthropic` todavía, ver plan-implementacion.md Fase 0).
+ * Proveedores. "openai" va por el AI SDK (`resolveModel`); "anthropic", por
+ * el SDK oficial (`lib/ai/claude.ts`, `claudeModelFor`), nunca por el AI SDK.
  */
 export type ModelProvider = "openai" | "anthropic";
+
+/**
+ * Los modelos de Claude que la app sabe pagar (`MODEL_PRICING`). Pasar de
+ * `claude-opus-5-5` a `claude-sonnet-5-5` o `claude-haiku-5-5` es cambiar el
+ * `modelId` de la tarea en `TASK_MODEL_SPEC`: los tres aceptan lo que se les
+ * manda (pensamiento adaptativo, `effort`, salida estructurada).
+ */
+export type ClaudeModelId = "claude-opus-5-5" | "claude-sonnet-5-5" | "claude-haiku-5-5";
 
 /**
  * Catálogo tipado de modelos candidatos. Union cerrada para que
@@ -119,11 +131,10 @@ export function resolveModel(provider: ModelProvider, modelId: ModelId) {
     case "openai":
       return openai(modelId);
     case "anthropic":
-      // TODO(V2): cablear `@ai-sdk/anthropic` cuando el A/B lo justifique
-      // (ver plan-implementacion.md §2, "V2: habilitar A/B real"). No
-      // instalar la dependencia todavía.
+      // Claude va por el SDK oficial (`lib/ai/claude.ts`, `claudeModelFor`),
+      // no por un adaptador del AI SDK: no hay `LanguageModel` que devolver.
       throw new Error(
-        `Proveedor "anthropic" aún no está cableado (V2). Modelo solicitado: ${modelId}`,
+        `Proveedor "anthropic": va por el SDK oficial (lib/ai/claude.ts), no por el AI SDK. Modelo solicitado: ${modelId}`,
       );
     default:
       throw new Error(`Proveedor de modelo desconocido: ${provider as string}`);
@@ -131,10 +142,9 @@ export function resolveModel(provider: ModelProvider, modelId: ModelId) {
 }
 
 /** Entrada del mapping tarea → (proveedor, modelo). */
-interface TaskModelSpec {
-  provider: ModelProvider;
-  modelId: ModelId;
-}
+type TaskModelSpec =
+  | { provider: "openai"; modelId: ModelId }
+  | { provider: "anthropic"; modelId: ClaudeModelId };
 
 /**
  * Mapping tarea → (proveedor, modelo). Única fuente de verdad: de aquí se
@@ -234,26 +244,42 @@ const TASK_MODEL_SPEC = {
   // ─── gpt-5-nano: parsing y tareas mecánicas ────────────────────────
   workout_parse: { provider: "openai", modelId: "gpt-5-nano" },
 
-  // ─── gpt-6-luna: prosa corta con marcadores (Preparar carrera) ─────
-  // La IA no pone ninguna cifra (las pone el código, marcadores `{{…}}`) y un
-  // validador rechaza lo que no cumpla: basta la gama pequeña. Frente a
-  // gpt-5-nano (más barato por token) se eligió la misma que Nexo para la
-  // primera versión del informe, así la D-7 suena igual que el original. Si
-  // las secciones caen al texto por reglas a menudo, subir aquí.
-  race_report_prose: { provider: "openai", modelId: "gpt-6-luna" },
+  // ─── Claude: prosa corta con marcadores (Preparar carrera) ─────────
+  // Decisión del dueño (28-nov-2026): la prueba del sistema va con Claude, no
+  // con OpenAI, por el SDK oficial (`lib/ai/claude.ts`). La IA no pone
+  // ninguna cifra (las pone el código, marcadores `{{…}}`) y un validador
+  // rechaza lo que no cumpla. El mismo modelo que Nexo para la primera
+  // versión (`entrenos-atleta/lib/ai/modelos.ts`, `CLAUDE_DE_PREPARAR_CARRERA`),
+  // así la D-7 suena igual que el original: si cambia allí, que cambie aquí.
+  // Cambiar de modelo es ESTA línea (sonnet o haiku 5.5, ya en `MODEL_PRICING`).
+  race_report_prose: { provider: "anthropic", modelId: "claude-opus-5-5" },
 } as const satisfies Record<AiTask, TaskModelSpec>;
 
+/** Las tareas que van con Claude por el SDK oficial (no tienen `LanguageModel`). */
+export type ClaudeTask = {
+  [K in AiTask]: (typeof TASK_MODEL_SPEC)[K]["provider"] extends "anthropic" ? K : never;
+}[AiTask];
+
+/** Las tareas que van por el AI SDK. */
+export type AiSdkTask = Exclude<AiTask, ClaudeTask>;
+
+/** El modelo de Claude de una tarea que va por el SDK oficial (`lib/ai/claude.ts`). */
+export function claudeModelFor(task: ClaudeTask): ClaudeModelId {
+  return TASK_MODEL_SPEC[task].modelId;
+}
+
 /**
- * Modelo Vercel AI SDK por tarea. Usado por los endpoints.
+ * Modelo Vercel AI SDK por tarea. Usado por los endpoints. Solo las tareas
+ * del AI SDK: las de Claude no tienen `LanguageModel` (`claudeModelFor`).
  *
  * El parámetro de retorno tiene el tipo de `resolveModel(...)` para que se
  * pueda pasar directo a `generateObject`, `streamObject`, `streamText`.
  */
 export const MODEL_FOR_TASK = Object.fromEntries(
-  (Object.entries(TASK_MODEL_SPEC) as [AiTask, TaskModelSpec][]).map(
-    ([task, spec]) => [task, resolveModel(spec.provider, spec.modelId)],
+  (Object.entries(TASK_MODEL_SPEC) as [AiTask, TaskModelSpec][]).flatMap(([task, spec]) =>
+    spec.provider === "openai" ? [[task, resolveModel(spec.provider, spec.modelId)]] : [],
   ),
-) as Record<AiTask, ReturnType<typeof resolveModel>>;
+) as Record<AiSdkTask, ReturnType<typeof resolveModel>>;
 
 /**
  * Devuelve el modelo a usar para una tarea concreta.
@@ -262,7 +288,7 @@ export const MODEL_FOR_TASK = Object.fromEntries(
  * (base del A/B de V2, ver plan-implementacion.md Fase 0). Sin `override`,
  * el comportamiento es idéntico al de antes de la indirección.
  */
-export function modelFor(task: AiTask, opts?: { override?: ModelId }) {
+export function modelFor(task: AiSdkTask, opts?: { override?: ModelId }) {
   if (opts?.override) {
     const spec = TASK_MODEL_SPEC[task];
     return resolveModel(spec.provider, opts.override);

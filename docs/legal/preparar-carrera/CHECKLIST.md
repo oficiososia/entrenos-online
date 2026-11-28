@@ -43,13 +43,14 @@
 | **DU-11** | Firmar la **EIPD** (eligiendo A o B) y pasar las actividades 11-13 a `registro-de-actividades.md` | — | **Sí** |
 | **DU-12** | El entrenador **aprueba** las plantillas del informe, el descargo y una muestra de 10 informes; y decide **quién contesta** las peticiones de derechos (plazo: un mes) | — | **Sí** |
 | **DU-13** | Nombre y marca de la página (riesgo «Nexo», auditoría M-01) | No usar «Nexo» en la página pública hasta la búsqueda de marca | No |
+| **DU-14** | **El encargado de la IA cambia de OpenAI a Anthropic** (28-nov-2026: la prosa del informe, la D-7, el chat de la carrera y la guía en PDF van con Claude por el SDK oficial). Antes de producción: **(1)** el **registro de tratamientos** (REGISTRO §3, actividades 11-13) con Anthropic como encargado de estas tareas; **(2)** la **política de privacidad** («Quién más los trata» del formulario y §12/§14) con Anthropic en vez de OpenAI; **(3)** el **DPA de Anthropic** aceptado y guardado (J-09); **(4)** la **transferencia internacional** a EE. UU. con su garantía (DPF si Anthropic está adherido **[VERIFICAR]**, o cláusulas tipo) apuntada en el registro y en la política. Anthropic **no tiene `store: false`**: lo que guarda de cada llamada lo dicen su política de retención de la API y el contrato; valorar pedir **retención cero** **[VERIFICAR]**. Y un **límite de gasto** en su consola (F-04). OpenAI sigue de encargado solo para «Dónde entrenar» de Nexo, fuera de esta página | Hacerlo todo antes de encender | **Sí** |
 
 ## 1. Los bloqueantes, en una tabla
 
 | # | Qué | Quién |
 |---|---|---|
 | 1 | Roles (AB-01) y si es actividad económica, con su aviso legal (AB-02, DU-08) | Abogado → Dueño |
-| 2 | Contrato de encargo ampliado y firmado; DPA de Supabase, Vercel, OpenAI y del proveedor de correo, con su garantía de transferencia apuntada | Dueño |
+| 2 | Contrato de encargo ampliado y firmado; DPA de Supabase, Vercel, Anthropic (DU-14; OpenAI ya no para esta página) y del proveedor de correo, con su garantía de transferencia apuntada | Dueño |
 | 3 | Elegir proveedor de correo, dominio y protección contra bots | Dueño |
 | 4 | Formulario mínimo: sin peso, sin historial digestivo, sin sexo, sin fecha de nacimiento, sin texto libre (o versión B con su casilla explícita) | Dueño decide · Producto construye |
 | 5 | Casillas separadas, la comercial sin marcar; el informe llega igual; prueba con versión y texto | Producto |
@@ -140,7 +141,7 @@ Coste: unos cuantos que no confirmen. Se acepta.
 | F-01 | **Protección contra bots** en el envío del formulario (no en cada visita) | RGPD 32 | Producto · Dueño (DU-09) | **Sí** |
 | F-02 | Campo trampa invisible y tiempo mínimo de relleno | RGPD 32 | Producto | **Sí** |
 | F-03 | **Límites**: por IP (con huella, no la IP en claro) y por correo (p. ej. 3 peticiones al día por correo, 10 por IP **[a calibrar]**); reenvíos de confirmación limitados | RGPD 32 | Producto | **Sí** |
-| F-04 | **Tope diario de informes** y **límite de gasto** de OpenAI en su panel, con aviso al dueño al llegar | Disponibilidad (RGPD 32.1.b); «gratis, primera regla» | Producto · Dueño | **Sí** |
+| F-04 | **Tope diario de informes** y **límite de gasto** del proveedor de IA en su panel (Anthropic desde el 28-nov, DU-14; antes OpenAI), con aviso al dueño al llegar | Disponibilidad (RGPD 32.1.b); «gratis, primera regla» | Producto · Dueño | **Sí** |
 | F-05 | La escritura entra por **una función del servidor que valida** (zod) y no por una inserción abierta a `anon`; RLS sin lectura pública | RGPD 32; auditoría S-04 | Producto | **Sí** |
 | F-06 | La protección elegida, si guarda algo en el dispositivo, apuntada en la política §12 como técnica de seguridad | LSSI 22.2 | Producto | **Sí** |
 
@@ -164,7 +165,7 @@ Coste: unos cuantos que no confirmen. Se acepta.
 | H-05 | Descargo corto en formulario y correos; recuadro en la portada del PDF; avisos junto a la bebida; el PDF **no** va adjunto ni con cifras en el cuerpo del correo | `TEXTOS.md` §4; RGPD 32 | Producto | **Sí** |
 | H-06 | Datos de la carrera con **fecha y enlace** a la fuente oficial; los de agregadores, marcados | EIPD R-16 | Producto | **Sí** |
 | H-07 | En el PDF, «parte del texto lo ha redactado una IA» | RGPD 12-13 (transparencia); AB-09 | Producto | **Sí** |
-| H-08 | Ajustes de la API: `store: false` en cada llamada; organización con compartir datos **apagado** | RGPD 28.3, 32 | Producto · Dueño (panel) | **Sí** |
+| H-08 | Ajustes de la API: `store: false` en cada llamada; organización con compartir datos **apagado**. **Desde el 28-nov la IA de estas tareas es Anthropic** (DU-14): su API no tiene `store`; lo que retiene, por su política y el contrato (J-09). El chat va en bucle propio, sin los hilos de mensajes del servidor | RGPD 28.3, 32 | Producto · Dueño (panel) | **Sí** |
 | H-09 | El entrenador revisa plantillas y una muestra de 10 informes de carreras distintas (corta, media, maratón, triatlón largo, calor) | EIPD R-02; DU-12 | Dueño | **Sí** |
 | H-10 | Sin marcas comerciales de productos ni declaraciones de salud de alimentos | Reglamento (CE) 1924/2006 | Producto | No |
 
@@ -189,6 +190,7 @@ Coste: unos cuantos que no confirmen. Se acepta.
 | J-06 | Protección contra bots | **Vercel BotID Basic (elegida el 28-nov)**: cubierta por el DPA de Vercel (J-02); confirmar qué señales ve, si las usa para sí y qué guarda en el dispositivo (F-06) | 🟡 Elegida, por verificar en el DPA | Dueño | **Sí** |
 | J-07 | Contrato de encargo | Ampliado con actividades 11-13 y estos subencargados; firmado | ❌ Sin firmar | Dueño | **Sí** |
 | J-08 | `proveedores.md` | Filas nuevas con todo lo anterior | ❌ | Producto (tras el dueño) | **Sí** |
+| J-09 | Anthropic (Claude) | **Encargado de la IA de esta página desde el 28-nov-2026** (DU-14): DPA aceptado y guardado; DPF o cláusulas tipo apuntadas en el registro de tratamientos y en la política de privacidad; retención de la API leída y, si se puede, retención cero pedida **[VERIFICAR]**; límite de gasto en su consola; `ANTHROPIC_API_KEY` solo en el servidor (Vercel de las dos apps) | ❌ Sin DPA ni transferencia apuntada | Dueño | **Sí** |
 
 ### K. Documentos
 

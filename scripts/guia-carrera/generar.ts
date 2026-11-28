@@ -9,24 +9,29 @@
  *
  * NO ESCRIBE en la base ni en el repo: los PDF van a `--salida=` (por defecto,
  * la carpeta temporal del sistema). NO llama a OpenAI; la IA es opcional
- * (`--con-ia`), por defecto Claude con el AI SDK, y solo si el paquete del
- * proveedor está instalado (no se instala desde aquí).
+ * (`--con-ia`): Claude con el SDK oficial y el MISMO cliente que la app
+ * (`lib/ai/claude.ts`, `ANTHROPIC_API_KEY` de `.env.local`), con el modelo de
+ * `race_report_prose` (`lib/ai/model-config.ts`) salvo `--modelo=`.
  *
  * USO:
  *   npx tsx --env-file=.env.local --tsconfig scripts/eval/tsconfig.json scripts/guia-carrera/generar.ts \
  *     --clave=maraton-sevilla --edicion=2027 [--fichero=<json>] [--entrenador="Club"] \
- *     [--whatsapp=+34600000000] [--correo=hola@club.es] [--textos=<json>] [--con-ia [--modelo=anthropic:claude-opus-5-5]] \
+ *     [--whatsapp=+34600000000] [--correo=hola@club.es] [--textos=<json>] [--con-ia [--modelo=claude-sonnet-5-5]] \
  *     [--gpx=<gpx oficial>] [--fotos=<carpeta>] [--formato=movil|a4|los-dos] [--salida=<carpeta>] \
  *     [--capturas=<carpeta>] [--prueba-interna] [--sin-red] [--sin-base]
  */
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
+import type Anthropic from "@anthropic-ai/sdk";
+import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { chromium } from "@playwright/test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { GuiaCarrera, type FormatoDeLaGuia } from "@/components/preparacion-carrera/guia-carrera";
+import { clienteDeClaude, nombreDeClaude, porQueFallo, tokensDeClaude } from "@/lib/ai/claude";
+import { claudeModelFor, type ClaudeModelId } from "@/lib/ai/model-config";
 import { ATRIBUCION_OPEN_METEO, claveOpenMeteo } from "@/lib/meteo/open-meteo";
 import { guiaDeLaCarrera, usarPrevision, type GuiaDeCarrera, type OpcionesDeLaGuia } from "@/lib/preparacion-carrera/guia-carrera";
 import { aplicarTextos, ESQUEMA_DE_TEXTOS, leerTextosDeFichero, textosDeLaIa, type RedactorDeLaGuia, type TextosParciales } from "@/lib/preparacion-carrera/guia-textos";
@@ -48,29 +53,53 @@ const FORMATOS: Record<FormatoDeLaGuia, { ancho_mm: number; alto_mm: number; px:
   a4: { ancho_mm: 210, alto_mm: 297, px: 794, mapaRecorrido: 500, mapaAlrededores: 500 },
 };
 
-const PROVEEDORES_PROHIBIDOS = new Set(["openai"]);
+const MODELOS_DE_CLAUDE: readonly ClaudeModelId[] = ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"];
+const FORMATO_DE_LOS_TEXTOS = zodOutputFormat(ESQUEMA_DE_TEXTOS);
 
-/** El redactor de la IA con el AI SDK: `proveedor:modelo` (por defecto Claude). Sin el paquete del proveedor, no se instala: se dice. */
-async function redactorConIa(modelo: string): Promise<RedactorDeLaGuia> {
-  const [proveedor, id] = modelo.includes(":") ? (modelo.split(":", 2) as [string, string]) : ["anthropic", modelo];
-  if (PROVEEDORES_PROHIBIDOS.has(proveedor)) throw new Error(`--modelo: «${proveedor}» no se usa en la guía (decisión del dueño, 28-nov)`);
-  const paquete = `@ai-sdk/${proveedor}`;
-  let crear: ((id: string) => unknown) | null = null;
-  try {
-    const m = (await import(paquete)) as Record<string, unknown>;
-    crear = (m[proveedor] as ((id: string) => unknown) | undefined) ?? null;
-  } catch {
-    throw new Error(`--con-ia necesita «${paquete}», que no está instalado. No se instala desde aquí: es decisión del dueño (npm install -D ${paquete}).`);
+/**
+ * El redactor de la IA: Claude con el cliente de la app (`lib/ai/claude.ts`),
+ * salida estructurada con `ESQUEMA_DE_TEXTOS`, pensamiento adaptativo y
+ * `effort: "medium"`, sin `temperature` ni `top_p`. Solo modelos de Claude
+ * (OpenAI no se usa en la guía: decisión del dueño, 28-nov). Se mira
+ * `stop_reason` antes de leer el texto; si no es `end_turn`, se quedan las
+ * plantillas.
+ */
+function redactorConIa(pedido: string | undefined): RedactorDeLaGuia {
+  const id = (pedido ?? claudeModelFor("race_report_prose")).replace(/^anthropic:/, "");
+  if (!MODELOS_DE_CLAUDE.includes(id as ClaudeModelId)) {
+    throw new Error(`--modelo: «${pedido}» no vale; uno de ${MODELOS_DE_CLAUDE.join(", ")} (la guía solo usa Claude, decisión del dueño, 28-nov)`);
   }
-  if (!crear) throw new Error(`«${paquete}» no exporta «${proveedor}»`);
-  const { generateObject } = await import("ai");
-  const model = crear(id);
+  const cliente = clienteDeClaude();
+  if (!cliente) throw new Error("--con-ia necesita ANTHROPIC_API_KEY (en .env.local, con --env-file).");
   return async ({ sistema, prompt }) => {
     try {
-      const r = await generateObject({ model: model as Parameters<typeof generateObject>[0]["model"], schema: ESQUEMA_DE_TEXTOS, system: sistema, prompt });
-      return { textos: r.object, uso: { modelo: `${proveedor}:${id}`, entrada: r.usage?.inputTokens ?? 0, salida: r.usage?.outputTokens ?? 0 } };
+      const r = await cliente.messages.create(
+        {
+          model: id,
+          max_tokens: 16_000,
+          system: sistema,
+          messages: [{ role: "user", content: prompt }],
+          thinking: { type: "adaptive" },
+          output_config: { effort: "medium", format: FORMATO_DE_LOS_TEXTOS },
+        },
+        { signal: AbortSignal.timeout(120_000), maxRetries: 1 },
+      );
+      const t = tokensDeClaude(r.usage);
+      const uso = { modelo: nombreDeClaude(r), entrada: t.entrada, salida: t.salida };
+      if (r.stop_reason !== "end_turn") {
+        console.warn(`  (IA: paró con «${r.stop_reason}»; se quedan las plantillas)`);
+        return { textos: null, uso };
+      }
+      const texto = r.content.find((b): b is Anthropic.TextBlock => b.type === "text")?.text ?? "";
+      let textos: unknown = null;
+      try {
+        textos = JSON.parse(texto);
+      } catch {
+        console.warn("  (IA: la respuesta no es JSON; se quedan las plantillas)");
+      }
+      return { textos, uso };
     } catch (x) {
-      console.warn(`  (IA: ${x instanceof Error ? x.message.split("\n")[0] : x}; se quedan las plantillas)`);
+      console.warn(`  (IA: ${porQueFallo(x)}; se quedan las plantillas)`);
       return { textos: null, uso: null };
     }
   };
@@ -147,7 +176,7 @@ async function main(): Promise<void> {
   const ctx = { hayCarga: false, hayPrevision: base.rasgos.prevision };
   const capas: TextosParciales[] = [];
   if (bandera("con-ia")) {
-    const redactor = await redactorConIa(arg("modelo") ?? "anthropic:claude-opus-5-5");
+    const redactor = redactorConIa(arg("modelo"));
     const datos = { nombre: e.nombre, ciudad: e.ciudad, fecha: e.fecha, distancia: base.carrera.distancia_texto, circuito: base.carrera.tipo_circuito, hora_salida: e.hora_salida, corredores: e.participantes_aprox, sello: e.sello };
     const ia = await textosDeLaIa(redactor, datos, base.rasgos, base.marcadores, base.plantillas, ctx);
     console.log(`  · IA: ${ia.conIa ? `${ia.aplicados.length} campos aplicados, ${ia.rechazos.length} rechazados` : "sin respuesta: plantillas"}${ia.uso ? ` (${ia.uso.modelo}, ${ia.uso.entrada}+${ia.uso.salida} tokens)` : ""}`);

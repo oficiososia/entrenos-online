@@ -37,6 +37,16 @@ export const MODEL_PRICING = {
     output_per_m: 0,
     cached_input_per_m: 0.02,
   },
+  // Claude 5.5 (precios de la API de Anthropic, nov-2026), por el SDK oficial
+  // (`lib/ai/claude.ts`): «Preparar carrera» (`race_report_prose`, la guía en
+  // PDF y, en Nexo, el chat de la carrera; misma tabla en
+  // `entrenos-atleta/lib/ai/modelos.ts`). La clave es el modelo QUE CONTESTÓ.
+  // Lectura de caché: 0,20 $ en Opus 5.5 y 0,10 $ en Sonnet 5.5 (los de
+  // Anthropic); en Haiku 5.5, el 10 % de la entrada por convención. Haiku 5.5:
+  // su precio vale hasta 100 K tokens de entrada (aquí se manda muy poco).
+  "anthropic/claude-opus-5-5": { input_per_m: 4.0, output_per_m: 20.0, cached_input_per_m: 0.2 },
+  "anthropic/claude-sonnet-5-5": { input_per_m: 2.0, output_per_m: 10.0, cached_input_per_m: 0.1 },
+  "anthropic/claude-haiku-5-5": { input_per_m: 0.1, output_per_m: 0.5, cached_input_per_m: 0.01 },
   "anthropic/claude-sonnet-4-7": { input_per_m: 3.0, output_per_m: 15.0, cached_input_per_m: 0.30 },
   "anthropic/claude-sonnet-4-6": { input_per_m: 3.0, output_per_m: 15.0, cached_input_per_m: 0.30 },
   "anthropic/claude-haiku-4-5": { input_per_m: 1.0, output_per_m: 5.0, cached_input_per_m: 0.10 },

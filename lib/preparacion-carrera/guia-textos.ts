@@ -534,7 +534,7 @@ export interface UsoDeLaIaDeLaGuia {
   salida: number;
 }
 
-/** La llamada al modelo; la arma el script con el AI SDK. Nunca lanza: si falla, `textos: null`. */
+/** La llamada al modelo; la arma el script con Claude (`lib/ai/claude.ts`). Nunca lanza: si falla, `textos: null`. */
 export type RedactorDeLaGuia = (peticion: { sistema: string; prompt: string }) => Promise<{ textos: unknown; uso: UsoDeLaIaDeLaGuia | null }>;
 
 export const SISTEMA_DE_LA_GUIA = `Redactas en español de España, tuteando, los textos de una guía de carrera igual para todos los corredores (no es un plan personal). Recibes un JSON con datos públicos de la carrera, sus rasgos, los marcadores disponibles y unos textos de partida.
