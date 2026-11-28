@@ -29,11 +29,14 @@ import path from "node:path";
 import { PGlite } from "@electric-sql/pglite";
 import { beforeAll, describe, expect, it } from "vitest";
 
-import { CLAVES_PROHIBIDAS_PARA_LA_IA, LIMITES_NUMERICOS_DE_RESPUESTA, VALORES_DE_RESPUESTA } from "./modelo";
+import { CLAVES_PROHIBIDAS_PARA_LA_IA, correoValido, LIMITES_NUMERICOS_DE_RESPUESTA, VALORES_DE_RESPUESTA } from "./modelo";
 
 const DIR = path.resolve(__dirname, "../../supabase/migrations");
 const PRIMERA = readFileSync(path.join(DIR, "20261127100000_preparar_carrera.sql"), "utf8");
 const A_MANO = readFileSync(path.join(DIR, "20261127110000_preparar_carrera_a_mano.sql"), "utf8");
+// Los arreglos de docs/specs/preparar-carrera/SEGURIDAD-FORMULARIO.md (S-01, S-03, S-13, S-16), encima.
+const SEGURIDAD = readFileSync(path.join(DIR, "20261128140000_seguridad_formulario.sql"), "utf8");
+const ENTREGABLE_SEGURIDAD = path.resolve(__dirname, "../../docs/entregables/aplicar-en-supabase/28-seguridad-formulario.sql");
 
 const u = (n: number) => `00000000-0000-0000-0000-${String(n).padStart(12, "0")}`;
 const COACH = u(1);
@@ -188,6 +191,8 @@ beforeAll(async () => {
   await db.exec(A_MANO);
   await db.exec(PRIMERA);
   await db.exec(A_MANO);
+  await db.exec(SEGURIDAD);
+  await db.exec(SEGURIDAD);
   await db.exec(`
     insert into public.carreras_catalogo (id, clave, edicion, nombre, deporte, distancia, fecha, fecha_estado, visible) values
       ('${CAT_OK}', 'maraton-sevilla', 2027, 'Maratón de Sevilla', 'run', 'marathon', current_date + 60, 'confirmada_oficial', true),
@@ -646,5 +651,143 @@ describe("las listas de la base y las del código coinciden", () => {
     const linea = PRIMERA.split("\n").find((l) => l.includes("strict $.**"))!;
     const enSql = [...linea.matchAll(/exists\(@\.([a-z_]+)\)/g)].map((x) => x[1]);
     expect(enSql.sort()).toEqual([...CLAVES_PROHIBIDAS_PARA_LA_IA].sort());
+  });
+});
+
+describe("los arreglos de SEGURIDAD-FORMULARIO.md (20261128140000_seguridad_formulario)", () => {
+  const limpiarContadores = async () => {
+    await admin();
+    await q(`delete from private.informes_peticiones`);
+  };
+  const parametro = async (clave: string, valor: number) => {
+    await admin();
+    await q(`update private.informes_parametros set valor = $2 where clave = $1`, [clave, valor]);
+  };
+
+  it("S-01: una sola IP que insiste NO cierra el formulario a los demás; el global solo cuenta lo válido", async () => {
+    await parametro("formulario_publico_activo", 1);
+    await limpiarContadores();
+    const unaIp = "e".repeat(64);
+    for (let i = 0; i < 120; i++) await pedir({ ipHuella: unaIp, email: "basura" });
+    expect((await pedir({ ipHuella: unaIp, email: "s01-atacante@ejemplo.es" })).resultado).toBe("demasiadas");
+    expect((await pedir({ email: "s01-persona@ejemplo.es" })).resultado).toBe("ok");
+    await admin();
+    expect(await q(`select ambito, cuenta from private.informes_peticiones where ambito like 'global%' order by ambito`)).toEqual([
+      { ambito: "global_dia", cuenta: 1 },
+      { ambito: "global_hora", cuenta: 1 },
+    ]);
+  });
+
+  it("S-01: tampoco lo cierra una avalancha de peticiones inválidas desde muchas IP", async () => {
+    await limpiarContadores();
+    for (let i = 0; i < 120; i++) await pedir({ email: "no-es-un-correo" });
+    for (let i = 0; i < 40; i++) await pedir({ email: `s01-raras${i}@ejemplo.es`, respuestas: { peso_kg: 70 } });
+    expect((await pedir({ email: "s01-otra@ejemplo.es" })).resultado).toBe("ok");
+  });
+
+  it("S-01: el global sigue frenando las VÁLIDAS (freno de emergencia)", async () => {
+    await limpiarContadores();
+    await parametro("max_global_hora", 2);
+    expect((await pedir({ email: "s01-g1@ejemplo.es" })).resultado).toBe("ok");
+    expect((await pedir({ email: "s01-g2@ejemplo.es" })).resultado).toBe("ok");
+    expect((await pedir({ email: "s01-g3@ejemplo.es" })).resultado).toBe("demasiadas");
+    await parametro("max_global_hora", 100);
+    await admin();
+    expect(await q(`select 1 from public.peticiones_informe where email = 's01-g3@ejemplo.es'`)).toEqual([]);
+  });
+
+  it("S-03: «ya_pedida» devuelve la petición (el servidor le manda su enlace por correo) y cuenta en el tope del correo", async () => {
+    await limpiarContadores();
+    const r = await pedir({ email: "s03@ejemplo.es" });
+    expect((await confirmar(String(r.ficha_confirmacion))).resultado).toBe("ok");
+    expect(await pedir({ email: "s03@ejemplo.es" })).toEqual({ resultado: "ya_pedida", peticion_id: r.peticion_id });
+    expect((await pedir({ email: "s03@ejemplo.es" })).resultado).toBe("ya_pedida");
+    expect((await pedir({ email: "s03@ejemplo.es" })).resultado).toBe("demasiadas");
+  });
+
+  it("S-16: quien repite la petición de otra persona sin confirmar NO anula su enlace, ni pisa sus respuestas, ni la apunta a la lista comercial", async () => {
+    await limpiarContadores();
+    const victima = await pedir({ email: "s16@ejemplo.es", respuestas: { objetivo: "terminar" }, casillas: [CASILLA_INFORME, comercial(false)] });
+    const tercero = await pedir({ email: "s16@ejemplo.es", respuestas: { objetivo: "competir" }, casillas: [CASILLA_INFORME, comercial(true)] });
+    expect(tercero.resultado).toBe("ok");
+    expect(tercero.peticion_id).toBe(victima.peticion_id);
+
+    const c = await confirmar(String(victima.ficha_confirmacion));
+    expect(c.resultado).toBe("ok");
+    expect(c.ficha_baja).toBeNull();
+    await admin();
+    const [p] = await q<{ respuestas: unknown; pendientes: unknown }>(`select respuestas, pendientes from public.peticiones_informe where email = 's16@ejemplo.es'`);
+    expect(p).toEqual({ respuestas: { objetivo: "terminar" }, pendientes: null });
+    expect(await q(`select 1 from public.destinatarios_comerciales where email = 's16@ejemplo.es'`)).toEqual([]);
+    // Solo se confirman SUS casillas; las del tercero quedan como prueba sin confirmar.
+    expect(
+      await q(
+        `select tipo, otorgado, (confirmado_en is not null) as confirmada from public.consentimientos where peticion_id = $1 order by confirmada, tipo, otorgado desc`,
+        [c.peticion_id],
+      ),
+    ).toEqual([
+      { tipo: "comunicaciones_entrenador", otorgado: true, confirmada: false },
+      { tipo: "informe_carrera", otorgado: true, confirmada: false },
+      { tipo: "comunicaciones_entrenador", otorgado: false, confirmada: true },
+      { tipo: "informe_carrera", otorgado: true, confirmada: true },
+    ]);
+    // Ya confirmada: la otra ficha deja de valer.
+    expect((await confirmar(String(tercero.ficha_confirmacion))).resultado).toBe("no_valida");
+  });
+
+  it("S-16: confirmar la ficha MÁS NUEVA guarda lo de esa petición; la vieja deja de valer", async () => {
+    await limpiarContadores();
+    const primera = await pedir({ email: "s16b@ejemplo.es", respuestas: { objetivo: "terminar" }, casillas: [CASILLA_INFORME, comercial(false)] });
+    const segunda = await pedir({ email: "s16b@ejemplo.es", respuestas: { objetivo: "mejorar" }, casillas: [CASILLA_INFORME, comercial(true)] });
+    const c = await confirmar(String(segunda.ficha_confirmacion));
+    expect(c.resultado).toBe("ok");
+    expect(String(c.ficha_baja)).toMatch(HEX64);
+    await admin();
+    expect((await q(`select respuestas from public.peticiones_informe where email = 's16b@ejemplo.es'`))[0]).toEqual({ respuestas: { objetivo: "mejorar" } });
+    expect((await confirmar(String(primera.ficha_confirmacion))).resultado).toBe("no_valida");
+  });
+
+  it("S-16: una ficha anterior caducada no vale", async () => {
+    await limpiarContadores();
+    const primera = await pedir({ email: "s16c@ejemplo.es" });
+    await pedir({ email: "s16c@ejemplo.es" });
+    await admin();
+    await q(`update public.peticiones_informe set pendientes = jsonb_set(pendientes, '{0,caduca}', to_jsonb(now() - interval '1 hour')) where email = 's16c@ejemplo.es'`);
+    expect((await confirmar(String(primera.ficha_confirmacion))).resultado).toBe("caducada");
+  });
+
+  it("S-13: el correo, con la MISMA regla en la base y en el código (nada de < > \" ; , ni espacios)", async () => {
+    await limpiarContadores();
+    const bateria = [
+      "ana@ejemplo.es",
+      "  Ana.Perez+carrera@Ejemplo.ES ",
+      "a@b.co",
+      "x_y-z%1@sub.dominio.es",
+      "a@xn--bcher-kva.ch",
+      "a<b@c.es",
+      'a"b@c.es',
+      "a;b@c.es",
+      "a,b@c.es",
+      "a b@c.es",
+      "o'neil@ejemplo.es",
+      "a@b",
+      "a@-b.es",
+      "a@b-.es",
+      "@b.es",
+      "a@b..es",
+      "a@@b.es",
+      `${"x".repeat(65)}@b.es`,
+    ];
+    await admin();
+    for (const e of bateria) {
+      const [r] = await q<{ ok: boolean }>(`select private.preparar_correo_valido(lower(btrim($1))) as ok`, [e]);
+      expect([e, r!.ok]).toEqual([e, correoValido(e)]);
+    }
+    expect(bateria.filter((e) => correoValido(e))).toEqual(bateria.slice(0, 5));
+    expect((await pedir({ email: "a<b@c.es" })).resultado).toBe("email_no_valido");
+  });
+
+  it("la copia de docs/entregables (28) es idéntica", () => {
+    expect(readFileSync(ENTREGABLE_SEGURIDAD, "utf8")).toBe(SEGURIDAD);
   });
 });

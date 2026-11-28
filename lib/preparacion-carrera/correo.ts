@@ -6,15 +6,21 @@
  * LOS CORREOS DE «PREPARAR CARRERA», detrás de una INTERFAZ: hoy NO hay
  * proveedor de correo (DU-03/DU-04, CHECKLIST C-05), así que el único
  * `EnviadorDeCorreo` es el de CONSOLA, que no manda nada y lo dice (sin el
- * cuerpo ni la dirección: G-01). Elegir proveedor = escribir un enviador que
- * cumpla la interfaz (Resend, Postmark, Amazon SES, Brevo… con DPA y servidor
- * en la UE o garantías) y devolverlo en `enviadorDelEntorno`.
+ * cuerpo ni la dirección: G-01). El dueño eligió RESEND (28-nov-2026): el
+ * correo ya sale en la forma de su API (`cuerpoParaResend`), pero el enviador
+ * NO está integrado todavía. Falta, antes de encenderlo, su DPA y la base de la
+ * transferencia a EE. UU. en el registro y en la política
+ * (docs/legal/preparar-carrera/CHECKLIST.md DU-03 y J-04). Integrarlo = un enviador que
+ * haga `POST https://api.resend.com/emails` con ese cuerpo y la clave, devuelto
+ * en `enviadorDelEntorno` con `PREPARAR_CARRERA_CORREO=resend`.
  *
  * Los textos son los de docs/legal/preparar-carrera/TEXTOS.md §2 (servicio:
  * confirmación, entrega, D-7) y §3 (comercial, con su pie y las cabeceras
  * `List-Unsubscribe` + `List-Unsubscribe-Post`, RFC 8058). Los del servicio
  * NO llevan ofertas (C-08) ni cifras del informe (H-05). Puro.
  */
+
+import { correoValido, normalizarCorreo } from "./modelo";
 
 export type TipoDeCorreo = "confirmacion" | "entrega" | "d7" | "comercial";
 
@@ -48,6 +54,38 @@ export const enviadorDeConsola: EnviadorDeCorreo = {
 export function enviadorDelEntorno(env: Record<string, string | undefined> = process.env): EnviadorDeCorreo {
   void env.PREPARAR_CARRERA_CORREO; // Aquí irá el proveedor que elija el dueño.
   return enviadorDeConsola;
+}
+
+/**
+ * EL CORREO EN LA FORMA DE LA API DE RESEND (`POST /emails`): un destinatario,
+ * texto plano, las cabeceras propias (la baja en un clic de los comerciales) y
+ * una etiqueta con el tipo, sin datos personales. Defensa en profundidad
+ * (entrenos-online/docs/specs/preparar-carrera/SEGURIDAD-FORMULARIO.md S-13): el destinatario
+ * con la forma estricta de la base (`correoValido`) o se lanza, y el asunto en
+ * UNA línea: nada de lo que alguien escriba llega a una cabecera.
+ */
+export interface CuerpoDeResend {
+  from: string;
+  to: [string];
+  reply_to?: string;
+  subject: string;
+  text: string;
+  headers?: Record<string, string>;
+  tags: Array<{ name: string; value: string }>;
+}
+
+export function cuerpoParaResend(c: Correo, remitente: string, responderA?: string): CuerpoDeResend {
+  const para = normalizarCorreo(c.para);
+  if (!correoValido(para)) throw new Error("destinatario no válido");
+  return {
+    from: remitente,
+    to: [para],
+    ...(responderA ? { reply_to: responderA } : {}),
+    subject: c.asunto.replace(/[\r\n]+/g, " ").trim(),
+    text: c.texto,
+    ...(Object.keys(c.cabeceras).length > 0 ? { headers: c.cabeceras } : {}),
+    tags: [{ name: "tipo", value: c.tipo }],
+  };
 }
 
 export interface DatosDelCorreo {

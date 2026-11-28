@@ -584,6 +584,25 @@ export function informeDeFila(f: Record<string, unknown>): InformeDeCarrera {
 }
 
 /**
+ * LA FORMA DEL CORREO del formulario público, la MISMA que
+ * `private.preparar_correo_valido` de la base (20261128140000; un test con una
+ * batería vigila que coinciden). Estricta a propósito (SEGURIDAD-FORMULARIO.md
+ * S-13): parte local de 1 a 64 de `a-z 0-9 . _ % + -` (nada de < > " ; , ' ni
+ * espacios, que no llegan nunca a una cabecera de correo) y dominio de
+ * etiquetas `a-z 0-9 -` con al menos un punto. Se mira ya en minúsculas y sin
+ * espacios alrededor, como lo guarda la base.
+ */
+export const CORREO_VALIDO = /^[a-z0-9._%+-]{1,64}@[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/;
+
+/** El correo como lo guarda la base: sin espacios alrededor y en minúsculas. */
+export const normalizarCorreo = (correo: string): string => correo.trim().toLowerCase();
+
+export function correoValido(correo: string): boolean {
+  const c = normalizarCorreo(correo);
+  return c.length >= 3 && c.length <= 254 && CORREO_VALIDO.test(c);
+}
+
+/**
  * Las respuestas del formulario, validadas con la MISMA regla que la base;
  * `null` si algo sobra o no vale (la base lo rechazaría).
  */

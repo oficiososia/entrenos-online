@@ -168,3 +168,55 @@ Comprobaciones en Nexo (código 0): `npx vitest run lib/preparacion-carrera`, `n
 | D5 «ya pedida» | **La misma pantalla siempre** y, si ya existía, el correo lleva su enlace (sin enumeración, S-03). |
 | D6 chat por ficha | **10 en 24 h** + tope global y de gasto (coincide con D15 de `FEDERACIONES.md`). |
 | Correo | **Resend**. Es de EE. UU.: hace falta su DPA y la base de la transferencia internacional (DPF o cláusulas tipo) en el registro de tratamientos y en la política de privacidad, antes de encender. |
+
+---
+
+## 6. Fase 2: lo aplicado (28-nov-2026, sin commit)
+
+Cada arreglo tiene un test que falló antes y pasa después. La página pública sigue **apagada**.
+Las migraciones las pega el dueño (copias en `docs/entregables/aplicar-en-supabase/`, LEEME 28 y 29).
+
+| Arreglo | Test | Ficheros |
+|---|---|---|
+| S-01: contadores en cascada; el global solo cuenta lo válido (D4) | `migracion-preparar-carrera.test.ts`: «S-01» ×3 (una IP con 120 envíos basura ya no cierra el formulario a otra; una avalancha inválida desde muchas IP tampoco; el global sigue frenando las válidas) | `supabase/migrations/20261128140000_seguridad_formulario.sql` (+ entregable 28) |
+| S-03: «ya pedida», la misma pantalla y el enlace por correo (D5) | Base: «S-03» (`ya_pedida` lleva `peticion_id` y cuenta en el tope del correo). Nexo: `pedir-publico.test.ts` (misma salida que ok; el enlace va a SU correo; sin correo real no rota la ficha) | migración 28; Nexo `lib/preparacion-carrera/pedir-publico.ts` (nuevo), `solicitud-publica.ts`, `app/preparar/acciones.ts` (ya fina) |
+| S-16: repetir sin confirmar no anula ni pisa la anterior | «S-16» ×3 (la ficha de la víctima sigue valiendo, con SUS respuestas y SOLO SUS casillas, y sin entrar en la lista comercial por la casilla del tercero; la más nueva también vale; una pendiente caducada no) | migración 28 (columnas `pendientes`, `confirmacion_casillas`) |
+| S-13: correo estricto, la misma regla en base, formulario y envío | «S-13» (batería SQL = `correoValido`); `pedir-publico.test.ts` (no llega a la base); `pagina-publica.test.ts` (Resend: destinatario estricto, asunto en una línea) | migración 28; `modelo.ts` (espejo, `correoValido`), `formulario-publico.tsx`, `correo.ts` (espejo) |
+| S-02: hora firmada con HMAC, mínimo 4 s, caducidad 2 h (pide recargar) | `anti-bots.test.ts` (firma buena, falsificada, de otra carrera o con otro secreto, futura, caducada); `pedir-publico.test.ts` | Nexo `anti-bots.ts`, `formulario.ts` (los nombres de los campos), `app/preparar/[carrera]/page.tsx`, `formulario-publico.tsx` |
+| S-04 y S-05: IP por /64, `x-vercel-forwarded-for` primero, sin IP no se pide nada | `solicitud-publica.test.ts` (una /64 = una huella; `::ffff:` = IPv4; cabecera de Vercel primero); `pedir-publico.test.ts` (sin IP, error y ni una llamada) | Nexo `solicitud-publica.ts` (`agruparIp`, `ipDeLaPeticion`) |
+| D1: Vercel BotID Basic | `anti-bots.test.ts` (en Vercel, BotID; fuera, ninguno; bot = no pasa; si falla, error y no se finge el envío); `pedir-publico.test.ts` | `botid@1.5.13` (package.json); `anti-bots.ts` (`comprobadorBotId`); `components/preparacion-carrera/proteccion-bots.tsx` + `app/preparar/layout.tsx` (el script solo en `/preparar/*`) |
+| S-10: cabeceras de seguridad | `lib/seguridad/cabeceras.test.ts` (lee `next.config.ts`) | Nexo `lib/seguridad/cabeceras.ts` (nuevo), `next.config.ts` |
+| S-19 y D6: chat por ficha, preparado y apagado | `migracion-chat-carrera.test.ts`: «el chat por FICHA» ×10 (apagado; nadie lee la tabla; ficha mala o sin confirmar; 10 en 24 h con «vuelve a»; tope global; tope de gasto; cascada) | `supabase/migrations/20261128150000_chat_por_ficha.sql` (+ entregable 29) |
+| Correo: Resend listo, sin integrar | `pagina-publica.test.ts` («listo para Resend») | `correo.ts` (espejo; `cuerpoParaResend`); `CHECKLIST.md` (DU-03, DU-09, J-04, J-05, J-06: DPA y transferencia a EE. UU.) |
+
+**Lo que NO se ha hecho a propósito.** No se ha integrado Resend: falta su DPA y la transferencia apuntada. No hay ruta del chat
+por ficha en Nexo. No hay purga propia del chat por ficha a los 30 días: lleva un `delete` y va aparte; hoy se va con su
+petición. No hay CSP de scripts con *nonce*. Y la página pública sigue apagada.
+
+### La regla del firewall de Vercel (la activa el DUEÑO)
+
+En Hobby hay una sola regla de límite por proyecto (por IP, ventana de 10 s a 10 min). Se deja **en `log`** y se revisa el
+tráfico antes de que bloquee. En el proyecto de Nexo (nombre en Vercel: comprobarlo con `vercel project ls`):
+
+```bash
+vercel firewall rules add "Preparar carrera: límite por IP" --project entrenos-atleta \
+  --condition '{"type":"path","op":"pre","value":"/preparar"}' \
+  --or \
+  --condition '{"type":"path","op":"pre","value":"/api/preparar"}' \
+  --action rate_limit --rate-limit-window 60 --rate-limit-requests 30 \
+  --rate-limit-keys ip --rate-limit-action log --yes
+vercel firewall diff --project entrenos-atleta
+vercel firewall publish --project entrenos-atleta --confirm-name entrenos-atleta
+```
+
+Cuando el tráfico filtrado por la regla (`https://vercel.com/<equipo>/entrenos-atleta/firewall/traffic?filter=<id de la regla>`)
+solo muestre abusos, cambiar la acción a `rate_limit` (devuelve 429) con
+`vercel firewall rules update "Preparar carrera: límite por IP" --project entrenos-atleta --rate-limit-action rate_limit --yes`
+y publicar otra vez. Lo bloqueado no se cobra.
+
+### Antes de encender la página pública (además de lo legal)
+1. Pegar la **28** (y la 29 cuando se quiera el chat por ficha).
+2. Registrar el secreto: `select private.set_webhook_secret('preparar_carrera', '<PREPARAR_CARRERA_DB_SECRET>');`.
+3. Publicar la regla del firewall en `log`.
+4. Resend: DPA y transferencia apuntados, el enviador integrado y el dominio con SPF, DKIM y DMARC.
+5. Comprobar en un despliegue de vista previa que BotID deja pasar el formulario desde el navegador (un `curl` debe salir como bot).

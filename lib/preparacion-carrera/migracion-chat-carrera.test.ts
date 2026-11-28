@@ -27,6 +27,8 @@ const DIR = path.resolve(__dirname, "../../supabase/migrations");
 const PREPARAR = readFileSync(path.join(DIR, "20261127100000_preparar_carrera.sql"), "utf8");
 const CHAT = readFileSync(path.join(DIR, "20261128120000_chat_carrera.sql"), "utf8");
 const A_MANO = readFileSync(path.join(DIR, "20261128130000_chat_carrera_a_mano.sql"), "utf8");
+// El chat por FICHA (sin app), preparado y apagado: SEGURIDAD-FORMULARIO.md S-19, decisión D6.
+const FICHA_MIG = readFileSync(path.join(DIR, "20261128150000_chat_por_ficha.sql"), "utf8");
 const ENTREGABLES = path.resolve(__dirname, "../../docs/entregables/aplicar-en-supabase");
 
 const u = (n: number) => `00000000-0000-0000-0000-${String(n).padStart(12, "0")}`;
@@ -138,6 +140,8 @@ beforeAll(async () => {
   await db.exec(A_MANO);
   await db.exec(CHAT);
   await db.exec(A_MANO);
+  await db.exec(FICHA_MIG);
+  await db.exec(FICHA_MIG);
   await db.exec(`
     insert into public.carreras_catalogo (id, clave, edicion, nombre, deporte, distancia, fecha, fecha_estado, visible) values
       ('${CAT}', 'maraton-sevilla', 2027, 'Maratón de Sevilla', 'run', 'marathon', current_date + 60, 'confirmada_oficial', true);
@@ -306,5 +310,167 @@ describe("las copias de docs/entregables son idénticas", () => {
   it("27 y 27b", () => {
     expect(readFileSync(path.join(ENTREGABLES, "27-chat-carrera.sql"), "utf8")).toBe(CHAT);
     expect(readFileSync(path.join(ENTREGABLES, "27b-chat-carrera-a-mano.sql"), "utf8")).toBe(A_MANO);
+  });
+});
+
+describe("el chat por FICHA, sin app (20261128150000_chat_por_ficha): preparado y APAGADO", () => {
+  const FICHA_EVA = "a1".repeat(32);
+  const FICHA_LUIS = "b2".repeat(32);
+  const FICHA_PENDIENTE = "c3".repeat(32);
+  const FICHA_SIN_CONFIRMAR = "d4".repeat(32);
+  const PET_EVA = u(61);
+  const PET_LUIS = u(62);
+  const PET_PENDIENTE = u(63);
+  const PET_SIN_CONFIRMAR = u(64);
+  const INF_EVA = u(71);
+  const INF_LUIS = u(72);
+  const INF_PENDIENTE = u(73);
+
+  beforeAll(async () => {
+    await admin();
+    await q(
+      `insert into public.peticiones_informe (id, coach_id, email, catalogo_id, fecha_carrera, tramo_edad, confirmado_at, derechos_hash) values
+        ($1, $4, 'eva@ejemplo.es', $5, current_date + 60, '18_o_mas', now(), private.preparar_huella($6)),
+        ($2, $4, 'luis@ejemplo.es', $5, current_date + 60, '18_o_mas', now(), private.preparar_huella($7)),
+        ($3, $4, 'pendiente@ejemplo.es', $5, current_date + 60, '18_o_mas', now(), private.preparar_huella($8))`,
+      [PET_EVA, PET_LUIS, PET_PENDIENTE, COACH, CAT, FICHA_EVA, FICHA_LUIS, FICHA_PENDIENTE],
+    );
+    await q(
+      `insert into public.peticiones_informe (id, coach_id, email, catalogo_id, fecha_carrera, tramo_edad, confirmacion_hash, confirmacion_caduca_at, derechos_hash)
+       values ($1, $2, 'sin@ejemplo.es', $3, current_date + 60, '18_o_mas', private.preparar_huella('x'), now() + interval '1 day', private.preparar_huella($4))`,
+      [PET_SIN_CONFIRMAR, COACH, CAT, FICHA_SIN_CONFIRMAR],
+    );
+    await q(
+      `insert into public.informes_carrera (id, peticion_id, catalogo_id, fecha_carrera, estado) values
+        ($1, $4, $7, current_date + 60, 'listo'), ($2, $5, $7, current_date + 60, 'listo'), ($3, $6, $7, current_date + 60, 'pendiente')`,
+      [INF_EVA, INF_LUIS, INF_PENDIENTE, PET_EVA, PET_LUIS, PET_PENDIENTE, CAT],
+    );
+  });
+
+  async function preguntarPorFicha(ficha: string, texto: string, secreto = S_PREP): Promise<Record<string, unknown>> {
+    await como(null, "anon");
+    return (await q<{ r: Record<string, unknown> }>(`select public.chat_ficha_preguntar($1, $2, $3) as r`, [secreto, ficha, texto]))[0]!.r;
+  }
+  async function responderPorFicha(pregunta: string, coste = 0.0002, secreto = S_PREP): Promise<string | null> {
+    await como(null, "anon");
+    return (
+      await q<{ r: string | null }>(`select public.chat_ficha_responder($1, $2, $3, '[]'::jsonb, '[]'::jsonb, null, 'openai/gpt-6-luna', $4) as r`, [
+        secreto,
+        pregunta,
+        "La salida está en la plaza.",
+        coste,
+      ])
+    )[0]!.r;
+  }
+  const parametro = async (clave: string, valor: number) => {
+    await admin();
+    await q(`update private.informes_parametros set valor = $2 where clave = $1`, [clave, valor]);
+  };
+
+  it("arranca APAGADO (chat_ficha_activo = 0) y con los topes del dueño: 10 por petición, 200 al día, 2 $ al día", async () => {
+    await admin();
+    const p = await q<{ clave: string; valor: string }>(
+      `select clave, valor::text from private.informes_parametros where clave like 'chat_ficha%' or clave like 'max_chat_ficha%' order by clave`,
+    );
+    expect(p).toEqual([
+      { clave: "chat_ficha_activo", valor: "0" },
+      { clave: "max_chat_ficha_gasto_usd_dia", valor: "2" },
+      { clave: "max_chat_ficha_global_dia", valor: "200" },
+      { clave: "max_chat_ficha_por_peticion_dia", valor: "10" },
+    ]);
+    expect(await preguntarPorFicha(FICHA_EVA, "¿dónde está la salida?")).toEqual({ resultado: "apagado" });
+    await admin();
+    expect(await q(`select 1 from public.chat_ficha_mensajes`)).toEqual([]);
+    await parametro("chat_ficha_activo", 1);
+  });
+
+  it("con otro secreto, error; nadie con sesión ni anon lee o escribe la tabla", async () => {
+    await expect(preguntarPorFicha(FICHA_EVA, "hola", "malo")).rejects.toThrow(/secreto/);
+    for (const quien of [U_ANA, COACH, null]) {
+      await como(quien, quien ? "authenticated" : "anon");
+      expect(await falla(`select 1 from public.chat_ficha_mensajes`)).toMatch(/permission denied/);
+      expect(await falla(`insert into public.chat_ficha_mensajes (peticion_id, informe_id, rol, texto) values ($1, $2, 'persona', 'x')`, [PET_EVA, INF_EVA])).toMatch(
+        /permission denied/,
+      );
+    }
+  });
+
+  it("una ficha que no vale, de una petición sin confirmar o con el informe sin hacer, no (y no cuenta)", async () => {
+    expect(await preguntarPorFicha("0".repeat(64), "hola")).toEqual({ resultado: "no_vale" });
+    expect(await preguntarPorFicha("x", "hola")).toEqual({ resultado: "no_vale" });
+    expect(await preguntarPorFicha(FICHA_SIN_CONFIRMAR, "hola")).toEqual({ resultado: "no_vale" });
+    expect(await preguntarPorFicha(FICHA_PENDIENTE, "hola")).toEqual({ resultado: "informe_no_listo" });
+    expect(await preguntarPorFicha(FICHA_EVA, "x".repeat(501))).toEqual({ resultado: "texto_no_valido" });
+    await admin();
+    expect(await q(`select 1 from public.chat_ficha_mensajes`)).toEqual([]);
+  });
+
+  it("guarda la pregunta, da el historial corto (solo de SU ficha) y las que le quedan de 10", async () => {
+    const r1 = await preguntarPorFicha(FICHA_EVA, "  ¿Dónde está la salida?  ");
+    expect(r1).toMatchObject({ resultado: "ok", restantes: 9, historial: [], informe_id: INF_EVA });
+    expect(await responderPorFicha(r1.pregunta_id as string)).toMatch(/^[0-9a-f-]{36}$/);
+    expect(await responderPorFicha(r1.pregunta_id as string)).toBeNull();
+    const r2 = await preguntarPorFicha(FICHA_EVA, "¿Y la consigna?");
+    expect(r2).toMatchObject({ resultado: "ok", restantes: 8 });
+    expect(r2.historial).toEqual([
+      { rol: "persona", texto: "¿Dónde está la salida?" },
+      { rol: "asistente", texto: "La salida está en la plaza." },
+    ]);
+    expect((await preguntarPorFicha(FICHA_LUIS, "¿hoteles?")).historial).toEqual([]);
+
+    await como(null, "anon");
+    const [h] = await q<{ r: Array<{ rol: string; texto: string }> }>(`select public.chat_ficha_historial($1, $2) as r`, [S_PREP, FICHA_EVA]);
+    expect(h!.r.map((m) => m.rol)).toEqual(["persona", "asistente", "persona"]);
+    expect((await q<{ r: unknown }>(`select public.chat_ficha_historial($1, $2) as r`, [S_PREP, "0".repeat(64)]))[0]!.r).toBeNull();
+  });
+
+  it("EL TOPE por petición: 10 en 24 h (ventana móvil), con «vuelve a»", async () => {
+    await admin();
+    await q(
+      `insert into public.chat_ficha_mensajes (peticion_id, informe_id, rol, texto, created_at)
+       select $1, $2, 'persona', 'vieja ' || g, now() - interval '23 hours' - (g || ' seconds')::interval from generate_series(1, 8) g`,
+      [PET_EVA, INF_EVA],
+    );
+    const r = await preguntarPorFicha(FICHA_EVA, "¿una más?");
+    expect(r.resultado).toBe("tope");
+    const vuelve = new Date(r.vuelve_a as string).getTime();
+    expect(vuelve).toBeGreaterThan(Date.now() + 50 * 60_000);
+    expect(vuelve).toBeLessThan(Date.now() + 61 * 60_000);
+    // La de Luis sigue: el tope es de cada petición.
+    expect((await preguntarPorFicha(FICHA_LUIS, "¿farmacias?")).resultado).toBe("ok");
+  });
+
+  it("EL TOPE GLOBAL del día, para todas las fichas a la vez", async () => {
+    await admin();
+    const hechas = (await q<{ n: number }>(`select count(*)::int as n from public.chat_ficha_mensajes where rol = 'persona' and created_at > now() - interval '24 hours'`))[0]!.n;
+    await parametro("max_chat_ficha_global_dia", hechas);
+    expect(await preguntarPorFicha(FICHA_LUIS, "¿parking?")).toEqual({ resultado: "tope_global" });
+    await parametro("max_chat_ficha_global_dia", 200);
+  });
+
+  it("EL TOPE DE GASTO del día (la suma de coste_usd de las respuestas)", async () => {
+    const r = await preguntarPorFicha(FICHA_LUIS, "¿supermercados?");
+    expect(await responderPorFicha(r.pregunta_id as string, 2.5)).not.toBeNull();
+    expect(await preguntarPorFicha(FICHA_LUIS, "¿y fuentes?")).toEqual({ resultado: "tope_global" });
+  });
+
+  it("la forma: una pregunta no lleva coste ni más de 500; una respuesta contesta a algo", async () => {
+    await admin();
+    expect(
+      await falla(`insert into public.chat_ficha_mensajes (peticion_id, informe_id, rol, texto, coste_usd) values ($1, $2, 'persona', 'x', 0.1)`, [PET_EVA, INF_EVA]),
+    ).toMatch(/chat_ficha_mensajes_forma/);
+    expect(await falla(`insert into public.chat_ficha_mensajes (peticion_id, informe_id, rol, texto) values ($1, $2, 'asistente', 'x')`, [PET_EVA, INF_EVA])).toMatch(
+      /chat_ficha_mensajes_forma/,
+    );
+  });
+
+  it("se va con su petición (cascada: la purga de la petición se lleva la conversación)", async () => {
+    await admin();
+    await q(`delete from public.peticiones_informe where id = $1`, [PET_LUIS]);
+    expect(await q(`select 1 from public.chat_ficha_mensajes where peticion_id = $1`, [PET_LUIS])).toEqual([]);
+  });
+
+  it("la copia de docs/entregables (29) es idéntica", () => {
+    expect(readFileSync(path.join(ENTREGABLES, "29-chat-por-ficha.sql"), "utf8")).toBe(FICHA_MIG);
   });
 });

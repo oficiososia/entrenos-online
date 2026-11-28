@@ -32,13 +32,13 @@
 |---|---|---|---|
 | **DU-01** | ¿Se pide el **peso** en la página pública? | **No**: la carga previa va en g/kg con tabla por tramos. Si sí, versión B (más EIPD, casilla explícita) | **Sí** (hay que elegir) |
 | **DU-02** | ¿Se pide el **historial digestivo**? | **No**: sustituirlo por «hidratos que ya tomas en entrenos», en tramos | **Sí** (hay que elegir) |
-| **DU-03** | **Proveedor de correo** del servicio y **dominio** propio para firmar los correos (SPF, DKIM, DMARC). Hoy no hay dominio | Uno con servidores en la UE y plan gratuito si lo hay **[VERIFICAR]**; el dominio tiene un coste anual: preguntar antes de pagar | **Sí** |
+| **DU-03** | **Proveedor de correo** del servicio y **dominio** propio para firmar los correos (SPF, DKIM, DMARC). Hoy no hay dominio | **Elegido el 28-nov-2026: Resend** (sin integrar: `correo.ts` ya arma el correo en la forma de su API). Es de **EE. UU.**: antes de encender, su **DPA** aceptado y guardado y la **base de la transferencia internacional** (DPF si Resend está adherido **[VERIFICAR]**, o cláusulas tipo) apuntada en el registro de tratamientos y en la política de privacidad (J-04). El dominio sigue pendiente (coste anual: preguntar antes de pagar) | **Sí** |
 | **DU-04** | **Herramienta del correo comercial** (puede ser la misma) | La misma que DU-03, para no sumar un encargado | **Sí** (antes del primer envío comercial) |
 | **DU-05** | **OpenAI**: firmar el DPA; `store: false`; compartir datos con OpenAI **apagado**; valorar retención cero y residencia en Europa; **límite de gasto** mensual | Hacerlo todo | **Sí** |
 | **DU-06** | **DPA de Supabase y Vercel** aceptados y copia guardada (ya pendientes, `../PENDIENTE-DUENO.md` §1) | — | **Sí** |
 | **DU-07** | **Contrato de encargo**: añadir las actividades 11-13 y los subencargados nuevos; firmarlo | — | **Sí** |
 | **DU-08** | **NIF y domicilio del entrenador** para el aviso legal, si AB-02 dice que aplica | — | Según AB-02 |
-| **DU-09** | **Protección contra bots** (la de Vercel, Turnstile u otra) | Una sin fines propios del proveedor, sin coste **[VERIFICAR]**; **no** reCAPTCHA | **Sí** |
+| **DU-09** | **Protección contra bots** (la de Vercel, Turnstile u otra) | **Elegida el 28-nov-2026: Vercel BotID Basic** (gratis, sin widget, del mismo alojamiento) + trampas propias (hora firmada, IP por /64, topes en cascada) y una regla de límite por IP del firewall de Vercel que activa el dueño (`docs/specs/preparar-carrera/SEGURIDAD-FORMULARIO.md` §2 y §6). Queda **[VERIFICAR]** en el DPA de Vercel que no usa esas señales para sí y qué guarda en el dispositivo (F-06, J-06) | **Sí** |
 | **DU-10** | Nexo: ¿el informe usa el **peso** del atleta? Exige versión nueva del consentimiento de salud (TEXTOS §7) | No de momento: tabla por kilos | No (para la página pública) |
 | **DU-11** | Firmar la **EIPD** (eligiendo A o B) y pasar las actividades 11-13 a `registro-de-actividades.md` | — | **Sí** |
 | **DU-12** | El entrenador **aprueba** las plantillas del informe, el descargo y una muestra de 10 informes; y decide **quién contesta** las peticiones de derechos (plazo: un mes) | — | **Sí** |
@@ -184,9 +184,9 @@ Coste: unos cuantos que no confirmen. Se acepta.
 | J-01 | Supabase | DPA aceptado; región confirmada; DPF o cláusulas tipo apuntadas | ❌ (`../PENDIENTE-DUENO.md` §1-2) | Dueño | **Sí** |
 | J-02 | Vercel | DPA guardado; DPF o cláusulas tipo apuntadas | ❌ | Dueño | **Sí** |
 | J-03 | OpenAI | DPA firmado; DPF o cláusulas tipo; `store: false`; compartir datos apagado; retención cero pedida o descartada por escrito; residencia en Europa valorada **[VERIFICAR]**; límite de gasto | ❌ | Dueño | **Sí** |
-| J-04 | Correo transaccional | Elegido, DPA aceptado, país y garantía; dominio con SPF/DKIM/DMARC | ❌ No existe | Dueño | **Sí** |
-| J-05 | Correo comercial | Ídem (o el mismo que J-04) | ❌ No existe | Dueño | **Sí** (antes del primer envío) |
-| J-06 | Protección contra bots | Elegida; DPA o condiciones; qué datos ve y si los usa para sí | ❌ No existe | Dueño | **Sí** |
+| J-04 | Correo transaccional | **Resend (elegido el 28-nov, EE. UU.)**: DPA aceptado y guardado; **transferencia internacional** con su garantía (DPF o cláusulas tipo) apuntada en el **registro de tratamientos** (REGISTRO §3) y en la **política de privacidad** («Quién más los trata» del formulario y §12/§14); región de envío; dominio con SPF/DKIM/DMARC | ❌ Elegido, sin DPA ni transferencia apuntada | Dueño | **Sí** |
+| J-05 | Correo comercial | El mismo que J-04 (Resend), con lo mismo | ❌ Elegido, sin DPA | Dueño | **Sí** (antes del primer envío) |
+| J-06 | Protección contra bots | **Vercel BotID Basic (elegida el 28-nov)**: cubierta por el DPA de Vercel (J-02); confirmar qué señales ve, si las usa para sí y qué guarda en el dispositivo (F-06) | 🟡 Elegida, por verificar en el DPA | Dueño | **Sí** |
 | J-07 | Contrato de encargo | Ampliado con actividades 11-13 y estos subencargados; firmado | ❌ Sin firmar | Dueño | **Sí** |
 | J-08 | `proveedores.md` | Filas nuevas con todo lo anterior | ❌ | Producto (tras el dueño) | **Sí** |
 

@@ -222,6 +222,28 @@ Pega UNO A UNO, en este orden, y comprueba que cada uno acaba sin error antes de
    `supabase/migrations/20261128130000_chat_carrera_a_mano.sql`. Sin ella, el cron registra «sin activar» para el chat y las
    conversaciones solo se van con su informe. Después: desplegar la app del entrenador (el cron).
 
+28. `28-seguridad-formulario.sql` — SEGURIDAD DEL FORMULARIO PÚBLICO de «Preparar carrera» (28-nov,
+   `docs/specs/preparar-carrera/SEGURIDAD-FORMULARIO.md` S-01, S-03, S-13, S-16): `informe_publico_solicitar` con los contadores
+   EN CASCADA (la huella de IP cuenta cada intento; el correo y el GLOBAL solo cuentan peticiones válidas: antes una sola IP
+   cerraba el formulario a todos durante el día), «ya_pedida» con el id de la petición (Nexo enseña la misma pantalla y le
+   manda su enlace a ese correo), la forma del correo más estricta (`private.preparar_correo_valido`, la misma que
+   `correoValido` de `modelo.ts`) y repetir una petición sin confirmar ya NO anula la anterior (columnas `pendientes` y
+   `confirmacion_casillas`; `informe_publico_confirmar` confirma la ficha que se pulsa con SUS respuestas y SOLO SUS casillas).
+   SOLO CREA Y REEMPLAZA, sin un `drop` ni un `delete`: vale por el MCP. VA DESPUÉS DE LA 24 Y LA 25. Copia idéntica:
+   `supabase/migrations/20261128140000_seguridad_formulario.sql`; probada en PGlite encima de la 24 y la 25
+   (`lib/preparacion-carrera/migracion-preparar-carrera.test.ts`, «los arreglos de SEGURIDAD-FORMULARIO.md»). Pegarla ANTES de
+   encender la página pública. Nexo ya va con ella (hora firmada, BotID, IP por /64): sin ella, «ya pedida» sale como un
+   error genérico y no se manda el enlace.
+
+29. `29-chat-por-ficha.sql` — EL CHAT DE LA CARRERA POR FICHA, SIN APP (28-nov, SEGURIDAD-FORMULARIO.md S-19, decisión D6):
+   la tabla `chat_ficha_mensajes` (nadie la lee ni la escribe con sesión ni como `anon`; se va con su petición), el
+   interruptor `chat_ficha_activo` = 0 (APAGADO) y los topes `max_chat_ficha_por_peticion_dia` = 10,
+   `max_chat_ficha_global_dia` = 200 y `max_chat_ficha_gasto_usd_dia` = 2 (en `private.informes_parametros`, a calibrar), y
+   tres RPC con el secreto `preparar_carrera`: `chat_ficha_preguntar`, `chat_ficha_responder` y `chat_ficha_historial`. SOLO
+   CREA, sin un `drop` ni un `delete`: vale por el MCP. VA DESPUÉS DE LA 24 (no necesita la 27). Copia idéntica:
+   `supabase/migrations/20261128150000_chat_por_ficha.sql`; probada en PGlite (`lib/preparacion-carrera/migracion-chat-carrera.test.ts`,
+   «el chat por FICHA»). Nexo todavía no tiene la ruta: es la base preparada.
+
 Ya aplicada (no repetir): `20261108130000_metas_mensuales_grupo.sql` (metas mensuales).
 
 Después: desplegar la app del entrenador (`entrenos-online`) — el cron que OTORGA las insignias vive ahí.
