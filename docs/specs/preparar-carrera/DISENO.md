@@ -155,7 +155,7 @@ nuevas cifras, `informe_carrera_guardar(…, regeneracion = true)` (sube la vers
 | Protección contra bots | campo trampa + tiempo mínimo (F-02) **hechos**; el proveedor, detrás de `ComprobadorDeBots` (`anti-bots.ts`), **sin elegir** | DU-09: Turnstile o Vercel BotID |
 | Correos (confirmación, entrega, D-7, comerciales) | textos y cabeceras hechos (`correo.ts`); el enviador es el de **consola** (no manda nada) | DU-03/DU-04: elegir proveedor |
 | Página pública y enlace personal | **construidos y APAGADOS**: sin `PREPARAR_CARRERA_PUBLICO=1` + secreto + `PREPARAR_CARRERA_ENTRENADOR_ID`, 404 | visto bueno legal; §14 de la política sin escribir (TEXTOS §6) |
-| Coordenadas del catálogo | `--coordenadas` en el importador, **sin pasar** | hace falta `OPEN_METEO_API_KEY` (el gratuito es no comercial) |
+| Coordenadas del catálogo | 136 de 139 puestas el 28-nov con OpenStreetMap (`--coordenadas`; gratis, 1 petición/s, no escribe la sede que no cae donde dice la ficha) | faltan las 3 del Campeonato de España (sin sede publicada); con `OPEN_METEO_API_KEY` usaría Open-Meteo |
 
 ## 5. Quién decide qué (detalle en [`CHECKLIST.md`](../../legal/preparar-carrera/CHECKLIST.md) §0-§1)
 

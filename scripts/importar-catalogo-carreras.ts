@@ -23,10 +23,11 @@
  *   npm run catalogo-carreras:importar -- --fichero=<ruta.json> [--edicion=2027]
  *   npm run catalogo-carreras:importar -- --sin-base     (solo valida los ficheros)
  *   npm run catalogo-carreras:importar -- --coordenadas [--apply]
- *       rellena `lat`/`lon` de las filas que NO las tienen con el geocoding de
- *       Open-Meteo (`lib/preparacion-carrera/coordenadas.ts`): hace falta
- *       `OPEN_METEO_API_KEY` (el gratuito es solo no comercial). Nunca pisa unas
- *       coordenadas ya puestas; en seco enseña lo que pondría.
+ *       rellena `lat`/`lon` de las filas que NO las tienen: con OpenStreetMap
+ *       (gratis, 1 petición/s) o, si hay `OPEN_METEO_API_KEY`, con Open-Meteo
+ *       (`lib/preparacion-carrera/coordenadas.ts`). Nunca pisa unas coordenadas
+ *       ya puestas ni escribe una sede que no cae donde dice la ficha; en seco
+ *       enseña lo que pondría y las cifras (encontradas, comprobadas, dudosas).
  */
 import { readFileSync } from "node:fs";
 import path from "node:path";
@@ -35,7 +36,18 @@ import { createClient } from "@supabase/supabase-js";
 
 import { claveOpenMeteo } from "@/lib/meteo/open-meteo";
 import { catalogoDesdeJson, columnasQueCambian, type FilaDelCatalogo } from "@/lib/preparacion-carrera/catalogo-desde-json";
-import { elegirSede, puedeGeocodificar, urlDeLaSede } from "@/lib/preparacion-carrera/coordenadas";
+import {
+  candidatosDeCiudad,
+  elegirSede,
+  elegirSedeOsm,
+  fuenteDeCoordenadas,
+  NOMINATIM_PAUSA_MS,
+  NOMINATIM_USER_AGENT,
+  urlDeLaSede,
+  urlNominatim,
+  zonasEsperadas,
+  type SedeOsm,
+} from "@/lib/preparacion-carrera/coordenadas";
 import { TABLAS_PREPARAR } from "@/lib/preparacion-carrera/modelo";
 
 const arg = (k: string) => process.argv.find((a) => a.startsWith(`--${k}=`))?.slice(k.length + 3);
@@ -134,8 +146,7 @@ async function main(): Promise<void> {
 /** `--coordenadas`: lat/lon de las filas de la edición que no las tienen (nunca pisa las puestas). */
 async function coordenadas(): Promise<void> {
   const clave = claveOpenMeteo();
-  const puede = puedeGeocodificar(clave);
-  if (!puede.ok) throw new Error(puede.motivo);
+  const fuente = fuenteDeCoordenadas(clave);
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!url || !key) throw new Error("Faltan NEXT_PUBLIC_SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY");
@@ -143,29 +154,71 @@ async function coordenadas(): Promise<void> {
   const { data, error } = await sb.from(TABLAS_PREPARAR.catalogo).select("id, clave, ciudad, provincia, pais").eq("edicion", EDICION).is("lat", null);
   if (error) throw new Error(`No se ha podido leer el catálogo: ${error.code} ${error.message}`);
   const filas = (data ?? []) as Array<{ id: string; clave: string; ciudad: string | null; provincia: string | null; pais: string }>;
-  console.log(`Edición ${EDICION}: ${filas.length} sin coordenadas.`);
-  let puestas = 0;
+  console.log(`Edición ${EDICION}: ${filas.length} sin coordenadas · fuente: ${fuente === "osm" ? "OpenStreetMap (Nominatim)" : "Open-Meteo (clave de pago)"}`);
+  const cuenta = { encontradas: 0, comprobadas: 0, fueraDeSuZona: 0, sinComprobar: 0, noEncontradas: 0, sinCiudad: 0, puestas: 0 };
+  const dudosas: string[] = [];
   for (const f of filas) {
-    const u = f.ciudad ? urlDeLaSede(f.ciudad, f.pais, clave) : null;
-    if (!u) {
-      console.log(`  ? ${f.clave}: sin ciudad o país «${f.pais}» fuera de la tabla`);
+    if (!f.ciudad) {
+      cuenta.sinCiudad++;
+      console.log(`  ? ${f.clave}: sin ciudad`);
       continue;
     }
-    const r = await fetch(u, { signal: AbortSignal.timeout(15_000) });
-    const sede = r.ok ? elegirSede(await r.json(), f.pais, f.provincia) : null;
+    const sede = fuente === "osm" ? await sedeOsm(f.ciudad, f.provincia, f.pais) : await sedeOpenMeteo(f.ciudad, f.provincia, f.pais, clave);
     if (!sede) {
-      console.log(`  ? ${f.clave}: «${f.ciudad}» no encontrada`);
+      cuenta.noEncontradas++;
+      console.log(`  ? ${f.clave}: «${f.ciudad}» (${f.provincia ?? f.pais}) no encontrada`);
       continue;
     }
-    console.log(`  ${APPLY ? "✓" : "·"} ${f.clave}: ${sede.nombre} (${sede.zona ?? f.pais}) ${sede.lat}, ${sede.lon}`);
-    if (APPLY) {
+    cuenta.encontradas++;
+    if (sede.enSuZona === true) cuenta.comprobadas++;
+    else if (sede.enSuZona === false) {
+      cuenta.fueraDeSuZona++;
+      dudosas.push(`${f.clave}: pedía «${f.ciudad}»${f.provincia ? ` (${f.provincia})` : ""}, salió ${sede.nombre} (${sede.zona ?? "?"})`);
+    } else cuenta.sinComprobar++;
+    // Fuera de donde dice la ficha NO se escribe: mejor sin coordenadas que con las de otro sitio.
+    const escribe = APPLY && sede.enSuZona !== false;
+    console.log(`  ${escribe ? "✓" : "·"} ${f.clave}: ${sede.nombre} (${sede.zona ?? f.pais}) ${sede.lat.toFixed(4)}, ${sede.lon.toFixed(4)}${sede.enSuZona === false ? "  ← NO CAE DONDE DICE LA FICHA" : ""}`);
+    if (escribe) {
       const w = await sb.from(TABLAS_PREPARAR.catalogo).update({ lat: sede.lat, lon: sede.lon }).eq("id", f.id).is("lat", null);
       if (w.error) throw new Error(`No se ha podido escribir ${f.clave}: ${w.error.code} ${w.error.message}`);
-      puestas++;
+      cuenta.puestas++;
     }
-    await new Promise((listo) => setTimeout(listo, 200));
   }
-  console.log(APPLY ? `Puestas ${puestas} coordenadas.` : "EN SECO: no se ha escrito nada. Para escribir: -- --coordenadas --apply");
+  const pct = (n: number) => (filas.length ? `${Math.round((100 * n) / filas.length)} %` : "—");
+  console.log(`
+Encontradas ${cuenta.encontradas}/${filas.length} (${pct(cuenta.encontradas)}) · comprobadas ${cuenta.comprobadas} · sin con qué comprobar ${cuenta.sinComprobar} · NO caen donde dice la ficha ${cuenta.fueraDeSuZona} · no encontradas ${cuenta.noEncontradas} · sin ciudad ${cuenta.sinCiudad}`);
+  for (const d of dudosas) console.log(`  ! ${d}`);
+  console.log(APPLY ? `Puestas ${cuenta.puestas} coordenadas (las que no caen donde dice la ficha, no).` : "EN SECO: no se ha escrito nada. Para escribir: -- --coordenadas --apply");
+}
+
+const pausa = (ms: number) => new Promise((listo) => setTimeout(listo, ms));
+
+/** OpenStreetMap: la ciudad (y, si es compuesta, cada parte), con la provincia y luego sin ella. */
+async function sedeOsm(ciudad: string, provincia: string | null, pais: string): Promise<SedeOsm | null> {
+  let dudosa: SedeOsm | null = null;
+  const intentos = candidatosDeCiudad(ciudad).flatMap((c) => (provincia ? [[c, provincia], [c, null]] : [[c, null]]) as Array<[string, string | null]>);
+  for (const [nombre, conProvincia] of intentos) {
+    const u = urlNominatim(nombre, conProvincia, pais);
+    if (!u) return null;
+    const r = await fetch(u, { headers: { "User-Agent": NOMINATIM_USER_AGENT }, signal: AbortSignal.timeout(20_000) });
+    await pausa(NOMINATIM_PAUSA_MS);
+    if (!r.ok) throw new Error(`Nominatim respondió ${r.status}: se para la carga (su política no admite insistir).`);
+    const sede = elegirSedeOsm(await r.json(), zonasEsperadas(provincia, ciudad));
+    if (sede && sede.enSuZona !== false) return sede;
+    dudosa ??= sede; // no cae donde dice la ficha: se sigue probando con las otras formas del nombre
+  }
+  return dudosa;
+}
+
+async function sedeOpenMeteo(ciudad: string, provincia: string | null, pais: string, clave: string | null): Promise<SedeOsm | null> {
+  const u = urlDeLaSede(ciudad, pais, clave);
+  if (!u) return null;
+  const r = await fetch(u, { signal: AbortSignal.timeout(15_000) });
+  await pausa(200);
+  const sede = r.ok ? elegirSede(await r.json(), pais, provincia) : null;
+  const esperadas = zonasEsperadas(provincia, ciudad);
+  const zona = (sede?.zona ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+  return sede ? { ...sede, enSuZona: esperadas.length ? esperadas.some((e) => zona.includes(e)) : null } : null;
 }
 
 (COORDENADAS ? coordenadas() : main()).catch((e) => {
