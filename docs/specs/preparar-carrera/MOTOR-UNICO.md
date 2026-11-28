@@ -634,3 +634,27 @@ Global: la pestaña «Entregados» de la bandeja, con las columnas `Entregada` (
 | D10 | **Contador** en el menú y bandeja **ordenada por días a la carrera**. |
 | D11 | Primer paso = **el motor entero**: atletas de Nexo con bandeja y aprobación + externos por PDF + guía genérica. |
 | D12 | El entrenador **puede rechazar con un motivo corto**, que le llega al atleta. |
+
+## 10. «Competiciones» y el reparto de la construcción (28-nov, decisión del dueño)
+
+**Todo lo del entrenador vive en un apartado nuevo del menú, «Competiciones».** `/carreras` se integra en él y se retira (redirección permanente a `/competiciones/carreras`). El código sigue en su dominio (`lib/preparacion-carrera/`, `motor/`).
+
+| Ruta | Qué | Sustituye a |
+|---|---|---|
+| `/competiciones` | Bandeja (§5.1): peticiones, borradores, D-7 por revisar; contador en el menú; orden por días a la carrera | `/carreras/preparar` del diseño |
+| `/competiciones/nuevo` | Lanzar (§5.2): atleta suyo · externo con etiqueta (PDF) · guía genérica | `/carreras/preparar/nuevo` |
+| `/competiciones/[id]` | Revisión, edición, aprobar y entregar (§5.3–5.4), historial (§5.5) | `/carreras/preparar/[id]` y `/carreras/informes/[id]` |
+| `/competiciones/carreras` | Las carreras de sus atletas (lo que hoy es `/carreras`, con la ficha del catálogo) | `/carreras` |
+| `/competiciones/catalogo` | El catálogo común (buscar, ficha) | la ficha suelta |
+
+**Alcance (D11 = el motor entero):** fases 1, 2 y 3, más el modo D-7 `sola_si_no_cambia` con `cambioMaterial` (D1). Fuera: fase 4 (correo/Resend, pública) y la tabla de parámetros por entrenador.
+
+**Reparto en paralelo (cada agente, SOLO sus ficheros):**
+
+| Agente | Ficheros suyos | Depende de |
+|---|---|---|
+| A · Base | `supabase/migrations/2026112816*_motor_unico*.sql` + copias en `docs/entregables/aplicar-en-supabase/30-*` + `lib/preparacion-carrera/migracion-motor-unico.test.ts` | §4 (contrato) |
+| B · Motor puro | `lib/preparacion-carrera/motor/{secciones,numeros,redaccion,enmiendas,ciclo,preparar,pintar-chat}.ts` + tests (espejos en Nexo de `secciones`, `numeros`, `pintar-chat`), y en Nexo `chat-validador.ts` (pasa a usar `numeros`) | §2, §3 |
+| C · Competiciones (UI) | `app/(app)/competiciones/**`, el menú, la redirección de `/carreras`, `components/competiciones/**`, `lib/preparacion-carrera/motor/{servidor,queries}.ts` | contratos §2.6 y §4.6 (se integran con A y B en la 2.ª ola) |
+| D · Nexo | `app/(app)/preparar-carrera/**`, `app/preparar/acciones.ts`, `lib/preparacion-carrera/{del-atleta,chat-queries}.ts` y lo que se retira (`generar`, `prosa`, `redactar-con-ia` en Nexo) | §4.6 `informe_carrera_solicitar`, §6 |
+| 2.ª ola | cron D-7 (`regenerar-d7.ts`, `app/api/cron/preparar-carrera`), guía desde versión aprobada (`scripts/guia-carrera`), integración C↔A↔B, revisión que refuta | A, B, C |
