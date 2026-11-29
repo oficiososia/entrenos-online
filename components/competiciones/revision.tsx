@@ -14,8 +14,10 @@
  *
  * UNA GUÍA se ve tal como saldrá: el pintor de verdad (`vista-de-la-guia.tsx`)
  * en móvil o A4, con «Abrir»; sus textos, para editarlos y ocultarlos, en
- * «Textos». Un informe personal: la revisión densa, su A4 y, si le llega por
- * correo (una petición pública), el correo tal como lo recibirá. La guía no se rehace a D-7 (`sin_d7`):
+ * «Textos». Un informe personal: la revisión densa, su A4, si le llega por
+ * Nexo (un atleta) lo que verá en la app a 375 px, con el pintor de Nexo
+ * (`vista-en-nexo.tsx`, espejo `informe-impreso.tsx`) y, si
+ * le llega por correo (una petición pública), el correo tal como lo recibirá. La guía no se rehace a D-7 (`sin_d7`):
  * los días que faltan salen en neutro, no en rojo.
  *
  * iPad: horizontal (≥ 1280) vista a la izquierda y datos a la derecha;
@@ -49,6 +51,7 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { fmtHoraDelDiaD, TEXTO_DEL_DIA_D } from "@/lib/preparacion-carrera/dia-d";
+import { fmtEntre } from "@/lib/preparacion-carrera/rango";
 import type { CorreoParaVer } from "@/lib/preparacion-carrera/correo-html";
 import type { CifrasDelInforme, FotoDeLaCarrera, RespuestasDelFormulario, SeccionDelInforme } from "@/lib/preparacion-carrera/modelo";
 import { LIMITES_NUMERICOS_DE_RESPUESTA, VALORES_DE_RESPUESTA } from "@/lib/preparacion-carrera/modelo";
@@ -58,13 +61,14 @@ import type { ParametroEditable } from "@/lib/preparacion-carrera/motor/servidor
 import type { PlanDelInforme } from "@/lib/preparacion-carrera/plan";
 import { cn } from "@/lib/utils";
 
-import { CAMBIO_MATERIAL, CANAL, DECISION_D7, ESTADO_DE_VERSION, FASE, fmtDiaCorto, fmtMomento, MODO_D7, RESULTADO } from "./etiquetas";
+import { CAMBIO_MATERIAL, CANAL, DECISION_D7, ESTADO_DE_VERSION, FASE, fmtDiaCorto, fmtMomento, MODO_D7, PREGUNTA, RESULTADO, ROTULOS_DE_RESPUESTA, rotuloDeRechazo } from "./etiquetas";
 import type { FilaDelHistorial } from "./historial";
-import { InformeA4 } from "./informe-a4";
-import { filasDeCifras, InformeDenso, TrazaCorta } from "./informe-denso";
-import { ROTULOS_DE_RESPUESTA } from "./lanzar";
-import { abrirLaGuia, SelectorDeFormato, useGuiaDeLaVersion, VistaDeLaGuia, type FormatoDeLaVista } from "./vista-de-la-guia";
+import { MarcarComoEntregado } from "./acciones-del-pdf";
+import { abrirElInforme, InformeA4 } from "./informe-a4";
+import { filasDeCifras, InformeDenso, textoDeLosAvisos, TrazaCorta, valorDeCifra } from "./informe-denso";
+import { abrirLaGuia, abrirVentanaEnBlanco, guardarLaGuiaEn, SelectorDeFormato, useGuiaDeLaVersion, VistaDeLaGuia, type FormatoDeLaVista } from "./vista-de-la-guia";
 import { VistaDelCorreo } from "./vista-del-correo";
+import { VistaEnNexo } from "./vista-en-nexo";
 
 export interface CanalDisponible {
   canal: Canal;
@@ -127,13 +131,15 @@ export interface DatosDeLaRevision {
   material: { material: boolean; motivos: CambioMaterial[]; d7: DecisionDeLaD7 | null } | null;
   /** La versión aprobada o entregada que se imprime en A4; null = ninguna. */
   imprimir: number | null;
+  /** ¿Está apuntada la entrega por PDF de esa versión? */
+  pdfEntregado: boolean;
 }
 
 type Pestana = "vista" | "cifras" | "secciones" | "historial";
 
 /** Lo que se ve de una guía en la columna de la vista; y de un informe personal. */
 type VistaDeGuia = FormatoDeLaVista | "textos" | "correo";
-type VistaDePersonal = "revision" | "a4" | "correo";
+type VistaDePersonal = "revision" | "a4" | "correo" | "nexo";
 
 /** Una huella corta de lo que se ve (para volver a pedir la guía tras una enmienda). */
 function selloDe(partes: readonly unknown[]): string {
@@ -158,7 +164,7 @@ function Rechazos({ rechazos }: { rechazos: Array<{ clave: string; fragmento: st
       {rechazos.map((r, i) => (
         <li key={`${r.clave}-${i}`}>
           <Badge variant="destructive">
-            ✗ {r.clave}
+            ✗ {rotuloDeRechazo(r.clave)}
             {r.fragmento ? ` «${r.fragmento}»` : ""}
           </Badge>
         </li>
@@ -268,7 +274,7 @@ function EditorDeRespuesta({
     <Dialog open={clave !== null} onOpenChange={(o) => (!o ? onCerrar() : undefined)}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>{clave ? clave.replace(/_/g, " ") : ""}</DialogTitle>
+          <DialogTitle>{clave ? (PREGUNTA[clave] ?? "Respuesta") : ""}</DialogTitle>
         </DialogHeader>
         {tramos ? (
           <div role="radiogroup" className="flex flex-wrap gap-1.5">
@@ -379,11 +385,14 @@ function HojaDeAprobar({
   onCerrar,
   datos,
   soloEntregar,
+  guardarPdf,
 }: {
   abierta: boolean;
   onCerrar: () => void;
   datos: DatosDeLaRevision;
   soloEntregar: boolean;
+  /** Llena con la versión aprobada, lista para guardar en PDF, una pestaña ya abierta en el toque. */
+  guardarPdf: (w: Window) => void;
 }) {
   const router = useRouter();
   const [modo, setModo] = React.useState<ModoD7>(datos.d7Defecto);
@@ -397,33 +406,41 @@ function HojaDeAprobar({
   const cambios = textoDeCambios(v.cambios);
   const material = datos.material?.material ? datos.material.motivos.map((m) => CAMBIO_MATERIAL[m]).join(" · ") : null;
 
-  const hacer = (entregarTambien: boolean) =>
+  const conPdf = canales.includes("pdf");
+  const otros = canales.filter((c) => c !== "pdf");
+  // Lo que hace el botón, dicho tal cual (QA 29-nov): el PDF se abre para guardarlo; la entrega por PDF la apunta él luego («Marcar como entregado»).
+  const rotulo = soloEntregar ? (otros.length > 0 ? "Entregar" : "Abrir el PDF") : otros.length > 0 ? "Aprobar y entregar" : "Aprobar y abrir el PDF";
+
+  const hacer = (entregarTambien: boolean) => {
+    // La pestaña del PDF se abre YA, en el toque: tras esperar a la base, el navegador la bloquearía.
+    const w = entregarTambien && conPdf ? abrirVentanaEnBlanco() : null;
+    const aEntregar = entregarTambien ? otros : [];
     startTransition(async () => {
-      // El PDF no se entrega aquí: se guarda desde la hoja A4 y se apunta allí (canal `pdf`).
-      const conPdf = entregarTambien && canales.includes("pdf");
-      const otros = entregarTambien ? canales.filter((c) => c !== "pdf") : [];
       if (soloEntregar) {
-        if (otros.length > 0) {
-          const r = await entregarAction(datos.informeId, v.n, otros);
+        if (aEntregar.length > 0) {
+          const r = await entregarAction(datos.informeId, v.n, aEntregar);
           if (!r.ok) {
+            w?.close();
             toast.error(r.error);
             return;
           }
           toast.success(r.datos.map((e) => `${CANAL[e.canal]}: ${RESULTADO[e.resultado]}`).join(" · "));
         }
       } else {
-        const r = await aprobarAction(datos.informeId, v.n, modo, otros);
+        const r = await aprobarAction(datos.informeId, v.n, modo, aEntregar);
         if (!r.ok) {
+          w?.close();
           toast.error(r.error);
           router.refresh();
           return;
         }
         toast.success(r.datos.entregas.length > 0 ? `Aprobada · ${r.datos.entregas.map((e) => `${CANAL[e.canal]}: ${RESULTADO[e.resultado]}`).join(" · ")}` : "Aprobada");
       }
+      if (w) guardarPdf(w);
       onCerrar();
-      if (conPdf) router.push(`/competiciones/${datos.informeId}/imprimir`);
-      else router.refresh();
+      router.refresh();
     });
+  };
 
   return (
     <Dialog open={abierta} onOpenChange={(o) => (!o ? onCerrar() : undefined)}>
@@ -499,7 +516,7 @@ function HojaDeAprobar({
         <DialogFooter>
           {soloEntregar ? (
             <Button size="lg" className="min-h-11" disabled={pendiente || canales.length === 0} onClick={() => hacer(true)}>
-              Entregar
+              {rotulo}
             </Button>
           ) : (
             <>
@@ -507,7 +524,7 @@ function HojaDeAprobar({
                 Solo aprobar
               </Button>
               <Button size="lg" className="min-h-11" disabled={pendiente || datos.conflictos.length > 0 || conRechazo > 0 || canales.length === 0} onClick={() => hacer(true)}>
-                Aprobar y entregar
+                {rotulo}
               </Button>
             </>
           )}
@@ -543,7 +560,7 @@ function Rechazar({ abierta, onCerrar, informeId }: { abierta: boolean; onCerrar
               startTransition(async () => {
                 const r = await rechazarAction(informeId, motivo);
                 if (!r.ok) {
-                  setError(r.rechazos?.length ? r.rechazos.map((x) => x.clave).join(" · ") : r.error);
+                  setError(r.rechazos?.length ? r.rechazos.map((x) => rotuloDeRechazo(x.clave)).join(" · ") : r.error);
                   return;
                 }
                 onCerrar();
@@ -572,21 +589,21 @@ export function textoDeCambios(c: Record<string, unknown> | null): string {
   par("hidratos_g_h", "hidratos");
   par("ritmo_s", "ritmo");
   par("neopreno", "neopreno");
-  if (Array.isArray(c.avisos_nuevos)) for (const a of c.avisos_nuevos) fuera.push(`aviso ${String(a)}`);
+  if (Array.isArray(c.avisos_nuevos)) fuera.push(`aviso: ${textoDeLosAvisos(c.avisos_nuevos.map(String))}`);
   if (c.carrera_cambio === true) fuera.push("la carrera cambió");
   return fuera.join(" · ");
 }
 
 function fmtValor(v: unknown): string {
   if (v === null || v === undefined) return "—";
-  if (typeof v === "object" && v && "min" in v && "max" in v) return `${(v as { min: number }).min}–${(v as { max: number }).max}`;
-  if (typeof v === "object" && v && "rapido" in v && "lento" in v) return `${Math.round((v as { rapido: number }).rapido / 60)}–${Math.round((v as { lento: number }).lento / 60)} min`;
+  if (typeof v === "object" && v && "min" in v && "max" in v) return fmtEntre(String((v as { min: number }).min), String((v as { max: number }).max));
+  if (typeof v === "object" && v && "rapido" in v && "lento" in v) return fmtEntre(String(Math.round((v as { rapido: number }).rapido / 60)), String(Math.round((v as { lento: number }).lento / 60)), "min");
   return String(v);
 }
 
 /* ── La pantalla ──────────────────────────────────────────────────────────── */
 
-export function Revision({ datos }: { datos: DatosDeLaRevision }) {
+export function Revision({ datos, enNexo = null }: { datos: DatosDeLaRevision; /** El informe pintado por el pintor de Nexo (en el servidor); null = no le llega por Nexo. */ enNexo?: React.ReactNode }) {
   const router = useRouter();
   const [pestana, setPestana] = React.useState<Pestana>("vista");
   const [verGuia, setVerGuia] = React.useState<VistaDeGuia>("movil");
@@ -602,6 +619,8 @@ export function Revision({ datos }: { datos: DatosDeLaRevision }) {
   const [regla, setRegla] = React.useState<string | null>(null);
   const [aprobar, setAprobar] = React.useState<"aprobar" | "entregar" | null>(null);
   const [rechazar, setRechazar] = React.useState(false);
+  /** El PDF se abrió desde «Entregar» en esta visita: falta que él diga que lo entregó. */
+  const [pdfAbierto, setPdfAbierto] = React.useState(false);
   const [pendiente, startTransition] = React.useTransition();
   const v = datos.version;
   const editable = !!v?.editable;
@@ -644,7 +663,20 @@ export function Revision({ datos }: { datos: DatosDeLaRevision }) {
   const esSolicitud = datos.fase === "solicitado";
   const aprobada = v?.estado === "aprobada";
   const entregadaVista = v?.estado === "entregada" && datos.entregada === v.n;
-  const otroCanal = entregadaVista && datos.canales.some((c) => c.disponible);
+  // «Entregar ▸» solo si hay algo más que el PDF (el PDF ya tiene su botón en la barra).
+  const hayOtroCanal = datos.canales.some((c) => c.disponible && c.canal !== "pdf");
+  const conPdf = datos.canales.some((c) => c.disponible && c.canal === "pdf");
+  const marcarPdf = !!v && datos.imprimir === v.n && conPdf && !datos.pdfEntregado && (aprobada || pdfAbierto || !hayOtroCanal);
+
+  /** La versión `v` aprobada, en una pestaña ya abierta, con el diálogo de imprimir. */
+  const guardarPdf = (w: Window) => {
+    if (!v) return w.close();
+    setPdfAbierto(true);
+    if (esGuia) return guardarLaGuiaEn(w, datos.informeId, v.n, verGuia === "movil" ? "movil" : "a4");
+    if (!enPapel) return w.close();
+    const aprobadaEl = datos.versiones.find((x) => x.n === v.n)?.aprobada_at?.slice(0, 10) ?? datos.hoy;
+    abrirElInforme({ ...enPapel.datos, fecha: aprobadaEl, hoy: aprobadaEl }, true, true, w);
+  };
 
   const barra = (
     <div className="flex flex-wrap items-center justify-end gap-2">
@@ -678,7 +710,8 @@ export function Revision({ datos }: { datos: DatosDeLaRevision }) {
           PDF
         </Button>
       ) : null}
-      {aprobada || otroCanal ? (
+      {marcarPdf && v ? <MarcarComoEntregado informeId={datos.informeId} n={v.n} entregado={false} rotulo={hayOtroCanal ? "Marcar como entregado por PDF" : "Marcar como entregado"} /> : null}
+      {(aprobada || entregadaVista) && hayOtroCanal ? (
         <Button size="lg" className="min-h-11" disabled={pendiente} onClick={() => setAprobar("entregar")}>
           Entregar ▸
         </Button>
@@ -803,6 +836,7 @@ export function Revision({ datos }: { datos: DatosDeLaRevision }) {
         {(
           [
             ["revision", "Revisión"],
+            ...(enNexo ? ([["nexo", "Nexo"]] as const) : []),
             ["a4", "A4"],
             ...(datos.correo ? ([["correo", "Correo"]] as const) : []),
           ] as const
@@ -816,6 +850,8 @@ export function Revision({ datos }: { datos: DatosDeLaRevision }) {
         <InformeA4 datos={enPapel.datos} aprobada={enPapel.aprobada} />
       ) : verPersonal === "correo" && datos.correo ? (
         <VistaDelCorreo correo={datos.correo} />
+      ) : verPersonal === "nexo" && enNexo ? (
+        <VistaEnNexo>{enNexo}</VistaEnNexo>
       ) : (
         textos
       )}
@@ -843,7 +879,7 @@ export function Revision({ datos }: { datos: DatosDeLaRevision }) {
               {filasDeCifras(plan, v.cifras, v.respuestas).map((f) => (
                 <tr key={f.clave} className="border-t border-border">
                   <td className="px-2 py-1.5">{f.dato}</td>
-                  <td className="px-2 py-1.5 font-medium tabular-nums">{f.valor}</td>
+                  <td className="px-2 py-1.5 font-medium tabular-nums">{valorDeCifra(f)}</td>
                   <td className="px-2 py-1.5">
                     <TrazaCorta t={f.traza} />
                   </td>
@@ -923,7 +959,7 @@ export function Revision({ datos }: { datos: DatosDeLaRevision }) {
                 <tr key={s.clave} className="border-t border-border">
                   <td className="px-2 py-1.5">{s.titulo}</td>
                   <td className="px-2 py-1.5 text-xs">{s.origen === "ia" ? "IA" : (s.origen ?? "reglas")}</td>
-                  <td className={cn("px-2 py-1.5 text-xs", (conflicto || rech) && "text-destructive")}>{conflicto ? "⚠ conflicto" : rech ? `✗ ${rech.join(" · ")}` : "✓"}</td>
+                  <td className={cn("px-2 py-1.5 text-xs", (conflicto || rech) && "text-destructive")}>{conflicto ? "⚠ conflicto" : rech ? `✗ ${rech.map(rotuloDeRechazo).join(" · ")}` : "✓"}</td>
                   <td className="px-2 py-1.5">{s.visible === false ? "○" : "●"}</td>
                   <td className="px-2 py-1 text-right">
                     {editable && conflicto ? (
@@ -1095,7 +1131,7 @@ export function Revision({ datos }: { datos: DatosDeLaRevision }) {
               ir(r.datos.n);
             }}
           />
-          {aprobar ? <HojaDeAprobar abierta onCerrar={() => setAprobar(null)} datos={datos} soloEntregar={aprobar === "entregar"} /> : null}
+          {aprobar ? <HojaDeAprobar abierta onCerrar={() => setAprobar(null)} datos={datos} soloEntregar={aprobar === "entregar"} guardarPdf={guardarPdf} /> : null}
         </>
       ) : null}
       <Rechazar abierta={rechazar} onCerrar={() => setRechazar(false)} informeId={datos.informeId} />
@@ -1113,7 +1149,7 @@ function Respuestas({ titulo, respuestas }: { titulo: string; respuestas: Respue
         <tbody>
           {filas.map(([k, v]) => (
             <tr key={k} className="border-t border-border">
-              <th scope="row" className="py-1.5 pr-3 text-left font-normal text-muted-foreground">{k.replace(/_/g, " ")}</th>
+              <th scope="row" className="py-1.5 pr-3 text-left font-normal text-muted-foreground">{PREGUNTA[k as keyof typeof PREGUNTA] ?? "Respuesta"}</th>
               <td className="py-1.5 tabular-nums">{ROTULOS_DE_RESPUESTA[k]?.[String(v)] ?? String(v)}</td>
             </tr>
           ))}

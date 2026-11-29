@@ -22,14 +22,15 @@ import { materialDelInforme } from "./material";
 import type { CifrasDelInforme, ClimaDelInforme, EntradaDelCatalogo, RespuestasDelFormulario } from "./modelo";
 import { CLAVES_DE_SECCION, tituloDe, type ClaveDeSeccion } from "./motor/secciones";
 import { planDelInforme, type ClaveDeEvento, type PlanDelInforme } from "./plan";
+import { fmtEntre } from "./rango";
 import { PARAMETROS_POR_DEFECTO, type EntradaDeLasReglas, type ParametrosDelEntrenador, type Rango } from "./reglas";
 
 /* ── Formatos (un sitio: los usa también la página del informe) ──────────── */
 
 const coma = (x: number, dec = 0) => x.toLocaleString("es-ES", { minimumFractionDigits: 0, maximumFractionDigits: dec });
 
-export const fmtRango = (r: Rango, unidad: string, dec = 0) =>
-  r.min === r.max ? `${coma(r.min, dec)} ${unidad}` : `${coma(r.min, dec)}–${coma(r.max, dec)} ${unidad}`;
+/** {min: 30, max: 60} → «30–60 g/h»; lo que se escribe igual tras redondear, una vez («4 g/kg»): `fmtEntre`. */
+export const fmtRango = (r: Rango, unidad: string, dec = 0) => fmtEntre(coma(r.min, dec), coma(r.max, dec), unidad);
 
 /** 12 345 s → «3 h 25 min»; menos de una hora, «58 min». */
 export function fmtDuracion(segundos: number): string {
@@ -46,9 +47,9 @@ export function fmtRitmo(s_km: number): string {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")} /km`;
 }
 
-/** {rapido: 311, lento: 326} → «5:11–5:26 /km». */
+/** {rapido: 311, lento: 326} → «5:11–5:26 /km» (iguales, «5:11 /km»). */
 export function fmtRangoDeRitmo(r: { rapido: number; lento: number }): string {
-  return `${fmtRitmo(r.rapido).replace(" /km", "")}–${fmtRitmo(r.lento)}`;
+  return fmtEntre(fmtRitmo(r.rapido).replace(" /km", ""), fmtRitmo(r.lento).replace(" /km", ""), "/km");
 }
 
 /** Una hora de reloj: «1:05:30» o «45:10». */
@@ -188,7 +189,7 @@ export function marcadoresDelPlan(plan: PlanDelInforme, carrera: Pick<EntradaDel
   if (plan.afinamiento.dias) m.dias_afinamiento = fmtRango(plan.afinamiento.dias, "días");
   m.recorte_volumen = `${plan.afinamiento.recorte_volumen_pct} %`;
   if (plan.carga.aplica) m.horas_carga = fmtRango(plan.carga.horas, "h");
-  if (plan.ritmo.tiempo_s) m.tiempo_previsto = `${fmtReloj(plan.ritmo.tiempo_s.rapido)}–${fmtReloj(plan.ritmo.tiempo_s.lento)}`;
+  if (plan.ritmo.tiempo_s) m.tiempo_previsto = fmtEntre(fmtReloj(plan.ritmo.tiempo_s.rapido), fmtReloj(plan.ritmo.tiempo_s.lento));
   if (plan.ritmo.tramos[0]) m.ritmo = fmtRangoDeRitmo(plan.ritmo.tramos[0].s_km);
   if (plan.ritmo.incertidumbre_min) m.incertidumbre = `±${plan.ritmo.incertidumbre_min} min`;
   if (plan.calor.aplica && plan.calor.desde_dia !== null) m.dia_calor = fmtDia(plan.calor.desde_dia);
@@ -214,7 +215,7 @@ export function textoDelEvento(clave: ClaveDeEvento, plan: PlanDelInforme, carre
     case "intestino_empieza":
       return `Empieza a practicar en tiradas largas los hidratos de carrera${plan.intestino.subir_hasta_gh ? `, subiendo hasta ${plan.intestino.subir_hasta_gh} g/h` : ""}; al menos ${plan.intestino.dias_min} días.`;
     case "calor_empieza":
-      return `Si no entrenas ya con calor: sesiones de ${fmtRango(plan.calor.min_sesion, "min")} en las horas de calor, ${plan.calor.dias.min}–${plan.calor.dias.ideal} días.`;
+      return `Si no entrenas ya con calor: sesiones de ${fmtRango(plan.calor.min_sesion, "min")} en las horas de calor, ${fmtEntre(String(plan.calor.dias.min), String(plan.calor.dias.ideal), "días")}.`;
     case "calor_termina":
       return "Última sesión con calor.";
     case "afinamiento_empieza":

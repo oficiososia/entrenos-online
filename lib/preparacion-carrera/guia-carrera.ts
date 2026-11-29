@@ -34,10 +34,12 @@ import type { LuzDeLaCarrera } from "./luz";
 import { normativaDeLaCarrera, type FilaDeLaNormativa, type MaterialDelInforme } from "./material";
 import { METODO_DEL_DESNIVEL, perfilCalculado, type AltimetriaDeLaCarrera, type AltimetriaDelTramo } from "./perfil/altimetria";
 import type { TramoConPerfil } from "./perfil/track";
-import type { ClimaDelInforme, DisciplinaDeLaGuia, FotoDeLaCarrera } from "./modelo";
+import type { ClimaDelInforme, DisciplinaDeLaGuia, FotoDeLaCarrera, Tramo } from "./modelo";
 import type { EstructuraDelInforme } from "./motor/preparar";
+import type { ClaveDeSeccion } from "./motor/secciones";
 import { distanciaDeLaCarrera, disciplinaDe, notaDeSalida } from "./motor/redaccion";
 import { diasEntre } from "./reglas";
+import { terrenoDeLaCarrera, textoDelTerreno } from "./guia-terreno";
 import { textosDeLasSecciones, type TextosDeLaGuia } from "./guia-textos";
 
 /* ── Lo que entra ────────────────────────────────────────────────────────── */
@@ -161,9 +163,63 @@ export interface TiempoDeLaGuia {
 /** Las hojas que el entrenador puede ocultar (sus secciones de `SECCIONES` con `visible: false`). */
 export type HojaOcultable = "recorrido" | "logistica" | "dia_d" | "material" | "entorno" | "frase";
 
+/**
+ * EL ORDEN DE LA GUÍA, en UN sitio (QA 29-nov: la tabla de secciones de la
+ * revisión iba en el orden de `SECCIONES` y la guía en el suyo). Cada hoja con
+ * la sección de la que sale (`ClaveDeSeccion`, motor/secciones.ts), en el
+ * orden en que se pinta (GUIA-CARRERA.md §3). De aquí salen las hojas
+ * numeradas (`HOJAS_NUMERADAS`), el orden del pintor (`guia-carrera.tsx`) y el
+ * de la tabla de la revisión (`enElOrdenDeLaGuia`). La nota del entrenador no
+ * tiene hoja: va arriba en la de «La carrera», y por eso va justo detrás de la
+ * portada.
+ */
+export const HOJAS_DE_LA_GUIA = [
+  { hoja: "portada", seccion: "portada", numerada: false },
+  { hoja: "carrera", seccion: "prueba", numerada: true },
+  { hoja: "tiempo", seccion: "tiempo", numerada: true },
+  { hoja: "recorrido", seccion: "recorrido", numerada: true },
+  { hoja: "frase", seccion: "frase", numerada: false },
+  { hoja: "avituallamientos", seccion: "avituallamientos", numerada: true },
+  { hoja: "comer", seccion: "nutricion", numerada: true },
+  { hoja: "logistica", seccion: "logistica", numerada: true },
+  { hoja: "dia_d", seccion: "dia_d", numerada: true },
+  { hoja: "material", seccion: "material", numerada: true },
+  { hoja: "alrededores", seccion: "entorno", numerada: true },
+  { hoja: "cierre", seccion: "cierre", numerada: false },
+] as const satisfies ReadonlyArray<{ hoja: string; seccion: ClaveDeSeccion; numerada: boolean }>;
+export type HojaDeLaGuia = (typeof HOJAS_DE_LA_GUIA)[number]["hoja"];
+
+/** Las secciones de la guía en el orden en que salen sus hojas (la nota, tras la portada). */
+export const ORDEN_DE_LA_GUIA: readonly ClaveDeSeccion[] = ["portada", "nota", ...HOJAS_DE_LA_GUIA.filter((h) => h.hoja !== "portada").map((h) => h.seccion)];
+
+/** Las secciones en el orden de la guía; las que no salen en ella, al final y en su orden. Para la tabla de la revisión. */
+export function enElOrdenDeLaGuia<T extends { clave: string }>(secciones: readonly T[]): T[] {
+  const pos = (c: string) => {
+    const i = ORDEN_DE_LA_GUIA.indexOf(c as ClaveDeSeccion);
+    return i < 0 ? ORDEN_DE_LA_GUIA.length : i;
+  };
+  return secciones.map((s, i) => ({ s, i })).sort((a, b) => pos(a.s.clave) - pos(b.s.clave) || a.i - b.i).map((x) => x.s);
+}
+
+type HojaConNumero = Extract<(typeof HOJAS_DE_LA_GUIA)[number], { numerada: true }>["hoja"];
+
 /** Las hojas con número en la cabecera, en su orden. */
-export const HOJAS_NUMERADAS = ["carrera", "tiempo", "recorrido", "avituallamientos", "comer", "logistica", "dia_d", "material", "alrededores"] as const;
-export type HojaNumerada = (typeof HOJAS_NUMERADAS)[number];
+export const HOJAS_NUMERADAS: readonly HojaConNumero[] = HOJAS_DE_LA_GUIA.filter((h): h is Extract<(typeof HOJAS_DE_LA_GUIA)[number], { numerada: true }> => h.numerada).map((h) => h.hoja);
+export type HojaNumerada = HojaConNumero;
+
+/** Un tramo en la ficha de «La carrera» (en triatlón, los tres; si no, la carrera a pie). */
+export interface TramoDeLaFicha {
+  tramo: Tramo;
+  distancia_km: number | null;
+  /** «+800 m · con desnivel», «Llano, según la organización» (`guia-terreno.ts`); `null` si no se sabe o es natación. */
+  terreno: string | null;
+  /** La subida (m) cuando el terreno sale de cifras (de la organización o del catálogo); `null` si no las hay. */
+  desnivel_m: number | null;
+  /** «3 vueltas», «1 vuelta». */
+  vueltas: string | null;
+  /** Natación: el agua («en el mar»); bici: el drafting. */
+  detalle: string | null;
+}
 
 export interface GuiaDeCarrera {
   carrera: {
@@ -172,6 +228,8 @@ export interface GuiaDeCarrera {
     nombre: string;
     fecha: string | null;
     fecha_texto: string;
+    /** Cuánto está confirmada la fecha («confirmada por la organización», «pendiente de anuncio»); `null` si la foto no lo trae. */
+    fecha_estado: string | null;
     ciudad: string | null;
     pais: string;
     disciplina: DisciplinaDeLaGuia;
@@ -183,9 +241,13 @@ export interface GuiaDeCarrera {
     nota_salida: string | null;
     participantes: number | null;
     web_oficial: string | null;
+    /** La guía del atleta de la organización (horarios, cortes y avituallamientos definitivos). */
+    guia_atleta_url: string | null;
     normativa_url: string | null;
     sello: string | null;
     tipo_circuito: string | null;
+    /** La ficha tramo a tramo: distancia, terreno por sus cifras, vueltas (`tramosDeLaFicha`). */
+    tramos: TramoDeLaFicha[];
     corte: string | null;
     corte_url: string | null;
     fuentes: Record<string, string>;
@@ -313,6 +375,79 @@ export function perfilesDeLaGuia(o: Pick<OpcionesDeLaGuia, "ruta" | "altimetria"
   if (aMano.perfil || aMano.linea) return { perfiles: aMano.perfil ? [aMano.perfil] : [], linea: aMano.linea };
   const a = o.altimetria ?? {};
   return { perfiles: tramosDeLaDisciplina(triatlon).flatMap((t) => (a[t] ? [perfilDeLaAltimetria(t, a[t]!)] : [])), linea: null };
+}
+
+/* ── La ficha de «La carrera», tramo a tramo ─────────────────────────────── */
+
+const NUMEROS_EN_INGLES: Record<string, number> = { one: 1, single: 1, two: 2, three: 3, four: 4, five: 5, six: 6 };
+
+/** «3 vueltas», «1 vuelta» de lo que publica la organización (3, «three-loop», «single lap», «2 vueltas»); `null` si no se entiende. */
+export function vueltasEnTexto(v: number | string | null | undefined): string | null {
+  let n: number | null = typeof v === "number" && Number.isInteger(v) && v > 0 ? v : null;
+  if (n === null && typeof v === "string") {
+    const m = v.toLowerCase().match(/\b(\d+|one|single|two|three|four|five|six)[\s-]*(loops?|laps?|vueltas?)\b/);
+    if (m) n = /^\d+$/.test(m[1]!) ? Number(m[1]) : (NUMEROS_EN_INGLES[m[1]!] ?? null);
+  }
+  return n === null || n > 20 ? null : `${n} ${n === 1 ? "vuelta" : "vueltas"}`;
+}
+
+/** Lo que se dice de la fecha según de dónde salió (`ESTADOS_DE_FECHA`, modelo.ts). */
+const ESTADO_DE_LA_FECHA: Record<string, string> = {
+  confirmada_oficial: "confirmada por la organización",
+  confirmada_fuente_institucional: "confirmada por una fuente institucional",
+  confirmada_nota_patrocinador: "sin confirmar por la organización",
+  confirmada_fuente_prensa: "sin confirmar por la organización",
+  confirmada_agregador: "sin confirmar por la organización",
+  pendiente_anuncio: "pendiente de que la organización la anuncie",
+};
+
+const AGUA: Record<string, string> = { mar: "en el mar", lago: "en lago", rio: "en río", río: "en río", embalse: "en embalse", piscina: "en piscina" };
+
+/**
+ * Los tramos de la ficha: en triatlón los tres, si no la carrera a pie. El
+ * terreno de cada uno por SUS cifras (`guia-terreno.ts`: la altimetría del
+ * catálogo o el GPX pasado a mano, el D+ de la organización y, sin cifras, su
+ * palabra), nunca el de otro tramo.
+ */
+export function tramosDeLaFicha(
+  foto: Pick<FotoDeLaCarrera, "recorrido" | "notas">,
+  triatlon: boolean,
+  km: number | null,
+  o: Pick<OpcionesDeLaGuia, "ruta" | "altimetria">,
+): TramoDeLaFicha[] {
+  const r = foto.recorrido;
+  const aMano = !triatlon ? perfilDeLaRuta(o.ruta).perfil : null;
+  const terreno = terrenoDeLaCarrera({
+    recorrido: r,
+    triatlon,
+    altimetria: o.altimetria ?? null,
+    km_de_la_carrera: km,
+    medido: aMano?.subida_m != null && aMano.distancia_km ? { subida_m: aMano.subida_m, distancia_km: aMano.distancia_km } : null,
+    notas: [...(foto.notas ?? []), r.carrera?.circuito ?? ""].join(" "),
+  });
+  const tramos: readonly Tramo[] = triatlon ? ["natacion", "bici", "carrera"] : ["carrera"];
+  return tramos.flatMap((t) => {
+    const x = r[t];
+    if (triatlon && !x) return [];
+    const dist = typeof x?.distancia_m === "number" && x.distancia_m > 0 ? x.distancia_m / 1000 : t === "carrera" && !triatlon ? km : null;
+    const te = t === "natacion" ? null : terreno.find((y) => y.tramo === t);
+    const agua = t === "natacion" && x?.agua ? (AGUA[x.agua.toLowerCase()] ?? null) : null;
+    const drafting = t === "bici" && typeof x?.drafting_permitido === "boolean" ? (x.drafting_permitido ? "con drafting" : "sin drafting") : null;
+    const vueltas = vueltasEnTexto(x?.vueltas ?? null) ?? vueltasEnTexto(x?.circuito ?? null);
+    return [{ tramo: t, distancia_km: dist, terreno: te ? textoDelTerreno(te) : null, desnivel_m: te?.por === "cifras" ? te.subida_m : null, vueltas, detalle: agua ?? drafting }];
+  });
+}
+
+/**
+ * La cifra de desnivel de la PORTADA (QA 29-nov: Mallorca enseñaba «+47 m»,
+ * los de la carrera a pie, con +800 m en la bici). En un multideporte manda la
+ * bici («m de desnivel en bici»); en una carrera de un solo deporte, el suyo.
+ * Sin la cifra del tramo que manda, no hay tarjeta: nunca la de otro tramo.
+ */
+export function desnivelDePortada(tramos: readonly TramoDeLaFicha[], triatlon: boolean): { valor: string; etiqueta: string } | null {
+  const t = tramos.find((x) => x.tramo === (triatlon ? "bici" : "carrera"));
+  if (!t || t.desnivel_m === null) return null;
+  return { valor: `+${t.desnivel_m}`, etiqueta: triatlon ? "m de desnivel en bici" : "m de desnivel" };
 }
 
 /* ── Los alrededores ─────────────────────────────────────────────────────── */
@@ -445,7 +580,8 @@ export function guiaDeLaCarrera(s: EstructuraDeLaGuia, o: OpcionesDeLaGuia): Gui
   const salida = punto(l?.salida);
   const meta = punto(l?.meta);
   const { perfiles, linea } = perfilesDeLaGuia(o, disciplina === "triatlon");
-  const perfil = perfiles.find((p) => p.tramo === "carrera" && p.subida_m != null) ?? perfiles.find((p) => p.subida_m != null) ?? null;
+  const tramos = tramosDeLaFicha(foto, disciplina === "triatlon", dist.km, o);
+  const desnivel = desnivelDePortada(tramos, disciplina === "triatlon");
 
   const entorno = s.entradas.entorno ?? null;
   const { alrededores, mapa: lugaresDelMapa } = entorno ? alrededoresDe(entorno, o.abiertoEn) : { alrededores: null, mapa: [] };
@@ -475,7 +611,7 @@ export function guiaDeLaCarrera(s: EstructuraDeLaGuia, o: OpcionesDeLaGuia): Gui
   if (todosLosPuestos.length > 0) portada.push({ icono: "avituallamiento", valor: String(todosLosPuestos.length), etiqueta: "avituallamientos" });
   if (foto.participantes_aprox) portada.push({ icono: "corredores", valor: foto.participantes_aprox.toLocaleString("es-ES"), etiqueta: "corredores" });
   else if (vueltas) portada.push({ icono: "vueltas", valor: String(vueltas), etiqueta: "vueltas" });
-  else if (perfil) portada.push({ icono: "desnivel", valor: `+${perfil.subida_m}`, etiqueta: "m de desnivel" });
+  else if (desnivel) portada.push({ icono: "desnivel", valor: desnivel.valor, etiqueta: desnivel.etiqueta });
   if (portada.length < 4 && conGeles.length > 0) portada.push({ icono: "geles", valor: String(conGeles.length), etiqueta: "puntos con geles" });
 
   const nombre = o.entrenador.nombre;
@@ -486,6 +622,7 @@ export function guiaDeLaCarrera(s: EstructuraDeLaGuia, o: OpcionesDeLaGuia): Gui
       nombre: foto.nombre,
       fecha: foto.fecha,
       fecha_texto: fmtFecha(foto.fecha),
+      fecha_estado: foto.fecha && foto.fecha_estado ? (ESTADO_DE_LA_FECHA[foto.fecha_estado] ?? null) : null,
       ciudad: foto.ciudad,
       pais: foto.pais,
       disciplina,
@@ -496,9 +633,11 @@ export function guiaDeLaCarrera(s: EstructuraDeLaGuia, o: OpcionesDeLaGuia): Gui
       nota_salida: foto.notas ? notaDeSalida(foto.notas) : null,
       participantes: foto.participantes_aprox ?? null,
       web_oficial: foto.web_oficial,
+      guia_atleta_url: foto.guia_atleta_url ?? null,
       normativa_url: foto.normativa_url,
       sello: foto.sello ?? null,
       tipo_circuito: foto.recorrido.carrera?.tipo_circuito ?? null,
+      tramos,
       corte: foto.cortes?.resumen ?? null,
       corte_url: foto.cortes?.url ?? foto.fuentes["cortes"] ?? foto.normativa_url,
       fuentes: foto.fuentes,
@@ -551,6 +690,38 @@ export function guiaDeLaCarrera(s: EstructuraDeLaGuia, o: OpcionesDeLaGuia): Gui
     fotos: o.fotos ?? { portada: null, secciones: [] },
   };
 }
+
+/*
+ * ── La hoja del material: ¿cabe con las normas? ─────────────────────────
+ * La hoja es una página EXACTA. Con la lista de un triatlón con bolsas (20
+ * cosas en 5 grupos) y tres normas, el móvil se pasaba ~270 px (QA 29-nov,
+ * Mallorca). Como los alrededores (mapa y «Compra y salud»), la hoja sigue en
+ * otra: la lista en la suya y «Lo que puede descalificarte» en la siguiente,
+ * con el mismo número. Se mide en RENGLONES de la lista (una cosa ≈ 23 px en
+ * el móvil); lo demás, en lo que ocupa medido en la hoja: la cabecera de un
+ * grupo y su caja ≈ 2,4; una norma ≈ 2,6; la nota del neopreno 2; el título
+ * de las normas 2. Caben 30 renglones en el móvil (~750 px útiles, con
+ * margen) y 26 en A4 (la letra va al 130 %: cada renglón ocupa más; las cajas
+ * van a tres columnas y cuenta la más alta de cada fila).
+ */
+export const RENGLONES_DE_LA_HOJA_DE_MATERIAL = { movil: 30, a4: 26 } as const;
+
+/** Los renglones que ocupa la hoja del material entera (lista, neopreno y normas) en un formato. */
+export function renglonesDelMaterial(g: Pick<GuiaDeCarrera, "material" | "normativa" | "ocultas">, formato: "movil" | "a4"): number {
+  const conLista = g.material && !g.ocultas.includes("material") ? g.material.grupos : [];
+  const caja = (n: number) => n + 2.4;
+  let lista = conLista.reduce((s, gr) => s + caja(gr.items.length), 0);
+  if (formato === "a4" && conLista.length > 0) {
+    // A tres columnas: la más alta de cada fila de tres cajas.
+    lista = 0;
+    for (let i = 0; i < conLista.length; i += 3) lista += Math.max(...conLista.slice(i, i + 3).map((gr) => caja(gr.items.length)));
+  }
+  return lista + (g.material?.neopreno ? 2 : 0) + 2 + 2.6 * g.normativa.length;
+}
+
+/** ¿Van las normas en una hoja aparte (la continuación del material)? Solo si con ellas la hoja no cabe. */
+export const normasEnOtraHoja = (g: Pick<GuiaDeCarrera, "material" | "normativa" | "ocultas">, formato: "movil" | "a4"): boolean =>
+  renglonesDelMaterial(g, formato) > RENGLONES_DE_LA_HOJA_DE_MATERIAL[formato];
 
 /** «4 h 30 min» (la duración típica, para la luz). */
 export const fmtDuracionTipica = (min: number) => fmtDuracion(min * 60);

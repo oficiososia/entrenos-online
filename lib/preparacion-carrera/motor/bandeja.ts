@@ -5,7 +5,7 @@
  * `motor/queries.ts` (el contador del menú). Las lecturas viven en `queries.ts`.
  */
 import type { FaseDeLaBandeja } from "./ciclo";
-import type { FilaDeLaBandeja } from "./queries";
+import type { Canal, FilaDeLaBandeja, ResultadoDeEntrega } from "./queries";
 
 /** Las pestañas de la bandeja (§5.1). */
 export type GrupoDeLaBandeja = "por_revisar" | "solicitados" | "aprobados" | "entregados" | "guias" | "todo";
@@ -36,6 +36,16 @@ const PRIORIDAD_DE_LA_FASE: Record<FaseDeLaBandeja, number> = {
   salio_sola: 8,
   rechazado: 9,
 };
+
+/**
+ * ¿Le llegó a la persona esa entrega? La MISMA regla con la que
+ * `informe_entregar` pasa la versión a la fila (migración 32): por Nexo
+ * SIEMPRE (el resultado es el del aviso push; sin avisos activados, lo ve
+ * igual al abrir la app), por correo o PDF solo con «ok». La columna «Canal»
+ * de la bandeja sale de aquí (QA 29-nov: una entrega por Nexo sin avisos
+ * salía «—»).
+ */
+export const llegoALaPersona = (canal: Canal, resultado: ResultadoDeEntrega): boolean => canal === "nexo" || resultado === "ok";
 
 export const esPendiente = (fase: FaseDeLaBandeja) => GRUPO_DE_LA_FASE[fase] === "por_revisar" || GRUPO_DE_LA_FASE[fase] === "solicitados";
 

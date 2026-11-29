@@ -63,14 +63,44 @@ export function useGuiaDeLaVersion(informeId: string, n: number, sello: string):
 }
 
 /** Abre la guía sola en otra pestaña (la ventana se abre en el mismo toque: si no, Safari la bloquea). */
-export function abrirLaGuia(d: GuiaParaPintar, formato: FormatoDeLaVista, imprimir: boolean): void {
+export function abrirLaGuia(d: GuiaParaPintar, formato: FormatoDeLaVista, imprimir: boolean, w: Window | null = window.open("", "_blank")): void {
+  if (w) escribirEnLaVentana(w, htmlDe(d, formato, imprimir));
+}
+
+/**
+ * Una pestaña en blanco abierta YA, en el toque (Safari y Chrome bloquean la
+ * que se abre después de esperar a la base), con «Preparando…»; luego se
+ * llena con `escribirEnLaVentana`. La usa «Aprobar y entregar» con PDF.
+ */
+export function abrirVentanaEnBlanco(): Window | null {
   const w = window.open("", "_blank");
-  if (!w) return;
-  void htmlDe(d, formato, imprimir).then((html) => {
-    w.document.open();
-    w.document.write(html);
-    w.document.close();
-  });
+  if (w) w.document.write('<!doctype html><meta charset="utf-8"><title>PDF</title><p style="font:16px system-ui;padding:24px">Preparando el PDF…</p>');
+  return w;
+}
+
+/** Escribe un documento en una pestaña ya abierta; si no se pudo armar, la cierra. */
+export function escribirEnLaVentana(w: Window, html: Promise<string>): void {
+  void html.then(
+    (h) => {
+      w.document.open();
+      w.document.write(h);
+      w.document.close();
+    },
+    () => w.close(),
+  );
+}
+
+/** La guía de una versión, pedida ahora (tras aprobar, ya sin la marca de vista previa). */
+export async function pedirLaGuia(informeId: string, n: number): Promise<GuiaParaPintar> {
+  const r = await fetch(`/competiciones/${informeId}/guia?v=${n}`, { cache: "no-store" });
+  const j = (await r.json().catch(() => null)) as (GuiaParaPintar & { error?: string }) | null;
+  if (!r.ok || !j) throw new Error(j?.error ?? `Error ${r.status}`);
+  return j;
+}
+
+/** La guía de una versión en una pestaña ya abierta, con el diálogo de imprimir. */
+export function guardarLaGuiaEn(w: Window, informeId: string, n: number, formato: FormatoDeLaVista): void {
+  escribirEnLaVentana(w, pedirLaGuia(informeId, n).then((d) => htmlDe(d, formato, true)));
 }
 
 export function SelectorDeFormato({ formato, onCambio, children }: { formato: string; onCambio: (f: FormatoDeLaVista) => void; children?: React.ReactNode }) {

@@ -1,17 +1,29 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
 import { describe, expect, it } from "vitest";
 
 import MUESTRAS from "./carreras-de-muestra.json";
+import { catalogoDesdeJson } from "./catalogo-desde-json";
 import ENTORNO from "./entorno-de-muestra.json";
 import { lugarDeFila, type LugarDelEntorno } from "./entorno-del-informe";
 import { claseDe } from "./estrategia-avituallamientos";
 import { buscarFrasesProhibidas } from "./frases-prohibidas";
 import {
+  desnivelDePortada,
+  enElOrdenDeLaGuia,
   enlaceDeCorreo,
   enlaceDeWhatsapp,
   estructuraAprobadaDe,
   guiaDeLaCarrera,
+  HOJAS_DE_LA_GUIA,
+  HOJAS_NUMERADAS,
   marcaDelEntrenador,
+  normasEnOtraHoja,
   perfilDeLaRuta,
+  renglonesDelMaterial,
+  RENGLONES_DE_LA_HOJA_DE_MATERIAL,
+  vueltasEnTexto,
   type EstructuraDeLaGuia,
   type ExpedienteDeLaGuia,
   type LectorDeHorario,
@@ -21,6 +33,7 @@ import {
 import { entradaDelCatalogoDeFila, type ClimaDelInforme, type EntradaDelCatalogo } from "./modelo";
 import { prepararPorReglas, usaPrevision } from "./motor/preparar";
 import { diasEnTexto } from "./motor/redaccion";
+import type { AltimetriaDelTramo } from "./perfil/altimetria";
 
 /*
  * LA GUÍA PINTA LA ESTRUCTURA DEL MOTOR (MOTOR-UNICO.md §2.5, D7): aquí la
@@ -234,5 +247,153 @@ describe("piezas", () => {
     expect(perfil!.subida_m).toBeGreaterThan(20);
     expect(linea!.length).toBeGreaterThan(10);
     expect(perfilDeLaRuta(null)).toEqual({ perfil: null, linea: null });
+  });
+});
+
+describe("el orden de la guía, en UN sitio (QA 29-nov: la tabla de la revisión iba en otro)", () => {
+  it("las hojas numeradas salen de HOJAS_DE_LA_GUIA, en su orden", () => {
+    expect(HOJAS_NUMERADAS).toEqual(HOJAS_DE_LA_GUIA.filter((h) => h.numerada).map((h) => h.hoja));
+    expect(HOJAS_NUMERADAS.slice(0, 3)).toEqual(["carrera", "tiempo", "recorrido"]);
+  });
+
+  it("la tabla de secciones, en el orden de la guía: el tiempo justo tras la carrera y antes del recorrido", () => {
+    const s = estructura();
+    const claves = enElOrdenDeLaGuia(s.secciones).map((x) => x.clave);
+    expect(claves.indexOf("prueba")).toBeLessThan(claves.indexOf("tiempo"));
+    expect(claves.indexOf("tiempo")).toBeLessThan(claves.indexOf("recorrido"));
+    expect(claves.indexOf("nutricion")).toBeLessThan(claves.indexOf("logistica"));
+    expect(claves[0]).toBe("portada");
+    expect(claves.at(-1)).toBe("cierre");
+    expect([...claves].sort()).toEqual(s.secciones.map((x) => x.clave).sort());
+    // Una clave que la guía no pinta va al final, sin perderse.
+    expect(enElOrdenDeLaGuia([{ clave: "resumen" }, { clave: "cierre" }, { clave: "portada" }]).map((x) => x.clave)).toEqual(["portada", "cierre", "resumen"]);
+  });
+
+  it("los números de las hojas siguen ese orden (01 la carrera, 02 el tiempo, 03 el recorrido)", () => {
+    const g = guiaDeLaCarrera(estructura(), OPCIONES);
+    expect([g.numeros.carrera, g.numeros.tiempo, g.numeros.recorrido]).toEqual([1, 2, 3]);
+  });
+});
+
+describe("la ficha de «La carrera», tramo a tramo (QA 29-nov: Mallorca, «llano» con +800 m en la bici)", () => {
+  const DATOS = join(process.cwd(), "docs", "specs", "preparar-carrera", "datos");
+  const delFichero = (fichero: string, clave: string, edicion: number): EntradaDelCatalogo => {
+    const f = catalogoDesdeJson(JSON.parse(readFileSync(join(DATOS, fichero), "utf8")), edicion, fichero).filas.find((x) => x.clave === clave)!;
+    const { origen: _o, origen_detalle: _d, ...resto } = f;
+    void [_o, _d];
+    return { ...resto, id: "", lat: null, lon: null, descripcion: null, normativa_texto: null, normativa_resumen: null, verificado_at: null };
+  };
+  const guiaDe = (c: EntradaDelCatalogo) => guiaDeLaCarrera(prepararPorReglas({ carrera: c, alcance: "generico", respuestas: {}, adulto: null, prevision: null, entorno: [], hoy: HOY }), OPCIONES);
+
+  it("IRONMAN 70.3 Mallorca: cada tramo con su distancia y SU terreno", () => {
+    const g = guiaDe(delFichero("triatlones-2027.json", "im703-mallorca", 2027));
+    expect(g.carrera.tramos).toEqual([
+      { tramo: "natacion", distancia_km: 1.9, terreno: null, desnivel_m: null, vueltas: null, detalle: "en el mar" },
+      { tramo: "bici", distancia_km: 90, terreno: "+800 m · con desnivel", desnivel_m: 800, vueltas: "1 vuelta", detalle: "sin drafting" },
+      { tramo: "carrera", distancia_km: 21.1, terreno: "Llano, según la organización", desnivel_m: null, vueltas: "3 vueltas", detalle: null },
+    ]);
+  });
+
+  it("la altimetría del catálogo manda en la ficha", () => {
+    const alt: AltimetriaDelTramo = {
+      subida_m: 1400,
+      bajada_m: 1400,
+      min_m: null,
+      max_m: null,
+      distancia_km: 90,
+      puntos: [],
+      vueltas: 1,
+      calculado: null,
+      contraste: null,
+      procedencia: { fuente: "oficial", track_fuente: null, track_url: null, cifras_url: null, cita: null, dem: null, recogido_at: "2026-11-29", nota: null },
+    };
+    const g = guiaDeLaCarrera(
+      prepararPorReglas({ carrera: delFichero("triatlones-2027.json", "im703-mallorca", 2027), alcance: "generico", respuestas: {}, adulto: null, prevision: null, entorno: [], hoy: HOY }),
+      { ...OPCIONES, altimetria: { bici: alt } },
+    );
+    expect(g.carrera.tramos.find((t) => t.tramo === "bici")!.terreno).toBe("+1400 m · con desnivel");
+  });
+
+  it("maratón de Valencia: un tramo, la carrera a pie, llana", () => {
+    const g = guiaDe(delFichero("valencia-2026.json", "maraton-valencia", 2026));
+    expect(g.carrera.tramos).toEqual([{ tramo: "carrera", distancia_km: 42.195, terreno: "Llano, según la organización", desnivel_m: null, vueltas: null, detalle: null }]);
+  });
+
+  it("vueltasEnTexto entiende lo que publican", () => {
+    expect(vueltasEnTexto(3)).toBe("3 vueltas");
+    expect(vueltasEnTexto("three-loop")).toBe("3 vueltas");
+    expect(vueltasEnTexto("single lap")).toBe("1 vuelta");
+    expect(vueltasEnTexto("2 vueltas al circuito")).toBe("2 vueltas");
+    expect(vueltasEnTexto("circuito urbano")).toBeNull();
+    expect(vueltasEnTexto(null)).toBeNull();
+  });
+});
+
+describe("la hoja del material cabe: con una lista larga, las normas siguen en otra (QA 29-nov, Mallorca)", () => {
+  const DATOS = join(process.cwd(), "docs", "specs", "preparar-carrera", "datos");
+  const mallorca = (): EntradaDelCatalogo => {
+    const f = catalogoDesdeJson(JSON.parse(readFileSync(join(DATOS, "triatlones-2027.json"), "utf8")), 2027, "t").filas.find((x) => x.clave === "im703-mallorca")!;
+    const { origen: _o, origen_detalle: _d, ...resto } = f;
+    void [_o, _d];
+    return { ...resto, id: "", lat: null, lon: null, descripcion: null, normativa_texto: null, normativa_resumen: null, verificado_at: null };
+  };
+
+  it("triatlón con bolsas: en el móvil y en A4 no cabe con las normas → dos hojas", () => {
+    const g = guiaDeLaCarrera(prepararPorReglas({ carrera: mallorca(), alcance: "generico", respuestas: {}, adulto: null, prevision: null, entorno: [], hoy: HOY }), OPCIONES);
+    expect(g.material!.grupos.flatMap((x) => x.items).length).toBeGreaterThanOrEqual(15);
+    expect(normasEnOtraHoja(g, "movil")).toBe(true);
+    expect(normasEnOtraHoja(g, "a4")).toBe(true);
+  });
+
+  it("maratón (Sevilla): cabe en una", () => {
+    const g = guiaDeLaCarrera(estructura(), OPCIONES);
+    expect(renglonesDelMaterial(g, "movil")).toBeLessThanOrEqual(RENGLONES_DE_LA_HOJA_DE_MATERIAL.movil);
+    expect(normasEnOtraHoja(g, "movil")).toBe(false);
+    expect(normasEnOtraHoja(g, "a4")).toBe(false);
+  });
+
+  it("con la lista oculta, solo quedan las normas: una hoja", () => {
+    const s = prepararPorReglas({ carrera: mallorca(), alcance: "generico", respuestas: {}, adulto: null, prevision: null, entorno: [], hoy: HOY });
+    const oculta = { ...s, secciones: s.secciones.map((x) => (x.clave === "material" ? { ...x, visible: false } : x)) };
+    expect(normasEnOtraHoja(guiaDeLaCarrera(oculta, OPCIONES), "movil")).toBe(false);
+  });
+});
+
+describe("el desnivel de la portada: el del tramo que manda, nunca el de otro (QA 29-nov: Mallorca «+47 m»)", () => {
+  const DATOS = join(process.cwd(), "docs", "specs", "preparar-carrera", "datos");
+  const delFichero = (fichero: string, clave: string, edicion: number): EntradaDelCatalogo => {
+    const f = catalogoDesdeJson(JSON.parse(readFileSync(join(DATOS, fichero), "utf8")), edicion, fichero).filas.find((x) => x.clave === clave)!;
+    const { origen: _o, origen_detalle: _d, ...resto } = f;
+    void [_o, _d];
+    return { ...resto, id: "", lat: null, lon: null, descripcion: null, normativa_texto: null, normativa_resumen: null, verificado_at: null };
+  };
+  const guiaDe = (c: EntradaDelCatalogo, o: Partial<OpcionesDeLaGuia> = {}) =>
+    guiaDeLaCarrera(prepararPorReglas({ carrera: c, alcance: "generico", respuestas: {}, adulto: null, prevision: null, entorno: [], hoy: HOY }), { ...OPCIONES, ...o });
+  const tramo = (subida: number, km: number): AltimetriaDelTramo => ({
+    subida_m: subida,
+    bajada_m: subida,
+    min_m: null,
+    max_m: null,
+    distancia_km: km,
+    puntos: [],
+    vueltas: 1,
+    calculado: null,
+    contraste: null,
+    procedencia: { fuente: "calculado_track", track_fuente: null, track_url: null, cifras_url: null, cita: null, dem: null, recogido_at: "2026-11-29", nota: null },
+  });
+
+  it("IRONMAN 70.3 Mallorca: la bici (+800), aunque la carrera a pie también tenga cifra (+47)", () => {
+    const g = guiaDe(delFichero("triatlones-2027.json", "im703-mallorca", 2027), { altimetria: { bici: tramo(800, 90.1), carrera: tramo(47, 21.1) } });
+    expect(g.portada.find((d) => d.icono === "desnivel")).toEqual({ icono: "desnivel", valor: "+800", etiqueta: "m de desnivel en bici" });
+  });
+
+  it("un triatlón sin cifra de la bici no enseña la de la carrera a pie", () => {
+    expect(desnivelDePortada([{ tramo: "bici", distancia_km: 90, terreno: null, desnivel_m: null, vueltas: null, detalle: null }, { tramo: "carrera", distancia_km: 21.1, terreno: "+47 m · llano", desnivel_m: 47, vueltas: null, detalle: null }], true)).toBeNull();
+  });
+
+  it("una carrera a pie enseña la suya; Valencia (sin cifra de desnivel) no lleva tarjeta", () => {
+    expect(desnivelDePortada([{ tramo: "carrera", distancia_km: 42.195, terreno: "+120 m · llano", desnivel_m: 120, vueltas: null, detalle: null }], false)).toEqual({ valor: "+120", etiqueta: "m de desnivel" });
+    const v = guiaDe(delFichero("valencia-2026.json", "maraton-valencia", 2026));
+    expect(v.portada.some((d) => d.icono === "desnivel")).toBe(false);
   });
 });

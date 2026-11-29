@@ -10,7 +10,7 @@ import {
   leerSolicitudesDeMisAtletas,
   type FilaDeLaBandeja,
 } from "./queries";
-import { cuentasPorGrupo, esPendiente, estaEnElGrupo, filasDeLaBusqueda, filasDelGrupo, pestanaDe } from "./bandeja";
+import { cuentasPorGrupo, esPendiente, estaEnElGrupo, filasDeLaBusqueda, filasDelGrupo, llegoALaPersona, pestanaDe } from "./bandeja";
 
 // La fase de la bandeja la prueba `ciclo.test.ts` (vive en `motor/ciclo.ts`); aquí, las pestañas.
 describe("lo pendiente (D10)", () => {
@@ -138,6 +138,44 @@ describe("las lecturas", () => {
     const r = await leerBandeja(c, "2026-11-28");
     expect(r).toMatchObject({ ok: true, datos: [{ id: "i1", fase: "en_revision", abierta: 2, enmiendas: 2, conflictos: 1, dias: 6, destinatario: { nombre: "Ana R." }, carrera: { nombre: "Maratón de Sevilla" } }] });
     expect(llamadas.some(([m]) => ["insert", "update", "delete", "upsert", "rpc"].includes(m))).toBe(false);
+  });
+
+  it("QA 29-nov: el canal de lo entregado sigue la regla de `informe_entregar` (Nexo sin avisos SÍ llegó; correo sin proveedor, no)", async () => {
+    expect(llegoALaPersona("nexo", "sin_suscripcion")).toBe(true);
+    expect(llegoALaPersona("nexo", "fallo")).toBe(true);
+    expect(llegoALaPersona("pdf", "ok")).toBe(true);
+    expect(llegoALaPersona("correo", "sin_proveedor")).toBe(false);
+    const { c } = cliente({
+      informes_carrera: { data: [{ id: "i1", athlete_id: "a1", estado: "listo", version: 1, tipo: "personal", entregado_at: "2026-11-29T12:00:00Z", entradas: {} }], error: null },
+      informes_carrera_versiones: { data: [{ informe_id: "i1", n: 1, estado: "entregada", motivo: "solicitud", aprobacion: "manual" }], error: null },
+      informes_carrera_enmiendas: { data: [], error: null },
+      informes_carrera_entregas: { data: [{ informe_id: "i1", version_n: 1, canal: "nexo", resultado: "sin_suscripcion" }], error: null },
+      athletes: { data: [{ id: "a1", first_name: "Carla", last_name: "R." }], error: null },
+    });
+    const r = await leerBandeja(c, "2026-11-29");
+    expect(r).toMatchObject({ ok: true, datos: [{ id: "i1", fase: "entregado", canales: ["nexo"] }] });
+  });
+
+  it("QA 29-nov (qa2-10): tres borradores y una petición = 4 en el menú = «Por revisar 3» + «Solicitados 1»", async () => {
+    const datos = {
+      informes_carrera: {
+        data: [
+          { id: "carla", estado: "pendiente", version_borrador: 1, solicitado_at: "2026-11-29T11:51:00Z", entradas: {} },
+          { id: "externo", estado: "pendiente", version_borrador: 1, solicitado_at: "2026-11-29T11:52:00Z", entradas: {} },
+          { id: "mallorca", estado: "pendiente", version_borrador: 1, solicitado_at: "2026-11-29T11:53:00Z", tipo: "guia", entradas: {} },
+          { id: "valencia", estado: "pendiente", solicitado_at: "2026-11-29T10:00:00Z", tipo: "guia", entradas: {} },
+        ],
+        error: null,
+      },
+      informes_carrera_versiones: {
+        data: ["carla", "externo", "mallorca"].map((id) => ({ informe_id: id, n: 1, estado: "borrador", motivo: "solicitud" })),
+        error: null,
+      },
+    };
+    const bandeja = await leerBandeja(cliente(datos).c, "2026-11-29");
+    const cuentas = cuentasPorGrupo(bandeja.ok ? bandeja.datos : []);
+    expect(cuentas).toMatchObject({ por_revisar: 3, solicitados: 1 });
+    expect(await leerPendientes(cliente(datos).c)).toBe(4);
   });
 
   it("el contador cuenta lo abierto y las peticiones sin atender", async () => {

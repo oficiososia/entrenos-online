@@ -57,6 +57,7 @@ import {
   TriangleAlert,
   Users,
   Utensils,
+  Waves,
   Wind,
   Zap,
   type LucideIcon,
@@ -65,8 +66,8 @@ import {
 import { ATRIBUCION_OSM, cabeceraDeDistancia, distanciaEnLaTabla } from "@/lib/preparacion-carrera/entorno-del-informe";
 import { fmtHoraDelDiaD, TEXTO_DEL_DIA_D } from "@/lib/preparacion-carrera/dia-d";
 import type { ClaseDeAvituallamiento } from "@/lib/preparacion-carrera/estrategia-avituallamientos";
-import type { DatoDePortada, FotoDeLaGuia, GuiaDeCarrera, HojaOcultable, PerfilDeLaGuia } from "@/lib/preparacion-carrera/guia-carrera";
-import { fmtDuracionTipica } from "@/lib/preparacion-carrera/guia-carrera";
+import type { DatoDePortada, FotoDeLaGuia, GuiaDeCarrera, HojaDeLaGuia, HojaOcultable, PerfilDeLaGuia, TramoDeLaFicha } from "@/lib/preparacion-carrera/guia-carrera";
+import { fmtDuracionTipica, HOJAS_DE_LA_GUIA, normasEnOtraHoja, vueltasEnTexto } from "@/lib/preparacion-carrera/guia-carrera";
 import { CONSULTA_ANTES, DESCARGO_CORTO, nombreDeLaDisciplina, PAUTAS_DE_COMER_Y_BEBER, PRUEBA_CORTA, SENALES_DE_ALARMA } from "@/lib/preparacion-carrera/guia-textos";
 import { fmtFecha } from "@/lib/preparacion-carrera/informe";
 import { horarioDelDia } from "@/lib/preparacion-carrera/logistica";
@@ -307,38 +308,79 @@ function NotaDelEntrenador({ guia }: { guia: GuiaDeCarrera }) {
   );
 }
 
+const TRAMO_EN_LA_FICHA: Record<TramoDeLaFicha["tramo"], { icono: LucideIcon; nombre: string }> = {
+  natacion: { icono: Waves, nombre: "Natación" },
+  bici: { icono: Bike, nombre: "Bici" },
+  carrera: { icono: Footprints, nombre: "Carrera a pie" },
+};
+
+const kmEnTexto = (km: number) => `${km.toLocaleString("es-ES", { maximumFractionDigits: 3 })} km`;
+
+/** Los tramos de la carrera con su distancia y SU terreno (cifras de la organización o del catálogo, `guia-terreno.ts`). */
+function TramosDeLaCarrera({ tramos }: { tramos: readonly TramoDeLaFicha[] }) {
+  return (
+    <ul className={`tramos-de-la-carrera n-${tramos.length}`}>
+      {tramos.map((t) => {
+        const { icono: Icono, nombre } = TRAMO_EN_LA_FICHA[t.tramo];
+        const mas = [t.vueltas, t.detalle].filter(Boolean).join(" · ");
+        return (
+          <li key={t.tramo}>
+            <span className="tramo-que">
+              <Icono size={13} strokeWidth={2.25} /> {nombre}
+            </span>
+            {t.distancia_km !== null && <strong>{kmEnTexto(t.distancia_km)}</strong>}
+            {t.terreno && <span className="tramo-terreno">{t.terreno}</span>}
+            {mas && <span className="tramo-mas">{mas}</span>}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
 function HojaCarrera({ guia }: { guia: GuiaDeCarrera }) {
   const g = guia;
   const l = g.logistica;
   const filas: Array<{ icono: LucideIcon; que: string; valor: ReactNode }> = [];
+  // Solo datos del catálogo (QA 29-nov: la hoja quedaba medio vacía); lo que no hay no se rellena.
+  // La fecha ya está en la portada y en la entradilla: aquí solo si la organización aún no la ha confirmado.
+  if (g.carrera.fecha && g.carrera.fecha_estado && g.carrera.fecha_estado !== "confirmada por la organización")
+    filas.push({ icono: CalendarDays, que: "Fecha", valor: `${g.carrera.fecha_texto} · ${g.carrera.fecha_estado}` });
   if (l?.salida?.lugar) filas.push({ icono: Flag, que: "Salida", valor: l.salida.lugar });
   if (l?.meta?.lugar) filas.push({ icono: Flag, que: "Meta", valor: l.meta.lugar });
   if (g.carrera.hora_salida) filas.push({ icono: Clock, que: "Hora", valor: g.carrera.nota_salida ?? g.carrera.hora_salida });
   if (g.carrera.tipo_circuito) filas.push({ icono: Route, que: "Circuito", valor: g.carrera.tipo_circuito });
-  if (g.carrera.corte) filas.push({ icono: TriangleAlert, que: "Tiempo límite", valor: g.carrera.corte });
+  filas.push({ icono: TriangleAlert, que: "Tiempo límite", valor: g.carrera.corte ?? "La organización aún no lo ha publicado" });
+  if (g.carrera.guia_atleta_url)
+    filas.push({ icono: ArrowRight, que: "Guía del atleta", valor: <a href={g.carrera.guia_atleta_url}>{g.carrera.guia_atleta_url.replace(/^https?:\/\/(www\.)?/, "")}</a> });
+  if (g.carrera.participantes) filas.push({ icono: Users, que: "Participantes", valor: `Unos ${g.carrera.participantes.toLocaleString("es-ES")}` });
   if (g.carrera.sello) filas.push({ icono: ShieldAlert, que: "Sello", valor: g.carrera.sello.replace(/\s*\([^)]*\)\s*/g, " ").trim() });
+  const tramos = g.carrera.tramos.filter((t) => t.distancia_km !== null || t.terreno || t.vueltas || t.detalle);
   return (
     <>
       <Cabecera n={g.numeros.carrera} titulo="La carrera" icono={Route} foto={g.fotos.secciones[0] ?? null} />
       <div className="cuerpo">
         <NotaDelEntrenador guia={g} />
         <p className="destacado">{g.textos.carrera.entradilla}</p>
-        <div className="dos-columnas">
+        {tramos.length > 0 && <TramosDeLaCarrera tramos={tramos} />}
+        <div className={filas.length > 0 ? "dos-columnas" : "prosa-sola"}>
           <div className="prosa">
             {g.textos.carrera.parrafos.map((p, i) => (
               <p key={i}>{p}</p>
             ))}
           </div>
-          <dl className="ficha">
-            {filas.map((f) => (
-              <div key={f.que}>
-                <dt>
-                  <f.icono size={14} strokeWidth={2.25} /> {f.que}
-                </dt>
-                <dd>{f.valor}</dd>
-              </div>
-            ))}
-          </dl>
+          {filas.length > 0 && (
+            <dl className="ficha">
+              {filas.map((f) => (
+                <div key={f.que}>
+                  <dt>
+                    <f.icono size={14} strokeWidth={2.25} /> {f.que}
+                  </dt>
+                  <dd>{f.valor}</dd>
+                </div>
+              ))}
+            </dl>
+          )}
         </div>
         <p className="fuente">
           Datos: <a href={g.carrera.web_oficial ?? g.carrera.normativa_url ?? "#"}>{(g.carrera.web_oficial ?? g.carrera.normativa_url ?? "").replace(/^https?:\/\//, "")}</a>
@@ -758,7 +800,10 @@ function HojaRecorrido({ guia, mapa, formato }: { guia: GuiaDeCarrera; mapa: str
   const conPuestos = g.avituallamientos.some((t) => t.puestos.length > 0);
   const regla = g.avituallamientos.find((x) => x.tramo === "carrera") ?? g.avituallamientos[0] ?? null;
   const totalDeLaRegla = regla?.distancia_km ?? g.carrera.distancia_km;
-  const conTexto = r.tramos.filter((t) => t.circuito || t.vueltas);
+  // El circuito en prosa solo si describe algo (no si solo dice las vueltas, «single lap»: eso va en las tarjetas, en castellano).
+  const conTexto = r.tramos.filter((t) => t.circuito && !vueltasEnTexto(t.circuito));
+  const tramosConDatos = g.carrera.tramos.filter((t) => t.tramo !== "natacion" && (t.terreno || t.vueltas));
+  const conCifras = tramosConDatos.some((t) => t.desnivel_m !== null);
   return (
     <>
       <Cabecera n={g.numeros.recorrido} titulo="El recorrido" icono={Route} entradilla={g.textos.recorrido} />
@@ -789,13 +834,17 @@ function HojaRecorrido({ guia, mapa, formato }: { guia: GuiaDeCarrera; mapa: str
         {r.perfiles.length === 0 && (
           <>
             {regla && totalDeLaRegla && regla.puestos.length > 0 ? <ReglaDeKm tramo={regla} total={totalDeLaRegla} /> : null}
+            {tramosConDatos.length > 0 && <TramosDeLaCarrera tramos={tramosConDatos} />}
             <p className="aviso-suave">
-              <Mountain size={14} strokeWidth={2.25} /> Sin perfil de desnivel: la organización no publica el track ni las cifras. El plano oficial, en su web.
+              <Mountain size={14} strokeWidth={2.25} />{" "}
+              {conCifras
+                ? "Sin perfil dibujado: la organización da el desnivel, no el track. El plano oficial, en su web."
+                : "Sin perfil de desnivel: la organización no publica el track ni las cifras. El plano oficial, en su web."}
             </p>
             {conTexto.map((t) => (
               <p key={t.tramo} className="prosa">
                 <strong>{g.carrera.triatlon ? `${NOMBRE_DEL_TRAMO[t.tramo]}: ` : ""}</strong>
-                {[t.circuito, typeof t.vueltas === "number" && t.vueltas >= 2 ? `${t.vueltas} vueltas` : typeof t.vueltas === "string" ? t.vueltas : null].filter(Boolean).join(" · ")}
+                {t.circuito}
               </p>
             ))}
           </>
@@ -1090,35 +1139,56 @@ export function ListaDeMaterial({ material: m }: { material: NonNullable<GuiaDeC
   );
 }
 
-function HojaMaterial({ guia }: { guia: GuiaDeCarrera }) {
+/**
+ * La hoja del material. Si con las normas no cabe (`normasEnOtraHoja`, lib),
+ * sigue en otra con el mismo número, como los alrededores: `parte="lista"`
+ * (la lista y el neopreno) y `parte="normas"` (lo que descalifica).
+ */
+function HojaMaterial({ guia, parte = "todo" }: { guia: GuiaDeCarrera; parte?: "todo" | "lista" | "normas" }) {
   const m = guia.material;
+  const conLista = parte !== "normas";
+  const conNormas = parte !== "lista";
   return (
     <>
-      <Cabecera n={guia.numeros.material} titulo="Material y normas" icono={Backpack} />
+      {conLista ? (
+        <Cabecera n={guia.numeros.material} titulo="Material y normas" icono={Backpack} />
+      ) : (
+        <Cabecera n={guia.numeros.material} titulo="Lo que descalifica" icono={TriangleAlert} />
+      )}
       <div className="cuerpo">
-        {m && !guia.ocultas.includes("material") && <ListaDeMaterial material={m} />}
-        {m?.neopreno && (
+        {conLista && m && !guia.ocultas.includes("material") && <ListaDeMaterial material={m} />}
+        {conLista && m?.neopreno && (
           <p className="nota">
             Neopreno: <strong>{TEXTO_DEL_NEOPRENO[m.neopreno.estado]}</strong> ({umbralesDelNeopreno(m.neopreno.reglamento, m.neopreno.distancia_m)}).
           </p>
         )}
+        {conNormas && <NormasDeLaCarrera guia={guia} conTitulo={conLista} />}
+      </div>
+    </>
+  );
+}
+
+function NormasDeLaCarrera({ guia, conTitulo }: { guia: GuiaDeCarrera; conTitulo: boolean }) {
+  return (
+    <>
+      {conTitulo && (
         <h3 className="normas-titulo">
           <TriangleAlert size={17} strokeWidth={2.25} /> Lo que puede descalificarte
         </h3>
-        <ul className="normas">
-          {guia.normativa.map((f, i) => (
-            <li key={i}>
-              <strong>{f.que}</strong>
-              {f.detalle ? <span>{f.detalle}</span> : null}
-              {f.url ? (
-                <a href={f.url}>
-                  ver <ArrowRight size={11} />
-                </a>
-              ) : null}
-            </li>
-          ))}
-        </ul>
-      </div>
+      )}
+      <ul className="normas">
+        {guia.normativa.map((f, i) => (
+          <li key={i}>
+            <strong>{f.que}</strong>
+            {f.detalle ? <span>{f.detalle}</span> : null}
+            {f.url ? (
+              <a href={f.url}>
+                ver <ArrowRight size={11} />
+              </a>
+            ) : null}
+          </li>
+        ))}
+      </ul>
     </>
   );
 }
@@ -1243,31 +1313,46 @@ export function GuiaCarrera({ guia, formato, mapas, conRelieve, marcaDePrueba, a
   const hojas: Hoja[] = [];
   const conFoto = (f: FotoDeLaGuia | null): ReactNode[] => (f ? [<CreditoDeFoto key="f" foto={f} />] : []);
 
-  hojas.push({ clave: "portada", clase: "sin-margen", atrib: conFoto(g.fotos.portada), cuerpo: <Portada guia={g} /> });
-  hojas.push({ clave: "carrera", atrib: conFoto(foto(0)), cuerpo: <HojaCarrera guia={g} /> });
-  hojas.push({ clave: "tiempo", atrib: atribucionDelTiempo ? [atribucionDelTiempo, "Sol: cálculo propio (NOAA)"] : ["Sol: cálculo propio (NOAA)"], cuerpo: <HojaTiempo guia={g} /> });
   const se = (k: HojaOcultable) => !g.ocultas.includes(k);
-  if (se("recorrido")) {
-    // El trazado de OSM (ODbL) se atribuye también al pie, como el mapa.
-    const atrib = [
-      ...(mapas.recorrido ? [atribMapa] : []),
-      ...(g.recorrido.perfiles.some((p) => p.credito.linea === "osm") ? [ATRIBUCION_TRAZADO_OSM] : []),
-      ...(g.recorrido.perfiles.some((p) => p.credito.dem) ? [ATRIBUCION_DEM] : []),
-    ];
-    hojas.push({ clave: "recorrido", atrib, cuerpo: <HojaRecorrido guia={g} mapa={mapas.recorrido} formato={formato} /> });
-  }
-  if (se("frase") && g.textos.frases[0]) hojas.push({ clave: "frase", clase: "sin-margen", atrib: conFoto(fotoFrase), cuerpo: <HojaFrase guia={g} frase={g.textos.frases[0]} foto={fotoFrase} /> });
-  hojas.push({ clave: "avituallamientos", atrib: [], cuerpo: <HojaAvituallamientos guia={g} conComer={false} /> });
-  hojas.push({ clave: "comer", atrib: [], cuerpo: <HojaComerSola guia={g} /> });
-  if (se("logistica")) hojas.push({ clave: "logistica", atrib: [], cuerpo: <HojaLogistica guia={g} /> });
-  if (se("dia_d")) hojas.push({ clave: "dia_d", atrib: [], cuerpo: <HojaDiaD guia={g} /> });
-  hojas.push({ clave: "material", atrib: [], cuerpo: <HojaMaterial guia={g} /> });
-  if (g.alrededores && se("entorno")) {
-    const osm = [ATRIBUCION_OSM];
-    hojas.push({ clave: "alrededores", atrib: mapas.alrededores ? [atribMapa] : osm, cuerpo: <HojaAlrededores guia={g} mapa={mapas.alrededores} parte="mapa" /> });
-    hojas.push({ clave: "compra", atrib: osm, cuerpo: <HojaAlrededores guia={g} mapa={null} parte="listas" /> });
-  }
-  hojas.push({ clave: "cierre", clase: "sin-margen", atrib: [], cuerpo: <HojaCierre guia={g} /> });
+  const osm = [ATRIBUCION_OSM];
+  // Cada hoja, por su clave; el ORDEN es el de `HOJAS_DE_LA_GUIA` (lib), el mismo que la tabla de la revisión.
+  const pintar: Record<HojaDeLaGuia, () => Hoja[]> = {
+    portada: () => [{ clave: "portada", clase: "sin-margen", atrib: conFoto(g.fotos.portada), cuerpo: <Portada guia={g} /> }],
+    carrera: () => [{ clave: "carrera", atrib: conFoto(foto(0)), cuerpo: <HojaCarrera guia={g} /> }],
+    tiempo: () => [{ clave: "tiempo", atrib: atribucionDelTiempo ? [atribucionDelTiempo, "Sol: cálculo propio (NOAA)"] : ["Sol: cálculo propio (NOAA)"], cuerpo: <HojaTiempo guia={g} /> }],
+    recorrido: () => {
+      if (!se("recorrido")) return [];
+      // El trazado de OSM (ODbL) se atribuye también al pie, como el mapa.
+      const atrib = [
+        ...(mapas.recorrido ? [atribMapa] : []),
+        ...(g.recorrido.perfiles.some((p) => p.credito.linea === "osm") ? [ATRIBUCION_TRAZADO_OSM] : []),
+        ...(g.recorrido.perfiles.some((p) => p.credito.dem) ? [ATRIBUCION_DEM] : []),
+      ];
+      return [{ clave: "recorrido", atrib, cuerpo: <HojaRecorrido guia={g} mapa={mapas.recorrido} formato={formato} /> }];
+    },
+    frase: () =>
+      se("frase") && g.textos.frases[0] ? [{ clave: "frase", clase: "sin-margen", atrib: conFoto(fotoFrase), cuerpo: <HojaFrase guia={g} frase={g.textos.frases[0]} foto={fotoFrase} /> }] : [],
+    avituallamientos: () => [{ clave: "avituallamientos", atrib: [], cuerpo: <HojaAvituallamientos guia={g} conComer={false} /> }],
+    comer: () => [{ clave: "comer", atrib: [], cuerpo: <HojaComerSola guia={g} /> }],
+    logistica: () => (se("logistica") ? [{ clave: "logistica", atrib: [], cuerpo: <HojaLogistica guia={g} /> }] : []),
+    dia_d: () => (se("dia_d") ? [{ clave: "dia_d", atrib: [], cuerpo: <HojaDiaD guia={g} /> }] : []),
+    material: () =>
+      normasEnOtraHoja(g, formato)
+        ? [
+            { clave: "material", atrib: [], cuerpo: <HojaMaterial guia={g} parte="lista" /> },
+            { clave: "normas", atrib: [], cuerpo: <HojaMaterial guia={g} parte="normas" /> },
+          ]
+        : [{ clave: "material", atrib: [], cuerpo: <HojaMaterial guia={g} /> }],
+    alrededores: () =>
+      g.alrededores && se("entorno")
+        ? [
+            { clave: "alrededores", atrib: mapas.alrededores ? [atribMapa] : osm, cuerpo: <HojaAlrededores guia={g} mapa={mapas.alrededores} parte="mapa" /> },
+            { clave: "compra", atrib: osm, cuerpo: <HojaAlrededores guia={g} mapa={null} parte="listas" /> },
+          ]
+        : [],
+    cierre: () => [{ clave: "cierre", clase: "sin-margen", atrib: [], cuerpo: <HojaCierre guia={g} /> }],
+  };
+  for (const h of HOJAS_DE_LA_GUIA) hojas.push(...pintar[h.hoja]());
 
   const total = hojas.length;
   return (

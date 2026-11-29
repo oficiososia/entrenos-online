@@ -25,18 +25,12 @@ import { fechaCorta } from "@/lib/preparacion-carrera/ficha-del-catalogo";
 import { LIMITES_NUMERICOS_DE_RESPUESTA, VALORES_DE_RESPUESTA, type RespuestasDelFormulario } from "@/lib/preparacion-carrera/modelo";
 import type { SolicitudDelAtleta } from "@/lib/preparacion-carrera/motor/queries";
 
+import { PREGUNTA, ROTULOS_DE_RESPUESTA } from "./etiquetas";
+
 export type ParaQuien = "atleta" | "externo" | "guia";
 
 const SELECT = "h-11 w-full min-w-0 rounded-md border border-input bg-background px-2 text-sm text-foreground shadow-xs foco-campo";
 
-export const ROTULOS_DE_RESPUESTA: Record<string, Record<string, string>> = {
-  objetivo: { terminar: "Terminar", mejorar: "Mejorar", competir: "Competir" },
-  experiencia: { primera_vez: "Primera vez", repite: "Repite" },
-  volumen_semanal_h: { menos_de_3: "<3", "3_a_6": "3–6", "6_a_10": "6–10", mas_de_10: ">10" },
-  sesion_larga_min: { menos_de_60: "<60", "60_a_120": "60–120", "120_a_180": "120–180", mas_de_180: ">180" },
-  hidratos_entreno_g_h: { nunca: "Nunca", hasta_30: "≤30", "30_a_60": "30–60", mas_de_60: ">60" },
-  marca_distancia: { "5k": "5 km", "10k": "10 km", media: "Media", maraton: "Maratón" },
-};
 
 type ClaveDeTramo = keyof typeof VALORES_DE_RESPUESTA;
 
@@ -305,10 +299,10 @@ export function Lanzar({
             ) : null}
             {personal ? (
               <>
-                <Fila etiqueta="Objetivo" delAtleta={suya("objetivo", r.objetivo)}>
+                <Fila etiqueta={PREGUNTA.objetivo} delAtleta={suya("objetivo", r.objetivo)}>
                   <Tramos clave="objetivo" etiqueta="Objetivo" valor={r.objetivo} onChange={(v) => poner("objetivo", v)} disabled={pendiente} />
                 </Fila>
-                <Fila etiqueta="Tiempo objetivo" delAtleta={suya("tiempo_objetivo_min", tiempoMin)}>
+                <Fila etiqueta={PREGUNTA.tiempo_objetivo_min} delAtleta={suya("tiempo_objetivo_min", tiempoMin)}>
                   <div className="flex items-center gap-1.5">
                     {numero(objetivo[0], (v) => setObjetivo([v, objetivo[1], ""]), "Horas")}
                     <span className="text-muted-foreground">h</span>
@@ -316,9 +310,9 @@ export function Lanzar({
                     <span className="text-muted-foreground">min</span>
                   </div>
                 </Fila>
-                <Fila etiqueta="Marca reciente" delAtleta={suya("marca_s", marcaS) && suya("marca_distancia", r.marca_distancia)}>
+                <Fila etiqueta={PREGUNTA.marca_s} delAtleta={suya("marca_s", marcaS) && suya("marca_distancia", r.marca_distancia)}>
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <Tramos clave="marca_distancia" etiqueta="Distancia de la marca" valor={r.marca_distancia} onChange={(v) => poner("marca_distancia", v)} disabled={pendiente} />
+                    <Tramos clave="marca_distancia" etiqueta={PREGUNTA.marca_distancia} valor={r.marca_distancia} onChange={(v) => poner("marca_distancia", v)} disabled={pendiente} />
                     {numero(marca[0], (v) => setMarca([v, marca[1], marca[2]]), "Horas de la marca", "w-14")}
                     <span className="text-muted-foreground">h</span>
                     {numero(marca[1], (v) => setMarca([marca[0], v, marca[2]]), "Minutos de la marca", "w-14")}
@@ -327,16 +321,16 @@ export function Lanzar({
                     <span className="text-muted-foreground">s</span>
                   </div>
                 </Fila>
-                <Fila etiqueta="Experiencia" delAtleta={suya("experiencia", r.experiencia)}>
+                <Fila etiqueta={PREGUNTA.experiencia} delAtleta={suya("experiencia", r.experiencia)}>
                   <Tramos clave="experiencia" etiqueta="Experiencia" valor={r.experiencia} onChange={(v) => poner("experiencia", v)} disabled={pendiente} />
                 </Fila>
-                <Fila etiqueta="Volumen semanal (h)" delAtleta={suya("volumen_semanal_h", r.volumen_semanal_h)}>
+                <Fila etiqueta={PREGUNTA.volumen_semanal_h} delAtleta={suya("volumen_semanal_h", r.volumen_semanal_h)}>
                   <Tramos clave="volumen_semanal_h" etiqueta="Volumen semanal" valor={r.volumen_semanal_h} onChange={(v) => poner("volumen_semanal_h", v)} disabled={pendiente} />
                 </Fila>
-                <Fila etiqueta="Sesión larga (min)" delAtleta={suya("sesion_larga_min", r.sesion_larga_min)}>
+                <Fila etiqueta={PREGUNTA.sesion_larga_min} delAtleta={suya("sesion_larga_min", r.sesion_larga_min)}>
                   <Tramos clave="sesion_larga_min" etiqueta="Sesión larga" valor={r.sesion_larga_min} onChange={(v) => poner("sesion_larga_min", v)} disabled={pendiente} />
                 </Fila>
-                <Fila etiqueta="Hidratos en entreno (g/h)" delAtleta={suya("hidratos_entreno_g_h", r.hidratos_entreno_g_h)}>
+                <Fila etiqueta={PREGUNTA.hidratos_entreno_g_h} delAtleta={suya("hidratos_entreno_g_h", r.hidratos_entreno_g_h)}>
                   <Tramos clave="hidratos_entreno_g_h" etiqueta="Hidratos en entreno" valor={r.hidratos_entreno_g_h} onChange={(v) => poner("hidratos_entreno_g_h", v)} disabled={pendiente} />
                 </Fila>
               </>

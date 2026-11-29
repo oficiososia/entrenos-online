@@ -181,6 +181,8 @@
 }
 
 .cifra {
+  /* Contenedor: la cifra mide su letra contra el ancho de SU tarjeta (`cqi`). */
+  container-type: inline-size;
   display: grid;
   align-content: start;
   gap: 4px;
@@ -222,10 +224,23 @@
   color: var(--laton-claro);
 }
 
-/* La cifra va en UNA línea con su unidad al lado; si es larga, la letra baja (`--k`, la pone el pintor). */
+/* En una tarjeta estrecha (cuatro por fila en el A4), la etiqueta se aprieta para no salirse («AFINAMIENTO»). */
+@container (max-width: 120px) {
+  .cifra-dato {
+    gap: 4px;
+    font-size: 9.5px;
+    letter-spacing: 0.02em;
+  }
+}
+
+/*
+ * La cifra va en UNA línea con su unidad al lado; si no cabe en su tarjeta, la
+ * letra baja lo justo: `--em` (lo que mide, en em; lo pone el pintor) contra
+ * el ancho de la tarjeta (`100cqi`). Así cabe en la estrecha del A4, a 1024 y a 375.
+ */
 .cifra-valor {
   margin-top: 4px;
-  font-size: calc(30px * var(--k, 1));
+  font-size: min(30px, 100cqi / var(--em, 1));
   font-weight: 900;
   line-height: 1;
   letter-spacing: -0.03em;
@@ -233,7 +248,7 @@
 }
 
 .fuerte .cifra-valor {
-  font-size: calc(42px * var(--k, 1));
+  font-size: min(42px, 100cqi / var(--em, 1));
 }
 
 .cifra-valor small {
@@ -446,7 +461,7 @@
   }
 
   .fuerte .cifra-valor {
-    font-size: calc(38px * var(--k, 1));
+    font-size: min(38px, 100cqi / var(--em, 1));
   }
 
   .informe.a4 .linea-tiempo::before {

@@ -10,7 +10,7 @@ import { entradaDelCatalogoDeFila, type SeccionDelInforme } from "@/lib/preparac
 import { prepararPorReglas } from "@/lib/preparacion-carrera/motor/preparar";
 import type { PlanDelInforme } from "@/lib/preparacion-carrera/plan";
 
-import { cifraParaLaPersona, ID_DEL_INFORME, InformeCarrera, pieDeCifra, tiempoEnHorasYMinutos, titularDelInforme, type DatosDelInformePersonal } from "./informe-carrera";
+import { anchoEnEm, cifraParaLaPersona, ID_DEL_INFORME, InformeCarrera, pieDeCifra, tiempoEnHorasYMinutos, titularDelInforme, type DatosDelInformePersonal } from "./informe-carrera";
 
 /** El informe personal en papel: lo que ve la persona, con el sistema de la guía; nada del entrenador. */
 const carrera = entradaDelCatalogoDeFila({ id: "k", ...(MUESTRAS as Array<Record<string, unknown>>).find((f) => f.clave === "maraton-sevilla")! });
@@ -25,10 +25,18 @@ const e = prepararPorReglas({
 });
 const NOTA: SeccionDelInforme = { clave: "nota", titulo: "Nota de tu entrenador", texto: "Sal tranquila y disfruta.", fuentes: [], origen: "entrenador", visible: true };
 
-function datos(secciones: readonly SeccionDelInforme[] = e.secciones): DatosDelInformePersonal {
-  return { carrera: e.entradas.carrera!, cifras: e.cifras, secciones, respuestas: e.entradas.respuestas, version: 3, fecha: "2026-11-28", hoy: "2026-11-28", para: "Laura", entrenador: "Club de Prueba" };
+function datos(secciones: readonly SeccionDelInforme[] = e.secciones, cifras = e.cifras): DatosDelInformePersonal {
+  return { carrera: e.entradas.carrera!, cifras, secciones, respuestas: e.entradas.respuestas, version: 3, fecha: "2026-11-28", hoy: "2026-11-28", para: "Laura", entrenador: "Club de Prueba" };
 }
-const pintar = (secciones?: readonly SeccionDelInforme[], marca: string | null = null) => renderToStaticMarkup(<InformeCarrera datos={datos(secciones)} marcaDePrueba={marca} />);
+const pintar = (secciones?: readonly SeccionDelInforme[], marca: string | null = null, cifras = e.cifras) => renderToStaticMarkup(<InformeCarrera datos={datos(secciones, cifras)} marcaDePrueba={marca} />);
+
+/** El trozo del HTML de una sección (de su `data-seccion` a la siguiente). */
+function trozo(html: string, clave: string): string {
+  const i = html.indexOf(`data-seccion="${clave}"`);
+  if (i < 0) return "";
+  const j = html.indexOf("data-seccion=", i + 1);
+  return html.slice(i, j < 0 ? undefined : j);
+}
 
 describe("InformeCarrera", () => {
   it("la portada: la carrera, para quién y su objetivo, quién lo prepara y el recuadro de TEXTOS §4.2 ANTES de cualquier cifra", () => {
@@ -79,6 +87,40 @@ describe("InformeCarrera", () => {
     expect(html).not.toContain('class="calendario"');
   });
 
+  /*
+   * QA 29-nov (Carla): las reglas dejan «Material y normativa» SIN texto, y el
+   * pintor tiraba la sección entera con su lista (había datos: los perdía).
+   * Ahora sale con su lista y «Lo que puede descalificarte», que siempre dice
+   * al menos dónde está el reglamento completo.
+   */
+  it("«Material y normativa» sin texto: sale con su lista y la normativa, no se pierde", () => {
+    const sinTexto = e.secciones.map((s) => (s.clave === "material" ? { ...s, texto: "" } : s));
+    const material = trozo(pintar(sinTexto), "material");
+    expect(material).not.toBe("");
+    expect(material).toContain('class="material"');
+    expect(material).toContain("Lo que puede descalificarte");
+    expect(material).toContain("Todo lo demás: el reglamento completo");
+  });
+
+  it("«Material y normativa» oculta: sin lista, pero la normativa sigue (como en la guía y en Nexo)", () => {
+    const oculta = e.secciones.map((s) => (s.clave === "material" ? { ...s, visible: false } : s));
+    const material = trozo(pintar(oculta), "material");
+    expect(material).not.toContain('class="material"');
+    expect(material).toContain("Lo que puede descalificarte");
+  });
+
+  it("una sección sin texto ni bloque no sale (ni su cabecera vacía)", () => {
+    const sinTexto = e.secciones.map((s) => (s.clave === "gestion" ? { ...s, texto: "" } : s));
+    expect(trozo(pintar(sinTexto), "gestion")).toBe("");
+  });
+
+  it("la llegada con las dos horas iguales sale una vez (QA 29-nov: «Tu llegada 12:45–12:45»)", () => {
+    const luz = { ...e.cifras.luz!, amanecer: "08:07", puesta: "17:38", llegada_desde: "12:45", llegada_hasta: "12:45" };
+    const html = pintar(undefined, null, { ...e.cifras, luz });
+    expect(html).toContain("Tu llegada <strong>12:45</strong>");
+    expect(html).not.toContain("12:45–12:45");
+  });
+
   it("la marca de vista previa, solo si se pide", () => {
     expect(pintar()).not.toContain(MARCA_DE_VISTA_PREVIA);
     expect(pintar(undefined, MARCA_DE_VISTA_PREVIA)).toContain(MARCA_DE_VISTA_PREVIA);
@@ -113,10 +155,21 @@ describe("las cifras de tiempo", () => {
     expect(cifraParaLaPersona({ ...base, valor: "45:10–47:20" })).toEqual({ cifra: "45:10–47:20", unidad: null });
   });
 
-  it("en UNA línea con la unidad al lado: lo largo baja de tamaño (--k), no se parte", () => {
+  it("en UNA línea con la unidad al lado: cada cifra lleva lo que mide (--em) para bajar de tamaño en su tarjeta, no se parte", () => {
     const html = pintar();
     expect(html).not.toMatch(/class="cifra-valor larga/);
-    expect(html).toMatch(/data-cifra="ritmo"[^]*?class="cifra-valor" style="--k:0\.\d+"[^>]*>\d:\d{2}–\d:\d{2}<small> \/km<\/small>/);
+    expect(html).toMatch(/data-cifra="ritmo"[^]*?class="cifra-valor" style="--em:\d+(\.\d+)?"[^>]*>\d:\d{2}–\d:\d{2}<small> \/km<\/small>/);
+  });
+
+  it("lo que mide una cifra: más letras o más anchas, más; la unidad pequeña cuenta menos", () => {
+    expect(anchoEnEm("Moderada", null)).toBeGreaterThan(anchoEnEm("Alta", null));
+    expect(anchoEnEm("Moderada", null)).toBeGreaterThan(5);
+    expect(anchoEnEm("14–21", "días")).toBeLessThan(anchoEnEm("14–21 días", null));
+  });
+
+  it("un solo tiempo, o dos que quedan iguales en h:mm, una vez", () => {
+    expect(tiempoEnHorasYMinutos("3:30:00")).toBe("3:30");
+    expect(tiempoEnHorasYMinutos("3:30:00–3:30:00")).toBe("3:30");
   });
 
   /*

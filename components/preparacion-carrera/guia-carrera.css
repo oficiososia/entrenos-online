@@ -616,6 +616,88 @@ h3 svg {
   line-height: 1.35;
 }
 
+/* ── La carrera: los tramos, cada uno con SU terreno ─────────────────── */
+
+.tramos-de-la-carrera {
+  list-style: none;
+  display: grid;
+  gap: 6px;
+}
+
+.tramos-de-la-carrera.n-2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.tramos-de-la-carrera.n-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.tramos-de-la-carrera li {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 11px;
+  border-radius: 14px;
+  background: var(--blanco);
+  box-shadow: var(--sombra);
+}
+
+.tramo-que {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--laton-tinta);
+}
+
+.tramos-de-la-carrera strong {
+  font-size: 19px;
+  font-weight: 800;
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+}
+
+.tramo-terreno {
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--tinta);
+}
+
+.tramo-mas {
+  font-size: 10.5px;
+  line-height: 1.3;
+  color: var(--tinta-3);
+}
+
+.prosa-sola {
+  display: grid;
+}
+
+.ficha dd a {
+  overflow-wrap: anywhere;
+}
+
+/* «La carrera» en el móvil: la ficha a dos columnas, para que quepa entera en la hoja con los tramos encima. */
+.movil .hoja-carrera .ficha {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.movil .hoja-carrera .ficha > div:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
+
+/* En A4, con los tramos encima, algo menos de aumento (como la tabla larga de avituallamientos). */
+.a4 .hoja-carrera .cuerpo {
+  zoom: 1.2;
+  padding-left: calc(var(--m) / 1.2);
+  padding-right: calc(var(--m) / 1.2);
+}
+
 /* ── El tiempo y la luz ──────────────────────────────────────────────── */
 
 .tiempo {
@@ -1370,6 +1452,20 @@ h3 svg {
   font-size: 10.5px;
   font-weight: 700;
   color: var(--laton-tinta);
+}
+
+/* En el móvil la lista va más prieta: la de un triatlón con bolsas (20 cosas, 5 grupos) cabe en su hoja. */
+.movil .hoja-material .material {
+  gap: 8px;
+}
+
+.movil .hoja-material .grupo {
+  padding: 9px 12px;
+}
+
+.movil .hoja-material .grupo ul {
+  gap: 2px;
+  margin-top: 4px;
 }
 
 /* ── Alrededores ─────────────────────────────────────────────────────── */

@@ -55,11 +55,12 @@ import { fotosDeLaCarrera } from "@/lib/preparacion-carrera/fotos-de-la-guia";
 import { CONSULTA_ANTES, DESCARGO_CORTO, LAS_CIFRAS_SON_BANDAS, nombreDeLaDisciplina, PAUTAS_DE_COMER_Y_BEBER, PRUEBA_CORTA, SENALES_DE_ALARMA } from "@/lib/preparacion-carrera/guia-textos";
 import { fmtDia, fmtDuracion, fmtFecha, referenciasDeLasReglas, textoDelEvento } from "@/lib/preparacion-carrera/informe";
 import { fmtDiferencia } from "@/lib/preparacion-carrera/luz";
-import { TEXTO_DEL_NEOPRENO } from "@/lib/preparacion-carrera/material";
+import { normativaDeLaCarrera, TEXTO_DEL_NEOPRENO, type FilaDeLaNormativa } from "@/lib/preparacion-carrera/material";
 import type { CifrasDelInforme, FotoDeLaCarrera, RespuestasDelFormulario, SeccionDelInforme } from "@/lib/preparacion-carrera/modelo";
 import { disciplinaDe, distanciaDeLaCarrera } from "@/lib/preparacion-carrera/motor/redaccion";
 import { estaVisible, type ClaveDeSeccion } from "@/lib/preparacion-carrera/motor/secciones";
 import type { PlanDelInforme } from "@/lib/preparacion-carrera/plan";
+import { fmtEntre } from "@/lib/preparacion-carrera/rango";
 import { diasEntre } from "@/lib/preparacion-carrera/reglas";
 
 import { Cabecera, CreditoDeFoto, filasDelDiaD, LineaDeTiempo, ListaDeMaterial, LogoNexo, PortadaDeCarrera, TablaDeAvituallamientos, type FilaDeLaLinea } from "./guia-carrera";
@@ -144,15 +145,19 @@ export function pieDeCifra(clave: string, plan: Pick<PlanDelInforme, "duracion" 
   }
 }
 
-/** «3:28:30–3:38:30» → «3:28–3:39» (h:mm; en una prueba de horas los segundos no dicen nada). Redondea hacia fuera. */
+/**
+ * «3:28:30–3:38:30» → «3:28–3:39» (h:mm; en una prueba de horas los segundos
+ * no dicen nada). Redondea hacia fuera; un solo tiempo («3:30:00») o dos que
+ * quedan iguales, una vez (`fmtEntre`).
+ */
 export function tiempoEnHorasYMinutos(v: string): string | null {
-  const m = v.match(/^(\d+):(\d{2}):(\d{2})–(\d+):(\d{2}):(\d{2})$/);
+  const m = v.match(/^(\d+):(\d{2}):(\d{2})(?:–(\d+):(\d{2}):(\d{2}))?$/);
   if (!m) return null;
   const n = m.slice(1).map(Number);
   const rapido = Math.floor((n[0]! * 3600 + n[1]! * 60 + n[2]!) / 60);
-  const lento = Math.ceil((n[3]! * 3600 + n[4]! * 60 + n[5]!) / 60);
+  const lento = m[4] === undefined ? rapido : Math.ceil((n[3]! * 3600 + n[4]! * 60 + n[5]!) / 60);
   const hm = (min: number) => `${Math.floor(min / 60)}:${String(min % 60).padStart(2, "0")}`;
-  return rapido === lento ? hm(rapido) : `${hm(rapido)}–${hm(lento)}`;
+  return fmtEntre(hm(rapido), hm(lento));
 }
 
 const BANDA: Record<string, string> = { baja: "Baja", moderada: "Moderada", alta: "Alta" };
@@ -242,30 +247,40 @@ function anchoDeLaCifra(fuerte: boolean, fuertes: number, normales: number): num
   return 12 / porFila;
 }
 
-/** Cuántos caracteres caben a tamaño entero en una cifra de ese ancho (la letra es ancha; la unidad, pequeña, cuenta menos). */
-function caben(fuerte: boolean, ancho: number): number {
-  if (fuerte) return ancho >= 12 ? 26 : ancho >= 6 ? 12 : 7;
-  return ancho >= 12 ? 30 : ancho >= 6 ? 15 : ancho >= 4 ? 10 : 7;
+/** Lo que mide cada letra de la cifra, en «em» de su letra (negra 900, con −0,03 em entre letras); por lo alto. */
+const ANCHO_DE_LETRA: Record<string, number> = { " ": 0.28, ":": 0.32, ",": 0.32, ".": 0.32, "–": 0.58, "+": 0.62, "%": 0.86 };
+
+/**
+ * Cuánto mide en «em» la cifra con su unidad (que va al 45 %). La CSS hace
+ * con esto que quepa en la tarjeta: `font-size: min(tamaño, 100cqi / em)`
+ * (`.cifra` es un contenedor), así que «Moderada» baja lo justo en una
+ * tarjeta estrecha del A4 en vez de salirse (QA 29-nov) y a 375 px, con la
+ * tarjeta ancha, va entera. En UNA línea: no se parte.
+ */
+export function anchoEnEm(cifra: string, unidad: string | null): number {
+  const em = (t: string) => [...t].reduce((n, c) => n + (ANCHO_DE_LETRA[c] ?? (/[MWmw]/.test(c) ? 0.92 : 0.66)), 0);
+  return Number((em(cifra) + (unidad ? 0.45 * em(` ${unidad}`) : 0) + 0.15).toFixed(2));
 }
 
 function Cifras({ filas, plan }: { filas: Array<{ f: FilaDeCifra; c: { cifra: string; unidad: string | null } }>; plan: PlanDelInforme }) {
   const fuertes = filas.filter((x) => FUERTES.has(x.f.clave)).length;
   const normales = filas.length - fuertes;
+  // Las de una misma clase van a la MISMA letra: la de la que más mide (si «Moderada» baja, «4 h 30» baja con ella).
+  const mide = (fuerte: boolean) => Math.max(1, ...filas.filter((x) => FUERTES.has(x.f.clave) === fuerte).map((x) => anchoEnEm(x.c.cifra, x.c.unidad)));
+  const em = { fuerte: mide(true), normal: mide(false) };
   return (
     <div className="cifras-grandes">
       {filas.map(({ f, c }) => {
         const I = ICONO_DE_CIFRA[f.clave] ?? Gauge;
         const fuerte = FUERTES.has(f.clave);
         const ancho = anchoDeLaCifra(fuerte, fuertes, normales);
-        // En UNA línea, con la unidad al lado: si no cabe, la letra baja (hasta un 55 %).
-        const largo = c.cifra.length + (c.unidad ? c.unidad.length * 0.45 : 0);
-        const k = Math.max(0.55, Math.min(1, caben(fuerte, ancho) / largo));
         return (
           <div key={f.clave} className={`cifra${fuerte ? " fuerte" : ""}`} data-cifra={f.clave} style={{ gridColumn: `span ${ancho}` }}>
             <span className="cifra-dato">
               <I size={15} strokeWidth={2.25} /> {f.dato}
             </span>
-            <strong className="cifra-valor" style={k < 1 ? ({ "--k": k.toFixed(2) } as CSSProperties) : undefined}>
+            {/* En UNA línea, con la unidad al lado: si no cabe en la tarjeta, la letra baja (`--em`, la CSS). */}
+            <strong className="cifra-valor" style={{ "--em": String(fuerte ? em.fuerte : em.normal) } as CSSProperties}>
               {c.cifra}
               {c.unidad ? <small> {c.unidad}</small> : null}
             </strong>
@@ -339,7 +354,7 @@ function ElTiempo({ cifras }: { cifras: CifrasDelInforme }) {
   const luz = cifras.luz ?? null;
   const g = (x: number) => x.toLocaleString("es-ES", { maximumFractionDigits: 1 });
   const celdas: Array<{ icono: LucideIcon; valor: string; texto: string }> = [];
-  if (c?.aire_min_c != null && c.aire_max_c != null) celdas.push({ icono: Thermometer, valor: `${g(c.aire_min_c)}–${g(c.aire_max_c)} °C`, texto: "aire" });
+  if (c?.aire_min_c != null && c.aire_max_c != null) celdas.push({ icono: Thermometer, valor: fmtEntre(g(c.aire_min_c), g(c.aire_max_c), "°C"), texto: "aire" });
   if (c?.viento_kmh != null) celdas.push({ icono: Wind, valor: `${g(c.viento_kmh)} km/h`, texto: "viento" });
   if (c?.humedad_pct != null) celdas.push({ icono: Droplet, valor: `${g(c.humedad_pct)} %`, texto: "humedad" });
   if (c?.wbgt_c != null) celdas.push({ icono: Sun, valor: `${g(c.wbgt_c)} °C`, texto: "WBGT máx." });
@@ -384,7 +399,7 @@ function ElTiempo({ cifras }: { cifras: CifrasDelInforme }) {
           ) : null}
           {luz.llegada_desde ? (
             <span>
-              <Flag size={16} strokeWidth={2} /> Tu llegada <strong>{luz.llegada_hasta ? `${luz.llegada_desde}–${luz.llegada_hasta}` : `desde ${luz.llegada_desde}`}</strong>
+              <Flag size={16} strokeWidth={2} /> Tu llegada <strong>{luz.llegada_hasta ? fmtEntre(luz.llegada_desde, luz.llegada_hasta) : `desde ${luz.llegada_desde}`}</strong>
               {luz.llegada_despues_de_la_puesta ? " (de noche)" : ""}
             </span>
           ) : null}
@@ -397,6 +412,32 @@ function ElTiempo({ cifras }: { cifras: CifrasDelInforme }) {
           {neopreno.agua_c !== null ? ` (agua ${g(neopreno.agua_c)} °C, ${neopreno.origen_agua === "prevision" ? "previsión" : "típica"})` : ""}. Manda la organización el día de la carrera.
         </p>
       ) : null}
+    </>
+  );
+}
+
+/**
+ * «Lo que puede descalificarte» (`normativaDeLaCarrera`, la misma tabla que la
+ * guía y el informe de Nexo): solo lo publicado, y siempre la última fila,
+ * dónde está el reglamento completo. Por eso «Material y normativa» nunca
+ * sale vacía aunque falte la lista o el texto.
+ */
+function LoQuePuedeDescalificarte({ filas }: { filas: FilaDeLaNormativa[] }) {
+  if (filas.length === 0) return null;
+  return (
+    <>
+      <h3 className="normas-titulo">
+        <TriangleAlert size={17} strokeWidth={2.25} /> Lo que puede descalificarte
+      </h3>
+      <ul className="normas">
+        {filas.map((f, i) => (
+          <li key={`${f.clave}-${i}`}>
+            <strong>{f.que}</strong>
+            {f.detalle ? <span>{f.detalle}</span> : null}
+            {f.url ? <a href={f.url}>{f.url.replace(/^https?:\/\//, "").replace(/\/$/, "")}</a> : null}
+          </li>
+        ))}
+      </ul>
     </>
   );
 }
@@ -431,7 +472,6 @@ export function InformeCarrera({ datos, marcaDePrueba, fotos: dadas }: PropsDelI
   const conTexto = datos.secciones.filter((s) => ve(s.clave) && s.texto.trim() !== "");
   const nota = conTexto.find((s) => s.clave === "nota") ?? null;
   const resumen = conTexto.find((s) => s.clave === "resumen") ?? null;
-  const resto = conTexto.filter((s) => s.clave !== "nota" && s.clave !== "resumen");
   const conIa = conTexto.some((s) => s.origen === "ia");
   const fecha = datos.fecha ?? datos.hoy;
   const faltan = carrera.fecha ? diasEntre(datos.hoy, carrera.fecha) : null;
@@ -449,8 +489,9 @@ export function InformeCarrera({ datos, marcaDePrueba, fotos: dadas }: PropsDelI
   const fuentes = [...new Set(conTexto.flatMap((s) => s.fuentes ?? []))];
   const referencias = referenciasDeLasReglas();
 
-  // Los bloques propios de cada sección (lo que no es prosa).
+  // Los bloques propios de cada sección (lo que no es prosa). De una oculta, nada; salvo la normativa (como en la guía y en Nexo).
   const bloque = (k: ClaveDeSeccion): ReactNode => {
+    if (!ve(k) && k !== "material") return null;
     switch (k) {
       case "prueba":
         return <FichaDeLaCarrera carrera={carrera} />;
@@ -470,14 +511,29 @@ export function InformeCarrera({ datos, marcaDePrueba, fotos: dadas }: PropsDelI
         return (cifras.avituallamientos ?? []).some((t) => t.puestos.length > 0 || t.sin_km.length > 0) ? (
           <TablaDeAvituallamientos tramos={cifras.avituallamientos ?? []} triatlon={plan?.triatlon ?? false} />
         ) : null;
-      case "material":
-        return cifras.material && cifras.material.grupos.length > 0 ? <ListaDeMaterial material={cifras.material} /> : null;
+      case "material": {
+        const lista = ve("material") && cifras.material && cifras.material.grupos.length > 0 ? <ListaDeMaterial material={cifras.material} /> : null;
+        const normas = normativaDeLaCarrera(carrera, cifras.material?.neopreno ?? null);
+        return lista || normas.length > 0 ? (
+          <>
+            {lista}
+            <LoQuePuedeDescalificarte filas={normas} />
+          </>
+        ) : null;
+      }
       case "tiempo":
         return <ElTiempo cifras={cifras} />;
       default:
         return null;
     }
   };
+
+  // Una sección sale si tiene texto o un bloque que pintar: sin texto (las reglas no escriben
+  // el de «Material y normativa»), su lista y su normativa salen igual (QA 29-nov).
+  const resto = datos.secciones
+    .filter((s) => s.clave !== "nota" && s.clave !== "resumen")
+    .map((s) => ({ s, texto: ve(s.clave) ? s.texto : "", extra: bloque(s.clave) }))
+    .filter((x) => x.texto.trim() !== "" || x.extra);
 
   let n = 1; // 01 es «Tu plan en cifras».
   const fotoDeLaCarrera = fotos.secciones[0] ?? null;
@@ -535,9 +591,8 @@ export function InformeCarrera({ datos, marcaDePrueba, fotos: dadas }: PropsDelI
           </div>
         </section>
 
-        {resto.map((s) => {
+        {resto.map(({ s, texto, extra }) => {
           const Icono = ICONO_DE_SECCION[s.clave] ?? Route;
-          const extra = bloque(s.clave);
           const conFoto = s.clave === "prueba" ? fotoDeLaCarrera : null;
           const dos = s.clave === "prueba" && extra;
           return (
@@ -546,12 +601,12 @@ export function InformeCarrera({ datos, marcaDePrueba, fotos: dadas }: PropsDelI
               <div className="cuerpo">
                 {dos ? (
                   <div className="dos-columnas">
-                    <Prosa texto={s.texto} />
+                    <Prosa texto={texto} />
                     {extra}
                   </div>
                 ) : (
                   <>
-                    <Prosa texto={s.texto} />
+                    <Prosa texto={texto} />
                     {extra}
                   </>
                 )}

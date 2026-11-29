@@ -3,10 +3,12 @@ import { notFound } from "next/navigation";
 import { aplicaLaD7 } from "@/components/competiciones/etiquetas";
 import { filasDelHistorial } from "@/components/competiciones/historial";
 import { Revision, type CanalDisponible, type DatosDeLaRevision } from "@/components/competiciones/revision";
+import { InformeImpreso } from "@/components/preparacion-carrera/informe-impreso";
 import { getCurrentProfile, requireCoachPage } from "@/lib/auth";
 import { esUuid } from "@/lib/grupo-chat/validar";
 import { todayIso } from "@/lib/periodization/utils";
 import { correoDeEntregaParaVer, correoDeLaGuiaParaVer } from "@/lib/preparacion-carrera/correo-html";
+import { enElOrdenDeLaGuia } from "@/lib/preparacion-carrera/guia-carrera";
 import { fmtFecha } from "@/lib/preparacion-carrera/informe";
 import type { SeccionDelInforme } from "@/lib/preparacion-carrera/modelo";
 import { esEditable, MODO_D7_POR_DEFECTO, versionAbierta, versionVigente } from "@/lib/preparacion-carrera/motor/ciclo";
@@ -64,7 +66,9 @@ export default async function ExpedientePage({
   // Lo abierto se ve con las enmiendas encima y su validación final; lo cerrado, como se aprobó.
   const rev = version && editable ? revisionDe(version, vigentes) : null;
   const final = version?.final?.secciones;
-  const secciones: SeccionDelInforme[] = rev ? rev.secciones : Array.isArray(final) ? (final as SeccionDelInforme[]) : (version?.secciones ?? []);
+  const enLaVersion: SeccionDelInforme[] = rev ? rev.secciones : Array.isArray(final) ? (final as SeccionDelInforme[]) : (version?.secciones ?? []);
+  // Una guía, en el orden de sus hojas (`ORDEN_DE_LA_GUIA`, el mismo que su pintor): la tabla de secciones y sus textos.
+  const secciones = e.tipo === "guia" ? enElOrdenDeLaGuia(enLaVersion) : enLaVersion;
   const validacion = rev?.validacion ?? null;
   const conflictos = (rev?.conflictos ?? []).map((c) => c.id);
   const rechazos = validacion?.rechazos ?? {};
@@ -142,6 +146,7 @@ export default async function ExpedientePage({
     validador: validacion ? { validas: validacion.validas, conTexto: validacion.conTexto } : null,
     material: resumen ? { material: resumen.material, motivos: resumen.motivos, d7: resumen.d7 } : null,
     imprimir: vigente ? vigente.n : null,
+    pdfEntregado: !!vigente && x.entregas.some((en) => en.version_n === vigente.n && en.canal === "pdf" && en.resultado === "ok"),
     historial: filasDelHistorial(
       { expediente: e, versiones: x.versiones, enmiendas: x.enmiendas, entregas: x.entregas, nombres: x.nombres, titulos: Object.fromEntries(secciones.map((s) => [s.clave, s.titulo])) },
       user.id,
@@ -150,9 +155,17 @@ export default async function ExpedientePage({
     topes: TOPES_DE_ENMIENDA,
   };
 
+  // Lo que verá el atleta en Nexo: su pintor DE VERDAD (espejo de Nexo), con la fila tal como la deja
+  // `informe_copiar_a_la_fila` al entregar esta versión (versión, foto, cifras, secciones con las enmiendas
+  // y `generado_at` = cuándo se creó la versión). Se pinta aquí, en el servidor; la revisión lo enseña a 375 px.
+  const enNexo =
+    x.destinatario.tipo === "atleta" && version?.entradas && version.cifras?.plan ? (
+      <InformeImpreso informe={{ ...e, estado: "listo", version: version.n, entradas: version.entradas, cifras: version.cifras, secciones, generado_at: version.creada_at }} conDondeEntrenar />
+    ) : null;
+
   return (
     <div className="mx-auto flex w-full max-w-[1600px] flex-col px-4 py-4 sm:px-6">
-      <Revision key={`${id}-${n ?? 0}`} datos={datos} />
+      <Revision key={`${id}-${n ?? 0}`} datos={datos} enNexo={enNexo} />
     </div>
   );
 }

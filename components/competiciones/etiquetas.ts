@@ -1,11 +1,19 @@
 /**
  * Los rótulos de «Competiciones», en un sitio: fases de la bandeja, estados y
- * motivos de versión, modos de la D-7, canales y destinatarios. Los usan la
- * bandeja, lanzar y la revisión (`components/competiciones/`).
+ * motivos de versión, modos de la D-7, canales y destinatarios; y los de las
+ * CLAVES del motor que llegan a la pantalla (avisos, motivos de las cifras,
+ * rechazos del validador, preguntas). Ninguna clave se pinta tal cual: pasa
+ * por aquí (`etiquetas.test.ts` falla si una clave nueva no tiene rótulo). Los
+ * usan la bandeja, lanzar, la revisión y el informe en denso
+ * (`components/competiciones/`).
  */
 import { MODO_D7_POR_DEFECTO, type CambioMaterial, type DecisionDeLaD7, type EstadoDeVersion, type FaseDeLaBandeja, type ModoD7, type MotivoDeVersion } from "@/lib/preparacion-carrera/motor/ciclo";
 import type { Canal, ResultadoDeEntrega, TipoDeDestinatario } from "@/lib/preparacion-carrera/motor/queries";
 import type { GrupoDeLaBandeja } from "@/lib/preparacion-carrera/motor/bandeja";
+import type { BandaDelInforme, CLAVES_DE_RESPUESTA } from "@/lib/preparacion-carrera/modelo";
+import type { NeoprenoDelInforme } from "@/lib/preparacion-carrera/material";
+import type { ClaveDeAviso } from "@/lib/preparacion-carrera/plan";
+import type { HidratosEnCarrera, RitmoDeCarrera } from "@/lib/preparacion-carrera/reglas";
 
 /**
  * ¿Se rehace a D-7? Con `sin_d7` (lo de una guía por defecto) no: «D-7» en
@@ -92,6 +100,125 @@ export const RESULTADO: Record<ResultadoDeEntrega, string> = {
 };
 
 export const DESTINATARIO: Record<TipoDeDestinatario, string> = { atleta: "Atleta", peticion: "Pública", externo: "Externo", guia: "Guía" };
+
+/* ── Las claves del motor que llegan a la pantalla ───────────────────────── */
+
+/** Los avisos fijos del informe (`cifras.avisos`, `CLAVES_DE_AVISO` de plan.ts). */
+export const AVISO: Record<ClaveDeAviso, string> = {
+  duracion_generica: "duración típica (sin objetivo ni marca)",
+  objetivo_mas_rapido_que_la_marca: "objetivo más rápido que la marca",
+  ritmo_sin_marca_ni_objetivo: "sin ritmo: falta marca u objetivo",
+  sin_clima: "sin datos del tiempo",
+  calor_tipico: "calor típico del mes",
+  calor_previsto: "calor previsto",
+  pct_ftp_sin_fijar: "% de FTP sin fijar",
+  carrera_en_menos_de_28_dias: "faltan menos de 28 días",
+  sin_puestos_publicados: "sin puestos publicados",
+  llevar_hidratos_propios: "llevar hidratos propios",
+  fecha_pasada: "la fecha ya pasó",
+  sin_coordenadas: "sin coordenadas de la salida",
+};
+
+/** Por qué no hay rango de ritmo (`plan.ritmo.motivo`, R7). */
+export const MOTIVO_DEL_RITMO: Record<NonNullable<RitmoDeCarrera["motivo"]>, string> = {
+  sin_marca_ni_objetivo: "sin marca ni objetivo",
+  triatlon: "por tramos (triatlón)",
+  sin_distancia: "sin distancia",
+};
+
+/** Por qué no hay banda de bebida o sodio (H1, H2). */
+export const MOTIVO_DE_LA_BANDA: Record<NonNullable<BandaDelInforme["motivo"]>, string> = {
+  menos_de_60_min: "menos de 60 min",
+  sin_datos: "sin datos",
+};
+
+/** Qué toca de hidratos cuando no son gramos (R1). */
+export const TIPO_DE_HIDRATOS: Record<HidratosEnCarrera["tipo"], string> = { nada: "nada", poco: "poco, sin gramos", gramos: "gramos", sin_datos: "sin datos" };
+
+/** De dónde sale la temperatura del agua del neopreno. */
+export const ORIGEN_DEL_AGUA: Record<NonNullable<NeoprenoDelInforme["origen_agua"]>, string> = { prevision: "previsión", tipico: "típica" };
+
+/** Las preguntas del formulario (las mismas palabras en «Lanzar», las respuestas de la revisión y el historial). */
+export const PREGUNTA: Record<(typeof CLAVES_DE_RESPUESTA)[number], string> = {
+  tiempo_objetivo_min: "Tiempo objetivo",
+  marca_s: "Marca reciente",
+  objetivo: "Objetivo",
+  experiencia: "Experiencia",
+  volumen_semanal_h: "Volumen semanal (h)",
+  sesion_larga_min: "Sesión larga (min)",
+  hidratos_entreno_g_h: "Hidratos en entreno (g/h)",
+  marca_distancia: "Distancia de la marca",
+};
+
+/** Los tramos de cada respuesta («30_a_60» → «30–60»). */
+export const ROTULOS_DE_RESPUESTA: Record<string, Record<string, string>> = {
+  objetivo: { terminar: "Terminar", mejorar: "Mejorar", competir: "Competir" },
+  experiencia: { primera_vez: "Primera vez", repite: "Repite" },
+  volumen_semanal_h: { menos_de_3: "<3", "3_a_6": "3–6", "6_a_10": "6–10", mas_de_10: ">10" },
+  sesion_larga_min: { menos_de_60: "<60", "60_a_120": "60–120", "120_a_180": "120–180", mas_de_180: ">180" },
+  hidratos_entreno_g_h: { nunca: "Nunca", hasta_30: "≤30", "30_a_60": "30–60", mas_de_60: ">60" },
+  marca_distancia: { "5k": "5 km", "10k": "10 km", media: "Media", maraton: "Maratón" },
+};
+
+/**
+ * Los rechazos del validador (`frases-prohibidas.ts`, `motor/enmiendas.ts`,
+ * `motor/redaccion.ts`): por qué un texto no puede salir. Clave abierta (una
+ * frase prohibida nueva es una clave nueva): el test lee esos ficheros y falla
+ * si alguna no está aquí; la pantalla usa `rotuloDeRechazo`.
+ */
+export const RECHAZO: Readonly<Record<string, string>> = {
+  // La forma del texto
+  vacio: "texto vacío",
+  demasiado_largo: "demasiado largo",
+  control: "caracteres de control",
+  correo: "lleva un correo",
+  enlace: "lleva un enlace",
+  telefono: "lleva un teléfono",
+  enlace_fuera_de_fuentes: "enlace fuera de las fuentes",
+  marcador_desconocido: "marcador desconocido",
+  marcador_mal_escrito: "marcador mal escrito",
+  marcador_sin_poner: "marcador sin poner",
+  seccion_desconocida: "sección desconocida",
+  cifra_suelta: "cifra sin marcador",
+  cifra_sin_fuente: "cifra sin fuente",
+  numero_en_letras: "número en letras",
+  // Hidratación
+  litros_por_hora: "litros por hora",
+  sodio_por_hora: "sodio por hora",
+  beber_de_mas: "invita a beber de más",
+  sodio_hiponatremia: "sodio contra la hiponatremia",
+  calambres: "sodio contra los calambres",
+  salty_sweater: "«sudador salado»",
+  porcentaje_deshidratacion: "% de deshidratación",
+  hidratacion_golpe_de_calor: "beber contra el golpe de calor",
+  beber_a_la_sed_consenso: "«consenso» de beber a la sed",
+  bebida_en_prueba_corta: "bebida en una prueba corta",
+  calor_sin_prevision: "calor sin previsión",
+  // Hidratos y comida
+  hidratos_por_kilo_y_hora: "hidratos por kilo y hora",
+  hidratos_120: "más de 120 g/h",
+  carga_en_prueba_corta: "carga en una prueba corta",
+  perder_peso: "perder peso",
+  come_lo_que_quieras: "«come lo que quieras»",
+  fodmap: "FODMAP",
+  comer_antes_de_nadar: "comer antes de nadar",
+  cafeina_mas_de_200: "más de 200 mg de cafeína",
+  // Ritmo y bici
+  segunda_mitad_mas_rapida: "segunda mitad más rápida",
+  ritmo_umbral: "ritmo umbral",
+  reglas_de_foro: "regla de foro",
+  la_ciencia_dice: "«la ciencia dice»",
+  bici_suave_correr_mejor: "«bici suave, correrás mejor»",
+  horas_de_sueno: "horas de sueño",
+  // Fuera de alcance
+  suplementos: "suplementos",
+  medicacion: "medicación",
+  calor_pasivo: "calor pasivo (sauna)",
+  diagnostico: "diagnóstico",
+  marca_comercial: "marca comercial",
+};
+
+export const rotuloDeRechazo = (clave: string): string => RECHAZO[clave] ?? "no pasa el validador";
 
 /** «12 feb 18:40», en hora de Madrid. */
 export function fmtMomento(iso: string | null | undefined): string {

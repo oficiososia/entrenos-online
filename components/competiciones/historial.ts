@@ -6,7 +6,7 @@
  */
 import type { Enmienda, Entrega, Expediente, VersionLigera } from "@/lib/preparacion-carrera/motor/queries";
 
-import { CANAL, MOTIVO, RESULTADO } from "./etiquetas";
+import { CANAL, MOTIVO, PREGUNTA, RESULTADO, ROTULOS_DE_RESPUESTA } from "./etiquetas";
 
 export interface FilaDelHistorial {
   clave: string;
@@ -25,12 +25,24 @@ const corto = (v: unknown, max = 40): string => {
 function queEnmienda(e: Enmienda, titulos: Readonly<Record<string, string>>): string {
   const [tipo, ...resto] = e.ruta.split(".");
   const clave = resto.join(".");
-  if (tipo === "texto") return `Texto · ${titulos[clave] ?? clave}`;
+  if (tipo === "texto") return `Texto · ${titulos[clave] ?? "sección"}`;
   if (tipo === "nota") return "Nota";
-  if (tipo === "ocultar") return `${e.despues === true ? "Oculta" : "Visible"} · ${titulos[clave] ?? clave}`;
-  if (tipo === "respuesta") return `Respuesta · ${clave.replace(/_/g, " ")}`;
-  if (tipo === "parametro") return `Parámetro · ${clave.replace(".", " ").toUpperCase()}`;
-  return e.ruta;
+  // QA 29-nov: «no → sí» no decía nada; ahora, lo que hizo.
+  if (tipo === "ocultar") return `${e.despues === true ? "Ocultó" : "Mostró"} «${titulos[clave] ?? "sección"}»`;
+  if (tipo === "respuesta") return `Respuesta · ${PREGUNTA[clave as keyof typeof PREGUNTA] ?? "otra"}`;
+  if (tipo === "parametro") {
+    const [regla = "", ...p] = clave.split(".");
+    return `Parámetro · ${regla.toUpperCase()} · ${p.join(" ").replace(/_/g, " ")}`;
+  }
+  return "Cambio";
+}
+
+/** «antes» → «después» de una enmienda; ocultar o mostrar ya lo dice `queEnmienda`. */
+function detalleDeEnmienda(e: Enmienda): string {
+  const [tipo, clave = ""] = e.ruta.split(".");
+  if (tipo === "ocultar") return "";
+  const valor = (v: unknown) => (tipo === "respuesta" && typeof v === "string" ? (ROTULOS_DE_RESPUESTA[clave]?.[v] ?? v) : v);
+  return `«${corto(valor(e.antes))}» → «${corto(valor(e.despues))}»`;
 }
 
 export function filasDelHistorial(
@@ -63,7 +75,7 @@ export function filasDelHistorial(
     if (v.descartada_at) filas.push({ clave: `d${v.n}`, at: v.descartada_at, quien: quien(v.descartada_por), que: "Descartada", version: v.n, detalle: "" });
   }
   for (const en of p.enmiendas) {
-    filas.push({ clave: `e${en.id}`, at: en.creada_at, quien: quien(en.autor), que: queEnmienda(en, p.titulos), version: en.version_n, detalle: `«${corto(en.antes)}» → «${corto(en.despues)}»` });
+    filas.push({ clave: `e${en.id}`, at: en.creada_at, quien: quien(en.autor), que: queEnmienda(en, p.titulos), version: en.version_n, detalle: detalleDeEnmienda(en) });
     // Una enmienda nueva de la misma ruta retira la anterior en la base: eso no es «retirar», es «cambiar».
     const sustituida = !!en.retirada_at && p.enmiendas.some((o) => o.id !== en.id && o.ruta === en.ruta && Math.abs(Date.parse(o.creada_at) - Date.parse(en.retirada_at!)) < 5000);
     if (en.retirada_at && !sustituida) filas.push({ clave: `r${en.id}`, at: en.retirada_at, quien: quien(en.retirada_por), que: `Retirada · ${queEnmienda(en, p.titulos)}`, version: en.version_n, detalle: "" });

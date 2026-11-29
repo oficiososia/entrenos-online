@@ -21,12 +21,15 @@ import { Badge } from "@/components/ui/badge";
 import { fmtHoraDelDiaD, TEXTO_DEL_DIA_D } from "@/lib/preparacion-carrera/dia-d";
 import { fmtDia, fmtDuracion, fmtFecha, fmtRango, fmtRangoDeRitmo, fmtReloj, textoDelEvento } from "@/lib/preparacion-carrera/informe";
 import { fmtDiferencia } from "@/lib/preparacion-carrera/luz";
+import { fmtEntre } from "@/lib/preparacion-carrera/rango";
 import { REGLAS_DE_NEOPRENO, TEXTO_DEL_NEOPRENO } from "@/lib/preparacion-carrera/material";
 import type { CifrasDelInforme, FotoDeLaCarrera, RespuestasDelFormulario, SeccionDelInforme } from "@/lib/preparacion-carrera/modelo";
 import { estaVisible, type ClaveDeSeccion } from "@/lib/preparacion-carrera/motor/secciones";
 import type { PlanDelInforme } from "@/lib/preparacion-carrera/plan";
 import type { Traza } from "@/lib/preparacion-carrera/reglas";
 import { cn } from "@/lib/utils";
+
+import { AVISO, MOTIVO_DE_LA_BANDA, MOTIVO_DEL_RITMO, ORIGEN_DEL_AGUA, TIPO_DE_HIDRATOS } from "./etiquetas";
 
 export const GRADO: Record<string, string> = { alta: "alta", moderada: "moderada", baja: "baja", muy_baja: "muy baja", ausente: "sin estudio" };
 
@@ -71,11 +74,29 @@ export function filasDeCifras(plan: PlanDelInforme, cifras: CifrasDelInforme, re
     { clave: "bebida", seccion: "nutricion", dato: "Bebida", valor: plan.bebida.banda ?? plan.bebida.motivo ?? "—", unidad: null, traza: plan.bebida, fuente: delTiempo, accion: null },
     { clave: "sodio", seccion: "nutricion", dato: "Sodio", valor: plan.sodio.banda ?? plan.sodio.motivo ?? "—", unidad: null, traza: plan.sodio, fuente: delTiempo, accion: null },
     { clave: "ritmo", seccion: "gestion", dato: "Ritmo", valor: plan.ritmo.tramos[0] ? fmtRangoDeRitmo(plan.ritmo.tramos[0].s_km) : (plan.ritmo.motivo ?? "—"), unidad: plan.ritmo.tramos[0] ? "/km" : null, traza: plan.ritmo, fuente: deLaMarca, accion: { tipo: "respuesta", clave: "marca_s" } },
-    { clave: "tiempo", seccion: "gestion", dato: "Tiempo final", valor: plan.ritmo.tiempo_s ? `${fmtReloj(plan.ritmo.tiempo_s.rapido)}–${fmtReloj(plan.ritmo.tiempo_s.lento)}` : "—", unidad: null, traza: plan.ritmo, fuente: deLaMarca, accion: { tipo: "respuesta", clave: "tiempo_objetivo_min" } },
+    { clave: "tiempo", seccion: "gestion", dato: "Tiempo final", valor: plan.ritmo.tiempo_s ? fmtEntre(fmtReloj(plan.ritmo.tiempo_s.rapido), fmtReloj(plan.ritmo.tiempo_s.lento)) : "—", unidad: null, traza: plan.ritmo, fuente: deLaMarca, accion: { tipo: "respuesta", clave: "tiempo_objetivo_min" } },
     { clave: "bici", seccion: "gestion", dato: "Bici", valor: plan.bici.aplica ? (plan.bici.pct_ftp ? fmtRango(plan.bici.pct_ftp, "% FTP") : "sin fijar") : "—", unidad: plan.bici.pct_ftp ? "% FTP" : null, traza: plan.bici, fuente: "—", accion: null },
     { clave: "afinamiento", seccion: "dias_previos", dato: "Afinamiento", valor: plan.afinamiento.dias ? fmtRango(plan.afinamiento.dias, "días") : "—", unidad: plan.afinamiento.dias ? "días" : null, traza: plan.afinamiento, fuente: "—", accion: null },
   ];
 }
+
+/**
+ * El valor de una cifra para el ENTRENADOR: cuando no hay número, `valor`
+ * lleva la clave del motivo (`sin_marca_ni_objetivo`, `menos_de_60_min`,
+ * `nada`…) y aquí pasa por su rótulo (`etiquetas.ts`). `valor` sigue siendo la
+ * clave porque el papel de la persona (`cifraParaLaPersona`, informe-carrera)
+ * decide con ella qué enseña.
+ */
+export function valorDeCifra(f: Pick<FilaDeCifra, "clave" | "valor">): string {
+  const v = f.valor;
+  if (f.clave === "ritmo" && v in MOTIVO_DEL_RITMO) return MOTIVO_DEL_RITMO[v as keyof typeof MOTIVO_DEL_RITMO];
+  if ((f.clave === "bebida" || f.clave === "sodio") && v in MOTIVO_DE_LA_BANDA) return MOTIVO_DE_LA_BANDA[v as keyof typeof MOTIVO_DE_LA_BANDA];
+  if (f.clave === "hidratos" && v in TIPO_DE_HIDRATOS) return TIPO_DE_HIDRATOS[v as keyof typeof TIPO_DE_HIDRATOS];
+  return v;
+}
+
+/** Los avisos de la versión, con su rótulo. */
+export const textoDeLosAvisos = (avisos: readonly string[]): string => avisos.map((a) => AVISO[a as keyof typeof AVISO] ?? "aviso sin rótulo").join(" · ") || "ninguno";
 
 const ORIGEN: Record<string, string> = { ia: "IA", reglas: "reglas", entrenador: "entrenador" };
 
@@ -109,7 +130,7 @@ export function InformeDenso({
               <p className="flex items-center gap-1 text-xs uppercase tracking-wide text-muted-foreground">
                 {f.dato} {oculta(f.seccion) ? <MarcaDeOculto /> : null}
               </p>
-              <p className={cn("text-base font-semibold tabular-nums text-foreground", oculta(f.seccion) && "line-through")}>{f.valor}</p>
+              <p className={cn("text-base font-semibold tabular-nums text-foreground", oculta(f.seccion) && "line-through")}>{valorDeCifra(f)}</p>
               <TrazaCorta t={f.traza} />
             </div>
           ))}
@@ -135,7 +156,7 @@ export function InformeDenso({
 
       <DiaDeLaCarrera cifras={cifras} conTrazas diaDOculto={oculta("dia_d")} />
 
-      <p className="text-xs text-muted-foreground">Avisos: {cifras.avisos.join(", ") || "ninguno"}</p>
+      <p className="text-xs text-muted-foreground">Avisos: {textoDeLosAvisos(cifras.avisos)}</p>
     </div>
   );
 }
@@ -204,7 +225,7 @@ export function DiaDeLaCarrera({ cifras, conTrazas = false, diaDOculto = false }
               <td className="py-1.5">
                 amanecer {cifras.luz.amanecer ?? "—"} · puesta {cifras.luz.puesta ?? "—"}
                 {cifras.luz.llegada_desde
-                  ? ` · llegada ${cifras.luz.llegada_hasta ? `${cifras.luz.llegada_desde}–${cifras.luz.llegada_hasta}` : `desde ${cifras.luz.llegada_desde}`}${cifras.luz.llegada_despues_de_la_puesta ? " (de noche)" : ""}`
+                  ? ` · llegada ${cifras.luz.llegada_hasta ? fmtEntre(cifras.luz.llegada_desde, cifras.luz.llegada_hasta) : `desde ${cifras.luz.llegada_desde}`}${cifras.luz.llegada_despues_de_la_puesta ? " (de noche)" : ""}`
                   : cifras.luz.llegada_despues_de_la_puesta
                     ? " · llegada de noche"
                     : ""}
@@ -217,7 +238,7 @@ export function DiaDeLaCarrera({ cifras, conTrazas = false, diaDOculto = false }
             <tr className="border-t border-border align-top">
               <td className="w-40 py-1.5 font-mono text-xs">neopreno</td>
               <td className="py-1.5">
-                {TEXTO_DEL_NEOPRENO[cifras.material.neopreno.estado]} · agua {cifras.material.neopreno.agua_c ?? "—"} °C ({cifras.material.neopreno.origen_agua ?? "sin dato"}){" "}
+                {TEXTO_DEL_NEOPRENO[cifras.material.neopreno.estado]} · agua {cifras.material.neopreno.agua_c ?? "—"} °C ({cifras.material.neopreno.origen_agua ? ORIGEN_DEL_AGUA[cifras.material.neopreno.origen_agua] : "sin dato"}){" "}
                 <span className="font-mono text-[11px] text-muted-foreground">
                   {REGLAS_DE_NEOPRENO[cifras.material.neopreno.reglamento].nombre}
                   {conTrazas && !REGLAS_DE_NEOPRENO[cifras.material.neopreno.reglamento].verificado ? " · sin comprobar en el texto oficial" : ""}

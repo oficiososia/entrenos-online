@@ -1,52 +1,712 @@
 {
-  "_leeme": "Fotos de la guía de carrera: SOLO Wikimedia Commons con licencia libre para uso comercial (CC0, dominio público, CC BY, CC BY-SA). Ni fotos del organizador ni de webs de carreras. Sin personas reconocibles en primer plano (derecho a la propia imagen, LO 1/1982: la licencia de la foto no lo cubre). La app las pinta desde Wikimedia (`src`, miniatura de 1280 px) con su crédito; `scripts/guia-carrera/fotos.ts` las descarga FUERA del repo para el PDF del script y, con --creditos, rehace `creditos` aquí. GUIA-CARRERA.md §6 bis.",
-  "genericas": [
-    "File:Uphill - Explored - Flickr - Don McCullough.jpg"
-  ],
+  "_leeme": "Fotos de la guía de carrera: SOLO Wikimedia Commons con licencia libre para uso comercial (CC0, dominio público, CC BY, CC BY-SA). Ni fotos del organizador ni de webs de carreras. Sin personas reconocibles en primer plano (derecho a la propia imagen, LO 1/1982: la licencia de la foto no lo cubre). LA FOTO ES DEL SITIO DE LA CARRERA (su ciudad o su isla) O NO HAY FOTO: sin las de su lugar, la guía pinta su portada neutra; NUNCA una genérica ni la de otro sitio (QA 29-nov: Mallorca salía con un puente de California). `lugares`: las fotos de cada sitio, la primera de portada; `carreras`: la clave del catálogo y su lugar. La app las pinta desde Wikimedia (`src`, miniatura de 1280 px) con su crédito; `scripts/guia-carrera/fotos.ts` las descarga FUERA del repo para el PDF del script y, con --creditos, rehace `creditos` aquí. GUIA-CARRERA.md §6 bis.",
+  "lugares": {
+    "a-coruna": {
+      "nombre": "A Coruña",
+      "fotos": [
+        "File:Torre de Hércules, La Coruña, España, 2015-09-25, DD 29-31 HDR.jpg",
+        "File:Torre de Hércules, La Coruña, España, 2015-09-24, DD 12-15 PAN.JPG"
+      ]
+    },
+    "alcoi": {
+      "nombre": "Alcoi",
+      "fotos": [
+        "File:Plaça, Alcoi, País Valencià.JPG"
+      ]
+    },
+    "alcudia": {
+      "nombre": "Alcúdia (Mallorca)",
+      "fotos": [
+        "File:Badia d'Alcúdia.jpg",
+        "File:Port d'Alcúdia, Illes Balears, Spain - panoramio (25).jpg"
+      ]
+    },
+    "alicante": {
+      "nombre": "Alicante",
+      "fotos": [
+        "File:Castillo de Santa Bárbara, Alicante, España, 2014-07-04, DD 31.JPG"
+      ]
+    },
+    "almagro": {
+      "nombre": "Almagro",
+      "fotos": [
+        "File:Almagro - Plaza Mayor 05.jpg"
+      ]
+    },
+    "almeria": {
+      "nombre": "Almería",
+      "fotos": [
+        "File:Alcazaba 1, Almeria, Spain.jpg",
+        "File:Alcazaba de Almería 2022 020.jpg"
+      ]
+    },
+    "azkoitia": {
+      "nombre": "Azkoitia",
+      "fotos": [
+        "File:Insausti jauregia Azkoitia 2006-12-29.JPG"
+      ]
+    },
+    "barcelona": {
+      "nombre": "Barcelona",
+      "fotos": [
+        "File:Barcelona skyline.jpg",
+        "File:Torre AgBar y Sagrada Familia.jpg"
+      ]
+    },
+    "bilbao": {
+      "nombre": "Bilbao",
+      "fotos": [
+        "File:Bilbao - Museo Guggenheim 01.jpg",
+        "File:Bilbao Guggenheim 1190433.jpg"
+      ]
+    },
+    "cadiz": {
+      "nombre": "Cádiz",
+      "fotos": [
+        "File:Vistas desde la Torre de Poniente - Cádiz - DSC 0052.jpg"
+      ]
+    },
+    "calella": {
+      "nombre": "Calella (Maresme)",
+      "fotos": [
+        "File:Platja de Garbí i platja Gran de Calella, des del Capaspre.jpg",
+        "File:Far de Calella (Maresme).JPG"
+      ]
+    },
+    "calvia": {
+      "nombre": "Calvià (Mallorca)",
+      "fotos": [
+        "File:Vista de Calvià.JPG"
+      ]
+    },
+    "cambrils": {
+      "nombre": "Cambrils",
+      "fotos": [
+        "File:Cambrils, panorámica del puerto deportivo.jpg",
+        "File:Cambrils, panorámica.jpg"
+      ]
+    },
+    "cascais": {
+      "nombre": "Cascais",
+      "fotos": [
+        "File:Sea coast in Cascais, Portugal, 20250606 1746 0379.jpg",
+        "File:Faro de Santa Marta, Cascais, Portugal, 2022-07-25, DD 13-15 HDR.jpg"
+      ]
+    },
+    "castelldefels": {
+      "nombre": "Castelldefels",
+      "fotos": [
+        "File:Castelldefels beach promenade 5.jpg",
+        "File:Playa de Castelldefels y Port Ginesta.jpg"
+      ]
+    },
+    "castellon": {
+      "nombre": "Castellón de la Plana",
+      "fotos": [
+        "File:Auditori i Palau de Congressos of Castellón de la Plana-20130226-RM-171413.jpg",
+        "File:Ayuntamiento de Castellón de la Plana, Castellón.JPG"
+      ]
+    },
+    "chiclana": {
+      "nombre": "Chiclana de la Frontera",
+      "fotos": [
+        "File:PLAYA DE LA BARROSA, CHICLANA.jpg",
+        "File:Chiclana de la Frontera 3.jpg"
+      ]
+    },
+    "collbato": {
+      "nombre": "Collbató",
+      "fotos": [
+        "File:Collbató Pujolet 2011 Xavier Planas Viñas.jpg"
+      ]
+    },
+    "colonia-sant-jordi": {
+      "nombre": "Colònia de Sant Jordi (Mallorca)",
+      "fotos": [
+        "File:Ses Salines - Colònia de Sant Jordi 01 ies.jpg",
+        "File:Mallorca-Colònia de Sant Jordi-Harbour-02E.jpg"
+      ]
+    },
+    "cordoba": {
+      "nombre": "Córdoba",
+      "fotos": [
+        "File:Centro Histórico, 16.9 -- 2023 -- Córdoba, España.jpg"
+      ]
+    },
+    "deltebre": {
+      "nombre": "Deltebre (Delta del Ebro)",
+      "fotos": [
+        "File:Deltebre. Delta do Ebro. Tarragona DE-02.jpg",
+        "File:Peirao en Deltebre. Delta do Ebro. Tarragona DE-03.jpg"
+      ]
+    },
+    "don-benito": {
+      "nombre": "Don Benito",
+      "fotos": [
+        "File:Vista de Don Benito.jpg"
+      ]
+    },
+    "eivissa": {
+      "nombre": "Eivissa (Ibiza)",
+      "fotos": [
+        "File:Eivissa - Dalt Vila from Airplane.jpg",
+        "File:1. Dalt Vila.jpg"
+      ]
+    },
+    "elche": {
+      "nombre": "Elche",
+      "fotos": [
+        "File:Palmeral, Elche, España, 2014-07-05, DD 23.JPG",
+        "File:Basílica de Santa María, Elche, España, 2014-07-05, DD 03.JPG"
+      ]
+    },
+    "getafe": {
+      "nombre": "Getafe",
+      "fotos": [
+        "File:Cerro de los Ángeles, Getafe, Madrid.jpg"
+      ]
+    },
+    "girona": {
+      "nombre": "Girona",
+      "fotos": [
+        "File:Pont Eiffel and river Onyar in Girona, Catalonia, Spain.JPG",
+        "File:Girona Onyar 4.jpg"
+      ]
+    },
+    "granada": {
+      "nombre": "Granada",
+      "fotos": [
+        "File:Alhambra evening panorama Mirador San Nicolas sRGB-1.jpg",
+        "File:Alhambra in the evening.jpg"
+      ]
+    },
+    "granollers": {
+      "nombre": "Granollers",
+      "fotos": [
+        "File:Porxada Granollers-1.jpg"
+      ]
+    },
+    "irun": {
+      "nombre": "Irun",
+      "fotos": [
+        "File:Irún - Río Bidasoa 1.jpg"
+      ]
+    },
+    "lampolla": {
+      "nombre": "L'Ampolla",
+      "fotos": [
+        "File:Puerto de mar de l'Ampolla (Tarragona).jpg",
+        "File:Port de Pescadors de L'Ampolla (Tarragona) 10.JPG"
+      ]
+    },
+    "lanzarote": {
+      "nombre": "Puerto del Carmen (Lanzarote)",
+      "fotos": [
+        "File:Praia de Puerto del Carmen. Lanzarote-3.jpg",
+        "File:Desde Puerto del Carmen - Lanzarote - Spain-1.jpg"
+      ]
+    },
+    "las-palmas": {
+      "nombre": "Las Palmas de Gran Canaria",
+      "fotos": [
+        "File:Plaza Mayor de Santa Ana, Las Palmas de Gran Canaria, May 2018.jpg"
+      ]
+    },
+    "leon": {
+      "nombre": "León",
+      "fotos": [
+        "File:Catedral de León - panoramio.jpg",
+        "File:Catedral de León. España-44.jpg"
+      ]
+    },
+    "los-palacios": {
+      "nombre": "Los Palacios y Villafranca",
+      "fotos": [
+        "File:Parque de las Marismas. Los Palacios y Villafranca (Sevilla). (27968670676).jpg"
+      ]
+    },
+    "madrid": {
+      "nombre": "Madrid",
+      "fotos": [
+        "File:Palacio Real de Madrid - 01.jpg",
+        "File:Madrid Skyline - Spain.jpg"
+      ]
+    },
+    "malaga": {
+      "nombre": "Málaga",
+      "fotos": [
+        "File:Vista de Málaga desde la Alcazaba, España, 2023-05-20, DD 90.jpg",
+        "File:Alcazaba, Málaga, España, 2023-05-20, DD 10.jpg"
+      ]
+    },
+    "marbella": {
+      "nombre": "Marbella",
+      "fotos": [
+        "File:Marbella from La Concha, Andalucia, Spain - Sept 2009.jpg",
+        "File:Faro-marbella.jpg"
+      ]
+    },
+    "mogan": {
+      "nombre": "Puerto de Mogán (Gran Canaria)",
+      "fotos": [
+        "File:Puerto de Mogán 01.jpg",
+        "File:Puerto de Mogán, May 2018 -02.jpg"
+      ]
+    },
+    "murcia": {
+      "nombre": "Murcia",
+      "fotos": [
+        "File:Catedral de Santa María (Murcia).JPG",
+        "File:Catedral de Murcia. Fachada principal y torre..jpg"
+      ]
+    },
+    "palma": {
+      "nombre": "Palma (Mallorca)",
+      "fotos": [
+        "File:Palma de Mallorca cathedral view from west.JPG",
+        "File:Catedral de Santa María, Palma de Mallorca, España, 2022-10-06, DD 01-03 HDR.jpg"
+      ]
+    },
+    "peguera": {
+      "nombre": "Peguera (Calvià, Mallorca)",
+      "fotos": [
+        "File:Der Badeort Peguera an der Südwestküste.jpg",
+        "File:Peguera Mallorca 2013 3.jpg"
+      ]
+    },
+    "salou": {
+      "nombre": "Salou",
+      "fotos": [
+        "File:Platja Llarga, Salou.jpg"
+      ]
+    },
+    "san-sebastian": {
+      "nombre": "San Sebastián",
+      "fotos": [
+        "File:San Sebastian panoramic 1190606.jpg"
+      ]
+    },
+    "sant-josep": {
+      "nombre": "Sant Josep de sa Talaia (Ibiza)",
+      "fotos": [
+        "File:Spotlight-pete-0060-2.jpg"
+      ]
+    },
+    "santa-cruz-de-tenerife": {
+      "nombre": "Santa Cruz de Tenerife",
+      "fotos": [
+        "File:Auditorio de Tenerife Pano.jpg",
+        "File:Auditorio de Tenerife, Santa Cruz de Tenerife, España, 2012-12-15, DD 02.jpg"
+      ]
+    },
+    "santa-pola": {
+      "nombre": "Santa Pola",
+      "fotos": [
+        "File:Santa Pola. Cabo de Santa Pola.JPG"
+      ]
+    },
+    "santander": {
+      "nombre": "Santander",
+      "fotos": [
+        "File:Palacio de la Magdalena.jpg",
+        "File:Santander.Isla.Magdalena.jpg"
+      ]
+    },
+    "segovia": {
+      "nombre": "Segovia",
+      "fotos": [
+        "File:Aqueduct of Segovia 01.jpg",
+        "File:Aqueduct of Segovia 03.jpg"
+      ]
+    },
+    "sevilla": {
+      "nombre": "Sevilla",
+      "fotos": [
+        "File:Plaza de España (Sevilla) - Central pavilion and lamp posts.jpg",
+        "File:Puente de Triana, Sevilla, España, 2015-12-06, DD 67.JPG",
+        "File:Sevilla - Plaza de España - 3.jpg"
+      ]
+    },
+    "tarragona": {
+      "nombre": "Tarragona",
+      "fotos": [
+        "File:Amphitheatre of Tarragona 01.jpg"
+      ]
+    },
+    "toledo": {
+      "nombre": "Toledo",
+      "fotos": [
+        "File:Panorama of Toledo at sunset. View from the south.jpg",
+        "File:Tagus Toledo June 2016 panorama.jpg"
+      ]
+    },
+    "toro": {
+      "nombre": "Toro (Zamora)",
+      "fotos": [
+        "File:Exterior de la Colegiata de Toro. (Zamora).JPG"
+      ]
+    },
+    "torremolinos": {
+      "nombre": "Torremolinos",
+      "fotos": [
+        "File:Spain Andalusia Torremolinos BW 2015-10-29 12-58-09.jpg",
+        "File:Spain Andalusia Torremolinos BW 2015-10-29 13-34-22.jpg"
+      ]
+    },
+    "valencia": {
+      "nombre": "Valencia",
+      "fotos": [
+        "File:Ciudad de las Artes y las Ciencias, Valencia, España, 2014-06-29, DD 39.JPG",
+        "File:El Hemisférico, Ciudad de las Artes y las Ciencias, Valencia, España, 2014-06-29, DD 71.JPG",
+        "File:Hemisferic y Palacio de las Artes Reina Sofia, Valencia.jpg"
+      ]
+    },
+    "vilamoura": {
+      "nombre": "Vilamoura",
+      "fotos": [
+        "File:Vilamoura R01.jpg",
+        "File:Vilamoura Beach (Praia da Marina).jpg"
+      ]
+    },
+    "vitoria": {
+      "nombre": "Vitoria-Gasteiz",
+      "fotos": [
+        "File:Vitoria - Plaza de la Virgen Blanca 01.jpg",
+        "File:Medieval wall in Vitoria-Gasteiz (2).jpg"
+      ]
+    },
+    "zaragoza": {
+      "nombre": "Zaragoza",
+      "fotos": [
+        "File:Vista del Pilar desde el Puente del Voluntariado, Zaragoza, España 2012-05-16, DD 01.JPG"
+      ]
+    }
+  },
   "carreras": {
-    "maraton-sevilla": [
-      "File:Plaza de España (Sevilla) - Central pavilion and lamp posts.jpg",
-      "File:Puente de Triana, Sevilla, España, 2015-12-06, DD 67.JPG",
-      "File:Sevilla - Plaza de España - 3.jpg"
-    ],
-    "maraton-valencia": [
-      "File:Ciudad de las Artes y las Ciencias, Valencia, España, 2014-06-29, DD 39.JPG",
-      "File:El Hemisférico, Ciudad de las Artes y las Ciencias, Valencia, España, 2014-06-29, DD 71.JPG",
-      "File:Hemisferic y Palacio de las Artes Reina Sofia, Valencia.jpg"
-    ]
+    "challenge-barcelona": "barcelona",
+    "challenge-mogan-gran-canaria": "mogan",
+    "challenge-peguera-mallorca": "peguera",
+    "challenge-salou-costa-daurada": "salou",
+    "im-barcelona": "calella",
+    "im-cascais": "cascais",
+    "im-lanzarote": "lanzarote",
+    "im-vitoria": "vitoria",
+    "im703-cascais": "cascais",
+    "im703-malaga": "malaga",
+    "im703-mallorca": "alcudia",
+    "im703-valencia": "valencia",
+    "im703-vilamoura-algarve": "vilamoura",
+    "im703-vitoria": "vitoria",
+    "ironcat-lampolla": "lampolla",
+    "maraton-almagro": "almagro",
+    "maraton-barcelona": "barcelona",
+    "maraton-castelldefels": "castelldefels",
+    "maraton-castellon-de-la-plana": "castellon",
+    "maraton-collbato": "collbato",
+    "maraton-eivissa": "eivissa",
+    "maraton-madrid": "madrid",
+    "maraton-malaga": "malaga",
+    "maraton-murcia": "murcia",
+    "maraton-palma": "palma",
+    "maraton-puerto-del-carmen-arrecife-lanzarote": "lanzarote",
+    "maraton-san-sebastian": "san-sebastian",
+    "maraton-sevilla": "sevilla",
+    "maraton-toledo": "toledo",
+    "maraton-valencia": "valencia",
+    "maraton-vitoria-gasteiz": "vitoria",
+    "maraton-zaragoza": "zaragoza",
+    "media-a-coruna": "a-coruna",
+    "media-alcoi": "alcoi",
+    "media-alicante": "alicante",
+    "media-almeria": "almeria",
+    "media-azkoitia": "azkoitia",
+    "media-barcelona": "barcelona",
+    "media-bilbao": "bilbao",
+    "media-cadiz": "cadiz",
+    "media-calvia": "calvia",
+    "media-cambrils": "cambrils",
+    "media-castellon-de-la-plana": "castellon",
+    "media-chiclana-de-la-frontera": "chiclana",
+    "media-cordoba": "cordoba",
+    "media-don-benito": "don-benito",
+    "media-elche": "elche",
+    "media-getafe": "getafe",
+    "media-girona": "girona",
+    "media-granada": "granada",
+    "media-granollers": "granollers",
+    "media-irun": "irun",
+    "media-las-palmas-de-gran-canaria": "las-palmas",
+    "media-leon": "leon",
+    "media-los-palacios-y-villafranca": "los-palacios",
+    "media-madrid": "madrid",
+    "media-malaga": "malaga",
+    "media-murcia": "murcia",
+    "media-palma": "palma",
+    "media-san-sebastian": "san-sebastian",
+    "media-sant-josep-de-sa-talaia": "sant-josep",
+    "media-santa-cruz-de-tenerife": "santa-cruz-de-tenerife",
+    "media-santa-pola": "santa-pola",
+    "media-santander": "santander",
+    "media-segovia": "segovia",
+    "media-sevilla": "sevilla",
+    "media-tarragona": "tarragona",
+    "media-toro": "toro",
+    "media-torremolinos": "torremolinos",
+    "media-valencia": "valencia",
+    "media-vitoria-gasteiz": "vitoria",
+    "media-zaragoza": "zaragoza",
+    "t100-marbella-2027": "marbella",
+    "tritour-deltebre": "deltebre",
+    "universal-mallorca-olympic": "colonia-sant-jordi"
   },
   "creditos": {
-    "File:Uphill - Explored - Flickr - Don McCullough.jpg": {
-      "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/ee/Uphill_-_Explored_-_Flickr_-_Don_McCullough.jpg/1280px-Uphill_-_Explored_-_Flickr_-_Don_McCullough.jpg",
-      "autor": "Don McCullough from Santa Rosa, CA, USA",
-      "licencia": "CC BY 2.0",
-      "licencia_url": "https://creativecommons.org/licenses/by/2.0",
-      "origen_url": "https://commons.wikimedia.org/wiki/File:Uphill_-_Explored_-_Flickr_-_Don_McCullough.jpg",
-      "titulo": "Uphill - Explored - Flickr - Don McCullough"
+    "File:1. Dalt Vila.jpg": {
+      "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/6c/1._Dalt_Vila.jpg/1280px-1._Dalt_Vila.jpg",
+      "autor": "Vicenç Salvador Torres Guerola",
+      "licencia": "CC BY-SA 3.0",
+      "licencia_url": "https://creativecommons.org/licenses/by-sa/3.0",
+      "origen_url": "https://commons.wikimedia.org/wiki/File:1._Dalt_Vila.jpg",
+      "titulo": "1. Dalt Vila"
     },
-    "File:Plaza de España (Sevilla) - Central pavilion and lamp posts.jpg": {
-      "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/dd/Plaza_de_Espa%C3%B1a_%28Sevilla%29_-_Central_pavilion_and_lamp_posts.jpg/1280px-Plaza_de_Espa%C3%B1a_%28Sevilla%29_-_Central_pavilion_and_lamp_posts.jpg",
-      "autor": "Ludovic Delot",
+    "File:Alcazaba 1, Almeria, Spain.jpg": {
+      "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/22/Alcazaba_1%2C_Almeria%2C_Spain.jpg/1280px-Alcazaba_1%2C_Almeria%2C_Spain.jpg",
+      "autor": "Jebulon",
+      "licencia": "CC0",
+      "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+      "origen_url": "https://commons.wikimedia.org/wiki/File:Alcazaba_1,_Almeria,_Spain.jpg",
+      "titulo": "Alcazaba 1, Almeria, Spain"
+    },
+    "File:Alcazaba de Almería 2022 020.jpg": {
+      "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a9/Alcazaba_de_Almer%C3%ADa_2022_020.jpg/1280px-Alcazaba_de_Almer%C3%ADa_2022_020.jpg",
+      "autor": "Mike Peel (www.mikepeel.net)",
       "licencia": "CC BY-SA 4.0",
       "licencia_url": "https://creativecommons.org/licenses/by-sa/4.0",
-      "origen_url": "https://commons.wikimedia.org/wiki/File:Plaza_de_Espa%C3%B1a_(Sevilla)_-_Central_pavilion_and_lamp_posts.jpg",
-      "titulo": "Plaza de España (Sevilla) - Central pavilion and lamp posts"
+      "origen_url": "https://commons.wikimedia.org/wiki/File:Alcazaba_de_Almer%C3%ADa_2022_020.jpg",
+      "titulo": "Alcazaba de Almería 2022 020"
     },
-    "File:Puente de Triana, Sevilla, España, 2015-12-06, DD 67.JPG": {
-      "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/8c/Puente_de_Triana%2C_Sevilla%2C_Espa%C3%B1a%2C_2015-12-06%2C_DD_67.JPG/1280px-Puente_de_Triana%2C_Sevilla%2C_Espa%C3%B1a%2C_2015-12-06%2C_DD_67.JPG",
+    "File:Alcazaba, Málaga, España, 2023-05-20, DD 10.jpg": {
+      "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b8/Alcazaba%2C_M%C3%A1laga%2C_Espa%C3%B1a%2C_2023-05-20%2C_DD_10.jpg/1280px-Alcazaba%2C_M%C3%A1laga%2C_Espa%C3%B1a%2C_2023-05-20%2C_DD_10.jpg",
       "autor": "Diego Delso",
       "licencia": "CC BY-SA 4.0",
       "licencia_url": "https://creativecommons.org/licenses/by-sa/4.0",
-      "origen_url": "https://commons.wikimedia.org/wiki/File:Puente_de_Triana,_Sevilla,_Espa%C3%B1a,_2015-12-06,_DD_67.JPG",
-      "titulo": "Puente de Triana, Sevilla, España, 2015-12-06, DD 67"
+      "origen_url": "https://commons.wikimedia.org/wiki/File:Alcazaba,_M%C3%A1laga,_Espa%C3%B1a,_2023-05-20,_DD_10.jpg",
+      "titulo": "Alcazaba, Málaga, España, 2023-05-20, DD 10"
     },
-    "File:Sevilla - Plaza de España - 3.jpg": {
-      "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/0e/Sevilla_-_Plaza_de_Espa%C3%B1a_-_3.jpg/1280px-Sevilla_-_Plaza_de_Espa%C3%B1a_-_3.jpg",
-      "autor": "Benjamin Smith",
+    "File:Alhambra evening panorama Mirador San Nicolas sRGB-1.jpg": {
+      "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/cf/Alhambra_evening_panorama_Mirador_San_Nicolas_sRGB-1.jpg/1280px-Alhambra_evening_panorama_Mirador_San_Nicolas_sRGB-1.jpg",
+      "autor": "Slaunger",
+      "licencia": "CC BY-SA 3.0",
+      "licencia_url": "https://creativecommons.org/licenses/by-sa/3.0",
+      "origen_url": "https://commons.wikimedia.org/wiki/File:Alhambra_evening_panorama_Mirador_San_Nicolas_sRGB-1.jpg",
+      "titulo": "Alhambra evening panorama Mirador San Nicolas sRGB-1"
+    },
+    "File:Alhambra in the evening.jpg": {
+      "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/47/Alhambra_in_the_evening.jpg/1280px-Alhambra_in_the_evening.jpg",
+      "autor": "Jebulon",
+      "licencia": "Public domain",
+      "licencia_url": null,
+      "origen_url": "https://commons.wikimedia.org/wiki/File:Alhambra_in_the_evening.jpg",
+      "titulo": "Alhambra in the evening"
+    },
+    "File:Almagro - Plaza Mayor 05.jpg": {
+      "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/80/Almagro_-_Plaza_Mayor_05.jpg/1280px-Almagro_-_Plaza_Mayor_05.jpg",
+      "autor": "Zarateman",
+      "licencia": "CC0",
+      "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+      "origen_url": "https://commons.wikimedia.org/wiki/File:Almagro_-_Plaza_Mayor_05.jpg",
+      "titulo": "Almagro - Plaza Mayor 05"
+    },
+    "File:Amphitheatre of Tarragona 01.jpg": {
+      "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/47/Amphitheatre_of_Tarragona_01.jpg/1280px-Amphitheatre_of_Tarragona_01.jpg",
+      "autor": "Bernard Gagnon",
+      "licencia": "CC BY-SA 3.0",
+      "licencia_url": "https://creativecommons.org/licenses/by-sa/3.0",
+      "origen_url": "https://commons.wikimedia.org/wiki/File:Amphitheatre_of_Tarragona_01.jpg",
+      "titulo": "Amphitheatre of Tarragona 01"
+    },
+    "File:Aqueduct of Segovia 01.jpg": {
+      "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/96/Aqueduct_of_Segovia_01.jpg/1280px-Aqueduct_of_Segovia_01.jpg",
+      "autor": "Bernard Gagnon",
+      "licencia": "CC BY-SA 3.0",
+      "licencia_url": "https://creativecommons.org/licenses/by-sa/3.0",
+      "origen_url": "https://commons.wikimedia.org/wiki/File:Aqueduct_of_Segovia_01.jpg",
+      "titulo": "Aqueduct of Segovia 01"
+    },
+    "File:Aqueduct of Segovia 03.jpg": {
+      "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/ef/Aqueduct_of_Segovia_03.jpg/1280px-Aqueduct_of_Segovia_03.jpg",
+      "autor": "Bernard Gagnon",
+      "licencia": "CC BY-SA 3.0",
+      "licencia_url": "https://creativecommons.org/licenses/by-sa/3.0",
+      "origen_url": "https://commons.wikimedia.org/wiki/File:Aqueduct_of_Segovia_03.jpg",
+      "titulo": "Aqueduct of Segovia 03"
+    },
+    "File:Auditori i Palau de Congressos of Castellón de la Plana-20130226-RM-171413.jpg": {
+      "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c1/Auditori_i_Palau_de_Congressos_of_Castell%C3%B3n_de_la_Plana-20130226-RM-171413.jpg/1280px-Auditori_i_Palau_de_Congressos_of_Castell%C3%B3n_de_la_Plana-20130226-RM-171413.jpg",
+      "autor": "Ermell",
       "licencia": "CC BY-SA 4.0",
       "licencia_url": "https://creativecommons.org/licenses/by-sa/4.0",
-      "origen_url": "https://commons.wikimedia.org/wiki/File:Sevilla_-_Plaza_de_Espa%C3%B1a_-_3.jpg",
-      "titulo": "Sevilla - Plaza de España - 3"
+      "origen_url": "https://commons.wikimedia.org/wiki/File:Auditori_i_Palau_de_Congressos_of_Castell%C3%B3n_de_la_Plana-20130226-RM-171413.jpg",
+      "titulo": "Auditori i Palau de Congressos of Castellón de la Plana-20130226-RM-171413"
+    },
+    "File:Auditorio de Tenerife Pano.jpg": {
+      "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/03/Auditorio_de_Tenerife_Pano.jpg/1280px-Auditorio_de_Tenerife_Pano.jpg",
+      "autor": "Wladyslaw",
+      "licencia": "CC BY-SA 3.0",
+      "licencia_url": "http://creativecommons.org/licenses/by-sa/3.0/",
+      "origen_url": "https://commons.wikimedia.org/wiki/File:Auditorio_de_Tenerife_Pano.jpg",
+      "titulo": "Auditorio de Tenerife Pano"
+    },
+    "File:Auditorio de Tenerife, Santa Cruz de Tenerife, España, 2012-12-15, DD 02.jpg": {
+      "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/6b/Auditorio_de_Tenerife%2C_Santa_Cruz_de_Tenerife%2C_Espa%C3%B1a%2C_2012-12-15%2C_DD_02.jpg/1280px-Auditorio_de_Tenerife%2C_Santa_Cruz_de_Tenerife%2C_Espa%C3%B1a%2C_2012-12-15%2C_DD_02.jpg",
+      "autor": "Diego Delso",
+      "licencia": "CC BY-SA 3.0",
+      "licencia_url": "https://creativecommons.org/licenses/by-sa/3.0",
+      "origen_url": "https://commons.wikimedia.org/wiki/File:Auditorio_de_Tenerife,_Santa_Cruz_de_Tenerife,_Espa%C3%B1a,_2012-12-15,_DD_02.jpg",
+      "titulo": "Auditorio de Tenerife, Santa Cruz de Tenerife, España, 2012-12-15, DD 02"
+    },
+    "File:Ayuntamiento de Castellón de la Plana, Castellón.JPG": {
+      "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/72/Ayuntamiento_de_Castell%C3%B3n_de_la_Plana%2C_Castell%C3%B3n.JPG/1280px-Ayuntamiento_de_Castell%C3%B3n_de_la_Plana%2C_Castell%C3%B3n.JPG",
+      "autor": "Juan Emilio Prades Bel",
+      "licencia": "CC BY-SA 4.0",
+      "licencia_url": "https://creativecommons.org/licenses/by-sa/4.0",
+      "origen_url": "https://commons.wikimedia.org/wiki/File:Ayuntamiento_de_Castell%C3%B3n_de_la_Plana,_Castell%C3%B3n.JPG",
+      "titulo": "Ayuntamiento de Castellón de la Plana, Castellón"
+    },
+    "File:Badia d'Alcúdia.jpg": {
+      "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/ce/Badia_d%27Alc%C3%BAdia.jpg/1280px-Badia_d%27Alc%C3%BAdia.jpg",
+      "autor": "J. Rigo (subida por Chixoy)",
+      "licencia": "CC BY-SA 3.0",
+      "licencia_url": "http://creativecommons.org/licenses/by-sa/3.0/",
+      "origen_url": "https://commons.wikimedia.org/wiki/File:Badia_d%27Alc%C3%BAdia.jpg",
+      "titulo": "Badia d'Alcúdia"
+    },
+    "File:Barcelona skyline.jpg": {
+      "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/dd/Barcelona_skyline.jpg/1280px-Barcelona_skyline.jpg",
+      "autor": "frank müller",
+      "licencia": "CC BY-SA 2.0",
+      "licencia_url": "https://creativecommons.org/licenses/by-sa/2.0",
+      "origen_url": "https://commons.wikimedia.org/wiki/File:Barcelona_skyline.jpg",
+      "titulo": "Barcelona skyline"
+    },
+    "File:Basílica de Santa María, Elche, España, 2014-07-05, DD 03.JPG": {
+      "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/5e/Bas%C3%ADlica_de_Santa_Mar%C3%ADa%2C_Elche%2C_Espa%C3%B1a%2C_2014-07-05%2C_DD_03.JPG/1280px-Bas%C3%ADlica_de_Santa_Mar%C3%ADa%2C_Elche%2C_Espa%C3%B1a%2C_2014-07-05%2C_DD_03.JPG",
+      "autor": "Diego Delso",
+      "licencia": "CC BY-SA 4.0",
+      "licencia_url": "https://creativecommons.org/licenses/by-sa/4.0",
+      "origen_url": "https://commons.wikimedia.org/wiki/File:Bas%C3%ADlica_de_Santa_Mar%C3%ADa,_Elche,_Espa%C3%B1a,_2014-07-05,_DD_03.JPG",
+      "titulo": "Basílica de Santa María, Elche, España, 2014-07-05, DD 03"
+    },
+    "File:Bilbao - Museo Guggenheim 01.jpg": {
+      "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/6f/Bilbao_-_Museo_Guggenheim_01.jpg/1280px-Bilbao_-_Museo_Guggenheim_01.jpg",
+      "autor": "Basotxerri",
+      "licencia": "CC BY-SA 4.0",
+      "licencia_url": "https://creativecommons.org/licenses/by-sa/4.0",
+      "origen_url": "https://commons.wikimedia.org/wiki/File:Bilbao_-_Museo_Guggenheim_01.jpg",
+      "titulo": "Bilbao - Museo Guggenheim 01"
+    },
+    "File:Bilbao Guggenheim 1190433.jpg": {
+      "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/68/Bilbao_Guggenheim_1190433.jpg/1280px-Bilbao_Guggenheim_1190433.jpg",
+      "autor": "Ermell",
+      "licencia": "CC BY-SA 4.0",
+      "licencia_url": "https://creativecommons.org/licenses/by-sa/4.0",
+      "origen_url": "https://commons.wikimedia.org/wiki/File:Bilbao_Guggenheim_1190433.jpg",
+      "titulo": "Bilbao Guggenheim 1190433"
+    },
+    "File:Cambrils, panorámica del puerto deportivo.jpg": {
+      "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/5b/Cambrils%2C_panor%C3%A1mica_del_puerto_deportivo.jpg/1280px-Cambrils%2C_panor%C3%A1mica_del_puerto_deportivo.jpg",
+      "autor": "Juan Emilio Prades Bel",
+      "licencia": "CC BY-SA 4.0",
+      "licencia_url": "https://creativecommons.org/licenses/by-sa/4.0",
+      "origen_url": "https://commons.wikimedia.org/wiki/File:Cambrils,_panor%C3%A1mica_del_puerto_deportivo.jpg",
+      "titulo": "Cambrils, panorámica del puerto deportivo"
+    },
+    "File:Cambrils, panorámica.jpg": {
+      "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/71/Cambrils%2C_panor%C3%A1mica.jpg/1280px-Cambrils%2C_panor%C3%A1mica.jpg",
+      "autor": "Juan Emilio Prades Bel",
+      "licencia": "CC BY-SA 4.0",
+      "licencia_url": "https://creativecommons.org/licenses/by-sa/4.0",
+      "origen_url": "https://commons.wikimedia.org/wiki/File:Cambrils,_panor%C3%A1mica.jpg",
+      "titulo": "Cambrils, panorámica"
+    },
+    "File:Castelldefels beach promenade 5.jpg": {
+      "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/0d/Castelldefels_beach_promenade_5.jpg/1280px-Castelldefels_beach_promenade_5.jpg",
+      "autor": "kallerna",
+      "licencia": "CC BY-SA 4.0",
+      "licencia_url": "https://creativecommons.org/licenses/by-sa/4.0",
+      "origen_url": "https://commons.wikimedia.org/wiki/File:Castelldefels_beach_promenade_5.jpg",
+      "titulo": "Castelldefels beach promenade 5"
+    },
+    "File:Castillo de Santa Bárbara, Alicante, España, 2014-07-04, DD 31.JPG": {
+      "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/43/Castillo_de_Santa_B%C3%A1rbara%2C_Alicante%2C_Espa%C3%B1a%2C_2014-07-04%2C_DD_31.JPG/1280px-Castillo_de_Santa_B%C3%A1rbara%2C_Alicante%2C_Espa%C3%B1a%2C_2014-07-04%2C_DD_31.JPG",
+      "autor": "Diego Delso",
+      "licencia": "CC BY-SA 3.0",
+      "licencia_url": "https://creativecommons.org/licenses/by-sa/3.0",
+      "origen_url": "https://commons.wikimedia.org/wiki/File:Castillo_de_Santa_B%C3%A1rbara,_Alicante,_Espa%C3%B1a,_2014-07-04,_DD_31.JPG",
+      "titulo": "Castillo de Santa Bárbara, Alicante, España, 2014-07-04, DD 31"
+    },
+    "File:Catedral de León - panoramio.jpg": {
+      "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/7a/Catedral_de_Le%C3%B3n_-_panoramio.jpg/1280px-Catedral_de_Le%C3%B3n_-_panoramio.jpg",
+      "autor": "EmuleAdicto",
+      "licencia": "CC BY 3.0",
+      "licencia_url": "https://creativecommons.org/licenses/by/3.0",
+      "origen_url": "https://commons.wikimedia.org/wiki/File:Catedral_de_Le%C3%B3n_-_panoramio.jpg",
+      "titulo": "Catedral de León - panoramio"
+    },
+    "File:Catedral de León. España-44.jpg": {
+      "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c7/Catedral_de_Le%C3%B3n._Espa%C3%B1a-44.jpg/1280px-Catedral_de_Le%C3%B3n._Espa%C3%B1a-44.jpg",
+      "autor": "Luis Miguel Bugallo Sánchez (Lmbuga)",
+      "licencia": "CC BY-SA 3.0",
+      "licencia_url": "https://creativecommons.org/licenses/by-sa/3.0",
+      "origen_url": "https://commons.wikimedia.org/wiki/File:Catedral_de_Le%C3%B3n._Espa%C3%B1a-44.jpg",
+      "titulo": "Catedral de León. España-44"
+    },
+    "File:Catedral de Murcia. Fachada principal y torre..jpg": {
+      "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/18/Catedral_de_Murcia._Fachada_principal_y_torre..jpg/1280px-Catedral_de_Murcia._Fachada_principal_y_torre..jpg",
+      "autor": "Morini33",
+      "licencia": "CC BY-SA 3.0 es",
+      "licencia_url": "https://creativecommons.org/licenses/by-sa/3.0/es/deed.en",
+      "origen_url": "https://commons.wikimedia.org/wiki/File:Catedral_de_Murcia._Fachada_principal_y_torre..jpg",
+      "titulo": "Catedral de Murcia. Fachada principal y torre."
+    },
+    "File:Catedral de Santa María (Murcia).JPG": {
+      "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/89/Catedral_de_Santa_Mar%C3%ADa_%28Murcia%29.JPG/1280px-Catedral_de_Santa_Mar%C3%ADa_%28Murcia%29.JPG",
+      "autor": "Skur78",
+      "licencia": "CC BY-SA 3.0 es",
+      "licencia_url": "https://creativecommons.org/licenses/by-sa/3.0/es/deed.en",
+      "origen_url": "https://commons.wikimedia.org/wiki/File:Catedral_de_Santa_Mar%C3%ADa_(Murcia).JPG",
+      "titulo": "Catedral de Santa María (Murcia)"
+    },
+    "File:Catedral de Santa María, Palma de Mallorca, España, 2022-10-06, DD 01-03 HDR.jpg": {
+      "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/5a/Catedral_de_Santa_Mar%C3%ADa%2C_Palma_de_Mallorca%2C_Espa%C3%B1a%2C_2022-10-06%2C_DD_01-03_HDR.jpg/1280px-Catedral_de_Santa_Mar%C3%ADa%2C_Palma_de_Mallorca%2C_Espa%C3%B1a%2C_2022-10-06%2C_DD_01-03_HDR.jpg",
+      "autor": "Diego Delso",
+      "licencia": "CC BY-SA 4.0",
+      "licencia_url": "https://creativecommons.org/licenses/by-sa/4.0",
+      "origen_url": "https://commons.wikimedia.org/wiki/File:Catedral_de_Santa_Mar%C3%ADa,_Palma_de_Mallorca,_Espa%C3%B1a,_2022-10-06,_DD_01-03_HDR.jpg",
+      "titulo": "Catedral de Santa María, Palma de Mallorca, España, 2022-10-06, DD 01-03 HDR"
+    },
+    "File:Centro Histórico, 16.9 -- 2023 -- Córdoba, España.jpg": {
+      "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e7/Centro_Hist%C3%B3rico%2C_16.9_--_2023_--_C%C3%B3rdoba%2C_Espa%C3%B1a.jpg/1280px-Centro_Hist%C3%B3rico%2C_16.9_--_2023_--_C%C3%B3rdoba%2C_Espa%C3%B1a.jpg",
+      "autor": "Jose María Ligero Loarte",
+      "licencia": "CC BY-SA 4.0",
+      "licencia_url": "https://creativecommons.org/licenses/by-sa/4.0",
+      "origen_url": "https://commons.wikimedia.org/wiki/File:Centro_Hist%C3%B3rico,_16.9_--_2023_--_C%C3%B3rdoba,_Espa%C3%B1a.jpg",
+      "titulo": "Centro Histórico, 16.9 -- 2023 -- Córdoba, España"
+    },
+    "File:Cerro de los Ángeles, Getafe, Madrid.jpg": {
+      "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/7f/Cerro_de_los_%C3%81ngeles%2C_Getafe%2C_Madrid.jpg/1280px-Cerro_de_los_%C3%81ngeles%2C_Getafe%2C_Madrid.jpg",
+      "autor": "Carlos SGP",
+      "licencia": "CC0",
+      "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+      "origen_url": "https://commons.wikimedia.org/wiki/File:Cerro_de_los_%C3%81ngeles,_Getafe,_Madrid.jpg",
+      "titulo": "Cerro de los Ángeles, Getafe, Madrid"
+    },
+    "File:Chiclana de la Frontera 3.jpg": {
+      "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f9/Chiclana_de_la_Frontera_3.jpg/1280px-Chiclana_de_la_Frontera_3.jpg",
+      "autor": "Adam Cli",
+      "licencia": "CC BY-SA 4.0",
+      "licencia_url": "https://creativecommons.org/licenses/by-sa/4.0",
+      "origen_url": "https://commons.wikimedia.org/wiki/File:Chiclana_de_la_Frontera_3.jpg",
+      "titulo": "Chiclana de la Frontera 3"
     },
     "File:Ciudad de las Artes y las Ciencias, Valencia, España, 2014-06-29, DD 39.JPG": {
       "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/0f/Ciudad_de_las_Artes_y_las_Ciencias%2C_Valencia%2C_Espa%C3%B1a%2C_2014-06-29%2C_DD_39.JPG/1280px-Ciudad_de_las_Artes_y_las_Ciencias%2C_Valencia%2C_Espa%C3%B1a%2C_2014-06-29%2C_DD_39.JPG",
@@ -56,6 +716,46 @@
       "origen_url": "https://commons.wikimedia.org/wiki/File:Ciudad_de_las_Artes_y_las_Ciencias,_Valencia,_Espa%C3%B1a,_2014-06-29,_DD_39.JPG",
       "titulo": "Ciudad de las Artes y las Ciencias, Valencia, España, 2014-06-29, DD 39"
     },
+    "File:Collbató Pujolet 2011 Xavier Planas Viñas.jpg": {
+      "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/84/Collbat%C3%B3_Pujolet_2011_Xavier_Planas_Vi%C3%B1as.jpg/1280px-Collbat%C3%B3_Pujolet_2011_Xavier_Planas_Vi%C3%B1as.jpg",
+      "autor": "Xavier Planas",
+      "licencia": "CC BY-SA 3.0",
+      "licencia_url": "https://creativecommons.org/licenses/by-sa/3.0",
+      "origen_url": "https://commons.wikimedia.org/wiki/File:Collbat%C3%B3_Pujolet_2011_Xavier_Planas_Vi%C3%B1as.jpg",
+      "titulo": "Collbató Pujolet 2011 Xavier Planas Viñas"
+    },
+    "File:Deltebre. Delta do Ebro. Tarragona DE-02.jpg": {
+      "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/7a/Deltebre._Delta_do_Ebro._Tarragona_DE-02.jpg/1280px-Deltebre._Delta_do_Ebro._Tarragona_DE-02.jpg",
+      "autor": "Luis Miguel Bugallo Sánchez (Lmbuga)",
+      "licencia": "CC BY-SA 3.0",
+      "licencia_url": "https://creativecommons.org/licenses/by-sa/3.0",
+      "origen_url": "https://commons.wikimedia.org/wiki/File:Deltebre._Delta_do_Ebro._Tarragona_DE-02.jpg",
+      "titulo": "Deltebre. Delta do Ebro. Tarragona DE-02"
+    },
+    "File:Der Badeort Peguera an der Südwestküste.jpg": {
+      "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/7c/Der_Badeort_Peguera_an_der_S%C3%BCdwestk%C3%BCste.jpg/1280px-Der_Badeort_Peguera_an_der_S%C3%BCdwestk%C3%BCste.jpg",
+      "autor": "Rudolphu",
+      "licencia": "CC BY-SA 4.0",
+      "licencia_url": "https://creativecommons.org/licenses/by-sa/4.0",
+      "origen_url": "https://commons.wikimedia.org/wiki/File:Der_Badeort_Peguera_an_der_S%C3%BCdwestk%C3%BCste.jpg",
+      "titulo": "Der Badeort Peguera an der Südwestküste"
+    },
+    "File:Desde Puerto del Carmen - Lanzarote - Spain-1.jpg": {
+      "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/93/Desde_Puerto_del_Carmen_-_Lanzarote_-_Spain-1.jpg/1280px-Desde_Puerto_del_Carmen_-_Lanzarote_-_Spain-1.jpg",
+      "autor": "Luis Miguel Bugallo Sánchez (Lmbuga)",
+      "licencia": "CC BY-SA 3.0",
+      "licencia_url": "https://creativecommons.org/licenses/by-sa/3.0",
+      "origen_url": "https://commons.wikimedia.org/wiki/File:Desde_Puerto_del_Carmen_-_Lanzarote_-_Spain-1.jpg",
+      "titulo": "Desde Puerto del Carmen - Lanzarote - Spain-1"
+    },
+    "File:Eivissa - Dalt Vila from Airplane.jpg": {
+      "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/6e/Eivissa_-_Dalt_Vila_from_Airplane.jpg/1280px-Eivissa_-_Dalt_Vila_from_Airplane.jpg",
+      "autor": "UnFUG-Fabi",
+      "licencia": "CC BY-SA 4.0",
+      "licencia_url": "https://creativecommons.org/licenses/by-sa/4.0",
+      "origen_url": "https://commons.wikimedia.org/wiki/File:Eivissa_-_Dalt_Vila_from_Airplane.jpg",
+      "titulo": "Eivissa - Dalt Vila from Airplane"
+    },
     "File:El Hemisférico, Ciudad de las Artes y las Ciencias, Valencia, España, 2014-06-29, DD 71.JPG": {
       "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/cf/El_Hemisf%C3%A9rico%2C_Ciudad_de_las_Artes_y_las_Ciencias%2C_Valencia%2C_Espa%C3%B1a%2C_2014-06-29%2C_DD_71.JPG/1280px-El_Hemisf%C3%A9rico%2C_Ciudad_de_las_Artes_y_las_Ciencias%2C_Valencia%2C_Espa%C3%B1a%2C_2014-06-29%2C_DD_71.JPG",
       "autor": "Diego Delso",
@@ -64,6 +764,46 @@
       "origen_url": "https://commons.wikimedia.org/wiki/File:El_Hemisf%C3%A9rico,_Ciudad_de_las_Artes_y_las_Ciencias,_Valencia,_Espa%C3%B1a,_2014-06-29,_DD_71.JPG",
       "titulo": "El Hemisférico, Ciudad de las Artes y las Ciencias, Valencia, España, 2014-06-29, DD 71"
     },
+    "File:Exterior de la Colegiata de Toro. (Zamora).JPG": {
+      "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/26/Exterior_de_la_Colegiata_de_Toro._%28Zamora%29.JPG/1280px-Exterior_de_la_Colegiata_de_Toro._%28Zamora%29.JPG",
+      "autor": "Lancastermerrin88",
+      "licencia": "CC BY-SA 4.0",
+      "licencia_url": "https://creativecommons.org/licenses/by-sa/4.0",
+      "origen_url": "https://commons.wikimedia.org/wiki/File:Exterior_de_la_Colegiata_de_Toro._(Zamora).JPG",
+      "titulo": "Exterior de la Colegiata de Toro. (Zamora)"
+    },
+    "File:Far de Calella (Maresme).JPG": {
+      "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/06/Far_de_Calella_%28Maresme%29.JPG/1280px-Far_de_Calella_%28Maresme%29.JPG",
+      "autor": "Albert Pujadas",
+      "licencia": "CC BY-SA 3.0",
+      "licencia_url": "https://creativecommons.org/licenses/by-sa/3.0",
+      "origen_url": "https://commons.wikimedia.org/wiki/File:Far_de_Calella_(Maresme).JPG",
+      "titulo": "Far de Calella (Maresme)"
+    },
+    "File:Faro de Santa Marta, Cascais, Portugal, 2022-07-25, DD 13-15 HDR.jpg": {
+      "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/0c/Faro_de_Santa_Marta%2C_Cascais%2C_Portugal%2C_2022-07-25%2C_DD_13-15_HDR.jpg/1280px-Faro_de_Santa_Marta%2C_Cascais%2C_Portugal%2C_2022-07-25%2C_DD_13-15_HDR.jpg",
+      "autor": "Diego Delso",
+      "licencia": "CC BY-SA 4.0",
+      "licencia_url": "https://creativecommons.org/licenses/by-sa/4.0",
+      "origen_url": "https://commons.wikimedia.org/wiki/File:Faro_de_Santa_Marta,_Cascais,_Portugal,_2022-07-25,_DD_13-15_HDR.jpg",
+      "titulo": "Faro de Santa Marta, Cascais, Portugal, 2022-07-25, DD 13-15 HDR"
+    },
+    "File:Faro-marbella.jpg": {
+      "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/12/Faro-marbella.jpg/1280px-Faro-marbella.jpg",
+      "autor": "Senormunoz",
+      "licencia": "CC BY-SA 4.0",
+      "licencia_url": "https://creativecommons.org/licenses/by-sa/4.0",
+      "origen_url": "https://commons.wikimedia.org/wiki/File:Faro-marbella.jpg",
+      "titulo": "Faro-marbella"
+    },
+    "File:Girona Onyar 4.jpg": {
+      "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/68/Girona_Onyar_4.jpg/1280px-Girona_Onyar_4.jpg",
+      "autor": "kallerna",
+      "licencia": "CC BY-SA 4.0",
+      "licencia_url": "https://creativecommons.org/licenses/by-sa/4.0",
+      "origen_url": "https://commons.wikimedia.org/wiki/File:Girona_Onyar_4.jpg",
+      "titulo": "Girona Onyar 4"
+    },
     "File:Hemisferic y Palacio de las Artes Reina Sofia, Valencia.jpg": {
       "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/da/Hemisferic_y_Palacio_de_las_Artes_Reina_Sofia%2C_Valencia.jpg/1280px-Hemisferic_y_Palacio_de_las_Artes_Reina_Sofia%2C_Valencia.jpg",
       "autor": "Javier Boadella",
@@ -71,6 +811,414 @@
       "licencia_url": "https://creativecommons.org/licenses/by-sa/3.0",
       "origen_url": "https://commons.wikimedia.org/wiki/File:Hemisferic_y_Palacio_de_las_Artes_Reina_Sofia,_Valencia.jpg",
       "titulo": "Hemisferic y Palacio de las Artes Reina Sofia, Valencia"
+    },
+    "File:Insausti jauregia Azkoitia 2006-12-29.JPG": {
+      "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/59/Insausti_jauregia_Azkoitia_2006-12-29.JPG/1280px-Insausti_jauregia_Azkoitia_2006-12-29.JPG",
+      "autor": "Josu Goñi Etxabe",
+      "licencia": "Public domain",
+      "licencia_url": null,
+      "origen_url": "https://commons.wikimedia.org/wiki/File:Insausti_jauregia_Azkoitia_2006-12-29.JPG",
+      "titulo": "Insausti jauregia Azkoitia 2006-12-29"
+    },
+    "File:Irún - Río Bidasoa 1.jpg": {
+      "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/fa/Ir%C3%BAn_-_R%C3%ADo_Bidasoa_1.jpg/1280px-Ir%C3%BAn_-_R%C3%ADo_Bidasoa_1.jpg",
+      "autor": "Zarateman",
+      "licencia": "CC0",
+      "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+      "origen_url": "https://commons.wikimedia.org/wiki/File:Ir%C3%BAn_-_R%C3%ADo_Bidasoa_1.jpg",
+      "titulo": "Irún - Río Bidasoa 1"
+    },
+    "File:Madrid Skyline - Spain.jpg": {
+      "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/bc/Madrid_Skyline_-_Spain.jpg/1280px-Madrid_Skyline_-_Spain.jpg",
+      "autor": "Alberto Racatumba",
+      "licencia": "CC BY 2.0",
+      "licencia_url": "https://creativecommons.org/licenses/by/2.0",
+      "origen_url": "https://commons.wikimedia.org/wiki/File:Madrid_Skyline_-_Spain.jpg",
+      "titulo": "Madrid Skyline - Spain"
+    },
+    "File:Mallorca-Colònia de Sant Jordi-Harbour-02E.jpg": {
+      "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/ce/Mallorca-Col%C3%B2nia_de_Sant_Jordi-Harbour-02E.jpg/1280px-Mallorca-Col%C3%B2nia_de_Sant_Jordi-Harbour-02E.jpg",
+      "autor": "Rikki Mitterer",
+      "licencia": "CC BY-SA 4.0",
+      "licencia_url": "https://creativecommons.org/licenses/by-sa/4.0",
+      "origen_url": "https://commons.wikimedia.org/wiki/File:Mallorca-Col%C3%B2nia_de_Sant_Jordi-Harbour-02E.jpg",
+      "titulo": "Mallorca-Colònia de Sant Jordi-Harbour-02E"
+    },
+    "File:Marbella from La Concha, Andalucia, Spain - Sept 2009.jpg": {
+      "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/4c/Marbella_from_La_Concha%2C_Andalucia%2C_Spain_-_Sept_2009.jpg/1280px-Marbella_from_La_Concha%2C_Andalucia%2C_Spain_-_Sept_2009.jpg",
+      "autor": "Diliff",
+      "licencia": "CC BY-SA 3.0",
+      "licencia_url": "https://creativecommons.org/licenses/by-sa/3.0",
+      "origen_url": "https://commons.wikimedia.org/wiki/File:Marbella_from_La_Concha,_Andalucia,_Spain_-_Sept_2009.jpg",
+      "titulo": "Marbella from La Concha, Andalucia, Spain - Sept 2009"
+    },
+    "File:Medieval wall in Vitoria-Gasteiz (2).jpg": {
+      "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d0/Medieval_wall_in_Vitoria-Gasteiz_%282%29.jpg/1280px-Medieval_wall_in_Vitoria-Gasteiz_%282%29.jpg",
+      "autor": "Krzysztof Golik",
+      "licencia": "CC BY-SA 4.0",
+      "licencia_url": "https://creativecommons.org/licenses/by-sa/4.0",
+      "origen_url": "https://commons.wikimedia.org/wiki/File:Medieval_wall_in_Vitoria-Gasteiz_(2).jpg",
+      "titulo": "Medieval wall in Vitoria-Gasteiz (2)"
+    },
+    "File:PLAYA DE LA BARROSA, CHICLANA.jpg": {
+      "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/9c/PLAYA_DE_LA_BARROSA%2C_CHICLANA.jpg/1280px-PLAYA_DE_LA_BARROSA%2C_CHICLANA.jpg",
+      "autor": "PEPE GADEIRAS",
+      "licencia": "CC BY 4.0",
+      "licencia_url": "https://creativecommons.org/licenses/by/4.0",
+      "origen_url": "https://commons.wikimedia.org/wiki/File:PLAYA_DE_LA_BARROSA,_CHICLANA.jpg",
+      "titulo": "PLAYA DE LA BARROSA, CHICLANA"
+    },
+    "File:Palacio Real de Madrid - 01.jpg": {
+      "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/6d/Palacio_Real_de_Madrid_-_01.jpg/1280px-Palacio_Real_de_Madrid_-_01.jpg",
+      "autor": "Carlos Delgado",
+      "licencia": "CC BY-SA 3.0",
+      "licencia_url": "https://creativecommons.org/licenses/by-sa/3.0",
+      "origen_url": "https://commons.wikimedia.org/wiki/File:Palacio_Real_de_Madrid_-_01.jpg",
+      "titulo": "Palacio Real de Madrid - 01"
+    },
+    "File:Palacio de la Magdalena.jpg": {
+      "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f9/Palacio_de_la_Magdalena.jpg/1280px-Palacio_de_la_Magdalena.jpg",
+      "autor": "Fernandopascullo",
+      "licencia": "CC BY 3.0",
+      "licencia_url": "https://creativecommons.org/licenses/by/3.0",
+      "origen_url": "https://commons.wikimedia.org/wiki/File:Palacio_de_la_Magdalena.jpg",
+      "titulo": "Palacio de la Magdalena"
+    },
+    "File:Palma de Mallorca cathedral view from west.JPG": {
+      "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f5/Palma_de_Mallorca_cathedral_view_from_west.JPG/1280px-Palma_de_Mallorca_cathedral_view_from_west.JPG",
+      "autor": "Heuschrecke (Dmitry Tonkonog and Ksenia Fedosova)",
+      "licencia": "CC BY-SA 3.0",
+      "licencia_url": "https://creativecommons.org/licenses/by-sa/3.0",
+      "origen_url": "https://commons.wikimedia.org/wiki/File:Palma_de_Mallorca_cathedral_view_from_west.JPG",
+      "titulo": "Palma de Mallorca cathedral view from west"
+    },
+    "File:Palmeral, Elche, España, 2014-07-05, DD 23.JPG": {
+      "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/94/Palmeral%2C_Elche%2C_Espa%C3%B1a%2C_2014-07-05%2C_DD_23.JPG/1280px-Palmeral%2C_Elche%2C_Espa%C3%B1a%2C_2014-07-05%2C_DD_23.JPG",
+      "autor": "Diego Delso",
+      "licencia": "CC BY-SA 4.0",
+      "licencia_url": "https://creativecommons.org/licenses/by-sa/4.0",
+      "origen_url": "https://commons.wikimedia.org/wiki/File:Palmeral,_Elche,_Espa%C3%B1a,_2014-07-05,_DD_23.JPG",
+      "titulo": "Palmeral, Elche, España, 2014-07-05, DD 23"
+    },
+    "File:Panorama of Toledo at sunset. View from the south.jpg": {
+      "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/61/Panorama_of_Toledo_at_sunset._View_from_the_south.jpg/1280px-Panorama_of_Toledo_at_sunset._View_from_the_south.jpg",
+      "autor": "Ввласенко",
+      "licencia": "CC BY-SA 3.0",
+      "licencia_url": "https://creativecommons.org/licenses/by-sa/3.0",
+      "origen_url": "https://commons.wikimedia.org/wiki/File:Panorama_of_Toledo_at_sunset._View_from_the_south.jpg",
+      "titulo": "Panorama of Toledo at sunset. View from the south"
+    },
+    "File:Parque de las Marismas. Los Palacios y Villafranca (Sevilla). (27968670676).jpg": {
+      "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/0a/Parque_de_las_Marismas._Los_Palacios_y_Villafranca_%28Sevilla%29._%2827968670676%29.jpg/1280px-Parque_de_las_Marismas._Los_Palacios_y_Villafranca_%28Sevilla%29._%2827968670676%29.jpg",
+      "autor": "Alejandro Ignacio Ortiz",
+      "licencia": "CC BY-SA 2.0",
+      "licencia_url": "https://creativecommons.org/licenses/by-sa/2.0",
+      "origen_url": "https://commons.wikimedia.org/wiki/File:Parque_de_las_Marismas._Los_Palacios_y_Villafranca_(Sevilla)._(27968670676).jpg",
+      "titulo": "Parque de las Marismas. Los Palacios y Villafranca (Sevilla). (27968670676)"
+    },
+    "File:Peguera Mallorca 2013 3.jpg": {
+      "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/79/Peguera_Mallorca_2013_3.jpg/1280px-Peguera_Mallorca_2013_3.jpg",
+      "autor": "Liilia Moroz",
+      "licencia": "CC0",
+      "licencia_url": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+      "origen_url": "https://commons.wikimedia.org/wiki/File:Peguera_Mallorca_2013_3.jpg",
+      "titulo": "Peguera Mallorca 2013 3"
+    },
+    "File:Peirao en Deltebre. Delta do Ebro. Tarragona DE-03.jpg": {
+      "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/1e/Peirao_en_Deltebre._Delta_do_Ebro._Tarragona_DE-03.jpg/1280px-Peirao_en_Deltebre._Delta_do_Ebro._Tarragona_DE-03.jpg",
+      "autor": "Luis Miguel Bugallo Sánchez (Lmbuga)",
+      "licencia": "CC BY-SA 3.0",
+      "licencia_url": "https://creativecommons.org/licenses/by-sa/3.0",
+      "origen_url": "https://commons.wikimedia.org/wiki/File:Peirao_en_Deltebre._Delta_do_Ebro._Tarragona_DE-03.jpg",
+      "titulo": "Peirao en Deltebre. Delta do Ebro. Tarragona DE-03"
+    },
+    "File:Platja Llarga, Salou.jpg": {
+      "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/27/Platja_Llarga%2C_Salou.jpg/1280px-Platja_Llarga%2C_Salou.jpg",
+      "autor": "Txapisotegi",
+      "licencia": "CC BY-SA 4.0",
+      "licencia_url": "https://creativecommons.org/licenses/by-sa/4.0",
+      "origen_url": "https://commons.wikimedia.org/wiki/File:Platja_Llarga,_Salou.jpg",
+      "titulo": "Platja Llarga, Salou"
+    },
+    "File:Platja de Garbí i platja Gran de Calella, des del Capaspre.jpg": {
+      "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/55/Platja_de_Garb%C3%AD_i_platja_Gran_de_Calella%2C_des_del_Capaspre.jpg/1280px-Platja_de_Garb%C3%AD_i_platja_Gran_de_Calella%2C_des_del_Capaspre.jpg",
+      "autor": "Enfo",
+      "licencia": "CC BY-SA 3.0",
+      "licencia_url": "https://creativecommons.org/licenses/by-sa/3.0",
+      "origen_url": "https://commons.wikimedia.org/wiki/File:Platja_de_Garb%C3%AD_i_platja_Gran_de_Calella,_des_del_Capaspre.jpg",
+      "titulo": "Platja de Garbí i platja Gran de Calella, des del Capaspre"
+    },
+    "File:Playa de Castelldefels y Port Ginesta.jpg": {
+      "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/16/Playa_de_Castelldefels_y_Port_Ginesta.jpg/1280px-Playa_de_Castelldefels_y_Port_Ginesta.jpg",
+      "autor": "Martinanavajo",
+      "licencia": "CC BY-SA 4.0",
+      "licencia_url": "https://creativecommons.org/licenses/by-sa/4.0",
+      "origen_url": "https://commons.wikimedia.org/wiki/File:Playa_de_Castelldefels_y_Port_Ginesta.jpg",
+      "titulo": "Playa de Castelldefels y Port Ginesta"
+    },
+    "File:Plaza Mayor de Santa Ana, Las Palmas de Gran Canaria, May 2018.jpg": {
+      "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/3e/Plaza_Mayor_de_Santa_Ana%2C_Las_Palmas_de_Gran_Canaria%2C_May_2018.jpg/1280px-Plaza_Mayor_de_Santa_Ana%2C_Las_Palmas_de_Gran_Canaria%2C_May_2018.jpg",
+      "autor": "Martin Falbisoner",
+      "licencia": "CC BY-SA 4.0",
+      "licencia_url": "https://creativecommons.org/licenses/by-sa/4.0",
+      "origen_url": "https://commons.wikimedia.org/wiki/File:Plaza_Mayor_de_Santa_Ana,_Las_Palmas_de_Gran_Canaria,_May_2018.jpg",
+      "titulo": "Plaza Mayor de Santa Ana, Las Palmas de Gran Canaria, May 2018"
+    },
+    "File:Plaza de España (Sevilla) - Central pavilion and lamp posts.jpg": {
+      "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/dd/Plaza_de_Espa%C3%B1a_%28Sevilla%29_-_Central_pavilion_and_lamp_posts.jpg/1280px-Plaza_de_Espa%C3%B1a_%28Sevilla%29_-_Central_pavilion_and_lamp_posts.jpg",
+      "autor": "Ludovic Delot",
+      "licencia": "CC BY-SA 4.0",
+      "licencia_url": "https://creativecommons.org/licenses/by-sa/4.0",
+      "origen_url": "https://commons.wikimedia.org/wiki/File:Plaza_de_Espa%C3%B1a_(Sevilla)_-_Central_pavilion_and_lamp_posts.jpg",
+      "titulo": "Plaza de España (Sevilla) - Central pavilion and lamp posts"
+    },
+    "File:Plaça, Alcoi, País Valencià.JPG": {
+      "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/9d/Pla%C3%A7a%2C_Alcoi%2C_Pa%C3%ADs_Valenci%C3%A0.JPG/1280px-Pla%C3%A7a%2C_Alcoi%2C_Pa%C3%ADs_Valenci%C3%A0.JPG",
+      "autor": "Joanbanjo",
+      "licencia": "CC BY-SA 3.0",
+      "licencia_url": "https://creativecommons.org/licenses/by-sa/3.0",
+      "origen_url": "https://commons.wikimedia.org/wiki/File:Pla%C3%A7a,_Alcoi,_Pa%C3%ADs_Valenci%C3%A0.JPG",
+      "titulo": "Plaça, Alcoi, País Valencià"
+    },
+    "File:Pont Eiffel and river Onyar in Girona, Catalonia, Spain.JPG": {
+      "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/09/Pont_Eiffel_and_river_Onyar_in_Girona%2C_Catalonia%2C_Spain.JPG/1280px-Pont_Eiffel_and_river_Onyar_in_Girona%2C_Catalonia%2C_Spain.JPG",
+      "autor": "Florent Pécassou",
+      "licencia": "CC BY-SA 3.0",
+      "licencia_url": "https://creativecommons.org/licenses/by-sa/3.0",
+      "origen_url": "https://commons.wikimedia.org/wiki/File:Pont_Eiffel_and_river_Onyar_in_Girona,_Catalonia,_Spain.JPG",
+      "titulo": "Pont Eiffel and river Onyar in Girona, Catalonia, Spain"
+    },
+    "File:Port d'Alcúdia, Illes Balears, Spain - panoramio (25).jpg": {
+      "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/df/Port_d%27Alc%C3%BAdia%2C_Illes_Balears%2C_Spain_-_panoramio_%2825%29.jpg/1280px-Port_d%27Alc%C3%BAdia%2C_Illes_Balears%2C_Spain_-_panoramio_%2825%29.jpg",
+      "autor": "Foto Fitti",
+      "licencia": "CC BY-SA 3.0",
+      "licencia_url": "https://creativecommons.org/licenses/by-sa/3.0",
+      "origen_url": "https://commons.wikimedia.org/wiki/File:Port_d%27Alc%C3%BAdia,_Illes_Balears,_Spain_-_panoramio_(25).jpg",
+      "titulo": "Port d'Alcúdia, Illes Balears, Spain - panoramio (25)"
+    },
+    "File:Port de Pescadors de L'Ampolla (Tarragona) 10.JPG": {
+      "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/1f/Port_de_Pescadors_de_L%27Ampolla_%28Tarragona%29_10.JPG/1280px-Port_de_Pescadors_de_L%27Ampolla_%28Tarragona%29_10.JPG",
+      "autor": "Jahidalgoaloy",
+      "licencia": "CC BY-SA 4.0",
+      "licencia_url": "https://creativecommons.org/licenses/by-sa/4.0",
+      "origen_url": "https://commons.wikimedia.org/wiki/File:Port_de_Pescadors_de_L%27Ampolla_(Tarragona)_10.JPG",
+      "titulo": "Port de Pescadors de L'Ampolla (Tarragona) 10"
+    },
+    "File:Porxada Granollers-1.jpg": {
+      "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/04/Porxada_Granollers-1.jpg/1280px-Porxada_Granollers-1.jpg",
+      "autor": "Toniher",
+      "licencia": "CC BY-SA 3.0",
+      "licencia_url": "http://creativecommons.org/licenses/by-sa/3.0/",
+      "origen_url": "https://commons.wikimedia.org/wiki/File:Porxada_Granollers-1.jpg",
+      "titulo": "Porxada Granollers-1"
+    },
+    "File:Praia de Puerto del Carmen. Lanzarote-3.jpg": {
+      "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a9/Praia_de_Puerto_del_Carmen._Lanzarote-3.jpg/1280px-Praia_de_Puerto_del_Carmen._Lanzarote-3.jpg",
+      "autor": "Luis Miguel Bugallo Sánchez (Lmbuga)",
+      "licencia": "CC BY-SA 3.0",
+      "licencia_url": "https://creativecommons.org/licenses/by-sa/3.0",
+      "origen_url": "https://commons.wikimedia.org/wiki/File:Praia_de_Puerto_del_Carmen._Lanzarote-3.jpg",
+      "titulo": "Praia de Puerto del Carmen. Lanzarote-3"
+    },
+    "File:Puente de Triana, Sevilla, España, 2015-12-06, DD 67.JPG": {
+      "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/8c/Puente_de_Triana%2C_Sevilla%2C_Espa%C3%B1a%2C_2015-12-06%2C_DD_67.JPG/1280px-Puente_de_Triana%2C_Sevilla%2C_Espa%C3%B1a%2C_2015-12-06%2C_DD_67.JPG",
+      "autor": "Diego Delso",
+      "licencia": "CC BY-SA 4.0",
+      "licencia_url": "https://creativecommons.org/licenses/by-sa/4.0",
+      "origen_url": "https://commons.wikimedia.org/wiki/File:Puente_de_Triana,_Sevilla,_Espa%C3%B1a,_2015-12-06,_DD_67.JPG",
+      "titulo": "Puente de Triana, Sevilla, España, 2015-12-06, DD 67"
+    },
+    "File:Puerto de Mogán 01.jpg": {
+      "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/73/Puerto_de_Mog%C3%A1n_01.jpg/1280px-Puerto_de_Mog%C3%A1n_01.jpg",
+      "autor": "H. Zell",
+      "licencia": "CC BY-SA 3.0",
+      "licencia_url": "https://creativecommons.org/licenses/by-sa/3.0",
+      "origen_url": "https://commons.wikimedia.org/wiki/File:Puerto_de_Mog%C3%A1n_01.jpg",
+      "titulo": "Puerto de Mogán 01"
+    },
+    "File:Puerto de Mogán, May 2018 -02.jpg": {
+      "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/7f/Puerto_de_Mog%C3%A1n%2C_May_2018_-02.jpg/1280px-Puerto_de_Mog%C3%A1n%2C_May_2018_-02.jpg",
+      "autor": "Martin Falbisoner",
+      "licencia": "CC BY-SA 4.0",
+      "licencia_url": "https://creativecommons.org/licenses/by-sa/4.0",
+      "origen_url": "https://commons.wikimedia.org/wiki/File:Puerto_de_Mog%C3%A1n,_May_2018_-02.jpg",
+      "titulo": "Puerto de Mogán, May 2018 -02"
+    },
+    "File:Puerto de mar de l'Ampolla (Tarragona).jpg": {
+      "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/5a/Puerto_de_mar_de_l%27Ampolla_%28Tarragona%29.jpg/1280px-Puerto_de_mar_de_l%27Ampolla_%28Tarragona%29.jpg",
+      "autor": "Juan Emilio Prades Bel",
+      "licencia": "CC BY-SA 4.0",
+      "licencia_url": "https://creativecommons.org/licenses/by-sa/4.0",
+      "origen_url": "https://commons.wikimedia.org/wiki/File:Puerto_de_mar_de_l%27Ampolla_(Tarragona).jpg",
+      "titulo": "Puerto de mar de l'Ampolla (Tarragona)"
+    },
+    "File:San Sebastian panoramic 1190606.jpg": {
+      "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/0f/San_Sebastian_panoramic_1190606.jpg/1280px-San_Sebastian_panoramic_1190606.jpg",
+      "autor": "Ermell",
+      "licencia": "CC BY-SA 4.0",
+      "licencia_url": "https://creativecommons.org/licenses/by-sa/4.0",
+      "origen_url": "https://commons.wikimedia.org/wiki/File:San_Sebastian_panoramic_1190606.jpg",
+      "titulo": "San Sebastian panoramic 1190606"
+    },
+    "File:Santa Pola. Cabo de Santa Pola.JPG": {
+      "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/29/Santa_Pola._Cabo_de_Santa_Pola.JPG/1280px-Santa_Pola._Cabo_de_Santa_Pola.JPG",
+      "autor": "Enrique Íñiguez Rodríguez ( Qoan )",
+      "licencia": "CC BY-SA 3.0",
+      "licencia_url": "https://creativecommons.org/licenses/by-sa/3.0",
+      "origen_url": "https://commons.wikimedia.org/wiki/File:Santa_Pola._Cabo_de_Santa_Pola.JPG",
+      "titulo": "Santa Pola. Cabo de Santa Pola"
+    },
+    "File:Santander.Isla.Magdalena.jpg": {
+      "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/98/Santander.Isla.Magdalena.jpg/1280px-Santander.Isla.Magdalena.jpg",
+      "autor": "Year of the dragon",
+      "licencia": "CC BY-SA 3.0",
+      "licencia_url": "http://creativecommons.org/licenses/by-sa/3.0/",
+      "origen_url": "https://commons.wikimedia.org/wiki/File:Santander.Isla.Magdalena.jpg",
+      "titulo": "Santander.Isla.Magdalena"
+    },
+    "File:Sea coast in Cascais, Portugal, 20250606 1746 0379.jpg": {
+      "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/3b/Sea_coast_in_Cascais%2C_Portugal%2C_20250606_1746_0379.jpg/1280px-Sea_coast_in_Cascais%2C_Portugal%2C_20250606_1746_0379.jpg",
+      "autor": "Jakub Hałun",
+      "licencia": "CC BY 4.0",
+      "licencia_url": "https://creativecommons.org/licenses/by/4.0",
+      "origen_url": "https://commons.wikimedia.org/wiki/File:Sea_coast_in_Cascais,_Portugal,_20250606_1746_0379.jpg",
+      "titulo": "Sea coast in Cascais, Portugal, 20250606 1746 0379"
+    },
+    "File:Ses Salines - Colònia de Sant Jordi 01 ies.jpg": {
+      "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d6/Ses_Salines_-_Col%C3%B2nia_de_Sant_Jordi_01_ies.jpg/1280px-Ses_Salines_-_Col%C3%B2nia_de_Sant_Jordi_01_ies.jpg",
+      "autor": "Frank Vincentz",
+      "licencia": "CC BY-SA 3.0",
+      "licencia_url": "https://creativecommons.org/licenses/by-sa/3.0",
+      "origen_url": "https://commons.wikimedia.org/wiki/File:Ses_Salines_-_Col%C3%B2nia_de_Sant_Jordi_01_ies.jpg",
+      "titulo": "Ses Salines - Colònia de Sant Jordi 01 ies"
+    },
+    "File:Sevilla - Plaza de España - 3.jpg": {
+      "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/0e/Sevilla_-_Plaza_de_Espa%C3%B1a_-_3.jpg/1280px-Sevilla_-_Plaza_de_Espa%C3%B1a_-_3.jpg",
+      "autor": "Benjamin Smith",
+      "licencia": "CC BY-SA 4.0",
+      "licencia_url": "https://creativecommons.org/licenses/by-sa/4.0",
+      "origen_url": "https://commons.wikimedia.org/wiki/File:Sevilla_-_Plaza_de_Espa%C3%B1a_-_3.jpg",
+      "titulo": "Sevilla - Plaza de España - 3"
+    },
+    "File:Spain Andalusia Torremolinos BW 2015-10-29 12-58-09.jpg": {
+      "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/01/Spain_Andalusia_Torremolinos_BW_2015-10-29_12-58-09.jpg/1280px-Spain_Andalusia_Torremolinos_BW_2015-10-29_12-58-09.jpg",
+      "autor": "Berthold Werner",
+      "licencia": "CC BY-SA 3.0",
+      "licencia_url": "https://creativecommons.org/licenses/by-sa/3.0",
+      "origen_url": "https://commons.wikimedia.org/wiki/File:Spain_Andalusia_Torremolinos_BW_2015-10-29_12-58-09.jpg",
+      "titulo": "Spain Andalusia Torremolinos BW 2015-10-29 12-58-09"
+    },
+    "File:Spain Andalusia Torremolinos BW 2015-10-29 13-34-22.jpg": {
+      "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/46/Spain_Andalusia_Torremolinos_BW_2015-10-29_13-34-22.jpg/1280px-Spain_Andalusia_Torremolinos_BW_2015-10-29_13-34-22.jpg",
+      "autor": "Berthold Werner",
+      "licencia": "CC BY-SA 3.0",
+      "licencia_url": "https://creativecommons.org/licenses/by-sa/3.0",
+      "origen_url": "https://commons.wikimedia.org/wiki/File:Spain_Andalusia_Torremolinos_BW_2015-10-29_13-34-22.jpg",
+      "titulo": "Spain Andalusia Torremolinos BW 2015-10-29 13-34-22"
+    },
+    "File:Spotlight-pete-0060-2.jpg": {
+      "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a0/Spotlight-pete-0060-2.jpg/1280px-Spotlight-pete-0060-2.jpg",
+      "autor": "Elkiwi68",
+      "licencia": "CC BY-SA 4.0",
+      "licencia_url": "https://creativecommons.org/licenses/by-sa/4.0",
+      "origen_url": "https://commons.wikimedia.org/wiki/File:Spotlight-pete-0060-2.jpg",
+      "titulo": "Spotlight-pete-0060-2"
+    },
+    "File:Tagus Toledo June 2016 panorama.jpg": {
+      "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/db/Tagus_Toledo_June_2016_panorama.jpg/1280px-Tagus_Toledo_June_2016_panorama.jpg",
+      "autor": "King of Hearts",
+      "licencia": "CC BY-SA 4.0",
+      "licencia_url": "https://creativecommons.org/licenses/by-sa/4.0",
+      "origen_url": "https://commons.wikimedia.org/wiki/File:Tagus_Toledo_June_2016_panorama.jpg",
+      "titulo": "Tagus Toledo June 2016 panorama"
+    },
+    "File:Torre AgBar y Sagrada Familia.jpg": {
+      "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/fb/Torre_AgBar_y_Sagrada_Familia.jpg/1280px-Torre_AgBar_y_Sagrada_Familia.jpg",
+      "autor": "Elemaki",
+      "licencia": "CC BY 3.0",
+      "licencia_url": "https://creativecommons.org/licenses/by/3.0",
+      "origen_url": "https://commons.wikimedia.org/wiki/File:Torre_AgBar_y_Sagrada_Familia.jpg",
+      "titulo": "Torre AgBar y Sagrada Familia"
+    },
+    "File:Torre de Hércules, La Coruña, España, 2015-09-24, DD 12-15 PAN.JPG": {
+      "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/34/Torre_de_H%C3%A9rcules%2C_La_Coru%C3%B1a%2C_Espa%C3%B1a%2C_2015-09-24%2C_DD_12-15_PAN.JPG/1280px-Torre_de_H%C3%A9rcules%2C_La_Coru%C3%B1a%2C_Espa%C3%B1a%2C_2015-09-24%2C_DD_12-15_PAN.JPG",
+      "autor": "Diego Delso",
+      "licencia": "CC BY-SA 4.0",
+      "licencia_url": "https://creativecommons.org/licenses/by-sa/4.0",
+      "origen_url": "https://commons.wikimedia.org/wiki/File:Torre_de_H%C3%A9rcules,_La_Coru%C3%B1a,_Espa%C3%B1a,_2015-09-24,_DD_12-15_PAN.JPG",
+      "titulo": "Torre de Hércules, La Coruña, España, 2015-09-24, DD 12-15 PAN"
+    },
+    "File:Torre de Hércules, La Coruña, España, 2015-09-25, DD 29-31 HDR.jpg": {
+      "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/29/Torre_de_H%C3%A9rcules%2C_La_Coru%C3%B1a%2C_Espa%C3%B1a%2C_2015-09-25%2C_DD_29-31_HDR.jpg/1280px-Torre_de_H%C3%A9rcules%2C_La_Coru%C3%B1a%2C_Espa%C3%B1a%2C_2015-09-25%2C_DD_29-31_HDR.jpg",
+      "autor": "Diego Delso",
+      "licencia": "CC BY-SA 4.0",
+      "licencia_url": "https://creativecommons.org/licenses/by-sa/4.0",
+      "origen_url": "https://commons.wikimedia.org/wiki/File:Torre_de_H%C3%A9rcules,_La_Coru%C3%B1a,_Espa%C3%B1a,_2015-09-25,_DD_29-31_HDR.jpg",
+      "titulo": "Torre de Hércules, La Coruña, España, 2015-09-25, DD 29-31 HDR"
+    },
+    "File:Vilamoura Beach (Praia da Marina).jpg": {
+      "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/10/Vilamoura_Beach_%28Praia_da_Marina%29.jpg/1280px-Vilamoura_Beach_%28Praia_da_Marina%29.jpg",
+      "autor": "OAM7717",
+      "licencia": "CC BY-SA 4.0",
+      "licencia_url": "https://creativecommons.org/licenses/by-sa/4.0",
+      "origen_url": "https://commons.wikimedia.org/wiki/File:Vilamoura_Beach_(Praia_da_Marina).jpg",
+      "titulo": "Vilamoura Beach (Praia da Marina)"
+    },
+    "File:Vilamoura R01.jpg": {
+      "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/1b/Vilamoura_R01.jpg/1280px-Vilamoura_R01.jpg",
+      "autor": "Marc Ryckaert",
+      "licencia": "CC BY-SA 4.0",
+      "licencia_url": "https://creativecommons.org/licenses/by-sa/4.0",
+      "origen_url": "https://commons.wikimedia.org/wiki/File:Vilamoura_R01.jpg",
+      "titulo": "Vilamoura R01"
+    },
+    "File:Vista de Calvià.JPG": {
+      "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/1e/Vista_de_Calvi%C3%A0.JPG/1280px-Vista_de_Calvi%C3%A0.JPG",
+      "autor": "Chixoy",
+      "licencia": "Public domain",
+      "licencia_url": null,
+      "origen_url": "https://commons.wikimedia.org/wiki/File:Vista_de_Calvi%C3%A0.JPG",
+      "titulo": "Vista de Calvià"
+    },
+    "File:Vista de Don Benito.jpg": {
+      "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/79/Vista_de_Don_Benito.jpg/1280px-Vista_de_Don_Benito.jpg",
+      "autor": "Carlosdb25",
+      "licencia": "CC BY-SA 4.0",
+      "licencia_url": "https://creativecommons.org/licenses/by-sa/4.0",
+      "origen_url": "https://commons.wikimedia.org/wiki/File:Vista_de_Don_Benito.jpg",
+      "titulo": "Vista de Don Benito"
+    },
+    "File:Vista de Málaga desde la Alcazaba, España, 2023-05-20, DD 90.jpg": {
+      "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/ee/Vista_de_M%C3%A1laga_desde_la_Alcazaba%2C_Espa%C3%B1a%2C_2023-05-20%2C_DD_90.jpg/1280px-Vista_de_M%C3%A1laga_desde_la_Alcazaba%2C_Espa%C3%B1a%2C_2023-05-20%2C_DD_90.jpg",
+      "autor": "Diego Delso",
+      "licencia": "CC BY-SA 4.0",
+      "licencia_url": "https://creativecommons.org/licenses/by-sa/4.0",
+      "origen_url": "https://commons.wikimedia.org/wiki/File:Vista_de_M%C3%A1laga_desde_la_Alcazaba,_Espa%C3%B1a,_2023-05-20,_DD_90.jpg",
+      "titulo": "Vista de Málaga desde la Alcazaba, España, 2023-05-20, DD 90"
+    },
+    "File:Vista del Pilar desde el Puente del Voluntariado, Zaragoza, España 2012-05-16, DD 01.JPG": {
+      "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/dd/Vista_del_Pilar_desde_el_Puente_del_Voluntariado%2C_Zaragoza%2C_Espa%C3%B1a_2012-05-16%2C_DD_01.JPG/1280px-Vista_del_Pilar_desde_el_Puente_del_Voluntariado%2C_Zaragoza%2C_Espa%C3%B1a_2012-05-16%2C_DD_01.JPG",
+      "autor": "Diego Delso",
+      "licencia": "CC BY-SA 3.0",
+      "licencia_url": "https://creativecommons.org/licenses/by-sa/3.0",
+      "origen_url": "https://commons.wikimedia.org/wiki/File:Vista_del_Pilar_desde_el_Puente_del_Voluntariado,_Zaragoza,_Espa%C3%B1a_2012-05-16,_DD_01.JPG",
+      "titulo": "Vista del Pilar desde el Puente del Voluntariado, Zaragoza, España 2012-05-16, DD 01"
+    },
+    "File:Vistas desde la Torre de Poniente - Cádiz - DSC 0052.jpg": {
+      "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e2/Vistas_desde_la_Torre_de_Poniente_-_C%C3%A1diz_-_DSC_0052.jpg/1280px-Vistas_desde_la_Torre_de_Poniente_-_C%C3%A1diz_-_DSC_0052.jpg",
+      "autor": "Emilio J. Rodríguez Posada",
+      "licencia": "CC BY-SA 3.0",
+      "licencia_url": "https://creativecommons.org/licenses/by-sa/3.0",
+      "origen_url": "https://commons.wikimedia.org/wiki/File:Vistas_desde_la_Torre_de_Poniente_-_C%C3%A1diz_-_DSC_0052.jpg",
+      "titulo": "Vistas desde la Torre de Poniente - Cádiz - DSC 0052"
+    },
+    "File:Vitoria - Plaza de la Virgen Blanca 01.jpg": {
+      "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f8/Vitoria_-_Plaza_de_la_Virgen_Blanca_01.jpg/1280px-Vitoria_-_Plaza_de_la_Virgen_Blanca_01.jpg",
+      "autor": "Basotxerri",
+      "licencia": "CC BY-SA 4.0",
+      "licencia_url": "https://creativecommons.org/licenses/by-sa/4.0",
+      "origen_url": "https://commons.wikimedia.org/wiki/File:Vitoria_-_Plaza_de_la_Virgen_Blanca_01.jpg",
+      "titulo": "Vitoria - Plaza de la Virgen Blanca 01"
     }
   }
 }

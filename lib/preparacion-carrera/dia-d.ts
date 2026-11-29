@@ -24,6 +24,7 @@
 
 import type { Logistica } from "./logistica";
 import type { PlanDelInforme } from "./plan";
+import { fmtEntre } from "./rango";
 import { horaMenos, type Grado, type IdDeRegla } from "./reglas";
 
 export const CLAVES_DEL_DIA_D = ["despertador", "desayuno", "cafeina", "ir_a_la_salida", "consigna", "cajones", "sin_comer", "salida"] as const;
@@ -103,9 +104,9 @@ export function diaD(plan: PlanDelInforme, carrera: CarreraDelDiaD): DiaD | null
   return { hora_salida: salida, filas };
 }
 
-/** «antes de las 05:30», «05:30–06:30», «07:45». */
+/** «antes de las 05:30», «05:30–06:30», «07:45» (un «entre» con las dos horas iguales, una: `fmtEntre`). */
 export function fmtHoraDelDiaD(f: FilaDelDiaD): string {
-  if (f.modo === "entre" && f.hasta) return `${f.hora}–${f.hasta}`;
+  if (f.modo === "entre") return fmtEntre(f.hora, f.hasta);
   if (f.modo === "antes_de") return `antes de las ${f.hora}`;
   return f.hora;
 }

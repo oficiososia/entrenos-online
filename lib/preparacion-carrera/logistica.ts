@@ -19,6 +19,8 @@
  * URL que no es https) y se dice en `descartes`; nunca se arregla ni se adivina.
  */
 
+import { fmtEntre } from "./rango";
+
 /**
  * UN ENLACE DEL CATÁLOGO que se puede guardar y pintar: https con anfitrión,
  * sin espacios y como mucho `tope` caracteres; si no, `null`. La MISMA regla
@@ -54,7 +56,7 @@ export interface DiaDeDorsal {
  * «desde 10:00» o, sin ninguna hora, «sin horario publicado».
  */
 export function horarioDelDia(d: Pick<DiaDeDorsal, "desde" | "hasta">): string {
-  if (d.desde && d.hasta) return `${d.desde}–${d.hasta}`;
+  if (d.desde && d.hasta) return fmtEntre(d.desde, d.hasta);
   if (d.hasta) return `hasta ${d.hasta}`;
   if (d.desde) return `desde ${d.desde}`;
   return "sin horario publicado";

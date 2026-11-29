@@ -58,3 +58,20 @@ describe("InformeDenso sin plan (una guía, alcance genérico)", () => {
     expect(guia).not.toContain(`id="cal-d"`);
   });
 });
+
+describe("rangos con los extremos iguales (QA 29-nov: «llegada 12:45–12:45»)", () => {
+  const base = FILA.cifras as unknown as CifrasDelInforme;
+  const plan = base.plan as unknown as { ritmo: Record<string, unknown> };
+  const cifras = {
+    ...base,
+    luz: { ...(base.luz as object), llegada_desde: "12:45", llegada_hasta: "12:45", llegada_despues_de_la_puesta: false },
+    plan: { ...plan, ritmo: { ...plan.ritmo, tiempo_s: { rapido: 12600, lento: 12600 } } },
+  } as unknown as CifrasDelInforme;
+  const html = renderToStaticMarkup(<InformeDenso carrera={FILA.entradas.carrera as unknown as FotoDeLaCarrera} cifras={cifras} secciones={secciones} />);
+
+  it("la llegada y el tiempo final van una vez", () => {
+    expect(html).toContain("llegada 12:45");
+    expect(html).not.toContain("12:45–12:45");
+    expect(html).not.toMatch(/3:30:00–3:30:00/);
+  });
+});

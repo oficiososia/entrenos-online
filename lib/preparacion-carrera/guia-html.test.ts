@@ -22,7 +22,8 @@ const LICENCIAS = /^(cc0|public domain|pd|cc by(-sa)? \d(\.\d)?)/i;
 
 describe("fotos de la guía (Wikimedia, con su crédito)", () => {
   it("cada foto de la lista tiene crédito, licencia libre y una URL pública de Wikimedia", () => {
-    const todas = [...FOTOS_DE_LA_GUIA.genericas, ...Object.values(FOTOS_DE_LA_GUIA.carreras).flat()];
+    const todas = Object.values(FOTOS_DE_LA_GUIA.lugares).flatMap((l) => l.fotos);
+    expect(todas.length).toBeGreaterThan(0);
     for (const t of todas) {
       const c = FOTOS_DE_LA_GUIA.creditos[t];
       expect(c, t).toBeDefined();
@@ -33,12 +34,26 @@ describe("fotos de la guía (Wikimedia, con su crédito)", () => {
     }
   });
 
-  it("las de la carrera primero (la portada) y luego las genéricas; sin las suyas, solo las genéricas", () => {
+  it("cada carrera apunta a un lugar que existe y tiene fotos (nunca una lista vacía ni un lugar inventado)", () => {
+    for (const [clave, lugar] of Object.entries(FOTOS_DE_LA_GUIA.carreras)) {
+      expect(FOTOS_DE_LA_GUIA.lugares[lugar], `${clave} → ${lugar}`).toBeDefined();
+      expect(FOTOS_DE_LA_GUIA.lugares[lugar]!.fotos.length, lugar).toBeGreaterThan(0);
+    }
+  });
+
+  it("no hay fotos genéricas: sin las de su lugar, la carrera va sin foto (portada neutra) — QA 29-nov, Mallorca con un puente de California", () => {
+    expect(FOTOS_DE_LA_GUIA).not.toHaveProperty("genericas");
+    expect(fotosDeLaCarrera("no-existe")).toEqual({ portada: null, secciones: [] });
+    expect(JSON.stringify(FOTOS_DE_LA_GUIA)).not.toMatch(/McCullough|Santa Rosa/);
+  });
+
+  it("las del lugar de la carrera, en su orden: la primera, de portada", () => {
     const v = fotosDeLaCarrera("maraton-valencia");
-    expect(v.portada?.src).toBe(FOTOS_DE_LA_GUIA.creditos[FOTOS_DE_LA_GUIA.carreras["maraton-valencia"]![0]!]!.src);
+    const lugar = FOTOS_DE_LA_GUIA.lugares[FOTOS_DE_LA_GUIA.carreras["maraton-valencia"]!]!;
+    expect(v.portada?.src).toBe(FOTOS_DE_LA_GUIA.creditos[lugar.fotos[0]!]!.src);
     expect(v.secciones).toHaveLength(titulosDeLaCarrera("maraton-valencia").length - 1);
-    const otra = fotosDeLaCarrera("no-existe");
-    expect(otra.portada?.src).toBe(FOTOS_DE_LA_GUIA.creditos[FOTOS_DE_LA_GUIA.genericas[0]!]!.src);
+    // Dos carreras de la misma ciudad comparten las fotos.
+    expect(fotosDeLaCarrera("media-valencia").portada?.src).toBe(v.portada?.src);
   });
 });
 

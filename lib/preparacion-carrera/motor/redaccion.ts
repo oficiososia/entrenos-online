@@ -32,6 +32,7 @@ import { z } from "zod";
 
 import type { TramoDeAvituallamientos } from "../estrategia-avituallamientos";
 import { ponerMarcadores, validarTextoDeIa, MARCADOR, type ContextoDelValidador } from "../frases-prohibidas";
+import { esLlana, terrenoDeLaCarrera } from "../guia-terreno";
 import { MAX_FRASES, type TextosDeLaGuia } from "../guia-textos";
 import { fmtFecha, fmtRango, marcadoresDelPlan } from "../informe";
 import type { LuzDeLaCarrera } from "../luz";
@@ -47,6 +48,7 @@ import type {
   Recorrido,
   SeccionDelInforme,
 } from "../modelo";
+import { altimetriaDe } from "../perfil/altimetria";
 import type { PlanDelInforme } from "../plan";
 import { distanciaDelMotor, ES_TRIATLON, METROS_DE_CARRERA } from "../reglas";
 import { clavesConIa, definicionDe, seccionesDelAlcance, SEPARADOR_DE_PIEZAS, tituloDe, type Alcance, type ClaveDeSeccion } from "./secciones";
@@ -175,22 +177,51 @@ export interface DatosDeLosRasgos {
   perfil?: { subida_m: number; distancia_km: number } | null;
 }
 
+/**
+ * DÓNDE ESTÁ EL MAR, para no decir más de lo que se sabe (QA 29-nov: en el
+ * 70.3 de Mallorca, «el mar está cerca de todo el recorrido» con una bici que
+ * sube a la Tramuntana):
+ *   · `todo`: la ficha dice que el recorrido ENTERO va junto al mar (solo una
+ *     carrera a pie: en triatlón la ficha no lo puede decir de la bici);
+ *   · `natacion`: se nada en el mar;
+ *   · `cerca`: la salida, la meta o el circuito nombran el mar o la playa.
+ * Va con los rasgos (`cifras.rasgos`) pero no en `RasgosDeLaCarrera` (modelo.ts,
+ * espejo con Nexo, que no lo usa): unos rasgos guardados antes no lo traen y
+ * entonces solo se dice que el mar está cerca.
+ */
+export type MarDeLaCarrera = "todo" | "natacion" | "cerca";
+export type RasgosDeLaRedaccion = RasgosDeLaCarrera & { mar_en?: MarDeLaCarrera | null };
+
+const TODO_JUNTO_AL_MAR =
+  /\b(todo el recorrido|recorrido entero|integramente|siempre)\b[^.]{0,40}\b(mar|costa|playa|paseo maritimo|litoral)\b|\bcircuito (costero|litoral)\b|\bentirely along the (sea|coast|seafront|beach)\b/;
+
 /** Los rasgos que eligen los textos por reglas (y que ve la IA). Se guardan en `cifras.rasgos`. */
 export function rasgosDeLaCarrera(
-  e: Pick<EntradaDelCatalogo, "distancia" | "deporte" | "recorrido" | "logistica" | "notas" | "participantes_aprox">,
+  e: Pick<EntradaDelCatalogo, "distancia" | "deporte" | "recorrido" | "logistica" | "notas" | "participantes_aprox"> & { extra?: Record<string, unknown> | null },
   o: DatosDeLosRasgos,
-): RasgosDeLaCarrera {
+): RasgosDeLaRedaccion {
   const l = e.logistica;
   const notas = [...e.notas, e.recorrido.carrera?.circuito ?? ""].join(" ");
   const textoDelRecorrido = sinTildes([e.recorrido.carrera?.circuito, e.recorrido.carrera?.tipo_circuito, l?.salida?.lugar, l?.meta?.lugar].filter(Boolean).join(" "));
-  const perfiles = sinTildes(Object.values(e.recorrido).map((t) => t?.perfil ?? "").join(" ") + " " + sinTildes(notas));
-  const perfil = o.perfil ?? null;
   const puestos = o.avituallamientos.flatMap((t) => t.puestos);
+  const nadaEnElMar = sinTildes(e.recorrido.natacion?.agua ?? "") === "mar";
+  const cercaDelMar = /\bplaya\b|\bmaritim|\bmar\b|malecon/.test(textoDelRecorrido);
+  const todoJuntoAlMar = disciplinaDe(e) !== "triatlon" && TODO_JUNTO_AL_MAR.test(sinTildes([e.recorrido.carrera?.circuito, e.recorrido.carrera?.tipo_circuito, notas].filter(Boolean).join(" ")));
+  // «Llano» solo si TODOS los tramos con perfil lo son, cada uno por sus cifras (guia-terreno.ts; QA 29-nov, Mallorca).
+  const terreno = terrenoDeLaCarrera({
+    recorrido: e.recorrido,
+    triatlon: disciplinaDe(e) === "triatlon",
+    altimetria: altimetriaDe(e.extra),
+    km_de_la_carrera: distanciaDeLaCarrera(e).km,
+    medido: o.perfil ?? null,
+    notas,
+  });
   return {
     disciplina: disciplinaDe(e),
     ciudad: /urban|urbano|ciudad|calle|avenida|plaza|paseo/.test(textoDelRecorrido),
-    llano: /\bflat\b|\bllan[oa]\b|\bplan[oa]\b|circuito plano/.test(perfiles) || (perfil !== null && perfil.subida_m / Math.max(1, perfil.distancia_km) < 4),
-    mar: sinTildes(e.recorrido.natacion?.agua ?? "") === "mar" || /\bplaya\b|\bmaritim|\bmar\b|malecon/.test(textoDelRecorrido),
+    llano: esLlana(terreno),
+    mar: nadaEnElMar || cercaDelMar,
+    mar_en: todoJuntoAlMar ? "todo" : nadaEnElMar ? "natacion" : cercaDelMar ? "cerca" : null,
     calor: (o.clima?.aire_max_c ?? -99) >= 22,
     frio: (o.clima?.aire_min_c ?? 99) <= 8,
     vueltas: vueltasDe(e.recorrido),
@@ -725,11 +756,11 @@ const elegir = <T>(lista: readonly T[], semilla: string): T => lista[huella(semi
 
 /** Plantillas que valen para estos rasgos; si ninguna lleva condición que se cumpla, las generales. */
 interface Plantilla {
-  si?: (r: RasgosDeLaCarrera, m: Record<string, string>) => boolean;
+  si?: (r: RasgosDeLaRedaccion, m: Record<string, string>) => boolean;
   texto: string;
 }
 
-function una(lista: readonly Plantilla[], r: RasgosDeLaCarrera, m: Record<string, string>, semilla: string): string {
+function una(lista: readonly Plantilla[], r: RasgosDeLaRedaccion, m: Record<string, string>, semilla: string): string {
   const condicionadas = lista.filter((p) => p.si && p.si(r, m));
   const generales = lista.filter((p) => !p.si);
   const pool = condicionadas.length > 0 ? condicionadas : generales;
@@ -797,7 +828,9 @@ const PARRAFO_AMBIENTE: readonly Plantilla[] = [
     texto: "Seréis {{corredores}} corredores: los primeros metros van apretados, así que no gastes energía en adelantar; el sitio aparece solo.",
   },
   { si: (r) => r.oleadas, texto: "La salida va por oleadas: la tuya depende del tiempo que acreditaste. Mira a qué hora sale la tuya y cuenta con ella para todo lo demás." },
-  { si: (r) => r.mar, texto: "El mar está cerca de todo el recorrido: mira la bandera y la previsión, porque el viento puede cambiar mucho la carrera." },
+  { si: (r) => r.mar_en === "todo", texto: "El mar está cerca de todo el recorrido: mira la bandera y la previsión, porque el viento puede cambiar mucho la carrera." },
+  { si: (r) => r.mar_en === "natacion", texto: "La natación es en el mar: mira la bandera y la previsión, porque el viento y el oleaje pueden cambiarla mucho." },
+  { si: (r) => r.mar && (r.mar_en === "cerca" || r.mar_en == null), texto: "El mar está cerca: mira la previsión, porque el viento puede cambiar mucho la carrera." },
   { si: (r) => r.llano, texto: "Llano no significa fácil: sin cuestas que marquen el ritmo, lo difícil es no salir más rápido de lo que toca." },
   { texto: "Lee esta guía con calma unos días antes y otra vez la víspera: así el día de la carrera solo tendrás que correr." },
 ];
@@ -934,7 +967,7 @@ export function frasesDeLaGuia(r: RasgosDeLaCarrera, clave: string): string[] {
  * marcadores puestos. Las usa el motor (`textosPorReglas`, alcance genérico) y,
  * hasta que pinte la versión aprobada (fase 3), `guiaDeLaCarrera`.
  */
-export function textosPorPlantilla(r: RasgosDeLaCarrera, m: Record<string, string>, clave: string): TextosDeLaGuia {
+export function textosPorPlantilla(r: RasgosDeLaRedaccion, m: Record<string, string>, clave: string): TextosDeLaGuia {
   const s = (pieza: string) => `${clave}:${pieza}`;
   const parrafos = [una(PARRAFO_RECORRIDO, r, m, s("p1")), una(PARRAFO_AMBIENTE, r, m, s("p2")), una(PARRAFO_CORTE, r, m, s("p3"))].filter(Boolean);
   return {

@@ -23,7 +23,7 @@ import type { DatosDelInformePersonal } from "@/components/preparacion-carrera/i
 import type { RecursosDeLaGuia } from "@/lib/preparacion-carrera/guia-html";
 
 import { AccionesDelPdf } from "./acciones-del-pdf";
-import { VistaDeDocumento } from "./vista-de-la-guia";
+import { escribirEnLaVentana, VistaDeDocumento } from "./vista-de-la-guia";
 
 export type { DatosDelInformePersonal };
 
@@ -51,17 +51,8 @@ async function htmlDe(datos: DatosDelInformePersonal, aprobada: boolean, imprimi
 }
 
 /** Abre el informe solo en otra pestaña (la ventana se abre en el mismo toque: si no, Safari la bloquea). */
-export function abrirElInforme(datos: DatosDelInformePersonal, aprobada: boolean, imprimir: boolean): void {
-  const w = window.open("", "_blank");
-  if (!w) return;
-  void htmlDe(datos, aprobada, imprimir).then(
-    (html) => {
-      w.document.open();
-      w.document.write(html);
-      w.document.close();
-    },
-    () => w.close(),
-  );
+export function abrirElInforme(datos: DatosDelInformePersonal, aprobada: boolean, imprimir: boolean, w: Window | null = window.open("", "_blank")): void {
+  if (w) escribirEnLaVentana(w, htmlDe(datos, aprobada, imprimir));
 }
 
 export function InformeA4({ datos, aprobada, className }: { datos: DatosDelInformePersonal; aprobada: boolean; className?: string }) {

@@ -38,7 +38,7 @@ import {
   type SeccionDelInforme,
 } from "../modelo";
 import { diasEntre } from "../reglas";
-import { GRUPO_DE_LA_FASE, esPendiente } from "./bandeja";
+import { esPendiente, llegoALaPersona } from "./bandeja";
 import {
   ESTADOS_DE_VERSION,
   faseDeLaBandeja,
@@ -380,7 +380,7 @@ export async function leerBandeja(cliente: ClienteDelCatalogo, hoy: string): Pro
   if (!ents.ok) return ents;
   const versiones = vs.datos.map(versionLigeraDeFila);
   const enmiendas = ens.datos.map((f) => ({ informe_id: String(f.informe_id ?? ""), conflicto_en: numero(f.conflicto_en) }));
-  const entregas = ents.datos.map((f) => ({ informe_id: String(f.informe_id ?? ""), version_n: numero(f.version_n), canal: deLista(f.canal, CANALES, "nexo"), ok: f.resultado === "ok" }));
+  const entregas = ents.datos.map((f) => ({ informe_id: String(f.informe_id ?? ""), version_n: numero(f.version_n), canal: deLista(f.canal, CANALES, "nexo"), resultado: deLista(f.resultado, RESULTADOS_DE_ENTREGA, "fallo") }));
   return {
     ok: true,
     datos: expedientes.map((e) => {
@@ -404,7 +404,7 @@ export async function leerBandeja(cliente: ClienteDelCatalogo, hoy: string): Pro
         d7_modo: e.d7_modo,
         entregado_at: e.entregado_at,
         aprobacion: vigente?.aprobacion ?? null,
-        canales: [...new Set(entregas.filter((x) => x.informe_id === e.id && x.version_n === vigente?.n && x.ok).map((x) => x.canal))],
+        canales: [...new Set(entregas.filter((x) => x.informe_id === e.id && x.version_n === vigente?.n && llegoALaPersona(x.canal, x.resultado)).map((x) => x.canal))],
       };
     }),
   };

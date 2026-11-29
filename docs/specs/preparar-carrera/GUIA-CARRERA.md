@@ -127,7 +127,7 @@ licencia de la foto cubre los derechos de autor, no el derecho a la propia image
 1/1982), y la guía es publicidad del entrenador (por eso se quitó una de público del
 maratón de Londres).
 
-- La lista: `scripts/guia-carrera/fotos.json` (por carrera y unas genéricas de correr).
+- La lista: `lib/preparacion-carrera/fotos-de-la-guia.json`, por LUGAR (`lugares`: la ciudad o la isla de la carrera) y cada carrera con el suyo (`carreras`). **La foto es del sitio de la carrera o no hay foto** (portada neutra, el degradado de Amanecer): nunca una genérica ni la de otro sitio (QA 29-nov: Mallorca salía con un puente de California).
 - La descarga, repetible: `npx tsx scripts/guia-carrera/fotos.ts --clave=<clave> --carpeta=<fuera del repo>`
   → `<carpeta>/<clave>/NN.jpg` + `fotos.json` con **autor, licencia, URL de la licencia y
   página de origen** (lo que se salta por licencia, lo dice). Miniatura de 2000 px.

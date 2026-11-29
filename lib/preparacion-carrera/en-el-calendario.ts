@@ -5,12 +5,14 @@
  *     catálogo (`carreras.catalogo_id`);
  *   · `enlazarAlCatalogo` — apuntarla (o quitarla). Es lo que hace que el
  *     informe de Nexo de sus atletas tome esa ficha;
- *   · `opcionesDelCatalogo` — las fichas de los próximos 12 meses, para elegir.
+ *   · `opcionesDelCatalogo` — las fichas de los próximos 12 meses (y las aún
+ *     sin fecha de esta edición o la siguiente), para elegir.
  * Los informes de sus atletas se leen en `motor/queries.ts`.
  * Sin la migración 24 (`catalogo_id` y las tablas no existen): `sinActivar`,
  * y la pantalla esconde lo de Preparar carrera en vez de romperse.
  *
- * Lo llaman `app/(app)/competiciones/carreras/page.tsx` y su acción.
+ * Lo llaman `app/(app)/competiciones/carreras/page.tsx` y su acción, y
+ * «Lanzar» (`app/(app)/competiciones/nuevo/page.tsx`).
  */
 import "server-only";
 
@@ -64,9 +66,22 @@ export interface OpcionDelCatalogo {
   distancia: string | null;
 }
 
-/** Las fichas de hace un mes a dentro de un año (las de un calendario que ya empezó también cuentan). */
+/**
+ * Las fichas de hace un mes a dentro de un año (las de un calendario que ya
+ * empezó también cuentan) y, además, las que AÚN NO TIENEN FECHA de la
+ * edición de este año o la siguiente (QA 29-nov: el Maratón de Toledo 2027,
+ * visible y sin fecha anunciada, no salía en «Lanzar»: `gte`/`lt` sobre la
+ * fecha dejan fuera las nulas). Las sin fecha van al final.
+ */
 export async function opcionesDelCatalogo(cliente: ClienteDelCatalogo, hoy: string): Promise<LecturaDelCatalogo<OpcionDelCatalogo[]>> {
-  const r = await leerCatalogo(cliente, { desde: sumarDias(hoy, -31), hasta: sumarDias(hoy, 366) });
+  const anio = Number(hoy.slice(0, 4));
+  const [r, ...sinFecha] = await Promise.all([
+    leerCatalogo(cliente, { desde: sumarDias(hoy, -31), hasta: sumarDias(hoy, 366) }),
+    leerCatalogo(cliente, { edicion: anio }),
+    leerCatalogo(cliente, { edicion: anio + 1 }),
+  ]);
   if (!r.ok) return r;
-  return { ok: true, datos: r.datos.map((c) => ({ id: c.id, nombre: c.nombre, edicion: c.edicion, fecha: c.fecha, ciudad: c.ciudad, distancia: c.distancia })) };
+  const vistas = new Set(r.datos.map((c) => c.id));
+  const todas = [...r.datos, ...sinFecha.flatMap((x) => (x.ok ? x.datos.filter((c) => c.fecha === null && !vistas.has(c.id)) : []))];
+  return { ok: true, datos: todas.map((c) => ({ id: c.id, nombre: c.nombre, edicion: c.edicion, fecha: c.fecha, ciudad: c.ciudad, distancia: c.distancia })) };
 }

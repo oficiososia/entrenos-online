@@ -5,8 +5,8 @@
  * FUERA del repo. Se puede repetir: lo ya bajado no se vuelve a pedir.
  *
  * QUÉ FOTOS: las de `lib/preparacion-carrera/fotos-de-la-guia.json` (la misma
- * lista que pinta la app, `fotos-de-la-guia.ts`): las de cada carrera y unas
- * genéricas de correr para cuando no hay de la ciudad. Solo Commons (su API no
+ * lista que pinta la app, `fotos-de-la-guia.ts`): las del LUGAR de cada
+ * carrera; sin ellas, ninguna (portada neutra, nunca una genérica). Solo Commons (su API no
  * pide clave; Unsplash y Pexels sí y sus condiciones de API no permiten bajar
  * sin ella) y SOLO con licencias que permiten el uso comercial
  * (`LICENCIAS_ADMITIDAS`): una foto con otra licencia se SALTA y se dice.
@@ -106,7 +106,7 @@ const tituloCorto = (titulo: string) => titulo.replace(/^File:/, "").replace(/\.
 
 /** `--creditos`: el crédito y la miniatura pública de cada foto de la lista, en el manifiesto (sin descargar). */
 async function rehacerCreditos(manifiesto: ManifiestoDeFotos): Promise<void> {
-  const titulos = [...new Set([...manifiesto.genericas, ...Object.values(manifiesto.carreras).flat()])];
+  const titulos = [...new Set(Object.values(manifiesto.lugares).flatMap((l) => l.fotos))];
   const creditos: Record<string, FotoDeLaGuia> = {};
   for (const titulo of titulos) {
     const datos = await info(titulo, 1280);
@@ -134,7 +134,10 @@ async function main(): Promise<void> {
   const ancho = Number(arg("ancho") ?? "2000");
   const base = arg("carpeta") ?? join(carpetaPorDefecto(), "fotos");
   const titulos = titulosDeLaCarrera(clave, manifiesto);
-  if (!manifiesto.carreras[clave]) console.log(`(${clave} no tiene fotos propias en la lista: solo las genéricas)`);
+  if (titulos.length === 0) {
+    console.log(`(${clave} no tiene fotos de su lugar en la lista: la guía va con la portada neutra)`);
+    return;
+  }
   const carpeta = join(base, clave);
   mkdirSync(carpeta, { recursive: true });
 

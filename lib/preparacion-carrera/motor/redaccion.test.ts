@@ -15,6 +15,7 @@ import {
   marcadoresDe,
   marcadoresParaLaIA,
   peticionDeLaRedaccion,
+  rasgosDeLaCarrera,
   redactar,
   textosPorPlantilla,
   textosPorReglas,
@@ -300,5 +301,60 @@ describe("la IA: UNA petición por versión", () => {
     expect((await redactar(PERSONAL, PERSONAL.entradas_ia, nula)).secciones.every((s) => s.origen === "reglas")).toBe(true);
     const basura: Redactor = async () => ({ textos: { resumen: 7 }, uso: null });
     expect((await redactar(PERSONAL, PERSONAL.entradas_ia, basura)).conIa).toBe(false);
+  });
+});
+
+/* ── QA 29-nov: «llano» y «mar», solo lo que se sabe (Mallorca y Valencia, del catálogo) ── */
+
+const MALLORCA = {
+  distancia: "70.3",
+  deporte: "triathlon",
+  participantes_aprox: null,
+  logistica: null,
+  notas: ["La guía del atleta con cortes y avituallamientos definitivos se publica cerca de la prueba."],
+  recorrido: {
+    natacion: { agua: "mar", distancia_m: 1900 },
+    bici: { perfil: "Hilly", circuito: "single lap", distancia_m: 90000, desnivel_positivo_m: 800 },
+    carrera: { perfil: "Flat", vueltas: "three-loop", distancia_m: 21100 },
+  },
+} as unknown as EntradaDelCatalogo;
+
+const VALENCIA = {
+  distancia: "marathon",
+  deporte: "run",
+  participantes_aprox: 35000,
+  logistica: { salida: { lugar: "Plaça de la Marató, Valencia" }, meta: { lugar: "Ciutat de les Arts i les Ciències, sobre el lago del Hemisfèric, Valencia" } },
+  notas: ["Oleadas por tiempo acreditado. La web no da cifra de desnivel (solo «circuito plano»).", "Salida: 08:15 (oleada 1)"],
+  recorrido: { carrera: { circuito: "Salida en la Plaça de la Marató y meta en la Ciutat de les Arts i les Ciències; pasa por el puente de Monteolivet y El Cabanyal", tipo_circuito: "urbano" } },
+} as unknown as EntradaDelCatalogo;
+
+describe("los rasgos de llano y mar (QA 29-nov)", () => {
+  const sinDatos = { clima: null, luz: null, avituallamientos: [] };
+
+  it("IRONMAN 70.3 Mallorca: no es llano (la bici sube 800 m) y el mar es el de la natación", () => {
+    const r = rasgosDeLaCarrera(MALLORCA, sinDatos);
+    expect(r.llano).toBe(false);
+    expect(r).toMatchObject({ mar: true, mar_en: "natacion" });
+    for (const clave of ["a", "b", "c", "d", "e", "f", "im703-mallorca"]) {
+      const t = JSON.stringify(textosPorPlantilla(r, TODOS, clave));
+      expect(t).not.toContain("Llano no significa fácil");
+      expect(t).not.toContain("todo el recorrido");
+    }
+    const conMar = ["a", "b", "c", "d", "e", "f", "g", "h"].map((k) => JSON.stringify(textosPorPlantilla(r, TODOS, k))).find((t) => t.includes("mar"));
+    expect(conMar ?? "").not.toContain("todo el recorrido");
+  });
+
+  it("Maratón de Valencia: llano (la organización dice «circuito plano») y sin mar", () => {
+    const r = rasgosDeLaCarrera(VALENCIA, sinDatos);
+    expect(r.llano).toBe(true);
+    expect(r).toMatchObject({ mar: false, mar_en: null });
+  });
+
+  it("«el mar está cerca de todo el recorrido» solo si la ficha lo dice de un recorrido a pie entero", () => {
+    const costera = { ...VALENCIA, recorrido: { carrera: { circuito: "Todo el recorrido va por el paseo marítimo", tipo_circuito: "urbano" } } } as unknown as EntradaDelCatalogo;
+    expect(rasgosDeLaCarrera(costera, sinDatos).mar_en).toBe("todo");
+    // Unos rasgos guardados antes (sin `mar_en`) solo dicen que el mar está cerca.
+    const viejos = { ...rasgosDeLaCarrera(MALLORCA, sinDatos), mar_en: undefined };
+    for (const k of ["a", "b", "c", "d"]) expect(JSON.stringify(textosPorPlantilla(viejos, TODOS, k))).not.toContain("todo el recorrido");
   });
 });
