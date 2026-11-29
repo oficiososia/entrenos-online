@@ -201,6 +201,30 @@ export function enElOrdenDeLaGuia<T extends { clave: string }>(secciones: readon
   return secciones.map((s, i) => ({ s, i })).sort((a, b) => pos(a.s.clave) - pos(b.s.clave) || a.i - b.i).map((x) => x.s);
 }
 
+/**
+ * Las secciones de una guía que, VISIBLES, no tienen hoja por FALTA DE DATOS
+ * (QA 29-nov, Mallorca: la tabla decía «visible» y la guía no traía
+ * «Alrededores», porque la carrera no tiene entorno de OSM en
+ * `carreras_entorno`). Regla: lo que la tabla da por visible sale en la guía;
+ * si no hay con qué pintarlo, la hoja no sale y la tabla dice «sin datos».
+ *   · `entorno`: sin lugares guardados en la versión (`entradas.entorno`), no
+ *     hay «Alrededores» ni «Compra y salud» (lo carga
+ *     `scripts/importar-entorno-carreras.ts`);
+ *   · `frase`: sin ninguna frase, no hay hoja de la frase.
+ * Las ocultas no cuentan (ya dicen «oculta»). La usan `guiaDeLaCarrera` (los
+ * números de las hojas), el pintor (`guia-carrera.tsx`, por `sin_datos`) y la
+ * tabla de la revisión (`app/(app)/competiciones/[id]/page.tsx`).
+ */
+export type SeccionSinDatos = "entorno" | "frase";
+
+export function seccionesSinDatos(s: { entradas: Pick<EstructuraDeLaGuia["entradas"], "entorno">; secciones: EstructuraDeLaGuia["secciones"] }): SeccionSinDatos[] {
+  const visible = (k: string) => s.secciones.some((x) => x.clave === k && x.visible !== false);
+  const fuera: SeccionSinDatos[] = [];
+  if (visible("entorno") && (s.entradas.entorno?.lugares.length ?? 0) === 0) fuera.push("entorno");
+  if (visible("frase") && textosDeLasSecciones(s.secciones).frases.length === 0) fuera.push("frase");
+  return fuera;
+}
+
 type HojaConNumero = Extract<(typeof HOJAS_DE_LA_GUIA)[number], { numerada: true }>["hoja"];
 
 /** Las hojas con número en la cabecera, en su orden. */
@@ -261,6 +285,8 @@ export interface GuiaDeCarrera {
   nota: string | null;
   /** Las secciones que el entrenador ocultó: su hoja no se pinta (la normativa del material sí). */
   ocultas: HojaOcultable[];
+  /** Las visibles que no tienen hoja por falta de datos (`seccionesSinDatos`): la tabla de la revisión dice «sin datos». */
+  sin_datos: SeccionSinDatos[];
   /** El número de cada hoja de contenido en su cabecera («01»…), sin huecos por las ocultas. */
   numeros: Record<HojaNumerada, number>;
   tiempo: TiempoDeLaGuia;
@@ -599,8 +625,12 @@ export function guiaDeLaCarrera(s: EstructuraDeLaGuia, o: OpcionesDeLaGuia): Gui
   const ocultas = OCULTABLES.filter((k) => s.secciones.some((x) => x.clave === k && x.visible === false));
   const nota = s.secciones.find((x) => x.clave === "nota" && x.visible !== false)?.texto.trim() || null;
 
-  // Ocultar el material quita la lista, no la normativa: su hoja sigue. Sin entorno no hay alrededores.
-  const sale = (h: HojaNumerada) => !ocultas.includes(SECCION_DE_LA_HOJA[h] as HojaOcultable) && (h !== "alrededores" || alrededores !== null);
+  // Ocultar el material quita la lista, no la normativa: su hoja sigue. Sin entorno no hay alrededores (`seccionesSinDatos`).
+  const sinDatos = seccionesSinDatos(s);
+  const sale = (h: HojaNumerada) => {
+    const k = SECCION_DE_LA_HOJA[h];
+    return !k || (!ocultas.includes(k) && !(sinDatos as readonly string[]).includes(k));
+  };
   const numeros = {} as Record<HojaNumerada, number>;
   let n = 0;
   for (const h of HOJAS_NUMERADAS) numeros[h] = sale(h) ? ++n : 0;
@@ -648,6 +678,7 @@ export function guiaDeLaCarrera(s: EstructuraDeLaGuia, o: OpcionesDeLaGuia): Gui
     textos: textosDeLasSecciones(s.secciones),
     nota,
     ocultas,
+    sin_datos: sinDatos,
     numeros,
     tiempo: { origen: clima?.origen ?? null, clima, dias_hasta: consultada && foto.fecha ? diasEntre(consultada, foto.fecha) : faltan },
     luz,

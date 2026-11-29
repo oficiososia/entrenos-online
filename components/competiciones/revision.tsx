@@ -46,6 +46,16 @@ import {
 } from "@/app/(app)/competiciones/actions";
 import { OptionButton } from "@/components/athletes/athlete-fields";
 import { Badge } from "@/components/ui/badge";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -55,13 +65,13 @@ import { fmtEntre } from "@/lib/preparacion-carrera/rango";
 import type { CorreoParaVer } from "@/lib/preparacion-carrera/correo-html";
 import type { CifrasDelInforme, FotoDeLaCarrera, RespuestasDelFormulario, SeccionDelInforme } from "@/lib/preparacion-carrera/modelo";
 import { LIMITES_NUMERICOS_DE_RESPUESTA, VALORES_DE_RESPUESTA } from "@/lib/preparacion-carrera/modelo";
-import type { CambioMaterial, DecisionDeLaD7, FaseDeLaBandeja, ModoD7 } from "@/lib/preparacion-carrera/motor/ciclo";
+import type { CambioMaterial, ComparacionConLaEntregada, DecisionDeLaD7, FaseDeLaBandeja, ModoD7 } from "@/lib/preparacion-carrera/motor/ciclo";
 import type { Canal, Enmienda, VersionLigera } from "@/lib/preparacion-carrera/motor/queries";
 import type { ParametroEditable } from "@/lib/preparacion-carrera/motor/servidor";
 import type { PlanDelInforme } from "@/lib/preparacion-carrera/plan";
 import { cn } from "@/lib/utils";
 
-import { CAMBIO_MATERIAL, CANAL, DECISION_D7, ESTADO_DE_VERSION, FASE, fmtDiaCorto, fmtMomento, MODO_D7, PREGUNTA, RESULTADO, ROTULOS_DE_RESPUESTA, rotuloDeRechazo } from "./etiquetas";
+import { BLOQUE_DE_CIFRAS, CAMBIO_DE_TEXTO, CAMBIO_MATERIAL, CANAL, DECISION_D7, ESTADO_DE_VERSION, FASE, fmtDiaCorto, fmtMomento, MODO_D7, PREGUNTA, RESULTADO, ROTULOS_DE_RESPUESTA, rotuloDeRechazo } from "./etiquetas";
 import type { FilaDelHistorial } from "./historial";
 import { MarcarComoEntregado } from "./acciones-del-pdf";
 import { abrirElInforme, InformeA4 } from "./informe-a4";
@@ -104,9 +114,13 @@ export interface DatosDeLaRevision {
     cifras: CifrasDelInforme | null;
     respuestas: RespuestasDelFormulario;
     cambios: Record<string, unknown> | null;
+    /** Frente a la entregada (si es otra): textos de cada sección y cifras pintadas (`comparacionConLaEntregada`); null = no hay con qué comparar. */
+    comparacion: ComparacionConLaEntregada | null;
     error: string | null;
   } | null;
   secciones: SeccionDelInforme[];
+  /** Las secciones visibles que la guía no pinta por falta de datos (`seccionesSinDatos`): en la tabla, «sin datos». */
+  sinDatos: string[];
   conflictos: string[];
   rechazos: Record<string, string[]>;
   enmiendasVigentes: Enmienda[];
@@ -403,7 +417,7 @@ function HojaDeAprobar({
   const conRechazo = Object.keys(datos.rechazos).length;
   const conTexto = datos.validador?.conTexto ?? datos.secciones.filter((s) => s.texto.trim() !== "").length;
   const validas = datos.validador?.validas ?? conTexto - conRechazo;
-  const cambios = textoDeCambios(v.cambios);
+  const cambios = textoFrenteALaEntregada(v.comparacion, v.cambios);
   const material = datos.material?.material ? datos.material.motivos.map((m) => CAMBIO_MATERIAL[m]).join(" · ") : null;
 
   const conPdf = canales.includes("pdf");
@@ -467,7 +481,7 @@ function HojaDeAprobar({
                 <tr className="border-t border-border">
                   <th scope="row" className="py-2 pr-3 text-left font-medium text-muted-foreground">Cambios frente a la entregada</th>
                   <td className={cn("py-2", material && "text-destructive")}>
-                    {datos.entregada ? cambios || "ninguno" : "—"}
+                    {datos.entregada ? cambios : "—"}
                     {material ? ` · material: ${material}` : ""}
                   </td>
                 </tr>
@@ -601,6 +615,73 @@ function fmtValor(v: unknown): string {
   return String(v);
 }
 
+const enLista = (l: readonly string[]) => (l.length <= 1 ? (l[0] ?? "") : `${l.slice(0, -1).join(", ")} y ${l.at(-1)}`);
+
+/**
+ * Lo que cambió frente a lo entregado, dicho entero (QA 29-nov: «ninguno» con
+ * otra prosa): el texto de qué secciones y qué cifras. Sin comparación (no
+ * hay entregada distinta que leer), lo de `cambios`.
+ */
+export function textoFrenteALaEntregada(c: ComparacionConLaEntregada | null, cambios: Record<string, unknown> | null): string {
+  if (!c) return textoDeCambios(cambios) || "ninguno";
+  const textos = c.textos.map((t) => `«${t.titulo}»${t.cambio === "texto" ? "" : ` (${CAMBIO_DE_TEXTO[t.cambio]})`}`);
+  const cifras = [textoDeCambios(c.cifras as unknown as Record<string, unknown>), ...c.bloques.map((b) => BLOQUE_DE_CIFRAS[b])].filter(Boolean);
+  if (textos.length === 0 && cifras.length === 0) return "ninguno: mismos textos y cifras";
+  return [textos.length > 0 ? `texto de ${enLista(textos)}` : "mismos textos", cifras.length > 0 ? `cifras: ${cifras.join(" · ")}` : "mismas cifras"].join(" · ");
+}
+
+/** La columna «Visible» de la tabla de secciones: lo que la guía no pinta por falta de datos no se da por visible. */
+export function visibilidadEnLaTabla(s: Pick<SeccionDelInforme, "clave" | "visible">, sinDatos: readonly string[]): "visible" | "oculta" | "sin_datos" {
+  if (s.visible === false) return "oculta";
+  return sinDatos.includes(s.clave) ? "sin_datos" : "visible";
+}
+
+/**
+ * «Descartar» con confirmación (QA 29-nov): una versión generada (quizá con
+ * IA, pagada) no se tira de un toque. El diálogo de la app (`AlertDialog`), no
+ * el `confirm()` del sistema, que en el iPad estorba.
+ */
+export function Descartar({ n, disabled, descartar }: { n: number; disabled: boolean; descartar: () => void }) {
+  const [abierto, setAbierto] = React.useState(false);
+  return (
+    <>
+      <Button variant="outline" size="lg" className="min-h-11" disabled={disabled} onClick={() => setAbierto(true)}>
+        Descartar
+      </Button>
+      <AlertDialog open={abierto} onOpenChange={setAbierto}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>¿Descartar la v{n}?</AlertDialogTitle>
+            <AlertDialogDescription>No se puede deshacer.</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel size="lg" className="min-h-11">
+              Cancelar
+            </AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              size="lg"
+              className="min-h-11"
+              onClick={() => {
+                setAbierto(false);
+                descartar();
+              }}
+            >
+              Descartar
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </>
+  );
+}
+
+const VISIBILIDAD: Record<ReturnType<typeof visibilidadEnLaTabla>, React.ReactNode> = {
+  visible: "●",
+  oculta: "○",
+  sin_datos: <span className="text-xs text-muted-foreground">sin datos</span>,
+};
+
 /* ── La pantalla ──────────────────────────────────────────────────────────── */
 
 export function Revision({ datos, enNexo = null }: { datos: DatosDeLaRevision; /** El informe pintado por el pintor de Nexo (en el servidor); null = no le llega por Nexo. */ enNexo?: React.ReactNode }) {
@@ -695,9 +776,7 @@ export function Revision({ datos, enNexo = null }: { datos: DatosDeLaRevision; /
           <Button variant="outline" size="lg" className="min-h-11" disabled={pendiente} onClick={() => generar("regenerar")}>
             Regenerar
           </Button>
-          <Button variant="outline" size="lg" className="min-h-11" disabled={pendiente} onClick={() => accion(() => descartarAction(datos.informeId, v.n))}>
-            Descartar
-          </Button>
+          <Descartar n={v.n} disabled={pendiente} descartar={() => accion(() => descartarAction(datos.informeId, v.n))} />
         </>
       ) : null}
       {editable ? (
@@ -960,7 +1039,7 @@ export function Revision({ datos, enNexo = null }: { datos: DatosDeLaRevision; /
                   <td className="px-2 py-1.5">{s.titulo}</td>
                   <td className="px-2 py-1.5 text-xs">{s.origen === "ia" ? "IA" : (s.origen ?? "reglas")}</td>
                   <td className={cn("px-2 py-1.5 text-xs", (conflicto || rech) && "text-destructive")}>{conflicto ? "⚠ conflicto" : rech ? `✗ ${rech.map(rotuloDeRechazo).join(" · ")}` : "✓"}</td>
-                  <td className="px-2 py-1.5">{s.visible === false ? "○" : "●"}</td>
+                  <td className="px-2 py-1.5">{VISIBILIDAD[visibilidadEnLaTabla(s, datos.sinDatos)]}</td>
                   <td className="px-2 py-1 text-right">
                     {editable && conflicto ? (
                       <div className="flex justify-end gap-1">
@@ -997,7 +1076,7 @@ export function Revision({ datos, enNexo = null }: { datos: DatosDeLaRevision; /
       {datos.entregada && v && v.n !== datos.entregada ? (
         <p className="text-sm">
           <span className="text-muted-foreground">Cambios frente a v{datos.entregada}: </span>
-          {textoDeCambios(v.cambios) || "ninguno"}
+          {textoFrenteALaEntregada(v.comparacion, v.cambios)}
           {datos.material?.material ? <span className="text-destructive"> · material: {datos.material.motivos.map((m) => CAMBIO_MATERIAL[m]).join(" · ")}</span> : null}
         </p>
       ) : null}

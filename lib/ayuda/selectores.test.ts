@@ -42,7 +42,8 @@ const DONDES = [...new Set(TAREAS_DE_AYUDA.flatMap((t) => t.pasos.map((p) => p.d
 describe("los pasos de ayuda apuntan a elementos que existen", () => {
   it.each(DONDES)("data-ayuda «%s» está en el código", (donde) => {
     expect(ficherosQueLoMarcan(donde), `nadie pinta data-ayuda="${donde}"`).not.toEqual([]);
-  });
+    // Cada caso lanza un `git grep`: con toda la batería en paralelo pasa de los 5 s por defecto.
+  }, 30_000);
 });
 
 describe("el formato de las tareas", () => {

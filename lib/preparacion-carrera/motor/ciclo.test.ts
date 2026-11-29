@@ -6,7 +6,9 @@ import { entradaDelCatalogoDeFila, type ClimaDelInforme, type EntradaDelCatalogo
 import {
   cambioMaterial,
   cambiosEntreVersiones,
+  comparacionConLaEntregada,
   decisionDeLaD7,
+  textosCambiados,
   faseDeLaBandeja,
   MODO_D7_POR_DEFECTO,
   versionAbierta,
@@ -152,5 +154,49 @@ describe("cambiosEntreVersiones y cambioMaterial (D1)", () => {
     expect(decisionDeLaD7("sola_si_no_cambia", false, { editadasDespues: true })).toBe("por_revisar");
     expect(decisionDeLaD7("sola_si_no_cambia", false, { editadasDespues: false, pendientePosterior: false })).toBe("salir_sola");
     expect(decisionDeLaD7("sin_d7", false, { pendientePosterior: true })).toBe("no_rehacer");
+  });
+});
+
+/*
+ * QA 29-nov (guía de Mallorca): v1 entregada con un texto, v2 con otro y las
+ * mismas cifras; la revisión decía «Cambios frente a v1: ninguno» porque solo
+ * miraba `cambios` (claves de cifras). Ahora se comparan los TEXTOS de cada
+ * sección y los bloques de cifras pintados.
+ */
+describe("comparacionConLaEntregada: los textos de cada sección y las cifras", () => {
+  const entregada = prepararPorReglas(entradas({ alcance: "generico" }));
+  const conTexto = (clave: string, texto: string) => entregada.secciones.map((s) => (s.clave === clave ? { ...s, texto } : s));
+
+  it("misma estructura: ni textos ni cifras", () => {
+    const c = comparacionConLaEntregada(entregada, entregada);
+    expect(c.textos).toEqual([]);
+    expect(c.bloques).toEqual([]);
+  });
+
+  it("otra prosa con las mismas cifras: dice QUÉ secciones cambiaron de texto (lo que antes salía «ninguno»)", () => {
+    const prueba = entregada.secciones.find((s) => s.clave === "prueba")!;
+    const ahora = { ...entregada, secciones: conTexto("prueba", `${prueba.texto}
+
+La natación es en el mar.`) };
+    const c = comparacionConLaEntregada(entregada, ahora);
+    expect(c.textos).toEqual([{ clave: "prueba", titulo: prueba.titulo, cambio: "texto" }]);
+    expect(c.bloques).toEqual([]);
+    expect(cambioMaterial(c.cifras).material).toBe(false); // una prosa nueva no frena la D-7 (D1)
+  });
+
+  it("solo espacios distintos no es un cambio de texto; ocultar o mostrar, sí", () => {
+    const prueba = entregada.secciones.find((s) => s.clave === "prueba")!;
+    expect(textosCambiados(entregada.secciones, conTexto("prueba", `  ${prueba.texto.replace(/ /g, "  ")}
+`))).toEqual([]);
+    const oculta = entregada.secciones.map((s) => (s.clave === "entorno" ? { ...s, visible: false } : s));
+    expect(textosCambiados(entregada.secciones, oculta)).toEqual([expect.objectContaining({ clave: "entorno", cambio: "oculta" })]);
+    expect(textosCambiados(oculta, entregada.secciones)).toEqual([expect.objectContaining({ clave: "entorno", cambio: "mostrada" })]);
+  });
+
+  it("las cifras pintadas: el tiempo de la previsión cuenta, cuándo se consultó no", () => {
+    const fresca = prepararPorReglas(entradas({ alcance: "generico", hoy: "2027-02-14", prevision: clima(15, 12) }));
+    expect(comparacionConLaEntregada(entregada, fresca).bloques).toContain("clima");
+    const misma = { ...fresca, cifras: { ...fresca.cifras, clima: { ...fresca.cifras.clima!, consultado_at: "2027-02-15T08:00:00Z" } } };
+    expect(comparacionConLaEntregada(fresca, misma).bloques).not.toContain("clima");
   });
 });

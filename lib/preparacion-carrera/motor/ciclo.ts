@@ -17,7 +17,7 @@
  * `motor/queries.ts` (la bandeja).
  */
 
-import type { CifrasDelInforme, EntradasDelInforme } from "../modelo";
+import type { CifrasDelInforme, EntradasDelInforme, SeccionDelInforme } from "../modelo";
 import type { ClaveDeAviso } from "../plan";
 import type { Alcance } from "./secciones";
 
@@ -208,6 +208,79 @@ export function cambiosEntreVersiones(antes: VersionParaComparar, ahora: Version
     if (campos.length > 0) fuera.carrera_campos = campos;
   }
   return fuera;
+}
+
+/*
+ * ── Lo que ve la persona: los TEXTOS y las cifras pintadas (QA 29-nov) ───
+ * `cambios` (arriba) solo guarda claves de las cifras que deciden la D-7: con
+ * los mismos números, una guía con otra prosa salía «Cambios frente a v1:
+ * ninguno». Esto compara, al LEER (con la entregada que haya hoy, no con la
+ * de cuando se generó), lo que la persona tiene delante: el texto de cada
+ * sección (con las enmiendas ya puestas: lo aprobado `final` contra lo que se
+ * ve) y los bloques de cifras que se pintan. No es material (D1): una prosa
+ * nueva no frena la D-7; se enseña. Lo usa `app/(app)/competiciones/[id]`.
+ */
+
+export type CambioDeTexto = "texto" | "oculta" | "mostrada" | "nueva" | "quitada";
+
+export interface TextoCambiado {
+  clave: string;
+  titulo: string;
+  cambio: CambioDeTexto;
+}
+
+type SeccionParaComparar = Pick<SeccionDelInforme, "clave" | "titulo" | "texto" | "visible">;
+
+const sinEspacios = (t: string | null | undefined) => (t ?? "").replace(/\s+/g, " ").trim();
+const seVe = (s: SeccionParaComparar) => s.visible !== false;
+
+/** Las secciones cuyo texto (o si se ve) cambió de la entregada (`antes`) a la que se ve (`ahora`), en el orden de `ahora`. */
+export function textosCambiados(antes: readonly SeccionParaComparar[], ahora: readonly SeccionParaComparar[]): TextoCambiado[] {
+  const fuera: TextoCambiado[] = [];
+  for (const b of ahora) {
+    const a = antes.find((x) => x.clave === b.clave);
+    if (!a) {
+      if (seVe(b) && sinEspacios(b.texto)) fuera.push({ clave: b.clave, titulo: b.titulo, cambio: "nueva" });
+      continue;
+    }
+    if (seVe(a) && !seVe(b)) fuera.push({ clave: b.clave, titulo: b.titulo, cambio: "oculta" });
+    else if (!seVe(a) && seVe(b)) fuera.push({ clave: b.clave, titulo: b.titulo, cambio: "mostrada" });
+    else if (seVe(b) && sinEspacios(a.texto) !== sinEspacios(b.texto)) fuera.push({ clave: b.clave, titulo: b.titulo, cambio: "texto" });
+  }
+  for (const a of antes) if (!ahora.some((x) => x.clave === a.clave) && seVe(a) && sinEspacios(a.texto)) fuera.push({ clave: a.clave, titulo: a.titulo, cambio: "quitada" });
+  return fuera;
+}
+
+/**
+ * Los bloques de cifras que se pintan y no están ya en `cambios` (las bandas,
+ * los hidratos, el ritmo y el neopreno sí lo están): el tiempo (sin cuándo se
+ * consultó), la luz, el día D por horas, los puestos y la lista de material.
+ */
+export const BLOQUES_DE_CIFRAS = ["clima", "luz", "dia_d", "avituallamientos", "material"] as const;
+export type BloqueDeCifras = (typeof BLOQUES_DE_CIFRAS)[number];
+
+const delBloque = (c: CifrasDelInforme | null, b: BloqueDeCifras): unknown => {
+  if (b !== "clima") return c?.[b] ?? null;
+  const x = c?.clima;
+  return x ? { ...x, consultado_at: null, fuente: null } : null;
+};
+
+export function bloquesCambiados(antes: CifrasDelInforme | null, ahora: CifrasDelInforme | null): BloqueDeCifras[] {
+  return BLOQUES_DE_CIFRAS.filter((b) => !igual(delBloque(antes, b), delBloque(ahora, b)));
+}
+
+export interface ComparacionConLaEntregada {
+  cifras: CambiosEntreVersiones;
+  bloques: BloqueDeCifras[];
+  textos: TextoCambiado[];
+}
+
+/** Todo lo que cambió de la entregada a la que se ve: cifras (`cambiosEntreVersiones`), bloques pintados y textos. */
+export function comparacionConLaEntregada(
+  entregada: VersionParaComparar & { secciones: readonly SeccionParaComparar[] },
+  ahora: VersionParaComparar & { secciones: readonly SeccionParaComparar[] },
+): ComparacionConLaEntregada {
+  return { cifras: cambiosEntreVersiones(entregada, ahora), bloques: bloquesCambiados(entregada.cifras, ahora.cifras), textos: textosCambiados(entregada.secciones, ahora.secciones) };
 }
 
 /* ── ¿Es material? (D1, un solo sitio) ───────────────────────────────────── */

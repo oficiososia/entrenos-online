@@ -7,7 +7,7 @@
  * usan la bandeja, lanzar, la revisión y el informe en denso
  * (`components/competiciones/`).
  */
-import { MODO_D7_POR_DEFECTO, type CambioMaterial, type DecisionDeLaD7, type EstadoDeVersion, type FaseDeLaBandeja, type ModoD7, type MotivoDeVersion } from "@/lib/preparacion-carrera/motor/ciclo";
+import { MODO_D7_POR_DEFECTO, type BloqueDeCifras, type CambioDeTexto, type CambioMaterial, type DecisionDeLaD7, type EstadoDeVersion, type FaseDeLaBandeja, type ModoD7, type MotivoDeVersion } from "@/lib/preparacion-carrera/motor/ciclo";
 import type { Canal, ResultadoDeEntrega, TipoDeDestinatario } from "@/lib/preparacion-carrera/motor/queries";
 import type { GrupoDeLaBandeja } from "@/lib/preparacion-carrera/motor/bandeja";
 import type { BandaDelInforme, CLAVES_DE_RESPUESTA } from "@/lib/preparacion-carrera/modelo";
@@ -89,6 +89,10 @@ export const CAMBIO_MATERIAL: Record<CambioMaterial, string> = {
   conflictos: "conflictos",
   rechazos: "validador",
 };
+
+/** Frente a lo entregado (`comparacionConLaEntregada`): cómo cambió una sección y qué bloque de cifras pintadas. */
+export const CAMBIO_DE_TEXTO: Record<CambioDeTexto, string> = { texto: "texto", oculta: "ahora oculta", mostrada: "ahora visible", nueva: "nueva", quitada: "ya no está" };
+export const BLOQUE_DE_CIFRAS: Record<BloqueDeCifras, string> = { clima: "el tiempo", luz: "la luz", dia_d: "el día D", avituallamientos: "los puestos", material: "el material" };
 
 export const CANAL: Record<Canal, string> = { nexo: "Nexo", correo: "Correo", pdf: "PDF" };
 

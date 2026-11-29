@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 import { GuiaCarrera } from "@/components/preparacion-carrera/guia-carrera";
 import { InformeCarrera } from "@/components/preparacion-carrera/informe-carrera";
 import { TEXTO_DEL_DIA_D } from "@/lib/preparacion-carrera/dia-d";
-import { guiaDeLaCarrera, type EstructuraDeLaGuia } from "@/lib/preparacion-carrera/guia-carrera";
+import { guiaDeLaCarrera, seccionesSinDatos, type EstructuraDeLaGuia } from "@/lib/preparacion-carrera/guia-carrera";
 import type { CifrasDelInforme, EntradasDelInforme, SeccionDelInforme } from "@/lib/preparacion-carrera/modelo";
 import { esOcultable, tituloDe } from "@/lib/preparacion-carrera/motor/secciones";
 
@@ -114,5 +114,43 @@ describe.each([
   it("enseña la nota, arriba", () => {
     expect(html).toContain(NOTA);
     expect(html.indexOf(NOTA)).toBeLessThan(html.indexOf(loQueVieneDespues));
+  });
+});
+
+/*
+ * LO QUE LA TABLA DA POR VISIBLE SALE EN LA GUÍA (QA 29-nov, IRONMAN 70.3
+ * Mallorca: la tabla decía «visible» y la guía no traía «Alrededores»: la
+ * carrera no tiene entorno de OSM). Sin datos, la hoja no sale y la tabla lo
+ * dice (`seccionesSinDatos` → «sin datos»); con datos, sale.
+ */
+describe("«Alrededores» sin datos de entorno", () => {
+  const visibles = secciones.map((s) => ({ ...s, visible: true }));
+  const pintada = (e: EstructuraDeLaGuia) => {
+    const g = guiaDeLaCarrera(e, { hoy: "2026-11-28", ruta: null, abiertoEn: null, entrenador: { nombre: "Club de Prueba", whatsapp: null, correo: null } });
+    return { g, html: renderToStaticMarkup(<GuiaCarrera guia={g} formato="movil" mapas={{ recorrido: null, alrededores: null }} conRelieve={false} marcaDePrueba={null} atribucionDelTiempo={null} />) };
+  };
+  const conEntorno: EstructuraDeLaGuia = { ...estructura, secciones: visibles };
+  const sinEntorno: EstructuraDeLaGuia = { ...conEntorno, entradas: { ...estructura.entradas, entorno: null } };
+
+  it("con lugares: la tabla no dice «sin datos» y la guía pinta sus dos hojas", () => {
+    expect(seccionesSinDatos(conEntorno)).toEqual([]);
+    const { html } = pintada(conEntorno);
+    expect(html).toContain('data-hoja="alrededores"');
+    expect(html).toContain('data-hoja="compra"');
+  });
+
+  it("sin lugares: «sin datos» en la tabla, ninguna de las dos hojas, y la numeración no deja hueco", () => {
+    expect(seccionesSinDatos(sinEntorno)).toEqual(["entorno"]);
+    expect(seccionesSinDatos({ ...sinEntorno, entradas: { ...sinEntorno.entradas, entorno: { ...estructura.entradas.entorno!, lugares: [] } } })).toEqual(["entorno"]);
+    const { g, html } = pintada(sinEntorno);
+    expect(g.sin_datos).toEqual(["entorno"]);
+    expect(html).not.toContain('data-hoja="alrededores"');
+    expect(html).not.toContain('data-hoja="compra"');
+    expect(g.numeros.alrededores).toBe(0);
+  });
+
+  it("oculta y sin datos: dice «oculta», no «sin datos»", () => {
+    const oculta = sinEntorno.secciones.map((s) => (s.clave === "entorno" ? { ...s, visible: false } : s));
+    expect(seccionesSinDatos({ ...sinEntorno, secciones: oculta })).toEqual([]);
   });
 });

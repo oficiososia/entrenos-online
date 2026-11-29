@@ -8,10 +8,10 @@ import { getCurrentProfile, requireCoachPage } from "@/lib/auth";
 import { esUuid } from "@/lib/grupo-chat/validar";
 import { todayIso } from "@/lib/periodization/utils";
 import { correoDeEntregaParaVer, correoDeLaGuiaParaVer } from "@/lib/preparacion-carrera/correo-html";
-import { enElOrdenDeLaGuia } from "@/lib/preparacion-carrera/guia-carrera";
+import { enElOrdenDeLaGuia, seccionesSinDatos } from "@/lib/preparacion-carrera/guia-carrera";
 import { fmtFecha } from "@/lib/preparacion-carrera/informe";
-import type { SeccionDelInforme } from "@/lib/preparacion-carrera/modelo";
-import { esEditable, MODO_D7_POR_DEFECTO, versionAbierta, versionVigente } from "@/lib/preparacion-carrera/motor/ciclo";
+import type { CifrasDelInforme, EntradasDelInforme, SeccionDelInforme } from "@/lib/preparacion-carrera/modelo";
+import { comparacionConLaEntregada, esEditable, MODO_D7_POR_DEFECTO, versionAbierta, versionVigente } from "@/lib/preparacion-carrera/motor/ciclo";
 import { esVigente, RUTA_DE_LA_NOTA, TOPES_DE_ENMIENDA } from "@/lib/preparacion-carrera/motor/enmiendas";
 import { leerExpediente, leerVersion } from "@/lib/preparacion-carrera/motor/queries";
 import { marcadoresDe } from "@/lib/preparacion-carrera/motor/redaccion";
@@ -69,6 +69,9 @@ export default async function ExpedientePage({
   const enLaVersion: SeccionDelInforme[] = rev ? rev.secciones : Array.isArray(final) ? (final as SeccionDelInforme[]) : (version?.secciones ?? []);
   // Una guía, en el orden de sus hojas (`ORDEN_DE_LA_GUIA`, el mismo que su pintor): la tabla de secciones y sus textos.
   const secciones = e.tipo === "guia" ? enElOrdenDeLaGuia(enLaVersion) : enLaVersion;
+  // Las visibles que la guía no pinta por falta de datos (QA 29-nov: Mallorca sin entorno): la tabla dice «sin datos».
+  const entradasFinales = (version?.final?.entradas as EntradasDelInforme | undefined) ?? version?.entradas ?? null;
+  const sinDatos: string[] = e.tipo === "guia" && entradasFinales ? seccionesSinDatos({ entradas: entradasFinales, secciones }) : [];
   const validacion = rev?.validacion ?? null;
   const conflictos = (rev?.conflictos ?? []).map((c) => c.id);
   const rechazos = validacion?.rechazos ?? {};
@@ -80,6 +83,27 @@ export default async function ExpedientePage({
     editable && alcance === "personal" ? Object.fromEntries(IDS_DE_REGLA.map((r) => [r, parametrosEditables(r, version?.entradas?.parametros)]).filter(([, l]) => l.length > 0)) : {};
   const modoD7 = e.d7_modo ?? MODO_D7_POR_DEFECTO[alcance];
   const resumen = version ? resumenDeCambios(version, validacion, modoD7) : null;
+
+  // Frente a lo entregado: los TEXTOS de cada sección y las cifras pintadas, no solo `cambios` (QA 29-nov:
+  // «Cambios frente a v1: ninguno» con otra prosa). Lo entregado, como se aprobó (`final`); lo de ahora, como se ve.
+  const nEntregada = e.estado === "listo" ? e.version : null;
+  const le = version && nEntregada !== null && nEntregada !== version.n ? await leerVersion(supabase, id, nEntregada) : null;
+  const entregada = le && le.ok ? le.datos : null;
+  const comparacion =
+    version && entregada
+      ? comparacionConLaEntregada(
+          {
+            entradas: (entregada.final?.entradas as EntradasDelInforme | undefined) ?? entregada.entradas ?? ({} as EntradasDelInforme),
+            cifras: (entregada.final?.cifras as CifrasDelInforme | undefined) ?? entregada.cifras,
+            secciones: Array.isArray(entregada.final?.secciones) ? (entregada.final.secciones as SeccionDelInforme[]) : (entregada.secciones ?? []),
+          },
+          {
+            entradas: entradasFinales ?? ({} as EntradasDelInforme),
+            cifras: rev?.estructura?.cifras ?? (version.final?.cifras as CifrasDelInforme | undefined) ?? version.cifras,
+            secciones,
+          },
+        )
+      : null;
   const vigente = versionVigente(x.versiones);
 
   // El correo de entrega, si la persona lo recibe por correo (una petición pública; la guía, a quien la pida): se ve, no se envía.
@@ -127,10 +151,12 @@ export default async function ExpedientePage({
           cifras: version.cifras,
           respuestas: version.entradas?.respuestas ?? {},
           cambios: version.cambios,
+          comparacion,
           error: version.error_mensaje,
         }
       : null,
     secciones,
+    sinDatos,
     conflictos,
     rechazos,
     enmiendasVigentes: vigentes,
