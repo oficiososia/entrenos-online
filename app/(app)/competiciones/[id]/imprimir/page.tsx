@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { AccionesDelPdf } from "@/components/competiciones/acciones-del-pdf";
+import { ImprimirLaGuia } from "@/components/competiciones/imprimir-la-guia";
 import { ID_DE_LA_HOJA, InformeA4 } from "@/components/competiciones/informe-a4";
 import { requireCoachPage } from "@/lib/auth";
 import { esUuid } from "@/lib/grupo-chat/validar";
@@ -17,6 +18,10 @@ import { createClient } from "@/lib/supabase/server";
  * `components/competiciones/informe-a4.tsx`; «Entregado por PDF» apunta la
  * entrega. Al imprimir solo sale la hoja (el resto de la app se oculta). La
  * RLS deja solo los suyos: uno ajeno, 404.
+ *
+ * UNA GUÍA no es un informe en A4: se imprime y se entrega con su pintor
+ * (`GuiaCarrera`, el mismo HTML que la vista previa de la revisión y que el
+ * PDF del script), en móvil o A4 (`imprimir-la-guia.tsx`).
  */
 
 /** Al imprimir, solo la hoja: fuera el menú, la cabecera y las acciones; A4 con su margen. */
@@ -46,6 +51,13 @@ export default async function ImprimirPage({ params }: { params: Promise<{ id: s
   const carrera = final?.entradas.carrera;
   if (!version || !final || !carrera) return <Aviso texto="La versión aprobada no se pudo leer." id={id} />;
   const entregado = x.entregas.some((e) => e.version_n === vigente.n && e.canal === "pdf" && e.resultado === "ok");
+  if (x.expediente.tipo === "guia") {
+    return (
+      <div className="mx-auto flex w-full max-w-[1000px] flex-col gap-4 px-4 py-4 sm:px-6">
+        <ImprimirLaGuia informeId={id} n={vigente.n} entregado={entregado} />
+      </div>
+    );
+  }
 
   return (
     <div className="mx-auto flex w-full max-w-[1000px] flex-col gap-4 px-4 py-4 sm:px-6">

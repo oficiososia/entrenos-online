@@ -7,7 +7,8 @@ import { Button } from "@/components/ui/button";
 import { ConmutadorDeEnlaces } from "@/components/ui/conmutador-de-enlaces";
 import { requireCoachPage } from "@/lib/auth";
 import { todayIso } from "@/lib/periodization/utils";
-import { cuentasPorGrupo, filasDelGrupo, leerBandeja, type GrupoDeLaBandeja } from "@/lib/preparacion-carrera/motor/queries";
+import { leerBandeja } from "@/lib/preparacion-carrera/motor/queries";
+import { cuentasPorGrupo, type GrupoDeLaBandeja } from "@/lib/preparacion-carrera/motor/bandeja";
 import { createClient } from "@/lib/supabase/server";
 
 /**
@@ -63,12 +64,12 @@ export default async function CompeticionesPage({ searchParams }: { searchParams
             className="max-w-full overflow-x-auto"
             opciones={GRUPOS.map((g) => ({
               clave: g,
-              etiqueta: g === "todo" ? GRUPO[g] : `${GRUPO[g]} ${cuentas[g]}`,
+              etiqueta: `${GRUPO[g]} ${cuentas[g]}`,
               href: `/competiciones?vista=${g}`,
               actual: g === grupo,
             }))}
           />
-          <Bandeja key={grupo} filas={filasDelGrupo(filas, grupo)} grupo={grupo} hoy={hoy} />
+          <Bandeja key={grupo} filas={filas} grupo={grupo} hoy={hoy} />
         </div>
       )}
     </div>

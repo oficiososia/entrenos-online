@@ -1,10 +1,13 @@
 import { notFound } from "next/navigation";
 
+import { aplicaLaD7 } from "@/components/competiciones/etiquetas";
 import { filasDelHistorial } from "@/components/competiciones/historial";
 import { Revision, type CanalDisponible, type DatosDeLaRevision } from "@/components/competiciones/revision";
-import { requireCoachPage } from "@/lib/auth";
+import { getCurrentProfile, requireCoachPage } from "@/lib/auth";
 import { esUuid } from "@/lib/grupo-chat/validar";
 import { todayIso } from "@/lib/periodization/utils";
+import { correoDeEntregaParaVer } from "@/lib/preparacion-carrera/correo-html";
+import { fmtFecha } from "@/lib/preparacion-carrera/informe";
 import type { SeccionDelInforme } from "@/lib/preparacion-carrera/modelo";
 import { esEditable, MODO_D7_POR_DEFECTO, versionAbierta, versionVigente } from "@/lib/preparacion-carrera/motor/ciclo";
 import { esVigente, RUTA_DE_LA_NOTA, TOPES_DE_ENMIENDA } from "@/lib/preparacion-carrera/motor/enmiendas";
@@ -75,6 +78,20 @@ export default async function ExpedientePage({
   const resumen = version ? resumenDeCambios(version, validacion, modoD7) : null;
   const vigente = versionVigente(x.versiones);
 
+  // El correo de entrega, solo si la persona lo recibe por correo (una petición pública): se ve, no se envía.
+  const d7Aplica = aplicaLaD7(e.tipo, e.d7_modo, e.estado === "listo");
+  const foto = version?.entradas?.carrera ?? null;
+  const fechaD7 = d7Aplica && x.carrera.fecha ? fmtFecha(new Date(Date.parse(`${x.carrera.fecha}T12:00:00Z`) - 7 * 86_400_000).toISOString().slice(0, 10)) : null;
+  const correo =
+    x.destinatario.tipo === "peticion" && foto
+      ? correoDeEntregaParaVer({
+          base: process.env.NEXT_PUBLIC_ATHLETE_APP_URL ?? "https://{app del atleta}",
+          carrera: { nombre: foto.nombre, clave: foto.clave },
+          responsable: (await getCurrentProfile())?.display_name ?? null,
+          fechaD7,
+        })
+      : null;
+
   const vapid = !!readVapidConfig();
   const canales: CanalDisponible[] =
     x.destinatario.tipo === "atleta"
@@ -91,6 +108,9 @@ export default async function ExpedientePage({
 
   const datos: DatosDeLaRevision = {
     informeId: id,
+    tipo: e.tipo,
+    d7Aplica,
+    correo,
     hoy,
     fase: x.fase,
     destinatario: x.destinatario.nombre,

@@ -57,6 +57,8 @@ export async function enlazarAlCatalogo(cliente: ClienteDelCatalogo, carreraId: 
 export interface OpcionDelCatalogo {
   id: string;
   nombre: string;
+  /** El año de la edición: dos fichas de la misma carrera (Valencia 2026 y 2027) se distinguen por ella. */
+  edicion: number;
   fecha: string | null;
   ciudad: string | null;
   distancia: string | null;
@@ -66,5 +68,5 @@ export interface OpcionDelCatalogo {
 export async function opcionesDelCatalogo(cliente: ClienteDelCatalogo, hoy: string): Promise<LecturaDelCatalogo<OpcionDelCatalogo[]>> {
   const r = await leerCatalogo(cliente, { desde: sumarDias(hoy, -31), hasta: sumarDias(hoy, 366) });
   if (!r.ok) return r;
-  return { ok: true, datos: r.datos.map((c) => ({ id: c.id, nombre: c.nombre, fecha: c.fecha, ciudad: c.ciudad, distancia: c.distancia })) };
+  return { ok: true, datos: r.datos.map((c) => ({ id: c.id, nombre: c.nombre, edicion: c.edicion, fecha: c.fecha, ciudad: c.ciudad, distancia: c.distancia })) };
 }

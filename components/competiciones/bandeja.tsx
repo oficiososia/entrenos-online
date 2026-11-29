@@ -2,11 +2,13 @@
 
 /**
  * LA BANDEJA de «Competiciones» (MOTOR-UNICO.md §5.1): una tabla densa por
- * pestaña, ordenada por fase y días a la carrera, con buscador. Horizontal
+ * pestaña, ordenada por fase y días a la carrera, con buscador que busca en
+ * TODAS las pestañas (cada resultado de otra dice en cuál está). Horizontal
  * (≥ 1280): destinatario, carrera, fecha, D-, fase, versión, enmiendas,
  * origen y la acción; vertical (iPad 1024): destinatario y carrera en una
  * celda de dos líneas, sin origen y con versión y enmiendas juntas. Una D-
- * de 7 o menos sin entregar va en rojo. «Generar» de una solicitud lanza el
+ * de 7 o menos sin entregar va en rojo, salvo si no se rehace a D-7 (una
+ * guía, `sin_d7`: sus días, en neutro). «Generar» de una solicitud lanza el
  * borrador y abre la revisión. La monta `app/(app)/competiciones/page.tsx`.
  */
 
@@ -19,12 +21,11 @@ import { generarAction } from "@/app/(app)/competiciones/actions";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import type { FilaDeLaBandeja, GrupoDeLaBandeja } from "@/lib/preparacion-carrera/motor/queries";
+import type { FilaDeLaBandeja } from "@/lib/preparacion-carrera/motor/queries";
+import { estaEnElGrupo, filasDeLaBusqueda, pestanaDe, type GrupoDeLaBandeja } from "@/lib/preparacion-carrera/motor/bandeja";
 import { cn } from "@/lib/utils";
 
-import { CANAL, DESTINATARIO, FASE, fmtDiaCorto, fmtMomento } from "./etiquetas";
-
-const sinTildes = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+import { aplicaLaD7, CANAL, DESTINATARIO, FASE, GRUPO, fmtDiaCorto, fmtMomento } from "./etiquetas";
 
 function version(f: FilaDeLaBandeja): string {
   if (f.abierta !== null && f.vigente !== null && f.abierta !== f.vigente) return `v${f.abierta}←${f.vigente}`;
@@ -39,7 +40,9 @@ function origen(f: FilaDeLaBandeja): string {
   return DESTINATARIO[f.destinatario.tipo];
 }
 
-const urgente = (f: FilaDeLaBandeja) => f.dias !== null && f.dias >= 0 && f.dias <= 7 && f.fase !== "entregado" && f.fase !== "salio_sola" && f.fase !== "rechazado";
+/** En rojo solo lo que se rehace a D-7 (una guía, `sin_d7`, no: sus días van en neutro). */
+const urgente = (f: FilaDeLaBandeja) =>
+  aplicaLaD7(f.tipo, f.d7_modo, f.entregado_at !== null) && f.dias !== null && f.dias >= 0 && f.dias <= 7 && f.fase !== "entregado" && f.fase !== "salio_sola" && f.fase !== "rechazado";
 
 function varianteDeFase(f: FilaDeLaBandeja["fase"]): "default" | "secondary" | "outline" | "destructive" {
   if (f === "error") return "destructive";
@@ -81,10 +84,10 @@ function Accion({ f }: { f: FilaDeLaBandeja }) {
   );
 }
 
+/** `filas`: TODAS las de la bandeja; la pestaña las filtra (y el buscador, no). */
 export function Bandeja({ filas, grupo, hoy }: { filas: FilaDeLaBandeja[]; grupo: GrupoDeLaBandeja; hoy: string }) {
   const [busca, setBusca] = React.useState("");
-  const q = sinTildes(busca.trim());
-  const vistas = q ? filas.filter((f) => sinTildes(`${f.destinatario.nombre} ${f.carrera.nombre} ${f.carrera.ciudad ?? ""}`).includes(q)) : filas;
+  const vistas = filasDeLaBusqueda(filas, grupo, busca);
   const entregados = grupo === "entregados";
   return (
     <div className="flex flex-col gap-3">
@@ -137,6 +140,7 @@ export function Bandeja({ filas, grupo, hoy }: { filas: FilaDeLaBandeja[]; grupo
                   <td className={cn("px-3 py-2 text-right font-mono tabular-nums", urgente(f) && "font-semibold text-destructive")}>{f.dias === null ? "—" : f.dias < 0 ? "pasó" : f.dias}</td>
                   <td className="px-3 py-2">
                     <Badge variant={varianteDeFase(f.fase)}>{FASE[f.fase]}</Badge>
+                    {!estaEnElGrupo(f, grupo) ? <span className="mt-0.5 block text-xs text-muted-foreground">en {GRUPO[pestanaDe(f)]}</span> : null}
                   </td>
                   <td className="whitespace-nowrap px-3 py-2 font-mono text-xs tabular-nums">
                     {version(f)}

@@ -5,7 +5,10 @@
  * externo con una etiqueta (sin correo: se le entrega en PDF, D4) o una guía
  * genérica (solo la carrera). Las respuestas son las del formulario de Nexo,
  * en tramos y sin salud (`VALORES_DE_RESPUESTA`); la base y el servidor las
- * vuelven a validar. «Generar borrador» crea el expediente, genera la v1 y
+ * vuelven a validar. Si el atleta ya lo pidió desde Nexo para esa carrera, sus
+ * respuestas llegan rellenas y cada una marcada «del atleta» mientras no se
+ * cambie. La carrera se elige con un buscador (nombre, edición, fecha, sede):
+ * el catálogo tiene ~80. «Generar borrador» crea el expediente, genera la v1 y
  * abre la revisión. La monta `app/(app)/competiciones/nuevo/page.tsx`.
  */
 
@@ -18,7 +21,9 @@ import { OptionButton } from "@/components/athletes/athlete-fields";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { OpcionDelCatalogo } from "@/lib/preparacion-carrera/en-el-calendario";
-import { VALORES_DE_RESPUESTA, type RespuestasDelFormulario } from "@/lib/preparacion-carrera/modelo";
+import { fechaCorta } from "@/lib/preparacion-carrera/ficha-del-catalogo";
+import { LIMITES_NUMERICOS_DE_RESPUESTA, VALORES_DE_RESPUESTA, type RespuestasDelFormulario } from "@/lib/preparacion-carrera/modelo";
+import type { SolicitudDelAtleta } from "@/lib/preparacion-carrera/motor/queries";
 
 export type ParaQuien = "atleta" | "externo" | "guia";
 
@@ -35,9 +40,9 @@ export const ROTULOS_DE_RESPUESTA: Record<string, Record<string, string>> = {
 
 type ClaveDeTramo = keyof typeof VALORES_DE_RESPUESTA;
 
-function Tramos({ clave, valor, onChange, disabled }: { clave: ClaveDeTramo; valor: string | null | undefined; onChange: (v: string | null) => void; disabled: boolean }) {
+function Tramos({ clave, etiqueta, valor, onChange, disabled }: { clave: ClaveDeTramo; etiqueta: string; valor: string | null | undefined; onChange: (v: string | null) => void; disabled: boolean }) {
   return (
-    <div role="radiogroup" className="flex flex-wrap gap-1.5">
+    <div role="radiogroup" aria-label={etiqueta} className="flex flex-wrap gap-1.5">
       {(VALORES_DE_RESPUESTA[clave] as readonly string[]).map((v) => (
         <OptionButton key={v} selected={valor === v} disabled={disabled} onClick={() => onChange(valor === v ? null : v)}>
           {ROTULOS_DE_RESPUESTA[clave]?.[v] ?? v}
@@ -57,14 +62,102 @@ export function aSegundos(h: string, m: string, s: string): number | null {
   return t > 0 ? t : null;
 }
 
-function Fila({ etiqueta, children, id }: { etiqueta: string; children: React.ReactNode; id?: string }) {
+/** Segundos → [h, min, s] para rellenar los campos («» si no hay). */
+const enCampos = (segundos: number | null | undefined): [string, string, string] =>
+  typeof segundos === "number" && segundos > 0 ? [String(Math.floor(segundos / 3600)), String(Math.floor((segundos % 3600) / 60)), String(segundos % 60)] : ["", "", ""];
+
+const duracion = (seg: number) => (seg % 3600 === 0 ? `${seg / 3600} h` : seg >= 3600 ? `${Math.floor(seg / 3600)} h ${Math.round((seg % 3600) / 60)} min` : `${Math.round(seg / 60)} min`);
+const [OBJ_MIN, OBJ_MAX] = LIMITES_NUMERICOS_DE_RESPUESTA.tiempo_objetivo_min;
+const [MARCA_MIN, MARCA_MAX] = LIMITES_NUMERICOS_DE_RESPUESTA.marca_s;
+
+/**
+ * Qué campo no vale, antes de mandarlo (los mismos límites que la base). Los
+ * tramos no pueden salirse; los números sí. null = todo bien.
+ */
+export function campoQueNoVale(p: {
+  tiempoObjetivoMin: number | null;
+  objetivoEscrito: boolean;
+  marcaS: number | null;
+  marcaEscrita: boolean;
+  marcaDistancia: string | null | undefined;
+}): string | null {
+  if (p.objetivoEscrito && (p.tiempoObjetivoMin === null || p.tiempoObjetivoMin < OBJ_MIN || p.tiempoObjetivoMin > OBJ_MAX)) {
+    return `Tiempo objetivo: entre ${duracion(OBJ_MIN * 60)} y ${duracion(OBJ_MAX * 60)}.`;
+  }
+  if (p.marcaEscrita && (p.marcaS === null || p.marcaS < MARCA_MIN || p.marcaS > MARCA_MAX)) {
+    return `Marca reciente: entre ${duracion(MARCA_MIN)} y ${duracion(MARCA_MAX)}.`;
+  }
+  if (p.marcaS && !p.marcaDistancia) return "Falta la distancia de la marca.";
+  return null;
+}
+
+/** ¿Encaja la carrera con lo escrito? Sin tildes ni mayúsculas, todas las palabras. */
+const sinTildes = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+export function carrerasQueCasan(carreras: readonly OpcionDelCatalogo[], busca: string): OpcionDelCatalogo[] {
+  const palabras = sinTildes(busca.trim()).split(/\s+/).filter(Boolean);
+  if (palabras.length === 0) return [...carreras];
+  return carreras.filter((c) => {
+    const todo = sinTildes(`${c.nombre} ${c.edicion} ${c.ciudad ?? ""} ${fechaCorta(c.fecha)}`);
+    return palabras.every((p) => todo.includes(p));
+  });
+}
+
+function Fila({ etiqueta, children, id, delAtleta = false }: { etiqueta: string; children: React.ReactNode; id?: string; delAtleta?: boolean }) {
   return (
     <tr className="border-t border-border align-middle">
       <th scope="row" className="w-48 px-3 py-2 text-left text-sm font-medium text-muted-foreground">
         {id ? <label htmlFor={id}>{etiqueta}</label> : etiqueta}
+        {delAtleta ? <span className="mt-0.5 block text-xs font-normal text-primary">del atleta</span> : null}
       </th>
       <td className="px-3 py-2">{children}</td>
     </tr>
+  );
+}
+
+/** Un renglón de carrera: nombre, edición, fecha y sede. */
+function Renglon({ c }: { c: OpcionDelCatalogo }) {
+  return (
+    <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+      <span className="font-medium text-foreground">{c.nombre}</span>
+      <span className="tabular-nums text-muted-foreground">{c.edicion}</span>
+      <span className="tabular-nums text-muted-foreground">· {fechaCorta(c.fecha)}</span>
+      {c.ciudad ? <span className="text-muted-foreground">· {c.ciudad}</span> : null}
+    </span>
+  );
+}
+
+/** El buscador de carrera: escribir filtra; tocar una la elige; «Cambiar» vuelve a buscar. */
+function ElegirCarrera({ carreras, valor, onChange, disabled }: { carreras: OpcionDelCatalogo[]; valor: string; onChange: (id: string) => void; disabled: boolean }) {
+  const [busca, setBusca] = React.useState("");
+  const elegida = carreras.find((c) => c.id === valor) ?? null;
+  if (elegida) {
+    return (
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <Renglon c={elegida} />
+        <Button variant="outline" size="lg" className="min-h-11" disabled={disabled} onClick={() => onChange("")}>
+          Cambiar
+        </Button>
+      </div>
+    );
+  }
+  const casan = carrerasQueCasan(carreras, busca);
+  return (
+    <div className="flex flex-col gap-1.5">
+      <Input id="lanzar-carrera" type="search" value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar" disabled={disabled} className="h-11" autoComplete="off" />
+      <ul aria-label="Carreras" className="max-h-72 overflow-y-auto rounded-md border border-border">
+        {casan.length === 0 ? (
+          <li className="px-3 py-3 text-sm text-muted-foreground">Nada.</li>
+        ) : (
+          casan.map((c) => (
+            <li key={c.id} className="border-t border-border first:border-t-0">
+              <button type="button" disabled={disabled} onClick={() => onChange(c.id)} className="flex min-h-11 w-full items-center px-3 py-1.5 text-left text-sm hover:bg-muted/60 foco">
+                <Renglon c={c} />
+              </button>
+            </li>
+          ))
+        )}
+      </ul>
+    </div>
   );
 }
 
@@ -73,41 +166,69 @@ export function Lanzar({
   carreras,
   atletas,
   catalogoInicial,
+  atletaInicial = null,
+  solicitudes = [],
 }: {
   para: ParaQuien;
   carreras: OpcionDelCatalogo[];
   atletas: Array<{ id: string; nombre: string; adulto: boolean | null }>;
   catalogoInicial: string | null;
+  atletaInicial?: string | null;
+  solicitudes?: SolicitudDelAtleta[];
 }) {
   const router = useRouter();
   const [pendiente, startTransition] = React.useTransition();
+  const solicitudDe = (a: string, cat: string) => (para === "atleta" ? (solicitudes.find((s) => s.athleteId === a && s.catalogoId === cat)?.respuestas ?? null) : null);
+  // Lo que pidió el atleta, si lo hay para el atleta y la carrera iniciales.
+  const inicial = solicitudDe(atletaInicial ?? "", catalogoInicial ?? "");
   const [catalogo, setCatalogo] = React.useState(catalogoInicial ?? "");
-  const [atleta, setAtleta] = React.useState("");
+  const [atleta, setAtleta] = React.useState(atletaInicial ?? "");
   const [etiqueta, setEtiqueta] = React.useState("");
   const [adulto, setAdulto] = React.useState<boolean | null>(null);
-  const [r, setR] = React.useState<RespuestasDelFormulario>({});
-  const [objetivoH, setObjetivoH] = React.useState("");
-  const [objetivoM, setObjetivoM] = React.useState("");
-  const [marcaH, setMarcaH] = React.useState("");
-  const [marcaM, setMarcaM] = React.useState("");
-  const [marcaS, setMarcaS] = React.useState("");
+  const [r, setR] = React.useState<RespuestasDelFormulario>(inicial ?? {});
+  const [delAtleta, setDelAtleta] = React.useState<RespuestasDelFormulario | null>(inicial);
+  const [objetivo, setObjetivo] = React.useState(() => enCampos((inicial?.tiempo_objetivo_min ?? 0) * 60));
+  const [marca, setMarca] = React.useState(() => enCampos(inicial?.marca_s));
   const [error, setError] = React.useState<string | null>(null);
+
+  /** Al cambiar de atleta o de carrera: si ya lo pidió desde Nexo, sus respuestas. */
+  function traerLaSolicitud(a: string, cat: string) {
+    const s = solicitudDe(a, cat);
+    if (!s) {
+      setDelAtleta(null);
+      return;
+    }
+    setR(s);
+    setDelAtleta(s);
+    setObjetivo(enCampos((s.tiempo_objetivo_min ?? 0) * 60));
+    setMarca(enCampos(s.marca_s));
+  }
 
   const poner = <K extends ClaveDeTramo>(k: K, v: string | null) => setR((x) => ({ ...x, [k]: v }));
   const personal = para !== "guia";
+  const tiempo = aSegundos(objetivo[0], objetivo[1], "");
+  const tiempoMin = tiempo ? Math.round(tiempo / 60) : null;
+  const marcaS = aSegundos(marca[0], marca[1], marca[2]);
+  /** ¿Sigue como lo dejó el atleta? */
+  const suya = (k: keyof RespuestasDelFormulario, valor: unknown) => delAtleta !== null && delAtleta[k] !== undefined && delAtleta[k] !== null && delAtleta[k] === valor;
 
   function generar() {
     setError(null);
-    const tiempo = aSegundos(objetivoH, objetivoM, "");
-    const marca = aSegundos(marcaH, marcaM, marcaS);
-    const respuestas: Record<string, unknown> = {};
-    for (const [k, v] of Object.entries(r)) if (v !== null && v !== undefined) respuestas[k] = v;
-    if (tiempo) respuestas.tiempo_objetivo_min = Math.round(tiempo / 60);
-    if (marca) respuestas.marca_s = marca;
-    if (marca && !respuestas.marca_distancia) {
-      setError("Falta la distancia de la marca.");
+    const noVale = campoQueNoVale({
+      tiempoObjetivoMin: tiempoMin,
+      objetivoEscrito: objetivo.slice(0, 2).some((x) => x.trim() !== ""),
+      marcaS,
+      marcaEscrita: marca.some((x) => x.trim() !== ""),
+      marcaDistancia: r.marca_distancia,
+    });
+    if (noVale) {
+      setError(noVale);
       return;
     }
+    const respuestas: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(r)) if (v !== null && v !== undefined && k !== "tiempo_objetivo_min" && k !== "marca_s") respuestas[k] = v;
+    if (tiempoMin) respuestas.tiempo_objetivo_min = tiempoMin;
+    if (marcaS) respuestas.marca_s = marcaS;
     const destino = para === "guia" ? { tipo: "guia" as const } : para === "atleta" ? { tipo: "atleta" as const, athlete_id: atleta } : { tipo: "externo" as const, etiqueta };
     startTransition(async () => {
       const res = await lanzarAction({ destino, catalogoId: catalogo, respuestas: personal ? respuestas : {}, adulto: para === "externo" ? adulto : null });
@@ -122,31 +243,44 @@ export function Lanzar({
     });
   }
 
+  const numero = (valor: string, cambiar: (v: string) => void, etiquetaAria: string, ancho = "w-16") => (
+    <Input inputMode="numeric" aria-label={etiquetaAria} value={valor} onChange={(e) => cambiar(e.target.value)} disabled={pendiente} className={`h-11 ${ancho} text-center tabular-nums`} />
+  );
+
   return (
     <div className="flex flex-col gap-4">
       <div className="overflow-x-auto rounded-lg border border-border">
         <table className="w-full text-sm">
           <tbody>
             <Fila etiqueta="Carrera" id="lanzar-carrera">
-              <select id="lanzar-carrera" className={SELECT} value={catalogo} disabled={pendiente} onChange={(e) => setCatalogo(e.target.value)}>
-                <option value="">—</option>
-                {carreras.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.nombre}
-                    {c.fecha ? ` · ${c.fecha}` : ""}
-                    {c.ciudad ? ` · ${c.ciudad}` : ""}
-                  </option>
-                ))}
-              </select>
+              <ElegirCarrera
+                carreras={carreras}
+                valor={catalogo}
+                disabled={pendiente}
+                onChange={(id) => {
+                  setCatalogo(id);
+                  if (id) traerLaSolicitud(atleta, id);
+                }}
+              />
             </Fila>
             {para === "atleta" ? (
               <Fila etiqueta="Atleta" id="lanzar-atleta">
-                <select id="lanzar-atleta" className={SELECT} value={atleta} disabled={pendiente} onChange={(e) => setAtleta(e.target.value)}>
+                <select
+                  id="lanzar-atleta"
+                  className={SELECT}
+                  value={atleta}
+                  disabled={pendiente}
+                  onChange={(e) => {
+                    setAtleta(e.target.value);
+                    traerLaSolicitud(e.target.value, catalogo);
+                  }}
+                >
                   <option value="">—</option>
                   {atletas.map((a) => (
                     <option key={a.id} value={a.id}>
                       {a.nombre}
                       {a.adulto === false ? " · menor" : ""}
+                      {solicitudes.some((s) => s.athleteId === a.id) ? " · lo pidió" : ""}
                     </option>
                   ))}
                 </select>
@@ -158,7 +292,7 @@ export function Lanzar({
                   <Input id="lanzar-etiqueta" value={etiqueta} maxLength={60} disabled={pendiente} onChange={(e) => setEtiqueta(e.target.value)} className="h-11" />
                 </Fila>
                 <Fila etiqueta="Mayor de edad">
-                  <div role="radiogroup" className="flex gap-1.5">
+                  <div role="radiogroup" aria-label="Mayor de edad" className="flex gap-1.5">
                     <OptionButton selected={adulto === true} disabled={pendiente} onClick={() => setAdulto(adulto === true ? null : true)}>
                       Sí
                     </OptionButton>
@@ -171,39 +305,39 @@ export function Lanzar({
             ) : null}
             {personal ? (
               <>
-                <Fila etiqueta="Objetivo">
-                  <Tramos clave="objetivo" valor={r.objetivo} onChange={(v) => poner("objetivo", v)} disabled={pendiente} />
+                <Fila etiqueta="Objetivo" delAtleta={suya("objetivo", r.objetivo)}>
+                  <Tramos clave="objetivo" etiqueta="Objetivo" valor={r.objetivo} onChange={(v) => poner("objetivo", v)} disabled={pendiente} />
                 </Fila>
-                <Fila etiqueta="Tiempo objetivo">
+                <Fila etiqueta="Tiempo objetivo" delAtleta={suya("tiempo_objetivo_min", tiempoMin)}>
                   <div className="flex items-center gap-1.5">
-                    <Input inputMode="numeric" aria-label="Horas" value={objetivoH} onChange={(e) => setObjetivoH(e.target.value)} disabled={pendiente} className="h-11 w-16 text-center tabular-nums" />
+                    {numero(objetivo[0], (v) => setObjetivo([v, objetivo[1], ""]), "Horas")}
                     <span className="text-muted-foreground">h</span>
-                    <Input inputMode="numeric" aria-label="Minutos" value={objetivoM} onChange={(e) => setObjetivoM(e.target.value)} disabled={pendiente} className="h-11 w-16 text-center tabular-nums" />
+                    {numero(objetivo[1], (v) => setObjetivo([objetivo[0], v, ""]), "Minutos")}
                     <span className="text-muted-foreground">min</span>
                   </div>
                 </Fila>
-                <Fila etiqueta="Marca reciente">
+                <Fila etiqueta="Marca reciente" delAtleta={suya("marca_s", marcaS) && suya("marca_distancia", r.marca_distancia)}>
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <Tramos clave="marca_distancia" valor={r.marca_distancia} onChange={(v) => poner("marca_distancia", v)} disabled={pendiente} />
-                    <Input inputMode="numeric" aria-label="Horas de la marca" value={marcaH} onChange={(e) => setMarcaH(e.target.value)} disabled={pendiente} className="h-11 w-14 text-center tabular-nums" />
+                    <Tramos clave="marca_distancia" etiqueta="Distancia de la marca" valor={r.marca_distancia} onChange={(v) => poner("marca_distancia", v)} disabled={pendiente} />
+                    {numero(marca[0], (v) => setMarca([v, marca[1], marca[2]]), "Horas de la marca", "w-14")}
                     <span className="text-muted-foreground">h</span>
-                    <Input inputMode="numeric" aria-label="Minutos de la marca" value={marcaM} onChange={(e) => setMarcaM(e.target.value)} disabled={pendiente} className="h-11 w-14 text-center tabular-nums" />
+                    {numero(marca[1], (v) => setMarca([marca[0], v, marca[2]]), "Minutos de la marca", "w-14")}
                     <span className="text-muted-foreground">min</span>
-                    <Input inputMode="numeric" aria-label="Segundos de la marca" value={marcaS} onChange={(e) => setMarcaS(e.target.value)} disabled={pendiente} className="h-11 w-14 text-center tabular-nums" />
+                    {numero(marca[2], (v) => setMarca([marca[0], marca[1], v]), "Segundos de la marca", "w-14")}
                     <span className="text-muted-foreground">s</span>
                   </div>
                 </Fila>
-                <Fila etiqueta="Experiencia">
-                  <Tramos clave="experiencia" valor={r.experiencia} onChange={(v) => poner("experiencia", v)} disabled={pendiente} />
+                <Fila etiqueta="Experiencia" delAtleta={suya("experiencia", r.experiencia)}>
+                  <Tramos clave="experiencia" etiqueta="Experiencia" valor={r.experiencia} onChange={(v) => poner("experiencia", v)} disabled={pendiente} />
                 </Fila>
-                <Fila etiqueta="Volumen semanal (h)">
-                  <Tramos clave="volumen_semanal_h" valor={r.volumen_semanal_h} onChange={(v) => poner("volumen_semanal_h", v)} disabled={pendiente} />
+                <Fila etiqueta="Volumen semanal (h)" delAtleta={suya("volumen_semanal_h", r.volumen_semanal_h)}>
+                  <Tramos clave="volumen_semanal_h" etiqueta="Volumen semanal" valor={r.volumen_semanal_h} onChange={(v) => poner("volumen_semanal_h", v)} disabled={pendiente} />
                 </Fila>
-                <Fila etiqueta="Sesión larga (min)">
-                  <Tramos clave="sesion_larga_min" valor={r.sesion_larga_min} onChange={(v) => poner("sesion_larga_min", v)} disabled={pendiente} />
+                <Fila etiqueta="Sesión larga (min)" delAtleta={suya("sesion_larga_min", r.sesion_larga_min)}>
+                  <Tramos clave="sesion_larga_min" etiqueta="Sesión larga" valor={r.sesion_larga_min} onChange={(v) => poner("sesion_larga_min", v)} disabled={pendiente} />
                 </Fila>
-                <Fila etiqueta="Hidratos en entreno (g/h)">
-                  <Tramos clave="hidratos_entreno_g_h" valor={r.hidratos_entreno_g_h} onChange={(v) => poner("hidratos_entreno_g_h", v)} disabled={pendiente} />
+                <Fila etiqueta="Hidratos en entreno (g/h)" delAtleta={suya("hidratos_entreno_g_h", r.hidratos_entreno_g_h)}>
+                  <Tramos clave="hidratos_entreno_g_h" etiqueta="Hidratos en entreno" valor={r.hidratos_entreno_g_h} onChange={(v) => poner("hidratos_entreno_g_h", v)} disabled={pendiente} />
                 </Fila>
               </>
             ) : null}

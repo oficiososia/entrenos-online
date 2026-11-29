@@ -4,14 +4,13 @@ vi.mock("server-only", () => ({}));
 
 import {
   adultoDesde,
-  cuentasPorGrupo,
-  esPendiente,
-  filasDelGrupo,
   leerBandeja,
   leerEntornoDeLaCarrera,
   leerPendientes,
+  leerSolicitudesDeMisAtletas,
   type FilaDeLaBandeja,
 } from "./queries";
+import { cuentasPorGrupo, esPendiente, estaEnElGrupo, filasDeLaBusqueda, filasDelGrupo, pestanaDe } from "./bandeja";
 
 // La fase de la bandeja la prueba `ciclo.test.ts` (vive en `motor/ciclo.ts`); aquí, las pestañas.
 describe("lo pendiente (D10)", () => {
@@ -53,6 +52,39 @@ describe("las pestañas y el orden (§5.1)", () => {
   it("cuentas por pestaña y guías aparte", () => {
     expect(cuentasPorGrupo(filas)).toMatchObject({ por_revisar: 4, solicitados: 1, aprobados: 1, entregados: 1, guias: 1, todo: 7 });
     expect(filasDelGrupo(filas, "guias").map((f) => f.id)).toEqual(["g"]);
+  });
+  it("QA 2.3: el buscador busca en TODAS las pestañas y cada fila sabe en cuál está", () => {
+    const conNombre = [...filas, { ...fila("x", "entregado", 20), destinatario: { tipo: "atleta" as const, nombre: "Carla Retorno" } }];
+    expect(filasDeLaBusqueda(conNombre, "por_revisar", "").map((f) => f.id)).toEqual(["b", "e", "a", "p"]);
+    const halladas = filasDeLaBusqueda(conNombre, "por_revisar", "carla");
+    expect(halladas.map((f) => f.id)).toEqual(["x"]);
+    expect(estaEnElGrupo(halladas[0]!, "por_revisar")).toBe(false);
+    expect(pestanaDe(halladas[0]!)).toBe("entregados");
+    expect(pestanaDe(fila("r", "rechazado", 1))).toBe("todo");
+    expect(estaEnElGrupo(fila("g", "aprobado", 9, "guia"), "guias")).toBe(true);
+  });
+});
+
+describe("QA 3.4: las peticiones de Nexo, para rellenar «Lanzar»", () => {
+  it("solo las de Nexo con respuestas válidas", async () => {
+    const filtros: string[] = [];
+    const consulta = {
+      select: () => consulta,
+      eq: (c: string, v: string) => (filtros.push(`${c}=${v}`), consulta),
+      not: (c: string) => (filtros.push(`${c} no nulo`), consulta),
+      then: (ok: (r: unknown) => void) =>
+        ok({
+          data: [
+            { athlete_id: "a1", catalogo_id: "c1", solicitud: { objetivo: "terminar", tiempo_objetivo_min: 210 } },
+            { athlete_id: "a2", catalogo_id: "c1", solicitud: { objetivo: "ganar" } },
+            { athlete_id: "a3", catalogo_id: "c2", solicitud: {} },
+          ],
+          error: null,
+        }),
+    };
+    const r = await leerSolicitudesDeMisAtletas({ from: () => consulta } as never);
+    expect(filtros).toEqual(["origen=nexo", "athlete_id no nulo", "solicitud no nulo"]);
+    expect(r).toEqual({ ok: true, datos: [{ athleteId: "a1", catalogoId: "c1", respuestas: { objetivo: "terminar", tiempo_objetivo_min: 210 } }] });
   });
 });
 

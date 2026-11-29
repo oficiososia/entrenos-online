@@ -5,13 +5,14 @@ import { ConmutadorDeEnlaces } from "@/components/ui/conmutador-de-enlaces";
 import { requireCoachPage } from "@/lib/auth";
 import { todayIso } from "@/lib/periodization/utils";
 import { opcionesDelCatalogo } from "@/lib/preparacion-carrera/en-el-calendario";
-import { leerMisAtletas } from "@/lib/preparacion-carrera/motor/queries";
+import { leerMisAtletas, leerSolicitudesDeMisAtletas } from "@/lib/preparacion-carrera/motor/queries";
 import { createClient } from "@/lib/supabase/server";
 
 /**
  * `/competiciones/nuevo` — LANZAR (MOTOR-UNICO.md §5.2): `?para=atleta`
  * (por defecto), `externo` o `guia`; `?catalogo=<id>` trae la carrera ya
- * elegida (desde la ficha del catálogo).
+ * elegida (desde la ficha del catálogo) y `?atleta=<id>`, el atleta. Si el
+ * atleta lo pidió desde Nexo para esa carrera, sus respuestas llegan rellenas.
  */
 const PARA: ParaQuien[] = ["atleta", "externo", "guia"];
 const ROTULO: Record<ParaQuien, string> = { atleta: "Atleta", externo: "Externo", guia: "Guía" };
@@ -23,9 +24,16 @@ export default async function NuevoPage({ searchParams }: { searchParams: Promis
   const uno = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
   const para: ParaQuien = PARA.includes(uno(raw.para) as ParaQuien) ? (uno(raw.para) as ParaQuien) : "atleta";
   const catalogo = uno(raw.catalogo);
+  const atleta = uno(raw.atleta);
   const supabase = await createClient();
-  const [carreras, atletas] = await Promise.all([opcionesDelCatalogo(supabase, todayIso()), leerMisAtletas(supabase, user.id)]);
-  const enlace = (p: ParaQuien) => `/competiciones/nuevo?para=${p}${catalogo && UUID.test(catalogo) ? `&catalogo=${catalogo}` : ""}`;
+  const [carreras, atletas, solicitudes] = await Promise.all([
+    opcionesDelCatalogo(supabase, todayIso()),
+    leerMisAtletas(supabase, user.id),
+    para === "atleta" ? leerSolicitudesDeMisAtletas(supabase) : Promise.resolve(null),
+  ]);
+  const misAtletas = atletas.ok ? atletas.datos : [];
+  const enlace = (p: ParaQuien) =>
+    `/competiciones/nuevo?para=${p}${catalogo && UUID.test(catalogo) ? `&catalogo=${catalogo}` : ""}${p === "atleta" && atleta && UUID.test(atleta) ? `&atleta=${atleta}` : ""}`;
 
   return (
     <div className="mx-auto flex w-full max-w-4xl flex-col gap-4 px-4 py-6 sm:px-6">
@@ -43,8 +51,10 @@ export default async function NuevoPage({ searchParams }: { searchParams: Promis
           key={para}
           para={para}
           carreras={carreras.datos}
-          atletas={atletas.ok ? atletas.datos : []}
+          atletas={misAtletas}
           catalogoInicial={catalogo && UUID.test(catalogo) && carreras.datos.some((c) => c.id === catalogo) ? catalogo : null}
+          atletaInicial={atleta && misAtletas.some((a) => a.id === atleta) ? atleta : null}
+          solicitudes={solicitudes?.ok ? solicitudes.datos : []}
         />
       )}
     </div>

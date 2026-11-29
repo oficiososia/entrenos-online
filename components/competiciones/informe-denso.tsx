@@ -95,12 +95,12 @@ export function InformeDenso({
   /** Lo que va a la derecha del título de cada sección (editar, ocultar). */
   cabeceraDeSeccion?: (s: SeccionDelInforme) => React.ReactNode;
 }) {
+  // Sin plan (el alcance genérico, la guía: no hay plan de nadie) solo falta lo que sale de él: las cifras y el calendario.
   const plan = cifras.plan as PlanDelInforme | undefined;
-  if (!plan) return <p className="text-sm text-muted-foreground">Sin cifras.</p>;
   const oculta = (k: ClaveDeSeccion) => !estaVisible(secciones, k);
   return (
     <div className="flex flex-col gap-5">
-      {conCifras ? (
+      {conCifras && plan ? (
         <section aria-label="Cifras" className="grid grid-cols-2 gap-2 sm:grid-cols-4">
           {filasDeCifras(plan, cifras, {}).map((f) => (
             <div key={f.clave} className={cn("rounded-lg border border-border px-3 py-2", oculta(f.seccion) && "border-dashed opacity-60")}>
@@ -129,7 +129,7 @@ export function InformeDenso({
         ))}
       </section>
 
-      <CalendarioDelPlan plan={plan} carrera={carrera} conTrazas oculto={oculta("dias_previos")} />
+      {plan ? <CalendarioDelPlan plan={plan} carrera={carrera} conTrazas oculto={oculta("dias_previos")} /> : null}
 
       <DiaDeLaCarrera cifras={cifras} conTrazas diaDOculto={oculta("dia_d")} />
 

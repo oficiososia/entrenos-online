@@ -4,7 +4,8 @@
  * Commons, con su autor, su licencia y su página de origen, a una carpeta
  * FUERA del repo. Se puede repetir: lo ya bajado no se vuelve a pedir.
  *
- * QUÉ FOTOS: las de `fotos.json` (al lado): las de cada carrera y unas
+ * QUÉ FOTOS: las de `lib/preparacion-carrera/fotos-de-la-guia.json` (la misma
+ * lista que pinta la app, `fotos-de-la-guia.ts`): las de cada carrera y unas
  * genéricas de correr para cuando no hay de la ciudad. Solo Commons (su API no
  * pide clave; Unsplash y Pexels sí y sus condiciones de API no permiten bajar
  * sin ella) y SOLO con licencias que permiten el uso comercial
@@ -18,14 +19,21 @@
  *   npx tsx scripts/guia-carrera/fotos.ts --clave=maraton-sevilla [--carpeta=<dir>] [--ancho=2000]
  * Deja `<carpeta>/<clave>/NN.jpg` y `<carpeta>/<clave>/fotos.json` (créditos),
  * que lee `generar.ts --fotos=<carpeta>`.
+ *
+ *   npx tsx scripts/guia-carrera/fotos.ts --creditos
+ * Rehace `creditos` en `fotos-de-la-guia.json` (autor, licencia, página y la
+ * miniatura pública de 1280 px que pinta la app) para TODAS las fotos de la
+ * lista, sin descargar ninguna. Se lanza al añadir una foto a la lista.
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
+
+import { titulosDeLaCarrera, type ManifiestoDeFotos } from "@/lib/preparacion-carrera/fotos-de-la-guia";
+import type { FotoDeLaGuia } from "@/lib/preparacion-carrera/guia-carrera";
 
 import { carpetaPorDefecto } from "./salida";
 
-const AQUI = dirname(fileURLToPath(import.meta.url));
+const MANIFIESTO = join(process.cwd(), "lib", "preparacion-carrera", "fotos-de-la-guia.json");
 const USER_AGENT = "guia-carrera-fotos/1.0 (script local de un club; sin datos personales)";
 const API = "https://commons.wikimedia.org/w/api.php";
 
@@ -94,14 +102,39 @@ async function info(titulo: string, ancho: number): Promise<InfoDeCommons | null
   };
 }
 
+const tituloCorto = (titulo: string) => titulo.replace(/^File:/, "").replace(/\.[a-z]+$/i, "");
+
+/** `--creditos`: el crédito y la miniatura pública de cada foto de la lista, en el manifiesto (sin descargar). */
+async function rehacerCreditos(manifiesto: ManifiestoDeFotos): Promise<void> {
+  const titulos = [...new Set([...manifiesto.genericas, ...Object.values(manifiesto.carreras).flat()])];
+  const creditos: Record<string, FotoDeLaGuia> = {};
+  for (const titulo of titulos) {
+    const datos = await info(titulo, 1280);
+    await pausa(500);
+    if (!datos) {
+      console.log(`? ${titulo}: no está en Commons`);
+      continue;
+    }
+    if (!LICENCIAS_ADMITIDAS.test(datos.licencia)) {
+      console.log(`✗ ${titulo}: licencia «${datos.licencia}» no admitida (se salta)`);
+      continue;
+    }
+    creditos[titulo] = { src: datos.thumb.split("?")[0]!, autor: datos.autor, licencia: datos.licencia, licencia_url: datos.licencia_url, origen_url: datos.pagina, titulo: tituloCorto(titulo) };
+    console.log(`✓ ${datos.licencia} · ${datos.autor} · ${titulo}`);
+  }
+  writeFileSync(MANIFIESTO, `${JSON.stringify({ ...manifiesto, creditos }, null, 2)}\n`);
+  console.log(`\n${Object.keys(creditos).length} créditos en ${MANIFIESTO}`);
+}
+
 async function main(): Promise<void> {
+  const manifiesto = JSON.parse(readFileSync(MANIFIESTO, "utf8")) as ManifiestoDeFotos;
+  if (process.argv.includes("--creditos")) return rehacerCreditos(manifiesto);
   const clave = arg("clave");
-  if (!clave) throw new Error("Falta --clave=<clave del catálogo>");
+  if (!clave) throw new Error("Falta --clave=<clave del catálogo> (o --creditos)");
   const ancho = Number(arg("ancho") ?? "2000");
   const base = arg("carpeta") ?? join(carpetaPorDefecto(), "fotos");
-  const manifiesto = JSON.parse(readFileSync(join(AQUI, "fotos.json"), "utf8")) as { genericas: string[]; carreras: Record<string, string[]> };
-  const titulos = [...(manifiesto.carreras[clave] ?? []), ...manifiesto.genericas];
-  if (!manifiesto.carreras[clave]) console.log(`(${clave} no tiene fotos propias en fotos.json: solo las genéricas)`);
+  const titulos = titulosDeLaCarrera(clave, manifiesto);
+  if (!manifiesto.carreras[clave]) console.log(`(${clave} no tiene fotos propias en la lista: solo las genéricas)`);
   const carpeta = join(base, clave);
   mkdirSync(carpeta, { recursive: true });
 
@@ -130,7 +163,7 @@ async function main(): Promise<void> {
       writeFileSync(ruta, Buffer.from(await r.arrayBuffer()));
       await pausa(500);
     }
-    creditos.push({ archivo, titulo: titulo.replace(/^File:/, "").replace(/\.[a-z]+$/i, ""), autor: datos.autor, licencia: datos.licencia, licencia_url: datos.licencia_url, origen_url: datos.pagina });
+    creditos.push({ archivo, titulo: tituloCorto(titulo), autor: datos.autor, licencia: datos.licencia, licencia_url: datos.licencia_url, origen_url: datos.pagina });
     console.log(`✓ ${archivo} · ${datos.licencia} · ${datos.autor} · ${datos.pagina}`);
   }
   writeFileSync(join(carpeta, "fotos.json"), JSON.stringify({ clave, fuente: "Wikimedia Commons", fotos: creditos }, null, 2));

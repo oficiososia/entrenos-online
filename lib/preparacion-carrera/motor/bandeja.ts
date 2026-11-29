@@ -1,0 +1,79 @@
+/**
+ * LA BANDEJA DE COMPETICIONES, la parte PURA (sin `server-only`): pestañas,
+ * orden, búsqueda y cuentas. La usan la página de la bandeja (servidor), el
+ * componente `components/competiciones/bandeja.tsx` (cliente) y
+ * `motor/queries.ts` (el contador del menú). Las lecturas viven en `queries.ts`.
+ */
+import type { FaseDeLaBandeja } from "./ciclo";
+import type { FilaDeLaBandeja } from "./queries";
+
+/** Las pestañas de la bandeja (§5.1). */
+export type GrupoDeLaBandeja = "por_revisar" | "solicitados" | "aprobados" | "entregados" | "guias" | "todo";
+
+export const GRUPO_DE_LA_FASE: Record<FaseDeLaBandeja, Exclude<GrupoDeLaBandeja, "guias" | "todo"> | null> = {
+  generando: "por_revisar",
+  borrador: "por_revisar",
+  en_revision: "por_revisar",
+  d7_por_revisar: "por_revisar",
+  error: "por_revisar",
+  solicitado: "solicitados",
+  aprobado: "aprobados",
+  entregado: "entregados",
+  salio_sola: "entregados",
+  rechazado: null,
+};
+
+/** Orden de las fases en «Todo»: primero lo que le toca hacer al entrenador. */
+const PRIORIDAD_DE_LA_FASE: Record<FaseDeLaBandeja, number> = {
+  d7_por_revisar: 0,
+  error: 1,
+  en_revision: 2,
+  borrador: 3,
+  generando: 4,
+  solicitado: 5,
+  aprobado: 6,
+  entregado: 7,
+  salio_sola: 8,
+  rechazado: 9,
+};
+
+export const esPendiente = (fase: FaseDeLaBandeja) => GRUPO_DE_LA_FASE[fase] === "por_revisar" || GRUPO_DE_LA_FASE[fase] === "solicitados";
+
+/** Las filas de una pestaña, en el orden de la bandeja: fase y, dentro, días a la carrera (las pasadas, al final). */
+export function filasDelGrupo(filas: readonly FilaDeLaBandeja[], grupo: GrupoDeLaBandeja): FilaDeLaBandeja[] {
+  const dentro = filas.filter((f) =>
+    grupo === "todo" ? true : grupo === "guias" ? f.tipo === "guia" : GRUPO_DE_LA_FASE[f.fase] === grupo,
+  );
+  const clave = (d: number | null) => (d === null ? 1e6 : d < 0 ? 1e5 - d : d);
+  return dentro.sort((a, b) => PRIORIDAD_DE_LA_FASE[a.fase] - PRIORIDAD_DE_LA_FASE[b.fase] || clave(a.dias) - clave(b.dias) || a.carrera.nombre.localeCompare(b.carrera.nombre));
+}
+
+/** ¿Está la fila en esa pestaña? (una guía está en la suya y en la de su fase). */
+export const estaEnElGrupo = (f: Pick<FilaDeLaBandeja, "fase" | "tipo">, grupo: GrupoDeLaBandeja): boolean =>
+  grupo === "todo" || (grupo === "guias" ? f.tipo === "guia" : GRUPO_DE_LA_FASE[f.fase] === grupo);
+
+/** La pestaña donde vive una fila (la de su fase; un rechazado solo está en «Todo»). */
+export const pestanaDe = (f: Pick<FilaDeLaBandeja, "fase">): GrupoDeLaBandeja => GRUPO_DE_LA_FASE[f.fase] ?? "todo";
+
+/**
+ * Lo que enseña la bandeja: sin buscar, las filas de la pestaña; buscando, en
+ * TODAS las pestañas (QA 2.3: buscar a alguien ya entregado desde «Por
+ * revisar» no puede dar «Nada.»), y cada una dice luego en cuál está.
+ */
+export function filasDeLaBusqueda(filas: readonly FilaDeLaBandeja[], grupo: GrupoDeLaBandeja, busca: string): FilaDeLaBandeja[] {
+  const sinTildes = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+  const q = sinTildes(busca.trim());
+  if (!q) return filasDelGrupo(filas, grupo);
+  return filasDelGrupo(filas, "todo").filter((f) => sinTildes(`${f.destinatario.nombre} ${f.carrera.nombre} ${f.carrera.ciudad ?? ""}`).includes(q));
+}
+
+export function cuentasPorGrupo(filas: readonly FilaDeLaBandeja[]): Record<GrupoDeLaBandeja, number> {
+  const c: Record<GrupoDeLaBandeja, number> = { por_revisar: 0, solicitados: 0, aprobados: 0, entregados: 0, guias: 0, todo: filas.length };
+  for (const f of filas) {
+    const g = GRUPO_DE_LA_FASE[f.fase];
+    if (g) c[g] += 1;
+    if (f.tipo === "guia") c.guias += 1;
+  }
+  return c;
+}
+

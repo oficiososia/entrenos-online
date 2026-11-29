@@ -303,6 +303,16 @@ Pega UNO A UNO, en este orden, y comprueba que cada uno acaba sin error antes de
    24 → 34, cada arreglo con y sin ella (`lib/preparacion-carrera/migracion-ciclo-arreglos.test.ts`). Después:
    desplegar `entrenos-online` (el cron de D-7 lee `pendiente_posterior`).
 
+35. `35-motor-rol-prueba.sql` — EL MOTOR ADMITE LA CUENTA DE PRUEBA (QA de Competiciones, 29-nov, B1): con el rol `prueba`
+   no se podía lanzar, generar, enmendar, aprobar, entregar, rechazar ni leer nada («No tienes acceso a este informe.»),
+   porque `informe_carrera_lanzar`, `private.informe_es_del_entrenador` (todas las RPC del entrenador de la 30 a la 34 y la
+   RLS de versiones, enmiendas y entregas) y la política `informes_carrera_dueno_select` pedían `fn_is_coach_or_admin()`.
+   Pasan a `fn_es_entrenador()` (coach, admin o prueba), como el resto de la app: lo que cada cuenta ve lo sigue aislando
+   `coach_id = auth.uid()`, así que la de prueba solo toca SUS atletas y SUS expedientes. Al entrenador real no le cambia
+   nada. SOLO CREA Y REEMPLAZA (el `alter policy` no borra nada): vale por el MCP. VA DESPUÉS DE LA 30 → 34. Copia idéntica:
+   `supabase/migrations/20261129100000_motor_rol_prueba.sql`; probada en PGlite sobre la cadena 24 → 35
+   (`lib/preparacion-carrera/migracion-rol-prueba.test.ts`).
+
 Ya aplicada (no repetir): `20261108130000_metas_mensuales_grupo.sql` (metas mensuales).
 
 Después: desplegar la app del entrenador (`entrenos-online`) — el cron que OTORGA las insignias vive ahí.

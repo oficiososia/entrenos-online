@@ -1,0 +1,91 @@
+// @vitest-environment jsdom
+
+/**
+ * LANZAR (QA de Competiciones, 3.4–3.6): el buscador de carrera (nombre,
+ * edición y fecha en castellano, no un select de 83), las respuestas de una
+ * petición de Nexo rellenas y marcadas «del atleta», y el error que dice QUÉ
+ * campo no vale. La server action, de mentira (arrastra server-only).
+ */
+import * as React from "react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+
+const lanzarAction = vi.fn();
+vi.mock("@/app/(app)/competiciones/actions", () => ({ lanzarAction: (...a: unknown[]) => lanzarAction(...a) }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
+vi.mock("sonner", () => ({ toast: { success: vi.fn(), warning: vi.fn(), error: vi.fn() } }));
+
+import { Lanzar, campoQueNoVale, carrerasQueCasan } from "./lanzar";
+
+const C26 = "00000000-0000-4000-8000-000000000026";
+const C27 = "00000000-0000-4000-8000-000000000027";
+const SEV = "00000000-0000-4000-8000-000000000099";
+const CARRERAS = [
+  { id: C26, nombre: "Valencia Trinidad Alfonso Maratón", edicion: 2026, fecha: "2026-12-06", ciudad: "Valencia", distancia: "marathon" },
+  { id: C27, nombre: "Valencia Trinidad Alfonso Maratón", edicion: 2027, fecha: null, ciudad: "Valencia", distancia: "marathon" },
+  { id: SEV, nombre: "Zurich Maratón de Sevilla", edicion: 2027, fecha: "2027-02-21", ciudad: "Sevilla", distancia: "marathon" },
+];
+const CARLA = "00000000-0000-4000-8000-0000000000ca";
+const ATLETAS = [{ id: CARLA, nombre: "Carla Retorno (prueba)", adulto: true }];
+
+describe("el buscador de carrera", () => {
+  it("todas las palabras, sin tildes, también la edición y la fecha", () => {
+    expect(carrerasQueCasan(CARRERAS, "valencia 2027").map((c) => c.id)).toEqual([C27]);
+    expect(carrerasQueCasan(CARRERAS, "sevilla feb").map((c) => c.id)).toEqual([SEV]);
+    expect(carrerasQueCasan(CARRERAS, "MARATON")).toHaveLength(3);
+  });
+
+  it("enseña nombre, edición y fecha en castellano; tocar una la elige", () => {
+    render(<Lanzar para="guia" carreras={CARRERAS} atletas={[]} catalogoInicial={null} />);
+    const lista = screen.getByRole("list", { name: "Carreras" });
+    expect(within(lista).getAllByRole("button")).toHaveLength(3);
+    expect(lista.textContent).toContain("6 dic 2026");
+    expect(lista.textContent).toContain("por anunciar");
+    expect(lista.textContent).not.toContain("2026-12-06");
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "2027 valencia" } });
+    fireEvent.click(within(screen.getByRole("list", { name: "Carreras" })).getByRole("button"));
+    expect(screen.queryByRole("list", { name: "Carreras" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Cambiar" })).toBeTruthy();
+    expect((screen.getByRole("button", { name: "Generar borrador" }) as HTMLButtonElement).disabled).toBe(false);
+  });
+});
+
+describe("con una petición del atleta", () => {
+  const solicitudes = [{ athleteId: CARLA, catalogoId: C26, respuestas: { objetivo: "mejorar" as const, tiempo_objetivo_min: 210, experiencia: "repite" as const } }];
+
+  it("llegan rellenas y marcadas «del atleta» hasta que se cambian", () => {
+    render(<Lanzar para="atleta" carreras={CARRERAS} atletas={ATLETAS} catalogoInicial={C26} atletaInicial={CARLA} solicitudes={solicitudes} />);
+    expect(screen.getAllByText("del atleta")).toHaveLength(3);
+    expect((screen.getByRole("textbox", { name: "Horas" }) as HTMLInputElement).value).toBe("3");
+    expect((screen.getByRole("textbox", { name: "Minutos" }) as HTMLInputElement).value).toBe("30");
+    fireEvent.click(within(screen.getByRole("radiogroup", { name: "Objetivo" })).getByText("Competir"));
+    expect(screen.getAllByText("del atleta")).toHaveLength(2);
+  });
+
+  it("y llegan también al elegir el atleta después", () => {
+    render(<Lanzar para="atleta" carreras={CARRERAS} atletas={ATLETAS} catalogoInicial={C26} solicitudes={solicitudes} />);
+    expect(screen.queryAllByText("del atleta")).toHaveLength(0);
+    fireEvent.change(screen.getByLabelText("Atleta"), { target: { value: CARLA } });
+    expect(screen.getAllByText("del atleta")).toHaveLength(3);
+  });
+});
+
+describe("QA 3.6: qué campo no vale", () => {
+  it("el tiempo objetivo de 99 h, la marca fuera de rango y la distancia que falta", () => {
+    const base = { tiempoObjetivoMin: null, objetivoEscrito: false, marcaS: null, marcaEscrita: false, marcaDistancia: null };
+    expect(campoQueNoVale({ ...base, tiempoObjetivoMin: 99 * 60, objetivoEscrito: true })).toBe("Tiempo objetivo: entre 10 min y 50 h.");
+    expect(campoQueNoVale({ ...base, marcaS: 120, marcaEscrita: true, marcaDistancia: "5k" })).toBe("Marca reciente: entre 10 min y 10 h.");
+    expect(campoQueNoVale({ ...base, marcaS: 1500, marcaEscrita: true })).toBe("Falta la distancia de la marca.");
+    expect(campoQueNoVale({ ...base, tiempoObjetivoMin: 210, objetivoEscrito: true })).toBeNull();
+  });
+
+  it("en pantalla, sin llamar al servidor", () => {
+    lanzarAction.mockReset();
+    render(<Lanzar para="externo" carreras={CARRERAS} atletas={[]} catalogoInicial={SEV} />);
+    fireEvent.change(screen.getByLabelText("Etiqueta"), { target: { value: "Pedro" } });
+    fireEvent.change(screen.getByRole("textbox", { name: "Horas" }), { target: { value: "99" } });
+    fireEvent.click(screen.getByRole("button", { name: "Generar borrador" }));
+    expect(screen.getByRole("alert").textContent).toBe("Tiempo objetivo: entre 10 min y 50 h.");
+    expect(lanzarAction).not.toHaveBeenCalled();
+  });
+});

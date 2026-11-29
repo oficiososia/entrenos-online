@@ -492,6 +492,10 @@ function HojaRecorrido({ guia, mapa }: { guia: GuiaDeCarrera; mapa: string | nul
       <Cabecera n={g.numeros.recorrido} titulo="El recorrido" icono={Route} entradilla={g.textos.recorrido} />
       {mapa ? (
         <img className="mapa a-sangre" src={mapa} alt="Mapa de la salida y la meta" />
+      ) : g.recorrido.salida || g.recorrido.meta ? (
+        <p className="cuerpo aviso-suave">
+          <MapPin size={14} /> Salida: {g.recorrido.salida?.lugar ?? "—"} · Meta: {g.recorrido.meta?.lugar ?? "—"}
+        </p>
       ) : (
         <p className="cuerpo aviso-suave">
           <MapPin size={14} /> Sin mapa: la salida y la meta aún no están situadas.

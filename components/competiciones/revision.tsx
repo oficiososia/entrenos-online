@@ -12,6 +12,12 @@
  * Generar o Rechazar (D12) una petición; Regenerar, Descartar y Aprobar un
  * borrador (con el modo D-7, D1, y los canales); Entregar lo aprobado.
  *
+ * UNA GUÍA se ve tal como saldrá: el pintor de verdad (`vista-de-la-guia.tsx`)
+ * en móvil o A4, con «Abrir»; sus textos, para editarlos y ocultarlos, en
+ * «Textos». Un informe personal: la revisión densa, su A4 y, si le llega por
+ * correo (una petición pública), el correo tal como lo recibirá. La guía no se rehace a D-7 (`sin_d7`):
+ * los días que faltan salen en neutro, no en rojo.
+ *
  * iPad: horizontal (≥ 1280) vista a la izquierda y datos a la derecha;
  * vertical, pestañas y la barra de acciones fija abajo. Sin hover: todo son
  * botones de 44 px. La monta `app/(app)/competiciones/[id]/page.tsx`.
@@ -43,6 +49,7 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { fmtHoraDelDiaD, TEXTO_DEL_DIA_D } from "@/lib/preparacion-carrera/dia-d";
+import type { CorreoParaVer } from "@/lib/preparacion-carrera/correo-html";
 import type { CifrasDelInforme, FotoDeLaCarrera, RespuestasDelFormulario, SeccionDelInforme } from "@/lib/preparacion-carrera/modelo";
 import { LIMITES_NUMERICOS_DE_RESPUESTA, VALORES_DE_RESPUESTA } from "@/lib/preparacion-carrera/modelo";
 import type { CambioMaterial, DecisionDeLaD7, FaseDeLaBandeja, ModoD7 } from "@/lib/preparacion-carrera/motor/ciclo";
@@ -53,8 +60,11 @@ import { cn } from "@/lib/utils";
 
 import { CAMBIO_MATERIAL, CANAL, DECISION_D7, ESTADO_DE_VERSION, FASE, fmtDiaCorto, fmtMomento, MODO_D7, RESULTADO } from "./etiquetas";
 import type { FilaDelHistorial } from "./historial";
+import { InformeA4 } from "./informe-a4";
 import { filasDeCifras, InformeDenso, TrazaCorta } from "./informe-denso";
 import { ROTULOS_DE_RESPUESTA } from "./lanzar";
+import { abrirLaGuia, SelectorDeFormato, useGuiaDeLaVersion, VistaDeLaGuia, type FormatoDeLaVista } from "./vista-de-la-guia";
+import { VistaDelCorreo } from "./vista-del-correo";
 
 export interface CanalDisponible {
   canal: Canal;
@@ -64,6 +74,12 @@ export interface CanalDisponible {
 
 export interface DatosDeLaRevision {
   informeId: string;
+  /** Una guía (alcance genérico) se ve con su pintor; un personal, en denso. */
+  tipo: "personal" | "guia";
+  /** ¿Se rehace a D-7? (`d7_modo` distinto de `sin_d7`): si no, los días que faltan van en neutro. */
+  d7Aplica: boolean;
+  /** El correo de entrega tal como lo recibirá la persona (solo una petición pública); null = no le llega por correo. */
+  correo: CorreoParaVer | null;
   hoy: string;
   fase: FaseDeLaBandeja;
   destinatario: string;
@@ -110,6 +126,24 @@ export interface DatosDeLaRevision {
 }
 
 type Pestana = "vista" | "cifras" | "secciones" | "historial";
+
+/** Lo que se ve de una guía en la columna de la vista; y de un informe personal. */
+type VistaDeGuia = FormatoDeLaVista | "textos" | "correo";
+type VistaDePersonal = "revision" | "a4" | "correo";
+
+/** Una huella corta de lo que se ve (para volver a pedir la guía tras una enmienda). */
+function selloDe(partes: readonly unknown[]): string {
+  const t = JSON.stringify(partes);
+  let h = 0;
+  for (let i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) | 0;
+  return `${t.length}-${(h >>> 0).toString(36)}`;
+}
+
+/** «D-5» (en rojo si urge) o, si la D-7 no aplica, «faltan 5 días» en neutro. */
+function DiasQueFaltan({ dias, urge, d7Aplica }: { dias: number; urge: boolean; d7Aplica: boolean }) {
+  if (!d7Aplica) return <span> · {dias === 0 ? "hoy" : dias === 1 ? "falta 1 día" : `faltan ${dias} días`}</span>;
+  return <span className={cn(" font-mono", urge && "font-semibold text-destructive")}> · D-{dias}</span>;
+}
 
 /* ── Piezas ───────────────────────────────────────────────────────────────── */
 
@@ -551,6 +585,14 @@ function fmtValor(v: unknown): string {
 export function Revision({ datos }: { datos: DatosDeLaRevision }) {
   const router = useRouter();
   const [pestana, setPestana] = React.useState<Pestana>("vista");
+  const [verGuia, setVerGuia] = React.useState<VistaDeGuia>("movil");
+  const [verPersonal, setVerPersonal] = React.useState<VistaDePersonal>("revision");
+  const esGuia = datos.tipo === "guia";
+  const guiaPedida = useGuiaDeLaVersion(
+    datos.informeId,
+    esGuia && datos.version?.cifras ? datos.version.n : 0,
+    selloDe([datos.version?.n, datos.version?.estado, datos.nota, datos.secciones.map((s) => [s.clave, s.visible !== false, s.texto])]),
+  );
   const [editando, setEditando] = React.useState<string | null>(null);
   const [respuesta, setRespuesta] = React.useState<keyof RespuestasDelFormulario | null>(null);
   const [regla, setRegla] = React.useState<string | null>(null);
@@ -630,7 +672,7 @@ export function Revision({ datos }: { datos: DatosDeLaRevision }) {
     </div>
   );
 
-  const vista = v?.cifras && v.foto ? (
+  const textos = v?.cifras && v.foto ? (
     <div className="flex flex-col gap-3">
       {editable ? (
         <div className="rounded-lg border border-dashed border-border px-3 py-2 text-sm">
@@ -705,8 +747,67 @@ export function Revision({ datos }: { datos: DatosDeLaRevision }) {
         }
       />
     </div>
+  ) : null;
+
+  const sinContenido = <p className="text-sm text-muted-foreground">{v?.estado === "generando" ? "Generando…" : v?.error ? `Error: ${v.error}` : "Sin versión."}</p>;
+  const vista = !textos || !v ? (
+    sinContenido
+  ) : esGuia ? (
+    <div className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <SelectorDeFormato formato={verGuia} onCambio={setVerGuia}>
+          {datos.correo ? (
+            <OptionButton selected={verGuia === "correo"} onClick={() => setVerGuia("correo")} className="min-h-11 px-4 text-sm">
+              Correo
+            </OptionButton>
+          ) : null}
+          <OptionButton selected={verGuia === "textos"} onClick={() => setVerGuia("textos")} className="min-h-11 px-4 text-sm">
+            Textos
+          </OptionButton>
+        </SelectorDeFormato>
+        <Button
+          variant="outline"
+          size="lg"
+          className="ml-auto min-h-11"
+          disabled={!guiaPedida.datos}
+          onClick={() => guiaPedida.datos && abrirLaGuia(guiaPedida.datos, verGuia === "movil" ? "movil" : "a4", false)}
+        >
+          Abrir ↗
+        </Button>
+      </div>
+      {verGuia === "textos" ? (
+        textos
+      ) : verGuia === "correo" && datos.correo ? (
+        <VistaDelCorreo correo={datos.correo} />
+      ) : verGuia === "correo" ? null : (
+        <VistaDeLaGuia datos={guiaPedida.datos} error={guiaPedida.error} formato={verGuia} />
+      )}
+    </div>
   ) : (
-    <p className="text-sm text-muted-foreground">{v?.estado === "generando" ? "Generando…" : v?.error ? `Error: ${v.error}` : "Sin versión."}</p>
+    <div className="flex flex-col gap-3">
+      <div role="radiogroup" aria-label="Vista" className="flex flex-wrap gap-1.5">
+        {(
+          [
+            ["revision", "Revisión"],
+            ["a4", "A4"],
+            ...(datos.correo ? ([["correo", "Correo"]] as const) : []),
+          ] as const
+        ).map(([k, rotulo]) => (
+          <OptionButton key={k} selected={verPersonal === k} onClick={() => setVerPersonal(k)} className="min-h-11 px-4 text-sm">
+            {rotulo}
+          </OptionButton>
+        ))}
+      </div>
+      {verPersonal === "a4" && v.foto && v.cifras ? (
+        <div className="overflow-x-auto rounded-lg border border-border bg-neutral-200 p-3">
+          <InformeA4 datos={{ carrera: v.foto, cifras: v.cifras, secciones: datos.secciones, respuestas: v.respuestas, version: v.n, fecha: null }} />
+        </div>
+      ) : verPersonal === "correo" && datos.correo ? (
+        <VistaDelCorreo correo={datos.correo} />
+      ) : (
+        textos
+      )}
+    </div>
   );
 
   const cifras =
@@ -831,6 +932,8 @@ export function Revision({ datos }: { datos: DatosDeLaRevision }) {
                         onClick={() => {
                           setEditando(s.clave);
                           setPestana("vista");
+                          if (esGuia) setVerGuia("textos");
+                          else setVerPersonal("revision");
                         }}
                       >
                         ✎
@@ -903,7 +1006,7 @@ export function Revision({ datos }: { datos: DatosDeLaRevision }) {
           <span className="text-sm tabular-nums text-muted-foreground">
             {fmtDiaCorto(datos.carrera.fecha, datos.hoy)}
             {datos.dias !== null && datos.dias >= 0 ? (
-              <span className={cn(" font-mono", datos.dias <= 7 && datos.fase !== "entregado" && datos.fase !== "salio_sola" && "font-semibold text-destructive")}> · D-{datos.dias}</span>
+              <DiasQueFaltan dias={datos.dias} d7Aplica={datos.d7Aplica} urge={datos.dias <= 7 && datos.fase !== "entregado" && datos.fase !== "salio_sola"} />
             ) : null}
           </span>
           <Badge variant="outline">{FASE[datos.fase]}</Badge>

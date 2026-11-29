@@ -62,6 +62,11 @@
  *      `--atleta-dir=`): Carla en `E2E_TEST_ATHLETE_EMAIL` /
  *      `E2E_TEST_ATHLETE_PASSWORD` (la que usa el arnés de la app del atleta,
  *      `tests/.auth/atleta-prueba.json`) y Ana en `E2E_TEST_ATHLETE_2_*`.
+ *      Y los CONSENTIMIENTOS que Nexo exige para pasar de `/consentimientos`
+ *      (términos y salud, versión vigente; nunca el de IA), con la service role,
+ *      `origen = 'migracion'` y la marca de prueba delante del texto
+ *      (`lib/consentimientos/de-prueba.ts`; decisión del dueño, 29-nov). Solo a
+ *      fichas leídas con `is_test = true` de esta cuenta; solo lo que falta.
  *   4. Comprueba la RLS COMO ESOS USUARIOS: el entrenador de prueba solo ve lo
  *      suyo, no ve el grupo ni el atleta del entrenador real, no puede escribir
  *      la biblioteca compartida ni cambiarse el rol; cada atleta ve SOLO su
@@ -103,6 +108,7 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
 import type { Database, Json } from "@/lib/database.types";
 import { compactarStreams } from "@/lib/actividades/streams";
+import { consentimientosDePrueba, type FichaDePrueba } from "@/lib/consentimientos/de-prueba";
 import { crearGrupo, guardarHerenciaDelGrupo } from "@/lib/grupos/grupos-escritura";
 import { aplicarPlanDelGrupo, crearPlanDelGrupo, ponerHueco } from "@/lib/grupos/plan-del-grupo-escritura";
 import { cargarTraducciones } from "@/lib/grupos/plan-del-grupo-queries";
@@ -471,6 +477,48 @@ async function asegurarAtletasConUsuario(adm: Sb, sb: Sb, coachUid: string): Pro
     console.log(`   ✗ no está la app del atleta en ${path.dirname(ENV_LOCAL_ATLETA)} (--atleta-dir=): copia a mano esas variables de .env.local`);
   }
   return hechos;
+}
+
+/**
+ * Los consentimientos que exige Nexo (términos y salud, versión vigente) para
+ * los atletas de prueba CON usuario, con la marca de prueba
+ * (`lib/consentimientos/de-prueba.ts`; decisión del dueño, QA 29-nov B2). Las
+ * fichas se leen con `is_test = true` y de la cuenta de prueba EN LA MISMA
+ * consulta: una ficha real no puede llegar aquí. Idempotente: solo lo que
+ * falta según la regla de Nexo. Sin `escribir`, solo dice qué daría.
+ */
+async function asegurarConsentimientosDePrueba(adm: Sb, coachUid: string, athleteIds: string[], escribir: boolean): Promise<void> {
+  if (athleteIds.length === 0) return;
+  const { data: fichas, error } = await adm
+    .from("athletes")
+    .select("id, first_name, is_test, email")
+    .eq("coach_id", coachUid)
+    .eq("is_test", true)
+    .in("id", athleteIds);
+  if (error) throw new Error(`leer las fichas de prueba: ${error.message}`);
+  const deprueba = (fichas ?? []) as Array<FichaDePrueba & { first_name: string }>;
+  if (deprueba.length !== athleteIds.length) throw new Error("alguna ficha no es is_test de la cuenta de prueba: no se da ningún consentimiento.");
+
+  const { data: vig, error: vErr } = await (adm.from("consentimientos_vigentes" as "athletes") as unknown as ReturnType<Sb["from"]>)
+    .select("athlete_id, tipo, otorgado, version, en")
+    .in("athlete_id", athleteIds);
+  if (vErr) throw new Error(`leer sus consentimientos: ${vErr.message}`);
+  const vigentes = ((vig ?? []) as unknown as Array<Record<string, unknown>>).map((v) => ({
+    athlete_id: String(v.athlete_id),
+    tipo: String(v.tipo),
+    otorgado: v.otorgado === true,
+    version: String(v.version ?? ""),
+    en: String(v.en ?? ""),
+  }));
+
+  const filas = consentimientosDePrueba(deprueba, vigentes);
+  for (const f of deprueba) {
+    const suyas = filas.filter((x) => x.athlete_id === f.id).map((x) => `${x.tipo} ${x.version}`);
+    console.log(`   consentimientos de ${f.first_name}: ${suyas.length ? `${escribir ? "dados" : "daría"} ${suyas.join(", ")} (marca de prueba, origen migracion)` : "ya los tiene"}`);
+  }
+  if (!escribir || filas.length === 0) return;
+  const { error: iErr } = await (adm.from("consentimientos" as "athletes") as unknown as ReturnType<Sb["from"]>).insert(filas as never);
+  if (iErr) throw new Error(`dar los consentimientos de prueba: ${iErr.message}`);
 }
 
 /** Las credenciales de los atletas, de las variables (para --check). */
@@ -1367,6 +1415,18 @@ async function main(): Promise<void> {
       console.log(`Usuario de ${a.nombre}: ${a.email} ${ua ? `YA EXISTE (${ua.id}): se reutiliza` : "se crearía ya confirmado"} · credenciales en ${a.envEmail} / ${a.envPassword}`);
     }
     console.log(`   (en .env.local y en ${ENV_LOCAL_ATLETA})`);
+    if (u) {
+      const ids: string[] = [];
+      for (const a of ATLETAS_CON_USUARIO) {
+        const f = await fichaDe(adm, u.id, a.nombre);
+        if (f) ids.push(f.id);
+      }
+      await asegurarConsentimientosDePrueba(adm, u.id, ids, false).catch((e: unknown) =>
+        console.log(`   ✗ consentimientos: ${e instanceof Error ? e.message : e}`),
+      );
+    } else {
+      console.log("Consentimientos de Nexo (términos y salud, con la marca de prueba): se darían a Carla y Ana");
+    }
     console.log("\nENSAYO: no se ha escrito nada. Para crear: npm run entrenador:prueba -- --apply");
     return;
   }
@@ -1380,6 +1440,7 @@ async function main(): Promise<void> {
   await sembrarPicosDeTp(sb, uid, HOY);
   console.log("\nAtletas con usuario (app del atleta):");
   const atletas = await asegurarAtletasConUsuario(adm, sb, uid);
+  await asegurarConsentimientosDePrueba(adm, uid, atletas.map((h) => h.athleteId), true);
   console.log("\nRLS, como la cuenta de prueba:");
   const ok = await comprobarRls(sb, adm, uid);
   console.log("\nRLS, como los atletas de prueba:");

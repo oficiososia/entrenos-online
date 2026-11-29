@@ -8,13 +8,16 @@ import { createClient } from "@/lib/supabase/server";
 
 /**
  * `/competiciones/catalogo` — EL CATÁLOGO COMÚN de carreras (MOTOR-UNICO.md
- * §10): las fichas de hace un mes en adelante, por fecha. Cada una abre su
+ * §10): las fichas de hace un mes en adelante, por fecha, y detrás las
+ * ediciones que aún no tienen fecha (Valencia 2027). Cada una abre su
  * ficha (`/competiciones/catalogo/[id]`), desde donde se lanza un informe.
  */
 export default async function CatalogoPage() {
   await requireCoachPage();
   const hoy = todayIso();
-  const r = await leerCatalogo(await createClient(), { desde: sumarDias(hoy, -31) });
+  const desde = sumarDias(hoy, -31);
+  // Sin `desde` en la consulta: dejaría fuera las ediciones sin fecha (va por fecha, las nulas al final).
+  const r = await leerCatalogo(await createClient());
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-col px-4 py-6 sm:px-6">
       <CabeceraDeCompeticiones actual="catalogo" />
@@ -25,15 +28,18 @@ export default async function CatalogoPage() {
       ) : (
         <CatalogoTabla
           hoy={hoy}
-          filas={r.datos.map((c) => ({
-            id: c.id,
-            nombre: c.nombre,
-            fecha: c.fecha,
-            ciudad: c.ciudad,
-            deporte: c.deporte,
-            distancia: c.distancia_oficial ?? c.distancia,
-            confirmada: c.fecha_estado.startsWith("confirmada"),
-          }))}
+          filas={r.datos
+            .filter((c) => c.fecha === null || c.fecha >= desde)
+            .map((c) => ({
+              id: c.id,
+              nombre: c.nombre,
+              edicion: c.edicion,
+              fecha: c.fecha,
+              ciudad: c.ciudad,
+              deporte: c.deporte,
+              distancia: c.distancia_oficial ?? c.distancia,
+              confirmada: c.fecha_estado.startsWith("confirmada"),
+            }))}
         />
       )}
     </div>

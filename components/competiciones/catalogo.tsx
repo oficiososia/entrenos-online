@@ -2,20 +2,23 @@
 
 /**
  * EL CATÁLOGO COMÚN de carreras (`carreras_catalogo`) en una tabla densa con
- * buscador: carrera, fecha, sede, deporte, distancia y cómo de segura es la
- * fecha; cada fila abre su ficha. Lo monta `app/(app)/competiciones/catalogo/page.tsx`.
+ * buscador: carrera, edición, fecha, sede, deporte, distancia y cómo de segura
+ * es la fecha (dos ediciones de la misma carrera se ven como dos filas con su
+ * año); cada fila abre su ficha. Lo monta `app/(app)/competiciones/catalogo/page.tsx`.
  */
 
 import Link from "next/link";
 import * as React from "react";
 
 import { Input } from "@/components/ui/input";
+import { nombreDelDeporte } from "@/lib/preparacion-carrera/ficha-del-catalogo";
 
 import { fmtDiaCorto } from "./etiquetas";
 
 export interface FilaDelCatalogo {
   id: string;
   nombre: string;
+  edicion: number;
   fecha: string | null;
   ciudad: string | null;
   deporte: string;
@@ -28,7 +31,7 @@ const sinTildes = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLo
 export function CatalogoTabla({ filas, hoy }: { filas: FilaDelCatalogo[]; hoy: string }) {
   const [busca, setBusca] = React.useState("");
   const q = sinTildes(busca.trim());
-  const vistas = q ? filas.filter((f) => sinTildes(`${f.nombre} ${f.ciudad ?? ""} ${f.distancia ?? ""}`).includes(q)) : filas;
+  const vistas = q ? filas.filter((f) => sinTildes(`${f.nombre} ${f.edicion} ${f.ciudad ?? ""} ${f.distancia ?? ""} ${nombreDelDeporte(f.deporte)}`).includes(q)) : filas;
   return (
     <div className="flex flex-col gap-3">
       <Input type="search" value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar" aria-label="Buscar" className="h-11 max-w-xs" />
@@ -37,6 +40,7 @@ export function CatalogoTabla({ filas, hoy }: { filas: FilaDelCatalogo[]; hoy: s
           <thead className="bg-muted/50 text-left text-xs uppercase tracking-wide text-muted-foreground">
             <tr>
               <th scope="col" className="px-3 py-2 font-medium">Carrera</th>
+              <th scope="col" className="px-3 py-2 font-medium">Edición</th>
               <th scope="col" className="px-3 py-2 font-medium">Fecha</th>
               <th scope="col" className="px-3 py-2 font-medium">Sede</th>
               <th scope="col" className="hidden px-3 py-2 font-medium lg:table-cell">Deporte</th>
@@ -46,7 +50,7 @@ export function CatalogoTabla({ filas, hoy }: { filas: FilaDelCatalogo[]; hoy: s
           <tbody>
             {vistas.length === 0 ? (
               <tr>
-                <td colSpan={5} className="px-3 py-6 text-center text-muted-foreground">
+                <td colSpan={6} className="px-3 py-6 text-center text-muted-foreground">
                   Nada.
                 </td>
               </tr>
@@ -58,12 +62,13 @@ export function CatalogoTabla({ filas, hoy }: { filas: FilaDelCatalogo[]; hoy: s
                       {f.nombre}
                     </Link>
                   </td>
+                  <td className="px-3 py-1 tabular-nums">{f.edicion}</td>
                   <td className="whitespace-nowrap px-3 py-1 tabular-nums">
-                    {fmtDiaCorto(f.fecha, hoy)}
+                    {f.fecha ? fmtDiaCorto(f.fecha, hoy) : "por anunciar"}
                     {f.fecha && !f.confirmada ? <span className="text-muted-foreground"> ?</span> : null}
                   </td>
                   <td className="px-3 py-1">{f.ciudad ?? "—"}</td>
-                  <td className="hidden px-3 py-1 text-xs text-muted-foreground lg:table-cell">{f.deporte}</td>
+                  <td className="hidden px-3 py-1 text-xs text-muted-foreground lg:table-cell">{nombreDelDeporte(f.deporte)}</td>
                   <td className="px-3 py-1 text-xs">{f.distancia ?? "—"}</td>
                 </tr>
               ))

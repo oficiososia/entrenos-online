@@ -285,11 +285,19 @@ async function llamar(cliente: ClienteDelServidor, fn: string, args: Record<stri
   }
 }
 
-/** El motivo de las RPC del motor («<rpc>: <motivo>», migración 20261128160000) → un texto corto para la pantalla. */
+/**
+ * El motivo de las RPC del motor («<rpc>: <motivo>», migraciones 30 → 35) → un
+ * texto corto para la pantalla. Un motivo, un texto; `no_es_tuyo` depende de
+ * la RPC (`MOTIVO_SEGUN_LA_RPC`): al LANZAR aún no hay informe y lo que falla
+ * es el rol de la cuenta; en las demás, el informe es de otro (o ya no está:
+ * la base no los distingue para no decir qué existe). Sin el motor en la base,
+ * `llamar` lo dice antes («Falta activar…»).
+ */
 const MOTIVOS_DE_LA_BASE: Record<string, string> = {
-  no_es_tuyo: "No tienes acceso a este informe.",
+  no_es_tuyo: "Ese informe no es tuyo o ya no existe.",
   no_es_tu_atleta: "Ese atleta no es tuyo.",
   no_es_tu_carrera: "Esa carrera no es tuya.",
+  no_es_tu_ficha: "Esa ficha no es tuya.",
   destino_no_valido: "Falta a quién va.",
   falta_la_carrera: "Elige la carrera.",
   carrera_no_encontrada: "La carrera ya no está en el catálogo.",
@@ -299,7 +307,14 @@ const MOTIVOS_DE_LA_BASE: Record<string, string> = {
   ruta_no_valida: "Esa enmienda no vale.",
   valor_no_valido: "Ese valor no vale.",
   final_no_valido: "La estructura final no vale.",
+  contenido_no_valido: "El contenido de la versión no vale.",
+  contenido_inmutable: "Esa versión ya no se puede cambiar.",
+  solo_se_anade: "Eso ya no se puede cambiar.",
+  transicion_no_valida: "Esa versión ya cambió de estado: recarga.",
+  canal_no_valido: "Ese canal no existe.",
   canal_no_disponible: "Ese canal no está disponible para este destinatario.",
+  resultado_no_valido: "El resultado de la entrega no vale.",
+  sin_prueba_de_envio: "Falta la prueba de que se envió.",
   version_no_abierta: "Esa versión ya no está abierta: recarga.",
   version_vieja: "La versión cambió entretanto: recarga.",
   ya_generando: "Ya se está generando una versión.",
@@ -310,14 +325,47 @@ const MOTIVOS_DE_LA_BASE: Record<string, string> = {
   hay_borrador: "Hay un borrador abierto: descártalo antes.",
   no_aprobada: "Esa versión no está aprobada.",
   no_descartable: "Esa versión ya no se puede descartar.",
-  falta_a_mano: "Pendiente de activar.",
+  no_es_d7: "Esa versión no es la de D-7.",
+  no_toca_d7: "Aún no toca la D-7.",
+  modo_no_permite: "El modo de la D-7 no lo permite.",
+  falta_a_mano: "Falta pegar en la base la parte a mano (la 30b).",
+  retirada: "Esa función ya no se usa: recarga la página.",
   demasiadas_hoy: "Demasiadas por hoy.",
   pendiente_posterior: "Hay algo pendiente después de lo entregado: revísalo.",
 };
 
+/** Los motivos cuyo texto depende de la RPC que lo da. */
+const MOTIVO_SEGUN_LA_RPC: Record<string, Record<string, string>> = {
+  informe_carrera_lanzar: { no_es_tuyo: "Tu cuenta no puede preparar informes." },
+};
+
 export function mensajeDeLaBase(m: string): string {
-  const motivo = /:\s*([a-z_]+)/.exec(m)?.[1];
-  return (motivo && MOTIVOS_DE_LA_BASE[motivo]) || "No se pudo guardar.";
+  const [, rpc, motivo] = /^\s*(?:([a-z_]+):\s*)?([a-z_]+)/.exec(m) ?? [];
+  if (rpc && motivo && MOTIVOS_DE_LA_BASE[motivo]) return MOTIVO_SEGUN_LA_RPC[rpc]?.[motivo] ?? MOTIVOS_DE_LA_BASE[motivo];
+  // Sin EXECUTE (sin sesión, o un rol que no es `authenticated`).
+  if (/permission denied/i.test(m)) return "Tu sesión no puede hacer esto: vuelve a entrar.";
+  return "No se pudo guardar.";
+}
+
+/** Los nombres, en la pantalla, de las respuestas de Lanzar (las de `validarRespuestas`). */
+const NOMBRE_DE_LA_RESPUESTA: Record<string, string> = {
+  objetivo: "el objetivo",
+  tiempo_objetivo_min: "el tiempo objetivo",
+  marca_distancia: "la distancia de la marca",
+  marca_s: "el tiempo de la marca",
+  experiencia: "la experiencia",
+  volumen_semanal_h: "el volumen semanal",
+  sesion_larga_min: "la sesión larga",
+  hidratos_entreno_g_h: "los hidratos en entreno",
+};
+
+/** «Alguna respuesta no vale.», diciendo cuál (la primera que no pasa `validarRespuestas`). */
+export function mensajeDeRespuestasNoValidas(respuestas: unknown): string {
+  const o = respuestas && typeof respuestas === "object" && !Array.isArray(respuestas) ? (respuestas as Record<string, unknown>) : null;
+  const mala = o ? Object.entries(o).find(([k, v]) => validarRespuestas({ [k]: v }) === null)?.[0] : undefined;
+  if (!mala) return MOTIVOS_DE_LA_BASE.respuestas_no_validas;
+  const nombre = NOMBRE_DE_LA_RESPUESTA[mala];
+  return nombre ? `No vale ${nombre}.` : MOTIVOS_DE_LA_BASE.respuestas_no_validas;
 }
 
 /** El motivo de `validarEnmienda` (motor/enmiendas.ts) → un texto corto para la pantalla. */
@@ -601,7 +649,7 @@ export async function lanzar(cliente: ClienteDelServidor, coachId: string, p: Pe
   if (typeof destino === "string") return { ok: false, error: destino };
   if (!esUuid(p.catalogoId)) return { ok: false, error: "Elige la carrera." };
   const respuestas = destino.tipo === "guia" ? {} : validarRespuestas(p.respuestas ?? {});
-  if (!respuestas) return { ok: false, error: "Alguna respuesta no vale." };
+  if (!respuestas) return { ok: false, error: mensajeDeRespuestasNoValidas(p.respuestas) };
   const adulto = destino.tipo === "guia" ? null : typeof p.adulto === "boolean" ? p.adulto : null;
   const r = await llamar(cliente, RPC_MOTOR.lanzar, { p_destino: destino, p_catalogo_id: p.catalogoId, p_respuestas: respuestas, p_adulto: adulto });
   if (!r.ok) return r;

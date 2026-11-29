@@ -1,0 +1,143 @@
+"use client";
+
+/**
+ * LA GUÍA TAL COMO SALDRÁ, dentro de la app. Pide a `/competiciones/[id]/guia`
+ * la guía ya armada de la versión y la pinta AQUÍ, en el navegador, con el
+ * pintor de verdad (`lib/preparacion-carrera/guia-html.ts` → `GuiaCarrera`, el
+ * mismo HTML que el PDF del script; en el servidor de Next no hay
+ * `react-dom/server`). Se enseña en un `<iframe srcDoc>` sin scripts (la app no
+ * se deja enmarcar, X-Frame-Options DENY, y `srcDoc` no es una carga),
+ * escalado al ancho que haya y sin barra propia: se desplaza la página.
+ * «Abrir» y «Guardar en PDF» abren ese mismo documento solo, en otra pestaña
+ * (el segundo, con el diálogo de imprimir y su tamaño de página).
+ *
+ * La montan la revisión de una guía (`revision.tsx`) y su hoja para imprimir
+ * (`imprimir-la-guia.tsx`). `sello` cambia cuando cambia lo que se ve (una
+ * enmienda, una sección oculta): entonces se vuelve a pedir.
+ */
+import * as React from "react";
+
+import { OptionButton } from "@/components/athletes/athlete-fields";
+import type { GuiaDeCarrera } from "@/lib/preparacion-carrera/guia-carrera";
+import type { RecursosDeLaGuia } from "@/lib/preparacion-carrera/guia-html";
+import { cn } from "@/lib/utils";
+
+export type FormatoDeLaVista = "movil" | "a4";
+
+export interface GuiaParaPintar {
+  guia: GuiaDeCarrera;
+  n: number;
+  aprobada: boolean;
+  atribucionDelTiempo: string | null;
+  recursos: RecursosDeLaGuia;
+}
+
+/** El ancho de una hoja en px CSS (`PAGINA_DE_LA_GUIA`) más el margen del gris. */
+const ANCHO_DEL_DOCUMENTO: Record<FormatoDeLaVista, number> = { movil: 454 + 32, a4: 794 + 32 };
+
+/** El documento entero de la guía (el pintor va en su propio trozo: solo se baja donde se ve una guía). */
+async function htmlDe(d: GuiaParaPintar, formato: FormatoDeLaVista, imprimirAlAbrir = false): Promise<string> {
+  const { htmlDeLaGuiaEnLaApp } = await import("@/lib/preparacion-carrera/guia-html");
+  return htmlDeLaGuiaEnLaApp({ guia: d.guia, aprobada: d.aprobada, atribucionDelTiempo: d.atribucionDelTiempo, formato, imprimirAlAbrir }, d.recursos);
+}
+
+/** La guía de una versión, pedida a la ruta; se vuelve a pedir si cambia el `sello`. Con `n = 0`, nada. */
+export function useGuiaDeLaVersion(informeId: string, n: number, sello: string): { datos: GuiaParaPintar | null; error: string | null } {
+  const clave = `${informeId}/${n}#${sello}`;
+  const [estado, setEstado] = React.useState<{ clave: string; datos: GuiaParaPintar | null; error: string | null } | null>(null);
+  React.useEffect(() => {
+    if (n <= 0) return; // n = 0: no es una guía (la revisión de un personal no la pide).
+    const corte = new AbortController();
+    fetch(`/competiciones/${informeId}/guia?v=${n}`, { cache: "no-store", signal: corte.signal })
+      .then(async (r) => {
+        const j = (await r.json().catch(() => null)) as (GuiaParaPintar & { error?: string }) | null;
+        setEstado(r.ok && j ? { clave, datos: j, error: null } : { clave, datos: null, error: j?.error ?? `Error ${r.status}` });
+      })
+      .catch((e: unknown) => {
+        if (!corte.signal.aborted) setEstado({ clave, datos: null, error: e instanceof Error ? e.message : "No se pudo cargar." });
+      });
+    return () => corte.abort();
+  }, [informeId, n, clave]);
+  return estado && estado.clave === clave ? { datos: estado.datos, error: estado.error } : { datos: null, error: null };
+}
+
+/** Abre la guía sola en otra pestaña (la ventana se abre en el mismo toque: si no, Safari la bloquea). */
+export function abrirLaGuia(d: GuiaParaPintar, formato: FormatoDeLaVista, imprimir: boolean): void {
+  const w = window.open("", "_blank");
+  if (!w) return;
+  void htmlDe(d, formato, imprimir).then((html) => {
+    w.document.open();
+    w.document.write(html);
+    w.document.close();
+  });
+}
+
+export function SelectorDeFormato({ formato, onCambio, children }: { formato: string; onCambio: (f: FormatoDeLaVista) => void; children?: React.ReactNode }) {
+  return (
+    <div role="radiogroup" aria-label="Formato" className="flex flex-wrap gap-1.5">
+      <OptionButton selected={formato === "movil"} onClick={() => onCambio("movil")} className="min-h-11 px-4 text-sm">
+        Móvil
+      </OptionButton>
+      <OptionButton selected={formato === "a4"} onClick={() => onCambio("a4")} className="min-h-11 px-4 text-sm">
+        A4
+      </OptionButton>
+      {children}
+    </div>
+  );
+}
+
+export function VistaDeLaGuia({ datos, error, formato, className }: { datos: GuiaParaPintar | null; error: string | null; formato: FormatoDeLaVista; className?: string }) {
+  const caja = React.useRef<HTMLDivElement>(null);
+  const marco = React.useRef<HTMLIFrameElement>(null);
+  const [doc, setDoc] = React.useState<{ de: GuiaParaPintar; formato: FormatoDeLaVista; html: string } | null>(null);
+  const [ancho, setAncho] = React.useState(0);
+  const [alto, setAlto] = React.useState(0);
+
+  React.useEffect(() => {
+    if (!datos) return;
+    let vivo = true;
+    void htmlDe(datos, formato).then((h) => {
+      // Los enlaces de la guía (web oficial, normativa, créditos) se abren fuera del marco.
+      if (vivo) setDoc({ de: datos, formato, html: h.replace("<head>", '<head><base target="_blank">') });
+    });
+    return () => {
+      vivo = false;
+    };
+  }, [datos, formato]);
+
+  React.useEffect(() => {
+    const el = caja.current;
+    if (!el) return;
+    const ro = new ResizeObserver(([e]) => setAncho(e!.contentRect.width));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  const natural = ANCHO_DEL_DOCUMENTO[formato];
+  const escala = ancho > 0 ? Math.min(1, ancho / natural) : 1;
+  const actual = doc && doc.de === datos && doc.formato === formato ? doc : null;
+  const medir = () => {
+    const d = marco.current?.contentDocument;
+    if (d) setAlto(d.documentElement.scrollHeight);
+  };
+
+  return (
+    <div ref={caja} className={cn("w-full overflow-hidden rounded-lg border border-border bg-[#d9d4cb]", className)} style={{ height: actual && alto ? Math.ceil(alto * escala) : undefined }}>
+      {actual ? (
+        <iframe
+          ref={marco}
+          title="Guía de carrera"
+          srcDoc={actual.html}
+          sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox"
+          onLoad={medir}
+          className="block border-0"
+          style={{ width: natural, height: alto || 1200, transform: `scale(${escala})`, transformOrigin: "top left", marginLeft: escala === 1 ? Math.max(0, (ancho - natural) / 2) : 0 }}
+        />
+      ) : (
+        <p role={error ? "alert" : "status"} className="px-3 py-6 text-center text-sm text-muted-foreground">
+          {error ?? "Cargando…"}
+        </p>
+      )}
+    </div>
+  );
+}

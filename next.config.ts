@@ -30,6 +30,12 @@ const nextConfig: NextConfig = {
     ],
   },
 
+  // La guía de carrera en HTML (`lib/preparacion-carrera/guia-html.ts`) lee
+  // su CSS y la letra de Nexo del disco: que vayan en la traza de su ruta.
+  outputFileTracingIncludes: {
+    "/competiciones/*/guia": ["./components/preparacion-carrera/guia-carrera.css", "./components/preparacion-carrera/fuentes/*.woff2"],
+  },
+
   // El indicador de desarrollo de Next va abajo a la DERECHA: por defecto se
   // pinta abajo a la izquierda, justo encima de la cuenta del entrenador al pie
   // del lateral, y tapaba su botón (solo en `next dev`; producción no lo lleva).
@@ -38,6 +44,14 @@ const nextConfig: NextConfig = {
   // Nota: el coach no tiene PWA (public/ vacío), así que no añadimos headers
   // para /icon.svg, /manifest.webmanifest o /sw.js. Si se añaden en el futuro,
   // configurar Cache-Control aquí (ver entrenos-atleta/next.config.ts).
+
+  // `/carreras` ya no es una pantalla (28-nov-2026): el calendario vive en
+  // «Competiciones» (MOTOR-UNICO.md §10). Aquí y no en una página: un
+  // `permanentRedirect` en la página dejaba en el log, con Cache Components,
+  // «Could not validate 'instant' … NEXT_REDIRECT» (QA 29-nov, 1.3). 308.
+  async redirects() {
+    return [{ source: "/carreras", destination: "/competiciones/carreras", permanent: true }];
+  },
 
   // Cabeceras de seguridad (lib/seguridad/cabeceras.ts): sin iframes ajenos,
   // nosniff, referer corto y solo el micrófono.

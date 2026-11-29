@@ -29,3 +29,32 @@ describe("InformeDenso con dos secciones ocultas", () => {
     expect(todo).not.toContain(">oculto<");
   });
 });
+
+describe("InformeDenso sin plan (una guía, alcance genérico)", () => {
+  const { plan: _plan, ...sinPlan } = FILA.cifras as unknown as CifrasDelInforme & { plan?: unknown };
+  void _plan;
+  const guia = renderToStaticMarkup(
+    <InformeDenso
+      carrera={FILA.entradas.carrera as unknown as FotoDeLaCarrera}
+      cifras={sinPlan as CifrasDelInforme}
+      secciones={secciones}
+      cabeceraDeSeccion={(s) => <button type="button">editar {s.clave}</button>}
+    />,
+  );
+
+  it("pinta las secciones con su texto, su marca de oculto y sus botones", () => {
+    expect(guia).not.toContain("Sin cifras.");
+    for (const s of secciones) {
+      expect(guia).toContain(s.titulo);
+      expect(guia).toContain(`editar ${s.clave}`);
+      const trozo = s.texto.slice(0, 30);
+      if (/^[\wáéíóúñü ,.·:()-]+$/i.test(trozo)) expect(guia).toContain(trozo);
+    }
+    expect(guia).toContain(">oculto<");
+  });
+
+  it("sin las cifras ni el calendario del plan", () => {
+    expect(guia).not.toContain('aria-label="Cifras"');
+    expect(guia).not.toContain(`id="cal-d"`);
+  });
+});

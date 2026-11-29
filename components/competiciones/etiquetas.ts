@@ -3,8 +3,21 @@
  * motivos de versión, modos de la D-7, canales y destinatarios. Los usan la
  * bandeja, lanzar y la revisión (`components/competiciones/`).
  */
-import type { CambioMaterial, DecisionDeLaD7, EstadoDeVersion, FaseDeLaBandeja, ModoD7, MotivoDeVersion } from "@/lib/preparacion-carrera/motor/ciclo";
-import type { Canal, GrupoDeLaBandeja, ResultadoDeEntrega, TipoDeDestinatario } from "@/lib/preparacion-carrera/motor/queries";
+import { MODO_D7_POR_DEFECTO, type CambioMaterial, type DecisionDeLaD7, type EstadoDeVersion, type FaseDeLaBandeja, type ModoD7, type MotivoDeVersion } from "@/lib/preparacion-carrera/motor/ciclo";
+import type { Canal, ResultadoDeEntrega, TipoDeDestinatario } from "@/lib/preparacion-carrera/motor/queries";
+import type { GrupoDeLaBandeja } from "@/lib/preparacion-carrera/motor/bandeja";
+
+/**
+ * ¿Se rehace a D-7? Con `sin_d7` (lo de una guía por defecto) no: «D-7» en
+ * rojo no avisa de nada, y los días que faltan van en neutro (la bandeja y la
+ * cabecera de la revisión). El modo de la fila solo vale una vez ENTREGADO
+ * (el cron solo rehace lo `listo`); antes es el valor por defecto de la
+ * columna, no una decisión: manda el de su alcance, el que propone «Aprobar».
+ */
+export function aplicaLaD7(tipo: "personal" | "guia", modo: ModoD7 | null, entregado: boolean): boolean {
+  const elegido = entregado && modo ? modo : MODO_D7_POR_DEFECTO[tipo === "guia" ? "generico" : "personal"];
+  return elegido !== "sin_d7";
+}
 
 export const FASE: Record<FaseDeLaBandeja, string> = {
   solicitado: "Solicitado",

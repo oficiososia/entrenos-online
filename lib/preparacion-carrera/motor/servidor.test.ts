@@ -1,4 +1,6 @@
 import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import path from "node:path";
 
 import { describe, expect, it, vi } from "vitest";
 
@@ -26,6 +28,7 @@ import {
   huella,
   lanzar,
   mensajeDeLaBase,
+  mensajeDeRespuestasNoValidas,
   parametrosEditables,
   rechazar,
   resumenDeCambios,
@@ -209,8 +212,32 @@ describe("piezas", () => {
 
   it("los motivos de la base, en corto", () => {
     expect(mensajeDeLaBase("informe_aprobar: hay_conflictos")).toBe("Hay enmiendas en conflicto.");
-    expect(mensajeDeLaBase("informe_carrera_lanzar: falta_a_mano")).toBe("Pendiente de activar.");
+    expect(mensajeDeLaBase("informe_carrera_lanzar: falta_a_mano (pegar la 30b)")).toBe("Falta pegar en la base la parte a mano (la 30b).");
     expect(mensajeDeLaBase("algo raro")).toBe("No se pudo guardar.");
+  });
+
+  it("QA B3: «no es tuyo» dice qué falla según la RPC, y cada motivo tiene su texto", () => {
+    // Al lanzar aún no hay informe: lo que falla es el rol de la cuenta.
+    expect(mensajeDeLaBase("informe_carrera_lanzar: no_es_tuyo")).toBe("Tu cuenta no puede preparar informes.");
+    expect(mensajeDeLaBase("informe_version_abrir: no_es_tuyo")).toBe("Ese informe no es tuyo o ya no existe.");
+    expect(mensajeDeLaBase("informe_carrera_lanzar: no_es_tu_atleta")).toBe("Ese atleta no es tuyo.");
+    expect(mensajeDeLaBase("informe_carrera_lanzar: carrera_no_encontrada")).toBe("La carrera ya no está en el catálogo.");
+    expect(mensajeDeLaBase("informes_versiones: transicion_no_valida (borrador → generando)")).toBe("Esa versión ya cambió de estado: recarga.");
+    expect(mensajeDeLaBase("permission denied for function informe_carrera_lanzar")).toBe("Tu sesión no puede hacer esto: vuelve a entrar.");
+    // Ningún motivo que lance la base se queda en «No se pudo guardar.».
+    const sql = ["160000_motor_unico", "180000_seguridad_motor_unico", "190000_seguridad_fase2", "200000_d7_contexto", "210000_ciclo_arreglos"]
+      .map((f) => readFileSync(path.resolve(__dirname, `../../../supabase/migrations/20261128${f}.sql`), "utf8"))
+      .join("\n");
+    const lanzados = [...sql.matchAll(/raise exception '([a-z_]+: [a-z_]+)(?:'| \()/g)].map((x) => x[1]!);
+    expect(lanzados.length).toBeGreaterThan(30);
+    for (const m of lanzados) expect(mensajeDeLaBase(m), m).not.toBe("No se pudo guardar.");
+  });
+
+  it("QA 3.6: «Alguna respuesta no vale.» dice cuál", () => {
+    expect(mensajeDeRespuestasNoValidas({ objetivo: "terminar", tiempo_objetivo_min: 5940 })).toBe("No vale el tiempo objetivo.");
+    expect(mensajeDeRespuestasNoValidas({ marca_s: 30 })).toBe("No vale el tiempo de la marca.");
+    expect(mensajeDeRespuestasNoValidas({ objetivo: "ganar" })).toBe("No vale el objetivo.");
+    expect(mensajeDeRespuestasNoValidas({ peso: 70 })).toBe("Alguna respuesta no vale.");
   });
 
   it("D1: material frente a lo entregado y qué haría la D-7", () => {

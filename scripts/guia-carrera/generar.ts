@@ -35,19 +35,19 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 import { chromium } from "@playwright/test";
-import { createElement } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
-
-import { GuiaCarrera, type FormatoDeLaGuia } from "@/components/preparacion-carrera/guia-carrera";
-import { ATRIBUCION_OPEN_METEO } from "@/lib/meteo/open-meteo";
+import type { FormatoDeLaGuia } from "@/components/preparacion-carrera/guia-carrera";
+import { fotosDeLaCarrera } from "@/lib/preparacion-carrera/fotos-de-la-guia";
 import { guiaDeLaCarrera, marcaDelEntrenador, type EstructuraDeLaGuia } from "@/lib/preparacion-carrera/guia-carrera";
+import { ATRIBUCION_OPEN_METEO } from "@/lib/meteo/open-meteo";
+import { htmlDeLaGuia, PAGINA_DE_LA_GUIA } from "@/lib/preparacion-carrera/guia-html";
+import { recursosDeLaGuia } from "@/lib/preparacion-carrera/guia-recursos";
 import { abiertoEn } from "@/lib/preparacion-carrera/horario-osm";
 import type { PuntoDeRuta } from "@/lib/rutas/forma-de-la-ruta";
 import { leerGpx } from "@/lib/rutas/gpx";
 
 import { clienteDeServicio, estructuraDePrueba, leerGuiaAprobada } from "./leer";
 import { pintarMapas, type PeticionDeMapa } from "./mapa";
-import { fuentesDeNexo, leerFotos } from "./recursos";
+import { leerFotos } from "./recursos";
 import { carpetaPorDefecto, dentroDelRepo } from "./salida";
 
 const arg = (k: string) => process.argv.find((a) => a.startsWith(`--${k}=`))?.slice(k.length + 3);
@@ -63,10 +63,10 @@ const RETIRADOS: Record<string, string> = {
 
 const MARCA_DE_PRUEBA = "Prueba de diseño · sin aprobar · no repartir";
 
-/** Tamaño de cada formato: página (mm) y ancho en píxeles CSS (96 ppp) para los mapas. */
+/** Tamaño de cada formato: página (mm) y ancho en píxeles CSS (96 ppp, `PAGINA_DE_LA_GUIA`) y el alto de los mapas. */
 const FORMATOS: Record<FormatoDeLaGuia, { ancho_mm: number; alto_mm: number; px: number; mapaRecorrido: number; mapaAlrededores: number }> = {
-  movil: { ancho_mm: 120, alto_mm: 240, px: 454, mapaRecorrido: 440, mapaAlrededores: 430 },
-  a4: { ancho_mm: 210, alto_mm: 297, px: 794, mapaRecorrido: 500, mapaAlrededores: 500 },
+  movil: { ...PAGINA_DE_LA_GUIA.movil, mapaRecorrido: 440, mapaAlrededores: 430 },
+  a4: { ...PAGINA_DE_LA_GUIA.a4, mapaRecorrido: 500, mapaAlrededores: 500 },
 };
 
 /** Los puntos de un GPX OFICIAL con el lector de Mis rutas (`lib/rutas/gpx.ts`, espejo en Nexo). */
@@ -121,16 +121,17 @@ async function main(): Promise<void> {
   console.log(`  · presentada por: ${entrenador.nombre ?? "(sin nombre)"}${perfil?.display_name ? " (de su perfil)" : ""}`);
   if (!entrenador.whatsapp && !entrenador.correo) console.log("  · sin --whatsapp ni --correo: el cierre no lleva botón de contacto");
   const ruta = arg("gpx") ? leerGpxOficial(resolve(arg("gpx")!)) : null;
-  const { fotos, aviso: avisoFotos } = leerFotos(resolve(arg("fotos") ?? join(carpetaPorDefecto(), "fotos")), foto.clave);
-  if (avisoFotos) console.log(`  · ${avisoFotos}`);
+  // Las bajadas (2000 px, fuera del repo) si están; si no, las públicas de Wikimedia que pinta la app.
+  const locales = leerFotos(resolve(arg("fotos") ?? join(carpetaPorDefecto(), "fotos")), foto.clave);
+  if (locales.aviso) console.log(`  · ${locales.aviso}; van las de Wikimedia por URL`);
+  const fotos = locales.aviso ? fotosDeLaCarrera(foto.clave) : locales.fotos;
 
   const guia = guiaDeLaCarrera(estructura, { hoy, ruta, abiertoEn, fotos, entrenador });
   if (guia.ocultas.length > 0) console.log(`  · ocultas por el entrenador: ${guia.ocultas.join(", ")}`);
   const clave = `${foto.clave}-${foto.edicion}-${etiqueta}`;
 
   // 3. Mapas, HTML y PDF.
-  const css = readFileSync(join(process.cwd(), "components", "preparacion-carrera", "guia-carrera.css"), "utf8");
-  const letras = fuentesDeNexo();
+  const recursos = recursosDeLaGuia();
   const navegador = await chromium.launch({ args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
   const hechos: string[] = [];
   try {
@@ -143,17 +144,17 @@ async function main(): Promise<void> {
       ];
       const [recorrido, alrededores] = sinRed ? [null, null] : await pintarMapas(navegador, peticiones);
       const dataUri = (b: Buffer | null | undefined) => (b ? `data:image/png;base64,${b.toString("base64")}` : null);
-      const cuerpo = renderToStaticMarkup(
-        createElement(GuiaCarrera, {
+      const html = htmlDeLaGuia(
+        {
           guia,
           formato,
           mapas: { recorrido: dataUri(recorrido), alrededores: dataUri(alrededores) },
           conRelieve: !!ruta0,
           marcaDePrueba,
           atribucionDelTiempo: guia.tiempo.origen === "prevision" ? ATRIBUCION_OPEN_METEO : null,
-        }),
+        },
+        recursos,
       );
-      const html = `<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Guía de carrera · ${guia.carrera.nombre}</title><style>${letras}\n${css}</style></head><body>${cuerpo}</body></html>`;
       const base_ = join(salida, `guia-${clave}-${formato}`);
       writeFileSync(`${base_}.html`, html);
 

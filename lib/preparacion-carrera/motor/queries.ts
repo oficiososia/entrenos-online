@@ -38,6 +38,7 @@ import {
   type SeccionDelInforme,
 } from "../modelo";
 import { diasEntre } from "../reglas";
+import { GRUPO_DE_LA_FASE, esPendiente } from "./bandeja";
 import {
   ESTADOS_DE_VERSION,
   faseDeLaBandeja,
@@ -80,36 +81,6 @@ export const CANALES = ["nexo", "correo", "pdf"] as const;
 export type Canal = (typeof CANALES)[number];
 export const RESULTADOS_DE_ENTREGA = ["ok", "sin_suscripcion", "sin_proveedor", "fallo"] as const;
 export type ResultadoDeEntrega = (typeof RESULTADOS_DE_ENTREGA)[number];
-
-/** Las pestañas de la bandeja (§5.1). */
-export type GrupoDeLaBandeja = "por_revisar" | "solicitados" | "aprobados" | "entregados" | "guias" | "todo";
-
-export const GRUPO_DE_LA_FASE: Record<FaseDeLaBandeja, Exclude<GrupoDeLaBandeja, "guias" | "todo"> | null> = {
-  generando: "por_revisar",
-  borrador: "por_revisar",
-  en_revision: "por_revisar",
-  d7_por_revisar: "por_revisar",
-  error: "por_revisar",
-  solicitado: "solicitados",
-  aprobado: "aprobados",
-  entregado: "entregados",
-  salio_sola: "entregados",
-  rechazado: null,
-};
-
-/** Orden de las fases en «Todo»: primero lo que le toca hacer al entrenador. */
-const PRIORIDAD_DE_LA_FASE: Record<FaseDeLaBandeja, number> = {
-  d7_por_revisar: 0,
-  error: 1,
-  en_revision: 2,
-  borrador: 3,
-  generando: 4,
-  solicitado: 5,
-  aprobado: 6,
-  entregado: 7,
-  salio_sola: 8,
-  rechazado: 9,
-};
 
 export interface VersionLigera {
   informe_id: string;
@@ -332,30 +303,9 @@ export function entregaDeFila(f: Record<string, unknown>): Entrega {
  * pestañas «Por revisar» y «Solicitados» de la bandeja: sale de la misma
  * `GRUPO_DE_LA_FASE`, para que los dos cuenten lo mismo.
  */
-export const esPendiente = (fase: FaseDeLaBandeja) => GRUPO_DE_LA_FASE[fase] === "por_revisar" || GRUPO_DE_LA_FASE[fase] === "solicitados";
-
 /** Cuántos expedientes esperan al entrenador: su fase (`faseDeLaBandeja`, la de la bandeja) es pendiente. */
 export function contarPendientes(expedientes: readonly (ExpedienteParaLaFase & { id: string })[], versiones: readonly VersionLigera[]): number {
   return expedientes.filter((e) => esPendiente(faseDeLaBandeja(e, versiones.filter((v) => v.informe_id === e.id)))).length;
-}
-
-/** Las filas de una pestaña, en el orden de la bandeja: fase y, dentro, días a la carrera (las pasadas, al final). */
-export function filasDelGrupo(filas: readonly FilaDeLaBandeja[], grupo: GrupoDeLaBandeja): FilaDeLaBandeja[] {
-  const dentro = filas.filter((f) =>
-    grupo === "todo" ? true : grupo === "guias" ? f.tipo === "guia" : GRUPO_DE_LA_FASE[f.fase] === grupo,
-  );
-  const clave = (d: number | null) => (d === null ? 1e6 : d < 0 ? 1e5 - d : d);
-  return dentro.sort((a, b) => PRIORIDAD_DE_LA_FASE[a.fase] - PRIORIDAD_DE_LA_FASE[b.fase] || clave(a.dias) - clave(b.dias) || a.carrera.nombre.localeCompare(b.carrera.nombre));
-}
-
-export function cuentasPorGrupo(filas: readonly FilaDeLaBandeja[]): Record<GrupoDeLaBandeja, number> {
-  const c: Record<GrupoDeLaBandeja, number> = { por_revisar: 0, solicitados: 0, aprobados: 0, entregados: 0, guias: 0, todo: filas.length };
-  for (const f of filas) {
-    const g = GRUPO_DE_LA_FASE[f.fase];
-    if (g) c[g] += 1;
-    if (f.tipo === "guia") c.guias += 1;
-  }
-  return c;
 }
 
 /* ── Las lecturas ─────────────────────────────────────────────────────────── */
@@ -616,6 +566,31 @@ export async function leerMisAtletas(cliente: ClienteDelCatalogo, coachId: strin
   const r = await leerFilas("mis_atletas", cliente.from("athletes").select("id, first_name, last_name, birthdate").eq("coach_id", coachId).order("first_name", { ascending: true }));
   if (!r.ok) return r;
   return { ok: true, datos: r.datos.map((a) => ({ id: String(a.id), nombre: nombreDeAtleta(a), adulto: adultoDesde(texto(a.birthdate)) })) };
+}
+
+/** Lo que pidió un atleta desde Nexo para una carrera: con ello, «Lanzar» llega relleno y marcado «del atleta» (§5.2). */
+export interface SolicitudDelAtleta {
+  athleteId: string;
+  catalogoId: string;
+  respuestas: RespuestasDelFormulario;
+}
+
+/** Las peticiones de Nexo de sus atletas (la RLS: solo las de los suyos), con respuestas válidas. */
+export async function leerSolicitudesDeMisAtletas(cliente: ClienteDelCatalogo): Promise<LecturaDelCatalogo<SolicitudDelAtleta[]>> {
+  const r = await leerFilas(
+    "solicitudes",
+    cliente.from(TABLAS_PREPARAR.informes).select("athlete_id, catalogo_id, solicitud").eq("origen", "nexo").not("athlete_id", "is", null).not("solicitud", "is", null),
+  );
+  if (!r.ok) return r;
+  return {
+    ok: true,
+    datos: r.datos.flatMap((f) => {
+      const athleteId = texto(f.athlete_id);
+      const catalogoId = texto(f.catalogo_id);
+      const respuestas = f.solicitud ? validarRespuestas(f.solicitud) : null;
+      return athleteId && catalogoId && respuestas && Object.keys(respuestas).length > 0 ? [{ athleteId, catalogoId, respuestas }] : [];
+    }),
+  };
 }
 
 /** ¿Mayor de edad hoy? `null` sin fecha de nacimiento. */
