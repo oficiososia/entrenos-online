@@ -114,8 +114,31 @@ describe("pasadaDeLaD7 — la D-7 sobre el ciclo del motor único", () => {
     expect(final.secciones[0]).toMatchObject({ clave: "nota", origen: "entrenador" });
     expect(avisarAtleta).toHaveBeenCalledWith("at-1", "inf-1", expect.stringContaining("Sevilla"));
     expect(llamada("informe_entregar")).toEqual({ p_secreto: SECRETO, p_informe_id: "inf-1", p_n: 2, p_canal: "nexo", p_resultado: "ok" });
-    // Aprobar (pasa a la fila) → aviso → apuntar la entrega con el resultado del aviso.
+    // Aprobar → entregar (pasa a la fila) → y solo entonces el aviso.
     expect(orden().indexOf("informe_aprobar_previa")).toBeLessThan(orden().indexOf("informe_entregar"));
+  });
+
+  it("BAJO: el aviso va DESPUÉS de entregar; si la entrega falla no se avisa, y si el aviso falla se apunta", async () => {
+    const lo: LoEntregado = { d7_modo: "sola_si_no_cambia", estructura: await estructuraDeLaD7(), enmiendas: [], editadasDespues: false, pendientePosterior: false };
+    const orden: string[] = [];
+    const { c, orden: rpcs } = cliente([FILA]);
+    const avisarAtleta = vi.fn(async () => {
+      orden.push(...rpcs(), "push");
+      return "ok" as const;
+    });
+    await pasadaDeLaD7(dep(c, { avisarAtleta, leerLoEntregado: async () => lo }));
+    expect(orden.indexOf("informe_entregar")).toBeGreaterThanOrEqual(0);
+    expect(orden.indexOf("informe_entregar")).toBeLessThan(orden.indexOf("push"));
+
+    const mal = cliente([FILA], { fallos: { informe_entregar: "no_aprobada" } });
+    const nunca = vi.fn(async () => "ok" as const);
+    expect(await pasadaDeLaD7(dep(mal.c, { avisarAtleta: nunca, leerLoEntregado: async () => lo }))).toMatchObject({ avisados: 0 });
+    expect(nunca).not.toHaveBeenCalled();
+
+    const falla = cliente([FILA]);
+    expect(await pasadaDeLaD7(dep(falla.c, { avisarAtleta: async () => "fallo" as const, leerLoEntregado: async () => lo }))).toMatchObject({ salieronSolas: 1, avisados: 0 });
+    expect(falla.c.rpc).toHaveBeenCalledWith("informe_entregar", expect.objectContaining({ p_resultado: "ok" }));
+    expect(falla.c.rpc).toHaveBeenLastCalledWith("informe_entregar", expect.objectContaining({ p_resultado: "fallo" }));
   });
 
   it("sin VAPID sale igual (la ve en Nexo) y la entrega queda «sin_proveedor»", async () => {
@@ -127,7 +150,7 @@ describe("pasadaDeLaD7 — la D-7 sobre el ciclo del motor único", () => {
 
   it("con el lector de verdad (informe_d7_contexto, la 33): sale sola con sus enmiendas", async () => {
     const e = await estructuraDeLaD7();
-    const contexto = { d7_modo: "sola_si_no_cambia", version: 1, entradas: e.entradas, cifras: e.cifras, secciones: e.secciones, enmiendas: [NOTA], editadas_despues: false };
+    const contexto = { d7_modo: "sola_si_no_cambia", version: 1, entradas: e.entradas, cifras: e.cifras, secciones: e.secciones, enmiendas: [NOTA], editadas_despues: false, pendiente_posterior: false };
     const { c, llamada } = cliente([FILA], { contexto });
     const r = await pasadaDeLaD7(dep(c, { leerLoEntregado: lectorDeLoEntregado(c, SECRETO) }));
     expect(r).toMatchObject({ salieronSolas: 1, porRevisar: 0 });
@@ -142,13 +165,37 @@ describe("pasadaDeLaD7 — la D-7 sobre el ciclo del motor único", () => {
     expect(hubo("informe_aprobar_previa")).toBe(false);
   });
 
+  it("ALTO: con algo pendiente posterior a lo entregado (la 34), por revisar aunque no cambie nada material", async () => {
+    const e = await estructuraDeLaD7();
+    const contexto = { d7_modo: "sola_si_no_cambia", version: 1, entradas: e.entradas, cifras: e.cifras, secciones: e.secciones, enmiendas: [], editadas_despues: false, pendiente_posterior: true };
+    const { c, hubo } = cliente([FILA], { contexto });
+    const avisarAtleta = vi.fn(async () => "ok" as const);
+    expect(await pasadaDeLaD7(dep(c, { avisarAtleta, leerLoEntregado: lectorDeLoEntregado(c, SECRETO) }))).toMatchObject({ rehechos: 1, porRevisar: 1, salieronSolas: 0 });
+    expect(hubo("informe_aprobar_previa")).toBe(false);
+    expect(hubo("informe_entregar")).toBe(false);
+    expect(avisarAtleta).not.toHaveBeenCalled();
+    // Sin la 34 la base no lo dice: se da por pendiente (por revisar).
+    const sinLa34 = cliente([FILA], { contexto: { ...contexto, pendiente_posterior: undefined } });
+    expect(await pasadaDeLaD7(dep(sinLa34.c, { leerLoEntregado: lectorDeLoEntregado(sinLa34.c, SECRETO) }))).toMatchObject({ porRevisar: 1, salieronSolas: 0 });
+  });
+
+  it("si la base se niega a aprobarla con «pendiente_posterior» (la 34), por revisar y sin aviso", async () => {
+    const lo: LoEntregado = { d7_modo: "sola_si_no_cambia", estructura: await estructuraDeLaD7(), enmiendas: [], editadasDespues: false, pendientePosterior: false };
+    const { c, hubo } = cliente([FILA], { fallos: { informe_aprobar_previa: "pendiente_posterior" } });
+    const avisarAtleta = vi.fn(async () => "ok" as const);
+    expect(await pasadaDeLaD7(dep(c, { avisarAtleta, leerLoEntregado: async () => lo }))).toMatchObject({ porRevisar: 1, salieronSolas: 0, fallidos: 0 });
+    expect(avisarAtleta).not.toHaveBeenCalled();
+    expect(hubo("informe_entregar")).toBe(false);
+  });
+
   it("el lector: sin la migración o con una respuesta rara, null (por revisar); sin decir si se editó, se da por editado", async () => {
     const e = await estructuraDeLaD7();
     const sinLa33 = { rpc: async () => ({ data: null, error: { code: "PGRST202", message: "Could not find the function" } }) };
     expect(await lectorDeLoEntregado(sinLa33, SECRETO)("inf-1")).toBeNull();
-    const bien = { d7_modo: "revisar", entradas: e.entradas, cifras: e.cifras, secciones: e.secciones, enmiendas: [NOTA], editadas_despues: false };
-    expect(loEntregadoDe(bien)).toMatchObject({ d7_modo: "revisar", editadasDespues: false, enmiendas: [{ id: NOTA.id, ruta: "nota.cabecera" }] });
+    const bien = { d7_modo: "revisar", entradas: e.entradas, cifras: e.cifras, secciones: e.secciones, enmiendas: [NOTA], editadas_despues: false, pendiente_posterior: false };
+    expect(loEntregadoDe(bien)).toMatchObject({ d7_modo: "revisar", editadasDespues: false, pendientePosterior: false, enmiendas: [{ id: NOTA.id, ruta: "nota.cabecera" }] });
     expect(loEntregadoDe({ ...bien, editadas_despues: undefined })?.editadasDespues).toBe(true);
+    expect(loEntregadoDe({ ...bien, pendiente_posterior: undefined })?.pendientePosterior).toBe(true);
     for (const malo of [null, [], { ...bien, d7_modo: "otro" }, { ...bien, cifras: null }, { ...bien, enmiendas: [1] }, { ...bien, enmiendas: [{ ruta: "nota.cabecera" }] }]) {
       expect(loEntregadoDe(malo)).toBeNull();
     }

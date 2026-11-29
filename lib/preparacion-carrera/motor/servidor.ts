@@ -9,8 +9,9 @@
  *     `prepararPorReglas` sin ella) y la guarda en la VERSIÓN
  *     (`informe_version_guardar`), nunca en la fila, con los cambios frente a
  *     lo ENTREGADO (`cambiosEntreVersiones`, `motor/ciclo.ts`) y las enmiendas
- *     vigentes que quedan en conflicto al arrastrarlas (`arrastrar`,
- *     `motor/enmiendas.ts`). El gasto de la IA va a `ai_usage` del entrenador
+ *     vigentes que quedan en conflicto al arrastrarlas (`conflictosAlGuardar`,
+ *     frente a la versión de cada enmienda o la última CON contenido, nunca
+ *     `n - 1`, que puede ser un `error`). El gasto de la IA va a `ai_usage` del entrenador
  *     (`recordAiUsage`) y a la versión;
  *   · enmendar: textos y nota (D3), ocultar secciones, y respuestas y
  *     parámetros (D2, dentro de su `rango_editable` de reglas.ts), que generan
@@ -52,6 +53,7 @@ import {
   decisionDeLaD7,
   esEditable,
   MODOS_D7,
+  ultimaConContenido,
   versionVigente,
   type CambioMaterial,
   type CambiosEntreVersiones,
@@ -61,14 +63,13 @@ import {
 } from "./ciclo";
 import {
   aplicarEnmiendas,
-  arrastrar,
-  CORREO,
-  ENLACE,
+  conflictosAlArrastrar,
   entradasConEnmiendas,
   esVigente,
   rangoEditable,
-  TELEFONO,
+  rechazosDelTextoCorto,
   RUTA_DE_LA_NOTA,
+  sinLoDeLasOcultas,
   serializacionCanonica,
   validacionFinal,
   validarEnmienda,
@@ -90,6 +91,7 @@ import {
   type Expediente,
   type ResultadoDeEntrega,
   type VersionEntera,
+  type VersionLigera,
 } from "./queries";
 
 /* ── El contrato con la base (§4.6) ───────────────────────────────────────── */
@@ -176,7 +178,18 @@ export function parametrosEditables(regla: string, aplicados: ParametrosDelEntre
 
 /* ── Las dependencias (inyectables en los tests) ─────────────────────────── */
 
-export type Avisador = (cliente: ClienteDelServidor, athleteId: string, informeId: string, carrera: string) => Promise<ResultadoDeEntrega>;
+/**
+ * El aviso push «Tu informe de … está listo», en DOS tiempos para que nunca
+ * salga antes de la entrega: primero mira si hay a quién (VAPID y
+ * suscripciones, sin mandar nada) y da el resultado que se apunta; `enviar`
+ * (solo si hay a quién) lo manda DESPUÉS de que `informe_entregar` funcione y
+ * da el resultado de verdad.
+ */
+export interface AvisoPreparado {
+  resultado: ResultadoDeEntrega;
+  enviar?: () => Promise<ResultadoDeEntrega>;
+}
+export type Avisador = (cliente: ClienteDelServidor, athleteId: string, informeId: string, carrera: string) => Promise<AvisoPreparado>;
 
 /**
  * EL TOPE DE GASTO: como mucho estas versiones CON IA por informe y día (UTC).
@@ -200,25 +213,34 @@ export interface Dependencias {
 
 const avisarPorNexo: Avisador = async (cliente, athleteId, informeId, carrera) => {
   const config = readVapidConfig();
-  if (!config) return "sin_suscripcion";
+  if (!config) return { resultado: "sin_suscripcion" };
   try {
     const { data, error } = await cliente.rpc("coach_push_targets", { p_athlete_ids: [athleteId] });
-    if (error) return "fallo";
+    if (error) return { resultado: "fallo" };
     const targets = ((data ?? []) as unknown[]).filter(isPushTarget);
-    if (targets.length === 0) return "sin_suscripcion";
-    const r = await enviarWebPush(
-      targets,
-      buildInformeListoPushPayload(informeId, carrera),
-      config,
-      async (endpoint) => {
-        const { error: e } = await cliente.rpc("coach_drop_push_subscription", { p_endpoint: endpoint });
-        if (e) throw new Error(e.message);
+    if (targets.length === 0) return { resultado: "sin_suscripcion" };
+    return {
+      resultado: "ok",
+      enviar: async () => {
+        try {
+          const r = await enviarWebPush(
+            targets,
+            buildInformeListoPushPayload(informeId, carrera),
+            config,
+            async (endpoint) => {
+              const { error: e } = await cliente.rpc("coach_drop_push_subscription", { p_endpoint: endpoint });
+              if (e) throw new Error(e.message);
+            },
+            { ttl: CHAT_PUSH_TTL_SECONDS, urgency: "normal" },
+          );
+          return r.sent > 0 ? "ok" : "fallo";
+        } catch {
+          return "fallo";
+        }
       },
-      { ttl: CHAT_PUSH_TTL_SECONDS, urgency: "normal" },
-    );
-    return r.sent > 0 ? "ok" : "fallo";
+    };
   } catch {
-    return "fallo";
+    return { resultado: "fallo" };
   }
 };
 
@@ -243,6 +265,8 @@ export const DEPENDENCIAS: Dependencias = {
 
 /* ── Utilidades ───────────────────────────────────────────────────────────── */
 
+/** Caracteres como los cuenta la base (`char_length`: puntos de código, no unidades UTF-16). */
+const largo = (s: string) => [...s].length;
 const esN = (n: unknown): n is number => typeof n === "number" && Number.isInteger(n) && n >= 1 && n <= 1000;
 const CLAVE = /^[a-z0-9_]{1,40}$/;
 
@@ -288,6 +312,7 @@ const MOTIVOS_DE_LA_BASE: Record<string, string> = {
   no_descartable: "Esa versión ya no se puede descartar.",
   falta_a_mano: "Pendiente de activar.",
   demasiadas_hoy: "Demasiadas por hoy.",
+  pendiente_posterior: "Hay algo pendiente después de lo entregado: revísalo.",
 };
 
 export function mensajeDeLaBase(m: string): string {
@@ -403,15 +428,17 @@ export async function generarVersion(
   };
 
   try {
-    const [carrera, entorno, enmiendas, anterior] = await Promise.all([
+    const [carrera, entorno, enmiendas, versiones] = await Promise.all([
       leerEntradaDelCatalogo(cliente, e.catalogo_id),
       leerEntornoDeLaCarrera(cliente, e.catalogo_id),
       leerEnmiendasVigentes(cliente, informeId),
-      n > 1 ? leerVersion(cliente, informeId, n - 1) : Promise.resolve(null),
+      n > 1 ? leerVersiones(cliente, informeId) : Promise.resolve(null),
     ]);
     if (!carrera.ok || !carrera.datos) return await fallar("sin_carrera_del_catalogo", "La carrera ya no está en el catálogo.");
-    const previa = anterior && anterior.ok ? anterior.datos : null;
     const vigentes = enmiendas.ok ? enmiendas.datos : [];
+    // Las anteriores CON contenido que hacen falta: la última (no `n - 1`, que puede ser un `error`) y la de cada enmienda.
+    const anteriores = await versionesAnteriores(cliente, informeId, n, versiones && versiones.ok ? versiones.datos : [], vigentes);
+    const previa = anteriores.previa;
     const guia = e.tipo === "guia";
     const base = e.solicitud ?? previa?.entradas?.respuestas ?? e.entradas.respuestas ?? {};
     const { respuestas, parametros } = entradasConEnmiendas({ respuestas: base, parametros: null }, vigentes);
@@ -438,11 +465,12 @@ export async function generarVersion(
     };
     const { redactor, aviso } = await redactorConTope(cliente, informeId, dep);
     const p: Preparada = redactor ? await preparar(entradas, redactor) : { estructura: prepararPorReglas(entradas), uso: null, rechazos: {}, conIa: false };
-    const estructura: EstructuraDelInforme = { ...p.estructura, secciones: p.estructura.secciones.map((s) => ({ ...s, visible: s.visible !== false })) };
+    // Nace sin las cifras de lo que el entrenador ya ocultó (ninguna sección las cuela): como se aprobará.
+    const estructura: EstructuraDelInforme = sinLoDeLasOcultas({ ...p.estructura, secciones: p.estructura.secciones.map((s) => ({ ...s, visible: s.visible !== false })) }, vigentes);
     const entregada = entregadaDe(e);
     const cambios: CambiosEntreVersiones | null = entregada ? cambiosEntreVersiones(entregada, estructura) : null;
     // §3.3: las enmiendas vigentes que ya no encajan en la versión nueva (marcador cambiado, no pasa, sección fuera).
-    const conflictos = conflictosAlGuardar(vigentes, previa ? estructuraDe(previa) : null, estructura);
+    const conflictos = conflictosAlGuardar(vigentes, anteriores.estructuraDe, estructura);
     const uso = p.uso;
     const coste = uso ? costeDeLaProsa(uso) : null;
     if (uso) await dep.apuntarGasto(cliente, coachId, uso, informeId, n).catch(() => undefined);
@@ -477,10 +505,52 @@ export async function generarVersion(
   }
 }
 
-/** Los ids de las enmiendas en conflicto en la versión nueva: las del arrastre desde la anterior, o las de aplicarlas si no hay anterior. */
-export function conflictosAlGuardar(enmiendas: readonly Enmienda[], anterior: EstructuraDelInforme | null, nueva: EstructuraDelInforme): string[] {
-  const c = anterior ? arrastrar(enmiendas, anterior, nueva).conflictos : aplicarEnmiendas(nueva, enmiendas).conflictos;
-  return [...new Set(c.map((x) => x.id))];
+/** La estructura con la que se compara al arrastrar una enmienda: la de su versión o, si no la tiene, la última con contenido. */
+export type AnteriorDeLaEnmienda = (versionN: number) => EstructuraDelInforme | null;
+
+/**
+ * Las versiones anteriores a `n` que necesita generar la `n`: la última CON
+ * contenido (`ultimaConContenido`: la base de las respuestas y del entorno) y
+ * la de cada enmienda vigente (`version_n`: los valores que el entrenador vio
+ * al escribirla). Lo que no se pueda leer cae en la última con contenido.
+ */
+async function versionesAnteriores(
+  cliente: ClienteDelServidor,
+  informeId: string,
+  n: number,
+  versiones: readonly VersionLigera[],
+  vigentes: readonly Enmienda[],
+): Promise<{ previa: VersionEntera | null; estructuraDe: AnteriorDeLaEnmienda }> {
+  const ultima = ultimaConContenido(versiones, n)?.n ?? null;
+  const ns = [...new Set([ultima, ...vigentes.map((x) => x.version_n)])].filter((m): m is number => m !== null && m >= 1 && m < n);
+  const leidas = await Promise.all(ns.map(async (m) => [m, await leerVersion(cliente, informeId, m)] as const));
+  const porN = new Map(leidas.flatMap(([m, r]) => (r.ok && r.datos && r.datos.n === m ? [[m, r.datos] as const] : [])));
+  const previa = ultima !== null ? (porN.get(ultima) ?? null) : null;
+  const estructuraDePrevia = previa ? estructuraDe(previa) : null;
+  return {
+    previa,
+    estructuraDe: (m) => {
+      const v = porN.get(m);
+      return (v ? estructuraDe(v) : null) ?? estructuraDePrevia;
+    },
+  };
+}
+
+/**
+ * Los ids de las enmiendas en conflicto en la versión nueva (§3.3): las que
+ * no se pueden aplicar encima (b, c) y las que, frente a la versión con la
+ * que se comparan (`anterior`: la suya o la última con contenido, nunca una
+ * en `error`), usan un marcador que cambió (a). Sin anterior, solo aplicarlas.
+ */
+export function conflictosAlGuardar(enmiendas: readonly Enmienda[], anterior: AnteriorDeLaEnmienda, nueva: EstructuraDelInforme): string[] {
+  const ids = aplicarEnmiendas(nueva, enmiendas).conflictos.map((x) => x.id);
+  const grupos = new Map<EstructuraDelInforme, Enmienda[]>();
+  for (const x of enmiendas) {
+    const a = anterior(x.version_n);
+    if (a) grupos.set(a, [...(grupos.get(a) ?? []), x]);
+  }
+  for (const [a, xs] of grupos) ids.push(...conflictosAlArrastrar(xs, a, nueva).map((x) => x.id));
+  return [...new Set(ids)];
 }
 
 function leerAdulto(entradas: EntradasDelInforme | null | undefined): boolean | null {
@@ -518,8 +588,9 @@ export function validarDestino(d: unknown): DestinoDelLanzar | string {
   if (o.tipo === "externo") {
     const etiqueta = typeof o.etiqueta === "string" ? o.etiqueta.trim().replace(/\s+/g, " ") : "";
     if (!etiqueta) return "Ponle una etiqueta.";
-    if (etiqueta.length > TOPES.etiqueta) return `La etiqueta, como mucho ${TOPES.etiqueta} caracteres.`;
-    if (CORREO.test(etiqueta) || TELEFONO.test(etiqueta)) return "La etiqueta no lleva correo ni teléfono.";
+    if (largo(etiqueta) > TOPES.etiqueta) return `La etiqueta, como mucho ${TOPES.etiqueta} caracteres.`;
+    // La misma regla que la base (`private.informe_texto_corto_valido`).
+    if (rechazosDelTextoCorto(etiqueta).length > 0) return "La etiqueta no lleva correo, teléfono ni enlaces.";
     return { tipo: "externo", etiqueta };
   }
   return "Falta a quién va.";
@@ -721,7 +792,14 @@ export async function aprobar(cliente: ClienteDelServidor, informeId: string, n:
     reglas_version: version.reglas_version,
   };
   const a = await llamar(cliente, RPC_MOTOR.aprobar, { p_informe_id: informeId, p_n: n, p_final: final, p_hash: hash, p_d7_modo: d7Modo });
-  return a.ok ? { ok: true, datos: { hash } } : a;
+  if (a.ok) return { ok: true, datos: { hash } };
+  // Desde la 34 la base exige que lo final sea la versión con las enmiendas: si ocultar una sección quitó
+  // frases de otra (`sinCifrasDeOcultas`) y la versión nació antes, no coincide. Una versión nueva nace limpia.
+  const base = estructuraDe(version);
+  if (a.error === MOTIVOS_DE_LA_BASE.final_no_valido && base && sinLoDeLasOcultas(base, r.datos.enmiendas) !== base) {
+    return { ...a, error: "Al ocultar una sección cambió el texto de otra: regenera la versión para aprobarla." };
+  }
+  return a;
 }
 
 /* ── Entregar ─────────────────────────────────────────────────────────────── */
@@ -736,6 +814,15 @@ export interface ResultadoDeEntregar {
  * PDF = lo guarda el entrenador desde `/competiciones/[id]/imprimir` y lo
  * apunta aquí; correo = fase 4 (sin proveedor). Cada canal deja su fila en
  * `informes_carrera_entregas`, y la base copia la versión a la fila.
+ *
+ * EL ORDEN EN NEXO: el push va DESPUÉS de que `informe_entregar` funcione,
+ * nunca antes (si no, la persona podría recibir «está listo» de algo que no
+ * tiene). La base pide el resultado del aviso al entregar y la fila de entrega
+ * solo se añade (no hay «pendiente» ni se corrige), así que: se apunta el
+ * resultado que se sabe SIN mandar nada (sin VAPID o sin suscripciones, ya es
+ * el definitivo; con suscripciones, «ok»), y luego se manda. Si el envío
+ * falla, se añade una segunda fila con «fallo» para el mismo canal (la base la
+ * admite: es la misma versión entregada y no la vuelve a copiar).
  */
 export async function entregar(cliente: ClienteDelServidor, informeId: string, n: number, canales: readonly Canal[], dep: Dependencias = DEPENDENCIAS): Promise<Resultado<ResultadoDeEntregar[]>> {
   if (!esUuid(informeId) || !esN(n)) return { ok: false, error: "Falta la versión." };
@@ -753,7 +840,16 @@ export async function entregar(cliente: ClienteDelServidor, informeId: string, n
     let resultado: ResultadoDeEntrega;
     if (canal === "nexo") {
       if (!e.athlete_id) return { ok: false, error: "Nexo solo para atletas con la app." };
-      resultado = await dep.avisarAtleta(cliente, e.athlete_id, informeId, nombreDeLaCarrera(e));
+      const aviso = await dep.avisarAtleta(cliente, e.athlete_id, informeId, nombreDeLaCarrera(e));
+      const r = await llamar(cliente, RPC_MOTOR.entregar, { p_secreto: null, p_informe_id: informeId, p_n: n, p_canal: canal, p_resultado: aviso.resultado });
+      if (!r.ok) return r;
+      resultado = aviso.enviar ? await aviso.enviar() : aviso.resultado;
+      if (resultado !== aviso.resultado) {
+        const c = await llamar(cliente, RPC_MOTOR.entregar, { p_secreto: null, p_informe_id: informeId, p_n: n, p_canal: canal, p_resultado: resultado });
+        if (!c.ok) console.error("[competiciones.entregar] no se pudo apuntar el resultado del aviso", informeId, n);
+      }
+      fuera.push({ canal, resultado });
+      continue;
     } else if (canal === "correo") {
       // Fase 4: Resend + `preparar_envios` desde la RPC.
       resultado = "sin_proveedor";
@@ -777,19 +873,18 @@ export async function descartar(cliente: ClienteDelServidor, informeId: string, 
   return r.ok ? { ok: true, datos: null } : r;
 }
 
-/** Rechaza la petición (D12) con un motivo corto que verá el atleta: sin correos, teléfonos, enlaces ni frases prohibidas. */
+/**
+ * Rechaza la petición (D12) con un motivo corto que verá el atleta. El mismo
+ * validador que la base (`rechazosDelTextoCorto`, espejo de
+ * `private.informe_texto_corto_valido`: ni «@», ni enlaces, ni teléfonos, ni
+ * caracteres de control) y, además, sin frases prohibidas.
+ */
 export async function rechazar(cliente: ClienteDelServidor, informeId: string, motivo: string): Promise<Resultado<null>> {
   if (!esUuid(informeId)) return { ok: false, error: "Falta el informe." };
   const limpio = motivo.trim().replace(/\s+/g, " ");
   if (!limpio) return { ok: false, error: "Escribe el motivo." };
-  if (limpio.length > TOPES.rechazo) return { ok: false, error: `Como mucho ${TOPES.rechazo} caracteres.` };
-  const rechazos: Rechazo[] = [];
-  const correo = CORREO.exec(limpio);
-  if (correo) rechazos.push({ clave: "correo", fragmento: correo[0] });
-  const tel = TELEFONO.exec(limpio);
-  if (tel) rechazos.push({ clave: "telefono", fragmento: tel[0].trim() });
-  if (limpio.search(ENLACE) >= 0) rechazos.push({ clave: "enlace", fragmento: "" });
-  rechazos.push(...buscarFrasesProhibidas(limpio, contextoDelValidador({ plan: null, clima: null })));
+  if (largo(limpio) > TOPES.rechazo) return { ok: false, error: `Como mucho ${TOPES.rechazo} caracteres.` };
+  const rechazos: Rechazo[] = [...rechazosDelTextoCorto(limpio), ...buscarFrasesProhibidas(limpio, contextoDelValidador({ plan: null, clima: null }))];
   if (rechazos.length > 0) return { ok: false, error: "El motivo no pasa el validador.", rechazos };
   const r = await llamar(cliente, RPC_MOTOR.rechazar, { p_informe_id: informeId, p_motivo: limpio });
   return r.ok ? { ok: true, datos: null } : r;

@@ -289,6 +289,20 @@ Pega UNO A UNO, en este orden, y comprueba que cada uno acaba sin error antes de
    `supabase/migrations/20261128200000_d7_contexto.sql`; probada en PGlite con y sin ella
    (`lib/preparacion-carrera/migracion-d7-contexto.test.ts`). Después: desplegar `entrenos-online` (el cron la usa).
 
+34. `34-ciclo-arreglos.sql` — LOS ARREGLOS DEL CICLO que encontró la revisión del motor único (28-nov, `MOTOR-UNICO.md`
+   §3.2-§3.5, D1, D6, D12): (1) la D-7 que sale sola ya no tira una versión APROBADA SIN ENTREGAR ni una PETICIÓN NUEVA
+   del atleta (D6) entregando lo de antes: `informe_d7_contexto` gana `pendiente_posterior` y `informe_aprobar_previa`
+   se niega con `pendiente_posterior` (se queda por revisar); (2) rechazar una petición nueva (D12) ya no para la D-7 de
+   lo ya entregado; (3) `informe_aprobar` (y la previa) solo aceptan la versión con las enmiendas vigentes: mismas
+   entradas, cifras y lo de la IA, y cada texto, ocultación y nota sale de la versión o de una enmienda (error
+   `final_no_valido (…)`); (4) una versión en error ya no deja el expediente en «Error» para siempre: al abrir la
+   siguiente pasa a `sustituida` (el disparador lo permite); (5) el motivo del rechazo ya no toma una fecha
+   («12-12-2026») por un teléfono. SOLO CREA Y REEMPLAZA, sin `drop` ni `delete`: vale por el MCP. VA DESPUÉS DE LA 30,
+   31, 32 Y 33 (reemplaza funciones de las cuatro: si después se vuelve a pegar una de ellas, hay que volver a pegar
+   esta). Copia idéntica: `supabase/migrations/20261128210000_ciclo_arreglos.sql`; probada en PGlite sobre la cadena
+   24 → 34, cada arreglo con y sin ella (`lib/preparacion-carrera/migracion-ciclo-arreglos.test.ts`). Después:
+   desplegar `entrenos-online` (el cron de D-7 lee `pendiente_posterior`).
+
 Ya aplicada (no repetir): `20261108130000_metas_mensuales_grupo.sql` (metas mensuales).
 
 Después: desplegar la app del entrenador (`entrenos-online`) — el cron que OTORGA las insignias vive ahí.

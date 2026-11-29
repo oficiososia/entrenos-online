@@ -7,11 +7,9 @@ import {
   cambioMaterial,
   cambiosEntreVersiones,
   decisionDeLaD7,
-  ESTADOS_DE_VERSION,
   faseDeLaBandeja,
   MODO_D7_POR_DEFECTO,
-  puedePasar,
-  TRANSICIONES,
+  versionAbierta,
   type ExpedienteParaLaFase,
   type VersionParaLaFase,
 } from "./ciclo";
@@ -53,21 +51,7 @@ const clima = (aire_max_c: number, wbgt_c: number): ClimaDelInforme => ({
   fuente: "Open-Meteo",
 });
 
-describe("estados y transiciones", () => {
-  it("una entrada por estado, y lo cerrado no se mueve", () => {
-    expect(Object.keys(TRANSICIONES).sort()).toEqual([...ESTADOS_DE_VERSION].sort());
-    expect(TRANSICIONES.sustituida).toEqual([]);
-    expect(TRANSICIONES.descartada).toEqual([]);
-  });
-
-  it("se aprueba desde borrador o en revisión; se entrega lo aprobado; no se descarta lo entregado", () => {
-    expect(puedePasar("borrador", "aprobada")).toBe(true);
-    expect(puedePasar("en_revision", "aprobada")).toBe(true);
-    expect(puedePasar("generando", "aprobada")).toBe(false);
-    expect(puedePasar("aprobada", "entregada")).toBe(true);
-    expect(puedePasar("entregada", "descartada")).toBe(false);
-  });
-
+describe("estados", () => {
   it("D1: el personal propone «sola si no cambia»; la guía, sin D-7", () => {
     expect(MODO_D7_POR_DEFECTO).toEqual({ personal: "sola_si_no_cambia", generico: "sin_d7" });
   });
@@ -104,6 +88,19 @@ describe("faseDeLaBandeja (derivada)", () => {
     expect(faseDeLaBandeja(exp({ estado: "listo", entregado_at: "2026-12-02T18:40:00Z", solicitado_at: "2026-12-10T09:00:00Z" }), [v(1, "entregada")])).toBe("solicitado");
     expect(faseDeLaBandeja(exp({ rechazado_at: "2026-12-01T09:00:00Z" }), [])).toBe("rechazado");
     expect(faseDeLaBandeja(exp({ version_borrador: 1 }), [v(1, "error")])).toBe("error");
+  });
+
+  it("una versión en error no deja el expediente en «Error» si hay otra más nueva", () => {
+    // v2 falló y v3 salió bien (y se entregó): aunque `version_borrador` siga en la 2, no hay error.
+    const entregado = exp({ estado: "listo", entregado_at: "2026-12-03T10:00:00Z", aprobado_at: "2026-12-03T10:00:00Z", version_borrador: 2 });
+    const vs = [v(1, "sustituida"), v(2, "error"), v(3, "entregada", { aprobacion: "manual" })];
+    expect(versionAbierta(entregado, vs)).toBeNull();
+    expect(faseDeLaBandeja(entregado, vs)).toBe("entregado");
+    // …ni si la nueva es un borrador: manda el borrador.
+    expect(faseDeLaBandeja(exp({ version_borrador: 2 }), [v(2, "error"), v(3, "borrador")])).toBe("borrador");
+    expect(versionAbierta(exp({ version_borrador: 2 }), [v(2, "error"), v(3, "borrador")])?.n).toBe(3);
+    // La última en error, sí.
+    expect(faseDeLaBandeja(exp(), [v(1, "entregada"), v(2, "error")])).toBe("error");
   });
 });
 
@@ -148,5 +145,12 @@ describe("cambiosEntreVersiones y cambioMaterial (D1)", () => {
   it("los modos: revisar siempre revisa; sin D-7 no se rehace", () => {
     expect(decisionDeLaD7("revisar", false)).toBe("por_revisar");
     expect(decisionDeLaD7("sin_d7", true)).toBe("no_rehacer");
+  });
+
+  it("con algo pendiente posterior a lo entregado, o enmiendas tocadas después, no sale sola", () => {
+    expect(decisionDeLaD7("sola_si_no_cambia", false, { pendientePosterior: true })).toBe("por_revisar");
+    expect(decisionDeLaD7("sola_si_no_cambia", false, { editadasDespues: true })).toBe("por_revisar");
+    expect(decisionDeLaD7("sola_si_no_cambia", false, { editadasDespues: false, pendientePosterior: false })).toBe("salir_sola");
+    expect(decisionDeLaD7("sin_d7", false, { pendientePosterior: true })).toBe("no_rehacer");
   });
 });

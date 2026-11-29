@@ -10,6 +10,12 @@
  * Todo lo que pinta sale de `GuiaDeCarrera` (lib/preparacion-carrera/guia-carrera.ts):
  * aquí no se calcula nada. Estilos en `guia-carrera.css` (al lado). Iconos de
  * Lucide (lucide-react, ya en el proyecto). Sin `tabular-nums`.
+ *
+ * Lo oculto no se pinta: `guiaDeLaCarrera` lo lee de `secciones` con
+ * `visible: false` (`ocultas`, la misma regla que `estaVisible`) y aquí cada
+ * hoja ocultable mira `se(…)`; el material oculto deja su hoja con la
+ * normativa. La nota del entrenador va ARRIBA, en la primera hoja tras la
+ * portada (como en el informe de Nexo y en el A4 del entrenador).
  */
 import type { ReactNode } from "react";
 import {
@@ -227,6 +233,17 @@ function Portada({ guia }: { guia: GuiaDeCarrera }) {
   );
 }
 
+/** La nota del entrenador (enmienda `nota.cabecera`), arriba: la primera hoja tras la portada. */
+function NotaDelEntrenador({ guia }: { guia: GuiaDeCarrera }) {
+  if (!guia.nota) return null;
+  return (
+    <blockquote className="nota-del-entrenador">
+      <span>{guia.contacto.entrenador ? `Nota de ${guia.contacto.entrenador}` : "Nota de tu entrenador"}</span>
+      {guia.nota}
+    </blockquote>
+  );
+}
+
 function HojaCarrera({ guia }: { guia: GuiaDeCarrera }) {
   const g = guia;
   const l = g.logistica;
@@ -241,6 +258,7 @@ function HojaCarrera({ guia }: { guia: GuiaDeCarrera }) {
     <>
       <Cabecera n={g.numeros.carrera} titulo="La carrera" icono={Route} foto={g.fotos.secciones[0] ?? null} />
       <div className="cuerpo">
+        <NotaDelEntrenador guia={g} />
         <p className="destacado">{g.textos.carrera.entradilla}</p>
         <div className="dos-columnas">
           <div className="prosa">
@@ -860,12 +878,6 @@ function HojaCierre({ guia }: { guia: GuiaDeCarrera }) {
         </span>
         <h2>Tu plan personal de nutrición y ritmo</h2>
         <p className="cierre-texto">{guia.textos.cierre}</p>
-        {guia.nota && (
-          <blockquote className="cierre-nota">
-            <span>{c.entrenador ? `Nota de ${c.entrenador}` : "Nota de tu entrenador"}</span>
-            {guia.nota}
-          </blockquote>
-        )}
         <ul className="cierre-lista">
           <li>
             <Zap size={16} strokeWidth={2.25} /> Cuánto comer y beber por hora, para tu tiempo y tu calor

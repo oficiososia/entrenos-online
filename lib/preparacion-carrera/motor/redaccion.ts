@@ -290,6 +290,62 @@ export function normalizarTexto(texto: string): string {
     .join(SEPARADOR_DE_PIEZAS);
 }
 
+/* ── Lo de una sección oculta no sale por otra ───────────────────────────── */
+
+/**
+ * Las cifras PROPIAS de una sección que se puede ocultar: los marcadores que
+ * solo dice ella (el resumen, la IA o las reglas de otra pueden repetirlos).
+ * Si el entrenador la oculta, ninguna otra sección puede decirlos
+ * (`sinCifrasDeOcultas`). Lo público de la carrera (hora de salida, distancia)
+ * no es de nadie: ocultar «El día D» no quita la hora de salida de «La carrera».
+ */
+export const MARCADORES_PROPIOS: Readonly<Partial<Record<ClaveDeSeccion, readonly string[]>>> = {
+  gestion: ["ritmo", "tiempo_previsto", "incertidumbre"],
+  dias_previos: ["dias_afinamiento", "dia_intestino", "dia_calor", "recorte_volumen"],
+  logistica: ["dorsal_lugar", "dorsal_dias", "lugar_salida", "lugar_meta"],
+};
+
+/** Las cifras (valor puesto) de las secciones `ocultas` que no puede decir ninguna otra. */
+export function cifrasDeOcultas(ocultas: Iterable<ClaveDeSeccion>, m: Record<string, string>): Array<{ marcador: string; valor: string }> {
+  return [...new Set(ocultas)].flatMap((k) => (MARCADORES_PROPIOS[k] ?? []).flatMap((x) => (m[x] && m[x].trim().length >= 3 ? [{ marcador: x, valor: m[x] }] : [])));
+}
+
+/** Las frases de una pieza (sin partir números con decimales ni horas). */
+const frasesDe = (pieza: string): string[] => pieza.split(/(?<=[.!?…])\s+(?=\S)/);
+
+/**
+ * Las secciones VISIBLES del motor (reglas o IA) sin las frases que dicen una
+ * cifra propia de una sección oculta (`MARCADORES_PROPIOS`): por su valor
+ * puesto o por su `{{marcador}}`. Es lo que pasa con el resumen por reglas
+ * («Ritmo: entre 5:11–5:26 /km») cuando se oculta «Ritmo y estrategia». Lo
+ * que escribió el entrenador NO se toca (lo marca `aplicarEnmiendas` como
+ * conflicto). `ocultas`: por defecto, las que vienen con `visible: false`.
+ * Devuelve también las claves de las secciones que cambiaron.
+ */
+export function sinCifrasDeOcultas(
+  secciones: readonly SeccionDelInforme[],
+  m: Record<string, string>,
+  ocultas: Iterable<ClaveDeSeccion> = secciones.filter((s) => s.visible === false).map((s) => s.clave),
+): { secciones: SeccionDelInforme[]; cambiadas: ClaveDeSeccion[] } {
+  const fuera = new Set(ocultas);
+  const prohibidas = cifrasDeOcultas(fuera, m);
+  if (prohibidas.length === 0) return { secciones: [...secciones], cambiadas: [] };
+  const dice = (frase: string) => prohibidas.some((p) => frase.includes(p.valor) || frase.includes(`{{${p.marcador}}}`));
+  const cambiadas: ClaveDeSeccion[] = [];
+  const limpias = secciones.map((s) => {
+    if (fuera.has(s.clave) || s.visible === false || s.origen === "entrenador" || !s.texto || !dice(s.texto)) return s;
+    cambiadas.push(s.clave);
+    const texto = s.texto
+      .split(SEPARADOR_DE_PIEZAS)
+      .map((pieza) => frasesDe(pieza).filter((f) => !dice(f)).join(" "))
+      .filter((pieza) => pieza.trim() !== "")
+      .join(SEPARADOR_DE_PIEZAS);
+    const quitados = new Set(prohibidas.map((p) => p.marcador));
+    return { ...s, texto, marcadores: (s.marcadores ?? []).filter((x) => !quitados.has(x)) };
+  });
+  return { secciones: limpias, cambiadas };
+}
+
 /* ── Capa 3: el texto por reglas ─────────────────────────────────────────── */
 
 /** Las secciones con prosa del informe personal (las piezas de `piezasDelInforme`). */

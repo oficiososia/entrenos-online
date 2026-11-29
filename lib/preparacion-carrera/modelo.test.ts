@@ -5,7 +5,6 @@ import {
   entradaDelCatalogoDeFila,
   entradasParaLaIA,
   informeDeFila,
-  momentoDeRegenerar,
   tieneClavesProhibidasParaLaIA,
   USAR_PESO_DEL_ATLETA,
   validarRespuestas,
@@ -20,19 +19,6 @@ const CIFRAS: CifrasDelInforme = {
   clima: null,
   avisos: [],
 };
-
-describe("momentoDeRegenerar — la D-7", () => {
-  it("siete días antes, a las 5:00 UTC", () => {
-    expect(momentoDeRegenerar("2027-02-21")).toBe("2027-02-14T05:00:00.000Z");
-    expect(momentoDeRegenerar("2027-03-03")).toBe("2027-02-24T05:00:00.000Z");
-  });
-
-  it("sin fecha o con una que no existe, null", () => {
-    expect(momentoDeRegenerar(null)).toBeNull();
-    expect(momentoDeRegenerar("2027-02-30")).toBeNull();
-    expect(momentoDeRegenerar("21/02/2027")).toBeNull();
-  });
-});
 
 describe("validarRespuestas — la misma regla que la base", () => {
   it("acepta los tramos y un tiempo entero; deja fuera los null", () => {

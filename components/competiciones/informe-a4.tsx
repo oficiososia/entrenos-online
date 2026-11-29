@@ -2,7 +2,12 @@
  * EL INFORME EN A4, para ENTREGARLO EN PDF (MOTOR-UNICO.md §5.4, canal
  * `pdf`; D4: el externo lo recibe así, por WhatsApp, sin guardar su correo).
  * Pinta la versión APROBADA (`versiones.final`): lo que verá la persona, sin
- * reglas, grados ni orígenes, y sin las secciones ocultas. El navegador lo
+ * reglas, grados ni orígenes. Lo oculto (`estaVisible`, `motor/secciones.ts`)
+ * no sale: ni su texto, ni sus cifras (`FilaDeCifra.seccion`: el ritmo y el
+ * tiempo final son de «Ritmo y estrategia»; el afinamiento, de «Días
+ * previos»), ni el calendario ni las horas del día D. La nota del entrenador
+ * va arriba, tras el descargo (que va antes de cualquier cifra, TEXTOS §4.2),
+ * como en el pintor de Nexo y en la guía. El navegador lo
  * guarda en PDF («Guardar en PDF» de `acciones-del-pdf.tsx`), sin
  * dependencias, como el informe de Nexo.
  *
@@ -15,6 +20,7 @@
 import { CONSULTA_ANTES, DESCARGO_CORTO, PAUTAS_DE_COMER_Y_BEBER, PRUEBA_CORTA, SENALES_DE_ALARMA } from "@/lib/preparacion-carrera/guia-textos";
 import { fmtFecha } from "@/lib/preparacion-carrera/informe";
 import type { CifrasDelInforme, FotoDeLaCarrera, RespuestasDelFormulario, SeccionDelInforme } from "@/lib/preparacion-carrera/modelo";
+import { estaVisible, type ClaveDeSeccion } from "@/lib/preparacion-carrera/motor/secciones";
 import type { PlanDelInforme } from "@/lib/preparacion-carrera/plan";
 
 import { CalendarioDelPlan, DiaDeLaCarrera, filasDeCifras } from "./informe-denso";
@@ -35,10 +41,15 @@ export const ID_DE_LA_HOJA = "informe-a4";
 export function InformeA4({ datos }: { datos: DatosDelInformeA4 }) {
   const { carrera, cifras, version, fecha } = datos;
   const plan = (cifras.plan ?? null) as PlanDelInforme | null;
-  const secciones = datos.secciones.filter((s) => s.visible !== false && s.texto.trim() !== "");
-  // A la persona, solo las cifras que hay: ni «—», ni «sin fijar», ni el motivo en clave («sin_datos»).
-  const filas = plan ? filasDeCifras(plan, cifras, datos.respuestas).filter((f) => f.valor !== "—" && f.valor !== "sin fijar" && !/^[a-z]+_[a-z_]+$/.test(f.valor)) : [];
-  const fuentes = [...new Set(secciones.flatMap((s) => s.fuentes ?? []))];
+  const ve = (k: ClaveDeSeccion) => estaVisible(datos.secciones, k);
+  const conTexto = datos.secciones.filter((s) => ve(s.clave) && s.texto.trim() !== "");
+  const nota = conTexto.find((s) => s.clave === "nota") ?? null;
+  const secciones = conTexto.filter((s) => s.clave !== "nota");
+  // A la persona, solo las cifras que hay (ni «—», ni «sin fijar», ni el motivo en clave: «sin_datos») y de lo que se ve.
+  const filas = plan
+    ? filasDeCifras(plan, cifras, datos.respuestas).filter((f) => ve(f.seccion) && f.valor !== "—" && f.valor !== "sin fijar" && !/^[a-z]+_[a-z_]+$/.test(f.valor))
+    : [];
+  const fuentes = [...new Set(conTexto.flatMap((s) => s.fuentes ?? []))];
   const corta = cifras.hidratacion?.motivo === "menos_de_60_min";
 
   return (
@@ -59,6 +70,13 @@ export function InformeA4({ datos }: { datos: DatosDelInformeA4 }) {
         <p className="font-semibold">{DESCARGO_CORTO}</p>
         <p className="mt-1">{CONSULTA_ANTES}</p>
       </aside>
+
+      {nota ? (
+        <aside aria-label={nota.titulo} className="mt-3 break-inside-avoid border-l-[3px] border-neutral-500 py-1 pl-3">
+          <p className="text-[11px] font-semibold uppercase tracking-wide text-neutral-600">{nota.titulo}</p>
+          <p className="whitespace-pre-line">{nota.texto}</p>
+        </aside>
+      ) : null}
 
       {filas.length > 0 ? (
         <table className="mt-4 w-full border-collapse text-sm">
@@ -95,13 +113,14 @@ export function InformeA4({ datos }: { datos: DatosDelInformeA4 }) {
         <p className="mt-1 font-semibold">{SENALES_DE_ALARMA}</p>
       </aside>
 
-      {plan ? (
+      {plan && ve("dias_previos") ? (
         <div className="mt-4 break-inside-avoid">
           <CalendarioDelPlan plan={plan} carrera={carrera} />
         </div>
       ) : null}
       <div className="mt-4 break-inside-avoid">
-        <DiaDeLaCarrera cifras={cifras} />
+        {/* Sin «El día D», sus horas no; la luz (El tiempo) y el neopreno (la normativa) sí. */}
+        <DiaDeLaCarrera cifras={ve("dia_d") ? cifras : { ...cifras, dia_d: null }} />
       </div>
 
       <footer className="mt-6 border-t border-neutral-300 pt-2 text-[11px] text-neutral-600">

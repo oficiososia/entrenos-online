@@ -1,7 +1,6 @@
 /**
  * EL CICLO DE VIDA de un informe de «Preparar carrera» (docs/specs/
- * preparar-carrera/MOTOR-UNICO.md §3): los estados de una versión, qué
- * transiciones valen, la FASE de la bandeja (derivada, no se guarda), qué
+ * preparar-carrera/MOTOR-UNICO.md §3): los estados de una versión, la FASE de la bandeja (derivada, no se guarda), qué
  * cambió entre la versión entregada y la nueva, y la decisión de la D-7.
  *
  *   · Tres cosas con estado: el expediente (`informes_carrera.estado`:
@@ -39,23 +38,12 @@ export type ModoD7 = (typeof MODOS_D7)[number];
 /** El modo que propone la hoja de aprobar: D1 en el personal; la guía genérica no se rehace a D-7. */
 export const MODO_D7_POR_DEFECTO: Record<Alcance, ModoD7> = { personal: "sola_si_no_cambia", generico: "sin_d7" };
 
-/**
- * Qué transiciones valen (§3.2). `generando` solo pasa a lo que sale del
- * motor; lo aprobado solo se entrega o lo sustituye otra aprobada; lo
- * sustituido y lo descartado ya no se mueven. «Descartar» solo antes de entregar.
+/*
+ * Qué transiciones valen (§3.2) NO se repite aquí: lo dice, en un solo sitio,
+ * el disparador de la base (`private.informes_versiones_al_cambiar`, migración
+ * 20261128160000; `error → sustituida` desde la 34). El servidor nunca mueve
+ * un estado a mano: llama a la RPC y la base se niega si no vale.
  */
-export const TRANSICIONES: Readonly<Record<EstadoDeVersion, readonly EstadoDeVersion[]>> = {
-  generando: ["borrador", "error"],
-  borrador: ["en_revision", "aprobada", "sustituida", "descartada"],
-  en_revision: ["aprobada", "sustituida", "descartada"],
-  aprobada: ["entregada", "sustituida"],
-  entregada: ["sustituida"],
-  sustituida: [],
-  descartada: [],
-  error: ["sustituida", "descartada"],
-};
-
-export const puedePasar = (de: EstadoDeVersion, a: EstadoDeVersion): boolean => TRANSICIONES[de].includes(a);
 
 /** Las versiones que el entrenador todavía puede tocar (enmendar, aprobar, descartar). */
 export const esEditable = (estado: EstadoDeVersion): boolean => estado === "borrador" || estado === "en_revision";
@@ -98,18 +86,42 @@ export interface VersionParaLaFase {
 
 const ABIERTAS: readonly EstadoDeVersion[] = ["generando", "borrador", "en_revision", "error"];
 
+/**
+ * ¿Sigue abierta? Generando, borrador y en revisión, sí. Una en `error`, solo
+ * si es la ÚLTIMA: si después se abrió otra, el error ya no es lo que le toca
+ * al entrenador (la base la pasa a `sustituida` al abrir la nueva desde la 34;
+ * antes se quedaba en `error` para siempre).
+ */
+function sigueAbierta(v: VersionParaLaFase, ultima: number): boolean {
+  if (!ABIERTAS.includes(v.estado)) return false;
+  return v.estado !== "error" || v.n === ultima;
+}
+
 /** La versión abierta: la de `version_borrador` o, si no está, la última sin cerrar. */
 export function versionAbierta<V extends VersionParaLaFase>(e: Pick<ExpedienteParaLaFase, "version_borrador">, versiones: readonly V[]): V | null {
+  const ultima = versiones.reduce((m, v) => Math.max(m, v.n), 0);
   if (e.version_borrador !== null) {
     const v = versiones.find((x) => x.n === e.version_borrador);
-    if (v && ABIERTAS.includes(v.estado)) return v;
+    if (v && sigueAbierta(v, ultima)) return v;
   }
-  return [...versiones].sort((a, b) => b.n - a.n).find((v) => ABIERTAS.includes(v.estado)) ?? null;
+  return [...versiones].sort((a, b) => b.n - a.n).find((v) => sigueAbierta(v, ultima)) ?? null;
 }
 
 /** La última versión que la persona ve o va a ver (entregada o aprobada). */
 export function versionVigente<V extends VersionParaLaFase>(versiones: readonly V[]): V | null {
   return [...versiones].sort((a, b) => b.n - a.n).find((v) => v.estado === "entregada" || v.estado === "aprobada") ?? null;
+}
+
+/** Las que no tienen contenido: la que se está generando y la que falló (`estructuraDe` da null). */
+const SIN_CONTENIDO: readonly EstadoDeVersion[] = ["generando", "error"];
+
+/**
+ * La última versión ANTERIOR a `n` con contenido: la base del arrastre y de
+ * las respuestas al generar la `n`. No es `n - 1`, que puede ser una en
+ * `error` (o la que aún se genera).
+ */
+export function ultimaConContenido<V extends Pick<VersionParaLaFase, "n" | "estado">>(versiones: readonly V[], n: number): V | null {
+  return [...versiones].sort((a, b) => b.n - a.n).find((v) => v.n < n && !SIN_CONTENIDO.includes(v.estado)) ?? null;
 }
 
 /**
@@ -240,7 +252,20 @@ export function cambioMaterial(cambios: CambiosEntreVersiones, validacion: { con
 /** Qué hace el cron con la versión nueva de D-7 según el modo que eligió el entrenador al aprobar (§3.5). */
 export type DecisionDeLaD7 = "no_rehacer" | "salir_sola" | "por_revisar";
 
-export function decisionDeLaD7(modo: ModoD7, material: boolean): DecisionDeLaD7 {
+/**
+ * Lo que, aparte de lo material, impide que la D-7 salga sola (lo dice
+ * `informe_d7_contexto`): el entrenador tocó alguna enmienda DESPUÉS de
+ * aprobar lo entregado (las vigentes ya no son las que aprobó), o hay algo
+ * PENDIENTE posterior a lo entregado (`pendiente_posterior`, migración 34:
+ * p. ej. el atleta volvió a pedirlo, D6). En los dos casos, por revisar.
+ */
+export interface FrenosDeLaD7 {
+  editadasDespues?: boolean;
+  pendientePosterior?: boolean;
+}
+
+export function decisionDeLaD7(modo: ModoD7, material: boolean, frenos: FrenosDeLaD7 = {}): DecisionDeLaD7 {
   if (modo === "sin_d7") return "no_rehacer";
+  if (frenos.editadasDespues || frenos.pendientePosterior) return "por_revisar";
   return modo === "sola_si_no_cambia" && !material ? "salir_sola" : "por_revisar";
 }

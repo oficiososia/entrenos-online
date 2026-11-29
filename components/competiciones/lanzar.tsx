@@ -116,6 +116,8 @@ export function Lanzar({
         return;
       }
       toast.success(`Borrador v${res.datos.n}`);
+      // El tope de versiones con IA del día: esta salió por reglas.
+      if (res.datos.aviso) toast.warning(res.datos.aviso);
       router.push(`/competiciones/${res.datos.informeId}?v=${res.datos.n}`);
     });
   }

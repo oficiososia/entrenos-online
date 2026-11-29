@@ -12,8 +12,9 @@
  *      VERSIÓN (`informe_version_guardar`), nunca en la fila;
  *   4. compara con lo ENTREGADO (`cambiosEntreVersiones`, `cambioMaterial`) y
  *      decide con el modo del entrenador (`decisionDeLaD7`): si sale sola,
- *      `informe_aprobar_previa` (aprueba y pasa a la fila), push «actualizado
- *      con el tiempo» y `informe_entregar(…, 'nexo', resultado)`; si no, se
+ *      `informe_aprobar_previa` (aprueba), `informe_entregar(…, 'nexo', …)`
+ *      (pasa a la fila) y, solo DESPUÉS, el push «actualizado con el tiempo»
+ *      (si no sale, una segunda fila de entrega con su resultado); si no, se
  *      queda «D-7 por revisar» y la persona no recibe nada.
  *
  * LO ENTREGADO. El cron no tiene sesión y la RLS no le deja leer la fila
@@ -21,9 +22,10 @@
  * entrenador; se lo da la RPC con secreto `informe_d7_contexto` (migración
  * 20261128200000, `lectorDeLoEntregado`). Sin ellas, aprobar «sola» mandaría
  * la versión SIN la nota ni los textos del entrenador, que él no ha visto así:
- * si no se pueden leer (sin la 33, o falla), o si el entrenador tocó alguna
+ * si no se pueden leer (sin la 33, o falla), si el entrenador tocó alguna
  * enmienda DESPUÉS de aprobar lo entregado (`editadasDespues`: las vigentes ya
- * no son las que aprobó), la D-7 queda por revisar. Sin lo entregado, los
+ * no son las que aprobó) o si hay algo pendiente posterior a lo entregado
+ * (`pendientePosterior`, la 34; sin ella se da por sí), la D-7 queda por revisar. Sin lo entregado, los
  * `cambios` de la versión se calculan contra las cifras de lo entregado
  * REHECHAS desde su foto congelada (`entradas`: la carrera, las respuestas y
  * lo típico de entonces).
@@ -44,7 +46,7 @@ import { esChatSinActivar as esSinActivar } from "@/lib/grupo-chat/contrato";
 import { leerEntradaDelCatalogo } from "./catalogo-queries";
 import { RPC_PREPARAR, type CifrasDelInforme, type ClimaDelInforme, type EntradaDelCatalogo, type EntradasDelInforme, type SeccionDelInforme } from "./modelo";
 import { cambioMaterial, cambiosEntreVersiones, decisionDeLaD7, MODOS_D7, type ModoD7 } from "./motor/ciclo";
-import { arrastrar, validacionFinal, type EnmiendaDelMotor } from "./motor/enmiendas";
+import { arrastrar, sinLoDeLasOcultas, validacionFinal, type EnmiendaDelMotor } from "./motor/enmiendas";
 import { MOTOR_VERSION, preparar, prepararCifras, type EntradasDelMotor, type EstructuraDelInforme } from "./motor/preparar";
 import { enmiendaDeFila, leerEntornoDeLaCarrera, type ResultadoDeEntrega } from "./motor/queries";
 import type { Redactor, UsoDeLaIa } from "./motor/redaccion";
@@ -87,6 +89,8 @@ export interface LoEntregado {
   enmiendas: EnmiendaDelMotor[];
   /** ¿Tocó el entrenador alguna enmienda después de aprobar lo entregado? Entonces se queda por revisar. */
   editadasDespues?: boolean;
+  /** ¿Hay algo pendiente posterior a lo entregado (migración 34, p. ej. una petición nueva, D6)? Entonces se queda por revisar. */
+  pendientePosterior?: boolean;
 }
 
 /** La respuesta de `informe_d7_contexto` → `LoEntregado`; `null` si falta algo (entonces, por revisar). */
@@ -105,7 +109,8 @@ export function loEntregadoDe(data: unknown): LoEntregado | null {
   if (filas.some((f) => !f)) return null;
   const enmiendas = (filas as Array<Record<string, unknown>>).map(enmiendaDeFila);
   if (enmiendas.some((e) => !e.id || !e.ruta || !e.creada_at)) return null;
-  return { d7_modo: o.d7_modo as ModoD7, estructura, enmiendas, editadasDespues: o.editadas_despues !== false };
+  // Lo que la base no dice se da por sí (por revisar): sin la 34 no llega `pendiente_posterior`.
+  return { d7_modo: o.d7_modo as ModoD7, estructura, enmiendas, editadasDespues: o.editadas_despues !== false, pendientePosterior: o.pendiente_posterior !== false };
 }
 
 /**
@@ -230,12 +235,13 @@ async function unaD7(f: FilaParaRegenerar, dep: DependenciasDeLaD7, rpc: Rpc, ho
       hoy,
     };
     const p = await preparar(entradas, dep.redactor);
-    const nueva = p.estructura;
     const coste = p.uso ? dep.coste(p.uso) : null;
     r.costeUsd += coste ?? 0;
 
     // 4. Frente a lo entregado, con las enmiendas del entrenador encima (si se pueden leer).
     const lo = dep.leerLoEntregado ? await dep.leerLoEntregado(f.id).catch(() => null) : null;
+    // Nace sin las cifras de lo que el entrenador ocultó (como se aprobará: `aplicarEnmiendas`).
+    const nueva = lo ? sinLoDeLasOcultas(p.estructura, lo.enmiendas) : p.estructura;
     const cambios = cambiosEntreVersiones(lo ? lo.estructura : { entradas: e, cifras: cifrasDeLoEntregado(e, entradas) }, nueva);
     const arrastre = lo ? arrastrar(lo.enmiendas, lo.estructura, nueva) : null;
     const final = lo ? validacionFinal(nueva, lo.enmiendas) : null;
@@ -270,8 +276,8 @@ async function unaD7(f: FilaParaRegenerar, dep: DependenciasDeLaD7, rpc: Rpc, ho
       conflictos: arrastre?.conflictos.length ?? 0,
       rechazos: final ? Object.keys(final.validacion.rechazos).length + (final.validacion.entradasIaLimpias ? 0 : 1) : 0,
     });
-    // Las enmiendas tocadas después de aprobar no las ha visto así: por revisar.
-    const decision = lo && f.athlete_id && !lo.editadasDespues ? decisionDeLaD7(lo.d7_modo, material) : "por_revisar";
+    // Las enmiendas tocadas después de aprobar, o algo pendiente posterior a lo entregado: por revisar (`decisionDeLaD7`).
+    const decision = lo && f.athlete_id ? decisionDeLaD7(lo.d7_modo, material, lo) : "por_revisar";
     let salio = false;
     let aviso: ResultadoDeEntrega | null = null;
     if (decision === "salir_sola" && final && f.athlete_id) {
@@ -283,10 +289,20 @@ async function unaD7(f: FilaParaRegenerar, dep: DependenciasDeLaD7, rpc: Rpc, ho
         console.warn("[cron.preparar-carrera] aprobar_previa", f.id, ap.error.code ?? "", ap.error.message);
       } else {
         salio = true;
-        aviso = dep.avisarAtleta ? await dep.avisarAtleta(f.athlete_id, f.id, carrera.nombre).catch((): ResultadoDeEntrega => "fallo") : "sin_proveedor";
-        const en = await rpc(RPC_D7.entregar, { p_secreto: dep.secreto, p_informe_id: f.id, p_n: n, p_canal: "nexo", p_resultado: aviso });
-        if (en.error) console.error("[cron.preparar-carrera] entregar", f.id, en.error.code ?? "", en.error.message);
-        if (aviso === "ok") r.avisados++;
+        // El push va DESPUÉS de entregar, nunca antes (la misma regla que `entregar`, motor/servidor.ts): se
+        // apunta lo esperado («ok» si hay con qué avisar) y, si el aviso no sale, una segunda fila con lo que fue.
+        const esperado: ResultadoDeEntrega = dep.avisarAtleta ? "ok" : "sin_proveedor";
+        const en = await rpc(RPC_D7.entregar, { p_secreto: dep.secreto, p_informe_id: f.id, p_n: n, p_canal: "nexo", p_resultado: esperado });
+        if (en.error) {
+          console.error("[cron.preparar-carrera] entregar", f.id, en.error.code ?? "", en.error.message);
+        } else {
+          aviso = dep.avisarAtleta ? await dep.avisarAtleta(f.athlete_id, f.id, carrera.nombre).catch((): ResultadoDeEntrega => "fallo") : esperado;
+          if (aviso !== esperado) {
+            const c = await rpc(RPC_D7.entregar, { p_secreto: dep.secreto, p_informe_id: f.id, p_n: n, p_canal: "nexo", p_resultado: aviso });
+            if (c.error) console.error("[cron.preparar-carrera] entregar.resultado", f.id, c.error.code ?? "", c.error.message);
+          }
+          if (aviso === "ok") r.avisados++;
+        }
       }
     }
     if (salio) r.salieronSolas++;
@@ -300,6 +316,7 @@ async function unaD7(f: FilaParaRegenerar, dep: DependenciasDeLaD7, rpc: Rpc, ho
         decision: salio ? "salio_sola" : "por_revisar",
         sin_lo_entregado: !lo,
         editadas_despues: lo?.editadasDespues === true,
+        pendiente_posterior: lo?.pendientePosterior === true,
         motivos,
         aviso,
         con_ia: p.conIa,

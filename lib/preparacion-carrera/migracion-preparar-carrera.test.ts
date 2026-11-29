@@ -17,8 +17,9 @@
  *     en la lista comercial con su propia prueba;
  *   · el enlace personal (ver, nueva ficha, sin D-7, borrar) y las bajas, con
  *     la lista de exclusión;
- *   · el atleta pide y lee los suyos; su entrenador, los de sus atletas;
- *   · el generador escribe por versión; lo de la IA no admite identidad;
+ *   · el atleta lee los suyos; su entrenador, los de sus atletas (pedir y
+ *     guardar están retirados desde el motor único: ya no se prueban aquí);
+ *   · lo de la IA no admite identidad (CHECK); quitar la D-7 desde el enlace;
  *   · la purga con sus cortes y la prueba bloqueada;
  *   · las listas de la base y las de modelo.ts coinciden;
  *   · pegarlas dos veces no rompe nada.
@@ -443,30 +444,18 @@ describe("el enlace personal", () => {
   });
 });
 
-describe("Nexo: el atleta pide y lee los suyos", () => {
-  it("pide el de una carrera del catálogo; otra vez = el mismo, versión 2; nunca a nombre de otro", async () => {
-    await como(U_ANA);
-    const [a] = await q<{ id: string }>(`select public.informe_carrera_pedir($1, $2, null, '{"objetivo":"mejorar"}'::jsonb) as id`, [A_ANA, CAT_OTRA]);
-    const [b] = await q<{ id: string }>(`select public.informe_carrera_pedir($1, $2, null, '{}'::jsonb) as id`, [A_ANA, CAT_OTRA]);
-    expect(b!.id).toBe(a!.id);
-    expect(await q(`select version, estado from public.informes_carrera where id = $1`, [a!.id])).toEqual([{ version: 2, estado: "pendiente" }]);
-    expect(await falla(`select public.informe_carrera_pedir($1, $2, null, '{}'::jsonb)`, [A_BEA, CAT_OTRA])).toMatch(/no es tu ficha/);
-    expect(await falla(`select public.informe_carrera_pedir($1, $2, null, '{"peso_kg":60}'::jsonb)`, [A_ANA, CAT_OTRA])).toMatch(/respuestas/);
-  });
-
-  it("el de una carrera de su calendario toma la ficha del catálogo de esa carrera; la de otro, no", async () => {
+// `informe_carrera_pedir` e `informe_carrera_guardar` (las de esta migración)
+// están RETIRADAS desde el motor único (20261128160000: lanzan «retirada»);
+// lo que hacen ahora lo prueban migracion-motor-unico.test.ts y
+// migracion-ciclo-arreglos.test.ts. Aquí solo queda lo que sigue vivo: quién
+// lee los informes, el CHECK de lo que va a la IA y quitar la D-7 desde el enlace.
+describe("Nexo: el atleta lee los suyos", () => {
+  it("Ana lee los suyos; Bea no; su entrenador sí; otro entrenador y anon, nada", async () => {
     await admin();
-    await q(`insert into public.athlete_goal_events (athlete_id, carrera_id) values ('${A_ANA}', '${CARRERA_ANA}')`);
-    await como(U_BEA);
-    expect(await falla(`select public.informe_carrera_pedir($1, null, $2, '{}'::jsonb)`, [A_BEA, CARRERA_ANA])).toMatch(/no es una carrera tuya/);
-    await como(U_ANA);
-    const [r] = await q<{ id: string }>(`select public.informe_carrera_pedir($1, null, $2, '{}'::jsonb) as id`, [A_ANA, CARRERA_ANA]);
-    expect(await q(`select catalogo_id, carrera_id from public.informes_carrera where id = $1`, [r!.id])).toEqual([
-      { catalogo_id: CAT_OK, carrera_id: CARRERA_ANA },
-    ]);
-  });
-
-  it("Ana lee los suyos; Bea no; su entrenador sí; anon no puede pedir", async () => {
+    // Los dos de Ana (los usa la purga de abajo): uno del catálogo y uno de su calendario.
+    await q(`insert into public.informes_carrera (athlete_id, catalogo_id, carrera_id, fecha_carrera) values
+      ('${A_ANA}', '${CAT_OTRA}', null, current_date + 90),
+      ('${A_ANA}', '${CAT_OK}', '${CARRERA_ANA}', current_date + 60)`);
     await como(U_ANA);
     expect((await q(`select 1 from public.informes_carrera`)).length).toBe(2);
     await como(U_BEA);
@@ -476,54 +465,23 @@ describe("Nexo: el atleta pide y lee los suyos", () => {
     await como(OTRO_COACH);
     expect(await q(`select 1 from public.informes_carrera`)).toEqual([]);
     await como(null, "anon");
-    expect(await falla(`select public.informe_carrera_pedir($1, $2, null, '{}'::jsonb)`, [A_ANA, CAT_OK])).toMatch(/permission denied/);
+    expect(await falla(`select 1 from public.informes_carrera`)).toMatch(/permission denied/);
   });
 });
 
-describe("el generador y la D-7", () => {
-  const guardar = async (id: string, version: number, regeneracion: boolean, contenido: unknown) => {
-    await como(null, "anon");
-    return (await q<{ v: number | null }>(`select public.informe_carrera_guardar($1, $2, $3, $4, $5::jsonb) as v`, [
-      S_PREP, id, version, regeneracion, JSON.stringify(contenido),
-    ]))[0]!.v;
-  };
-  const listo = {
-    estado: "listo",
-    cifras: { hidratos_g_h: { min: 60, max: 90 }, hidratacion: { banda: "moderada", motivo: null } },
-    secciones: [{ clave: "resumen", titulo: "Resumen", texto: "…", fuentes: [] }],
-    entradas_ia: { carrera: { nombre: "Maratón de Sevilla" }, respuestas: { objetivo: "terminar" } },
-    clima_origen: "tipico",
-    regenerar_at: new Date(Date.now() - 60_000).toISOString(),
-    reglas_version: "reglas-2026-11-27.1",
-  };
-
-  it("escribe la versión que leyó; si cambió entretanto, no escribe nada", async () => {
-    expect(await guardar(informeAna, 1, false, listo)).toBe(1);
-    expect(await guardar(informeAna, 7, false, listo)).toBeNull();
+describe("lo que va a la IA y la D-7 desde el enlace", () => {
+  it("lo que va a la IA no admite identidad: ni correo ni peso, a ninguna profundidad (CHECK)", async () => {
     await admin();
-    expect(await q(`select estado, clima_origen from public.informes_carrera where id = $1`, [informeAna])).toEqual([{ estado: "listo", clima_origen: "tipico" }]);
+    for (const malo of [{ carrera: { nombre: "x" }, persona: { email: "eva@ejemplo.es" } }, { peso_kg: 70 }, { lista: [{ id: "x" }] }]) {
+      await expect(q(`update public.informes_carrera set entradas_ia = $2::jsonb where id = $1`, [informeAna, JSON.stringify(malo)])).rejects.toThrow(/entradas_ia/);
+    }
   });
 
-  it("lo que va a la IA no admite identidad: ni correo ni peso, a ninguna profundidad", async () => {
-    await expect(guardar(informeAna, 1, false, { ...listo, entradas_ia: { carrera: { nombre: "x" }, persona: { email: "eva@ejemplo.es" } } })).rejects.toThrow(/entradas_ia/);
-    await expect(guardar(informeAna, 1, false, { ...listo, entradas_ia: { peso_kg: 70 } })).rejects.toThrow(/entradas_ia/);
-    await expect(guardar(informeAna, 1, false, { ...listo, entradas_ia: { lista: [{ id: "x" }] } })).rejects.toThrow(/entradas_ia/);
-  });
-
-  it("la D-7 lo lista, lo rehace con versión nueva y lo marca avisado; sin D-7 ya no lo lista", async () => {
-    await como(null, "anon");
-    const lista = await q<{ id: string; version: number }>(`select id, version from public.informes_carrera_para_regenerar($1, now(), 50)`, [S_PREP]);
-    expect(lista).toEqual([{ id: informeAna, version: 1 }]);
-    expect(await guardar(informeAna, 1, true, { ...listo, clima_origen: "prevision", regenerar_at: null, cambios: { hidratacion: ["moderada", "alta"] } })).toBe(2);
-    expect((await q<{ ok: boolean }>(`select public.informe_carrera_marcar_notificado($1, $2, 2) as ok`, [S_PREP, informeAna]))[0]!.ok).toBe(true);
+  it("la D-7 lo lista; si la persona la quita desde su enlace, ya no", async () => {
     await admin();
-    const [i] = await q<{ version: number; notificado_at: string | null; cambios: unknown }>(`select version, notificado_at, cambios from public.informes_carrera where id = $1`, [informeAna]);
-    expect(i!.version).toBe(2);
-    expect(i!.notificado_at).not.toBeNull();
-
-    // Vuelve a tocar con el típico, pero la persona quita la D-7 desde su enlace.
-    expect(await guardar(informeAna, 2, false, listo)).toBe(2);
+    await q(`update public.informes_carrera set estado = 'listo', clima_origen = 'tipico', regenerar_at = now() - interval '1 minute' where id = $1`, [informeAna]);
     await como(null, "anon");
+    expect(await q(`select id from public.informes_carrera_para_regenerar($1, now(), 50)`, [S_PREP])).toEqual([{ id: informeAna }]);
     expect((await q<{ ok: boolean }>(`select public.peticion_informe_sin_d7($1, $2) as ok`, [S_PREP, fichaDerechos]))[0]!.ok).toBe(true);
     expect(await q(`select id from public.informes_carrera_para_regenerar($1, now(), 50)`, [S_PREP])).toEqual([]);
   });

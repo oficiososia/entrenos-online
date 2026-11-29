@@ -2,7 +2,9 @@
  * EL INFORME EN DENSO, para el entrenador (antes la página
  * `/carreras/informes/[id]`): lo mismo que ve la persona, y además lo que no
  * ve: la REGLA y el GRADO de cada cifra y quién redactó cada párrafo (la IA
- * validada, las reglas o el entrenador), y las secciones ocultas tachadas.
+ * validada, las reglas o el entrenador), y lo oculto: el entrenador SÍ lo ve,
+ * tachado y con la marca «oculto» (la sección, sus cifras, el calendario de
+ * «Días previos» y las horas del «Día D»), porque la persona no lo verá.
  * De los bloques del 28-nov enseña lo que lleva números (día D con la regla o
  * la fuente oficial de cada hora, luz y neopreno).
  *
@@ -21,11 +23,17 @@ import { fmtDia, fmtDuracion, fmtFecha, fmtRango, fmtRangoDeRitmo, fmtReloj, tex
 import { fmtDiferencia } from "@/lib/preparacion-carrera/luz";
 import { REGLAS_DE_NEOPRENO, TEXTO_DEL_NEOPRENO } from "@/lib/preparacion-carrera/material";
 import type { CifrasDelInforme, FotoDeLaCarrera, RespuestasDelFormulario, SeccionDelInforme } from "@/lib/preparacion-carrera/modelo";
+import { estaVisible, type ClaveDeSeccion } from "@/lib/preparacion-carrera/motor/secciones";
 import type { PlanDelInforme } from "@/lib/preparacion-carrera/plan";
 import type { Traza } from "@/lib/preparacion-carrera/reglas";
 import { cn } from "@/lib/utils";
 
 export const GRADO: Record<string, string> = { alta: "alta", moderada: "moderada", baja: "baja", muy_baja: "muy baja", ausente: "sin estudio" };
+
+/** La marca de lo que el entrenador ocultó: él lo ve, la persona no. */
+export function MarcaDeOculto() {
+  return <Badge variant="outline" className="border-dashed text-muted-foreground">oculto</Badge>;
+}
 
 export function TrazaCorta({ t }: { t: Traza }) {
   return (
@@ -42,6 +50,8 @@ export type AccionDeCifra = { tipo: "respuesta"; clave: keyof RespuestasDelFormu
 
 export interface FilaDeCifra {
   clave: string;
+  /** La sección de la que es la cifra: si está oculta, la cifra tampoco sale a la persona. */
+  seccion: ClaveDeSeccion;
   dato: string;
   valor: string;
   traza: Traza;
@@ -54,14 +64,14 @@ export function filasDeCifras(plan: PlanDelInforme, cifras: CifrasDelInforme, re
   const delTiempo = cifras.clima?.origen === "prevision" ? "previsión" : "típico del mes";
   const deLaMarca = respuestas.marca_s ? "marca" : respuestas.tiempo_objetivo_min ? "objetivo" : "—";
   return [
-    { clave: "duracion", dato: "Duración", valor: plan.duracion.min ? fmtDuracion(plan.duracion.min * 60) : "—", traza: plan.duracion, fuente: deLaMarca, accion: { tipo: "respuesta", clave: "tiempo_objetivo_min" } },
-    { clave: "hidratos", dato: "Hidratos", valor: plan.hidratos.g_h ? fmtRango(plan.hidratos.por_tramo?.bici ?? plan.hidratos.g_h, "g/h") : plan.hidratos.tipo, traza: plan.hidratos, fuente: "consenso", accion: { tipo: "respuesta", clave: "hidratos_entreno_g_h" } },
-    { clave: "bebida", dato: "Bebida", valor: plan.bebida.banda ?? plan.bebida.motivo ?? "—", traza: plan.bebida, fuente: delTiempo, accion: null },
-    { clave: "sodio", dato: "Sodio", valor: plan.sodio.banda ?? plan.sodio.motivo ?? "—", traza: plan.sodio, fuente: delTiempo, accion: null },
-    { clave: "ritmo", dato: "Ritmo", valor: plan.ritmo.tramos[0] ? fmtRangoDeRitmo(plan.ritmo.tramos[0].s_km) : (plan.ritmo.motivo ?? "—"), traza: plan.ritmo, fuente: deLaMarca, accion: { tipo: "respuesta", clave: "marca_s" } },
-    { clave: "tiempo", dato: "Tiempo final", valor: plan.ritmo.tiempo_s ? `${fmtReloj(plan.ritmo.tiempo_s.rapido)}–${fmtReloj(plan.ritmo.tiempo_s.lento)}` : "—", traza: plan.ritmo, fuente: deLaMarca, accion: { tipo: "respuesta", clave: "tiempo_objetivo_min" } },
-    { clave: "bici", dato: "Bici", valor: plan.bici.aplica ? (plan.bici.pct_ftp ? fmtRango(plan.bici.pct_ftp, "% FTP") : "sin fijar") : "—", traza: plan.bici, fuente: "—", accion: null },
-    { clave: "afinamiento", dato: "Afinamiento", valor: plan.afinamiento.dias ? fmtRango(plan.afinamiento.dias, "días") : "—", traza: plan.afinamiento, fuente: "—", accion: null },
+    { clave: "duracion", seccion: "resumen", dato: "Duración", valor: plan.duracion.min ? fmtDuracion(plan.duracion.min * 60) : "—", traza: plan.duracion, fuente: deLaMarca, accion: { tipo: "respuesta", clave: "tiempo_objetivo_min" } },
+    { clave: "hidratos", seccion: "nutricion", dato: "Hidratos", valor: plan.hidratos.g_h ? fmtRango(plan.hidratos.por_tramo?.bici ?? plan.hidratos.g_h, "g/h") : plan.hidratos.tipo, traza: plan.hidratos, fuente: "consenso", accion: { tipo: "respuesta", clave: "hidratos_entreno_g_h" } },
+    { clave: "bebida", seccion: "nutricion", dato: "Bebida", valor: plan.bebida.banda ?? plan.bebida.motivo ?? "—", traza: plan.bebida, fuente: delTiempo, accion: null },
+    { clave: "sodio", seccion: "nutricion", dato: "Sodio", valor: plan.sodio.banda ?? plan.sodio.motivo ?? "—", traza: plan.sodio, fuente: delTiempo, accion: null },
+    { clave: "ritmo", seccion: "gestion", dato: "Ritmo", valor: plan.ritmo.tramos[0] ? fmtRangoDeRitmo(plan.ritmo.tramos[0].s_km) : (plan.ritmo.motivo ?? "—"), traza: plan.ritmo, fuente: deLaMarca, accion: { tipo: "respuesta", clave: "marca_s" } },
+    { clave: "tiempo", seccion: "gestion", dato: "Tiempo final", valor: plan.ritmo.tiempo_s ? `${fmtReloj(plan.ritmo.tiempo_s.rapido)}–${fmtReloj(plan.ritmo.tiempo_s.lento)}` : "—", traza: plan.ritmo, fuente: deLaMarca, accion: { tipo: "respuesta", clave: "tiempo_objetivo_min" } },
+    { clave: "bici", seccion: "gestion", dato: "Bici", valor: plan.bici.aplica ? (plan.bici.pct_ftp ? fmtRango(plan.bici.pct_ftp, "% FTP") : "sin fijar") : "—", traza: plan.bici, fuente: "—", accion: null },
+    { clave: "afinamiento", seccion: "dias_previos", dato: "Afinamiento", valor: plan.afinamiento.dias ? fmtRango(plan.afinamiento.dias, "días") : "—", traza: plan.afinamiento, fuente: "—", accion: null },
   ];
 }
 
@@ -87,14 +97,17 @@ export function InformeDenso({
 }) {
   const plan = cifras.plan as PlanDelInforme | undefined;
   if (!plan) return <p className="text-sm text-muted-foreground">Sin cifras.</p>;
+  const oculta = (k: ClaveDeSeccion) => !estaVisible(secciones, k);
   return (
     <div className="flex flex-col gap-5">
       {conCifras ? (
         <section aria-label="Cifras" className="grid grid-cols-2 gap-2 sm:grid-cols-4">
           {filasDeCifras(plan, cifras, {}).map((f) => (
-            <div key={f.clave} className="rounded-lg border border-border px-3 py-2">
-              <p className="text-xs uppercase tracking-wide text-muted-foreground">{f.dato}</p>
-              <p className="text-base font-semibold tabular-nums text-foreground">{f.valor}</p>
+            <div key={f.clave} className={cn("rounded-lg border border-border px-3 py-2", oculta(f.seccion) && "border-dashed opacity-60")}>
+              <p className="flex items-center gap-1 text-xs uppercase tracking-wide text-muted-foreground">
+                {f.dato} {oculta(f.seccion) ? <MarcaDeOculto /> : null}
+              </p>
+              <p className={cn("text-base font-semibold tabular-nums text-foreground", oculta(f.seccion) && "line-through")}>{f.valor}</p>
               <TrazaCorta t={f.traza} />
             </div>
           ))}
@@ -107,6 +120,7 @@ export function InformeDenso({
             <div className="mb-1 flex min-h-11 flex-wrap items-center gap-2">
               <p className={cn("font-medium", s.visible === false && "line-through")}>{s.titulo}</p>
               <Badge variant={s.origen === "ia" ? "secondary" : "outline"}>{ORIGEN[s.origen ?? "reglas"] ?? s.origen}</Badge>
+              {s.visible === false ? <MarcaDeOculto /> : null}
               {cabeceraDeSeccion ? <div className="ml-auto flex items-center gap-1">{cabeceraDeSeccion(s)}</div> : null}
             </div>
             <p className="whitespace-pre-line text-foreground">{s.texto}</p>
@@ -115,21 +129,27 @@ export function InformeDenso({
         ))}
       </section>
 
-      <CalendarioDelPlan plan={plan} carrera={carrera} conTrazas />
+      <CalendarioDelPlan plan={plan} carrera={carrera} conTrazas oculto={oculta("dias_previos")} />
 
-      <DiaDeLaCarrera cifras={cifras} conTrazas />
+      <DiaDeLaCarrera cifras={cifras} conTrazas diaDOculto={oculta("dia_d")} />
 
       <p className="text-xs text-muted-foreground">Avisos: {cifras.avisos.join(", ") || "ninguno"}</p>
     </div>
   );
 }
 
-/** El calendario de los días previos (`plan.calendario`); con o sin la regla y el grado de cada evento. */
-export function CalendarioDelPlan({ plan, carrera, conTrazas = false }: { plan: PlanDelInforme; carrera: FotoDeLaCarrera; conTrazas?: boolean }) {
+/**
+ * El calendario de los días previos (`plan.calendario`); con o sin la regla y
+ * el grado de cada evento. `oculto`: «Días previos» está oculta (solo la
+ * revisión lo pinta así; el A4 no lo pinta).
+ */
+export function CalendarioDelPlan({ plan, carrera, conTrazas = false, oculto = false }: { plan: PlanDelInforme; carrera: FotoDeLaCarrera; conTrazas?: boolean; oculto?: boolean }) {
   if (plan.calendario.length === 0) return null;
   return (
-    <section aria-labelledby={`cal-${conTrazas ? "d" : "p"}`} className="flex flex-col gap-2">
-      <h2 id={`cal-${conTrazas ? "d" : "p"}`} className="text-lg font-semibold">Días previos</h2>
+    <section aria-labelledby={`cal-${conTrazas ? "d" : "p"}`} className={cn("flex flex-col gap-2", oculto && "opacity-60")}>
+      <h2 id={`cal-${conTrazas ? "d" : "p"}`} className="flex items-center gap-2 text-lg font-semibold">
+        <span className={cn(oculto && "line-through")}>Días previos</span> {oculto ? <MarcaDeOculto /> : null}
+      </h2>
       <table className="w-full text-sm">
         <tbody>
           {plan.calendario.map((d) => (
@@ -151,8 +171,12 @@ export function CalendarioDelPlan({ plan, carrera, conTrazas = false }: { plan: 
   );
 }
 
-/** El día de la carrera: las horas del día D (regla u oficial), la luz y el neopreno. */
-export function DiaDeLaCarrera({ cifras, conTrazas = false }: { cifras: CifrasDelInforme; conTrazas?: boolean }) {
+/**
+ * El día de la carrera: las horas del día D (regla u oficial), la luz y el
+ * neopreno. `diaDOculto`: «El día D» está oculta; sus horas salen tachadas y
+ * marcadas (la luz es de «El tiempo» y el neopreno, de la normativa: siguen).
+ */
+export function DiaDeLaCarrera({ cifras, conTrazas = false, diaDOculto = false }: { cifras: CifrasDelInforme; conTrazas?: boolean; diaDOculto?: boolean }) {
   if (!cifras.dia_d && !cifras.luz && !cifras.material?.neopreno) return null;
   return (
     <section aria-labelledby={`dia-d-${conTrazas ? "d" : "p"}`} className="flex flex-col gap-2">
@@ -160,10 +184,10 @@ export function DiaDeLaCarrera({ cifras, conTrazas = false }: { cifras: CifrasDe
       <table className="w-full text-sm">
         <tbody>
           {(cifras.dia_d?.filas ?? []).map((f) => (
-            <tr key={f.clave} className="border-t border-border align-top">
-              <td className="w-40 py-1.5 font-mono text-xs">{fmtHoraDelDiaD(f)}</td>
+            <tr key={f.clave} className={cn("border-t border-border align-top", diaDOculto && "opacity-60")}>
+              <td className={cn("w-40 py-1.5 font-mono text-xs", diaDOculto && "line-through")}>{fmtHoraDelDiaD(f)}</td>
               <td className="py-1.5">
-                {TEXTO_DEL_DIA_D[f.clave]}{" "}
+                <span className={cn(diaDOculto && "line-through")}>{TEXTO_DEL_DIA_D[f.clave]}</span> {diaDOculto ? <MarcaDeOculto /> : null}{" "}
                 {!conTrazas ? null : f.origen.tipo === "regla" ? (
                   <TrazaCorta t={{ regla: f.origen.regla, grado: f.origen.grado }} />
                 ) : (

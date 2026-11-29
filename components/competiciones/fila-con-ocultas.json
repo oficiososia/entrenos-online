@@ -1,0 +1,1563 @@
+{
+  "id": "informe-con-ocultas",
+  "athlete_id": null,
+  "peticion_id": null,
+  "catalogo_id": "cat-sevilla",
+  "carrera_id": null,
+  "fecha_carrera": "2027-02-21",
+  "version": 2,
+  "estado": "listo",
+  "entradas": {
+    "respuestas": {
+      "objetivo": "mejorar",
+      "experiencia": "repite",
+      "marca_distancia": "media",
+      "marca_s": 6300,
+      "hidratos_entreno_g_h": "30_a_60"
+    },
+    "carrera": {
+      "clave": "maraton-sevilla",
+      "edicion": 2027,
+      "nombre": "Zurich Maratón de Sevilla",
+      "deporte": "run",
+      "distancia": "marathon",
+      "fecha": "2027-02-21",
+      "ciudad": "Sevilla",
+      "pais": "España",
+      "hora_salida": "08:30",
+      "recorrido": {},
+      "avituallamientos": {
+        "puntos": [
+          {
+            "tramo": "carrera",
+            "km": "5, 10, 15 y puestos intermedios 7,5/12,5/17,5/22,5/27,5/32,5/37,5",
+            "da": [
+              "agua",
+              "isotónica"
+            ]
+          },
+          {
+            "tramo": "carrera",
+            "km": "20, 25, 30, 35, 40 y meta",
+            "da": [
+              "agua",
+              "isotónica",
+              "geles",
+              "barritas",
+              "fruta",
+              "frutos secos"
+            ]
+          }
+        ],
+        "productos": null,
+        "textos_oficiales": [],
+        "nota": null
+      },
+      "cortes": {
+        "resumen": "6 h desde la salida del último corredor; meta cierra a las 15:00",
+        "textos_oficiales": [],
+        "url": null,
+        "nota": null
+      },
+      "clima_tipico": null,
+      "fuentes": {
+        "fecha": "https://www.zurichmaratonsevilla.es",
+        "hora_salida": "https://www.zurichmaratonsevilla.es/zms-reglamento",
+        "cortes": "https://www.zurichmaratonsevilla.es/zms-reglamento",
+        "participantes_aprox": "https://www.zurichmaratonsevilla.es/zms-reglamento",
+        "avituallamientos": "https://www.zurichmaratonsevilla.es/zms-reglamento",
+        "sello": "https://www.zurichmaratonsevilla.es",
+        "fecha_anterior": "https://www.hdsports.org/running/maraton-espana",
+        "normativa_url": "https://www.zurichmaratonsevilla.es/zms-reglamento"
+      },
+      "distancia_oficial": "Maratón",
+      "descripcion": null,
+      "web_oficial": "https://www.zurichmaratonsevilla.es",
+      "guia_atleta_url": null,
+      "normativa_url": "https://www.zurichmaratonsevilla.es/zms-reglamento",
+      "normativa_general_url": null,
+      "normativa_resumen": null,
+      "logistica": {
+        "salida": {
+          "lugar": "Avenida de María Luisa, a la altura del Casino de la Exposición",
+          "lat": 37.3786,
+          "lon": -5.9878
+        },
+        "meta": {
+          "lugar": "Paseo de las Delicias, a la altura de la Glorieta de Buenos Aires",
+          "lat": null,
+          "lon": null
+        },
+        "dorsal": {
+          "lugar": "FIBES, Palacio de Exposiciones y Congresos",
+          "direccion": "Avda. Alcalde Luis Uruñuela, 1, 41020 Sevilla",
+          "dias": [
+            {
+              "fecha": "2027-02-19",
+              "desde": "10:00",
+              "hasta": "20:00"
+            },
+            {
+              "fecha": "2027-02-20",
+              "desde": "10:00",
+              "hasta": "20:00"
+            }
+          ],
+          "url": "https://www.zurichmaratonsevilla.es/zms-recogida-dorsal-y-bolsa-del-corredor"
+        },
+        "feria": {
+          "nombre": "Feria de la carrera (Expo Marathon)",
+          "lugar": "Pabellones de FIBES, Sevilla",
+          "url": "https://www.zurichmaratonsevilla.es/zm2-feria-del-corredor"
+        },
+        "consigna": {
+          "lugar": "Avenida Santiago Montoto, Puerto de Sevilla (junto al Acuario)",
+          "cierre": null,
+          "url": "https://www.zurichmaratonsevilla.es/zms-guardarropa"
+        },
+        "transporte": {
+          "nota": "Los autobuses de TUSSAM refuerzan frecuencias hacia la feria (19 y 20 feb) y la salida; el día de la prueba son gratis de 6:00 a 18:00 con el dorsal.",
+          "url": "https://www.zurichmaratonsevilla.es/zms-transportes"
+        }
+      },
+      "lat": 37.3891,
+      "lon": -5.9845,
+      "provincia": "Sevilla",
+      "fecha_estado": "confirmada_oficial",
+      "participantes_aprox": 20000,
+      "sello": "World Athletics Elite Label (logo 2026 en la web; no consta expresamente para 2027)",
+      "notas": [
+        "Fecha 2026 segun hdsports (no oficial)."
+      ]
+    },
+    "atleta": {
+      "adulto": true
+    },
+    "entorno": {
+      "fecha": "2027-02-21",
+      "referencia": "salida",
+      "lugares": [
+        {
+          "tipo": "hotel",
+          "nombre": "Hotel Muestra Prado",
+          "lat": 37.3795,
+          "lon": -5.9862,
+          "distancia_m": 220,
+          "subtipo": "hotel",
+          "referencia": "salida",
+          "osm": "way/100001",
+          "datos": {
+            "estrellas": 4,
+            "web": "https://example.org/hotel-prado"
+          }
+        },
+        {
+          "tipo": "hotel",
+          "nombre": "Hostal Muestra Triana",
+          "lat": 37.381,
+          "lon": -5.991,
+          "distancia_m": 480,
+          "subtipo": "guest_house",
+          "referencia": "salida",
+          "osm": "node/100002",
+          "datos": {}
+        },
+        {
+          "tipo": "hotel",
+          "nombre": "Apartamentos Muestra Parque",
+          "lat": 37.383,
+          "lon": -5.985,
+          "distancia_m": 610,
+          "subtipo": "apartment",
+          "referencia": "salida",
+          "osm": "node/100003",
+          "datos": {
+            "web": "https://example.org/apartamentos-parque"
+          }
+        },
+        {
+          "tipo": "hotel",
+          "nombre": "Hotel Muestra Exposición",
+          "lat": 37.374,
+          "lon": -5.99,
+          "distancia_m": 940,
+          "subtipo": "hotel",
+          "referencia": "salida",
+          "osm": "way/100004",
+          "datos": {
+            "estrellas": 3
+          }
+        },
+        {
+          "tipo": "hotel",
+          "nombre": "Hotel Muestra Giralda",
+          "lat": 37.386,
+          "lon": -5.992,
+          "distancia_m": 1850,
+          "subtipo": "hotel",
+          "referencia": "salida",
+          "osm": "way/100005",
+          "datos": {
+            "estrellas": 5,
+            "web": "https://example.org/hotel-giralda"
+          }
+        },
+        {
+          "tipo": "supermercado",
+          "nombre": "Supermercado Muestra Uno",
+          "lat": 37.38,
+          "lon": -5.986,
+          "distancia_m": 310,
+          "subtipo": "supermarket",
+          "referencia": "salida",
+          "osm": "node/200001",
+          "datos": {
+            "horario": "Mo-Sa 09:00-21:30; Su off",
+            "marca": "Muestra"
+          }
+        },
+        {
+          "tipo": "supermercado",
+          "nombre": "Supermercado Muestra Dos",
+          "lat": 37.381,
+          "lon": -5.989,
+          "distancia_m": 560,
+          "subtipo": "supermarket",
+          "referencia": "salida",
+          "osm": "node/200002",
+          "datos": {
+            "horario": "Mo-Su 08:00-22:00"
+          }
+        },
+        {
+          "tipo": "supermercado",
+          "nombre": "Supermercado Muestra Tres",
+          "lat": 37.383,
+          "lon": -5.99,
+          "distancia_m": 870,
+          "subtipo": "supermarket",
+          "referencia": "salida",
+          "osm": "node/200003",
+          "datos": {
+            "horario": "Mo-Fr 09:00-14:00, Sa 10:00-14:00"
+          }
+        },
+        {
+          "tipo": "supermercado",
+          "nombre": "Supermercado Muestra Cuatro",
+          "lat": 37.384,
+          "lon": -5.984,
+          "distancia_m": 1120,
+          "subtipo": "supermarket",
+          "referencia": "salida",
+          "osm": "node/200004",
+          "datos": {}
+        },
+        {
+          "tipo": "atraccion",
+          "nombre": "Plaza Muestra",
+          "lat": 37.377,
+          "lon": -5.987,
+          "distancia_m": 180,
+          "subtipo": "attraction",
+          "referencia": "salida",
+          "osm": "way/900001",
+          "datos": {
+            "wikidata": "Q2"
+          }
+        },
+        {
+          "tipo": "atraccion",
+          "nombre": "Museo Muestra",
+          "lat": 37.375,
+          "lon": -5.986,
+          "distancia_m": 420,
+          "subtipo": "museum",
+          "referencia": "salida",
+          "osm": "way/900002",
+          "datos": {
+            "web": "https://example.org/museo"
+          }
+        },
+        {
+          "tipo": "atraccion",
+          "nombre": "Torre Muestra",
+          "lat": 37.382,
+          "lon": -5.996,
+          "distancia_m": 1300,
+          "subtipo": "monument",
+          "referencia": "salida",
+          "osm": "way/900003",
+          "datos": {}
+        },
+        {
+          "tipo": "farmacia",
+          "nombre": "Farmacia",
+          "lat": 37.3801,
+          "lon": -5.9871,
+          "distancia_m": 260,
+          "subtipo": "pharmacy",
+          "referencia": "salida",
+          "osm": "node/300001",
+          "datos": {
+            "horario": "Mo-Fr 09:30-21:00; Sa 10:00-14:00",
+            "nombre_generico": true
+          }
+        },
+        {
+          "tipo": "farmacia",
+          "nombre": "Farmacia Muestra 24 h",
+          "lat": 37.384,
+          "lon": -5.99,
+          "distancia_m": 990,
+          "subtipo": "pharmacy",
+          "referencia": "salida",
+          "osm": "node/300002",
+          "datos": {
+            "horario": "24/7"
+          }
+        },
+        {
+          "tipo": "urgencias",
+          "nombre": "Hospital Muestra",
+          "lat": 37.37,
+          "lon": -5.98,
+          "distancia_m": 1400,
+          "subtipo": "hospital",
+          "referencia": "salida",
+          "osm": "way/400001",
+          "datos": {
+            "direccion": "Avenida de Muestra 1, 41013 Sevilla"
+          }
+        },
+        {
+          "tipo": "estacion",
+          "nombre": "Parada Muestra Prado",
+          "lat": 37.38,
+          "lon": -5.987,
+          "distancia_m": 240,
+          "subtipo": "tram_stop",
+          "referencia": "salida",
+          "osm": "node/500001",
+          "datos": {}
+        },
+        {
+          "tipo": "estacion",
+          "nombre": "Estación Muestra San Bernardo",
+          "lat": 37.382,
+          "lon": -5.98,
+          "distancia_m": 820,
+          "subtipo": "station",
+          "referencia": "salida",
+          "osm": "node/500002",
+          "datos": {}
+        },
+        {
+          "tipo": "aparcamiento",
+          "nombre": "Aparcamiento Muestra Paseo",
+          "lat": 37.377,
+          "lon": -5.989,
+          "distancia_m": 380,
+          "subtipo": "underground",
+          "referencia": "salida",
+          "osm": "way/600001",
+          "datos": {}
+        },
+        {
+          "tipo": "fuente",
+          "nombre": "Fuente de agua potable",
+          "lat": 37.3779,
+          "lon": -5.9881,
+          "distancia_m": 90,
+          "subtipo": "drinking_water",
+          "referencia": "salida",
+          "osm": "node/700001",
+          "datos": {
+            "nombre_generico": true
+          }
+        },
+        {
+          "tipo": "fuente",
+          "nombre": "Fuente de agua potable",
+          "lat": 37.3772,
+          "lon": -5.9861,
+          "distancia_m": 230,
+          "subtipo": "drinking_water",
+          "referencia": "salida",
+          "osm": "node/700002",
+          "datos": {
+            "nombre_generico": true
+          }
+        },
+        {
+          "tipo": "parque",
+          "nombre": "Parque Muestra de María Luisa",
+          "lat": 37.376,
+          "lon": -5.9885,
+          "distancia_m": 300,
+          "subtipo": "park",
+          "referencia": "salida",
+          "osm": "way/800001",
+          "datos": {
+            "wikidata": "Q1"
+          }
+        }
+      ]
+    },
+    "alcance": "personal",
+    "parametros": null,
+    "motor_version": "pc-motor-1.0"
+  },
+  "cifras": {
+    "duracion_estimada_min": 224,
+    "hidratos_g_h": {
+      "min": 30,
+      "max": 60
+    },
+    "hidratacion": {
+      "banda": null,
+      "motivo": "sin_datos"
+    },
+    "sodio": {
+      "banda": null,
+      "motivo": "sin_datos"
+    },
+    "clima": null,
+    "avisos": [
+      "sin_clima"
+    ],
+    "plan": {
+      "reglas_version": "pc-reglas-1.0",
+      "distancia": "marathon",
+      "triatlon": false,
+      "dias_hasta_la_carrera": 85,
+      "duracion": {
+        "min": 224,
+        "origen": "marca",
+        "regla": "R7",
+        "grado": "moderada"
+      },
+      "hidratos": {
+        "tipo": "gramos",
+        "g_h": {
+          "min": 30,
+          "max": 60
+        },
+        "recortado_por": "intestino",
+        "dos_fuentes": false,
+        "ratio_fructosa_glucosa": null,
+        "por_tramo": null,
+        "intestino_entrenado": false,
+        "regla": "R1",
+        "grado": "baja"
+      },
+      "intestino": {
+        "aplica": true,
+        "desde_dia": -28,
+        "tarde": false,
+        "dias_min": 14,
+        "tolera_hasta_gh": 60,
+        "subir_hasta_gh": null,
+        "regla": "R2",
+        "grado": "baja",
+        "propuesta": true
+      },
+      "carga": {
+        "aplica": true,
+        "gkg_dia": {
+          "min": 8,
+          "max": 10
+        },
+        "horas": {
+          "min": 36,
+          "max": 48
+        },
+        "tabla": [
+          {
+            "peso_kg": 50,
+            "g_min": 400,
+            "g_max": 500
+          },
+          {
+            "peso_kg": 55,
+            "g_min": 440,
+            "g_max": 550
+          },
+          {
+            "peso_kg": 60,
+            "g_min": 480,
+            "g_max": 600
+          },
+          {
+            "peso_kg": 65,
+            "g_min": 520,
+            "g_max": 650
+          },
+          {
+            "peso_kg": 70,
+            "g_min": 560,
+            "g_max": 700
+          },
+          {
+            "peso_kg": 75,
+            "g_min": 600,
+            "g_max": 750
+          },
+          {
+            "peso_kg": 80,
+            "g_min": 640,
+            "g_max": 800
+          },
+          {
+            "peso_kg": 85,
+            "g_min": 680,
+            "g_max": 850
+          },
+          {
+            "peso_kg": 90,
+            "g_min": 720,
+            "g_max": 900
+          },
+          {
+            "peso_kg": 95,
+            "g_min": 760,
+            "g_max": 950
+          }
+        ],
+        "regla": "R3",
+        "grado": "moderada"
+      },
+      "comida_previa": {
+        "gkg": {
+          "min": 1,
+          "max": 4
+        },
+        "horas": {
+          "min": 2,
+          "max": 3
+        },
+        "desde": "05:30",
+        "hasta": "06:30",
+        "tabla": [
+          {
+            "peso_kg": 50,
+            "g_min": 50,
+            "g_max": 200
+          },
+          {
+            "peso_kg": 55,
+            "g_min": 55,
+            "g_max": 220
+          },
+          {
+            "peso_kg": 60,
+            "g_min": 60,
+            "g_max": 240
+          },
+          {
+            "peso_kg": 65,
+            "g_min": 65,
+            "g_max": 260
+          },
+          {
+            "peso_kg": 70,
+            "g_min": 70,
+            "g_max": 280
+          },
+          {
+            "peso_kg": 75,
+            "g_min": 75,
+            "g_max": 300
+          },
+          {
+            "peso_kg": 80,
+            "g_min": 80,
+            "g_max": 320
+          },
+          {
+            "peso_kg": 85,
+            "g_min": 85,
+            "g_max": 340
+          },
+          {
+            "peso_kg": 90,
+            "g_min": 90,
+            "g_max": 360
+          },
+          {
+            "peso_kg": 95,
+            "g_min": 95,
+            "g_max": 380
+          }
+        ],
+        "sin_comer_antes_de_nadar_min": null,
+        "regla": "R4",
+        "grado": "moderada"
+      },
+      "afinamiento": {
+        "aplica": true,
+        "dias": {
+          "min": 14,
+          "max": 21
+        },
+        "recorte_volumen_pct": 50,
+        "recorte_volumen_rango_pct": {
+          "min": 41,
+          "max": 60
+        },
+        "recorte_frecuencia_max_pct": 20,
+        "ya_dentro": false,
+        "regla": "R5",
+        "grado": "ausente",
+        "propuesta": true,
+        "extrapolado": true
+      },
+      "calor": {
+        "aplica": false,
+        "motivo": "sin_clima",
+        "desde_dia": null,
+        "hasta_dia": null,
+        "dias": {
+          "min": 7,
+          "ideal": 14
+        },
+        "min_sesion": {
+          "min": 60,
+          "max": 90
+        },
+        "tarde": false,
+        "regla": "R6",
+        "grado": "muy_baja",
+        "propuesta": true
+      },
+      "ritmo": {
+        "aplica": true,
+        "motivo": null,
+        "origen": "marca",
+        "tiempo_s": {
+          "rapido": 13135,
+          "lento": 13735
+        },
+        "tramos": [
+          {
+            "tramo": "primera_mitad",
+            "desde_km": 0,
+            "hasta_km": 21.1,
+            "s_km": {
+              "rapido": 311,
+              "lento": 326
+            }
+          },
+          {
+            "tramo": "segunda_mitad",
+            "desde_km": 21.1,
+            "hasta_km": 42.2,
+            "s_km": {
+              "rapido": 311,
+              "lento": 326
+            }
+          }
+        ],
+        "incertidumbre_min": 15,
+        "objetivo_mas_rapido_que_la_marca": false,
+        "ajuste_calor": null,
+        "frenazo_tipico_pct": {
+          "min": 11.7,
+          "max": 15.6
+        },
+        "regla": "R7",
+        "grado": "moderada"
+      },
+      "bici": {
+        "aplica": false,
+        "pct_ftp": null,
+        "iv_max": null,
+        "primer_km_mas_lento_pct": 5,
+        "regla": "R9",
+        "grado": "baja"
+      },
+      "clima": {
+        "origen": null,
+        "ajuste_de_ritmo": false,
+        "dias_hasta_la_prevision": 78,
+        "regla": "R10",
+        "grado": "muy_baja",
+        "propuesta": true
+      },
+      "cafeina": {
+        "aplica": true,
+        "mg_max_toma": 200,
+        "minutos_antes": 60,
+        "solo_si_adulto": false,
+        "regla": "R11",
+        "grado": "moderada"
+      },
+      "sanitario": {
+        "texto": "Esto conviene hablarlo con un profesional sanitario.",
+        "regla": "R12",
+        "grado": "alta"
+      },
+      "bebida": {
+        "banda": null,
+        "motivo": "sin_datos",
+        "indice": null,
+        "regla": "H1",
+        "grado": "moderada"
+      },
+      "sodio": {
+        "banda": null,
+        "motivo": "sin_datos",
+        "indice": null,
+        "regla": "H2",
+        "grado": "baja",
+        "propuesta": true
+      },
+      "avituallamientos": {
+        "publicados": true,
+        "tramos": [
+          {
+            "tramo": "carrera",
+            "textos": [
+              "5, 10, 15 y puestos intermedios 7,5/12,5/17,5/22,5/27,5/32,5/37,5",
+              "20, 25, 30, 35, 40 y meta"
+            ],
+            "puestos": [
+              {
+                "km": 5,
+                "da": [
+                  "agua",
+                  "isotónica"
+                ],
+                "con_hidratos": true,
+                "hueco_km": 5,
+                "hueco_min": {
+                  "min": 26,
+                  "max": 27
+                },
+                "hueco_g": {
+                  "min": 15,
+                  "max": 25
+                }
+              },
+              {
+                "km": 7.5,
+                "da": [
+                  "agua",
+                  "isotónica"
+                ],
+                "con_hidratos": true,
+                "hueco_km": 2.5,
+                "hueco_min": {
+                  "min": 13,
+                  "max": 14
+                },
+                "hueco_g": {
+                  "min": 5,
+                  "max": 15
+                }
+              },
+              {
+                "km": 10,
+                "da": [
+                  "agua",
+                  "isotónica"
+                ],
+                "con_hidratos": true,
+                "hueco_km": 2.5,
+                "hueco_min": {
+                  "min": 13,
+                  "max": 14
+                },
+                "hueco_g": {
+                  "min": 5,
+                  "max": 15
+                }
+              },
+              {
+                "km": 12.5,
+                "da": [
+                  "agua",
+                  "isotónica"
+                ],
+                "con_hidratos": true,
+                "hueco_km": 2.5,
+                "hueco_min": {
+                  "min": 13,
+                  "max": 14
+                },
+                "hueco_g": {
+                  "min": 5,
+                  "max": 15
+                }
+              },
+              {
+                "km": 15,
+                "da": [
+                  "agua",
+                  "isotónica"
+                ],
+                "con_hidratos": true,
+                "hueco_km": 2.5,
+                "hueco_min": {
+                  "min": 13,
+                  "max": 14
+                },
+                "hueco_g": {
+                  "min": 5,
+                  "max": 15
+                }
+              },
+              {
+                "km": 17.5,
+                "da": [
+                  "agua",
+                  "isotónica"
+                ],
+                "con_hidratos": true,
+                "hueco_km": 2.5,
+                "hueco_min": {
+                  "min": 13,
+                  "max": 14
+                },
+                "hueco_g": {
+                  "min": 5,
+                  "max": 15
+                }
+              },
+              {
+                "km": 20,
+                "da": [
+                  "agua",
+                  "isotónica",
+                  "geles",
+                  "barritas",
+                  "fruta",
+                  "frutos secos"
+                ],
+                "con_hidratos": true,
+                "hueco_km": 2.5,
+                "hueco_min": {
+                  "min": 13,
+                  "max": 14
+                },
+                "hueco_g": {
+                  "min": 5,
+                  "max": 15
+                }
+              },
+              {
+                "km": 22.5,
+                "da": [
+                  "agua",
+                  "isotónica"
+                ],
+                "con_hidratos": true,
+                "hueco_km": 2.5,
+                "hueco_min": {
+                  "min": 13,
+                  "max": 14
+                },
+                "hueco_g": {
+                  "min": 5,
+                  "max": 15
+                }
+              },
+              {
+                "km": 25,
+                "da": [
+                  "agua",
+                  "isotónica",
+                  "geles",
+                  "barritas",
+                  "fruta",
+                  "frutos secos"
+                ],
+                "con_hidratos": true,
+                "hueco_km": 2.5,
+                "hueco_min": {
+                  "min": 13,
+                  "max": 14
+                },
+                "hueco_g": {
+                  "min": 5,
+                  "max": 15
+                }
+              },
+              {
+                "km": 27.5,
+                "da": [
+                  "agua",
+                  "isotónica"
+                ],
+                "con_hidratos": true,
+                "hueco_km": 2.5,
+                "hueco_min": {
+                  "min": 13,
+                  "max": 14
+                },
+                "hueco_g": {
+                  "min": 5,
+                  "max": 15
+                }
+              },
+              {
+                "km": 30,
+                "da": [
+                  "agua",
+                  "isotónica",
+                  "geles",
+                  "barritas",
+                  "fruta",
+                  "frutos secos"
+                ],
+                "con_hidratos": true,
+                "hueco_km": 2.5,
+                "hueco_min": {
+                  "min": 13,
+                  "max": 14
+                },
+                "hueco_g": {
+                  "min": 5,
+                  "max": 15
+                }
+              },
+              {
+                "km": 32.5,
+                "da": [
+                  "agua",
+                  "isotónica"
+                ],
+                "con_hidratos": true,
+                "hueco_km": 2.5,
+                "hueco_min": {
+                  "min": 13,
+                  "max": 14
+                },
+                "hueco_g": {
+                  "min": 5,
+                  "max": 15
+                }
+              },
+              {
+                "km": 35,
+                "da": [
+                  "agua",
+                  "isotónica",
+                  "geles",
+                  "barritas",
+                  "fruta",
+                  "frutos secos"
+                ],
+                "con_hidratos": true,
+                "hueco_km": 2.5,
+                "hueco_min": {
+                  "min": 13,
+                  "max": 14
+                },
+                "hueco_g": {
+                  "min": 5,
+                  "max": 15
+                }
+              },
+              {
+                "km": 37.5,
+                "da": [
+                  "agua",
+                  "isotónica"
+                ],
+                "con_hidratos": true,
+                "hueco_km": 2.5,
+                "hueco_min": {
+                  "min": 13,
+                  "max": 14
+                },
+                "hueco_g": {
+                  "min": 5,
+                  "max": 15
+                }
+              },
+              {
+                "km": 40,
+                "da": [
+                  "agua",
+                  "isotónica",
+                  "geles",
+                  "barritas",
+                  "fruta",
+                  "frutos secos"
+                ],
+                "con_hidratos": true,
+                "hueco_km": 2.5,
+                "hueco_min": {
+                  "min": 13,
+                  "max": 14
+                },
+                "hueco_g": {
+                  "min": 5,
+                  "max": 15
+                }
+              }
+            ],
+            "hueco_mas_largo": {
+              "desde_km": 0,
+              "hasta_km": 5,
+              "min": {
+                "min": 26,
+                "max": 27
+              }
+            }
+          }
+        ],
+        "llevar_propio": false,
+        "productos": null,
+        "regla": "AV",
+        "grado": "muy_baja",
+        "propuesta": true
+      },
+      "calendario": [
+        {
+          "dia": -28,
+          "fecha": "2027-01-24",
+          "eventos": [
+            {
+              "clave": "intestino_empieza",
+              "regla": "R2",
+              "grado": "baja"
+            }
+          ]
+        },
+        {
+          "dia": -21,
+          "fecha": "2027-01-31",
+          "eventos": [
+            {
+              "clave": "afinamiento_empieza",
+              "regla": "R5",
+              "grado": "ausente"
+            }
+          ]
+        },
+        {
+          "dia": -7,
+          "fecha": "2027-02-14",
+          "eventos": [
+            {
+              "clave": "prevision",
+              "regla": "R10",
+              "grado": "muy_baja"
+            }
+          ]
+        },
+        {
+          "dia": -2,
+          "fecha": "2027-02-19",
+          "eventos": [
+            {
+              "clave": "carga_empieza",
+              "regla": "R3",
+              "grado": "moderada"
+            }
+          ]
+        },
+        {
+          "dia": -1,
+          "fecha": "2027-02-20",
+          "eventos": [
+            {
+              "clave": "carga_ultimo_dia",
+              "regla": "R3",
+              "grado": "moderada"
+            },
+            {
+              "clave": "nada_nuevo",
+              "regla": "R2",
+              "grado": "alta"
+            }
+          ]
+        },
+        {
+          "dia": 0,
+          "fecha": "2027-02-21",
+          "eventos": [
+            {
+              "clave": "comida_previa",
+              "regla": "R4",
+              "grado": "moderada"
+            },
+            {
+              "clave": "cafeina",
+              "regla": "R11",
+              "grado": "moderada"
+            },
+            {
+              "clave": "carrera",
+              "regla": "R10",
+              "grado": "muy_baja"
+            }
+          ]
+        }
+      ],
+      "avisos": [
+        "sin_clima"
+      ]
+    },
+    "dia_d": {
+      "hora_salida": "08:30",
+      "filas": [
+        {
+          "clave": "despertador",
+          "modo": "antes_de",
+          "hora": "05:30",
+          "hasta": null,
+          "origen": {
+            "tipo": "regla",
+            "regla": "R4",
+            "grado": "moderada"
+          }
+        },
+        {
+          "clave": "desayuno",
+          "modo": "entre",
+          "hora": "05:30",
+          "hasta": "06:30",
+          "origen": {
+            "tipo": "regla",
+            "regla": "R4",
+            "grado": "moderada"
+          }
+        },
+        {
+          "clave": "cafeina",
+          "modo": "a_las",
+          "hora": "07:30",
+          "hasta": null,
+          "origen": {
+            "tipo": "regla",
+            "regla": "R11",
+            "grado": "moderada"
+          }
+        },
+        {
+          "clave": "salida",
+          "modo": "a_las",
+          "hora": "08:30",
+          "hasta": null,
+          "origen": {
+            "tipo": "oficial",
+            "url": "https://www.zurichmaratonsevilla.es/zms-reglamento"
+          }
+        }
+      ]
+    },
+    "luz": {
+      "zona": "Europe/Madrid",
+      "amanecer": "08:06",
+      "puesta": "19:09",
+      "diferencia_peninsula_min": null,
+      "salida_antes_del_amanecer": false,
+      "llegada_desde": "12:09",
+      "llegada_hasta": "12:19",
+      "llegada_despues_de_la_puesta": false,
+      "punto": "salida"
+    },
+    "material": {
+      "triatlon": false,
+      "bolsas": false,
+      "grupos": [
+        {
+          "grupo": "antes",
+          "items": [
+            "dorsal",
+            "documento",
+            "desayuno"
+          ]
+        },
+        {
+          "grupo": "carrera",
+          "items": [
+            "ropa_probada",
+            "zapatillas",
+            "reloj",
+            "hidratos_propios",
+            "antirrozaduras"
+          ]
+        },
+        {
+          "grupo": "despues",
+          "items": [
+            "ropa_seca"
+          ]
+        }
+      ],
+      "neopreno": null
+    },
+    "rasgos": {
+      "disciplina": "maraton",
+      "ciudad": true,
+      "llano": false,
+      "mar": false,
+      "calor": false,
+      "frio": false,
+      "vueltas": null,
+      "multitud": true,
+      "madrugada": false,
+      "noche": false,
+      "oleadas": false,
+      "geles": true,
+      "prevision": false
+    },
+    "avituallamientos": [
+      {
+        "tramo": "carrera",
+        "puestos": [
+          {
+            "km": 5,
+            "da": [
+              "agua",
+              "isotónica"
+            ],
+            "clases": [
+              "agua",
+              "isotonica"
+            ],
+            "hueco_km": 5
+          },
+          {
+            "km": 7.5,
+            "da": [
+              "agua",
+              "isotónica"
+            ],
+            "clases": [
+              "agua",
+              "isotonica"
+            ],
+            "hueco_km": 2.5
+          },
+          {
+            "km": 10,
+            "da": [
+              "agua",
+              "isotónica"
+            ],
+            "clases": [
+              "agua",
+              "isotonica"
+            ],
+            "hueco_km": 2.5
+          },
+          {
+            "km": 12.5,
+            "da": [
+              "agua",
+              "isotónica"
+            ],
+            "clases": [
+              "agua",
+              "isotonica"
+            ],
+            "hueco_km": 2.5
+          },
+          {
+            "km": 15,
+            "da": [
+              "agua",
+              "isotónica"
+            ],
+            "clases": [
+              "agua",
+              "isotonica"
+            ],
+            "hueco_km": 2.5
+          },
+          {
+            "km": 17.5,
+            "da": [
+              "agua",
+              "isotónica"
+            ],
+            "clases": [
+              "agua",
+              "isotonica"
+            ],
+            "hueco_km": 2.5
+          },
+          {
+            "km": 20,
+            "da": [
+              "agua",
+              "isotónica",
+              "geles",
+              "barritas",
+              "fruta",
+              "frutos secos"
+            ],
+            "clases": [
+              "agua",
+              "isotonica",
+              "gel",
+              "solido"
+            ],
+            "hueco_km": 2.5
+          },
+          {
+            "km": 22.5,
+            "da": [
+              "agua",
+              "isotónica"
+            ],
+            "clases": [
+              "agua",
+              "isotonica"
+            ],
+            "hueco_km": 2.5
+          },
+          {
+            "km": 25,
+            "da": [
+              "agua",
+              "isotónica",
+              "geles",
+              "barritas",
+              "fruta",
+              "frutos secos"
+            ],
+            "clases": [
+              "agua",
+              "isotonica",
+              "gel",
+              "solido"
+            ],
+            "hueco_km": 2.5
+          },
+          {
+            "km": 27.5,
+            "da": [
+              "agua",
+              "isotónica"
+            ],
+            "clases": [
+              "agua",
+              "isotonica"
+            ],
+            "hueco_km": 2.5
+          },
+          {
+            "km": 30,
+            "da": [
+              "agua",
+              "isotónica",
+              "geles",
+              "barritas",
+              "fruta",
+              "frutos secos"
+            ],
+            "clases": [
+              "agua",
+              "isotonica",
+              "gel",
+              "solido"
+            ],
+            "hueco_km": 2.5
+          },
+          {
+            "km": 32.5,
+            "da": [
+              "agua",
+              "isotónica"
+            ],
+            "clases": [
+              "agua",
+              "isotonica"
+            ],
+            "hueco_km": 2.5
+          },
+          {
+            "km": 35,
+            "da": [
+              "agua",
+              "isotónica",
+              "geles",
+              "barritas",
+              "fruta",
+              "frutos secos"
+            ],
+            "clases": [
+              "agua",
+              "isotonica",
+              "gel",
+              "solido"
+            ],
+            "hueco_km": 2.5
+          },
+          {
+            "km": 37.5,
+            "da": [
+              "agua",
+              "isotónica"
+            ],
+            "clases": [
+              "agua",
+              "isotonica"
+            ],
+            "hueco_km": 2.5
+          },
+          {
+            "km": 40,
+            "da": [
+              "agua",
+              "isotónica",
+              "geles",
+              "barritas",
+              "fruta",
+              "frutos secos"
+            ],
+            "clases": [
+              "agua",
+              "isotonica",
+              "gel",
+              "solido"
+            ],
+            "hueco_km": 2.5
+          }
+        ],
+        "sin_km": [],
+        "distancia_km": 42.195
+      }
+    ]
+  },
+  "secciones": [
+    {
+      "clave": "nota",
+      "titulo": "Nota de tu entrenador",
+      "fuentes": [],
+      "visible": true,
+      "texto": "Sal tranquilo y disfruta: nos vemos en meta.",
+      "origen": "entrenador",
+      "marcadores": []
+    },
+    {
+      "clave": "resumen",
+      "titulo": "Resumen",
+      "texto": "Para unas 3 h 44 min de prueba. Hidratos en carrera: 30–60 g/h, ensayados antes en entrenos. Ritmo: entre 5:11–5:26 /km, nunca más rápido en la primera mitad.",
+      "fuentes": [],
+      "origen": "reglas",
+      "visible": true,
+      "marcadores": []
+    },
+    {
+      "clave": "prueba",
+      "titulo": "La carrera",
+      "texto": "Manda el reglamento oficial de la organización: revisa cortes, material y reglas antes de la salida.",
+      "fuentes": [
+        "https://www.zurichmaratonsevilla.es/zms-reglamento",
+        "https://www.zurichmaratonsevilla.es"
+      ],
+      "origen": "reglas",
+      "visible": true,
+      "marcadores": []
+    },
+    {
+      "clave": "logistica",
+      "titulo": "Logística",
+      "texto": "El dorsal se recoge en FIBES, Palacio de Exposiciones y Congresos. Llévalo resuelto antes de la víspera: ese día, mejor descansar.",
+      "fuentes": [],
+      "origen": "reglas",
+      "visible": true,
+      "marcadores": [
+        "dorsal_lugar"
+      ]
+    },
+    {
+      "clave": "dia_d",
+      "titulo": "El día D",
+      "texto": "Todo cuenta hacia atrás desde la salida, a las 08:30. Las horas de la organización mandan; las demás son una guía general.",
+      "fuentes": [],
+      "origen": "reglas",
+      "visible": false,
+      "marcadores": [
+        "hora_salida"
+      ]
+    },
+    {
+      "clave": "avituallamientos",
+      "titulo": "Avituallamientos",
+      "texto": "15 puestos a pie; el hueco más largo, del km 0 al 5 (26–27 min). Agua: según la sed en cada puesto.",
+      "fuentes": [
+        "https://www.zurichmaratonsevilla.es/zms-reglamento"
+      ],
+      "origen": "reglas",
+      "visible": true,
+      "marcadores": []
+    },
+    {
+      "clave": "nutricion",
+      "titulo": "Hidratos, bebida y sodio",
+      "texto": "Hidratos: 30–60 g/h, en tomas pequeñas desde el principio. Sin haber entrenado el estómago a más de 60 g/h, no pases de esa cifra. Comida previa: 1–4 g de hidratos por kilo, 2–3 h antes (entre las 05:30 y las 06:30), baja en grasa, proteína y fibra. Carga: 8–10 g por kilo y día las 36–48 h previas; es hidrato dentro de lo que comes, no recortes el resto. Cafeína, opcional: hasta 200 mg por toma, unos 60 min antes y solo si ya la probaste en entrenos. Nunca en embarazo o lactancia, ni con una afección cardiaca o de ansiedad.",
+      "fuentes": [],
+      "origen": "reglas",
+      "visible": true,
+      "marcadores": []
+    },
+    {
+      "clave": "dias_previos",
+      "titulo": "Días previos",
+      "texto": "Afinamiento: 14–21 días antes; baja el volumen un 50 % (entre 41 y 60 %), mantén la intensidad y no quites más del 20 % de las sesiones. Los días por distancia son una extrapolación. Desde D-28: practica en tiradas largas y a ritmo de carrera la cantidad de hidratos que tomarás, al menos 14 días. Nada nuevo la última semana: ni comida, ni bebida, ni material.",
+      "fuentes": [],
+      "origen": "reglas",
+      "visible": true,
+      "marcadores": []
+    },
+    {
+      "clave": "gestion",
+      "titulo": "Ritmo y estrategia",
+      "texto": "Por tu marca reciente: 3:38:55–3:48:55 (5:11–5:26 /km). En maratón cualquier predicción falla ±15 min o más. Primera mitad no más rápida que el rango; reparte parejo. En maratón popular la segunda mitad suele salir un 11,7–15,6 % más lenta: salir rápido lo agrava.",
+      "fuentes": [],
+      "origen": "reglas",
+      "visible": false,
+      "marcadores": []
+    },
+    {
+      "clave": "material",
+      "titulo": "Material y normativa",
+      "texto": "",
+      "fuentes": [],
+      "origen": "reglas",
+      "visible": true,
+      "marcadores": []
+    },
+    {
+      "clave": "tiempo",
+      "titulo": "El tiempo y la luz",
+      "texto": "No tenemos el tiempo típico de esta sede; el informe se rehace con la previsión real a D-7.",
+      "fuentes": [],
+      "origen": "reglas",
+      "visible": true,
+      "marcadores": []
+    },
+    {
+      "clave": "entorno",
+      "titulo": "Alrededores",
+      "texto": "Lo que hay cerca de la salida, según OpenStreetMap. Los horarios cambian en festivos y días de carrera: confírmalos antes de ir.",
+      "fuentes": [],
+      "origen": "reglas",
+      "visible": true,
+      "marcadores": []
+    }
+  ],
+  "cambios": null,
+  "reglas_version": null,
+  "clima_origen": null,
+  "regenerar_at": null,
+  "generado_at": "2026-11-28T10:00:00.000Z",
+  "notificado_at": null,
+  "modelo": null,
+  "coste_usd": null,
+  "created_at": "2026-11-28T10:00:00.000Z",
+  "updated_at": "2026-11-28T10:05:00.000Z",
+  "solicitado_at": null,
+  "rechazado_at": null,
+  "rechazo_motivo": null,
+  "entregado_at": "2026-11-28T10:05:00.000Z",
+  "entregas_n": 1
+}

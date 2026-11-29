@@ -578,7 +578,11 @@ export function Revision({ datos }: { datos: DatosDeLaRevision }) {
   const generar = (motivo: "solicitud" | "regenerar") =>
     accion(
       () => generarAction(datos.informeId, motivo),
-      (d) => ir((d as { n: number }).n),
+      (d) => {
+        const g = d as { n: number; aviso?: string };
+        if (g.aviso) toast.warning(g.aviso);
+        ir(g.n);
+      },
     );
 
   const esSolicitud = datos.fase === "solicitado";
@@ -958,6 +962,7 @@ export function Revision({ datos }: { datos: DatosDeLaRevision }) {
                 return;
               }
               setRespuesta(null);
+              if (r.datos.aviso) toast.warning(r.datos.aviso);
               ir(r.datos.n);
             }}
           />
@@ -971,6 +976,7 @@ export function Revision({ datos }: { datos: DatosDeLaRevision }) {
                 return;
               }
               setRegla(null);
+              if (r.datos.aviso) toast.warning(r.datos.aviso);
               ir(r.datos.n);
             }}
           />

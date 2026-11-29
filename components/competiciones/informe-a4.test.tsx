@@ -33,4 +33,12 @@ describe("InformeA4", () => {
     expect(html).not.toMatch(/R\d{1,2} · (alta|moderada|baja)/);
     expect(html).not.toContain(`aria-label="${oculta.titulo}"`);
   });
+
+  it("las cifras de una sección oculta tampoco salen (el afinamiento es de «Días previos», con su calendario)", () => {
+    expect(pintar()).toContain(">Afinamiento</th>");
+    expect(pintar()).toContain(">Días previos</h2>");
+    const html = pintar(e.secciones.map((s) => (s.clave === "dias_previos" ? { ...s, visible: false } : s)));
+    expect(html).not.toContain(">Afinamiento</th>");
+    expect(html).not.toContain(">Días previos</h2>");
+  });
 });

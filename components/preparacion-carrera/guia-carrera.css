@@ -499,6 +499,29 @@ svg {
 
 /* ── Texto ───────────────────────────────────────────────────────────── */
 
+/* La nota del entrenador (enmienda `nota.cabecera`): arriba, en la hoja de la carrera. */
+.nota-del-entrenador {
+  display: grid;
+  gap: 3px;
+  margin: 0;
+  padding: 8px 12px;
+  border-left: 3px solid var(--laton);
+  background: var(--laton-suave);
+  border-radius: 0 12px 12px 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--tinta-2);
+  white-space: pre-line;
+}
+
+.nota-del-entrenador span {
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--laton-tinta);
+}
+
 .destacado {
   font-size: 17px;
   font-weight: 700;
@@ -1423,28 +1446,6 @@ h3 svg {
 .cierre-texto {
   font-size: 14px;
   color: rgb(247 245 240 / 0.85);
-}
-
-/* La nota del entrenador (enmienda `nota.*`, aprobada en Competiciones). */
-.cierre-nota {
-  display: grid;
-  gap: 4px;
-  margin: 0;
-  padding: 10px 14px;
-  border-left: 3px solid var(--laton-claro);
-  background: rgb(247 245 240 / 0.06);
-  border-radius: 0 12px 12px 0;
-  font-size: 13px;
-  line-height: 1.45;
-  color: rgb(247 245 240 / 0.92);
-}
-
-.cierre-nota span {
-  font-size: 10px;
-  font-weight: 800;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--laton-claro);
 }
 
 .cierre-lista {

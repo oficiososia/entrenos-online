@@ -12,6 +12,7 @@ import ENTORNO from "../entorno-de-muestra.json";
 import { entradaDelCatalogoDeFila, type EntradaDelCatalogo } from "../modelo";
 import { serializacionCanonica } from "./enmiendas";
 import { prepararPorReglas, type EstructuraDelInforme } from "./preparar";
+import { marcadoresDe } from "./redaccion";
 import type { Enmienda, VersionEntera } from "./queries";
 import {
   aprobar,
@@ -107,10 +108,17 @@ function clienteFalso(tablas: Record<string, unknown[]>, rpcs: Record<string, un
   const llamadas: Array<{ fn: string; args: Record<string, unknown> }> = [];
   const c: ClienteDelServidor = {
     from: (t: string) => {
+      // `eq` filtra de verdad (lo que no lleva la columna, pasa); lo demás no filtra.
+      const iguales: Array<[string, unknown]> = [];
+      const filas = () => (tablas[t] ?? []).filter((f) => iguales.every(([k, v]) => !(k in (f as object)) || (f as Record<string, unknown>)[k] === v));
       const cadena: Record<string, unknown> = {};
-      for (const m of ["select", "eq", "in", "is", "order", "limit", "not", "gte", "lt"]) cadena[m] = () => cadena;
-      cadena.maybeSingle = () => Promise.resolve({ data: (tablas[t] ?? [])[0] ?? null, error: null });
-      cadena.then = (ok: (v: unknown) => unknown) => Promise.resolve({ data: tablas[t] ?? [], error: null }).then(ok);
+      for (const m of ["select", "in", "is", "order", "limit", "not", "gte", "lt"]) cadena[m] = () => cadena;
+      cadena.eq = (k: string, v: unknown) => {
+        iguales.push([k, v]);
+        return cadena;
+      };
+      cadena.maybeSingle = () => Promise.resolve({ data: filas()[0] ?? null, error: null });
+      cadena.then = (ok: (v: unknown) => unknown) => Promise.resolve({ data: filas(), error: null }).then(ok);
       return cadena;
     },
     rpc: (fn: string, args: Record<string, unknown> = {}) => {
@@ -127,7 +135,7 @@ function dep(o: Partial<Dependencias> = {}): Dependencias {
     redactor: () => null,
     prevision: () => async () => null,
     hoy: () => "2026-11-28",
-    avisarAtleta: vi.fn(async () => "ok" as const),
+    avisarAtleta: vi.fn(async () => ({ resultado: "sin_suscripcion" as const })),
     apuntarGasto: vi.fn(async () => undefined),
     ...o,
   };
@@ -175,8 +183,10 @@ describe("la revisión: las enmiendas encima y la validación final (motor/enmie
 
   it("al guardar una versión nueva, las enmiendas que ya no encajan", () => {
     const e = estructura();
-    expect(conflictosAlGuardar([enmienda("texto.resumen", "Sal tranquilo.")], e, e)).toEqual([]);
-    expect(conflictosAlGuardar([enmienda("texto.portada", "Hola.")], e, e)).toEqual(["e-texto.portada"]);
+    expect(conflictosAlGuardar([enmienda("texto.resumen", "Sal tranquilo.")], () => e, e)).toEqual([]);
+    expect(conflictosAlGuardar([enmienda("texto.portada", "Hola.")], () => e, e)).toEqual(["e-texto.portada"]);
+    // Sin versión con la que comparar, solo aplicarlas.
+    expect(conflictosAlGuardar([enmienda("texto.portada", "Hola.")], () => null, e)).toEqual(["e-texto.portada"]);
   });
 });
 
@@ -242,6 +252,27 @@ describe("lanzar → versión (nunca la fila)", () => {
     const cambios = (llamadas.find((l) => l.fn === RPC_MOTOR.guardar)!.args.p_contenido as { cambios: Record<string, unknown> }).cambios;
     expect(cambios).toMatchObject({ carrera_cambio: false });
     expect(cambios.hidratos_g_h).toBeUndefined();
+  });
+
+  it("MEDIO: el arrastre compara con la última versión CON contenido, no con n-1 (que puede ser un error)", async () => {
+    const antes = estructura({ objetivo: "terminar", tiempo_objetivo_min: 240 });
+    const ahora = estructura({ objetivo: "terminar", tiempo_objetivo_min: 300 });
+    // Un marcador cuyo valor cambia de la v1 a la v3 (sale del tiempo objetivo).
+    const va = marcadoresDe(antes);
+    const vb = marcadoresDe(ahora);
+    const conValor = Object.keys(va).find((k) => va[k] !== vb[k]);
+    expect(conValor).toBeDefined();
+    const nota = enmienda("nota.cabecera", `Tu ritmo: {{${conValor}}}.`, { version_n: 1 });
+    const tablas = {
+      informes_carrera: [{ id: ID, athlete_id: ATLETA, catalogo_id: CATALOGO, estado: "pendiente", version: 1, tipo: "personal", entradas: {}, solicitud: { objetivo: "terminar", tiempo_objetivo_min: 300 } }],
+      carreras_catalogo: [FILA_DEL_CATALOGO],
+      informes_carrera_versiones: [version({ n: 1, estado: "sustituida" }, antes), version({ n: 2, estado: "error", entradas: null, entradas_ia: null, cifras: null, secciones: null })],
+      informes_carrera_enmiendas: [nota],
+    };
+    const { c, llamadas } = clienteFalso(tablas, { [RPC_MOTOR.abrir]: 3, [RPC_MOTOR.guardar]: 3 });
+    expect((await generarVersion(c, "coach", ID, "regenerar", {}, dep())).ok).toBe(true);
+    const k = llamadas.find((l) => l.fn === RPC_MOTOR.guardar)!.args.p_contenido as { conflictos: string[]; entradas: { respuestas: Record<string, unknown> } };
+    expect(k.conflictos).toEqual([nota.id]);
   });
 
   it("respuestas que no valen: ni se llama a la base", async () => {
@@ -352,6 +383,22 @@ describe("rechazar (D12): el motivo, con el mismo validador de enlaces, correos 
     expect((await rechazar(c, ID, "Llama al 600 123 456")).ok).toBe(false);
     expect(llamadas).toEqual([]);
   });
+
+  it("BAJO: el mismo validador que la base (la 34): una fecha no es un teléfono; nueve cifras, sí", async () => {
+    // La expresión de la cabecera de 20261128210000_ciclo_arreglos.sql, copiada tal cual.
+    const DE_LA_BASE = /\+?[0-9](?:[ .-]?[0-9]){8,}/;
+    const casos = ["Vuelve a pedirlo tras el 12-12-2026.", "Hasta el 2027-02-21 no.", "Llama al 600 123 456", "+34 600123456", "600-12-34-56", "Faltan 10 000 m"];
+    for (const t of casos) {
+      const { c } = clienteFalso({}, { [RPC_MOTOR.rechazar]: true });
+      const r = await rechazar(c, ID, t);
+      expect(r.ok ? [] : (r.rechazos ?? []).map((x) => x.clave).filter((k) => k === "telefono"), t).toEqual(DE_LA_BASE.test(t) ? ["telefono"] : []);
+    }
+    const { c, llamadas } = clienteFalso({}, { [RPC_MOTOR.rechazar]: true });
+    expect(await rechazar(c, ID, "Vuelve a pedirlo tras el 12-12-2026.")).toEqual({ ok: true, datos: null });
+    expect(llamadas.map((l) => l.fn)).toEqual([RPC_MOTOR.rechazar]);
+    // Como la base: cualquier «@» y un enlace sin mirar mayúsculas.
+    for (const t of ["Pregunta a @entrenador", "Mira WWW.EJEMPLO.ES", "HTTPS://x.es"]) expect((await rechazar(c, ID, t)).ok, t).toBe(false);
+  });
 });
 
 describe("aprobar y entregar", () => {
@@ -373,7 +420,7 @@ describe("aprobar y entregar", () => {
   });
 
   it("entrega por Nexo (push) y deja la fila de entrega con su resultado", async () => {
-    const avisar = vi.fn(async () => "sin_suscripcion" as const);
+    const avisar = vi.fn(async () => ({ resultado: "sin_suscripcion" as const }));
     const { c, llamadas } = clienteFalso({
       informes_carrera: [{ id: ID, athlete_id: ATLETA, catalogo_id: CATALOGO, estado: "pendiente", version: 1, entradas: { carrera: { nombre: "Maratón de Sevilla" } } }],
       informes_carrera_versiones: [{ informe_id: ID, n: 2, estado: "aprobada", motivo: "solicitud" }],
@@ -382,6 +429,39 @@ describe("aprobar y entregar", () => {
     expect(r).toEqual({ ok: true, datos: [{ canal: "nexo", resultado: "sin_suscripcion" }] });
     expect(avisar).toHaveBeenCalledWith(c, ATLETA, ID, "Maratón de Sevilla");
     expect(llamadas).toEqual([{ fn: RPC_MOTOR.entregar, args: { p_secreto: null, p_informe_id: ID, p_n: 2, p_canal: "nexo", p_resultado: "sin_suscripcion" } }]);
+  });
+
+  it("BAJO: el push «está listo» sale DESPUÉS de que la entrega funcione; si la base no entrega, no sale", async () => {
+    const tablas = {
+      informes_carrera: [{ id: ID, athlete_id: ATLETA, catalogo_id: CATALOGO, estado: "pendiente", version: 1, entradas: { carrera: { nombre: "Maratón de Sevilla" } } }],
+      informes_carrera_versiones: [{ informe_id: ID, n: 2, estado: "aprobada", motivo: "solicitud" }],
+    };
+    const orden: string[] = [];
+    const enviar = vi.fn(async () => {
+      orden.push("push");
+      return "ok" as const;
+    });
+    const { c, llamadas } = clienteFalso(tablas, { [RPC_MOTOR.entregar]: "ent-1" });
+    const rpc = c.rpc.bind(c);
+    c.rpc = (fn, args) => {
+      orden.push(fn);
+      return rpc(fn, args);
+    };
+    expect(await entregar(c, ID, 2, ["nexo"], dep({ avisarAtleta: async () => ({ resultado: "ok", enviar }) }))).toEqual({ ok: true, datos: [{ canal: "nexo", resultado: "ok" }] });
+    expect(orden).toEqual([RPC_MOTOR.entregar, "push"]);
+    expect(llamadas.filter((l) => l.fn === RPC_MOTOR.entregar)).toHaveLength(1);
+
+    // La base se niega: no se manda nada.
+    const mal = clienteFalso(tablas);
+    mal.c.rpc = async (fn) => ({ data: null, error: { code: "55000", message: `${fn}: no_aprobada` } });
+    const enviar2 = vi.fn(async () => "ok" as const);
+    expect(await entregar(mal.c, ID, 2, ["nexo"], dep({ avisarAtleta: async () => ({ resultado: "ok", enviar: enviar2 }) }))).toMatchObject({ ok: false });
+    expect(enviar2).not.toHaveBeenCalled();
+
+    // El envío falla después: una segunda fila con «fallo» (la de entrega solo se añade).
+    const falla = clienteFalso(tablas, { [RPC_MOTOR.entregar]: "ent-1" });
+    expect(await entregar(falla.c, ID, 2, ["nexo"], dep({ avisarAtleta: async () => ({ resultado: "ok", enviar: async () => "fallo" as const }) }))).toEqual({ ok: true, datos: [{ canal: "nexo", resultado: "fallo" }] });
+    expect(falla.llamadas.filter((l) => l.fn === RPC_MOTOR.entregar).map((l) => l.args.p_resultado)).toEqual(["ok", "fallo"]);
   });
 
   it("PDF: lo apunta como entregado (la hoja A4 ya se guardó)", async () => {

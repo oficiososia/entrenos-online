@@ -510,29 +510,7 @@ export const COLUMNAS_INFORME =
   "cambios, reglas_version, clima_origen, regenerar_at, generado_at, notificado_at, modelo, coste_usd, created_at, updated_at, " +
   "solicitado_at, rechazado_at, rechazo_motivo, entregado_at, entregas_n";
 
-/* ── La regeneración de D-7 ───────────────────────────────────────────────── */
-
-/** Días antes de la carrera en que el informe se rehace con la previsión real (decisión 3 del dueño). */
-export const DIAS_ANTES_DE_REGENERAR = 7;
-
-/** Hora (UTC) a la que toca: las 6:00 de la península en invierno, las 7:00 en verano. */
-export const HORA_UTC_DE_REGENERAR = 5;
-
-/**
- * Cuándo rehacer el informe de una carrera del día `fecha` (AAAA-MM-DD), en
- * ISO. `null` si no hay fecha válida. No mira el reloj: si ya pasó, el cron
- * lo coge en su primera pasada.
- */
-export function momentoDeRegenerar(fecha: string | null | undefined): string | null {
-  if (!fecha || !/^\d{4}-\d{2}-\d{2}$/.test(fecha)) return null;
-  const [y, m, d] = fecha.split("-").map(Number) as [number, number, number];
-  const t = Date.UTC(y, m - 1, d - DIAS_ANTES_DE_REGENERAR, HORA_UTC_DE_REGENERAR);
-  const comprobacion = new Date(Date.UTC(y, m - 1, d));
-  if (comprobacion.getUTCFullYear() !== y || comprobacion.getUTCMonth() !== m - 1 || comprobacion.getUTCDate() !== d) {
-    return null;
-  }
-  return new Date(t).toISOString();
-}
+/* La D-7 (cuándo se rehace) la decide la base: `regenerar_at` lo pone `informe_entregar` (motor único). */
 
 /* ── Lectura tolerante de filas ───────────────────────────────────────────── */
 

@@ -15,11 +15,13 @@ import {
 
 // La fase de la bandeja la prueba `ciclo.test.ts` (vive en `motor/ciclo.ts`); aquí, las pestañas.
 describe("lo pendiente (D10)", () => {
-  it("pendiente = solicitado o por revisar (no lo que se está generando)", () => {
+  it("pendiente = lo que suman las pestañas «Por revisar» y «Solicitados»", () => {
     expect(esPendiente("solicitado")).toBe(true);
     expect(esPendiente("d7_por_revisar")).toBe(true);
-    expect(esPendiente("generando")).toBe(false);
+    expect(esPendiente("generando")).toBe(true);
+    expect(esPendiente("error")).toBe(true);
     expect(esPendiente("entregado")).toBe(false);
+    expect(esPendiente("rechazado")).toBe(false);
   });
 });
 
@@ -117,8 +119,52 @@ describe("las lecturas", () => {
         ],
         error: null,
       },
+      informes_carrera_versiones: { data: [{ informe_id: "1", n: 1, estado: "borrador", motivo: "solicitud" }], error: null },
     });
     expect(await leerPendientes(c)).toBe(2);
+  });
+
+  it("el contador del menú y la bandeja cuentan lo mismo (un error con otra versión más nueva no cuenta como error)", async () => {
+    const datos = {
+      informes_carrera: {
+        data: [
+          // v2 falló, v3 se entregó: no espera nada (antes, `version_borrador` en la 2 lo contaba).
+          { id: "e", estado: "listo", version: 3, version_borrador: 2, solicitado_at: "2026-11-01T10:00:00Z", entregado_at: "2026-11-03T10:00:00Z", entradas: {} },
+          // v1 falló y v2 se descartó a mano: no es «Error»; sin nada entregado, vuelve a «Solicitado».
+          { id: "d", estado: "pendiente", version_borrador: 1, entradas: {} },
+          // v1 falló y v2 está entregada y vigente.
+          { id: "f", estado: "listo", version: 2, version_borrador: 1, entregado_at: "2026-11-04T10:00:00Z", entradas: {} },
+          // Generando: está en «Por revisar».
+          { id: "g", estado: "pendiente", version_borrador: 1, solicitado_at: "2026-11-27T10:00:00Z", entradas: {} },
+          // Lanzado por el entrenador, sin versión aún: «Solicitado».
+          { id: "s", estado: "pendiente", entradas: {} },
+          // La última falló: «Error».
+          { id: "x", estado: "pendiente", version_borrador: 1, entradas: {} },
+        ],
+        error: null,
+      },
+      informes_carrera_versiones: {
+        data: [
+          { informe_id: "e", n: 1, estado: "sustituida", motivo: "solicitud" },
+          { informe_id: "e", n: 2, estado: "error", motivo: "regenerar" },
+          { informe_id: "e", n: 3, estado: "entregada", motivo: "regenerar", aprobacion: "manual" },
+          { informe_id: "f", n: 1, estado: "error", motivo: "solicitud" },
+          { informe_id: "f", n: 2, estado: "entregada", motivo: "regenerar", aprobacion: "manual" },
+          { informe_id: "d", n: 1, estado: "error", motivo: "solicitud" },
+          { informe_id: "d", n: 2, estado: "descartada", motivo: "regenerar" },
+          { informe_id: "g", n: 1, estado: "generando", motivo: "solicitud" },
+          { informe_id: "x", n: 1, estado: "error", motivo: "solicitud" },
+        ],
+        error: null,
+      },
+    };
+    const bandeja = await leerBandeja(cliente(datos).c, "2026-11-28");
+    expect(bandeja.ok).toBe(true);
+    const filas = bandeja.ok ? bandeja.datos : [];
+    expect(Object.fromEntries(filas.map((f) => [f.id, f.fase]))).toEqual({ e: "entregado", f: "entregado", d: "solicitado", g: "generando", s: "solicitado", x: "error" });
+    const cuentas = cuentasPorGrupo(filas);
+    expect(await leerPendientes(cliente(datos).c)).toBe(cuentas.por_revisar + cuentas.solicitados);
+    expect(await leerPendientes(cliente(datos).c)).toBe(4);
   });
 });
 

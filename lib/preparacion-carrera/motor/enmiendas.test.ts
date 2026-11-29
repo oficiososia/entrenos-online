@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 
+import FILA_CON_OCULTAS from "@/components/competiciones/fila-con-ocultas.json";
+
 import MUESTRAS from "../carreras-de-muestra.json";
 import ENTORNO from "../entorno-de-muestra.json";
 import { lugarDeFila, type LugarDelEntorno } from "../entorno-del-informe";
@@ -12,6 +14,7 @@ import {
   motivoDeVersionNueva,
   rangoEditable,
   serializacionCanonica,
+  sinLoDeLasOcultas,
   validacionFinal,
   validarEnmienda,
   validarTextoEditado,
@@ -19,6 +22,7 @@ import {
   type EnmiendaDelMotor,
 } from "./enmiendas";
 import { prepararPorReglas, type EntradasDelMotor, type EstructuraDelInforme } from "./preparar";
+import { marcadoresDe } from "./redaccion";
 
 /** Las enmiendas del entrenador encima de la estructura del motor (MOTOR-UNICO §3.3), sin base. */
 
@@ -237,5 +241,91 @@ describe("validacionFinal (al aprobar)", () => {
   it("la serialización canónica no depende del orden de las claves", () => {
     const otra = { secciones: E.secciones, cifras: E.cifras, entradas_ia: E.entradas_ia, entradas: { ...E.entradas } };
     expect(serializacionCanonica(otra)).toBe(serializacionCanonica(E));
+  });
+});
+
+/* ── Lo de una sección oculta no se cuela por otra ───────────────────────── */
+
+describe("una sección oculta no filtra sus cifras por el texto de otra", () => {
+  // La fila del pintor: «El día D» y «Ritmo y estrategia» ocultas, con nota.
+  const FILA = FILA_CON_OCULTAS as unknown as { entradas: EstructuraDelInforme["entradas"]; cifras: EstructuraDelInforme["cifras"]; secciones: EstructuraDelInforme["secciones"] };
+  const deLaFila: EstructuraDelInforme = { entradas: FILA.entradas, entradas_ia: {} as EstructuraDelInforme["entradas_ia"], cifras: FILA.cifras, secciones: FILA.secciones };
+  const m = marcadoresDe(deLaFila);
+  const ritmo = m.ritmo!;
+  const visibles = (e: EstructuraDelInforme) => e.secciones.filter((s) => s.visible !== false);
+  const texto = (e: EstructuraDelInforme, clave: string) => e.secciones.find((s) => s.clave === clave)!.texto;
+  const ocultar = (clave: string): EnmiendaDelMotor => ({ id: `o-${clave}`, ruta: `ocultar.${clave}`, despues: true, version_n: 1, creada_at: "2027-01-10T10:00:00Z" });
+
+  it("el caso: con «Ritmo» oculta, el resumen por reglas ya no dice el ritmo; lo demás sigue", () => {
+    expect(ritmo).toMatch(/\/km/);
+    expect(texto(deLaFila, "resumen")).toContain(ritmo);
+    const nota: EnmiendaDelMotor = { id: "n", ruta: "nota.cabecera", despues: texto(deLaFila, "nota"), version_n: 1, creada_at: "2027-01-10T10:00:00Z" };
+    const { estructura, conflictos } = aplicarEnmiendas(deLaFila, [nota]);
+    expect(conflictos).toEqual([]);
+    for (const s of visibles(estructura)) {
+      for (const k of ["ritmo", "tiempo_previsto", "incertidumbre"]) if (m[k]) expect(s.texto, `${s.clave} dice ${k}`).not.toContain(m[k]);
+    }
+    const resumen = texto(estructura, "resumen");
+    expect(resumen).not.toMatch(/Ritmo:/);
+    expect(resumen).toContain("Para unas 3 h 44 min de prueba.");
+    expect(resumen).toContain(`Hidratos en carrera: ${m.hidratos}`);
+    expect(texto(estructura, "nota")).toBe("Sal tranquilo y disfruta: nos vemos en meta.");
+    // Con «Ritmo» a la vista, el resumen sigue igual.
+    const aLaVista = { ...deLaFila, secciones: deLaFila.secciones.map((s) => ({ ...s, visible: true })) };
+    expect(texto(aplicarEnmiendas(aLaVista, []).estructura, "resumen")).toBe(texto(deLaFila, "resumen"));
+  });
+
+  it("al ocultar con una enmienda `ocultar.gestion`, lo mismo; y la validación final pasa", () => {
+    const aLaVista = { ...deLaFila, secciones: deLaFila.secciones.map((s) => ({ ...s, visible: true })) };
+    const { estructura, validacion } = validacionFinal(aLaVista, [ocultar("gestion")]);
+    expect(estructura.secciones.find((s) => s.clave === "gestion")!.visible).toBe(false);
+    expect(texto(estructura, "resumen")).not.toContain(ritmo);
+    expect(validacion.ok).toBe(true);
+  });
+
+  it("vale igual para la prosa de la IA (con el marcador puesto) en cualquier sección", () => {
+    const conIa = {
+      ...deLaFila,
+      secciones: deLaFila.secciones.map((s) =>
+        s.clave === "resumen"
+          ? { ...s, origen: "ia" as const, texto: `Sal a disfrutarla. Mantén ${ritmo} sin cebarte.\n\nCome desde el principio.`, marcadores: ["ritmo"] }
+          : s.clave === "avituallamientos"
+            ? { ...s, origen: "ia" as const, texto: `${s.texto} Pasa por ellos a ${ritmo}.` }
+            : s,
+      ),
+    };
+    const { estructura } = validacionFinal(conIa, []);
+    expect(texto(estructura, "resumen")).toBe("Sal a disfrutarla.\n\nCome desde el principio.");
+    expect(estructura.secciones.find((s) => s.clave === "resumen")!.marcadores).toEqual([]);
+    expect(texto(estructura, "avituallamientos")).toBe(texto(deLaFila, "avituallamientos"));
+  });
+
+  it("un texto del ENTRENADOR que dice una cifra de lo oculto no se toca: queda en conflicto", () => {
+    const suya: EnmiendaDelMotor = { id: "t-resumen", ruta: "texto.resumen", despues: `Sal a ${ritmo}.`, version_n: 1, creada_at: "2027-01-10T10:00:00Z" };
+    const { estructura, conflictos } = aplicarEnmiendas(deLaFila, [suya]);
+    expect(texto(estructura, "resumen")).toBe(`Sal a ${ritmo}.`);
+    expect(conflictos).toEqual([{ id: "t-resumen", ruta: "texto.resumen", motivo: "cifra_de_seccion_oculta" }]);
+  });
+
+  it("la versión nueva nace limpia con las `ocultar.*` vigentes (y coincide con lo que se aprobará)", () => {
+    const aLaVista = { ...deLaFila, secciones: deLaFila.secciones.map((s) => ({ ...s, visible: true })) };
+    const nacida = sinLoDeLasOcultas(aLaVista, [ocultar("gestion")]);
+    expect(texto(nacida, "resumen")).not.toContain(ritmo);
+    expect(nacida.secciones.find((s) => s.clave === "gestion")!.visible).toBe(true);
+    expect(validacionFinal(nacida, [ocultar("gestion")]).estructura.secciones).toEqual(validacionFinal(aLaVista, [ocultar("gestion")]).estructura.secciones);
+    expect(sinLoDeLasOcultas(aLaVista, [])).toBe(aLaVista);
+  });
+});
+
+describe("valorEnRango: las claves de distancia, de verdad", () => {
+  const R5 = rangoEditable("R5", "dias")!;
+  const R9 = rangoEditable("R9", "pct_ftp")!;
+
+  it("solo claves que tiene el de por defecto (R5) o, si viene vacío (R9), distancias del motor", () => {
+    expect(valorEnRango({ marathon: { min: 10, max: 20 } }, R5.porDefecto, R5.rango)).toBe(true);
+    expect(valorEnRango({ maraton: { min: 10, max: 20 } }, R5.porDefecto, R5.rango)).toBe(false);
+    expect(valorEnRango({ "70.3": { min: 70, max: 80 } }, R9.porDefecto, R9.rango)).toBe(true);
+    expect(valorEnRango({ cualquiera: { min: 70, max: 80 } }, R9.porDefecto, R9.rango)).toBe(false);
+    expect(valorEnRango({}, R9.porDefecto, R9.rango)).toBe(true);
   });
 });

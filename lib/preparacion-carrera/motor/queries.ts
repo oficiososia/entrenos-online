@@ -9,9 +9,8 @@
  *     enmiendas vigentes; la pinta `/competiciones`.
  *   · `leerExpediente`: uno entero, con sus versiones, sus enmiendas y sus
  *     entregas (`/competiciones/[id]`), y el contenido de UNA versión.
- *   · `leerPendientes`: el contador del menú (D10).
- *   · `leerInformesDeMisAtletas` / `leerInformeDeMiAtleta`: lo aprobado de la
- *     fila (antes en `del-entrenador-queries.ts`).
+ *   · `leerPendientes`: el contador del menú (D10), lo mismo que suman las
+ *     pestañas «Por revisar» y «Solicitados» (`contarPendientes`).
  *
  * La FASE de la bandeja no se guarda: la deriva `faseDeLaBandeja` (pura, en
  * `motor/ciclo.ts`, con los estados, los motivos y los modos de la D-7) de la
@@ -47,6 +46,7 @@ import {
   versionAbierta,
   versionVigente,
   type EstadoDeVersion,
+  type ExpedienteParaLaFase,
   type FaseDeLaBandeja,
   type ModoD7,
   type MotivoDeVersion,
@@ -327,8 +327,17 @@ export function entregaDeFila(f: Record<string, unknown>): Entrega {
 
 /* ── Las pestañas de la bandeja (puro) ───────────────────────────────────── */
 
-/** ¿Espera algo del entrenador? (el contador del menú, D10: por revisar y solicitados). */
-export const esPendiente = (fase: FaseDeLaBandeja) => fase === "solicitado" || (GRUPO_DE_LA_FASE[fase] === "por_revisar" && fase !== "generando");
+/**
+ * ¿Espera algo del entrenador? El contador del menú (D10) es la suma de las
+ * pestañas «Por revisar» y «Solicitados» de la bandeja: sale de la misma
+ * `GRUPO_DE_LA_FASE`, para que los dos cuenten lo mismo.
+ */
+export const esPendiente = (fase: FaseDeLaBandeja) => GRUPO_DE_LA_FASE[fase] === "por_revisar" || GRUPO_DE_LA_FASE[fase] === "solicitados";
+
+/** Cuántos expedientes esperan al entrenador: su fase (`faseDeLaBandeja`, la de la bandeja) es pendiente. */
+export function contarPendientes(expedientes: readonly (ExpedienteParaLaFase & { id: string })[], versiones: readonly VersionLigera[]): number {
+  return expedientes.filter((e) => esPendiente(faseDeLaBandeja(e, versiones.filter((v) => v.informe_id === e.id)))).length;
+}
 
 /** Las filas de una pestaña, en el orden de la bandeja: fase y, dentro, días a la carrera (las pasadas, al final). */
 export function filasDelGrupo(filas: readonly FilaDeLaBandeja[], grupo: GrupoDeLaBandeja): FilaDeLaBandeja[] {
@@ -452,10 +461,11 @@ export async function leerBandeja(cliente: ClienteDelCatalogo, hoy: string): Pro
 }
 
 /**
- * Cuántos expedientes esperan al entrenador (D10). Ligera: solo las columnas
- * del expediente (una versión abierta, o una petición sin atender, ya basta).
- * `null` si no se puede leer (sin la migración, o fuera de sesión): el menú
- * entonces no pinta número.
+ * Cuántos expedientes esperan al entrenador (D10): los mismos que suman las
+ * pestañas «Por revisar» y «Solicitados» de la bandeja (`contarPendientes`,
+ * con la misma fase derivada y las mismas versiones). Ligera: solo las
+ * columnas que mira la fase. `null` si no se puede leer (sin la migración, o
+ * fuera de sesión): el menú entonces no pinta número.
  */
 export async function leerPendientes(cliente: ClienteDelCatalogo): Promise<number | null> {
   const r = await leerFilas(
@@ -463,12 +473,14 @@ export async function leerPendientes(cliente: ClienteDelCatalogo): Promise<numbe
     cliente.from(TABLAS_PREPARAR.informes).select("id, estado, version_borrador, solicitado_at, entregado_at, aprobado_at, rechazado_at").limit(1000),
   );
   if (!r.ok) return null;
-  return r.datos.filter((f) => {
-    const e = expedienteDeFila(f);
-    if (e.version_borrador !== null) return true;
-    const fase = faseDeLaBandeja(e, []);
-    return fase === "solicitado" && !!e.solicitado_at;
-  }).length;
+  const expedientes = r.datos.map(expedienteDeFila);
+  if (expedientes.length === 0) return 0;
+  const vs = await leerFilas(
+    "pendientes.versiones",
+    cliente.from(TABLAS_MOTOR.versiones).select("informe_id, n, estado, motivo, aprobacion, aprobada_at").in("informe_id", expedientes.map((e) => e.id)),
+  );
+  if (!vs.ok) return null;
+  return contarPendientes(expedientes, vs.datos.map(versionLigeraDeFila));
 }
 
 export interface ExpedienteEntero {
@@ -597,22 +609,7 @@ export async function leerEntornoDeLaCarrera(cliente: ClienteDelCatalogo, catalo
   }
 }
 
-/* ── Lo aprobado (la fila), antes en del-entrenador-queries.ts ───────────── */
-
-/** Los informes de TODOS sus atletas con carrera desde `desde` (AAAA-MM-DD), del más próximo al más lejano. */
-export async function leerInformesDeMisAtletas(cliente: ClienteDelCatalogo, desde: string): Promise<LecturaDelCatalogo<InformeDeCarrera[]>> {
-  const r = await leerFilas(
-    "informes_de_mis_atletas",
-    cliente.from(TABLAS_PREPARAR.informes).select(COLUMNAS_INFORME).not("athlete_id", "is", null).gte("fecha_carrera", desde).order("fecha_carrera", { ascending: true }),
-  );
-  return r.ok ? { ok: true, datos: r.datos.map(informeDeFila) } : r;
-}
-
-/** Un informe de un atleta suyo por id (la RLS deja solo los suyos); `datos: []` si no. */
-export async function leerInformeDeMiAtleta(cliente: ClienteDelCatalogo, id: string): Promise<LecturaDelCatalogo<InformeDeCarrera[]>> {
-  const r = await leerFilas("informe_de_mi_atleta", cliente.from(TABLAS_PREPARAR.informes).select(COLUMNAS_INFORME).eq("id", id).not("athlete_id", "is", null).limit(1));
-  return r.ok ? { ok: true, datos: r.datos.map(informeDeFila) } : r;
-}
+/* ── Sus atletas ──────────────────────────────────────────────────────────── */
 
 /** Sus atletas para «Lanzar»: id, nombre y fecha de nacimiento (solo para «mayor de edad», R11). */
 export async function leerMisAtletas(cliente: ClienteDelCatalogo, coachId: string): Promise<LecturaDelCatalogo<Array<{ id: string; nombre: string; adulto: boolean | null }>>> {

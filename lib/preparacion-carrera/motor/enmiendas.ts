@@ -30,10 +30,10 @@
 
 import { buscarFrasesProhibidas, MARCADOR, ponerMarcadores, type Rechazo } from "../frases-prohibidas";
 import { CLAVES_DE_RESPUESTA, tieneClavesProhibidasParaLaIA, validarRespuestas, type RespuestasDelFormulario, type SeccionDelInforme } from "../modelo";
-import { PARAMETROS_POR_DEFECTO, type Parametro, type ParametrosDelEntrenador, type Rango } from "../reglas";
+import { DISTANCIAS_DEL_MOTOR, PARAMETROS_POR_DEFECTO, type Parametro, type ParametrosDelEntrenador, type Rango } from "../reglas";
 import { cifraSinFuente, numeroEnLetras, numerosDe, textoAplanado } from "./numeros";
 import type { EstructuraDelInforme } from "./preparar";
-import { alcanceDeLasEntradas, contextoDelValidador, marcadoresDe, marcadoresUsados, normalizarTexto } from "./redaccion";
+import { alcanceDeLasEntradas, cifrasDeOcultas, contextoDelValidador, marcadoresDe, marcadoresUsados, normalizarTexto, sinCifrasDeOcultas } from "./redaccion";
 import { esClaveDeSeccion, esOcultable, llevaTexto, tituloDe, type ClaveDeSeccion } from "./secciones";
 
 /* ── Las rutas ───────────────────────────────────────────────────────────── */
@@ -114,7 +114,8 @@ export function rangoEditable(regla: string, clave: string): { rango: Rango; por
 /**
  * ¿Vale `valor` para un parámetro cuyo valor por defecto es `forma`? Misma
  * forma (un número, un `{min, max}` o un objeto de esos por distancia, con
- * claves de las que existen en el de por defecto, o vacío) y cada número
+ * claves de las que existen en el de por defecto o, si este viene vacío, de
+ * `DISTANCIAS_DEL_MOTOR`; vacío vale: quita el parámetro) y cada número
  * dentro de `rango`; un `{min, max}` con `min ≤ max`.
  */
 export function valorEnRango(valor: unknown, forma: unknown, rango: Rango): boolean {
@@ -124,8 +125,11 @@ export function valorEnRango(valor: unknown, forma: unknown, rango: Rango): bool
   if (esRango(forma)) return esRango(valor) && Object.keys(valor).length === 2 && dentro(valor.min) && dentro(valor.max) && valor.min <= valor.max;
   if (forma !== null && typeof forma === "object" && !Array.isArray(forma)) {
     if (valor === null || typeof valor !== "object" || Array.isArray(valor)) return false;
-    // Un objeto por distancia: cada entrada, un `{min, max}` dentro del rango (el de por defecto puede venir vacío, como R9.pct_ftp).
-    return Object.values(valor as Record<string, unknown>).every((v) => esRango(v) && dentro(v.min) && dentro(v.max) && v.min <= v.max);
+    // Un objeto por distancia: cada clave, una de las del de por defecto o, si viene vacío (R9.pct_ftp), una
+    // distancia del motor; cada entrada, un `{min, max}` dentro del rango.
+    const deForma = Object.keys(forma);
+    const claves: readonly string[] = deForma.length > 0 ? deForma : DISTANCIAS_DEL_MOTOR;
+    return Object.entries(valor as Record<string, unknown>).every(([k, v]) => claves.includes(k) && esRango(v) && dentro(v.min) && dentro(v.max) && v.min <= v.max);
   }
   return false;
 }
@@ -140,7 +144,34 @@ export function valorEnRango(valor: unknown, forma: unknown, rango: Rango): bool
  */
 export const ENLACE = /\bhttps?:\/\/[^\s)]+|\bwww\.[^\s)]+/gi;
 export const CORREO = /[^\s@]+@[^\s@]+\.[a-z]{2,}/i;
-export const TELEFONO = /(?:\+?\d[\s.-]?){9,}/;
+/**
+ * Un teléfono: nueve cifras o más, con un espacio, punto o guion como mucho
+ * entre dos y un «+» delante. Copiada IDÉNTICA de la base
+ * (`private.informe_texto_corto_valido`, migración 20261128210000): una fecha
+ * (12-12-2026, ocho cifras) no cuenta.
+ */
+export const TELEFONO = /\+?[0-9](?:[ .-]?[0-9]){8,}/;
+
+/**
+ * EL TEXTO CORTO que el entrenador escribe FUERA del informe (el motivo del
+ * rechazo, D12; la etiqueta del externo, D4): lo mismo que rechaza la base,
+ * `private.informe_texto_corto_valido` (migración 20261128210000), regla a
+ * regla: un carácter de control, cualquier «@», un enlace (`https?://` o
+ * `www.`, sin mirar mayúsculas) y un teléfono (`TELEFONO`). Los topes de
+ * longitud los pone quien llama. Lo usa `motor/servidor.ts`.
+ */
+export function rechazosDelTextoCorto(texto: string): Rechazo[] {
+  const fuera: Rechazo[] = [];
+  const control = /\p{Cc}/u.exec(texto);
+  if (control) fuera.push({ clave: "control", fragmento: "" });
+  const arroba = /[^\s@]*@[^\s@]*/.exec(texto);
+  if (arroba) fuera.push({ clave: "correo", fragmento: arroba[0] });
+  if (/(https?:\/\/|www\.)/i.test(texto)) fuera.push({ clave: "enlace", fragmento: "" });
+  const tel = TELEFONO.exec(texto);
+  if (tel) fuera.push({ clave: "telefono", fragmento: tel[0].trim() });
+  return fuera;
+}
+
 const sinTildes = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
 /** Por debajo de una hora no se da plan de bebida (TEXTOS §4.3): ni bandas ni «plan de bebida» salvo para decir que no hace falta. */
@@ -284,7 +315,7 @@ export function motivoDeVersionNueva(ruta: string): "respuestas" | "parametros" 
 /* ── Aplicar, arrastrar y los conflictos ─────────────────────────────────── */
 
 /** Por qué una enmienda está en conflicto (§3.3): (a), (b), (c), o porque el servidor la marcó al arrastrar. */
-export type MotivoDeConflicto = "marcador_cambiado" | "no_pasa_el_validador" | "seccion_fuera" | "no_ocultable" | "marcada";
+export type MotivoDeConflicto = "marcador_cambiado" | "no_pasa_el_validador" | "seccion_fuera" | "no_ocultable" | "marcada" | "cifra_de_seccion_oculta";
 
 export interface ConflictoDeEnmienda {
   id: string;
@@ -300,6 +331,12 @@ export interface ConflictoDeEnmienda {
  * no pasa) se queda fuera y sale como conflicto; una que el servidor marcó en
  * conflicto (`conflicto_en`) y no se ha vuelto a guardar se aplica si vale,
  * pero sigue en conflicto hasta que el entrenador la confirme o la retire.
+ *
+ * LO OCULTO NO SE CUELA POR OTRA SECCIÓN: con las visibilidades puestas, las
+ * frases del motor (reglas o IA) que dicen una cifra propia de una sección
+ * oculta se quitan (`sinCifrasDeOcultas`, motor/redaccion.ts); un texto del
+ * entrenador que la diga no se toca: queda en conflicto
+ * (`cifra_de_seccion_oculta`) hasta que lo cambie o lo retire.
  */
 export function aplicarEnmiendas(e: EstructuraDelInforme, enmiendas: readonly EnmiendaDelMotor[]): { estructura: EstructuraDelInforme; conflictos: ConflictoDeEnmienda[] } {
   const alcance = alcanceDeLasEntradas(e.entradas);
@@ -337,7 +374,39 @@ export function aplicarEnmiendas(e: EstructuraDelInforme, enmiendas: readonly En
     if (s) Object.assign(s, nueva);
     else nota = { clave: "nota", titulo: tituloDe("nota", alcance), fuentes: [], visible: true, texto: "", ...nueva };
   }
-  return { estructura: { ...e, secciones: nota ? [nota, ...secciones] : secciones }, conflictos };
+  const todas = nota ? [nota, ...secciones] : secciones;
+  // Un texto del entrenador que dice una cifra de lo oculto: no se toca, queda en conflicto.
+  const prohibidas = cifrasDeOcultas(
+    todas.filter((s) => s.visible === false).map((s) => s.clave),
+    m,
+  );
+  for (const x of enmiendasQueMandan(enmiendas)) {
+    const r = leerRutaDeEnmienda(x.ruta);
+    const crudo = typeof x.despues === "string" ? x.despues : null;
+    if ((r?.tipo !== "texto" && r?.tipo !== "nota") || crudo === null || conflictos.some((c) => c.id === x.id)) continue;
+    const s = todas.find((y) => y.clave === (r.tipo === "nota" ? "nota" : r.clave));
+    if (!s || s.visible === false || s.origen !== "entrenador") continue;
+    if (prohibidas.some((p) => s.texto.includes(p.valor) || crudo.includes(`{{${p.marcador}}}`))) conflictos.push({ id: x.id, ruta: x.ruta, motivo: "cifra_de_seccion_oculta" });
+  }
+  return { estructura: { ...e, secciones: sinCifrasDeOcultas(todas, m).secciones }, conflictos };
+}
+
+/**
+ * La estructura que se GUARDA en una versión nueva, sin las cifras de las
+ * secciones que el entrenador ya tiene ocultas (sus `ocultar.<clave>`
+ * vigentes): así la versión nace como se aprobará y la estructura final
+ * coincide con ella (`informe_aprobar` lo comprueba desde la 34). La usan
+ * `motor/servidor.ts` y el cron de D-7.
+ */
+export function sinLoDeLasOcultas(e: EstructuraDelInforme, enmiendas: readonly EnmiendaDelMotor[]): EstructuraDelInforme {
+  const ocultas = enmiendasQueMandan(enmiendas).flatMap((x) => {
+    const r = leerRutaDeEnmienda(x.ruta);
+    return r?.tipo === "ocultar" && x.despues === true && esOcultable(r.clave) ? [r.clave] : [];
+  });
+  if (ocultas.length === 0) return e;
+  // La misma estructura si no cambia nada (quien llama compara por identidad).
+  const limpias = sinCifrasDeOcultas(e.secciones, marcadoresDe(e), ocultas);
+  return limpias.cambiadas.length === 0 ? e : { ...e, secciones: limpias.secciones };
 }
 
 /**

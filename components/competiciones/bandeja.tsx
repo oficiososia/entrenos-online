@@ -64,6 +64,7 @@ function Accion({ f }: { f: FilaDeLaBandeja }) {
               toast.error(r.error);
               return;
             }
+            if (r.datos.aviso) toast.warning(r.datos.aviso);
             router.push(`/competiciones/${f.id}?v=${r.datos.n}`);
           })
         }
