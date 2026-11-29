@@ -17,6 +17,7 @@ import {
   aprobar,
   cambiarParametro,
   cambiarRespuesta,
+  cambiarRespuestas,
   descartar,
   enmendarNota,
   enmendarTexto,
@@ -77,9 +78,16 @@ export async function ocultarSeccionAction(informeId: string, n: number, clave: 
   return tras(await ocultarSeccion(await cliente(), informeId, n, clave, oculta === true), informeId);
 }
 
-export async function cambiarRespuestaAction(informeId: string, n: number, clave: string, valor: string | number | null): Promise<Resultado<Generada>> {
+/** `valor`: un tramo, un número o la lista de `productos` (la valida el servidor con `validarEnmienda`). */
+export async function cambiarRespuestaAction(informeId: string, n: number, clave: string, valor: unknown): Promise<Resultado<Generada>> {
   const user = await requireCoach();
   return tras(await cambiarRespuesta(await cliente(), user.id, informeId, n, clave, valor), informeId);
+}
+
+/** Varias respuestas con una sola versión nueva (las dos de la cafeína). */
+export async function cambiarRespuestasAction(informeId: string, n: number, cambios: Record<string, unknown>): Promise<Resultado<Generada>> {
+  const user = await requireCoach();
+  return tras(await cambiarRespuestas(await cliente(), user.id, informeId, n, cambios), informeId);
 }
 
 export async function cambiarParametroAction(informeId: string, n: number, regla: string, clave: string, valor: number): Promise<Resultado<Generada>> {

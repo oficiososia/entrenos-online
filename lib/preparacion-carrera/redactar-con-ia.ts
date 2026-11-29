@@ -1,8 +1,9 @@
 import "server-only";
 
-// ESPEJO adaptado de entrenos-atleta/lib/preparacion-carrera/redactar-con-ia.ts:
-// aquí con el modelo de `lib/ai/model-config.ts` (`race_report_prose`) y la
-// tabla de precios del proyecto (`lib/ai/pricing.ts`). La llamada es la misma.
+// Solo vive aquí: el redactor de Nexo se retiró con el motor único (28-nov; en
+// Nexo ya no se genera nada). Modelo de `lib/ai/model-config.ts`
+// (`race_report_prose`) y precios de `lib/ai/pricing.ts`. Lo que sale por el
+// cable lo vigila `minimizacion-ia.test.ts` (auditoría legal 29-nov).
 
 import type Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import MUESTRAS from "../carreras-de-muestra.json";
 import ENTORNO from "../entorno-de-muestra.json";
-import { entradaDelCatalogoDeFila, type ClimaDelInforme, type EntradaDelCatalogo } from "../modelo";
+import { entradaDelCatalogoDeFila, type CifrasDelInforme, type ClimaDelInforme, type EntradaDelCatalogo, type EntradasDelInforme } from "../modelo";
 import {
   cambioMaterial,
   cambiosEntreVersiones,
@@ -15,6 +15,9 @@ import {
   type ExpedienteParaLaFase,
   type VersionParaLaFase,
 } from "./ciclo";
+import { planDelInforme, type PlanDelInforme } from "../plan";
+import type { ProductoDelPlan } from "../productos";
+import type { EntradaDeLasReglas } from "../reglas";
 import { prepararPorReglas, type EntradasDelMotor } from "./preparar";
 
 /** El ciclo: estados, transiciones, la fase de la bandeja y la D-7 (MOTOR-UNICO §3). */
@@ -198,5 +201,58 @@ La natación es en el mar.`) };
     expect(comparacionConLaEntregada(entregada, fresca).bloques).toContain("clima");
     const misma = { ...fresca, cifras: { ...fresca.cifras, clima: { ...fresca.cifras.clima!, consultado_at: "2027-02-15T08:00:00Z" } } };
     expect(comparacionConLaEntregada(fresca, misma).bloques).not.toContain("clima");
+  });
+});
+
+describe("las tomas en la D-7 (NUTRICION-TOMAS §8)", () => {
+  const ID = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+  const gel = (n: number | null, hidratos_g: number): ProductoDelPlan => ({
+    origen: n === null ? "libre" : "catalogo",
+    producto_id: n === null ? null : ID(n),
+    marca: n === null ? null : "Enervit",
+    nombre: n === null ? null : `Gel ${n}`,
+    tipo: "gel",
+    unidad_ml: null,
+    unidad_g: null,
+    hidratos_g,
+    cafeina_mg: 0,
+    sodio_mg: null,
+    sodio_origen: "sin_dato",
+    verificado: true,
+    fuente_url: null,
+    verificado_at: null,
+    certeza: null,
+  });
+  const entrada = (productos: ProductoDelPlan[]): EntradaDeLasReglas => ({
+    distancia: "marathon",
+    deporte: "run",
+    fecha: "2026-12-06",
+    hora_salida: "08:15",
+    metros: { natacion: null, bici: null, carrera: null },
+    puntos: [],
+    respuestas: { tiempo_objetivo_min: 240 },
+    clima: null,
+    adulto: true,
+    hoy: "2026-11-29",
+    productos,
+  });
+  const version = (plan: PlanDelInforme | Omit<PlanDelInforme, "tomas">) => ({
+    entradas: { clima: null } as unknown as EntradasDelInforme,
+    cifras: { plan, avisos: [] } as unknown as CifrasDelInforme,
+  });
+  const conGel = planDelInforme(entrada([gel(1, 30)]));
+  const otroGel = planDelInforme(entrada([gel(null, 22)]));
+  const sinProductos = planDelInforme(entrada([]));
+  const { tomas: _t, ...deAntes } = sinProductos;
+  void _t;
+
+  it("cambiar los productos es material; la misma entrada, no", () => {
+    expect(cambioMaterial(cambiosEntreVersiones(version(conGel), version(conGel))).motivos).not.toContain("tomas");
+    expect(cambioMaterial(cambiosEntreVersiones(version(conGel), version(otroGel))).motivos).toContain("tomas");
+  });
+
+  it("una entregada de antes del 29-nov (sin tomas): solo es material si la nueva reparte o da cafeína", () => {
+    expect(cambioMaterial(cambiosEntreVersiones(version(deAntes), version(sinProductos))).motivos).not.toContain("tomas");
+    expect(cambioMaterial(cambiosEntreVersiones(version(deAntes), version(conGel))).motivos).toContain("tomas");
   });
 });

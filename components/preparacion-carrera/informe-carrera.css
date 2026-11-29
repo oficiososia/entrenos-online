@@ -292,6 +292,177 @@
   color: var(--agua);
 }
 
+/* ── Tus tomas (en «Hidratos, bebida y sodio») ─────────────────────────── */
+
+.tomas {
+  display: grid;
+  gap: 8px;
+  margin-top: 14px;
+  padding: 14px 16px;
+  border-radius: var(--radio);
+  background: var(--blanco);
+  box-shadow: var(--sombra);
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--tinta-2);
+}
+
+.tomas-titulo,
+.tomas h4 {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-weight: 900;
+  letter-spacing: -0.01em;
+  color: var(--tinta);
+}
+
+.tomas-titulo {
+  font-size: 15px;
+}
+
+.tomas h4 {
+  font-size: 13px;
+  margin-top: 4px;
+}
+
+.tomas-titulo svg,
+.tomas h4 svg,
+.tomas-llevas svg {
+  color: var(--laton);
+  flex: none;
+}
+
+.tomas-banda {
+  font-weight: 700;
+  color: var(--tinta);
+}
+
+.tomas-aviso {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--laton-suave);
+  color: var(--laton-tinta);
+  font-weight: 700;
+}
+
+.tomas-aviso svg {
+  flex: none;
+  margin-top: 1px;
+}
+
+.tomas-tabla {
+  width: 100%;
+  border-collapse: collapse;
+  /* La tabla no hereda la letra en todos los modos del documento: se fija. */
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.tomas-tabla th {
+  padding: 4px 6px;
+  border-bottom: 1px solid var(--linea);
+  text-align: left;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--tinta-3);
+}
+
+.tomas-tabla td {
+  padding: 5px 6px;
+  border-bottom: 1px solid var(--linea);
+  vertical-align: top;
+}
+
+.tomas-tabla tr {
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+
+.tomas-tabla .tomas-num {
+  white-space: nowrap;
+  text-align: right;
+}
+
+.tomas-tabla .tomas-hora {
+  white-space: nowrap;
+}
+
+.tomas-tabla th:first-child,
+.tomas-tabla td:first-child {
+  text-align: left;
+}
+
+.tomas-tabla tr.en-puesto td {
+  background: var(--superficie-2);
+}
+
+.tomas-tabla strong.si {
+  color: var(--verde);
+}
+
+.tomas-tabla strong.no {
+  color: var(--rojo);
+}
+
+.tomas-cafeina {
+  padding-left: 16px;
+  font-size: 10.5px;
+  color: var(--tinta-3);
+}
+
+/* En el papel los enlaces no se ven: los créditos (fotos de Commons, licencias) imprimen su URL. */
+@media print {
+  .informe .credito a[href]::after {
+    content: " (" attr(href) ")";
+    word-break: break-all;
+  }
+}
+
+.tomas-tabla .tomas-info {
+  display: block;
+  font-size: 10.5px;
+  color: var(--tinta-3);
+}
+
+.tomas-llevas {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  color: var(--tinta);
+}
+
+.tomas-tambien ul,
+.tomas-comprar ul {
+  margin-top: 2px;
+  padding-left: 16px;
+}
+
+.tomas-nota,
+.tomas-cifras,
+.tomas-descargo,
+.tomas .atrib {
+  font-size: 10.5px;
+  color: var(--tinta-3);
+}
+
+.tomas .atrib a {
+  color: inherit;
+}
+
+.tomas-carrera,
+.tomas-comprar,
+.tomas-tambien {
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+
 /* La línea de tiempo se parte entre páginas por sus filas. */
 .informe .linea-tiempo {
   display: block;
@@ -483,6 +654,11 @@
 
 /* En un teléfono estrecho: una cifra por fila y la tabla de avituallamientos sin montarse. */
 @media screen and (max-width: 440px) {
+  .tomas-tabla th:nth-child(6),
+  .tomas-tabla td:nth-child(6) {
+    display: none;
+  }
+
   .cifra {
     grid-column: span 12 !important;
   }

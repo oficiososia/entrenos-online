@@ -313,6 +313,19 @@ Pega UNO A UNO, en este orden, y comprueba que cada uno acaba sin error antes de
    `supabase/migrations/20261129100000_motor_rol_prueba.sql`; probada en PGlite sobre la cadena 24 → 35
    (`lib/preparacion-carrera/migracion-rol-prueba.test.ts`).
 
+36. `36-productos-nutricion.sql` — LOS PRODUCTOS DE NUTRICIÓN y LAS RESPUESTAS DE LAS TOMAS (29-nov,
+   `docs/specs/preparar-carrera/NUTRICION-TOMAS.md` §1): (1) tabla nueva `productos_nutricion`, el catálogo común de geles,
+   bebidas, barritas y gominolas con sus cifras POR UNIDAD, su fuente, su fecha, si está verificado y la discrepancia
+   entre fuentes; la lee cualquiera (solo lo activo; el entrenador, todo), la escriben el entrenador o el admin y
+   `service_role`, y nadie la borra con sesión (se desactiva); (2) `private.productos_elegidos_validos` y
+   `private.producto_nombre_libre_valido`: la respuesta `productos` (hasta 6, del catálogo o escritos por la persona, con
+   nombre filtrado: sin correo, enlace ni teléfono); (3) `private.informes_respuestas_validas` (REEMPLAZA la de la 24, mismo
+   cuerpo) acepta `cafeina_quiere`, `cafeina_probada` y `productos`. Las RPC no cambian. SOLO CREA Y REEMPLAZA, sin `drop`
+   ni `delete`: vale por el MCP. VA DESPUÉS DE LA 24 (si se vuelve a pegar la 24, hay que volver a pegar esta). Copia
+   idéntica: `supabase/migrations/20261129120000_productos_nutricion.sql`; probada en PGlite sobre la cadena 24 → 35
+   (`lib/preparacion-carrera/migracion-productos.test.ts`). Después: `npm run catalogo:productos-nutricion` (en seco) y,
+   revisado, `-- --apply` (24 productos y el `productos_ref` de la Maratón de Valencia 2026).
+
 Ya aplicada (no repetir): `20261108130000_metas_mensuales_grupo.sql` (metas mensuales).
 
 Después: desplegar la app del entrenador (`entrenos-online`) — el cron que OTORGA las insignias vive ahí.

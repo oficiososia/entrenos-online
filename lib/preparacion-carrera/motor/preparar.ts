@@ -17,8 +17,13 @@
  *
  * La PREVISIÓN se usa solo dentro del umbral ÚNICO (D8, `usaPrevision`:
  * `R10.horizonte_prevision_dias` de reglas.ts, 7 días, informe y guía); fuera,
- * lo típico del mes. La previsión y el entorno los lee QUIEN LLAMA
- * (`motor/servidor.ts`) y llegan como datos.
+ * lo típico del mes. La previsión, el entorno y los PRODUCTOS del catálogo
+ * (`productos_nutricion`, los elegidos y los de la carrera, por id) los lee
+ * QUIEN LLAMA (`motor/servidor.ts`, la D-7) y llegan como datos; aquí se
+ * resuelven (`productosResueltos`, NUTRICION-TOMAS §2): la respuesta
+ * `productos` → `ProductoDelPlan[]` en su orden y `avituallamientos.productos_ref`
+ * → lo que da cada puesto. Las tomas (`tomas.ts`) deciden qué cuenta: solo lo
+ * verificado (o lo que copió de su envase).
  *
  * Puro: sin base, sin red, sin reloj (la fecha de hoy entra como dato) y sin
  * Next. Lo llaman `motor/servidor.ts` (generar una versión) y el cron de D-7
@@ -40,7 +45,8 @@ import {
   type SeccionDelInforme,
 } from "../modelo";
 import type { ClaveDeAviso } from "../plan";
-import { diasEntre, parametrosCon, type ParametrosDelEntrenador } from "../reglas";
+import { productoDeLaCarreraDelPlan, productoDelPlan, type ProductoDeNutricion, type ProductoDelPlan } from "../productos";
+import { diasEntre, parametrosCon, type ParametrosDelEntrenador, type ProductoDelPuesto } from "../reglas";
 import { cifrasParaLaIA, distanciaDeLaCarrera, rasgosDeLaCarrera, redactar, textosPorReglas, type Redaccion, type Redactor } from "./redaccion";
 import type { Alcance } from "./secciones";
 
@@ -95,6 +101,12 @@ export interface EntradasDelMotor {
   entornoAnterior?: EntornoDelInforme | null;
   /** AAAA-MM-DD, del reloj de quien llama. */
   hoy: string;
+  /**
+   * Los productos de `productos_nutricion` LEÍDOS por id (`idsDeProductos`: los
+   * elegidos y los de la carrera). Sin ellos (`undefined`, o un `ref` que no
+   * está) ese producto no se resuelve y no entra en las tomas.
+   */
+  productos?: readonly ProductoDeNutricion[] | null;
 }
 
 /** La estructura: lo que se guarda en la versión y, aprobada, en la fila de `informes_carrera`. */
@@ -139,13 +151,31 @@ function cifrasDelGenerico(c: CifrasDelInforme): CifrasDelInforme {
   };
 }
 
+/**
+ * Lo que eligió la persona y lo que da la carrera, resuelto contra el catálogo
+ * leído: los elegidos en su orden (un `ref` que no está se cae) y cada
+ * `productos_ref` con su producto (`null` si la organización no dice cuál o
+ * no está). Verificado o no: las tomas deciden qué cuenta.
+ */
+export function productosResueltos(
+  carrera: Pick<EntradaDelCatalogo, "avituallamientos">,
+  respuestas: Pick<RespuestasDelFormulario, "productos">,
+  catalogo: readonly ProductoDeNutricion[],
+): { productos: ProductoDelPlan[]; productos_de_la_carrera: ProductoDelPuesto[] } {
+  const productos = (respuestas.productos ?? []).map((x) => productoDelPlan(x, catalogo)).filter((p): p is ProductoDelPlan => p !== null);
+  const productos_de_la_carrera = (carrera.avituallamientos?.productos_ref ?? []).map((ref) => ({ ref, producto: productoDeLaCarreraDelPlan(ref, catalogo) }));
+  return { productos, productos_de_la_carrera };
+}
+
 /** Capas 1 y 2 (las cifras y lo que entra en la versión), sin textos. */
 export function prepararCifras(e: EntradasDelMotor): Omit<EstructuraDelInforme, "secciones"> {
   const generico = e.alcance === "generico";
   const respuestas: RespuestasDelFormulario = generico ? {} : e.respuestas;
   const adulto = generico ? null : e.adulto;
   const prevision = e.prevision && usaPrevision(e.carrera.fecha, e.hoy, e.parametros) ? e.prevision : null;
-  const { cifras, plan, clima } = cifrasDelInforme({ carrera: e.carrera, respuestas, prevision, adulto, hoy: e.hoy, parametros: e.parametros ?? null });
+  // El genérico no tiene plan de nadie (`cifrasDelGenerico` lo quita): sin productos.
+  const resueltos = generico ? null : productosResueltos(e.carrera, respuestas, e.productos ?? []);
+  const { cifras, plan, clima } = cifrasDelInforme({ carrera: e.carrera, respuestas, prevision, adulto, hoy: e.hoy, parametros: e.parametros ?? null, ...(resueltos ?? {}) });
   const avituallamientos = tablaDeAvituallamientos(e.carrera, plan.avituallamientos.tramos, distanciaDeLaCarrera(e.carrera).km);
   const rasgos = rasgosDeLaCarrera(e.carrera, { clima, luz: cifras.luz ?? null, avituallamientos });
   const completas: CifrasDelInforme = { ...cifras, rasgos, avituallamientos };

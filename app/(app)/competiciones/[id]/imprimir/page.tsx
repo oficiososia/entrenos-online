@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { ImprimirLaGuia } from "@/components/competiciones/imprimir-la-guia";
 import { ImprimirElInforme } from "@/components/competiciones/informe-a4";
 import { getCurrentProfile, requireCoachPage } from "@/lib/auth";
+import { ATRIBUCION_OPEN_METEO } from "@/lib/meteo/open-meteo";
 import { esUuid } from "@/lib/grupo-chat/validar";
 import { todayIso } from "@/lib/periodization/utils";
 import { versionVigente } from "@/lib/preparacion-carrera/motor/ciclo";
@@ -67,6 +68,8 @@ export default async function ImprimirPage({ params }: { params: Promise<{ id: s
           hoy: version.aprobada_at?.slice(0, 10) ?? todayIso(),
           para: d.tipo === "atleta" || d.tipo === "externo" ? d.nombre : null,
           entrenador: (await getCurrentProfile())?.display_name?.trim() || null,
+          entorno: final.entradas.entorno ?? null,
+          atribucionDelTiempo: ATRIBUCION_OPEN_METEO,
         }}
       />
     </div>

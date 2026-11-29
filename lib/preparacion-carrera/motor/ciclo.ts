@@ -19,6 +19,7 @@
 
 import type { CifrasDelInforme, EntradasDelInforme, SeccionDelInforme } from "../modelo";
 import type { ClaveDeAviso } from "../plan";
+import { resumenMaterialDeLasTomas } from "../tomas";
 import type { Alcance } from "./secciones";
 
 /* ── Los estados ─────────────────────────────────────────────────────────── */
@@ -159,6 +160,8 @@ export interface CambiosEntreVersiones {
   sodio?: { antes: unknown; ahora: unknown };
   ritmo_s?: { antes: unknown; ahora: unknown };
   neopreno?: { antes: unknown; ahora: unknown };
+  /** Lo material de las tomas (`resumenMaterialDeLasTomas`): cuántas, qué se lleva, la cafeína, si llega, lo de la carrera. */
+  tomas?: { antes: unknown; ahora: unknown };
   /** Los avisos que tiene la nueva y no la entregada. */
   avisos_nuevos?: string[];
   /** ¿Cambió algo que publica la organización? Y qué. */
@@ -190,6 +193,12 @@ export function cambiosEntreVersiones(antes: VersionParaComparar, ahora: Version
   if (!igual(a?.material?.neopreno?.estado, b?.material?.neopreno?.estado)) {
     fuera.neopreno = { antes: a?.material?.neopreno?.estado ?? null, ahora: b?.material?.neopreno?.estado ?? null };
   }
+  // Las tomas (NUTRICION-TOMAS §8). Una entregada de antes del 29-nov no las trae: solo cambia
+  // si la nueva SÍ reparte o da cafeína (el entrenador aún no lo ha visto).
+  const ta = resumenMaterialDeLasTomas(a?.plan?.tomas);
+  const tb = resumenMaterialDeLasTomas(b?.plan?.tomas);
+  const sinTomasAntes = !!a?.plan && a.plan.tomas === undefined;
+  if (sinTomasAntes ? tb !== null && (tb.estado === "plan" || tb.cafeina.aplica) : !igual(ta, tb)) fuera.tomas = { antes: ta, ahora: tb };
   const nuevos = (b?.avisos ?? []).filter((x) => !(a?.avisos ?? []).includes(x));
   if (nuevos.length > 0) fuera.avisos_nuevos = nuevos;
   const material = clavesDelMaterial(b).filter((k) => !clavesDelMaterial(a).includes(k));
@@ -300,6 +309,10 @@ export const AVISOS_MATERIALES: readonly ClaveDeAviso[] = ["calor_previsto", "ca
  *   · `hidratos_g_h`, `hidratacion`, `sodio`: lo que come y bebe;
  *   · `ritmo_s`: el tiempo previsto (la previsión de calor lo frena);
  *   · `neopreno`: si puede, debe o no puede nadar con él;
+ *   · `tomas`: cuántas de cada producto, lo que se lleva, la cafeína (si
+ *     aplica y su total), si llega a la banda y el producto o la certeza de
+ *     lo que da la carrera (NUTRICION-TOMAS §8). Que se muevan los minutos
+ *     por la previsión NO;
  *   · un aviso nuevo de `AVISOS_MATERIALES` (calor, puestos);
  *   · `carrera_cambio`: la organización cambió la fecha, la hora de salida
  *     (mueve todo el día D), los avituallamientos, los cortes o la logística;
@@ -309,12 +322,12 @@ export const AVISOS_MATERIALES: readonly ClaveDeAviso[] = ["calor_previsto", "ca
  * bandas, una prosa nueva, la luz, o que la lista de material gane una prenda
  * (`material_nuevo`, se enseña pero no para la entrega).
  */
-export const CAMBIOS_MATERIALES = ["hidratos_g_h", "hidratacion", "sodio", "ritmo_s", "neopreno", "avisos_nuevos", "carrera_cambio", "conflictos", "rechazos"] as const;
+export const CAMBIOS_MATERIALES = ["hidratos_g_h", "hidratacion", "sodio", "ritmo_s", "neopreno", "tomas", "avisos_nuevos", "carrera_cambio", "conflictos", "rechazos"] as const;
 export type CambioMaterial = (typeof CAMBIOS_MATERIALES)[number];
 
 export function cambioMaterial(cambios: CambiosEntreVersiones, validacion: { conflictos?: number; rechazos?: number } = {}): { material: boolean; motivos: CambioMaterial[] } {
   const motivos: CambioMaterial[] = [];
-  for (const k of ["hidratos_g_h", "hidratacion", "sodio", "ritmo_s", "neopreno"] as const) if (cambios[k]) motivos.push(k);
+  for (const k of ["hidratos_g_h", "hidratacion", "sodio", "ritmo_s", "neopreno", "tomas"] as const) if (cambios[k]) motivos.push(k);
   if ((cambios.avisos_nuevos ?? []).some((a) => (AVISOS_MATERIALES as readonly string[]).includes(a))) motivos.push("avisos_nuevos");
   if (cambios.carrera_cambio) motivos.push("carrera_cambio");
   if ((validacion.conflictos ?? 0) > 0) motivos.push("conflictos");

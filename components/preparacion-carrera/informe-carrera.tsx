@@ -21,6 +21,15 @@
  * D. El recuadro «Antes de usar este informe» (TEXTOS §4.2) va en la portada,
  * antes de cualquier cifra; los avisos de la bebida (§4.3), junto a las
  * cifras de bebida; la nota del entrenador, arriba, antes de las cifras.
+ *
+ * «TUS TOMAS» (NUTRICION-TOMAS §6), dentro de «Hidratos, bebida y sodio»
+ * (`TusTomas`): la tabla de tomas (km, hora, producto, hidratos, cafeína, de
+ * dónde), lo que lleva (con la reserva), lo que no entra en el reparto, lo que
+ * da la carrera («te sirve / no te sirve», con su certeza) y, solo si lleva
+ * algo, «Para comprar lo que te falta» (los supermercados del entorno que no
+ * cierran la víspera, OSM). Las filas y las frases fijas son de
+ * `lib/preparacion-carrera/pintar-tomas.ts` (un sitio); al lado, el descargo
+ * corto (TEXTOS §4.1) y la línea de las cifras del envase (§9).
  */
 import type { CSSProperties, ReactNode } from "react";
 import {
@@ -50,6 +59,7 @@ import {
 } from "lucide-react";
 
 import { filasDeCifras, type FilaDeCifra } from "@/components/competiciones/informe-denso";
+import { URL_ATRIBUCION_OSM, type EntornoDelInforme } from "@/lib/preparacion-carrera/entorno-del-informe";
 import type { DatoDePortada, FotoDeLaGuia } from "@/lib/preparacion-carrera/guia-carrera";
 import { fotosDeLaCarrera } from "@/lib/preparacion-carrera/fotos-de-la-guia";
 import { CONSULTA_ANTES, DESCARGO_CORTO, LAS_CIFRAS_SON_BANDAS, nombreDeLaDisciplina, PAUTAS_DE_COMER_Y_BEBER, PRUEBA_CORTA, SENALES_DE_ALARMA } from "@/lib/preparacion-carrera/guia-textos";
@@ -60,8 +70,27 @@ import type { CifrasDelInforme, FotoDeLaCarrera, RespuestasDelFormulario, Seccio
 import { disciplinaDe, distanciaDeLaCarrera } from "@/lib/preparacion-carrera/motor/redaccion";
 import { estaVisible, type ClaveDeSeccion } from "@/lib/preparacion-carrera/motor/secciones";
 import type { PlanDelInforme } from "@/lib/preparacion-carrera/plan";
+import {
+  avisosDeLaCafeina,
+  avisosDeNoLlega,
+  cabeceraDeLasTomas,
+  fechaDeLasCifras,
+  filasDeLaCarrera,
+  filasDeLasTomas,
+  fmtDistancia,
+  hayTomasQuePintar,
+  loQueLleva,
+  nombraMarcas,
+  supermercadosParaComprar,
+  tambienLleva,
+  TEXTOS_DE_LAS_TOMAS,
+  textoDeLasCifras,
+  textoDeLoQueLleva,
+  TRAMO_DE_LA_TOMA,
+} from "@/lib/preparacion-carrera/pintar-tomas";
 import { fmtEntre } from "@/lib/preparacion-carrera/rango";
 import { diasEntre } from "@/lib/preparacion-carrera/reglas";
+import type { TomasDelPlan } from "@/lib/preparacion-carrera/tomas";
 
 import { Cabecera, CreditoDeFoto, filasDelDiaD, LineaDeTiempo, ListaDeMaterial, LogoNexo, PortadaDeCarrera, TablaDeAvituallamientos, type FilaDeLaLinea } from "./guia-carrera";
 
@@ -80,6 +109,14 @@ export interface DatosDelInformePersonal {
   para: string | null;
   /** Quién lo prepara (el nombre del entrenador o su club). */
   entrenador: string | null;
+  /** El entorno de la versión (`entradas.entorno`): los supermercados de «Para comprar lo que te falta». */
+  entorno?: EntornoDelInforme | null;
+  /**
+   * El crédito de la previsión (`ATRIBUCION_OPEN_METEO`, CC BY 4.0), que lo pone
+   * quien llama en el servidor (`lib/meteo/open-meteo.ts` es `server-only`), como
+   * en la guía (`atribucionDelTiempoDe`). Sale en «Fuentes» si la versión usa la previsión.
+   */
+  atribucionDelTiempo?: string | null;
 }
 
 /** El id del documento (lo buscan los tests y la hoja para imprimir). */
@@ -311,13 +348,13 @@ function AvisosDeLaBebida({ corta }: { corta: boolean }) {
   );
 }
 
-function Prosa({ texto }: { texto: string }) {
+function Prosa({ texto, ia = false }: { texto: string; ia?: boolean }) {
   const parrafos = texto
     .split(/\n\s*\n/)
     .map((p) => p.trim())
     .filter(Boolean);
   return (
-    <div className="prosa">
+    <div className="prosa" {...(ia ? { "data-ai-generated": "true" } : {})}>
       {parrafos.map((p, i) => (
         <p key={i}>{p}</p>
       ))}
@@ -454,6 +491,144 @@ function filasDelCalendario(plan: PlanDelInforme, carrera: FotoDeLaCarrera, hech
   }));
 }
 
+/* ── Tus tomas (dentro de «Hidratos, bebida y sodio») ────────────────────── */
+
+/**
+ * El reparto en tomas como lo lee la persona: sin reglas ni grados. Lo que
+ * escribe sale de `pintar-tomas.ts`; aquí solo se maqueta. «Para comprar lo
+ * que te falta» solo si lleva algo (`llevar`), con la atribución de OSM.
+ */
+function TusTomas({ tomas, entorno, fecha, avisosCafeina }: { tomas: TomasDelPlan; entorno: EntornoDelInforme | null; fecha: string | null; avisosCafeina: string[] }) {
+  const filas = filasDeLasTomas(tomas);
+  const tri = tomas.tramos.length > 1;
+  const llevar = loQueLleva(tomas);
+  const tambien = tambienLleva(tomas);
+  const carrera = filasDeLaCarrera(tomas);
+  const noLlega = avisosDeNoLlega(tomas);
+  const supers = llevar.length > 0 ? supermercadosParaComprar(entorno, fecha) : [];
+  const conCafeina = tomas.cafeina.aplica || filas.some((f) => f.cafeina);
+  return (
+    <section className="tomas" aria-label={TEXTOS_DE_LAS_TOMAS.titulo} data-bloque="tomas">
+      <h3 className="tomas-titulo">
+        <Zap size={17} strokeWidth={2.25} /> {TEXTOS_DE_LAS_TOMAS.titulo}
+      </h3>
+      {cabeceraDeLasTomas(tomas).map((c) => (
+        <p key={c} className="tomas-banda">
+          {c}
+        </p>
+      ))}
+      {noLlega.map((t) => (
+        <p key={t} className="tomas-aviso" role="note">
+          <TriangleAlert size={15} strokeWidth={2.25} /> {t}
+        </p>
+      ))}
+      {filas.length > 0 ? (
+        <table className="tomas-tabla">
+          <thead>
+            <tr>
+              <th scope="col">Km</th>
+              <th scope="col">{tri ? "Tramo · min" : "Hora carrera"}</th>
+              <th scope="col">Qué</th>
+              <th scope="col" className="tomas-num">
+                Hidratos
+              </th>
+              <th scope="col" className="tomas-num">
+                Cafeína
+              </th>
+              <th scope="col">Dónde</th>
+            </tr>
+          </thead>
+          <tbody>
+            {filas.map((f, i) => (
+              <tr key={i} className={f.donde === "puesto" ? "en-puesto" : undefined}>
+                <td className="tomas-num">{f.km}</td>
+                <td className="tomas-hora">{tri ? `${TRAMO_DE_LA_TOMA[f.tramo]} · ${f.hora}` : f.hora}</td>
+                <td>{f.que}</td>
+                <td className="tomas-num">{f.hidratos}</td>
+                <td className="tomas-num">{f.cafeina ?? ""}</td>
+                <td>{f.donde === "puesto" ? "puesto" : "tuyo"}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ) : null}
+      {conCafeina ? (
+        <ul className="tomas-cafeina">
+          {[TEXTOS_DE_LAS_TOMAS.cafeina, ...avisosCafeina].map((t) => (
+            <li key={t}>{t}</li>
+          ))}
+        </ul>
+      ) : null}
+      {llevar.length > 0 ? (
+        <p className="tomas-llevas">
+          <Backpack size={15} strokeWidth={2.25} /> <strong>{TEXTOS_DE_LAS_TOMAS.llevas}:</strong> {llevar.map(textoDeLoQueLleva).join(" · ")}
+        </p>
+      ) : null}
+      {tambien.length > 0 ? (
+        <div className="tomas-tambien">
+          <strong>{TEXTOS_DE_LAS_TOMAS.tambien_llevas}:</strong>
+          <ul>
+            {tambien.map((t) => (
+              <li key={t}>{t}</li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+      {carrera.length > 0 ? (
+        <div className="tomas-carrera">
+          <h4>
+            <CupSoda size={15} strokeWidth={2.25} /> {TEXTOS_DE_LAS_TOMAS.de_la_carrera}
+          </h4>
+          <table className="tomas-tabla">
+            <thead>
+              <tr>
+                <th scope="col">Km</th>
+                <th scope="col">Lo que dan</th>
+                <th scope="col">{TEXTOS_DE_LAS_TOMAS.cuenta}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {carrera.map((c, i) => (
+                <tr key={i}>
+                  <td className="tomas-num">{c.km}</td>
+                  <td>{c.dice}</td>
+                  <td>
+                    <strong className={c.cuenta ? "si" : undefined}>{c.porque}</strong>
+                    {c.info ? <span className="tomas-info">{c.info}</span> : null}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p className="tomas-nota">
+            {TEXTOS_DE_LAS_TOMAS.sigue_con_el_tuyo} {TEXTOS_DE_LAS_TOMAS.vaso}
+          </p>
+        </div>
+      ) : null}
+      {supers.length > 0 ? (
+        <div className="tomas-comprar">
+          <h4>
+            <MapPin size={15} strokeWidth={2.25} /> {TEXTOS_DE_LAS_TOMAS.para_comprar}
+          </h4>
+          <ul>
+            {supers.map((x) => (
+              <li key={`${x.nombre}-${x.distancia_m}`}>
+                <strong>{x.nombre}</strong> · {fmtDistancia(x.distancia_m)} · la víspera: {x.vispera} · el día D: {x.dia_d}
+              </li>
+            ))}
+          </ul>
+          <p className="atrib">
+            <a href={URL_ATRIBUCION_OSM}>{TEXTOS_DE_LAS_TOMAS.osm}</a>
+          </p>
+        </div>
+      ) : null}
+      <p className="tomas-cifras">{textoDeLasCifras(fechaDeLasCifras(tomas) ? fmtFecha(fechaDeLasCifras(tomas), true, false) : null)}</p>
+      {nombraMarcas(tomas) ? <p className="tomas-cifras">{TEXTOS_DE_LAS_TOMAS.marcas}</p> : null}
+      <p className="tomas-descargo">{DESCARGO_CORTO}</p>
+    </section>
+  );
+}
+
 /* ── El informe ──────────────────────────────────────────────────────────── */
 
 export interface PropsDelInformePersonal {
@@ -523,6 +698,20 @@ export function InformeCarrera({ datos, marcaDePrueba, fotos: dadas }: PropsDelI
       }
       case "tiempo":
         return <ElTiempo cifras={cifras} />;
+      case "nutricion":
+        return hayTomasQuePintar(plan?.tomas) ? (
+          <TusTomas
+            tomas={plan!.tomas}
+            entorno={datos.entorno ?? null}
+            fecha={carrera.fecha}
+            avisosCafeina={avisosDeLaCafeina({
+              aplica: plan!.cafeina.aplica,
+              tope_mg: plan!.cafeina.mg_max_toma,
+              calor: plan!.bebida.banda === "alta",
+              hora_salida: carrera.hora_salida,
+            })}
+          />
+        ) : null;
       default:
         return null;
     }
@@ -569,7 +758,9 @@ export function InformeCarrera({ datos, marcaDePrueba, fotos: dadas }: PropsDelI
           {fotos.portada ? (
             <div className="pie-atrib">
               <span>
-                <CreditoDeFoto foto={fotos.portada} />
+                <span className="credito">
+                  <CreditoDeFoto foto={fotos.portada} />
+                </span>
               </span>
             </div>
           ) : null}
@@ -601,12 +792,12 @@ export function InformeCarrera({ datos, marcaDePrueba, fotos: dadas }: PropsDelI
               <div className="cuerpo">
                 {dos ? (
                   <div className="dos-columnas">
-                    <Prosa texto={texto} />
+                    <Prosa texto={texto} ia={s.origen === "ia"} />
                     {extra}
                   </div>
                 ) : (
                   <>
-                    <Prosa texto={texto} />
+                    <Prosa texto={texto} ia={s.origen === "ia"} />
                     {extra}
                   </>
                 )}
@@ -632,9 +823,14 @@ export function InformeCarrera({ datos, marcaDePrueba, fotos: dadas }: PropsDelI
               {fuentes.length > 0 ? <p>Datos de la carrera: {fuentes.join(" · ")}</p> : null}
               <p>Consensos científicos de las pautas: {referencias.join(" · ")}.</p>
               {cifras.luz ? <p>Sol: cálculo propio (NOAA).</p> : null}
+              {cifras.clima?.origen === "prevision" && datos.atribucionDelTiempo ? (
+                <p data-fuente="open-meteo">Previsión del tiempo: {datos.atribucionDelTiempo} (creativecommons.org/licenses/by/4.0). WBGT y ritmos calculados por nosotros a partir de esos datos.</p>
+              ) : null}
               {fotoDeLaCarrera ? (
                 <p>
-                  <CreditoDeFoto foto={fotoDeLaCarrera} />
+                  <span className="credito">
+                    <CreditoDeFoto foto={fotoDeLaCarrera} />
+                  </span>
                 </p>
               ) : null}
             </div>

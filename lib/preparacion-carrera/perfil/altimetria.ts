@@ -133,6 +133,12 @@ export interface AltimetriaDelTramo extends CifrasDelDesnivel {
   /** Las altitudes oficiales que no casan con la línea (más de `ALTITUD_DISCREPANTE_M`): se guardan, no se enseñan. */
   altitudes_oficiales_discrepantes?: { min_m: number | null; max_m: number | null } | null;
   procedencia: ProcedenciaDeLaAltimetria;
+  /**
+   * La MISMA línea del perfil, simplificada para el mapa del recorrido (Douglas-Peucker,
+   * ≤ 350 puntos, polilínea codificada 1e-5: `mapa/trazado.ts`; MAPA-RECORRIDO.md §1).
+   * Una vuelta si `vueltas > 1`. Fuera de la IA como el perfil: no va en `recorrido`.
+   */
+  trazado?: string | null;
 }
 
 export type AltimetriaDeLaCarrera = Partial<Record<TramoConPerfil, AltimetriaDelTramo>>;
@@ -416,6 +422,8 @@ function tramoDe(v: unknown): AltimetriaDelTramo | null {
       recogido_at: txt(p.recogido_at) ?? "",
       nota: txt(p.nota),
     },
+    // Solo caracteres de la polilínea codificada (63-126): nada más se cuela.
+    trazado: typeof v.trazado === "string" && /^[?-~]+$/.test(v.trazado) ? v.trazado : null,
   };
   return puntos.length >= 2 || hay(t) ? t : null;
 }

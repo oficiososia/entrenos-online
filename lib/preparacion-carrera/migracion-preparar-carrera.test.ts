@@ -24,7 +24,7 @@
  *   · las listas de la base y las de modelo.ts coinciden;
  *   · pegarlas dos veces no rompe nada.
  */
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 
 import { PGlite } from "@electric-sql/pglite";
@@ -34,6 +34,16 @@ import { CLAVES_PROHIBIDAS_PARA_LA_IA, correoValido, LIMITES_NUMERICOS_DE_RESPUE
 
 const DIR = path.resolve(__dirname, "../../supabase/migrations");
 const PRIMERA = readFileSync(path.join(DIR, "20261127100000_preparar_carrera.sql"), "utf8");
+/**
+ * La ÚLTIMA migración que (re)define `private.informes_respuestas_validas`: la
+ * lista de valores de la base es la suya (hoy, 20261129120000_productos_nutricion).
+ */
+const ULTIMA_DE_LAS_RESPUESTAS = readdirSync(DIR)
+  .filter((f) => f.endsWith(".sql"))
+  .sort()
+  .map((f) => readFileSync(path.join(DIR, f), "utf8"))
+  .filter((t) => t.includes("create or replace function private.informes_respuestas_validas"))
+  .at(-1)!;
 const A_MANO = readFileSync(path.join(DIR, "20261127110000_preparar_carrera_a_mano.sql"), "utf8");
 // Los arreglos de docs/specs/preparar-carrera/SEGURIDAD-FORMULARIO.md (S-01, S-03, S-13, S-16), encima.
 const SEGURIDAD = readFileSync(path.join(DIR, "20261128140000_seguridad_formulario.sql"), "utf8");
@@ -593,14 +603,14 @@ describe("la purga del cron RGPD", () => {
 });
 
 describe("las listas de la base y las del código coinciden", () => {
-  it("los valores de las respuestas (private.informes_respuestas_validas = VALORES_DE_RESPUESTA)", () => {
-    const m = /v_valores constant jsonb := '(\{[^']*\})';/.exec(PRIMERA);
+  it("los valores de las respuestas (la última private.informes_respuestas_validas = VALORES_DE_RESPUESTA)", () => {
+    const m = /v_valores constant jsonb := '(\{[^']*\})';/.exec(ULTIMA_DE_LAS_RESPUESTAS);
     expect(m).not.toBeNull();
     expect(JSON.parse(m![1]!)).toEqual(VALORES_DE_RESPUESTA);
   });
 
   it("los límites de los números (v_limites = LIMITES_NUMERICOS_DE_RESPUESTA)", () => {
-    const m = /v_limites constant jsonb := '(\{[^']*\})';/.exec(PRIMERA);
+    const m = /v_limites constant jsonb := '(\{[^']*\})';/.exec(ULTIMA_DE_LAS_RESPUESTAS);
     expect(m).not.toBeNull();
     expect(JSON.parse(m![1]!)).toEqual(LIMITES_NUMERICOS_DE_RESPUESTA);
   });

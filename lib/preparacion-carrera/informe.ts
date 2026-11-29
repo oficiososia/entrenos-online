@@ -23,7 +23,9 @@ import type { CifrasDelInforme, ClimaDelInforme, EntradaDelCatalogo, RespuestasD
 import { CLAVES_DE_SECCION, tituloDe, type ClaveDeSeccion } from "./motor/secciones";
 import { planDelInforme, type ClaveDeEvento, type PlanDelInforme } from "./plan";
 import { fmtEntre } from "./rango";
-import { PARAMETROS_POR_DEFECTO, type EntradaDeLasReglas, type ParametrosDelEntrenador, type Rango } from "./reglas";
+import type { ProductoDelPlan } from "./productos";
+import { PARAMETROS_POR_DEFECTO, type EntradaDeLasReglas, type ParametrosDelEntrenador, type ProductoDelPuesto, type Rango } from "./reglas";
+import { numeroDeTomas } from "./tomas";
 
 /* ── Formatos (un sitio: los usa también la página del informe) ──────────── */
 
@@ -101,7 +103,13 @@ export interface DatosDelInforme {
   adulto: boolean | null;
   hoy: string;
   parametros?: ParametrosDelEntrenador | null;
+  /** Lo que eligió la persona (`respuestas.productos`), resuelto contra el catálogo (lo resuelve el motor). */
+  productos?: ProductoDelPlan[];
+  /** Lo que da la carrera (`avituallamientos.productos_ref`), resuelto; va a los puestos cuyo `da` coincide. */
+  productos_de_la_carrera?: ProductoDelPuesto[];
 }
+
+const mismoDa = (a: string, b: string) => a.normalize("NFD").replace(/[̀-ͯ]/g, "").trim().toLowerCase() === b.normalize("NFD").replace(/[̀-ͯ]/g, "").trim().toLowerCase();
 
 export function entradaDeLasReglas(d: DatosDelInforme): EntradaDeLasReglas {
   const c = d.carrera;
@@ -115,12 +123,17 @@ export function entradaDeLasReglas(d: DatosDelInforme): EntradaDeLasReglas {
       bici: c.recorrido.bici?.distancia_m ?? null,
       carrera: c.recorrido.carrera?.distancia_m ?? null,
     },
-    puntos: (c.avituallamientos?.puntos ?? []).map((x) => ({ tramo: x.tramo, km: x.km, da: x.da ?? [] })),
+    puntos: (c.avituallamientos?.puntos ?? []).map((x) => {
+      const da = x.da ?? [];
+      const productos = (d.productos_de_la_carrera ?? []).filter((p) => da.some((y) => mismoDa(y, p.ref.da)));
+      return productos.length > 0 ? { tramo: x.tramo, km: x.km, da, productos } : { tramo: x.tramo, km: x.km, da };
+    }),
     respuestas: d.respuestas,
     clima: d.prevision ?? climaTipicoDelInforme(c),
     adulto: d.adulto,
     hoy: d.hoy,
     parametros: d.parametros ?? null,
+    ...(d.productos ? { productos: d.productos } : {}),
   };
 }
 
@@ -193,7 +206,15 @@ export function marcadoresDelPlan(plan: PlanDelInforme, carrera: Pick<EntradaDel
   if (plan.ritmo.tramos[0]) m.ritmo = fmtRangoDeRitmo(plan.ritmo.tramos[0].s_km);
   if (plan.ritmo.incertidumbre_min) m.incertidumbre = `±${plan.ritmo.incertidumbre_min} min`;
   if (plan.calor.aplica && plan.calor.desde_dia !== null) m.dia_calor = fmtDia(plan.calor.desde_dia);
-  if (plan.cafeina.aplica) m.cafeina = `hasta ${plan.cafeina.mg_max_toma} mg`;
+  // La de antes de la salida: lo que deja el tope de la carrera tras las tomas (P3 + P4).
+  const antes = plan.cafeina.antes_mg_max ?? plan.cafeina.mg_max_toma;
+  if (plan.cafeina.aplica && antes > 0) m.cafeina = `hasta ${antes} mg`;
+  const t = plan.tomas;
+  if (t?.estado === "plan") {
+    m.tomas_n = String(numeroDeTomas(t));
+    m.tomas_g_h = t.tramos.map((x) => `${x.conseguido_g_h} g/h`).join(" · ");
+    if (t.cafeina.desde_km !== null) m.cafeina_desde_km = `km ${coma(t.cafeina.desde_km, 1)}`;
+  }
   if (plan.clima.origen !== "prevision" && plan.dias_hasta_la_carrera !== null && plan.dias_hasta_la_carrera >= 7) m.dia_prevision = "7 días antes de la carrera";
   return m;
 }
@@ -235,7 +256,7 @@ export function textoDelEvento(clave: ClaveDeEvento, plan: PlanDelInforme, carre
       return `Comida previa: ${fmtRango(c.gkg, "g de hidratos por kilo")}${c.desde && c.hasta ? `, entre las ${c.desde} y las ${c.hasta}` : `, ${fmtRango(c.horas, "h")} antes`}.`;
     }
     case "cafeina":
-      return `Cafeína, si la usas: hasta ${plan.cafeina.mg_max_toma} mg unos ${plan.cafeina.minutos_antes} min antes.`;
+      return `Cafeína, si la usas: hasta ${plan.cafeina.antes_mg_max ?? plan.cafeina.mg_max_toma} mg unos ${plan.cafeina.minutos_antes} min antes.`;
     case "carrera":
       return carrera.hora_salida ? `Carrera: salida a las ${carrera.hora_salida}.` : "Carrera.";
   }
@@ -245,7 +266,7 @@ export function textoDelEvento(clave: ClaveDeEvento, plan: PlanDelInforme, carre
 export function referenciasDeLasReglas(): string[] {
   const fuera = new Set<string>();
   for (const [regla, bloque] of Object.entries(PARAMETROS_POR_DEFECTO)) {
-    if (regla === "duracion" || regla === "AV") continue;
+    if (regla === "duracion" || regla === "AV" || regla === "TM") continue;
     for (const p of Object.values(bloque) as Array<{ fuente: string }>) {
       for (const m of p.fuente.matchAll(/([A-Z][\p{L}-]+(?: REDs)?) (\d{4})/gu)) fuera.add(`${m[1]} ${m[2]}`);
     }

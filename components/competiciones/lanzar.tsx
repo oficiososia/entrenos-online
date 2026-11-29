@@ -8,7 +8,11 @@
  * vuelven a validar. Si el atleta ya lo pidió desde Nexo para esa carrera, sus
  * respuestas llegan rellenas y cada una marcada «del atleta» mientras no se
  * cambie. La carrera se elige con un buscador (nombre, edición, fecha, sede):
- * el catálogo tiene ~80. «Generar borrador» crea el expediente, genera la v1 y
+ * el catálogo tiene ~80. Para el atleta y el externo, además, lo que va a
+ * tomar en carrera (la respuesta `productos`, del catálogo de productos o
+ * escrito de su envase) y la cafeína (sí/no + ya la ha probado), con el
+ * selector de `productos-elegidos.tsx` (NUTRICION-TOMAS §5); la guía no lleva
+ * respuestas. «Generar borrador» crea el expediente, genera la v1 y
  * abre la revisión. La monta `app/(app)/competiciones/nuevo/page.tsx`.
  */
 
@@ -24,8 +28,10 @@ import type { OpcionDelCatalogo } from "@/lib/preparacion-carrera/en-el-calendar
 import { fechaCorta } from "@/lib/preparacion-carrera/ficha-del-catalogo";
 import { LIMITES_NUMERICOS_DE_RESPUESTA, VALORES_DE_RESPUESTA, type RespuestasDelFormulario } from "@/lib/preparacion-carrera/modelo";
 import type { SolicitudDelAtleta } from "@/lib/preparacion-carrera/motor/queries";
+import type { ProductoDeNutricion } from "@/lib/preparacion-carrera/productos";
 
 import { PREGUNTA, ROTULOS_DE_RESPUESTA } from "./etiquetas";
+import { EditorDeProductos, ElegirCafeina, mismosProductos } from "./productos-elegidos";
 
 export type ParaQuien = "atleta" | "externo" | "guia";
 
@@ -162,6 +168,7 @@ export function Lanzar({
   catalogoInicial,
   atletaInicial = null,
   solicitudes = [],
+  productos = [],
 }: {
   para: ParaQuien;
   carreras: OpcionDelCatalogo[];
@@ -169,6 +176,8 @@ export function Lanzar({
   catalogoInicial: string | null;
   atletaInicial?: string | null;
   solicitudes?: SolicitudDelAtleta[];
+  /** Los activos del catálogo de productos (`leerCatalogoDeProductos`). */
+  productos?: ProductoDeNutricion[];
 }) {
   const router = useRouter();
   const [pendiente, startTransition] = React.useTransition();
@@ -220,7 +229,9 @@ export function Lanzar({
       return;
     }
     const respuestas: Record<string, unknown> = {};
-    for (const [k, v] of Object.entries(r)) if (v !== null && v !== undefined && k !== "tiempo_objetivo_min" && k !== "marca_s") respuestas[k] = v;
+    for (const [k, v] of Object.entries(r)) if (v !== null && v !== undefined && k !== "tiempo_objetivo_min" && k !== "marca_s" && k !== "productos") respuestas[k] = v;
+    // Sin productos, la respuesta no va (una lista vacía no dice nada).
+    if (r.productos && r.productos.length > 0) respuestas.productos = r.productos;
     if (tiempoMin) respuestas.tiempo_objetivo_min = tiempoMin;
     if (marcaS) respuestas.marca_s = marcaS;
     const destino = para === "guia" ? { tipo: "guia" as const } : para === "atleta" ? { tipo: "atleta" as const, athlete_id: atleta } : { tipo: "externo" as const, etiqueta };
@@ -332,6 +343,12 @@ export function Lanzar({
                 </Fila>
                 <Fila etiqueta={PREGUNTA.hidratos_entreno_g_h} delAtleta={suya("hidratos_entreno_g_h", r.hidratos_entreno_g_h)}>
                   <Tramos clave="hidratos_entreno_g_h" etiqueta="Hidratos en entreno" valor={r.hidratos_entreno_g_h} onChange={(v) => poner("hidratos_entreno_g_h", v)} disabled={pendiente} />
+                </Fila>
+                <Fila etiqueta={PREGUNTA.productos} delAtleta={delAtleta !== null && (delAtleta.productos?.length ?? 0) > 0 && mismosProductos(delAtleta.productos, r.productos)}>
+                  <EditorDeProductos catalogo={productos} valor={r.productos ?? []} onChange={(v) => setR((x) => ({ ...x, productos: v }))} disabled={pendiente} />
+                </Fila>
+                <Fila etiqueta={PREGUNTA.cafeina_quiere} delAtleta={suya("cafeina_quiere", r.cafeina_quiere) && (r.cafeina_quiere !== "si" || suya("cafeina_probada", r.cafeina_probada))}>
+                  <ElegirCafeina quiere={r.cafeina_quiere} probada={r.cafeina_probada} onChange={(v) => setR((x) => ({ ...x, ...v }))} disabled={pendiente} />
                 </Fila>
               </>
             ) : null}

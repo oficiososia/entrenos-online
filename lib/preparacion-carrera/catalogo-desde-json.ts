@@ -22,6 +22,8 @@
  *   · `logistica` (salida, meta, dorsal…) se valida con `logistica.ts`: lo mal
  *     formado se descarta y sale en `avisos` (no para la importación); las
  *     coordenadas de salida y meta nunca vienen del fichero.
+ *   · `avituallamientos.productos_ref` tampoco viene del fichero: lo pone el
+ *     importador de productos y se conserva al reimportar (`conservarProductosRef`).
  */
 
 import { esDeporteEvento, esDistanciaEvento } from "@/lib/periodization/vocabulario-modalidad";
@@ -38,6 +40,7 @@ import {
   type TramoDelRecorrido,
 } from "./modelo";
 import { enlaceSeguro, fuentesDeLogistica, logisticaDesdeJson, type Logistica } from "./logistica";
+import { productosDeLaCarreraDesdeJson } from "./productos";
 
 /** Una fila lista para `upsert` en `carreras_catalogo` (onConflict: clave,edicion). */
 export interface FilaDelCatalogo {
@@ -483,6 +486,19 @@ function estable(v: unknown): string {
       .join(",")}}`;
   }
   return JSON.stringify(v ?? null);
+}
+
+/**
+ * El `productos_ref` de los avituallamientos (NUTRICION-TOMAS.md §1.2) NO viene
+ * del fichero del calendario: lo escribe `scripts/catalogo/productos-nutricion.ts`.
+ * Al reimportar el calendario se CONSERVA el que ya tenía la ficha en la base
+ * (sin él, reimportar lo borraría). Sin avituallamientos en el fichero, no hay
+ * dónde ponerlo: queda como diga el fichero.
+ */
+export function conservarProductosRef(nuevos: Avituallamientos | null, existentes: unknown): Avituallamientos | null {
+  if (!nuevos) return nuevos;
+  const ref = productosDeLaCarreraDesdeJson(obj(existentes)?.productos_ref);
+  return ref.length > 0 ? { ...nuevos, productos_ref: ref } : nuevos;
 }
 
 /** Qué columnas de contenido cambian entre la fila del fichero y la de la base. */

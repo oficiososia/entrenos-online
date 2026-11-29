@@ -13,7 +13,8 @@ import { fmtFecha } from "@/lib/preparacion-carrera/informe";
 import type { CifrasDelInforme, EntradasDelInforme, SeccionDelInforme } from "@/lib/preparacion-carrera/modelo";
 import { comparacionConLaEntregada, esEditable, MODO_D7_POR_DEFECTO, versionAbierta, versionVigente } from "@/lib/preparacion-carrera/motor/ciclo";
 import { esVigente, RUTA_DE_LA_NOTA, TOPES_DE_ENMIENDA } from "@/lib/preparacion-carrera/motor/enmiendas";
-import { leerExpediente, leerVersion } from "@/lib/preparacion-carrera/motor/queries";
+import { ATRIBUCION_OPEN_METEO } from "@/lib/meteo/open-meteo";
+import { leerCatalogoDeProductos, leerExpediente, leerVersion } from "@/lib/preparacion-carrera/motor/queries";
 import { marcadoresDe } from "@/lib/preparacion-carrera/motor/redaccion";
 import { esClaveDeSeccion, esOcultable, llevaTexto } from "@/lib/preparacion-carrera/motor/secciones";
 import { parametrosEditables, resumenDeCambios, revisionDe, type ParametroEditable } from "@/lib/preparacion-carrera/motor/servidor";
@@ -27,6 +28,7 @@ import { createClient } from "@/lib/supabase/server";
  * defecto la abierta; si no, la vigente) con sus enmiendas aplicadas, lo que
  * se puede editar, los canales de entrega y el historial. La RLS deja solo
  * los suyos: uno ajeno, 404. Lo pinta `components/competiciones/revision.tsx`.
+ * En un personal lee además el catálogo de productos (`leerCatalogoDeProductos`).
  */
 export default async function ExpedientePage({
   params,
@@ -62,6 +64,8 @@ export default async function ExpedientePage({
   const vigentes = x.enmiendas.filter(esVigente);
   const editable = !!version && esEditable(version.estado) && e.version_borrador === version.n;
   const alcance = e.tipo === "guia" ? "generico" : "personal";
+  // El catálogo de productos: el selector de «✎ resp» de Tomas y la discrepancia de cada ficha (solo lo ve el entrenador).
+  const catalogo = alcance === "personal" ? await leerCatalogoDeProductos(supabase) : null;
 
   // Lo abierto se ve con las enmiendas encima y su validación final; lo cerrado, como se aprobó.
   const rev = version && editable ? revisionDe(version, vigentes) : null;
@@ -150,6 +154,7 @@ export default async function ExpedientePage({
           foto: version.entradas?.carrera ?? null,
           cifras: version.cifras,
           respuestas: version.entradas?.respuestas ?? {},
+          entorno: version.entradas?.entorno ?? null,
           cambios: version.cambios,
           comparacion,
           error: version.error_mensaje,
@@ -179,6 +184,8 @@ export default async function ExpedientePage({
     ),
     nota: typeof nota === "string" ? nota : "",
     topes: TOPES_DE_ENMIENDA,
+    productos: catalogo?.ok ? catalogo.datos : [],
+    atribucionDelTiempo: ATRIBUCION_OPEN_METEO,
   };
 
   // Lo que verá el atleta en Nexo: su pintor DE VERDAD (espejo de Nexo), con la fila tal como la deja

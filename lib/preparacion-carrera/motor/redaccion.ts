@@ -51,6 +51,7 @@ import type {
 import { altimetriaDe } from "../perfil/altimetria";
 import type { PlanDelInforme } from "../plan";
 import { distanciaDelMotor, ES_TRIATLON, METROS_DE_CARRERA } from "../reglas";
+import { tomasParaLaIA } from "../tomas";
 import { clavesConIa, definicionDe, seccionesDelAlcance, SEPARADOR_DE_PIEZAS, tituloDe, type Alcance, type ClaveDeSeccion } from "./secciones";
 
 /* ── La IA, inyectada (independiente del proveedor) ──────────────────────── */
@@ -101,19 +102,28 @@ export function contextoDelValidador(c: Pick<CifrasDelInforme, "plan" | "clima">
  * (las pinta el código; a la IA solo le cuestan tokens), SIN los bloques del
  * 28-nov (día D, luz, material: llevan horas de la logística oficial) y sin la
  * tabla por km de los avituallamientos (ya va la de la organización en la foto).
+ *
+ * Y SIN LA EDAD (REGISTRO §2.3: a la IA no va nunca; auditoría legal 29-nov,
+ * M-3): el motivo «menor» de la cafeína se queda en `null` (sin cafeína, sin
+ * decir por qué). Lo vigila `minimizacion-ia.test.ts`.
  */
 export function cifrasParaLaIA(cifras: CifrasDelInforme): CifrasDelInforme {
   const { dia_d: _d, luz: _l, material: _m, avituallamientos: _a, ...sinBloques } = cifras;
   void [_d, _l, _m, _a];
   const plan = sinBloques.plan;
   if (!plan) return sinBloques;
+  const sinEdad = <T extends { motivo: string | null }>(c: T): T => (c.motivo === "menor" ? { ...c, motivo: null } : c);
+  const tomas = plan.tomas ? tomasParaLaIA(plan.tomas) : null;
   return {
     ...sinBloques,
     plan: {
       ...plan,
+      cafeina: sinEdad(plan.cafeina),
       carga: { ...plan.carga, tabla: [] },
       comida_previa: { ...plan.comida_previa, tabla: [] },
       avituallamientos: { ...plan.avituallamientos, productos: null },
+      // Ni nombres, ni marcas, ni la entrada libre (NUTRICION-TOMAS §6); una versión de antes del 29-nov no trae tomas.
+      ...(tomas ? { tomas: { ...tomas, cafeina: sinEdad(tomas.cafeina) } } : {}),
       calendario: plan.calendario.map((d) => ({ ...d, fecha: "" })),
     },
   };
@@ -672,9 +682,10 @@ function piezasDelInforme(plan: PlanDelInforme, carrera: CarreraDeLasPiezas): Re
   } else {
     t.nutricion.push("Sin carga de hidratos: en una prueba de esta duración basta tu comida normal, rica en hidratos.");
   }
-  if (plan.cafeina.aplica) {
+  if (plan.cafeina.aplica && m.cafeina) {
+    // R11 + P3/P4 (29-nov): la de antes de la salida, con lo que deja el tope de toda la carrera tras las tomas.
     t.nutricion.push(
-      `Cafeína, opcional: ${m.cafeina} por toma, unos ${plan.cafeina.minutos_antes} min antes y solo si ya la probaste en entrenos${plan.cafeina.solo_si_adulto ? " y eres mayor de edad" : ""}. Nunca en embarazo o lactancia, ni con una afección cardiaca o de ansiedad.`,
+      `Cafeína, opcional: ${m.cafeina} unos ${plan.cafeina.minutos_antes} min antes de la salida${(plan.tomas?.cafeina.total_mg ?? 0) > 0 ? ", y la de tus tomas solo en la segunda mitad" : ""}, solo si ya la probaste en entrenos${plan.cafeina.solo_si_adulto ? " y eres mayor de edad" : ""}. Nunca en embarazo o lactancia, ni con una afección cardiaca o de ansiedad.`,
     );
   }
 

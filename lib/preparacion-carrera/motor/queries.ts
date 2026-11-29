@@ -11,6 +11,12 @@
  *     entregas (`/competiciones/[id]`), y el contenido de UNA versión.
  *   · `leerPendientes`: el contador del menú (D10), lo mismo que suman las
  *     pestañas «Por revisar» y «Solicitados» (`contarPendientes`).
+ *   · `leerProductosPorId` y `leerCatalogoDeProductos`: el catálogo de
+ *     `productos_nutricion` (NUTRICION-TOMAS §1.1 y §2). El primero, en UNA
+ *     consulta, los elegidos y los de la carrera antes de preparar una versión
+ *     (`servidor.ts` y la D-7, `regenerar-d7.ts`: también los inactivos, que
+ *     una versión aprobada puede citar); el segundo, los activos para los
+ *     selectores de «Lanzar» y de la revisión.
  *
  * La FASE de la bandeja no se guarda: la deriva `faseDeLaBandeja` (pura, en
  * `motor/ciclo.ts`, con los estados, los motivos y los modos de la D-7) de la
@@ -37,6 +43,7 @@ import {
   type RespuestasDelFormulario,
   type SeccionDelInforme,
 } from "../modelo";
+import { COLUMNAS_PRODUCTO, productoDeFila, TABLA_DE_PRODUCTOS, type ProductoDeNutricion } from "../productos";
 import { diasEntre } from "../reglas";
 import { esPendiente, llegoALaPersona } from "./bandeja";
 import {
@@ -557,6 +564,36 @@ export async function leerEntornoDeLaCarrera(cliente: ClienteDelCatalogo, catalo
     console.error("[preparacion.entorno.leer]", e instanceof Error ? e.message : "error");
     return { ok: false, sinActivar: false };
   }
+}
+
+/* ── El catálogo de productos (NUTRICION-TOMAS §1.1) ─────────────────────── */
+
+/** PostgREST corta en 1.000 filas sin avisar: el catálogo tiene ~25 y la lista de ids, como mucho 6 + los de la carrera. */
+const TOPE_DE_PRODUCTOS = 1000;
+
+/**
+ * Los productos de esos ids, en UNA consulta (los elegidos y los de la
+ * carrera: `idsDeProductos`), también los inactivos (una versión aprobada los
+ * cita; la RLS se los deja ver al entrenador). Sin ids no se pregunta nada.
+ * Lo que no tiene forma (`productoDeFila`) se cae: ese `ref` quedará sin
+ * resolver y no entra en las tomas.
+ */
+export async function leerProductosPorId(cliente: ClienteDelCatalogo, ids: readonly string[]): Promise<LecturaDelCatalogo<ProductoDeNutricion[]>> {
+  const unicos = [...new Set(ids.map((x) => x.toLowerCase()))];
+  if (unicos.length === 0) return { ok: true, datos: [] };
+  const r = await leerFilas("productos.por_id", cliente.from(TABLA_DE_PRODUCTOS).select(COLUMNAS_PRODUCTO).in("id", unicos).limit(TOPE_DE_PRODUCTOS));
+  if (!r.ok) return r;
+  return { ok: true, datos: r.datos.map(productoDeFila).filter((p): p is ProductoDeNutricion => p !== null) };
+}
+
+/** Los activos del catálogo, por marca y nombre, verificados o no (el selector marca «sin verificar»). */
+export async function leerCatalogoDeProductos(cliente: ClienteDelCatalogo): Promise<LecturaDelCatalogo<ProductoDeNutricion[]>> {
+  const r = await leerFilas(
+    "productos.catalogo",
+    cliente.from(TABLA_DE_PRODUCTOS).select(COLUMNAS_PRODUCTO).eq("activo", true).order("marca", { ascending: true }).order("nombre", { ascending: true }).limit(TOPE_DE_PRODUCTOS),
+  );
+  if (!r.ok) return r;
+  return { ok: true, datos: r.datos.map(productoDeFila).filter((p): p is ProductoDeNutricion => p !== null && p.activo) };
 }
 
 /* ── Sus atletas ──────────────────────────────────────────────────────────── */

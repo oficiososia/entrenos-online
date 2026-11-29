@@ -1,13 +1,18 @@
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+
+vi.mock("server-only", () => ({}));
 
 import { filasDeCifras } from "@/components/competiciones/informe-denso";
+import { ATRIBUCION_OPEN_METEO } from "@/lib/meteo/open-meteo";
 import MUESTRAS from "@/lib/preparacion-carrera/carreras-de-muestra.json";
 import { MARCA_DE_VISTA_PREVIA } from "@/lib/preparacion-carrera/guia-html";
 import { DESCARGO_CORTO, LAS_CIFRAS_SON_BANDAS, SENALES_DE_ALARMA } from "@/lib/preparacion-carrera/guia-textos";
 import { htmlDelInforme } from "@/lib/preparacion-carrera/informe-html";
 import { entradaDelCatalogoDeFila, type SeccionDelInforme } from "@/lib/preparacion-carrera/modelo";
+import type { EntornoDelInforme, LugarDelEntorno } from "@/lib/preparacion-carrera/entorno-del-informe";
 import { prepararPorReglas } from "@/lib/preparacion-carrera/motor/preparar";
+import { CATALOGO_DE_MUESTRA, carreraConGeles, RESPUESTAS_CON_TOMAS } from "@/lib/preparacion-carrera/motor/tomas-de-muestra";
 import type { PlanDelInforme } from "@/lib/preparacion-carrera/plan";
 
 import { anchoEnEm, cifraParaLaPersona, ID_DEL_INFORME, InformeCarrera, pieDeCifra, tiempoEnHorasYMinutos, titularDelInforme, type DatosDelInformePersonal } from "./informe-carrera";
@@ -223,5 +228,115 @@ describe("htmlDelInforme", () => {
   it("sin aprobar, con la marca; al abrir para guardar, el diálogo de imprimir", () => {
     expect(htmlDelInforme({ datos: datos(), aprobada: false }, recursos)).toContain(MARCA_DE_VISTA_PREVIA);
     expect(htmlDelInforme({ datos: datos(), aprobada: true, imprimirAlAbrir: true }, recursos)).toContain("print()");
+  });
+});
+
+/* ── «Tus tomas», dentro de «Hidratos, bebida y sodio» (NUTRICION-TOMAS §6) ─ */
+
+describe("Tus tomas en el A4", () => {
+  const t = prepararPorReglas({ carrera: carreraConGeles(), alcance: "personal", respuestas: RESPUESTAS_CON_TOMAS, adulto: true, prevision: null, entorno: [], hoy: "2026-11-29", productos: CATALOGO_DE_MUESTRA });
+  const SUPER: LugarDelEntorno = { tipo: "supermercado", nombre: "Súper de la esquina", lat: 39.4, lon: -0.3, distancia_m: 450, subtipo: null, referencia: "salida", osm: "node/1", datos: { horario: "Mo-Sa 09:00-21:30" } };
+  const entorno: EntornoDelInforme = { fecha: "2026-12-06", referencia: "salida", lugares: [SUPER] };
+  const papel = (o: Partial<DatosDelInformePersonal> = {}) =>
+    renderToStaticMarkup(
+      <InformeCarrera
+        datos={{ carrera: t.entradas.carrera!, cifras: t.cifras, secciones: t.secciones, respuestas: t.entradas.respuestas, version: 1, fecha: null, hoy: "2026-11-29", para: "Carla", entrenador: "Club de Prueba", entorno, ...o }}
+        marcaDePrueba={null}
+      />,
+    );
+
+  it("va en «Hidratos, bebida y sodio»: la tabla, lo que lleva y lo que da la carrera con lo que dice la organización y si cuenta en su plan", () => {
+    const n = trozo(papel(), "nutricion");
+    expect(n).toContain('data-bloque="tomas"');
+    expect(n).toContain("Tus tomas");
+    expect(n).toMatch(/banda 30–60 g\/h · con lo que llevas ≈ \d+ g\/h/);
+    expect(n).toContain("Tu gel · Gel 100 · Maurten");
+    expect(n).toContain("100 mg");
+    expect(n).toMatch(/Llevas:<\/strong> \d+ × Gel 100 · Maurten \(1 de reserva\)/);
+    expect(n).toContain("Lo que da la carrera");
+    expect(n).toContain("«gel de naranja sin cafeína»");
+    expect(n).toContain("¿Cuenta en tu plan?");
+    expect(n).toContain("No cuenta en tu plan: no lo has probado en tus entrenos → sigue con el tuyo");
+    expect(n).not.toContain("segunda mitad");
+    expect(n).not.toContain("Enervit");
+    expect(n).toContain("Cafeína solo si ya la has probado en entrenos. Menores de 18, sin cafeína.");
+  });
+
+  it("al lado, el descargo corto y la línea de las cifras del envase con su fecha", () => {
+    const n = trozo(papel(), "nutricion");
+    expect(n).toContain(DESCARGO_CORTO);
+    expect(n).toContain("Las cifras de cada producto son las de su envase o su fabricante a 29 de noviembre de 2026.");
+  });
+
+  it("«Para comprar lo que te falta»: los supermercados que abren la víspera, con OSM; sin nada que llevar, no sale", () => {
+    const n = trozo(papel(), "nutricion");
+    expect(n).toContain("Para comprar lo que te falta");
+    expect(n).toContain("Súper de la esquina");
+    expect(n).toContain("la víspera: 09:00–21:30");
+    expect(n).toContain("© OpenStreetMap contributors · openstreetmap.org/copyright");
+    const sinLlevar = prepararPorReglas({ carrera: carreraConGeles(), alcance: "personal", respuestas: { objetivo: "terminar", tiempo_objetivo_min: 240 }, adulto: true, prevision: null, entorno: [], hoy: "2026-11-29", productos: CATALOGO_DE_MUESTRA });
+    const html = renderToStaticMarkup(
+      <InformeCarrera datos={{ carrera: sinLlevar.entradas.carrera!, cifras: sinLlevar.cifras, secciones: sinLlevar.secciones, respuestas: sinLlevar.entradas.respuestas, version: 1, fecha: null, hoy: "2026-11-29", para: null, entrenador: null, entorno }} marcaDePrueba={null} />,
+    );
+    expect(html).not.toContain("Para comprar lo que te falta");
+  });
+
+  it("con «Hidratos, bebida y sodio» oculta, no sale nada de las tomas", () => {
+    const html = papel({ secciones: t.secciones.map((s) => (s.clave === "nutricion" ? { ...s, visible: false } : s)) });
+    expect(html).not.toContain('data-bloque="tomas"');
+    expect(html).not.toContain("Maurten");
+  });
+
+  it("no_llega: la frase con las dos cifras", () => {
+    const pocas = { ...t.cifras, plan: { ...t.cifras.plan!, tomas: { ...t.cifras.plan!.tomas, tramos: t.cifras.plan!.tomas.tramos.map((x) => ({ ...x, conseguido_g_h: 12 })) } } };
+    expect(trozo(papel({ cifras: pocas }), "nutricion")).toContain("Con lo que llevas no llegas a tu banda: ≈12 g/h de 30–60. Háblalo con tu entrenador.");
+  });
+});
+
+describe("lo que ve la persona: sin juicios de marca ni marcas deducidas (VALIDACION-SALUD-CONSUMO §3.3)", () => {
+  const t = prepararPorReglas({ carrera: carreraConGeles(), alcance: "personal", respuestas: RESPUESTAS_CON_TOMAS, adulto: true, prevision: null, entorno: [], hoy: "2026-11-29", productos: CATALOGO_DE_MUESTRA });
+  const papel = (cifras = t.cifras) =>
+    renderToStaticMarkup(
+      <InformeCarrera
+        datos={{ carrera: t.entradas.carrera!, cifras, secciones: t.secciones, respuestas: t.entradas.respuestas, version: 1, fecha: null, hoy: "2026-11-29", para: "Carla", entrenador: null }}
+        marcaDePrueba={null}
+      />,
+    );
+
+  it("en todo el A4: ni «Te sirve», ni «No te sirve», ni «probablemente»", () => {
+    const html = papel();
+    expect(html).not.toMatch(/te sirve/i);
+    expect(html).not.toMatch(/probablemente/i);
+  });
+
+  it("los avisos de la cafeína, el pie de las marcas y el crédito de OSM con su URL visible", () => {
+    const n = trozo(papel(), "nutricion");
+    expect(n).toContain("Los 200 mg incluyen el café o la bebida con cafeína del desayuno y de la víspera.");
+    expect(n).toContain("Las marcas citadas son de sus titulares. Este informe no tiene relación con ellas ni con su publicidad.");
+  });
+
+  it("con calor (banda alta) y salida de tarde, los dos avisos más", () => {
+    const plan = { ...t.cifras.plan!, bebida: { ...t.cifras.plan!.bebida, banda: "alta" as const } };
+    const html = renderToStaticMarkup(
+      <InformeCarrera
+        datos={{ carrera: { ...t.entradas.carrera!, hora_salida: "18:00" }, cifras: { ...t.cifras, plan }, secciones: t.secciones, respuestas: t.entradas.respuestas, version: 1, fecha: null, hoy: "2026-11-29", para: null, entrenador: null }}
+        marcaDePrueba={null}
+      />,
+    );
+    expect(html).toContain("Con calor, su seguridad no está estudiada: confírmalo con tu entrenador.");
+    expect(html).toContain("la cafeína puede quitarte el sueño");
+  });
+
+  it("con la previsión, el crédito de Open-Meteo (CC BY 4.0) y los cambios; con lo típico, no", () => {
+    expect(papel()).not.toContain("Open-Meteo");
+    const prevision = { ...t.cifras, clima: { ...(t.cifras.clima ?? {}), origen: "prevision" } as typeof t.cifras.clima };
+    const conPrevision = renderToStaticMarkup(
+      <InformeCarrera
+        datos={{ carrera: t.entradas.carrera!, cifras: prevision, secciones: t.secciones, respuestas: t.entradas.respuestas, version: 1, fecha: null, hoy: "2026-11-29", para: null, entrenador: null, atribucionDelTiempo: ATRIBUCION_OPEN_METEO }}
+        marcaDePrueba={null}
+      />,
+    );
+    expect(conPrevision).toContain("Open-Meteo.com (https://open-meteo.com/) · CC BY 4.0");
+    expect(conPrevision).toContain("WBGT y ritmos calculados por nosotros a partir de esos datos");
   });
 });

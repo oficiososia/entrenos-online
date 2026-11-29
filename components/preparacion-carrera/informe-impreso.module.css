@@ -447,6 +447,53 @@
   white-space: nowrap;
 }
 
+/* «Tus tomas» (informe-impreso-bloques.tsx, `BloqueTomas`): columnas fijas que a
+ * 375 px dejan a «Qué» lo que sobra; el nombre del producto parte en líneas. */
+.tomas {
+  margin: 6px 0 10px;
+}
+
+.tomas .h3 {
+  margin-top: 4px;
+  font-size: 13.5px;
+}
+
+.colKm {
+  width: 38px;
+}
+
+.colTiempo {
+  width: 68px;
+}
+
+.colGramos {
+  width: 44px;
+}
+
+.colCafeina {
+  width: 60px;
+}
+
+.colKmLista {
+  width: 72px;
+}
+
+.colSirve {
+  width: 34%;
+}
+
+/* Los km de lo que da la carrera («16,2 · 25,8 · 34») sí parten en líneas. */
+.kmLista {
+  white-space: normal;
+}
+
+.tambien {
+  display: grid;
+  gap: 2px;
+  margin: 4px 0 8px;
+  font-size: 12px;
+}
+
 @media print {
   .listas {
     grid-template-columns: repeat(3, minmax(0, 1fr));

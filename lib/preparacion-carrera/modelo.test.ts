@@ -95,3 +95,55 @@ describe("la logística en la ficha (su lectura es de logistica.ts)", () => {
     expect("logistica" in ia.carrera).toBe(false);
   });
 });
+
+describe("los productos y la cafeína (NUTRICION-TOMAS.md §1.3)", () => {
+  const GEL = "00000000-0000-0000-0000-000000002001";
+  const carrera = entradaDelCatalogoDeFila({
+    id: "c1",
+    clave: "maraton-valencia",
+    edicion: 2026,
+    nombre: "Maratón Valencia",
+    deporte: "run",
+    avituallamientos: {
+      puntos: [{ tramo: "carrera", km: "16,2; 25,8; 34", da: ["geles"] }],
+      productos: null,
+      textos_oficiales: [],
+      nota: null,
+      productos_ref: [
+        { da: "geles", texto_oficial: "gel de naranja sin cafeína", producto_id: GEL, certeza: "probable", cafeina: false, fuente_url: "https://x.es/guia", verificado_at: "2026-11-29" },
+        { da: "geles", texto_oficial: "sin forma", certeza: "quizá" },
+      ],
+    },
+  });
+
+  it("las dos respuestas de cafeína son tramos sí/no y `productos` es una clave de respuesta", () => {
+    expect(validarRespuestas({ cafeina_quiere: "si", cafeina_probada: "no" })).toEqual({ cafeina_quiere: "si", cafeina_probada: "no" });
+    expect(validarRespuestas({ cafeina_quiere: "mucha" })).toBeNull();
+    expect(CLAVES_DE_RESPUESTA).toContain("productos");
+    expect(CLAVES_DE_RESPUESTA).toContain("cafeina_quiere");
+  });
+
+  it("los productos se validan con su regla (productos.ts)", () => {
+    const r = validarRespuestas({ productos: [{ ref: GEL }, { libre: { tipo: "gel", hidratos_g: 25 } }] });
+    expect(r?.productos).toEqual([{ ref: GEL }, { libre: { tipo: "gel", nombre: null, hidratos_g: 25, cafeina_mg: null, sodio_mg: null } }]);
+    expect(validarRespuestas({ productos: [{ libre: { tipo: "gel", nombre: "Juan 666555444", hidratos_g: 25 } }] })).toBeNull();
+    expect(validarRespuestas({ productos: "Maurten" })).toBeNull();
+  });
+
+  it("la IA no ve los productos (ni el nombre libre) ni el productos_ref; sí las dos respuestas de cafeína", () => {
+    const respuestas = { objetivo: "terminar" as const, cafeina_quiere: "si" as const, cafeina_probada: "si" as const, productos: [{ ref: GEL }, { libre: { tipo: "gel" as const, nombre: "Gel de Juan", hidratos_g: 25, cafeina_mg: null, sodio_mg: null } }] };
+    const ia = entradasParaLaIA(carrera, respuestas, CIFRAS, null);
+    expect(ia.respuestas).toEqual({ objetivo: "terminar", cafeina_quiere: "si", cafeina_probada: "si" });
+    expect(ia.carrera.avituallamientos).not.toHaveProperty("productos_ref");
+    expect(JSON.stringify(ia)).not.toMatch(/Juan|2001/);
+    expect(() => entradasParaLaIA(carrera, { productos: [{ libre: { tipo: "gel", nombre: "Juan 666555444", hidratos_g: 25, cafeina_mg: null, sodio_mg: null } }] }, CIFRAS, null)).toThrow(/respuestas/);
+  });
+
+  it("la ficha lee el productos_ref con tolerancia: lo que no tiene forma se cae", () => {
+    expect(carrera.avituallamientos?.productos_ref).toEqual([
+      { da: "geles", texto_oficial: "gel de naranja sin cafeína", producto_id: GEL, certeza: "probable", cafeina: false, fuente_url: "https://x.es/guia", verificado_at: "2026-11-29" },
+    ]);
+    const sin = entradaDelCatalogoDeFila({ id: "c", nombre: "x", avituallamientos: { puntos: [], productos: null, textos_oficiales: [], nota: null } });
+    expect(sin.avituallamientos).not.toHaveProperty("productos_ref");
+  });
+});

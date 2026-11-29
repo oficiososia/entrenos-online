@@ -21,3 +21,8 @@ fecha 2027: 15 · fecha_2026: 34 · web_oficial: 21 · url_reglamento: 14 · cir
 - Desnivel positivo: ninguna web consultada lo publica en texto (perfiles solo como imagen/PDF no leídos: Madrid, Toledo).
 - Vitoria 21K: reglamento 2027 marcado PROVISIONAL.
 - Valencia maratón: datos de logística son del reglamento 2026.
+
+## Productos de nutrición (29-nov-2026)
+- `productos-2026-11.json`: los 29 productos de la investigación del 29-nov TAL CUAL (cifras por unidad, `verificado`, `fuente_url`, `visto`, `nota`) más lo decidido a mano: `clave`, `nombre_catalogo`, `fuente_tipo`, `discrepancia` y `descartar` (con su motivo). Entran 24 (9 verificados); 5 se descartan.
+- `valencia-2026-productos.json`: lo que da cada puesto con producto de la Maratón de Valencia 2026 y de su media 2026 (`da`, texto oficial, producto o null, certeza `confirmado` | `probable`, y los km de la investigación, que solo sirven para comprobar la ficha).
+- Los carga `npm run catalogo:productos-nutricion` (`scripts/catalogo/productos-nutricion.ts`; diseño `../NUTRICION-TOMAS.md` §1).

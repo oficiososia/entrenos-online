@@ -8,16 +8,24 @@
  * la app. Las server actions, de mentira (arrastran server-only).
  */
 import * as React from "react";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
-vi.mock("@/app/(app)/competiciones/actions", () => ({}));
+const cambiarRespuestaAction = vi.fn();
+const cambiarRespuestasAction = vi.fn();
+vi.mock("@/app/(app)/competiciones/actions", () => ({
+  cambiarRespuestaAction: (...a: unknown[]) => cambiarRespuestaAction(...a),
+  cambiarRespuestasAction: (...a: unknown[]) => cambiarRespuestasAction(...a),
+}));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), warning: vi.fn(), error: vi.fn() } }));
 
 import type { ComparacionConLaEntregada } from "@/lib/preparacion-carrera/motor/ciclo";
 
-import { Descartar, textoFrenteALaEntregada, visibilidadEnLaTabla } from "./revision";
+import { prepararPorReglas } from "@/lib/preparacion-carrera/motor/preparar";
+import { CATALOGO_DE_MUESTRA, carreraConGeles, ID_GEL, RESPUESTAS_CON_TOMAS } from "@/lib/preparacion-carrera/motor/tomas-de-muestra";
+
+import { cambiosDeLaCafeina, Descartar, Revision, textoDeLosProductos, textoFrenteALaEntregada, visibilidadEnLaTabla, type DatosDeLaRevision } from "./revision";
 
 const comparacion = (o: Partial<ComparacionConLaEntregada> = {}): ComparacionConLaEntregada => ({ cifras: { clima: "tipico", carrera_cambio: false }, bloques: [], textos: [], ...o });
 
@@ -79,5 +87,89 @@ describe("«Descartar» pide confirmación (con el diálogo de la app, no el del
     fireEvent.click(enElDialogo);
     expect(descartar).toHaveBeenCalledTimes(1);
     expect(confirmar).not.toHaveBeenCalled();
+  });
+});
+
+/* ── Las tomas en la revisión (NUTRICION-TOMAS §5) ───────────────────────── */
+
+describe("las tomas: «✎ resp» de Tomas y de Cafeína", () => {
+  const e = prepararPorReglas({ carrera: carreraConGeles(), alcance: "personal", respuestas: RESPUESTAS_CON_TOMAS, adulto: true, prevision: null, entorno: [], hoy: "2026-11-29", productos: CATALOGO_DE_MUESTRA });
+  const datos = {
+    informeId: "11111111-1111-4111-8111-111111111111",
+    tipo: "personal",
+    d7Aplica: true,
+    correo: null,
+    hoy: "2026-11-29",
+    fase: "en_revision",
+    para: "Carla",
+    entrenador: "Club de Prueba",
+    carrera: { id: "cat-valencia", nombre: "Maratón", fecha: "2026-12-06", ciudad: "Valencia" },
+    dias: 7,
+    versiones: [],
+    version: { n: 1, estado: "en_revision", motivo: "solicitud", editable: true, foto: e.entradas.carrera!, cifras: e.cifras, respuestas: e.entradas.respuestas, cambios: null, comparacion: null, error: null },
+    secciones: e.secciones,
+    sinDatos: [],
+    conflictos: [],
+    rechazos: {},
+    enmiendasVigentes: [],
+    entregada: null,
+    editables: [],
+    ocultables: [],
+    marcadores: [],
+    solicitud: null,
+    rechazo: null,
+    canales: [],
+    d7Defecto: "revisar",
+    historial: [],
+    nota: "",
+    topes: { texto: 1200, nota: 600 },
+    parametros: {},
+    validador: null,
+    material: null,
+    imprimir: null,
+    pdfEntregado: false,
+    productos: CATALOGO_DE_MUESTRA,
+  } as unknown as DatosDeLaRevision;
+
+  it("la tabla de cifras lleva Tomas y Cafeína; las respuestas pintan los productos por su nombre", () => {
+    render(<Revision datos={datos} />);
+    const cifras = screen.getByRole("heading", { name: "Cifras" }).closest("section")!;
+    expect(cifras.textContent).toContain("Tomas");
+    expect(cifras.textContent).toContain("desde km 21");
+    expect(cifras.textContent).toContain("Gel 100 · Maurten · Gel 100 CAF 100 · Maurten");
+  });
+
+  it("✎ en Tomas abre el selector y guarda `respuesta.productos` (versión nueva)", async () => {
+    cambiarRespuestaAction.mockReset();
+    cambiarRespuestaAction.mockResolvedValue({ ok: true, datos: { informeId: datos.informeId, n: 2, conIa: false } });
+    render(<Revision datos={datos} />);
+    const cifras = screen.getByRole("heading", { name: "Cifras" }).closest("section")!;
+    const fila = within(cifras).getAllByRole("row").find((r) => r.textContent?.startsWith("Tomas"))!;
+    fireEvent.click(within(fila).getByRole("button", { name: "✎ resp" }));
+    const dialogo = await screen.findByRole("dialog");
+    fireEvent.click(within(dialogo).getByRole("button", { name: "Quitar Gel 100 CAF 100 · Maurten" }));
+    fireEvent.click(within(dialogo).getByRole("button", { name: "Cambiar y regenerar" }));
+    await vi.waitFor(() => expect(cambiarRespuestaAction).toHaveBeenCalledWith(datos.informeId, 1, "productos", [{ ref: ID_GEL }]));
+  });
+
+  it("✎ en Cafeína: solo lo que cambió, y las dos juntas en una versión", async () => {
+    cambiarRespuestasAction.mockReset();
+    cambiarRespuestaAction.mockReset();
+    cambiarRespuestaAction.mockResolvedValue({ ok: true, datos: { informeId: datos.informeId, n: 2, conIa: false } });
+    render(<Revision datos={datos} />);
+    const cifras = screen.getByRole("heading", { name: "Cifras" }).closest("section")!;
+    const fila = within(cifras).getAllByRole("row").find((r) => r.textContent?.startsWith("Cafeína"))!;
+    fireEvent.click(within(fila).getByRole("button", { name: "✎ resp" }));
+    const dialogo = await screen.findByRole("dialog");
+    fireEvent.click(within(within(dialogo).getByRole("radiogroup", { name: "Cafeína probada en entrenos" })).getByText("No"));
+    fireEvent.click(within(dialogo).getByRole("button", { name: "Cambiar y regenerar" }));
+    await vi.waitFor(() => expect(cambiarRespuestaAction).toHaveBeenCalledWith(datos.informeId, 1, "cafeina_probada", "no"));
+    expect(cambiosDeLaCafeina({ cafeina_quiere: "no" }, { cafeina_quiere: "si", cafeina_probada: "si" })).toEqual({ cafeina_quiere: "si", cafeina_probada: "si" });
+    expect(cambiosDeLaCafeina({ cafeina_quiere: "si", cafeina_probada: "si" }, { cafeina_quiere: "no", cafeina_probada: null })).toEqual({ cafeina_quiere: "no" });
+  });
+
+  it("los productos de la respuesta, en una línea", () => {
+    expect(textoDeLosProductos([{ ref: ID_GEL }, { libre: { tipo: "gel", nombre: null, hidratos_g: 20, cafeina_mg: 0, sodio_mg: null } }], CATALOGO_DE_MUESTRA)).toBe("Gel 100 · Maurten · gel (20 g, de su envase)");
+    expect(textoDeLosProductos([])).toBe("ninguno");
   });
 });

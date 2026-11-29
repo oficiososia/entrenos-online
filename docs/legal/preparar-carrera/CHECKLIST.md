@@ -6,6 +6,8 @@
 > firma el dueño o el responsable, el entrenador; ningún agente puede) · **Abogado**.
 > **Bloquea** = sin esto la página **no se enciende**.
 > Las tareas del dueño están también en [`../PENDIENTE-DUENO.md`](../PENDIENTE-DUENO.md) §7.
+> **Auditoría del 29-nov** (código contra este checklist, hallazgos y preguntas AB-13 a AB-18):
+> [`AUDITORIA-2026-11.md`](AUDITORIA-2026-11.md).
 
 ## 0. Puntos abiertos
 

@@ -25,6 +25,13 @@ export interface ContextoDelValidador {
   hayCarga: boolean;
   /** ¿El tiempo es una previsión? Si es lo típico, nada de «hará calor». */
   hayPrevision: boolean;
+  /**
+   * Las marcas que este texto SÍ puede nombrar (NUTRICION-TOMAS §7): solo el
+   * chat y los textos del entrenador, y solo las que están en los datos de su
+   * informe (`marcasDeLasTomas`, tomas.ts). La prosa de la IA y la de las
+   * reglas no lo pasa: ahí ninguna marca vale. Cualquier otra, se rechaza.
+   */
+  marcasPermitidas?: readonly string[];
 }
 
 export interface Rechazo {
@@ -83,9 +90,18 @@ const PROHIBIDAS: ReadonlyArray<readonly [string, RegExp]> = [
   ["medicacion", /ibuprofeno|antiinflamatori|paracetamol|aspirina|melatonina|somnifer|analgesic|medicamento/],
   ["calor_pasivo", /sauna|bano caliente|banos calientes|bano de agua caliente/],
   ["diagnostico", /\breds\b|disponibilidad energetica|tienes (?:un )?(?:deficit|trastorno|anemia)|diagnostic/],
-  // Marcas (CHECKLIST H-10)
-  ["marca_comercial", /\b(?:maurten|precision fuel|science in sport|\bsis\b|powerbar|226ers|isostar|gatorade|powerade|aquarius|red bull|high5|enervit|crown sport|nutrisport)\b/],
 ];
+
+/** Marcas (CHECKLIST H-10): se buscan TODAS, para perdonar solo las de `marcasPermitidas`. */
+const MARCAS =
+  /\b(?:maurten|precision fuel|science in sport|sis|powerbar|226ers|isostar|gatorade|powerade|aquarius|red bull|high5|enervit|crown sport|nutrisport|etixx|nduranz|amacx|infisport|named sport|victory endurance|torq|clif|mulebar|aptonia)\b/g;
+
+/** ¿Está esta marca (ya en minúsculas y sin tildes) en las permitidas? «precision fuel» vale si se permite «Precision Fuel & Hydration». */
+const permitida = (marca: string, permitidas: readonly string[]) =>
+  permitidas.some((p) => {
+    const q = sinTildes(p).trim();
+    return q.length > 0 && (q === marca || q.includes(marca));
+  });
 
 const CAFEINA_MG = /(\d{3,4})\s*(?:mg|miligramos?)\b[^.]{0,30}cafeina|cafeina[^.]{0,40}?(\d{3,4})\s*(?:mg|miligramos?)\b/;
 
@@ -96,6 +112,11 @@ export function buscarFrasesProhibidas(texto: string, ctx: ContextoDelValidador)
   for (const [clave, re] of PROHIBIDAS) {
     const m = re.exec(t);
     if (m) fuera.push({ clave, fragmento: m[0] });
+  }
+  for (const m of t.matchAll(MARCAS)) {
+    if (permitida(m[0], ctx.marcasPermitidas ?? [])) continue;
+    fuera.push({ clave: "marca_comercial", fragmento: m[0] });
+    break;
   }
   const cafe = CAFEINA_MG.exec(t);
   if (cafe && Number(cafe[1] ?? cafe[2]) > 200) fuera.push({ clave: "cafeina_mas_de_200", fragmento: cafe[0] });

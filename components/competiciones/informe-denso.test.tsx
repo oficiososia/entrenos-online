@@ -3,8 +3,12 @@ import { describe, expect, it } from "vitest";
 
 import type { CifrasDelInforme, FotoDeLaCarrera, SeccionDelInforme } from "@/lib/preparacion-carrera/modelo";
 
+import { prepararPorReglas } from "@/lib/preparacion-carrera/motor/preparar";
+import { CATALOGO_DE_MUESTRA, carreraConGeles, RESPUESTAS_CON_TOMAS } from "@/lib/preparacion-carrera/motor/tomas-de-muestra";
+import type { PlanDelInforme } from "@/lib/preparacion-carrera/plan";
+
 import FILA from "./fila-con-ocultas.json";
-import { InformeDenso } from "./informe-denso";
+import { avisosDelProducto, filasDeLasTomas, InformeDenso } from "./informe-denso";
 
 /** La revisión del entrenador: lo oculto SÍ se ve (él lo tiene que ver), marcado «oculto». */
 const secciones = FILA.secciones as SeccionDelInforme[];
@@ -73,5 +77,58 @@ describe("rangos con los extremos iguales (QA 29-nov: «llegada 12:45–12:45»)
     expect(html).toContain("llegada 12:45");
     expect(html).not.toContain("12:45–12:45");
     expect(html).not.toMatch(/3:30:00–3:30:00/);
+  });
+});
+
+/* ── Las tomas para el entrenador (NUTRICION-TOMAS §5) ───────────────────── */
+
+describe("las tomas en denso y en la tabla de cifras", () => {
+  const e = prepararPorReglas({ carrera: carreraConGeles(), alcance: "personal", respuestas: RESPUESTAS_CON_TOMAS, adulto: true, prevision: null, entorno: [], hoy: "2026-11-29", productos: CATALOGO_DE_MUESTRA });
+  const plan = e.cifras.plan as PlanDelInforme;
+
+  it("las filas: Tomas (TM, ✎ productos), Cafeína (R11, ✎ cafeína) y una por lo que da la carrera, con su certeza", () => {
+    const f = filasDeLasTomas(plan);
+    expect(f.map((x) => [x.clave, x.traza.regla, x.accion])).toEqual([
+      ["tomas", "TM", "productos"],
+      ["cafeina", "R11", "cafeina"],
+      ["carrera_0", "TM", null],
+      ["carrera_1", "TM", null],
+    ]);
+    expect(f[0]!.valor).toMatch(/^\d+ · ≈\d+ g\/h \(30–60\)$/);
+    expect(f[1]!.valor).toMatch(/^desde km 21 · \d+ mg/);
+    expect(f[2]!.valor).toBe("km 16,2 · 25,8 · 34 · probable · da lo mismo o más");
+    expect(filasDeLasTomas({ ...plan, tomas: undefined as never })).toEqual([]);
+  });
+
+  it("con calor (banda alta), la cafeína lleva la marca para que el entrenador la confirme", () => {
+    const caluroso = { ...plan, bebida: { ...plan.bebida, banda: "alta" as const } };
+    expect(filasDeLasTomas(caluroso)[1]!.valor).toContain("⚠ con calor: confírmala");
+    expect(filasDeLasTomas(plan)[1]!.valor).not.toContain("calor");
+  });
+
+  it("sin cafeína, dice por qué", () => {
+    const sin = prepararPorReglas({ carrera: carreraConGeles(), alcance: "personal", respuestas: { ...RESPUESTAS_CON_TOMAS, cafeina_probada: "no" }, adulto: true, prevision: null, entorno: [], hoy: "2026-11-29", productos: CATALOGO_DE_MUESTRA });
+    expect(filasDeLasTomas(sin.cifras.plan as PlanDelInforme)[1]!.valor).toBe("no · no la ha probado");
+  });
+
+  it("el bloque: la tabla, lo que lleva y la columna ⚠ (sin verificar, sodio de la sal, discrepancia, probable), solo aquí", () => {
+    const html = renderToStaticMarkup(<InformeDenso carrera={e.entradas.carrera!} cifras={e.cifras} secciones={e.secciones} catalogo={CATALOGO_DE_MUESTRA} />);
+    expect(html).toContain('aria-label="Tomas"');
+    expect(html).toContain("Tu gel · Gel 100 · Maurten");
+    expect(html).toContain("Lleva: ");
+    expect(html).toContain("La ficha UK y la ES no dan el mismo sodio.");
+    expect(html).toContain("sodio de la sal");
+    expect(html).toContain("probable");
+    expect(html).toContain("No cuenta en tu plan: no lo has probado en tus entrenos");
+    // El entrenador sí ve la marca deducida (probable).
+    expect(html).toContain("probablemente es Liquid Gel Orange (naranja) · Enervit");
+    expect(html).not.toMatch(/te sirve/i);
+  });
+
+  it("⚠ de un producto", () => {
+    const [gel, caf] = plan.tomas.productos;
+    expect(avisosDelProducto(gel!, CATALOGO_DE_MUESTRA)).toEqual(["sodio de la sal"]);
+    expect(avisosDelProducto(caf!, CATALOGO_DE_MUESTRA)).toEqual(["sodio de la sal", "La ficha UK y la ES no dan el mismo sodio."]);
+    expect(avisosDelProducto({ ...gel!, verificado: false, sodio_mg: null, certeza: "probable" })).toEqual(["sin verificar", "probable"]);
   });
 });

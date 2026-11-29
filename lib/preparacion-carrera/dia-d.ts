@@ -9,7 +9,8 @@
  * NINGUNA HORA SE INVENTA. Cada fila sale de una de dos cosas:
  *   · una REGLA que ya existe (`reglas.ts`): el desayuno es la comida previa de
  *     R4 (2–3 h antes de la salida), el despertador es «antes» del principio de
- *     esa ventana (R4), la cafeína son los minutos de R11, «nada de comer» antes
+ *     esa ventana (R4), la cafeína son los minutos de R11 (solo si la quiere
+ *     y ya la probó, y si las tomas dejan algo del tope), «nada de comer» antes
  *     de nadar son los minutos de R4 en triatlón;
  *   · la LOGÍSTICA OFICIAL (`carreras_catalogo.logistica`): el cierre de la
  *     consigna y de los cajones. «Ir hacia la salida» es «para llegar antes» del
@@ -80,7 +81,8 @@ export function diaD(plan: PlanDelInforme, carrera: CarreraDelDiaD): DiaD | null
     filas.push({ clave: "despertador", modo: "antes_de", hora: c.desde, hasta: null, origen: regla(c) });
     filas.push({ clave: "desayuno", modo: "entre", hora: c.desde, hasta: c.hasta, origen: regla(c) });
   }
-  if (plan.cafeina.aplica) {
+  // R11 con las dos respuestas en «sí» (NUTRICION-TOMAS §12 P3), y solo si el tope de la carrera deja algo tras las tomas.
+  if (plan.cafeina.aplica && (plan.cafeina.antes_mg_max ?? plan.cafeina.mg_max_toma) > 0) {
     const h = horaMenos(salida, plan.cafeina.minutos_antes / 60);
     if (h) filas.push({ clave: "cafeina", modo: "a_las", hora: h, hasta: null, origen: regla(plan.cafeina) });
   }

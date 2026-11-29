@@ -12,13 +12,17 @@ import { buildInformeListoPushPayload } from "@/lib/push/payload";
 import MUESTRAS from "../carreras-de-muestra.json";
 import ENTORNO from "../entorno-de-muestra.json";
 import { entradaDelCatalogoDeFila, type EntradaDelCatalogo } from "../modelo";
+import { REGLAS_VERSION } from "../reglas";
 import { serializacionCanonica } from "./enmiendas";
 import { prepararPorReglas, type EstructuraDelInforme } from "./preparar";
 import { marcadoresDe } from "./redaccion";
 import type { Enmienda, VersionEntera } from "./queries";
+import { TABLA_DE_PRODUCTOS } from "../productos";
+import { CATALOGO_DE_MUESTRA, carreraConGeles, ID_CITRICO_CARRERA, ID_GEL, ID_GEL_CAFEINA, ID_NARANJA_CARRERA, RESPUESTAS_CON_TOMAS } from "./tomas-de-muestra";
 import {
   aprobar,
   cambiarParametro,
+  cambiarRespuestas,
   conflictosAlGuardar,
   DEPENDENCIAS,
   enmendarTexto,
@@ -265,7 +269,7 @@ describe("lanzar → versión (nunca la fila)", () => {
     expect(llamadas.map((l) => l.fn)).toEqual([RPC_MOTOR.lanzar, RPC_MOTOR.abrir, RPC_MOTOR.guardar]);
     const guardar = llamadas[2]!.args;
     expect(guardar).toMatchObject({ p_secreto: null, p_informe_id: ID, p_n: 1 });
-    expect(guardar.p_contenido).toMatchObject({ estado: "borrador", reglas_version: "pc-reglas-1.0", motor_version: "pc-motor-1.0", cambios: null, conflictos: [], modelo: null });
+    expect(guardar.p_contenido).toMatchObject({ estado: "borrador", reglas_version: REGLAS_VERSION, motor_version: "pc-motor-1.0", cambios: null, conflictos: [], modelo: null });
     expect(llamadas.some((l) => /informe_carrera_guardar|informe_aprobar/.test(l.fn))).toBe(false);
   });
 
@@ -498,5 +502,108 @@ describe("aprobar y entregar", () => {
     });
     expect(await entregar(c, ID, 2, ["pdf"], dep())).toEqual({ ok: true, datos: [{ canal: "pdf", resultado: "ok" }] });
     expect(llamadas[0]!.args).toMatchObject({ p_canal: "pdf", p_resultado: "ok" });
+  });
+});
+
+/* ── Los productos de las tomas (NUTRICION-TOMAS §2) ─────────────────────── */
+
+describe("generar lee los productos del catálogo y llegan a las tomas", () => {
+  const FILA_CON_GELES = { ...FILA_DEL_CATALOGO, fecha: "2026-12-06", avituallamientos: carreraConGeles().avituallamientos };
+  const expediente = (solicitud: Record<string, unknown>) => ({ id: ID, athlete_id: ATLETA, catalogo_id: CATALOGO, estado: "pendiente", version: 1, tipo: "personal", entradas: {}, solicitud, adulto: true });
+
+  function conContador(tablas: Record<string, unknown[]>, rpcs: Record<string, unknown>) {
+    const f = clienteFalso(tablas, rpcs);
+    const pedidas: string[] = [];
+    const ids: unknown[][] = [];
+    const from = f.c.from;
+    f.c.from = (t: string) => {
+      pedidas.push(t);
+      const cadena = from(t);
+      if (t === TABLA_DE_PRODUCTOS) {
+        const inOriginal = cadena.in;
+        cadena.in = (k: string, v: unknown[]) => {
+          ids.push(v);
+          return inOriginal(k, v);
+        };
+      }
+      return cadena;
+    };
+    return { ...f, pedidas, ids };
+  }
+
+  it("UNA consulta con los elegidos y los de la carrera; los suyos, en su orden, y los de la carrera, en la foto", async () => {
+    const { c, llamadas, pedidas, ids } = conContador(
+      { informes_carrera: [expediente(RESPUESTAS_CON_TOMAS)], carreras_catalogo: [FILA_CON_GELES], [TABLA_DE_PRODUCTOS]: CATALOGO_DE_MUESTRA },
+      { [RPC_MOTOR.abrir]: 1, [RPC_MOTOR.guardar]: 1 },
+    );
+    const r = await generarVersion(c, "coach", ID, "solicitud", {}, dep({ hoy: () => "2026-11-29" }));
+    expect(r.ok).toBe(true);
+    expect(pedidas.filter((t) => t === TABLA_DE_PRODUCTOS)).toHaveLength(1);
+    expect(ids[0]).toEqual([ID_GEL, ID_GEL_CAFEINA, ID_NARANJA_CARRERA, ID_CITRICO_CARRERA].sort());
+    const contenido = llamadas.find((l) => l.fn === RPC_MOTOR.guardar)!.args.p_contenido as { cifras: { plan: { tomas: { estado: string; productos: Array<{ producto_id: string; certeza: string | null }>; cafeina: { aplica: boolean } } } } };
+    const t = contenido.cifras.plan.tomas;
+    expect(t.estado).toBe("plan");
+    expect(t.productos.map((p) => p.producto_id)).toEqual([ID_GEL, ID_GEL_CAFEINA, ID_NARANJA_CARRERA, ID_CITRICO_CARRERA]);
+    expect(t.productos.slice(2).every((p) => p.certeza === "probable")).toBe(true);
+    expect(t.cafeina.aplica).toBe(true);
+  });
+
+  it("sin productos elegidos ni de la carrera, no pregunta al catálogo", async () => {
+    const { c, pedidas } = conContador({ informes_carrera: [expediente({ objetivo: "terminar" })], carreras_catalogo: [FILA_DEL_CATALOGO] }, { [RPC_MOTOR.abrir]: 1, [RPC_MOTOR.guardar]: 1 });
+    expect((await generarVersion(c, "coach", ID, "solicitud", {}, dep())).ok).toBe(true);
+    expect(pedidas).not.toContain(TABLA_DE_PRODUCTOS);
+  });
+
+  it("si el catálogo no se puede leer, la versión queda en error (nunca unas tomas sin sus productos)", async () => {
+    const { c, llamadas } = conContador({ informes_carrera: [expediente(RESPUESTAS_CON_TOMAS)], carreras_catalogo: [FILA_CON_GELES] }, { [RPC_MOTOR.abrir]: 1, [RPC_MOTOR.guardar]: 1 });
+    const from = c.from;
+    c.from = (t: string) => {
+      if (t !== TABLA_DE_PRODUCTOS) return from(t);
+      const cadena = from(t);
+      cadena.then = (ok: (v: unknown) => unknown) => Promise.resolve({ data: null, error: { code: "XX000", message: "caída" } }).then(ok);
+      return cadena;
+    };
+    const r = await generarVersion(c, "coach", ID, "solicitud", {}, dep());
+    expect(r).toEqual({ ok: false, error: "No se pudieron leer los productos del catálogo." });
+    expect(llamadas.find((l) => l.fn === RPC_MOTOR.guardar)!.args.p_contenido).toMatchObject({ estado: "error", error_mensaje: "sin_productos_del_catalogo" });
+  });
+
+  it("la guía no lee productos (no hay plan de nadie)", async () => {
+    const { c, pedidas } = conContador(
+      { informes_carrera: [{ ...expediente({}), tipo: "guia", athlete_id: null }], carreras_catalogo: [FILA_CON_GELES], [TABLA_DE_PRODUCTOS]: CATALOGO_DE_MUESTRA },
+      { [RPC_MOTOR.abrir]: 1, [RPC_MOTOR.guardar]: 1 },
+    );
+    expect((await generarVersion(c, "coach", ID, "solicitud", {}, dep())).ok).toBe(true);
+    expect(pedidas).not.toContain(TABLA_DE_PRODUCTOS);
+  });
+
+  it("«No vale …» nombra también la cafeína y los productos", () => {
+    expect(mensajeDeRespuestasNoValidas({ cafeina_quiere: "quizá" })).toBe("No vale la cafeína en carrera.");
+    expect(mensajeDeRespuestasNoValidas({ productos: [{ ref: "no-es-un-uuid" }] })).toBe("No vale lo que va a tomar en carrera.");
+  });
+});
+
+describe("cambiarRespuestas: las dos de la cafeína, una sola versión nueva", () => {
+  it("una enmienda por respuesta y UNA versión", async () => {
+    const e = estructura();
+    const { c, llamadas } = clienteFalso(
+      {
+        informes_carrera: [{ id: ID, athlete_id: ATLETA, catalogo_id: CATALOGO, estado: "pendiente", version: 1, tipo: "personal", entradas: {}, version_borrador: 2 }],
+        carreras_catalogo: [FILA_DEL_CATALOGO],
+        informes_carrera_versiones: [version({ n: 2, estado: "en_revision" }, e)],
+      },
+      { [RPC_MOTOR.abrir]: 3, [RPC_MOTOR.guardar]: 3 },
+    );
+    const r = await cambiarRespuestas(c, "coach", ID, 2, { cafeina_quiere: "si", cafeina_probada: "si" }, dep());
+    expect(r.ok).toBe(true);
+    expect(llamadas.filter((l) => l.fn === RPC_MOTOR.enmendar).map((l) => l.args.p_ruta)).toEqual(["respuesta.cafeina_quiere", "respuesta.cafeina_probada"]);
+    expect(llamadas.filter((l) => l.fn === RPC_MOTOR.abrir)).toHaveLength(1);
+  });
+
+  it("una que no vale para ahí y no abre versión", async () => {
+    const { c, llamadas } = clienteFalso({ informes_carrera_versiones: [version({ n: 2 })] });
+    const r = await cambiarRespuestas(c, "coach", ID, 2, { cafeina_quiere: "quizá" }, dep());
+    expect(r.ok).toBe(false);
+    expect(llamadas.some((l) => l.fn === RPC_MOTOR.abrir || l.fn === RPC_MOTOR.enmendar)).toBe(false);
   });
 });

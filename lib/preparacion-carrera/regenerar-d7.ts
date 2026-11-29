@@ -7,7 +7,8 @@
  *      NO hay versión nueva: `informe_d7_sin_prevision` (la persona conserva
  *      lo entregado);
  *   2. abre la versión de D-7 (`informe_version_abrir(id, 'd7', secreto)`);
- *   3. la arma el motor (`motor/preparar.ts`; la prosa con la IA si hay
+ *   3. la arma el motor (`motor/preparar.ts`, con los productos del catálogo
+ *      releídos por id: `leerProductosDelInforme`; la prosa con la IA si hay
  *      redactor, `redactar-con-ia.ts`, y si no por reglas) y la guarda en la
  *      VERSIÓN (`informe_version_guardar`), nunca en la fila;
  *   4. compara con lo ENTREGADO (`cambiosEntreVersiones`, `cambioMaterial`) y
@@ -50,7 +51,7 @@ import { arrastrar, sinLoDeLasOcultas, validacionFinal, type EnmiendaDelMotor } 
 import { MOTOR_VERSION, preparar, prepararCifras, type EntradasDelMotor, type EstructuraDelInforme } from "./motor/preparar";
 import { enmiendaDeFila, leerEntornoDeLaCarrera, type ResultadoDeEntrega } from "./motor/queries";
 import type { Redactor, UsoDeLaIa } from "./motor/redaccion";
-import { estructuraDe, huella, RPC_MOTOR, type ClienteDelServidor } from "./motor/servidor";
+import { estructuraDe, huella, leerProductosDelInforme, RPC_MOTOR, type ClienteDelServidor } from "./motor/servidor";
 import { REGLAS_VERSION } from "./reglas";
 
 /** Las RPC con secreto del cron (migración 20261128160000). */
@@ -223,6 +224,9 @@ async function unaD7(f: FilaParaRegenerar, dep: DependenciasDeLaD7, rpc: Rpc, ho
   let guardada = false;
   try {
     const entorno = await leerEntornoDeLaCarrera(dep.cliente, carrera.id);
+    // Relee el catálogo de productos (los elegidos y los de la carrera): una ficha corregida entra en la D-7 (NUTRICION-TOMAS §8).
+    const productos = e.alcance === "generico" ? null : await leerProductosDelInforme(dep.cliente, respuestas, carrera);
+    if (productos && !productos.ok) throw new Error("productos: no se pudieron leer");
     const entradas: EntradasDelMotor = {
       carrera,
       alcance: e.alcance === "generico" ? "generico" : "personal",
@@ -233,6 +237,7 @@ async function unaD7(f: FilaParaRegenerar, dep: DependenciasDeLaD7, rpc: Rpc, ho
       entorno: entorno.ok ? entorno.datos : null,
       entornoAnterior: e.entorno ?? null,
       hoy,
+      productos: productos?.ok ? productos.datos : [],
     };
     const p = await preparar(entradas, dep.redactor);
     const coste = p.uso ? dep.coste(p.uso) : null;

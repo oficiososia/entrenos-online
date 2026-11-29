@@ -15,7 +15,11 @@ function carrera(clave: "maraton-sevilla" | "im-barcelona", extra: Record<string
 
 const datos = (c: EntradaDelCatalogo, hoy: string): DatosDelInforme => ({
   carrera: c,
-  respuestas: c.deporte === "triathlon" ? { objetivo: "terminar", tiempo_objetivo_min: 750, hidratos_entreno_g_h: "mas_de_60" } : { objetivo: "mejorar", marca_distancia: "media", marca_s: 6300 },
+  respuestas: {
+    ...(c.deporte === "triathlon" ? { objetivo: "terminar", tiempo_objetivo_min: 750, hidratos_entreno_g_h: "mas_de_60" } : { objetivo: "mejorar", marca_distancia: "media", marca_s: 6300 }),
+    cafeina_quiere: "si",
+    cafeina_probada: "si",
+  },
   prevision: null,
   adulto: true,
   hoy,
@@ -64,6 +68,15 @@ describe("diaD — el día de la carrera por horas", () => {
       ["salida", "07:55"],
     ]);
     expect(cifras.dia_d!.filas.find((f) => f.clave === "consigna")!.origen).toEqual({ tipo: "oficial", url });
+  });
+
+  it("la cafeína, solo si la quiere y ya la probó (decisión del dueño 29-nov): si no, sin fila", () => {
+    const base = datos(carrera("maraton-sevilla"), "2027-01-10");
+    for (const r of [{}, { cafeina_quiere: "no" }, { cafeina_quiere: "si" }, { cafeina_quiere: "si", cafeina_probada: "no" }] as const) {
+      const { cifras } = cifrasDelInforme({ ...base, respuestas: { objetivo: "mejorar", marca_distancia: "media", marca_s: 6300, ...r } });
+      expect(cifras.dia_d!.filas.some((f) => f.clave === "cafeina")).toBe(false);
+    }
+    expect(cifrasDelInforme({ ...base, adulto: false }).cifras.dia_d!.filas.some((f) => f.clave === "cafeina")).toBe(false);
   });
 
   it("sin hora de salida no hay día D; un cierre después de la salida no se cree", () => {

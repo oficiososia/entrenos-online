@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest";
 import { correoDeD7, correoDeEntrega, type DatosDelCorreo } from "./correo";
 import { correoDeEntregaParaVer, correoDeLaGuiaParaVer, htmlDelCorreo } from "./correo-html";
 import type { SeccionDelInforme } from "./modelo";
+import { prepararPorReglas } from "./motor/preparar";
+import { CATALOGO_DE_MUESTRA, carreraConGeles, RESPUESTAS_CON_TOMAS } from "./motor/tomas-de-muestra";
 
 const D: DatosDelCorreo = {
   para: "persona@ejemplo.es",
@@ -138,5 +140,19 @@ describe("correoDeLaGuiaParaVer: la guía a quien la pidió", () => {
     expect(c.html).toContain("Te escribimos porque pediste la guía de carrera en");
     expect(c.texto).toContain("Te escribimos porque pediste la guía de carrera en");
     expect(c.html).not.toMatch(/g\/h|\/km/);
+  });
+});
+
+describe("H-05 y C-08: el correo de entrega con un informe CON tomas no lleva ni productos, ni marcas, ni cifras de las tomas", () => {
+  const e = prepararPorReglas({ carrera: carreraConGeles(), alcance: "personal", respuestas: RESPUESTAS_CON_TOMAS, adulto: true, prevision: null, entorno: [], hoy: "2026-11-29", productos: CATALOGO_DE_MUESTRA });
+  const c = correoDeEntregaParaVer({ base: "https://nexo.test", carrera: e.entradas.carrera!, responsable: "Club de Prueba", hoy: "2026-11-29", secciones: e.secciones, fechaD7: null });
+
+  it("las tomas están en la versión, pero el correo no las nombra", () => {
+    expect(e.cifras.plan!.tomas.estado).toBe("plan");
+    for (const cuerpo of [c.html, c.texto, c.asunto]) {
+      for (const marca of ["Maurten", "Enervit", "Gel 100", "CAF"]) expect(cuerpo).not.toContain(marca);
+      expect(cuerpo).not.toMatch(/\d+\s?(g\/h|mg)\b/);
+      expect(cuerpo).not.toMatch(/\btomas?\b/i);
+    }
   });
 });

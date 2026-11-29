@@ -15,6 +15,8 @@ vi.mock("@/app/(app)/competiciones/actions", () => ({ lanzarAction: (...a: unkno
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), warning: vi.fn(), error: vi.fn() } }));
 
+import { CATALOGO_DE_MUESTRA, ID_GEL, ID_GEL_CAFEINA } from "@/lib/preparacion-carrera/motor/tomas-de-muestra";
+
 import { Lanzar, campoQueNoVale, carrerasQueCasan } from "./lanzar";
 
 const C26 = "00000000-0000-4000-8000-000000000026";
@@ -87,5 +89,37 @@ describe("QA 3.6: qué campo no vale", () => {
     fireEvent.click(screen.getByRole("button", { name: "Generar borrador" }));
     expect(screen.getByRole("alert").textContent).toBe("Tiempo objetivo: entre 10 min y 50 h.");
     expect(lanzarAction).not.toHaveBeenCalled();
+  });
+});
+
+describe("lo que va a tomar en carrera y la cafeína (NUTRICION-TOMAS §5)", () => {
+  it("para el atleta y el externo, sí; la guía no lleva respuestas", () => {
+    const { unmount } = render(<Lanzar para="guia" carreras={CARRERAS} atletas={[]} catalogoInicial={C26} productos={CATALOGO_DE_MUESTRA} />);
+    expect(screen.queryByText("Productos")).toBeNull();
+    unmount();
+    render(<Lanzar para="externo" carreras={CARRERAS} atletas={[]} catalogoInicial={C26} productos={CATALOGO_DE_MUESTRA} />);
+    expect(screen.getByText("Productos")).toBeTruthy();
+    expect(screen.getByRole("radiogroup", { name: "Cafeína en carrera" })).toBeTruthy();
+  });
+
+  it("los elegidos y la cafeína van en las respuestas", async () => {
+    lanzarAction.mockReset();
+    lanzarAction.mockResolvedValue({ ok: false, error: "parar aquí" });
+    render(<Lanzar para="atleta" carreras={CARRERAS} atletas={ATLETAS} catalogoInicial={C26} atletaInicial={CARLA} productos={CATALOGO_DE_MUESTRA} />);
+    const lista = () => screen.getByRole("list", { name: "Catálogo de productos" });
+    fireEvent.click(within(lista()).getByText("Gel 100").closest("button")!);
+    fireEvent.click(within(lista()).getByText("Gel 100 CAF 100").closest("button")!);
+    fireEvent.click(within(screen.getByRole("radiogroup", { name: "Cafeína en carrera" })).getByText("Sí"));
+    fireEvent.click(within(screen.getByRole("radiogroup", { name: "Cafeína probada en entrenos" })).getByText("Sí"));
+    fireEvent.click(screen.getByRole("button", { name: "Generar borrador" }));
+    await screen.findByRole("alert");
+    expect(lanzarAction.mock.calls[0]![0].respuestas).toMatchObject({ productos: [{ ref: ID_GEL }, { ref: ID_GEL_CAFEINA }], cafeina_quiere: "si", cafeina_probada: "si" });
+  });
+
+  it("lo que pidió el atleta llega marcado «del atleta» (productos y cafeína)", () => {
+    const solicitudes = [{ athleteId: CARLA, catalogoId: C26, respuestas: { productos: [{ ref: ID_GEL }], cafeina_quiere: "si" as const, cafeina_probada: "si" as const } }];
+    render(<Lanzar para="atleta" carreras={CARRERAS} atletas={ATLETAS} catalogoInicial={C26} atletaInicial={CARLA} solicitudes={solicitudes} productos={CATALOGO_DE_MUESTRA} />);
+    expect(screen.getAllByText("del atleta")).toHaveLength(2);
+    expect(screen.getByRole("table", { name: "Productos elegidos" }).textContent).toContain("Gel 100 · Maurten");
   });
 });

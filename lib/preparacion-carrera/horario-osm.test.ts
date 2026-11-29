@@ -81,3 +81,26 @@ describe("abiertoEn", () => {
     expect(leerHorario("week 1-53/2 Fr 09:00-12:00")).toBeNull();
   });
 });
+
+describe("QA 29-nov: las franjas que se enseñan, con horarios reales de OSM", () => {
+  it("una franja que pasa de medianoche se enseña entera, no partida («07:00–01:00»)", () => {
+    // Supercor de Valencia: abre a las 7 y cierra a la 1 de la madrugada siguiente.
+    expect(abiertoEn("Mo-Su 07:00-01:00", SABADO)).toEqual({ estado: "abierto", franjas: ["07:00–01:00"], salvoFestivo: false });
+    expect(abiertoEn("Mo-Sa 07:00-01:00; Su 09:00-15:00", DOMINGO).franjas).toEqual(["09:00–15:00"]);
+    // La cola de la noche anterior sigue contando para «¿está abierto a esa hora?».
+    expect(abiertoEn("Mo-Su 07:00-01:00", DOMINGO, "00:30").estado).toBe("abierto");
+    expect(abiertoEn("Mo-Su 07:00-01:00", DOMINGO, "03:00").estado).toBe("cerrado");
+  });
+
+  it("si ese día no abre, la cola de la noche anterior sí se enseña (abierto solo de madrugada)", () => {
+    expect(abiertoEn("Fr,Sa 22:00-02:00", DOMINGO)).toEqual({ estado: "abierto", franjas: ["00:00–02:00"], salvoFestivo: false });
+  });
+
+  it("«24/7», «Mo-Sa 09:00-21:30; Su off» y los festivos", () => {
+    expect(abiertoEn("24/7", SABADO).franjas).toEqual(["todo el día"]);
+    expect(abiertoEn("Mo-Sa 09:00-21:30; Su off", SABADO).franjas).toEqual(["09:00–21:30"]);
+    expect(abiertoEn("Mo-Sa 09:00-21:30; Su off", DOMINGO)).toEqual({ estado: "cerrado", franjas: [], salvoFestivo: false });
+    expect(abiertoEn("Mo-Sa 09:00-21:30; Su,PH off", SABADO)).toEqual({ estado: "abierto", franjas: ["09:00–21:30"], salvoFestivo: true });
+    expect(abiertoEn("Mo-Fr 08:00-22:00; Sa 08:00-15:00; PH 10:00-14:00", SABADO)).toMatchObject({ franjas: ["08:00–15:00"], salvoFestivo: false });
+  });
+});

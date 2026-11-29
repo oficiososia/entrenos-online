@@ -4,7 +4,10 @@
  * del motor (`…_motor_unico.sql`) y con SU sesión. Las acciones de
  * `app/(app)/competiciones/**` autentican y delegan aquí.
  *
- *   · lanzar y generar: abre una versión (`informe_version_abrir`), arma la
+ *   · lanzar y generar: abre una versión (`informe_version_abrir`), lee los
+ *     productos del catálogo que hacen falta (los elegidos en la respuesta
+ *     `productos` y los `productos_ref` de la carrera, en UNA consulta:
+ *     `leerProductosPorId`; NUTRICION-TOMAS §2), arma la
  *     estructura con el motor puro (`motor/preparar.ts`: `preparar` con la IA,
  *     `prepararPorReglas` sin ella) y la guarda en la VERSIÓN
  *     (`informe_version_guardar`), nunca en la fila, con los cambios frente a
@@ -43,8 +46,9 @@ import { buildInformeListoPushPayload, CHAT_PUSH_TTL_SECONDS } from "@/lib/push/
 
 import { leerEntradaDelCatalogo, type ClienteDelCatalogo, type LecturaDelCatalogo } from "../catalogo-queries";
 import { buscarFrasesProhibidas, type Rechazo } from "../frases-prohibidas";
-import { validarRespuestas, type EntradasDelInforme, type SeccionDelInforme } from "../modelo";
+import { validarRespuestas, type EntradasDelInforme, type RespuestasDelFormulario, type SeccionDelInforme } from "../modelo";
 import { previsionDeLaSede } from "../prevision-de-la-sede";
+import { idsDeProductos, type ProductoDeNutricion } from "../productos";
 import { costeDeLaProsa, redactorDelCron } from "../redactar-con-ia";
 import { PARAMETROS_POR_DEFECTO, REGLAS_VERSION, type ParametrosDelEntrenador } from "../reglas";
 import {
@@ -84,6 +88,7 @@ import {
   leerEnmiendasVigentes as leerEnmiendas,
   leerEntornoDeLaCarrera,
   leerFilaDelExpediente,
+  leerProductosPorId,
   leerVersion,
   leerVersionesLigeras as leerVersiones,
   type Canal,
@@ -357,6 +362,9 @@ const NOMBRE_DE_LA_RESPUESTA: Record<string, string> = {
   volumen_semanal_h: "el volumen semanal",
   sesion_larga_min: "la sesión larga",
   hidratos_entreno_g_h: "los hidratos en entreno",
+  cafeina_quiere: "la cafeína en carrera",
+  cafeina_probada: "si ya probó la cafeína",
+  productos: "lo que va a tomar en carrera",
 };
 
 /** «Alguna respuesta no vale.», diciendo cuál (la primera que no pasa `validarRespuestas`). */
@@ -490,6 +498,10 @@ export async function generarVersion(
     const guia = e.tipo === "guia";
     const base = e.solicitud ?? previa?.entradas?.respuestas ?? e.entradas.respuestas ?? {};
     const { respuestas, parametros } = entradasConEnmiendas({ respuestas: base, parametros: null }, vigentes);
+    // Los productos del catálogo que hacen falta (los elegidos y los de la carrera), en una consulta.
+    // Si no se pueden leer, no se genera: unas tomas sin sus productos serían otras (G: errores tragados).
+    const leidos: LecturaDelCatalogo<ProductoDeNutricion[]> = guia ? { ok: true, datos: [] } : await leerProductosDelInforme(cliente, respuestas, carrera.datos);
+    if (!leidos.ok) return await fallar("sin_productos_del_catalogo", "No se pudieron leer los productos del catálogo.");
     const adulto =
       opciones.adulto !== undefined && opciones.adulto !== null
         ? opciones.adulto
@@ -510,6 +522,7 @@ export async function generarVersion(
       entorno: entorno.ok ? entorno.datos : null,
       entornoAnterior: previa?.entradas?.entorno ?? (e.estado === "listo" ? e.entradas.entorno : null) ?? null,
       hoy,
+      productos: leidos.datos,
     };
     const { redactor, aviso } = await redactorConTope(cliente, informeId, dep);
     const p: Preparada = redactor ? await preparar(entradas, redactor) : { estructura: prepararPorReglas(entradas), uso: null, rechazos: {}, conIa: false };
@@ -551,6 +564,21 @@ export async function generarVersion(
     console.error("[competiciones.generar]", err instanceof Error ? err.message : "error");
     return fallar("fallo_del_motor", "No se pudo generar el borrador.");
   }
+}
+
+/**
+ * Los productos de `productos_nutricion` que necesita UNA versión: los `ref`
+ * de la respuesta `productos` y los `producto_id` de los `productos_ref` de la
+ * carrera (`idsDeProductos`), en una sola consulta (`leerProductosPorId`). La
+ * usan `generarVersion` y la D-7 (`regenerar-d7.ts`: relee el catálogo, así
+ * una ficha corregida entra en la versión nueva, NUTRICION-TOMAS §8).
+ */
+export async function leerProductosDelInforme(
+  cliente: ClienteDelCatalogo,
+  respuestas: Pick<RespuestasDelFormulario, "productos">,
+  carrera: { avituallamientos: { productos_ref?: Parameters<typeof idsDeProductos>[1] } | null },
+): Promise<LecturaDelCatalogo<ProductoDeNutricion[]>> {
+  return leerProductosPorId(cliente, idsDeProductos(respuestas.productos ?? [], carrera.avituallamientos?.productos_ref ?? []));
 }
 
 /** La estructura con la que se compara al arrastrar una enmienda: la de su versión o, si no la tiene, la última con contenido. */
@@ -725,6 +753,31 @@ export async function cambiarRespuesta(cliente: ClienteDelServidor, coachId: str
   if (valor === null || valor === undefined) return { ok: false, error: "Esa respuesta no vale." };
   const e = await enmendar(cliente, informeId, n, `respuesta.${clave}`, valor);
   if (!e.ok) return e;
+  return generarVersion(cliente, coachId, informeId, "respuestas", {}, dep);
+}
+
+/**
+ * Cambia VARIAS respuestas a la vez (las dos de la cafeína: §5 de
+ * NUTRICION-TOMAS) con UNA versión nueva: una enmienda por respuesta, en
+ * orden, y después el recálculo. Si una no vale, se para ahí (las anteriores
+ * quedan enmendadas sobre la misma versión abierta y entran en la siguiente).
+ */
+export async function cambiarRespuestas(
+  cliente: ClienteDelServidor,
+  coachId: string,
+  informeId: string,
+  n: number,
+  cambios: Readonly<Record<string, unknown>>,
+  dep: Dependencias = DEPENDENCIAS,
+): Promise<Resultado<Generada>> {
+  const claves = Object.keys(cambios);
+  if (!esUuid(informeId) || !esN(n) || claves.length === 0 || claves.length > 4 || claves.some((k) => !CLAVE.test(k))) return { ok: false, error: "Falta la respuesta." };
+  for (const clave of claves) {
+    const valor = cambios[clave];
+    if (valor === null || valor === undefined) return { ok: false, error: "Esa respuesta no vale." };
+    const e = await enmendar(cliente, informeId, n, `respuesta.${clave}`, valor);
+    if (!e.ok) return e;
+  }
   return generarVersion(cliente, coachId, informeId, "respuestas", {}, dep);
 }
 

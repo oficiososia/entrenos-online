@@ -13,7 +13,8 @@ import type { GrupoDeLaBandeja } from "@/lib/preparacion-carrera/motor/bandeja";
 import type { BandaDelInforme, CLAVES_DE_RESPUESTA } from "@/lib/preparacion-carrera/modelo";
 import type { NeoprenoDelInforme } from "@/lib/preparacion-carrera/material";
 import type { ClaveDeAviso } from "@/lib/preparacion-carrera/plan";
-import type { HidratosEnCarrera, RitmoDeCarrera } from "@/lib/preparacion-carrera/reglas";
+import type { HidratosEnCarrera, MotivoSinCafeina, RitmoDeCarrera } from "@/lib/preparacion-carrera/reglas";
+import type { AvisoDeLasTomas, EstadoDeLaComparacion, EstadoDeLasTomas } from "@/lib/preparacion-carrera/tomas";
 
 /**
  * ¿Se rehace a D-7? Con `sin_d7` (lo de una guía por defecto) no: «D-7» en
@@ -84,6 +85,7 @@ export const CAMBIO_MATERIAL: Record<CambioMaterial, string> = {
   sodio: "sodio",
   ritmo_s: "ritmo",
   neopreno: "neopreno",
+  tomas: "tomas",
   avisos_nuevos: "aviso",
   carrera_cambio: "la carrera",
   conflictos: "conflictos",
@@ -143,6 +145,41 @@ export const TIPO_DE_HIDRATOS: Record<HidratosEnCarrera["tipo"], string> = { nad
 /** De dónde sale la temperatura del agua del neopreno. */
 export const ORIGEN_DEL_AGUA: Record<NonNullable<NeoprenoDelInforme["origen_agua"]>, string> = { prevision: "previsión", tipico: "típica" };
 
+/** El estado del reparto en tomas (`plan.tomas.estado`, TM). */
+export const ESTADO_DE_LAS_TOMAS: Record<EstadoDeLasTomas, string> = {
+  plan: "con reparto",
+  nada: "no hace falta",
+  poco: "poco, sin gramos",
+  sin_datos: "sin datos",
+  sin_tiempo: "sin duración",
+  sin_productos: "sin productos que cuenten",
+};
+
+/** Los avisos de las tomas (`plan.tomas.avisos`, TM). */
+export const AVISO_DE_LAS_TOMAS: Record<AvisoDeLasTomas, string> = {
+  no_llega: "no llega a la banda",
+  hueco_largo: "hueco largo entre tomas",
+  cafeina_por_encima_del_tope: "un producto pasa del tope de cafeína",
+  cafeina_sin_dato: "un producto sin dato de cafeína",
+  producto_sin_verificar: "un producto sin verificar",
+  producto_con_cafeina_sin_permiso: "un producto con cafeína sin permiso",
+  bebida_no_cuenta: "la bebida no cuenta",
+};
+
+/** Lo que da la carrera frente a lo suyo (`plan.tomas.carrera[].estado`), para el entrenador. */
+export const COMPARACION: Record<EstadoDeLaComparacion, string> = {
+  es_el_tuyo: "es el suyo",
+  da_lo_mismo_o_mas: "da lo mismo o más",
+  da_menos: "da menos",
+  sin_cifras: "sin cifras confirmadas",
+  sin_comparar: "nada suyo con qué comparar",
+  con_cafeina_segunda_mitad: "con cafeína: 2.ª mitad",
+  con_cafeina_no: "con cafeína: no",
+};
+
+/** Por qué no hay cafeína (R11 con las dos respuestas). */
+export const MOTIVO_SIN_CAFEINA: Record<MotivoSinCafeina, string> = { no_quiere: "no la quiere", no_probada: "no la ha probado", menor: "menor de edad", sin_respuesta: "sin respuesta" };
+
 /** Las preguntas del formulario (las mismas palabras en «Lanzar», las respuestas de la revisión y el historial). */
 export const PREGUNTA: Record<(typeof CLAVES_DE_RESPUESTA)[number], string> = {
   tiempo_objetivo_min: "Tiempo objetivo",
@@ -153,6 +190,9 @@ export const PREGUNTA: Record<(typeof CLAVES_DE_RESPUESTA)[number], string> = {
   sesion_larga_min: "Sesión larga (min)",
   hidratos_entreno_g_h: "Hidratos en entreno (g/h)",
   marca_distancia: "Distancia de la marca",
+  cafeina_quiere: "Cafeína en carrera",
+  cafeina_probada: "Cafeína probada en entrenos",
+  productos: "Productos",
 };
 
 /** Los tramos de cada respuesta («30_a_60» → «30–60»). */
@@ -163,6 +203,8 @@ export const ROTULOS_DE_RESPUESTA: Record<string, Record<string, string>> = {
   sesion_larga_min: { menos_de_60: "<60", "60_a_120": "60–120", "120_a_180": "120–180", mas_de_180: ">180" },
   hidratos_entreno_g_h: { nunca: "Nunca", hasta_30: "≤30", "30_a_60": "30–60", mas_de_60: ">60" },
   marca_distancia: { "5k": "5 km", "10k": "10 km", media: "Media", maraton: "Maratón" },
+  cafeina_quiere: { si: "Sí", no: "No" },
+  cafeina_probada: { si: "Sí", no: "No" },
 };
 
 /**

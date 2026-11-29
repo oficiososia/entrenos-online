@@ -15,6 +15,8 @@
  * la guía): la guarda el motor en `cifras.avituallamientos` para los dos
  * alcances (en el genérico no hay plan personal del que sacarla).
  *
+ * `ritmoDeLosTramos` (km ↔ minuto por tramo) lo usa también `tomas.ts`.
+ *
  * Puro. Lo llaman `informe.ts` y `motor/preparar.ts` (la guía solo pinta la
  * tabla que ya trae la estructura); las pruebas, `plan.test.ts` y
  * `guia-carrera.test.ts`.
@@ -98,14 +100,19 @@ export function kmDelTexto(texto: string, distanciaKm: number | null): number[] 
   return [...fuera].sort((a, b) => a - b);
 }
 
-interface Tramo {
+/** Lo que se sabe de un tramo para pasar de km a minuto: su distancia, el ritmo previsto y la banda de R1. */
+export interface RitmoDelTramo {
   km: number | null;
   /** Segundos por km previstos: rango. */
   s_km: Rango | null;
   g_h: Rango | null;
 }
 
-function tramosDelPlan(e: EntradaDeLasReglas, T: number | null, h: HidratosEnCarrera, ritmo: RitmoDeCarrera, P: Parametros): Record<TramoConPuestos, Tramo> {
+/**
+ * El km ↔ minuto de cada tramo (el único lector de los km y del reparto del
+ * triatlón): lo usan los puestos (aquí) y las tomas (`tomas.ts`).
+ */
+export function ritmoDeLosTramos(e: EntradaDeLasReglas, T: number | null, h: HidratosEnCarrera, ritmo: RitmoDeCarrera, P: Parametros): Record<TramoConPuestos, RitmoDelTramo> {
   const d = distanciaDelMotor(e.distancia);
   const tri = d ? ES_TRIATLON[d] : e.deporte === "triathlon";
   const kmCarrera = e.metros.carrera ? e.metros.carrera / 1000 : ritmo.tramos.at(-1)?.hasta_km ?? null;
@@ -135,7 +142,7 @@ export function estrategiaDeAvituallamientos(
   P: Parametros,
   productos: Record<string, string | null> | null,
 ): EstrategiaDeAvituallamientos {
-  const plan = tramosDelPlan(e, T, h, ritmo, P);
+  const plan = ritmoDeLosTramos(e, T, h, ritmo, P);
   const tramos: PuestosDelTramo[] = [];
   for (const tramo of ["bici", "carrera"] as const) {
     const t = plan[tramo];

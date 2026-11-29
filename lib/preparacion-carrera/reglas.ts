@@ -19,7 +19,8 @@
  *   · hidratos en g/kg/h (en carrera NO dependen del peso), ni más de 90 g/h;
  *   · el PESO no entra (`USAR_PESO_DEL_ATLETA = false`): la carga de hidratos y
  *     la comida previa van en una TABLA por tramos de peso que la persona lee;
- *   · la cafeína, «hasta 200 mg» por toma (sin peso no hay 3 mg/kg);
+ *   · la cafeína, «hasta 200 mg» en TODA la carrera, antes de la salida más
+ *     las tomas (sin peso no hay 3 mg/kg), y solo si la quiere y ya la probó;
  *   · nunca un ritmo único: siempre un RANGO; nada desde el ritmo umbral; el
  *     ajuste por calor, solo con la PREVISIÓN (nunca con la climatología);
  *   · el % de FTP de la bici NO tiene valor por defecto: si el entrenador no lo
@@ -30,16 +31,20 @@
  */
 
 import type { Banda, BandaDelInforme, ClimaDelInforme, RangoGramosHora, RespuestasDelFormulario } from "./modelo";
+import type { ProductoDeLaCarrera, ProductoDelPlan, TipoDeProducto } from "./productos";
 
-/** Sube al cambiar cualquier regla o valor por defecto (`informes_carrera.reglas_version`). */
-export const REGLAS_VERSION = "pc-reglas-1.0";
+/**
+ * Sube al cambiar cualquier regla o valor por defecto (`informes_carrera.reglas_version`).
+ * 1.1: la regla TM (las tomas) y R11 con las dos respuestas de cafeína (NUTRICION-TOMAS, 29-nov).
+ */
+export const REGLAS_VERSION = "pc-reglas-1.1";
 
 /* ── Grados y parámetros ─────────────────────────────────────────────────── */
 
 /** Certeza del brief (estilo GRADE). `ausente`: no hay estudio; el valor es extrapolado o propuesta. */
 export type Grado = "alta" | "moderada" | "baja" | "muy_baja" | "ausente";
 
-export const IDS_DE_REGLA = ["R1", "R2", "R3", "R4", "R5", "R6", "R7", "R8", "R9", "R10", "R11", "R12", "H1", "H2", "AV"] as const;
+export const IDS_DE_REGLA = ["R1", "R2", "R3", "R4", "R5", "R6", "R7", "R8", "R9", "R10", "R11", "R12", "H1", "H2", "AV", "TM"] as const;
 export type IdDeRegla = (typeof IDS_DE_REGLA)[number];
 
 export interface Parametro<T> {
@@ -225,6 +230,33 @@ export const PARAMETROS_POR_DEFECTO = {
   AV: {
     hueco_largo_min: p(45, "muy_baja", "señalar tramos largos sin puesto (brief de hidratación §10.e.9)", { propuesta: true, rango_editable: { min: 20, max: 90 } }),
   },
+  /**
+   * El reparto de la banda de R1 en TOMAS con los productos de la persona
+   * (`tomas.ts`, docs/specs/preparar-carrera/NUTRICION-TOMAS.md §3.2). El
+   * intervalo MÁXIMO entre tomas no está aquí: es `AV.hueco_largo_min` (un
+   * concepto, un sitio). Sin estudio que fije los intervalos: propuestas
+   * hasta el brief (la traza lo dice y el entrenador lo ve en la revisión).
+   */
+  TM: {
+    primera_toma_min: p(20, "ausente", "propuesta del diseño del 29-nov («empezar pronto»), sin estudio: pendiente del brief", {
+      propuesta: true,
+      rango_editable: { min: 10, max: 45 },
+    }),
+    intervalo_min_min: p(15, "ausente", "propuesta del diseño del 29-nov, sin estudio: pendiente del brief", { propuesta: true, rango_editable: { min: 10, max: 30 } }),
+    ultima_toma_antes_de_meta_min: p(15, "ausente", "propuesta del diseño del 29-nov, sin estudio: pendiente del brief", {
+      propuesta: true,
+      rango_editable: { min: 0, max: 30 },
+    }),
+    /** 0 = el mínimo de la banda, 1 = el máximo. */
+    punto_de_la_banda: p(0.5, "ausente", "decisión del dueño (29-nov, P9: el medio de la banda)", { propuesta: true, rango_editable: { min: 0, max: 1 } }),
+    /** La cafeína de las tomas, desde esta fracción del tiempo TOTAL (nunca antes de la mitad). */
+    cafeina_desde_fraccion: p(0.5, "ausente", "decisión del dueño (29-nov: la cafeína de carrera, en la segunda mitad)", { rango_editable: { min: 0.5, max: 0.9 } }),
+    /** Unidades de más de cada producto propio que se usa. */
+    reserva_unidades: p(1, "ausente", "decisión del dueño (29-nov, P7: una por producto)", { propuesta: true, rango_editable: { min: 0, max: 2 } }),
+    /** Lo que se reparte en la carrera a pie y en la bici (P10: gominolas sí, barritas solo en la bici). La bebida, nunca (P1, H-04): ni aunque se ponga aquí. */
+    tipos_en_carrera_a_pie: p<TipoDeProducto[]>(["gel", "gominola"], "ausente", "decisión del dueño (29-nov, P10)", { propuesta: true }),
+    tipos_en_bici: p<TipoDeProducto[]>(["gel", "gominola", "barrita"], "ausente", "decisión del dueño (29-nov, P10)", { propuesta: true }),
+  },
 };
 
 export type Parametros = typeof PARAMETROS_POR_DEFECTO;
@@ -256,7 +288,7 @@ export interface Traza {
   extrapolado?: boolean;
 }
 
-const traza = (regla: IdDeRegla, ...ps: Array<Parametro<unknown>>): Traza => {
+export const traza = (regla: IdDeRegla, ...ps: Array<Parametro<unknown>>): Traza => {
   // El grado de una salida es el del parámetro MÁS FLOJO que la decide.
   const orden: Grado[] = ["alta", "moderada", "baja", "muy_baja", "ausente"];
   const peor = ps.reduce<Grado>((g, x) => (orden.indexOf(x.grado) > orden.indexOf(g) ? x.grado : g), "alta");
@@ -268,10 +300,22 @@ const traza = (regla: IdDeRegla, ...ps: Array<Parametro<unknown>>): Traza => {
 
 /* ── La entrada ──────────────────────────────────────────────────────────── */
 
+/**
+ * Lo que da un puesto, resuelto (NUTRICION-TOMAS §1.2): el enlace
+ * `productos_ref` y el producto del catálogo al que apunta (`null` si la
+ * organización no dice cuál o no está en el catálogo). Lo resuelve el servidor.
+ */
+export interface ProductoDelPuesto {
+  ref: ProductoDeLaCarrera;
+  producto: ProductoDelPlan | null;
+}
+
 export interface PuntoParaLasReglas {
   tramo: "natacion" | "bici" | "carrera" | null;
   km: string;
   da: string[];
+  /** Los productos de la carrera de este puesto (los `productos_ref` cuyo `da` está en el puesto). */
+  productos?: ProductoDelPuesto[];
 }
 
 export interface EntradaDeLasReglas {
@@ -291,6 +335,8 @@ export interface EntradaDeLasReglas {
   /** AAAA-MM-DD de hoy (la fecha la pone quien llama: aquí no hay reloj). */
   hoy: string;
   parametros?: ParametrosDelEntrenador | null;
+  /** Lo que eligió la persona (`respuestas.productos`), ya resuelto contra el catálogo y en su orden (NUTRICION-TOMAS §1.3). */
+  productos?: ProductoDelPlan[];
 }
 
 /* ── Utilidades puras ────────────────────────────────────────────────────── */
@@ -760,21 +806,58 @@ export function climaDeLasReglas(e: EntradaDeLasReglas, P: Parametros): ClimaDeL
 
 /* ── R11 · Cafeína ───────────────────────────────────────────────────────── */
 
+/**
+ * PROVISIONAL (trabajo B, NUTRICION-TOMAS §1.3): las dos respuestas de cafeína,
+ * hasta que entren en `VALORES_DE_RESPUESTA` (modelo.ts, trabajo A). Cuando
+ * estén, esta intersección no cambia nada y se puede quitar.
+ */
+export type RespuestasDeCafeina = { cafeina_quiere?: "si" | "no" | null; cafeina_probada?: "si" | "no" | null };
+
+export type MotivoSinCafeina = "no_quiere" | "no_probada" | "menor" | "sin_respuesta";
+
 export interface Cafeina extends Traza {
+  /**
+   * Decisión del dueño (29-nov): solo si la QUIERE, ya la PROBÓ en entrenos y
+   * no es menor. Si falta una, ni en las tomas, ni en el día D, ni en el calendario.
+   */
   aplica: boolean;
-  /** «hasta 200 mg» por toma: sin peso no hay 3 mg/kg (el techo de la EFSA vale para todo adulto). */
+  motivo: MotivoSinCafeina | null;
+  /**
+   * El tope de TODA la carrera (P4: «hasta 200 mg», EFSA): lo de antes de la
+   * salida MÁS lo de las tomas. Sin peso no hay 3 mg/kg.
+   */
   mg_max_toma: number;
   minutos_antes: number;
+  /**
+   * P3: la toma de antes de la salida se queda; lo que le queda = el tope
+   * menos la cafeína de las tomas (`cafeinaConLasTomas`, plan.ts). 0 = no
+   * queda nada: sin fila del día D ni evento.
+   */
+  antes_mg_max: number;
   /** El adulto no se sabe: se condiciona a serlo. */
   solo_si_adulto: boolean;
 }
 
+/** Por qué no hay cafeína (null si la hay): menor primero; luego lo que falta o dice que no. */
+export function motivoSinCafeina(r: RespuestasDelFormulario, adulto: boolean | null): MotivoSinCafeina | null {
+  const c = r as RespuestasDelFormulario & RespuestasDeCafeina;
+  if (adulto === false) return "menor";
+  if (c.cafeina_quiere === "no") return "no_quiere";
+  if (c.cafeina_quiere !== "si") return "sin_respuesta";
+  if (c.cafeina_probada === "no") return "no_probada";
+  if (c.cafeina_probada !== "si") return "sin_respuesta";
+  return null;
+}
+
 export function cafeina(e: EntradaDeLasReglas, P: Parametros): Cafeina {
   const R = P.R11;
+  const motivo = motivoSinCafeina(e.respuestas, e.adulto);
   return {
-    aplica: e.adulto !== false,
+    aplica: motivo === null,
+    motivo,
     mg_max_toma: R.mg_max_toma.valor,
     minutos_antes: R.minutos_antes.valor,
+    antes_mg_max: motivo === null ? R.mg_max_toma.valor : 0,
     solo_si_adulto: e.adulto === null,
     ...traza("R11", R.mg_max_toma, R.minutos_antes, R.edad_min),
   };

@@ -284,11 +284,30 @@ describe("R10 · clima típico y previsión", () => {
   });
 });
 
-describe("R11 · cafeína: «hasta 200 mg», sin peso", () => {
-  it("solo adultos; si no se sabe, condicionada a serlo", () => {
-    expect(cafeina(entrada(), P)).toMatchObject({ aplica: true, mg_max_toma: 200, minutos_antes: 60, solo_si_adulto: false, grado: "moderada" });
-    expect(cafeina(entrada({ adulto: false }), P).aplica).toBe(false);
-    expect(cafeina(entrada({ adulto: null }), P)).toMatchObject({ aplica: true, solo_si_adulto: true });
+describe("R11 · cafeína: «hasta 200 mg» en toda la carrera, sin peso", () => {
+  const si = { cafeina_quiere: "si", cafeina_probada: "si" } as const;
+  it("con las dos respuestas en «sí»: solo adultos; si no se sabe, condicionada a serlo", () => {
+    expect(cafeina(entrada({ respuestas: si }), P)).toMatchObject({ aplica: true, motivo: null, mg_max_toma: 200, antes_mg_max: 200, minutos_antes: 60, solo_si_adulto: false, grado: "moderada" });
+    expect(cafeina(entrada({ respuestas: si, adulto: false }), P)).toMatchObject({ aplica: false, motivo: "menor", antes_mg_max: 0 });
+    expect(cafeina(entrada({ respuestas: si, adulto: null }), P)).toMatchObject({ aplica: true, solo_si_adulto: true });
+  });
+
+  it("si falta una respuesta o dice que no, no hay cafeína (decisión del dueño 29-nov)", () => {
+    expect(cafeina(entrada(), P)).toMatchObject({ aplica: false, motivo: "sin_respuesta" });
+    expect(cafeina(entrada({ respuestas: { cafeina_quiere: "no", cafeina_probada: "si" } }), P)).toMatchObject({ aplica: false, motivo: "no_quiere" });
+    expect(cafeina(entrada({ respuestas: { cafeina_quiere: "si", cafeina_probada: "no" } }), P)).toMatchObject({ aplica: false, motivo: "no_probada" });
+    expect(cafeina(entrada({ respuestas: { cafeina_quiere: "si" } }), P)).toMatchObject({ aplica: false, motivo: "sin_respuesta" });
+    // Menor manda sobre todo lo demás.
+    expect(cafeina(entrada({ respuestas: { cafeina_quiere: "no" }, adulto: false }), P).motivo).toBe("menor");
+  });
+
+  it("los parámetros de TM son del entrenador: con su rango editable y el máximo entre tomas reutilizado de AV", () => {
+    expect(P.TM.primera_toma_min).toMatchObject({ valor: 20, rango_editable: { min: 10, max: 45 } });
+    expect(P.TM.cafeina_desde_fraccion.rango_editable).toEqual({ min: 0.5, max: 0.9 });
+    expect(P.TM.punto_de_la_banda.valor).toBe(0.5);
+    expect(P.TM.reserva_unidades.valor).toBe(1);
+    expect("intervalo_max_min" in P.TM).toBe(false);
+    expect(P.AV.hueco_largo_min.valor).toBe(45);
   });
 });
 

@@ -16,10 +16,11 @@ import {
 } from "@/lib/preparacion-carrera/informe";
 import type { ClaveDeSeccion, FotoDeLaCarrera, InformeDeCarrera, SeccionDelInforme, Tramo, TramoDelRecorrido } from "@/lib/preparacion-carrera/modelo";
 import { estaVisible } from "@/lib/preparacion-carrera/motor/secciones";
+import { avisosDeLaCafeina } from "@/lib/preparacion-carrera/pintar-tomas";
 import type { PlanDelInforme } from "@/lib/preparacion-carrera/plan";
 import { fmtEntre } from "@/lib/preparacion-carrera/rango";
 
-import { BloqueDiaD, BloqueEntorno, BloqueLogistica, BloqueMaterial, Dato, DatosDeLaLuz, Seccion } from "./informe-impreso-bloques";
+import { BloqueDiaD, BloqueEntorno, BloqueLogistica, BloqueMaterial, BloqueTomas, Dato, DatosDeLaLuz, Seccion } from "./informe-impreso-bloques";
 import s from "./informe-impreso.module.css";
 
 /**
@@ -246,6 +247,13 @@ export function InformeImpreso({ informe, privacidadHref = "/privacidad#preparar
             </ul>
           )}
         </aside>
+        <BloqueTomas
+          tomas={plan.tomas}
+          entorno={informe.entradas.entorno}
+          fecha={carrera.fecha}
+          triatlon={plan.triatlon}
+          secciones={filas}
+        />
         <div className={s.dosColumnas}>
           <table className={s.tabla}>
             <caption>Comida previa · {fmtRango(plan.comida_previa.gkg, "g/kg")} · {plan.comida_previa.desde && plan.comida_previa.hasta ? fmtEntre(plan.comida_previa.desde, plan.comida_previa.hasta) : `${fmtRango(plan.comida_previa.horas, "h")} antes`}</caption>
@@ -286,12 +294,20 @@ export function InformeImpreso({ informe, privacidadHref = "/privacidad#preparar
             <p className={s.nota}>Sin carga de hidratos: en una prueba de esta duración basta tu comida normal, rica en hidratos.</p>
           )}
         </div>
-        {plan.cafeina.aplica ? (
+        {/* La de antes de la salida es lo que deja el tope de toda la carrera tras las tomas (P3 + P4,
+            `antes_mg_max`); una fila de antes del 29-nov no lo trae: entonces, el tope. Con 0, nada. */}
+        {plan.cafeina.aplica && (plan.cafeina.antes_mg_max ?? plan.cafeina.mg_max_toma) > 0 ? (
           <p className={s.nota} data-regla={plan.cafeina.regla}>
-            <strong>Cafeína (opcional):</strong> hasta {plan.cafeina.mg_max_toma} mg por toma, unos {plan.cafeina.minutos_antes} min antes, solo si ya la probaste en entrenos
+            <strong>Cafeína (opcional):</strong> hasta {plan.cafeina.antes_mg_max ?? plan.cafeina.mg_max_toma} mg unos {plan.cafeina.minutos_antes} min antes de la salida, solo si ya la probaste en entrenos
             {plan.cafeina.solo_si_adulto ? " y eres mayor de edad" : ""}. Nunca en embarazo o lactancia, ni con una afección cardiaca o de ansiedad.
           </p>
         ) : null}
+        {/* Los avisos de la cafeína (VALIDACION-SALUD-CONSUMO §2.3, frases de `pintar-tomas.ts`): el café del desayuno cuenta, con calor lo confirma el entrenador, de tarde quita el sueño. */}
+        {avisosDeLaCafeina({ aplica: plan.cafeina.aplica, tope_mg: plan.cafeina.mg_max_toma, calor: c.hidratacion.banda === "alta", hora_salida: carrera.hora_salida }).map((a) => (
+          <p key={a} className={s.nota} data-regla={plan.cafeina.regla} data-aviso="cafeina">
+            {a}
+          </p>
+        ))}
       </Seccion>
 
       <Seccion id="dias_previos" titulo={TITULOS_DE_SECCION.dias_previos} texto={texto("dias_previos")} regla={plan.afinamiento.regla} secciones={filas}>

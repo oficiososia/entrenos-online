@@ -5,7 +5,9 @@ vi.mock("server-only", () => ({}));
 import {
   adultoDesde,
   leerBandeja,
+  leerCatalogoDeProductos,
   leerEntornoDeLaCarrera,
+  leerProductosPorId,
   leerPendientes,
   leerSolicitudesDeMisAtletas,
   type FilaDeLaBandeja,
@@ -259,5 +261,44 @@ describe("el entorno de la carrera (público: también el cron)", () => {
     const r = await leerEntornoDeLaCarrera({ from: () => q }, "x");
     expect(r).toMatchObject({ ok: true });
     expect(r.ok && r.datos.map((l) => l.nombre)).toEqual(["Nuevo"]);
+  });
+});
+
+describe("el catálogo de productos (NUTRICION-TOMAS §1.1)", () => {
+  const ficha = (id: string, o: Record<string, unknown> = {}) => ({
+    id,
+    clave: "gel",
+    marca: "Marca",
+    nombre: "Gel",
+    tipo: "gel",
+    hidratos_g: "25.0",
+    cafeina_mg: 0,
+    sodio_mg: 20,
+    sodio_origen: "etiqueta",
+    verificado: true,
+    fuente_url: "https://ejemplo.org",
+    verificado_at: "2026-11-29",
+    activo: true,
+    ...o,
+  });
+  const A = "00000000-0000-4000-8000-000000000001";
+
+  it("por id: sin ids no pregunta; con ids, UNA consulta `in` (sin repetir, en minúsculas) y los numeric de texto pasan a número", async () => {
+    const vacio = cliente({});
+    expect(await leerProductosPorId(vacio.c, [])).toEqual({ ok: true, datos: [] });
+    expect(vacio.llamadas).toEqual([]);
+    const { c, llamadas } = cliente({ productos_nutricion: { data: [ficha(A), { id: "roto" }], error: null } });
+    const r = await leerProductosPorId(c, [A, A.toUpperCase()]);
+    expect(r).toMatchObject({ ok: true, datos: [{ id: A, hidratos_g: 25 }] });
+    expect(llamadas.filter((l) => l[0] === "from")).toEqual([["from", "productos_nutricion"]]);
+    expect(llamadas.find((l) => l[0] === "in")).toEqual(["in", "id", [A]]);
+  });
+
+  it("el de los selectores: solo los activos, por marca y nombre; sin la tabla, «sin activar»", async () => {
+    const { c, llamadas } = cliente({ productos_nutricion: { data: [ficha(A), ficha("00000000-0000-4000-8000-000000000002", { activo: false })], error: null } });
+    const r = await leerCatalogoDeProductos(c);
+    expect(r.ok && r.datos.map((p) => p.id)).toEqual([A]);
+    expect(llamadas).toContainEqual(["eq", "activo", true]);
+    expect(await leerCatalogoDeProductos(cliente({ productos_nutricion: { data: null, error: { code: "PGRST205", message: "Could not find the table" } } }).c)).toEqual({ ok: false, sinActivar: true });
   });
 });

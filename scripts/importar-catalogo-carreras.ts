@@ -44,7 +44,7 @@ import path from "node:path";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
 import { claveOpenMeteo } from "@/lib/meteo/open-meteo";
-import { catalogoDesdeJson, columnasQueCambian, type FilaDelCatalogo } from "@/lib/preparacion-carrera/catalogo-desde-json";
+import { catalogoDesdeJson, columnasQueCambian, conservarProductosRef, type FilaDelCatalogo } from "@/lib/preparacion-carrera/catalogo-desde-json";
 import {
   candidatosDeCiudad,
   candidatosDeLugar,
@@ -137,6 +137,8 @@ async function main(): Promise<void> {
   for (const f of filas) {
     // Las coordenadas de salida y meta son de la base (las puso --coordenadas): se conservan.
     f.logistica = conLogistica ? conservarCoordenadas(f.logistica, porClave.get(f.clave)?.logistica) : null;
+    // El enlace de los puestos a los productos lo pone scripts/catalogo/productos-nutricion.ts: se conserva.
+    f.avituallamientos = conservarProductosRef(f.avituallamientos, porClave.get(f.clave)?.avituallamientos);
   }
   const paraLaBase = (f: FilaDelCatalogo): Partial<FilaDelCatalogo> => {
     if (conLogistica) return f;

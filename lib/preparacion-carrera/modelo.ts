@@ -24,6 +24,10 @@
  * entrenador; la base lo comprueba con su CHECK): aquí van como texto para
  * no duplicarlo en Nexo.
  *
+ * LOS PRODUCTOS (nutrición por tomas, NUTRICION-TOMAS.md §1): la respuesta
+ * `productos` y el `productos_ref` de los avituallamientos tienen su forma en
+ * `productos.ts`; aquí solo se enchufan.
+ *
  * Lo usan: el importador (`catalogo-desde-json.ts`, solo entrenador), las
  * lecturas de las dos apps (`*-queries.ts`), la solicitud pública de Nexo, las
  * reglas (`reglas.ts`), el motor (`informe.ts`, `motor/preparar.ts`) y el cron
@@ -38,6 +42,7 @@ import type { LuzDeLaCarrera } from "./luz";
 import type { MaterialDelInforme } from "./material";
 import type { Alcance, ClaveDeSeccion } from "./motor/secciones";
 import type { PlanDelInforme } from "./plan";
+import { productosDeLaCarreraDesdeJson, validarProductosElegidos, type ProductoDeLaCarrera, type ProductoElegido } from "./productos";
 import type { ParametrosDelEntrenador } from "./reglas";
 
 /** La clave de una sección: la tabla `SECCIONES` (`motor/secciones.ts`) es su único sitio. */
@@ -126,10 +131,17 @@ export interface PuntoDeAvituallamiento {
 
 export interface Avituallamientos {
   puntos: PuntoDeAvituallamiento[];
-  /** Productos oficiales por clase (agua, isotónica, geles, barritas, sal). */
+  /** Productos oficiales por clase (agua, isotónica, geles, barritas, sal): el texto publicado, lo que pinta Nexo. */
   productos: Record<string, string | null> | null;
   textos_oficiales: string[];
   nota: string | null;
+  /**
+   * El enlace ESTRUCTURADO de lo que da un puesto (`puntos[].da`) a un producto
+   * del catálogo, con su certeza (`productos.ts`; lo escribe
+   * `scripts/catalogo/productos-nutricion.ts`). Los km no se duplican: siguen
+   * en `puntos[].km`. Opcional: las fichas de antes no lo traen.
+   */
+  productos_ref?: ProductoDeLaCarrera[];
 }
 
 export interface Cortes {
@@ -344,6 +356,13 @@ export const VALORES_DE_RESPUESTA = {
   hidratos_entreno_g_h: ["nunca", "hasta_30", "30_a_60", "mas_de_60"],
   /** La distancia de su marca reciente (últimos 2 meses), para el rango de ritmo de Riegel (R7). */
   marca_distancia: ["5k", "10k", "media", "maraton"],
+  /**
+   * La cafeína en carrera (NUTRICION-TOMAS.md §3.5): si la quiere y si ya la
+   * ha probado en entrenos (práctica de entreno, como `hidratos_entreno_g_h`:
+   * no es dato de salud). Solo con las dos en «si» (y adulto) hay cafeína.
+   */
+  cafeina_quiere: ["si", "no"],
+  cafeina_probada: ["si", "no"],
 } as const;
 
 type ClaveDeTramo = keyof typeof VALORES_DE_RESPUESTA;
@@ -360,14 +379,23 @@ export const LIMITES_NUMERICOS_DE_RESPUESTA = {
 
 type ClaveNumerica = keyof typeof LIMITES_NUMERICOS_DE_RESPUESTA;
 
+/**
+ * Lo que va a tomar en carrera: hasta 6 productos, del catálogo o escritos de
+ * su envase (`ProductoElegido`, `validarProductosElegidos` en `productos.ts`;
+ * la base, `private.productos_elegidos_validos`). Es una respuesta más: el
+ * entrenador la corrige con la enmienda `respuesta.productos`. NO va a la IA.
+ */
+export const CLAVE_DE_PRODUCTOS = "productos";
+
 export const CLAVES_DE_RESPUESTA = [
   ...(Object.keys(LIMITES_NUMERICOS_DE_RESPUESTA) as ClaveNumerica[]),
   ...(Object.keys(VALORES_DE_RESPUESTA) as ClaveDeTramo[]),
+  CLAVE_DE_PRODUCTOS,
 ] as const;
 
 export type RespuestasDelFormulario = { [K in ClaveNumerica]?: number | null } & {
   [K in ClaveDeTramo]?: (typeof VALORES_DE_RESPUESTA)[K][number] | null;
-};
+} & { productos?: ProductoElegido[] | null };
 
 /** Solo el tramo que hace falta. Menos de 14 no se guarda (la RPC lo para). */
 export const TRAMOS_DE_EDAD = ["18_o_mas", "14_a_17", "menos_de_14"] as const;
@@ -537,6 +565,14 @@ function fuentesDe(v: unknown): Record<string, string> {
   return fuera;
 }
 
+/** Los avituallamientos de la ficha, tal cual; del `productos_ref` se cae lo que no tiene forma (la foto lo congela así). */
+function avituallamientosDeFila(v: unknown): Avituallamientos | null {
+  const o = objeto(v);
+  if (!o) return null;
+  if (!("productos_ref" in o)) return o as unknown as Avituallamientos;
+  return { ...(o as unknown as Avituallamientos), productos_ref: productosDeLaCarreraDesdeJson(o.productos_ref) };
+}
+
 /** Una fila de `carreras_catalogo` tal cual llega de la base → entrada tipada. */
 export function entradaDelCatalogoDeFila(f: Record<string, unknown>): EntradaDelCatalogo {
   return {
@@ -563,7 +599,7 @@ export function entradaDelCatalogoDeFila(f: Record<string, unknown>): EntradaDel
     guia_atleta_url: texto(f.guia_atleta_url),
     descripcion: texto(f.descripcion),
     recorrido: (objeto(f.recorrido) ?? {}) as Recorrido,
-    avituallamientos: objeto(f.avituallamientos) as Avituallamientos | null,
+    avituallamientos: avituallamientosDeFila(f.avituallamientos),
     cortes: objeto(f.cortes) as Cortes | null,
     normativa_url: texto(f.normativa_url),
     normativa_general_url: texto(f.normativa_general_url),
@@ -643,6 +679,12 @@ export function validarRespuestas(v: unknown): RespuestasDelFormulario | null {
   const fuera: Record<string, unknown> = {};
   for (const [k, valor] of Object.entries(o)) {
     if (valor === null || valor === undefined) continue;
+    if (k === CLAVE_DE_PRODUCTOS) {
+      const productos = validarProductosElegidos(valor);
+      if (!productos) return null;
+      fuera[k] = productos;
+      continue;
+    }
     if (k in LIMITES_NUMERICOS_DE_RESPUESTA) {
       const [min, max] = LIMITES_NUMERICOS_DE_RESPUESTA[k as ClaveNumerica];
       if (typeof valor !== "number" || !Number.isInteger(valor) || valor < min || valor > max) return null;
@@ -671,6 +713,9 @@ export function tieneClavesProhibidasParaLaIA(v: unknown): boolean {
  * Lo que va a la IA, armado por LISTA BLANCA desde lo que ya es público o
  * está en tramos. Lanza si algo prohibido se cuela (p. ej. una clave `id`
  * dentro de los `extra` de un recorrido): mejor no generar que filtrar.
+ * SIN la respuesta `productos` (ni marcas ni nombres libres: la IA ve solo
+ * las dos respuestas de cafeína y los recuentos de las tomas, NUTRICION-TOMAS
+ * §1.3) ni el `productos_ref` de la carrera (ids y enlaces: no le hacen falta).
  */
 export function entradasParaLaIA(
   carrera: EntradaDelCatalogo,
@@ -678,8 +723,10 @@ export function entradasParaLaIA(
   cifras: CifrasDelInforme,
   clima: ClimaDelInforme | null,
 ): EntradasParaLaIA {
-  const limpias = validarRespuestas(respuestas);
-  if (!limpias) throw new Error("entradasParaLaIA: respuestas no válidas");
+  const validas = validarRespuestas(respuestas);
+  if (!validas) throw new Error("entradasParaLaIA: respuestas no válidas");
+  const { productos: _productos, ...limpias } = validas;
+  void _productos;
   const fuera: EntradasParaLaIA = { carrera: fotoParaLaIA(carrera), respuestas: limpias, cifras, clima };
   if (tieneClavesProhibidasParaLaIA(fuera)) throw new Error("entradasParaLaIA: lleva una clave prohibida");
   return fuera;
@@ -720,9 +767,18 @@ export function fotoDeLaCarrera(e: EntradaDelCatalogo): FotoDeLaCarrera {
   };
 }
 
-/** La foto que ve la IA: la de siempre sin la logística, las coordenadas, el sello ni las notas (igual que antes del 28-nov). */
+/**
+ * La foto que ve la IA: la de siempre sin la logística, las coordenadas, el
+ * sello ni las notas (igual que antes del 28-nov), y sin el `productos_ref` de
+ * los avituallamientos (29-nov).
+ */
 export function fotoParaLaIA(e: EntradaDelCatalogo): FotoParaLaIA {
   const { logistica: _fuera, lat: _lat, lon: _lon, sello: _sello, notas: _notas, ...resto } = fotoDeLaCarrera(e);
   void [_fuera, _lat, _lon, _sello, _notas];
+  if (resto.avituallamientos && "productos_ref" in resto.avituallamientos) {
+    const { productos_ref: _ref, ...av } = resto.avituallamientos;
+    void _ref;
+    return { ...resto, avituallamientos: av };
+  }
   return resto;
 }

@@ -4,8 +4,9 @@ import MUESTRAS from "../carreras-de-muestra.json";
 import ENTORNO from "../entorno-de-muestra.json";
 import { lugarDeFila, type LugarDelEntorno } from "../entorno-del-informe";
 import { entradaDelCatalogoDeFila, type ClimaDelInforme, type EntradaDelCatalogo } from "../modelo";
-import { alcanceDe, MOTOR_VERSION, preparar, prepararPorReglas, usaPrevision, type EntradasDelMotor } from "./preparar";
+import { alcanceDe, MOTOR_VERSION, preparar, prepararPorReglas, productosResueltos, usaPrevision, type EntradasDelMotor } from "./preparar";
 import type { Redactor } from "./redaccion";
+import { CATALOGO_DE_MUESTRA, carreraConGeles, ID_CITRICO_CARRERA, ID_GEL, ID_GEL_CAFEINA, ID_NARANJA_CARRERA, ID_SIN_VERIFICAR, RESPUESTAS_CON_TOMAS } from "./tomas-de-muestra";
 
 /** El motor: entradas → estructura (capas 1–4), sin base, sin red y con una IA de mentira. */
 
@@ -114,5 +115,48 @@ describe("preparar — capas 1–4 con una IA de mentira", () => {
     expect(claves).toContain("dias_previos");
     expect(r.conIa).toBe(true);
     expect(r.estructura.secciones.find((s) => s.clave === "resumen")).toMatchObject({ origen: "ia", texto: "Toma 30–60 g/h desde el principio." });
+  });
+});
+
+describe("los productos: la respuesta y los de la carrera, resueltos contra el catálogo leído", () => {
+  const conGeles = (o: Partial<EntradasDelMotor> = {}) =>
+    prepararPorReglas(entradas({ carrera: carreraConGeles(), respuestas: RESPUESTAS_CON_TOMAS, hoy: "2026-11-29", productos: CATALOGO_DE_MUESTRA, ...o }));
+
+  it("los elegidos en su orden (un ref que no está, fuera) y cada productos_ref con su producto", () => {
+    const r = productosResueltos(carreraConGeles(), { productos: [{ ref: ID_GEL_CAFEINA }, { ref: "00000000-0000-4000-8000-000000000999" }, { ref: ID_GEL }] }, CATALOGO_DE_MUESTRA);
+    expect(r.productos.map((p) => p.producto_id)).toEqual([ID_GEL_CAFEINA, ID_GEL]);
+    expect(r.productos_de_la_carrera.map((x) => [x.ref.producto_id, x.producto?.producto_id, x.producto?.certeza])).toEqual([
+      [ID_NARANJA_CARRERA, ID_NARANJA_CARRERA, "probable"],
+      [ID_CITRICO_CARRERA, ID_CITRICO_CARRERA, "probable"],
+    ]);
+  });
+
+  it("Carla, 4 h, sus dos geles y la cafeína sí/probada: hay reparto, cafeína solo desde la mitad y nunca más de 200 mg", () => {
+    const t = conGeles().cifras.plan!.tomas;
+    expect(t.estado).toBe("plan");
+    const tomas = t.tramos.flatMap((x) => x.tomas);
+    expect(tomas.length).toBeGreaterThan(4);
+    expect(tomas.every((m) => m.cafeina_mg === 0 || m.min.max >= 120)).toBe(true);
+    expect(t.cafeina.total_mg).toBeLessThanOrEqual(200);
+    // Los geles de la carrera son probables y no son los suyos: se comparan, no cuentan (P2).
+    expect(t.carrera.length).toBe(2);
+    expect(t.carrera.every((c) => !c.cuenta)).toBe(true);
+  });
+
+  it("solo cuentan los verificados: uno sin verificar va a «también llevas»", () => {
+    const t = conGeles({ respuestas: { ...RESPUESTAS_CON_TOMAS, productos: [{ ref: ID_SIN_VERIFICAR }] } }).cifras.plan!.tomas;
+    expect(t.estado).toBe("sin_productos");
+    expect(t.tambien_llevas).toEqual([0]);
+    expect(t.avisos).toContain("producto_sin_verificar");
+  });
+
+  it("sin el catálogo leído no se resuelve nada (y la cafeína sin respuestas no aplica)", () => {
+    const t = conGeles({ productos: undefined, respuestas: { objetivo: "terminar", tiempo_objetivo_min: 240 } }).cifras.plan!.tomas;
+    expect(t.productos).toEqual([]);
+    expect(t.cafeina.aplica).toBe(false);
+  });
+
+  it("la guía (genérico) no lleva plan ni productos", () => {
+    expect(conGeles({ alcance: "generico" }).cifras.plan).toBeNull();
   });
 });

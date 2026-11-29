@@ -14,10 +14,11 @@ import {
   type EntornoDelInforme,
   type LugarDelEntorno,
 } from "@/lib/preparacion-carrera/entorno-del-informe";
-import { TITULOS_DE_SECCION } from "@/lib/preparacion-carrera/informe";
+import { fmtFecha, TITULOS_DE_SECCION } from "@/lib/preparacion-carrera/informe";
 import { horarioDelDia, type Logistica } from "@/lib/preparacion-carrera/logistica";
 import { fmtDiferencia, type LuzDeLaCarrera } from "@/lib/preparacion-carrera/luz";
 import { fmtEntre } from "@/lib/preparacion-carrera/rango";
+import type { TomasDelPlan, TramoDeTomas } from "@/lib/preparacion-carrera/tomas";
 import {
   normativaDeLaCarrera,
   REGLAS_DE_NEOPRENO,
@@ -29,6 +30,22 @@ import {
 } from "@/lib/preparacion-carrera/material";
 import type { ClaveDeSeccion, FotoDeLaCarrera, SeccionDelInforme } from "@/lib/preparacion-carrera/modelo";
 import { estaVisible } from "@/lib/preparacion-carrera/motor/secciones";
+import {
+  avisosDeNoLlega,
+  cabeceraDeLasTomas,
+  fechaDeLasCifras,
+  filasDeLaCarrera,
+  filasDeLasTomas,
+  fmtDistancia as fmtDistanciaDeLasTomas,
+  hayTomasQuePintar,
+  loQueLleva,
+  nombraMarcas,
+  supermercadosParaComprar,
+  tambienLleva,
+  TEXTOS_DE_LAS_TOMAS,
+  textoDeLasCifras,
+  textoDeLoQueLleva,
+} from "@/lib/preparacion-carrera/pintar-tomas";
 
 import s from "./informe-impreso.module.css";
 
@@ -46,6 +63,14 @@ import s from "./informe-impreso.module.css";
  * las `secciones` de la fila y miran `estaVisible` (`motor/secciones.ts`, espejo).
  * Una sección que el entrenador ocultó no sale, ni su texto ni sus tablas; el
  * material oculto quita la lista, pero el neopreno y la normativa siguen.
+ *
+ * «TUS TOMAS» (NUTRICION-TOMAS.md §6, `BloqueTomas`): dentro de «Hidratos,
+ * bebida y sodio», el reparto de `cifras.plan.tomas` (regla TM) en una tabla
+ * por tramo, lo que da la carrera («te sirve / no te sirve», con su certeza),
+ * lo que se lleva, lo que no entra en el reparto y, si hay que llevar algo,
+ * hasta 3 supermercados del entorno («Para comprar lo que te falta»). Los
+ * nombres de los productos los pinta el código desde los datos (los eligió la
+ * persona o los da la organización); la prosa no los nombra.
  */
 
 /** Las secciones de la fila (lo que dice si cada una se ve). Sin ellas (filas de antes), todo se ve. */
@@ -383,6 +408,60 @@ function apertura(horario: string | undefined, fecha: string): string {
   return a.salvoFestivo ? `${texto} (salvo festivo)` : texto;
 }
 
+/** Los supermercados con lo que abren la víspera y el día de la carrera: los de «Alrededores» y los de «Para comprar lo que te falta». */
+function TablaDeSupermercados({
+  supers,
+  titulo,
+  fecha,
+  referencia,
+}: {
+  supers: LugarDelEntorno[];
+  titulo: string;
+  fecha: string | null;
+  referencia: EntornoDelInforme["referencia"] | undefined;
+}) {
+  const dias = diasDeApertura(fecha);
+  return (
+    <table className={`${s.tabla} ${s.tablaFija}`}>
+      <caption>{titulo}</caption>
+      <thead>
+        <tr>
+          <th scope="col">Súper</th>
+          <th scope="col" className={s.colDistancia}>
+            {cabeceraDeDistancia(referencia)}
+          </th>
+          {dias ? (
+            <>
+              <th scope="col" className={s.colDia}>
+                {diaCorto(dias.dia_antes)}
+              </th>
+              <th scope="col" className={s.colDia}>
+                {diaCorto(dias.dia_d)} · carrera
+              </th>
+            </>
+          ) : null}
+        </tr>
+      </thead>
+      <tbody>
+        {supers.map((x) => (
+          <tr key={`${x.osm ?? x.nombre}`}>
+            <td>
+              <Enlazado url={x.datos.web ?? urlOsm(x)}>{x.nombre}</Enlazado>
+            </td>
+            <td className={s.num}>{distanciaEnLaTabla(x, referencia)}</td>
+            {dias ? (
+              <>
+                <td>{apertura(x.datos.horario, dias.dia_antes)}</td>
+                <td>{apertura(x.datos.horario, dias.dia_d)}</td>
+              </>
+            ) : null}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
 export function BloqueEntorno({
   entorno,
   fecha,
@@ -441,45 +520,7 @@ export function BloqueEntorno({
         </table>
       ) : null}
 
-      {supers.length > 0 ? (
-        <table className={`${s.tabla} ${s.tablaFija}`}>
-          <caption>Comprar</caption>
-          <thead>
-            <tr>
-              <th scope="col">Súper</th>
-              <th scope="col" className={s.colDistancia}>
-                {distancia}
-              </th>
-              {dias ? (
-                <>
-                  <th scope="col" className={s.colDia}>
-                    {diaCorto(dias.dia_antes)}
-                  </th>
-                  <th scope="col" className={s.colDia}>
-                    {diaCorto(dias.dia_d)} · carrera
-                  </th>
-                </>
-              ) : null}
-            </tr>
-          </thead>
-          <tbody>
-            {supers.map((x) => (
-              <tr key={`${x.osm ?? x.nombre}`}>
-                <td>
-                  <Enlazado url={x.datos.web ?? urlOsm(x)}>{x.nombre}</Enlazado>
-                </td>
-                <td className={s.num}>{distanciaEnLaTabla(x, ref)}</td>
-                {dias ? (
-                  <>
-                    <td>{apertura(x.datos.horario, dias.dia_antes)}</td>
-                    <td>{apertura(x.datos.horario, dias.dia_d)}</td>
-                  </>
-                ) : null}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      ) : null}
+      {supers.length > 0 ? <TablaDeSupermercados supers={supers} titulo="Comprar" fecha={fecha} referencia={ref} /> : null}
 
       <table className={`${s.tabla} ${s.tablaFija}`}>
         <caption>Salud</caption>
@@ -531,5 +572,198 @@ export function BloqueEntorno({
         <Osm /> · distancias en línea recta
       </p>
     </Seccion>
+  );
+}
+
+/* ── Tus tomas (NUTRICION-TOMAS §6; las tomas son de la regla TM, `tomas.ts`) ── */
+
+/*
+ * Las filas, los rótulos y las frases FIJAS salen de `pintar-tomas.ts` (el
+ * mismo sitio que el A4 del entrenador): aquí solo se maqueta. Al atleta, lo
+ * que da la carrera con el texto literal de la organización y la marca solo
+ * si está confirmada (`filasDeLaCarrera(…, "persona")`), y «¿Cuenta en tu
+ * plan?», nunca un juicio sobre la marca (VALIDACION-SALUD-CONSUMO §9).
+ */
+
+function TablaDeTomas({ t, tramo, cabecera, triatlon, conCafeina }: { t: TomasDelPlan; tramo: TramoDeTomas; cabecera: string; triatlon: boolean; conCafeina: boolean }) {
+  const filas = filasDeLasTomas(t).filter((f) => f.tramo === tramo);
+  if (filas.length === 0) return null;
+  return (
+    <table className={`${s.tabla} ${s.tablaFija}`} data-regla={t.regla}>
+      <caption>{cabecera}</caption>
+      <thead>
+        <tr>
+          <th scope="col" className={s.colKm}>
+            Km
+          </th>
+          <th scope="col" className={s.colTiempo}>
+            {tramo === "bici" ? "En bici" : triatlon ? "A pie" : "Tiempo"}
+          </th>
+          <th scope="col">Qué</th>
+          <th scope="col" className={s.colGramos}>
+            Hidr.
+          </th>
+          {conCafeina ? (
+            <th scope="col" className={s.colCafeina}>
+              Cafeína
+            </th>
+          ) : null}
+        </tr>
+      </thead>
+      <tbody>
+        {filas.map((f, i) => (
+          <tr key={`${f.tramo}-${i}`} className={f.donde === "puesto" ? s.destacada : undefined}>
+            <td className={s.num}>{f.km}</td>
+            <td className={s.num}>{f.hora}</td>
+            <td>{f.que}</td>
+            <td className={s.num}>{f.hidratos}</td>
+            {conCafeina ? <td className={s.num}>{f.cafeina ?? "—"}</td> : null}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+/**
+ * «Tus tomas» dentro de «Hidratos, bebida y sodio». Lo que no hay no se pinta;
+ * un informe de antes del 29-nov (sin `tomas`) no pinta nada. Los avisos de la
+ * cafeína van con la de antes de la salida (`informe-impreso.tsx`).
+ */
+export function BloqueTomas({
+  tomas: t,
+  entorno,
+  fecha,
+  triatlon,
+  secciones,
+}: {
+  tomas: TomasDelPlan | null | undefined;
+  entorno: EntornoDelInforme | null | undefined;
+  fecha: string | null;
+  triatlon: boolean;
+  secciones: SeccionesDeLaFila;
+}) {
+  if (!hayTomasQuePintar(t)) return null;
+  const T = TEXTOS_DE_LAS_TOMAS;
+  const conCafeina = t.tramos.some((x) => x.tomas.some((m) => m.cafeina_mg > 0));
+  const cabeceras = cabeceraDeLasTomas(t);
+  const llevas = loQueLleva(t);
+  const tambien = tambienLleva(t);
+  const carrera = filasDeLaCarrera(t, "persona");
+  // «Para comprar»: la misma fuente que «Alrededores» (si el entrenador la ocultó, tampoco aquí).
+  const supers = llevas.length > 0 && estaVisible(secciones, "entorno") ? supermercadosParaComprar(entorno, fecha) : [];
+  const dias = diasDeApertura(fecha);
+  const fechaDeLasFichas = fechaDeLasCifras(t);
+
+  return (
+    <div className={s.tomas} data-regla={t.regla}>
+      <h3 className={s.h3}>{T.titulo}</h3>
+      {avisosDeNoLlega(t).map((a) => (
+        <p key={a} className={s.recuadro} data-aviso="no_llega">
+          {a}
+        </p>
+      ))}
+      {t.tramos.map((x, i) => (
+        <TablaDeTomas key={x.tramo} t={t} tramo={x.tramo} cabecera={cabeceras[i] ?? ""} triatlon={triatlon} conCafeina={conCafeina} />
+      ))}
+      {llevas.length > 0 ? (
+        <p className={s.nota}>
+          <strong>{T.llevas}:</strong> {llevas.map(textoDeLoQueLleva).join(" · ")}
+        </p>
+      ) : null}
+      {tambien.length > 0 ? (
+        <ul className={s.tambien}>
+          {tambien.map((x) => (
+            <li key={x}>
+              <strong>{T.tambien_llevas}:</strong> {x}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {conCafeina ? (
+        <p className={s.nota} data-regla="R11">
+          {T.cafeina}
+        </p>
+      ) : null}
+
+      {carrera.length > 0 ? (
+        <>
+          <table className={`${s.tabla} ${s.tablaFija}`}>
+            <caption>{T.de_la_carrera}</caption>
+            <thead>
+              <tr>
+                <th scope="col" className={s.colKmLista}>
+                  Km
+                </th>
+                <th scope="col">Qué dan</th>
+                <th scope="col" className={s.colSirve}>
+                  {T.cuenta}
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {carrera.map((f) => (
+                <tr key={`${f.km}-${f.dice}`}>
+                  <td className={s.kmLista}>{f.km}</td>
+                  <td>
+                    {f.dice}
+                    {f.info ? <span className={s.detalle}>{f.info}</span> : null}
+                  </td>
+                  <td>{f.porque}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p className={s.nota}>{T.sigue_con_el_tuyo}</p>
+        </>
+      ) : null}
+      <p className={s.nota}>{T.vaso}</p>
+
+      {supers.length > 0 ? (
+        <table className={`${s.tabla} ${s.tablaFija}`}>
+          <caption>{T.para_comprar}</caption>
+          <thead>
+            <tr>
+              <th scope="col">Súper</th>
+              <th scope="col" className={s.colDistancia}>
+                {cabeceraDeDistancia(entorno?.referencia)}
+              </th>
+              {dias ? (
+                <>
+                  <th scope="col" className={s.colDia}>
+                    {diaCorto(dias.dia_antes)}
+                  </th>
+                  <th scope="col" className={s.colDia}>
+                    {diaCorto(dias.dia_d)} · carrera
+                  </th>
+                </>
+              ) : null}
+            </tr>
+          </thead>
+          <tbody>
+            {supers.map((x) => (
+              <tr key={`${x.osm ?? x.nombre}`}>
+                <td>
+                  <Enlazado url={x.osm ? `https://www.openstreetmap.org/${x.osm}` : null}>{x.nombre}</Enlazado>
+                </td>
+                <td className={s.num}>{fmtDistanciaDeLasTomas(x.distancia_m)}</td>
+                {dias ? (
+                  <>
+                    <td>{x.vispera}</td>
+                    <td>{x.dia_d}</td>
+                  </>
+                ) : null}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ) : null}
+
+      <p className={s.fuente}>
+        {textoDeLasCifras(fechaDeLasFichas ? fmtFecha(fechaDeLasFichas, true, false) : null)}
+        {nombraMarcas(t) ? ` ${T.marcas}` : ""}
+        {supers.length > 0 ? ` · ${T.osm}` : ""}
+      </p>
+    </div>
   );
 }

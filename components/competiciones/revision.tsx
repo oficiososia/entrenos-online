@@ -34,6 +34,7 @@ import {
   aprobarAction,
   cambiarParametroAction,
   cambiarRespuestaAction,
+  cambiarRespuestasAction,
   descartarAction,
   enmendarNotaAction,
   enmendarTextoAction,
@@ -63,8 +64,10 @@ import { Textarea } from "@/components/ui/textarea";
 import { fmtHoraDelDiaD, TEXTO_DEL_DIA_D } from "@/lib/preparacion-carrera/dia-d";
 import { fmtEntre } from "@/lib/preparacion-carrera/rango";
 import type { CorreoParaVer } from "@/lib/preparacion-carrera/correo-html";
+import type { EntornoDelInforme } from "@/lib/preparacion-carrera/entorno-del-informe";
 import type { CifrasDelInforme, FotoDeLaCarrera, RespuestasDelFormulario, SeccionDelInforme } from "@/lib/preparacion-carrera/modelo";
 import { LIMITES_NUMERICOS_DE_RESPUESTA, VALORES_DE_RESPUESTA } from "@/lib/preparacion-carrera/modelo";
+import { esDelCatalogo, type ProductoDeNutricion, type ProductoElegido } from "@/lib/preparacion-carrera/productos";
 import type { CambioMaterial, ComparacionConLaEntregada, DecisionDeLaD7, FaseDeLaBandeja, ModoD7 } from "@/lib/preparacion-carrera/motor/ciclo";
 import type { Canal, Enmienda, VersionLigera } from "@/lib/preparacion-carrera/motor/queries";
 import type { ParametroEditable } from "@/lib/preparacion-carrera/motor/servidor";
@@ -75,7 +78,8 @@ import { BLOQUE_DE_CIFRAS, CAMBIO_DE_TEXTO, CAMBIO_MATERIAL, CANAL, DECISION_D7,
 import type { FilaDelHistorial } from "./historial";
 import { MarcarComoEntregado } from "./acciones-del-pdf";
 import { abrirElInforme, InformeA4 } from "./informe-a4";
-import { filasDeCifras, InformeDenso, textoDeLosAvisos, TrazaCorta, valorDeCifra } from "./informe-denso";
+import { filasDeCifras, filasDeLasTomas, InformeDenso, textoDeLosAvisos, TrazaCorta, valorDeCifra, type AccionDeLasTomas } from "./informe-denso";
+import { EditorDeProductos, ElegirCafeina, mismosProductos, type SiNo } from "./productos-elegidos";
 import { abrirLaGuia, abrirVentanaEnBlanco, guardarLaGuiaEn, SelectorDeFormato, useGuiaDeLaVersion, VistaDeLaGuia, type FormatoDeLaVista } from "./vista-de-la-guia";
 import { VistaDelCorreo } from "./vista-del-correo";
 import { VistaEnNexo } from "./vista-en-nexo";
@@ -113,6 +117,8 @@ export interface DatosDeLaRevision {
     foto: FotoDeLaCarrera | null;
     cifras: CifrasDelInforme | null;
     respuestas: RespuestasDelFormulario;
+    /** El entorno congelado en la versión (`entradas.entorno`): los supermercados de «Para comprar lo que te falta» del A4. */
+    entorno?: EntornoDelInforme | null;
     cambios: Record<string, unknown> | null;
     /** Frente a la entregada (si es otra): textos de cada sección y cifras pintadas (`comparacionConLaEntregada`); null = no hay con qué comparar. */
     comparacion: ComparacionConLaEntregada | null;
@@ -147,6 +153,10 @@ export interface DatosDeLaRevision {
   imprimir: number | null;
   /** ¿Está apuntada la entrega por PDF de esa versión? */
   pdfEntregado: boolean;
+  /** Los activos del catálogo de productos (el selector de «✎ resp» de Tomas y la discrepancia de cada ficha). */
+  productos?: ProductoDeNutricion[];
+  /** El crédito de Open-Meteo para el A4 (lo pone la página: `open-meteo.ts` es del servidor). */
+  atribucionDelTiempo?: string | null;
 }
 
 type Pestana = "vista" | "cifras" | "secciones" | "historial";
@@ -317,6 +327,68 @@ function EditorDeRespuesta({
               })
             }
           >
+            {pendiente ? "Generando…" : "Cambiar y regenerar"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/**
+ * «✎ resp» de las tomas (NUTRICION-TOMAS §5): los productos (`respuesta.productos`)
+ * o las dos respuestas de la cafeína (`respuesta.cafeina_quiere`,
+ * `respuesta.cafeina_probada`). Guardar enmienda y abre UNA versión nueva
+ * (`cambiarRespuesta` / `cambiarRespuestas`); solo va lo que cambió.
+ */
+export function cambiosDeLaCafeina(
+  antes: Pick<RespuestasDelFormulario, "cafeina_quiere" | "cafeina_probada">,
+  ahora: { cafeina_quiere: SiNo | null; cafeina_probada: SiNo | null },
+): Record<string, SiNo> {
+  const fuera: Record<string, SiNo> = {};
+  if (ahora.cafeina_quiere && ahora.cafeina_quiere !== antes.cafeina_quiere) fuera.cafeina_quiere = ahora.cafeina_quiere;
+  if (ahora.cafeina_quiere === "si" && ahora.cafeina_probada && ahora.cafeina_probada !== antes.cafeina_probada) fuera.cafeina_probada = ahora.cafeina_probada;
+  return fuera;
+}
+
+function EditorDeLasTomas({
+  que,
+  respuestas,
+  catalogo,
+  onCerrar,
+  guardar,
+}: {
+  que: AccionDeLasTomas;
+  respuestas: RespuestasDelFormulario;
+  catalogo: readonly ProductoDeNutricion[];
+  onCerrar: () => void;
+  guardar: (cambios: Record<string, unknown>) => Promise<void>;
+}) {
+  const [pendiente, startTransition] = React.useTransition();
+  const [ultimo, setUltimo] = React.useState<AccionDeLasTomas>(null);
+  const [productos, setProductos] = React.useState<ProductoElegido[]>([]);
+  const [cafe, setCafe] = React.useState<{ cafeina_quiere: SiNo | null; cafeina_probada: SiNo | null }>({ cafeina_quiere: null, cafeina_probada: null });
+  if (que !== ultimo) {
+    setUltimo(que);
+    setProductos([...(respuestas.productos ?? [])]);
+    setCafe({ cafeina_quiere: respuestas.cafeina_quiere ?? null, cafeina_probada: respuestas.cafeina_probada ?? null });
+  }
+  const cambios: Record<string, unknown> =
+    que === "productos" ? (mismosProductos(productos, respuestas.productos) ? {} : { productos }) : que === "cafeina" ? cambiosDeLaCafeina(respuestas, cafe) : {};
+  const hay = Object.keys(cambios).length > 0;
+  return (
+    <Dialog open={que !== null} onOpenChange={(o) => (!o ? onCerrar() : undefined)}>
+      <DialogContent className={que === "productos" ? "sm:max-w-2xl" : "sm:max-w-md"}>
+        <DialogHeader>
+          <DialogTitle>{que === "productos" ? PREGUNTA.productos : PREGUNTA.cafeina_quiere}</DialogTitle>
+        </DialogHeader>
+        {que === "productos" ? (
+          <EditorDeProductos catalogo={catalogo} valor={productos} onChange={setProductos} disabled={pendiente} />
+        ) : que === "cafeina" ? (
+          <ElegirCafeina quiere={cafe.cafeina_quiere} probada={cafe.cafeina_probada} onChange={setCafe} disabled={pendiente} />
+        ) : null}
+        <DialogFooter>
+          <Button size="lg" className="min-h-11" disabled={pendiente || !hay} onClick={() => startTransition(async () => guardar(cambios))}>
             {pendiente ? "Generando…" : "Cambiar y regenerar"}
           </Button>
         </DialogFooter>
@@ -697,6 +769,7 @@ export function Revision({ datos, enNexo = null }: { datos: DatosDeLaRevision; /
   );
   const [editando, setEditando] = React.useState<string | null>(null);
   const [respuesta, setRespuesta] = React.useState<keyof RespuestasDelFormulario | null>(null);
+  const [deLasTomas, setDeLasTomas] = React.useState<AccionDeLasTomas>(null);
   const [regla, setRegla] = React.useState<string | null>(null);
   const [aprobar, setAprobar] = React.useState<"aprobar" | "entregar" | null>(null);
   const [rechazar, setRechazar] = React.useState(false);
@@ -713,7 +786,7 @@ export function Revision({ datos, enNexo = null }: { datos: DatosDeLaRevision; /
     const aprobada = w.estado === "aprobada" || w.estado === "entregada";
     return {
       aprobada,
-      datos: { carrera: w.foto, cifras: w.cifras, secciones: datos.secciones, respuestas: w.respuestas, version: w.n, fecha: null, hoy: datos.hoy, para: datos.para, entrenador: datos.entrenador },
+      datos: { carrera: w.foto, cifras: w.cifras, secciones: datos.secciones, respuestas: w.respuestas, version: w.n, fecha: null, hoy: datos.hoy, para: datos.para, entrenador: datos.entrenador, entorno: w.entorno ?? null, atribucionDelTiempo: datos.atribucionDelTiempo ?? null },
     };
   }, [datos]);
   const conflictoDe = (clave: string) => datos.enmiendasVigentes.find((e) => datos.conflictos.includes(e.id) && e.ruta.split(".").slice(1).join(".") === clave);
@@ -832,6 +905,7 @@ export function Revision({ datos, enNexo = null }: { datos: DatosDeLaRevision; /
         cifras={v.cifras}
         secciones={datos.secciones.filter((s) => (s.clave as string) !== "nota" || !editable)}
         conCifras={false}
+        catalogo={datos.productos}
         cabeceraDeSeccion={(s) =>
           editable ? (
             <>
@@ -979,6 +1053,30 @@ export function Revision({ datos, enNexo = null }: { datos: DatosDeLaRevision; /
                   </td>
                 </tr>
               ))}
+              {filasDeLasTomas(plan).map((f) => (
+                <tr key={f.clave} className="border-t border-border">
+                  <td className="px-2 py-1.5">{f.dato}</td>
+                  <td className="px-2 py-1.5 font-medium tabular-nums">{f.valor}</td>
+                  <td className="px-2 py-1.5">
+                    <TrazaCorta t={f.traza} />
+                  </td>
+                  <td className="px-2 py-1.5 text-xs text-muted-foreground">{f.fuente}</td>
+                  <td className="px-2 py-1 text-right">
+                    <div className="flex justify-end gap-1">
+                      {editable && f.clave === "tomas" && datos.parametros.TM ? (
+                        <Button variant="ghost" size="lg" className="min-h-11 text-xs" disabled={pendiente} onClick={() => setRegla("TM")}>
+                          ⚙ TM
+                        </Button>
+                      ) : null}
+                      {editable && f.accion ? (
+                        <Button variant="ghost" size="lg" className="min-h-11 text-xs" disabled={pendiente} onClick={() => setDeLasTomas(f.accion)}>
+                          ✎ resp
+                        </Button>
+                      ) : null}
+                    </div>
+                  </td>
+                </tr>
+              ))}
               {(v.cifras.dia_d?.filas ?? [])
                 .filter((x) => x.origen.tipo === "oficial")
                 .map((x) => (
@@ -1007,11 +1105,11 @@ export function Revision({ datos, enNexo = null }: { datos: DatosDeLaRevision; /
             </tbody>
           </table>
         </div>
-        {datos.solicitud ? <Respuestas titulo="Petición" respuestas={datos.solicitud} /> : null}
-        <Respuestas titulo="Respuestas de esta versión" respuestas={v.respuestas} />
+        {datos.solicitud ? <Respuestas titulo="Petición" respuestas={datos.solicitud} catalogo={datos.productos} /> : null}
+        <Respuestas titulo="Respuestas de esta versión" respuestas={v.respuestas} catalogo={datos.productos} />
       </section>
     ) : datos.solicitud ? (
-      <Respuestas titulo="Petición" respuestas={datos.solicitud} />
+      <Respuestas titulo="Petición" respuestas={datos.solicitud} catalogo={datos.productos} />
     ) : null;
 
   const secciones = datos.secciones.length > 0 ? (
@@ -1196,6 +1294,24 @@ export function Revision({ datos, enNexo = null }: { datos: DatosDeLaRevision; /
               ir(r.datos.n);
             }}
           />
+          <EditorDeLasTomas
+            que={deLasTomas}
+            respuestas={v.respuestas}
+            catalogo={datos.productos ?? []}
+            onCerrar={() => setDeLasTomas(null)}
+            guardar={async (cambios) => {
+              const claves = Object.keys(cambios);
+              const r =
+                claves.length === 1 ? await cambiarRespuestaAction(datos.informeId, v.n, claves[0]!, cambios[claves[0]!]) : await cambiarRespuestasAction(datos.informeId, v.n, cambios);
+              if (!r.ok) {
+                toast.error(r.error);
+                return;
+              }
+              setDeLasTomas(null);
+              if (r.datos.aviso) toast.warning(r.datos.aviso);
+              ir(r.datos.n);
+            }}
+          />
           <EditorDeParametros
             parametros={regla ? (datos.parametros[regla] ?? null) : null}
             onCerrar={() => setRegla(null)}
@@ -1218,7 +1334,19 @@ export function Revision({ datos, enNexo = null }: { datos: DatosDeLaRevision; /
   );
 }
 
-function Respuestas({ titulo, respuestas }: { titulo: string; respuestas: RespuestasDelFormulario }) {
+/** La respuesta `productos` en una línea: los nombres del catálogo o lo escrito de su envase. */
+export function textoDeLosProductos(lista: readonly ProductoElegido[], catalogo: readonly ProductoDeNutricion[] = []): string {
+  if (lista.length === 0) return "ninguno";
+  return lista
+    .map((e) => {
+      if (!esDelCatalogo(e)) return `${e.libre.nombre ?? e.libre.tipo} (${e.libre.hidratos_g} g, de su envase)`;
+      const p = catalogo.find((c) => c.id.toLowerCase() === e.ref.toLowerCase());
+      return p ? `${p.nombre} · ${p.marca}${p.verificado ? "" : " (sin verificar)"}` : "uno que ya no está en el catálogo";
+    })
+    .join(" · ");
+}
+
+function Respuestas({ titulo, respuestas, catalogo }: { titulo: string; respuestas: RespuestasDelFormulario; catalogo?: readonly ProductoDeNutricion[] }) {
   const filas = Object.entries(respuestas).filter(([, v]) => v !== null && v !== undefined);
   if (filas.length === 0) return null;
   return (
@@ -1229,7 +1357,7 @@ function Respuestas({ titulo, respuestas }: { titulo: string; respuestas: Respue
           {filas.map(([k, v]) => (
             <tr key={k} className="border-t border-border">
               <th scope="row" className="py-1.5 pr-3 text-left font-normal text-muted-foreground">{PREGUNTA[k as keyof typeof PREGUNTA] ?? "Respuesta"}</th>
-              <td className="py-1.5 tabular-nums">{ROTULOS_DE_RESPUESTA[k]?.[String(v)] ?? String(v)}</td>
+              <td className="py-1.5 tabular-nums">{k === "productos" && Array.isArray(v) ? textoDeLosProductos(v as ProductoElegido[], catalogo) : (ROTULOS_DE_RESPUESTA[k]?.[String(v)] ?? String(v))}</td>
             </tr>
           ))}
         </tbody>

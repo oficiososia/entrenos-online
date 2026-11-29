@@ -1,0 +1,58 @@
+[
+  {
+    "clave": "maraton-valencia",
+    "edicion": 2026,
+    "investigacion": "maraton-valencia-2026",
+    "edicion_dato": "2026 (46.º Maratón Valencia Trinidad Alfonso Zurich, 6-dic-2026; guía del corredor publicada, vista 29-nov-2026)",
+    "fuente_url": "https://www.valenciaciudaddelrunning.com/en/marathon/race-guide/",
+    "verificado_at": "2026-11-29",
+    "cita": "Enervit will have three Red Points where energy gels with and without caffeine will be available",
+    "notas": "Naranja = sin cafeína, cítrico = con cafeína (código de colores de voluntarios). La guía no nombra el producto Enervit exacto ni los mg de cafeína: el enlace es PROBABLE (los únicos de la gama Enervit con esos sabores son Liquid Gel Orange y Liquid Gel Competition caffeine Citrus; el Carbo Gel con cafeína es de cola). El agua (Aquabona), la isotónica en vaso (Aquarius) y la fruta (plátano y orejones desde el km 23) no se enlazan: no tienen medida.",
+    "productos": [
+      {
+        "da": "geles",
+        "texto_oficial": "gel de naranja sin cafeína",
+        "producto_clave": "enervit-liquid-gel-orange",
+        "certeza": "probable",
+        "cafeina": false,
+        "km": [16.2, 25.8, 34]
+      },
+      {
+        "da": "geles con cafeína",
+        "texto_oficial": "gel cítrico con cafeína",
+        "producto_clave": "enervit-liquid-gel-competition-caffeine-citrus",
+        "certeza": "probable",
+        "cafeina": true,
+        "km": [16.2, 25.8, 34]
+      }
+    ]
+  },
+  {
+    "clave": "media-valencia",
+    "edicion": 2026,
+    "investigacion": "medio-maraton-valencia-2026",
+    "edicion_dato": "2026 (Medio Maratón Valencia Trinidad Alfonso Zurich, 25-oct-2026; guía sección 6.8, vista 29-nov-2026)",
+    "fuente_url": "https://www.valenciaciudaddelrunning.com/en/half/race-guide/",
+    "verificado_at": "2026-11-29",
+    "cita": "Enervit will provide a Red Point, where energy gels with and without caffeine will be available, at approximately kilometre 15.2.",
+    "notas": "Los geles se colocan a ambos lados de la calle alternando sin cafeína / con cafeína. La guía no da el sabor ni los mg de cafeína: no se enlaza ningún producto (producto_clave null). El catálogo tiene la media de 2027 (24-oct-2027) con otros puestos y sin punto de geles: estos datos son de la edición 2026 y no se pasan a la de 2027.",
+    "productos": [
+      {
+        "da": "geles",
+        "texto_oficial": "gel energético sin cafeína",
+        "producto_clave": null,
+        "certeza": "confirmado",
+        "cafeina": false,
+        "km": [15.2]
+      },
+      {
+        "da": "geles con cafeína",
+        "texto_oficial": "gel energético con cafeína",
+        "producto_clave": null,
+        "certeza": "confirmado",
+        "cafeina": true,
+        "km": [15.2]
+      }
+    ]
+  }
+]

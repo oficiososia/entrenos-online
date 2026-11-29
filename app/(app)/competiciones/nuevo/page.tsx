@@ -5,7 +5,7 @@ import { ConmutadorDeEnlaces } from "@/components/ui/conmutador-de-enlaces";
 import { requireCoachPage } from "@/lib/auth";
 import { todayIso } from "@/lib/periodization/utils";
 import { opcionesDelCatalogo } from "@/lib/preparacion-carrera/en-el-calendario";
-import { leerMisAtletas, leerSolicitudesDeMisAtletas } from "@/lib/preparacion-carrera/motor/queries";
+import { leerCatalogoDeProductos, leerMisAtletas, leerSolicitudesDeMisAtletas } from "@/lib/preparacion-carrera/motor/queries";
 import { createClient } from "@/lib/supabase/server";
 
 /**
@@ -13,6 +13,8 @@ import { createClient } from "@/lib/supabase/server";
  * (por defecto), `externo` o `guia`; `?catalogo=<id>` trae la carrera ya
  * elegida (desde la ficha del catálogo) y `?atleta=<id>`, el atleta. Si el
  * atleta lo pidió desde Nexo para esa carrera, sus respuestas llegan rellenas.
+ * Para el atleta y el externo lee también el catálogo de productos (el selector
+ * de «lo que va a tomar en carrera»).
  */
 const PARA: ParaQuien[] = ["atleta", "externo", "guia"];
 const ROTULO: Record<ParaQuien, string> = { atleta: "Atleta", externo: "Externo", guia: "Guía" };
@@ -26,10 +28,11 @@ export default async function NuevoPage({ searchParams }: { searchParams: Promis
   const catalogo = uno(raw.catalogo);
   const atleta = uno(raw.atleta);
   const supabase = await createClient();
-  const [carreras, atletas, solicitudes] = await Promise.all([
+  const [carreras, atletas, solicitudes, productos] = await Promise.all([
     opcionesDelCatalogo(supabase, todayIso()),
     leerMisAtletas(supabase, user.id),
     para === "atleta" ? leerSolicitudesDeMisAtletas(supabase) : Promise.resolve(null),
+    para === "guia" ? Promise.resolve(null) : leerCatalogoDeProductos(supabase),
   ]);
   const misAtletas = atletas.ok ? atletas.datos : [];
   const enlace = (p: ParaQuien) =>
@@ -55,6 +58,7 @@ export default async function NuevoPage({ searchParams }: { searchParams: Promis
           catalogoInicial={catalogo && UUID.test(catalogo) && carreras.datos.some((c) => c.id === catalogo) ? catalogo : null}
           atletaInicial={atleta && misAtletas.some((a) => a.id === atleta) ? atleta : null}
           solicitudes={solicitudes?.ok ? solicitudes.datos : []}
+          productos={productos?.ok ? productos.datos : []}
         />
       )}
     </div>

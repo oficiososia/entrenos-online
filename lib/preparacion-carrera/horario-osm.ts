@@ -183,5 +183,10 @@ export function abiertoEn(texto: string | null | undefined, fecha: string, hora:
       [false, true],
       [true, true],
     ].some(([h, a]) => estadoEn(delDia(reglas, dia, h!, a!), minuto) !== estado);
-  return { estado, franjas: normal.filter(([a, b]) => b > a).map(comoFranja), salvoFestivo };
+  // Las franjas que se ENSEÑAN son las que abren ese día («07:00–01:00», aunque cierre pasada la
+  // medianoche); la cola de la noche anterior («00:00–01:00») solo cuenta para el estado y solo se
+  // enseña si ese día no abre (QA 29-nov: «00:00–01:00, 07:00–01:00» de un súper que abre de 7 a 1).
+  const propias = intervalosDelDia(reglas, dia, false);
+  const franjas = (propias.length > 0 ? propias : normal).filter(([a, b]) => b > a).map(comoFranja);
+  return { estado, franjas, salvoFestivo };
 }

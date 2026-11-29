@@ -29,6 +29,7 @@
  */
 
 import { buscarFrasesProhibidas, MARCADOR, ponerMarcadores, type Rechazo } from "../frases-prohibidas";
+import { marcasDeLasTomas } from "../tomas";
 import { CLAVES_DE_RESPUESTA, tieneClavesProhibidasParaLaIA, validarRespuestas, type RespuestasDelFormulario, type SeccionDelInforme } from "../modelo";
 import { DISTANCIAS_DEL_MOTOR, PARAMETROS_POR_DEFECTO, type Parametro, type ParametrosDelEntrenador, type Rango } from "../reglas";
 import { cifraSinFuente, numeroEnLetras, numerosDe, textoAplanado } from "./numeros";
@@ -230,8 +231,9 @@ export function validarTextoEditado(texto: string, e: Pick<EstructuraDelInforme,
   if (cifra !== null) fuera.push({ clave: "cifra_sin_fuente", fragmento: cifra.trim() });
   const letras = numeroEnLetras(sinEnlaces, datos);
   if (letras) fuera.push({ clave: "numero_en_letras", fragmento: letras });
-  // Lo prohibido, con las cifras puestas y el contexto de la versión.
-  fuera.push(...buscarFrasesProhibidas(puesto, contextoDelValidador(e.cifras)));
+  // Lo prohibido, con las cifras puestas y el contexto de la versión. El texto del
+  // entrenador puede nombrar las marcas que están en los datos (NUTRICION-TOMAS §7), ninguna más.
+  fuera.push(...buscarFrasesProhibidas(puesto, { ...contextoDelValidador(e.cifras), marcasPermitidas: marcasDeLasTomas(e.cifras.plan?.tomas) }));
   if (e.cifras.hidratacion?.motivo === "menos_de_60_min") {
     const b = BEBIDA_EN_PRUEBA_CORTA.exec(sinTildes(puesto));
     if (b) fuera.push({ clave: "bebida_en_prueba_corta", fragmento: b[0] });

@@ -19,7 +19,7 @@ function carreraDeMuestra(clave: "maraton-sevilla" | "im-barcelona"): EntradaDel
 
 const MARATON: DatosDelInforme = {
   carrera: carreraDeMuestra("maraton-sevilla"),
-  respuestas: { objetivo: "mejorar", experiencia: "repite", marca_distancia: "media", marca_s: 6300, hidratos_entreno_g_h: "30_a_60" },
+  respuestas: { objetivo: "mejorar", experiencia: "repite", marca_distancia: "media", marca_s: 6300, hidratos_entreno_g_h: "30_a_60", cafeina_quiere: "si", cafeina_probada: "si" },
   prevision: null,
   adulto: true,
   hoy: "2027-01-10",
@@ -84,7 +84,7 @@ describe("el plan de un maratón (Sevilla 2027, marca de media 1:45:00)", () => 
 
   it("cada salida lleva su regla y su grado", () => {
     const conTraza = Object.values(plan).filter((v): v is { regla: string; grado: string } => !!v && typeof v === "object" && "regla" in v);
-    expect(conTraza.length).toBe(15);
+    expect(conTraza.length).toBe(16);
     for (const s of conTraza) {
       expect(IDS_DE_REGLA).toContain(s.regla);
       expect(["alta", "moderada", "baja", "muy_baja", "ausente"]).toContain(s.grado);
@@ -129,6 +129,9 @@ describe("los marcadores del plan", () => {
     expect(m.hidratos).toBe("30–60 g/h");
     expect(m.ritmo).toMatch(/^\d:\d{2}–\d:\d{2} \/km$/);
     expect(m.cafeina).toBe("hasta 200 mg");
+    // Sin productos no hay tomas: ni sus marcadores.
+    expect(plan.tomas.estado).toBe("sin_productos");
+    expect(m).not.toHaveProperty("tomas_n");
     expect(m.incertidumbre).toBe("±15 min");
   });
 });
