@@ -85,6 +85,7 @@ export interface DiaDelCalendario {
 export const CLAVES_DE_AVISO = [
   "duracion_generica",
   "objetivo_mas_rapido_que_la_marca",
+  "objetivo_mas_lento_que_la_marca",
   "ritmo_sin_marca_ni_objetivo",
   "sin_clima",
   "calor_tipico",
@@ -179,6 +180,7 @@ function avisosDelPlan(p: PlanDelInforme, e: EntradaDeLasReglas): ClaveDeAviso[]
   const a: ClaveDeAviso[] = [];
   if (p.duracion.origen === "tipica") a.push("duracion_generica");
   if (p.ritmo.objetivo_mas_rapido_que_la_marca) a.push("objetivo_mas_rapido_que_la_marca");
+  if (p.ritmo.objetivo_mas_lento_que_la_marca) a.push("objetivo_mas_lento_que_la_marca");
   if (p.ritmo.motivo === "sin_marca_ni_objetivo") a.push("ritmo_sin_marca_ni_objetivo");
   if (!e.clima) a.push("sin_clima");
   if (p.calor.aplica && p.calor.motivo === "calor_tipico") a.push("calor_tipico");

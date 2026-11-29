@@ -173,22 +173,28 @@ describe("las cifras de tiempo", () => {
   });
 
   /*
-   * Objetivo 4 h y marca de media 1:40: el motor da la DURACIÓN del objetivo
-   * (R1) y el RITMO y el TIEMPO FINAL de la marca (R7, que manda si hay marca).
-   * Son dos tiempos distintos por diseño; el pie de cada cifra dice de dónde sale.
+   * Objetivo 4 h y marca de media 1:40 (maratón 3:28–3:38): el objetivo es más
+   * lento que la marca y, por la doctrina del 29-nov, el RITMO y el TIEMPO FINAL
+   * van al OBJETIVO (R7) con un aviso; el pie de cada cifra dice de dónde sale.
    */
-  it("con objetivo y marca, cada cifra de tiempo dice de dónde sale", () => {
+  it("con objetivo más lento que la marca, las cifras van al objetivo y lo dicen", () => {
     const plan = e.cifras.plan as PlanDelInforme;
     expect(plan.duracion.origen).toBe("objetivo");
-    expect(plan.ritmo.origen).toBe("marca");
+    expect(plan.ritmo.origen).toBe("objetivo");
+    expect(plan.ritmo.objetivo_mas_lento_que_la_marca).toBe(true);
+    expect(plan.avisos).toContain("objetivo_mas_lento_que_la_marca");
     expect(pieDeCifra("duracion", plan)).toBe("tu objetivo");
-    expect(pieDeCifra("tiempo", plan)).toBe("en meta, según tu marca reciente");
-    expect(pieDeCifra("ritmo", plan)).toBe("por km, según tu marca reciente");
+    expect(pieDeCifra("tiempo", plan)).toBe("en meta, según tu objetivo");
+    expect(pieDeCifra("ritmo", plan)).toBe("por km, según tu objetivo");
     const html = pintar();
-    expect(html).toContain("en meta, según tu marca reciente");
-    expect(html).toContain("tu objetivo");
-    const soloObjetivo = { ...plan, ritmo: { ...plan.ritmo, origen: "objetivo" as const } };
-    expect(pieDeCifra("tiempo", soloObjetivo)).toBe("en meta, según tu objetivo");
+    expect(html).toContain("en meta, según tu objetivo");
+    expect(html).not.toContain("según tu marca reciente");
+    const gestion = e.secciones.find((s) => s.clave === "gestion")!.texto;
+    expect(gestion).toMatch(/^Por tu objetivo: /);
+    expect(gestion).toContain("Tu objetivo es más lento de lo que indica tu marca reciente: el plan va a tu objetivo.");
+    const deLaMarca = { ...plan, ritmo: { ...plan.ritmo, origen: "marca" as const } };
+    expect(pieDeCifra("tiempo", deLaMarca)).toBe("en meta, según tu marca reciente");
+    expect(pieDeCifra("ritmo", deLaMarca)).toBe("por km, según tu marca reciente");
   });
 });
 

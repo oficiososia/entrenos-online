@@ -211,10 +211,43 @@ describe("R7 · ritmo (siempre un rango)", () => {
     expect(ritmoDeCarrera(entrada({ distancia: "ironman", deporte: "triathlon" }), P).motivo).toBe("triatlon");
   });
 
-  it("avisa si el objetivo es más rápido que lo que da la marca", () => {
+  /*
+   * Doctrina del dueño (29-nov): con objetivo, el ritmo y el tiempo final van al
+   * OBJETIVO en los dos sentidos; la marca solo avisa, con el mismo umbral en los
+   * dos: los extremos de su rango (media 1:45 → maratón 3:38:55–3:48:55).
+   */
+  const objetivo = (min: number) => ({ origen: "objetivo", tiempo_s: { rapido: Math.round(min * 60 * 0.98), lento: Math.round(min * 60 * 1.02) } });
+
+  it("objetivo MÁS LENTO que la marca: el ritmo va al objetivo, con aviso", () => {
+    const r = ritmoDeCarrera(entrada({ respuestas: { marca_distancia: "media", marca_s: 6300, tiempo_objetivo_min: 240 } }), P);
+    expect(r).toMatchObject(objetivo(240));
+    expect(r.tramos[0].s_km).toEqual({ rapido: Math.round(Math.round(14400 * 0.98) / 42.195), lento: Math.round(Math.round(14400 * 1.02) / 42.195) });
+    expect(r.objetivo_mas_lento_que_la_marca).toBe(true);
+    expect(r.objetivo_mas_rapido_que_la_marca).toBe(false);
+  });
+
+  it("objetivo MÁS RÁPIDO que la marca: el ritmo va al objetivo, con el aviso de siempre", () => {
     const r = ritmoDeCarrera(entrada({ respuestas: { marca_distancia: "media", marca_s: 6300, tiempo_objetivo_min: 210 } }), P);
+    expect(r).toMatchObject(objetivo(210));
     expect(r.objetivo_mas_rapido_que_la_marca).toBe(true);
-    expect(ritmoDeCarrera(entrada({ respuestas: { marca_distancia: "media", marca_s: 6300, tiempo_objetivo_min: 240 } }), P).objetivo_mas_rapido_que_la_marca).toBe(false);
+    expect(r.objetivo_mas_lento_que_la_marca).toBe(false);
+  });
+
+  it("objetivo dentro del rango de la marca: va al objetivo y no avisa de nada", () => {
+    const r = ritmoDeCarrera(entrada({ respuestas: { marca_distancia: "media", marca_s: 6300, tiempo_objetivo_min: 225 } }), P);
+    expect(r).toMatchObject(objetivo(225));
+    expect(r.objetivo_mas_rapido_que_la_marca).toBe(false);
+    expect(r.objetivo_mas_lento_que_la_marca).toBe(false);
+  });
+
+  it("sin objetivo y con marca, el rango de la marca; sin nada, no hay ritmo; ningún aviso", () => {
+    const r = ritmoDeCarrera(entrada({ respuestas: { marca_distancia: "media", marca_s: 6300 } }), P);
+    expect(r.origen).toBe("marca");
+    expect(r.tiempo_s!.rapido).toBe(Math.round(riegel(6300, 21097.5, 42195, 1.06)));
+    expect(r.objetivo_mas_rapido_que_la_marca).toBe(false);
+    expect(r.objetivo_mas_lento_que_la_marca).toBe(false);
+    const nada = ritmoDeCarrera(entrada(), P);
+    expect(nada).toMatchObject({ aplica: false, origen: null, objetivo_mas_rapido_que_la_marca: false, objetivo_mas_lento_que_la_marca: false });
   });
 
   it("calor: solo con la PREVISIÓN, a ≤ 7 días y con WBGT > 15; 0,3–0,4 % por °C a todo el rango", () => {

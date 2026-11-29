@@ -707,6 +707,7 @@ function piezasDelInforme(plan: PlanDelInforme, carrera: CarreraDeLasPiezas): Re
     t.gestion.push("Primera mitad no más rápida que el rango; reparte parejo.");
     if (r.frenazo_tipico_pct) t.gestion.push(`En maratón popular la segunda mitad suele salir un ${coma(r.frenazo_tipico_pct.min, 1)}–${coma(r.frenazo_tipico_pct.max, 1)} % más lenta: salir rápido lo agrava.`);
     if (r.objetivo_mas_rapido_que_la_marca) t.gestion.push("Tu objetivo es más rápido que lo que da tu marca: háblalo con tu entrenador antes de salir a por él.");
+    if (r.objetivo_mas_lento_que_la_marca) t.gestion.push("Tu objetivo es más lento de lo que indica tu marca reciente: el plan va a tu objetivo.");
     if (r.ajuste_calor) t.gestion.push(`Calor previsto: el rango ya va ${fmtRango(r.ajuste_calor.pct, "%", 1)} más lento; en populares puede ser más.`);
   } else if (r.motivo === "sin_marca_ni_objetivo") {
     t.gestion.push("Sin marca reciente ni objetivo no damos ritmo: con una marca de los últimos dos meses te damos un rango.");

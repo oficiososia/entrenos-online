@@ -126,10 +126,10 @@ const PIE_DE_CIFRA: Record<string, string> = {
 };
 
 /**
- * El pie de cada cifra, con DE DÓNDE sale el tiempo: el motor toma la duración
- * del objetivo (R1) y el ritmo y el tiempo final de la marca reciente si la hay
- * (R7). Con un objetivo más lento que la marca son dos tiempos distintos, y el
- * pie lo dice en vez de dejarlos como si se contradijeran.
+ * El pie de cada cifra, con DE DÓNDE sale el tiempo (`plan.ritmo.origen`, R7):
+ * con objetivo, el ritmo y el tiempo final van al objetivo (doctrina 29-nov:
+ * más rápido o más lento que la marca, que entonces solo avisa); sin objetivo,
+ * a la marca reciente.
  */
 export function pieDeCifra(clave: string, plan: Pick<PlanDelInforme, "duracion" | "ritmo">): string {
   const deLaMarca = plan.ritmo.origen === "marca";

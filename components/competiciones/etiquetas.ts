@@ -107,6 +107,7 @@ export const DESTINATARIO: Record<TipoDeDestinatario, string> = { atleta: "Atlet
 export const AVISO: Record<ClaveDeAviso, string> = {
   duracion_generica: "duración típica (sin objetivo ni marca)",
   objetivo_mas_rapido_que_la_marca: "objetivo más rápido que la marca",
+  objetivo_mas_lento_que_la_marca: "objetivo más lento que la marca",
   ritmo_sin_marca_ni_objetivo: "sin ritmo: falta marca u objetivo",
   sin_clima: "sin datos del tiempo",
   calor_tipico: "calor típico del mes",

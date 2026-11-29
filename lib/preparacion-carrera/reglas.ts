@@ -606,6 +606,8 @@ export interface RitmoDeCarrera extends Traza {
   incertidumbre_min: number | null;
   /** El objetivo es más rápido que el extremo rápido de su marca. */
   objetivo_mas_rapido_que_la_marca: boolean;
+  /** El objetivo es más lento que el extremo lento de su marca (el plan va al objetivo, doctrina 29-nov). */
+  objetivo_mas_lento_que_la_marca: boolean;
   /** El ajuste por calor de la PREVISIÓN (nunca de la climatología). */
   ajuste_calor: { wbgt_c: number; pct: Rango } | null;
   frenazo_tipico_pct: Rango | null;
@@ -620,6 +622,7 @@ export function ritmoDeCarrera(e: EntradaDeLasReglas, P: Parametros): RitmoDeCar
     tramos: [],
     incertidumbre_min: null,
     objetivo_mas_rapido_que_la_marca: false,
+    objetivo_mas_lento_que_la_marca: false,
     ajuste_calor: null,
     frenazo_tipico_pct: null,
   };
@@ -635,22 +638,32 @@ export function ritmoDeCarrera(e: EntradaDeLasReglas, P: Parametros): RitmoDeCar
   let tiempo: { rapido: number; lento: number } | null = null;
   let origen: RitmoDeCarrera["origen"] = null;
 
+  // El rango que da la marca (Riegel). Con objetivo, la marca SOLO avisa (doctrina 29-nov).
+  let deLaMarca: { rapido: number; lento: number } | null = null;
+  const usadosPorLaMarca: Array<Parametro<unknown>> = [];
   if (marcaDist && marcaS) {
     const d1 = METROS_DE_LA_MARCA[marcaDist];
     const rapido = riegel(marcaS, d1, metros, R.k_riegel.valor);
     let lento = riegel(marcaS, d1, metros, R.k_riegel_lento.valor);
-    usados.push(R.k_riegel, R.k_riegel_lento);
+    usadosPorLaMarca.push(R.k_riegel, R.k_riegel_lento);
     if (esMaraton) {
       lento = Math.max(lento, rapido + R.margen_maraton_min.valor * 60);
-      usados.push(R.margen_maraton_min);
+      usadosPorLaMarca.push(R.margen_maraton_min);
     }
-    tiempo = { rapido, lento: Math.max(lento, rapido) };
-    origen = "marca";
-  } else if (objetivoS) {
+    deLaMarca = { rapido, lento: Math.max(lento, rapido) };
+  }
+
+  // Doctrina del dueño (29-nov): si hay objetivo, el ritmo y el tiempo final van
+  // al OBJETIVO, sea más rápido o más lento que la marca; sin objetivo, a la marca.
+  if (objetivoS) {
     const tol = R.tolerancia_objetivo_pct.valor / 100;
     tiempo = { rapido: objetivoS * (1 - tol), lento: objetivoS * (1 + tol) };
     origen = "objetivo";
     usados.push(R.tolerancia_objetivo_pct);
+  } else if (deLaMarca) {
+    tiempo = deLaMarca;
+    origen = "marca";
+    usados.push(...usadosPorLaMarca);
   }
   if (!tiempo) return { aplica: false, motivo: "sin_marca_ni_objetivo", ...vacio, ...traza("R7", R.k_riegel) };
 
@@ -668,6 +681,7 @@ export function ritmoDeCarrera(e: EntradaDeLasReglas, P: Parametros): RitmoDeCar
     const sobre = c.wbgt_c - R.calor_wbgt_optimo_max_c.valor;
     const pct = { min: Math.round(sobre * R.calor_pct_por_c.valor.min * 10) / 10, max: Math.round(sobre * R.calor_pct_por_c.valor.max * 10) / 10 };
     tiempo = { rapido: tiempo.rapido * (1 + pct.min / 100), lento: tiempo.lento * (1 + pct.max / 100) };
+    if (deLaMarca) deLaMarca = { rapido: deLaMarca.rapido * (1 + pct.min / 100), lento: deLaMarca.lento * (1 + pct.max / 100) };
     ajuste_calor = { wbgt_c: c.wbgt_c, pct };
     usados.push(R.calor_pct_por_c, P.R10.dias_ajuste_ritmo);
   }
@@ -676,7 +690,10 @@ export function ritmoDeCarrera(e: EntradaDeLasReglas, P: Parametros): RitmoDeCar
   const km = metros / 1000;
   const s_km = { rapido: Math.round(tiempo.rapido / km), lento: Math.round(tiempo.lento / km) };
   const mitad = Math.round((km / 2) * 10) / 10;
-  const objetivo_mas_rapido_que_la_marca = origen === "marca" && objetivoS !== null && objetivoS < tiempo.rapido;
+  // El umbral de los dos avisos es el mismo: los extremos del rango de la marca
+  // (Riegel 1,06–1,08, +10 min en maratón, con el calor previsto si lo hay).
+  const objetivo_mas_rapido_que_la_marca = deLaMarca !== null && objetivoS !== null && objetivoS < Math.round(deLaMarca.rapido);
+  const objetivo_mas_lento_que_la_marca = deLaMarca !== null && objetivoS !== null && objetivoS > Math.round(deLaMarca.lento);
   return {
     aplica: true,
     motivo: null,
@@ -688,6 +705,7 @@ export function ritmoDeCarrera(e: EntradaDeLasReglas, P: Parametros): RitmoDeCar
     ],
     incertidumbre_min: esMaraton ? R.error_maraton_min.valor : null,
     objetivo_mas_rapido_que_la_marca,
+    objetivo_mas_lento_que_la_marca,
     ajuste_calor,
     frenazo_tipico_pct: esMaraton ? P.R8.frenazo_segunda_mitad_pct.valor : null,
     ...traza("R7", ...usados),
