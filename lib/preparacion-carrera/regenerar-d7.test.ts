@@ -8,6 +8,7 @@ import type { CondicionMeteo } from "@/lib/meteo/tipos";
 import MUESTRAS from "./carreras-de-muestra.json";
 import type { ClimaDelInforme } from "./modelo";
 import type { EstructuraDelInforme } from "./motor/preparar";
+import type { Redactor } from "./motor/redaccion";
 import { climaDeLasHoras } from "./prevision-de-la-sede";
 import { costeDeLaProsa, redactorDelCron } from "./redactar-con-ia";
 import { lectorDeLoEntregado, loEntregadoDe, pasadaDeLaD7, type DependenciasDeLaD7, type LoEntregado } from "./regenerar-d7";
@@ -275,6 +276,63 @@ describe("pasadaDeLaD7 — la D-7 sobre el ciclo del motor único", () => {
   it("sin la migración aplicada no es una avería", async () => {
     const { c } = cliente([], { error: { code: "PGRST202", message: "Could not find the function" } });
     expect((await pasadaDeLaD7(dep(c, { secreto: "x", prevision: async () => null }))).ok).toBe(true);
+  });
+});
+
+describe("P-1 (29-nov): la D-7 sale sola SOLO con el texto ya aprobado", () => {
+  const redactorFalso = () => vi.fn<Redactor>(async () => ({ textos: {}, uso: { modelo: "claude-de-mentira", entrada: 10, salida: 10, cache: 0 } }));
+  const APROBADO = "Texto aprobado de la IA, sin una sola cifra.";
+  async function conProsaDeLaIa(): Promise<EstructuraDelInforme> {
+    const e = await estructuraDeLaD7();
+    return { ...e, secciones: e.secciones.map((s) => (s.clave === "prueba" ? { ...s, texto: APROBADO, origen: "ia" as const, marcadores: [] } : s)) };
+  }
+
+  it("con «sola si no cambia» NO llama a la IA: sale con la prosa aprobada de la IA, copiada", async () => {
+    const lo: LoEntregado = { d7_modo: "sola_si_no_cambia", estructura: await conProsaDeLaIa(), enmiendas: [], editadasDespues: false, pendientePosterior: false };
+    const { c, llamada } = cliente([FILA]);
+    const redactor = redactorFalso();
+    const r = await pasadaDeLaD7(dep(c, { redactor, leerLoEntregado: async () => lo }));
+    expect(redactor).not.toHaveBeenCalled();
+    expect(r).toMatchObject({ salieronSolas: 1, porRevisar: 0, costeUsd: 0 });
+    const final = llamada("informe_aprobar_previa")!.p_final as { secciones: Array<{ clave: string; texto: string; origen: string }>; modelo: string | null };
+    expect(final.secciones.find((s) => s.clave === "prueba")).toMatchObject({ texto: APROBADO, origen: "ia" });
+    expect(final.modelo).toBeNull();
+    expect((llamada("informe_version_guardar")!.p_contenido as { cambios: { prosa_nueva?: string[] } }).cambios.prosa_nueva).toBeUndefined();
+  });
+
+  it("si con la prosa aprobada hay algo material, va a revisión y SOLO entonces redacta la IA", async () => {
+    const e = await conProsaDeLaIa();
+    const lo: LoEntregado = { d7_modo: "sola_si_no_cambia", estructura: { ...e, cifras: { ...e.cifras, hidratos_g_h: { min: 1, max: 2 } } }, enmiendas: [], editadasDespues: false, pendientePosterior: false };
+    const { c, hubo } = cliente([FILA]);
+    const redactor = redactorFalso();
+    const r = await pasadaDeLaD7(dep(c, { redactor, leerLoEntregado: async () => lo }));
+    expect(redactor).toHaveBeenCalledTimes(1);
+    expect(r).toMatchObject({ salieronSolas: 0, porRevisar: 1 });
+    expect(hubo("informe_aprobar_previa")).toBe(false);
+  });
+
+  it("en «revisar» (el modo por defecto) redacta la IA si hay redactor y nunca sale sola", async () => {
+    const lo: LoEntregado = { d7_modo: "revisar", estructura: await conProsaDeLaIa(), enmiendas: [], editadasDespues: false, pendientePosterior: false };
+    const { c, hubo } = cliente([FILA]);
+    const redactor = redactorFalso();
+    expect(await pasadaDeLaD7(dep(c, { redactor, leerLoEntregado: async () => lo }))).toMatchObject({ salieronSolas: 0, porRevisar: 1 });
+    expect(redactor).toHaveBeenCalledTimes(1);
+    expect(hubo("informe_aprobar_previa")).toBe(false);
+  });
+
+  it("una prosa de la IA que ya no vale (cambió su marcador) no sale sola: va a revisión", async () => {
+    const e = await conProsaDeLaIa();
+    const lo: LoEntregado = {
+      d7_modo: "sola_si_no_cambia",
+      estructura: { ...e, secciones: e.secciones.map((s) => (s.clave === "prueba" ? { ...s, marcadores: ["un_marcador_que_ya_no_esta"] } : s)) },
+      enmiendas: [],
+      editadasDespues: false,
+      pendientePosterior: false,
+    };
+    const { c, llamada } = cliente([FILA]);
+    const r = await pasadaDeLaD7(dep(c, { leerLoEntregado: async () => lo }));
+    expect(r).toMatchObject({ salieronSolas: 0, porRevisar: 1 });
+    expect((llamada("informe_version_guardar")!.p_contenido as { cambios: { prosa_nueva?: string[] } }).cambios.prosa_nueva).toEqual(["prueba"]);
   });
 });
 

@@ -12,7 +12,10 @@
  * tomar en carrera (la respuesta `productos`, del catálogo de productos o
  * escrito de su envase) y la cafeína (sí/no + ya la ha probado), con el
  * selector de `productos-elegidos.tsx` (NUTRICION-TOMAS §5); la guía no lleva
- * respuestas. «Generar borrador» crea el expediente, genera la v1 y
+ * respuestas. El EXTERNO lleva su tramo de edad (con menos de 14, no) y la
+ * casilla obligatoria «Esta persona me lo ha pedido y la he informado», con el
+ * aviso corto para copiarle (`pintar-aviso-del-externo.ts`; VALIDACION-DATOS
+ * §2 y §6). «Generar borrador» crea el expediente, genera la v1 y
  * abre la revisión. La monta `app/(app)/competiciones/nuevo/page.tsx`.
  */
 
@@ -28,6 +31,8 @@ import type { OpcionDelCatalogo } from "@/lib/preparacion-carrera/en-el-calendar
 import { fechaCorta } from "@/lib/preparacion-carrera/ficha-del-catalogo";
 import { LIMITES_NUMERICOS_DE_RESPUESTA, VALORES_DE_RESPUESTA, type RespuestasDelFormulario } from "@/lib/preparacion-carrera/modelo";
 import type { SolicitudDelAtleta } from "@/lib/preparacion-carrera/motor/queries";
+import type { DestinoPedido } from "@/lib/preparacion-carrera/motor/servidor";
+import { CASILLA_DEL_EXTERNO, EDADES_DEL_EXTERNO, ROTULO_DE_EDAD, SIN_EXTERNO_MENOR_DE_14, type EdadDelExterno } from "@/lib/preparacion-carrera/pintar-aviso-del-externo";
 import type { ProductoDeNutricion } from "@/lib/preparacion-carrera/productos";
 
 import { PREGUNTA, ROTULOS_DE_RESPUESTA } from "./etiquetas";
@@ -161,6 +166,26 @@ function ElegirCarrera({ carreras, valor, onChange, disabled }: { carreras: Opci
   );
 }
 
+/** Copia la primera capa del aviso de privacidad (para pegarla en el mensaje al externo). */
+function CopiarAviso({ texto, disabled }: { texto: string; disabled: boolean }) {
+  return (
+    <Button
+      variant="outline"
+      size="lg"
+      className="min-h-11 self-start"
+      disabled={disabled}
+      onClick={() => {
+        navigator.clipboard.writeText(texto).then(
+          () => toast.success("Aviso copiado"),
+          () => toast.error("No se pudo copiar"),
+        );
+      }}
+    >
+      Copiar el aviso de privacidad
+    </Button>
+  );
+}
+
 export function Lanzar({
   para,
   carreras,
@@ -169,6 +194,7 @@ export function Lanzar({
   atletaInicial = null,
   solicitudes = [],
   productos = [],
+  avisoDelExterno = null,
 }: {
   para: ParaQuien;
   carreras: OpcionDelCatalogo[];
@@ -178,6 +204,8 @@ export function Lanzar({
   solicitudes?: SolicitudDelAtleta[];
   /** Los activos del catálogo de productos (`leerCatalogoDeProductos`). */
   productos?: ProductoDeNutricion[];
+  /** Externo: la primera capa del aviso de privacidad, para copiarla en el mensaje (`avisoParaCopiar`). */
+  avisoDelExterno?: string | null;
 }) {
   const router = useRouter();
   const [pendiente, startTransition] = React.useTransition();
@@ -187,7 +215,9 @@ export function Lanzar({
   const [catalogo, setCatalogo] = React.useState(catalogoInicial ?? "");
   const [atleta, setAtleta] = React.useState(atletaInicial ?? "");
   const [etiqueta, setEtiqueta] = React.useState("");
-  const [adulto, setAdulto] = React.useState<boolean | null>(null);
+  // El externo: su tramo de edad (con menos de 14, no) y la casilla del entrenador (VALIDACION-DATOS §2 y §6).
+  const [edad, setEdad] = React.useState<EdadDelExterno | null>(null);
+  const [informado, setInformado] = React.useState(false);
   const [r, setR] = React.useState<RespuestasDelFormulario>(inicial ?? {});
   const [delAtleta, setDelAtleta] = React.useState<RespuestasDelFormulario | null>(inicial);
   const [objetivo, setObjetivo] = React.useState(() => enCampos((inicial?.tiempo_objetivo_min ?? 0) * 60));
@@ -234,9 +264,14 @@ export function Lanzar({
     if (r.productos && r.productos.length > 0) respuestas.productos = r.productos;
     if (tiempoMin) respuestas.tiempo_objetivo_min = tiempoMin;
     if (marcaS) respuestas.marca_s = marcaS;
-    const destino = para === "guia" ? { tipo: "guia" as const } : para === "atleta" ? { tipo: "atleta" as const, athlete_id: atleta } : { tipo: "externo" as const, etiqueta };
+    if (para === "externo" && edad === "menos_de_14") {
+      setError(SIN_EXTERNO_MENOR_DE_14);
+      return;
+    }
+    // El servidor valida el externo (`validarDestino`) y pone la versión de la casilla: aquí, el tramo y el «sí».
+    const destino: DestinoPedido = para === "guia" ? { tipo: "guia" } : para === "atleta" ? { tipo: "atleta", athlete_id: atleta } : { tipo: "externo", etiqueta, edad, informado };
     startTransition(async () => {
-      const res = await lanzarAction({ destino, catalogoId: catalogo, respuestas: personal ? respuestas : {}, adulto: para === "externo" ? adulto : null });
+      const res = await lanzarAction({ destino, catalogoId: catalogo, respuestas: personal ? respuestas : {}, adulto: null });
       if (!res.ok) {
         setError(res.error);
         return;
@@ -296,14 +331,25 @@ export function Lanzar({
                 <Fila etiqueta="Etiqueta" id="lanzar-etiqueta">
                   <Input id="lanzar-etiqueta" value={etiqueta} maxLength={60} disabled={pendiente} onChange={(e) => setEtiqueta(e.target.value)} className="h-11" />
                 </Fila>
-                <Fila etiqueta="Mayor de edad">
-                  <div role="radiogroup" aria-label="Mayor de edad" className="flex gap-1.5">
-                    <OptionButton selected={adulto === true} disabled={pendiente} onClick={() => setAdulto(adulto === true ? null : true)}>
-                      Sí
-                    </OptionButton>
-                    <OptionButton selected={adulto === false} disabled={pendiente} onClick={() => setAdulto(adulto === false ? null : false)}>
-                      No
-                    </OptionButton>
+                <Fila etiqueta="Edad">
+                  <div className="flex flex-col gap-1.5">
+                    <div role="radiogroup" aria-label="Edad" className="flex flex-wrap gap-1.5">
+                      {EDADES_DEL_EXTERNO.map((e) => (
+                        <OptionButton key={e} selected={edad === e} disabled={pendiente} onClick={() => setEdad(edad === e ? null : e)}>
+                          {ROTULO_DE_EDAD[e]}
+                        </OptionButton>
+                      ))}
+                    </div>
+                    {edad === "menos_de_14" ? <p className="text-sm text-destructive">{SIN_EXTERNO_MENOR_DE_14}</p> : null}
+                  </div>
+                </Fila>
+                <Fila etiqueta="Privacidad">
+                  <div className="flex flex-col gap-2">
+                    <label className="flex min-h-11 items-center gap-3 text-sm text-foreground">
+                      <input type="checkbox" className="size-5 shrink-0" checked={informado} disabled={pendiente} onChange={(e) => setInformado(e.target.checked)} />
+                      <span>{CASILLA_DEL_EXTERNO}</span>
+                    </label>
+                    {avisoDelExterno ? <CopiarAviso texto={avisoDelExterno} disabled={pendiente} /> : null}
                   </div>
                 </Fila>
               </>
@@ -361,7 +407,7 @@ export function Lanzar({
             {error}
           </p>
         ) : null}
-        <Button size="lg" className="min-h-11 px-5" disabled={pendiente || !catalogo || (para === "atleta" && !atleta) || (para === "externo" && !etiqueta.trim())} onClick={generar}>
+        <Button size="lg" className="min-h-11 px-5" disabled={pendiente || !catalogo || (para === "atleta" && !atleta) || (para === "externo" && (!etiqueta.trim() || edad === null || edad === "menos_de_14" || !informado))} onClick={generar}>
           {pendiente ? "Generando…" : "Generar borrador"}
         </Button>
       </div>

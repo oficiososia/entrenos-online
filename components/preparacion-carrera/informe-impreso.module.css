@@ -213,6 +213,19 @@
 }
 
 /* Fichas de dato: término a la izquierda, valor a la derecha. */
+/* Los mapas del recorrido (entrenos-online, MAPA-RECORRIDO.md): bici y carrera a pie lado a lado; en el móvil, uno bajo otro. Un mapa no se parte al imprimir. */
+.mapas {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 12px;
+  align-items: start;
+}
+
+.mapas > figure {
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+
 .ficha {
   display: grid;
   grid-template-columns: minmax(90px, max-content) minmax(0, 1fr);

@@ -1,12 +1,15 @@
 import { notFound } from "next/navigation";
 
+import { ChatDelAtleta } from "@/components/competiciones/chat-del-atleta";
 import { aplicaLaD7 } from "@/components/competiciones/etiquetas";
 import { filasDelHistorial } from "@/components/competiciones/historial";
 import { Revision, type CanalDisponible, type DatosDeLaRevision } from "@/components/competiciones/revision";
 import { InformeImpreso } from "@/components/preparacion-carrera/informe-impreso";
 import { getCurrentProfile, requireCoachPage } from "@/lib/auth";
 import { esUuid } from "@/lib/grupo-chat/validar";
+import { politicaPrivacidadUrl } from "@/lib/intervals/oauth";
 import { todayIso } from "@/lib/periodization/utils";
+import { leerChatDelAtleta } from "@/lib/preparacion-carrera/chat-del-atleta";
 import { correoDeEntregaParaVer, correoDeLaGuiaParaVer } from "@/lib/preparacion-carrera/correo-html";
 import { enElOrdenDeLaGuia, seccionesSinDatos } from "@/lib/preparacion-carrera/guia-carrera";
 import { fmtFecha } from "@/lib/preparacion-carrera/informe";
@@ -20,6 +23,7 @@ import { esClaveDeSeccion, esOcultable, llevaTexto } from "@/lib/preparacion-car
 import { parametrosEditables, resumenDeCambios, revisionDe, type ParametroEditable } from "@/lib/preparacion-carrera/motor/servidor";
 import { diasEntre, IDS_DE_REGLA } from "@/lib/preparacion-carrera/reglas";
 import { readVapidConfig } from "@/lib/push/config";
+import { leerMapasDeLaFila } from "@/lib/preparacion-carrera/mapa/mapa-base-queries";
 import { createClient } from "@/lib/supabase/server";
 
 /**
@@ -118,6 +122,10 @@ export default async function ExpedientePage({
   const paraVer = foto ? { base: process.env.NEXT_PUBLIC_ATHLETE_APP_URL ?? "https://{app-del-atleta}", carrera: foto, responsable: entrenador, hoy, secciones } : null;
   const correo = !paraVer ? null : x.destinatario.tipo === "peticion" ? correoDeEntregaParaVer({ ...paraVer, fechaD7 }) : e.tipo === "guia" ? correoDeLaGuiaParaVer(paraVer) : null;
 
+  // Los mapas del recorrido de un informe personal (MAPA-RECORRIDO.md), los mismos para el A4 de la revisión
+  // (como en /imprimir) y para la pestaña «Nexo» (como los pinta la página del atleta).
+  const mapas = e.tipo !== "guia" && version?.entradas && version.cifras?.plan ? await leerMapasDeLaFila(supabase, { entradas: version.entradas, cifras: version.cifras }) : [];
+
   const vapid = !!readVapidConfig();
   const canales: CanalDisponible[] =
     x.destinatario.tipo === "atleta"
@@ -186,19 +194,29 @@ export default async function ExpedientePage({
     topes: TOPES_DE_ENMIENDA,
     productos: catalogo?.ok ? catalogo.datos : [],
     atribucionDelTiempo: ATRIBUCION_OPEN_METEO,
+    esExterno: x.destinatario.tipo === "externo",
+    politicaPrivacidadUrl: politicaPrivacidadUrl(),
+    mapas,
   };
 
   // Lo que verá el atleta en Nexo: su pintor DE VERDAD (espejo de Nexo), con la fila tal como la deja
   // `informe_copiar_a_la_fila` al entregar esta versión (versión, foto, cifras, secciones con las enmiendas
   // y `generado_at` = cuándo se creó la versión). Se pinta aquí, en el servidor; la revisión lo enseña a 375 px.
+  // Con los mapas del recorrido (`mapas`, arriba), como los pinta la página del atleta.
   const enNexo =
     x.destinatario.tipo === "atleta" && version?.entradas && version.cifras?.plan ? (
-      <InformeImpreso informe={{ ...e, estado: "listo", version: version.n, entradas: version.entradas, cifras: version.cifras, secciones, generado_at: version.creada_at }} conDondeEntrenar />
+      <InformeImpreso informe={{ ...e, estado: "listo", version: version.n, entradas: version.entradas, cifras: version.cifras, secciones, generado_at: version.creada_at }} conDondeEntrenar mapas={mapas} />
+    ) : null;
+
+  // El chat de su atleta en Nexo (decisión P-2): solo de un informe personal ya entregado; la RLS solo da lo posterior a la política nueva.
+  const chat =
+    x.destinatario.tipo === "atleta" && e.tipo !== "guia" && (e.entregado_at || e.estado === "listo") ? (
+      <ChatDelAtleta lectura={await leerChatDelAtleta(supabase, id)} />
     ) : null;
 
   return (
     <div className="mx-auto flex w-full max-w-[1600px] flex-col px-4 py-4 sm:px-6">
-      <Revision key={`${id}-${n ?? 0}`} datos={datos} enNexo={enNexo} />
+      <Revision key={`${id}-${n ?? 0}`} datos={datos} enNexo={enNexo} chat={chat} />
     </div>
   );
 }

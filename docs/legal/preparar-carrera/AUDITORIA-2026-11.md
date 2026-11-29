@@ -124,7 +124,8 @@ Los validadores rechazan cualquier otra clave, en el código y en la base.
 **M-6 · Open-Meteo puede caer al plan gratuito (no comercial) en producción.**
 - `lib/meteo/open-meteo.ts:61-80`: sin `OPEN_METEO_API_KEY` llama a la API pública. La D-7 y el clima son uso comercial.
 - 🟧 Comprobar la variable en los dos proyectos de Vercel.
-- Propuesta de código (§5): en producción, sin clave, no llamar; la D-7 se queda con el clima típico.
+- Propuesta de código (§5): en producción, sin clave, no llamar; la D-7 se queda con el clima típico. **Descartada.**
+- **Riesgo aceptado por el dueño el 29-nov: plan gratuito no comercial; se cambiará a la clave o a una alternativa (docs/specs/meteo/ALTERNATIVA-OPEN-METEO.md) si hace falta.** Sin clave, las dos apps llaman al gratuito como antes; con clave, a `customer-*`. La atribución CC BY 4.0 sigue.
 
 **M-7 · El plan Hobby de Vercel es de uso no comercial.**
 - Captar clientes para el entrenador con la página pública es uso comercial. «Hobby de momento» está apuntado como riesgo asumido (SEGURIDAD-FORMULARIO).
@@ -203,7 +204,7 @@ Comprobado: `npx tsc --noEmit` pasa en las dos apps. `npx vitest run lib/prepara
 - **`regenerar-d7.ts`:**
   - Fila de gasto: una tabla `private.ia_gasto_cron` o un usuario de sistema.
   - Tope en dólares por pasada, leído de `private.informes_parametros`, como el del chat (`max_chat_gasto_usd_dia`).
-- **`lib/meteo/open-meteo.ts`:** con `VERCEL_ENV === "production"` y sin clave, `hostOpenMeteo` no debería devolver la API gratuita (M-6).
+- ~~**`lib/meteo/open-meteo.ts`:** con `VERCEL_ENV === "production"` y sin clave, `hostOpenMeteo` no debería devolver la API gratuita (M-6).~~ Descartado: riesgo aceptado por el dueño el 29-nov (M-6).
 - **OpenAI (`lib/ai/model-config.ts` y el envoltorio `generate-object-guarded.ts`):**
   - `providerOptions: { openai: { store: false } }` en cada llamada.
   - Para los modelos de razonamiento con herramientas, `include: ["reasoning.encrypted_content"]`.
@@ -247,7 +248,7 @@ Comprobado: `npx tsc --noEmit` pasa en las dos apps. `npx vitest run lib/prepara
 - **OpenAI** (J-03): DPA, compartir datos apagado en la organización, pedir retención cero.
 - **Supabase y Vercel** (J-01, J-02): aceptar los DPA y guardar copia.
 - **Contrato de encargo** (DU-07) con las actividades 11-13 y Anthropic como subencargado de la API.
-- **Vercel:** `OPEN_METEO_API_KEY` en los dos proyectos (M-6); plan Pro antes de la página pública (M-7).
+- **Vercel:** `OPEN_METEO_API_KEY` en los dos proyectos cuando se contrate (M-6, hoy riesgo aceptado); plan Pro antes de la página pública (M-7).
 - **Registro y política:** apuntar «cláusulas tipo (DPA de Anthropic, módulos 2 y 3)» como garantía de la transferencia (REGISTRO §3; política §6).
 
 ## 7. Preguntas para el abogado

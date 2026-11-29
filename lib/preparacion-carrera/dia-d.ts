@@ -36,6 +36,8 @@ export type OrigenDeLaHora = { tipo: "regla"; regla: IdDeRegla; grado: Grado } |
 
 export interface FilaDelDiaD {
   clave: ClaveDelDiaD;
+  /** Solo en la fila de `cafeina`: los avisos que la acompañan (`avisosDeCafeina`). Las filas de antes del 29-nov no los traen. */
+  avisos?: AvisoDeCafeina[];
   /** «a_las» una hora; «antes_de» una hora límite; «entre» `hora` y `hasta`. */
   modo: "a_las" | "antes_de" | "entre";
   hora: string;
@@ -61,6 +63,49 @@ export const TEXTO_DEL_DIA_D: Record<ClaveDelDiaD, string> = {
 };
 
 const HORA = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+/*
+ * LOS AVISOS DE LA CAFEÍNA (VALIDACION-SALUD-CONSUMO.md §2.3, 29-nov): van con
+ * la fila de la cafeína, como claves (sin texto libre en `cifras`):
+ *   · `cuenta_el_desayuno`: el tope de la EFSA es de TODAS las fuentes, así
+ *     que el café o la bebida con cafeína del desayuno cuenta dentro (siempre);
+ *   · `con_calor`: la EFSA solo la evaluó en condiciones normales; con la
+ *     banda ALTA de bebida (WBGT o, sin él, el aire) no se quita: se avisa y el
+ *     entrenador la confirma en la revisión;
+ *   · `por_la_tarde`: con salida a partir de las 17:00 puede quitar el sueño.
+ */
+export const AVISOS_DE_CAFEINA = ["cuenta_el_desayuno", "con_calor", "por_la_tarde"] as const;
+export type AvisoDeCafeina = (typeof AVISOS_DE_CAFEINA)[number];
+
+/** Desde esta hora de salida, el aviso del sueño. */
+export const SALIDA_DE_TARDE = "17:00";
+
+/**
+ * Lo que dice cada aviso, con las palabras de §2.3: UN sitio para estas frases
+ * (los pintores las piden con `avisosDeLaCafeina` de `pintar-tomas.ts`, que
+ * llama aquí). `mg`: el tope de toda la carrera (R11).
+ */
+export function textoDeAvisoDeCafeina(a: AvisoDeCafeina, mg: number): string {
+  if (a === "cuenta_el_desayuno") return `Los ${mg} mg incluyen el café o la bebida con cafeína del desayuno y de la víspera.`;
+  if (a === "con_calor") return "Con calor, su seguridad no está estudiada: confírmalo con tu entrenador.";
+  return "Con la salida por la tarde o por la noche, la cafeína puede quitarte el sueño.";
+}
+
+/** Los avisos que tocan (vacío sin cafeína): `calor` = la banda alta de bebida; `hora_salida` en «HH:MM». */
+export function clavesDeLosAvisosDeCafeina(o: { aplica: boolean; calor: boolean; hora_salida: string | null }): AvisoDeCafeina[] {
+  if (!o.aplica) return [];
+  const fuera: AvisoDeCafeina[] = ["cuenta_el_desayuno"];
+  if (o.calor) fuera.push("con_calor");
+  const h = o.hora_salida?.trim() ?? "";
+  if (HORA.test(h) && h >= SALIDA_DE_TARDE) fuera.push("por_la_tarde");
+  return fuera;
+}
+
+/** Los avisos de la cafeína de este plan (vacío si no hay cafeína). */
+export function avisosDeCafeina(plan: Pick<PlanDelInforme, "cafeina" | "bebida">, horaSalida: string | null): AvisoDeCafeina[] {
+  return clavesDeLosAvisosDeCafeina({ aplica: plan.cafeina.aplica, calor: plan.bebida.banda === "alta", hora_salida: horaSalida });
+}
+
 const ORDEN: Record<ClaveDelDiaD, number> = Object.fromEntries(CLAVES_DEL_DIA_D.map((k, i) => [k, i])) as Record<ClaveDelDiaD, number>;
 
 export interface CarreraDelDiaD {
@@ -84,7 +129,7 @@ export function diaD(plan: PlanDelInforme, carrera: CarreraDelDiaD): DiaD | null
   // R11 con las dos respuestas en «sí» (NUTRICION-TOMAS §12 P3), y solo si el tope de la carrera deja algo tras las tomas.
   if (plan.cafeina.aplica && (plan.cafeina.antes_mg_max ?? plan.cafeina.mg_max_toma) > 0) {
     const h = horaMenos(salida, plan.cafeina.minutos_antes / 60);
-    if (h) filas.push({ clave: "cafeina", modo: "a_las", hora: h, hasta: null, origen: regla(plan.cafeina) });
+    if (h) filas.push({ clave: "cafeina", modo: "a_las", hora: h, hasta: null, origen: regla(plan.cafeina), avisos: avisosDeCafeina(plan, salida) });
   }
   if (c.sin_comer_antes_de_nadar_min) {
     const h = horaMenos(salida, c.sin_comer_antes_de_nadar_min / 60);

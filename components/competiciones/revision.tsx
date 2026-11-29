@@ -71,6 +71,7 @@ import { esDelCatalogo, type ProductoDeNutricion, type ProductoElegido } from "@
 import type { CambioMaterial, ComparacionConLaEntregada, DecisionDeLaD7, FaseDeLaBandeja, ModoD7 } from "@/lib/preparacion-carrera/motor/ciclo";
 import type { Canal, Enmienda, VersionLigera } from "@/lib/preparacion-carrera/motor/queries";
 import type { ParametroEditable } from "@/lib/preparacion-carrera/motor/servidor";
+import type { PlanoParaPintar } from "@/lib/preparacion-carrera/mapa/plano";
 import type { PlanDelInforme } from "@/lib/preparacion-carrera/plan";
 import { cn } from "@/lib/utils";
 
@@ -157,9 +158,15 @@ export interface DatosDeLaRevision {
   productos?: ProductoDeNutricion[];
   /** El crédito de Open-Meteo para el A4 (lo pone la página: `open-meteo.ts` es del servidor). */
   atribucionDelTiempo?: string | null;
+  /** Una persona externa (sin cuenta): su A4 lleva en la portada el aviso de privacidad. */
+  esExterno?: boolean;
+  /** La URL absoluta de la política (`politicaPrivacidadUrl()`, del servidor), para ese aviso. */
+  politicaPrivacidadUrl?: string | null;
+  /** Los mapas del recorrido (`leerMapasDeLaFila`, en el servidor): el A4 de la revisión los pinta como /imprimir. */
+  mapas?: readonly PlanoParaPintar[] | null;
 }
 
-type Pestana = "vista" | "cifras" | "secciones" | "historial";
+type Pestana = "vista" | "cifras" | "secciones" | "historial" | "chat";
 
 /** Lo que se ve de una guía en la columna de la vista; y de un informe personal. */
 type VistaDeGuia = FormatoDeLaVista | "textos" | "correo";
@@ -756,7 +763,17 @@ const VISIBILIDAD: Record<ReturnType<typeof visibilidadEnLaTabla>, React.ReactNo
 
 /* ── La pantalla ──────────────────────────────────────────────────────────── */
 
-export function Revision({ datos, enNexo = null }: { datos: DatosDeLaRevision; /** El informe pintado por el pintor de Nexo (en el servidor); null = no le llega por Nexo. */ enNexo?: React.ReactNode }) {
+export function Revision({
+  datos,
+  enNexo = null,
+  chat = null,
+}: {
+  datos: DatosDeLaRevision;
+  /** El informe pintado por el pintor de Nexo (en el servidor); null = no le llega por Nexo. */
+  enNexo?: React.ReactNode;
+  /** El chat del atleta en Nexo (`chat-del-atleta.tsx`, decisión P-2); null = no hay (no es de Nexo o no se ha entregado). */
+  chat?: React.ReactNode;
+}) {
   const router = useRouter();
   const [pestana, setPestana] = React.useState<Pestana>("vista");
   const [verGuia, setVerGuia] = React.useState<VistaDeGuia>("movil");
@@ -786,7 +803,23 @@ export function Revision({ datos, enNexo = null }: { datos: DatosDeLaRevision; /
     const aprobada = w.estado === "aprobada" || w.estado === "entregada";
     return {
       aprobada,
-      datos: { carrera: w.foto, cifras: w.cifras, secciones: datos.secciones, respuestas: w.respuestas, version: w.n, fecha: null, hoy: datos.hoy, para: datos.para, entrenador: datos.entrenador, entorno: w.entorno ?? null, atribucionDelTiempo: datos.atribucionDelTiempo ?? null },
+      datos: {
+        carrera: w.foto,
+        cifras: w.cifras,
+        secciones: datos.secciones,
+        respuestas: w.respuestas,
+        version: w.n,
+        fecha: null,
+        hoy: datos.hoy,
+        para: datos.para,
+        entrenador: datos.entrenador,
+        entorno: w.entorno ?? null,
+        atribucionDelTiempo: datos.atribucionDelTiempo ?? null,
+        mapas: datos.mapas ?? null,
+        informeId: datos.informeId,
+        esExterno: datos.esExterno ?? false,
+        politicaPrivacidadUrl: datos.politicaPrivacidadUrl ?? null,
+      },
     };
   }, [datos]);
   const conflictoDe = (clave: string) => datos.enmiendasVigentes.find((e) => datos.conflictos.includes(e.id) && e.ruta.split(".").slice(1).join(".") === clave);
@@ -1216,6 +1249,7 @@ export function Revision({ datos, enNexo = null }: { datos: DatosDeLaRevision; /
     ["cifras", "Cifras"],
     ["secciones", "Secciones"],
     ["historial", "Historial"],
+    ...(chat ? ([["chat", "Chat"]] satisfies Array<[Pestana, string]>) : []),
   ];
 
   return (
@@ -1270,6 +1304,7 @@ export function Revision({ datos, enNexo = null }: { datos: DatosDeLaRevision; /
           <div className={cn(pestana !== "cifras" && "hidden xl:block")}>{cifras}</div>
           <div className={cn(pestana !== "secciones" && "hidden xl:block")}>{secciones}</div>
           <div className={cn(pestana !== "historial" && "hidden xl:block")}>{historial}</div>
+          {chat ? <div className={cn(pestana !== "chat" && "hidden xl:block")}>{chat}</div> : null}
         </div>
       </div>
 

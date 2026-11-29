@@ -41,11 +41,29 @@ export const OBLIGATORIOS: readonly TipoDeConsentimiento[] = ["terminos", "salud
 /**
  * La versión vigente de cada texto. Cambia el texto ⇒ cambia la versión (y a
  * quien tenía la anterior se le vuelve a preguntar al entrar, si es obligatorio).
+ * `terminos` acepta los términos Y la política de privacidad: cambia también
+ * cuando cambia la POLÍTICA (art. 13.3 RGPD: informar antes de un uso nuevo).
+ * La de 29-nov-2026 publica «Preparar la carrera» (`privacidad-2026-11-29.1`)
+ * y que el entrenador puede leer el chat de la carrera: la RLS del entrenador
+ * sobre `chat_carrera_mensajes` solo deja ver lo POSTERIOR a aceptar esta
+ * versión o una nueva (migración 20261129130000; compara el texto de la
+ * versión, así que el formato `terminos-AAAA-MM-DD.N` no se cambia).
  */
 export const VERSIONES: Record<TipoDeConsentimiento, string> = {
-  terminos: "terminos-2026-11-10.1",
+  terminos: "terminos-2026-11-29.1",
   salud: "salud-2026-11-10.1",
   ia_salud: "ia-salud-2026-11-10.1",
+};
+
+/**
+ * Lo que cambió en la versión vigente, para la pantalla que la vuelve a pedir
+ * al entrar (`app/consentimientos/` de Nexo): el «aviso en la app» de una
+ * versión nueva de la política (VALIDACION-DATOS §10, decisión P-4).
+ */
+export const NOVEDAD_DE_LA_VERSION: Partial<Record<TipoDeConsentimiento, string>> = {
+  terminos:
+    "Hemos cambiado la política de privacidad (29-nov-2026): explica «Preparar la carrera» (qué datos usa, la IA que redacta y cuánto se guarda) " +
+    "y que tu entrenador puede leer tus conversaciones del chat de la carrera desde que la aceptes.",
 };
 
 /** El correo de contacto (`CONTACTO_DATOS` de entrenos-atleta/lib/legal/titular.ts; un test vigila que coinciden). */

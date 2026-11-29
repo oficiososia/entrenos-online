@@ -1,0 +1,152 @@
+/** @jsxRuntime automatic */
+/**
+ * EL MAPA DEL RECORRIDO (docs/specs/preparar-carrera/MAPA-RECORRIDO.md §3): un SVG en
+ * línea, sin JS ni dependencias, que sirve igual en `renderToStaticMarkup` (la guía), en
+ * el navegador y al imprimir (vectorial en A4). La base y lo de encima ya vienen en
+ * coordenadas del lienzo (`planoParaPintar`, `lib/preparacion-carrera/mapa/plano.ts`):
+ * aquí solo se dibuja. Sin clases de CSS de nadie (va en la guía, en el A4 del
+ * entrenador y en Nexo, cada uno con su hoja de estilos): estilos en línea y la letra,
+ * la de la página.
+ *
+ * El crédito va IMPRESO y a la vista bajo el mapa (VALIDACION-SALUD-CONSUMO §6.4).
+ *
+ * ESPEJO idéntico en entrenos-atleta (el original es este).
+ */
+import { COLORES_DEL_PUESTO, type ColorDelPuesto } from "@/lib/preparacion-carrera/colores-de-avituallamiento";
+import { LETRA_DEL_NOMBRE } from "@/lib/preparacion-carrera/mapa/base";
+import { CADA_KM, COLORES_DEL_LUGAR, MEDIDAS_DEL_PLANO, NOMBRE_DEL_LUGAR, type PlanoParaPintar } from "@/lib/preparacion-carrera/mapa/plano";
+
+const TINTA = "#121a26";
+const LATON = "#b08a4a";
+const GRIS = "#5b6270";
+const TEXTO_DEL_PUESTO: Record<ColorDelPuesto, string> = { agua: "agua o isotónica", solido: "con sólido", gel: "con geles" };
+const TONO: Record<"salida" | "meta" | "juntos", string> = { salida: TINTA, meta: LATON, juntos: TINTA };
+
+const punto = (color: string) => <span style={{ display: "inline-block", width: 9, height: 9, borderRadius: 999, background: color, flex: "none" }} />;
+
+export function MapaDeLaCarrera({
+  plano,
+  titulo,
+  leyendaDePuestos = true,
+  className,
+}: {
+  plano: PlanoParaPintar;
+  /** Para el lector de pantalla: «Mapa del recorrido de la bici». */
+  titulo: string;
+  /** La leyenda de los colores de los puestos (la guía ya la lleva al pie de la hoja). */
+  leyendaDePuestos?: boolean;
+  className?: string;
+}) {
+  const b = plano.base;
+  const c = b.colores;
+  const M = MEDIDAS_DEL_PLANO;
+  const trazo = { fill: "none", strokeLinecap: "round", strokeLinejoin: "round" } as const;
+  const leyenda = [
+    ...(leyendaDePuestos ? plano.leyenda.puestos.map((p) => ({ clave: p, color: COLORES_DEL_PUESTO[p], texto: TEXTO_DEL_PUESTO[p] })) : []),
+    ...plano.leyenda.lugares.map((l) => ({ clave: l, color: COLORES_DEL_LUGAR[l], texto: NOMBRE_DEL_LUGAR[l] })),
+  ];
+  return (
+    <figure className={className} style={{ margin: 0, display: "grid", gap: 5, minWidth: 0 }}>
+      <svg viewBox={`0 0 ${b.ancho} ${b.alto}`} role="img" aria-label={titulo} style={{ display: "block", width: "100%", height: "auto", borderRadius: 6, fontFamily: "inherit" }}>
+        <rect x="0" y="0" width={b.ancho} height={b.alto} fill={c.fondo} />
+        {b.capas.verde && <path d={b.capas.verde} fill={c.verde} />}
+        {b.capas.agua && <path d={b.capas.agua} fill={c.agua} />}
+        {b.capas.rios && <path d={b.capas.rios} stroke={c.agua} strokeWidth="3" {...trazo} />}
+        {b.capas.tren && <path d={b.capas.tren} stroke={c.tren} strokeWidth="2" strokeDasharray="6 4" fill="none" />}
+        {b.capas.vias.local && <path d={b.capas.vias.local} stroke={c.via_local} strokeWidth="2.4" {...trazo} />}
+        {b.capas.vias.secundaria && (
+          <>
+            <path d={b.capas.vias.secundaria} stroke={c.via_borde} strokeWidth="6" {...trazo} />
+            <path d={b.capas.vias.secundaria} stroke={c.via} strokeWidth="3.6" {...trazo} />
+          </>
+        )}
+        {b.capas.vias.principal && (
+          <>
+            <path d={b.capas.vias.principal} stroke={c.via_borde} strokeWidth="8" {...trazo} />
+            <path d={b.capas.vias.principal} stroke={c.via} strokeWidth="5.2" {...trazo} />
+          </>
+        )}
+        {plano.linea && (
+          <>
+            <path d={plano.linea} stroke="#fff" strokeWidth={M.linea * 2} {...trazo} />
+            <path d={plano.linea} stroke={TINTA} strokeWidth={M.linea} {...trazo} />
+          </>
+        )}
+        {/* Los nombres, encima de la línea (con su halo blanco): que la línea no tape un pueblo. */}
+        {b.nombres.map((n) => (
+          <text
+            key={`${n.texto}-${n.x}-${n.y}`}
+            x={n.x}
+            y={n.y}
+            textAnchor="middle"
+            fontSize={LETRA_DEL_NOMBRE[n.rango]}
+            fontWeight={n.rango === 1 ? 700 : 600}
+            fill={n.rango === 3 ? GRIS : "#3a4250"}
+            stroke="#fff"
+            strokeWidth="4"
+            strokeLinejoin="round"
+            paintOrder="stroke"
+            letterSpacing={n.rango === 3 ? "1" : undefined}
+          >
+            {n.rango === 3 ? n.texto.toUpperCase() : n.texto}
+          </text>
+        ))}
+        {plano.hitos.map((h) => (
+          <g key={h.km}>
+            <line x1={h.x} y1={h.y} x2={h.ex} y2={h.ey} stroke={TINTA} strokeOpacity=".45" strokeWidth="1.5" />
+            <circle cx={h.ex} cy={h.ey} r={M.radioHito} fill="#fff" stroke={TINTA} strokeWidth="1.8" />
+            <text x={h.ex} y={h.ey + M.letraHito * 0.36} textAnchor="middle" fontSize={h.km >= 100 ? M.letraHito * 0.8 : M.letraHito} fontWeight="800" fill={TINTA}>
+              {h.km}
+            </text>
+          </g>
+        ))}
+        {plano.puestos.map((q, i) => (
+          <circle key={i} cx={q.x} cy={q.y} r={M.radioPuesto} fill={COLORES_DEL_PUESTO[q.color]} stroke="#fff" strokeWidth="3" />
+        ))}
+        {plano.lugares.map((l, i) => (
+          <g key={`${l.tipo}-${l.n ?? i}`}>
+            <circle cx={l.x} cy={l.y} r={M.radioLugar} fill={COLORES_DEL_LUGAR[l.tipo]} stroke="#fff" strokeWidth="3" />
+            {l.n !== null && (
+              <text x={l.x} y={l.y + M.letraLugar * 0.36} textAnchor="middle" fontSize={M.letraLugar} fontWeight="800" fill="#fff">
+                {l.n}
+              </text>
+            )}
+          </g>
+        ))}
+        {plano.extremos.map((e) => (
+          <g key={e.etiqueta}>
+            <line x1={e.x} y1={e.y} x2={Math.min(Math.max(e.x, e.caja.x), e.caja.x + e.caja.ancho)} y2={Math.min(Math.max(e.y, e.caja.y), e.caja.y + e.caja.alto)} stroke={TONO[e.tono]} strokeWidth="3" />
+            <circle cx={e.x} cy={e.y} r="12" fill={TONO[e.tono]} stroke={e.tono === "juntos" ? LATON : "#fff"} strokeWidth="4" />
+            <rect x={e.caja.x} y={e.caja.y} width={e.caja.ancho} height={e.caja.alto} rx="9" fill={TONO[e.tono]} stroke="#fff" strokeWidth="2.5" />
+            <text x={e.caja.x + 13} y={e.caja.y + M.letraEtiqueta + 4} fontSize={M.letraEtiqueta} fontWeight="800" letterSpacing="1.2" fill="#f7f5f0">
+              {e.etiqueta}
+            </text>
+            {e.nombre && (
+              <text x={e.caja.x + 13} y={e.caja.y + M.letraEtiqueta + M.letraNombre + 11} fontSize={M.letraNombre} fontWeight="600" fill="#f7f5f0" fillOpacity=".92">
+                {e.nombre}
+              </text>
+            )}
+          </g>
+        ))}
+      </svg>
+      <figcaption style={{ display: "grid", gap: 3, fontSize: 10, lineHeight: 1.35, color: GRIS }}>
+        {(leyenda.length > 0 || plano.leyenda.hitos) && (
+          <span style={{ display: "flex", flexWrap: "wrap", gap: "2px 10px" }}>
+            {leyenda.map((x) => (
+              <span key={x.clave} style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+                {punto(x.color)} {x.texto}
+              </span>
+            ))}
+            {plano.leyenda.hitos && (
+              <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+                <span style={{ display: "inline-grid", placeItems: "center", width: 12, height: 12, borderRadius: 999, border: `1px solid ${TINTA}`, fontSize: 7, fontWeight: 800, color: TINTA }}>{CADA_KM}</span> un hito cada {CADA_KM} km
+              </span>
+            )}
+          </span>
+        )}
+        {plano.nota && <span>Línea: {plano.nota}.</span>}
+        <span>{plano.credito}</span>
+      </figcaption>
+    </figure>
+  );
+}

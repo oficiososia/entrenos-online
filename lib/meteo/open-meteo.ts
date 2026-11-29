@@ -60,8 +60,11 @@ export const ATRIBUCION_OPEN_METEO_ENLACE = "Datos: Open-Meteo.com · CC BY 4.0"
 /**
  * La clave del plan de pago (`OPEN_METEO_API_KEY`, la suscripción de la app).
  * Con ella se llama a `customer-api.open-meteo.com` con `apikey=`; sin ella
- * (desarrollo, una rama sin la variable), al plan gratuito, que es NO
- * comercial: en producción tiene que estar puesta.
+ * (desarrollo, una rama sin la variable, y hoy también producción), al plan
+ * gratuito, que es NO comercial. Riesgo aceptado por el dueño el 29-nov (M-6,
+ * VALIDACION-SALUD-CONSUMO.md §6.1): sin clave se sigue llamando al gratuito; se
+ * cambiará a la clave o a una alternativa
+ * (docs/specs/meteo/ALTERNATIVA-OPEN-METEO.md) si hace falta.
  */
 export function claveOpenMeteo(): string | null {
   const k = typeof process !== "undefined" ? process.env.OPEN_METEO_API_KEY?.trim() : undefined;

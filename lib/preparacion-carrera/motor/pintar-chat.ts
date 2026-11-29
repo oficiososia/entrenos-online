@@ -105,7 +105,8 @@ export function seccionDeLaConsulta(herramienta: string, entrada: unknown): Clav
       // La normativa no se oculta (aunque se oculte la lista de material).
       return e.campo === "normativa" ? null : "prueba";
     case "cifra_del_informe":
-      if (e.clave === "hidratos" || e.clave === "bandas") return "nutricion";
+      // Las tomas son de «Hidratos, bebida y sodio» (NUTRICION-TOMAS §7): con ella se ocultan.
+      if (e.clave === "hidratos" || e.clave === "bandas" || e.clave === "tomas") return "nutricion";
       if (e.clave === "ritmo") return "gestion";
       if (e.clave === "duracion") return "resumen";
       if (e.clave === "tiempo") return "tiempo";

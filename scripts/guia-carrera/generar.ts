@@ -13,7 +13,9 @@
  * entrenador en Competiciones. Aquí solo entra lo del PINTADO: la marca (el
  * nombre del perfil del entrenador o `--entrenador`) y el contacto
  * (`--whatsapp`, `--correo`), las fotos, el perfil de desnivel (la altimetría
- * del catálogo, `extra.altimetria`; o un `--gpx` oficial, que manda) y los mapas.
+ * del catálogo, `extra.altimetria`; o un `--gpx` oficial, que manda), los mapas
+ * del recorrido (SVG, de la línea y la base del catálogo: MAPA-RECORRIDO.md) y el
+ * de «Alrededores» (PNG, `mapa.ts`).
  *
  * NO ESCRIBE en la base (clave de servicio, solo SELECT) ni en el repo: los PDF
  * van a `--salida=` (por defecto, la carpeta temporal del sistema). NO llama a
@@ -29,8 +31,10 @@
  *     --informe=<id> [--entrenador="Club"] [--whatsapp=+34600000000] [--correo=hola@club.es] \
  *     [--gpx=<gpx oficial>] [--fotos=<carpeta>] [--formato=movil|a4|los-dos] [--salida=<carpeta>] \
  *     [--capturas=<carpeta>] [--sin-red]
- *   (con `--fichero`, `--altimetria=<perfiles.json>` toma el perfil de la pasada en seco
- *   de `scripts/catalogo/perfiles-de-desnivel.ts`)
+ *   `--altimetria=<perfiles.json>` toma el perfil y la línea de la pasada en seco de
+ *   `scripts/catalogo/perfiles-de-desnivel.ts`, y `--mapa=<mapas.json>` la base de los
+ *   mapas de esa misma pasada (para VER el diseño antes del `--apply`; con `--informe`
+ *   también: mandan sobre lo del catálogo)
  *   npx tsx --tsconfig scripts/eval/tsconfig.json scripts/guia-carrera/generar.ts \
  *     --fichero=docs/specs/preparar-carrera/datos/medias-maratones-espana-2027.json --clave=maraton-sevilla --edicion=2027 […]
  */
@@ -45,8 +49,9 @@ import { ATRIBUCION_OPEN_METEO } from "@/lib/meteo/open-meteo";
 import { htmlDeLaGuia, PAGINA_DE_LA_GUIA } from "@/lib/preparacion-carrera/guia-html";
 import { recursosDeLaGuia } from "@/lib/preparacion-carrera/guia-recursos";
 import { abiertoEn } from "@/lib/preparacion-carrera/horario-osm";
+import { mapaBaseDe, type MapaBaseDeLaCarrera } from "@/lib/preparacion-carrera/mapa/base";
+import { leerLoDelMapa } from "@/lib/preparacion-carrera/mapa/mapa-base-queries";
 import { CLAVE_EN_EXTRA, altimetriaDe, type AltimetriaDeLaCarrera } from "@/lib/preparacion-carrera/perfil/altimetria";
-import { leerAltimetria } from "@/lib/preparacion-carrera/perfil/altimetria-queries";
 import type { PuntoDeRuta } from "@/lib/rutas/forma-de-la-ruta";
 import { leerGpx } from "@/lib/rutas/gpx";
 
@@ -68,10 +73,10 @@ const RETIRADOS: Record<string, string> = {
 
 const MARCA_DE_PRUEBA = "Prueba de diseño · sin aprobar · no repartir";
 
-/** Tamaño de cada formato: página (mm) y ancho en píxeles CSS (96 ppp, `PAGINA_DE_LA_GUIA`) y el alto de los mapas. */
-const FORMATOS: Record<FormatoDeLaGuia, { ancho_mm: number; alto_mm: number; px: number; mapaRecorrido: number; mapaAlrededores: number }> = {
-  movil: { ...PAGINA_DE_LA_GUIA.movil, mapaRecorrido: 440, mapaAlrededores: 430 },
-  a4: { ...PAGINA_DE_LA_GUIA.a4, mapaRecorrido: 500, mapaAlrededores: 500 },
+/** Tamaño de cada formato: página (mm) y ancho en píxeles CSS (96 ppp, `PAGINA_DE_LA_GUIA`) y el alto del mapa de «Alrededores». */
+const FORMATOS: Record<FormatoDeLaGuia, { ancho_mm: number; alto_mm: number; px: number; mapaAlrededores: number }> = {
+  movil: { ...PAGINA_DE_LA_GUIA.movil, mapaAlrededores: 430 },
+  a4: { ...PAGINA_DE_LA_GUIA.a4, mapaAlrededores: 500 },
 };
 
 /** Los puntos de un GPX OFICIAL con el lector de Mis rutas (`lib/rutas/gpx.ts`, espejo en Nexo). */
@@ -85,11 +90,17 @@ function hoyEnMadrid(): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Madrid", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
 }
 
-/** La altimetría guardada en el catálogo (solo SELECT); sin ella la hoja lo dice. */
-async function altimetriaDelCatalogo(clave: string, edicion: number): Promise<AltimetriaDeLaCarrera | null> {
-  const r = await leerAltimetria(clienteDeServicio(), clave, edicion);
-  if (r.error) console.log(`  · no se pudo leer la altimetría del catálogo (${r.error}): sin perfil`);
-  return r.altimetria;
+/** La altimetría y la base de los mapas guardadas en el catálogo (solo SELECT); sin ellas la hoja lo dice. */
+async function loDelCatalogo(clave: string, edicion: number): Promise<{ altimetria: AltimetriaDeLaCarrera | null; mapaBase: MapaBaseDeLaCarrera | null }> {
+  const r = await leerLoDelMapa(clienteDeServicio(), clave, edicion);
+  if (r.error) console.log(`  · no se pudo leer el catálogo (${r.error}): sin perfil ni mapa`);
+  return { altimetria: altimetriaDe(r.extra), mapaBase: r.mapaBase };
+}
+
+/** La base de los mapas de una carrera en el `mapas.json` de la pasada en seco. */
+function mapaDeLaPasada(ruta: string, clave: string): MapaBaseDeLaCarrera | null {
+  const r = (JSON.parse(readFileSync(ruta, "utf8")) as Array<{ clave: string; mapa_base: unknown }>).find((x) => x.clave === clave);
+  return r ? mapaBaseDe(r.mapa_base) : null;
 }
 
 /** La altimetría de una carrera en el `perfiles.json` de la pasada en seco (para ver el diseño). */
@@ -139,14 +150,17 @@ async function main(): Promise<void> {
   console.log(`  · presentada por: ${entrenador.nombre ?? "(sin nombre)"}${perfil?.display_name ? " (de su perfil)" : ""}`);
   if (!entrenador.whatsapp && !entrenador.correo) console.log("  · sin --whatsapp ni --correo: el cierre no lleva botón de contacto");
   const ruta = arg("gpx") ? leerGpxOficial(resolve(arg("gpx")!)) : null;
-  const altimetria = informe ? await altimetriaDelCatalogo(foto.clave, foto.edicion) : arg("altimetria") ? altimetriaDeLaPasada(resolve(arg("altimetria")!), foto.clave) : null;
+  const delCatalogo = informe ? await loDelCatalogo(foto.clave, foto.edicion) : { altimetria: null, mapaBase: null };
+  const altimetria = arg("altimetria") ? altimetriaDeLaPasada(resolve(arg("altimetria")!), foto.clave) : delCatalogo.altimetria;
+  const mapaBase = arg("mapa") ? mapaDeLaPasada(resolve(arg("mapa")!), foto.clave) : delCatalogo.mapaBase;
   console.log(`  · perfil de desnivel: ${ruta ? "el --gpx" : altimetria ? Object.keys(altimetria).join(" y ") : "no hay"}`);
+  console.log(`  · mapas del recorrido: ${mapaBase ? Object.keys(mapaBase.mapas).join(" y ") : "no hay base (la hoja sale sin mapa)"}`);
   // Las bajadas (2000 px, fuera del repo) si están; si no, las públicas de Wikimedia que pinta la app.
   const locales = leerFotos(resolve(arg("fotos") ?? join(carpetaPorDefecto(), "fotos")), foto.clave);
   if (locales.aviso) console.log(`  · ${locales.aviso}; van las de Wikimedia por URL`);
   const fotos = locales.aviso ? fotosDeLaCarrera(foto.clave) : locales.fotos;
 
-  const guia = guiaDeLaCarrera(estructura, { hoy, ruta, altimetria, abiertoEn, fotos, entrenador });
+  const guia = guiaDeLaCarrera(estructura, { hoy, ruta, altimetria, mapaBase, abiertoEn, fotos, entrenador });
   if (guia.ocultas.length > 0) console.log(`  · ocultas por el entrenador: ${guia.ocultas.join(", ")}`);
   const clave = `${foto.clave}-${foto.edicion}-${etiqueta}`;
 
@@ -157,19 +171,14 @@ async function main(): Promise<void> {
   try {
     for (const formato of formatos) {
       const F = FORMATOS[formato];
-      const ruta0 = guia.recorrido.linea;
-      const peticiones: PeticionDeMapa[] = [
-        { ancho: F.px, alto: F.mapaRecorrido, puntos: guia.mapa.filter((p) => p.clase === "salida" || p.clase === "meta"), linea: ruta0, ladoMinimoM: 2200 },
-        { ancho: F.px, alto: F.mapaAlrededores, puntos: guia.mapa, linea: null, ladoMinimoM: 1400 },
-      ];
-      const [recorrido, alrededores] = sinRed ? [null, null] : await pintarMapas(navegador, peticiones);
+      const peticiones: PeticionDeMapa[] = [{ ancho: F.px, alto: F.mapaAlrededores, puntos: guia.mapa, ladoMinimoM: 1400 }];
+      const [alrededores] = sinRed ? [null] : await pintarMapas(navegador, peticiones);
       const dataUri = (b: Buffer | null | undefined) => (b ? `data:image/png;base64,${b.toString("base64")}` : null);
       const html = htmlDeLaGuia(
         {
           guia,
           formato,
-          mapas: { recorrido: dataUri(recorrido), alrededores: dataUri(alrededores) },
-          conRelieve: !!ruta0,
+          mapas: { alrededores: dataUri(alrededores) },
           marcaDePrueba,
           atribucionDelTiempo: guia.tiempo.origen === "prevision" ? ATRIBUCION_OPEN_METEO : null,
         },

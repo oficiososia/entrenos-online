@@ -74,6 +74,37 @@
   margin-top: auto;
 }
 
+/* La segunda capa del aviso de privacidad del externo: bajo «Antes de usar», menuda (cabe en la hoja de la portada). */
+.privacidad-externo {
+  margin: 10px var(--m) 0;
+  padding: 8px 14px 6px;
+  border-radius: var(--radio);
+  border: 1px solid var(--linea);
+  background: var(--blanco);
+  color: var(--tinta-3);
+}
+
+.privacidad-externo h2 {
+  font-size: 11px;
+  font-weight: 900;
+  color: var(--tinta);
+}
+
+.privacidad-externo ul {
+  margin-top: 4px;
+  padding-left: 14px;
+  columns: 2;
+  column-gap: 22px;
+  font-size: 9.5px;
+  line-height: 1.38;
+}
+
+.privacidad-externo li {
+  break-inside: avoid;
+  margin-bottom: 2px;
+  overflow-wrap: anywhere;
+}
+
 /* ── El papel que fluye ────────────────────────────────────────────────── */
 
 .flujo {
@@ -88,6 +119,19 @@
 
 .capitulo + .capitulo {
   margin-top: 30px;
+}
+
+/* Los mapas del recorrido (MAPA-RECORRIDO.md): uno, o bici y carrera a pie lado a lado; en estrecho, uno bajo otro. Un mapa no se parte entre páginas. */
+.mapas-del-informe {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 14px;
+  align-items: start;
+}
+
+.mapas-del-informe > figure {
+  break-inside: avoid;
+  page-break-inside: avoid;
 }
 
 .capitulo .cabecera {
@@ -594,8 +638,13 @@
     font-size: 22px;
   }
 
-  .antes ul {
+  .antes ul,
+  .privacidad-externo ul {
     columns: 1;
+  }
+
+  .privacidad-externo ul {
+    font-size: 11px;
   }
 
   .informe .cabecera h2 {

@@ -19,6 +19,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 import { GuiaCarrera, type FormatoDeLaGuia, type PropsDeLaGuia } from "@/components/preparacion-carrera/guia-carrera";
 import type { GuiaDeCarrera } from "./guia-carrera";
+import { conMarcaDeIa } from "./marca-de-ia";
 
 /** La letra (`@font-face` en `data:`) y el CSS de la guía (`guia-recursos.ts` los lee del disco). */
 export interface RecursosDeLaGuia {
@@ -65,16 +66,18 @@ export function htmlDeLaGuia(d: DocumentoDeLaGuia, recursos: RecursosDeLaGuia): 
   const { enNavegador = false, imprimirAlAbrir = false, ...props } = d;
   const cuerpo = renderToStaticMarkup(createElement(GuiaCarrera, props));
   const extra = enNavegador ? estiloDelNavegador(props.formato) : "";
-  return documentoDePapel({ titulo: `Guía de carrera · ${props.guia.carrera.nombre}`, estilo: `${recursos.letra}\n${recursos.estilo}\n${extra}`, cuerpo, imprimirAlAbrir });
+  const html = documentoDePapel({ titulo: `Guía de carrera · ${props.guia.carrera.nombre}`, estilo: `${recursos.letra}\n${recursos.estilo}\n${extra}`, cuerpo, imprimirAlAbrir });
+  // RIA art. 50.2: con texto de la IA, los `<meta>` legibles por máquina (los hereda el PDF que sale de este HTML).
+  return conMarcaDeIa(html, props.guia.secciones_ia);
 }
 
 /** La marca de lo que aún no está aprobado: se ve en la vista previa, nunca en lo que se entrega. */
 export const MARCA_DE_VISTA_PREVIA = "Vista previa · sin aprobar";
 
 /**
- * El documento de la app: sin mapas ni GPX (los pinta el script con Chromium;
- * la hoja del recorrido lo dice sin dejar hueco) y con la marca de vista
- * previa si la versión no está aprobada.
+ * El documento de la app: con los mapas del recorrido (SVG, ya en la guía:
+ * MAPA-RECORRIDO.md), sin el de «Alrededores» (PNG que pinta el script con
+ * Chromium) y con la marca de vista previa si la versión no está aprobada.
  */
 export function htmlDeLaGuiaEnLaApp(
   o: { guia: GuiaDeCarrera; aprobada: boolean; atribucionDelTiempo: string | null; formato: FormatoDeLaGuia; imprimirAlAbrir?: boolean },
@@ -84,8 +87,7 @@ export function htmlDeLaGuiaEnLaApp(
     {
       guia: o.guia,
       formato: o.formato,
-      mapas: { recorrido: null, alrededores: null },
-      conRelieve: false,
+      mapas: { alrededores: null },
       marcaDePrueba: o.aprobada ? null : MARCA_DE_VISTA_PREVIA,
       atribucionDelTiempo: o.atribucionDelTiempo,
       enNavegador: true,

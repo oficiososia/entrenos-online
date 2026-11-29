@@ -19,12 +19,22 @@ vi.mock("@/app/(app)/competiciones/actions", () => ({
 }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), warning: vi.fn(), error: vi.fn() } }));
+// El A4 de verdad pide el papel por red: aquí, lo que le llega.
+const datosDelA4 = vi.fn();
+vi.mock("./informe-a4", () => ({
+  InformeA4: ({ datos }: { datos: unknown }) => {
+    datosDelA4(datos);
+    return <div data-testid="a4" />;
+  },
+  abrirElInforme: vi.fn(),
+}));
 
 import type { ComparacionConLaEntregada } from "@/lib/preparacion-carrera/motor/ciclo";
 
 import { prepararPorReglas } from "@/lib/preparacion-carrera/motor/preparar";
 import { CATALOGO_DE_MUESTRA, carreraConGeles, ID_GEL, RESPUESTAS_CON_TOMAS } from "@/lib/preparacion-carrera/motor/tomas-de-muestra";
 
+import { CAFEINA_CON_CALOR } from "./informe-denso";
 import { cambiosDeLaCafeina, Descartar, Revision, textoDeLosProductos, textoFrenteALaEntregada, visibilidadEnLaTabla, type DatosDeLaRevision } from "./revision";
 
 const comparacion = (o: Partial<ComparacionConLaEntregada> = {}): ComparacionConLaEntregada => ({ cifras: { clima: "tipico", carrera_cambio: false }, bloques: [], textos: [], ...o });
@@ -130,6 +140,40 @@ describe("las tomas: «✎ resp» de Tomas y de Cafeína", () => {
     pdfEntregado: false,
     productos: CATALOGO_DE_MUESTRA,
   } as unknown as DatosDeLaRevision;
+
+  it("el A4 de la revisión lleva los mapas (como /imprimir) y, de un externo, lo de su aviso de privacidad", () => {
+    datosDelA4.mockReset();
+    const mapas = [{ clave: "plano-de-prueba" }] as unknown as DatosDeLaRevision["mapas"];
+    render(<Revision datos={{ ...datos, mapas, esExterno: true, politicaPrivacidadUrl: "https://atleta.example/privacidad" }} />);
+    fireEvent.click(screen.getByRole("radio", { name: "A4" }));
+    expect(screen.getByTestId("a4")).toBeTruthy();
+    expect(datosDelA4).toHaveBeenLastCalledWith(expect.objectContaining({ mapas, informeId: datos.informeId, esExterno: true, politicaPrivacidadUrl: "https://atleta.example/privacidad" }));
+  });
+
+  it("de un atleta, sin aviso de externo; sin mapas, ninguno", () => {
+    datosDelA4.mockReset();
+    render(<Revision datos={datos} />);
+    fireEvent.click(screen.getByRole("radio", { name: "A4" }));
+    expect(datosDelA4).toHaveBeenLastCalledWith(expect.objectContaining({ mapas: null, esExterno: false }));
+  });
+
+  it("con calor (banda alta), la fila de la Cafeína lleva «Cafeína con calor: confírmala», una sola vez", () => {
+    const plan = { ...e.cifras.plan!, bebida: { ...e.cifras.plan!.bebida, banda: "alta" as const } };
+    render(<Revision datos={{ ...datos, version: { ...datos.version!, cifras: { ...e.cifras, plan } } }} />);
+    const cifras = screen.getByRole("heading", { name: "Cifras" }).closest("section")!;
+    const fila = within(cifras).getAllByRole("row").find((r) => r.textContent?.startsWith("Cafeína"))!;
+    expect(fila.textContent).toContain(CAFEINA_CON_CALOR);
+    expect(cifras.textContent!.split("con calor").length - 1).toBe(1);
+  });
+
+  it("la pestaña «Chat» (decisión P-2) solo sale si la página le pasa el chat del atleta", () => {
+    const { unmount } = render(<Revision datos={datos} />);
+    expect(screen.queryByRole("radio", { name: "Chat" })).toBeNull();
+    unmount();
+    render(<Revision datos={datos} chat={<section aria-label="hilo">el hilo</section>} />);
+    expect(screen.getByRole("radio", { name: "Chat" })).toBeTruthy();
+    expect(screen.getByLabelText("hilo").textContent).toBe("el hilo");
+  });
 
   it("la tabla de cifras lleva Tomas y Cafeína; las respuestas pintan los productos por su nombre", () => {
     render(<Revision datos={datos} />);

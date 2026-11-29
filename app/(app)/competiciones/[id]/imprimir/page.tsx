@@ -6,10 +6,13 @@ import { ImprimirElInforme } from "@/components/competiciones/informe-a4";
 import { getCurrentProfile, requireCoachPage } from "@/lib/auth";
 import { ATRIBUCION_OPEN_METEO } from "@/lib/meteo/open-meteo";
 import { esUuid } from "@/lib/grupo-chat/validar";
+import { politicaPrivacidadUrl } from "@/lib/intervals/oauth";
 import { todayIso } from "@/lib/periodization/utils";
+import { leerMapasDelInforme } from "@/lib/preparacion-carrera/mapa/mapa-base-queries";
 import { versionVigente } from "@/lib/preparacion-carrera/motor/ciclo";
 import { leerExpediente, leerVersion, type VersionEntera } from "@/lib/preparacion-carrera/motor/queries";
 import { estructuraDe } from "@/lib/preparacion-carrera/motor/servidor";
+import { distanciaDelMotor, ES_TRIATLON } from "@/lib/preparacion-carrera/reglas";
 import { createClient } from "@/lib/supabase/server";
 
 /**
@@ -52,6 +55,17 @@ export default async function ImprimirPage({ params }: { params: Promise<{ id: s
   }
 
   const d = x.destinatario;
+  // Los mapas del recorrido (MAPA-RECORRIDO.md): la línea y la base del catálogo de esa carrera y edición.
+  const dist = distanciaDelMotor(carrera.distancia);
+  const mapas = await leerMapasDelInforme(supabase, {
+    clave: carrera.clave,
+    edicion: carrera.edicion,
+    triatlon: dist ? ES_TRIATLON[dist] : carrera.deporte === "triathlon",
+    logistica: carrera.logistica,
+    recorrido: carrera.recorrido,
+    avituallamientos: final.cifras.avituallamientos ?? null,
+    lugares: final.entradas.entorno?.lugares ?? null,
+  });
   return (
     <div className="mx-auto flex w-full max-w-[1000px] flex-col gap-4 px-4 py-4 sm:px-6">
       <ImprimirElInforme
@@ -70,6 +84,11 @@ export default async function ImprimirPage({ params }: { params: Promise<{ id: s
           entrenador: (await getCurrentProfile())?.display_name?.trim() || null,
           entorno: final.entradas.entorno ?? null,
           atribucionDelTiempo: ATRIBUCION_OPEN_METEO,
+          mapas,
+          // El externo (sin cuenta) lleva en la portada su aviso de privacidad, con el código corto del informe.
+          informeId: id,
+          esExterno: d.tipo === "externo",
+          politicaPrivacidadUrl: politicaPrivacidadUrl(),
         }}
       />
     </div>

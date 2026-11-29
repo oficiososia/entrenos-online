@@ -687,6 +687,8 @@ function piezasDelInforme(plan: PlanDelInforme, carrera: CarreraDeLasPiezas): Re
     t.nutricion.push(
       `Cafeína, opcional: ${m.cafeina} unos ${plan.cafeina.minutos_antes} min antes de la salida${(plan.tomas?.cafeina.total_mg ?? 0) > 0 ? ", y la de tus tomas solo en la segunda mitad" : ""}, solo si ya la probaste en entrenos${plan.cafeina.solo_si_adulto ? " y eres mayor de edad" : ""}. Nunca en embarazo o lactancia, ni con una afección cardiaca o de ansiedad.`,
     );
+    // Los avisos de §2.3 (VALIDACION-SALUD-CONSUMO) NO van en la prosa: son frases fijas que los dos pintores
+    // ponen junto a la cafeína (`avisosDeLaCafeina`); aquí saldrían dos veces en la misma hoja.
   }
 
   // Los días previos

@@ -23,7 +23,7 @@
 import * as React from "react";
 
 import { Badge } from "@/components/ui/badge";
-import { fmtHoraDelDiaD, TEXTO_DEL_DIA_D } from "@/lib/preparacion-carrera/dia-d";
+import { avisosDeCafeina, fmtHoraDelDiaD, TEXTO_DEL_DIA_D } from "@/lib/preparacion-carrera/dia-d";
 import { fmtDia, fmtDuracion, fmtFecha, fmtRango, fmtRangoDeRitmo, fmtReloj, textoDelEvento } from "@/lib/preparacion-carrera/informe";
 import { fmtDiferencia } from "@/lib/preparacion-carrera/luz";
 import { fmtEntre } from "@/lib/preparacion-carrera/rango";
@@ -123,6 +123,9 @@ export function valorDeCifra(f: Pick<FilaDeCifra, "clave" | "valor">): string {
 /** Qué respuestas mueven una fila de las tomas: los productos o las dos de la cafeína. */
 export type AccionDeLasTomas = "productos" | "cafeina" | null;
 
+/** La marca de la cafeína con calor en la revisión (el aviso `con_calor`, VALIDACION-SALUD-CONSUMO §2.3). */
+export const CAFEINA_CON_CALOR = "⚠ Cafeína con calor: confírmala";
+
 export interface FilaDeLasTomas {
   clave: string;
   dato: string;
@@ -159,9 +162,14 @@ export function filasDeLasTomas(plan: PlanDelInforme): FilaDeLasTomas[] {
     clave: "cafeina",
     dato: "Cafeína",
     // Con calor (banda alta) la EFSA no la evaluó: se queda, pero el entrenador la confirma (VALIDACION-SALUD-CONSUMO §2.3).
-    valor: c.aplica
-      ? [enCarrera, antes, plan.bebida.banda === "alta" ? "⚠ con calor: confírmala" : null].filter(Boolean).join(" · ")
-      : `no · ${c.motivo ? MOTIVO_SIN_CAFEINA[c.motivo] : "—"}`,
+    // La marca es la del aviso `con_calor` de la fila `cafeina` del día D (`avisosDeCafeina`, el mismo criterio): también
+    // con solo la de antes de la salida. Es la ÚNICA marca de la revisión para esto.
+    valor: [
+      c.aplica ? [enCarrera, antes].filter(Boolean).join(" · ") : `no · ${c.motivo ? MOTIVO_SIN_CAFEINA[c.motivo] : "—"}`,
+      avisosDeCafeina(plan, null).includes("con_calor") ? CAFEINA_CON_CALOR : null,
+    ]
+      .filter(Boolean)
+      .join(" · "),
     traza: plan.cafeina,
     fuente: "respuestas",
     accion: "cafeina",

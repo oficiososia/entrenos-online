@@ -88,6 +88,7 @@ export const CAMBIO_MATERIAL: Record<CambioMaterial, string> = {
   tomas: "tomas",
   avisos_nuevos: "aviso",
   carrera_cambio: "la carrera",
+  prosa_nueva: "texto nuevo de la IA",
   conflictos: "conflictos",
   rechazos: "validador",
 };

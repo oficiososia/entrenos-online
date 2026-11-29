@@ -15,6 +15,16 @@
 >
 > Hoy **no hay código** de esta función: el registro describe **cómo debe construirse**.
 > Si el producto se construye distinto, este registro deja de ser cierto.
+>
+> **Revisión del 29-nov-2026 (validación SIN abogado, decisión del dueño:
+> [`VALIDACION-DATOS.md`](VALIDACION-DATOS.md) §4, §5, §6, §7, §9 y §10).** Ya hay código y
+> esto lo describe: Anthropic es **Anthropic Ireland, Limited** (subencargado) con envío a
+> **Anthropic, PBC** por **cláusulas tipo, módulo 3** (no DPF); cafeína y productos del
+> catálogo **no son salud**; el **chat de Nexo** tiene la puerta de salud **antes de
+> guardar** (se guarda «[pregunta de salud]»), IA **solo con 18 o más**, aviso antes de la
+> primera pregunta y marca legible por máquina, y **el entrenador lo lee** desde que su
+> atleta acepta `terminos-2026-11-29.1` (decisión P-2; migración 20261129130000). La
+> política de Nexo lo publica en `privacidad-2026-11-29.1`, apartado 14 (P-4).
 
 ## 0. Lo que cambia respecto a lo que ya hay
 
@@ -52,7 +62,7 @@ este registro, los textos y el contrato.
 | **Datos** (30.1.c) | Ver la tabla §2.1. Mínimo: correo, carrera, objetivo (tiempo o nivel), nivel de entrenamiento reciente en bandas, hidratos que ya tolera en entreno (en bandas), declaración de edad. Opcional: nombre de pila. **Datos de salud: ninguno** en la versión recomendada |
 | **Datos derivados** | Las cifras del informe (hidratos/h, banda de hidratación, ritmos por tramo, plan de días previos) y el PDF. Es **elaboración de perfiles** en el sentido del art. 4.4 (evalúa aspectos de la persona para adaptarle la pauta), **sin decisiones automatizadas** con efectos jurídicos o similares (art. 22 no aplica: es una recomendación que la persona sigue o no). Se informa igual (LOPDGDD art. 11.2) |
 | **Destinatarios** (30.1.d) | Nadie fuera de los encargados y subencargados de §3. **No se ceden.** El entrenador ve la lista de peticiones (correo, carrera, fecha, estado de los consentimientos); **no** ve el peso si llegara a pedirse (🟧 **DU-01**) |
-| **Transferencias** (30.1.e) | EE. UU.: Vercel, Supabase (empresa), Anthropic (la IA del informe y del chat desde el 28-nov-2026, `CHECKLIST.md` DU-14) y, según se elija, el proveedor de correo y el de protección contra bots. Garantía: Marco de Privacidad UE-EE. UU. (Decisión de Ejecución (UE) 2023/1795) si la empresa está adherida, o cláusulas tipo (Decisión (UE) 2021/914) de su DPA **[VERIFICAR cuál por proveedor]**. A Anthropic **no** van datos identificativos (§2.3) |
+| **Transferencias** (30.1.e) | EE. UU.: Vercel, Supabase (empresa), Anthropic y, según se elija, el proveedor de correo. **Anthropic** (la IA del informe y del chat): se contrata con **Anthropic Ireland, Limited** (Irlanda) y el envío a **Anthropic, PBC** (EE. UU.) va con las **cláusulas tipo** (Decisión (UE) 2021/914, **módulo 3**, de encargado a encargado) de su DPA de 24-2-2025, que **no** invoca el DPF (`VALIDACION-DATOS.md` §4). Para el resto: DPF (Decisión (UE) 2023/1795) si está adherida o cláusulas tipo **[VERIFICAR cuál por proveedor]**. A Anthropic **no** van datos identificativos (§2.3) |
 | **Conservación** (30.1.f) | Petición y PDF: **hasta 30 días después de la carrera**, y **nunca más de 12 meses** desde la petición (art. 5.1.e). Petición **sin confirmar** el correo: **72 h**. La página solo ofrece carreras de los próximos 11 meses, para que la D-7 llegue siempre dentro del plazo. Prueba de lo aceptado: **bloqueada 3 años** tras el borrado (LOPDGDD art. 32 y plazos de prescripción de los arts. 72-74; mismo criterio que la política §9) ⚖️ **AB-07** |
 | **Seguridad** (30.1.g, art. 32) | §4 |
 
@@ -69,6 +79,9 @@ este registro, los textos y el contrato.
 | Edad | No (dato ordinario) | **No** para las cifras; **sí** para saber si puede dar el consentimiento | **No pedir la fecha de nacimiento.** Solo una declaración: «tengo 18 o más» / «tengo entre 14 y 17» (menos de 14: no se puede pedir, `CHECKLIST.md` E) |
 | Sexo | No es categoría especial por sí mismo | **No**: en sudor y necesidades, el efecto del sexo «se disuelve al ajustar» (brief §1.8) | **No pedirlo** |
 | Historial digestivo (molestias GI) | **Sí** (síntomas) | **No** tal cual. Lo útil es **cuánto hidrato ha probado ya en entreno**, que es una práctica de entrenamiento, no un síntoma (brief §7.3: «entrenar el estómago») | 🟧 **DU-02**. **Recomendado:** sustituirlo por «¿Cuántos hidratos por hora has tomado ya en entrenos? nunca / hasta 30 g / 30-60 g / más de 60 g», sin preguntar por molestias |
+| Cafeína: «la quiero» / «ya la he probado» | **No** (`VALIDACION-DATOS.md` §5, AB-03 cerrado): es elección y práctica | **Sí** (la cafeína de las tomas) | No preguntar **por qué** no la quiere (palpitaciones, fármacos: eso sí sería salud). Nunca con menos de 18 |
+| Productos elegidos (del catálogo) | **No**: alimentos o complementos, no medicamentos (C-21/23 no se extiende) | **Sí** (las tomas) | No van a la IA (ni nombres ni marcas) |
+| Nombre libre del producto (≤ 40) | **Puede serlo** («sin gluten» deja deducir celiaquía) | Sí, para reconocerlo | Filtro de términos de salud y dieta: el nombre queda en null y la cifra sigue (`VALIDACION-DATOS.md` §11, cambio 10) |
 
 **No preguntar nunca en la página pública** (principio de minimización, art. 5.1.c, y
 protección de datos por defecto, art. 25.2):
@@ -98,7 +111,7 @@ beber más). La IA solo redacta el texto alrededor. Es una medida de protección
 | Las cifras ya calculadas (o marcadores que se sustituyen después: preferible) | El PDF o el texto final con cifras personales |
 | La previsión de la zona de la carrera (WBGT y componentes, D-7) | Nada del atleta de Nexo distinto de lo de la columna izquierda (§ actividad 13) |
 
-En el **chat de la carrera** (Nexo, con sesión) va, además, la pregunta que escribe el atleta (texto libre, hasta 500 caracteres) y las respuestas anteriores de esa conversación; tampoco su nombre, su correo ni su peso.
+En el **chat de la carrera** (Nexo, con sesión) va, además, la pregunta que escribe el atleta (texto libre, hasta 500 caracteres) y las respuestas anteriores de esa conversación (solo los pares cerrados, sin los de salud); tampoco su nombre, su correo ni su peso. Y **solo si es adulto** (`adulto === true`: la fecha de su ficha o, sin ella, el `adulto` del informe); con menos de 18 o sin saberlo, contestan reglas fijas y **nada** va a Anthropic (`VALIDACION-DATOS.md` §6). Una pregunta que la **puerta de salud** (`chat-salud.ts`) reconoce **no va a la IA ni se guarda**: la puerta va **antes** de guardar y en la base queda «[pregunta de salud]» (§5). Lo que la puerta no reconoce sí sale: riesgo **R-21** de la EIPD.
 
 Con eso Anthropic recibe, en la práctica, **datos que no identifican a nadie por sí
 solos**. Para nosotros siguen siendo datos personales seudonimizados (considerando 26;
@@ -135,6 +148,7 @@ dado su consentimiento (art. 23.4), pero sí si algún día se escribiera a quie
 | **Destinatarios** | Los de la actividad 1; servicio push para el aviso D-7 (actividad 7). **No** es comunicación comercial: sin ofertas ni novedades dentro (auditoría L-04 sigue en verde) |
 | **Transferencias** | Las de la actividad 1 |
 | **Conservación** | El PDF, hasta 30 días después de la carrera (se puede regenerar); los datos de origen, como la actividad 1 |
+| **El chat «Pregúntale a tu carrera»** | **Finalidad:** resolver dudas de SU informe entregado. **Base:** 6.1.b (la misma relación). **Datos:** la pregunta (texto libre) y la respuesta, con sus citas y herramientas; la de salud, solo «[pregunta de salud]». **IA:** solo con 18 o más (si no, reglas), aviso **antes** de la primera pregunta y marca legible por máquina (`data-ai-generated` en la pantalla, `generado_por_ia` en la base; RIA art. 50). **Destinatarios:** el atleta y **su entrenador**, que lee el hilo solo desde que el atleta acepta `terminos-2026-11-29.1` (decisión P-2; RLS de la migración 20261129130000; lo anterior, no); Anthropic como subencargado. **Conservación:** 30 días desde cada mensaje (`DIAS_CHAT_CARRERA`), antes si se borra el informe o la cuenta. **Información:** política de Nexo §14 y línea fija «Tu entrenador puede leer esta conversación» |
 
 **Si un atleta de Nexo usa la página pública**, su petición se trata como la de
 cualquiera (actividad 11): **no se cruza** con su ficha (criterio 8 de la lista de la
@@ -146,10 +160,10 @@ AEPD: combinar registros de tratamientos distintos).
 |---|---|---|---|---|---|---|
 | **Supabase** | Peticiones, consentimientos, lista de exclusión, PDF en almacenamiento privado | Todos los de la actividad 11-12 | Región del proyecto **[VERIFICAR]** (se da por `eu-west-1`); empresa de EE. UU. | DPA de Supabase | DPF o cláusulas tipo **[VERIFICAR]** | ❌ Sin aceptar (ya pendiente, `../PENDIENTE-DUENO.md` §1) |
 | **Vercel** | Página pública, funciones (Dublín, `dub1`), cron de la D-7 y de la purga | Tráfico, IP, cabeceras | Funciones en Dublín; empresa y red de EE. UU. | DPA de Vercel | DPF o cláusulas tipo **[VERIFICAR]** | ❌ Sin guardar copia (ya pendiente) |
-| **Anthropic** (API de Claude) | Redacta el texto del informe (también el de la D-7 y el de la guía en PDF) y las respuestas del chat de la carrera | Solo §2.3 (sin identidad ni salud) y, en el chat, la pregunta del atleta | EE. UU. **[VERIFICAR]** | DPA de Anthropic | DPF o cláusulas tipo **[VERIFICAR]** | ❌ Sin aceptar (`CHECKLIST.md` DU-14 y J-09). Su API no tiene `store: false`: lo que guarda lo fijan su política de retención y el contrato; valorar retención cero |
+| **Anthropic Ireland, Limited** (API de Claude), que usa a **Anthropic, PBC** | Redacta el texto del informe (también el de la D-7 y el de la guía en PDF) y las respuestas del chat de la carrera (solo con adultos) | Solo §2.3 (sin identidad ni salud) y, en el chat, la pregunta del atleta que no es de salud | Irlanda (contrato) y EE. UU. (Anthropic, PBC) | Condiciones comerciales (17-6-2025: §B no entrena con los datos; borra a los 30 días salvo abuso) y DPA (24-2-2025) | **Cláusulas tipo 2021/914, módulo 3**; **no** DPF (su DPA no lo invoca y no consta adherida) | 🟧 Falta que el dueño confirme la **cuenta comercial** de la Consola (factura de Anthropic Ireland), guarde en PDF condiciones y DPA con su fecha, y pida o descarte la retención cero (`VALIDACION-DATOS.md` §11, cambio 15; `CHECKLIST.md` J-09) |
 | **Proveedor de correo transaccional** (confirmación, informe, D-7) | Envía los correos del servicio | Correo, nombre de pila, enlace al informe | **[POR ELEGIR]** 🟧 **DU-03** | Su DPA | Según el proveedor | ❌ No existe: hoy ninguna app envía correo propio salvo los de Supabase Auth. **Hace falta un dominio** para firmar los correos (SPF, DKIM, DMARC): hoy no hay (`../README.md`) |
 | **Proveedor de correo comercial** | Envía las comunicaciones del entrenador y gestiona las bajas | Correo, nombre de pila, carrera | **[POR ELEGIR]** 🟧 **DU-04** (puede ser el mismo que el transaccional) | Su DPA | Según el proveedor | ❌ |
-| **Protección contra bots** | Distinguir personas de robots en el formulario | IP, señales del navegador | **[POR ELEGIR]** 🟧 **DU-09** (p. ej. la de Vercel, ya subencargado, o Cloudflare Turnstile **[VERIFICAR coste, cookies y DPA]**). **Evitar reCAPTCHA** (Google usa las señales para fines propios **[VERIFICAR]**) | Su DPA | Según el proveedor | ❌ |
+| **Protección contra bots** | Distinguir personas de robots en el formulario | IP, señales del navegador | **Vercel BotID** (Basic, sin widget ni cookies de seguimiento; decisión D1 del dueño, `lib/preparacion-carrera/anti-bots.ts`), ya subencargado | DPA de Vercel | Como Vercel | ✅ Nombrado en la política de Nexo §12 (29-nov); exento de consentimiento (LSSI 22.2, seguridad del servicio pedido, `VALIDACION-DATOS.md` §8) |
 | **Open-Meteo** | Previsión de la zona de la carrera (D-7) | La coordenada **de la carrera** y la fecha; **ningún dato de la persona** | Suiza | Sus condiciones; clave de pago (`OPEN_METEO_API_KEY`) **[VERIFICAR]** | Adecuación (art. 45); de todas formas no son datos personales | ✅ si la clave está puesta |
 | **Servicios push** | Aviso D-7 en Nexo (actividad 13) | Lo de la actividad 7 | EE. UU. | Sus condiciones | — | Ya existente |
 

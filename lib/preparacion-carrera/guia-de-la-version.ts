@@ -11,7 +11,9 @@
  * `guiaParaLaApp` arma la guía con lo que la app tiene sin coste: las fotos
  * públicas de Wikimedia con su crédito (`fotos-de-la-guia.ts`), el lector de
  * horarios de OSM, el nombre del entrenador de su perfil y el perfil de
- * desnivel del catálogo (`perfil/altimetria-queries.ts`); sin mapas.
+ * desnivel y los mapas del recorrido del catálogo (`extra.altimetria` y
+ * `mapa_base`, `mapa/mapa-base-queries.ts`; MAPA-RECORRIDO.md); sin el PNG de
+ * «Alrededores», que pinta el script.
  *
  * Lo llama la ruta `app/(app)/competiciones/[id]/guia/route.ts`; el HTML lo
  * pinta el navegador con `guia-html.ts`. Solo servidor.
@@ -29,8 +31,9 @@ import { esEditable, versionAbierta, versionVigente } from "./motor/ciclo";
 import { esVigente } from "./motor/enmiendas";
 import { leerExpediente, leerVersion, type Enmienda, type VersionEntera } from "./motor/queries";
 import { estructuraDe, revisionDe } from "./motor/servidor";
-import type { AltimetriaDeLaCarrera } from "./perfil/altimetria";
-import { leerAltimetria } from "./perfil/altimetria-queries";
+import type { MapaBaseDeLaCarrera } from "./mapa/base";
+import { leerLoDelMapa } from "./mapa/mapa-base-queries";
+import { altimetriaDe, type AltimetriaDeLaCarrera } from "./perfil/altimetria";
 
 export interface GuiaParaVer {
   guia: GuiaDeCarrera;
@@ -47,12 +50,13 @@ export const atribucionDelTiempoDe = (g: GuiaDeCarrera): string | null => (g.tie
 /** La guía con lo que la app tiene sin coste (fotos públicas, horarios de OSM, el nombre del perfil, la altimetría del catálogo). */
 export function guiaParaLaApp(
   estructura: EstructuraDeLaGuia,
-  o: { hoy: string; perfil: { display_name: string | null } | null; altimetria?: AltimetriaDeLaCarrera | null },
+  o: { hoy: string; perfil: { display_name: string | null } | null; altimetria?: AltimetriaDeLaCarrera | null; mapaBase?: MapaBaseDeLaCarrera | null },
 ): GuiaDeCarrera {
   return guiaDeLaCarrera(estructura, {
     hoy: o.hoy,
     ruta: null,
     altimetria: o.altimetria ?? null,
+    mapaBase: o.mapaBase ?? null,
     abiertoEn,
     fotos: fotosDeLaCarrera(estructura.entradas.carrera?.clave ?? ""),
     entrenador: marcaDelEntrenador(o.perfil, { nombre: null, whatsapp: null, correo: null }),
@@ -95,7 +99,7 @@ export async function leerGuiaParaVer(cliente: ClienteDelCatalogo, informeId: st
     if (!p.error && p.data) perfil = { display_name: typeof p.data.display_name === "string" ? p.data.display_name : null };
   }
   const foto = elegida.estructura.entradas.carrera;
-  const altimetria = foto ? (await leerAltimetria(cliente, foto.clave, foto.edicion)).altimetria : null;
-  const guia = guiaParaLaApp(elegida.estructura, { hoy: todayIso(), perfil, altimetria });
+  const delMapa = foto ? await leerLoDelMapa(cliente, foto.clave, foto.edicion) : null;
+  const guia = guiaParaLaApp(elegida.estructura, { hoy: todayIso(), perfil, altimetria: altimetriaDe(delMapa?.extra), mapaBase: delMapa?.mapaBase ?? null });
   return { ok: true, datos: { guia, n, aprobada: elegida.aprobada, atribucionDelTiempo: atribucionDelTiempoDe(guia) } };
 }

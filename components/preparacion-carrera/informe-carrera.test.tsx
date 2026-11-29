@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 
 import { filasDeCifras } from "@/components/competiciones/informe-denso";
+import { CONTACTO_DATOS, RESPONSABLE_NOMBRE } from "@/lib/legal/titular";
 import { ATRIBUCION_OPEN_METEO } from "@/lib/meteo/open-meteo";
 import MUESTRAS from "@/lib/preparacion-carrera/carreras-de-muestra.json";
 import { MARCA_DE_VISTA_PREVIA } from "@/lib/preparacion-carrera/guia-html";
@@ -13,9 +14,13 @@ import { entradaDelCatalogoDeFila, type SeccionDelInforme } from "@/lib/preparac
 import type { EntornoDelInforme, LugarDelEntorno } from "@/lib/preparacion-carrera/entorno-del-informe";
 import { prepararPorReglas } from "@/lib/preparacion-carrera/motor/preparar";
 import { CATALOGO_DE_MUESTRA, carreraConGeles, RESPUESTAS_CON_TOMAS } from "@/lib/preparacion-carrera/motor/tomas-de-muestra";
+import { COLORES_DE_POSITRON, encuadre } from "@/lib/preparacion-carrera/mapa/base";
+import { planoParaPintar } from "@/lib/preparacion-carrera/mapa/plano";
+import type { LatLon as LatLonDelTest } from "@/lib/preparacion-carrera/mapa/trazado";
+import { codigoCortoDelInforme, recuadroDePrivacidadDelExterno } from "@/lib/preparacion-carrera/pintar-aviso-del-externo";
 import type { PlanDelInforme } from "@/lib/preparacion-carrera/plan";
 
-import { anchoEnEm, cifraParaLaPersona, ID_DEL_INFORME, InformeCarrera, pieDeCifra, tiempoEnHorasYMinutos, titularDelInforme, type DatosDelInformePersonal } from "./informe-carrera";
+import { anchoEnEm, cifraParaLaPersona, ID_DEL_INFORME, InformeCarrera, lineasDePrivacidadDelExterno, pieDeCifra, tiempoEnHorasYMinutos, titularDelInforme, type DatosDelInformePersonal } from "./informe-carrera";
 
 /** El informe personal en papel: lo que ve la persona, con el sistema de la guía; nada del entrenador. */
 const carrera = entradaDelCatalogoDeFila({ id: "k", ...(MUESTRAS as Array<Record<string, unknown>>).find((f) => f.clave === "maraton-sevilla")! });
@@ -338,5 +343,106 @@ describe("lo que ve la persona: sin juicios de marca ni marcas deducidas (VALIDA
     );
     expect(conPrevision).toContain("Open-Meteo.com (https://open-meteo.com/) · CC BY 4.0");
     expect(conPrevision).toContain("WBGT y ritmos calculados por nosotros a partir de esos datos");
+  });
+});
+
+describe("el mapa del recorrido en el A4 (MAPA-RECORRIDO.md)", () => {
+  const salida: LatLonDelTest = [37.39, -5.99];
+  const plano = planoParaPintar({
+    clave: "salida_meta",
+    base: { ...encuadre([salida], { ladoMinimoM: 1600 })!, zoom: 14, capas: { agua: "", verde: "", rios: "", tren: "", vias: { principal: "", secundaria: "", local: "" } }, nombres: [], colores: COLORES_DE_POSITRON },
+    trazado: null,
+    distancia_km: null,
+    vueltas: 1,
+    triatlon: false,
+    salida: { lat: salida[0], lon: salida[1], lugar: "Estadio" },
+    meta: null,
+    puestos: [],
+    lugares: [],
+    trazado_de_osm: false,
+  });
+  const conMapa = (secciones: readonly SeccionDelInforme[] = e.secciones) => renderToStaticMarkup(<InformeCarrera datos={{ ...datos(secciones), mapas: [plano] }} marcaDePrueba={null} />);
+
+  it("con mapas, «El recorrido» lleva el mapa y su crédito impreso; sin ellos, no", () => {
+    const r = trozo(conMapa(), "recorrido");
+    expect(r).toContain('aria-label="Mapa de la salida y la meta"');
+    expect(r).toContain("Estadio");
+    expect(r).toContain("openstreetmap.org/copyright");
+    expect(trozo(pintar(), "recorrido")).not.toContain("Mapa de la salida");
+  });
+
+  it("si el entrenador oculta el recorrido, tampoco hay mapa", () => {
+    // El personal solo trae la sección con el GPX oficial: aquí, la trae y está oculta.
+    const ocultas: SeccionDelInforme[] = [...e.secciones, { clave: "recorrido", titulo: "El recorrido", texto: "Llano.", fuentes: [], origen: "reglas", visible: false }];
+    expect(conMapa(ocultas)).not.toContain("Mapa de la salida");
+  });
+});
+
+/* ── El externo: la segunda capa del aviso de privacidad, en la portada ─── */
+
+describe("el aviso de privacidad del externo (pintar-aviso-del-externo.ts)", () => {
+  const ID = "3f2a9c1e-77aa-4bcd-9e10-0123456789ab";
+  const URL = "https://atleta.example/privacidad";
+  const portada = (html: string) => html.slice(html.indexOf('data-hoja="portada"'), html.indexOf('class="flujo"'));
+  const papel = (o: Partial<DatosDelInformePersonal>) => renderToStaticMarkup(<InformeCarrera datos={{ ...datos(), ...o }} marcaDePrueba={null} />);
+
+  it("de un externo: el recuadro en la portada, con el responsable, el contacto, la política con su ancla y el código corto", () => {
+    const html = papel({ esExterno: true, informeId: ID, politicaPrivacidadUrl: URL });
+    const p = portada(html);
+    expect(p).toContain('data-bloque="privacidad-del-externo"');
+    const lineas = recuadroDePrivacidadDelExterno({ responsable: "Club de Prueba", contacto: CONTACTO_DATOS, politicaUrl: `${URL}#preparar-carrera`, codigo: codigoCortoDelInforme(ID) });
+    for (const l of lineas) expect(p).toContain(l);
+    expect(p).toContain("con el código 3F2A9C1E");
+    expect(p).toContain(`${URL}#preparar-carrera`);
+    // Tras «Antes de usar este informe», y antes de cualquier cifra.
+    expect(html.indexOf("Antes de usar este informe")).toBeLessThan(html.indexOf("privacidad-del-externo"));
+  });
+
+  it("sin el nombre del entrenador, el responsable del producto; nunca «Nexo» en lo que lee el externo", () => {
+    const lineas = lineasDePrivacidadDelExterno({ esExterno: true, informeId: ID, politicaPrivacidadUrl: URL, entrenador: null })!;
+    expect(lineas[1]).toContain(`Responsable: ${RESPONSABLE_NOMBRE}`);
+    expect(lineas.join(" ")).not.toMatch(/nexo/i);
+  });
+
+  it("de un atleta (o sin el id o la política), ni rastro", () => {
+    expect(papel({ esExterno: false, informeId: ID, politicaPrivacidadUrl: URL })).not.toContain("privacidad-del-externo");
+    expect(papel({ esExterno: true, informeId: null, politicaPrivacidadUrl: URL })).not.toContain("privacidad-del-externo");
+    expect(papel({ esExterno: true, informeId: ID, politicaPrivacidadUrl: null })).not.toContain("privacidad-del-externo");
+    expect(pintar()).not.toContain("Tus datos");
+  });
+});
+
+/* ── Los avisos de la cafeína: una vez, junto a la cafeína, con o sin tomas ─ */
+
+describe("los avisos de la cafeína en el A4 (VALIDACION-SALUD-CONSUMO §2.3)", () => {
+  const t = prepararPorReglas({ carrera: carreraConGeles(), alcance: "personal", respuestas: RESPUESTAS_CON_TOMAS, adulto: true, prevision: null, entorno: [], hoy: "2026-11-29", productos: CATALOGO_DE_MUESTRA });
+  const plan = t.cifras.plan as PlanDelInforme;
+  const DESAYUNO = `Los ${plan.cafeina.mg_max_toma} mg incluyen el café o la bebida con cafeína del desayuno y de la víspera.`;
+  const papel = (p: PlanDelInforme) =>
+    renderToStaticMarkup(
+      <InformeCarrera
+        datos={{ carrera: t.entradas.carrera!, cifras: { ...t.cifras, plan: p }, secciones: t.secciones, respuestas: t.entradas.respuestas, version: 1, fecha: null, hoy: "2026-11-29", para: null, entrenador: null }}
+        marcaDePrueba={null}
+      />,
+    );
+  const veces = (html: string, frase: string) => html.split(frase).length - 1;
+
+  it("con tomas: una sola vez en todo el A4 (ni en la prosa ni en el día D)", () => {
+    expect(plan.cafeina.aplica).toBe(true);
+    const html = papel(plan);
+    expect(veces(html, DESAYUNO)).toBe(1);
+    expect(trozo(html, "nutricion")).toContain(DESAYUNO);
+    expect(trozo(html, "dia_d")).not.toContain(DESAYUNO);
+  });
+
+  it("sin tomas que pintar (una versión de antes del 29-nov), salen igual, solos, en «Hidratos, bebida y sodio»", () => {
+    const html = papel({ ...plan, tomas: undefined as never });
+    expect(html).not.toContain('data-bloque="tomas"');
+    expect(veces(html, DESAYUNO)).toBe(1);
+    expect(trozo(html, "nutricion")).toContain('data-aviso="cafeina"');
+  });
+
+  it("sin cafeína, ninguno", () => {
+    expect(papel({ ...plan, cafeina: { ...plan.cafeina, aplica: false }, tomas: undefined as never })).not.toContain("del desayuno y de la víspera");
   });
 });

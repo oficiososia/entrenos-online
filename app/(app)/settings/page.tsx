@@ -9,6 +9,7 @@ import {
 } from "@/components/ui/tabs";
 
 import { AccountCard } from "@/components/settings/account-card";
+import { EncargoCard } from "@/components/settings/encargo-card";
 import { PreferencesCard } from "@/components/settings/preferences-card";
 import { ProfileForm } from "@/components/settings/profile-form";
 import { VoiceProviderCard } from "@/components/settings/voice-provider-card";
@@ -25,6 +26,8 @@ import {
   WEB_DEL_PRODUCTO_URL,
 } from "@/lib/intervals/oauth";
 import { coachApiKey } from "@/lib/intervals/credentials";
+import { leerEstadoDelEncargo } from "@/lib/consentimientos/encargo-queries";
+import { createClient } from "@/lib/supabase/server";
 import type { VoiceProvider } from "@/app/(app)/settings/actions";
 
 export const metadata = {
@@ -44,9 +47,10 @@ interface SettingsPageProps {
 
 export default async function SettingsPage({ searchParams }: SettingsPageProps) {
   const user = await requireCoachPage();
-  const [profile, funcionesEnReserva] = await Promise.all([
+  const [profile, funcionesEnReserva, encargo] = await Promise.all([
     getCurrentProfile(),
     leerFuncionesEnReserva(),
+    createClient().then((c) => leerEstadoDelEncargo(c, user.id)),
   ]);
   const { tab } = await searchParams;
   const defaultTab = tab && VALID_TABS.includes(tab) ? tab : "profile";
@@ -114,7 +118,11 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
         </TabsContent>
 
         <TabsContent value="account" className="mt-6 max-w-xl">
-          <AccountCard role={role} emailConfirmed={emailConfirmed} />
+          <div className="flex flex-col gap-8">
+            <AccountCard role={role} emailConfirmed={emailConfirmed} />
+            {/* El encargo del tratamiento (art. 28): sin él no se lanzan informes. */}
+            <EncargoCard aceptadoAt={encargo?.vigente ? (encargo.ultima?.aceptado_at ?? null) : null} noSePudoLeer={encargo === null} />
+          </div>
         </TabsContent>
       </Tabs>
     </div>

@@ -74,7 +74,7 @@ function guia(conLasOcultas = false): string {
     abiertoEn: () => ({ estado: "desconocido", franjas: [], salvoFestivo: false }),
     entrenador: { nombre: "Club de Prueba", whatsapp: null, correo: null },
   });
-  return renderToStaticMarkup(<GuiaCarrera guia={g} formato="a4" mapas={{ recorrido: null, alrededores: null }} conRelieve={false} marcaDePrueba={null} atribucionDelTiempo={null} />);
+  return renderToStaticMarkup(<GuiaCarrera guia={g} formato="a4" mapas={{ alrededores: null }} marcaDePrueba={null} atribucionDelTiempo={null} />);
 }
 
 describe("la fila de prueba", () => {
@@ -127,7 +127,7 @@ describe("«Alrededores» sin datos de entorno", () => {
   const visibles = secciones.map((s) => ({ ...s, visible: true }));
   const pintada = (e: EstructuraDeLaGuia) => {
     const g = guiaDeLaCarrera(e, { hoy: "2026-11-28", ruta: null, abiertoEn: null, entrenador: { nombre: "Club de Prueba", whatsapp: null, correo: null } });
-    return { g, html: renderToStaticMarkup(<GuiaCarrera guia={g} formato="movil" mapas={{ recorrido: null, alrededores: null }} conRelieve={false} marcaDePrueba={null} atribucionDelTiempo={null} />) };
+    return { g, html: renderToStaticMarkup(<GuiaCarrera guia={g} formato="movil" mapas={{ alrededores: null }} marcaDePrueba={null} atribucionDelTiempo={null} />) };
   };
   const conEntorno: EstructuraDeLaGuia = { ...estructura, secciones: visibles };
   const sinEntorno: EstructuraDeLaGuia = { ...conEntorno, entradas: { ...estructura.entradas, entorno: null } };

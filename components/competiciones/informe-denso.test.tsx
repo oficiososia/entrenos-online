@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
+import { avisosDeCafeina } from "@/lib/preparacion-carrera/dia-d";
 import type { CifrasDelInforme, FotoDeLaCarrera, SeccionDelInforme } from "@/lib/preparacion-carrera/modelo";
 
 import { prepararPorReglas } from "@/lib/preparacion-carrera/motor/preparar";
@@ -8,7 +9,7 @@ import { CATALOGO_DE_MUESTRA, carreraConGeles, RESPUESTAS_CON_TOMAS } from "@/li
 import type { PlanDelInforme } from "@/lib/preparacion-carrera/plan";
 
 import FILA from "./fila-con-ocultas.json";
-import { avisosDelProducto, filasDeLasTomas, InformeDenso } from "./informe-denso";
+import { avisosDelProducto, CAFEINA_CON_CALOR, filasDeLasTomas, InformeDenso } from "./informe-denso";
 
 /** La revisión del entrenador: lo oculto SÍ se ve (él lo tiene que ver), marcado «oculto». */
 const secciones = FILA.secciones as SeccionDelInforme[];
@@ -102,8 +103,19 @@ describe("las tomas en denso y en la tabla de cifras", () => {
 
   it("con calor (banda alta), la cafeína lleva la marca para que el entrenador la confirme", () => {
     const caluroso = { ...plan, bebida: { ...plan.bebida, banda: "alta" as const } };
-    expect(filasDeLasTomas(caluroso)[1]!.valor).toContain("⚠ con calor: confírmala");
+    expect(filasDeLasTomas(caluroso)[1]!.valor).toContain(CAFEINA_CON_CALOR);
+    expect(CAFEINA_CON_CALOR).toBe("⚠ Cafeína con calor: confírmala");
     expect(filasDeLasTomas(plan)[1]!.valor).not.toContain("calor");
+    // Una sola vez, y el mismo criterio que el aviso `con_calor` de la fila del día D.
+    expect(filasDeLasTomas(caluroso)[1]!.valor.split(CAFEINA_CON_CALOR)).toHaveLength(2);
+    expect(avisosDeCafeina(caluroso, null)).toContain("con_calor");
+  });
+
+  it("con calor y solo la de antes de la salida (las tomas sin cafeína), la marca también", () => {
+    const soloAntes = { ...plan, bebida: { ...plan.bebida, banda: "alta" as const }, tomas: { ...plan.tomas, cafeina: { ...plan.tomas.cafeina, aplica: false, total_mg: 0 } } };
+    expect(filasDeLasTomas(soloAntes)[1]!.valor).toContain(CAFEINA_CON_CALOR);
+    const sinNada = { ...soloAntes, cafeina: { ...soloAntes.cafeina, aplica: false } };
+    expect(filasDeLasTomas(sinNada)[1]!.valor).not.toContain(CAFEINA_CON_CALOR);
   });
 
   it("sin cafeína, dice por qué", () => {

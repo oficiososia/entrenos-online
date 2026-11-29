@@ -71,7 +71,7 @@ describe("htmlDeLaGuia: el documento entero, con el pintor de verdad", () => {
   const guia = guiaParaLaApp(conNota, { hoy: "2026-11-28", perfil: { display_name: "Club de Prueba" } });
   const recursos = recursosDeLaGuia();
   const html = (marca: string | null, formato: "movil" | "a4" = "a4") =>
-    htmlDeLaGuia({ guia, formato, mapas: { recorrido: null, alrededores: null }, conRelieve: false, marcaDePrueba: marca, atribucionDelTiempo: null, enNavegador: true }, recursos);
+    htmlDeLaGuia({ guia, formato, mapas: { alrededores: null }, marcaDePrueba: marca, atribucionDelTiempo: null, enNavegador: true }, recursos);
 
   it("es un documento con la letra, el CSS de la guía y su tamaño de página", () => {
     const h = html(null);
@@ -99,6 +99,18 @@ describe("htmlDeLaGuia: el documento entero, con el pintor de verdad", () => {
   it("en la app, la marca de vista previa solo si no está aprobada", () => {
     expect(htmlDeLaGuiaEnLaApp({ guia, aprobada: false, atribucionDelTiempo: null, formato: "a4" }, recursos)).toContain(MARCA_DE_VISTA_PREVIA);
     expect(htmlDeLaGuiaEnLaApp({ guia, aprobada: true, atribucionDelTiempo: null, formato: "movil" }, recursos)).not.toContain(MARCA_DE_VISTA_PREVIA);
+  });
+
+  it("RIA art. 50.2: con una sección visible de la IA, los <meta> legibles por máquina tras <head>; sin IA, ninguno", () => {
+    const conIa = guiaParaLaApp({ ...conNota, secciones: conNota.secciones.map((x) => (x.clave === "prueba" ? { ...x, origen: "ia" as const } : x)) }, { hoy: "2026-11-28", perfil: { display_name: "Club de Prueba" } });
+    expect(conIa.secciones_ia).toEqual(["prueba"]);
+    const h = htmlDeLaGuia({ guia: conIa, formato: "a4", mapas: { alrededores: null }, marcaDePrueba: null, atribucionDelTiempo: null }, recursos);
+    expect(h).toContain('<head><meta name="ai-generated" content="partial; Anthropic Claude"><meta name="keywords" content="Contiene texto generado por IA">');
+    expect(guia.secciones_ia).toEqual([]);
+    expect(html(null)).not.toContain('name="ai-generated"');
+    // Oculta, no cuenta.
+    const oculta = guiaParaLaApp({ ...conNota, secciones: conNota.secciones.map((x) => (x.clave === "prueba" ? { ...x, origen: "ia" as const, visible: false } : x)) }, { hoy: "2026-11-28", perfil: null });
+    expect(oculta.secciones_ia).toEqual([]);
   });
 
   it("imprimir al abrir añade el diálogo; sin pedirlo, ni un script", () => {

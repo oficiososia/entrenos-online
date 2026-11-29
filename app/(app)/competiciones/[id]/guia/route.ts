@@ -8,7 +8,7 @@
  * React Server Components). Lo piden la revisión y `/imprimir`
  * (`components/competiciones/vista-de-la-guia.tsx`).
  *
- * Con la sesión del entrenador y la RLS de siempre: uno ajeno, 404. Sin mapas
+ * Con la sesión del entrenador y la RLS de siempre: uno ajeno, 404. Con los mapas del recorrido (SVG del catálogo, MAPA-RECORRIDO.md), sin el PNG de «Alrededores»
  * ni GPX; las fotos, las públicas de Wikimedia. No escribe nada.
  */
 import { coachDeLaRuta } from "@/lib/auth";

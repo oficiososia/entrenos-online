@@ -222,4 +222,10 @@ describe("lo oficial y lo calculado", () => {
     expect(altimetriaDe({ [CLAVE_EN_EXTRA]: { carrera: { puntos: [[0, 1]] } } })).toBeNull();
     expect(altimetriaDe(null)).toBeNull();
   });
+
+  it("el trazado del mapa se lee si es una polilínea codificada; si trae otra cosa, no", () => {
+    const a = combinarAltimetria({ oficiales: null, calculado, origenDelCalculo: "track", vueltas: 1, procedencia }).altimetria!;
+    expect(altimetriaDe({ [CLAVE_EN_EXTRA]: { carrera: { ...a, trazado: "_p~iF~ps|U_ulLnnqC" } } })!.carrera!.trazado).toBe("_p~iF~ps|U_ulLnnqC");
+    expect(altimetriaDe({ [CLAVE_EN_EXTRA]: { carrera: { ...a, trazado: "<script>" } } })!.carrera!.trazado).toBeUndefined();
+  });
 });

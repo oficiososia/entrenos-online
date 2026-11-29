@@ -18,6 +18,7 @@ import { prepararPorReglas, type EstructuraDelInforme } from "./preparar";
 import { marcadoresDe } from "./redaccion";
 import type { Enmienda, VersionEntera } from "./queries";
 import { TABLA_DE_PRODUCTOS } from "../productos";
+import { SIN_EXTERNO_MENOR_DE_14, VERSION_AVISO_DEL_EXTERNO } from "../pintar-aviso-del-externo";
 import { CATALOGO_DE_MUESTRA, carreraConGeles, ID_CITRICO_CARRERA, ID_GEL, ID_GEL_CAFEINA, ID_NARANJA_CARRERA, RESPUESTAS_CON_TOMAS } from "./tomas-de-muestra";
 import {
   aprobar,
@@ -208,9 +209,16 @@ describe("piezas", () => {
 
   it("destino: atleta, externo con etiqueta sin correo ni teléfono, o guía", () => {
     expect(validarDestino({ tipo: "atleta", athlete_id: ATLETA })).toEqual({ tipo: "atleta", athlete_id: ATLETA });
-    expect(validarDestino({ tipo: "externo", etiqueta: "  Pedro  (WA) " })).toEqual({ tipo: "externo", etiqueta: "Pedro (WA)" });
-    expect(typeof validarDestino({ tipo: "externo", etiqueta: "pedro@x.es" })).toBe("string");
-    expect(typeof validarDestino({ tipo: "externo", etiqueta: "Pedro 600 123 456" })).toBe("string");
+    const ok = { edad: "18_o_mas", informado: true };
+    expect(validarDestino({ tipo: "externo", etiqueta: "  Pedro  (WA) ", ...ok })).toEqual({ tipo: "externo", etiqueta: "Pedro (WA)", edad: "18_o_mas", aviso: VERSION_AVISO_DEL_EXTERNO });
+    expect(typeof validarDestino({ tipo: "externo", etiqueta: "pedro@x.es", ...ok })).toBe("string");
+    expect(typeof validarDestino({ tipo: "externo", etiqueta: "Pedro 600 123 456", ...ok })).toBe("string");
+    // VALIDACION-DATOS §2 y §6: con 14 o más y con la casilla del entrenador.
+    expect(validarDestino({ tipo: "externo", etiqueta: "Pedro", edad: "14_a_17", informado: true })).toMatchObject({ edad: "14_a_17" });
+    expect(validarDestino({ tipo: "externo", etiqueta: "Pedro", edad: "menos_de_14", informado: true })).toBe(SIN_EXTERNO_MENOR_DE_14);
+    expect(validarDestino({ tipo: "externo", etiqueta: "Pedro", informado: true })).toBe("Elige su edad.");
+    expect(validarDestino({ tipo: "externo", etiqueta: "Pedro", edad: "18_o_mas" })).toBe("Marca que esta persona te lo ha pedido y la has informado.");
+    expect(validarDestino({ tipo: "externo", etiqueta: "Pedro", edad: "18_o_mas", informado: "sí" })).toBe("Marca que esta persona te lo ha pedido y la has informado.");
     expect(validarDestino({ tipo: "guia" })).toEqual({ tipo: "guia" });
   });
 
@@ -229,9 +237,11 @@ describe("piezas", () => {
     expect(mensajeDeLaBase("informes_versiones: transicion_no_valida (borrador → generando)")).toBe("Esa versión ya cambió de estado: recarga.");
     expect(mensajeDeLaBase("permission denied for function informe_carrera_lanzar")).toBe("Tu sesión no puede hacer esto: vuelve a entrar.");
     // Ningún motivo que lance la base se queda en «No se pudo guardar.».
-    const sql = ["160000_motor_unico", "180000_seguridad_motor_unico", "190000_seguridad_fase2", "200000_d7_contexto", "210000_ciclo_arreglos"]
-      .map((f) => readFileSync(path.resolve(__dirname, `../../../supabase/migrations/20261128${f}.sql`), "utf8"))
+    const sql = ["20261128160000_motor_unico", "20261128180000_seguridad_motor_unico", "20261128190000_seguridad_fase2", "20261128200000_d7_contexto", "20261128210000_ciclo_arreglos", "20261129150000_d7_revisar"]
+      .map((f) => readFileSync(path.resolve(__dirname, `../../../supabase/migrations/${f}.sql`), "utf8"))
       .join("\n");
+    // (39) El encargo y el externo también tienen su texto.
+    expect(mensajeDeLaBase("informe_carrera_lanzar: sin_encargo")).toMatch(/encargo del tratamiento/);
     const lanzados = [...sql.matchAll(/raise exception '([a-z_]+: [a-z_]+)(?:'| \()/g)].map((x) => x[1]!);
     expect(lanzados.length).toBeGreaterThan(30);
     for (const m of lanzados) expect(mensajeDeLaBase(m), m).not.toBe("No se pudo guardar.");

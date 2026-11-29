@@ -22,6 +22,9 @@
  * antes de cualquier cifra; los avisos de la bebida (§4.3), junto a las
  * cifras de bebida; la nota del entrenador, arriba, antes de las cifras.
  *
+ * «El recorrido» lleva los MAPAS (MAPA-RECORRIDO.md, `mapa-de-la-carrera.tsx`, los
+ * mismos de la guía y de Nexo) si quien llama los pasa en `mapas`.
+ *
  * «TUS TOMAS» (NUTRICION-TOMAS §6), dentro de «Hidratos, bebida y sodio»
  * (`TusTomas`): la tabla de tomas (km, hora, producto, hidratos, cafeína, de
  * dónde), lo que lleva (con la reserva), lo que no entra en el reparto, lo que
@@ -59,17 +62,20 @@ import {
 } from "lucide-react";
 
 import { filasDeCifras, type FilaDeCifra } from "@/components/competiciones/informe-denso";
+import { CONTACTO_DATOS, RESPONSABLE_NOMBRE } from "@/lib/legal/titular";
 import { URL_ATRIBUCION_OSM, type EntornoDelInforme } from "@/lib/preparacion-carrera/entorno-del-informe";
 import type { DatoDePortada, FotoDeLaGuia } from "@/lib/preparacion-carrera/guia-carrera";
 import { fotosDeLaCarrera } from "@/lib/preparacion-carrera/fotos-de-la-guia";
 import { CONSULTA_ANTES, DESCARGO_CORTO, LAS_CIFRAS_SON_BANDAS, nombreDeLaDisciplina, PAUTAS_DE_COMER_Y_BEBER, PRUEBA_CORTA, SENALES_DE_ALARMA } from "@/lib/preparacion-carrera/guia-textos";
 import { fmtDia, fmtDuracion, fmtFecha, referenciasDeLasReglas, textoDelEvento } from "@/lib/preparacion-carrera/informe";
 import { fmtDiferencia } from "@/lib/preparacion-carrera/luz";
+import { tituloDelPlano, type PlanoParaPintar } from "@/lib/preparacion-carrera/mapa/plano";
 import { normativaDeLaCarrera, TEXTO_DEL_NEOPRENO, type FilaDeLaNormativa } from "@/lib/preparacion-carrera/material";
 import type { CifrasDelInforme, FotoDeLaCarrera, RespuestasDelFormulario, SeccionDelInforme } from "@/lib/preparacion-carrera/modelo";
 import { disciplinaDe, distanciaDeLaCarrera } from "@/lib/preparacion-carrera/motor/redaccion";
 import { estaVisible, type ClaveDeSeccion } from "@/lib/preparacion-carrera/motor/secciones";
 import type { PlanDelInforme } from "@/lib/preparacion-carrera/plan";
+import { codigoCortoDelInforme, recuadroDePrivacidadDelExterno } from "@/lib/preparacion-carrera/pintar-aviso-del-externo";
 import {
   avisosDeLaCafeina,
   avisosDeNoLlega,
@@ -93,6 +99,7 @@ import { diasEntre } from "@/lib/preparacion-carrera/reglas";
 import type { TomasDelPlan } from "@/lib/preparacion-carrera/tomas";
 
 import { Cabecera, CreditoDeFoto, filasDelDiaD, LineaDeTiempo, ListaDeMaterial, LogoNexo, PortadaDeCarrera, TablaDeAvituallamientos, type FilaDeLaLinea } from "./guia-carrera";
+import { MapaDeLaCarrera } from "./mapa-de-la-carrera";
 
 /** Lo que hace falta para pintar UNA versión de un informe personal. */
 export interface DatosDelInformePersonal {
@@ -117,6 +124,21 @@ export interface DatosDelInformePersonal {
    * en la guía (`atribucionDelTiempoDe`). Sale en «Fuentes» si la versión usa la previsión.
    */
   atribucionDelTiempo?: string | null;
+  /**
+   * Los mapas del recorrido (docs/specs/preparar-carrera/MAPA-RECORRIDO.md): los arma
+   * quien llama en el servidor con `leerMapasDelInforme` (la línea y la base del
+   * catálogo de esa carrera y edición). Sin ellos, «El recorrido» sale sin mapa.
+   */
+  mapas?: readonly PlanoParaPintar[] | null;
+  /** El id del informe: su código corto va en el recuadro de privacidad del externo (para ejercer sus derechos sin cuenta). */
+  informeId?: string | null;
+  /** Para una persona EXTERNA (sin cuenta): la segunda capa del aviso de privacidad, en la portada (`pintar-aviso-del-externo.ts`). */
+  esExterno?: boolean;
+  /**
+   * La URL ABSOLUTA de la política de privacidad, sin ancla (`politicaPrivacidadUrl()`
+   * de `lib/intervals/oauth.ts`, que es `server-only`: la pone quien llama en el servidor).
+   */
+  politicaPrivacidadUrl?: string | null;
 }
 
 /** El id del documento (lo buscan los tests y la hoja para imprimir). */
@@ -273,6 +295,35 @@ function AntesDeUsar({ fecha, normativa, conIa }: { fecha: string; normativa: st
           {conIa ? "Parte del texto lo ha redactado una inteligencia artificial" : "El texto sale de reglas fijas"} a partir de cifras calculadas con reglas. Puede contener errores: si algo no te
           cuadra, no lo sigas y pregunta.
         </li>
+      </ul>
+    </aside>
+  );
+}
+
+/**
+ * La segunda capa del aviso de privacidad de la persona EXTERNA (art. 13 RGPD;
+ * `recuadroDePrivacidadDelExterno`, sus frases en UN sitio), en la portada.
+ * Solo con todo lo que pide: el id (el código corto) y la URL de la política.
+ */
+export function lineasDePrivacidadDelExterno(datos: Pick<DatosDelInformePersonal, "esExterno" | "informeId" | "politicaPrivacidadUrl" | "entrenador">): string[] | null {
+  if (!datos.esExterno || !datos.informeId || !datos.politicaPrivacidadUrl) return null;
+  return recuadroDePrivacidadDelExterno({
+    responsable: datos.entrenador?.trim() || RESPONSABLE_NOMBRE,
+    contacto: CONTACTO_DATOS,
+    politicaUrl: `${datos.politicaPrivacidadUrl}#preparar-carrera`,
+    codigo: codigoCortoDelInforme(datos.informeId),
+  });
+}
+
+function PrivacidadDelExterno({ lineas }: { lineas: readonly string[] }) {
+  const [titulo, ...resto] = lineas;
+  return (
+    <aside className="privacidad-externo" aria-label={titulo} data-bloque="privacidad-del-externo">
+      <h2>{titulo}</h2>
+      <ul>
+        {resto.map((l) => (
+          <li key={l}>{l}</li>
+        ))}
       </ul>
     </aside>
   );
@@ -506,7 +557,8 @@ function TusTomas({ tomas, entorno, fecha, avisosCafeina }: { tomas: TomasDelPla
   const carrera = filasDeLaCarrera(tomas);
   const noLlega = avisosDeNoLlega(tomas);
   const supers = llevar.length > 0 ? supermercadosParaComprar(entorno, fecha) : [];
-  const conCafeina = tomas.cafeina.aplica || filas.some((f) => f.cafeina);
+  // Con la de antes de la salida (los avisos) aunque las tomas no lleven cafeína.
+  const conCafeina = tomas.cafeina.aplica || filas.some((f) => f.cafeina) || avisosCafeina.length > 0;
   return (
     <section className="tomas" aria-label={TEXTOS_DE_LAS_TOMAS.titulo} data-bloque="tomas">
       <h3 className="tomas-titulo">
@@ -651,6 +703,7 @@ export function InformeCarrera({ datos, marcaDePrueba, fotos: dadas }: PropsDelI
   const fecha = datos.fecha ?? datos.hoy;
   const faltan = carrera.fecha ? diasEntre(datos.hoy, carrera.fecha) : null;
   const corta = cifras.hidratacion?.motivo === "menos_de_60_min";
+  const privacidad = lineasDePrivacidadDelExterno(datos);
 
   const cifrasVisibles = plan
     ? filasDeCifras(plan, cifras, datos.respuestas)
@@ -698,20 +751,26 @@ export function InformeCarrera({ datos, marcaDePrueba, fotos: dadas }: PropsDelI
       }
       case "tiempo":
         return <ElTiempo cifras={cifras} />;
-      case "nutricion":
-        return hayTomasQuePintar(plan?.tomas) ? (
-          <TusTomas
-            tomas={plan!.tomas}
-            entorno={datos.entorno ?? null}
-            fecha={carrera.fecha}
-            avisosCafeina={avisosDeLaCafeina({
-              aplica: plan!.cafeina.aplica,
-              tope_mg: plan!.cafeina.mg_max_toma,
-              calor: plan!.bebida.banda === "alta",
-              hora_salida: carrera.hora_salida,
-            })}
-          />
+      case "recorrido":
+        return datos.mapas && datos.mapas.length > 0 ? (
+          <div className="mapas-del-informe">
+            {datos.mapas.map((m) => (
+              <MapaDeLaCarrera key={m.clave} plano={m} titulo={tituloDelPlano(m)} />
+            ))}
+          </div>
         ) : null;
+      case "nutricion": {
+        // Los avisos de la cafeína (§2.3), UNA vez y junto a la cafeína: dentro de «Tus tomas» o, sin tomas, solos (como Nexo).
+        const avisosCafeina = plan ? avisosDeLaCafeina({ aplica: plan.cafeina.aplica, tope_mg: plan.cafeina.mg_max_toma, calor: plan.bebida.banda === "alta", hora_salida: carrera.hora_salida }) : [];
+        if (hayTomasQuePintar(plan?.tomas)) return <TusTomas tomas={plan!.tomas} entorno={datos.entorno ?? null} fecha={carrera.fecha} avisosCafeina={avisosCafeina} />;
+        return avisosCafeina.length > 0 ? (
+          <ul className="tomas-cafeina" data-aviso="cafeina">
+            {avisosCafeina.map((t) => (
+              <li key={t}>{t}</li>
+            ))}
+          </ul>
+        ) : null;
+      }
       default:
         return null;
     }
@@ -719,7 +778,12 @@ export function InformeCarrera({ datos, marcaDePrueba, fotos: dadas }: PropsDelI
 
   // Una sección sale si tiene texto o un bloque que pintar: sin texto (las reglas no escriben
   // el de «Material y normativa»), su lista y su normativa salen igual (QA 29-nov).
-  const resto = datos.secciones
+  // El informe personal solo trae «El recorrido» con el GPX oficial: con mapas y sin esa sección, va igual, tras «La carrera».
+  const conRecorrido: readonly SeccionDelInforme[] =
+    datos.mapas && datos.mapas.length > 0 && !datos.secciones.some((s) => s.clave === "recorrido")
+      ? datos.secciones.flatMap((s) => (s.clave === "prueba" ? [s, { clave: "recorrido" as const, titulo: "El recorrido", texto: "", fuentes: [], origen: "reglas" as const, visible: true }] : [s]))
+      : datos.secciones;
+  const resto = conRecorrido
     .filter((s) => s.clave !== "nota" && s.clave !== "resumen")
     .map((s) => ({ s, texto: ve(s.clave) ? s.texto : "", extra: bloque(s.clave) }))
     .filter((x) => x.texto.trim() !== "" || x.extra);
@@ -746,6 +810,7 @@ export function InformeCarrera({ datos, marcaDePrueba, fotos: dadas }: PropsDelI
           presenta="Preparado por"
         />
         <AntesDeUsar fecha={fecha} normativa={carrera.normativa_url} conIa={conIa} />
+        {privacidad ? <PrivacidadDelExterno lineas={privacidad} /> : null}
         <footer className="pie">
           <div className="pie-linea">
             <span>

@@ -32,6 +32,7 @@ import {
   MAX_NOMBRE_LIBRE,
   MAX_PRODUCTOS_ELEGIDOS,
   NOMBRE_LIBRE,
+  nombreConDatoDeSalud,
   nombreLibreValido,
   TIPOS_DE_PRODUCTO,
   validarProductosElegidos,
@@ -76,6 +77,8 @@ const entero = (s: string): number | null => (/^\d{1,4}$/.test(s.trim()) ? Numbe
 export function libreDeLosCampos(c: CamposDelLibre): { ok: true; libre: ProductoLibre } | { ok: false; error: string } {
   const nombre = c.nombre.trim().replace(/\s+/g, " ");
   if (nombre && !nombreLibreValido(nombre)) return { ok: false, error: `Nombre: hasta ${MAX_NOMBRE_LIBRE} letras y cifras, sin correo, enlace ni teléfono.` };
+  // Art. 9 RGPD (VALIDACION-DATOS §5): nada de salud ni de dieta en el nombre (la base tampoco lo guarda).
+  if (nombre && nombreConDatoDeSalud(nombre)) return { ok: false, error: "Nombre: sin datos de salud ni de dieta (gluten, lactosa, vegano…)." };
   const [hMin, hMax] = LIMITES_DEL_PRODUCTO.hidratos_g;
   const hidratos = decimal(c.hidratos);
   if (hidratos === null || hidratos < hMin || hidratos > hMax) return { ok: false, error: `Hidratos por unidad: de ${hMin} a ${hMax} g.` };
@@ -103,7 +106,7 @@ export function camposDesdeElCatalogo(p: Pick<ProductoDeNutricion, "tipo" | "nom
       .trim();
   const conMarca = limpio(`${p.nombre} ${p.marca}`);
   const nombre = (conMarca.length <= MAX_NOMBRE_LIBRE ? conMarca : limpio(p.nombre).slice(0, MAX_NOMBRE_LIBRE)).trim();
-  return { ...LIBRE_VACIO, tipo: p.tipo, nombre: nombreLibreValido(nombre) ? nombre : "" };
+  return { ...LIBRE_VACIO, tipo: p.tipo, nombre: nombreLibreValido(nombre) && !nombreConDatoDeSalud(nombre) ? nombre : "" };
 }
 
 /** ¿Son la misma lista? (para la marca «del atleta»). */

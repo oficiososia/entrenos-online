@@ -1,12 +1,17 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
+
 import { describe, expect, it } from "vitest";
 
 import MUESTRAS from "../carreras-de-muestra.json";
 import ENTORNO from "../entorno-de-muestra.json";
-import { entradaDelCatalogoDeFila, type CifrasDelInforme, type ClimaDelInforme, type EntradaDelCatalogo, type EntradasDelInforme } from "../modelo";
+import { entradaDelCatalogoDeFila, type CifrasDelInforme, type ClimaDelInforme, type EntradaDelCatalogo, type EntradasDelInforme, type SeccionDelInforme } from "../modelo";
 import {
   cambioMaterial,
   cambiosEntreVersiones,
   comparacionConLaEntregada,
+  conLaProsaAprobada,
+  prosaNueva,
   decisionDeLaD7,
   textosCambiados,
   faseDeLaBandeja,
@@ -57,8 +62,12 @@ const clima = (aire_max_c: number, wbgt_c: number): ClimaDelInforme => ({
 });
 
 describe("estados", () => {
-  it("D1: el personal propone «sola si no cambia»; la guía, sin D-7", () => {
-    expect(MODO_D7_POR_DEFECTO).toEqual({ personal: "sola_si_no_cambia", generico: "sin_d7" });
+  it("P-1 (29-nov): el personal propone «revisar» (la sola se marca a mano); la guía, sin D-7", () => {
+    expect(MODO_D7_POR_DEFECTO).toEqual({ personal: "revisar", generico: "sin_d7" });
+    // Lo mismo que la base cuando el entrenador no elige (la 39, `informe_aprobar`).
+    const sql = readFileSync(path.resolve(__dirname, "../../../supabase/migrations/20261129150000_d7_revisar.sql"), "utf8");
+    expect(sql).toMatch(/else 'revisar' end\), 'informe_aprobar'\)/);
+    expect(sql).toMatch(/alter column d7_modo set default 'revisar'/);
   });
 });
 
@@ -254,5 +263,58 @@ describe("las tomas en la D-7 (NUTRICION-TOMAS §8)", () => {
   it("una entregada de antes del 29-nov (sin tomas): solo es material si la nueva reparte o da cafeína", () => {
     expect(cambioMaterial(cambiosEntreVersiones(version(deAntes), version(sinProductos))).motivos).not.toContain("tomas");
     expect(cambioMaterial(cambiosEntreVersiones(version(deAntes), version(conGel))).motivos).toContain("tomas");
+  });
+});
+
+/* ── P-1 (29-nov): la D-7 sale sola SOLO con el texto aprobado ─────────────── */
+
+type Sec = SeccionDelInforme;
+const sec = (clave: Sec["clave"], texto: string, origen: Sec["origen"], marcadores: string[] = []): Sec => ({ clave, titulo: clave, texto, fuentes: [], origen, visible: true, marcadores });
+
+describe("prosaNueva: la prosa de la IA que no es la aprobada es material", () => {
+  it("una sección de la IA con otro texto, o una que era de la IA y ya no dice lo mismo; las reglas y el entrenador no", () => {
+    const antes = [sec("resumen", "Aprobado.", "ia"), sec("gestion", "Por reglas.", "reglas"), sec("nutricion", "Del entrenador.", "entrenador"), sec("prueba", "La IA.", "ia")];
+    expect(prosaNueva(antes, antes)).toEqual([]);
+    expect(prosaNueva(antes, [sec("resumen", "Otro de la IA.", "ia"), sec("gestion", "Otro por reglas.", "reglas"), sec("nutricion", "Del entrenador.", "entrenador"), sec("prueba", "Ahora reglas.", "reglas")])).toEqual([
+      "resumen",
+      "prueba",
+    ]);
+  });
+
+  it("el tiempo cambia solo con la previsión (lo delegado): de la IA a reglas no cuenta; una oculta tampoco", () => {
+    expect(prosaNueva([sec("tiempo", "Lo típico, dijo la IA.", "ia")], [sec("tiempo", "Previsión por reglas.", "reglas")])).toEqual([]);
+    expect(prosaNueva([sec("resumen", "A.", "ia")], [{ ...sec("resumen", "B.", "ia"), visible: false }])).toEqual([]);
+  });
+
+  it("entra en `cambios` y en `cambioMaterial` (motivo `prosa_nueva`), solo si las dos traen secciones", () => {
+    const v = { entradas: { respuestas: {} } as EntradasDelInforme, cifras: null };
+    const c = cambiosEntreVersiones({ ...v, secciones: [sec("resumen", "A.", "ia")] }, { ...v, secciones: [sec("resumen", "B.", "ia")] });
+    expect(c.prosa_nueva).toEqual(["resumen"]);
+    expect(cambioMaterial(c)).toMatchObject({ material: true, motivos: ["prosa_nueva"] });
+    expect(cambiosEntreVersiones(v, { ...v, secciones: [sec("resumen", "B.", "ia")] }).prosa_nueva).toBeUndefined();
+    expect(decisionDeLaD7("sola_si_no_cambia", cambioMaterial(c).material)).toBe("por_revisar");
+  });
+});
+
+describe("conLaProsaAprobada: sin IA, con el texto aprobado", () => {
+  const entregada = [sec("resumen", "Aprobado: {{x}} puesto.", "ia", ["ritmo"]), sec("prueba", "Sin cifras, aprobado.", "ia"), sec("tiempo", "Lo típico.", "ia"), sec("gestion", "Reglas viejas.", "reglas")];
+  const porReglas = [sec("resumen", "Reglas nuevas.", "reglas", ["ritmo"]), sec("prueba", "Reglas.", "reglas"), sec("tiempo", "Previsión.", "reglas"), sec("gestion", "Reglas nuevas.", "reglas")];
+
+  it("copia lo de la IA si sus marcadores valen lo mismo; el tiempo y lo de las reglas se quedan por reglas", () => {
+    const m = { ritmo: "5:00–5:10 /km" };
+    const fuera = conLaProsaAprobada(porReglas, entregada, m, m);
+    expect(fuera.map((s) => [s.clave, s.texto, s.origen])).toEqual([
+      ["resumen", "Aprobado: {{x}} puesto.", "ia"],
+      ["prueba", "Sin cifras, aprobado.", "ia"],
+      ["tiempo", "Previsión.", "reglas"],
+      ["gestion", "Reglas nuevas.", "reglas"],
+    ]);
+    expect(prosaNueva(entregada, fuera)).toEqual([]);
+  });
+
+  it("si cambió un marcador que usó, no la copia: queda por reglas y `prosaNueva` lo cuenta (a revisión)", () => {
+    const fuera = conLaProsaAprobada(porReglas, entregada, { ritmo: "5:00–5:10 /km" }, { ritmo: "5:05–5:15 /km" });
+    expect(fuera[0]).toMatchObject({ texto: "Reglas nuevas.", origen: "reglas" });
+    expect(prosaNueva(entregada, fuera)).toEqual(["resumen"]);
   });
 });

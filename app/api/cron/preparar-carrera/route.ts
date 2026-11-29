@@ -14,7 +14,9 @@
  * sesión) los lee con el mismo secreto por `informe_d7_contexto`
  * (`lectorDeLoEntregado`): así la de un atleta de Nexo con `d7_modo =
  * sola_si_no_cambia` y sin cambio material sale sola, con sus enmiendas. Sin
- * esa migración (la 33), toda D-7 queda por revisar.
+ * esa migración (la 33), toda D-7 queda por revisar. Desde el 29-nov (P-1) la
+ * que sale sola NO llama a la IA: copia la prosa aprobada; si hay que redactar,
+ * va a revisión. El modo por defecto al aprobar es `revisar` (motor/ciclo.ts).
  *
  * Sin `PREPARAR_CARRERA_DB_SECRET` (la función aún no está activada) responde
  * 200 con `sin_configurar` y no hace nada: no es una avería diaria del cron.

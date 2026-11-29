@@ -52,6 +52,9 @@ describe("datosDelChat", () => {
     expect(seccionDeLaConsulta("dato_de_la_prueba", { campo: "recorrido_bici" })).toBe("recorrido");
     expect(seccionDeLaConsulta("dato_de_la_prueba", { campo: "fecha" })).toBe("prueba");
     expect(seccionDeLaConsulta("cifra_del_informe", { clave: "ritmo" })).toBe("gestion");
+    // Las tomas son de «Hidratos, bebida y sodio», no de los días previos (arreglo 29-nov).
+    expect(seccionDeLaConsulta("cifra_del_informe", { clave: "tomas" })).toBe("nutricion");
+    expect(seccionDeLaConsulta("cifra_del_informe", { clave: "afinamiento" })).toBe("dias_previos");
     expect(seccionDeLaConsulta("otra", {})).toBeNull();
   });
 });

@@ -184,6 +184,54 @@ export function nombreLibreValido(nombre: string): boolean {
   );
 }
 
+/**
+ * LO DE SALUD Y DIETA EN EL NOMBRE LIBRE (VALIDACION-DATOS.md §5, art. 9 RGPD):
+ * «gel sin gluten» deja deducir una celiaquía; una dieta por convicción
+ * («vegano», «halal») podría ser una creencia. El nombre con uno de estos
+ * trozos NO se guarda: se queda en `null` y la cifra sigue (`libreValido`). La
+ * base dice lo mismo (`private.producto_nombre_libre_valido`, migración
+ * 20261129140000, con la MISMA lista y las MISMAS tildes: un test las compara).
+ * Se busca el trozo en el nombre en minúsculas y sin tildes (`TILDES`).
+ */
+export const TERMINOS_DE_SALUD_EN_EL_NOMBRE = [
+  "gluten",
+  "celiac",
+  "celiaq",
+  "lactosa",
+  "lactose",
+  "diabet",
+  "alerg",
+  "intoleran",
+  "vegan",
+  "vegetarian",
+  "sin azucar",
+  "sugar free",
+  "hipertens",
+  "sin sal",
+  "colesterol",
+  "insulin",
+  "glucemi",
+  "halal",
+  "kosher",
+  "embaraz",
+  "lactancia",
+  "fodmap",
+  "dieta",
+  "farmac",
+  "medicament",
+] as const;
+
+/** Las letras con tilde del nombre libre (Latin-1) y su letra sin ella: el `translate` de la base, en el mismo orden. */
+export const TILDES = { con: "àáâãäåèéêëìíîïòóôõöùúûüýÿñçÀÁÂÃÄÅÈÉÊËÌÍÎÏÒÓÔÕÖÙÚÛÜÝÑÇ", sin: "aaaaaaeeeeiiiiooooouuuuyyncaaaaaaeeeeiiiiooooouuuuync" } as const;
+
+const sinTildes = (s: string): string => [...s].map((c) => (TILDES.con.includes(c) ? TILDES.sin[TILDES.con.indexOf(c)]! : c)).join("");
+
+/** ¿Dice el nombre algo de salud o de dieta? (en minúsculas y sin tildes). */
+export function nombreConDatoDeSalud(nombre: string): boolean {
+  const n = sinTildes(nombre).toLowerCase();
+  return TERMINOS_DE_SALUD_EN_EL_NOMBRE.some((t) => n.includes(t));
+}
+
 const entero = (v: unknown, [min, max]: readonly [number, number]): boolean =>
   typeof v === "number" && Number.isInteger(v) && v >= min && v <= max;
 /** Un decimal como mucho (la columna es `numeric(5,1)`). */
@@ -198,8 +246,10 @@ function libreValido(v: unknown): ProductoLibre | null {
   if (Object.keys(o).some((k) => !(CLAVES_DEL_LIBRE as readonly string[]).includes(k))) return null;
   const tipo = deLista(o.tipo, TIPOS_DE_PRODUCTO);
   if (!tipo) return null;
-  const nombre = o.nombre ?? null;
-  if (nombre !== null && (typeof nombre !== "string" || !nombreLibreValido(nombre))) return null;
+  const escrito = o.nombre ?? null;
+  if (escrito !== null && (typeof escrito !== "string" || !nombreLibreValido(escrito))) return null;
+  // Con un dato de salud o de dieta, el nombre no se guarda; el producto y sus cifras, sí.
+  const nombre = escrito !== null && nombreConDatoDeSalud(escrito) ? null : escrito;
   if (!conUnDecimal(o.hidratos_g, LIMITES_DEL_PRODUCTO.hidratos_g)) return null;
   const cafeina = o.cafeina_mg ?? null;
   if (cafeina !== null && !entero(cafeina, LIMITES_DEL_PRODUCTO.cafeina_mg)) return null;

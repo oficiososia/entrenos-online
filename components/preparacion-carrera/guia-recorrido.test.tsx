@@ -115,6 +115,5 @@ describe("qué perfiles lleva la guía", () => {
     const r = perfilesDeLaGuia({ ruta, altimetria: { carrera: tramo("oficial") } }, false);
     expect(r.perfiles).toHaveLength(1);
     expect(r.perfiles[0]!.credito.desnivel).toBe("calculado");
-    expect(r.linea!.length).toBeGreaterThan(10);
   });
 });

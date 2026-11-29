@@ -830,16 +830,19 @@ h3 svg {
   max-width: none;
 }
 
-.movil .hoja-recorrido .mapa {
-  height: 440px;
-}
-
 .movil .hoja-alrededores .mapa {
   height: 430px;
 }
 
 .a4 .mapa {
   height: 500px;
+}
+
+/* El mapa de un tramo (SVG, MAPA-RECORRIDO.md), entre el título y su perfil: el ancho máximo lo pone la hoja según su forma. */
+.mapa-tramo {
+  width: 100%;
+  min-width: 0;
+  justify-self: center;
 }
 
 .regla {

@@ -85,6 +85,8 @@ describe("QA 3.6: qué campo no vale", () => {
     lanzarAction.mockReset();
     render(<Lanzar para="externo" carreras={CARRERAS} atletas={[]} catalogoInicial={SEV} />);
     fireEvent.change(screen.getByLabelText("Etiqueta"), { target: { value: "Pedro" } });
+    fireEvent.click(within(screen.getByRole("radiogroup", { name: "Edad" })).getByText("18 o más"));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Esta persona me lo ha pedido y la he informado." }));
     fireEvent.change(screen.getByRole("textbox", { name: "Horas" }), { target: { value: "99" } });
     fireEvent.click(screen.getByRole("button", { name: "Generar borrador" }));
     expect(screen.getByRole("alert").textContent).toBe("Tiempo objetivo: entre 10 min y 50 h.");
@@ -121,5 +123,37 @@ describe("lo que va a tomar en carrera y la cafeína (NUTRICION-TOMAS §5)", () 
     render(<Lanzar para="atleta" carreras={CARRERAS} atletas={ATLETAS} catalogoInicial={C26} atletaInicial={CARLA} solicitudes={solicitudes} productos={CATALOGO_DE_MUESTRA} />);
     expect(screen.getAllByText("del atleta")).toHaveLength(2);
     expect(screen.getByRole("table", { name: "Productos elegidos" }).textContent).toContain("Gel 100 · Maurten");
+  });
+});
+
+describe("el externo (VALIDACION-DATOS §2 y §6): edad en tramos y la casilla del entrenador", () => {
+  const preparar = () => {
+    lanzarAction.mockReset();
+    lanzarAction.mockResolvedValue({ ok: false, error: "parar aquí" });
+    render(<Lanzar para="externo" carreras={CARRERAS} atletas={[]} catalogoInicial={SEV} avisoDelExterno="Aviso corto" />);
+    fireEvent.change(screen.getByLabelText("Etiqueta"), { target: { value: "Pedro" } });
+  };
+  const boton = () => screen.getByRole("button", { name: "Generar borrador" }) as HTMLButtonElement;
+
+  it("sin la edad o sin la casilla no se puede generar; con menos de 14, tampoco y lo dice", () => {
+    preparar();
+    expect(boton().disabled).toBe(true);
+    fireEvent.click(within(screen.getByRole("radiogroup", { name: "Edad" })).getByText("De 14 a 17"));
+    expect(boton().disabled).toBe(true);
+    fireEvent.click(screen.getByRole("checkbox", { name: "Esta persona me lo ha pedido y la he informado." }));
+    expect(boton().disabled).toBe(false);
+    fireEvent.click(within(screen.getByRole("radiogroup", { name: "Edad" })).getByText("Menos de 14"));
+    expect(boton().disabled).toBe(true);
+    expect(screen.getByText(/Con menos de 14 años no se prepara como externo/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Copiar el aviso de privacidad" })).toBeTruthy();
+  });
+
+  it("manda el tramo y el «sí» (la versión la pone el servidor), no un «adulto» suelto", async () => {
+    preparar();
+    fireEvent.click(within(screen.getByRole("radiogroup", { name: "Edad" })).getByText("De 14 a 17"));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Esta persona me lo ha pedido y la he informado." }));
+    fireEvent.click(boton());
+    await screen.findByRole("alert");
+    expect(lanzarAction.mock.calls[0]![0]).toMatchObject({ destino: { tipo: "externo", etiqueta: "Pedro", edad: "14_a_17", informado: true }, adulto: null });
   });
 });

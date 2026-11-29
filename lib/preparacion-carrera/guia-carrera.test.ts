@@ -242,11 +242,10 @@ describe("piezas", () => {
 
   it("perfil del GPX con el método de Mis rutas", () => {
     const ruta = Array.from({ length: 400 }, (_, i) => ({ lat: 37 + i * 0.0001, lon: -6, ele: 10 + 20 * Math.sin(i / 40) }));
-    const { perfil, linea } = perfilDeLaRuta(ruta);
+    const { perfil } = perfilDeLaRuta(ruta);
     expect(perfil!.distancia_km).toBeGreaterThan(4);
     expect(perfil!.subida_m).toBeGreaterThan(20);
-    expect(linea!.length).toBeGreaterThan(10);
-    expect(perfilDeLaRuta(null)).toEqual({ perfil: null, linea: null });
+    expect(perfilDeLaRuta(null)).toEqual({ perfil: null });
   });
 });
 

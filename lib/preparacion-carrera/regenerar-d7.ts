@@ -8,9 +8,13 @@
  *      lo entregado);
  *   2. abre la versión de D-7 (`informe_version_abrir(id, 'd7', secreto)`);
  *   3. la arma el motor (`motor/preparar.ts`, con los productos del catálogo
- *      releídos por id: `leerProductosDelInforme`; la prosa con la IA si hay
- *      redactor, `redactar-con-ia.ts`, y si no por reglas) y la guarda en la
- *      VERSIÓN (`informe_version_guardar`), nunca en la fila;
+ *      releídos por id: `leerProductosDelInforme`) y la guarda en la VERSIÓN
+ *      (`informe_version_guardar`), nunca en la fila. LA PROSA (P-1 del dueño,
+ *      29-nov; VALIDACION-DATOS §1): si puede salir sola (modo
+ *      `sola_si_no_cambia`, sin frenos), NO llama a la IA y copia la prosa
+ *      aprobada (`conLaProsaAprobada`); si así hay algo material (también una
+ *      prosa que ya no vale), va a revisión y solo entonces redacta la IA
+ *      (`redactar-con-ia.ts`). En `revisar`, la IA si hay redactor;
  *   4. compara con lo ENTREGADO (`cambiosEntreVersiones`, `cambioMaterial`) y
  *      decide con el modo del entrenador (`decisionDeLaD7`): si sale sola,
  *      `informe_aprobar_previa` (aprueba), `informe_entregar(…, 'nexo', …)`
@@ -46,11 +50,11 @@ import { esChatSinActivar as esSinActivar } from "@/lib/grupo-chat/contrato";
 
 import { leerEntradaDelCatalogo } from "./catalogo-queries";
 import { RPC_PREPARAR, type CifrasDelInforme, type ClimaDelInforme, type EntradaDelCatalogo, type EntradasDelInforme, type SeccionDelInforme } from "./modelo";
-import { cambioMaterial, cambiosEntreVersiones, decisionDeLaD7, MODOS_D7, type ModoD7 } from "./motor/ciclo";
+import { cambioMaterial, cambiosEntreVersiones, conLaProsaAprobada, decisionDeLaD7, MODOS_D7, type ModoD7 } from "./motor/ciclo";
 import { arrastrar, sinLoDeLasOcultas, validacionFinal, type EnmiendaDelMotor } from "./motor/enmiendas";
 import { MOTOR_VERSION, preparar, prepararCifras, type EntradasDelMotor, type EstructuraDelInforme } from "./motor/preparar";
 import { enmiendaDeFila, leerEntornoDeLaCarrera, type ResultadoDeEntrega } from "./motor/queries";
-import type { Redactor, UsoDeLaIa } from "./motor/redaccion";
+import { marcadoresDe, type Redactor, type UsoDeLaIa } from "./motor/redaccion";
 import { estructuraDe, huella, leerProductosDelInforme, RPC_MOTOR, type ClienteDelServidor } from "./motor/servidor";
 import { REGLAS_VERSION } from "./reglas";
 
@@ -239,17 +243,38 @@ async function unaD7(f: FilaParaRegenerar, dep: DependenciasDeLaD7, rpc: Rpc, ho
       hoy,
       productos: productos?.ok ? productos.datos : [],
     };
-    const p = await preparar(entradas, dep.redactor);
+    // 4. Lo entregado, con las enmiendas del entrenador (si se puede leer), ANTES de redactar: decide si hace falta la IA.
+    const lo = dep.leerLoEntregado ? await dep.leerLoEntregado(f.id).catch(() => null) : null;
+    // P-1 (29-nov): la que puede salir sola sale SOLO con el texto ya aprobado. Se arma SIN la IA y con la prosa
+    // aprobada (`conLaProsaAprobada`); si así hay algo material (también una prosa que ya no vale), va a revisión
+    // y solo entonces redacta la IA (lo va a leer el entrenador antes de que salga).
+    const puedeSalirSola = !!lo && !!f.athlete_id && decisionDeLaD7(lo.d7_modo, false, lo) === "salir_sola";
+    const frenteALoEntregado = (base: EstructuraDelInforme) => {
+      // Nace sin las cifras de lo que el entrenador ocultó (como se aprobará: `aplicarEnmiendas`).
+      const nueva = lo ? sinLoDeLasOcultas(base, lo.enmiendas) : base;
+      const arrastre = lo ? arrastrar(lo.enmiendas, lo.estructura, nueva) : null;
+      const final = lo ? validacionFinal(nueva, lo.enmiendas) : null;
+      // Los textos se comparan como los verá la persona (con las enmiendas puestas) contra lo que tiene delante.
+      const cambios = cambiosEntreVersiones(lo ? lo.estructura : { entradas: e, cifras: cifrasDeLoEntregado(e, entradas) }, { ...nueva, secciones: (final?.estructura ?? nueva).secciones });
+      const { material, motivos } = cambioMaterial(cambios, {
+        conflictos: arrastre?.conflictos.length ?? 0,
+        rechazos: final ? Object.keys(final.validacion.rechazos).length + (final.validacion.entradasIaLimpias ? 0 : 1) : 0,
+      });
+      return { nueva, arrastre, final, cambios, material, motivos };
+    };
+    let p = await preparar(entradas, puedeSalirSola ? null : dep.redactor);
+    let c = frenteALoEntregado(p.estructura);
+    if (puedeSalirSola && lo) {
+      const conLaAprobada = { ...p.estructura, secciones: conLaProsaAprobada(p.estructura.secciones, lo.estructura.secciones, marcadoresDe(lo.estructura), marcadoresDe(p.estructura)) };
+      c = frenteALoEntregado(conLaAprobada);
+      if (c.material && dep.redactor) {
+        p = await preparar(entradas, dep.redactor);
+        c = frenteALoEntregado(p.estructura);
+      }
+    }
     const coste = p.uso ? dep.coste(p.uso) : null;
     r.costeUsd += coste ?? 0;
-
-    // 4. Frente a lo entregado, con las enmiendas del entrenador encima (si se pueden leer).
-    const lo = dep.leerLoEntregado ? await dep.leerLoEntregado(f.id).catch(() => null) : null;
-    // Nace sin las cifras de lo que el entrenador ocultó (como se aprobará: `aplicarEnmiendas`).
-    const nueva = lo ? sinLoDeLasOcultas(p.estructura, lo.enmiendas) : p.estructura;
-    const cambios = cambiosEntreVersiones(lo ? lo.estructura : { entradas: e, cifras: cifrasDeLoEntregado(e, entradas) }, nueva);
-    const arrastre = lo ? arrastrar(lo.enmiendas, lo.estructura, nueva) : null;
-    const final = lo ? validacionFinal(nueva, lo.enmiendas) : null;
+    const { nueva, arrastre, final, cambios, material, motivos } = c;
     const clima_origen = nueva.entradas.clima?.origen ?? "tipico";
     const modelo = p.uso?.modelo ?? null;
     const { error: eg } = await rpc(RPC_D7.guardar, {
@@ -277,10 +302,6 @@ async function unaD7(f: FilaParaRegenerar, dep: DependenciasDeLaD7, rpc: Rpc, ho
     guardada = true;
     r.rehechos++;
 
-    const { material, motivos } = cambioMaterial(cambios, {
-      conflictos: arrastre?.conflictos.length ?? 0,
-      rechazos: final ? Object.keys(final.validacion.rechazos).length + (final.validacion.entradasIaLimpias ? 0 : 1) : 0,
-    });
     // Las enmiendas tocadas después de aprobar, o algo pendiente posterior a lo entregado: por revisar (`decisionDeLaD7`).
     const decision = lo && f.athlete_id ? decisionDeLaD7(lo.d7_modo, material, lo) : "por_revisar";
     let salio = false;

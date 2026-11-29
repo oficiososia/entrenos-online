@@ -16,8 +16,17 @@
  * y calcula el perfil con `lib/preparacion-carrera/perfil/` (lo oficial manda;
  * lo calculado queda de contraste). NUNCA Strava, Wikiloc ni Garmin.
  *
+ * Y EL MAPA DEL RECORRIDO (docs/specs/preparar-carrera/MAPA-RECORRIDO.md): la misma
+ * línea simplificada (`trazado`, Douglas-Peucker, polilínea codificada) y, por tramo
+ * con línea o, sin ninguna, para la salida y la meta de la logística, la BASE del
+ * mapa dibujada de las teselas de OpenFreeMap (`scripts/catalogo/teselas.ts`: de una
+ * en una, con caché en `<salida>/cache-teselas/` y tope por pasada `--tope-teselas`,
+ * como piden sus condiciones). `--sin-mapa` no pide ninguna tesela.
+ *
  * POR DEFECTO NO ESCRIBE: lee el catálogo (solo SELECT), calcula y deja en
- * `--salida` un informe legible (`informe.txt`) y el resultado (`perfiles.json`).
+ * `--salida` un informe legible (`informe.txt`), el resultado (`perfiles.json`) y
+ * las bases de los mapas (`mapas.json`; `scripts/guia-carrera/generar.ts --mapa=` las
+ * pinta sin escribir nada).
  * La caché del DEM (`cache-dem.json`) se guarda ahí: repetir no gasta llamadas.
  *
  * Con `--apply` escribe en `carreras_catalogo`, por fila (clave + edición):
@@ -25,7 +34,10 @@
  *     procedencia. NO en `recorrido.<tramo>.perfil`: ese campo ya existe y es
  *     la palabra de la organización («Flat», «Hilly»), y `recorrido` viaja
  *     entero a la IA, al chat y a la comprobación de cifras de las enmiendas
- *     (200 altitudes ahí serían tokens pagados y números «citables» falsos);
+ *     (200 altitudes ahí serían tokens pagados y números «citables» falsos). Con
+ *     su `trazado` (la línea del mapa), fuera de la IA por lo mismo;
+ *   · `mapa_base` (su columna, migración 38: en `extra` viajaría en la lista
+ *     entera del catálogo) — las bases de los mapas, si se dibujaron;
  *   · `recorrido.<tramo>.desnivel_positivo_m` con la cifra OFICIAL, solo si
  *     está vacío (nunca se pisa), y su `fuentes["recorrido.<tramo>.desnivel_positivo_m"]`;
  *   · `web_oficial` solo donde es null, con lo que dio la investigación si es
@@ -37,7 +49,7 @@
  * USO:
  *   npx tsx --env-file=.env.local --tsconfig scripts/eval/tsconfig.json scripts/catalogo/perfiles-de-desnivel.ts --datos=<carpeta>
  *   … --claves=maraton-toledo,im-barcelona   (solo esas)
- *   … --edicion=2027 --salida=<carpeta> --tope-dem=800 --sin-osm --sin-dem
+ *   … --edicion=2027 --salida=<carpeta> --tope-dem=800 --sin-osm --sin-dem --sin-mapa --tope-teselas=3000
  *   … --apply                                (escribe; revisa antes la pasada en seco)
  */
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -45,7 +57,13 @@ import { basename, join, resolve } from "node:path";
 
 import { createClient } from "@supabase/supabase-js";
 
-import { puntoDeSalida } from "@/lib/preparacion-carrera/logistica";
+import { puntoDeSalida, type Logistica } from "@/lib/preparacion-carrera/logistica";
+import { ASPECTO, ASPECTO_SALIDA_META, encuadre, teselasDe, zoomDelEncuadre, COLORES_DE_POSITRON, type BaseDelMapa, type ClaveDelMapa, type MapaBaseDeLaCarrera } from "@/lib/preparacion-carrera/mapa/base";
+import { coloresDelEstilo, dibujarBase, type TeselaLeida } from "@/lib/preparacion-carrera/mapa/dibujar-base";
+import { COLUMNA_DEL_MAPA_BASE } from "@/lib/preparacion-carrera/mapa/mapa-base-queries";
+import { leerTesela } from "@/lib/preparacion-carrera/mapa/mvt";
+import { SITIOS_EN_EL_MAPA, TIPOS_EN_EL_MAPA } from "@/lib/preparacion-carrera/mapa/plano";
+import { codificarTrazado, decodificarTrazado, metrosEntre, simplificarTrazado, type LatLon } from "@/lib/preparacion-carrera/mapa/trazado";
 import { TABLAS_PREPARAR, type Recorrido, type TramoDelRecorrido } from "@/lib/preparacion-carrera/modelo";
 import { preguntaAOverpass } from "@/lib/preparacion-carrera/overpass-por-lotes";
 import {
@@ -70,6 +88,8 @@ import { formatoDelFichero, largoDeLaLinea, leerTrack, lineaDelTramo, type Tramo
 import { distanciaDelMotor, ES_TRIATLON, METROS_DE_CARRERA, type DistanciaDelMotor } from "@/lib/preparacion-carrera/reglas";
 import type { PuntoDeRuta } from "@/lib/rutas/forma-de-la-ruta";
 
+import { clienteDeTeselas, TOPE_DE_OPENFREEMAP, type ClienteDeTeselas } from "./teselas";
+
 const arg = (k: string) => process.argv.find((a) => a.startsWith(`--${k}=`))?.slice(k.length + 3);
 const bandera = (k: string) => process.argv.includes(`--${k}`);
 const APPLY = bandera("apply");
@@ -79,6 +99,14 @@ const SALIDA = resolve(arg("salida") ?? join(DATOS ?? ".", "resultado"));
 const SIN_OSM = bandera("sin-osm");
 const SIN_DEM = bandera("sin-dem");
 const TOPE_DEM = Number(arg("tope-dem") ?? "800");
+const SIN_MAPA = bandera("sin-mapa");
+const TOPE_TESELAS = Number(arg("tope-teselas") ?? String(TOPE_DE_OPENFREEMAP.teselas));
+/** Las capas de la tesela que dibuja la base (`dibujar-base.ts`); las demás ni se leen. */
+const CAPAS_DE_LA_BASE = new Set(["water", "park", "landcover", "waterway", "transportation", "place"]);
+/** El lado mínimo de cada mapa (m): el de un tramo y el de la salida y la meta. */
+const LADO_MINIMO_M = { tramo: 1_500, salida_meta: 1_600 } as const;
+/** Sitios cercanos que encuadra el mapa de la salida y la meta: a menos de esto de la salida. */
+const SITIOS_HASTA_M = 2_500;
 const HOY = new Date().toISOString().slice(0, 10);
 
 /** Fuentes que no se usan nunca (licencia o fiabilidad: decisión del dueño). */
@@ -236,6 +264,60 @@ interface ResultadoDeLaCarrera {
   en_catalogo: boolean;
   tramos: ResultadoDelTramo[];
   web_oficial_nueva: string | null;
+  /** Las bases de los mapas (`carreras_catalogo.mapa_base`); `null` sin ninguna. */
+  mapa_base?: MapaBaseDeLaCarrera | null;
+  mapa_avisos?: string[];
+}
+
+/* ── El mapa ─────────────────────────────────────────────────────────────── */
+
+/** Un punto de la logística (salida o meta) con coordenadas, o `null`. */
+function puntoDeLaLogistica(l: unknown, k: "salida" | "meta"): LatLon | null {
+  const p = (l as Logistica | null | undefined)?.[k];
+  return p && typeof p.lat === "number" && typeof p.lon === "number" ? [p.lat, p.lon] : null;
+}
+
+/** Dibuja una base: el zoom, sus teselas (de una en una, por el cliente) y el dibujo. */
+async function dibujarUna(teselas: ClienteDeTeselas, puntos: readonly LatLon[], ladoMinimoM: number, margen: number, aspecto: { min: number; max: number }): Promise<BaseDelMapa | null> {
+  const e = encuadre(puntos, { ladoMinimoM, margen, aspecto });
+  if (!e) return null;
+  const zoom = zoomDelEncuadre(e.caja);
+  const leidas: TeselaLeida[] = [];
+  for (const t of teselasDe(e.caja, zoom)) {
+    const b = await teselas.pedir(t.z, t.x, t.y);
+    leidas.push({ ...t, capas: b.length > 0 ? leerTesela(b, CAPAS_DE_LA_BASE) : {} });
+  }
+  return dibujarBase({ ...e, zoom, teselas: leidas, colores: coloresDelEstilo(teselas.estilo, COLORES_DE_POSITRON) });
+}
+
+/** Las bases de una carrera: una por tramo con trazado o, sin ninguno, la de la salida y la meta. */
+async function basesDeLaCarrera(
+  c: FilaDelCatalogo,
+  tramos: readonly ResultadoDelTramo[],
+  teselas: ClienteDeTeselas,
+  sitios: (c: FilaDelCatalogo) => Promise<LatLon[]>,
+): Promise<{ mapa: MapaBaseDeLaCarrera | null; avisos: string[] }> {
+  const avisos: string[] = [];
+  const mapas: Partial<Record<ClaveDelMapa, BaseDelMapa>> = {};
+  for (const t of tramos) {
+    const linea = t.altimetria?.trazado ? decodificarTrazado(t.altimetria.trazado) : null;
+    if (!linea || linea.length < 2) continue;
+    const b = await dibujarUna(teselas, linea, LADO_MINIMO_M.tramo, 0.06, ASPECTO);
+    if (b) mapas[t.tramo] = b;
+  }
+  if (Object.keys(mapas).length === 0) {
+    const salida = puntoDeLaLogistica(c.logistica, "salida");
+    const meta = puntoDeLaLogistica(c.logistica, "meta");
+    const extremos = [salida, meta].filter((p): p is LatLon => !!p);
+    if (extremos.length === 0) avisos.push("sin trazado ni salida/meta en la logística: sin mapa (no se inventa)");
+    else {
+      const cerca = (await sitios(c)).filter((p) => metrosEntre(p, extremos[0]!) <= SITIOS_HASTA_M);
+      const b = await dibujarUna(teselas, [...extremos, ...cerca], LADO_MINIMO_M.salida_meta, 0.12, ASPECTO_SALIDA_META);
+      if (b) mapas.salida_meta = b;
+    }
+  }
+  if (Object.keys(mapas).length === 0) return { mapa: null, avisos };
+  return { mapa: { version: 1, recogido_at: HOY, teselas: teselas.plantilla, mapas }, avisos };
 }
 
 /* ── Main ────────────────────────────────────────────────────────────────── */
@@ -267,6 +349,21 @@ async function main(): Promise<void> {
   const dem = clienteDelDem({ cache, tope: TOPE_DEM });
   const overpass = preguntaAOverpass();
   const guardarCache = () => writeFileSync(rutaCache, JSON.stringify(Object.fromEntries(cache)));
+  const teselas = SIN_MAPA ? null : await clienteDeTeselas({ carpeta: join(SALIDA, "cache-teselas"), tope: TOPE_TESELAS });
+  let sinMasTeselas: string | null = null;
+  /** Los sitios cercanos (supermercado, farmacia, urgencias) de `carreras_entorno`: solo SELECT. */
+  const sitiosDe = async (c: FilaDelCatalogo): Promise<LatLon[]> => {
+    const { data, error: e } = await sb.from("carreras_entorno").select("tipo, lat, lon, distancia_m").eq("carrera_id", c.id).in("tipo", [...TIPOS_EN_EL_MAPA]);
+    if (e) return [];
+    const filas = (data ?? []) as Array<{ tipo: string; lat: number; lon: number; distancia_m: number }>;
+    return TIPOS_EN_EL_MAPA.flatMap((t) =>
+      filas
+        .filter((f) => f.tipo === t)
+        .sort((x, y) => x.distancia_m - y.distancia_m)
+        .slice(0, SITIOS_EN_EL_MAPA[t])
+        .map((f): LatLon => [f.lat, f.lon]),
+    );
+  };
 
   console.log(`Edición ${EDICION} · ${claves.length} carreras investigadas · ${porClave.size} en el catálogo · ${APPLY ? "ESCRIBE" : "en seco"}`);
   const resultados: ResultadoDeLaCarrera[] = [];
@@ -375,6 +472,8 @@ async function main(): Promise<void> {
       });
       avisos.push(...comb.avisos);
       const a = comb.altimetria;
+      // La línea del mapa: la MISMA que da el perfil (una vuelta), simplificada.
+      if (a && calculado && linea) a.trazado = codificarTrazado(simplificarTrazado(linea.puntos.map((q): LatLon => [q.lat, q.lon])));
       tramos.push({
         tramo,
         estado: !a ? "sin_perfil" : a.procedencia.fuente === "oficial" ? "oficial" : "calculado",
@@ -384,14 +483,33 @@ async function main(): Promise<void> {
       });
     }
     const webNueva = c.web_oficial ? null : webLimpia(inv.find((i) => i.web_oficial)?.web_oficial);
-    resultados.push({ clave, edicion: c.edicion, nombre: c.nombre, en_catalogo: true, tramos, web_oficial_nueva: webNueva });
-    console.log(`  ${clave}: ${tramos.map((t) => `${t.tramo} ${t.estado}${t.altimetria?.puntos.length ? " +perfil" : ""}`).join(" · ")}`);
+    let mapa: MapaBaseDeLaCarrera | null = null;
+    const mapaAvisos: string[] = [];
+    if (teselas && !sinMasTeselas) {
+      try {
+        const m = await basesDeLaCarrera(c, tramos, teselas, sitiosDe);
+        mapa = m.mapa;
+        mapaAvisos.push(...m.avisos);
+      } catch (e) {
+        const msg = (e as Error).message;
+        mapaAvisos.push(`mapa: ${msg}`);
+        if (/tope|50 MB/.test(msg)) sinMasTeselas = msg;
+      }
+    } else if (sinMasTeselas) mapaAvisos.push(`mapa: sin pedir (${sinMasTeselas})`);
+    resultados.push({ clave, edicion: c.edicion, nombre: c.nombre, en_catalogo: true, tramos, web_oficial_nueva: webNueva, mapa_base: mapa, mapa_avisos: mapaAvisos });
+    console.log(
+      `  ${clave}: ${tramos.map((t) => `${t.tramo} ${t.estado}${t.altimetria?.puntos.length ? " +perfil" : ""}`).join(" · ")}${mapa ? ` · mapa ${Object.keys(mapa.mapas).join("+")} (${Math.round(JSON.stringify(mapa).length / 1024)} KB)` : ""}`,
+    );
   }
   guardarCache();
 
-  writeFileSync(join(SALIDA, "perfiles.json"), JSON.stringify(resultados, null, 1));
-  writeFileSync(join(SALIDA, "informe.txt"), informe(resultados, dem.llamadas));
-  console.log(`\nInforme: ${join(SALIDA, "informe.txt")}\nResultado: ${join(SALIDA, "perfiles.json")}\nLlamadas al DEM en esta ejecución: ${dem.llamadas}`);
+  writeFileSync(join(SALIDA, "perfiles.json"), JSON.stringify(resultados, (k, v) => (k === "mapa_base" ? undefined : v), 1));
+  writeFileSync(join(SALIDA, "mapas.json"), JSON.stringify(resultados.filter((r) => r.mapa_base).map((r) => ({ clave: r.clave, edicion: r.edicion, mapa_base: r.mapa_base }))));
+  writeFileSync(join(SALIDA, "informe.txt"), informe(resultados, dem.llamadas, teselas));
+  console.log(
+    `\nInforme: ${join(SALIDA, "informe.txt")}\nResultado: ${join(SALIDA, "perfiles.json")} y ${join(SALIDA, "mapas.json")}\nLlamadas al DEM en esta ejecución: ${dem.llamadas}` +
+      (teselas ? ` · teselas pedidas a OpenFreeMap: ${teselas.pedidas} (${Math.round(teselas.bytes / 1024)} KB), de la caché: ${teselas.deCache}` : ""),
+  );
 
   if (!APPLY) {
     console.log("En seco: no se ha escrito nada. Con --apply se escribe.");
@@ -418,7 +536,9 @@ async function main(): Promise<void> {
     const cambio: Record<string, unknown> = { recorrido, fuentes };
     if (Object.keys(altimetria).length > 0) cambio.extra = { ...(c.extra ?? {}), [CLAVE_EN_EXTRA]: altimetria };
     if (r.web_oficial_nueva && !c.web_oficial) cambio.web_oficial = r.web_oficial_nueva;
+    if (r.mapa_base) cambio[COLUMNA_DEL_MAPA_BASE] = r.mapa_base;
     const { error: e } = await sb.from(TABLAS_PREPARAR.catalogo).update(cambio).eq("id", c.id);
+    if (e && /mapa_base/i.test(e.message ?? "")) throw new Error(`${r.clave}: falta la columna mapa_base (pega docs/entregables/aplicar-en-supabase/38-mapa-base.sql) o repite con --sin-mapa; lo anterior sí quedó escrito`);
     if (e) throw new Error(`${r.clave}: no se ha podido escribir (${e.code} ${e.message}); lo anterior sí quedó escrito`);
     escritas++;
   }
@@ -429,7 +549,7 @@ async function main(): Promise<void> {
 
 const cifra = (v: number | null | undefined, signo = "") => (v == null ? "—" : `${signo}${v}`);
 
-function informe(rs: readonly ResultadoDeLaCarrera[], llamadas: number): string {
+function informe(rs: readonly ResultadoDeLaCarrera[], llamadas: number, teselas: ClienteDeTeselas | null): string {
   const t = rs.flatMap((r) => r.tramos);
   const cuenta = (e: ResultadoDelTramo["estado"]) => t.filter((x) => x.estado === e).length;
   const conLinea = t.filter((x) => (x.altimetria?.puntos.length ?? 0) >= 2);
@@ -440,6 +560,9 @@ function informe(rs: readonly ResultadoDeLaCarrera[], llamadas: number): string 
     `  con gráfica (línea): ${conLinea.length} — del organizador ${conLinea.filter((x) => x.altimetria!.procedencia.track_fuente !== "osm_relacion").length}, de OSM ${conLinea.filter((x) => x.altimetria!.procedencia.track_fuente === "osm_relacion").length}; altitud del DEM en ${conLinea.filter((x) => x.altimetria!.procedencia.dem).length}`,
     `  contrastes con aviso: ${t.filter((x) => x.altimetria?.contraste?.aviso).length} · cifras dudosas descartadas: ${t.filter((x) => x.descartada).length}`,
     `  llamadas al DEM en esta ejecución: ${llamadas}`,
+    teselas
+      ? `  mapas: ${rs.filter((r) => r.mapa_base).length} carreras con base (${rs.flatMap((r) => Object.keys(r.mapa_base?.mapas ?? {})).length} mapas) · teselas pedidas ${teselas.pedidas} (${Math.round(teselas.bytes / 1024)} KB), de la caché ${teselas.deCache}`
+      : "  mapas: --sin-mapa",
     "",
   ];
   const nuevas = rs.filter((r) => r.web_oficial_nueva);
@@ -462,6 +585,8 @@ function informe(rs: readonly ResultadoDeLaCarrera[], llamadas: number): string 
       if (p?.cita) lineas.push(`          cita: «${p.cita}» ${p.cifras_url ?? ""}`);
       for (const av of x.avisos) lineas.push(`          · ${av}`);
     }
+    for (const [k, b] of Object.entries(r.mapa_base?.mapas ?? {})) lineas.push(`  mapa ${k.padEnd(11)} zoom ${b.zoom} · ${b.ancho}×${b.alto} · ${b.nombres.length} nombres · ${Math.round(JSON.stringify(b).length / 1024)} KB`);
+    for (const av of r.mapa_avisos ?? []) lineas.push(`          · ${av}`);
   }
   return lineas.join("\n") + "\n";
 }

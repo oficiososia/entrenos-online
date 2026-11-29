@@ -63,6 +63,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
+import { colorDelPuesto } from "@/lib/preparacion-carrera/colores-de-avituallamiento";
 import { ATRIBUCION_OSM, cabeceraDeDistancia, distanciaEnLaTabla } from "@/lib/preparacion-carrera/entorno-del-informe";
 import { fmtHoraDelDiaD, TEXTO_DEL_DIA_D } from "@/lib/preparacion-carrera/dia-d";
 import type { ClaseDeAvituallamiento } from "@/lib/preparacion-carrera/estrategia-avituallamientos";
@@ -72,24 +73,27 @@ import { CONSULTA_ANTES, DESCARGO_CORTO, nombreDeLaDisciplina, PAUTAS_DE_COMER_Y
 import { fmtFecha } from "@/lib/preparacion-carrera/informe";
 import { horarioDelDia } from "@/lib/preparacion-carrera/logistica";
 import { fmtDiferencia } from "@/lib/preparacion-carrera/luz";
+import { ATRIBUCION_DEL_MAPA, tituloDelPlano, type PlanoParaPintar } from "@/lib/preparacion-carrera/mapa/plano";
 import { TEXTO_DE_MATERIAL, TEXTO_DEL_NEOPRENO, tituloDelGrupo, umbralesDelNeopreno } from "@/lib/preparacion-carrera/material";
+
+import { MapaDeLaCarrera } from "./mapa-de-la-carrera";
 
 export type FormatoDeLaGuia = "movil" | "a4";
 
 export interface PropsDeLaGuia {
   guia: GuiaDeCarrera;
   formato: FormatoDeLaGuia;
-  /** PNG en `data:` (los pinta `scripts/guia-carrera/mapa.ts`). */
-  mapas: { recorrido: string | null; alrededores: string | null };
-  /** Con relieve de Mapterhorn (solo con GPX). */
-  conRelieve: boolean;
+  /**
+   * El mapa de «Alrededores», PNG en `data:` (lo pinta `scripts/guia-carrera/mapa.ts`).
+   * Los del recorrido son SVG y vienen en la guía (`guia.recorrido.mapas`, MAPA-RECORRIDO.md).
+   */
+  mapas: { alrededores: string | null };
   /** «Prueba interna: no repartir» (previsión del plan gratuito de Open-Meteo). */
   marcaDePrueba: string | null;
   /** La atribución de la previsión, si la hay. */
   atribucionDelTiempo: string | null;
 }
 
-const ATRIBUCION_MAPA = "Mapa: OpenFreeMap © OpenMapTiles · Datos © OpenStreetMap contributors";
 const ATRIBUCION_TRAZADO_OSM = "Trazado del perfil © OpenStreetMap contributors (ODbL)";
 const INDEPENDIENTE = "Guía independiente: no es de la organización ni está avalada por ella. Manda siempre el reglamento oficial.";
 
@@ -553,8 +557,6 @@ export function ejeDeAltitud(min: number, max: number): { lo: number; hi: number
   return { lo, hi, marcas };
 }
 
-const COLOR_DEL_PUESTO = (clases: readonly string[]) => (clases.includes("gel") ? "#b08a4a" : clases.includes("solido") ? "#2a4a7a" : "#0891b2");
-
 /** Los puestos de un tramo sobre su distancia (sin perfil): la regla de siempre, sin «42,2» encima del «40». */
 function ReglaDeKm({ tramo, total }: { tramo: GuiaDeCarrera["avituallamientos"][number]; total: number }) {
   const W = 340;
@@ -577,7 +579,7 @@ function ReglaDeKm({ tramo, total }: { tramo: GuiaDeCarrera["avituallamientos"][
         const gel = p.clases.includes("gel");
         return (
           <g key={p.km}>
-            <circle cx={x(p.km)} cy="46" r={gel ? 7 : 5.5} fill={COLOR_DEL_PUESTO(p.clases)} stroke="#fff" strokeWidth="2" />
+            <circle cx={x(p.km)} cy="46" r={gel ? 7 : 5.5} fill={colorDelPuesto(p.clases)} stroke="#fff" strokeWidth="2" />
             {gel && (
               <text x={x(p.km)} y="30" textAnchor="middle" className="regla-gel">
                 gel
@@ -643,6 +645,7 @@ export function PerfilDelRecorrido({
   ancho = 340,
   alto = 150,
   titulo = false,
+  mapa = null,
 }: {
   perfil: PerfilDeLaGuia;
   avituallamientos: GuiaDeCarrera["avituallamientos"][number] | null;
@@ -651,6 +654,8 @@ export function PerfilDelRecorrido({
   ancho?: number;
   alto?: number;
   titulo?: boolean;
+  /** El mapa del tramo (MAPA-RECORRIDO.md): entre el título y el perfil, «al lado» de su perfil. */
+  mapa?: ReactNode;
 }) {
   const total = avituallamientos?.distancia_km ?? distancia_km ?? p.distancia_km;
   const lasCifras: Array<{ icono: LucideIcon; valor: number | null; signo?: string; texto: string; altitud?: boolean }> = [
@@ -684,6 +689,7 @@ export function PerfilDelRecorrido({
     return (
       <figure className="perfil">
         {cabecera}
+        {mapa}
         {cifras}
         {avituallamientos && total && avituallamientos.puestos.length > 0 ? <ReglaDeKm tramo={avituallamientos} total={total} /> : null}
         <CreditoDelPerfil p={p} />
@@ -721,6 +727,7 @@ export function PerfilDelRecorrido({
   return (
     <figure className="perfil">
       {cabecera}
+      {mapa}
       <svg viewBox={`0 0 ${ancho} ${alto}`} role="img" aria-label={`Perfil de desnivel${titulo ? ` de la ${NOMBRE_DEL_TRAMO[p.tramo].toLowerCase()}` : ""}`}>
         <defs>
           <linearGradient id={id} x1="0" x2="0" y1="0" y2="1">
@@ -760,8 +767,8 @@ export function PerfilDelRecorrido({
             const cy = y(eleEn(q.km));
             return (
               <g key={q.km}>
-                <line x1={x(q.km)} x2={x(q.km)} y1={cy} y2={base} stroke={COLOR_DEL_PUESTO(q.clases)} strokeOpacity=".35" strokeWidth="1" />
-                <circle cx={x(q.km)} cy={cy} r={gel ? 5.5 : 4.5} fill={COLOR_DEL_PUESTO(q.clases)} stroke="#fff" strokeWidth="1.75" />
+                <line x1={x(q.km)} x2={x(q.km)} y1={cy} y2={base} stroke={colorDelPuesto(q.clases)} strokeOpacity=".35" strokeWidth="1" />
+                <circle cx={x(q.km)} cy={cy} r={gel ? 5.5 : 4.5} fill={colorDelPuesto(q.clases)} stroke="#fff" strokeWidth="1.75" />
               </g>
             );
           })}
@@ -788,16 +795,41 @@ function Leyenda() {
   );
 }
 
-function HojaRecorrido({ guia, mapa, formato }: { guia: GuiaDeCarrera; mapa: string | null; formato: FormatoDeLaGuia }) {
+/**
+ * Un mapa del recorrido (SVG, `mapa-de-la-carrera.tsx`). La hoja es una página EXACTA: el
+ * mapa no pasa de un alto (px de la hoja) sea cual sea su forma; el de la salida y la
+ * meta (sin línea), más pequeño.
+ */
+function MapaDelTramo({ plano, formato }: { plano: PlanoParaPintar; formato: FormatoDeLaGuia }) {
+  const altoMaximo = plano.clave === "salida_meta" ? 290 : formato === "a4" ? 335 : 300;
+  return (
+    <div className="mapa-tramo" style={{ maxWidth: Math.round((altoMaximo * plano.base.ancho) / plano.base.alto), marginInline: "auto" }}>
+      <MapaDeLaCarrera plano={plano} titulo={tituloDelPlano(plano)} leyendaDePuestos={false} />
+    </div>
+  );
+}
+
+/**
+ * ¿Va «El recorrido» en una hoja por tramo? Con mapa y dos perfiles (triatlón) no cabe
+ * en una página: bici en la suya y carrera a pie en la siguiente, con el mismo número
+ * (como el material y sus normas).
+ */
+export const recorridoPorTramos = (g: Pick<GuiaDeCarrera, "recorrido">): boolean => g.recorrido.mapas.length > 0 && g.recorrido.perfiles.length > 1;
+
+function HojaRecorrido({ guia, formato, tramo = null }: { guia: GuiaDeCarrera; formato: FormatoDeLaGuia; tramo?: PerfilDeLaGuia["tramo"] | null }) {
   const g = guia;
-  const r = g.recorrido;
+  const r = { ...guia.recorrido, perfiles: tramo ? guia.recorrido.perfiles.filter((p) => p.tramo === tramo) : guia.recorrido.perfiles };
   const dos = r.perfiles.length > 1;
-  // El A4 es más ancho que alto en su cuerpo: el SVG, más apaisado; dos perfiles, más bajos.
+  const conMapa = r.mapas.length > 0;
+  const continuacion = !!tramo && tramo !== guia.recorrido.perfiles[0]?.tramo;
+  const mapaDe = (t: PerfilDeLaGuia["tramo"]) => r.mapas.find((m) => m.clave === t) ?? null;
+  const sueltos = r.mapas.filter((m) => !r.perfiles.some((p) => p.tramo === m.clave) && (!tramo || m.clave === "salida_meta") && !continuacion);
+  // El A4 es más ancho que alto en su cuerpo: el SVG, más apaisado; dos perfiles (o el mapa encima), más bajos.
   const ancho = formato === "a4" ? 520 : 340;
-  const alto = dos ? (formato === "a4" ? 132 : 128) : formato === "a4" ? 220 : 180;
+  const alto = dos || conMapa ? (formato === "a4" ? 132 : 118) : formato === "a4" ? 220 : 180;
   const avDe = (t: PerfilDeLaGuia["tramo"]) => g.avituallamientos.find((x) => x.tramo === t) ?? null;
   const distanciaDe = (t: PerfilDeLaGuia["tramo"]) => r.tramos.find((x) => x.tramo === t)?.distancia_km ?? (t === "carrera" && !g.carrera.triatlon ? g.carrera.distancia_km : null);
-  const conPuestos = g.avituallamientos.some((t) => t.puestos.length > 0);
+  const conPuestos = g.avituallamientos.some((t) => (!tramo || t.tramo === tramo) && t.puestos.length > 0);
   const regla = g.avituallamientos.find((x) => x.tramo === "carrera") ?? g.avituallamientos[0] ?? null;
   const totalDeLaRegla = regla?.distancia_km ?? g.carrera.distancia_km;
   // El circuito en prosa solo si describe algo (no si solo dice las vueltas, «single lap»: eso va en las tarjetas, en castellano).
@@ -806,15 +838,14 @@ function HojaRecorrido({ guia, mapa, formato }: { guia: GuiaDeCarrera; mapa: str
   const conCifras = tramosConDatos.some((t) => t.desnivel_m !== null);
   return (
     <>
-      <Cabecera n={g.numeros.recorrido} titulo="El recorrido" icono={Route} entradilla={g.textos.recorrido} />
-      {mapa && <img className="mapa a-sangre" src={mapa} alt="Mapa de la salida y la meta" />}
+      <Cabecera n={g.numeros.recorrido} titulo="El recorrido" icono={Route} entradilla={continuacion ? undefined : g.textos.recorrido} />
       <div className="cuerpo">
-        {!mapa && !r.salida && !r.meta && (
+        {!conMapa && !r.salida && !r.meta && (
           <p className="aviso-suave">
             <MapPin size={14} strokeWidth={2.25} /> {g.carrera.hora_salida ? `Salida a las ${g.carrera.hora_salida}. ` : ""}La salida y la meta aún no están situadas: el plano oficial, en su web.
           </p>
         )}
-        {!mapa && (r.salida || r.meta) && (
+        {!conMapa && (r.salida || r.meta) && (
           <div className="rejilla">
             <div className="tarjeta">
               <MapPin size={18} strokeWidth={2} />
@@ -828,9 +859,24 @@ function HojaRecorrido({ guia, mapa, formato }: { guia: GuiaDeCarrera; mapa: str
             </div>
           </div>
         )}
-        {r.perfiles.map((p) => (
-          <PerfilDelRecorrido key={p.tramo} perfil={p} avituallamientos={avDe(p.tramo)} distancia_km={distanciaDe(p.tramo)} ancho={ancho} alto={alto} titulo={g.carrera.triatlon} />
+        {sueltos.map((m) => (
+          <MapaDelTramo key={m.clave} plano={m} formato={formato} />
         ))}
+        {r.perfiles.map((p) => {
+          const m = mapaDe(p.tramo);
+          return (
+            <PerfilDelRecorrido
+              key={p.tramo}
+              perfil={p}
+              avituallamientos={avDe(p.tramo)}
+              distancia_km={distanciaDe(p.tramo)}
+              ancho={ancho}
+              alto={alto}
+              titulo={g.carrera.triatlon}
+              mapa={m ? <MapaDelTramo plano={m} formato={formato} /> : null}
+            />
+          );
+        })}
         {r.perfiles.length === 0 && (
           <>
             {regla && totalDeLaRegla && regla.puestos.length > 0 ? <ReglaDeKm tramo={regla} total={totalDeLaRegla} /> : null}
@@ -1305,10 +1351,9 @@ function HojaCierre({ guia }: { guia: GuiaDeCarrera }) {
 
 /* ── La guía ─────────────────────────────────────────────────────────────── */
 
-export function GuiaCarrera({ guia, formato, mapas, conRelieve, marcaDePrueba, atribucionDelTiempo }: PropsDeLaGuia) {
+export function GuiaCarrera({ guia, formato, mapas, marcaDePrueba, atribucionDelTiempo }: PropsDeLaGuia) {
   const g = guia;
   const foto = (i: number) => g.fotos.secciones[i] ?? null;
-  const atribMapa = conRelieve ? `${ATRIBUCION_MAPA} · Relieve © Mapterhorn` : ATRIBUCION_MAPA;
   const fotoFrase = g.fotos.secciones.at(-1) ?? null;
   const hojas: Hoja[] = [];
   const conFoto = (f: FotoDeLaGuia | null): ReactNode[] => (f ? [<CreditoDeFoto key="f" foto={f} />] : []);
@@ -1322,13 +1367,14 @@ export function GuiaCarrera({ guia, formato, mapas, conRelieve, marcaDePrueba, a
     tiempo: () => [{ clave: "tiempo", atrib: atribucionDelTiempo ? [atribucionDelTiempo, "Sol: cálculo propio (NOAA)"] : ["Sol: cálculo propio (NOAA)"], cuerpo: <HojaTiempo guia={g} /> }],
     recorrido: () => {
       if (!se("recorrido")) return [];
-      // El trazado de OSM (ODbL) se atribuye también al pie, como el mapa.
+      // El trazado de OSM (ODbL) se atribuye también al pie; el crédito del mapa va impreso bajo cada mapa.
       const atrib = [
-        ...(mapas.recorrido ? [atribMapa] : []),
         ...(g.recorrido.perfiles.some((p) => p.credito.linea === "osm") ? [ATRIBUCION_TRAZADO_OSM] : []),
         ...(g.recorrido.perfiles.some((p) => p.credito.dem) ? [ATRIBUCION_DEM] : []),
       ];
-      return [{ clave: "recorrido", atrib, cuerpo: <HojaRecorrido guia={g} mapa={mapas.recorrido} formato={formato} /> }];
+      if (recorridoPorTramos(g))
+        return g.recorrido.perfiles.map((p, i) => ({ clave: i === 0 ? "recorrido" : `recorrido-${p.tramo}`, atrib, cuerpo: <HojaRecorrido guia={g} formato={formato} tramo={p.tramo} /> }));
+      return [{ clave: "recorrido", atrib, cuerpo: <HojaRecorrido guia={g} formato={formato} /> }];
     },
     frase: () =>
       se("frase") && g.textos.frases[0] ? [{ clave: "frase", clase: "sin-margen", atrib: conFoto(fotoFrase), cuerpo: <HojaFrase guia={g} frase={g.textos.frases[0]} foto={fotoFrase} /> }] : [],
@@ -1346,7 +1392,7 @@ export function GuiaCarrera({ guia, formato, mapas, conRelieve, marcaDePrueba, a
     alrededores: () =>
       g.alrededores && se("entorno")
         ? [
-            { clave: "alrededores", atrib: mapas.alrededores ? [atribMapa] : osm, cuerpo: <HojaAlrededores guia={g} mapa={mapas.alrededores} parte="mapa" /> },
+            { clave: "alrededores", atrib: mapas.alrededores ? [ATRIBUCION_DEL_MAPA] : osm, cuerpo: <HojaAlrededores guia={g} mapa={mapas.alrededores} parte="mapa" /> },
             { clave: "compra", atrib: osm, cuerpo: <HojaAlrededores guia={g} mapa={null} parte="listas" /> },
           ]
         : [],

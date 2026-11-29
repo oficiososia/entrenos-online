@@ -15,12 +15,14 @@ import {
   TITULOS_DE_SECCION,
 } from "@/lib/preparacion-carrera/informe";
 import type { ClaveDeSeccion, FotoDeLaCarrera, InformeDeCarrera, SeccionDelInforme, Tramo, TramoDelRecorrido } from "@/lib/preparacion-carrera/modelo";
+import { tituloDelPlano, type PlanoParaPintar } from "@/lib/preparacion-carrera/mapa/plano";
 import { estaVisible } from "@/lib/preparacion-carrera/motor/secciones";
 import { avisosDeLaCafeina } from "@/lib/preparacion-carrera/pintar-tomas";
 import type { PlanDelInforme } from "@/lib/preparacion-carrera/plan";
 import { fmtEntre } from "@/lib/preparacion-carrera/rango";
 
 import { BloqueDiaD, BloqueEntorno, BloqueLogistica, BloqueMaterial, BloqueTomas, Dato, DatosDeLaLuz, Seccion } from "./informe-impreso-bloques";
+import { MapaDeLaCarrera } from "./mapa-de-la-carrera";
 import s from "./informe-impreso.module.css";
 
 /**
@@ -88,9 +90,15 @@ export interface PropsDelInforme {
   acciones?: ReactNode;
   /** Enlazar a «Dónde entrenar» de Nexo (el día antes). Sin sesión —la página pública—, no. */
   conDondeEntrenar?: boolean;
+  /**
+   * Los mapas del recorrido (entrenos-online, docs/specs/preparar-carrera/MAPA-RECORRIDO.md):
+   * los arma la página en el servidor con `leerMapasDelInforme` (la línea y la base del
+   * catálogo de esa carrera y edición). Sin ellos, no hay sección del recorrido.
+   */
+  mapas?: readonly PlanoParaPintar[] | null;
 }
 
-export function InformeImpreso({ informe, privacidadHref = "/privacidad#preparar-carrera", acciones, conDondeEntrenar = false }: PropsDelInforme) {
+export function InformeImpreso({ informe, privacidadHref = "/privacidad#preparar-carrera", acciones, conDondeEntrenar = false, mapas = null }: PropsDelInforme) {
   const carrera = informe.entradas.carrera as FotoDeLaCarrera | undefined;
   const plan = informe.cifras?.plan as PlanDelInforme | undefined;
   const filas = informe.secciones;
@@ -191,6 +199,16 @@ export function InformeImpreso({ informe, privacidadHref = "/privacidad#preparar
             intelectual) y suele venir en inglés. Se queda en el catálogo para trazar las cifras;
             al atleta le llegan las cifras y los enlaces de arriba. */}
       </Seccion>
+
+      {mapas && mapas.length > 0 ? (
+        <Seccion id="recorrido" titulo={TITULOS_DE_SECCION.recorrido} texto={texto("recorrido")} secciones={filas}>
+          <div className={s.mapas}>
+            {mapas.map((m) => (
+              <MapaDeLaCarrera key={m.clave} plano={m} titulo={tituloDelPlano(m)} />
+            ))}
+          </div>
+        </Seccion>
+      ) : null}
 
       <BloqueLogistica carrera={carrera} entorno={informe.entradas.entorno} secciones={filas} texto={texto("logistica")} />
 

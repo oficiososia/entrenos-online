@@ -423,7 +423,7 @@ function tramoDe(v: unknown): AltimetriaDelTramo | null {
       nota: txt(p.nota),
     },
     // Solo caracteres de la polilínea codificada (63-126): nada más se cuela.
-    trazado: typeof v.trazado === "string" && /^[?-~]+$/.test(v.trazado) ? v.trazado : null,
+    ...(typeof v.trazado === "string" && /^[?-~]+$/.test(v.trazado) ? { trazado: v.trazado } : {}),
   };
   return puntos.length >= 2 || hay(t) ? t : null;
 }

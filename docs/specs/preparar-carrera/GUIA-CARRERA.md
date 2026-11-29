@@ -107,6 +107,9 @@ informe: `carrera` → `prueba`, `alrededores` → `entorno`, `comer_y_beber` �
 
 ## 6. El mapa
 
+> 29-nov: el mapa del RECORRIDO ya no es este PNG: es un SVG de la línea y la base del catálogo, el
+> mismo en la app, en el PDF, en el A4 y en Nexo (`MAPA-RECORRIDO.md`). Este PNG queda para «Alrededores».
+
 `scripts/guia-carrera/mapa.ts`: una página de Chromium sin cabeza, en un origen local
 (`http://guia.local/`, servido con `page.route` desde `node_modules/maplibre-gl/dist`), pinta
 con MapLibre 6.18 el estilo `ESTILOS_DEL_MAPA.calles` de `lib/mapa/proveedores.ts` (un

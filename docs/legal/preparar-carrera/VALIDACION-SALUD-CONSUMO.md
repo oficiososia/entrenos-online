@@ -21,7 +21,7 @@
 | 3 | Marcas y comparación (H-10, AB-17) | **Permitido** como dato de etiqueta con fuente y fecha. **Fuera** los juicios («No te sirve») y la marca deducida en lo que ve el atleta | Sí: «Te sirve / No te sirve» junto a una marca |
 | 4 | Producto sanitario / RIA | **No es producto sanitario**. RIA: riesgo limitado; **art. 50.2 (marcado legible por máquina) aplica ya** | **Sí: no hay marcado legible por máquina** |
 | 5 | Consumidores y responsabilidad | Aplica el TRLGDCU. **La responsabilidad por lesiones no se puede limitar**: se reescribe la cláusula 5 | La cláusula 5 de TEXTOS está mal planteada (sin publicar) |
-| 6a | Open-Meteo | Nuestro uso es **comercial**: solo con clave. Falta su crédito en el informe personal | **Sí**: el A4 personal no lleva la atribución; la caída al plan gratuito sigue abierta (M-6) |
+| 6a | Open-Meteo | Nuestro uso es **comercial**: solo con clave. Falta su crédito en el informe personal | **Sí**: el A4 personal no lleva la atribución. El plan gratuito sin clave es riesgo aceptado por el dueño (29-nov, M-6, §6.1) |
 | 6b | Vercel Hobby | Solo «personal or non-commercial use» | **Sí, si el entrenador cobra a sus atletas** |
 | 6c | Wikimedia Commons | Bien en pantalla. En papel hay que **imprimir** la URL y la licencia con su versión | En el PDF impreso no se ven |
 | 6d | OpenStreetMap (ODbL) | Obra producida: aviso + URL impresa. Ofrecer el método de extracción (§4.6) | En el PDF no se imprime la URL |
@@ -247,12 +247,12 @@ Lo cubren la diligencia, el seguro y que la pauta empuja a la prudencia (beber s
 - **Licencia** (open-meteo.com/en/licence): CC BY 4.0. Hay que dar el crédito, enlazar la licencia, **indicar los cambios** y poner el enlace junto a cada sitio donde se muestren los datos.
 - **Veredicto:** la D-7 y el clima de un servicio que capta clientes son **uso comercial**. Solo con la clave (`customer-*`).
 - **Lo que se rompe hoy:**
-  1. Si falta `OPEN_METEO_API_KEY` en Vercel, `hostOpenMeteo` cae a la API gratuita (M-6, sin cerrar).
+  1. Sin `OPEN_METEO_API_KEY` en Vercel, `hostOpenMeteo` llama a la API gratuita (M-6). **Riesgo aceptado por el dueño el 29-nov: plan gratuito no comercial; se cambiará a la clave o a una alternativa (docs/specs/meteo/ALTERNATIVA-OPEN-METEO.md) si hace falta.** El código vuelve a llamar al gratuito sin clave en las dos apps (se retiró el «sin clave en producción, no llamar» del 29-nov) y conserva el camino de la clave (`customer-*` con `apikey=`); la atribución CC BY 4.0 sigue.
   2. **El informe personal A4** (`components/preparacion-carrera/informe-carrera.tsx`, el que se imprime y entrega) **no lleva la atribución** cuando usa la previsión. Solo la llevan `informe-impreso.tsx:387` (Nexo) y la guía.
 - **Cambio:**
   - en `informe-carrera.tsx`, sección «Fuentes» (≈l. 779-800), con `cifras.clima?.origen === "prevision"`: `ATRIBUCION_OPEN_METEO` y «WBGT y ritmos calculados por nosotros a partir de esos datos» (los cambios);
   - el mismo «calculado a partir de» en la guía y en `informe-impreso.tsx`;
-  - en `lib/meteo/open-meteo.ts`, que en producción y sin clave no llame (propuesta de la AUDITORÍA §5).
+  - ~~en `lib/meteo/open-meteo.ts`, que en producción y sin clave no llame~~: descartado por el dueño el 29-nov (riesgo aceptado, arriba).
 
 ### 6.2 Vercel Hobby
 - **Condiciones de servicio** (vercel.com/legal/terms, §«Hobby Plan», leídas el 29-11-2026): «personal or non-commercial use». Las docs del plan (actualizadas el 12-11-2026) no lo matizan.
@@ -327,7 +327,7 @@ Lo cubren la diligencia, el seguro y que la pauta empuja a la prudencia (beber s
 ## 8. Lo que estamos rompiendo HOY (por orden)
 
 1. **RIA art. 50.2:** el texto generado por la IA (informe, guía, D-7, chat) **no lleva marca legible por máquina**, y el servicio empezó después del 02-08-2026, así que no tiene periodo de gracia (§4).
-2. **Open-Meteo CC BY 4.0:** el **informe personal A4** entregado con previsión no lleva atribución (§6.1). Si falta la clave en Vercel, además se usa la API gratuita con fin comercial (M-6).
+2. **Open-Meteo CC BY 4.0:** el **informe personal A4** entregado con previsión no lleva atribución (§6.1). Sin la clave en Vercel se usa la API gratuita con fin comercial: riesgo aceptado por el dueño el 29-nov (M-6, §6.1).
 3. **Vercel Hobby:** uso comercial **si el entrenador cobra** a sus atletas (§6.2). 🟧 por confirmar.
 4. **«Te sirve / No te sirve»** junto a una marca y la marca **deducida** («probablemente es…») en lo que ve el atleta (§3).
 5. **Aviso de cafeína incompleto:** falta que el café del desayuno cuenta dentro de los 200 mg (§2.3).
@@ -349,7 +349,7 @@ Lo cubren la diligencia, el seguro y que la pauta empuja a la prudencia (beber s
 | `components/preparacion-carrera/informe-impreso-bloques.tsx:322` (Nexo) | la URL de OSM impresa |
 | `entrenos-atleta/components/preparacion-carrera/chat-de-la-carrera.tsx` | `data-ai-generated` en cada respuesta de Claude |
 | `components/preparacion-carrera/*` (bloque de nado del calentamiento, cuando exista) | el aviso cardiaco y de agua fría (§1.5) |
-| `lib/meteo/open-meteo.ts` | en producción y sin clave, no llamar (M-6) |
+| `lib/meteo/open-meteo.ts` | ~~en producción y sin clave, no llamar (M-6)~~: descartado, riesgo aceptado por el dueño el 29-nov (§6.1) |
 | `docs/legal/preparar-carrera/TEXTOS.md` | §5.5 con el texto de §5.2. §5 nuevo punto 8 «Marcas: de sus titulares, sin relación». §4.2 añadir «Parte del texto lleva una marca técnica de IA». Quitar ⚖️ de AB-04/AB-17 y remitir aquí |
 | `docs/legal/preparar-carrera/CHECKLIST.md` | AB-04, AB-08, AB-15 y AB-17 → «cerrado sin abogado, ver VALIDACION-SALUD-CONSUMO». H-10 reescrito (§3.3.5). H-11 nuevo (cifra de producto con fuente, fecha y verificación). H-12 nuevo «marcado legible por máquina (RIA 50.2)». DU-15 nuevo «seguro de RC profesional del entrenador». DU-16 nuevo «¿cobra el entrenador? → Vercel Pro» |
 | `docs/legal/proveedores.md` | Open-Meteo: «uso comercial: solo con clave; CC BY 4.0 con indicación de cambios». Filas de OpenTopoData (con EU-DEM y SRTM) y de Wikimedia Commons (no es subencargado: fuente de imágenes) |

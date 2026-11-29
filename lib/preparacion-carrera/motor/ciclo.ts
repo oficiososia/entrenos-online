@@ -7,11 +7,15 @@
  *     `pendiente` = nada aprobado, `listo` = hay aprobado), la versión
  *     (`ESTADOS_DE_VERSION`) y la fase de la bandeja (`faseDeLaBandeja`).
  *     «Editado» no es un estado: es que la versión tiene enmiendas vigentes.
- *   · LA D-7 (D1): al aprobar, el entrenador elige el modo. Con
- *     `sola_si_no_cambia`, la versión de D-7 se aprueba y se entrega SOLA si
- *     no cambia nada MATERIAL (`cambioMaterial`, el único sitio que lo dice);
- *     si cambia, se queda «D-7 por revisar» y no sale nada. Una «por revisar»
- *     que nadie aprueba no sale nunca sola: la persona conserva la entregada.
+ *   · LA D-7 (D1 + P-1 del dueño, 29-nov): al aprobar, el entrenador elige el
+ *     modo; la hoja trae marcado `revisar` (`MODO_D7_POR_DEFECTO`). Con
+ *     `sola_si_no_cambia` (marcado a mano), la versión de D-7 se aprueba y se
+ *     entrega SOLA solo con el texto YA APROBADO: no llama a la IA y copia su
+ *     prosa (`conLaProsaAprobada`). Si cambia algo MATERIAL (`cambioMaterial`,
+ *     el único sitio que lo dice; una prosa nueva de la IA y las tomas lo son),
+ *     se queda «D-7 por revisar» y no sale nada. Una «por revisar» que nadie
+ *     aprueba no sale nunca sola: la persona conserva la entregada
+ *     (docs/legal/preparar-carrera/VALIDACION-DATOS.md §1).
  *
  * Puro. Lo usan `motor/servidor.ts` (el cron de D-7, aprobar) y
  * `motor/queries.ts` (la bandeja).
@@ -36,8 +40,14 @@ export type MotivoDeVersion = (typeof MOTIVOS_DE_VERSION)[number];
 export const MODOS_D7 = ["sola_si_no_cambia", "revisar", "sin_d7"] as const;
 export type ModoD7 = (typeof MODOS_D7)[number];
 
-/** El modo que propone la hoja de aprobar: D1 en el personal; la guía genérica no se rehace a D-7. */
-export const MODO_D7_POR_DEFECTO: Record<Alcance, ModoD7> = { personal: "sola_si_no_cambia", generico: "sin_d7" };
+/**
+ * El modo que propone la hoja de aprobar. En el personal, `revisar` (P-1 del
+ * dueño, 29-nov; privacidad por defecto, art. 25.2 RGPD): «sola si no cambia»
+ * se marca a mano. La guía genérica no se rehace a D-7. La base dice lo mismo
+ * (`d7_modo default 'revisar'` y `informe_aprobar` sin modo: migración
+ * 20261129140000).
+ */
+export const MODO_D7_POR_DEFECTO: Record<Alcance, ModoD7> = { personal: "revisar", generico: "sin_d7" };
 
 /*
  * Qué transiciones valen (§3.2) NO se repite aquí: lo dice, en un solo sitio,
@@ -169,9 +179,14 @@ export interface CambiosEntreVersiones {
   carrera_campos?: string[];
   /** El aviso de la clave de `material` (la lista: qué llevar), solo informativo. */
   material_nuevo?: string[];
+  /**
+   * Las secciones (solo sus CLAVES, sin texto) cuya prosa de la IA no es la
+   * aprobada (`prosaNueva`): material (P-1). Solo si las dos versiones traen secciones.
+   */
+  prosa_nueva?: string[];
 }
 
-type VersionParaComparar = { entradas: EntradasDelInforme; cifras: CifrasDelInforme | null };
+type VersionParaComparar = { entradas: EntradasDelInforme; cifras: CifrasDelInforme | null; secciones?: readonly SeccionConOrigen[] | null };
 
 const igual = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 
@@ -216,7 +231,65 @@ export function cambiosEntreVersiones(antes: VersionParaComparar, ahora: Version
     fuera.carrera_cambio = campos.length > 0;
     if (campos.length > 0) fuera.carrera_campos = campos;
   }
+  if (antes.secciones && ahora.secciones) {
+    const prosa = prosaNueva(antes.secciones, ahora.secciones);
+    if (prosa.length > 0) fuera.prosa_nueva = prosa;
+  }
   return fuera;
+}
+
+/* ── La prosa aprobada (P-1) ─────────────────────────────────────────────── */
+
+type SeccionConOrigen = Pick<SeccionDelInforme, "clave" | "texto" | "visible" | "origen">;
+
+/**
+ * Las secciones que cambian SOLAS con el tiempo de la D-7 (lo que el entrenador
+ * delegó: típico → previsión; VALIDACION-DATOS §1, «riesgo que queda»): su
+ * texto va por reglas y no cuenta como prosa nueva aunque antes fuera de la IA.
+ */
+export const SECCIONES_DEL_TIEMPO: readonly string[] = ["tiempo"];
+
+const textoPlano = (t: string | null | undefined) => (t ?? "").replace(/\s+/g, " ").trim();
+
+/**
+ * Las claves cuya PROSA DE LA IA no es la aprobada: es de la IA ahora y su
+ * texto no es el entregado, o era de la IA y ahora dice otra cosa (salvo las
+ * del tiempo). Lo de las reglas o del entrenador no cuenta. Material (P-1).
+ */
+export function prosaNueva(antes: readonly SeccionConOrigen[], ahora: readonly SeccionConOrigen[]): string[] {
+  const fuera: string[] = [];
+  for (const b of ahora) {
+    if (b.visible === false) continue;
+    const a = antes.find((x) => x.clave === b.clave);
+    if (a && textoPlano(a.texto) === textoPlano(b.texto)) continue;
+    const deLaIaAhora = b.origen === "ia" && textoPlano(b.texto) !== "";
+    const deLaIaAntes = a?.origen === "ia" && !SECCIONES_DEL_TIEMPO.includes(b.clave);
+    if (deLaIaAhora || deLaIaAntes) fuera.push(b.clave);
+  }
+  return fuera;
+}
+
+/**
+ * LA D-7 QUE SALE SOLA no llama a la IA (P-1): sobre la estructura por reglas
+ * (`nueva`), cada sección que en lo ENTREGADO era de la IA vuelve con SU texto
+ * aprobado si los marcadores que usó valen lo mismo (`antes` / `ahora`: los de
+ * `marcadoresDe`). Si alguno cambió, esa prosa ya no vale: se queda la de las
+ * reglas y `prosaNueva` lo cuenta (la D-7 pasa a revisión). Las del tiempo no
+ * se copian: van por reglas.
+ */
+export function conLaProsaAprobada(
+  nueva: readonly SeccionDelInforme[],
+  entregada: readonly SeccionDelInforme[],
+  antes: Record<string, string>,
+  ahora: Record<string, string>,
+): SeccionDelInforme[] {
+  return nueva.map((s) => {
+    if (SECCIONES_DEL_TIEMPO.includes(s.clave)) return s;
+    const a = entregada.find((x) => x.clave === s.clave);
+    if (!a || a.origen !== "ia") return s;
+    const siguen = (a.marcadores ?? []).every((k) => antes[k] !== undefined && antes[k] === ahora[k]);
+    return siguen ? { ...s, texto: a.texto, origen: "ia", marcadores: a.marcadores ?? [], fuentes: a.fuentes } : s;
+  });
 }
 
 /*
@@ -226,8 +299,8 @@ export function cambiosEntreVersiones(antes: VersionParaComparar, ahora: Version
  * ninguno». Esto compara, al LEER (con la entregada que haya hoy, no con la
  * de cuando se generó), lo que la persona tiene delante: el texto de cada
  * sección (con las enmiendas ya puestas: lo aprobado `final` contra lo que se
- * ve) y los bloques de cifras que se pintan. No es material (D1): una prosa
- * nueva no frena la D-7; se enseña. Lo usa `app/(app)/competiciones/[id]`.
+ * ve) y los bloques de cifras que se pintan. Esto no decide la D-7 (se
+ * enseña); lo que la frena, si es prosa nueva de la IA, es `prosaNueva` (P-1). Lo usa `app/(app)/competiciones/[id]`.
  */
 
 export type CambioDeTexto = "texto" | "oculta" | "mostrada" | "nueva" | "quitada";
@@ -316,13 +389,28 @@ export const AVISOS_MATERIALES: readonly ClaveDeAviso[] = ["calor_previsto", "ca
  *   · un aviso nuevo de `AVISOS_MATERIALES` (calor, puestos);
  *   · `carrera_cambio`: la organización cambió la fecha, la hora de salida
  *     (mueve todo el día D), los avituallamientos, los cortes o la logística;
+ *   · `prosa_nueva`: una sección de la IA cuyo texto no es el aprobado (P-1
+ *     del dueño, 29-nov: sale sola SOLO con el texto ya aprobado);
  *   · una enmienda en conflicto o un texto que no pasa el validador: nadie lo
  *     ha revisado, no puede salir solo.
  * NO es material: que el tiempo pase de típico a previsión con las mismas
- * bandas, una prosa nueva, la luz, o que la lista de material gane una prenda
- * (`material_nuevo`, se enseña pero no para la entrega).
+ * bandas (con el texto del tiempo por reglas), un texto nuevo de las reglas, la
+ * luz, o que la lista de material gane una prenda (`material_nuevo`, se enseña
+ * pero no para la entrega).
  */
-export const CAMBIOS_MATERIALES = ["hidratos_g_h", "hidratacion", "sodio", "ritmo_s", "neopreno", "tomas", "avisos_nuevos", "carrera_cambio", "conflictos", "rechazos"] as const;
+export const CAMBIOS_MATERIALES = [
+  "hidratos_g_h",
+  "hidratacion",
+  "sodio",
+  "ritmo_s",
+  "neopreno",
+  "tomas",
+  "avisos_nuevos",
+  "carrera_cambio",
+  "prosa_nueva",
+  "conflictos",
+  "rechazos",
+] as const;
 export type CambioMaterial = (typeof CAMBIOS_MATERIALES)[number];
 
 export function cambioMaterial(cambios: CambiosEntreVersiones, validacion: { conflictos?: number; rechazos?: number } = {}): { material: boolean; motivos: CambioMaterial[] } {
@@ -330,6 +418,7 @@ export function cambioMaterial(cambios: CambiosEntreVersiones, validacion: { con
   for (const k of ["hidratos_g_h", "hidratacion", "sodio", "ritmo_s", "neopreno", "tomas"] as const) if (cambios[k]) motivos.push(k);
   if ((cambios.avisos_nuevos ?? []).some((a) => (AVISOS_MATERIALES as readonly string[]).includes(a))) motivos.push("avisos_nuevos");
   if (cambios.carrera_cambio) motivos.push("carrera_cambio");
+  if ((cambios.prosa_nueva ?? []).length > 0) motivos.push("prosa_nueva");
   if ((validacion.conflictos ?? 0) > 0) motivos.push("conflictos");
   if ((validacion.rechazos ?? 0) > 0) motivos.push("rechazos");
   return { material: motivos.length > 0, motivos };

@@ -326,6 +326,43 @@ Pega UNO A UNO, en este orden, y comprueba que cada uno acaba sin error antes de
    (`lib/preparacion-carrera/migracion-productos.test.ts`). Después: `npm run catalogo:productos-nutricion` (en seco) y,
    revisado, `-- --apply` (24 productos y el `productos_ref` de la Maratón de Valencia 2026).
 
+37. `37-chat-lo-ve-el-entrenador.sql` — EL ENTRENADOR LEE EL CHAT DE SU ATLETA y LA MARCA DE LA IA (29-nov, decisión P-2;
+   `docs/legal/preparar-carrera/VALIDACION-DATOS.md` §7 y §9): (1) policy nueva `chat_carrera_mensajes_entrenador_select`:
+   el entrenador lee el hilo de «Pregúntale a tu carrera» de SUS atletas, pero SOLO los mensajes posteriores a que ESE
+   atleta aceptara la política nueva (`terminos-2026-11-29.1` o posterior en `consentimientos`; Nexo se la pide al entrar);
+   lo anterior sigue siendo solo del atleta; (2) columna GENERADA `generado_por_ia` (RIA art. 50.2): true en lo que redactó
+   Claude y pasó el validador, false en lo de reglas, la de salud y «eso no lo tengo». Las RPC no cambian. SOLO CREA Y
+   REEMPLAZA, sin `drop` ni `delete` (el `add column if not exists` solo añade): vale por el MCP. VA DESPUÉS DE LA 27.
+   **Pegarla DESPUÉS de desplegar Nexo con la política `privacidad-2026-11-29.1`** (si no, nadie habrá aceptado la versión
+   nueva y el entrenador no verá nada, que es lo correcto pero inútil). Copia idéntica:
+   `supabase/migrations/20261129130000_chat_lo_ve_el_entrenador.sql`; probada en PGlite
+   (`lib/preparacion-carrera/migracion-chat-lo-ve-el-entrenador.test.ts`). Después: desplegar `entrenos-online` (pestaña
+   «Chat» del expediente).
+
+38. `38-mapa-base.sql` — EL MAPA DEL RECORRIDO (29-nov, `docs/specs/preparar-carrera/MAPA-RECORRIDO.md`): columna nueva
+   `carreras_catalogo.mapa_base` (jsonb, opcional, solo un objeto y como mucho 512 KB), la base del mapa de OpenFreeMap ya
+   dibujada de cada carrera. La lee quien lee la fila (la RLS de siempre); nadie con sesión escribe. SOLO AÑADE: vale por el
+   MCP. Copia idéntica: `supabase/migrations/20261129140000_carreras_mapa_base.sql`; probada en PGlite
+   (`lib/preparacion-carrera/migracion-mapa-base.test.ts`). Sin ella las apps funcionan igual (sin mapa). Después:
+   `scripts/catalogo/perfiles-de-desnivel.ts --datos=<carpeta>` (en seco; deja `mapas.json` e `informe.txt`) y, revisado,
+   `--apply` (escribe `extra.altimetria.<tramo>.trazado` y `mapa_base`). Cada pasada pide como mucho 3.000 teselas a
+   OpenFreeMap (sus condiciones): con más carreras, por tandas con `--claves`.
+
+39. `39-d7-revisar-y-encargo.sql` — LOS ARREGLOS LEGALES DEL MOTOR Y DEL ENTRENADOR (29-nov,
+   `docs/legal/preparar-carrera/VALIDACION-DATOS.md` §11 y las decisiones del dueño de `AUDITORIA-2026-11.md`): (1) la D-7,
+   `revisar` por defecto (P-1): `informe_aprobar` sin modo pone `revisar` y la columna `d7_modo` se fija en `revisar` (las
+   filas que ya tienen modo no se tocan); (2) `private.producto_nombre_libre_valido` rechaza un nombre libre con salud o
+   dieta («gluten», «lactosa», «vegan»…; art. 9, la misma lista que `productos.ts`); (3) el ENCARGO DEL TRATAMIENTO (art. 28):
+   tabla `encargos_del_entrenador` (versión, texto y fecha; nadie la cambia ni la borra con sesión), RPC `encargo_aceptar` y
+   **sin el encargo vigente aceptado `informe_carrera_lanzar` no lanza** (`sin_encargo`); (4) el EXTERNO: tramo de edad
+   (`18_o_mas` · `14_a_17`; con menos de 14, no), `p_adulto` que cuadre y la casilla «Esta persona me lo ha pedido y la he
+   informado» con su versión, guardados en el expediente (columnas `externo_edad`, `externo_aviso_version`,
+   `externo_aviso_at`). SOLO CREA, AÑADE Y REEMPLAZA, sin `drop` ni `delete`: vale por el MCP. VA DESPUÉS DE LA 36. Copia
+   idéntica: `supabase/migrations/20261129150000_d7_revisar.sql`; probada en PGlite sobre la cadena 24 → 36
+   (`lib/preparacion-carrera/migracion-d7-revisar.test.ts`). **Pegarla con la app del entrenador ya desplegada** (si no, la
+   Lanzar vieja no manda el tramo ni la casilla y los externos fallan) y, nada más pegarla, **aceptar el encargo en Ajustes ›
+   Cuenta**: hasta entonces no se lanza ningún informe.
+
 Ya aplicada (no repetir): `20261108130000_metas_mensuales_grupo.sql` (metas mensuales).
 
 Después: desplegar la app del entrenador (`entrenos-online`) — el cron que OTORGA las insignias vive ahí.

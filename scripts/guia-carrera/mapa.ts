@@ -1,8 +1,9 @@
 /**
- * EL MAPA DE LA GUÍA en PNG (docs/specs/preparar-carrera/GUIA-CARRERA.md §6):
+ * EL MAPA DE «ALREDEDORES» en PNG (docs/specs/preparar-carrera/GUIA-CARRERA.md §6):
  * MapLibre 6 (el del proyecto) en un Chromium sin cabeza, con el dibujo de
- * OpenFreeMap y, con línea GPX, el sombreado de Mapterhorn; los proveedores
- * salen de `lib/mapa/proveedores.ts` (un sitio). La atribución la pinta
+ * OpenFreeMap; los proveedores salen de `lib/mapa/proveedores.ts` (un sitio).
+ * El del RECORRIDO ya no se pinta aquí: es un SVG de la línea y la base del
+ * catálogo (MAPA-RECORRIDO.md), el mismo en la app, en el PDF y en Nexo. La atribución la pinta
  * MapLibre DENTRO de la imagen, sin plegar.
  *
  * MapLibre se sirve desde `node_modules` con un servidor local de un solo uso
@@ -17,7 +18,7 @@ import { join } from "node:path";
 
 import type { Browser } from "@playwright/test";
 
-import { ESTILOS_DEL_MAPA, RELIEVE_TILEJSON } from "@/lib/mapa/proveedores";
+import { ESTILOS_DEL_MAPA } from "@/lib/mapa/proveedores";
 import type { PuntoDelMapa } from "@/lib/preparacion-carrera/guia-carrera";
 
 export interface PeticionDeMapa {
@@ -25,15 +26,13 @@ export interface PeticionDeMapa {
   ancho: number;
   alto: number;
   puntos: PuntoDelMapa[];
-  /** [lon, lat] de la línea oficial (GPX), si la hay. */
-  linea: Array<[number, number]> | null;
   /** Lado mínimo del encuadre en metros (para que dos puntos juntos no den un zoom de calle). */
   ladoMinimoM: number;
 }
 
 const DIST = join(process.cwd(), "node_modules", "maplibre-gl", "dist");
 
-const PAGINA = (estilo: string, relieve: string) => `<!doctype html><html><head><meta charset="utf-8">
+const PAGINA = (estilo: string) => `<!doctype html><html><head><meta charset="utf-8">
 <link rel="stylesheet" href="/maplibre-gl.css">
 <style>
 html,body{margin:0;padding:0;background:#efece5}
@@ -52,14 +51,6 @@ window.pintar = (cfg) => new Promise((ok, mal) => {
   const t = setTimeout(() => mal(new Error("el mapa no terminó en 45 s")), 45000);
   map.on("error", (e) => console.log("mapa:", e && e.error && e.error.message));
   map.on("load", () => {
-    if (cfg.linea) {
-      map.addSource("relieve", { type: "raster-dem", url: ${JSON.stringify(relieve)} });
-      const antes = map.getStyle().layers.find((l) => l.type === "symbol")?.id;
-      map.addLayer({ id: "sombra", type: "hillshade", source: "relieve", paint: { "hillshade-exaggeration": 0.35 } }, antes);
-      map.addSource("linea", { type: "geojson", data: { type: "Feature", geometry: { type: "LineString", coordinates: cfg.linea }, properties: {} } });
-      map.addLayer({ id: "borde", type: "line", source: "linea", paint: { "line-color": "#ffffff", "line-width": 9 }, layout: { "line-cap": "round", "line-join": "round" } });
-      map.addLayer({ id: "traza", type: "line", source: "linea", paint: { "line-color": "#121a26", "line-width": 5 }, layout: { "line-cap": "round", "line-join": "round" } });
-    }
     for (const p of cfg.puntos) {
       const el = document.createElement("div");
       if (p.n === null) { el.className = "etiqueta"; el.textContent = p.clase === "salida" ? "SALIDA" : "META"; }
@@ -72,9 +63,9 @@ window.pintar = (cfg) => new Promise((ok, mal) => {
 });
 </script></body></html>`;
 
-/** La caja que encuadra los puntos y la línea, con un lado mínimo. */
-export function cajaDelMapa(p: Pick<PeticionDeMapa, "puntos" | "linea" | "ladoMinimoM">): [[number, number], [number, number]] | null {
-  const coords: Array<[number, number]> = [...p.puntos.map((x) => [x.lon, x.lat] as [number, number]), ...(p.linea ?? [])];
+/** La caja que encuadra los puntos, con un lado mínimo. */
+export function cajaDelMapa(p: Pick<PeticionDeMapa, "puntos" | "ladoMinimoM">): [[number, number], [number, number]] | null {
+  const coords: Array<[number, number]> = p.puntos.map((x) => [x.lon, x.lat] as [number, number]);
   if (coords.length === 0) return null;
   let [w, s, e, n] = [Infinity, Infinity, -Infinity, -Infinity];
   for (const [lon, lat] of coords) {
@@ -98,7 +89,7 @@ export function cajaDelMapa(p: Pick<PeticionDeMapa, "puntos" | "linea" | "ladoMi
 
 function servir(): Promise<{ servidor: Server; origen: string }> {
   const tipos: Record<string, string> = { ".mjs": "text/javascript", ".css": "text/css", ".html": "text/html" };
-  const html = PAGINA(ESTILOS_DEL_MAPA.calles, RELIEVE_TILEJSON);
+  const html = PAGINA(ESTILOS_DEL_MAPA.calles);
   const servidor = createServer((req, res) => {
     const ruta = (req.url ?? "/").split("?")[0]!;
     if (ruta === "/" || ruta === "/index.html") {
@@ -139,7 +130,6 @@ export async function pintarMapas(navegador: Browser, peticiones: PeticionDeMapa
           caja,
           margen: Math.round(Math.min(p.ancho, p.alto) * 0.14),
           puntos: p.puntos,
-          linea: p.linea,
         });
         fuera.push(await pagina.screenshot({ type: "png" }));
       } catch (e) {

@@ -12,6 +12,9 @@
  * descargo corto y el número (TEXTOS §4.1; cajas de margen de `@page`). En
  * pantalla, hojas sobre gris; estrecha, una columna.
  *
+ * Con alguna sección de la IA, el documento lleva su marca legible por
+ * máquina (RIA art. 50.2: `<meta name="ai-generated">`, `marca-de-ia.ts`).
+ *
  * Se pinta en el NAVEGADOR (en el servidor de Next no hay `react-dom/server`,
  * como en la guía). Puro: los datos y los recursos entran.
  */
@@ -22,6 +25,7 @@ import { InformeCarrera, type DatosDelInformePersonal } from "@/components/prepa
 
 import { documentoDePapel, MARCA_DE_VISTA_PREVIA, type RecursosDeLaGuia } from "./guia-html";
 import { DESCARGO_CORTO } from "./guia-textos";
+import { conMarcaDeIa } from "./marca-de-ia";
 
 /** Para el CSS: entre comillas dobles, sin romper la cadena. */
 const cadenaCss = (s: string) => `"${s.replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/[\r\n]+/g, " ")}"`;
@@ -49,10 +53,11 @@ export interface DocumentoDelInforme {
 export function htmlDelInforme(d: DocumentoDelInforme, recursos: RecursosDeLaGuia): string {
   const cuerpo = renderToStaticMarkup(createElement(InformeCarrera, { datos: d.datos, marcaDePrueba: d.aprobada ? null : MARCA_DE_VISTA_PREVIA }));
   const nombre = d.datos.carrera.nombre;
-  return documentoDePapel({
+  const html = documentoDePapel({
     titulo: `${d.datos.para ? `${d.datos.para} · ` : ""}Informe · ${nombre}`,
     estilo: `${recursos.letra}\n${recursos.estilo}\n${estiloDelPapel(nombre)}`,
     cuerpo,
     imprimirAlAbrir: d.imprimirAlAbrir ?? false,
   });
+  return conMarcaDeIa(html, d.datos.secciones);
 }

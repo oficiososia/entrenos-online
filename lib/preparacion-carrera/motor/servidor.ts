@@ -47,6 +47,7 @@ import { buildInformeListoPushPayload, CHAT_PUSH_TTL_SECONDS } from "@/lib/push/
 import { leerEntradaDelCatalogo, type ClienteDelCatalogo, type LecturaDelCatalogo } from "../catalogo-queries";
 import { buscarFrasesProhibidas, type Rechazo } from "../frases-prohibidas";
 import { validarRespuestas, type EntradasDelInforme, type RespuestasDelFormulario, type SeccionDelInforme } from "../modelo";
+import { adultoDeLaEdad, esEdadAdmitida, SIN_EXTERNO_MENOR_DE_14, VERSION_AVISO_DEL_EXTERNO, type EdadAdmitida, type EdadDelExterno } from "../pintar-aviso-del-externo";
 import { previsionDeLaSede } from "../prevision-de-la-sede";
 import { idsDeProductos, type ProductoDeNutricion } from "../productos";
 import { costeDeLaProsa, redactorDelCron } from "../redactar-con-ia";
@@ -337,6 +338,11 @@ const MOTIVOS_DE_LA_BASE: Record<string, string> = {
   retirada: "Esa función ya no se usa: recarga la página.",
   demasiadas_hoy: "Demasiadas por hoy.",
   pendiente_posterior: "Hay algo pendiente después de lo entregado: revísalo.",
+  // (39) Los arreglos legales: el encargo del art. 28 y los externos.
+  sin_encargo: "Antes de preparar informes, acepta el encargo del tratamiento en Ajustes › Cuenta.",
+  edad_no_valida: "Elige la edad: con menos de 14, no.",
+  sin_aviso_del_externo: "Marca que esta persona te lo ha pedido y la has informado.",
+  texto_no_valido: "El texto no vale: recarga la página.",
 };
 
 /** Los motivos cuyo texto depende de la RPC que lo da. */
@@ -646,10 +652,26 @@ async function adultoDelAtleta(cliente: ClienteDelServidor, athleteId: string | 
 
 /* ── Lanzar ───────────────────────────────────────────────────────────────── */
 
-export type DestinoDelLanzar = { tipo: "atleta"; athlete_id: string } | { tipo: "externo"; etiqueta: string } | { tipo: "guia" };
+/**
+ * A quién va. El EXTERNO (VALIDACION-DATOS §2 y §6) lleva su tramo de edad
+ * (con menos de 14, no hay externo) y la casilla del entrenador «Esta persona
+ * me lo ha pedido y la he informado» (`informado`); a la base van el tramo y
+ * la versión vigente de la casilla (`aviso`), que la exige y la guarda
+ * (migración 20261129150000).
+ */
+export type DestinoDelLanzar =
+  | { tipo: "atleta"; athlete_id: string }
+  | { tipo: "externo"; etiqueta: string; edad: EdadAdmitida; aviso: typeof VERSION_AVISO_DEL_EXTERNO }
+  | { tipo: "guia" };
+
+/** Lo que manda Lanzar (`validarDestino` lo convierte en `DestinoDelLanzar`). */
+export type DestinoPedido =
+  | { tipo: "atleta"; athlete_id: string }
+  | { tipo: "externo"; etiqueta: string; edad: EdadDelExterno | null; informado: boolean }
+  | { tipo: "guia" };
 
 export interface PedidoDeLanzar {
-  destino: DestinoDelLanzar;
+  destino: DestinoPedido;
   catalogoId: string;
   respuestas: unknown;
   adulto: boolean | null;
@@ -657,7 +679,7 @@ export interface PedidoDeLanzar {
 
 /** Valida el destino: un atleta (uuid), una etiqueta corta sin correo ni teléfono (D4) o la guía. */
 export function validarDestino(d: unknown): DestinoDelLanzar | string {
-  const o = d as Partial<{ tipo: string; athlete_id: string; etiqueta: string }> | null;
+  const o = d as Partial<{ tipo: string; athlete_id: string; etiqueta: string; edad: string; informado: boolean }> | null;
   if (!o || typeof o !== "object") return "Falta a quién va.";
   if (o.tipo === "guia") return { tipo: "guia" };
   if (o.tipo === "atleta") return esUuid(o.athlete_id) ? { tipo: "atleta", athlete_id: o.athlete_id } : "Elige un atleta.";
@@ -667,7 +689,10 @@ export function validarDestino(d: unknown): DestinoDelLanzar | string {
     if (largo(etiqueta) > TOPES.etiqueta) return `La etiqueta, como mucho ${TOPES.etiqueta} caracteres.`;
     // La misma regla que la base (`private.informe_texto_corto_valido`).
     if (rechazosDelTextoCorto(etiqueta).length > 0) return "La etiqueta no lleva correo, teléfono ni enlaces.";
-    return { tipo: "externo", etiqueta };
+    if (o.edad === "menos_de_14") return SIN_EXTERNO_MENOR_DE_14;
+    if (!esEdadAdmitida(o.edad)) return "Elige su edad.";
+    if (o.informado !== true) return MOTIVOS_DE_LA_BASE.sin_aviso_del_externo!;
+    return { tipo: "externo", etiqueta, edad: o.edad, aviso: VERSION_AVISO_DEL_EXTERNO };
   }
   return "Falta a quién va.";
 }
@@ -678,7 +703,8 @@ export async function lanzar(cliente: ClienteDelServidor, coachId: string, p: Pe
   if (!esUuid(p.catalogoId)) return { ok: false, error: "Elige la carrera." };
   const respuestas = destino.tipo === "guia" ? {} : validarRespuestas(p.respuestas ?? {});
   if (!respuestas) return { ok: false, error: mensajeDeRespuestasNoValidas(p.respuestas) };
-  const adulto = destino.tipo === "guia" ? null : typeof p.adulto === "boolean" ? p.adulto : null;
+  // El externo: el tramo de edad manda (la base exige que cuadren).
+  const adulto = destino.tipo === "guia" ? null : destino.tipo === "externo" ? adultoDeLaEdad(destino.edad) : typeof p.adulto === "boolean" ? p.adulto : null;
   const r = await llamar(cliente, RPC_MOTOR.lanzar, { p_destino: destino, p_catalogo_id: p.catalogoId, p_respuestas: respuestas, p_adulto: adulto });
   if (!r.ok) return r;
   const id = typeof r.datos === "string" ? r.datos : (r.datos as { id?: unknown } | null)?.id;

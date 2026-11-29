@@ -17,6 +17,7 @@
  * Puro: sin red, sin base, sin reloj, sin React.
  */
 
+import { clavesDeLosAvisosDeCafeina, textoDeAvisoDeCafeina } from "./dia-d";
 import { diasDeApertura, type EntornoDelInforme, type LugarDelEntorno } from "./entorno-del-informe";
 import { abiertoEn } from "./horario-osm";
 import type { ProductoDelPlan, TipoDeProducto } from "./productos";
@@ -49,19 +50,14 @@ export const TEXTOS_DE_LAS_TOMAS = {
  * Los avisos de la cafeína (VALIDACION-SALUD-CONSUMO §2.3), solo si hay
  * cafeína en el plan: el tope cuenta TODAS las fuentes (el café del
  * desayuno), con calor la EFSA no la evaluó (lo confirma el entrenador) y una
- * salida de tarde o de noche puede quitar el sueño.
+ * salida de tarde o de noche puede quitar el sueño. Las claves y las frases
+ * son de `dia-d.ts` (las mismas claves van guardadas en la fila `cafeina` del
+ * día D y las lee la revisión): aquí solo se piden, una vez por pintor, junto
+ * a la cafeína de «Hidratos, bebida y sodio».
  */
 export function avisosDeLaCafeina(o: { aplica: boolean; tope_mg: number; calor: boolean; hora_salida: string | null }): string[] {
-  if (!o.aplica) return [];
-  const fuera = [`Los ${o.tope_mg} mg incluyen el café o la bebida con cafeína del desayuno y de la víspera.`];
-  if (o.calor) fuera.push("Con calor, su seguridad no está estudiada: confírmalo con tu entrenador.");
-  const h = o.hora_salida ? /^(\d{1,2}):(\d{2})/.exec(o.hora_salida) : null;
-  if (h && Number(h[1]) >= HORA_DE_TARDE) fuera.push("Con la salida por la tarde o por la noche, la cafeína puede quitarte el sueño.");
-  return fuera;
+  return clavesDeLosAvisosDeCafeina(o).map((a) => textoDeAvisoDeCafeina(a, o.tope_mg));
 }
-
-/** Desde qué hora de salida se avisa del sueño (EFSA: la cafeína al final del día). */
-export const HORA_DE_TARDE = 17;
 
 /** «Las cifras de cada producto son las de su envase o su fabricante a {fecha}…» (H-10). */
 export function textoDeLasCifras(fecha: string | null): string {

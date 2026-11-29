@@ -3,7 +3,8 @@
 /**
  * Server actions de ajustes: actualizar el perfil del entrenador (updateProfile),
  * su proveedor de voz (updateVoiceProvider) y qué funciones en reserva vuelve a
- * mostrar (updateFuncionEnReserva, lógica en lib/ajustes/), todo sobre `profiles`.
+ * mostrar (updateFuncionEnReserva, lógica en lib/ajustes/), todo sobre `profiles`;
+ * y la aceptación del encargo del tratamiento (aceptarEncargoAction, art. 28).
  *
  * Las llaman components/settings/profile-form.tsx, voice-provider-card.tsx y
  * funciones-en-reserva-card.tsx; el tipo VoiceProvider lo importa
@@ -21,6 +22,7 @@ import {
   type ClaveFuncionEnReserva,
 } from "@/lib/ajustes/funciones-en-reserva";
 import { guardarFuncionEnReserva } from "@/lib/ajustes/funciones-en-reserva-queries";
+import { aceptarEncargo } from "@/lib/consentimientos/encargo-queries";
 
 export type ActionResult<T = void> =
   | { ok: true; data?: T }
@@ -128,4 +130,20 @@ export async function updateFuncionEnReserva(
 
   revalidatePath("/", "layout");
   return { ok: true, data: { visibles: res.visibles } };
+}
+
+/**
+ * Acepta el ENCARGO DEL TRATAMIENTO (art. 28 RGPD; Ajustes › Cuenta). El
+ * texto y la versión los pone el servidor (`lib/consentimientos/encargo.ts`),
+ * nunca el navegador: la casilla solo dice «sí». Revalida Competiciones, que
+ * no lanza sin él.
+ */
+export async function aceptarEncargoAction(acepto: boolean): Promise<ActionResult> {
+  await requireCoach();
+  if (acepto !== true) return { ok: false, error: "Marca la casilla para aceptar." };
+  const res = await aceptarEncargo(await createClient());
+  if (!res.ok) return res;
+  revalidatePath("/settings", "page");
+  revalidatePath("/competiciones", "layout");
+  return { ok: true };
 }
