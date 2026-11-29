@@ -51,6 +51,29 @@ export const CATALOGO_DE_MUESTRA: ProductoDeNutricion[] = [
   producto(ID_BEBIDA, "PowerBar", "Isoactive (33 g en 500 ml)", { tipo: "bebida", unidad_g: null, unidad_ml: 500, hidratos_g: 29, cafeina_mg: 0, sodio_mg: 370, sodio_origen: "etiqueta" }),
 ];
 
+/** Con variantes (marca → producto → sabor, migración 20261129160000): Crown «Energy Gel» (naranja y limón con las mismas cifras; cola con cafeína) y Victory «Energy Up!» (una sola fila, tres sabores). Lo usan las pruebas del selector y de la tabla de productos. */
+export const ID_CROWN_NARANJA = "00000000-0000-4000-8000-000000000201";
+export const ID_CROWN_COLA = "00000000-0000-4000-8000-000000000202";
+export const ID_VICTORY = "00000000-0000-4000-8000-000000000203";
+const variante = (id: string, marca: string, producto: string, sabor: string | null, sabores: string[], extra: Partial<ProductoDeNutricion> = {}): ProductoDeNutricion => ({
+  ...CATALOGO_DE_MUESTRA[0]!,
+  id,
+  clave: `v-${id.slice(-3)}`,
+  marca,
+  nombre: `${producto} (${sabor ?? sabores.join(", ")})`,
+  producto,
+  sabor,
+  sabores,
+  color: null,
+  ...extra,
+});
+export const CATALOGO_CON_VARIANTES: ProductoDeNutricion[] = [
+  ...CATALOGO_DE_MUESTRA,
+  variante(ID_CROWN_NARANJA, "Crown Sport Nutrition", "Energy Gel", "naranja, limón", ["naranja", "limón"], { hidratos_g: 25.3, sodio_mg: 51, sodio_origen: "etiqueta" }),
+  variante(ID_CROWN_COLA, "Crown Sport Nutrition", "Energy Gel", "cola", ["cola"], { hidratos_g: 25.3, cafeina_mg: 40, sodio_mg: 51, sodio_origen: "etiqueta" }),
+  variante(ID_VICTORY, "Victory Endurance", "Energy Up!", null, ["limón", "naranja", "sandía"], { hidratos_g: 40 }),
+];
+
 const GUIA = "https://www.valenciaciudaddelrunning.com/en/marathon/race-guide/";
 
 /** Una maratón (la de Sevilla de muestra) con los puestos de geles de Valencia 2026 y su `productos_ref`. */

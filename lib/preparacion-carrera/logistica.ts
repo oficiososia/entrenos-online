@@ -62,17 +62,81 @@ export function horarioDelDia(d: Pick<DiaDeDorsal, "desde" | "hasta">): string {
   return "sin horario publicado";
 }
 
+/**
+ * Un SITIO de la logística que puede ir al mapa (MAPA-RECORRIDO.md §8): el `lugar` tal
+ * como lo dice la organización y, aparte, `referencia`, lo que se le pregunta a
+ * Nominatim para situarlo («Centro Comercial Aqua»), del mismo texto oficial. Las
+ * coordenadas, como las de la salida y la meta: NUNCA del fichero, las pone `--coordenadas`.
+ */
+export interface SitioDeLaLogistica {
+  lugar: string | null;
+  referencia?: string | null;
+  lat?: number | null;
+  lon?: number | null;
+}
+
+/** Una oleada de la salida: su hora y la marca acreditada que la da («2:50:00»–«2:59:59»; `null` = sin tope). */
+export interface Oleada {
+  n: number;
+  /** HH:MM, hora local. */
+  hora: string;
+  marca_desde: string | null;
+  marca_hasta: string | null;
+}
+
+/**
+ * UN HECHO de la logística con su fuente (decisión del dueño, 29-nov: hechos con su
+ * fuente, nada de prosa copiada): «Metro línea 10 hasta Amado Granell-Montolivet,
+ * desde las 06:00». Cada uno lleva su URL https.
+ */
+export interface HechoDeLogistica {
+  tema: TemaDeLogistica;
+  /** Corto, con nuestras palabras: ≤ `TOPE_DEL_HECHO` caracteres. */
+  texto: string;
+  url: string;
+}
+
+/** Los temas de los hechos (llegar a la salida · bolsas y cajones · tras la meta). */
+export const TEMAS_DE_LOGISTICA = [
+  "transporte",
+  "cortes",
+  "aparcamiento",
+  "hora",
+  "consigna",
+  "cajones",
+  "oleadas",
+  "medalla",
+  "avituallamiento",
+  "bolsa",
+  "salida",
+  "encuentro",
+  "duchas",
+  "otro",
+] as const;
+export type TemaDeLogistica = (typeof TEMAS_DE_LOGISTICA)[number];
+export const TOPE_DEL_HECHO = 200;
+
 export interface Logistica {
   salida?: PuntoDeLaCarrera;
   meta?: PuntoDeLaCarrera;
   dorsal?: { lugar: string | null; direccion: string | null; dias: DiaDeDorsal[]; url: string | null };
   feria?: { nombre: string | null; lugar: string | null; url: string | null };
-  consigna?: { lugar: string | null; cierre: string | null; url: string | null };
-  cajones?: { cierre: string | null; url: string | null };
+  /** `cierre`: hasta cuándo se entrega la bolsa (la que manda en el «día D»); `abre`/`hasta`: el servicio. */
+  consigna?: { lugar: string | null; cierre: string | null; url: string | null; abre?: string | null; hasta?: string | null } & Omit<SitioDeLaLogistica, "lugar">;
+  /** `cierre`: cuándo cierran los cajones; `abre`, cuándo abren; las oleadas por marca. */
+  cajones?: { cierre: string | null; url: string | null; abre?: string | null; lugar?: string | null; oleadas?: Oleada[] } & Omit<SitioDeLaLogistica, "lugar">;
   transporte?: { nota: string | null; url: string | null };
+  /** Los puntos de encuentro con la familia tras la meta («A», «B»…). */
+  encuentro?: { puntos: Array<SitioDeLaLogistica & { nombre: string }>; url: string | null };
+  /** Llegar a la salida: transporte, calles cortadas, aparcamiento, a qué hora. */
+  llegada?: { hechos: HechoDeLogistica[] };
+  /** Bolsas y cajones: consigna, cajón por marca, oleadas. */
+  antes_de_salir?: { hechos: HechoDeLogistica[] };
+  /** Tras la meta: medalla, avituallamiento, bolsa, salida del recinto, encuentro. */
+  tras_la_meta?: { hechos: HechoDeLogistica[] };
 }
 
-export const BLOQUES_DE_LOGISTICA = ["salida", "meta", "dorsal", "feria", "consigna", "cajones", "transporte"] as const;
+export const BLOQUES_DE_LOGISTICA = ["salida", "meta", "dorsal", "feria", "consigna", "cajones", "transporte", "encuentro", "llegada", "antes_de_salir", "tras_la_meta"] as const;
 export type BloqueDeLogistica = (typeof BLOQUES_DE_LOGISTICA)[number];
 
 type Crudo = Record<string, unknown>;
@@ -172,14 +236,45 @@ export function logisticaDesdeJson(v: unknown, { conCoordenadas = true }: { conC
     const feria = { nombre: texto(f, "feria", "nombre", 200), lugar: texto(f, "feria", "lugar", 200), url: enlace(f, "feria") };
     if (algo(feria)) l.feria = feria;
   }
+  /** Lo añadido el 29-nov (sitio en el mapa, horas del servicio): solo si viene, para no cambiar la forma de lo de siempre. */
+  const opcionales = (o: Crudo, b: string, campos: ReadonlyArray<readonly [string, "hora" | "texto"]>): Record<string, string | number> => {
+    const fuera: Record<string, string | number> = {};
+    for (const [campo, tipo] of campos) {
+      const v = tipo === "hora" ? hora(o, b, campo) : texto(o, b, campo, 200);
+      if (v !== null) fuera[campo] = v;
+    }
+    const lat = coordenada(o, b, "lat");
+    const lon = coordenada(o, b, "lon");
+    if (lat !== null && lon !== null) Object.assign(fuera, { lat, lon });
+    return fuera;
+  };
   const c = bloque("consigna");
   if (c) {
-    const consigna = { lugar: texto(c, "consigna", "lugar", 200), cierre: hora(c, "consigna", "cierre"), url: enlace(c, "consigna") };
+    const consigna = {
+      lugar: texto(c, "consigna", "lugar", 200),
+      cierre: hora(c, "consigna", "cierre"),
+      url: enlace(c, "consigna"),
+      ...opcionales(c, "consigna", [
+        ["abre", "hora"],
+        ["hasta", "hora"],
+        ["referencia", "texto"],
+      ]),
+    };
     if (algo(consigna)) l.consigna = consigna;
   }
   const k = bloque("cajones");
   if (k) {
-    const cajones = { cierre: hora(k, "cajones", "cierre"), url: enlace(k, "cajones") };
+    const oleadas = oleadasDe(k.oleadas, descartes);
+    const cajones = {
+      cierre: hora(k, "cajones", "cierre"),
+      url: enlace(k, "cajones"),
+      ...opcionales(k, "cajones", [
+        ["abre", "hora"],
+        ["lugar", "texto"],
+        ["referencia", "texto"],
+      ]),
+      ...(oleadas.length > 0 ? { oleadas } : {}),
+    };
     if (algo(cajones)) l.cajones = cajones;
   }
   const t = bloque("transporte");
@@ -188,10 +283,82 @@ export function logisticaDesdeJson(v: unknown, { conCoordenadas = true }: { conC
     if (algo(transporte)) l.transporte = transporte;
   }
 
+  const e = bloque("encuentro");
+  if (e) {
+    const puntos: Array<SitioDeLaLogistica & { nombre: string }> = [];
+    if (Array.isArray(e.puntos)) {
+      e.puntos.forEach((x, i) => {
+        const o = obj(x);
+        const b = `encuentro.puntos[${i}]`;
+        const nombre = o ? texto(o, b, "nombre", 40) : null;
+        const lugar = o ? texto(o, b, "lugar", 200) : null;
+        if (!o || !nombre || !lugar) {
+          descartes.push(`logistica.${b}: sin nombre o sin lugar`);
+          return;
+        }
+        puntos.push({ nombre, lugar, ...opcionales(o, b, [["referencia", "texto"]]) });
+      });
+    } else if (e.puntos !== null && e.puntos !== undefined) descartes.push("logistica.encuentro.puntos: no es una lista");
+    if (puntos.length > 0) l.encuentro = { puntos, url: enlace(e, "encuentro") };
+  }
+  for (const b of ["llegada", "antes_de_salir", "tras_la_meta"] as const) {
+    const o = bloque(b);
+    if (!o) continue;
+    const hechos = hechosDe(o.hechos, b, descartes);
+    if (hechos.length > 0) l[b] = { hechos };
+  }
+
   for (const clave of Object.keys(raiz)) {
     if (!(BLOQUES_DE_LOGISTICA as readonly string[]).includes(clave)) descartes.push(`logistica.${clave}: bloque desconocido`);
   }
   return { logistica: Object.keys(l).length > 0 ? l : null, descartes };
+}
+
+const MARCA = /^\d{1,2}:[0-5]\d:[0-5]\d$/;
+
+/** Las oleadas bien formadas (número, HH:MM y marcas «H:MM:SS» o null); las demás, a `descartes`. */
+function oleadasDe(v: unknown, descartes: string[]): Oleada[] {
+  if (v === null || v === undefined) return [];
+  if (!Array.isArray(v)) {
+    descartes.push("logistica.cajones.oleadas: no es una lista");
+    return [];
+  }
+  const fuera: Oleada[] = [];
+  const marca = (m: unknown): string | null | undefined => (m === null || m === undefined ? null : typeof m === "string" && MARCA.test(m) ? m : undefined);
+  v.forEach((x, i) => {
+    const o = obj(x);
+    const desde = marca(o?.marca_desde);
+    const hasta = marca(o?.marca_hasta);
+    const n = o?.n;
+    const h = o?.hora;
+    if (!o || typeof n !== "number" || !Number.isInteger(n) || n < 1 || typeof h !== "string" || !/^([01]\d|2[0-3]):[0-5]\d$/.test(h) || desde === undefined || hasta === undefined) {
+      descartes.push(`logistica.cajones.oleadas[${i}]: sin n, hora HH:MM o marcas H:MM:SS`);
+      return;
+    }
+    fuera.push({ n, hora: h, marca_desde: desde, marca_hasta: hasta });
+  });
+  return fuera;
+}
+
+/** Los hechos bien formados (tema conocido, texto corto, URL https); los demás, a `descartes`. */
+function hechosDe(v: unknown, b: string, descartes: string[]): HechoDeLogistica[] {
+  if (!Array.isArray(v)) {
+    if (v !== null && v !== undefined) descartes.push(`logistica.${b}.hechos: no es una lista`);
+    return [];
+  }
+  const fuera: HechoDeLogistica[] = [];
+  v.forEach((x, i) => {
+    const o = obj(x);
+    const tema = o?.tema;
+    const texto = typeof o?.texto === "string" ? o.texto.replace(/\s+/g, " ").trim() : "";
+    const url = enlaceSeguro(o?.url);
+    if (!o || !(TEMAS_DE_LOGISTICA as readonly unknown[]).includes(tema) || !texto || texto.length > TOPE_DEL_HECHO || !url) {
+      descartes.push(`logistica.${b}.hechos[${i}]: sin tema conocido, texto de 1 a ${TOPE_DEL_HECHO} caracteres o URL https`);
+      return;
+    }
+    fuera.push({ tema: tema as TemaDeLogistica, texto, url });
+  });
+  return fuera;
 }
 
 /** YYYY-MM-DD y un día que existe (no el 30 de febrero). */
@@ -206,7 +373,8 @@ export function fuentesDeLogistica(l: Logistica | null): Record<string, string> 
   const fuera: Record<string, string> = {};
   if (!l) return fuera;
   for (const b of BLOQUES_DE_LOGISTICA) {
-    const u = (l[b] as { url?: string | null } | undefined)?.url;
+    const x = l[b] as { url?: string | null; hechos?: HechoDeLogistica[] } | undefined;
+    const u = x?.url ?? x?.hechos?.[0]?.url;
     if (u) fuera[`logistica.${b}`] = u;
   }
   return fuera;
@@ -232,7 +400,49 @@ export function conservarCoordenadas(delFichero: Logistica | null, deLaBase: unk
       fuera[b] = { ...nuevo, lat: viejo.lat, lon: viejo.lon };
     }
   }
+  // Los sitios del mapa (consigna, cajones, encuentro): lo mismo, por lo que se busca.
+  if (base) {
+    for (const s of sitiosDeLaLogistica(fuera)) {
+      const viejo = sitiosDeLaLogistica(base).find((v) => v.clave === s.clave && v.lat !== null && v.lon !== null && mismoLugar(v.buscar, s.buscar));
+      if (viejo && (s.lat === null || s.lon === null)) Object.assign(fuera, conCoordenadas(fuera, s.clave, viejo.lat!, viejo.lon!));
+    }
+  }
   return fuera;
+}
+
+/** Un sitio de la logística que puede ir al mapa, con lo que se busca para situarlo. */
+export interface SitioParaSituar {
+  /** «consigna», «cajones» o «encuentro.<i>». */
+  clave: string;
+  /** Lo que se le pregunta a Nominatim: la `referencia` o, sin ella, el `lugar`. */
+  buscar: string;
+  lat: number | null;
+  lon: number | null;
+}
+
+/** La consigna, los cajones y los puntos de encuentro que tienen lugar (la salida y la meta van aparte). */
+export function sitiosDeLaLogistica(l: Logistica | null): SitioParaSituar[] {
+  if (!l) return [];
+  const uno = (clave: string, x: (SitioDeLaLogistica & { lugar?: string | null }) | undefined): SitioParaSituar[] => {
+    const buscar = x?.referencia ?? x?.lugar ?? null;
+    return buscar ? [{ clave, buscar, lat: typeof x?.lat === "number" ? x.lat : null, lon: typeof x?.lon === "number" ? x.lon : null }] : [];
+  };
+  return [
+    ...uno("consigna", l.consigna as SitioDeLaLogistica | undefined),
+    ...uno("cajones", l.cajones ? ({ lugar: l.cajones.lugar ?? null, referencia: l.cajones.referencia, lat: l.cajones.lat, lon: l.cajones.lon } as SitioDeLaLogistica) : undefined),
+    ...(l.encuentro?.puntos ?? []).flatMap((p, i) => uno(`encuentro.${i}`, p)),
+  ];
+}
+
+/** La logística con las coordenadas de un sitio puestas (sin tocar lo demás). */
+export function conCoordenadas(l: Logistica, clave: string, lat: number, lon: number): Logistica {
+  if (clave === "consigna" && l.consigna) return { ...l, consigna: { ...l.consigna, lat, lon } };
+  if (clave === "cajones" && l.cajones) return { ...l, cajones: { ...l.cajones, lat, lon } };
+  const i = /^encuentro\.(\d+)$/.exec(clave)?.[1];
+  if (i !== undefined && l.encuentro?.puntos[Number(i)]) {
+    return { ...l, encuentro: { ...l.encuentro, puntos: l.encuentro.puntos.map((p, j) => (j === Number(i) ? { ...p, lat, lon } : p)) } };
+  }
+  return l;
 }
 
 /** Desde dónde medir el entorno: la salida si tiene coordenadas; si no, null (= la sede). */

@@ -21,6 +21,7 @@ import { clavesDeLosAvisosDeCafeina, textoDeAvisoDeCafeina } from "./dia-d";
 import { diasDeApertura, type EntornoDelInforme, type LugarDelEntorno } from "./entorno-del-informe";
 import { abiertoEn } from "./horario-osm";
 import type { ProductoDelPlan, TipoDeProducto } from "./productos";
+import { colorDeLaVariante, COLOR_NEUTRO, nombreDeLaVariante } from "./productos-variantes";
 import { fmtEntre } from "./rango";
 import type { MotivoSinCafeina, Rango } from "./reglas";
 import type { CafeinaDeLasTomas, ComparacionDeLaCarrera, Toma, TomasDelPlan, TramoDeTomas } from "./tomas";
@@ -85,11 +86,23 @@ export const fmtMinutos = (m: number): string => `${Math.floor(m / 60)}:${String
 /** 16.2 → «16,2»; 34 → «34». */
 export const fmtKm = (km: number): string => km.toLocaleString("es-ES", { minimumFractionDigits: 0, maximumFractionDigits: 1 });
 
-/** El nombre que se pinta: «Liquid Gel Orange · Enervit»; lo escrito por la persona, su nombre o «tu gel (escrito por ti)». */
+/**
+ * El nombre que se pinta: «Enervit · Liquid Gel · naranja» (marca · producto ·
+ * sabor, `nombreDeLaVariante`; lo congelado antes de las variantes, «Enervit ·
+ * Liquid Gel Orange»); lo escrito por la persona, su nombre o «tu gel (escrito por ti)».
+ */
 export function nombreDelProducto(p: ProductoDelPlan): string {
   if (p.origen === "libre") return p.nombre?.trim() ? p.nombre.trim() : `tu ${TIPO_DEL_PRODUCTO[p.tipo]} (escrito por ti)`;
-  return [p.nombre, p.marca].filter((x) => x && x.trim()).join(" · ") || TIPO_DEL_PRODUCTO[p.tipo];
+  return nombreDeLaVariante(p) || TIPO_DEL_PRODUCTO[p.tipo];
 }
+
+/** Lo que hace falta para el dibujo del producto (`DibujoDelProducto`): su tipo y el color de su sabor (el neutro en la entrada libre). */
+export interface DibujoDeLaToma {
+  tipo: TipoDeProducto;
+  color: string;
+}
+
+export const dibujoDelProducto = (p: ProductoDelPlan): DibujoDeLaToma => ({ tipo: p.tipo, color: p.origen === "libre" ? COLOR_NEUTRO : colorDeLaVariante(p) });
 
 /** «60 ml», «45 g» o nada. */
 export function unidadDelProducto(p: Pick<ProductoDelPlan, "unidad_ml" | "unidad_g">): string | null {
@@ -111,6 +124,8 @@ export interface FilaDeLaToma {
   /** «25 mg» o null (sin cafeína). */
   cafeina: string | null;
   donde: "tuyo" | "puesto";
+  /** El dibujo del producto de la toma (`null` si no se sabe cuál). */
+  dibujo: DibujoDeLaToma | null;
 }
 
 const fmtHora = (r: Rango) => fmtEntre(fmtMinutos(r.min), fmtMinutos(r.max));
@@ -127,6 +142,7 @@ function filaDe(t: Toma, productos: readonly ProductoDelPlan[]): FilaDeLaToma {
     hidratos: `${fmtKm(t.g)} g`,
     cafeina: t.cafeina_mg > 0 ? `${t.cafeina_mg} mg` : null,
     donde: t.de === "carrera" ? "puesto" : "tuyo",
+    dibujo: p ? dibujoDelProducto(p) : null,
   };
 }
 
@@ -165,7 +181,7 @@ export function loQueLleva(t: Pick<TomasDelPlan, "llevar" | "tramos" | "producto
   });
 }
 
-/** «5 × Liquid Gel Orange · Enervit (1 de reserva)». */
+/** «5 × Enervit · Liquid Gel · naranja (1 de reserva)». */
 export const textoDeLoQueLleva = (l: LoQueLleva): string => `${l.unidades} × ${l.nombre}${l.reserva > 0 ? ` (${l.reserva} de reserva)` : ""}`;
 
 /** Por qué uno suyo no entra en el reparto, con la frase fija. */

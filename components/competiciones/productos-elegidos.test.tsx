@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 
 /**
- * EL SELECTOR DE PRODUCTOS y la cafeína (NUTRICION-TOMAS §4–§5): buscar por
- * marca o tipo, el «sin verificar» marcado (se elige, pero no cuenta) y
+ * EL SELECTOR DE PRODUCTOS y la cafeína (NUTRICION-TOMAS §4–§5): marca →
+ * producto → sabor (el sabor solo si las variantes no tienen las mismas
+ * cifras), buscar como atajo, el dibujo, el «sin verificar» marcado (se elige, pero no cuenta) y
  * convertible en entrada libre con su nombre, la entrada libre con los
  * límites de `productos.ts`, y «Probada» solo con «Sí».
  */
@@ -10,19 +11,12 @@ import * as React from "react";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
-import { CATALOGO_DE_MUESTRA, ID_GEL, ID_GEL_CAFEINA, ID_SIN_VERIFICAR } from "@/lib/preparacion-carrera/motor/tomas-de-muestra";
+import { CATALOGO_CON_VARIANTES, ID_CROWN_COLA, ID_GEL, ID_GEL_CAFEINA, ID_SIN_VERIFICAR, ID_VICTORY } from "@/lib/preparacion-carrera/motor/tomas-de-muestra";
 import { validarProductosElegidos, type ProductoElegido } from "@/lib/preparacion-carrera/productos";
 
-import { camposDesdeElCatalogo, EditorDeProductos, ElegirCafeina, libreDeLosCampos, LIBRE_VACIO, mismosProductos, productosQueCasan } from "./productos-elegidos";
+import { camposDesdeElCatalogo, EditorDeProductos, ElegirCafeina, libreDeLosCampos, LIBRE_VACIO, mismosProductos } from "./productos-elegidos";
 
 describe("lo puro", () => {
-  it("buscar: marca, nombre o tipo, todas las palabras y sin tildes", () => {
-    expect(productosQueCasan(CATALOGO_DE_MUESTRA, "maurten").map((p) => p.id)).toEqual([ID_GEL, ID_GEL_CAFEINA]);
-    expect(productosQueCasan(CATALOGO_DE_MUESTRA, "bebida")).toHaveLength(1);
-    expect(productosQueCasan(CATALOGO_DE_MUESTRA, "CITRICO enervit")).toHaveLength(1);
-    expect(productosQueCasan(CATALOGO_DE_MUESTRA, "")).toHaveLength(CATALOGO_DE_MUESTRA.length);
-  });
-
   it("la entrada libre: válida para la base, con un decimal en los hidratos y enteros en cafeína y sodio", () => {
     const r = libreDeLosCampos({ ...LIBRE_VACIO, nombre: "Mi isotónica", tipo: "bebida", hidratos: "30,5", sodio: "300" });
     expect(r).toEqual({ ok: true, libre: { tipo: "bebida", nombre: "Mi isotónica", hidratos_g: 30.5, cafeina_mg: null, sodio_mg: 300 } });
@@ -53,7 +47,7 @@ function Con({ inicial = [] as ProductoElegido[], onCambio = vi.fn() }) {
   const [v, setV] = React.useState<ProductoElegido[]>(inicial);
   return (
     <EditorDeProductos
-      catalogo={CATALOGO_DE_MUESTRA}
+      catalogo={CATALOGO_CON_VARIANTES}
       valor={v}
       onChange={(x) => {
         setV(x);
@@ -64,15 +58,63 @@ function Con({ inicial = [] as ProductoElegido[], onCambio = vi.fn() }) {
 }
 
 describe("el selector", () => {
-  it("tocar uno del catálogo lo elige; el sin verificar se marca «no cuenta» y «Escribir sus cifras» lo pasa a entrada libre", () => {
+  it("marca → producto → sabor: el sabor se pregunta porque la cola tiene otras cifras; la fila lleva el dibujo y «marca · producto · sabor»", () => {
     const onCambio = vi.fn();
     render(<Con onCambio={onCambio} />);
-    const lista = screen.getByRole("list", { name: "Catálogo de productos" });
-    expect(within(lista).getByText("EvoEnergy Gel sin cafeína").closest("button")!.textContent).toContain("sin verificar");
-    fireEvent.click(within(lista).getByText("Gel 100").closest("button")!);
-    fireEvent.click(within(screen.getByRole("list", { name: "Catálogo de productos" })).getByText("EvoEnergy Gel sin cafeína").closest("button")!);
+    const marcas = screen.getByRole("list", { name: "Marcas" });
+    expect(within(marcas).getAllByRole("button").map((x) => x.querySelector("span")!.textContent)).toEqual(["Crown Sport Nutrition", "Enervit", "HSN", "Maurten", "PowerBar", "Victory Endurance"]);
+    expect(marcas.querySelectorAll("svg[data-dibujo]")).toHaveLength(6);
+    fireEvent.click(within(marcas).getAllByText("Crown Sport Nutrition")[0]!.closest("button")!);
+    const productos = screen.getByRole("list", { name: "Productos de Crown Sport Nutrition" });
+    expect(productos.textContent).toContain("2 sabores");
+    fireEvent.click(within(productos).getByText("Energy Gel").closest("button")!);
+    expect(onCambio).not.toHaveBeenCalled();
+    const sabores = screen.getByRole("list", { name: "Sabores de Energy Gel" });
+    expect(within(sabores).getAllByRole("button").map((x) => x.textContent)).toEqual([expect.stringContaining("cola"), expect.stringContaining("naranja, limón")]);
+    expect(within(sabores).getByText("cola").closest("button")!.textContent).toContain("40 mg cafeína");
+    fireEvent.click(within(sabores).getByText("cola").closest("button")!);
+    expect(onCambio).toHaveBeenLastCalledWith([{ ref: ID_CROWN_COLA }]);
+    const tabla = screen.getByRole("table", { name: "Productos elegidos" });
+    expect(tabla.textContent).toContain("Crown Sport Nutrition · Energy Gel · cola");
+    // El dibujo, en el color de la cola (la tabla de colores del sabor).
+    expect(tabla.querySelector("svg[data-dibujo='gel'] rect")!.getAttribute("fill")).toBe("#5b3a29");
+    // Vuelve a las marcas.
+    expect(screen.getByRole("list", { name: "Marcas" })).toBeTruthy();
+  });
+
+  it("un producto cuyos sabores tienen las mismas cifras se elige sin preguntar; la fila dice sus sabores", () => {
+    const onCambio = vi.fn();
+    render(<Con onCambio={onCambio} />);
+    fireEvent.click(within(screen.getByRole("list", { name: "Marcas" })).getAllByText("Victory Endurance")[0]!.closest("button")!);
+    fireEvent.click(within(screen.getByRole("list", { name: "Productos de Victory Endurance" })).getByText("Energy Up!").closest("button")!);
+    expect(onCambio).toHaveBeenLastCalledWith([{ ref: ID_VICTORY }]);
+    expect(screen.getByRole("table", { name: "Productos elegidos" }).textContent).toContain("sabores: limón, naranja, sandía");
+  });
+
+  it("«‹ Marcas» vuelve atrás; buscar es el atajo (por sabor) y elige la variante", () => {
+    const onCambio = vi.fn();
+    render(<Con onCambio={onCambio} />);
+    fireEvent.click(within(screen.getByRole("list", { name: "Marcas" })).getAllByText("Maurten")[0]!.closest("button")!);
+    fireEvent.click(screen.getByRole("button", { name: "‹ Marcas" }));
+    expect(screen.getByRole("list", { name: "Marcas" })).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Buscar en el catálogo"), { target: { value: "cola crown" } });
+    const casan = screen.getByRole("list", { name: "Lo que casa" });
+    expect(within(casan).getAllByRole("button")).toHaveLength(1);
+    fireEvent.click(within(casan).getByRole("button"));
+    expect(onCambio).toHaveBeenLastCalledWith([{ ref: ID_CROWN_COLA }]);
+    expect((screen.getByLabelText("Buscar en el catálogo") as HTMLInputElement).value).toBe("");
+  });
+
+  it("el sin verificar se elige, se marca «no cuenta» y «Escribir sus cifras» lo pasa a entrada libre", () => {
+    const onCambio = vi.fn();
+    render(<Con inicial={[{ ref: ID_GEL }]} onCambio={onCambio} />);
+    fireEvent.change(screen.getByLabelText("Buscar en el catálogo"), { target: { value: "evoenergy" } });
+    const casan = screen.getByRole("list", { name: "Lo que casa" });
+    expect(within(casan).getByRole("button").textContent).toContain("sin verificar · no cuenta");
+    fireEvent.click(within(casan).getByRole("button"));
     expect(onCambio).toHaveBeenLastCalledWith([{ ref: ID_GEL }, { ref: ID_SIN_VERIFICAR }]);
     const tabla = screen.getByRole("table", { name: "Productos elegidos" });
+    expect(tabla.textContent).toContain("HSN · EvoEnergy Gel sin cafeína");
     expect(tabla.textContent).toContain("sin verificar · no cuenta");
     fireEvent.click(screen.getByRole("button", { name: "Escribir sus cifras" }));
     expect(onCambio).toHaveBeenLastCalledWith([{ ref: ID_GEL }]);
@@ -80,6 +122,11 @@ describe("el selector", () => {
     fireEvent.change(screen.getByLabelText("Hidratos por unidad"), { target: { value: "30" } });
     fireEvent.click(screen.getByRole("button", { name: "Añadir" }));
     expect(onCambio).toHaveBeenLastCalledWith([{ ref: ID_GEL }, { libre: { tipo: "gel", nombre: "EvoEnergy Gel sin cafeína HSN", hidratos_g: 30, cafeina_mg: null, sodio_mg: null } }]);
+  });
+
+  it("lo ya elegido no se ofrece otra vez", () => {
+    render(<Con inicial={[{ ref: ID_VICTORY }]} />);
+    expect((within(screen.getByRole("list", { name: "Marcas" })).getAllByText("Victory Endurance")[0]!.closest("button") as HTMLButtonElement).disabled).toBe(true);
   });
 
   it("solo el entrenador ve la discrepancia de la ficha (⚠) y el sodio derivado de la sal", () => {
@@ -103,7 +150,7 @@ describe("el selector", () => {
   it("con 6, ya no deja añadir", () => {
     const seis = Array.from({ length: 6 }, (): ProductoElegido => ({ libre: { tipo: "gel", nombre: null, hidratos_g: 20, cafeina_mg: 0, sodio_mg: null } }));
     render(<Con inicial={seis} />);
-    expect(screen.queryByRole("list", { name: "Catálogo de productos" })).toBeNull();
+    expect(screen.queryByRole("list", { name: "Marcas" })).toBeNull();
     expect(screen.getByText("6 / 6")).toBeTruthy();
   });
 });

@@ -65,6 +65,8 @@ export default async function ImprimirPage({ params }: { params: Promise<{ id: s
     recorrido: carrera.recorrido,
     avituallamientos: final.cifras.avituallamientos ?? null,
     lugares: final.entradas.entorno?.lugares ?? null,
+    ritmo: final.cifras.plan?.ritmo ?? null,
+    parametros: final.entradas.parametros ?? null,
   });
   return (
     <div className="mx-auto flex w-full max-w-[1000px] flex-col gap-4 px-4 py-4 sm:px-6">

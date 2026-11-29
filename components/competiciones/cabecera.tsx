@@ -1,19 +1,20 @@
 /**
- * La cabecera de «Competiciones» (MOTOR-UNICO.md §10): el título, las tres
- * vistas del apartado como enlaces (Bandeja · Carreras · Catálogo) y, a la
+ * La cabecera de «Competiciones» (MOTOR-UNICO.md §10): el título, las cuatro
+ * vistas del apartado como enlaces (Bandeja · Carreras · Catálogo · Productos) y, a la
  * derecha, las acciones de cada vista. La montan `/competiciones`,
- * `/competiciones/carreras` y `/competiciones/catalogo`.
+ * `/competiciones/carreras`, `/competiciones/catalogo` y `/competiciones/productos`.
  */
 import * as React from "react";
 
 import { ConmutadorDeEnlaces } from "@/components/ui/conmutador-de-enlaces";
 
-export type VistaDeCompeticiones = "bandeja" | "carreras" | "catalogo";
+export type VistaDeCompeticiones = "bandeja" | "carreras" | "catalogo" | "productos";
 
 const VISTAS: ReadonlyArray<{ clave: VistaDeCompeticiones; etiqueta: string; href: string }> = [
   { clave: "bandeja", etiqueta: "Bandeja", href: "/competiciones" },
   { clave: "carreras", etiqueta: "Carreras", href: "/competiciones/carreras" },
   { clave: "catalogo", etiqueta: "Catálogo", href: "/competiciones/catalogo" },
+  { clave: "productos", etiqueta: "Productos", href: "/competiciones/productos" },
 ];
 
 export function CabeceraDeCompeticiones({ actual, acciones }: { actual: VistaDeCompeticiones; acciones?: React.ReactNode }) {

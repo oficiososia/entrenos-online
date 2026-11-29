@@ -108,9 +108,13 @@ describe("lo que va a tomar en carrera y la cafeína (NUTRICION-TOMAS §5)", () 
     lanzarAction.mockReset();
     lanzarAction.mockResolvedValue({ ok: false, error: "parar aquí" });
     render(<Lanzar para="atleta" carreras={CARRERAS} atletas={ATLETAS} catalogoInicial={C26} atletaInicial={CARLA} productos={CATALOGO_DE_MUESTRA} />);
-    const lista = () => screen.getByRole("list", { name: "Catálogo de productos" });
-    fireEvent.click(within(lista()).getByText("Gel 100").closest("button")!);
-    fireEvent.click(within(lista()).getByText("Gel 100 CAF 100").closest("button")!);
+    // Marca → producto (cada uno con una sola variante: no se pregunta el sabor).
+    const elegir = (producto: string) => {
+      fireEvent.click(within(screen.getByRole("list", { name: "Marcas" })).getAllByText("Maurten")[0]!.closest("button")!);
+      fireEvent.click(within(screen.getByRole("list", { name: "Productos de Maurten" })).getByText(producto).closest("button")!);
+    };
+    elegir("Gel 100");
+    elegir("Gel 100 CAF 100");
     fireEvent.click(within(screen.getByRole("radiogroup", { name: "Cafeína en carrera" })).getByText("Sí"));
     fireEvent.click(within(screen.getByRole("radiogroup", { name: "Cafeína probada en entrenos" })).getByText("Sí"));
     fireEvent.click(screen.getByRole("button", { name: "Generar borrador" }));
@@ -122,7 +126,7 @@ describe("lo que va a tomar en carrera y la cafeína (NUTRICION-TOMAS §5)", () 
     const solicitudes = [{ athleteId: CARLA, catalogoId: C26, respuestas: { productos: [{ ref: ID_GEL }], cafeina_quiere: "si" as const, cafeina_probada: "si" as const } }];
     render(<Lanzar para="atleta" carreras={CARRERAS} atletas={ATLETAS} catalogoInicial={C26} atletaInicial={CARLA} solicitudes={solicitudes} productos={CATALOGO_DE_MUESTRA} />);
     expect(screen.getAllByText("del atleta")).toHaveLength(2);
-    expect(screen.getByRole("table", { name: "Productos elegidos" }).textContent).toContain("Gel 100 · Maurten");
+    expect(screen.getByRole("table", { name: "Productos elegidos" }).textContent).toContain("Maurten · Gel 100");
   });
 });
 

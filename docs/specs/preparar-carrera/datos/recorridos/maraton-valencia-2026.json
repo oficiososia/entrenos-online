@@ -1,0 +1,62 @@
+[
+  {
+    "clave": "maraton-valencia",
+    "nota": "Tabla oficial «Tiempos de paso / Split times 06.12.26» (km 0 a 42 y meta), enlazada desde la página de calles cortadas del organizador; leída el 29-11-2026. «osm» = el nombre de esa MISMA calle en OpenStreetMap cuando no casa solo (traducción).",
+    "disciplinas": {
+      "carrera": {
+        "reconstruccion": {
+          "fuente_url": "https://cdn1.valenciaciudaddelrunning.com/wp-content/uploads/2026/11/tiempos-de-paso-42k-valencia-2026.pdf",
+          "cita": "Tiempos de paso 42K Valencia 2026: ubicación de cada punto km (tabla oficial)",
+          "distancia_km": 42.195,
+          "radio_m": 5000,
+          "puntos": [
+            { "km": 0, "calle": "Puente de Monteolivete", "osm": ["Pont de Montolivet"], "en": "salida" },
+            { "km": 1, "calle": "Avenida Baleares", "osm": ["Avinguda de Balears"] },
+            { "km": 2, "calle": "Calle Juan Verdeguer" },
+            { "km": 3, "calle": "Doctor Marcos Sopena" },
+            { "km": 4, "calle": "Calle Eugenia Viñes" },
+            { "km": 5, "calle": "Avenida Tarongers" },
+            { "km": 6, "calle": "Avenida Tarongers" },
+            { "km": 7, "calle": "Avenida Tarongers" },
+            { "km": 8, "calle": "Plaza Emilio Attard", "osm": ["Plaça d'Emili Attard"] },
+            { "km": 9, "calle": "Avenida Cataluña", "osm": ["Avinguda de Catalunya"] },
+            { "km": 10, "calle": "Ronda Norte", "osm": ["Ronda Nord"] },
+            { "km": 11, "calle": "Avenida Alfahuir", "osm": ["Avinguda d'Alfauir"] },
+            { "km": 12, "calle": "Calle Dolores Marqués" },
+            { "km": 13, "calle": "Calle General Elio" },
+            { "km": 14, "calle": "Paseo Alameda", "osm": ["Passeig de l'Albereda"] },
+            { "km": 15, "calle": "Avenida Aragón", "osm": ["Avinguda d'Aragó"] },
+            { "km": 16, "calle": "Avenida Blasco Ibáñez" },
+            { "km": 17, "calle": "Avenida Blasco Ibáñez" },
+            { "km": 18, "calle": "Calle Ramón Llull" },
+            { "km": 19, "calle": "Avenida Tarongers" },
+            { "km": 20, "calle": "Avenida Tarongers" },
+            { "km": 21, "calle": "Calle de la Reina" },
+            { "km": 21.0975, "calle": "Calle de la Reina" },
+            { "km": 22, "calle": "Avenida del Puerto", "osm": ["Avinguda del Port"] },
+            { "km": 23, "calle": "Avenida del Puerto", "osm": ["Avinguda del Port"] },
+            { "km": 24, "calle": "Calle Eduardo Boscá", "osm": ["Carrer d'Eduard Boscà"] },
+            { "km": 25, "calle": "Plaza Zaragoza", "osm": ["Plaça de Saragossa"] },
+            { "km": 26, "calle": "Paseo Alameda", "osm": ["Passeig de l'Albereda"] },
+            { "km": 27, "calle": "Calle Guadalaviar" },
+            { "km": 28, "calle": "Calle Blanquerías", "osm": ["Carrer de la Blanqueria"] },
+            { "km": 29, "calle": "Calle Pintor López" },
+            { "km": 30, "calle": "Calle Poeta Querol" },
+            { "km": 31, "calle": "Calle Guillém de Castro" },
+            { "km": 32, "calle": "Gran Vía Fernando el Católico", "osm": ["Gran Via de Ferran el Catòlic"] },
+            { "km": 33, "calle": "Calle Valle de la Ballestera", "osm": ["Carrer de la Vall de la Ballestera"] },
+            { "km": 34, "calle": "Calle Valle de la Ballestera", "osm": ["Carrer de la Vall de la Ballestera"] },
+            { "km": 35, "calle": "Avenida Tres Cruces", "osm": ["Avinguda de les Tres Creus"] },
+            { "km": 36, "calle": "Avenida Tres Cruces", "osm": ["Avinguda de les Tres Creus"] },
+            { "km": 37, "calle": "Calle Archiduque Carlos", "osm": ["Carrer de l'Arxiduc Carles"] },
+            { "km": 38, "calle": "Calle San José de Calasanz", "osm": ["Carrer de Sant Josep de Calassanç"] },
+            { "km": 39, "calle": "Calle Xátiva", "osm": ["Carrer de Xàtiva"] },
+            { "km": 40, "calle": "Porta del Mar", "osm": ["Plaça de la Porta de la Mar"] },
+            { "km": 41, "calle": "Avenida Jacinto Benavente" },
+            { "km": 42.195, "calle": null, "en": "meta" }
+          ]
+        }
+      }
+    }
+  }
+]

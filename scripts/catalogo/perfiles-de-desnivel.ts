@@ -8,8 +8,12 @@
  *      de `{ clave, disciplinas: { bici|carrera: { desnivel_positivo_m,
  *      desnivel_negativo_m, altitud_min_m, altitud_max_m, vueltas, track,
  *      track_url, fuente_url, cita } }, web_oficial?, osm_busqueda? }`);
- *   2. el TRACK del organizador (GPX, KML, KMZ o TCX, en `track`) y, si no hay,
- *      la relación de OpenStreetMap con su nombre cerca de la sede;
+ *   2. el TRACK del organizador (GPX, KML, KMZ o TCX, en `track`); si no hay, el
+ *      TRAZADO RECONSTRUIDO sobre las calles de OSM con la descripción oficial km a km
+ *      (`reconstruccion`, `lib/preparacion-carrera/perfil/reconstruir-trazado.ts`,
+ *      MAPA-RECORRIDO.md §7: si no mide la distancia oficial ±2 % o no empieza y acaba
+ *      en la salida y la meta de la logística, NO se publica); y si tampoco, la relación
+ *      de OpenStreetMap con su nombre cerca de la sede;
  *   3. la altitud: la del track si el DEM la confirma (una llamada) y, si no la
  *      trae o no es de fiar, la del DEM (OpenTopoData, gratis);
  *
@@ -49,7 +53,10 @@
  * USO:
  *   npx tsx --env-file=.env.local --tsconfig scripts/eval/tsconfig.json scripts/catalogo/perfiles-de-desnivel.ts --datos=<carpeta>
  *   … --claves=maraton-toledo,im-barcelona   (solo esas)
- *   … --edicion=2027 --salida=<carpeta> --tope-dem=800 --sin-osm --sin-dem --sin-mapa --tope-teselas=3000
+ *   … --edicion=2027 --salida=<carpeta> --tope-dem=800 --sin-osm --sin-dem --sin-mapa --tope-teselas=3000 --sin-reconstruir
+ *
+ * La reconstrucción pide las calles a Overpass UNA vez por carrera y tramo y las guarda en
+ * `<salida>/cache-osm/` (repetir no pide nada).
  *   … --apply                                (escribe; revisa antes la pasada en seco)
  */
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -57,15 +64,15 @@ import { basename, join, resolve } from "node:path";
 
 import { createClient } from "@supabase/supabase-js";
 
-import { puntoDeSalida, type Logistica } from "@/lib/preparacion-carrera/logistica";
+import { logisticaDesdeJson, puntoDeSalida, type Logistica } from "@/lib/preparacion-carrera/logistica";
 import { ASPECTO, ASPECTO_SALIDA_META, encuadre, teselasDe, zoomDelEncuadre, COLORES_DE_POSITRON, type BaseDelMapa, type ClaveDelMapa, type MapaBaseDeLaCarrera } from "@/lib/preparacion-carrera/mapa/base";
 import { coloresDelEstilo, dibujarBase, type TeselaLeida } from "@/lib/preparacion-carrera/mapa/dibujar-base";
 import { COLUMNA_DEL_MAPA_BASE } from "@/lib/preparacion-carrera/mapa/mapa-base-queries";
 import { leerTesela } from "@/lib/preparacion-carrera/mapa/mvt";
-import { SITIOS_EN_EL_MAPA, TIPOS_EN_EL_MAPA } from "@/lib/preparacion-carrera/mapa/plano";
+import { SITIOS_EN_EL_MAPA, sitiosDelMapa, TIPOS_EN_EL_MAPA } from "@/lib/preparacion-carrera/mapa/plano";
 import { codificarTrazado, decodificarTrazado, metrosEntre, simplificarTrazado, type LatLon } from "@/lib/preparacion-carrera/mapa/trazado";
 import { TABLAS_PREPARAR, type Recorrido, type TramoDelRecorrido } from "@/lib/preparacion-carrera/modelo";
-import { preguntaAOverpass } from "@/lib/preparacion-carrera/overpass-por-lotes";
+import { preguntaAOverpass, type PreguntaAOverpass } from "@/lib/preparacion-carrera/overpass-por-lotes";
 import {
   casarDistancia,
   CLAVE_EN_EXTRA,
@@ -82,6 +89,7 @@ import {
   type PerfilCalculado,
 } from "@/lib/preparacion-carrera/perfil/altimetria";
 import { clienteDelDem, DEM } from "@/lib/preparacion-carrera/perfil/dem";
+import { consultaDeLasCalles, descripcionDesdeJson, grafoDeOverpass, RADIO_DE_LAS_CALLES_M, reconstruirTrazado } from "@/lib/preparacion-carrera/perfil/reconstruir-trazado";
 import { kmlDelKmz } from "@/lib/preparacion-carrera/perfil/kmz";
 import { consultaDeLaRelacion, consultaDeRutas, elegirRelacion, lineaDeLaRelacion } from "@/lib/preparacion-carrera/perfil/osm-rutas";
 import { formatoDelFichero, largoDeLaLinea, leerTrack, lineaDelTramo, type TramoConPerfil } from "@/lib/preparacion-carrera/perfil/track";
@@ -100,6 +108,7 @@ const SIN_OSM = bandera("sin-osm");
 const SIN_DEM = bandera("sin-dem");
 const TOPE_DEM = Number(arg("tope-dem") ?? "800");
 const SIN_MAPA = bandera("sin-mapa");
+const SIN_RECONSTRUIR = bandera("sin-reconstruir");
 const TOPE_TESELAS = Number(arg("tope-teselas") ?? String(TOPE_DE_OPENFREEMAP.teselas));
 /** Las capas de la tesela que dibuja la base (`dibujar-base.ts`); las demás ni se leen. */
 const CAPAS_DE_LA_BASE = new Set(["water", "park", "landcover", "waterway", "transportation", "place"]);
@@ -137,6 +146,8 @@ interface DisciplinaInvestigada {
   track_url?: string | null;
   fuente_url?: string | null;
   cita?: string | null;
+  /** La descripción oficial km a km para reconstruir la línea (`reconstruir-trazado.ts`). */
+  reconstruccion?: unknown;
 }
 
 interface Investigada {
@@ -305,19 +316,65 @@ async function basesDeLaCarrera(
     const b = await dibujarUna(teselas, linea, LADO_MINIMO_M.tramo, 0.06, ASPECTO);
     if (b) mapas[t.tramo] = b;
   }
-  if (Object.keys(mapas).length === 0) {
+  // Los sitios de la logística situados (consigna, cajones, encuentro): con ellos también va el mapa de la salida y la meta.
+  const deLaLogistica = sitiosDelMapa(logisticaDesdeJson(c.logistica).logistica).map((s): LatLon => [s.lat, s.lon]);
+  if (Object.keys(mapas).length === 0 || deLaLogistica.length > 0) {
     const salida = puntoDeLaLogistica(c.logistica, "salida");
     const meta = puntoDeLaLogistica(c.logistica, "meta");
     const extremos = [salida, meta].filter((p): p is LatLon => !!p);
     if (extremos.length === 0) avisos.push("sin trazado ni salida/meta en la logística: sin mapa (no se inventa)");
     else {
-      const cerca = (await sitios(c)).filter((p) => metrosEntre(p, extremos[0]!) <= SITIOS_HASTA_M);
+      const cerca = [...deLaLogistica, ...(await sitios(c))].filter((p) => metrosEntre(p, extremos[0]!) <= SITIOS_HASTA_M);
       const b = await dibujarUna(teselas, [...extremos, ...cerca], LADO_MINIMO_M.salida_meta, 0.12, ASPECTO_SALIDA_META);
       if (b) mapas.salida_meta = b;
     }
   }
   if (Object.keys(mapas).length === 0) return { mapa: null, avisos };
   return { mapa: { version: 1, recogido_at: HOY, teselas: teselas.plantilla, mapas }, avisos };
+}
+
+/* ── El trazado reconstruido ─────────────────────────────────────────────── */
+
+/**
+ * La línea rehecha sobre las calles de OSM con la descripción oficial del tramo (si la
+ * investigación la trae). Las calles, de Overpass UNA vez (caché en `cache-osm/`).
+ */
+async function lineaReconstruida(
+  c: FilaDelCatalogo,
+  inv: readonly Investigada[],
+  tramo: TramoConPerfil,
+  overpass: PreguntaAOverpass,
+): Promise<{ linea: { puntos: PuntoDeRuta[]; fuente: FuenteDelTrack; url: string | null } | null; nota: string | null; avisos: string[] } | null> {
+  const crudo = inv.map((i) => i.disciplinas[tramo]?.reconstruccion).find((x) => x != null);
+  if (!crudo) return null;
+  const d = descripcionDesdeJson(crudo);
+  if (!d.descripcion) return { linea: null, nota: null, avisos: [`reconstrucción: descripción no válida (${d.error})`] };
+  const l = logisticaDesdeJson(c.logistica).logistica;
+  const salida = l?.salida?.lat != null && l.salida.lon != null ? ([l.salida.lat, l.salida.lon] as LatLon) : null;
+  const meta = l?.meta?.lat != null && l.meta.lon != null ? ([l.meta.lat, l.meta.lon] as LatLon) : null;
+  const centro = salida ?? (c.lat != null && c.lon != null ? ([c.lat, c.lon] as LatLon) : null);
+  if (!centro) return { linea: null, nota: null, avisos: ["reconstrucción: sin coordenadas de la salida ni de la sede"] };
+  const carpeta = join(SALIDA, "cache-osm");
+  mkdirSync(carpeta, { recursive: true });
+  const ruta = join(carpeta, `${c.clave}-${c.edicion}-${tramo}.json`);
+  let calles: unknown;
+  if (existsSync(ruta)) calles = JSON.parse(readFileSync(ruta, "utf8"));
+  else {
+    calles = await overpass(consultaDeLasCalles(centro[0], centro[1], d.descripcion.radio_m ?? RADIO_DE_LAS_CALLES_M));
+    writeFileSync(ruta, JSON.stringify(calles));
+  }
+  const r = reconstruirTrazado({ grafo: grafoDeOverpass(calles), descripcion: d.descripcion, salida, meta });
+  if (!r.ok) return { linea: null, nota: null, avisos: [...r.avisos.map((a) => `reconstrucción: ${a}`), `reconstrucción NO SE PUBLICA: ${r.motivo}`] };
+  const km = (r.distancia_m / 1000).toFixed(2);
+  const peores = [...r.residuos].sort((a, b) => Math.abs(b.error_m) - Math.abs(a.error_m)).slice(0, 3);
+  return {
+    linea: { puntos: r.puntos.map(([lat, lon]) => ({ lat, lon, ele: null })), fuente: "osm_reconstruido", url: d.descripcion.fuente_url },
+    nota: `trazado reconstruido sobre calles de OpenStreetMap con la descripción oficial${d.descripcion.cita ? ` («${d.descripcion.cita}»)` : ""}: mide ${km} km`,
+    avisos: [
+      `reconstrucción: ${km} km (oficial ${d.descripcion.distancia_km}) · salida a ${r.salida_m} m y meta a ${r.meta_m} m de la logística · peores km: ${peores.map((x) => `${x.desde_km}→${x.hasta_km} ${x.error_m > 0 ? "+" : ""}${x.error_m} m`).join(", ")}`,
+      ...r.avisos.map((a) => `reconstrucción: ${a}`),
+    ],
+  };
 }
 
 /* ── Main ────────────────────────────────────────────────────────────────── */
@@ -389,6 +446,20 @@ async function main(): Promise<void> {
       if (delOrganizador) {
         avisos.push(...delOrganizador.avisos);
         if (delOrganizador.puntos.length >= 2) linea = delOrganizador;
+      }
+      if (!linea && !SIN_RECONSTRUIR) {
+        try {
+          const rec = await lineaReconstruida(c, inv, tramo, overpass);
+          if (rec) {
+            avisos.push(...rec.avisos);
+            if (rec.linea) {
+              linea = rec.linea;
+              nota = rec.nota;
+            }
+          }
+        } catch (e) {
+          avisos.push(`reconstrucción: ${(e as Error).message}`);
+        }
       }
       if (!linea && !SIN_OSM) {
         const sede = puntoDeSalida(c.logistica) ?? (c.lat != null && c.lon != null ? { lat: c.lat, lon: c.lon } : null);
@@ -557,7 +628,7 @@ function informe(rs: readonly ResultadoDeLaCarrera[], llamadas: number, teselas:
     `PERFILES DE DESNIVEL · pasada ${APPLY ? "CON ESCRITURA" : "en seco"} · ${HOY}`,
     `${rs.length} carreras (${rs.filter((r) => !r.en_catalogo).length} no están en el catálogo de ${EDICION}) · ${t.length} tramos`,
     `  cifras oficiales: ${cuenta("oficial")} · solo calculado: ${cuenta("calculado")} · sin perfil: ${cuenta("sin_perfil")}`,
-    `  con gráfica (línea): ${conLinea.length} — del organizador ${conLinea.filter((x) => x.altimetria!.procedencia.track_fuente !== "osm_relacion").length}, de OSM ${conLinea.filter((x) => x.altimetria!.procedencia.track_fuente === "osm_relacion").length}; altitud del DEM en ${conLinea.filter((x) => x.altimetria!.procedencia.dem).length}`,
+    `  con gráfica (línea): ${conLinea.length} — del organizador ${conLinea.filter((x) => !String(x.altimetria!.procedencia.track_fuente).startsWith("osm_")).length}, reconstruida ${conLinea.filter((x) => x.altimetria!.procedencia.track_fuente === "osm_reconstruido").length}, de una relación de OSM ${conLinea.filter((x) => x.altimetria!.procedencia.track_fuente === "osm_relacion").length}; altitud del DEM en ${conLinea.filter((x) => x.altimetria!.procedencia.dem).length}`,
     `  contrastes con aviso: ${t.filter((x) => x.altimetria?.contraste?.aviso).length} · cifras dudosas descartadas: ${t.filter((x) => x.descartada).length}`,
     `  llamadas al DEM en esta ejecución: ${llamadas}`,
     teselas

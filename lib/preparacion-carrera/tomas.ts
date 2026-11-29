@@ -546,14 +546,14 @@ export function marcasDeLasTomas(t: Pick<TomasDelPlan, "productos"> | null | und
 }
 
 /**
- * Lo que ve la IA de las tomas (§6): sin nombres, ni marcas, ni la entrada
+ * Lo que ve la IA de las tomas (§6): sin nombres (ni el producto ni el sabor), ni marcas, ni la entrada
  * libre, ni los textos oficiales ni las fuentes. Quedan las cifras (tipo,
  * gramos y cafeína por unidad), el estado, los avisos y la cafeína.
  */
 export function tomasParaLaIA(t: TomasDelPlan): TomasDelPlan {
   return {
     ...t,
-    productos: t.productos.map((p) => ({ ...p, producto_id: null, marca: null, nombre: null, fuente_url: null })),
+    productos: t.productos.map((p) => ({ ...p, producto_id: null, marca: null, nombre: null, producto: null, sabor: null, fuente_url: null })),
     carrera: t.carrera.map((c) => ({ ...c, texto_oficial: "" })),
   };
 }

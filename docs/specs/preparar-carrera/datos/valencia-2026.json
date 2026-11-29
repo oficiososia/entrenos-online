@@ -17,19 +17,31 @@
     "avituallamientos": [
       {
         "km": "5,5; 10; 14,5; 18,7; 23; 28,3; 33,1; 37,1; 40,4",
-        "da": ["agua", "isotónica"]
+        "da": [
+          "agua",
+          "isotónica"
+        ]
       },
       {
         "km": "desde el 23 (mismos puestos)",
-        "da": ["plátano", "orejones"]
+        "da": [
+          "plátano",
+          "orejones"
+        ]
       },
       {
         "km": "16,2; 25,8; 34 (puntos de geles)",
-        "da": ["geles", "geles con cafeína"]
+        "da": [
+          "geles",
+          "geles con cafeína"
+        ]
       },
       {
         "km": "meta",
-        "da": ["agua", "isotónica"]
+        "da": [
+          "agua",
+          "isotónica"
+        ]
       }
     ],
     "tiempo_corte": "5 h 30 min desde el paso por la línea de salida; quien pase el km 25 después de las 12:57 se retira",
@@ -51,19 +63,44 @@
       "logistica.feria": "https://www.valenciaciudaddelrunning.com/en/marathon/race-guide/",
       "logistica.consigna": "https://www.valenciaciudaddelrunning.com/en/marathon/race-guide/",
       "logistica.cajones": "https://www.valenciaciudaddelrunning.com/en/marathon/race-guide/",
-      "logistica.transporte": "https://www.valenciaciudaddelrunning.com/en/marathon/race-guide/"
+      "logistica.transporte": "https://www.valenciaciudaddelrunning.com/en/marathon/race-guide/",
+      "logistica.cajones.oleadas": "https://www.valenciaciudaddelrunning.com/en/marathon/regulations-valencia-marathon/",
+      "logistica.encuentro": "https://www.valenciaciudaddelrunning.com/en/marathon/race-guide/",
+      "logistica.llegada": "https://www.valenciaciudaddelrunning.com/en/marathon/race-guide/",
+      "logistica.antes_de_salir": "https://www.valenciaciudaddelrunning.com/en/marathon/race-guide/",
+      "logistica.tras_la_meta": "https://www.valenciaciudaddelrunning.com/en/marathon/race-guide/"
     },
-    "notas": "Edición 2026 (domingo 6-dic-2026). Oleadas por tiempo acreditado: 1 <2:50 a las 08:15; 2 2:50-2:59 a las 08:25; 3 3:00-3:11 a las 08:35; 4 3:12-3:19 a las 08:45; 5 3:20-3:31 a las 08:55; 6 3:32-3:42 a las 09:05; 7 3:43-3:55 a las 09:15; 8 3:56-4:09 a las 09:25; 9 más de 4:10 a las 09:35. Los cajones abren a las 07:15; la guía dice que la salida cierra 15 min después del último pistoletazo y no da hora de cierre de cajones. El reglamento da avituallamientos en km 5, 10, 15, 20, 25, 30, 32, 35, 37,5 y 40; aquí se usan los km de la guía del corredor 2026 (más precisos); discrepancia sin resolver. Puntos de asistencia rápida (vaselina y spray) en km 24,5, 29,5 y 34,2. Dorsal: el reglamento escribe «jueves 4 de diciembre» (errata, es el 3). No se entregan dorsales el domingo. La web no da cifra de desnivel (solo «circuito plano»). Sin GPX ni KML oficial: solo plano del recorrido en PDF e imagen, y un visor de Google My Maps. Consigna: servicio abierto de 06:30 a 16:00, solo reservado antes, no hay hora de cierre de entrega publicada.",
+    "notas": "Edición 2026 (domingo 6-dic-2026). Oleadas por tiempo acreditado: 1 <2:50 a las 08:15; 2 2:50-2:59 a las 08:25; 3 3:00-3:11 a las 08:35; 4 3:12-3:19 a las 08:45; 5 3:20-3:31 a las 08:55; 6 3:32-3:42 a las 09:05; 7 3:43-3:55 a las 09:15; 8 3:56-4:09 a las 09:25; 9 más de 4:10 a las 09:35. Los cajones abren a las 07:15; la guía dice que la salida cierra 15 min después del último pistoletazo y no da hora de cierre de cajones. El reglamento da avituallamientos en km 5, 10, 15, 20, 25, 30, 32, 35, 37,5 y 40; aquí se usan los km de la guía del corredor 2026 (más precisos); discrepancia sin resolver. Puntos de asistencia rápida (vaselina y spray) en km 24,5, 29,5 y 34,2. Dorsal: el reglamento escribe «jueves 4 de diciembre» (errata, es el 3). No se entregan dorsales el domingo. La web no da cifra de desnivel (solo «circuito plano»). Sin GPX ni KML oficial: solo plano del recorrido en PDF e imagen, y un visor de Google My Maps. Consigna: servicio abierto de 06:30 a 16:00, solo reservado antes, no hay hora de cierre de entrega publicada. Logística ampliada el 29-11-2026 (guía del corredor 2026 y reglamento 2026): oleadas, horas de la consigna, puntos de encuentro y hechos de llegada, bolsas y cajones y tras la meta. No publicados: dónde están los cajones (solo un plano en PDF), la hora de cierre de los cajones, la salida del recinto y dónde se recoge la bolsa de la consigna (se da por la misma zona, sin decirlo).",
     "logistica": {
-      "salida": { "lugar": "Plaça de la Marató, Valencia", "lat": null, "lon": null },
-      "meta": { "lugar": "Ciutat de les Arts i les Ciències, sobre el lago del Hemisfèric, Valencia", "lat": null, "lon": null },
+      "salida": {
+        "lugar": "Plaça de la Marató, Valencia",
+        "lat": null,
+        "lon": null
+      },
+      "meta": {
+        "lugar": "Ciutat de les Arts i les Ciències, sobre el lago del Hemisfèric, Valencia",
+        "lat": null,
+        "lon": null
+      },
       "dorsal": {
         "lugar": "Expo 42K, Feria Valencia",
         "direccion": "Av. de les Fires, s/n, 46035 València",
         "dias": [
-          { "fecha": "2026-12-03", "desde": "17:00", "hasta": "21:00" },
-          { "fecha": "2026-12-04", "desde": "09:00", "hasta": "21:00" },
-          { "fecha": "2026-12-05", "desde": "09:00", "hasta": "19:00" }
+          {
+            "fecha": "2026-12-03",
+            "desde": "17:00",
+            "hasta": "21:00"
+          },
+          {
+            "fecha": "2026-12-04",
+            "desde": "09:00",
+            "hasta": "21:00"
+          },
+          {
+            "fecha": "2026-12-05",
+            "desde": "09:00",
+            "hasta": "19:00"
+          }
         ],
         "url": "https://www.valenciaciudaddelrunning.com/en/marathon/race-guide/"
       },
@@ -74,13 +111,183 @@
       },
       "consigna": {
         "lugar": "Avenida del Profesor López Piñero, zona de carpas junto al grabado de medallas (solo con reserva previa)",
+        "referencia": "Avinguda del Professor López Piñero, València",
+        "abre": "06:30",
+        "hasta": "16:00",
         "cierre": null,
         "url": "https://www.valenciaciudaddelrunning.com/en/marathon/race-guide/"
       },
-      "cajones": null,
+      "cajones": {
+        "abre": "07:15",
+        "cierre": null,
+        "url": "https://www.valenciaciudaddelrunning.com/en/marathon/race-guide/",
+        "oleadas": [
+          {
+            "n": 1,
+            "hora": "08:15",
+            "marca_desde": null,
+            "marca_hasta": "2:49:59"
+          },
+          {
+            "n": 2,
+            "hora": "08:25",
+            "marca_desde": "2:50:00",
+            "marca_hasta": "2:59:59"
+          },
+          {
+            "n": 3,
+            "hora": "08:35",
+            "marca_desde": "3:00:00",
+            "marca_hasta": "3:11:59"
+          },
+          {
+            "n": 4,
+            "hora": "08:45",
+            "marca_desde": "3:12:00",
+            "marca_hasta": "3:19:59"
+          },
+          {
+            "n": 5,
+            "hora": "08:55",
+            "marca_desde": "3:20:00",
+            "marca_hasta": "3:31:59"
+          },
+          {
+            "n": 6,
+            "hora": "09:05",
+            "marca_desde": "3:32:00",
+            "marca_hasta": "3:42:59"
+          },
+          {
+            "n": 7,
+            "hora": "09:15",
+            "marca_desde": "3:43:00",
+            "marca_hasta": "3:55:59"
+          },
+          {
+            "n": 8,
+            "hora": "09:25",
+            "marca_desde": "3:56:00",
+            "marca_hasta": "4:09:59"
+          },
+          {
+            "n": 9,
+            "hora": "09:35",
+            "marca_desde": "4:10:00",
+            "marca_hasta": null
+          }
+        ]
+      },
       "transporte": {
         "nota": "Metrovalencia línea 10 hasta Amado Granell-Montolivet desde las 6:00 del domingo; los corredores reciben una tarjeta con 4 viajes gratis del 4 al 7 de diciembre.",
         "url": "https://www.valenciaciudaddelrunning.com/en/marathon/race-guide/"
+      },
+      "encuentro": {
+        "url": "https://www.valenciaciudaddelrunning.com/en/marathon/race-guide/",
+        "puntos": [
+          {
+            "nombre": "A",
+            "lugar": "Jardines junto a la rotonda del Centro Comercial Aqua",
+            "referencia": "Centro Comercial Aqua, València"
+          },
+          {
+            "nombre": "B",
+            "lugar": "Junto al Centro Comercial El Saler",
+            "referencia": "Centro Comercial El Saler, València"
+          },
+          {
+            "nombre": "C",
+            "lugar": "Rotonda del Palau de les Arts",
+            "referencia": "Palau de les Arts Reina Sofia, València"
+          }
+        ]
+      },
+      "llegada": {
+        "hechos": [
+          {
+            "tema": "transporte",
+            "texto": "Metrovalencia línea 10 hasta Amado Granell-Montolivet, la parada más cercana a los cajones; el domingo funciona desde las 06:00.",
+            "url": "https://www.valenciaciudaddelrunning.com/en/marathon/race-guide/"
+          },
+          {
+            "tema": "transporte",
+            "texto": "El dorsal trae una tarjeta con 4 viajes gratis en zona AB+, válida del viernes 4 al lunes 7 de diciembre.",
+            "url": "https://www.valenciaciudaddelrunning.com/en/marathon/race-guide/"
+          },
+          {
+            "tema": "cortes",
+            "texto": "La zona de la salida está cerrada al coche particular.",
+            "url": "https://www.valenciaciudaddelrunning.com/en/marathon/race-guide/"
+          },
+          {
+            "tema": "aparcamiento",
+            "texto": "Aparcamiento del Oceanogràfic (a unos 650 m): 8 € el día enseñando el dorsal; abre a las 06:00.",
+            "url": "https://www.valenciaciudaddelrunning.com/en/marathon/race-guide/"
+          },
+          {
+            "tema": "aparcamiento",
+            "texto": "Aparcamiento del Centro Comercial Aqua (a unos 1,2 km): gratis desde las 06:00.",
+            "url": "https://www.valenciaciudaddelrunning.com/en/marathon/race-guide/"
+          },
+          {
+            "tema": "hora",
+            "texto": "Los cajones abren a las 07:15 y la primera oleada sale a las 08:15: hay control de seguridad antes de entrar.",
+            "url": "https://www.valenciaciudaddelrunning.com/en/marathon/race-guide/"
+          }
+        ]
+      },
+      "antes_de_salir": {
+        "hechos": [
+          {
+            "tema": "consigna",
+            "texto": "Consigna solo con reserva previa (icono de la percha en el dorsal), en las carpas de la Av. del Profesor López Piñero; la pegatina de tu carpa va en el sobre del dorsal.",
+            "url": "https://www.valenciaciudaddelrunning.com/en/marathon/race-guide/"
+          },
+          {
+            "tema": "consigna",
+            "texto": "La consigna abre de 06:30 a 16:00 el domingo.",
+            "url": "https://www.valenciaciudaddelrunning.com/en/marathon/race-guide/"
+          },
+          {
+            "tema": "cajones",
+            "texto": "Se entra en el cajón del dorsal (color y número) según la marca acreditada; sin cambios de cajón desde el 26 de noviembre.",
+            "url": "https://www.valenciaciudaddelrunning.com/en/marathon/race-guide/"
+          },
+          {
+            "tema": "cajones",
+            "texto": "Lanzaderas gratis de la consigna a los cajones más lejanos, de 07:00 a 09:30, enseñando el dorsal.",
+            "url": "https://www.valenciaciudaddelrunning.com/en/marathon/race-guide/"
+          },
+          {
+            "tema": "oleadas",
+            "texto": "Nueve oleadas cada 10 minutos, de las 08:15 a las 09:35; la salida se cierra 15 minutos después de la última.",
+            "url": "https://www.valenciaciudaddelrunning.com/en/marathon/regulations-valencia-marathon/"
+          }
+        ]
+      },
+      "tras_la_meta": {
+        "hechos": [
+          {
+            "tema": "medalla",
+            "texto": "Pasada la meta: medalla, avituallamiento (agua, Aquarius y sólido) y la bolsa del corredor.",
+            "url": "https://www.valenciaciudaddelrunning.com/en/marathon/race-guide/"
+          },
+          {
+            "tema": "medalla",
+            "texto": "Grabado de la medalla en la zona de la consigna: 20 €, en efectivo o con tarjeta.",
+            "url": "https://www.valenciaciudaddelrunning.com/en/marathon/race-guide/"
+          },
+          {
+            "tema": "bolsa",
+            "texto": "La consigna está abierta hasta las 16:00.",
+            "url": "https://www.valenciaciudaddelrunning.com/en/marathon/race-guide/"
+          },
+          {
+            "tema": "duchas",
+            "texto": "Duchas en la Piscina Municipal San Luis, de 10:00 a 17:00.",
+            "url": "https://www.valenciaciudaddelrunning.com/en/marathon/race-guide/"
+          }
+        ]
       }
     }
   }

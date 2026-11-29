@@ -68,6 +68,7 @@ import type { EntornoDelInforme } from "@/lib/preparacion-carrera/entorno-del-in
 import type { CifrasDelInforme, FotoDeLaCarrera, RespuestasDelFormulario, SeccionDelInforme } from "@/lib/preparacion-carrera/modelo";
 import { LIMITES_NUMERICOS_DE_RESPUESTA, VALORES_DE_RESPUESTA } from "@/lib/preparacion-carrera/modelo";
 import { esDelCatalogo, type ProductoDeNutricion, type ProductoElegido } from "@/lib/preparacion-carrera/productos";
+import { nombreDeLaVariante } from "@/lib/preparacion-carrera/productos-variantes";
 import type { CambioMaterial, ComparacionConLaEntregada, DecisionDeLaD7, FaseDeLaBandeja, ModoD7 } from "@/lib/preparacion-carrera/motor/ciclo";
 import type { Canal, Enmienda, VersionLigera } from "@/lib/preparacion-carrera/motor/queries";
 import type { ParametroEditable } from "@/lib/preparacion-carrera/motor/servidor";
@@ -1376,9 +1377,9 @@ export function textoDeLosProductos(lista: readonly ProductoElegido[], catalogo:
     .map((e) => {
       if (!esDelCatalogo(e)) return `${e.libre.nombre ?? e.libre.tipo} (${e.libre.hidratos_g} g, de su envase)`;
       const p = catalogo.find((c) => c.id.toLowerCase() === e.ref.toLowerCase());
-      return p ? `${p.nombre} · ${p.marca}${p.verificado ? "" : " (sin verificar)"}` : "uno que ya no está en el catálogo";
+      return p ? `${nombreDeLaVariante(p)}${p.verificado ? "" : " (sin verificar)"}` : "uno que ya no está en el catálogo";
     })
-    .join(" · ");
+    .join("; ");
 }
 
 function Respuestas({ titulo, respuestas, catalogo }: { titulo: string; respuestas: RespuestasDelFormulario; catalogo?: readonly ProductoDeNutricion[] }) {

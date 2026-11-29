@@ -9,6 +9,7 @@ import {
   leerEntornoDeLaCarrera,
   leerProductosPorId,
   leerPendientes,
+  leerTablaDeProductos,
   leerSolicitudesDeMisAtletas,
   type FilaDeLaBandeja,
 } from "./queries";
@@ -300,5 +301,45 @@ describe("el catálogo de productos (NUTRICION-TOMAS §1.1)", () => {
     expect(r.ok && r.datos.map((p) => p.id)).toEqual([A]);
     expect(llamadas).toContainEqual(["eq", "activo", true]);
     expect(await leerCatalogoDeProductos(cliente({ productos_nutricion: { data: null, error: { code: "PGRST205", message: "Could not find the table" } } }).c)).toEqual({ ok: false, sinActivar: true });
+  });
+
+  it("pide las columnas de la variante; sin la migración de las variantes (42703), repite sin ellas y no se queda sin catálogo", async () => {
+    const pedidas: string[] = [];
+    const c = {
+      from: () => {
+        let columnas = "";
+        const cadena: Record<string, unknown> = {};
+        for (const m of ["eq", "in", "order", "limit"]) cadena[m] = () => cadena;
+        cadena.select = (x: string) => {
+          columnas = x;
+          pedidas.push(x);
+          return cadena;
+        };
+        cadena.then = (ok: (v: unknown) => unknown) =>
+          Promise.resolve(
+            columnas.includes("sabores")
+              ? { data: null, error: { code: "42703", message: "column productos_nutricion.producto does not exist" } }
+              : { data: [ficha(A)], error: null },
+          ).then(ok);
+        return cadena;
+      },
+    };
+    const r = await leerCatalogoDeProductos(c);
+    expect(r.ok && r.datos.map((p) => [p.id, p.producto, p.sabores])).toEqual([[A, null, []]]);
+    expect(pedidas).toHaveLength(2);
+    expect(pedidas[0]).toContain("producto, sabor, sabores, color");
+    expect(pedidas[1]).not.toContain("sabores");
+  });
+
+  it("la tabla completa: también las inactivas, con la variante", async () => {
+    const { c, llamadas } = cliente({
+      productos_nutricion: { data: [ficha(A, { producto: "Liquid Gel", sabor: null, sabores: ["naranja", "limón"], color: "#f28c28" }), ficha("00000000-0000-4000-8000-000000000002", { activo: false })], error: null },
+    });
+    const r = await leerTablaDeProductos(c);
+    expect(r.ok && r.datos.map((p) => [p.producto, p.sabores, p.activo])).toEqual([
+      ["Liquid Gel", ["naranja", "limón"], true],
+      [null, [], false],
+    ]);
+    expect(llamadas.some((l) => l[0] === "eq")).toBe(false);
   });
 });

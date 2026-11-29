@@ -9,14 +9,24 @@
  * con lo que ya hay y escribir.
  *
  * Ficheros (por defecto, los del repo; `--productos=` y `--carreras=` cambian la ruta):
- *   · docs/specs/preparar-carrera/datos/productos-2026-11.json — los 29 de la
- *     investigación TAL CUAL (cifras, `verificado`, `fuente_url`, `visto`,
- *     `nota`) + lo decidido a mano: `clave`, `nombre_catalogo`, `fuente_tipo`,
- *     `discrepancia` y `descartar` (con su motivo);
+ *   · docs/specs/preparar-carrera/datos/productos-2026-11.json — los productos
+ *     de la investigación, en el formato NUEVO (una entrada por VARIANTE:
+ *     marca, producto, sabor, sabores…; migración 20261129160000) o en el de
+ *     ANTES (nombre con el sabor dentro). Los dos los lee
+ *     `productosDesdeJson`; `imagen_url` se ignora (ni se guarda ni se
+ *     enseña). El color de cada sabor sale de la tabla de
+ *     `productos-variantes.ts`;
  *   · docs/specs/preparar-carrera/datos/valencia-2026-productos.json — por
  *     ficha (clave + edición): qué da cada puesto (`da`), el texto oficial, el
  *     producto (o null), la certeza (`confirmado` | `probable`) y los km de la
  *     investigación (solo para comprobar la ficha: no se guardan).
+ *
+ * LA CLAVE ES ESTABLE: una entrada sin `clave` que es la misma que una fila
+ * de la base (marca + nombre, o producto + sabor) se queda con la clave de la
+ * base (`reconciliarClaves`), y se enseña.
+ *
+ * Sin la migración 20261129160000 (las variantes) se puede pasar en seco; con
+ * `--apply` se para (las columnas nuevas no existirían).
  *
  * IDEMPOTENTE: `upsert` por `clave`. Un producto igual no se toca; uno que
  * cambia se actualiza con lo del fichero (NUNCA `activo`: desactivar es del
@@ -44,7 +54,9 @@ import {
   carrerasDesdeJson,
   productosDesdeJson,
   productosRefDeLaFicha,
+  reconciliarClaves,
   type FilaDeProducto,
+  type ProductoExistente,
   type ProductosDeUnaCarrera,
 } from "@/lib/preparacion-carrera/productos-desde-json";
 
@@ -57,7 +69,7 @@ const F_CARRERAS = path.resolve(arg("carreras") ?? path.join(DATOS, "valencia-20
 
 const COLUMNAS: readonly (keyof FilaDeProducto)[] = [
   "marca", "nombre", "tipo", "unidad_ml", "unidad_g", "hidratos_g", "cafeina_mg", "sodio_mg", "sodio_origen",
-  "verificado", "discrepancia", "fuente_url", "fuente_tipo", "verificado_at",
+  "verificado", "discrepancia", "fuente_url", "fuente_tipo", "verificado_at", "producto", "sabor", "sabores", "color",
 ];
 
 /** JSON estable (claves ordenadas) para comparar contenido. */
@@ -110,8 +122,9 @@ async function leerFichas(sb: SupabaseClient, carreras: ProductosDeUnaCarrera[])
   return fuera;
 }
 
-async function idsPorClave(sb: SupabaseClient, claves: string[]): Promise<{ ids: Map<string, string>; filas: Map<string, Record<string, unknown>> } | null> {
-  const { data, error } = await sb.from(TABLA_DE_PRODUCTOS).select("*").in("clave", claves);
+/** Todo el catálogo de productos (son unas decenas; PostgREST corta en 1.000). `null` si la tabla no existe. */
+async function idsPorClave(sb: SupabaseClient): Promise<{ ids: Map<string, string>; filas: Map<string, Record<string, unknown>> } | null> {
+  const { data, error } = await sb.from(TABLA_DE_PRODUCTOS).select("*").limit(1000);
   if (error) {
     // La tabla no existe: la migración 20261129120000 aún no está aplicada.
     if (error.code === "42P01" || error.code === "PGRST205") return null;
@@ -182,30 +195,54 @@ async function main(): Promise<void> {
   if (!url || !key) throw new Error("Faltan NEXT_PUBLIC_SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY");
   const sb = createClient(url, key, { auth: { persistSession: false } });
 
-  const leidos = await idsPorClave(sb, p.filas.map((f) => f.clave));
+  const leidos = await idsPorClave(sb);
   if (!leidos) {
     console.log(`\n! La tabla ${TABLA_DE_PRODUCTOS} aún no existe (migración 20261129120000 sin aplicar): los ${p.filas.length} productos serían NUEVOS.`);
     if (APPLY) throw new Error("No se puede escribir sin la migración 20261129120000.");
+  } else {
+    const sonda = await sb.from(TABLA_DE_PRODUCTOS).select("producto, sabor, sabores, color").limit(1);
+    if (sonda.error) {
+      console.log(`\n! Sin las columnas de las variantes (migración 20261129160000 sin aplicar): producto, sabor, sabores y color saldrían como «cambian».`);
+      if (APPLY) throw new Error("No se puede escribir sin la migración 20261129160000.");
+    }
   }
   const existentes = leidos?.filas ?? new Map<string, Record<string, unknown>>();
+  const reconciliadas = reconciliarClaves(
+    p,
+    [...existentes.values()].map((e): ProductoExistente => ({
+      clave: String(e.clave),
+      marca: String(e.marca ?? ""),
+      nombre: String(e.nombre ?? ""),
+      producto: typeof e.producto === "string" ? e.producto : null,
+      sabor: typeof e.sabor === "string" ? e.sabor : null,
+    })),
+  );
+  for (const c of reconciliadas.cambiadas) console.log(`  = clave «${c.de}» → «${c.a}» (la que ya tiene en la base)`);
+  for (const a of reconciliadas.avisos) console.log(`  ! ${a}`);
   const nuevos: FilaDeProducto[] = [];
-  const cambian: Array<{ fila: FilaDeProducto; columnas: string[] }> = [];
+  const cambian: Array<{ fila: FilaDeProducto; columnas: string[]; antes: Record<string, unknown> }> = [];
   let iguales = 0;
-  for (const f of p.filas) {
+  for (const f of reconciliadas.filas) {
     const e = existentes.get(f.clave);
     if (!e) nuevos.push(f);
     else {
       const columnas = columnasQueCambian(f, e);
-      if (columnas.length > 0) cambian.push({ fila: f, columnas });
+      if (columnas.length > 0) cambian.push({ fila: f, columnas, antes: e });
       else iguales++;
     }
   }
   console.log(`\nProductos: ${nuevos.length} nuevos · ${cambian.length} cambian · ${iguales} iguales`);
   for (const f of nuevos) {
     const cifras = `${f.hidratos_g ?? "?"} g · ${f.cafeina_mg ?? "?"} mg cafeína · ${f.sodio_mg ?? "?"} mg sodio${f.sodio_origen === "derivado_de_sal" ? " (de la sal)" : ""}`;
-    console.log(`  + ${f.verificado ? "✓" : " "} ${f.clave}  ${f.marca} · ${f.nombre} · ${f.unidad_ml ? `${f.unidad_ml} ml` : `${f.unidad_g} g`} · ${cifras}${f.discrepancia ? " · ⚠" : ""}`);
+    console.log(`  + ${f.verificado ? "✓" : " "} ${f.clave}  ${f.marca} · ${f.producto ?? f.nombre}${f.producto && f.sabor ? ` · ${f.sabor}` : ""}${f.sabores.length > 1 ? ` [${f.sabores.join(", ")}]` : ""} · ${f.color} · ${f.unidad_ml ? `${f.unidad_ml} ml` : `${f.unidad_g} g`} · ${cifras}${f.discrepancia ? " · ⚠" : ""}`);
   }
-  for (const x of cambian) console.log(`  ~ ${x.fila.clave}: ${x.columnas.join(", ")}`);
+  // Las cifras y lo corto, con lo de antes → lo de ahora; lo largo (fuente, discrepancia, nombre), solo el nombre de la columna.
+  const LARGAS = new Set(["fuente_url", "discrepancia", "nombre"]);
+  const valor = (v: unknown) => (v === null || v === undefined ? "∅" : Array.isArray(v) ? `[${v.join(", ")}]` : String(v));
+  for (const x of cambian) {
+    const detalle = x.columnas.map((c) => (LARGAS.has(c) ? c : `${c} ${valor(x.antes[c])} → ${valor(x.fila[c as keyof FilaDeProducto])}`));
+    console.log(`  ~ ${x.fila.clave}: ${detalle.join(" · ")}`);
+  }
 
   // En seco, los productos nuevos se enlazan con un marcador (su id saldrá del alta).
   const ids = new Map(leidos?.ids ?? []);
@@ -223,7 +260,7 @@ async function main(): Promise<void> {
     if (r.error) throw new Error(`Falló el alta de productos: ${r.error.code} ${r.error.message}`);
   }
   console.log(`\nEscritos ${escribir.length} productos (${nuevos.length} nuevos, ${cambian.length} actualizados).`);
-  const releidos = await idsPorClave(sb, p.filas.map((f) => f.clave));
+  const releidos = await idsPorClave(sb);
   const fichas = await enlazarCarreras(sb, c.carreras, releidos?.ids ?? new Map(), true);
   console.log(`\nEscritas ${fichas} fichas del catálogo (productos_ref).`);
 }

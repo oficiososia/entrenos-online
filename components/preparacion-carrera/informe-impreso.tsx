@@ -1,4 +1,5 @@
 // ESPEJO de entrenos-atleta/components/preparacion-carrera/informe-impreso.tsx — idéntico. Nace en Nexo; aquí lo pinta la pestaña «Nexo» de la revisión. Lo vigila `npm run espejo:check` del atleta (COPIAS_EN_EL_ENTRENADOR): un arreglo en un lado se lleva al otro en el mismo paso.
+// ORIGINAL; entrenos-online/components/preparacion-carrera/informe-impreso.tsx es su ESPEJO idéntico (`COPIAS_EN_EL_ENTRENADOR`, `npm run espejo:check`): la pestaña «Nexo» de la revisión del entrenador lo pinta tal cual.
 import type { ReactNode } from "react";
 
 import { RESPONSABLE_NOMBRE } from "@/lib/legal/titular";
@@ -23,6 +24,7 @@ import { fmtEntre } from "@/lib/preparacion-carrera/rango";
 
 import { BloqueDiaD, BloqueEntorno, BloqueLogistica, BloqueMaterial, BloqueTomas, Dato, DatosDeLaLuz, Seccion } from "./informe-impreso-bloques";
 import { MapaDeLaCarrera } from "./mapa-de-la-carrera";
+import { PerfilPorTramos } from "./perfil-por-tramos";
 import s from "./informe-impreso.module.css";
 
 /**
@@ -203,9 +205,11 @@ export function InformeImpreso({ informe, privacidadHref = "/privacidad#preparar
       {mapas && mapas.length > 0 ? (
         <Seccion id="recorrido" titulo={TITULOS_DE_SECCION.recorrido} texto={texto("recorrido")} secciones={filas}>
           <div className={s.mapas}>
-            {mapas.map((m) => (
-              <MapaDeLaCarrera key={m.clave} plano={m} titulo={tituloDelPlano(m)} />
-            ))}
+            {mapas.flatMap((m) => [
+              <MapaDeLaCarrera key={m.clave} plano={m} titulo={tituloDelPlano(m)} />,
+              // El perfil con sus tramos de ritmo, bajo el mapa de la carrera a pie (RITMO-POR-DESNIVEL.md §5).
+              m.perfil_por_tramos ? <PerfilPorTramos key={`${m.clave}-ritmo`} {...m.perfil_por_tramos} /> : null,
+            ])}
           </div>
         </Seccion>
       ) : null}

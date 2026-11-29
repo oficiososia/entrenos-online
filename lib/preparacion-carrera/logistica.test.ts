@@ -127,3 +127,40 @@ describe("horarioDelDia", () => {
     expect(horarioDelDia({ desde: null, hasta: null })).toBe("sin horario publicado");
   });
 });
+
+describe("la logística ampliada (29-nov)", () => {
+  const url = "https://www.ejemplo.org/guia";
+  it("oleadas, horas de la consigna, encuentro y hechos; lo mal formado, fuera y dicho", () => {
+    const r = logisticaDesdeJson(
+      {
+        consigna: { lugar: "Carpas", abre: "06:30", hasta: "16:00", referencia: "Avenida X", cierre: null, url },
+        cajones: { abre: "07:15", cierre: null, url, oleadas: [{ n: 1, hora: "08:15", marca_desde: null, marca_hasta: "2:49:59" }, { n: 2, hora: "8:25" }] },
+        encuentro: { url, puntos: [{ nombre: "A", lugar: "Rotonda", referencia: "CC Aqua" }, { nombre: "B" }] },
+        llegada: { hechos: [{ tema: "transporte", texto: "Metro.", url }, { tema: "transporte", texto: "Sin fuente." }] },
+      },
+      { conCoordenadas: false },
+    );
+    expect(r.logistica?.consigna).toEqual({ lugar: "Carpas", cierre: null, url, abre: "06:30", hasta: "16:00", referencia: "Avenida X" });
+    expect(r.logistica?.cajones?.oleadas).toEqual([{ n: 1, hora: "08:15", marca_desde: null, marca_hasta: "2:49:59" }]);
+    expect(r.logistica?.encuentro?.puntos).toEqual([{ nombre: "A", lugar: "Rotonda", referencia: "CC Aqua" }]);
+    expect(r.logistica?.llegada?.hechos).toEqual([{ tema: "transporte", texto: "Metro.", url }]);
+    expect(r.descartes).toEqual([
+      "logistica.cajones.oleadas[1]: sin n, hora HH:MM o marcas H:MM:SS",
+      "logistica.encuentro.puntos[1]: sin nombre o sin lugar",
+      "logistica.llegada.hechos[1]: sin tema conocido, texto de 1 a 200 caracteres o URL https",
+    ]);
+  });
+
+  it("los sitios del mapa: se buscan por su referencia y reimportar no borra sus coordenadas", async () => {
+    const { sitiosDeLaLogistica, conCoordenadas } = await import("./logistica");
+    const delFichero = logisticaDesdeJson({ consigna: { lugar: "Carpas", referencia: "Avenida X" }, encuentro: { puntos: [{ nombre: "A", lugar: "Rotonda" }] } }, { conCoordenadas: false }).logistica!;
+    expect(sitiosDeLaLogistica(delFichero).map((s) => [s.clave, s.buscar])).toEqual([
+      ["consigna", "Avenida X"],
+      ["encuentro.0", "Rotonda"],
+    ]);
+    const enLaBase = conCoordenadas(conCoordenadas(delFichero, "consigna", 39.45, -0.35), "encuentro.0", 39.46, -0.34);
+    const r = conservarCoordenadas(delFichero, enLaBase)!;
+    expect(r.consigna).toMatchObject({ lat: 39.45, lon: -0.35 });
+    expect(r.encuentro?.puntos[0]).toMatchObject({ lat: 39.46, lon: -0.34 });
+  });
+});

@@ -255,9 +255,11 @@ describe("Tus tomas en el A4", () => {
     expect(n).toContain('data-bloque="tomas"');
     expect(n).toContain("Tus tomas");
     expect(n).toMatch(/banda 30–60 g\/h · con lo que llevas ≈ \d+ g\/h/);
-    expect(n).toContain("Tu gel · Gel 100 · Maurten");
+    expect(n).toContain("Tu gel · Maurten · Gel 100");
+    // Nuestro dibujo del producto, en línea delante de «Qué» (14 px: cabe en el A4).
+    expect(n).toMatch(/<td><svg[^>]*width="14"[^>]*data-dibujo="gel"/);
     expect(n).toContain("100 mg");
-    expect(n).toMatch(/Llevas:<\/strong> \d+ × Gel 100 · Maurten \(1 de reserva\)/);
+    expect(n).toMatch(/Llevas:<\/strong> \d+ × Maurten · Gel 100 \(1 de reserva\)/);
     expect(n).toContain("Lo que da la carrera");
     expect(n).toContain("«gel de naranja sin cafeína»");
     expect(n).toContain("¿Cuenta en tu plan?");

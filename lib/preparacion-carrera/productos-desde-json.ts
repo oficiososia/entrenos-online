@@ -9,6 +9,23 @@
  * Lo llama `scripts/catalogo/productos-nutricion.ts` (en seco por defecto). Solo
  * entrenador: Nexo no importa nada.
  *
+ * LOS DOS FORMATOS del fichero de productos (hasta que llegue el nuevo, vale el de antes):
+ *   · el NUEVO (marca → producto → sabor, migración 20261129160000): cada
+ *     entrada es UNA VARIANTE con `marca`, `producto` (sin el sabor), `sabor`
+ *     (el de la variante, o null si las cifras no cambian con el sabor),
+ *     `sabores` (los que comparten la fila), `tipo`, `unidad`, las cifras,
+ *     `sodio_origen`, `verificado`, `fuente_url`, `fuente_tipo`,
+ *     `verificado_at` y `nota`. La lista puede venir sola o en `{ productos: [...] }`.
+ *     `imagen_url` se IGNORA: no se guarda ni se enseña (los derechos de la
+ *     foto son de la marca; el dibujo es nuestro). La `nota` tampoco se
+ *     guarda (vive en el fichero); lo que ve el entrenador es `discrepancia`;
+ *   · el de ANTES (`nombre` con el sabor dentro, `unidad: { ml | g }`, `visto`):
+ *     sin `producto` ni sabores; el selector usa el nombre.
+ *   En los dos, el COLOR del dibujo sale de la tabla de colores del sabor
+ *   (`colorDeLaVariante`, `productos-variantes.ts`) y la `clave` es la del
+ *   fichero o, si no la trae, la de marca + producto + sabor (`reconciliarClaves`
+ *   la cambia por la que ya tenga ese producto en la base: la clave es ESTABLE).
+ *
  * LO QUE DECIDE (y no inventa):
  *   · `chew` → `gominola`, `drink` → `bebida`, `bar` → `barrita`. El agua, la
  *     fruta y la meta no son productos: se descartan con su motivo;
@@ -31,6 +48,7 @@ import { kmDelTexto } from "./estrategia-avituallamientos";
 import type { Avituallamientos } from "./modelo";
 import {
   CERTEZAS,
+  COLOR_HEX,
   LIMITES_DEL_PRODUCTO,
   ORIGENES_DEL_SODIO,
   TIPOS_DE_FUENTE,
@@ -40,6 +58,7 @@ import {
   type TipoDeFuente,
   type TipoDeProducto,
 } from "./productos";
+import { colorDeLaVariante } from "./productos-variantes";
 
 type Crudo = Record<string, unknown>;
 
@@ -70,10 +89,18 @@ export interface FilaDeProducto {
   fuente_url: string;
   fuente_tipo: TipoDeFuente;
   verificado_at: string;
+  /** La variante (migración 20261129160000): `null` / `[]` en el formato de antes. */
+  producto: string | null;
+  sabor: string | null;
+  sabores: string[];
+  /** El del dibujo, de la tabla de colores del sabor. */
+  color: string;
 }
 
 export interface ProductosLeidos {
   filas: FilaDeProducto[];
+  /** Las claves que NO trae el fichero (salen de marca + producto + sabor): `reconciliarClaves` las cambia por las de la base. */
+  derivadas: string[];
   /** Lo que no es (o no puede ser) un producto del catálogo, con su motivo. */
   descartados: Array<{ n: number; nombre: string; motivo: string }>;
   /** Lo que hay que arreglar en el fichero: con uno solo, no se importa nada. */
@@ -106,6 +133,10 @@ function errorDeLaFila(f: FilaDeProducto): string | null {
   if (!CLAVE.test(f.clave)) return `clave «${f.clave}» no vale (a-z, 0-9 y guiones, 3-80)`;
   if (f.marca.length > 40) return "marca de más de 40 caracteres";
   if (f.nombre.length > 80) return "nombre de más de 80 caracteres (pon `nombre_catalogo`)";
+  if (f.producto !== null && f.producto.length > 60) return "producto de más de 60 caracteres";
+  if (f.sabor !== null && f.sabor.length > 60) return "sabor de más de 60 caracteres";
+  if (f.sabores.length > 12 || f.sabores.some((x) => x.length > 40)) return "más de 12 sabores o un sabor de más de 40 caracteres";
+  if (!COLOR_HEX.test(f.color)) return `color «${f.color}» no es #rrggbb`;
   if (f.unidad_ml !== null && f.unidad_ml <= 0) return "unidad_ml no positiva";
   if (f.unidad_g !== null && f.unidad_g <= 0) return "unidad_g no positiva";
   if (!dentro(f.hidratos_g, LIMITES_DEL_PRODUCTO.hidratos_g, false)) return `hidratos ${f.hidratos_g} fuera de 0-150 (o con más de un decimal)`;
@@ -119,22 +150,80 @@ function errorDeLaFila(f: FilaDeProducto): string | null {
   return null;
 }
 
+/** La unidad: `{ ml | g }`, «60 ml» / «45 g», o `unidad_ml` / `unidad_g` sueltos. */
+function unidadDe(p: Crudo): { ml: number | null; g: number | null } {
+  const o = obj(p.unidad);
+  if (o) return { ml: num(o.ml), g: num(o.g) };
+  const t = txt(p.unidad);
+  const m = t ? /^(\d+(?:[.,]\d+)?)\s*(ml|g)$/i.exec(t) : null;
+  if (m) {
+    const v = Number(m[1]!.replace(",", "."));
+    return m[2]!.toLowerCase() === "ml" ? { ml: v, g: null } : { ml: null, g: v };
+  }
+  return { ml: num(p.unidad_ml), g: num(p.unidad_g) };
+}
+
+/** Los sabores de la fila: una lista o un texto «naranja, limón»; sin vacíos ni repetidos, en su orden. */
+function saboresDe(v: unknown): string[] {
+  const crudos = Array.isArray(v) ? v : typeof v === "string" ? v.split(/[,/]/) : [];
+  const fuera: string[] = [];
+  for (const x of crudos) {
+    const t = typeof x === "string" ? x.trim() : "";
+    if (t && !fuera.some((y) => y.toLowerCase() === t.toLowerCase())) fuera.push(t);
+  }
+  return fuera;
+}
+
+/** El `nombre` (que lleva el sabor) de una variante del formato nuevo: «Liquid Gel (naranja, limón)», hasta 80. */
+export function nombreDeLaFila(producto: string, sabor: string | null, sabores: readonly string[]): string {
+  const deSabor = sabor ?? (sabores.length > 0 ? sabores.join(", ") : null);
+  const largo = deSabor ? `${producto} (${deSabor})` : producto;
+  if (largo.length <= 80) return largo;
+  const corto = sabor ?? sabores[0] ?? null;
+  return corto && `${producto} (${corto})`.length <= 80 ? `${producto} (${corto})` : producto.slice(0, 80);
+}
+
+/** La lista de productos: sola o dentro de `{ productos: [...] }`. */
+function listaDe(datos: unknown): unknown[] | null {
+  if (Array.isArray(datos)) return datos;
+  const dentro = obj(datos)?.productos;
+  return Array.isArray(dentro) ? dentro : null;
+}
+
+const claveDeProducto = (p: Crudo, producto: string) => `${String(txt(p.marca) ?? "").toLowerCase()}|${producto.toLowerCase()}|${String(p.tipo ?? "").toLowerCase()}`;
+
 /**
  * El fichero de productos de la investigación → filas del catálogo. Cada
- * entrada: `marca`, `nombre`, `tipo`, `unidad: { ml | g }`, `hidratos_g`,
- * `cafeina_mg`, `sodio_mg`, `verificado`, `fuente_url`, `visto` y `nota`; y lo
- * que se decide a mano: `clave` (si no, sale de marca + nombre),
- * `nombre_catalogo`, `sodio_origen`, `fuente_tipo` (por defecto «fabricante»),
- * `discrepancia` y `descartar` (el motivo para no darlo de alta).
+ * entrada, en el formato NUEVO: `marca`, `producto`, `sabor`, `sabores`,
+ * `tipo`, `unidad`, `hidratos_g`, `cafeina_mg`, `sodio_mg`, `sodio_origen`,
+ * `verificado`, `fuente_url`, `fuente_tipo`, `verificado_at` y `nota`
+ * (`imagen_url` se ignora). En el de ANTES: `marca`, `nombre`, `tipo`,
+ * `unidad: { ml | g }`, las cifras, `verificado`, `fuente_url`, `visto` y
+ * `nota`. En los dos, lo que se decide a mano: `clave` (si no, sale de marca +
+ * producto + sabor, o de marca + nombre), `nombre_catalogo`, `fuente_tipo`
+ * (por defecto «fabricante»), `discrepancia`, `color` (si no, el de la tabla
+ * de colores del sabor) y `descartar` (el motivo para no darlo de alta).
+ *
+ * Dos variantes del mismo producto: si una no trae `sabor`, su sabor es el de
+ * sus `sabores` («naranja, limón»), si cabe en 60: si no, no habría cómo
+ * distinguirlas por el nombre (el selector las distingue por sus sabores).
  */
 export function productosDesdeJson(datos: unknown): ProductosLeidos {
-  const fuera: ProductosLeidos = { filas: [], descartados: [], errores: [] };
-  if (!Array.isArray(datos)) {
+  const fuera: ProductosLeidos = { filas: [], derivadas: [], descartados: [], errores: [] };
+  const lista = listaDe(datos);
+  if (!lista) {
     fuera.errores.push("el fichero no es una lista");
     return fuera;
   }
+  // Cuántas filas tiene cada producto del formato nuevo (para el sabor de sus variantes).
+  const porProducto = new Map<string, number>();
+  for (const e of lista) {
+    const p = obj(e);
+    const producto = txt(p?.producto);
+    if (p && producto && !txt(p.descartar)) porProducto.set(claveDeProducto(p, producto), (porProducto.get(claveDeProducto(p, producto)) ?? 0) + 1);
+  }
   const vistas = new Map<string, number>();
-  datos.forEach((e, i) => {
+  lista.forEach((e, i) => {
     const n = i + 1;
     const p = obj(e);
     if (!p) {
@@ -142,7 +231,13 @@ export function productosDesdeJson(datos: unknown): ProductosLeidos {
       return;
     }
     const marca = txt(p.marca);
-    const nombreOriginal = txt(p.nombre);
+    const producto = txt(p.producto);
+    const sabores = saboresDe(p.sabores);
+    const variantes = producto ? (porProducto.get(claveDeProducto(p, producto)) ?? 1) : 1;
+    // Si no cabe en los 60 del sabor, se queda en null: los sabores siguen en `sabores` y el selector los enseña.
+    const unidos = sabores.join(", ");
+    const sabor = producto ? (txt(p.sabor) ?? (variantes > 1 && sabores.length > 0 && unidos.length <= 60 ? unidos : null)) : null;
+    const nombreOriginal = producto ? nombreDeLaFila(producto, sabor, sabores) : txt(p.nombre);
     const etiqueta = `#${n} ${marca ?? "?"} · ${nombreOriginal ?? "?"}`;
     const descartar = (motivo: string) => fuera.descartados.push({ n, nombre: `${marca ?? "?"} · ${nombreOriginal ?? "?"}`, motivo });
     if (txt(p.descartar)) return descartar(txt(p.descartar)!);
@@ -152,17 +247,16 @@ export function productosDesdeJson(datos: unknown): ProductosLeidos {
       fuera.errores.push(`${etiqueta}: sin marca o sin nombre`);
       return;
     }
-    const unidad = obj(p.unidad) ?? {};
-    const ml = num(unidad.ml);
-    const g = num(unidad.g);
+    const { ml, g } = unidadDe(p);
     if (ml === null && g === null) return descartar("sin unidad (ni ml ni g): la base la exige");
     const url = txt(p.fuente_url);
     if (!url || !/^https:\/\//.test(url)) return descartar("sin fuente https");
     const sodio = num(p.sodio_mg);
+    const nombre = txt(p.nombre_catalogo) ?? nombreOriginal;
     const fila: FilaDeProducto = {
-      clave: txt(p.clave) ?? aClave(`${marca} ${nombreOriginal}`),
+      clave: txt(p.clave) ?? aClave(producto ? `${marca} ${producto} ${sabor ?? ""}` : `${marca} ${nombreOriginal}`),
       marca,
-      nombre: txt(p.nombre_catalogo) ?? nombreOriginal,
+      nombre,
       tipo,
       unidad_ml: ml,
       unidad_g: g,
@@ -174,7 +268,11 @@ export function productosDesdeJson(datos: unknown): ProductosLeidos {
       discrepancia: txt(p.discrepancia),
       fuente_url: url,
       fuente_tipo: deLista(p.fuente_tipo, TIPOS_DE_FUENTE) ?? "fabricante",
-      verificado_at: String(txt(p.verificado_at) ?? txt(p.visto) ?? ""),
+      verificado_at: String(txt(p.verificado_at) ?? txt(p.visto) ?? "").slice(0, 10),
+      producto,
+      sabor,
+      sabores,
+      color: typeof p.color === "string" && COLOR_HEX.test(p.color) ? p.color : colorDeLaVariante({ nombre, sabor, sabores }),
     };
     const error = errorDeLaFila(fila);
     if (error) {
@@ -188,8 +286,60 @@ export function productosDesdeJson(datos: unknown): ProductosLeidos {
     }
     vistas.set(fila.clave, n);
     fuera.filas.push(fila);
+    if (!txt(p.clave)) fuera.derivadas.push(fila.clave);
   });
   return fuera;
+}
+
+/** Lo que hace falta de una fila que ya está en la base para reconocerla. */
+export interface ProductoExistente {
+  clave: string;
+  marca: string;
+  nombre: string;
+  producto?: string | null;
+  sabor?: string | null;
+}
+
+const plano = (s: string | null | undefined) =>
+  (s ?? "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .trim()
+    .toLowerCase();
+
+/**
+ * LA CLAVE ES ESTABLE: una fila cuya clave NO trae el fichero (derivada) y no
+ * está en la base, pero que es la misma que una que sí está (la misma marca y
+ * el mismo nombre, o el mismo producto y sabor), se queda con la clave de la
+ * base. Así el formato nuevo no duplica el catálogo ni rompe los
+ * `productos_ref` de las carreras. Una clave que trae el fichero no se toca.
+ * Dos filas del fichero no se quedan con la misma clave de la base: la
+ * segunda conserva la suya y se avisa.
+ */
+export function reconciliarClaves(
+  leidos: Pick<ProductosLeidos, "filas" | "derivadas">,
+  existentes: readonly ProductoExistente[],
+): { filas: FilaDeProducto[]; cambiadas: Array<{ de: string; a: string }>; avisos: string[] } {
+  const enLaBase = new Set(existentes.map((e) => e.clave));
+  const derivadas = new Set(leidos.derivadas);
+  const usadas = new Set(leidos.filas.map((f) => f.clave));
+  const cambiadas: Array<{ de: string; a: string }> = [];
+  const avisos: string[] = [];
+  const filas = leidos.filas.map((f) => {
+    if (!derivadas.has(f.clave) || enLaBase.has(f.clave)) return f;
+    const misma = existentes.find(
+      (e) => plano(e.marca) === plano(f.marca) && (plano(e.nombre) === plano(f.nombre) || (!!f.producto && plano(e.producto) === plano(f.producto) && plano(e.sabor) === plano(f.sabor))),
+    );
+    if (!misma) return f;
+    if (usadas.has(misma.clave)) {
+      avisos.push(`«${f.clave}» es como «${misma.clave}» de la base, pero esa clave ya la usa otra fila del fichero: se queda la suya`);
+      return f;
+    }
+    usadas.add(misma.clave);
+    cambiadas.push({ de: f.clave, a: misma.clave });
+    return { ...f, clave: misma.clave };
+  });
+  return { filas, cambiadas, avisos };
 }
 
 /* ── Lo que da la carrera ────────────────────────────────────────────────── */

@@ -363,6 +363,20 @@ Pega UNO A UNO, en este orden, y comprueba que cada uno acaba sin error antes de
    Lanzar vieja no manda el tramo ni la casilla y los externos fallan) y, nada más pegarla, **aceptar el encargo en Ajustes ›
    Cuenta**: hasta entonces no se lanza ningún informe.
 
+40. `40-productos-variantes.sql` — LOS PRODUCTOS POR MARCA → PRODUCTO → SABOR (29-nov, decisión del dueño sobre el
+   selector; `docs/specs/preparar-carrera/NUTRICION-TOMAS.md` §1.1 y §4): cuatro columnas nuevas en `productos_nutricion`,
+   cada fila sigue siendo UNA variante (sus cifras, su verificación): `producto` (el nombre comercial sin el sabor),
+   `sabor` (el de la variante; null si las cifras no cambian con el sabor), `sabores` (los que comparten la fila, hasta 12)
+   y `color` (#rrggbb del dibujo, de la tabla de colores del sabor de `lib/preparacion-carrera/productos-variantes.ts`; el
+   dibujo es nuestro, ninguna foto de la marca), con sus CHECK (la de los sabores, por
+   `private.productos_sabores_validos`) y un índice por marca y producto. `clave`, `nombre`, la RLS, los permisos, las RPC
+   y los validadores de las respuestas NO cambian (las respuestas siguen citando una fila por `ref`). SOLO AÑADE Y CREA,
+   sin `drop` ni `delete`: vale por el MCP. VA DESPUÉS DE LA 36. Copia idéntica:
+   `supabase/migrations/20261129160000_productos_variantes.sql`; probada en PGlite sobre la 36
+   (`lib/preparacion-carrera/migracion-productos-variantes.test.ts`). Sin ella las dos apps funcionan igual (leen sin las
+   columnas nuevas y el selector va por marca y nombre). Después: `npm run catalogo:productos-nutricion` (en seco: dice
+   nuevos / cambian / iguales con el fichero nuevo de 108 variantes) y, revisado, `-- --apply` (sin la 40, `--apply` se para).
+
 Ya aplicada (no repetir): `20261108130000_metas_mensuales_grupo.sql` (metas mensuales).
 
 Después: desplegar la app del entrenador (`entrenos-online`) — el cron que OTORGA las insignias vive ahí.

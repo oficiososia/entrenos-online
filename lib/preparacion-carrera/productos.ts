@@ -35,10 +35,33 @@
 
 export const TABLA_DE_PRODUCTOS = "productos_nutricion";
 
-/** Lo que se pide a la base de un producto (todas sus columnas de contenido). */
-export const COLUMNAS_PRODUCTO =
+/** Lo que se pide a la base de un producto ANTES de la migración 20261129160000 (sin las variantes). */
+export const COLUMNAS_PRODUCTO_SIN_VARIANTES =
   "id, clave, marca, nombre, tipo, unidad_ml, unidad_g, hidratos_g, cafeina_mg, sodio_mg, sodio_origen, verificado, " +
   "discrepancia, fuente_url, fuente_tipo, verificado_at, activo";
+
+/** Las columnas de la variante (marca → producto → sabor), migración 20261129160000. */
+export const COLUMNAS_DE_LA_VARIANTE = "producto, sabor, sabores, color";
+
+/** Lo que se pide a la base de un producto (todas sus columnas de contenido). */
+export const COLUMNAS_PRODUCTO = `${COLUMNAS_PRODUCTO_SIN_VARIANTES}, ${COLUMNAS_DE_LA_VARIANTE}`;
+
+/** Lo que viaja al navegador de la persona: todo menos `discrepancia` (solo la ve el entrenador). */
+export const columnasSinDiscrepancia = (columnas: string): string =>
+  columnas
+    .split(",")
+    .map((c) => c.trim())
+    .filter((c) => c !== "discrepancia")
+    .join(", ");
+
+/**
+ * ¿Falla la lectura porque la base aún no tiene una columna (la 20261129160000
+ * sin aplicar)? PostgREST responde `42703` (columna que no existe). Quien lee
+ * repite entonces con `COLUMNAS_PRODUCTO_SIN_VARIANTES`: sin las variantes,
+ * el selector va por marca y nombre.
+ */
+export const esColumnaQueFalta = (error: { code?: string | null; message?: string | null } | null | undefined): boolean =>
+  !!error && (error.code === "42703" || /column .* does not exist/i.test(error.message ?? ""));
 
 /* ── Los vocabularios (los mismos CHECK que la base) ─────────────────────── */
 
@@ -94,6 +117,18 @@ export interface ProductoDeNutricion {
   verificado_at: string;
   /** No se borra nunca (las versiones aprobadas lo citan): se desactiva. */
   activo: boolean;
+  /**
+   * LA VARIANTE (migración 20261129160000; `productos-variantes.ts`): cada fila
+   * es una variante con sus cifras y su verificación. `producto`: el nombre
+   * comercial sin el sabor (`null` en las filas de antes: se usa `nombre`);
+   * `sabor`: el de esta variante (`null` si las cifras no cambian con el
+   * sabor); `sabores`: los que comparten la fila; `color`: el del dibujo.
+   * Opcionales: sin la migración no llegan.
+   */
+  producto?: string | null;
+  sabor?: string | null;
+  sabores?: string[];
+  color?: string | null;
 }
 
 const texto = (v: unknown): string | null => (typeof v === "string" && v.trim() !== "" ? v : null);
@@ -105,6 +140,9 @@ const objeto = (v: unknown): Record<string, unknown> | null =>
   v !== null && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
 const deLista = <T extends string>(v: unknown, lista: readonly T[]): T | null =>
   typeof v === "string" && (lista as readonly string[]).includes(v) ? (v as T) : null;
+
+/** El color del dibujo: `#rrggbb` en minúsculas (el CHECK de la base). */
+export const COLOR_HEX = /^#[0-9a-f]{6}$/;
 
 /**
  * Una fila de `productos_nutricion` tal cual llega de la base (los `numeric`
@@ -136,6 +174,10 @@ export function productoDeFila(f: Record<string, unknown>): ProductoDeNutricion 
     fuente_tipo: deLista(f.fuente_tipo, TIPOS_DE_FUENTE),
     verificado_at: fecha.slice(0, 10),
     activo: f.activo !== false,
+    producto: texto(f.producto),
+    sabor: texto(f.sabor),
+    sabores: Array.isArray(f.sabores) ? f.sabores.filter((x): x is string => typeof x === "string" && x.trim() !== "") : [],
+    color: typeof f.color === "string" && COLOR_HEX.test(f.color) ? f.color : null,
   };
 }
 
@@ -365,6 +407,10 @@ export interface ProductoDelPlan {
   verificado_at: string | null;
   /** Solo los de la carrera: la del `productos_ref`. Los suyos: `null`. */
   certeza: Certeza | null;
+  /** La variante (migración 20261129160000), para pintar «marca · producto · sabor» y el dibujo. Las versiones de antes no la tienen. */
+  producto?: string | null;
+  sabor?: string | null;
+  color?: string | null;
 }
 
 const delCatalogo = (p: ProductoDeNutricion, certeza: Certeza | null): ProductoDelPlan => ({
@@ -383,6 +429,9 @@ const delCatalogo = (p: ProductoDeNutricion, certeza: Certeza | null): ProductoD
   fuente_url: p.fuente_url,
   verificado_at: p.verificado_at,
   certeza,
+  producto: p.producto ?? null,
+  sabor: p.sabor ?? null,
+  color: p.color ?? null,
 });
 
 /**

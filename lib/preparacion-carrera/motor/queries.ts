@@ -43,7 +43,14 @@ import {
   type RespuestasDelFormulario,
   type SeccionDelInforme,
 } from "../modelo";
-import { COLUMNAS_PRODUCTO, productoDeFila, TABLA_DE_PRODUCTOS, type ProductoDeNutricion } from "../productos";
+import {
+  COLUMNAS_PRODUCTO,
+  COLUMNAS_PRODUCTO_SIN_VARIANTES,
+  esColumnaQueFalta,
+  productoDeFila,
+  TABLA_DE_PRODUCTOS,
+  type ProductoDeNutricion,
+} from "../productos";
 import { diasEntre } from "../reglas";
 import { esPendiente, llegoALaPersona } from "./bandeja";
 import {
@@ -572,6 +579,24 @@ export async function leerEntornoDeLaCarrera(cliente: ClienteDelCatalogo, catalo
 const TOPE_DE_PRODUCTOS = 1000;
 
 /**
+ * Las filas de productos con las columnas de la variante (migración
+ * 20261129160000); si la base aún no las tiene (`42703`), otra vez sin ellas:
+ * el selector va entonces por marca y nombre, pero no se queda sin catálogo.
+ */
+async function leerFilasDeProductos(etiqueta: string, consulta: (columnas: string) => PromiseLike<Respuesta>) {
+  let sinVariantes = false;
+  const r = await leerFilas(
+    etiqueta,
+    Promise.resolve(consulta(COLUMNAS_PRODUCTO)).then((x): Respuesta => {
+      if (!x.error || !esColumnaQueFalta(x.error)) return x;
+      sinVariantes = true;
+      return { data: [], error: null };
+    }),
+  );
+  return sinVariantes ? leerFilas(etiqueta, consulta(COLUMNAS_PRODUCTO_SIN_VARIANTES)) : r;
+}
+
+/**
  * Los productos de esos ids, en UNA consulta (los elegidos y los de la
  * carrera: `idsDeProductos`), también los inactivos (una versión aprobada los
  * cita; la RLS se los deja ver al entrenador). Sin ids no se pregunta nada.
@@ -581,19 +606,32 @@ const TOPE_DE_PRODUCTOS = 1000;
 export async function leerProductosPorId(cliente: ClienteDelCatalogo, ids: readonly string[]): Promise<LecturaDelCatalogo<ProductoDeNutricion[]>> {
   const unicos = [...new Set(ids.map((x) => x.toLowerCase()))];
   if (unicos.length === 0) return { ok: true, datos: [] };
-  const r = await leerFilas("productos.por_id", cliente.from(TABLA_DE_PRODUCTOS).select(COLUMNAS_PRODUCTO).in("id", unicos).limit(TOPE_DE_PRODUCTOS));
+  const r = await leerFilasDeProductos("productos.por_id", (columnas) => cliente.from(TABLA_DE_PRODUCTOS).select(columnas).in("id", unicos).limit(TOPE_DE_PRODUCTOS));
   if (!r.ok) return r;
   return { ok: true, datos: r.datos.map(productoDeFila).filter((p): p is ProductoDeNutricion => p !== null) };
 }
 
 /** Los activos del catálogo, por marca y nombre, verificados o no (el selector marca «sin verificar»). */
 export async function leerCatalogoDeProductos(cliente: ClienteDelCatalogo): Promise<LecturaDelCatalogo<ProductoDeNutricion[]>> {
-  const r = await leerFilas(
-    "productos.catalogo",
-    cliente.from(TABLA_DE_PRODUCTOS).select(COLUMNAS_PRODUCTO).eq("activo", true).order("marca", { ascending: true }).order("nombre", { ascending: true }).limit(TOPE_DE_PRODUCTOS),
+  const r = await leerFilasDeProductos("productos.catalogo", (columnas) =>
+    cliente.from(TABLA_DE_PRODUCTOS).select(columnas).eq("activo", true).order("marca", { ascending: true }).order("nombre", { ascending: true }).limit(TOPE_DE_PRODUCTOS),
   );
   if (!r.ok) return r;
   return { ok: true, datos: r.datos.map(productoDeFila).filter((p): p is ProductoDeNutricion => p !== null && p.activo) };
+}
+
+/**
+ * LA TABLA COMPLETA del catálogo (`/competiciones/productos`): todas las
+ * variantes, también las inactivas (la RLS se las deja ver al entrenador),
+ * con la discrepancia. El orden (marca → producto → sabor) lo pone la página
+ * (`marcasDelCatalogo`).
+ */
+export async function leerTablaDeProductos(cliente: ClienteDelCatalogo): Promise<LecturaDelCatalogo<ProductoDeNutricion[]>> {
+  const r = await leerFilasDeProductos("productos.tabla", (columnas) =>
+    cliente.from(TABLA_DE_PRODUCTOS).select(columnas).order("marca", { ascending: true }).order("nombre", { ascending: true }).limit(TOPE_DE_PRODUCTOS),
+  );
+  if (!r.ok) return r;
+  return { ok: true, datos: r.datos.map(productoDeFila).filter((p): p is ProductoDeNutricion => p !== null) };
 }
 
 /* ── Sus atletas ──────────────────────────────────────────────────────────── */

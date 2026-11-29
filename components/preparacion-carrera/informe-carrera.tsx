@@ -98,8 +98,11 @@ import { fmtEntre } from "@/lib/preparacion-carrera/rango";
 import { diasEntre } from "@/lib/preparacion-carrera/reglas";
 import type { TomasDelPlan } from "@/lib/preparacion-carrera/tomas";
 
+import { DibujoDelProducto } from "./dibujo-del-producto";
 import { Cabecera, CreditoDeFoto, filasDelDiaD, LineaDeTiempo, ListaDeMaterial, LogoNexo, PortadaDeCarrera, TablaDeAvituallamientos, type FilaDeLaLinea } from "./guia-carrera";
+import { LogisticaDelInforme } from "./logistica-del-informe";
 import { MapaDeLaCarrera } from "./mapa-de-la-carrera";
+import { PerfilPorTramos } from "./perfil-por-tramos";
 
 /** Lo que hace falta para pintar UNA versión de un informe personal. */
 export interface DatosDelInformePersonal {
@@ -595,7 +598,10 @@ function TusTomas({ tomas, entorno, fecha, avisosCafeina }: { tomas: TomasDelPla
               <tr key={i} className={f.donde === "puesto" ? "en-puesto" : undefined}>
                 <td className="tomas-num">{f.km}</td>
                 <td className="tomas-hora">{tri ? `${TRAMO_DE_LA_TOMA[f.tramo]} · ${f.hora}` : f.hora}</td>
-                <td>{f.que}</td>
+                <td>
+                  {f.dibujo ? <DibujoDelProducto tipo={f.dibujo.tipo} color={f.dibujo.color} tamano={14} className="tomas-dibujo" /> : null}
+                  {f.que}
+                </td>
                 <td className="tomas-num">{f.hidratos}</td>
                 <td className="tomas-num">{f.cafeina ?? ""}</td>
                 <td>{f.donde === "puesto" ? "puesto" : "tuyo"}</td>
@@ -751,12 +757,17 @@ export function InformeCarrera({ datos, marcaDePrueba, fotos: dadas }: PropsDelI
       }
       case "tiempo":
         return <ElTiempo cifras={cifras} />;
+      case "logistica":
+        // Oleadas, puntos de encuentro y lo de llegar, bolsas y tras la meta, con su fuente (MAPA-RECORRIDO.md §8).
+        return <LogisticaDelInforme logistica={carrera.logistica} />;
       case "recorrido":
         return datos.mapas && datos.mapas.length > 0 ? (
           <div className="mapas-del-informe">
-            {datos.mapas.map((m) => (
-              <MapaDeLaCarrera key={m.clave} plano={m} titulo={tituloDelPlano(m)} />
-            ))}
+            {datos.mapas.flatMap((m) => [
+              <MapaDeLaCarrera key={m.clave} plano={m} titulo={tituloDelPlano(m)} />,
+              // El perfil con sus tramos de ritmo, bajo el mapa de la carrera a pie (RITMO-POR-DESNIVEL.md §5).
+              m.perfil_por_tramos ? <PerfilPorTramos key={`${m.clave}-ritmo`} {...m.perfil_por_tramos} /> : null,
+            ])}
           </div>
         ) : null;
       case "nutricion": {

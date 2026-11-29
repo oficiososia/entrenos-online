@@ -126,14 +126,14 @@ describe("las tomas en denso y en la tabla de cifras", () => {
   it("el bloque: la tabla, lo que lleva y la columna ⚠ (sin verificar, sodio de la sal, discrepancia, probable), solo aquí", () => {
     const html = renderToStaticMarkup(<InformeDenso carrera={e.entradas.carrera!} cifras={e.cifras} secciones={e.secciones} catalogo={CATALOGO_DE_MUESTRA} />);
     expect(html).toContain('aria-label="Tomas"');
-    expect(html).toContain("Tu gel · Gel 100 · Maurten");
+    expect(html).toContain("Tu gel · Maurten · Gel 100");
     expect(html).toContain("Lleva: ");
     expect(html).toContain("La ficha UK y la ES no dan el mismo sodio.");
     expect(html).toContain("sodio de la sal");
     expect(html).toContain("probable");
     expect(html).toContain("No cuenta en tu plan: no lo has probado en tus entrenos");
     // El entrenador sí ve la marca deducida (probable).
-    expect(html).toContain("probablemente es Liquid Gel Orange (naranja) · Enervit");
+    expect(html).toContain("probablemente es Enervit · Liquid Gel Orange (naranja)");
     expect(html).not.toMatch(/te sirve/i);
   });
 

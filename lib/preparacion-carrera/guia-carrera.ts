@@ -32,7 +32,7 @@ import { fmtDuracion, fmtFecha } from "./informe";
 import type { Logistica } from "./logistica";
 import type { LuzDeLaCarrera } from "./luz";
 import { normativaDeLaCarrera, type FilaDeLaNormativa, type MaterialDelInforme } from "./material";
-import { METODO_DEL_DESNIVEL, perfilCalculado, type AltimetriaDeLaCarrera, type AltimetriaDelTramo } from "./perfil/altimetria";
+import { esLineaDeOsm, METODO_DEL_DESNIVEL, perfilCalculado, type AltimetriaDeLaCarrera, type AltimetriaDelTramo } from "./perfil/altimetria";
 import type { TramoConPerfil } from "./perfil/track";
 import type { MapaBaseDeLaCarrera } from "./mapa/base";
 import { planosDeLaCarrera, type LineaDelMapa, type PlanoParaPintar, type TramoDelMapa } from "./mapa/plano";
@@ -375,6 +375,7 @@ export function perfilDeLaAltimetria(tramo: TramoConPerfil, a: AltimetriaDelTram
   const notas = [
     a.vueltas > 1 ? `el track oficial es una vuelta: repetida ${a.vueltas} veces` : null,
     p.track_fuente === "osm_relacion" ? "trazado de OpenStreetMap, puede no ser el de esta edición" : null,
+    p.track_fuente === "osm_reconstruido" ? "trazado reconstruido sobre calles de OpenStreetMap con la descripción oficial del recorrido" : null,
   ].filter(Boolean);
   return {
     tramo,
@@ -387,7 +388,7 @@ export function perfilDeLaAltimetria(tramo: TramoConPerfil, a: AltimetriaDelTram
     credito: {
       desnivel: a.subida_m == null && a.bajada_m == null ? null : p.fuente === "oficial" ? "organizacion" : "calculado",
       altitudes: a.puntos.length >= 2 ? "linea" : a.min_m != null || a.max_m != null ? "organizacion" : null,
-      linea: p.track_fuente === null ? null : p.track_fuente === "osm_relacion" ? "osm" : "organizacion",
+      linea: p.track_fuente === null ? null : esLineaDeOsm(p.track_fuente) ? "osm" : "organizacion",
       dem: !!p.dem,
       url: p.cifras_url,
       nota: notas.length > 0 ? notas.join("; ") : null,
@@ -411,7 +412,7 @@ function lineasDeLaAltimetria(a: AltimetriaDeLaCarrera | null | undefined): Part
   const fuera: Partial<Record<TramoDelMapa, LineaDelMapa>> = {};
   for (const t of ORDEN_DE_TRAMOS) {
     const x = a?.[t];
-    if (x?.trazado) fuera[t] = { trazado: x.trazado, vueltas: x.vueltas, distancia_km: x.distancia_km, de_osm: x.procedencia.track_fuente === "osm_relacion" };
+    if (x?.trazado) fuera[t] = { trazado: x.trazado, vueltas: x.vueltas, distancia_km: x.distancia_km, de_osm: esLineaDeOsm(x.procedencia.track_fuente), reconstruido: x.procedencia.track_fuente === "osm_reconstruido" };
   }
   return fuera;
 }

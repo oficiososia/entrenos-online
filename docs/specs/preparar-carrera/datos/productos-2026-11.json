@@ -1,489 +1,2683 @@
 [
-  {
-    "clave": "enervit-carbo-gel-c21-pro-caffeine-cola",
-    "marca": "Enervit",
-    "nombre": "Carbo Gel C2:1 PRO Caffeine (cola)",
-    "tipo": "gel",
-    "unidad": {
-      "ml": 60
-    },
-    "hidratos_g": 40,
-    "cafeina_mg": 100,
-    "sodio_mg": 100,
-    "verificado": true,
-    "fuente_url": "https://www.enervit.com/uk/products/carbo-gel-c-2-1-pro-caffeina.html",
-    "visto": "2026-11-29",
-    "nota": "Tabla de la web oficial UK: Carbohydrate 40 g, Sodium 100 mg (166/100 ml), pero la misma tabla dice Salt 0 g y la lista de ingredientes no lleva sal sódica; la ficha IT oficial (enervit.com/it, misma tabla) NO lista sodio. Sodio = 100 mg según UK, probablemente trazas del propio gel; tratar como 0-100. Etiqueta física no vista.",
-    "discrepancia": "Sodio: la ficha UK da 100 mg y sal 0 g; la ficha IT no lista sodio y los ingredientes no llevan sal sódica. Tratar como 0-100 mg."
+ {
+  "clave": "enervit-carbo-gel-c21-pro-caffeine-cola",
+  "marca": "Enervit",
+  "producto": "Carbo Gel C2:1 PRO Caffeine",
+  "sabor": "Cola",
+  "sabores": null,
+  "nombre": "Carbo Gel C2:1 PRO Caffeine (Cola)",
+  "tipo": "gel",
+  "unidad": {
+   "ml": 60
   },
-  {
-    "clave": "enervit-carbo-gel-c21-pro-sodium-limon",
-    "marca": "Enervit",
-    "nombre": "Carbo Gel C2:1 PRO Sodium (limón)",
-    "tipo": "gel",
-    "unidad": {
-      "ml": 60
-    },
-    "hidratos_g": 40,
-    "cafeina_mg": 0,
-    "sodio_mg": 200,
-    "verificado": true,
-    "fuente_url": "https://www.enervit.com/en/products/carbo-gel-c-2-1-pro-sodium-7-pcs.html",
-    "visto": "2026-11-29",
-    "nota": "Tabla oficial: CH 40 g, Sodium 333 mg/100 ml = 200 mg/pack. Cafeína no figura en tabla ni ingredientes (0)."
+  "hidratos_g": 40,
+  "cafeina_mg": 100,
+  "sodio_mg": 0,
+  "sodio_origen": "derivado_de_sal",
+  "verificado": true,
+  "fuente_url": "https://www.enervit.com/es/hybrid-selection/carbo-gel-c-2-1-pro-cafeina.html",
+  "fuente_tipo": "fabricante",
+  "verificado_at": "2026-11-29",
+  "visto": "2026-11-29",
+  "nota": "Tablas oficiales ES (Hidratos 40 g, Sales 0 g, Cafeína 100 mg/pack) e IT (idéntica). DISCREPANCIA RESUELTA: la web UK/EN mete en esa tabla una fila llamada 'Sodium 166 mg/100 ml - 100 mg' que en la ficha IT del mismo producto se llama 'Caffeina 166 mg/100 ml - 100 mg': es la CAFEINA con la etiqueta equivocada (error de plantilla UK), no sodio. Sal 0 g (<0,05 g) => sodio ~0 (<20 mg).",
+  "imagen_url": "https://www.enervit.com/media/catalog/product/8/6/8644281d42c99c5be965f4c6163b7b1571fef78d82c4d9fc184930931865acd8.jpeg",
+  "nombre_catalogo": "Carbo Gel C2:1 PRO Caffeine (cola)",
+  "discrepancia": "Resuelta 29-nov: el 'Sodium 100 mg' de la web UK es la fila de cafeína mal rotulada; las fichas ES e IT dan Sal 0 g y Cafeína 100 mg."
+ },
+ {
+  "clave": "enervit-carbo-gel-c21-pro-sodium-limon",
+  "marca": "Enervit",
+  "producto": "Carbo Gel C2:1 PRO Sodium",
+  "sabor": "Limón",
+  "sabores": null,
+  "nombre": "Carbo Gel C2:1 PRO Sodium (Limón)",
+  "tipo": "gel",
+  "unidad": {
+   "ml": 60
   },
-  {
-    "clave": "enervit-liquid-gel-competition-caffeine-citrus",
-    "marca": "Enervit",
-    "nombre": "Liquid Gel Competition con cafeína (cítrico)",
-    "tipo": "gel",
-    "unidad": {
-      "ml": 60
-    },
-    "hidratos_g": 30,
-    "cafeina_mg": 25,
-    "sodio_mg": 3,
-    "verificado": true,
-    "fuente_url": "https://www.enervit.com/en/products/liquid-gel-competition-caffeine-citrus.html",
-    "visto": "2026-11-29",
-    "nota": "Tabla oficial actual: cafeína 42 mg/100 ml (50 mg por 2 geles) y texto '25 mg por gel' => 25 mg, NO 20. Sodio DERIVADO de sal 0,013 g/100 ml (~3 mg/60 ml); la etiqueta solo da sal. El '20 mg / 20 g CH' del otro resumen no se confirma.",
-    "discrepancia": "Otro resumen daba 20 mg de cafeína y 20 g de hidratos; la tabla oficial actual da 25 mg y 30 g por gel."
+  "hidratos_g": 40,
+  "cafeina_mg": 0,
+  "sodio_mg": 200,
+  "sodio_origen": "etiqueta",
+  "verificado": true,
+  "fuente_url": "https://www.enervit.com/en/products/carbo-gel-c-2-1-pro-sodium-7-pcs.html",
+  "fuente_tipo": "fabricante",
+  "verificado_at": "2026-11-29",
+  "visto": "2026-11-29",
+  "nota": "Tabla oficial EN: Carbohydrate 40 g, Sodium 333 mg/100 ml = 200 mg/pack (fila de sodio genuina de este producto). Sin cafeína en tabla ni ingredientes. La ficha ES de este producto omite la fila de sodio (solo muestra Sal 0 g).",
+  "imagen_url": "https://www.enervit.com/media/catalog/product/f/6/f60f69ea6e5d0546b7a4c9db8061f425bca23442c4d3bc3ebfa8ac90d15db390.jpeg"
+ },
+ {
+  "clave": "enervit-carbo-gel-c21-pro-mango-naranja-lima",
+  "marca": "Enervit",
+  "producto": "Carbo Gel C2:1 PRO",
+  "sabor": null,
+  "sabores": [
+   "Mango",
+   "Naranja",
+   "Lima"
+  ],
+  "nombre": "Carbo Gel C2:1 PRO",
+  "tipo": "gel",
+  "unidad": {
+   "ml": 60
   },
-  {
-    "clave": "enervit-liquid-gel-orange",
-    "marca": "Enervit",
-    "nombre": "Liquid Gel Orange (naranja/limón según la web)",
-    "tipo": "gel",
-    "unidad": {
-      "ml": 60
-    },
-    "hidratos_g": 30,
-    "cafeina_mg": 0,
-    "sodio_mg": 3,
-    "verificado": true,
-    "fuente_url": "https://www.enervit.com/en/products/liquid-gel-orange-4-pcs.html",
-    "visto": "2026-11-29",
-    "nota": "Tabla oficial: CH 50 g/100 ml (30 g/gel), sin cafeína en ingredientes (0), sal 0,013 g/100 ml => sodio ~3 mg derivado. La web dice 'Lemon flavor' en un texto: inconsistencia de la ficha.",
-    "nombre_catalogo": "Liquid Gel Orange (naranja)",
-    "discrepancia": "La ficha dice naranja y en un texto «Lemon flavor»."
+  "hidratos_g": 40,
+  "cafeina_mg": 0,
+  "sodio_mg": 0,
+  "sodio_origen": "derivado_de_sal",
+  "verificado": true,
+  "fuente_url": "https://www.enervit.com/es/hybrid-selection/carbo-gel-c-2-1-pro-mango.html",
+  "fuente_tipo": "fabricante",
+  "verificado_at": "2026-11-29",
+  "visto": "2026-11-29",
+  "nota": "Tablas oficiales ES de Mango, Naranja y Lima, idénticas: Hidratos 40 g/pack (67 g/100 ml), Sal 0 g, sin cafeína. Sodio derivado de sal 0 g => ~0 (<20 mg).",
+  "imagen_url": "https://www.enervit.com/media/catalog/product/6/b/6b458769e5092f122ce91ce3392fd7f2470e02a0cca2a6f4047c124d3194f55c.jpeg"
+ },
+ {
+  "clave": "enervit-liquid-gel-competition-caffeine-citrus",
+  "marca": "Enervit",
+  "producto": "Liquid Gel Competition con cafeína",
+  "sabor": "Cítrico",
+  "sabores": null,
+  "nombre": "Liquid Gel Competition con cafeína (Cítrico)",
+  "tipo": "gel",
+  "unidad": {
+   "ml": 60
   },
-  {
-    "clave": "enervit-gel-carrera-valencia-probable",
-    "marca": "Enervit",
-    "nombre": "Gel de carrera de Valencia: orange (sin cafeína) y citrus (con cafeína) — PROBABLE, no confirmado",
-    "tipo": "gel",
-    "unidad": {
-      "ml": 60
-    },
-    "hidratos_g": 30,
-    "cafeina_mg": null,
-    "sodio_mg": null,
-    "verificado": false,
-    "fuente_url": "https://www.valenciaciudaddelrunning.com/en/marathon/race-guide/",
-    "visto": "2026-11-29",
-    "nota": "La guía 2026 y la nota de patrocinio solo dicen 'Enervit orange gel without caffeine' y 'Enervit citrus gel with caffeine'. Probable = Liquid Gel Orange + Liquid Gel Competition caffeine Citrus (únicos de la gama Enervit con esos sabores exactos; Carbo Gel con cafeína es COLA, Carbo Gel Sodium es limón). Por tanto NO es el Carbo Gel con cafeína cola. Usar CH 30 g y 25 mg de cafeína (cítrico) con prudencia. La página antigua de la organización hablaba de 'Enervit Gel 25 g / 17,8 g CH' (edición anterior).",
-    "descartar": "No es un producto: es la deducción del gel de la carrera de Valencia. Va en su productos_ref (certeza probable)."
+  "hidratos_g": 30,
+  "cafeina_mg": 25,
+  "sodio_mg": 3,
+  "sodio_origen": "derivado_de_sal",
+  "verificado": true,
+  "fuente_url": "https://www.enervit.com/es/liquid-gel-competition-cafeina-citrico.html",
+  "fuente_tipo": "fabricante",
+  "verificado_at": "2026-11-29",
+  "visto": "2026-11-29",
+  "nota": "Tabla oficial ES: por 2 liquid gel (120 ml) hidratos 60 g, cafeína 50 mg, sales 0,015 g => por gel 30 g / 25 mg / sodio ~3 mg derivado (la etiqueta solo da sal). Confirma la tabla EN.",
+  "imagen_url": "https://www.enervit.com/media/catalog/product/l/i/liquid_gel_caffeine.png",
+  "nombre_catalogo": "Liquid Gel Competition con cafeína (cítrico)"
+ },
+ {
+  "clave": "enervit-liquid-gel-orange",
+  "marca": "Enervit",
+  "producto": "Liquid Gel",
+  "sabor": null,
+  "sabores": [
+   "Naranja",
+   "Limón"
+  ],
+  "nombre": "Liquid Gel",
+  "tipo": "gel",
+  "unidad": {
+   "ml": 60
   },
-  {
-    "clave": "enervit-pre-sport-cola-caffeine",
-    "marca": "Enervit",
-    "nombre": "Pre Sport Cola con cafeína (gelatina 45 g)",
-    "tipo": "chew",
-    "unidad": {
-      "g": 45
-    },
-    "hidratos_g": 24.5,
-    "cafeina_mg": 50,
-    "sodio_mg": null,
-    "verificado": false,
-    "fuente_url": "https://www.enervit.com/en/products/pre-sport-cola-caffeine.html",
-    "visto": "2026-11-29",
-    "nota": "Vía resumen; sodio solo como sal.",
-    "nombre_catalogo": "Pre Sport Cola con cafeína (gelatina 45 g)"
+  "hidratos_g": 30,
+  "cafeina_mg": 0,
+  "sodio_mg": 3,
+  "sodio_origen": "derivado_de_sal",
+  "verificado": true,
+  "fuente_url": "https://www.enervit.com/es/liquid-gel-naranja.html",
+  "fuente_tipo": "fabricante",
+  "verificado_at": "2026-11-29",
+  "visto": "2026-11-29",
+  "nota": "Tabla oficial ES de Naranja y Limón idéntica: por 2 liquid gel (120 ml) hidratos 60 g, sales 0,015 g, sin cafeína => por gel 30 g / 0 / sodio ~3 mg derivado.",
+  "imagen_url": "https://www.enervit.com/media/catalog/product/l/i/liquid_gel_orange.png",
+  "nombre_catalogo": "Liquid Gel Orange (naranja)"
+ },
+ {
+  "clave": "enervit-gel-sport-minipack",
+  "marca": "Enervit",
+  "producto": "Sport Gel (minipack 25 ml)",
+  "sabor": null,
+  "sabores": [
+   "Cola",
+   "Limón",
+   "Naranja",
+   "Frutas tropicales"
+  ],
+  "nombre": "Sport Gel (minipack 25 ml)",
+  "tipo": "gel",
+  "unidad": {
+   "ml": 25
   },
-  {
-    "clave": "maurten-gel-100",
-    "marca": "Maurten",
-    "nombre": "Gel 100",
-    "tipo": "gel",
-    "unidad": {
-      "g": 40
-    },
-    "hidratos_g": 25,
-    "cafeina_mg": 0,
-    "sodio_mg": 20,
-    "verificado": true,
-    "fuente_url": "https://maurten.imgix.net/photos/Products/Nutrition-Facts/Gel-100_EU.jpg",
-    "visto": "2026-11-29",
-    "nota": "Panel descargado (etiquetas/maurten/gel100.jpg) y leído: 40 g, CH 25 g, SAL 50 mg/40 g, sin fila de cafeína (producto sin cafeína). Sodio DERIVADO = sal/2,5 = 20 mg; la etiqueta no da sodio.",
-    "fuente_tipo": "etiqueta"
+  "hidratos_g": 20,
+  "cafeina_mg": 0,
+  "sodio_mg": 10,
+  "sodio_origen": "derivado_de_sal",
+  "verificado": true,
+  "fuente_url": "https://www.enervit.com/es/gel-caja-de-3-limon.html",
+  "fuente_tipo": "fabricante",
+  "verificado_at": "2026-11-29",
+  "visto": "2026-11-29",
+  "nota": "Tabla oficial ES (Cola, Limón, Naranja, Frutas tropicales, idénticas): por minipack de 25 ml hidratos 20 g, sales 0,025 g (=> sodio ~10 mg derivado), sin cafeína.",
+  "imagen_url": "https://www.enervit.com/media/catalog/product/g/e/gel_tris_lemon.png"
+ },
+ {
+  "clave": "enervit-gel-sport-minipack-frambuesa-cafeina",
+  "marca": "Enervit",
+  "producto": "Gel Competition frambuesa con cafeína (minipack 25 ml)",
+  "sabor": "Frambuesa",
+  "sabores": null,
+  "nombre": "Gel Competition frambuesa con cafeína (minipack 25 ml) (Frambuesa)",
+  "tipo": "gel",
+  "unidad": {
+   "ml": 25
   },
-  {
-    "clave": "maurten-gel-100-caf-100",
-    "marca": "Maurten",
-    "nombre": "Gel 100 CAF 100",
-    "tipo": "gel",
-    "unidad": {
-      "g": 40
-    },
-    "hidratos_g": 25,
-    "cafeina_mg": 100,
-    "sodio_mg": 22,
-    "verificado": true,
-    "fuente_url": "https://maurten.imgix.net/photos/Products/Nutrition-Facts/Gel-100-Caf-100_EU.jpg",
-    "visto": "2026-11-29",
-    "nota": "Panel leído: 40 g, CH 25 g, SAL 55 mg/40 g. Cafeína 100 mg leída en el texto de la ficha oficial (el panel no tiene fila de cafeína). Sodio DERIVADO = 55/2,5 = 22 mg.",
-    "fuente_tipo": "etiqueta",
-    "discrepancia": "La cafeína (100 mg) es la del texto de la ficha oficial: el panel no tiene fila de cafeína."
+  "hidratos_g": 20,
+  "cafeina_mg": 20,
+  "sodio_mg": 10,
+  "sodio_origen": "derivado_de_sal",
+  "verificado": true,
+  "fuente_url": "https://www.enervit.com/es/gel-competition-caja-de-3-frambuesa.html",
+  "fuente_tipo": "fabricante",
+  "verificado_at": "2026-11-29",
+  "visto": "2026-11-29",
+  "nota": "Tabla oficial ES: por minipack de 25 ml hidratos 20 g, cafeína 20 mg (80 mg/100 ml), sales 0,025 g => sodio ~10 mg derivado.",
+  "imagen_url": "https://www.enervit.com/media/catalog/product/g/e/gel_tris_raspberry.png"
+ },
+ {
+  "clave": "enervit-gel-competition-citricos",
+  "marca": "Enervit",
+  "producto": "Gel Competition cítrico con cafeína (minipack 25 ml)",
+  "sabor": "Cítricos",
+  "sabores": null,
+  "nombre": "Gel Competition cítrico con cafeína (minipack 25 ml) (Cítricos)",
+  "tipo": "gel",
+  "unidad": {
+   "ml": 25
   },
-  {
-    "clave": "maurten-gel-160",
-    "marca": "Maurten",
-    "nombre": "Gel 160",
-    "tipo": "gel",
-    "unidad": {
-      "g": null
-    },
-    "hidratos_g": 40,
-    "cafeina_mg": null,
-    "sodio_mg": null,
-    "verificado": false,
-    "fuente_url": "https://www.maurten.com/products/gel-100-box-us",
-    "visto": "2026-11-29",
-    "nota": "Panel no descargado; solo '40 g de CH por sobre' en FAQ."
+  "hidratos_g": 20,
+  "cafeina_mg": 20,
+  "sodio_mg": 10,
+  "sodio_origen": "derivado_de_sal",
+  "verificado": false,
+  "fuente_url": "https://www.enervit.com/es/gel-competition-caja-de-3-citricos.html",
+  "fuente_tipo": "fabricante",
+  "verificado_at": null,
+  "visto": "2026-11-29",
+  "nota": "La ficha ES de 'cítricos' muestra la tabla de frambuesa (error de la web): no se puede atribuir a este sabor. Cifras copiadas de la de frambuesa, sin verificar.",
+  "imagen_url": "https://www.enervit.com/media/catalog/product/g/e/gel_tris_raspberry.png"
+ },
+ {
+  "clave": "enervit-pre-sport-cola-caffeine",
+  "marca": "Enervit",
+  "producto": "Pre Sport con cafeína",
+  "sabor": "Cola",
+  "sabores": null,
+  "nombre": "Pre Sport con cafeína (Cola)",
+  "tipo": "chew",
+  "unidad": {
+   "g": 45
   },
-  {
-    "clave": "maurten-drink-mix-320",
-    "marca": "Maurten",
-    "nombre": "Drink Mix 320",
-    "tipo": "drink",
-    "unidad": {
-      "ml": 500
-    },
-    "hidratos_g": 80,
-    "cafeina_mg": null,
-    "sodio_mg": null,
-    "verificado": false,
-    "fuente_url": "https://www.maurten.com/products/drink-mix-320",
-    "visto": "2026-11-29",
-    "nota": "Panel no descargado (pendiente)."
+  "hidratos_g": 26.5,
+  "cafeina_mg": 50,
+  "sodio_mg": 108,
+  "sodio_origen": "derivado_de_sal",
+  "verificado": true,
+  "fuente_url": "https://www.enervit.com/es/pre-sport-cola-cafeina.html",
+  "fuente_tipo": "fabricante",
+  "verificado_at": "2026-11-29",
+  "visto": "2026-11-29",
+  "nota": "Tabla oficial ES (la EN coincide): por 2 sobres (90 g) hidratos 53 g, cafeína 100 mg, sales 0,54 g => por sobre de 45 g: 26,5 g / 50 mg / sodio ~108 mg derivado. Corrige el 24,5 g anterior.",
+  "imagen_url": "https://www.enervit.com/media/catalog/product/p/r/pre_sport_cola.png",
+  "nombre_catalogo": "Pre Sport Cola con cafeína (gelatina 45 g)"
+ },
+ {
+  "clave": "enervit-pre-sport-naranja",
+  "marca": "Enervit",
+  "producto": "Pre Sport",
+  "sabor": "Naranja",
+  "sabores": null,
+  "nombre": "Pre Sport (Naranja)",
+  "tipo": "chew",
+  "unidad": {
+   "g": 45
   },
-  {
-    "clave": "maurten-drink-mix-160",
-    "marca": "Maurten",
-    "nombre": "Drink Mix 160",
-    "tipo": "drink",
-    "unidad": {
-      "ml": 500
-    },
-    "hidratos_g": 40,
-    "cafeina_mg": null,
-    "sodio_mg": null,
-    "verificado": false,
-    "fuente_url": "https://www.maurten.com/products/drink-mix-320",
-    "visto": "2026-11-29",
-    "nota": "Según FAQ."
+  "hidratos_g": 25.5,
+  "cafeina_mg": 0,
+  "sodio_mg": 110,
+  "sodio_origen": "derivado_de_sal",
+  "verificado": true,
+  "fuente_url": "https://www.enervit.com/es/pre-sport-naranja.html",
+  "fuente_tipo": "fabricante",
+  "verificado_at": "2026-11-29",
+  "visto": "2026-11-29",
+  "nota": "Tabla oficial ES: por 2 sobres (90 g) hidratos 51 g, sales 0,55 g, sin cafeína => por sobre de 45 g: 25,5 g / 0 / sodio ~110 mg derivado.",
+  "imagen_url": "https://www.enervit.com/media/catalog/product/p/r/pre_sport_orange.png"
+ },
+ {
+  "clave": "enervit-pre-sport-arandano",
+  "marca": "Enervit",
+  "producto": "Pre Sport",
+  "sabor": "Arándano rojo",
+  "sabores": null,
+  "nombre": "Pre Sport (Arándano rojo)",
+  "tipo": "chew",
+  "unidad": {
+   "g": 45
   },
-  {
-    "clave": "sis-beta-fuel-gel",
-    "marca": "SiS",
-    "nombre": "Beta Fuel Gel",
-    "tipo": "gel",
-    "unidad": {
-      "ml": null
-    },
-    "hidratos_g": 40,
-    "cafeina_mg": null,
-    "sodio_mg": null,
-    "verificado": false,
-    "fuente_url": "https://www.scienceinsport.com/eu/beta-fuel-gels-sis",
-    "visto": "2026-11-29",
-    "nota": "La web oficial no muestra tabla en texto; no se pudo leer el panel (429/sin tabla)."
+  "hidratos_g": 27,
+  "cafeina_mg": 0,
+  "sodio_mg": 108,
+  "sodio_origen": "derivado_de_sal",
+  "verificado": true,
+  "fuente_url": "https://www.enervit.com/es/pre-sport-arandano-rojo.html",
+  "fuente_tipo": "fabricante",
+  "verificado_at": "2026-11-29",
+  "visto": "2026-11-29",
+  "nota": "Tabla oficial ES: por 2 sobres (90 g) hidratos 54 g, sales 0,54 g, sin cafeína => por sobre de 45 g: 27 g / 0 / sodio ~108 mg derivado.",
+  "imagen_url": "https://www.enervit.com/media/catalog/product/p/r/pre_sport_cranberry.png"
+ },
+ {
+  "clave": "enervit-carbo-jelly-c21-pro",
+  "marca": "Enervit",
+  "producto": "Carbo Jelly C2:1 PRO",
+  "sabor": null,
+  "sabores": null,
+  "nombre": "Carbo Jelly C2:1 PRO",
+  "tipo": "chew",
+  "unidad": {
+   "g": 50
   },
-  {
-    "clave": "sis-go-isotonic-energy-gel",
-    "marca": "SiS",
-    "nombre": "GO Isotonic Energy Gel",
-    "tipo": "gel",
-    "unidad": {
-      "ml": 60
-    },
-    "hidratos_g": 22,
-    "cafeina_mg": 0,
-    "sodio_mg": null,
-    "verificado": false,
-    "fuente_url": "https://www.scienceinsport.com/eu/go-isotonic-energy-gels-sis",
-    "visto": "2026-11-29",
-    "nota": "Vía resumen; sodio no localizado."
+  "hidratos_g": 30,
+  "cafeina_mg": 0,
+  "sodio_mg": 52,
+  "sodio_origen": "derivado_de_sal",
+  "verificado": true,
+  "fuente_url": "https://www.enervit.com/es/hybrid-selection/carbo-jelly-c-2-1-pro.html",
+  "fuente_tipo": "fabricante",
+  "verificado_at": "2026-11-29",
+  "visto": "2026-11-29",
+  "nota": "Tabla oficial ES: por envase 50 g hidratos 30 g, sales 0,13 g => sodio ~52 mg derivado; sin cafeína. La ficha no lista sabores en la tabla.",
+  "imagen_url": "https://www.enervit.com/media/catalog/product/0/7/07e2b70e7c15be8c0f7f5e307844827c8548d7631ba8a6fae9433203ec84b4a4.jpeg"
+ },
+ {
+  "clave": "enervit-carbo-chews-c21-pro",
+  "marca": "Enervit",
+  "producto": "Carbo Chews C2:1 PRO",
+  "sabor": null,
+  "sabores": null,
+  "nombre": "Carbo Chews C2:1 PRO",
+  "tipo": "chew",
+  "unidad": {
+   "g": 34
   },
-  {
-    "clave": "sis-go-energy-caffeine-gel",
-    "marca": "SiS",
-    "nombre": "GO Energy + Caffeine Gel",
-    "tipo": "gel",
-    "unidad": {
-      "ml": 60
-    },
-    "hidratos_g": 22,
-    "cafeina_mg": 75,
-    "sodio_mg": null,
-    "verificado": false,
-    "fuente_url": "https://www.scienceinsport.com/eu/go-isotonic-energy-plus-caffeine-gels-sis",
-    "visto": "2026-11-29",
-    "nota": "Texto oficial: 22 g CH y 75 mg cafeína; sin tabla ni sodio en la web."
+  "hidratos_g": 30,
+  "cafeina_mg": 0,
+  "sodio_mg": 0,
+  "sodio_origen": "derivado_de_sal",
+  "verificado": true,
+  "fuente_url": "https://www.enervit.com/es/hybrid-selection/carbo-chews-c-2-1-pro.html",
+  "fuente_tipo": "fabricante",
+  "verificado_at": "2026-11-29",
+  "visto": "2026-11-29",
+  "nota": "Tabla oficial ES por 100 g (87 g hidratos, sal 0 g, sin cafeína) y texto oficial: un paquete (6 caramelos) = 30 g de hidratos. Peso del paquete (~34 g) calculado = 30/0,87; no aparece en la ficha.",
+  "imagen_url": "https://www.enervit.com/media/catalog/product/0/b/0bc7ac045fdccacb21c8e1dccc4da8a55d7a9023e7380d781c98df17fe444f51.jpeg"
+ },
+ {
+  "clave": "enervit-carbo-bar-brownie-sin-sabor",
+  "marca": "Enervit",
+  "producto": "Carbo Bar C2:1 PRO",
+  "sabor": null,
+  "sabores": [
+   "Brownie",
+   "Sin saborizantes"
+  ],
+  "nombre": "Carbo Bar C2:1 PRO",
+  "tipo": "bar",
+  "unidad": {
+   "g": 45
   },
-  {
-    "clave": "sis-go-energy-isotonic-drink",
-    "marca": "SiS",
-    "nombre": "GO Energy Isotonic Sports Drink (botella)",
-    "tipo": "drink",
-    "unidad": {
-      "ml": 500
-    },
-    "hidratos_g": 60,
-    "cafeina_mg": null,
-    "sodio_mg": 350,
-    "verificado": false,
-    "fuente_url": "https://www.scienceinsport.com/go-energy-isotonic-sports-drink",
-    "visto": "2026-11-29",
-    "nota": "Vía resumen, dudoso.",
-    "nombre_catalogo": "GO Energy Isotonic Sports Drink (botella)"
+  "hidratos_g": 33.3,
+  "cafeina_mg": 0,
+  "sodio_mg": 7,
+  "sodio_origen": "derivado_de_sal",
+  "verificado": true,
+  "fuente_url": "https://www.enervit.com/es/hybrid-selection/carbo-bar-c-2-1-pro-brownie.html",
+  "fuente_tipo": "fabricante",
+  "verificado_at": "2026-11-29",
+  "visto": "2026-11-29",
+  "nota": "Tablas oficiales ES de Brownie y Sin saborizantes: por porción (45 g) hidratos 33,3 g, sales 0,018 g => sodio ~7 mg derivado; sin cafeína.",
+  "imagen_url": "https://www.enervit.com/media/catalog/product/c/8/c8d860fc50bc0daed9a1f7c363be5ab1b43c54d5403309fbd399c9143781d398.jpeg"
+ },
+ {
+  "clave": "enervit-carbo-bar-salty",
+  "marca": "Enervit",
+  "producto": "Carbo Bar C2:1 PRO salada",
+  "sabor": null,
+  "sabores": [
+   "Salty Caramel",
+   "Salty Peanut Butter"
+  ],
+  "nombre": "Carbo Bar C2:1 PRO salada",
+  "tipo": "bar",
+  "unidad": {
+   "g": 45
   },
-  {
-    "clave": "226ers-isotonic-drink",
-    "marca": "226ERS",
-    "nombre": "Isotonic Drink (20 g en 500 ml)",
-    "tipo": "drink",
-    "unidad": {
-      "ml": 500
-    },
-    "hidratos_g": 17,
-    "cafeina_mg": null,
-    "sodio_mg": 98,
-    "verificado": false,
-    "fuente_url": "https://www.226ers.com/products/isotonic-drink",
-    "visto": "2026-11-29",
-    "nota": "Tabla oficial leída: CH 17 g, Na 98 mg por 20 g. La tabla no tiene fila de cafeína y no declara 'sin cafeína' => no cuenta como 0 verificado.",
-    "nombre_catalogo": "Isotonic Drink (20 g en 500 ml)"
+  "hidratos_g": 33.3,
+  "cafeina_mg": 0,
+  "sodio_mg": 198,
+  "sodio_origen": "derivado_de_sal",
+  "verificado": false,
+  "fuente_url": "https://www.enervit.com/es/hybrid-selection/carbo-bar-c-2-1-pro-salty-caramel.html",
+  "fuente_tipo": "fabricante",
+  "verificado_at": null,
+  "visto": "2026-11-29",
+  "nota": "Tabla oficial solo por 100 g (74 g hidratos, sal 1,1 g); el peso de la barrita no figura en la ficha. Cifras por barra de 45 g SUPUESTAS (como el resto de la gama): sin verificar.",
+  "imagen_url": "https://www.enervit.com/media/catalog/product/c/a/carbo-bar-salty-caramel.png"
+ },
+ {
+  "clave": "enervit-competition-bar-albaricoque",
+  "marca": "Enervit",
+  "producto": "Competition Bar",
+  "sabor": "Albaricoque",
+  "sabores": null,
+  "nombre": "Competition Bar (Albaricoque)",
+  "tipo": "bar",
+  "unidad": {
+   "g": 30
   },
-  {
-    "clave": "226ers-high-energy-gel-76",
-    "marca": "226ERS",
-    "nombre": "High Energy Gel 76 g / XS 45 g",
-    "tipo": "gel",
-    "unidad": {
-      "g": 76
-    },
-    "hidratos_g": 50,
-    "cafeina_mg": null,
-    "sodio_mg": null,
-    "verificado": false,
-    "fuente_url": "https://www.226ers.com/en/products/est-he-gel-60ml-220501",
-    "visto": "2026-11-29",
-    "nota": "Vía resumen: 76 g=50 g CH, XS 45 g=30 g CH; cafeína y sodio varían por sabor (cereza/lima 160 mg en 76 g; salados ~250 mg Na). Fetch directo bloqueado (429); sin leer por sabor.",
-    "nombre_catalogo": "High Energy Gel 76 g",
-    "discrepancia": "Cafeína y sodio cambian por sabor (cereza/lima 160 mg de cafeína en 76 g; los salados ≈ 250 mg de sodio). La versión XS de 45 g lleva 30 g."
+  "hidratos_g": 22.5,
+  "cafeina_mg": 0,
+  "sodio_mg": 12,
+  "sodio_origen": "derivado_de_sal",
+  "verificado": true,
+  "fuente_url": "https://www.enervit.com/es/competition-bar-albaricoque.html",
+  "fuente_tipo": "fabricante",
+  "verificado_at": "2026-11-29",
+  "visto": "2026-11-29",
+  "nota": "Tabla oficial ES por 2 barritas (60 g); cifras por barrita (30 g) = mitad. Sales dan sodio derivado. Sin cafeína.",
+  "imagen_url": "https://www.enervit.com/media/catalog/product/c/8/c8fdbb03a3b11165a3f3359c76c483eb9ce0066c778d3ebc15f836cb9c7ecbee.jpeg"
+ },
+ {
+  "clave": "enervit-competition-bar-frutos-rojos",
+  "marca": "Enervit",
+  "producto": "Competition Bar",
+  "sabor": "Frutos rojos",
+  "sabores": null,
+  "nombre": "Competition Bar (Frutos rojos)",
+  "tipo": "bar",
+  "unidad": {
+   "g": 30
   },
-  {
-    "clave": "226ers-race-day-caffeine",
-    "marca": "226ERS",
-    "nombre": "Race Day Caffeine (no existe con ese nombre)",
-    "tipo": "gel",
-    "unidad": {
-      "g": null
-    },
-    "hidratos_g": null,
-    "cafeina_mg": null,
-    "sodio_mg": null,
-    "verificado": false,
-    "fuente_url": null,
-    "visto": "2026-11-29",
-    "nota": "Alternativas: Race Day Bar choco bits, Caffeine Express cápsulas 100 mg, gel isotónico cola 100 mg.",
-    "descartar": "No existe con ese nombre y no tiene fuente."
+  "hidratos_g": 22,
+  "cafeina_mg": 0,
+  "sodio_mg": 21,
+  "sodio_origen": "derivado_de_sal",
+  "verificado": true,
+  "fuente_url": "https://www.enervit.com/es/competition-bar-frutos-rojos.html",
+  "fuente_tipo": "fabricante",
+  "verificado_at": "2026-11-29",
+  "visto": "2026-11-29",
+  "nota": "Tabla oficial ES por 2 barritas (60 g); cifras por barrita (30 g) = mitad. Sales dan sodio derivado. Sin cafeína.",
+  "imagen_url": "https://www.enervit.com/media/catalog/product/1/1/1176f1f2219312e8aee4c41147c24808c48d223b37db1f8d041b052e3ab57fb5.jpeg"
+ },
+ {
+  "clave": "enervit-competition-bar-platano-vainilla",
+  "marca": "Enervit",
+  "producto": "Competition Bar",
+  "sabor": "Plátano-vainilla",
+  "sabores": null,
+  "nombre": "Competition Bar (Plátano-vainilla)",
+  "tipo": "bar",
+  "unidad": {
+   "g": 30
   },
-  {
-    "clave": "hsn-evoenergy-gel-cafeina",
-    "marca": "HSN",
-    "nombre": "EvoEnergy Gel con cafeína",
-    "tipo": "gel",
-    "unidad": {
-      "ml": 55
-    },
-    "hidratos_g": 30,
-    "cafeina_mg": 100,
-    "sodio_mg": 100,
-    "verificado": false,
-    "fuente_url": "https://www.hsnstore.com/marcas/sport-series/evoenergy-gel-con-cafeina-55ml-sin-sabor",
-    "visto": "2026-11-29",
-    "nota": "HSN bloquea el acceso automatizado (403); cifras vía resumen. No se intentó eludir el bloqueo."
+  "hidratos_g": 21,
+  "cafeina_mg": 0,
+  "sodio_mg": 1,
+  "sodio_origen": "derivado_de_sal",
+  "verificado": true,
+  "fuente_url": "https://www.enervit.com/es/competition-bar-platano-vainilla.html",
+  "fuente_tipo": "fabricante",
+  "verificado_at": "2026-11-29",
+  "visto": "2026-11-29",
+  "nota": "Tabla oficial ES por 2 barritas (60 g); cifras por barrita (30 g) = mitad. Sales dan sodio derivado. Sin cafeína.",
+  "imagen_url": "https://www.enervit.com/media/catalog/product/0/b/0bce3612168ad61e89c092f9475c543c7d1ca057c19379809448d2f8018d03bc.jpeg"
+ },
+ {
+  "clave": "enervit-isotonic-drink",
+  "marca": "Enervit",
+  "producto": "Isotonic Drink",
+  "sabor": null,
+  "sabores": [
+   "Limón",
+   "Naranja"
+  ],
+  "nombre": "Isotonic Drink",
+  "tipo": "drink",
+  "unidad": {
+   "g": 30,
+   "ml": 500
   },
-  {
-    "clave": "hsn-evoenergy-gel-sin-cafeina",
-    "marca": "HSN",
-    "nombre": "EvoEnergy Gel sin cafeína",
-    "tipo": "gel",
-    "unidad": {
-      "ml": 55
-    },
-    "hidratos_g": 30,
-    "cafeina_mg": 0,
-    "sodio_mg": 100,
-    "verificado": false,
-    "fuente_url": "https://www.hsnstore.com/marcas/sport-series/evoenergy-gel-sin-cafeina-50g-limon",
-    "visto": "2026-11-29",
-    "nota": "Idem (403)."
+  "hidratos_g": 25,
+  "cafeina_mg": 0,
+  "sodio_mg": 240,
+  "sodio_origen": "derivado_de_sal",
+  "verificado": true,
+  "fuente_url": "https://www.enervit.com/es/isotonic-drink-limon.html",
+  "fuente_tipo": "fabricante",
+  "verificado_at": "2026-11-29",
+  "visto": "2026-11-29",
+  "nota": "Tabla oficial ES (Limón y Naranja, idénticas): por 30 g en 500 ml hidratos 25 g, sal 0,6 g => sodio ~240 mg derivado; sin cafeína.",
+  "imagen_url": "https://www.enervit.com/media/catalog/product/i/s/isotonic_lemon.png"
+ },
+ {
+  "clave": "enervit-instant-sport-drink",
+  "marca": "Enervit",
+  "producto": "Instant Sport Drink",
+  "sabor": "Limón",
+  "sabores": null,
+  "nombre": "Instant Sport Drink (Limón)",
+  "tipo": "drink",
+  "unidad": {
+   "g": 16,
+   "ml": 500
   },
-  {
-    "clave": "powerbar-powergel-original",
-    "marca": "PowerBar",
-    "nombre": "PowerGel Original (sabores sin cafeína)",
-    "tipo": "gel",
-    "unidad": {
-      "g": 41
-    },
-    "hidratos_g": 26,
-    "cafeina_mg": 0,
-    "sodio_mg": 205,
-    "verificado": false,
-    "fuente_url": "https://www.powerbar.com/en-de/products/powergel-original-high-carb-energy-gel",
-    "visto": "2026-11-29",
-    "nota": "Vía resumen; releer la tabla cuando se levante el 429.",
-    "nombre_catalogo": "PowerGel Original (sabores sin cafeína)"
+  "hidratos_g": 13,
+  "cafeina_mg": 0,
+  "sodio_mg": 240,
+  "sodio_origen": "derivado_de_sal",
+  "verificado": true,
+  "fuente_url": "https://www.enervit.com/es/instant-sport-drink-limon.html",
+  "fuente_tipo": "fabricante",
+  "verificado_at": "2026-11-29",
+  "visto": "2026-11-29",
+  "nota": "Tabla oficial ES: 1 sobre de 16 g en 500 ml hidratos 13 g, sal 0,6 g => sodio ~240 mg derivado; sin cafeína.",
+  "imagen_url": "https://www.enervit.com/media/catalog/product/i/n/instant_sport_drink.png"
+ },
+ {
+  "clave": "enervit-gel-carrera-valencia-probable",
+  "marca": "Enervit",
+  "producto": "Gel de carrera de Valencia: orange (sin cafeína) y citrus (con cafeína) — PROBABLE, no confirmado",
+  "sabor": null,
+  "sabores": null,
+  "nombre": "Gel de carrera de Valencia: orange (sin cafeína) y citrus (con cafeína) — PROBABLE, no confirmado",
+  "tipo": "gel",
+  "unidad": {
+   "ml": 60
   },
-  {
-    "clave": "powerbar-powergel-original-cafeina",
-    "marca": "PowerBar",
-    "nombre": "PowerGel Original sabores con cafeína",
-    "tipo": "gel",
-    "unidad": {
-      "g": 41
-    },
-    "hidratos_g": 26,
-    "cafeina_mg": 50,
-    "sodio_mg": 205,
-    "verificado": false,
-    "fuente_url": "https://www.powerbar.com/en-de/products/powergel-original-high-carb-energy-gel",
-    "visto": "2026-11-29",
-    "nota": "Vía resumen.",
-    "nombre_catalogo": "PowerGel Original (sabores con cafeína)"
+  "hidratos_g": 30,
+  "cafeina_mg": null,
+  "sodio_mg": null,
+  "sodio_origen": null,
+  "verificado": false,
+  "fuente_url": "https://www.valenciaciudaddelrunning.com/en/marathon/race-guide/",
+  "fuente_tipo": "fabricante",
+  "verificado_at": null,
+  "visto": "2026-11-29",
+  "nota": "La guía 2026 solo dice 'Enervit orange gel without caffeine' y 'citrus gel with caffeine'. Probable = Liquid Gel Orange (30 g / 0 / ~3 mg) y Liquid Gel Competition caffeine Citrus (30 g / 25 mg / ~3 mg), ya verificados en sus filas. NO es el Carbo Gel.",
+  "imagen_url": null,
+  "descartar": "No es un producto: es la deducción del gel de la carrera de Valencia. Va en su productos_ref (certeza probable)."
+ },
+ {
+  "clave": "maurten-gel-100",
+  "marca": "Maurten",
+  "producto": "Gel 100",
+  "sabor": null,
+  "sabores": null,
+  "nombre": "Gel 100",
+  "tipo": "gel",
+  "unidad": {
+   "g": 40
   },
-  {
-    "clave": "powerbar-isoactive",
-    "marca": "PowerBar",
-    "nombre": "Isoactive (33 g en 500 ml)",
-    "tipo": "drink",
-    "unidad": {
-      "ml": 500
-    },
-    "hidratos_g": 29,
-    "cafeina_mg": null,
-    "sodio_mg": 370,
-    "verificado": false,
-    "fuente_url": "https://www.powerbar.com/en-de/products/iso-active-isotonic-sports-drink-5-electrolytes",
-    "visto": "2026-11-29",
-    "nota": "Vía resumen; cafeína no declarada.",
-    "nombre_catalogo": "Isoactive (33 g en 500 ml)"
+  "hidratos_g": 25,
+  "cafeina_mg": 0,
+  "sodio_mg": 20,
+  "sodio_origen": "derivado_de_sal",
+  "verificado": true,
+  "fuente_url": "https://maurten.imgix.net/photos/Products/Nutrition-Facts/Gel-100_EU.jpg",
+  "fuente_tipo": "etiqueta",
+  "verificado_at": "2026-11-29",
+  "visto": "2026-11-29",
+  "nota": "Panel leído: 40 g, CH 25 g, SAL 50 mg/40 g, sin fila de cafeína (producto sin cafeína). Sodio derivado = sal/2,5 = 20 mg.",
+  "imagen_url": "https://maurten.imgix.net/photos/Products/Maurten-Gel-100-1.jpg"
+ },
+ {
+  "clave": "maurten-gel-100-caf-100",
+  "marca": "Maurten",
+  "producto": "Gel 100 CAF 100",
+  "sabor": null,
+  "sabores": null,
+  "nombre": "Gel 100 CAF 100",
+  "tipo": "gel",
+  "unidad": {
+   "g": 40
   },
-  {
-    "clave": "crown-energy-gel-orange",
-    "marca": "Crown Sport Nutrition",
-    "nombre": "Energy Gel Orange (sin cafeína; limón igual)",
-    "tipo": "gel",
-    "unidad": {
-      "g": 40
-    },
-    "hidratos_g": 25.6,
-    "cafeina_mg": 0,
-    "sodio_mg": 112,
-    "verificado": true,
-    "fuente_url": "https://media.crownsportnutrition.com/doc/ds/en_EN/Product_Sheet_Energy_Gel_Orange.pdf",
-    "visto": "2026-11-29",
-    "nota": "Ficha técnica PDF oficial leída: por gel 40 g CH 25,6 g, Sodium 112 mg; sabores sin cafeína: limón y naranja.",
-    "nombre_catalogo": "Energy Gel Orange (naranja o limón, sin cafeína)"
+  "hidratos_g": 25,
+  "cafeina_mg": 100,
+  "sodio_mg": 22,
+  "sodio_origen": "derivado_de_sal",
+  "verificado": true,
+  "fuente_url": "https://maurten.imgix.net/photos/Products/Nutrition-Facts/Gel-100-Caf-100_EU.jpg",
+  "fuente_tipo": "etiqueta",
+  "verificado_at": "2026-11-29",
+  "visto": "2026-11-29",
+  "nota": "Panel leído: 40 g, CH 25 g, SAL 55 mg. Cafeína 100 mg del texto de la ficha oficial (el panel no tiene fila de cafeína). Sodio derivado = 55/2,5 = 22 mg.",
+  "imagen_url": "https://maurten.imgix.net/photos/Products/Maurten-Gel-100-Caf-100-1_2026-02-06-170412_zbjc.jpg",
+  "discrepancia": "La cafeína (100 mg) es la del texto de la ficha oficial: el panel no tiene fila de cafeína."
+ },
+ {
+  "clave": "maurten-gel-160",
+  "marca": "Maurten",
+  "producto": "Gel 160",
+  "sabor": null,
+  "sabores": null,
+  "nombre": "Gel 160",
+  "tipo": "gel",
+  "unidad": {
+   "g": 65
   },
-  {
-    "clave": "crown-energy-gel-cafeina",
-    "marca": "Crown Sport Nutrition",
-    "nombre": "Energy Gel Cola / Red Fruits (con cafeína)",
-    "tipo": "gel",
-    "unidad": {
-      "g": 40
-    },
-    "hidratos_g": null,
-    "cafeina_mg": null,
-    "sodio_mg": null,
-    "verificado": false,
-    "fuente_url": "https://crownsportnutrition.com/en/products/energy-gel",
-    "visto": "2026-11-29",
-    "nota": "Ficha de estos sabores no leída; otras páginas dan 64 o 80 mg (contradictorio).",
-    "nombre_catalogo": "Energy Gel Cola / Red Fruits (con cafeína)",
-    "discrepancia": "Cafeína: otras páginas dan 64 u 80 mg (contradictorio). La ficha de estos sabores no se leyó."
+  "hidratos_g": 40,
+  "cafeina_mg": 0,
+  "sodio_mg": 32,
+  "sodio_origen": "derivado_de_sal",
+  "verificado": true,
+  "fuente_url": "https://maurten.imgix.net/photos/Products/Nutrition-Facts/Gel-160_EU.jpg",
+  "fuente_tipo": "etiqueta",
+  "verificado_at": "2026-11-29",
+  "visto": "2026-11-29",
+  "nota": "Panel leído (etiquetas/maurten/gel160.jpg): 65 g, CH 40 g, SAL 80 mg/65 g => sodio derivado 32 mg. Sin fila de cafeína; ingredientes sin cafeína.",
+  "imagen_url": "https://maurten.imgix.net/photos/Products/Maurten-Gel-160-1_2026-09-21-112555_wsvo.jpg"
+ },
+ {
+  "clave": "maurten-drink-mix-320",
+  "marca": "Maurten",
+  "producto": "Drink Mix 320",
+  "sabor": null,
+  "sabores": null,
+  "nombre": "Drink Mix 320",
+  "tipo": "drink",
+  "unidad": {
+   "g": 83,
+   "ml": 500
   },
-  {
-    "clave": "victory-energy-up-caffeine",
-    "marca": "Victory Endurance",
-    "nombre": "Energy Up! + Caffeine (mojito/cola/tropical)",
-    "tipo": "gel",
-    "unidad": {
-      "g": 40
-    },
-    "hidratos_g": 25,
-    "cafeina_mg": 60,
-    "sodio_mg": 100,
-    "verificado": true,
-    "fuente_url": "https://victoryendurance.com/producto/energy-up-caffeine/",
-    "visto": "2026-11-29",
-    "nota": "Tabla oficial leída por 40 g.",
-    "nombre_catalogo": "Energy Up! + Caffeine (mojito, cola o tropical)"
+  "hidratos_g": 78,
+  "cafeina_mg": 0,
+  "sodio_mg": 248,
+  "sodio_origen": "derivado_de_sal",
+  "verificado": true,
+  "fuente_url": "https://maurten.imgix.net/photos/Products/Nutrition-Facts/DM_320_EU.jpg",
+  "fuente_tipo": "etiqueta",
+  "verificado_at": "2026-11-29",
+  "visto": "2026-11-29",
+  "nota": "Panel leído: sobre 83 g, CH 78 g (la web dice 80 g), SAL 620 mg => sodio derivado 248 mg. Sin cafeína.",
+  "imagen_url": "https://maurten.imgix.net/photos/Products/Maurten-Drink-Mix-320-1addition.jpg"
+ },
+ {
+  "clave": "maurten-drink-mix-320-caf-100",
+  "marca": "Maurten",
+  "producto": "Drink Mix 320 CAF 100",
+  "sabor": null,
+  "sabores": null,
+  "nombre": "Drink Mix 320 CAF 100",
+  "tipo": "drink",
+  "unidad": {
+   "g": 83,
+   "ml": 500
   },
-  {
-    "clave": "victory-energy-up",
-    "marca": "Victory Endurance",
-    "nombre": "Energy Up! (limón/naranja/sandía, sin cafeína)",
-    "tipo": "gel",
-    "unidad": {
-      "g": 40
-    },
-    "hidratos_g": 26,
-    "cafeina_mg": 0,
-    "sodio_mg": 100,
-    "verificado": true,
-    "fuente_url": "https://victoryendurance.com/producto/energy-up/",
-    "visto": "2026-11-29",
-    "nota": "Tabla oficial leída por 40 g; FAQ oficial: '¿Llevan cafeína? No'.",
-    "nombre_catalogo": "Energy Up! (limón, naranja o sandía, sin cafeína)"
+  "hidratos_g": 78,
+  "cafeina_mg": 100,
+  "sodio_mg": 248,
+  "sodio_origen": "derivado_de_sal",
+  "verificado": true,
+  "fuente_url": "https://maurten.imgix.net/photos/Products/Nutrition-Facts/DM320_CAF_EU.jpg",
+  "fuente_tipo": "etiqueta",
+  "verificado_at": "2026-11-29",
+  "visto": "2026-11-29",
+  "nota": "Panel leído (idéntico al DM 320: CH 78 g, SAL 620 mg => 248 mg). Cafeína 100 mg del texto de la ficha oficial (100 mg por ración, 20 mg/100 ml); el panel no tiene fila de cafeína.",
+  "imagen_url": "https://maurten.imgix.net/photos/Products/Maurten-Drink-Mix-320-Caf-100-1addition.jpg"
+ },
+ {
+  "clave": "maurten-drink-mix-160",
+  "marca": "Maurten",
+  "producto": "Drink Mix 160",
+  "sabor": null,
+  "sabores": null,
+  "nombre": "Drink Mix 160",
+  "tipo": "drink",
+  "unidad": {
+   "g": 42,
+   "ml": 500
   },
-  {
-    "clave": "gu-roctane-energy-gel",
-    "marca": "GU",
-    "nombre": "Roctane Energy Gel",
-    "tipo": "gel",
-    "unidad": {
-      "g": 31
-    },
-    "hidratos_g": null,
-    "cafeina_mg": 35,
-    "sodio_mg": null,
-    "verificado": false,
-    "fuente_url": "https://guenergy.com/products/roctane-energy-gel",
-    "visto": "2026-11-29",
-    "nota": "Vía resumen: rangos por sabor; 429 en la web.",
-    "discrepancia": "Cifras por sabor (rangos); la web devolvió 429 y no se leyó la tabla."
+  "hidratos_g": 39,
+  "cafeina_mg": 0,
+  "sodio_mg": 210,
+  "sodio_origen": "derivado_de_sal",
+  "verificado": true,
+  "fuente_url": "https://maurten.imgix.net/photos/Products/Nutrition-Facts/DM-160_EU.png",
+  "fuente_tipo": "etiqueta",
+  "verificado_at": "2026-11-29",
+  "visto": "2026-11-29",
+  "nota": "Panel leído: sobre 42 g, CH 39 g (la web dice 40 g), SAL 525 mg => sodio derivado 210 mg. Sin cafeína.",
+  "imagen_url": "https://maurten.imgix.net/photos/Products/Maurten-Drink-Mix-160-1addition.jpg"
+ },
+ {
+  "clave": "maurten-solid-160",
+  "marca": "Maurten",
+  "producto": "Solid 160 (barrita)",
+  "sabor": null,
+  "sabores": null,
+  "nombre": "Solid 160 (barrita)",
+  "tipo": "bar",
+  "unidad": {
+   "g": 55
   },
-  {
-    "clave": "gu-energy-gel-original",
-    "marca": "GU",
-    "nombre": "Energy Gel Original",
-    "tipo": "gel",
-    "unidad": {
-      "g": null
-    },
-    "hidratos_g": null,
-    "cafeina_mg": null,
-    "sodio_mg": null,
-    "verificado": false,
-    "fuente_url": "https://guenergy.com/products/energy-gel",
-    "visto": "2026-11-29",
-    "nota": "No leído."
-  }
+  "hidratos_g": 40,
+  "cafeina_mg": 0,
+  "sodio_mg": 248,
+  "sodio_origen": "derivado_de_sal",
+  "verificado": true,
+  "fuente_url": "https://maurten.imgix.net/photos/Products/Nutrition-Facts/Solid160_EU_DE_NL_FR_IT_EU.jpg",
+  "fuente_tipo": "etiqueta",
+  "verificado_at": "2026-11-29",
+  "visto": "2026-11-29",
+  "nota": "Panel leído: barrita 55 g, CH 40 g, sal 0,62 g => sodio derivado 248 mg. Sin cafeína.",
+  "imagen_url": "https://maurten.imgix.net/photos/Products/Maurten-Solid-160-1.jpg"
+ },
+ {
+  "clave": "maurten-solid-c-160",
+  "marca": "Maurten",
+  "producto": "Solid C 160 (barrita, cacao)",
+  "sabor": null,
+  "sabores": null,
+  "nombre": "Solid C 160 (barrita, cacao)",
+  "tipo": "bar",
+  "unidad": {
+   "g": 55
+  },
+  "hidratos_g": 40,
+  "cafeina_mg": 0,
+  "sodio_mg": 244,
+  "sodio_origen": "derivado_de_sal",
+  "verificado": true,
+  "fuente_url": "https://maurten.imgix.net/photos/Products/Nutrition-Facts/SolidC160_EU_DE_NL_FR_IT_EU.jpg",
+  "fuente_tipo": "etiqueta",
+  "verificado_at": "2026-11-29",
+  "visto": "2026-11-29",
+  "nota": "Panel leído: barrita 55 g, CH 40 g, sal 0,61 g => sodio derivado 244 mg. 'C' = cacao; no declara cafeína.",
+  "imagen_url": "https://maurten.imgix.net/photos/Products/Maurten-Solid-C160-1.jpg"
+ },
+ {
+  "clave": "sis-go-isotonic-energy-gel",
+  "marca": "SiS",
+  "producto": "GO Isotonic Energy Gel",
+  "sabor": null,
+  "sabores": [
+   "Apple",
+   "Blackcurrant",
+   "Cherry",
+   "Fruit Salad",
+   "Lemon and Lime",
+   "Orange",
+   "Pink Grapefruit",
+   "Tropical"
+  ],
+  "nombre": "GO Isotonic Energy Gel",
+  "tipo": "gel",
+  "unidad": {
+   "ml": 60
+  },
+  "hidratos_g": 22,
+  "cafeina_mg": 0,
+  "sodio_mg": 4,
+  "sodio_origen": "derivado_de_sal",
+  "verificado": true,
+  "fuente_url": "https://www.scienceinsport.com/eu/go-isotonic-energy-gels-sis",
+  "fuente_tipo": "fabricante",
+  "verificado_at": "2026-11-29",
+  "visto": "2026-11-29",
+  "nota": "Tabla oficial EU (idéntica en todos los sabores): por 60 ml hidratos 22 g, sal 0,01 g => sodio ~4 mg derivado; sin cafeína en tabla ni ingredientes.",
+  "imagen_url": "https://www.scienceinsport.com/media/catalog/product/o/r/orange_icotonic_energy_gel.png",
+  "nombre_catalogo": "GO Isotonic Energy Gel"
+ },
+ {
+  "clave": "sis-go-energy-caffeine-gel",
+  "marca": "SiS",
+  "producto": "GO Energy + Caffeine Gel",
+  "sabor": null,
+  "sabores": [
+   "Berry",
+   "Cola"
+  ],
+  "nombre": "GO Energy + Caffeine Gel",
+  "tipo": "gel",
+  "unidad": {
+   "ml": 60
+  },
+  "hidratos_g": 22,
+  "cafeina_mg": 75,
+  "sodio_mg": 16,
+  "sodio_origen": "derivado_de_sal",
+  "verificado": true,
+  "fuente_url": "https://www.scienceinsport.com/eu/go-isotonic-energy-plus-caffeine-gels-sis",
+  "fuente_tipo": "fabricante",
+  "verificado_at": "2026-11-29",
+  "visto": "2026-11-29",
+  "nota": "Tabla oficial EU: por 60 ml hidratos 22 g, cafeína 75 mg (125 mg/100 ml), sal 0,04 g => sodio ~16 mg derivado. Berry y Cola.",
+  "imagen_url": "https://www.scienceinsport.com/media/catalog/product/c/o/cola_caffeine_energy_gel.png"
+ },
+ {
+  "clave": "sis-go-energy-caffeine-gel-double-espresso",
+  "marca": "SiS",
+  "producto": "GO Energy + Caffeine Gel",
+  "sabor": "Double Espresso",
+  "sabores": null,
+  "nombre": "GO Energy + Caffeine Gel (Double Espresso)",
+  "tipo": "gel",
+  "unidad": {
+   "ml": 60
+  },
+  "hidratos_g": 22,
+  "cafeina_mg": 150,
+  "sodio_mg": 16,
+  "sodio_origen": "derivado_de_sal",
+  "verificado": true,
+  "fuente_url": "https://www.scienceinsport.com/eu/go-isotonic-energy-plus-caffeine-gels-sis",
+  "fuente_tipo": "fabricante",
+  "verificado_at": "2026-11-29",
+  "visto": "2026-11-29",
+  "nota": "Tabla oficial EU: Double Espresso lleva 150 mg de cafeína (250 mg/100 ml); resto igual (22 g, sal 0,04 g => ~16 mg).",
+  "imagen_url": "https://www.scienceinsport.com/media/catalog/product/c/o/cola_caffeine_energy_gel.png"
+ },
+ {
+  "clave": "sis-go-energy-electrolyte-gel",
+  "marca": "SiS",
+  "producto": "GO Energy + Electrolyte Gel",
+  "sabor": null,
+  "sabores": [
+   "Raspberry",
+   "Lemon and Mint",
+   "Salted Caramel"
+  ],
+  "nombre": "GO Energy + Electrolyte Gel",
+  "tipo": "gel",
+  "unidad": {
+   "ml": 60
+  },
+  "hidratos_g": 22,
+  "cafeina_mg": 0,
+  "sodio_mg": 120,
+  "sodio_origen": "derivado_de_sal",
+  "verificado": true,
+  "fuente_url": "https://www.scienceinsport.com/eu/go-isotonic-energy-plus-electrolyte-gels-sis",
+  "fuente_tipo": "fabricante",
+  "verificado_at": "2026-11-29",
+  "visto": "2026-11-29",
+  "nota": "Tabla oficial EU: por 60 ml hidratos 22 g, sal 0,3 g => sodio ~120 mg derivado; sin cafeína.",
+  "imagen_url": "https://www.scienceinsport.com/media/catalog/product/r/a/raspberry_isotonic_gel_electrloyte.png"
+ },
+ {
+  "clave": "sis-beta-fuel-gel",
+  "marca": "SiS",
+  "producto": "Beta Fuel Gel",
+  "sabor": null,
+  "sabores": [
+   "Orange",
+   "Strawberry and Lime"
+  ],
+  "nombre": "Beta Fuel Gel",
+  "tipo": "gel",
+  "unidad": {
+   "ml": 60
+  },
+  "hidratos_g": 40,
+  "cafeina_mg": 0,
+  "sodio_mg": 12,
+  "sodio_origen": "derivado_de_sal",
+  "verificado": true,
+  "fuente_url": "https://www.scienceinsport.com/eu/beta-fuel-gels-sis",
+  "fuente_tipo": "fabricante",
+  "verificado_at": "2026-11-29",
+  "visto": "2026-11-29",
+  "nota": "Tabla oficial EU (Orange, Strawberry and Lime): por 60 ml hidratos 40 g, sal 0,03 g => sodio ~12 mg derivado; sin cafeína.",
+  "imagen_url": "https://www.scienceinsport.com/media/catalog/product/o/r/orange_beta_fuel_eneryg_gel.png"
+ },
+ {
+  "clave": "sis-beta-fuel-gel-neutral",
+  "marca": "SiS",
+  "producto": "Beta Fuel Gel",
+  "sabor": "Neutral",
+  "sabores": null,
+  "nombre": "Beta Fuel Gel (Neutral)",
+  "tipo": "gel",
+  "unidad": {
+   "ml": 60
+  },
+  "hidratos_g": 40,
+  "cafeina_mg": 0,
+  "sodio_mg": null,
+  "sodio_origen": null,
+  "verificado": false,
+  "fuente_url": "https://www.scienceinsport.com/eu/beta-fuel-gels-sis",
+  "fuente_tipo": "fabricante",
+  "verificado_at": null,
+  "visto": "2026-11-29",
+  "nota": "La ficha de Neutral no tiene tabla nutricional (vacía en la web): sin verificar. Hidratos 40 g del texto de la gama.",
+  "imagen_url": "https://www.scienceinsport.com/media/catalog/product/o/r/orange_beta_fuel_eneryg_gel.png"
+ },
+ {
+  "clave": "sis-beta-fuel-energy-chews",
+  "marca": "SiS",
+  "producto": "Beta Fuel Energy Chews",
+  "sabor": null,
+  "sabores": [
+   "Lemon",
+   "Orange"
+  ],
+  "nombre": "Beta Fuel Energy Chews",
+  "tipo": "chew",
+  "unidad": {
+   "g": 60
+  },
+  "hidratos_g": 46,
+  "cafeina_mg": 0,
+  "sodio_mg": 44,
+  "sodio_origen": "derivado_de_sal",
+  "verificado": true,
+  "fuente_url": "https://www.scienceinsport.com/eu/beta-fuel-energy-chews-sis",
+  "fuente_tipo": "fabricante",
+  "verificado_at": "2026-11-29",
+  "visto": "2026-11-29",
+  "nota": "Tabla oficial EU: por ración (60 g*) hidratos 46 g, sal 0,11 g => sodio ~44 mg derivado; sin cafeína.",
+  "imagen_url": "https://www.scienceinsport.com/media/catalog/product/b/e/beta_fuel_energy_chews.png"
+ },
+ {
+  "clave": "sis-beta-fuel-80",
+  "marca": "SiS",
+  "producto": "Beta Fuel 80 (sobre)",
+  "sabor": null,
+  "sabores": [
+   "Orange",
+   "Red Berry",
+   "Strawberry and Lime"
+  ],
+  "nombre": "Beta Fuel 80 (sobre)",
+  "tipo": "drink",
+  "unidad": {
+   "g": 82,
+   "ml": 500
+  },
+  "hidratos_g": 80,
+  "cafeina_mg": 0,
+  "sodio_mg": 2,
+  "sodio_origen": "derivado_de_sal",
+  "verificado": true,
+  "fuente_url": "https://www.scienceinsport.com/eu/beta-fuel-80-15-pack-eu",
+  "fuente_tipo": "fabricante",
+  "verificado_at": "2026-11-29",
+  "visto": "2026-11-29",
+  "nota": "Tabla oficial EU: ración 82 g hidratos 80 g, sal 0-0,01 g según sabor => sodio 0-4 mg (se toma 2); sin cafeína.",
+  "imagen_url": "https://www.scienceinsport.com/media/catalog/product/s/i/sis_beta_fuel_starb_lime_powder.png"
+ },
+ {
+  "clave": "sis-go-electrolyte-powder",
+  "marca": "SiS",
+  "producto": "GO Electrolyte Powder",
+  "sabor": null,
+  "sabores": [
+   "Blackcurrant",
+   "Lemon and Lime",
+   "Orange"
+  ],
+  "nombre": "GO Electrolyte Powder",
+  "tipo": "drink",
+  "unidad": {
+   "g": 40,
+   "ml": 500
+  },
+  "hidratos_g": 36,
+  "cafeina_mg": 0,
+  "sodio_mg": 237,
+  "sodio_origen": "etiqueta",
+  "verificado": true,
+  "fuente_url": "https://www.scienceinsport.com/eu/go-electrolyte-powders-sis",
+  "fuente_tipo": "fabricante",
+  "verificado_at": "2026-11-29",
+  "visto": "2026-11-29",
+  "nota": "Tabla oficial EU: ración 40 g hidratos 36 g, sodio 235-239 mg según sabor (se toma 237); sin cafeína.",
+  "imagen_url": "https://www.scienceinsport.com/media/catalog/product/g/o/go_electro_blackcurrant_1-6kg_render_1.png"
+ },
+ {
+  "clave": "sis-go-energy-bake",
+  "marca": "SiS",
+  "producto": "GO Energy Bake",
+  "sabor": null,
+  "sabores": [
+   "Strawberry",
+   "Lemon"
+  ],
+  "nombre": "GO Energy Bake",
+  "tipo": "bar",
+  "unidad": {
+   "g": 50
+  },
+  "hidratos_g": 30,
+  "cafeina_mg": 0,
+  "sodio_mg": 100,
+  "sodio_origen": "derivado_de_sal",
+  "verificado": true,
+  "fuente_url": "https://www.scienceinsport.com/eu/sis-go-energy-bakes-12-pack",
+  "fuente_tipo": "fabricante",
+  "verificado_at": "2026-11-29",
+  "visto": "2026-11-29",
+  "nota": "Tabla oficial EU: barrita 50 g hidratos 30 g, sal 0,25 g => sodio ~100 mg derivado; sin cafeína.",
+  "imagen_url": "https://www.scienceinsport.com/media/catalog/product/g/o/go_bake_12pack_tiramisu_1.png"
+ },
+ {
+  "clave": "sis-go-energy-bake-tiramisu",
+  "marca": "SiS",
+  "producto": "GO Energy Bake",
+  "sabor": "Tiramisu",
+  "sabores": null,
+  "nombre": "GO Energy Bake (Tiramisu)",
+  "tipo": "bar",
+  "unidad": {
+   "g": 50
+  },
+  "hidratos_g": 30,
+  "cafeina_mg": 0,
+  "sodio_mg": 152,
+  "sodio_origen": "derivado_de_sal",
+  "verificado": true,
+  "fuente_url": "https://www.scienceinsport.com/eu/sis-go-energy-bakes-12-pack",
+  "fuente_tipo": "fabricante",
+  "verificado_at": "2026-11-29",
+  "visto": "2026-11-29",
+  "nota": "Tabla oficial EU: Tiramisu hidratos 30 g, sal 0,38 g => sodio ~152 mg derivado; sin cafeína.",
+  "imagen_url": "https://www.scienceinsport.com/media/catalog/product/g/o/go_bake_12pack_tiramisu_1.png"
+ },
+ {
+  "clave": "sis-go-energy-isotonic-drink",
+  "marca": "SiS",
+  "producto": "GO Energy Isotonic Sports Drink (botella)",
+  "sabor": null,
+  "sabores": null,
+  "nombre": "GO Energy Isotonic Sports Drink (botella)",
+  "tipo": "drink",
+  "unidad": {
+   "ml": 500
+  },
+  "hidratos_g": 60,
+  "cafeina_mg": null,
+  "sodio_mg": 350,
+  "sodio_origen": null,
+  "verificado": false,
+  "fuente_url": "https://www.scienceinsport.com/go-energy-isotonic-sports-drink",
+  "fuente_tipo": "fabricante",
+  "verificado_at": null,
+  "visto": "2026-11-29",
+  "nota": "No figura en la tienda oficial EU ni se encontró ficha oficial; las cifras vienen de un resumen dudoso. Sin verificar.",
+  "imagen_url": null
+ },
+ {
+  "clave": "226ers-high-energy-gel-76-salado",
+  "marca": "226ERS",
+  "producto": "High Energy Gel 76 g (salado)",
+  "sabor": null,
+  "sabores": [
+   "Strawberry",
+   "Peanut & Honey",
+   "Speculoos"
+  ],
+  "nombre": "High Energy Gel 76 g (salado)",
+  "tipo": "gel",
+  "unidad": {
+   "g": 76
+  },
+  "hidratos_g": 50,
+  "cafeina_mg": 0,
+  "sodio_mg": 250,
+  "sodio_origen": "etiqueta",
+  "verificado": true,
+  "fuente_url": "https://www.226ers.com/en/products/high-energy-gel-76g-62291",
+  "fuente_tipo": "etiqueta",
+  "verificado_at": "2026-11-29",
+  "visto": "2026-11-29",
+  "nota": "Texto oficial (50 g CH por gel de 76 g; 'SALTY 250 mg of sodium' para Strawberry, Peanut & Honey) y foto oficial del sobre (Speculoos: '50g CH ... 250mg sodium'). Cafeína 0 por la propia clasificación de la marca (solo declara cafeína en Cherry y Espresso). No hay tabla nutricional completa en la web.",
+  "imagen_url": "https://www.226ers.com/cdn/shop/files/8436621421863.jpg",
+  "nombre_catalogo": "High Energy Gel 76 g"
+ },
+ {
+  "clave": "226ers-high-energy-gel-76-cereza",
+  "marca": "226ERS",
+  "producto": "High Energy Gel 76 g",
+  "sabor": "Cherry",
+  "sabores": null,
+  "nombre": "High Energy Gel 76 g (Cherry)",
+  "tipo": "gel",
+  "unidad": {
+   "g": 76
+  },
+  "hidratos_g": 50,
+  "cafeina_mg": 160,
+  "sodio_mg": null,
+  "sodio_origen": null,
+  "verificado": false,
+  "fuente_url": "https://www.226ers.com/en/products/high-energy-gel-76g-62291",
+  "fuente_tipo": "fabricante",
+  "verificado_at": null,
+  "visto": "2026-11-29",
+  "nota": "Texto oficial: 50 g CH y 160 mg de cafeína; sodio no declarado para este sabor. Sin verificar.",
+  "imagen_url": "https://www.226ers.com/cdn/shop/files/8436621421863.jpg"
+ },
+ {
+  "clave": "226ers-high-energy-gel-76-espresso",
+  "marca": "226ERS",
+  "producto": "High Energy Gel 76 g",
+  "sabor": "Espresso Coffee",
+  "sabores": null,
+  "nombre": "High Energy Gel 76 g (Espresso Coffee)",
+  "tipo": "gel",
+  "unidad": {
+   "g": 76
+  },
+  "hidratos_g": 50,
+  "cafeina_mg": 80,
+  "sodio_mg": null,
+  "sodio_origen": null,
+  "verificado": false,
+  "fuente_url": "https://www.226ers.com/en/products/high-energy-gel-76g-62291",
+  "fuente_tipo": "fabricante",
+  "verificado_at": null,
+  "visto": "2026-11-29",
+  "nota": "Texto oficial: 50 g CH y 80 mg de cafeína; sodio no declarado. Sin verificar.",
+  "imagen_url": "https://www.226ers.com/cdn/shop/files/8436621421863.jpg"
+ },
+ {
+  "clave": "226ers-high-energy-gel-76-base",
+  "marca": "226ERS",
+  "producto": "High Energy Gel 76 g",
+  "sabor": null,
+  "sabores": [
+   "Neutral",
+   "Banana",
+   "Lemon",
+   "Blackcurrant",
+   "Orange"
+  ],
+  "nombre": "High Energy Gel 76 g",
+  "tipo": "gel",
+  "unidad": {
+   "g": 76
+  },
+  "hidratos_g": 50,
+  "cafeina_mg": 0,
+  "sodio_mg": null,
+  "sodio_origen": null,
+  "verificado": false,
+  "fuente_url": "https://www.226ers.com/en/products/high-energy-gel-76g-62291",
+  "fuente_tipo": "fabricante",
+  "verificado_at": null,
+  "visto": "2026-11-29",
+  "nota": "Texto oficial: 50 g CH, sin cafeína (fórmula base/BCAA); sodio NO declarado para estos sabores. Sin verificar.",
+  "imagen_url": "https://www.226ers.com/cdn/shop/files/8436621421863.jpg"
+ },
+ {
+  "clave": "226ers-high-energy-gel-xs-45",
+  "marca": "226ERS",
+  "producto": "High Energy Gel XS 45 g",
+  "sabor": null,
+  "sabores": [
+   "Lemon",
+   "Cherry",
+   "Strawberry"
+  ],
+  "nombre": "High Energy Gel XS 45 g",
+  "tipo": "gel",
+  "unidad": {
+   "g": 45
+  },
+  "hidratos_g": 30,
+  "cafeina_mg": null,
+  "sodio_mg": null,
+  "sodio_origen": null,
+  "verificado": false,
+  "fuente_url": "https://www.226ers.com/en/products/high-energy-gel-76g-62291",
+  "fuente_tipo": "fabricante",
+  "verificado_at": null,
+  "visto": "2026-11-29",
+  "nota": "Texto oficial: XS 45 g = 30 g CH; Cherry 95 mg de cafeína; Strawberry 150 mg de sodio; Lemon sin datos de sodio. Cifras por sabor sin tabla: sin verificar.",
+  "imagen_url": "https://www.226ers.com/cdn/shop/files/8436621421863.jpg"
+ },
+ {
+  "clave": "226ers-high-fructose-gel-80",
+  "marca": "226ERS",
+  "producto": "High Fructose Gel 80 g",
+  "sabor": null,
+  "sabores": [
+   "Banana",
+   "Strawberry",
+   "Lemon",
+   "Speculoos"
+  ],
+  "nombre": "High Fructose Gel 80 g",
+  "tipo": "gel",
+  "unidad": {
+   "g": 80
+  },
+  "hidratos_g": 55,
+  "cafeina_mg": 0,
+  "sodio_mg": 250,
+  "sodio_origen": "etiqueta",
+  "verificado": true,
+  "fuente_url": "https://www.226ers.com/en/products/high-fructose-gel-energy-gel-80g-220566",
+  "fuente_tipo": "fabricante",
+  "verificado_at": "2026-11-29",
+  "visto": "2026-11-29",
+  "nota": "Texto oficial: 55 g de CH y 250 mg de sodio por gel (todos los sabores); cafeína solo en Cola y Cherry, el resto sin cafeína por la propia lista de sabores. No hay tabla completa.",
+  "imagen_url": "https://www.226ers.com/cdn/shop/files/1933.jpg"
+ },
+ {
+  "clave": "226ers-high-fructose-gel-80-cola",
+  "marca": "226ERS",
+  "producto": "High Fructose Gel 80 g",
+  "sabor": "Cola",
+  "sabores": null,
+  "nombre": "High Fructose Gel 80 g (Cola)",
+  "tipo": "gel",
+  "unidad": {
+   "g": 80
+  },
+  "hidratos_g": 55,
+  "cafeina_mg": 100,
+  "sodio_mg": 250,
+  "sodio_origen": "etiqueta",
+  "verificado": true,
+  "fuente_url": "https://www.226ers.com/en/products/high-fructose-gel-energy-gel-80g-220566",
+  "fuente_tipo": "fabricante",
+  "verificado_at": "2026-11-29",
+  "visto": "2026-11-29",
+  "nota": "Texto oficial: 55 g CH, 250 mg sodio, Cola con 100 mg de cafeína.",
+  "imagen_url": "https://www.226ers.com/cdn/shop/files/1933.jpg"
+ },
+ {
+  "clave": "226ers-high-fructose-gel-80-cereza",
+  "marca": "226ERS",
+  "producto": "High Fructose Gel 80 g",
+  "sabor": "Cherry",
+  "sabores": null,
+  "nombre": "High Fructose Gel 80 g (Cherry)",
+  "tipo": "gel",
+  "unidad": {
+   "g": 80
+  },
+  "hidratos_g": 55,
+  "cafeina_mg": 160,
+  "sodio_mg": 250,
+  "sodio_origen": "etiqueta",
+  "verificado": true,
+  "fuente_url": "https://www.226ers.com/en/products/high-fructose-gel-energy-gel-80g-220566",
+  "fuente_tipo": "fabricante",
+  "verificado_at": "2026-11-29",
+  "visto": "2026-11-29",
+  "nota": "Texto oficial: 55 g CH, 250 mg sodio, Cherry con 160 mg de cafeína.",
+  "imagen_url": "https://www.226ers.com/cdn/shop/files/1933.jpg"
+ },
+ {
+  "clave": "226ers-high-fructose-gel-xs-44",
+  "marca": "226ERS",
+  "producto": "High Fructose Gel XS 44 g",
+  "sabor": null,
+  "sabores": null,
+  "nombre": "High Fructose Gel XS 44 g",
+  "tipo": "gel",
+  "unidad": {
+   "g": 44
+  },
+  "hidratos_g": null,
+  "cafeina_mg": null,
+  "sodio_mg": null,
+  "sodio_origen": null,
+  "verificado": false,
+  "fuente_url": "https://www.226ers.com/en/products/high-fructose-gel-xs-44g-220686",
+  "fuente_tipo": "fabricante",
+  "verificado_at": null,
+  "visto": "2026-11-29",
+  "nota": "La ficha reutiliza el texto del de 80 g (55 g CH / 250 mg Na) que no corresponde a 44 g: sin cifras fiables. Sin verificar.",
+  "imagen_url": "https://www.226ers.com/cdn/shop/files/2040.jpg"
+ },
+ {
+  "clave": "226ers-isotonic-gel-68",
+  "marca": "226ERS",
+  "producto": "Isotonic Gel 68 g",
+  "sabor": null,
+  "sabores": [
+   "Lime",
+   "Watermelon",
+   "Cola (100 mg cafeína)"
+  ],
+  "nombre": "Isotonic Gel 68 g",
+  "tipo": "gel",
+  "unidad": {
+   "g": 68
+  },
+  "hidratos_g": 22,
+  "cafeina_mg": null,
+  "sodio_mg": null,
+  "sodio_origen": null,
+  "verificado": false,
+  "fuente_url": "https://www.226ers.com/en/products/isotonic-gel-68g-62304",
+  "fuente_tipo": "fabricante",
+  "verificado_at": null,
+  "visto": "2026-11-29",
+  "nota": "Texto oficial: 22 g CH por stick; Cola con 100 mg de cafeína, Lime y Watermelon sin cafeína; sodio no declarado. Sin verificar.",
+  "imagen_url": "https://www.226ers.com/cdn/shop/files/1929.jpg"
+ },
+ {
+  "clave": "226ers-isotonic-drink",
+  "marca": "226ERS",
+  "producto": "Isotonic Drink (20 g en 500 ml)",
+  "sabor": null,
+  "sabores": [
+   "Red Fruits",
+   "Lemon",
+   "Mango",
+   "Cola"
+  ],
+  "nombre": "Isotonic Drink (20 g en 500 ml)",
+  "tipo": "drink",
+  "unidad": {
+   "g": 20,
+   "ml": 500
+  },
+  "hidratos_g": 17,
+  "cafeina_mg": null,
+  "sodio_mg": 98,
+  "sodio_origen": "etiqueta",
+  "verificado": false,
+  "fuente_url": "https://www.226ers.com/products/isotonic-drink",
+  "fuente_tipo": "fabricante",
+  "verificado_at": null,
+  "visto": "2026-11-29",
+  "nota": "Tabla oficial leída antes: CH 17 g, Na 98 mg por 20 g; texto oficial actual confirma ~17 g CH. Sin fila de cafeína y el sabor Cola no aclara si lleva: sin verificar.",
+  "imagen_url": "https://www.226ers.com/cdn/shop/files/1134.jpg",
+  "nombre_catalogo": "Isotonic Drink (20 g en 500 ml)"
+ },
+ {
+  "clave": "226ers-high-fructose-energy-drink",
+  "marca": "226ERS",
+  "producto": "High Fructose Energy Drink (monodosis 90 g en 500 ml)",
+  "sabor": null,
+  "sabores": [
+   "Neutro",
+   "Soft Watermelon"
+  ],
+  "nombre": "High Fructose Energy Drink (monodosis 90 g en 500 ml)",
+  "tipo": "drink",
+  "unidad": {
+   "g": 90,
+   "ml": 500
+  },
+  "hidratos_g": 87,
+  "cafeina_mg": 0,
+  "sodio_mg": 500,
+  "sodio_origen": "etiqueta",
+  "verificado": true,
+  "fuente_url": "https://www.226ers.com/en/products/high-fructose-energy-drink-monodosis-220567",
+  "fuente_tipo": "fabricante",
+  "verificado_at": "2026-11-29",
+  "visto": "2026-11-29",
+  "nota": "Texto oficial: 87 g CH y 500 mg de sodio por ración; dos sabores (Neutro, Soft Watermelon) sin cafeína declarada.",
+  "imagen_url": "https://www.226ers.com/cdn/shop/files/1434.jpg"
+ },
+ {
+  "clave": "226ers-sub9-race-day-monodosis",
+  "marca": "226ERS",
+  "producto": "Sub9 Race Day (monodosis)",
+  "sabor": null,
+  "sabores": null,
+  "nombre": "Sub9 Race Day (monodosis)",
+  "tipo": "drink",
+  "unidad": {
+   "ml": 500
+  },
+  "hidratos_g": 82,
+  "cafeina_mg": null,
+  "sodio_mg": 460,
+  "sodio_origen": "etiqueta",
+  "verificado": false,
+  "fuente_url": "https://www.226ers.com/en/products/sub9-race-day-monodosis-62441",
+  "fuente_tipo": "fabricante",
+  "verificado_at": null,
+  "visto": "2026-11-29",
+  "nota": "Texto oficial: 82 g CH y 460 mg de sodio por ración; cafeína no mencionada ni descartada. Sin verificar.",
+  "imagen_url": "https://www.226ers.com/cdn/shop/files/1760.jpg"
+ },
+ {
+  "clave": "226ers-vegan-gummy-bar",
+  "marca": "226ERS",
+  "producto": "Vegan Gummy Bar 30 g",
+  "sabor": null,
+  "sabores": null,
+  "nombre": "Vegan Gummy Bar 30 g",
+  "tipo": "chew",
+  "unidad": {
+   "g": 30
+  },
+  "hidratos_g": null,
+  "cafeina_mg": null,
+  "sodio_mg": null,
+  "sodio_origen": null,
+  "verificado": false,
+  "fuente_url": "https://www.226ers.com/en/products/vegan-gummy-bar-61338",
+  "fuente_tipo": "fabricante",
+  "verificado_at": null,
+  "visto": "2026-11-29",
+  "nota": "Texto oficial: Sub9 BCAA Mango 60 mg de sodio/barra; Caffeine Cherry-Cola 50 mg de cafeína/barra; hidratos no declarados en el texto. Sin verificar.",
+  "imagen_url": "https://www.226ers.com/cdn/shop/files/797.jpg"
+ },
+ {
+  "clave": "226ers-race-day-caffeine",
+  "marca": "226ERS",
+  "producto": "Race Day Caffeine (no existe con ese nombre)",
+  "sabor": null,
+  "sabores": null,
+  "nombre": "Race Day Caffeine (no existe con ese nombre)",
+  "tipo": "gel",
+  "unidad": {
+   "g": null
+  },
+  "hidratos_g": null,
+  "cafeina_mg": null,
+  "sodio_mg": null,
+  "sodio_origen": null,
+  "verificado": false,
+  "fuente_url": null,
+  "fuente_tipo": null,
+  "verificado_at": null,
+  "visto": "2026-11-29",
+  "nota": "Alternativas: Race Day Bar choco bits, Caffeine Express cápsulas 100 mg, gel isotónico cola 100 mg.",
+  "imagen_url": null,
+  "descartar": "No existe con ese nombre y no tiene fuente."
+ },
+ {
+  "clave": "hsn-evoenergy-gel-cafeina",
+  "marca": "HSN",
+  "producto": "EvoEnergy Gel con cafeína",
+  "sabor": null,
+  "sabores": null,
+  "nombre": "EvoEnergy Gel con cafeína",
+  "tipo": "gel",
+  "unidad": {
+   "ml": 55
+  },
+  "hidratos_g": 30,
+  "cafeina_mg": 100,
+  "sodio_mg": 100,
+  "sodio_origen": null,
+  "verificado": false,
+  "fuente_url": "https://www.hsnstore.com/marcas/sport-series/evoenergy-gel-con-cafeina-55ml-sin-sabor",
+  "fuente_tipo": "fabricante",
+  "verificado_at": null,
+  "visto": "2026-11-29",
+  "nota": "hsnstore.com devuelve el desafío anti-bots de Cloudflare (403 'Just a moment') a cualquier cliente no navegador; no se eludió. Cifras de un resumen, sin verificar. Pedir ficha PDF a HSN o leerla a mano.",
+  "imagen_url": null
+ },
+ {
+  "clave": "hsn-evoenergy-gel-sin-cafeina",
+  "marca": "HSN",
+  "producto": "EvoEnergy Gel sin cafeína",
+  "sabor": null,
+  "sabores": null,
+  "nombre": "EvoEnergy Gel sin cafeína",
+  "tipo": "gel",
+  "unidad": {
+   "ml": 55
+  },
+  "hidratos_g": 30,
+  "cafeina_mg": 0,
+  "sodio_mg": 100,
+  "sodio_origen": null,
+  "verificado": false,
+  "fuente_url": "https://www.hsnstore.com/marcas/sport-series/evoenergy-gel-sin-cafeina-50g-limon",
+  "fuente_tipo": "fabricante",
+  "verificado_at": null,
+  "visto": "2026-11-29",
+  "nota": "Idem: 403 de Cloudflare; sin verificar. El resto de la gama HSN no se pudo enumerar.",
+  "imagen_url": null
+ },
+ {
+  "clave": "powerbar-powergel-original",
+  "marca": "PowerBar",
+  "producto": "PowerGel Original",
+  "sabor": null,
+  "sabores": [
+   "Lemon Lime",
+   "Tropical Fruit",
+   "Vanilla",
+   "Strawberry Banana",
+   "Salty Peanut"
+  ],
+  "nombre": "PowerGel Original",
+  "tipo": "gel",
+  "unidad": {
+   "g": 41
+  },
+  "hidratos_g": 26,
+  "cafeina_mg": 0,
+  "sodio_mg": 206,
+  "sodio_origen": "etiqueta",
+  "verificado": false,
+  "fuente_url": "https://www.powerbar.com/en-de/products/powergel-original-high-carb-energy-gel",
+  "fuente_tipo": "fabricante",
+  "verificado_at": null,
+  "visto": "2026-11-29",
+  "nota": "Tabla oficial (por 41 g: CH 26 g, sal 0,52 g, sodio 206 mg) sin indicar a qué sabor corresponde, y la propia web dice 'al menos 200 mg de sodio en variedades seleccionadas': no se puede atribuir por sabor. Sin verificar.",
+  "imagen_url": "https://www.powerbar.com/cdn/shop/files/powerbar-gels-powergel-original-lemon-lime-1-front.png",
+  "nombre_catalogo": "PowerGel Original (sabores sin cafeína)"
+ },
+ {
+  "clave": "powerbar-powergel-original-cafeina",
+  "marca": "PowerBar",
+  "producto": "PowerGel Original (+ caffeine)",
+  "sabor": null,
+  "sabores": [
+   "Green Apple",
+   "Espresso",
+   "Black Currant"
+  ],
+  "nombre": "PowerGel Original (+ caffeine)",
+  "tipo": "gel",
+  "unidad": {
+   "g": 41
+  },
+  "hidratos_g": 26,
+  "cafeina_mg": 51,
+  "sodio_mg": 206,
+  "sodio_origen": "etiqueta",
+  "verificado": false,
+  "fuente_url": "https://www.powerbar.com/en-de/products/powergel-original-high-carb-energy-gel",
+  "fuente_tipo": "fabricante",
+  "verificado_at": null,
+  "visto": "2026-11-29",
+  "nota": "Web oficial: 51 mg de cafeína por sobre en variedades con cafeína; tabla de sodio no atribuible por sabor. Sin verificar.",
+  "imagen_url": "https://www.powerbar.com/cdn/shop/files/powerbar-gels-powergel-original-green-apple-plus-caffeine-1-front.png",
+  "nombre_catalogo": "PowerGel Original (sabores con cafeína)"
+ },
+ {
+  "clave": "powerbar-powergel-fruit",
+  "marca": "PowerBar",
+  "producto": "PowerGel Fruit (gelatina)",
+  "sabor": "Red Fruit Punch",
+  "sabores": null,
+  "nombre": "PowerGel Fruit (gelatina) (Red Fruit Punch)",
+  "tipo": "gel",
+  "unidad": {
+   "g": 41
+  },
+  "hidratos_g": 26,
+  "cafeina_mg": 0,
+  "sodio_mg": 206,
+  "sodio_origen": "etiqueta",
+  "verificado": true,
+  "fuente_url": "https://www.powerbar.com/en-de/products/powergel-fruit-high-carb-energy-gel",
+  "fuente_tipo": "fabricante",
+  "verificado_at": "2026-11-29",
+  "visto": "2026-11-29",
+  "nota": "Tabla oficial de la ficha (variante por defecto Red Fruit Punch, sin cafeína): CH 26 g, sodio 206 mg por 41 g.",
+  "imagen_url": "https://www.powerbar.com/cdn/shop/files/powerbar-gels-powergel-fruit-mango-passionfruit-1-front.png"
+ },
+ {
+  "clave": "powerbar-powergel-fruit-mango",
+  "marca": "PowerBar",
+  "producto": "PowerGel Fruit (gelatina)",
+  "sabor": "Mango Passionfruit (+ caffeine)",
+  "sabores": null,
+  "nombre": "PowerGel Fruit (gelatina) (Mango Passionfruit (+ caffeine))",
+  "tipo": "gel",
+  "unidad": {
+   "g": 41
+  },
+  "hidratos_g": 26,
+  "cafeina_mg": 50,
+  "sodio_mg": 206,
+  "sodio_origen": "etiqueta",
+  "verificado": false,
+  "fuente_url": "https://www.powerbar.com/en-de/products/powergel-fruit-high-carb-energy-gel",
+  "fuente_tipo": "fabricante",
+  "verificado_at": null,
+  "visto": "2026-11-29",
+  "nota": "Mango Passionfruit (+caffeine): la web da 50 mg de cafeína por sobre; la tabla mostrada es la de la variante por defecto, no la suya. Sin verificar.",
+  "imagen_url": "https://www.powerbar.com/cdn/shop/files/powerbar-gels-powergel-fruit-mango-passionfruit-1-front.png"
+ },
+ {
+  "clave": "powerbar-powergel-hydro",
+  "marca": "PowerBar",
+  "producto": "PowerGel Hydro",
+  "sabor": "Lemon Infused",
+  "sabores": null,
+  "nombre": "PowerGel Hydro (Lemon Infused)",
+  "tipo": "gel",
+  "unidad": {
+   "ml": 67
+  },
+  "hidratos_g": 25,
+  "cafeina_mg": 0,
+  "sodio_mg": 204,
+  "sodio_origen": "etiqueta",
+  "verificado": true,
+  "fuente_url": "https://www.powerbar.com/en-de/products/powergel-hydro-high-carb-energy-gel",
+  "fuente_tipo": "fabricante",
+  "verificado_at": "2026-11-29",
+  "visto": "2026-11-29",
+  "nota": "Tabla oficial de la ficha (variante por defecto Lemon Infused, sin cafeína): por 67 ml CH 25 g, sodio 204 mg.",
+  "imagen_url": "https://www.powerbar.com/cdn/shop/files/powerbar-gels-powergel-hydro-lemon-infused-1-front.png"
+ },
+ {
+  "clave": "powerbar-powergel-hydro-otros",
+  "marca": "PowerBar",
+  "producto": "PowerGel Hydro",
+  "sabor": null,
+  "sabores": [
+   "Orange",
+   "Cola (+ caffeine)",
+   "Cherry (+ caffeine)",
+   "Mojito (+ caffeine)"
+  ],
+  "nombre": "PowerGel Hydro",
+  "tipo": "gel",
+  "unidad": {
+   "ml": 67
+  },
+  "hidratos_g": 25,
+  "cafeina_mg": null,
+  "sodio_mg": 204,
+  "sodio_origen": "etiqueta",
+  "verificado": false,
+  "fuente_url": "https://www.powerbar.com/en-de/products/powergel-hydro-high-carb-energy-gel",
+  "fuente_tipo": "fabricante",
+  "verificado_at": null,
+  "visto": "2026-11-29",
+  "nota": "Orange sin cafeína; Cola, Cherry y Mojito con 51 mg de cafeína ('select varieties'). La tabla mostrada es la de Lemon Infused: no atribuible. Sin verificar.",
+  "imagen_url": "https://www.powerbar.com/cdn/shop/files/powerbar-gels-powergel-hydro-lemon-infused-1-front.png"
+ },
+ {
+  "clave": "powerbar-fuel-gel-30-cafeina",
+  "marca": "PowerBar",
+  "producto": "Fuel Gel 30",
+  "sabor": "Cola-Orange (+ caffeine)",
+  "sabores": null,
+  "nombre": "Fuel Gel 30 (Cola-Orange (+ caffeine))",
+  "tipo": "gel",
+  "unidad": {
+   "ml": 50
+  },
+  "hidratos_g": 30,
+  "cafeina_mg": 100,
+  "sodio_mg": 205,
+  "sodio_origen": "etiqueta",
+  "verificado": true,
+  "fuente_url": "https://www.powerbar.com/en-de/products/fuel-gel-30-carbohydrate-gel",
+  "fuente_tipo": "fabricante",
+  "verificado_at": "2026-11-29",
+  "visto": "2026-11-29",
+  "nota": "Tabla oficial de la ficha (variante por defecto Cola-Orange + Caffeine): por 50 ml CH 30 g, sodio 205 mg, cafeína 100 mg.",
+  "imagen_url": "https://www.powerbar.com/cdn/shop/files/powerbar-gels-fuel-gel-30-cola-orange-plus-caffeine-1-front.png"
+ },
+ {
+  "clave": "powerbar-fuel-gel-30-otros",
+  "marca": "PowerBar",
+  "producto": "Fuel Gel 30",
+  "sabor": null,
+  "sabores": [
+   "Lemon",
+   "Peach",
+   "Grapefruit",
+   "Cola-Orange",
+   "Lemon (+ caffeine)"
+  ],
+  "nombre": "Fuel Gel 30",
+  "tipo": "gel",
+  "unidad": {
+   "ml": 50
+  },
+  "hidratos_g": 30,
+  "cafeina_mg": null,
+  "sodio_mg": null,
+  "sodio_origen": null,
+  "verificado": false,
+  "fuente_url": "https://www.powerbar.com/en-de/products/fuel-gel-30-carbohydrate-gel",
+  "fuente_tipo": "fabricante",
+  "verificado_at": null,
+  "visto": "2026-11-29",
+  "nota": "Lemon, Peach, Grapefruit, Cola-Orange y Lemon+caffeine: tabla de la ficha no atribuible a cada sabor. Sin verificar.",
+  "imagen_url": "https://www.powerbar.com/cdn/shop/files/powerbar-gels-fuel-gel-30-cola-orange-plus-caffeine-1-front.png"
+ },
+ {
+  "clave": "powerbar-isoactive",
+  "marca": "PowerBar",
+  "producto": "Isoactive (33 g en 500 ml)",
+  "sabor": null,
+  "sabores": [
+   "Red Fruit Punch",
+   "Orange",
+   "Lemon"
+  ],
+  "nombre": "Isoactive (33 g en 500 ml)",
+  "tipo": "drink",
+  "unidad": {
+   "g": 33,
+   "ml": 500
+  },
+  "hidratos_g": 29,
+  "cafeina_mg": 0,
+  "sodio_mg": 370,
+  "sodio_origen": "etiqueta",
+  "verificado": true,
+  "fuente_url": "https://www.powerbar.com/en-de/products/iso-active-isotonic-sports-drink-5-electrolytes",
+  "fuente_tipo": "fabricante",
+  "verificado_at": "2026-11-29",
+  "visto": "2026-11-29",
+  "nota": "Tabla oficial: por 33 g en 500 ml CH 29 g, sodio 370 mg (sal 0,93 g); sin cafeína en tabla ni variantes (Red Fruit Punch, Orange, Lemon).",
+  "imagen_url": "https://www.powerbar.com/cdn/shop/files/powerbar-powders-Iso-active-600g-red-fruit-punch-1-front.png",
+  "nombre_catalogo": "Isoactive (33 g en 500 ml)"
+ },
+ {
+  "clave": "crown-energy-gel-orange",
+  "marca": "Crown Sport Nutrition",
+  "producto": "Energy Gel",
+  "sabor": "Orange",
+  "sabores": null,
+  "nombre": "Energy Gel (Orange)",
+  "tipo": "gel",
+  "unidad": {
+   "g": 40
+  },
+  "hidratos_g": 25.6,
+  "cafeina_mg": 0,
+  "sodio_mg": 112,
+  "sodio_origen": "etiqueta",
+  "verificado": true,
+  "fuente_url": "https://media.crownsportnutrition.com/doc/ds/en_EN/Product_Sheet_Energy_Gel_Orange.pdf",
+  "fuente_tipo": "etiqueta",
+  "verificado_at": "2026-11-29",
+  "visto": "2026-11-29",
+  "nota": "Ficha técnica PDF oficial leída (etiquetas/crown/orange.pdf): por gel 40 g CH 25,6 g, Sodium 112 mg; 'sabores sin cafeína: limón y naranja'.",
+  "imagen_url": "https://crownsportnutrition.com/cdn/shop/files/1-8437024956341_with_badges_7dc5c497-1189-427e-b361-556e829ad351.jpg",
+  "nombre_catalogo": "Energy Gel Orange (naranja o limón, sin cafeína)"
+ },
+ {
+  "clave": "crown-energy-gel-lemon",
+  "marca": "Crown Sport Nutrition",
+  "producto": "Energy Gel",
+  "sabor": "Lemon",
+  "sabores": null,
+  "nombre": "Energy Gel (Lemon)",
+  "tipo": "gel",
+  "unidad": {
+   "g": 40
+  },
+  "hidratos_g": 25.9,
+  "cafeina_mg": 0,
+  "sodio_mg": 112,
+  "sodio_origen": "etiqueta",
+  "verificado": true,
+  "fuente_url": "https://media.crownsportnutrition.com/doc/ds/en_EN/Product_Sheet_Energy_Gel_Lemon.pdf",
+  "fuente_tipo": "etiqueta",
+  "verificado_at": "2026-11-29",
+  "visto": "2026-11-29",
+  "nota": "Ficha técnica PDF oficial leída (etiquetas/crown/lemon.pdf): por gel 40 g CH 25,9 g, Sodium 112 mg, sal 0,28 g; sabor sin cafeína según la ficha.",
+  "imagen_url": "https://crownsportnutrition.com/cdn/shop/files/1-8437024956341_with_badges_7dc5c497-1189-427e-b361-556e829ad351.jpg"
+ },
+ {
+  "clave": "crown-energy-gel-cafeina",
+  "marca": "Crown Sport Nutrition",
+  "producto": "Energy Gel (con cafeína)",
+  "sabor": null,
+  "sabores": [
+   "Cola",
+   "Red Fruits"
+  ],
+  "nombre": "Energy Gel (con cafeína)",
+  "tipo": "gel",
+  "unidad": {
+   "g": 40
+  },
+  "hidratos_g": 25.9,
+  "cafeina_mg": 64,
+  "sodio_mg": 112,
+  "sodio_origen": "etiqueta",
+  "verificado": false,
+  "fuente_url": "https://crownsportnutrition.com/en/products/energy-gel",
+  "fuente_tipo": "fabricante",
+  "verificado_at": null,
+  "visto": "2026-11-29",
+  "nota": "Cola y Red Fruits con cafeína: la web da 64 mg ('versiones con 64 mg'); la tabla web (25,9 g / 112 mg Na) es la del limón, sin cafeína. No se encontró la ficha PDF de estos sabores. Sin verificar.",
+  "imagen_url": "https://crownsportnutrition.com/cdn/shop/files/1-8437024956341_with_badges_7dc5c497-1189-427e-b361-556e829ad351.jpg",
+  "nombre_catalogo": "Energy Gel Cola / Red Fruits (con cafeína)",
+  "discrepancia": "Cafeína: otras páginas dan 64 u 80 mg; la web oficial actual dice 64 mg."
+ },
+ {
+  "clave": "victory-energy-up-caffeine",
+  "marca": "Victory Endurance",
+  "producto": "Energy Up! + Caffeine",
+  "sabor": null,
+  "sabores": [
+   "Mojito",
+   "Cola",
+   "Tropical"
+  ],
+  "nombre": "Energy Up! + Caffeine",
+  "tipo": "gel",
+  "unidad": {
+   "g": 40
+  },
+  "hidratos_g": 25,
+  "cafeina_mg": 60,
+  "sodio_mg": 100,
+  "sodio_origen": "etiqueta",
+  "verificado": true,
+  "fuente_url": "https://victoryendurance.com/producto/energy-up-caffeine/",
+  "fuente_tipo": "fabricante",
+  "verificado_at": "2026-11-29",
+  "visto": "2026-11-29",
+  "nota": "Tabla oficial leída por 40 g.",
+  "imagen_url": null,
+  "nombre_catalogo": "Energy Up! + Caffeine (mojito, cola o tropical)"
+ },
+ {
+  "clave": "victory-energy-up",
+  "marca": "Victory Endurance",
+  "producto": "Energy Up!",
+  "sabor": null,
+  "sabores": [
+   "Limón",
+   "Naranja",
+   "Sandía"
+  ],
+  "nombre": "Energy Up!",
+  "tipo": "gel",
+  "unidad": {
+   "g": 40
+  },
+  "hidratos_g": 26,
+  "cafeina_mg": 0,
+  "sodio_mg": 100,
+  "sodio_origen": "etiqueta",
+  "verificado": true,
+  "fuente_url": "https://victoryendurance.com/producto/energy-up/",
+  "fuente_tipo": "fabricante",
+  "verificado_at": "2026-11-29",
+  "visto": "2026-11-29",
+  "nota": "Tabla oficial leída por 40 g; FAQ oficial: '¿Llevan cafeína? No'.",
+  "imagen_url": null,
+  "nombre_catalogo": "Energy Up! (limón, naranja o sandía, sin cafeína)"
+ },
+ {
+  "clave": "victory-hydro-energy-gel",
+  "marca": "Victory Endurance",
+  "producto": "Hydro Energy Gel",
+  "sabor": "Manzana",
+  "sabores": null,
+  "nombre": "Hydro Energy Gel (Manzana)",
+  "tipo": "gel",
+  "unidad": {
+   "g": 70
+  },
+  "hidratos_g": 24,
+  "cafeina_mg": 0,
+  "sodio_mg": 14,
+  "sodio_origen": "derivado_de_sal",
+  "verificado": true,
+  "fuente_url": "https://victoryendurance.com/producto/hydro-energy-gel/",
+  "fuente_tipo": "fabricante",
+  "verificado_at": "2026-11-29",
+  "visto": "2026-11-29",
+  "nota": "Tabla oficial: por 70 g hidratos 24 g, sal 0,035 g => sodio ~14 mg derivado; sin cafeína.",
+  "imagen_url": "https://victoryendurance.com/wp-content/uploads/2020/05/HydroEnergyGel-Apple-web.png"
+ },
+ {
+  "clave": "victory-hydro-energy-gel-caffeine",
+  "marca": "Victory Endurance",
+  "producto": "Hydro Energy Gel + caffeine",
+  "sabor": "Frutos rojos",
+  "sabores": null,
+  "nombre": "Hydro Energy Gel + caffeine (Frutos rojos)",
+  "tipo": "gel",
+  "unidad": {
+   "g": 70
+  },
+  "hidratos_g": 24,
+  "cafeina_mg": 42,
+  "sodio_mg": 16,
+  "sodio_origen": "derivado_de_sal",
+  "verificado": true,
+  "fuente_url": "https://victoryendurance.com/producto/hydro-energy-gel-caffeine/",
+  "fuente_tipo": "fabricante",
+  "verificado_at": "2026-11-29",
+  "visto": "2026-11-29",
+  "nota": "Tabla oficial: por 70 g hidratos 24 g, cafeína 42 mg (guaraná), sal 0,04 g => sodio ~16 mg derivado.",
+  "imagen_url": "https://victoryendurance.com/wp-content/uploads/2020/05/HydroEnergyGel-Apple-RedFruits-web.png"
+ },
+ {
+  "clave": "victory-energy-boost-gel-caffeine",
+  "marca": "Victory Endurance",
+  "producto": "Energy Boost Gel + Caffeine",
+  "sabor": null,
+  "sabores": [
+   "Cola",
+   "Red Energy"
+  ],
+  "nombre": "Energy Boost Gel + Caffeine",
+  "tipo": "gel",
+  "unidad": {
+   "g": 42
+  },
+  "hidratos_g": 24,
+  "cafeina_mg": 61,
+  "sodio_mg": 64,
+  "sodio_origen": "derivado_de_sal",
+  "verificado": true,
+  "fuente_url": "https://victoryendurance.com/producto/energy-boost-gel-caffeine/",
+  "fuente_tipo": "fabricante",
+  "verificado_at": "2026-11-29",
+  "visto": "2026-11-29",
+  "nota": "Tabla oficial: gel 42 g hidratos 24 g, cafeína total 60,5 mg, sal 0,16 g => sodio ~64 mg derivado (Cola y Red Energy, misma tabla). | Etiqueta: 60,5 mg; se guarda 61 (entero, redondeo hacia arriba: el tope de cafeína queda del lado seguro).",
+  "imagen_url": "https://victoryendurance.com/wp-content/uploads/2020/05/ENERGY-BOOST-GEL-Caffeine-Cola.png"
+ },
+ {
+  "clave": "victory-carbo-boost-gel",
+  "marca": "Victory Endurance",
+  "producto": "Carbo Boost Gel",
+  "sabor": null,
+  "sabores": [
+   "Neutro",
+   "Manzana verde"
+  ],
+  "nombre": "Carbo Boost Gel",
+  "tipo": "gel",
+  "unidad": {
+   "g": 76
+  },
+  "hidratos_g": 50,
+  "cafeina_mg": 0,
+  "sodio_mg": 200,
+  "sodio_origen": "etiqueta",
+  "verificado": true,
+  "fuente_url": "https://victoryendurance.com/producto/carbo-boost-gel/",
+  "fuente_tipo": "fabricante",
+  "verificado_at": "2026-11-29",
+  "visto": "2026-11-29",
+  "nota": "Tabla oficial: por 76 g hidratos 50 g, sodio 200 mg; Neutro y Manzana verde sin cafeína.",
+  "imagen_url": "https://victoryendurance.com/wp-content/uploads/2022/06/Carbo-Boost-GelNeutral-web.png"
+ },
+ {
+  "clave": "victory-carbo-boost-gel-cafe",
+  "marca": "Victory Endurance",
+  "producto": "Carbo Boost Gel",
+  "sabor": "Café",
+  "sabores": null,
+  "nombre": "Carbo Boost Gel (Café)",
+  "tipo": "gel",
+  "unidad": {
+   "g": 76
+  },
+  "hidratos_g": 50,
+  "cafeina_mg": 100,
+  "sodio_mg": 200,
+  "sodio_origen": "etiqueta",
+  "verificado": true,
+  "fuente_url": "https://victoryendurance.com/producto/carbo-boost-gel/",
+  "fuente_tipo": "fabricante",
+  "verificado_at": "2026-11-29",
+  "visto": "2026-11-29",
+  "nota": "Tabla oficial sabor café: 50 g hidratos, sodio 200 mg, cafeína 100 mg.",
+  "imagen_url": "https://victoryendurance.com/wp-content/uploads/2022/06/Carbo-Boost-GelNeutral-web.png"
+ },
+ {
+  "clave": "victory-iso-energy",
+  "marca": "Victory Endurance",
+  "producto": "Iso Energy (sobre 30 g)",
+  "sabor": null,
+  "sabores": [
+   "Mandarina-Naranja",
+   "Fresh Lemon",
+   "Ice Blue"
+  ],
+  "nombre": "Iso Energy (sobre 30 g)",
+  "tipo": "drink",
+  "unidad": {
+   "g": 30,
+   "ml": 500
+  },
+  "hidratos_g": 24,
+  "cafeina_mg": 0,
+  "sodio_mg": 204,
+  "sodio_origen": "etiqueta",
+  "verificado": true,
+  "fuente_url": "https://victoryendurance.com/producto/iso-energy/",
+  "fuente_tipo": "fabricante",
+  "verificado_at": "2026-11-29",
+  "visto": "2026-11-29",
+  "nota": "Tabla oficial: por porción 30 g hidratos 24 g, sodio 204 mg; sin cafeína.",
+  "imagen_url": "https://victoryendurance.com/wp-content/uploads/2020/05/Iso-Energy-Lemon-web.png"
+ },
+ {
+  "clave": "victory-energy-gummies",
+  "marca": "Victory Endurance",
+  "producto": "Energy Caffeine Gummies",
+  "sabor": "Cola",
+  "sabores": null,
+  "nombre": "Energy Caffeine Gummies (Cola)",
+  "tipo": "chew",
+  "unidad": {
+   "g": null
+  },
+  "hidratos_g": 13.3,
+  "cafeina_mg": 61,
+  "sodio_mg": 0,
+  "sodio_origen": "derivado_de_sal",
+  "verificado": true,
+  "fuente_url": "https://victoryendurance.com/producto/energy-gummies/",
+  "fuente_tipo": "fabricante",
+  "verificado_at": "2026-11-29",
+  "visto": "2026-11-29",
+  "nota": "Tabla oficial por porción: hidratos 13,3 g, cafeína 61 mg, sal 0 g => sodio 0. El peso de la porción no figura en la ficha.",
+  "imagen_url": "https://victoryendurance.com/wp-content/uploads/2022/01/energy-gummies-web.png"
+ },
+ {
+  "clave": "gu-roctane-energy-gel-cold-brew",
+  "marca": "GU",
+  "producto": "Roctane Energy Gel",
+  "sabor": "Cold Brew Coffee",
+  "sabores": null,
+  "nombre": "Roctane Energy Gel (Cold Brew Coffee)",
+  "tipo": "gel",
+  "unidad": {
+   "g": 32
+  },
+  "hidratos_g": 21,
+  "cafeina_mg": 70,
+  "sodio_mg": 125,
+  "sodio_origen": "etiqueta",
+  "verificado": true,
+  "fuente_url": "https://guenergy.com/products/roctane-energy-gel",
+  "fuente_tipo": "etiqueta",
+  "verificado_at": "2026-11-29",
+  "visto": "2026-11-29",
+  "nota": "Panel Supplement Facts oficial leído (etiquetas/gu): sobre 32 g.",
+  "imagen_url": "https://guenergy.com/cdn/shop/files/GU_Roctane_Energy_Gel_-_Cold_Brew_Nutritionals.jpg"
+ },
+ {
+  "clave": "gu-roctane-energy-gel-blueberry-pomegranate",
+  "marca": "GU",
+  "producto": "Roctane Energy Gel",
+  "sabor": "Blueberry Pomegranate",
+  "sabores": null,
+  "nombre": "Roctane Energy Gel (Blueberry Pomegranate)",
+  "tipo": "gel",
+  "unidad": {
+   "g": 32
+  },
+  "hidratos_g": 21,
+  "cafeina_mg": 35,
+  "sodio_mg": 125,
+  "sodio_origen": "etiqueta",
+  "verificado": true,
+  "fuente_url": "https://guenergy.com/products/roctane-energy-gel",
+  "fuente_tipo": "etiqueta",
+  "verificado_at": "2026-11-29",
+  "visto": "2026-11-29",
+  "nota": "Panel Supplement Facts oficial leído (etiquetas/gu): sobre 32 g.",
+  "imagen_url": "https://guenergy.com/cdn/shop/files/GU_Roctane_Energy_Gel_-_Blueberry_Pom_Energy_Gel.jpg"
+ },
+ {
+  "clave": "gu-roctane-energy-gel-cherry-lime",
+  "marca": "GU",
+  "producto": "Roctane Energy Gel",
+  "sabor": "Cherry Lime",
+  "sabores": null,
+  "nombre": "Roctane Energy Gel (Cherry Lime)",
+  "tipo": "gel",
+  "unidad": {
+   "g": 32
+  },
+  "hidratos_g": 21,
+  "cafeina_mg": 35,
+  "sodio_mg": 125,
+  "sodio_origen": "etiqueta",
+  "verificado": true,
+  "fuente_url": "https://guenergy.com/products/roctane-energy-gel",
+  "fuente_tipo": "etiqueta",
+  "verificado_at": "2026-11-29",
+  "visto": "2026-11-29",
+  "nota": "Panel Supplement Facts oficial leído (etiquetas/gu): sobre 32 g.",
+  "imagen_url": "https://guenergy.com/cdn/shop/files/GU_Roctane_Energy_Gel_-_Cherry_Lime_Energy_Gel.jpg"
+ },
+ {
+  "clave": "gu-roctane-energy-gel-chocolate-coconut",
+  "marca": "GU",
+  "producto": "Roctane Energy Gel",
+  "sabor": "Chocolate Coconut",
+  "sabores": null,
+  "nombre": "Roctane Energy Gel (Chocolate Coconut)",
+  "tipo": "gel",
+  "unidad": {
+   "g": 32
+  },
+  "hidratos_g": 20,
+  "cafeina_mg": 35,
+  "sodio_mg": 125,
+  "sodio_origen": "etiqueta",
+  "verificado": true,
+  "fuente_url": "https://guenergy.com/products/roctane-energy-gel",
+  "fuente_tipo": "etiqueta",
+  "verificado_at": "2026-11-29",
+  "visto": "2026-11-29",
+  "nota": "Panel Supplement Facts oficial leído (etiquetas/gu): sobre 32 g.",
+  "imagen_url": "https://guenergy.com/cdn/shop/files/GU_Roctane_Energy_Gel_-_Chocolate_Coconut_Energy_Gel.jpg"
+ },
+ {
+  "clave": "gu-roctane-energy-gel-sea-salt-chocolate",
+  "marca": "GU",
+  "producto": "Roctane Energy Gel",
+  "sabor": "Sea Salt Chocolate",
+  "sabores": null,
+  "nombre": "Roctane Energy Gel (Sea Salt Chocolate)",
+  "tipo": "gel",
+  "unidad": {
+   "g": 32
+  },
+  "hidratos_g": 19,
+  "cafeina_mg": 35,
+  "sodio_mg": 180,
+  "sodio_origen": "etiqueta",
+  "verificado": true,
+  "fuente_url": "https://guenergy.com/products/roctane-energy-gel",
+  "fuente_tipo": "etiqueta",
+  "verificado_at": "2026-11-29",
+  "visto": "2026-11-29",
+  "nota": "Panel Supplement Facts oficial leído (etiquetas/gu): sobre 32 g.",
+  "imagen_url": "https://guenergy.com/cdn/shop/files/GU_Roctane_Energy_Gel_-_Sea_Salt_Chocolate_Energy_Gel.jpg"
+ },
+ {
+  "clave": "gu-roctane-energy-gel-salted-lime",
+  "marca": "GU",
+  "producto": "Roctane Energy Gel",
+  "sabor": "Salted Lime",
+  "sabores": null,
+  "nombre": "Roctane Energy Gel (Salted Lime)",
+  "tipo": "gel",
+  "unidad": {
+   "g": 32
+  },
+  "hidratos_g": 21,
+  "cafeina_mg": 35,
+  "sodio_mg": 190,
+  "sodio_origen": "etiqueta",
+  "verificado": true,
+  "fuente_url": "https://guenergy.com/products/roctane-energy-gel",
+  "fuente_tipo": "etiqueta",
+  "verificado_at": "2026-11-29",
+  "visto": "2026-11-29",
+  "nota": "Panel Supplement Facts oficial leído (etiquetas/gu): sobre 32 g.",
+  "imagen_url": "https://guenergy.com/cdn/shop/files/GU_Roctane_Energy_Gel_Salted_Lime_-_Nutritionals.png"
+ },
+ {
+  "clave": "gu-roctane-energy-gel-vanilla-orange",
+  "marca": "GU",
+  "producto": "Roctane Energy Gel",
+  "sabor": "Vanilla Orange",
+  "sabores": null,
+  "nombre": "Roctane Energy Gel (Vanilla Orange)",
+  "tipo": "gel",
+  "unidad": {
+   "g": 32
+  },
+  "hidratos_g": 21,
+  "cafeina_mg": 35,
+  "sodio_mg": 125,
+  "sodio_origen": "etiqueta",
+  "verificado": true,
+  "fuente_url": "https://guenergy.com/products/roctane-energy-gel",
+  "fuente_tipo": "etiqueta",
+  "verificado_at": "2026-11-29",
+  "visto": "2026-11-29",
+  "nota": "Panel Supplement Facts oficial leído (etiquetas/gu): sobre 32 g.",
+  "imagen_url": "https://guenergy.com/cdn/shop/files/GU_-_Vanilla_Orange_-_Nutritional_Facts.jpg"
+ },
+ {
+  "clave": "gu-roctane-energy-gel-lemonade",
+  "marca": "GU",
+  "producto": "Roctane Energy Gel",
+  "sabor": "Lemonade",
+  "sabores": null,
+  "nombre": "Roctane Energy Gel (Lemonade)",
+  "tipo": "gel",
+  "unidad": {
+   "g": 32
+  },
+  "hidratos_g": 21,
+  "cafeina_mg": 0,
+  "sodio_mg": 180,
+  "sodio_origen": "etiqueta",
+  "verificado": true,
+  "fuente_url": "https://guenergy.com/products/roctane-energy-gel",
+  "fuente_tipo": "etiqueta",
+  "verificado_at": "2026-11-29",
+  "visto": "2026-11-29",
+  "nota": "Panel Supplement Facts oficial leído (etiquetas/gu): sobre 32 g. Sin fila de cafeína: sin cafeína.",
+  "imagen_url": "https://guenergy.com/cdn/shop/files/GU_-_Lemonade_Energy_Gel.jpg"
+ },
+ {
+  "clave": "gu-roctane-energy-gel-pineapple",
+  "marca": "GU",
+  "producto": "Roctane Energy Gel",
+  "sabor": "Pineapple",
+  "sabores": null,
+  "nombre": "Roctane Energy Gel (Pineapple)",
+  "tipo": "gel",
+  "unidad": {
+   "g": 32
+  },
+  "hidratos_g": 21,
+  "cafeina_mg": 0,
+  "sodio_mg": 125,
+  "sodio_origen": "etiqueta",
+  "verificado": true,
+  "fuente_url": "https://guenergy.com/products/roctane-energy-gel",
+  "fuente_tipo": "etiqueta",
+  "verificado_at": "2026-11-29",
+  "visto": "2026-11-29",
+  "nota": "Panel Supplement Facts oficial leído (etiquetas/gu): sobre 32 g. Sin fila de cafeína: sin cafeína.",
+  "imagen_url": "https://guenergy.com/cdn/shop/files/GU_-_Pineapple_Energy_Gel.jpg"
+ },
+ {
+  "clave": "gu-roctane-energy-gel-strawberry-kiwi",
+  "marca": "GU",
+  "producto": "Roctane Energy Gel",
+  "sabor": "Strawberry Kiwi",
+  "sabores": null,
+  "nombre": "Roctane Energy Gel (Strawberry Kiwi)",
+  "tipo": "gel",
+  "unidad": {
+   "g": 32
+  },
+  "hidratos_g": 21,
+  "cafeina_mg": 0,
+  "sodio_mg": 125,
+  "sodio_origen": "etiqueta",
+  "verificado": true,
+  "fuente_url": "https://guenergy.com/products/roctane-energy-gel",
+  "fuente_tipo": "etiqueta",
+  "verificado_at": "2026-11-29",
+  "visto": "2026-11-29",
+  "nota": "Panel Supplement Facts oficial leído (etiquetas/gu): sobre 32 g. Sin fila de cafeína: sin cafeína.",
+  "imagen_url": "https://guenergy.com/cdn/shop/files/GU_-_Strawberry_Kiwi_Energy_Gel.jpg"
+ },
+ {
+  "clave": "gu-energy-gel-original-sin-cafeina-22",
+  "marca": "GU",
+  "producto": "Energy Gel",
+  "sabor": null,
+  "sabores": [
+   "Birthday Cake",
+   "Campfire S'mores"
+  ],
+  "nombre": "Energy Gel",
+  "tipo": "gel",
+  "unidad": {
+   "g": 32
+  },
+  "hidratos_g": 22,
+  "cafeina_mg": 0,
+  "sodio_mg": 60,
+  "sodio_origen": "etiqueta",
+  "verificado": true,
+  "fuente_url": "https://guenergy.com/products/energy-gel",
+  "fuente_tipo": "etiqueta",
+  "verificado_at": "2026-11-29",
+  "visto": "2026-11-29",
+  "nota": "Panel Supplement Facts oficial leído: sobre 32 g, CH 22 g, sodio 60 mg, sin fila de cafeína.",
+  "imagen_url": "https://guenergy.com/cdn/shop/files/Energy_Gels_-_SFP_-_BirthdayCake.png"
+ },
+ {
+  "clave": "gu-energy-gel-original-sin-cafeina-23",
+  "marca": "GU",
+  "producto": "Energy Gel",
+  "sabor": null,
+  "sabores": [
+   "Lemon Sublime",
+   "Raspberry Lemonade",
+   "Strawberry Banana",
+   "Sour Peach"
+  ],
+  "nombre": "Energy Gel",
+  "tipo": "gel",
+  "unidad": {
+   "g": 32
+  },
+  "hidratos_g": 23,
+  "cafeina_mg": 0,
+  "sodio_mg": 60,
+  "sodio_origen": "etiqueta",
+  "verificado": true,
+  "fuente_url": "https://guenergy.com/products/energy-gel",
+  "fuente_tipo": "etiqueta",
+  "verificado_at": "2026-11-29",
+  "visto": "2026-11-29",
+  "nota": "Panel oficial leído: sobre 32 g, CH 23 g, sodio 60 mg, sin fila de cafeína.",
+  "imagen_url": "https://guenergy.com/cdn/shop/files/Energy_Gels_-_SFP_-_LemonSublime-01.png"
+ },
+ {
+  "clave": "gu-energy-gel-original-caf40-22",
+  "marca": "GU",
+  "producto": "Energy Gel",
+  "sabor": null,
+  "sabores": [
+   "Caramel Macchiato",
+   "Cola-Me Happy"
+  ],
+  "nombre": "Energy Gel",
+  "tipo": "gel",
+  "unidad": {
+   "g": 32
+  },
+  "hidratos_g": 22,
+  "cafeina_mg": 40,
+  "sodio_mg": 60,
+  "sodio_origen": "etiqueta",
+  "verificado": true,
+  "fuente_url": "https://guenergy.com/products/energy-gel",
+  "fuente_tipo": "etiqueta",
+  "verificado_at": "2026-11-29",
+  "visto": "2026-11-29",
+  "nota": "Panel oficial leído: sobre 32 g, CH 22 g, sodio 60 mg, cafeína 40 mg (té verde).",
+  "imagen_url": "https://guenergy.com/cdn/shop/files/Energy_Gels_-_SFP_-_Caramel_Macchiato-01.png"
+ },
+ {
+  "clave": "gu-energy-gel-original-caf40-23",
+  "marca": "GU",
+  "producto": "Energy Gel",
+  "sabor": null,
+  "sabores": [
+   "Espresso Love",
+   "Jet Blackberry"
+  ],
+  "nombre": "Energy Gel",
+  "tipo": "gel",
+  "unidad": {
+   "g": 32
+  },
+  "hidratos_g": 23,
+  "cafeina_mg": 40,
+  "sodio_mg": 60,
+  "sodio_origen": "etiqueta",
+  "verificado": true,
+  "fuente_url": "https://guenergy.com/products/energy-gel",
+  "fuente_tipo": "etiqueta",
+  "verificado_at": "2026-11-29",
+  "visto": "2026-11-29",
+  "nota": "Panel oficial leído: sobre 32 g, CH 23 g, sodio 60 mg, cafeína 40 mg.",
+  "imagen_url": "https://guenergy.com/cdn/shop/files/Energy_Gels_-_SFP_-_Espresso_Love-01.png"
+ },
+ {
+  "clave": "gu-energy-gel-original-caf20-23",
+  "marca": "GU",
+  "producto": "Energy Gel",
+  "sabor": null,
+  "sabores": [
+   "Mandarin Orange",
+   "Tri-Berry"
+  ],
+  "nombre": "Energy Gel",
+  "tipo": "gel",
+  "unidad": {
+   "g": 32
+  },
+  "hidratos_g": 23,
+  "cafeina_mg": 20,
+  "sodio_mg": 60,
+  "sodio_origen": "etiqueta",
+  "verificado": true,
+  "fuente_url": "https://guenergy.com/products/energy-gel",
+  "fuente_tipo": "etiqueta",
+  "verificado_at": "2026-11-29",
+  "visto": "2026-11-29",
+  "nota": "Panel oficial leído: sobre 32 g, CH 23 g, sodio 60 mg, cafeína 20 mg.",
+  "imagen_url": "https://guenergy.com/cdn/shop/files/Energy_Gels_-_SFP_-_Mandarin_Orange-01.png"
+ },
+ {
+  "clave": "gu-energy-gel-original-caf20-22",
+  "marca": "GU",
+  "producto": "Energy Gel",
+  "sabor": "Vanilla Bean",
+  "sabores": null,
+  "nombre": "Energy Gel (Vanilla Bean)",
+  "tipo": "gel",
+  "unidad": {
+   "g": 32
+  },
+  "hidratos_g": 22,
+  "cafeina_mg": 20,
+  "sodio_mg": 60,
+  "sodio_origen": "etiqueta",
+  "verificado": true,
+  "fuente_url": "https://guenergy.com/products/energy-gel",
+  "fuente_tipo": "etiqueta",
+  "verificado_at": "2026-11-29",
+  "visto": "2026-11-29",
+  "nota": "Panel oficial leído: sobre 32 g, CH 22 g, sodio 60 mg, cafeína 20 mg.",
+  "imagen_url": "https://guenergy.com/cdn/shop/files/Energy_Gels_-_SFP_-_VanillaBean-01.png"
+ },
+ {
+  "clave": "gu-energy-gel-chocolate-outrage",
+  "marca": "GU",
+  "producto": "Energy Gel",
+  "sabor": "Chocolate Outrage",
+  "sabores": null,
+  "nombre": "Energy Gel (Chocolate Outrage)",
+  "tipo": "gel",
+  "unidad": {
+   "g": 32
+  },
+  "hidratos_g": 21,
+  "cafeina_mg": 20,
+  "sodio_mg": 60,
+  "sodio_origen": "etiqueta",
+  "verificado": true,
+  "fuente_url": "https://guenergy.com/products/energy-gel",
+  "fuente_tipo": "etiqueta",
+  "verificado_at": "2026-11-29",
+  "visto": "2026-11-29",
+  "nota": "Panel oficial leído: sobre 32 g, CH 21 g, sodio 60 mg, cafeína 20 mg.",
+  "imagen_url": "https://guenergy.com/cdn/shop/files/Energy_Gels_-_SFP_-_ChocolateOutrage-01.png"
+ },
+ {
+  "clave": "gu-energy-gel-salted-caramel",
+  "marca": "GU",
+  "producto": "Energy Gel",
+  "sabor": "Salted Caramel",
+  "sabores": null,
+  "nombre": "Energy Gel (Salted Caramel)",
+  "tipo": "gel",
+  "unidad": {
+   "g": 32
+  },
+  "hidratos_g": 22,
+  "cafeina_mg": 20,
+  "sodio_mg": 125,
+  "sodio_origen": "etiqueta",
+  "verificado": true,
+  "fuente_url": "https://guenergy.com/products/energy-gel",
+  "fuente_tipo": "etiqueta",
+  "verificado_at": "2026-11-29",
+  "visto": "2026-11-29",
+  "nota": "Panel oficial leído: sobre 32 g, CH 22 g, sodio 125 mg, cafeína 20 mg.",
+  "imagen_url": "https://guenergy.com/cdn/shop/files/Energy_Gels_-_SFP_-_SaltedCaramel-01.png"
+ },
+ {
+  "clave": "gu-energy-gel-salted-watermelon",
+  "marca": "GU",
+  "producto": "Energy Gel",
+  "sabor": "Salted Watermelon",
+  "sabores": null,
+  "nombre": "Energy Gel (Salted Watermelon)",
+  "tipo": "gel",
+  "unidad": {
+   "g": 32
+  },
+  "hidratos_g": 23,
+  "cafeina_mg": 20,
+  "sodio_mg": 125,
+  "sodio_origen": "etiqueta",
+  "verificado": true,
+  "fuente_url": "https://guenergy.com/products/energy-gel",
+  "fuente_tipo": "etiqueta",
+  "verificado_at": "2026-11-29",
+  "visto": "2026-11-29",
+  "nota": "Panel oficial leído: sobre 32 g, CH 23 g, sodio 125 mg, cafeína 20 mg.",
+  "imagen_url": "https://guenergy.com/cdn/shop/files/Energy_Gels_-_SFP_-_Salted_Watermelon-01.png"
+ },
+ {
+  "clave": "gu-energy-chews-24",
+  "marca": "GU",
+  "producto": "Energy Chews",
+  "sabor": null,
+  "sabores": [
+   "Blueberry Pomegranate",
+   "Lemonade",
+   "Orange",
+   "Watermelon"
+  ],
+  "nombre": "Energy Chews",
+  "tipo": "chew",
+  "unidad": {
+   "g": 30
+  },
+  "hidratos_g": 24,
+  "cafeina_mg": 0,
+  "sodio_mg": 40,
+  "sodio_origen": "etiqueta",
+  "verificado": true,
+  "fuente_url": "https://guenergy.com/products/energy-chews-for-runners-cyclists-triathletes",
+  "fuente_tipo": "etiqueta",
+  "verificado_at": "2026-11-29",
+  "visto": "2026-11-29",
+  "nota": "Panel oficial leído: ración 30 g (8 piezas), CH 24 g, sodio 40 mg, sin cafeína.",
+  "imagen_url": "https://guenergy.com/cdn/shop/files/Energy_Chews_Mixed_Box_d2426278-17fb-4b9a-ac2c-4c0fc0a063a4.png"
+ },
+ {
+  "clave": "gu-energy-chews-fruit-punch",
+  "marca": "GU",
+  "producto": "Energy Chews",
+  "sabor": "Fruit Punch",
+  "sabores": null,
+  "nombre": "Energy Chews (Fruit Punch)",
+  "tipo": "chew",
+  "unidad": {
+   "g": 30
+  },
+  "hidratos_g": 23,
+  "cafeina_mg": 0,
+  "sodio_mg": 40,
+  "sodio_origen": "etiqueta",
+  "verificado": true,
+  "fuente_url": "https://guenergy.com/products/energy-chews-for-runners-cyclists-triathletes",
+  "fuente_tipo": "etiqueta",
+  "verificado_at": "2026-11-29",
+  "visto": "2026-11-29",
+  "nota": "Panel oficial leído: ración 30 g, CH 23 g, sodio 40 mg, sin cafeína.",
+  "imagen_url": "https://guenergy.com/cdn/shop/files/Energy_Chews_Mixed_Box_d2426278-17fb-4b9a-ac2c-4c0fc0a063a4.png"
+ },
+ {
+  "clave": "gu-energy-chews-salted-lime",
+  "marca": "GU",
+  "producto": "Energy Chews",
+  "sabor": "Salted Lime",
+  "sabores": null,
+  "nombre": "Energy Chews (Salted Lime)",
+  "tipo": "chew",
+  "unidad": {
+   "g": 30
+  },
+  "hidratos_g": 23,
+  "cafeina_mg": 0,
+  "sodio_mg": 125,
+  "sodio_origen": "etiqueta",
+  "verificado": true,
+  "fuente_url": "https://guenergy.com/products/energy-chews-for-runners-cyclists-triathletes",
+  "fuente_tipo": "etiqueta",
+  "verificado_at": "2026-11-29",
+  "visto": "2026-11-29",
+  "nota": "Panel oficial leído: ración 30 g, CH 23 g, sodio 125 mg, sin cafeína.",
+  "imagen_url": "https://guenergy.com/cdn/shop/files/Energy_Chews_Mixed_Box_d2426278-17fb-4b9a-ac2c-4c0fc0a063a4.png"
+ },
+ {
+  "clave": "gu-energy-chews-strawberry",
+  "marca": "GU",
+  "producto": "Energy Chews",
+  "sabor": "Strawberry",
+  "sabores": null,
+  "nombre": "Energy Chews (Strawberry)",
+  "tipo": "chew",
+  "unidad": {
+   "g": 30
+  },
+  "hidratos_g": 24,
+  "cafeina_mg": 20,
+  "sodio_mg": 40,
+  "sodio_origen": "etiqueta",
+  "verificado": true,
+  "fuente_url": "https://guenergy.com/products/energy-chews-for-runners-cyclists-triathletes",
+  "fuente_tipo": "etiqueta",
+  "verificado_at": "2026-11-29",
+  "visto": "2026-11-29",
+  "nota": "Panel oficial leído: ración 30 g, CH 24 g, sodio 40 mg, cafeína 20 mg (té blanco).",
+  "imagen_url": "https://guenergy.com/cdn/shop/files/Energy_Chews_Mixed_Box_d2426278-17fb-4b9a-ac2c-4c0fc0a063a4.png"
+ },
+ {
+  "clave": "gu-roctane-drink-mix",
+  "marca": "GU",
+  "producto": "Roctane Energy Drink Mix",
+  "sabor": null,
+  "sabores": [
+   "Grape",
+   "Strawberry Hibiscus"
+  ],
+  "nombre": "Roctane Energy Drink Mix",
+  "tipo": "drink",
+  "unidad": {
+   "g": 65,
+   "ml": 500
+  },
+  "hidratos_g": 59,
+  "cafeina_mg": 0,
+  "sodio_mg": 320,
+  "sodio_origen": "etiqueta",
+  "verificado": true,
+  "fuente_url": "https://guenergy.com/products/roctane-energy-drink-mix",
+  "fuente_tipo": "etiqueta",
+  "verificado_at": "2026-11-29",
+  "visto": "2026-11-29",
+  "nota": "Panel oficial leído: sobre 65 g, CH 59 g, sodio 320 mg, sin cafeína.",
+  "imagen_url": "https://guenergy.com/cdn/shop/files/straw_3.png"
+ },
+ {
+  "clave": "gu-roctane-drink-mix-cafeina",
+  "marca": "GU",
+  "producto": "Roctane Energy Drink Mix",
+  "sabor": null,
+  "sabores": [
+   "Lemon Berry",
+   "Summit Tea",
+   "Tropical Fruit"
+  ],
+  "nombre": "Roctane Energy Drink Mix",
+  "tipo": "drink",
+  "unidad": {
+   "g": 65,
+   "ml": 500
+  },
+  "hidratos_g": 59,
+  "cafeina_mg": 35,
+  "sodio_mg": 320,
+  "sodio_origen": "etiqueta",
+  "verificado": true,
+  "fuente_url": "https://guenergy.com/products/roctane-energy-drink-mix",
+  "fuente_tipo": "etiqueta",
+  "verificado_at": "2026-11-29",
+  "visto": "2026-11-29",
+  "nota": "Panel oficial leído: sobre 65 g, CH 59 g, sodio 320 mg, cafeína 35 mg.",
+  "imagen_url": "https://guenergy.com/cdn/shop/files/straw_3.png"
+ },
+ {
+  "clave": "gu-liquid-energy",
+  "marca": "GU",
+  "producto": "Liquid Energy",
+  "sabor": null,
+  "sabores": [
+   "Lemonade",
+   "Strawberry Banana",
+   "Passion Fruit Orange Guava",
+   "Plain & Simple"
+  ],
+  "nombre": "Liquid Energy",
+  "tipo": "gel",
+  "unidad": {
+   "ml": 51
+  },
+  "hidratos_g": 24,
+  "cafeina_mg": 0,
+  "sodio_mg": 75,
+  "sodio_origen": "etiqueta",
+  "verificado": true,
+  "fuente_url": "https://guenergy.com/products/liquid-energy",
+  "fuente_tipo": "etiqueta",
+  "verificado_at": "2026-11-29",
+  "visto": "2026-11-29",
+  "nota": "Panel oficial leído: paquete 51 ml, CH 24 g, sodio 75 mg, sin cafeína.",
+  "imagen_url": "https://guenergy.com/cdn/shop/files/transparent_for_site_4.png"
+ },
+ {
+  "clave": "gu-liquid-energy-cola",
+  "marca": "GU",
+  "producto": "Liquid Energy",
+  "sabor": "Cola",
+  "sabores": null,
+  "nombre": "Liquid Energy (Cola)",
+  "tipo": "gel",
+  "unidad": {
+   "ml": 51
+  },
+  "hidratos_g": 24,
+  "cafeina_mg": 40,
+  "sodio_mg": 75,
+  "sodio_origen": "etiqueta",
+  "verificado": true,
+  "fuente_url": "https://guenergy.com/products/liquid-energy",
+  "fuente_tipo": "etiqueta",
+  "verificado_at": "2026-11-29",
+  "visto": "2026-11-29",
+  "nota": "Panel oficial leído: paquete 51 ml, CH 24 g, sodio 75 mg, cafeína 40 mg.",
+  "imagen_url": "https://guenergy.com/cdn/shop/files/transparent_for_site_4.png"
+ },
+ {
+  "clave": "gu-liquid-energy-orange",
+  "marca": "GU",
+  "producto": "Liquid Energy",
+  "sabor": "Orange",
+  "sabores": null,
+  "nombre": "Liquid Energy (Orange)",
+  "tipo": "gel",
+  "unidad": {
+   "ml": 51
+  },
+  "hidratos_g": 24,
+  "cafeina_mg": 20,
+  "sodio_mg": 75,
+  "sodio_origen": "etiqueta",
+  "verificado": true,
+  "fuente_url": "https://guenergy.com/products/liquid-energy",
+  "fuente_tipo": "etiqueta",
+  "verificado_at": "2026-11-29",
+  "visto": "2026-11-29",
+  "nota": "Panel oficial leído: paquete 51 ml, CH 24 g, sodio 75 mg, cafeína 20 mg.",
+  "imagen_url": "https://guenergy.com/cdn/shop/files/transparent_for_site_4.png"
+ },
+ {
+  "clave": "gu-energy-waffle",
+  "marca": "GU",
+  "producto": "Energy Waffle",
+  "sabor": null,
+  "sabores": null,
+  "nombre": "Energy Waffle",
+  "tipo": "bar",
+  "unidad": {
+   "g": 30
+  },
+  "hidratos_g": null,
+  "cafeina_mg": null,
+  "sodio_mg": null,
+  "sodio_origen": null,
+  "verificado": false,
+  "fuente_url": "https://guenergy.com/products/gu-energy-waffle",
+  "fuente_tipo": "etiqueta",
+  "verificado_at": null,
+  "visto": "2026-11-29",
+  "nota": "Los paneles de Energy Waffle (6 sabores) son ilegibles a la resolución publicada; no leídos. Sin verificar.",
+  "imagen_url": null
+ }
 ]

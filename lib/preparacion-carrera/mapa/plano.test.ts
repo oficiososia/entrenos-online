@@ -106,3 +106,66 @@ describe("lo que pinta el mapa", () => {
     expect(planosDeLaCarrera({ ...comun, salida: null, mapaBase, lineas: {} })).toEqual([]);
   });
 });
+
+describe("etiquetas enteras y sitios de la logística (29-nov)", () => {
+  it("el nombre NO se corta: va entero, en líneas, y la caja cabe en el lienzo", () => {
+    const largo = "Ciutat de les Arts i les Ciències, sobre el lago del Hemisfèric, Valencia";
+    const p = planoParaPintar(entrada({ meta: { lat: 39.0001, lon: 3.0008, lugar: largo }, salida: { lat: 39.0001, lon: 3.0008, lugar: largo } }));
+    const e = p.extremos[0]!;
+    expect(e.nombre).toBe(largo);
+    expect(e.lineas.join(" ")).toBe(largo);
+    expect(e.lineas.length).toBeGreaterThan(1);
+    expect(e.lineas.every((l) => !l.includes("…"))).toBe(true);
+    expect(e.caja.x).toBeGreaterThanOrEqual(0);
+    expect(e.caja.x + e.caja.ancho).toBeLessThanOrEqual(p.base.ancho);
+  });
+
+  it("enLineas parte por palabras y una palabra larga va entera", async () => {
+    const { enLineas } = await import("./plano");
+    expect(enLineas("Plaça de la Marató, Valencia", 12)).toEqual(["Plaça de la", "Marató,", "Valencia"]);
+    expect(enLineas("Supercalifragilisticoespialidoso", 5)).toEqual(["Supercalifragilisticoespialidoso"]);
+  });
+
+  it("los sitios situados van al mapa con su etiqueta; los que no tienen coordenadas, no", async () => {
+    const { sitiosDelMapa } = await import("./plano");
+    const s = sitiosDelMapa({
+      consigna: { lugar: "Carpas", lat: 39.001, lon: 3.0004 },
+      cajones: { lugar: "Sin situar" },
+      encuentro: { puntos: [{ nombre: "A", lugar: "Rotonda", lat: 39.002, lon: 3.0004 }] },
+    });
+    expect(s.map((x) => [x.tipo, x.letra])).toEqual([
+      ["consigna", null],
+      ["encuentro", "A"],
+    ]);
+    const p = planoParaPintar(entrada({ sitios: s }));
+    expect(p.sitios.map((x) => x.etiqueta)).toEqual(["CONSIGNA", "ENCUENTRO A"]);
+    expect(p.sitios[1]!.lugar).toBe("Rotonda");
+  });
+
+  it("la línea reconstruida lo dice y atribuye el trazado a OSM", () => {
+    const p = planoParaPintar(entrada({ trazado_de_osm: true, trazado_reconstruido: true }));
+    expect(p.nota).toContain("reconstruido");
+    expect(p.credito).toContain("Trazado © OpenStreetMap");
+  });
+
+  it("con sitios y base de la salida y la meta, ese mapa va tras el del recorrido (con su trozo de línea)", () => {
+    const mapaBase: MapaBaseDeLaCarrera = { version: 1, recogido_at: "2026-11-29", teselas: "x", mapas: { carrera: base(BUCLE), salida_meta: base(IDA.slice(0, 5)) } };
+    const lineas = lineasDelMapaDe({ altimetria: { carrera: { trazado: codificarTrazado(BUCLE), vueltas: 1, distancia_km: 10, procedencia: { track_fuente: "osm_reconstruido" } } } });
+    expect(lineas.carrera).toMatchObject({ de_osm: true, reconstruido: true });
+    const planos = planosDeLaCarrera({
+      mapaBase,
+      lineas,
+      triatlon: false,
+      salida: { lat: 39, lon: 3, lugar: "Salida" },
+      meta: { lat: 39, lon: 3.0008, lugar: "Meta" },
+      distancias: { carrera: 10 },
+      puestos: {},
+      lugares: [],
+      sitios: [{ lat: 39.0005, lon: 3.0004, tipo: "consigna", letra: null, lugar: "Carpas" }],
+    });
+    expect(planos.map((p) => p.clave)).toEqual(["carrera", "salida_meta"]);
+    expect(planos[1]!.linea).not.toBeNull();
+    // Sin sitios, solo el del recorrido (como hasta hoy).
+    expect(planosDeLaCarrera({ mapaBase, lineas, triatlon: false, salida: null, meta: null, distancias: {}, puestos: {}, lugares: [] }).map((p) => p.clave)).toEqual(["carrera"]);
+  });
+});

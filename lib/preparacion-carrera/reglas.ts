@@ -44,7 +44,7 @@ export const REGLAS_VERSION = "pc-reglas-1.1";
 /** Certeza del brief (estilo GRADE). `ausente`: no hay estudio; el valor es extrapolado o propuesta. */
 export type Grado = "alta" | "moderada" | "baja" | "muy_baja" | "ausente";
 
-export const IDS_DE_REGLA = ["R1", "R2", "R3", "R4", "R5", "R6", "R7", "R8", "R9", "R10", "R11", "R12", "H1", "H2", "AV", "TM"] as const;
+export const IDS_DE_REGLA = ["R1", "R2", "R3", "R4", "R5", "R6", "R7", "R8", "R9", "R10", "R11", "R12", "H1", "H2", "AV", "TM", "RD"] as const;
 export type IdDeRegla = (typeof IDS_DE_REGLA)[number];
 
 export interface Parametro<T> {
@@ -256,6 +256,37 @@ export const PARAMETROS_POR_DEFECTO = {
     /** Lo que se reparte en la carrera a pie y en la bici (P10: gominolas sí, barritas solo en la bici). La bebida, nunca (P1, H-04): ni aunque se ponga aquí. */
     tipos_en_carrera_a_pie: p<TipoDeProducto[]>(["gel", "gominola"], "ausente", "decisión del dueño (29-nov, P10)", { propuesta: true }),
     tipos_en_bici: p<TipoDeProducto[]>(["gel", "gominola", "barrita"], "ausente", "decisión del dueño (29-nov, P10)", { propuesta: true }),
+  },
+  /**
+   * EL RITMO POR DESNIVEL (`ritmo-por-desnivel.ts`, docs/specs/preparar-carrera/
+   * RITMO-POR-DESNIVEL.md): el perfil en tramos de subida, bajada y llano, y en cada uno el
+   * ritmo que sale del tiempo objetivo de R7 repartido por el COSTE de correr con esa
+   * pendiente (el polinomio de Minetti 2002, coste por metro relativo al llano). La suma de
+   * los tramos es el tiempo de R7. Sin `rango_editable` todavía: la revisión no los enseña
+   * hasta que el ritmo por tramos salga en el informe (al cablearlo, ver el doc §6).
+   */
+  RD: {
+    /** C(i) = a·i⁵ + b·i⁴ + c·i³ + d·i² + e·i + f, J·kg⁻¹·m⁻¹, i = pendiente en tanto por uno (subida > 0). */
+    coeficientes_coste: p<[number, number, number, number, number, number]>(
+      [155.4, -30.4, -43.3, 46.3, 19.5, 3.6],
+      "baja",
+      "Minetti 2002 (10 corredores de montaña en cinta, de −45 % a +45 %): medido en cinta, aplicado a repartir el ritmo de un popular en carretera",
+      { extrapolado: true },
+    ),
+    /** El polinomio solo vale donde se midió: fuera, el valor del borde. */
+    pendiente_tope: p(0.45, "moderada", "Minetti 2002: rango medido de −0,45 a +0,45"),
+    /** 1 = el modelo tal cual; 0 = las bajadas no se corren más rápido que el llano. */
+    factor_en_bajada: p(1, "ausente", "1 = el modelo de Minetti 2002 sin tocar; el propio estudio avisa de que en bajada su velocidad máxima estimada supera la de las carreras", {
+      propuesta: true,
+    }),
+    /** Un tramo es de subida o de bajada si su pendiente media pasa de esto (%); si no, llano. */
+    umbral_pendiente_pct: p(1, "ausente", "propuesta del diseño del 29-nov (RITMO-POR-DESNIVEL §3), sin estudio", { propuesta: true }),
+    /** Ningún tramo más corto que esto (m): uno más corto se junta con el vecino. */
+    tramo_minimo_m: p(1000, "ausente", "propuesta del diseño del 29-nov: un tramo se tiene que poder correr y leer", { propuesta: true }),
+    /** Media móvil de la altitud antes de medir la pendiente (m): quita el ruido del DEM. */
+    suavizado_m: p(400, "ausente", "propuesta del diseño del 29-nov, sin estudio", { propuesta: true }),
+    /** Como mucho tantos tramos: con más, se juntan los más cortos. */
+    tramos_max: p(12, "ausente", "propuesta del diseño del 29-nov: lo que cabe en una tabla del A4", { propuesta: true }),
   },
 };
 

@@ -423,6 +423,11 @@
   vertical-align: top;
 }
 
+/* Nuestro dibujo del producto (por tipo y en el color del sabor), en línea delante de «Qué». */
+.tomas-dibujo {
+  margin: -2px 4px 0 0;
+}
+
 .tomas-tabla tr {
   break-inside: avoid;
   page-break-inside: avoid;

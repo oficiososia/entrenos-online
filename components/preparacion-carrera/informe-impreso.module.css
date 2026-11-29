@@ -1,4 +1,5 @@
 /* ESPEJO de entrenos-atleta/components/preparacion-carrera/informe-impreso.module.css — idéntico. Nace en Nexo; lo vigila `npm run espejo:check` del atleta (COPIAS_EN_EL_ENTRENADOR). */
+/* ORIGINAL; entrenos-online/components/preparacion-carrera/informe-impreso.module.css es su ESPEJO idéntico (`COPIAS_EN_EL_ENTRENADOR`, `npm run espejo:check`). */
 /*
  * EL INFORME DE CARRERA en papel (A4) y en pantalla. Siempre en CLARO
  * (`color-scheme: light`): es un documento para imprimir y guardar en PDF,
@@ -281,6 +282,11 @@
 .num {
   /* Sin tabular-nums: en Schibsted Grotesk ensancha la coma y los dos puntos («22 , 4», «3 : 41»). */
   white-space: nowrap;
+}
+
+/* Nuestro dibujo del producto (por tipo y en el color del sabor), en línea delante de «Qué». */
+.dibujo {
+  margin: -2px 4px 0 0;
 }
 
 .destacada td {

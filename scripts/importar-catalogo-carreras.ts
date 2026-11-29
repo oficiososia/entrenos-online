@@ -31,7 +31,9 @@
  *       Después, la SALIDA y la META: `logistica.salida/meta.lugar` + ciudad con
  *       Nominatim, solo en las que tienen `lugar` y no tienen lat/lon, y solo si
  *       caen a menos de 15 km de la sede (`elegirLugarOsm`). Se guardan en la
- *       base (`logistica.salida.lat/lon`), nunca en el fichero.
+ *       base (`logistica.salida.lat/lon`), nunca en el fichero. Y los SITIOS del
+ *       mapa (consigna, cajones, puntos de encuentro: `sitiosDeLaLogistica`), con
+ *       su `referencia` (o su `lugar`), igual.
  *
  * LA LOGÍSTICA (`carreras_catalogo.logistica`, migración 20261128100000): viene
  * del fichero SIN coordenadas; las que ya puso `--coordenadas` se conservan si
@@ -62,7 +64,8 @@ import {
   type LugarOsm,
   type SedeOsm,
 } from "@/lib/preparacion-carrera/coordenadas";
-import { conservarCoordenadas, logisticaDesdeJson, type Logistica } from "@/lib/preparacion-carrera/logistica";
+import { CLAVE_EN_EXTRA } from "@/lib/preparacion-carrera/perfil/altimetria";
+import { conCoordenadas, conservarCoordenadas, logisticaDesdeJson, sitiosDeLaLogistica, type Logistica } from "@/lib/preparacion-carrera/logistica";
 import { TABLAS_PREPARAR } from "@/lib/preparacion-carrera/modelo";
 
 const arg = (k: string) => process.argv.find((a) => a.startsWith(`--${k}=`))?.slice(k.length + 3);
@@ -139,6 +142,9 @@ async function main(): Promise<void> {
     f.logistica = conLogistica ? conservarCoordenadas(f.logistica, porClave.get(f.clave)?.logistica) : null;
     // El enlace de los puestos a los productos lo pone scripts/catalogo/productos-nutricion.ts: se conserva.
     f.avituallamientos = conservarProductosRef(f.avituallamientos, porClave.get(f.clave)?.avituallamientos);
+    // El perfil y la línea del mapa (`extra.altimetria`) los pone scripts/catalogo/perfiles-de-desnivel.ts: se conservan.
+    const altimetria = (porClave.get(f.clave)?.extra as Record<string, unknown> | null | undefined)?.[CLAVE_EN_EXTRA];
+    if (altimetria !== undefined) f.extra = { ...f.extra, [CLAVE_EN_EXTRA]: altimetria };
   }
   const paraLaBase = (f: FilaDelCatalogo): Partial<FilaDelCatalogo> => {
     if (conLogistica) return f;
@@ -271,6 +277,28 @@ async function salidaYMeta(sb: SupabaseClient): Promise<void> {
       } else {
         cuenta.noEncontradas++;
         console.log(`  ? ${f.clave} ${punto}: «${p.lugar}» no encontrado`);
+      }
+    }
+    // Los sitios del mapa (consigna, cajones, puntos de encuentro): lo mismo, con su `referencia`.
+    for (const s of sitiosDeLaLogistica(nueva)) {
+      if (s.lat !== null && s.lon !== null) continue;
+      if (f.lat === null || f.lon === null) {
+        cuenta.sinSede++;
+        continue;
+      }
+      cuenta.buscadas++;
+      const r = await lugarOsm(s.buscar, f.ciudad, f.pais, { lat: f.lat, lon: f.lon });
+      if (r.estado === "ok") {
+        cuenta.encontradas++;
+        console.log(`  ${APPLY ? "✓" : "·"} ${f.clave} ${s.clave}: «${s.buscar}» → ${r.lat.toFixed(5)}, ${r.lon.toFixed(5)} (a ${(r.distanciaSedeM / 1000).toFixed(1)} km de la sede) · ${r.nombre}`);
+        Object.assign(nueva, conCoordenadas(nueva, s.clave, r.lat, r.lon));
+        cambia = true;
+      } else if (r.estado === "lejos") {
+        cuenta.lejos++;
+        console.log(`  ! ${f.clave} ${s.clave}: «${s.buscar}» sale a ${(r.distanciaSedeM / 1000).toFixed(1)} km de la sede (${r.nombre}): NO se escribe`);
+      } else {
+        cuenta.noEncontradas++;
+        console.log(`  ? ${f.clave} ${s.clave}: «${s.buscar}» no encontrado`);
       }
     }
     if (cambia && APPLY) {

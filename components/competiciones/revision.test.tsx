@@ -180,7 +180,7 @@ describe("las tomas: «✎ resp» de Tomas y de Cafeína", () => {
     const cifras = screen.getByRole("heading", { name: "Cifras" }).closest("section")!;
     expect(cifras.textContent).toContain("Tomas");
     expect(cifras.textContent).toContain("desde km 21");
-    expect(cifras.textContent).toContain("Gel 100 · Maurten · Gel 100 CAF 100 · Maurten");
+    expect(cifras.textContent).toContain("Maurten · Gel 100; Maurten · Gel 100 CAF 100");
   });
 
   it("✎ en Tomas abre el selector y guarda `respuesta.productos` (versión nueva)", async () => {
@@ -191,7 +191,7 @@ describe("las tomas: «✎ resp» de Tomas y de Cafeína", () => {
     const fila = within(cifras).getAllByRole("row").find((r) => r.textContent?.startsWith("Tomas"))!;
     fireEvent.click(within(fila).getByRole("button", { name: "✎ resp" }));
     const dialogo = await screen.findByRole("dialog");
-    fireEvent.click(within(dialogo).getByRole("button", { name: "Quitar Gel 100 CAF 100 · Maurten" }));
+    fireEvent.click(within(dialogo).getByRole("button", { name: "Quitar Maurten · Gel 100 CAF 100" }));
     fireEvent.click(within(dialogo).getByRole("button", { name: "Cambiar y regenerar" }));
     await vi.waitFor(() => expect(cambiarRespuestaAction).toHaveBeenCalledWith(datos.informeId, 1, "productos", [{ ref: ID_GEL }]));
   });
@@ -213,7 +213,7 @@ describe("las tomas: «✎ resp» de Tomas y de Cafeína", () => {
   });
 
   it("los productos de la respuesta, en una línea", () => {
-    expect(textoDeLosProductos([{ ref: ID_GEL }, { libre: { tipo: "gel", nombre: null, hidratos_g: 20, cafeina_mg: 0, sodio_mg: null } }], CATALOGO_DE_MUESTRA)).toBe("Gel 100 · Maurten · gel (20 g, de su envase)");
+    expect(textoDeLosProductos([{ ref: ID_GEL }, { libre: { tipo: "gel", nombre: null, hidratos_g: 20, cafeina_mg: 0, sodio_mg: null } }], CATALOGO_DE_MUESTRA)).toBe("Maurten · Gel 100; gel (20 g, de su envase)");
     expect(textoDeLosProductos([])).toBe("ninguno");
   });
 });

@@ -101,7 +101,15 @@ export interface CifrasOficiales extends CifrasDelDesnivel {
   cita: string | null;
 }
 
-export type FuenteDelTrack = "organizador_gpx" | "organizador_kml" | "organizador_kmz" | "organizador_tcx" | "osm_relacion";
+/**
+ * De dónde sale la línea: el track del organizador; una relación de rutas de OSM; o
+ * `osm_reconstruido`, la rehecha sobre las calles de OSM con la descripción OFICIAL del
+ * recorrido (`reconstruir-trazado.ts`; `track_url` es entonces esa descripción).
+ */
+export type FuenteDelTrack = "organizador_gpx" | "organizador_kml" | "organizador_kmz" | "organizador_tcx" | "osm_relacion" | "osm_reconstruido";
+
+/** ¿La línea es de OpenStreetMap (y se atribuye «© OpenStreetMap»)? */
+export const esLineaDeOsm = (f: FuenteDelTrack | null | undefined): boolean => f === "osm_relacion" || f === "osm_reconstruido";
 
 export interface ProcedenciaDeLaAltimetria {
   /** De dónde salen el D+ y el D− que se enseñan (los dos de la misma). */
@@ -387,7 +395,7 @@ const txt = (v: unknown): string | null => (typeof v === "string" && v.trim() ? 
 const esObjeto = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 
 const FUENTES = ["oficial", "calculado_track", "calculado_dem"] as const;
-const FUENTES_DEL_TRACK: readonly FuenteDelTrack[] = ["organizador_gpx", "organizador_kml", "organizador_kmz", "organizador_tcx", "osm_relacion"];
+const FUENTES_DEL_TRACK: readonly FuenteDelTrack[] = ["organizador_gpx", "organizador_kml", "organizador_kmz", "organizador_tcx", "osm_relacion", "osm_reconstruido"];
 
 function tramoDe(v: unknown): AltimetriaDelTramo | null {
   if (!esObjeto(v) || !esObjeto(v.procedencia)) return null;

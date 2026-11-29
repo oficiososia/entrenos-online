@@ -9,7 +9,13 @@
  * Tomas y Cafeína, que enmiendan `respuesta.productos` / `respuesta.cafeina_*`
  * y abren otra versión).
  *
- * Del catálogo se elige cualquiera activo: el «sin verificar» se marca y NO
+ * Del catálogo se elige por MARCA → PRODUCTO → SABOR (decisión del dueño,
+ * 29-nov; `marcasDelCatalogo` de `lib/preparacion-carrera/productos-variantes.ts`,
+ * el mismo árbol que el selector de Nexo): el sabor solo se pregunta si el
+ * producto tiene más de una variante con cifras distintas. Buscar es el
+ * atajo (`variantesQueCasan`). Cada producto lleva NUESTRO dibujo
+ * (`DibujoDelProducto`, por tipo y en el color del sabor; nunca la foto de la
+ * marca). Se elige cualquiera activo: el «sin verificar» se marca y NO
  * cuenta en las tomas (`tomas.ts`); «Escribir sus cifras» lo convierte en
  * una entrada libre con su nombre ya puesto (las cifras del envase son las
  * que cuentan). Las marcas del entrenador (⚠: sin verificar, sodio derivado
@@ -22,6 +28,7 @@
 import * as React from "react";
 
 import { OptionButton } from "@/components/athletes/athlete-fields";
+import { DibujoDelProducto } from "@/components/preparacion-carrera/dibujo-del-producto";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -41,20 +48,19 @@ import {
   type ProductoLibre,
   type TipoDeProducto,
 } from "@/lib/preparacion-carrera/productos";
+import {
+  cifrasCortas,
+  COLOR_NEUTRO,
+  colorDeLaVariante,
+  etiquetaDelSabor,
+  marcasDelCatalogo,
+  nombreDeLaVariante,
+  textoDeLosSabores,
+  variantesQueCasan,
+  type ProductoDeLaMarca,
+} from "@/lib/preparacion-carrera/productos-variantes";
 
 /* ── Lo puro (con sus pruebas) ───────────────────────────────────────────── */
-
-const sinTildes = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
-
-/** Los del catálogo que casan con lo escrito (marca, nombre o tipo; todas las palabras, sin tildes). */
-export function productosQueCasan(catalogo: readonly ProductoDeNutricion[], busca: string): ProductoDeNutricion[] {
-  const palabras = sinTildes(busca.trim()).split(/\s+/).filter(Boolean);
-  if (palabras.length === 0) return [...catalogo];
-  return catalogo.filter((p) => {
-    const todo = sinTildes(`${p.marca} ${p.nombre} ${TIPO_DEL_PRODUCTO[p.tipo]} ${p.tipo}`);
-    return palabras.every((x) => todo.includes(x));
-  });
-}
 
 /** Lo que se teclea de una entrada libre (texto tal cual). */
 export interface CamposDelLibre {
@@ -134,20 +140,27 @@ function FilaDelElegido({
 }) {
   const del = esDelCatalogo(elegido) ? (catalogo.find((c) => c.id.toLowerCase() === elegido.ref.toLowerCase()) ?? null) : null;
   const libre = esDelCatalogo(elegido) ? null : elegido.libre;
-  const nombre = del ? `${del.nombre} · ${del.marca}` : libre ? (libre.nombre ?? `${TIPO_DEL_PRODUCTO[libre.tipo]} sin nombre`) : "No está en el catálogo";
+  const nombre = del ? nombreDeLaVariante(del) : libre ? (libre.nombre ?? `${TIPO_DEL_PRODUCTO[libre.tipo]} sin nombre`) : "No está en el catálogo";
   const unidad = del ? unidadDelProducto(del) : null;
+  // El sabor va en el nombre; los que comparten la fila («sabores: naranja, limón»), debajo.
+  const sabores = del && !del.sabor && (del.sabores?.length ?? 0) > 1 ? textoDeLosSabores(del) : null;
+  const tipo = del?.tipo ?? libre?.tipo ?? "gel";
   const hidratos = del ? (del.verificado ? del.hidratos_g : null) : (libre?.hidratos_g ?? null);
   const cafeina = del ? (del.verificado ? del.cafeina_mg : null) : (libre?.cafeina_mg ?? null);
   const sodio = del ? (del.verificado ? del.sodio_mg : null) : (libre?.sodio_mg ?? null);
   const derivado = !!del && del.verificado && del.sodio_origen === "derivado_de_sal" && del.sodio_mg !== null;
   return (
     <tr className="border-t border-border align-middle first:border-t-0">
+      <td className="w-10 py-1.5 pl-2">
+        <DibujoDelProducto tipo={tipo} color={del ? colorDeLaVariante(del) : COLOR_NEUTRO} tamano={32} />
+      </td>
       <td className="px-2 py-1.5">
         <span className="font-medium text-foreground">{nombre}</span>
         <span className="block text-xs text-muted-foreground">
           {libre ? "escrito de su envase · " : ""}
-          {TIPO_DEL_PRODUCTO[del?.tipo ?? libre?.tipo ?? "gel"]}
+          {TIPO_DEL_PRODUCTO[tipo]}
           {unidad ? ` · ${unidad}` : ""}
+          {sabores ? ` · ${sabores}` : ""}
         </span>
         {del && !del.verificado ? (
           <span className="mt-1 flex flex-wrap items-center gap-1.5">
@@ -178,6 +191,154 @@ function FilaDelElegido({
   );
 }
 
+/* ── Elegir del catálogo: marca → producto → sabor ───────────────────────── */
+
+const toque = "flex min-h-11 w-full items-center gap-3 rounded-md border border-border bg-background px-2.5 py-2 text-left text-sm foco hover:bg-muted/60 disabled:opacity-50";
+
+/** Lo que se lee de una variante en una lista: tipo · unidad · cifras, o «sin verificar». */
+function DetalleDeLaVariante({ p, conSabores = true }: { p: ProductoDeNutricion; conSabores?: boolean }) {
+  const unidad = unidadDelProducto(p);
+  const sabores = conSabores && !p.sabor && (p.sabores?.length ?? 0) > 1 ? textoDeLosSabores(p) : null;
+  return (
+    <span className="block text-xs text-muted-foreground">
+      {TIPO_DEL_PRODUCTO[p.tipo]}
+      {unidad ? ` · ${unidad}` : ""} · <span className="tabular-nums">{cifrasCortas(p)}</span>
+      {sabores ? ` · ${sabores}` : ""}
+      {p.verificado ? null : <span className="text-amber-700 dark:text-amber-400"> · sin verificar · no cuenta</span>}
+    </span>
+  );
+}
+
+function ElegirDelCatalogo({
+  catalogo,
+  elegidos,
+  disabled,
+  elegir,
+}: {
+  catalogo: readonly ProductoDeNutricion[];
+  elegidos: ReadonlySet<string>;
+  disabled: boolean;
+  elegir: (p: ProductoDeNutricion) => void;
+}) {
+  const [busca, setBusca] = React.useState("");
+  const [marca, setMarca] = React.useState<string | null>(null);
+  const [producto, setProducto] = React.useState<string | null>(null);
+  const arbol = React.useMemo(() => marcasDelCatalogo(catalogo), [catalogo]);
+  const deLaMarca = arbol.find((m) => m.marca === marca) ?? null;
+  const elProducto = deLaMarca?.productos.find((p) => p.clave === producto) ?? null;
+  const libre = (p: ProductoDeNutricion) => !elegidos.has(p.id.toLowerCase());
+  const tomar = (p: ProductoDeNutricion) => {
+    elegir(p);
+    setBusca("");
+    setMarca(null);
+    setProducto(null);
+  };
+  const tocarProducto = (p: ProductoDeLaMarca) => (p.preguntarSabor ? setProducto(p.clave) : tomar(p.unica));
+  const casan = busca.trim() ? variantesQueCasan(catalogo, busca).filter(libre) : [];
+
+  return (
+    <div className="flex flex-col gap-2">
+      <Input type="search" value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar marca, producto o sabor…" disabled={disabled} className="h-11" autoComplete="off" aria-label="Buscar en el catálogo" />
+
+      {busca.trim() ? (
+        <ul aria-label="Lo que casa" className="flex max-h-72 flex-col gap-1 overflow-y-auto">
+          {casan.length === 0 ? (
+            <li className="px-1 py-2 text-sm text-muted-foreground">Nada.</li>
+          ) : (
+            casan.map((p) => (
+              <li key={p.id}>
+                <button type="button" disabled={disabled} onClick={() => tomar(p)} className={toque}>
+                  <DibujoDelProducto tipo={p.tipo} color={colorDeLaVariante(p)} tamano={32} />
+                  <span className="min-w-0">
+                    <span className="font-medium text-foreground">{nombreDeLaVariante(p)}</span>
+                    <DetalleDeLaVariante p={p} />
+                  </span>
+                </button>
+              </li>
+            ))
+          )}
+        </ul>
+      ) : (
+        <>
+          {marca ? (
+            <nav aria-label="Dónde estás" className="flex flex-wrap items-center gap-1 text-sm">
+              <Button variant="ghost" size="lg" className="min-h-11" disabled={disabled} onClick={() => {
+                  setMarca(null);
+                  setProducto(null);
+                }}>
+                ‹ Marcas
+              </Button>
+              {elProducto ? (
+                <Button variant="ghost" size="lg" className="min-h-11" disabled={disabled} onClick={() => setProducto(null)}>
+                  ‹ {marca}
+                </Button>
+              ) : null}
+              <span className="font-medium text-foreground">{elProducto ? elProducto.producto : marca}</span>
+            </nav>
+          ) : null}
+
+          {!deLaMarca ? (
+            <ul aria-label="Marcas" className="grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-6">
+              {arbol.map((m) => {
+                const primero = m.productos[0]!.unica;
+                const quedan = m.productos.some((p) => p.variantes.some(libre));
+                return (
+                  <li key={m.marca}>
+                    <button
+                      type="button"
+                      disabled={disabled || !quedan}
+                      onClick={() => setMarca(m.marca)}
+                      className="flex h-full min-h-24 w-full flex-col items-center justify-center gap-1 rounded-md border border-border bg-background p-2 text-center text-sm foco hover:bg-muted/60 disabled:opacity-50"
+                    >
+                      <DibujoDelProducto tipo={primero.tipo} color={colorDeLaVariante(primero)} marca={m.marca} tamano={48} />
+                      <span className="font-medium leading-tight text-foreground">{m.marca}</span>
+                      <span className="text-xs tabular-nums text-muted-foreground">{m.productos.length}</span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          ) : !elProducto ? (
+            <ul aria-label={`Productos de ${deLaMarca.marca}`} className="grid gap-1 sm:grid-cols-2">
+              {deLaMarca.productos.map((p) => (
+                <li key={p.clave}>
+                  <button type="button" disabled={disabled || !p.variantes.some(libre)} onClick={() => tocarProducto(p)} className={toque}>
+                    <DibujoDelProducto tipo={p.tipo} color={colorDeLaVariante(p.unica)} tamano={32} />
+                    <span className="min-w-0">
+                      <span className="font-medium text-foreground">{p.producto}</span>
+                      {p.preguntarSabor ? (
+                        <span className="block text-xs text-muted-foreground">
+                          {TIPO_DEL_PRODUCTO[p.tipo]} · {p.variantes.length} sabores ›
+                        </span>
+                      ) : (
+                        <DetalleDeLaVariante p={p.unica} />
+                      )}
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <ul aria-label={`Sabores de ${elProducto.producto}`} className="grid gap-1 sm:grid-cols-2">
+              {elProducto.variantes.map((v) => (
+                <li key={v.id}>
+                  <button type="button" disabled={disabled || !libre(v)} onClick={() => tomar(v)} className={toque}>
+                    <DibujoDelProducto tipo={v.tipo} color={colorDeLaVariante(v)} tamano={32} />
+                    <span className="min-w-0">
+                      <span className="font-medium text-foreground">{etiquetaDelSabor(v) ?? v.nombre}</span>
+                      <DetalleDeLaVariante p={v} conSabores={false} />
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
 /* ── El selector ─────────────────────────────────────────────────────────── */
 
 export function EditorDeProductos({
@@ -195,12 +356,10 @@ export function EditorDeProductos({
   /** Las marcas ⚠ del entrenador (sodio derivado, discrepancia). */
   conAvisos?: boolean;
 }) {
-  const [busca, setBusca] = React.useState("");
   const [libre, setLibre] = React.useState<CamposDelLibre | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   const lleno = valor.length >= MAX_PRODUCTOS_ELEGIDOS;
   const elegidos = new Set(valor.filter(esDelCatalogo).map((x) => x.ref.toLowerCase()));
-  const casan = productosQueCasan(catalogo, busca).filter((p) => !elegidos.has(p.id.toLowerCase()));
 
   const poner = (v: ProductoElegido[]) => {
     setError(null);
@@ -224,6 +383,9 @@ export function EditorDeProductos({
           <table className="w-full text-sm" aria-label="Productos elegidos">
             <thead className="bg-muted/50 text-left text-xs text-muted-foreground">
               <tr>
+                <th scope="col" className="w-10 py-1.5 pl-2">
+                  <span className="sr-only">Dibujo</span>
+                </th>
                 <th scope="col" className="px-2 py-1.5 font-medium">Producto</th>
                 <th scope="col" className="px-2 py-1.5 text-right font-medium">Hidratos</th>
                 <th scope="col" className="px-2 py-1.5 text-right font-medium">Cafeína</th>
@@ -254,41 +416,11 @@ export function EditorDeProductos({
       ) : null}
 
       {!lleno && libre === null ? (
-        <div className="flex flex-col gap-1.5">
-          <div className="flex flex-wrap items-center gap-2">
-            <Input type="search" value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar gel, bebida o barrita…" disabled={disabled} className="h-11 min-w-0 flex-1" autoComplete="off" aria-label="Buscar en el catálogo" />
-            <Button variant="outline" size="lg" className="min-h-11" disabled={disabled} onClick={() => setLibre({ ...LIBRE_VACIO })}>
-              + Uno que no está
-            </Button>
-          </div>
-          <ul aria-label="Catálogo de productos" className="max-h-56 overflow-y-auto rounded-md border border-border">
-            {casan.length === 0 ? (
-              <li className="px-3 py-3 text-sm text-muted-foreground">Nada.</li>
-            ) : (
-              casan.map((p) => (
-                <li key={p.id} className="border-t border-border first:border-t-0">
-                  <button
-                    type="button"
-                    disabled={disabled}
-                    onClick={() => poner([...valor, { ref: p.id }])}
-                    className="flex min-h-11 w-full flex-wrap items-baseline gap-x-2 px-3 py-1.5 text-left text-sm hover:bg-muted/60 foco"
-                  >
-                    <span className="font-medium text-foreground">{p.nombre}</span>
-                    <span className="text-muted-foreground">· {p.marca}</span>
-                    <span className="text-muted-foreground">· {TIPO_DEL_PRODUCTO[p.tipo]}</span>
-                    {p.verificado ? (
-                      <span className="tabular-nums text-muted-foreground">
-                        · {cifra(p.hidratos_g, "g")}
-                        {p.cafeina_mg ? ` · ${p.cafeina_mg} mg cafeína` : ""}
-                      </span>
-                    ) : (
-                      <span className="text-amber-700 dark:text-amber-400">· sin verificar</span>
-                    )}
-                  </button>
-                </li>
-              ))
-            )}
-          </ul>
+        <div className="flex flex-col gap-2">
+          {catalogo.length > 0 ? <ElegirDelCatalogo catalogo={catalogo} elegidos={elegidos} disabled={disabled} elegir={(p) => poner([...valor, { ref: p.id }])} /> : null}
+          <Button variant="outline" size="lg" className="min-h-11 self-start" disabled={disabled} onClick={() => setLibre({ ...LIBRE_VACIO })}>
+            + Uno que no está
+          </Button>
         </div>
       ) : null}
 

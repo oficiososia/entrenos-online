@@ -40,7 +40,7 @@ describe("las filas de las tomas (lo que pintan el A4 y el denso)", () => {
   it("una fila por toma, con km, hora de carrera en h:mm, producto con su marca, hidratos y cafeína solo si lleva", () => {
     const filas = filasDeLasTomas(t);
     expect(filas.length).toBe(t.tramos[0]!.tomas.length);
-    expect(filas[0]).toMatchObject({ tramo: "carrera", hora: "0:20", que: "Tu gel · Gel 100 · Maurten", hidratos: "25 g", cafeina: null, donde: "tuyo" });
+    expect(filas[0]).toMatchObject({ tramo: "carrera", hora: "0:20", que: "Tu gel · Maurten · Gel 100", hidratos: "25 g", cafeina: null, donde: "tuyo" });
     expect(filas.some((f) => f.cafeina === "100 mg")).toBe(true);
     expect(filas.every((f) => /^\d+:\d{2}(–\d+:\d{2})?$/.test(f.hora))).toBe(true);
   });
@@ -52,7 +52,7 @@ describe("las filas de las tomas (lo que pintan el A4 y el denso)", () => {
   it("llevas: las tomas propias más la reserva (TM.reserva_unidades = 1)", () => {
     const l = loQueLleva(t);
     expect(l.every((x) => x.reserva === 1)).toBe(true);
-    expect(textoDeLoQueLleva(l[0]!)).toMatch(/^\d+ × Gel 100 · Maurten \(1 de reserva\)$/);
+    expect(textoDeLoQueLleva(l[0]!)).toMatch(/^\d+ × Maurten · Gel 100 \(1 de reserva\)$/);
   });
 
   it("lo que da la carrera, para la PERSONA: el texto literal de la organización, sin la marca probable ni sus cifras; el motivo, que no es lo suyo", () => {
@@ -71,7 +71,7 @@ describe("las filas de las tomas (lo que pintan el A4 y el denso)", () => {
 
   it("para el ENTRENADOR, la marca probable y sus cifras (solo él la ve)", () => {
     const c = filasDeLaCarrera(t, "entrenador");
-    expect(c[0]!.dice).toBe("«gel de naranja sin cafeína»; probablemente es Liquid Gel Orange (naranja) · Enervit");
+    expect(c[0]!.dice).toBe("«gel de naranja sin cafeína»; probablemente es Enervit · Liquid Gel Orange (naranja)");
     expect(c[0]!.info).toBe("Da 30 g; el tuyo, 25 g");
     expect(c[1]!.dice).toContain("(25 mg de cafeína)");
     expect(c[0]!.porque).toBe(filasDeLaCarrera(t)[0]!.porque);
@@ -89,7 +89,7 @@ describe("las filas de las tomas (lo que pintan el A4 y el denso)", () => {
     const probable = filasDeLaCarrera(tomasDe({ ...RESPUESTAS_CON_TOMAS, productos: [{ ref: ID_NARANJA_CARRERA }] }));
     expect(probable[0]).toMatchObject({ cuenta: false, dice: "«gel de naranja sin cafeína»", porque: "No cuenta en tu plan: la organización no confirma qué producto es → sigue con el tuyo" });
     const confirmado = tomasDe({ ...RESPUESTAS_CON_TOMAS, productos: [{ ref: ID_NARANJA_CARRERA }] }, (x) => (x.da === "geles" ? { ...x, certeza: "confirmado" } : x));
-    expect(filasDeLaCarrera(confirmado)[0]).toMatchObject({ cuenta: true, dice: "«gel de naranja sin cafeína» · Liquid Gel Orange (naranja) · Enervit", porque: "Es el que usas: cuenta como toma" });
+    expect(filasDeLaCarrera(confirmado)[0]).toMatchObject({ cuenta: true, dice: "«gel de naranja sin cafeína» · Enervit · Liquid Gel Orange (naranja)", porque: "Es el que usas: cuenta como toma" });
     expect(filasDeLasTomas(confirmado).some((f) => f.donde === "puesto")).toBe(true);
   });
 
@@ -131,8 +131,8 @@ describe("las filas de las tomas (lo que pintan el A4 y el denso)", () => {
   it("lo que no entra: la bebida (bebe según la sed) y el sin verificar (escribe las cifras de tu paquete)", () => {
     const fuera = tambienLleva(tomasDe({ ...RESPUESTAS_CON_TOMAS, productos: [{ ref: ID_GEL }, { ref: ID_BEBIDA }, { ref: ID_SIN_VERIFICAR }] }));
     expect(fuera).toEqual([
-      `Isoactive (33 g en 500 ml) · PowerBar (29 g por botella). ${TEXTOS_DE_LAS_TOMAS.bebida}`,
-      `EvoEnergy Gel sin cafeína · HSN. ${TEXTOS_DE_LAS_TOMAS.sin_verificar}`,
+      `PowerBar · Isoactive (33 g en 500 ml) (29 g por botella). ${TEXTOS_DE_LAS_TOMAS.bebida}`,
+      `HSN · EvoEnergy Gel sin cafeína. ${TEXTOS_DE_LAS_TOMAS.sin_verificar}`,
     ]);
   });
 
@@ -143,9 +143,19 @@ describe("las filas de las tomas (lo que pintan el A4 y el denso)", () => {
   });
 
   it("los nombres: el del catálogo con la marca; lo escrito, su nombre o «tu gel (escrito por ti)»", () => {
-    expect(nombreDelProducto(t.productos[0]!)).toBe("Gel 100 · Maurten");
+    expect(nombreDelProducto(t.productos[0]!)).toBe("Maurten · Gel 100");
     expect(nombreDelProducto({ ...t.productos[0]!, origen: "libre", marca: null, nombre: null })).toBe("tu gel (escrito por ti)");
     expect(fmtMinutos(125)).toBe("2:05");
+  });
+
+  it("con la variante (marca → producto → sabor): «marca · producto · sabor», y el dibujo de cada toma en el color de su sabor", () => {
+    const cola = { ...t.productos[0]!, marca: "Crown", nombre: "Energy Gel (cola)", producto: "Energy Gel", sabor: "cola", color: null };
+    expect(nombreDelProducto(cola)).toBe("Crown · Energy Gel · cola");
+    const filas = filasDeLasTomas({ ...t, productos: [cola, ...t.productos.slice(1)] });
+    expect(filas[0]!.que).toBe("Tu gel · Crown · Energy Gel · cola");
+    expect(filas[0]!.dibujo).toEqual({ tipo: "gel", color: "#5b3a29" });
+    // Lo escrito de su envase: el dibujo neutro.
+    expect(filasDeLasTomas({ ...t, productos: [{ ...t.productos[0]!, origen: "libre" }, ...t.productos.slice(1)] })[0]!.dibujo).toEqual({ tipo: "gel", color: "#9aa3ad" });
   });
 
   it("la prosa no las escribe: el validador sigue rechazando las marcas en un texto, y estas filas son del código", () => {

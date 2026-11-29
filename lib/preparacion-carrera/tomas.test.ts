@@ -428,6 +428,11 @@ describe("lo que sale de las tomas hacia el validador y la IA", () => {
     const ia = JSON.stringify(tomasParaLaIA(t));
     for (const x of ["Enervit", "Liquid Gel", "Juan", "666555444", "naranja", "https://"]) expect(ia).not.toContain(x);
     expect(tomasParaLaIA(t).tramos).toEqual(t.tramos);
+    // Tampoco el producto ni el sabor de la variante (migración 20261129160000).
+    const conVariante = { ...t, productos: t.productos.map((p) => ({ ...p, producto: "Carbo Gel Secreto", sabor: "mandarina" })) };
+    const ia2 = JSON.stringify(tomasParaLaIA(conVariante));
+    expect(ia2).not.toContain("Carbo Gel Secreto");
+    expect(ia2).not.toContain("mandarina");
   });
 
   it("34 · lo material de las tomas no depende del orden ni de los minutos; los productos, sí", () => {

@@ -9,12 +9,15 @@
  * la de la página.
  *
  * El crédito va IMPRESO y a la vista bajo el mapa (VALIDACION-SALUD-CONSUMO §6.4).
+ * Los nombres de la salida y la meta van ENTEROS, en las líneas que diga el plano
+ * (`lineas`); los sitios de la logística, con su etiqueta corta en el mapa y su lugar
+ * entero en la leyenda.
  *
  * ESPEJO idéntico en entrenos-atleta (el original es este).
  */
 import { COLORES_DEL_PUESTO, type ColorDelPuesto } from "@/lib/preparacion-carrera/colores-de-avituallamiento";
 import { LETRA_DEL_NOMBRE } from "@/lib/preparacion-carrera/mapa/base";
-import { CADA_KM, COLORES_DEL_LUGAR, MEDIDAS_DEL_PLANO, NOMBRE_DEL_LUGAR, type PlanoParaPintar } from "@/lib/preparacion-carrera/mapa/plano";
+import { CADA_KM, COLORES_DEL_LUGAR, COLORES_DEL_SITIO, MEDIDAS_DEL_PLANO, NOMBRE_DEL_LUGAR, NOMBRE_DEL_SITIO, type PlanoParaPintar } from "@/lib/preparacion-carrera/mapa/plano";
 
 const TINTA = "#121a26";
 const LATON = "#b08a4a";
@@ -113,17 +116,37 @@ export function MapaDeLaCarrera({
             )}
           </g>
         ))}
+        {/* Primero los puntos de la salida y la meta y sus rayas; encima, las cajas (una caja nunca la tapa el punto del otro). */}
         {plano.extremos.map((e) => (
-          <g key={e.etiqueta}>
+          <g key={`${e.etiqueta}-punto`}>
             <line x1={e.x} y1={e.y} x2={Math.min(Math.max(e.x, e.caja.x), e.caja.x + e.caja.ancho)} y2={Math.min(Math.max(e.y, e.caja.y), e.caja.y + e.caja.alto)} stroke={TONO[e.tono]} strokeWidth="3" />
             <circle cx={e.x} cy={e.y} r="12" fill={TONO[e.tono]} stroke={e.tono === "juntos" ? LATON : "#fff"} strokeWidth="4" />
+          </g>
+        ))}
+        {plano.extremos.map((e) => (
+          <g key={e.etiqueta}>
             <rect x={e.caja.x} y={e.caja.y} width={e.caja.ancho} height={e.caja.alto} rx="9" fill={TONO[e.tono]} stroke="#fff" strokeWidth="2.5" />
             <text x={e.caja.x + 13} y={e.caja.y + M.letraEtiqueta + 4} fontSize={M.letraEtiqueta} fontWeight="800" letterSpacing="1.2" fill="#f7f5f0">
               {e.etiqueta}
             </text>
-            {e.nombre && (
-              <text x={e.caja.x + 13} y={e.caja.y + M.letraEtiqueta + M.letraNombre + 11} fontSize={M.letraNombre} fontWeight="600" fill="#f7f5f0" fillOpacity=".92">
-                {e.nombre}
+            {e.lineas.map((l, i) => (
+              <text key={i} x={e.caja.x + 13} y={e.caja.y + M.letraEtiqueta + 11 + (i + 1) * M.lineaNombre - 4} fontSize={M.letraNombre} fontWeight="600" fill="#f7f5f0" fillOpacity=".92">
+                {l}
+              </text>
+            ))}
+          </g>
+        ))}
+        {plano.sitios.map((s) => (
+          <g key={s.etiqueta}>
+            <line x1={s.x} y1={s.y} x2={Math.min(Math.max(s.x, s.caja.x), s.caja.x + s.caja.ancho)} y2={Math.min(Math.max(s.y, s.caja.y), s.caja.y + s.caja.alto)} stroke={COLORES_DEL_SITIO[s.tipo]} strokeWidth="2.5" />
+            <rect x={s.caja.x} y={s.caja.y} width={s.caja.ancho} height={s.caja.alto} rx="8" fill="#fff" stroke={COLORES_DEL_SITIO[s.tipo]} strokeWidth="2.5" />
+            <text x={s.caja.x + 13} y={s.caja.y + M.letraSitio + 4} fontSize={M.letraSitio} fontWeight="800" letterSpacing="1" fill={COLORES_DEL_SITIO[s.tipo]}>
+              {s.etiqueta}
+            </text>
+            <circle cx={s.x} cy={s.y} r={M.radioSitio} fill={COLORES_DEL_SITIO[s.tipo]} stroke="#fff" strokeWidth="3" />
+            {s.letra && (
+              <text x={s.x} y={s.y + M.letraSitio * 0.36} textAnchor="middle" fontSize={M.letraSitio} fontWeight="800" fill="#fff">
+                {s.letra}
               </text>
             )}
           </g>
@@ -142,6 +165,19 @@ export function MapaDeLaCarrera({
                 <span style={{ display: "inline-grid", placeItems: "center", width: 12, height: 12, borderRadius: 999, border: `1px solid ${TINTA}`, fontSize: 7, fontWeight: 800, color: TINTA }}>{CADA_KM}</span> un hito cada {CADA_KM} km
               </span>
             )}
+          </span>
+        )}
+        {plano.sitios.length > 0 && (
+          <span style={{ display: "grid", gap: 1 }}>
+            {plano.sitios.map((s) => (
+              <span key={s.etiqueta} style={{ display: "inline-flex", alignItems: "baseline", gap: 4 }}>
+                {punto(COLORES_DEL_SITIO[s.tipo])}
+                <span>
+                  <strong style={{ color: COLORES_DEL_SITIO[s.tipo] }}>{`${NOMBRE_DEL_SITIO[s.tipo].charAt(0)}${NOMBRE_DEL_SITIO[s.tipo].slice(1).toLowerCase()}${s.letra ? ` ${s.letra}` : ""}`}</strong>
+                  {s.lugar ? `: ${s.lugar}` : ""}
+                </span>
+              </span>
+            ))}
           </span>
         )}
         {plano.nota && <span>Línea: {plano.nota}.</span>}
