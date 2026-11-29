@@ -20,14 +20,18 @@
 import type { ReactNode } from "react";
 import {
   Apple,
+  ArrowDownToLine,
   ArrowRight,
+  ArrowUpToLine,
   Backpack,
+  Bike,
   CalendarDays,
   CircleCheck,
   Clock,
   CupSoda,
   Droplet,
   Flag,
+  Footprints,
   HeartPulse,
   Hospital,
   Hotel,
@@ -48,6 +52,8 @@ import {
   Thermometer,
   Ticket,
   TrainFront,
+  TrendingDown,
+  TrendingUp,
   TriangleAlert,
   Users,
   Utensils,
@@ -59,7 +65,7 @@ import {
 import { ATRIBUCION_OSM, cabeceraDeDistancia, distanciaEnLaTabla } from "@/lib/preparacion-carrera/entorno-del-informe";
 import { fmtHoraDelDiaD, TEXTO_DEL_DIA_D } from "@/lib/preparacion-carrera/dia-d";
 import type { ClaseDeAvituallamiento } from "@/lib/preparacion-carrera/estrategia-avituallamientos";
-import type { DatoDePortada, FotoDeLaGuia, GuiaDeCarrera, HojaOcultable } from "@/lib/preparacion-carrera/guia-carrera";
+import type { DatoDePortada, FotoDeLaGuia, GuiaDeCarrera, HojaOcultable, PerfilDeLaGuia } from "@/lib/preparacion-carrera/guia-carrera";
 import { fmtDuracionTipica } from "@/lib/preparacion-carrera/guia-carrera";
 import { CONSULTA_ANTES, DESCARGO_CORTO, nombreDeLaDisciplina, PAUTAS_DE_COMER_Y_BEBER, PRUEBA_CORTA, SENALES_DE_ALARMA } from "@/lib/preparacion-carrera/guia-textos";
 import { fmtFecha } from "@/lib/preparacion-carrera/informe";
@@ -83,6 +89,7 @@ export interface PropsDeLaGuia {
 }
 
 const ATRIBUCION_MAPA = "Mapa: OpenFreeMap © OpenMapTiles · Datos © OpenStreetMap contributors";
+const ATRIBUCION_TRAZADO_OSM = "Trazado del perfil © OpenStreetMap contributors (ODbL)";
 const INDEPENDIENTE = "Guía independiente: no es de la organización ni está avalada por ella. Manda siempre el reglamento oficial.";
 
 /* ── Piezas ──────────────────────────────────────────────────────────────── */
@@ -126,7 +133,8 @@ function Pie({ n, total, guia, extra }: { n: number; total: number; guia: GuiaDe
   );
 }
 
-function CreditoDeFoto({ foto }: { foto: FotoDeLaGuia }) {
+/** El crédito de una foto de Commons (lo pide su licencia). También lo pinta el informe personal (`informe-carrera.tsx`). */
+export function CreditoDeFoto({ foto }: { foto: FotoDeLaGuia }) {
   return (
     <>
       Foto: <a href={foto.origen_url}>{foto.autor}</a>, {foto.licencia_url ? <a href={foto.licencia_url}>{foto.licencia}</a> : foto.licencia}, Wikimedia Commons
@@ -134,9 +142,25 @@ function CreditoDeFoto({ foto }: { foto: FotoDeLaGuia }) {
   );
 }
 
-function Cabecera({ n, titulo, entradilla, foto, icono: Icono }: { n: number; titulo: string; entradilla?: string; foto?: FotoDeLaGuia | null; icono: LucideIcon }) {
+/** La cabecera numerada de una sección (degradado o foto). También la del informe personal (`informe-carrera.tsx`). */
+export function Cabecera({
+  n,
+  titulo,
+  entradilla,
+  foto,
+  icono: Icono,
+  compacta = false,
+}: {
+  n: number;
+  titulo: string;
+  entradilla?: string;
+  foto?: FotoDeLaGuia | null;
+  icono: LucideIcon;
+  /** Sin la banda de color (las secciones seguidas del informe personal; su CSS, en `informe-carrera.css`). */
+  compacta?: boolean;
+}) {
   return (
-    <header className={`cabecera${foto ? " con-foto" : ""}`} style={foto ? { backgroundImage: `url(${foto.src})` } : undefined}>
+    <header className={`cabecera${foto ? " con-foto" : ""}${compacta ? " compacta" : ""}`} style={foto ? { backgroundImage: `url(${foto.src})` } : undefined}>
       <div className="cabecera-velo" />
       <div className="cabecera-texto">
         <span className="antetitulo">
@@ -173,30 +197,50 @@ const km = (x: number) => x.toLocaleString("es-ES", { maximumFractionDigits: 1 }
 
 type Hoja = { clave: string; atrib: ReactNode[]; cuerpo: ReactNode; clase?: string };
 
-function Portada({ guia }: { guia: GuiaDeCarrera }) {
-  const g = guia;
-  const foto = g.fotos.portada;
+/** Lo que pinta una portada: la de la guía y la del informe personal (`informe-carrera.tsx`) son la MISMA pieza. */
+export interface PropsDeLaPortada {
+  foto: FotoDeLaGuia | null;
+  /** La píldora de latón de arriba («Guía de carrera», «Informe personal»). */
+  sello: string;
+  /** Arriba a la derecha (la disciplina). */
+  etiqueta: string;
+  fecha_texto: string;
+  ciudad: string | null;
+  titulo: string;
+  /** Bajo el nombre de la carrera. */
+  titular: ReactNode;
+  datos: readonly DatoDePortada[];
+  dias_que_faltan: number | null;
+  /** AAAA-MM-DD: a qué fecha cuentan los días. */
+  a_fecha: string;
+  entrenador: string | null;
+  /** «Presentada por» (la guía), «Preparado por» (el informe). */
+  presenta?: string;
+}
+
+export function PortadaDeCarrera(p: PropsDeLaPortada) {
+  const foto = p.foto;
   return (
     <div className="portada" style={foto ? { backgroundImage: `url(${foto.src})` } : undefined}>
       <div className="portada-velo" />
       <div className="portada-arriba">
-        <span className="sello-guia">Guía de carrera</span>
-        <span className="portada-disciplina">{nombreDeLaDisciplina(g.carrera.disciplina)}</span>
+        <span className="sello-guia">{p.sello}</span>
+        <span className="portada-disciplina">{p.etiqueta}</span>
       </div>
       <div className="portada-centro">
         <p className="portada-fecha">
-          <CalendarDays size={16} strokeWidth={2.25} /> {g.carrera.fecha_texto}
-          {g.carrera.ciudad ? (
+          <CalendarDays size={16} strokeWidth={2.25} /> {p.fecha_texto}
+          {p.ciudad ? (
             <>
               {" "}
-              · <MapPin size={16} strokeWidth={2.25} /> {g.carrera.ciudad}
+              · <MapPin size={16} strokeWidth={2.25} /> {p.ciudad}
             </>
           ) : null}
         </p>
-        <h1>{g.carrera.nombre}</h1>
-        <p className="portada-titular">{g.textos.portada.titular}</p>
+        <h1>{p.titulo}</h1>
+        <p className="portada-titular">{p.titular}</p>
         <div className="datos">
-          {g.portada.map((d) => {
+          {p.datos.map((d) => {
             const I = ICONOS_DE_PORTADA[d.icono];
             return (
               <div key={d.icono} className="dato">
@@ -209,27 +253,46 @@ function Portada({ guia }: { guia: GuiaDeCarrera }) {
         </div>
       </div>
       <div className="portada-abajo">
-        {g.dias_que_faltan !== null && g.dias_que_faltan >= 0 && (
+        {p.dias_que_faltan !== null && p.dias_que_faltan >= 0 && (
           <div className="cuenta">
-            <strong>{g.dias_que_faltan}</strong>
+            <strong>{p.dias_que_faltan}</strong>
             <span>
-              días para la salida
+              {p.dias_que_faltan === 1 ? "día" : "días"} para la salida
               <br />
-              <small>a {fmtFecha(g.generada, true, false)}</small>
+              <small>a {fmtFecha(p.a_fecha, true, false)}</small>
             </span>
           </div>
         )}
         <div className="presenta">
-          {g.contacto.entrenador ? (
+          {p.entrenador ? (
             <>
-              <span className="presenta-de">Presentada por</span>
-              <strong>{g.contacto.entrenador}</strong>
+              <span className="presenta-de">{p.presenta ?? "Presentada por"}</span>
+              <strong>{p.entrenador}</strong>
             </>
           ) : null}
           <LogoNexo tono="oscuro" alto={22} />
         </div>
       </div>
     </div>
+  );
+}
+
+function Portada({ guia }: { guia: GuiaDeCarrera }) {
+  const g = guia;
+  return (
+    <PortadaDeCarrera
+      foto={g.fotos.portada}
+      sello="Guía de carrera"
+      etiqueta={nombreDeLaDisciplina(g.carrera.disciplina)}
+      fecha_texto={g.carrera.fecha_texto}
+      ciudad={g.carrera.ciudad}
+      titulo={g.carrera.nombre}
+      titular={g.textos.portada.titular}
+      datos={g.portada}
+      dias_que_faltan={g.dias_que_faltan}
+      a_fecha={g.generada}
+      entrenador={g.contacto.entrenador}
+    />
   );
 }
 
@@ -414,18 +477,50 @@ function HojaTiempo({ guia }: { guia: GuiaDeCarrera }) {
   );
 }
 
-/** La regla de km: los puestos sobre la distancia, por clase. */
-function ReglaDeKm({ guia }: { guia: GuiaDeCarrera }) {
-  const t = guia.avituallamientos.find((x) => x.tramo === "carrera") ?? guia.avituallamientos[0];
-  const total = t?.distancia_km ?? guia.carrera.distancia_km;
-  if (!t || !total || t.puestos.length === 0) return null;
+/* ── El recorrido: perfil, avituallamientos y regla de km ────────────────── */
+
+/** El eje Y de un perfil nunca abarca menos de esto: un recorrido llano no parece una sierra. */
+export const RANGO_MINIMO_DEL_PERFIL_M = 50;
+/** Hasta aquí bajo cero es ruido del modelo del terreno en la costa: se enseña 0 m. */
+export const RUIDO_BAJO_CERO_M = 5;
+/** Una altitud de −5 a 0 m es 0 m (ruido de la costa); más abajo, la que sea. */
+const sinRuidoBajoCero = (v: number) => (v < 0 && v >= -RUIDO_BAJO_CERO_M ? 0 : v);
+
+/** Las marcas de km: un paso «redondo» que deja ~9 etiquetas, sin ninguna pegada a la de meta. */
+function marcasDeKm(total: number, x: (k: number) => number, anchoDeMeta: number): number[] {
+  const paso = [1, 2, 5, 10, 20, 25, 50].find((p) => total / p <= 9) ?? 100;
+  const out: number[] = [];
+  for (let k = 0; k < total; k += paso) if (x(total) - x(k) >= anchoDeMeta) out.push(k);
+  return out;
+}
+
+/** El eje de altitud: lo que abarca la línea con un margen (`RANGO_MINIMO_DEL_PERFIL_M` como poco) y sus líneas en múltiplos redondos. */
+export function ejeDeAltitud(min: number, max: number): { lo: number; hi: number; marcas: number[] } {
+  const medio = (min + max) / 2;
+  const rango = Math.max(RANGO_MINIMO_DEL_PERFIL_M, (max - min) * 1.15);
+  let lo = medio - rango / 2;
+  let hi = medio + rango / 2;
+  // Una línea que no baja de −`RUIDO_BAJO_CERO_M` (está en la costa) tiene el suelo del eje en 0.
+  if (min >= -RUIDO_BAJO_CERO_M && lo < 0) {
+    hi -= lo;
+    lo = 0;
+  }
+  const paso = [5, 10, 20, 25, 50, 100, 200, 250, 500].find((p) => rango / p <= 5) ?? 1000;
+  const marcas: number[] = [];
+  for (let v = Math.ceil(lo / paso) * paso; v <= hi; v += paso) marcas.push(v === 0 ? 0 : v); // sin «-0»
+  return { lo, hi, marcas };
+}
+
+const COLOR_DEL_PUESTO = (clases: readonly string[]) => (clases.includes("gel") ? "#b08a4a" : clases.includes("solido") ? "#2a4a7a" : "#0891b2");
+
+/** Los puestos de un tramo sobre su distancia (sin perfil): la regla de siempre, sin «42,2» encima del «40». */
+function ReglaDeKm({ tramo, total }: { tramo: GuiaDeCarrera["avituallamientos"][number]; total: number }) {
   const W = 340;
   const x = (k: number) => 14 + (k / total) * (W - 28);
-  const marcas = [0, ...Array.from({ length: Math.floor(total / 5) }, (_, i) => (i + 1) * 5)].filter((k) => k < total - 1.5);
   return (
     <svg className="regla" viewBox={`0 0 ${W} 92`} role="img" aria-label="Los avituallamientos sobre el recorrido">
       <line x1={x(0)} x2={x(total)} y1="46" y2="46" stroke="#121a26" strokeWidth="5" strokeLinecap="round" />
-      {marcas.map((k) => (
+      {marcasDeKm(total, x, 30).map((k) => (
         <g key={k}>
           <line x1={x(k)} x2={x(k)} y1="52" y2="58" stroke="#121a26" strokeOpacity=".4" />
           <text x={x(k)} y="72" textAnchor="middle" className="regla-km">
@@ -436,12 +531,11 @@ function ReglaDeKm({ guia }: { guia: GuiaDeCarrera }) {
       <text x={x(total)} y="72" textAnchor="end" className="regla-km fuerte">
         {km(total)}
       </text>
-      {t.puestos.map((p) => {
+      {tramo.puestos.map((p) => {
         const gel = p.clases.includes("gel");
-        const solido = p.clases.includes("solido");
         return (
           <g key={p.km}>
-            <circle cx={x(p.km)} cy="46" r={gel ? 7 : 5.5} fill={gel ? "#b08a4a" : solido ? "#2a4a7a" : "#0891b2"} stroke="#fff" strokeWidth="2" />
+            <circle cx={x(p.km)} cy="46" r={gel ? 7 : 5.5} fill={COLOR_DEL_PUESTO(p.clases)} stroke="#fff" strokeWidth="2" />
             {gel && (
               <text x={x(p.km)} y="30" textAnchor="middle" className="regla-gel">
                 gel
@@ -457,69 +551,256 @@ function ReglaDeKm({ guia }: { guia: GuiaDeCarrera }) {
   );
 }
 
-function Perfil({ guia }: { guia: GuiaDeCarrera }) {
-  const p = guia.recorrido.perfil;
-  if (!p) return null;
-  const W = 340;
-  const H = 120;
-  const rango = Math.max(20, p.max_m - p.min_m);
-  const x = (k: number) => 8 + (k / p.distancia_km) * (W - 16);
-  const y = (e: number) => H - 20 - ((e - p.min_m) / rango) * (H - 36);
-  const linea = p.puntos.map((q, i) => `${i === 0 ? "M" : "L"}${x(q.km).toFixed(1)},${y(q.ele).toFixed(1)}`).join(" ");
+const NOMBRE_DEL_TRAMO: Record<PerfilDeLaGuia["tramo"], string> = { bici: "Bici", carrera: "Carrera a pie" };
+const fmtMetros = (v: number | null, signo = "") => (v == null ? "—" : `${signo}${Math.round(v).toLocaleString("es-ES")} m`);
+const fmtAltitud = (v: number | null) => fmtMetros(v == null ? null : sinRuidoBajoCero(Math.round(v)));
+
+/** Lo que pide la licencia de EU-DEM (Copernicus) al usar sus datos. */
+export const ATRIBUCION_DEM = "Elevación: EU-DEM, producido con datos de Copernicus financiados por la Unión Europea (vía OpenTopoData)";
+
+/**
+ * De quién es cada cosa, en una línea y exacto en cada caso: «Desnivel: la
+ * organización (fuente) · Perfil y altitudes: track oficial + elevación
+ * EU-DEM (Copernicus)». El desnivel y las altitudes pueden ser de fuentes
+ * distintas (las altitudes salen siempre de la línea pintada).
+ */
+function CreditoDelPerfil({ p }: { p: PerfilDeLaGuia }) {
+  const c = p.credito;
+  const dem = c.dem ? " + elevación EU-DEM (Copernicus)" : "";
+  const linea = c.linea === "osm" ? `trazado © OpenStreetMap${dem}` : c.linea === "organizacion" ? `track oficial${dem}` : null;
+  const partes: ReactNode[] = [];
+  if (c.desnivel === "organizacion") partes.push(<>Desnivel: la organización{c.url ? <> (<a href={c.url}>fuente</a>)</> : null}</>);
+  else if (c.desnivel === "calculado") partes.push(<>Desnivel: calculado del perfil</>);
+  if (linea) partes.push(<>Perfil y altitudes: {linea}</>);
+  else if (c.altitudes === "organizacion") partes.push(<>Altitudes: la organización{c.desnivel !== "organizacion" && c.url ? <> (<a href={c.url}>fuente</a>)</> : null} · Sin perfil publicado</>);
+  else partes.push(<>Sin perfil publicado</>);
+  return (
+    <p className="nota">
+      <Mountain size={13} strokeWidth={2.25} />{" "}
+      {partes.map((x, i) => (
+        <span key={i}>
+          {i > 0 ? " · " : ""}
+          {x}
+        </span>
+      ))}
+      {c.nota ? `. ${c.nota[0]!.toUpperCase()}${c.nota.slice(1)}` : ""}.
+    </p>
+  );
+}
+
+/**
+ * El perfil de un tramo: área de altitud sobre el eje de km, los puestos de
+ * avituallamiento SOBRE la línea (mismo eje), las cifras y su crédito. Sin
+ * línea (solo cifras), las cifras y la regla de km. Exportado: el informe
+ * personal puede pintar el mismo.
+ */
+export function PerfilDelRecorrido({
+  perfil: p,
+  avituallamientos,
+  distancia_km,
+  ancho = 340,
+  alto = 150,
+  titulo = false,
+}: {
+  perfil: PerfilDeLaGuia;
+  avituallamientos: GuiaDeCarrera["avituallamientos"][number] | null;
+  /** La distancia OFICIAL del tramo: el eje; el perfil se lleva a ella. */
+  distancia_km: number | null;
+  ancho?: number;
+  alto?: number;
+  titulo?: boolean;
+}) {
+  const total = avituallamientos?.distancia_km ?? distancia_km ?? p.distancia_km;
+  const lasCifras: Array<{ icono: LucideIcon; valor: number | null; signo?: string; texto: string; altitud?: boolean }> = [
+    { icono: TrendingUp, valor: p.subida_m, signo: "+", texto: "desnivel positivo" },
+    { icono: TrendingDown, valor: p.bajada_m, signo: "−", texto: "desnivel negativo" },
+    { icono: ArrowUpToLine, valor: p.max_m, texto: "altitud máxima", altitud: true },
+    { icono: ArrowDownToLine, valor: p.min_m, texto: "altitud mínima", altitud: true },
+  ];
+  // Solo las que hay: una organización que publica la altitud y no el desnivel no lleva «—».
+  const cifras = (
+    <div className="perfil-cifras">
+      {lasCifras
+        .filter((c) => c.valor != null)
+        .map(({ icono: I, valor, signo, texto, altitud }) => (
+          <div key={texto} className="tarjeta">
+            <I size={16} strokeWidth={2.25} />
+            <strong>{altitud ? fmtAltitud(valor) : fmtMetros(valor, signo)}</strong>
+            <span>{texto}</span>
+          </div>
+        ))}
+    </div>
+  );
+  const cabecera = titulo ? (
+    <h3 className="perfil-titulo">
+      {p.tramo === "bici" ? <Bike size={16} strokeWidth={2.25} /> : <Footprints size={16} strokeWidth={2.25} />} {NOMBRE_DEL_TRAMO[p.tramo]}
+      {total ? <span> · {km(total)} km</span> : null}
+    </h3>
+  ) : null;
+
+  if (p.puntos.length < 2 || !total || !p.distancia_km) {
+    return (
+      <figure className="perfil">
+        {cabecera}
+        {cifras}
+        {avituallamientos && total && avituallamientos.puestos.length > 0 ? <ReglaDeKm tramo={avituallamientos} total={total} /> : null}
+        <CreditoDelPerfil p={p} />
+      </figure>
+    );
+  }
+
+  // El perfil, llevado a la distancia oficial (el track mide ±10 % distinto: el script ya lo comprobó).
+  const escala = total / p.distancia_km;
+  const puntos = p.puntos.map((q) => ({ km: q.km * escala, ele: sinRuidoBajoCero(q.ele) }));
+  let min = Infinity;
+  let max = -Infinity;
+  for (const q of puntos) {
+    if (q.ele < min) min = q.ele;
+    if (q.ele > max) max = q.ele;
+  }
+  const eje = ejeDeAltitud(min, max);
+  const izq = 34;
+  const der = 10;
+  const arriba = 26;
+  const abajo = 22;
+  const x = (k: number) => izq + (k / total) * (ancho - izq - der);
+  const y = (e: number) => arriba + (1 - (e - eje.lo) / (eje.hi - eje.lo)) * (alto - arriba - abajo);
+  const base = alto - abajo;
+  const linea = puntos.map((q, i) => `${i === 0 ? "M" : "L"}${x(q.km).toFixed(1)},${y(q.ele).toFixed(1)}`).join(" ");
+  /** La altitud de la línea en un km (para poner el puesto encima). */
+  const eleEn = (k: number) => {
+    const j = puntos.findIndex((q) => q.km >= k);
+    if (j <= 0) return puntos[Math.max(0, j)]!.ele;
+    const a = puntos[j - 1]!;
+    const b = puntos[j]!;
+    return b.km === a.km ? b.ele : a.ele + ((b.ele - a.ele) * (k - a.km)) / (b.km - a.km);
+  };
+  const id = `perfil-${p.tramo}`;
   return (
     <figure className="perfil">
-      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Perfil de desnivel">
+      {cabecera}
+      <svg viewBox={`0 0 ${ancho} ${alto}`} role="img" aria-label={`Perfil de desnivel${titulo ? ` de la ${NOMBRE_DEL_TRAMO[p.tramo].toLowerCase()}` : ""}`}>
         <defs>
-          <linearGradient id="perfil" x1="0" x2="0" y1="0" y2="1">
+          <linearGradient id={id} x1="0" x2="0" y1="0" y2="1">
             <stop offset="0" stopColor="#b08a4a" stopOpacity=".55" />
-            <stop offset="1" stopColor="#b08a4a" stopOpacity=".05" />
+            <stop offset="1" stopColor="#b08a4a" stopOpacity=".06" />
           </linearGradient>
         </defs>
-        <path d={`${linea} L${x(p.distancia_km)},${H - 20} L${x(0)},${H - 20} Z`} fill="url(#perfil)" />
-        <path d={linea} fill="none" stroke="#7d5f2c" strokeWidth="2.25" strokeLinejoin="round" />
+        {eje.marcas.map((v) => (
+          <g key={v}>
+            <line x1={izq} x2={ancho - der} y1={y(v)} y2={y(v)} stroke="#e2ded5" strokeWidth="1" />
+            <text x={izq - 5} y={y(v) + 3.5} textAnchor="end" className="perfil-eje">
+              {v.toLocaleString("es-ES")}
+            </text>
+          </g>
+        ))}
+        <path d={`${linea} L${x(total).toFixed(1)},${base} L${x(0).toFixed(1)},${base} Z`} fill={`url(#${id})`} />
+        <path d={linea} fill="none" stroke="#7d5f2c" strokeWidth="2" strokeLinejoin="round" />
+        <line x1={x(0)} x2={x(total)} y1={base} y2={base} stroke="#121a26" strokeOpacity=".5" strokeWidth="1" />
+        {marcasDeKm(total, x, 30).map((k) => (
+          <g key={k}>
+            <line x1={x(k)} x2={x(k)} y1={base} y2={base + 4} stroke="#121a26" strokeOpacity=".4" />
+            <text x={x(k)} y={base + 15} textAnchor="middle" className="regla-km">
+              {k}
+            </text>
+          </g>
+        ))}
+        <text x={x(total)} y={base + 15} textAnchor="end" className="regla-km fuerte">
+          {km(total)}
+        </text>
+        <text x={izq - 5} y={arriba - 12} textAnchor="end" className="perfil-eje">
+          m
+        </text>
+        {(avituallamientos?.puestos ?? [])
+          .filter((q) => q.km >= 0 && q.km <= total)
+          .map((q) => {
+            const gel = q.clases.includes("gel");
+            const cy = y(eleEn(q.km));
+            return (
+              <g key={q.km}>
+                <line x1={x(q.km)} x2={x(q.km)} y1={cy} y2={base} stroke={COLOR_DEL_PUESTO(q.clases)} strokeOpacity=".35" strokeWidth="1" />
+                <circle cx={x(q.km)} cy={cy} r={gel ? 5.5 : 4.5} fill={COLOR_DEL_PUESTO(q.clases)} stroke="#fff" strokeWidth="1.75" />
+              </g>
+            );
+          })}
       </svg>
-      <figcaption>
-        <Mountain size={14} strokeWidth={2.25} /> +{p.subida_m} m · −{p.bajada_m} m · de {p.min_m} a {p.max_m} m (del GPX oficial)
-      </figcaption>
+      {cifras}
+      <CreditoDelPerfil p={p} />
     </figure>
   );
 }
 
-function HojaRecorrido({ guia, mapa }: { guia: GuiaDeCarrera; mapa: string | null }) {
+function Leyenda() {
+  return (
+    <div className="leyenda">
+      <span>
+        <i className="punto agua" /> agua o isotónica
+      </span>
+      <span>
+        <i className="punto solido" /> con sólido
+      </span>
+      <span>
+        <i className="punto gel" /> con geles
+      </span>
+    </div>
+  );
+}
+
+function HojaRecorrido({ guia, mapa, formato }: { guia: GuiaDeCarrera; mapa: string | null; formato: FormatoDeLaGuia }) {
   const g = guia;
+  const r = g.recorrido;
+  const dos = r.perfiles.length > 1;
+  // El A4 es más ancho que alto en su cuerpo: el SVG, más apaisado; dos perfiles, más bajos.
+  const ancho = formato === "a4" ? 520 : 340;
+  const alto = dos ? (formato === "a4" ? 132 : 128) : formato === "a4" ? 220 : 180;
+  const avDe = (t: PerfilDeLaGuia["tramo"]) => g.avituallamientos.find((x) => x.tramo === t) ?? null;
+  const distanciaDe = (t: PerfilDeLaGuia["tramo"]) => r.tramos.find((x) => x.tramo === t)?.distancia_km ?? (t === "carrera" && !g.carrera.triatlon ? g.carrera.distancia_km : null);
+  const conPuestos = g.avituallamientos.some((t) => t.puestos.length > 0);
+  const regla = g.avituallamientos.find((x) => x.tramo === "carrera") ?? g.avituallamientos[0] ?? null;
+  const totalDeLaRegla = regla?.distancia_km ?? g.carrera.distancia_km;
+  const conTexto = r.tramos.filter((t) => t.circuito || t.vueltas);
   return (
     <>
       <Cabecera n={g.numeros.recorrido} titulo="El recorrido" icono={Route} entradilla={g.textos.recorrido} />
-      {mapa ? (
-        <img className="mapa a-sangre" src={mapa} alt="Mapa de la salida y la meta" />
-      ) : g.recorrido.salida || g.recorrido.meta ? (
-        <p className="cuerpo aviso-suave">
-          <MapPin size={14} /> Salida: {g.recorrido.salida?.lugar ?? "—"} · Meta: {g.recorrido.meta?.lugar ?? "—"}
-        </p>
-      ) : (
-        <p className="cuerpo aviso-suave">
-          <MapPin size={14} /> Sin mapa: la salida y la meta aún no están situadas.
-        </p>
-      )}
+      {mapa && <img className="mapa a-sangre" src={mapa} alt="Mapa de la salida y la meta" />}
       <div className="cuerpo">
-        <Perfil guia={g} />
-        <ReglaDeKm guia={g} />
-        <div className="leyenda">
-          <span>
-            <i className="punto agua" /> agua o isotónica
-          </span>
-          <span>
-            <i className="punto solido" /> con sólido
-          </span>
-          <span>
-            <i className="punto gel" /> con geles
-          </span>
-        </div>
-        {!g.recorrido.perfil && (
-          <p className="nota">
-            <Mountain size={13} strokeWidth={2.25} /> La organización no publica un GPX del recorrido: sin perfil de desnivel. El plano oficial, en su web.
+        {!mapa && !r.salida && !r.meta && (
+          <p className="aviso-suave">
+            <MapPin size={14} strokeWidth={2.25} /> {g.carrera.hora_salida ? `Salida a las ${g.carrera.hora_salida}. ` : ""}La salida y la meta aún no están situadas: el plano oficial, en su web.
           </p>
         )}
+        {!mapa && (r.salida || r.meta) && (
+          <div className="rejilla">
+            <div className="tarjeta">
+              <MapPin size={18} strokeWidth={2} />
+              <strong>Salida{g.carrera.hora_salida ? ` · ${g.carrera.hora_salida}` : ""}</strong>
+              <span>{r.salida?.lugar ?? "Aún sin situar"}</span>
+            </div>
+            <div className="tarjeta">
+              <Flag size={18} strokeWidth={2} />
+              <strong>Meta</strong>
+              <span>{r.meta?.lugar ?? "Aún sin situar"}</span>
+            </div>
+          </div>
+        )}
+        {r.perfiles.map((p) => (
+          <PerfilDelRecorrido key={p.tramo} perfil={p} avituallamientos={avDe(p.tramo)} distancia_km={distanciaDe(p.tramo)} ancho={ancho} alto={alto} titulo={g.carrera.triatlon} />
+        ))}
+        {r.perfiles.length === 0 && (
+          <>
+            {regla && totalDeLaRegla && regla.puestos.length > 0 ? <ReglaDeKm tramo={regla} total={totalDeLaRegla} /> : null}
+            <p className="aviso-suave">
+              <Mountain size={14} strokeWidth={2.25} /> Sin perfil de desnivel: la organización no publica el track ni las cifras. El plano oficial, en su web.
+            </p>
+            {conTexto.map((t) => (
+              <p key={t.tramo} className="prosa">
+                <strong>{g.carrera.triatlon ? `${NOMBRE_DEL_TRAMO[t.tramo]}: ` : ""}</strong>
+                {[t.circuito, typeof t.vueltas === "number" && t.vueltas >= 2 ? `${t.vueltas} vueltas` : typeof t.vueltas === "string" ? t.vueltas : null].filter(Boolean).join(" · ")}
+              </p>
+            ))}
+          </>
+        )}
+        {conPuestos && <Leyenda />}
       </div>
     </>
   );
@@ -545,9 +826,23 @@ function HojaAvituallamientos({ guia, conComer }: { guia: GuiaDeCarrera; conCome
       <Cabecera n={g.numeros.avituallamientos} titulo="Avituallamientos" icono={CupSoda} entradilla={g.textos.avituallamientos} />
       <div className="cuerpo">
         {g.avituallamientos.length === 0 && <p className="aviso-suave">La organización aún no ha publicado los puntos de avituallamiento.</p>}
-        {g.avituallamientos.map((t) => (
+        <TablaDeAvituallamientos tramos={g.avituallamientos} triatlon={g.carrera.triatlon} />
+        <p className="fuente">
+          Según publica la organización{g.carrera.fuentes["avituallamientos"] ? <> (<a href={g.carrera.fuentes["avituallamientos"]}>fuente</a>)</> : null}. Pueden cambiar: manda la organización.
+        </p>
+        {conComer && <BloqueComer guia={g} />}
+      </div>
+    </>
+  );
+}
+
+/** Los puestos por tramo, con lo que dan. La guía y el informe personal (`informe-carrera.tsx`). */
+export function TablaDeAvituallamientos({ tramos, triatlon }: { tramos: GuiaDeCarrera["avituallamientos"]; triatlon: boolean }) {
+  return (
+    <>
+        {tramos.map((t) => (
           <div key={t.tramo} className="tabla-av">
-            {g.carrera.triatlon && <h3>{t.tramo === "bici" ? "En la bici" : "Corriendo"}</h3>}
+            {triatlon && <h3>{t.tramo === "bici" ? "En la bici" : "Corriendo"}</h3>}
             <div className="av-cab">
               <span>km</span>
               <span>qué dan</span>
@@ -578,11 +873,6 @@ function HojaAvituallamientos({ guia, conComer }: { guia: GuiaDeCarrera; conCome
             ))}
           </div>
         ))}
-        <p className="fuente">
-          Según publica la organización{g.carrera.fuentes["avituallamientos"] ? <> (<a href={g.carrera.fuentes["avituallamientos"]}>fuente</a>)</> : null}. Pueden cambiar: manda la organización.
-        </p>
-        {conComer && <BloqueComer guia={g} />}
-      </div>
     </>
   );
 }
@@ -730,33 +1020,73 @@ function HojaLogistica({ guia }: { guia: GuiaDeCarrera }) {
   );
 }
 
+/** Una fila de la línea de tiempo del día D (y de los días previos del informe personal). */
+export interface FilaDeLaLinea {
+  hora: string;
+  /** Para ordenar (HH:MM). */
+  orden: string;
+  texto: string;
+  tipo: "regla" | "oficial" | "luz";
+  /** El rótulo pequeño de debajo; si no, el de su origen. */
+  de?: string;
+  salida?: boolean;
+}
+
+/** Las horas del día D (regla u oficial) con la luz y una llegada, ordenadas. La guía y el informe personal. */
+export function filasDelDiaD(diaD: GuiaDeCarrera["dia_d"], luz: { amanecer: string | null } | null, llegada: { hora: string; texto: string } | null): FilaDeLaLinea[] {
+  const filas: FilaDeLaLinea[] = [];
+  for (const f of diaD?.filas ?? []) filas.push({ hora: fmtHoraDelDiaD(f), orden: f.hora, texto: TEXTO_DEL_DIA_D[f.clave], tipo: f.origen.tipo });
+  if (luz?.amanecer) filas.push({ hora: luz.amanecer, orden: luz.amanecer, texto: "Amanece", tipo: "luz" });
+  if (llegada) filas.push({ hora: `~${llegada.hora}`, orden: llegada.hora, texto: llegada.texto, tipo: "luz" });
+  return filas.sort((a, b) => a.orden.localeCompare(b.orden));
+}
+
+export function LineaDeTiempo({ filas }: { filas: readonly FilaDeLaLinea[] }) {
+  return (
+    <ol className="linea-tiempo">
+      {filas.map((f, i) => (
+        <li key={i} className={`lt-${f.tipo}${f.salida || f.texto === "Salida" ? " lt-salida" : ""}`}>
+          <span className="lt-hora">{f.hora}</span>
+          <span className="lt-texto">{f.texto}</span>
+          <span className="lt-de">{f.de ?? (f.tipo === "oficial" ? "organización" : f.tipo === "regla" ? "guía general" : "")}</span>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
 function HojaDiaD({ guia }: { guia: GuiaDeCarrera }) {
   const g = guia;
-  const filas: Array<{ hora: string; orden: string; texto: string; tipo: "regla" | "oficial" | "luz" }> = [];
-  for (const f of g.dia_d?.filas ?? []) filas.push({ hora: fmtHoraDelDiaD(f), orden: f.hora, texto: TEXTO_DEL_DIA_D[f.clave], tipo: f.origen.tipo });
-  if (g.luz?.amanecer) filas.push({ hora: g.luz.amanecer, orden: g.luz.amanecer, texto: "Amanece", tipo: "luz" });
-  if (g.luz?.llegada_desde && g.duracion_tipica_min) filas.push({ hora: `~${g.luz.llegada_desde}`, orden: g.luz.llegada_desde, texto: `Llegada de un tiempo típico (${fmtDuracionTipica(g.duracion_tipica_min)})`, tipo: "luz" });
-  filas.sort((a, b) => a.orden.localeCompare(b.orden));
+  const llegada = g.luz?.llegada_desde && g.duracion_tipica_min ? { hora: g.luz.llegada_desde, texto: `Llegada de un tiempo típico (${fmtDuracionTipica(g.duracion_tipica_min)})` } : null;
+  const filas = filasDelDiaD(g.dia_d, g.luz, llegada);
   return (
     <>
       <Cabecera n={g.numeros.dia_d} titulo="El día de la carrera" icono={Clock} entradilla={g.textos.dia_d} />
       <div className="cuerpo">
-        {filas.length === 0 ? (
-          <p className="aviso-suave">Sin hora de salida publicada todavía.</p>
-        ) : (
-          <ol className="linea-tiempo">
-            {filas.map((f, i) => (
-              <li key={i} className={`lt-${f.tipo}${f.texto === "Salida" ? " lt-salida" : ""}`}>
-                <span className="lt-hora">{f.hora}</span>
-                <span className="lt-texto">{f.texto}</span>
-                <span className="lt-de">{f.tipo === "oficial" ? "organización" : f.tipo === "regla" ? "guía general" : ""}</span>
-              </li>
-            ))}
-          </ol>
-        )}
+        {filas.length === 0 ? <p className="aviso-suave">Sin hora de salida publicada todavía.</p> : <LineaDeTiempo filas={filas} />}
         <p className="nota">Las horas de la organización mandan. El desayuno, dos o tres horas antes de salir, es una pauta general.</p>
       </div>
     </>
+  );
+}
+
+/** La lista de material por grupos, con casillas. La guía y el informe personal (`informe-carrera.tsx`). */
+export function ListaDeMaterial({ material: m }: { material: NonNullable<GuiaDeCarrera["material"]> }) {
+  return (
+    <div className="material">
+      {m.grupos.map((gr) => (
+        <div key={gr.grupo} className="grupo">
+          <h3>{tituloDelGrupo(gr.grupo, m.bolsas)}</h3>
+          <ul>
+            {gr.items.map((it) => (
+              <li key={it}>
+                <span className="casilla" /> {TEXTO_DE_MATERIAL[it]}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
+    </div>
   );
 }
 
@@ -766,22 +1096,7 @@ function HojaMaterial({ guia }: { guia: GuiaDeCarrera }) {
     <>
       <Cabecera n={guia.numeros.material} titulo="Material y normas" icono={Backpack} />
       <div className="cuerpo">
-        {m && !guia.ocultas.includes("material") && (
-          <div className="material">
-            {m.grupos.map((gr) => (
-              <div key={gr.grupo} className="grupo">
-                <h3>{tituloDelGrupo(gr.grupo, m.bolsas)}</h3>
-                <ul>
-                  {gr.items.map((it) => (
-                    <li key={it}>
-                      <span className="casilla" /> {TEXTO_DE_MATERIAL[it]}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ))}
-          </div>
-        )}
+        {m && !guia.ocultas.includes("material") && <ListaDeMaterial material={m} />}
         {m?.neopreno && (
           <p className="nota">
             Neopreno: <strong>{TEXTO_DEL_NEOPRENO[m.neopreno.estado]}</strong> ({umbralesDelNeopreno(m.neopreno.reglamento, m.neopreno.distancia_m)}).
@@ -932,7 +1247,15 @@ export function GuiaCarrera({ guia, formato, mapas, conRelieve, marcaDePrueba, a
   hojas.push({ clave: "carrera", atrib: conFoto(foto(0)), cuerpo: <HojaCarrera guia={g} /> });
   hojas.push({ clave: "tiempo", atrib: atribucionDelTiempo ? [atribucionDelTiempo, "Sol: cálculo propio (NOAA)"] : ["Sol: cálculo propio (NOAA)"], cuerpo: <HojaTiempo guia={g} /> });
   const se = (k: HojaOcultable) => !g.ocultas.includes(k);
-  if (se("recorrido")) hojas.push({ clave: "recorrido", atrib: mapas.recorrido ? [atribMapa] : [], cuerpo: <HojaRecorrido guia={g} mapa={mapas.recorrido} /> });
+  if (se("recorrido")) {
+    // El trazado de OSM (ODbL) se atribuye también al pie, como el mapa.
+    const atrib = [
+      ...(mapas.recorrido ? [atribMapa] : []),
+      ...(g.recorrido.perfiles.some((p) => p.credito.linea === "osm") ? [ATRIBUCION_TRAZADO_OSM] : []),
+      ...(g.recorrido.perfiles.some((p) => p.credito.dem) ? [ATRIBUCION_DEM] : []),
+    ];
+    hojas.push({ clave: "recorrido", atrib, cuerpo: <HojaRecorrido guia={g} mapa={mapas.recorrido} formato={formato} /> });
+  }
   if (se("frase") && g.textos.frases[0]) hojas.push({ clave: "frase", clase: "sin-margen", atrib: conFoto(fotoFrase), cuerpo: <HojaFrase guia={g} frase={g.textos.frases[0]} foto={fotoFrase} /> });
   hojas.push({ clave: "avituallamientos", atrib: [], cuerpo: <HojaAvituallamientos guia={g} conComer={false} /> });
   hojas.push({ clave: "comer", atrib: [], cuerpo: <HojaComerSola guia={g} /> });

@@ -5,13 +5,13 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
 import { GuiaCarrera } from "@/components/preparacion-carrera/guia-carrera";
+import { InformeCarrera } from "@/components/preparacion-carrera/informe-carrera";
 import { TEXTO_DEL_DIA_D } from "@/lib/preparacion-carrera/dia-d";
 import { guiaDeLaCarrera, type EstructuraDeLaGuia } from "@/lib/preparacion-carrera/guia-carrera";
 import type { CifrasDelInforme, EntradasDelInforme, SeccionDelInforme } from "@/lib/preparacion-carrera/modelo";
 import { esOcultable, tituloDe } from "@/lib/preparacion-carrera/motor/secciones";
 
 import FILA from "./fila-con-ocultas.json";
-import { InformeA4 } from "./informe-a4";
 
 /*
  * LA MISMA FILA EN LOS TRES PINTORES (MOTOR-UNICO §2.5 y §3.3): el entrenador
@@ -22,7 +22,7 @@ import { InformeA4 } from "./informe-a4";
  * de Sevilla 2027 y las tres enmiendas (`aplicarEnmiendas`). Nexo tiene una
  * copia idéntica (`entrenos-atleta/components/preparacion-carrera/
  * informe-impreso.fila-con-ocultas.json`) y la pinta con su pintor en
- * `informe-impreso.test.tsx`; aquí, el A4 del entrenador y la guía. Si el repo
+ * `informe-impreso.test.tsx`; aquí, el A4 del entrenador (`InformeCarrera`) y la guía. Si el repo
  * hermano está al lado, se comprueba que la copia sigue igual.
  */
 
@@ -50,7 +50,7 @@ const todoVisible = secciones.map((s) => ({ ...s, visible: true }));
 
 function a4(conLasOcultas = false): string {
   return renderToStaticMarkup(
-    <InformeA4
+    <InformeCarrera
       datos={{
         carrera: estructura.entradas.carrera!,
         cifras: estructura.cifras,
@@ -58,7 +58,11 @@ function a4(conLasOcultas = false): string {
         respuestas: estructura.entradas.respuestas,
         version: FILA.version,
         fecha: "2026-11-28",
+        hoy: "2026-11-28",
+        para: "Atleta de prueba",
+        entrenador: "Club de Prueba",
       }}
+      marcaDePrueba={null}
     />,
   );
 }
@@ -92,7 +96,7 @@ describe("la fila de prueba", () => {
 
 describe.each([
   // La guía es genérica: no lleva «Ritmo y estrategia» ni aunque se vea; el día D, sí.
-  ["el A4 del entrenador", a4, `aria-label="${tituloDe("resumen", "personal")}"`, LO_OCULTO],
+  ["el A4 del entrenador", a4, 'class="cifras-grandes"', LO_OCULTO],
   ["la guía", guia, 'data-hoja="tiempo"', [texto("dia_d"), TEXTO_DEL_DIA_D.despertador]],
 ])("%s", (_, pintar, loQueVieneDespues, loQuePintaSiSeVe) => {
   const html = pintar();
@@ -104,7 +108,7 @@ describe.each([
 
   it("no enseña lo oculto", () => {
     for (const x of LO_OCULTO) expect(html, x).not.toContain(x);
-    expect(html).not.toContain(">Ritmo</th>"); // la cifra del A4
+    expect(html).not.toContain('data-cifra="ritmo"'); // la cifra del A4
   });
 
   it("enseña la nota, arriba", () => {

@@ -83,6 +83,10 @@ export interface DatosDeLaRevision {
   hoy: string;
   fase: FaseDeLaBandeja;
   destinatario: string;
+  /** En el papel: el nombre del atleta o la etiqueta del externo; null en una petición (no se ve). */
+  para: string | null;
+  /** Quién lo prepara (la portada del papel y la firma del correo). */
+  entrenador: string | null;
   carrera: { id: string | null; nombre: string; fecha: string | null; ciudad: string | null };
   dias: number | null;
   versiones: VersionLigera[];
@@ -602,6 +606,16 @@ export function Revision({ datos }: { datos: DatosDeLaRevision }) {
   const v = datos.version;
   const editable = !!v?.editable;
   const plan = v?.cifras?.plan as PlanDelInforme | undefined;
+  // El informe en papel de la versión que se ve, con sus enmiendas (estable mientras no cambien los datos: lo pinta un efecto).
+  const enPapel = React.useMemo(() => {
+    const w = datos.version;
+    if (!w?.foto || !w.cifras) return null;
+    const aprobada = w.estado === "aprobada" || w.estado === "entregada";
+    return {
+      aprobada,
+      datos: { carrera: w.foto, cifras: w.cifras, secciones: datos.secciones, respuestas: w.respuestas, version: w.n, fecha: null, hoy: datos.hoy, para: datos.para, entrenador: datos.entrenador },
+    };
+  }, [datos]);
   const conflictoDe = (clave: string) => datos.enmiendasVigentes.find((e) => datos.conflictos.includes(e.id) && e.ruta.split(".").slice(1).join(".") === clave);
   const ir = (n: number) => router.push(`/competiciones/${datos.informeId}?v=${n}`);
 
@@ -798,10 +812,8 @@ export function Revision({ datos }: { datos: DatosDeLaRevision }) {
           </OptionButton>
         ))}
       </div>
-      {verPersonal === "a4" && v.foto && v.cifras ? (
-        <div className="overflow-x-auto rounded-lg border border-border bg-neutral-200 p-3">
-          <InformeA4 datos={{ carrera: v.foto, cifras: v.cifras, secciones: datos.secciones, respuestas: v.respuestas, version: v.n, fecha: null }} />
-        </div>
+      {verPersonal === "a4" && enPapel ? (
+        <InformeA4 datos={enPapel.datos} aprobada={enPapel.aprobada} />
       ) : verPersonal === "correo" && datos.correo ? (
         <VistaDelCorreo correo={datos.correo} />
       ) : (

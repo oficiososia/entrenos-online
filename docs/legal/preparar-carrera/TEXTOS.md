@@ -125,7 +125,7 @@ las llevara, serían comunicaciones comerciales (LSSI anexo f) y necesitarían l
 
 > **Asunto:** Tu informe para {carrera}
 >
-> Ya está: **[Abrir mi informe]** (el enlace caduca el {fecha}; puedes pedir otro desde
+> Tu informe para {carrera} está listo: **[Abrir mi informe]** (el enlace caduca el {fecha}; puedes pedir otro desde
 > {enlace personal}).
 >
 > Recuerda: es una pauta orientativa general, no consejo médico ni dietético. Prueba en

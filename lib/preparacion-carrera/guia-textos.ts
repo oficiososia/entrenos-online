@@ -59,6 +59,9 @@ export const PAUTAS_DE_COMER_Y_BEBER: readonly string[] = [
   "Con calor, sigue las indicaciones y las banderas de la organización.",
 ];
 
+/** Lo primero de TEXTOS §4.3 en el informe PERSONAL (el que da bandas; la guía no da ninguna). */
+export const LAS_CIFRAS_SON_BANDAS = "Las cifras son bandas, no una cantidad exacta para ti: la gente suda muy distinto.";
+
 /** Las señales de alarma (TEXTOS §4.3): van aparte, destacadas. */
 export const SENALES_DE_ALARMA =
   "Dolor de cabeza fuerte, náuseas o vómitos, confusión o hinchazón de manos: para y pide ayuda a la asistencia médica de la carrera.";

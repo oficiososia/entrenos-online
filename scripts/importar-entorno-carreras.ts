@@ -44,17 +44,14 @@ import { createClient } from "@supabase/supabase-js";
 import {
   cifras,
   consultaOverpass,
-  errorDeOverpass,
   fechaDeLosDatos,
   mapearRespuesta,
   MAXIMO_POR_TIPO,
-  OVERPASS_PAUSA_MS,
   OVERPASS_SERVIDOR,
-  OVERPASS_TIMEOUT_S,
-  OVERPASS_USER_AGENT,
   RADIO_ENTORNO_M,
   type FilaEntorno,
 } from "@/lib/preparacion-carrera/entorno";
+import { preguntaAOverpass } from "@/lib/preparacion-carrera/overpass-por-lotes";
 import { TABLA_DEL_ENTORNO, TIPOS_DEL_ENTORNO, type TipoDelEntorno } from "@/lib/preparacion-carrera/entorno-del-informe";
 import { puntoDeSalida } from "@/lib/preparacion-carrera/logistica";
 import { TABLAS_PREPARAR } from "@/lib/preparacion-carrera/modelo";
@@ -88,28 +85,8 @@ interface Carrera {
   logistica?: unknown;
 }
 
-const pausa = (ms: number) => new Promise((listo) => setTimeout(listo, ms));
-let ultimaPeticion = 0;
-
-/** Una consulta a Overpass, a 1/s como mucho. Lanza (y se para todo) ante 429/5xx o un error dentro del 200. */
-async function preguntar(consulta: string): Promise<unknown> {
-  const espera = ultimaPeticion + OVERPASS_PAUSA_MS - Date.now();
-  if (espera > 0) await pausa(espera);
-  ultimaPeticion = Date.now();
-  const r = await fetch(SERVIDOR, {
-    method: "POST",
-    headers: { "User-Agent": OVERPASS_USER_AGENT, "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8" },
-    body: new URLSearchParams({ data: consulta }).toString(),
-    signal: AbortSignal.timeout((OVERPASS_TIMEOUT_S + 15) * 1000),
-  });
-  ultimaPeticion = Date.now();
-  if (r.status === 429 || r.status >= 500) throw new Error(`Overpass respondió ${r.status}: se para la carga (la instancia pública no admite insistir).`);
-  if (!r.ok) throw new Error(`Overpass respondió ${r.status} (¿falta el User-Agent? sin él da 406): se para la carga.`);
-  const json: unknown = await r.json();
-  const fallo = errorDeOverpass(json);
-  if (fallo) throw new Error(`Overpass devolvió 200 pero con error («${fallo}»): se para la carga; esa respuesta no es «no hay nada».`);
-  return json;
-}
+/** Una consulta a Overpass, a 1/s como mucho; se para todo ante 429/5xx o un error dentro del 200 (`overpass-por-lotes.ts`). */
+const preguntar = preguntaAOverpass({ servidor: SERVIDOR });
 
 const km = (m: number | null) => (m === null ? "—" : m < 1000 ? `${m} m` : `${(m / 1000).toFixed(1).replace(".", ",")} km`);
 

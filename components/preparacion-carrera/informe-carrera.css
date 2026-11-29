@@ -1,0 +1,491 @@
+/*
+ * EL INFORME PERSONAL en papel (`informe-carrera.tsx`): lo PROPIO, encima de
+ * `guia-carrera.css` (tokens, letra, portada, cabeceras, tarjetas, línea de
+ * tiempo). La portada es una hoja exacta; el resto fluye por páginas A4 (el
+ * `@page` con el pie lo pone `informe-html.ts`). En una pantalla estrecha
+ * (el móvil), se recoloca en una columna. Sin `font-variant-numeric`.
+ */
+
+/* ── La portada: foto arriba, el recuadro de TEXTOS §4.2 abajo ─────────── */
+
+.informe .hoja-portada .portada {
+  padding-bottom: 26px;
+}
+
+.informe .hoja-portada .portada-titular {
+  font-weight: 700;
+  color: var(--laton-claro);
+}
+
+.antes {
+  position: relative;
+  z-index: 2;
+  margin: -14px var(--m) 0;
+  padding: 16px 20px 14px;
+  border-radius: var(--radio);
+  background: var(--blanco);
+  border-top: 4px solid var(--laton);
+  box-shadow: 0 14px 34px -18px rgb(18 26 38 / 0.55);
+  color: var(--tinta-2);
+}
+
+.antes h2 {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 14px;
+  font-weight: 900;
+  letter-spacing: -0.01em;
+  color: var(--tinta);
+}
+
+.antes h2 svg {
+  color: var(--laton);
+}
+
+.antes ul {
+  margin-top: 8px;
+  padding-left: 16px;
+  columns: 2;
+  column-gap: 26px;
+  font-size: 10.5px;
+  line-height: 1.42;
+}
+
+.antes li {
+  break-inside: avoid;
+  margin-bottom: 5px;
+}
+
+.antes li::marker {
+  color: var(--laton);
+}
+
+.antes strong {
+  color: var(--tinta);
+  font-weight: 800;
+}
+
+.antes a {
+  word-break: break-all;
+}
+
+.informe .hoja-portada .pie {
+  margin-top: auto;
+}
+
+/* ── El papel que fluye ────────────────────────────────────────────────── */
+
+.flujo {
+  width: var(--W);
+  background: var(--papel);
+  padding-bottom: 36px;
+}
+
+.capitulo {
+  display: flow-root;
+}
+
+.capitulo + .capitulo {
+  margin-top: 30px;
+}
+
+.capitulo .cabecera {
+  break-inside: avoid;
+  page-break-inside: avoid;
+  break-after: avoid;
+  page-break-after: avoid;
+}
+
+.av-cab {
+  break-after: avoid;
+  page-break-after: avoid;
+}
+
+.capitulo .cabecera:not(.con-foto) {
+  padding-top: 30px;
+  padding-bottom: 20px;
+}
+
+/* Las secciones seguidas: el número y el título, sin la banda (la banda, en «Tu plan en cifras» y la foto, en «La carrera»). */
+.informe .cabecera.compacta {
+  margin: 0 var(--m);
+  padding: 22px 0 10px;
+  background: none;
+  border-bottom: 2px solid var(--linea);
+}
+
+.informe .cabecera.compacta h2 {
+  font-size: 30px;
+}
+
+.informe .compacta + .cuerpo {
+  padding-top: 14px;
+}
+
+.informe .a4 .cabecera h2,
+.informe .cabecera h2 {
+  font-size: 44px;
+}
+
+.informe .cabecera .entradilla {
+  font-size: 15.5px;
+  max-width: 88%;
+  white-space: pre-line;
+}
+
+.informe .cuerpo {
+  padding-top: 20px;
+}
+
+.informe .prosa {
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+.informe .prosa p {
+  orphans: 3;
+  widows: 3;
+}
+
+.ficha > div,
+.av-fila,
+.av-cab,
+.grupo,
+.linea-tiempo li,
+.tiempo,
+.bebida,
+.cifra,
+.fuentes,
+.firma,
+.nota-del-entrenador {
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+
+.informe .nota-del-entrenador {
+  font-size: 14px;
+  padding: 12px 16px;
+}
+
+.informe .nota-del-entrenador span {
+  font-size: 10.5px;
+}
+
+/* ── Las cifras grandes ────────────────────────────────────────────────── */
+
+.cifras-grandes {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.cifra {
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  padding: 14px 16px 13px;
+  border-radius: var(--radio);
+  background: var(--blanco);
+  box-shadow: var(--sombra);
+  min-height: 112px;
+}
+
+.cifra.fuerte {
+  min-height: 138px;
+  color: var(--papel);
+  background:
+    radial-gradient(120% 140% at 100% 0%, rgb(201 154 85 / 0.38), transparent 55%),
+    linear-gradient(150deg, var(--noche), #24365a);
+}
+
+.cifra-dato {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--laton-tinta);
+}
+
+.cifra-dato svg {
+  color: var(--laton);
+}
+
+.fuerte .cifra-dato {
+  color: var(--laton-claro);
+}
+
+.fuerte .cifra-dato svg {
+  color: var(--laton-claro);
+}
+
+/* La cifra va en UNA línea con su unidad al lado; si es larga, la letra baja (`--k`, la pone el pintor). */
+.cifra-valor {
+  margin-top: 4px;
+  font-size: calc(30px * var(--k, 1));
+  font-weight: 900;
+  line-height: 1;
+  letter-spacing: -0.03em;
+  white-space: nowrap;
+}
+
+.fuerte .cifra-valor {
+  font-size: calc(42px * var(--k, 1));
+}
+
+.cifra-valor small {
+  font-size: 0.45em;
+  font-weight: 700;
+  letter-spacing: 0;
+  color: var(--tinta-3);
+}
+
+.fuerte .cifra-valor small {
+  color: rgb(247 245 240 / 0.7);
+}
+
+.cifra-pie {
+  margin-top: auto;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--tinta-3);
+}
+
+.fuerte .cifra-pie {
+  color: rgb(247 245 240 / 0.72);
+}
+
+/* ── La bebida (TEXTOS §4.3), junto a sus cifras ───────────────────────── */
+
+.bebida {
+  display: grid;
+  gap: 10px;
+  padding: 14px 16px;
+  border-radius: var(--radio);
+  background: var(--blanco);
+  box-shadow: var(--sombra);
+}
+
+.bebida .pautas {
+  font-size: 12.5px;
+}
+
+.bebida .pautas svg {
+  color: var(--agua);
+}
+
+/* La línea de tiempo se parte entre páginas por sus filas. */
+.informe .linea-tiempo {
+  display: block;
+}
+
+/* ── Días previos: la línea de tiempo con días ─────────────────────────── */
+
+.calendario .lt-texto {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.calendario .lt-hora {
+  font-size: 17px;
+}
+
+.calendario .lt-salida .lt-texto {
+  font-size: 14px;
+  font-weight: 800;
+}
+
+.calendario .lt-de {
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: 11px;
+}
+
+/* ── Fuentes y firma ───────────────────────────────────────────────────── */
+
+.capitulo-fuentes .cuerpo {
+  gap: 14px;
+}
+
+.fuentes {
+  display: grid;
+  gap: 4px;
+  padding: 14px 16px;
+  border-radius: var(--radio);
+  background: var(--superficie-2);
+  font-size: 10.5px;
+  line-height: 1.45;
+  color: var(--tinta-3);
+}
+
+.fuentes h3 {
+  font-size: 12px;
+  color: var(--tinta-2);
+}
+
+.fuentes p {
+  overflow-wrap: anywhere;
+}
+
+.firma {
+  display: grid;
+  gap: 8px;
+  padding: 18px 20px;
+  border-radius: var(--radio);
+  color: var(--papel);
+  background:
+    radial-gradient(120% 160% at 100% 0%, rgb(201 154 85 / 0.32), transparent 55%),
+    var(--noche);
+}
+
+.firma > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 16px;
+}
+
+.firma p {
+  font-size: 9.5px;
+  line-height: 1.45;
+  color: rgb(247 245 240 / 0.72);
+}
+
+.firma .logo {
+  color: var(--papel) !important;
+}
+
+/* ── En pantalla estrecha (el móvil), una columna ──────────────────────── */
+
+@media screen and (max-width: 720px) {
+  .guia.a4.informe {
+    --W: 100%;
+    --m: 18px;
+    font-size: 14px;
+  }
+
+  .informe .hoja-portada {
+    height: auto;
+    min-height: 0;
+  }
+
+  .informe .hoja-portada .portada {
+    min-height: 560px;
+    padding-top: 18px;
+  }
+
+  .informe.a4 .portada h1 {
+    font-size: 42px;
+    max-width: none;
+  }
+
+  .informe .hoja-portada .portada-velo {
+    background:
+      linear-gradient(180deg, rgb(18 26 38 / 0.55) 0%, rgb(18 26 38 / 0.45) 35%, rgb(18 26 38 / 0.9) 70%, rgb(18 26 38 / 0.97) 100%),
+      linear-gradient(115deg, rgb(201 154 85 / 0.3), transparent 45%);
+  }
+
+  .informe.a4 .portada-titular {
+    font-size: 18px;
+  }
+
+  .cifra,
+  .cifra.fuerte {
+    min-height: 0;
+  }
+
+  .informe.a4 .datos {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .informe.a4 .dato strong {
+    font-size: 22px;
+  }
+
+  .antes ul {
+    columns: 1;
+  }
+
+  .informe .cabecera h2 {
+    font-size: 32px;
+  }
+
+  .informe.a4 .cabecera.con-foto {
+    min-height: 190px;
+  }
+
+  .informe.a4 .cabecera {
+    padding: 26px var(--m) 18px;
+  }
+
+  .informe .cabecera .entradilla {
+    font-size: 14px;
+    max-width: none;
+  }
+
+  .informe.a4 .dos-columnas {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .cifras-grandes {
+    gap: 10px;
+  }
+
+  .cifra {
+    grid-column: span 6 !important;
+  }
+
+  .cifra.fuerte {
+    grid-column: span 12 !important;
+  }
+
+  .fuerte .cifra-valor {
+    font-size: calc(38px * var(--k, 1));
+  }
+
+  .informe.a4 .linea-tiempo::before {
+    left: 92px;
+  }
+
+  .informe.a4 .linea-tiempo li {
+    grid-template-columns: 82px minmax(0, 1fr);
+  }
+
+  .informe.a4 .linea-tiempo li::after {
+    left: 82px;
+  }
+
+  .informe.a4 .tiempo-celdas {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* En un teléfono estrecho: una cifra por fila y la tabla de avituallamientos sin montarse. */
+@media screen and (max-width: 440px) {
+  .cifra {
+    grid-column: span 12 !important;
+  }
+
+  .cifra-dato {
+    letter-spacing: 0.04em;
+  }
+
+  .informe.a4 .av-cab,
+  .informe.a4 .av-fila {
+    grid-template-columns: 40px minmax(0, 1fr) 58px;
+    gap: 6px;
+    padding-left: 10px;
+    padding-right: 10px;
+  }
+
+  .informe .av-cab {
+    font-size: 8.5px;
+    letter-spacing: 0.04em;
+  }
+}

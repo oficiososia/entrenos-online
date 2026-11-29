@@ -1,11 +1,11 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
-import { AccionesDelPdf } from "@/components/competiciones/acciones-del-pdf";
 import { ImprimirLaGuia } from "@/components/competiciones/imprimir-la-guia";
-import { ID_DE_LA_HOJA, InformeA4 } from "@/components/competiciones/informe-a4";
-import { requireCoachPage } from "@/lib/auth";
+import { ImprimirElInforme } from "@/components/competiciones/informe-a4";
+import { getCurrentProfile, requireCoachPage } from "@/lib/auth";
 import { esUuid } from "@/lib/grupo-chat/validar";
+import { todayIso } from "@/lib/periodization/utils";
 import { versionVigente } from "@/lib/preparacion-carrera/motor/ciclo";
 import { leerExpediente, leerVersion, type VersionEntera } from "@/lib/preparacion-carrera/motor/queries";
 import { estructuraDe } from "@/lib/preparacion-carrera/motor/servidor";
@@ -14,25 +14,16 @@ import { createClient } from "@/lib/supabase/server";
 /**
  * `/competiciones/[id]/imprimir` — LA VERSIÓN APROBADA EN A4, para guardarla
  * en PDF y entregarla (MOTOR-UNICO.md §5.4, canal `pdf`; el de la fase 3 para
- * el externo, D4). Pinta `versiones.final` (lo que verá la persona) con
- * `components/competiciones/informe-a4.tsx`; «Entregado por PDF» apunta la
- * entrega. Al imprimir solo sale la hoja (el resto de la app se oculta). La
- * RLS deja solo los suyos: uno ajeno, 404.
+ * el externo, D4). Pinta `versiones.final` (lo que verá la persona) con el
+ * pintor en papel (`components/competiciones/informe-a4.tsx`, el mismo sistema
+ * que la guía); «Guardar en PDF» lo abre solo con el diálogo de imprimir y
+ * «Entregado por PDF» apunta la entrega. La RLS deja solo los suyos: uno
+ * ajeno, 404.
  *
  * UNA GUÍA no es un informe en A4: se imprime y se entrega con su pintor
  * (`GuiaCarrera`, el mismo HTML que la vista previa de la revisión y que el
  * PDF del script), en móvil o A4 (`imprimir-la-guia.tsx`).
  */
-
-/** Al imprimir, solo la hoja: fuera el menú, la cabecera y las acciones; A4 con su margen. */
-const ESTILO_DE_IMPRESION = `
-@page { size: A4; margin: 14mm; }
-@media print {
-  body *:not(:has(#${ID_DE_LA_HOJA})):not(#${ID_DE_LA_HOJA}):not(#${ID_DE_LA_HOJA} *) { display: none !important; }
-  body :has(#${ID_DE_LA_HOJA}) { display: block !important; margin: 0 !important; padding: 0 !important; border: 0 !important; box-shadow: none !important; background: none !important; max-width: none !important; width: auto !important; height: auto !important; min-height: 0 !important; overflow: visible !important; position: static !important; }
-  body { background: #fff !important; }
-  .no-imprimir { display: none !important; }
-}`;
 
 export default async function ImprimirPage({ params }: { params: Promise<{ id: string }> }) {
   await requireCoachPage();
@@ -59,14 +50,13 @@ export default async function ImprimirPage({ params }: { params: Promise<{ id: s
     );
   }
 
+  const d = x.destinatario;
   return (
     <div className="mx-auto flex w-full max-w-[1000px] flex-col gap-4 px-4 py-4 sm:px-6">
-      <style>{ESTILO_DE_IMPRESION}</style>
-      <AccionesDelPdf informeId={id} n={vigente.n} entregado={entregado} />
-      <p className="no-imprimir text-sm text-muted-foreground">
-        {x.destinatario.nombre} · v{vigente.n}
-      </p>
-      <InformeA4
+      <ImprimirElInforme
+        informeId={id}
+        n={vigente.n}
+        entregado={entregado}
         datos={{
           carrera,
           cifras: final.cifras,
@@ -74,6 +64,9 @@ export default async function ImprimirPage({ params }: { params: Promise<{ id: s
           respuestas: final.entradas.respuestas ?? {},
           version: vigente.n,
           fecha: version.aprobada_at?.slice(0, 10) ?? null,
+          hoy: version.aprobada_at?.slice(0, 10) ?? todayIso(),
+          para: d.tipo === "atleta" || d.tipo === "externo" ? d.nombre : null,
+          entrenador: (await getCurrentProfile())?.display_name?.trim() || null,
         }}
       />
     </div>

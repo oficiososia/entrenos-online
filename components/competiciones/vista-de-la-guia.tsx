@@ -12,7 +12,8 @@
  * (el segundo, con el diálogo de imprimir y su tamaño de página).
  *
  * La montan la revisión de una guía (`revision.tsx`) y su hoja para imprimir
- * (`imprimir-la-guia.tsx`). `sello` cambia cuando cambia lo que se ve (una
+ * (`imprimir-la-guia.tsx`). El marco (`VistaDeDocumento`) es el mismo para el
+ * informe personal en papel (`informe-a4.tsx`). `sello` cambia cuando cambia lo que se ve (una
  * enmienda, una sección oculta): entonces se vuelve a pedir.
  */
 import * as React from "react";
@@ -87,23 +88,35 @@ export function SelectorDeFormato({ formato, onCambio, children }: { formato: st
 }
 
 export function VistaDeLaGuia({ datos, error, formato, className }: { datos: GuiaParaPintar | null; error: string | null; formato: FormatoDeLaVista; className?: string }) {
-  const caja = React.useRef<HTMLDivElement>(null);
-  const marco = React.useRef<HTMLIFrameElement>(null);
   const [doc, setDoc] = React.useState<{ de: GuiaParaPintar; formato: FormatoDeLaVista; html: string } | null>(null);
-  const [ancho, setAncho] = React.useState(0);
-  const [alto, setAlto] = React.useState(0);
 
   React.useEffect(() => {
     if (!datos) return;
     let vivo = true;
     void htmlDe(datos, formato).then((h) => {
-      // Los enlaces de la guía (web oficial, normativa, créditos) se abren fuera del marco.
-      if (vivo) setDoc({ de: datos, formato, html: h.replace("<head>", '<head><base target="_blank">') });
+      if (vivo) setDoc({ de: datos, formato, html: h });
     });
     return () => {
       vivo = false;
     };
   }, [datos, formato]);
+
+  const actual = doc && doc.de === datos && doc.formato === formato ? doc : null;
+  return <VistaDeDocumento html={actual?.html ?? null} error={error} ancho={ANCHO_DEL_DOCUMENTO[formato]} titulo="Guía de carrera" className={className} />;
+}
+
+/**
+ * UN DOCUMENTO DE PAPEL (la guía, el informe personal: `informe-a4.tsx`) tal
+ * como saldrá, en un `<iframe srcDoc>` sin scripts, escalado al ancho que haya
+ * y sin barra propia (se desplaza la página). `ancho`: el de la hoja en px CSS
+ * más el margen del gris. `estrecho`: por debajo de ese ancho de caja, el
+ * documento no se escala, se recoloca a lo ancho (su CSS lo sabe hacer).
+ */
+export function VistaDeDocumento({ html, error, ancho: natural, titulo, estrecho = 0, className }: { html: string | null; error: string | null; ancho: number; titulo: string; estrecho?: number; className?: string }) {
+  const caja = React.useRef<HTMLDivElement>(null);
+  const marco = React.useRef<HTMLIFrameElement>(null);
+  const [ancho, setAncho] = React.useState(0);
+  const [alto, setAlto] = React.useState(0);
 
   React.useEffect(() => {
     const el = caja.current;
@@ -113,25 +126,33 @@ export function VistaDeLaGuia({ datos, error, formato, className }: { datos: Gui
     return () => ro.disconnect();
   }, []);
 
-  const natural = ANCHO_DEL_DOCUMENTO[formato];
-  const escala = ancho > 0 ? Math.min(1, ancho / natural) : 1;
-  const actual = doc && doc.de === datos && doc.formato === formato ? doc : null;
+  const recolocar = ancho > 0 && ancho < estrecho;
+  const anchoDelMarco = recolocar ? ancho : natural;
+  const escala = recolocar ? 1 : ancho > 0 ? Math.min(1, ancho / natural) : 1;
+  // Los enlaces del documento (web oficial, normativa, créditos) se abren fuera del marco.
+  const doc = html ? html.replace("<head>", '<head><base target="_blank">') : null;
   const medir = () => {
     const d = marco.current?.contentDocument;
     if (d) setAlto(d.documentElement.scrollHeight);
   };
+  // Al recolocar cambia el alto: se vuelve a medir.
+  React.useEffect(() => {
+    if (!doc) return;
+    const t = setTimeout(medir, 120);
+    return () => clearTimeout(t);
+  }, [anchoDelMarco, doc]);
 
   return (
-    <div ref={caja} className={cn("w-full overflow-hidden rounded-lg border border-border bg-[#d9d4cb]", className)} style={{ height: actual && alto ? Math.ceil(alto * escala) : undefined }}>
-      {actual ? (
+    <div ref={caja} className={cn("w-full overflow-hidden rounded-lg border border-border bg-[#d9d4cb]", className)} style={{ height: doc && alto ? Math.ceil(alto * escala) : undefined }}>
+      {doc ? (
         <iframe
           ref={marco}
-          title="Guía de carrera"
-          srcDoc={actual.html}
+          title={titulo}
+          srcDoc={doc}
           sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox"
           onLoad={medir}
           className="block border-0"
-          style={{ width: natural, height: alto || 1200, transform: `scale(${escala})`, transformOrigin: "top left", marginLeft: escala === 1 ? Math.max(0, (ancho - natural) / 2) : 0 }}
+          style={{ width: anchoDelMarco, height: alto || 1200, transform: `scale(${escala})`, transformOrigin: "top left", marginLeft: escala === 1 && !recolocar ? Math.max(0, (ancho - natural) / 2) : 0 }}
         />
       ) : (
         <p role={error ? "alert" : "status"} className="px-3 py-6 text-center text-sm text-muted-foreground">

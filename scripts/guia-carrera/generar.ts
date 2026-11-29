@@ -12,7 +12,8 @@
  * textos, las enmiendas y las ocultas son del motor único y los aprobó el
  * entrenador en Competiciones. Aquí solo entra lo del PINTADO: la marca (el
  * nombre del perfil del entrenador o `--entrenador`) y el contacto
- * (`--whatsapp`, `--correo`), las fotos, el GPX oficial y los mapas.
+ * (`--whatsapp`, `--correo`), las fotos, el perfil de desnivel (la altimetría
+ * del catálogo, `extra.altimetria`; o un `--gpx` oficial, que manda) y los mapas.
  *
  * NO ESCRIBE en la base (clave de servicio, solo SELECT) ni en el repo: los PDF
  * van a `--salida=` (por defecto, la carpeta temporal del sistema). NO llama a
@@ -28,6 +29,8 @@
  *     --informe=<id> [--entrenador="Club"] [--whatsapp=+34600000000] [--correo=hola@club.es] \
  *     [--gpx=<gpx oficial>] [--fotos=<carpeta>] [--formato=movil|a4|los-dos] [--salida=<carpeta>] \
  *     [--capturas=<carpeta>] [--sin-red]
+ *   (con `--fichero`, `--altimetria=<perfiles.json>` toma el perfil de la pasada en seco
+ *   de `scripts/catalogo/perfiles-de-desnivel.ts`)
  *   npx tsx --tsconfig scripts/eval/tsconfig.json scripts/guia-carrera/generar.ts \
  *     --fichero=docs/specs/preparar-carrera/datos/medias-maratones-espana-2027.json --clave=maraton-sevilla --edicion=2027 […]
  */
@@ -42,6 +45,8 @@ import { ATRIBUCION_OPEN_METEO } from "@/lib/meteo/open-meteo";
 import { htmlDeLaGuia, PAGINA_DE_LA_GUIA } from "@/lib/preparacion-carrera/guia-html";
 import { recursosDeLaGuia } from "@/lib/preparacion-carrera/guia-recursos";
 import { abiertoEn } from "@/lib/preparacion-carrera/horario-osm";
+import { CLAVE_EN_EXTRA, altimetriaDe, type AltimetriaDeLaCarrera } from "@/lib/preparacion-carrera/perfil/altimetria";
+import { leerAltimetria } from "@/lib/preparacion-carrera/perfil/altimetria-queries";
 import type { PuntoDeRuta } from "@/lib/rutas/forma-de-la-ruta";
 import { leerGpx } from "@/lib/rutas/gpx";
 
@@ -78,6 +83,19 @@ function leerGpxOficial(ruta: string): PuntoDeRuta[] {
 
 function hoyEnMadrid(): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Madrid", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+}
+
+/** La altimetría guardada en el catálogo (solo SELECT); sin ella la hoja lo dice. */
+async function altimetriaDelCatalogo(clave: string, edicion: number): Promise<AltimetriaDeLaCarrera | null> {
+  const r = await leerAltimetria(clienteDeServicio(), clave, edicion);
+  if (r.error) console.log(`  · no se pudo leer la altimetría del catálogo (${r.error}): sin perfil`);
+  return r.altimetria;
+}
+
+/** La altimetría de una carrera en el `perfiles.json` de la pasada en seco (para ver el diseño). */
+function altimetriaDeLaPasada(ruta: string, clave: string): AltimetriaDeLaCarrera | null {
+  const r = (JSON.parse(readFileSync(ruta, "utf8")) as Array<{ clave: string; tramos: Array<{ tramo: string; altimetria: unknown }> }>).find((x) => x.clave === clave);
+  return r ? altimetriaDe({ [CLAVE_EN_EXTRA]: Object.fromEntries(r.tramos.map((t) => [t.tramo, t.altimetria])) }) : null;
 }
 
 async function main(): Promise<void> {
@@ -121,12 +139,14 @@ async function main(): Promise<void> {
   console.log(`  · presentada por: ${entrenador.nombre ?? "(sin nombre)"}${perfil?.display_name ? " (de su perfil)" : ""}`);
   if (!entrenador.whatsapp && !entrenador.correo) console.log("  · sin --whatsapp ni --correo: el cierre no lleva botón de contacto");
   const ruta = arg("gpx") ? leerGpxOficial(resolve(arg("gpx")!)) : null;
+  const altimetria = informe ? await altimetriaDelCatalogo(foto.clave, foto.edicion) : arg("altimetria") ? altimetriaDeLaPasada(resolve(arg("altimetria")!), foto.clave) : null;
+  console.log(`  · perfil de desnivel: ${ruta ? "el --gpx" : altimetria ? Object.keys(altimetria).join(" y ") : "no hay"}`);
   // Las bajadas (2000 px, fuera del repo) si están; si no, las públicas de Wikimedia que pinta la app.
   const locales = leerFotos(resolve(arg("fotos") ?? join(carpetaPorDefecto(), "fotos")), foto.clave);
   if (locales.aviso) console.log(`  · ${locales.aviso}; van las de Wikimedia por URL`);
   const fotos = locales.aviso ? fotosDeLaCarrera(foto.clave) : locales.fotos;
 
-  const guia = guiaDeLaCarrera(estructura, { hoy, ruta, abiertoEn, fotos, entrenador });
+  const guia = guiaDeLaCarrera(estructura, { hoy, ruta, altimetria, abiertoEn, fotos, entrenador });
   if (guia.ocultas.length > 0) console.log(`  · ocultas por el entrenador: ${guia.ocultas.join(", ")}`);
   const clave = `${foto.clave}-${foto.edicion}-${etiqueta}`;
 

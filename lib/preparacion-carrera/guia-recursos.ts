@@ -31,3 +31,9 @@ export function estiloDeLaGuia(): string {
 }
 
 export const recursosDeLaGuia = (): RecursosDeLaGuia => ({ letra: letraDeLaGuia(), estilo: estiloDeLaGuia() });
+
+/** El informe personal en papel: la letra, el CSS de la guía y, encima, el suyo (`informe-carrera.css`). */
+export const recursosDelInforme = (): RecursosDeLaGuia => ({
+  letra: letraDeLaGuia(),
+  estilo: `${estiloDeLaGuia()}\n${readFileSync(join(PINTOR, "informe-carrera.css"), "utf8")}`,
+});

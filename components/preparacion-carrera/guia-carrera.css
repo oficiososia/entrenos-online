@@ -815,17 +815,61 @@ h3 svg {
   background: var(--laton);
 }
 
-.perfil svg {
+.perfil > svg {
   width: 100%;
   height: auto;
 }
 
-.perfil figcaption {
+.perfil {
+  display: grid;
+  gap: 8px;
+}
+
+.perfil-titulo {
   display: flex;
   align-items: center;
-  gap: 5px;
-  font-size: 11.5px;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 800;
+}
+
+.perfil-titulo span {
   font-weight: 600;
+  color: var(--tinta-3);
+}
+
+.perfil-eje {
+  font-size: 9px;
+  font-weight: 600;
+  fill: var(--tinta-3);
+}
+
+/* Las cuatro cifras del perfil (D+, D−, máxima, mínima): en fila, también en el móvil. */
+.perfil-cifras {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.perfil-cifras .tarjeta {
+  padding: 8px 9px;
+  background: var(--blanco);
+  box-shadow: var(--sombra);
+}
+
+.perfil-cifras .tarjeta strong {
+  font-size: 15px;
+  line-height: 1.15;
+  white-space: nowrap;
+}
+
+.perfil-cifras .tarjeta span {
+  font-size: 10px;
+  line-height: 1.2;
+}
+
+.perfil .nota a {
+  color: inherit;
 }
 
 /* ── Frase ───────────────────────────────────────────────────────────── */
@@ -1530,8 +1574,8 @@ h3 svg {
   max-height: 150px;
 }
 
-.a4 .perfil svg {
-  max-height: 240px;
+.a4 .perfil > svg {
+  max-height: 320px;
 }
 
 .a4 .luz {

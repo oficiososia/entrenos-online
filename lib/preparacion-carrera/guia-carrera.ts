@@ -13,8 +13,9 @@
  * avituallamientos, los rasgos, el entorno guardado (`entradas.entorno`) y los
  * textos aprobados (`secciones`, con las enmiendas y las ocultas). Lo que NO
  * es de la estructura es del PINTADO: la marca y el contacto del entrenador,
- * las fotos, el GPX oficial (perfil y línea), el lector de horarios de OSM y la
- * fecha de hoy («faltan N días»). Dos guías de la misma carrera con marcas
+ * las fotos, el perfil de desnivel (la altimetría del catálogo,
+ * `perfil/altimetria.ts`, o un GPX oficial que se pase a mano), el lector de
+ * horarios de OSM y la fecha de hoy («faltan N días»). Dos guías de la misma carrera con marcas
  * distintas tienen la misma estructura.
  *
  * Puro: la estructura y las opciones entran como datos. `estructuraAprobadaDe`
@@ -22,7 +23,6 @@
  * (clave de servicio, solo SELECT) la hace el script.
  */
 
-import { desnivel, suavizar } from "@/lib/actividades/altitud";
 import { REMUESTREO_DE_RUTA, remuestrearRuta, type PuntoDeRuta } from "@/lib/rutas/forma-de-la-ruta";
 
 import type { DiaD } from "./dia-d";
@@ -32,6 +32,8 @@ import { fmtDuracion, fmtFecha } from "./informe";
 import type { Logistica } from "./logistica";
 import type { LuzDeLaCarrera } from "./luz";
 import { normativaDeLaCarrera, type FilaDeLaNormativa, type MaterialDelInforme } from "./material";
+import { METODO_DEL_DESNIVEL, perfilCalculado, type AltimetriaDeLaCarrera, type AltimetriaDelTramo } from "./perfil/altimetria";
+import type { TramoConPerfil } from "./perfil/track";
 import type { ClimaDelInforme, DisciplinaDeLaGuia, FotoDeLaCarrera } from "./modelo";
 import type { EstructuraDelInforme } from "./motor/preparar";
 import { distanciaDeLaCarrera, disciplinaDe, notaDeSalida } from "./motor/redaccion";
@@ -80,8 +82,10 @@ export interface EntrenadorDeLaGuia {
 export interface OpcionesDeLaGuia {
   /** AAAA-MM-DD: el día en que se pinta («faltan N días»). */
   hoy: string;
-  /** Los puntos del GPX OFICIAL, si lo hay. */
+  /** Los puntos de un GPX OFICIAL pasado a mano (el script, `--gpx`): manda sobre la altimetría. */
   ruta: readonly PuntoDeRuta[] | null;
+  /** La altimetría del catálogo (`carreras_catalogo.extra.altimetria`, leída con `altimetriaDe`). */
+  altimetria?: AltimetriaDeLaCarrera | null;
   abiertoEn: LectorDeHorario | null;
   entrenador: EntrenadorDeLaGuia;
   fotos?: FotosDeLaGuia;
@@ -90,13 +94,29 @@ export interface OpcionesDeLaGuia {
 /* ── Lo que sale ─────────────────────────────────────────────────────────── */
 
 export interface PerfilDeLaGuia {
-  /** km y altitud (m), cada ~100 m. */
+  tramo: TramoConPerfil;
+  /** km y altitud (m), ~180 puntos; vacío si solo hay cifras (sin línea). */
   puntos: Array<{ km: number; ele: number }>;
-  subida_m: number;
-  bajada_m: number;
-  min_m: number;
-  max_m: number;
-  distancia_km: number;
+  /** Lo que mide la línea; `null` sin línea. */
+  distancia_km: number | null;
+  subida_m: number | null;
+  bajada_m: number | null;
+  min_m: number | null;
+  max_m: number | null;
+  /** De quién son las cifras y la línea (el crédito que pinta la hoja). */
+  credito: {
+    /** De quién son el D+ y el D− (los dos de la misma fuente); `null` si no hay ninguno. */
+    desnivel: "organizacion" | "calculado" | null;
+    /** De dónde salen las altitudes: de la línea pintada o, sin línea, de la organización. */
+    altitudes: "linea" | "organizacion" | null;
+    linea: "organizacion" | "osm" | null;
+    /** La altitud de la línea sale del modelo de elevación (OpenTopoData). */
+    dem: boolean;
+    /** La página o el documento de las cifras oficiales. */
+    url: string | null;
+    /** Lo que hay que decir de la línea («una vuelta repetida 4 veces», «trazado de OSM…»). */
+    nota: string | null;
+  };
 }
 
 export interface PuntoDelMapa {
@@ -188,8 +208,11 @@ export interface GuiaDeCarrera {
   recorrido: {
     salida: { lat: number; lon: number; lugar: string | null } | null;
     meta: { lat: number; lon: number; lugar: string | null } | null;
-    perfil: PerfilDeLaGuia | null;
+    /** Los perfiles que hay, en el orden de la carrera (bici y luego carrera a pie). */
+    perfiles: PerfilDeLaGuia[];
     linea: Array<[number, number]> | null;
+    /** Lo que dice la ficha de cada tramo (circuito y vueltas), para la hoja sin perfil. */
+    tramos: Array<{ tramo: TramoConPerfil; distancia_km: number | null; vueltas: number | string | null; circuito: string | null }>;
   };
   avituallamientos: TramoDeAvituallamientos[];
   logistica: Logistica | null;
@@ -229,35 +252,67 @@ export function enlaceDeCorreo(correo: string, carrera: string): string | null {
   return `mailto:${correo.trim()}?subject=${encodeURIComponent(asunto)}&body=${encodeURIComponent(cuerpo)}`;
 }
 
-/* ── El perfil (solo con GPX oficial) ────────────────────────────────────── */
+/* ── El perfil ───────────────────────────────────────────────────────────── */
 
-/** El perfil de desnivel con el método de Mis rutas (remuestreo cada 25 m y suavizado de 150 m). */
-export function perfilDeLaRuta(ruta: readonly PuntoDeRuta[] | null, maximo = 240): { perfil: PerfilDeLaGuia | null; linea: Array<[number, number]> | null } {
+/** El perfil de desnivel de un GPX oficial pasado a mano, con el método de Mis rutas (`perfil/altimetria.ts`). */
+export function perfilDeLaRuta(ruta: readonly PuntoDeRuta[] | null, tramo: TramoConPerfil = "carrera"): { perfil: PerfilDeLaGuia | null; linea: Array<[number, number]> | null } {
   if (!ruta || ruta.length < 2) return { perfil: null, linea: null };
   const r = remuestrearRuta(ruta, REMUESTREO_DE_RUTA.pasoM);
   if (!r) return { perfil: null, linea: null };
   const paso = Math.max(1, Math.ceil(r.muestras.length / 600));
   const linea = r.muestras.filter((_, i) => i % paso === 0 || i === r.muestras.length - 1).map((m) => [m.lon, m.lat] as [number, number]);
-  if (!r.conAltura) return { perfil: null, linea };
-  const ancho = Math.max(1, Math.round(REMUESTREO_DE_RUTA.suavizadoM / REMUESTREO_DE_RUTA.pasoM));
-  const alt = suavizar(
-    r.muestras.map((m) => m.ele),
-    ancho,
-  );
-  const d = desnivel(alt);
-  const cada = Math.max(1, Math.ceil(alt.length / maximo));
-  const puntos = alt.map((ele, i) => ({ km: r.muestras[i]!.m / 1000, ele })).filter((_, i) => i % cada === 0 || i === alt.length - 1);
+  const p = perfilCalculado(ruta, METODO_DEL_DESNIVEL.track);
+  if (!p) return { perfil: null, linea };
   return {
     linea,
     perfil: {
-      puntos,
-      subida_m: Math.round(d.subida),
-      bajada_m: Math.round(d.bajada),
-      min_m: Math.round(Math.min(...alt)),
-      max_m: Math.round(Math.max(...alt)),
-      distancia_km: r.muestras.at(-1)!.m / 1000,
+      tramo,
+      puntos: p.puntos.map(([km, ele]) => ({ km, ele })),
+      distancia_km: p.distancia_m / 1000,
+      subida_m: p.subida_m,
+      bajada_m: p.bajada_m,
+      min_m: p.min_m,
+      max_m: p.max_m,
+      credito: { desnivel: "calculado", altitudes: "linea", linea: "organizacion", dem: false, url: null, nota: null },
     },
   };
+}
+
+/** El perfil de la guía de lo guardado en el catálogo (lo oficial ya va en las cifras). */
+export function perfilDeLaAltimetria(tramo: TramoConPerfil, a: AltimetriaDelTramo): PerfilDeLaGuia {
+  const p = a.procedencia;
+  const notas = [
+    a.vueltas > 1 ? `el track oficial es una vuelta: repetida ${a.vueltas} veces` : null,
+    p.track_fuente === "osm_relacion" ? "trazado de OpenStreetMap, puede no ser el de esta edición" : null,
+  ].filter(Boolean);
+  return {
+    tramo,
+    puntos: a.puntos.map(([km, ele]) => ({ km, ele })),
+    distancia_km: a.distancia_km,
+    subida_m: a.subida_m,
+    bajada_m: a.bajada_m,
+    min_m: a.min_m,
+    max_m: a.max_m,
+    credito: {
+      desnivel: a.subida_m == null && a.bajada_m == null ? null : p.fuente === "oficial" ? "organizacion" : "calculado",
+      altitudes: a.puntos.length >= 2 ? "linea" : a.min_m != null || a.max_m != null ? "organizacion" : null,
+      linea: p.track_fuente === null ? null : p.track_fuente === "osm_relacion" ? "osm" : "organizacion",
+      dem: !!p.dem,
+      url: p.cifras_url,
+      nota: notas.length > 0 ? notas.join("; ") : null,
+    },
+  };
+}
+
+const ORDEN_DE_TRAMOS: readonly TramoConPerfil[] = ["bici", "carrera"];
+const tramosDeLaDisciplina = (triatlon: boolean): readonly TramoConPerfil[] => (triatlon ? ORDEN_DE_TRAMOS : ["carrera"]);
+
+/** Los perfiles de la guía: el GPX pasado a mano (si lo hay) manda; si no, la altimetría del catálogo. */
+export function perfilesDeLaGuia(o: Pick<OpcionesDeLaGuia, "ruta" | "altimetria">, triatlon: boolean): { perfiles: PerfilDeLaGuia[]; linea: Array<[number, number]> | null } {
+  const aMano = perfilDeLaRuta(o.ruta);
+  if (aMano.perfil || aMano.linea) return { perfiles: aMano.perfil ? [aMano.perfil] : [], linea: aMano.linea };
+  const a = o.altimetria ?? {};
+  return { perfiles: tramosDeLaDisciplina(triatlon).flatMap((t) => (a[t] ? [perfilDeLaAltimetria(t, a[t]!)] : [])), linea: null };
 }
 
 /* ── Los alrededores ─────────────────────────────────────────────────────── */
@@ -389,7 +444,8 @@ export function guiaDeLaCarrera(s: EstructuraDeLaGuia, o: OpcionesDeLaGuia): Gui
   const punto = (p: Logistica["salida"] | undefined) => (p && p.lat !== null && p.lon !== null ? { lat: p.lat, lon: p.lon, lugar: p.lugar } : null);
   const salida = punto(l?.salida);
   const meta = punto(l?.meta);
-  const { perfil, linea } = perfilDeLaRuta(o.ruta);
+  const { perfiles, linea } = perfilesDeLaGuia(o, disciplina === "triatlon");
+  const perfil = perfiles.find((p) => p.tramo === "carrera" && p.subida_m != null) ?? perfiles.find((p) => p.subida_m != null) ?? null;
 
   const entorno = s.entradas.entorno ?? null;
   const { alrededores, mapa: lugaresDelMapa } = entorno ? alrededoresDe(entorno, o.abiertoEn) : { alrededores: null, mapa: [] };
@@ -457,7 +513,18 @@ export function guiaDeLaCarrera(s: EstructuraDeLaGuia, o: OpcionesDeLaGuia): Gui
     tiempo: { origen: clima?.origen ?? null, clima, dias_hasta: consultada && foto.fecha ? diasEntre(consultada, foto.fecha) : faltan },
     luz,
     duracion_tipica_min: c.duracion_estimada_min,
-    recorrido: { salida, meta, perfil, linea },
+    recorrido: {
+      salida,
+      meta,
+      perfiles,
+      linea,
+      tramos: tramosDeLaDisciplina(disciplina === "triatlon").flatMap((t) => {
+        const x = foto.recorrido[t];
+        if (!x) return [];
+        const circuito = typeof x.circuito === "string" && x.circuito.trim() ? x.circuito.trim() : null;
+        return [{ tramo: t, distancia_km: typeof x.distancia_m === "number" && x.distancia_m > 0 ? x.distancia_m / 1000 : null, vueltas: x.vueltas ?? null, circuito }];
+      }),
+    },
     avituallamientos,
     logistica: l,
     dia_d: diaD,

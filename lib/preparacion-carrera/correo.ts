@@ -101,11 +101,12 @@ export interface DatosDelCorreo {
   enlacePersonalUrl: string | null;
 }
 
-const pieDelServicio = (d: DatosDelCorreo) =>
+/** El pie común de los correos del servicio (TEXTOS §2). `pedido`: lo que pidió (la guía lo dice de sí). */
+export const pieDelServicio = (d: DatosDelCorreo, pedido = "un informe de carrera") =>
   [
     "",
     "—",
-    `Te escribimos porque pediste un informe de carrera en ${d.paginaUrl}.`,
+    `Te escribimos porque pediste ${pedido} en ${d.paginaUrl}.`,
     d.enlacePersonalUrl ? `Gestiona tus datos (ver, descargar o borrar): ${d.enlacePersonalUrl}` : null,
     `Privacidad: ${d.privacidadUrl}. Responsable: ${d.responsable} · ${d.contacto}`,
   ]
@@ -130,13 +131,29 @@ export function correoDeConfirmacion(d: DatosDelCorreo, confirmarUrl: string, so
 /** TEXTOS §2.2. Sin cifras ni PDF adjunto (H-05). */
 export function correoDeEntrega(d: DatosDelCorreo, informeUrl: string, fechaD7: string | null, sinD7Url: string | null): Correo {
   const texto = [
-    `Ya está: ${informeUrl}`,
+    `Tu informe para ${d.carrera} está listo: ${informeUrl}`,
     "",
     "Recuerda: es una pauta orientativa general, no consejo médico ni dietético. Prueba en tus entrenos lo que vayas a tomar en carrera.",
     ...(fechaD7 ? ["", `El ${fechaD7} te mandaremos la versión con la previsión del tiempo.${sinD7Url ? ` ¿No la quieres? ${sinD7Url}` : ""}`] : []),
     pieDelServicio(d),
   ].join("\n");
   return { tipo: "entrega", para: d.para, asunto: `Tu informe para ${d.carrera}`, texto, cabeceras: {} };
+}
+
+/**
+ * La ENTREGA DE LA GUÍA (genérica, igual para todos) a quien la pidió por
+ * correo. Sin texto propio en TEXTOS todavía: el de §2.2 con lo de la guía (es
+ * independiente, manda el reglamento) y el pie común. Sin cifras (H-05) ni
+ * ofertas (C-08): la guía ya dice lo que no tiene.
+ */
+export function correoDeEntregaDeLaGuia(d: DatosDelCorreo, guiaUrl: string): Correo {
+  const texto = [
+    `Tu guía de ${d.carrera} está lista: ${guiaUrl}`,
+    "",
+    "Es una guía independiente: no es de la organización ni está avalada por ella. Manda siempre el reglamento oficial.",
+    pieDelServicio(d, "la guía de carrera"),
+  ].join("\n");
+  return { tipo: "entrega", para: d.para, asunto: `Tu guía de ${d.carrera}`, texto, cabeceras: {} };
 }
 
 /** TEXTOS §2.3. */

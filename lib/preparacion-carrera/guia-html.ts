@@ -49,14 +49,23 @@ export interface DocumentoDeLaGuia extends PropsDeLaGuia {
   imprimirAlAbrir?: boolean;
 }
 
+/**
+ * El documento de papel entero (la guía y el informe personal, `informe-html.ts`):
+ * la letra y el CSS dentro y, si se pide, el diálogo de imprimir al cargar
+ * (con las fotos y la letra ya puestas).
+ */
+export function documentoDePapel(o: { titulo: string; estilo: string; cuerpo: string; imprimirAlAbrir?: boolean }): string {
+  const imprimir = o.imprimirAlAbrir ? `<script>addEventListener("load",function(){(document.fonts?document.fonts.ready:Promise.resolve()).then(function(){setTimeout(function(){print()},250)})})</script>` : "";
+  const titulo = o.titulo.replace(/[<&]/g, (c) => (c === "<" ? "&lt;" : "&amp;"));
+  return `<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${titulo}</title><style>${o.estilo}</style>${imprimir}</head><body>${o.cuerpo}</body></html>`;
+}
+
 /** El documento HTML entero de la guía (lo único que pinta una guía en HTML). */
 export function htmlDeLaGuia(d: DocumentoDeLaGuia, recursos: RecursosDeLaGuia): string {
   const { enNavegador = false, imprimirAlAbrir = false, ...props } = d;
   const cuerpo = renderToStaticMarkup(createElement(GuiaCarrera, props));
   const extra = enNavegador ? estiloDelNavegador(props.formato) : "";
-  const imprimir = imprimirAlAbrir ? `<script>addEventListener("load",function(){(document.fonts?document.fonts.ready:Promise.resolve()).then(function(){setTimeout(function(){print()},250)})})</script>` : "";
-  const titulo = `Guía de carrera · ${props.guia.carrera.nombre}`.replace(/[<&]/g, (c) => (c === "<" ? "&lt;" : "&amp;"));
-  return `<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${titulo}</title><style>${recursos.letra}\n${recursos.estilo}\n${extra}</style>${imprimir}</head><body>${cuerpo}</body></html>`;
+  return documentoDePapel({ titulo: `Guía de carrera · ${props.guia.carrera.nombre}`, estilo: `${recursos.letra}\n${recursos.estilo}\n${extra}`, cuerpo, imprimirAlAbrir });
 }
 
 /** La marca de lo que aún no está aprobado: se ve en la vista previa, nunca en lo que se entrega. */

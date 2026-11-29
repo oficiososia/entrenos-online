@@ -34,6 +34,8 @@
  * forma (el User-Agent obligatorio —sin él Overpass da 406—, el servidor que
  * mejor responde según su medición del 26-oct, `out center tags` para que un
  * polígono tenga punto) y la distancia es la de `lib/actividades/traza.ts`.
+ * La llamada por lotes (un servidor, 1/s, parar al primer fallo) vive en
+ * `overpass-por-lotes.ts`, con estas constantes.
  */
 
 import { distanciaM } from "@/lib/actividades/traza";
