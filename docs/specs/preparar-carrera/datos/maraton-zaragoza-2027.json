@@ -1,0 +1,212 @@
+[
+  {
+    "nombre_oficial": "Maratón Zaragoza (Corre en Zaragoza)",
+    "distancia": "maraton",
+    "fecha": "2027-04-18",
+    "fecha_2026": "2026-04-12",
+    "fecha_estado": "confirmada_oficial",
+    "ciudad": "Zaragoza",
+    "provincia": "Zaragoza",
+    "comunidad": "Aragón",
+    "web_oficial": "https://www.zaragozamaraton.com",
+    "url_reglamento": "https://www.zaragozamaraton.com/en/reglamento_maraton.php",
+    "circuito": "Salida y meta en la Plaza del Pilar; pasa por la zona Expo, el Puente del Tercer Milenio, el Mercado Central, Plaza de España, Paseo Independencia, Plaza Aragón, el Coso, el Puente de Piedra, la Plaza de Toros, el Paseo de la Constitución y el Canal Imperial",
+    "desnivel_positivo_m": null,
+    "tipo_circuito": "urbano",
+    "recorrido_gpx_url": null,
+    "avituallamientos": [
+      {
+        "km": "5; 10; 15; 20; 25; 30; 35; 40",
+        "da": [
+          "agua"
+        ]
+      },
+      {
+        "km": "15; 20; 25; 30; 35; 40",
+        "da": [
+          "isotónica (Powerade)"
+        ]
+      },
+      {
+        "km": "20; 25; 30; 35; 40",
+        "da": [
+          "fruta",
+          "frutos secos"
+        ]
+      },
+      {
+        "km": "30; 35",
+        "da": [
+          "gominolas"
+        ]
+      },
+      {
+        "km": "meta",
+        "da": [
+          "agua",
+          "isotónica (Powerade)",
+          "fruta"
+        ]
+      }
+    ],
+    "tiempo_corte": "5 h; cierres de control en la media maratón (11:00), el km 30 (12:05) y el km 35 (12:40)",
+    "salida_hora": "08:30",
+    "participantes_aprox": 4000,
+    "sello": "Certificado RFEA, Calendario Internacional II",
+    "fuentes": {
+      "fecha": "https://www.zaragozamaraton.com/en/reglamento_maraton.php",
+      "salida_hora": "https://www.zaragozamaraton.com/reglamento_maraton.php",
+      "tiempo_corte": "https://www.zaragozamaraton.com/reglamento_maraton.php",
+      "participantes_aprox": "https://www.zaragozamaraton.com/en/reglamento_maraton.php",
+      "sello": "https://www.zaragozamaraton.com/en/reglamento_maraton.php",
+      "avituallamientos": [
+        "https://www.zaragozamaraton.com/reglamento_maraton.php",
+        "https://www.zaragozamaraton.com/faq.php",
+        "https://www.zaragozamaraton.com/assets/img/mapa_maraton.jpg"
+      ],
+      "fecha_2026": "https://www.zaragoza.es/sede/portal/turismo/es-util/servicio/noticia/detail/351807",
+      "url_reglamento": "https://www.zaragozamaraton.com/en/reglamento_maraton.php",
+      "circuito": "https://www.zaragozamaraton.com/recorrido_maraton.php",
+      "tipo_circuito": "https://www.zaragozamaraton.com/recorrido_maraton.php",
+      "recorrido_planos": "https://www.zaragozamaraton.com/assets/img/mapa_maraton.jpg",
+      "logistica.salida": "https://www.zaragozamaraton.com/faq.php",
+      "logistica.meta": "https://www.zaragozamaraton.com/reglamento_maraton.php",
+      "logistica.dorsal": "https://www.zaragozamaraton.com/reglamento_maraton.php",
+      "logistica.feria": "https://www.zaragozamaraton.com/faq.php",
+      "logistica.consigna": "https://www.zaragozamaraton.com/faq.php",
+      "logistica.cajones": "https://www.zaragozamaraton.com/faq.php",
+      "logistica.transporte": "https://www.zaragozamaraton.com/faq.php",
+      "logistica.llegada": "https://www.zaragozamaraton.com/faq.php",
+      "logistica.antes_de_salir": "https://www.zaragozamaraton.com/faq.php",
+      "logistica.tras_la_meta": "https://www.zaragozamaraton.com/faq.php"
+    },
+    "notas": "Edición XX (18-abr-2027). Logística, cortes y avituallamientos de 2027: reglamento 2027 y preguntas frecuentes (faq) de la web, que ya hablan de 2027. El plano del recorrido publicado es el de la XIX edición (2026) y de él salen la tabla de km y las gominolas de los km 30 y 35; el recorrido 2027 podría cambiar. Avituallamientos: el reglamento da líquido en los km 5 a 40 cada 5 y meta; el art. 2 dice sólido desde el km 20 y el art. 9 isotónica y sólido desde el km 15 (discrepancia sin resolver); la faq 2027 dice fruta y frutos secos desde el km 20, y el plano 2026 coincide (Powerade desde el 15, fruta desde el 20). Los geles se entregan en la feria, no en carrera. No publicados: hora de apertura y cierre de cajones, cajones por marca (solo «según el tiempo objetivo de la inscripción»), oleadas, horario de la consigna (la faq ya no lo da), dónde se recoge la bolsa en meta, transporte especial y puntos de encuentro. Sin GPX oficial (solo un Google My Maps). Desnivel no publicado (el plano trae perfil sin cifra). Salida y meta: la organización dice «Plaza del Pilar»; aquí va su nombre oficial en el callejero (Plaza de Nuestra Señora del Pilar) para poder situarla.",
+    "logistica": {
+      "salida": {
+        "lugar": "Plaza de Nuestra Señora del Pilar, junto al Ayuntamiento",
+        "lat": null,
+        "lon": null
+      },
+      "meta": {
+        "lugar": "Plaza de Nuestra Señora del Pilar",
+        "lat": null,
+        "lon": null
+      },
+      "dorsal": {
+        "lugar": "Hotel Hiberus, Sala Canariensis",
+        "direccion": "Paseo de los Puentes, 2, Zaragoza",
+        "dias": [
+          {
+            "fecha": "2027-04-16",
+            "desde": "10:00",
+            "hasta": "14:00"
+          },
+          {
+            "fecha": "2027-04-16",
+            "desde": "16:00",
+            "hasta": "20:00"
+          },
+          {
+            "fecha": "2027-04-17",
+            "desde": "10:00",
+            "hasta": "14:00"
+          },
+          {
+            "fecha": "2027-04-17",
+            "desde": "16:00",
+            "hasta": "19:00"
+          }
+        ],
+        "url": "https://www.zaragozamaraton.com/reglamento_maraton.php"
+      },
+      "feria": {
+        "nombre": "Feria del Corredor",
+        "lugar": "Hotel Hiberus, Sala Canariensis (Paseo de los Puentes, 2)",
+        "url": "https://www.zaragozamaraton.com/faq.php"
+      },
+      "consigna": {
+        "lugar": "CDM Tenerías (Pabellón Deportivo Tenerías), Echegaray y Caballero s/n, a unos 500 m de la salida",
+        "referencia": "Pabellón Deportivo Municipal Tenerías, Zaragoza",
+        "cierre": null,
+        "url": "https://www.zaragozamaraton.com/faq.php"
+      },
+      "cajones": {
+        "abre": null,
+        "cierre": null,
+        "url": "https://www.zaragozamaraton.com/faq.php"
+      },
+      "transporte": {
+        "nota": "Tranvía hasta la parada Murallas Romanas (la recomendada por la organización); también autobús o taxi. Los cortes de tráfico empiezan a las 08:15.",
+        "url": "https://www.zaragozamaraton.com/faq.php"
+      },
+      "encuentro": null,
+      "llegada": {
+        "hechos": [
+          {
+            "tema": "transporte",
+            "texto": "La organización recomienda llegar en tranvía a la parada Murallas Romanas; también hay autobús y taxi.",
+            "url": "https://www.zaragozamaraton.com/faq.php"
+          },
+          {
+            "tema": "cortes",
+            "texto": "Los cortes de tráfico empiezan a las 08:15.",
+            "url": "https://www.zaragozamaraton.com/faq.php"
+          },
+          {
+            "tema": "aparcamiento",
+            "texto": "El parking de la Plaza del Pilar queda cerrado; al de la calle Salduba se puede entrar hasta las 07:45.",
+            "url": "https://www.zaragozamaraton.com/faq.php"
+          },
+          {
+            "tema": "hora",
+            "texto": "Salida del maratón a las 08:30 en la Plaza del Pilar, junto al Ayuntamiento.",
+            "url": "https://www.zaragozamaraton.com/faq.php"
+          }
+        ]
+      },
+      "antes_de_salir": {
+        "hechos": [
+          {
+            "tema": "consigna",
+            "texto": "Guardarropa, vestuarios, aseos y duchas en el CDM Tenerías (Echegaray y Caballero s/n), a unos 500 m de la salida; no se publica el horario.",
+            "url": "https://www.zaragozamaraton.com/faq.php"
+          },
+          {
+            "tema": "cajones",
+            "texto": "Salida por cajones: el cajón se asigna según el tiempo objetivo que indicas al inscribirte.",
+            "url": "https://www.zaragozamaraton.com/faq.php"
+          }
+        ]
+      },
+      "tras_la_meta": {
+        "hechos": [
+          {
+            "tema": "medalla",
+            "texto": "Medalla conmemorativa para todos los que terminan.",
+            "url": "https://www.zaragozamaraton.com/reglamento_maraton.php"
+          },
+          {
+            "tema": "medalla",
+            "texto": "El grabado de la medalla se contrata al inscribirte o en la Feria del Corredor los días previos.",
+            "url": "https://www.zaragozamaraton.com/faq.php"
+          },
+          {
+            "tema": "avituallamiento",
+            "texto": "Avituallamiento líquido en meta.",
+            "url": "https://www.zaragozamaraton.com/reglamento_maraton.php"
+          },
+          {
+            "tema": "otro",
+            "texto": "Fisioterapia gratis en una carpa en la Plaza de la Delegación del Gobierno, con o sin cita previa.",
+            "url": "https://www.zaragozamaraton.com/faq.php"
+          },
+          {
+            "tema": "duchas",
+            "texto": "Duchas y vestuarios en el Pabellón Deportivo Tenerías.",
+            "url": "https://www.zaragozamaraton.com/reglamento_maraton.php"
+          }
+        ]
+      }
+    }
+  }
+]

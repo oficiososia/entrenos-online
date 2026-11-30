@@ -1,0 +1,177 @@
+[
+  {
+    "nombre_oficial": "Maratoia Donostia / Zurich Maratón San Sebastián",
+    "distancia": "maraton",
+    "fecha": null,
+    "fecha_2026": "2026-11-22",
+    "fecha_estado": "pendiente_anuncio",
+    "ciudad": "San Sebastián",
+    "provincia": "Gipuzkoa",
+    "comunidad": "País Vasco",
+    "web_oficial": "https://zurichmaratonsansebastian.com",
+    "url_reglamento": "https://zurichmaratonsansebastian.com/soy-corredor-a/reglamento/",
+    "circuito": "Salida en la calle Hernani, junto al Ayuntamiento y los jardines de Alderdi Eder, y meta en el Boulevard tras una recta llana de más de 1 km; recorre Centro, Antiguo, Amara y Gros (Paseo de la Concha, Anoeta, Buen Pastor, Kursaal)",
+    "desnivel_positivo_m": null,
+    "tipo_circuito": "urbano",
+    "recorrido_gpx_url": null,
+    "avituallamientos": [
+      { "km": "4,8; 7; 19; 21,5; 23,5; 36; 39; 41", "da": ["botellín de agua"] },
+      { "km": "8,5; 11; 13,5; 16; 25,8; 28,3; 30,5; 33,8", "da": ["naranja", "plátano", "vaso de agua", "bebida isotónica"] },
+      { "km": "19; 23,5; 28,3; 36", "da": ["gel Finisher"] }
+    ],
+    "tiempo_corte": "5 h; cortes: km 5 a 0:35, km 10 a 1:10, km 20 a 2:20, km 25 a 2:55, km 30 a 3:30, km 35 a 4:05 y km 40 a 4:40",
+    "salida_hora": "09:00",
+    "participantes_aprox": null,
+    "sello": null,
+    "fuentes": {
+      "fecha_2026": "https://zurichmaratonsansebastian.com/soy-corredor-a/recorrido/",
+      "url_reglamento": "https://zurichmaratonsansebastian.com/soy-corredor-a/reglamento/",
+      "salida_hora": "https://zurichmaratonsansebastian.com/soy-corredor-a/recorrido/",
+      "tiempo_corte": "https://zurichmaratonsansebastian.com/soy-corredor-a/reglamento/",
+      "avituallamientos": "https://zurichmaratonsansebastian.com/wp-content/uploads/2026/11/MAPA-195x195-ZMSS-42k.pdf",
+      "circuito": "https://zurichmaratonsansebastian.com/soy-corredor-a/recorrido/",
+      "tipo_circuito": "https://zurichmaratonsansebastian.com/soy-corredor-a/reglamento/",
+      "recorrido_planos": "https://zurichmaratonsansebastian.com/wp-content/uploads/2026/11/MAPA-195x195-ZMSS-42k.pdf",
+      "logistica.salida": "https://zurichmaratonsansebastian.com/wp-content/uploads/2026/11/Racebook_20Maraton_202026_20_282_29-comprimido.pdf",
+      "logistica.meta": "https://zurichmaratonsansebastian.com/wp-content/uploads/2026/11/Racebook_20Maraton_202026_20_282_29-comprimido.pdf",
+      "logistica.dorsal": "https://zurichmaratonsansebastian.com/soy-corredor-a/recogida-de-dorsal/",
+      "logistica.feria": "https://zurichmaratonsansebastian.com/soy-corredor-a/recogida-de-dorsal/",
+      "logistica.consigna": "https://zurichmaratonsansebastian.com/wp-content/uploads/2026/11/Racebook_20Maraton_202026_20_282_29-comprimido.pdf",
+      "logistica.cajones": "https://zurichmaratonsansebastian.com/wp-content/uploads/2026/11/Racebook_20Maraton_202026_20_282_29-comprimido.pdf",
+      "logistica.transporte": "https://zurichmaratonsansebastian.com/wp-content/uploads/2026/11/Racebook_20Maraton_202026_20_282_29-comprimido.pdf",
+      "logistica.llegada": "https://zurichmaratonsansebastian.com/wp-content/uploads/2026/11/Racebook_20Maraton_202026_20_282_29-comprimido.pdf",
+      "logistica.antes_de_salir": "https://zurichmaratonsansebastian.com/wp-content/uploads/2026/11/Racebook_20Maraton_202026_20_282_29-comprimido.pdf",
+      "logistica.tras_la_meta": "https://zurichmaratonsansebastian.com/wp-content/uploads/2026/11/Racebook_20Maraton_202026_20_282_29-comprimido.pdf"
+    },
+    "notas": "Sin anuncio oficial de la edición 2027 a 30-11-2026. TODO lo demás es de la 47.ª edición (22-nov-2026): circuito, hora de salida, cortes, avituallamientos, plano y toda la logística (racebook 2026, reglamento 2026, páginas Recorrido, Recogida de dorsal, Guardarropa y Preguntas frecuentes). dorsal.dias vacío: solo hay días de 2026 (vie 20-nov 17:00-20:30 y sáb 21-nov 09:30-20:00 según racebook y web; el reglamento dice 16:00-20:00 y 10:00-20:00, discrepancia sin resolver). Consigna el día de la carrera: el racebook da 07:15-08:30 para el 42K y la página Guardarropa 07:00-08:30; aquí va la del racebook. Avituallamientos del plano oficial 2026; el reglamento solo dice «al menos uno cada 5 km» y avituallamiento en meta (contenido no detallado). Salidas escalonadas por ritmo previsto, sin horas ni marcas por cajón publicadas: no hay oleadas. No hay tabla oficial km a km ni calles en el plano (solo marcas K1-K42 sobre el mapa sin nombres): no se crea fichero de recorrido. Sin GPX ni desnivel oficial.",
+    "logistica": {
+      "salida": {
+        "lugar": "Calle Hernani, junto al Ayuntamiento y los jardines de Alderdi Eder, Donostia / San Sebastián",
+        "lat": null,
+        "lon": null
+      },
+      "meta": {
+        "lugar": "Boulevard, junto al Ayuntamiento, Donostia / San Sebastián",
+        "lat": null,
+        "lon": null
+      },
+      "dorsal": {
+        "lugar": "Expo Sports, Palacio de Congresos Kursaal",
+        "direccion": "Zurriola Hiribidea, 1, 20002 Donostia, Gipuzkoa",
+        "dias": [],
+        "url": "https://zurichmaratonsansebastian.com/soy-corredor-a/recogida-de-dorsal/"
+      },
+      "feria": {
+        "nombre": "Expo Sports",
+        "lugar": "Palacio de Congresos Kursaal",
+        "url": "https://zurichmaratonsansebastian.com/soy-corredor-a/recogida-de-dorsal/"
+      },
+      "consigna": {
+        "lugar": "Palacio de Congresos Kursaal (Centro Kursaal Elkargunea)",
+        "referencia": "Kursaal, Donostia",
+        "abre": "07:15",
+        "cierre": "08:30",
+        "hasta": "14:30",
+        "url": "https://zurichmaratonsansebastian.com/wp-content/uploads/2026/11/Racebook_20Maraton_202026_20_282_29-comprimido.pdf"
+      },
+      "cajones": {
+        "abre": "08:35",
+        "cierre": "08:55",
+        "lugar": "Calle Hernani",
+        "url": "https://zurichmaratonsansebastian.com/wp-content/uploads/2026/11/Racebook_20Maraton_202026_20_282_29-comprimido.pdf"
+      },
+      "transporte": {
+        "nota": "En 2026: Dbus gratis de 07:30 a 12:30 para todos y hasta las 14:30 para corredores con dorsal; lanzadera gratis desde el aparcamiento de Illunbe a la salida de 07:15 a 08:00; Euskotren y Renfe Cercanías desde Gipuzkoa.",
+        "url": "https://zurichmaratonsansebastian.com/wp-content/uploads/2026/11/Racebook_20Maraton_202026_20_282_29-comprimido.pdf"
+      },
+      "encuentro": null,
+      "llegada": {
+        "hechos": [
+          {
+            "tema": "cortes",
+            "texto": "En 2026: cortes de tráfico generalizados en el centro de 08:00 a 14:00; se aconseja transporte público o llegar antes de las 08:00.",
+            "url": "https://zurichmaratonsansebastian.com/wp-content/uploads/2026/11/Racebook_20Maraton_202026_20_282_29-comprimido.pdf"
+          },
+          {
+            "tema": "transporte",
+            "texto": "En 2026: Dbus gratis para corredores con dorsal de 07:30 a 14:30; para el resto, de 07:30 a 12:30.",
+            "url": "https://zurichmaratonsansebastian.com/wp-content/uploads/2026/11/Racebook_20Maraton_202026_20_282_29-comprimido.pdf"
+          },
+          {
+            "tema": "aparcamiento",
+            "texto": "En 2026: aparcamiento gratis en Illunbe con lanzadera a la salida de 07:15 a 08:00; también el disuasorio de Loiola y luego transporte público.",
+            "url": "https://zurichmaratonsansebastian.com/wp-content/uploads/2026/11/Racebook_20Maraton_202026_20_282_29-comprimido.pdf"
+          },
+          {
+            "tema": "aparcamiento",
+            "texto": "En 2026: aparcamientos subterráneos de pago en Okendo, La Concha, Plaza Easo, Plaza Cataluña y Atotxa.",
+            "url": "https://zurichmaratonsansebastian.com/wp-content/uploads/2026/11/Racebook_20Maraton_202026_20_282_29-comprimido.pdf"
+          },
+          {
+            "tema": "hora",
+            "texto": "En 2026: cajones abiertos de 08:35 a 08:55 y salida a las 09:00 en la calle Hernani.",
+            "url": "https://zurichmaratonsansebastian.com/wp-content/uploads/2026/11/Racebook_20Maraton_202026_20_282_29-comprimido.pdf"
+          }
+        ]
+      },
+      "antes_de_salir": {
+        "hechos": [
+          {
+            "tema": "consigna",
+            "texto": "En 2026: el resguardo del guardarropa viene con el dorsal y va pegado a la mochila; se puede dejar en la Expo o el día de la carrera, llegando ya cambiado.",
+            "url": "https://zurichmaratonsansebastian.com/wp-content/uploads/2026/11/Racebook_20Maraton_202026_20_282_29-comprimido.pdf"
+          },
+          {
+            "tema": "consigna",
+            "texto": "En 2026: guardarropa del 42K en el Kursaal el domingo de 07:15 a 08:30.",
+            "url": "https://zurichmaratonsansebastian.com/wp-content/uploads/2026/11/Racebook_20Maraton_202026_20_282_29-comprimido.pdf"
+          },
+          {
+            "tema": "cajones",
+            "texto": "En 2026: salidas escalonadas por el ritmo previsto que indicas al inscribirte; el cajón se puede cambiar desde tu inscripción.",
+            "url": "https://zurichmaratonsansebastian.com/soy-corredor-a/preguntas-frecuentes/"
+          },
+          {
+            "tema": "cajones",
+            "texto": "En 2026: liebres a 2:45, 3:00, 3:15, 3:30, 3:45, 4:00, 4:30 y 5:00, cada una en su cajón y con banderola.",
+            "url": "https://zurichmaratonsansebastian.com/wp-content/uploads/2026/11/Racebook_20Maraton_202026_20_282_29-comprimido.pdf"
+          }
+        ]
+      },
+      "tras_la_meta": {
+        "hechos": [
+          {
+            "tema": "medalla",
+            "texto": "En 2026: medalla finisher después del último avituallamiento.",
+            "url": "https://zurichmaratonsansebastian.com/soy-corredor-a/preguntas-frecuentes/"
+          },
+          {
+            "tema": "medalla",
+            "texto": "En 2026: si contrataste el grabado, se graba tu tiempo en la zona de meta, solo el día de la carrera.",
+            "url": "https://zurichmaratonsansebastian.com/wp-content/uploads/2026/11/Racebook_20Maraton_202026_20_282_29-comprimido.pdf"
+          },
+          {
+            "tema": "avituallamiento",
+            "texto": "En 2026: avituallamiento en meta.",
+            "url": "https://zurichmaratonsansebastian.com/soy-corredor-a/reglamento/"
+          },
+          {
+            "tema": "bolsa",
+            "texto": "En 2026: recogida de mochilas en el guardarropa del Kursaal de 08:45 a 14:30.",
+            "url": "https://zurichmaratonsansebastian.com/wp-content/uploads/2026/11/Racebook_20Maraton_202026_20_282_29-comprimido.pdf"
+          },
+          {
+            "tema": "duchas",
+            "texto": "En 2026: duchas con dorsal en los polideportivos Manteo (09:00-15:00) y Pío Baroja (09:00-13:30).",
+            "url": "https://zurichmaratonsansebastian.com/wp-content/uploads/2026/11/Racebook_20Maraton_202026_20_282_29-comprimido.pdf"
+          },
+          {
+            "tema": "otro",
+            "texto": "En 2026: masaje gratis en el Kursaal de 11:30 a 14:30.",
+            "url": "https://zurichmaratonsansebastian.com/wp-content/uploads/2026/11/Racebook_20Maraton_202026_20_282_29-comprimido.pdf"
+          }
+        ]
+      }
+    }
+  }
+]

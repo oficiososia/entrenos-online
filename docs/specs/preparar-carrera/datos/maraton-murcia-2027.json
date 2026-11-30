@@ -1,0 +1,176 @@
+[
+  {
+    "nombre_oficial": "TotalEnergies Maratón de Murcia Costa Cálida",
+    "distancia": "maraton",
+    "fecha": "2027-02-07",
+    "fecha_2026": "2026-02-01",
+    "fecha_estado": "confirmada_oficial",
+    "ciudad": "Murcia",
+    "provincia": "Murcia",
+    "comunidad": "Región de Murcia",
+    "web_oficial": "https://www.maratonmurcia.com",
+    "url_reglamento": "https://www.maratonmurcia.com/reglamento-42k",
+    "circuito": "En 2026: circuito urbano por el casco de Murcia con salida en la avenida Teniente Flomesta (junto a Hacienda) y meta junto a la Catedral; tramo compartido con la media hasta el km 15",
+    "desnivel_positivo_m": null,
+    "tipo_circuito": "urbano",
+    "avituallamientos": [
+      {
+        "km": "4,3",
+        "da": [
+          "agua"
+        ]
+      },
+      {
+        "km": "9,9; 13; 17,5; 21,3; 26,4; 30,9; 34,7; 38",
+        "da": [
+          "agua",
+          "isotónica",
+          "fruta"
+        ]
+      },
+      {
+        "km": "21,3; 34,7",
+        "da": [
+          "gel"
+        ]
+      },
+      {
+        "km": "meta",
+        "da": [
+          "agua",
+          "avituallamiento final"
+        ]
+      }
+    ],
+    "tiempo_corte": "6 h; cortes: km 5 0:35, km 10 1:10, km 15 1:45, km 20 2:31, media 2:45, km 25 3:33, km 30 4:16, km 35 4:58, km 40 5:41",
+    "salida_hora": "09:00",
+    "participantes_aprox": null,
+    "sello": null,
+    "fuentes": {
+      "fecha": "https://www.maratonmurcia.com/reglamento-42k",
+      "salida_hora": "https://www.maratonmurcia.com/reglamento-42k",
+      "fecha_2026": "https://www.hdsports.org/running/maraton-espana",
+      "web_oficial": "https://www.maratonmurcia.com/",
+      "url_reglamento": "https://www.maratonmurcia.com/reglamento-42k",
+      "avituallamientos": "https://www.maratonmurcia.com/recorrido-42k",
+      "tiempo_corte": "https://www.maratonmurcia.com/reglamento-42k",
+      "tipo_circuito": "https://www.maratonmurcia.com/reglamento-42k",
+      "circuito": "https://www.maratonmurcia.com/programa-de-actividades",
+      "recorrido_planos": "https://www.maratonmurcia.com/documentos/homologaciones/plano-21k-y-42k-maraton-murcia-2026.png",
+      "logistica": [
+        "https://www.maratonmurcia.com/feria-del-corredor",
+        "https://www.maratonmurcia.com/entrega-de-dorsales",
+        "https://www.maratonmurcia.com/reglamento-42k",
+        "https://www.maratonmurcia.com/programa-de-actividades",
+        "https://www.maratonmurcia.com/servicios-al-corredor"
+      ],
+      "logistica.salida": "https://www.maratonmurcia.com/programa-de-actividades",
+      "logistica.meta": "https://www.maratonmurcia.com/recorrido-42k",
+      "logistica.dorsal": "https://www.maratonmurcia.com/feria-del-corredor",
+      "logistica.feria": "https://www.maratonmurcia.com/feria-del-corredor",
+      "logistica.consigna": "https://www.maratonmurcia.com/programa-de-actividades",
+      "logistica.cajones": "https://www.maratonmurcia.com/programa-de-actividades",
+      "logistica.llegada": "https://www.maratonmurcia.com/servicios-al-corredor",
+      "logistica.antes_de_salir": "https://www.maratonmurcia.com/programa-de-actividades",
+      "logistica.tras_la_meta": "https://www.maratonmurcia.com/reglamento-42k"
+    },
+    "notas": "Edición 2027 (domingo 7-feb-2027, 14.ª edición). De 2027: fecha, salida a las 09:00 y límite de 6 h (reglamento 2027), feria y recogida de dorsal el 5 y 6-feb de 10:00 a 20:00 en el Centro de Congresos Víctor Villegas (página de la feria 2027), medalla grabable en meta por 6 € y lo que hay tras la meta (reglamento 2027). De 2026 (programa de actividades 2026, servicios al corredor 2026 y plano 2026, leídos el 30-11-2026): lugar de salida, meta (leída del plano), guardarropa y duchas en el Gimnasio Enjoy, horas de cajones, aparcamientos y avituallamientos (km y contenido de la leyenda del plano 2026). Discrepancia: la página del recorrido aún dice salida a las 09:30 con límite de 5 h 30 (texto 2026) y el reglamento 2027 dice 09:00 y 6 h; se usa el reglamento. Como la hora de salida cambia, no se pasan a 2027 las horas de guardarropa (07:00) ni de cajones (08:50-09:20) de 2026: solo van como hechos marcados «En 2026». La página de entrega de dorsales sigue en «próximamente». No publicados para 2027: horario de guardarropa y cajones, transporte público. El reglamento dice que hay avituallamiento cada 5 km aprox.; el plano 2026 da los km exactos (se usan). Sin GPX oficial; plano oficial en PNG (enorme, 27914×18674 px) y JPG reducido. Sin tabla km a km: el plano marca los km pero los nombres de las calles solo se leen en el PNG a tamaño completo, que no se pudo procesar; no se crea el fichero de recorridos. fecha_2026 (1-feb-2026) sigue con la fuente heredada de la ficha (hdsports, agregador): no se ha encontrado la fecha 2026 en una página oficial.",
+    "logistica": {
+      "salida": {
+        "lugar": "Avenida Teniente Flomesta, junto a la Delegación de Hacienda, Murcia",
+        "lat": null,
+        "lon": null
+      },
+      "meta": {
+        "lugar": "Junto a la Catedral de Murcia, en el centro histórico (según el plano oficial 2026)",
+        "lat": null,
+        "lon": null
+      },
+      "dorsal": {
+        "lugar": "Feria del Corredor, Centro de Congresos Víctor Villegas",
+        "direccion": "Avenida Primero de Mayo, s/n, Murcia",
+        "dias": [
+          {
+            "fecha": "2027-02-05",
+            "desde": "10:00",
+            "hasta": "20:00"
+          },
+          {
+            "fecha": "2027-02-06",
+            "desde": "10:00",
+            "hasta": "20:00"
+          }
+        ],
+        "url": "https://www.maratonmurcia.com/feria-del-corredor"
+      },
+      "feria": {
+        "nombre": "Feria del Corredor TotalEnergies Maratón Murcia Costa Cálida",
+        "lugar": "Centro de Congresos Víctor Villegas, Avenida Primero de Mayo s/n, Murcia",
+        "url": "https://www.maratonmurcia.com/feria-del-corredor"
+      },
+      "consigna": {
+        "lugar": "Gimnasio Enjoy, calle Pablo Neruda 2 (en 2026)",
+        "referencia": "Calle Pablo Neruda, Murcia",
+        "cierre": null,
+        "url": "https://www.maratonmurcia.com/programa-de-actividades"
+      },
+      "llegada": {
+        "hechos": [
+          {
+            "tema": "aparcamiento",
+            "texto": "En 2026: aparcamiento disuasorio al aire libre y gratis; Reina Sofía, La Vega, Centrofama, Libertad y Morales Meseguer al 50 % enseñando el justificante de inscripción.",
+            "url": "https://www.maratonmurcia.com/servicios-al-corredor"
+          },
+          {
+            "tema": "hora",
+            "texto": "La salida de 2027 es a las 09:00 según el reglamento; la organización puede moverla avisando con 48 h.",
+            "url": "https://www.maratonmurcia.com/reglamento-42k"
+          }
+        ]
+      },
+      "antes_de_salir": {
+        "hechos": [
+          {
+            "tema": "consigna",
+            "texto": "Guardarropa: todo dentro de la bolsa del corredor con la pegatina de tu dorsal; pueden pedirte abrirla.",
+            "url": "https://www.maratonmurcia.com/reglamento-42k"
+          },
+          {
+            "tema": "consigna",
+            "texto": "En 2026: el guardarropa estaba en el Gimnasio Enjoy y abría a las 07:00 (con salida a las 09:30).",
+            "url": "https://www.maratonmurcia.com/programa-de-actividades"
+          },
+          {
+            "tema": "cajones",
+            "texto": "En 2026 (salida a las 09:30): los cajones de 21K y 42K abrieron a las 08:50 y cerraron a las 09:20.",
+            "url": "https://www.maratonmurcia.com/programa-de-actividades"
+          }
+        ]
+      },
+      "tras_la_meta": {
+        "hechos": [
+          {
+            "tema": "medalla",
+            "texto": "Tras la meta, zona cercada solo para corredores: agua, avituallamiento y medalla finisher; con el dorsal se recoge la prenda finisher.",
+            "url": "https://www.maratonmurcia.com/reglamento-42k"
+          },
+          {
+            "tema": "medalla",
+            "texto": "La medalla se puede personalizar en meta por 6 €.",
+            "url": "https://www.maratonmurcia.com/reglamento-42k"
+          },
+          {
+            "tema": "bolsa",
+            "texto": "La bolsa del guardarropa se recoge al salir de la zona de seguridad; una vez fuera no se puede volver a entrar.",
+            "url": "https://www.maratonmurcia.com/reglamento-42k"
+          },
+          {
+            "tema": "duchas",
+            "texto": "En 2026: vestuarios y duchas en el Gimnasio Enjoy (calle Pablo Neruda 2), de 09:00 a 15:00.",
+            "url": "https://www.maratonmurcia.com/servicios-al-corredor"
+          }
+        ]
+      }
+    }
+  }
+]

@@ -59,6 +59,52 @@ export const MODO_D7_POR_DEFECTO: Record<Alcance, ModoD7> = { personal: "revisar
 /** Las versiones que el entrenador todavía puede tocar (enmendar, aprobar, descartar). */
 export const esEditable = (estado: EstadoDeVersion): boolean => estado === "borrador" || estado === "en_revision";
 
+/* ── La generación que no acaba (30-nov) ─────────────────────────────────── */
+
+/**
+ * Los minutos tras los que una versión que sigue `generando` se da por
+ * PERDIDA: cuenta como fallida y se puede reintentar (`informe_version_dar_por_fallida`,
+ * migración 20261130110000, que no admite menos de 5). Una generación normal
+ * tarda menos de 2 minutos (la IA, 60 s y un reintento); la función de Vercel
+ * muere a los 5 (`maxDuration = 300`). `informe_version_abrir` la da por
+ * perdida a los 15 por su cuenta (la red de debajo).
+ */
+export const MINUTOS_PARA_DAR_POR_PERDIDA = 10;
+
+/** ¿Lleva `generando` más de `minutos`? Entonces la generación murió (la función cayó a medias): cuenta como fallida. */
+export function estaColgada(v: { estado: EstadoDeVersion; creada_at?: string | null }, ahora: Date, minutos: number = MINUTOS_PARA_DAR_POR_PERDIDA): boolean {
+  if (v.estado !== "generando" || !v.creada_at) return false;
+  const t = Date.parse(v.creada_at);
+  return Number.isFinite(t) && ahora.getTime() - t > minutos * 60_000;
+}
+
+/**
+ * El motivo de una versión fallida (`error_mensaje`: un CÓDIGO, nunca un texto
+ * de nadie, G-01) → lo que lee el entrenador. Los ponen `generarVersion`
+ * (motor/servidor.ts) y la base (`abandonada`).
+ */
+const TEXTO_DEL_FALLO: Record<string, string> = {
+  sin_carrera_del_catalogo: "La carrera ya no está en el catálogo.",
+  sin_productos_del_catalogo: "No se pudieron leer los productos del catálogo.",
+  fallo_del_motor: "El motor falló al prepararla.",
+  abandonada: "Se quedó a medias (la generación se cortó).",
+  colgada: "Lleva demasiado generándose: se dio por perdida.",
+  no_se_pudo_guardar: "No se pudo guardar en la base.",
+};
+
+export function textoDelFallo(codigo: string | null | undefined): string {
+  const c = (codigo ?? "").trim();
+  if (!c) return "Falló sin motivo apuntado.";
+  if (TEXTO_DEL_FALLO[c]) return TEXTO_DEL_FALLO[c];
+  // `demasiado_grande:<columna>:<bytes>:<tope>` (lo mide `generarVersion` antes de gastar en la IA).
+  const grande = /^demasiado_grande:([a-z_]+):(\d+):(\d+)$/.exec(c);
+  if (grande) return `El informe no cabe en la base: «${grande[1]}» ocupa ${Math.ceil(Number(grande[2]) / 1024)} KB y el tope es ${Math.round(Number(grande[3]) / 1024)} KB.`;
+  // `guardar:<motivo>` (la RPC o un CHECK de la tabla dijeron que no).
+  const guardar = /^guardar:(.+)$/.exec(c);
+  if (guardar) return `La base no la guardó (${guardar[1]}).`;
+  return `Falló (${c}).`;
+}
+
 /* ── La fase de la bandeja (derivada) ────────────────────────────────────── */
 
 /** §3.1, más «salió sola» (entregada con visto bueno previo) y «rechazado» (D12). */
@@ -93,6 +139,8 @@ export interface VersionParaLaFase {
   motivo: MotivoDeVersion;
   aprobacion: "manual" | "previa" | null;
   aprobada_at?: string | null;
+  /** Para dar por perdida la que sigue `generando` (`estaColgada`); sin ella, no se da. */
+  creada_at?: string | null;
 }
 
 const ABIERTAS: readonly EstadoDeVersion[] = ["generando", "borrador", "en_revision", "error"];
@@ -141,10 +189,11 @@ export function ultimaConContenido<V extends Pick<VersionParaLaFase, "n" | "esta
  * entregado (D6: la entregada sigue a la vista y la petición entra como
  * solicitada) o un rechazo posterior a la petición (D12); si no, lo vigente.
  */
-export function faseDeLaBandeja(e: ExpedienteParaLaFase, versiones: readonly VersionParaLaFase[]): FaseDeLaBandeja {
+export function faseDeLaBandeja(e: ExpedienteParaLaFase, versiones: readonly VersionParaLaFase[], ahora?: Date): FaseDeLaBandeja {
   const abierta = versionAbierta(e, versiones);
   if (abierta) {
-    if (abierta.estado === "generando") return "generando";
+    // Con reloj: la que lleva demasiado generándose cuenta como fallida (se puede reintentar).
+    if (abierta.estado === "generando") return ahora && estaColgada(abierta, ahora) ? "error" : "generando";
     if (abierta.estado === "error") return "error";
     if (abierta.motivo === "d7") return "d7_por_revisar";
     return abierta.estado === "en_revision" ? "en_revision" : "borrador";

@@ -19,6 +19,9 @@ import { createClient } from "@/lib/supabase/server";
  */
 const GRUPOS: GrupoDeLaBandeja[] = ["por_revisar", "solicitados", "aprobados", "entregados", "guias", "todo"];
 
+/** Las acciones que generan una versión la rellenan con `after` (actions.ts): viven lo que esto (Vercel, 300 s). */
+export const maxDuration = 300;
+
 export default async function CompeticionesPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   await requireCoachPage();
   const raw = await searchParams;

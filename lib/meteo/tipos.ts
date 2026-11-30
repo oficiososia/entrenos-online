@@ -41,6 +41,8 @@ export interface CondicionMeteo {
   probPrecipitacionPct: number | null;
   /** Código WMO del tiempo en ese instante (0 despejado … 95-99 tormenta). `null` si no viene. */
   codigoTiempo: number | null;
+  /** Sensación térmica (°C, `apparent_temperature` de Open-Meteo); no viene en el histórico. */
+  sensacionC?: number | null;
   /** ISO. Cuándo se hizo LA PETICIÓN, no el instante que describe el dato. */
   capturadoEn: string;
   /**

@@ -59,9 +59,9 @@ persona (valoración, dieta diaria, composición corporal).
 que eligió la propia persona, dentro de una banda de consenso que depende de la duración y del nivel declarados.
 
 Las condiciones, **todas obligatorias**:
-1. **Sin datos de salud ni de cuerpo**: ni peso, ni sexo, ni composición, ni tasa de sudor, ni enfermedades. Hoy se cumple (`USAR_PESO_DEL_ATLETA = false`; AUDITORÍA §1). **Si un día se enciende el peso (DU-10), esto se vuelve a validar**: la cifra en g/kg propia ya es adaptación fisiológica.
+1. **Sin datos de salud ni de cuerpo**: ni peso **recibido**, ni sexo, ni composición, ni tasa de sudor, ni enfermedades. Hoy se cumple (`USAR_PESO_DEL_ATLETA = false`; AUDITORÍA §1). La persona puede aplicar la banda a su peso **en su dispositivo** (`VALIDACION-PESO.md` §4, 30-nov: revalidado). **Si un día el peso llega al servidor (DU-10), esto se vuelve a validar**: la cifra en g/kg propia, calculada por nosotros, ya es adaptación fisiológica.
 2. **Nada patológico**: ante una pregunta de salud, se manda a un sanitario (R12; la puerta de salud del chat).
-3. **Solo la carrera y su víspera**: ni menús, ni dieta diaria, ni perder peso (ya prohibido en `frases-prohibidas.ts`). La carga de hidratos va como **tabla general por kilos**, no calculada para la persona.
+3. **Solo la carrera y su víspera**: ni menús, ni dieta diaria, ni perder peso (ya prohibido en `frases-prohibidas.ts`). La carga de hidratos va como **tabla general por kilos**, no calculada para la persona, **o calculada por ella en su dispositivo** con la regla general del entrenador (`VALIDACION-PESO.md`).
 4. **Bandas y topes citados** (traza R1/R7/R11/TM y `trazabilidad.test.ts`).
 5. **Vocabulario**: «plan de avituallamiento», «tus tomas», «pauta orientativa». Nunca «plan nutricional», «dieta», «pauta dietética», «consulta nutricional» ni «nutricionista» para alguien sin el título. Hoy se cumple: ninguna de esas palabras sale en los textos de la persona.
 6. **Nadie se presenta como dietista-nutricionista** sin serlo, ni en el aviso legal, ni en la página pública, ni en el PDF (es el agravante 403.2.a).

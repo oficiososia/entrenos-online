@@ -1,0 +1,41 @@
+[
+  {
+    "clave": "media-barcelona",
+    "nota": "Leído el 30-11-2026 del plano oficial de la Hyundai Mitja Marató Barcelona 15/02/2026 (PDF del organizador enlazado desde la página «Recorregut», que ya rotula la edición 2027 pero sigue enlazando el plano de 2026). No hay tabla de tiempos de paso: los km salen de los círculos numerados del plano, con la calle rotulada junto a cada uno, y el orden de calles se ha cotejado con el itinerario de la nota del Ayuntamiento de 2026 (salida en el Passeig de Picasso, calzada central; llegada en el Passeig de Pujades). Abreviaturas desarrolladas en catalán (C. = Carrer, Pg. = Passeig, Av. = Avinguda, Rda. = Ronda); «Bailén» como lo escribe el plano (el Ayuntamiento escribe «Bailèn»). Inferido: el km 8 cae al salir del Passeig de Lluís Companys, antes de la Marina, en el tramo que el Ayuntamiento llama Buenaventura Muñoz (sin rótulo en el plano); los km 4, 7, 10, 15 y 17 caen en una esquina (se pone la calle de la casilla). El recorrido de 2027 (14-feb-2027) no está publicado y puede cambiar. Radio: Fòrum (unos 4 km de la salida) más 1,5 km.",
+    "disciplinas": {
+      "carrera": {
+        "reconstruccion": {
+          "fuente_url": "https://www.mitjamarato.barcelona/wp-content/uploads/2026/06/6.4_Mapa-Circuit-franja-3.pdf",
+          "cita": "Plano oficial Mitja Marató Barcelona 15/02/2026: círculos de km sobre las calles rotuladas",
+          "distancia_km": 21.0975,
+          "radio_m": 5500,
+          "puntos": [
+            { "km": 0, "calle": "Passeig de Picasso", "en": "salida" },
+            { "km": 1, "calle": "Passeig d'Isabel II" },
+            { "km": 2, "calle": "Avinguda del Paral·lel" },
+            { "km": 3, "calle": "Ronda de Sant Pau" },
+            { "km": 4, "calle": "Carrer d'Entença" },
+            { "km": 5, "calle": "Gran Via de les Corts Catalanes" },
+            { "km": 6, "calle": "Gran Via de les Corts Catalanes" },
+            { "km": 7, "calle": "Carrer de Bailén" },
+            { "km": 8, "calle": "Carrer de Buenaventura Muñoz" },
+            { "km": 9, "calle": "Carrer de Pallars" },
+            { "km": 10, "calle": "Carrer del Perú" },
+            { "km": 11, "calle": "Carrer del Perú" },
+            { "km": 12, "calle": "Carrer del Marroc" },
+            { "km": 13, "calle": "Avinguda Diagonal" },
+            { "km": 14, "calle": "Avinguda Diagonal" },
+            { "km": 15, "calle": "Carrer de Pallars" },
+            { "km": 16, "calle": "Avinguda Diagonal" },
+            { "km": 17, "calle": "Carrer de Josep Pla" },
+            { "km": 18, "calle": "Passeig de García Fària" },
+            { "km": 19, "calle": "Avinguda del Litoral" },
+            { "km": 20, "calle": "Carrer de la Marina" },
+            { "km": 21, "calle": "Passeig de Pujades" },
+            { "km": 21.0975, "calle": "Passeig de Pujades", "en": "meta" }
+          ]
+        }
+      }
+    }
+  }
+]

@@ -1,0 +1,270 @@
+[
+  {
+    "nombre_oficial": "Zurich Marató de Barcelona",
+    "distancia": "maraton",
+    "fecha": "2027-03-14",
+    "fecha_2026": "2026-03-15",
+    "fecha_estado": "confirmada_oficial",
+    "ciudad": "Barcelona",
+    "provincia": "Barcelona",
+    "comunidad": "Cataluña",
+    "web_oficial": "https://www.zurichmaratobarcelona.es",
+    "url_reglamento": "https://zurichmaratobarcelona.es/soc-corredor-a/reglament/",
+    "circuito": "Salida en el Passeig de Gràcia (junto a la plaza de Catalunya) y meta en el Passeig de Lluís Companys, junto al Arc de Triomf; recorre l'Eixample, la Sagrera, el Paral·lel, el litoral, el Fòrum y la Diagonal",
+    "desnivel_positivo_m": null,
+    "tipo_circuito": "urbano",
+    "recorrido_gpx_url": null,
+    "avituallamientos": [
+      {
+        "km": "5; 7,5; 10; 22,5; 32,5",
+        "da": [
+          "agua",
+          "isotónica"
+        ]
+      },
+      {
+        "km": "12,5; 17,5; 27,5; 37,5",
+        "da": [
+          "agua en botella",
+          "isotónica en botella",
+          "gel Finisher"
+        ]
+      },
+      {
+        "km": "15",
+        "da": [
+          "agua",
+          "isotónica",
+          "frutos secos",
+          "plátano",
+          "gel Finisher"
+        ]
+      },
+      {
+        "km": "20",
+        "da": [
+          "agua",
+          "isotónica",
+          "frutos secos",
+          "uva",
+          "plátano",
+          "gel Finisher"
+        ]
+      },
+      {
+        "km": "25",
+        "da": [
+          "agua",
+          "isotónica",
+          "frutos secos",
+          "uva",
+          "plátano",
+          "gominolas",
+          "Coca-Cola",
+          "gel Finisher"
+        ]
+      },
+      {
+        "km": "30; 35; 40",
+        "da": [
+          "agua",
+          "isotónica",
+          "frutos secos",
+          "uva",
+          "plátano",
+          "gominolas",
+          "Coca-Cola"
+        ]
+      },
+      {
+        "km": "meta",
+        "da": [
+          "líquido",
+          "sólido"
+        ]
+      }
+    ],
+    "tiempo_corte": "6 h desde que cruza la salida el último participante",
+    "salida_hora": "08:30",
+    "participantes_aprox": 37000,
+    "sello": "Certificada por FCA, RFEA y World Athletics",
+    "fuentes": {
+      "fecha": "https://www.zurichmaratobarcelona.es",
+      "salida_hora": "https://zurichmaratobarcelona.es/soc-corredor-a/reglament/",
+      "tiempo_corte": "https://zurichmaratobarcelona.es/soc-corredor-a/reglament/",
+      "participantes_aprox": "https://zurichmaratobarcelona.es/soc-corredor-a/reglament/",
+      "avituallamientos": "https://zurichmaratobarcelona.es/en/i-am-a-runner/frequently-asked-questions/",
+      "sello": "https://zurichmaratobarcelona.es/soc-corredor-a/reglament/",
+      "fecha_2026": "https://www.barcelona.cat/infobarcelona/es/afectaciones-de-la-movilidad-por-la-zurich-marato-de-barcelona-2026_1609853.html",
+      "url_reglamento": "https://zurichmaratobarcelona.es/soc-corredor-a/reglament/",
+      "tipo_circuito": "https://zurichmaratobarcelona.es/soc-corredor-a/reglament/",
+      "circuito": "https://zurichmaratobarcelona.es/wp-content/uploads/2026/06/6.5-Mapa-Circuit-ZMB26.pdf",
+      "recorrido_planos": "https://zurichmaratobarcelona.es/wp-content/uploads/2026/06/6.5-Mapa-Circuit-ZMB26.pdf",
+      "logistica": [
+        "https://zurichmaratobarcelona.es/en/i-am-a-runner/course/",
+        "https://zurichmaratobarcelona.es/soc-corredor-a/fira-del-corredor-expo-sports/espai-visitant/",
+        "https://zurichmaratobarcelona.es/soc-corredor-a/reglament/"
+      ],
+      "logistica.salida": "https://www.barcelona.cat/infobarcelona/es/afectaciones-de-la-movilidad-por-la-zurich-marato-de-barcelona-2026_1609853.html",
+      "logistica.meta": "https://www.barcelona.cat/infobarcelona/es/afectaciones-de-la-movilidad-por-la-zurich-marato-de-barcelona-2026_1609853.html",
+      "logistica.dorsal": "https://zurichmaratobarcelona.es/en/i-am-a-runner/bib-number-pick-up/",
+      "logistica.feria": "https://zurichmaratobarcelona.es/en/i-am-a-runner/runners-fair-expo-sports/visitor-area/",
+      "logistica.consigna": "https://zurichmaratobarcelona.es/en/i-am-a-runner/cloakroom/",
+      "logistica.cajones": "https://zurichmaratobarcelona.es/soc-corredor-a/reglament/",
+      "logistica.transporte": "https://www.barcelona.cat/infobarcelona/es/afectaciones-de-la-movilidad-por-la-zurich-marato-de-barcelona-2026_1609853.html",
+      "logistica.llegada": "https://www.barcelona.cat/infobarcelona/es/afectaciones-de-la-movilidad-por-la-zurich-marato-de-barcelona-2026_1609853.html",
+      "logistica.antes_de_salir": "https://zurichmaratobarcelona.es/soc-corredor-a/reglament/",
+      "logistica.tras_la_meta": "https://zurichmaratobarcelona.es/en/i-am-a-runner/frequently-asked-questions/"
+    },
+    "notas": "Edición 2027 (domingo 14-mar-2027). Cupo 37.000 dorsales; cierre al agotarse o 7-mar-2027. De 2027 (reglamento 2027 y web con cabecera 2027, leídos el 30-11-2026): fecha, salida 08:30 (silla de ruedas 08:25), corte 6 h, cajones por color, cambio de cajón hasta el 1-feb-2027, días de dorsal y consigna. De 2026 (plano del recorrido 15/03/2026 y nota del Ayuntamiento de 9-mar-2026): recorrido, salida, meta, contenido de los avituallamientos, cortes de tráfico, transporte y aparcamientos. Fecha 2026 ahora del Ayuntamiento (antes de un agregador). Avituallamientos: km del reglamento 2027 y contenido de las preguntas frecuentes (la página mezcla fechas de 2026); el plano 2026 pone el puesto del km 30 en el 30,8. Dorsal: la página de recogida da viernes 12 y sábado 13 de 09:00 a 20:00 y una tarde de 15:00 a 20:00 «por confirmar»; la de la feria da jueves 11 de 15:00 a 21:00 y viernes y sábado de 09:00 a 21:00: conflicto sin resolver, se usan los de la página de recogida (sin el jueves). La consigna (Passeig de Lluís Companys, 07:00-16:00) es lo que dice hoy la página con cabecera 2027; no consta si se ha actualizado. No publicados para 2027: sede de la feria y de la recogida del dorsal, colores de los cajones y su hora de apertura y cierre, horarios por oleada, hora límite de la consigna, desnivel, puntos de encuentro. La guía del corredor 2026 (RACEBOOK) ya no está en la web (404): no se usa. Sin GPX oficial: plano en PDF e imagen; los enlaces a Strava y Google Maps de la web no se usan.",
+    "logistica": {
+      "salida": {
+        "lugar": "Passeig de Gràcia, entre la Gran Via y la plaza de Catalunya, Barcelona",
+        "lat": null,
+        "lon": null
+      },
+      "meta": {
+        "lugar": "Passeig de Lluís Companys, junto al Arc de Triomf, Barcelona",
+        "lat": null,
+        "lon": null
+      },
+      "dorsal": {
+        "lugar": "Expo Sports (sede 2027 pendiente de anunciar)",
+        "direccion": null,
+        "dias": [
+          {
+            "fecha": "2027-03-12",
+            "desde": "09:00",
+            "hasta": "20:00"
+          },
+          {
+            "fecha": "2027-03-13",
+            "desde": "09:00",
+            "hasta": "20:00"
+          }
+        ],
+        "url": "https://zurichmaratobarcelona.es/en/i-am-a-runner/bib-number-pick-up/"
+      },
+      "feria": {
+        "nombre": "Expo Sports",
+        "lugar": null,
+        "url": "https://zurichmaratobarcelona.es/en/i-am-a-runner/runners-fair-expo-sports/visitor-area/"
+      },
+      "consigna": {
+        "lugar": "Passeig de Lluís Companys (a 1,3 km de la salida)",
+        "referencia": "Passeig de Lluís Companys, Barcelona",
+        "abre": "07:00",
+        "hasta": "16:00",
+        "cierre": null,
+        "url": "https://zurichmaratobarcelona.es/en/i-am-a-runner/cloakroom/"
+      },
+      "cajones": {
+        "abre": null,
+        "cierre": null,
+        "url": "https://zurichmaratobarcelona.es/soc-corredor-a/reglament/"
+      },
+      "transporte": {
+        "nota": "En 2026 el Ayuntamiento recomendó el metro (de 06:30 a 15:00) para moverse por la zona; varias líneas de bus se desviaron y el tranvía T4, T5 y T6 se cortó entre Glòries y Ciutadella desde las 07:45.",
+        "url": "https://www.barcelona.cat/infobarcelona/es/afectaciones-de-la-movilidad-por-la-zurich-marato-de-barcelona-2026_1609853.html"
+      },
+      "encuentro": null,
+      "llegada": {
+        "hechos": [
+          {
+            "tema": "transporte",
+            "texto": "En 2026: el Ayuntamiento aconsejó ir en metro entre las 06:30 y las 15:00; muchas líneas de bus iban desviadas o recortadas.",
+            "url": "https://www.barcelona.cat/infobarcelona/es/afectaciones-de-la-movilidad-por-la-zurich-marato-de-barcelona-2026_1609853.html"
+          },
+          {
+            "tema": "transporte",
+            "texto": "En 2026: tranvía T4, T5 y T6 cortado entre Glòries y Ciutadella desde las 07:45; el T5 y el T6 volvieron a las 15:30.",
+            "url": "https://www.barcelona.cat/infobarcelona/es/afectaciones-de-la-movilidad-por-la-zurich-marato-de-barcelona-2026_1609853.html"
+          },
+          {
+            "tema": "cortes",
+            "texto": "En 2026: tramos de plaza de Catalunya, Ronda Universitat, Urquinaona y Ronda Sant Pere cortados desde las 05:00; todo el recorrido, de 07:30 a 15:30.",
+            "url": "https://www.barcelona.cat/infobarcelona/es/afectaciones-de-la-movilidad-por-la-zurich-marato-de-barcelona-2026_1609853.html"
+          },
+          {
+            "tema": "aparcamiento",
+            "texto": "En 2026: el aparcamiento Saba de plaza de Catalunya tuvo la entrada por la plaza (lado mar) y la salida por Bergara.",
+            "url": "https://www.barcelona.cat/infobarcelona/es/afectaciones-de-la-movilidad-por-la-zurich-marato-de-barcelona-2026_1609853.html"
+          },
+          {
+            "tema": "hora",
+            "texto": "Salida a las 08:30 en el Passeig de Gràcia; la silla de ruedas sale a las 08:25.",
+            "url": "https://zurichmaratobarcelona.es/soc-corredor-a/reglament/"
+          }
+        ]
+      },
+      "antes_de_salir": {
+        "hechos": [
+          {
+            "tema": "consigna",
+            "texto": "Consigna en el Passeig de Lluís Companys, a 1,3 km de la salida, de 07:00 a 16:00; llega ya cambiado y con el dorsal puesto.",
+            "url": "https://zurichmaratobarcelona.es/en/i-am-a-runner/cloakroom/"
+          },
+          {
+            "tema": "consigna",
+            "texto": "La bolsa debe llevar pegado el resguardo con tu número de dorsal.",
+            "url": "https://zurichmaratobarcelona.es/en/i-am-a-runner/cloakroom/"
+          },
+          {
+            "tema": "cajones",
+            "texto": "Cajones por colores: solo se entra en el del color de tu dorsal; salir desde otro cajón descalifica.",
+            "url": "https://zurichmaratobarcelona.es/soc-corredor-a/reglament/"
+          },
+          {
+            "tema": "cajones",
+            "texto": "Cambio a un cajón más adelantado hasta el 1 de febrero de 2027, con justificante de marca, desde «Gestiona la teva inscripció».",
+            "url": "https://zurichmaratobarcelona.es/soc-corredor-a/reglament/"
+          },
+          {
+            "tema": "oleadas",
+            "texto": "Salidas escalonadas según el ritmo que declaraste en la inscripción; no se publican las horas de cada grupo.",
+            "url": "https://zurichmaratobarcelona.es/en/i-am-a-runner/course/"
+          },
+          {
+            "tema": "cajones",
+            "texto": "Liebres en los cajones de su marca: 2:45, 3:00, 3:15, 3:30, 3:45, 4:00 y 4:30.",
+            "url": "https://zurichmaratobarcelona.es/en/i-am-a-runner/course/"
+          }
+        ]
+      },
+      "tras_la_meta": {
+        "hechos": [
+          {
+            "tema": "medalla",
+            "texto": "La medalla de finisher se recoge pasado el último avituallamiento de meta.",
+            "url": "https://zurichmaratobarcelona.es/en/i-am-a-runner/frequently-asked-questions/"
+          },
+          {
+            "tema": "medalla",
+            "texto": "Grabado de la medalla junto a la meta solo el día de la carrera y solo si se contrató en la inscripción.",
+            "url": "https://zurichmaratobarcelona.es/en/i-am-a-runner/frequently-asked-questions/"
+          },
+          {
+            "tema": "avituallamiento",
+            "texto": "En meta hay líquido y sólido, y servicio médico.",
+            "url": "https://zurichmaratobarcelona.es/soc-corredor-a/reglament/"
+          },
+          {
+            "tema": "otro",
+            "texto": "El chip va en la zapatilla y se devuelve al acabar; si no, 5 € de penalización.",
+            "url": "https://zurichmaratobarcelona.es/soc-corredor-a/reglament/"
+          },
+          {
+            "tema": "bolsa",
+            "texto": "La consigna del Passeig de Lluís Companys está abierta hasta las 16:00.",
+            "url": "https://zurichmaratobarcelona.es/en/i-am-a-runner/cloakroom/"
+          },
+          {
+            "tema": "duchas",
+            "texto": "No hay duchas.",
+            "url": "https://zurichmaratobarcelona.es/en/i-am-a-runner/cloakroom/"
+          }
+        ]
+      }
+    }
+  }
+]

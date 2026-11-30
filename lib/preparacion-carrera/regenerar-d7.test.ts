@@ -366,4 +366,15 @@ describe("climaDeLasHoras", () => {
     expect(c.wbgt_c).not.toBeNull();
     expect(climaDeLasHoras(condiciones.slice(0, 10), ahora, inicio, 240, 37.39, -5.99)).toBeNull();
   });
+
+  it("y las horas una a una, en hora de Madrid, con la sensación térmica si viene (la guía las pinta)", () => {
+    const ahora = new Date("2027-02-14T05:15:00Z");
+    const condiciones = Array.from({ length: 200 }, (_, i) => ({ ...hora(10), sensacionC: 8.46, rachaKmh: i % 2 ? 22.4 : null }));
+    const c = climaDeLasHoras(condiciones, ahora, new Date("2027-02-21T07:30:00Z"), 120, 37.39, -5.99)!;
+    // 07:30 UTC es 08:30 en Madrid (invierno); dos horas: de las 08:00 a las 11:00 (la hora empezada, entera).
+    expect(c.horas!.map((h) => h.hora)).toEqual(["08:00", "09:00", "10:00", "11:00"]);
+    expect(c.horas![0]).toMatchObject({ temp_c: 10, sensacion_c: 8.5, humedad_pct: 55, viento_kmh: 10, viento_dir: 90, lluvia_mm: 0, lluvia_prob: 0 });
+    const sinSensacion = climaDeLasHoras([hora(10), hora(10), hora(10)], new Date("2027-02-21T07:00:00Z"), new Date("2027-02-21T07:30:00Z"), 60, 37.39, -5.99)!;
+    expect(sinSensacion.horas![0]!.sensacion_c).toBeNull();
+  });
 });

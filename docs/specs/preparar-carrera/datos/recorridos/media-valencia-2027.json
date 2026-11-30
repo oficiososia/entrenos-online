@@ -1,0 +1,115 @@
+[
+  {
+    "clave": "media-valencia",
+    "nota": "Tabla oficial «Tiempos de paso / Split times» del Medio Maratón Valencia 2026 (25-oct-2026; km 0 a 21 y meta), enlazada desde la página de ocupación de vías (info ciudadana) del organizador; leída el 30-11-2026. Es la edición 2026: el recorrido de 2027 (24-oct-2027) no está publicado y puede cambiar. El km 0 se sitúa «a la altura de la puerta R de la UPV» y la meta en la misma Avenida Tarongers. Radio estimado sobre el plano oficial 2026 (el punto más lejano, Plaza de España, a unos 4,5 km de la salida) más 1 km. «osm» del km 4: en OpenStreetMap ese tramo (entre el Primat Reig y Sant Pius V, donde lo pone el plano oficial 2026) se llama «Carrer de Cavanilles».",
+    "disciplinas": {
+      "carrera": {
+        "reconstruccion": {
+          "fuente_url": "https://cdn1.valenciaciudaddelrunning.com/wp-content/uploads/2026/09/21k-tiempos-de-paso-2026.pdf",
+          "cita": "Tiempos de paso 21K Valencia 2026: ubicación de cada punto km (tabla oficial)",
+          "distancia_km": 21.0975,
+          "radio_m": 6000,
+          "puntos": [
+            {
+              "km": 0,
+              "calle": "Avenida Tarongers",
+              "en": "salida"
+            },
+            {
+              "km": 1,
+              "calle": "Bulevar Periférico Norte"
+            },
+            {
+              "km": 2,
+              "calle": "Avenida Alfahuir"
+            },
+            {
+              "km": 3,
+              "calle": "Avenida Primado Reig"
+            },
+            {
+              "km": 4,
+              "calle": "Avenida Botánico Cavanilles",
+              "osm": [
+                "Carrer de Cavanilles"
+              ]
+            },
+            {
+              "km": 5,
+              "calle": "Calle de la Trinidad"
+            },
+            {
+              "km": 6,
+              "calle": "Avenida Menéndez Pidal"
+            },
+            {
+              "km": 7,
+              "calle": "Avenida Fernando el Católico"
+            },
+            {
+              "km": 8,
+              "calle": "Avenida Ramón y Cajal"
+            },
+            {
+              "km": 9,
+              "calle": "Calle Guillem de Castro"
+            },
+            {
+              "km": 10,
+              "calle": "Calle Guillem de Castro"
+            },
+            {
+              "km": 11,
+              "calle": "Calle Conde Trénor"
+            },
+            {
+              "km": 12,
+              "calle": "Calle de la Paz"
+            },
+            {
+              "km": 13,
+              "calle": "Calle Xátiva"
+            },
+            {
+              "km": 14,
+              "calle": "Avenida Navarro Reverter"
+            },
+            {
+              "km": 15,
+              "calle": "Avenida Jacinto Benavente"
+            },
+            {
+              "km": 16,
+              "calle": "Paseo de la Alameda"
+            },
+            {
+              "km": 17,
+              "calle": "Calle Menorca"
+            },
+            {
+              "km": 18,
+              "calle": "Ingeniero Manuel Soto"
+            },
+            {
+              "km": 19,
+              "calle": "Calle Eugenia Viñes"
+            },
+            {
+              "km": 20,
+              "calle": "Calle Eugenia Viñes"
+            },
+            {
+              "km": 21,
+              "calle": "Avenida Tarongers"
+            },
+            {
+              "km": 21.0975,
+              "calle": "Avenida Tarongers",
+              "en": "meta"
+            }
+          ]
+        }
+      }
+    }
+  }
+]

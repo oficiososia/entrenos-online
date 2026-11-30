@@ -64,9 +64,10 @@ export const TABLAS_PREPARAR = {
  */
 export const RPC_PREPARAR = {
   // Servidor, secreto `preparar_carrera`.
-  solicitar: "informe_publico_solicitar",
-  confirmar: "informe_publico_confirmar",
-  nuevaFicha: "peticion_informe_nueva_ficha",
+  // El formulario sin correo (migración 20261130100000): pedir = queda pedida y
+  // la ficha del enlace personal se enseña en pantalla. Las de antes
+  // (`informe_publico_solicitar`, `informe_publico_confirmar`) están retiradas.
+  pedir: "informe_publico_pedir",
   ver: "peticion_informe_ver",
   sinD7: "peticion_informe_sin_d7",
   registrarEnvio: "preparar_carrera_registrar_envio",
@@ -255,6 +256,28 @@ export interface ClimaDelInforme {
   /** Cuándo se pidió la previsión (ISO), si es previsión. */
   consultado_at: string | null;
   fuente: string | null;
+  /**
+   * La previsión HORA A HORA de la ventana de la carrera (de la primera salida a la
+   * última llegada típica), solo si es previsión. Opcional: las versiones de antes
+   * del 30-nov no la traen. Lo típico del mes no tiene horas.
+   */
+  horas?: HoraDelClima[];
+}
+
+/** Una hora de la previsión de la carrera (hora de Madrid), tal y como la da Open-Meteo. */
+export interface HoraDelClima {
+  /** «10:00», hora de Madrid. */
+  hora: string;
+  temp_c: number;
+  sensacion_c: number | null;
+  humedad_pct: number;
+  viento_kmh: number;
+  racha_kmh: number | null;
+  /** De dónde VIENE el viento (0° = norte, 90° = este). */
+  viento_dir: number;
+  /** Lluvia de la hora anterior (mm) y su probabilidad (%), como la da Open-Meteo. */
+  lluvia_mm: number | null;
+  lluvia_prob: number | null;
 }
 
 export interface CifrasDelInforme {
@@ -342,9 +365,10 @@ export type EstadoDelInforme = (typeof ESTADOS_DEL_INFORME)[number];
  * Lo que contesta la persona en el formulario (y el atleta en Nexo): SOLO
  * estas claves, en TRAMOS, y NADA DE SALUD — ni peso, ni historial digestivo,
  * ni sexo, ni fecha de nacimiento, ni texto libre (docs/legal/preparar-carrera/
- * REGISTRO.md §2.1; decisiones DU-01 y DU-02 recomendadas: «no»). La carga de
- * hidratos de los días previos va en g/kg con una TABLA por tramos de peso que
- * la persona lee: su peso no se pide ni se guarda. La base lo comprueba igual
+ * REGISTRO.md §2.1; DU-01 cerrado: no se pide). La carga de hidratos de los
+ * días previos va en gramos por comida y una tabla general por kilos; con SU
+ * peso, la cuenta la hace su navegador (`cargaConMiPeso`, VALIDACION-PESO): su
+ * peso no se pide, no se recibe ni se guarda. La base lo comprueba igual
  * (`private.informes_respuestas_validas`; un test vigila que coinciden).
  */
 export const VALORES_DE_RESPUESTA = {
@@ -402,10 +426,11 @@ export const TRAMOS_DE_EDAD = ["18_o_mas", "14_a_17", "menos_de_14"] as const;
 export type TramoDeEdad = (typeof TRAMOS_DE_EDAD)[number];
 
 /**
- * ¿Usa el informe de Nexo el peso guardado del atleta? NO hasta que haya
- * versión nueva del consentimiento de salud que nombre la preparación de
- * carreras (decisión DU-10 pendiente, TEXTOS.md §7): mientras, la tabla por
- * kilos, como en la página pública.
+ * ¿Usa el informe de Nexo el peso guardado del atleta (`body_weight_kg`)? NO
+ * (DU-10 = no, mientras la calculadora local: docs/legal/preparar-carrera/
+ * VALIDACION-PESO.md). La calculadora del informe no lee la ficha: el peso lo
+ * escribe la persona en su dispositivo y no sale de él. El A4 lleva la tabla
+ * general por kilos, como la página pública.
  */
 export const USAR_PESO_DEL_ATLETA = false;
 

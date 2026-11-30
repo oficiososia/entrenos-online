@@ -191,9 +191,13 @@ export function iaPuedeVerSalud(estado: EstadoDeConsentimientos | null): boolean
  *    de que leyó la información y las condiciones del informe. No es la base
  *    del informe (lo es la petición, art. 6.1.b: REGISTRO.md act. 11), pero la
  *    prueba se guarda igual, por petición.
- *  · `comunicaciones_entrenador` — casilla 2, OPCIONAL, sin marcar, solo con
- *    18 o más: que el entrenador le escriba de sus servicios (LSSI art. 21.1).
- *    El informe llega igual sin ella.
+ *  · `comunicaciones_entrenador` — «AVISOS DE NEXO», OPCIONAL, sin marcar, en
+ *    un bloque aparte y solo con 18 o más: que el entrenador le avise por correo
+ *    de Nexo y de sus planes (LSSI art. 21.1). El plan llega igual sin ella. Su
+ *    correo va APARTE (`destinatarios_comerciales`) y SIN VERIFICAR: nada
+ *    comercial hasta verificarlo (VALIDACION-DATOS.md §12.3; 30-nov-2026).
+ * Desde el 30-nov ya no hay confirmación por correo (el botón «Confirmar solo el
+ * informe» se retiró con ella).
  */
 export const TIPOS_DE_CASILLA_PUBLICA = ["informe_carrera", "comunicaciones_entrenador"] as const;
 export type TipoDeCasillaPublica = (typeof TIPOS_DE_CASILLA_PUBLICA)[number];
@@ -202,12 +206,12 @@ export const TEXTOS_PUBLICOS_SON_BORRADOR = true;
 
 export const VERSIONES_CASILLA_PUBLICA: Record<TipoDeCasillaPublica, string> = {
   informe_carrera: "pc-condiciones-borrador-2026-11-27.1",
-  comunicaciones_entrenador: "pc-comercial-borrador-2026-11-27.1",
+  comunicaciones_entrenador: "pc-nexo-borrador-2026-11-30.1",
 };
 
 export const NOMBRE_CASILLA_PUBLICA: Record<TipoDeCasillaPublica, string> = {
   informe_carrera: "Condiciones del informe",
-  comunicaciones_entrenador: "Correos de tu entrenador",
+  comunicaciones_entrenador: "Avisos de Nexo",
 };
 
 /**
@@ -223,14 +227,12 @@ export function textoDeCasillaPublica(tipo: TipoDeCasillaPublica, responsable: s
     );
   }
   return (
-    `Sí, quiero que ${responsable} me envíe por correo electrónico información sobre sus servicios de entrenamiento ` +
-    "(planes, plazas y novedades). Puedo darme de baja en cualquier momento con el enlace que va en cada correo."
+    `Sí, quiero que ${responsable} me avise por correo de Nexo, su app de entrenamiento, y de sus planes y plazas. ` +
+    "Es aparte de mi plan: lo recibo igual aunque no marque esto. " +
+    "Puedo retirarlo cuando quiera desde mi enlace personal o con el enlace de baja de cada correo."
   );
 }
 
-/** El botón del correo de confirmación que confirma SIN la casilla 2 (TEXTOS.md §2.1): se guarda como retirada. */
-export const TEXTO_CONFIRMAR_SOLO_EL_INFORME = "Confirmar solo el informe";
-
-/** El botón del enlace personal que da de baja de los correos comerciales (TEXTOS.md §2.4): se guarda como retirada. */
-export const TEXTO_BAJA_COMERCIAL = "Darme de baja de los correos comerciales";
+/** El botón del enlace personal que da de baja de los avisos de Nexo (TEXTOS.md §1.2 y §2.4): se guarda como retirada. */
+export const TEXTO_BAJA_COMERCIAL = "Darme de baja de los avisos de Nexo";
 

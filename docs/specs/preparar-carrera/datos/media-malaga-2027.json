@@ -1,0 +1,226 @@
+[
+  {
+    "nombre_oficial": "TotalEnergies Medio Maratón de Málaga",
+    "distancia": "media",
+    "fecha": "2027-03-07",
+    "fecha_2026": "2026-03-15",
+    "fecha_estado": "confirmada_oficial",
+    "ciudad": "Málaga",
+    "provincia": "Málaga",
+    "comunidad": "Andalucía",
+    "web_oficial": "https://www.mediamaratonmalaga.com/",
+    "url_reglamento": "https://www.mediamaratonmalaga.com/mlg-reglamento",
+    "circuito": "Salida y meta en el Paseo del Parque; en 2026 iba por el Paseo Marítimo Antonio Machado y la calle Pacífico hasta la Avda. Imperio Argentina, volvía por el Dique de Levante (La Farola) y el Paseo Marítimo Pablo Ruiz Picasso",
+    "desnivel_positivo_m": null,
+    "tipo_circuito": null,
+    "avituallamientos": [
+      {
+        "km": "5,5; 10,5; 12,5",
+        "da": [
+          "agua"
+        ]
+      },
+      {
+        "km": "15,5; 18",
+        "da": [
+          "agua",
+          "isotónica"
+        ]
+      },
+      {
+        "km": "meta",
+        "da": [
+          "agua",
+          "isotónica",
+          "fruta"
+        ]
+      }
+    ],
+    "tiempo_corte": "3 h desde la salida de la última oleada; cortes km 5 40 min, km 10 1 h 20, km 15 2 h, km 20 2 h 40, meta 2 h 50",
+    "salida_hora": "08:15",
+    "participantes_aprox": null,
+    "sello": null,
+    "fuentes": {
+      "fecha": "https://www.mediamaratonmalaga.com/mlg-reglamento",
+      "salida_hora": "https://www.mediamaratonmalaga.com/mlg-reglamento",
+      "fecha_2026": "https://satutelagrid.blob.core.windows.net/web/files/revistammmal-2026.pdf",
+      "url_reglamento": "https://www.mediamaratonmalaga.com/mlg-reglamento",
+      "avituallamientos": "https://www.mediamaratonmalaga.com/mlg-avituallamientos",
+      "tiempo_corte": "https://www.mediamaratonmalaga.com/mlg-reglamento",
+      "circuito": "https://satutelagrid.blob.core.windows.net/web/files/revistammmal-2026.pdf",
+      "recorrido_planos": "https://deporticket.blob.core.windows.net/awebs/totalenergies-media-maraton-ciudad-de-malaga/recorrido2026-639084986214860077.jpg",
+      "logistica.salida": "https://www.mediamaratonmalaga.com/mlg-zona-de-salida-y-meta",
+      "logistica.meta": "https://www.mediamaratonmalaga.com/mlg-zona-de-salida-y-meta",
+      "logistica.dorsal": "https://www.mediamaratonmalaga.com/mlg-feria-del-corredor",
+      "logistica.feria": "https://www.mediamaratonmalaga.com/mlg-feria-del-corredor",
+      "logistica.consigna": "https://www.mediamaratonmalaga.com/mlg-guardarropa",
+      "logistica.cajones": "https://www.mediamaratonmalaga.com/mlg-cajones-de-salida-oleadas-y-liebres",
+      "logistica.cajones.oleadas": "https://www.mediamaratonmalaga.com/mlg-reglamento",
+      "logistica.transporte": "https://www.mediamaratonmalaga.com/mlg-como-llegar",
+      "logistica.llegada": "https://www.mediamaratonmalaga.com/mlg-como-llegar",
+      "logistica.antes_de_salir": "https://www.mediamaratonmalaga.com/mlg-guardarropa",
+      "logistica.tras_la_meta": "https://www.mediamaratonmalaga.com/mlg-avituallamientos"
+    },
+    "notas": "Edición 2027 (XXXVI, domingo 7-mar-2027). De 2027 (reglamento y página de la feria, leídos el 30-11-2026): fecha, salida 08:15, oleadas 08:15/08:20/08:27/08:35, cortes, dorsal (5 y 6-mar-2027, 10:00-20:00, Palacio de Deportes Martín Carpena) y guardarropa gratuito cerca de la salida desde las 06:45. De 2026 (web y revista oficial 2026): sitio exacto de salida y meta (frente al Auditorio Eduardo Ocón), guardarropa en la Plaza de Toros de 06:45 a 12:00 y su cierre por oleada (07:55, 08:00, 08:07, 08:15), cajones por color de dorsal, apertura de cajones a las 07:15 (solo en la parte en inglés de la revista 2026), transporte, cortes de tráfico (08:00-11:30), contenido de los avituallamientos y medalla. Oleadas: el reglamento 2027 dice «hasta 1h30', hasta 1h45', hasta 2h, 2h y más»; los extremos de la tabla salen de los cajones 2026 por minutos (1h16'-1h30', 1h31'-1h45', 1h46'-2h00', más de 2h). Discrepancias: avituallamiento en el km 13 o en el 12,5 (el reglamento 2027 da los dos; la web 2026 da 12,5); el plano 2026 pone geles en el 15,5 y la página no; la web 2026 dice que el billete de metro de ida y vuelta se recoge en el stand de Metro de Málaga de la feria (no va en la bolsa) y la revista 2026 que van dos billetes en la bolsa; la feria 2026 fue en la Terminal de Cruceros y la de 2027 es en el Martín Carpena. Sin tabla km→calle: los tiempos de paso solo dan horas y el plano 2026 marca los km sin nombres de calle legibles; el viario (PDF de 2025 y lista de la revista 2026) no lleva km. No publicados: hora de cierre de cajones, recogida de la bolsa tras la meta, puntos de encuentro, duchas.",
+    "logistica": {
+      "salida": {
+        "lugar": "Paseo del Parque, frente al Auditorio Eduardo Ocón",
+        "lat": null,
+        "lon": null
+      },
+      "meta": {
+        "lugar": "Paseo del Parque, frente al Auditorio Eduardo Ocón",
+        "lat": null,
+        "lon": null
+      },
+      "dorsal": {
+        "lugar": "Feria del Corredor, Palacio de Deportes José María Martín Carpena",
+        "direccion": "C/ Miguel de Mérida Nicolich, 2, Ctra. de Cádiz, 29004 Málaga",
+        "dias": [
+          {
+            "fecha": "2027-03-05",
+            "desde": "10:00",
+            "hasta": "20:00"
+          },
+          {
+            "fecha": "2027-03-06",
+            "desde": "10:00",
+            "hasta": "20:00"
+          }
+        ],
+        "url": "https://www.mediamaratonmalaga.com/mlg-feria-del-corredor"
+      },
+      "feria": {
+        "nombre": "Feria del Corredor",
+        "lugar": "Palacio de Deportes José María Martín Carpena",
+        "url": "https://www.mediamaratonmalaga.com/mlg-feria-del-corredor"
+      },
+      "consigna": {
+        "lugar": "Alrededores de la Plaza de Toros de La Malagueta, a pocos metros de la salida",
+        "referencia": "Plaza de Toros de La Malagueta, Málaga",
+        "abre": "06:45",
+        "hasta": "12:00",
+        "cierre": null,
+        "url": "https://www.mediamaratonmalaga.com/mlg-guardarropa"
+      },
+      "cajones": {
+        "abre": "07:15",
+        "cierre": null,
+        "lugar": "Paseo del Parque, con acceso por ambos laterales",
+        "url": "https://www.mediamaratonmalaga.com/mlg-cajones-de-salida-oleadas-y-liebres",
+        "oleadas": [
+          {
+            "n": 1,
+            "hora": "08:15",
+            "marca_desde": null,
+            "marca_hasta": "1:30:59"
+          },
+          {
+            "n": 2,
+            "hora": "08:20",
+            "marca_desde": "1:31:00",
+            "marca_hasta": "1:45:59"
+          },
+          {
+            "n": 3,
+            "hora": "08:27",
+            "marca_desde": "1:46:00",
+            "marca_hasta": "2:00:59"
+          },
+          {
+            "n": 4,
+            "hora": "08:35",
+            "marca_desde": "2:01:00",
+            "marca_hasta": null
+          }
+        ]
+      },
+      "transporte": {
+        "nota": "En 2026: metro de Málaga gratis el día de la carrera hasta Atarazanas (líneas 1 y 2), a 10 min a pie de la salida; Cercanías C1 y C2 hasta Málaga Centro-Alameda; casi todas las líneas de autobús urbano paran cerca.",
+        "url": "https://www.mediamaratonmalaga.com/mlg-como-llegar"
+      },
+      "llegada": {
+        "hechos": [
+          {
+            "tema": "transporte",
+            "texto": "En 2026: metro gratis el día de la carrera; parada Atarazanas (líneas 1 y 2), muy cerca de la salida y la meta.",
+            "url": "https://www.mediamaratonmalaga.com/mlg-como-llegar"
+          },
+          {
+            "tema": "transporte",
+            "texto": "En 2026: el metro empezaba a las 07:00; desde Atarazanas hay unos 10 minutos andando hasta la salida.",
+            "url": "https://satutelagrid.blob.core.windows.net/web/files/revistammmal-2026.pdf"
+          },
+          {
+            "tema": "transporte",
+            "texto": "En 2026: Cercanías C1 y C2 hasta Málaga Centro-Alameda, a pocos minutos a pie de la salida.",
+            "url": "https://www.mediamaratonmalaga.com/mlg-como-llegar"
+          },
+          {
+            "tema": "cortes",
+            "texto": "En 2026: varias calles cortadas al tráfico de 08:00 a 11:30; afecta a los autobuses urbanos.",
+            "url": "https://www.mediamaratonmalaga.com/mlg-como-llegar"
+          },
+          {
+            "tema": "aparcamiento",
+            "texto": "En 2026: se desaconseja el coche; propone aparcar gratis cerca de las paradas de metro Palacio de los Deportes o Universidad y seguir en metro.",
+            "url": "https://satutelagrid.blob.core.windows.net/web/files/revistammmal-2026.pdf"
+          },
+          {
+            "tema": "hora",
+            "texto": "Primera oleada a las 08:15; en 2026 los cajones abrían a las 07:15 y se pedía estar en el cajón antes de las 08:00.",
+            "url": "https://satutelagrid.blob.core.windows.net/web/files/revistammmal-2026.pdf"
+          }
+        ]
+      },
+      "antes_de_salir": {
+        "hechos": [
+          {
+            "tema": "consigna",
+            "texto": "En 2026: guardarropa junto a la Plaza de Toros de La Malagueta, de 06:45 a 12:00; el reglamento 2027 solo dice que está cerca de la salida y abre a las 06:45.",
+            "url": "https://www.mediamaratonmalaga.com/mlg-guardarropa"
+          },
+          {
+            "tema": "consigna",
+            "texto": "En 2026: no se admitían bolsas desde 20 min antes de cada oleada: 07:55, 08:00, 08:07 y 08:15.",
+            "url": "https://www.mediamaratonmalaga.com/mlg-guardarropa"
+          },
+          {
+            "tema": "bolsa",
+            "texto": "En 2026: con el dorsal se entrega una pegatina con el número para pegar en la bolsa del guardarropa.",
+            "url": "https://www.mediamaratonmalaga.com/mlg-guardarropa"
+          },
+          {
+            "tema": "cajones",
+            "texto": "En 2026: cajón por color de dorsal (élite naranja/blanco, azul <1h30, amarillo 1h31-1h45, verde 1h46-2h, rojo >2h); solo se entra al propio o a uno posterior.",
+            "url": "https://www.mediamaratonmalaga.com/mlg-cajones-de-salida-oleadas-y-liebres"
+          },
+          {
+            "tema": "oleadas",
+            "texto": "Cuatro oleadas: 08:15 hasta 1h30, 08:20 hasta 1h45, 08:27 hasta 2h y 08:35 más de 2h.",
+            "url": "https://www.mediamaratonmalaga.com/mlg-reglamento"
+          },
+          {
+            "tema": "cajones",
+            "texto": "Para los cajones de menos de 1h30 hay que acreditar una marca oficial de los dos últimos años.",
+            "url": "https://www.mediamaratonmalaga.com/mlg-reglamento"
+          }
+        ]
+      },
+      "tras_la_meta": {
+        "hechos": [
+          {
+            "tema": "avituallamiento",
+            "texto": "En 2026: pasada la meta del Paseo del Parque, agua, isotónico y fruta.",
+            "url": "https://www.mediamaratonmalaga.com/mlg-avituallamientos"
+          },
+          {
+            "tema": "medalla",
+            "texto": "En 2026: medalla de finisher para todos; grabado en la feria (stand de Todotrofeo) por 10 €.",
+            "url": "https://satutelagrid.blob.core.windows.net/web/files/revistammmal-2026.pdf"
+          }
+        ]
+      }
+    }
+  }
+]

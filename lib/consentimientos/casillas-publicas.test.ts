@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 
 import {
   TEXTO_BAJA_COMERCIAL,
-  TEXTO_CONFIRMAR_SOLO_EL_INFORME,
   TEXTOS_PUBLICOS_SON_BORRADOR,
   TIPOS_DE_CASILLA_PUBLICA,
   TIPOS_DE_CONSENTIMIENTO,
@@ -21,12 +20,16 @@ describe("las casillas de la petición pública de «Preparar carrera»", () => 
       expect(texto.length).toBeGreaterThan(20);
       expect(texto.length).toBeLessThanOrEqual(2000);
     }
-    expect(TEXTO_CONFIRMAR_SOLO_EL_INFORME.length).toBeGreaterThan(0);
-    expect(TEXTO_BAJA_COMERCIAL.length).toBeGreaterThan(0);
+    expect(TEXTO_BAJA_COMERCIAL).toBe("Darme de baja de los avisos de Nexo");
   });
 
-  it("la comercial nombra al entrenador (LSSI art. 20) y la del informe dice que no es consejo médico", () => {
-    expect(textoDeCasillaPublica("comunicaciones_entrenador", "Borja Pérez")).toContain("Borja Pérez");
+  it("«Avisos de Nexo» nombra al entrenador (LSSI art. 20), dice que es aparte y cómo retirarlo; la del informe, que no es consejo médico", () => {
+    const nexo = textoDeCasillaPublica("comunicaciones_entrenador", "Borja Pérez");
+    expect(nexo).toContain("Borja Pérez");
+    expect(nexo).toMatch(/Nexo/);
+    expect(nexo).toMatch(/aparte de mi plan/);
+    expect(nexo).toMatch(/enlace personal/);
+    expect(VERSIONES_CASILLA_PUBLICA.comunicaciones_entrenador).toBe("pc-nexo-borrador-2026-11-30.1");
     expect(textoDeCasillaPublica("informe_carrera", "x")).toMatch(/no consejo médico ni dietético/);
   });
 

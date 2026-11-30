@@ -1,0 +1,190 @@
+[
+  {
+    "nombre_oficial": "Zurich Rock 'n' Roll Running Series Madrid - Maratón",
+    "distancia": "maraton",
+    "fecha": "2027-04-25",
+    "fecha_2026": "2026-04-26",
+    "fecha_estado": "confirmada_oficial",
+    "ciudad": "Madrid",
+    "provincia": "Madrid",
+    "comunidad": "Comunidad de Madrid",
+    "web_oficial": "https://rocknrollmadridrun.com",
+    "url_reglamento": "https://rocknrollmadridrun.com/reglamento/",
+    "circuito": "Salida en el Paseo de la Castellana junto a la Plaza de San Juan de la Cruz y meta en el Paseo de Recoletos; pasa por Plaza de Castilla, Bravo Murillo, el barrio de Salamanca, Sol, el Palacio Real, la Casa de Campo, el Paseo Imperial y Atocha",
+    "desnivel_positivo_m": null,
+    "tipo_circuito": "urbano",
+    "avituallamientos": [
+      {
+        "km": "5; 10,5; 16; 20; 25; 29; 32; 35,8; 38; 40",
+        "da": [
+          "agua"
+        ]
+      },
+      {
+        "km": "5; 11; 15; 23; 26,5; 29; 32; 35,8; 38; 40",
+        "da": [
+          "isotónica (Powerade)"
+        ]
+      },
+      {
+        "km": "23; 29; 38",
+        "da": [
+          "plátano de Canarias"
+        ]
+      },
+      {
+        "km": "30",
+        "da": [
+          "geles 226ERS"
+        ]
+      },
+      {
+        "km": "meta",
+        "da": [
+          "agua",
+          "isotónica (Powerade)",
+          "plátano de Canarias"
+        ]
+      }
+    ],
+    "tiempo_corte": "Pasos máximos por km; corte final 16:34:45 en km 42,195 (hora de cierre de meta 'por determinar')",
+    "salida_hora": null,
+    "participantes_aprox": 17000,
+    "sello": "Certificado de homologación WA/RFEA; en calendario de World Athletics",
+    "fuentes": {
+      "fecha": "https://rocknrollmadridrun.com/reglamento/",
+      "participantes_aprox": "https://www.esmadrid.com/agenda/rock-n-roll-madrid-maraton",
+      "fecha_2026": "https://www.comunidad.madrid/noticias/2026/04/24/comunidad-madrid-reune-47000-corredores-48a-maraton-zurich-rock-n-roll-running-series-madrid",
+      "url_reglamento": "https://rocknrollmadridrun.com/reglamento/",
+      "tiempo_corte": "https://rocknrollmadridrun.com/reglamento/",
+      "avituallamientos": "https://rocknrollmadridrun.com/faqs/",
+      "sello": "https://rocknrollmadridrun.com/reglamento/",
+      "circuito": "https://rocknrollmadridrun.com/recorridos/",
+      "recorrido_planos": "https://rocknrollmadridrun.com/wp-content/uploads/2026/05/recorrido_madrid_maraton_3D_2027.pdf",
+      "tipo_circuito": "https://rocknrollmadridrun.com/reglamento/",
+      "logistica.salida": "https://rocknrollmadridrun.com/faqs/",
+      "logistica.meta": "https://rocknrollmadridrun.com/faqs/",
+      "logistica.dorsal": "https://rocknrollmadridrun.com/faqs/",
+      "logistica.feria": "https://rocknrollmadridrun.com/faqs/",
+      "logistica.consigna": "https://rocknrollmadridrun.com/faqs/",
+      "logistica.transporte": "https://rocknrollmadridrun.com/faqs/",
+      "logistica.llegada": "https://rocknrollmadridrun.com/faqs/",
+      "logistica.antes_de_salir": "https://rocknrollmadridrun.com/faqs/",
+      "logistica.tras_la_meta": "https://rocknrollmadridrun.com/faqs/"
+    },
+    "notas": "Edición 2027 (domingo 25-abr-2027, 49.ª). Todo lo de la logística es de 2027 (FAQ y reglamento 2027, leídos el 30-11-2026). No publicado aún para 2027: hora de salida y de las oleadas («por determinar»; sillas y handbikes a las 08:30), rangos de los cajones, hora de apertura y cierre de cajones, hora de cierre de meta (la FAQ da fin del evento a las 16:35 y el reglamento un corte en el km 42,195 a las 16:34:45), dirección o pabellón de la feria en IFEMA, duchas y puntos de encuentro. No hay oleadas de 2026 publicadas en la web oficial (las instrucciones finales de 2025 y 2026 ya no están). Recogida de dorsal: solo en la feria; no se entrega el día de la carrera. Guardarropa: en la Castellana entre Hermosilla y Ortega y Gasset (justo al norte de Colón; la meta está al sur de Colón, en Recoletos): no es contradicción; cierra a las 14:00 para la media y a las 17:00 para el maratón. Avituallamientos: el reglamento da agua en los mismos km; la FAQ añade Powerade, plátano (23, 29, 38) y gel 226ERS en el km 30; el plano 2027 dibuja plátano junto a los km 25, 29 y 38 y el punto 226ERS cerca del km 32: discrepancia sin resolver, aquí van los de la FAQ. Recorrido: el plano 2027 (PDF) y el de 2026 marcan los mismos km; la web enlaza un GPX de 2026 (https://rocknrollmadridrun.com/recorridoskmz/zrnrrsm-42k-2026.gpx), pero el fichero es una exportación de Wikiloc hecha por un usuario (creator «Wikiloc», autor particular): no se usa (fuente prohibida); la línea se reconstruye con el plano oficial 2027. Fecha 2026: la Comunidad de Madrid dice salida en la Castellana entre Gregorio Marañón y la Plaza de San Juan de la Cruz y meta en Recoletos entre Cibeles y Colón.",
+    "logistica": {
+      "salida": {
+        "lugar": "Paseo de la Castellana, junto a la Plaza de San Juan de la Cruz",
+        "lat": null,
+        "lon": null
+      },
+      "meta": {
+        "lugar": "Paseo de Recoletos, entre Plaza de Cibeles y Plaza de Colón",
+        "lat": null,
+        "lon": null
+      },
+      "dorsal": {
+        "lugar": "Runner's Expo, IFEMA Madrid (Feria de Madrid)",
+        "direccion": null,
+        "dias": [
+          {
+            "fecha": "2027-04-23",
+            "desde": "10:00",
+            "hasta": "20:00"
+          },
+          {
+            "fecha": "2027-04-24",
+            "desde": "10:00",
+            "hasta": "20:00"
+          }
+        ],
+        "url": "https://rocknrollmadridrun.com/faqs/"
+      },
+      "feria": {
+        "nombre": "Runner's Expo",
+        "lugar": "IFEMA Madrid (Feria de Madrid)",
+        "url": "https://rocknrollmadridrun.com/faqs/"
+      },
+      "consigna": {
+        "lugar": "Paseo de la Castellana, entre la calle de Hermosilla y la calle de José Ortega y Gasset (zona de meta)",
+        "abre": "07:00",
+        "hasta": "17:00",
+        "cierre": null,
+        "url": "https://rocknrollmadridrun.com/faqs/"
+      },
+      "cajones": null,
+      "transporte": {
+        "nota": "Mejor en metro: Gregorio Marañón (líneas 7 y 10) o Rubén Darío (línea 5). No conviene aparcar cerca de la meta: la zona queda cortada hasta el cierre de la carrera.",
+        "url": "https://rocknrollmadridrun.com/faqs/"
+      },
+      "llegada": {
+        "hechos": [
+          {
+            "tema": "transporte",
+            "texto": "Para la salida, metro en Gregorio Marañón (líneas 7 y 10) o Rubén Darío (línea 5).",
+            "url": "https://rocknrollmadridrun.com/faqs/"
+          },
+          {
+            "tema": "aparcamiento",
+            "texto": "No aparques cerca de la meta: toda la zona está cerrada al tráfico hasta que termina la carrera.",
+            "url": "https://rocknrollmadridrun.com/faqs/"
+          },
+          {
+            "tema": "hora",
+            "texto": "La hora de salida de 2027 está «por determinar»; las sillas de atletismo y handbikes salen a las 08:30.",
+            "url": "https://rocknrollmadridrun.com/reglamento/"
+          }
+        ]
+      },
+      "antes_de_salir": {
+        "hechos": [
+          {
+            "tema": "consigna",
+            "texto": "Guardarropa gratis desde las 07:00 en la Castellana entre Hermosilla y Ortega y Gasset; solo con la bolsa oficial, numerada con tu dorsal, y sin objetos de valor.",
+            "url": "https://rocknrollmadridrun.com/faqs/"
+          },
+          {
+            "tema": "consigna",
+            "texto": "El guardarropa cierra a las 14:00 para la media y a las 17:00 para el maratón.",
+            "url": "https://rocknrollmadridrun.com/faqs/"
+          },
+          {
+            "tema": "oleadas",
+            "texto": "Salida en oleadas según la marca declarada al inscribirse; quien se inscribió desde el 18-mar-2027 no tiene garantizado su cajón y va al siguiente con sitio.",
+            "url": "https://rocknrollmadridrun.com/reglamento/"
+          },
+          {
+            "tema": "cajones",
+            "texto": "Las liebres del maratón (3:00 a 5:00) salen desde el cajón que corresponde a su tiempo y corren a tiempo neto.",
+            "url": "https://rocknrollmadridrun.com/faqs/"
+          }
+        ]
+      },
+      "tras_la_meta": {
+        "hechos": [
+          {
+            "tema": "avituallamiento",
+            "texto": "En meta hay agua, Powerade y plátano de Canarias.",
+            "url": "https://rocknrollmadridrun.com/faqs/"
+          },
+          {
+            "tema": "medalla",
+            "texto": "Grabado de la medalla con nombre y tiempo neto: 10 € al inscribirse o 20 € en la zona de grabado el día de la carrera.",
+            "url": "https://rocknrollmadridrun.com/faqs/"
+          },
+          {
+            "tema": "bolsa",
+            "texto": "La bolsa se recoge en el guardarropa de la Castellana, abierto para el maratón hasta las 17:00.",
+            "url": "https://rocknrollmadridrun.com/faqs/"
+          },
+          {
+            "tema": "otro",
+            "texto": "No se puede cruzar la meta acompañado de personas no inscritas (niños incluidos): es motivo de descalificación.",
+            "url": "https://rocknrollmadridrun.com/faqs/"
+          }
+        ]
+      }
+    }
+  }
+]

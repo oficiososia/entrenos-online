@@ -1,0 +1,59 @@
+[
+  {
+    "clave": "maraton-sevilla",
+    "nota": "Sin tabla oficial km→calle: la de «Horarios de paso» (cabecera 2027, imagen de 2026) solo da horas. Puntos leídos de los dos planos oficiales de 2026, que marcan los km 5, 10, 15, 20, 25, 30, 35, 40 y el medio maratón: el plano «Recorrido 2026 + avituallamientos» de la página de recorrido y el mapa-guía de la página 16 de la Guía del Corredor 2026; leídos el 30-11-2026. Solo se pone la calle cuando el rótulo está junto a la marca en los DOS planos. Fuera: km 15 (calle sin rotular junto al Estadio de La Cartuja) y km 40 (la marca cae entre Calle Velázquez y Calle Tetuán). Km 5: al final de la Avenida Torneo, junto al arranque de Calle Arjona. Km 10: en Ronda de Triana, junto al cruce con Avenida Santa Cecilia. Km 21,0975: donde el tramo de la primera mitad termina, al final de la Avenida José Laguillo (rótulo «MEDIO MARATÓN»). Km 25: esquina de Calle Ada con Av. Padre José María Javierre. La web de 2027 aún publica el recorrido de 2026: puede cambiar. «osm»: nombre de la misma calle en OpenStreetMap (sin «Padre»).",
+    "disciplinas": {
+      "carrera": {
+        "reconstruccion": {
+          "fuente_url": "https://deporticket.blob.core.windows.net/awebs/zurich-maraton-de-sevilla/recorrido_zmsevilla_2026avituallamientos-639046752040503263.jpg",
+          "cita": "Plano oficial del recorrido 2026 con los km 5 a 40 marcados (y mapa-guía de la Guía del Corredor 2026, pág. 16)",
+          "distancia_km": 42.195,
+          "radio_m": 6000,
+          "puntos": [
+            {
+              "km": 0,
+              "calle": "Avenida de María Luisa",
+              "en": "salida"
+            },
+            {
+              "km": 5,
+              "calle": "Avenida Torneo"
+            },
+            {
+              "km": 10,
+              "calle": "Ronda de Triana"
+            },
+            {
+              "km": 20,
+              "calle": "Calle Ronda de Capuchinos"
+            },
+            {
+              "km": 21.0975,
+              "calle": "Avenida José Laguillo"
+            },
+            {
+              "km": 25,
+              "calle": "Avenida Padre José María Javierre",
+              "osm": [
+                "Avenida José María Javierre"
+              ]
+            },
+            {
+              "km": 30,
+              "calle": "Avenida Manuel Siurot"
+            },
+            {
+              "km": 35,
+              "calle": "Avenida Juan de Mata Carriazo"
+            },
+            {
+              "km": 42.195,
+              "calle": "Paseo de las Delicias",
+              "en": "meta"
+            }
+          ]
+        }
+      }
+    }
+  }
+]

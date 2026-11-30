@@ -92,11 +92,17 @@ import {
   vueltasEnTexto,
 } from "@/lib/preparacion-carrera/guia-carrera";
 import {
+  CIERRE_DE_LA_GUIA,
   CONSULTA_ANTES,
   DESCARGO_CORTO,
+  GANCHO_DE_COMER,
   nombreDeLaDisciplina,
   PAUTAS_DE_COMER_Y_BEBER,
+  PRODUCTOS_DE_LA_ORGANIZACION,
   PRUEBA_CORTA,
+  puntoCardinal,
+  referenciaDelViento,
+  TEXTOS_DEL_TIEMPO,
   SENALES_DE_ALARMA,
 } from "@/lib/preparacion-carrera/guia-textos";
 import { fmtFecha } from "@/lib/preparacion-carrera/informe";
@@ -709,12 +715,13 @@ function HojaTiempo({ guia }: { guia: GuiaDeCarrera }) {
   if (c?.agua_c != null)
     celdas.push({ icono: Droplet, valor: `${km(c.agua_c)} °C`, texto: "agua" });
   const luz = g.luz;
+  const horas = g.tiempo.horas;
   return (
     <>
       <Cabecera n={g.numeros.tiempo} titulo="El tiempo y la luz" icono={Sun} />
       <div className="cuerpo">
         <div
-          className={`tiempo ${prevision ? "es-prevision" : "es-tipico"}${c ? "" : " sin-dato"}`}
+          className={`tiempo ${prevision ? "es-prevision" : "es-tipico"}${c ? "" : " sin-dato"}${horas.length > 0 ? " con-horas" : ""}`}
         >
           <span className="tiempo-etiqueta">
             {prevision
@@ -749,9 +756,53 @@ function HojaTiempo({ guia }: { guia: GuiaDeCarrera }) {
               dar a partir de 16 días antes de la carrera.
             </p>
           )}
+          {prevision && (
+            <p className="tiempo-nota">
+              <Clock size={13} strokeWidth={2.25} />{" "}
+              {TEXTOS_DEL_TIEMPO.se_actualiza}
+            </p>
+          )}
         </div>
         <p>{g.textos.tiempo}</p>
-        {luz && (
+        {horas.length > 0 && <TablaDeHoras horas={horas} />}
+        {g.tiempo.viento && (
+          <div className="viento-resumen">
+            <h3>
+              <Wind size={16} strokeWidth={2.25} /> {TEXTOS_DEL_TIEMPO.viento}
+            </h3>
+            <ul>
+              {g.tiempo.viento.resumen.map((r) => (
+                <li key={r}>{r}</li>
+              ))}
+            </ul>
+            {g.tiempo.referencia && !g.tiempo.viento.flojo && (
+              <p className="nota">
+                {referenciaDelViento(
+                  g.tiempo.referencia.salida,
+                  fmtDuracionTipica(g.tiempo.referencia.duracion_min),
+                )}
+              </p>
+            )}
+          </div>
+        )}
+        {/* Con las horas, la luz en una línea (la salida y la llegada típica ya van en el día D). */}
+        {luz && horas.length > 0 && (
+          <div className="luz-datos luz-linea">
+            {luz.amanecer && (
+              <span>
+                <Sunrise size={16} strokeWidth={2} /> Amanece{" "}
+                <strong>{luz.amanecer}</strong>
+              </span>
+            )}
+            {luz.puesta && (
+              <span>
+                <Sunset size={16} strokeWidth={2} /> Se pone{" "}
+                <strong>{luz.puesta}</strong>
+              </span>
+            )}
+          </div>
+        )}
+        {luz && horas.length === 0 && (
           <div className="luz">
             <ArcoDelSol guia={g} />
             <div className="luz-datos">
@@ -787,6 +838,72 @@ function HojaTiempo({ guia }: { guia: GuiaDeCarrera }) {
         )}
       </div>
     </>
+  );
+}
+
+/** La previsión hora a hora: temperatura y sensación, humedad, viento (rachas y de dónde viene) y lluvia. */
+function TablaDeHoras({ horas }: { horas: GuiaDeCarrera["tiempo"]["horas"] }) {
+  // Sin lluvia en ninguna hora, sin columna: lo dice el pie.
+  const conLluvia = horas.some(
+    (h) => (h.lluvia_mm ?? 0) > 0 || (h.lluvia_prob ?? 0) >= 10,
+  );
+  const lluvia = (h: (typeof horas)[number]) => {
+    const mm = h.lluvia_mm ?? 0;
+    const prob = h.lluvia_prob;
+    if (mm <= 0 && (prob === null || prob < 10)) return "—";
+    return [prob !== null ? `${prob} %` : null, mm > 0 ? `${km(mm)} mm` : null]
+      .filter(Boolean)
+      .join(" · ");
+  };
+  return (
+    <figure className="horas">
+      <figcaption>{TEXTOS_DEL_TIEMPO.hora_a_hora}</figcaption>
+      <table aria-label="Previsión hora a hora">
+        <thead>
+          <tr>
+            <th scope="col">Hora</th>
+            <th scope="col">Aire</th>
+            <th scope="col">Sensación</th>
+            <th scope="col">Humedad</th>
+            <th scope="col">Viento km/h</th>
+            {conLluvia && <th scope="col">Lluvia</th>}
+          </tr>
+        </thead>
+        <tbody>
+          {horas.map((h) => (
+            <tr key={h.hora}>
+              <td>
+                <strong>{h.hora}</strong>
+              </td>
+              <td>{km(h.temp_c)} °C</td>
+              <td>{h.sensacion_c !== null ? `${km(h.sensacion_c)} °C` : "—"}</td>
+              <td>{h.humedad_pct} %</td>
+              <td>
+                <span
+                  className="flecha"
+                  style={{ rotate: `${(h.viento_dir + 180) % 360}deg` }}
+                  aria-hidden="true"
+                >
+                  ↑
+                </span>{" "}
+                {h.viento_kmh}
+                {h.racha_kmh !== null && h.racha_kmh > h.viento_kmh
+                  ? ` (${h.racha_kmh})`
+                  : ""}{" "}
+                del {puntoCardinal(h.viento_dir)}
+              </td>
+              {conLluvia && <td>{lluvia(h)}</td>}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p className="nota">
+        {TEXTOS_DEL_TIEMPO.pie_de_las_horas}{" "}
+        {conLluvia
+          ? TEXTOS_DEL_TIEMPO.lluvia_de_la_hora
+          : TEXTOS_DEL_TIEMPO.sin_lluvia}
+      </p>
+    </figure>
   );
 }
 
@@ -930,7 +1047,14 @@ export const ATRIBUCION_DEM =
  * EU-DEM (Copernicus)». El desnivel y las altitudes pueden ser de fuentes
  * distintas (las altitudes salen siempre de la línea pintada).
  */
-function CreditoDelPerfil({ p }: { p: PerfilDeLaGuia }) {
+function CreditoDelPerfil({
+  p,
+  sinNota = false,
+}: {
+  p: PerfilDeLaGuia;
+  /** Con el mapa encima, lo de la línea (vueltas, trazado reconstruido) ya lo dice su pie: no se repite. */
+  sinNota?: boolean;
+}) {
   const c = p.credito;
   const dem = c.dem ? " + elevación EU-DEM (Copernicus)" : "";
   const linea =
@@ -978,7 +1102,10 @@ function CreditoDelPerfil({ p }: { p: PerfilDeLaGuia }) {
           {x}
         </span>
       ))}
-      {c.nota ? `. ${c.nota[0]!.toUpperCase()}${c.nota.slice(1)}` : ""}.
+      {c.nota && !sinNota
+        ? `. ${c.nota[0]!.toUpperCase()}${c.nota.slice(1)}`
+        : ""}
+      .
     </p>
   );
 }
@@ -1242,7 +1369,7 @@ export function PerfilDelRecorrido({
           })}
       </svg>
       {cifras}
-      <CreditoDelPerfil p={p} />
+      <CreditoDelPerfil p={p} sinNota={mapa != null} />
     </figure>
   );
 }
@@ -1271,12 +1398,15 @@ function Leyenda() {
 function MapaDelTramo({
   plano,
   formato,
+  leyendaDePuestos = false,
 }: {
   plano: PlanoParaPintar;
   formato: FormatoDeLaGuia;
+  /** Con un solo mapa y un solo perfil, la leyenda de los puestos va con la del mapa (una fila menos en la hoja). */
+  leyendaDePuestos?: boolean;
 }) {
   const altoMaximo =
-    plano.clave === "salida_meta" ? 290 : formato === "a4" ? 335 : 300;
+    plano.clave === "salida_meta" ? 290 : formato === "a4" ? 305 : 300;
   return (
     <div
       className="mapa-tramo"
@@ -1288,7 +1418,7 @@ function MapaDelTramo({
       <MapaDeLaCarrera
         plano={plano}
         titulo={tituloDelPlano(plano)}
-        leyendaDePuestos={false}
+        leyendaDePuestos={leyendaDePuestos}
       />
     </div>
   );
@@ -1321,6 +1451,12 @@ function HojaRecorrido({
   };
   const dos = r.perfiles.length > 1;
   const conMapa = r.mapas.length > 0;
+  // Un mapa con su perfil y nada más: la leyenda de los puestos, con la del mapa.
+  const leyendaEnElMapa =
+    r.perfiles.length === 1 &&
+    r.mapas.length === 1 &&
+    r.mapas[0]!.clave === r.perfiles[0]!.tramo &&
+    r.mapas[0]!.leyenda.puestos.length > 0;
   const continuacion = !!tramo && tramo !== guia.recorrido.perfiles[0]?.tramo;
   const mapaDe = (t: PerfilDeLaGuia["tramo"]) =>
     r.mapas.find((m) => m.clave === t) ?? null;
@@ -1411,7 +1547,15 @@ function HojaRecorrido({
               ancho={ancho}
               alto={alto}
               titulo={g.carrera.triatlon}
-              mapa={m ? <MapaDelTramo plano={m} formato={formato} /> : null}
+              mapa={
+                m ? (
+                  <MapaDelTramo
+                    plano={m}
+                    formato={formato}
+                    leyendaDePuestos={leyendaEnElMapa}
+                  />
+                ) : null
+              }
             />
           );
         })}
@@ -1439,7 +1583,7 @@ function HojaRecorrido({
             ))}
           </>
         )}
-        {conPuestos && <Leyenda />}
+        {conPuestos && !leyendaEnElMapa && <Leyenda />}
       </div>
     </>
   );
@@ -1579,6 +1723,10 @@ function BloqueComer({
     !cb.desayuno && g.dia_d?.segun_oleada
       ? g.dia_d.filas.find((f) => f.clave === "desayuno" && f.min_antes != null)
       : undefined;
+  // Lo que dan con las palabras de la organización («gel cítrico con cafeína»), sin marca.
+  const productos = g.productos_de_la_organizacion.length
+    ? `${PRODUCTOS_DE_LA_ORGANIZACION.titulo}: ${g.productos_de_la_organizacion.map((p) => `«${p.texto}»`).join(" y ")}.`
+    : "";
   const desayunoSegunOleada = fila
     ? `${fmtEntre(fmtMinutosAntes(fila.min_antes_hasta ?? fila.min_antes!).replace(/ h$/, ""), fmtMinutosAntes(fila.min_antes!))} antes de tu oleada`
     : null;
@@ -1613,6 +1761,15 @@ function BloqueComer({
             <Zap size={18} strokeWidth={2} />
             <strong>km {cb.geles_km.map(km).join(" · ")}</strong>
             <span>dan geles</span>
+            {productos.length > 0 && (
+              <span className="tarjeta-productos">{productos}</span>
+            )}
+          </div>
+        )}
+        {cb.geles_km.length === 0 && productos.length > 0 && (
+          <div className="tarjeta">
+            <Package size={18} strokeWidth={2} />
+            <span className="tarjeta-productos">{productos}</span>
           </div>
         )}
         {supers.length > 0 && (
@@ -1651,8 +1808,7 @@ function BloqueComer({
         {DESCARGO_CORTO} {CONSULTA_ANTES}
       </p>
       <p className="gancho">
-        <Lock size={13} strokeWidth={2.25} /> Cuánto comer y beber por hora, y
-        qué los días antes, es personal: va en tu informe, no en esta guía.
+        <Lock size={13} strokeWidth={2.25} /> {GANCHO_DE_COMER}
       </p>
     </section>
   );
@@ -1739,7 +1895,11 @@ function HojaLogistica({ guia }: { guia: GuiaDeCarrera }) {
               <Backpack size={18} strokeWidth={2} />
               <strong>
                 Consigna
-                {l.consigna.cierre ? ` · cierra ${l.consigna.cierre}` : ""}
+                {l.consigna.cierre
+                  ? ` · cierra ${l.consigna.cierre}`
+                  : l.consigna.abre && l.consigna.hasta
+                    ? ` · ${l.consigna.abre}–${l.consigna.hasta}`
+                    : ""}
               </strong>
               <span>{l.consigna.lugar}</span>
             </div>
@@ -1751,11 +1911,37 @@ function HojaLogistica({ guia }: { guia: GuiaDeCarrera }) {
               <span>Entra con margen</span>
             </div>
           )}
+          {/* Sin hora de cierre publicada (Valencia 2026): cuándo abren y las oleadas, que van en el día D. */}
+          {l?.cajones && !l.cajones.cierre && l.cajones.abre && (
+            // Ancha si con ella la fila de dos se quedaría coja (la feria y la consigna ya hacen pareja).
+            <div
+              className={`tarjeta${[l.feria, l.consigna].filter(Boolean).length % 2 === 0 ? " ancha" : ""}`}
+            >
+              <Clock size={18} strokeWidth={2} />
+              <strong>Cajones · abren {l.cajones.abre}</strong>
+              <span>
+                {(l.cajones.oleadas?.length ?? 0) > 1
+                  ? `${l.cajones.oleadas!.length} oleadas, de las ${l.cajones.oleadas![0]!.hora} a las ${l.cajones.oleadas!.at(-1)!.hora}${guia.numeros.dia_d ? ": la tuya, en «El día de la carrera»" : ""}`
+                  : "Entra con margen"}
+              </span>
+            </div>
+          )}
           {l?.transporte?.nota && (
             <div className="tarjeta ancha">
               <TrainFront size={18} strokeWidth={2} />
               <strong>Cómo llegar</strong>
               <span>{l.transporte.nota}</span>
+            </div>
+          )}
+          {(l?.encuentro?.puntos.length ?? 0) > 0 && (
+            <div className="tarjeta ancha">
+              <Users size={18} strokeWidth={2} />
+              <strong>Puntos de encuentro, tras la meta</strong>
+              {l!.encuentro!.puntos.map((p) => (
+                <span key={p.nombre}>
+                  <b>{p.nombre}</b> · {p.lugar}
+                </span>
+              ))}
             </div>
           )}
         </div>
@@ -1810,9 +1996,16 @@ export function filasDelDiaD(
   return filas.sort((a, b) => a.orden.localeCompare(b.orden));
 }
 
-export function LineaDeTiempo({ filas }: { filas: readonly FilaDeLaLinea[] }) {
+export function LineaDeTiempo({
+  filas,
+  relativa = false,
+}: {
+  filas: readonly FilaDeLaLinea[];
+  /** Las horas cuentan desde la oleada de cada uno («de 3 h a 2 h antes de tu oleada»): más sitio para la hora. */
+  relativa?: boolean;
+}) {
   return (
-    <ol className="linea-tiempo">
+    <ol className={`linea-tiempo${relativa ? " relativa" : ""}`}>
       {filas.map((f, i) => (
         <li
           key={i}
@@ -1872,6 +2065,8 @@ function HojaDiaD({ guia }: { guia: GuiaDeCarrera }) {
         }
       : null;
   const filas = filasDelDiaD(g.dia_d, g.luz, llegada);
+  const conOleadas =
+    !!g.dia_d?.segun_oleada && (g.dia_d.oleadas?.length ?? 0) > 0;
   return (
     <>
       <Cabecera
@@ -1881,15 +2076,15 @@ function HojaDiaD({ guia }: { guia: GuiaDeCarrera }) {
         entradilla={g.textos.dia_d}
       />
       <div className="cuerpo">
-        {filas.length === 0 ? (
-          <p className="aviso-suave">Sin hora de salida publicada todavía.</p>
-        ) : (
-          <LineaDeTiempo filas={filas} />
-        )}
-        {/* Por oleadas no hay una hora para todos: las filas van «según tu oleada» y aquí, la tabla oficial. */}
-        {g.dia_d?.segun_oleada && (g.dia_d.oleadas?.length ?? 0) > 0 ? (
-          <TablaDeOleadas oleadas={g.dia_d.oleadas!} />
-        ) : null}
+        {/* Por oleadas no hay una hora para todos: las filas van «según tu oleada» y, al lado (A4) o debajo, la tabla oficial. */}
+        <div className={conOleadas ? "dia-d-oleadas" : undefined}>
+          {filas.length === 0 ? (
+            <p className="aviso-suave">Sin hora de salida publicada todavía.</p>
+          ) : (
+            <LineaDeTiempo filas={filas} relativa={!!g.dia_d?.segun_oleada} />
+          )}
+          {conOleadas ? <TablaDeOleadas oleadas={g.dia_d!.oleadas!} /> : null}
+        </div>
         <p className="nota">
           Las horas de la organización mandan. El desayuno, dos o tres horas
           antes de salir, es una pauta general.
@@ -2132,33 +2327,45 @@ function HojaAlrededores({
 function HojaCierre({ guia }: { guia: GuiaDeCarrera }) {
   const c = guia.contacto;
   const boton = c.whatsapp_url ?? c.correo_url;
+  const ICONO: Record<(typeof c.llamada.lista)[number], LucideIcon> = {
+    tomas: Zap,
+    ritmo: Route,
+    dia_con_oleadas: Clock,
+    dia_sin_oleadas: Clock,
+    previos: Utensils,
+  };
   return (
     <div className="cierre">
       <div className="cierre-velo" />
       <div className="cierre-dentro">
         <span className="antetitulo claro">
-          <Lock size={14} strokeWidth={2.25} /> Lo que esta guía no tiene
+          <Lock size={14} strokeWidth={2.25} /> {CIERRE_DE_LA_GUIA.antetitulo}
         </span>
-        <h2>Tu plan personal de nutrición y ritmo</h2>
-        <p className="cierre-texto">{guia.textos.cierre}</p>
+        <h2>{CIERRE_DE_LA_GUIA.titulo}</h2>
+        {guia.textos.cierre && (
+          <p className="cierre-texto">{guia.textos.cierre}</p>
+        )}
         <ul className="cierre-lista">
-          <li>
-            <Zap size={16} strokeWidth={2.25} /> Cuánto comer y beber por hora,
-            para tu tiempo y tu calor
-          </li>
-          <li>
-            <Utensils size={16} strokeWidth={2.25} /> Qué comer los días de
-            antes y el desayuno, a tu medida
-          </li>
-          <li>
-            <Route size={16} strokeWidth={2.25} /> Tu ritmo por kilómetro y cómo
-            repartirlo
-          </li>
-          <li>
-            <CalendarDays size={16} strokeWidth={2.25} /> Las cuatro últimas
-            semanas, día a día
-          </li>
+          {c.llamada.lista.map((k) => {
+            const I = ICONO[k];
+            return (
+              <li key={k}>
+                <I size={16} strokeWidth={2.25} /> {CIERRE_DE_LA_GUIA.lista[k]}
+              </li>
+            );
+          })}
         </ul>
+        <div className="cierre-llamada">
+          <strong>{c.llamada.pregunta}</strong>
+          <span>
+            <MessageCircle size={18} strokeWidth={2.25} /> {c.llamada.accion}
+          </span>
+          {c.llamada.enlace && (
+            <a className="cierre-enlace" href={c.llamada.enlace}>
+              {c.llamada.enlace.replace(/^https:\/\//, "")}
+            </a>
+          )}
+        </div>
         {boton ? (
           <a className="boton" href={boton}>
             {c.whatsapp_url ? (

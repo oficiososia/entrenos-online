@@ -6,9 +6,17 @@
  * `lib/preparacion-carrera/motor/servidor.ts` y revalidan el apartado (y el
  * menú, que lleva el contador de pendientes). Las llaman los componentes de
  * `components/competiciones/`.
+ *
+ * LAS QUE GENERAN una versión (lanzar, generar, reintentar, «Nueva versión»,
+ * cambiar respuestas o parámetros) la abren, devuelven su número y la
+ * rellenan con `after` (`EN_SEGUNDO_PLANO`): no dependen de que el navegador
+ * siga abierto (30-nov, Carla v4). Viven lo que `maxDuration` de la página que
+ * las usa (300 s: `competiciones/page.tsx`, `nuevo` y `[id]`); la pantalla
+ * espera a que la versión deje de `generando`.
  */
 
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
 
 import { requireCoach } from "@/lib/auth";
 import type { ModoD7 } from "@/lib/preparacion-carrera/motor/ciclo";
@@ -18,6 +26,7 @@ import {
   cambiarParametro,
   cambiarRespuesta,
   cambiarRespuestas,
+  DEPENDENCIAS,
   descartar,
   enmendarNota,
   enmendarTexto,
@@ -25,10 +34,13 @@ import {
   generarVersion,
   lanzar,
   mantenerEnmienda,
+  nuevaVersion,
   ocultarSeccion,
   rechazar,
+  reintentar,
   retirarEnmienda,
   type ClienteDelServidor,
+  type Dependencias,
   type Generada,
   type PedidoDeLanzar,
   type Resultado,
@@ -51,14 +63,29 @@ function tras<T>(r: Resultado<T>, informeId?: string): Resultado<T> {
   return r;
 }
 
+/** El motor de siempre, con la versión rellenada DESPUÉS de responder (`after`, con la sesión ya leída). */
+const EN_SEGUNDO_PLANO: Dependencias = { ...DEPENDENCIAS, segundoPlano: (tarea) => after(tarea) };
+
 export async function lanzarAction(p: PedidoDeLanzar): Promise<Resultado<Generada>> {
   const user = await requireCoach();
-  return tras(await lanzar(await cliente(), user.id, p));
+  return tras(await lanzar(await cliente(), user.id, p, EN_SEGUNDO_PLANO));
 }
 
 export async function generarAction(informeId: string, motivo: "solicitud" | "regenerar"): Promise<Resultado<Generada>> {
   const user = await requireCoach();
-  return tras(await generarVersion(await cliente(), user.id, informeId, motivo === "regenerar" ? "regenerar" : "solicitud"), informeId);
+  return tras(await generarVersion(await cliente(), user.id, informeId, motivo === "regenerar" ? "regenerar" : "solicitud", {}, EN_SEGUNDO_PLANO), informeId);
+}
+
+/** «Reintentar» la versión `n`, fallida o colgada (`reintentar`). */
+export async function reintentarAction(informeId: string, n: number): Promise<Resultado<Generada>> {
+  const user = await requireCoach();
+  return tras(await reintentar(await cliente(), user.id, informeId, n, EN_SEGUNDO_PLANO), informeId);
+}
+
+/** «Nueva versión» de lo entregado, con las respuestas que dejó el entrenador (`nuevaVersion`). */
+export async function nuevaVersionAction(informeId: string, respuestas: unknown): Promise<Resultado<Generada>> {
+  const user = await requireCoach();
+  return tras(await nuevaVersion(await cliente(), user.id, informeId, respuestas, EN_SEGUNDO_PLANO), informeId);
 }
 
 export async function enmendarTextoAction(informeId: string, n: number, clave: string, texto: string): Promise<Resultado<null>> {
@@ -81,18 +108,18 @@ export async function ocultarSeccionAction(informeId: string, n: number, clave: 
 /** `valor`: un tramo, un número o la lista de `productos` (la valida el servidor con `validarEnmienda`). */
 export async function cambiarRespuestaAction(informeId: string, n: number, clave: string, valor: unknown): Promise<Resultado<Generada>> {
   const user = await requireCoach();
-  return tras(await cambiarRespuesta(await cliente(), user.id, informeId, n, clave, valor), informeId);
+  return tras(await cambiarRespuesta(await cliente(), user.id, informeId, n, clave, valor, EN_SEGUNDO_PLANO), informeId);
 }
 
 /** Varias respuestas con una sola versión nueva (las dos de la cafeína). */
 export async function cambiarRespuestasAction(informeId: string, n: number, cambios: Record<string, unknown>): Promise<Resultado<Generada>> {
   const user = await requireCoach();
-  return tras(await cambiarRespuestas(await cliente(), user.id, informeId, n, cambios), informeId);
+  return tras(await cambiarRespuestas(await cliente(), user.id, informeId, n, cambios, EN_SEGUNDO_PLANO), informeId);
 }
 
 export async function cambiarParametroAction(informeId: string, n: number, regla: string, clave: string, valor: number): Promise<Resultado<Generada>> {
   const user = await requireCoach();
-  return tras(await cambiarParametro(await cliente(), user.id, informeId, n, regla, clave, valor), informeId);
+  return tras(await cambiarParametro(await cliente(), user.id, informeId, n, regla, clave, valor, EN_SEGUNDO_PLANO), informeId);
 }
 
 export async function retirarEnmiendaAction(informeId: string, enmiendaId: string): Promise<Resultado<null>> {

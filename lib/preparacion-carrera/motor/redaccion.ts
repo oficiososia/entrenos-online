@@ -1002,12 +1002,9 @@ const ALREDEDORES: readonly Plantilla[] = [
   { texto: "Alojamiento, compra y salud cerca de la salida, según OpenStreetMap. Confirma los horarios antes de ir: en días de carrera cambian." },
 ];
 
+// El cierre habla el ENTRENADOR, en primera persona (el dueño, 30-nov): lo firma debajo con su nombre.
 const CIERRE: readonly Plantilla[] = [
-  {
-    si: (_r, m) => hay(m, "entrenador"),
-    texto: "Esta guía es igual para todos. Lo que te hace correr mejor es tuyo: qué comer y beber, a qué ritmo salir y cómo llegar fresco. Eso lo prepara {{entrenador}} contigo.",
-  },
-  { texto: "Esta guía es igual para todos. Lo que te hace correr mejor es tuyo: qué comer y beber, a qué ritmo salir y cómo llegar fresco. Eso se prepara con tu entrenador." },
+  { texto: "Esta guía es igual para todos. Lo tuyo no cabe en ella: qué tomar y cuándo, a qué ritmo ir y cómo llegar fresco. Eso lo preparo contigo." },
 ];
 
 /* ── Las frases motivadoras (banco PROPIO: nada de citas de famosos) ─────── */

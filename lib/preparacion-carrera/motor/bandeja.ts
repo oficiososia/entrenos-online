@@ -49,12 +49,12 @@ export const llegoALaPersona = (canal: Canal, resultado: ResultadoDeEntrega): bo
 
 /**
  * ¿Está aprobado y por ENVIAR POR CORREO? (decisión del dueño, 29-nov: sin envío
- * automático, el correo lo manda el entrenador). Un informe de una persona externa
- * (petición) o una guía, aprobados y sin la entrega apuntada: en «Aprobados» con
- * «por enviar» hasta que marque «Marcar como enviado por correo» (`para-enviar-tu.tsx`).
+ * automático, el correo lo manda el entrenador). Una guía aprobada y sin la entrega
+ * apuntada: en «Aprobados» con «por enviar» hasta que marque «Marcar como enviado
+ * por correo» (`para-enviar-tu.tsx`). Una petición pública ya no va por correo
+ * (migración 41): se entrega «En su enlace» (`nexo`) o en PDF, como «Entregar ›».
  */
-export const porEnviarPorCorreo = (f: Pick<FilaDeLaBandeja, "fase" | "tipo" | "destinatario">): boolean =>
-  f.fase === "aprobado" && (f.tipo === "guia" || f.destinatario.tipo === "peticion");
+export const porEnviarPorCorreo = (f: Pick<FilaDeLaBandeja, "fase" | "tipo" | "destinatario">): boolean => f.fase === "aprobado" && f.tipo === "guia";
 
 export const esPendiente = (fase: FaseDeLaBandeja) => GRUPO_DE_LA_FASE[fase] === "por_revisar" || GRUPO_DE_LA_FASE[fase] === "solicitados";
 

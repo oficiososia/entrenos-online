@@ -1,0 +1,102 @@
+[
+  {
+    "clave": "maraton-zaragoza",
+    "nota": "Leído el 30-11-2026 del plano oficial «XIX Maratón de Zaragoza» (mapa_maraton.jpg, enlazado desde la página Recorrido de zaragozamaraton.com). El plano es de la edición XIX (12-abr-2026); no hay plano ni tabla de 2027 publicados y el recorrido de la XX edición (18-abr-2027) podría cambiar. No hay tabla oficial de tiempos de paso: cada km se ha leído en el plano SOLO cuando el número de km está junto al rótulo de una calle; los km sin rótulo cerca (1, 4, 6-8, 10, 12-14, 16, 18-22, 24-26, 28, 32, 35, 37, 39, 41, 42 y la media) se omiten. Los km 4 y 35 caen en la ribera junto a la salida y el 32 en la misma recta que el 33-34, pero sin rótulo junto a ellos. Los nombres van como el plano los rotula, con «Pº»/«Av.»/«C.» desarrollados. «osm»: la Plaza del Pilar es la Plaza de Nuestra Señora del Pilar en OpenStreetMap.",
+    "disciplinas": {
+      "carrera": {
+        "reconstruccion": {
+          "fuente_url": "https://www.zaragozamaraton.com/assets/img/mapa_maraton.jpg",
+          "cita": "Plano oficial XIX Maratón de Zaragoza (2026): km marcados sobre el trazado y calles rotuladas",
+          "distancia_km": 42.195,
+          "radio_m": 5000,
+          "puntos": [
+            {
+              "km": 0,
+              "calle": "Plaza del Pilar",
+              "en": "salida",
+              "osm": [
+                "Plaza de Nuestra Señora del Pilar"
+              ]
+            },
+            {
+              "km": 2,
+              "calle": "Paseo Echegaray y Caballero"
+            },
+            {
+              "km": 3,
+              "calle": "Paseo Echegaray y Caballero"
+            },
+            {
+              "km": 5,
+              "calle": "Paseo Independencia"
+            },
+            {
+              "km": 9,
+              "calle": "Avenida de José Atarés"
+            },
+            {
+              "km": 11,
+              "calle": "Avenida de Pablo Gargallo"
+            },
+            {
+              "km": 15,
+              "calle": "Avenida Cesáreo Alierta"
+            },
+            {
+              "km": 17,
+              "calle": "Paseo de Cuéllar"
+            },
+            {
+              "km": 23,
+              "calle": "Paseo de Cuéllar"
+            },
+            {
+              "km": 27,
+              "calle": "Calle Miguel Servet"
+            },
+            {
+              "km": 29,
+              "calle": "Calle Miguel Servet"
+            },
+            {
+              "km": 30,
+              "calle": "Avenida Cesáreo Alierta"
+            },
+            {
+              "km": 31,
+              "calle": "Paseo de la Mina"
+            },
+            {
+              "km": 33,
+              "calle": "Paseo Echegaray y Caballero"
+            },
+            {
+              "km": 34,
+              "calle": "Paseo Echegaray y Caballero"
+            },
+            {
+              "km": 36,
+              "calle": "Calle de Sobrarbe"
+            },
+            {
+              "km": 38,
+              "calle": "Puente de Santiago"
+            },
+            {
+              "km": 40,
+              "calle": "Calle Conde de Aranda"
+            },
+            {
+              "km": 42.195,
+              "calle": "Plaza del Pilar",
+              "en": "meta",
+              "osm": [
+                "Plaza de Nuestra Señora del Pilar"
+              ]
+            }
+          ]
+        }
+      }
+    }
+  }
+]

@@ -1,0 +1,92 @@
+[
+  {
+    "clave": "maraton-castellon-de-la-plana",
+    "nota": "Leído del plano oficial del recorrido 42K de la edición 2026 (22-feb-2026, «mcs26.MAPA_42K», enlazado desde la página Recorrido del organizador), leído el 30-11-2026: el plano marca cada km con un número junto al trazado y rotula las calles; solo se ponen los km cuyo número está pegado a una única calle rotulada (faltan 5, 12-14, 20-26, 32-33, 35, 37-38, 40-41 y la media, donde la calle no está rotulada o hay dos tramos cerca). La salida (Av. Vila-real) y la meta (andén central del Parque Ribalta) son del reglamento 2027. Coinciden con el rutómetro de acompañantes del organizador (subido en 2023): km 10,1 y 31,2 en C/ Gobernador con Av. Hermanos Bou. El recorrido de 2027 no está publicado como plano propio y puede cambiar. El organizador enlaza también un track de Wikiloc (fuente no admitida, no usado). Radio estimado sobre el plano (el punto más lejano, el paseo marítimo del Grau hacia el km 23, a unos 6 km de la salida) más 1 km. Para reconstruir solo se deja el último km de cada tramo seguido en la misma calle (se quitan los km 11, 16, 17, 18, 19, 27, 28).",
+    "disciplinas": {
+      "carrera": {
+        "reconstruccion": {
+          "fuente_url": "https://www.maratonbpcastellon.com/wp-content/uploads/2026/02/mcs26.MAPA_42K.420x297mm-scaled.jpg",
+          "cita": "Plano oficial del recorrido Marató bp Castelló 2026 con los puntos km",
+          "distancia_km": 42.195,
+          "radio_m": 7000,
+          "puntos": [
+            {
+              "km": 0,
+              "calle": "Avenida Vila-real",
+              "en": "salida"
+            },
+            {
+              "km": 1,
+              "calle": "Avenida Barcelona"
+            },
+            {
+              "km": 3,
+              "calle": "C/ Gobernador Bermúdez de Castro"
+            },
+            {
+              "km": 4,
+              "calle": "Avenida de Casalduch"
+            },
+            {
+              "km": 6,
+              "calle": "Avenida de Valencia"
+            },
+            {
+              "km": 7,
+              "calle": "Ronda Mijares"
+            },
+            {
+              "km": 8,
+              "calle": "Ronda Magdalena"
+            },
+            {
+              "km": 9,
+              "calle": "Avenida Capuchinos"
+            },
+            {
+              "km": 10,
+              "calle": "C/ Gobernador Bermúdez de Castro"
+            },
+            {
+              "km": 15,
+              "calle": "C/ Fernando el Católico"
+            },
+            {
+              "km": 29,
+              "calle": "Avenida del Mar"
+            },
+            {
+              "km": 30,
+              "calle": "C/ Rafalafena"
+            },
+            {
+              "km": 31,
+              "calle": "C/ Gobernador Bermúdez de Castro"
+            },
+            {
+              "km": 34,
+              "calle": "C/ Maestro Arrieta"
+            },
+            {
+              "km": 36,
+              "calle": "Avenida de Vila-real"
+            },
+            {
+              "km": 39,
+              "calle": "C/ Mayor"
+            },
+            {
+              "km": 42,
+              "calle": "Plaza de la Independencia"
+            },
+            {
+              "km": 42.195,
+              "calle": null,
+              "en": "meta"
+            }
+          ]
+        }
+      }
+    }
+  }
+]

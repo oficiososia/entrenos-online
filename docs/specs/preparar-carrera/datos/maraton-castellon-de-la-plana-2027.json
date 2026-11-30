@@ -1,0 +1,180 @@
+[
+  {
+    "nombre_oficial": "XVII Marató bp Castelló",
+    "distancia": "maraton",
+    "fecha": "2027-02-14",
+    "fecha_2026": "2026-02-22",
+    "fecha_estado": "confirmada_oficial",
+    "ciudad": "Castellón de la Plana",
+    "provincia": "Castellón",
+    "comunidad": "Comunidad Valenciana",
+    "web_oficial": "https://www.maratonbpcastellon.com",
+    "url_reglamento": "https://www.maratonbpcastellon.com/?p=5331",
+    "circuito": "Salida en la avenida Vila-real (frente a El Corte Inglés) y meta en el andén central del Parque Ribalta; en 2026 pasaba por el centro y por el Grau de Castelló junto al mar",
+    "desnivel_positivo_m": null,
+    "tipo_circuito": "urbano",
+    "avituallamientos": [
+      {
+        "km": "5,1; 10,2; 12,8; 15,5; 18; 20; 22,5; 25,7; 28; 30; 32,7; 35; 37,7; 40,1",
+        "da": [
+          "agua"
+        ]
+      },
+      {
+        "km": "10,2; 15,5; 20; 25,7; 30; 35",
+        "da": [
+          "isotónica"
+        ]
+      },
+      {
+        "km": "15,5; 22,5; 30",
+        "da": [
+          "fruta"
+        ]
+      },
+      {
+        "km": "20; 25,7; 30; 35",
+        "da": [
+          "gel"
+        ]
+      },
+      {
+        "km": "meta",
+        "da": [
+          "agua",
+          "isotónica",
+          "sólido"
+        ]
+      }
+    ],
+    "tiempo_corte": "5 h 30 min",
+    "salida_hora": "09:17",
+    "participantes_aprox": null,
+    "sello": null,
+    "fuentes": {
+      "fecha": "https://www.maratonbpcastellon.com/?p=5331",
+      "salida_hora": "https://www.maratonbpcastellon.com/?p=5331",
+      "tiempo_corte": "https://www.maratonbpcastellon.com/?p=5331",
+      "avituallamientos": "https://www.maratonbpcastellon.com/wp-content/uploads/2026/02/mcs26.MAPA_42K.420x297mm-scaled.jpg",
+      "fecha_2026": "https://www.maratonbpcastellon.com/wp-content/uploads/2026/02/mcs26.MAPA_42K.420x297mm-scaled.jpg",
+      "url_reglamento": "https://www.maratonbpcastellon.com/?p=5331",
+      "tipo_circuito": "https://www.maratonbpcastellon.com/?p=5331",
+      "circuito": "https://www.maratonbpcastellon.com/recorrido/",
+      "recorrido_planos": "https://www.maratonbpcastellon.com/wp-content/uploads/2026/02/mcs26.MAPA_42K.420x297mm-scaled.jpg",
+      "logistica": [
+        "https://www.maratonbpcastellon.com/?p=5331",
+        "https://www.maratonbpcastellon.com/quienes-somos/",
+        "https://www.maratonbpcastellon.com/recogida-de-dorsal/"
+      ],
+      "logistica.salida": "https://www.maratonbpcastellon.com/recorrido/",
+      "logistica.meta": "https://www.maratonbpcastellon.com/?p=5331",
+      "logistica.dorsal": "https://www.maratonbpcastellon.com/recogida-de-dorsal/",
+      "logistica.feria": "https://www.maratonbpcastellon.com/quienes-somos/",
+      "logistica.consigna": "https://www.maratonbpcastellon.com/quienes-somos/",
+      "logistica.cajones": "https://www.maratonbpcastellon.com/?p=5331",
+      "logistica.llegada": "https://www.maratonbpcastellon.com/?p=5331",
+      "logistica.antes_de_salir": "https://www.maratonbpcastellon.com/?p=5331",
+      "logistica.tras_la_meta": "https://www.maratonbpcastellon.com/quienes-somos/"
+    },
+    "notas": "Edición 2027 (domingo 14-feb-2027). De 2027 (reglamento XVII y FAQ de la web, leídos el 30-11-2026): salida a las 09:17 en Av. Vila-real tras la del 10K FACSA, meta en el andén central del Parque Ribalta, dorsales en la sala El Grau el 12 y 13-feb, guardarropa en el Colegio Gaetà Huguet (entrada por calle Galicia) de 07:45 a 15:00, cajones por marca y color del dorsal en una sola salida, liebres, límite de 5 h 30 y grabado de medalla. De 2026: avituallamientos (km exactos y contenido de la leyenda del plano 2026) y la tabla km a km (plano 2026). El reglamento 2027 dice avituallamiento cada 5 km y refuerzo de agua cada 2,5 km desde el km 15, remitiendo al plano; se usan los km del plano 2026. No hay oleadas: una sola salida con cajones Élite, Sub-Élite, sub 3h, sub 3h30, sub 4h y más de 4h. No publicados: hora de apertura y cierre de cajones, hora límite de entrega en el guardarropa, transporte (la web remite a «Planifica tu viaje», welcometocastellon.com), aparcamientos, duchas, puntos de encuentro y salida de la zona de meta. Los tiempos de paso del reglamento (km 5 39 min… km 40 5 h 10) llevan un margen del 5 % y el reglamento dice que las barreras las comunica el coche de cierre. Sin GPX oficial en el dominio del organizador: la página Recorrido enlaza un track de Wikiloc titulado «2027» cuya dirección es de 2022 (fuente no admitida, no usado).",
+    "logistica": {
+      "salida": {
+        "lugar": "Avenida Vila-real, frente a El Corte Inglés, Castelló de la Plana",
+        "lat": null,
+        "lon": null
+      },
+      "meta": {
+        "lugar": "Parque Ribalta, andén central",
+        "lat": null,
+        "lon": null
+      },
+      "dorsal": {
+        "lugar": "Feria del Corredor, sala El Grau, junto al Casino de Puerto Azahar (El Grau)",
+        "direccion": null,
+        "dias": [
+          {
+            "fecha": "2027-02-12",
+            "desde": "17:00",
+            "hasta": "20:00"
+          },
+          {
+            "fecha": "2027-02-13",
+            "desde": "10:00",
+            "hasta": "14:00"
+          },
+          {
+            "fecha": "2027-02-13",
+            "desde": "16:00",
+            "hasta": "20:00"
+          }
+        ],
+        "url": "https://www.maratonbpcastellon.com/recogida-de-dorsal/"
+      },
+      "feria": {
+        "nombre": "Expo-Maratón (Feria del Corredor)",
+        "lugar": "Sala El Grau, junto al Casino de Puerto Azahar (El Grau)",
+        "url": "https://www.maratonbpcastellon.com/quienes-somos/"
+      },
+      "consigna": {
+        "lugar": "Colegio Gaetà Huguet, entrando por la calle Galicia",
+        "referencia": "Colegio Gaetà Huguet, Castelló de la Plana",
+        "abre": "07:45",
+        "hasta": "15:00",
+        "cierre": null,
+        "url": "https://www.maratonbpcastellon.com/quienes-somos/"
+      },
+      "llegada": {
+        "hechos": [
+          {
+            "tema": "hora",
+            "texto": "La maratón sale a las 09:17 en la avenida Vila-real, después de la salida del 10K FACSA.",
+            "url": "https://www.maratonbpcastellon.com/?p=5331"
+          },
+          {
+            "tema": "cortes",
+            "texto": "El circuito está cerrado al tráfico; solo pueden seguir la prueba los vehículos acreditados.",
+            "url": "https://www.maratonbpcastellon.com/?p=5331"
+          }
+        ]
+      },
+      "antes_de_salir": {
+        "hechos": [
+          {
+            "tema": "consigna",
+            "texto": "Guardarropa en el Colegio Gaetà Huguet (entrada por calle Galicia), de 07:45 a 15:00 el día de la carrera.",
+            "url": "https://www.maratonbpcastellon.com/quienes-somos/"
+          },
+          {
+            "tema": "cajones",
+            "texto": "Una sola salida con cajones por marca: Élite, Sub-Élite, sub 3h, sub 3h30, sub 4h y más de 4h; se entra por el color del dorsal.",
+            "url": "https://www.maratonbpcastellon.com/?p=5331"
+          },
+          {
+            "tema": "cajones",
+            "texto": "Liebres para 2:50, 3:00, 3:15, 3:30, 3:45, 4:00, 4:15 y 4:30, al principio de su cajón, con globo y camiseta propia.",
+            "url": "https://www.maratonbpcastellon.com/quienes-somos/"
+          }
+        ]
+      },
+      "tras_la_meta": {
+        "hechos": [
+          {
+            "tema": "avituallamiento",
+            "texto": "En meta hay avituallamiento sólido y líquido.",
+            "url": "https://www.maratonbpcastellon.com/?p=5331"
+          },
+          {
+            "tema": "medalla",
+            "texto": "Grabado de la medalla finisher: 6 € pedido en línea antes o 10 € el día de la carrera.",
+            "url": "https://www.maratonbpcastellon.com/quienes-somos/"
+          },
+          {
+            "tema": "bolsa",
+            "texto": "Las pertenencias se recogen en el guardarropa del Colegio Gaetà Huguet, abierto hasta las 15:00.",
+            "url": "https://www.maratonbpcastellon.com/quienes-somos/"
+          }
+        ]
+      }
+    }
+  }
+]

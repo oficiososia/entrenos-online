@@ -389,6 +389,7 @@ svg {
   display: grid;
   justify-items: end;
   gap: 3px;
+  margin-left: auto;
   text-align: right;
 }
 
@@ -1139,6 +1140,11 @@ h3 svg {
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
+/* En el móvil (dos columnas), una tarjeta suelta al final ocupa la fila: sin hueco al lado. */
+.movil .comer-tarjetas > .tarjeta:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
+
 .tarjeta {
   display: grid;
   align-content: start;
@@ -1155,6 +1161,21 @@ h3 svg {
 
 .tarjeta.ancha {
   grid-column: 1 / -1;
+}
+
+/* En la logística, las tarjetas anchas llevan el icono a la izquierda (una fila menos cada una). */
+.hoja-logistica .tarjeta.ancha {
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 10px;
+}
+
+.hoja-logistica .tarjeta.ancha > svg {
+  grid-row: 1 / span 6;
+  margin-top: 1px;
+}
+
+.hoja-logistica .tarjeta.ancha > :not(svg) {
+  grid-column: 2;
 }
 
 .tarjeta svg {
@@ -1549,6 +1570,100 @@ h3 svg {
   color: var(--laton-claro);
 }
 
+/* ── El tiempo hora a hora y el viento en el recorrido (QA 30-nov) ─────── */
+
+.horas {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+}
+
+.horas figcaption,
+.viento-resumen h3 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--laton-tinta);
+}
+
+.horas table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 11.5px;
+  line-height: 1.3;
+  background: var(--blanco);
+  border-radius: 12px;
+  overflow: hidden;
+  box-shadow: var(--sombra);
+}
+
+.horas th {
+  padding: 6px;
+  text-align: left;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--tinta-3);
+  border-bottom: 1px solid var(--linea);
+}
+
+.horas td {
+  padding: 4px 6px;
+  border-bottom: 1px solid var(--linea);
+  white-space: nowrap;
+}
+
+.horas tr:last-child td {
+  border-bottom: 0;
+}
+
+.horas .flecha {
+  display: inline-block;
+  font-weight: 900;
+  color: var(--coach);
+}
+
+.viento-resumen {
+  display: grid;
+  gap: 4px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: var(--laton-suave);
+}
+
+.viento-resumen ul {
+  display: grid;
+  gap: 2px;
+  padding-left: 18px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+/* Con las horas debajo, la tarjeta del resumen en una fila: las cifras, más pequeñas. */
+.tiempo.con-horas .tiempo-celdas {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.tiempo.con-horas .tiempo-celdas strong {
+  font-size: 17px;
+}
+
+.a4 .tiempo.con-horas .tiempo-celdas strong {
+  font-size: 24px;
+}
+
+.guia .luz-datos.luz-linea {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 4px 22px;
+}
+
 /* ── Cierre ──────────────────────────────────────────────────────────── */
 
 .cierre {
@@ -1611,6 +1726,66 @@ h3 svg {
 
 .cierre-lista svg {
   color: var(--laton-claro);
+}
+
+/* Lo que dan, con el texto de la organización (en «Comer y beber», junto a los km de los geles). */
+.tarjeta .tarjeta-productos {
+  margin-top: 4px;
+  font-size: 12px;
+  line-height: 1.35;
+  color: var(--tinta-2);
+}
+
+/* La llamada: pedir el plan personal por privado (sin botón si no hay enlace). */
+.cierre-llamada {
+  display: grid;
+  gap: 8px;
+  margin-top: 4px;
+  padding: 16px 18px;
+  border-radius: 18px;
+  background: var(--oro);
+  color: var(--noche);
+  box-shadow: 0 12px 30px -10px rgb(217 173 102 / 0.7);
+}
+
+.cierre-llamada strong {
+  font-size: 17px;
+  font-weight: 900;
+  line-height: 1.2;
+  text-wrap: balance;
+}
+
+.cierre-llamada span {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.cierre-llamada svg {
+  flex: none;
+  margin-top: 1px;
+}
+
+.cierre-enlace {
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--noche);
+  word-break: break-all;
+}
+
+.a4 .cierre-llamada {
+  padding: 22px 26px;
+}
+
+.a4 .cierre-llamada strong {
+  font-size: 22px;
+}
+
+.a4 .cierre-llamada span {
+  font-size: 17px;
 }
 
 .boton {
@@ -1740,7 +1915,82 @@ h3 svg {
 .oleadas td {
   padding: 4px 6px;
   border-bottom: 1px solid var(--linea);
-  font-variant-numeric: tabular-nums;
+}
+
+/*
+ * El día D de la GUÍA (QA 30-nov, Valencia con nueve oleadas): el punto de cada fila, a la
+ * altura de su primera línea (iba al pie de la hora, y con horas de tres líneas quedaba
+ * lejos); por oleadas, las horas relativas («de 3 h a 2 h antes de tu oleada») con más
+ * sitio; y la tabla de oleadas al lado de la línea en A4, debajo en el móvil. Sin
+ * `tabular-nums`: esta letra separa los dos puntos («08 : 15»).
+ */
+.guia .hoja-dia_d .linea-tiempo li {
+  align-items: start;
+  row-gap: 2px;
+  padding: 5px 0;
+}
+
+.guia .hoja-dia_d .linea-tiempo li::after {
+  top: 7px;
+}
+
+.guia .hoja-dia_d .lt-salida::after {
+  top: 10px;
+}
+
+.guia .hoja-dia_d .lt-de {
+  margin-top: 0;
+}
+
+/* La hora ocupa las dos filas (el qué y de quién): una hora de dos líneas no separa el «de quién» de su texto. */
+.guia .hoja-dia_d .lt-hora {
+  grid-row: span 2;
+}
+
+.guia .hoja-dia_d .linea-tiempo.relativa::before {
+  left: 133px;
+}
+
+.guia .hoja-dia_d .linea-tiempo.relativa li {
+  grid-template-columns: 124px minmax(0, 1fr);
+  column-gap: 30px;
+}
+
+.guia .hoja-dia_d .linea-tiempo.relativa li::after {
+  left: 124px;
+}
+
+.guia .hoja-dia_d .linea-tiempo.relativa .lt-hora {
+  padding-right: 14px;
+  font-size: 13px;
+}
+
+.guia .hoja-dia_d .linea-tiempo.relativa .lt-salida .lt-hora {
+  font-size: 17px;
+}
+
+.guia .hoja-dia_d .linea-tiempo.relativa .lt-salida .lt-texto {
+  font-size: 18px;
+}
+
+.guia .hoja-dia_d .oleadas {
+  margin-top: 10px;
+}
+
+.guia .hoja-dia_d .oleadas th,
+.guia .hoja-dia_d .oleadas td {
+  padding: 3px 6px;
+}
+
+.a4 .dia-d-oleadas {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  gap: 22px;
+  align-items: start;
+}
+
+.a4 .dia-d-oleadas .oleadas {
+  margin-top: 0;
 }
 
 /* Lo que lleva de sus tomas, junto a «Tus hidratos de carrera» (informe personal). */

@@ -575,7 +575,9 @@ describe("Carla en Valencia 2026 (datos/valencia-2026.json): lo del motor pc-reg
     const n = trozo(html, "nutricion");
     expect(n).toContain('data-bloque="carga"');
     for (const f of filasDeLaCargaYLaComidaPrevia(plan)) expect(n).toContain(f.valor);
-    expect(n).not.toContain("Si pesas");
+    // Sin la tabla por peso de antes (su caption llevaba el g/kg); la GENERAL por kilos (VALIDACION-PESO §8.4), una vez.
+    expect(n).not.toContain("g/kg y día");
+    expect(n.split('data-bloque="por-kilos"')).toHaveLength(2);
     for (const f of filasDeLasTomasPintadas(plan.tomas)) if (f.agua) expect(n).toContain(f.agua);
     expect(trozo(html, "material")).toContain(loQueLleva(plan.tomas).map(textoDeLoQueLleva).join(" · "));
   });

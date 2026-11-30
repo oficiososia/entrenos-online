@@ -25,6 +25,13 @@
 > primera pregunta y marca legible por máquina, y **el entrenador lo lee** desde que su
 > atleta acepta `terminos-2026-11-29.1` (decisión P-2; migración 20261129130000). La
 > política de Nexo lo publica en `privacidad-2026-11-29.1`, apartado 14 (P-4).
+>
+> **Revisión del 30-nov-2026 (formulario sin correo, [`VALIDACION-DATOS.md`](VALIDACION-DATOS.md)
+> §12).** Sin doble confirmación ni correo obligatorio: la petición queda en firme y la persona se
+> lleva en pantalla su **enlace personal** (solo su huella en la base). Hoy **no se envía ningún
+> correo** (Resend sin uso). La actividad 12 guarda el contacto **aparte**
+> (`destinatarios_comerciales`) y **sin verificar** no recibe nada. Cambian las actividades 11 y
+> 12, §2.1 (correo), §3 (correo) y §4.
 
 ## 0. Lo que cambia respecto a lo que ya hay
 
@@ -56,26 +63,27 @@ este registro, los textos y el contrato.
 
 | Campo (art. 30.1) | Contenido |
 |---|---|
-| **Finalidad** (30.1.b) | Preparar y enviar a quien lo pide un informe en PDF para **una** carrera de 2027 (descripción y reglamento, avituallamientos, hidratos por hora, bandas de hidratación, plan de los días previos, ritmos), y **actualizarlo a 7 días de la carrera** con la previsión del tiempo y avisarle |
-| **Base jurídica** | **Art. 6.1.b**: la persona pide el informe y se le da (servicio gratuito solicitado; Directrices EDPB 2/2019, §§ 30-33 sobre servicios pedidos por el interesado). Si se pide el peso: **art. 9.2.a**, consentimiento **explícito** aparte (🟧 **DU-01**, recomendación: no pedirlo). La actualización D-7 forma parte del servicio pedido y se puede rechazar con un toque (§ TEXTOS 1.2) |
+| **Finalidad** (30.1.b) | Preparar para quien lo pide un informe para **una** carrera de 2027 (descripción y reglamento, avituallamientos, hidratos por hora, bandas de hidratación, plan de los días previos, ritmos), que el entrenador **revisa y aprueba**, darlo en el **enlace personal** de la persona (30-nov; antes, «enviar en PDF») y **actualizarlo a 7 días de la carrera** con la previsión del tiempo. {Cuando haya enviador:} avisar por correo de que está listo, solo si lo pide |
+| **Base jurídica** | **Art. 6.1.b**: la persona pide el informe y se le da (servicio gratuito solicitado; Directrices EDPB 2/2019, §§ 30-33 sobre servicios pedidos por el interesado). El peso no se recoge (DU-01 cerrado). La actualización D-7 forma parte del servicio pedido y se puede quitar (TEXTOS §1.2). El aviso por correo (casilla (a)) también es servicio, no consentimiento, y **hoy no se ofrece** (`VALIDACION-DATOS.md` §12.2) |
 | **Interesados** (30.1.c) | Personas de **14 años o más** que rellenan la página (LOPDGDD art. 7.1); no tienen por qué ser atletas del entrenador |
-| **Datos** (30.1.c) | Ver la tabla §2.1. Mínimo: correo, carrera, objetivo (tiempo o nivel), nivel de entrenamiento reciente en bandas, hidratos que ya tolera en entreno (en bandas), declaración de edad. Opcional: nombre de pila. **Datos de salud: ninguno** en la versión recomendada |
+| **Datos** (30.1.c) | Ver la tabla §2.1. Mínimo (30-nov): carrera, objetivo (tiempo o nivel), nivel de entrenamiento reciente en bandas, hidratos que ya tolera en entreno (en bandas), cafeína y productos, declaración de edad, la **huella** del secreto del enlace personal y la huella de la IP (límites). **El correo, solo** si marca (a) (cuando exista); si no, un relleno no enrutable (`p<32 hex>@sin-correo.invalid`) que no es dato personal. Sin nombre. **Datos de salud: ninguno** |
 | **Datos derivados** | Las cifras del informe (hidratos/h, banda de hidratación, ritmos por tramo, plan de días previos) y el PDF. Es **elaboración de perfiles** en el sentido del art. 4.4 (evalúa aspectos de la persona para adaptarle la pauta), **sin decisiones automatizadas** con efectos jurídicos o similares (art. 22 no aplica: es una recomendación que la persona sigue o no). Se informa igual (LOPDGDD art. 11.2) |
-| **Destinatarios** (30.1.d) | Nadie fuera de los encargados y subencargados de §3. **No se ceden.** El entrenador ve la lista de peticiones (correo, carrera, fecha, estado de los consentimientos); **no** ve el peso si llegara a pedirse (🟧 **DU-01**) |
-| **Transferencias** (30.1.e) | EE. UU.: Vercel, Supabase (empresa), Anthropic y, según se elija, el proveedor de correo. **Anthropic** (la IA del informe y del chat): se contrata con **Anthropic Ireland, Limited** (Irlanda) y el envío a **Anthropic, PBC** (EE. UU.) va con las **cláusulas tipo** (Decisión (UE) 2021/914, **módulo 3**, de encargado a encargado) de su DPA de 24-2-2025, que **no** invoca el DPF (`VALIDACION-DATOS.md` §4). Para el resto: DPF (Decisión (UE) 2023/1795) si está adherida o cláusulas tipo **[VERIFICAR cuál por proveedor]**. A Anthropic **no** van datos identificativos (§2.3) |
-| **Conservación** (30.1.f) | Petición y PDF: **hasta 30 días después de la carrera**, y **nunca más de 12 meses** desde la petición (art. 5.1.e). Petición **sin confirmar** el correo: **72 h**. La página solo ofrece carreras de los próximos 11 meses, para que la D-7 llegue siempre dentro del plazo. Prueba de lo aceptado: **bloqueada 3 años** tras el borrado (LOPDGDD art. 32 y plazos de prescripción de los arts. 72-74; mismo criterio que la política §9) ⚖️ **AB-07** |
+| **Destinatarios** (30.1.d) | Nadie fuera de los encargados y subencargados de §3. **No se ceden.** El entrenador ve sus expedientes en Competiciones («Solicitado», carrera, respuestas, fecha, estado); **no** ve el correo de (a) (solo «aviso por correo: sí/no», art. 25.2) ni el `comercial_id`; el peso no existe (DU-01) |
+| **Transferencias** (30.1.e) | EE. UU.: Vercel, Supabase (empresa) y Anthropic. El proveedor de correo (Resend), **hoy sin uso** (30-nov): entra cuando se active. **Anthropic** (la IA del informe y del chat): se contrata con **Anthropic Ireland, Limited** (Irlanda) y el envío a **Anthropic, PBC** (EE. UU.) va con las **cláusulas tipo** (Decisión (UE) 2021/914, **módulo 3**, de encargado a encargado) de su DPA de 24-2-2025, que **no** invoca el DPF (`VALIDACION-DATOS.md` §4). Para el resto: DPF (Decisión (UE) 2023/1795) si está adherida o cláusulas tipo **[VERIFICAR cuál por proveedor]**. A Anthropic **no** van datos identificativos (§2.3) |
+| **Conservación** (30.1.f) | Petición y PDF: **hasta 30 días después de la carrera**, y **nunca más de 12 meses** desde la petición (art. 5.1.e); el correo de (a), con la petición. ~~Petición **sin confirmar** el correo: **72 h**~~ (30-nov: ya no hay peticiones sin confirmar). La página solo ofrece carreras de los próximos 11 meses, para que la D-7 llegue siempre dentro del plazo. Prueba de lo aceptado: **bloqueada 3 años** tras el borrado (LOPDGDD art. 32 y plazos de prescripción de los arts. 72-74; mismo criterio que la política §9) ⚖️ **AB-07** |
 | **Seguridad** (30.1.g, art. 32) | §4 |
 
 #### 2.1 Los datos del formulario, uno a uno
 
 | Dato | ¿Salud? (art. 4.15 y 9.1) | ¿Hace falta? | Qué hacer |
 |---|---|---|---|
-| Correo electrónico | No | **Sí**: entrega, confirmación y actualización D-7 | Pedirlo. Confirmarlo antes de generar nada (doble confirmación, `CHECKLIST.md` B) |
-| Nombre | No | **No** para el informe; da un saludo | **Opcional, solo nombre de pila.** Nunca apellidos ni DNI |
+| Correo electrónico | No | **30-nov: No** para el informe (va en el enlace personal). Solo para el aviso de (a) y para Avisos de Nexo (actividad 12) | **Opcional**, solo si marca una casilla que lo necesita; (a) no se ofrece mientras no haya enviador (`VALIDACION-DATOS.md` §12.2). ~~Pedirlo y confirmarlo antes de generar nada~~ (27-nov) |
+| Enlace personal (secreto de 64 hex) | No | **Sí**: es la llave de la persona | Solo su **huella** en la base; no se puede recuperar (art. 11.2 si se pierde) |
+| Nombre | No | **No** | **No se pide** (30-nov). Antes: opcional, solo nombre de pila |
 | Carrera (de la lista 2027) | No | **Sí** | De una lista cerrada (`docs/specs/preparar-carrera/datos/`), no texto libre |
 | Objetivo: tiempo o nivel | No | **Sí** (ritmos) | Tiempo objetivo **o** «terminar / mejorar / competir» |
 | Nivel de entrenamiento reciente | No | **Sí** (ritmos y plan previo) | **En bandas** (p. ej., km o horas por semana y la tirada más larga en las últimas 4-6 semanas), no el histórico |
-| **Masa corporal (peso)** | **Sí, por prudencia** ⚖️ **AB-03**: el registro vigente ya lo trata como salud (actividad 2); el TJUE interpreta ampliamente las categorías especiales cuando se pueden deducir (C-184/20, *OT*, 1-ago-2022; C-21/23, *Lindenapotheke*, 4-oct-2024) y en una pauta de alimentación el peso se usa para dosificar | **No.** Los hidratos **durante** la carrera son una cantidad absoluta (g/h), no por kilo; las bandas de hidratación del brief **no** se normalizan por peso (`docs/investigacion/hidratacion-y-calor-evidencia.md` §10(a): «normalizar por peso no la cierra»). Solo lo usaría la carga de hidratos de los días previos (g/kg/día) | 🟧 **DU-01**. **Recomendado: no pedirlo.** El PDF da la carga previa **en g/kg** y una tabla por tramos de peso para que la persona lea su fila. Si se pide igualmente: opcional, con consentimiento explícito aparte, **sin** enviarlo a la IA, borrado con la petición, y el entrenador no lo ve |
+| **Masa corporal (peso)** | **Sí, por prudencia** ⚖️ **AB-03**: el registro vigente ya lo trata como salud (actividad 2); el TJUE interpreta ampliamente las categorías especiales cuando se pueden deducir (C-184/20, *OT*, 1-ago-2022; C-21/23, *Lindenapotheke*, 4-oct-2024) y en una pauta de alimentación el peso se usa para dosificar | **No.** Los hidratos **durante** la carrera son una cantidad absoluta (g/h), no por kilo; las bandas de hidratación del brief **no** se normalizan por peso (`docs/investigacion/hidratacion-y-calor-evidencia.md` §10(a): «normalizar por peso no la cierra»). Solo lo usaría la carga de hidratos de los días previos (g/kg/día) | **No se recoge** (DU-01 cerrado, `VALIDACION-PESO.md`, 30-nov). El A4 da la carga y la comida previa en gramos y una **tabla general por kilos** (50 a 90 kg, la regla del entrenador). En el informe (Nexo y enlace personal, solo a mayores de edad) hay una **calculadora en el dispositivo**: la persona escribe su peso y su navegador multiplica la banda por kilo aprobada (R3 y R4). El peso no viaja, no se guarda, no lo ve el entrenador ni la IA: no hay tratamiento nuestro (cdo. 18; art. 25). Lo vigila un test que espía la red y el almacenamiento (EIPD R-25) |
 | Edad | No (dato ordinario) | **No** para las cifras; **sí** para saber si puede dar el consentimiento | **No pedir la fecha de nacimiento.** Solo una declaración: «tengo 18 o más» / «tengo entre 14 y 17» (menos de 14: no se puede pedir, `CHECKLIST.md` E) |
 | Sexo | No es categoría especial por sí mismo | **No**: en sudor y necesidades, el efecto del sexo «se disuelve al ajustar» (brief §1.8) | **No pedirlo** |
 | Historial digestivo (molestias GI) | **Sí** (síntomas) | **No** tal cual. Lo útil es **cuánto hidrato ha probado ya en entreno**, que es una práctica de entrenamiento, no un síntoma (brief §7.3: «entrenar el estómago») | 🟧 **DU-02**. **Recomendado:** sustituirlo por «¿Cuántos hidratos por hora has tomado ya en entrenos? nunca / hasta 30 g / 30-60 g / más de 60 g», sin preguntar por molestias |
@@ -125,11 +133,11 @@ reidentificar podrían no serlo (TJUE C-413/23 P, *EDPS c. SRB*, 4-sep-2025
 |---|---|
 | **Finalidad** | Que el entrenador envíe **por correo electrónico** información sobre **sus propios** servicios de entrenamiento (planes, plazas, novedades) a quien lo haya pedido |
 | **Base jurídica** | **Consentimiento** (RGPD art. 6.1.a) **y** solicitud o autorización expresa previa (**LSSI art. 21.1**). Casilla **aparte, sin marcar**, no condiciona el informe (RGPD art. 7.4; LOPDGDD art. 6.3; considerando 32; TJUE C-673/17, *Planet49*). **No** se apoya en la excepción del art. 21.2 LSSI: pedir un informe gratuito no es una «relación contractual previa» de contratación de productos o servicios similares ⚖️ **AB-06** |
-| **Interesados** | Personas de **18 años o más** que marcaron la casilla y confirmaron su correo (🟧 / ⚖️ **AB-05**) |
-| **Datos** | Correo, nombre de pila si lo dio, **carrera elegida** (para escribirle de lo suyo), fecha y versión del consentimiento, fecha de confirmación, fecha de baja. **Nunca** nivel, objetivo, peso ni nada del informe para segmentar: evita un perfilado comercial que no se ha informado (art. 21.2 y 21.3 RGPD) |
-| **Destinatarios** | Proveedor de envío de correo comercial **[POR ELEGIR]** (🟧 **DU-04**). No se ceden |
+| **Interesados** | Personas de **18 años o más** que marcaron «Avisos de Nexo» (`pc-nexo-borrador-2026-11-30.1`; la base rechaza 14-17). **30-nov:** el correo **no se verifica** al pedir; solo recibe comerciales quien lo confirme después (`VALIDACION-DATOS.md` §12.3) |
+| **Datos** | En `destinatarios_comerciales`, **aparte** del informe: correo y **carrera elegida** (para escribirle de lo suyo), `correo_verificado_at` (NULL hasta confirmar) y fecha de baja; en `consentimientos`, por petición, tipo, versión, **texto literal**, fecha y retirada; en la petición, solo el puntero interno `comercial_id` (el entrenador no lo ve) para retirarlo desde el enlace. Sin nombre (30-nov). **Nunca** nivel, objetivo, peso ni nada del informe para segmentar: evita un perfilado comercial que no se ha informado (art. 21.2 y 21.3 RGPD) |
+| **Destinatarios** | **Hoy ninguno: no se envía nada** (30-nov). Al activarlo, el proveedor de correo (Resend, 🟧 **DU-03/DU-04**). No se ceden. Los correos los manda el entrenador, de sus servicios; si los titulares usaran la lista para la plataforma, serían responsables de eso (art. 28.10) |
 | **Transferencias** | Según el proveedor. **Recomendado: uno con servidores y empresa en la UE** para no transferir **[VERIFICAR opciones gratuitas]** |
-| **Conservación** | **12 meses** desde el consentimiento (o desde su última renovación expresa), o hasta la baja si es antes (decisión del dueño). Tras la baja, solo el **correo en forma de huella (hash)** en una **lista de exclusión**, para no volver a escribirle aunque reaparezca en otra petición (art. 21.3 RGPD; criterio análogo al art. 23 LOPDGDD) ⚖️ **AB-07**. Prueba del consentimiento: bloqueada **3 años** (infracción grave del art. 38.3.c LSSI, prescripción del art. 45 LSSI **[VERIFICAR literal]**) |
+| **Conservación** | **12 meses** desde el consentimiento (o desde su última renovación expresa), o hasta la baja si es antes (decisión del dueño). **30-nov: sin verificar, se borra con su petición** (o a los 12 meses, lo que antes) y, tras la confirmación que se le mande, a las 72 h si no confirma (`VALIDACION-DATOS.md` §12.3). Tras la baja, solo el **correo en forma de huella (hash)** en una **lista de exclusión**, para no volver a escribirle aunque reaparezca en otra petición (art. 21.3 RGPD; criterio análogo al art. 23 LOPDGDD) ⚖️ **AB-07**. Prueba del consentimiento: bloqueada **3 años** (infracción grave del art. 38.3.c LSSI, prescripción del art. 45 LSSI **[VERIFICAR literal]**) |
 | **Seguridad** | §4 + baja con un toque en cada correo (LSSI art. 22.1) |
 
 **Nota:** la **Lista Robinson** (LOPDGDD art. 23) no hace falta consultarla para quien ha
@@ -141,9 +149,9 @@ dado su consentimiento (art. 23.4), pero sí si algún día se escribiera a quie
 | Campo | Contenido |
 |---|---|
 | **Finalidad** | El mismo informe, generado desde la ficha del atleta para sus carreras (`athlete_goal_events` / `carreras`), con la misma actualización D-7 y aviso en la app |
-| **Base jurídica** | **Art. 6.1.b** (relación de entrenamiento: preparar la carrera forma parte de entrenar para ella; fin compatible con el de la actividad 1, art. 6.4). Si usa el peso (`athletes.body_weight_kg`): el consentimiento de **salud** vigente (`salud-2026-11-10.1`) dice «para planificar y adaptar mis entrenos», **no** nombra la carrera ni la alimentación 🟧 **DU-10**: o versión nueva del texto (añadir «y preparar mis carreras, incluida la comida y la bebida»), que obliga a volver a pedirlo a todos al entrar (`obligatoriosQueFaltan`), o no usar el peso y dar la tabla por g/kg como en la página pública |
+| **Base jurídica** | **Art. 6.1.b** (relación de entrenamiento: preparar la carrera forma parte de entrenar para ella; fin compatible con el de la actividad 1, art. 6.4). El informe **no** lee `athletes.body_weight_kg` (`USAR_PESO_DEL_ATLETA = false`; **DU-10 = no**, mientras la calculadora local de `VALIDACION-PESO.md`): el consentimiento de **salud** vigente (`salud-2026-11-10.1`) no nombra la carrera ni la alimentación y no se amplía. Con su peso, la cuenta la hace su navegador y no nos llega |
 | **Interesados** | Atletas con ficha |
-| **Datos** | Los de la actividad 1 que el informe necesite (carrera, objetivo, nivel, ritmos y umbrales) y, si DU-10 lo permite, el peso |
+| **Datos** | Los de la actividad 1 que el informe necesite (carrera, objetivo, nivel, ritmos y umbrales). **Nunca el peso**: ni de la ficha ni del que escribe en la calculadora, que no sale de su dispositivo (`VALIDACION-PESO.md`) |
 | **IA** | **La misma minimización que en la actividad 11**: ni nombre ni salud, **aunque el atleta haya dado `ia_salud`**. El informe no necesita la salud para redactar; así no depende de ese consentimiento |
 | **Destinatarios** | Los de la actividad 1; servicio push para el aviso D-7 (actividad 7). **No** es comunicación comercial: sin ofertas ni novedades dentro (auditoría L-04 sigue en verde) |
 | **Transferencias** | Las de la actividad 1 |
@@ -161,8 +169,8 @@ AEPD: combinar registros de tratamientos distintos).
 | **Supabase** | Peticiones, consentimientos, lista de exclusión, PDF en almacenamiento privado | Todos los de la actividad 11-12 | Región del proyecto **[VERIFICAR]** (se da por `eu-west-1`); empresa de EE. UU. | DPA de Supabase | DPF o cláusulas tipo **[VERIFICAR]** | ❌ Sin aceptar (ya pendiente, `../PENDIENTE-DUENO.md` §1) |
 | **Vercel** | Página pública, funciones (Dublín, `dub1`), cron de la D-7 y de la purga | Tráfico, IP, cabeceras | Funciones en Dublín; empresa y red de EE. UU. | DPA de Vercel | DPF o cláusulas tipo **[VERIFICAR]** | ❌ Sin guardar copia (ya pendiente) |
 | **Anthropic Ireland, Limited** (API de Claude), que usa a **Anthropic, PBC** | Redacta el texto del informe (también el de la D-7 y el de la guía en PDF) y las respuestas del chat de la carrera (solo con adultos) | Solo §2.3 (sin identidad ni salud) y, en el chat, la pregunta del atleta que no es de salud | Irlanda (contrato) y EE. UU. (Anthropic, PBC) | Condiciones comerciales (17-6-2025: §B no entrena con los datos; borra a los 30 días salvo abuso) y DPA (24-2-2025) | **Cláusulas tipo 2021/914, módulo 3**; **no** DPF (su DPA no lo invoca y no consta adherida) | 🟧 Falta que el dueño confirme la **cuenta comercial** de la Consola (factura de Anthropic Ireland), guarde en PDF condiciones y DPA con su fecha, y pida o descarte la retención cero (`VALIDACION-DATOS.md` §11, cambio 15; `CHECKLIST.md` J-09) |
-| **Proveedor de correo transaccional** (confirmación, informe, D-7) | Envía los correos del servicio | Correo, nombre de pila, enlace al informe | **[POR ELEGIR]** 🟧 **DU-03** | Su DPA | Según el proveedor | ❌ No existe: hoy ninguna app envía correo propio salvo los de Supabase Auth. **Hace falta un dominio** para firmar los correos (SPF, DKIM, DMARC): hoy no hay (`../README.md`) |
-| **Proveedor de correo comercial** | Envía las comunicaciones del entrenador y gestiona las bajas | Correo, nombre de pila, carrera | **[POR ELEGIR]** 🟧 **DU-04** (puede ser el mismo que el transaccional) | Su DPA | Según el proveedor | ❌ |
+| **Proveedor de correo transaccional** (~~confirmación, informe, D-7~~; 30-nov: el aviso de (a) y la confirmación de Avisos de Nexo) | Enviaría los correos del servicio | Correo y nombre de la carrera; **nunca** el enlace personal ni el informe | **Resend** (elegido el 28-nov, EE. UU.) 🟧 **DU-03** | Su DPA | DPF o cláusulas tipo **[VERIFICAR]** | ⚪ **Sin uso (30-nov): no recibe ningún dato**, no se nombra en la primera capa ni en la política hasta activarlo (`VALIDACION-DATOS.md` §12.7). **Hace falta un dominio** (SPF, DKIM, DMARC): hoy no hay |
+| **Proveedor de correo comercial** | Enviaría las comunicaciones del entrenador y gestionaría las bajas | Correo y carrera (sin nombre, 30-nov) | El mismo, Resend 🟧 **DU-04** | Su DPA | Como el anterior | ⚪ Sin uso (30-nov) |
 | **Protección contra bots** | Distinguir personas de robots en el formulario | IP, señales del navegador | **Vercel BotID** (Basic, sin widget ni cookies de seguimiento; decisión D1 del dueño, `lib/preparacion-carrera/anti-bots.ts`), ya subencargado | DPA de Vercel | Como Vercel | ✅ Nombrado en la política de Nexo §12 (29-nov); exento de consentimiento (LSSI 22.2, seguridad del servicio pedido, `VALIDACION-DATOS.md` §8) |
 | **Open-Meteo** | Previsión de la zona de la carrera (D-7) | La coordenada **de la carrera** y la fecha; **ningún dato de la persona** | Suiza | Sus condiciones; clave de pago (`OPEN_METEO_API_KEY`) **[VERIFICAR]** | Adecuación (art. 45); de todas formas no son datos personales | ✅ si la clave está puesta |
 | **Servicios push** | Aviso D-7 en Nexo (actividad 13) | Lo de la actividad 7 | EE. UU. | Sus condiciones | — | Ya existente |
@@ -172,14 +180,19 @@ AEPD: combinar registros de tratamientos distintos).
 Las del registro vigente (cifrado en tránsito, RLS, buckets privados, mínimo privilegio),
 y además, propias de una página pública:
 
-1. **Doble confirmación del correo** antes de generar el informe o activar los comerciales.
+1. ~~**Doble confirmación del correo** antes de generar el informe o activar los comerciales.~~
+   **30-nov:** sin doble confirmación; **enlace personal** (secreto de 64 hex, solo su huella
+   guardada) como única llave; **nada comercial** a un correo sin verificar
+   (`correo_verificado_at`).
 2. **Protección contra bots, límites por IP y por correo** y un tope diario de informes y
-   de gasto en la IA (también es una medida de disponibilidad).
+   de gasto en la IA (también es una medida de disponibilidad). **30-nov, más estrictos:**
+   por IP 3/hora y 6/día; global 30/hora y 120/día; por correo 3/día si hay correo.
 3. El formulario escribe por **una función del servidor que valida** (no una inserción
    abierta a `anon`); la tabla de peticiones con RLS sin lectura pública.
 4. El PDF, en **almacenamiento privado**; se entrega con un **enlace aleatorio** (no
    adivinable) que caduca; el correo **no** lleva datos del informe en el cuerpo ni
-   adjuntos.
+   adjuntos. **30-nov:** el informe solo se ve en el enlace personal; un aviso por correo,
+   si llega a existir, no lleva ese enlace.
 5. **Registros técnicos sin contenido**: ni el cuerpo del formulario ni el texto de la IA
    en los logs; la IP, solo truncada o con huella y solo lo que dure el límite de
    peticiones.
@@ -192,7 +205,7 @@ Detalle y responsable de cada punto en [`CHECKLIST.md`](CHECKLIST.md).
 
 | Por cuenta de | Categorías de tratamiento | Subencargados | Transferencias | Medidas |
 |---|---|---|---|---|
-| Borja Langarica Gines | Actividades 11, 12 y 13 | Supabase, Vercel, Anthropic, proveedor(es) de correo **[POR ELEGIR]**, protección contra bots **[POR ELEGIR]**, servicios push; sin datos personales: Open-Meteo | EE. UU. con DPF o cláusulas tipo **[VERIFICAR por proveedor]** | §4 |
+| Borja Langarica Gines | Actividades 11, 12 y 13 | Supabase, Vercel (también BotID), Anthropic, servicios push; Resend **cuando se active** (30-nov: sin uso); sin datos personales: Open-Meteo | EE. UU. con DPF o cláusulas tipo **[VERIFICAR por proveedor]** | §4 |
 
 ## 6. Delegado de protección de datos
 

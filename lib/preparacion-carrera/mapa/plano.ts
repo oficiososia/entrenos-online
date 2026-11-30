@@ -13,6 +13,7 @@
  *   · un HITO cada `CADA_KM` km, al lado de la línea (en su perpendicular);
  *   · SUPERMERCADOS, FARMACIAS y URGENCIAS con el número de su lista, solo en mapas de
  *     menos de `LADO_CON_LUGARES_M` de lado (en uno de 40 km se amontonarían en la salida);
+ *   · el VIENTO (si se pide): los tramos de cara y a favor, en bandas bajo la línea;
  *   · los SITIOS de la logística (MAPA-RECORRIDO.md §8): la consigna, los cajones y los
  *     puntos de encuentro, solo los que el catálogo tiene situados (`logistica.*.lat/lon`)
  *     y solo en el mapa de la salida y la meta (en el del recorrido se amontonarían).
@@ -95,7 +96,14 @@ export interface EntradaDelPlano {
   trazado_reconstruido?: boolean;
   /** Los sitios de la logística situados (consigna, cajones, puntos de encuentro). */
   sitios?: ReadonlyArray<{ lat: number; lon: number; tipo: SitioDeLaLogisticaEnElMapa; letra: string | null; lugar: string }>;
+  /** El viento por tramos (`viento-en-el-recorrido.ts`): de cara y a favor, en bandas bajo la línea. Solo con una vuelta. */
+  viento?: ReadonlyArray<{ desde_km: number; hasta_km: number; clase: ClaseDeVientoEnElMapa }>;
 }
+
+/** Lo que pinta el mapa del viento: de cara y a favor (de lado no se pinta: sería ruido). */
+export type ClaseDeVientoEnElMapa = "cara" | "favor" | "lado";
+export const COLORES_DEL_VIENTO: Record<"cara" | "favor", string> = { cara: "#d9480f", favor: "#2f9e44" };
+export const NOMBRE_DEL_VIENTO: Record<"cara" | "favor", string> = { cara: "viento de cara", favor: "viento a favor" };
 
 /* ── Lo que sale ─────────────────────────────────────────────────────────── */
 
@@ -130,7 +138,9 @@ export interface PlanoParaPintar {
   lugares: Array<{ x: number; y: number; n: number | null; tipo: TipoEnElMapa; nombre: string }>;
   /** Los sitios de la logística, con su etiqueta corta en el mapa; su lugar entero va en la leyenda. */
   sitios: Array<{ x: number; y: number; tipo: SitioDeLaLogisticaEnElMapa; letra: string | null; etiqueta: string; lugar: string; caja: CajaDeEtiqueta }>;
-  leyenda: { puestos: ColorDelPuesto[]; lugares: TipoEnElMapa[]; hitos: boolean };
+  leyenda: { puestos: ColorDelPuesto[]; lugares: TipoEnElMapa[]; hitos: boolean; viento?: Array<"cara" | "favor"> };
+  /** Las bandas del viento bajo la línea (trazos SVG), si se pidió el viento. */
+  viento?: Array<{ d: string; clase: "cara" | "favor" }>;
   /** Lo que hay que decir de la línea (vueltas, OSM). */
   nota: string | null;
   credito: string;
@@ -180,6 +190,16 @@ const solapan = (a: CajaDeEtiqueta, b: CajaDeEtiqueta, holgura = 0) =>
   a.x < b.x + b.ancho + holgura && a.x + a.ancho + holgura > b.x && a.y < b.y + b.alto + holgura && a.y + a.alto + holgura > b.y;
 const redondo = (v: number) => Math.round(v * 10) / 10;
 
+/** Lo que ocupa un nombre de la base (pintado centrado en x, con la línea base en y). */
+export function cajaDelNombre(n: BaseDelMapa["nombres"][number]): CajaDeEtiqueta {
+  const letra = LETRA_DEL_NOMBRE[n.rango];
+  const ancho = (n.rango === 3 ? 0.72 : 0.6) * letra * n.texto.length + (n.rango === 3 ? n.texto.length : 0);
+  return { x: n.x - ancho / 2, y: n.y - letra, ancho, alto: letra + 4 };
+}
+
+/** Lo que paga una etiqueta por irse lejos de su punto (en las unidades del coste: una etiqueta pisada pesa 20, un sitio 8). */
+const LEJOS = 6;
+
 /**
  * La caja de una etiqueta junto a su punto: de las cuatro esquinas (arriba o abajo, a la
  * derecha o a la izquierda), la que menos pisa lo que ya hay (otras etiquetas, los
@@ -210,13 +230,78 @@ function cajaDe(
   // Cerca del punto primero; si ahí pisa algo, un poco más lejos (sigue la raya del punto).
   const verticales = (prefiereArriba ? [y - alto - 12, y + 12] : [y + 12, y - alto - 12]).flatMap((v, i) => [v, v + (v < y ? -1 : 1) * (50 + i)]);
   const candidatas = verticales.flatMap((by) => [dentro(x + 14, by), dentro(x - 14 - ancho, by), dentro(x - ancho / 2, by)]);
+  // La raya de la caja a su punto también cruza cosas: cada trozo que pisa una (la línea, un puesto) cuenta un poco.
+  const fuertes = obstaculos.filter((o) => o.peso >= 3);
   const coste = (c: CajaDeEtiqueta) => {
     const tapaElPunto = x >= c.x - 10 && x <= c.x + c.ancho + 10 && y >= c.y - 10 && y <= c.y + c.alto + 10 ? 50 : 0;
-    return tapaElPunto + obstaculos.reduce((n, o) => n + (solapan(c, o, 2) ? o.peso : 0), 0);
+    // Cruzar la línea, poco; pasar por encima de un puesto o de otra etiqueta, mucho.
+    const raya = muestrasDeLaRaya(x, y, c, 6).reduce((n, [px, py]) => {
+      const pisa = fuertes.filter((o) => px > o.x && px < o.x + o.ancho && py > o.y && py < o.y + o.alto);
+      return n + (pisa.some((o) => o.peso >= 20) ? 5 : pisa.length > 0 ? 0.25 : 0);
+    }, 0);
+    return tapaElPunto + raya + obstaculos.reduce((n, o) => n + (solapan(c, o, 2) ? o.peso : 0), 0);
   };
   // A igual coste, la más cercana (las primeras de la lista).
-  return candidatas.reduce((mejor, c) => (coste(c) < coste(mejor) ? c : mejor), candidatas[0]!);
+  const cerca = candidatas.reduce((mejor, c) => (coste(c) < coste(mejor) ? c : mejor), candidatas[0]!);
+  // Si cerca no queda sitio libre de otra etiqueta o de un sitio numerado (QA 30-nov,
+  // Valencia: la salida y la meta a 300 m, al borde del lienzo, y la meta tapaba la
+  // salida), más lejos: la raya une la caja con su punto. Lejos paga `LEJOS`: solo gana
+  // si de verdad pisa menos (un nombre de barrio no basta para alejarla).
+  if (coste(cerca) < LEJOS) return cerca;
+  const lejos = [120, 200, 290]
+    .flatMap((d) => [y - alto - 12 - d, y + 12 + d])
+    .flatMap((by) => [dentro(x + 14, by), dentro(x - 14 - ancho, by), dentro(x - ancho / 2, by)]);
+  let mejor = { caja: cerca, n: coste(cerca) };
+  for (const c of lejos) {
+    const n = coste(c) + LEJOS;
+    if (n < mejor.n) mejor = { caja: c, n };
+  }
+  if (mejor.n < 2 * LEJOS) return mejor.caja;
+  // Último recurso (QA 30-nov, «que no se sobreescriba nada»): una rejilla por todo el
+  // lienzo; gana la que menos pisa y, a igual, la más cercana (la raya llega).
+  for (let gy = 6; gy <= b.alto - alto - 6; gy += 30)
+    for (let gx = 6; gx <= b.ancho - ancho - 6; gx += 30) {
+      const c = dentro(gx, gy);
+      const n = coste(c) + 2 * LEJOS + Math.hypot(c.x + c.ancho / 2 - x, c.y + c.alto / 2 - y) / 40;
+      if (n < mejor.n) mejor = { caja: c, n };
+    }
+  return mejor.caja;
 }
+
+/**
+ * La línea como puntos cada `paso` unidades del lienzo (para saber si algo la pisa:
+ * con solo los vértices, un tramo recto largo no estorbaría).
+ */
+export function muestrasDeLaLinea(puntos: ReadonlyArray<readonly [number, number]>, paso = 6): Array<[number, number]> {
+  const fuera: Array<[number, number]> = [];
+  for (let i = 0; i < puntos.length; i++) {
+    const [x, y] = puntos[i]!;
+    if (i === 0) {
+      fuera.push([x, y]);
+      continue;
+    }
+    const [ax, ay] = puntos[i - 1]!;
+    const n = Math.max(1, Math.ceil(Math.hypot(x - ax, y - ay) / paso));
+    for (let k = 1; k <= n; k++) fuera.push([ax + ((x - ax) * k) / n, ay + ((y - ay) * k) / n]);
+  }
+  return fuera;
+}
+
+/** La raya de un punto a su caja (hasta el borde más cercano), en puntos cada `paso`; la pinta `mapa-de-la-carrera.tsx`. */
+export function muestrasDeLaRaya(x: number, y: number, c: CajaDeEtiqueta, paso = 6): Array<[number, number]> {
+  const fx = Math.min(Math.max(x, c.x), c.x + c.ancho);
+  const fy = Math.min(Math.max(y, c.y), c.y + c.alto);
+  const largo = Math.hypot(fx - x, fy - y);
+  // Sin el arranque (el punto) ni la llegada (la caja): eso no es cruzar nada.
+  const n = Math.floor(largo / paso);
+  const fuera: Array<[number, number]> = [];
+  for (let k = 2; k < n - 1; k++) fuera.push([x + ((fx - x) * k) / n, y + ((fy - y) * k) / n]);
+  return fuera;
+}
+
+/** Medio grosor de la línea con su halo blanco (lo que no debe pisar nada que no sea un puesto). */
+export const MEDIA_LINEA = MEDIDAS_DEL_PLANO.linea + 2;
+
 
 /** Los extremos de la línea (o de la logística sin línea), con su etiqueta y su caja. */
 function extremosDe(e: EntradaDelPlano, p: (q: LatLon) => [number, number], obstaculos: readonly Obstaculo[]): ExtremoDelPlano[] {
@@ -232,10 +317,16 @@ function extremosDe(e: EntradaDelPlano, p: (q: LatLon) => [number, number], obst
   const ini = elegir(t ? t[0]! : null, e.salida, etiquetas[0]);
   const fin = elegir(t ? t[t.length - 1]! : null, e.meta, etiquetas[1]);
   const fuera: ExtremoDelPlano[] = [];
+  // El punto del OTRO extremo tampoco se tapa (el suyo ya lo mira `cajaDe`).
+  const puntoDe = (q: LatLon): Obstaculo => {
+    const [x, y] = p(q);
+    return { x: x - 16, y: y - 16, ancho: 32, alto: 32, peso: 20 };
+  };
   const poner = (punto: LatLon, etiqueta: string, nombre: string | null, tono: ExtremoDelPlano["tono"], arriba: boolean) => {
     const [x, y] = p(punto);
     const lineas = nombre ? enLineas(nombre) : [];
-    const caja = cajaDe(x, y, etiqueta, lineas, e.base, arriba, [...obstaculos, ...fuera.map((f) => ({ ...f.caja, peso: 20 }))]);
+    const otros = [ini, fin].filter((u): u is NonNullable<typeof u> => !!u && u.punto !== punto).map((u) => puntoDe(u.punto));
+    const caja = cajaDe(x, y, etiqueta, lineas, e.base, arriba, [...obstaculos, ...otros, ...fuera.map((f) => ({ ...f.caja, peso: 20 }))]);
     fuera.push({ x: redondo(x), y: redondo(y), etiqueta, nombre, lineas, tono, caja });
   };
   if (ini && fin && metrosEntre(ini.punto, fin.punto) <= JUNTOS_M) {
@@ -259,49 +350,12 @@ export function planoParaPintar(e: EntradaDelPlano): PlanoParaPintar {
   const total = e.distancia_km && e.distancia_km > 0 ? e.distancia_km : largoKm * vueltas;
   const vuelta = total / vueltas;
 
-  const linea = t ? t.map((q, i) => { const [x, y] = p(q); return `${i === 0 ? "M" : "L"}${redondo(x)} ${redondo(y)}`; }).join("") : null;
-  // Los sitios cercanos: solo en mapas pequeños y dentro del lienzo.
-  const lugares: PlanoParaPintar["lugares"] = [];
-  if (ladoDelEncuadreM(b.caja) <= LADO_CON_LUGARES_M) {
-    for (const l of e.lugares) {
-      if (!(TIPOS_EN_EL_MAPA as readonly string[]).includes(l.tipo)) continue;
-      const [x, y] = p([l.lat, l.lon]);
-      if (x < M.radioLugar || x > b.ancho - M.radioLugar || y < M.radioLugar || y > b.alto - M.radioLugar) continue;
-      lugares.push({ x: redondo(x), y: redondo(y), n: l.n, tipo: l.tipo as TipoEnElMapa, nombre: l.nombre });
-    }
-  }
-
-  const nombresDeLaBase: CajaDeEtiqueta[] = b.nombres.map((n) => {
-    const letra = LETRA_DEL_NOMBRE[n.rango];
-    const ancho = 0.58 * letra * n.texto.length;
-    return { x: n.x - ancho / 2, y: n.y - letra, ancho, alto: letra + 4 };
-  });
-  const pines: CajaDeEtiqueta[] = lugares.map((l) => ({ x: l.x - M.radioLugar, y: l.y - M.radioLugar, ancho: 2 * M.radioLugar, alto: 2 * M.radioLugar }));
-  // Los sitios de la logística: dentro del lienzo, con su etiqueta corta (el lugar entero, en la leyenda).
-  const sitiosDentro = (e.sitios ?? [])
-    .map((s) => {
-      const [x, y] = p([s.lat, s.lon]);
-      return { ...s, x, y };
-    })
-    .filter((s) => s.x >= M.radioSitio && s.x <= b.ancho - M.radioSitio && s.y >= M.radioSitio && s.y <= b.alto - M.radioSitio);
-  // La línea también estorba (poco): una etiqueta encima de la línea tapa por dónde se corre.
-  const tramosDeLinea: Obstaculo[] = t ? t.map((q) => p(q)).map(([x, y]) => ({ x: x - 5, y: y - 5, ancho: 10, alto: 10, peso: 0.4 })) : [];
-  const pinesDeSitios: CajaDeEtiqueta[] = sitiosDentro.map((s) => ({ x: s.x - M.radioSitio, y: s.y - M.radioSitio, ancho: 2 * M.radioSitio, alto: 2 * M.radioSitio }));
-  const extremos = extremosDe(e, p, [...pines.map((c) => ({ ...c, peso: 8 })), ...pinesDeSitios.map((c) => ({ ...c, peso: 8 })), ...nombresDeLaBase.map((c) => ({ ...c, peso: 1 })), ...tramosDeLinea]);
-  const sitios: PlanoParaPintar["sitios"] = [];
-  for (const s of sitiosDentro) {
-    const etiqueta = s.letra ? `${NOMBRE_DEL_SITIO[s.tipo]} ${s.letra}` : NOMBRE_DEL_SITIO[s.tipo];
-    const ocupado: Obstaculo[] = [
-      ...extremos.map((x) => ({ ...x.caja, peso: 20 })),
-      ...sitios.map((x) => ({ ...x.caja, peso: 20 })),
-      ...pinesDeSitios.map((c) => ({ ...c, peso: 8 })),
-      ...pines.map((c) => ({ ...c, peso: 8 })),
-      ...nombresDeLaBase.map((c) => ({ ...c, peso: 1 })),
-      ...tramosDeLinea,
-    ];
-    const caja = cajaDe(s.x, s.y, etiqueta, [], b, true, ocupado, M.letraSitio);
-    sitios.push({ x: redondo(s.x), y: redondo(s.y), tipo: s.tipo, letra: s.letra, etiqueta, lugar: s.lugar, caja });
-  }
+  const enElLienzo = t ? t.map((q) => p(q)) : [];
+  const linea = t ? enElLienzo.map(([x, y], i) => `${i === 0 ? "M" : "L"}${redondo(x)} ${redondo(y)}`).join("") : null;
+  const muestras = muestrasDeLaLinea(enElLienzo);
+  const pisaLaLinea = (c: CajaDeEtiqueta, holgura = MEDIA_LINEA) => muestras.some(([x, y]) => x > c.x - holgura && x < c.x + c.ancho + holgura && y > c.y - holgura && y < c.y + c.alto + holgura);
+  const circuloPisaLaLinea = (cx: number, cy: number, r: number) => muestras.some(([x, y]) => Math.hypot(x - cx, y - cy) < r + MEDIA_LINEA);
+  const caja = (x: number, y: number, r: number): CajaDeEtiqueta => ({ x: x - r, y: y - r, ancho: 2 * r, alto: 2 * r });
 
   // Los puestos: en su sitio de la vuelta; dos en el mismo sitio, uno (con el color que manda).
   const puestos: PlanoParaPintar["puestos"] = [];
@@ -324,10 +378,58 @@ export function planoParaPintar(e: EntradaDelPlano): PlanoParaPintar {
       puestos.push({ x: redondo(x), y: redondo(y), color });
     }
   }
+  const cajasDePuestos: Obstaculo[] = puestos.map((q) => ({ ...caja(q.x, q.y, M.radioPuesto + 2), peso: 20 }));
 
-  // Los hitos: cada CADA_KM km de la vuelta, sin el de la llegada; al lado de la línea.
+  const nombresDeLaBase: CajaDeEtiqueta[] = b.nombres.map(cajaDelNombre);
+  // Los sitios de la logística: dentro del lienzo, con su etiqueta corta (el lugar entero, en la leyenda).
+  const sitiosDentro = (e.sitios ?? [])
+    .map((s) => {
+      const [x, y] = p([s.lat, s.lon]);
+      return { ...s, x, y };
+    })
+    .filter((s) => s.x >= M.radioSitio && s.x <= b.ancho - M.radioSitio && s.y >= M.radioSitio && s.y <= b.alto - M.radioSitio);
+  // La línea estorba: una etiqueta encima tapa por dónde se corre (QA 30-nov: «que no se sobreescriba nada»).
+  const tramosDeLinea: Obstaculo[] = muestras.map(([x, y]) => ({ x: x - 5, y: y - 5, ancho: 10, alto: 10, peso: 4 }));
+  const pinesDeSitios: CajaDeEtiqueta[] = sitiosDentro.map((s) => caja(s.x, s.y, M.radioSitio));
+  const extremos = extremosDe(e, p, [...cajasDePuestos, ...pinesDeSitios.map((c) => ({ ...c, peso: 8 })), ...nombresDeLaBase.map((c) => ({ ...c, peso: 0.5 })), ...tramosDeLinea]);
+  const puntosDeExtremos = extremos.map((x) => caja(x.x, x.y, 16));
+  const sitios: PlanoParaPintar["sitios"] = [];
+  for (const s of sitiosDentro) {
+    const etiqueta = s.letra ? `${NOMBRE_DEL_SITIO[s.tipo]} ${s.letra}` : NOMBRE_DEL_SITIO[s.tipo];
+    const ocupado: Obstaculo[] = [
+      ...extremos.map((x) => ({ ...x.caja, peso: 20 })),
+      ...puntosDeExtremos.map((c) => ({ ...c, peso: 20 })),
+      ...sitios.map((x) => ({ ...x.caja, peso: 20 })),
+      ...pinesDeSitios.map((c) => ({ ...c, peso: 8 })),
+      ...cajasDePuestos,
+      ...nombresDeLaBase.map((c) => ({ ...c, peso: 0.5 })),
+      ...tramosDeLinea,
+    ];
+    const cajaS = cajaDe(s.x, s.y, etiqueta, [], b, true, ocupado, M.letraSitio);
+    sitios.push({ x: redondo(s.x), y: redondo(s.y), tipo: s.tipo, letra: s.letra, etiqueta, lugar: s.lugar, caja: cajaS });
+  }
+  // Las rayas de las etiquetas a sus puntos: nada se pone encima (un hito sobre la raya de la META parecía suyo).
+  const rayas: CajaDeEtiqueta[] = [...extremos, ...sitios].flatMap((x) => muestrasDeLaRaya(x.x, x.y, x.caja).map(([px, py]) => caja(px, py, 3)));
+  const ocupadoFijo: CajaDeEtiqueta[] = [...extremos.map((x) => x.caja), ...puntosDeExtremos, ...sitios.map((x) => x.caja), ...pinesDeSitios, ...cajasDePuestos, ...rayas];
+
+  // Los sitios cercanos: solo en mapas pequeños, dentro del lienzo y SOLO SI CABEN (sin pisar la
+  // línea, los puestos, las etiquetas ni otro sitio). Los que no, en la lista de «Alrededores» y su mapa.
+  const lugares: PlanoParaPintar["lugares"] = [];
+  if (ladoDelEncuadreM(b.caja) <= LADO_CON_LUGARES_M) {
+    for (const l of e.lugares) {
+      if (!(TIPOS_EN_EL_MAPA as readonly string[]).includes(l.tipo)) continue;
+      const [x, y] = p([l.lat, l.lon]);
+      if (x < M.radioLugar || x > b.ancho - M.radioLugar || y < M.radioLugar || y > b.alto - M.radioLugar) continue;
+      const c = caja(x, y, M.radioLugar + 2);
+      if (circuloPisaLaLinea(x, y, M.radioLugar + 2) || ocupadoFijo.some((o) => solapan(c, o, 2)) || lugares.some((u) => Math.hypot(u.x - x, u.y - y) < 2 * M.radioLugar + 4)) continue;
+      lugares.push({ x: redondo(x), y: redondo(y), n: l.n, tipo: l.tipo as TipoEnElMapa, nombre: l.nombre });
+    }
+  }
+  const pines: CajaDeEtiqueta[] = lugares.map((l) => caja(l.x, l.y, M.radioLugar));
+
+  // Los hitos: cada CADA_KM km de la vuelta, sin el de la llegada; al lado de la línea, sin pisarla
+  // ni pisar nada (más lejos si hace falta); si no cabe, no va (la regla de km del perfil lo dice).
   const hitos: PlanoParaPintar["hitos"] = [];
-  const nombres = [...nombresDeLaBase, ...pines];
   if (t && vuelta > 0) {
     for (let km = CADA_KM; km < vuelta - 0.5; km += CADA_KM) {
       const r = puntoEnElKm(t, km, vuelta, acum);
@@ -336,26 +438,42 @@ export function planoParaPintar(e: EntradaDelPlano): PlanoParaPintar {
       const [ax, ay] = p(r.antes);
       const [bx, by] = p(r.despues);
       const largo = Math.hypot(bx - ax, by - ay) || 1;
-      // A un lado de la línea (su perpendicular): el que no se sale del lienzo ni pisa un nombre, una etiqueta u otro hito.
       const nx = -(by - ay) / largo;
       const ny = (bx - ax) / largo;
       const choques = (ex: number, ey: number): number => {
         if (ex < M.radioHito || ex > b.ancho - M.radioHito || ey < M.radioHito || ey > b.alto - M.radioHito) return 99;
-        const caja = { x: ex - M.radioHito, y: ey - M.radioHito, ancho: 2 * M.radioHito, alto: 2 * M.radioHito };
+        const c = caja(ex, ey, M.radioHito);
         let n = 0;
-        if (extremos.some((x2) => solapan(caja, x2.caja, 2)) || sitios.some((x2) => solapan(caja, x2.caja, 2))) n += 10;
-        if (hitos.some((h) => Math.hypot(h.ex - ex, h.ey - ey) < 2 * M.radioHito + 2)) n += 10;
-        // Un hito encima de un puesto lo tapa (o el puesto al número): al otro lado si se puede.
-        n += 5 * puestos.filter((q) => Math.hypot(q.x - ex, q.y - ey) < M.radioHito + M.radioPuesto + 2).length;
-        n += nombres.filter((c) => solapan(caja, c, 1)).length;
+        if (circuloPisaLaLinea(ex, ey, M.radioHito)) n += 10;
+        if (ocupadoFijo.some((o) => solapan(c, o, 2)) || pines.some((o) => solapan(c, o, 2))) n += 10;
+        if (hitos.some((h) => Math.hypot(h.ex - ex, h.ey - ey) < 2 * M.radioHito + 4)) n += 10;
+        n += 0.5 * nombresDeLaBase.filter((o) => solapan(c, o, 1)).length;
         return n;
       };
-      const lados = [1, -1].map((sg) => ({ ex: x + sg * nx * M.separacionHito, ey: y + sg * ny * M.separacionHito })).map((l) => ({ ...l, n: choques(l.ex, l.ey) }));
-      const mejor = lados[0]!.n <= lados[1]!.n ? lados[0]! : lados[1]!;
+      const lados = [M.separacionHito, M.separacionHito + 18, M.separacionHito + 36]
+        .flatMap((d) => [1, -1].map((sg) => ({ ex: x + sg * nx * d, ey: y + sg * ny * d, d })))
+        .map((l) => ({ ...l, n: choques(l.ex, l.ey) + (l.d - M.separacionHito) / 100 }));
+      const mejor = lados.reduce((a, c) => (c.n < a.n ? c : a), lados[0]!);
       if (mejor.n >= 10) continue;
-      const { ex, ey } = mejor;
-      hitos.push({ km, x: redondo(x), y: redondo(y), ex: redondo(ex), ey: redondo(ey) });
+      hitos.push({ km, x: redondo(x), y: redondo(y), ex: redondo(mejor.ex), ey: redondo(mejor.ey) });
     }
+  }
+
+  // Los nombres de la base (barrios, pueblos) son contexto: el que pisa la línea o un dato se
+  // aparta un poco (arriba, abajo o a un lado de su sitio); si aun así pisa, no se pinta.
+  const datos: CajaDeEtiqueta[] = [...ocupadoFijo, ...pines, ...hitos.map((h) => caja(h.ex, h.ey, M.radioHito))];
+  const nombresVisibles: BaseDelMapa["nombres"] = [];
+  for (const n of b.nombres) {
+    const c0 = cajaDelNombre(n);
+    const dy = c0.alto + 6;
+    const dx = c0.ancho / 2 + 10;
+    const libre = [[0, 0], [0, -dy], [0, dy], [dx, 0], [-dx, 0], [0, -2 * dy], [0, 2 * dy]]
+      .map(([ox, oy]) => ({ ...n, x: redondo(n.x + ox!), y: redondo(n.y + oy!) }))
+      .find((m) => {
+        const c = cajaDelNombre(m);
+        return c.x >= 2 && c.y >= 2 && c.x + c.ancho <= b.ancho - 2 && c.y + c.alto <= b.alto - 2 && !pisaLaLinea(c, MEDIA_LINEA - 2) && !datos.some((o) => solapan(c, o, 2)) && !nombresVisibles.some((o) => solapan(c, cajaDelNombre(o), 2));
+      });
+    if (libre) nombresVisibles.push(libre);
   }
 
   const notas = [
@@ -367,16 +485,36 @@ export function planoParaPintar(e: EntradaDelPlano): PlanoParaPintar {
         : null,
   ].filter((x): x is string => !!x);
   const orden: ColorDelPuesto[] = ["agua", "solido", "gel"];
+  // El viento: cada tramo de cara o a favor, el trozo de la línea que le toca (con una vuelta: con varias se pisarían).
+  const viento: NonNullable<PlanoParaPintar["viento"]> = [];
+  if (t && vueltas === 1 && vuelta > 0) {
+    const largo = acum[acum.length - 1]!;
+    for (const v of e.viento ?? []) {
+      if (v.clase === "lado") continue;
+      const [ma, mb] = [(v.desde_km / vuelta) * largo, (Math.min(v.hasta_km, vuelta) / vuelta) * largo];
+      const a = puntoEnElKm(t, v.desde_km, vuelta, acum);
+      const z = puntoEnElKm(t, Math.min(v.hasta_km, vuelta), vuelta, acum);
+      if (!a || !z || mb <= ma) continue;
+      const trozo = [a.punto, ...t.filter((_, i) => acum[i]! > ma && acum[i]! < mb), z.punto].map((q) => p(q));
+      viento.push({ d: trozo.map(([x, y], i) => `${i === 0 ? "M" : "L"}${redondo(x)} ${redondo(y)}`).join(""), clase: v.clase });
+    }
+  }
   return {
     clave: e.clave,
-    base: b,
+    base: { ...b, nombres: nombresVisibles },
     linea,
     hitos,
     puestos,
     extremos,
     lugares,
     sitios,
-    leyenda: { puestos: orden.filter((c) => puestos.some((q) => q.color === c)), lugares: TIPOS_EN_EL_MAPA.filter((x) => lugares.some((l) => l.tipo === x)), hitos: hitos.length > 0 },
+    leyenda: {
+      puestos: orden.filter((c) => puestos.some((q) => q.color === c)),
+      lugares: TIPOS_EN_EL_MAPA.filter((x) => lugares.some((l) => l.tipo === x)),
+      hitos: hitos.length > 0,
+      ...(viento.length > 0 ? { viento: (["cara", "favor"] as const).filter((c) => viento.some((v) => v.clase === c)) } : {}),
+    },
+    ...(viento.length > 0 ? { viento } : {}),
     nota: notas.length > 0 ? notas.join(" · ") : null,
     credito: t && e.trazado_de_osm ? `${ATRIBUCION_DEL_MAPA} · Trazado © OpenStreetMap` : ATRIBUCION_DEL_MAPA,
   };
@@ -463,6 +601,8 @@ export interface EntradaDeLosMapas {
   /** El ritmo de R7 (`cifras.plan.ritmo`) y los parámetros del entrenador: con perfil, el ritmo por desnivel. */
   ritmo?: Pick<RitmoDeCarrera, "aplica" | "tiempo_s"> | null;
   parametros?: ParametrosDelEntrenador | null;
+  /** El viento por tramos de cada tramo (`viento-en-el-recorrido.ts`), para sus bandas en el mapa. */
+  viento?: Partial<Record<TramoDelMapa, EntradaDelPlano["viento"]>>;
 }
 
 /**
@@ -496,6 +636,7 @@ export function planosDeLaCarrera(e: EntradaDeLosMapas): PlanoParaPintar[] {
         lugares: e.lugares,
         trazado_de_osm: linea.de_osm,
         trazado_reconstruido: linea.reconstruido ?? false,
+        ...(e.viento?.[t] ? { viento: e.viento[t] } : {}),
       }),
     );
     // El perfil con sus tramos de ritmo, bajo el mapa de la carrera a pie (no en triatlón: R7 no da ritmo).
@@ -595,4 +736,73 @@ export function mapasDelInforme(o: {
     ritmo: o.ritmo ?? null,
     parametros: o.parametros ?? null,
   });
+}
+
+/* ── Ningún solape (QA 30-nov: «revisa que no se sobreescriba nada en el mapa») ─ */
+
+/**
+ * Los solapes de un plano ya colocado, uno por frase («META pisa la línea», «hito 25 pisa
+ * un puesto»): etiquetas, sitios numerados, hitos, puestos, puntos de la salida y la meta
+ * y nombres de la base, entre sí y contra la línea (los puestos y los puntos van SOBRE la
+ * línea a propósito). Vacío = el mapa se lee entero. Lo usa el test con Valencia y Mallorca;
+ * el SVG es el mismo en el móvil y en A4 (escala sin cambiar el lienzo).
+ */
+export function solapesDelPlano(pl: PlanoParaPintar, linea: ReadonlyArray<readonly [number, number]> | null): string[] {
+  const M = MEDIDAS_DEL_PLANO;
+  type Cosa = { que: string; c: CajaDeEtiqueta; contraLinea: boolean; r?: number };
+  const circulo = (x: number, y: number, r: number): CajaDeEtiqueta & { r: number } => ({ x: x - r, y: y - r, ancho: 2 * r, alto: 2 * r, r });
+  const de = (que: string, c: CajaDeEtiqueta & { r?: number }, contraLinea: boolean): Cosa => ({ que, c, contraLinea, ...(c.r ? { r: c.r } : {}) });
+  // Círculo contra círculo, por distancia; círculo contra caja, por el punto más cercano; cajas, por sus lados.
+  const tocan = (a: Cosa, b: Cosa): boolean => {
+    if (a.r && b.r) return Math.hypot(a.c.x + a.r - (b.c.x + b.r), a.c.y + a.r - (b.c.y + b.r)) < a.r + b.r - 1;
+    const [o, k] = a.r ? [a, b] : b.r ? [b, a] : [null, null];
+    if (o && k) {
+      const [cx, cy] = [o.c.x + o.r!, o.c.y + o.r!];
+      const px = Math.min(Math.max(cx, k.c.x), k.c.x + k.c.ancho);
+      const py = Math.min(Math.max(cy, k.c.y), k.c.y + k.c.alto);
+      return Math.hypot(cx - px, cy - py) < o.r! - 1;
+    }
+    return solapan(a.c, b.c, -1);
+  };
+  const cosas: Cosa[] = [
+    ...pl.extremos.map((e) => de(`etiqueta ${e.etiqueta}`, e.caja, true)),
+    ...pl.extremos.map((e) => de(`punto de ${e.etiqueta}`, circulo(e.x, e.y, 14), false)),
+    ...pl.sitios.map((s) => de(`etiqueta ${s.etiqueta}`, s.caja, true)),
+    ...pl.sitios.map((s) => de(`punto de ${s.etiqueta}`, circulo(s.x, s.y, M.radioSitio), false)),
+    ...pl.lugares.map((l) => de(`sitio ${l.n ?? l.tipo}`, circulo(l.x, l.y, M.radioLugar), true)),
+    ...pl.hitos.map((h) => de(`hito ${h.km}`, circulo(h.ex, h.ey, M.radioHito), true)),
+    ...pl.puestos.map((q, i) => de(`puesto ${i + 1}`, circulo(q.x, q.y, M.radioPuesto), false)),
+    ...pl.base.nombres.map((n) => de(`nombre «${n.texto}»`, cajaDelNombre(n), true)),
+  ];
+  const fuera: string[] = [];
+  // Las rayas de las etiquetas: ni un hito, ni un sitio, ni un nombre, ni otra etiqueta encima.
+  const rayas = [...pl.extremos, ...pl.sitios].flatMap((x) => muestrasDeLaRaya(x.x, x.y, x.caja).map(([px, py]) => ({ de: x.etiqueta, px, py })));
+  for (const c of cosas.filter((y) => !y.que.startsWith("puesto") && !y.que.startsWith("punto de")))
+    for (const r of rayas) {
+      if (c.que === `etiqueta ${r.de}`) continue;
+      const dentro = c.r ? Math.hypot(r.px - (c.c.x + c.r), r.py - (c.c.y + c.r)) < c.r : r.px > c.c.x && r.px < c.c.x + c.c.ancho && r.py > c.c.y && r.py < c.c.y + c.c.alto;
+      if (dentro) {
+        fuera.push(`${c.que} pisa la raya de ${r.de}`);
+        break;
+      }
+    }
+  // Dos puestos o dos puntos sobre la línea pueden tocarse (van en su km); lo demás, no.
+  const sobreLaLinea = (x: Cosa) => x.que.startsWith("puesto") || x.que.startsWith("punto de");
+  for (let i = 0; i < cosas.length; i++)
+    for (let j = i + 1; j < cosas.length; j++) {
+      const [a, b] = [cosas[i]!, cosas[j]!];
+      if (sobreLaLinea(a) && sobreLaLinea(b)) continue;
+      if (tocan(a, b)) fuera.push(`${a.que} pisa ${b.que}`);
+    }
+  if (linea) {
+    const muestras = muestrasDeLaLinea(linea);
+    for (const x of cosas.filter((y) => y.contraLinea)) {
+      const h = MEDIA_LINEA - 3;
+      const pisa = x.r
+        ? muestras.some(([px, py]) => Math.hypot(px - (x.c.x + x.r!), py - (x.c.y + x.r!)) < x.r! + h)
+        : muestras.some(([px, py]) => px > x.c.x - h && px < x.c.x + x.c.ancho + h && py > x.c.y - h && py < x.c.y + x.c.alto + h);
+      if (pisa) fuera.push(`${x.que} pisa la línea`);
+    }
+  }
+  return fuera;
 }

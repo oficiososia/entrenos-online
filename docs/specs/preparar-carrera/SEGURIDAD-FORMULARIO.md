@@ -220,3 +220,24 @@ y publicar otra vez. Lo bloqueado no se cobra.
 3. Publicar la regla del firewall en `log`.
 4. Resend: DPA y transferencia apuntados, el enviador integrado y el dominio con SPF, DKIM y DMARC.
 5. Comprobar en un despliegue de vista previa que BotID deja pasar el formulario desde el navegador (un `curl` debe salir como bot).
+
+---
+
+## 7. Nota del 30-nov-2026: formulario sin correo
+
+Decisión del dueño: sin doble confirmación; la petición queda **en firme** al enviarla y la
+persona se lleva en pantalla su **enlace personal** (secreto de 64 hex; en la base, solo su
+huella). Hoy no se manda ningún correo. Validación legal en
+`docs/legal/preparar-carrera/VALIDACION-DATOS.md` §12. Lo que cambia aquí:
+
+| # | Antes | Desde el 30-nov |
+|---|---|---|
+| S-01 | Topes en cascada: IP 5/h y 10/día; global 100/h y 300/día | **Más estrictos**, porque lo falso ya no se queda «sin confirmar»: entra directo en la bandeja del entrenador. IP **3/h y 6/día**; global **30/h y 120/día**; correo **3/día solo si hay correo**. La cascada (forma → IP → correo → global solo lo válido) no cambia. Un bot detectado recibe un **error genérico** con el contacto (antes, una pantalla de «enviado» fingida: ya no hay enlace que fingir) |
+| S-03 | «Ya pedida»: la misma pantalla y el enlace a su correo (D5) | La misma pantalla siempre. Si ese correo ya tiene una petición de esa carrera con ese entrenador, la nueva se guarda **sin** correo (relleno `p<32 hex>@sin-correo.invalid`) y no se manda nada: la pantalla no revela que ese correo ya pidió |
+| S-08 | Ficha de confirmación de un uso y 72 h | La RPC de confirmación se **retira** (devuelve `retirada`). Queda solo el secreto del enlace personal, con la misma fuerza (64 hex) |
+| S-09 | La ficha en la ruta | Sigue: el enlace personal es portador. `Referrer-Policy: no-referrer` en `/preparar/*` y fuera de los registros; nunca va en un correo |
+| S-16 | Secuestro de una petición sin confirmar | **Ya no aplica**: no hay peticiones pendientes que pisar; cada envío es una petición con su propio secreto |
+
+**Regla nueva para el futuro enviador** (Resend, hoy sin uso): nada comercial a un contacto de
+«Avisos de Nexo» con `correo_verificado_at` NULL; el primer correo es la confirmación; descartar
+`@sin-correo.invalid`; ningún correo lleva el enlace personal.

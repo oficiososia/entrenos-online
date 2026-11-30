@@ -14,6 +14,16 @@
 > bloque de salud y consumo ([`VALIDACION-SALUD-CONSUMO.md`](VALIDACION-SALUD-CONSUMO.md)) y no se
 > añade aquí. R-04 y §5 se ponen al día con Anthropic Ireland, las cláusulas tipo y el art. 50.
 >
+> **Revisión del 30-nov-2026 ([`VALIDACION-PESO.md`](VALIDACION-PESO.md)).** El peso entra solo
+> en el navegador de la persona (calculadora del informe, R3 y R4): R-01 sigue en **nulo**, con
+> el peso fuera; riesgo nuevo **R-25** (que el peso escrito salga del dispositivo por error).
+>
+> **Revisión del 30-nov-2026 (formulario sin correo, [`VALIDACION-DATOS.md`](VALIDACION-DATOS.md)
+> §12).** Sin doble confirmación: la petición queda en firme y la persona se lleva el **enlace
+> personal** en pantalla; hoy no se manda ningún correo. Cambian §2, §3, R-05, R-06, R-07, R-11 y
+> R-13; riesgos nuevos **R-26** (correo de un tercero en «Avisos de Nexo») y **R-27** (peticiones
+> falsas directas a la bandeja del entrenador).
+>
 > Marcas: ⚖️ **AB-nn** abogado · 🟧 **DU-nn** dueño o responsable · **[VERIFICAR]**.
 > Métodos seguidos: AEPD, *Gestión del riesgo y evaluación de impacto en tratamientos
 > de datos personales* (2021) y *Lista de tipos de tratamientos que requieren EIPD*
@@ -46,20 +56,23 @@ la EIPD tiene que firmarse con esa elección.
 ## 2. Descripción (art. 35.7.a)
 
 ```
+(30-nov: sustituye al flujo con doble confirmación del 27-nov)
 Página pública (sin cuenta, Vercel)
-  ├─ formulario: correo · [nombre de pila] · carrera · objetivo · nivel en bandas
-  │              · hidratos ya probados en entreno · declaración de edad
-  │              · casilla de condiciones · [casilla de salud si B] · casilla comercial (aparte)
-  ├─ protección contra bots + límites ──► función del servidor que valida
+  ├─ formulario: carrera · objetivo · nivel en bandas · hidratos ya probados · cafeína y productos
+  │              · declaración de edad · casilla de condiciones · D-7 (marcada)
+  │              · [(a) aviso por correo: solo cuando haya enviador] · [Avisos de Nexo, 18+, aparte]
+  ├─ trampa + hora firmada + BotID + límites (IP 3/h·6/día, global 30/h·120/día) ──► función que valida
   ▼
-Supabase: petición «sin confirmar» (se borra a las 72 h si no se confirma)
-  ▼  correo de confirmación (proveedor de correo)
-Confirmada ─► motor de REGLAS (cifras con fuente; brief de hidratación §10)
+Supabase: petición EN FIRME ─► bandeja del entrenador («Solicitado»)
+  └─► pantalla: enlace personal (secreto de 64 hex; en la base, solo su huella)
+El entrenador lo prepara ─► motor de REGLAS (cifras con fuente; brief de hidratación §10)
             ─► Anthropic (Claude): solo carrera + bandas + cifras/marcadores (sin identidad ni salud)
-            ─► PDF en almacenamiento privado ─► correo con enlace que caduca
-D-7: cron ─► Open-Meteo (coordenada de la CARRERA) ─► reglas ─► Anthropic ─► PDF nuevo ─► aviso
-Casilla comercial confirmada ─► lista del entrenador (correo, nombre, carrera) ─► correos con baja en un toque
-Purga diaria: 72 h sin confirmar · 30 días tras la carrera (máx. 12 meses) · comerciales a 12 meses o baja
+            ─► lo revisa y aprueba ─► informe en el enlace personal (imprimir o guardar en PDF)
+D-7: cron ─► Open-Meteo (coordenada de la CARRERA) ─► reglas ─► informe nuevo en el enlace
+Avisos de Nexo ─► destinatarios_comerciales (correo, carrera; SIN VERIFICAR) ─► nada comercial
+            hasta que confirme (primer correo = confirmación, cuando haya proveedor)
+Purga diaria: 30 días tras la carrera (máx. 12 meses) · contacto sin verificar con su petición
+            · comerciales verificados a 12 meses o baja
 Nexo: misma cadena desde la ficha (6.1.b), aviso por push, sin cruzar con la página pública
 Chat de Nexo: pregunta ─► puerta de salud (si es de salud: se guarda «[pregunta de salud]», sin IA)
             ─► tope en la base ─► Anthropic solo si es adulto (si no, reglas) ─► validador ─► respuesta
@@ -73,9 +86,9 @@ Chat de Nexo: pregunta ─► puerta de salud (si es de salud: se guarda «[preg
 | ¿Cada dato es necesario? | Tabla de `REGISTRO.md` §2.1. Correo, carrera, objetivo y nivel: sí. Nombre: opcional. **Peso, sexo, fecha de nacimiento e historial digestivo: no** (el peso solo sirve para la carga previa en g/kg, que se puede dar por tramos; el historial digestivo se sustituye por «hidratos ya probados en entreno») |
 | ¿Se podría hacer con menos? | Sí, y es la versión A. A la IA no le hace falta saber quién es la persona: recibe la carrera y cifras ya calculadas |
 | ¿Base jurídica adecuada? | 6.1.b para el informe; 6.1.a + LSSI 21.1 para los comerciales, separados; 9.2.a solo si B |
-| ¿Plazos proporcionados? | 72 h sin confirmar; 30 días tras la carrera, máx. 12 meses; comerciales 12 meses o baja; prueba bloqueada 3 años ⚖️ **AB-07** |
+| ¿Plazos proporcionados? | ~~72 h sin confirmar~~ (30-nov: ya no hay); 30 días tras la carrera, máx. 12 meses; comerciales 12 meses o baja, y sin verificar, con su petición; prueba bloqueada 3 años ⚖️ **AB-07** |
 | ¿Información? | Por capas (LOPDGDD art. 11; AEPD, *Guía para el cumplimiento del deber de informar*; WP260 rev.01): primera capa en el formulario, segunda en la política (`TEXTOS.md` §1 y §5) |
-| ¿Derechos sin cuenta? | Enlace personal en cada correo (ver, descargar, borrar, darse de baja) y el correo de contacto; respuesta en un mes (art. 12.3) |
+| ¿Derechos sin cuenta? | Enlace personal ~~en cada correo~~ (30-nov: en la pantalla de éxito) para ver, descargar, borrar, quitar la D-7 y retirar Avisos de Nexo, y el correo de contacto para lo demás; respuesta en un mes (art. 12.3). Si pierde el enlace, art. 11.2 (se le dice) |
 | ¿Opinión de los interesados (art. 35.9)? | No procede consulta formal; propuesta: probar los textos con 3-5 atletas antes de abrir |
 | ¿Transferencias? | EE. UU. con DPF o cláusulas tipo **[VERIFICAR por proveedor]**. **Anthropic:** Anthropic Ireland, Limited, con envío a Anthropic, PBC por **cláusulas tipo, módulo 3** (no DPF); seudonimizado y sin salud; la evaluación de la transferencia (Recomendaciones CEPD 01/2020) en `VALIDACION-DATOS.md` §4 |
 
@@ -86,19 +99,19 @@ producto (lo construye un agente) · **D** dueño o responsable · **A** abogado
 
 | # | Riesgo para las personas | Prob. | Grav. | Medidas | Quién | Residual |
 |---|---|---|---|---|---|---|
-| **R-01** | **Datos de salud en un formulario público** (peso, síntomas digestivos): se guardan, se filtran o llegan a quien no deben | Media (B) / — (A) | Alta | **A: no pedirlos.** Si B: opcionales, casilla explícita aparte, no van a la IA, el entrenador no los ve, se borran con la petición | D (DU-01, DU-02), P | A: **nulo** · B: Bajo-Medio |
+| **R-01** | **Datos de salud en un formulario público** (peso, síntomas digestivos): se guardan, se filtran o llegan a quien no deben | Media (B) / — (A) | Alta | **A: no pedirlos** (DU-01 cerrado: el peso no se pide ni se recibe; la calculadora del informe cuenta en el dispositivo, `VALIDACION-PESO.md`). Si B: opcionales, casilla explícita aparte, no van a la IA, el entrenador no los ve, se borran con la petición | D (DU-01, DU-02), P | A: **nulo** · B: Bajo-Medio |
 | **R-02** | **La pauta hace daño**: hiponatremia por beber de más, molestias digestivas por hidratos que no ha entrenado, empujar a restringir comida a quien tiene un trastorno alimentario | Media | **Alta** | Reglas del brief §10: **bandas, no litros/hora**; **silencio por debajo de ~60 min**; **nunca** «bebe todo lo que puedas» ni «adelántate a la sed»; nada de mg de sodio personalizados; aviso de que **ganar peso** en carrera es señal de alarma; empezar por lo que ya tolera en entreno; descargo visible en formulario, correo y PDF (`TEXTOS.md` §4) y a quién consultar; nunca hablar de perder peso ni de déficit calórico | P, D (revisa el entrenador) | Medio → **Bajo** |
 | **R-03** | **La IA inventa** cifras, reglas de la carrera o consejos prohibidos | Media | Alta | La IA **no escribe cifras**: se ponen por plantilla después; validador que rechaza el texto si trae números, unidades (L/h, mg) o frases de la lista prohibida del brief §10(c), y entonces se usa un texto fijo sin IA; la IA solo resume datos de la carrera que se le pasan, con la **fecha y el enlace** al reglamento oficial; el entrenador aprueba las plantillas y una muestra antes de abrir | P, D | Medio → **Bajo** |
 | **R-04** | **El proveedor de IA (Anthropic) retiene o reutiliza** lo que recibe | Baja | Media (A) / Alta (B) | No recibe identidad ni salud (`REGISTRO.md` §2.3); por sus condiciones comerciales (17-6-2025, §B) **no entrena** con ello y **lo borra a los 30 días** (salvo lo marcado por abuso); cuenta comercial con Anthropic Ireland y DPA (cláusulas tipo, módulo 3); valorar retención cero | D (DU-14, cambio 15 de `VALIDACION-DATOS.md`), P | **Bajo** |
-| **R-05** | **El informe llega a otra persona**: alguien escribe un correo ajeno o se equivoca al teclear; acoso por correo a un tercero | Media | Media | **Doble confirmación** antes de generar nada; el correo de confirmación no dice nada del contenido; enlace con caducidad; si no se confirma, borrado en 72 h | P | **Bajo** |
-| **R-06** | **Robots**: altas masivas, correo basura a terceros, gasto en la IA que tumba el servicio | Alta | Media | Protección contra bots, campo trampa, límites por IP (con huella) y por correo, tope diario de informes y de gasto en OpenAI (límite de presupuesto en su panel), alerta si se alcanza | P, D (DU-09) | **Bajo** |
-| **R-07** | **Comerciales sin consentimiento válido**: casilla premarcada, atada al informe o sin prueba | Media | Media | Casilla aparte, desmarcada, el informe llega igual; texto con versión y fecha guardados; doble confirmación; solo 18+; nada promocional en los correos del servicio | P | **Bajo** |
+| **R-05** | **El informe llega a otra persona**: alguien escribe un correo ajeno o se equivoca al teclear; acoso por correo a un tercero | ~~Media~~ **Baja** (30-nov) | Media | ~~Doble confirmación antes de generar nada…~~ **30-nov:** no se manda ningún correo: el informe solo se ve en el enlace personal, que se lleva quien pidió. El aviso de (a), si llega a existir, sin el enlace ni datos del informe | P | **Bajo** |
+| **R-06** | **Robots**: altas masivas, correo basura a terceros, gasto en la IA que tumba el servicio | Alta | Media | Protección contra bots (BotID), campo trampa, hora firmada, límites por IP (huella, /64) y por correo, tope diario de informes y de gasto en la IA (Anthropic, límite en su consola), alerta si se alcanza. **30-nov:** sin confirmación, topes más bajos (IP 3/h y 6/día; global 30/h y 120/día) y error genérico al bot; sin correo, no hay correo basura a terceros | P, D (DU-09) | **Bajo** |
+| **R-07** | **Comerciales sin consentimiento válido**: casilla premarcada, atada al informe o sin prueba | Media | Media | Casilla aparte, desmarcada, el informe llega igual; texto con versión y fecha guardados; ~~doble confirmación~~ **30-nov: nada comercial sin `correo_verificado_at`** (primer correo = confirmación); solo 18+ (la base rechaza 14-17); nada promocional en los correos del servicio | P | **Bajo** |
 | **R-08** | **No poder darse de baja** o que se le siga escribiendo | Media | Media | Enlace de baja en **cada** correo comercial y dirección de contacto (LSSI 22.1); baja **en un toque** y cabecera de baja en un clic; se aplica **al momento**; lista de exclusión con huella | P | **Bajo** |
 | **R-09** | **Menores**: un menor de 14 da datos sin su tutor, o un menor recibe publicidad | Baja | Alta | Declaración de edad obligatoria y sin opción por defecto; menos de 14: no se puede pedir (mensaje para que lo pida su madre, padre o tutor desde Nexo con su entrenador); 14-17: informe sí, comerciales no ⚖️ **AB-05** | P, A | **Bajo** |
 | **R-10** | **Filtración de la lista de peticiones** (correos + carrera + nivel) | Baja | Media | Escritura solo por función del servidor que valida; RLS sin lectura pública; PDF privado; acceso del entrenador con sesión; nada en los logs | P | **Bajo** |
-| **R-11** | **El enlace al PDF se reenvía o se filtra** | Media | Baja (A) / Media (B) | Enlace aleatorio largo, caduca (p. ej. 7 días) y se puede pedir otro desde el enlace personal; el PDF no lleva el correo; en B, el peso no se imprime (solo la fila de la tabla) | P | **Bajo** |
+| **R-11** | **El enlace al PDF se reenvía o se filtra** (**30-nov:** el **enlace personal**, que es portador: quien lo tenga ve el informe y puede borrarlo todo) | Media | Baja (A) / Media (B) | Enlace aleatorio largo y se puede pedir otro desde el enlace personal; el PDF no lleva el correo. **30-nov:** secreto de 64 hex, solo su huella en la base; `Referrer-Policy: no-referrer` en `/preparar/*` y fuera de los registros (S-09, S-10); nunca va en un correo; el motivo de rechazo del entrenador, corto y sin salud | P | **Bajo** |
 | **R-12** | **Guardar más de lo necesario** | Media | Media | Purga diaria con los plazos de `REGISTRO.md`; solo carreras de los próximos 11 meses (la D-7 siempre cae dentro); una prueba de purga antes de abrir | P | **Bajo** |
-| **R-13** | **Sin cuenta no hay cómo ejercer derechos** | Media | Media | Enlace personal en cada correo (ver y descargar en JSON, borrar, baja) + correo de contacto; la identidad se acredita por controlar el correo (art. 12.6); respuesta en un mes | P, D (quién atiende) | **Bajo** |
+| **R-13** | **Sin cuenta no hay cómo ejercer derechos** (**30-nov:** y si pierde el enlace, no se le puede identificar) | Media | Media | Enlace personal ~~en cada correo~~ (30-nov: en la pantalla de éxito, con «Copiar enlace») para ver y descargar en JSON, borrar, quitar la D-7 y retirar Avisos de Nexo + correo de contacto; la identidad se acredita por tener el enlace (art. 12.6); sin él, se le dice que no se puede identificar su petición y que se borra sola (art. 11.2), y la pantalla de éxito lo avisa antes; respuesta en un mes | P, D (quién atiende) | **Bajo** |
 | **R-14** | **Datos personales en registros técnicos** (Vercel, Supabase) | Media | Baja | No registrar el cuerpo de las peticiones ni el texto de la IA; IP truncada o con huella; plazo de los registros del plan de Vercel **[VERIFICAR]** | P | **Bajo** |
 | **R-15** | **Uso para otro fin** (desviación de finalidad): segmentar la publicidad por nivel, objetivo o salud | Media | Media | La lista comercial guarda **solo** correo, nombre de pila y carrera; prohibido cruzarla con la petición o con Nexo; dicho en la política | P, D | **Bajo** |
 | **R-16** | **Información de la carrera equivocada** (avituallamientos o cortes cambian) y la persona se fía | Media | Media | Fecha y enlace de la fuente en el PDF; «manda el reglamento oficial»; la D-7 vuelve a leer la fuente y avisa si cambió; datos de agregadores marcados como tales (`docs/specs/preparar-carrera/datos/LEEME.md`) | P | **Bajo** |
@@ -109,6 +122,9 @@ producto (lo construye un agente) · **D** dueño o responsable · **A** abogado
 | **R-21** | **Salud en el texto libre del chat**: el atleta escribe una lesión, un fármaco o un síntoma y sale a Anthropic sin base del art. 9, o se guarda y lo lee su entrenador | Media | Media | Aviso fijo encima del chat, **antes** de la primera pregunta: «No escribas aquí nada de tu salud»; **puerta de salud** amplia (`chat-salud.ts`) evaluada **antes de guardar**: ni va a la IA ni se contesta, y se guarda «[pregunta de salud]» en lugar del texto (`chat-turno.ts`); esos pares no vuelven a la IA como historial; manda a «Mensajes» con su entrenador. Lo que la puerta no reconoce sí sale (seudonimizado, sin identidad): se acepta | P | **Bajo-Medio** |
 | **R-23** | **El entrenador lee el chat** y el atleta escribió creyendo que solo lo leía la IA (lealtad, art. 5.1.a; art. 13.3) | Media (sin medidas) | Media | Solo los mensajes **posteriores** a que ESE atleta acepte la política nueva (`terminos-2026-11-29.1`; Nexo se la pide al entrar con la novedad dicha): RLS de la migración 20261129130000; línea fija «Tu entrenador puede leer esta conversación»; política §14; la pregunta de salud llega sin texto; sin avisos por mensaje | P | **Bajo** |
 | **R-24** | **Un menor habla con la IA del chat** (condiciones de Anthropic: menor < 18, con salvaguardas propias) | Media (hoy, antes del cambio) | Media | IA **solo con `adulto === true`** (fecha de su ficha o, sin ella, el `adulto` del informe; sin saberlo, no); si no, respuestas por reglas, y el aviso de arriba lo dice | P | **Bajo** |
+| **R-25** | **El peso escrito en la calculadora sale del dispositivo por error** (un formulario, la analítica, un informe de errores, la URL o el almacenamiento del navegador) | Baja | Media | El cálculo es puro y en el navegador (`cargaConMiPeso`, `calculadora-de-carga.tsx`); el campo **fuera de todo `<form>`**, **sin `name`** y con `autocomplete="off"`; estado solo en memoria; no se precarga de `body_weight_kg`; **test** que escribe 70 y espía `fetch`, XHR, `sendBeacon`, WebSocket, `localStorage`, `sessionStorage`, cookies, IndexedDB, el envío de formularios y la URL (`calculadora-de-carga.test.tsx`); el chat no calcula con un peso escrito (puerta de salud); **nada de analítica** en la app del atleta (`@vercel/analytics` solo está en la del entrenador); solo a mayores de edad | P | **Bajo** |
+| **R-26** | **Correo de un tercero en «Avisos de Nexo»** (30-nov, sin verificar al pedir): se guarda el correo de alguien que no lo pidió y, si se le escribe, recibe publicidad que no autorizó (LSSI 21.1; RGPD 7.1) | Media | Baja | **Nada comercial sin `correo_verificado_at`**; el primer correo es una confirmación neutra, una vez, y sin respuesta en 72 h se borra; el contacto sin verificar **se borra con su petición** (o a los 12 meses); solo correo y carrera, aparte del informe; solo 18+ (`VALIDACION-DATOS.md` §12.3) | P | **Bajo** |
+| **R-27** | **Peticiones falsas directas a la bandeja del entrenador** (30-nov, sin confirmación): lo inundan o gastan su tiempo y el tope de IA | Media | Baja | Topes más bajos (IP 3/h y 6/día; global 30/h y 120/día; correo 3/día), BotID, trampa y hora firmada; la IA solo cuando el entrenador lo prepara; error genérico al bot | P | **Bajo** |
 
 ## 5. La IA, en concreto (AEPD, *Adecuación al RGPD de tratamientos que incorporan IA*)
 

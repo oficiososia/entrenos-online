@@ -11,8 +11,13 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 const lanzarAction = vi.fn();
-vi.mock("@/app/(app)/competiciones/actions", () => ({ lanzarAction: (...a: unknown[]) => lanzarAction(...a) }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
+const nuevaVersionAction = vi.fn();
+const ir = vi.fn();
+vi.mock("@/app/(app)/competiciones/actions", () => ({
+  lanzarAction: (...a: unknown[]) => lanzarAction(...a),
+  nuevaVersionAction: (...a: unknown[]) => nuevaVersionAction(...a),
+}));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: (...a: unknown[]) => ir(...a) }) }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), warning: vi.fn(), error: vi.fn() } }));
 
 import { CATALOGO_DE_MUESTRA, ID_GEL, ID_GEL_CAFEINA } from "@/lib/preparacion-carrera/motor/tomas-de-muestra";
@@ -108,11 +113,10 @@ describe("lo que va a tomar en carrera y la cafeína (NUTRICION-TOMAS §5)", () 
     lanzarAction.mockReset();
     lanzarAction.mockResolvedValue({ ok: false, error: "parar aquí" });
     render(<Lanzar para="atleta" carreras={CARRERAS} atletas={ATLETAS} catalogoInicial={C26} atletaInicial={CARLA} productos={CATALOGO_DE_MUESTRA} />);
-    // Marca → producto (cada uno con una sola variante: no se pregunta el sabor).
-    const elegir = (producto: string) => {
-      fireEvent.click(within(screen.getByRole("list", { name: "Marcas" })).getAllByText("Maurten")[0]!.closest("button")!);
-      fireEvent.click(within(screen.getByRole("list", { name: "Productos de Maurten" })).getByText(producto).closest("button")!);
-    };
+    // Marca → producto (cada uno con una sola variante: no se pregunta el sabor). Tras el
+    // primero se queda en Maurten (30-nov): el segundo, sin volver a abrir la marca.
+    const elegir = (producto: string) => fireEvent.click(within(screen.getByRole("list", { name: "Productos de Maurten" })).getByText(producto).closest("button")!);
+    fireEvent.click(within(screen.getByRole("list", { name: "Marcas" })).getAllByText("Maurten")[0]!.closest("button")!);
     elegir("Gel 100");
     elegir("Gel 100 CAF 100");
     fireEvent.click(within(screen.getByRole("radiogroup", { name: "Cafeína en carrera" })).getByText("Sí"));
@@ -159,5 +163,37 @@ describe("el externo (VALIDACION-DATOS §2 y §6): edad en tramos y la casilla d
     fireEvent.click(boton());
     await screen.findByRole("alert");
     expect(lanzarAction.mock.calls[0]![0]).toMatchObject({ destino: { tipo: "externo", etiqueta: "Pedro", edad: "14_a_17", informado: true }, adulto: null });
+  });
+});
+
+/* ── «Nueva versión» de lo entregado (30-nov) ────────────────────────────── */
+
+describe("«Nueva versión» (`desde`): lo entregado, cambiable, y confirmar el gasto", () => {
+  const INFORME = "0316f32f-55cb-4f2a-8c12-bfa98d4c3145";
+  const desde = { informeId: INFORME, para: "Carla Retorno (prueba)", carrera: "Valencia Trinidad Alfonso Maratón", respuestas: { objetivo: "terminar" as const, tiempo_objetivo_min: 240, productos: [{ ref: ID_GEL }] } };
+
+  it("destinatario y carrera fijos, las respuestas entregadas rellenas y sin «del atleta»", () => {
+    render(<Lanzar para="atleta" carreras={[]} atletas={[]} catalogoInicial={null} productos={CATALOGO_DE_MUESTRA} desde={desde} />);
+    expect(screen.getByText("Carla Retorno (prueba)")).toBeTruthy();
+    expect(screen.queryByRole("list", { name: "Carreras" })).toBeNull();
+    expect(screen.queryByText("del atleta")).toBeNull();
+    expect((screen.getByLabelText("Horas") as HTMLInputElement).value).toBe("4");
+    expect(screen.getByRole("table", { name: "Productos elegidos" }).textContent).toContain("Maurten · Gel 100");
+  });
+
+  it("cambiar una respuesta, confirmar el gasto (AlertDialog) y generar la siguiente con las respuestas cambiadas", async () => {
+    nuevaVersionAction.mockReset().mockResolvedValue({ ok: true, datos: { informeId: INFORME, n: 5, conIa: true, enCurso: true } });
+    ir.mockReset();
+    render(<Lanzar para="atleta" carreras={[]} atletas={[]} catalogoInicial={null} productos={CATALOGO_DE_MUESTRA} desde={desde} />);
+    fireEvent.click(within(screen.getByRole("radiogroup", { name: "Objetivo" })).getAllByRole("radio")[1]!);
+    fireEvent.click(screen.getByRole("button", { name: "Generar versión nueva" }));
+    expect(nuevaVersionAction).not.toHaveBeenCalled();
+    expect(screen.getByRole("alertdialog").textContent).toContain("~0,06 $");
+    fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Generar" }));
+    await vi.waitFor(() => expect(nuevaVersionAction).toHaveBeenCalled());
+    expect(nuevaVersionAction.mock.calls[0]![0]).toBe(INFORME);
+    expect(nuevaVersionAction.mock.calls[0]![1]).toMatchObject({ objetivo: "mejorar", tiempo_objetivo_min: 240, productos: [{ ref: ID_GEL }] });
+    expect(lanzarAction).not.toHaveBeenCalledWith(expect.objectContaining({ catalogoId: "" }));
+    await vi.waitFor(() => expect(ir).toHaveBeenCalledWith(`/competiciones/${INFORME}?v=5`));
   });
 });

@@ -826,6 +826,23 @@
   flex: none;
 }
 
+/* La tabla general por kilos (VALIDACION-PESO §8.4): pegada a la de la carga, cifras a la izquierda. */
+.por-kilos-tabla {
+  margin-top: 8px;
+}
+
+.por-kilos-tabla caption {
+  padding-bottom: 3px;
+  text-align: left;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--tinta);
+}
+
+.por-kilos-tabla .tomas-num {
+  text-align: left;
+}
+
 .carga-tabla th[scope="row"] {
   width: 34%;
   padding: 5px 6px;

@@ -17,7 +17,7 @@
  */
 import { COLORES_DEL_PUESTO, type ColorDelPuesto } from "@/lib/preparacion-carrera/colores-de-avituallamiento";
 import { LETRA_DEL_NOMBRE } from "@/lib/preparacion-carrera/mapa/base";
-import { CADA_KM, COLORES_DEL_LUGAR, COLORES_DEL_SITIO, MEDIDAS_DEL_PLANO, NOMBRE_DEL_LUGAR, NOMBRE_DEL_SITIO, type PlanoParaPintar } from "@/lib/preparacion-carrera/mapa/plano";
+import { CADA_KM, COLORES_DEL_LUGAR, COLORES_DEL_SITIO, COLORES_DEL_VIENTO, MEDIDAS_DEL_PLANO, NOMBRE_DEL_LUGAR, NOMBRE_DEL_SITIO, NOMBRE_DEL_VIENTO, type PlanoParaPintar } from "@/lib/preparacion-carrera/mapa/plano";
 
 const TINTA = "#121a26";
 const LATON = "#b08a4a";
@@ -47,6 +47,7 @@ export function MapaDeLaCarrera({
   const leyenda = [
     ...(leyendaDePuestos ? plano.leyenda.puestos.map((p) => ({ clave: p, color: COLORES_DEL_PUESTO[p], texto: TEXTO_DEL_PUESTO[p] })) : []),
     ...plano.leyenda.lugares.map((l) => ({ clave: l, color: COLORES_DEL_LUGAR[l], texto: NOMBRE_DEL_LUGAR[l] })),
+    ...(plano.leyenda.viento ?? []).map((v) => ({ clave: `viento-${v}`, color: COLORES_DEL_VIENTO[v], texto: NOMBRE_DEL_VIENTO[v] })),
   ];
   return (
     <figure className={className} style={{ margin: 0, display: "grid", gap: 5, minWidth: 0 }}>
@@ -69,9 +70,13 @@ export function MapaDeLaCarrera({
             <path d={b.capas.vias.principal} stroke={c.via} strokeWidth="5.2" {...trazo} />
           </>
         )}
+        {/* El viento: bandas anchas bajo la línea (de cara, a favor). */}
+        {(plano.viento ?? []).map((v, i) => (
+          <path key={`viento-${i}`} d={v.d} stroke={COLORES_DEL_VIENTO[v.clase]} strokeOpacity=".55" strokeWidth={M.linea * 3.4} {...trazo} />
+        ))}
         {plano.linea && (
           <>
-            <path d={plano.linea} stroke="#fff" strokeWidth={M.linea * 2} {...trazo} />
+            <path d={plano.linea} stroke="#fff" strokeWidth={M.linea * 2} strokeOpacity={plano.viento?.length ? 0.6 : 1} {...trazo} />
             <path d={plano.linea} stroke={TINTA} strokeWidth={M.linea} {...trazo} />
           </>
         )}

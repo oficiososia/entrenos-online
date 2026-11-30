@@ -1,0 +1,195 @@
+[
+  {
+    "nombre_oficial": "Maratón Imperial de Toledo",
+    "distancia": "maraton",
+    "fecha": null,
+    "fecha_2026": "2026-11-15",
+    "fecha_estado": "pendiente_anuncio",
+    "ciudad": "Toledo",
+    "provincia": "Toledo",
+    "comunidad": "Castilla-La Mancha",
+    "web_oficial": "https://www.maratondetoledo.es",
+    "url_reglamento": "https://maratondetoledo.es/wp-content/uploads/2026/11/REGLAMENTO-MARATON-DE-TOLEDO-nov.pdf",
+    "circuito": "Recorre la ciudad de sur a norte: salida en el Valle (Ronda del Valle, Ronda de Juanelo, Puente de Alcántara), casco histórico, meta en Parque de la Vega",
+    "desnivel_positivo_m": null,
+    "tipo_circuito": "urbano",
+    "avituallamientos": [
+      {
+        "km": "5; 10; 15",
+        "da": [
+          "agua"
+        ]
+      },
+      {
+        "km": "20",
+        "da": [
+          "agua",
+          "isotónico"
+        ]
+      },
+      {
+        "km": "25",
+        "da": [
+          "agua",
+          "isotónico",
+          "fruta"
+        ]
+      },
+      {
+        "km": "30",
+        "da": [
+          "agua",
+          "isotónico",
+          "gel"
+        ]
+      },
+      {
+        "km": "35",
+        "da": [
+          "agua",
+          "isotónico",
+          "fruta"
+        ]
+      },
+      {
+        "km": "40",
+        "da": [
+          "agua",
+          "isotónico",
+          "sales"
+        ]
+      },
+      {
+        "km": "meta",
+        "da": [
+          "agua",
+          "barritas",
+          "fruta",
+          "isotónico",
+          "dulces"
+        ]
+      }
+    ],
+    "tiempo_corte": "5 h 30 min (meta cierra 14:30); en 2026, quien pasara el km 25 después de las 12:35 se retiraba",
+    "salida_hora": "09:00",
+    "participantes_aprox": 5000,
+    "sello": null,
+    "fuentes": {
+      "fecha_2026": "https://www.maratondetoledo.es",
+      "url_reglamento": "https://maratondetoledo.es/wp-content/uploads/2026/11/REGLAMENTO-MARATON-DE-TOLEDO-nov.pdf",
+      "salida_hora": "https://maratondetoledo.es/wp-content/uploads/2026/11/REGLAMENTO-MARATON-DE-TOLEDO-nov.pdf",
+      "tiempo_corte": "https://maratondetoledo.es/wp-content/uploads/2026/11/REGLAMENTO-MARATON-DE-TOLEDO-nov.pdf",
+      "participantes_aprox": "https://maratondetoledo.es/wp-content/uploads/2026/11/REGLAMENTO-MARATON-DE-TOLEDO-nov.pdf",
+      "circuito": "https://maratondetoledo.es/42-195-km/",
+      "tipo_circuito": "https://maratondetoledo.es/wp-content/uploads/2026/11/REGLAMENTO-MARATON-DE-TOLEDO-nov.pdf",
+      "recorrido_planos": "https://maratondetoledo.es/wp-content/uploads/2026/10/PLANO-OFICIAL-Maraton-A2.pdf",
+      "avituallamientos": "https://www.maratondetoledo.es",
+      "logistica.salida": "https://maratondetoledo.es/indicaciones-dia-de-la-prueba/",
+      "logistica.meta": "https://www.maratondetoledo.es",
+      "logistica.dorsal": "https://maratondetoledo.es/wp-content/uploads/2026/11/REGLAMENTO-MARATON-DE-TOLEDO-nov.pdf",
+      "logistica.feria": "https://maratondetoledo.es/wp-content/uploads/2026/11/REGLAMENTO-MARATON-DE-TOLEDO-nov.pdf",
+      "logistica.consigna": "https://maratondetoledo.es/indicaciones-dia-de-la-prueba/",
+      "logistica.cajones": "https://maratondetoledo.es/indicaciones-dia-de-la-prueba/",
+      "logistica.transporte": "https://maratondetoledo.es/indicaciones-dia-de-la-prueba/",
+      "logistica.llegada": "https://maratondetoledo.es/indicaciones-dia-de-la-prueba/",
+      "logistica.antes_de_salir": "https://maratondetoledo.es/indicaciones-dia-de-la-prueba/",
+      "logistica.tras_la_meta": "https://maratondetoledo.es/indicaciones-dia-de-la-prueba/"
+    },
+    "notas": "I edicion 15-nov-2026 (cupo 5.000 segun reglamento). Sin edición 2027 anunciada (30-11-2026): TODA la logística es de la edición 2026 (reglamento de noviembre 2026, página «Indicaciones día de la prueba» y portada), leída el 30-11-2026. Dorsal: en 2026 se recogía en la feria del Colegio San Patricio (12-14 nov); días de 2027 no publicados, por eso `dorsal.dias` va vacío. Sin oleadas por tiempo: en 2026 los cajones 1 (élite y sub 3 h) y 2 (más de 3 h) salían juntos a las 09:00; handbike 09:12 (el reglamento escribe a la vez 09:12 y 09:10) y relevos 09:15. No publicados: hora de apertura y cierre de cajones, horario del ropero, cortes de tráfico, aparcamiento, duchas y puntos de encuentro. Avituallamientos: el reglamento dice líquidos en los km 5, 10, 15, 20, 25, 30, 32, 35, 37,5 y 40 (sin contenido); la portada da 8 puntos con contenido y lugar (aquí se usan esos): discrepancia sin resolver. Perfil altimetrico solo como imagen: desnivel null. El circuito es de asfalto con un tramo de 2 km de tierra (reglamento).",
+    "logistica": {
+      "salida": {
+        "lugar": "Mirador del Valle, Toledo",
+        "lat": null,
+        "lon": null
+      },
+      "meta": {
+        "lugar": "Parque de la Vega, Toledo",
+        "lat": null,
+        "lon": null
+      },
+      "dorsal": {
+        "lugar": "Feria del corredor, Colegio San Patricio (barrio de La Legua)",
+        "direccion": "Calle Juan de Lucena, Toledo",
+        "dias": [],
+        "url": "https://maratondetoledo.es/wp-content/uploads/2026/11/REGLAMENTO-MARATON-DE-TOLEDO-nov.pdf"
+      },
+      "feria": {
+        "nombre": "Feria del corredor",
+        "lugar": "Colegio San Patricio, barrio de La Legua, Toledo",
+        "url": "https://maratondetoledo.es/wp-content/uploads/2026/11/REGLAMENTO-MARATON-DE-TOLEDO-nov.pdf"
+      },
+      "consigna": {
+        "lugar": "Ropero en la zona de salida del Mirador del Valle; la bolsa se recoge en meta tras el avituallamiento",
+        "referencia": "Mirador del Valle, Toledo",
+        "abre": null,
+        "hasta": null,
+        "cierre": null,
+        "url": "https://maratondetoledo.es/indicaciones-dia-de-la-prueba/"
+      },
+      "cajones": {
+        "abre": null,
+        "cierre": null,
+        "lugar": "Junto al arco de salida del Mirador del Valle",
+        "referencia": "Mirador del Valle, Toledo",
+        "url": "https://maratondetoledo.es/indicaciones-dia-de-la-prueba/",
+        "oleadas": []
+      },
+      "transporte": {
+        "nota": "En 2026: lanzadera gratuita a la salida desde la parada de la Av. de la Cava con Av. Carlos III, de 07:00 a 09:10, con prioridad para los maratonianos hasta las 08:30.",
+        "url": "https://maratondetoledo.es/indicaciones-dia-de-la-prueba/"
+      },
+      "llegada": {
+        "hechos": [
+          {
+            "tema": "transporte",
+            "texto": "En 2026: lanzadera gratis a la salida desde la parada de la Av. de la Cava con Av. Carlos III, de 07:00 a 09:10; prioridad para maratonianos hasta las 08:30.",
+            "url": "https://maratondetoledo.es/indicaciones-dia-de-la-prueba/"
+          },
+          {
+            "tema": "hora",
+            "texto": "En 2026: salida del maratón a las 09:00 en el Mirador del Valle; la carrera se cerraba a las 14:30.",
+            "url": "https://maratondetoledo.es/wp-content/uploads/2026/11/REGLAMENTO-MARATON-DE-TOLEDO-nov.pdf"
+          }
+        ]
+      },
+      "antes_de_salir": {
+        "hechos": [
+          {
+            "tema": "consigna",
+            "texto": "En 2026: ropero gratis en la línea de salida; obligatorio usar el saco y el adhesivo de cierre que vienen en la bolsa del corredor.",
+            "url": "https://maratondetoledo.es/indicaciones-dia-de-la-prueba/"
+          },
+          {
+            "tema": "cajones",
+            "texto": "En 2026: cajón 1 para élite y sub 3 h y cajón 2 para más de 3 h; ambos salían a las 09:00.",
+            "url": "https://maratondetoledo.es/indicaciones-dia-de-la-prueba/"
+          },
+          {
+            "tema": "oleadas",
+            "texto": "En 2026: handbike a las 09:12 y relevos (parejas y ekiden) a las 09:15, por detrás del maratón.",
+            "url": "https://maratondetoledo.es/indicaciones-dia-de-la-prueba/"
+          }
+        ]
+      },
+      "tras_la_meta": {
+        "hechos": [
+          {
+            "tema": "avituallamiento",
+            "texto": "En 2026: avituallamiento de meta en el Parque de la Vega con agua, barritas, fruta, isotónico y dulces.",
+            "url": "https://www.maratondetoledo.es"
+          },
+          {
+            "tema": "bolsa",
+            "texto": "En 2026: la bolsa del ropero se entregaba pasado el avituallamiento de meta.",
+            "url": "https://maratondetoledo.es/indicaciones-dia-de-la-prueba/"
+          },
+          {
+            "tema": "medalla",
+            "texto": "En 2026: medalla para todos los inscritos que terminan la prueba.",
+            "url": "https://maratondetoledo.es/wp-content/uploads/2026/11/REGLAMENTO-MARATON-DE-TOLEDO-nov.pdf"
+          }
+        ]
+      }
+    }
+  }
+]

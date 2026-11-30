@@ -24,7 +24,17 @@ import { CLAVES_DE_SECCION, tituloDe, type ClaveDeSeccion } from "./motor/seccio
 import { planDelInforme, type ClaveDeEvento, type PlanDelInforme } from "./plan";
 import { fmtEntre, fmtReloj } from "./rango";
 import type { ProductoDelPlan } from "./productos";
-import { PARAMETROS_POR_DEFECTO, type EntradaDeLasReglas, type ParametrosDelEntrenador, type ProductoDelPuesto, type Rango } from "./reglas";
+import {
+  cargaConMiPeso,
+  PARAMETROS_POR_DEFECTO,
+  parametrosCon,
+  PESO_DE_LA_CALCULADORA,
+  type EntradaDeLasReglas,
+  type Parametros,
+  type ParametrosDelEntrenador,
+  type ProductoDelPuesto,
+  type Rango,
+} from "./reglas";
 import { numeroDeTomas } from "./tomas";
 
 /* ── Formatos (un sitio: los usa también la página del informe) ──────────── */
@@ -315,6 +325,108 @@ export function filasDeLaCargaYLaComidaPrevia(plan: Pick<PlanDelInforme, "carga"
     if (entre) fuera.push({ que: "Entre horas", valor: conMayuscula(entre) });
   }
   return fuera;
+}
+
+/* ── Con SU peso: la calculadora de Nexo y la tabla general por kilos (VALIDACION-PESO, 30-nov) ── */
+
+/**
+ * ¿Consta en la versión aprobada que es mayor de edad? R11 lo deja dicho en el
+ * plan: `motivo` «menor» = no; `solo_si_adulto` = no consta. Una versión que no lo
+ * trae, no consta. Sin constar, ni calculadora ni tabla por kilos (VALIDACION-PESO §5).
+ */
+export function constaQueEsAdulto(plan: Pick<PlanDelInforme, "cafeina">): boolean {
+  return plan.cafeina?.motivo !== "menor" && plan.cafeina?.solo_si_adulto === false;
+}
+
+/**
+ * Lo ÚNICO que recibe la calculadora: las bandas por kilo de la versión aprobada
+ * (R3 solo si hay carga; R4 siempre) y cuándo es la comida previa. Nunca el peso
+ * de la ficha (`USAR_PESO_DEL_ATLETA` = false).
+ */
+export interface BandasDeLaCalculadora {
+  r3: { gkg_dia: Rango; horas: Rango; tentempies: Rango; g_por_tentempie: Rango } | null;
+  r4: { gkg: Rango; cuando: string };
+}
+
+/** Las bandas de una versión, o `null` si no consta que es adulto o la versión es de antes de pc-reglas-1.2. */
+export function bandasDeLaCalculadora(plan: Pick<PlanDelInforme, "carga" | "comida_previa" | "cafeina">): BandasDeLaCalculadora | null {
+  if (!constaQueEsAdulto(plan)) return null;
+  const c = plan.comida_previa;
+  if (!c?.g) return null;
+  const k = plan.carga;
+  return {
+    r3: k.aplica && k.g_por_comida && k.tentempies && k.g_por_tentempie ? { gkg_dia: k.gkg_dia, horas: k.horas, tentempies: k.tentempies, g_por_tentempie: k.g_por_tentempie } : null,
+    r4: { gkg: c.gkg, cuando: c.desde && c.hasta ? fmtEntre(c.desde, c.hasta) : `${fmtRango(c.horas, "h")} antes` },
+  };
+}
+
+/** Las bandas aprobadas encima de los parámetros por defecto (los topes, `rango_editable`, son los de siempre). */
+export function parametrosDeLasBandas(b: BandasDeLaCalculadora): Parametros {
+  return parametrosCon({
+    ...(b.r3 ? { R3: { banda_gkg_dia: b.r3.gkg_dia, tentempies: b.r3.tentempies, g_por_tentempie: b.r3.g_por_tentempie } } : {}),
+    R4: { banda_gkg: b.r4.gkg },
+  });
+}
+
+/** Lo que se dice junto a la calculadora y a la tabla por kilos (TEXTOS.md §4.5, un sitio). */
+export const TEXTOS_DE_LA_CALCULADORA = {
+  campo: "Tu peso (kg)",
+  aviso: "Tu peso no sale de este dispositivo. La cuenta se hace aquí, con la regla general por kilo que aprobó tu entrenador; no se envía, no se guarda y nadie lo ve.",
+  derivacion: "Es orientativo: si tienes una enfermedad o un trastorno de la alimentación, consulta antes a tu médico o a un dietista-nutricionista.",
+  fuera: `Escribe un peso entre ${PESO_DE_LA_CALCULADORA.min} y ${PESO_DE_LA_CALCULADORA.max} kg.`,
+  tope: "Con el tope del informe para cada comida.",
+} as const;
+
+/** «Regla general por kilo de tu entrenador: carga, 8–10 g por kilo y día (DGE 2020; Jones 2026); comida previa, 1–4 g por kilo (DGE 2020).» */
+export function textoDeLaReglaPorKilo(b: BandasDeLaCalculadora): string {
+  const P = PARAMETROS_POR_DEFECTO;
+  const carga = b.r3 ? `carga, ${fmtRango(b.r3.gkg_dia, "g por kilo y día")} (${P.R3.banda_gkg_dia.fuente}); ` : "";
+  return `Regla general por kilo de tu entrenador: ${carga}comida previa, ${fmtRango(b.r4.gkg, "g por kilo")} (${P.R4.banda_gkg.fuente}).`;
+}
+
+/**
+ * Las filas «qué · cuánto» con un peso (la calculadora): `null` si el peso no
+ * vale (fuera de 35–150 kg). Puro: lo llama el NAVEGADOR con lo que escribe la persona.
+ */
+export function filasConMiPeso(pesoKg: number, b: BandasDeLaCalculadora): { filas: Array<{ que: string; valor: string }>; recortado: boolean } | null {
+  const c = cargaConMiPeso(pesoKg, parametrosDeLasBandas(b));
+  if (!c) return null;
+  const filas: Array<{ que: string; valor: string }> = [];
+  if (b.r3) {
+    filas.push({ que: `Carga · cada día de las ${fmtRango(b.r3.horas, "h")} previas`, valor: fmtRango(c.r3, "g de hidratos") });
+    filas.push({
+      que: "Carga · en cada comida",
+      valor: `${fmtRango(c.r3_por_comida, "g")}, y ${fmtEntre(String(b.r3.tentempies.min), String(b.r3.tentempies.max))} tentempiés de ${fmtRango(b.r3.g_por_tentempie, "g")} entre horas`,
+    });
+  }
+  filas.push({ que: `Comida previa · ${b.r4.cuando}`, valor: fmtRango(c.r4, "g de hidratos") });
+  return { filas, recortado: (b.r3 !== null && c.recortado.r3) || c.recortado.r4 };
+}
+
+/** Los pesos de ejemplo de la tabla general del A4 (VALIDACION-PESO §8.4). */
+export const PESOS_DE_EJEMPLO = [50, 60, 70, 80, 90] as const;
+
+export interface FilaPorKilos {
+  peso_kg: number;
+  /** Sin carga (prueba corta), `null`. */
+  dia: string | null;
+  comida: string | null;
+  previa: string;
+}
+
+/**
+ * LA TABLA GENERAL POR KILOS del A4 (juicio 29-nov: el papel no remite a una tabla
+ * que no tiene): la regla del entrenador con pesos de ejemplo, no con el suyo. La
+ * pinta el código, nunca la IA. Vacía si no consta que es adulto o la versión es de antes.
+ */
+export function tablaGeneralPorKilos(plan: Pick<PlanDelInforme, "carga" | "comida_previa" | "cafeina">): FilaPorKilos[] {
+  const b = bandasDeLaCalculadora(plan);
+  if (!b) return [];
+  const P = parametrosDeLasBandas(b);
+  return PESOS_DE_EJEMPLO.map((peso) => {
+    const c = cargaConMiPeso(peso, P)!;
+    return { peso_kg: peso, dia: b.r3 ? fmtRango(c.r3, "g") : null, comida: b.r3 ? fmtRango(c.r3_por_comida, "g") : null, previa: fmtRango(c.r4, "g") };
+  });
 }
 
 /** Las fuentes de los parámetros de las reglas, sin repetir (el pie del informe: «citados al final»). */

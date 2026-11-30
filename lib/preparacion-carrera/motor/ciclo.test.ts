@@ -14,8 +14,11 @@ import {
   prosaNueva,
   decisionDeLaD7,
   textosCambiados,
+  estaColgada,
   faseDeLaBandeja,
+  MINUTOS_PARA_DAR_POR_PERDIDA,
   MODO_D7_POR_DEFECTO,
+  textoDelFallo,
   versionAbierta,
   type ExpedienteParaLaFase,
   type VersionParaLaFase,
@@ -316,5 +319,36 @@ describe("conLaProsaAprobada: sin IA, con el texto aprobado", () => {
     const fuera = conLaProsaAprobada(porReglas, entregada, { ritmo: "5:00–5:10 /km" }, { ritmo: "5:05–5:15 /km" });
     expect(fuera[0]).toMatchObject({ texto: "Reglas nuevas.", origen: "reglas" });
     expect(prosaNueva(entregada, fuera)).toEqual(["resumen"]);
+  });
+});
+
+describe("la generación que no acaba (30-nov)", () => {
+  const ahora = new Date("2026-11-30T17:45:00Z");
+  const g = (creada_at: string | null, estado: "generando" | "error" = "generando") => ({ estado, creada_at });
+
+  it("colgada: generando más de N minutos (10 por defecto); sin fecha o en otro estado, no", () => {
+    expect(MINUTOS_PARA_DAR_POR_PERDIDA).toBe(10);
+    expect(estaColgada(g("2026-11-30T17:20:12Z"), ahora)).toBe(true);
+    expect(estaColgada(g("2026-11-30T17:40:00Z"), ahora)).toBe(false);
+    expect(estaColgada(g("2026-11-30T17:40:00Z"), ahora, 3)).toBe(true);
+    expect(estaColgada(g(null), ahora)).toBe(false);
+    expect(estaColgada(g("2026-11-30T17:20:12Z", "error"), ahora)).toBe(false);
+  });
+
+  it("la bandeja, con reloj, la cuenta como fallida («error»); sin reloj, como siempre", () => {
+    const e = { estado: "listo" as const, version_borrador: 4, solicitado_at: "2026-11-30T17:20:00Z", entregado_at: "2026-11-29T19:00:00Z", aprobado_at: null, rechazado_at: null };
+    const vs = [{ n: 4, estado: "generando" as const, motivo: "solicitud" as const, aprobacion: null, creada_at: "2026-11-30T17:20:12Z" }];
+    expect(faseDeLaBandeja(e, vs)).toBe("generando");
+    expect(faseDeLaBandeja(e, vs, ahora)).toBe("error");
+    expect(faseDeLaBandeja(e, vs, new Date("2026-11-30T17:22:00Z"))).toBe("generando");
+  });
+
+  it("el motivo de la fallida, en llano (los códigos de generarVersion y de la base)", () => {
+    expect(textoDelFallo("abandonada")).toMatch(/a medias/);
+    expect(textoDelFallo("demasiado_grande:cifras:17210:16384")).toBe("El informe no cabe en la base: «cifras» ocupa 17 KB y el tope es 16 KB.");
+    expect(textoDelFallo("guardar:informes_carrera_versiones_cifras_check")).toBe("La base no la guardó (informes_carrera_versiones_cifras_check).");
+    expect(textoDelFallo("sin_productos_del_catalogo")).toBe("No se pudieron leer los productos del catálogo.");
+    expect(textoDelFallo(null)).toBe("Falló sin motivo apuntado.");
+    expect(textoDelFallo("otra_cosa")).toBe("Falló (otra_cosa).");
   });
 });

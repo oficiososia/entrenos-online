@@ -5,7 +5,8 @@ import "server-only";
  * carrera (de la salida a la salida + la duración prevista; sin hora, de 9 a
  * 13) de la previsión horaria de Open-Meteo (`lib/meteo/open-meteo.ts`, con la
  * clave de pago si está: uso comercial), con el WBGT de Liljegren
- * (`lib/meteo/wbgt.ts`) y su MÁXIMO en la ventana. La hora de salida se toma
+ * (`lib/meteo/wbgt.ts`) y su MÁXIMO en la ventana, y las horas una a una
+ * (`horas`: la guía las pinta, con el viento en el recorrido). La hora de salida se toma
  * como hora de Madrid (`instanteDeMadrid`): en las sedes de fuera de la
  * península cae una hora antes o después, dentro del ±2 °C del WBGT estimado.
  *
@@ -43,6 +44,7 @@ export function climaDeLasHoras(
   }
   if (horas.length === 0) return null;
   const wbgt = horas.map((h) => calcularWbgt(h.c, lat, lon, h.t).wbgtC);
+  const r0 = (x: number | null | undefined) => (typeof x === "number" ? Math.round(x) : null);
   return {
     origen: "prevision",
     aire_max_c: r1(Math.max(...horas.map((h) => h.c.temperaturaC))),
@@ -53,7 +55,23 @@ export function climaDeLasHoras(
     wbgt_c: r1(Math.max(...wbgt)),
     consultado_at: ahora.toISOString(),
     fuente: ATRIBUCION_OPEN_METEO,
+    horas: horas.map(({ c, t }) => ({
+      hora: horaDeMadrid(t),
+      temp_c: r1(c.temperaturaC),
+      sensacion_c: typeof c.sensacionC === "number" ? r1(c.sensacionC) : null,
+      humedad_pct: Math.round(c.humedadPct),
+      viento_kmh: Math.round(c.vientoKmh),
+      racha_kmh: r0(c.rachaKmh),
+      viento_dir: Math.round(c.vientoDirGrados),
+      lluvia_mm: typeof c.precipitacionMm === "number" ? r1(c.precipitacionMm) : null,
+      lluvia_prob: r0(c.probPrecipitacionPct),
+    })),
   };
+}
+
+/** «10:00» en hora de Madrid de un instante ISO. */
+export function horaDeMadrid(iso: string): string {
+  return new Intl.DateTimeFormat("es-ES", { timeZone: "Europe/Madrid", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(iso));
 }
 
 export function previsionDeLaSede(ahora: Date, obtener: Obtener = obtenerPrevisionHoraria): PrevisionDeLaSede {

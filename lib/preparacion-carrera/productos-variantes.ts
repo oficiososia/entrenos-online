@@ -191,6 +191,22 @@ export function marcasDelCatalogo(catalogo: readonly ProductoDeNutricion[]): Mar
     }));
 }
 
+/**
+ * Dónde se queda el selector después de elegir `p` (30-nov, el dueño): en SU
+ * marca, para coger el segundo gel de la misma sin volver a abrirla («‹ Elegir
+ * otra marca» vuelve atrás); en las marcas (null) si de esa ya no queda nada
+ * por elegir. `elegidos`: los ids, en minúsculas, ya elegidos ANTES de `p`.
+ * Lo usan los dos selectores (`productos-elegidos.tsx` del entrenador y
+ * `elegir-productos.tsx` de Nexo).
+ */
+export function marcaTrasElegir(arbol: readonly MarcaDelCatalogo[], elegidos: ReadonlySet<string>, p: Pick<ProductoDeNutricion, "id" | "marca">): string | null {
+  const m = arbol.find((x) => x.marca === p.marca.trim());
+  if (!m) return null;
+  const id = p.id.toLowerCase();
+  const quedan = m.productos.some((q) => q.variantes.some((v) => v.id.toLowerCase() !== id && !elegidos.has(v.id.toLowerCase())));
+  return quedan ? m.marca : null;
+}
+
 /* ── La búsqueda (el atajo) ──────────────────────────────────────────────── */
 
 const PALABRAS_DEL_TIPO: Record<TipoDeProducto, string> = {

@@ -77,9 +77,11 @@ describe("lo que pinta el mapa", () => {
 
   it("los sitios: solo supermercado, farmacia y urgencias, dentro del lienzo y en mapas pequeños", () => {
     const lugares = [
-      { lat: 39.02, lon: 3.0004, tipo: "farmacia", n: 3, nombre: "F" },
-      { lat: 39.02, lon: 3.0004, tipo: "hotel", n: 1, nombre: "H" },
+      { lat: 39.02, lon: 3.004, tipo: "farmacia", n: 3, nombre: "F" },
+      { lat: 39.02, lon: 3.004, tipo: "hotel", n: 1, nombre: "H" },
       { lat: 40, lon: 3, tipo: "urgencias", n: 4, nombre: "lejos" },
+      // Encima de la línea (entre la ida y la vuelta, a 70 m): no cabe, va solo en la lista (QA 30-nov).
+      { lat: 39.02, lon: 3.0004, tipo: "supermercado", n: 5, nombre: "S" },
     ];
     const p = planoParaPintar(entrada({ lugares }));
     expect(p.lugares.map((l) => [l.tipo, l.n])).toEqual([["farmacia", 3]]);
@@ -169,3 +171,29 @@ describe("etiquetas enteras y sitios de la logística (29-nov)", () => {
     expect(planosDeLaCarrera({ mapaBase, lineas, triatlon: false, salida: null, meta: null, distancias: {}, puestos: {}, lugares: [] }).map((p) => p.clave)).toEqual(["carrera"]);
   });
 });
+
+describe("el viento en el mapa (QA 30-nov)", () => {
+  it("los tramos de cara y a favor, en bandas sobre su trozo de línea; de lado, no", () => {
+    const p = planoParaPintar(entrada({ viento: [{ desde_km: 0, hasta_km: 5, clase: "cara" }, { desde_km: 5, hasta_km: 7, clase: "lado" }, { desde_km: 7, hasta_km: 10, clase: "favor" }] }));
+    expect(p.viento!.map((v) => v.clase)).toEqual(["cara", "favor"]);
+    expect(p.viento![0]!.d).toMatch(/^M[\d.]+ [\d.]+(L[\d.]+ [\d.]+)+$/);
+    expect(p.leyenda.viento).toEqual(["cara", "favor"]);
+  });
+
+  it("sin viento o con vueltas (se pisarían), ninguna banda", () => {
+    expect(planoParaPintar(entrada()).viento).toBeUndefined();
+    expect(planoParaPintar(entrada({ vueltas: 2, distancia_km: 20, viento: [{ desde_km: 0, hasta_km: 5, clase: "cara" }] })).viento).toBeUndefined();
+  });
+});
+
+describe("las etiquetas de la salida y la meta no se pisan (QA 30-nov, Valencia: a 300 m y al borde del lienzo)", () => {
+  it("si cerca no hay sitio, la segunda se va más lejos, sin tapar la primera", () => {
+    // La salida y la meta a ~340 m, las dos en el borde de abajo del bucle.
+    const p = planoParaPintar(entrada({ salida: { lat: 39, lon: 3, lugar: "Plaça de la Marató, Valencia" }, meta: { lat: 39.0001, lon: 3.004, lugar: "Ciutat de les Arts i les Ciències, sobre el lago del Hemisfèric, Valencia" }, trazado: BUCLE }));
+    expect(p.extremos).toHaveLength(2);
+    const [a, b] = p.extremos.map((e) => e.caja);
+    const solapan = a!.x < b!.x + b!.ancho && a!.x + a!.ancho > b!.x && a!.y < b!.y + b!.alto && a!.y + a!.alto > b!.y;
+    expect(solapan).toBe(false);
+  });
+});
+

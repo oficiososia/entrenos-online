@@ -1,0 +1,246 @@
+[
+  {
+    "nombre_oficial": "Bilbao Night Running Fest (21K)",
+    "distancia": "media",
+    "fecha": "2027-10-16",
+    "fecha_2026": "2026-10-17",
+    "fecha_estado": "confirmada_oficial",
+    "ciudad": "Bilbao",
+    "provincia": "Bizkaia",
+    "comunidad": "País Vasco",
+    "web_oficial": "https://www.bilbaonightrun.com",
+    "url_reglamento": "https://irp.cdn-website.com/321df0fd/files/uploaded/REGLAMENTO+BNRF+2027+CAST.pdf",
+    "circuito": "Una sola vuelta, nocturna: salida en la explanada del estadio San Mamés y meta junto al Museo Guggenheim; pasa por Gran Vía, Deusto, Abandoibarra (Euskalduna), el Arenal y el Casco Viejo, Campo Volantín, el puente Frank Gehry y Uribitarte",
+    "desnivel_positivo_m": null,
+    "tipo_circuito": "urbano",
+    "recorrido_gpx_url": null,
+    "avituallamientos": [
+      {
+        "km": "6; 10; 14; 18",
+        "da": [
+          "agua (Goya)"
+        ]
+      },
+      {
+        "km": "10; 14; 18",
+        "da": [
+          "isotónica (Powerade)"
+        ]
+      },
+      {
+        "km": "10; 14",
+        "da": [
+          "gel (Enervit)"
+        ]
+      },
+      {
+        "km": "14; 18",
+        "da": [
+          "plátano"
+        ]
+      },
+      {
+        "km": "meta",
+        "da": [
+          "bolsa con agua, bebida isotónica y sólido"
+        ]
+      }
+    ],
+    "tiempo_corte": "2 h 45 min; quien pase el km 10 por encima de 1:30 queda descalificado",
+    "salida_hora": "19:00",
+    "participantes_aprox": null,
+    "sello": "Circuito homologado por la RFEA",
+    "fuentes": {
+      "fecha": "https://irp.cdn-website.com/321df0fd/files/uploaded/REGLAMENTO+BNRF+2027+CAST.pdf",
+      "salida_hora": "https://irp.cdn-website.com/321df0fd/files/uploaded/REGLAMENTO+BNRF+2027+CAST.pdf",
+      "fecha_2026": "https://www.bilbaonightrun.com/reglamento",
+      "web_oficial": "https://www.bilbaonightrun.com/en-gb/lacarrera",
+      "url_reglamento": "https://www.bilbaonightrun.com/informacion",
+      "tiempo_corte": "https://irp.cdn-website.com/321df0fd/files/uploaded/REGLAMENTO+BNRF+2027+CAST.pdf",
+      "sello": "https://irp.cdn-website.com/321df0fd/files/uploaded/REGLAMENTO+BNRF+2027+CAST.pdf",
+      "avituallamientos": [
+        "https://irp.cdn-website.com/321df0fd/files/uploaded/avituallamientos_bnr26.png",
+        "https://irp.cdn-website.com/321df0fd/files/uploaded/REGLAMENTO+BNRF+2027+CAST.pdf"
+      ],
+      "circuito": [
+        "https://www.bilbaonightrun.com/recorrido",
+        "https://irp.cdn-website.com/321df0fd/files/uploaded/RUTOMETRO+2027.pdf"
+      ],
+      "tipo_circuito": "https://www.bilbaonightrun.com/informacion",
+      "recorrido_planos": "https://irp.cdn-website.com/321df0fd/files/uploaded/bilbao_running_fest2027_v1-e44c8121.jpg",
+      "logistica.salida": "https://irp.cdn-website.com/321df0fd/files/uploaded/REGLAMENTO+BNRF+2027+CAST.pdf",
+      "logistica.meta": "https://www.bilbaonightrun.com/recorrido",
+      "logistica.dorsal": "https://irp.cdn-website.com/321df0fd/files/uploaded/REGLAMENTO+BNRF+2027+CAST.pdf",
+      "logistica.consigna": "https://irp.cdn-website.com/321df0fd/files/uploaded/REGLAMENTO+BNRF+2027+CAST.pdf",
+      "logistica.cajones": "https://irp.cdn-website.com/321df0fd/files/uploaded/REGLAMENTO+BNRF+2027+CAST.pdf",
+      "logistica.cajones.oleadas": "https://www.bilbaonightrun.com/reglamento",
+      "logistica.llegada": "https://irp.cdn-website.com/321df0fd/files/uploaded/RUTOMETRO+2027.pdf",
+      "logistica.antes_de_salir": "https://irp.cdn-website.com/321df0fd/files/uploaded/REGLAMENTO+BNRF+2027+CAST.pdf",
+      "logistica.tras_la_meta": "https://www.bilbaonightrun.com/servicios-al-corredor"
+    },
+    "notas": "19.ª edición, sábado 16-oct-2027, nocturna; ya no hay maratón (solo 21K y Carrera Pirata 10K). Reglamento 2027 en PDF (enlazado desde Información); la página /reglamento en HTML sigue siendo la de 2026 (18.ª, 17-oct-2026). Cajones 2027 (PDF): 1 sub 1:20, 2 sub 1:30, 3 sub 1:40, 4 sub 1:45, 5 sub 1:50, 6 sub 2:00, 7 sub 2:15, 8 más de 2:15; los cajones 1 a 4 piden marca de 2025-2027 (en 2026 solo el 1 y el 2). Las horas de salida de cada cajón (oleadas) son de 2026 (HTML): el PDF 2027 no las da, aunque el rutómetro 2027 confirma 19:00 el primero y 20:04 el último en la salida. Los tramos de marca de cada oleada se han cerrado a partir de los «sub» oficiales. Avituallamientos: km y productos de la imagen oficial «avituallamientos_bnr26» (2026); el reglamento 2027 da los mismos km con agua, isotónica, geles y plátanos. Duchas y medalla personalizable: página Servicios al corredor (ya fechada en 2027). Plano de meta solo de 2025 (zona_meta_2025.pdf). No publicados: dirección del Palacio Euskalduna, feria, hora de apertura y cierre de cajones, transporte especial, cortes de tráfico (solo los pasos inicial y final por km del rutómetro) y puntos de encuentro. Sin GPX ni desnivel oficial.",
+    "logistica": {
+      "salida": {
+        "lugar": "San Mamés, explanada del estadio",
+        "lat": null,
+        "lon": null
+      },
+      "meta": {
+        "lugar": "Museo Guggenheim Bilbao",
+        "lat": null,
+        "lon": null
+      },
+      "dorsal": {
+        "lugar": "Palacio Euskalduna",
+        "direccion": null,
+        "dias": [
+          {
+            "fecha": "2027-10-15",
+            "desde": "15:30",
+            "hasta": "20:30"
+          },
+          {
+            "fecha": "2027-10-16",
+            "desde": "09:30",
+            "hasta": "18:30"
+          }
+        ],
+        "url": "https://irp.cdn-website.com/321df0fd/files/uploaded/REGLAMENTO+BNRF+2027+CAST.pdf"
+      },
+      "feria": null,
+      "consigna": {
+        "lugar": "Centro Comercial Zubiarte, planta -1",
+        "referencia": "Centro Comercial Zubiarte, Bilbao",
+        "abre": "17:00",
+        "hasta": "23:00",
+        "cierre": null,
+        "url": "https://irp.cdn-website.com/321df0fd/files/uploaded/REGLAMENTO+BNRF+2027+CAST.pdf"
+      },
+      "cajones": {
+        "abre": null,
+        "cierre": null,
+        "lugar": "Explanada del estadio San Mamés",
+        "url": "https://irp.cdn-website.com/321df0fd/files/uploaded/REGLAMENTO+BNRF+2027+CAST.pdf",
+        "oleadas": [
+          {
+            "n": 1,
+            "hora": "19:00",
+            "marca_desde": null,
+            "marca_hasta": "1:19:59"
+          },
+          {
+            "n": 2,
+            "hora": "19:02",
+            "marca_desde": "1:20:00",
+            "marca_hasta": "1:29:59"
+          },
+          {
+            "n": 3,
+            "hora": "19:08",
+            "marca_desde": "1:30:00",
+            "marca_hasta": "1:39:59"
+          },
+          {
+            "n": 4,
+            "hora": "19:18",
+            "marca_desde": "1:40:00",
+            "marca_hasta": "1:44:59"
+          },
+          {
+            "n": 5,
+            "hora": "19:30",
+            "marca_desde": "1:45:00",
+            "marca_hasta": "1:49:59"
+          },
+          {
+            "n": 6,
+            "hora": "19:42",
+            "marca_desde": "1:50:00",
+            "marca_hasta": "1:59:59"
+          },
+          {
+            "n": 7,
+            "hora": "19:54",
+            "marca_desde": "2:00:00",
+            "marca_hasta": "2:14:59"
+          },
+          {
+            "n": 8,
+            "hora": "20:04",
+            "marca_desde": "2:15:00",
+            "marca_hasta": null
+          }
+        ]
+      },
+      "transporte": null,
+      "encuentro": null,
+      "llegada": {
+        "hechos": [
+          {
+            "tema": "hora",
+            "texto": "Salidas escalonadas por cajón desde las 19:00 en la explanada de San Mamés; según el rutómetro 2027, el último cajón pasa la salida a las 20:04.",
+            "url": "https://irp.cdn-website.com/321df0fd/files/uploaded/RUTOMETRO+2027.pdf"
+          },
+          {
+            "tema": "salida",
+            "texto": "El plano de salida 2027 marca un acceso propio para los cajones 1 y 2, junto a la línea de salida.",
+            "url": "https://irp.cdn-website.com/321df0fd/files/uploaded/bilbao_salida27.jpg"
+          }
+        ]
+      },
+      "antes_de_salir": {
+        "hechos": [
+          {
+            "tema": "consigna",
+            "texto": "Guardarropa de 17:00 a 23:00 en el C. C. Zubiarte, planta -1: solo se admite el gymsac oficial con la tarjeta de tu número que viene con el dorsal.",
+            "url": "https://irp.cdn-website.com/321df0fd/files/uploaded/REGLAMENTO+BNRF+2027+CAST.pdf"
+          },
+          {
+            "tema": "otro",
+            "texto": "Vestuarios de mujeres y de hombres en el C. C. Zubiarte, planta -1, de 17:00 a 23:00, enseñando el dorsal.",
+            "url": "https://irp.cdn-website.com/321df0fd/files/uploaded/REGLAMENTO+BNRF+2027+CAST.pdf"
+          },
+          {
+            "tema": "cajones",
+            "texto": "El cajón se elige al inscribirte según tu tiempo estimado; los cajones 1 a 4 exigen acreditar una marca de 2025, 2026 o 2027.",
+            "url": "https://irp.cdn-website.com/321df0fd/files/uploaded/REGLAMENTO+BNRF+2027+CAST.pdf"
+          },
+          {
+            "tema": "cajones",
+            "texto": "Salir desde un cajón que no es el de tu dorsal puede suponer la descalificación.",
+            "url": "https://irp.cdn-website.com/321df0fd/files/uploaded/REGLAMENTO+BNRF+2027+CAST.pdf"
+          },
+          {
+            "tema": "oleadas",
+            "texto": "En 2026: ocho salidas escalonadas, del cajón 1 a las 19:00 al cajón 8 a las 20:04.",
+            "url": "https://www.bilbaonightrun.com/reglamento"
+          }
+        ]
+      },
+      "tras_la_meta": {
+        "hechos": [
+          {
+            "tema": "avituallamiento",
+            "texto": "Al llegar a meta, bolsa individual con agua, bebida isotónica y algo sólido.",
+            "url": "https://irp.cdn-website.com/321df0fd/files/uploaded/REGLAMENTO+BNRF+2027+CAST.pdf"
+          },
+          {
+            "tema": "medalla",
+            "texto": "Medalla finisher para las dos distancias; se puede personalizar en el formulario de inscripción.",
+            "url": "https://www.bilbaonightrun.com/servicios-al-corredor"
+          },
+          {
+            "tema": "bolsa",
+            "texto": "El guardarropa del C. C. Zubiarte está abierto hasta las 23:00; para recoger tus cosas hay que enseñar el dorsal.",
+            "url": "https://www.bilbaonightrun.com/servicios-al-corredor"
+          },
+          {
+            "tema": "duchas",
+            "texto": "Duchas para el 21K en Azkuna Zentroa-Alhóndiga (calle Iparraguirre), de 19:30 a 23:00, enseñando el dorsal.",
+            "url": "https://www.bilbaonightrun.com/servicios-al-corredor"
+          }
+        ]
+      }
+    }
+  }
+]

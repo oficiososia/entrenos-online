@@ -10,11 +10,10 @@ import { esUuid } from "@/lib/grupo-chat/validar";
 import { politicaPrivacidadUrl } from "@/lib/intervals/oauth";
 import { todayIso } from "@/lib/periodization/utils";
 import { leerChatDelAtleta } from "@/lib/preparacion-carrera/chat-del-atleta";
-import { correoDeEntregaParaVer, correoDeLaGuiaParaVer } from "@/lib/preparacion-carrera/correo-html";
+import { correoDeLaGuiaParaVer } from "@/lib/preparacion-carrera/correo-html";
 import { enElOrdenDeLaGuia, nombreVisibleDelEntrenador, seccionesSinDatos } from "@/lib/preparacion-carrera/guia-carrera";
-import { fmtFecha } from "@/lib/preparacion-carrera/informe";
 import type { CifrasDelInforme, EntradasDelInforme, SeccionDelInforme } from "@/lib/preparacion-carrera/modelo";
-import { comparacionConLaEntregada, esEditable, MODO_D7_POR_DEFECTO, versionAbierta, versionVigente } from "@/lib/preparacion-carrera/motor/ciclo";
+import { comparacionConLaEntregada, esEditable, estaColgada, MODO_D7_POR_DEFECTO, versionAbierta, versionVigente } from "@/lib/preparacion-carrera/motor/ciclo";
 import { esVigente, RUTA_DE_LA_NOTA, TOPES_DE_ENMIENDA } from "@/lib/preparacion-carrera/motor/enmiendas";
 import { ATRIBUCION_OPEN_METEO } from "@/lib/meteo/open-meteo";
 import { leerCatalogoDeProductos, leerExpediente, leerVersion } from "@/lib/preparacion-carrera/motor/queries";
@@ -25,6 +24,9 @@ import { diasEntre, IDS_DE_REGLA } from "@/lib/preparacion-carrera/reglas";
 import { readVapidConfig } from "@/lib/push/config";
 import { leerMapasDeLaFila } from "@/lib/preparacion-carrera/mapa/mapa-base-queries";
 import { createClient } from "@/lib/supabase/server";
+
+/** Las acciones que generan una versión la rellenan con `after` (actions.ts): viven lo que esto (Vercel, 300 s). */
+export const maxDuration = 300;
 
 /**
  * `/competiciones/[id]` — UN EXPEDIENTE de «Preparar carrera» (MOTOR-UNICO.md
@@ -114,14 +116,14 @@ export default async function ExpedientePage({
       : null;
   const vigente = versionVigente(x.versiones);
 
-  // El correo de entrega, si la persona lo recibe por correo (una petición pública; la guía, a quien la pida): se ve, no se envía.
+  // El correo de entrega de la guía, a quien la pida: se ve, no se envía. Una petición pública ya no va por correo
+  // (migración 41, formulario sin correo): se entrega «En su enlace» (`nexo`) o en PDF.
   const d7Aplica = aplicaLaD7(e.tipo, e.d7_modo, e.estado === "listo");
   const foto = version?.entradas?.carrera ?? null;
-  const fechaD7 = d7Aplica && x.carrera.fecha ? fmtFecha(new Date(Date.parse(`${x.carrera.fecha}T12:00:00Z`) - 7 * 86_400_000).toISOString().slice(0, 10)) : null;
   // Su NOMBRE, nunca su correo (juicio 29-nov: el `display_name` por defecto es la parte local del correo).
   const entrenador = nombreVisibleDelEntrenador((await getCurrentProfile())?.display_name, user.email);
   const paraVer = foto ? { base: process.env.NEXT_PUBLIC_ATHLETE_APP_URL ?? "https://{app-del-atleta}", carrera: foto, responsable: entrenador, hoy, secciones } : null;
-  const correo = !paraVer ? null : x.destinatario.tipo === "peticion" ? correoDeEntregaParaVer({ ...paraVer, fechaD7 }) : e.tipo === "guia" ? correoDeLaGuiaParaVer(paraVer) : null;
+  const correo = paraVer && e.tipo === "guia" ? correoDeLaGuiaParaVer(paraVer) : null;
 
   // Los mapas del recorrido de un informe personal (MAPA-RECORRIDO.md), los mismos para el A4 de la revisión
   // (como en /imprimir) y para la pestaña «Nexo» (como los pinta la página del atleta).
@@ -134,8 +136,14 @@ export default async function ExpedientePage({
           { canal: "nexo", disponible: true, motivo: vapid ? null : "sin avisos" },
           { canal: "pdf", disponible: true, motivo: null },
         ]
-      : // El correo no se entrega desde aquí (decisión del dueño, 29-nov: lo manda él; «Para enviar tú» tras aprobar).
-        [{ canal: "pdf", disponible: true, motivo: null }];
+      : x.destinatario.tipo === "peticion"
+        ? // Una petición pública: en su enlace personal (`nexo` sin push, `sin_proveedor`; migración 41) o en PDF.
+          [
+            { canal: "nexo", disponible: true, motivo: null, rotulo: "En su enlace" },
+            { canal: "pdf", disponible: true, motivo: null },
+          ]
+        : // El correo no se entrega desde aquí (decisión del dueño, 29-nov: lo manda él; «Para enviar tú» tras aprobar).
+          [{ canal: "pdf", disponible: true, motivo: null }];
   const correoEnviado = !!vigente && x.entregas.some((en) => en.version_n === vigente.n && en.canal === "correo" && en.resultado === "ok");
 
   const datos: DatosDeLaRevision = {
@@ -164,6 +172,8 @@ export default async function ExpedientePage({
           cambios: version.cambios,
           comparacion,
           error: version.error_mensaje,
+          // La que lleva demasiado generándose cuenta como fallida: «Reintentar» (`estaColgada`).
+          colgada: estaColgada(version, new Date()),
         }
       : null,
     secciones,

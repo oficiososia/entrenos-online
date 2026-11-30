@@ -162,7 +162,8 @@ describe("las lecturas", () => {
   });
 
   it("«por enviar»: aprobado y por correo (una petición o una guía) hasta que lo marca; un atleta o un externo, no", () => {
-    expect(porEnviarPorCorreo({ fase: "aprobado", tipo: "personal", destinatario: { tipo: "peticion", nombre: "x" } })).toBe(true);
+    // Una petición pública ya no va por correo (migración 41): «En su enlace».
+    expect(porEnviarPorCorreo({ fase: "aprobado", tipo: "personal", destinatario: { tipo: "peticion", nombre: "x" } })).toBe(false);
     expect(porEnviarPorCorreo({ fase: "aprobado", tipo: "guia", destinatario: { tipo: "guia", nombre: "x" } })).toBe(true);
     expect(porEnviarPorCorreo({ fase: "entregado", tipo: "personal", destinatario: { tipo: "peticion", nombre: "x" } })).toBe(false);
     expect(porEnviarPorCorreo({ fase: "aprobado", tipo: "personal", destinatario: { tipo: "atleta", nombre: "x" } })).toBe(false);

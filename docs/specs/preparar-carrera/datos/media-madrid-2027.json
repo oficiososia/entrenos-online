@@ -1,0 +1,212 @@
+[
+  {
+    "nombre_oficial": "Movistar Madrid Medio Maratón",
+    "distancia": "media",
+    "fecha": "2027-04-04",
+    "fecha_2026": "2026-03-22",
+    "fecha_estado": "confirmada_oficial",
+    "ciudad": "Madrid",
+    "provincia": "Madrid",
+    "comunidad": "Comunidad de Madrid",
+    "web_oficial": "https://www.mediomaratonmadrid.es",
+    "url_reglamento": "https://www.mediomaratonmadrid.es/mm4-reglamento",
+    "circuito": "Salida y meta en Paseo de Recoletos; recorre Castellana, Plaza de Castilla, Bravo Murillo, Cuatro Caminos, Alcalá, Puerta del Sol, Gran Vía y Cibeles",
+    "desnivel_positivo_m": null,
+    "tipo_circuito": "urbano",
+    "avituallamientos": [
+      {
+        "km": "5; 9; 13,5; 17,5; 19",
+        "da": [
+          "agua"
+        ]
+      },
+      {
+        "km": "meta",
+        "da": [
+          "líquido",
+          "sólido"
+        ]
+      }
+    ],
+    "tiempo_corte": "3 h",
+    "salida_hora": "09:15",
+    "participantes_aprox": 30000,
+    "sello": "Circuito homologado RFEA; reglas World Athletics (label no indicado en texto)",
+    "fuentes": {
+      "fecha": "https://www.mediomaratonmadrid.es",
+      "salida_hora": "https://www.mediomaratonmadrid.es/mm4-reglamento",
+      "tiempo_corte": "https://www.mediomaratonmadrid.es/mm4-reglamento",
+      "participantes_aprox": "https://www.mediomaratonmadrid.es/mm4-reglamento",
+      "sello": "https://www.mediomaratonmadrid.es/mm4-reglamento",
+      "avituallamientos": "https://www.mediomaratonmadrid.es/mm4-transporte-publico",
+      "fecha_2026": "https://satutelagrid.blob.core.windows.net/web/files/2601fr022_madridmmaraton2026.pdf",
+      "url_reglamento": "https://www.mediomaratonmadrid.es/mm4-reglamento",
+      "circuito": "https://www.mediomaratonmadrid.es/mm4-reglamento",
+      "tipo_circuito": "https://www.mediomaratonmadrid.es/mm4-reglamento",
+      "recorrido_planos": "https://deporticket.blob.core.windows.net/awebs/movistar-madrid-medio-maraton/plano-recorrido-mmmm27-639305240717398850.webp",
+      "logistica.salida": "https://www.mediomaratonmadrid.es/mm4-reglamento",
+      "logistica.meta": "https://www.mediomaratonmadrid.es/mm4-reglamento",
+      "logistica.dorsal": "https://www.mediomaratonmadrid.es/mm4-preguntas-frecuentes",
+      "logistica.feria": "https://www.mediomaratonmadrid.es/mm4-preguntas-frecuentes",
+      "logistica.consigna": "https://www.mediomaratonmadrid.es/mm4-zona-de-meta-y-ropero",
+      "logistica.cajones": "https://www.mediomaratonmadrid.es/mm4-cajones-de-salida",
+      "logistica.cajones.oleadas": "https://www.mediomaratonmadrid.es/mm4-preguntas-frecuentes",
+      "logistica.transporte": "https://www.mediomaratonmadrid.es/mm4-transporte-publico",
+      "logistica.llegada": "https://www.mediomaratonmadrid.es/mm4-transporte-publico",
+      "logistica.antes_de_salir": "https://www.mediomaratonmadrid.es/mm4-preguntas-frecuentes",
+      "logistica.tras_la_meta": "https://www.mediomaratonmadrid.es/mm4-preguntas-frecuentes"
+    },
+    "notas": "Edición 2027 (domingo 4-abr-2027, 26.ª). Toda la logística es de 2027 (reglamento, FAQ, planos de salida/meta y cajones y cartel de transporte público 2027, leídos el 30-11-2026). Avituallamientos: el cartel oficial 2027 da agua en los km 5 (Bravo Murillo), 9 (Joaquín Costa-Av. de América), 13,5 (Alcalá-Retiro), 17,5 (San Bernardo) y 19 (Gran Vía-Telefónica); el reglamento dice 5, 10 y 15 y la FAQ 5, 10, 14,6 y 19 (todos «aproximadamente»): discrepancia sin resolver, aquí van los del cartel. Contradicciones oficiales: la consigna abre a las 07:30 según la FAQ y a las 08:00 según el reglamento (no se pone hora); la FAQ sitúa la salida en la Castellana a la altura del Hotel Villa Magna y la meta en Recoletos a la altura del n.º 12, mientras el reglamento y los planos 2027 ponen salida y meta en Recoletos ante la Biblioteca Nacional, junto a Colón (aquí se usa esto). Silla de ruedas: 09:10 según el reglamento. No publicados: hora de apertura y cierre de los cajones, hora de cierre del ropero, cortes de tráfico, aparcamiento y puntos de encuentro. Sin duchas en meta. Los cajones de menos de 1h30 exigen marca acreditada antes del 14-mar-2027.",
+    "logistica": {
+      "salida": {
+        "lugar": "Paseo de Recoletos, frente a la Biblioteca Nacional",
+        "lat": null,
+        "lon": null
+      },
+      "meta": {
+        "lugar": "Paseo de Recoletos, frente a la Biblioteca Nacional",
+        "lat": null,
+        "lon": null
+      },
+      "dorsal": {
+        "lugar": "Feria del Corredor, Distrito Telefónica (edificio Servicios, planta 1)",
+        "direccion": "Avda. Ronda de la Comunicación s/n, Madrid",
+        "dias": [
+          {
+            "fecha": "2027-04-01",
+            "desde": "13:00",
+            "hasta": "20:00"
+          },
+          {
+            "fecha": "2027-04-02",
+            "desde": "10:00",
+            "hasta": "20:00"
+          },
+          {
+            "fecha": "2027-04-03",
+            "desde": "10:00",
+            "hasta": "20:00"
+          }
+        ],
+        "url": "https://www.mediomaratonmadrid.es/mm4-preguntas-frecuentes"
+      },
+      "feria": {
+        "nombre": "Feria del Corredor",
+        "lugar": "Distrito Telefónica, Madrid",
+        "url": "https://www.mediomaratonmadrid.es/mm4-preguntas-frecuentes"
+      },
+      "consigna": {
+        "lugar": "Plaza de Colón, junto a la salida y la meta; casetas junto a la calle de Goya y la calle de Serrano",
+        "referencia": "Plaza de Colón, Madrid",
+        "abre": null,
+        "hasta": null,
+        "cierre": null,
+        "url": "https://www.mediomaratonmadrid.es/mm4-zona-de-meta-y-ropero"
+      },
+      "cajones": {
+        "abre": null,
+        "cierre": null,
+        "lugar": "Paseo de Recoletos, desde la salida (Biblioteca Nacional) hacia la calle de Salustiano Olózaga",
+        "referencia": "Biblioteca Nacional de España, Madrid",
+        "url": "https://www.mediomaratonmadrid.es/mm4-cajones-de-salida",
+        "oleadas": [
+          {
+            "n": 1,
+            "hora": "09:15",
+            "marca_desde": null,
+            "marca_hasta": "1:40:00"
+          },
+          {
+            "n": 2,
+            "hora": "09:19",
+            "marca_desde": "1:41:00",
+            "marca_hasta": "1:50:00"
+          },
+          {
+            "n": 3,
+            "hora": "09:23",
+            "marca_desde": "1:51:00",
+            "marca_hasta": "2:00:00"
+          },
+          {
+            "n": 4,
+            "hora": "09:27",
+            "marca_desde": "2:01:00",
+            "marca_hasta": null
+          }
+        ]
+      },
+      "transporte": {
+        "nota": "Junto a la salida y la meta: metro Colón (línea 4) y Cercanías Recoletos. El cartel oficial de transporte público da la estación de metro más cercana a cada punto del recorrido.",
+        "url": "https://www.mediomaratonmadrid.es/mm4-transporte-publico"
+      },
+      "llegada": {
+        "hechos": [
+          {
+            "tema": "transporte",
+            "texto": "Para la salida: metro Colón (línea 4) o Cercanías Recoletos.",
+            "url": "https://www.mediomaratonmadrid.es/mm4-transporte-publico"
+          },
+          {
+            "tema": "hora",
+            "texto": "Salida a las 09:15; hay que estar listo en el cajón antes de esa hora aunque se salga en una oleada posterior.",
+            "url": "https://www.mediomaratonmadrid.es/mm4-preguntas-frecuentes"
+          }
+        ]
+      },
+      "antes_de_salir": {
+        "hechos": [
+          {
+            "tema": "consigna",
+            "texto": "Ropero gratis en la Plaza de Colón, junto a salida y meta; te dan una pegatina con tu dorsal. Mejor mochila y nada de valor.",
+            "url": "https://www.mediomaratonmadrid.es/mm4-preguntas-frecuentes"
+          },
+          {
+            "tema": "consigna",
+            "texto": "Hora de apertura del ropero: 07:30 según la FAQ y 08:00 según el reglamento (contradicción oficial).",
+            "url": "https://www.mediomaratonmadrid.es/mm4-reglamento"
+          },
+          {
+            "tema": "cajones",
+            "texto": "Cajones en Recoletos por marca: élite-sub 1h14, 1h14-1h22, 1h22-1h30, 1h30-1h40, 1h40-1h45, 1h45-1h50, 1h50-1h55, 1h55-2h00 y más de 2h00.",
+            "url": "https://www.mediomaratonmadrid.es/mm4-cajones-de-salida"
+          },
+          {
+            "tema": "cajones",
+            "texto": "Se entra a los cajones por los laterales, desde la calle de Serrano por Villanueva, Recoletos o Salustiano Olózaga.",
+            "url": "https://www.mediomaratonmadrid.es/mm4-cajones-de-salida"
+          },
+          {
+            "tema": "oleadas",
+            "texto": "Cuatro oleadas: 09:15 (hasta 1h40), 09:19 (hasta 1h50), 09:23 (hasta 2h00) y 09:27 (más de 2h00).",
+            "url": "https://www.mediomaratonmadrid.es/mm4-preguntas-frecuentes"
+          }
+        ]
+      },
+      "tras_la_meta": {
+        "hechos": [
+          {
+            "tema": "medalla",
+            "texto": "Medalla para todos los que llegan a meta; grabado con nombre y tiempo por 10 € en la carpa junto al ropero.",
+            "url": "https://www.mediomaratonmadrid.es/mm4-preguntas-frecuentes"
+          },
+          {
+            "tema": "avituallamiento",
+            "texto": "Tras la meta, bolsa con bebida y comida sólida.",
+            "url": "https://www.mediomaratonmadrid.es/mm4-preguntas-frecuentes"
+          },
+          {
+            "tema": "otro",
+            "texto": "Área de recuperación y masajes en la Plaza de Colón, camino del ropero.",
+            "url": "https://www.mediomaratonmadrid.es/mm4-zona-de-meta-y-ropero"
+          },
+          {
+            "tema": "duchas",
+            "texto": "No hay duchas en meta.",
+            "url": "https://www.mediomaratonmadrid.es/mm4-preguntas-frecuentes"
+          }
+        ]
+      }
+    }
+  }
+]

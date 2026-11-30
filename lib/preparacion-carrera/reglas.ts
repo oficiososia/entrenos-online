@@ -21,7 +21,8 @@
  *     la comida previa van en GRAMOS POR COMIDA, con raciones de ejemplo (R3 y
  *     R4; juicio de calidad 29-nov: «busca tu fila» remitía a una tabla que el
  *     A4 no tenía, y un g/kg sin peso no se puede usar). El g/kg de la fuente
- *     se queda en la traza;
+ *     se queda en la traza. Con SU peso, la cuenta la hace su navegador
+ *     (`cargaConMiPeso`, VALIDACION-PESO): el peso nunca llega aquí;
  *   · la cafeína, «hasta 200 mg» en TODA la carrera, antes de la salida más
  *     las tomas (sin peso no hay 3 mg/kg), y solo si la quiere y ya la probó;
  *   · nunca un ritmo único: siempre un RANGO; nada desde el ritmo umbral; el
@@ -753,6 +754,75 @@ export function comidaPrevia(e: EntradaDeLasReglas, P: Parametros): ComidaPrevia
     raciones: P.R3.raciones.valor.filter((x) => x.en.includes("desayuno")),
     sin_comer_antes_de_nadar_min: tri ? R.min_sin_comer_antes_de_nadar.valor : null,
     ...traza("R4", R.banda_gkg, R.g, R.horas, ...(tri ? [R.min_sin_comer_antes_de_nadar] : [])),
+  };
+}
+
+/* ── R3 y R4 con SU peso, en su dispositivo (VALIDACION-PESO, 30-nov) ──────── */
+
+/**
+ * El peso que admite la calculadora (VALIDACION-PESO §4.3): fuera de 35–150 kg,
+ * sin cifra. No es un parámetro del entrenador: es un límite de la validación legal.
+ */
+export const PESO_DE_LA_CALCULADORA: Rango = { min: 35, max: 150 };
+
+export interface CargaConMiPeso {
+  /** R3: hidratos al día durante la carga, a 10 g. */
+  r3: Rango;
+  /** R3: en cada una de las 3 comidas, con los tentempiés que aprobó el entrenador aparte. */
+  r3_por_comida: Rango;
+  /** R4: la comida 2–3 h antes, a 10 g. */
+  r4: Rango;
+  /** Si los topes de seguridad (`rango_editable`) han recortado la multiplicación. */
+  recortado: { r3: boolean; r4: boolean };
+}
+
+/**
+ * LA CUENTA CON EL PESO QUE ESCRIBE LA PERSONA, y solo ella: la banda por kilo
+ * que aprobó el entrenador (`R3.banda_gkg_dia`, `R4.banda_gkg`) por su peso,
+ * recortada a los topes que ya existen (`R3.g_por_comida.rango_editable` por
+ * comida, 60–250 g; `R4.g.rango_editable`, 30–250 g) y redondeada a 10 g.
+ * `null` si el peso no es un número entre 35 y 150 kg.
+ *
+ * La llaman la calculadora de Nexo (en el NAVEGADOR: el peso no sale del
+ * dispositivo, ni se guarda, ni lo ve nadie) y la tabla general por kilos del A4
+ * (`tablaGeneralPorKilos`, informe.ts, con pesos de ejemplo). El servidor nunca
+ * la llama con un peso de verdad: por eso no sube `REGLAS_VERSION` (ninguna cifra
+ * del informe cambia). Solo R3 y R4: en carrera los hidratos van en g/h, sin peso;
+ * y nunca el sodio, la bebida ni la cafeína por kilo (VALIDACION-PESO §4).
+ *
+ * La comida sale de quitar al día los tentempiés aprobados y repartir en
+ * `COMIDAS_AL_DIA` (la misma cuenta de `cargaDeHidratos`, al revés).
+ */
+export function cargaConMiPeso(pesoKg: number, P: Parametros): CargaConMiPeso | null {
+  if (typeof pesoKg !== "number" || !Number.isFinite(pesoKg)) return null;
+  if (pesoKg < PESO_DE_LA_CALCULADORA.min || pesoKg > PESO_DE_LA_CALCULADORA.max) return null;
+  const entre = (x: number, r: Rango | undefined) => (r ? Math.min(r.max, Math.max(r.min, x)) : x);
+  const ordenado = (a: number, b: number): Rango => ({ min: Math.min(a, b), max: Math.max(a, b) });
+
+  // R3: el día, recortado a lo que caben 3 comidas dentro del tope más los tentempiés.
+  const R3 = P.R3;
+  const gkg = R3.banda_gkg_dia.valor;
+  const tentMin = R3.tentempies.valor.min * R3.g_por_tentempie.valor.min;
+  const tentMax = R3.tentempies.valor.max * R3.g_por_tentempie.valor.max;
+  const tope = R3.g_por_comida.rango_editable;
+  const diaTope = tope ? { min: COMIDAS_AL_DIA * tope.min + tentMin, max: COMIDAS_AL_DIA * tope.max + tentMax } : undefined;
+  const diaCrudo = { min: pesoKg * gkg.min, max: pesoKg * gkg.max };
+  const dia = { min: entre(diaCrudo.min, diaTope), max: entre(diaCrudo.max, diaTope) };
+  const comida = { min: entre((dia.min - tentMin) / COMIDAS_AL_DIA, tope), max: entre((dia.max - tentMax) / COMIDAS_AL_DIA, tope) };
+
+  // R4: la comida previa.
+  const R4 = P.R4;
+  const previaCruda = { min: pesoKg * R4.banda_gkg.valor.min, max: pesoKg * R4.banda_gkg.valor.max };
+  const previa = { min: entre(previaCruda.min, R4.g.rango_editable), max: entre(previaCruda.max, R4.g.rango_editable) };
+
+  return {
+    r3: ordenado(redondear(dia.min, 10), redondear(dia.max, 10)),
+    r3_por_comida: ordenado(redondear(comida.min, 10), redondear(comida.max, 10)),
+    r4: ordenado(redondear(previa.min, 10), redondear(previa.max, 10)),
+    recortado: {
+      r3: dia.min !== diaCrudo.min || dia.max !== diaCrudo.max,
+      r4: previa.min !== previaCruda.min || previa.max !== previaCruda.max,
+    },
   };
 }
 

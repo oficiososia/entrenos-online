@@ -1,0 +1,216 @@
+[
+  {
+    "nombre_oficial": "TUI Palma Marathon Mallorca",
+    "distancia": "maraton",
+    "fecha": "2027-10-17",
+    "fecha_2026": "2026-10-18",
+    "fecha_estado": "confirmada_oficial",
+    "ciudad": "Palma",
+    "provincia": "Illes Balears",
+    "comunidad": "Illes Balears",
+    "web_oficial": "https://www.palmademallorcamarathon.com/english",
+    "url_reglamento": "https://www.palmademallorcamarathon.com/english/race-info/rules-and-regulations",
+    "circuito": "Dos vueltas más un tramo extra de ida y vuelta por C/ del Vicari Joaquim Fuster en la segunda vuelta",
+    "desnivel_positivo_m": null,
+    "tipo_circuito": null,
+    "recorrido_gpx_url": null,
+    "avituallamientos": [
+      {
+        "km": "4",
+        "da": [
+          "agua",
+          "isotónica",
+          "esponjas"
+        ]
+      },
+      {
+        "km": "8,5; 12,3; 20",
+        "da": [
+          "agua",
+          "isotónica",
+          "fruta"
+        ]
+      },
+      {
+        "km": "13,8",
+        "da": [
+          "agua"
+        ]
+      },
+      {
+        "km": "16",
+        "da": [
+          "agua",
+          "isotónica",
+          "special needs"
+        ]
+      },
+      {
+        "km": "25; 33,3",
+        "da": [
+          "geles (resto del contenido no detallado)"
+        ]
+      },
+      {
+        "km": "30,5; 37; 41",
+        "da": [
+          "contenido no especificado"
+        ]
+      }
+    ],
+    "tiempo_corte": "6 h; km 32 (Cuesta del Gas) antes de las 12:45; meta cierra 14:15",
+    "salida_hora": "08:05",
+    "participantes_aprox": null,
+    "sello": null,
+    "fuentes": {
+      "fecha": "https://www.palmademallorcamarathon.com/english/race-info",
+      "fecha_2026": "https://www.palmademallorcamarathon.com/area-ciudadana",
+      "url_reglamento": "https://www.palmademallorcamarathon.com/english/race-info/rules-and-regulations",
+      "salida_hora": "https://www.palmademallorcamarathon.com/english/race-info/rules-and-regulations",
+      "circuito": "https://www.palmademallorcamarathon.com/english/race-info/rules-and-regulations",
+      "avituallamientos": "https://www.palmademallorcamarathon.com/english/race-info/rules-and-regulations",
+      "tiempo_corte": "https://www.palmademallorcamarathon.com/english/race-info/rules-and-regulations",
+      "recorrido_planos": "https://www.palmademallorcamarathon.com/english/race-info/schedule-and-maps",
+      "logistica": [
+        "https://www.palmademallorcamarathon.com/english/race-info/rules-and-regulations",
+        "https://www.palmademallorcamarathon.com/english/race-info/schedule-and-maps",
+        "https://www.palmademallorcamarathon.com/english/race-info"
+      ],
+      "logistica.salida": "https://www.palmademallorcamarathon.com/english/race-info/rules-and-regulations",
+      "logistica.meta": "https://www.palmademallorcamarathon.com/english/race-info/rules-and-regulations",
+      "logistica.dorsal": "https://www.palmademallorcamarathon.com/english/race-info/schedule-and-maps",
+      "logistica.feria": "https://www.palmademallorcamarathon.com/english/race-info/schedule-and-maps",
+      "logistica.consigna": "https://www.palmademallorcamarathon.com/english/race-info/rules-and-regulations",
+      "logistica.transporte": "https://www.palmademallorcamarathon.com/area-ciudadana",
+      "logistica.llegada": "https://www.palmademallorcamarathon.com/area-ciudadana",
+      "logistica.antes_de_salir": "https://www.palmademallorcamarathon.com/english/race-info/rules-and-regulations",
+      "logistica.tras_la_meta": "https://www.palmademallorcamarathon.com/english/registration/faq"
+    },
+    "notas": "Edición 2027 (domingo 17-oct-2027), confirmada en el reglamento 2027 (art. 1) y en race-info. De 2027 (reglamento 2027 y «Schedule & maps» 2027, leídos el 30-11-2026): salida 08:05 (10K 08:00), lugar de salida y meta, recorrido descrito por calles, cortes de 6 h y del km 32, avituallamientos, guardarropa 06:00-14:30 y días de dorsal y feria (viernes 15 y sábado 16, 11:00-19:00; feria también el domingo 09:00-14:00). De 2026: cortes de tráfico (folleto de la Policía Local de 18-10-2026, enlazado desde «Área ciudadana») y preguntas frecuentes (cabecera 2026: chip, pasta party, masaje, sin duchas, avituallamiento personal). De 2025: plano «Event Area PMM_25» (Parc de la Mar: recogida de dorsales, feria, guardarropa al extremo este, zona post-meta); por eso el lugar del dorsal, la feria y la consigna van marcados como de 2025. La guía del atleta 2027 sale 3 semanas antes de la carrera. Discrepancias: race-info da salida a las 8:00 (es la del 10K); el reglamento da 6 h de límite pero cierre de meta a las 14:15 (8:05 + 6 h = 14:05); el folleto 2026 sitúa la salida en el «Passeig Marítim davant l'Escollera» y el reglamento 2027 en la Autovía de Levante, lado tierra, frente a la Catedral. Sin tabla km a km: el reglamento da el itinerario por calles sin km, y el plano 2027 solo marca los km 5, 10… sin rotular calles; no se crea fichero de recorrido. Los planos (imagen y PDF) cuelgan de un CDN con enlaces firmados que caducan: se cita la página «Schedule & maps». No publicados: lugar del guardarropa para 2027, cajones, oleadas, transporte público, puntos de encuentro, desnivel de la maratón (solo perfil de 10K y media).",
+    "logistica": {
+      "salida": {
+        "lugar": "Autovía de Levante, lado tierra, frente a la Catedral (Parc de la Mar)",
+        "lat": null,
+        "lon": null
+      },
+      "meta": {
+        "lugar": "Parc de la Mar, junto a la Catedral (llegada por Plaça Reina y Antonio Maura)",
+        "lat": null,
+        "lon": null
+      },
+      "dorsal": {
+        "lugar": "Zona del evento en el Parc de la Mar (plano de 2025; sede 2027 sin confirmar)",
+        "direccion": null,
+        "dias": [
+          {
+            "fecha": "2027-10-15",
+            "desde": "11:00",
+            "hasta": "19:00"
+          },
+          {
+            "fecha": "2027-10-16",
+            "desde": "11:00",
+            "hasta": "19:00"
+          }
+        ],
+        "url": "https://www.palmademallorcamarathon.com/english/race-info/schedule-and-maps"
+      },
+      "feria": {
+        "nombre": "Expo TUI Palma Marathon Mallorca",
+        "lugar": "Parc de la Mar, Palma (plano de 2025)",
+        "url": "https://www.palmademallorcamarathon.com/english/race-info/schedule-and-maps"
+      },
+      "consigna": {
+        "lugar": "Guardarropa en el extremo este del Parc de la Mar (plano de 2025; lugar 2027 sin publicar)",
+        "referencia": "Parc de la Mar, Palma",
+        "abre": "06:00",
+        "hasta": "14:30",
+        "cierre": null,
+        "url": "https://www.palmademallorcamarathon.com/english/race-info/rules-and-regulations"
+      },
+      "cajones": null,
+      "transporte": {
+        "nota": "En 2026 la Policía Local cortó el Passeig Marítim por tramos y pidió usar las vías alternativas; las líneas de la EMT se desviaron el día de la carrera.",
+        "url": "https://www.palmademallorcamarathon.com/area-ciudadana"
+      },
+      "encuentro": null,
+      "llegada": {
+        "hechos": [
+          {
+            "tema": "cortes",
+            "texto": "En 2026: zona de salida y meta (Passeig Marítim de Antoni Maura a Costa del Gas, dirección Andratx) cerrada al tráfico de 01:00 a 17:00.",
+            "url": "https://www.palmademallorcamarathon.com/area-ciudadana"
+          },
+          {
+            "tema": "cortes",
+            "texto": "En 2026: Passeig Marítim de Antoni Maura a Porto Pi cerrado de 06:30 a 12:30; hacia el Portixol, de 07:00 a 14:00.",
+            "url": "https://www.palmademallorcamarathon.com/area-ciudadana"
+          },
+          {
+            "tema": "transporte",
+            "texto": "En 2026: líneas de la EMT desviadas el día de la carrera; la web remite a la EMT para ver cuáles.",
+            "url": "https://www.palmademallorcamarathon.com/area-ciudadana"
+          },
+          {
+            "tema": "hora",
+            "texto": "Maratón y media salen a las 08:05; el 10K, a las 08:00.",
+            "url": "https://www.palmademallorcamarathon.com/english/race-info/schedule-and-maps"
+          }
+        ]
+      },
+      "antes_de_salir": {
+        "hechos": [
+          {
+            "tema": "consigna",
+            "texto": "Guardarropa el día de la carrera de 06:00 a 14:30, solo con la bolsa oficial que da la organización.",
+            "url": "https://www.palmademallorcamarathon.com/english/race-info/rules-and-regulations"
+          },
+          {
+            "tema": "consigna",
+            "texto": "En 2025: el guardarropa estaba en el extremo este del Parc de la Mar, junto a la zona del evento.",
+            "url": "https://www.palmademallorcamarathon.com/english/race-info/schedule-and-maps"
+          },
+          {
+            "tema": "avituallamiento",
+            "texto": "En 2026: avituallamiento personal (km 16): se deja en el guardarropa y le ponen una pegatina con tu dorsal.",
+            "url": "https://www.palmademallorcamarathon.com/english/registration/faq"
+          }
+        ]
+      },
+      "tras_la_meta": {
+        "hechos": [
+          {
+            "tema": "avituallamiento",
+            "texto": "En 2026: pasta party en la zona del evento, incluida en la inscripción; se entra con la pulsera de participante.",
+            "url": "https://www.palmademallorcamarathon.com/english/registration/faq"
+          },
+          {
+            "tema": "otro",
+            "texto": "En 2026: masaje gratuito y limitado en la zona post-meta.",
+            "url": "https://www.palmademallorcamarathon.com/english/registration/faq"
+          },
+          {
+            "tema": "otro",
+            "texto": "En 2026: el chip va en el dorsal y no se devuelve.",
+            "url": "https://www.palmademallorcamarathon.com/english/registration/faq"
+          },
+          {
+            "tema": "duchas",
+            "texto": "En 2026: no hay duchas.",
+            "url": "https://www.palmademallorcamarathon.com/english/registration/faq"
+          },
+          {
+            "tema": "bolsa",
+            "texto": "El guardarropa cierra a las 14:30.",
+            "url": "https://www.palmademallorcamarathon.com/english/race-info/rules-and-regulations"
+          },
+          {
+            "tema": "otro",
+            "texto": "El programa pone el cierre del evento a las 14:15.",
+            "url": "https://www.palmademallorcamarathon.com/english/race-info/schedule-and-maps"
+          }
+        ]
+      }
+    }
+  }
+]

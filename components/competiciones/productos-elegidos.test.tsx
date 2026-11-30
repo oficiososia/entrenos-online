@@ -11,7 +11,7 @@ import * as React from "react";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
-import { CATALOGO_CON_VARIANTES, ID_CROWN_COLA, ID_GEL, ID_GEL_CAFEINA, ID_SIN_VERIFICAR, ID_VICTORY } from "@/lib/preparacion-carrera/motor/tomas-de-muestra";
+import { CATALOGO_CON_VARIANTES, ID_CROWN_COLA, ID_CROWN_NARANJA, ID_GEL, ID_GEL_CAFEINA, ID_SIN_VERIFICAR, ID_VICTORY } from "@/lib/preparacion-carrera/motor/tomas-de-muestra";
 import { validarProductosElegidos, type ProductoElegido } from "@/lib/preparacion-carrera/productos";
 
 import { camposDesdeElCatalogo, EditorDeProductos, ElegirCafeina, libreDeLosCampos, LIBRE_VACIO, mismosProductos } from "./productos-elegidos";
@@ -78,7 +78,12 @@ describe("el selector", () => {
     expect(tabla.textContent).toContain("Crown Sport Nutrition · Energy Gel · cola");
     // El dibujo, en el color de la cola (la tabla de colores del sabor).
     expect(tabla.querySelector("svg[data-dibujo='gel'] rect")!.getAttribute("fill")).toBe("#5b3a29");
-    // Vuelve a las marcas.
+    // Se queda en Crown (30-nov): el segundo gel de la misma marca sin volver a abrirla.
+    expect(screen.queryByRole("list", { name: "Marcas" })).toBeNull();
+    fireEvent.click(within(screen.getByRole("list", { name: "Productos de Crown Sport Nutrition" })).getByText("Energy Gel").closest("button")!);
+    fireEvent.click(within(screen.getByRole("list", { name: "Sabores de Energy Gel" })).getByText("naranja, limón").closest("button")!);
+    expect(onCambio).toHaveBeenLastCalledWith([{ ref: ID_CROWN_COLA }, { ref: ID_CROWN_NARANJA }]);
+    // De Crown ya no queda nada: a las marcas.
     expect(screen.getByRole("list", { name: "Marcas" })).toBeTruthy();
   });
 
@@ -91,11 +96,11 @@ describe("el selector", () => {
     expect(screen.getByRole("table", { name: "Productos elegidos" }).textContent).toContain("sabores: limón, naranja, sandía");
   });
 
-  it("«‹ Marcas» vuelve atrás; buscar es el atajo (por sabor) y elige la variante", () => {
+  it("«‹ Elegir otra marca» vuelve atrás; buscar es el atajo (por sabor) y elige la variante", () => {
     const onCambio = vi.fn();
     render(<Con onCambio={onCambio} />);
     fireEvent.click(within(screen.getByRole("list", { name: "Marcas" })).getAllByText("Maurten")[0]!.closest("button")!);
-    fireEvent.click(screen.getByRole("button", { name: "‹ Marcas" }));
+    fireEvent.click(screen.getByRole("button", { name: "‹ Elegir otra marca" }));
     expect(screen.getByRole("list", { name: "Marcas" })).toBeTruthy();
     fireEvent.change(screen.getByLabelText("Buscar en el catálogo"), { target: { value: "cola crown" } });
     const casan = screen.getByRole("list", { name: "Lo que casa" });

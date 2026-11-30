@@ -7,6 +7,7 @@ import { ATRIBUCION_OPEN_METEO } from "@/lib/meteo/open-meteo";
 import { textoDelCalentamiento } from "@/lib/preparacion-carrera/calentamiento";
 import { etiquetaDelPaso, fmtHoraDelPaso, fmtTiempoDelPaso, textoDelPlanB } from "@/lib/preparacion-carrera/estrategia-de-ritmo";
 import {
+  bandasDeLaCalculadora,
   filasDeLaCargaYLaComidaPrevia,
   fmtDia,
   fmtDuracion,
@@ -15,6 +16,9 @@ import {
   fmtRangoDeRitmo,
   fmtReloj,
   referenciasDeLasReglas,
+  tablaGeneralPorKilos,
+  TEXTOS_DE_LA_CALCULADORA,
+  textoDeLaReglaPorKilo,
   textoDelEvento,
   TITULOS_DE_SECCION,
 } from "@/lib/preparacion-carrera/informe";
@@ -102,9 +106,15 @@ export interface PropsDelInforme {
    * catálogo de esa carrera y edición). Sin ellos, no hay sección del recorrido.
    */
   mapas?: readonly PlanoParaPintar[] | null;
+  /**
+   * La calculadora con SU peso (VALIDACION-PESO, solo Nexo: `calculadora-de-carga.tsx`),
+   * debajo de la tabla general por kilos. La monta la página solo si consta que es
+   * adulto; el entrenador nunca la pasa. El peso no sale del navegador.
+   */
+  calculadora?: ReactNode;
 }
 
-export function InformeImpreso({ informe, privacidadHref = "/privacidad#preparar-carrera", acciones, conDondeEntrenar = false, mapas = null }: PropsDelInforme) {
+export function InformeImpreso({ informe, privacidadHref = "/privacidad#preparar-carrera", acciones, conDondeEntrenar = false, mapas = null, calculadora = null }: PropsDelInforme) {
   const carrera = informe.entradas.carrera as FotoDeLaCarrera | undefined;
   const plan = informe.cifras?.plan as PlanDelInforme | undefined;
   const filas = informe.secciones;
@@ -123,6 +133,10 @@ export function InformeImpreso({ informe, privacidadHref = "/privacidad#preparar
   const hecho = (informe.generado_at ?? informe.created_at).slice(0, 10);
   // pc-reglas-1.2: la carga y la comida previa sin peso; los pasos, el plan B y el calentamiento.
   const carga = filasDeLaCargaYLaComidaPrevia(plan);
+  // La tabla general por kilos (VALIDACION-PESO §8.4): pesos de ejemplo, solo si consta que es adulto.
+  const porKilos = tablaGeneralPorKilos(plan);
+  const bandas = bandasDeLaCalculadora(plan);
+  const conCarga = porKilos.some((f) => f.dia !== null);
   const pasos = plan.pasos ?? [];
   const conHora = pasos.some((p) => p.hora);
   // Una frase que la prosa de «Ritmo y estrategia» ya dice tal cual (la de las reglas) no se repite debajo.
@@ -305,6 +319,44 @@ export function InformeImpreso({ informe, privacidadHref = "/privacidad#preparar
               ))}
             </tbody>
           </table>
+        ) : null}
+        {porKilos.length > 0 && bandas ? (
+          <>
+            <table className={`${s.tabla} ${s.tablaFija} ${s.entera}`} data-regla={plan.carga.regla} data-bloque="por-kilos">
+              <caption>Según tu peso</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Si pesas</th>
+                  {conCarga ? (
+                    <>
+                      <th scope="col">Carga, al día</th>
+                      <th scope="col">Carga, cada comida</th>
+                    </>
+                  ) : null}
+                  <th scope="col">Comida previa</th>
+                </tr>
+              </thead>
+              <tbody>
+                {porKilos.map((f) => (
+                  <tr key={f.peso_kg}>
+                    <td className={s.num}>{f.peso_kg} kg</td>
+                    {conCarga ? (
+                      <>
+                        <td className={s.num}>{f.dia}</td>
+                        <td className={s.num}>{f.comida}</td>
+                      </>
+                    ) : null}
+                    <td className={s.num}>{f.previa}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            {/* La calculadora de Nexo, entre la tabla y la regla: la regla y la derivación quedan debajo de su cifra (VALIDACION-PESO §4.6). */}
+            {calculadora}
+            <p className={s.fuente}>
+              {textoDeLaReglaPorKilo(bandas)} {TEXTOS_DE_LA_CALCULADORA.derivacion}
+            </p>
+          </>
         ) : null}
         {!plan.carga.aplica ? <p className={s.nota}>Sin carga de hidratos: en una prueba de esta duración basta tu comida normal, rica en hidratos.</p> : null}
         {carga.length === 0 && plan.comida_previa.tabla.length > 0 ? (

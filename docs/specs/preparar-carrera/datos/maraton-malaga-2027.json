@@ -1,0 +1,170 @@
+[
+  {
+    "nombre_oficial": "Maratón Málaga (Generali)",
+    "distancia": "maraton",
+    "fecha": null,
+    "fecha_2026": "2026-11-08",
+    "fecha_estado": "pendiente_anuncio",
+    "ciudad": "Málaga",
+    "provincia": "Málaga",
+    "comunidad": "Andalucía",
+    "web_oficial": "https://www.generalimaratonmalaga.com",
+    "url_reglamento": "https://www.generalimaratonmalaga.com/reglamento-maraton-malaga/",
+    "circuito": "Salida y meta en el Paseo del Parque, frente al Rectorado; recorrido 2026 por el Dique de Levante, El Palo, La Rosaleda y la calle Pacífico hasta el Estadio de Atletismo Ciudad de Málaga",
+    "desnivel_positivo_m": null,
+    "tipo_circuito": null,
+    "avituallamientos": [
+      {
+        "km": "5; 9,5; 18; 27,5; 32; 37; 40",
+        "da": [
+          "agua"
+        ]
+      },
+      {
+        "km": "15,5; 21,5; 25; 35",
+        "da": [
+          "agua",
+          "isotónica",
+          "fruta"
+        ]
+      },
+      {
+        "km": "30",
+        "da": [
+          "agua",
+          "isotónica",
+          "fruta",
+          "geles"
+        ]
+      },
+      {
+        "km": "meta",
+        "da": [
+          "agua",
+          "isotónica",
+          "fruta"
+        ]
+      }
+    ],
+    "tiempo_corte": "5 h 30 min desde la última salida oficial; cortes: km 5 0:39:05, km 10 1:18:10, km 15 1:57:15, km 20 2:36:00, km 25 3:15:25, km 30 3:54:30, km 35 4:33:35, km 40 5:12:40 (reglamento 2026)",
+    "salida_hora": "08:30",
+    "participantes_aprox": null,
+    "sello": null,
+    "fuentes": {
+      "fecha_2026": "https://www.generalimaratonmalaga.com/reglamento-maraton-malaga/",
+      "url_reglamento": "https://www.generalimaratonmalaga.com/reglamento-maraton-malaga/",
+      "circuito": "https://www.generalimaratonmalaga.com/recorrido-generali-maraton-malaga/",
+      "avituallamientos": "https://www.generalimaratonmalaga.com/avituallamiento/",
+      "tiempo_corte": "https://www.generalimaratonmalaga.com/reglamento-maraton-malaga/",
+      "salida_hora": "https://www.generalimaratonmalaga.com/reglamento-maraton-malaga/",
+      "recorrido_planos": "https://www.generalimaratonmalaga.com/wp-content/uploads/2026/11/GMM26_RECORRIDO_v3_page-0001.jpg",
+      "logistica.salida": "https://www.generalimaratonmalaga.com/reglamento-maraton-malaga/",
+      "logistica.meta": "https://www.generalimaratonmalaga.com/reglamento-maraton-malaga/",
+      "logistica.dorsal": "https://www.generalimaratonmalaga.com/feria-del-corredor/",
+      "logistica.feria": "https://www.generalimaratonmalaga.com/feria-del-corredor/",
+      "logistica.consigna": "https://www.generalimaratonmalaga.com/wp-content/uploads/2026/10/MALAGA-GENERALI-MARATON-2026_2609EG001_WEB.pdf",
+      "logistica.cajones": "https://www.generalimaratonmalaga.com/wp-content/uploads/2026/10/MALAGA-GENERALI-MARATON-2026_2609EG001_WEB.pdf",
+      "logistica.cajones.oleadas": "https://www.generalimaratonmalaga.com/wp-content/uploads/2026/10/MALAGA-GENERALI-MARATON-2026_2609EG001_WEB.pdf",
+      "logistica.llegada": "https://www.generalimaratonmalaga.com/reglamento-maraton-malaga/",
+      "logistica.antes_de_salir": "https://www.generalimaratonmalaga.com/wp-content/uploads/2026/10/MALAGA-GENERALI-MARATON-2026_2609EG001_WEB.pdf",
+      "logistica.tras_la_meta": "https://www.generalimaratonmalaga.com/avituallamiento/"
+    },
+    "notas": "Sin datos de 2027 (la web dice «Inscripciones 2027 próximamente»): todo es de la edición 2026 (domingo 8-nov-2026), leída el 30-11-2026 en la web oficial, su reglamento y la revista oficial 2026 (PDF). La fecha 2026 (8-nov) la confirma el reglamento oficial; la discrepancia antigua 8 vs 14-nov queda resuelta. Dorsal: Expo Maratón en el Palacio de Ferias y Congresos (FYCMA), viernes 6 y sábado 7-nov-2026 de 10:00 a 20:00; no se ponen en dias por ser de 2026. Oleadas 2026 (revista): 1.ª 08:30 de élite a 3h00/3h15; 2.ª 08:40 de 3h15/3h30 a 3h45/4h00; 3.ª 08:45 de 4h00/4h15 a 5h15/5h30; son grupos de TIEMPO OBJETIVO, no de marca acreditada, y los límites se escriben tal cual («3h00/3h15»): en la tabla se ponen los extremos 3:15 y 4:00, compartidos por dos oleadas. Guardarropa 2026: Explanada del Pompidou (el del medio maratón, en la Plaza de Toros); sin horas publicadas. Avituallamientos: se usan los de la página «Avituallamientos KM a KM» (km y calle; coinciden con la leyenda del plano 2026). Discrepancias sin resolver: el reglamento da otros km (5, 10, 15, 18, 21, 25, 27,5, 30, 32,5, 35, 37,5 y 40, agua e isotónica); la revista dice agua e isotónico cada 5 km y sólido desde el km 20; el plano 2026 pone agua, fruta e isotónica en el km 5 y la página solo agua; la página da productos 226ERS (geles) en el km 30 y el plano solo agua, fruta e isotónica. Salida y meta: el reglamento y las preguntas frecuentes dicen «frente al Rectorado» y la revista «frente al Ayuntamiento» (edificios vecinos en el mismo paseo). El recorrido km a km sale de esa misma página. No publicados: cajones (sitio, apertura, cierre), transporte, cortes de tráfico, aparcamiento, punto de encuentro, duchas y medalla.",
+    "logistica": {
+      "salida": {
+        "lugar": "Paseo del Parque, frente al Rectorado de la Universidad de Málaga",
+        "lat": null,
+        "lon": null
+      },
+      "meta": {
+        "lugar": "Paseo del Parque, frente al Rectorado de la Universidad de Málaga",
+        "lat": null,
+        "lon": null
+      },
+      "dorsal": {
+        "lugar": "Expo Maratón, Palacio de Ferias y Congresos de Málaga (FYCMA)",
+        "direccion": null,
+        "dias": [],
+        "url": "https://www.generalimaratonmalaga.com/feria-del-corredor/"
+      },
+      "feria": {
+        "nombre": "Expo Maratón",
+        "lugar": "Palacio de Ferias y Congresos de Málaga (FYCMA)",
+        "url": "https://www.generalimaratonmalaga.com/feria-del-corredor/"
+      },
+      "consigna": {
+        "lugar": "Explanada del Centre Pompidou Málaga",
+        "referencia": "Centre Pompidou Málaga",
+        "cierre": null,
+        "url": "https://www.generalimaratonmalaga.com/wp-content/uploads/2026/10/MALAGA-GENERALI-MARATON-2026_2609EG001_WEB.pdf"
+      },
+      "cajones": {
+        "abre": null,
+        "cierre": null,
+        "url": "https://www.generalimaratonmalaga.com/wp-content/uploads/2026/10/MALAGA-GENERALI-MARATON-2026_2609EG001_WEB.pdf",
+        "oleadas": [
+          {
+            "n": 1,
+            "hora": "08:30",
+            "marca_desde": null,
+            "marca_hasta": "3:15:00"
+          },
+          {
+            "n": 2,
+            "hora": "08:40",
+            "marca_desde": "3:15:00",
+            "marca_hasta": "4:00:00"
+          },
+          {
+            "n": 3,
+            "hora": "08:45",
+            "marca_desde": "4:00:00",
+            "marca_hasta": null
+          }
+        ]
+      },
+      "llegada": {
+        "hechos": [
+          {
+            "tema": "hora",
+            "texto": "En 2026: salida a las 08:30 en el Paseo del Parque, frente al Rectorado; las oleadas salen después.",
+            "url": "https://www.generalimaratonmalaga.com/reglamento-maraton-malaga/"
+          }
+        ]
+      },
+      "antes_de_salir": {
+        "hechos": [
+          {
+            "tema": "consigna",
+            "texto": "En 2026: guardarropa del maratón en la Explanada del Pompidou; el del medio maratón, en la Plaza de Toros.",
+            "url": "https://www.generalimaratonmalaga.com/wp-content/uploads/2026/10/MALAGA-GENERALI-MARATON-2026_2609EG001_WEB.pdf"
+          },
+          {
+            "tema": "consigna",
+            "texto": "En 2026: el personal puede pedir abrir la bolsa antes de guardarla y rechazarla si no se abre.",
+            "url": "https://www.generalimaratonmalaga.com/reglamento-maraton-malaga/"
+          },
+          {
+            "tema": "oleadas",
+            "texto": "En 2026: tres oleadas por tiempo objetivo: 08:30 (élite a 3h00/3h15), 08:40 (3h15/3h30 a 3h45/4h00) y 08:45 (4h00/4h15 a 5h15/5h30).",
+            "url": "https://www.generalimaratonmalaga.com/wp-content/uploads/2026/10/MALAGA-GENERALI-MARATON-2026_2609EG001_WEB.pdf"
+          },
+          {
+            "tema": "cajones",
+            "texto": "En 2026: liebres de 3h00, 3h15, 3h30, 3h45, 4h00, 4h15 y 4h30.",
+            "url": "https://www.generalimaratonmalaga.com/wp-content/uploads/2026/10/MALAGA-GENERALI-MARATON-2026_2609EG001_WEB.pdf"
+          }
+        ]
+      },
+      "tras_la_meta": {
+        "hechos": [
+          {
+            "tema": "avituallamiento",
+            "texto": "En 2026: en la meta del Paseo del Parque, agua, isotónico y fruta.",
+            "url": "https://www.generalimaratonmalaga.com/avituallamiento/"
+          }
+        ]
+      }
+    }
+  }
+]

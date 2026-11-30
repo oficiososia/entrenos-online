@@ -93,8 +93,8 @@ describe("el plan de un maratón (Sevilla 2027, marca de media 1:45:00)", () => 
     for (const d of plan.calendario) for (const e of d.eventos) expect(IDS_DE_REGLA).toContain(e.regla);
   });
 
-  it("cabe en la columna `cifras` de la base (16 KB)", () => {
-    expect(new TextEncoder().encode(JSON.stringify(cifras)).length).toBeLessThan(16384);
+  it("cabe en la columna `cifras` de la base (64 KB, migración 43)", () => {
+    expect(new TextEncoder().encode(JSON.stringify(cifras)).length).toBeLessThan(65536);
   });
 });
 

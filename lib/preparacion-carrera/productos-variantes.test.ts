@@ -8,6 +8,7 @@ import {
   colorDelSabor,
   colorDeLaVariante,
   etiquetaDelSabor,
+  marcaTrasElegir,
   marcasDelCatalogo,
   mismasCifras,
   nombreDeLaVariante,
@@ -104,5 +105,22 @@ describe("la búsqueda", () => {
     expect(variantesQueCasan(CATALOGO_CON_VARIANTES, "CITRICO enervit")).toHaveLength(1);
     expect(variantesQueCasan(CATALOGO_CON_VARIANTES, "bebida")).toHaveLength(1);
     expect(variantesQueCasan(CATALOGO_CON_VARIANTES, " ")).toHaveLength(CATALOGO_CON_VARIANTES.length);
+  });
+});
+
+describe("tras elegir, en su marca (30-nov)", () => {
+  const arbol = marcasDelCatalogo(CATALOGO_CON_VARIANTES);
+  const de = (id: string) => CATALOGO_CON_VARIANTES.find((p) => p.id === id)!;
+
+  it("se queda en la marca si le queda algo por elegir; si no, a las marcas", () => {
+    expect(marcaTrasElegir(arbol, new Set(), de(ID_CROWN_COLA))).toBe("Crown Sport Nutrition");
+    expect(marcaTrasElegir(arbol, new Set([ID_CROWN_NARANJA.toLowerCase()]), de(ID_CROWN_COLA))).toBeNull();
+    // Victory tiene una sola variante: elegida, no queda nada.
+    expect(marcaTrasElegir(arbol, new Set(), de(ID_VICTORY))).toBeNull();
+  });
+
+  it("una marca que no está en el árbol (o con espacios): sin romper", () => {
+    expect(marcaTrasElegir(arbol, new Set(), { id: "x", marca: "Nadie" })).toBeNull();
+    expect(marcaTrasElegir(arbol, new Set(), { ...de(ID_CROWN_COLA), marca: " Crown Sport Nutrition " })).toBe("Crown Sport Nutrition");
   });
 });

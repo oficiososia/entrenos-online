@@ -410,7 +410,7 @@ export async function leerBandeja(cliente: ClienteDelCatalogo, hoy: string): Pro
         origen: e.origen,
         carrera,
         dias: carrera.fecha ? diasEntre(hoy, carrera.fecha) : null,
-        fase: faseDeLaBandeja(e, suyas),
+        fase: faseDeLaBandeja(e, suyas, new Date()),
         abierta: abierta?.n ?? null,
         vigente: vigente?.n ?? null,
         enmiendas: ens.length,
@@ -503,7 +503,7 @@ export async function leerExpediente(cliente: ClienteDelCatalogo, id: string): P
       enmiendas,
       entregas,
       nombres,
-      fase: faseDeLaBandeja(expediente, versiones),
+      fase: faseDeLaBandeja(expediente, versiones, new Date()),
     },
   };
 }

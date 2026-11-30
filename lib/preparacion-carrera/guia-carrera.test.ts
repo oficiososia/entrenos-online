@@ -22,6 +22,7 @@ import {
   marcaDelEntrenador,
   normasEnOtraHoja,
   perfilDeLaRuta,
+  productosDeLaOrganizacion,
   renglonesDelMaterial,
   RENGLONES_DE_LA_HOJA_DE_MATERIAL,
   vueltasEnTexto,
@@ -35,6 +36,7 @@ import { entradaDelCatalogoDeFila, type ClimaDelInforme, type EntradaDelCatalogo
 import { prepararPorReglas, usaPrevision } from "./motor/preparar";
 import { diasEnTexto } from "./motor/redaccion";
 import type { AltimetriaDelTramo } from "./perfil/altimetria";
+import { codificarTrazado } from "./mapa/trazado";
 
 /*
  * LA GUÍA PINTA LA ESTRUCTURA DEL MOTOR (MOTOR-UNICO.md §2.5, D7): aquí la
@@ -417,5 +419,68 @@ describe("el nombre del entrenador, nunca su correo (juicio 29-nov #13: «miguel
     expect(marcaDelEntrenador({ display_name: "miguelbenito2003" }, { nombre: null, whatsapp: null, correo: null }).nombre).toBeNull();
     expect(marcaDelEntrenador({ display_name: "miguelbenito2003" }, { nombre: "Club X", whatsapp: null, correo: null }).nombre).toBe("Club X");
     expect(marcaDelEntrenador({ display_name: "Borja Langarica" }, { nombre: "Club X", whatsapp: null, correo: null }).nombre).toBe("Borja Langarica");
+  });
+});
+
+describe("la guía para repartir (Valencia, 30-nov): sin cuenta atrás, contacto, productos, horas y viento", () => {
+  const s = estructura();
+
+  it("«faltan N días» es una opción: en la app sí (por defecto), en el PDF para repartir no", () => {
+    expect(guiaDeLaCarrera(s, OPCIONES).dias_que_faltan).toBe(85);
+    expect(guiaDeLaCarrera(s, { ...OPCIONES, cuentaAtras: false }).dias_que_faltan).toBeNull();
+  });
+
+  it("el cierre: por privado si el entrenador no da otro contacto; su contacto y su formulario (https) si los da", () => {
+    const g = guiaDeLaCarrera(s, { ...OPCIONES, entrenador: { nombre: "Borja Langarica", whatsapp: null, correo: null } });
+    expect(g.contacto.contacto_publico).toBe("por privado");
+    expect(g.contacto.llamada.accion).toBe("Escríbeme por privado y te mando el formulario.");
+    expect(g.contacto.llamada.enlace).toBeNull();
+    const con = guiaDeLaCarrera(s, { ...OPCIONES, entrenador: { nombre: "Borja Langarica", whatsapp: null, correo: null, contacto_publico: "por Instagram, @club", enlace_formulario: "https://nexo.example.es/preparar/maraton-sevilla" } });
+    expect(con.contacto.contacto_publico).toBe("por Instagram, @club");
+    expect(con.contacto.llamada.enlace).toBe("https://nexo.example.es/preparar/maraton-sevilla");
+    expect(marcaDelEntrenador(null, { nombre: "X", whatsapp: null, correo: null, contacto_publico: "  por privado ", enlace_formulario: " " })).toEqual({ nombre: "X", whatsapp: null, correo: null, contacto_publico: "por privado" });
+  });
+
+  it("lo que da la organización, con su texto y los km de su punto; sin marca", () => {
+    const foto = {
+      avituallamientos: {
+        nota: null,
+        puntos: [
+          { da: ["agua", "isotónica"], km: "5,5; 10", tramo: "carrera" as const },
+          { da: ["geles", "geles con cafeína"], km: "16,2; 25,8; 34 (puntos de geles)", tramo: "carrera" as const },
+        ],
+        productos: null,
+        productos_ref: [
+          { da: "geles", texto_oficial: "gel de naranja sin cafeína", producto_id: "b241", certeza: "probable" as const, cafeina: false, fuente_url: "https://x.es/guia", verificado_at: "2026-11-29" },
+          { da: "geles con cafeína", texto_oficial: "gel cítrico con cafeína", producto_id: "2447", certeza: "probable" as const, cafeina: true, fuente_url: "https://x.es/guia", verificado_at: "2026-11-29" },
+        ],
+        textos_oficiales: [],
+      },
+    };
+    const p = productosDeLaOrganizacion(foto as never, 42.195);
+    expect(p).toEqual([
+      { texto: "gel de naranja sin cafeína", cafeina: false, km: [16.2, 25.8, 34], fuente_url: "https://x.es/guia" },
+      { texto: "gel cítrico con cafeína", cafeina: true, km: [16.2, 25.8, 34], fuente_url: "https://x.es/guia" },
+    ]);
+    expect(JSON.stringify(p)).not.toMatch(/b241|2447/);
+    expect(productosDeLaOrganizacion({ avituallamientos: null } as never, 42.195)).toEqual([]);
+  });
+
+  it("la previsión hora a hora y el viento en el recorrido, con la línea de la altimetría; lo típico, sin horas", () => {
+    const horas = ["08:00", "09:00", "10:00", "11:00", "12:00", "13:00"].map((hora) => ({ hora, temp_c: 12, sensacion_c: 11, humedad_pct: 70, viento_kmh: 20, racha_kmh: 30, viento_dir: 0, lluvia_mm: 0, lluvia_prob: 5 }));
+    const clima: ClimaDelInforme = { origen: "prevision", aire_max_c: 14, aire_min_c: 10, agua_c: null, humedad_pct: 70, viento_kmh: 20, wbgt_c: 12, consultado_at: "2027-02-16T07:00:00Z", fuente: null, horas };
+    // Un ida y vuelta norte-sur de 42,195 km (la mitad al norte): con viento del norte, la ida de cara.
+    const IDA: Array<[number, number]> = Array.from({ length: 101 }, (_, i) => [37 + i * 0.0019, -6]);
+    const linea = [...IDA, ...IDA.map(([la]) => [la, -5.999] as [number, number]).reverse()];
+    const alt: AltimetriaDelTramo = { subida_m: 10, bajada_m: 10, min_m: 0, max_m: 10, distancia_km: 42.195, puntos: [], vueltas: 1, calculado: null, contraste: null, procedencia: { fuente: "calculado_track", track_fuente: "osm_reconstruido", track_url: null, cifras_url: null, cita: null, dem: null, recogido_at: "2026-11-29", nota: null }, trazado: codificarTrazado(linea) };
+    const g = guiaDeLaCarrera(estructura({ hoy: "2027-02-16", prevision: clima }), { ...OPCIONES, hoy: "2027-02-18", altimetria: { carrera: alt } });
+    expect(g.tiempo.horas).toHaveLength(6);
+    expect(g.tiempo.viento?.tramos[0]).toMatchObject({ desde_km: 0, clase: "cara" });
+    expect(g.tiempo.viento?.resumen[0]).toMatch(/^km 0–2\d(,\d)? con viento de cara ~20 km\/h hacia las/);
+    expect(g.tiempo.referencia).toMatchObject({ salida: expect.stringMatching(/^\d{2}:\d{2}$/) });
+    // Lo típico del mes: sin horas ni viento por tramos.
+    const tipico = guiaDeLaCarrera(s, { ...OPCIONES, altimetria: { carrera: alt } });
+    expect(tipico.tiempo.horas).toEqual([]);
+    expect(tipico.tiempo.viento).toBeNull();
   });
 });

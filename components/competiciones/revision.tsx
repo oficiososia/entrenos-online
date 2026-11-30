@@ -40,6 +40,7 @@ import {
   enmendarTextoAction,
   entregarAction,
   generarAction,
+  reintentarAction,
   mantenerEnmiendaAction,
   ocultarSeccionAction,
   rechazarAction,
@@ -75,6 +76,7 @@ import type { ParametroEditable } from "@/lib/preparacion-carrera/motor/servidor
 import type { PlanoParaPintar } from "@/lib/preparacion-carrera/mapa/plano";
 import type { PlanDelInforme } from "@/lib/preparacion-carrera/plan";
 import { cn } from "@/lib/utils";
+import { textoDelFallo } from "@/lib/preparacion-carrera/motor/ciclo";
 
 import {
   BLOQUE_DE_CIFRAS,
@@ -95,6 +97,7 @@ import {
 } from "./etiquetas";
 import type { FilaDelHistorial } from "./historial";
 import { MarcarComoEntregado } from "./acciones-del-pdf";
+import { ConfirmarGasto, COSTE_DE_REGENERAR } from "./confirmar-gasto";
 import { ParaEnviarTu } from "./para-enviar-tu";
 import { avisosQueFirma, cifrasQueFirma } from "./resumen-de-aprobar";
 import { abrirElInforme, InformeA4 } from "./informe-a4";
@@ -108,6 +111,16 @@ export interface CanalDisponible {
   canal: Canal;
   disponible: boolean;
   motivo: string | null;
+  /** Cómo se llama aquí si no es el de siempre (`CANAL`): `nexo` en una petición pública es «En su enlace». */
+  rotulo?: string;
+}
+
+/** «Canal: resultado» de una entrega, con el nombre del canal en ESTE expediente («En su enlace: lista»). */
+export function entregaDicha(canales: readonly CanalDisponible[], e: { canal: Canal; resultado: keyof typeof RESULTADO }): string {
+  const rotulo = canales.find((c) => c.canal === e.canal)?.rotulo;
+  // En su enlace no hay aviso que mandar (`sin_proveedor`): la entrega es que ya la ve.
+  if (rotulo && e.canal === "nexo") return `${rotulo}: ${e.resultado === "fallo" ? RESULTADO.fallo : "lista"}`;
+  return `${rotulo ?? CANAL[e.canal]}: ${RESULTADO[e.resultado]}`;
 }
 
 export interface DatosDeLaRevision {
@@ -116,7 +129,7 @@ export interface DatosDeLaRevision {
   tipo: "personal" | "guia";
   /** ¿Se rehace a D-7? (`d7_modo` distinto de `sin_d7`): si no, los días que faltan van en neutro. */
   d7Aplica: boolean;
-  /** El correo de entrega tal como lo recibirá la persona (solo una petición pública); null = no le llega por correo. */
+  /** El correo de entrega tal como lo recibirá la persona (solo la guía, a quien la pida); null = no le llega por correo. */
   correo: CorreoParaVer | null;
   hoy: string;
   fase: FaseDeLaBandeja;
@@ -143,6 +156,8 @@ export interface DatosDeLaRevision {
     /** Frente a la entregada (si es otra): textos de cada sección y cifras pintadas (`comparacionConLaEntregada`); null = no hay con qué comparar. */
     comparacion: ComparacionConLaEntregada | null;
     error: string | null;
+    /** Lleva `generando` más de lo que se espera (`estaColgada`): cuenta como fallida. */
+    colgada?: boolean;
   } | null;
   secciones: SeccionDelInforme[];
   /** Las secciones visibles que la guía no pinta por falta de datos (`seccionesSinDatos`): en la tabla, «sin datos». */
@@ -183,7 +198,7 @@ export interface DatosDeLaRevision {
   politicaPrivacidadUrl?: string | null;
   /** Los mapas del recorrido (`leerMapasDeLaFila`, en el servidor): el A4 de la revisión los pinta como /imprimir. */
   mapas?: readonly PlanoParaPintar[] | null;
-  /** ¿Le llega por CORREO (una petición o una guía)? Lo manda el entrenador: «Para enviar tú» tras aprobar (decisión del dueño, 29-nov). */
+  /** ¿Le llega por CORREO (una guía; una petición pública ya no, migración 41)? Lo manda el entrenador: «Para enviar tú» tras aprobar (decisión del dueño, 29-nov). */
   porCorreo?: boolean;
   /** ¿Está apuntado el envío por correo de la versión aprobada? */
   correoEnviado?: boolean;
@@ -549,7 +564,7 @@ function HojaDeAprobar({
             toast.error(r.error);
             return;
           }
-          toast.success(r.datos.map((e) => `${CANAL[e.canal]}: ${RESULTADO[e.resultado]}`).join(" · "));
+          toast.success(r.datos.map((e) => entregaDicha(datos.canales, e)).join(" · "));
         }
       } else {
         const r = await aprobarAction(datos.informeId, v.n, modo, aEntregar);
@@ -559,7 +574,7 @@ function HojaDeAprobar({
           router.refresh();
           return;
         }
-        toast.success(r.datos.entregas.length > 0 ? `Aprobada · ${r.datos.entregas.map((e) => `${CANAL[e.canal]}: ${RESULTADO[e.resultado]}`).join(" · ")}` : "Aprobada");
+        toast.success(r.datos.entregas.length > 0 ? `Aprobada · ${r.datos.entregas.map((e) => entregaDicha(datos.canales, e)).join(" · ")}` : "Aprobada");
       }
       if (w) guardarPdf(w);
       onCerrar();
@@ -660,7 +675,7 @@ function HojaDeAprobar({
                         disabled={!c.disponible || pendiente}
                         onChange={(e) => setCanales((x) => (e.target.checked ? [...x, c.canal] : x.filter((y) => y !== c.canal)))}
                       />
-                      <span>{CANAL[c.canal]}</span>
+                      <span>{c.rotulo ?? CANAL[c.canal]}</span>
                       {c.motivo ? <span className="text-xs text-muted-foreground">{c.motivo}</span> : null}
                     </label>
                   ))}
@@ -779,45 +794,28 @@ export function visibilidadEnLaTabla(s: Pick<SeccionDelInforme, "clave" | "visib
   return sinDatos.includes(s.clave) ? "sin_datos" : "visible";
 }
 
-/** Lo que cuesta, más o menos, una versión nueva con IA (la prosa; las cifras son gratis). */
-export const COSTE_DE_REGENERAR = "~0,06 $";
+/** Lo que cuesta una versión con IA: uno solo, en `confirmar-gasto.tsx`. */
+export { COSTE_DE_REGENERAR };
 
-/**
- * «Regenerar» con confirmación (juicio 29-nov #4): una versión nueva con IA cuesta
- * dinero y no se lanza de un toque. El diálogo de la app (`AlertDialog`).
- */
+/** «Regenerar» con confirmación (juicio 29-nov #4): una versión nueva con IA cuesta dinero. */
 export function Regenerar({ disabled, regenerar }: { disabled: boolean; regenerar: () => void }) {
-  const [abierto, setAbierto] = React.useState(false);
-  return (
-    <>
-      <Button variant="outline" size="lg" className="min-h-11" disabled={disabled} onClick={() => setAbierto(true)}>
-        Regenerar
-      </Button>
-      <AlertDialog open={abierto} onOpenChange={setAbierto}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>¿Regenerar?</AlertDialogTitle>
-            <AlertDialogDescription>Generar una versión nueva con IA ({COSTE_DE_REGENERAR}).</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel size="lg" className="min-h-11">
-              Cancelar
-            </AlertDialogCancel>
-            <AlertDialogAction
-              size="lg"
-              className="min-h-11"
-              onClick={() => {
-                setAbierto(false);
-                regenerar();
-              }}
-            >
-              Generar
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-    </>
-  );
+  return <ConfirmarGasto rotulo="Regenerar" titulo="¿Regenerar?" disabled={disabled} confirmar={regenerar} />;
+}
+
+/** «Reintentar» una versión fallida (o colgada): otra con las mismas entradas, y también gasta IA. */
+export function Reintentar({ n, disabled, reintentar }: { n: number; disabled: boolean; reintentar: () => void }) {
+  return <ConfirmarGasto rotulo="Reintentar" titulo={`¿Reintentar la v${n}?`} disabled={disabled} principal confirmar={reintentar} />;
+}
+
+/** Mientras la versión se genera (en el servidor, con `after`): vuelve a pedir la página cada pocos segundos. */
+export const CADA_CUANTO_MIRAR_MS = 3000;
+function EsperarLaVersion() {
+  const router = useRouter();
+  React.useEffect(() => {
+    const t = setInterval(() => router.refresh(), CADA_CUANTO_MIRAR_MS);
+    return () => clearInterval(t);
+  }, [router]);
+  return null;
 }
 
 /**
@@ -942,19 +940,22 @@ export function Revision({
       else router.refresh();
     });
 
-  const generar = (motivo: "solicitud" | "regenerar") =>
-    accion(
-      () => generarAction(datos.informeId, motivo),
-      (d) => {
-        const g = d as { n: number; aviso?: string };
-        if (g.aviso) toast.warning(g.aviso);
-        ir(g.n);
-      },
-    );
+  /** Tras abrir una versión (se rellena en el servidor): el aviso del tope, si lo hay, y a esa versión. */
+  const aLaNueva = (d: unknown) => {
+    const g = d as { n: number; aviso?: string };
+    if (g.aviso) toast.warning(g.aviso);
+    ir(g.n);
+  };
+  const generar = (motivo: "solicitud" | "regenerar") => accion(() => generarAction(datos.informeId, motivo), aLaNueva);
 
   const esSolicitud = datos.fase === "solicitado";
+  // Fallida: en error, o tanto tiempo generando que se da por perdida (30-nov). Mientras se genera, se espera.
+  const fallida = !!v && (v.estado === "error" || (v.estado === "generando" && !!v.colgada));
+  const generandose = !!v && v.estado === "generando" && !v.colgada;
   const aprobada = v?.estado === "aprobada";
   const entregadaVista = v?.estado === "entregada" && datos.entregada === v.n;
+  // «Nueva versión» de lo entregado (30-nov): sin nada abierto encima; lo entregado sigue hasta entregar la nueva.
+  const nuevaVersion = entregadaVista && (datos.fase === "entregado" || datos.fase === "salio_sola");
   // «Entregar ▸» solo si hay algo más que el PDF (el PDF ya tiene su botón en la barra).
   const hayOtroCanal = datos.canales.some((c) => c.disponible && c.canal !== "pdf");
   const conPdf = datos.canales.some((c) => c.disponible && c.canal === "pdf");
@@ -984,12 +985,13 @@ export function Revision({
           </Button>
         </>
       ) : null}
-      {!esSolicitud && v && (editable || v.estado === "error" || v.estado === "generando") ? (
+      {!esSolicitud && v && editable ? (
         <>
           <Regenerar disabled={pendiente} regenerar={() => generar("regenerar")} />
           <Descartar n={v.n} disabled={pendiente} descartar={() => accion(() => descartarAction(datos.informeId, v.n))} />
         </>
       ) : null}
+      {!esSolicitud && v && fallida ? <Reintentar n={v.n} disabled={pendiente} reintentar={() => accion(() => reintentarAction(datos.informeId, v.n), aLaNueva)} /> : null}
       {editable ? (
         <Button size="lg" className="min-h-11" disabled={pendiente} onClick={() => setAprobar("aprobar")}>
           Aprobar ▸
@@ -1001,6 +1003,11 @@ export function Revision({
         </Button>
       ) : null}
       {marcarPdf && v ? <MarcarComoEntregado informeId={datos.informeId} n={v.n} entregado={false} rotulo={hayOtroCanal ? "Marcar como entregado por PDF" : "Marcar como entregado"} /> : null}
+      {nuevaVersion ? (
+        <Button variant="outline" size="lg" className="min-h-11" render={<Link href={`/competiciones/nuevo?desde=${datos.informeId}`} />}>
+          Nueva versión
+        </Button>
+      ) : null}
       {(aprobada || entregadaVista) && hayOtroCanal ? (
         <Button size="lg" className="min-h-11" disabled={pendiente} onClick={() => setAprobar("entregar")}>
           Entregar ▸
@@ -1087,7 +1094,7 @@ export function Revision({
     </div>
   ) : null;
 
-  const sinContenido = <p className="text-sm text-muted-foreground">{v?.estado === "generando" ? "Generando…" : v?.error ? `Error: ${v.error}` : "Sin versión."}</p>;
+  const sinContenido = <p className="text-sm text-muted-foreground">{generandose ? "Generando…" : fallida ? textoDelFallo(v?.estado === "error" ? v.error : "colgada") : "Sin versión."}</p>;
   const vista = !textos || !v ? (
     sinContenido
   ) : esGuia ? (
@@ -1359,6 +1366,7 @@ export function Revision({
 
   return (
     <div className="flex flex-col gap-4 pb-24 xl:pb-0">
+      {generandose ? <EsperarLaVersion /> : null}
       <header className="flex flex-col gap-2">
         <Link href="/competiciones" className="inline-flex min-h-11 items-center self-start text-sm text-muted-foreground hover:text-foreground foco">
           ‹ Bandeja

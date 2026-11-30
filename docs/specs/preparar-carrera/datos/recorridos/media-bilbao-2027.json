@@ -1,0 +1,113 @@
+[
+  {
+    "clave": "media-bilbao",
+    "nota": "Tabla oficial «Rutómetro 2027» del Bilbao Night Run Fest (PDF de 2 páginas enlazado desde la página Recorrido de bilbaonightrun.com), leída el 30-11-2026: localización de cada km 0-21 con paso inicial y final. Es la edición 2027 (16-oct-2027). Nombres con la grafía de la tabla (sin tildes donde ella no las pone); se quitan las marcas «(IDA)/(VUELTA)». Km 0 «San Mamés» = explanada del estadio (no la Alameda de San Mamés). Km 9 «Abandoibarra frente a Euskalduna», km 10 «Abandoibarra – Parking Bus Guggenheim», km 18 «Universidades Bajo Puente La Salve» (la misma tabla llama a esa calle «Avenida Universidades»), km 20 «Pº Uribitarte – Pza. Pío Baroja». El km 21 («Guggenheim acceso recta meta») no es una calle y se omite; la meta, junto al Guggenheim, no tiene calle en los documentos oficiales. Se quita el km 3 (Plaza Pío XII): en OpenStreetMap no hay vía con ese nombre. «osm»: el nombre de la misma calle en OpenStreetMap. La salida («San Mamés», la explanada del estadio) no es una calle en OpenStreetMap: se sitúa por la logística (calle null).",
+    "disciplinas": {
+      "carrera": {
+        "reconstruccion": {
+          "fuente_url": "https://irp.cdn-website.com/321df0fd/files/uploaded/RUTOMETRO+2027.pdf",
+          "cita": "Rutómetro 2027 Bilbao Night Run Fest: localización de cada km (tabla oficial)",
+          "distancia_km": 21.0975,
+          "radio_m": 4000,
+          "puntos": [
+            {
+              "km": 0,
+              "calle": null,
+              "en": "salida"
+            },
+            {
+              "km": 1,
+              "calle": "Gran Via",
+              "osm": [
+                "Gran Vía Don Diego López de Haro"
+              ]
+            },
+            {
+              "km": 2,
+              "calle": "Calle Elkano",
+              "osm": [
+                "Calle Elcano"
+              ]
+            },
+            {
+              "km": 4,
+              "calle": "Lehendakari Agirre",
+              "osm": [
+                "Avenida Lehendakari Aguirre"
+              ]
+            },
+            {
+              "km": 5,
+              "calle": "Larrakotorre"
+            },
+            {
+              "km": 6,
+              "calle": "Avenida Madariaga"
+            },
+            {
+              "km": 7,
+              "calle": "Avenida Madariaga"
+            },
+            {
+              "km": 8,
+              "calle": "Maximo Aguirre"
+            },
+            {
+              "km": 9,
+              "calle": "Abandoibarra"
+            },
+            {
+              "km": 10,
+              "calle": "Abandoibarra"
+            },
+            {
+              "km": 11,
+              "calle": "Acebal Idigoras"
+            },
+            {
+              "km": 12,
+              "calle": "Viuda de Epalza"
+            },
+            {
+              "km": 13,
+              "calle": "Campo Volantin"
+            },
+            {
+              "km": 14,
+              "calle": "Avenida Universidades"
+            },
+            {
+              "km": 15,
+              "calle": "Ballets Olaeta"
+            },
+            {
+              "km": 16,
+              "calle": "Puente Frank Gehry"
+            },
+            {
+              "km": 17,
+              "calle": "Paseo Botica Vieja"
+            },
+            {
+              "km": 18,
+              "calle": "Avenida Universidades"
+            },
+            {
+              "km": 19,
+              "calle": "Sendeja"
+            },
+            {
+              "km": 20,
+              "calle": "Paseo Uribitarte"
+            },
+            {
+              "km": 21.0975,
+              "calle": null,
+              "en": "meta"
+            }
+          ]
+        }
+      }
+    }
+  }
+]

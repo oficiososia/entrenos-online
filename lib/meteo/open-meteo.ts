@@ -113,6 +113,9 @@ export const VARIABLES_HORARIAS = [
   "precipitation",
   "precipitation_probability",
   "weather_code",
+  // La sensación térmica de Open-Meteo (temperatura, humedad, viento y sol): la
+  // guía de carrera la pinta por horas (QA 30-nov). Solo si viene (`sensacionC`).
+  "apparent_temperature",
 ] as const;
 
 /** Cuántas horas por delante se piden si no se indica lo contrario. */
@@ -169,6 +172,7 @@ interface RespuestaOpenMeteo {
     wind_speed_10m?: ArrayHorario;
     wind_direction_10m?: ArrayHorario;
     wind_gusts_10m?: ArrayHorario;
+    apparent_temperature?: ArrayHorario;
     shortwave_radiation?: ArrayHorario;
     direct_radiation?: ArrayHorario;
     diffuse_radiation?: ArrayHorario;
@@ -230,6 +234,7 @@ export function mapearRespuesta(
       continue;
     }
 
+    const sensacionC = numeroEn(hourly.apparent_temperature, i);
     horas.push(horaIso);
     condiciones.push({
       temperaturaC,
@@ -246,6 +251,7 @@ export function mapearRespuesta(
       precipitacionMm: numeroEn(hourly.precipitation, i),
       probPrecipitacionPct: numeroEn(hourly.precipitation_probability, i),
       codigoTiempo: numeroEn(hourly.weather_code, i),
+      ...(sensacionC !== null ? { sensacionC } : {}),
       capturadoEn,
       modelo: MODELO_SOLICITADO,
     });

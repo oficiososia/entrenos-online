@@ -1,0 +1,71 @@
+[
+  {
+    "clave": "maraton-malaga",
+    "nota": "Sin tabla oficial km→calle ni tiempos de paso con lugar. Puntos tomados de la página oficial «Avituallamientos KM a KM» (cada puesto con su km y su calle), leída el 30-11-2026; la página no dice el año, pero sus km (5; 9,5; 15,5; 18; 21,5; 25; 27,5; 30; 32; 35; 37; 40) son los mismos que la leyenda del plano oficial «GMM26_RECORRIDO_v3» de la edición 2026 (8-nov-2026). Fuera el km 35 (puesto en la puerta sur del Estadio de Atletismo, no en una calle). Salida y meta: Paseo del Parque, frente al Rectorado (reglamento 2026). El plano 2026 marca todos los km pero sin nombres de calle legibles. 2027 sin publicar: el recorrido puede cambiar (2026 estrenó recorrido nuevo, «sujeto a cambios por proceso de federación»). Se quita el km 9,5 (Dique de Levante): en OpenStreetMap ese dique no tiene vía con nombre. «osm»: el nombre de la misma calle en OpenStreetMap.",
+    "disciplinas": {
+      "carrera": {
+        "reconstruccion": {
+          "fuente_url": "https://www.generalimaratonmalaga.com/avituallamiento/",
+          "cita": "Avituallamientos KM a KM (km y calle de cada puesto), edición 2026",
+          "distancia_km": 42.195,
+          "radio_m": 7500,
+          "puntos": [
+            {
+              "km": 0,
+              "calle": "Paseo del Parque",
+              "en": "salida"
+            },
+            {
+              "km": 5,
+              "calle": "Pasillo del Matadero"
+            },
+            {
+              "km": 15.5,
+              "calle": "Calle Dr. D. Antonio Gutiérrez Mata",
+              "osm": [
+                "Calle Doctor Don Antonio Gutiérrez Mata"
+              ]
+            },
+            {
+              "km": 18,
+              "calle": "Avenida Juan Sebastián Elcano"
+            },
+            {
+              "km": 21.5,
+              "calle": "Paseo de los Curas"
+            },
+            {
+              "km": 25,
+              "calle": "Avenida de la Palmilla"
+            },
+            {
+              "km": 27.5,
+              "calle": "Pasillo Santo Domingo"
+            },
+            {
+              "km": 30,
+              "calle": "Calle Pacífico"
+            },
+            {
+              "km": 32,
+              "calle": "Calle Pacífico"
+            },
+            {
+              "km": 37,
+              "calle": "Calle Pacífico"
+            },
+            {
+              "km": 40,
+              "calle": "Calle Alemania"
+            },
+            {
+              "km": 42.195,
+              "calle": "Paseo del Parque",
+              "en": "meta"
+            }
+          ]
+        }
+      }
+    }
+  }
+]

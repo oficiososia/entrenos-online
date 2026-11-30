@@ -9,6 +9,8 @@ import ENTORNO from "./entorno-de-muestra.json";
 import { entradaDelCatalogoDeFila, type EntradaDelCatalogo } from "./modelo";
 import { preparar, type EntradasDelMotor } from "./motor/preparar";
 import { redactorDelCron } from "./redactar-con-ia";
+import { bandasDeLaCalculadora, filasConMiPeso, tablaGeneralPorKilos } from "./informe";
+import type { PlanDelInforme } from "./plan";
 
 /**
  * LO QUE SALE DE VERDAD HACIA ANTHROPIC (auditoría legal 29-nov,
@@ -76,5 +78,23 @@ describe("el cuerpo que se manda a Anthropic (informe personal)", () => {
     const respuestas = { ...entradas().respuestas, cafeina_quiere: "si", cafeina_probada: "si" } as EntradasDelMotor["respuestas"];
     const cuerpo = await cuerpoQueSale(entradas({ adulto: false, respuestas }));
     expect(cuerpo).not.toMatch(/\\?"menor\\?"/);
+  });
+
+  // VALIDACION-PESO §8.8: la calculadora de Nexo hace la cuenta con SU peso en el
+  // navegador. Aunque se use en la misma sesión, al motor no le llega nada: ni el
+  // peso, ni sus gramos, ni la tabla general por kilos (la pinta el código, nunca la IA).
+  it("con la calculadora usada en la sesión, el cuerpo sigue sin ningún «kg» del atleta", async () => {
+    const { cliente, peticiones } = claudeDeMentira([{ content: [textoDeMentira("{}")], stop_reason: "end_turn" }]);
+    const hecho = await preparar(entradas(), redactorDelCron({ cliente }));
+    const plan = hecho.estructura.cifras.plan as PlanDelInforme;
+    // La persona escribe 70 kg en su informe: lo que ve en su pantalla.
+    const conMiPeso = filasConMiPeso(70, bandasDeLaCalculadora(plan)!)!;
+    expect(conMiPeso.filas.length).toBeGreaterThan(0);
+    expect(tablaGeneralPorKilos(plan)).toHaveLength(5);
+    expect(peticiones).toHaveLength(1);
+    const cuerpo = JSON.stringify(peticiones[0]);
+    expect(cuerpo).not.toMatch(/(?<![/\w])kg\b|\d\s*kg\b|\bkilos?\b|kilogramo/i);
+    expect(cuerpo).not.toMatch(/"(?:peso|peso_kg|body_weight_kg|kg)"/i);
+    for (const f of conMiPeso.filas) expect(cuerpo).not.toContain(f.valor);
   });
 });

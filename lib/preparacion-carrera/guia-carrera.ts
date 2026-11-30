@@ -27,7 +27,10 @@ import type { PuntoDeRuta } from "@/lib/rutas/forma-de-la-ruta";
 
 import type { DiaD } from "./dia-d";
 import { delTipo, diasDeApertura, type EntornoDelInforme, type LugarDelEntorno, type TipoDelEntorno } from "./entorno-del-informe";
-import { puestosDeAguaDe, type TramoDeAvituallamientos } from "./estrategia-avituallamientos";
+import { kmDeLosPuntos, puestosDeAguaDe, type TramoDeAvituallamientos } from "./estrategia-avituallamientos";
+import { decodificarTrazado } from "./mapa/trazado";
+import { ventanaDelTiempo } from "./ventana-del-tiempo";
+import { vientoEnElRecorrido, type VientoEnElRecorrido } from "./viento-en-el-recorrido";
 import { fmtDuracion, fmtFecha } from "./informe";
 import type { Logistica } from "./logistica";
 import type { LuzDeLaCarrera } from "./luz";
@@ -36,13 +39,13 @@ import { esLineaDeOsm, METODO_DEL_DESNIVEL, perfilCalculado, type AltimetriaDeLa
 import type { TramoConPerfil } from "./perfil/track";
 import type { MapaBaseDeLaCarrera } from "./mapa/base";
 import { planosDeLaCarrera, type LineaDelMapa, type PlanoParaPintar, type TramoDelMapa } from "./mapa/plano";
-import type { ClimaDelInforme, DisciplinaDeLaGuia, FotoDeLaCarrera, Tramo } from "./modelo";
+import type { ClimaDelInforme, DisciplinaDeLaGuia, FotoDeLaCarrera, HoraDelClima, Tramo } from "./modelo";
 import type { EstructuraDelInforme } from "./motor/preparar";
 import type { ClaveDeSeccion } from "./motor/secciones";
 import { distanciaDeLaCarrera, disciplinaDe, notaDeSalida } from "./motor/redaccion";
 import { diasEntre } from "./reglas";
 import { terrenoDeLaCarrera, textoDelTerreno } from "./guia-terreno";
-import { textosDeLasSecciones, type TextosDeLaGuia } from "./guia-textos";
+import { contactoPublico, llamadaDelCierre, textosDeLasSecciones, type TextosDeLaGuia } from "./guia-textos";
 import { seccionesDeLaIa } from "./marca-de-ia";
 
 /* ── Lo que entra ────────────────────────────────────────────────────────── */
@@ -82,6 +85,18 @@ export interface EntrenadorDeLaGuia {
   /** Teléfono en formato internacional (+34…). */
   whatsapp: string | null;
   correo: string | null;
+  /**
+   * Cómo pedirle el plan personal, lo que sigue a «Escríbeme» en el
+   * cierre («por Instagram, @club»). Lo da cada entrenador; sin él, «por
+   * privado» (`CONTACTO_POR_DEFECTO`). Nunca se inventa un teléfono ni una red.
+   */
+  contacto_publico?: string | null;
+  /**
+   * El enlace del formulario público donde dejar los datos para el plan (Nexo,
+   * `/preparar/<carrera>`). Mientras no esté encendido, ninguno: el cierre dice que le
+   * escriban y él lo manda. Solo `https://`; nunca se inventa.
+   */
+  enlace_formulario?: string | null;
 }
 
 export interface OpcionesDeLaGuia {
@@ -96,6 +111,11 @@ export interface OpcionesDeLaGuia {
   abiertoEn: LectorDeHorario | null;
   entrenador: EntrenadorDeLaGuia;
   fotos?: FotosDeLaGuia;
+  /**
+   * «Faltan N días» en la portada. En la app, sí (por defecto); en el PDF para
+   * repartir, no: se comparte sin fecha y llega días después (el dueño, 30-nov).
+   */
+  cuentaAtras?: boolean;
 }
 
 /* ── Lo que sale ─────────────────────────────────────────────────────────── */
@@ -163,6 +183,12 @@ export interface TiempoDeLaGuia {
   clima: ClimaDelInforme | null;
   /** Días que faltaban cuando se consultó la previsión (para «previsión a N días»); sin previsión, los de hoy. */
   dias_hasta: number | null;
+  /** La previsión hora a hora (de la primera salida a la última llegada típica); vacía con lo típico del mes. */
+  horas: HoraDelClima[];
+  /** Cómo pega el viento en el recorrido a pie, para el corredor de referencia (`viento-en-el-recorrido.ts`). */
+  viento: VientoEnElRecorrido | null;
+  /** El corredor de referencia del viento: sale con la primera salida y tarda la duración típica. */
+  referencia: { salida: string; duracion_min: number } | null;
 }
 
 /** Las hojas que el entrenador puede ocultar (sus secciones de `SECCIONES` con `visible: false`). */
@@ -327,7 +353,23 @@ export interface GuiaDeCarrera {
   normativa: FilaDeLaNormativa[];
   alrededores: AlrededoresDeLaGuia | null;
   mapa: PuntoDelMapa[];
-  contacto: { entrenador: string | null; whatsapp_url: string | null; correo_url: string | null; whatsapp: string | null; correo: string | null };
+  /**
+   * Lo que la organización dice que dan (`avituallamientos.productos_ref`), con SU
+   * texto literal y los km de su punto. Sin marca: la marca deducida es solo para
+   * el entrenador (VALIDACION-SALUD-CONSUMO §3.3).
+   */
+  productos_de_la_organizacion: Array<{ texto: string; cafeina: boolean | null; km: number[]; fuente_url: string | null }>;
+  contacto: {
+    entrenador: string | null;
+    whatsapp_url: string | null;
+    correo_url: string | null;
+    whatsapp: string | null;
+    correo: string | null;
+    /** «por privado» si el entrenador no dio otro (`contactoPublico`). */
+    contacto_publico: string;
+    /** La pregunta, qué hacer y la lista del cierre (`llamadaDelCierre`). */
+    llamada: ReturnType<typeof llamadaDelCierre>;
+  };
   fotos: FotosDeLaGuia;
 }
 
@@ -606,7 +648,38 @@ export function nombreVisibleDelEntrenador(displayName: string | null | undefine
  */
 export function marcaDelEntrenador(perfil: { display_name?: string | null } | null, args: EntrenadorDeLaGuia, correo?: string | null): EntrenadorDeLaGuia {
   const nombre = nombreVisibleDelEntrenador(perfil?.display_name, correo) || args.nombre?.trim() || null;
-  return { nombre, whatsapp: args.whatsapp?.trim() || null, correo: args.correo?.trim() || null };
+  const contacto = args.contacto_publico?.trim();
+  const formulario = args.enlace_formulario?.trim();
+  return {
+    nombre,
+    whatsapp: args.whatsapp?.trim() || null,
+    correo: args.correo?.trim() || null,
+    ...(contacto ? { contacto_publico: contacto } : {}),
+    ...(formulario ? { enlace_formulario: formulario } : {}),
+  };
+}
+
+/**
+ * Lo que la organización dice que dan, con SU texto («gel cítrico con cafeína») y
+ * los km del punto que lo da (el `da` del producto es el de un punto de la ficha).
+ * Nunca la marca: la deducida (`certeza: probable`) es solo para el entrenador, y
+ * la guía no lee el catálogo de productos (VALIDACION-SALUD-CONSUMO §3.3).
+ */
+export function productosDeLaOrganizacion(foto: Pick<FotoDeLaCarrera, "avituallamientos">, distanciaKm: number | null): GuiaDeCarrera["productos_de_la_organizacion"] {
+  const av = foto.avituallamientos;
+  const refs = (av && "productos_ref" in av ? av.productos_ref : null) ?? [];
+  if (refs.length === 0) return [];
+  const puntos = av?.puntos ?? [];
+  const kms = kmDeLosPuntos(puntos, distanciaKm);
+  const igual = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+  return refs
+    .filter((r) => r.texto_oficial?.trim())
+    .map((r) => ({
+      texto: r.texto_oficial.trim(),
+      cafeina: r.cafeina,
+      km: [...new Set(puntos.flatMap((p, i) => ((p.da ?? []).some((d) => igual(d, r.da)) ? kms[i]! : [])))].sort((a, b) => a - b),
+      fuente_url: r.fuente_url || null,
+    }));
 }
 
 /* ── La guía ─────────────────────────────────────────────────────────────── */
@@ -648,6 +721,17 @@ export function guiaDeLaCarrera(s: EstructuraDeLaGuia, o: OpcionesDeLaGuia): Gui
     ...lugaresDelMapa,
   ];
 
+  // El viento en el recorrido a pie (no en triatlón: la hora de la carrera a pie depende de la bici),
+  // con la previsión hora a hora y el corredor de referencia: la primera salida y la duración típica.
+  const horasDelTiempo = clima?.origen === "prevision" ? (clima.horas ?? []) : [];
+  const ventana = ventanaDelTiempo(foto, c.duracion_estimada_min);
+  const referencia = ventana.hora && c.duracion_estimada_min ? { salida: ventana.hora, duracion_min: c.duracion_estimada_min } : null;
+  const lineaAPie = disciplina !== "triatlon" ? lineasDeLaAltimetria(o.altimetria).carrera : undefined;
+  const viento =
+    referencia && lineaAPie
+      ? vientoEnElRecorrido({ trazado: decodificarTrazado(lineaAPie.trazado), vueltas: lineaAPie.vueltas, distanciaKm: dist.km, salida: referencia.salida, duracionMin: referencia.duracion_min, horas: horasDelTiempo })
+      : null;
+
   // Los mapas: la línea y la base del catálogo; encima los puestos y los sitios numerados como en su lista.
   const fichaDe = (t: TramoDelMapa) => {
     const x = foto.recorrido[t];
@@ -662,6 +746,7 @@ export function guiaDeLaCarrera(s: EstructuraDeLaGuia, o: OpcionesDeLaGuia): Gui
     distancias: Object.fromEntries(ORDEN_DE_TRAMOS.map((t) => [t, avituallamientos.find((x) => x.tramo === t)?.distancia_km ?? fichaDe(t)])),
     puestos: Object.fromEntries(ORDEN_DE_TRAMOS.map((t) => [t, avituallamientos.find((x) => x.tramo === t)?.puestos ?? []])),
     lugares: lugaresDelMapa.map((x) => ({ lat: x.lat, lon: x.lon, tipo: x.clase, n: x.n, nombre: x.nombre })),
+    ...(viento && viento.marcados.length > 0 ? { viento: { carrera: viento.marcados } } : {}),
   });
 
   const faltan = foto.fecha ? diasEntre(o.hoy, foto.fecha) : null;
@@ -722,7 +807,7 @@ export function guiaDeLaCarrera(s: EstructuraDeLaGuia, o: OpcionesDeLaGuia): Gui
       fuentes: foto.fuentes,
     },
     generada: o.hoy,
-    dias_que_faltan: faltan,
+    dias_que_faltan: o.cuentaAtras === false ? null : faltan,
     portada: portada.slice(0, 4),
     textos: textosDeLasSecciones(s.secciones),
     secciones_ia: seccionesDeLaIa(s.secciones),
@@ -730,7 +815,14 @@ export function guiaDeLaCarrera(s: EstructuraDeLaGuia, o: OpcionesDeLaGuia): Gui
     ocultas,
     sin_datos: sinDatos,
     numeros,
-    tiempo: { origen: clima?.origen ?? null, clima, dias_hasta: consultada && foto.fecha ? diasEntre(consultada, foto.fecha) : faltan },
+    tiempo: {
+      origen: clima?.origen ?? null,
+      clima,
+      dias_hasta: consultada && foto.fecha ? diasEntre(consultada, foto.fecha) : faltan,
+      horas: horasDelTiempo,
+      viento,
+      referencia: viento ? referencia : null,
+    },
     luz,
     duracion_tipica_min: c.duracion_estimada_min,
     recorrido: {
@@ -762,12 +854,15 @@ export function guiaDeLaCarrera(s: EstructuraDeLaGuia, o: OpcionesDeLaGuia): Gui
     normativa,
     alrededores,
     mapa,
+    productos_de_la_organizacion: productosDeLaOrganizacion(foto, dist.km),
     contacto: {
       entrenador: nombre,
       whatsapp: o.entrenador.whatsapp,
       correo: o.entrenador.correo,
       whatsapp_url: o.entrenador.whatsapp ? enlaceDeWhatsapp(o.entrenador.whatsapp, foto.nombre) : null,
       correo_url: o.entrenador.correo ? enlaceDeCorreo(o.entrenador.correo, foto.nombre) : null,
+      contacto_publico: contactoPublico(o.entrenador.contacto_publico),
+      llamada: llamadaDelCierre({ contacto: o.entrenador.contacto_publico, formulario: o.entrenador.enlace_formulario ?? null, oleadas: c.rasgos?.oleadas === true || (l?.cajones?.oleadas?.length ?? 0) > 1 }),
     },
     fotos: o.fotos ?? { portada: null, secciones: [] },
   };

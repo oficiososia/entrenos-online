@@ -1,7 +1,24 @@
 import { describe, expect, it } from "vitest";
 
 import { buscarFrasesProhibidas } from "./frases-prohibidas";
-import { CONSULTA_ANTES, DESCARGO_CORTO, MAX_FRASES, PAUTAS_DE_COMER_Y_BEBER, PRUEBA_CORTA, SENALES_DE_ALARMA, textosDeLasSecciones } from "./guia-textos";
+import {
+  CIERRE_DE_LA_GUIA,
+  CONSULTA_ANTES,
+  CONTACTO_POR_DEFECTO,
+  contactoPublico,
+  DESCARGO_CORTO,
+  enlaceDelFormulario,
+  GANCHO_DE_COMER,
+  llamadaDelCierre,
+  MAX_FRASES,
+  PAUTAS_DE_COMER_Y_BEBER,
+  PRODUCTOS_DE_LA_ORGANIZACION,
+  PRUEBA_CORTA,
+  puntoCardinal,
+  SENALES_DE_ALARMA,
+  TEXTOS_DEL_TIEMPO,
+  textosDeLasSecciones,
+} from "./guia-textos";
 import type { SeccionDelInforme } from "./modelo";
 import { SEPARADOR_DE_PIEZAS } from "./motor/secciones";
 
@@ -45,5 +62,55 @@ describe("los textos fijos de comer y beber", () => {
       expect(buscarFrasesProhibidas(t, { hayCarga: false, hayPrevision: false }), t).toEqual([]);
       expect(t, t).not.toMatch(/\d/);
     }
+  });
+});
+
+describe("el cierre: la llamada y el contacto del entrenador (30-nov)", () => {
+  it("sin contacto ni formulario, en su voz: «Escríbeme por privado y te mando el formulario»", () => {
+    const l = llamadaDelCierre({ contacto: null, oleadas: true });
+    expect(l.accion).toBe("Escríbeme por privado y te mando el formulario.");
+    expect(l.pregunta).toBe("¿Quieres el tuyo, con tus tomas, tu ritmo por tramos y tu oleada?");
+    expect(l.enlace).toBeNull();
+    expect(l.lista).toEqual(["tomas", "ritmo", "dia_con_oleadas", "previos"]);
+  });
+
+  it("el contacto de cada entrenador sustituye a «por privado», limpio", () => {
+    expect(llamadaDelCierre({ contacto: "  por Instagram, @clubx. ", oleadas: false }).accion).toBe("Escríbeme por Instagram, @clubx y te mando el formulario.");
+    expect(llamadaDelCierre({ contacto: "", oleadas: false }).accion).toBe("Escríbeme por privado y te mando el formulario.");
+    expect(contactoPublico("   ")).toBe(CONTACTO_POR_DEFECTO);
+    expect(llamadaDelCierre({ contacto: null, oleadas: false }).lista).toContain("dia_sin_oleadas");
+  });
+
+  it("con el formulario público encendido (solo https://), el enlace; uno inventado o inseguro no entra", () => {
+    const l = llamadaDelCierre({ contacto: null, formulario: "https://nexo.example.es/preparar/maraton-valencia", oleadas: true });
+    expect(l.enlace).toBe("https://nexo.example.es/preparar/maraton-valencia");
+    expect(l.accion).toBe("Déjame tus datos aquí y te lo preparo.");
+    expect(enlaceDelFormulario("http://nexo.example.es/preparar")).toBeNull();
+    expect(enlaceDelFormulario("javascript:alert(1)")).toBeNull();
+    expect(enlaceDelFormulario("no es un enlace")).toBeNull();
+    expect(llamadaDelCierre({ contacto: null, formulario: "ftp://x.es", oleadas: false }).accion).toMatch(/^Escríbeme por privado/);
+  });
+
+  it("los textos fijos del cierre, de los productos y del tiempo no traen frases prohibidas ni promesas de salud", () => {
+    const fijos = [
+      CIERRE_DE_LA_GUIA.titulo,
+      ...Object.values(CIERRE_DE_LA_GUIA.lista),
+      PRODUCTOS_DE_LA_ORGANIZACION.titulo,
+      GANCHO_DE_COMER,
+      TEXTOS_DEL_TIEMPO.se_actualiza,
+      TEXTOS_DEL_TIEMPO.pie_de_las_horas,
+      llamadaDelCierre({ contacto: null, oleadas: true }).pregunta,
+    ];
+    for (const t of fijos) {
+      expect(buscarFrasesProhibidas(t, { hayCarga: false, hayPrevision: false }), t).toEqual([]);
+      expect(t).not.toMatch(/rendir|rendimiento|mejor marca|energ[ií]a|nutrici[oó]n/i);
+    }
+  });
+});
+
+describe("puntoCardinal (de dónde viene el viento)", () => {
+  it("ocho puntos, con O de oeste", () => {
+    expect([0, 44, 46, 90, 180, 225, 270, 315, 359].map(puntoCardinal)).toEqual(["N", "NE", "NE", "E", "S", "SO", "O", "NO", "N"]);
+    expect(puntoCardinal(-90)).toBe("O");
   });
 });

@@ -25,7 +25,7 @@
 |---|---|---|
 | **AB-13** art. 22 y la D-7 | **No aplica el art. 22**: no es una decisión con efectos jurídicos ni parecidos | La D-7 sale sola **sin llamar a la IA**: reutiliza el texto aprobado. Por defecto, `revisar` |
 | **AB-14** externos | **6.1.b**, solo a petición de la persona; información del **art. 13**, no del 14 | Aviso al pedírselo, más el aviso **dentro del PDF**. Nada de menores de 14. Purga ya cubierta |
-| **AB-16** papeles | Entrenador = **responsable**; titulares = **encargados**; Anthropic, Supabase, Vercel y Resend = subencargados. **Sin corresponsabilidad** | Contrato art. 28 aceptado al darse de alta (§3.3) y prohibido el uso propio |
+| **AB-16** papeles | Entrenador = **responsable**; titulares = **encargados**; Anthropic, Supabase y Vercel = subencargados; Resend lo será **cuando se active** (hoy no recibe nada, §12.7). **Sin corresponsabilidad** | Contrato art. 28 aceptado al darse de alta (§3.3) y prohibido el uso propio |
 | **AB-18** EE. UU. | **Cláusulas tipo** (módulo 3), no DPF | Nombrar a Anthropic Ireland y a Anthropic, PBC; la garantía y cómo pedir copia, en la política |
 | **Art. 9 / AB-03** | Tramos, cafeína y productos: **no son salud**. Peso: **sí** (se queda apagado). Chat: salud posible | Puerta de salud: **no guardar el texto**; filtro dietético en el nombre libre |
 | **Menores** | 14 = edad del consentimiento (LOPDGDD 7); el informe va por 6.1.b | **Sin chat con IA por debajo de 18**; externos ≥ 14; comerciales ≥ 18 |
@@ -33,6 +33,7 @@
 | **LSSI** | Entrega y D-7 = **servicio**, no comercial. Cookies de Nexo exentas (22.2) | Correos sin una sola línea promocional; BotID en el §12 de la política antes de encender la pública |
 | **P-2** chat visible | Base **6.1.b** (mismo responsable); exige **informar antes** | Solo los mensajes **posteriores** al aviso; línea fija en la hoja del chat |
 | **P-4** política | Redactada en §10 | Versión nueva, aviso en la app y aceptación del dueño |
+| **Formulario sin correo** (§12, 30-nov) | **Sin doble confirmación: lícito** para el informe (ninguna norma la exige; sin correo no hay entrega equivocada). **(a) «Avísame por correo»: NO** mientras no se envíe correo (5.1.c). **(b) «Avisos de Nexo» sin verificar: lícito guardarlo, NO enviar** hasta verificar (7.1) | (a) solo se **muestra** cuando haya enviador. (b) primer correo = petición de confirmación; sin verificar no sale nada comercial y el contacto muere con su petición. Resend, hoy **sin uso** |
 
 ## 1. AB-13 · Art. 22 y la D-7 que sale sola
 
@@ -325,7 +326,7 @@ hechos**: si no, diría cosas que no son ciertas (art. 5.1.a).
 >
 > **Tus derechos.** Los del punto 10. Con cuenta, «Descargar mis datos» ya trae tus informes y el chat; sin cuenta, escribe a {CONTACTO} con el código de tu PDF.
 >
-> {pública} **Desde la página pública:** lo de TEXTOS §6.1 (doble confirmación, 72 h sin confirmar, correo de entrega y de 7 días antes, comerciales solo con su casilla y desde 18).
+> {pública} **Desde la página pública:** lo de TEXTOS §6.1 (enlace personal en pantalla, sin correo obligatorio; «Avisos de Nexo» solo con su casilla, desde 18 y sin enviar nada hasta confirmar el correo). *Antes del 30-nov decía «doble confirmación, 72 h sin confirmar, correo de entrega y de 7 días antes»: sustituido por §12.*
 
 Además: §9 (plazos), una línea que mande aquí; §6, la fila de Anthropic con la entidad irlandesa
 y las cláusulas tipo; §12, al encender la pública, BotID como técnica de seguridad.
@@ -358,3 +359,196 @@ Claude **con menores** (condiciones de Anthropic); (5) las preguntas de salud se
 texto; (6) la D-7 puede salir con **prosa de la IA sin revisar**, contra P-1; (7) el PDF del
 externo **no informa** (art. 13; LOPDGDD 74.a); (8) Anthropic: cuenta comercial y garantía de la
 transferencia **sin confirmar ni apuntar**.
+
+## 12. El formulario sin correo (30-nov-2026)
+
+**Decisión del dueño (30-nov):** «directamente en pantalla, todo ahí, fácil, sencillo». Hoy **no
+se manda ningún correo**. Al pulsar «Pedir mi informe» la petición queda **pedida en firme**, su
+expediente sale en la bandeja de Competiciones del entrenador como «Solicitado» y la persona ve
+en pantalla su **enlace personal** (`/preparar/mis-datos/<secreto de 64 hex>`, «Copiar enlace»,
+«Guárdalo: es tu acceso»). En la base solo queda la **huella** del secreto. Con el enlace ve el
+estado (pendiente, listo o rechazado con el motivo corto del entrenador), el informe cuando él lo
+aprueba y lo entrega (canal «en su enlace»), la calculadora del peso (solo mayores de edad; el
+peso no sale del navegador, `VALIDACION-PESO.md`), imprimir o guardar en PDF y sus derechos: ver,
+descargar (JSON), quitar la D-7, retirar «Avisos de Nexo» y borrar todo. Lo demás (rectificar,
+oponerse, limitar), escribiendo a {CONTACTO}. La RPC de confirmación se retira (devuelve
+`retirada`) y el plazo de 72 h sin confirmar desaparece: no se guarda nada sin confirmar.
+
+El correo es **opcional** y solo se guarda si se marca una casilla que lo necesita: **(a)**
+«Avísame por correo cuando esté listo» (opción del servicio, 6.1.b, en `peticiones_informe.email`;
+sin ella, un relleno interno no enrutable `p<32 hex>@sin-correo.invalid`); **(b)** «Avisos de
+Nexo» (comercial, 6.1.a y LSSI 21; solo 18+; versión `pc-nexo-borrador-2026-11-30.1`, tipo
+`comunicaciones_entrenador`; el contacto va **aparte**, en `destinatarios_comerciales`, con
+correo y carrera, y la petición solo guarda el puntero interno `comercial_id`;
+`correo_verificado_at` queda en NULL). Responsable y encargados, **sin cambios** (§3).
+
+### Fuentes leídas hoy (30-nov)
+
+| Fuente | Versión | Cómo |
+|---|---|---|
+| LSSI, Ley 34/2002 (BOE-A-2002-13758) | consolidada, **última actualización 23-01-2025** (la misma de §8) | BOE, leído: arts. 20.1, 21.1, 21.2, 22.1, 38.3.c, 38.4.d, 45 y anexo f) |
+| LOPDGDD, LO 3/2018 (BOE-A-2018-16673) | consolidada, **última actualización 27-12-2025** | BOE, leído: arts. 6.1-6.3, 7.1-7.2, 11.1-11.2 y 32.1-32.2 |
+| RGPD, Reglamento (UE) 2016/679 | texto del DO en el BOE (DOUE-L-2016-80807); **sin reformas en vigor** (el ómnibus sigue en trílogo, como en la cabecera) | BOE, leído: arts. 5.1.c, 5.1.e y 7.1 y considerando 42. Arts. 11.2, 12.2, 12.6, 17 y 25.2, del texto conocido, **sin releer hoy** |
+| CEPD, Directrices 05/2020 sobre el consentimiento | **v1.1, 4-5-2020** (versión inglesa, copia de la autoridad rumana) | PDF leído: §§ 104-111 («Demonstrate consent») |
+| AEPD, resoluciones sobre comerciales sin consentimiento | — | Solo los extractos de un buscador (p. ej. E/06761/2016: art. 38.4.d por falta de consentimiento; PS/00574/2023: el responsable aporta pruebas de las bajas). **No** se ha encontrado ninguna que exija la doble confirmación |
+
+### 12.1 Sin doble confirmación: ¿se puede?
+
+**Norma.** Ni el RGPD ni la LSSI ni la LOPDGDD **exigen** la doble confirmación. El informe va por
+**6.1.b** (lo pide la persona): no es un consentimiento y no hay nada que demostrar del art. 7.
+RGPD 5.1.d, 5.1.f y 32 (que nada llegue a quien no debe). Art. 12.2 (facilitar los derechos) y
+12.6 (dudas razonables sobre la identidad); art. 11.2 (si el responsable **no puede** identificar
+al interesado, se lo dice y los arts. 15 a 20 no aplican salvo que el interesado aporte más datos).
+
+**Veredicto. Lícito, y mejor que antes en dos puntos.** La doble confirmación del CHECKLIST §B
+se puso por tres razones: probar lo comercial, no mandar el informe a un extraño y la entrega del
+correo. Sin correo, la segunda desaparece (el informe solo lo ve quien tiene el enlace, que es
+quien lo pidió: R-05 baja), la tercera también, y la primera se traslada a (b) (§12.3). Además se
+guarda menos: ni correo obligatorio ni filas sin confirmar.
+
+**El enlace personal como llave.** Quien tiene el enlace es, a efectos del art. 12.6, quien pidió:
+basta para ver, descargar, borrar y retirar. Como solo se guarda la huella, **nadie puede
+recuperarlo**: si lo pierde, el responsable no puede saber cuál es su petición y entra el art.
+11.2. Eso no es ilegal, pero **hay que decirlo** en la pantalla de éxito (5.1.a y 12.1): que no se
+puede recuperar y que, sin él, todo se borra solo a los 30 días de la carrera.
+
+**Lo conservador.** (1) La frase de «si lo pierdes» en la pantalla de éxito (TEXTOS §1.3). (2) El
+secreto fuera de los registros y `Referrer-Policy: no-referrer` en `/preparar/*`
+(SEGURIDAD-FORMULARIO S-09 y S-10). (3) El motivo del rechazo que escribe el entrenador, **corto y
+sin salud** (lo lee quien tenga el enlace).
+
+**Riesgo que queda.** Bajo: el enlace es un portador (quien lo reciba reenviado lo ve todo y puede
+borrar). Va a la EIPD en R-11 y R-13.
+
+### 12.2 (a) «Avísame por correo cuando esté listo»
+
+**Norma.** RGPD 5.1.b (fines determinados), **5.1.c** (datos «limitados a lo necesario en
+relación con los fines»), 5.1.e (no más tiempo del necesario), 5.1.a (lealtad) y 25.2 (por
+defecto, solo los datos necesarios para cada fin).
+
+**Veredicto. NO, tal como está hoy.** La base 6.1.b vale y el plazo (con la petición) también, pero
+el fin **no se cumple**: hoy no se manda ningún correo y no hay fecha para que se mande. Guardar el
+correo «para cuando se activen los avisos» es guardarlo para un fin que el servicio no presta, y
+puede no prestar nunca durante la vida de la petición: no es necesario (5.1.c). El texto honesto
+(«hoy no se manda») no lo arregla: pedirlo no convierte en necesario un dato que no lo es. Y una
+casilla que dice «avísame» y no avisa invita al error (5.1.a).
+
+**Lo conservador (la alternativa).** La casilla (a) **no se muestra** mientras no haya enviador de
+correo (la misma condición que hoy devuelve `sin_proveedor`). Cuando lo haya, **OK con estas
+condiciones**: (1) el correo solo para ese aviso y borrado con la petición (30 días tras la
+carrera, 12 meses como mucho); (2) el aviso **sin el enlace personal ni nada del informe** (si el
+correo era de otro, que no lo abra): «Tu informe de {carrera} está listo: ábrelo con tu enlace
+personal»; (3) nada promocional (§8); (4) el enviador descarta cualquier `@sin-correo.invalid`.
+Hasta entonces, el aviso es el propio enlace. **Si el dueño prefiere mostrarla ya**, el riesgo
+práctico es bajo (un correo, nada sensible, borrado con la petición), pero es incumplimiento del
+5.1.c y aquí no se valida.
+
+**El relleno `p<32 hex>@sin-correo.invalid`.** No es dato personal (no dice nada de nadie; `.invalid`
+es un dominio reservado que no entrega). Condición: la descarga (JSON), la pantalla del enlace y la
+bandeja del entrenador dicen «sin correo», no el relleno (5.1.d).
+
+**El caso del correo repetido.** Si ese correo ya tiene una petición de esa carrera con ese
+entrenador, la nueva se guarda **sin** correo y la pantalla no lo dice (S-03, enumeración): **OK**,
+es menos dato. Cuando haya enviador, esa persona no recibirá aviso de la segunda: se acepta (el
+aviso está en su enlace).
+
+**El entrenador no necesita ver ese correo** (art. 25.2): en la bandeja, «aviso por correo: sí/no».
+
+### 12.3 (b) «Avisos de Nexo», sin verificar el correo
+
+**Norma.** LSSI art. 21.1: prohíbe los comerciales por correo «que previamente no hubieran sido
+solicitadas o expresamente autorizadas por los destinatarios». Art. 22.1 (retirada sencilla y
+gratuita, con una dirección electrónica válida en cada correo). Art. 38.3.c (envío masivo o
+insistente sin el art. 21: grave), 38.4.d (leve) y 45 (prescriben a los dos años las graves y a los
+seis meses las leves). RGPD 4.11, 7.1 (el responsable debe poder demostrar que el interesado
+consintió), 7.2, 7.3, 7.4 y considerando 42. LOPDGDD 6.2 y 6.3. CEPD 05/2020 §§ 104-108: la carga
+de la prueba es del responsable, el RGPD no dice cómo («The GDPR does not prescribe exactly how
+this must be done», § 107), y vale guardar la sesión, el texto mostrado y el flujo, sin recoger más
+de lo necesario (§ 106 y § 108).
+
+**Veredicto. OK con condiciones.**
+- **Recoger la casilla sin verificar el correo: lícito.** La ley española no pide doble
+  confirmación. La casilla aparte, sin marcar, con el mismo peso, solo 18+, que no condiciona el
+  informe, con su texto literal y su versión guardados por petición, es un consentimiento válido
+  de **quien la marcó** (4.11, 7.2, 7.4; LOPDGDD 6.3; LSSI 21.1, «expresamente autorizadas»).
+- **Pero no prueba lo que hay que probar.** El art. 7.1 pide demostrar que consintió **el
+  interesado**, que para un correo es **quien lo controla**. Si alguien escribe el correo de otro,
+  la prueba guardada demuestra que *alguien* marcó la casilla, no que el dueño del correo quiera
+  publicidad; y mandarle un comercial sería un envío no autorizado (LSSI 21.1 y 38.4.d).
+- **Regla obligatoria (la conservadora): sin correo verificado, no sale nada comercial.**
+  `correo_verificado_at` en NULL = nada comercial. El **primer** correo que se mande a un contacto,
+  cuando haya proveedor, es **una petición de confirmación**, sin una línea promocional (si la
+  llevara sería comercial, anexo f), una sola vez. Si no confirma en **72 h**, el contacto se
+  borra (sin huella en la lista de exclusión: no es una baja). Esto cierra a la vez la prueba del
+  7.1 y el riesgo del correo de un tercero.
+- **El contacto sin verificar muere con su petición.** Mientras no está verificado, la única forma
+  de retirarlo sin escribir es el enlace personal (`comercial_id`). Si la petición se borra (30 días
+  tras la carrera, o «Borrar todo») y el contacto sigue, quedaría el correo de alguien, quizá un
+  tercero, sin forma sencilla de quitarlo (7.3; LSSI 22.1). Por eso: **contacto sin verificar, se
+  borra con su petición** (o a los 12 meses, lo que llegue antes). Verificado, sigue sus 12 meses o
+  hasta la baja, y entonces cada correo lleva su enlace de baja.
+- **Aparte del informe.** Solo correo y carrera; ni respuestas ni nivel (5.1.b y 5.1.c; C-06);
+  `comercial_id` no lo ve el entrenador. **OK.**
+- **El texto.** Informado y específico: quién (el entrenador), por qué medio (correo), de qué (Nexo,
+  sus planes y plazas), que el plan llega igual y cómo retirarlo. **Dos condiciones:** (1) los
+  correos los manda **el entrenador**, de **sus** servicios: si los titulares usaran la lista para
+  vender la plataforma a otros entrenadores, serían responsables de eso (art. 28.10; §3) y haría
+  falta otro consentimiento; (2) «Nexo» en la página pública sigue pendiente de la búsqueda de
+  marca (DU-13): si cambia el nombre, cambia el texto y la versión.
+- **Retirada.** Desde el enlace personal («Darme de baja de los avisos de Nexo», texto guardado),
+  con el enlace de baja de cada correo y escribiendo a {CONTACTO}: **OK** (7.3; LSSI 22.1). La baja
+  pone la huella del correo en la lista de exclusión (C-04).
+- **Prueba bloqueada.** La fila de `consentimientos` (texto literal, versión, fecha) y, cuando la
+  haya, la fecha de verificación, **bloqueadas 3 años** tras el borrado (LOPDGDD 32; los 2 años de
+  la LSSI 45 quedan dentro).
+
+**Riesgo que queda.** Bajo: hasta que haya proveedor, en la base puede haber correos de terceros
+escritos por otros, sin que se les mande nada y borrados con la petición. Va a la EIPD como R-26.
+
+### 12.4 Menores (sin cambios)
+
+LOPDGDD 7.1: el tratamiento de los datos de un menor solo puede fundarse en su consentimiento
+«cuando sea mayor de catorce años». Con menos de 14, **no se guarda nada** (ni correo); de 14 a 17,
+informe sí (6.1.b, §6) y **sin** la casilla (b) (la base la rechaza); (a), cuando exista, sí (es
+servicio). Comerciales solo 18+, más que la ley, a propósito. **OK.**
+
+### 12.5 Contra el abuso, sin confirmación
+
+**Norma.** RGPD 32 (seguridad y disponibilidad) y 5.1.c (la IP, con huella y lo justo).
+
+**Veredicto. OK.** Sin confirmación, una petición falsa entra directa en la bandeja del entrenador,
+así que los topes bajan (S-01): por IP **3 por hora y 6 al día** (antes 5 y 10); global **30 por
+hora y 120 al día** (antes 100 y 300); por correo **3 al día, solo si hay correo**. IP con huella
+HMAC y agrupada por /64; trampa, hora firmada y BotID siguen. Un bot detectado recibe un **error
+genérico** (ya no hay pantalla de «enviado» que fingir): es más honesto (5.1.a), pero el error debe
+dar {CONTACTO} por si es una persona. El contador por correo usa una huella, no el correo en claro.
+
+**Riesgo que queda.** Bajo: una bandeja con peticiones falsas (molestia, sin datos de nadie). R-27.
+
+### 12.6 La primera capa (TEXTOS §1.1)
+
+LOPDGDD 11.2 pide como mínimo responsable, finalidad, derechos y, si hay perfiles, decirlo. Las
+filas nuevas (responsable y contacto; para qué; por qué; quién más; perfil; cuánto tiempo; tus
+derechos; más información) lo cumplen. **OK**, con un ajuste: lo de (a) solo cuando la casilla
+exista (§12.2). Texto en TEXTOS §1.1.
+
+### 12.7 Resend en la lista de subencargados
+
+Hoy **no recibe ningún dato**: no es subencargado en acto. **No se nombra** en la primera capa ni
+en «Quién más» de la política (nombrar a quien no trata datos también es inexacto, 5.1.a); se queda
+en el contrato (§3.3, «Resend cuando se active») y en REGISTRO §3 marcado «sin uso hoy». Antes del
+primer correo: su DPA, la transferencia a EE. UU. apuntada (J-04), **aviso con 15 días** a los
+entrenadores (cláusula 6 de §3.3) y versión nueva de la política.
+
+### 12.8 Lo que tiene que cambiar el código para que esto sea lícito
+
+| # | Dónde | Cambio |
+|---|---|---|
+| 1 | Formulario público (Nexo) | La casilla (a) **no se pinta** mientras no haya enviador de correo (la misma condición que `sin_proveedor`); sin (a) ni (b), no se pide el correo |
+| 2 | Purga (`preparar_carrera_purgar`) | Un `destinatarios_comerciales` con `correo_verificado_at` NULL se borra **con su petición** («Borrar todo» o 30 días tras la carrera) o a los 12 meses, lo que antes |
+| 3 | Futuro enviador | Nada comercial a un contacto sin `correo_verificado_at`; el primer correo es la confirmación (sin promoción, una vez); sin confirmar en 72 h, borrado sin huella de exclusión. Descartar `@sin-correo.invalid`. El aviso de (a) sin enlace personal ni datos del informe |
+| 4 | Pantalla de éxito | La frase «no podemos recuperarlo; sin él, se borra solo a los 30 días de la carrera» (TEXTOS §1.3) |
+| 5 | Descarga JSON, enlace y bandeja | «sin correo» en vez del relleno; la bandeja del entrenador **sin** el correo de (a) (solo sí/no) y sin `comercial_id` |
+| 6 | Error de bot | Genérico, con {CONTACTO} |
+| 7 | `lib/consentimientos/textos.ts` | Versión `pc-nexo-borrador-2026-11-30.1` con el texto literal de TEXTOS §1.2; el de la retirada, «Darme de baja de los avisos de Nexo» |
+| 8 | Política de Nexo (`privacidad`, apartado 14) | La parte {pública} de §10 con este flujo y versión nueva, **antes** de encender la página |

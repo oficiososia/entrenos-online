@@ -4,7 +4,8 @@
  * OpenFreeMap; los proveedores salen de `lib/mapa/proveedores.ts` (un sitio).
  * El del RECORRIDO ya no se pinta aquí: es un SVG de la línea y la base del
  * catálogo (MAPA-RECORRIDO.md), el mismo en la app, en el PDF y en Nexo. La atribución la pinta
- * MapLibre DENTRO de la imagen, sin plegar.
+ * MapLibre DENTRO de la imagen, sin plegar. Los pines amontonados se separan
+ * (`lib/preparacion-carrera/mapa/separar-pines.ts`) y una raya los une con su sitio.
  *
  * MapLibre se sirve desde `node_modules` con un servidor local de un solo uso
  * (127.0.0.1, puerto libre): el módulo y su worker necesitan un origen http.
@@ -20,6 +21,7 @@ import type { Browser } from "@playwright/test";
 
 import { ESTILOS_DEL_MAPA } from "@/lib/mapa/proveedores";
 import type { PuntoDelMapa } from "@/lib/preparacion-carrera/guia-carrera";
+import { separarPines } from "@/lib/preparacion-carrera/mapa/separar-pines";
 
 export interface PeticionDeMapa {
   /** Tamaño en píxeles CSS (la imagen sale al doble). */
@@ -46,20 +48,40 @@ html,body{margin:0;padding:0;background:#efece5}
 import * as gl from "/maplibre-gl.mjs";
 gl.setWorkerUrl("/maplibre-gl-worker.mjs");
 const COLOR = { salida: "#121a26", meta: "#b08a4a", hotel: "#2a4a7a", supermercado: "#7d5f2c", farmacia: "#147739", urgencias: "#c30000", estacion: "#0b5ee7", atraccion: "#5b6270", aparcamiento: "#5b6270", fuente: "#0891b2", parque: "#16a34a" };
+// 1) Encuadrar y MEDIR: dónde cae cada punto en la imagen (px CSS).
 window.pintar = (cfg) => new Promise((ok, mal) => {
   const map = new gl.Map({ container: "mapa", style: ${JSON.stringify(estilo)}, bounds: cfg.caja, fitBoundsOptions: { padding: cfg.margen }, attributionControl: { compact: false }, interactive: false, fadeDuration: 0, pixelRatio: 2, canvasContextAttributes: { preserveDrawingBuffer: true } });
+  window.__mapa = map;
   const t = setTimeout(() => mal(new Error("el mapa no terminó en 45 s")), 45000);
   map.on("error", (e) => console.log("mapa:", e && e.error && e.error.message));
-  map.on("load", () => {
-    for (const p of cfg.puntos) {
-      const el = document.createElement("div");
-      if (p.n === null) { el.className = "etiqueta"; el.textContent = p.clase === "salida" ? "SALIDA" : "META"; }
-      else { el.className = "pin"; el.textContent = String(p.n); }
-      el.style.background = COLOR[p.clase] || "#121a26";
-      new gl.Marker({ element: el, anchor: p.n === null ? (p.clase === "meta" ? "top" : "bottom") : "center", offset: p.n === null ? [0, p.clase === "meta" ? 6 : -6] : [0, 0] }).setLngLat([p.lon, p.lat]).addTo(map);
+  map.on("load", () => { clearTimeout(t); ok(cfg.puntos.map((p) => { const q = map.project([p.lon, p.lat]); return { x: q.x, y: q.y }; })); });
+});
+// 2) MARCAR: cada pin en su sitio ya separado (separar-pines.ts); si se apartó, una raya y un punto en su sitio real.
+window.marcar = (cfg) => new Promise((ok) => {
+  const map = window.__mapa;
+  const rayas = [];
+  cfg.puntos.forEach((p, i) => {
+    const c = cfg.colocados[i];
+    const el = document.createElement("div");
+    if (p.n === null) { el.className = "etiqueta"; el.textContent = p.clase === "salida" ? "SALIDA" : "META"; }
+    else { el.className = "pin"; el.textContent = String(p.n); }
+    el.style.background = COLOR[p.clase] || "#121a26";
+    const o = cfg.medidos[i];
+    const desplazado = p.n !== null ? [c.x - o.x, c.y - o.y] : [0, 0];
+    new gl.Marker({ element: el, anchor: p.n === null ? (p.clase === "meta" ? "top" : "bottom") : "center", offset: p.n === null ? [0, p.clase === "meta" ? 6 : -6] : desplazado }).setLngLat([p.lon, p.lat]).addTo(map);
+    if (p.n !== null && c.movido) {
+      const fin = map.unproject([c.x, c.y]);
+      rayas.push({ type: "Feature", properties: { color: COLOR[p.clase] || "#121a26" }, geometry: { type: "LineString", coordinates: [[p.lon, p.lat], [fin.lng, fin.lat]] } });
+      rayas.push({ type: "Feature", properties: { color: COLOR[p.clase] || "#121a26" }, geometry: { type: "Point", coordinates: [p.lon, p.lat] } });
     }
-    map.once("idle", () => { clearTimeout(t); ok(true); });
   });
+  if (rayas.length > 0) {
+    map.addSource("rayas", { type: "geojson", data: { type: "FeatureCollection", features: rayas } });
+    map.addLayer({ id: "rayas", type: "line", source: "rayas", filter: ["==", ["geometry-type"], "LineString"], paint: { "line-color": ["get", "color"], "line-width": 2, "line-opacity": 0.9 } });
+    map.addLayer({ id: "sitios", type: "circle", source: "rayas", filter: ["==", ["geometry-type"], "Point"], paint: { "circle-radius": 4, "circle-color": ["get", "color"], "circle-stroke-color": "#fff", "circle-stroke-width": 1.5 } });
+  }
+  map.once("idle", () => ok(true));
+  map.triggerRepaint();
 });
 </script></body></html>`;
 
@@ -126,11 +148,19 @@ export async function pintarMapas(navegador: Browser, peticiones: PeticionDeMapa
       try {
         await pagina.goto(`${origen}/`, { waitUntil: "load" });
         await pagina.waitForFunction(() => typeof (window as unknown as { pintar?: unknown }).pintar === "function", null, { timeout: 15_000 });
-        await pagina.evaluate((cfg) => (window as unknown as { pintar: (c: unknown) => Promise<boolean> }).pintar(cfg), {
+        const medidos = await pagina.evaluate((cfg) => (window as unknown as { pintar: (c: unknown) => Promise<Array<{ x: number; y: number }>> }).pintar(cfg), {
           caja,
           margen: Math.round(Math.min(p.ancho, p.alto) * 0.14),
           puntos: p.puntos,
         });
+        // Los pines amontonados, separados (y unidos a su sitio con una raya): ninguno tapa a otro ni a la SALIDA o la META.
+        const colocados = separarPines(
+          p.puntos.map((x, i) => ({ x: medidos[i]!.x, y: medidos[i]!.y, tipo: x.n === null ? (x.clase === "meta" ? "meta" : "salida") : "pin" })),
+          { ancho: p.ancho, alto: p.alto },
+        );
+        const movidos = colocados.filter((c) => c.movido).length;
+        if (movidos > 0) console.log(`  · alrededores: ${movidos} pines apartados de su sitio (con raya)`);
+        await pagina.evaluate((cfg) => (window as unknown as { marcar: (c: unknown) => Promise<boolean> }).marcar(cfg), { puntos: p.puntos, medidos, colocados });
         fuera.push(await pagina.screenshot({ type: "png" }));
       } catch (e) {
         console.warn(`  (mapa sin pintar: ${e instanceof Error ? e.message.split("\n")[0] : e})`);

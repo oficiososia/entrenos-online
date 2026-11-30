@@ -16,6 +16,12 @@
 > prueba **por petición**, sin ficha (decisión de diseño del producto,
 > `CHECKLIST.md` A-06).
 >
+> **Revisión del 30-nov-2026 (formulario sin correo, decisión del dueño; validado en
+> [`VALIDACION-DATOS.md`](VALIDACION-DATOS.md) §12).** Ya no hay doble confirmación ni correo
+> obligatorio: la persona se lleva en pantalla su **enlace personal**. Cambian §1.1, §1.2, §1.3,
+> §2 (hoy no sale ningún correo), §2.4 y §6.1. La casilla comercial pasa a ser **«Avisos de
+> Nexo»**, versión `pc-nexo-borrador-2026-11-30.1` (sustituye a `pc-comercial-2026-11-27.1`).
+>
 > Marcas: ⚖️ **AB-nn** · 🟧 **DU-nn** · **[VERIFICAR]**.
 
 ## 1. En el formulario (primera capa)
@@ -29,16 +35,22 @@ básica); WP260 rev.01 §§ 35-38 (enfoque por capas).
 
 **Información básica sobre protección de datos**
 
+*Versión del 30-nov (sustituye a la del 27-nov, que hablaba de enviar el informe por correo,
+de 72 horas sin confirmar y de «correos comerciales»).*
+
 | | |
 |---|---|
 | **Responsable** | {RESPONSABLE}, entrenador. Contacto: {CONTACTO}. |
-| **Para qué** | Preparar tu informe para la carrera que eliges, enviártelo y actualizarlo 7 días antes con la previsión del tiempo. Si marcas la casilla de correos comerciales, también enviarte información de los servicios de {RESPONSABLE}. |
-| **Por qué podemos** | Porque nos pides el informe (art. 6.1.b del RGPD). Los correos comerciales, solo con tu consentimiento (art. 6.1.a del RGPD y art. 21 de la LSSI), que puedes retirar cuando quieras. |
-| **Quién más los trata** | Nadie los recibe para sus propios fines. Los tratan por encargo del entrenador quienes mantienen la plataforma y sus proveedores (alojamiento, base de datos, correo y la inteligencia artificial de Anthropic), algunos en EE. UU. con las garantías del RGPD. **La IA no recibe tu nombre ni tu correo.** |
+| **Para qué** | Preparar tu plan para la carrera que eliges; tu entrenador lo revisa antes de dártelo y lo ves en tu **enlace personal**. Si dejas marcada la casilla, lo actualizamos 7 días antes con la previsión del tiempo. {Solo si existe la casilla (a):} Tu correo, solo si pides que te avisemos cuando esté listo. «Avisos de Nexo», solo si marcas su casilla. |
+| **Por qué podemos** | Porque nos pides el plan (art. 6.1.b del RGPD). Avisos de Nexo: tu consentimiento (art. 6.1.a del RGPD y art. 21 de la LSSI), que puedes retirar cuando quieras. |
+| **Quién más los trata** | Nadie los recibe para sus propios fines. Los tratan por encargo del entrenador quienes mantienen la plataforma y sus proveedores (alojamiento, base de datos y la inteligencia artificial de Anthropic), algunos en EE. UU. con las garantías del RGPD (cláusulas contractuales tipo). **La IA nunca recibe tu nombre ni tu correo.** |
 | **Perfil** | Las cifras se adaptan a tu objetivo y a tu nivel. No se toma ninguna decisión automática que te afecte. |
-| **Cuánto tiempo** | Hasta 30 días después de tu carrera, y nunca más de 12 meses. Si no confirmas tu correo, 72 horas. Correos comerciales: 12 meses o hasta que te des de baja. |
-| **Tus derechos** | Ver, corregir, borrar, oponerte, limitar o llevarte tus datos, y retirar tu consentimiento, con el enlace que va en cada correo o escribiendo a {CONTACTO}. Puedes reclamar ante la Agencia Española de Protección de Datos (aepd.es). |
+| **Cuánto tiempo** | Hasta 30 días después de tu carrera, y nunca más de 12 meses. Avisos de Nexo: 12 meses o hasta que lo retires. |
+| **Tus derechos** | Desde tu enlace personal: ver y descargar tus datos, borrarlos y retirar Avisos de Nexo. Para corregir, oponerte o limitar, escribe a {CONTACTO}. Puedes reclamar ante la Agencia Española de Protección de Datos (aepd.es). |
 | **Más información** | [Política de privacidad › Preparar la carrera]({enlace a /privacidad#preparar-carrera}) |
+
+La fila «Para qué» lleva la frase del correo **solo** cuando exista la casilla (a), que hoy no se
+muestra (`VALIDACION-DATOS.md` §12.2). Resend no se nombra mientras no reciba datos (§12.7).
 
 ### 1.2 Las preguntas de control y las casillas (en este orden)
 
@@ -50,7 +62,8 @@ básica); WP260 rev.01 §§ 35-38 (enfoque por capas).
 - *Menos de 14* → no se envía nada y se muestra: «Con menos de 14 años no podemos
   preparar el informe desde aquí. Pídeselo a tu entrenador o habla con tu madre, padre o
   tutor.» (LOPDGDD art. 7.1; RGPD art. 8.)
-- *Entre 14 y 17* → el formulario sigue, **sin** la casilla comercial (⚖️ **AB-05**).
+- *Entre 14 y 17* → el formulario sigue, **sin** la casilla «Avisos de Nexo» (la base la
+  rechaza aunque llegue; ⚖️ **AB-05**, cerrado en `VALIDACION-DATOS.md` §6 y §12.4).
 
 **Casilla 1 — condiciones del informe** (obligatoria, **sin marcar**). No es un
 consentimiento: la base del informe es la petición (6.1.b); la casilla deja constancia de
@@ -60,9 +73,11 @@ que ha leído la información y el descargo.
 > informe]({enlace §5}). Entiendo que el informe es una **pauta orientativa general, no
 > consejo médico ni dietético**.
 
-**Casilla 1b — solo en la versión B** (🟧 **DU-01**; aparece **solo** si rellena el
-peso; obligatoria para usar el peso, no para pedir el informe). Consentimiento explícito,
-RGPD art. 9.2.a; Directrices EDPB 05/2020 §§ 91-98:
+**Casilla 1b — solo en la versión B. No se usa (`VALIDACION-PESO.md`, 30-nov):** el peso no
+se pide ni se recibe; con su peso, la cuenta la hace su navegador (§4.5). Se queda escrita
+solo por si un día el peso fuera al servidor. (🟧 **DU-01** cerrado; aparecería **solo** si
+rellena el peso; obligatoria para usar el peso, no para pedir el informe). Consentimiento
+explícito, RGPD art. 9.2.a; Directrices EDPB 05/2020 §§ 91-98:
 
 > ☐ Doy mi consentimiento explícito para que se use **mi peso**, que es un dato de salud,
 > **solo** para calcular los hidratos de los días previos de este informe. No se envía a
@@ -72,34 +87,72 @@ RGPD art. 9.2.a; Directrices EDPB 05/2020 §§ 91-98:
 **Actualización D-7** (marcada por defecto, porque es parte del servicio pedido; se puede
 quitar):
 
-> ☑ Mándame el informe actualizado 7 días antes de la carrera, con la previsión del
-> tiempo.
+> ☑ Actualiza mi plan 7 días antes de la carrera, con la previsión del tiempo (lo verás
+> en mi enlace personal).
 
-**Casilla 2 — comunicaciones comerciales** (opcional, **sin marcar**, separada de las
-demás por espacio y con su propio título; solo para 18+). RGPD arts. 4.11, 7.2 y 7.4 y
-considerando 32; LOPDGDD art. 6.3; LSSI arts. 21.1 y 22.1; TJUE C-673/17 *Planet49*;
-EDPB, Directrices 3/2022 sobre patrones de diseño engañosos (mismo peso visual para
-marcar y no marcar, sin textos que culpabilicen):
+*(Hasta el 30-nov decía «Mándame el informe actualizado…»: hoy no se manda nada por correo.)*
 
-> **¿Quieres saber de {RESPONSABLE}?** (opcional)
+**Casilla (a) — aviso por correo** (opción del **servicio**, 6.1.b; no es un
+consentimiento; sin marcar). **Hoy NO se muestra** (`VALIDACION-DATOS.md` §12.2: guardar un
+correo para un aviso que no se manda incumple el art. 5.1.c). Se pinta solo cuando haya
+enviador de correo, con este texto y el campo del correo debajo:
+
+> ☐ Avísame por correo cuando esté listo. Uso mi correo solo para ese aviso, y se borra
+> con mi petición.
+
+*El texto que proponía el dueño para hoy («hoy ese aviso no se manda por correo… guardamos
+tu correo para cuando se activen los avisos») no se valida: §12.2.*
+
+**Casilla (b) — «Avisos de Nexo»** (comercial; opcional, **sin marcar**, en un bloque
+**aparte** con su propio título y el mismo peso visual para marcar y no marcar; solo 18+;
+versión `pc-nexo-borrador-2026-11-30.1`, tipo `comunicaciones_entrenador`; el texto literal
+se guarda en `consentimientos` por petición). RGPD arts. 4.11, 7.2 y 7.4 y considerando 32;
+LOPDGDD art. 6.3; LSSI arts. 21.1 y 22.1; TJUE C-673/17 *Planet49*; EDPB, Directrices 3/2022
+sobre patrones de diseño engañosos. Con su campo de correo debajo, que solo aparece al marcarla:
+
+> **Avisos de Nexo** (opcional)
 >
-> ☐ Sí, quiero que {RESPONSABLE} me envíe **por correo electrónico** información sobre
-> **sus servicios de entrenamiento** (planes, plazas y novedades). Puedo darme de baja en
-> cualquier momento con el enlace que va en cada correo.
->
-> *Tu informe te llega igual marques o no esta casilla.*
+> ☐ Sí, quiero que {RESPONSABLE} me avise por correo de Nexo, su app de entrenamiento, y
+> de sus planes y plazas. Es aparte de mi plan: lo recibo igual aunque no marque esto.
+> Puedo retirarlo cuando quiera desde mi enlace personal o con el enlace de baja de cada
+> correo.
+
+Texto de la retirada (se guarda igual): «Darme de baja de los avisos de Nexo».
+
+**Regla que va con esta casilla** (`VALIDACION-DATOS.md` §12.3): el correo **no se verifica**
+al pedir, así que **no se manda nada comercial** mientras `correo_verificado_at` sea NULL; el
+primer correo que reciba será una petición de confirmación (§2.1). Sin verificar, el contacto
+se borra con la petición. *Sustituye a la «Casilla 2 — comunicaciones comerciales»
+(`pc-comercial-2026-11-27.1`, «¿Quieres saber de {RESPONSABLE}?»).*
 
 ### 1.3 El botón y lo que pasa después
 
 - Botón: **«Pedir mi informe»** (nunca «Aceptar y suscribirme» ni nada que mezcle las dos
   cosas).
-- Debajo: «Te enviaremos un correo para confirmar tu dirección. Hasta que lo confirmes no
-  preparamos nada, y si no lo confirmas en 72 horas borramos lo que has escrito.»
+- ~~Debajo: «Te enviaremos un correo para confirmar tu dirección…72 horas…»~~ Retirado el
+  30-nov: ya no hay confirmación.
+- **Pantalla de éxito** (la petición ya está en firme y la ve el entrenador):
+
+> **Pedido. Tu entrenador lo prepara y lo revisa antes de dártelo.**
+>
+> Tu enlace personal: `{enlace}` **[Copiar enlace]**
+>
+> **Guárdalo: es tu acceso.** Con él ves cómo va, abres tu plan cuando esté listo y
+> gestionas tus datos. No lo mandamos por correo y **no podemos recuperarlo**: solo
+> guardamos una huella cifrada. Si lo pierdes, no sabremos cuál es tu petición, y se
+> borrará sola 30 días después de la carrera.
+
+- Si BotID lo toma por un robot: «No hemos podido enviar tu petición. Vuelve a intentarlo
+  dentro de un rato o escribe a {CONTACTO}.» (Sin fingir que se envió.)
 
 ## 2. Correos del servicio (no comerciales)
 
+> **30-nov: hoy no sale ningún correo.** El plan, la D-7 y los derechos están en el enlace
+> personal (§1.3 y §2.4). §2.1 a §2.3 se quedan para cuando haya enviador (Resend), con los
+> cambios que se dicen en cada uno.
+
 Ninguno de estos correos puede llevar **ofertas, plazas ni novedades** del entrenador: si
-las llevara, serían comunicaciones comerciales (LSSI anexo f) y necesitarían la casilla 2
+las llevara, serían comunicaciones comerciales (LSSI anexo f) y necesitarían la casilla 2 (desde el 30-nov, «Avisos de Nexo»)
 (⚖️ **AB-06**). Pie común a los cuatro:
 
 > Te escribimos porque pediste un informe de carrera en {enlace a la página}.
@@ -107,6 +160,18 @@ las llevara, serían comunicaciones comerciales (LSSI anexo f) y necesitarían l
 > {enlace a /privacidad#preparar-carrera}. Responsable: {RESPONSABLE} · {CONTACTO}.
 
 ### 2.1 Confirmación del correo (doble confirmación)
+
+*Sustituido el 30-nov como confirmación del informe (ya no hay). Cuando haya enviador, la
+confirmación sirve **solo** para verificar un contacto de «Avisos de Nexo» antes del primer
+comercial (`VALIDACION-DATOS.md` §12.3), con este texto, una sola vez y sin nada promocional:*
+
+> **Asunto:** Confirma que quieres los avisos de Nexo
+>
+> Alguien —esperamos que tú— pidió con esta dirección los avisos de Nexo de {RESPONSABLE}
+> al preparar su plan para {carrera}. Si eres tú: **[Sí, quiero los avisos]**.
+> Si no, no hagas nada: borraremos tu correo en 72 horas y no te volveremos a escribir.
+
+*El texto de abajo es el del 27-nov, ya sin uso:*
 
 > **Asunto:** Confirma tu correo para recibir tu informe de {carrera}
 >
@@ -122,6 +187,11 @@ las llevara, serían comunicaciones comerciales (LSSI anexo f) y necesitarían l
 > volveremos a escribir.
 
 ### 2.2 Entrega del informe
+
+*30-nov: la entrega es **en su enlace**. Cuando exista la casilla (a), el aviso es solo:
+«**Asunto:** Tu plan para {carrera} está listo · Ábrelo con tu enlace personal.» **Sin** el
+enlace personal ni nada del plan (si el correo fuera de otro, que no lo abra;
+`VALIDACION-DATOS.md` §12.2). El texto de abajo es el del 27-nov, ya sin uso:*
 
 > **Asunto:** Tu informe para {carrera}
 >
@@ -149,20 +219,29 @@ tiempo.» Sin cifras (auditoría R-11).
 
 ### 2.4 Página del enlace personal (derechos sin cuenta)
 
-> **Tus datos para {carrera}**
->
-> Lo que tenemos: {lista: correo, nombre, carrera, objetivo, nivel, [peso], fechas, qué
-> casillas marcaste y cuándo}.
-> **[Descargar mis datos]** (fichero JSON) · **[Pedir otro enlace al informe]** ·
-> **[No mandarme la actualización D-7]** · **[Darme de baja de los correos comerciales]**
-> · **[Borrar todo ahora]**
->
-> Para corregir algo u otra petición, escribe a {CONTACTO}. Te contestamos en un mes como
-> máximo (art. 12.3 del RGPD).
+*Versión del 30-nov: es la pantalla de `/preparar/mis-datos/<secreto>`, el único sitio donde
+la persona ve su petición. Sustituye a la del 27-nov (enlace que iba en cada correo).*
 
-«Borrar todo ahora» pide confirmación y deja solo la prueba bloqueada de lo aceptado y,
-si se dio de baja, la huella de su correo en la lista de exclusión (`REGISTRO.md`
-actividad 12).
+> **Tu plan para {carrera}**
+>
+> Estado: {Pendiente: tu entrenador lo está preparando · Listo · No se ha podido hacer:
+> {motivo corto del entrenador}}.
+> {Si está listo:} el plan, **[Imprimir o guardar en PDF]** y, con 18 o más, la calculadora
+> del peso (§4.5).
+>
+> **Tus datos.** Lo que tenemos: la carrera, tus respuestas en tramos, tu tramo de edad, qué
+> casillas marcaste y cuándo{, tu correo para el aviso}. {Si marcó Avisos de Nexo:} Tu correo
+> para los avisos de Nexo se guarda **aparte**, sin tus respuestas.
+> **[Descargar mis datos]** (fichero JSON) · **[Quitar la actualización de 7 días antes]** ·
+> **[Darme de baja de los avisos de Nexo]** · **[Borrar todo]**
+>
+> Para corregir algo, oponerte o limitar el uso, escribe a {CONTACTO}. Te contestamos en un
+> mes como máximo (art. 12.3 del RGPD). Este enlace no se puede recuperar: guárdalo.
+
+«Borrar todo» pide confirmación; borra la petición, el plan y el contacto de Avisos de Nexo
+(si no estaba verificado, se borra sin más; si lo estaba, la huella del correo pasa a la lista
+de exclusión), y deja solo la prueba bloqueada de lo aceptado (`REGISTRO.md` actividad 12). Ni
+el JSON ni la pantalla muestran el relleno `@sin-correo.invalid`: dicen «sin correo».
 
 ## 3. Comunicaciones comerciales (LSSI arts. 20, 21 y 22)
 
@@ -194,7 +273,10 @@ Prohibido: pedir el motivo como condición, pedir iniciar sesión, «baja en 10 
 
 ### 3.3 Lo que el entrenador no puede hacer con la lista
 
-- escribir a quien no marcó la casilla 2 o no la confirmó;
+- escribir a quien no marcó «Avisos de Nexo» o a un correo **sin verificar**
+  (`correo_verificado_at` NULL: solo la confirmación de §2.1, una vez);
+- usar la lista para vender la plataforma a otros entrenadores (eso sería de los titulares,
+  con otro consentimiento; `VALIDACION-DATOS.md` §12.3);
 - escribir a menores de 18;
 - usar el nivel, el objetivo, el peso o cualquier respuesta del informe para elegir a
   quién escribir o qué decirle;
@@ -262,6 +344,26 @@ de la hiponatremia»; «los electrolitos previenen los calambres»; «hidratarse
 golpe de calor»; un «% de deshidratación»; cualquier mención a **perder peso**, déficit
 calórico o restringir comida.
 
+### 4.5 Junto a la calculadora del peso (Nexo y enlace personal; `VALIDACION-PESO.md`)
+
+Encima del campo «Tu peso (kg)», fijo y **sin casilla** (no hay nada que demostrar: el peso no
+nos llega; art. 13 por prudencia). Solo a mayores de edad (`adulto === true` o «18 o más»).
+Vive en `TEXTOS_DE_LA_CALCULADORA` (`lib/preparacion-carrera/informe.ts`, un sitio):
+
+> **Tu peso no sale de este dispositivo.** La cuenta se hace aquí, con la regla general por
+> kilo que aprobó tu entrenador; no se envía, no se guarda y nadie lo ve.
+
+Debajo de la cifra, con la regla y su fuente («Regla general por kilo de tu entrenador:
+carga, 8–10 g por kilo y día (DGE 2020; Jones 2026); comida previa, 1–4 g por kilo
+(DGE 2020).»), la derivación. La misma línea va bajo la **tabla general por kilos** del A4
+(50 · 60 · 70 · 80 · 90 kg):
+
+> Es orientativo: si tienes una enfermedad o un trastorno de la alimentación, consulta
+> antes a tu médico o a un dietista-nutricionista.
+
+Solo la carga (R3) y la comida previa (R4); **nunca** sodio, bebida ni cafeína por kilo; ni
+kcal, ni peso objetivo, ni «dieta» o «plan nutricional».
+
 ## 5. Condiciones del informe (enlazadas desde la casilla 1)
 
 > **Condiciones del informe de preparación de carrera**
@@ -301,15 +403,20 @@ internas a «punto 14»]**. Ancla `#preparar-carrera`.
 >
 > - *Responsable:* {RESPONSABLE}. Los titulares de la plataforma lo tratan por su
 >   encargo (punto 1).
-> - *Qué datos:* tu correo; tu nombre de pila si nos lo das; la carrera; tu objetivo; tu
->   nivel de entrenamiento reciente y los hidratos que ya tomas en entrenos, en tramos; y
->   qué edad tienes en tramos (18 o más, 14-17). {Versión B: tu peso, solo si lo das y
->   marcas su casilla: es un dato de salud.} No te pedimos fecha de nacimiento, sexo,
->   teléfono, dirección ni nada sobre enfermedades o medicación.
-> - *Para qué y por qué:* preparar tu informe, enviártelo y, salvo que lo quites,
->   actualizarlo 7 días antes con la previsión del tiempo. Es lo que pides (art. 6.1.b
->   del RGPD). {Versión B: tu peso, con tu consentimiento explícito (art. 9.2.a), solo
->   para la carga de hidratos de los días previos.}
+> *(30-nov: sin doble confirmación ni correo obligatorio; `VALIDACION-DATOS.md` §12.)*
+>
+> - *Qué datos:* la carrera; tu objetivo; tu nivel de entrenamiento reciente y los
+>   hidratos que ya tomas en entrenos, en tramos; y qué edad tienes en tramos (18 o más,
+>   14-17). Tu correo **solo** si marcas una casilla que lo necesita {(el aviso de que está
+>   listo, cuando exista) o} Avisos de Nexo. No te pedimos tu nombre. No te pedimos fecha de nacimiento, sexo,
+>   teléfono, dirección ni nada sobre enfermedades o medicación. **No recibimos tu
+>   peso.** Si lo escribes en la calculadora del informe, la cuenta se hace en tu
+>   dispositivo y no se envía ni se guarda. {La «Versión B» del peso no se usa:
+>   `VALIDACION-PESO.md`.}
+> - *Para qué y por qué:* preparar tu plan, que tu entrenador lo revise y dártelo en tu
+>   **enlace personal** y, salvo que lo quites, actualizarlo 7 días antes con la previsión
+>   del tiempo. Es lo que pides (art. 6.1.b del RGPD). Al pedirlo, la petición llega a tu
+>   entrenador sin más pasos: no hace falta confirmar nada.
 > - *Cómo se calcula:* las cifras (hidratos por hora, bandas de bebida, ritmos y plan de
 >   los días previos) salen de **reglas** basadas en consensos científicos publicados.
 >   Se adaptan a tu objetivo y tu nivel, lo que el RGPD llama elaborar un perfil, pero
@@ -319,25 +426,28 @@ internas a «punto 14»]**. Ancla `#preparar-carrera`.
 >   cifras. **Solo recibe** la carrera, tus tramos de objetivo y nivel y las cifras ya
 >   calculadas; **nunca** tu nombre, tu correo{, tu peso} ni nada que te identifique, y
 >   no lo usa para entrenar sus modelos **[VERIFICAR con las condiciones de Anthropic, CHECKLIST DU-14]** (punto 6).
-> - *Comunicaciones comerciales:* solo si marcas la casilla (18 o más) y confirmas tu
->   correo, {RESPONSABLE} te enviará por correo información de sus servicios de
->   entrenamiento. Para eso guarda **solo** tu correo, tu nombre de pila y la carrera, no
->   lo que respondiste para el informe. Te das de baja con un toque en cada correo y se
->   aplica al momento. Base: tu consentimiento (art. 6.1.a del RGPD y art. 21 de la LSSI).
-> - *Cuánto tiempo:* si no confirmas tu correo, 72 horas. El informe y tus respuestas,
->   hasta 30 días después de la carrera y nunca más de 12 meses. Los datos para los
->   correos comerciales, 12 meses desde que lo aceptaste o hasta que te des de baja. Si
->   te das de baja, guardamos una huella cifrada de tu correo (no el correo) para no
+> - *Avisos de Nexo:* solo si marcas su casilla (18 o más), {RESPONSABLE} te avisará por
+>   correo de Nexo, su app de entrenamiento, y de sus planes y plazas. Para eso guarda
+>   **solo** tu correo y la carrera, aparte y sin lo que respondiste para el plan. **No te
+>   mandará nada** hasta que confirmes que el correo es tuyo: el primer correo que recibas
+>   será para confirmarlo, y si no lo confirmas en 72 horas lo borramos. Lo retiras desde tu
+>   enlace personal o con el enlace de baja de cada correo, y se aplica al momento. Base: tu
+>   consentimiento (art. 6.1.a del RGPD y art. 21 de la LSSI).
+> - *Cuánto tiempo:* tu petición, tu plan y tus respuestas, hasta 30 días después de la
+>   carrera y nunca más de 12 meses. Avisos de Nexo, 12 meses desde que lo aceptaste o
+>   hasta que lo retires; si aún no habías confirmado tu correo, se borra con tu petición.
+>   Si te das de baja, guardamos una huella cifrada de tu correo (no el correo) para no
 >   volver a escribirte. La prueba de lo que aceptaste y cuándo se guarda bloqueada 3
 >   años (punto 9).
-> - *Tus derechos:* con el **enlace personal** que va en cada correo puedes ver y
->   descargar tus datos, borrarlos, quitar la actualización y darte de baja; para lo
->   demás, {CONTACTO} (punto 10). Como no tienes cuenta, comprobamos que eres tú porque
->   controlas ese correo.
-> - *Menores:* con menos de 14 años no se puede pedir desde la página. Entre 14 y 17, sí
->   el informe, no los correos comerciales.
-> - *Proveedores:* los del punto 6 y, además, {proveedor de correo} para enviar los
->   correos y {protección contra bots} para frenar robots en el formulario.
+> - *Tus derechos:* con tu **enlace personal** puedes ver y descargar tus datos, borrarlos,
+>   quitar la actualización y retirar Avisos de Nexo; para lo demás, {CONTACTO} (punto 10).
+>   Como no tienes cuenta, el enlace es tu llave: solo guardamos una huella, así que si lo
+>   pierdes no podemos saber cuál es tu petición (art. 11.2 del RGPD) y se borra sola.
+> - *Menores:* con menos de 14 años no se puede pedir desde la página y no se guarda nada.
+>   Entre 14 y 17, sí el plan, no Avisos de Nexo.
+> - *Proveedores:* los del punto 6 y {protección contra bots} para frenar robots en el
+>   formulario. Hoy **no** hay proveedor de correo; cuando lo haya, se añade aquí con su
+>   garantía y te lo avisamos antes.
 >
 > **Si eres atleta de Nexo**, tu entrenador puede prepararte el mismo informe para tus
 > carreras con los datos de tu ficha, como parte de tu entrenamiento (punto 2). La
@@ -381,7 +491,10 @@ la titulación y el colegio o registro (art. 10.1.d) **[VERIFICAR]**. 🟧 **DU-
 
 - **En la pantalla de la carrera**: «Preparar mi informe» con el descargo corto (§4.1) y
   un enlace al punto 14 de la política. Sin casilla comercial.
-- **Si el dueño decide usar el peso** (🟧 **DU-10**), versión nueva del consentimiento de
+- **No se usa (`VALIDACION-PESO.md`, 30-nov):** DU-10 = no, mientras la calculadora en el
+  dispositivo (§4.5); `VERSIONES.salud` no cambia y no se vuelve a pedir a nadie. El texto
+  de abajo se queda solo por si un día el peso fuera al servidor.
+- **Si el dueño decidiera usar el peso** (🟧 **DU-10**), versión nueva del consentimiento de
   salud, `salud-AAAA-MM-DD.1` (se vuelve a pedir a todos al entrar):
 
 > Acepto que mi entrenador trate mis datos de salud (lesiones y su evolución, dolor que
@@ -391,5 +504,5 @@ la titulación y el colegio o registro (art. 10.1.d) **[VERIFICAR]**. 🟧 **DU-
 > carreras, incluida la comida y la bebida**. Puedo retirarlo cuando quiera desde Ajustes
 > › Privacidad o escribiendo a {CONTACTO}; desde entonces no se usarán.
 
-  y la misma ampliación en la versión con tutor. Si no se decide, el informe de Nexo usa
-  la tabla por kilos, como el público.
+  y la misma ampliación en la versión con tutor. Mientras no, el informe de Nexo usa
+  la tabla general por kilos y la calculadora local, como el público.

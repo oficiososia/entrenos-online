@@ -1,0 +1,218 @@
+[
+  {
+    "nombre_oficial": "Hyundai Mitja Marató de Barcelona",
+    "distancia": "media",
+    "fecha": "2027-02-14",
+    "fecha_2026": "2026-02-15",
+    "fecha_estado": "confirmada_oficial",
+    "ciudad": "Barcelona",
+    "provincia": "Barcelona",
+    "comunidad": "Cataluña",
+    "web_oficial": "https://mitjamarato.barcelona",
+    "url_reglamento": "https://www.mitjamarato.barcelona/soc-corredor-a/reglament/",
+    "circuito": "Salida en el Passeig de Picasso y meta en el Passeig de Pujades (Parc de la Ciutadella); pasa por el Paral·lel, la Gran Via, el Poblenou, la Diagonal y el litoral",
+    "desnivel_positivo_m": 71,
+    "tipo_circuito": "urbano",
+    "recorrido_gpx_url": null,
+    "avituallamientos": [
+      {
+        "km": "5; 10; 17,5",
+        "da": [
+          "agua",
+          "isotónica (Aquarius)"
+        ]
+      },
+      {
+        "km": "15",
+        "da": [
+          "agua",
+          "isotónica (Aquarius)",
+          "gel Finisher"
+        ]
+      },
+      {
+        "km": "meta",
+        "da": [
+          "agua",
+          "Vitamin Well",
+          "fruta"
+        ]
+      }
+    ],
+    "tiempo_corte": "2 h 45 min",
+    "salida_hora": "08:30",
+    "participantes_aprox": 40000,
+    "sello": "Certificada FCA, RFEA y World Athletics",
+    "fuentes": {
+      "fecha": "https://mitjamarato.barcelona",
+      "salida_hora": "https://www.mitjamarato.barcelona/soc-corredor-a/reglament/",
+      "tiempo_corte": "https://www.mitjamarato.barcelona/soc-corredor-a/reglament/",
+      "participantes_aprox": "https://www.mitjamarato.barcelona/soc-corredor-a/reglament/",
+      "tipo_circuito": "https://www.mitjamarato.barcelona/soc-corredor-a/reglament/",
+      "sello": "https://www.mitjamarato.barcelona/soc-corredor-a/reglament/",
+      "avituallamientos": "https://www.mitjamarato.barcelona/soc-corredor-a/preguntas-frecuentes/",
+      "fecha_2026": "https://www.barcelona.cat/infobarcelona/es/afectaciones-de-la-movilidad-por-el-medio-maraton-barcelona-by-brooks_1601324.html",
+      "url_reglamento": "https://www.mitjamarato.barcelona/soc-corredor-a/reglament/",
+      "circuito": "https://www.barcelona.cat/infobarcelona/es/afectaciones-de-la-movilidad-por-el-medio-maraton-barcelona-by-brooks_1601324.html",
+      "desnivel_positivo_m": "https://www.mitjamarato.barcelona/wp-content/uploads/2026/06/6.4_Mapa-Circuit-franja-3.pdf",
+      "recorrido_planos": "https://www.mitjamarato.barcelona/wp-content/uploads/2026/06/6.4_Mapa-Circuit-franja-3.pdf",
+      "logistica": [
+        "https://www.mitjamarato.barcelona/soc-corredor-a/recorregut/",
+        "https://www.mitjamarato.barcelona/soc-corredor-a/fira-del-corredor-expo-sports/espai-visitant/",
+        "https://www.mitjamarato.barcelona/soc-corredor-a/reglament/"
+      ],
+      "logistica.salida": "https://www.barcelona.cat/infobarcelona/es/afectaciones-de-la-movilidad-por-el-medio-maraton-barcelona-by-brooks_1601324.html",
+      "logistica.meta": "https://www.barcelona.cat/infobarcelona/es/afectaciones-de-la-movilidad-por-el-medio-maraton-barcelona-by-brooks_1601324.html",
+      "logistica.dorsal": "https://www.mitjamarato.barcelona/soc-corredor-a/recollida-de-dorsal/",
+      "logistica.feria": "https://www.mitjamarato.barcelona/soc-corredor-a/fira-del-corredor-expo-sports/espai-visitant/",
+      "logistica.consigna": "https://www.mitjamarato.barcelona/soc-corredor-a/guarda-roba/",
+      "logistica.cajones": "https://www.mitjamarato.barcelona/soc-corredor-a/reglament/",
+      "logistica.transporte": "https://www.barcelona.cat/infobarcelona/es/afectaciones-de-la-movilidad-por-el-medio-maraton-barcelona-by-brooks_1601324.html",
+      "logistica.llegada": "https://www.barcelona.cat/infobarcelona/es/afectaciones-de-la-movilidad-por-el-medio-maraton-barcelona-by-brooks_1601324.html",
+      "logistica.antes_de_salir": "https://www.mitjamarato.barcelona/soc-corredor-a/guarda-roba/",
+      "logistica.tras_la_meta": "https://www.mitjamarato.barcelona/soc-corredor-a/preguntas-frecuentes/"
+    },
+    "notas": "Edición 2027 (domingo 14-feb-2027). Cupo 40.000, agotado en 7 días (web oficial). De 2027 (reglamento 2027 y páginas con cabecera 2027, leídos el 30-11-2026): fecha, salida 08:30 (silla de ruedas 08:25), corte 2h45, cajones por color (cambio hasta el 15-dic-2026), guardarropas por color con sus horas, días de dorsal y avituallamientos de las preguntas frecuentes. De 2026 (plano del recorrido 15/02/2026 y nota del Ayuntamiento de 12-feb-2026): recorrido, salida (Passeig de Picasso) y meta (Passeig de Pujades), desnivel (71 m+ en el plano), avituallamiento de meta (agua, Vitamin Well, fruta), cortes, metro y buses. Fecha 2026 ahora del Ayuntamiento (antes de un agregador). Discrepancias: las preguntas frecuentes dan geles solo en el km 15 y el plano 2026 los pinta en el 10, 15 y 17,5 (se usan las preguntas frecuentes); el reglamento da líquido en 5, 10, 15 y 17,5 y sólido en meta. Dorsal: la página de recogida da viernes 12 y sábado 13 de 09:00 a 20:00 y una tarde de 15:00 a 20:00 «per confirmar»; las preguntas frecuentes dicen jueves 15:00-20:00 y la feria da jueves 11 de 15:00 a 21:00 y viernes y sábado hasta las 21:00: sin resolver, se usan los dos días de la página de recogida. No publicados para 2027: sede de la feria y del dorsal, hora de apertura y cierre de cajones, horas por grupo de salida, puntos de encuentro, transporte. Hay cuatro turnos de guardarropa en tres sitios: la consigna no lleva un único lugar ni horas (van en hechos). Sin GPX oficial: plano en PDF e imagen; los enlaces a Strava y Google Maps de la web no se usan.",
+    "logistica": {
+      "salida": {
+        "lugar": "Passeig de Picasso, junto al Parc de la Ciutadella",
+        "lat": null,
+        "lon": null
+      },
+      "meta": {
+        "lugar": "Passeig de Pujades, junto al Parc de la Ciutadella, Barcelona",
+        "lat": null,
+        "lon": null
+      },
+      "dorsal": {
+        "lugar": "Expo Sports (sede 2027 pendiente de anunciar)",
+        "direccion": null,
+        "dias": [
+          {
+            "fecha": "2027-02-12",
+            "desde": "09:00",
+            "hasta": "20:00"
+          },
+          {
+            "fecha": "2027-02-13",
+            "desde": "09:00",
+            "hasta": "20:00"
+          }
+        ],
+        "url": "https://www.mitjamarato.barcelona/soc-corredor-a/recollida-de-dorsal/"
+      },
+      "feria": {
+        "nombre": "Expo Sports",
+        "lugar": null,
+        "url": "https://www.mitjamarato.barcelona/soc-corredor-a/fira-del-corredor-expo-sports/espai-visitant/"
+      },
+      "consigna": {
+        "lugar": "Tres guardarropas según el color del dorsal: Passeig Picasso, Placeta Vicenç Albert Ballester y Estació del Nord",
+        "cierre": null,
+        "url": "https://www.mitjamarato.barcelona/soc-corredor-a/guarda-roba/"
+      },
+      "cajones": {
+        "abre": null,
+        "cierre": null,
+        "url": "https://www.mitjamarato.barcelona/soc-corredor-a/reglament/"
+      },
+      "transporte": {
+        "nota": "En 2026 el Ayuntamiento recomendó ir en metro: la estación más cercana al recorrido es Arc de Triomf (L1). Muchas líneas de bus se desviaron o recortaron.",
+        "url": "https://www.barcelona.cat/infobarcelona/es/afectaciones-de-la-movilidad-por-el-medio-maraton-barcelona-by-brooks_1601324.html"
+      },
+      "encuentro": null,
+      "llegada": {
+        "hechos": [
+          {
+            "tema": "transporte",
+            "texto": "En 2026: metro recomendado; la estación más cercana al recorrido era Arc de Triomf (L1).",
+            "url": "https://www.barcelona.cat/infobarcelona/es/afectaciones-de-la-movilidad-por-el-medio-maraton-barcelona-by-brooks_1601324.html"
+          },
+          {
+            "tema": "transporte",
+            "texto": "En 2026: decenas de líneas de bus desviadas o recortadas, además del Bus Turístic.",
+            "url": "https://www.barcelona.cat/infobarcelona/es/afectaciones-de-la-movilidad-por-el-medio-maraton-barcelona-by-brooks_1601324.html"
+          },
+          {
+            "tema": "cortes",
+            "texto": "En 2026: todo el recorrido cerrado al coche de 08:30 a 15:30; tramos del Passeig de Picasso y de Pujades, cortados desde el sábado.",
+            "url": "https://www.barcelona.cat/infobarcelona/es/afectaciones-de-la-movilidad-por-el-medio-maraton-barcelona-by-brooks_1601324.html"
+          },
+          {
+            "tema": "hora",
+            "texto": "Salida a las 08:30 en el Passeig de Picasso; la silla de ruedas sale a las 08:25.",
+            "url": "https://www.mitjamarato.barcelona/soc-corredor-a/reglament/"
+          }
+        ]
+      },
+      "antes_de_salir": {
+        "hechos": [
+          {
+            "tema": "consigna",
+            "texto": "Guardarropa A, Passeig Picasso: dorsales élite, subélite, amarillo y rojo; de 07:00 a 12:00.",
+            "url": "https://www.mitjamarato.barcelona/soc-corredor-a/guarda-roba/"
+          },
+          {
+            "tema": "consigna",
+            "texto": "Guardarropa B, Placeta Vicenç Albert Ballester: dorsal azul; de 07:15 a 12:25.",
+            "url": "https://www.mitjamarato.barcelona/soc-corredor-a/guarda-roba/"
+          },
+          {
+            "tema": "consigna",
+            "texto": "Guardarropa C, Estació del Nord: rosa, turquesa y verde de 07:30 a 13:30; naranja, gris y lila de 08:00 a 14:00.",
+            "url": "https://www.mitjamarato.barcelona/soc-corredor-a/guarda-roba/"
+          },
+          {
+            "tema": "consigna",
+            "texto": "Llega cambiado, con el dorsal puesto y la bolsa marcada con su resguardo.",
+            "url": "https://www.mitjamarato.barcelona/soc-corredor-a/guarda-roba/"
+          },
+          {
+            "tema": "cajones",
+            "texto": "Cajones por colores: solo se entra en el del color de tu dorsal; salir desde otro descalifica.",
+            "url": "https://www.mitjamarato.barcelona/soc-corredor-a/reglament/"
+          },
+          {
+            "tema": "cajones",
+            "texto": "Cambio de cajón hasta el 15 de diciembre de 2026, con justificante de marca, desde «Gestiona la teva inscripció».",
+            "url": "https://www.mitjamarato.barcelona/soc-corredor-a/reglament/"
+          },
+          {
+            "tema": "oleadas",
+            "texto": "Salidas escalonadas según el ritmo declarado en la inscripción; no se publican las horas de cada grupo.",
+            "url": "https://www.mitjamarato.barcelona/soc-corredor-a/recorregut/"
+          },
+          {
+            "tema": "cajones",
+            "texto": "Liebres en los cajones de su marca, de 1:20 a 2:05 cada 5 minutos.",
+            "url": "https://www.mitjamarato.barcelona/soc-corredor-a/recorregut/"
+          }
+        ]
+      },
+      "tras_la_meta": {
+        "hechos": [
+          {
+            "tema": "medalla",
+            "texto": "La medalla de finisher se recoge pasado el último avituallamiento; grabado en meta si se contrató.",
+            "url": "https://www.mitjamarato.barcelona/soc-corredor-a/preguntas-frecuentes/"
+          },
+          {
+            "tema": "avituallamiento",
+            "texto": "En 2026 el avituallamiento de meta daba agua, Vitamin Well y fruta.",
+            "url": "https://www.mitjamarato.barcelona/wp-content/uploads/2026/06/6.4_Mapa-Circuit-franja-3.pdf"
+          },
+          {
+            "tema": "otro",
+            "texto": "El chip va en la zapatilla y se devuelve al acabar; si no, 5 € de penalización.",
+            "url": "https://www.mitjamarato.barcelona/soc-corredor-a/reglament/"
+          },
+          {
+            "tema": "duchas",
+            "texto": "No hay duchas.",
+            "url": "https://www.mitjamarato.barcelona/soc-corredor-a/guarda-roba/"
+          }
+        ]
+      }
+    }
+  }
+]

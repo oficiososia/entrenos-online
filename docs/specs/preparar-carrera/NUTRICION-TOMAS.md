@@ -236,7 +236,7 @@ Hasta entonces, la traza dice `propuesta` y el entrenador lo ve con su grado en 
 - **Las cuatro condiciones de `C`**, y además R11 (adulto). Si falta una, no hay cafeína en ningún sitio: ni en las tomas, ni en la fila del día D, ni en el calendario (§12 P3).
 - **Dos momentos** (§12 P3, decidido 29-nov): la dosis de R11 **60 min antes de la salida se queda** y, en carrera, la cafeína va **solo desde la mitad** (`cafeina_desde_fraccion`).
 - **Tope total** = `R11.mg_max_toma` (200 mg, EFSA 2015, ya en `reglas.ts`) para **todo**: lo de antes de la salida más lo de la carrera. No entra ninguna cifra nueva (§12 P4).
-- Nunca se calcula por kilo: el peso no entra (`USAR_PESO_DEL_ATLETA = false`).
+- Nunca se calcula por kilo: el peso no entra (`USAR_PESO_DEL_ATLETA = false`). **La cafeína sigue sin mg/kg y el peso no entra en las tomas** (`VALIDACION-PESO.md` §4, 30-nov): la calculadora del informe, con el peso que escribe la persona en su dispositivo, solo toca la carga (R3) y la comida previa (R4); por kilo, la cafeína solo se podría bajar y viviría en el servidor, fuera de esta tanda.
 - **El texto lleva los mg de cada producto** (la cifra medida) y el total, nunca una dosis a medida. El validador ya rechaza más de 200 mg (`cafeina_mas_de_200`).
 
 ### 3.6 La salida (en `cifras.plan.tomas`, con traza `TM`)

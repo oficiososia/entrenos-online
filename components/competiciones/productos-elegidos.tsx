@@ -12,7 +12,8 @@
  * Del catálogo se elige por MARCA → PRODUCTO → SABOR (decisión del dueño,
  * 29-nov; `marcasDelCatalogo` de `lib/preparacion-carrera/productos-variantes.ts`,
  * el mismo árbol que el selector de Nexo): el sabor solo se pregunta si el
- * producto tiene más de una variante con cifras distintas. Buscar es el
+ * producto tiene más de una variante con cifras distintas. Tras elegir uno,
+ * se queda en SU marca (`marcaTrasElegir`; «‹ Elegir otra marca» vuelve). Buscar es el
  * atajo (`variantesQueCasan`). Cada producto lleva NUESTRO dibujo
  * (`DibujoDelProducto`, por tipo y en el color del sabor; nunca la foto de la
  * marca). Se elige cualquiera activo: el «sin verificar» se marca y NO
@@ -53,6 +54,7 @@ import {
   COLOR_NEUTRO,
   colorDeLaVariante,
   etiquetaDelSabor,
+  marcaTrasElegir,
   marcasDelCatalogo,
   nombreDeLaVariante,
   textoDeLosSabores,
@@ -227,10 +229,11 @@ function ElegirDelCatalogo({
   const deLaMarca = arbol.find((m) => m.marca === marca) ?? null;
   const elProducto = deLaMarca?.productos.find((p) => p.clave === producto) ?? null;
   const libre = (p: ProductoDeNutricion) => !elegidos.has(p.id.toLowerCase());
+  // Tras elegir, en su marca (el segundo gel de la misma, sin volver a abrirla); en las marcas si ya no queda nada de ella.
   const tomar = (p: ProductoDeNutricion) => {
     elegir(p);
     setBusca("");
-    setMarca(null);
+    setMarca(marcaTrasElegir(arbol, elegidos, p));
     setProducto(null);
   };
   const tocarProducto = (p: ProductoDeLaMarca) => (p.preguntarSabor ? setProducto(p.clave) : tomar(p.unica));
@@ -266,7 +269,7 @@ function ElegirDelCatalogo({
                   setMarca(null);
                   setProducto(null);
                 }}>
-                ‹ Marcas
+                ‹ Elegir otra marca
               </Button>
               {elProducto ? (
                 <Button variant="ghost" size="lg" className="min-h-11" disabled={disabled} onClick={() => setProducto(null)}>

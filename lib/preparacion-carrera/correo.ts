@@ -113,21 +113,6 @@ export const pieDelServicio = (d: DatosDelCorreo, pedido = "un informe de carrer
     .filter((x): x is string => x !== null)
     .join("\n");
 
-/** TEXTOS §2.1. `soloInformeUrl` solo si marcó la casilla comercial. */
-export function correoDeConfirmacion(d: DatosDelCorreo, confirmarUrl: string, soloInformeUrl: string | null): Correo {
-  const texto = [
-    "Hola:",
-    "",
-    `Alguien —esperamos que tú— ha pedido un informe para ${d.carrera} con esta dirección. Para prepararlo, confírmalo:`,
-    confirmarUrl,
-    ...(soloInformeUrl ? ["", `Al confirmar, también se activan los correos de ${d.responsable} que pediste. Si ya no los quieres, confirma solo el informe:`, soloInformeUrl] : []),
-    "",
-    "Si no lo has pedido tú, no hagas nada: borraremos estos datos en 72 horas y no te volveremos a escribir.",
-    pieDelServicio(d),
-  ].join("\n");
-  return { tipo: "confirmacion", para: d.para, asunto: `Confirma tu correo para recibir tu informe de ${d.carrera}`, texto, cabeceras: {} };
-}
-
 /** TEXTOS §2.2. Sin cifras ni PDF adjunto (H-05). */
 export function correoDeEntrega(d: DatosDelCorreo, informeUrl: string, fechaD7: string | null, sinD7Url: string | null): Correo {
   const texto = [

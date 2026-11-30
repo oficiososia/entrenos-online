@@ -15,6 +15,7 @@ import { entradaDelCatalogoDeFila, type EntradaDelCatalogo } from "../modelo";
 import { REGLAS_VERSION } from "../reglas";
 import { serializacionCanonica } from "./enmiendas";
 import { prepararPorReglas, type EstructuraDelInforme } from "./preparar";
+import { MINUTOS_PARA_DAR_POR_PERDIDA } from "./ciclo";
 import { marcadoresDe } from "./redaccion";
 import type { Enmienda, VersionEntera } from "./queries";
 import { TABLA_DE_PRODUCTOS } from "../productos";
@@ -22,8 +23,10 @@ import { SIN_EXTERNO_MENOR_DE_14, VERSION_AVISO_DEL_EXTERNO } from "../pintar-av
 import { CATALOGO_DE_MUESTRA, carreraConGeles, ID_CITRICO_CARRERA, ID_GEL, ID_GEL_CAFEINA, ID_NARANJA_CARRERA, RESPUESTAS_CON_TOMAS } from "./tomas-de-muestra";
 import {
   aprobar,
+  bytesComoLaBase,
   cambiarParametro,
   cambiarRespuestas,
+  columnaQueNoCabe,
   conflictosAlGuardar,
   DEPENDENCIAS,
   enmendarTexto,
@@ -34,12 +37,16 @@ import {
   lanzar,
   mensajeDeLaBase,
   mensajeDeRespuestasNoValidas,
+  motivoCorto,
+  nuevaVersion,
   parametrosEditables,
   rechazar,
+  reintentar,
   resumenDeCambios,
   revisionDe,
   RPC_MOTOR,
   TOPE_DE_VERSIONES_CON_IA_AL_DIA,
+  TOPES_DE_LA_VERSION,
   validarDestino,
   type ClienteDelServidor,
   type Dependencias,
@@ -237,7 +244,7 @@ describe("piezas", () => {
     expect(mensajeDeLaBase("informes_versiones: transicion_no_valida (borrador → generando)")).toBe("Esa versión ya cambió de estado: recarga.");
     expect(mensajeDeLaBase("permission denied for function informe_carrera_lanzar")).toBe("Tu sesión no puede hacer esto: vuelve a entrar.");
     // Ningún motivo que lance la base se queda en «No se pudo guardar.».
-    const sql = ["20261128160000_motor_unico", "20261128180000_seguridad_motor_unico", "20261128190000_seguridad_fase2", "20261128200000_d7_contexto", "20261128210000_ciclo_arreglos", "20261129150000_d7_revisar"]
+    const sql = ["20261128160000_motor_unico", "20261128180000_seguridad_motor_unico", "20261128190000_seguridad_fase2", "20261128200000_d7_contexto", "20261128210000_ciclo_arreglos", "20261129150000_d7_revisar", "20261130110000_generacion_colgada"]
       .map((f) => readFileSync(path.resolve(__dirname, `../../../supabase/migrations/${f}.sql`), "utf8"))
       .join("\n");
     // (39) El encargo y el externo también tienen su texto.
@@ -505,6 +512,42 @@ describe("aprobar y entregar", () => {
     expect(falla.llamadas.filter((l) => l.fn === RPC_MOTOR.entregar).map((l) => l.args.p_resultado)).toEqual(["ok", "fallo"]);
   });
 
+  it("petición pública: `nexo` = «En su enlace», `sin_proveedor` y SIN push", async () => {
+    const avisar = vi.fn(async () => ({ resultado: "ok" as const, enviar: async () => "ok" as const }));
+    const { c, llamadas } = clienteFalso(
+      {
+        informes_carrera: [{ id: ID, peticion_id: "11111111-1111-4111-8111-111111111111", catalogo_id: CATALOGO, estado: "pendiente", version: 1, tipo: "personal", origen: "publica", entradas: {} }],
+        informes_carrera_versiones: [{ informe_id: ID, n: 2, estado: "aprobada", motivo: "solicitud" }],
+      },
+      { [RPC_MOTOR.entregar]: "ent-1" },
+    );
+    expect(await entregar(c, ID, 2, ["nexo", "pdf"], dep({ avisarAtleta: avisar }))).toEqual({
+      ok: true,
+      datos: [
+        { canal: "nexo", resultado: "sin_proveedor" },
+        { canal: "pdf", resultado: "ok" },
+      ],
+    });
+    expect(avisar).not.toHaveBeenCalled();
+    expect(llamadas.filter((l) => l.fn === RPC_MOTOR.entregar).map((l) => l.args)).toEqual([
+      { p_secreto: null, p_informe_id: ID, p_n: 2, p_canal: "nexo", p_resultado: "sin_proveedor" },
+      { p_secreto: null, p_informe_id: ID, p_n: 2, p_canal: "pdf", p_resultado: "ok" },
+    ]);
+  });
+
+  it("`nexo` sin atleta ni petición (un externo, una guía): no", async () => {
+    const avisar = vi.fn(async () => ({ resultado: "ok" as const }));
+    for (const fila of [
+      { id: ID, etiqueta: "Pedro (WA)", catalogo_id: CATALOGO, estado: "pendiente", version: 1, tipo: "personal", entradas: {} },
+      { id: ID, catalogo_id: CATALOGO, estado: "pendiente", version: 1, tipo: "guia", entradas: {} },
+    ]) {
+      const { c, llamadas } = clienteFalso({ informes_carrera: [fila], informes_carrera_versiones: [{ informe_id: ID, n: 2, estado: "aprobada", motivo: "solicitud" }] });
+      expect(await entregar(c, ID, 2, ["nexo"], dep({ avisarAtleta: avisar }))).toEqual({ ok: false, error: "Nexo solo para atletas con la app." });
+      expect(llamadas.some((l) => l.fn === RPC_MOTOR.entregar)).toBe(false);
+    }
+    expect(avisar).not.toHaveBeenCalled();
+  });
+
   it("PDF: lo apunta como entregado (la hoja A4 ya se guardó)", async () => {
     const { c, llamadas } = clienteFalso({
       informes_carrera: [{ id: ID, etiqueta: "Pedro (WA)", catalogo_id: CATALOGO, estado: "pendiente", version: 1, entradas: {} }],
@@ -624,5 +667,176 @@ describe("cambiarRespuestas: las dos de la cafeína, una sola versión nueva", (
     const r = await cambiarRespuestas(c, "coach", ID, 2, { cafeina_quiere: "quizá" }, dep());
     expect(r.ok).toBe(false);
     expect(llamadas.some((l) => l.fn === RPC_MOTOR.abrir || l.fn === RPC_MOTOR.enmendar)).toBe(false);
+  });
+});
+
+/* ── La generación que no se queda colgada (30-nov, Carla v4) ────────────── */
+
+describe("generar: la versión abierta NUNCA se queda `generando`", () => {
+  const EXP = { id: ID, athlete_id: ATLETA, catalogo_id: CATALOGO, estado: "pendiente", version: 1, tipo: "personal", entradas: {}, solicitud: { objetivo: "terminar" } };
+
+  /** Un cliente cuyo `guardar` del BORRADOR lo rechaza la base (el de `error`, no). */
+  function conGuardarRechazado(mensaje: string, code = "23514") {
+    const f = clienteFalso({ informes_carrera: [EXP], carreras_catalogo: [FILA_DEL_CATALOGO] }, { [RPC_MOTOR.abrir]: 4, [RPC_MOTOR.guardar]: 4 });
+    const rpc = f.c.rpc;
+    f.c.rpc = (fn: string, args: Record<string, unknown> = {}) => {
+      const p = rpc(fn, args);
+      if (fn === RPC_MOTOR.guardar && (args.p_contenido as { estado?: string }).estado === "borrador") return Promise.resolve({ data: null, error: { code, message: mensaje } });
+      return p;
+    };
+    return f;
+  }
+
+  it("EL CASO: la base rechaza el borrador por un CHECK → la versión queda en `error` con el motivo y lo gastado en la IA", async () => {
+    const { c, llamadas } = conGuardarRechazado('new row for relation "informes_carrera_versiones" violates check constraint "informes_carrera_versiones_cifras_check"');
+    const redactor = vi.fn(async () => ({ textos: null, uso: { modelo: "anthropic/claude-opus-5-5", entrada: 9881, salida: 2357, cache: 0 } }));
+    const r = await generarVersion(c, "coach", ID, "solicitud", {}, dep({ redactor: () => redactor as never }));
+    expect(r).toEqual({ ok: false, error: "La base no la guardó (informes_carrera_versiones_cifras_check)." });
+    const guardados = llamadas.filter((l) => l.fn === RPC_MOTOR.guardar).map((l) => l.args.p_contenido as Record<string, unknown>);
+    expect(guardados.map((x) => x.estado)).toEqual(["borrador", "error"]);
+    expect(guardados[1]).toMatchObject({ estado: "error", error_mensaje: "guardar:informes_carrera_versiones_cifras_check", modelo: "anthropic/claude-opus-5-5" });
+    expect(guardados[1]!.coste_usd).toBeGreaterThan(0);
+  });
+
+  it("un motivo de la RPC también se apunta (la versión ya no estaba abierta)", async () => {
+    const { c, llamadas } = conGuardarRechazado("informe_version_guardar: version_no_abierta", "55000");
+    const r = await generarVersion(c, "coach", ID, "solicitud", {}, dep());
+    expect(r.ok).toBe(false);
+    expect(llamadas.filter((l) => l.fn === RPC_MOTOR.guardar).at(-1)!.args.p_contenido).toMatchObject({ estado: "error", error_mensaje: "guardar:version_no_abierta", modelo: null });
+  });
+
+  it("si el motor revienta, también: `fallo_del_motor`", async () => {
+    const { c, llamadas } = clienteFalso({ informes_carrera: [EXP], carreras_catalogo: [FILA_DEL_CATALOGO] }, { [RPC_MOTOR.abrir]: 1, [RPC_MOTOR.guardar]: 1 });
+    const r = await generarVersion(c, "coach", ID, "solicitud", {}, dep({ hoy: () => { throw new Error("reloj roto"); } }));
+    expect(r.ok).toBe(false);
+    expect(llamadas.filter((l) => l.fn === RPC_MOTOR.guardar).at(-1)!.args.p_contenido).toMatchObject({ estado: "error", error_mensaje: "fallo_del_motor" });
+  });
+
+  it("con `segundoPlano`: devuelve en cuanto abre la versión (sin esperar al motor) y la rellena después", async () => {
+    const { c, llamadas } = clienteFalso({ informes_carrera: [EXP], carreras_catalogo: [FILA_DEL_CATALOGO] }, { [RPC_MOTOR.abrir]: 2, [RPC_MOTOR.guardar]: 2 });
+    const tareas: Array<() => Promise<unknown>> = [];
+    const r = await generarVersion(c, "coach", ID, "regenerar", {}, dep({ segundoPlano: (t) => void tareas.push(t) }));
+    expect(r).toEqual({ ok: true, datos: { informeId: ID, n: 2, conIa: false, enCurso: true } });
+    expect(llamadas.map((l) => l.fn)).toEqual([RPC_MOTOR.abrir]);
+    expect(tareas).toHaveLength(1);
+    await tareas[0]!();
+    expect(llamadas.find((l) => l.fn === RPC_MOTOR.guardar)!.args.p_contenido).toMatchObject({ estado: "borrador" });
+  });
+
+  it("con `segundoPlano`, un fallo después de responder también marca la versión (y la tarea nunca lanza)", async () => {
+    const { c, llamadas } = conGuardarRechazado('violates check constraint "informes_carrera_versiones_cifras_check"');
+    const tareas: Array<() => Promise<unknown>> = [];
+    const r = await generarVersion(c, "coach", ID, "solicitud", {}, dep({ segundoPlano: (t) => void tareas.push(t) }));
+    expect(r.ok && r.datos.enCurso).toBe(true);
+    await expect(tareas[0]!()).resolves.toMatchObject({ ok: false });
+    expect(llamadas.filter((l) => l.fn === RPC_MOTOR.guardar).at(-1)!.args.p_contenido).toMatchObject({ estado: "error" });
+  });
+
+  it("el aviso del tope de IA llega aunque la versión se rellene después", async () => {
+    const conIa = (n: number) => ({ informe_id: ID, n, motivo: "regenerar", estado: "sustituida", modelo: "claude-x", creada_at: "2026-11-28T09:00:00Z" });
+    const { c } = clienteFalso({ informes_carrera: [EXP], carreras_catalogo: [FILA_DEL_CATALOGO], informes_carrera_versiones: [conIa(1), conIa(2)] }, { [RPC_MOTOR.abrir]: 3, [RPC_MOTOR.guardar]: 3 });
+    const r = await generarVersion(c, "coach", ID, "regenerar", {}, dep({ redactor: () => (async () => ({ textos: null, uso: null })) as never, topeDeVersionesConIa: 2, segundoPlano: () => undefined }));
+    expect(r).toMatchObject({ ok: true, datos: { enCurso: true, conIa: false, aviso: expect.stringContaining("tope 2") } });
+  });
+});
+
+describe("lo que cabe en la base", () => {
+  it("los topes son los de los CHECK de la versión y de la fila (motor único; `cifras`, la 43)", () => {
+    const migracion = (f: string) => readFileSync(path.resolve(__dirname, "../../../supabase/migrations", f), "utf8");
+    for (const [col, tope] of Object.entries(TOPES_DE_LA_VERSION)) {
+      // La última que lo fija: `cifras` lo sube la 43 (64 KB); lo demás sigue como en el motor único.
+      const sql = migracion(col === "cifras" ? "20261130120000_cifras_64kb.sql" : "20261128160000_motor_unico.sql");
+      const re = new RegExp(`octet_length\\(${col}::text\\) <= (\\d+)`, "g");
+      const vistos = [...sql.matchAll(re)].map((m) => Number(m[1]));
+      expect(vistos.length, col).toBeGreaterThan(0);
+      for (const v of vistos) expect(v, col).toBe(tope);
+    }
+  });
+
+  it("mide como Postgres (`\": \"` y `\", \"`) y dice la primera columna que no cabe, antes de la IA", () => {
+    expect(bytesComoLaBase({ a: [1, 2], b: "ñ" })).toBe('{"a": [1, 2], "b": "ñ"}'.length + 1);
+    expect(columnaQueNoCabe({ cifras: { x: "a".repeat(100) } })).toBeNull();
+    const grande = { plan: { tomas: "x".repeat(TOPES_DE_LA_VERSION.cifras) } };
+    expect(columnaQueNoCabe({ entradas: {}, cifras: grande })).toMatch(/^demasiado_grande:cifras:\d+:65536$/);
+  });
+
+  it("el motivo corto de la base: el de la RPC, el nombre del CHECK o el código (nunca datos)", () => {
+    expect(motivoCorto({ message: "informe_version_guardar: version_no_abierta" })).toBe("version_no_abierta");
+    expect(motivoCorto({ code: "23514", message: 'new row for relation "x" violates check constraint "informes_carrera_versiones_cifras_check"' })).toBe("informes_carrera_versiones_cifras_check");
+    expect(motivoCorto({ code: "22P02", message: 'invalid input syntax for type uuid: "Carla"' })).toBe("22P02");
+  });
+});
+
+describe("reintentar una versión fallida o colgada", () => {
+  const EXP = { id: ID, athlete_id: ATLETA, catalogo_id: CATALOGO, estado: "listo", version: 3, tipo: "personal", entradas: {}, solicitud: { objetivo: "terminar" } };
+  const ligera = (n: number, estado: string, motivo = "solicitud", creada_at = "2026-11-30T17:20:12Z") => ({ informe_id: ID, n, estado, motivo, creada_at });
+  const AHORA = () => new Date("2026-11-30T17:25:00Z");
+  const TARDE = () => new Date("2026-11-30T17:45:00Z");
+  const conVersiones = (vs: unknown[], rpcs: Record<string, unknown> = {}) =>
+    clienteFalso({ informes_carrera: [EXP], carreras_catalogo: [FILA_DEL_CATALOGO], informes_carrera_versiones: vs }, { [RPC_MOTOR.abrir]: 5, [RPC_MOTOR.guardar]: 5, ...rpcs });
+
+  it("una en `error`: abre otra con el mismo motivo", async () => {
+    const { c, llamadas } = conVersiones([ligera(3, "entregada"), ligera(4, "error", "respuestas")]);
+    expect((await reintentar(c, "coach", ID, 4, dep({ ahora: AHORA }))).ok).toBe(true);
+    expect(llamadas.find((l) => l.fn === RPC_MOTOR.abrir)!.args).toMatchObject({ p_motivo: "respuestas" });
+    expect(llamadas.some((l) => l.fn === RPC_MOTOR.darPorFallida)).toBe(false);
+  });
+
+  it("una que aún genera (5 minutos): no, ni toca la base", async () => {
+    const { c, llamadas } = conVersiones([ligera(4, "generando")]);
+    expect(await reintentar(c, "coach", ID, 4, dep({ ahora: AHORA }))).toEqual({ ok: false, error: "Aún se está generando." });
+    expect(llamadas).toEqual([]);
+  });
+
+  it("LA v4 DE CARLA: generando desde hace 25 minutos → la base la da por fallida (10 min) y se abre la siguiente", async () => {
+    const { c, llamadas } = conVersiones([ligera(3, "entregada"), ligera(4, "generando")], { [RPC_MOTOR.darPorFallida]: true });
+    expect((await reintentar(c, "coach", ID, 4, dep({ ahora: TARDE }))).ok).toBe(true);
+    expect(llamadas.map((l) => l.fn).slice(0, 2)).toEqual([RPC_MOTOR.darPorFallida, RPC_MOTOR.abrir]);
+    expect(llamadas[0]!.args).toEqual({ p_informe_id: ID, p_n: 4, p_minutos: MINUTOS_PARA_DAR_POR_PERDIDA });
+    expect(llamadas[1]!.args).toMatchObject({ p_motivo: "solicitud" });
+  });
+
+  it("si la base dice que ya no estaba generando, no abre nada", async () => {
+    const { c, llamadas } = conVersiones([ligera(4, "generando")], { [RPC_MOTOR.darPorFallida]: false });
+    expect((await reintentar(c, "coach", ID, 4, dep({ ahora: TARDE }))).ok).toBe(false);
+    expect(llamadas.some((l) => l.fn === RPC_MOTOR.abrir)).toBe(false);
+  });
+
+  it("solo la última; ni una que no ha fallado; la de D-7 se reintenta como «regenerar»", async () => {
+    expect((await reintentar(conVersiones([ligera(4, "error"), ligera(5, "borrador")]).c, "coach", ID, 4, dep())).ok).toBe(false);
+    expect(await reintentar(conVersiones([ligera(4, "borrador")]).c, "coach", ID, 4, dep())).toEqual({ ok: false, error: "Esa versión no ha fallado." });
+    const { c, llamadas } = conVersiones([ligera(4, "error", "d7")]);
+    expect((await reintentar(c, "coach", ID, 4, dep())).ok).toBe(true);
+    expect(llamadas.find((l) => l.fn === RPC_MOTOR.abrir)!.args).toMatchObject({ p_motivo: "regenerar" });
+  });
+});
+
+describe("«Nueva versión» de lo entregado", () => {
+  const EXP = (o: Record<string, unknown> = {}) => ({ id: ID, athlete_id: ATLETA, catalogo_id: CATALOGO, estado: "listo", version: 3, tipo: "personal", entradas: {}, solicitud: { objetivo: "terminar" }, version_borrador: null, ...o });
+  const cliente = (o: Record<string, unknown> = {}) => clienteFalso({ informes_carrera: [EXP(o)], carreras_catalogo: [FILA_DEL_CATALOGO] }, { [RPC_MOTOR.abrir]: 4, [RPC_MOTOR.guardar]: 4 });
+
+  it("las respuestas pasan a la petición (validadas) y se abre la siguiente como «solicitud»", async () => {
+    const { c, llamadas } = cliente();
+    const r = await nuevaVersion(c, "coach", ID, { objetivo: "mejorar", tiempo_objetivo_min: 210, peso: undefined }, dep());
+    expect(r).toMatchObject({ ok: true, datos: { n: 4 } });
+    expect(llamadas.map((l) => l.fn).slice(0, 2)).toEqual([RPC_MOTOR.respuestasNuevas, RPC_MOTOR.abrir]);
+    expect(llamadas[0]!.args).toEqual({ p_informe_id: ID, p_respuestas: { objetivo: "mejorar", tiempo_objetivo_min: 210 } });
+    expect(llamadas[1]!.args).toMatchObject({ p_motivo: "solicitud" });
+  });
+
+  it("con algo abierto, o respuestas que no valen: ni se llama a la base", async () => {
+    const abierto = cliente({ version_borrador: 4 });
+    expect(await nuevaVersion(abierto.c, "coach", ID, { objetivo: "mejorar" }, dep())).toEqual({ ok: false, error: "Hay un borrador abierto: descártalo antes." });
+    expect(abierto.llamadas).toEqual([]);
+    const malo = cliente();
+    expect(await nuevaVersion(malo.c, "coach", ID, { objetivo: "ganar" }, dep())).toEqual({ ok: false, error: "No vale el objetivo." });
+    expect(malo.llamadas).toEqual([]);
+  });
+
+  it("la guía no lleva respuestas: solo se regenera", async () => {
+    const { c, llamadas } = cliente({ tipo: "guia", athlete_id: null });
+    expect((await nuevaVersion(c, "coach", ID, { objetivo: "mejorar" }, dep())).ok).toBe(true);
+    expect(llamadas.some((l) => l.fn === RPC_MOTOR.respuestasNuevas)).toBe(false);
+    expect(llamadas.find((l) => l.fn === RPC_MOTOR.abrir)!.args).toMatchObject({ p_motivo: "regenerar" });
   });
 });

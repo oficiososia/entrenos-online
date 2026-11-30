@@ -1,0 +1,175 @@
+[
+  {
+    "nombre_oficial": "Medio Maratón de Sevilla",
+    "distancia": "media",
+    "fecha": "2026-12-13",
+    "fecha_2026": null,
+    "fecha_estado": "confirmada_oficial",
+    "ciudad": "Sevilla",
+    "provincia": "Sevilla",
+    "comunidad": "Andalucía",
+    "web_oficial": "https://www.mediomaratondesevilla.es",
+    "url_reglamento": "https://www.mediomaratondesevilla.es/mms-reglamento",
+    "circuito": "Salida y meta en el Paseo de las Delicias; 21.097 m sobre asfalto y pavimento (recorrido pendiente de homologación)",
+    "desnivel_positivo_m": null,
+    "tipo_circuito": null,
+    "avituallamientos": [
+      {
+        "km": "5; 10; 15; 18,5",
+        "da": [
+          "agua"
+        ]
+      },
+      {
+        "km": "10",
+        "da": [
+          "isotónica"
+        ]
+      },
+      {
+        "km": "meta",
+        "da": [
+          "agua",
+          "sólido"
+        ]
+      }
+    ],
+    "tiempo_corte": "3 h; meta cierra a las 12:10 (reglamento 2026); se puede retirar a quien vaya a más de 8,5 min/km",
+    "salida_hora": "09:00",
+    "participantes_aprox": 20000,
+    "sello": null,
+    "fuentes": {
+      "web_oficial": "https://www.mediomaratondesevilla.es",
+      "url_reglamento": "https://www.mediomaratondesevilla.es/mms-reglamento",
+      "circuito": "https://www.mediomaratondesevilla.es/mms-reglamento",
+      "avituallamientos": "https://www.mediomaratondesevilla.es/mms-reglamento",
+      "tiempo_corte": "https://www.mediomaratondesevilla.es/mms-reglamento",
+      "salida_hora": "https://www.mediomaratondesevilla.es/mms-reglamento",
+      "logistica.salida": "https://www.mediomaratondesevilla.es/mms-reglamento",
+      "logistica.meta": "https://www.mediomaratondesevilla.es/mms-reglamento",
+      "logistica.dorsal": "https://www.mediomaratondesevilla.es/mms-recogida-dorsales",
+      "logistica.feria": "https://www.mediomaratondesevilla.es/mms-recogida-dorsales",
+      "logistica.consigna": "https://www.mediomaratondesevilla.es/mms-preguntas-frecuentes",
+      "logistica.cajones": "https://www.mediomaratondesevilla.es/mms-reglamento",
+      "logistica.llegada": "https://www.mediomaratondesevilla.es/mms-preguntas-frecuentes",
+      "logistica.antes_de_salir": "https://www.mediomaratondesevilla.es/mms-reglamento",
+      "logistica.tras_la_meta": "https://www.mediomaratondesevilla.es/mms-preguntas-frecuentes",
+      "fecha": "https://www.mediomaratondesevilla.es/mms-reglamento",
+      "participantes_aprox": "https://www.mediomaratondesevilla.es/mms-reglamento"
+    },
+    "notas": "Edición XXXII, domingo 13-dic-2026 (fila de la edición 2026 del catálogo). Fecha: el reglamento dice «que se celebrará el día 13 de diciembre de 2026» y la noticia oficial del 29-10-2026 «que pasa a celebrarse el próximo domingo 13 de diciembre de 2026» (antes era el 29-nov; se movió por las elecciones generales, noticia del 08-10-2026). Salida a las 09:00 (reglamento: «La carrera comenzará a las 09:00 horas»), meta cerrada a las 12:10, máximo 3 h. Oleadas por cajón (reglamento art. 2): silla de ruedas, élite y cajón 1 a las 09:00; cajones 2 y 3 a las 09:05; 4 y 5 a las 09:10; 6 a las 09:15; el reglamento dice que los horarios se fijarán con el total de inscritos y la página de cajones sigue en «próximamente» (sin marca por cajón), así que no hay tabla de oleadas. Dorsal y bolsa solo en la Feria del Corredor (FIBES) el 11 y 12-dic de 10:00 a 20:00, con día y hora elegidos en la inscripción (reglamento art. 4); nunca el día de la carrera. Leído el 30-11-2026: circuito «PENDIENTE DE HOMOLOGACIÓN», horarios de paso, cajones, acceso de corredores y guardarropa en «próximamente»: sin plano, sin viario y sin tabla km a km, así que NO hay trazado reconstruido. Guardarropa (preguntas frecuentes): junto a salida y meta, de 07:30 a 13:00, sitio exacto sin publicar. Discrepancias sin resolver: preguntas frecuentes dicen «lugar por determinar» para salida y meta (el reglamento, Paseo de las Delicias); cierre de meta 12:00 (preguntas frecuentes) o 12:10 (reglamento); isotónica solo en el km 10 (reglamento) o en todos los puestos (preguntas frecuentes). No publicados: cajones por marca, apertura y cierre de cajones, accesos, parkings, cortes de tráfico. No hay duchas ni vestuarios.",
+    "logistica": {
+      "salida": {
+        "lugar": "Paseo de las Delicias, Sevilla",
+        "lat": null,
+        "lon": null
+      },
+      "meta": {
+        "lugar": "Paseo de las Delicias, Sevilla",
+        "lat": null,
+        "lon": null
+      },
+      "dorsal": {
+        "lugar": "Feria del Corredor, FIBES (Palacio de Exposiciones y Congresos de Sevilla)",
+        "direccion": "Av. Alcalde Luis Uruñuela, 1, 41020 Sevilla",
+        "dias": [
+          {
+            "fecha": "2026-12-11",
+            "desde": "10:00",
+            "hasta": "20:00"
+          },
+          {
+            "fecha": "2026-12-12",
+            "desde": "10:00",
+            "hasta": "20:00"
+          }
+        ],
+        "url": "https://www.mediomaratondesevilla.es/mms-recogida-dorsales"
+      },
+      "feria": {
+        "nombre": "Feria del Corredor",
+        "lugar": "FIBES, Palacio de Exposiciones y Congresos de Sevilla",
+        "url": "https://www.mediomaratondesevilla.es/mms-recogida-dorsales"
+      },
+      "consigna": {
+        "lugar": "Junto a la zona de salida y meta (sitio exacto sin publicar)",
+        "abre": "07:30",
+        "hasta": "13:00",
+        "cierre": null,
+        "url": "https://www.mediomaratondesevilla.es/mms-preguntas-frecuentes"
+      },
+      "llegada": {
+        "hechos": [
+          {
+            "tema": "transporte",
+            "texto": "La organización recomienda transporte público (varias líneas de autobús y Cercanías de Renfe, tren oficial) o compartir coche.",
+            "url": "https://www.mediomaratondesevilla.es/mms-preguntas-frecuentes"
+          },
+          {
+            "tema": "aparcamiento",
+            "texto": "En coche, llegar con tiempo y aparcar fuera de las zonas reservadas a la carrera; los parkings se publican antes de la prueba.",
+            "url": "https://www.mediomaratondesevilla.es/mms-preguntas-frecuentes"
+          },
+          {
+            "tema": "hora",
+            "texto": "Salida a las 09:00, escalonada por cajones hasta las 09:15.",
+            "url": "https://www.mediomaratondesevilla.es/mms-reglamento"
+          }
+        ]
+      },
+      "antes_de_salir": {
+        "hechos": [
+          {
+            "tema": "consigna",
+            "texto": "Guardarropa junto a salida y meta, de 07:30 a 13:00; la bolsa se devuelve solo con el dorsal.",
+            "url": "https://www.mediomaratondesevilla.es/mms-preguntas-frecuentes"
+          },
+          {
+            "tema": "cajones",
+            "texto": "Cajón por color, el mismo que el del dorsal, con acceso propio a cada cajón.",
+            "url": "https://www.mediomaratondesevilla.es/mms-preguntas-frecuentes"
+          },
+          {
+            "tema": "cajones",
+            "texto": "Salir desde un cajón distinto al asignado es motivo de descalificación; los primeros cajones piden marca acreditada.",
+            "url": "https://www.mediomaratondesevilla.es/mms-reglamento"
+          },
+          {
+            "tema": "oleadas",
+            "texto": "Élite, sillas y cajón 1 a las 09:00; cajones 2 y 3 a las 09:05; 4 y 5 a las 09:10; cajón 6 a las 09:15.",
+            "url": "https://www.mediomaratondesevilla.es/mms-reglamento"
+          },
+          {
+            "tema": "cajones",
+            "texto": "Liebres de 1:30, 1:40, 1:50, 2:00 y 2:10 al frente de su cajón.",
+            "url": "https://www.mediomaratondesevilla.es/mms-preguntas-frecuentes"
+          },
+          {
+            "tema": "bolsa",
+            "texto": "El dorsal y la bolsa del corredor solo se dan en la feria (FIBES, 11 y 12 de diciembre, 10:00-20:00): el día de la carrera no se entregan.",
+            "url": "https://www.mediomaratondesevilla.es/mms-recogida-dorsales"
+          }
+        ]
+      },
+      "tras_la_meta": {
+        "hechos": [
+          {
+            "tema": "avituallamiento",
+            "texto": "Avituallamiento líquido y sólido en la línea de meta.",
+            "url": "https://www.mediomaratondesevilla.es/mms-reglamento"
+          },
+          {
+            "tema": "duchas",
+            "texto": "No hay duchas ni vestuarios.",
+            "url": "https://www.mediomaratondesevilla.es/mms-preguntas-frecuentes"
+          },
+          {
+            "tema": "encuentro",
+            "texto": "No hay puntos de encuentro señalados; la zona de meta tiene espacios para el público.",
+            "url": "https://www.mediomaratondesevilla.es/mms-preguntas-frecuentes"
+          }
+        ]
+      }
+    }
+  }
+]

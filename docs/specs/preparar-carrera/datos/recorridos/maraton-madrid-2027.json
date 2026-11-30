@@ -1,0 +1,178 @@
+[
+  {
+    "clave": "maraton-madrid",
+    "nota": "Plano oficial «Recorrido maratón | media maratón» 2027 (PDF del organizador, subido en mayo de 2026), leído el 30-11-2026: cada km se toma del número azul del maratón junto a la etiqueta de calle que lo acompaña en el plano. El plano usa etiquetas cortas («castellana», «p de vergara», «m urquijo»…): aquí van con su nombre completo de calle (inferencia mía); «Rodajos» se deja como lo escribe el plano (Casa de Campo). Se omiten los km que caen en un cruce o giro sin etiqueta clara (19, 24, 26, 31, 32 y 34) y la media maratón (no está marcada). El plano 2026 tiene los mismos km en los mismos sitios; existe además un GPX oficial 2026 del organizador (https://rocknrollmadridrun.com/recorridoskmz/zrnrrsm-42k-2026.gpx). «osm»: «Rodajos» es la Carretera de Rodajos (Casa de Campo) en OpenStreetMap.",
+    "disciplinas": {
+      "carrera": {
+        "reconstruccion": {
+          "fuente_url": "https://rocknrollmadridrun.com/wp-content/uploads/2026/05/recorrido_madrid_maraton_3D_2027.pdf",
+          "cita": "Plano oficial del recorrido del maratón 2027 con los puntos kilométricos sobre las calles",
+          "distancia_km": 42.195,
+          "radio_m": 8000,
+          "puntos": [
+            {
+              "km": 0,
+              "calle": "Paseo de la Castellana",
+              "en": "salida"
+            },
+            {
+              "km": 1,
+              "calle": "Paseo de la Castellana"
+            },
+            {
+              "km": 2,
+              "calle": "Calle del Padre Damián"
+            },
+            {
+              "km": 3,
+              "calle": "Paseo de la Castellana"
+            },
+            {
+              "km": 4,
+              "calle": "Calle de Bravo Murillo"
+            },
+            {
+              "km": 5,
+              "calle": "Calle de Bravo Murillo"
+            },
+            {
+              "km": 6,
+              "calle": "Glorieta de Cuatro Caminos"
+            },
+            {
+              "km": 7,
+              "calle": "Calle de Raimundo Fernández Villaverde"
+            },
+            {
+              "km": 8,
+              "calle": "Calle de Joaquín Costa"
+            },
+            {
+              "km": 9,
+              "calle": "Calle de Francisco Silvela"
+            },
+            {
+              "km": 10,
+              "calle": "Calle de Francisco Silvela"
+            },
+            {
+              "km": 11,
+              "calle": "Calle de O'Donnell"
+            },
+            {
+              "km": 12,
+              "calle": "Calle de O'Donnell"
+            },
+            {
+              "km": 13,
+              "calle": "Calle de Goya"
+            },
+            {
+              "km": 14,
+              "calle": "Calle del Príncipe de Vergara"
+            },
+            {
+              "km": 15,
+              "calle": "Calle de Velázquez"
+            },
+            {
+              "km": 16,
+              "calle": "Calle de Serrano"
+            },
+            {
+              "km": 17,
+              "calle": "Calle de Almagro"
+            },
+            {
+              "km": 18,
+              "calle": "Glorieta de Ruiz Jiménez"
+            },
+            {
+              "km": 20,
+              "calle": "Calle Mayor"
+            },
+            {
+              "km": 21,
+              "calle": "Calle de Bailén"
+            },
+            {
+              "km": 22,
+              "calle": "Calle de la Princesa"
+            },
+            {
+              "km": 23,
+              "calle": "Calle del Marqués de Urquijo"
+            },
+            {
+              "km": 25,
+              "calle": "Avenida de Valladolid"
+            },
+            {
+              "km": 27,
+              "calle": "Paseo del Embarcadero"
+            },
+            {
+              "km": 28,
+              "calle": "Paseo de los Plátanos"
+            },
+            {
+              "km": 29,
+              "calle": "Rodajos",
+              "osm": [
+                "Carretera de Rodajos"
+              ]
+            },
+            {
+              "km": 30,
+              "calle": "Rodajos",
+              "osm": [
+                "Carretera de Rodajos"
+              ]
+            },
+            {
+              "km": 33,
+              "calle": "Paseo de los Castaños"
+            },
+            {
+              "km": 35,
+              "calle": "Paseo de la Ermita del Santo"
+            },
+            {
+              "km": 36,
+              "calle": "Paseo de la Virgen del Puerto"
+            },
+            {
+              "km": 37,
+              "calle": "Paseo de la Virgen del Puerto"
+            },
+            {
+              "km": 38,
+              "calle": "Paseo Imperial"
+            },
+            {
+              "km": 39,
+              "calle": "Glorieta de las Pirámides"
+            },
+            {
+              "km": 40,
+              "calle": "Glorieta de Embajadores"
+            },
+            {
+              "km": 41,
+              "calle": "Paseo del Prado"
+            },
+            {
+              "km": 42,
+              "calle": "Plaza de Cibeles"
+            },
+            {
+              "km": 42.195,
+              "calle": "Paseo de Recoletos",
+              "en": "meta"
+            }
+          ]
+        }
+      }
+    }
+  }
+]

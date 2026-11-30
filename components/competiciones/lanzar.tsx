@@ -17,13 +17,19 @@
  * aviso corto para copiarle (`pintar-aviso-del-externo.ts`; VALIDACION-DATOS
  * §2 y §6). «Generar borrador» crea el expediente, genera la v1 y
  * abre la revisión. La monta `app/(app)/competiciones/nuevo/page.tsx`.
+ *
+ * «NUEVA VERSIÓN» de lo entregado (`desde`, 30-nov): el mismo formulario con
+ * las respuestas entregadas, el destinatario y la carrera fijos (son los del
+ * expediente) y «Generar versión nueva», que confirma el gasto de la IA
+ * (`ConfirmarGasto`) y abre la versión siguiente (`nuevaVersionAction`). Lo
+ * entregado sigue a la vista de la persona hasta que se entregue la nueva.
  */
 
 import { useRouter } from "next/navigation";
 import * as React from "react";
 import { toast } from "sonner";
 
-import { lanzarAction } from "@/app/(app)/competiciones/actions";
+import { lanzarAction, nuevaVersionAction } from "@/app/(app)/competiciones/actions";
 import { OptionButton } from "@/components/athletes/athlete-fields";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -35,10 +41,19 @@ import type { DestinoPedido } from "@/lib/preparacion-carrera/motor/servidor";
 import { CASILLA_DEL_EXTERNO, EDADES_DEL_EXTERNO, ROTULO_DE_EDAD, SIN_EXTERNO_MENOR_DE_14, type EdadDelExterno } from "@/lib/preparacion-carrera/pintar-aviso-del-externo";
 import type { ProductoDeNutricion } from "@/lib/preparacion-carrera/productos";
 
+import { ConfirmarGasto } from "./confirmar-gasto";
 import { PREGUNTA, ROTULOS_DE_RESPUESTA } from "./etiquetas";
 import { EditorDeProductos, ElegirCafeina, mismosProductos } from "./productos-elegidos";
 
 export type ParaQuien = "atleta" | "externo" | "guia";
+
+/** «Nueva versión» de un expediente entregado: a quién y qué carrera (fijos) y las respuestas entregadas. */
+export interface DesdeLoEntregado {
+  informeId: string;
+  para: string;
+  carrera: string;
+  respuestas: RespuestasDelFormulario;
+}
 
 const SELECT = "h-11 w-full min-w-0 rounded-md border border-input bg-background px-2 text-sm text-foreground shadow-xs foco-campo";
 
@@ -195,6 +210,7 @@ export function Lanzar({
   solicitudes = [],
   productos = [],
   avisoDelExterno = null,
+  desde = null,
 }: {
   para: ParaQuien;
   carreras: OpcionDelCatalogo[];
@@ -206,12 +222,14 @@ export function Lanzar({
   productos?: ProductoDeNutricion[];
   /** Externo: la primera capa del aviso de privacidad, para copiarla en el mensaje (`avisoParaCopiar`). */
   avisoDelExterno?: string | null;
+  /** «Nueva versión» de lo entregado: destinatario y carrera fijos, sus respuestas rellenas. */
+  desde?: DesdeLoEntregado | null;
 }) {
   const router = useRouter();
   const [pendiente, startTransition] = React.useTransition();
   const solicitudDe = (a: string, cat: string) => (para === "atleta" ? (solicitudes.find((s) => s.athleteId === a && s.catalogoId === cat)?.respuestas ?? null) : null);
   // Lo que pidió el atleta, si lo hay para el atleta y la carrera iniciales.
-  const inicial = solicitudDe(atletaInicial ?? "", catalogoInicial ?? "");
+  const inicial = desde ? desde.respuestas : solicitudDe(atletaInicial ?? "", catalogoInicial ?? "");
   const [catalogo, setCatalogo] = React.useState(catalogoInicial ?? "");
   const [atleta, setAtleta] = React.useState(atletaInicial ?? "");
   const [etiqueta, setEtiqueta] = React.useState("");
@@ -219,7 +237,8 @@ export function Lanzar({
   const [edad, setEdad] = React.useState<EdadDelExterno | null>(null);
   const [informado, setInformado] = React.useState(false);
   const [r, setR] = React.useState<RespuestasDelFormulario>(inicial ?? {});
-  const [delAtleta, setDelAtleta] = React.useState<RespuestasDelFormulario | null>(inicial);
+  // «del atleta» marca lo que pidió él; en una versión nueva de lo entregado, nada.
+  const [delAtleta, setDelAtleta] = React.useState<RespuestasDelFormulario | null>(desde ? null : inicial);
   const [objetivo, setObjetivo] = React.useState(() => enCampos((inicial?.tiempo_objetivo_min ?? 0) * 60));
   const [marca, setMarca] = React.useState(() => enCampos(inicial?.marca_s));
   const [error, setError] = React.useState<string | null>(null);
@@ -271,12 +290,14 @@ export function Lanzar({
     // El servidor valida el externo (`validarDestino`) y pone la versión de la casilla: aquí, el tramo y el «sí».
     const destino: DestinoPedido = para === "guia" ? { tipo: "guia" } : para === "atleta" ? { tipo: "atleta", athlete_id: atleta } : { tipo: "externo", etiqueta, edad, informado };
     startTransition(async () => {
-      const res = await lanzarAction({ destino, catalogoId: catalogo, respuestas: personal ? respuestas : {}, adulto: null });
+      const res = desde
+        ? await nuevaVersionAction(desde.informeId, personal ? respuestas : {})
+        : await lanzarAction({ destino, catalogoId: catalogo, respuestas: personal ? respuestas : {}, adulto: null });
       if (!res.ok) {
         setError(res.error);
         return;
       }
-      toast.success(`Borrador v${res.datos.n}`);
+      toast.success(`v${res.datos.n}: generando`);
       // El tope de versiones con IA del día: esta salió por reglas.
       if (res.datos.aviso) toast.warning(res.datos.aviso);
       router.push(`/competiciones/${res.datos.informeId}?v=${res.datos.n}`);
@@ -292,6 +313,13 @@ export function Lanzar({
       <div className="overflow-x-auto rounded-lg border border-border">
         <table className="w-full text-sm">
           <tbody>
+            {desde ? (
+              <>
+                <Fila etiqueta="Para">{desde.para}</Fila>
+                <Fila etiqueta="Carrera">{desde.carrera}</Fila>
+              </>
+            ) : null}
+            {desde ? null : (
             <Fila etiqueta="Carrera" id="lanzar-carrera">
               <ElegirCarrera
                 carreras={carreras}
@@ -303,7 +331,8 @@ export function Lanzar({
                 }}
               />
             </Fila>
-            {para === "atleta" ? (
+            )}
+            {para === "atleta" && !desde ? (
               <Fila etiqueta="Atleta" id="lanzar-atleta">
                 <select
                   id="lanzar-atleta"
@@ -326,7 +355,7 @@ export function Lanzar({
                 </select>
               </Fila>
             ) : null}
-            {para === "externo" ? (
+            {para === "externo" && !desde ? (
               <>
                 <Fila etiqueta="Etiqueta" id="lanzar-etiqueta">
                   <Input id="lanzar-etiqueta" value={etiqueta} maxLength={60} disabled={pendiente} onChange={(e) => setEtiqueta(e.target.value)} className="h-11" />
@@ -407,9 +436,13 @@ export function Lanzar({
             {error}
           </p>
         ) : null}
-        <Button size="lg" className="min-h-11 px-5" disabled={pendiente || !catalogo || (para === "atleta" && !atleta) || (para === "externo" && (!etiqueta.trim() || edad === null || edad === "menos_de_14" || !informado))} onClick={generar}>
-          {pendiente ? "Generando…" : "Generar borrador"}
-        </Button>
+        {desde ? (
+          <ConfirmarGasto rotulo={pendiente ? "Generando…" : "Generar versión nueva"} titulo="¿Generar una versión nueva?" disabled={pendiente} principal className="min-h-11 px-5" confirmar={generar} />
+        ) : (
+          <Button size="lg" className="min-h-11 px-5" disabled={pendiente || !catalogo || (para === "atleta" && !atleta) || (para === "externo" && (!etiqueta.trim() || edad === null || edad === "menos_de_14" || !informado))} onClick={generar}>
+            {pendiente ? "Generando…" : "Generar borrador"}
+          </Button>
+        )}
       </div>
     </div>
   );

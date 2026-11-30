@@ -97,11 +97,15 @@ import {
   SENALES_DE_ALARMA,
 } from "@/lib/preparacion-carrera/guia-textos";
 import {
+  bandasDeLaCalculadora,
   filasDeLaCargaYLaComidaPrevia,
   fmtDia,
   fmtDuracion,
   fmtFecha,
   referenciasDeLasReglas,
+  tablaGeneralPorKilos,
+  TEXTOS_DE_LA_CALCULADORA,
+  textoDeLaReglaPorKilo,
   textoDelEvento,
 } from "@/lib/preparacion-carrera/informe";
 import { fmtDiferencia } from "@/lib/preparacion-carrera/luz";
@@ -1032,10 +1036,17 @@ function TusTomas({
 
 /* ── La carga y la comida previa; los pasos y el plan B (pc-reglas-1.2) ──── */
 
-/** Sin peso: los gramos por comida y las raciones de ejemplo (`filasDeLaCargaYLaComidaPrevia`, un sitio). */
+/**
+ * Sin peso: los gramos por comida y las raciones de ejemplo (`filasDeLaCargaYLaComidaPrevia`, un sitio).
+ * Debajo, la TABLA GENERAL POR KILOS (VALIDACION-PESO §8.4): la regla del entrenador con pesos de
+ * ejemplo (`tablaGeneralPorKilos`), solo si consta que es adulto. La pinta el código, nunca la IA.
+ */
 function CargaYComidaPrevia({ plan }: { plan: PlanDelInforme }) {
   const filas = filasDeLaCargaYLaComidaPrevia(plan);
   if (filas.length === 0) return null;
+  const porKilos = tablaGeneralPorKilos(plan);
+  const bandas = bandasDeLaCalculadora(plan);
+  const conCarga = porKilos.some((f) => f.dia !== null);
   return (
     <section
       className="bloque-plan"
@@ -1055,6 +1066,42 @@ function CargaYComidaPrevia({ plan }: { plan: PlanDelInforme }) {
           ))}
         </tbody>
       </table>
+      {porKilos.length > 0 && bandas ? (
+        <>
+          <table className="tomas-tabla por-kilos-tabla" data-bloque="por-kilos">
+            <caption>Según tu peso</caption>
+            <thead>
+              <tr>
+                <th scope="col">Si pesas</th>
+                {conCarga ? (
+                  <>
+                    <th scope="col">Carga, al día</th>
+                    <th scope="col">Carga, cada comida</th>
+                  </>
+                ) : null}
+                <th scope="col">Comida previa</th>
+              </tr>
+            </thead>
+            <tbody>
+              {porKilos.map((f) => (
+                <tr key={f.peso_kg}>
+                  <td className="tomas-num">{f.peso_kg} kg</td>
+                  {conCarga ? (
+                    <>
+                      <td className="tomas-num">{f.dia}</td>
+                      <td className="tomas-num">{f.comida}</td>
+                    </>
+                  ) : null}
+                  <td className="tomas-num">{f.previa}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p className="tomas-cifras">
+            {textoDeLaReglaPorKilo(bandas)} {TEXTOS_DE_LA_CALCULADORA.derivacion}
+          </p>
+        </>
+      ) : null}
     </section>
   );
 }

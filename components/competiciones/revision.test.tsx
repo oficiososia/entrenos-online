@@ -14,12 +14,15 @@ import { describe, expect, it, vi } from "vitest";
 const cambiarRespuestaAction = vi.fn();
 const cambiarRespuestasAction = vi.fn();
 const entregarAction = vi.fn();
+const reintentarAction = vi.fn();
+const refrescar = vi.fn();
 vi.mock("@/app/(app)/competiciones/actions", () => ({
+  reintentarAction: (...a: unknown[]) => reintentarAction(...a),
   cambiarRespuestaAction: (...a: unknown[]) => cambiarRespuestaAction(...a),
   cambiarRespuestasAction: (...a: unknown[]) => cambiarRespuestasAction(...a),
   entregarAction: (...a: unknown[]) => entregarAction(...a),
 }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), refresh: () => refrescar() }) }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), warning: vi.fn(), error: vi.fn() } }));
 // El A4 de verdad pide el papel por red: aquí, lo que le llega.
 const datosDelA4 = vi.fn();
@@ -42,7 +45,7 @@ import { IDS_DE_REGLA } from "@/lib/preparacion-carrera/reglas";
 import { etiquetaDelParametro, PARAMETRO } from "./etiquetas";
 import { CAFEINA_CON_CALOR } from "./informe-denso";
 import { mailtoDelCorreo, ParaEnviarTu, textoParaCopiar } from "./para-enviar-tu";
-import { cambiosDeLaCafeina, COSTE_DE_REGENERAR, Descartar, ORDEN_DE_LA_D7, Regenerar, Revision, textoDeLosProductos, textoFrenteALaEntregada, visibilidadEnLaTabla, type DatosDeLaRevision } from "./revision";
+import { CADA_CUANTO_MIRAR_MS, cambiosDeLaCafeina, COSTE_DE_REGENERAR, Descartar, entregaDicha, ORDEN_DE_LA_D7, Regenerar, Revision, textoDeLosProductos, textoFrenteALaEntregada, visibilidadEnLaTabla, type DatosDeLaRevision } from "./revision";
 
 const comparacion = (o: Partial<ComparacionConLaEntregada> = {}): ComparacionConLaEntregada => ({ cifras: { clima: "tipico", carrera_cambio: false }, bloques: [], textos: [], ...o });
 
@@ -216,6 +219,40 @@ describe("las tomas: «✎ resp» de Tomas y de Cafeína", () => {
     expect(opciones[0]!.getAttribute("aria-checked")).toBe("true");
   });
 
+  it("una petición pública: «Entregar por» ofrece «En su enlace» (marcado) y PDF; sin pestaña «Correo» ni «Para enviar tú»", async () => {
+    const canales = [
+      { canal: "nexo", disponible: true, motivo: null, rotulo: "En su enlace" },
+      { canal: "pdf", disponible: true, motivo: null },
+    ] as DatosDeLaRevision["canales"];
+    const publica = { ...datos, para: null, destinatario: "Petición pública", canales, correo: null, porCorreo: false } as DatosDeLaRevision;
+    const { unmount } = render(<Revision datos={publica} />);
+    expect(screen.queryByRole("radio", { name: "Correo" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Para enviar tú" })).toBeNull();
+    fireEvent.click(screen.getAllByRole("button", { name: "Aprobar ▸" })[0]!);
+    const dialogo = screen.getByRole("dialog");
+    const enlace = within(dialogo).getByRole("checkbox", { name: "En su enlace" }) as HTMLInputElement;
+    expect(enlace.checked).toBe(true);
+    expect((within(dialogo).getByRole("checkbox", { name: "PDF" }) as HTMLInputElement).checked).toBe(false);
+    expect(within(dialogo).queryByText(/Para enviar tú/)).toBeNull();
+    unmount();
+
+    // Aprobada: «Entregar ▸» entrega por `nexo` (el servidor no manda push: `sin_proveedor`).
+    entregarAction.mockReset().mockResolvedValue({ ok: true, datos: [{ canal: "nexo", resultado: "sin_proveedor" }] });
+    const aprobada = { ...publica, imprimir: 1, version: { ...publica.version!, estado: "aprobada", editable: false } } as DatosDeLaRevision;
+    render(<Revision datos={aprobada} />);
+    fireEvent.click(screen.getAllByRole("button", { name: "Entregar ▸" })[0]!);
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Entregar" }));
+    await vi.waitFor(() => expect(entregarAction).toHaveBeenCalledWith(datos.informeId, 1, ["nexo"]));
+  });
+
+  it("el toast de la entrega dice el canal como se llama en ese expediente", () => {
+    const canales = [{ canal: "nexo", disponible: true, motivo: null, rotulo: "En su enlace" }] as DatosDeLaRevision["canales"];
+    expect(entregaDicha(canales, { canal: "nexo", resultado: "sin_proveedor" })).toBe("En su enlace: lista");
+    expect(entregaDicha(canales, { canal: "nexo", resultado: "fallo" })).toBe("En su enlace: falló");
+    expect(entregaDicha([], { canal: "nexo", resultado: "sin_suscripcion" })).toBe("Nexo: sin avisos activados");
+    expect(entregaDicha(canales, { canal: "pdf", resultado: "ok" })).toBe("PDF: ok");
+  });
+
   it("el A4 de la revisión lleva los mapas (como /imprimir) y, de un externo, lo de su aviso de privacidad", () => {
     datosDelA4.mockReset();
     const mapas = [{ clave: "plano-de-prueba" }] as unknown as DatosDeLaRevision["mapas"];
@@ -305,5 +342,97 @@ describe("el ⚙ de los parámetros: cada editable con su rótulo (etiquetas.ts)
     expect(etiquetaDelParametro("R8", "pasos_cada_km")).toBe("Pasos cada (km)");
     expect(etiquetaDelParametro("TM", "acercar_al_agua_min")).toBe("Acercar la toma al agua (min)");
     expect(etiquetaDelParametro("CA", "calor_factor")).toBe("Calentamiento con calor (factor)");
+  });
+});
+
+/* ── La generación colgada, «Reintentar» y «Nueva versión» (30-nov) ──────── */
+
+describe("la versión que se genera, la fallida y la entregada", () => {
+  const e = prepararPorReglas({ carrera: carreraConGeles(), alcance: "personal", respuestas: RESPUESTAS_CON_TOMAS, adulto: true, prevision: null, entorno: [], hoy: "2026-11-30", productos: CATALOGO_DE_MUESTRA });
+  const ID = "0316f32f-55cb-4f2a-8c12-bfa98d4c3145";
+  const base = {
+    informeId: ID,
+    tipo: "personal",
+    d7Aplica: true,
+    correo: null,
+    hoy: "2026-11-30",
+    fase: "generando",
+    para: "Carla",
+    entrenador: "Club de Prueba",
+    carrera: { id: "cat-valencia", nombre: "Maratón", fecha: "2026-12-06", ciudad: "Valencia" },
+    dias: 6,
+    versiones: [],
+    version: { n: 4, estado: "generando", motivo: "solicitud", editable: false, foto: null, cifras: null, respuestas: {}, cambios: null, comparacion: null, error: null, colgada: false },
+    secciones: [],
+    sinDatos: [],
+    conflictos: [],
+    rechazos: {},
+    enmiendasVigentes: [],
+    entregada: 3,
+    editables: [],
+    ocultables: [],
+    marcadores: [],
+    solicitud: null,
+    rechazo: null,
+    canales: [{ canal: "pdf", disponible: true, motivo: null }],
+    d7Defecto: "revisar",
+    historial: [],
+    nota: "",
+    topes: { texto: 1200, nota: 600 },
+    parametros: {},
+    validador: null,
+    material: null,
+    imprimir: 3,
+    pdfEntregado: true,
+    productos: CATALOGO_DE_MUESTRA,
+  } as unknown as DatosDeLaRevision;
+  const con = (version: Partial<NonNullable<DatosDeLaRevision["version"]>>, o: Partial<DatosDeLaRevision> = {}) => ({ ...base, ...o, version: { ...base.version!, ...version } }) as DatosDeLaRevision;
+
+  it("mientras se genera: «Generando…», sin botones que gasten, y vuelve a mirar cada pocos segundos", () => {
+    vi.useFakeTimers();
+    refrescar.mockReset();
+    try {
+      const { unmount } = render(<Revision datos={base} />);
+      expect(screen.getAllByText("Generando…").length).toBeGreaterThan(0);
+      expect(screen.queryByRole("button", { name: "Reintentar" })).toBeNull();
+      expect(screen.queryByRole("button", { name: "Regenerar" })).toBeNull();
+      vi.advanceTimersByTime(CADA_CUANTO_MIRAR_MS * 2 + 10);
+      expect(refrescar).toHaveBeenCalledTimes(2);
+      unmount();
+      vi.advanceTimersByTime(CADA_CUANTO_MIRAR_MS * 2);
+      expect(refrescar).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("COLGADA (la v4 de Carla): dice por qué y ofrece «Reintentar», que confirma el gasto y reintenta esa versión", async () => {
+    refrescar.mockReset();
+    reintentarAction.mockReset().mockResolvedValue({ ok: true, datos: { informeId: ID, n: 5, conIa: true, enCurso: true } });
+    render(<Revision datos={con({ colgada: true }, { fase: "error" })} />);
+    expect(screen.getAllByText(/se dio por perdida/).length).toBeGreaterThan(0);
+    fireEvent.click(screen.getAllByRole("button", { name: "Reintentar" })[0]!);
+    expect(reintentarAction).not.toHaveBeenCalled();
+    expect(screen.getByRole("alertdialog").textContent).toContain(COSTE_DE_REGENERAR);
+    fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Generar" }));
+    await vi.waitFor(() => expect(reintentarAction).toHaveBeenCalledWith(ID, 4));
+    // Una colgada ya no se vuelve a pedir sola.
+    expect(refrescar).not.toHaveBeenCalled();
+  });
+
+  it("en ERROR: el motivo en llano (no el código) y «Reintentar»", () => {
+    render(<Revision datos={con({ estado: "error", error: "guardar:informes_carrera_versiones_cifras_check" }, { fase: "error" })} />);
+    expect(screen.getAllByText("La base no la guardó (informes_carrera_versiones_cifras_check).").length).toBeGreaterThan(0);
+    expect(screen.getAllByRole("button", { name: "Reintentar" }).length).toBeGreaterThan(0);
+    expect(screen.queryByRole("button", { name: "Descartar" })).toBeNull();
+  });
+
+  it("ENTREGADA y sin nada abierto encima: «Nueva versión» lleva al formulario con lo entregado; con algo abierto, no", () => {
+    const entregada = con({ n: 3, estado: "entregada", foto: e.entradas.carrera!, cifras: e.cifras, respuestas: e.entradas.respuestas }, { fase: "entregado", secciones: e.secciones });
+    const { unmount } = render(<Revision datos={entregada} />);
+    expect(screen.getAllByText("Nueva versión")[0]!.closest("a")!.getAttribute("href")).toBe(`/competiciones/nuevo?desde=${ID}`);
+    unmount();
+    render(<Revision datos={{ ...entregada, fase: "borrador" } as DatosDeLaRevision} />);
+    expect(screen.queryByText("Nueva versión")).toBeNull();
   });
 });

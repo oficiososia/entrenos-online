@@ -47,7 +47,7 @@ function detalleDeEnmienda(e: Enmienda): string {
 
 export function filasDelHistorial(
   p: {
-    expediente: Pick<Expediente, "solicitado_at" | "solicitado_por" | "origen" | "rechazado_at" | "rechazo_motivo">;
+    expediente: Pick<Expediente, "solicitado_at" | "solicitado_por" | "origen" | "rechazado_at" | "rechazo_motivo" | "athlete_id" | "peticion_id">;
     versiones: readonly VersionLigera[];
     enmiendas: readonly Enmienda[];
     entregas: readonly Entrega[];
@@ -80,6 +80,16 @@ export function filasDelHistorial(
     const sustituida = !!en.retirada_at && p.enmiendas.some((o) => o.id !== en.id && o.ruta === en.ruta && Math.abs(Date.parse(o.creada_at) - Date.parse(en.retirada_at!)) < 5000);
     if (en.retirada_at && !sustituida) filas.push({ clave: `r${en.id}`, at: en.retirada_at, quien: quien(en.retirada_por), que: `Retirada · ${queEnmienda(en, p.titulos)}`, version: en.version_n, detalle: "" });
   }
-  for (const en of p.entregas) filas.push({ clave: `x${en.id}`, at: en.at, quien: quien(en.por), que: `Entregada · ${CANAL[en.canal]}`, version: en.version_n, detalle: RESULTADO[en.resultado] });
+  // Una petición pública (sin atleta) por `nexo`: «En su enlace», sin aviso que mandar (migración 41).
+  const enSuEnlace = (canal: string) => canal === "nexo" && !e.athlete_id && !!e.peticion_id;
+  for (const en of p.entregas)
+    filas.push({
+      clave: `x${en.id}`,
+      at: en.at,
+      quien: quien(en.por),
+      que: `Entregada · ${enSuEnlace(en.canal) ? "En su enlace" : CANAL[en.canal]}`,
+      version: en.version_n,
+      detalle: enSuEnlace(en.canal) && en.resultado === "sin_proveedor" ? "" : RESULTADO[en.resultado],
+    });
   return filas.sort((a, b) => b.at.localeCompare(a.at));
 }

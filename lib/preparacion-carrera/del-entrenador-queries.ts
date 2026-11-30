@@ -19,7 +19,8 @@ import { COLUMNAS_INFORME, informeDeFila, TABLAS_PREPARAR, type InformeDeCarrera
 
 export interface PeticionConfirmada {
   id: string;
-  email: string;
+  /** null = la persona no dejó correo (la base guarda un relleno `…@sin-correo.invalid`, que no se enseña; migración 41). */
+  email: string | null;
   catalogo_id: string;
   fecha_carrera: string;
   actualizar_d7: boolean;
@@ -67,7 +68,10 @@ export function leerPeticionesConfirmadas(cliente: ClienteDelCatalogo): Promise<
   return leer(
     "peticiones",
     cliente.from(TABLAS_PREPARAR.peticiones).select(COLUMNAS_PETICION_ENTRENADOR).order("confirmado_at", { ascending: false }),
-    (f) => f as unknown as PeticionConfirmada,
+    (f) => {
+      const p = f as unknown as PeticionConfirmada;
+      return { ...p, email: typeof p.email === "string" && !/\.invalid$/i.test(p.email) ? p.email : null };
+    },
   );
 }
 

@@ -1,0 +1,140 @@
+[
+  {
+    "clave": "maraton-barcelona",
+    "nota": "Leído el 30-11-2026 del plano oficial «Mapa del recorregut» de la Zurich Marató de Barcelona 15/03/2026 (PDF del organizador enlazado desde la página del recorrido, que ya rotula la edición 2027 pero sigue enlazando el plano de 2026). No hay tabla de tiempos de paso ni horario de cortes por km: los km salen de las casillas numeradas del plano, con la calle rotulada junto a cada una. Salida y meta, de la nota del Ayuntamiento de 2026 (Passeig de Gràcia entre la Gran Via y la plaza de Catalunya; meta en el Passeig de Lluís Companys). Abreviaturas del plano desarrolladas en catalán (c/ = Carrer, Pg. = Passeig, Av. = Avinguda, Rda. = Ronda). Inferido: los km 2, 10, 19, 27, 37, 38 y 39 caen en una esquina (se pone la calle de la casilla; la otra está a metros); el km 19 está en el tramo corto entre la Gran Via y la Ronda de la Universitat (por la Rambla de Catalunya según los cortes, sin rótulo en el plano); el km 9 se da como Carrer de València (el tramo de El Clot antes de Huelva). Se omite el punto de media maratón: el plano lo pinta en el Carrer de Rocafort, ANTES de la casilla del km 21 (Floridablanca), incoherente. El tramo 31-35 es ida y vuelta por la Diagonal. El recorrido de 2027 (14-mar-2027) no está publicado y puede cambiar. Radio: Fòrum (el punto más lejano, unos 5,4 km de la salida) más 1 km. Para reconstruir solo se deja el último km de cada tramo seguido en la misma calle (se quitan los km 2, 3, 6, 7, 8, 13, 14, 15, 28, 31, 32, 33, 34, 36): los de en medio no sitúan nada y hacían perder el camino.",
+    "disciplinas": {
+      "carrera": {
+        "reconstruccion": {
+          "fuente_url": "https://zurichmaratobarcelona.es/wp-content/uploads/2026/06/6.5-Mapa-Circuit-ZMB26.pdf",
+          "cita": "Mapa del recorregut ZMB 15/03/2026: casillas de km sobre las calles rotuladas (plano oficial)",
+          "distancia_km": 42.195,
+          "radio_m": 6500,
+          "puntos": [
+            {
+              "km": 0,
+              "calle": "Passeig de Gràcia",
+              "en": "salida"
+            },
+            {
+              "km": 1,
+              "calle": "Gran Via de les Corts Catalanes"
+            },
+            {
+              "km": 4,
+              "calle": "Carrer d'Aragó"
+            },
+            {
+              "km": 5,
+              "calle": "Carrer de Viladomat"
+            },
+            {
+              "km": 9,
+              "calle": "Carrer de València"
+            },
+            {
+              "km": 10,
+              "calle": "Carrer de Huelva"
+            },
+            {
+              "km": 11,
+              "calle": "Carrer de Garcilaso"
+            },
+            {
+              "km": 12,
+              "calle": "Avinguda Meridiana"
+            },
+            {
+              "km": 16,
+              "calle": "Carrer de Mallorca"
+            },
+            {
+              "km": 17,
+              "calle": "Carrer de Calàbria"
+            },
+            {
+              "km": 18,
+              "calle": "Gran Via de les Corts Catalanes"
+            },
+            {
+              "km": 19,
+              "calle": "Ronda de la Universitat"
+            },
+            {
+              "km": 20,
+              "calle": "Carrer de Sepúlveda"
+            },
+            {
+              "km": 21,
+              "calle": "Carrer de Floridablanca"
+            },
+            {
+              "km": 22,
+              "calle": "Carrer de Manso"
+            },
+            {
+              "km": 23,
+              "calle": "Avinguda del Paral·lel"
+            },
+            {
+              "km": 24,
+              "calle": "Passeig de Colom"
+            },
+            {
+              "km": 25,
+              "calle": "Avinguda del Marquès de l'Argentera"
+            },
+            {
+              "km": 26,
+              "calle": "Passeig de Pujades"
+            },
+            {
+              "km": 27,
+              "calle": "Carrer de la Marina"
+            },
+            {
+              "km": 29,
+              "calle": "Avinguda del Litoral"
+            },
+            {
+              "km": 30,
+              "calle": "Carrer de Josep Pla"
+            },
+            {
+              "km": 35,
+              "calle": "Avinguda Diagonal"
+            },
+            {
+              "km": 37,
+              "calle": "Carrer de Llull"
+            },
+            {
+              "km": 38,
+              "calle": "Carrer de Pallars"
+            },
+            {
+              "km": 39,
+              "calle": "Carrer de Pamplona"
+            },
+            {
+              "km": 40,
+              "calle": "Carrer de la Marina"
+            },
+            {
+              "km": 41,
+              "calle": "Carrer de Roger de Flor"
+            },
+            {
+              "km": 42,
+              "calle": "Ronda de Sant Pere"
+            },
+            {
+              "km": 42.195,
+              "calle": "Passeig de Lluís Companys",
+              "en": "meta"
+            }
+          ]
+        }
+      }
+    }
+  }
+]

@@ -377,6 +377,52 @@ Pega UNO A UNO, en este orden, y comprueba que cada uno acaba sin error antes de
    columnas nuevas y el selector va por marca y nombre). Después: `npm run catalogo:productos-nutricion` (en seco: dice
    nuevos / cambian / iguales con el fichero nuevo de 108 variantes) y, revisado, `-- --apply` (sin la 40, `--apply` se para).
 
+41. `41-formulario-sin-correo.sql` — EL FORMULARIO PÚBLICO SIN CORREO (30-nov, decisión del dueño: «directamente en
+   pantalla»; legal en `docs/legal/preparar-carrera/VALIDACION-DATOS.md` §12). (1) RPC nueva `informe_publico_pedir`: la
+   petición queda EN FIRME al enviarla, con sus casillas, el EXPEDIENTE del entrenador (sale en Competiciones como
+   «Solicitado») y la ficha del enlace personal, que Nexo enseña en pantalla; `informe_publico_solicitar` e
+   `informe_publico_confirmar` quedan RETIRADAS (responden `retirada`). (2) El correo es opcional: solo con el aviso
+   (apagado mientras no haya proveedor) o con «Avisos de Nexo» (18+, APARTE en `destinatarios_comerciales`, SIN VERIFICAR:
+   columna nueva `correo_verificado_at`; la petición guarda solo `comercial_id`). (3) LÍMITES más duros si siguen en su valor
+   de partida: IP 3/hora y 6/día, global 30/hora y 120/día. (4) `peticion_informe_ver`, `peticion_informe_baja_comercial` e
+   `informe_entregar` (la petición se entrega también por `nexo` = en su enlace) reemplazadas. (5) Disparador: al borrarse
+   una petición, su alta SIN VERIFICAR en la lista se va con ella. SOLO CREA, AÑADE Y REEMPLAZA, sin `drop`; lleva UN `delete`
+   dentro de la función del disparador: si el MCP lo rechaza, pegarla en el SQL Editor. VA DESPUÉS DE LA 40. Copia idéntica:
+   `supabase/migrations/20261130100000_formulario_sin_correo.sql`; probada en PGlite sobre la cadena 24 → 40
+   (`lib/preparacion-carrera/migracion-formulario-sin-correo.test.ts`). **Pegarla junto con el despliegue de Nexo que llama a
+   `informe_publico_pedir`** (el Nexo viejo llamaría a las retiradas). La página sigue APAGADA (`formulario_publico_activo = 0`).
+
+42. `42-generacion-colgada.sql` — LA GENERACIÓN QUE SE QUEDA COLGADA y «NUEVA VERSIÓN» (30-nov; el informe de Carla, v4
+   `generando` desde las 17:20 UTC: la IA contestó en 21 s, pero sus `cifras` pasaban del CHECK de 16 KB y la versión no se
+   marcaba como fallida; el código ya lo hace). (1) RPC `informe_version_dar_por_fallida(informe, n, minutos)`: el
+   entrenador da por perdida SU versión que lleva más de `minutos` (≥ 5; la app usa 10) `generando` → `error`
+   («abandonada»), para «Reintentar». (2) RPC `informe_respuestas_nuevas(informe, respuestas)`: «Nueva versión» de lo
+   entregado (las respuestas pasan a ser la petición; lo entregado no se toca; con una versión abierta, `hay_borrador`).
+   (3) `private.informes_versiones_colgadas(minutos, simular, informe)`: para el dueño, en el SQL Editor; EN SECO por
+   defecto. **Para la v4 de Carla**, después de pegarla: primero
+   `select * from private.informes_versiones_colgadas(10, true, '0316f32f-55cb-4f2a-8c12-bfa98d4c3145');` (lista) y, visto,
+   `select * from private.informes_versiones_colgadas(10, false, '0316f32f-55cb-4f2a-8c12-bfa98d4c3145');` (la marca). Con la
+   app nueva desplegada, basta «Reintentar» en su expediente. SOLO CREA Y REEMPLAZA funciones, sin `drop`, `delete` ni
+   `alter table`: vale por el MCP. VA DESPUÉS DE LA 39 (no depende de la 40 ni de la 41). Copia idéntica:
+   `supabase/migrations/20261130110000_generacion_colgada.sql`; probada en PGlite sobre la cadena 24 → 39
+   (`lib/preparacion-carrera/migracion-generacion-colgada.test.ts`). Sin ella, «Reintentar» de una colgada y «Nueva versión»
+   dicen «Falta activar el motor en la base» (lo demás funciona; `abrir` la sigue dando por perdida a los 15 minutos).
+   El tope de `cifras` (16 KB), que se quedó corto, va APARTE en la 43 (lleva `drop constraint`).
+
+43. `43-cifras-64kb.sql` — EL TOPE DE `cifras` SUBE DE 16 KB A 64 KB (30-nov). Con las tomas por marca·producto·sabor (la
+   40) y la previsión hora a hora (`clima.horas`), las `cifras` de un informe personal no caben en 16 KB (la v3 de Carla
+   ocupaba 13,5 KB; la v4 pasaba). Se sube y no se encoge: las `cifras` son lo que CONGELA la versión (los productos de
+   las tomas con sus cifras, fuente y fecha, para leerla igual aunque cambie el catálogo); quitar lo prescindible daba
+   2-3 KB y tocaba los pintores de las dos apps. Cambia el CHECK de `cifras` en `informes_carrera_versiones`
+   (`informes_carrera_versiones_cifras_check`) y en `informes_carrera` (`informes_carrera_cifras_check`, porque al
+   entregar se copian a la fila): el mismo CHECK con 65536. Nada más. **Lleva `drop constraint`: el MCP la rechaza;
+   pegarla en el SQL Editor** (se puede pegar dos veces). VA DESPUÉS DE LA 42 (no depende de ella). Copia idéntica:
+   `supabase/migrations/20261130120000_cifras_64kb.sql`; probada en PGlite sobre la cadena 24 → 39 y la 42
+   (`lib/preparacion-carrera/migracion-cifras-64kb.test.ts`). **Pegarla ANTES de desplegar el entrenador** con
+   `TOPES_DE_LA_VERSION.cifras = 65_536` (`lib/preparacion-carrera/motor/servidor.ts`): con el código nuevo y la base
+   vieja, una versión de más de 16 KB se pagaría y la base la rechazaría (falla con su motivo, no se queda colgada).
+   Después, la v4 de Carla: «Reintentar» en su expediente.
+
 Ya aplicada (no repetir): `20261108130000_metas_mensuales_grupo.sql` (metas mensuales).
 
 Después: desplegar la app del entrenador (`entrenos-online`) — el cron que OTORGA las insignias vive ahí.

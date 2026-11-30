@@ -12,7 +12,11 @@
  * textos, las enmiendas y las ocultas son del motor único y los aprobó el
  * entrenador en Competiciones. Aquí solo entra lo del PINTADO: la marca (el
  * nombre del perfil del entrenador o `--entrenador`) y el contacto
- * (`--whatsapp`, `--correo`), las fotos, el perfil de desnivel (la altimetría
+ * (`--whatsapp`, `--correo`; y `--contacto`, cómo pedirle el plan personal en el
+ * cierre: lo que sigue a «Escríbeme», p. ej. «por Instagram, @club»;
+ * sin él, «por privado»; `--formulario=<https://...>`, el enlace del formulario público
+ * cuando esté encendido), si lleva «faltan N días» en la portada (`--con-dias`; por
+ * defecto no: el PDF se reparte y llega días después), las fotos, el perfil de desnivel (la altimetría
  * del catálogo, `extra.altimetria`; o un `--gpx` oficial, que manda), los mapas
  * del recorrido (SVG, de la línea y la base del catálogo: MAPA-RECORRIDO.md) y el
  * de «Alrededores» (PNG, `mapa.ts`).
@@ -28,7 +32,7 @@
  *
  * USO:
  *   npx tsx --env-file=.env.local --tsconfig scripts/eval/tsconfig.json scripts/guia-carrera/generar.ts \
- *     --informe=<id> [--entrenador="Club"] [--whatsapp=+34600000000] [--correo=hola@club.es] \
+ *     --informe=<id> [--entrenador="Club"] [--whatsapp=+34600000000] [--correo=hola@club.es] [--contacto="por privado"] [--formulario=https://...] [--con-dias] \
  *     [--gpx=<gpx oficial>] [--fotos=<carpeta>] [--formato=movil|a4|los-dos] [--salida=<carpeta>] \
  *     [--capturas=<carpeta>] [--sin-red]
  *   `--altimetria=<perfiles.json>` toma el perfil y la línea de la pasada en seco de
@@ -75,7 +79,7 @@ const MARCA_DE_PRUEBA = "Prueba de diseño · sin aprobar · no repartir";
 
 /** Tamaño de cada formato: página (mm) y ancho en píxeles CSS (96 ppp, `PAGINA_DE_LA_GUIA`) y el alto del mapa de «Alrededores». */
 const FORMATOS: Record<FormatoDeLaGuia, { ancho_mm: number; alto_mm: number; px: number; mapaAlrededores: number }> = {
-  movil: { ...PAGINA_DE_LA_GUIA.movil, mapaAlrededores: 430 },
+  movil: { ...PAGINA_DE_LA_GUIA.movil, mapaAlrededores: 415 },
   a4: { ...PAGINA_DE_LA_GUIA.a4, mapaAlrededores: 500 },
 };
 
@@ -146,7 +150,7 @@ async function main(): Promise<void> {
   console.log(`${foto.nombre} · ${foto.fecha ?? "sin fecha"} · tiempo ${estructura.cifras.clima?.origen ?? "sin datos"} · entorno ${estructura.entradas.entorno?.lugares.length ?? 0} lugares`);
 
   // 2. Lo del pintado: la marca, el GPX y las fotos.
-  const entrenador = marcaDelEntrenador(perfil, { nombre: arg("entrenador") ?? null, whatsapp: arg("whatsapp") ?? null, correo: arg("correo") ?? null });
+  const entrenador = marcaDelEntrenador(perfil, { nombre: arg("entrenador") ?? null, whatsapp: arg("whatsapp") ?? null, correo: arg("correo") ?? null, contacto_publico: arg("contacto") ?? null, enlace_formulario: arg("formulario") ?? null });
   console.log(`  · presentada por: ${entrenador.nombre ?? "(sin nombre)"}${perfil?.display_name ? " (de su perfil)" : ""}`);
   if (!entrenador.whatsapp && !entrenador.correo) console.log("  · sin --whatsapp ni --correo: el cierre no lleva botón de contacto");
   const ruta = arg("gpx") ? leerGpxOficial(resolve(arg("gpx")!)) : null;
@@ -160,7 +164,10 @@ async function main(): Promise<void> {
   if (locales.aviso) console.log(`  · ${locales.aviso}; van las de Wikimedia por URL`);
   const fotos = locales.aviso ? fotosDeLaCarrera(foto.clave) : locales.fotos;
 
-  const guia = guiaDeLaCarrera(estructura, { hoy, ruta, altimetria, mapaBase, abiertoEn, fotos, entrenador });
+  // El PDF se reparte sin fecha y llega días después: sin «faltan N días» salvo que se pida (`--con-dias`).
+  const guia = guiaDeLaCarrera(estructura, { hoy, ruta, altimetria, mapaBase, abiertoEn, fotos, entrenador, cuentaAtras: bandera("con-dias") });
+  console.log(`  · cierre: «${guia.contacto.llamada.accion}»${guia.contacto.llamada.enlace ? ` ${guia.contacto.llamada.enlace}` : entrenador.enlace_formulario ? " (--formulario no es un https:// válido: no va)" : ""}`);
+  console.log(`  · tiempo: ${guia.tiempo.origen ?? "sin datos"}, ${guia.tiempo.horas.length} horas${guia.tiempo.viento ? ` · viento: ${guia.tiempo.viento.resumen.join(" | ")}` : ""}`);
   if (guia.ocultas.length > 0) console.log(`  · ocultas por el entrenador: ${guia.ocultas.join(", ")}`);
   const clave = `${foto.clave}-${foto.edicion}-${etiqueta}`;
 

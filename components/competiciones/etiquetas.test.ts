@@ -103,7 +103,7 @@ describe("el historial (QA 29-nov)", () => {
   });
   const filas = filasDelHistorial(
     {
-      expediente: { solicitado_at: null, solicitado_por: null, origen: "entrenador", rechazado_at: null, rechazo_motivo: null },
+      expediente: { solicitado_at: null, solicitado_por: null, origen: "entrenador", rechazado_at: null, rechazo_motivo: null, athlete_id: null, peticion_id: null },
       versiones: [],
       enmiendas: [
         enmienda("1", "ocultar.entorno", false, true),
@@ -128,5 +128,22 @@ describe("el historial (QA 29-nov)", () => {
     expect(de("e3")).toMatchObject({ que: "Respuesta · Hidratos en entreno (g/h)", detalle: "«≤30» → «30–60»" });
     expect(de("e4").que).toBe("Parámetro · R1 · techo absoluto gh");
     for (const f of filas) expect(`${f.que} ${f.detalle}`).not.toMatch(CLAVE_A_LA_VISTA);
+  });
+
+  it("una petición pública entregada por `nexo` sale «En su enlace», sin «sin proveedor»", () => {
+    const entrega = (id: string, canal: "nexo" | "pdf", resultado: "ok" | "sin_proveedor") => ({ id, informe_id: "i", version_n: 1, canal, por: "yo", resultado, at: `2026-11-30T10:0${id}:00Z` });
+    const publica = filasDelHistorial(
+      {
+        expediente: { solicitado_at: null, solicitado_por: null, origen: "publica", rechazado_at: null, rechazo_motivo: null, athlete_id: null, peticion_id: "p" },
+        versiones: [],
+        enmiendas: [],
+        entregas: [entrega("1", "nexo", "sin_proveedor"), entrega("2", "pdf", "ok")],
+        nombres: {},
+        titulos: {},
+      },
+      "yo",
+    );
+    expect(publica.find((f) => f.clave === "x1")).toMatchObject({ que: "Entregada · En su enlace", detalle: "" });
+    expect(publica.find((f) => f.clave === "x2")).toMatchObject({ que: "Entregada · PDF", detalle: "ok" });
   });
 });

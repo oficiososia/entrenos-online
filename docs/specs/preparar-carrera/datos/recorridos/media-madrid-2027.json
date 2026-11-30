@@ -1,0 +1,103 @@
+[
+  {
+    "clave": "media-madrid",
+    "nota": "Tabla oficial «Tabla de horas de paso según tu ritmo» (itinerario km a km) del cartel «Acompaña al Movistar Madrid Medio Maratón en transporte público», edición 4-abr-2027, publicado en la página de transporte público del organizador; leída el 30-11-2026. La tabla da sitios («Joaquín Costa con Príncipe de Vergara»): aquí va la calle por la que se corre en ese punto; km 18 «Noviciado» (estación de metro) = Calle de San Bernardo (inferencia mía); km 14 «Puerta de Alcalá» = Plaza de la Independencia (así la llama el reglamento). Salida y meta: Paseo de Recoletos junto a la Plaza de Colón (la tabla dice «Plaza de Colón»). El plano 2027 marca además km 2,5 (Castellana con Raimundo Fernández Villaverde), coherente con la tabla; no se usa. Discrepancia: el reglamento 2027 cita Calle Carranza y Montera en su itinerario; la tabla y el plano no. Para reconstruir se quitan el km 18,5 (Gran Vía: el nombre solo tiene palabras genéricas y no se puede casar sin ambigüedad) y el 19 (Red de San Luis: en OpenStreetMap no es una vía con nombre). «osm»: Plaza de Gregorio Marañón = Plaza del Doctor Marañón en OpenStreetMap.",
+    "disciplinas": {
+      "carrera": {
+        "reconstruccion": {
+          "fuente_url": "https://deporticket.blob.core.windows.net/awebs/movistar-madrid-medio-maraton/totem-transporte-publico-mmmm27-639305241464630803.webp",
+          "cita": "Movistar Madrid Medio Maratón 2027: tabla oficial de horas de paso con el sitio de cada punto km",
+          "distancia_km": 21.0975,
+          "radio_m": 6500,
+          "puntos": [
+            {
+              "km": 0,
+              "calle": "Paseo de Recoletos",
+              "en": "salida"
+            },
+            {
+              "km": 1.6,
+              "calle": "Plaza de Gregorio Marañón",
+              "osm": [
+                "Plaza del Doctor Marañón"
+              ]
+            },
+            {
+              "km": 3,
+              "calle": "Paseo de la Castellana"
+            },
+            {
+              "km": 4,
+              "calle": "Plaza de Cuzco"
+            },
+            {
+              "km": 5,
+              "calle": "Plaza de Castilla"
+            },
+            {
+              "km": 7.5,
+              "calle": "Glorieta de Cuatro Caminos"
+            },
+            {
+              "km": 9,
+              "calle": "Plaza de la República Argentina"
+            },
+            {
+              "km": 10,
+              "calle": "Calle de Joaquín Costa"
+            },
+            {
+              "km": 11,
+              "calle": "Calle de Francisco Silvela"
+            },
+            {
+              "km": 12.5,
+              "calle": "Calle de O'Donnell"
+            },
+            {
+              "km": 14,
+              "calle": "Plaza de la Independencia"
+            },
+            {
+              "km": 15,
+              "calle": "Calle de Serrano"
+            },
+            {
+              "km": 16,
+              "calle": "Glorieta de Rubén Darío"
+            },
+            {
+              "km": 16.5,
+              "calle": "Glorieta de Alonso Martínez"
+            },
+            {
+              "km": 17.5,
+              "calle": "Calle de San Bernardo"
+            },
+            {
+              "km": 18,
+              "calle": "Calle de San Bernardo"
+            },
+            {
+              "km": 19.5,
+              "calle": "Puerta del Sol"
+            },
+            {
+              "km": 20,
+              "calle": "Carrera de San Jerónimo"
+            },
+            {
+              "km": 20.5,
+              "calle": "Plaza de Cibeles"
+            },
+            {
+              "km": 21.0975,
+              "calle": "Paseo de Recoletos",
+              "en": "meta"
+            }
+          ]
+        }
+      }
+    }
+  }
+]
