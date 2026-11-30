@@ -146,12 +146,45 @@
   page-break-after: avoid;
 }
 
+/*
+ * NINGÚN TÍTULO HUÉRFANO AL PIE (juicio 29-nov: «03 El recorrido» y «10 Material y
+ * normativa» solos al pie con el contenido en la hoja siguiente). La cabecera va con
+ * el primer bloque de su cuerpo: `break-after: avoid` en ella y `break-before: avoid`
+ * en lo primero del cuerpo (una sección sin prosa ya no deja un `.prosa` vacío en
+ * medio, que abría un punto de corte entre los dos). Lo mismo los subtítulos.
+ */
+.informe .cuerpo > :first-child,
+.informe .dos-columnas > :first-child {
+  break-before: avoid;
+  page-break-before: avoid;
+}
+
+.informe .tomas-titulo,
+.informe .tomas-carrera h4,
+.informe .tomas-comprar h4,
+.informe .normas-titulo,
+.informe .tabla-av h3 {
+  break-after: avoid;
+  page-break-after: avoid;
+}
+
+/* La tabla de los puestos no se parte si cabe en una hoja (juicio 29-nov: filas vacías al pie de p5). */
+.informe .tabla-av {
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+
 .capitulo .cabecera:not(.con-foto) {
   padding-top: 30px;
   padding-bottom: 20px;
 }
 
 /* Las secciones seguidas: el número y el título, sin la banda (la banda, en «Tu plan en cifras» y la foto, en «La carrera»). */
+/* En el papel que fluye, la banda con foto («La carrera») más baja que en la guía: cabe tras «Tu plan en cifras» (juicio 29-nov: medias hojas vacías). */
+.informe.a4 .capitulo .cabecera.con-foto {
+  min-height: 190px;
+}
+
 .informe .cabecera.compacta {
   margin: 0 var(--m);
   padding: 22px 0 10px;
@@ -200,7 +233,6 @@
 .tiempo,
 .bebida,
 .cifra,
-.fuentes,
 .firma,
 .nota-del-entrenador {
   break-inside: avoid;
@@ -428,6 +460,16 @@
   margin: -2px 4px 0 0;
 }
 
+/* Una tabla de tomas no se parte si cabe en una hoja; si se parte, repite su cabecera (juicio 29-nov). */
+.tomas-tabla {
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+
+.tomas-tabla thead {
+  display: table-header-group;
+}
+
 .tomas-tabla tr {
   break-inside: avoid;
   page-break-inside: avoid;
@@ -495,7 +537,6 @@
 
 .tomas-nota,
 .tomas-cifras,
-.tomas-descargo,
 .tomas .atrib {
   font-size: 10.5px;
   color: var(--tinta-3);
@@ -512,9 +553,11 @@
   page-break-inside: avoid;
 }
 
-/* La línea de tiempo se parte entre páginas por sus filas. */
+/* La línea de tiempo (el día D, los días previos) no se parte si cabe en una hoja (juicio 29-nov); si no cabe, por sus filas. */
 .informe .linea-tiempo {
   display: block;
+  break-inside: avoid;
+  page-break-inside: avoid;
 }
 
 /* ── Días previos: la línea de tiempo con días ─────────────────────────── */
@@ -542,34 +585,47 @@
 
 /* ── Fuentes y firma ───────────────────────────────────────────────────── */
 
-.capitulo-fuentes .cuerpo {
-  gap: 14px;
+.capitulo + .capitulo-fuentes {
+  margin-top: 16px;
 }
 
+.capitulo-fuentes .cuerpo {
+  gap: 12px;
+}
+
+/* En bloque (no rejilla): así puede seguir en la hoja siguiente por sus párrafos. */
 .fuentes {
-  display: grid;
-  gap: 4px;
-  padding: 14px 16px;
+  display: block;
+  padding: 12px 16px;
   border-radius: var(--radio);
   background: var(--superficie-2);
-  font-size: 10.5px;
-  line-height: 1.45;
-  color: var(--tinta-3);
+  /* Legible en papel (juicio 29-nov): más grande y más oscura que la del pie (era 10,5 px en gris claro). */
+  font-size: 11.5px;
+  line-height: 1.42;
+  color: var(--tinta-2);
 }
 
+/* Las fuentes pueden seguir en la hoja siguiente (son largas); su título, no solo. */
 .fuentes h3 {
-  font-size: 12px;
+  break-after: avoid;
+  page-break-after: avoid;
+  font-size: 14px;
   color: var(--tinta-2);
+}
+
+.fuentes > * + * {
+  margin-top: 4px;
 }
 
 .fuentes p {
   overflow-wrap: anywhere;
+  break-inside: avoid;
 }
 
 .firma {
   display: grid;
   gap: 8px;
-  padding: 18px 20px;
+  padding: 12px 20px;
   border-radius: var(--radio);
   color: var(--papel);
   background:
@@ -733,4 +789,80 @@
     font-size: 8.5px;
     letter-spacing: 0.04em;
   }
+}
+
+/* ── La carga y la comida previa, los pasos y el plan B (pc-reglas-1.2) ──── */
+
+/* La misma tarjeta que «Tus tomas»; cada una entera en una hoja y su título con ella (juicio 29-nov). */
+.bloque-plan {
+  display: grid;
+  gap: 8px;
+  margin-top: 14px;
+  padding: 14px 16px;
+  border-radius: var(--radio);
+  background: var(--blanco);
+  box-shadow: var(--sombra);
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--tinta-2);
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+
+.bloque-plan-titulo {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 15px;
+  font-weight: 900;
+  letter-spacing: -0.01em;
+  color: var(--tinta);
+  break-after: avoid;
+  page-break-after: avoid;
+}
+
+.bloque-plan-titulo svg {
+  color: var(--laton);
+  flex: none;
+}
+
+.carga-tabla th[scope="row"] {
+  width: 34%;
+  padding: 5px 6px;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--tinta);
+  vertical-align: top;
+}
+
+.pasos-tabla td:first-child {
+  font-weight: 700;
+  color: var(--tinta);
+}
+
+.plan-b {
+  display: grid;
+  gap: 4px;
+  padding-left: 16px;
+}
+
+.plan-b li {
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+
+/* El arranque de «Tus tomas» (título, banda, avisos y la tabla) no se parte: el título nunca queda solo al pie. */
+.tomas-arranque {
+  display: grid;
+  gap: 8px;
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+
+/* La luz (amanece, se pone, tu llegada) va junta: no se parte entre dos hojas. */
+.informe .luz-datos {
+  break-inside: avoid;
+  page-break-inside: avoid;
 }

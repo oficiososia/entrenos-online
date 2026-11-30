@@ -133,6 +133,47 @@
   font-weight: 800;
 }
 
+/* «Antes de usar» es un <details> (`antes-de-usar.tsx`): plegado, solo su título, que se toca (44 px). */
+summary.descargoTitulo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 44px;
+  margin-bottom: 0;
+  cursor: pointer;
+  list-style: none;
+}
+
+summary.descargoTitulo::-webkit-details-marker {
+  display: none;
+}
+
+summary.descargoTitulo::after {
+  content: "▾";
+  font-size: 14px;
+  color: var(--laton);
+  transition: transform 0.15s;
+}
+
+details:not([open]) > summary.descargoTitulo::after {
+  transform: rotate(-90deg);
+}
+
+details[open] > summary.descargoTitulo {
+  margin-bottom: 4px;
+}
+
+@media print {
+  summary.descargoTitulo {
+    min-height: 0;
+  }
+
+  summary.descargoTitulo::after {
+    content: none;
+  }
+}
+
 .descargo ul,
 .recuadro ul {
   display: grid;
@@ -544,4 +585,35 @@
   .seccion {
     break-inside: auto;
   }
+}
+
+/* pc-reglas-1.2: la carga y la comida previa (filas «qué · cuánto»), los pasos y el plan B. Enteras en una hoja. */
+.entera {
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+
+.tabla th.colCarga {
+  width: 34%;
+  border-bottom: 1px solid var(--linea);
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: none;
+  letter-spacing: 0;
+  color: var(--tinta);
+  vertical-align: top;
+}
+
+.planB {
+  margin: 4px 0 10px;
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+
+.planB ul {
+  display: grid;
+  gap: 3px;
+  margin: 2px 0 0;
+  padding-left: 16px;
+  font-size: 12px;
 }

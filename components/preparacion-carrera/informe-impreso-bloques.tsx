@@ -3,7 +3,7 @@
 import type { ReactNode } from "react";
 
 import { abiertoEn } from "@/lib/preparacion-carrera/horario-osm";
-import { fmtHoraDelDiaD, TEXTO_DEL_DIA_D, type DiaD } from "@/lib/preparacion-carrera/dia-d";
+import { fmtHoraDelDiaD, TEXTO_DEL_DIA_D, textoDeLaOleada, type DiaD } from "@/lib/preparacion-carrera/dia-d";
 import {
   ATRIBUCION_OSM,
   cabeceraDeDistancia,
@@ -16,9 +16,6 @@ import {
   type LugarDelEntorno,
 } from "@/lib/preparacion-carrera/entorno-del-informe";
 import { fmtFecha, TITULOS_DE_SECCION } from "@/lib/preparacion-carrera/informe";
-import { horarioDelDia, type Logistica } from "@/lib/preparacion-carrera/logistica";
-
-import { LogisticaDelInforme } from "./logistica-del-informe";
 import { fmtDiferencia, type LuzDeLaCarrera } from "@/lib/preparacion-carrera/luz";
 import { fmtEntre } from "@/lib/preparacion-carrera/rango";
 import type { TomasDelPlan, TramoDeTomas } from "@/lib/preparacion-carrera/tomas";
@@ -51,6 +48,7 @@ import {
 } from "@/lib/preparacion-carrera/pintar-tomas";
 
 import { DibujoDelProducto } from "./dibujo-del-producto";
+import { hayLogisticaQuePintar, LogisticaDelInforme } from "./logistica-del-informe";
 import s from "./informe-impreso.module.css";
 
 /**
@@ -142,6 +140,11 @@ const grados = (x: number) => x.toLocaleString("es-ES", { maximumFractionDigits:
 
 /* ── D. Logística oficial (y E, cómo llegar) ─────────────────────────────── */
 
+/**
+ * La sección, con el MISMO pintor que el A4 del entrenador (`logistica-del-informe.tsx`,
+ * juicio de calidad 29-nov #2: un concepto, un sitio): la tabla de la ficha, lo ampliado,
+ * cómo llegar a la salida y sus fuentes. Aquí solo va la sección y la clase de la tabla.
+ */
 export function BloqueLogistica({
   carrera,
   entorno,
@@ -154,94 +157,31 @@ export function BloqueLogistica({
   /** Su frase (de las reglas, o la que escribió el entrenador). */
   texto?: string;
 }) {
-  if (!estaVisible(secciones, "logistica")) return null;
-  const l: Logistica | null = carrera.logistica ?? null;
-  const llegar = [...delTipo(entorno, "estacion"), ...delTipo(entorno, "aparcamiento")];
-  if (!l && llegar.length === 0) return null;
-  const filas: Array<{ que: string; donde: ReactNode; cuando: ReactNode; url: string | null }> = [];
-  if (l?.salida?.lugar) filas.push({ que: "Salida", donde: l.salida.lugar, cuando: carrera.hora_salida ?? "—", url: carrera.fuentes?.["salida_hora"] ?? null });
-  if (l?.meta?.lugar) filas.push({ que: "Meta", donde: l.meta.lugar, cuando: "—", url: null });
-  if (l?.dorsal) {
-    filas.push({
-      que: "Dorsal",
-      donde: [l.dorsal.lugar, l.dorsal.direccion].filter(Boolean).join(" · ") || "—",
-      cuando:
-        l.dorsal.dias.length > 0 ? (
-          <>
-            {l.dorsal.dias.map((d, i) => (
-              // Zaragoza y Castellón publican dos tramos el mismo día: la fecha sola no es clave.
-              <span key={`${d.fecha}-${d.desde}-${i}`} className={s.evento}>
-                {diaCorto(d.fecha)} <span className={s.sinCortar}>{horarioDelDia(d)}</span>
-              </span>
-            ))}
-          </>
-        ) : (
-          "sin horario publicado"
-        ),
-      url: l.dorsal.url,
-    });
-  }
-  if (l?.feria) filas.push({ que: "Feria", donde: [l.feria.nombre, l.feria.lugar].filter(Boolean).join(" · ") || "—", cuando: "—", url: l.feria.url });
-  if (l?.consigna) {
-    const servicio = l.consigna.abre && l.consigna.hasta ? `abre ${l.consigna.abre}–${l.consigna.hasta}` : l.consigna.abre ? `abre ${l.consigna.abre}` : null;
-    const cuando = [servicio, l.consigna.cierre ? `cierra ${l.consigna.cierre}` : null].filter(Boolean).join(" · ") || "sin hora publicada";
-    filas.push({ que: "Consigna", donde: l.consigna.lugar ?? "—", cuando, url: l.consigna.url });
-  }
-  if (l?.cajones) {
-    const cuando = [l.cajones.abre ? `abren ${l.cajones.abre}` : null, l.cajones.cierre ? `cierran ${l.cajones.cierre}` : null].filter(Boolean).join(" · ") || "sin hora publicada";
-    filas.push({ que: "Cajones", donde: l.cajones.lugar ?? "—", cuando, url: l.cajones.url });
-  }
-  if (l?.transporte?.nota) filas.push({ que: "Transporte", donde: l.transporte.nota, cuando: "—", url: l.transporte.url });
-
+  if (!estaVisible(secciones, "logistica") || !hayLogisticaQuePintar(carrera, entorno)) return null;
   return (
     <Seccion id="logistica" titulo={TITULOS_DE_SECCION.logistica} texto={texto} secciones={secciones}>
-      {filas.length > 0 ? (
-        <table className={`${s.tabla} ${s.tablaFija}`}>
-          <thead>
-            <tr>
-              <th scope="col" className={s.colQue}>
-                Qué
-              </th>
-              <th scope="col">Dónde</th>
-              <th scope="col" className={s.colCuando}>
-                Cuándo
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {filas.map((f) => (
-              <tr key={f.que}>
-                <th scope="row" className={s.filaQue}>
-                  <Enlazado url={f.url}>{f.que}</Enlazado>
-                </th>
-                <td>{f.donde}</td>
-                <td>{f.cuando}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      ) : null}
-      {/* Oleadas, puntos de encuentro y lo de llegar, bolsas y tras la meta, cada hecho con su fuente (MAPA-RECORRIDO.md §8). */}
-      <LogisticaDelInforme logistica={l} />
-      {llegar.length > 0 ? <TablaDeLugares lugares={llegar} titulo="Cómo llegar a la salida" conTipo referencia={entorno?.referencia} /> : null}
-      {l ? (
-        <p className={s.fuente}>
-          Fuente: {[...new Set([l.dorsal?.url, l.feria?.url, l.consigna?.url, l.cajones?.url, l.transporte?.url].filter((x): x is string => !!x).map(dominio))].join(" · ") || "web oficial"}
-          {llegar.length > 0 ? <> · <Osm /></> : null}
-        </p>
-      ) : llegar.length > 0 ? (
-        <p className={s.fuente}>
-          <Osm />
-        </p>
-      ) : null}
+      <LogisticaDelInforme carrera={carrera} entorno={entorno} claseDeTabla={`${s.tabla} ${s.tablaFija}`} />
     </Seccion>
   );
 }
 
 /* ── C. El día de la carrera por horas ───────────────────────────────────── */
 
-export function BloqueDiaD({ diaD, secciones, texto }: { diaD: DiaD | null | undefined; secciones: SeccionesDeLaFila; texto?: string }) {
+export function BloqueDiaD({
+  diaD,
+  calentamiento,
+  secciones,
+  texto,
+}: {
+  diaD: DiaD | null | undefined;
+  /** La frase del calentamiento (`textoDelCalentamiento`): su fila va en la tabla y la frase, debajo. */
+  calentamiento?: string | null;
+  secciones: SeccionesDeLaFila;
+  texto?: string;
+}) {
   if (!diaD || diaD.filas.length === 0 || !estaVisible(secciones, "dia_d")) return null;
+  // SU salida con la oficial al lado («oleada 8 · salida oficial 08:15»).
+  const oleada = textoDeLaOleada(diaD);
   return (
     <Seccion id="dia_d" titulo={TITULOS_DE_SECCION.dia_d} texto={texto} secciones={secciones}>
       <table className={s.tabla}>
@@ -255,11 +195,19 @@ export function BloqueDiaD({ diaD, secciones, texto }: { diaD: DiaD | null | und
           {diaD.filas.map((f) => (
             <tr key={f.clave} className={f.clave === "salida" ? s.destacada : undefined} data-regla={f.origen.tipo === "regla" ? f.origen.regla : "oficial"}>
               <td className={s.num}>{fmtHoraDelDiaD(f)}</td>
-              <td>{f.origen.tipo === "oficial" && f.origen.url && f.clave !== "salida" ? <a href={f.origen.url}>{TEXTO_DEL_DIA_D[f.clave]}</a> : TEXTO_DEL_DIA_D[f.clave]}</td>
+              <td>
+                {f.origen.tipo === "oficial" && f.origen.url && f.clave !== "salida" ? <a href={f.origen.url}>{TEXTO_DEL_DIA_D[f.clave]}</a> : TEXTO_DEL_DIA_D[f.clave]}
+                {f.clave === "salida" && oleada ? <span className={s.detalle}>{oleada}</span> : null}
+              </td>
             </tr>
           ))}
         </tbody>
       </table>
+      {calentamiento ? (
+        <p className={s.nota} data-regla="CA">
+          {calentamiento}
+        </p>
+      ) : null}
     </Seccion>
   );
 }
@@ -268,7 +216,18 @@ export function BloqueDiaD({ diaD, secciones, texto }: { diaD: DiaD | null | und
 
 const ORIGEN_DEL_AGUA: Record<string, string> = { prevision: "previsión", tipico: "típica" };
 
-export function BloqueMaterial({ material, carrera, secciones }: { material: MaterialDelInforme | null | undefined; carrera: FotoDeLaCarrera; secciones: SeccionesDeLaFila }) {
+export function BloqueMaterial({
+  material,
+  carrera,
+  secciones,
+  llevas = [],
+}: {
+  material: MaterialDelInforme | null | undefined;
+  carrera: FotoDeLaCarrera;
+  secciones: SeccionesDeLaFila;
+  /** Lo que lleva de sus tomas (`loQueLleva` → `textoDeLoQueLleva`), junto a «Tus hidratos de carrera». */
+  llevas?: readonly string[];
+}) {
   if (!material) return null;
   const n = material.neopreno;
   const normativa = normativaDeLaCarrera(carrera, n);
@@ -282,7 +241,10 @@ export function BloqueMaterial({ material, carrera, secciones }: { material: Mat
               <h3 className={s.h3}>{tituloDelGrupo(g.grupo, material.bolsas)}</h3>
               <ul>
                 {g.items.map((k) => (
-                  <li key={k}>{TEXTO_DE_MATERIAL[k]}</li>
+                  <li key={k}>
+                    {TEXTO_DE_MATERIAL[k]}
+                    {k === "hidratos_propios" && llevas.length > 0 ? <span className={s.detalle}>{llevas.join(" · ")}</span> : null}
+                  </li>
                 ))}
               </ul>
             </div>
@@ -631,6 +593,7 @@ function TablaDeTomas({ t, tramo, cabecera, triatlon, conCafeina }: { t: TomasDe
             <td>
               {f.dibujo ? <DibujoDelProducto tipo={f.dibujo.tipo} color={f.dibujo.color} tamano={14} className={s.dibujo} /> : null}
               {f.que}
+              {f.agua ? <span className={s.detalle}>{f.agua}</span> : null}
             </td>
             <td className={s.num}>{f.hidratos}</td>
             {conCafeina ? <td className={s.num}>{f.cafeina ?? "—"}</td> : null}

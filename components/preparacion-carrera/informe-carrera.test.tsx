@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
@@ -8,9 +10,15 @@ import { CONTACTO_DATOS, RESPONSABLE_NOMBRE } from "@/lib/legal/titular";
 import { ATRIBUCION_OPEN_METEO } from "@/lib/meteo/open-meteo";
 import MUESTRAS from "@/lib/preparacion-carrera/carreras-de-muestra.json";
 import { MARCA_DE_VISTA_PREVIA } from "@/lib/preparacion-carrera/guia-html";
+import { textoDelCalentamiento } from "@/lib/preparacion-carrera/calentamiento";
+import { catalogoDesdeJson } from "@/lib/preparacion-carrera/catalogo-desde-json";
+import { TEXTO_DEL_DIA_D, textoDeAvisoDeCafeina, textoDeLaOleada } from "@/lib/preparacion-carrera/dia-d";
+import { etiquetaDelPaso, fmtHoraDelPaso, fmtTiempoDelPaso, textoDelPlanB } from "@/lib/preparacion-carrera/estrategia-de-ritmo";
+import { guiaDeLaCarrera } from "@/lib/preparacion-carrera/guia-carrera";
 import { DESCARGO_CORTO, LAS_CIFRAS_SON_BANDAS, SENALES_DE_ALARMA } from "@/lib/preparacion-carrera/guia-textos";
+import { filasDeLaCargaYLaComidaPrevia } from "@/lib/preparacion-carrera/informe";
 import { htmlDelInforme } from "@/lib/preparacion-carrera/informe-html";
-import { entradaDelCatalogoDeFila, type SeccionDelInforme } from "@/lib/preparacion-carrera/modelo";
+import { entradaDelCatalogoDeFila, type EntradaDelCatalogo, type SeccionDelInforme } from "@/lib/preparacion-carrera/modelo";
 import type { EntornoDelInforme, LugarDelEntorno } from "@/lib/preparacion-carrera/entorno-del-informe";
 import { prepararPorReglas } from "@/lib/preparacion-carrera/motor/preparar";
 import { CATALOGO_DE_MUESTRA, carreraConGeles, RESPUESTAS_CON_TOMAS } from "@/lib/preparacion-carrera/motor/tomas-de-muestra";
@@ -18,8 +26,10 @@ import { COLORES_DE_POSITRON, encuadre } from "@/lib/preparacion-carrera/mapa/ba
 import { planoParaPintar } from "@/lib/preparacion-carrera/mapa/plano";
 import type { LatLon as LatLonDelTest } from "@/lib/preparacion-carrera/mapa/trazado";
 import { codigoCortoDelInforme, recuadroDePrivacidadDelExterno } from "@/lib/preparacion-carrera/pintar-aviso-del-externo";
+import { filasDeLasTomas as filasDeLasTomasPintadas, loQueLleva, textoDeLoQueLleva } from "@/lib/preparacion-carrera/pintar-tomas";
 import type { PlanDelInforme } from "@/lib/preparacion-carrera/plan";
 
+import { GuiaCarrera } from "./guia-carrera";
 import { anchoEnEm, cifraParaLaPersona, ID_DEL_INFORME, InformeCarrera, lineasDePrivacidadDelExterno, pieDeCifra, tiempoEnHorasYMinutos, titularDelInforme, type DatosDelInformePersonal } from "./informe-carrera";
 
 /** El informe personal en papel: lo que ve la persona, con el sistema de la guía; nada del entrenador. */
@@ -121,7 +131,11 @@ describe("InformeCarrera", () => {
 
   it("una sección sin texto ni bloque no sale (ni su cabecera vacía)", () => {
     const sinTexto = e.secciones.map((s) => (s.clave === "gestion" ? { ...s, texto: "" } : s));
-    expect(trozo(pintar(sinTexto), "gestion")).toBe("");
+    // «Ritmo y estrategia» tiene bloque desde pc-reglas-1.2 (los pasos): sin pasos, ni plan B, ni calentamiento, no queda nada.
+    const sinBloque = { ...e.cifras, plan: { ...e.cifras.plan!, pasos: [], plan_b: null, calentamiento: null } };
+    expect(trozo(pintar(sinTexto, null, sinBloque), "gestion")).toBe("");
+    // Con los pasos, sale aunque no tenga texto.
+    expect(trozo(pintar(sinTexto), "gestion")).toContain('data-bloque="pasos"');
   });
 
   it("la llegada con las dos horas iguales sale una vez (QA 29-nov: «Tu llegada 12:45–12:45»)", () => {
@@ -134,6 +148,55 @@ describe("InformeCarrera", () => {
   it("la marca de vista previa, solo si se pide", () => {
     expect(pintar()).not.toContain(MARCA_DE_VISTA_PREVIA);
     expect(pintar(undefined, MARCA_DE_VISTA_PREVIA)).toContain(MARCA_DE_VISTA_PREVIA);
+  });
+});
+
+/* ── Juicio de calidad 29-nov: la logística, los cortes de página y el descargo ─ */
+
+describe("el A4 del juicio de calidad (29-nov)", () => {
+  const conLogistica = (logistica: Record<string, unknown>) => ({ ...e.entradas.carrera!, logistica: logistica as never });
+  const papelCon = (o: Partial<DatosDelInformePersonal>) => renderToStaticMarkup(<InformeCarrera datos={{ ...datos(), ...o }} marcaDePrueba={null} />);
+
+  it("BLOQUEANTE #2: la logística útil llega al A4 aunque no haya oleadas ni hechos (consigna, transporte y cómo llegar)", () => {
+    const ESTACION: LugarDelEntorno = { tipo: "estacion", nombre: "Amado Granell", lat: 39.45, lon: -0.35, distancia_m: 600, subtipo: null, referencia: "salida", osm: "node/9", datos: {} };
+    const html = papelCon({
+      carrera: conLogistica({
+        consigna: { lugar: "Av. Profesor López Piñero", cierre: "07:45", url: "https://www.ejemplo.org/consigna" },
+        transporte: { nota: "Metro línea 10 desde las 06:00", url: "https://www.ejemplo.org/metro" },
+      }),
+      entorno: { fecha: "2026-12-06", referencia: "salida", lugares: [ESTACION] },
+    });
+    const l = trozo(html, "logistica");
+    expect(l).toContain('data-bloque="logistica"');
+    expect(l).toContain("Consigna");
+    expect(l).toContain("Av. Profesor López Piñero");
+    expect(l).toContain("cierra 07:45");
+    expect(l).toContain("Metro línea 10 desde las 06:00");
+    expect(l).toContain("Cómo llegar a la salida");
+    expect(l).toContain("Amado Granell");
+    expect(l).toContain("© OpenStreetMap contributors");
+  });
+
+  it("sin nada de logística ni lugares para llegar, la sección no sale (ni su cabecera)", () => {
+    const html = papelCon({ carrera: { ...e.entradas.carrera!, logistica: null as never }, entorno: null, secciones: e.secciones.map((s) => (s.clave === "logistica" ? { ...s, texto: "" } : s)) });
+    expect(trozo(html, "logistica")).toBe("");
+  });
+
+  it("una sección sin prosa no deja un `.prosa` vacío entre su título y su primer bloque (el corte que dejaba el título huérfano)", () => {
+    const html = pintar(e.secciones.map((s) => (s.clave === "material" ? { ...s, texto: "" } : s)));
+    const m = trozo(html, "material");
+    expect(m).toContain("Material y normativa");
+    expect(m).not.toContain('<div class="prosa"></div>');
+    expect(m).toMatch(/<div class="cuerpo"><(?!div class="prosa")/);
+  });
+
+  it("el descargo: el recuadro entero en la portada y el corto en el pie de página; el cierre no lo repite", () => {
+    const html = pintar();
+    const fuentes = trozo(html, "fuentes");
+    expect(fuentes).not.toContain(DESCARGO_CORTO);
+    expect(fuentes).not.toContain("Consulta antes con un profesional sanitario");
+    expect(html.split("Consulta antes con un profesional sanitario").length - 1).toBe(1);
+    expect(htmlDelInforme({ datos: datos(), aprobada: true }, { letra: "", estilo: "" })).toContain(`@bottom-left{content:"${carrera.nombre} · ${DESCARGO_CORTO}"`);
   });
 });
 
@@ -223,7 +286,10 @@ describe("htmlDelInforme", () => {
     expect(html).toContain("/*letra*/");
     expect(html).toContain("/*estilo*/");
     expect(html).toContain("@page{size:210mm 297mm");
-    expect(html).toContain("@page:first{margin:0");
+    // La portada a sangre salvo la franja del número, que también lleva «1 / N» (juicio 29-nov).
+    expect(html).toContain("@page:first{margin:0 0 9mm");
+    expect(html).toContain('@page:first{margin:0 0 9mm;@bottom-left{content:none}@bottom-right{content:counter(page) " / " counter(pages);');
+    expect(html).toContain(".informe>.hoja-portada{height:288mm}");
     expect(html).toContain(DESCARGO_CORTO);
     expect(html).toContain("counter(pages)");
     expect(html).not.toContain(MARCA_DE_VISTA_PREVIA);
@@ -254,7 +320,8 @@ describe("Tus tomas en el A4", () => {
     const n = trozo(papel(), "nutricion");
     expect(n).toContain('data-bloque="tomas"');
     expect(n).toContain("Tus tomas");
-    expect(n).toMatch(/banda 30–60 g\/h · con lo que llevas ≈ \d+ g\/h/);
+    // pc-reglas-1.2: con «30_a_60» en entrenos, la banda de 4 h es 45–60 g/h.
+    expect(n).toMatch(/banda 45–60 g\/h · con lo que llevas ≈ \d+ g\/h/);
     expect(n).toContain("Tu gel · Maurten · Gel 100");
     // Nuestro dibujo del producto, en línea delante de «Qué» (14 px: cabe en el A4).
     expect(n).toMatch(/<td><svg[^>]*width="14"[^>]*data-dibujo="gel"/);
@@ -264,14 +331,15 @@ describe("Tus tomas en el A4", () => {
     expect(n).toContain("«gel de naranja sin cafeína»");
     expect(n).toContain("¿Cuenta en tu plan?");
     expect(n).toContain("No cuenta en tu plan: no lo has probado en tus entrenos → sigue con el tuyo");
-    expect(n).not.toContain("segunda mitad");
+    // Lo que da la carrera, sin juicio («solo en la segunda mitad»): la prosa sí dice cuándo va SU cafeína.
+    expect(n.slice(n.indexOf('class="tomas-carrera"'))).not.toContain("segunda mitad");
     expect(n).not.toContain("Enervit");
     expect(n).toContain("Cafeína solo si ya la has probado en entrenos. Menores de 18, sin cafeína.");
   });
 
-  it("al lado, el descargo corto y la línea de las cifras del envase con su fecha", () => {
+  it("al lado, la línea de las cifras del envase con su fecha; el descargo NO se repite aquí (va en la portada y en el pie: juicio 29-nov #14)", () => {
     const n = trozo(papel(), "nutricion");
-    expect(n).toContain(DESCARGO_CORTO);
+    expect(n).not.toContain(DESCARGO_CORTO);
     expect(n).toContain("Las cifras de cada producto son las de su envase o su fabricante a 29 de noviembre de 2026.");
   });
 
@@ -296,7 +364,7 @@ describe("Tus tomas en el A4", () => {
 
   it("no_llega: la frase con las dos cifras", () => {
     const pocas = { ...t.cifras, plan: { ...t.cifras.plan!, tomas: { ...t.cifras.plan!.tomas, tramos: t.cifras.plan!.tomas.tramos.map((x) => ({ ...x, conseguido_g_h: 12 })) } } };
-    expect(trozo(papel({ cifras: pocas }), "nutricion")).toContain("Con lo que llevas no llegas a tu banda: ≈12 g/h de 30–60. Háblalo con tu entrenador.");
+    expect(trozo(papel({ cifras: pocas }), "nutricion")).toContain("Con lo que llevas no llegas a tu banda: ≈12 g/h de 45–60. Háblalo con tu entrenador.");
   });
 });
 
@@ -318,15 +386,17 @@ describe("lo que ve la persona: sin juicios de marca ni marcas deducidas (VALIDA
 
   it("los avisos de la cafeína, el pie de las marcas y el crédito de OSM con su URL visible", () => {
     const n = trozo(papel(), "nutricion");
-    expect(n).toContain("Los 200 mg incluyen el café o la bebida con cafeína del desayuno y de la víspera.");
+    // Sus dos CAF 100 van primero en la segunda mitad (P13): ya suman el tope, y el aviso lo dice.
+    expect(n).toContain(textoDeAvisoDeCafeina("geles_al_tope", 200));
     expect(n).toContain("Las marcas citadas son de sus titulares. Este informe no tiene relación con ellas ni con su publicidad.");
   });
 
   it("con calor (banda alta) y salida de tarde, los dos avisos más", () => {
-    const plan = { ...t.cifras.plan!, bebida: { ...t.cifras.plan!.bebida, banda: "alta" as const } };
+    // La hora es la de SU salida (`plan.salida`, la de su oleada), no la de la ficha.
+    const plan = { ...t.cifras.plan!, bebida: { ...t.cifras.plan!.bebida, banda: "alta" as const }, salida: { ...t.cifras.plan!.salida!, hora: "18:00" } };
     const html = renderToStaticMarkup(
       <InformeCarrera
-        datos={{ carrera: { ...t.entradas.carrera!, hora_salida: "18:00" }, cifras: { ...t.cifras, plan }, secciones: t.secciones, respuestas: t.entradas.respuestas, version: 1, fecha: null, hoy: "2026-11-29", para: null, entrenador: null }}
+        datos={{ carrera: t.entradas.carrera!, cifras: { ...t.cifras, plan }, secciones: t.secciones, respuestas: t.entradas.respuestas, version: 1, fecha: null, hoy: "2026-11-29", para: null, entrenador: null }}
         marcaDePrueba={null}
       />,
     );
@@ -419,7 +489,9 @@ describe("el aviso de privacidad del externo (pintar-aviso-del-externo.ts)", () 
 describe("los avisos de la cafeína en el A4 (VALIDACION-SALUD-CONSUMO §2.3)", () => {
   const t = prepararPorReglas({ carrera: carreraConGeles(), alcance: "personal", respuestas: RESPUESTAS_CON_TOMAS, adulto: true, prevision: null, entorno: [], hoy: "2026-11-29", productos: CATALOGO_DE_MUESTRA });
   const plan = t.cifras.plan as PlanDelInforme;
-  const DESAYUNO = `Los ${plan.cafeina.mg_max_toma} mg incluyen el café o la bebida con cafeína del desayuno y de la víspera.`;
+  // Con tomas, sus geles ya suman el tope (P13): «descafeinado»; sin ellas (una versión de antes), el café del desayuno cuenta.
+  const AL_TOPE = textoDeAvisoDeCafeina("geles_al_tope", plan.cafeina.mg_max_toma);
+  const DESAYUNO = textoDeAvisoDeCafeina("cuenta_el_desayuno", plan.cafeina.mg_max_toma);
   const papel = (p: PlanDelInforme) =>
     renderToStaticMarkup(
       <InformeCarrera
@@ -431,10 +503,12 @@ describe("los avisos de la cafeína en el A4 (VALIDACION-SALUD-CONSUMO §2.3)", 
 
   it("con tomas: una sola vez en todo el A4 (ni en la prosa ni en el día D)", () => {
     expect(plan.cafeina.aplica).toBe(true);
+    expect(plan.tomas.cafeina.total_mg).toBe(plan.cafeina.mg_max_toma);
     const html = papel(plan);
-    expect(veces(html, DESAYUNO)).toBe(1);
-    expect(trozo(html, "nutricion")).toContain(DESAYUNO);
-    expect(trozo(html, "dia_d")).not.toContain(DESAYUNO);
+    expect(veces(html, AL_TOPE)).toBe(1);
+    expect(trozo(html, "nutricion")).toContain(AL_TOPE);
+    expect(trozo(html, "dia_d")).not.toContain(AL_TOPE);
+    expect(html).not.toContain(DESAYUNO);
   });
 
   it("sin tomas que pintar (una versión de antes del 29-nov), salen igual, solos, en «Hidratos, bebida y sodio»", () => {
@@ -445,6 +519,88 @@ describe("los avisos de la cafeína en el A4 (VALIDACION-SALUD-CONSUMO §2.3)", 
   });
 
   it("sin cafeína, ninguno", () => {
-    expect(papel({ ...plan, cafeina: { ...plan.cafeina, aplica: false }, tomas: undefined as never })).not.toContain("del desayuno y de la víspera");
+    expect(papel({ ...plan, cafeina: { ...plan.cafeina, aplica: false }, tomas: undefined as never })).not.toContain("del desayuno cuentan dentro");
+  });
+});
+
+/* ── Lo que añadió el motor pc-reglas-1.2, en el A4 y en la guía: Carla en Valencia 2026 ─ */
+
+describe("Carla en Valencia 2026 (datos/valencia-2026.json): lo del motor pc-reglas-1.2 en el A4 y en la guía", () => {
+  const DATOS = join(process.cwd(), "docs", "specs", "preparar-carrera", "datos");
+  const valencia = (): EntradaDelCatalogo => {
+    const f = catalogoDesdeJson(JSON.parse(readFileSync(join(DATOS, "valencia-2026.json"), "utf8")), 2026, "valencia-2026.json").filas.find((x) => x.clave === "maraton-valencia")!;
+    const { origen: _o, origen_detalle: _d, ...resto } = f;
+    void [_o, _d];
+    return { ...resto, id: "v", lat: 39.46, lon: -0.35, descripcion: null, normativa_texto: null, normativa_resumen: null, verificado_at: null };
+  };
+  const t = prepararPorReglas({ carrera: valencia(), alcance: "personal", respuestas: RESPUESTAS_CON_TOMAS, adulto: true, prevision: null, entorno: [], hoy: "2026-11-20", productos: CATALOGO_DE_MUESTRA });
+  const plan = t.cifras.plan as PlanDelInforme;
+  const html = renderToStaticMarkup(
+    <InformeCarrera
+      datos={{ carrera: t.entradas.carrera!, cifras: t.cifras, secciones: t.secciones, respuestas: t.entradas.respuestas, version: 1, fecha: null, hoy: "2026-11-20", para: "Carla", entrenador: "Club de Prueba" }}
+      marcaDePrueba={null}
+    />,
+  );
+
+  it("la portada cuenta los 9 puestos de AGUA (no los 12 con los de geles)", () => {
+    expect(t.cifras.avituallamientos![0]!.recuento).toMatchObject({ agua: 9, geles: 3 });
+    expect(html.slice(0, html.indexOf('class="flujo"'))).toMatch(/>9<[\s\S]{0,200}puestos de agua/);
+  });
+
+  it("el día D: SU oleada con la salida oficial al lado y el calentamiento debajo", () => {
+    const d = trozo(html, "dia_d");
+    expect(t.cifras.dia_d).toMatchObject({ hora_salida: "09:25", hora_oficial: "08:15", oleada: { n: 8 } });
+    expect(d).toContain(textoDeLaOleada(t.cifras.dia_d)!);
+    expect(d).toContain("oleada 8 · salida oficial 08:15");
+    expect(d).toContain(TEXTO_DEL_DIA_D.cajones_abren);
+    expect(d).toContain(TEXTO_DEL_DIA_D.calentamiento);
+    expect(d).toContain(TEXTO_DEL_DIA_D.meta);
+    expect(d).toContain(textoDelCalentamiento(plan.calentamiento!));
+  });
+
+  it("«Ritmo y estrategia»: los pasos con su tiempo y su hora desde las 09:25, sin repetir lo que la prosa ya dice", () => {
+    const g = trozo(html, "gestion");
+    expect(g).toContain('data-bloque="pasos"');
+    for (const p of plan.pasos!) {
+      expect(g).toContain(`<td>${etiquetaDelPaso(p)}</td>`);
+      expect(g).toContain(fmtTiempoDelPaso(p));
+      expect(g).toContain(fmtHoraDelPaso(p)!);
+    }
+    // La prosa de las reglas ya trae el plan B y el calentamiento: salen UNA vez.
+    for (const k of plan.plan_b!.claves) expect(g.split(textoDelPlanB(k, plan.plan_b!)).length - 1).toBe(1);
+    expect(g.split(textoDelCalentamiento(plan.calentamiento!)).length - 1).toBe(1);
+  });
+
+  it("la carga y la comida previa: sin peso, con sus raciones; cada toma dice si va con agua; el material, lo que lleva", () => {
+    const n = trozo(html, "nutricion");
+    expect(n).toContain('data-bloque="carga"');
+    for (const f of filasDeLaCargaYLaComidaPrevia(plan)) expect(n).toContain(f.valor);
+    expect(n).not.toContain("Si pesas");
+    for (const f of filasDeLasTomasPintadas(plan.tomas)) if (f.agua) expect(n).toContain(f.agua);
+    expect(trozo(html, "material")).toContain(loQueLleva(plan.tomas).map(textoDeLoQueLleva).join(" · "));
+  });
+
+  it("la guía (sin persona): las filas «según tu oleada», la tabla de oleadas y el desayuno «2–3 h antes de tu oleada»", () => {
+    const s = prepararPorReglas({ carrera: valencia(), alcance: "generico", respuestas: {}, adulto: null, prevision: null, entorno: [], hoy: "2026-11-20" });
+    const guia = guiaDeLaCarrera(s, { hoy: "2026-11-20", ruta: null, abiertoEn: () => ({ estado: "desconocido" }) as never, entrenador: { nombre: null, whatsapp: null, correo: null } });
+    expect(guia.dia_d?.segun_oleada).toBe(true);
+    expect(guia.comer_y_beber.desayuno).toBeNull();
+    expect(guia.portada.find((d) => d.icono === "avituallamiento")).toEqual({ icono: "avituallamiento", valor: "9", etiqueta: "puestos de agua" });
+    const h = renderToStaticMarkup(<GuiaCarrera guia={guia} formato="a4" mapas={{ alrededores: null }} marcaDePrueba={null} atribucionDelTiempo={null} />);
+    expect(h).toContain('aria-label="Oleadas"');
+    for (const o of guia.dia_d!.oleadas!) expect(h).toContain(`<td>${o.hora}</td>`);
+    expect(h).toContain("2–3 h antes de tu oleada");
+    expect(h).toContain("antes de tu oleada</span>");
+  });
+});
+
+describe("el día D con la fila de la meta: la llegada no sale dos veces", () => {
+  it("con «Llegada prevista a meta» (dia_d), sin la «Tu llegada prevista» de la luz; sin ella, la de la luz", () => {
+    const luz = { ...e.cifras.luz!, llegada_desde: "13:20", llegada_hasta: "13:30" };
+    const conMeta = trozo(pintar(undefined, null, { ...e.cifras, luz }), "dia_d");
+    expect((e.cifras.dia_d?.filas ?? []).some((f) => f.clave === "meta")).toBe(true);
+    expect(conMeta).not.toContain("Tu llegada prevista");
+    const sinMeta = { ...e.cifras, luz, dia_d: { ...e.cifras.dia_d!, filas: e.cifras.dia_d!.filas.filter((f) => f.clave !== "meta") } };
+    expect(trozo(pintar(undefined, null, sinMeta), "dia_d")).toContain("Tu llegada prevista");
   });
 });

@@ -9,7 +9,8 @@
  *
  * Lo usan los formatos del informe (`informe.ts`: `fmtRango`,
  * `fmtRangoDeRitmo`, el tiempo final), las horas del día D (`dia-d.ts`), el
- * horario de la logística (`logistica.ts`) y los pintores del informe en las
+ * horario de la logística (`logistica.ts`), los pasos del ritmo
+ * (`estrategia-de-ritmo.ts`, `fmtReloj`) y los pintores del informe en las
  * dos apps. Puro, sin dependencias (para que `dia-d.ts` no tenga que importar
  * `informe.ts`, que ya lo importa a él).
  */
@@ -20,4 +21,13 @@ export function fmtEntre(desde: string, hasta: string | null | undefined, unidad
   const b = hasta?.trim() ?? "";
   const rango = b === "" || a === b ? a : `${a}–${b}`;
   return unidad ? `${rango} ${unidad}` : rango;
+}
+
+/** Una hora de reloj: «1:05:30» o «45:10». */
+export function fmtReloj(segundos: number): string {
+  const s = Math.round(segundos);
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const ss = s % 60;
+  return h > 0 ? `${h}:${String(m).padStart(2, "0")}:${String(ss).padStart(2, "0")}` : `${m}:${String(ss).padStart(2, "0")}`;
 }

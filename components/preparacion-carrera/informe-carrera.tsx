@@ -31,8 +31,14 @@
  * da la carrera («te sirve / no te sirve», con su certeza) y, solo si lleva
  * algo, «Para comprar lo que te falta» (los supermercados del entorno que no
  * cierran la víspera, OSM). Las filas y las frases fijas son de
- * `lib/preparacion-carrera/pintar-tomas.ts` (un sitio); al lado, el descargo
- * corto (TEXTOS §4.1) y la línea de las cifras del envase (§9).
+ * `lib/preparacion-carrera/pintar-tomas.ts` (un sitio); al lado, la línea de
+ * las cifras del envase (§9).
+ *
+ * EL DESCARGO, DOS VECES Y NO MÁS (juicio 29-nov, backlog #14): el recuadro entero
+ * en la portada (TEXTOS §4.2, antes de cualquier cifra) y el corto en el pie de
+ * cada página (§4.1, `informe-html.ts`). Los avisos de la bebida (§4.3) siguen
+ * junto a las cifras de bebida: los pide la norma ahí. Ni «Tus tomas» ni el
+ * cierre lo repiten.
  */
 import type { CSSProperties, ReactNode } from "react";
 import {
@@ -61,21 +67,72 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
-import { filasDeCifras, type FilaDeCifra } from "@/components/competiciones/informe-denso";
+import {
+  filasDeCifras,
+  type FilaDeCifra,
+} from "@/components/competiciones/informe-denso";
+import { textoDelCalentamiento } from "@/lib/preparacion-carrera/calentamiento";
 import { CONTACTO_DATOS, RESPONSABLE_NOMBRE } from "@/lib/legal/titular";
-import { URL_ATRIBUCION_OSM, type EntornoDelInforme } from "@/lib/preparacion-carrera/entorno-del-informe";
-import type { DatoDePortada, FotoDeLaGuia } from "@/lib/preparacion-carrera/guia-carrera";
+import {
+  URL_ATRIBUCION_OSM,
+  type EntornoDelInforme,
+} from "@/lib/preparacion-carrera/entorno-del-informe";
+import { puestosDeAguaDe } from "@/lib/preparacion-carrera/estrategia-avituallamientos";
+import {
+  etiquetaDelPaso,
+  fmtHoraDelPaso,
+  fmtTiempoDelPaso,
+  textoDelPlanB,
+} from "@/lib/preparacion-carrera/estrategia-de-ritmo";
+import type {
+  DatoDePortada,
+  FotoDeLaGuia,
+} from "@/lib/preparacion-carrera/guia-carrera";
 import { fotosDeLaCarrera } from "@/lib/preparacion-carrera/fotos-de-la-guia";
-import { CONSULTA_ANTES, DESCARGO_CORTO, LAS_CIFRAS_SON_BANDAS, nombreDeLaDisciplina, PAUTAS_DE_COMER_Y_BEBER, PRUEBA_CORTA, SENALES_DE_ALARMA } from "@/lib/preparacion-carrera/guia-textos";
-import { fmtDia, fmtDuracion, fmtFecha, referenciasDeLasReglas, textoDelEvento } from "@/lib/preparacion-carrera/informe";
+import {
+  LAS_CIFRAS_SON_BANDAS,
+  nombreDeLaDisciplina,
+  PAUTAS_DE_COMER_Y_BEBER,
+  PRUEBA_CORTA,
+  SENALES_DE_ALARMA,
+} from "@/lib/preparacion-carrera/guia-textos";
+import {
+  filasDeLaCargaYLaComidaPrevia,
+  fmtDia,
+  fmtDuracion,
+  fmtFecha,
+  referenciasDeLasReglas,
+  textoDelEvento,
+} from "@/lib/preparacion-carrera/informe";
 import { fmtDiferencia } from "@/lib/preparacion-carrera/luz";
-import { tituloDelPlano, type PlanoParaPintar } from "@/lib/preparacion-carrera/mapa/plano";
-import { normativaDeLaCarrera, TEXTO_DEL_NEOPRENO, type FilaDeLaNormativa } from "@/lib/preparacion-carrera/material";
-import type { CifrasDelInforme, FotoDeLaCarrera, RespuestasDelFormulario, SeccionDelInforme } from "@/lib/preparacion-carrera/modelo";
-import { disciplinaDe, distanciaDeLaCarrera } from "@/lib/preparacion-carrera/motor/redaccion";
-import { estaVisible, type ClaveDeSeccion } from "@/lib/preparacion-carrera/motor/secciones";
+import {
+  tituloDelPlano,
+  type PlanoParaPintar,
+} from "@/lib/preparacion-carrera/mapa/plano";
+import {
+  normativaDeLaCarrera,
+  TEXTO_DEL_NEOPRENO,
+  type FilaDeLaNormativa,
+} from "@/lib/preparacion-carrera/material";
+import type {
+  CifrasDelInforme,
+  FotoDeLaCarrera,
+  RespuestasDelFormulario,
+  SeccionDelInforme,
+} from "@/lib/preparacion-carrera/modelo";
+import {
+  disciplinaDe,
+  distanciaDeLaCarrera,
+} from "@/lib/preparacion-carrera/motor/redaccion";
+import {
+  estaVisible,
+  type ClaveDeSeccion,
+} from "@/lib/preparacion-carrera/motor/secciones";
 import type { PlanDelInforme } from "@/lib/preparacion-carrera/plan";
-import { codigoCortoDelInforme, recuadroDePrivacidadDelExterno } from "@/lib/preparacion-carrera/pintar-aviso-del-externo";
+import {
+  codigoCortoDelInforme,
+  recuadroDePrivacidadDelExterno,
+} from "@/lib/preparacion-carrera/pintar-aviso-del-externo";
 import {
   avisosDeLaCafeina,
   avisosDeNoLlega,
@@ -99,8 +156,21 @@ import { diasEntre } from "@/lib/preparacion-carrera/reglas";
 import type { TomasDelPlan } from "@/lib/preparacion-carrera/tomas";
 
 import { DibujoDelProducto } from "./dibujo-del-producto";
-import { Cabecera, CreditoDeFoto, filasDelDiaD, LineaDeTiempo, ListaDeMaterial, LogoNexo, PortadaDeCarrera, TablaDeAvituallamientos, type FilaDeLaLinea } from "./guia-carrera";
-import { LogisticaDelInforme } from "./logistica-del-informe";
+import {
+  Cabecera,
+  CreditoDeFoto,
+  filasDelDiaD,
+  LineaDeTiempo,
+  ListaDeMaterial,
+  LogoNexo,
+  PortadaDeCarrera,
+  TablaDeAvituallamientos,
+  type FilaDeLaLinea,
+} from "./guia-carrera";
+import {
+  hayLogisticaQuePintar,
+  LogisticaDelInforme,
+} from "./logistica-del-informe";
 import { MapaDeLaCarrera } from "./mapa-de-la-carrera";
 import { PerfilPorTramos } from "./perfil-por-tramos";
 
@@ -147,7 +217,11 @@ export interface DatosDelInformePersonal {
 /** El id del documento (lo buscan los tests y la hoja para imprimir). */
 export const ID_DEL_INFORME = "informe-a4";
 
-const OBJETIVO: Record<string, string> = { terminar: "Terminar", mejorar: "Mejorar tu marca", competir: "Competir" };
+const OBJETIVO: Record<string, string> = {
+  terminar: "Terminar",
+  mejorar: "Mejorar tu marca",
+  competir: "Competir",
+};
 
 const ICONO_DE_SECCION: Partial<Record<ClaveDeSeccion, LucideIcon>> = {
   resumen: Gauge,
@@ -165,7 +239,16 @@ const ICONO_DE_SECCION: Partial<Record<ClaveDeSeccion, LucideIcon>> = {
 };
 
 /** Las cifras que más pesan van primero y en oscuro. */
-const ORDEN_DE_CIFRA = ["tiempo", "ritmo", "hidratos", "bici", "duracion", "bebida", "sodio", "afinamiento"];
+const ORDEN_DE_CIFRA = [
+  "tiempo",
+  "ritmo",
+  "hidratos",
+  "bici",
+  "duracion",
+  "bebida",
+  "sodio",
+  "afinamiento",
+];
 const FUERTES = new Set(["tiempo", "ritmo", "hidratos", "bici"]);
 
 const ICONO_DE_CIFRA: Record<string, LucideIcon> = {
@@ -193,15 +276,26 @@ const PIE_DE_CIFRA: Record<string, string> = {
  * más rápido o más lento que la marca, que entonces solo avisa); sin objetivo,
  * a la marca reciente.
  */
-export function pieDeCifra(clave: string, plan: Pick<PlanDelInforme, "duracion" | "ritmo">): string {
+export function pieDeCifra(
+  clave: string,
+  plan: Pick<PlanDelInforme, "duracion" | "ritmo">,
+): string {
   const deLaMarca = plan.ritmo.origen === "marca";
   switch (clave) {
     case "duracion":
-      return plan.duracion.origen === "objetivo" ? "tu objetivo" : plan.duracion.origen === "marca" ? "según tu marca reciente" : "estimación genérica";
+      return plan.duracion.origen === "objetivo"
+        ? "tu objetivo"
+        : plan.duracion.origen === "marca"
+          ? "según tu marca reciente"
+          : "estimación genérica";
     case "tiempo":
-      return deLaMarca ? "en meta, según tu marca reciente" : "en meta, según tu objetivo";
+      return deLaMarca
+        ? "en meta, según tu marca reciente"
+        : "en meta, según tu objetivo";
     case "ritmo":
-      return deLaMarca ? "por km, según tu marca reciente" : "por km, según tu objetivo";
+      return deLaMarca
+        ? "por km, según tu marca reciente"
+        : "por km, según tu objetivo";
     default:
       return PIE_DE_CIFRA[clave] ?? "";
   }
@@ -217,55 +311,118 @@ export function tiempoEnHorasYMinutos(v: string): string | null {
   if (!m) return null;
   const n = m.slice(1).map(Number);
   const rapido = Math.floor((n[0]! * 3600 + n[1]! * 60 + n[2]!) / 60);
-  const lento = m[4] === undefined ? rapido : Math.ceil((n[3]! * 3600 + n[4]! * 60 + n[5]!) / 60);
-  const hm = (min: number) => `${Math.floor(min / 60)}:${String(min % 60).padStart(2, "0")}`;
+  const lento =
+    m[4] === undefined
+      ? rapido
+      : Math.ceil((n[3]! * 3600 + n[4]! * 60 + n[5]!) / 60);
+  const hm = (min: number) =>
+    `${Math.floor(min / 60)}:${String(min % 60).padStart(2, "0")}`;
   return fmtEntre(hm(rapido), hm(lento));
 }
 
-const BANDA: Record<string, string> = { baja: "Baja", moderada: "Moderada", alta: "Alta" };
+const BANDA: Record<string, string> = {
+  baja: "Baja",
+  moderada: "Moderada",
+  alta: "Alta",
+};
 
 /** Una cifra tal como la lee la persona: sin claves internas («sin_datos») ni huecos («—», «sin fijar»). */
-export function cifraParaLaPersona(f: FilaDeCifra): { cifra: string; unidad: string | null } | null {
+export function cifraParaLaPersona(
+  f: FilaDeCifra,
+): { cifra: string; unidad: string | null } | null {
   const v = f.valor;
   if (v === "—" || v === "sin fijar" || v === "sin_datos") return null;
   if (f.clave === "bebida" || f.clave === "sodio") {
     if (BANDA[v]) return { cifra: BANDA[v]!, unidad: null };
-    return v === "menos_de_60_min" ? { cifra: "Según la sed", unidad: null } : null;
+    return v === "menos_de_60_min"
+      ? { cifra: "Según la sed", unidad: null }
+      : null;
   }
-  if (f.clave === "hidratos" && !f.unidad) return v === "nada" ? { cifra: "No hace falta", unidad: null } : v === "poco" ? { cifra: "Poco o enjuague", unidad: null } : null;
+  if (f.clave === "hidratos" && !f.unidad)
+    return v === "nada"
+      ? { cifra: "No hace falta", unidad: null }
+      : v === "poco"
+        ? { cifra: "Poco o enjuague", unidad: null }
+        : null;
   if (/^[a-z]+(_[a-z0-9]+)+$/.test(v)) return null;
-  if (f.unidad && v.endsWith(` ${f.unidad}`)) return { cifra: v.slice(0, -f.unidad.length - 1), unidad: f.unidad };
+  if (f.unidad && v.endsWith(` ${f.unidad}`))
+    return { cifra: v.slice(0, -f.unidad.length - 1), unidad: f.unidad };
   // El tiempo final de horas, en h:mm y con su unidad.
   const hm = f.clave === "tiempo" ? tiempoEnHorasYMinutos(v) : null;
   if (hm) return { cifra: hm, unidad: "h" };
   // «3 h 45 min»: los minutos, como unidad (cabe en la tarjeta).
-  if (f.clave === "duracion" && / h \d+ min$/.test(v)) return { cifra: v.slice(0, -4), unidad: "min" };
+  if (f.clave === "duracion" && / h \d+ min$/.test(v))
+    return { cifra: v.slice(0, -4), unidad: "min" };
   return { cifra: v, unidad: null };
 }
 
 /** Las cifras de la portada: SOLO de la carrera (las personales van después del recuadro, TEXTOS §4.2). */
-function datosDeLaPortada(carrera: FotoDeLaCarrera, cifras: CifrasDelInforme): DatoDePortada[] {
+function datosDeLaPortada(
+  carrera: FotoDeLaCarrera,
+  cifras: CifrasDelInforme,
+): DatoDePortada[] {
   const datos: DatoDePortada[] = [];
   const dist = distanciaDeLaCarrera(carrera);
-  if (dist.texto) datos.push({ icono: "distancia", valor: dist.texto.replace(" km", ""), etiqueta: "km" });
-  if (carrera.hora_salida) datos.push({ icono: "reloj", valor: carrera.hora_salida, etiqueta: "salida" });
-  const puestos = (cifras.avituallamientos ?? []).flatMap((t) => t.puestos);
-  if (puestos.length > 0) datos.push({ icono: "avituallamiento", valor: String(puestos.length), etiqueta: "avituallamientos" });
+  if (dist.texto)
+    datos.push({
+      icono: "distancia",
+      valor: dist.texto.replace(" km", ""),
+      etiqueta: "km",
+    });
+  if (carrera.hora_salida)
+    datos.push({
+      icono: "reloj",
+      valor: carrera.hora_salida,
+      etiqueta: "salida",
+    });
+  // Los de AGUA (`recuento.agua`, juicio 29-nov: «12» eran 9 de agua y 3 de geles); sin ninguno de agua, todos.
+  const tramos = cifras.avituallamientos ?? [];
+  const puestos = tramos.flatMap((t) => t.puestos);
+  const deAgua = puestosDeAguaDe(tramos);
+  if (puestos.length > 0)
+    datos.push({
+      icono: "avituallamiento",
+      valor: String(deAgua || puestos.length),
+      etiqueta: deAgua ? "puestos de agua" : "avituallamientos",
+    });
   const desnivel = carrera.recorrido?.carrera?.desnivel_positivo_m;
-  if (desnivel) datos.push({ icono: "desnivel", valor: `+${desnivel}`, etiqueta: "m de desnivel" });
+  if (desnivel)
+    datos.push({
+      icono: "desnivel",
+      valor: `+${desnivel}`,
+      etiqueta: "m de desnivel",
+    });
   return datos.slice(0, 4);
 }
 
 /** «Para Laura · Terminar en 3 h 45 min»: quién y a qué va. */
-export function titularDelInforme(para: string | null, r: RespuestasDelFormulario): string {
+export function titularDelInforme(
+  para: string | null,
+  r: RespuestasDelFormulario,
+): string {
   const objetivo = r.objetivo ? OBJETIVO[r.objetivo] : null;
-  const tiempo = r.tiempo_objetivo_min ? fmtDuracion(r.tiempo_objetivo_min * 60) : null;
-  const meta = objetivo && tiempo ? `${objetivo} en ${tiempo}` : objetivo ?? (tiempo ? `Objetivo: ${tiempo}` : null);
-  return [para ? `Para ${para}` : "Tu plan para el día D", meta].filter(Boolean).join(" · ");
+  const tiempo = r.tiempo_objetivo_min
+    ? fmtDuracion(r.tiempo_objetivo_min * 60)
+    : null;
+  const meta =
+    objetivo && tiempo
+      ? `${objetivo} en ${tiempo}`
+      : (objetivo ?? (tiempo ? `Objetivo: ${tiempo}` : null));
+  return [para ? `Para ${para}` : "Tu plan para el día D", meta]
+    .filter(Boolean)
+    .join(" · ");
 }
 
 /** TEXTOS §4.2, entero: en la portada, antes de cualquier cifra. */
-function AntesDeUsar({ fecha, normativa, conIa }: { fecha: string; normativa: string | null; conIa: boolean }) {
+function AntesDeUsar({
+  fecha,
+  normativa,
+  conIa,
+}: {
+  fecha: string;
+  normativa: string | null;
+  conIa: boolean;
+}) {
   return (
     <aside className="antes" aria-label="Antes de usar este informe">
       <h2>
@@ -273,20 +430,32 @@ function AntesDeUsar({ fecha, normativa, conIa }: { fecha: string; normativa: st
       </h2>
       <ul>
         <li>
-          Es una <strong>pauta orientativa general</strong> para la carrera que elegiste, preparada a partir de consensos científicos publicados (citados al final) y de lo que nos dijiste.{" "}
-          <strong>No es consejo médico, dietético ni sanitario</strong>, no es un diagnóstico y no sustituye a tu médico ni a un dietista-nutricionista.
+          Es una <strong>pauta orientativa general</strong> para la carrera que
+          elegiste, preparada a partir de consensos científicos publicados
+          (citados al final) y de lo que nos dijiste.{" "}
+          <strong>No es consejo médico, dietético ni sanitario</strong>, no es
+          un diagnóstico y no sustituye a tu médico ni a un
+          dietista-nutricionista.
         </li>
         <li>
-          <strong>Consulta antes con un profesional sanitario</strong> si tienes una enfermedad del corazón, del riñón, diabetes o tensión alta; si estás embarazada; si tomas medicación (en especial
-          diuréticos o antiinflamatorios); si tienes o has tenido un trastorno de la conducta alimentaria; si alguna vez sufriste un golpe de calor o una hiponatremia; o si tienes alergias o
-          intolerancias (revisa los ingredientes de lo que tomes).
+          <strong>Consulta antes con un profesional sanitario</strong> si tienes
+          una enfermedad del corazón, del riñón, diabetes o tensión alta; si
+          estás embarazada; si tomas medicación (en especial diuréticos o
+          antiinflamatorios); si tienes o has tenido un trastorno de la conducta
+          alimentaria; si alguna vez sufriste un golpe de calor o una
+          hiponatremia; o si tienes alergias o intolerancias (revisa los
+          ingredientes de lo que tomes).
         </li>
         <li>
-          <strong>No pruebes nada nuevo el día de la carrera.</strong> Ensaya en tus entrenos lo que vayas a comer y beber.
+          <strong>No pruebes nada nuevo el día de la carrera.</strong> Ensaya en
+          tus entrenos lo que vayas a comer y beber.
         </li>
         <li>
-          Los datos de la carrera (recorrido, avituallamientos, horarios, cortes y reglas) son de fuentes públicas a fecha de {fmtFecha(fecha, true, false)}.{" "}
-          <strong>Manda siempre el reglamento oficial</strong> de la organización
+          Los datos de la carrera (recorrido, avituallamientos, horarios, cortes
+          y reglas) son de fuentes públicas a fecha de{" "}
+          {fmtFecha(fecha, true, false)}.{" "}
+          <strong>Manda siempre el reglamento oficial</strong> de la
+          organización
           {normativa ? (
             <>
               : <a href={normativa}>{normativa.replace(/^https?:\/\//, "")}</a>
@@ -295,8 +464,11 @@ function AntesDeUsar({ fecha, normativa, conIa }: { fecha: string; normativa: st
           . Este informe no está hecho ni avalado por la organización.
         </li>
         <li>
-          {conIa ? "Parte del texto lo ha redactado una inteligencia artificial" : "El texto sale de reglas fijas"} a partir de cifras calculadas con reglas. Puede contener errores: si algo no te
-          cuadra, no lo sigas y pregunta.
+          {conIa
+            ? "Parte del texto lo ha redactado una inteligencia artificial"
+            : "El texto sale de reglas fijas"}{" "}
+          a partir de cifras calculadas con reglas. Puede contener errores: si
+          algo no te cuadra, no lo sigas y pregunta.
         </li>
       </ul>
     </aside>
@@ -308,8 +480,14 @@ function AntesDeUsar({ fecha, normativa, conIa }: { fecha: string; normativa: st
  * `recuadroDePrivacidadDelExterno`, sus frases en UN sitio), en la portada.
  * Solo con todo lo que pide: el id (el código corto) y la URL de la política.
  */
-export function lineasDePrivacidadDelExterno(datos: Pick<DatosDelInformePersonal, "esExterno" | "informeId" | "politicaPrivacidadUrl" | "entrenador">): string[] | null {
-  if (!datos.esExterno || !datos.informeId || !datos.politicaPrivacidadUrl) return null;
+export function lineasDePrivacidadDelExterno(
+  datos: Pick<
+    DatosDelInformePersonal,
+    "esExterno" | "informeId" | "politicaPrivacidadUrl" | "entrenador"
+  >,
+): string[] | null {
+  if (!datos.esExterno || !datos.informeId || !datos.politicaPrivacidadUrl)
+    return null;
   return recuadroDePrivacidadDelExterno({
     responsable: datos.entrenador?.trim() || RESPONSABLE_NOMBRE,
     contacto: CONTACTO_DATOS,
@@ -321,7 +499,11 @@ export function lineasDePrivacidadDelExterno(datos: Pick<DatosDelInformePersonal
 function PrivacidadDelExterno({ lineas }: { lineas: readonly string[] }) {
   const [titulo, ...resto] = lineas;
   return (
-    <aside className="privacidad-externo" aria-label={titulo} data-bloque="privacidad-del-externo">
+    <aside
+      className="privacidad-externo"
+      aria-label={titulo}
+      data-bloque="privacidad-del-externo"
+    >
       <h2>{titulo}</h2>
       <ul>
         {resto.map((l) => (
@@ -333,13 +515,29 @@ function PrivacidadDelExterno({ lineas }: { lineas: readonly string[] }) {
 }
 
 /** Cuántas columnas (de 12) ocupa una cifra: las fuertes, hasta tres por fila; las demás, hasta cuatro. */
-function anchoDeLaCifra(fuerte: boolean, fuertes: number, normales: number): number {
-  const porFila = fuerte ? (fuertes === 4 ? 2 : Math.max(1, Math.min(3, fuertes))) : Math.max(1, Math.min(4, normales));
+function anchoDeLaCifra(
+  fuerte: boolean,
+  fuertes: number,
+  normales: number,
+): number {
+  const porFila = fuerte
+    ? fuertes === 4
+      ? 2
+      : Math.max(1, Math.min(3, fuertes))
+    : Math.max(1, Math.min(4, normales));
   return 12 / porFila;
 }
 
 /** Lo que mide cada letra de la cifra, en «em» de su letra (negra 900, con −0,03 em entre letras); por lo alto. */
-const ANCHO_DE_LETRA: Record<string, number> = { " ": 0.28, ":": 0.32, ",": 0.32, ".": 0.32, "–": 0.58, "+": 0.62, "%": 0.86 };
+const ANCHO_DE_LETRA: Record<string, number> = {
+  " ": 0.28,
+  ":": 0.32,
+  ",": 0.32,
+  ".": 0.32,
+  "–": 0.58,
+  "+": 0.62,
+  "%": 0.86,
+};
 
 /**
  * Cuánto mide en «em» la cifra con su unidad (que va al 45 %). La CSS hace
@@ -349,15 +547,33 @@ const ANCHO_DE_LETRA: Record<string, number> = { " ": 0.28, ":": 0.32, ",": 0.32
  * tarjeta ancha, va entera. En UNA línea: no se parte.
  */
 export function anchoEnEm(cifra: string, unidad: string | null): number {
-  const em = (t: string) => [...t].reduce((n, c) => n + (ANCHO_DE_LETRA[c] ?? (/[MWmw]/.test(c) ? 0.92 : 0.66)), 0);
-  return Number((em(cifra) + (unidad ? 0.45 * em(` ${unidad}`) : 0) + 0.15).toFixed(2));
+  const em = (t: string) =>
+    [...t].reduce(
+      (n, c) => n + (ANCHO_DE_LETRA[c] ?? (/[MWmw]/.test(c) ? 0.92 : 0.66)),
+      0,
+    );
+  return Number(
+    (em(cifra) + (unidad ? 0.45 * em(` ${unidad}`) : 0) + 0.15).toFixed(2),
+  );
 }
 
-function Cifras({ filas, plan }: { filas: Array<{ f: FilaDeCifra; c: { cifra: string; unidad: string | null } }>; plan: PlanDelInforme }) {
+function Cifras({
+  filas,
+  plan,
+}: {
+  filas: Array<{ f: FilaDeCifra; c: { cifra: string; unidad: string | null } }>;
+  plan: PlanDelInforme;
+}) {
   const fuertes = filas.filter((x) => FUERTES.has(x.f.clave)).length;
   const normales = filas.length - fuertes;
   // Las de una misma clase van a la MISMA letra: la de la que más mide (si «Moderada» baja, «4 h 30» baja con ella).
-  const mide = (fuerte: boolean) => Math.max(1, ...filas.filter((x) => FUERTES.has(x.f.clave) === fuerte).map((x) => anchoEnEm(x.c.cifra, x.c.unidad)));
+  const mide = (fuerte: boolean) =>
+    Math.max(
+      1,
+      ...filas
+        .filter((x) => FUERTES.has(x.f.clave) === fuerte)
+        .map((x) => anchoEnEm(x.c.cifra, x.c.unidad)),
+    );
   const em = { fuerte: mide(true), normal: mide(false) };
   return (
     <div className="cifras-grandes">
@@ -366,12 +582,24 @@ function Cifras({ filas, plan }: { filas: Array<{ f: FilaDeCifra; c: { cifra: st
         const fuerte = FUERTES.has(f.clave);
         const ancho = anchoDeLaCifra(fuerte, fuertes, normales);
         return (
-          <div key={f.clave} className={`cifra${fuerte ? " fuerte" : ""}`} data-cifra={f.clave} style={{ gridColumn: `span ${ancho}` }}>
+          <div
+            key={f.clave}
+            className={`cifra${fuerte ? " fuerte" : ""}`}
+            data-cifra={f.clave}
+            style={{ gridColumn: `span ${ancho}` }}
+          >
             <span className="cifra-dato">
               <I size={15} strokeWidth={2.25} /> {f.dato}
             </span>
             {/* En UNA línea, con la unidad al lado: si no cabe en la tarjeta, la letra baja (`--em`, la CSS). */}
-            <strong className="cifra-valor" style={{ "--em": String(fuerte ? em.fuerte : em.normal) } as CSSProperties}>
+            <strong
+              className="cifra-valor"
+              style={
+                {
+                  "--em": String(fuerte ? em.fuerte : em.normal),
+                } as CSSProperties
+              }
+            >
               {c.cifra}
               {c.unidad ? <small> {c.unidad}</small> : null}
             </strong>
@@ -385,7 +613,9 @@ function Cifras({ filas, plan }: { filas: Array<{ f: FilaDeCifra; c: { cifra: st
 
 /** TEXTOS §4.3: junto a las cifras de bebida, siempre. */
 function AvisosDeLaBebida({ corta }: { corta: boolean }) {
-  const pautas = corta ? [PRUEBA_CORTA] : [LAS_CIFRAS_SON_BANDAS, ...PAUTAS_DE_COMER_Y_BEBER.slice(1)];
+  const pautas = corta
+    ? [PRUEBA_CORTA]
+    : [LAS_CIFRAS_SON_BANDAS, ...PAUTAS_DE_COMER_Y_BEBER.slice(1)];
   return (
     <section className="bebida" aria-label="Sobre la bebida">
       <ul className="pautas">
@@ -407,6 +637,8 @@ function Prosa({ texto, ia = false }: { texto: string; ia?: boolean }) {
     .split(/\n\s*\n/)
     .map((p) => p.trim())
     .filter(Boolean);
+  // Sin texto, nada: un `.prosa` vacío entre la cabecera y el primer bloque abría un corte de página (título huérfano, juicio 29-nov).
+  if (parrafos.length === 0) return null;
   return (
     <div className="prosa" {...(ia ? { "data-ai-generated": "true" } : {})}>
       {parrafos.map((p, i) => (
@@ -420,11 +652,24 @@ function FichaDeLaCarrera({ carrera }: { carrera: FotoDeLaCarrera }) {
   const l = carrera.logistica;
   const filas: Array<{ icono: LucideIcon; que: string; valor: ReactNode }> = [];
   const dist = distanciaDeLaCarrera(carrera);
-  if (dist.texto) filas.push({ icono: Route, que: "Distancia", valor: carrera.distancia_oficial ?? dist.texto });
-  if (l?.salida?.lugar) filas.push({ icono: Flag, que: "Salida", valor: l.salida.lugar });
-  if (l?.meta?.lugar) filas.push({ icono: Flag, que: "Meta", valor: l.meta.lugar });
-  if (carrera.hora_salida) filas.push({ icono: Clock, que: "Hora", valor: carrera.hora_salida });
-  if (carrera.cortes?.resumen) filas.push({ icono: TriangleAlert, que: "Tiempo límite", valor: carrera.cortes.resumen });
+  if (dist.texto)
+    filas.push({
+      icono: Route,
+      que: "Distancia",
+      valor: carrera.distancia_oficial ?? dist.texto,
+    });
+  if (l?.salida?.lugar)
+    filas.push({ icono: Flag, que: "Salida", valor: l.salida.lugar });
+  if (l?.meta?.lugar)
+    filas.push({ icono: Flag, que: "Meta", valor: l.meta.lugar });
+  if (carrera.hora_salida)
+    filas.push({ icono: Clock, que: "Hora", valor: carrera.hora_salida });
+  if (carrera.cortes?.resumen)
+    filas.push({
+      icono: TriangleAlert,
+      que: "Tiempo límite",
+      valor: carrera.cortes.resumen,
+    });
   if (filas.length === 0) return null;
   return (
     <dl className="ficha">
@@ -443,13 +688,31 @@ function FichaDeLaCarrera({ carrera }: { carrera: FotoDeLaCarrera }) {
 function ElTiempo({ cifras }: { cifras: CifrasDelInforme }) {
   const c = cifras.clima;
   const luz = cifras.luz ?? null;
-  const g = (x: number) => x.toLocaleString("es-ES", { maximumFractionDigits: 1 });
+  const g = (x: number) =>
+    x.toLocaleString("es-ES", { maximumFractionDigits: 1 });
   const celdas: Array<{ icono: LucideIcon; valor: string; texto: string }> = [];
-  if (c?.aire_min_c != null && c.aire_max_c != null) celdas.push({ icono: Thermometer, valor: fmtEntre(g(c.aire_min_c), g(c.aire_max_c), "°C"), texto: "aire" });
-  if (c?.viento_kmh != null) celdas.push({ icono: Wind, valor: `${g(c.viento_kmh)} km/h`, texto: "viento" });
-  if (c?.humedad_pct != null) celdas.push({ icono: Droplet, valor: `${g(c.humedad_pct)} %`, texto: "humedad" });
-  if (c?.wbgt_c != null) celdas.push({ icono: Sun, valor: `${g(c.wbgt_c)} °C`, texto: "WBGT máx." });
-  if (c?.agua_c != null) celdas.push({ icono: Droplet, valor: `${g(c.agua_c)} °C`, texto: "agua" });
+  if (c?.aire_min_c != null && c.aire_max_c != null)
+    celdas.push({
+      icono: Thermometer,
+      valor: fmtEntre(g(c.aire_min_c), g(c.aire_max_c), "°C"),
+      texto: "aire",
+    });
+  if (c?.viento_kmh != null)
+    celdas.push({
+      icono: Wind,
+      valor: `${g(c.viento_kmh)} km/h`,
+      texto: "viento",
+    });
+  if (c?.humedad_pct != null)
+    celdas.push({
+      icono: Droplet,
+      valor: `${g(c.humedad_pct)} %`,
+      texto: "humedad",
+    });
+  if (c?.wbgt_c != null)
+    celdas.push({ icono: Sun, valor: `${g(c.wbgt_c)} °C`, texto: "WBGT máx." });
+  if (c?.agua_c != null)
+    celdas.push({ icono: Droplet, valor: `${g(c.agua_c)} °C`, texto: "agua" });
   const neopreno = cifras.material?.neopreno ?? null;
   if (!c && !luz && !neopreno) return null;
   const prevision = c?.origen === "prevision";
@@ -457,7 +720,9 @@ function ElTiempo({ cifras }: { cifras: CifrasDelInforme }) {
     <>
       {c ? (
         <div className={`tiempo ${prevision ? "es-prevision" : "es-tipico"}`}>
-          <span className="tiempo-etiqueta">{prevision ? "Previsión" : "Clima típico del mes"}</span>
+          <span className="tiempo-etiqueta">
+            {prevision ? "Previsión" : "Clima típico del mes"}
+          </span>
           <p className="tiempo-cuando">
             {prevision
               ? `Para las horas de carrera${c.consultado_at ? ` (consultada el ${fmtFecha(c.consultado_at.slice(0, 10), false, false)})` : ""}`
@@ -480,27 +745,42 @@ function ElTiempo({ cifras }: { cifras: CifrasDelInforme }) {
         <div className="luz-datos">
           {luz.amanecer ? (
             <span>
-              <Sunrise size={16} strokeWidth={2} /> Amanece <strong>{luz.amanecer}</strong>
+              <Sunrise size={16} strokeWidth={2} /> Amanece{" "}
+              <strong>{luz.amanecer}</strong>
             </span>
           ) : null}
           {luz.puesta ? (
             <span>
-              <Sunset size={16} strokeWidth={2} /> Se pone <strong>{luz.puesta}</strong>
+              <Sunset size={16} strokeWidth={2} /> Se pone{" "}
+              <strong>{luz.puesta}</strong>
             </span>
           ) : null}
           {luz.llegada_desde ? (
             <span>
-              <Flag size={16} strokeWidth={2} /> Tu llegada <strong>{luz.llegada_hasta ? fmtEntre(luz.llegada_desde, luz.llegada_hasta) : `desde ${luz.llegada_desde}`}</strong>
+              <Flag size={16} strokeWidth={2} /> Tu llegada{" "}
+              <strong>
+                {luz.llegada_hasta
+                  ? fmtEntre(luz.llegada_desde, luz.llegada_hasta)
+                  : `desde ${luz.llegada_desde}`}
+              </strong>
               {luz.llegada_despues_de_la_puesta ? " (de noche)" : ""}
             </span>
           ) : null}
-          {luz.diferencia_peninsula_min !== null ? <span>Hora local: {fmtDiferencia(luz.diferencia_peninsula_min)} respecto a la península</span> : null}
+          {luz.diferencia_peninsula_min !== null ? (
+            <span>
+              Hora local: {fmtDiferencia(luz.diferencia_peninsula_min)} respecto
+              a la península
+            </span>
+          ) : null}
         </div>
       ) : null}
       {neopreno ? (
         <p className="nota">
           Neopreno: <strong>{TEXTO_DEL_NEOPRENO[neopreno.estado]}</strong>
-          {neopreno.agua_c !== null ? ` (agua ${g(neopreno.agua_c)} °C, ${neopreno.origen_agua === "prevision" ? "previsión" : "típica"})` : ""}. Manda la organización el día de la carrera.
+          {neopreno.agua_c !== null
+            ? ` (agua ${g(neopreno.agua_c)} °C, ${neopreno.origen_agua === "prevision" ? "previsión" : "típica"})`
+            : ""}
+          . Manda la organización el día de la carrera.
         </p>
       ) : null}
     </>
@@ -518,14 +798,19 @@ function LoQuePuedeDescalificarte({ filas }: { filas: FilaDeLaNormativa[] }) {
   return (
     <>
       <h3 className="normas-titulo">
-        <TriangleAlert size={17} strokeWidth={2.25} /> Lo que puede descalificarte
+        <TriangleAlert size={17} strokeWidth={2.25} /> Lo que puede
+        descalificarte
       </h3>
       <ul className="normas">
         {filas.map((f, i) => (
           <li key={`${f.clave}-${i}`}>
             <strong>{f.que}</strong>
             {f.detalle ? <span>{f.detalle}</span> : null}
-            {f.url ? <a href={f.url}>{f.url.replace(/^https?:\/\//, "").replace(/\/$/, "")}</a> : null}
+            {f.url ? (
+              <a href={f.url}>
+                {f.url.replace(/^https?:\/\//, "").replace(/\/$/, "")}
+              </a>
+            ) : null}
           </li>
         ))}
       </ul>
@@ -534,11 +819,17 @@ function LoQuePuedeDescalificarte({ filas }: { filas: FilaDeLaNormativa[] }) {
 }
 
 /** Los días previos en la misma línea de tiempo que el día D: «D-21», su fecha y lo que toca. */
-function filasDelCalendario(plan: PlanDelInforme, carrera: FotoDeLaCarrera, hecho: string): FilaDeLaLinea[] {
+function filasDelCalendario(
+  plan: PlanDelInforme,
+  carrera: FotoDeLaCarrera,
+  hecho: string,
+): FilaDeLaLinea[] {
   return plan.calendario.map((d) => ({
     hora: d.dia === 0 ? "Día D" : fmtDia(d.dia),
     orden: String(100 + d.dia),
-    texto: d.eventos.map((e) => textoDelEvento(e.clave, plan, carrera)).join(" "),
+    texto: d.eventos
+      .map((e) => textoDelEvento(e.clave, plan, carrera))
+      .join(" "),
     tipo: d.fecha < hecho ? "luz" : "regla",
     de: fmtFecha(d.fecha, false, true),
     salida: d.dia === 0,
@@ -552,64 +843,100 @@ function filasDelCalendario(plan: PlanDelInforme, carrera: FotoDeLaCarrera, hech
  * escribe sale de `pintar-tomas.ts`; aquí solo se maqueta. «Para comprar lo
  * que te falta» solo si lleva algo (`llevar`), con la atribución de OSM.
  */
-function TusTomas({ tomas, entorno, fecha, avisosCafeina }: { tomas: TomasDelPlan; entorno: EntornoDelInforme | null; fecha: string | null; avisosCafeina: string[] }) {
+function TusTomas({
+  tomas,
+  entorno,
+  fecha,
+  avisosCafeina,
+}: {
+  tomas: TomasDelPlan;
+  entorno: EntornoDelInforme | null;
+  fecha: string | null;
+  avisosCafeina: string[];
+}) {
   const filas = filasDeLasTomas(tomas);
   const tri = tomas.tramos.length > 1;
   const llevar = loQueLleva(tomas);
   const tambien = tambienLleva(tomas);
   const carrera = filasDeLaCarrera(tomas);
   const noLlega = avisosDeNoLlega(tomas);
-  const supers = llevar.length > 0 ? supermercadosParaComprar(entorno, fecha) : [];
+  const supers =
+    llevar.length > 0 ? supermercadosParaComprar(entorno, fecha) : [];
   // Con la de antes de la salida (los avisos) aunque las tomas no lleven cafeína.
-  const conCafeina = tomas.cafeina.aplica || filas.some((f) => f.cafeina) || avisosCafeina.length > 0;
+  const conCafeina =
+    tomas.cafeina.aplica ||
+    filas.some((f) => f.cafeina) ||
+    avisosCafeina.length > 0;
   return (
-    <section className="tomas" aria-label={TEXTOS_DE_LAS_TOMAS.titulo} data-bloque="tomas">
-      <h3 className="tomas-titulo">
-        <Zap size={17} strokeWidth={2.25} /> {TEXTOS_DE_LAS_TOMAS.titulo}
-      </h3>
-      {cabeceraDeLasTomas(tomas).map((c) => (
-        <p key={c} className="tomas-banda">
-          {c}
-        </p>
-      ))}
-      {noLlega.map((t) => (
-        <p key={t} className="tomas-aviso" role="note">
-          <TriangleAlert size={15} strokeWidth={2.25} /> {t}
-        </p>
-      ))}
-      {filas.length > 0 ? (
-        <table className="tomas-tabla">
-          <thead>
-            <tr>
-              <th scope="col">Km</th>
-              <th scope="col">{tri ? "Tramo · min" : "Hora carrera"}</th>
-              <th scope="col">Qué</th>
-              <th scope="col" className="tomas-num">
-                Hidratos
-              </th>
-              <th scope="col" className="tomas-num">
-                Cafeína
-              </th>
-              <th scope="col">Dónde</th>
-            </tr>
-          </thead>
-          <tbody>
-            {filas.map((f, i) => (
-              <tr key={i} className={f.donde === "puesto" ? "en-puesto" : undefined}>
-                <td className="tomas-num">{f.km}</td>
-                <td className="tomas-hora">{tri ? `${TRAMO_DE_LA_TOMA[f.tramo]} · ${f.hora}` : f.hora}</td>
-                <td>
-                  {f.dibujo ? <DibujoDelProducto tipo={f.dibujo.tipo} color={f.dibujo.color} tamano={14} className="tomas-dibujo" /> : null}
-                  {f.que}
-                </td>
-                <td className="tomas-num">{f.hidratos}</td>
-                <td className="tomas-num">{f.cafeina ?? ""}</td>
-                <td>{f.donde === "puesto" ? "puesto" : "tuyo"}</td>
+    <section
+      className="tomas"
+      aria-label={TEXTOS_DE_LAS_TOMAS.titulo}
+      data-bloque="tomas"
+    >
+      {/* El título, la banda y los avisos van con la tabla: nunca solos al pie de una hoja (medido en el PDF de Carla, 29-nov). */}
+      <div className="tomas-arranque">
+        <h3 className="tomas-titulo">
+          <Zap size={17} strokeWidth={2.25} /> {TEXTOS_DE_LAS_TOMAS.titulo}
+        </h3>
+        {cabeceraDeLasTomas(tomas).map((c) => (
+          <p key={c} className="tomas-banda">
+            {c}
+          </p>
+        ))}
+        {noLlega.map((t) => (
+          <p key={t} className="tomas-aviso" role="note">
+            <TriangleAlert size={15} strokeWidth={2.25} /> {t}
+          </p>
+        ))}
+        {filas.length > 0 ? (
+          <table className="tomas-tabla">
+            <thead>
+              <tr>
+                <th scope="col">Km</th>
+                <th scope="col">{tri ? "Tramo · min" : "Hora carrera"}</th>
+                <th scope="col">Qué</th>
+                <th scope="col" className="tomas-num">
+                  Hidratos
+                </th>
+                <th scope="col" className="tomas-num">
+                  Cafeína
+                </th>
+                <th scope="col">Dónde</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
-      ) : null}
+            </thead>
+            <tbody>
+              {filas.map((f, i) => (
+                <tr
+                  key={i}
+                  className={f.donde === "puesto" ? "en-puesto" : undefined}
+                >
+                  <td className="tomas-num">{f.km}</td>
+                  <td className="tomas-hora">
+                    {tri ? `${TRAMO_DE_LA_TOMA[f.tramo]} · ${f.hora}` : f.hora}
+                  </td>
+                  <td>
+                    {f.dibujo ? (
+                      <DibujoDelProducto
+                        tipo={f.dibujo.tipo}
+                        color={f.dibujo.color}
+                        tamano={14}
+                        className="tomas-dibujo"
+                      />
+                    ) : null}
+                    {f.que}
+                    {f.agua ? (
+                      <span className="tomas-info">{f.agua}</span>
+                    ) : null}
+                  </td>
+                  <td className="tomas-num">{f.hidratos}</td>
+                  <td className="tomas-num">{f.cafeina ?? ""}</td>
+                  <td>{f.donde === "puesto" ? "puesto" : "tuyo"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        ) : null}
+      </div>
       {conCafeina ? (
         <ul className="tomas-cafeina">
           {[TEXTOS_DE_LAS_TOMAS.cafeina, ...avisosCafeina].map((t) => (
@@ -619,7 +946,9 @@ function TusTomas({ tomas, entorno, fecha, avisosCafeina }: { tomas: TomasDelPla
       ) : null}
       {llevar.length > 0 ? (
         <p className="tomas-llevas">
-          <Backpack size={15} strokeWidth={2.25} /> <strong>{TEXTOS_DE_LAS_TOMAS.llevas}:</strong> {llevar.map(textoDeLoQueLleva).join(" · ")}
+          <Backpack size={15} strokeWidth={2.25} />{" "}
+          <strong>{TEXTOS_DE_LAS_TOMAS.llevas}:</strong>{" "}
+          {llevar.map(textoDeLoQueLleva).join(" · ")}
         </p>
       ) : null}
       {tambien.length > 0 ? (
@@ -635,7 +964,8 @@ function TusTomas({ tomas, entorno, fecha, avisosCafeina }: { tomas: TomasDelPla
       {carrera.length > 0 ? (
         <div className="tomas-carrera">
           <h4>
-            <CupSoda size={15} strokeWidth={2.25} /> {TEXTOS_DE_LAS_TOMAS.de_la_carrera}
+            <CupSoda size={15} strokeWidth={2.25} />{" "}
+            {TEXTOS_DE_LAS_TOMAS.de_la_carrera}
           </h4>
           <table className="tomas-tabla">
             <thead>
@@ -651,8 +981,12 @@ function TusTomas({ tomas, entorno, fecha, avisosCafeina }: { tomas: TomasDelPla
                   <td className="tomas-num">{c.km}</td>
                   <td>{c.dice}</td>
                   <td>
-                    <strong className={c.cuenta ? "si" : undefined}>{c.porque}</strong>
-                    {c.info ? <span className="tomas-info">{c.info}</span> : null}
+                    <strong className={c.cuenta ? "si" : undefined}>
+                      {c.porque}
+                    </strong>
+                    {c.info ? (
+                      <span className="tomas-info">{c.info}</span>
+                    ) : null}
                   </td>
                 </tr>
               ))}
@@ -666,12 +1000,14 @@ function TusTomas({ tomas, entorno, fecha, avisosCafeina }: { tomas: TomasDelPla
       {supers.length > 0 ? (
         <div className="tomas-comprar">
           <h4>
-            <MapPin size={15} strokeWidth={2.25} /> {TEXTOS_DE_LAS_TOMAS.para_comprar}
+            <MapPin size={15} strokeWidth={2.25} />{" "}
+            {TEXTOS_DE_LAS_TOMAS.para_comprar}
           </h4>
           <ul>
             {supers.map((x) => (
               <li key={`${x.nombre}-${x.distancia_m}`}>
-                <strong>{x.nombre}</strong> · {fmtDistancia(x.distancia_m)} · la víspera: {x.vispera} · el día D: {x.dia_d}
+                <strong>{x.nombre}</strong> · {fmtDistancia(x.distancia_m)} · la
+                víspera: {x.vispera} · el día D: {x.dia_d}
               </li>
             ))}
           </ul>
@@ -680,10 +1016,130 @@ function TusTomas({ tomas, entorno, fecha, avisosCafeina }: { tomas: TomasDelPla
           </p>
         </div>
       ) : null}
-      <p className="tomas-cifras">{textoDeLasCifras(fechaDeLasCifras(tomas) ? fmtFecha(fechaDeLasCifras(tomas), true, false) : null)}</p>
-      {nombraMarcas(tomas) ? <p className="tomas-cifras">{TEXTOS_DE_LAS_TOMAS.marcas}</p> : null}
-      <p className="tomas-descargo">{DESCARGO_CORTO}</p>
+      <p className="tomas-cifras">
+        {textoDeLasCifras(
+          fechaDeLasCifras(tomas)
+            ? fmtFecha(fechaDeLasCifras(tomas), true, false)
+            : null,
+        )}
+      </p>
+      {nombraMarcas(tomas) ? (
+        <p className="tomas-cifras">{TEXTOS_DE_LAS_TOMAS.marcas}</p>
+      ) : null}
     </section>
+  );
+}
+
+/* ── La carga y la comida previa; los pasos y el plan B (pc-reglas-1.2) ──── */
+
+/** Sin peso: los gramos por comida y las raciones de ejemplo (`filasDeLaCargaYLaComidaPrevia`, un sitio). */
+function CargaYComidaPrevia({ plan }: { plan: PlanDelInforme }) {
+  const filas = filasDeLaCargaYLaComidaPrevia(plan);
+  if (filas.length === 0) return null;
+  return (
+    <section
+      className="bloque-plan"
+      aria-label="Carga y comida previa"
+      data-bloque="carga"
+    >
+      <h3 className="bloque-plan-titulo">
+        <Utensils size={17} strokeWidth={2.25} /> Carga y comida previa
+      </h3>
+      <table className="tomas-tabla carga-tabla">
+        <tbody>
+          {filas.map((f) => (
+            <tr key={f.que}>
+              <th scope="row">{f.que}</th>
+              <td>{f.valor}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </section>
+  );
+}
+
+/**
+ * «Ritmo y estrategia»: los pasos (km, tiempo de carrera y hora del día desde SU
+ * salida), el plan B y el calentamiento. Una frase que la prosa de la sección ya
+ * dice tal cual (la de las reglas) no se repite debajo. Una función (no un componente):
+ * sin nada que pintar da null y la sección sin texto no sale vacía.
+ */
+function bloqueDelRitmo(plan: PlanDelInforme, prosa: string): ReactNode {
+  const pasos = plan.pasos ?? [];
+  const conHora = pasos.some((p) => p.hora);
+  const planB = plan.plan_b
+    ? plan.plan_b.claves
+        .map((k) => textoDelPlanB(k, plan.plan_b!))
+        .filter((t) => !prosa.includes(t))
+    : [];
+  const calentamiento = plan.calentamiento
+    ? textoDelCalentamiento(plan.calentamiento)
+    : null;
+  const conCalentamiento =
+    calentamiento && !prosa.includes(calentamiento) ? calentamiento : null;
+  if (pasos.length === 0 && planB.length === 0 && !conCalentamiento)
+    return null;
+  return (
+    <>
+      {pasos.length > 0 ? (
+        <section
+          className="bloque-plan"
+          aria-label="Tus pasos"
+          data-bloque="pasos"
+        >
+          <h3 className="bloque-plan-titulo">
+            <Timer size={17} strokeWidth={2.25} /> Tus pasos
+          </h3>
+          <table className="tomas-tabla pasos-tabla">
+            <thead>
+              <tr>
+                <th scope="col">Paso</th>
+                <th scope="col" className="tomas-num">
+                  Tiempo de carrera
+                </th>
+                {conHora ? (
+                  <th scope="col" className="tomas-num">
+                    Hora
+                  </th>
+                ) : null}
+              </tr>
+            </thead>
+            <tbody>
+              {pasos.map((p) => (
+                <tr
+                  key={p.km}
+                  className={p.tipo === "km" ? undefined : "en-puesto"}
+                >
+                  <td>{etiquetaDelPaso(p)}</td>
+                  <td className="tomas-num">{fmtTiempoDelPaso(p)}</td>
+                  {conHora ? (
+                    <td className="tomas-num">{fmtHoraDelPaso(p) ?? "—"}</td>
+                  ) : null}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+      ) : null}
+      {planB.length > 0 ? (
+        <section
+          className="bloque-plan"
+          aria-label="Plan B"
+          data-bloque="plan-b"
+        >
+          <h3 className="bloque-plan-titulo">
+            <TriangleAlert size={17} strokeWidth={2.25} /> Plan B
+          </h3>
+          <ul className="plan-b">
+            {planB.map((t) => (
+              <li key={t}>{t}</li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+      {conCalentamiento ? <p className="nota">{conCalentamiento}</p> : null}
+    </>
   );
 }
 
@@ -697,12 +1153,18 @@ export interface PropsDelInformePersonal {
   fotos?: { portada: FotoDeLaGuia | null; secciones: FotoDeLaGuia[] };
 }
 
-export function InformeCarrera({ datos, marcaDePrueba, fotos: dadas }: PropsDelInformePersonal) {
+export function InformeCarrera({
+  datos,
+  marcaDePrueba,
+  fotos: dadas,
+}: PropsDelInformePersonal) {
   const { carrera, cifras } = datos;
   const plan = (cifras.plan ?? null) as PlanDelInforme | null;
   const fotos = dadas ?? fotosDeLaCarrera(carrera.clave);
   const ve = (k: ClaveDeSeccion) => estaVisible(datos.secciones, k);
-  const conTexto = datos.secciones.filter((s) => ve(s.clave) && s.texto.trim() !== "");
+  const conTexto = datos.secciones.filter(
+    (s) => ve(s.clave) && s.texto.trim() !== "",
+  );
   const nota = conTexto.find((s) => s.clave === "nota") ?? null;
   const resumen = conTexto.find((s) => s.clave === "resumen") ?? null;
   const conIa = conTexto.some((s) => s.origen === "ia");
@@ -715,12 +1177,26 @@ export function InformeCarrera({ datos, marcaDePrueba, fotos: dadas }: PropsDelI
     ? filasDeCifras(plan, cifras, datos.respuestas)
         .filter((f) => ve(f.seccion))
         .map((f) => ({ f, c: cifraParaLaPersona(f) }))
-        .filter((x): x is { f: FilaDeCifra; c: { cifra: string; unidad: string | null } } => x.c !== null)
-        .sort((a, b) => ORDEN_DE_CIFRA.indexOf(a.f.clave) - ORDEN_DE_CIFRA.indexOf(b.f.clave))
+        .filter(
+          (
+            x,
+          ): x is {
+            f: FilaDeCifra;
+            c: { cifra: string; unidad: string | null };
+          } => x.c !== null,
+        )
+        .sort(
+          (a, b) =>
+            ORDEN_DE_CIFRA.indexOf(a.f.clave) -
+            ORDEN_DE_CIFRA.indexOf(b.f.clave),
+        )
     : [];
   // Con cualquier cifra de «Hidratos, bebida y sodio» van los avisos de la bebida (TEXTOS §4.3: siempre).
   const conBebida = cifrasVisibles.some((x) => x.f.seccion === "nutricion");
-  const fuentes = [...new Set(conTexto.flatMap((s) => s.fuentes ?? []))];
+  // Sin repetir el reglamento ni la web oficial, que tienen su línea en «Fuentes».
+  const fuentes = [...new Set(conTexto.flatMap((s) => s.fuentes ?? []))].filter(
+    (u) => u !== carrera.normativa_url && u !== carrera.web_oficial,
+  );
   const referencias = referenciasDeLasReglas();
 
   // Los bloques propios de cada sección (lo que no es prosa). De una oculta, nada; salvo la normativa (como en la guía y en Nexo).
@@ -731,9 +1207,27 @@ export function InformeCarrera({ datos, marcaDePrueba, fotos: dadas }: PropsDelI
         return <FichaDeLaCarrera carrera={carrera} />;
       case "dia_d": {
         const luz = cifras.luz ?? null;
-        const llegada = luz?.llegada_desde ? { hora: luz.llegada_desde, texto: "Tu llegada prevista" } : null;
+        // Con la fila «Llegada prevista a meta» (R7, pc-reglas-1.2), la de la luz sobra: saldría dos veces.
+        const conMeta = (cifras.dia_d?.filas ?? []).some(
+          (f) => f.clave === "meta",
+        );
+        const llegada =
+          luz?.llegada_desde && !conMeta
+            ? { hora: luz.llegada_desde, texto: "Tu llegada prevista" }
+            : null;
         const filas = filasDelDiaD(cifras.dia_d ?? null, luz, llegada);
-        return filas.length > 0 ? <LineaDeTiempo filas={filas} /> : null;
+        if (filas.length === 0) return null;
+        // El calentamiento (CA), también aquí: su fila va en el reloj y la frase, debajo.
+        return (
+          <>
+            <LineaDeTiempo filas={filas} />
+            {plan?.calentamiento ? (
+              <p className="nota">
+                {textoDelCalentamiento(plan.calentamiento)}
+              </p>
+            ) : null}
+          </>
+        );
       }
       case "dias_previos":
         return plan && plan.calendario.length > 0 ? (
@@ -742,12 +1236,30 @@ export function InformeCarrera({ datos, marcaDePrueba, fotos: dadas }: PropsDelI
           </div>
         ) : null;
       case "avituallamientos":
-        return (cifras.avituallamientos ?? []).some((t) => t.puestos.length > 0 || t.sin_km.length > 0) ? (
-          <TablaDeAvituallamientos tramos={cifras.avituallamientos ?? []} triatlon={plan?.triatlon ?? false} />
+        return (cifras.avituallamientos ?? []).some(
+          (t) => t.puestos.length > 0 || t.sin_km.length > 0,
+        ) ? (
+          <TablaDeAvituallamientos
+            tramos={cifras.avituallamientos ?? []}
+            triatlon={plan?.triatlon ?? false}
+          />
         ) : null;
       case "material": {
-        const lista = ve("material") && cifras.material && cifras.material.grupos.length > 0 ? <ListaDeMaterial material={cifras.material} /> : null;
-        const normas = normativaDeLaCarrera(carrera, cifras.material?.neopreno ?? null);
+        // Lo de sus tomas es de «Hidratos, bebida y sodio»: si está oculta, tampoco aquí.
+        const llevas =
+          ve("nutricion") && hayTomasQuePintar(plan?.tomas)
+            ? loQueLleva(plan!.tomas).map(textoDeLoQueLleva)
+            : [];
+        const lista =
+          ve("material") &&
+          cifras.material &&
+          cifras.material.grupos.length > 0 ? (
+            <ListaDeMaterial material={cifras.material} llevas={llevas} />
+          ) : null;
+        const normas = normativaDeLaCarrera(
+          carrera,
+          cifras.material?.neopreno ?? null,
+        );
         return lista || normas.length > 0 ? (
           <>
             {lista}
@@ -758,29 +1270,76 @@ export function InformeCarrera({ datos, marcaDePrueba, fotos: dadas }: PropsDelI
       case "tiempo":
         return <ElTiempo cifras={cifras} />;
       case "logistica":
-        // Oleadas, puntos de encuentro y lo de llegar, bolsas y tras la meta, con su fuente (MAPA-RECORRIDO.md §8).
-        return <LogisticaDelInforme logistica={carrera.logistica} />;
+        // UN pintor para el A4 y Nexo (juicio 29-nov #2): la tabla de la ficha (consigna, cajones, transporte…), lo ampliado y cómo llegar.
+        return hayLogisticaQuePintar(carrera, datos.entorno) ? (
+          <LogisticaDelInforme carrera={carrera} entorno={datos.entorno} />
+        ) : null;
       case "recorrido":
         return datos.mapas && datos.mapas.length > 0 ? (
           <div className="mapas-del-informe">
             {datos.mapas.flatMap((m) => [
-              <MapaDeLaCarrera key={m.clave} plano={m} titulo={tituloDelPlano(m)} />,
+              <MapaDeLaCarrera
+                key={m.clave}
+                plano={m}
+                titulo={tituloDelPlano(m)}
+              />,
               // El perfil con sus tramos de ritmo, bajo el mapa de la carrera a pie (RITMO-POR-DESNIVEL.md §5).
-              m.perfil_por_tramos ? <PerfilPorTramos key={`${m.clave}-ritmo`} {...m.perfil_por_tramos} /> : null,
+              m.perfil_por_tramos ? (
+                <PerfilPorTramos
+                  key={`${m.clave}-ritmo`}
+                  {...m.perfil_por_tramos}
+                />
+              ) : null,
             ])}
           </div>
         ) : null;
       case "nutricion": {
         // Los avisos de la cafeína (§2.3), UNA vez y junto a la cafeína: dentro de «Tus tomas» o, sin tomas, solos (como Nexo).
-        const avisosCafeina = plan ? avisosDeLaCafeina({ aplica: plan.cafeina.aplica, tope_mg: plan.cafeina.mg_max_toma, calor: plan.bebida.banda === "alta", hora_salida: carrera.hora_salida }) : [];
-        if (hayTomasQuePintar(plan?.tomas)) return <TusTomas tomas={plan!.tomas} entorno={datos.entorno ?? null} fecha={carrera.fecha} avisosCafeina={avisosCafeina} />;
-        return avisosCafeina.length > 0 ? (
-          <ul className="tomas-cafeina" data-aviso="cafeina">
-            {avisosCafeina.map((t) => (
-              <li key={t}>{t}</li>
-            ))}
-          </ul>
+        // Con la cafeína de las tomas (si ya suman el tope, el aviso lo dice) y SU salida (la de su oleada).
+        const avisosCafeina = plan
+          ? avisosDeLaCafeina({
+              aplica: plan.cafeina.aplica,
+              tope_mg: plan.cafeina.mg_max_toma,
+              calor: plan.bebida.banda === "alta",
+              hora_salida: plan.salida?.hora ?? carrera.hora_salida,
+              tomas_mg: plan.tomas?.cafeina.total_mg ?? 0,
+            })
+          : [];
+        const carga =
+          plan && filasDeLaCargaYLaComidaPrevia(plan).length > 0 ? (
+            <CargaYComidaPrevia plan={plan} />
+          ) : null;
+        if (hayTomasQuePintar(plan?.tomas))
+          return (
+            <>
+              {carga}
+              <TusTomas
+                tomas={plan!.tomas}
+                entorno={datos.entorno ?? null}
+                fecha={carrera.fecha}
+                avisosCafeina={avisosCafeina}
+              />
+            </>
+          );
+        return carga || avisosCafeina.length > 0 ? (
+          <>
+            {carga}
+            {avisosCafeina.length > 0 ? (
+              <ul className="tomas-cafeina" data-aviso="cafeina">
+                {avisosCafeina.map((t) => (
+                  <li key={t}>{t}</li>
+                ))}
+              </ul>
+            ) : null}
+          </>
         ) : null;
+      }
+      case "gestion": {
+        // Los pasos, el plan B y el calentamiento (R8, CA), junto al ritmo.
+        const prosa = ve("gestion")
+          ? (datos.secciones.find((s) => s.clave === "gestion")?.texto ?? "")
+          : "";
+        return plan ? bloqueDelRitmo(plan, prosa) : null;
       }
       default:
         return null;
@@ -791,12 +1350,32 @@ export function InformeCarrera({ datos, marcaDePrueba, fotos: dadas }: PropsDelI
   // el de «Material y normativa»), su lista y su normativa salen igual (QA 29-nov).
   // El informe personal solo trae «El recorrido» con el GPX oficial: con mapas y sin esa sección, va igual, tras «La carrera».
   const conRecorrido: readonly SeccionDelInforme[] =
-    datos.mapas && datos.mapas.length > 0 && !datos.secciones.some((s) => s.clave === "recorrido")
-      ? datos.secciones.flatMap((s) => (s.clave === "prueba" ? [s, { clave: "recorrido" as const, titulo: "El recorrido", texto: "", fuentes: [], origen: "reglas" as const, visible: true }] : [s]))
+    datos.mapas &&
+    datos.mapas.length > 0 &&
+    !datos.secciones.some((s) => s.clave === "recorrido")
+      ? datos.secciones.flatMap((s) =>
+          s.clave === "prueba"
+            ? [
+                s,
+                {
+                  clave: "recorrido" as const,
+                  titulo: "El recorrido",
+                  texto: "",
+                  fuentes: [],
+                  origen: "reglas" as const,
+                  visible: true,
+                },
+              ]
+            : [s],
+        )
       : datos.secciones;
   const resto = conRecorrido
     .filter((s) => s.clave !== "nota" && s.clave !== "resumen")
-    .map((s) => ({ s, texto: ve(s.clave) ? s.texto : "", extra: bloque(s.clave) }))
+    .map((s) => ({
+      s,
+      texto: ve(s.clave) ? s.texto : "",
+      extra: bloque(s.clave),
+    }))
     .filter((x) => x.texto.trim() !== "" || x.extra);
 
   let n = 1; // 01 es «Tu plan en cifras».
@@ -805,11 +1384,15 @@ export function InformeCarrera({ datos, marcaDePrueba, fotos: dadas }: PropsDelI
   return (
     <main id={ID_DEL_INFORME} lang="es" className="guia a4 informe">
       <section className="hoja hoja-portada" data-hoja="portada">
-        {marcaDePrueba ? <div className="marca-prueba">{marcaDePrueba}</div> : null}
+        {marcaDePrueba ? (
+          <div className="marca-prueba">{marcaDePrueba}</div>
+        ) : null}
         <PortadaDeCarrera
           foto={fotos.portada}
           sello="Informe personal"
-          etiqueta={nombreDeLaDisciplina(cifras.rasgos?.disciplina ?? disciplinaDe(carrera))}
+          etiqueta={nombreDeLaDisciplina(
+            cifras.rasgos?.disciplina ?? disciplinaDe(carrera),
+          )}
           fecha_texto={fmtFecha(carrera.fecha)}
           ciudad={carrera.ciudad}
           titulo={carrera.nombre}
@@ -820,14 +1403,22 @@ export function InformeCarrera({ datos, marcaDePrueba, fotos: dadas }: PropsDelI
           entrenador={datos.entrenador}
           presenta="Preparado por"
         />
-        <AntesDeUsar fecha={fecha} normativa={carrera.normativa_url} conIa={conIa} />
+        <AntesDeUsar
+          fecha={fecha}
+          normativa={carrera.normativa_url}
+          conIa={conIa}
+        />
         {privacidad ? <PrivacidadDelExterno lineas={privacidad} /> : null}
         <footer className="pie">
           <div className="pie-linea">
             <span>
               Versión {datos.version}
-              {datos.fecha ? ` · aprobada el ${fmtFecha(datos.fecha, true, false)}` : ""}
-              {cifras.clima ? ` · ${cifras.clima.origen === "prevision" ? "con la previsión del tiempo" : "con el tiempo típico del mes"}` : ""}
+              {datos.fecha
+                ? ` · aprobada el ${fmtFecha(datos.fecha, true, false)}`
+                : ""}
+              {cifras.clima
+                ? ` · ${cifras.clima.origen === "prevision" ? "con la previsión del tiempo" : "con el tiempo típico del mes"}`
+                : ""}
             </span>
             <span className="pie-n">1</span>
           </div>
@@ -845,15 +1436,30 @@ export function InformeCarrera({ datos, marcaDePrueba, fotos: dadas }: PropsDelI
 
       <div className="flujo">
         <section className="capitulo" data-seccion="resumen">
-          <Cabecera n={n} titulo="Tu plan en cifras" icono={Gauge} entradilla={resumen?.texto} />
+          <Cabecera
+            n={n}
+            titulo="Tu plan en cifras"
+            icono={Gauge}
+            entradilla={resumen?.texto}
+          />
           <div className="cuerpo">
             {nota ? (
               <blockquote className="nota-del-entrenador">
-                <span>{datos.entrenador ? `Nota de ${datos.entrenador}` : nota.titulo}</span>
+                <span>
+                  {datos.entrenador
+                    ? `Nota de ${datos.entrenador}`
+                    : nota.titulo}
+                </span>
                 {nota.texto}
               </blockquote>
             ) : null}
-            {cifrasVisibles.length > 0 ? <Cifras filas={cifrasVisibles} plan={plan!} /> : <p className="aviso-suave">Sin cifras: faltan datos para calcularlas.</p>}
+            {cifrasVisibles.length > 0 ? (
+              <Cifras filas={cifrasVisibles} plan={plan!} />
+            ) : (
+              <p className="aviso-suave">
+                Sin cifras: faltan datos para calcularlas.
+              </p>
+            )}
             {conBebida || corta ? <AvisosDeLaBebida corta={corta} /> : null}
           </div>
         </section>
@@ -863,8 +1469,19 @@ export function InformeCarrera({ datos, marcaDePrueba, fotos: dadas }: PropsDelI
           const conFoto = s.clave === "prueba" ? fotoDeLaCarrera : null;
           const dos = s.clave === "prueba" && extra;
           return (
-            <section key={s.clave} className={`capitulo capitulo-${s.clave}`} data-seccion={s.clave} aria-label={s.titulo}>
-              <Cabecera n={++n} titulo={s.titulo} icono={Icono} foto={conFoto} compacta={!conFoto} />
+            <section
+              key={s.clave}
+              className={`capitulo capitulo-${s.clave}`}
+              data-seccion={s.clave}
+              aria-label={s.titulo}
+            >
+              <Cabecera
+                n={++n}
+                titulo={s.titulo}
+                icono={Icono}
+                foto={conFoto}
+                compacta={!conFoto}
+              />
               <div className="cuerpo">
                 {dos ? (
                   <div className="dos-columnas">
@@ -884,23 +1501,41 @@ export function InformeCarrera({ datos, marcaDePrueba, fotos: dadas }: PropsDelI
 
         <section className="capitulo capitulo-fuentes" data-seccion="fuentes">
           <div className="cuerpo">
+            {/* La firma, antes de las fuentes: sola tras ellas acababa en una hoja casi vacía (juicio 29-nov, medido en el PDF de Carla). */}
+            <div className="firma">
+              <div>
+                {datos.entrenador ? <strong>{datos.entrenador}</strong> : null}
+                <LogoNexo tono="claro" alto={22} />
+              </div>
+            </div>
             <div className="fuentes">
               <h3>Fuentes</h3>
               {carrera.normativa_url ? (
                 <p>
-                  Reglamento oficial: <a href={carrera.normativa_url}>{carrera.normativa_url}</a>
+                  Reglamento oficial:{" "}
+                  <a href={carrera.normativa_url}>{carrera.normativa_url}</a>
                 </p>
               ) : null}
               {carrera.web_oficial ? (
                 <p>
-                  Web oficial: <a href={carrera.web_oficial}>{carrera.web_oficial}</a>
+                  Web oficial:{" "}
+                  <a href={carrera.web_oficial}>{carrera.web_oficial}</a>
                 </p>
               ) : null}
-              {fuentes.length > 0 ? <p>Datos de la carrera: {fuentes.join(" · ")}</p> : null}
-              <p>Consensos científicos de las pautas: {referencias.join(" · ")}.</p>
+              {fuentes.length > 0 ? (
+                <p>Datos de la carrera: {fuentes.join(" · ")}</p>
+              ) : null}
+              <p>
+                Consensos científicos de las pautas: {referencias.join(" · ")}.
+              </p>
               {cifras.luz ? <p>Sol: cálculo propio (NOAA).</p> : null}
-              {cifras.clima?.origen === "prevision" && datos.atribucionDelTiempo ? (
-                <p data-fuente="open-meteo">Previsión del tiempo: {datos.atribucionDelTiempo} (creativecommons.org/licenses/by/4.0). WBGT y ritmos calculados por nosotros a partir de esos datos.</p>
+              {cifras.clima?.origen === "prevision" &&
+              datos.atribucionDelTiempo ? (
+                <p data-fuente="open-meteo">
+                  Previsión del tiempo: {datos.atribucionDelTiempo}{" "}
+                  (creativecommons.org/licenses/by/4.0). WBGT y ritmos
+                  calculados por nosotros a partir de esos datos.
+                </p>
               ) : null}
               {fotoDeLaCarrera ? (
                 <p>
@@ -909,15 +1544,6 @@ export function InformeCarrera({ datos, marcaDePrueba, fotos: dadas }: PropsDelI
                   </span>
                 </p>
               ) : null}
-            </div>
-            <div className="firma">
-              <div>
-                {datos.entrenador ? <strong>{datos.entrenador}</strong> : null}
-                <LogoNexo tono="claro" alto={22} />
-              </div>
-              <p>
-                {DESCARGO_CORTO} {CONSULTA_ANTES}
-              </p>
             </div>
           </div>
         </section>

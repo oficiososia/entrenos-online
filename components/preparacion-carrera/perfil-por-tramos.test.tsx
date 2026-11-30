@@ -47,7 +47,7 @@ describe("la logística ampliada", () => {
       llegada: { hechos: [{ tema: "transporte", texto: "Metro línea 10 desde las 06:00.", url }] },
       tras_la_meta: { hechos: [{ tema: "medalla", texto: "Medalla y avituallamiento.", url }, { tema: "nada", texto: "x", url }] },
     }).logistica;
-    const html = renderToStaticMarkup(<LogisticaDelInforme logistica={l} />);
+    const html = renderToStaticMarkup(<LogisticaDelInforme carrera={{ logistica: l, hora_salida: "08:15" }} entorno={null} />);
     expect(html).toContain("Llegar a la salida");
     expect(html).toContain("Metro línea 10 desde las 06:00.");
     expect(html).toContain("(ejemplo.org)");
@@ -55,6 +55,10 @@ describe("la logística ampliada", () => {
     expect(html).toContain("hasta 2:49:59");
     expect(html).toContain("Rotonda");
     expect(html).not.toContain(">x ");
-    expect(renderToStaticMarkup(<LogisticaDelInforme logistica={logisticaDesdeJson({ consigna: { lugar: "Carpas" } }).logistica} />)).toBe("");
+    // Un solo pintor (juicio 29-nov #2): la consigna sola ya es logística útil y sale en su tabla.
+    const soloConsigna = renderToStaticMarkup(<LogisticaDelInforme carrera={{ logistica: logisticaDesdeJson({ consigna: { lugar: "Carpas" } }).logistica, hora_salida: null }} entorno={null} />);
+    expect(soloConsigna).toContain("Consigna");
+    expect(soloConsigna).toContain("Carpas");
+    expect(renderToStaticMarkup(<LogisticaDelInforme carrera={{ logistica: null, hora_salida: "08:15" }} entorno={null} />)).toBe("");
   });
 });

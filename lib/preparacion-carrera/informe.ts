@@ -22,7 +22,7 @@ import { materialDelInforme } from "./material";
 import type { CifrasDelInforme, ClimaDelInforme, EntradaDelCatalogo, RespuestasDelFormulario } from "./modelo";
 import { CLAVES_DE_SECCION, tituloDe, type ClaveDeSeccion } from "./motor/secciones";
 import { planDelInforme, type ClaveDeEvento, type PlanDelInforme } from "./plan";
-import { fmtEntre } from "./rango";
+import { fmtEntre, fmtReloj } from "./rango";
 import type { ProductoDelPlan } from "./productos";
 import { PARAMETROS_POR_DEFECTO, type EntradaDeLasReglas, type ParametrosDelEntrenador, type ProductoDelPuesto, type Rango } from "./reglas";
 import { numeroDeTomas } from "./tomas";
@@ -54,14 +54,8 @@ export function fmtRangoDeRitmo(r: { rapido: number; lento: number }): string {
   return fmtEntre(fmtRitmo(r.rapido).replace(" /km", ""), fmtRitmo(r.lento).replace(" /km", ""), "/km");
 }
 
-/** Una hora de reloj: «1:05:30» o «45:10». */
-export function fmtReloj(segundos: number): string {
-  const s = Math.round(segundos);
-  const h = Math.floor(s / 3600);
-  const m = Math.floor((s % 3600) / 60);
-  const ss = s % 60;
-  return h > 0 ? `${h}:${String(m).padStart(2, "0")}:${String(ss).padStart(2, "0")}` : `${m}:${String(ss).padStart(2, "0")}`;
-}
+/** Una hora de reloj: «1:05:30» o «45:10» (vive en `rango.ts`, que no importa nada; aquí, para los pintores de siempre). */
+export { fmtReloj } from "./rango";
 
 const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
 const DIAS_SEMANA = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
@@ -134,6 +128,7 @@ export function entradaDeLasReglas(d: DatosDelInforme): EntradaDeLasReglas {
     hoy: d.hoy,
     parametros: d.parametros ?? null,
     ...(d.productos ? { productos: d.productos } : {}),
+    oleadas: c.logistica?.cajones?.oleadas ?? [],
   };
 }
 
@@ -158,7 +153,8 @@ export function cifrasDelInforme(d: DatosDelInforme): CifrasYPlan {
     pais: c.pais,
     salida: c.logistica?.salida ?? null,
     sede: { lat: c.lat, lon: c.lon },
-    hora_salida: c.hora_salida,
+    // La llegada a meta, desde SU salida (la de su oleada).
+    hora_salida: plan.salida?.hora ?? c.hora_salida,
     duracion_min: duracion,
   });
   return {
@@ -191,7 +187,15 @@ export function marcadoresDelPlan(plan: PlanDelInforme, carrera: Pick<EntradaDel
     fecha: fmtFecha(carrera.fecha),
   };
   if (carrera.ciudad) m.sede = carrera.ciudad;
-  if (carrera.hora_salida) m.hora_salida = carrera.hora_salida;
+  // En el informe, {{hora_salida}} es SU salida (la de su oleada): nunca la primera oleada para todos.
+  const suya = plan.salida?.hora ?? carrera.hora_salida;
+  if (suya) m.hora_salida = suya;
+  const o = plan.salida?.oleada;
+  if (o) {
+    m.oleada = String(o.n);
+    m.marca_oleada = o.marca_desde && o.marca_hasta ? `${o.marca_desde}–${o.marca_hasta}` : o.marca_hasta ? `hasta ${o.marca_hasta}` : `desde ${o.marca_desde ?? ""}`.trim();
+  }
+  if (plan.salida?.oficial && plan.salida.oficial !== suya) m.hora_oficial = plan.salida.oficial;
   if (plan.duracion.min) m.duracion = fmtDuracion(plan.duracion.min * 60);
   if (plan.hidratos.g_h) m.hidratos = fmtRango(plan.hidratos.g_h, "g/h");
   if (plan.hidratos.por_tramo?.bici) m.hidratos_bici = fmtRango(plan.hidratos.por_tramo.bici, "g/h");
@@ -246,20 +250,71 @@ export function textoDelEvento(clave: ClaveDeEvento, plan: PlanDelInforme, carre
     case "prevision":
       return "Tu informe se rehace con la previsión real del tiempo.";
     case "carga_empieza":
-      return `Empieza la carga: ${fmtRango(plan.carga.gkg_dia, "g de hidratos por kilo y día")} (busca tu fila en la tabla).`;
+      return `Empieza la carga: ${textoDeLaCarga(plan.carga)}.`;
     case "carga_ultimo_dia":
       return "Último día de carga; cena temprana y conocida.";
     case "nada_nuevo":
       return "Nada nuevo: ni comida, ni bebida, ni material.";
     case "comida_previa": {
       const c = plan.comida_previa;
-      return `Comida previa: ${fmtRango(c.gkg, "g de hidratos por kilo")}${c.desde && c.hasta ? `, entre las ${c.desde} y las ${c.hasta}` : `, ${fmtRango(c.horas, "h")} antes`}.`;
+      return `Comida previa: ${c.g ? fmtRango(c.g, "g de hidratos") : "rica en hidratos"}${c.desde && c.hasta ? `, entre las ${c.desde} y las ${c.hasta}` : `, ${fmtRango(c.horas, "h")} antes`}.`;
     }
     case "cafeina":
       return `Cafeína, si la usas: hasta ${plan.cafeina.antes_mg_max ?? plan.cafeina.mg_max_toma} mg unos ${plan.cafeina.minutos_antes} min antes.`;
-    case "carrera":
-      return carrera.hora_salida ? `Carrera: salida a las ${carrera.hora_salida}.` : "Carrera.";
+    case "carrera": {
+      const h = plan.salida?.hora ?? carrera.hora_salida;
+      const o = plan.salida?.oleada;
+      return h ? `Carrera: salida a las ${h}${o ? ` (oleada ${o.n})` : ""}.` : "Carrera.";
+    }
   }
+}
+
+/* ── La carga y la comida previa, sin peso (R3 y R4, pc-reglas-1.2) ──────── */
+
+/** «en cada comida, 120–180 g de hidratos, y 2–3 tentempiés de 25–50 g»; un plan de antes, su g/kg. */
+export function textoDeLaCarga(c: PlanDelInforme["carga"]): string {
+  if (!c.g_por_comida || !c.tentempies || !c.g_por_tentempie) return fmtRango(c.gkg_dia, "g de hidratos por kilo y día");
+  return `en cada comida, ${fmtRango(c.g_por_comida, "g de hidratos")}, y ${fmtEntre(String(c.tentempies.min), String(c.tentempies.max))} tentempiés de ${fmtRango(c.g_por_tentempie, "g")} entre horas`;
+}
+
+/** «un plátano mediano (≈ 25 g)». */
+export const textoDeLaRacion = (r: { racion: string; g: number }): string => `${r.racion} (≈ ${r.g} g)`;
+
+/**
+ * Los ejemplos de un momento (`en`): el desayuno se SUMA («…, … y …»); la comida
+ * y entre horas son alternativas («… o …»).
+ */
+export function ejemplosDeRaciones(raciones: ReadonlyArray<{ racion: string; g: number; en: readonly string[] }> | undefined, en: "comida" | "desayuno" | "tentempie", max = 4): string | null {
+  const l = (raciones ?? []).filter((r) => r.en.includes(en)).slice(0, max).map(textoDeLaRacion);
+  if (l.length === 0) return null;
+  return l.length === 1 ? l[0]! : `${l.slice(0, -1).join(", ")} ${en === "desayuno" ? "y" : "o"} ${l.at(-1)}`;
+}
+
+/**
+ * La comida previa y la carga como filas «qué · cuánto» (sin peso: gramos por comida
+ * y raciones de ejemplo), para la tabla que maquetan el A4 y Nexo en «Hidratos, bebida
+ * y sodio». Una versión de antes de pc-reglas-1.2 (sin `g` ni `g_por_comida`) no da
+ * filas: la pinta su tabla por peso.
+ */
+export function filasDeLaCargaYLaComidaPrevia(plan: Pick<PlanDelInforme, "carga" | "comida_previa">): Array<{ que: string; valor: string }> {
+  const fuera: Array<{ que: string; valor: string }> = [];
+  const conMayuscula = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
+  const c = plan.comida_previa;
+  if (c.g) {
+    const cuando = c.desde && c.hasta ? fmtEntre(c.desde, c.hasta) : `${fmtRango(c.horas, "h")} antes`;
+    fuera.push({ que: `Comida previa · ${cuando}`, valor: fmtRango(c.g, "g de hidratos") });
+    const ej = ejemplosDeRaciones(c.raciones, "desayuno");
+    if (ej) fuera.push({ que: "Por ejemplo", valor: conMayuscula(ej) });
+  }
+  const k = plan.carga;
+  if (k.aplica && k.g_por_comida) {
+    fuera.push({ que: `Carga · las ${fmtRango(k.horas, "h")} previas`, valor: conMayuscula(textoDeLaCarga(k)) });
+    const comida = ejemplosDeRaciones(k.raciones, "comida");
+    if (comida) fuera.push({ que: "Una comida", valor: conMayuscula(comida) });
+    const entre = ejemplosDeRaciones(k.raciones, "tentempie");
+    if (entre) fuera.push({ que: "Entre horas", valor: conMayuscula(entre) });
+  }
+  return fuera;
 }
 
 /** Las fuentes de los parámetros de las reglas, sin repetir (el pie del informe: «citados al final»). */

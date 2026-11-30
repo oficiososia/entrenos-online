@@ -268,6 +268,54 @@ export const RECHAZO: Readonly<Record<string, string>> = {
 
 export const rotuloDeRechazo = (clave: string): string => RECHAZO[clave] ?? "no pasa el validador";
 
+/**
+ * Los parámetros que el entrenador cambia desde la revisión (el ⚙ de un número,
+ * `parametrosEditables`), por «REGLA.clave»: en pantalla, nunca su clave en
+ * snake_case. Uno nuevo con `rango_editable` (reglas.ts) entra aquí; la prueba de
+ * `revision.test.tsx` lo pide.
+ */
+export const PARAMETRO: Readonly<Record<string, string>> = {
+  "R1.techo_una_fuente_gh": "Techo con una sola fuente (g/h)",
+  "R1.techo_absoluto_gh": "Techo absoluto (g/h)",
+  "R1.techo_sin_intestino_gh": "Techo sin el intestino entrenado (g/h)",
+  "R1.carrera_a_pie_tope_inicial_gh": "Tope inicial en la carrera a pie (g/h)",
+  "R5.recorte_volumen_pct": "Recorte de volumen (%)",
+  "R5.recorte_frecuencia_max_pct": "Recorte máximo de sesiones (%)",
+  "R7.k_riegel": "Exponente de Riegel",
+  "R7.k_riegel_lento": "Exponente de Riegel, extremo lento",
+  "R7.tolerancia_objetivo_pct": "Tolerancia frente al objetivo (%)",
+  "R8.pasos_cada_km": "Pasos cada (km)",
+  "R8.plan_b_control_km": "Plan B: km de control",
+  "R8.plan_b_caida_s_km": "Plan B: caída de ritmo (s/km)",
+  "R8.plan_b_muro_desde_km": "Plan B: el muro desde el km",
+  "R9.iv_max": "Índice de variabilidad máximo",
+  "R9.primer_km_mas_lento_pct": "Primer km a pie más lento (%)",
+  "R11.mg_max_toma": "Tope de cafeína del día (mg)",
+  "R11.minutos_antes": "Cafeína: minutos antes de la salida",
+  "AV.hueco_largo_min": "Hueco largo sin puesto (min)",
+  "TM.primera_toma_min": "Primera toma (min)",
+  "TM.intervalo_min_min": "Intervalo mínimo entre tomas (min)",
+  "TM.ultima_toma_antes_de_meta_min": "Última toma antes de meta (min)",
+  "TM.punto_de_la_banda": "Punto de la banda (0 = mínimo, 1 = máximo)",
+  "TM.cafeina_desde_fraccion": "Cafeína desde (fracción del tiempo)",
+  "TM.reserva_unidades": "Unidades de reserva",
+  "TM.acercar_al_agua_min": "Acercar la toma al agua (min)",
+  "TM.junto_al_agua_km": "Junto al agua (km)",
+  "TM.junto_al_agua_min": "Junto al agua (min)",
+  "RD.pendiente_tope": "Pendiente tope",
+  "RD.factor_en_bajada": "Factor en bajada",
+  "RD.umbral_pendiente_pct": "Umbral de pendiente (%)",
+  "RD.tramo_minimo_m": "Tramo mínimo (m)",
+  "RD.suavizado_m": "Suavizado (m)",
+  "RD.tramos_max": "Tramos como mucho",
+  "CA.calor_factor": "Calentamiento con calor (factor)",
+  "CA.frio_aire_c": "Frío: aire por debajo de (°C)",
+  "CA.agua_fria_c": "Agua fría: por debajo de (°C)",
+};
+
+/** El rótulo de un parámetro editable; sin el suyo, la clave con espacios (nunca con «_»). */
+export const etiquetaDelParametro = (regla: string, clave: string): string => PARAMETRO[`${regla}.${clave}`] ?? clave.replace(/_/g, " ");
+
 /** «12 feb 18:40», en hora de Madrid. */
 export function fmtMomento(iso: string | null | undefined): string {
   if (!iso) return "—";

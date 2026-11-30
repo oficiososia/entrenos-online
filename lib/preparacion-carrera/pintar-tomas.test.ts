@@ -101,7 +101,7 @@ describe("las filas de las tomas (lo que pintan el A4 y el denso)", () => {
   });
 
   it("los avisos de la cafeína: el café del desayuno siempre; el calor y la tarde, cuando tocan; sin cafeína, nada", () => {
-    expect(avisosDeLaCafeina({ aplica: true, tope_mg: 200, calor: false, hora_salida: "08:15" })).toEqual(["Los 200 mg incluyen el café o la bebida con cafeína del desayuno y de la víspera."]);
+    expect(avisosDeLaCafeina({ aplica: true, tope_mg: 200, calor: false, hora_salida: "08:15" })).toEqual(["Los 200 mg son de todo el día de la carrera: el café o la bebida con cafeína del desayuno cuentan dentro."]);
     const todos = avisosDeLaCafeina({ aplica: true, tope_mg: 200, calor: true, hora_salida: "18:30" });
     expect(todos).toContain("Con calor, su seguridad no está estudiada: confírmalo con tu entrenador.");
     expect(todos).toContain("Con la salida por la tarde o por la noche, la cafeína puede quitarte el sueño.");

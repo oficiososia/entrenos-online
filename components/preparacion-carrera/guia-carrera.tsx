@@ -64,18 +64,58 @@ import {
 } from "lucide-react";
 
 import { colorDelPuesto } from "@/lib/preparacion-carrera/colores-de-avituallamiento";
-import { ATRIBUCION_OSM, cabeceraDeDistancia, distanciaEnLaTabla } from "@/lib/preparacion-carrera/entorno-del-informe";
-import { fmtHoraDelDiaD, TEXTO_DEL_DIA_D } from "@/lib/preparacion-carrera/dia-d";
+import {
+  ATRIBUCION_OSM,
+  cabeceraDeDistancia,
+  distanciaEnLaTabla,
+} from "@/lib/preparacion-carrera/entorno-del-informe";
+import {
+  fmtHoraDelDiaD,
+  fmtMinutosAntes,
+  TEXTO_DEL_DIA_D,
+  textoDeLaOleada,
+} from "@/lib/preparacion-carrera/dia-d";
 import type { ClaseDeAvituallamiento } from "@/lib/preparacion-carrera/estrategia-avituallamientos";
-import type { DatoDePortada, FotoDeLaGuia, GuiaDeCarrera, HojaDeLaGuia, HojaOcultable, PerfilDeLaGuia, TramoDeLaFicha } from "@/lib/preparacion-carrera/guia-carrera";
-import { fmtDuracionTipica, HOJAS_DE_LA_GUIA, normasEnOtraHoja, vueltasEnTexto } from "@/lib/preparacion-carrera/guia-carrera";
-import { CONSULTA_ANTES, DESCARGO_CORTO, nombreDeLaDisciplina, PAUTAS_DE_COMER_Y_BEBER, PRUEBA_CORTA, SENALES_DE_ALARMA } from "@/lib/preparacion-carrera/guia-textos";
+import type {
+  DatoDePortada,
+  FotoDeLaGuia,
+  GuiaDeCarrera,
+  HojaDeLaGuia,
+  HojaOcultable,
+  PerfilDeLaGuia,
+  TramoDeLaFicha,
+} from "@/lib/preparacion-carrera/guia-carrera";
+import {
+  fmtDuracionTipica,
+  HOJAS_DE_LA_GUIA,
+  normasEnOtraHoja,
+  vueltasEnTexto,
+} from "@/lib/preparacion-carrera/guia-carrera";
+import {
+  CONSULTA_ANTES,
+  DESCARGO_CORTO,
+  nombreDeLaDisciplina,
+  PAUTAS_DE_COMER_Y_BEBER,
+  PRUEBA_CORTA,
+  SENALES_DE_ALARMA,
+} from "@/lib/preparacion-carrera/guia-textos";
 import { fmtFecha } from "@/lib/preparacion-carrera/informe";
 import { horarioDelDia } from "@/lib/preparacion-carrera/logistica";
 import { fmtDiferencia } from "@/lib/preparacion-carrera/luz";
-import { ATRIBUCION_DEL_MAPA, tituloDelPlano, type PlanoParaPintar } from "@/lib/preparacion-carrera/mapa/plano";
-import { TEXTO_DE_MATERIAL, TEXTO_DEL_NEOPRENO, tituloDelGrupo, umbralesDelNeopreno } from "@/lib/preparacion-carrera/material";
+import {
+  ATRIBUCION_DEL_MAPA,
+  tituloDelPlano,
+  type PlanoParaPintar,
+} from "@/lib/preparacion-carrera/mapa/plano";
+import {
+  TEXTO_DE_MATERIAL,
+  TEXTO_DEL_NEOPRENO,
+  tituloDelGrupo,
+  umbralesDelNeopreno,
+} from "@/lib/preparacion-carrera/material";
+import { fmtEntre } from "@/lib/preparacion-carrera/rango";
 
+import { marcaDeLaOleada } from "./logistica-del-informe";
 import { MapaDeLaCarrera } from "./mapa-de-la-carrera";
 
 export type FormatoDeLaGuia = "movil" | "a4";
@@ -94,13 +134,21 @@ export interface PropsDeLaGuia {
   atribucionDelTiempo: string | null;
 }
 
-const ATRIBUCION_TRAZADO_OSM = "Trazado del perfil © OpenStreetMap contributors (ODbL)";
-const INDEPENDIENTE = "Guía independiente: no es de la organización ni está avalada por ella. Manda siempre el reglamento oficial.";
+const ATRIBUCION_TRAZADO_OSM =
+  "Trazado del perfil © OpenStreetMap contributors (ODbL)";
+const INDEPENDIENTE =
+  "Guía independiente: no es de la organización ni está avalada por ella. Manda siempre el reglamento oficial.";
 
 /* ── Piezas ──────────────────────────────────────────────────────────────── */
 
 /** El logotipo de Nexo: la N (dos trazos y la diagonal latón) + «exo» (docs/marca/HANDOFF.md). */
-export function LogoNexo({ tono = "claro", alto = 18 }: { tono?: "claro" | "oscuro"; alto?: number }) {
+export function LogoNexo({
+  tono = "claro",
+  alto = 18,
+}: {
+  tono?: "claro" | "oscuro";
+  alto?: number;
+}) {
   const tinta = tono === "claro" ? "#121A26" : "#F7F5F0";
   const laton = tono === "claro" ? "#B08A4A" : "#C9A468";
   const id = `corte-${tono}`;
@@ -110,30 +158,64 @@ export function LogoNexo({ tono = "claro", alto = 18 }: { tono?: "claro" | "oscu
         <defs>
           <mask id={id}>
             <rect x="0" y="0" width="64" height="64" fill="#fff" />
-            <path d="M17 14L47 50" stroke="#000" strokeWidth="15" strokeLinecap="round" />
+            <path
+              d="M17 14L47 50"
+              stroke="#000"
+              strokeWidth="15"
+              strokeLinecap="round"
+            />
           </mask>
         </defs>
-        <path d="M17 50V14M47 50V14" stroke={tinta} strokeWidth="9" strokeLinecap="round" mask={`url(#${id})`} />
-        <path d="M17 14L47 50" stroke={laton} strokeWidth="9" strokeLinecap="round" />
+        <path
+          d="M17 50V14M47 50V14"
+          stroke={tinta}
+          strokeWidth="9"
+          strokeLinecap="round"
+          mask={`url(#${id})`}
+        />
+        <path
+          d="M17 14L47 50"
+          stroke={laton}
+          strokeWidth="9"
+          strokeLinecap="round"
+        />
       </svg>
       exo
     </span>
   );
 }
 
-function Pie({ n, total, guia, extra }: { n: number; total: number; guia: GuiaDeCarrera; extra: ReactNode[] }) {
+function Pie({
+  n,
+  total,
+  guia,
+  extra,
+}: {
+  n: number;
+  total: number;
+  guia: GuiaDeCarrera;
+  extra: ReactNode[];
+}) {
   return (
     <footer className="pie">
       <div className="pie-linea">
         <span>
           Guía de carrera · {guia.carrera.nombre}
-          {guia.contacto.entrenador ? ` · ${guia.contacto.entrenador} con Nexo` : " · Nexo"}
+          {guia.contacto.entrenador
+            ? ` · ${guia.contacto.entrenador} con Nexo`
+            : " · Nexo"}
         </span>
         <span className="pie-n">
           {n}/{total}
         </span>
       </div>
-      {extra.length > 0 && <div className="pie-atrib">{extra.map((x, i) => <span key={i}>{x}</span>)}</div>}
+      {extra.length > 0 && (
+        <div className="pie-atrib">
+          {extra.map((x, i) => (
+            <span key={i}>{x}</span>
+          ))}
+        </div>
+      )}
     </footer>
   );
 }
@@ -142,7 +224,13 @@ function Pie({ n, total, guia, extra }: { n: number; total: number; guia: GuiaDe
 export function CreditoDeFoto({ foto }: { foto: FotoDeLaGuia }) {
   return (
     <>
-      Foto: <a href={foto.origen_url}>{foto.autor}</a>, {foto.licencia_url ? <a href={foto.licencia_url}>{foto.licencia}</a> : foto.licencia}, Wikimedia Commons
+      Foto: <a href={foto.origen_url}>{foto.autor}</a>,{" "}
+      {foto.licencia_url ? (
+        <a href={foto.licencia_url}>{foto.licencia}</a>
+      ) : (
+        foto.licencia
+      )}
+      , Wikimedia Commons
     </>
   );
 }
@@ -165,7 +253,10 @@ export function Cabecera({
   compacta?: boolean;
 }) {
   return (
-    <header className={`cabecera${foto ? " con-foto" : ""}${compacta ? " compacta" : ""}`} style={foto ? { backgroundImage: `url(${foto.src})` } : undefined}>
+    <header
+      className={`cabecera${foto ? " con-foto" : ""}${compacta ? " compacta" : ""}`}
+      style={foto ? { backgroundImage: `url(${foto.src})` } : undefined}
+    >
       <div className="cabecera-velo" />
       <div className="cabecera-texto">
         <span className="antetitulo">
@@ -188,7 +279,10 @@ const ICONOS_DE_PORTADA: Record<DatoDePortada["icono"], LucideIcon> = {
   geles: Zap,
 };
 
-const ICONO_DE_CLASE: Record<ClaseDeAvituallamiento, { icono: LucideIcon; texto: string }> = {
+const ICONO_DE_CLASE: Record<
+  ClaseDeAvituallamiento,
+  { icono: LucideIcon; texto: string }
+> = {
   agua: { icono: Droplet, texto: "Agua" },
   isotonica: { icono: CupSoda, texto: "Isotónica" },
   gel: { icono: Zap, texto: "Geles" },
@@ -196,11 +290,17 @@ const ICONO_DE_CLASE: Record<ClaseDeAvituallamiento, { icono: LucideIcon; texto:
   otro: { icono: Package, texto: "Otros" },
 };
 
-const km = (x: number) => x.toLocaleString("es-ES", { maximumFractionDigits: 1 });
+const km = (x: number) =>
+  x.toLocaleString("es-ES", { maximumFractionDigits: 1 });
 
 /* ── Las hojas ───────────────────────────────────────────────────────────── */
 
-type Hoja = { clave: string; atrib: ReactNode[]; cuerpo: ReactNode; clase?: string };
+type Hoja = {
+  clave: string;
+  atrib: ReactNode[];
+  cuerpo: ReactNode;
+  clase?: string;
+};
 
 /** Lo que pinta una portada: la de la guía y la del informe personal (`informe-carrera.tsx`) son la MISMA pieza. */
 export interface PropsDeLaPortada {
@@ -226,7 +326,10 @@ export interface PropsDeLaPortada {
 export function PortadaDeCarrera(p: PropsDeLaPortada) {
   const foto = p.foto;
   return (
-    <div className="portada" style={foto ? { backgroundImage: `url(${foto.src})` } : undefined}>
+    <div
+      className="portada"
+      style={foto ? { backgroundImage: `url(${foto.src})` } : undefined}
+    >
       <div className="portada-velo" />
       <div className="portada-arriba">
         <span className="sello-guia">{p.sello}</span>
@@ -271,7 +374,9 @@ export function PortadaDeCarrera(p: PropsDeLaPortada) {
         <div className="presenta">
           {p.entrenador ? (
             <>
-              <span className="presenta-de">{p.presenta ?? "Presentada por"}</span>
+              <span className="presenta-de">
+                {p.presenta ?? "Presentada por"}
+              </span>
               <strong>{p.entrenador}</strong>
             </>
           ) : null}
@@ -306,19 +411,27 @@ function NotaDelEntrenador({ guia }: { guia: GuiaDeCarrera }) {
   if (!guia.nota) return null;
   return (
     <blockquote className="nota-del-entrenador">
-      <span>{guia.contacto.entrenador ? `Nota de ${guia.contacto.entrenador}` : "Nota de tu entrenador"}</span>
+      <span>
+        {guia.contacto.entrenador
+          ? `Nota de ${guia.contacto.entrenador}`
+          : "Nota de tu entrenador"}
+      </span>
       {guia.nota}
     </blockquote>
   );
 }
 
-const TRAMO_EN_LA_FICHA: Record<TramoDeLaFicha["tramo"], { icono: LucideIcon; nombre: string }> = {
+const TRAMO_EN_LA_FICHA: Record<
+  TramoDeLaFicha["tramo"],
+  { icono: LucideIcon; nombre: string }
+> = {
   natacion: { icono: Waves, nombre: "Natación" },
   bici: { icono: Bike, nombre: "Bici" },
   carrera: { icono: Footprints, nombre: "Carrera a pie" },
 };
 
-const kmEnTexto = (km: number) => `${km.toLocaleString("es-ES", { maximumFractionDigits: 3 })} km`;
+const kmEnTexto = (km: number) =>
+  `${km.toLocaleString("es-ES", { maximumFractionDigits: 3 })} km`;
 
 /** Los tramos de la carrera con su distancia y SU terreno (cifras de la organización o del catálogo, `guia-terreno.ts`). */
 function TramosDeLaCarrera({ tramos }: { tramos: readonly TramoDeLaFicha[] }) {
@@ -332,7 +445,9 @@ function TramosDeLaCarrera({ tramos }: { tramos: readonly TramoDeLaFicha[] }) {
             <span className="tramo-que">
               <Icono size={13} strokeWidth={2.25} /> {nombre}
             </span>
-            {t.distancia_km !== null && <strong>{kmEnTexto(t.distancia_km)}</strong>}
+            {t.distancia_km !== null && (
+              <strong>{kmEnTexto(t.distancia_km)}</strong>
+            )}
             {t.terreno && <span className="tramo-terreno">{t.terreno}</span>}
             {mas && <span className="tramo-mas">{mas}</span>}
           </li>
@@ -348,21 +463,70 @@ function HojaCarrera({ guia }: { guia: GuiaDeCarrera }) {
   const filas: Array<{ icono: LucideIcon; que: string; valor: ReactNode }> = [];
   // Solo datos del catálogo (QA 29-nov: la hoja quedaba medio vacía); lo que no hay no se rellena.
   // La fecha ya está en la portada y en la entradilla: aquí solo si la organización aún no la ha confirmado.
-  if (g.carrera.fecha && g.carrera.fecha_estado && g.carrera.fecha_estado !== "confirmada por la organización")
-    filas.push({ icono: CalendarDays, que: "Fecha", valor: `${g.carrera.fecha_texto} · ${g.carrera.fecha_estado}` });
-  if (l?.salida?.lugar) filas.push({ icono: Flag, que: "Salida", valor: l.salida.lugar });
-  if (l?.meta?.lugar) filas.push({ icono: Flag, que: "Meta", valor: l.meta.lugar });
-  if (g.carrera.hora_salida) filas.push({ icono: Clock, que: "Hora", valor: g.carrera.nota_salida ?? g.carrera.hora_salida });
-  if (g.carrera.tipo_circuito) filas.push({ icono: Route, que: "Circuito", valor: g.carrera.tipo_circuito });
-  filas.push({ icono: TriangleAlert, que: "Tiempo límite", valor: g.carrera.corte ?? "La organización aún no lo ha publicado" });
+  if (
+    g.carrera.fecha &&
+    g.carrera.fecha_estado &&
+    g.carrera.fecha_estado !== "confirmada por la organización"
+  )
+    filas.push({
+      icono: CalendarDays,
+      que: "Fecha",
+      valor: `${g.carrera.fecha_texto} · ${g.carrera.fecha_estado}`,
+    });
+  if (l?.salida?.lugar)
+    filas.push({ icono: Flag, que: "Salida", valor: l.salida.lugar });
+  if (l?.meta?.lugar)
+    filas.push({ icono: Flag, que: "Meta", valor: l.meta.lugar });
+  if (g.carrera.hora_salida)
+    filas.push({
+      icono: Clock,
+      que: "Hora",
+      valor: g.carrera.nota_salida ?? g.carrera.hora_salida,
+    });
+  if (g.carrera.tipo_circuito)
+    filas.push({
+      icono: Route,
+      que: "Circuito",
+      valor: g.carrera.tipo_circuito,
+    });
+  filas.push({
+    icono: TriangleAlert,
+    que: "Tiempo límite",
+    valor: g.carrera.corte ?? "La organización aún no lo ha publicado",
+  });
   if (g.carrera.guia_atleta_url)
-    filas.push({ icono: ArrowRight, que: "Guía del atleta", valor: <a href={g.carrera.guia_atleta_url}>{g.carrera.guia_atleta_url.replace(/^https?:\/\/(www\.)?/, "")}</a> });
-  if (g.carrera.participantes) filas.push({ icono: Users, que: "Participantes", valor: `Unos ${g.carrera.participantes.toLocaleString("es-ES")}` });
-  if (g.carrera.sello) filas.push({ icono: ShieldAlert, que: "Sello", valor: g.carrera.sello.replace(/\s*\([^)]*\)\s*/g, " ").trim() });
-  const tramos = g.carrera.tramos.filter((t) => t.distancia_km !== null || t.terreno || t.vueltas || t.detalle);
+    filas.push({
+      icono: ArrowRight,
+      que: "Guía del atleta",
+      valor: (
+        <a href={g.carrera.guia_atleta_url}>
+          {g.carrera.guia_atleta_url.replace(/^https?:\/\/(www\.)?/, "")}
+        </a>
+      ),
+    });
+  if (g.carrera.participantes)
+    filas.push({
+      icono: Users,
+      que: "Participantes",
+      valor: `Unos ${g.carrera.participantes.toLocaleString("es-ES")}`,
+    });
+  if (g.carrera.sello)
+    filas.push({
+      icono: ShieldAlert,
+      que: "Sello",
+      valor: g.carrera.sello.replace(/\s*\([^)]*\)\s*/g, " ").trim(),
+    });
+  const tramos = g.carrera.tramos.filter(
+    (t) => t.distancia_km !== null || t.terreno || t.vueltas || t.detalle,
+  );
   return (
     <>
-      <Cabecera n={g.numeros.carrera} titulo="La carrera" icono={Route} foto={g.fotos.secciones[0] ?? null} />
+      <Cabecera
+        n={g.numeros.carrera}
+        titulo="La carrera"
+        icono={Route}
+        foto={g.fotos.secciones[0] ?? null}
+      />
       <div className="cuerpo">
         <NotaDelEntrenador guia={g} />
         <p className="destacado">{g.textos.carrera.entradilla}</p>
@@ -387,7 +551,13 @@ function HojaCarrera({ guia }: { guia: GuiaDeCarrera }) {
           )}
         </div>
         <p className="fuente">
-          Datos: <a href={g.carrera.web_oficial ?? g.carrera.normativa_url ?? "#"}>{(g.carrera.web_oficial ?? g.carrera.normativa_url ?? "").replace(/^https?:\/\//, "")}</a>
+          Datos:{" "}
+          <a href={g.carrera.web_oficial ?? g.carrera.normativa_url ?? "#"}>
+            {(g.carrera.web_oficial ?? g.carrera.normativa_url ?? "").replace(
+              /^https?:\/\//,
+              "",
+            )}
+          </a>
           {g.carrera.normativa_url && (
             <>
               {" "}
@@ -404,7 +574,8 @@ function HojaCarrera({ guia }: { guia: GuiaDeCarrera }) {
 function ArcoDelSol({ guia }: { guia: GuiaDeCarrera }) {
   const luz = guia.luz;
   if (!luz?.amanecer || !luz.puesta) return null;
-  const aMin = (h: string) => Number(h.slice(0, 2)) * 60 + Number(h.slice(3, 5));
+  const aMin = (h: string) =>
+    Number(h.slice(0, 2)) * 60 + Number(h.slice(3, 5));
   const a = aMin(luz.amanecer);
   const p = aMin(luz.puesta);
   const W = 320;
@@ -415,38 +586,93 @@ function ArcoDelSol({ guia }: { guia: GuiaDeCarrera }) {
     return H - 26 - Math.sin(Math.PI * t) * (H - 74);
   };
   const ruta = Array.from({ length: 41 }, (_, i) => a + ((p - a) * i) / 40)
-    .map((m, i) => `${i === 0 ? "M" : "L"}${x(m).toFixed(1)},${yArco(m).toFixed(1)}`)
+    .map(
+      (m, i) =>
+        `${i === 0 ? "M" : "L"}${x(m).toFixed(1)},${yArco(m).toFixed(1)}`,
+    )
     .join(" ");
-  const salida = guia.carrera.hora_salida ? aMin(guia.carrera.hora_salida) : null;
+  const salida = guia.carrera.hora_salida
+    ? aMin(guia.carrera.hora_salida)
+    : null;
   const llegada = luz.llegada_desde ? aMin(luz.llegada_desde) : null;
-  const marca = (min: number, texto: string, color: string, arriba: boolean) => (
+  const marca = (
+    min: number,
+    texto: string,
+    color: string,
+    arriba: boolean,
+  ) => (
     <g>
-      <line x1={x(min)} x2={x(min)} y1={H - 26} y2={arriba ? 18 : 40} stroke={color} strokeWidth="2" strokeDasharray="3 3" />
-      <circle cx={x(min)} cy={yArco(min)} r="6" fill={color} stroke="#fff" strokeWidth="2" />
-      <text x={x(min)} y={arriba ? 12 : 34} textAnchor="middle" className="arco-marca" fill={color}>
+      <line
+        x1={x(min)}
+        x2={x(min)}
+        y1={H - 26}
+        y2={arriba ? 18 : 40}
+        stroke={color}
+        strokeWidth="2"
+        strokeDasharray="3 3"
+      />
+      <circle
+        cx={x(min)}
+        cy={yArco(min)}
+        r="6"
+        fill={color}
+        stroke="#fff"
+        strokeWidth="2"
+      />
+      <text
+        x={x(min)}
+        y={arriba ? 12 : 34}
+        textAnchor="middle"
+        className="arco-marca"
+        fill={color}
+      >
         {texto}
       </text>
     </g>
   );
   return (
-    <svg className="arco" viewBox={`0 0 ${W} ${H}`} role="img" aria-label="El Sol el día de la carrera">
+    <svg
+      className="arco"
+      viewBox={`0 0 ${W} ${H}`}
+      role="img"
+      aria-label="El Sol el día de la carrera"
+    >
       <defs>
         <linearGradient id="dia" x1="0" x2="0" y1="0" y2="1">
           <stop offset="0" stopColor="#efd5ab" />
           <stop offset="1" stopColor="#f7f5f0" stopOpacity="0" />
         </linearGradient>
       </defs>
-      <path d={`${ruta} L${x(p)},${H - 26} L${x(a)},${H - 26} Z`} fill="url(#dia)" />
-      <path d={ruta} fill="none" stroke="#b08a4a" strokeWidth="3" strokeLinecap="round" />
-      <line x1="12" x2={W - 12} y1={H - 26} y2={H - 26} stroke="#121a26" strokeOpacity=".25" />
+      <path
+        d={`${ruta} L${x(p)},${H - 26} L${x(a)},${H - 26} Z`}
+        fill="url(#dia)"
+      />
+      <path
+        d={ruta}
+        fill="none"
+        stroke="#b08a4a"
+        strokeWidth="3"
+        strokeLinecap="round"
+      />
+      <line
+        x1="12"
+        x2={W - 12}
+        y1={H - 26}
+        y2={H - 26}
+        stroke="#121a26"
+        strokeOpacity=".25"
+      />
       <text x={x(a)} y={H - 8} textAnchor="middle" className="arco-hora">
         {luz.amanecer}
       </text>
       <text x={x(p)} y={H - 8} textAnchor="middle" className="arco-hora">
         {luz.puesta}
       </text>
-      {salida !== null && marca(salida, `Salida ${guia.carrera.hora_salida}`, "#121a26", true)}
-      {llegada !== null && llegada < p + 60 && marca(llegada, `Meta ~${luz.llegada_desde}`, "#7d5f2c", false)}
+      {salida !== null &&
+        marca(salida, `Salida ${guia.carrera.hora_salida}`, "#121a26", true)}
+      {llegada !== null &&
+        llegada < p + 60 &&
+        marca(llegada, `Meta ~${luz.llegada_desde}`, "#7d5f2c", false)}
     </svg>
   );
 }
@@ -456,26 +682,55 @@ function HojaTiempo({ guia }: { guia: GuiaDeCarrera }) {
   const c = g.tiempo.clima;
   const prevision = g.tiempo.origen === "prevision";
   const celdas: Array<{ icono: LucideIcon; valor: string; texto: string }> = [];
-  if (c?.aire_min_c != null && c.aire_max_c != null) celdas.push({ icono: Thermometer, valor: `${km(c.aire_min_c)}–${km(c.aire_max_c)} °C`, texto: "aire" });
-  if (c?.viento_kmh != null) celdas.push({ icono: Wind, valor: `${km(c.viento_kmh)} km/h`, texto: "viento" });
-  if (c?.humedad_pct != null) celdas.push({ icono: Droplet, valor: `${km(c.humedad_pct)} %`, texto: "humedad" });
-  if (c?.wbgt_c != null) celdas.push({ icono: Sun, valor: `${km(c.wbgt_c)} °C`, texto: "WBGT máx." });
-  if (c?.agua_c != null) celdas.push({ icono: Droplet, valor: `${km(c.agua_c)} °C`, texto: "agua" });
+  if (c?.aire_min_c != null && c.aire_max_c != null)
+    celdas.push({
+      icono: Thermometer,
+      valor: `${km(c.aire_min_c)}–${km(c.aire_max_c)} °C`,
+      texto: "aire",
+    });
+  if (c?.viento_kmh != null)
+    celdas.push({
+      icono: Wind,
+      valor: `${km(c.viento_kmh)} km/h`,
+      texto: "viento",
+    });
+  if (c?.humedad_pct != null)
+    celdas.push({
+      icono: Droplet,
+      valor: `${km(c.humedad_pct)} %`,
+      texto: "humedad",
+    });
+  if (c?.wbgt_c != null)
+    celdas.push({
+      icono: Sun,
+      valor: `${km(c.wbgt_c)} °C`,
+      texto: "WBGT máx.",
+    });
+  if (c?.agua_c != null)
+    celdas.push({ icono: Droplet, valor: `${km(c.agua_c)} °C`, texto: "agua" });
   const luz = g.luz;
   return (
     <>
       <Cabecera n={g.numeros.tiempo} titulo="El tiempo y la luz" icono={Sun} />
       <div className="cuerpo">
-        <div className={`tiempo ${prevision ? "es-prevision" : "es-tipico"}${c ? "" : " sin-dato"}`}>
-          <span className="tiempo-etiqueta">{prevision ? "Previsión" : c ? "Clima típico del mes" : "Sin clima típico"}</span>
-          {c && (
-          <p className="tiempo-cuando">
+        <div
+          className={`tiempo ${prevision ? "es-prevision" : "es-tipico"}${c ? "" : " sin-dato"}`}
+        >
+          <span className="tiempo-etiqueta">
             {prevision
-              ? `Para las horas de carrera, a ${g.tiempo.dias_hasta} días${c?.consultado_at ? ` (consultada el ${fmtFecha(c.consultado_at.slice(0, 10), false, false)})` : ""}`
+              ? "Previsión"
               : c
-                ? "No es una previsión: es lo habitual en la sede ese mes"
-                : null}
-          </p>
+                ? "Clima típico del mes"
+                : "Sin clima típico"}
+          </span>
+          {c && (
+            <p className="tiempo-cuando">
+              {prevision
+                ? `Para las horas de carrera, a ${g.tiempo.dias_hasta} días${c?.consultado_at ? ` (consultada el ${fmtFecha(c.consultado_at.slice(0, 10), false, false)})` : ""}`
+                : c
+                  ? "No es una previsión: es lo habitual en la sede ese mes"
+                  : null}
+            </p>
           )}
           {celdas.length > 0 && (
             <div className="tiempo-celdas">
@@ -490,7 +745,8 @@ function HojaTiempo({ guia }: { guia: GuiaDeCarrera }) {
           )}
           {!prevision && (
             <p className="tiempo-nota">
-              <Clock size={13} strokeWidth={2.25} /> La previsión real se puede dar a partir de 16 días antes de la carrera.
+              <Clock size={13} strokeWidth={2.25} /> La previsión real se puede
+              dar a partir de 16 días antes de la carrera.
             </p>
           )}
         </div>
@@ -501,19 +757,30 @@ function HojaTiempo({ guia }: { guia: GuiaDeCarrera }) {
             <div className="luz-datos">
               {luz.amanecer && (
                 <span>
-                  <Sunrise size={16} strokeWidth={2} /> Amanece <strong>{luz.amanecer}</strong>
+                  <Sunrise size={16} strokeWidth={2} /> Amanece{" "}
+                  <strong>{luz.amanecer}</strong>
                 </span>
               )}
               {luz.puesta && (
                 <span>
-                  <Sunset size={16} strokeWidth={2} /> Se pone <strong>{luz.puesta}</strong>
+                  <Sunset size={16} strokeWidth={2} /> Se pone{" "}
+                  <strong>{luz.puesta}</strong>
                 </span>
               )}
-              {luz.diferencia_peninsula_min !== null && <span>Hora local: {fmtDiferencia(luz.diferencia_peninsula_min)} respecto a la península</span>}
+              {luz.diferencia_peninsula_min !== null && (
+                <span>
+                  Hora local: {fmtDiferencia(luz.diferencia_peninsula_min)}{" "}
+                  respecto a la península
+                </span>
+              )}
             </div>
             {g.duracion_tipica_min && luz.llegada_desde && (
               <p className="nota">
-                «Meta ~{luz.llegada_desde}»: la llegada de un tiempo típico de {fmtDuracionTipica(g.duracion_tipica_min)}, no la tuya. {luz.salida_antes_del_amanecer ? "Se sale antes de que amanezca." : ""}
+                «Meta ~{luz.llegada_desde}»: la llegada de un tiempo típico de{" "}
+                {fmtDuracionTipica(g.duracion_tipica_min)}, no la tuya.{" "}
+                {luz.salida_antes_del_amanecer
+                  ? "Se sale antes de que amanezca."
+                  : ""}
               </p>
             )}
           </div>
@@ -530,18 +797,27 @@ export const RANGO_MINIMO_DEL_PERFIL_M = 50;
 /** Hasta aquí bajo cero es ruido del modelo del terreno en la costa: se enseña 0 m. */
 export const RUIDO_BAJO_CERO_M = 5;
 /** Una altitud de −5 a 0 m es 0 m (ruido de la costa); más abajo, la que sea. */
-const sinRuidoBajoCero = (v: number) => (v < 0 && v >= -RUIDO_BAJO_CERO_M ? 0 : v);
+const sinRuidoBajoCero = (v: number) =>
+  v < 0 && v >= -RUIDO_BAJO_CERO_M ? 0 : v;
 
 /** Las marcas de km: un paso «redondo» que deja ~9 etiquetas, sin ninguna pegada a la de meta. */
-function marcasDeKm(total: number, x: (k: number) => number, anchoDeMeta: number): number[] {
+function marcasDeKm(
+  total: number,
+  x: (k: number) => number,
+  anchoDeMeta: number,
+): number[] {
   const paso = [1, 2, 5, 10, 20, 25, 50].find((p) => total / p <= 9) ?? 100;
   const out: number[] = [];
-  for (let k = 0; k < total; k += paso) if (x(total) - x(k) >= anchoDeMeta) out.push(k);
+  for (let k = 0; k < total; k += paso)
+    if (x(total) - x(k) >= anchoDeMeta) out.push(k);
   return out;
 }
 
 /** El eje de altitud: lo que abarca la línea con un margen (`RANGO_MINIMO_DEL_PERFIL_M` como poco) y sus líneas en múltiplos redondos. */
-export function ejeDeAltitud(min: number, max: number): { lo: number; hi: number; marcas: number[] } {
+export function ejeDeAltitud(
+  min: number,
+  max: number,
+): { lo: number; hi: number; marcas: number[] } {
   const medio = (min + max) / 2;
   const rango = Math.max(RANGO_MINIMO_DEL_PERFIL_M, (max - min) * 1.15);
   let lo = medio - rango / 2;
@@ -551,22 +827,50 @@ export function ejeDeAltitud(min: number, max: number): { lo: number; hi: number
     hi -= lo;
     lo = 0;
   }
-  const paso = [5, 10, 20, 25, 50, 100, 200, 250, 500].find((p) => rango / p <= 5) ?? 1000;
+  const paso =
+    [5, 10, 20, 25, 50, 100, 200, 250, 500].find((p) => rango / p <= 5) ?? 1000;
   const marcas: number[] = [];
-  for (let v = Math.ceil(lo / paso) * paso; v <= hi; v += paso) marcas.push(v === 0 ? 0 : v); // sin «-0»
+  for (let v = Math.ceil(lo / paso) * paso; v <= hi; v += paso)
+    marcas.push(v === 0 ? 0 : v); // sin «-0»
   return { lo, hi, marcas };
 }
 
 /** Los puestos de un tramo sobre su distancia (sin perfil): la regla de siempre, sin «42,2» encima del «40». */
-function ReglaDeKm({ tramo, total }: { tramo: GuiaDeCarrera["avituallamientos"][number]; total: number }) {
+function ReglaDeKm({
+  tramo,
+  total,
+}: {
+  tramo: GuiaDeCarrera["avituallamientos"][number];
+  total: number;
+}) {
   const W = 340;
   const x = (k: number) => 14 + (k / total) * (W - 28);
   return (
-    <svg className="regla" viewBox={`0 0 ${W} 92`} role="img" aria-label="Los avituallamientos sobre el recorrido">
-      <line x1={x(0)} x2={x(total)} y1="46" y2="46" stroke="#121a26" strokeWidth="5" strokeLinecap="round" />
+    <svg
+      className="regla"
+      viewBox={`0 0 ${W} 92`}
+      role="img"
+      aria-label="Los avituallamientos sobre el recorrido"
+    >
+      <line
+        x1={x(0)}
+        x2={x(total)}
+        y1="46"
+        y2="46"
+        stroke="#121a26"
+        strokeWidth="5"
+        strokeLinecap="round"
+      />
       {marcasDeKm(total, x, 30).map((k) => (
         <g key={k}>
-          <line x1={x(k)} x2={x(k)} y1="52" y2="58" stroke="#121a26" strokeOpacity=".4" />
+          <line
+            x1={x(k)}
+            x2={x(k)}
+            y1="52"
+            y2="58"
+            stroke="#121a26"
+            strokeOpacity=".4"
+          />
           <text x={x(k)} y="72" textAnchor="middle" className="regla-km">
             {k}
           </text>
@@ -579,9 +883,21 @@ function ReglaDeKm({ tramo, total }: { tramo: GuiaDeCarrera["avituallamientos"][
         const gel = p.clases.includes("gel");
         return (
           <g key={p.km}>
-            <circle cx={x(p.km)} cy="46" r={gel ? 7 : 5.5} fill={colorDelPuesto(p.clases)} stroke="#fff" strokeWidth="2" />
+            <circle
+              cx={x(p.km)}
+              cy="46"
+              r={gel ? 7 : 5.5}
+              fill={colorDelPuesto(p.clases)}
+              stroke="#fff"
+              strokeWidth="2"
+            />
             {gel && (
-              <text x={x(p.km)} y="30" textAnchor="middle" className="regla-gel">
+              <text
+                x={x(p.km)}
+                y="30"
+                textAnchor="middle"
+                className="regla-gel"
+              >
                 gel
               </text>
             )}
@@ -595,12 +911,18 @@ function ReglaDeKm({ tramo, total }: { tramo: GuiaDeCarrera["avituallamientos"][
   );
 }
 
-const NOMBRE_DEL_TRAMO: Record<PerfilDeLaGuia["tramo"], string> = { bici: "Bici", carrera: "Carrera a pie" };
-const fmtMetros = (v: number | null, signo = "") => (v == null ? "—" : `${signo}${Math.round(v).toLocaleString("es-ES")} m`);
-const fmtAltitud = (v: number | null) => fmtMetros(v == null ? null : sinRuidoBajoCero(Math.round(v)));
+const NOMBRE_DEL_TRAMO: Record<PerfilDeLaGuia["tramo"], string> = {
+  bici: "Bici",
+  carrera: "Carrera a pie",
+};
+const fmtMetros = (v: number | null, signo = "") =>
+  v == null ? "—" : `${signo}${Math.round(v).toLocaleString("es-ES")} m`;
+const fmtAltitud = (v: number | null) =>
+  fmtMetros(v == null ? null : sinRuidoBajoCero(Math.round(v)));
 
 /** Lo que pide la licencia de EU-DEM (Copernicus) al usar sus datos. */
-export const ATRIBUCION_DEM = "Elevación: EU-DEM, producido con datos de Copernicus financiados por la Unión Europea (vía OpenTopoData)";
+export const ATRIBUCION_DEM =
+  "Elevación: EU-DEM, producido con datos de Copernicus financiados por la Unión Europea (vía OpenTopoData)";
 
 /**
  * De quién es cada cosa, en una línea y exacto en cada caso: «Desnivel: la
@@ -611,12 +933,41 @@ export const ATRIBUCION_DEM = "Elevación: EU-DEM, producido con datos de Copern
 function CreditoDelPerfil({ p }: { p: PerfilDeLaGuia }) {
   const c = p.credito;
   const dem = c.dem ? " + elevación EU-DEM (Copernicus)" : "";
-  const linea = c.linea === "osm" ? `trazado © OpenStreetMap${dem}` : c.linea === "organizacion" ? `track oficial${dem}` : null;
+  const linea =
+    c.linea === "osm"
+      ? `trazado © OpenStreetMap${dem}`
+      : c.linea === "organizacion"
+        ? `track oficial${dem}`
+        : null;
   const partes: ReactNode[] = [];
-  if (c.desnivel === "organizacion") partes.push(<>Desnivel: la organización{c.url ? <> (<a href={c.url}>fuente</a>)</> : null}</>);
-  else if (c.desnivel === "calculado") partes.push(<>Desnivel: calculado del perfil</>);
+  if (c.desnivel === "organizacion")
+    partes.push(
+      <>
+        Desnivel: la organización
+        {c.url ? (
+          <>
+            {" "}
+            (<a href={c.url}>fuente</a>)
+          </>
+        ) : null}
+      </>,
+    );
+  else if (c.desnivel === "calculado")
+    partes.push(<>Desnivel: calculado del perfil</>);
   if (linea) partes.push(<>Perfil y altitudes: {linea}</>);
-  else if (c.altitudes === "organizacion") partes.push(<>Altitudes: la organización{c.desnivel !== "organizacion" && c.url ? <> (<a href={c.url}>fuente</a>)</> : null} · Sin perfil publicado</>);
+  else if (c.altitudes === "organizacion")
+    partes.push(
+      <>
+        Altitudes: la organización
+        {c.desnivel !== "organizacion" && c.url ? (
+          <>
+            {" "}
+            (<a href={c.url}>fuente</a>)
+          </>
+        ) : null}{" "}
+        · Sin perfil publicado
+      </>,
+    );
   else partes.push(<>Sin perfil publicado</>);
   return (
     <p className="nota">
@@ -657,12 +1008,39 @@ export function PerfilDelRecorrido({
   /** El mapa del tramo (MAPA-RECORRIDO.md): entre el título y el perfil, «al lado» de su perfil. */
   mapa?: ReactNode;
 }) {
-  const total = avituallamientos?.distancia_km ?? distancia_km ?? p.distancia_km;
-  const lasCifras: Array<{ icono: LucideIcon; valor: number | null; signo?: string; texto: string; altitud?: boolean }> = [
-    { icono: TrendingUp, valor: p.subida_m, signo: "+", texto: "desnivel positivo" },
-    { icono: TrendingDown, valor: p.bajada_m, signo: "−", texto: "desnivel negativo" },
-    { icono: ArrowUpToLine, valor: p.max_m, texto: "altitud máxima", altitud: true },
-    { icono: ArrowDownToLine, valor: p.min_m, texto: "altitud mínima", altitud: true },
+  const total =
+    avituallamientos?.distancia_km ?? distancia_km ?? p.distancia_km;
+  const lasCifras: Array<{
+    icono: LucideIcon;
+    valor: number | null;
+    signo?: string;
+    texto: string;
+    altitud?: boolean;
+  }> = [
+    {
+      icono: TrendingUp,
+      valor: p.subida_m,
+      signo: "+",
+      texto: "desnivel positivo",
+    },
+    {
+      icono: TrendingDown,
+      valor: p.bajada_m,
+      signo: "−",
+      texto: "desnivel negativo",
+    },
+    {
+      icono: ArrowUpToLine,
+      valor: p.max_m,
+      texto: "altitud máxima",
+      altitud: true,
+    },
+    {
+      icono: ArrowDownToLine,
+      valor: p.min_m,
+      texto: "altitud mínima",
+      altitud: true,
+    },
   ];
   // Solo las que hay: una organización que publica la altitud y no el desnivel no lleva «—».
   const cifras = (
@@ -672,7 +1050,9 @@ export function PerfilDelRecorrido({
         .map(({ icono: I, valor, signo, texto, altitud }) => (
           <div key={texto} className="tarjeta">
             <I size={16} strokeWidth={2.25} />
-            <strong>{altitud ? fmtAltitud(valor) : fmtMetros(valor, signo)}</strong>
+            <strong>
+              {altitud ? fmtAltitud(valor) : fmtMetros(valor, signo)}
+            </strong>
             <span>{texto}</span>
           </div>
         ))}
@@ -680,7 +1060,12 @@ export function PerfilDelRecorrido({
   );
   const cabecera = titulo ? (
     <h3 className="perfil-titulo">
-      {p.tramo === "bici" ? <Bike size={16} strokeWidth={2.25} /> : <Footprints size={16} strokeWidth={2.25} />} {NOMBRE_DEL_TRAMO[p.tramo]}
+      {p.tramo === "bici" ? (
+        <Bike size={16} strokeWidth={2.25} />
+      ) : (
+        <Footprints size={16} strokeWidth={2.25} />
+      )}{" "}
+      {NOMBRE_DEL_TRAMO[p.tramo]}
       {total ? <span> · {km(total)} km</span> : null}
     </h3>
   ) : null;
@@ -691,7 +1076,9 @@ export function PerfilDelRecorrido({
         {cabecera}
         {mapa}
         {cifras}
-        {avituallamientos && total && avituallamientos.puestos.length > 0 ? <ReglaDeKm tramo={avituallamientos} total={total} /> : null}
+        {avituallamientos && total && avituallamientos.puestos.length > 0 ? (
+          <ReglaDeKm tramo={avituallamientos} total={total} />
+        ) : null}
         <CreditoDelPerfil p={p} />
       </figure>
     );
@@ -699,7 +1086,10 @@ export function PerfilDelRecorrido({
 
   // El perfil, llevado a la distancia oficial (el track mide ±10 % distinto: el script ya lo comprobó).
   const escala = total / p.distancia_km;
-  const puntos = p.puntos.map((q) => ({ km: q.km * escala, ele: sinRuidoBajoCero(q.ele) }));
+  const puntos = p.puntos.map((q) => ({
+    km: q.km * escala,
+    ele: sinRuidoBajoCero(q.ele),
+  }));
   let min = Infinity;
   let max = -Infinity;
   for (const q of puntos) {
@@ -712,23 +1102,35 @@ export function PerfilDelRecorrido({
   const arriba = 26;
   const abajo = 22;
   const x = (k: number) => izq + (k / total) * (ancho - izq - der);
-  const y = (e: number) => arriba + (1 - (e - eje.lo) / (eje.hi - eje.lo)) * (alto - arriba - abajo);
+  const y = (e: number) =>
+    arriba + (1 - (e - eje.lo) / (eje.hi - eje.lo)) * (alto - arriba - abajo);
   const base = alto - abajo;
-  const linea = puntos.map((q, i) => `${i === 0 ? "M" : "L"}${x(q.km).toFixed(1)},${y(q.ele).toFixed(1)}`).join(" ");
+  const linea = puntos
+    .map(
+      (q, i) =>
+        `${i === 0 ? "M" : "L"}${x(q.km).toFixed(1)},${y(q.ele).toFixed(1)}`,
+    )
+    .join(" ");
   /** La altitud de la línea en un km (para poner el puesto encima). */
   const eleEn = (k: number) => {
     const j = puntos.findIndex((q) => q.km >= k);
     if (j <= 0) return puntos[Math.max(0, j)]!.ele;
     const a = puntos[j - 1]!;
     const b = puntos[j]!;
-    return b.km === a.km ? b.ele : a.ele + ((b.ele - a.ele) * (k - a.km)) / (b.km - a.km);
+    return b.km === a.km
+      ? b.ele
+      : a.ele + ((b.ele - a.ele) * (k - a.km)) / (b.km - a.km);
   };
   const id = `perfil-${p.tramo}`;
   return (
     <figure className="perfil">
       {cabecera}
       {mapa}
-      <svg viewBox={`0 0 ${ancho} ${alto}`} role="img" aria-label={`Perfil de desnivel${titulo ? ` de la ${NOMBRE_DEL_TRAMO[p.tramo].toLowerCase()}` : ""}`}>
+      <svg
+        viewBox={`0 0 ${ancho} ${alto}`}
+        role="img"
+        aria-label={`Perfil de desnivel${titulo ? ` de la ${NOMBRE_DEL_TRAMO[p.tramo].toLowerCase()}` : ""}`}
+      >
         <defs>
           <linearGradient id={id} x1="0" x2="0" y1="0" y2="1">
             <stop offset="0" stopColor="#b08a4a" stopOpacity=".55" />
@@ -737,27 +1139,78 @@ export function PerfilDelRecorrido({
         </defs>
         {eje.marcas.map((v) => (
           <g key={v}>
-            <line x1={izq} x2={ancho - der} y1={y(v)} y2={y(v)} stroke="#e2ded5" strokeWidth="1" />
-            <text x={izq - 5} y={y(v) + 3.5} textAnchor="end" className="perfil-eje">
+            <line
+              x1={izq}
+              x2={ancho - der}
+              y1={y(v)}
+              y2={y(v)}
+              stroke="#e2ded5"
+              strokeWidth="1"
+            />
+            <text
+              x={izq - 5}
+              y={y(v) + 3.5}
+              textAnchor="end"
+              className="perfil-eje"
+            >
               {v.toLocaleString("es-ES")}
             </text>
           </g>
         ))}
-        <path d={`${linea} L${x(total).toFixed(1)},${base} L${x(0).toFixed(1)},${base} Z`} fill={`url(#${id})`} />
-        <path d={linea} fill="none" stroke="#7d5f2c" strokeWidth="2" strokeLinejoin="round" />
-        <line x1={x(0)} x2={x(total)} y1={base} y2={base} stroke="#121a26" strokeOpacity=".5" strokeWidth="1" />
+        <path
+          d={`${linea} L${x(total).toFixed(1)},${base} L${x(0).toFixed(1)},${base} Z`}
+          fill={`url(#${id})`}
+        />
+        <path
+          d={linea}
+          fill="none"
+          stroke="#7d5f2c"
+          strokeWidth="2"
+          strokeLinejoin="round"
+        />
+        <line
+          x1={x(0)}
+          x2={x(total)}
+          y1={base}
+          y2={base}
+          stroke="#121a26"
+          strokeOpacity=".5"
+          strokeWidth="1"
+        />
         {marcasDeKm(total, x, 30).map((k) => (
           <g key={k}>
-            <line x1={x(k)} x2={x(k)} y1={base} y2={base + 4} stroke="#121a26" strokeOpacity=".4" />
-            <text x={x(k)} y={base + 15} textAnchor="middle" className="regla-km">
+            <line
+              x1={x(k)}
+              x2={x(k)}
+              y1={base}
+              y2={base + 4}
+              stroke="#121a26"
+              strokeOpacity=".4"
+            />
+            <text
+              x={x(k)}
+              y={base + 15}
+              textAnchor="middle"
+              className="regla-km"
+            >
               {k}
             </text>
           </g>
         ))}
-        <text x={x(total)} y={base + 15} textAnchor="end" className="regla-km fuerte">
+        <text
+          x={x(total)}
+          y={base + 15}
+          textAnchor="end"
+          className="regla-km fuerte"
+        >
           {km(total)}
         </text>
-        <text x={izq - 5} y={arriba - 12} textAnchor="end" className="perfil-eje">
+        <text
+          x={izq - 5}
+          y={arriba - 12}
+          textAnchor="end"
+          className="perfil-eje"
+        >
           m
         </text>
         {(avituallamientos?.puestos ?? [])
@@ -767,8 +1220,23 @@ export function PerfilDelRecorrido({
             const cy = y(eleEn(q.km));
             return (
               <g key={q.km}>
-                <line x1={x(q.km)} x2={x(q.km)} y1={cy} y2={base} stroke={colorDelPuesto(q.clases)} strokeOpacity=".35" strokeWidth="1" />
-                <circle cx={x(q.km)} cy={cy} r={gel ? 5.5 : 4.5} fill={colorDelPuesto(q.clases)} stroke="#fff" strokeWidth="1.75" />
+                <line
+                  x1={x(q.km)}
+                  x2={x(q.km)}
+                  y1={cy}
+                  y2={base}
+                  stroke={colorDelPuesto(q.clases)}
+                  strokeOpacity=".35"
+                  strokeWidth="1"
+                />
+                <circle
+                  cx={x(q.km)}
+                  cy={cy}
+                  r={gel ? 5.5 : 4.5}
+                  fill={colorDelPuesto(q.clases)}
+                  stroke="#fff"
+                  strokeWidth="1.75"
+                />
               </g>
             );
           })}
@@ -800,11 +1268,28 @@ function Leyenda() {
  * mapa no pasa de un alto (px de la hoja) sea cual sea su forma; el de la salida y la
  * meta (sin línea), más pequeño.
  */
-function MapaDelTramo({ plano, formato }: { plano: PlanoParaPintar; formato: FormatoDeLaGuia }) {
-  const altoMaximo = plano.clave === "salida_meta" ? 290 : formato === "a4" ? 335 : 300;
+function MapaDelTramo({
+  plano,
+  formato,
+}: {
+  plano: PlanoParaPintar;
+  formato: FormatoDeLaGuia;
+}) {
+  const altoMaximo =
+    plano.clave === "salida_meta" ? 290 : formato === "a4" ? 335 : 300;
   return (
-    <div className="mapa-tramo" style={{ maxWidth: Math.round((altoMaximo * plano.base.ancho) / plano.base.alto), marginInline: "auto" }}>
-      <MapaDeLaCarrera plano={plano} titulo={tituloDelPlano(plano)} leyendaDePuestos={false} />
+    <div
+      className="mapa-tramo"
+      style={{
+        maxWidth: Math.round((altoMaximo * plano.base.ancho) / plano.base.alto),
+        marginInline: "auto",
+      }}
+    >
+      <MapaDeLaCarrera
+        plano={plano}
+        titulo={tituloDelPlano(plano)}
+        leyendaDePuestos={false}
+      />
     </div>
   );
 }
@@ -814,42 +1299,95 @@ function MapaDelTramo({ plano, formato }: { plano: PlanoParaPintar; formato: For
  * en una página: bici en la suya y carrera a pie en la siguiente, con el mismo número
  * (como el material y sus normas).
  */
-export const recorridoPorTramos = (g: Pick<GuiaDeCarrera, "recorrido">): boolean => g.recorrido.mapas.length > 0 && g.recorrido.perfiles.length > 1;
+export const recorridoPorTramos = (
+  g: Pick<GuiaDeCarrera, "recorrido">,
+): boolean => g.recorrido.mapas.length > 0 && g.recorrido.perfiles.length > 1;
 
-function HojaRecorrido({ guia, formato, tramo = null }: { guia: GuiaDeCarrera; formato: FormatoDeLaGuia; tramo?: PerfilDeLaGuia["tramo"] | null }) {
+function HojaRecorrido({
+  guia,
+  formato,
+  tramo = null,
+}: {
+  guia: GuiaDeCarrera;
+  formato: FormatoDeLaGuia;
+  tramo?: PerfilDeLaGuia["tramo"] | null;
+}) {
   const g = guia;
-  const r = { ...guia.recorrido, perfiles: tramo ? guia.recorrido.perfiles.filter((p) => p.tramo === tramo) : guia.recorrido.perfiles };
+  const r = {
+    ...guia.recorrido,
+    perfiles: tramo
+      ? guia.recorrido.perfiles.filter((p) => p.tramo === tramo)
+      : guia.recorrido.perfiles,
+  };
   const dos = r.perfiles.length > 1;
   const conMapa = r.mapas.length > 0;
   const continuacion = !!tramo && tramo !== guia.recorrido.perfiles[0]?.tramo;
-  const mapaDe = (t: PerfilDeLaGuia["tramo"]) => r.mapas.find((m) => m.clave === t) ?? null;
-  const sueltos = r.mapas.filter((m) => !r.perfiles.some((p) => p.tramo === m.clave) && (!tramo || m.clave === "salida_meta") && !continuacion);
+  const mapaDe = (t: PerfilDeLaGuia["tramo"]) =>
+    r.mapas.find((m) => m.clave === t) ?? null;
+  const sueltos = r.mapas.filter(
+    (m) =>
+      !r.perfiles.some((p) => p.tramo === m.clave) &&
+      (!tramo || m.clave === "salida_meta") &&
+      !continuacion,
+  );
   // El A4 es más ancho que alto en su cuerpo: el SVG, más apaisado; dos perfiles (o el mapa encima), más bajos.
   const ancho = formato === "a4" ? 520 : 340;
-  const alto = dos || conMapa ? (formato === "a4" ? 132 : 118) : formato === "a4" ? 220 : 180;
-  const avDe = (t: PerfilDeLaGuia["tramo"]) => g.avituallamientos.find((x) => x.tramo === t) ?? null;
-  const distanciaDe = (t: PerfilDeLaGuia["tramo"]) => r.tramos.find((x) => x.tramo === t)?.distancia_km ?? (t === "carrera" && !g.carrera.triatlon ? g.carrera.distancia_km : null);
-  const conPuestos = g.avituallamientos.some((t) => (!tramo || t.tramo === tramo) && t.puestos.length > 0);
-  const regla = g.avituallamientos.find((x) => x.tramo === "carrera") ?? g.avituallamientos[0] ?? null;
+  const alto =
+    dos || conMapa
+      ? formato === "a4"
+        ? 132
+        : 118
+      : formato === "a4"
+        ? 220
+        : 180;
+  const avDe = (t: PerfilDeLaGuia["tramo"]) =>
+    g.avituallamientos.find((x) => x.tramo === t) ?? null;
+  const distanciaDe = (t: PerfilDeLaGuia["tramo"]) =>
+    r.tramos.find((x) => x.tramo === t)?.distancia_km ??
+    (t === "carrera" && !g.carrera.triatlon ? g.carrera.distancia_km : null);
+  const conPuestos = g.avituallamientos.some(
+    (t) => (!tramo || t.tramo === tramo) && t.puestos.length > 0,
+  );
+  const regla =
+    g.avituallamientos.find((x) => x.tramo === "carrera") ??
+    g.avituallamientos[0] ??
+    null;
   const totalDeLaRegla = regla?.distancia_km ?? g.carrera.distancia_km;
   // El circuito en prosa solo si describe algo (no si solo dice las vueltas, «single lap»: eso va en las tarjetas, en castellano).
-  const conTexto = r.tramos.filter((t) => t.circuito && !vueltasEnTexto(t.circuito));
-  const tramosConDatos = g.carrera.tramos.filter((t) => t.tramo !== "natacion" && (t.terreno || t.vueltas));
+  const conTexto = r.tramos.filter(
+    (t) => t.circuito && !vueltasEnTexto(t.circuito),
+  );
+  const tramosConDatos = g.carrera.tramos.filter(
+    (t) => t.tramo !== "natacion" && (t.terreno || t.vueltas),
+  );
   const conCifras = tramosConDatos.some((t) => t.desnivel_m !== null);
   return (
     <>
-      <Cabecera n={g.numeros.recorrido} titulo="El recorrido" icono={Route} entradilla={continuacion ? undefined : g.textos.recorrido} />
+      <Cabecera
+        n={g.numeros.recorrido}
+        titulo="El recorrido"
+        icono={Route}
+        entradilla={continuacion ? undefined : g.textos.recorrido}
+      />
       <div className="cuerpo">
         {!conMapa && !r.salida && !r.meta && (
           <p className="aviso-suave">
-            <MapPin size={14} strokeWidth={2.25} /> {g.carrera.hora_salida ? `Salida a las ${g.carrera.hora_salida}. ` : ""}La salida y la meta aún no están situadas: el plano oficial, en su web.
+            <MapPin size={14} strokeWidth={2.25} />{" "}
+            {g.carrera.hora_salida
+              ? `Salida a las ${g.carrera.hora_salida}. `
+              : ""}
+            La salida y la meta aún no están situadas: el plano oficial, en su
+            web.
           </p>
         )}
         {!conMapa && (r.salida || r.meta) && (
           <div className="rejilla">
             <div className="tarjeta">
               <MapPin size={18} strokeWidth={2} />
-              <strong>Salida{g.carrera.hora_salida ? ` · ${g.carrera.hora_salida}` : ""}</strong>
+              <strong>
+                Salida
+                {g.carrera.hora_salida ? ` · ${g.carrera.hora_salida}` : ""}
+              </strong>
               <span>{r.salida?.lugar ?? "Aún sin situar"}</span>
             </div>
             <div className="tarjeta">
@@ -879,8 +1417,12 @@ function HojaRecorrido({ guia, formato, tramo = null }: { guia: GuiaDeCarrera; f
         })}
         {r.perfiles.length === 0 && (
           <>
-            {regla && totalDeLaRegla && regla.puestos.length > 0 ? <ReglaDeKm tramo={regla} total={totalDeLaRegla} /> : null}
-            {tramosConDatos.length > 0 && <TramosDeLaCarrera tramos={tramosConDatos} />}
+            {regla && totalDeLaRegla && regla.puestos.length > 0 ? (
+              <ReglaDeKm tramo={regla} total={totalDeLaRegla} />
+            ) : null}
+            {tramosConDatos.length > 0 && (
+              <TramosDeLaCarrera tramos={tramosConDatos} />
+            )}
             <p className="aviso-suave">
               <Mountain size={14} strokeWidth={2.25} />{" "}
               {conCifras
@@ -889,7 +1431,9 @@ function HojaRecorrido({ guia, formato, tramo = null }: { guia: GuiaDeCarrera; f
             </p>
             {conTexto.map((t) => (
               <p key={t.tramo} className="prosa">
-                <strong>{g.carrera.triatlon ? `${NOMBRE_DEL_TRAMO[t.tramo]}: ` : ""}</strong>
+                <strong>
+                  {g.carrera.triatlon ? `${NOMBRE_DEL_TRAMO[t.tramo]}: ` : ""}
+                </strong>
                 {t.circuito}
               </p>
             ))}
@@ -901,9 +1445,20 @@ function HojaRecorrido({ guia, formato, tramo = null }: { guia: GuiaDeCarrera; f
   );
 }
 
-function HojaFrase({ guia, frase, foto }: { guia: GuiaDeCarrera; frase: string; foto: FotoDeLaGuia | null }) {
+function HojaFrase({
+  guia,
+  frase,
+  foto,
+}: {
+  guia: GuiaDeCarrera;
+  frase: string;
+  foto: FotoDeLaGuia | null;
+}) {
   return (
-    <div className="frase" style={foto ? { backgroundImage: `url(${foto.src})` } : undefined}>
+    <div
+      className="frase"
+      style={foto ? { backgroundImage: `url(${foto.src})` } : undefined}
+    >
       <div className="frase-velo" />
       <blockquote>
         <span className="comillas">“</span>
@@ -914,16 +1469,41 @@ function HojaFrase({ guia, frase, foto }: { guia: GuiaDeCarrera; frase: string; 
   );
 }
 
-function HojaAvituallamientos({ guia, conComer }: { guia: GuiaDeCarrera; conComer: boolean }) {
+function HojaAvituallamientos({
+  guia,
+  conComer,
+}: {
+  guia: GuiaDeCarrera;
+  conComer: boolean;
+}) {
   const g = guia;
   return (
     <>
-      <Cabecera n={g.numeros.avituallamientos} titulo="Avituallamientos" icono={CupSoda} entradilla={g.textos.avituallamientos} />
+      <Cabecera
+        n={g.numeros.avituallamientos}
+        titulo="Avituallamientos"
+        icono={CupSoda}
+        entradilla={g.textos.avituallamientos}
+      />
       <div className="cuerpo">
-        {g.avituallamientos.length === 0 && <p className="aviso-suave">La organización aún no ha publicado los puntos de avituallamiento.</p>}
-        <TablaDeAvituallamientos tramos={g.avituallamientos} triatlon={g.carrera.triatlon} />
+        {g.avituallamientos.length === 0 && (
+          <p className="aviso-suave">
+            La organización aún no ha publicado los puntos de avituallamiento.
+          </p>
+        )}
+        <TablaDeAvituallamientos
+          tramos={g.avituallamientos}
+          triatlon={g.carrera.triatlon}
+        />
         <p className="fuente">
-          Según publica la organización{g.carrera.fuentes["avituallamientos"] ? <> (<a href={g.carrera.fuentes["avituallamientos"]}>fuente</a>)</> : null}. Pueden cambiar: manda la organización.
+          Según publica la organización
+          {g.carrera.fuentes["avituallamientos"] ? (
+            <>
+              {" "}
+              (<a href={g.carrera.fuentes["avituallamientos"]}>fuente</a>)
+            </>
+          ) : null}
+          . Pueden cambiar: manda la organización.
         </p>
         {conComer && <BloqueComer guia={g} />}
       </div>
@@ -932,50 +1512,76 @@ function HojaAvituallamientos({ guia, conComer }: { guia: GuiaDeCarrera; conCome
 }
 
 /** Los puestos por tramo, con lo que dan. La guía y el informe personal (`informe-carrera.tsx`). */
-export function TablaDeAvituallamientos({ tramos, triatlon }: { tramos: GuiaDeCarrera["avituallamientos"]; triatlon: boolean }) {
+export function TablaDeAvituallamientos({
+  tramos,
+  triatlon,
+}: {
+  tramos: GuiaDeCarrera["avituallamientos"];
+  triatlon: boolean;
+}) {
   return (
     <>
-        {tramos.map((t) => (
-          <div key={t.tramo} className="tabla-av">
-            {triatlon && <h3>{t.tramo === "bici" ? "En la bici" : "Corriendo"}</h3>}
-            <div className="av-cab">
-              <span>km</span>
-              <span>qué dan</span>
-              <span>desde el anterior</span>
-            </div>
-            {t.puestos.map((p) => (
-              <div key={p.km} className={`av-fila${p.clases.includes("gel") ? " con-gel" : ""}`}>
-                <strong className="av-km">{km(p.km)}</strong>
-                <span className="av-iconos">
-                  {p.clases.map((c) => {
-                    const I = ICONO_DE_CLASE[c].icono;
-                    return (
-                      <span key={c} className={`chip chip-${c}`}>
-                        <I size={13} strokeWidth={2.25} /> {ICONO_DE_CLASE[c].texto}
-                      </span>
-                    );
-                  })}
-                </span>
-                <span className="av-hueco">+{km(p.hueco_km)} km</span>
-              </div>
-            ))}
-            {t.sin_km.map((x, i) => (
-              <div key={i} className="av-fila">
-                <strong className="av-km pequeno">{x.texto}</strong>
-                <span className="av-iconos">{x.da.join(", ")}</span>
-                <span />
-              </div>
-            ))}
+      {tramos.map((t) => (
+        <div key={t.tramo} className="tabla-av">
+          {triatlon && (
+            <h3>{t.tramo === "bici" ? "En la bici" : "Corriendo"}</h3>
+          )}
+          <div className="av-cab">
+            <span>km</span>
+            <span>qué dan</span>
+            <span>desde el anterior</span>
           </div>
-        ))}
+          {t.puestos.map((p) => (
+            <div
+              key={p.km}
+              className={`av-fila${p.clases.includes("gel") ? " con-gel" : ""}`}
+            >
+              <strong className="av-km">{km(p.km)}</strong>
+              <span className="av-iconos">
+                {p.clases.map((c) => {
+                  const I = ICONO_DE_CLASE[c].icono;
+                  return (
+                    <span key={c} className={`chip chip-${c}`}>
+                      <I size={13} strokeWidth={2.25} />{" "}
+                      {ICONO_DE_CLASE[c].texto}
+                    </span>
+                  );
+                })}
+              </span>
+              <span className="av-hueco">+{km(p.hueco_km)} km</span>
+            </div>
+          ))}
+          {t.sin_km.map((x, i) => (
+            <div key={i} className="av-fila">
+              <strong className="av-km pequeno">{x.texto}</strong>
+              <span className="av-iconos">{x.da.join(", ")}</span>
+              <span />
+            </div>
+          ))}
+        </div>
+      ))}
     </>
   );
 }
 
-function BloqueComer({ guia, conTitulo = true }: { guia: GuiaDeCarrera; conTitulo?: boolean }) {
+function BloqueComer({
+  guia,
+  conTitulo = true,
+}: {
+  guia: GuiaDeCarrera;
+  conTitulo?: boolean;
+}) {
   const g = guia;
   const cb = g.comer_y_beber;
   const supers = g.alrededores?.supermercados ?? [];
+  // Por oleadas (`desayuno` null), la ventana «según tu oleada»: los minutos de la fila del día D.
+  const fila =
+    !cb.desayuno && g.dia_d?.segun_oleada
+      ? g.dia_d.filas.find((f) => f.clave === "desayuno" && f.min_antes != null)
+      : undefined;
+  const desayunoSegunOleada = fila
+    ? `${fmtEntre(fmtMinutosAntes(fila.min_antes_hasta ?? fila.min_antes!).replace(/ h$/, ""), fmtMinutosAntes(fila.min_antes!))} antes de tu oleada`
+    : null;
   return (
     <section className="comer">
       {conTitulo && (
@@ -995,6 +1601,13 @@ function BloqueComer({ guia, conTitulo = true }: { guia: GuiaDeCarrera; conTitul
             <span>el desayuno, entre dos y tres horas antes de salir</span>
           </div>
         )}
+        {desayunoSegunOleada && (
+          <div className="tarjeta">
+            <Sunrise size={18} strokeWidth={2} />
+            <strong>{desayunoSegunOleada}</strong>
+            <span>el desayuno</span>
+          </div>
+        )}
         {cb.geles_km.length > 0 && (
           <div className="tarjeta">
             <Zap size={18} strokeWidth={2} />
@@ -1006,14 +1619,26 @@ function BloqueComer({ guia, conTitulo = true }: { guia: GuiaDeCarrera; conTitul
           <div className="tarjeta">
             <ShoppingCart size={18} strokeWidth={2} />
             <strong>
-              {supers.filter((s) => s.dia_antes !== "cerrado" && s.dia_antes !== "sin horario en OSM").length} de {supers.length}
+              {
+                supers.filter(
+                  (s) =>
+                    s.dia_antes !== "cerrado" &&
+                    s.dia_antes !== "sin horario en OSM",
+                ).length
+              }{" "}
+              de {supers.length}
             </strong>
-            <span>supermercados cerca abren la víspera (ver «Alrededores»)</span>
+            <span>
+              supermercados cerca abren la víspera (ver «Alrededores»)
+            </span>
           </div>
         )}
       </div>
       <ul className="pautas">
-        {(cb.corta ? [PRUEBA_CORTA, PAUTAS_DE_COMER_Y_BEBER[0]!] : PAUTAS_DE_COMER_Y_BEBER).map((p) => (
+        {(cb.corta
+          ? [PRUEBA_CORTA, PAUTAS_DE_COMER_Y_BEBER[0]!]
+          : PAUTAS_DE_COMER_Y_BEBER
+        ).map((p) => (
           <li key={p}>
             <CircleCheck size={15} strokeWidth={2.25} /> {p}
           </li>
@@ -1026,7 +1651,8 @@ function BloqueComer({ guia, conTitulo = true }: { guia: GuiaDeCarrera; conTitul
         {DESCARGO_CORTO} {CONSULTA_ANTES}
       </p>
       <p className="gancho">
-        <Lock size={13} strokeWidth={2.25} /> Cuánto comer y beber por hora, y qué los días antes, es personal: va en tu informe, no en esta guía.
+        <Lock size={13} strokeWidth={2.25} /> Cuánto comer y beber por hora, y
+        qué los días antes, es personal: va en tu informe, no en esta guía.
       </p>
     </section>
   );
@@ -1035,7 +1661,12 @@ function BloqueComer({ guia, conTitulo = true }: { guia: GuiaDeCarrera; conTitul
 function HojaComerSola({ guia }: { guia: GuiaDeCarrera }) {
   return (
     <>
-      <Cabecera n={guia.numeros.comer} titulo="Comer y beber" icono={Utensils} entradilla={guia.textos.comer_y_beber} />
+      <Cabecera
+        n={guia.numeros.comer}
+        titulo="Comer y beber"
+        icono={Utensils}
+        entradilla={guia.textos.comer_y_beber}
+      />
       <div className="cuerpo">
         <BloqueComer guia={guia} conTitulo={false} />
       </div>
@@ -1047,11 +1678,20 @@ function HojaLogistica({ guia }: { guia: GuiaDeCarrera }) {
   const l = guia.logistica;
   return (
     <>
-      <Cabecera n={guia.numeros.logistica} titulo="Logística" icono={Ticket} entradilla={guia.textos.logistica} />
+      <Cabecera
+        n={guia.numeros.logistica}
+        titulo="Logística"
+        icono={Ticket}
+        entradilla={guia.textos.logistica}
+      />
       <div className="cuerpo">
         {!l && (
           <p className="aviso-suave">
-            La organización aún no ha publicado la recogida del dorsal ni la consigna. Mira su web: <a href={guia.carrera.web_oficial ?? "#"}>{guia.carrera.web_oficial}</a>
+            La organización aún no ha publicado la recogida del dorsal ni la
+            consigna. Mira su web:{" "}
+            <a href={guia.carrera.web_oficial ?? "#"}>
+              {guia.carrera.web_oficial}
+            </a>
           </p>
         )}
         {l?.dorsal && (
@@ -1066,16 +1706,22 @@ function HojaLogistica({ guia }: { guia: GuiaDeCarrera }) {
             <div className="dias">
               {l.dorsal.dias.map((d) => (
                 <div key={d.fecha} className="dia">
-                  <span className="dia-semana">{fmtFecha(d.fecha).split(" ")[0]}</span>
+                  <span className="dia-semana">
+                    {fmtFecha(d.fecha).split(" ")[0]}
+                  </span>
                   <strong>{Number(d.fecha.slice(8, 10))}</strong>
-                  <span className="dia-mes">{fmtFecha(d.fecha, false, false).replace(/^\d+ de /, "")}</span>
+                  <span className="dia-mes">
+                    {fmtFecha(d.fecha, false, false).replace(/^\d+ de /, "")}
+                  </span>
                   <span className="dia-hora">{horarioDelDia(d)}</span>
                 </div>
               ))}
             </div>
             {l.dorsal.url && (
               <p className="fuente">
-                <a href={l.dorsal.url}>Lo que hay que llevar, en la web oficial</a>
+                <a href={l.dorsal.url}>
+                  Lo que hay que llevar, en la web oficial
+                </a>
               </p>
             )}
           </div>
@@ -1091,7 +1737,10 @@ function HojaLogistica({ guia }: { guia: GuiaDeCarrera }) {
           {l?.consigna && (
             <div className="tarjeta">
               <Backpack size={18} strokeWidth={2} />
-              <strong>Consigna{l.consigna.cierre ? ` · cierra ${l.consigna.cierre}` : ""}</strong>
+              <strong>
+                Consigna
+                {l.consigna.cierre ? ` · cierra ${l.consigna.cierre}` : ""}
+              </strong>
               <span>{l.consigna.lugar}</span>
             </div>
           )}
@@ -1128,11 +1777,36 @@ export interface FilaDeLaLinea {
 }
 
 /** Las horas del día D (regla u oficial) con la luz y una llegada, ordenadas. La guía y el informe personal. */
-export function filasDelDiaD(diaD: GuiaDeCarrera["dia_d"], luz: { amanecer: string | null } | null, llegada: { hora: string; texto: string } | null): FilaDeLaLinea[] {
+export function filasDelDiaD(
+  diaD: GuiaDeCarrera["dia_d"],
+  luz: { amanecer: string | null } | null,
+  llegada: { hora: string; texto: string } | null,
+): FilaDeLaLinea[] {
   const filas: FilaDeLaLinea[] = [];
-  for (const f of diaD?.filas ?? []) filas.push({ hora: fmtHoraDelDiaD(f), orden: f.hora, texto: TEXTO_DEL_DIA_D[f.clave], tipo: f.origen.tipo });
-  if (luz?.amanecer) filas.push({ hora: luz.amanecer, orden: luz.amanecer, texto: "Amanece", tipo: "luz" });
-  if (llegada) filas.push({ hora: `~${llegada.hora}`, orden: llegada.hora, texto: llegada.texto, tipo: "luz" });
+  // La salida de SU oleada lleva la oficial al lado («oleada 8 · salida oficial 08:15»).
+  const oleada = textoDeLaOleada(diaD);
+  for (const f of diaD?.filas ?? [])
+    filas.push({
+      hora: fmtHoraDelDiaD(f),
+      orden: f.hora,
+      texto: TEXTO_DEL_DIA_D[f.clave],
+      tipo: f.origen.tipo,
+      ...(f.clave === "salida" && oleada ? { de: oleada } : {}),
+    });
+  if (luz?.amanecer)
+    filas.push({
+      hora: luz.amanecer,
+      orden: luz.amanecer,
+      texto: "Amanece",
+      tipo: "luz",
+    });
+  if (llegada)
+    filas.push({
+      hora: `~${llegada.hora}`,
+      orden: llegada.hora,
+      texto: llegada.texto,
+      tipo: "luz",
+    });
   return filas.sort((a, b) => a.orden.localeCompare(b.orden));
 }
 
@@ -1140,33 +1814,99 @@ export function LineaDeTiempo({ filas }: { filas: readonly FilaDeLaLinea[] }) {
   return (
     <ol className="linea-tiempo">
       {filas.map((f, i) => (
-        <li key={i} className={`lt-${f.tipo}${f.salida || f.texto === "Salida" ? " lt-salida" : ""}`}>
+        <li
+          key={i}
+          className={`lt-${f.tipo}${f.salida || f.texto === "Salida" ? " lt-salida" : ""}`}
+        >
           <span className="lt-hora">{f.hora}</span>
           <span className="lt-texto">{f.texto}</span>
-          <span className="lt-de">{f.de ?? (f.tipo === "oficial" ? "organización" : f.tipo === "regla" ? "guía general" : "")}</span>
+          <span className="lt-de">
+            {f.de ??
+              (f.tipo === "oficial"
+                ? "organización"
+                : f.tipo === "regla"
+                  ? "guía general"
+                  : "")}
+          </span>
         </li>
       ))}
     </ol>
   );
 }
 
+/** La tabla oficial de oleadas (n · hora · marca acreditada), la del día D de la guía por oleadas. */
+function TablaDeOleadas({
+  oleadas,
+}: {
+  oleadas: NonNullable<NonNullable<GuiaDeCarrera["dia_d"]>["oleadas"]>;
+}) {
+  return (
+    <table className="oleadas" aria-label="Oleadas">
+      <thead>
+        <tr>
+          <th scope="col">Oleada</th>
+          <th scope="col">Sale</th>
+          <th scope="col">Marca acreditada</th>
+        </tr>
+      </thead>
+      <tbody>
+        {oleadas.map((o) => (
+          <tr key={o.n}>
+            <td>{o.n}</td>
+            <td>{o.hora}</td>
+            <td>{marcaDeLaOleada(o)}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
 function HojaDiaD({ guia }: { guia: GuiaDeCarrera }) {
   const g = guia;
-  const llegada = g.luz?.llegada_desde && g.duracion_tipica_min ? { hora: g.luz.llegada_desde, texto: `Llegada de un tiempo típico (${fmtDuracionTipica(g.duracion_tipica_min)})` } : null;
+  const llegada =
+    g.luz?.llegada_desde && g.duracion_tipica_min
+      ? {
+          hora: g.luz.llegada_desde,
+          texto: `Llegada de un tiempo típico (${fmtDuracionTipica(g.duracion_tipica_min)})`,
+        }
+      : null;
   const filas = filasDelDiaD(g.dia_d, g.luz, llegada);
   return (
     <>
-      <Cabecera n={g.numeros.dia_d} titulo="El día de la carrera" icono={Clock} entradilla={g.textos.dia_d} />
+      <Cabecera
+        n={g.numeros.dia_d}
+        titulo="El día de la carrera"
+        icono={Clock}
+        entradilla={g.textos.dia_d}
+      />
       <div className="cuerpo">
-        {filas.length === 0 ? <p className="aviso-suave">Sin hora de salida publicada todavía.</p> : <LineaDeTiempo filas={filas} />}
-        <p className="nota">Las horas de la organización mandan. El desayuno, dos o tres horas antes de salir, es una pauta general.</p>
+        {filas.length === 0 ? (
+          <p className="aviso-suave">Sin hora de salida publicada todavía.</p>
+        ) : (
+          <LineaDeTiempo filas={filas} />
+        )}
+        {/* Por oleadas no hay una hora para todos: las filas van «según tu oleada» y aquí, la tabla oficial. */}
+        {g.dia_d?.segun_oleada && (g.dia_d.oleadas?.length ?? 0) > 0 ? (
+          <TablaDeOleadas oleadas={g.dia_d.oleadas!} />
+        ) : null}
+        <p className="nota">
+          Las horas de la organización mandan. El desayuno, dos o tres horas
+          antes de salir, es una pauta general.
+        </p>
       </div>
     </>
   );
 }
 
 /** La lista de material por grupos, con casillas. La guía y el informe personal (`informe-carrera.tsx`). */
-export function ListaDeMaterial({ material: m }: { material: NonNullable<GuiaDeCarrera["material"]> }) {
+export function ListaDeMaterial({
+  material: m,
+  llevas = [],
+}: {
+  material: NonNullable<GuiaDeCarrera["material"]>;
+  llevas?: readonly string[];
+}) {
   return (
     <div className="material">
       {m.grupos.map((gr) => (
@@ -1175,7 +1915,18 @@ export function ListaDeMaterial({ material: m }: { material: NonNullable<GuiaDeC
           <ul>
             {gr.items.map((it) => (
               <li key={it}>
-                <span className="casilla" /> {TEXTO_DE_MATERIAL[it]}
+                <span className="casilla" />{" "}
+                {it === "hidratos_propios" && llevas.length > 0 ? (
+                  <span>
+                    {TEXTO_DE_MATERIAL[it]}
+                    {/* El informe personal: lo que lleva de sus tomas («7 × Maurten · Gel 100 (1 de reserva)»), debajo. */}
+                    <span className="material-llevas">
+                      {llevas.join(" · ")}
+                    </span>
+                  </span>
+                ) : (
+                  TEXTO_DE_MATERIAL[it]
+                )}
               </li>
             ))}
           </ul>
@@ -1190,22 +1941,40 @@ export function ListaDeMaterial({ material: m }: { material: NonNullable<GuiaDeC
  * sigue en otra con el mismo número, como los alrededores: `parte="lista"`
  * (la lista y el neopreno) y `parte="normas"` (lo que descalifica).
  */
-function HojaMaterial({ guia, parte = "todo" }: { guia: GuiaDeCarrera; parte?: "todo" | "lista" | "normas" }) {
+function HojaMaterial({
+  guia,
+  parte = "todo",
+}: {
+  guia: GuiaDeCarrera;
+  parte?: "todo" | "lista" | "normas";
+}) {
   const m = guia.material;
   const conLista = parte !== "normas";
   const conNormas = parte !== "lista";
   return (
     <>
       {conLista ? (
-        <Cabecera n={guia.numeros.material} titulo="Material y normas" icono={Backpack} />
+        <Cabecera
+          n={guia.numeros.material}
+          titulo="Material y normas"
+          icono={Backpack}
+        />
       ) : (
-        <Cabecera n={guia.numeros.material} titulo="Lo que descalifica" icono={TriangleAlert} />
+        <Cabecera
+          n={guia.numeros.material}
+          titulo="Lo que descalifica"
+          icono={TriangleAlert}
+        />
       )}
       <div className="cuerpo">
-        {conLista && m && !guia.ocultas.includes("material") && <ListaDeMaterial material={m} />}
+        {conLista && m && !guia.ocultas.includes("material") && (
+          <ListaDeMaterial material={m} />
+        )}
         {conLista && m?.neopreno && (
           <p className="nota">
-            Neopreno: <strong>{TEXTO_DEL_NEOPRENO[m.neopreno.estado]}</strong> ({umbralesDelNeopreno(m.neopreno.reglamento, m.neopreno.distancia_m)}).
+            Neopreno: <strong>{TEXTO_DEL_NEOPRENO[m.neopreno.estado]}</strong> (
+            {umbralesDelNeopreno(m.neopreno.reglamento, m.neopreno.distancia_m)}
+            ).
           </p>
         )}
         {conNormas && <NormasDeLaCarrera guia={guia} conTitulo={conLista} />}
@@ -1214,12 +1983,19 @@ function HojaMaterial({ guia, parte = "todo" }: { guia: GuiaDeCarrera; parte?: "
   );
 }
 
-function NormasDeLaCarrera({ guia, conTitulo }: { guia: GuiaDeCarrera; conTitulo: boolean }) {
+function NormasDeLaCarrera({
+  guia,
+  conTitulo,
+}: {
+  guia: GuiaDeCarrera;
+  conTitulo: boolean;
+}) {
   return (
     <>
       {conTitulo && (
         <h3 className="normas-titulo">
-          <TriangleAlert size={17} strokeWidth={2.25} /> Lo que puede descalificarte
+          <TriangleAlert size={17} strokeWidth={2.25} /> Lo que puede
+          descalificarte
         </h3>
       )}
       <ul className="normas">
@@ -1239,10 +2015,26 @@ function NormasDeLaCarrera({ guia, conTitulo }: { guia: GuiaDeCarrera; conTitulo
   );
 }
 
-function HojaAlrededores({ guia, mapa, parte }: { guia: GuiaDeCarrera; mapa: string | null; parte: "todo" | "mapa" | "listas" }) {
+function HojaAlrededores({
+  guia,
+  mapa,
+  parte,
+}: {
+  guia: GuiaDeCarrera;
+  mapa: string | null;
+  parte: "todo" | "mapa" | "listas";
+}) {
   const a = guia.alrededores!;
   const ref = cabeceraDeDistancia(a.referencia).toLowerCase();
-  const lista = (titulo: string, Icono: LucideIcon, filas: Array<{ n: number; lugar: (typeof a.hoteles)[number]["lugar"]; extra?: ReactNode }>) =>
+  const lista = (
+    titulo: string,
+    Icono: LucideIcon,
+    filas: Array<{
+      n: number;
+      lugar: (typeof a.hoteles)[number]["lugar"];
+      extra?: ReactNode;
+    }>,
+  ) =>
     filas.length === 0 ? null : (
       <div className="lugares">
         <h3>
@@ -1253,10 +2045,14 @@ function HojaAlrededores({ guia, mapa, parte }: { guia: GuiaDeCarrera; mapa: str
             <span className="num">{f.n}</span>
             <span className="lugar-nombre">
               {f.lugar.nombre}
-              {f.lugar.datos.estrellas ? <small> {"★".repeat(f.lugar.datos.estrellas)}</small> : null}
+              {f.lugar.datos.estrellas ? (
+                <small> {"★".repeat(f.lugar.datos.estrellas)}</small>
+              ) : null}
               {f.extra}
             </span>
-            <span className="lugar-dist">{distanciaEnLaTabla(f.lugar, a.referencia)}</span>
+            <span className="lugar-dist">
+              {distanciaEnLaTabla(f.lugar, a.referencia)}
+            </span>
           </div>
         ))}
       </div>
@@ -1264,20 +2060,41 @@ function HojaAlrededores({ guia, mapa, parte }: { guia: GuiaDeCarrera; mapa: str
   const apertura = (s: (typeof a.supermercados)[number]) =>
     a.dias ? (
       <small className="apertura">
-        <span className={s.dia_antes === "cerrado" ? "cerrado" : ""}>víspera: {s.dia_antes}</span>
-        <span className={s.dia_d === "cerrado" ? "cerrado" : ""}>día D: {s.dia_d}</span>
+        <span className={s.dia_antes === "cerrado" ? "cerrado" : ""}>
+          víspera: {s.dia_antes}
+        </span>
+        <span className={s.dia_d === "cerrado" ? "cerrado" : ""}>
+          día D: {s.dia_d}
+        </span>
       </small>
     ) : null;
   return (
     <>
       {parte !== "listas" ? (
-        <Cabecera n={guia.numeros.alrededores} titulo="Alrededores" icono={MapPin} entradilla={guia.textos.alrededores} />
+        <Cabecera
+          n={guia.numeros.alrededores}
+          titulo="Alrededores"
+          icono={MapPin}
+          entradilla={guia.textos.alrededores}
+        />
       ) : (
-        <Cabecera n={guia.numeros.alrededores} titulo="Compra y salud" icono={ShoppingCart} />
+        <Cabecera
+          n={guia.numeros.alrededores}
+          titulo="Compra y salud"
+          icono={ShoppingCart}
+        />
       )}
-      {parte !== "listas" && mapa && <img className="mapa a-sangre" src={mapa} alt="Mapa de los alrededores de la salida" />}
+      {parte !== "listas" && mapa && (
+        <img
+          className="mapa a-sangre"
+          src={mapa}
+          alt="Mapa de los alrededores de la salida"
+        />
+      )}
       <div className="cuerpo">
-        {parte !== "listas" && <p className="nota">Distancias {ref}, en línea recta.</p>}
+        {parte !== "listas" && (
+          <p className="nota">Distancias {ref}, en línea recta.</p>
+        )}
         <div className="dos-columnas">
           {parte !== "listas" && lista("Dormir", Hotel, a.hoteles)}
           {parte !== "mapa" &&
@@ -1286,16 +2103,27 @@ function HojaAlrededores({ guia, mapa, parte }: { guia: GuiaDeCarrera; mapa: str
               ShoppingCart,
               a.supermercados.map((s) => ({ ...s, extra: apertura(s) })),
             )}
-          {parte !== "mapa" && lista("Farmacias", Pill, a.farmacias.map((s) => ({ ...s, extra: apertura(s) })))}
+          {parte !== "mapa" &&
+            lista(
+              "Farmacias",
+              Pill,
+              a.farmacias.map((s) => ({ ...s, extra: apertura(s) })),
+            )}
           {parte !== "mapa" && lista("Urgencias", Hospital, a.urgencias)}
           {parte !== "mapa" && lista("Transporte", TrainFront, a.estaciones)}
         </div>
         {parte !== "mapa" && (
           <p className="emergencia">
-            <HeartPulse size={18} strokeWidth={2.25} /> Emergencias: <strong>112</strong>
+            <HeartPulse size={18} strokeWidth={2.25} /> Emergencias:{" "}
+            <strong>112</strong>
           </p>
         )}
-        {parte !== "mapa" && <p className="nota">Horarios de OpenStreetMap: pueden no estar al día y cambian en festivos. Confírmalos antes de ir.</p>}
+        {parte !== "mapa" && (
+          <p className="nota">
+            Horarios de OpenStreetMap: pueden no estar al día y cambian en
+            festivos. Confírmalos antes de ir.
+          </p>
+        )}
       </div>
     </>
   );
@@ -1315,21 +2143,30 @@ function HojaCierre({ guia }: { guia: GuiaDeCarrera }) {
         <p className="cierre-texto">{guia.textos.cierre}</p>
         <ul className="cierre-lista">
           <li>
-            <Zap size={16} strokeWidth={2.25} /> Cuánto comer y beber por hora, para tu tiempo y tu calor
+            <Zap size={16} strokeWidth={2.25} /> Cuánto comer y beber por hora,
+            para tu tiempo y tu calor
           </li>
           <li>
-            <Utensils size={16} strokeWidth={2.25} /> Qué comer los días de antes y el desayuno, a tu medida
+            <Utensils size={16} strokeWidth={2.25} /> Qué comer los días de
+            antes y el desayuno, a tu medida
           </li>
           <li>
-            <Route size={16} strokeWidth={2.25} /> Tu ritmo por kilómetro y cómo repartirlo
+            <Route size={16} strokeWidth={2.25} /> Tu ritmo por kilómetro y cómo
+            repartirlo
           </li>
           <li>
-            <CalendarDays size={16} strokeWidth={2.25} /> Las cuatro últimas semanas, día a día
+            <CalendarDays size={16} strokeWidth={2.25} /> Las cuatro últimas
+            semanas, día a día
           </li>
         </ul>
         {boton ? (
           <a className="boton" href={boton}>
-            {c.whatsapp_url ? <MessageCircle size={20} strokeWidth={2.25} /> : <Mail size={20} strokeWidth={2.25} />} Contacta con tu entrenador
+            {c.whatsapp_url ? (
+              <MessageCircle size={20} strokeWidth={2.25} />
+            ) : (
+              <Mail size={20} strokeWidth={2.25} />
+            )}{" "}
+            Contacta con tu entrenador
           </a>
         ) : null}
         {c.whatsapp_url && c.correo_url && (
@@ -1351,52 +2188,158 @@ function HojaCierre({ guia }: { guia: GuiaDeCarrera }) {
 
 /* ── La guía ─────────────────────────────────────────────────────────────── */
 
-export function GuiaCarrera({ guia, formato, mapas, marcaDePrueba, atribucionDelTiempo }: PropsDeLaGuia) {
+export function GuiaCarrera({
+  guia,
+  formato,
+  mapas,
+  marcaDePrueba,
+  atribucionDelTiempo,
+}: PropsDeLaGuia) {
   const g = guia;
   const foto = (i: number) => g.fotos.secciones[i] ?? null;
   const fotoFrase = g.fotos.secciones.at(-1) ?? null;
   const hojas: Hoja[] = [];
-  const conFoto = (f: FotoDeLaGuia | null): ReactNode[] => (f ? [<CreditoDeFoto key="f" foto={f} />] : []);
+  const conFoto = (f: FotoDeLaGuia | null): ReactNode[] =>
+    f ? [<CreditoDeFoto key="f" foto={f} />] : [];
 
   const se = (k: HojaOcultable) => !g.ocultas.includes(k);
   const osm = [ATRIBUCION_OSM];
   // Cada hoja, por su clave; el ORDEN es el de `HOJAS_DE_LA_GUIA` (lib), el mismo que la tabla de la revisión.
   const pintar: Record<HojaDeLaGuia, () => Hoja[]> = {
-    portada: () => [{ clave: "portada", clase: "sin-margen", atrib: conFoto(g.fotos.portada), cuerpo: <Portada guia={g} /> }],
-    carrera: () => [{ clave: "carrera", atrib: conFoto(foto(0)), cuerpo: <HojaCarrera guia={g} /> }],
-    tiempo: () => [{ clave: "tiempo", atrib: atribucionDelTiempo ? [atribucionDelTiempo, "Sol: cálculo propio (NOAA)"] : ["Sol: cálculo propio (NOAA)"], cuerpo: <HojaTiempo guia={g} /> }],
+    portada: () => [
+      {
+        clave: "portada",
+        clase: "sin-margen",
+        atrib: conFoto(g.fotos.portada),
+        cuerpo: <Portada guia={g} />,
+      },
+    ],
+    carrera: () => [
+      {
+        clave: "carrera",
+        atrib: conFoto(foto(0)),
+        cuerpo: <HojaCarrera guia={g} />,
+      },
+    ],
+    tiempo: () => [
+      {
+        clave: "tiempo",
+        atrib: atribucionDelTiempo
+          ? [atribucionDelTiempo, "Sol: cálculo propio (NOAA)"]
+          : ["Sol: cálculo propio (NOAA)"],
+        cuerpo: <HojaTiempo guia={g} />,
+      },
+    ],
     recorrido: () => {
       if (!se("recorrido")) return [];
       // El trazado de OSM (ODbL) se atribuye también al pie; el crédito del mapa va impreso bajo cada mapa.
       const atrib = [
-        ...(g.recorrido.perfiles.some((p) => p.credito.linea === "osm") ? [ATRIBUCION_TRAZADO_OSM] : []),
-        ...(g.recorrido.perfiles.some((p) => p.credito.dem) ? [ATRIBUCION_DEM] : []),
+        ...(g.recorrido.perfiles.some((p) => p.credito.linea === "osm")
+          ? [ATRIBUCION_TRAZADO_OSM]
+          : []),
+        ...(g.recorrido.perfiles.some((p) => p.credito.dem)
+          ? [ATRIBUCION_DEM]
+          : []),
       ];
       if (recorridoPorTramos(g))
-        return g.recorrido.perfiles.map((p, i) => ({ clave: i === 0 ? "recorrido" : `recorrido-${p.tramo}`, atrib, cuerpo: <HojaRecorrido guia={g} formato={formato} tramo={p.tramo} /> }));
-      return [{ clave: "recorrido", atrib, cuerpo: <HojaRecorrido guia={g} formato={formato} /> }];
+        return g.recorrido.perfiles.map((p, i) => ({
+          clave: i === 0 ? "recorrido" : `recorrido-${p.tramo}`,
+          atrib,
+          cuerpo: <HojaRecorrido guia={g} formato={formato} tramo={p.tramo} />,
+        }));
+      return [
+        {
+          clave: "recorrido",
+          atrib,
+          cuerpo: <HojaRecorrido guia={g} formato={formato} />,
+        },
+      ];
     },
     frase: () =>
-      se("frase") && g.textos.frases[0] ? [{ clave: "frase", clase: "sin-margen", atrib: conFoto(fotoFrase), cuerpo: <HojaFrase guia={g} frase={g.textos.frases[0]} foto={fotoFrase} /> }] : [],
-    avituallamientos: () => [{ clave: "avituallamientos", atrib: [], cuerpo: <HojaAvituallamientos guia={g} conComer={false} /> }],
-    comer: () => [{ clave: "comer", atrib: [], cuerpo: <HojaComerSola guia={g} /> }],
-    logistica: () => (se("logistica") ? [{ clave: "logistica", atrib: [], cuerpo: <HojaLogistica guia={g} /> }] : []),
-    dia_d: () => (se("dia_d") ? [{ clave: "dia_d", atrib: [], cuerpo: <HojaDiaD guia={g} /> }] : []),
+      se("frase") && g.textos.frases[0]
+        ? [
+            {
+              clave: "frase",
+              clase: "sin-margen",
+              atrib: conFoto(fotoFrase),
+              cuerpo: (
+                <HojaFrase
+                  guia={g}
+                  frase={g.textos.frases[0]}
+                  foto={fotoFrase}
+                />
+              ),
+            },
+          ]
+        : [],
+    avituallamientos: () => [
+      {
+        clave: "avituallamientos",
+        atrib: [],
+        cuerpo: <HojaAvituallamientos guia={g} conComer={false} />,
+      },
+    ],
+    comer: () => [
+      { clave: "comer", atrib: [], cuerpo: <HojaComerSola guia={g} /> },
+    ],
+    logistica: () =>
+      se("logistica")
+        ? [
+            {
+              clave: "logistica",
+              atrib: [],
+              cuerpo: <HojaLogistica guia={g} />,
+            },
+          ]
+        : [],
+    dia_d: () =>
+      se("dia_d")
+        ? [{ clave: "dia_d", atrib: [], cuerpo: <HojaDiaD guia={g} /> }]
+        : [],
     material: () =>
       normasEnOtraHoja(g, formato)
         ? [
-            { clave: "material", atrib: [], cuerpo: <HojaMaterial guia={g} parte="lista" /> },
-            { clave: "normas", atrib: [], cuerpo: <HojaMaterial guia={g} parte="normas" /> },
+            {
+              clave: "material",
+              atrib: [],
+              cuerpo: <HojaMaterial guia={g} parte="lista" />,
+            },
+            {
+              clave: "normas",
+              atrib: [],
+              cuerpo: <HojaMaterial guia={g} parte="normas" />,
+            },
           ]
         : [{ clave: "material", atrib: [], cuerpo: <HojaMaterial guia={g} /> }],
     alrededores: () =>
       g.alrededores && se("entorno")
         ? [
-            { clave: "alrededores", atrib: mapas.alrededores ? [ATRIBUCION_DEL_MAPA] : osm, cuerpo: <HojaAlrededores guia={g} mapa={mapas.alrededores} parte="mapa" /> },
-            { clave: "compra", atrib: osm, cuerpo: <HojaAlrededores guia={g} mapa={null} parte="listas" /> },
+            {
+              clave: "alrededores",
+              atrib: mapas.alrededores ? [ATRIBUCION_DEL_MAPA] : osm,
+              cuerpo: (
+                <HojaAlrededores
+                  guia={g}
+                  mapa={mapas.alrededores}
+                  parte="mapa"
+                />
+              ),
+            },
+            {
+              clave: "compra",
+              atrib: osm,
+              cuerpo: <HojaAlrededores guia={g} mapa={null} parte="listas" />,
+            },
           ]
         : [],
-    cierre: () => [{ clave: "cierre", clase: "sin-margen", atrib: [], cuerpo: <HojaCierre guia={g} /> }],
+    cierre: () => [
+      {
+        clave: "cierre",
+        clase: "sin-margen",
+        atrib: [],
+        cuerpo: <HojaCierre guia={g} />,
+      },
+    ],
   };
   for (const h of HOJAS_DE_LA_GUIA) hojas.push(...pintar[h.hoja]());
 
@@ -1404,13 +2347,24 @@ export function GuiaCarrera({ guia, formato, mapas, marcaDePrueba, atribucionDel
   return (
     <main className={`guia ${formato}`}>
       {hojas.map((h, i) => (
-        <section key={h.clave} className={`hoja hoja-${h.clave} ${h.clase ?? ""}`} data-hoja={h.clave}>
+        <section
+          key={h.clave}
+          className={`hoja hoja-${h.clave} ${h.clase ?? ""}`}
+          data-hoja={h.clave}
+        >
           {marcaDePrueba && <div className="marca-prueba">{marcaDePrueba}</div>}
           <div className="hoja-dentro">{h.cuerpo}</div>
-          <Pie n={i + 1} total={total} guia={g} extra={[...h.atrib, ...(i === 0 || h.clave === "cierre" ? [] : [INDEPENDIENTE])]} />
+          <Pie
+            n={i + 1}
+            total={total}
+            guia={g}
+            extra={[
+              ...h.atrib,
+              ...(i === 0 || h.clave === "cierre" ? [] : [INDEPENDIENTE]),
+            ]}
+          />
         </section>
       ))}
     </main>
   );
 }
-

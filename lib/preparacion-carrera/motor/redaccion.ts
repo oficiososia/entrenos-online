@@ -30,11 +30,13 @@
 
 import { z } from "zod";
 
-import type { TramoDeAvituallamientos } from "../estrategia-avituallamientos";
+import { textoDelCalentamiento } from "../calentamiento";
+import { recuentoDePuestos, type RecuentoDePuestos, type TramoDeAvituallamientos } from "../estrategia-avituallamientos";
+import { textoDelPlanB } from "../estrategia-de-ritmo";
 import { ponerMarcadores, validarTextoDeIa, MARCADOR, type ContextoDelValidador } from "../frases-prohibidas";
 import { esLlana, terrenoDeLaCarrera } from "../guia-terreno";
 import { MAX_FRASES, type TextosDeLaGuia } from "../guia-textos";
-import { fmtFecha, fmtRango, marcadoresDelPlan } from "../informe";
+import { ejemplosDeRaciones, fmtFecha, fmtRango, marcadoresDelPlan, textoDeLaCarga } from "../informe";
 import type { LuzDeLaCarrera } from "../luz";
 import type {
   CifrasDelInforme,
@@ -114,10 +116,14 @@ export function cifrasParaLaIA(cifras: CifrasDelInforme): CifrasDelInforme {
   if (!plan) return sinBloques;
   const sinEdad = <T extends { motivo: string | null }>(c: T): T => (c.motivo === "menor" ? { ...c, motivo: null } : c);
   const tomas = plan.tomas ? tomasParaLaIA(plan.tomas) : null;
+  // SU salida y las horas de los pasos salen de la logística oficial (las oleadas): como el día D, no van a la IA (P4).
+  const { salida: _s, ...sinSalida } = plan;
+  void _s;
   return {
     ...sinBloques,
     plan: {
-      ...plan,
+      ...sinSalida,
+      ...(plan.pasos ? { pasos: plan.pasos.map((p) => ({ ...p, hora: null })) } : {}),
       cafeina: sinEdad(plan.cafeina),
       carga: { ...plan.carga, tabla: [] },
       comida_previa: { ...plan.comida_previa, tabla: [] },
@@ -238,7 +244,7 @@ export function rasgosDeLaCarrera(
     multitud: (e.participantes_aprox ?? 0) >= 10_000,
     madrugada: o.luz?.salida_antes_del_amanecer === true,
     noche: o.luz?.llegada_despues_de_la_puesta === true,
-    oleadas: /oleada/i.test(`${notaDeSalida(e.notas) ?? ""} ${notas}`),
+    oleadas: (l?.cajones?.oleadas?.length ?? 0) > 1 || /oleada/i.test(`${notaDeSalida(e.notas) ?? ""} ${notas}`),
     geles: puestos.some((p) => p.clases.includes("gel")),
     prevision: o.clima?.origen === "prevision",
   };
@@ -268,12 +274,24 @@ export function marcadoresDeLaCarrera(
   if (dist.texto) m.distancia = dist.texto;
   if (c.hora_salida) m.hora_salida = c.hora_salida;
   if (c.participantes_aprox) m.corredores = `unos ${c.participantes_aprox.toLocaleString("es-ES")}`;
-  if (puestos.length > 0) {
-    m.avituallamientos = String(puestos.length);
-    m.primer_puesto = `el km ${coma(puestos[0]!.km, 1)}`;
+  // POR TIPO (juicio de calidad 29-nov: «12 puestos con agua» eran 9 de agua y 3 de geles).
+  const r = recuentoDePuestos(puestos);
+  if (r.agua > 0) {
+    m.puestos_de_agua = String(r.agua);
+    m.primer_puesto = `el km ${coma(r.km_agua[0]!, 1)}`;
+  } else if (puestos.length > 0) m.primer_puesto = `el km ${coma(puestos[0]!.km, 1)}`;
+  if (r.geles > 0) {
+    m.puntos_de_geles = String(r.geles);
+    m.puestos_con_geles = `km ${listaDeKm(r.km_geles)}`;
   }
-  const conGeles = puestos.filter((p) => p.clases.includes("gel"));
-  if (conGeles.length > 0) m.puestos_con_geles = `km ${conGeles.map((p) => coma(p.km, 1)).join(", ")}`;
+  if (r.solido > 0) m.puestos_con_solido = kmDelSolido(r);
+  const oleadas = l?.cajones?.oleadas ?? [];
+  if (oleadas.length > 1) {
+    const orden = [...oleadas].sort((a, b) => a.hora.localeCompare(b.hora));
+    m.primera_oleada = orden[0]!.hora;
+    m.ultima_oleada = orden.at(-1)!.hora;
+    m.oleadas_n = String(orden.length);
+  }
   if (c.cortes?.resumen) m.corte = c.cortes.resumen.replace(/[.;]\s*$/, "");
   if (l?.salida?.lugar) m.lugar_salida = l.salida.lugar;
   if (l?.meta?.lugar) m.lugar_meta = l.meta.lugar;
@@ -288,6 +306,20 @@ export function marcadoresDeLaCarrera(
   if (clima && clima.aire_min_c !== null && clima.aire_max_c !== null) m.aire = `entre ${coma(clima.aire_min_c, 0)} y ${coma(clima.aire_max_c, 0)} °C`;
   if (clima?.agua_c != null) m.agua = `${coma(clima.agua_c, 1)} °C`;
   return m;
+}
+
+/** «16,2, 25,8 y 34». */
+export function listaDeKm(kms: readonly number[]): string {
+  const t = kms.map((k) => coma(k, 1));
+  return t.length <= 1 ? (t[0] ?? "") : `${t.slice(0, -1).join(", ")} y ${t.at(-1)}`;
+}
+
+/** Lo sólido: «desde el km 23» si lo dan todos los puestos de agua desde ahí; si no, «en el km 23 y 33,1». */
+export function kmDelSolido(r: RecuentoDePuestos): string {
+  const desde = r.km_solido[0]!;
+  const siguientes = r.km_agua.filter((k) => k >= desde - 1e-9);
+  const todos = r.km_solido.length > 1 && siguientes.length === r.km_solido.length && siguientes.every((k, i) => Math.abs(k - r.km_solido[i]!) < 1e-9);
+  return todos ? `desde el km ${coma(desde, 1)}` : `en el km ${listaDeKm(r.km_solido)}`;
 }
 
 /**
@@ -308,7 +340,20 @@ export function marcadoresDe(e: { entradas: Pick<EntradasDelInforme, "carrera">;
  * la IA del informe PERSONAL no los ve (DISENO-chatbot-y-entorno.md §3, P4).
  * La de la guía sí: allí todo es público e igual para todos.
  */
-const FUERA_DE_LA_IA_PERSONAL: readonly string[] = ["lugar_salida", "lugar_meta", "dorsal_lugar", "dorsal_dias", "amanecer", "puesta"];
+const FUERA_DE_LA_IA_PERSONAL: readonly string[] = [
+  "lugar_salida",
+  "lugar_meta",
+  "dorsal_lugar",
+  "dorsal_dias",
+  "amanecer",
+  "puesta",
+  "oleada",
+  "marca_oleada",
+  "hora_oficial",
+  "primera_oleada",
+  "ultima_oleada",
+  "oleadas_n",
+];
 
 /** Los marcadores que puede usar la IA en esta estructura (los de `marcadoresDe`, salvo P4 en el personal). */
 export function marcadoresParaLaIA(e: { entradas: Pick<EntradasDelInforme, "carrera" | "alcance">; cifras: CifrasDelInforme | null }): Record<string, string> {
@@ -422,8 +467,13 @@ function textosDePartida(b: BaseDeLaRedaccion, m: Record<string, string>): Parti
   if (alcanceDeLasEntradas(b.entradas) === "generico") return guia;
   const fuera: Partial<Record<ClaveDeSeccion, string>> = b.cifras.plan ? { ...piezasDelInforme(b.cifras.plan, foto) } : {};
   for (const k of DE_LA_GUIA_EN_EL_PERSONAL) if (guia[k]) fuera[k] = guia[k];
+  // El día D del informe cuenta desde SU oleada (juicio de calidad 29-nov, bloqueante 1): nunca «muévelo tú».
+  if (b.cifras.plan?.salida?.oleada && hay(m, "oleada", "hora_salida", "marca_oleada")) fuera.dia_d = DIA_D_DE_SU_OLEADA;
   return fuera;
 }
+
+const DIA_D_DE_SU_OLEADA =
+  "Sales en la oleada {{oleada}}, a las {{hora_salida}}: es la de {{marca_oleada}}. Todas estas horas cuentan desde ahí; si acreditaste otra marca, manda la oleada de tu dorsal.";
 
 function seccionDe(clave: ClaveDeSeccion, alcance: Alcance, crudo: string, m: Record<string, string>, foto: CarreraDeLasPiezas | undefined, origen: "ia" | "reglas"): SeccionDelInforme {
   return {
@@ -642,19 +692,38 @@ function piezasDelInforme(plan: PlanDelInforme, carrera: CarreraDeLasPiezas): Re
   // La prueba
   t.prueba.push("Manda el reglamento oficial de la organización: revisa cortes, material y reglas antes de la salida.");
 
-  // Avituallamientos
+  // Avituallamientos: POR TIPO (juicio de calidad 29-nov) y, si lleva lo suyo, por su causa real.
   const av = plan.avituallamientos;
   if (!av.publicados) t.avituallamientos.push("La organización aún no ha publicado dónde están los puestos: lleva lo que vayas a tomar y revisa la guía del atleta.");
   for (const tr of av.tramos) {
     if (tr.puestos.length === 0) continue;
-    const largo = tr.hueco_mas_largo;
+    const r = tr.recuento ?? recuentoDePuestos(tr.puestos);
     const donde = tr.tramo === "bici" ? "en la bici" : "a pie";
-    t.avituallamientos.push(
-      `${tr.puestos.length} puestos ${donde}${largo ? `; el hueco más largo, del km ${coma(largo.desde_km, 1)} al ${coma(largo.hasta_km, 1)}${largo.min ? ` (${fmtRango(largo.min, "min")})` : ""}` : ""}.`,
-    );
+    const partes: string[] = [];
+    if (r.agua > 0) partes.push(`${r.agua} ${r.agua === 1 ? "puesto" : "puestos"} de agua ${donde}, el primero en el km ${coma(r.km_agua[0]!, 1)}`);
+    else partes.push(`${r.total} ${r.total === 1 ? "puesto" : "puestos"} ${donde}, sin agua publicada`);
+    if (r.geles > 0) partes.push(`geles en ${r.geles === 1 ? "el km" : "los km"} ${listaDeKm(r.km_geles)}`);
+    if (r.solido > 0) partes.push(`algo sólido ${kmDelSolido(r)}`);
+    t.avituallamientos.push(`${partes.join("; ")}.`.replace(/^./, (x) => x.toUpperCase()));
+    const largo = tr.hueco_mas_largo;
+    if (largo) t.avituallamientos.push(`El tramo más largo sin puesto va del km ${coma(largo.desde_km, 1)} al ${coma(largo.hasta_km, 1)}${largo.min ? ` (${fmtRango(largo.min, "min")})` : ""}.`);
   }
   t.avituallamientos.push("Agua: según la sed en cada puesto.");
-  if (av.llevar_propio) t.avituallamientos.push("Lleva tus propios hidratos (los que ya probaste): los puestos no cubren todo lo que toca.");
+  const tomasPropias = plan.tomas?.estado === "plan" && plan.tomas.tramos.some((x) => x.tomas.some((y) => y.de === "propio"));
+  if (tomasPropias) {
+    t.avituallamientos.push(
+      `Los geles de tu plan los llevas tú: son los que has probado en tus entrenos${(plan.tomas?.carrera ?? []).some((c) => !c.cuenta) ? "; los de la carrera no cuentan si no los has probado" : ""}.`,
+    );
+  } else if (av.llevar_propio) {
+    const por = av.llevar_propio_por;
+    t.avituallamientos.push(
+      por === "hueco_largo"
+        ? "Hay un tramo largo sin puesto: lleva tus propios hidratos, los que ya probaste."
+        : por === "sin_hidratos"
+          ? "Los puestos no dan hidratos: lleva los tuyos, los que ya probaste."
+          : "Lleva tus propios hidratos, los que ya probaste: los puestos no cubren lo que toca.",
+    );
+  }
 
   // Comer y beber
   const h = plan.hidratos;
@@ -667,26 +736,36 @@ function piezasDelInforme(plan: PlanDelInforme, carrera: CarreraDeLasPiezas): Re
         : `Hidratos: ${m.hidratos}, en tomas pequeñas desde el principio.`,
     );
     if (h.dos_fuentes && h.ratio_fructosa_glucosa) t.nutricion.push(`Por encima de 60 g/h, mezcla glucosa y fructosa (${h.ratio_fructosa_glucosa}).`);
-    if (h.recortado_por === "intestino") t.nutricion.push("Sin haber entrenado el estómago a más de 60 g/h, no pases de esa cifra.");
+    if (h.segun_entreno && h.segun_entreno !== "mas_de_60") t.nutricion.push("La banda va con lo que ya tomas en tus entrenos: si quieres más, súbelo antes en tiradas largas, no el día de la carrera.");
+    else if (h.recortado_por === "intestino") t.nutricion.push("Sin haber entrenado el estómago a más de 60 g/h, no pases de esa cifra.");
   }
   if (plan.bebida.banda) t.nutricion.push(BEBIDA[plan.bebida.banda]!);
   else if (plan.bebida.motivo === "menos_de_60_min") t.nutricion.push("En una prueba de esta duración no hace falta un plan de bebida: bebe si tienes sed.");
   if (plan.sodio.banda) t.nutricion.push(SODIO[plan.sodio.banda]!);
   const c = plan.comida_previa;
+  // Sin peso (pc-reglas-1.2): en gramos y con ejemplos.
+  const desayuno = ejemplosDeRaciones(c.raciones, "desayuno");
   t.nutricion.push(
-    `Comida previa: ${fmtRango(c.gkg, "g de hidratos por kilo")}, ${fmtRango(c.horas, "h")} antes${c.desde && c.hasta ? ` (entre las ${c.desde} y las ${c.hasta})` : ""}, baja en grasa, proteína y fibra.`,
+    `Comida previa: ${c.g ? fmtRango(c.g, "g de hidratos") : "rica en hidratos"}, ${fmtRango(c.horas, "h")} antes${c.desde && c.hasta ? ` (entre las ${c.desde} y las ${c.hasta})` : ""}, baja en grasa, proteína y fibra${desayuno ? `; por ejemplo, ${desayuno}` : ""}. Que sea lo que ya probaste antes de una tirada larga.`,
   );
   if (c.sin_comer_antes_de_nadar_min) t.nutricion.push(`Nada de comer en los ${c.sin_comer_antes_de_nadar_min} min antes de nadar.`);
   if (plan.carga.aplica) {
-    t.nutricion.push(`Carga: ${fmtRango(plan.carga.gkg_dia, "g por kilo y día")} las ${fmtRango(plan.carga.horas, "h")} previas; es hidrato dentro de lo que comes, no recortes el resto.`);
+    const comida = ejemplosDeRaciones(plan.carga.raciones, "comida", 2);
+    const entreHoras = ejemplosDeRaciones(plan.carga.raciones, "tentempie");
+    t.nutricion.push(
+      `Carga, las ${fmtRango(plan.carga.horas, "h")} previas: ${textoDeLaCarga(plan.carga)}${comida ? `; una comida puede ser ${comida}, con pan` : ""}${entreHoras ? `; entre horas, ${entreHoras}` : ""}. Es hidrato dentro de lo que comes, no recortes el resto, y menos fibra esos días.`,
+    );
   } else {
     t.nutricion.push("Sin carga de hidratos: en una prueba de esta duración basta tu comida normal, rica en hidratos.");
   }
+  const cafeTomas = plan.tomas?.cafeina.total_mg ?? 0;
+  const condiciones = `solo si ya la probaste en entrenos${plan.cafeina.solo_si_adulto ? " y eres mayor de edad" : ""}. Nunca en embarazo o lactancia, ni con una afección cardiaca o de ansiedad.`;
   if (plan.cafeina.aplica && m.cafeina) {
     // R11 + P3/P4 (29-nov): la de antes de la salida, con lo que deja el tope de toda la carrera tras las tomas.
-    t.nutricion.push(
-      `Cafeína, opcional: ${m.cafeina} unos ${plan.cafeina.minutos_antes} min antes de la salida${(plan.tomas?.cafeina.total_mg ?? 0) > 0 ? ", y la de tus tomas solo en la segunda mitad" : ""}, solo si ya la probaste en entrenos${plan.cafeina.solo_si_adulto ? " y eres mayor de edad" : ""}. Nunca en embarazo o lactancia, ni con una afección cardiaca o de ansiedad.`,
-    );
+    t.nutricion.push(`Cafeína, opcional: ${m.cafeina} unos ${plan.cafeina.minutos_antes} min antes de la salida${cafeTomas > 0 ? ", y la de tus tomas solo en la segunda mitad" : ""}, ${condiciones}`);
+  } else if (plan.cafeina.aplica && cafeTomas > 0) {
+    // Las tomas ya llegan al tope (juicio de calidad 29-nov): ese día no hay más cafeína que la de los geles.
+    t.nutricion.push(`Cafeína: la de tus geles, solo en la segunda mitad (${cafeTomas} mg, el tope de todo el día): ese día, el café del desayuno, descafeinado; ${condiciones}`);
     // Los avisos de §2.3 (VALIDACION-SALUD-CONSUMO) NO van en la prosa: son frases fijas que los dos pintores
     // ponen junto a la cafeína (`avisosDeLaCafeina`); aquí saldrían dos veces en la misma hoja.
   }
@@ -722,6 +801,10 @@ function piezasDelInforme(plan: PlanDelInforme, carrera: CarreraDeLasPiezas): Re
     if (r.objetivo_mas_rapido_que_la_marca) t.gestion.push("Tu objetivo es más rápido que lo que da tu marca: háblalo con tu entrenador antes de salir a por él.");
     if (r.objetivo_mas_lento_que_la_marca) t.gestion.push("Tu objetivo es más lento de lo que indica tu marca reciente: el plan va a tu objetivo.");
     if (r.ajuste_calor) t.gestion.push(`Calor previsto: el rango ya va ${fmtRango(r.ajuste_calor.pct, "%", 1)} más lento; en populares puede ser más.`);
+    const cada = plan.pasos?.find((p) => p.tipo === "km")?.km;
+    if ((plan.pasos?.length ?? 0) > 1) t.gestion.push(`Lleva tus pasos${cada ? ` de cada ${coma(cada, 1)} km` : ""} y de la media: mira el reloj en cada uno, no en cada zancada.`);
+    // El plan B (R8): una frase por clave, un sitio (`textoDelPlanB`).
+    if (plan.plan_b) for (const k of plan.plan_b.claves) t.gestion.push(textoDelPlanB(k, plan.plan_b));
   } else if (r.motivo === "sin_marca_ni_objetivo") {
     t.gestion.push("Sin marca reciente ni objetivo no damos ritmo: con una marca de los últimos dos meses te damos un rango.");
   }
@@ -733,6 +816,8 @@ function piezasDelInforme(plan: PlanDelInforme, carrera: CarreraDeLasPiezas): Re
     );
     t.gestion.push(`Al bajar de la bici, el primer kilómetro un ${plan.bici.primer_km_mas_lento_pct} % más lento de lo que pretendes correr.`);
   }
+  // El calentamiento (CA): una frase, la de `textoDelCalentamiento`.
+  if (plan.calentamiento) t.gestion.push(textoDelCalentamiento(plan.calentamiento));
 
   // El tiempo
   if (plan.clima.origen === "prevision") t.tiempo.push("Previsión para el día de la carrera: puede cambiar todavía; sigue las banderas de la organización.");
@@ -874,12 +959,12 @@ const RECORRIDO: readonly Plantilla[] = [
 
 const AVITUALLAMIENTOS: readonly Plantilla[] = [
   {
-    si: (r, m) => r.geles && hay(m, "avituallamientos", "primer_puesto"),
-    texto: "Hay {{avituallamientos}} puntos publicados; el primero está en {{primer_puesto}}. Los marcados con gel dan geles: si vas a tomarlos, que sean como los que ya probaste.",
+    si: (r, m) => r.geles && hay(m, "puestos_de_agua", "primer_puesto", "puntos_de_geles", "puestos_con_geles"),
+    texto: "Hay {{puestos_de_agua}} puestos de agua, el primero en {{primer_puesto}}, y {{puntos_de_geles}} de geles ({{puestos_con_geles}}). Si vas a tomar los de la carrera, que sean como los que ya probaste.",
   },
   {
-    si: (_r, m) => hay(m, "avituallamientos", "primer_puesto"),
-    texto: "Hay {{avituallamientos}} puntos publicados; el primero está en {{primer_puesto}}. En carrera, nada que no hayas probado antes en un entreno.",
+    si: (_r, m) => hay(m, "puestos_de_agua", "primer_puesto"),
+    texto: "Hay {{puestos_de_agua}} puestos de agua; el primero está en {{primer_puesto}}. En carrera, nada que no hayas probado antes en un entreno.",
   },
   { texto: "Tal como los publica la organización. En carrera, nada que no hayas probado antes en un entreno." },
 ];
@@ -900,11 +985,15 @@ const LOGISTICA: readonly Plantilla[] = [
 
 const DIA_D: readonly Plantilla[] = [
   {
-    si: (r, m) => r.oleadas && hay(m, "hora_salida"),
-    texto: "La salida va por oleadas: estas horas cuentan desde la primera, a las {{hora_salida}}. Si sales en otra, mueve todo el reloj lo mismo.",
+    si: (r, m) => r.oleadas && hay(m, "primera_oleada", "ultima_oleada"),
+    texto: "La salida va por oleadas, de las {{primera_oleada}} a las {{ultima_oleada}}: la tuya es la de la marca que acreditaste. Las horas de abajo cuentan desde la salida de tu oleada.",
   },
-  { si: (r) => r.madrugada, texto: "Se sale antes de que amanezca: prepara la ropa y la bolsa la noche anterior y deja el despertador puesto con margen." },
-  { si: (_r, m) => hay(m, "hora_salida"), texto: "Todo cuenta hacia atrás desde la salida, a las {{hora_salida}}. Las horas de la organización mandan; las demás son una guía general." },
+  {
+    si: (r, m) => r.oleadas && !hay(m, "primera_oleada"),
+    texto: "La salida va por oleadas: la tuya depende de la marca que acreditaste. Las horas de abajo cuentan desde la salida de tu oleada.",
+  },
+  { si: (r) => r.madrugada && !r.oleadas, texto: "Se sale antes de que amanezca: prepara la ropa y la bolsa la noche anterior y deja el despertador puesto con margen." },
+  { si: (r, m) => !r.oleadas && hay(m, "hora_salida"), texto: "Todo cuenta hacia atrás desde la salida, a las {{hora_salida}}. Las horas de la organización mandan; las demás son una guía general." },
   { texto: "Las horas de la organización mandan; las demás son una guía general." },
 ];
 
@@ -1004,6 +1093,7 @@ export const TODAS_LAS_PLANTILLAS: readonly string[] = [
   ...[TITULARES, SUBTITULARES, ENTRADILLAS, PARRAFO_RECORRIDO, PARRAFO_AMBIENTE, PARRAFO_CORTE, TIEMPO, RECORRIDO, AVITUALLAMIENTOS, COMER_Y_BEBER, LOGISTICA, DIA_D, ALREDEDORES, CIERRE]
     .flat()
     .map((p) => p.texto),
+  DIA_D_DE_SU_OLEADA,
   ...FRASES.map((f) => f.texto),
 ];
 

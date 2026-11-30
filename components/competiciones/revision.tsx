@@ -76,9 +76,27 @@ import type { PlanoParaPintar } from "@/lib/preparacion-carrera/mapa/plano";
 import type { PlanDelInforme } from "@/lib/preparacion-carrera/plan";
 import { cn } from "@/lib/utils";
 
-import { BLOQUE_DE_CIFRAS, CAMBIO_DE_TEXTO, CAMBIO_MATERIAL, CANAL, DECISION_D7, ESTADO_DE_VERSION, FASE, fmtDiaCorto, fmtMomento, MODO_D7, PREGUNTA, RESULTADO, ROTULOS_DE_RESPUESTA, rotuloDeRechazo } from "./etiquetas";
+import {
+  BLOQUE_DE_CIFRAS,
+  CAMBIO_DE_TEXTO,
+  CAMBIO_MATERIAL,
+  CANAL,
+  DECISION_D7,
+  ESTADO_DE_VERSION,
+  etiquetaDelParametro,
+  FASE,
+  fmtDiaCorto,
+  fmtMomento,
+  MODO_D7,
+  PREGUNTA,
+  RESULTADO,
+  ROTULOS_DE_RESPUESTA,
+  rotuloDeRechazo,
+} from "./etiquetas";
 import type { FilaDelHistorial } from "./historial";
 import { MarcarComoEntregado } from "./acciones-del-pdf";
+import { ParaEnviarTu } from "./para-enviar-tu";
+import { avisosQueFirma, cifrasQueFirma } from "./resumen-de-aprobar";
 import { abrirElInforme, InformeA4 } from "./informe-a4";
 import { filasDeCifras, filasDeLasTomas, InformeDenso, textoDeLosAvisos, TrazaCorta, valorDeCifra, type AccionDeLasTomas } from "./informe-denso";
 import { EditorDeProductos, ElegirCafeina, mismosProductos, type SiNo } from "./productos-elegidos";
@@ -165,6 +183,10 @@ export interface DatosDeLaRevision {
   politicaPrivacidadUrl?: string | null;
   /** Los mapas del recorrido (`leerMapasDeLaFila`, en el servidor): el A4 de la revisión los pinta como /imprimir. */
   mapas?: readonly PlanoParaPintar[] | null;
+  /** ¿Le llega por CORREO (una petición o una guía)? Lo manda el entrenador: «Para enviar tú» tras aprobar (decisión del dueño, 29-nov). */
+  porCorreo?: boolean;
+  /** ¿Está apuntado el envío por correo de la versión aprobada? */
+  correoEnviado?: boolean;
 }
 
 type Pestana = "vista" | "cifras" | "secciones" | "historial" | "chat";
@@ -186,6 +208,9 @@ function DiasQueFaltan({ dias, urge, d7Aplica }: { dias: number; urge: boolean; 
   if (!d7Aplica) return <span> · {dias === 0 ? "hoy" : dias === 1 ? "falta 1 día" : `faltan ${dias} días`}</span>;
   return <span className={cn(" font-mono", urge && "font-semibold text-destructive")}> · D-{dias}</span>;
 }
+
+/** Los modos de la D-7 en la hoja de aprobar: «Revisar» primero (P-1 del dueño, privacidad por defecto). */
+export const ORDEN_DE_LA_D7: readonly ModoD7[] = ["revisar", "sola_si_no_cambia", "sin_d7"];
 
 /* ── Piezas ───────────────────────────────────────────────────────────────── */
 
@@ -443,13 +468,13 @@ function EditorDeParametros({
                 setValor(String(p.valor));
               }}
             >
-              {p.clave.replace(/_/g, " ")}
+              {etiquetaDelParametro(p.regla, p.clave)}
             </OptionButton>
           ))}
         </div>
         {elegido ? (
           <div className="flex items-center gap-2">
-            <Input inputMode="decimal" value={valor} onChange={(e) => setValor(e.target.value)} className="h-11 w-32 tabular-nums" aria-label={elegido.clave} disabled={pendiente} />
+            <Input inputMode="decimal" value={valor} onChange={(e) => setValor(e.target.value)} className="h-11 w-32 tabular-nums" aria-label={etiquetaDelParametro(elegido.regla, elegido.clave)} disabled={pendiente} />
             <span className="text-xs tabular-nums text-muted-foreground">
               {elegido.min}–{elegido.max} · por defecto {elegido.porDefecto}
             </span>
@@ -499,6 +524,12 @@ function HojaDeAprobar({
   const validas = datos.validador?.validas ?? conTexto - conRechazo;
   const cambios = textoFrenteALaEntregada(v.comparacion, v.cambios);
   const material = datos.material?.material ? datos.material.motivos.map((m) => CAMBIO_MATERIAL[m]).join(" · ") : null;
+  // Lo que FIRMA (juicio 29-nov #9): las cifras clave y los avisos activos; con avisos, «Aprobar» espera a «Lo he visto».
+  const plan = (v.cifras?.plan ?? null) as PlanDelInforme | null;
+  const firma = !soloEntregar && plan && v.cifras ? cifrasQueFirma(plan, v.cifras, v.foto) : [];
+  const avisos = !soloEntregar && v.cifras ? avisosQueFirma(plan, v.cifras) : [];
+  const [visto, setVisto] = React.useState(false);
+  const faltaVer = avisos.length > 0 && !visto;
 
   const conPdf = canales.includes("pdf");
   const otros = canales.filter((c) => c !== "pdf");
@@ -542,12 +573,43 @@ function HojaDeAprobar({
         <DialogHeader>
           <DialogTitle>{soloEntregar ? `Entregar v${v.n}` : `Aprobar v${v.n}`}</DialogTitle>
         </DialogHeader>
+        {firma.length > 0 ? (
+          <table className="w-full text-sm" aria-label="Lo que apruebas">
+            <caption className="pb-1 text-left text-xs font-medium uppercase tracking-wide text-muted-foreground">Lo que apruebas</caption>
+            <tbody>
+              {firma.map((f) => (
+                <tr key={f.dato} className="border-t border-border">
+                  <th scope="row" className="py-1.5 pr-3 text-left font-medium text-muted-foreground">
+                    {f.dato}
+                  </th>
+                  <td className="py-1.5 font-semibold tabular-nums" data-cifra={f.dato}>
+                    {f.valor}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        ) : null}
+        {avisos.length > 0 ? (
+          <div role="note" aria-label="Avisos" className="flex flex-col gap-1.5 rounded-md border border-amber-500/60 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:bg-amber-950/30 dark:text-amber-200">
+            <p className="font-semibold">⚠ Avisos de esta versión</p>
+            <ul className="list-disc pl-5">
+              {avisos.map((a) => (
+                <li key={a}>{a}</li>
+              ))}
+            </ul>
+            <label className="flex min-h-11 items-center gap-2 font-medium">
+              <input type="checkbox" className="size-5" checked={visto} disabled={pendiente} onChange={(e) => setVisto(e.target.checked)} />
+              Lo he visto
+            </label>
+          </div>
+        ) : null}
         <table className="w-full text-sm">
           <tbody>
             {!soloEntregar ? (
               <>
                 <tr className="border-t border-border">
-                  <th scope="row" className="py-2 pr-3 text-left font-medium text-muted-foreground">Validador</th>
+                  <th scope="row" className="py-2 pr-3 text-left font-medium text-muted-foreground">Validador (forma del texto)</th>
                   <td className={cn("py-2", conRechazo > 0 && "text-destructive")}>
                     {conRechazo > 0 ? `✗ ${conRechazo}` : "✓"} {validas} de {conTexto}
                   </td>
@@ -575,7 +637,7 @@ function HojaDeAprobar({
                   <th scope="row" className="py-2 pr-3 text-left font-medium text-muted-foreground">D-7</th>
                   <td className="py-2">
                     <div role="radiogroup" aria-label="D-7" className="flex flex-wrap gap-1.5">
-                      {(Object.keys(MODO_D7) as ModoD7[]).map((m) => (
+                      {ORDEN_DE_LA_D7.map((m) => (
                         <OptionButton key={m} selected={modo === m} disabled={pendiente} onClick={() => setModo(m)}>
                           {MODO_D7[m]}
                         </OptionButton>
@@ -602,6 +664,7 @@ function HojaDeAprobar({
                       {c.motivo ? <span className="text-xs text-muted-foreground">{c.motivo}</span> : null}
                     </label>
                   ))}
+                  {datos.porCorreo ? <span className="text-xs text-muted-foreground">Correo: lo envías tú tras aprobar («Para enviar tú»).</span> : null}
                 </div>
               </td>
             </tr>
@@ -614,10 +677,10 @@ function HojaDeAprobar({
             </Button>
           ) : (
             <>
-              <Button variant="outline" size="lg" className="min-h-11" disabled={pendiente || datos.conflictos.length > 0 || conRechazo > 0} onClick={() => hacer(false)}>
+              <Button variant="outline" size="lg" className="min-h-11" disabled={pendiente || faltaVer || datos.conflictos.length > 0 || conRechazo > 0} onClick={() => hacer(false)}>
                 Solo aprobar
               </Button>
-              <Button size="lg" className="min-h-11" disabled={pendiente || datos.conflictos.length > 0 || conRechazo > 0 || canales.length === 0} onClick={() => hacer(true)}>
+              <Button size="lg" className="min-h-11" disabled={pendiente || faltaVer || datos.conflictos.length > 0 || conRechazo > 0 || canales.length === 0} onClick={() => hacer(true)}>
                 {rotulo}
               </Button>
             </>
@@ -714,6 +777,47 @@ export function textoFrenteALaEntregada(c: ComparacionConLaEntregada | null, cam
 export function visibilidadEnLaTabla(s: Pick<SeccionDelInforme, "clave" | "visible">, sinDatos: readonly string[]): "visible" | "oculta" | "sin_datos" {
   if (s.visible === false) return "oculta";
   return sinDatos.includes(s.clave) ? "sin_datos" : "visible";
+}
+
+/** Lo que cuesta, más o menos, una versión nueva con IA (la prosa; las cifras son gratis). */
+export const COSTE_DE_REGENERAR = "~0,06 $";
+
+/**
+ * «Regenerar» con confirmación (juicio 29-nov #4): una versión nueva con IA cuesta
+ * dinero y no se lanza de un toque. El diálogo de la app (`AlertDialog`).
+ */
+export function Regenerar({ disabled, regenerar }: { disabled: boolean; regenerar: () => void }) {
+  const [abierto, setAbierto] = React.useState(false);
+  return (
+    <>
+      <Button variant="outline" size="lg" className="min-h-11" disabled={disabled} onClick={() => setAbierto(true)}>
+        Regenerar
+      </Button>
+      <AlertDialog open={abierto} onOpenChange={setAbierto}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>¿Regenerar?</AlertDialogTitle>
+            <AlertDialogDescription>Generar una versión nueva con IA ({COSTE_DE_REGENERAR}).</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel size="lg" className="min-h-11">
+              Cancelar
+            </AlertDialogCancel>
+            <AlertDialogAction
+              size="lg"
+              className="min-h-11"
+              onClick={() => {
+                setAbierto(false);
+                regenerar();
+              }}
+            >
+              Generar
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </>
+  );
 }
 
 /**
@@ -854,6 +958,8 @@ export function Revision({
   // «Entregar ▸» solo si hay algo más que el PDF (el PDF ya tiene su botón en la barra).
   const hayOtroCanal = datos.canales.some((c) => c.disponible && c.canal !== "pdf");
   const conPdf = datos.canales.some((c) => c.disponible && c.canal === "pdf");
+  // Aprobada y por correo, sin apuntar el envío: «Para enviar tú» (decisión del dueño, 29-nov).
+  const paraEnviar = datos.porCorreo && datos.correo && !datos.correoEnviado && !!v && datos.imprimir === v.n && (v.estado === "aprobada" || v.estado === "entregada") ? datos.correo : null;
   const marcarPdf = !!v && datos.imprimir === v.n && conPdf && !datos.pdfEntregado && (aprobada || pdfAbierto || !hayOtroCanal);
 
   /** La versión `v` aprobada, en una pestaña ya abierta, con el diálogo de imprimir. */
@@ -880,9 +986,7 @@ export function Revision({
       ) : null}
       {!esSolicitud && v && (editable || v.estado === "error" || v.estado === "generando") ? (
         <>
-          <Button variant="outline" size="lg" className="min-h-11" disabled={pendiente} onClick={() => generar("regenerar")}>
-            Regenerar
-          </Button>
+          <Regenerar disabled={pendiente} regenerar={() => generar("regenerar")} />
           <Descartar n={v.n} disabled={pendiente} descartar={() => accion(() => descartarAction(datos.informeId, v.n))} />
         </>
       ) : null}
@@ -1290,6 +1394,18 @@ export function Revision({
         {datos.rechazo ? <p className="text-sm text-muted-foreground">Rechazado: «{datos.rechazo}»</p> : null}
         <div className="hidden xl:block">{barra}</div>
       </header>
+
+      {paraEnviar && v ? (
+        <ParaEnviarTu
+          informeId={datos.informeId}
+          n={v.n}
+          correo={paraEnviar}
+          descargarPdf={() => {
+            const w = abrirVentanaEnBlanco();
+            if (w) guardarPdf(w);
+          }}
+        />
+      ) : null}
 
       <nav aria-label="Revisión" className="flex gap-1 xl:hidden">
         {PESTANAS.map(([p, rotulo]) => (

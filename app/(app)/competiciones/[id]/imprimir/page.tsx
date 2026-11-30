@@ -8,6 +8,7 @@ import { ATRIBUCION_OPEN_METEO } from "@/lib/meteo/open-meteo";
 import { esUuid } from "@/lib/grupo-chat/validar";
 import { politicaPrivacidadUrl } from "@/lib/intervals/oauth";
 import { todayIso } from "@/lib/periodization/utils";
+import { nombreVisibleDelEntrenador } from "@/lib/preparacion-carrera/guia-carrera";
 import { leerMapasDelInforme } from "@/lib/preparacion-carrera/mapa/mapa-base-queries";
 import { versionVigente } from "@/lib/preparacion-carrera/motor/ciclo";
 import { leerExpediente, leerVersion, type VersionEntera } from "@/lib/preparacion-carrera/motor/queries";
@@ -30,7 +31,7 @@ import { createClient } from "@/lib/supabase/server";
  */
 
 export default async function ImprimirPage({ params }: { params: Promise<{ id: string }> }) {
-  await requireCoachPage();
+  const user = await requireCoachPage();
   const { id } = await params;
   if (!esUuid(id)) notFound();
   const supabase = await createClient();
@@ -83,7 +84,7 @@ export default async function ImprimirPage({ params }: { params: Promise<{ id: s
           fecha: version.aprobada_at?.slice(0, 10) ?? null,
           hoy: version.aprobada_at?.slice(0, 10) ?? todayIso(),
           para: d.tipo === "atleta" || d.tipo === "externo" ? d.nombre : null,
-          entrenador: (await getCurrentProfile())?.display_name?.trim() || null,
+          entrenador: nombreVisibleDelEntrenador((await getCurrentProfile())?.display_name, user.email),
           entorno: final.entradas.entorno ?? null,
           atribucionDelTiempo: ATRIBUCION_OPEN_METEO,
           mapas,

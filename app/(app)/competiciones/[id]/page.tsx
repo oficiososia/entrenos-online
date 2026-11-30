@@ -11,7 +11,7 @@ import { politicaPrivacidadUrl } from "@/lib/intervals/oauth";
 import { todayIso } from "@/lib/periodization/utils";
 import { leerChatDelAtleta } from "@/lib/preparacion-carrera/chat-del-atleta";
 import { correoDeEntregaParaVer, correoDeLaGuiaParaVer } from "@/lib/preparacion-carrera/correo-html";
-import { enElOrdenDeLaGuia, seccionesSinDatos } from "@/lib/preparacion-carrera/guia-carrera";
+import { enElOrdenDeLaGuia, nombreVisibleDelEntrenador, seccionesSinDatos } from "@/lib/preparacion-carrera/guia-carrera";
 import { fmtFecha } from "@/lib/preparacion-carrera/informe";
 import type { CifrasDelInforme, EntradasDelInforme, SeccionDelInforme } from "@/lib/preparacion-carrera/modelo";
 import { comparacionConLaEntregada, esEditable, MODO_D7_POR_DEFECTO, versionAbierta, versionVigente } from "@/lib/preparacion-carrera/motor/ciclo";
@@ -118,7 +118,8 @@ export default async function ExpedientePage({
   const d7Aplica = aplicaLaD7(e.tipo, e.d7_modo, e.estado === "listo");
   const foto = version?.entradas?.carrera ?? null;
   const fechaD7 = d7Aplica && x.carrera.fecha ? fmtFecha(new Date(Date.parse(`${x.carrera.fecha}T12:00:00Z`) - 7 * 86_400_000).toISOString().slice(0, 10)) : null;
-  const entrenador = (await getCurrentProfile())?.display_name?.trim() || null;
+  // Su NOMBRE, nunca su correo (juicio 29-nov: el `display_name` por defecto es la parte local del correo).
+  const entrenador = nombreVisibleDelEntrenador((await getCurrentProfile())?.display_name, user.email);
   const paraVer = foto ? { base: process.env.NEXT_PUBLIC_ATHLETE_APP_URL ?? "https://{app-del-atleta}", carrera: foto, responsable: entrenador, hoy, secciones } : null;
   const correo = !paraVer ? null : x.destinatario.tipo === "peticion" ? correoDeEntregaParaVer({ ...paraVer, fechaD7 }) : e.tipo === "guia" ? correoDeLaGuiaParaVer(paraVer) : null;
 
@@ -133,12 +134,9 @@ export default async function ExpedientePage({
           { canal: "nexo", disponible: true, motivo: vapid ? null : "sin avisos" },
           { canal: "pdf", disponible: true, motivo: null },
         ]
-      : x.destinatario.tipo === "peticion"
-        ? [
-            { canal: "correo", disponible: false, motivo: "sin proveedor" },
-            { canal: "pdf", disponible: true, motivo: null },
-          ]
-        : [{ canal: "pdf", disponible: true, motivo: null }];
+      : // El correo no se entrega desde aquí (decisión del dueño, 29-nov: lo manda él; «Para enviar tú» tras aprobar).
+        [{ canal: "pdf", disponible: true, motivo: null }];
+  const correoEnviado = !!vigente && x.entregas.some((en) => en.version_n === vigente.n && en.canal === "correo" && en.resultado === "ok");
 
   const datos: DatosDeLaRevision = {
     informeId: id,
@@ -180,7 +178,10 @@ export default async function ExpedientePage({
     solicitud: e.solicitud,
     rechazo: e.rechazado_at ? (e.rechazo_motivo ?? "") : null,
     canales,
-    d7Defecto: e.estado === "listo" && e.d7_modo ? e.d7_modo : MODO_D7_POR_DEFECTO[alcance],
+    // La hoja de aprobar propone SIEMPRE «Revisar» (P-1 del dueño, privacidad por defecto): «sola si no cambia» se marca a mano cada vez.
+    d7Defecto: MODO_D7_POR_DEFECTO[alcance],
+    porCorreo: correo !== null,
+    correoEnviado,
     parametros,
     validador: validacion ? { validas: validacion.validas, conTexto: validacion.conTexto } : null,
     material: resumen ? { material: resumen.material, motivos: resumen.motivos, d7: resumen.d7 } : null,

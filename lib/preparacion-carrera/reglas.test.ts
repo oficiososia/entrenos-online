@@ -70,20 +70,32 @@ describe("R1 · hidratos por hora", () => {
   });
 
   it("sin intestino entrenado, techo de 60 g/h; con él, hasta 90 y nunca más", () => {
-    const sin = hidratosEnCarrera(600, { ...tri, respuestas: { hidratos_entreno_g_h: "30_a_60" } }, P);
-    expect(sin).toMatchObject({ g_h: { min: 30, max: 60 }, recortado_por: "intestino", intestino_entrenado: false, dos_fuentes: false });
+    const sin = hidratosEnCarrera(600, { ...tri, respuestas: {} }, P);
+    expect(sin).toMatchObject({ g_h: { min: 30, max: 60 }, recortado_por: "intestino", intestino_entrenado: false, dos_fuentes: false, segun_entreno: null });
     const con = hidratosEnCarrera(600, { ...tri, respuestas: { hidratos_entreno_g_h: "mas_de_60" } }, P);
     expect(con.g_h!.max).toBe(90);
     expect(con).toMatchObject({ dos_fuentes: true, ratio_fructosa_glucosa: "0,8:1" });
-    // El techo absoluto manda aunque el entrenador suba la banda larga.
-    const P2 = parametrosCon({ R1: { banda_larga_gh: { min: 60, max: 120 } } });
+    // El techo absoluto manda aunque el entrenador suba la banda.
+    const P2 = parametrosCon({ R1: { banda_larga_por_entreno: { ...P.R1.banda_larga_por_entreno.valor, mas_de_60: { min: 60, max: 120 } } } });
     expect(hidratosEnCarrera(600, { ...tri, respuestas: { hidratos_entreno_g_h: "mas_de_60" } }, P2).g_h!.max).toBe(90);
   });
 
-  it("carrera a pie: tope inicial de 60 g/h aunque tenga el intestino entrenado; en triatlón, a pie también", () => {
-    const pie = hidratosEnCarrera(240, entrada({ respuestas: { hidratos_entreno_g_h: "mas_de_60" } }), P);
-    expect(pie.g_h).toEqual({ min: 30, max: 60 });
-    expect(pie.recortado_por).toBe("carrera_a_pie");
+  it("prueba larga: la banda según lo que YA entrena (decisión del dueño 29-nov; 4 h de maratón)", () => {
+    const de = (r: "nunca" | "hasta_30" | "30_a_60" | "mas_de_60") => hidratosEnCarrera(240, entrada({ respuestas: { hidratos_entreno_g_h: r } }), P);
+    expect(de("nunca")).toMatchObject({ g_h: { min: 30, max: 45 }, segun_entreno: "nunca", dos_fuentes: false });
+    expect(de("hasta_30").g_h).toEqual({ min: 30, max: 45 });
+    expect(de("30_a_60")).toMatchObject({ g_h: { min: 45, max: 60 }, segun_entreno: "30_a_60" });
+    // Si es su costumbre, 60–90 también a pie (sin el tope inicial de la carrera a pie), con glucosa y fructosa.
+    expect(de("mas_de_60")).toMatchObject({ g_h: { min: 60, max: 90 }, recortado_por: null, dos_fuentes: true });
+    // Sin respuesta, la de siempre (60–90 recortada a 60: 30–60); en la media duración, la respuesta no cambia la banda.
+    expect(hidratosEnCarrera(240, entrada(), P)).toMatchObject({ g_h: { min: 30, max: 60 }, segun_entreno: null });
+    expect(hidratosEnCarrera(120, entrada({ respuestas: { hidratos_entreno_g_h: "nunca" } }), P)).toMatchObject({ g_h: { min: 30, max: 60 }, segun_entreno: null });
+    expect(de("nunca").regla).toBe("R1");
+    expect(P.R1.banda_larga_por_entreno.rango_editable).toEqual({ min: 20, max: 90 });
+    expect(P.R1.banda_larga_por_entreno.fuente).toMatch(/PMID 24791914/);
+  });
+
+  it("triatlón con el intestino entrenado: la bici a 60–90; a pie, el tope inicial de 60 g/h", () => {
     const t = hidratosEnCarrera(600, { ...tri, respuestas: { hidratos_entreno_g_h: "mas_de_60" } }, P);
     expect(t.por_tramo).toEqual({ bici: { min: 60, max: 90 }, carrera: { min: 30, max: 60 } });
   });
@@ -118,27 +130,33 @@ describe("R2 · entrenar el intestino", () => {
   });
 });
 
-describe("R3 · carga de hidratos (solo > 90 min, en tabla por peso)", () => {
+describe("R3 · carga de hidratos (solo > 90 min, en gramos por comida, sin peso)", () => {
   it("el umbral es estricto", () => {
     expect(cargaDeHidratos(90, P).aplica).toBe(false);
     expect(cargaDeHidratos(91, P).aplica).toBe(true);
     expect(cargaDeHidratos(null, P).aplica).toBe(false);
   });
 
-  it("g por día de 8 a 10 g/kg, durante 36–48 h, por tramos de peso", () => {
+  it("sin peso (juicio 29-nov): gramos por comida y por tentempié, el día sumado y raciones de ejemplo; ninguna tabla", () => {
     const c = cargaDeHidratos(200, P);
-    expect(c).toMatchObject({ gkg_dia: { min: 8, max: 10 }, horas: { min: 36, max: 48 }, regla: "R3", grado: "moderada" });
-    expect(c.tabla[0]).toEqual({ peso_kg: 50, g_min: 400, g_max: 500 });
-    expect(c.tabla.at(-1)).toEqual({ peso_kg: 95, g_min: 760, g_max: 950 });
-    expect(cargaDeHidratos(60, P).tabla).toEqual([]);
+    expect(c).toMatchObject({ gkg_dia: { min: 8, max: 10 }, horas: { min: 36, max: 48 }, regla: "R3", grado: "muy_baja", propuesta: true });
+    expect(c).toMatchObject({ g_por_comida: { min: 120, max: 180 }, tentempies: { min: 2, max: 3 }, g_por_tentempie: { min: 25, max: 50 }, g_dia: { min: 410, max: 690 } });
+    expect(c.tabla).toEqual([]);
+    expect(c.raciones!.length).toBeGreaterThan(2);
+    expect(c.raciones!.every((r) => r.g > 0 && r.racion.length > 0)).toBe(true);
+    expect(cargaDeHidratos(60, P).raciones).toEqual([]);
   });
 });
 
 describe("R4 · comida previa", () => {
-  it("1–4 g/kg entre 3 y 2 h antes de la salida", () => {
+  it("entre 3 y 2 h antes de la salida, en gramos (sin peso) y con ejemplos de desayuno", () => {
     const c = comidaPrevia(entrada(), P);
-    expect(c).toMatchObject({ gkg: { min: 1, max: 4 }, desde: "05:30", hasta: "06:30", sin_comer_antes_de_nadar_min: null });
-    expect(c.tabla.find((f) => f.peso_kg === 70)).toEqual({ peso_kg: 70, g_min: 70, g_max: 280 });
+    expect(c).toMatchObject({ gkg: { min: 1, max: 4 }, g: { min: 75, max: 150 }, desde: "05:30", hasta: "06:30", sin_comer_antes_de_nadar_min: null, tabla: [] });
+    expect(c.raciones!.every((r) => r.en.includes("desayuno"))).toBe(true);
+    // El desayuno de ejemplo suma lo de la banda.
+    const suma = c.raciones!.reduce((s, r) => s + r.g, 0);
+    expect(suma).toBeGreaterThanOrEqual(75);
+    expect(suma).toBeLessThanOrEqual(150);
   });
 
   it("sin hora o cruzando la medianoche, sin ventana; en triatlón, 30 min sin comer antes de nadar", () => {

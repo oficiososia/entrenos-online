@@ -13,9 +13,11 @@ import { describe, expect, it, vi } from "vitest";
 
 const cambiarRespuestaAction = vi.fn();
 const cambiarRespuestasAction = vi.fn();
+const entregarAction = vi.fn();
 vi.mock("@/app/(app)/competiciones/actions", () => ({
   cambiarRespuestaAction: (...a: unknown[]) => cambiarRespuestaAction(...a),
   cambiarRespuestasAction: (...a: unknown[]) => cambiarRespuestasAction(...a),
+  entregarAction: (...a: unknown[]) => entregarAction(...a),
 }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), warning: vi.fn(), error: vi.fn() } }));
@@ -34,8 +36,13 @@ import type { ComparacionConLaEntregada } from "@/lib/preparacion-carrera/motor/
 import { prepararPorReglas } from "@/lib/preparacion-carrera/motor/preparar";
 import { CATALOGO_DE_MUESTRA, carreraConGeles, ID_GEL, RESPUESTAS_CON_TOMAS } from "@/lib/preparacion-carrera/motor/tomas-de-muestra";
 
+import { parametrosEditables } from "@/lib/preparacion-carrera/motor/servidor";
+import { IDS_DE_REGLA } from "@/lib/preparacion-carrera/reglas";
+
+import { etiquetaDelParametro, PARAMETRO } from "./etiquetas";
 import { CAFEINA_CON_CALOR } from "./informe-denso";
-import { cambiosDeLaCafeina, Descartar, Revision, textoDeLosProductos, textoFrenteALaEntregada, visibilidadEnLaTabla, type DatosDeLaRevision } from "./revision";
+import { mailtoDelCorreo, ParaEnviarTu, textoParaCopiar } from "./para-enviar-tu";
+import { cambiosDeLaCafeina, COSTE_DE_REGENERAR, Descartar, ORDEN_DE_LA_D7, Regenerar, Revision, textoDeLosProductos, textoFrenteALaEntregada, visibilidadEnLaTabla, type DatosDeLaRevision } from "./revision";
 
 const comparacion = (o: Partial<ComparacionConLaEntregada> = {}): ComparacionConLaEntregada => ({ cifras: { clima: "tipico", carrera_cambio: false }, bloques: [], textos: [], ...o });
 
@@ -100,6 +107,53 @@ describe("«Descartar» pide confirmación (con el diálogo de la app, no el del
   });
 });
 
+describe("«Regenerar» pide confirmación: gasta IA (juicio 29-nov #4)", () => {
+  it("el primer toque solo pregunta, con lo que cuesta; Cancelar no genera; Generar, sí", () => {
+    const regenerar = vi.fn();
+    render(<Regenerar disabled={false} regenerar={regenerar} />);
+    fireEvent.click(screen.getByRole("button", { name: "Regenerar" }));
+    expect(regenerar).not.toHaveBeenCalled();
+    expect(screen.getByText(`Generar una versión nueva con IA (${COSTE_DE_REGENERAR}).`)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+    expect(regenerar).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Regenerar" }));
+    fireEvent.click(screen.getByRole("button", { name: "Generar" }));
+    expect(regenerar).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("la D-7 de la hoja de aprobar: «Revisar» primero (P-1)", () => {
+  it("el orden de los modos", () => {
+    expect(ORDEN_DE_LA_D7).toEqual(["revisar", "sola_si_no_cambia", "sin_d7"]);
+  });
+});
+
+describe("«Para enviar tú» (sin envío automático: decisión del dueño, 29-nov)", () => {
+  const correo = { de: "Club <x>", para: "{persona}", asunto: "Tu plan para la Maratón", html: "<p>x</p>", texto: "Hola.\n\nPauta orientativa general…" };
+
+  it("lo que se copia y el mailto: asunto y texto, sin destinatario", () => {
+    expect(textoParaCopiar(correo)).toBe("Asunto: Tu plan para la Maratón\n\nHola.\n\nPauta orientativa general…");
+    const m = mailtoDelCorreo(correo);
+    expect(m.startsWith("mailto:?subject=")).toBe(true);
+    expect(decodeURIComponent(m.split("subject=")[1]!.split("&")[0]!)).toBe("Tu plan para la Maratón");
+    expect(decodeURIComponent(m.split("body=")[1]!)).toBe(correo.texto);
+  });
+
+  it("enseña el asunto y el texto; «Marcar como enviado por correo» apunta la entrega con canal correo", async () => {
+    entregarAction.mockReset().mockResolvedValue({ ok: true, datos: [{ canal: "correo", resultado: "ok" }] });
+    const descargar = vi.fn();
+    render(<ParaEnviarTu informeId="11111111-1111-4111-8111-111111111111" n={2} correo={correo} descargarPdf={descargar} />);
+    expect(screen.getByRole("heading", { name: "Para enviar tú" })).toBeTruthy();
+    expect(screen.getByText("Tu plan para la Maratón")).toBeTruthy();
+    expect((screen.getByLabelText("Texto del correo") as HTMLTextAreaElement).value).toBe(correo.texto);
+    expect(screen.getByText("Abrir en mi correo").closest("a")!.getAttribute("href")).toBe(mailtoDelCorreo(correo));
+    fireEvent.click(screen.getByRole("button", { name: "Descargar PDF" }));
+    expect(descargar).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: "Marcar como enviado por correo" }));
+    await vi.waitFor(() => expect(entregarAction).toHaveBeenCalledWith("11111111-1111-4111-8111-111111111111", 2, ["correo"]));
+  });
+});
+
 /* ── Las tomas en la revisión (NUTRICION-TOMAS §5) ───────────────────────── */
 
 describe("las tomas: «✎ resp» de Tomas y de Cafeína", () => {
@@ -140,6 +194,27 @@ describe("las tomas: «✎ resp» de Tomas y de Cafeína", () => {
     pdfEntregado: false,
     productos: CATALOGO_DE_MUESTRA,
   } as unknown as DatosDeLaRevision;
+
+  it("«Aprobar»: enseña lo que firma (salida, ritmo, hidratos, tomas, cafeína) y los avisos; con avisos, espera a «Lo he visto» (juicio 29-nov #9)", () => {
+    const conAvisos = { ...datos, canales: [{ canal: "pdf", disponible: true, motivo: null }], version: { ...datos.version!, cifras: { ...e.cifras, avisos: ["sin_clima", "duracion_generica"] } } } as DatosDeLaRevision;
+    render(<Revision datos={conAvisos} />);
+    fireEvent.click(screen.getAllByRole("button", { name: "Aprobar ▸" })[0]!);
+    const dialogo = screen.getByRole("dialog");
+    const firma = within(dialogo).getByRole("table", { name: "Lo que apruebas" });
+    for (const dato of ["Su salida", "Ritmo", "Hidratos", "Tomas", "Cafeína"]) expect(within(firma).getByText(dato)).toBeTruthy();
+    expect(within(firma).getByText(/\d+ tomas · \d+ g/)).toBeTruthy();
+    expect(within(dialogo).getByText("sin datos del tiempo")).toBeTruthy();
+    expect(within(dialogo).getByText("duración típica (sin objetivo ni marca)")).toBeTruthy();
+    const solo = within(dialogo).getByRole("button", { name: "Solo aprobar" }) as HTMLButtonElement;
+    expect(solo.disabled).toBe(true);
+    fireEvent.click(within(dialogo).getByRole("checkbox", { name: "Lo he visto" }));
+    expect(solo.disabled).toBe(false);
+    // La D-7 viene en «Revisar» (P-1) y es lo primero.
+    const d7 = within(dialogo).getByRole("radiogroup", { name: "D-7" });
+    const opciones = within(d7).getAllByRole("radio");
+    expect(opciones[0]!.textContent).toBe("Revisar");
+    expect(opciones[0]!.getAttribute("aria-checked")).toBe("true");
+  });
 
   it("el A4 de la revisión lleva los mapas (como /imprimir) y, de un externo, lo de su aviso de privacidad", () => {
     datosDelA4.mockReset();
@@ -215,5 +290,20 @@ describe("las tomas: «✎ resp» de Tomas y de Cafeína", () => {
   it("los productos de la respuesta, en una línea", () => {
     expect(textoDeLosProductos([{ ref: ID_GEL }, { libre: { tipo: "gel", nombre: null, hidratos_g: 20, cafeina_mg: 0, sodio_mg: null } }], CATALOGO_DE_MUESTRA)).toBe("Maurten · Gel 100; gel (20 g, de su envase)");
     expect(textoDeLosProductos([])).toBe("ninguno");
+  });
+});
+
+describe("el ⚙ de los parámetros: cada editable con su rótulo (etiquetas.ts), nunca su clave en snake_case", () => {
+  it("todos los de `parametrosEditables` tienen el suyo, y ninguno lleva «_»", () => {
+    const todos = IDS_DE_REGLA.flatMap((r) => parametrosEditables(r, null));
+    expect(todos.length).toBeGreaterThan(20);
+    for (const p of todos) {
+      expect(PARAMETRO[`${p.regla}.${p.clave}`], `${p.regla}.${p.clave}`).toBeTruthy();
+      expect(etiquetaDelParametro(p.regla, p.clave)).not.toContain("_");
+    }
+    // Los nuevos de pc-reglas-1.2: los pasos, el plan B, el agua de las tomas y el calentamiento.
+    expect(etiquetaDelParametro("R8", "pasos_cada_km")).toBe("Pasos cada (km)");
+    expect(etiquetaDelParametro("TM", "acercar_al_agua_min")).toBe("Acercar la toma al agua (min)");
+    expect(etiquetaDelParametro("CA", "calor_factor")).toBe("Calentamiento con calor (factor)");
   });
 });

@@ -22,7 +22,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { FilaDeLaBandeja } from "@/lib/preparacion-carrera/motor/queries";
-import { estaEnElGrupo, filasDeLaBusqueda, pestanaDe, type GrupoDeLaBandeja } from "@/lib/preparacion-carrera/motor/bandeja";
+import { estaEnElGrupo, filasDeLaBusqueda, pestanaDe, porEnviarPorCorreo, type GrupoDeLaBandeja } from "@/lib/preparacion-carrera/motor/bandeja";
 import { cn } from "@/lib/utils";
 
 import { aplicaLaD7, CANAL, DESTINATARIO, FASE, GRUPO, fmtDiaCorto, fmtMomento } from "./etiquetas";
@@ -76,7 +76,7 @@ function Accion({ f }: { f: FilaDeLaBandeja }) {
       </Button>
     );
   }
-  const texto = f.fase === "aprobado" ? "Entregar ›" : f.fase === "entregado" || f.fase === "salio_sola" || f.fase === "rechazado" || f.fase === "generando" ? "Ver ›" : "Revisar ›";
+  const texto = porEnviarPorCorreo(f) ? "Enviar ›" : f.fase === "aprobado" ? "Entregar ›" : f.fase === "entregado" || f.fase === "salio_sola" || f.fase === "rechazado" || f.fase === "generando" ? "Ver ›" : "Revisar ›";
   return (
     <Button variant="outline" size="lg" className="pointer-coarse:min-h-11" render={<Link href={`/competiciones/${f.id}`} />}>
       {texto}
@@ -140,6 +140,11 @@ export function Bandeja({ filas, grupo, hoy }: { filas: FilaDeLaBandeja[]; grupo
                   <td className={cn("px-3 py-2 text-right font-mono tabular-nums", urgente(f) && "font-semibold text-destructive")}>{f.dias === null ? "—" : f.dias < 0 ? "pasó" : f.dias}</td>
                   <td className="px-3 py-2">
                     <Badge variant={varianteDeFase(f.fase)}>{FASE[f.fase]}</Badge>
+                    {porEnviarPorCorreo(f) ? (
+                      <Badge variant="outline" className="ml-1 border-amber-500/60 text-amber-800 dark:text-amber-300">
+                        por enviar
+                      </Badge>
+                    ) : null}
                     {!estaEnElGrupo(f, grupo) ? <span className="mt-0.5 block text-xs text-muted-foreground">en {GRUPO[pestanaDe(f)]}</span> : null}
                   </td>
                   <td className="whitespace-nowrap px-3 py-2 font-mono text-xs tabular-nums">

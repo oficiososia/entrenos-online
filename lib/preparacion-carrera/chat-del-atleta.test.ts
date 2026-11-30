@@ -26,9 +26,19 @@ describe("mensajesDelChat", () => {
     ]);
   });
 
+  it("el entrenador ve las citas como se guardaron, con la regla y su grado (al atleta no: juicio 29-nov #10)", () => {
+    const [m] = mensajesDelChat([
+      {
+        ...fila("r", "asistente", "Come 2-3 h antes.", "2026-12-01T10:00:00Z", true),
+        citas: [{ tipo: "regla", texto: "Regla H1 del informe · evidencia muy baja", url: null }, { tipo: "regla", texto: "Regla H1 del informe · evidencia muy baja", url: null }, { x: 1 }],
+      },
+    ]);
+    expect(m!.citas).toEqual(["Regla H1 del informe · evidencia muy baja"]);
+  });
+
   it("sin la marca de IA, no se da por IA; lo que no tiene forma, fuera", () => {
     const m = mensajesDelChat([fila("r", "asistente", "x", "2026-12-01T10:00:00Z"), { id: 1 }, null, fila("q", "otro", "x", "2026-12-01T10:00:00Z")]);
-    expect(m).toEqual([{ id: "r", autor: "reglas", texto: "x", deSalud: false, at: "2026-12-01T10:00:00Z" }]);
+    expect(m).toEqual([{ id: "r", autor: "reglas", texto: "x", deSalud: false, at: "2026-12-01T10:00:00Z", citas: [] }]);
   });
 });
 
@@ -47,7 +57,7 @@ describe("leerChatDelAtleta", () => {
   it("lee el hilo del informe con la sesión (la RLS filtra lo de antes de la política)", async () => {
     const { cliente: c, llamadas } = cliente({ data: [fila("p1", "atleta", "¿Consigna?", "2026-11-30T10:00:00Z")], error: null });
     const r = await leerChatDelAtleta(c, "inf-1");
-    expect(r).toEqual({ ok: true, mensajes: [{ id: "p1", autor: "atleta", texto: "¿Consigna?", deSalud: false, at: "2026-11-30T10:00:00Z" }] });
+    expect(r).toEqual({ ok: true, mensajes: [{ id: "p1", autor: "atleta", texto: "¿Consigna?", deSalud: false, at: "2026-11-30T10:00:00Z", citas: [] }] });
     expect(llamadas).toContainEqual(["from", ["chat_carrera_mensajes"]]);
     expect(llamadas).toContainEqual(["select", [COLUMNAS_DEL_CHAT]]);
     expect(llamadas).toContainEqual(["eq", ["informe_id", "inf-1"]]);

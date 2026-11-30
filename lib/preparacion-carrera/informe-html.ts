@@ -7,7 +7,8 @@
  * enseña el informe en papel: la pestaña «A4» de la revisión y la hoja para
  * imprimir y entregar en PDF (`components/competiciones/informe-a4.tsx`).
  *
- * El papel: la portada es la primera página, a sangre (`@page :first`); el
+ * El papel: la portada es la primera página, a sangre salvo una franja de 9 mm
+ * abajo con su número «1 / N», como las demás (`@page :first`; juicio 29-nov); el
  * resto fluye con margen arriba y abajo y, en el pie de cada página, el
  * descargo corto y el número (TEXTOS §4.1; cajas de margen de `@page`). En
  * pantalla, hojas sobre gris; estrecha, una columna.
@@ -36,7 +37,8 @@ export function estiloDelPapel(nombre: string): string {
   return `@page{size:210mm 297mm;margin:12mm 0 15mm;background:#f7f5f0;
 @bottom-left{content:${cadenaCss(nombre ? `${nombre} · ${DESCARGO_CORTO}` : DESCARGO_CORTO)};${pie}padding:0 12px 0 40px;width:78%;vertical-align:middle}
 @bottom-right{content:counter(page) " / " counter(pages);${pie}font-weight:800;color:#7d5f2c;padding-right:40px;vertical-align:middle}}
-@page:first{margin:0;@bottom-left{content:none}@bottom-right{content:none}}
+@page:first{margin:0 0 9mm;@bottom-left{content:none}@bottom-right{content:counter(page) " / " counter(pages);${pie}font-weight:800;color:#7d5f2c;padding-right:40px;vertical-align:middle}}
+@media print{.informe>.hoja-portada{height:288mm}.informe>.hoja-portada .pie-n{display:none}}
 @media screen{html,body{background:#d9d4cb}.informe{display:flex;flex-direction:column;align-items:center;gap:16px;padding:16px 0}.informe>.hoja,.informe>.flujo{box-shadow:0 8px 24px -12px rgb(18 26 38/.5)}}
 @media screen and (max-width:720px){.informe{gap:0;padding:0}.informe>.hoja,.informe>.flujo{box-shadow:none}}`;
 }

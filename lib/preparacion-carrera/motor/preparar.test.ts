@@ -4,6 +4,7 @@ import MUESTRAS from "../carreras-de-muestra.json";
 import ENTORNO from "../entorno-de-muestra.json";
 import { lugarDeFila, type LugarDelEntorno } from "../entorno-del-informe";
 import { entradaDelCatalogoDeFila, type ClimaDelInforme, type EntradaDelCatalogo } from "../modelo";
+import { PARAMETROS_POR_DEFECTO } from "../reglas";
 import { alcanceDe, MOTOR_VERSION, preparar, prepararPorReglas, productosResueltos, usaPrevision, type EntradasDelMotor } from "./preparar";
 import type { Redactor } from "./redaccion";
 import { CATALOGO_DE_MUESTRA, carreraConGeles, ID_CITRICO_CARRERA, ID_GEL, ID_GEL_CAFEINA, ID_NARANJA_CARRERA, ID_SIN_VERIFICAR, RESPUESTAS_CON_TOMAS } from "./tomas-de-muestra";
@@ -57,7 +58,7 @@ describe("prepararPorReglas — el personal", () => {
     expect(e.entradas.carrera?.nombre).toMatch(/Sevilla/);
     expect(e.cifras.rasgos?.disciplina).toBe("maraton");
     expect(e.cifras.avituallamientos?.[0]?.puestos.length).toBeGreaterThan(0);
-    expect(e.cifras.hidratos_g_h).toEqual({ min: 30, max: 60 });
+    expect(e.cifras.hidratos_g_h).toEqual({ min: 45, max: 60 });
     expect(e.entradas.entorno?.lugares.length).toBeGreaterThan(0);
   });
 
@@ -68,9 +69,10 @@ describe("prepararPorReglas — el personal", () => {
   });
 
   it("los parámetros del entrenador cambian las cifras y quedan apuntados", () => {
-    const p = prepararPorReglas(entradas({ parametros: { R1: { banda_media_gh: { min: 40, max: 50 } } } }));
+    const banda = { ...PARAMETROS_POR_DEFECTO.R1.banda_larga_por_entreno.valor, "30_a_60": { min: 40, max: 50 } };
+    const p = prepararPorReglas(entradas({ parametros: { R1: { banda_larga_por_entreno: banda } } }));
     expect(p.cifras.hidratos_g_h?.min).toBe(40);
-    expect(p.entradas.parametros).toEqual({ R1: { banda_media_gh: { min: 40, max: 50 } } });
+    expect(p.entradas.parametros).toEqual({ R1: { banda_larga_por_entreno: banda } });
   });
 
   it("sin entorno leído conserva el de la versión anterior; un vacío leído lo quita", () => {
@@ -114,7 +116,7 @@ describe("preparar — capas 1–4 con una IA de mentira", () => {
     expect(llamadas).toBe(1);
     expect(claves).toContain("dias_previos");
     expect(r.conIa).toBe(true);
-    expect(r.estructura.secciones.find((s) => s.clave === "resumen")).toMatchObject({ origen: "ia", texto: "Toma 30–60 g/h desde el principio." });
+    expect(r.estructura.secciones.find((s) => s.clave === "resumen")).toMatchObject({ origen: "ia", texto: "Toma 45–60 g/h desde el principio." });
   });
 });
 

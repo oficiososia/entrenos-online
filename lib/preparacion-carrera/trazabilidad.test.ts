@@ -23,7 +23,12 @@ import { IDS_DE_REGLA, PARAMETROS_POR_DEFECTO, type Parametro } from "./reglas";
  * nuevo hace fallar la prueba; uno arreglado, también (para borrarlo de la lista).
  */
 
-const BRIEFS = ["docs/investigacion/preparar-carrera-evidencia.md", "docs/investigacion/hidratacion-y-calor-evidencia.md"];
+const BRIEFS = [
+  "docs/investigacion/preparar-carrera-evidencia.md",
+  "docs/investigacion/hidratacion-y-calor-evidencia.md",
+  // La regla CA (el calentamiento, pc-reglas-1.2) cita su propio brief.
+  "docs/metodologias/calentamiento-precarrera.md",
+];
 
 /** Las entradas numeradas de la sección «## 11. Referencias» de cada brief, cada una en una línea. */
 function referencias(): string[] {

@@ -199,6 +199,7 @@ Hasta entonces, la traza dice `propuesta` y el entrenador lo ve con su grado en 
      - su cafeína cabe aquí (5).
 
      Si hay candidato, la toma va **en ese km** (`t = ts`, `de = carrera`).
+   - **Antes que nada, con `C` y desde `cafeina_desde_fraccion × T`, su gel con cafeína** (§12 P13, juicio de calidad 29-nov): gana el hueco al gel del puesto (aunque sea el suyo) y a su gel sin cafeína, mientras quepa en el techo de R1 y en el tope de toda la carrera; lo de antes de la salida es lo que quede.
    - **Si no hay candidato, uno propio.** Primero los que no llevan cafeína, en rotación por orden de elección. Uno con cafeína solo si:
      - `C`;
      - `t ≥ cafeina_desde_fraccion × T` (en triatlón, del total);
@@ -311,7 +312,7 @@ Cafeína en carrera                     [Sí | No]
 
 | Dónde | Qué | Fichero |
 |---|---|---|
-| **A4 personal** | En «Hidratos, bebida y sodio»: «Tus tomas», «Lo que da la carrera», «Llevas» y «Para comprar lo que te falta» (solo si `llevar` > 0: hasta 3 supermercados con `abiertoEn` la víspera y el día D; atribución OSM). Al lado, el descargo §4.1, los avisos de la bebida §4.3 y la línea de las cifras del envase (§9) | `components/preparacion-carrera/informe-carrera.tsx` (+ css): un `case "nutricion"` en `bloque` |
+| **A4 personal** | En «Hidratos, bebida y sodio»: «Tus tomas», «Lo que da la carrera», «Llevas» y «Para comprar lo que te falta» (solo si `llevar` > 0: hasta 3 supermercados con `abiertoEn` la víspera y el día D; atribución OSM). Al lado, los avisos de la bebida §4.3 y la línea de las cifras del envase (§9); el descargo §4.1 va en el pie de cada página y el §4.2 en la portada, no se repite aquí (juicio de calidad 29-nov, backlog #14) | `components/preparacion-carrera/informe-carrera.tsx` (+ css): un `case "nutricion"` en `bloque` |
 | **Nexo** | Lo mismo en la `Seccion id="nutricion"`, con `BloqueTomas` | `informe-impreso.tsx` y `informe-impreso-bloques.tsx` (**nacen en Nexo**; la copia del entrenador entra por `COPIAS_EN_EL_ENTRENADOR`) |
 | **Revisión** | los dos pintores tal cual (vista) + las filas de §5 | `revision.tsx`, `informe-denso.tsx` |
 | **Correo y push** | **nada** de tomas, productos ni marcas (H-05, C-08) | `correo.ts` sin cambios; un test lo vigila |
@@ -368,7 +369,7 @@ Para comprar lo que te falta: {super} · abre el sábado {horario OSM}   © Open
 | **H-10** (sin marcas ni declaraciones de salud, Reg. 1924/2006) | **choca con la función**: las marcas salen porque las eligió la persona o las da la organización. No hay recomendación propia ni declaración de salud; «te sirve» se pinta como comparación de cifras |
 | **A-01** (sin texto libre) | **choca**: el nombre de la entrada libre (§12 P5) |
 | **AB-04** (pauta personalizada) | el reparto es **más personal** que una banda: agrava la pregunta abierta |
-| Descargo | «Pauta orientativa general» (TEXTOS §4.1) junto a la tabla; §4.3 junto a la bebida |
+| Descargo | «Pauta orientativa general» (TEXTOS §4.1) en el pie de cada página del A4 (no junto a la tabla desde el juicio 29-nov #14); §4.3 junto a la bebida |
 
 | Texto nuevo | Dónde | Aprueba |
 |---|---|---|
@@ -428,6 +429,7 @@ llevado a su sección.
 | P2 | ¿Cuándo cuenta un gel de la carrera? | **Solo si es el producto propio de la persona**: el mismo producto del catálogo que eligió como suyo (probado), confirmado y verificado (§3.3, paso 4) |
 | P3 | La toma de cafeína 60 min antes de la salida (R11 hoy) | **Se queda, Y además la segunda mitad.** La dosis de R11 60 min antes de la salida sigue (fila `cafeina` del día D y calendario), también condicionada a las dos respuestas en «sí» y a `adulto !== false`; en carrera, solo desde la mitad (§3.5). *Cambia lo recomendado («se quita»)* |
 | P4 | Tope de cafeína en toda la carrera | **200 mg en total** (lo de antes de la salida + lo de la carrera), `= R11.mg_max_toma`, sin cifra nueva. **Nunca por kilo** (§3.5) |
+| P13 | ¿Qué gel va en la segunda mitad si la quiere y ya la probó? | **Su gel con cafeína, primero** (juicio de calidad 29-nov): antes que el del puesto y que su gel sin cafeína, dentro del techo de R1 y de los 200 mg de toda la carrera (`tomas.ts`; prueba 7b de `tomas.test.ts`) |
 | P5 | Nombre libre del producto (A-01) | Nombre libre de 40 caracteres, filtrado. Por P11 la entrada libre (con nombre) se construye también en la pública; la pública está apagada y no se enciende sin el abogado (A-01). Ver P11 |
 | P6 | ¿La guía genérica nombra los productos de la carrera? | Los nombres sí (ya son oficiales); sus cifras, no, en esta ronda (su decisión del 28-nov) |
 | P7 | ¿Unidades de reserva? | 1 por producto (`TM.reserva_unidades`, editable de 0 a 2) |

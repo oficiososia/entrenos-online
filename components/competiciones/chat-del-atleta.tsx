@@ -5,7 +5,9 @@
  * aceptara la política nueva (lo filtra la RLS, migración 20261129130000;
  * `lib/preparacion-carrera/chat-del-atleta.ts`). La pregunta de salud sale
  * sin texto: Nexo no lo guarda. Lo que redactó la IA va marcado «IA» y, para
- * las máquinas, `data-ai-generated` (RIA art. 50.2).
+ * las máquinas, `data-ai-generated` (RIA art. 50.2). Bajo cada respuesta, sus
+ * citas como se guardaron, con la regla y su grado: él sí los ve (al atleta,
+ * Nexo le dice «Tu informe»).
  *
  * Sin estado ni efectos: la pinta la página en el servidor y la revisión
  * (`revision.tsx`) la enseña en su pestaña.
@@ -46,6 +48,7 @@ export function ChatDelAtleta({ lectura }: { lectura: LecturaDelChat }) {
                   <td className={cn("px-2 py-1.5 text-xs", m.autor === "atleta" && "font-medium")}>{AUTOR[m.autor]}</td>
                   <td className={cn("whitespace-pre-line px-2 py-1.5", m.deSalud && "italic text-muted-foreground")}>
                     {m.deSalud ? "Pregunta de salud (sin texto)" : m.texto}
+                    {m.citas.length > 0 ? <span className="mt-1 block font-mono text-[11px] text-muted-foreground">{m.citas.join(" · ")}</span> : null}
                   </td>
                 </tr>
               ))}

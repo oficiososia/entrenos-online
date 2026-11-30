@@ -1714,3 +1714,38 @@ h3 svg {
 .a4 .hoja-avituallamientos .cuerpo {
   zoom: 1.12;
 }
+
+/* La tabla oficial de oleadas en el día D de la guía por oleadas (las horas van «según tu oleada»). No se parte. */
+.oleadas {
+  width: 100%;
+  margin-top: 14px;
+  border-collapse: collapse;
+  font-size: 12px;
+  line-height: 1.4;
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+
+.oleadas th {
+  padding: 4px 6px;
+  border-bottom: 1px solid var(--linea);
+  text-align: left;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--tinta-3);
+}
+
+.oleadas td {
+  padding: 4px 6px;
+  border-bottom: 1px solid var(--linea);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Lo que lleva de sus tomas, junto a «Tus hidratos de carrera» (informe personal). */
+.material-llevas {
+  display: block;
+  font-size: 11px;
+  color: var(--tinta-3);
+}

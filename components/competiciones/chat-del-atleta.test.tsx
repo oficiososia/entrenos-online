@@ -17,10 +17,10 @@ describe("ChatDelAtleta", () => {
         lectura={{
           ok: true,
           mensajes: [
-            { id: "p1", autor: "atleta", texto: "¿Consigna?", deSalud: false, at: "2026-11-30T10:00:00Z" },
-            { id: "r1", autor: "ia", texto: "La consigna cierra a las 07:45.", deSalud: false, at: "2026-11-30T10:00:01Z" },
-            { id: "p2", autor: "atleta", texto: "[pregunta de salud]", deSalud: true, at: "2026-12-01T10:00:00Z" },
-            { id: "r2", autor: "reglas", texto: "Respuesta automática, sin IA: …", deSalud: false, at: "2026-12-01T10:00:01Z" },
+            { id: "p1", autor: "atleta", texto: "¿Consigna?", deSalud: false, at: "2026-11-30T10:00:00Z", citas: [] },
+            { id: "r1", autor: "ia", texto: "La consigna cierra a las 07:45.", deSalud: false, at: "2026-11-30T10:00:01Z", citas: ["Regla H1 del informe · evidencia muy baja"] },
+            { id: "p2", autor: "atleta", texto: "[pregunta de salud]", deSalud: true, at: "2026-12-01T10:00:00Z", citas: [] },
+            { id: "r2", autor: "reglas", texto: "Respuesta automática, sin IA: …", deSalud: false, at: "2026-12-01T10:00:01Z", citas: [] },
           ],
         }}
       />,
@@ -32,6 +32,8 @@ describe("ChatDelAtleta", () => {
     expect(ia[0]!.textContent).toContain("La consigna cierra a las 07:45.");
     expect(screen.getByText("Pregunta de salud (sin texto)")).toBeTruthy();
     expect(container.textContent).not.toContain("[pregunta de salud]");
+    // Él sí ve la regla y su grado (al atleta, Nexo le dice «Tu informe»).
+    expect(container.textContent).toContain("Regla H1 del informe · evidencia muy baja");
   });
 
   it("sin mensajes, sin activar o con fallo: lo dice", () => {

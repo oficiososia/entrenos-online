@@ -17,8 +17,11 @@
  *
  * Lo que NO hace, a propósito (brief §10, «Lo que el informe nunca dice»):
  *   · hidratos en g/kg/h (en carrera NO dependen del peso), ni más de 90 g/h;
- *   · el PESO no entra (`USAR_PESO_DEL_ATLETA = false`): la carga de hidratos y
- *     la comida previa van en una TABLA por tramos de peso que la persona lee;
+ *   · el PESO no entra (es dato de salud y no se pide): la carga de hidratos y
+ *     la comida previa van en GRAMOS POR COMIDA, con raciones de ejemplo (R3 y
+ *     R4; juicio de calidad 29-nov: «busca tu fila» remitía a una tabla que el
+ *     A4 no tenía, y un g/kg sin peso no se puede usar). El g/kg de la fuente
+ *     se queda en la traza;
  *   · la cafeína, «hasta 200 mg» en TODA la carrera, antes de la salida más
  *     las tomas (sin peso no hay 3 mg/kg), y solo si la quiere y ya la probó;
  *   · nunca un ritmo único: siempre un RANGO; nada desde el ritmo umbral; el
@@ -31,20 +34,24 @@
  */
 
 import type { Banda, BandaDelInforme, ClimaDelInforme, RangoGramosHora, RespuestasDelFormulario } from "./modelo";
+import type { Oleada } from "./logistica";
 import type { ProductoDeLaCarrera, ProductoDelPlan, TipoDeProducto } from "./productos";
 
 /**
  * Sube al cambiar cualquier regla o valor por defecto (`informes_carrera.reglas_version`).
  * 1.1: la regla TM (las tomas) y R11 con las dos respuestas de cafeína (NUTRICION-TOMAS, 29-nov).
+ * 1.2 (juicio de calidad 29-nov): la salida de SU oleada; R1 larga según lo que ya
+ * entrena; R3/R4 en gramos por comida, sin peso; las tomas junto al agua; los
+ * pasos, el plan B (R8) y el calentamiento (CA); RD con `rango_editable`.
  */
-export const REGLAS_VERSION = "pc-reglas-1.1";
+export const REGLAS_VERSION = "pc-reglas-1.2";
 
 /* ── Grados y parámetros ─────────────────────────────────────────────────── */
 
 /** Certeza del brief (estilo GRADE). `ausente`: no hay estudio; el valor es extrapolado o propuesta. */
 export type Grado = "alta" | "moderada" | "baja" | "muy_baja" | "ausente";
 
-export const IDS_DE_REGLA = ["R1", "R2", "R3", "R4", "R5", "R6", "R7", "R8", "R9", "R10", "R11", "R12", "H1", "H2", "AV", "TM", "RD"] as const;
+export const IDS_DE_REGLA = ["R1", "R2", "R3", "R4", "R5", "R6", "R7", "R8", "R9", "R10", "R11", "R12", "H1", "H2", "AV", "TM", "RD", "CA"] as const;
 export type IdDeRegla = (typeof IDS_DE_REGLA)[number];
 
 export interface Parametro<T> {
@@ -76,6 +83,27 @@ const p = <T>(valor: T, grado: Grado, fuente: string, marcas: { propuesta?: bool
 export interface Rango {
   min: number;
   max: number;
+}
+
+/** Una ración de ejemplo de R3/R4 y en qué momento sirve (comida principal, desayuno del día D o entre horas). */
+export interface RacionDeHidratos {
+  clave: string;
+  /** La ración entera, como se dice: «un plátano mediano». */
+  racion: string;
+  /** Hidratos aproximados de la ración, en gramos. */
+  g: number;
+  en: Array<"comida" | "desayuno" | "tentempie">;
+}
+
+export const CODIGOS_DE_CALENTAMIENTO = ["CA1", "CA2", "CA3", "CA4", "CA5", "CT1", "CT4"] as const;
+export type CodigoDeCalentamiento = (typeof CODIGOS_DE_CALENTAMIENTO)[number];
+
+/** Una fila del calentamiento: minutos suaves, esfuerzos (cuántos y de cuántos segundos) y cuánto antes de la salida acabar. */
+export interface FilaDeCalentamiento {
+  suave_min: Rango;
+  esfuerzos: Rango;
+  esfuerzo_s: Rango;
+  fin_min: Rango;
 }
 
 /** Las distancias que el motor sabe tratar (vocabulario de `carreras.distance`). */
@@ -132,6 +160,19 @@ export const PARAMETROS_POR_DEFECTO = {
     corte_ultra_min: p(150, "moderada", "ACSM 2016; Jeukendrup 2014"),
     banda_media_gh: p<Rango>({ min: 30, max: 60 }, "moderada", "ACSM 2016; Burke 2011", { rango_editable: { min: 20, max: 60 } }),
     banda_larga_gh: p<Rango>({ min: 60, max: 90 }, "moderada", "ACSM 2016; Jeukendrup 2014", { rango_editable: { min: 30, max: 90 } }),
+    /**
+     * Decisión del dueño (29-nov): en la prueba LARGA, la banda va según lo que YA
+     * toma en entrenos (`hidratos_entreno_g_h`). Las cifras de partida son de la
+     * fuente (30–60 g/h de 1 a 2,5 h; hasta 90 en más de 2,5 h, el máximo con el
+     * intestino entrenado); el corte por respuesta es propuesta. Sin respuesta,
+     * `banda_larga_gh` con los recortes de siempre.
+     */
+    banda_larga_por_entreno: p<Record<"nunca" | "hasta_30" | "30_a_60" | "mas_de_60", Rango>>(
+      { nunca: { min: 30, max: 45 }, hasta_30: { min: 30, max: 45 }, "30_a_60": { min: 45, max: 60 }, mas_de_60: { min: 60, max: 90 } },
+      "baja",
+      "Jeukendrup 2014 (PMID 24791914, DOI 10.1007/s40279-014-0148-z): 30–60 g/h y hasta 90 g/h en más de 2,5 h; Jeukendrup 2017 (PMID 28332114, DOI 10.1007/s40279-017-0690-6), Cox 2010 (PMID 20466803, DOI 10.1152/japplphysiol.00950.2009), Costa 2017 (PMID 28177715, DOI 10.1139/apnm-2016-0453) y Miall 2018 (PMID 28508559, DOI 10.1111/sms.12912): lo que se tolera y se oxida sube con la práctica; el corte por respuesta es propuesta",
+      { propuesta: true, rango_editable: { min: 20, max: 90 } },
+    ),
     techo_una_fuente_gh: p(60, "moderada", "Jeukendrup 2014; Rowlands 2015", { rango_editable: { min: 30, max: 60 } }),
     techo_absoluto_gh: p(90, "moderada", "ACSM 2016", { rango_editable: { min: 60, max: 90 } }),
     techo_sin_intestino_gh: p(60, "baja", "brief §9 R1", { rango_editable: { min: 30, max: 60 } }),
@@ -146,10 +187,37 @@ export const PARAMETROS_POR_DEFECTO = {
     umbral_min: p(90, "moderada", "Hawley 1997; DGE 2020"),
     banda_gkg_dia: p<Rango>({ min: 8, max: 10 }, "moderada", "DGE 2020; Jones 2026"),
     horas: p<Rango>({ min: 36, max: 48 }, "moderada", "DGE 2020; Bussau 2002"),
-    pesos_kg: p([50, 55, 60, 65, 70, 75, 80, 85, 90, 95], "muy_baja", "tabla por tramos: el peso no se pide", { propuesta: true }),
+    /**
+     * Sin peso (no se pide): la banda en GRAMOS POR COMIDA. 3 comidas × 120–180 g
+     * + 2–3 tentempiés × 25–50 g ≈ 410–690 g/día, lo que da 8–10 g/kg a un adulto
+     * de unos 50–75 kg. Propuesta: el entrenador la ajusta a su atleta.
+     */
+    g_por_comida: p<Rango>({ min: 120, max: 180 }, "muy_baja", "8–10 g/kg/día (DGE 2020; Burke 2019, PMID 30747558, DOI 10.1123/ijsnem.2019-0004) en raciones, sin pedir el peso", {
+      propuesta: true,
+      rango_editable: { min: 60, max: 250 },
+    }),
+    tentempies: p<Rango>({ min: 2, max: 3 }, "muy_baja", "ídem: lo que falta entre comidas", { propuesta: true, rango_editable: { min: 0, max: 5 } }),
+    g_por_tentempie: p<Rango>({ min: 25, max: 50 }, "muy_baja", "ídem", { propuesta: true, rango_editable: { min: 15, max: 80 } }),
+    /** Raciones de ejemplo (hidratos aproximados de la ración). Las usan R3 y R4. */
+    raciones: p<RacionDeHidratos[]>(
+      [
+        { clave: "pasta", racion: "un plato grande de pasta o arroz de unos 300 g ya cocidos", g: 80, en: ["comida"] },
+        { clave: "patata", racion: "dos patatas medianas cocidas de unos 200 g cada una", g: 70, en: ["comida"] },
+        { clave: "pan", racion: "dos rebanadas de pan blanco de unos 30 g cada una", g: 30, en: ["comida", "desayuno"] },
+        { clave: "mermelada", racion: "una cucharada de mermelada o miel", g: 15, en: ["desayuno"] },
+        { clave: "platano", racion: "un plátano mediano", g: 25, en: ["desayuno", "tentempie"] },
+        { clave: "zumo", racion: "un vaso de zumo de fruta de 250 ml", g: 25, en: ["desayuno", "tentempie"] },
+        { clave: "bebida_hidratos", racion: "medio litro de bebida con hidratos", g: 30, en: ["tentempie"] },
+      ],
+      "muy_baja",
+      "hidratos aproximados de cada ración (tablas de composición de alimentos); manda la etiqueta de lo que compre",
+      { propuesta: true },
+    ),
   },
   R4: {
     banda_gkg: p<Rango>({ min: 1, max: 4 }, "moderada", "DGE 2020"),
+    /** Sin peso: la comida previa en gramos (lo bajo de 1–4 g/kg para 50–75 kg, que se suele tolerar 2–3 h antes). */
+    g: p<Rango>({ min: 75, max: 150 }, "muy_baja", "1–4 g/kg 2–3 h antes (DGE 2020) en gramos, sin pedir el peso", { propuesta: true, rango_editable: { min: 30, max: 250 } }),
     horas: p<Rango>({ min: 2, max: 3 }, "moderada", "DGE 2020"),
     min_sin_comer_antes_de_nadar: p(30, "baja", "Rehrer 1992"),
   },
@@ -193,6 +261,13 @@ export const PARAMETROS_POR_DEFECTO = {
   },
   R8: {
     frenazo_segunda_mitad_pct: p<Rango>({ min: 11.7, max: 15.6 }, "alta", "Deaner 2015 (observacional)"),
+    /** Los pasos de la tabla (`estrategia-de-ritmo.ts`): cada tantos km, más la media y la meta. */
+    pasos_cada_km: p(5, "ausente", "propuesta del juicio de calidad del 29-nov (tabla de pasos)", { propuesta: true, rango_editable: { min: 1, max: 10 } }),
+    /** Plan B: en qué km se mira si se salió rápido (el paso de la tabla en ese km). */
+    plan_b_control_km: p(10, "ausente", "propuesta del juicio de calidad del 29-nov (plan B)", { propuesta: true, rango_editable: { min: 3, max: 25 } }),
+    /** Plan B: una caída del ritmo de más de tantos s/km desde `plan_b_muro_desde_km` es «el muro». */
+    plan_b_caida_s_km: p(10, "ausente", "propuesta del juicio de calidad del 29-nov (plan B)", { propuesta: true, rango_editable: { min: 5, max: 30 } }),
+    plan_b_muro_desde_km: p(30, "ausente", "propuesta del juicio de calidad del 29-nov (plan B, maratón)", { propuesta: true, rango_editable: { min: 15, max: 40 } }),
   },
   R9: {
     /** SIN valor por defecto: lo fija el entrenador (brief R9, PROPUESTA de no rellenarlo). */
@@ -256,6 +331,18 @@ export const PARAMETROS_POR_DEFECTO = {
     /** Lo que se reparte en la carrera a pie y en la bici (P10: gominolas sí, barritas solo en la bici). La bebida, nunca (P1, H-04): ni aunque se ponga aquí. */
     tipos_en_carrera_a_pie: p<TipoDeProducto[]>(["gel", "gominola"], "ausente", "decisión del dueño (29-nov, P10)", { propuesta: true }),
     tipos_en_bici: p<TipoDeProducto[]>(["gel", "gominola", "barrita"], "ausente", "decisión del dueño (29-nov, P10)", { propuesta: true }),
+    /**
+     * Juicio de calidad 29-nov: cada toma propia de la carrera a pie se lleva al
+     * puesto de AGUA más cercano si cae a como mucho tantos minutos (y el hueco
+     * mínimo, el techo de la banda y el hueco largo lo permiten): «justo antes del puesto».
+     */
+    acercar_al_agua_min: p(15, "ausente", "propuesta del juicio de calidad del 29-nov («el gel justo antes del puesto y un sorbo de agua»)", {
+      propuesta: true,
+      rango_editable: { min: 0, max: 20 },
+    }),
+    /** Una toma va «con agua» si cae a esto o menos de un puesto de agua (en km o en minutos). */
+    junto_al_agua_km: p(1, "ausente", "decisión del dueño (29-nov: ±1 km o ±5 min)", { propuesta: true, rango_editable: { min: 0, max: 2 } }),
+    junto_al_agua_min: p(5, "ausente", "decisión del dueño (29-nov: ±1 km o ±5 min)", { propuesta: true, rango_editable: { min: 0, max: 10 } }),
   },
   /**
    * EL RITMO POR DESNIVEL (`ritmo-por-desnivel.ts`, docs/specs/preparar-carrera/
@@ -274,19 +361,50 @@ export const PARAMETROS_POR_DEFECTO = {
       { extrapolado: true },
     ),
     /** El polinomio solo vale donde se midió: fuera, el valor del borde. */
-    pendiente_tope: p(0.45, "moderada", "Minetti 2002: rango medido de −0,45 a +0,45"),
+    pendiente_tope: p(0.45, "moderada", "Minetti 2002: rango medido de −0,45 a +0,45", { rango_editable: { min: 0.1, max: 0.45 } }),
     /** 1 = el modelo tal cual; 0 = las bajadas no se corren más rápido que el llano. */
     factor_en_bajada: p(1, "ausente", "1 = el modelo de Minetti 2002 sin tocar; el propio estudio avisa de que en bajada su velocidad máxima estimada supera la de las carreras", {
       propuesta: true,
+      rango_editable: { min: 0, max: 1 },
     }),
     /** Un tramo es de subida o de bajada si su pendiente media pasa de esto (%); si no, llano. */
-    umbral_pendiente_pct: p(1, "ausente", "propuesta del diseño del 29-nov (RITMO-POR-DESNIVEL §3), sin estudio", { propuesta: true }),
+    umbral_pendiente_pct: p(1, "ausente", "propuesta del diseño del 29-nov (RITMO-POR-DESNIVEL §3), sin estudio", { propuesta: true, rango_editable: { min: 0.5, max: 5 } }),
     /** Ningún tramo más corto que esto (m): uno más corto se junta con el vecino. */
-    tramo_minimo_m: p(1000, "ausente", "propuesta del diseño del 29-nov: un tramo se tiene que poder correr y leer", { propuesta: true }),
+    tramo_minimo_m: p(1000, "ausente", "propuesta del diseño del 29-nov: un tramo se tiene que poder correr y leer", { propuesta: true, rango_editable: { min: 200, max: 5000 } }),
     /** Media móvil de la altitud antes de medir la pendiente (m): quita el ruido del DEM. */
-    suavizado_m: p(400, "ausente", "propuesta del diseño del 29-nov, sin estudio", { propuesta: true }),
+    suavizado_m: p(400, "ausente", "propuesta del diseño del 29-nov, sin estudio", { propuesta: true, rango_editable: { min: 0, max: 2000 } }),
     /** Como mucho tantos tramos: con más, se juntan los más cortos. */
-    tramos_max: p(12, "ausente", "propuesta del diseño del 29-nov: lo que cabe en una tabla del A4", { propuesta: true }),
+    tramos_max: p(12, "ausente", "propuesta del diseño del 29-nov: lo que cabe en una tabla del A4", { propuesta: true, rango_editable: { min: 3, max: 20 } }),
+  },
+  /**
+   * EL CALENTAMIENTO DE LA CARRERA (`calentamiento.ts`): las filas CA1–CA5, CT1,
+   * CT4 y las condiciones CX1, CX3, CX4 y CT3 de docs/metodologias/calentamiento-
+   * precarrera.md §7. Casi todo es PROPUESTA de ese brief (no hay estudio en
+   * media, maratón, 70.3 ni Ironman); los minutos, del entrenador.
+   */
+  CA: {
+    filas: p<Record<CodigoDeCalentamiento, FilaDeCalentamiento>>(
+      {
+        CA1: { suave_min: { min: 10, max: 15 }, esfuerzos: { min: 3, max: 5 }, esfuerzo_s: { min: 20, max: 40 }, fin_min: { min: 10, max: 20 } },
+        CA2: { suave_min: { min: 10, max: 15 }, esfuerzos: { min: 2, max: 4 }, esfuerzo_s: { min: 20, max: 30 }, fin_min: { min: 10, max: 15 } },
+        CA3: { suave_min: { min: 5, max: 10 }, esfuerzos: { min: 2, max: 3 }, esfuerzo_s: { min: 10, max: 20 }, fin_min: { min: 5, max: 15 } },
+        CA4: { suave_min: { min: 5, max: 10 }, esfuerzos: { min: 0, max: 2 }, esfuerzo_s: { min: 10, max: 15 }, fin_min: { min: 5, max: 15 } },
+        CA5: { suave_min: { min: 5, max: 10 }, esfuerzos: { min: 0, max: 0 }, esfuerzo_s: { min: 0, max: 0 }, fin_min: { min: 5, max: 15 } },
+        CT1: { suave_min: { min: 5, max: 10 }, esfuerzos: { min: 3, max: 4 }, esfuerzo_s: { min: 15, max: 30 }, fin_min: { min: 0, max: 10 } },
+        CT4: { suave_min: { min: 5, max: 10 }, esfuerzos: { min: 0, max: 0 }, esfuerzo_s: { min: 0, max: 0 }, fin_min: { min: 0, max: 15 } },
+      },
+      "ausente",
+      "calentamiento-precarrera.md §7 (CA1–CA2: Alves 2023 y González-Mohíno 2018, grado bajo; CT1: Binnie 2012, consenso; CA3–CA5 y CT4: propuesta sin estudio)",
+      { propuesta: true, rango_editable: { min: 0, max: 60 } },
+    ),
+    /** CX1: con calor (la banda ALTA de bebida), los minutos suaves se multiplican por esto. */
+    calor_factor: p(0.5, "ausente", "CX1: «reducir la duración ~a la mitad» (a calibrar; el consenso del IOC 2023, Racinais 2023, da la dirección, no la cifra)", { propuesta: true, rango_editable: { min: 0, max: 1 } }),
+    /** CX3: frío = la mínima del aire a esto o menos. */
+    frio_aire_c: p(8, "ausente", "CX3 (umbral a calibrar; el mismo «frío» que los rasgos de la guía)", { propuesta: true, rango_editable: { min: 0, max: 15 } }),
+    /** CT3: agua fría = a esto o menos (el corte del neopreno obligatorio). */
+    agua_fria_c: p(15.9, "baja", "CT3: neopreno obligatorio a 15,9 °C o menos; Barwood 2018", { rango_editable: { min: 10, max: 20 } }),
+    /** CX3/CX4: con espera larga, reactivar tantos minutos en los 5–10 previos. */
+    reactivar_min: p<Rango>({ min: 2, max: 5 }, "baja", "CX3/CX4: Spitz 2014; McGowan 2016 y 2017", { rango_editable: { min: 0, max: 10 } }),
   },
 };
 
@@ -368,6 +486,8 @@ export interface EntradaDeLasReglas {
   parametros?: ParametrosDelEntrenador | null;
   /** Lo que eligió la persona (`respuestas.productos`), ya resuelto contra el catálogo y en su orden (NUTRICION-TOMAS §1.3). */
   productos?: ProductoDelPlan[];
+  /** Las oleadas oficiales (`logistica.cajones.oleadas`): con ellas, la salida es la de SU oleada (`salidaDelAtleta`, plan.ts). */
+  oleadas?: Oleada[];
 }
 
 /* ── Utilidades puras ────────────────────────────────────────────────────── */
@@ -404,6 +524,15 @@ export function horaMenos(hora: string | null, horas: number): string | null {
   return `${String(Math.floor(min / 60)).padStart(2, "0")}:${String(min % 60).padStart(2, "0")}`;
 }
 
+/** «HH:MM» más `segundos` → «HH:MM» (el mismo día; pasada la medianoche, null). */
+export function horaMas(hora: string | null, segundos: number): string | null {
+  if (!hora || !/^\d{2}:\d{2}$/.test(hora)) return null;
+  const [h, m] = hora.split(":").map(Number) as [number, number];
+  const min = h * 60 + m + Math.round(segundos / 60);
+  if (min >= 24 * 60) return null;
+  return `${String(Math.floor(min / 60)).padStart(2, "0")}:${String(min % 60).padStart(2, "0")}`;
+}
+
 /* ── Duración prevista ───────────────────────────────────────────────────── */
 
 export interface Duracion extends Traza {
@@ -436,7 +565,14 @@ export interface HidratosEnCarrera extends Traza {
   /** En triatlón: la banda en la bici y en la carrera a pie. */
   por_tramo: { bici: RangoGramosHora | null; carrera: RangoGramosHora | null } | null;
   intestino_entrenado: boolean;
+  /**
+   * Prueba larga: la banda salió de lo que YA toma en entrenos (`R1.banda_larga_por_entreno`,
+   * decisión del dueño 29-nov); null = sin respuesta o prueba no larga. Las versiones de antes no lo traen.
+   */
+  segun_entreno?: TramoDeEntreno | null;
 }
+
+export type TramoDeEntreno = "nunca" | "hasta_30" | "30_a_60" | "mas_de_60";
 
 /** Recorta una banda a un techo sin dejarla en un solo número (lo que no cabe baja a la banda media). */
 function recortar(b: Rango, techo: number, media: Rango): Rango {
@@ -450,14 +586,17 @@ export function hidratosEnCarrera(T: number | null, e: EntradaDeLasReglas, P: Pa
   const d = distanciaDelMotor(e.distancia);
   const tri = d ? ES_TRIATLON[d] : e.deporte === "triathlon";
   const intestino_entrenado = e.respuestas.hidratos_entreno_g_h === "mas_de_60";
-  const base = { recortado_por: null, dos_fuentes: false, ratio_fructosa_glucosa: null, por_tramo: null, intestino_entrenado } as const;
+  const base = { recortado_por: null, dos_fuentes: false, ratio_fructosa_glucosa: null, por_tramo: null, intestino_entrenado, segun_entreno: null } as const;
   if (T === null) return { tipo: "sin_datos", g_h: null, ...base, ...traza("R1", R.corte_nada_min) };
   if (T < R.corte_nada_min.valor) return { tipo: "nada", g_h: null, ...base, ...traza("R1", R.corte_nada_min) };
   if (T < R.corte_poco_min.valor) return { tipo: "poco", g_h: null, ...base, ...traza("R1", R.corte_poco_min) };
 
   const larga = T > R.corte_ultra_min.valor;
-  let banda: Rango = larga ? { ...R.banda_larga_gh.valor } : { ...R.banda_media_gh.valor };
-  const usados: Array<Parametro<unknown>> = [larga ? R.banda_larga_gh : R.banda_media_gh];
+  // Decisión del dueño (29-nov): en la larga, la banda va según lo que ya entrena (si lo dijo).
+  const entreno = e.respuestas.hidratos_entreno_g_h ?? null;
+  const segun_entreno: TramoDeEntreno | null = larga && entreno && R.banda_larga_por_entreno.valor[entreno] ? entreno : null;
+  let banda: Rango = segun_entreno ? { ...R.banda_larga_por_entreno.valor[segun_entreno] } : larga ? { ...R.banda_larga_gh.valor } : { ...R.banda_media_gh.valor };
+  const usados: Array<Parametro<unknown>> = [segun_entreno ? R.banda_larga_por_entreno : larga ? R.banda_larga_gh : R.banda_media_gh];
   let recortado_por: HidratosEnCarrera["recortado_por"] = null;
   banda = recortar(banda, R.techo_absoluto_gh.valor, R.banda_media_gh.valor);
   if (!intestino_entrenado && banda.max > R.techo_sin_intestino_gh.valor) {
@@ -470,7 +609,8 @@ export function hidratosEnCarrera(T: number | null, e: EntradaDeLasReglas, P: Pa
     const carrera = recortar(banda, R.carrera_a_pie_tope_inicial_gh.valor, R.banda_media_gh.valor);
     por_tramo = { bici: banda, carrera };
     if (carrera.max < banda.max) usados.push(R.carrera_a_pie_tope_inicial_gh);
-  } else if (banda.max > R.carrera_a_pie_tope_inicial_gh.valor) {
+  } else if (segun_entreno !== "mas_de_60" && banda.max > R.carrera_a_pie_tope_inicial_gh.valor) {
+    // El tope inicial de la carrera a pie es para quien no ha entrenado más de 60 g/h (si es su costumbre, 60–90).
     banda = recortar(banda, R.carrera_a_pie_tope_inicial_gh.valor, R.banda_media_gh.valor);
     recortado_por = recortado_por ?? "carrera_a_pie";
     usados.push(R.carrera_a_pie_tope_inicial_gh);
@@ -485,6 +625,7 @@ export function hidratosEnCarrera(T: number | null, e: EntradaDeLasReglas, P: Pa
     ratio_fructosa_glucosa: dos_fuentes ? R.ratio_fructosa_glucosa.valor : null,
     por_tramo,
     intestino_entrenado,
+    segun_entreno,
     ...traza("R1", ...usados),
   };
 }
@@ -537,36 +678,63 @@ export interface FilaPorPeso {
 
 export interface CargaDeHidratos extends Traza {
   aplica: boolean;
+  /** La banda de la fuente (traza para el entrenador): al atleta van los gramos por comida. */
   gkg_dia: Rango;
   horas: Rango;
-  /** g por DÍA para cada peso de la tabla (la persona busca su fila). */
+  /**
+   * @deprecated Vacía desde pc-reglas-1.2 (juicio de calidad 29-nov): sin peso no
+   * hay fila que buscar. Se queda para leer las versiones de antes.
+   */
   tabla: FilaPorPeso[];
+  /** Gramos de hidratos en CADA comida principal (sin peso). Las versiones de antes no lo traen. */
+  g_por_comida?: Rango;
+  /** Cuántos tentempiés entre horas y de cuántos gramos. */
+  tentempies?: Rango;
+  g_por_tentempie?: Rango;
+  /** Lo que suma el día (3 comidas + los tentempiés), a 10 g. */
+  g_dia?: Rango;
+  /** Raciones de ejemplo para una comida y para entre horas. */
+  raciones?: RacionDeHidratos[];
 }
 
-const tablaPorPeso = (pesos: number[], gkg: Rango, paso = 10): FilaPorPeso[] =>
-  pesos.map((kg) => ({ peso_kg: kg, g_min: redondear(kg * gkg.min, paso), g_max: redondear(kg * gkg.max, paso) }));
+/** Comidas principales al día (las de la carga). */
+export const COMIDAS_AL_DIA = 3;
 
 export function cargaDeHidratos(T: number | null, P: Parametros): CargaDeHidratos {
   const R = P.R3;
   const aplica = T !== null && T > R.umbral_min.valor;
+  const c = R.g_por_comida.valor;
+  const n = R.tentempies.valor;
+  const t = R.g_por_tentempie.valor;
   return {
     aplica,
     gkg_dia: R.banda_gkg_dia.valor,
     horas: R.horas.valor,
-    tabla: aplica ? tablaPorPeso(R.pesos_kg.valor, R.banda_gkg_dia.valor) : [],
-    ...traza("R3", R.umbral_min, R.banda_gkg_dia, R.horas),
+    tabla: [],
+    g_por_comida: c,
+    tentempies: n,
+    g_por_tentempie: t,
+    g_dia: { min: redondear(COMIDAS_AL_DIA * c.min + n.min * t.min, 10), max: redondear(COMIDAS_AL_DIA * c.max + n.max * t.max, 10) },
+    raciones: aplica ? R.raciones.valor.filter((x) => x.en.includes("comida") || x.en.includes("tentempie")) : [],
+    ...traza("R3", R.umbral_min, R.banda_gkg_dia, R.horas, ...(aplica ? [R.g_por_comida, R.tentempies, R.g_por_tentempie] : [])),
   };
 }
 
 /* ── R4 · Comida previa ──────────────────────────────────────────────────── */
 
 export interface ComidaPrevia extends Traza {
+  /** La banda de la fuente (traza): al atleta van los gramos (`g`). */
   gkg: Rango;
   horas: Rango;
-  /** Ventana con la hora de salida (HH:MM), si se conoce. */
+  /** Ventana con la hora de SU salida (HH:MM), si se conoce. */
   desde: string | null;
   hasta: string | null;
+  /** @deprecated Vacía desde pc-reglas-1.2 (sin peso no hay fila que buscar). */
   tabla: FilaPorPeso[];
+  /** Gramos de hidratos de la comida previa (sin peso). Las versiones de antes no lo traen. */
+  g?: Rango;
+  /** Raciones de ejemplo para el desayuno. */
+  raciones?: RacionDeHidratos[];
   /** Triatlón: minutos sin comer antes de nadar. */
   sin_comer_antes_de_nadar_min: number | null;
 }
@@ -580,9 +748,11 @@ export function comidaPrevia(e: EntradaDeLasReglas, P: Parametros): ComidaPrevia
     horas: R.horas.valor,
     desde: horaMenos(e.hora_salida, R.horas.valor.max),
     hasta: horaMenos(e.hora_salida, R.horas.valor.min),
-    tabla: tablaPorPeso(P.R3.pesos_kg.valor, R.banda_gkg.valor, 5),
+    tabla: [],
+    g: R.g.valor,
+    raciones: P.R3.raciones.valor.filter((x) => x.en.includes("desayuno")),
     sin_comer_antes_de_nadar_min: tri ? R.min_sin_comer_antes_de_nadar.valor : null,
-    ...traza("R4", R.banda_gkg, R.horas, ...(tri ? [R.min_sin_comer_antes_de_nadar] : [])),
+    ...traza("R4", R.banda_gkg, R.g, R.horas, ...(tri ? [R.min_sin_comer_antes_de_nadar] : [])),
   };
 }
 

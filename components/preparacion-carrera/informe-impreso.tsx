@@ -4,7 +4,10 @@ import type { ReactNode } from "react";
 
 import { RESPONSABLE_NOMBRE } from "@/lib/legal/titular";
 import { ATRIBUCION_OPEN_METEO } from "@/lib/meteo/open-meteo";
+import { textoDelCalentamiento } from "@/lib/preparacion-carrera/calentamiento";
+import { etiquetaDelPaso, fmtHoraDelPaso, fmtTiempoDelPaso, textoDelPlanB } from "@/lib/preparacion-carrera/estrategia-de-ritmo";
 import {
+  filasDeLaCargaYLaComidaPrevia,
   fmtDia,
   fmtDuracion,
   fmtFecha,
@@ -18,10 +21,11 @@ import {
 import type { ClaveDeSeccion, FotoDeLaCarrera, InformeDeCarrera, SeccionDelInforme, Tramo, TramoDelRecorrido } from "@/lib/preparacion-carrera/modelo";
 import { tituloDelPlano, type PlanoParaPintar } from "@/lib/preparacion-carrera/mapa/plano";
 import { estaVisible } from "@/lib/preparacion-carrera/motor/secciones";
-import { avisosDeLaCafeina } from "@/lib/preparacion-carrera/pintar-tomas";
+import { avisosDeLaCafeina, hayTomasQuePintar, loQueLleva, textoDeLoQueLleva } from "@/lib/preparacion-carrera/pintar-tomas";
 import type { PlanDelInforme } from "@/lib/preparacion-carrera/plan";
 import { fmtEntre } from "@/lib/preparacion-carrera/rango";
 
+import { AntesDeUsar } from "./antes-de-usar";
 import { BloqueDiaD, BloqueEntorno, BloqueLogistica, BloqueMaterial, BloqueTomas, Dato, DatosDeLaLuz, Seccion } from "./informe-impreso-bloques";
 import { MapaDeLaCarrera } from "./mapa-de-la-carrera";
 import { PerfilPorTramos } from "./perfil-por-tramos";
@@ -117,6 +121,16 @@ export function InformeImpreso({ informe, privacidadHref = "/privacidad#preparar
   const tramos = (["natacion", "bici", "carrera"] as const).filter((t) => carrera.recorrido?.[t]);
   // Los días del calendario que ya habían pasado al hacer el informe, en gris.
   const hecho = (informe.generado_at ?? informe.created_at).slice(0, 10);
+  // pc-reglas-1.2: la carga y la comida previa sin peso; los pasos, el plan B y el calentamiento.
+  const carga = filasDeLaCargaYLaComidaPrevia(plan);
+  const pasos = plan.pasos ?? [];
+  const conHora = pasos.some((p) => p.hora);
+  // Una frase que la prosa de «Ritmo y estrategia» ya dice tal cual (la de las reglas) no se repite debajo.
+  const prosaDelRitmo = texto("gestion") ?? "";
+  const planB = plan.plan_b ? plan.plan_b.claves.map((k) => textoDelPlanB(k, plan.plan_b!)).filter((t) => !prosaDelRitmo.includes(t)) : [];
+  const calentamiento = plan.calentamiento ? textoDelCalentamiento(plan.calentamiento) : null;
+  // Lo de sus tomas (junto a «Tus hidratos de carrera») es de «Hidratos, bebida y sodio»: si está oculta, tampoco en el material.
+  const llevas = ve("nutricion") && hayTomasQuePintar(plan.tomas) ? loQueLleva(plan.tomas).map(textoDeLoQueLleva) : [];
 
   return (
     <article className={s.informe} lang="es">
@@ -137,8 +151,8 @@ export function InformeImpreso({ informe, privacidadHref = "/privacidad#preparar
         </p>
       </header>
 
-      <aside className={s.descargo} aria-label="Antes de usar este informe">
-        <h2 className={s.descargoTitulo}>Antes de usar este informe</h2>
+      {/* Antes de cualquier cifra (TEXTOS §4.2), entero; en pantalla se pliega tras la primera lectura y al imprimir va abierto (juicio 29-nov #14). */}
+      <AntesDeUsar informeId={informe.id} titulo="Antes de usar este informe" className={s.descargo} claseDelTitulo={s.descargoTitulo}>
         <ul>
           <li>
             Es una <strong>pauta orientativa general</strong> para la carrera que elegiste, preparada a partir de consensos científicos publicados (citados al final) y de lo que nos dijiste.{" "}
@@ -158,7 +172,7 @@ export function InformeImpreso({ informe, privacidadHref = "/privacidad#preparar
             {conIa ? "Parte del texto lo ha redactado una inteligencia artificial" : "El texto sale de reglas fijas"} a partir de cifras calculadas con reglas. Puede contener errores: si algo no te cuadra, no lo sigas y pregunta.
           </li>
         </ul>
-      </aside>
+      </AntesDeUsar>
 
       {nota ? (
         <aside className={s.notaDelEntrenador} aria-label={TITULOS_DE_SECCION.nota}>
@@ -216,7 +230,7 @@ export function InformeImpreso({ informe, privacidadHref = "/privacidad#preparar
 
       <BloqueLogistica carrera={carrera} entorno={informe.entradas.entorno} secciones={filas} texto={texto("logistica")} />
 
-      <BloqueDiaD diaD={c.dia_d} secciones={filas} texto={texto("dia_d")} />
+      <BloqueDiaD diaD={c.dia_d} calentamiento={calentamiento} secciones={filas} texto={texto("dia_d")} />
 
       <Seccion id="avituallamientos" titulo={TITULOS_DE_SECCION.avituallamientos} texto={texto("avituallamientos")} regla={plan.avituallamientos.regla} secciones={filas}>
         {plan.avituallamientos.tramos
@@ -276,6 +290,24 @@ export function InformeImpreso({ informe, privacidadHref = "/privacidad#preparar
           triatlon={plan.triatlon}
           secciones={filas}
         />
+        {/* Sin peso (pc-reglas-1.2): los gramos por comida y las raciones de ejemplo. Una versión de antes, su tabla por peso. */}
+        {carga.length > 0 ? (
+          <table className={`${s.tabla} ${s.tablaFija} ${s.entera}`} data-regla={plan.carga.regla} data-bloque="carga">
+            <caption>Carga y comida previa</caption>
+            <tbody>
+              {carga.map((f) => (
+                <tr key={f.que}>
+                  <th scope="row" className={s.colCarga}>
+                    {f.que}
+                  </th>
+                  <td>{f.valor}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        ) : null}
+        {!plan.carga.aplica ? <p className={s.nota}>Sin carga de hidratos: en una prueba de esta duración basta tu comida normal, rica en hidratos.</p> : null}
+        {carga.length === 0 && plan.comida_previa.tabla.length > 0 ? (
         <div className={s.dosColumnas}>
           <table className={s.tabla}>
             <caption>Comida previa · {fmtRango(plan.comida_previa.gkg, "g/kg")} · {plan.comida_previa.desde && plan.comida_previa.hasta ? fmtEntre(plan.comida_previa.desde, plan.comida_previa.hasta) : `${fmtRango(plan.comida_previa.horas, "h")} antes`}</caption>
@@ -312,10 +344,9 @@ export function InformeImpreso({ informe, privacidadHref = "/privacidad#preparar
                 ))}
               </tbody>
             </table>
-          ) : (
-            <p className={s.nota}>Sin carga de hidratos: en una prueba de esta duración basta tu comida normal, rica en hidratos.</p>
-          )}
+          ) : null}
         </div>
+        ) : null}
         {/* La de antes de la salida es lo que deja el tope de toda la carrera tras las tomas (P3 + P4,
             `antes_mg_max`); una fila de antes del 29-nov no lo trae: entonces, el tope. Con 0, nada. */}
         {plan.cafeina.aplica && (plan.cafeina.antes_mg_max ?? plan.cafeina.mg_max_toma) > 0 ? (
@@ -325,7 +356,13 @@ export function InformeImpreso({ informe, privacidadHref = "/privacidad#preparar
           </p>
         ) : null}
         {/* Los avisos de la cafeína (VALIDACION-SALUD-CONSUMO §2.3, frases de `pintar-tomas.ts`): el café del desayuno cuenta, con calor lo confirma el entrenador, de tarde quita el sueño. */}
-        {avisosDeLaCafeina({ aplica: plan.cafeina.aplica, tope_mg: plan.cafeina.mg_max_toma, calor: c.hidratacion.banda === "alta", hora_salida: carrera.hora_salida }).map((a) => (
+        {avisosDeLaCafeina({
+          aplica: plan.cafeina.aplica,
+          tope_mg: plan.cafeina.mg_max_toma,
+          calor: c.hidratacion.banda === "alta",
+          hora_salida: plan.salida?.hora ?? carrera.hora_salida,
+          tomas_mg: plan.tomas?.cafeina.total_mg ?? 0,
+        }).map((a) => (
           <p key={a} className={s.nota} data-regla={plan.cafeina.regla} data-aviso="cafeina">
             {a}
           </p>
@@ -392,6 +429,48 @@ export function InformeImpreso({ informe, privacidadHref = "/privacidad#preparar
             </tbody>
           </table>
         ) : null}
+        {pasos.length > 0 ? (
+          <table className={`${s.tabla} ${s.entera}`} data-regla="R8" data-bloque="pasos">
+            <caption>Tus pasos</caption>
+            <thead>
+              <tr>
+                <th scope="col">Paso</th>
+                <th scope="col">
+                  Tiempo
+                </th>
+                {conHora ? (
+                  <th scope="col">
+                    Hora
+                  </th>
+                ) : null}
+              </tr>
+            </thead>
+            <tbody>
+              {pasos.map((p) => (
+                <tr key={p.km} className={p.tipo === "km" ? undefined : s.destacada}>
+                  <td>{etiquetaDelPaso(p)}</td>
+                  <td className={s.num}>{fmtTiempoDelPaso(p)}</td>
+                  {conHora ? <td className={s.num}>{fmtHoraDelPaso(p) ?? "—"}</td> : null}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        ) : null}
+        {planB.length > 0 ? (
+          <div className={s.planB} data-regla="R8" data-bloque="plan-b">
+            <h3 className={s.h3}>Plan B</h3>
+            <ul>
+              {planB.map((t) => (
+                <li key={t}>{t}</li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
+        {calentamiento && !prosaDelRitmo.includes(calentamiento) ? (
+          <p className={s.nota} data-regla="CA">
+            {calentamiento}
+          </p>
+        ) : null}
         {plan.ritmo.ajuste_calor ? (
           <p className={s.nota} data-regla="R7">
             El rango ya va un {fmtRango(plan.ritmo.ajuste_calor.pct, "%", 1)} más lento por el calor previsto (WBGT {grados(plan.ritmo.ajuste_calor.wbgt_c)} °C); en populares puede ser más.
@@ -408,7 +487,7 @@ export function InformeImpreso({ informe, privacidadHref = "/privacidad#preparar
         ) : null}
       </Seccion>
 
-      <BloqueMaterial material={c.material} carrera={carrera} secciones={filas} />
+      <BloqueMaterial material={c.material} carrera={carrera} secciones={filas} llevas={llevas} />
 
       <Seccion id="tiempo" titulo={TITULOS_DE_SECCION.tiempo} texto={texto("tiempo")} regla={plan.clima.regla} secciones={filas}>
         {clima ? (

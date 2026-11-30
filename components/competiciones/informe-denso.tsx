@@ -23,7 +23,7 @@
 import * as React from "react";
 
 import { Badge } from "@/components/ui/badge";
-import { avisosDeCafeina, fmtHoraDelDiaD, TEXTO_DEL_DIA_D } from "@/lib/preparacion-carrera/dia-d";
+import { avisosDeCafeina, fmtHoraDelDiaD, TEXTO_DEL_DIA_D, textoDeLaOleada } from "@/lib/preparacion-carrera/dia-d";
 import { fmtDia, fmtDuracion, fmtFecha, fmtRango, fmtRangoDeRitmo, fmtReloj, textoDelEvento } from "@/lib/preparacion-carrera/informe";
 import { fmtDiferencia } from "@/lib/preparacion-carrera/luz";
 import { fmtEntre } from "@/lib/preparacion-carrera/rango";
@@ -454,7 +454,11 @@ export function DiaDeLaCarrera({ cifras, conTrazas = false, diaDOculto = false }
             <tr key={f.clave} className={cn("border-t border-border align-top", diaDOculto && "opacity-60")}>
               <td className={cn("w-40 py-1.5 font-mono text-xs", diaDOculto && "line-through")}>{fmtHoraDelDiaD(f)}</td>
               <td className="py-1.5">
-                <span className={cn(diaDOculto && "line-through")}>{TEXTO_DEL_DIA_D[f.clave]}</span> {diaDOculto ? <MarcaDeOculto /> : null}{" "}
+                <span className={cn(diaDOculto && "line-through")}>
+                  {TEXTO_DEL_DIA_D[f.clave]}
+                  {f.clave === "salida" && textoDeLaOleada(cifras.dia_d) ? ` · ${textoDeLaOleada(cifras.dia_d)}` : ""}
+                </span>{" "}
+                {diaDOculto ? <MarcaDeOculto /> : null}{" "}
                 {!conTrazas ? null : f.origen.tipo === "regla" ? (
                   <TrazaCorta t={{ regla: f.origen.regla, grado: f.origen.grado }} />
                 ) : (

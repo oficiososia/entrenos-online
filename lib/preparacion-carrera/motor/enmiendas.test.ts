@@ -6,6 +6,7 @@ import MUESTRAS from "../carreras-de-muestra.json";
 import ENTORNO from "../entorno-de-muestra.json";
 import { lugarDeFila, type LugarDelEntorno } from "../entorno-del-informe";
 import { entradaDelCatalogoDeFila, type ClimaDelInforme, type EntradaDelCatalogo } from "../modelo";
+import { PARAMETROS_POR_DEFECTO } from "../reglas";
 import {
   aplicarEnmiendas,
   arrastrar,
@@ -173,7 +174,7 @@ describe("aplicarEnmiendas", () => {
     expect(estructura.secciones[0]).toMatchObject({ clave: "nota", origen: "entrenador", texto: "Lo repasamos el jueves.", titulo: "Nota de tu entrenador" });
     const resumen = estructura.secciones.find((s) => s.clave === "resumen")!;
     expect(resumen).toMatchObject({ origen: "entrenador", marcadores: ["hidratos", "ritmo"] });
-    expect(resumen.texto).toMatch(/^Toma 30–60 g\/h y sal a \d:\d{2}–\d:\d{2} \/km\.$/);
+    expect(resumen.texto).toMatch(/^Toma 45–60 g\/h y sal a \d:\d{2}–\d:\d{2} \/km\.$/);
     expect(estructura.secciones.find((s) => s.clave === "entorno")!.visible).toBe(false);
     // La original no se toca.
     expect(E.secciones.find((s) => s.clave === "entorno")!.visible).toBe(true);
@@ -194,7 +195,7 @@ describe("aplicarEnmiendas", () => {
 
 describe("arrastrar entre versiones (§3.3: conflictos a, b, c)", () => {
   it("(a) cambió el valor de un marcador que usa su texto", () => {
-    const nueva = prepararPorReglas(entradas({ parametros: { R1: { banda_media_gh: { min: 40, max: 60 } } } }));
+    const nueva = prepararPorReglas(entradas({ parametros: { R1: { banda_larga_por_entreno: { ...PARAMETROS_POR_DEFECTO.R1.banda_larga_por_entreno.valor, "30_a_60": { min: 40, max: 60 } } } } }));
     const r = arrastrar([enmienda("texto.resumen", "Toma {{hidratos}} desde el principio.")], E, nueva);
     expect(r.conflictos).toMatchObject([{ motivo: "marcador_cambiado" }]);
     // Se arrastra: el texto ya va con la cifra nueva, pero bloquea hasta que se confirme.

@@ -87,7 +87,14 @@ const TODOS: Record<string, string> = {
   distancia: "42,195 km",
   hora_salida: "08:30",
   corredores: "unos 20.000",
-  avituallamientos: "16",
+  puestos_de_agua: "16",
+  puntos_de_geles: "3",
+  puestos_con_solido: "desde el km 23",
+  primera_oleada: "08:15",
+  ultima_oleada: "09:35",
+  oleadas_n: "9",
+  oleada: "8",
+  marca_oleada: "3:56:00–4:09:59",
   primer_puesto: "el km 5",
   puestos_con_geles: "km 20, 25",
   corte: "6 h desde la salida",
@@ -210,7 +217,7 @@ describe("textosPorReglas — el genérico (la guía)", () => {
 describe("marcadoresDe — un conjunto", () => {
   it("el personal: los del plan y los públicos; manda el del plan (la fecha con su día)", () => {
     const m = marcadoresDe(PERSONAL);
-    expect(m.hidratos).toBe("30–60 g/h");
+    expect(m.hidratos).toBe("45–60 g/h");
     expect(m.fecha).toBe("domingo 21 de febrero de 2027");
     expect(m.lugar_salida).toMatch(/María Luisa/);
     expect(m.distancia).toBe("42,195 km");
@@ -240,7 +247,7 @@ describe("la IA: UNA petición por versión", () => {
     const p = peticionDeLaRedaccion(PERSONAL, PERSONAL.entradas_ia);
     expect(p.prompt).not.toMatch(/@|peso|"id"|athlete|peticion_id|coach/);
     expect(p.prompt).not.toMatch(/consigna|cajones|FIBES|"logistica"|"entorno"|"dia_d"|"luz"/);
-    expect(p.prompt).toContain("{{hidratos}} = 30–60 g/h");
+    expect(p.prompt).toContain("{{hidratos}} = 45–60 g/h");
     expect(p.sistema).toContain("dias_previos");
     expect((PERSONAL.entradas_ia.cifras.plan!.carga.tabla ?? []).length).toBe(0);
   });
@@ -262,7 +269,7 @@ describe("la IA: UNA petición por versión", () => {
     const r = await redactar(PERSONAL, PERSONAL.entradas_ia, redactorQueDice({ resumen: "Sal a {{ritmo}} y toma {{hidratos}} desde el principio.", nutricion: "" }));
     const resumen = r.secciones.find((s) => s.clave === "resumen")!;
     expect(resumen.origen).toBe("ia");
-    expect(resumen.texto).toMatch(/^Sal a \d:\d{2}–\d:\d{2} \/km y toma 30–60 g\/h desde el principio\.$/);
+    expect(resumen.texto).toMatch(/^Sal a \d:\d{2}–\d:\d{2} \/km y toma 45–60 g\/h desde el principio\.$/);
     expect(resumen.marcadores).toEqual(["ritmo", "hidratos"]);
     expect(r.secciones.find((s) => s.clave === "nutricion")!.origen).toBe("reglas");
     expect(r.uso).toEqual(USO);

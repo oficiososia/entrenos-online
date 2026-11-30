@@ -8,6 +8,7 @@ import { politicaPrivacidadUrl } from "@/lib/intervals/oauth";
 import { CONTACTO_DATOS, RESPONSABLE_NOMBRE } from "@/lib/legal/titular";
 import { todayIso } from "@/lib/periodization/utils";
 import { opcionesDelCatalogo } from "@/lib/preparacion-carrera/en-el-calendario";
+import { nombreVisibleDelEntrenador } from "@/lib/preparacion-carrera/guia-carrera";
 import { leerCatalogoDeProductos, leerMisAtletas, leerSolicitudesDeMisAtletas } from "@/lib/preparacion-carrera/motor/queries";
 import { avisoParaCopiar } from "@/lib/preparacion-carrera/pintar-aviso-del-externo";
 import { createClient } from "@/lib/supabase/server";
@@ -44,7 +45,7 @@ export default async function NuevoPage({ searchParams }: { searchParams: Promis
   // La primera capa del aviso al externo (art. 13): la copia el entrenador en su mensaje.
   const aviso =
     para === "externo"
-      ? avisoParaCopiar({ responsable: perfil?.display_name?.trim() || RESPONSABLE_NOMBRE, contacto: CONTACTO_DATOS, politicaUrl: `${politicaPrivacidadUrl()}#preparar-carrera` })
+      ? avisoParaCopiar({ responsable: nombreVisibleDelEntrenador(perfil?.display_name, user.email) || RESPONSABLE_NOMBRE, contacto: CONTACTO_DATOS, politicaUrl: `${politicaPrivacidadUrl()}#preparar-carrera` })
       : null;
   const misAtletas = atletas.ok ? atletas.datos : [];
   const enlace = (p: ParaQuien) =>

@@ -23,7 +23,7 @@ import { esChatSinActivar } from "@/lib/grupo-chat/contrato";
 import type { ClienteDelCatalogo } from "./catalogo-queries";
 
 export const TABLA_DEL_CHAT = "chat_carrera_mensajes";
-export const COLUMNAS_DEL_CHAT = "id, rol, texto, created_at, generado_por_ia, rechazo";
+export const COLUMNAS_DEL_CHAT = "id, rol, texto, created_at, generado_por_ia, rechazo, citas";
 /** Lo que se guarda en lugar de una pregunta de salud (`PREGUNTA_DE_SALUD_GUARDADA` de Nexo, chat-modelo.ts). */
 export const PREGUNTA_DE_SALUD_GUARDADA = "[pregunta de salud]";
 /** Cuántos mensajes se enseñan, los más recientes (el chat caduca a los 30 días y tiene 20 preguntas al día). */
@@ -39,6 +39,11 @@ export interface MensajeParaElEntrenador {
   /** Una pregunta de salud: solo la marca, sin texto. */
   deSalud: boolean;
   at: string;
+  /**
+   * Las citas TAL CUAL se guardaron («Regla H1 del informe · evidencia muy baja», la web):
+   * el entrenador sí ve la regla y su grado; al atleta, Nexo le enseña «Tu informe» (juicio 29-nov #10).
+   */
+  citas: string[];
 }
 
 export type LecturaDelChat = { ok: true; mensajes: MensajeParaElEntrenador[] } | { ok: false; sinActivar: boolean };
@@ -51,7 +56,10 @@ export function mensajesDelChat(filas: readonly unknown[]): MensajeParaElEntrena
     if (!o || typeof o.id !== "string" || typeof o.texto !== "string" || typeof o.created_at !== "string") continue;
     if (o.rol !== "atleta" && o.rol !== "asistente") continue;
     const autor: AutorDelMensaje = o.rol === "atleta" ? "atleta" : o.generado_por_ia === true ? "ia" : "reglas";
-    fuera.push({ id: o.id, autor, texto: o.texto, deSalud: o.rol === "atleta" && o.texto === PREGUNTA_DE_SALUD_GUARDADA, at: o.created_at });
+    const citas = Array.isArray(o.citas)
+      ? [...new Set(o.citas.map((c) => (c && typeof c === "object" && typeof (c as { texto?: unknown }).texto === "string" ? (c as { texto: string }).texto : null)).filter((t): t is string => !!t))]
+      : [];
+    fuera.push({ id: o.id, autor, texto: o.texto, deSalud: o.rol === "atleta" && o.texto === PREGUNTA_DE_SALUD_GUARDADA, at: o.created_at, citas });
   }
   return fuera.sort((a, b) => (a.at === b.at ? (a.autor === "atleta" ? -1 : 1) : a.at < b.at ? -1 : 1));
 }

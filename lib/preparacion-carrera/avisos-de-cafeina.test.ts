@@ -35,11 +35,22 @@ const datos = (c: EntradaDelCatalogo, o: { cafeina?: boolean; prevision?: ClimaD
 const filaDeCafeina = (c: EntradaDelCatalogo, o: Parameters<typeof datos>[1] = {}) => cifrasDelInforme(datos(c, o)).cifras.dia_d?.filas.find((f) => f.clave === "cafeina");
 
 describe("avisos de la cafeína", () => {
-  it("con cafeína, siempre: el café del desayuno cuenta en el tope (con su cifra)", () => {
+  it("con cafeína, siempre: el café del desayuno cuenta en el tope del día (con su cifra); la víspera, no (juicio 29-nov)", () => {
     const f = filaDeCafeina(carrera())!;
     expect(f.avisos).toEqual(["cuenta_el_desayuno"]);
     const { plan } = cifrasDelInforme(datos(carrera()));
-    expect(textoDeAvisoDeCafeina("cuenta_el_desayuno", plan.cafeina.mg_max_toma)).toBe(`Los ${plan.cafeina.mg_max_toma} mg incluyen el café o la bebida con cafeína del desayuno y de la víspera.`);
+    const texto = textoDeAvisoDeCafeina("cuenta_el_desayuno", plan.cafeina.mg_max_toma);
+    expect(texto).toBe(`Los ${plan.cafeina.mg_max_toma} mg son de todo el día de la carrera: el café o la bebida con cafeína del desayuno cuentan dentro.`);
+    expect(texto).not.toMatch(/víspera/);
+  });
+
+  it("si las tomas ya llegan al tope, el aviso dice «el café del desayuno, descafeinado» (y no «cuenta dentro»)", () => {
+    expect(clavesDeLosAvisosDeCafeina({ aplica: true, calor: false, hora_salida: "09:25", tomas_mg: 200, tope_mg: 200 })).toEqual(["geles_al_tope"]);
+    expect(clavesDeLosAvisosDeCafeina({ aplica: true, calor: false, hora_salida: "09:25", tomas_mg: 100, tope_mg: 200 })).toEqual(["cuenta_el_desayuno"]);
+    expect(textoDeAvisoDeCafeina("geles_al_tope", 200)).toBe("Tus geles ya suman 200 mg de cafeína: ese día, el café del desayuno, descafeinado.");
+    expect(avisosDeLaCafeina({ aplica: true, tope_mg: 200, calor: false, hora_salida: "09:25", tomas_mg: 200 })).toEqual([textoDeAvisoDeCafeina("geles_al_tope", 200)]);
+    // La fila del plan los lleva desde sus tomas.
+    expect(avisosDeCafeina({ cafeina: { aplica: true, mg_max_toma: 200 }, bebida: { banda: null }, tomas: { cafeina: { total_mg: 200 } } } as never, "09:25")).toEqual(["geles_al_tope"]);
   });
 
   it("con la banda alta de bebida (calor), que la confirme el entrenador; con salida desde las 17:00, el sueño", () => {

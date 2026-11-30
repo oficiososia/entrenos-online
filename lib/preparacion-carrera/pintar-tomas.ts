@@ -40,6 +40,8 @@ export const TEXTOS_DE_LAS_TOMAS = {
   sin_verificar: "Sin verificar: escribe las cifras de tu paquete.",
   no_entra: "No entra en este reparto.",
   cafeina: "Cafeína solo si ya la has probado en entrenos. Menores de 18, sin cafeína.",
+  /** La toma de la carrera a pie que no cae junto a un puesto de agua (`Toma.agua === null`). */
+  lejos_del_agua: "Lejos de un puesto de agua: lleva agua o tómalo sin prisa.",
   /** La columna de lo que da la carrera: un hecho del plan, nunca un juicio sobre la marca (LCD arts. 9-10). */
   cuenta: "¿Cuenta en tu plan?",
   /** Al pie, siempre que se nombre una marca (VALIDACION-SALUD-CONSUMO §3.3.3). */
@@ -56,9 +58,12 @@ export const TEXTOS_DE_LAS_TOMAS = {
  * día D y las lee la revisión): aquí solo se piden, una vez por pintor, junto
  * a la cafeína de «Hidratos, bebida y sodio».
  */
-export function avisosDeLaCafeina(o: { aplica: boolean; tope_mg: number; calor: boolean; hora_salida: string | null }): string[] {
+export function avisosDeLaCafeina(o: { aplica: boolean; tope_mg: number; calor: boolean; hora_salida: string | null; tomas_mg?: number | null }): string[] {
   return clavesDeLosAvisosDeCafeina(o).map((a) => textoDeAvisoDeCafeina(a, o.tope_mg));
 }
+
+/** «Con el agua del km 5,5» (la toma va junto a ese puesto). */
+export const textoJuntoAlAgua = (kmPublicado: string): string => `Junto al agua del km ${kmPublicado}: tómalo con un sorbo del puesto.`;
 
 /** «Las cifras de cada producto son las de su envase o su fabricante a {fecha}…» (H-10). */
 export function textoDeLasCifras(fecha: string | null): string {
@@ -126,6 +131,12 @@ export interface FilaDeLaToma {
   donde: "tuyo" | "puesto";
   /** El dibujo del producto de la toma (`null` si no se sabe cuál). */
   dibujo: DibujoDeLaToma | null;
+  /**
+   * Con el agua: «Junto al agua del km 5,5…» o «Lejos de un puesto de agua: lleva
+   * agua o tómalo sin prisa». null en la bici, sin puestos de agua publicados o en
+   * una versión de antes.
+   */
+  agua: string | null;
 }
 
 const fmtHora = (r: Rango) => fmtEntre(fmtMinutos(r.min), fmtMinutos(r.max));
@@ -143,6 +154,7 @@ function filaDe(t: Toma, productos: readonly ProductoDelPlan[]): FilaDeLaToma {
     cafeina: t.cafeina_mg > 0 ? `${t.cafeina_mg} mg` : null,
     donde: t.de === "carrera" ? "puesto" : "tuyo",
     dibujo: p ? dibujoDelProducto(p) : null,
+    agua: t.agua === undefined ? null : t.agua ? textoJuntoAlAgua(t.agua.km_publicado) : TEXTOS_DE_LAS_TOMAS.lejos_del_agua,
   };
 }
 

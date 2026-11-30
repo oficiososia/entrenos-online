@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import { correoDeD7, correoDeEntrega, type DatosDelCorreo } from "./correo";
-import { correoDeEntregaParaVer, correoDeLaGuiaParaVer, htmlDelCorreo } from "./correo-html";
+import { correoDeEntregaParaVer, correoDeLaGuiaParaVer, htmlDelCorreo, presentacionDeLaGuia, presentacionDelInforme } from "./correo-html";
+import { FOTOS_DE_LA_GUIA, fotosDeLaCarrera } from "./fotos-de-la-guia";
 import type { SeccionDelInforme } from "./modelo";
 import { prepararPorReglas } from "./motor/preparar";
 import { CATALOGO_DE_MUESTRA, carreraConGeles, RESPUESTAS_CON_TOMAS } from "./motor/tomas-de-muestra";
@@ -125,6 +126,28 @@ describe("correoDeEntregaParaVer: el de una petición, en la revisión", () => {
         if (limpio && !/^Foto/.test(limpio) && !/^\d+ días/.test(limpio)) expect(c.html, limpio).toContain(limpio.replace(/&/g, "&amp;"));
       }
     }
+  });
+});
+
+describe("la foto del correo es la de la portada de la guía, por LUGAR, o ninguna (juicio 29-nov #13: Mallorca con un puente de California)", () => {
+  const base = { hoy: "2026-11-29", secciones: [] as SeccionDelInforme[], responsable: null };
+  it("para cada carrera del manifiesto, la misma que la portada de su guía", () => {
+    for (const clave of Object.keys(FOTOS_DE_LA_GUIA.carreras)) {
+      const carrera = { ...SEVILLA, clave } as typeof SEVILLA;
+      const portada = fotosDeLaCarrera(clave).portada;
+      expect(presentacionDeLaGuia({ ...base, carrera }).foto).toEqual(portada);
+      expect(presentacionDelInforme({ ...base, carrera }).foto).toEqual(portada);
+    }
+  });
+  it("IRONMAN 70.3 Mallorca: una de Alcúdia, nunca la de Santa Rosa (California)", () => {
+    const f = presentacionDeLaGuia({ ...base, carrera: { ...SEVILLA, clave: "im703-mallorca" } as typeof SEVILLA }).foto;
+    expect(f).not.toBeNull();
+    expect(JSON.stringify(f)).not.toMatch(/Santa Rosa|McCullough|California/);
+    expect(JSON.stringify(f)).toMatch(/Alc[uú]dia/);
+  });
+  it("una carrera sin lugar en el manifiesto: sin foto (nunca la de otro sitio)", () => {
+    const c = correoDeLaGuiaParaVer({ ...PARA_VER, carrera: { ...SEVILLA, clave: "carrera-que-no-esta" } as typeof SEVILLA });
+    expect(c.html).not.toContain("<img");
   });
 });
 

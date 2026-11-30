@@ -8,7 +8,10 @@
  * tomas (`tomas.ts`, regla TM, con los productos resueltos que trae la
  * entrada; después, la cafeína de antes de la salida con lo que deja el tope:
  * `cafeinaConLasTomas`) sobre UNA carrera
- * y UNAS respuestas, y arma el calendario de D-28 a D-0. Es lo que se guarda en
+ * y UNAS respuestas, y arma el calendario de D-28 a D-0. Todo lo que va «a una
+ * hora» cuenta desde SU salida (`salidaDelAtleta`: la de su oleada, si la carrera
+ * sale por oleadas; juicio de calidad 29-nov, bloqueante 1), y lleva los pasos,
+ * el plan B (`estrategia-de-ritmo.ts`) y el calentamiento (`calentamiento.ts`). Es lo que se guarda en
  * `informes_carrera.cifras.plan` (cada salida con su regla y su grado) y lo
  * que pinta el informe. Puro: la fecha de hoy entra como dato.
  *
@@ -32,6 +35,8 @@ import {
   entrenarElIntestino,
   ES_TRIATLON,
   hidratosEnCarrera,
+  METROS_DE_CARRERA,
+  METROS_DE_LA_MARCA,
   parametrosCon,
   REGLAS_VERSION,
   ritmoDeCarrera,
@@ -54,7 +59,10 @@ import {
   type IdDeRegla,
   type RitmoDeCarrera,
 } from "./reglas";
+import { calentamientoDelPlan, type Calentamiento } from "./calentamiento";
 import { estrategiaDeAvituallamientos, type EstrategiaDeAvituallamientos } from "./estrategia-avituallamientos";
+import { pasosDelRitmo, planBDelRitmo, type PasoDelRitmo, type PlanB } from "./estrategia-de-ritmo";
+import { oleadaDelTiempo, type Oleada } from "./logistica";
 import { cafeinaConLasTomas, tomasDelPlan, type TomasDelPlan } from "./tomas";
 
 export const CLAVES_DE_EVENTO = [
@@ -127,6 +135,58 @@ export interface PlanDelInforme {
   tomas: TomasDelPlan;
   calendario: DiaDelCalendario[];
   avisos: ClaveDeAviso[];
+  /** SU salida (la de su oleada o la oficial). Desde pc-reglas-1.2: las versiones de antes no lo traen. */
+  salida?: SalidaDelAtleta;
+  /** Los pasos cada `R8.pasos_cada_km` km, la media y la meta (vacío sin ritmo). */
+  pasos?: PasoDelRitmo[];
+  plan_b?: PlanB | null;
+  calentamiento?: Calentamiento | null;
+}
+
+/**
+ * LA SALIDA DE LA PERSONA: con oleadas oficiales (`logistica.cajones.oleadas`),
+ * la de su tiempo; sin oleadas o sin tiempo, la oficial. El tiempo con el que se
+ * elige, por orden: su MARCA en esta misma distancia (es la que acredita), su
+ * OBJETIVO, o el tiempo PREVISTO desde su marca (R7). Lo que se dice al pintar:
+ * «oleada 8 (09:25), la de 3:56:00–4:09:59: si acreditaste otra marca, manda la
+ * de tu dorsal».
+ */
+export interface SalidaDelAtleta {
+  /** «HH:MM»: la de su oleada, o la oficial. null sin hora. */
+  hora: string | null;
+  /** La oficial de la carrera (la de la primera oleada si va por oleadas). */
+  oficial: string | null;
+  oleada: Oleada | null;
+  /** Con qué tiempo se eligió la oleada (null sin oleada). */
+  por: "marca" | "objetivo" | "prevision" | null;
+  tiempo_s: number | null;
+  /** La tabla oficial entera, por hora (vacía sin oleadas): la guía la enseña «según tu oleada». */
+  oleadas: Oleada[];
+}
+
+const MARCA_DE_LA_DISTANCIA: Partial<Record<DistanciaDelMotor, keyof typeof METROS_DE_LA_MARCA>> = { "5k": "5k", "10k": "10k", half_marathon: "media", marathon: "maraton" };
+const ES_HORA = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+export function salidaDelAtleta(e: EntradaDeLasReglas, ritmo: RitmoDeCarrera): SalidaDelAtleta {
+  const oleadas = [...(e.oleadas ?? [])].sort((a, b) => a.hora.localeCompare(b.hora) || a.n - b.n);
+  const h = e.hora_salida?.trim() ?? "";
+  const oficial = ES_HORA.test(h) ? h : (oleadas[0]?.hora ?? null);
+  const d = distanciaDelMotor(e.distancia);
+  const r = e.respuestas;
+  let tiempo: number | null = null;
+  let por: SalidaDelAtleta["por"] = null;
+  if (d && r.marca_distancia && r.marca_s && MARCA_DE_LA_DISTANCIA[d] === r.marca_distancia && METROS_DE_CARRERA[d]) {
+    tiempo = r.marca_s;
+    por = "marca";
+  } else if (r.tiempo_objetivo_min) {
+    tiempo = r.tiempo_objetivo_min * 60;
+    por = "objetivo";
+  } else if (ritmo.tiempo_s) {
+    tiempo = (ritmo.tiempo_s.rapido + ritmo.tiempo_s.lento) / 2;
+    por = "prevision";
+  }
+  const oleada = oleadaDelTiempo(oleadas, tiempo);
+  return { hora: oleada?.hora ?? oficial, oficial, oleada, por: oleada ? por : null, tiempo_s: oleada ? tiempo : null, oleadas };
 }
 
 export const DIAS_DEL_CALENDARIO = 28;
@@ -138,12 +198,15 @@ export function planDelInforme(e: EntradaDeLasReglas, productos: Record<string, 
   const faltan = e.fecha ? diasEntre(e.hoy, e.fecha) : null;
 
   const ritmo = ritmoDeCarrera(e, P);
+  // SU salida: todo lo que va a una hora (la comida previa, el día D, los pasos) cuenta desde aquí.
+  const salida = salidaDelAtleta(e, ritmo);
+  const deSuSalida: EntradaDeLasReglas = { ...e, hora_salida: salida.hora };
   const duracion = duracionPrevista(e, P, ritmo);
   const T = duracion.min;
   const hidratos = hidratosEnCarrera(T, e, P);
   const intestino = entrenarElIntestino(hidratos, e.respuestas, P, faltan);
   const carga = cargaDeHidratos(T, P);
-  const comida = comidaPrevia(e, P);
+  const comida = comidaPrevia(deSuSalida, P);
   const afin = afinamiento(e, P);
   const calor = aclimatacionAlCalor(e, P);
   const bici = biciYTransicion(e, P);
@@ -155,6 +218,9 @@ export function planDelInforme(e: EntradaDeLasReglas, productos: Record<string, 
   const avituallamientos = estrategiaDeAvituallamientos(e, T, hidratos, ritmo, P, productos);
   const tomas = tomasDelPlan(e, T, hidratos, ritmo, cafeDeR11, P);
   const cafe = cafeinaConLasTomas(cafeDeR11, tomas);
+  const pasos = pasosDelRitmo(ritmo, salida.hora, P);
+  const plan_b = planBDelRitmo(ritmo, pasos, P, { maraton: d === "marathon", tomas: tomas.estado === "plan" });
+  const calentamiento = calentamientoDelPlan(e, P, { calor: bebida.banda === "alta", espera_larga: salida.oleadas.length > 1 });
 
   const plan: PlanDelInforme = {
     reglas_version: REGLAS_VERSION,
@@ -179,6 +245,10 @@ export function planDelInforme(e: EntradaDeLasReglas, productos: Record<string, 
     tomas,
     calendario: [],
     avisos: [],
+    salida,
+    pasos,
+    plan_b,
+    calentamiento,
   };
   plan.calendario = calendarioDelPlan(plan, e.fecha);
   plan.avisos = avisosDelPlan(plan, e);

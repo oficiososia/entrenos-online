@@ -13,7 +13,8 @@
  *   · `scripts/importar-entorno-carreras.ts`, para medir desde la salida
  *     (`puntoDeSalida`);
  *   · quien lea la columna de la base (informe, chat): `logisticaDesdeJson(v)`
- *     valida lo que haya y devuelve solo lo bien formado.
+ *     valida lo que haya y devuelve solo lo bien formado;
+ *   · `plan.ts` (`salidaDelAtleta`), para la oleada de cada uno (`oleadaDelTiempo`).
  *
  * Regla: lo mal formado se DESCARTA (una hora «10h», una fecha imposible, una
  * URL que no es https) y se dice en `descartes`; nunca se arregla ni se adivina.
@@ -315,6 +316,33 @@ export function logisticaDesdeJson(v: unknown, { conCoordenadas = true }: { conC
 }
 
 const MARCA = /^\d{1,2}:[0-5]\d:[0-5]\d$/;
+
+/** «3:56:00» → 14 160 s; lo que no es «H:MM:SS», null. */
+export function marcaEnSegundos(m: string | null | undefined): number | null {
+  if (!m || !MARCA.test(m)) return null;
+  const [h, mm, s] = m.split(":").map(Number) as [number, number, number];
+  return h * 3600 + mm * 60 + s;
+}
+
+/**
+ * LA OLEADA DE UN TIEMPO (juicio de calidad 29-nov, bloqueante 1): la de la tabla
+ * oficial cuyo tramo de marca contiene `tiempo_s` («3:56:00»–«4:09:59»: los dos
+ * extremos dentro, al segundo; `null` = sin tope por ese lado). `null` si no hay
+ * tabla o ninguna fila lo contiene: entonces no se adivina la oleada.
+ */
+export function oleadaDelTiempo(oleadas: readonly Oleada[] | null | undefined, tiempo_s: number | null): Oleada | null {
+  if (!oleadas || oleadas.length === 0 || tiempo_s === null || !Number.isFinite(tiempo_s)) return null;
+  const t = Math.round(tiempo_s);
+  return (
+    [...oleadas]
+      .sort((a, b) => a.hora.localeCompare(b.hora) || a.n - b.n)
+      .find((o) => {
+        const desde = marcaEnSegundos(o.marca_desde);
+        const hasta = marcaEnSegundos(o.marca_hasta);
+        return (desde === null || t >= desde) && (hasta === null || t <= hasta);
+      }) ?? null
+  );
+}
 
 /** Las oleadas bien formadas (número, HH:MM y marcas «H:MM:SS» o null); las demás, a `descartes`. */
 function oleadasDe(v: unknown, descartes: string[]): Oleada[] {

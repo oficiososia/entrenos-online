@@ -19,14 +19,23 @@
  *     del tiempo total; el tope de TODA la carrera es `R11.mg_max_toma`, y lo
  *     que queda va a la toma de antes de la salida (`cafeinaConLasTomas`).
  *     Nunca por kilo.
+ *   · P13 (juicio de calidad 29-nov): con `C`, en la segunda mitad SU gel con
+ *     cafeína va primero, antes que el del puesto y que el suyo sin cafeína,
+ *     dentro del techo de R1 y del tope de toda la carrera.
  *   · P7, P9, P10: reserva, punto de la banda y qué tipo va en cada tramo:
  *     parámetros de TM (`reglas.ts`), del entrenador y editables.
  *
  * El algoritmo (§3.3), determinista: recorre el tiempo de cada tramo en pasos
  * de `PASO_MIN`; en cada instante, si en el próximo `intervalo_min` hay un
  * puesto con un producto que le sirve, la toma va EN ESE KM; si no, uno
- * propio, en rotación (los sin cafeína primero). Se toma cuando lo que se
- * debe a ese ritmo llega a media unidad. El hueco siguiente es
+ * propio, en rotación (los sin cafeína primero; desde `desdeCafe`, con `C`, el suyo
+ * con cafeína por delante de todo, P13). Se toma cuando lo que se
+ * debe a ese ritmo llega a media unidad. En la carrera a pie, una toma PROPIA se
+ * lleva al puesto de AGUA más cercano si cae a `TM.acercar_al_agua_min` o menos
+ * y el hueco mínimo, el techo de la banda y el hueco largo lo permiten (juicio
+ * de calidad 29-nov: geles en el km 3,5, 21 y 38,5, lejos del agua); cada toma
+ * dice si va con agua (`agua`, ±`TM.junto_al_agua_km` o ±`TM.junto_al_agua_min`).
+ * El hueco siguiente es
  * `g·60/ritmo` entre `intervalo_min` y `AV.hueco_largo_min`, y nunca tan corto
  * que pase del máximo de la banda (manda el techo de R1: se espera, y sale el
  * aviso `hueco_largo`). Una unidad ENTERA por toma.
@@ -37,7 +46,7 @@
  * del motor, y el chat de Nexo.
  */
 
-import { kmDelTexto, ritmoDeLosTramos } from "./estrategia-avituallamientos";
+import { kmDeLosPuntos, ritmoDeLosTramos } from "./estrategia-avituallamientos";
 import type { Certeza, ProductoDeLaCarrera, ProductoDelPlan, TipoDeProducto } from "./productos";
 import {
   distanciaDelMotor,
@@ -50,6 +59,7 @@ import {
   type MotivoSinCafeina,
   type Parametro,
   type Parametros,
+  type PuntoParaLasReglas,
   type Rango,
   type RitmoDeCarrera,
   type Traza,
@@ -91,6 +101,12 @@ export interface Toma {
   /** Hidratos de esa unidad (los de la ficha o los de su envase). */
   g: number;
   cafeina_mg: number;
+  /**
+   * En la carrera a pie: el puesto de AGUA con el que va (a ±`TM.junto_al_agua_km`
+   * o ±`TM.junto_al_agua_min`), o null = lejos del agua («lleva agua o tómalo sin
+   * prisa»). En la bici, y en las versiones de antes, no viene.
+   */
+  agua?: { km: number; km_publicado: string } | null;
 }
 
 export interface TramoConTomas {
@@ -202,13 +218,34 @@ interface Puesto {
 
 const conCafeina = (p: ProductoDelPlan) => (p.cafeina_mg ?? 0) > 0;
 
+/** Los km de cada punto publicado (con «desde el 23» desplegado: `kmDeLosPuntos`), tramo a tramo. */
+function kmsPorPunto(e: EntradaDeLasReglas, kmDelTramo: Record<TramoDeTomas, number | null>): Map<PuntoParaLasReglas, number[]> {
+  const fuera = new Map<PuntoParaLasReglas, number[]>();
+  for (const tramo of ["bici", "carrera"] as const) {
+    const suyos = e.puntos.filter((x) => (x.tramo ?? "carrera") === tramo);
+    const kms = kmDeLosPuntos(suyos, kmDelTramo[tramo]);
+    suyos.forEach((x, i) => fuera.set(x, kms[i]!));
+  }
+  return fuera;
+}
+
+/** Los puestos de AGUA de la carrera a pie (km ordenados, sin repetir). */
+function puestosDeAgua(e: EntradaDeLasReglas, porPunto: Map<PuntoParaLasReglas, number[]>): number[] {
+  const fuera = new Set<number>();
+  for (const x of e.puntos) {
+    if ((x.tramo ?? "carrera") !== "carrera" || !x.da.some((d) => /\bagua\b/.test(sinTildes(d)))) continue;
+    for (const k of porPunto.get(x) ?? []) fuera.add(k);
+  }
+  return [...fuera].sort((a, b) => a - b);
+}
+
 /** Los productos de la carrera, sin repetir (el mismo producto, o el mismo texto si no dice cuál), con sus km por tramo. */
-function productosDeLaCarrera(e: EntradaDeLasReglas, kmDelTramo: Record<TramoDeTomas, number | null>): ProductoDeLaCarreraEnElPlan[] {
+function productosDeLaCarrera(e: EntradaDeLasReglas, porPunto: Map<PuntoParaLasReglas, number[]>): ProductoDeLaCarreraEnElPlan[] {
   const fuera: ProductoDeLaCarreraEnElPlan[] = [];
   for (const punto of e.puntos) {
     const tramo = punto.tramo ?? "carrera";
     if (tramo === "natacion" || !punto.productos?.length) continue;
-    const kms = kmDelTexto(punto.km, kmDelTramo[tramo]) ?? [];
+    const kms = porPunto.get(punto) ?? [];
     for (const pp of punto.productos) {
       const clave = pp.producto?.producto_id ? `id:${pp.producto.producto_id.toLowerCase()}` : `texto:${sinTildes(pp.ref.texto_oficial)}`;
       let item = fuera.find((x) => (x.producto?.producto_id ? `id:${x.producto.producto_id.toLowerCase()}` : `texto:${sinTildes(x.ref.texto_oficial)}`) === clave);
@@ -290,13 +327,25 @@ export function tomasDelPlan(e: EntradaDeLasReglas, T: number | null, h: Hidrato
   const avisos = new Set<AvisoDeLasTomas>();
   const d = distanciaDelMotor(e.distancia);
   const tri = d ? ES_TRIATLON[d] : e.deporte === "triathlon";
-  const usados: Array<Parametro<unknown>> = [TM.primera_toma_min, TM.intervalo_min_min, TM.ultima_toma_antes_de_meta_min, TM.punto_de_la_banda, TM.reserva_unidades, P.AV.hueco_largo_min];
+  const usados: Array<Parametro<unknown>> = [
+    TM.primera_toma_min,
+    TM.intervalo_min_min,
+    TM.ultima_toma_antes_de_meta_min,
+    TM.punto_de_la_banda,
+    TM.reserva_unidades,
+    P.AV.hueco_largo_min,
+    TM.acercar_al_agua_min,
+    TM.junto_al_agua_km,
+    TM.junto_al_agua_min,
+  ];
   if (C) usados.push(TM.cafeina_desde_fraccion, P.R11.mg_max_toma);
 
   // La FOTO: los suyos y, detrás, los de la carrera que tienen producto.
   const productos: ProductoDelPlan[] = [...propios];
   const rit = T !== null ? ritmoDeLosTramos(e, T, h, ritmo, P) : null;
-  const deLaCarrera = productosDeLaCarrera(e, { bici: rit?.bici.km ?? null, carrera: kmDeLaCarreraAPie(e, rit?.carrera.km ?? null) });
+  const porPunto = kmsPorPunto(e, { bici: rit?.bici.km ?? null, carrera: kmDeLaCarreraAPie(e, rit?.carrera.km ?? null) });
+  const deLaCarrera = productosDeLaCarrera(e, porPunto);
+  const aguas = puestosDeAgua(e, porPunto);
   for (const item of deLaCarrera) {
     if (item.producto) {
       item.idx = productos.length;
@@ -413,8 +462,9 @@ export function tomasDelPlan(e: EntradaDeLasReglas, T: number | null, h: Hidrato
     const r = Math.max(A_G_H, redondear(banda.min + TM.punto_de_la_banda.valor * (banda.max - banda.min), A_G_H));
     const dur = v.fin - v.inicio;
     const techo = (banda.max * dur) / 60;
-    const cabeLaCafeina = (mg: number, t: number) => mg === 0 || (C && desdeCafe !== null && t >= desdeCafe - EPS && cafeTotal + mg <= tope);
     const puestos: Puesto[] = [];
+    // Los puestos de agua de esta ventana, en minutos del total (solo la carrera a pie).
+    const aguasDeLaVentana = v.tramo === "carrera" && v.s_medio ? aguas.map((km) => ({ km, ts: v.inicio + (km * v.s_medio!) / 60 })) : [];
     if (v.s_medio) {
       for (const item of deLaCarrera) {
         if (!sirveDeLaCarrera(item) || !cabeEn(item.producto!.tipo, v.tramo)) continue;
@@ -422,82 +472,150 @@ export function tomasDelPlan(e: EntradaDeLasReglas, T: number | null, h: Hidrato
       }
       puestos.sort((a, b) => a.ts - b.ts || a.item.idx! - b.item.idx!);
     }
-    const tomas: Toma[] = [];
-    let acumulado = 0;
-    let anterior: number | null = null;
-    /** Lo antes que puede ir la siguiente: el hueco mínimo y el techo de R1 tras la anterior. */
-    let minimo = v.desde;
-    let t = v.desde;
-    while (t <= v.hasta + EPS) {
-      // Candidato de puesto: el más cercano a ahora dentro de ±intervalo_min, nunca antes de `minimo`
-      // ni más allá del hueco largo, dentro de la ventana. (El diseño dice [t, t + intervalo_min);
-      // solo hacia delante, con el tope del hueco largo, casi nunca caía un puesto: trabajo B.)
-      const puesto = puestos
-        .filter(
-          (x) =>
-            !x.usado &&
-            x.ts >= Math.max(t - imin, minimo) - EPS &&
-            x.ts < t + imin - EPS &&
-            x.ts <= v.hasta + EPS &&
-            (anterior === null || x.ts - anterior <= hlargo + EPS) &&
-            cabeLaCafeina(x.item.producto!.cafeina_mg!, x.ts),
-        )
-        .sort((a, b) => Math.abs(a.ts - t) - Math.abs(b.ts - t) || a.ts - b.ts)[0];
-      let idx: number;
-      let cuando: number;
-      if (puesto) {
-        idx = puesto.item.idx!;
-        cuando = puesto.ts;
-      } else {
-        // Uno propio: los sin cafeína primero, en el orden en que los eligió; los de cafeína, solo si caben aquí.
-        const elegibles = usables.filter((i) => cabeEn(propios[i]!.tipo, v.tramo) && cabeLaCafeina(propios[i]!.cafeina_mg!, t));
-        elegibles.sort((a, b) => Number(conCafeina(propios[a]!)) - Number(conCafeina(propios[b]!)) || a - b);
-        if (elegibles.length === 0) {
+    /**
+     * Un reparto de la ventana con `W` minutos para llevar las tomas propias al agua
+     * (null = sin acercarlas). Trabaja sobre COPIAS del estado de toda la carrera:
+     * se prueba con W y con W/2, y vale el primero que no pierde hidratos frente a
+     * no acercarlas (la banda manda sobre el agua).
+     */
+    const intento = (W: number | null) => {
+      let cafeT = cafeTotal;
+      let rot = rotacion;
+      const vec = new Map(veces);
+      const av = new Set<AvisoDeLasTomas>();
+      for (const x of puestos) x.usado = false;
+      const cabeLaCafeina = (mg: number, t: number) => mg === 0 || (C && desdeCafe !== null && t >= desdeCafe - EPS && cafeT + mg <= tope);
+      const tomas: Toma[] = [];
+      let acumulado = 0;
+      let anterior: number | null = null;
+      /** Lo antes que puede ir la siguiente: el hueco mínimo y el techo de R1 tras la anterior. */
+      let minimo = v.desde;
+      let t = v.desde;
+      while (t <= v.hasta + EPS) {
+        // Candidato de puesto: el más cercano a ahora dentro de ±intervalo_min, nunca antes de `minimo`
+        // ni más allá del hueco largo, dentro de la ventana. (El diseño dice [t, t + intervalo_min);
+        // solo hacia delante, con el tope del hueco largo, casi nunca caía un puesto: trabajo B.)
+        const delPuesto = puestos
+          .filter(
+            (x) =>
+              !x.usado &&
+              x.ts >= Math.max(t - imin, minimo) - EPS &&
+              x.ts < t + imin - EPS &&
+              x.ts <= v.hasta + EPS &&
+              (anterior === null || x.ts - anterior <= hlargo + EPS) &&
+              cabeLaCafeina(x.item.producto!.cafeina_mg!, x.ts),
+          )
+          .sort((a, b) => Math.abs(a.ts - t) - Math.abs(b.ts - t) || a.ts - b.ts)[0];
+        // P13 (dueño, 29-nov): si la QUIERE y ya la PROBÓ (`C`), en la segunda mitad su gel con cafeína
+        // va PRIMERO: antes que el del puesto y que el suyo sin cafeína, mientras quepa en el techo de
+        // R1 y en el tope de toda la carrera (`cabeLaCafeina`; lo de antes de la salida es lo que deje).
+        const conCafe = C
+          ? usables.filter((i) => conCafeina(propios[i]!) && cabeEn(propios[i]!.tipo, v.tramo) && cabeLaCafeina(propios[i]!.cafeina_mg!, t) && acumulado + propios[i]!.hidratos_g! <= techo + EPS)
+          : [];
+        const cafePrimero = conCafe.length > 0 ? conCafe[rot % conCafe.length]! : null;
+        const puesto = cafePrimero === null ? delPuesto : undefined;
+        let idx: number;
+        let cuando: number;
+        if (puesto) {
+          idx = puesto.item.idx!;
+          cuando = puesto.ts;
+        } else {
+          // Uno propio: el de cafeína si va primero (P13); si no, los sin cafeína primero, en el orden en que los eligió.
+          const elegibles = usables.filter((i) => cabeEn(propios[i]!.tipo, v.tramo) && cabeLaCafeina(propios[i]!.cafeina_mg!, t));
+          elegibles.sort((a, b) => Number(conCafeina(propios[a]!)) - Number(conCafeina(propios[b]!)) || a - b);
+          if (cafePrimero === null && elegibles.length === 0) {
+            t += PASO_MIN;
+            continue;
+          }
+          idx = cafePrimero ?? elegibles[rot % elegibles.length]!;
+          cuando = t;
+          // Al puesto de agua más cercano, si cae dentro de lo que dejan el hueco mínimo, el techo y el hueco largo.
+          const mgP = propios[idx]!.cafeina_mg ?? 0;
+          const lo = Math.max(t - (W ?? 0), minimo, v.desde, mgP > 0 && desdeCafe !== null ? desdeCafe : -Infinity);
+          const hi = Math.min(t + (W ?? 0), v.hasta, anterior === null ? Infinity : anterior + hlargo);
+          // Un puesto un poco fuera de lo permitido también vale: la toma va al borde, a ±junto_al_agua_min de él.
+          const J = TM.junto_al_agua_min.valor;
+          const agua =
+            W !== null && lo <= hi + EPS
+              ? aguasDeLaVentana
+                  .filter((a) => a.ts >= lo - J - EPS && a.ts <= hi + J + EPS)
+                  .map((a) => ({ a, en: entre(a.ts, lo, hi) }))
+                  .sort((x, y) => Math.abs(x.en - x.a.ts) - Math.abs(y.en - y.a.ts) || Math.abs(x.en - t) - Math.abs(y.en - t))[0]
+              : undefined;
+          if (agua) cuando = agua.en;
+        }
+        const prod = productos[idx]!;
+        const g = prod.hidratos_g!;
+        const mg = prod.cafeina_mg ?? 0;
+        // ¿Toca ya? Lo que se debe AHORA (en un puesto, la toma se mueve a su km, no el momento de decidir).
+        const debe = (r * (t - v.inicio)) / 60 - acumulado;
+        if (debe < g / 2 - EPS || acumulado + g > techo + EPS) {
           t += PASO_MIN;
           continue;
         }
-        idx = elegibles[rotacion % elegibles.length]!;
-        cuando = t;
+        if (anterior !== null && cuando - anterior > hlargo + EPS) av.add("hueco_largo");
+        const kmCrudo = puesto ? puesto.km : kmDe(v, cuando);
+        const rel = cuando - v.inicio;
+        // ¿Con agua? El puesto de agua a ±junto_al_agua_km o ±junto_al_agua_min (solo la carrera a pie).
+        const conAgua =
+          v.tramo === "carrera" && kmCrudo !== null
+            ? (aguasDeLaVentana
+                .filter((a) => Math.abs(a.km - kmCrudo) <= TM.junto_al_agua_km.valor + EPS || Math.abs(a.ts - cuando) <= TM.junto_al_agua_min.valor + EPS)
+                .sort((a, b) => Math.abs(a.km - kmCrudo) - Math.abs(b.km - kmCrudo))[0] ?? null)
+            : null;
+        const enElAgua = !puesto && conAgua !== null && Math.abs(conAgua.ts - cuando) <= TM.junto_al_agua_min.valor + EPS;
+        const min =
+          kmCrudo !== null && v.s_km
+            ? { min: redondear((kmCrudo * v.s_km.min) / 60, A_MIN), max: redondear((kmCrudo * v.s_km.max) / 60, A_MIN) }
+            : { min: redondear(rel, A_MIN), max: redondear(rel, A_MIN) };
+        tomas.push({
+          min,
+          km: puesto ? puesto.km : enElAgua ? conAgua!.km : v.tramo === "bici" || kmCrudo === null ? null : redondear(kmCrudo, A_KM),
+          km_publicado: puesto ? kmPublicado(puesto.km) : enElAgua ? kmPublicado(conAgua!.km) : null,
+          tramo: v.tramo,
+          producto: idx,
+          de: puesto ? "carrera" : "propio",
+          g,
+          cafeina_mg: mg,
+          ...(v.tramo === "carrera" && aguas.length > 0 ? { agua: conAgua ? { km: conAgua.km, km_publicado: kmPublicado(conAgua.km) } : null } : {}),
+        });
+        acumulado += g;
+        cafeT += mg;
+        if (puesto) puesto.usado = true;
+        else {
+          rot += 1;
+          vec.set(idx, (vec.get(idx) ?? 0) + 1);
+        }
+        // El hueco siguiente: al ritmo objetivo, entre el mínimo y el largo, y nunca por encima del máximo de la banda.
+        const hueco = Math.max(entre((g * 60) / r, imin, hlargo), (g * 60) / banda.max);
+        anterior = cuando;
+        minimo = cuando + Math.max(imin, (g * 60) / banda.max);
+        t = cuando + hueco;
       }
-      const prod = productos[idx]!;
-      const g = prod.hidratos_g!;
-      const mg = prod.cafeina_mg ?? 0;
-      // ¿Toca ya? Lo que se debe AHORA (en un puesto, la toma se mueve a su km, no el momento de decidir).
-      const debe = (r * (t - v.inicio)) / 60 - acumulado;
-      if (debe < g / 2 - EPS || acumulado + g > techo + EPS) {
-        t += PASO_MIN;
-        continue;
+      return { tomas, acumulado, cafeT, rot, vec, av };
+    };
+    // Acercar al agua no puede costar hidratos: vale el mayor acercamiento que da lo mismo que sin acercar.
+    const W0 = TM.acercar_al_agua_min.valor;
+    const sinAcercar = intento(null);
+    let elegido = sinAcercar;
+    if (aguasDeLaVentana.length > 0) {
+      for (const W of [W0, Math.round(W0 / 2)]) {
+        const otro = intento(W);
+        if (otro.acumulado >= sinAcercar.acumulado - EPS) {
+          elegido = otro;
+          break;
+        }
       }
-      if (anterior !== null && cuando - anterior > hlargo + EPS) avisos.add("hueco_largo");
-      const kmCrudo = puesto ? puesto.km : kmDe(v, cuando);
-      const rel = cuando - v.inicio;
-      const min =
-        kmCrudo !== null && v.s_km
-          ? { min: redondear((kmCrudo * v.s_km.min) / 60, A_MIN), max: redondear((kmCrudo * v.s_km.max) / 60, A_MIN) }
-          : { min: redondear(rel, A_MIN), max: redondear(rel, A_MIN) };
-      tomas.push({
-        min,
-        km: puesto ? puesto.km : v.tramo === "bici" || kmCrudo === null ? null : redondear(kmCrudo, A_KM),
-        km_publicado: puesto ? kmPublicado(puesto.km) : null,
-        tramo: v.tramo,
-        producto: idx,
-        de: puesto ? "carrera" : "propio",
-        g,
-        cafeina_mg: mg,
-      });
-      acumulado += g;
-      cafeTotal += mg;
-      if (puesto) puesto.usado = true;
-      else {
-        rotacion += 1;
-        veces.set(idx, (veces.get(idx) ?? 0) + 1);
-      }
-      // El hueco siguiente: al ritmo objetivo, entre el mínimo y el largo, y nunca por encima del máximo de la banda.
-      const hueco = Math.max(entre((g * 60) / r, imin, hlargo), (g * 60) / banda.max);
-      anterior = cuando;
-      minimo = cuando + Math.max(imin, (g * 60) / banda.max);
-      t = cuando + hueco;
     }
+    // Los puestos de la carrera usados son los del reparto elegido.
+    const usadosDelElegido = new Set(elegido.tomas.filter((x) => x.de === "carrera").map((x) => x.km));
+    for (const x of puestos) x.usado = usadosDelElegido.has(x.km);
+    const { tomas, acumulado } = elegido;
+    cafeTotal = elegido.cafeT;
+    rotacion = elegido.rot;
+    veces.clear();
+    for (const [k, n] of elegido.vec) veces.set(k, n);
+    for (const a of elegido.av) avisos.add(a);
     const conseguido_g_h = Math.round((acumulado * 60) / dur);
     if (conseguido_g_h < banda.min) avisos.add("no_llega");
     tramos.push({

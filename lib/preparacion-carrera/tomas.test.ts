@@ -160,7 +160,9 @@ describe("Valencia 2026 con el objetivo de Carla (4 h, banda 30–60 g/h)", () =
     // quedarían a más de 45 min de la anterior (el hueco largo): ahí, el suyo.
     expect(deLaCarrera.map((x) => x.km_publicado)).toEqual(["16,2"]);
     expect(deLaCarrera[0]).toMatchObject({ km: 16.2, producto: 1, g: 30, min: { min: 90, max: 95 } });
-    expect(todas(t).map((x) => x.km)).toEqual([3.5, 10.5, 16.2, 25, 32, 39]);
+    // pc-reglas-1.2: las suyas, al puesto de agua más cercano (sin perder hidratos): 5,5 · 10 · 23 · 28,3 · 37,1.
+    expect(todas(t).map((x) => x.km)).toEqual([5.5, 10, 16.2, 23, 28.3, 37.1]);
+    expect(todas(t).filter((x) => x.de === "propio").every((x) => x.agua?.km === x.km)).toBe(true);
     const propias = todas(t).filter((x) => x.de === "propio").length;
     expect(t.llevar).toEqual([{ producto: 0, unidades: propias + 1 }]);
     expect(t.carrera[0]).toMatchObject({ estado: "es_el_tuyo", cuenta: true });
@@ -202,6 +204,54 @@ describe("Valencia 2026 con el objetivo de Carla (4 h, banda 30–60 g/h)", () =
     // El de cafeína de la carrera que NO es suyo: «solo en la segunda mitad».
     const otro = tomas({ ...e, productos: [NARANJA] });
     expect(otro.carrera[1]!.estado).toBe("con_cafeina_segunda_mitad");
+  });
+
+  /*
+   * P13 (decisión del dueño, juicio de calidad 29-nov): si la QUIERE y ya la PROBÓ, su gel
+   * con cafeína va PRIMERO en la segunda mitad, antes que su gel sin cafeína y que el gel del
+   * puesto (aunque sea el suyo), dentro del techo de R1 y del tope de 200 mg de toda la
+   * carrera (lo de antes de la salida es lo que quede: aquí, nada).
+   */
+  it("7b · Maurten Gel 100 + Gel 100 CAF 100, sí + sí: el de cafeína primero en la segunda mitad, hasta el tope", () => {
+    const GEL_100 = delCatalogo(10, "gel", 25, 0, { marca: "Maurten", nombre: "Gel 100" });
+    const CAF_100 = delCatalogo(11, "gel", 25, 100, { marca: "Maurten", nombre: "Gel 100 CAF 100" });
+    const e = entrada({ respuestas: { ...CARLA, ...SI }, productos: [GEL_100, CAF_100], puntos: valencia("confirmado") });
+    const plan = planDelInforme(e);
+    const t = plan.tomas;
+    const desde = t.cafeina.desde_min!;
+    expect(desde).toBe(120);
+    const primera = todas(t).filter((x) => x.min.max < desde - 5);
+    const segunda = todas(t).filter((x) => x.min.min >= desde - 5);
+    // En la primera mitad, nunca cafeína; las dos primeras de la segunda, las de cafeína (100 + 100 = el tope).
+    expect(primera.every((x) => x.producto === 0)).toBe(true);
+    expect(segunda.slice(0, 2).map((x) => [x.producto, x.cafeina_mg])).toEqual([
+      [1, 100],
+      [1, 100],
+    ]);
+    expect(segunda.slice(2).every((x) => x.cafeina_mg === 0)).toBe(true);
+    expect(t.cafeina.total_mg).toBe(200);
+    expect(plan.cafeina.antes_mg_max).toBe(0);
+    expect(diaD(plan, { hora_salida: "08:15", logistica: null, fuentes: {} })!.filas.map((f) => f.clave)).not.toContain("cafeina");
+    expect(t.llevar).toEqual(expect.arrayContaining([{ producto: 1, unidades: 3 }]));
+    for (const tr of t.tramos) expect(tr.conseguido_g_h).toBeGreaterThanOrEqual(tr.banda_g_h.min);
+    invariantes(t, 240);
+
+    // Con el gel del puesto, que es el suyo (Gel 100 confirmado): el de cafeína le gana el hueco en la segunda mitad.
+    const suyo: ProductoDelPuesto[] = [{ ref: refDe("geles", "gel Maurten", 10, "confirmado", false), producto: { ...GEL_100, certeza: "confirmado" } }];
+    const conPuesto = tomas({ ...e, puntos: valencia("confirmado", suyo) });
+    const segundaConPuesto = todas(conPuesto).filter((x) => x.min.min >= desde - 5);
+    expect(segundaConPuesto.slice(0, 2).map((x) => [x.de, x.cafeina_mg])).toEqual([
+      ["propio", 100],
+      ["propio", 100],
+    ]);
+    expect(todas(conPuesto).some((x) => x.de === "carrera")).toBe(true);
+    expect(conPuesto.cafeina.total_mg).toBe(200);
+    invariantes(conPuesto, 240);
+
+    // Sin haberla probado: ni un miligramo, y su gel de cafeína a «también llevas».
+    const sinProbar = tomas({ ...e, respuestas: { ...CARLA, cafeina_quiere: "si", cafeina_probada: "no" } });
+    expect(todas(sinProbar).every((x) => x.cafeina_mg === 0)).toBe(true);
+    expect(sinProbar.tambien_llevas).toEqual([1]);
   });
 });
 

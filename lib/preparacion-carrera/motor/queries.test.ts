@@ -13,7 +13,7 @@ import {
   leerSolicitudesDeMisAtletas,
   type FilaDeLaBandeja,
 } from "./queries";
-import { cuentasPorGrupo, esPendiente, estaEnElGrupo, filasDeLaBusqueda, filasDelGrupo, llegoALaPersona, pestanaDe } from "./bandeja";
+import { cuentasPorGrupo, esPendiente, estaEnElGrupo, filasDeLaBusqueda, filasDelGrupo, llegoALaPersona, pestanaDe, porEnviarPorCorreo } from "./bandeja";
 
 // La fase de la bandeja la prueba `ciclo.test.ts` (vive en `motor/ciclo.ts`); aquí, las pestañas.
 describe("lo pendiente (D10)", () => {
@@ -148,6 +148,8 @@ describe("las lecturas", () => {
     expect(llegoALaPersona("nexo", "fallo")).toBe(true);
     expect(llegoALaPersona("pdf", "ok")).toBe(true);
     expect(llegoALaPersona("correo", "sin_proveedor")).toBe(false);
+    expect(llegoALaPersona("correo", "ok")).toBe(true);
+
     const { c } = cliente({
       informes_carrera: { data: [{ id: "i1", athlete_id: "a1", estado: "listo", version: 1, tipo: "personal", entregado_at: "2026-11-29T12:00:00Z", entradas: {} }], error: null },
       informes_carrera_versiones: { data: [{ informe_id: "i1", n: 1, estado: "entregada", motivo: "solicitud", aprobacion: "manual" }], error: null },
@@ -157,6 +159,14 @@ describe("las lecturas", () => {
     });
     const r = await leerBandeja(c, "2026-11-29");
     expect(r).toMatchObject({ ok: true, datos: [{ id: "i1", fase: "entregado", canales: ["nexo"] }] });
+  });
+
+  it("«por enviar»: aprobado y por correo (una petición o una guía) hasta que lo marca; un atleta o un externo, no", () => {
+    expect(porEnviarPorCorreo({ fase: "aprobado", tipo: "personal", destinatario: { tipo: "peticion", nombre: "x" } })).toBe(true);
+    expect(porEnviarPorCorreo({ fase: "aprobado", tipo: "guia", destinatario: { tipo: "guia", nombre: "x" } })).toBe(true);
+    expect(porEnviarPorCorreo({ fase: "entregado", tipo: "personal", destinatario: { tipo: "peticion", nombre: "x" } })).toBe(false);
+    expect(porEnviarPorCorreo({ fase: "aprobado", tipo: "personal", destinatario: { tipo: "atleta", nombre: "x" } })).toBe(false);
+    expect(porEnviarPorCorreo({ fase: "aprobado", tipo: "personal", destinatario: { tipo: "externo", nombre: "x" } })).toBe(false);
   });
 
   it("QA 29-nov (qa2-10): tres borradores y una petición = 4 en el menú = «Por revisar 3» + «Solicitados 1»", async () => {

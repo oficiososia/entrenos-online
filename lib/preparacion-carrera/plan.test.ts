@@ -57,9 +57,9 @@ describe("kmDelTexto — los km tal como los publica la organización", () => {
 describe("el plan de un maratón (Sevilla 2027, marca de media 1:45:00)", () => {
   const { plan, cifras } = cifrasDelInforme(MARATON);
 
-  it("cifras: duración por la marca, hidratos 30–60, sin bandas de bebida (no hay clima típico)", () => {
+  it("cifras: duración por la marca, hidratos 45–60 (lo que entrena: 30–60), sin bandas de bebida (no hay clima típico)", () => {
     expect(plan.duracion.origen).toBe("marca");
-    expect(cifras.hidratos_g_h).toEqual({ min: 30, max: 60 });
+    expect(cifras.hidratos_g_h).toEqual({ min: 45, max: 60 });
     expect(cifras.hidratacion).toEqual({ banda: null, motivo: "sin_datos" });
     expect(cifras.avisos).toEqual(expect.arrayContaining(["sin_clima", "sin_coordenadas"]));
   });
@@ -84,7 +84,8 @@ describe("el plan de un maratón (Sevilla 2027, marca de media 1:45:00)", () => 
 
   it("cada salida lleva su regla y su grado", () => {
     const conTraza = Object.values(plan).filter((v): v is { regla: string; grado: string } => !!v && typeof v === "object" && "regla" in v);
-    expect(conTraza.length).toBe(16);
+    // + el plan B (R8) y el calentamiento (CA), pc-reglas-1.2.
+    expect(conTraza.length).toBe(18);
     for (const s of conTraza) {
       expect(IDS_DE_REGLA).toContain(s.regla);
       expect(["alta", "moderada", "baja", "muy_baja", "ausente"]).toContain(s.grado);
@@ -126,7 +127,7 @@ describe("los marcadores del plan", () => {
   it("los marcadores llevan el texto del código", () => {
     const { plan } = cifrasDelInforme(MARATON);
     const m = marcadoresDelPlan(plan, MARATON.carrera);
-    expect(m.hidratos).toBe("30–60 g/h");
+    expect(m.hidratos).toBe("45–60 g/h");
     expect(m.ritmo).toMatch(/^\d:\d{2}–\d:\d{2} \/km$/);
     expect(m.cafeina).toBe("hasta 200 mg");
     // Sin productos no hay tomas: ni sus marcadores.

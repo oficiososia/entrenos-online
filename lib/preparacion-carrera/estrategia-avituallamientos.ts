@@ -15,7 +15,10 @@
  * la guía): la guarda el motor en `cifras.avituallamientos` para los dos
  * alcances (en el genérico no hay plan personal del que sacarla).
  *
- * `ritmoDeLosTramos` (km ↔ minuto por tramo) lo usa también `tomas.ts`.
+ * `ritmoDeLosTramos` (km ↔ minuto por tramo) y `kmDeLosPuntos` (los km de cada
+ * punto publicado, con «desde el 23 (mismos puestos)» desplegado) los usa también
+ * `tomas.ts`. `recuentoDePuestos` cuenta por TIPO (juicio de calidad 29-nov: «12
+ * puestos con agua» eran 9 de agua y 3 de geles): lo usan los marcadores y los textos.
  *
  * Puro. Lo llaman `informe.ts` y `motor/preparar.ts` (la guía solo pinta la
  * tabla que ya trae la estructura); las pruebas, `plan.test.ts` y
@@ -54,6 +57,32 @@ export interface PuestosDelTramo {
   textos: string[];
   puestos: PuestoDelPlan[];
   hueco_mas_largo: { desde_km: number; hasta_km: number; min: Rango | null } | null;
+  /** Cuántos puestos dan cada cosa (las versiones de antes no lo traen). */
+  recuento?: RecuentoDePuestos;
+}
+
+/**
+ * Los puestos POR TIPO: `agua`, los que dan agua o isotónica; `geles`, los que
+ * dan geles; `solido`, los que dan algo sólido (fruta, barritas…). Un puesto
+ * puede contar en varios. `total`, los km distintos con algo.
+ */
+export interface RecuentoDePuestos {
+  agua: number;
+  geles: number;
+  solido: number;
+  total: number;
+  /** Los km de cada tipo, ordenados. */
+  km_agua: number[];
+  km_geles: number[];
+  km_solido: number[];
+}
+
+export function recuentoDePuestos(puestos: ReadonlyArray<{ km: number; da: readonly string[] }>): RecuentoDePuestos {
+  const de = (c: (k: ClaseDeAvituallamiento) => boolean) => puestos.filter((p) => p.da.some((x) => c(claseDe(x)))).map((p) => p.km).sort((a, b) => a - b);
+  const km_agua = de((k) => k === "agua" || k === "isotonica");
+  const km_geles = de((k) => k === "gel");
+  const km_solido = de((k) => k === "solido");
+  return { agua: km_agua.length, geles: km_geles.length, solido: km_solido.length, total: puestos.length, km_agua, km_geles, km_solido };
 }
 
 export interface EstrategiaDeAvituallamientos extends Traza {
@@ -62,6 +91,8 @@ export interface EstrategiaDeAvituallamientos extends Traza {
   tramos: PuestosDelTramo[];
   /** Llevar hidratos propios: ningún puesto los da, o hay un hueco más largo que `AV.hueco_largo_min`. */
   llevar_propio: boolean;
+  /** POR QUÉ hay que llevarlos (la causa real, para el texto). Las versiones de antes no lo traen. */
+  llevar_propio_por?: "sin_puestos" | "sin_hidratos" | "hueco_largo" | null;
   productos: Record<string, string | null> | null;
 }
 
@@ -98,6 +129,29 @@ export function kmDelTexto(texto: string, distanciaKm: number | null): number[] 
   }
   if (fuera.size === 0) return null;
   return [...fuera].sort((a, b) => a - b);
+}
+
+/** «desde el 23», «a partir del km 23»: el primer km de lo que se da en todos los puestos desde ahí. */
+const DESDE = /\b(?:desde|a partir)(?: del?| el)?(?: km| kilometro)?\s*(\d+(?:[.,]\d+)?)/;
+
+/**
+ * Los km de CADA punto publicado de un tramo, en el orden de `puntos`. Un punto
+ * «desde el 23 (mismos puestos)» se despliega a los km de los puestos de AGUA del
+ * tramo (o, sin ellos, de los otros puntos) desde el 23 (QA 29-nov, Valencia: el
+ * plátano salía solo en el km 23). Si no hay otros, se queda en el 23.
+ */
+export function kmDeLosPuntos(puntos: ReadonlyArray<{ km: string; da?: readonly string[] }>, distanciaKm: number | null): number[][] {
+  const base = puntos.map((x) => kmDelTexto(x.km, distanciaKm) ?? []);
+  const sinDesde = base.filter((_, i) => !DESDE.test(sinTildes(puntos[i]!.km)));
+  const deAgua = base.filter((_, i) => !DESDE.test(sinTildes(puntos[i]!.km)) && (puntos[i]!.da ?? []).some((d) => /\bagua\b|isoton/.test(sinTildes(d))));
+  const fijos = [...new Set((deAgua.length > 0 ? deAgua : sinDesde).flat())];
+  return puntos.map((x, i) => {
+    const m = DESDE.exec(sinTildes(x.km));
+    if (!m) return base[i]!;
+    const desde = Number(m[1]!.replace(",", "."));
+    const siguientes = fijos.filter((k) => k >= desde - 1e-9).sort((a, b) => a - b);
+    return siguientes.length > 0 ? siguientes : base[i]!;
+  });
 }
 
 /** Lo que se sabe de un tramo para pasar de km a minuto: su distancia, el ritmo previsto y la banda de R1. */
@@ -149,9 +203,9 @@ export function estrategiaDeAvituallamientos(
     const suyos = e.puntos.filter((x) => (x.tramo ?? "carrera") === tramo);
     if (suyos.length === 0) continue;
     const porKm = new Map<number, Set<string>>();
-    for (const x of suyos) {
-      const kms = kmDelTexto(x.km, t.km);
-      for (const k of kms ?? []) {
+    const kmsDe = kmDeLosPuntos(suyos, t.km);
+    for (const [i, x] of suyos.entries()) {
+      for (const k of kmsDe[i]!) {
         const s = porKm.get(k) ?? new Set<string>();
         for (const cosa of x.da) s.add(cosa);
         porKm.set(k, s);
@@ -176,18 +230,25 @@ export function estrategiaDeAvituallamientos(
       const m = mayor as PuestosDelTramo["hueco_mas_largo"];
       if (!m || hueco_km > m.hasta_km - m.desde_km) mayor = { desde_km: anterior, hasta_km: Math.round(t.km * 10) / 10, min };
     }
-    tramos.push({ tramo, textos: suyos.map((x) => x.km), puestos, hueco_mas_largo: puestos.length > 0 ? mayor : null });
+    tramos.push({ tramo, textos: suyos.map((x) => x.km), puestos, hueco_mas_largo: puestos.length > 0 ? mayor : null, recuento: recuentoDePuestos(puestos) });
   }
   const conPuestos = tramos.filter((t) => t.puestos.length > 0);
   const largo = P.AV.hueco_largo_min.valor;
-  const llevar_propio =
-    h.tipo === "gramos" &&
-    (conPuestos.length === 0 ||
-      conPuestos.some((t) => !t.puestos.some((x) => x.con_hidratos) || (t.hueco_mas_largo?.min?.max ?? 0) > largo));
+  const llevar_propio_por: EstrategiaDeAvituallamientos["llevar_propio_por"] =
+    h.tipo !== "gramos"
+      ? null
+      : conPuestos.length === 0
+        ? "sin_puestos"
+        : conPuestos.some((t) => !t.puestos.some((x) => x.con_hidratos))
+          ? "sin_hidratos"
+          : conPuestos.some((t) => (t.hueco_mas_largo?.min?.max ?? 0) > largo)
+            ? "hueco_largo"
+            : null;
   return {
     publicados: conPuestos.length > 0,
     tramos,
-    llevar_propio,
+    llevar_propio: llevar_propio_por !== null,
+    llevar_propio_por,
     productos,
     regla: "AV",
     grado: P.AV.hueco_largo_min.grado,
@@ -212,6 +273,17 @@ export interface TramoDeAvituallamientos {
   /** Lo que publica la organización sin km legible («meta», «cada puesto»). */
   sin_km: Array<{ texto: string; da: string[] }>;
   distancia_km: number | null;
+  /** Cuántos puestos de cada tipo (para «9 de agua, 3 de geles»; las versiones de antes no lo traen). */
+  recuento?: RecuentoDePuestos;
+}
+
+/**
+ * Los puestos de AGUA de la tabla (los que dan agua o isotónica), lo que cuentan las
+ * portadas de la guía y del A4 (juicio de calidad 29-nov: «12 avituallamientos» eran
+ * 9 de agua y 3 de geles). Del `recuento`; una versión de antes, por las clases.
+ */
+export function puestosDeAguaDe(tramos: ReadonlyArray<Pick<TramoDeAvituallamientos, "puestos" | "recuento">>): number {
+  return tramos.reduce((n, t) => n + (t.recuento?.agua ?? t.puestos.filter((p) => p.clases.includes("agua") || p.clases.includes("isotonica")).length), 0);
 }
 
 /** Qué clase de cosa da un puesto (para los iconos de la tabla). */
@@ -246,6 +318,6 @@ export function tablaDeAvituallamientos(
     }));
     const sin_km = puntos.filter((x) => (x.tramo ?? "carrera") === t.tramo && !/\d/.test(x.km)).map((x) => ({ texto: x.km, da: x.da ?? [] }));
     const tramoM = t.tramo === "bici" ? (c.recorrido.bici?.distancia_m ?? null) : (c.recorrido.carrera?.distancia_m ?? null);
-    return { tramo: t.tramo, puestos, sin_km, distancia_km: tramoM ? tramoM / 1000 : t.tramo === "carrera" ? distanciaKm : null };
+    return { tramo: t.tramo, puestos, sin_km, distancia_km: tramoM ? tramoM / 1000 : t.tramo === "carrera" ? distanciaKm : null, recuento: recuentoDePuestos(puestos) };
   });
 }

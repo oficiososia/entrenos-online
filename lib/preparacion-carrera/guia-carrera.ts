@@ -27,7 +27,7 @@ import type { PuntoDeRuta } from "@/lib/rutas/forma-de-la-ruta";
 
 import type { DiaD } from "./dia-d";
 import { delTipo, diasDeApertura, type EntornoDelInforme, type LugarDelEntorno, type TipoDelEntorno } from "./entorno-del-informe";
-import type { TramoDeAvituallamientos } from "./estrategia-avituallamientos";
+import { puestosDeAguaDe, type TramoDeAvituallamientos } from "./estrategia-avituallamientos";
 import { fmtDuracion, fmtFecha } from "./informe";
 import type { Logistica } from "./logistica";
 import type { LuzDeLaCarrera } from "./luz";
@@ -315,7 +315,7 @@ export interface GuiaDeCarrera {
   dia_d: DiaD | null;
   /** La media página de comer y beber: SIN cifras personales (NUTRICION-ESTADO.md §3). */
   comer_y_beber: {
-    /** La ventana del desayuno del día D (`dia-d.ts`, R4: es una hora, no una cantidad). */
+    /** La ventana del desayuno del día D (`dia-d.ts`, R4: es una hora, no una cantidad). Por oleadas, null: va en el día D «según tu oleada». */
     desayuno: { desde: string; hasta: string | null } | null;
     /** Los km con geles y los que dan algo sólido (datos del catálogo). */
     geles_km: number[];
@@ -582,13 +582,30 @@ export function estructuraAprobadaDe(e: ExpedienteDeLaGuia, versiones: readonly 
 }
 
 /**
+ * EL NOMBRE QUE SE ENSEÑA DEL ENTRENADOR, nunca su correo (juicio de calidad 29-nov:
+ * el pie de la guía decía «miguelbenito2003 con Nexo»). `profiles.display_name` nace,
+ * si no se escribe, de la parte local del correo (`split_part(email, '@', 1)`, el alta):
+ * eso NO es un nombre. Fuera: lo vacío, lo que lleva «@», lo que es igual a la parte
+ * local de su correo (si se sabe) y lo que tiene forma de usuario (sin espacios, en
+ * minúsculas y con cifras, punto o guion bajo). Sin nombre, null: se pinta sin él.
+ */
+export function nombreVisibleDelEntrenador(displayName: string | null | undefined, correo?: string | null): string | null {
+  const n = displayName?.trim() ?? "";
+  if (!n || n.includes("@")) return null;
+  const local = correo?.split("@")[0]?.trim().toLowerCase();
+  if (local && n.toLowerCase() === local) return null;
+  if (!/\s/.test(n) && n === n.toLowerCase() && /[\d._]/.test(n)) return null;
+  return n;
+}
+
+/**
  * La marca: el nombre del perfil del entrenador (`profiles.display_name`) si
  * lo tiene y, si no, el de los argumentos. El perfil no guarda teléfono ni
  * correo de contacto: salen siempre de los argumentos (nunca el correo con el
  * que entra en la app).
  */
-export function marcaDelEntrenador(perfil: { display_name?: string | null } | null, args: EntrenadorDeLaGuia): EntrenadorDeLaGuia {
-  const nombre = perfil?.display_name?.trim() || args.nombre?.trim() || null;
+export function marcaDelEntrenador(perfil: { display_name?: string | null } | null, args: EntrenadorDeLaGuia, correo?: string | null): EntrenadorDeLaGuia {
+  const nombre = nombreVisibleDelEntrenador(perfil?.display_name, correo) || args.nombre?.trim() || null;
   return { nombre, whatsapp: args.whatsapp?.trim() || null, correo: args.correo?.trim() || null };
 }
 
@@ -668,7 +685,9 @@ export function guiaDeLaCarrera(s: EstructuraDeLaGuia, o: OpcionesDeLaGuia): Gui
   const portada: DatoDePortada[] = [];
   if (dist.texto) portada.push({ icono: "distancia", valor: dist.texto.replace(" km", ""), etiqueta: "km" });
   if (foto.hora_salida) portada.push({ icono: "reloj", valor: foto.hora_salida, etiqueta: "salida" });
-  if (todosLosPuestos.length > 0) portada.push({ icono: "avituallamiento", valor: String(todosLosPuestos.length), etiqueta: "avituallamientos" });
+  // Los de AGUA (juicio 29-nov: los de geles no son «avituallamientos» de beber); sin ninguno de agua, todos.
+  const deAgua = puestosDeAguaDe(avituallamientos);
+  if (todosLosPuestos.length > 0) portada.push({ icono: "avituallamiento", valor: String(deAgua || todosLosPuestos.length), etiqueta: deAgua ? "puestos de agua" : "avituallamientos" });
   if (foto.participantes_aprox) portada.push({ icono: "corredores", valor: foto.participantes_aprox.toLocaleString("es-ES"), etiqueta: "corredores" });
   else if (vueltas) portada.push({ icono: "vueltas", valor: String(vueltas), etiqueta: "vueltas" });
   else if (desnivel) portada.push({ icono: "desnivel", valor: desnivel.valor, etiqueta: desnivel.etiqueta });
@@ -732,7 +751,8 @@ export function guiaDeLaCarrera(s: EstructuraDeLaGuia, o: OpcionesDeLaGuia): Gui
     comer_y_beber: {
       desayuno: (() => {
         const f = diaD?.filas.find((x) => x.clave === "desayuno");
-        return f ? { desde: f.hora, hasta: f.hasta } : null;
+        // Por oleadas no hay una hora de desayuno para todos (juicio de calidad 29-nov): va «según tu oleada» en el día D.
+        return f && !f.relativa ? { desde: f.hora, hasta: f.hasta } : null;
       })(),
       geles_km: conGeles.map((p) => p.km),
       solido_km: todosLosPuestos.filter((p) => p.clases.includes("solido")).map((p) => p.km),

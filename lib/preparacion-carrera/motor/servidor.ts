@@ -939,7 +939,8 @@ export interface ResultadoDeEntregar {
 /**
  * Entrega la versión aprobada por cada canal (§5.4): Nexo = push al atleta;
  * PDF = lo guarda el entrenador desde `/competiciones/[id]/imprimir` y lo
- * apunta aquí; correo = fase 4 (sin proveedor). Cada canal deja su fila en
+ * apunta aquí; correo = lo manda el entrenador desde su buzón y lo apunta aquí
+ * («Marcar como enviado por correo»: nada sale del servidor). Cada canal deja su fila en
  * `informes_carrera_entregas`, y la base copia la versión a la fila.
  *
  * EL ORDEN EN NEXO: el push va DESPUÉS de que `informe_entregar` funcione,
@@ -978,8 +979,9 @@ export async function entregar(cliente: ClienteDelServidor, informeId: string, n
       fuera.push({ canal, resultado });
       continue;
     } else if (canal === "correo") {
-      // Fase 4: Resend + `preparar_envios` desde la RPC.
-      resultado = "sin_proveedor";
+      // Sin envío automático (decisión del dueño, 29-nov): el correo lo manda el entrenador
+      // desde su buzón («Para enviar tú», `para-enviar-tu.tsx`) y lo apunta él, como el PDF.
+      resultado = "ok";
     } else {
       resultado = "ok";
     }

@@ -8,6 +8,7 @@ import { catalogoDesdeJson } from "./catalogo-desde-json";
 import ENTORNO from "./entorno-de-muestra.json";
 import { lugarDeFila, type LugarDelEntorno } from "./entorno-del-informe";
 import { claseDe } from "./estrategia-avituallamientos";
+import { nombreVisibleDelEntrenador } from "./guia-carrera";
 import { buscarFrasesProhibidas } from "./frases-prohibidas";
 import {
   desnivelDePortada,
@@ -394,5 +395,27 @@ describe("el desnivel de la portada: el del tramo que manda, nunca el de otro (Q
     expect(desnivelDePortada([{ tramo: "carrera", distancia_km: 42.195, terreno: "+120 m · llano", desnivel_m: 120, vueltas: null, detalle: null }], false)).toEqual({ valor: "+120", etiqueta: "m de desnivel" });
     const v = guiaDe(delFichero("valencia-2026.json", "maraton-valencia", 2026));
     expect(v.portada.some((d) => d.icono === "desnivel")).toBe(false);
+  });
+});
+
+describe("el nombre del entrenador, nunca su correo (juicio 29-nov #13: «miguelbenito2003 con Nexo» en el pie)", () => {
+  it("su nombre, tal cual", () => {
+    expect(nombreVisibleDelEntrenador("Borja Langarica")).toBe("Borja Langarica");
+    expect(nombreVisibleDelEntrenador("  Club Tri Norte ")).toBe("Club Tri Norte");
+    expect(nombreVisibleDelEntrenador("Borja")).toBe("Borja");
+  });
+  it("lo que viene del correo, no: la parte local (el `display_name` por defecto), un correo o un usuario", () => {
+    expect(nombreVisibleDelEntrenador("miguelbenito2003", "miguelbenito2003@gmail.com")).toBeNull();
+    expect(nombreVisibleDelEntrenador("miguelbenito2003")).toBeNull();
+    expect(nombreVisibleDelEntrenador("borja", "borja@club.es")).toBeNull();
+    expect(nombreVisibleDelEntrenador("borja.langarica")).toBeNull();
+    expect(nombreVisibleDelEntrenador("x@y.es")).toBeNull();
+    expect(nombreVisibleDelEntrenador(null)).toBeNull();
+    expect(nombreVisibleDelEntrenador("   ")).toBeNull();
+  });
+  it("la marca de la guía: sin nombre de verdad, el de los argumentos o ninguno", () => {
+    expect(marcaDelEntrenador({ display_name: "miguelbenito2003" }, { nombre: null, whatsapp: null, correo: null }).nombre).toBeNull();
+    expect(marcaDelEntrenador({ display_name: "miguelbenito2003" }, { nombre: "Club X", whatsapp: null, correo: null }).nombre).toBe("Club X");
+    expect(marcaDelEntrenador({ display_name: "Borja Langarica" }, { nombre: "Club X", whatsapp: null, correo: null }).nombre).toBe("Borja Langarica");
   });
 });

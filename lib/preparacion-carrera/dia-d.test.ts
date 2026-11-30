@@ -34,11 +34,14 @@ describe("diaD — el día de la carrera por horas", () => {
       ["despertador", "antes de las 05:30"],
       ["desayuno", "05:30–06:30"],
       ["cafeina", "07:30"],
+      ["calentamiento", "08:05–08:25"],
       ["salida", "08:30"],
+      ["meta", "12:09–12:19"],
     ]);
     expect(d.filas[0]!.origen).toMatchObject({ tipo: "regla", regla: "R4" });
     expect(d.filas[2]!.origen).toMatchObject({ tipo: "regla", regla: "R11" });
-    expect(d.filas.at(-1)!.origen.tipo).toBe("oficial");
+    expect(d.filas.find((f) => f.clave === "salida")!.origen.tipo).toBe("oficial");
+    expect(d.filas.at(-1)!.origen).toMatchObject({ tipo: "regla", regla: "R7" });
   });
 
   it("triatlón con los datos reales de IRONMAN Barcelona (07:55, sin cierres publicados): reglas y salida", () => {
@@ -48,6 +51,7 @@ describe("diaD — el día de la carrera por horas", () => {
       ["desayuno", "04:55–05:55"],
       ["cafeina", "06:55"],
       ["sin_comer", "antes de las 07:25"],
+      ["calentamiento", "07:30–07:55"],
       ["salida", "07:55"],
     ]);
     expect(cifras.dia_d!.filas.find((f) => f.clave === "sin_comer")!.origen).toMatchObject({ tipo: "regla", regla: "R4" });
@@ -64,6 +68,7 @@ describe("diaD — el día de la carrera por horas", () => {
       ["ir_a_la_salida", "antes de las 07:15"],
       ["consigna", "07:15"],
       ["sin_comer", "antes de las 07:25"],
+      ["calentamiento", "07:30–07:55"],
       ["cajones", "07:40"],
       ["salida", "07:55"],
     ]);
@@ -89,7 +94,7 @@ describe("diaD — el día de la carrera por horas", () => {
 
   it("una salida de madrugada que haría cruzar la medianoche: esas filas no salen", () => {
     const { cifras } = cifrasDelInforme(datos(carrera("maraton-sevilla", { hora_salida: "01:00" }), "2027-01-10"));
-    expect(cifras.dia_d!.filas.map((f) => f.clave)).toEqual(["cafeina", "salida"]);
+    expect(cifras.dia_d!.filas.map((f) => f.clave)).toEqual(["cafeina", "calentamiento", "salida", "meta"]);
   });
 
   it("ningún texto dice nada prohibido", () => {
