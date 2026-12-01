@@ -1,0 +1,117 @@
+/**
+ * ORIGINAL; `entrenos-atleta/lib/preparacion-carrera/exportar/muestra-para-tests.ts` es su
+ * ESPEJO idéntico (`npm run espejo:check` del atleta).
+ *
+ * UNA FILA DE MUESTRA para los tests de `exportar/`: una maratón llana de 42,195 km con
+ * salida por oleadas, pasos cada 5 km, siete tomas propias (dos con cafeína) y doce
+ * puestos, con la forma de `cifras` de una versión entregada. Datos de la carrera y de
+ * los productos, ninguno de la persona. Solo la usan los tests.
+ */
+import type { FilaParaLlevar, MapaParaLlevar } from "./plan-para-llevar";
+
+const paso = (km: number, tipo: "km" | "media" | "meta", rapido: number, lento: number, desde: string, hasta: string) => ({ km, tipo, tiempo_s: { rapido, lento }, hora: { desde, hasta } });
+const toma = (km: number, producto: number, cafeina_mg: number, min: number) => ({
+  min: { min, max: min + 5 },
+  km,
+  km_publicado: km.toLocaleString("es-ES", { maximumFractionDigits: 1 }),
+  tramo: "carrera" as const,
+  producto,
+  de: "propio" as const,
+  g: 25,
+  cafeina_mg,
+  agua: { km, km_publicado: km.toLocaleString("es-ES", { maximumFractionDigits: 1 }) },
+});
+const producto = (nombre: string, cafeina_mg: number) => ({
+  origen: "catalogo" as const,
+  producto_id: null,
+  marca: "Maurten",
+  nombre,
+  producto: nombre,
+  sabor: null,
+  tipo: "gel" as const,
+  unidad_ml: null,
+  unidad_g: 40,
+  hidratos_g: 25,
+  cafeina_mg,
+  sodio_mg: 20,
+  sodio_origen: "derivado_de_sal" as const,
+  verificado: true,
+  fuente_url: null,
+  verificado_at: null,
+  certeza: null,
+});
+const puesto = (km: number, clases: string[]) => ({ km, da: clases, clases, hueco_km: 0 });
+
+export function filaDeMuestra(): FilaParaLlevar {
+  return {
+    fecha_carrera: "2026-12-06",
+    entradas: { carrera: { nombre: "Maratón de Muestra", fecha: "2026-12-06" } as never },
+    cifras: {
+      dia_d: null,
+      avituallamientos: [
+        {
+          tramo: "carrera",
+          distancia_km: 42.195,
+          sin_km: [],
+          puestos: [
+            puesto(5.5, ["agua", "isotonica"]),
+            puesto(10, ["agua", "isotonica"]),
+            puesto(14.5, ["agua", "isotonica"]),
+            puesto(16.2, ["gel"]),
+            puesto(18.7, ["agua", "isotonica"]),
+            puesto(23, ["agua", "isotonica", "solido"]),
+            puesto(25.8, ["gel"]),
+            puesto(28.3, ["agua", "isotonica", "solido"]),
+            puesto(33.1, ["agua", "isotonica", "solido"]),
+            puesto(34, ["gel"]),
+            puesto(37.1, ["agua", "isotonica", "solido"]),
+            puesto(40.4, ["agua", "isotonica", "solido"]),
+          ],
+        },
+      ],
+      plan: {
+        triatlon: false,
+        ritmo: { aplica: true, tiempo_s: { rapido: 14112, lento: 14688 }, tramos: [{ hasta_km: 42.195 }] },
+        salida: { hora: "09:25", oficial: "08:15", oleada: { n: 8, hora: "09:25" }, por: "objetivo", tiempo_s: 14400, oleadas: [] },
+        pasos: [
+          paso(5, "km", 1672, 1740, "09:53", "09:54"),
+          paso(10, "km", 3344, 3481, "10:21", "10:23"),
+          paso(15, "km", 5016, 5221, "10:49", "10:52"),
+          paso(20, "km", 6688, 6961, "11:16", "11:21"),
+          paso(21.1, "media", 7056, 7344, "11:23", "11:27"),
+          paso(25, "km", 8360, 8701, "11:44", "11:50"),
+          paso(30, "km", 10032, 10442, "12:12", "12:19"),
+          paso(35, "km", 11704, 12182, "12:40", "12:48"),
+          paso(40, "km", 13376, 13922, "13:08", "13:17"),
+          paso(42.2, "meta", 14112, 14688, "13:20", "13:30"),
+        ],
+        tomas: {
+          productos: [producto("Gel 100", 0), producto("Gel 100 CAF 100", 100)],
+          tramos: [
+            {
+              tramo: "carrera",
+              tomas: [toma(5.5, 0, 0, 30), toma(10, 0, 0, 55), toma(14.5, 0, 0, 80), toma(23, 1, 100, 125), toma(28.3, 1, 100, 160), toma(33.1, 0, 0, 185), toma(37.1, 0, 0, 210)],
+            },
+          ],
+        },
+      },
+    } as never,
+  };
+}
+
+/** Un perfil por desnivel con tres tramos (para el ritmo que cambia). */
+export const mapasConDesnivel: MapaParaLlevar[] = [
+  {
+    clave: "carrera",
+    perfil_por_tramos: {
+      ritmo: {
+        aplica: true,
+        tramos: [
+          { desde_km: 0, hasta_km: 12, tipo: "llano", s_km: { rapido: 330, lento: 343 } },
+          { desde_km: 12, hasta_km: 15.5, tipo: "subida", s_km: { rapido: 352, lento: 366 } },
+          { desde_km: 15.5, hasta_km: 42.195, tipo: "llano", s_km: { rapido: 333, lento: 347 } },
+        ],
+      },
+    },
+  },
+];

@@ -717,6 +717,8 @@ export function mapasDelInforme(o: {
   /** `cifras.plan.ritmo` y `entradas.parametros`: para el perfil con sus tramos de ritmo. */
   ritmo?: Pick<RitmoDeCarrera, "aplica" | "tiempo_s"> | null;
   parametros?: ParametrosDelEntrenador | null;
+  /** El viento por tramos para SU salida y SU ritmo (el A4 personal, `mapas-del-a4.ts`): sus bandas en el mapa. */
+  viento?: EntradaDeLosMapas["viento"];
 }): PlanoParaPintar[] {
   const av = (t: TramoDelMapa) => (o.avituallamientos ?? []).find((x) => x.tramo === t) ?? null;
   const ficha = (t: TramoDelMapa) => {
@@ -735,6 +737,7 @@ export function mapasDelInforme(o: {
     sitios: sitiosDelMapa(o.logistica),
     ritmo: o.ritmo ?? null,
     parametros: o.parametros ?? null,
+    ...(o.viento ? { viento: o.viento } : {}),
   });
 }
 

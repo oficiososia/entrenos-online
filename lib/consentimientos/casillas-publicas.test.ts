@@ -35,6 +35,6 @@ describe("las casillas de la petición pública de «Preparar carrera»", () => 
 
   it("no tocan los consentimientos del atleta (ni tipos ni versiones)", () => {
     expect(TIPOS_DE_CONSENTIMIENTO).toEqual(["terminos", "salud", "ia_salud"]);
-    expect(VERSIONES).toEqual({ terminos: "terminos-2026-11-29.1", salud: "salud-2026-11-10.1", ia_salud: "ia-salud-2026-11-10.1" });
+    expect(VERSIONES).toEqual({ terminos: "terminos-2026-12-01.1", salud: "salud-2026-11-10.1", ia_salud: "ia-salud-2026-11-10.1" });
   });
 });

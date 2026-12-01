@@ -13,7 +13,12 @@
  *      puntos de encuentro, cada hecho con nuestras palabras y su enlace;
  *   3. «Cómo llegar a la salida»: las estaciones y los aparcamientos del entorno
  *      (OpenStreetMap, leído al generar), con su atribución;
- *   4. de dónde sale (los dominios de la organización y OSM).
+ *   4. «Desde tu hotel» (si la persona lo dio: `entorno.hotel`,
+ *      lib/preparacion-carrera/hotel/hotel-del-informe.ts): la salida, la
+ *      consigna y la meta por calles, andando y trotando a su ritmo de
+ *      calentamiento, y los supermercados (y una farmacia) más cercanos con lo
+ *      que abren la víspera y el día D. Calculado al generar, nada al pintar;
+ *   5. de dónde sale (los dominios de la organización y OSM).
  * Lo que la organización no publica no sale (sin dato, sin fila).
  *
  * Estilos en línea y la letra de la página (como `mapa-de-la-carrera.tsx`); quien
@@ -24,6 +29,7 @@
 import type { CSSProperties, ReactNode } from "react";
 
 import { ATRIBUCION_OSM, cabeceraDeDistancia, delTipo, distanciaEnLaTabla, URL_ATRIBUCION_OSM, urlOsm, type EntornoDelInforme, type LugarDelEntorno } from "@/lib/preparacion-carrera/entorno-del-informe";
+import { columnasDeLosDias, filasDeLasTiendas, filasDeLosTrayectos, fraseDelTrote, hayHotelQuePintar, type HotelDelInforme } from "@/lib/preparacion-carrera/hotel/hotel-del-informe";
 import { horarioDelDia, type HechoDeLogistica, type Logistica } from "@/lib/preparacion-carrera/logistica";
 import type { FotoDeLaCarrera } from "@/lib/preparacion-carrera/modelo";
 
@@ -97,9 +103,12 @@ export const lugaresParaLlegar = (entorno: EntornoDelInforme | null | undefined)
 export const hayLogisticaAmpliada = (l: Logistica | null | undefined): boolean =>
   !!l && ((l.cajones?.oleadas?.length ?? 0) > 0 || (l.encuentro?.puntos.length ?? 0) > 0 || !!l.llegada || !!l.antes_de_salir || !!l.tras_la_meta);
 
+/** «Mi hotel», si lo hay y tiene forma. */
+export const hotelDeLaLogistica = (entorno: EntornoDelInforme | null | undefined): HotelDelInforme | null => (hayHotelQuePintar(entorno?.hotel) ? entorno!.hotel! : null);
+
 /** ¿Pinta algo la logística? (La sección no sale vacía.) */
 export const hayLogisticaQuePintar = (carrera: CarreraDeLaLogistica, entorno: EntornoDelInforme | null | undefined): boolean =>
-  filasDeLaLogistica(carrera).length > 0 || hayLogisticaAmpliada(carrera.logistica) || lugaresParaLlegar(entorno).length > 0;
+  filasDeLaLogistica(carrera).length > 0 || hayLogisticaAmpliada(carrera.logistica) || lugaresParaLlegar(entorno).length > 0 || hotelDeLaLogistica(entorno) !== null;
 
 /** Los dominios de donde sale (la organización), sin repetir. */
 export function fuentesDeLaLogistica(l: Logistica | null | undefined): string[] {
@@ -176,6 +185,44 @@ function Tabla({ clase, titulo, columnas, filas }: { clase?: string; titulo?: st
   );
 }
 
+/** «Desde tu hotel»: los trayectos (con la frase del trote) y las tiendas. */
+function DesdeTuHotel({ hotel, fecha, clase }: { hotel: HotelDelInforme; fecha: string | null | undefined; clase?: string }) {
+  const trayectos = filasDeLosTrayectos(hotel);
+  const conTrote = trayectos.some((f) => f.trotando !== null);
+  const frase = fraseDelTrote(hotel);
+  const tiendas = filasDeLasTiendas(hotel, fecha);
+  const dias = columnasDeLosDias(fecha);
+  return (
+    <div style={{ display: "grid", gap: 6, minWidth: 0 }} data-bloque="hotel">
+      {trayectos.length > 0 ? (
+        <div style={BLOQUE}>
+          <Tabla
+            clase={clase}
+            titulo="Desde tu hotel"
+            columnas={["Hasta", "Distancia", "Andando", ...(conTrote ? ["Trotando"] : [])]}
+            filas={trayectos.map((f) => [f.que, f.distancia, f.andando, ...(conTrote ? [f.trotando ?? "—"] : [])])}
+          />
+          {frase ? <p style={{ margin: 0, fontSize: 11, lineHeight: 1.4, color: TINTA }}>{frase}</p> : null}
+        </div>
+      ) : null}
+      {tiendas.length > 0 ? (
+        <Tabla
+          clase={clase}
+          titulo={trayectos.length > 0 ? "Para comprar cerca del hotel" : "Cerca de tu hotel"}
+          columnas={["Tienda", "Andando", ...dias.map((d) => d.titulo)]}
+          filas={tiendas.map((f) => [
+            <Enlazado key="n" url={f.url}>
+              {f.que === "Farmacia" && !/farm/i.test(f.nombre) ? `${f.nombre} (farmacia)` : f.nombre}
+            </Enlazado>,
+            f.andando,
+            ...f.dias,
+          ])}
+        />
+      ) : null}
+    </div>
+  );
+}
+
 export function LogisticaDelInforme({
   carrera,
   entorno,
@@ -193,6 +240,8 @@ export function LogisticaDelInforme({
   const filas = filasDeLaLogistica(carrera);
   const oleadas = l?.cajones?.oleadas ?? [];
   const llegar = lugaresParaLlegar(entorno);
+  const hotel = hotelDeLaLogistica(entorno);
+  const conOsm = llegar.length > 0 || hotel !== null;
   const fuentes = fuentesDeLaLogistica(l);
   return (
     <div className={className} style={{ display: "grid", gap: 12, minWidth: 0 }} data-bloque="logistica">
@@ -241,11 +290,12 @@ export function LogisticaDelInforme({
           filas={llegar.map((x) => [NOMBRE_DEL_TIPO[x.tipo] ?? x.tipo, <Enlazado key="n" url={x.datos.web ?? urlOsm(x)}>{x.nombre}</Enlazado>, distanciaEnLaTabla(x, entorno?.referencia)])}
         />
       ) : null}
-      {fuentes.length > 0 || llegar.length > 0 ? (
+      {hotel ? <DesdeTuHotel hotel={hotel} fecha={entorno?.fecha} clase={claseDeTabla} /> : null}
+      {fuentes.length > 0 || conOsm ? (
         <p style={{ ...FUENTE, margin: 0 }}>
           {fuentes.length > 0 ? `Fuente: ${fuentes.join(" · ")}` : null}
-          {fuentes.length > 0 && llegar.length > 0 ? " · " : null}
-          {llegar.length > 0 ? (
+          {fuentes.length > 0 && conOsm ? " · " : null}
+          {conOsm ? (
             <a href={URL_ATRIBUCION_OSM} style={FUENTE}>
               {ATRIBUCION_OSM}
             </a>

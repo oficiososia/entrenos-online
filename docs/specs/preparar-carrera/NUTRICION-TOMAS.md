@@ -436,7 +436,7 @@ llevado a su sección.
 | P8 | ¿Quién da de alta productos? | El importador y el entrenador o el admin, con fuente y fecha obligatorias. La entrada libre nunca se promueve sola |
 | P9 | ¿A qué punto de la banda se apunta? | El medio (0,5) |
 | P10 | ¿Barritas y gominolas en la carrera a pie? | Gominolas sí, barritas solo en la bici |
-| P11 | ¿Lo ven ya los atletas de Nexo antes de AB-04 y H-10? | **«Todos a la vez»: entra también en el formulario público** (entrada libre y marcas). Se deja **CONSTRUIDO**. La pública ya nace apagada con sus dos interruptores (`PREPARAR_CARRERA_PUBLICO` y `formulario_publico_activo`). **Encenderla exige el visto bueno del abogado a H-10, A-01 y AB-04**: es un requisito legal, no técnico, y no bloquea el código. *Cambia lo recomendado («la pública espera al abogado»)* |
+| P11 | ¿Lo ven ya los atletas de Nexo antes de AB-04 y H-10? | **«Todos a la vez»: entra también en el formulario público** (entrada libre y marcas). Se deja **CONSTRUIDO**. La pública ya nace apagada (desde la migración 49, con un interruptor por entrenador en la base: `formularios_publicos.activo`). **Encenderla exige el visto bueno del abogado a H-10, A-01 y AB-04**: es un requisito legal, no técnico, y no bloquea el código. *Cambia lo recomendado («la pública espera al abogado»)* |
 | P12 | ¿Se piden ahora la literatura de los intervalos y la verificación del resto del catálogo (agente de Claude, gratis)? | Sí, las dos, en paralelo a la construcción |
 
 **Hecho en el trabajo A (29-nov)**, para que B, C y D lo lean:

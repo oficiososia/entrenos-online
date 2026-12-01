@@ -102,6 +102,16 @@ export function referenciaDelViento(salida: string, duracion: string): string {
   return `Para quien sale a las ${salida} y tarda ${duracion}. En el mapa del recorrido, los tramos de cara y a favor.`;
 }
 
+/** Para quién vale en el informe PERSONAL: su salida y su llegada (su ritmo), y dónde se pinta (el A4, juicio 30-nov). */
+export function referenciaDelVientoPersonal(salida: string, llegada: string, oleada: number | null): string {
+  return `Con tu salida a las ${salida}${oleada !== null ? ` (oleada ${oleada})` : ""} y tu ritmo, llegando hacia las ${llegada}. En el mapa del recorrido, los tramos de cara y a favor.`;
+}
+
+/** Lo que dice el recuadro de la previsión del informe personal: SUS horas de carrera (el WBGT, el máximo de la mañana, el del motor). */
+export function horasDeLaPrevisionPersonal(salida: string, llegada: string, consultada: string | null): string {
+  return `En tus horas de carrera, de ${salida} a ${llegada}${consultada ? ` (consultada el ${consultada})` : ""}. El WBGT, el máximo de la mañana.`;
+}
+
 /** El punto cardinal de DONDE VIENE el viento (0° = norte), en ocho: N, NE, E, SE, S, SO, O, NO. */
 export function puntoCardinal(grados: number): string {
   const P = ["N", "NE", "E", "SE", "S", "SO", "O", "NO"] as const;
@@ -179,6 +189,32 @@ export function llamadaDelCierre(o: { contacto: string | null | undefined; formu
     enlace,
     lista: ["tomas", "ritmo", o.oleadas ? "dia_con_oleadas" : "dia_sin_oleadas", "previos"],
   };
+}
+
+/*
+ * ── «Pásala a tu grupo» (PROPUESTA-MEJORAS-2026-11-30 F1) ─────────────────
+ * La guía viaja por los grupos de los clubes. El cierre lo pide en la voz del
+ * entrenador y, con el formulario encendido (`llamada.enlace`, lo arma quien
+ * arma el enlace: aquí solo se lee), lleva su QR (también pequeño en la
+ * portada) y el mensaje de WhatsApp ya escrito que el corredor reenvía: `wa.me`
+ * SIN número, elige él a quién. Sin rastreo ni cookies: el enlace va tal cual.
+ */
+export const PASALA_A_TU_GRUPO = {
+  titulo: "Pásala a tu grupo",
+  texto: "Reenvía este PDF a tu club o a tus amigos: la guía es igual para todos.",
+  boton: "Mandarla por WhatsApp",
+  /** Bajo el QR pequeño de la portada. */
+  qr_portada: "Tu plan personal",
+  /** Junto al QR del cierre (habla el entrenador). */
+  qr_cierre: "Escanéalo y te preparo el tuyo",
+} as const;
+
+/** El `wa.me` con el mensaje para el grupo (sin número: lo manda el corredor a quien quiera), o `null` sin formulario. */
+export function enlaceParaElGrupo(o: { carrera: string; entrenador: string | null; enlace: string | null }): string | null {
+  if (!o.enlace) return null;
+  const de = o.entrenador?.trim() ? `, de ${o.entrenador.trim()}` : "";
+  const texto = `La guía de ${o.carrera}${de}: recorrido, avituallamientos, tiempo y logística. El plan personal se pide aquí: ${o.enlace}`;
+  return `https://wa.me/?text=${encodeURIComponent(texto)}`;
 }
 
 /** Lo que se dice de la disciplina en la portada («maratón», «triatlón»). */

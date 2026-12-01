@@ -435,9 +435,9 @@ describe("la guía para repartir (Valencia, 30-nov): sin cuenta atrás, contacto
     expect(g.contacto.contacto_publico).toBe("por privado");
     expect(g.contacto.llamada.accion).toBe("Escríbeme por privado y te mando el formulario.");
     expect(g.contacto.llamada.enlace).toBeNull();
-    const con = guiaDeLaCarrera(s, { ...OPCIONES, entrenador: { nombre: "Borja Langarica", whatsapp: null, correo: null, contacto_publico: "por Instagram, @club", enlace_formulario: "https://nexo.example.es/preparar/maraton-sevilla" } });
+    const con = guiaDeLaCarrera(s, { ...OPCIONES, entrenador: { nombre: "Borja Langarica", whatsapp: null, correo: null, contacto_publico: "por Instagram, @club", enlace_formulario: "https://nexo.example.es/preparar/borja/maraton-sevilla" } });
     expect(con.contacto.contacto_publico).toBe("por Instagram, @club");
-    expect(con.contacto.llamada.enlace).toBe("https://nexo.example.es/preparar/maraton-sevilla");
+    expect(con.contacto.llamada.enlace).toBe("https://nexo.example.es/preparar/borja/maraton-sevilla");
     expect(marcaDelEntrenador(null, { nombre: "X", whatsapp: null, correo: null, contacto_publico: "  por privado ", enlace_formulario: " " })).toEqual({ nombre: "X", whatsapp: null, correo: null, contacto_publico: "por privado" });
   });
 

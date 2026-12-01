@@ -47,6 +47,8 @@ export interface GuiaLeida {
   entregada: boolean;
   /** `profiles.display_name` del dueño del expediente, si lo tiene. */
   perfil: { display_name: string | null } | null;
+  /** El dueño del expediente (para su formulario público, `--formulario`). */
+  coachId: string | null;
 }
 
 export async function leerGuiaAprobada(sb: SupabaseClient, id: string): Promise<GuiaLeida> {
@@ -69,7 +71,7 @@ export async function leerGuiaAprobada(sb: SupabaseClient, id: string): Promise<
     const p = await sb.from("profiles").select("display_name").eq("id", expediente.coach_id).maybeSingle();
     if (!p.error && p.data) perfil = { display_name: typeof p.data.display_name === "string" ? p.data.display_name : null };
   }
-  return { estructura: elegida.estructura, n: elegida.n, de: elegida.de, entregada: elegida.entregada, perfil };
+  return { estructura: elegida.estructura, n: elegida.n, de: elegida.de, entregada: elegida.entregada, perfil, coachId: expediente.coach_id ?? null };
 }
 
 /* ── Sin base: para ver el diseño ─────────────────────────────────────────── */

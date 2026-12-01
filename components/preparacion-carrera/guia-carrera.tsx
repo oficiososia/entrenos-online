@@ -44,6 +44,7 @@ import {
   Pill,
   Repeat,
   Route,
+  Share2,
   ShieldAlert,
   ShoppingCart,
   Sun,
@@ -95,8 +96,10 @@ import {
   CIERRE_DE_LA_GUIA,
   CONSULTA_ANTES,
   DESCARGO_CORTO,
+  enlaceParaElGrupo,
   GANCHO_DE_COMER,
   nombreDeLaDisciplina,
+  PASALA_A_TU_GRUPO,
   PAUTAS_DE_COMER_Y_BEBER,
   PRODUCTOS_DE_LA_ORGANIZACION,
   PRUEBA_CORTA,
@@ -120,7 +123,10 @@ import {
   umbralesDelNeopreno,
 } from "@/lib/preparacion-carrera/material";
 import { fmtEntre } from "@/lib/preparacion-carrera/rango";
+import type { HoraDelClima } from "@/lib/preparacion-carrera/modelo";
+import type { VientoEnElRecorrido } from "@/lib/preparacion-carrera/viento-en-el-recorrido";
 
+import { CodigoQrDelEnlace } from "./codigo-qr";
 import { marcaDeLaOleada } from "./logistica-del-informe";
 import { MapaDeLaCarrera } from "./mapa-de-la-carrera";
 
@@ -327,6 +333,8 @@ export interface PropsDeLaPortada {
   entrenador: string | null;
   /** «Presentada por» (la guía), «Preparado por» (el informe). */
   presenta?: string;
+  /** El QR pequeño del formulario público (solo la guía, con el formulario encendido: F1). */
+  qr?: { enlace: string; texto: string } | null;
 }
 
 export function PortadaDeCarrera(p: PropsDeLaPortada) {
@@ -367,6 +375,12 @@ export function PortadaDeCarrera(p: PropsDeLaPortada) {
         </div>
       </div>
       <div className="portada-abajo">
+        {p.qr ? (
+          <div className="portada-qr">
+            <CodigoQrDelEnlace enlace={p.qr.enlace} titulo={`${p.qr.texto}: ${p.qr.enlace}`} />
+            <span>{p.qr.texto}</span>
+          </div>
+        ) : null}
         {p.dias_que_faltan !== null && p.dias_que_faltan >= 0 && (
           <div className="cuenta">
             <strong>{p.dias_que_faltan}</strong>
@@ -408,6 +422,7 @@ function Portada({ guia }: { guia: GuiaDeCarrera }) {
       dias_que_faltan={g.dias_que_faltan}
       a_fecha={g.generada}
       entrenador={g.contacto.entrenador}
+      qr={g.contacto.llamada.enlace ? { enlace: g.contacto.llamada.enlace, texto: PASALA_A_TU_GRUPO.qr_portada } : null}
     />
   );
 }
@@ -766,24 +781,17 @@ function HojaTiempo({ guia }: { guia: GuiaDeCarrera }) {
         <p>{g.textos.tiempo}</p>
         {horas.length > 0 && <TablaDeHoras horas={horas} />}
         {g.tiempo.viento && (
-          <div className="viento-resumen">
-            <h3>
-              <Wind size={16} strokeWidth={2.25} /> {TEXTOS_DEL_TIEMPO.viento}
-            </h3>
-            <ul>
-              {g.tiempo.viento.resumen.map((r) => (
-                <li key={r}>{r}</li>
-              ))}
-            </ul>
-            {g.tiempo.referencia && !g.tiempo.viento.flojo && (
-              <p className="nota">
-                {referenciaDelViento(
-                  g.tiempo.referencia.salida,
-                  fmtDuracionTipica(g.tiempo.referencia.duracion_min),
-                )}
-              </p>
-            )}
-          </div>
+          <VientoDelRecorrido
+            viento={g.tiempo.viento}
+            nota={
+              g.tiempo.referencia
+                ? referenciaDelViento(
+                    g.tiempo.referencia.salida,
+                    fmtDuracionTipica(g.tiempo.referencia.duracion_min),
+                  )
+                : null
+            }
+          />
         )}
         {/* Con las horas, la luz en una línea (la salida y la llegada típica ya van en el día D). */}
         {luz && horas.length > 0 && (
@@ -841,13 +849,40 @@ function HojaTiempo({ guia }: { guia: GuiaDeCarrera }) {
   );
 }
 
-/** La previsión hora a hora: temperatura y sensación, humedad, viento (rachas y de dónde viene) y lluvia. */
-function TablaDeHoras({ horas }: { horas: GuiaDeCarrera["tiempo"]["horas"] }) {
+/**
+ * El viento en el recorrido (`viento-en-el-recorrido.ts`): sus tramos ya escritos y, si
+ * marca, para quién vale. La guía (el corredor de referencia) y el A4 personal (su salida
+ * y su ritmo, `informe-carrera.tsx`).
+ */
+export function VientoDelRecorrido({
+  viento,
+  nota,
+}: {
+  viento: Pick<VientoEnElRecorrido, "resumen" | "flojo">;
+  nota: string | null;
+}) {
+  return (
+    <div className="viento-resumen">
+      <h3>
+        <Wind size={16} strokeWidth={2.25} /> {TEXTOS_DEL_TIEMPO.viento}
+      </h3>
+      <ul>
+        {viento.resumen.map((r) => (
+          <li key={r}>{r}</li>
+        ))}
+      </ul>
+      {nota && !viento.flojo && <p className="nota">{nota}</p>}
+    </div>
+  );
+}
+
+/** La previsión hora a hora: temperatura y sensación, humedad, viento (rachas y de dónde viene) y lluvia. La guía y el A4 personal. */
+export function TablaDeHoras({ horas }: { horas: readonly HoraDelClima[] }) {
   // Sin lluvia en ninguna hora, sin columna: lo dice el pie.
   const conLluvia = horas.some(
     (h) => (h.lluvia_mm ?? 0) > 0 || (h.lluvia_prob ?? 0) >= 10,
   );
-  const lluvia = (h: (typeof horas)[number]) => {
+  const lluvia = (h: HoraDelClima) => {
     const mm = h.lluvia_mm ?? 0;
     const prob = h.lluvia_prob;
     if (mm <= 0 && (prob === null || prob < 10)) return "—";
@@ -2327,6 +2362,7 @@ function HojaAlrededores({
 function HojaCierre({ guia }: { guia: GuiaDeCarrera }) {
   const c = guia.contacto;
   const boton = c.whatsapp_url ?? c.correo_url;
+  const paraElGrupo = enlaceParaElGrupo({ carrera: guia.carrera.nombre, entrenador: c.entrenador, enlace: c.llamada.enlace });
   const ICONO: Record<(typeof c.llamada.lista)[number], LucideIcon> = {
     tomas: Zap,
     ritmo: Route,
@@ -2355,32 +2391,72 @@ function HojaCierre({ guia }: { guia: GuiaDeCarrera }) {
             );
           })}
         </ul>
-        <div className="cierre-llamada">
+        <div className={`cierre-llamada${c.llamada.enlace ? " con-qr" : ""}`}>
           <strong>{c.llamada.pregunta}</strong>
           <span>
             <MessageCircle size={18} strokeWidth={2.25} /> {c.llamada.accion}
           </span>
           {c.llamada.enlace && (
-            <a className="cierre-enlace" href={c.llamada.enlace}>
-              {c.llamada.enlace.replace(/^https:\/\//, "")}
-            </a>
+            <>
+              <CodigoQrDelEnlace
+                className="cierre-qr"
+                enlace={c.llamada.enlace}
+                titulo={`${PASALA_A_TU_GRUPO.qr_cierre}: ${c.llamada.enlace}`}
+              />
+              <a className="cierre-enlace" href={c.llamada.enlace}>
+                {c.llamada.enlace.replace(/^https:\/\//, "")}
+              </a>
+            </>
           )}
         </div>
-        {boton ? (
-          <a className="boton" href={boton}>
-            {c.whatsapp_url ? (
-              <MessageCircle size={20} strokeWidth={2.25} />
-            ) : (
-              <Mail size={20} strokeWidth={2.25} />
-            )}{" "}
-            Contacta con tu entrenador
-          </a>
-        ) : null}
-        {c.whatsapp_url && c.correo_url && (
-          <a className="boton-2" href={c.correo_url}>
-            <Mail size={16} strokeWidth={2.25} /> o escribe a {c.correo}
-          </a>
+        {/* Con el formulario, la llamada es él (con su QR) y escribirle queda en una línea; sin él, el botón grande. */}
+        {c.llamada.enlace ? (
+          boton ? (
+            <p className="cierre-contacto">
+              o escríbeme
+              {c.whatsapp_url ? (
+                <a href={c.whatsapp_url}>
+                  <MessageCircle size={14} strokeWidth={2.25} /> por WhatsApp
+                </a>
+              ) : null}
+              {c.whatsapp_url && c.correo_url ? " o " : null}
+              {c.correo_url ? (
+                <a href={c.correo_url}>
+                  <Mail size={14} strokeWidth={2.25} /> a {c.correo}
+                </a>
+              ) : null}
+            </p>
+          ) : null
+        ) : (
+          <>
+            {boton ? (
+              <a className="boton" href={boton}>
+                {c.whatsapp_url ? (
+                  <MessageCircle size={20} strokeWidth={2.25} />
+                ) : (
+                  <Mail size={20} strokeWidth={2.25} />
+                )}{" "}
+                {c.whatsapp_url ? "Escríbeme por WhatsApp" : "Escríbeme un correo"}
+              </a>
+            ) : null}
+            {c.whatsapp_url && c.correo_url && (
+              <a className="boton-2" href={c.correo_url}>
+                <Mail size={16} strokeWidth={2.25} /> o escríbeme a {c.correo}
+              </a>
+            )}
+          </>
         )}
+        <div className="cierre-grupo">
+          <Users size={18} strokeWidth={2.25} />
+          <p>
+            <strong>{PASALA_A_TU_GRUPO.titulo}</strong> {PASALA_A_TU_GRUPO.texto}
+          </p>
+          {paraElGrupo ? (
+            <a className="cierre-grupo-boton" href={paraElGrupo}>
+              <Share2 size={14} strokeWidth={2.5} /> {PASALA_A_TU_GRUPO.boton}
+            </a>
+          ) : null}
+        </div>
         <div className="cierre-firma">
           {c.entrenador && <strong>{c.entrenador}</strong>}
           <LogoNexo tono="oscuro" alto={26} />

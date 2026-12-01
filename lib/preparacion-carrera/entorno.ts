@@ -136,7 +136,7 @@ export const NOMBRE_SI_NO_TIENE: Partial<Record<TipoDelEntorno, string>> = {
  *     fuente ornamental que dice ser potable.
  *   · parque: `leisure=park` con nombre.
  */
-const FILTROS: Record<TipoDelEntorno, string[]> = {
+export const FILTROS: Record<TipoDelEntorno, string[]> = {
   hotel: ['nwr[tourism~"^(hotel|hostel|guest_house|apartment|motel)$"][name]'],
   supermercado: ["nwr[shop=supermarket][name]"],
   atraccion: [

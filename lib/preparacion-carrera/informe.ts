@@ -429,13 +429,32 @@ export function tablaGeneralPorKilos(plan: Pick<PlanDelInforme, "carga" | "comid
   });
 }
 
+/**
+ * Los identificadores que NO son un autor: «PMID 20466803» daba «PMID 2046» (los cuatro
+ * primeros dígitos pasaban por un año; juicio 30-nov, «Fuentes» del PDF de Carla).
+ */
+const NO_ES_AUTOR = new Set(["PMID", "PMCID", "PMC", "DOI", "ISBN", "URL"]);
+
+/**
+ * Las citas «Autor año» de UNA fuente: el autor (o la entidad: «ACSM», «IOC REDs») y un
+ * año de cuatro cifras (19xx o 20xx) que no sigue con más cifras. Lo que no es eso
+ * (un PMID, un DOI, un número) no sale: cada cita lleva autor y año, o no sale.
+ */
+export function citasDeLaFuente(fuente: string): string[] {
+  const fuera: string[] = [];
+  for (const m of fuente.matchAll(/(?<![\p{L}\d])([A-Z][\p{L}-]+(?: REDs)?) ((?:19|20)\d{2})(?![\d.\/-])/gu)) {
+    if (!NO_ES_AUTOR.has(m[1]!.toUpperCase())) fuera.push(`${m[1]} ${m[2]}`);
+  }
+  return fuera;
+}
+
 /** Las fuentes de los parámetros de las reglas, sin repetir (el pie del informe: «citados al final»). */
 export function referenciasDeLasReglas(): string[] {
   const fuera = new Set<string>();
   for (const [regla, bloque] of Object.entries(PARAMETROS_POR_DEFECTO)) {
     if (regla === "duracion" || regla === "AV" || regla === "TM") continue;
     for (const p of Object.values(bloque) as Array<{ fuente: string }>) {
-      for (const m of p.fuente.matchAll(/([A-Z][\p{L}-]+(?: REDs)?) (\d{4})/gu)) fuera.add(`${m[1]} ${m[2]}`);
+      for (const c of citasDeLaFuente(p.fuente)) fuera.add(c);
     }
   }
   return [...fuera].sort((a, b) => a.localeCompare(b, "es"));

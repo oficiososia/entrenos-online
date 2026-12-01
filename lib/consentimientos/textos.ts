@@ -48,9 +48,13 @@ export const OBLIGATORIOS: readonly TipoDeConsentimiento[] = ["terminos", "salud
  * sobre `chat_carrera_mensajes` solo deja ver lo POSTERIOR a aceptar esta
  * versión o una nueva (migración 20261129130000; compara el texto de la
  * versión, así que el formato `terminos-AAAA-MM-DD.N` no se cambia).
+ * La de 1-dic-2026 (`privacidad-2026-12-01.1`) añade «dónde te alojas» y a
+ * Nominatim (Fundación OpenStreetMap) como destinatario: dato y destinatario
+ * nuevos, se vuelve a pedir (VALIDACION-DATOS.md §13). Como la RLS compara con
+ * `>=`, quien acepte esta sigue dejando leer su chat como con la de 29-nov.
  */
 export const VERSIONES: Record<TipoDeConsentimiento, string> = {
-  terminos: "terminos-2026-11-29.1",
+  terminos: "terminos-2026-12-01.1",
   salud: "salud-2026-11-10.1",
   ia_salud: "ia-salud-2026-11-10.1",
 };
@@ -62,8 +66,9 @@ export const VERSIONES: Record<TipoDeConsentimiento, string> = {
  */
 export const NOVEDAD_DE_LA_VERSION: Partial<Record<TipoDeConsentimiento, string>> = {
   terminos:
-    "Hemos cambiado la política de privacidad (29-nov-2026): explica «Preparar la carrera» (qué datos usa, la IA que redacta y cuánto se guarda) " +
-    "y que tu entrenador puede leer tus conversaciones del chat de la carrera desde que la aceptes.",
+    "Hemos cambiado la política de privacidad (1-dic-2026): si dices dónde te alojas para una carrera, guardamos solo un punto aproximado (unos 100 m), " +
+    "nunca la dirección, y lo escrito se busca en OpenStreetMap (Nominatim) sin nada tuyo. Sigue explicando «Preparar la carrera» (qué datos usa, " +
+    "la IA que redacta y cuánto se guarda) y que tu entrenador puede leer tus conversaciones del chat de la carrera desde que aceptaste por primera vez la del 29-nov o una posterior.",
 };
 
 /** El correo de contacto (`CONTACTO_DATOS` de entrenos-atleta/lib/legal/titular.ts; un test vigila que coinciden). */
@@ -184,7 +189,7 @@ export function iaPuedeVerSalud(estado: EstadoDeConsentimientos | null): boolean
 /**
  * BORRADOR PENDIENTE DEL ABOGADO (⚖️ AB-11, docs/legal/preparar-carrera/
  * CHECKLIST.md). No se publican hasta su visto bueno; el formulario está
- * apagado en la base (`formulario_publico_activo = 0`). Cuando se aprueben,
+ * apagado en la base (`formularios_publicos.activo`, uno por entrenador). Cuando se aprueben,
  * versión NUEVA sin «borrador» (cambiar una coma es otra versión).
  *
  *  · `informe_carrera` — casilla 1, OBLIGATORIA, sin marcar: deja constancia
@@ -197,7 +202,10 @@ export function iaPuedeVerSalud(estado: EstadoDeConsentimientos | null): boolean
  *    correo va APARTE (`destinatarios_comerciales`) y SIN VERIFICAR: nada
  *    comercial hasta verificarlo (VALIDACION-DATOS.md §12.3; 30-nov-2026).
  * Desde el 30-nov ya no hay confirmación por correo (el botón «Confirmar solo el
- * informe» se retiró con ella).
+ * informe» se retiró con ella). El 1-dic, `informe_carrera` sube de versión SIN
+ * cambiar su texto: la información básica que dice haber leído ahora nombra
+ * «dónde te alojas» y Nominatim (TEXTOS §1.1), y la prueba tiene que señalar
+ * cuál vio (RGPD 5.2 y 7.1; VALIDACION-DATOS.md §13).
  */
 export const TIPOS_DE_CASILLA_PUBLICA = ["informe_carrera", "comunicaciones_entrenador"] as const;
 export type TipoDeCasillaPublica = (typeof TIPOS_DE_CASILLA_PUBLICA)[number];
@@ -205,7 +213,7 @@ export type TipoDeCasillaPublica = (typeof TIPOS_DE_CASILLA_PUBLICA)[number];
 export const TEXTOS_PUBLICOS_SON_BORRADOR = true;
 
 export const VERSIONES_CASILLA_PUBLICA: Record<TipoDeCasillaPublica, string> = {
-  informe_carrera: "pc-condiciones-borrador-2026-11-27.1",
+  informe_carrera: "pc-condiciones-borrador-2026-12-01.1",
   comunicaciones_entrenador: "pc-nexo-borrador-2026-11-30.1",
 };
 

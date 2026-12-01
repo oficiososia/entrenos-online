@@ -46,10 +46,18 @@ import { esChatSinActivar as esSinActivar } from "@/lib/grupo-chat/contrato";
 import { esUuid } from "@/lib/grupo-chat/validar";
 import { readVapidConfig } from "@/lib/push/config";
 import { enviarWebPush, isPushTarget } from "@/lib/push/emisor";
-import { buildInformeListoPushPayload, CHAT_PUSH_TTL_SECONDS } from "@/lib/push/payload";
+import { buildInformeListoPushPayload, CHAT_PUSH_TTL_SECONDS, type ChatPushPayload } from "@/lib/push/payload";
 
 import { leerEntradaDelCatalogo, type ClienteDelCatalogo, type LecturaDelCatalogo } from "../catalogo-queries";
 import { buscarFrasesProhibidas, type Rechazo } from "../frases-prohibidas";
+import { calculadorDelHotel, datosDelHotelReaprovechados, type CalcularElHotel } from "../hotel/calcular";
+import { desdeDondeSeMide, type CandidatoDelHotel, type PuntoDeReferencia } from "../hotel/candidatos";
+import { buscarCandidatos, buscarElHotel, conUnaPorSegundo, type BusquedaDelHotel, type CandidatosDelHotel } from "../hotel/geocodificar";
+import { esHotelDelInforme, type DatosDelHotel } from "../hotel/hotel-del-informe";
+import { planosParaElHotel } from "../hotel/mapa-del-hotel";
+import { CLAVE_DEL_HOTEL } from "../hotel/respuesta";
+import { leerLoDelMapa } from "../mapa/mapa-base-queries";
+import type { PlanoParaPintar } from "../mapa/plano";
 import { validarRespuestas, type EntradasDelInforme, type RespuestasDelFormulario, type SeccionDelInforme } from "../modelo";
 import { adultoDeLaEdad, esEdadAdmitida, SIN_EXTERNO_MENOR_DE_14, VERSION_AVISO_DEL_EXTERNO, type EdadAdmitida, type EdadDelExterno } from "../pintar-aviso-del-externo";
 import { previsionDeLaSede } from "../prevision-de-la-sede";
@@ -239,9 +247,16 @@ export interface Dependencias {
   hoy: () => string;
   avisarAtleta: Avisador;
   apuntarGasto: (cliente: ClienteDelServidor, coachId: string, uso: UsoDeLaIa, informeId: string, n: number) => Promise<void>;
+  /** «Mi hotel»: pide a OSM lo de alrededor del punto (`hotel/calcular.ts`). Sin él, sin bloque del hotel. */
+  hotel?: () => CalcularElHotel;
 }
 
-const avisarPorNexo: Avisador = async (cliente, athleteId, informeId, carrera) => {
+/**
+ * El avisador por Nexo con SU texto: «está listo» al entregar (el de siempre) o
+ * «actualizado con el tiempo» al enviar la previsión de D-2
+ * (`prevision/servidor.ts`). Un solo sitio del push del informe.
+ */
+export const avisadorPorNexo = (texto: (informeId: string, carrera: string) => ChatPushPayload = buildInformeListoPushPayload): Avisador => async (cliente, athleteId, informeId, carrera) => {
   const config = readVapidConfig();
   if (!config) return { resultado: "sin_suscripcion" };
   try {
@@ -255,7 +270,7 @@ const avisarPorNexo: Avisador = async (cliente, athleteId, informeId, carrera) =
         try {
           const r = await enviarWebPush(
             targets,
-            buildInformeListoPushPayload(informeId, carrera),
+            texto(informeId, carrera),
             config,
             async (endpoint) => {
               const { error: e } = await cliente.rpc("coach_drop_push_subscription", { p_endpoint: endpoint });
@@ -276,11 +291,12 @@ const avisarPorNexo: Avisador = async (cliente, athleteId, informeId, carrera) =
 
 export const DEPENDENCIAS: Dependencias = {
   redactor: () => redactorDelCron(),
+  hotel: () => calculadorDelHotel(),
   topeDeVersionesConIa: TOPE_DE_VERSIONES_CON_IA_AL_DIA,
   prevision: () => previsionDeLaSede(new Date()),
   hoy: () => new Date().toISOString().slice(0, 10),
   ahora: () => new Date(),
-  avisarAtleta: avisarPorNexo,
+  avisarAtleta: avisadorPorNexo(),
   apuntarGasto: async (cliente, coachId, uso, informeId, n) => {
     await recordAiUsage({
       task: "race_report_prose",
@@ -622,6 +638,34 @@ export async function generarVersion(
   return rellenar();
 }
 
+/**
+ * «Mi hotel» de la versión: lo ya calculado en una anterior (mismo punto, misma
+ * logística) o, si no, UNA consulta a OSM (`hotel/calcular.ts`). Si falla, sin
+ * bloque del hotel: la versión no se para por esto. Nunca registra el punto.
+ */
+async function hotelDeLaVersion(
+  respuestas: RespuestasDelFormulario,
+  carrera: Parameters<CalcularElHotel>[1],
+  antes: readonly unknown[],
+  hoy: string,
+  dep: Dependencias,
+): Promise<DatosDelHotel | null> {
+  const punto = respuestas.hotel;
+  if (!punto) return null;
+  for (const a of antes) {
+    const ya = esHotelDelInforme(a) ? datosDelHotelReaprovechados(a, punto, carrera) : null;
+    if (ya) return ya;
+  }
+  if (!dep.hotel) return null;
+  try {
+    return await dep.hotel()(punto, carrera, hoy);
+  } catch (err) {
+    // G-01: sin el punto ni nada de la persona.
+    console.info(JSON.stringify({ event: "competiciones.hotel_sin_calcular", motivo: err instanceof Error ? err.message.slice(0, 120) : "error" }));
+    return null;
+  }
+}
+
 interface PedidoDeRellenar {
   cliente: ClienteDelServidor;
   coachId: string;
@@ -677,6 +721,7 @@ async function rellenarVersion(x: PedidoDeRellenar): Promise<Resultado<Generada>
       usaPrevision(fecha, hoy, parametros) && carrera.datos.lat !== null && carrera.datos.lon !== null
         ? await dep.prevision()({ lat: carrera.datos.lat, lon: carrera.datos.lon, fecha: fecha!, ...ventanaDelTiempo(carrera.datos, null) }).catch(() => null)
         : null;
+    const hotel = guia ? null : await hotelDeLaVersion(respuestas, carrera.datos, [previa?.entradas?.entorno?.hotel, e.entradas.entorno?.hotel], hoy, dep);
     const entradas: EntradasDelMotor = {
       carrera: carrera.datos,
       alcance: guia ? "generico" : "personal",
@@ -686,6 +731,7 @@ async function rellenarVersion(x: PedidoDeRellenar): Promise<Resultado<Generada>
       prevision,
       entorno: entorno.ok ? entorno.datos : null,
       entornoAnterior: previa?.entradas?.entorno ?? (e.estado === "listo" ? e.entradas.entorno : null) ?? null,
+      hotel,
       hoy,
       productos: leidos.datos,
     };
@@ -997,6 +1043,89 @@ export async function cambiarRespuesta(cliente: ClienteDelServidor, coachId: str
 }
 
 /**
+ * «Mi hotel» (`respuestas.hotel`, hotel/respuesta.ts): de lo que escribe el
+ * entrenador (un punto, un enlace de un mapa o una dirección, que se busca
+ * cerca de la carrera: `buscarElHotel`) al PUNTO redondeado, y con él la
+ * enmienda y la versión nueva. Lo escrito no se guarda ni se registra.
+ */
+export async function cambiarHotel(
+  cliente: ClienteDelServidor,
+  coachId: string,
+  informeId: string,
+  n: number,
+  texto: string,
+  dep: Dependencias = DEPENDENCIAS,
+  buscar: (texto: string, carrera: Parameters<typeof buscarElHotel>[1]) => Promise<BusquedaDelHotel> = buscarElHotel,
+): Promise<Resultado<Generada>> {
+  if (!esUuid(informeId) || !esN(n) || typeof texto !== "string") return { ok: false, error: "Falta el informe." };
+  const ex = await expedienteDe(cliente, informeId);
+  if (!ex.ok) return ex;
+  if (!ex.datos.catalogo_id) return { ok: false, error: "El informe no tiene carrera del catálogo." };
+  const carrera = await leerEntradaDelCatalogo(cliente, ex.datos.catalogo_id);
+  if (!carrera.ok || !carrera.datos) return { ok: false, error: "No se pudo leer la carrera." };
+  const b = await buscar(texto, carrera.datos);
+  if (!b.ok) return { ok: false, error: b.error };
+  return cambiarRespuesta(cliente, coachId, informeId, n, CLAVE_DEL_HOTEL, b.punto, dep);
+}
+
+/** La carrera del catálogo de un informe (para buscar su hotel cerca y pintar su mapita). */
+async function carreraDelInforme(cliente: ClienteDelServidor, informeId: string) {
+  if (!esUuid(informeId)) return { ok: false as const, error: "Falta el informe." };
+  const ex = await expedienteDe(cliente, informeId);
+  if (!ex.ok) return ex;
+  if (!ex.datos.catalogo_id) return { ok: false as const, error: "El informe no tiene carrera del catálogo." };
+  const carrera = await leerEntradaDelCatalogo(cliente, ex.datos.catalogo_id);
+  if (!carrera.ok || !carrera.datos) return { ok: false as const, error: "No se pudo leer la carrera." };
+  return { ok: true as const, datos: carrera.datos };
+}
+
+/** La fila de 1 búsqueda por segundo de esta instancia (política de Nominatim). */
+const FILA_DEL_HOTEL = { siguiente: 0 };
+
+/**
+ * «Buscar» del editor del hotel (1-dic, la búsqueda INTERACTIVA): hasta cinco sitios
+ * cerca de la carrera del informe, con el punto ya redondeado y la distancia a la
+ * salida (`buscarCandidatos`). Lo escrito no se guarda ni se registra; el entrenador
+ * toca uno, lo ajusta en el mapa y guarda SOLO el punto (`cambiarHotel` con «lat, lon»).
+ */
+export async function candidatosDelHotel(
+  cliente: ClienteDelServidor,
+  informeId: string,
+  texto: string,
+  buscar: (texto: string, carrera: Parameters<typeof buscarCandidatos>[1]) => Promise<CandidatosDelHotel> = (t, c) => conUnaPorSegundo(() => buscarCandidatos(t, c), FILA_DEL_HOTEL),
+): Promise<Resultado<CandidatoDelHotel[]>> {
+  if (typeof texto !== "string") return { ok: false, error: "Falta lo que buscar." };
+  const c = await carreraDelInforme(cliente, informeId);
+  if (!c.ok) return c;
+  const r = await buscar(texto, c.datos);
+  return r.ok ? { ok: true, datos: r.candidatos } : { ok: false, error: r.error };
+}
+
+/** El mapita del hotel de un informe: los planos de la base PROPIA de su carrera y desde dónde se mide. */
+export async function mapaDelHotel(cliente: ClienteDelServidor, informeId: string): Promise<Resultado<{ planos: PlanoParaPintar[]; referencia: PuntoDeReferencia | null }>> {
+  const c = await carreraDelInforme(cliente, informeId);
+  if (!c.ok) return c;
+  const e = c.datos;
+  const m = await leerLoDelMapa(cliente, e.clave, e.edicion);
+  const planos = m.error || !m.mapaBase ? [] : planosParaElHotel({ extra: m.extra, mapaBase: m.mapaBase, triatlon: e.deporte === "triathlon", logistica: e.logistica });
+  return { ok: true, datos: { planos, referencia: desdeDondeSeMide(e) } };
+}
+
+/** Quita el hotel que puso el ENTRENADOR (retira su enmienda) y genera otra versión. El de la petición no se quita aquí. */
+export async function quitarHotel(cliente: ClienteDelServidor, coachId: string, informeId: string, dep: Dependencias = DEPENDENCIAS): Promise<Resultado<Generada>> {
+  if (!esUuid(informeId)) return { ok: false, error: "Falta el informe." };
+  const ens = await leerEnmiendasVigentes(cliente, informeId);
+  if (!ens.ok) return ens;
+  const suyas = ens.datos.filter((x) => x.ruta === `respuesta.${CLAVE_DEL_HOTEL}`);
+  if (suyas.length === 0) return { ok: false, error: "El hotel viene de la petición: no se quita desde aquí." };
+  for (const x of suyas) {
+    const r = await retirarEnmienda(cliente, x.id);
+    if (!r.ok) return r;
+  }
+  return generarVersion(cliente, coachId, informeId, "respuestas", {}, dep);
+}
+
+/**
  * Cambia VARIAS respuestas a la vez (las dos de la cafeína: §5 de
  * NUTRICION-TOMAS) con UNA versión nueva: una enmienda por respuesta, en
  * orden, y después el recálculo. Si una no vale, se para ahí (las anteriores
@@ -1156,7 +1285,8 @@ export interface ResultadoDeEntregar {
  * enlace personal, sin push ni correo (resultado `sin_proveedor`, migración 41);
  * PDF = lo guarda el entrenador desde `/competiciones/[id]/imprimir` y lo
  * apunta aquí; correo = lo manda el entrenador desde su buzón y lo apunta aquí
- * («Marcar como enviado por correo»: nada sale del servidor). Cada canal deja su fila en
+ * («Marcar como enviado por correo»: nada sale del servidor; resultado
+ * `enviado_por_entrenador`, migración 44: la guía, el externo o el atleta). Cada canal deja su fila en
  * `informes_carrera_entregas`, y la base copia la versión a la fila.
  *
  * EL ORDEN EN NEXO: el push va DESPUÉS de que `informe_entregar` funcione,
@@ -1201,7 +1331,9 @@ export async function entregar(cliente: ClienteDelServidor, informeId: string, n
     } else if (canal === "correo") {
       // Sin envío automático (decisión del dueño, 29-nov): el correo lo manda el entrenador
       // desde su buzón («Para enviar tú», `para-enviar-tu.tsx`) y lo apunta él, como el PDF.
-      resultado = "ok";
+      // Lo que apunta dice la verdad (migración 44): lo envió él, sin prueba de envío. Un «ok»
+      // por correo exige esa prueba (la 32) y la base lo rechazaba siempre.
+      resultado = "enviado_por_entrenador";
     } else {
       resultado = "ok";
     }

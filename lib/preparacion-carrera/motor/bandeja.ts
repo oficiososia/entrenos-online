@@ -43,15 +43,26 @@ const PRIORIDAD_DE_LA_FASE: Record<FaseDeLaBandeja, number> = {
  * SIEMPRE (el resultado es el del aviso push; sin avisos activados, lo ve
  * igual al abrir la app), por correo o PDF solo con «ok». La columna «Canal»
  * de la bandeja sale de aquí (QA 29-nov: una entrega por Nexo sin avisos
- * salía «—»).
+ * salía «—»). El correo que dice el entrenador que mandó él
+ * (`enviado_por_entrenador`, migración 44) también pasa a la fila.
  */
-export const llegoALaPersona = (canal: Canal, resultado: ResultadoDeEntrega): boolean => canal === "nexo" || resultado === "ok";
+export const llegoALaPersona = (canal: Canal, resultado: ResultadoDeEntrega): boolean => canal === "nexo" || resultado === "ok" || resultado === "enviado_por_entrenador";
+
+/**
+ * Por dónde le llegó, para la columna «Canal» de «Entregados»: el canal y,
+ * aparte, el correo que mandó el entrenador desde su buzón (sin prueba de
+ * envío: «Correo (lo envió el entrenador)», `VIA` de `etiquetas.ts`).
+ */
+export type ViaDeEntrega = Canal | "correo_del_entrenador";
+export const viaDeLaEntrega = (canal: Canal, resultado: ResultadoDeEntrega): ViaDeEntrega =>
+  canal === "correo" && resultado === "enviado_por_entrenador" ? "correo_del_entrenador" : canal;
 
 /**
  * ¿Está aprobado y por ENVIAR POR CORREO? (decisión del dueño, 29-nov: sin envío
  * automático, el correo lo manda el entrenador). Una guía aprobada y sin la entrega
  * apuntada: en «Aprobados» con «por enviar» hasta que marque «Marcar como enviado
- * por correo» (`para-enviar-tu.tsx`). Una petición pública ya no va por correo
+ * por correo» (`para-enviar-tu.tsx`; la entrega `correo` + `enviado_por_entrenador`
+ * la pasa a la fila y sale en «Entregados»). Una petición pública ya no va por correo
  * (migración 41): se entrega «En su enlace» (`nexo`) o en PDF, como «Entregar ›».
  */
 export const porEnviarPorCorreo = (f: Pick<FilaDeLaBandeja, "fase" | "tipo" | "destinatario">): boolean => f.fase === "aprobado" && f.tipo === "guia";

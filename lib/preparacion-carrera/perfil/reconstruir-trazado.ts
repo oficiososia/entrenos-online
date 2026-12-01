@@ -49,7 +49,7 @@ const HAZ = 60;
 const COSTE_POR_METRO = { del_recorrido: 1, calle: 1.3, peatonal: 2 } as const;
 const PEATONALES = new Set(["footway", "path", "cycleway", "pedestrian", "steps", "bridleway", "track", "corridor"]);
 /** Lo que no es una vía por la que se corre (ni se pide). */
-const FUERA = "proposed|construction|abandoned|razed|platform|raceway|bus_guideway|escape|elevator|via_ferrata|motorway|motorway_link|steps|corridor|services|rest_area";
+export const FUERA = "proposed|construction|abandoned|razed|platform|raceway|bus_guideway|escape|elevator|via_ferrata|motorway|motorway_link|steps|corridor|services|rest_area";
 
 /* ── Lo que entra ────────────────────────────────────────────────────────── */
 
@@ -242,14 +242,14 @@ class Monticulo {
   }
 }
 
-interface Alcance {
+export interface Alcance {
   /** Metros reales del camino más barato hasta cada nodo alcanzado. */
   metros: Map<number, number>;
   previo: Map<number, number>;
 }
 
 /** Dijkstra por coste desde `origen` hasta `topeCoste`, con los metros reales de cada camino. */
-function alcanzar(g: GrafoDeCalles, origen: number, topeCoste: number, costeDeVia: (via: number) => number): Alcance {
+export function alcanzar(g: GrafoDeCalles, origen: number, topeCoste: number, costeDeVia: (via: number) => number): Alcance {
   const coste = new Map<number, number>([[origen, 0]]);
   const metros = new Map<number, number>([[origen, 0]]);
   const previo = new Map<number, number>();

@@ -1838,6 +1838,149 @@ h3 svg {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
+/* El QR del formulario (F1, `codigo-qr.tsx`): blanco, a la derecha de la llamada; el enlace, debajo y a lo ancho. */
+.cierre-llamada.con-qr {
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 14px;
+}
+
+.cierre-llamada.con-qr > strong,
+.cierre-llamada.con-qr > span {
+  grid-column: 1;
+}
+
+.cierre-llamada.con-qr .cierre-enlace {
+  grid-column: 1 / -1;
+}
+
+.cierre-qr {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  align-self: center;
+  display: block;
+  line-height: 0;
+}
+
+.cierre-qr svg {
+  width: 84px;
+  height: 84px;
+  border-radius: 8px;
+  box-shadow: 0 6px 16px -8px rgb(18 26 38 / 0.6);
+}
+
+.a4 .cierre-qr svg {
+  width: 120px;
+  height: 120px;
+}
+
+/* Escribirle, con el formulario encendido: una línea bajo la llamada. */
+.cierre-contacto {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 4px 6px;
+  font-size: 12.5px;
+  color: rgb(247 245 240 / 0.8);
+}
+
+.cierre-contacto a {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--papel);
+  font-weight: 700;
+}
+
+/* Con QR (formulario encendido) el cierre lleva más piezas: el móvil las junta un poco. */
+.movil .cierre-dentro:has(.con-qr) {
+  gap: 11px;
+}
+
+.movil .cierre-dentro:has(.con-qr) .cierre-lista li {
+  padding: 8px 12px;
+}
+
+/* «Pásala a tu grupo»: una línea en su voz y, con formulario, el mensaje de WhatsApp ya escrito. */
+.cierre-grupo {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: 6px 10px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  border: 1px dashed rgb(247 245 240 / 0.3);
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: rgb(247 245 240 / 0.85);
+}
+
+.cierre-grupo > svg {
+  margin-top: 1px;
+  color: var(--laton-claro);
+}
+
+.cierre-grupo strong {
+  color: var(--papel);
+  font-weight: 800;
+}
+
+.cierre-grupo-boton {
+  grid-column: 2;
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgb(247 245 240 / 0.12);
+  border: 1px solid rgb(247 245 240 / 0.22);
+  color: var(--papel);
+  font-size: 12px;
+  font-weight: 800;
+  text-decoration: none;
+}
+
+.a4 .cierre-grupo {
+  font-size: 14px;
+  padding: 16px 20px;
+}
+
+/* El QR pequeño de la portada (F1): abajo a la izquierda, con su rótulo. */
+.portada-qr {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+}
+
+.portada-qr a {
+  display: block;
+  line-height: 0;
+}
+
+.portada-qr svg {
+  width: 58px;
+  height: 58px;
+  border-radius: 6px;
+}
+
+.portada-qr span {
+  font-size: 8.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: rgb(247 245 240 / 0.8);
+}
+
+.a4 .portada-qr svg {
+  width: 76px;
+  height: 76px;
+}
+
+.a4 .portada-qr span {
+  font-size: 10px;
+}
+
 /* ── Ajustes del A4 (los SVG no crecen con el ancho) ─────────────────── */
 
 .a4 .arco {

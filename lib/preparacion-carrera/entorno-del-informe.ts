@@ -27,10 +27,15 @@
  *     entiende es «desconocido», nunca una suposición). `diasDeApertura` da las
  *     dos fechas.
  *
+ * «MI HOTEL» (`hotel/hotel-del-informe.ts`) va en `hotel`: lo de OSM alrededor del
+ * punto que dio la persona (trayectos a pie y tiendas), calculado al generar.
+ *
  * LICENCIA: todo lo que pinte esto lleva `ATRIBUCION_OSM` (ODbL 1.0).
  * Puro: sin red ni reloj. El recorte lo hace el motor al armar la versión
  * (`motor/preparar.ts`); lo demás lo usan los pintados (informe, guía y chat).
  */
+
+import type { HotelDelInforme } from "./hotel/hotel-del-informe";
 
 /** La tabla (migración 20261128100000_entorno_y_logistica.sql). */
 export const TABLA_DEL_ENTORNO = "carreras_entorno";
@@ -113,6 +118,8 @@ export interface EntornoDelInforme {
    */
   referencia: ReferenciaDelEntorno | "mixta";
   lugares: LugarDelEntorno[];
+  /** «Mi hotel»: solo en un informe personal cuya persona dio `respuestas.hotel`. */
+  hotel?: HotelDelInforme | null;
 }
 
 /* ── Leer una fila ───────────────────────────────────────────────────────── */

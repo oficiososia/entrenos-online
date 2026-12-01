@@ -94,6 +94,8 @@ import {
   nombreDeLaDisciplina,
   PAUTAS_DE_COMER_Y_BEBER,
   PRUEBA_CORTA,
+  horasDeLaPrevisionPersonal,
+  referenciaDelVientoPersonal,
   SENALES_DE_ALARMA,
 } from "@/lib/preparacion-carrera/guia-textos";
 import {
@@ -158,6 +160,12 @@ import {
 import { fmtEntre } from "@/lib/preparacion-carrera/rango";
 import { diasEntre } from "@/lib/preparacion-carrera/reglas";
 import type { TomasDelPlan } from "@/lib/preparacion-carrera/tomas";
+import {
+  horasDeLaVentana,
+  resumenDeLasHoras,
+  ventanaDeLaPersona,
+} from "@/lib/preparacion-carrera/ventana-del-tiempo";
+import type { VientoEnElRecorrido } from "@/lib/preparacion-carrera/viento-en-el-recorrido";
 
 import { DibujoDelProducto } from "./dibujo-del-producto";
 import {
@@ -169,6 +177,8 @@ import {
   LogoNexo,
   PortadaDeCarrera,
   TablaDeAvituallamientos,
+  TablaDeHoras,
+  VientoDelRecorrido,
   type FilaDeLaLinea,
 } from "./guia-carrera";
 import {
@@ -207,6 +217,11 @@ export interface DatosDelInformePersonal {
    * catálogo de esa carrera y edición). Sin ellos, «El recorrido» sale sin mapa.
    */
   mapas?: readonly PlanoParaPintar[] | null;
+  /**
+   * El viento en el recorrido a SU paso (su salida y su ritmo): los tramos de cara y a
+   * favor en «El tiempo y la luz» (`leerMapasDelA4`, en el servidor, con las bandas en `mapas`).
+   */
+  viento?: VientoEnElRecorrido | null;
   /** El id del informe: su código corto va en el recuadro de privacidad del externo (para ejercer sus derechos sin cuenta). */
   informeId?: string | null;
   /** Para una persona EXTERNA (sin cuenta): la segunda capa del aviso de privacidad, en la portada (`pintar-aviso-del-externo.ts`). */
@@ -360,10 +375,31 @@ export function cifraParaLaPersona(
   return { cifra: v, unidad: null };
 }
 
-/** Las cifras de la portada: SOLO de la carrera (las personales van después del recuadro, TEXTOS §4.2). */
+/**
+ * La hora de la portada: la SUYA (juicio 30-nov: «08:15 salida» en el informe de quien
+ * sale en la oleada 8, a las 09:25). Con oleada, «09:25 · tu salida (oleada 8)»; sin
+ * ella, la de su plan o la oficial, «salida». La oficial sigue en «La carrera».
+ */
+export function horaDeLaPortada(
+  carrera: Pick<FotoDeLaCarrera, "hora_salida">,
+  plan: Pick<PlanDelInforme, "salida"> | null,
+): DatoDePortada | null {
+  const s = plan?.salida ?? null;
+  if (s?.hora && s.oleada)
+    return {
+      icono: "reloj",
+      valor: s.hora,
+      etiqueta: `tu salida (oleada ${s.oleada.n})`,
+    };
+  const hora = s?.hora ?? carrera.hora_salida;
+  return hora ? { icono: "reloj", valor: hora, etiqueta: "salida" } : null;
+}
+
+/** Las cifras de la portada: de la carrera y SU hora de salida (las personales van después del recuadro, TEXTOS §4.2). */
 function datosDeLaPortada(
   carrera: FotoDeLaCarrera,
   cifras: CifrasDelInforme,
+  plan: PlanDelInforme | null,
 ): DatoDePortada[] {
   const datos: DatoDePortada[] = [];
   const dist = distanciaDeLaCarrera(carrera);
@@ -373,12 +409,8 @@ function datosDeLaPortada(
       valor: dist.texto.replace(" km", ""),
       etiqueta: "km",
     });
-  if (carrera.hora_salida)
-    datos.push({
-      icono: "reloj",
-      valor: carrera.hora_salida,
-      etiqueta: "salida",
-    });
+  const hora = horaDeLaPortada(carrera, plan);
+  if (hora) datos.push(hora);
   // Los de AGUA (`recuento.agua`, juicio 29-nov: «12» eran 9 de agua y 3 de geles); sin ninguno de agua, todos.
   const tramos = cifras.avituallamientos ?? [];
   const puestos = tramos.flatMap((t) => t.puestos);
@@ -689,48 +721,105 @@ function FichaDeLaCarrera({ carrera }: { carrera: FotoDeLaCarrera }) {
   );
 }
 
-function ElTiempo({ cifras }: { cifras: CifrasDelInforme }) {
+/**
+ * «El tiempo y la luz» del informe PERSONAL (juicio 30-nov): con la previsión por horas,
+ * SUS horas (de su salida a su llegada, `ventanaDeLaPersona`): el recuadro con su aire,
+ * su viento y su humedad, la tabla hora a hora (`TablaDeHoras`, la de la guía) y el
+ * viento en el recorrido a su paso (`VientoDelRecorrido`; sus bandas, en el mapa). Sin
+ * horas (lo típico del mes o una versión de antes), el recuadro de siempre.
+ */
+function ElTiempo({
+  cifras,
+  plan,
+  viento,
+}: {
+  cifras: CifrasDelInforme;
+  plan: PlanDelInforme | null;
+  viento: VientoEnElRecorrido | null;
+}) {
   const c = cifras.clima;
   const luz = cifras.luz ?? null;
   const g = (x: number) =>
     x.toLocaleString("es-ES", { maximumFractionDigits: 1 });
+  const prevision = c?.origen === "prevision";
+  const ventana = prevision ? ventanaDeLaPersona(plan) : null;
+  const horas = prevision ? horasDeLaVentana(c?.horas, ventana) : [];
+  const suyas = ventana ? resumenDeLasHoras(horas) : null;
   const celdas: Array<{ icono: LucideIcon; valor: string; texto: string }> = [];
-  if (c?.aire_min_c != null && c.aire_max_c != null)
-    celdas.push({
-      icono: Thermometer,
-      valor: fmtEntre(g(c.aire_min_c), g(c.aire_max_c), "°C"),
-      texto: "aire",
-    });
-  if (c?.viento_kmh != null)
-    celdas.push({
-      icono: Wind,
-      valor: `${g(c.viento_kmh)} km/h`,
-      texto: "viento",
-    });
-  if (c?.humedad_pct != null)
-    celdas.push({
-      icono: Droplet,
-      valor: `${g(c.humedad_pct)} %`,
-      texto: "humedad",
-    });
+  if (suyas)
+    celdas.push(
+      {
+        icono: Thermometer,
+        valor: fmtEntre(g(suyas.aire_min_c), g(suyas.aire_max_c), "°C"),
+        texto: "aire",
+      },
+      {
+        icono: Wind,
+        valor: `${g(suyas.viento_max_kmh)} km/h`,
+        texto:
+          suyas.racha_max_kmh !== null &&
+          suyas.racha_max_kmh > suyas.viento_max_kmh
+            ? `viento (rachas ${g(suyas.racha_max_kmh)})`
+            : "viento",
+      },
+      {
+        icono: Droplet,
+        valor: fmtEntre(
+          g(suyas.humedad_min_pct),
+          g(suyas.humedad_max_pct),
+          "%",
+        ),
+        texto: "humedad",
+      },
+    );
+  else {
+    if (c?.aire_min_c != null && c.aire_max_c != null)
+      celdas.push({
+        icono: Thermometer,
+        valor: fmtEntre(g(c.aire_min_c), g(c.aire_max_c), "°C"),
+        texto: "aire",
+      });
+    if (c?.viento_kmh != null)
+      celdas.push({
+        icono: Wind,
+        valor: `${g(c.viento_kmh)} km/h`,
+        texto: "viento",
+      });
+    if (c?.humedad_pct != null)
+      celdas.push({
+        icono: Droplet,
+        valor: `${g(c.humedad_pct)} %`,
+        texto: "humedad",
+      });
+  }
   if (c?.wbgt_c != null)
     celdas.push({ icono: Sun, valor: `${g(c.wbgt_c)} °C`, texto: "WBGT máx." });
   if (c?.agua_c != null)
     celdas.push({ icono: Droplet, valor: `${g(c.agua_c)} °C`, texto: "agua" });
   const neopreno = cifras.material?.neopreno ?? null;
   if (!c && !luz && !neopreno) return null;
-  const prevision = c?.origen === "prevision";
+  const consultada = c?.consultado_at
+    ? fmtFecha(c.consultado_at.slice(0, 10), false, false)
+    : null;
   return (
     <>
       {c ? (
-        <div className={`tiempo ${prevision ? "es-prevision" : "es-tipico"}`}>
+        <div
+          className={`tiempo ${prevision ? "es-prevision" : "es-tipico"}${horas.length > 0 ? " con-horas" : ""}`}
+        >
           <span className="tiempo-etiqueta">
             {prevision ? "Previsión" : "Clima típico del mes"}
           </span>
           <p className="tiempo-cuando">
-            {prevision
-              ? `Para las horas de carrera${c.consultado_at ? ` (consultada el ${fmtFecha(c.consultado_at.slice(0, 10), false, false)})` : ""}`
-              : "No es una previsión: es lo habitual en la sede ese mes"}
+            {ventana && suyas
+              ? horasDeLaPrevisionPersonal(
+                  ventana.salida,
+                  ventana.llegada,
+                  consultada,
+                )
+              : prevision
+                ? `Para las horas de carrera${consultada ? ` (consultada el ${consultada})` : ""}`
+                : "No es una previsión: es lo habitual en la sede ese mes"}
           </p>
           {celdas.length > 0 ? (
             <div className="tiempo-celdas">
@@ -744,6 +833,21 @@ function ElTiempo({ cifras }: { cifras: CifrasDelInforme }) {
             </div>
           ) : null}
         </div>
+      ) : null}
+      {horas.length > 0 ? <TablaDeHoras horas={horas} /> : null}
+      {viento ? (
+        <VientoDelRecorrido
+          viento={viento}
+          nota={
+            ventana
+              ? referenciaDelVientoPersonal(
+                  ventana.salida,
+                  ventana.llegada,
+                  ventana.oleada,
+                )
+              : null
+          }
+        />
       ) : null}
       {luz && (luz.amanecer || luz.puesta) ? (
         <div className="luz-datos">
@@ -1315,7 +1419,13 @@ export function InformeCarrera({
         ) : null;
       }
       case "tiempo":
-        return <ElTiempo cifras={cifras} />;
+        return (
+          <ElTiempo
+            cifras={cifras}
+            plan={plan}
+            viento={datos.viento ?? null}
+          />
+        );
       case "logistica":
         // UN pintor para el A4 y Nexo (juicio 29-nov #2): la tabla de la ficha (consigna, cajones, transporte…), lo ampliado y cómo llegar.
         return hayLogisticaQuePintar(carrera, datos.entorno) ? (
@@ -1444,7 +1554,7 @@ export function InformeCarrera({
           ciudad={carrera.ciudad}
           titulo={carrera.nombre}
           titular={titularDelInforme(datos.para, datos.respuestas)}
-          datos={datosDeLaPortada(carrera, cifras)}
+          datos={datosDeLaPortada(carrera, cifras, plan)}
           dias_que_faltan={faltan}
           a_fecha={datos.hoy}
           entrenador={datos.entrenador}
@@ -1549,10 +1659,19 @@ export function InformeCarrera({
         <section className="capitulo capitulo-fuentes" data-seccion="fuentes">
           <div className="cuerpo">
             {/* La firma, antes de las fuentes: sola tras ellas acababa en una hoja casi vacía (juicio 29-nov, medido en el PDF de Carla). */}
+            {/* Firma él, en primera persona (C5: su voz); el logo, en el tono para fondo Noche. */}
             <div className="firma">
+              {datos.entrenador ? (
+                <p className="firma-voz">
+                  {datos.fecha
+                    ? `Lo he revisado y aprobado yo el ${fmtFecha(datos.fecha, true, false)}. `
+                    : ""}
+                  Si algo no te cuadra, escríbeme antes de la carrera.
+                </p>
+              ) : null}
               <div>
                 {datos.entrenador ? <strong>{datos.entrenador}</strong> : null}
-                <LogoNexo tono="claro" alto={22} />
+                <LogoNexo tono="oscuro" alto={22} />
               </div>
             </div>
             <div className="fuentes">

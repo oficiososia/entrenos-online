@@ -44,6 +44,7 @@ import type { Alcance, ClaveDeSeccion } from "./motor/secciones";
 import type { PlanDelInforme } from "./plan";
 import { productosDeLaCarreraDesdeJson, validarProductosElegidos, type ProductoDeLaCarrera, type ProductoElegido } from "./productos";
 import type { ParametrosDelEntrenador } from "./reglas";
+import { CLAVE_DEL_HOTEL, validarHotel, type HotelDeLaRespuesta } from "./hotel/respuesta";
 
 /** La clave de una sección: la tabla `SECCIONES` (`motor/secciones.ts`) es su único sitio. */
 export type { ClaveDeSeccion };
@@ -58,6 +59,26 @@ export const TABLAS_PREPARAR = {
 } as const;
 
 /**
+ * LA DIRECCIÓN PÚBLICA de un entrenador en Nexo, `/preparar/<entrenador>/<carrera>`
+ * («borja»): la misma forma que el CHECK de `formularios_publicos.slug` (la
+ * 49): minúsculas, cifras y guiones, 3–40, sin guion en los bordes. Nunca el uuid.
+ */
+export const FORMA_DEL_ENTRENADOR = /^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$/;
+
+/** La forma de la clave de una carrera del catálogo en la dirección («maraton-valencia»). */
+export const FORMA_DE_LA_CLAVE = /^[a-z0-9-]{3,80}$/;
+
+/**
+ * La ruta del formulario público de un entrenador para una carrera
+ * (`/preparar/borja/maraton-valencia`), o null si falta o no vale algo: sin
+ * dirección no hay enlace (nunca uno roto).
+ */
+export function rutaDelFormularioPublico(entrenador: string | null | undefined, clave: string | null | undefined): string | null {
+  if (!entrenador || !clave || !FORMA_DEL_ENTRENADOR.test(entrenador) || !FORMA_DE_LA_CLAVE.test(clave)) return null;
+  return `/preparar/${entrenador}/${clave}`;
+}
+
+/**
  * Las RPC de las migraciones 20261127100000, 20261127110000 (la segunda, «a
  * mano») y 20261128160000 (el motor único). Las del entrenador del motor
  * (abrir, guardar y aprobar versiones, entregar…) viven en `motor/servidor.ts`.
@@ -67,7 +88,17 @@ export const RPC_PREPARAR = {
   // El formulario sin correo (migración 20261130100000): pedir = queda pedida y
   // la ficha del enlace personal se enseña en pantalla. Las de antes
   // (`informe_publico_solicitar`, `informe_publico_confirmar`) están retiradas.
+  // Por entrenador (migración 20261201190000, la 49): pedir lleva la DIRECCIÓN
+  // del entrenador (`p_entrenador_slug`) y la base resuelve a quién va.
   pedir: "informe_publico_pedir",
+  /** ¿Está encendido el formulario en esta dirección? (el proxy da 404 si no). */
+  entrenador: "informe_publico_entrenador",
+  /** La página del formulario: `{ nombre }` del entrenador de esta dirección si está encendida; si no, null (la 50). */
+  formulario: "informe_publico_formulario",
+  /** El nombre del entrenador de una petición, para su enlace personal (la 50). */
+  entrenadorDeLaFicha: "peticion_informe_entrenador",
+  /** El entrenador, con su sesión (o el script, con la clave de servicio): su dirección y si está encendida. */
+  formularioDelEntrenador: "formulario_publico_del_entrenador",
   ver: "peticion_informe_ver",
   sinD7: "peticion_informe_sin_d7",
   registrarEnvio: "preparar_carrera_registrar_envio",
@@ -411,15 +442,25 @@ type ClaveNumerica = keyof typeof LIMITES_NUMERICOS_DE_RESPUESTA;
  */
 export const CLAVE_DE_PRODUCTOS = "productos";
 
+/**
+ * «Mi hotel» (`hotel/respuesta.ts`, `validarHotel`; la base,
+ * `private.hotel_valido`, migración 46): SOLO un punto `{ lat, lon }` con 3
+ * decimales (~110 m), nunca la dirección ni el nombre. Ubicación de la
+ * persona: NO va a la IA (`entradasParaLaIA` la quita) y vive solo en el
+ * informe (se borra con él).
+ */
+export { CLAVE_DEL_HOTEL };
+
 export const CLAVES_DE_RESPUESTA = [
   ...(Object.keys(LIMITES_NUMERICOS_DE_RESPUESTA) as ClaveNumerica[]),
   ...(Object.keys(VALORES_DE_RESPUESTA) as ClaveDeTramo[]),
   CLAVE_DE_PRODUCTOS,
+  CLAVE_DEL_HOTEL,
 ] as const;
 
 export type RespuestasDelFormulario = { [K in ClaveNumerica]?: number | null } & {
   [K in ClaveDeTramo]?: (typeof VALORES_DE_RESPUESTA)[K][number] | null;
-} & { productos?: ProductoElegido[] | null };
+} & { productos?: ProductoElegido[] | null; hotel?: HotelDeLaRespuesta | null };
 
 /** Solo el tramo que hace falta. Menos de 14 no se guarda (la RPC lo para). */
 export const TRAMOS_DE_EDAD = ["18_o_mas", "14_a_17", "menos_de_14"] as const;
@@ -710,6 +751,12 @@ export function validarRespuestas(v: unknown): RespuestasDelFormulario | null {
       fuera[k] = productos;
       continue;
     }
+    if (k === CLAVE_DEL_HOTEL) {
+      const hotel = validarHotel(valor);
+      if (!hotel) return null;
+      fuera[k] = hotel;
+      continue;
+    }
     if (k in LIMITES_NUMERICOS_DE_RESPUESTA) {
       const [min, max] = LIMITES_NUMERICOS_DE_RESPUESTA[k as ClaveNumerica];
       if (typeof valor !== "number" || !Number.isInteger(valor) || valor < min || valor > max) return null;
@@ -750,8 +797,10 @@ export function entradasParaLaIA(
 ): EntradasParaLaIA {
   const validas = validarRespuestas(respuestas);
   if (!validas) throw new Error("entradasParaLaIA: respuestas no válidas");
-  const { productos: _productos, ...limpias } = validas;
+  // Ni los productos ni el hotel (la ubicación de la persona) van a la IA.
+  const { productos: _productos, hotel: _hotel, ...limpias } = validas;
   void _productos;
+  void _hotel;
   const fuera: EntradasParaLaIA = { carrera: fotoParaLaIA(carrera), respuestas: limpias, cifras, clima };
   if (tieneClavesProhibidasParaLaIA(fuera)) throw new Error("entradasParaLaIA: lleva una clave prohibida");
   return fuera;

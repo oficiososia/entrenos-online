@@ -9,7 +9,7 @@
  */
 import { MODO_D7_POR_DEFECTO, type BloqueDeCifras, type CambioDeTexto, type CambioMaterial, type DecisionDeLaD7, type EstadoDeVersion, type FaseDeLaBandeja, type ModoD7, type MotivoDeVersion } from "@/lib/preparacion-carrera/motor/ciclo";
 import type { Canal, ResultadoDeEntrega, TipoDeDestinatario } from "@/lib/preparacion-carrera/motor/queries";
-import type { GrupoDeLaBandeja } from "@/lib/preparacion-carrera/motor/bandeja";
+import type { GrupoDeLaBandeja, ViaDeEntrega } from "@/lib/preparacion-carrera/motor/bandeja";
 import type { BandaDelInforme, CLAVES_DE_RESPUESTA } from "@/lib/preparacion-carrera/modelo";
 import type { NeoprenoDelInforme } from "@/lib/preparacion-carrera/material";
 import type { ClaveDeAviso } from "@/lib/preparacion-carrera/plan";
@@ -99,11 +99,15 @@ export const BLOQUE_DE_CIFRAS: Record<BloqueDeCifras, string> = { clima: "el tie
 
 export const CANAL: Record<Canal, string> = { nexo: "Nexo", correo: "Correo", pdf: "PDF" };
 
+/** La columna «Canal» de «Entregados» (`viaDeLaEntrega`): el correo que mandó el entrenador, dicho tal cual. */
+export const VIA: Record<ViaDeEntrega, string> = { ...CANAL, correo_del_entrenador: "Correo (lo envió el entrenador)" };
+
 export const RESULTADO: Record<ResultadoDeEntrega, string> = {
   ok: "ok",
   sin_suscripcion: "sin avisos activados",
   sin_proveedor: "sin proveedor",
   fallo: "falló",
+  enviado_por_entrenador: "lo envió el entrenador, sin prueba de envío",
 };
 
 export const DESTINATARIO: Record<TipoDeDestinatario, string> = { atleta: "Atleta", peticion: "Pública", externo: "Externo", guia: "Guía" };
@@ -194,6 +198,7 @@ export const PREGUNTA: Record<(typeof CLAVES_DE_RESPUESTA)[number], string> = {
   cafeina_quiere: "Cafeína en carrera",
   cafeina_probada: "Cafeína probada en entrenos",
   productos: "Productos",
+  hotel: "Hotel",
 };
 
 /** Los tramos de cada respuesta («30_a_60» → «30–60»). */
@@ -290,6 +295,7 @@ export const PARAMETRO: Readonly<Record<string, string>> = {
   "R8.plan_b_muro_desde_km": "Plan B: el muro desde el km",
   "R9.iv_max": "Índice de variabilidad máximo",
   "R9.primer_km_mas_lento_pct": "Primer km a pie más lento (%)",
+  "R10.d2_ritmo_minimo_s": "Previsión D-2: cambio de tiempo previsto que cuenta (s)",
   "R11.mg_max_toma": "Tope de cafeína del día (mg)",
   "R11.minutos_antes": "Cafeína: minutos antes de la salida",
   "AV.hueco_largo_min": "Hueco largo sin puesto (min)",
@@ -311,6 +317,7 @@ export const PARAMETRO: Readonly<Record<string, string>> = {
   "CA.calor_factor": "Calentamiento con calor (factor)",
   "CA.frio_aire_c": "Frío: aire por debajo de (°C)",
   "CA.agua_fria_c": "Agua fría: por debajo de (°C)",
+  "CA.trote_pct": "Trote del calentamiento: % más lento que el ritmo de maratón",
 };
 
 /** El rótulo de un parámetro editable; sin el suyo, la clave con espacios (nunca con «_»). */

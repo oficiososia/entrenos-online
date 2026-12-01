@@ -52,7 +52,7 @@ import {
   type ProductoDeNutricion,
 } from "../productos";
 import { diasEntre } from "../reglas";
-import { esPendiente, llegoALaPersona } from "./bandeja";
+import { esPendiente, llegoALaPersona, viaDeLaEntrega, type ViaDeEntrega } from "./bandeja";
 import {
   ESTADOS_DE_VERSION,
   faseDeLaBandeja,
@@ -93,7 +93,12 @@ const COLUMNAS_ENTREGA = "id, informe_id, version_n, canal, por, resultado, at";
 
 export const CANALES = ["nexo", "correo", "pdf"] as const;
 export type Canal = (typeof CANALES)[number];
-export const RESULTADOS_DE_ENTREGA = ["ok", "sin_suscripcion", "sin_proveedor", "fallo"] as const;
+/**
+ * Los de `informes_carrera_entregas.resultado` (su CHECK; la 44 añadió
+ * `enviado_por_entrenador`: el correo que manda él desde su buzón, sin prueba
+ * de envío). Un test de migracion-correo-del-entrenador.test.ts los cruza.
+ */
+export const RESULTADOS_DE_ENTREGA = ["ok", "sin_suscripcion", "sin_proveedor", "fallo", "enviado_por_entrenador"] as const;
 export type ResultadoDeEntrega = (typeof RESULTADOS_DE_ENTREGA)[number];
 
 export interface VersionLigera {
@@ -208,8 +213,8 @@ export interface FilaDeLaBandeja {
   d7_modo: ModoD7 | null;
   entregado_at: string | null;
   aprobacion: "manual" | "previa" | null;
-  /** Los canales por los que se entregó la versión vigente. */
-  canales: Canal[];
+  /** Por dónde le llegó la versión vigente (`viaDeLaEntrega`: el correo que mandó el entrenador, aparte). */
+  canales: ViaDeEntrega[];
 }
 
 /* ── Conversión de filas ──────────────────────────────────────────────────── */
@@ -418,7 +423,7 @@ export async function leerBandeja(cliente: ClienteDelCatalogo, hoy: string): Pro
         d7_modo: e.d7_modo,
         entregado_at: e.entregado_at,
         aprobacion: vigente?.aprobacion ?? null,
-        canales: [...new Set(entregas.filter((x) => x.informe_id === e.id && x.version_n === vigente?.n && llegoALaPersona(x.canal, x.resultado)).map((x) => x.canal))],
+        canales: [...new Set(entregas.filter((x) => x.informe_id === e.id && x.version_n === vigente?.n && llegoALaPersona(x.canal, x.resultado)).map((x) => viaDeLaEntrega(x.canal, x.resultado)))],
       };
     }),
   };

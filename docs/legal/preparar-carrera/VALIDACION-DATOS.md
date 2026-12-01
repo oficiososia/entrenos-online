@@ -34,6 +34,7 @@
 | **P-2** chat visible | Base **6.1.b** (mismo responsable); exige **informar antes** | Solo los mensajes **posteriores** al aviso; línea fija en la hoja del chat |
 | **P-4** política | Redactada en §10 | Versión nueva, aviso en la app y aceptación del dueño |
 | **Formulario sin correo** (§12, 30-nov) | **Sin doble confirmación: lícito** para el informe (ninguna norma la exige; sin correo no hay entrega equivocada). **(a) «Avísame por correo»: NO** mientras no se envíe correo (5.1.c). **(b) «Avisos de Nexo» sin verificar: lícito guardarlo, NO enviar** hasta verificar (7.1) | (a) solo se **muestra** cuando haya enviador. (b) primer correo = petición de confirmación; sin verificar no sale nada comercial y el contacto muere con su petición. Resend, hoy **sin uso** |
+| **«Mi hotel»** (§13, 1-dic) | **Lícito** con 6.1.b, opcional, informado antes de escribir. Nominatim (Fundación OpenStreetMap, Reino Unido) es **destinatario** con sus propios fines, no encargado; transferencia con **adecuación** (art. 45) | Solo el punto a ~100 m, nunca el texto; «sin piso ni puerta»; no va a la IA; se busca solo si la petición sigue; nombrarlo en la primera capa y en la política; versión nueva de la política y de `terminos` |
 
 ## 1. AB-13 · Art. 22 y la D-7 que sale sola
 
@@ -552,3 +553,148 @@ entrenadores (cláusula 6 de §3.3) y versión nueva de la política.
 | 6 | Error de bot | Genérico, con {CONTACTO} |
 | 7 | `lib/consentimientos/textos.ts` | Versión `pc-nexo-borrador-2026-11-30.1` con el texto literal de TEXTOS §1.2; el de la retirada, «Darme de baja de los avisos de Nexo» |
 | 8 | Política de Nexo (`privacidad`, apartado 14) | La parte {pública} de §10 con este flujo y versión nueva, **antes** de encender la página |
+
+## 13. «Mi hotel» en el formulario público y en el editor del entrenador (1-dic-2026)
+
+**Decisión del dueño (1-dic):** encender «dónde duermes la noche antes» en la página pública
+(`HOTEL_EN_EL_FORMULARIO_PUBLICO = true`) y dejar el del entrenador (`EditorDelHotel`, que ya
+estaba en uso). Lo que hace el código, comprobado leyéndolo: guarda `respuestas.hotel = {lat, lon}`
+con **3 decimales** (≈ 111 m de latitud, ≈ 85 m de longitud en España), **nunca** el texto, la
+dirección ni el nombre (`validarHotel` y `private.hotel_valido`, migración 46, **ya en la base**:
+comprobado el 1-dic con un `select`); el texto, si no es un punto o un enlace de mapa, se busca en
+**Nominatim** desde nuestro servidor **solo al pulsar «Buscar»** (desde la tarde del 1-dic, §13.8),
+acotado a ~15 km de la salida, sin caché y sin registrarlo (`hotel/geocodificar.ts`), una búsqueda
+por segundo (`conUnaPorSegundo`); al enviar la petición viaja **solo el punto** (§13.8); a **Overpass** va
+una caja de al menos 2,4 km de lado redondeada hacia fuera a 0,01° (`cajaDelHotel`), no el punto;
+el punto **no va a la IA** (`entradasParaLaIA` lo quita; `hotel/en-el-motor.test.ts`) ni a la guía
+en PDF ni al chat; se borra con el informe (las respuestas y las enmiendas, `on delete cascade`).
+
+### Fuentes leídas hoy (1-dic)
+
+| Fuente | Versión | Qué dice, para esto |
+|---|---|---|
+| OSMF, *Nominatim Usage Policy* (operations.osmfoundation.org/policies/nominatim) | sin fecha en la página | Máx. 1 petición/s; User-Agent o Referer que identifique la aplicación; **prohibido autocompletar**; a las apps les pide un proxy con caché; el uso queda sujeto a la política de privacidad de la OSMF; «Please do not submit personal data or other confidential material to any of our services.» |
+| OSMF, *Privacy Policy* (osmfoundation.org/wiki/Privacy_Policy) | última edición 25-1-2026 (rev. 14237) | Registra el uso de sus servicios y APIs (IP, navegador, hora, lo pedido); **puede analizar las búsquedas de Nominatim** para encontrar direcciones y códigos postales que faltan; los datos que no son de teselas, en el **Reino Unido y los Países Bajos**, copias en la UE; base, su **interés legítimo** (6.1.f). **No fija plazo** para los registros de Nominatim (los 180 días que da son de su analítica web) |
+| OSMF, *Incorporation* | — | *Company limited by guarantee*, registrada en Inglaterra y Gales, n.º 05912761 |
+| Comisión Europea, nota IP/25/3059 | 19-12-2025 | Renueva las decisiones de adecuación del Reino Unido (RGPD y Directiva policial) **hasta el 27-12-2031** |
+| RGPD arts. 4.1, 4.9, 5.1.a/c/e, 6.1.b, 13.1.e-f, 25, 28, 44-45; cdo. 26 · LOPDGDD art. 11 · TJUE C-413/23 P, *EDPS c. SRB* (4-9-2025) | las de la cabecera | texto conocido; la sentencia, con el **[VERIFICAR alcance]** de REGISTRO §2.3 |
+
+### 13.1 Qué dato es y por qué podemos
+
+**Norma.** RGPD 4.1 (la localización es dato personal), 9.1, 6.1.b.
+
+**Veredicto. OK.** El punto, unido a una petición, es **dato personal de localización**; no es
+categoría especial (9.1). Para quien corre en su ciudad puede ser casi **su casa**: se trata con
+prudencia aunque no sea categoría especial. Base: **6.1.b**, lo pide la persona para su plan
+(trayectos a pie, tiendas abiertas), igual que el resto de las respuestas; es **opcional** y el
+plan sale igual sin él. Para los atletas de Nexo lo escribe su entrenador con lo que el atleta le
+cuenta: misma base (actividad 13).
+
+### 13.2 Minimización y protección por defecto
+
+**Norma.** RGPD 5.1.c y 25.2.
+
+**Veredicto. OK.** Plegado y vacío por defecto; solo el punto redondeado; el texto **ni se guarda
+ni se registra**; a Overpass, una zona y no el punto; ni IA, ni guía, ni chat. ~~Lo escrito solo
+sale a Nominatim si la petición puede seguir (casilla de las condiciones)~~ **— sustituido la tarde
+del 1-dic por la búsqueda interactiva (§13.8):** lo escrito sale **solo al pulsar «Buscar»**, antes
+de la casilla final, y al pedir ya no se busca nada (`pedir-publico.ts` rechaza un texto en el
+campo). La etiqueta del campo pide **«sin piso ni puerta»** (también el editor del entrenador):
+basta la calle y el número para medir el camino.
+
+### 13.3 CHECKLIST A-01 («ningún campo de texto libre») y REGISTRO §2.1 («dirección»)
+
+La razón de A-01 es que el texto libre **atrae salud y acaba en la IA**. Este campo: (i) tiene una
+finalidad estrecha (un sitio), (ii) **no se guarda**, (iii) **no va a la IA**, (iv) tiene 200
+caracteres, (v) solo se convierte en un punto si Nominatim lo encuentra a ~15 km de la carrera y la
+persona toca su sitio; si no, error y nada guardado. Desde §13.8 el texto **no tiene `name`**: no
+viaja con la petición, solo en el POST de «Buscar». «Dirección» en la lista de «no preguntar nunca» es la dirección postal
+como dato de **contacto o identidad**; aquí no se guarda dirección alguna. **OK**, con una
+excepción escrita y acotada en A-01 (y su comprobación en **A-10**) y la fila nueva en REGISTRO §2.1.
+
+### 13.4 Nominatim: quién es y qué recibe
+
+**Norma.** RGPD 4.9, 28, 13.1.e-f, 44-45; cdo. 26.
+
+**Veredicto. OK, nombrándolo.** No hay contrato con la OSMF y ella decide sus fines (analiza las
+búsquedas, guarda registros por interés legítimo): **no es encargado** (art. 28), es
+**destinatario** (4.9) que trata lo que recibe como responsable. Recibe el **texto**, la IP de
+**nuestro** servidor y nuestro User-Agent; ni nombre, ni la IP de la persona, ni fecha, ni carrera
+(solo una caja de ~30 km de lado). Para ella, sin medios para reidentificar, probablemente **no es
+dato personal** (cdo. 26; C-413/23 P), pero **por prudencia se informa como destinatario**, con su
+país (13.1.e-f): **Reino Unido**, con **decisión de adecuación** vigente hasta el 27-12-2031 (art.
+45; IP/25/3059); los Países Bajos son UE. Su política pide no mandarle datos personales: se manda
+solo el texto y se pide «sin piso ni puerta». Antes de este cambio el editor del entrenador **ya**
+buscaba en Nominatim sin que la política lo nombrara: este paso lo cierra. El enlace «↗» del
+editor abre el punto en openstreetmap.org desde el navegador del entrenador: consulta suya, sin
+nadie detrás.
+
+### 13.5 La primera capa (TEXTOS §1.1) y la política
+
+LOPDGDD 11.2 no exige los destinatarios en la primera capa, pero la fila «Quién más los trata»
+decía «Nadie los recibe para sus propios fines», que **dejaría de ser cierto** (5.1.a) con la
+búsqueda: se corrige (con «mi hotel» encendido) y se añade a «Para qué». La línea junto a «Buscar»
+informa **en el momento** (WP260 rev.01, información por capas; §13.8). Política de Nexo:
+**`privacidad-2026-12-01.1`**, punto 14 («Dónde te alojas») y punto 6 (Nominatim).
+
+### 13.6 Versión nueva y aviso
+
+**Norma.** RGPD 12.1 y 13 (informar al recoger); la propia política, punto 15 («si cambia algo
+importante se avisa dentro de la app»).
+
+**Veredicto. Versión nueva de `terminos`.** Un dato y un destinatario nuevos son «algo importante»:
+**`terminos-2026-12-01.1`**, con su novedad (`NOVEDAD_DE_LA_VERSION`); Nexo la pide al entrar. La
+RLS del chat compara `>= 'terminos-2026-11-29.1'`: la nueva no cambia quién puede leer el chat. La
+casilla `informe_carrera` pasa a **`pc-condiciones-borrador-2026-12-01.1`** sin cambiar su texto:
+dice «He leído la información básica», que ahora es otra, y la prueba tiene que señalar cuál vio
+(5.2 y 7.1). **No hace falta migración**: las versiones son constantes de
+`lib/consentimientos/textos.ts` y la base solo comprueba su forma (`consentimientos_version_forma`).
+
+### 13.7 Lo que queda
+
+- **Caché** (no es ley): la política de uso de Nominatim pide a las apps caché; aquí **no se
+  guarda a propósito** (lo escrito no se conserva) y el volumen es mínimo. Si Nominatim lo pidiera,
+  un caché de **solo** texto → punto, sin petición asociada y con plazo corto. 🟧
+- Los topes de la base (IP 3/h) van con la petición, no con «Buscar». Desde §13.8 «Buscar» tiene
+  su propio tope **por huella de IP** (10 cada 10 min), pero **en memoria de cada instancia**: en
+  Vercel no es un tope global (lo completan BotID, trampa, hora firmada y una por segundo). Si se
+  ve abuso, el tope a la base (una RPC con migración). Bajo.
+- Si alguien escribe la dirección de su casa, la OSMF recibe una calle y un número **sin nadie
+  detrás**, y nosotros guardamos un punto a ~100 m de su casa durante el plazo del informe. R-28
+  de la EIPD. **Bajo.**
+
+### 13.8 La búsqueda INTERACTIVA, antes de la casilla final (1-dic, tarde)
+
+**Decisión del dueño (1-dic):** que buscar el alojamiento sea interactivo. **Lo que hace el código**
+(leído y probado): (1) un botón **«Buscar»** (o Intro) llama a una acción del servidor
+(`buscarHotelPublico`, `buscar-hotel-publico.ts` de Nexo) con la **misma barrera** que pedir el plan
+(campo trampa, hora firmada, BotID en Vercel) y un **tope por huella de IP** (nunca la IP en claro);
+el servidor pregunta a Nominatim **una vez por pulsación** (nunca al teclear: su política prohíbe
+autocompletar), en la fila de 1/s, y devuelve hasta **cinco sitios** con un nombre corto (nombre ·
+calle y número · pueblo, datos públicos de OSM), el punto **ya redondeado** y la distancia a la
+salida; (2) la persona toca el suyo: la lista y lo escrito **se borran de la pantalla**; (3) lo
+confirma y lo ajusta en un **mapa dibujado con la base propia de la carrera** (`mapa_base`, el SVG
+de la guía): **sin teselas de terceros**, el navegador no pide nada a nadie al pintarlo ni al mover
+el punto; (4) al enviar viaja **solo el punto** en un campo oculto («lat,lon», 3 decimales); el
+campo de texto no tiene `name`, y el servidor, al pedir, **ya no busca nada**: un texto o más
+decimales en ese campo se rechazan (`hotelDelCampo`, con tests). Pegar un punto o un enlace de
+Google Maps u OpenStreetMap se lee **en el navegador** (`leerPuntoEscrito`), sin llamar a nadie.
+Junto al botón, en el momento: «Se busca en OpenStreetMap desde nuestro servidor, sin nada tuyo;
+no guardo lo que escribas.» El editor del entrenador usa el mismo mapa (`MapaDelHotel`).
+
+**El cambio que importa:** antes, lo escrito salía a Nominatim **solo** con la casilla de las
+condiciones marcada (§13.2); ahora sale **antes**, cuando la persona pulsa «Buscar». ¿Se sostiene?
+
+| Norma | Veredicto | Por qué |
+|---|---|---|
+| **6.1.b** (licitud) | **OK** | Cubre también las **medidas precontractuales «a petición del interesado»**: pulsar «Buscar» es una petición expresa e inequívoca de que le encontremos su alojamiento para el plan que va a pedir. No se busca nada que no pida (ni al teclear, ni al abrir el plegable, ni al enviar). Si abandona, no queda nada. No hace falta el consentimiento (6.1.a) ni esperar a la casilla: la casilla final prueba que leyó la información, no es la base. |
+| **5.1.c** (minimización) | **OK** | A Nominatim, solo el texto (sin la IP de la persona, sin fecha, sin carrera más que una caja de ~30 km); de vuelta, solo puntos redondeados y nombres públicos; lo escrito y la lista **no se guardan ni se registran** y la pantalla los olvida al elegir; a la base, solo el punto. Respecto a antes, se **reduce** lo que viaja al enviar (ya no va el texto). |
+| **13** (informar al recoger) | **OK** | La línea junto a «Buscar» informa **en el momento** de la búsqueda (qué, a quién —OpenStreetMap— y que no se guarda); la primera capa entera está en la misma página antes del botón final (Nominatim con su país y su adecuación en «Quién más los trata», TEXTOS §1.1) y la política lo detalla (§6 y §14 de `privacidad-2026-12-01.1`). Información por capas (WP260 rev.01). |
+| **25** (protección desde el diseño) | **OK** | Búsqueda solo con el botón; el servidor hace de proxy (la IP de la persona no llega a OSM); el mapa, con nuestros datos (sin teselas de terceros); el punto, redondeado en el servidor antes de salir; por defecto, vacío y plegado; el campo de texto, fuera del envío. |
+
+**Conclusión: se sostiene.** No cambia el dato ni el destinatario ya informados, solo el momento
+(antes de la casilla, a petición expresa): **no hace falta versión nueva** de la política ni de la
+casilla; la primera capa no cambia de texto. Nada que rechazar.
+
+**Lo que queda:** el tope por IP es por instancia (§13.7); los nombres de los sitios que devuelve
+Nominatim se pintan como texto (React los escapa), no como HTML.

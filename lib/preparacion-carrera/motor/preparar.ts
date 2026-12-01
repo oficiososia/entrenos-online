@@ -30,8 +30,11 @@
  * (`regenerar-d7.ts`); la guía solo lee la estructura ya aprobada.
  */
 
+import { troteDelCalentamiento } from "../calentamiento";
 import { tablaDeAvituallamientos } from "../estrategia-avituallamientos";
 import { entornoDelInforme, type EntornoDelInforme, type LugarDelEntorno } from "../entorno-del-informe";
+import { hotelDelInforme, type DatosDelHotel, type HotelDelInforme } from "../hotel/hotel-del-informe";
+import { mismoPunto } from "../hotel/respuesta";
 import { cifrasDelInforme } from "../informe";
 import {
   entradasParaLaIA,
@@ -99,6 +102,12 @@ export interface EntradasDelMotor {
   entorno: readonly LugarDelEntorno[] | null;
   /** El entorno de la versión de la que sale (si no se pudo leer el de ahora). */
   entornoAnterior?: EntornoDelInforme | null;
+  /**
+   * «Mi hotel»: lo de OSM alrededor de `respuestas.hotel` (`hotel/calcular.ts`,
+   * lo pide quien llama). Solo cuenta si es del MISMO punto; aquí se le pone
+   * el trote de su calentamiento (`troteDelCalentamiento`).
+   */
+  hotel?: DatosDelHotel | null;
   /** AAAA-MM-DD, del reloj de quien llama. */
   hoy: string;
   /**
@@ -167,6 +176,21 @@ export function productosResueltos(
   return { productos, productos_de_la_carrera };
 }
 
+/** «Mi hotel» de esta versión: lo de OSM del MISMO punto que la respuesta, con el trote de su calentamiento. */
+function hotelDeLaVersion(e: EntradasDelMotor, respuestas: RespuestasDelFormulario, plan: ReturnType<typeof cifrasDelInforme>["plan"]): HotelDelInforme | null {
+  if (!e.hotel || !respuestas.hotel || !mismoPunto(e.hotel.punto, respuestas.hotel)) return null;
+  const trote = troteDelCalentamiento(plan.ritmo, parametrosCon(e.parametros));
+  return hotelDelInforme(e.hotel, trote ? { s_km: trote.s_km, suave_min: plan.calentamiento?.suave_min ?? null } : null);
+}
+
+/** El entorno con el hotel de ESTA versión (nunca el de otra: el de `entornoAnterior` se quita). */
+function conElHotel(entorno: EntornoDelInforme | null, hotel: HotelDelInforme | null, fecha: string | null): EntornoDelInforme | null {
+  const { hotel: _otro, ...sinHotel } = entorno ?? entornoDelInforme([], fecha);
+  void _otro;
+  if (hotel) return { ...sinHotel, hotel };
+  return entorno ? sinHotel : null;
+}
+
 /** Capas 1 y 2 (las cifras y lo que entra en la versión), sin textos. */
 export function prepararCifras(e: EntradasDelMotor): Omit<EstructuraDelInforme, "secciones"> {
   const generico = e.alcance === "generico";
@@ -181,7 +205,8 @@ export function prepararCifras(e: EntradasDelMotor): Omit<EstructuraDelInforme, 
   const completas: CifrasDelInforme = { ...cifras, rasgos, avituallamientos };
   const finales = generico ? cifrasDelGenerico(completas) : completas;
 
-  const entorno = Array.isArray(e.entorno) ? (e.entorno.length > 0 ? entornoDelInforme(e.entorno, e.carrera.fecha) : null) : (e.entornoAnterior ?? null);
+  const delCatalogo = Array.isArray(e.entorno) ? (e.entorno.length > 0 ? entornoDelInforme(e.entorno, e.carrera.fecha) : null) : (e.entornoAnterior ?? null);
+  const entorno = conElHotel(delCatalogo, generico ? null : hotelDeLaVersion(e, respuestas, plan), e.carrera.fecha);
   const entradas: EntradasDelInforme = {
     respuestas,
     carrera: fotoDeLaCarrera(e.carrera),
@@ -192,7 +217,11 @@ export function prepararCifras(e: EntradasDelMotor): Omit<EstructuraDelInforme, 
     parametros: e.parametros ?? null,
     motor_version: MOTOR_VERSION,
   };
-  if (entradas.entorno && new TextEncoder().encode(JSON.stringify(entradas)).length > TOPE_DE_LAS_ENTRADAS) delete entradas.entorno;
+  if (entradas.entorno && new TextEncoder().encode(JSON.stringify(entradas)).length > TOPE_DE_LAS_ENTRADAS) {
+    // Lo primero que sobra son los lugares del catálogo; el hotel (pequeño y suyo) se queda.
+    if (entradas.entorno.hotel) entradas.entorno = { ...entradas.entorno, lugares: [] };
+    if (new TextEncoder().encode(JSON.stringify(entradas)).length > TOPE_DE_LAS_ENTRADAS) delete entradas.entorno;
+  }
   return { entradas, entradas_ia: entradasParaLaIA(e.carrera, respuestas, cifrasParaLaIA(finales), clima), cifras: finales };
 }
 

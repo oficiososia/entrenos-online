@@ -606,3 +606,95 @@ describe("el día D con la fila de la meta: la llegada no sale dos veces", () =>
     expect(trozo(pintar(undefined, null, sinMeta), "dia_d")).toContain("Tu llegada prevista");
   });
 });
+
+/* ── Juicio 30-nov (el A4 de Carla): SU salida, SUS horas y el viento a SU paso; fuentes con autor y año ── */
+
+describe("el A4 de quien sale en una oleada", () => {
+  const plan = e.cifras.plan as PlanDelInforme;
+  const hora = (h: string, temp: number, viento: number, racha: number, humedad: number) => ({ hora: h, temp_c: temp, sensacion_c: temp - 1.5, humedad_pct: humedad, viento_kmh: viento, racha_kmh: racha, viento_dir: 50, lluvia_mm: 0, lluvia_prob: 15 });
+  const cifras = {
+    ...e.cifras,
+    clima: {
+      origen: "prevision" as const,
+      aire_min_c: 10.1,
+      aire_max_c: 16,
+      agua_c: null,
+      humedad_pct: 84,
+      viento_kmh: 17,
+      wbgt_c: 14.6,
+      consultado_at: "2026-11-30T22:28:52.396Z",
+      fuente: null,
+      horas: [hora("08:00", 10.1, 5, 11, 84), hora("09:00", 10.5, 6, 11, 81), hora("13:00", 15.5, 15, 32, 68), hora("14:00", 16, 17, 35, 67)],
+    },
+    plan: {
+      ...plan,
+      salida: { hora: "09:25", oficial: "08:15", oleada: { n: 8, hora: "09:25", marca_desde: "3:56:00", marca_hasta: "4:09:59" }, por: "objetivo" as const, tiempo_s: 14400, oleadas: [] },
+      ritmo: { ...plan.ritmo, tiempo_s: { rapido: 14112, lento: 14688 } },
+    },
+  };
+  const VIENTO = { kms: [], tramos: [], marcados: [], resumen: ["km 36–40 con viento de cara ~13 km/h hacia las 13:00"], maximo_kmh: 15, flojo: false };
+  const papel = (o: Partial<DatosDelInformePersonal> = {}) => renderToStaticMarkup(<InformeCarrera datos={{ ...datos(e.secciones, cifras), ...o }} marcaDePrueba={null} />);
+
+  it("la portada lleva SU hora y su oleada («09:25 · tu salida (oleada 8)»), no la oficial; la oficial sigue en «La carrera»", () => {
+    const html = papel();
+    const portada = html.slice(0, html.indexOf('class="flujo"'));
+    expect(portada).toContain("09:25");
+    expect(portada).toContain("tu salida (oleada 8)");
+    expect(portada).not.toContain("08:15");
+    // Sin oleada, la de siempre.
+    expect(pintar().slice(0, pintar().indexOf('class="flujo"'))).toMatch(/>salida</);
+  });
+
+  it("«El tiempo y la luz»: SUS horas en la tabla (ni las 08:00 ni las 14:00), el recuadro de esas horas y el viento a su paso", () => {
+    const t = trozo(papel({ viento: VIENTO }), "tiempo");
+    expect(t).toContain("En tus horas de carrera, de 09:25 a 13:30");
+    expect(t).toContain("Hora a hora");
+    expect(t).toContain("<strong>09:00</strong>");
+    expect(t).toContain("<strong>13:00</strong>");
+    expect(t).not.toContain("<strong>08:00</strong>");
+    expect(t).not.toContain("<strong>14:00</strong>");
+    // El recuadro, de sus horas: 15 km/h (no los 17 de las 14:00) y su humedad de menos a más.
+    expect(t).toContain("15 km/h");
+    expect(t).not.toContain("17 km/h");
+    expect(t).toContain("68–81 %");
+    expect(t).toContain("El viento en el recorrido");
+    expect(t).toContain("km 36–40 con viento de cara ~13 km/h hacia las 13:00");
+    expect(t).toContain("Con tu salida a las 09:25 (oleada 8) y tu ritmo, llegando hacia las 13:30");
+    // Sin el viento (sin línea), la tabla igual; sin horas, el recuadro de siempre.
+    expect(trozo(papel(), "tiempo")).not.toContain("El viento en el recorrido");
+    const sinHoras = trozo(papel({ cifras: { ...cifras, clima: { ...cifras.clima, horas: [] } } }), "tiempo");
+    expect(sinHoras).toContain("17 km/h");
+    expect(sinHoras).not.toContain("Hora a hora");
+  });
+
+  it("«Fuentes»: cada cita con autor y año; ningún «PMID 2046»", () => {
+    const f = trozo(papel(), "fuentes");
+    expect(f).toContain("Consensos científicos de las pautas:");
+    expect(f).not.toMatch(/PMID|DOI \d/);
+    expect(f).toContain("Cox 2010");
+  });
+});
+
+describe("el papel sin medias hojas vacías (juicio 30-nov) y sin romper lo ganado", () => {
+  const css = readFileSync(join(process.cwd(), "components", "preparacion-carrera", "informe-carrera.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  /** Las declaraciones de una regla con ese selector exacto (en cualquiera de sus apariciones). */
+  const reglas = (selector: string) =>
+    [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter((m) => m[1]!.split(",").map((s) => s.trim()).includes(selector)).map((m) => m[2]!).join(";");
+
+  it("ningún título huérfano ni tabla partida: siguen las reglas de antes", () => {
+    expect(reglas(".capitulo .cabecera")).toMatch(/break-after:\s*avoid/);
+    for (const s of [".tomas-tabla", ".informe .tabla-av", ".tomas-arranque", ".bloque-plan"]) expect(reglas(s)).toMatch(/break-inside:\s*avoid/);
+  });
+
+  it("la tabla hora a hora, el viento y cada norma no se parten; los días previos sí, por sus días y nunca uno solo", () => {
+    for (const s of [".informe .horas", ".informe .viento-resumen", ".informe .normas li"]) expect(reglas(s)).toMatch(/break-inside:\s*avoid/);
+    expect(reglas(".informe .calendario .linea-tiempo")).toMatch(/break-inside:\s*auto/);
+    expect(reglas(".informe .calendario .linea-tiempo li:last-child")).toMatch(/break-before:\s*avoid/);
+    expect(reglas(".informe .calendario .linea-tiempo li:nth-child(2)")).toMatch(/break-before:\s*avoid/);
+  });
+
+  it("«Tus tomas» no deja el borde de una tarjeta vacía al pie: el hueco de arriba va dentro de su arranque", () => {
+    expect(reglas(".informe.a4 .tomas")).toMatch(/padding-top:\s*0/);
+    expect(reglas(".informe.a4 .tomas-arranque")).toMatch(/padding-top:\s*14px/);
+  });
+});

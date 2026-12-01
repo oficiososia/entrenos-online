@@ -235,7 +235,7 @@ Comprobado: `npx tsc --noEmit` pasa en las dos apps. `npx vitest run lib/prepara
   - Respuestas a AB-01, AB-02, AB-04, AB-05, AB-11 y AB-12.
   - La puerta de salud y «Redactada por IA» también en el chat por ficha.
 
-  Arranca apagada, con tres interruptores: `PREPARAR_CARRERA_PUBLICO`, `formulario_publico_activo` y `chat_ficha_activo`.
+  Arranca apagada. Desde la migración 49 (1-dic-2026) el formulario tiene un solo interruptor, en la base y por entrenador (`formularios_publicos.activo`, con su dirección `/preparar/<entrenador>/<carrera>`); el chat por ficha, el suyo (`chat_ficha_activo`).
 - **P-4 · La política de privacidad.** Opción recomendada: publicar el §14 de TEXTOS (tras el abogado) con versión `privacidad-AAAA-MM-DD.1` y aviso en la app. Alternativa: solo subir la versión por el cambio del 28-nov.
 - **P-5 · El plan de tomas con marcas:** solo para Nexo y con aprobación (P11 de la spec), hasta AB-04 y AB-08.
 

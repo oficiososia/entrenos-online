@@ -12,6 +12,8 @@
 > [`VALIDACION-DATOS.md`](VALIDACION-DATOS.md) §12). Sin doble confirmación: la persona se lleva
 > el **enlace personal** en pantalla; el correo es opcional. Lo que cambia se marca con
 > **«30-nov»** y lo sustituido se tacha, sin borrarlo.
+> **Revisión del 1-dic-2026: «mi hotel» encendido** (decisión del dueño, validada en
+> [`VALIDACION-DATOS.md`](VALIDACION-DATOS.md) §13): A-01 con su única excepción, A-10, J-10 y K-01.
 
 ## 0. Puntos abiertos
 
@@ -76,7 +78,7 @@
 
 | ID | Qué tiene que existir | Por qué | Quién | Bloquea |
 |---|---|---|---|---|
-| A-01 | Solo los campos de `REGISTRO.md` §2.1; nada de la lista «no preguntar nunca»; **ningún campo de texto libre**; carrera de una **lista cerrada** | RGPD 5.1.c, 25.2 | Producto (Dueño: DU-01, DU-02) | **Sí** |
+| A-01 | Solo los campos de `REGISTRO.md` §2.1; nada de la lista «no preguntar nunca»; **ningún campo de texto libre** (**1-dic, única excepción:** «dónde duermes la noche antes», que no se guarda ni va a la IA y solo deja un punto a ~100 m; se comprueba en A-10); carrera de una **lista cerrada** | RGPD 5.1.c, 25.2 | Producto (Dueño: DU-01, DU-02) | **Sí** |
 | A-02 | Primera capa (`TEXTOS.md` §1.1) **visible antes del botón**, no plegada, con enlace a la segunda | RGPD 12.1, 13; LOPDGDD 11; WP260 | Producto | **Sí** |
 | A-03 | Casilla comercial (**30-nov: «Avisos de Nexo»**, `pc-nexo-borrador-2026-11-30.1`) **aparte, sin marcar**, con su título, **mismo peso visual** para no marcarla; texto «lo recibo igual» | RGPD 4.11, 7.2, 7.4, cons. 32; LOPDGDD 6.3; LSSI 21.1; C-673/17; EDPB 3/2022 | Producto | **Sí** |
 | A-04 | El informe se genera **igual** sin la casilla comercial (prueba automática que lo compruebe) | RGPD 7.4; LOPDGDD 6.3 | Producto | **Sí** |
@@ -84,6 +86,7 @@
 | A-06 | **Prueba de cada casilla por petición** (la tabla `consentimientos` actual es por atleta): tipo, versión, **texto literal**, fecha de marcado, ~~fecha de confirmación del correo~~ (**30-nov:** la verificación va en `destinatarios_comerciales.correo_verificado_at`), fecha de retirada; sin el resto de datos | RGPD 5.2, 7.1 | Producto | **Sí** |
 | A-07 | Versión B (si DU-01/DU-02 = sí): casilla explícita aparte que solo aparece si se rellena el dato; sin ella el dato no se guarda | RGPD 9.2.a; EDPB 05/2020 | Producto | Solo en B |
 | A-08 | Solo carreras de los **próximos 11 meses** (la D-7 cae siempre dentro de los 12 meses de plazo) | RGPD 5.1.e | Producto | No |
+| A-10 | **1-dic. «Mi hotel».** Plegado, vacío y opcional; el texto (≤ 200, «sin piso ni puerta») **ni se guarda ni se registra**; solo el punto con 3 decimales en `respuestas.hotel` (la base lo exige, `private.hotel_valido`, migración 46: aplicada); se busca en Nominatim **solo al pulsar «Buscar»** (desde la tarde del 1-dic, antes de la casilla final: `VALIDACION-DATOS.md` §13.8), con la barrera del formulario (trampa, hora firmada, BotID), un tope por huella de IP, una por segundo, con User-Agent y **sin autocompletar**; devuelve hasta cinco sitios con el punto ya redondeado; el mapa para ajustarlo es la base **propia** de la carrera (sin teselas de terceros); al enviar viaja **solo el punto** (el texto no tiene `name`; un texto en el campo se rechaza); no va a la IA, a la guía ni al chat; a Overpass, una caja; se borra con la petición; la primera capa y la política lo nombran (TEXTOS §1.1 y §1.1 bis; `privacidad-2026-12-01.1`) | RGPD 5.1.a, 5.1.c, 13.1.e-f, 25.2; `VALIDACION-DATOS.md` §13 | Producto | ✅ Hecho (tests: `pedir-publico.test.ts`, `buscar-hotel-publico.test.ts`, `hotel-del-formulario.test.ts`, `hotel/en-el-motor.test.ts`, `hotel/candidatos.test.ts`, `hotel/mapa-del-hotel.test.ts`, `app/privacidad/page.test.tsx`) |
 | A-09 | **30-nov.** La casilla (a) «Avísame por correo cuando esté listo» **no se muestra** mientras no haya enviador de correo; sin (a) ni (b) no se pide el correo y se guarda el relleno `p<32 hex>@sin-correo.invalid`, que nunca se enseña («sin correo») | RGPD 5.1.c, 25.2; `VALIDACION-DATOS.md` §12.2 | Producto | **Sí** |
 
 ### B. Doble confirmación del correo: ~~**sí, para todo**~~ **sustituida el 30-nov**
@@ -208,13 +211,14 @@ Coste: unos cuantos que no confirmen. Se acepta.
 | J-06 | Protección contra bots | **Vercel BotID Basic (elegida el 28-nov)**: cubierta por el DPA de Vercel (J-02); confirmar qué señales ve, si las usa para sí y qué guarda en el dispositivo (F-06) | 🟡 Elegida, por verificar en el DPA | Dueño | **Sí** |
 | J-07 | Contrato de encargo | Ampliado con actividades 11-13 y estos subencargados; firmado | ❌ Sin firmar | Dueño | **Sí** |
 | J-08 | `proveedores.md` | Filas nuevas con todo lo anterior | ❌ | Producto (tras el dueño) | **Sí** |
+| J-10 | Nominatim (Fundación OpenStreetMap) · **1-dic** | **No es encargado** (destinatario con fines propios): no hay DPA que firmar. Garantía: **adecuación del Reino Unido** (art. 45, hasta el 27-12-2031). Cumplir su política de uso (1/s, User-Agent, **sin autocompletar**: solo con el botón «Buscar», nunca al teclear; atribución). Su política pide caché a las apps: **no se guarda a propósito**; si lo pidieran, caché solo texto → punto, sin petición y con plazo corto | ✅ Nombrado; 🟧 caché por decidir si lo piden | Producto · Dueño | No |
 | J-09 | Anthropic (Claude) | **Encargado de la IA de esta página desde el 28-nov-2026** (DU-14): DPA aceptado y guardado; DPF o cláusulas tipo apuntadas en el registro de tratamientos y en la política de privacidad; retención de la API leída y, si se puede, retención cero pedida **[VERIFICAR]**; límite de gasto en su consola; `ANTHROPIC_API_KEY` solo en el servidor (Vercel de las dos apps) | ❌ Sin DPA ni transferencia apuntada | Dueño | **Sí** |
 
 ### K. Documentos
 
 | ID | Qué | Quién | Bloquea |
 |---|---|---|---|
-| K-01 | Política: punto 14 y cambios de `TEXTOS.md` §6; versión y fecha nuevas; aviso en la app | Producto · Abogado | **Sí** |
+| K-01 | Política: punto 14 y cambios de `TEXTOS.md` §6; versión y fecha nuevas; aviso en la app (**1-dic:** `privacidad-2026-12-01.1` con «dónde te alojas» y Nominatim; `terminos-2026-12-01.1`, que Nexo vuelve a pedir con su novedad) | Producto · Abogado | **Sí** |
 | K-02 | Aviso legal con el entrenador como prestador si AB-02 lo pide | Producto · Dueño (DU-08) | Según AB-02 |
 | K-03 | Condiciones del informe (`TEXTOS.md` §5) publicadas y enlazadas | Producto · Abogado | **Sí** |
 | K-04 | Actividades 11-13 en `registro-de-actividades.md`; EIPD firmada | Dueño | **Sí** |

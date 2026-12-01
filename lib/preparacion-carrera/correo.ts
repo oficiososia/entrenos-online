@@ -95,8 +95,12 @@ export interface DatosDelCorreo {
   /** El nombre del entrenador (`RESPONSABLE_NOMBRE`) y su contacto. */
   responsable: string;
   contacto: string;
-  /** URL absolutas. */
-  paginaUrl: string;
+  /**
+   * URL absolutas. `paginaUrl`, la del formulario de SU entrenador
+   * (`/preparar/<entrenador>/<carrera>`, `rutaDelFormularioPublico`); null si no
+   * la hay (el pie lo dice sin enlace: nunca uno roto).
+   */
+  paginaUrl: string | null;
   privacidadUrl: string;
   enlacePersonalUrl: string | null;
 }
@@ -106,7 +110,7 @@ export const pieDelServicio = (d: DatosDelCorreo, pedido = "un informe de carrer
   [
     "",
     "—",
-    `Te escribimos porque pediste ${pedido} en ${d.paginaUrl}.`,
+    d.paginaUrl ? `Te escribimos porque pediste ${pedido} en ${d.paginaUrl}.` : `Te escribimos porque pediste ${pedido}.`,
     d.enlacePersonalUrl ? `Gestiona tus datos (ver, descargar o borrar): ${d.enlacePersonalUrl}` : null,
     `Privacidad: ${d.privacidadUrl}. Responsable: ${d.responsable} · ${d.contacto}`,
   ]

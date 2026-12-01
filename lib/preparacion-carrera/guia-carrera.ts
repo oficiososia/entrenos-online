@@ -93,8 +93,9 @@ export interface EntrenadorDeLaGuia {
   contacto_publico?: string | null;
   /**
    * El enlace del formulario público donde dejar los datos para el plan (Nexo,
-   * `/preparar/<carrera>`). Mientras no esté encendido, ninguno: el cierre dice que le
-   * escriban y él lo manda. Solo `https://`; nunca se inventa.
+   * `/preparar/<entrenador>/<carrera>`, armado de SU dirección:
+   * `formulario-del-entrenador.ts`). Mientras no esté encendido, ninguno: el
+   * cierre dice que le escriban y él lo manda. Solo `https://`; nunca se inventa.
    */
   enlace_formulario?: string | null;
 }

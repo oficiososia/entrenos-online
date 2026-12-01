@@ -24,7 +24,7 @@
  */
 
 import { fmtEntre } from "./rango";
-import { distanciaDelMotor, ES_TRIATLON, traza, type CodigoDeCalentamiento, type EntradaDeLasReglas, type Parametro, type Parametros, type Rango, type Traza } from "./reglas";
+import { distanciaDelMotor, ES_TRIATLON, traza, type CodigoDeCalentamiento, type EntradaDeLasReglas, type Parametro, type Parametros, type Rango, type RitmoDeCarrera, type Traza } from "./reglas";
 
 export const CONDICIONES_DE_CALENTAMIENTO = ["CX1", "CX3", "CX4", "CT3"] as const;
 export type CondicionDeCalentamiento = (typeof CONDICIONES_DE_CALENTAMIENTO)[number];
@@ -90,6 +90,24 @@ export function calentamientoDelPlan(e: EntradaDeLasReglas, P: Parametros, o: Co
     reactivar_min: o.espera_larga ? C.reactivar_min.valor : null,
     ...traza("CA", ...usados),
   };
+}
+
+/**
+ * EL RITMO DEL TROTE SUAVE del calentamiento («mi hotel»: el trayecto a la salida
+ * trotando cuenta como calentamiento). Sale de su ritmo de carrera (R7) llevado a
+ * su MARATÓN equivalente con Riegel (`R7.k_riegel`: un 5K y un maratón del mismo
+ * corredor dan el mismo trote) y `CA.trote_pct` más lento. Redondeado a 5 s.
+ * `null` sin ritmo (sin marca ni objetivo, o triatlón).
+ */
+export function troteDelCalentamiento(ritmo: Pick<RitmoDeCarrera, "aplica" | "tiempo_s" | "tramos">, P: Parametros): ({ s_km: { rapido: number; lento: number } } & Traza) | null {
+  const km = ritmo.tramos.length > 0 ? ritmo.tramos[ritmo.tramos.length - 1]!.hasta_km : null;
+  if (!ritmo.aplica || !ritmo.tiempo_s || !km || km <= 0) return null;
+  const aMaraton = Math.pow(42.195 / km, P.R7.k_riegel.valor - 1);
+  const pct = P.CA.trote_pct.valor;
+  const cinco = (x: number) => Math.round(x / 5) * 5;
+  const rapido = cinco((ritmo.tiempo_s.rapido / km) * aMaraton * (1 + pct.min / 100));
+  const lento = Math.max(rapido, cinco((ritmo.tiempo_s.lento / km) * aMaraton * (1 + pct.max / 100)));
+  return { s_km: { rapido, lento }, ...traza("CA", P.CA.trote_pct, P.R7.k_riegel) };
 }
 
 const r = (x: Rango, u: string) => fmtEntre(String(x.min), String(x.max), u);

@@ -37,6 +37,10 @@
     {
       "path": "/api/cron/preparar-carrera",
       "schedule": "15 5 * * *"
+    },
+    {
+      "path": "/api/cron/prevision-carrera",
+      "schedule": "45 5 * * *"
     }
   ]
 }

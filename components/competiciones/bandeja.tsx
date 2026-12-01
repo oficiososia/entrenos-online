@@ -25,7 +25,7 @@ import type { FilaDeLaBandeja } from "@/lib/preparacion-carrera/motor/queries";
 import { estaEnElGrupo, filasDeLaBusqueda, pestanaDe, porEnviarPorCorreo, type GrupoDeLaBandeja } from "@/lib/preparacion-carrera/motor/bandeja";
 import { cn } from "@/lib/utils";
 
-import { aplicaLaD7, CANAL, DESTINATARIO, FASE, GRUPO, fmtDiaCorto, fmtMomento } from "./etiquetas";
+import { aplicaLaD7, DESTINATARIO, FASE, GRUPO, fmtDiaCorto, fmtMomento, VIA } from "./etiquetas";
 
 function version(f: FilaDeLaBandeja): string {
   if (f.abierta !== null && f.vigente !== null && f.abierta !== f.vigente) return `v${f.abierta}←${f.vigente}`;
@@ -162,7 +162,7 @@ export function Bandeja({ filas, grupo, hoy }: { filas: FilaDeLaBandeja[]; grupo
                   {entregados ? (
                     <>
                       <td className="whitespace-nowrap px-3 py-2 text-xs tabular-nums">{fmtMomento(f.entregado_at)}</td>
-                      <td className="px-3 py-2 text-xs">{f.canales.map((c) => CANAL[c]).join(" · ") || "—"}</td>
+                      <td className="px-3 py-2 text-xs">{f.canales.map((c) => VIA[c]).join(" · ") || "—"}</td>
                       <td className="px-3 py-2 text-xs">{f.aprobacion === "previa" ? "previa" : f.aprobacion === "manual" ? "manual" : "—"}</td>
                     </>
                   ) : (

@@ -1,9 +1,11 @@
 import { notFound } from "next/navigation";
 
 import { ChatDelAtleta } from "@/components/competiciones/chat-del-atleta";
+import { ExportarLoEntregado } from "@/components/competiciones/exportar-lo-entregado";
 import { aplicaLaD7 } from "@/components/competiciones/etiquetas";
 import { filasDelHistorial } from "@/components/competiciones/historial";
 import { Revision, type CanalDisponible, type DatosDeLaRevision } from "@/components/competiciones/revision";
+import { PrevisionDelInforme } from "@/components/competiciones/prevision-del-informe";
 import { InformeImpreso } from "@/components/preparacion-carrera/informe-impreso";
 import { getCurrentProfile, requireCoachPage } from "@/lib/auth";
 import { esUuid } from "@/lib/grupo-chat/validar";
@@ -13,6 +15,7 @@ import { leerChatDelAtleta } from "@/lib/preparacion-carrera/chat-del-atleta";
 import { correoDeLaGuiaParaVer } from "@/lib/preparacion-carrera/correo-html";
 import { enElOrdenDeLaGuia, nombreVisibleDelEntrenador, seccionesSinDatos } from "@/lib/preparacion-carrera/guia-carrera";
 import type { CifrasDelInforme, EntradasDelInforme, SeccionDelInforme } from "@/lib/preparacion-carrera/modelo";
+import { llegoALaPersona } from "@/lib/preparacion-carrera/motor/bandeja";
 import { comparacionConLaEntregada, esEditable, estaColgada, MODO_D7_POR_DEFECTO, versionAbierta, versionVigente } from "@/lib/preparacion-carrera/motor/ciclo";
 import { esVigente, RUTA_DE_LA_NOTA, TOPES_DE_ENMIENDA } from "@/lib/preparacion-carrera/motor/enmiendas";
 import { ATRIBUCION_OPEN_METEO } from "@/lib/meteo/open-meteo";
@@ -22,7 +25,7 @@ import { esClaveDeSeccion, esOcultable, llevaTexto } from "@/lib/preparacion-car
 import { parametrosEditables, resumenDeCambios, revisionDe, type ParametroEditable } from "@/lib/preparacion-carrera/motor/servidor";
 import { diasEntre, IDS_DE_REGLA } from "@/lib/preparacion-carrera/reglas";
 import { readVapidConfig } from "@/lib/push/config";
-import { leerMapasDeLaFila } from "@/lib/preparacion-carrera/mapa/mapa-base-queries";
+import { leerMapasDelA4 } from "@/lib/preparacion-carrera/mapa/mapas-del-a4";
 import { createClient } from "@/lib/supabase/server";
 
 /** Las acciones que generan una versión la rellenan con `after` (actions.ts): viven lo que esto (Vercel, 300 s). */
@@ -127,7 +130,9 @@ export default async function ExpedientePage({
 
   // Los mapas del recorrido de un informe personal (MAPA-RECORRIDO.md), los mismos para el A4 de la revisión
   // (como en /imprimir) y para la pestaña «Nexo» (como los pinta la página del atleta).
-  const mapas = e.tipo !== "guia" && version?.entradas && version.cifras?.plan ? await leerMapasDeLaFila(supabase, { entradas: version.entradas, cifras: version.cifras }) : [];
+  // El A4 lleva además el viento a SU paso (bandas en el mapa y tramos en «El tiempo y la luz»); la pestaña «Nexo», sin él.
+  const mapasDelInforme = e.tipo !== "guia" && version?.entradas && version.cifras?.plan ? await leerMapasDelA4(supabase, { entradas: version.entradas, cifras: version.cifras }) : null;
+  const mapas = mapasDelInforme?.nexo ?? [];
 
   const vapid = !!readVapidConfig();
   const canales: CanalDisponible[] =
@@ -144,7 +149,8 @@ export default async function ExpedientePage({
           ]
         : // El correo no se entrega desde aquí (decisión del dueño, 29-nov: lo manda él; «Para enviar tú» tras aprobar).
           [{ canal: "pdf", disponible: true, motivo: null }];
-  const correoEnviado = !!vigente && x.entregas.some((en) => en.version_n === vigente.n && en.canal === "correo" && en.resultado === "ok");
+  // Con «ok» (con prueba) o el que mandó él desde su buzón («Marcar como enviado por correo», migración 44).
+  const correoEnviado = !!vigente && x.entregas.some((en) => en.version_n === vigente.n && en.canal === "correo" && llegoALaPersona(en.canal, en.resultado));
 
   const datos: DatosDeLaRevision = {
     informeId: id,
@@ -207,7 +213,8 @@ export default async function ExpedientePage({
     atribucionDelTiempo: ATRIBUCION_OPEN_METEO,
     esExterno: x.destinatario.tipo === "externo",
     politicaPrivacidadUrl: politicaPrivacidadUrl(),
-    mapas,
+    mapas: mapasDelInforme?.a4 ?? [],
+    viento: mapasDelInforme?.viento ?? null,
   };
 
   // Lo que verá el atleta en Nexo: su pintor DE VERDAD (espejo de Nexo), con la fila tal como la deja
@@ -216,7 +223,7 @@ export default async function ExpedientePage({
   // Con los mapas del recorrido (`mapas`, arriba), como los pinta la página del atleta.
   const enNexo =
     x.destinatario.tipo === "atleta" && version?.entradas && version.cifras?.plan ? (
-      <InformeImpreso informe={{ ...e, estado: "listo", version: version.n, entradas: version.entradas, cifras: version.cifras, secciones, generado_at: version.creada_at }} conDondeEntrenar mapas={mapas} />
+      <InformeImpreso informe={{ ...e, estado: "listo", version: version.n, entradas: version.entradas, cifras: version.cifras, secciones, generado_at: version.creada_at }} entrenador={entrenador} conDondeEntrenar mapas={mapas} />
     ) : null;
 
   // El chat de su atleta en Nexo (decisión P-2): solo de un informe personal ya entregado; la RLS solo da lo posterior a la política nueva.
@@ -227,6 +234,8 @@ export default async function ExpedientePage({
 
   return (
     <div className="mx-auto flex w-full max-w-[1600px] flex-col px-4 py-4 sm:px-6">
+      {e.tipo !== "guia" ? <ExportarLoEntregado expediente={e} /> : null}
+      <PrevisionDelInforme informeId={id} versionBorrador={e.version_borrador} porNexo={x.destinatario.tipo === "atleta"} />
       <Revision key={`${id}-${n ?? 0}`} datos={datos} enNexo={enNexo} chat={chat} />
     </div>
   );

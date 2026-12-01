@@ -32,6 +32,13 @@
 > correo** (Resend sin uso). La actividad 12 guarda el contacto **aparte**
 > (`destinatarios_comerciales`) y **sin verificar** no recibe nada. Cambian las actividades 11 y
 > 12, §2.1 (correo), §3 (correo) y §4.
+>
+> **Revisión del 1-dic-2026 («mi hotel», [`VALIDACION-DATOS.md`](VALIDACION-DATOS.md) §13).** La
+> persona (o, en Nexo, su entrenador) puede decir **dónde duerme la noche antes**: se guarda **solo
+> un punto con 3 decimales** (~100 m) en `respuestas.hotel`, nunca el texto; el texto se busca en
+> **Nominatim** (Fundación OpenStreetMap, Reino Unido), que es **destinatario**, no encargado.
+> Cambian las actividades 11 y 13, §2.1 (fila nueva y lista de «no preguntar»), §2.3 y §3. Política
+> de Nexo `privacidad-2026-12-01.1`.
 
 ## 0. Lo que cambia respecto a lo que ya hay
 
@@ -66,10 +73,10 @@ este registro, los textos y el contrato.
 | **Finalidad** (30.1.b) | Preparar para quien lo pide un informe para **una** carrera de 2027 (descripción y reglamento, avituallamientos, hidratos por hora, bandas de hidratación, plan de los días previos, ritmos), que el entrenador **revisa y aprueba**, darlo en el **enlace personal** de la persona (30-nov; antes, «enviar en PDF») y **actualizarlo a 7 días de la carrera** con la previsión del tiempo. {Cuando haya enviador:} avisar por correo de que está listo, solo si lo pide |
 | **Base jurídica** | **Art. 6.1.b**: la persona pide el informe y se le da (servicio gratuito solicitado; Directrices EDPB 2/2019, §§ 30-33 sobre servicios pedidos por el interesado). El peso no se recoge (DU-01 cerrado). La actualización D-7 forma parte del servicio pedido y se puede quitar (TEXTOS §1.2). El aviso por correo (casilla (a)) también es servicio, no consentimiento, y **hoy no se ofrece** (`VALIDACION-DATOS.md` §12.2) |
 | **Interesados** (30.1.c) | Personas de **14 años o más** que rellenan la página (LOPDGDD art. 7.1); no tienen por qué ser atletas del entrenador |
-| **Datos** (30.1.c) | Ver la tabla §2.1. Mínimo (30-nov): carrera, objetivo (tiempo o nivel), nivel de entrenamiento reciente en bandas, hidratos que ya tolera en entreno (en bandas), cafeína y productos, declaración de edad, la **huella** del secreto del enlace personal y la huella de la IP (límites). **El correo, solo** si marca (a) (cuando exista); si no, un relleno no enrutable (`p<32 hex>@sin-correo.invalid`) que no es dato personal. Sin nombre. **Datos de salud: ninguno** |
+| **Datos** (30.1.c) | Ver la tabla §2.1. Mínimo (30-nov): carrera, objetivo (tiempo o nivel), nivel de entrenamiento reciente en bandas, hidratos que ya tolera en entreno (en bandas), cafeína y productos, declaración de edad, la **huella** del secreto del enlace personal y la huella de la IP (límites). **El correo, solo** si marca (a) (cuando exista); si no, un relleno no enrutable (`p<32 hex>@sin-correo.invalid`) que no es dato personal. Sin nombre. **1-dic:** si lo da, **dónde duerme la noche antes** como un punto a ~100 m (nunca la dirección). **Datos de salud: ninguno** |
 | **Datos derivados** | Las cifras del informe (hidratos/h, banda de hidratación, ritmos por tramo, plan de días previos) y el PDF. Es **elaboración de perfiles** en el sentido del art. 4.4 (evalúa aspectos de la persona para adaptarle la pauta), **sin decisiones automatizadas** con efectos jurídicos o similares (art. 22 no aplica: es una recomendación que la persona sigue o no). Se informa igual (LOPDGDD art. 11.2) |
-| **Destinatarios** (30.1.d) | Nadie fuera de los encargados y subencargados de §3. **No se ceden.** El entrenador ve sus expedientes en Competiciones («Solicitado», carrera, respuestas, fecha, estado); **no** ve el correo de (a) (solo «aviso por correo: sí/no», art. 25.2) ni el `comercial_id`; el peso no existe (DU-01) |
-| **Transferencias** (30.1.e) | EE. UU.: Vercel, Supabase (empresa) y Anthropic. El proveedor de correo (Resend), **hoy sin uso** (30-nov): entra cuando se active. **Anthropic** (la IA del informe y del chat): se contrata con **Anthropic Ireland, Limited** (Irlanda) y el envío a **Anthropic, PBC** (EE. UU.) va con las **cláusulas tipo** (Decisión (UE) 2021/914, **módulo 3**, de encargado a encargado) de su DPA de 24-2-2025, que **no** invoca el DPF (`VALIDACION-DATOS.md` §4). Para el resto: DPF (Decisión (UE) 2023/1795) si está adherida o cláusulas tipo **[VERIFICAR cuál por proveedor]**. A Anthropic **no** van datos identificativos (§2.3) |
+| **Destinatarios** (30.1.d) | Nadie fuera de los encargados y subencargados de §3, salvo, **1-dic**, el **texto** del alojamiento si lo escribe, que va sin nada de la persona a **Nominatim** (Fundación OpenStreetMap), destinatario con fines propios (§3). **No se ceden.** El entrenador ve sus expedientes en Competiciones («Solicitado», carrera, respuestas, fecha, estado); **no** ve el correo de (a) (solo «aviso por correo: sí/no», art. 25.2) ni el `comercial_id`; el peso no existe (DU-01) |
+| **Transferencias** (30.1.e) | EE. UU.: Vercel, Supabase (empresa) y Anthropic. El proveedor de correo (Resend), **hoy sin uso** (30-nov): entra cuando se active. **Anthropic** (la IA del informe y del chat): se contrata con **Anthropic Ireland, Limited** (Irlanda) y el envío a **Anthropic, PBC** (EE. UU.) va con las **cláusulas tipo** (Decisión (UE) 2021/914, **módulo 3**, de encargado a encargado) de su DPA de 24-2-2025, que **no** invoca el DPF (`VALIDACION-DATOS.md` §4). Para el resto: DPF (Decisión (UE) 2023/1795) si está adherida o cláusulas tipo **[VERIFICAR cuál por proveedor]**. A Anthropic **no** van datos identificativos (§2.3). **Reino Unido** (Nominatim, 1-dic): decisión de **adecuación** (art. 45), renovada hasta el 27-12-2031 |
 | **Conservación** (30.1.f) | Petición y PDF: **hasta 30 días después de la carrera**, y **nunca más de 12 meses** desde la petición (art. 5.1.e); el correo de (a), con la petición. ~~Petición **sin confirmar** el correo: **72 h**~~ (30-nov: ya no hay peticiones sin confirmar). La página solo ofrece carreras de los próximos 11 meses, para que la D-7 llegue siempre dentro del plazo. Prueba de lo aceptado: **bloqueada 3 años** tras el borrado (LOPDGDD art. 32 y plazos de prescripción de los arts. 72-74; mismo criterio que la política §9) ⚖️ **AB-07** |
 | **Seguridad** (30.1.g, art. 32) | §4 |
 
@@ -90,6 +97,7 @@ este registro, los textos y el contrato.
 | Cafeína: «la quiero» / «ya la he probado» | **No** (`VALIDACION-DATOS.md` §5, AB-03 cerrado): es elección y práctica | **Sí** (la cafeína de las tomas) | No preguntar **por qué** no la quiere (palpitaciones, fármacos: eso sí sería salud). Nunca con menos de 18 |
 | Productos elegidos (del catálogo) | **No**: alimentos o complementos, no medicamentos (C-21/23 no se extiende) | **Sí** (las tomas) | No van a la IA (ni nombres ni marcas) |
 | Nombre libre del producto (≤ 40) | **Puede serlo** («sin gluten» deja deducir celiaquía) | Sí, para reconocerlo | Filtro de términos de salud y dieta: el nombre queda en null y la cifra sigue (`VALIDACION-DATOS.md` §11, cambio 10) |
+| **Dónde duerme la noche antes** («mi hotel», 1-dic) | No (localización; para quien corre en su ciudad puede ser casi su domicilio: con prudencia) | **Opcional**: solo para los trayectos a pie y las tiendas cercanas | Plegado y vacío. El texto (nombre del alojamiento, calle y número **sin piso ni puerta**, o un enlace de mapa; ≤ 200) **no se guarda ni se registra**: se busca en Nominatim desde el servidor, acotado a ~15 km de la salida, solo si la petición sigue (casilla de condiciones), y queda **solo el punto con 3 decimales** en `respuestas.hotel` (la base lo exige: `private.hotel_valido`, migración 46). Ni IA, ni guía, ni chat; a Overpass, solo una caja de ≥ 2,4 km. Se borra con la petición (`VALIDACION-DATOS.md` §13) |
 
 **No preguntar nunca en la página pública** (principio de minimización, art. 5.1.c, y
 protección de datos por defecto, art. 25.2):
@@ -98,10 +106,13 @@ protección de datos por defecto, art. 25.2):
   antecedentes de golpe de calor o de hiponatremia, resultados de test de sudor, dieta
   (vegana, celíaca…): **son salud** y la pauta no los necesita; el descargo manda a un
   profesional a quien los tenga (`TEXTOS.md` §4);
-- fecha de nacimiento, teléfono, dirección, DNI, club, dorsal, foto, enlaces a Strava u
-  otras redes, ubicación del dispositivo;
+- fecha de nacimiento, teléfono, dirección **postal como dato de contacto o de identidad**
+  (1-dic: «dónde duermes la noche antes» no lo es; solo se guarda un punto aproximado, fila
+  de arriba), DNI, club, dorsal, foto, enlaces a Strava u otras redes, ubicación del
+  dispositivo;
 - **ningún campo de texto libre** («cuéntanos algo más»): atrae datos de salud y
-  acabaría en la IA.
+  acabaría en la IA. **Única excepción (1-dic):** el del alojamiento, que no se guarda, no
+  va a la IA y solo se convierte en un punto (`CHECKLIST.md` A-01 y A-10).
 
 #### 2.2 Las cifras no las pone la IA
 
@@ -115,7 +126,7 @@ beber más). La IA solo redacta el texto alrededor. Es una medida de protección
 | Va | No va nunca |
 |---|---|
 | La carrera (datos públicos del reglamento y de la organización) | Nombre, correo, IP, identificador de la petición |
-| La banda de objetivo y la de nivel | Peso, edad, sexo, cualquier dato de salud |
+| La banda de objetivo y la de nivel | Peso, edad, sexo, cualquier dato de salud, dónde se aloja (el punto de `respuestas.hotel` ni lo calculado con él; 1-dic) |
 | Las cifras ya calculadas (o marcadores que se sustituyen después: preferible) | El PDF o el texto final con cifras personales |
 | La previsión de la zona de la carrera (WBGT y componentes, D-7) | Nada del atleta de Nexo distinto de lo de la columna izquierda (§ actividad 13) |
 
@@ -151,7 +162,7 @@ dado su consentimiento (art. 23.4), pero sí si algún día se escribiera a quie
 | **Finalidad** | El mismo informe, generado desde la ficha del atleta para sus carreras (`athlete_goal_events` / `carreras`), con la misma actualización D-7 y aviso en la app |
 | **Base jurídica** | **Art. 6.1.b** (relación de entrenamiento: preparar la carrera forma parte de entrenar para ella; fin compatible con el de la actividad 1, art. 6.4). El informe **no** lee `athletes.body_weight_kg` (`USAR_PESO_DEL_ATLETA = false`; **DU-10 = no**, mientras la calculadora local de `VALIDACION-PESO.md`): el consentimiento de **salud** vigente (`salud-2026-11-10.1`) no nombra la carrera ni la alimentación y no se amplía. Con su peso, la cuenta la hace su navegador y no nos llega |
 | **Interesados** | Atletas con ficha |
-| **Datos** | Los de la actividad 1 que el informe necesite (carrera, objetivo, nivel, ritmos y umbrales). **Nunca el peso**: ni de la ficha ni del que escribe en la calculadora, que no sale de su dispositivo (`VALIDACION-PESO.md`) |
+| **Datos** | Los de la actividad 1 que el informe necesite (carrera, objetivo, nivel, ritmos y umbrales) y, si el atleta se lo dice a su entrenador, dónde duerme la noche antes como un punto a ~100 m (el entrenador lo escribe; el texto, como en la actividad 11). **Nunca el peso**: ni de la ficha ni del que escribe en la calculadora, que no sale de su dispositivo (`VALIDACION-PESO.md`) |
 | **IA** | **La misma minimización que en la actividad 11**: ni nombre ni salud, **aunque el atleta haya dado `ia_salud`**. El informe no necesita la salud para redactar; así no depende de ese consentimiento |
 | **Destinatarios** | Los de la actividad 1; servicio push para el aviso D-7 (actividad 7). **No** es comunicación comercial: sin ofertas ni novedades dentro (auditoría L-04 sigue en verde) |
 | **Transferencias** | Las de la actividad 1 |
@@ -174,6 +185,8 @@ AEPD: combinar registros de tratamientos distintos).
 | **Protección contra bots** | Distinguir personas de robots en el formulario | IP, señales del navegador | **Vercel BotID** (Basic, sin widget ni cookies de seguimiento; decisión D1 del dueño, `lib/preparacion-carrera/anti-bots.ts`), ya subencargado | DPA de Vercel | Como Vercel | ✅ Nombrado en la política de Nexo §12 (29-nov); exento de consentimiento (LSSI 22.2, seguridad del servicio pedido, `VALIDACION-DATOS.md` §8) |
 | **Open-Meteo** | Previsión de la zona de la carrera (D-7) | La coordenada **de la carrera** y la fecha; **ningún dato de la persona** | Suiza | Sus condiciones; clave de pago (`OPEN_METEO_API_KEY`) **[VERIFICAR]** | Adecuación (art. 45); de todas formas no son datos personales | ✅ si la clave está puesta |
 | **Servicios push** | Aviso D-7 en Nexo (actividad 13) | Lo de la actividad 7 | EE. UU. | Sus condiciones | — | Ya existente |
+| **Nominatim** (Fundación OpenStreetMap, *company limited by guarantee*, Inglaterra y Gales, n.º 05912761) · **1-dic** | Convertir el nombre o la dirección del alojamiento en un punto | El **texto** escrito, desde nuestro servidor (nuestra IP y User-Agent); nada de la persona | Reino Unido y Países Bajos, copias en la UE (su política de privacidad, 25-1-2026) | **Ninguno: no es encargado**, es **destinatario** con fines propios (registra el uso y puede analizar las búsquedas, por interés legítimo). Su política de uso: 1 petición/s, sin autocompletar, «no datos personales» | **Adecuación** del Reino Unido (art. 45; renovada hasta el 27-12-2031, IP/25/3059) | ✅ Nombrado en la primera capa y en la política de Nexo §6 y §14 (`VALIDACION-DATOS.md` §13) |
+| **Overpass** (servidores públicos de OpenStreetMap) | Calles, supermercados y farmacias alrededor del alojamiento | Una **caja** de ≥ 2,4 km redondeada a 0,01°, nunca el punto ni nada de la persona | Según el servidor | Ninguno; no son datos personales | — | ✅ Ya en la política §6 |
 
 ## 4. Medidas de seguridad (art. 32; LOPDGDD art. 28)
 
@@ -205,7 +218,7 @@ Detalle y responsable de cada punto en [`CHECKLIST.md`](CHECKLIST.md).
 
 | Por cuenta de | Categorías de tratamiento | Subencargados | Transferencias | Medidas |
 |---|---|---|---|---|
-| Borja Langarica Gines | Actividades 11, 12 y 13 | Supabase, Vercel (también BotID), Anthropic, servicios push; Resend **cuando se active** (30-nov: sin uso); sin datos personales: Open-Meteo | EE. UU. con DPF o cláusulas tipo **[VERIFICAR por proveedor]** | §4 |
+| Borja Langarica Gines | Actividades 11, 12 y 13 | Supabase, Vercel (también BotID), Anthropic, servicios push; Resend **cuando se active** (30-nov: sin uso); sin datos personales: Open-Meteo y Overpass; **no subencargado sino destinatario**: Nominatim (1-dic) | EE. UU. con DPF o cláusulas tipo **[VERIFICAR por proveedor]** | §4 |
 
 ## 6. Delegado de protección de datos
 

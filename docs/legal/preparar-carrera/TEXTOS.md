@@ -22,6 +22,12 @@
 > §2 (hoy no sale ningún correo), §2.4 y §6.1. La casilla comercial pasa a ser **«Avisos de
 > Nexo»**, versión `pc-nexo-borrador-2026-11-30.1` (sustituye a `pc-comercial-2026-11-27.1`).
 >
+> **Revisión del 1-dic-2026 («mi hotel» encendido; [`VALIDACION-DATOS.md`](VALIDACION-DATOS.md)
+> §13).** Cambian §1.1 («Para qué», «Quién más los trata» y la pista del campo, §1.1 bis) y §6.
+> La casilla de las condiciones pasa a `pc-condiciones-borrador-2026-12-01.1` **sin cambiar su
+> texto** (la información básica que dice haber leído es otra). Política `privacidad-2026-12-01.1`
+> y `terminos-2026-12-01.1` (se vuelve a pedir en Nexo).
+>
 > Marcas: ⚖️ **AB-nn** · 🟧 **DU-nn** · **[VERIFICAR]**.
 
 ## 1. En el formulario (primera capa)
@@ -41,9 +47,9 @@ de 72 horas sin confirmar y de «correos comerciales»).*
 | | |
 |---|---|
 | **Responsable** | {RESPONSABLE}, entrenador. Contacto: {CONTACTO}. |
-| **Para qué** | Preparar tu plan para la carrera que eliges; tu entrenador lo revisa antes de dártelo y lo ves en tu **enlace personal**. Si dejas marcada la casilla, lo actualizamos 7 días antes con la previsión del tiempo. {Solo si existe la casilla (a):} Tu correo, solo si pides que te avisemos cuando esté listo. «Avisos de Nexo», solo si marcas su casilla. |
+| **Para qué** | Preparar tu plan para la carrera que eliges; tu entrenador lo revisa antes de dártelo y lo ves en tu **enlace personal**. Si dejas marcada la casilla, lo actualizamos 7 días antes con la previsión del tiempo. {Con «mi hotel»:} Si nos dices dónde duermes la noche antes, guardamos solo un punto aproximado (unos 100 m), nunca la dirección, para medir los trayectos a pie y ver qué tiendas tienes cerca. {Solo si existe la casilla (a):} Tu correo, solo si pides que te avisemos cuando esté listo. «Avisos de Nexo», solo si marcas su casilla. |
 | **Por qué podemos** | Porque nos pides el plan (art. 6.1.b del RGPD). Avisos de Nexo: tu consentimiento (art. 6.1.a del RGPD y art. 21 de la LSSI), que puedes retirar cuando quieras. |
-| **Quién más los trata** | Nadie los recibe para sus propios fines. Los tratan por encargo del entrenador quienes mantienen la plataforma y sus proveedores (alojamiento, base de datos y la inteligencia artificial de Anthropic), algunos en EE. UU. con las garantías del RGPD (cláusulas contractuales tipo). **La IA nunca recibe tu nombre ni tu correo.** |
+| **Quién más los trata** | Nadie los recibe para sus propios fines{Con «mi hotel»:, salvo el nombre o la dirección de tu alojamiento si lo escribes: ese texto, sin nada tuyo, se busca en OpenStreetMap (Nominatim, de la Fundación OpenStreetMap, en el Reino Unido, con decisión de adecuación de la UE), que lo trata con su propia política; nosotros no lo guardamos}. Los tratan por encargo del entrenador quienes mantienen la plataforma y sus proveedores (alojamiento, base de datos y la inteligencia artificial de Anthropic), algunos en EE. UU. con las garantías del RGPD (cláusulas contractuales tipo). **La IA nunca recibe tu nombre{Con «mi hotel»:, tu correo ni dónde te alojas}{Sin él: ni tu correo}.** |
 | **Perfil** | Las cifras se adaptan a tu objetivo y a tu nivel. No se toma ninguna decisión automática que te afecte. |
 | **Cuánto tiempo** | Hasta 30 días después de tu carrera, y nunca más de 12 meses. Avisos de Nexo: 12 meses o hasta que lo retires. |
 | **Tus derechos** | Desde tu enlace personal: ver y descargar tus datos, borrarlos y retirar Avisos de Nexo. Para corregir, oponerte o limitar, escribe a {CONTACTO}. Puedes reclamar ante la Agencia Española de Protección de Datos (aepd.es). |
@@ -51,6 +57,26 @@ de 72 horas sin confirmar y de «correos comerciales»).*
 
 La fila «Para qué» lleva la frase del correo **solo** cuando exista la casilla (a), que hoy no se
 muestra (`VALIDACION-DATOS.md` §12.2). Resend no se nombra mientras no reciba datos (§12.7).
+Las frases {Con «mi hotel»} van **solo** con `HOTEL_EN_EL_FORMULARIO_PUBLICO` encendido (lo está
+desde el 1-dic): con el campo, «Nadie los recibe para sus propios fines» a secas sería inexacto
+(RGPD 5.1.a; `VALIDACION-DATOS.md` §13.5).
+
+### 1.1 bis El campo «Dónde duermes la noche antes» (plegado, opcional; 1-dic; INTERACTIVO desde la tarde del 1-dic)
+
+> **Nombre del alojamiento, calle y número (sin piso ni puerta) o enlace del mapa**
+> [campo de texto] **[Buscar]**
+> Se busca en OpenStreetMap desde nuestro servidor, sin nada tuyo; no guardo lo que escribas.
+
+Con resultados: «He encontrado N sitios. Toca el tuyo:» (o «He encontrado esto. Tócalo si es el
+tuyo:»), cada uno con su nombre corto y «a X m de la salida»; debajo, «¿No está? Prueba con la
+calle y el número, o pega el enlace del mapa de tu reserva.» Al tocar uno, el mapa de la carrera
+con el punto y: «● **Tu alojamiento**, a X m de la salida. Si no lo he puesto justo, toca el mapa
+o arrastra el punto.» y «Guardo solo este punto, aproximado (unos 100 m), con el resto de tu
+petición: ni el nombre ni la dirección. No va a la IA. **Quitarlo**».
+
+La línea junto a «Buscar» es la información «justo a tiempo» (WP260 rev.01) del momento en que
+sale el texto (`VALIDACION-DATOS.md` §13.8), además de la primera capa. Resumen del plegable:
+«Mido el camino a la salida, andando y trotando, y qué supermercados tienes cerca.»
 
 ### 1.2 Las preguntas de control y las casillas (en este orden)
 
@@ -417,6 +443,15 @@ internas a «punto 14»]**. Ancla `#preparar-carrera`.
 >   **enlace personal** y, salvo que lo quites, actualizarlo 7 días antes con la previsión
 >   del tiempo. Es lo que pides (art. 6.1.b del RGPD). Al pedirlo, la petición llega a tu
 >   entrenador sin más pasos: no hace falta confirmar nada.
+> - *Dónde te alojas (opcional; 1-dic, texto publicado en `privacidad-2026-12-01.1` §14):* si
+>   nos dices dónde duermes la noche antes, guardamos **solo un punto aproximado (unos 100 m),
+>   nunca la dirección ni el nombre del alojamiento**, para medir los trayectos a pie hasta la
+>   salida, la consigna y la meta y ver qué supermercados y farmacias tienes cerca. Si escribes
+>   un nombre o una dirección, se busca en el buscador de OpenStreetMap (**Nominatim**, de la
+>   Fundación OpenStreetMap) desde nuestro servidor, sin nada tuyo, y lo escrito **no se
+>   guarda**; escribe el nombre o la calle y el número, sin piso ni puerta. A OpenStreetMap,
+>   para las calles y las tiendas, solo va una zona de más de 2 km de lado. El punto **no va a
+>   la IA**, lo ve tu entrenador y **se borra con el informe** (art. 6.1.b del RGPD).
 > - *Cómo se calcula:* las cifras (hidratos por hora, bandas de bebida, ritmos y plan de
 >   los días previos) salen de **reglas** basadas en consensos científicos publicados.
 >   Se adaptan a tu objetivo y tu nivel, lo que el RGPD llama elaborar un perfil, pero
@@ -469,7 +504,11 @@ internas a «punto 14»]**. Ancla `#preparar-carrera`.
   de cifras calculadas con reglas y no recibe tu nombre ni tus datos de salud (punto
   14).»
 - **§6 (proveedores)**, añadir el proveedor de correo y el de protección contra bots,
-  cuando se elijan, con país y garantía.
+  cuando se elijan, con país y garantía. **1-dic, hecho:** **Nominatim** (Fundación
+  OpenStreetMap, Reino Unido): recibe desde nuestros servidores el texto del alojamiento,
+  nunca quién eres, y lo trata con su propia política (registros en el Reino Unido y los
+  Países Bajos; puede analizar las búsquedas para completar el mapa). La garantía es la
+  adecuación del Reino Unido, que ya nombra la frase general del §6.
 - **§9 (plazos)**, añadir una línea: «El informe de carrera y lo que pediste para él:
   como se cuenta en el punto 14.»
 - **§12 (cookies)**, si la protección contra bots guarda algo en el dispositivo, añadirlo

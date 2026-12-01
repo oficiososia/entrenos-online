@@ -4,6 +4,7 @@ import { Bandeja } from "@/components/competiciones/bandeja";
 import { CabeceraDeCompeticiones } from "@/components/competiciones/cabecera";
 import { GRUPO } from "@/components/competiciones/etiquetas";
 import { Button } from "@/components/ui/button";
+import { PrevisionesPendientes } from "@/components/competiciones/previsiones-pendientes";
 import { ConmutadorDeEnlaces } from "@/components/ui/conmutador-de-enlaces";
 import { requireCoachPage } from "@/lib/auth";
 import { todayIso } from "@/lib/periodization/utils";
@@ -62,6 +63,7 @@ export default async function CompeticionesPage({ searchParams }: { searchParams
         </p>
       ) : (
         <div className="flex flex-col gap-3">
+          <PrevisionesPendientes filas={filas} hoy={hoy} />
           <ConmutadorDeEnlaces
             etiqueta="Bandeja"
             className="max-w-full overflow-x-auto"

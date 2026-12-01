@@ -150,11 +150,11 @@ nuevas cifras, `informe_carrera_guardar(…, regeneracion = true)` (sube la vers
 
 | Pieza | Estado | Por qué |
 |---|---|---|
-| Formulario público | **dos interruptores apagados**: `formulario_publico_activo = 0` en la base y `PREPARAR_CARRERA_PUBLICO` sin poner en el servidor | falta el visto bueno legal (`CHECKLIST.md` §1: AB-01, 02, 04, 05, 11, 12) |
+| Formulario público | **apagado**: un interruptor por entrenador en la base (`formularios_publicos.activo`, migración 49; lo cambia el dueño en el SQL Editor) | falta el visto bueno legal (`CHECKLIST.md` §1: AB-01, 02, 04, 05, 11, 12) |
 | Textos de las casillas | **BORRADOR** (`TEXTOS_PUBLICOS_SON_BORRADOR`; versiones `pc-…-borrador-…`) | revisión del abogado (AB-11); al aprobarse, versión nueva |
 | Protección contra bots | campo trampa + tiempo mínimo (F-02) **hechos**; el proveedor, detrás de `ComprobadorDeBots` (`anti-bots.ts`), **sin elegir** | DU-09: Turnstile o Vercel BotID |
 | Correos (confirmación, entrega, D-7, comerciales) | textos y cabeceras hechos (`correo.ts`); el enviador es el de **consola** (no manda nada) | DU-03/DU-04: elegir proveedor |
-| Página pública y enlace personal | **construidos y APAGADOS**: sin `PREPARAR_CARRERA_PUBLICO=1` + secreto + `PREPARAR_CARRERA_ENTRENADOR_ID`, 404 | visto bueno legal; §14 de la política sin escribir (TEXTOS §6) |
+| Página pública y enlace personal | **construidos y APAGADOS**: el formulario vive en `/preparar/<entrenador>/<carrera>` (la dirección corta del entrenador, p. ej. `borja`; nunca el uuid) y da 404 con su interruptor apagado o la dirección desconocida; sin el secreto, todo `/preparar/` da 404 | visto bueno legal; §14 de la política sin escribir (TEXTOS §6) |
 | Coordenadas del catálogo | 136 de 139 puestas el 28-nov con OpenStreetMap (`--coordenadas`; gratis, 1 petición/s, no escribe la sede que no cae donde dice la ficha) | faltan las 3 del Campeonato de España (sin sede publicada); con `OPEN_METEO_API_KEY` usaría Open-Meteo |
 
 ## 5. Quién decide qué (detalle en [`CHECKLIST.md`](../../legal/preparar-carrera/CHECKLIST.md) §0-§1)

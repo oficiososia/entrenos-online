@@ -423,6 +423,31 @@ Pega UNO A UNO, en este orden, y comprueba que cada uno acaba sin error antes de
    vieja, una versión de más de 16 KB se pagaría y la base la rechazaría (falla con su motivo, no se queda colgada).
    Después, la v4 de Carla: «Reintentar» en su expediente.
 
+44. `44-correo-lo-envia-el-entrenador.sql` — «MARCAR COMO ENVIADO POR CORREO» FALLABA PARA TODOS (1-dic). La app
+   apuntaba `correo` + `ok` y la base lo rechazaba: la guía y el externo solo admitían `pdf`, el atleta `nexo` o `pdf`, y
+   un «ok» por correo del entrenador exige la prueba del envío de la 32 (`sin_prueba_de_envio`), que no existe porque el
+   correo lo manda él desde su buzón (decisión del dueño, 29-nov). (1) Resultado NUEVO en
+   `informes_carrera_entregas.resultado`: `enviado_por_entrenador` («lo envió el entrenador, sin prueba de envío»; el
+   CHECK `informes_carrera_entregas_resultado_check`, con su nombre de siempre). (2) `informe_entregar`: ese resultado
+   solo por `correo` y solo con la sesión del entrenador (el cron, no), para la GUÍA, el EXTERNO y el ATLETA (la petición
+   pública no: su correo no lo ve él); pasa la versión a la fila (sale de «por enviar» a «Entregados», canal «Correo (lo
+   envió el entrenador)») sin `notificado_at` ni prueba en `private.preparar_envios`; el «ok» sin prueba sigue
+   rechazado. **Lleva `drop constraint`: el MCP la rechaza; pegarla en el SQL Editor** (se puede pegar dos veces). VA
+   DESPUÉS DE LA 41. Copia idéntica: `supabase/migrations/20261201100000_correo_lo_envia_el_entrenador.sql`; probada en
+   PGlite sobre la cadena 24 → 43 (`lib/preparacion-carrera/migracion-correo-del-entrenador.test.ts`: sin ella, el fallo
+   en los tres casos). Con el código nuevo y la base vieja, el botón sigue fallando con su motivo (no apunta nada).
+
+50. `50-nombre-del-formulario.sql` — EL NOMBRE DEL ENTRENADOR EN SU FORMULARIO PÚBLICO (1-dic). Nexo ponía en la
+   portada, en «Responsable», en el texto de las casillas y en el enlace personal el nombre de UNA constante: con la 49
+   (un formulario por entrenador) el segundo saldría con el nombre del primero. (1) `formularios_publicos.nombre`
+   (2–80, sin saltos; null = su `display_name`); la de Borja, «Borja Langarica Gines». (2)
+   `informe_publico_formulario(secreto, slug)` → `{ nombre }` si está encendida (la regla de la 49), si no null. (3)
+   `peticion_informe_entrenador(secreto, ficha)` → el nombre del entrenador de esa petición (también apagado). Solo
+   añade y crea: vale por el MCP; se puede pegar dos veces. **VA DESPUÉS DE LA 49 y ANTES de desplegar el Nexo
+   nuevo**: con el Nexo nuevo y sin ella, la página del formulario da 404 (falla cerrada) y el enlace personal dice
+   «tu entrenador». Copia idéntica: `supabase/migrations/20261201230000_nombre_del_formulario.sql`; probada en PGlite
+   (`lib/preparacion-carrera/migracion-nombre-del-formulario.test.ts`).
+
 Ya aplicada (no repetir): `20261108130000_metas_mensuales_grupo.sql` (metas mensuales).
 
 Después: desplegar la app del entrenador (`entrenos-online`) — el cron que OTORGA las insignias vive ahí.

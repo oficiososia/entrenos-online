@@ -10,7 +10,9 @@
  *
  * `guiaParaLaApp` arma la guía con lo que la app tiene sin coste: las fotos
  * públicas de Wikimedia con su crédito (`fotos-de-la-guia.ts`), el lector de
- * horarios de OSM, el nombre del entrenador de su perfil y el perfil de
+ * horarios de OSM, el nombre del entrenador de su perfil, el enlace de SU
+ * formulario público si está encendido (`formulario-del-entrenador.ts`, la 49;
+ * Nexo en `NEXT_PUBLIC_ATHLETE_APP_URL`) y el perfil de
  * desnivel y los mapas del recorrido del catálogo (`extra.altimetria` y
  * `mapa_base`, `mapa/mapa-base-queries.ts`; MAPA-RECORRIDO.md); sin el PNG de
  * «Alrededores», que pinta el script.
@@ -25,6 +27,7 @@ import { todayIso } from "@/lib/periodization/utils";
 
 import type { ClienteDelCatalogo } from "./catalogo-queries";
 import { fotosDeLaCarrera } from "./fotos-de-la-guia";
+import { enlaceDelFormularioPublico, leerFormularioDelEntrenador, type ClienteConRpc } from "./formulario-del-entrenador";
 import { guiaDeLaCarrera, marcaDelEntrenador, type EstructuraDeLaGuia, type GuiaDeCarrera } from "./guia-carrera";
 import { abiertoEn } from "./horario-osm";
 import { esEditable, versionAbierta, versionVigente } from "./motor/ciclo";
@@ -50,7 +53,14 @@ export const atribucionDelTiempoDe = (g: GuiaDeCarrera): string | null => (g.tie
 /** La guía con lo que la app tiene sin coste (fotos públicas, horarios de OSM, el nombre del perfil, la altimetría del catálogo). */
 export function guiaParaLaApp(
   estructura: EstructuraDeLaGuia,
-  o: { hoy: string; perfil: { display_name: string | null } | null; altimetria?: AltimetriaDeLaCarrera | null; mapaBase?: MapaBaseDeLaCarrera | null },
+  o: {
+    hoy: string;
+    perfil: { display_name: string | null } | null;
+    altimetria?: AltimetriaDeLaCarrera | null;
+    mapaBase?: MapaBaseDeLaCarrera | null;
+    /** El enlace del formulario público del entrenador (`enlaceDelFormularioPublico`); sin él, «Escríbeme…». */
+    enlaceFormulario?: string | null;
+  },
 ): GuiaDeCarrera {
   return guiaDeLaCarrera(estructura, {
     hoy: o.hoy,
@@ -59,7 +69,7 @@ export function guiaParaLaApp(
     mapaBase: o.mapaBase ?? null,
     abiertoEn,
     fotos: fotosDeLaCarrera(estructura.entradas.carrera?.clave ?? ""),
-    entrenador: marcaDelEntrenador(o.perfil, { nombre: null, whatsapp: null, correo: null }),
+    entrenador: marcaDelEntrenador(o.perfil, { nombre: null, whatsapp: null, correo: null, enlace_formulario: o.enlaceFormulario ?? null }),
   });
 }
 
@@ -79,7 +89,7 @@ export function estructuraParaVer(version: VersionEntera, enmiendas: readonly En
 }
 
 /** `pedida`: la versión `?v=n`; sin ella, la vigente (aprobada o entregada) y, si no hay, la abierta. */
-export async function leerGuiaParaVer(cliente: ClienteDelCatalogo, informeId: string, pedida: number | null): Promise<LecturaDeLaGuia> {
+export async function leerGuiaParaVer(cliente: ClienteDelCatalogo & ClienteConRpc, informeId: string, pedida: number | null): Promise<LecturaDeLaGuia> {
   const r = await leerExpediente(cliente, informeId);
   if (!r.ok) return { ok: false, estado: 500, error: "No se pudo leer la guía." };
   if (!r.datos || r.datos.expediente.tipo !== "guia") return { ok: false, estado: 404, error: "No hay ninguna guía con ese id." };
@@ -99,7 +109,16 @@ export async function leerGuiaParaVer(cliente: ClienteDelCatalogo, informeId: st
     if (!p.error && p.data) perfil = { display_name: typeof p.data.display_name === "string" ? p.data.display_name : null };
   }
   const foto = elegida.estructura.entradas.carrera;
-  const delMapa = foto ? await leerLoDelMapa(cliente, foto.clave, foto.edicion) : null;
-  const guia = guiaParaLaApp(elegida.estructura, { hoy: todayIso(), perfil, altimetria: altimetriaDe(delMapa?.extra), mapaBase: delMapa?.mapaBase ?? null });
+  const [delMapa, formulario] = await Promise.all([
+    foto ? leerLoDelMapa(cliente, foto.clave, foto.edicion) : null,
+    leerFormularioDelEntrenador(cliente, e.coach_id),
+  ]);
+  const guia = guiaParaLaApp(elegida.estructura, {
+    hoy: todayIso(),
+    perfil,
+    altimetria: altimetriaDe(delMapa?.extra),
+    mapaBase: delMapa?.mapaBase ?? null,
+    enlaceFormulario: enlaceDelFormularioPublico(process.env.NEXT_PUBLIC_ATHLETE_APP_URL, formulario, foto?.clave),
+  });
   return { ok: true, datos: { guia, n, aprobada: elegida.aprobada, atribucionDelTiempo: atribucionDelTiempoDe(guia) } };
 }

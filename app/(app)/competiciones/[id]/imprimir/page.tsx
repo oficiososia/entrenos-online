@@ -9,11 +9,10 @@ import { esUuid } from "@/lib/grupo-chat/validar";
 import { politicaPrivacidadUrl } from "@/lib/intervals/oauth";
 import { todayIso } from "@/lib/periodization/utils";
 import { nombreVisibleDelEntrenador } from "@/lib/preparacion-carrera/guia-carrera";
-import { leerMapasDelInforme } from "@/lib/preparacion-carrera/mapa/mapa-base-queries";
+import { leerMapasDelA4 } from "@/lib/preparacion-carrera/mapa/mapas-del-a4";
 import { versionVigente } from "@/lib/preparacion-carrera/motor/ciclo";
 import { leerExpediente, leerVersion, type VersionEntera } from "@/lib/preparacion-carrera/motor/queries";
 import { estructuraDe } from "@/lib/preparacion-carrera/motor/servidor";
-import { distanciaDelMotor, ES_TRIATLON } from "@/lib/preparacion-carrera/reglas";
 import { createClient } from "@/lib/supabase/server";
 
 /**
@@ -56,19 +55,8 @@ export default async function ImprimirPage({ params }: { params: Promise<{ id: s
   }
 
   const d = x.destinatario;
-  // Los mapas del recorrido (MAPA-RECORRIDO.md): la línea y la base del catálogo de esa carrera y edición.
-  const dist = distanciaDelMotor(carrera.distancia);
-  const mapas = await leerMapasDelInforme(supabase, {
-    clave: carrera.clave,
-    edicion: carrera.edicion,
-    triatlon: dist ? ES_TRIATLON[dist] : carrera.deporte === "triathlon",
-    logistica: carrera.logistica,
-    recorrido: carrera.recorrido,
-    avituallamientos: final.cifras.avituallamientos ?? null,
-    lugares: final.entradas.entorno?.lugares ?? null,
-    ritmo: final.cifras.plan?.ritmo ?? null,
-    parametros: final.entradas.parametros ?? null,
-  });
+  // Los mapas del recorrido (MAPA-RECORRIDO.md), con el viento a SU paso (su salida y su ritmo): el mapa y «El tiempo y la luz».
+  const { a4: mapas, viento } = await leerMapasDelA4(supabase, { entradas: final.entradas, cifras: final.cifras });
   return (
     <div className="mx-auto flex w-full max-w-[1000px] flex-col gap-4 px-4 py-4 sm:px-6">
       <ImprimirElInforme
@@ -88,6 +76,7 @@ export default async function ImprimirPage({ params }: { params: Promise<{ id: s
           entorno: final.entradas.entorno ?? null,
           atribucionDelTiempo: ATRIBUCION_OPEN_METEO,
           mapas,
+          viento,
           // El externo (sin cuenta) lleva en la portada su aviso de privacidad, con el código corto del informe.
           informeId: id,
           esExterno: d.tipo === "externo",

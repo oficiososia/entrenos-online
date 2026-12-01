@@ -47,6 +47,7 @@ import {
   retirarEnmiendaAction,
 } from "@/app/(app)/competiciones/actions";
 import { OptionButton } from "@/components/athletes/athlete-fields";
+import { EditorDelHotel } from "@/components/competiciones/editor-del-hotel";
 import { Badge } from "@/components/ui/badge";
 import {
   AlertDialog,
@@ -69,11 +70,13 @@ import type { EntornoDelInforme } from "@/lib/preparacion-carrera/entorno-del-in
 import type { CifrasDelInforme, FotoDeLaCarrera, RespuestasDelFormulario, SeccionDelInforme } from "@/lib/preparacion-carrera/modelo";
 import { LIMITES_NUMERICOS_DE_RESPUESTA, VALORES_DE_RESPUESTA } from "@/lib/preparacion-carrera/modelo";
 import { esDelCatalogo, type ProductoDeNutricion, type ProductoElegido } from "@/lib/preparacion-carrera/productos";
+import { textoDelHotel, validarHotel } from "@/lib/preparacion-carrera/hotel/respuesta";
 import { nombreDeLaVariante } from "@/lib/preparacion-carrera/productos-variantes";
 import type { CambioMaterial, ComparacionConLaEntregada, DecisionDeLaD7, FaseDeLaBandeja, ModoD7 } from "@/lib/preparacion-carrera/motor/ciclo";
 import type { Canal, Enmienda, VersionLigera } from "@/lib/preparacion-carrera/motor/queries";
 import type { ParametroEditable } from "@/lib/preparacion-carrera/motor/servidor";
 import type { PlanoParaPintar } from "@/lib/preparacion-carrera/mapa/plano";
+import type { VientoEnElRecorrido } from "@/lib/preparacion-carrera/viento-en-el-recorrido";
 import type { PlanDelInforme } from "@/lib/preparacion-carrera/plan";
 import { cn } from "@/lib/utils";
 import { textoDelFallo } from "@/lib/preparacion-carrera/motor/ciclo";
@@ -196,8 +199,10 @@ export interface DatosDeLaRevision {
   esExterno?: boolean;
   /** La URL absoluta de la política (`politicaPrivacidadUrl()`, del servidor), para ese aviso. */
   politicaPrivacidadUrl?: string | null;
-  /** Los mapas del recorrido (`leerMapasDeLaFila`, en el servidor): el A4 de la revisión los pinta como /imprimir. */
+  /** Los mapas del recorrido del A4 (`leerMapasDelA4`, en el servidor, con el viento a su paso): los pinta como /imprimir. */
   mapas?: readonly PlanoParaPintar[] | null;
+  /** El viento en el recorrido a SU paso (`leerMapasDelA4`): sus tramos en «El tiempo y la luz» del A4. */
+  viento?: VientoEnElRecorrido | null;
   /** ¿Le llega por CORREO (una guía; una petición pública ya no, migración 41)? Lo manda el entrenador: «Para enviar tú» tras aprobar (decisión del dueño, 29-nov). */
   porCorreo?: boolean;
   /** ¿Está apuntado el envío por correo de la versión aprobada? */
@@ -919,6 +924,7 @@ export function Revision({
         entorno: w.entorno ?? null,
         atribucionDelTiempo: datos.atribucionDelTiempo ?? null,
         mapas: datos.mapas ?? null,
+        viento: datos.viento ?? null,
         informeId: datos.informeId,
         esExterno: datos.esExterno ?? false,
         politicaPrivacidadUrl: datos.politicaPrivacidadUrl ?? null,
@@ -1252,6 +1258,15 @@ export function Revision({
         </div>
         {datos.solicitud ? <Respuestas titulo="Petición" respuestas={datos.solicitud} catalogo={datos.productos} /> : null}
         <Respuestas titulo="Respuestas de esta versión" respuestas={v.respuestas} catalogo={datos.productos} />
+        {editable ? (
+          <EditorDelHotel
+            informeId={datos.informeId}
+            n={v.n}
+            actual={v.respuestas.hotel}
+            delEntrenador={datos.enmiendasVigentes.some((x) => x.ruta === "respuesta.hotel")}
+            onGenerada={ir}
+          />
+        ) : null}
       </section>
     ) : datos.solicitud ? (
       <Respuestas titulo="Petición" respuestas={datos.solicitud} catalogo={datos.productos} />
@@ -1517,7 +1532,7 @@ function Respuestas({ titulo, respuestas, catalogo }: { titulo: string; respuest
           {filas.map(([k, v]) => (
             <tr key={k} className="border-t border-border">
               <th scope="row" className="py-1.5 pr-3 text-left font-normal text-muted-foreground">{PREGUNTA[k as keyof typeof PREGUNTA] ?? "Respuesta"}</th>
-              <td className="py-1.5 tabular-nums">{k === "productos" && Array.isArray(v) ? textoDeLosProductos(v as ProductoElegido[], catalogo) : (ROTULOS_DE_RESPUESTA[k]?.[String(v)] ?? String(v))}</td>
+              <td className="py-1.5 tabular-nums">{k === "productos" && Array.isArray(v) ? textoDeLosProductos(v as ProductoElegido[], catalogo) : k === "hotel" ? (validarHotel(v) ? textoDelHotel(validarHotel(v)!) : "—") : (ROTULOS_DE_RESPUESTA[k]?.[String(v)] ?? String(v))}</td>
             </tr>
           ))}
         </tbody>

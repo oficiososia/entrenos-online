@@ -5,6 +5,7 @@ import {
   entradaDelCatalogoDeFila,
   entradasParaLaIA,
   informeDeFila,
+  rutaDelFormularioPublico,
   tieneClavesProhibidasParaLaIA,
   USAR_PESO_DEL_ATLETA,
   validarRespuestas,
@@ -145,5 +146,20 @@ describe("los productos y la cafeína (NUTRICION-TOMAS.md §1.3)", () => {
     ]);
     const sin = entradaDelCatalogoDeFila({ id: "c", nombre: "x", avituallamientos: { puntos: [], productos: null, textos_oficiales: [], nota: null } });
     expect(sin.avituallamientos).not.toHaveProperty("productos_ref");
+  });
+});
+
+describe("rutaDelFormularioPublico — la dirección del formulario de cada entrenador", () => {
+  it("`/preparar/<entrenador>/<carrera>` con la forma de la base (la 49)", () => {
+    expect(rutaDelFormularioPublico("borja", "maraton-valencia")).toBe("/preparar/borja/maraton-valencia");
+    expect(rutaDelFormularioPublico("club-2", "im-barcelona")).toBe("/preparar/club-2/im-barcelona");
+  });
+
+  it("sin dirección, o con una que no vale, ninguna (nunca un enlace roto)", () => {
+    for (const e of [null, undefined, "", "Borja", "bo", "-borja", "borja-", "bor ja", "9388b85d-83e4-49c9-8627-af64c789cb37-x".repeat(2)]) {
+      expect(rutaDelFormularioPublico(e, "maraton-valencia"), String(e)).toBeNull();
+    }
+    expect(rutaDelFormularioPublico("borja", null)).toBeNull();
+    expect(rutaDelFormularioPublico("borja", "Maraton Valencia")).toBeNull();
   });
 });

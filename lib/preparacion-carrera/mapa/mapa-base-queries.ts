@@ -58,9 +58,15 @@ export async function leerMapasDelInforme(cliente: ClienteDelCatalogo, o: Omit<P
  * revisión del entrenador.
  */
 export async function leerMapasDeLaFila(cliente: ClienteDelCatalogo, informe: Pick<InformeDeCarrera, "entradas" | "cifras">): Promise<PlanoParaPintar[]> {
+  const o = entradaDeLosMapasDeLaFila(informe);
+  return o ? leerMapasDelInforme(cliente, o) : [];
+}
+
+/** Lo que piden los mapas de un informe, de su fila (sin `extra` ni base: eso es del catálogo). null sin carrera. */
+export function entradaDeLosMapasDeLaFila(informe: Pick<InformeDeCarrera, "entradas" | "cifras">): (Omit<Parameters<typeof mapasDelInforme>[0], "extra" | "mapaBase"> & { clave: string; edicion: number }) | null {
   const carrera = informe.entradas.carrera;
-  if (!carrera) return [];
-  return leerMapasDelInforme(cliente, {
+  if (!carrera) return null;
+  return {
     clave: carrera.clave,
     edicion: carrera.edicion,
     triatlon: !!informe.cifras?.plan?.triatlon,
@@ -70,5 +76,5 @@ export async function leerMapasDeLaFila(cliente: ClienteDelCatalogo, informe: Pi
     lugares: informe.entradas.entorno?.lugares ?? null,
     ritmo: informe.cifras?.plan?.ritmo ?? null,
     parametros: informe.entradas.parametros ?? null,
-  });
+  };
 }

@@ -1084,6 +1084,18 @@ en sesiones <60 min). Y añade:
 78. WMO (2017). *WMO Guidelines on the Calculation of Climate Normals* (WMO-No. 1203).
     **(Vía documentos secundarios de NOAA; no leído.)**
 
+**Ritmo por desnivel** (añadido el 29-11-2026 para la regla RD, `docs/specs/preparar-carrera/RITMO-POR-DESNIVEL.md`)
+
+79. Minetti AE, Moia C, Roi GS, Susta D, Ferretti G (2002). Energy cost of walking and running at
+    extreme uphill and downhill slopes. *J Appl Physiol* 93(3):1039–1046.
+    DOI 10.1152/japplphysiol.01177.2001. **(Resumen leído en PubMed: coste de carrera 3,40 J·kg⁻¹·m⁻¹
+    en llano, mínimo 1,73 a −0,20, 18,93 a +0,45; avisa de que en bajada su velocidad máxima
+    estimada supera la de las competiciones. El polinomio de 5.º grado, vía 80.)**
+80. Jaén-Carrillo D, Pattis D (2026). A Physics-Based Digital Twin for Trail Running Race Performance
+    Prediction: A Proof-of-Concept Study. *Sensors* 26(12):3731. DOI 10.3390/s26123731. **(Texto
+    completo, PMC13307530: reproduce el polinomio de Minetti, C(i) = 155,4i⁵ − 30,4i⁴ − 43,3i³ +
+    46,3i² + 19,5i + 3,6, y su uso como factor de ritmo C(i)/C(0) por tramos; un atleta, trail.)**
+
 ---
 
 ## 12. Qué subiría la confianza

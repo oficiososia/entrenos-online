@@ -283,6 +283,13 @@ export const PARAMETROS_POR_DEFECTO = {
     horizonte_prevision_dias: p(7, "moderada", "Zhang 2019"),
     /** El brief propone 3; el dueño decidió una sola regeneración a D-7 y el ajuste con ESA previsión. */
     dias_ajuste_ritmo: p(7, "muy_baja", "decisión del dueño (el brief propone 3)", { propuesta: true }),
+    /**
+     * LA PREVISIÓN DE D-2 (`prevision/resumen.ts`), SOLO ella: un cambio del tiempo previsto
+     * de menos de esto (s) en los DOS extremos del rango no cuenta como consejo que cambia
+     * (se envía con un toque); desde aquí, «Aprobar y enviar». La D-7 no lo usa (su regla de
+     * material es `cambioMaterial`, motor/ciclo.ts). No mueve ninguna cifra del informe.
+     */
+    d2_ritmo_minimo_s: p(120, "ausente", "decisión del dueño (1-dic): menos de 2 min en los dos extremos no cambia el consejo", { propuesta: true, rango_editable: { min: 0, max: 600 } }),
   },
   R11: {
     mg_max_toma: p(200, "alta", "EFSA 2015", { rango_editable: { min: 0, max: 200 } }),
@@ -406,6 +413,18 @@ export const PARAMETROS_POR_DEFECTO = {
     agua_fria_c: p(15.9, "baja", "CT3: neopreno obligatorio a 15,9 °C o menos; Barwood 2018", { rango_editable: { min: 10, max: 20 } }),
     /** CX3/CX4: con espera larga, reactivar tantos minutos en los 5–10 previos. */
     reactivar_min: p<Rango>({ min: 2, max: 5 }, "baja", "CX3/CX4: Spitz 2014; McGowan 2016 y 2017", { rango_editable: { min: 0, max: 10 } }),
+    /**
+     * El TROTE suave del calentamiento (Z1–Z2, CA1–CA5), tanto por ciento más lento
+     * que su ritmo de MARATÓN equivalente (el de su carrera llevado a 42,195 km con
+     * Riegel, `R7.k_riegel`): `troteDelCalentamiento`. Lo usa «mi hotel» para el
+     * tiempo trotando hasta la salida.
+     */
+    trote_pct: p<Rango>(
+      { min: 12, max: 25 },
+      "muy_baja",
+      "inferencia: el ritmo «fácil» de Daniels va ~13–21 % más lento que el de maratón (calculadora VDOT: 5K en 20:00 → maratón 4:32/km, fácil 5:06–5:28/km); el trote del calentamiento, en ese extremo o más suave",
+      { propuesta: true, rango_editable: { min: 0, max: 60 } },
+    ),
   },
 };
 

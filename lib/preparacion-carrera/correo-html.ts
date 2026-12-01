@@ -21,7 +21,7 @@ import { correoDeEntrega, correoDeEntregaDeLaGuia, type Correo, type DatosDelCor
 import { fotosDeLaCarrera } from "./fotos-de-la-guia";
 import type { FotoDeLaGuia } from "./guia-carrera";
 import { fmtFecha } from "./informe";
-import type { FotoDeLaCarrera, SeccionDelInforme } from "./modelo";
+import { rutaDelFormularioPublico, type FotoDeLaCarrera, type SeccionDelInforme } from "./modelo";
 import { distanciaDeLaCarrera } from "./motor/redaccion";
 import { estaVisible, type ClaveDeSeccion } from "./motor/secciones";
 import { diasEntre } from "./reglas";
@@ -297,6 +297,8 @@ export interface CorreoParaVer {
 
 interface DatosParaVer {
   base: string;
+  /** La dirección del formulario público del entrenador («borja», la 49); sin ella, el pie va sin enlace a la página. */
+  entrenador?: string | null;
   carrera: CarreraDelCorreo;
   responsable: string | null;
   hoy: string;
@@ -305,12 +307,13 @@ interface DatosParaVer {
 
 function datosDelCorreo(o: DatosParaVer, responsable: string): DatosDelCorreo {
   const base = o.base.replace(/\/$/, "");
+  const pagina = rutaDelFormularioPublico(o.entrenador, o.carrera.clave);
   return {
     para: "{su correo}",
     carrera: o.carrera.nombre,
     responsable,
     contacto: "{CONTACTO}",
-    paginaUrl: `${base}/preparar/${o.carrera.clave}`,
+    paginaUrl: pagina ? `${base}${pagina}` : null,
     privacidadUrl: `${base}/privacidad#preparar-carrera`,
     enlacePersonalUrl: `${base}/preparar/mis-datos/{enlace}`,
   };

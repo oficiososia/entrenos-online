@@ -1,5 +1,4 @@
 /* ESPEJO de entrenos-atleta/components/preparacion-carrera/informe-impreso.module.css — idéntico. Nace en Nexo; lo vigila `npm run espejo:check` del atleta (COPIAS_EN_EL_ENTRENADOR). */
-/* ORIGINAL; entrenos-online/components/preparacion-carrera/informe-impreso.module.css es su ESPEJO idéntico (`COPIAS_EN_EL_ENTRENADOR`, `npm run espejo:check`). */
 /*
  * EL INFORME DE CARRERA en papel (A4) y en pantalla. Siempre en CLARO
  * (`color-scheme: light`): es un documento para imprimir y guardar en PDF,
@@ -72,6 +71,13 @@
 }
 
 .marca {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+/* El logo de Nexo (`NexoLogo`, nunca «Nexo» escrito) y, al lado, el nombre de la pieza. */
+.marca > span:last-child {
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.08em;
@@ -79,8 +85,18 @@
   color: var(--laton);
 }
 
-.marca span {
-  color: var(--tinta);
+/* Su firma en primera persona, al cierre (C5: la voz del entrenador). */
+.firma {
+  margin: 4px 0 0;
+  padding: 10px 14px;
+  border-left: 3px solid var(--laton);
+  background: var(--laton-suave);
+  font-size: 13px;
+}
+
+.firma strong {
+  display: block;
+  margin-top: 2px;
 }
 
 .acciones {

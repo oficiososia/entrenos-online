@@ -13,7 +13,7 @@ import {
   leerSolicitudesDeMisAtletas,
   type FilaDeLaBandeja,
 } from "./queries";
-import { cuentasPorGrupo, esPendiente, estaEnElGrupo, filasDeLaBusqueda, filasDelGrupo, llegoALaPersona, pestanaDe, porEnviarPorCorreo } from "./bandeja";
+import { cuentasPorGrupo, esPendiente, estaEnElGrupo, filasDeLaBusqueda, filasDelGrupo, llegoALaPersona, pestanaDe, porEnviarPorCorreo, viaDeLaEntrega } from "./bandeja";
 
 // La fase de la bandeja la prueba `ciclo.test.ts` (vive en `motor/ciclo.ts`); aquí, las pestañas.
 describe("lo pendiente (D10)", () => {
@@ -159,6 +159,25 @@ describe("las lecturas", () => {
     });
     const r = await leerBandeja(c, "2026-11-29");
     expect(r).toMatchObject({ ok: true, datos: [{ id: "i1", fase: "entregado", canales: ["nexo"] }] });
+  });
+
+  it("migración 44: «Marcar como enviado por correo» llega y sale en «Entregados» como «Correo (lo envió el entrenador)»", async () => {
+    expect(llegoALaPersona("correo", "enviado_por_entrenador")).toBe(true);
+    expect(viaDeLaEntrega("correo", "enviado_por_entrenador")).toBe("correo_del_entrenador");
+    expect(viaDeLaEntrega("correo", "ok")).toBe("correo");
+    expect(viaDeLaEntrega("pdf", "ok")).toBe("pdf");
+
+    const { c } = cliente({
+      informes_carrera: { data: [{ id: "g1", athlete_id: null, coach_id: "c1", catalogo_id: "k1", estado: "listo", version: 1, tipo: "guia", entregado_at: "2026-12-01T12:00:00Z", entradas: {} }], error: null },
+      informes_carrera_versiones: { data: [{ informe_id: "g1", n: 1, estado: "entregada", motivo: "solicitud", aprobacion: "manual" }], error: null },
+      informes_carrera_enmiendas: { data: [], error: null },
+      informes_carrera_entregas: { data: [{ informe_id: "g1", version_n: 1, canal: "correo", resultado: "enviado_por_entrenador" }], error: null },
+      carreras_catalogo: { data: [{ id: "k1", nombre: "Maratón de Sevilla", fecha: "2026-12-04", ciudad: "Sevilla" }], error: null },
+    });
+    const r = await leerBandeja(c, "2026-12-01");
+    expect(r).toMatchObject({ ok: true, datos: [{ id: "g1", fase: "entregado", canales: ["correo_del_entrenador"] }] });
+    if (!r.ok) throw new Error("bandeja");
+    expect(porEnviarPorCorreo(r.datos[0]!)).toBe(false);
   });
 
   it("«por enviar»: aprobado y por correo (una petición o una guía) hasta que lo marca; un atleta o un externo, no", () => {

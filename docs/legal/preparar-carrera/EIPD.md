@@ -24,6 +24,10 @@
 > R-13; riesgos nuevos **R-26** (correo de un tercero en «Avisos de Nexo») y **R-27** (peticiones
 > falsas directas a la bandeja del entrenador).
 >
+> **Revisión del 1-dic-2026 («mi hotel», [`VALIDACION-DATOS.md`](VALIDACION-DATOS.md) §13).** La
+> persona puede decir dónde duerme la noche antes: solo un punto a ~100 m, nunca el texto, que se
+> busca en Nominatim (Fundación OpenStreetMap, Reino Unido). Cambian §2 y §3; riesgo nuevo **R-28**.
+>
 > Marcas: ⚖️ **AB-nn** abogado · 🟧 **DU-nn** dueño o responsable · **[VERIFICAR]**.
 > Métodos seguidos: AEPD, *Gestión del riesgo y evaluación de impacto en tratamientos
 > de datos personales* (2021) y *Lista de tipos de tratamientos que requieren EIPD*
@@ -59,6 +63,7 @@ la EIPD tiene que firmarse con esa elección.
 (30-nov: sustituye al flujo con doble confirmación del 27-nov)
 Página pública (sin cuenta, Vercel)
   ├─ formulario: carrera · objetivo · nivel en bandas · hidratos ya probados · cafeína y productos
+  │              · [dónde duerme la noche antes, opcional: texto ─► Nominatim ─► solo el punto ~100 m]
   │              · declaración de edad · casilla de condiciones · D-7 (marcada)
   │              · [(a) aviso por correo: solo cuando haya enviador] · [Avisos de Nexo, 18+, aparte]
   ├─ trampa + hora firmada + BotID + límites (IP 3/h·6/día, global 30/h·120/día) ──► función que valida
@@ -69,6 +74,8 @@ El entrenador lo prepara ─► motor de REGLAS (cifras con fuente; brief de hid
             ─► Anthropic (Claude): solo carrera + bandas + cifras/marcadores (sin identidad ni salud)
             ─► lo revisa y aprueba ─► informe en el enlace personal (imprimir o guardar en PDF)
 D-7: cron ─► Open-Meteo (coordenada de la CARRERA) ─► reglas ─► informe nuevo en el enlace
+Con el punto del alojamiento: al generar ─► Overpass (caja ≥ 2,4 km, no el punto) ─► trayectos y
+            tiendas en el informe; ni a la IA ni a la guía · el texto escrito no se guarda
 Avisos de Nexo ─► destinatarios_comerciales (correo, carrera; SIN VERIFICAR) ─► nada comercial
             hasta que confirme (primer correo = confirmación, cuando haya proveedor)
 Purga diaria: 30 días tras la carrera (máx. 12 meses) · contacto sin verificar con su petición
@@ -83,14 +90,14 @@ Chat de Nexo: pregunta ─► puerta de salud (si es de salud: se guarda «[preg
 
 | Pregunta | Respuesta |
 |---|---|
-| ¿Cada dato es necesario? | Tabla de `REGISTRO.md` §2.1. Correo, carrera, objetivo y nivel: sí. Nombre: opcional. **Peso, sexo, fecha de nacimiento e historial digestivo: no** (el peso solo sirve para la carga previa en g/kg, que se puede dar por tramos; el historial digestivo se sustituye por «hidratos ya probados en entreno») |
+| ¿Cada dato es necesario? | Tabla de `REGISTRO.md` §2.1. Correo, carrera, objetivo y nivel: sí. Nombre: opcional. **1-dic:** dónde duerme, **opcional** y solo como punto a ~100 m (lo que hace falta para medir un camino a pie), nunca la dirección. **Peso, sexo, fecha de nacimiento e historial digestivo: no** (el peso solo sirve para la carga previa en g/kg, que se puede dar por tramos; el historial digestivo se sustituye por «hidratos ya probados en entreno») |
 | ¿Se podría hacer con menos? | Sí, y es la versión A. A la IA no le hace falta saber quién es la persona: recibe la carrera y cifras ya calculadas |
 | ¿Base jurídica adecuada? | 6.1.b para el informe; 6.1.a + LSSI 21.1 para los comerciales, separados; 9.2.a solo si B |
 | ¿Plazos proporcionados? | ~~72 h sin confirmar~~ (30-nov: ya no hay); 30 días tras la carrera, máx. 12 meses; comerciales 12 meses o baja, y sin verificar, con su petición; prueba bloqueada 3 años ⚖️ **AB-07** |
 | ¿Información? | Por capas (LOPDGDD art. 11; AEPD, *Guía para el cumplimiento del deber de informar*; WP260 rev.01): primera capa en el formulario, segunda en la política (`TEXTOS.md` §1 y §5) |
 | ¿Derechos sin cuenta? | Enlace personal ~~en cada correo~~ (30-nov: en la pantalla de éxito) para ver, descargar, borrar, quitar la D-7 y retirar Avisos de Nexo, y el correo de contacto para lo demás; respuesta en un mes (art. 12.3). Si pierde el enlace, art. 11.2 (se le dice) |
 | ¿Opinión de los interesados (art. 35.9)? | No procede consulta formal; propuesta: probar los textos con 3-5 atletas antes de abrir |
-| ¿Transferencias? | EE. UU. con DPF o cláusulas tipo **[VERIFICAR por proveedor]**. **Anthropic:** Anthropic Ireland, Limited, con envío a Anthropic, PBC por **cláusulas tipo, módulo 3** (no DPF); seudonimizado y sin salud; la evaluación de la transferencia (Recomendaciones CEPD 01/2020) en `VALIDACION-DATOS.md` §4 |
+| ¿Transferencias? | **1-dic:** Reino Unido (Nominatim, destinatario, solo el texto del alojamiento sin nada de la persona) con **adecuación** (art. 45, hasta el 27-12-2031). EE. UU. con DPF o cláusulas tipo **[VERIFICAR por proveedor]**. **Anthropic:** Anthropic Ireland, Limited, con envío a Anthropic, PBC por **cláusulas tipo, módulo 3** (no DPF); seudonimizado y sin salud; la evaluación de la transferencia (Recomendaciones CEPD 01/2020) en `VALIDACION-DATOS.md` §4 |
 
 ## 4. Riesgos y medidas (art. 35.7.c y d)
 
@@ -125,6 +132,7 @@ producto (lo construye un agente) · **D** dueño o responsable · **A** abogado
 | **R-25** | **El peso escrito en la calculadora sale del dispositivo por error** (un formulario, la analítica, un informe de errores, la URL o el almacenamiento del navegador) | Baja | Media | El cálculo es puro y en el navegador (`cargaConMiPeso`, `calculadora-de-carga.tsx`); el campo **fuera de todo `<form>`**, **sin `name`** y con `autocomplete="off"`; estado solo en memoria; no se precarga de `body_weight_kg`; **test** que escribe 70 y espía `fetch`, XHR, `sendBeacon`, WebSocket, `localStorage`, `sessionStorage`, cookies, IndexedDB, el envío de formularios y la URL (`calculadora-de-carga.test.tsx`); el chat no calcula con un peso escrito (puerta de salud); **nada de analítica** en la app del atleta (`@vercel/analytics` solo está en la del entrenador); solo a mayores de edad | P | **Bajo** |
 | **R-26** | **Correo de un tercero en «Avisos de Nexo»** (30-nov, sin verificar al pedir): se guarda el correo de alguien que no lo pidió y, si se le escribe, recibe publicidad que no autorizó (LSSI 21.1; RGPD 7.1) | Media | Baja | **Nada comercial sin `correo_verificado_at`**; el primer correo es una confirmación neutra, una vez, y sin respuesta en 72 h se borra; el contacto sin verificar **se borra con su petición** (o a los 12 meses); solo correo y carrera, aparte del informe; solo 18+ (`VALIDACION-DATOS.md` §12.3) | P | **Bajo** |
 | **R-27** | **Peticiones falsas directas a la bandeja del entrenador** (30-nov, sin confirmación): lo inundan o gastan su tiempo y el tope de IA | Media | Baja | Topes más bajos (IP 3/h y 6/día; global 30/h y 120/día; correo 3/día), BotID, trampa y hora firmada; la IA solo cuando el entrenador lo prepara; error genérico al bot | P | **Bajo** |
+| **R-28** | **Dónde duerme la persona** (1-dic, «mi hotel»): para quien corre en su ciudad, el punto es casi **su casa**; que se filtre, que lo vea quien no debe, o que el texto escrito (con piso, puerta o algo de salud, como un hospital) llegue a un tercero | Baja | Media | **Opcional** y plegado; se guarda **solo** el punto con 3 decimales (la base rechaza más precisión o cualquier campo más, `private.hotel_valido`); el texto **ni se guarda ni se registra**; a **Nominatim** va solo el texto, desde nuestro servidor, sin nada de la persona, y **solo cuando pulsa «Buscar»** (nunca al teclear; con trampa, hora firmada, BotID y tope por huella de IP; 1-dic tarde, `VALIDACION-DATOS.md` §13.8); vuelven puntos ya redondeados; el mapa para ajustarlo es nuestro (sin teselas de terceros); **al enviar viaja solo el punto**; la etiqueta pide «sin piso ni puerta»; a Overpass, una caja de ≥ 2,4 km; **no va a la IA**, ni a la guía, ni al chat, ni a la página de animadores; lo ve solo su entrenador; se borra con el informe; nombrado en la primera capa y en la política (§6 y §14) | P | **Bajo** |
 
 ## 5. La IA, en concreto (AEPD, *Adecuación al RGPD de tratamientos que incorporan IA*)
 

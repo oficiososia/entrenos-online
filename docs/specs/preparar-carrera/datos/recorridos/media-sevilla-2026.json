@@ -1,0 +1,147 @@
+[
+  {
+    "clave": "media-sevilla",
+    "nota": "Edición del 13-dic-2026. Sin tabla oficial km→calle: «Horarios de paso» sigue en «Próximamente» (leído el 01-12-2026). Puntos leídos del plano oficial del circuito («mms26-circuito-13-dic», página del circuito, cabecera «CIRCUITO XXXII EDICIÓN 13 DICIEMBRE 2026 · PENDIENTE DE HOMOLOGACIÓN»), que marca los PKM 1 a 21 sobre el trazado y trae el viario en orden (64 tramos, de «La Salida se dispone en Avenida de la Palmera» a «Meta (Glorieta de Buenos Aires)»). La calle de cada km es la del viario en la que cae la marca del plano, comprobada con la distancia por las calles desde el km anterior; leído el 01-12-2026. Km 1: en el giro de la Avenida de la Palmera a la Carretera de Su Eminencia (Glorieta Plus Ultra), antes de subir por Manuel Siurot. Km 5: en la Glorieta Juan Besteiro (así en el viario; en OSM «Glorieta Julián Besteiros»), donde Juan Antonio Cavestany gira a José Laguillo. Km 7: junto al Arco de la Macarena. Km 9: Glorieta José Luis Manzanares Japón (Ingenieros), el giro al Camino de los Descubrimientos. Km 13: al norte del Puente de San Telmo (de ahí a Plaza de Cuba y el bucle de Los Remedios). Km 14: donde República Argentina sigue como Blas Infante (por la distancia desde el km 13, ya en Blas Infante). Km 15: en Alfredo Kraus, junto a la Glorieta de la Oliva. Km 16: Puente de los Remedios. Km 17: Paseo de Roma (en OSM «Avenida de Roma»), al volver al Paseo de las Delicias tras La Rábida y Palos de la Frontera. Km 18: Paseo de Colón (en OSM «Paseo de Cristóbal Colón»). Km 19: Plaza Nueva. Km 20: al final de San Fernando, en la Glorieta Don Juan de Austria (en OSM «Plaza Don Juan de Austria»); San Fernando es en OpenStreetMap un área peatonal sin vía por la que trazar, así que el punto se pone en la glorieta, unos 100 m más allá. Km 21: Paseo de las Delicias, justo antes de la meta. Salida: el viario dice Avenida de la Palmera; el plano la pone en la Palmera, al norte del Estadio Benito Villamarín (no da el punto exacto). El reglamento 2026 dice aún «La Salida y la Meta se encuentran situadas en el Paseo de las Delicias»; la página del circuito (posterior, para el 13-dic) manda. Cuatro PASOS del viario sin marca de km (8,45 Glorieta Luis de Lezama; 15,3 Virgen de Luján; 16,5 La Rábida; 19,3 Avenida de la Constitución): su km es una estimación mía a escala del plano, NO una cifra oficial, y solo sirve para que la línea vaya por esas calles y no ataje (sin ellos atajaba por el Camino de los Descubrimientos, la Avenida Flota de India, el Paseo de las Delicias y el barrio de Santa Cruz).",
+    "disciplinas": {
+      "carrera": {
+        "reconstruccion": {
+          "fuente_url": "https://deporticket.blob.core.windows.net/awebs/medio-maraton-de-sevilla/mms26-circuito-13-dic-639317163707769762.webp",
+          "cita": "Plano oficial del circuito del 13-dic-2026 con los PKM 1 a 21 y el viario en orden (página del circuito: https://www.mediomaratondesevilla.es/mms-circuito)",
+          "distancia_km": 21.0975,
+          "radio_m": 7000,
+          "puntos": [
+            {
+              "km": 0,
+              "calle": "Avenida de la Palmera",
+              "en": "salida"
+            },
+            {
+              "km": 1,
+              "calle": "Carretera de Su Eminencia"
+            },
+            {
+              "km": 2,
+              "calle": "Avenida Manuel Siurot"
+            },
+            {
+              "km": 3,
+              "calle": "Avenida de la Borbolla"
+            },
+            {
+              "km": 4,
+              "calle": "Calle Juan de Mata Carriazo"
+            },
+            {
+              "km": 5,
+              "calle": "Glorieta Juan Besteiro",
+              "osm": [
+                "Glorieta Julián Besteiros"
+              ]
+            },
+            {
+              "km": 6,
+              "calle": "Avenida María Auxiliadora",
+              "osm": [
+                "Calle María Auxiliadora"
+              ]
+            },
+            {
+              "km": 7,
+              "calle": "Muñoz León"
+            },
+            {
+              "km": 8,
+              "calle": "Glorieta de Isla Mágica"
+            },
+            {
+              "km": 8.45,
+              "calle": "Glorieta Luis de Lezama",
+              "osm": [
+                "Rotonda Luis de Lezama"
+              ],
+              "nota": "paso del viario sin marca en el plano"
+            },
+            {
+              "km": 9,
+              "calle": "Glorieta José Luis Manzanares Japón"
+            },
+            {
+              "km": 10,
+              "calle": "Camino de los Descubrimientos"
+            },
+            {
+              "km": 11,
+              "calle": "Torneo"
+            },
+            {
+              "km": 12,
+              "calle": "Arjona"
+            },
+            {
+              "km": 13,
+              "calle": "Puente de San Telmo"
+            },
+            {
+              "km": 14,
+              "calle": "Avenida Blas Infante"
+            },
+            {
+              "km": 15,
+              "calle": "Alfredo Kraus"
+            },
+            {
+              "km": 15.3,
+              "calle": "Virgen de Luján",
+              "nota": "paso del viario sin marca en el plano"
+            },
+            {
+              "km": 16,
+              "calle": "Puente de Los Remedios"
+            },
+            {
+              "km": 16.5,
+              "calle": "La Rábida",
+              "nota": "paso del viario sin marca en el plano"
+            },
+            {
+              "km": 17,
+              "calle": "Paseo de Roma"
+            },
+            {
+              "km": 18,
+              "calle": "Paseo de Colón",
+              "osm": [
+                "Paseo de Cristóbal Colón"
+              ]
+            },
+            {
+              "km": 19,
+              "calle": "Plaza Nueva"
+            },
+            {
+              "km": 19.3,
+              "calle": "Avenida de la Constitución",
+              "nota": "paso del viario sin marca en el plano"
+            },
+            {
+              "km": 20,
+              "calle": "Glorieta Don Juan de Austria",
+              "osm": [
+                "Plaza Don Juan de Austria"
+              ]
+            },
+            {
+              "km": 21,
+              "calle": "Paseo de las Delicias"
+            },
+            {
+              "km": 21.0975,
+              "calle": "Paseo de las Delicias",
+              "en": "meta"
+            }
+          ]
+        }
+      }
+    }
+  }
+]

@@ -12,10 +12,12 @@
  *     la dirección de la persona no se guarda);
  *   · «Descargar PDF» (el que adjunta);
  *   · «Marcar como enviado por correo», que apunta la entrega con canal `correo`
- *     (resultado `ok`: la envió el entrenador), igual que «Marcar como entregado»
- *     con el PDF. Nada sale del servidor.
+ *     y resultado `enviado_por_entrenador` (la envió él, sin prueba de envío;
+ *     migración 44), igual que «Marcar como entregado» con el PDF. Nada sale
+ *     del servidor.
  * En la bandeja, mientras no lo marque, sale en «Aprobados» con «por enviar»
- * (`porEnviarPorCorreo`, `motor/bandeja.ts`). Lo monta `revision.tsx`.
+ * (`porEnviarPorCorreo`, `motor/bandeja.ts`); marcado, en «Entregados» con el
+ * canal «Correo (lo envió el entrenador)». Lo monta `revision.tsx`.
  */
 import { useRouter } from "next/navigation";
 import * as React from "react";

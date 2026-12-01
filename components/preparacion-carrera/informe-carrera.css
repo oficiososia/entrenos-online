@@ -647,8 +647,10 @@
   color: rgb(247 245 240 / 0.72);
 }
 
-.firma .logo {
-  color: var(--papel) !important;
+.firma .firma-voz {
+  font-size: 13px;
+  line-height: 1.4;
+  color: rgb(247 245 240 / 0.88);
 }
 
 /* ── En pantalla estrecha (el móvil), una columna ──────────────────────── */
@@ -882,4 +884,89 @@
 .informe .luz-datos {
   break-inside: avoid;
   page-break-inside: avoid;
+}
+
+/*
+ * ── SIN MEDIAS HOJAS VACÍAS (juicio 30-nov, el PDF de Carla: «La carrera» con el 60 %
+ * en blanco, la logística con una frase sola y la tabla en la hoja siguiente, «Días
+ * previos» y «Ritmo» a media hoja). Las reglas de antes siguen: ningún título huérfano,
+ * ninguna tabla partida, la portada con su número. Lo que cambia: lo que NO se parte
+ * mide menos (la banda con foto, la ficha, las cabeceras, el pie del mapa) para caber
+ * en lo que queda de hoja, y la línea de los DÍAS PREVIOS se parte por sus días (cada
+ * día entero) si no cabe: son días sueltos, no una tabla.
+ */
+.informe.a4 .capitulo + .capitulo {
+  margin-top: 22px;
+}
+
+.informe.a4 .capitulo .cabecera.con-foto {
+  min-height: 160px;
+}
+
+.informe.a4 .cabecera.compacta {
+  padding: 12px 0 6px;
+}
+
+.informe.a4 .compacta + .cuerpo {
+  padding-top: 10px;
+}
+
+.informe.a4 .capitulo-prueba .ficha > div {
+  padding: 5px 12px;
+}
+
+.informe.a4 .capitulo-prueba .ficha dd {
+  font-size: 11.5px;
+  line-height: 1.3;
+}
+
+/* El pie del mapa (la leyenda y los créditos) más apretado: el crédito entero sigue a la vista. */
+.informe.a4 .mapas-del-informe figcaption {
+  font-size: 8.5px !important;
+  line-height: 1.3 !important;
+}
+
+.informe .calendario .linea-tiempo {
+  break-inside: auto;
+  page-break-inside: auto;
+}
+
+/* Las líneas de tiempo, más juntas en A4 (el día D cabía por poco): la hora, el texto y su origen siguen a la vista. */
+.informe.a4 .linea-tiempo li {
+  row-gap: 10px;
+  padding: 5px 0;
+}
+
+/* Lo que no se parte: cada norma, la tabla hora a hora y el viento en el recorrido. */
+.informe .normas li,
+.informe .horas,
+.informe .viento-resumen {
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+
+/* Con las horas, el resumen en una fila: «10,5–15,5 °C» en una línea. */
+.informe.a4 .tiempo.con-horas .tiempo-celdas strong {
+  font-size: 19px;
+  white-space: nowrap;
+}
+
+/*
+ * «Tus tomas»: el hueco de arriba va DENTRO de su arranque (que no se parte). Si el
+ * arranque no cabe al pie de una hoja y salta a la siguiente, al pie no queda el
+ * borde de una tarjeta vacía.
+ */
+.informe.a4 .tomas {
+  padding-top: 0;
+}
+
+.informe.a4 .tomas-arranque {
+  padding-top: 14px;
+}
+
+/* Los días previos, si se parten: nunca un día solo arriba o abajo (el primero va con el segundo; el último, con el penúltimo). */
+.informe .calendario .linea-tiempo li:nth-child(2),
+.informe .calendario .linea-tiempo li:last-child {
+  break-before: avoid;
+  page-break-before: avoid;
 }

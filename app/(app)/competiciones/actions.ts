@@ -19,10 +19,14 @@ import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 
 import { requireCoach } from "@/lib/auth";
+import type { CandidatoDelHotel, PuntoDeReferencia } from "@/lib/preparacion-carrera/hotel/candidatos";
+import type { PlanoParaPintar } from "@/lib/preparacion-carrera/mapa/plano";
 import type { ModoD7 } from "@/lib/preparacion-carrera/motor/ciclo";
 import type { Canal } from "@/lib/preparacion-carrera/motor/queries";
 import {
   aprobar,
+  cambiarHotel,
+  candidatosDelHotel,
   cambiarParametro,
   cambiarRespuesta,
   cambiarRespuestas,
@@ -34,8 +38,10 @@ import {
   generarVersion,
   lanzar,
   mantenerEnmienda,
+  mapaDelHotel,
   nuevaVersion,
   ocultarSeccion,
+  quitarHotel,
   rechazar,
   reintentar,
   retirarEnmienda,
@@ -115,6 +121,32 @@ export async function cambiarRespuestaAction(informeId: string, n: number, clave
 export async function cambiarRespuestasAction(informeId: string, n: number, cambios: Record<string, unknown>): Promise<Resultado<Generada>> {
   const user = await requireCoach();
   return tras(await cambiarRespuestas(await cliente(), user.id, informeId, n, cambios, EN_SEGUNDO_PLANO), informeId);
+}
+
+/** «Mi hotel»: un punto, un enlace de un mapa o una dirección (se busca en el servidor y se guarda solo el punto). */
+export async function cambiarHotelAction(informeId: string, n: number, texto: string): Promise<Resultado<Generada>> {
+  const user = await requireCoach();
+  if (typeof texto !== "string" || texto.length > 500) return { ok: false, error: "Demasiado largo." };
+  return tras(await cambiarHotel(await cliente(), user.id, informeId, n, texto, EN_SEGUNDO_PLANO), informeId);
+}
+
+/** «Buscar» el hotel: hasta cinco sitios cerca de la carrera (no genera nada; lo escrito no se guarda). */
+export async function buscarCandidatosDelHotelAction(informeId: string, texto: string): Promise<Resultado<CandidatoDelHotel[]>> {
+  await requireCoach();
+  if (typeof texto !== "string" || texto.length > 500) return { ok: false, error: "Demasiado largo." };
+  return candidatosDelHotel(await cliente(), informeId, texto);
+}
+
+/** El mapita para confirmar y ajustar el hotel: la base propia de la carrera (sin terceros). */
+export async function mapaDelHotelAction(informeId: string): Promise<Resultado<{ planos: PlanoParaPintar[]; referencia: PuntoDeReferencia | null }>> {
+  await requireCoach();
+  return mapaDelHotel(await cliente(), informeId);
+}
+
+/** Quita el hotel que puso el entrenador (y genera otra versión). */
+export async function quitarHotelAction(informeId: string): Promise<Resultado<Generada>> {
+  const user = await requireCoach();
+  return tras(await quitarHotel(await cliente(), user.id, informeId, EN_SEGUNDO_PLANO), informeId);
 }
 
 export async function cambiarParametroAction(informeId: string, n: number, regla: string, clave: string, valor: number): Promise<Resultado<Generada>> {

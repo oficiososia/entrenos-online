@@ -249,19 +249,7 @@ async function unaD7(f: FilaParaRegenerar, dep: DependenciasDeLaD7, rpc: Rpc, ho
     // aprobada (`conLaProsaAprobada`); si así hay algo material (también una prosa que ya no vale), va a revisión
     // y solo entonces redacta la IA (lo va a leer el entrenador antes de que salga).
     const puedeSalirSola = !!lo && !!f.athlete_id && decisionDeLaD7(lo.d7_modo, false, lo) === "salir_sola";
-    const frenteALoEntregado = (base: EstructuraDelInforme) => {
-      // Nace sin las cifras de lo que el entrenador ocultó (como se aprobará: `aplicarEnmiendas`).
-      const nueva = lo ? sinLoDeLasOcultas(base, lo.enmiendas) : base;
-      const arrastre = lo ? arrastrar(lo.enmiendas, lo.estructura, nueva) : null;
-      const final = lo ? validacionFinal(nueva, lo.enmiendas) : null;
-      // Los textos se comparan como los verá la persona (con las enmiendas puestas) contra lo que tiene delante.
-      const cambios = cambiosEntreVersiones(lo ? lo.estructura : { entradas: e, cifras: cifrasDeLoEntregado(e, entradas) }, { ...nueva, secciones: (final?.estructura ?? nueva).secciones });
-      const { material, motivos } = cambioMaterial(cambios, {
-        conflictos: arrastre?.conflictos.length ?? 0,
-        rechazos: final ? Object.keys(final.validacion.rechazos).length + (final.validacion.entradasIaLimpias ? 0 : 1) : 0,
-      });
-      return { nueva, arrastre, final, cambios, material, motivos };
-    };
+    const frenteALoEntregado = (base: EstructuraDelInforme) => frenteALoEntregadoDe(base, lo, () => ({ entradas: e, cifras: cifrasDeLoEntregado(e, entradas) }));
     let p = await preparar(entradas, puedeSalirSola ? null : dep.redactor);
     let c = frenteALoEntregado(p.estructura);
     if (puedeSalirSola && lo) {
@@ -359,6 +347,27 @@ async function unaD7(f: FilaParaRegenerar, dep: DependenciasDeLaD7, rpc: Rpc, ho
     }
     throw err;
   }
+}
+
+/**
+ * La versión nueva FRENTE A LO ENTREGADO (con las enmiendas del entrenador):
+ * nace sin las cifras de lo que él ocultó, arrastra sus enmiendas (conflictos),
+ * pasa la validación final y dice qué cambió y si es material (D1). Sin lo
+ * entregado (`lo` null), compara con `sinLo()` y no arrastra nada. La usan la
+ * D-7 (aquí) y la previsión de D-2 (`prevision/pasada.ts`): un solo sitio.
+ */
+export function frenteALoEntregadoDe(base: EstructuraDelInforme, lo: LoEntregado | null, sinLo: () => Parameters<typeof cambiosEntreVersiones>[0]) {
+  // Nace sin las cifras de lo que el entrenador ocultó (como se aprobará: `aplicarEnmiendas`).
+  const nueva = lo ? sinLoDeLasOcultas(base, lo.enmiendas) : base;
+  const arrastre = lo ? arrastrar(lo.enmiendas, lo.estructura, nueva) : null;
+  const final = lo ? validacionFinal(nueva, lo.enmiendas) : null;
+  // Los textos se comparan como los verá la persona (con las enmiendas puestas) contra lo que tiene delante.
+  const cambios = cambiosEntreVersiones(lo ? lo.estructura : sinLo(), { ...nueva, secciones: (final?.estructura ?? nueva).secciones });
+  const { material, motivos } = cambioMaterial(cambios, {
+    conflictos: arrastre?.conflictos.length ?? 0,
+    rechazos: final ? Object.keys(final.validacion.rechazos).length + (final.validacion.entradasIaLimpias ? 0 : 1) : 0,
+  });
+  return { nueva, arrastre, final, cambios, material, motivos };
 }
 
 /**

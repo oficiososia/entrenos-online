@@ -19,6 +19,7 @@ import {
   TEXTOS_DEL_TIEMPO,
   textosDeLasSecciones,
 } from "./guia-textos";
+import { enlaceParaElGrupo, PASALA_A_TU_GRUPO } from "./guia-textos";
 import type { SeccionDelInforme } from "./modelo";
 import { SEPARADOR_DE_PIEZAS } from "./motor/secciones";
 
@@ -82,8 +83,8 @@ describe("el cierre: la llamada y el contacto del entrenador (30-nov)", () => {
   });
 
   it("con el formulario público encendido (solo https://), el enlace; uno inventado o inseguro no entra", () => {
-    const l = llamadaDelCierre({ contacto: null, formulario: "https://nexo.example.es/preparar/maraton-valencia", oleadas: true });
-    expect(l.enlace).toBe("https://nexo.example.es/preparar/maraton-valencia");
+    const l = llamadaDelCierre({ contacto: null, formulario: "https://nexo.example.es/preparar/borja/maraton-valencia", oleadas: true });
+    expect(l.enlace).toBe("https://nexo.example.es/preparar/borja/maraton-valencia");
     expect(l.accion).toBe("Déjame tus datos aquí y te lo preparo.");
     expect(enlaceDelFormulario("http://nexo.example.es/preparar")).toBeNull();
     expect(enlaceDelFormulario("javascript:alert(1)")).toBeNull();
@@ -112,5 +113,27 @@ describe("puntoCardinal (de dónde viene el viento)", () => {
   it("ocho puntos, con O de oeste", () => {
     expect([0, 44, 46, 90, 180, 225, 270, 315, 359].map(puntoCardinal)).toEqual(["N", "NE", "NE", "E", "S", "SO", "O", "NO", "N"]);
     expect(puntoCardinal(-90)).toBe("O");
+  });
+});
+
+describe("«Pásala a tu grupo» (F1): el mensaje para reenviar y sus textos", () => {
+  it("con el formulario: wa.me SIN número y el enlace tal cual dentro del mensaje", () => {
+    const enlace = "https://nexo.example.es/preparar/borja/maraton-valencia-2026";
+    const u = enlaceParaElGrupo({ carrera: "Maratón Valencia", entrenador: " Borja Langarica ", enlace })!;
+    expect(u.startsWith("https://wa.me/?text=")).toBe(true);
+    const texto = decodeURIComponent(u.slice("https://wa.me/?text=".length));
+    expect(texto).toBe(`La guía de Maratón Valencia, de Borja Langarica: recorrido, avituallamientos, tiempo y logística. El plan personal se pide aquí: ${enlace}`);
+    expect(decodeURIComponent(enlaceParaElGrupo({ carrera: "X", entrenador: null, enlace })!)).toContain("La guía de X: recorrido");
+  });
+
+  it("sin formulario no hay mensaje (no se inventa un enlace)", () => {
+    expect(enlaceParaElGrupo({ carrera: "X", entrenador: "Borja", enlace: null })).toBeNull();
+  });
+
+  it("sus textos no traen frases prohibidas ni promesas de salud", () => {
+    for (const t of Object.values(PASALA_A_TU_GRUPO)) {
+      expect(buscarFrasesProhibidas(t, { hayCarga: false, hayPrevision: false }), t).toEqual([]);
+      expect(t).not.toMatch(/rendir|rendimiento|mejor marca|energ[ií]a|nutrici[oó]n/i);
+    }
   });
 });

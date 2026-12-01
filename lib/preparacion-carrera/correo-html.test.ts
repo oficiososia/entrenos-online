@@ -12,7 +12,7 @@ const D: DatosDelCorreo = {
   carrera: "Maratón <Valencia>",
   responsable: "Club de Prueba",
   contacto: "hola@ejemplo.es",
-  paginaUrl: "https://nexo.test/preparar/maraton-valencia",
+  paginaUrl: "https://nexo.test/preparar/borja/maraton-valencia",
   privacidadUrl: "https://nexo.test/privacidad#preparar-carrera",
   enlacePersonalUrl: "https://nexo.test/preparar/mis-datos/abc",
 };
@@ -65,7 +65,7 @@ const SECCIONES = [
   { clave: "gestion", titulo: "Ritmo y estrategia", texto: "5:10 /km", fuentes: [], visible: false },
   { clave: "dia_d", titulo: "El día D", texto: "…", fuentes: [] },
 ] as unknown as SeccionDelInforme[];
-const PARA_VER = { base: "https://nexo.test/", carrera: SEVILLA, responsable: "Club de Prueba", hoy: "2026-11-29", secciones: SECCIONES } as unknown as Parameters<typeof correoDeLaGuiaParaVer>[0];
+const PARA_VER = { base: "https://nexo.test/", entrenador: "borja", carrera: SEVILLA, responsable: "Club de Prueba", hoy: "2026-11-29", secciones: SECCIONES } as unknown as Parameters<typeof correoDeLaGuiaParaVer>[0];
 
 describe("correoDeEntregaParaVer: el de una petición, en la revisión", () => {
   const c = correoDeEntregaParaVer({ ...PARA_VER, fechaD7: "14 de febrero" });
@@ -75,6 +75,13 @@ describe("correoDeEntregaParaVer: el de una petición, en la revisión", () => {
     expect(c.para).toBe("{su correo}");
     expect(c.de).toContain("Club de Prueba");
     expect(c.html).toContain("https://nexo.test/preparar/informe/{enlace}");
+  });
+
+  it("el pie lleva la página del formulario de SU entrenador; sin dirección, sin enlace (nunca uno roto)", () => {
+    expect(c.texto).toContain(`Te escribimos porque pediste un informe de carrera en https://nexo.test/preparar/borja/${SEVILLA.clave}.`);
+    const sin = correoDeEntregaParaVer({ ...PARA_VER, entrenador: null, fechaD7: null });
+    expect(sin.texto).toContain("Te escribimos porque pediste un informe de carrera.");
+    expect(sin.texto).not.toContain(`/preparar/${SEVILLA.clave}`);
   });
 
   it("engancha: la foto con su crédito y alt, «Tu plan para…», la fecha, los días que faltan y lo que hay dentro", () => {

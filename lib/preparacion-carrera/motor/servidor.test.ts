@@ -557,13 +557,13 @@ describe("aprobar y entregar", () => {
     expect(llamadas[0]!.args).toMatchObject({ p_canal: "pdf", p_resultado: "ok" });
   });
 
-  it("correo: sin envío automático, lo apunta el entrenador cuando lo ha mandado él («ok», no «sin proveedor»)", async () => {
+  it("correo: sin envío automático, lo apunta el entrenador cuando lo ha mandado él («enviado_por_entrenador»: ni «ok» sin prueba ni «sin proveedor»)", async () => {
     const { c, llamadas } = clienteFalso({
       informes_carrera: [{ id: ID, etiqueta: "Pedro (WA)", catalogo_id: CATALOGO, estado: "pendiente", version: 1, entradas: {} }],
       informes_carrera_versiones: [{ informe_id: ID, n: 2, estado: "aprobada", motivo: "solicitud" }],
     });
-    expect(await entregar(c, ID, 2, ["correo"], dep())).toEqual({ ok: true, datos: [{ canal: "correo", resultado: "ok" }] });
-    expect(llamadas[0]!.args).toMatchObject({ p_canal: "correo", p_resultado: "ok" });
+    expect(await entregar(c, ID, 2, ["correo"], dep())).toEqual({ ok: true, datos: [{ canal: "correo", resultado: "enviado_por_entrenador" }] });
+    expect(llamadas[0]!.args).toMatchObject({ p_canal: "correo", p_resultado: "enviado_por_entrenador" });
   });
 });
 

@@ -4,9 +4,10 @@
  * motor (versiones, enmiendas, entregas) y de la petición o el rechazo del
  * expediente; nada se guarda aparte. Puro. Lo usa `app/(app)/competiciones/[id]`.
  */
+import { viaDeLaEntrega } from "@/lib/preparacion-carrera/motor/bandeja";
 import type { Enmienda, Entrega, Expediente, VersionLigera } from "@/lib/preparacion-carrera/motor/queries";
 
-import { CANAL, MOTIVO, PREGUNTA, RESULTADO, ROTULOS_DE_RESPUESTA } from "./etiquetas";
+import { MOTIVO, PREGUNTA, RESULTADO, ROTULOS_DE_RESPUESTA, VIA } from "./etiquetas";
 
 export interface FilaDelHistorial {
   clave: string;
@@ -87,9 +88,10 @@ export function filasDelHistorial(
       clave: `x${en.id}`,
       at: en.at,
       quien: quien(en.por),
-      que: `Entregada · ${enSuEnlace(en.canal) ? "En su enlace" : CANAL[en.canal]}`,
+      que: `Entregada · ${enSuEnlace(en.canal) ? "En su enlace" : VIA[viaDeLaEntrega(en.canal, en.resultado)]}`,
       version: en.version_n,
-      detalle: enSuEnlace(en.canal) && en.resultado === "sin_proveedor" ? "" : RESULTADO[en.resultado],
+      // El correo que mandó el entrenador ya lo dice el canal; el detalle, lo que falta: no hay prueba (migración 44).
+      detalle: enSuEnlace(en.canal) && en.resultado === "sin_proveedor" ? "" : en.resultado === "enviado_por_entrenador" ? "sin prueba de envío" : RESULTADO[en.resultado],
     });
   return filas.sort((a, b) => b.at.localeCompare(a.at));
 }
