@@ -9,7 +9,7 @@ import { esUuid } from "@/lib/grupo-chat/validar";
 import { politicaPrivacidadUrl } from "@/lib/intervals/oauth";
 import { todayIso } from "@/lib/periodization/utils";
 import { nombreVisibleDelEntrenador } from "@/lib/preparacion-carrera/guia-carrera";
-import { leerMapasDelA4 } from "@/lib/preparacion-carrera/mapa/mapas-del-a4";
+import { leerMapasDeLaFila } from "@/lib/preparacion-carrera/mapa/mapa-base-queries";
 import { versionVigente } from "@/lib/preparacion-carrera/motor/ciclo";
 import { leerExpediente, leerVersion, type VersionEntera } from "@/lib/preparacion-carrera/motor/queries";
 import { estructuraDe } from "@/lib/preparacion-carrera/motor/servidor";
@@ -55,8 +55,8 @@ export default async function ImprimirPage({ params }: { params: Promise<{ id: s
   }
 
   const d = x.destinatario;
-  // Los mapas del recorrido (MAPA-RECORRIDO.md), con el viento a SU paso (su salida y su ritmo): el mapa y «El tiempo y la luz».
-  const { a4: mapas, viento } = await leerMapasDelA4(supabase, { entradas: final.entradas, cifras: final.cifras });
+  // Los mapas del recorrido (MAPA-RECORRIDO.md), los mismos que Nexo; el viento a SU paso va en su plan de ritmo (`cifras.plan.ritmo_por_tramos`).
+  const mapas = await leerMapasDeLaFila(supabase, { entradas: final.entradas, cifras: final.cifras });
   return (
     <div className="mx-auto flex w-full max-w-[1000px] flex-col gap-4 px-4 py-4 sm:px-6">
       <ImprimirElInforme
@@ -76,7 +76,6 @@ export default async function ImprimirPage({ params }: { params: Promise<{ id: s
           entorno: final.entradas.entorno ?? null,
           atribucionDelTiempo: ATRIBUCION_OPEN_METEO,
           mapas,
-          viento,
           // El externo (sin cuenta) lleva en la portada su aviso de privacidad, con el código corto del informe.
           informeId: id,
           esExterno: d.tipo === "externo",

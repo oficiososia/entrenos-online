@@ -29,8 +29,10 @@
  * `--apply` se para (las columnas nuevas no existirían).
  *
  * IDEMPOTENTE: `upsert` por `clave`. Un producto igual no se toca; uno que
- * cambia se actualiza con lo del fichero (NUNCA `activo`: desactivar es del
- * entrenador). No borra nada. Un puesto cuyos km no coinciden con los de la
+ * cambia se actualiza con lo del fichero (sin `activo`). No borra nada. Lo
+ * único que toca `activo` es una entrada `{ clave, retirar: motivo }` del
+ * fichero: esa fila pasa a `activo = false` (nunca al revés: reactivar es
+ * del entrenador). Las versiones de los informes guardan su copia. Un puesto cuyos km no coinciden con los de la
  * ficha, o que la ficha no tiene, se INFORMA y no se toca; el `productos_ref`
  * de otros `da` se conserva.
  *
@@ -184,6 +186,7 @@ async function main(): Promise<void> {
   const verificados = p.filas.filter((f) => f.verificado).length;
   console.log(`· ${path.basename(F_PRODUCTOS)}: ${p.filas.length} productos (${verificados} verificados) · ${p.descartados.length} descartados`);
   for (const d of p.descartados) console.log(`    ! descartado #${d.n} ${d.nombre}: ${d.motivo}`);
+  for (const r of p.retirados) console.log(`    - a retirar #${r.n} ${r.clave}: ${r.motivo}`);
   console.log(`· ${path.basename(F_CARRERAS)}: ${c.carreras.length} fichas, ${c.carreras.reduce((n, x) => n + x.productos.length, 0)} puestos con producto`);
   if (SIN_BASE) {
     console.log("\n(--sin-base: no se ha mirado la base)");
@@ -243,6 +246,12 @@ async function main(): Promise<void> {
     const detalle = x.columnas.map((c) => (LARGAS.has(c) ? c : `${c} ${valor(x.antes[c])} → ${valor(x.fila[c as keyof FilaDeProducto])}`));
     console.log(`  ~ ${x.fila.clave}: ${detalle.join(" · ")}`);
   }
+  // Las que el fichero manda retirar: solo las que están en la base y siguen activas.
+  const retirar = p.retirados.filter((r) => existentes.get(r.clave)?.activo === true);
+  for (const r of p.retirados) {
+    const e = existentes.get(r.clave);
+    console.log(`  ${!e ? "! no está en la base:" : e.activo === true ? "- se desactiva:" : "= ya inactiva:"} ${r.clave}`);
+  }
 
   // En seco, los productos nuevos se enlazan con un marcador (su id saldrá del alta).
   const ids = new Map(leidos?.ids ?? []);
@@ -260,6 +269,11 @@ async function main(): Promise<void> {
     if (r.error) throw new Error(`Falló el alta de productos: ${r.error.code} ${r.error.message}`);
   }
   console.log(`\nEscritos ${escribir.length} productos (${nuevos.length} nuevos, ${cambian.length} actualizados).`);
+  if (retirar.length > 0) {
+    const r = await sb.from(TABLA_DE_PRODUCTOS).update({ activo: false }).in("clave", retirar.map((x) => x.clave)).eq("activo", true).select("clave");
+    if (r.error) throw new Error(`Falló la retirada: ${r.error.code} ${r.error.message}`);
+    console.log(`Desactivados ${r.data?.length ?? 0} productos: ${(r.data ?? []).map((x) => x.clave).join(", ")}.`);
+  }
   const releidos = await idsPorClave(sb);
   const fichas = await enlazarCarreras(sb, c.carreras, releidos?.ids ?? new Map(), true);
   console.log(`\nEscritas ${fichas} fichas del catálogo (productos_ref).`);

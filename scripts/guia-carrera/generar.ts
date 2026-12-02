@@ -14,6 +14,8 @@
  * nombre del perfil del entrenador o `--entrenador`) y el contacto
  * (`--whatsapp`, `--correo`; y `--contacto`, cómo pedirle el plan personal en el
  * cierre: lo que sigue a «Escríbeme», p. ej. «por Instagram, @club»;
+ * el nombre que la presenta: `--entrenador` manda; si no, el de su formulario
+ * público (la 50/51); si no, el de su perfil: `marcaDelEntrenador`, como la app;
  * sin él, «por privado»; `--formulario`, el enlace del formulario público DEL
  * ENTRENADOR de la guía, `/preparar/<su dirección>/<carrera>` en Nexo
  * (`NEXT_PUBLIC_ATHLETE_APP_URL`), armado de su dirección en la base (la 49);
@@ -49,11 +51,11 @@ import { join, resolve } from "node:path";
 
 import { chromium } from "@playwright/test";
 import type { FormatoDeLaGuia } from "@/components/preparacion-carrera/guia-carrera";
-import { enlaceDelFormularioPublico, leerFormularioDelEntrenador } from "@/lib/preparacion-carrera/formulario-del-entrenador";
+import { enlaceDelFormularioPublico, leerFormularioDelEntrenador, type FormularioDelEntrenador } from "@/lib/preparacion-carrera/formulario-del-entrenador";
 import { fotosDeLaCarrera } from "@/lib/preparacion-carrera/fotos-de-la-guia";
 import { guiaDeLaCarrera, marcaDelEntrenador, type EstructuraDeLaGuia } from "@/lib/preparacion-carrera/guia-carrera";
 import { ATRIBUCION_OPEN_METEO } from "@/lib/meteo/open-meteo";
-import { htmlDeLaGuia, PAGINA_DE_LA_GUIA } from "@/lib/preparacion-carrera/guia-html";
+import { HOJAS_QUE_DESBORDAN_JS, htmlDeLaGuia, PAGINA_DE_LA_GUIA } from "@/lib/preparacion-carrera/guia-html";
 import { recursosDeLaGuia } from "@/lib/preparacion-carrera/guia-recursos";
 import { abiertoEn } from "@/lib/preparacion-carrera/horario-osm";
 import { mapaBaseDe, type MapaBaseDeLaCarrera } from "@/lib/preparacion-carrera/mapa/base";
@@ -116,17 +118,25 @@ function altimetriaDeLaPasada(ruta: string, clave: string): AltimetriaDeLaCarrer
   return r ? altimetriaDe({ [CLAVE_EN_EXTRA]: Object.fromEntries(r.tramos.map((t) => [t.tramo, t.altimetria])) }) : null;
 }
 
-/** `--formulario`: el enlace del formulario público del entrenador de la guía, o null (y dice por qué). */
-async function elFormulario(coachId: string | null, clave: string): Promise<string | null> {
+/**
+ * El formulario público del DUEÑO del expediente (su dirección, si está
+ * encendido y su nombre; la 49/51), o null. Se lee siempre con `--informe`: su
+ * nombre presenta la guía aunque no se pida `--formulario`.
+ */
+async function elFormularioDe(coachId: string | null): Promise<FormularioDelEntrenador | null> {
+  return coachId ? leerFormularioDelEntrenador(clienteDeServicio(), coachId) : null;
+}
+
+/** `--formulario`: el enlace del formulario público del dueño de la guía, o null (y dice por qué, con el dueño). */
+function enlaceDelFormulario(coachId: string | null, f: FormularioDelEntrenador | null, clave: string): string | null {
   if (!coachId) {
     console.log("  · --formulario: sin --informe (o sin entrenador) no hay de quién: sin enlace");
     return null;
   }
-  const f = await leerFormularioDelEntrenador(clienteDeServicio(), coachId);
   const enlace = enlaceDelFormularioPublico(process.env.NEXT_PUBLIC_ATHLETE_APP_URL, f, clave);
   if (!enlace) {
     console.log(
-      `  · --formulario: ${!f ? "el entrenador no tiene dirección (formularios_publicos)" : !f.encendido ? `«${f.slug}» está APAGADO` : "falta NEXT_PUBLIC_ATHLETE_APP_URL (https://)"}: sin enlace`,
+      `  · --formulario: ${!f ? `el dueño de la guía (${coachId}) no tiene dirección en formularios_publicos` : !f.encendido ? `«${f.slug}» (el del dueño, ${coachId}) está APAGADO` : "falta NEXT_PUBLIC_ATHLETE_APP_URL (https://)"}: sin enlace`,
     );
   }
   return enlace;
@@ -172,9 +182,15 @@ async function main(): Promise<void> {
   console.log(`${foto.nombre} · ${foto.fecha ?? "sin fecha"} · tiempo ${estructura.cifras.clima?.origen ?? "sin datos"} · entorno ${estructura.entradas.entorno?.lugares.length ?? 0} lugares`);
 
   // 2. Lo del pintado: la marca, el GPX y las fotos.
-  const formulario = bandera("formulario") ? await elFormulario(coachId, foto.clave) : null;
-  const entrenador = marcaDelEntrenador(perfil, { nombre: arg("entrenador") ?? null, whatsapp: arg("whatsapp") ?? null, correo: arg("correo") ?? null, contacto_publico: arg("contacto") ?? null, enlace_formulario: formulario });
-  console.log(`  · presentada por: ${entrenador.nombre ?? "(sin nombre)"}${perfil?.display_name ? " (de su perfil)" : ""}`);
+  const delDueno = await elFormularioDe(coachId);
+  const formulario = bandera("formulario") ? enlaceDelFormulario(coachId, delDueno, foto.clave) : null;
+  const porArgumento = arg("entrenador")?.trim() || null;
+  const entrenador = marcaDelEntrenador(
+    { display_name: perfil?.display_name ?? null, nombre_del_formulario: delDueno?.nombre ?? null },
+    { nombre: porArgumento, whatsapp: arg("whatsapp") ?? null, correo: arg("correo") ?? null, contacto_publico: arg("contacto") ?? null, enlace_formulario: formulario },
+  );
+  const deDonde = porArgumento ? "--entrenador" : delDueno?.nombre ? "de su formulario" : perfil?.display_name ? "de su perfil" : null;
+  console.log(`  · presentada por: ${entrenador.nombre ?? "(sin nombre)"}${deDonde && entrenador.nombre ? ` (${deDonde})` : ""}`);
   if (!entrenador.whatsapp && !entrenador.correo) console.log("  · sin --whatsapp ni --correo: el cierre no lleva botón de contacto");
   const ruta = arg("gpx") ? leerGpxOficial(resolve(arg("gpx")!)) : null;
   const delCatalogo = informe ? await loDelCatalogo(foto.clave, foto.edicion) : { altimetria: null, mapaBase: null };
@@ -190,7 +206,10 @@ async function main(): Promise<void> {
   // El PDF se reparte sin fecha y llega días después: sin «faltan N días» salvo que se pida (`--con-dias`).
   const guia = guiaDeLaCarrera(estructura, { hoy, ruta, altimetria, mapaBase, abiertoEn, fotos, entrenador, cuentaAtras: bandera("con-dias") });
   console.log(`  · cierre: «${guia.contacto.llamada.accion}»${guia.contacto.llamada.enlace ? ` ${guia.contacto.llamada.enlace}` : ""}`);
-  console.log(`  · tiempo: ${guia.tiempo.origen ?? "sin datos"}, ${guia.tiempo.horas.length} horas${guia.tiempo.viento ? ` · viento: ${guia.tiempo.viento.resumen.join(" | ")}` : ""}`);
+  console.log(`  · tiempo: ${guia.tiempo.origen ?? "sin datos"}, ${guia.tiempo.horas.length} horas`);
+  console.log(
+    `  · ritmo por tramos: ${guia.recorrido.ritmo ? `${guia.recorrido.ritmo.tramos.length} tramos (viento: ${guia.recorrido.ritmo.viento})` : guia.carrera.triatlon ? "no (triatlón)" : !guia.duracion_tipica_min ? "no (sin duración típica)" : "no (llano y sin viento que marque)"}`,
+  );
   if (guia.ocultas.length > 0) console.log(`  · ocultas por el entrenador: ${guia.ocultas.join(", ")}`);
   const clave = `${foto.clave}-${foto.edicion}-${etiqueta}`;
 
@@ -220,9 +239,7 @@ async function main(): Promise<void> {
       const pagina = await navegador.newPage({ viewport: { width: F.px, height: Math.round((F.alto_mm / 25.4) * 96) }, deviceScaleFactor: formato === "movil" ? 2 : 1.5 });
       await pagina.setContent(html, { waitUntil: "load" });
       await pagina.evaluate(() => document.fonts.ready);
-      const desbordadas = await pagina.$$eval(".hoja", (hs) =>
-        hs.map((h) => ({ hoja: h.getAttribute("data-hoja"), sobra: Math.max(0, (h.querySelector(".hoja-dentro")?.scrollHeight ?? 0) + (h.classList.contains("sin-margen") ? 0 : (h.querySelector(".pie")?.clientHeight ?? 0)) - h.clientHeight) })).filter((x) => x.sobra > 2),
-      );
+      const desbordadas = (await pagina.evaluate(HOJAS_QUE_DESBORDAN_JS)) as Array<{ hoja: string | null; sobra: number }>;
       for (const d of desbordadas) console.warn(`  ! ${formato}: la hoja «${d.hoja}» desborda ${d.sobra} px`);
       await pagina.pdf({ path: `${base_}.pdf`, width: `${F.ancho_mm}mm`, height: `${F.alto_mm}mm`, printBackground: true, margin: { top: "0", right: "0", bottom: "0", left: "0" } });
       hechos.push(`${base_}.pdf`);

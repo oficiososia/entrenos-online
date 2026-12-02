@@ -92,7 +92,7 @@ describe("cargaConMiPeso", () => {
 
   it("solo R3 y R4: ni sodio, ni bebida, ni cafeína por kilo; y no cambia la versión de las reglas", () => {
     expect(Object.keys(cargaConMiPeso(70, P)!).sort()).toEqual(["r3", "r3_por_comida", "r4", "recortado"]);
-    expect(REGLAS_VERSION).toBe("pc-reglas-1.2");
+    expect(REGLAS_VERSION).toBe("pc-reglas-1.3");
   });
 });
 

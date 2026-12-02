@@ -94,18 +94,25 @@ export const TEXTOS_DEL_TIEMPO = {
   pie_de_las_horas: "Entre paréntesis, las rachas; la flecha, hacia dónde sopla.",
   lluvia_de_la_hora: "La lluvia es la de la hora anterior.",
   sin_lluvia: "Sin lluvia prevista en esas horas.",
-  viento: "El viento en el recorrido",
 } as const;
 
-/** Para quién vale el viento por tramos (una guía es igual para todos) y dónde se pinta. */
-export function referenciaDelViento(salida: string, duracion: string): string {
-  return `Para quien sale a las ${salida} y tarda ${duracion}. En el mapa del recorrido, los tramos de cara y a favor.`;
+/** El título de la hoja del plan de ritmo de la guía (la continuación de «El recorrido»). */
+export const TITULO_DEL_RITMO_DE_LA_GUIA = "El ritmo por tramos";
+
+/** «El tiempo» solo señala dónde está el viento por tramos: en la gráfica del ritmo (una gráfica, no un segundo sitio). */
+export const VIENTO_EN_EL_RITMO_DE_LA_GUIA = `El viento por tramos, a la hora de paso, va en «${TITULO_DEL_RITMO_DE_LA_GUIA}» (la hoja del recorrido): ya metido en el esfuerzo de cada tramo.`;
+
+/** La hoja del ritmo con el plan LLANO (un tramo, sin viento que marque): en vez de la clave de los %. */
+export function ritmoLlanoDeLaGuia(viento: "prevision" | "sin_prevision" | "sin_trazado"): string {
+  const nota = viento === "sin_prevision" ? " (sin contar el viento: aún no hay previsión)" : viento === "sin_trazado" ? " (sin contar el viento: falta la línea del recorrido)" : "";
+  return `Recorrido llano: con el mismo esfuerzo, el mismo ritmo de principio a fin${nota}.`;
 }
 
-/** Para quién vale en el informe PERSONAL: su salida y su llegada (su ritmo), y dónde se pinta (el A4, juicio 30-nov). */
-export function referenciaDelVientoPersonal(salida: string, llegada: string, oleada: number | null): string {
-  return `Con tu salida a las ${salida}${oleada !== null ? ` (oleada ${oleada})` : ""} y tu ritmo, llegando hacia las ${llegada}. En el mapa del recorrido, los tramos de cara y a favor.`;
+/** Para quién vale el viento por tramos (una guía es igual para todos). */
+export function referenciaDelViento(salida: string, duracion: string): string {
+  return `El viento, a la hora de paso de quien sale a las ${salida} y tarda ${duracion}.`;
 }
+
 
 /** Lo que dice el recuadro de la previsión del informe personal: SUS horas de carrera (el WBGT, el máximo de la mañana, el del motor). */
 export function horasDeLaPrevisionPersonal(salida: string, llegada: string, consultada: string | null): string {

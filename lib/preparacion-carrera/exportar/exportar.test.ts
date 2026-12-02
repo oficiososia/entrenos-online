@@ -3,9 +3,9 @@ import { describe, expect, it } from "vitest";
 
 import { cadenaFit, crcFit, escribirFit, fechaFit, ORIGEN_FIT_S } from "./fit";
 import { fondoDePantalla, nombreDelFondo, PANTALLAS, tamanoDelFondo, ZONA_SEGURA } from "./fondo";
-import { filaDeMuestra, mapasConDesnivel } from "./muestra-para-tests";
+import { filaConTramos, filaDeMuestra } from "./muestra-para-tests";
 import { claveDeFichero, hayAlgoQueLlevar, planParaLlevar, vaAlReloj } from "./plan-para-llevar";
-import { ALTO_MM, columnasDeTomas, enLotes, hojaDeLaPulsera, horaCorta, SOLAPA_MM, TALLAS, tamanoQueCabe, tirasDeLaPulsera, tirasDeRitmo, tirasDeTomas } from "./pulsera";
+import { ALTO_MM, columnasDeTomas, enLotes, hojaDeLaPulsera, horaCorta, ritmoDelPaso, SOLAPA_MM, TALLAS, TAM_RITMO_DEL_PASO, tamanoQueCabe, tirasDeLaPulsera, tirasDeRitmo, tirasDeTomas } from "./pulsera";
 import { BYTES, ficheroDelReloj, MAX_PASOS, mmPorSegundo, nombreCorto, pasosDelEntreno } from "./reloj";
 
 const plano = () => planParaLlevar(filaDeMuestra())!;
@@ -33,12 +33,12 @@ describe("planParaLlevar", () => {
     expect(p.puestos.find((x) => x.km === 23)!.da).toEqual(["agua", "isotonica", "solido"]);
   });
 
-  it("sin perfil, un tramo al ritmo parejo de R7; con perfil, los tramos del informe", () => {
+  it("sin plan de ritmo (versión de antes), un tramo al ritmo parejo de R7; con él, sus tramos", () => {
     const p = plano();
-    expect(p.por_desnivel).toBe(false);
+    expect(p.por_tramos).toBe(false);
     expect(p.tramos).toEqual([{ desde_km: 0, hasta_km: 42.195, tipo: "parejo", s_km: { rapido: 334, lento: 348 } }]);
-    const d = planParaLlevar(filaDeMuestra(), mapasConDesnivel)!;
-    expect(d.por_desnivel).toBe(true);
+    const d = planParaLlevar(filaConTramos())!;
+    expect(d.por_tramos).toBe(true);
     expect(d.tramos.map((t) => t.tipo)).toEqual(["llano", "subida", "llano"]);
   });
 
@@ -76,10 +76,29 @@ describe("la pulsera", () => {
     expect(columnasDeTomas(plano())).toHaveLength(12);
   });
 
-  it("con ritmo por desnivel, el ritmo va en cada columna y no en la cabecera", () => {
-    const [ritmo] = tirasDeRitmo(planParaLlevar(filaDeMuestra(), mapasConDesnivel)!, "M");
+  it("con el plan de ritmo, el ritmo va en cada columna y no en la cabecera", () => {
+    const [ritmo] = tirasDeRitmo(planParaLlevar(filaConTramos())!, "M");
     expect(ritmo!.svg).not.toContain("Ritmo 5:");
-    expect(ritmo!.svg).toContain("5:52–6:06");
+    expect(ritmo!.svg).toContain("6:02–06");
+  });
+
+  it("el ritmo de cada paso se lee impreso: ≥ 7 pt en todas las tallas, sin cambiar el largo de la tira", () => {
+    expect(ritmoDelPaso({ rapido: 362, lento: 366 })).toBe("6:02–06");
+    expect(ritmoDelPaso({ rapido: 358, lento: 364 })).toBe("5:58–6:04");
+    expect(ritmoDelPaso({ rapido: 334, lento: 334 })).toBe("5:34");
+    const p = planParaLlevar(filaConTramos())!;
+    // El ritmo más largo posible en todos los tramos: «10:58–11:04».
+    const largo = { ...p, tramos: p.tramos.map((t) => ({ ...t, s_km: { rapido: 658, lento: 664 } })) };
+    const PT_EN_MM = 25.4 / 72;
+    for (const plan of [p, largo])
+      for (const talla of ["S", "M", "L"] as const)
+        for (const t of tirasDeRitmo(plan, talla)) {
+          expect(t.svg).toContain(`width="${TALLAS[talla].largo_mm}mm"`);
+          const ritmos = [...t.svg.matchAll(/font-size="([\d.]+)" font-weight="700" fill="#222"/g)].map((m) => Number(m[1]));
+          expect(ritmos.length).toBeGreaterThan(0);
+          for (const tam of ritmos) expect(tam / PT_EN_MM).toBeGreaterThanOrEqual(7);
+          expect(Math.max(...ritmos)).toBe(TAM_RITMO_DEL_PASO);
+        }
   });
 
   it("si no caben las columnas, va en varias tiras iguales", () => {
@@ -165,9 +184,9 @@ describe("el .FIT", () => {
     for (const x of pasos) expect(new TextEncoder().encode(x.notas).length).toBeLessThan(BYTES.notas);
     for (const x of pasos) expect(new TextEncoder().encode(x.nombre).length).toBeLessThan(BYTES.nombre_paso);
     expect(pasos.reduce((s, p) => s + (p.hasta_km - p.desde_km), 0)).toBeCloseTo(42.195, 6);
-    const d = pasosDelEntreno(planParaLlevar(filaDeMuestra(), mapasConDesnivel)!);
+    const d = pasosDelEntreno(planParaLlevar(filaConTramos())!);
     expect(d.map((p) => p.desde_km)).toEqual([0, 5.5, 10, 12, 14.5, 15.5, 23, 28.3, 33.1, 37.1]);
-    expect(d.find((p) => p.desde_km === 12)!.nombre).toBe("Subida 5:52-6:06");
+    expect(d.find((p) => p.desde_km === 12)!.nombre).toBe("Subida 6:02-6:06");
   });
 
   it("nunca más pasos de los que aguanta el reloj", () => {

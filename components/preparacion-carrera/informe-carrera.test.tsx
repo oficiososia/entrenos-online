@@ -29,6 +29,7 @@ import { codigoCortoDelInforme, recuadroDePrivacidadDelExterno } from "@/lib/pre
 import { filasDeLasTomas as filasDeLasTomasPintadas, loQueLleva, textoDeLoQueLleva } from "@/lib/preparacion-carrera/pintar-tomas";
 import type { PlanDelInforme } from "@/lib/preparacion-carrera/plan";
 
+import { VIENTO_EN_TU_PLAN } from "./grafica-del-ritmo";
 import { GuiaCarrera } from "./guia-carrera";
 import { anchoEnEm, cifraParaLaPersona, ID_DEL_INFORME, InformeCarrera, lineasDePrivacidadDelExterno, pieDeCifra, tiempoEnHorasYMinutos, titularDelInforme, type DatosDelInformePersonal } from "./informe-carrera";
 
@@ -132,7 +133,7 @@ describe("InformeCarrera", () => {
   it("una sección sin texto ni bloque no sale (ni su cabecera vacía)", () => {
     const sinTexto = e.secciones.map((s) => (s.clave === "gestion" ? { ...s, texto: "" } : s));
     // «Ritmo y estrategia» tiene bloque desde pc-reglas-1.2 (los pasos): sin pasos, ni plan B, ni calentamiento, no queda nada.
-    const sinBloque = { ...e.cifras, plan: { ...e.cifras.plan!, pasos: [], plan_b: null, calentamiento: null } };
+    const sinBloque = { ...e.cifras, plan: { ...e.cifras.plan!, pasos: [], plan_b: null, calentamiento: null, ritmo_por_tramos: null } };
     expect(trozo(pintar(sinTexto, null, sinBloque), "gestion")).toBe("");
     // Con los pasos, sale aunque no tenga texto.
     expect(trozo(pintar(sinTexto), "gestion")).toContain('data-bloque="pasos"');
@@ -632,7 +633,8 @@ describe("el A4 de quien sale en una oleada", () => {
       ritmo: { ...plan.ritmo, tiempo_s: { rapido: 14112, lento: 14688 } },
     },
   };
-  const VIENTO = { kms: [], tramos: [], marcados: [], resumen: ["km 36–40 con viento de cara ~13 km/h hacia las 13:00"], maximo_kmh: 15, flojo: false };
+  /** El plan de ritmo con el viento de la previsión: lo que señala «El tiempo» (el viento va en la gráfica). */
+  const conVientoEnElPlan = { ...cifras, plan: { ...cifras.plan, ritmo_por_tramos: { ...plan.ritmo_por_tramos!, viento: "prevision" as const } } };
   const papel = (o: Partial<DatosDelInformePersonal> = {}) => renderToStaticMarkup(<InformeCarrera datos={{ ...datos(e.secciones, cifras), ...o }} marcaDePrueba={null} />);
 
   it("la portada lleva SU hora y su oleada («09:25 · tu salida (oleada 8)»), no la oficial; la oficial sigue en «La carrera»", () => {
@@ -645,8 +647,8 @@ describe("el A4 de quien sale en una oleada", () => {
     expect(pintar().slice(0, pintar().indexOf('class="flujo"'))).toMatch(/>salida</);
   });
 
-  it("«El tiempo y la luz»: SUS horas en la tabla (ni las 08:00 ni las 14:00), el recuadro de esas horas y el viento a su paso", () => {
-    const t = trozo(papel({ viento: VIENTO }), "tiempo");
+  it("«El tiempo y la luz»: SUS horas en la tabla (ni las 08:00 ni las 14:00), el recuadro de esas horas y el viento, solo señalado", () => {
+    const t = trozo(papel({ cifras: conVientoEnElPlan }), "tiempo");
     expect(t).toContain("En tus horas de carrera, de 09:25 a 13:30");
     expect(t).toContain("Hora a hora");
     expect(t).toContain("<strong>09:00</strong>");
@@ -657,11 +659,11 @@ describe("el A4 de quien sale en una oleada", () => {
     expect(t).toContain("15 km/h");
     expect(t).not.toContain("17 km/h");
     expect(t).toContain("68–81 %");
-    expect(t).toContain("El viento en el recorrido");
-    expect(t).toContain("km 36–40 con viento de cara ~13 km/h hacia las 13:00");
-    expect(t).toContain("Con tu salida a las 09:25 (oleada 8) y tu ritmo, llegando hacia las 13:30");
-    // Sin el viento (sin línea), la tabla igual; sin horas, el recuadro de siempre.
-    expect(trozo(papel(), "tiempo")).not.toContain("El viento en el recorrido");
+    // UNA gráfica (decisión del dueño, 1-dic): aquí no hay un segundo mapa del viento, solo dónde está.
+    expect(t).toContain(VIENTO_EN_TU_PLAN);
+    expect(t).not.toContain("El viento en el recorrido");
+    // Sin el viento en el plan (sin línea), la tabla igual; sin horas, el recuadro de siempre.
+    expect(trozo(papel(), "tiempo")).not.toContain(VIENTO_EN_TU_PLAN);
     const sinHoras = trozo(papel({ cifras: { ...cifras, clima: { ...cifras.clima, horas: [] } } }), "tiempo");
     expect(sinHoras).toContain("17 km/h");
     expect(sinHoras).not.toContain("Hora a hora");
@@ -686,8 +688,8 @@ describe("el papel sin medias hojas vacías (juicio 30-nov) y sin romper lo gana
     for (const s of [".tomas-tabla", ".informe .tabla-av", ".tomas-arranque", ".bloque-plan"]) expect(reglas(s)).toMatch(/break-inside:\s*avoid/);
   });
 
-  it("la tabla hora a hora, el viento y cada norma no se parten; los días previos sí, por sus días y nunca uno solo", () => {
-    for (const s of [".informe .horas", ".informe .viento-resumen", ".informe .normas li"]) expect(reglas(s)).toMatch(/break-inside:\s*avoid/);
+  it("la tabla hora a hora y cada norma no se parten; los días previos sí, por sus días y nunca uno solo", () => {
+    for (const s of [".informe .horas", ".informe .normas li"]) expect(reglas(s)).toMatch(/break-inside:\s*avoid/);
     expect(reglas(".informe .calendario .linea-tiempo")).toMatch(/break-inside:\s*auto/);
     expect(reglas(".informe .calendario .linea-tiempo li:last-child")).toMatch(/break-before:\s*avoid/);
     expect(reglas(".informe .calendario .linea-tiempo li:nth-child(2)")).toMatch(/break-before:\s*avoid/);

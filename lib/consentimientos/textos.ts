@@ -244,3 +244,14 @@ export function textoDeCasillaPublica(tipo: TipoDeCasillaPublica, responsable: s
 /** El botón del enlace personal que da de baja de los avisos de Nexo (TEXTOS.md §1.2 y §2.4): se guarda como retirada. */
 export const TEXTO_BAJA_COMERCIAL = "Darme de baja de los avisos de Nexo";
 
+/**
+ * LOS ENLACES A GOOGLE MAPS de los sitios del informe (`enlace-al-mapa.ts`), dichos
+ * en la primera capa del formulario público («Quién más los trata», TEXTOS §1.1) y en
+ * la política de Nexo («Preparar la carrera», junto a «Dónde te alojas»). Es
+ * TRANSPARENCIA (RGPD 5.1.a y 13), no un destinatario nuevo de nuestros datos: no
+ * enviamos nada a Google; lo abre su navegador si lo pulsa. Por eso NO sube ninguna
+ * versión (`VERSIONES`, `VERSIONES_CASILLA_PUBLICA`): VALIDACION-DATOS.md §13.9.
+ */
+export const ENLACES_A_GOOGLE_MAPS =
+  "Los sitios del informe llevan un enlace a Google Maps. Solo se abre si lo pulsas: tu navegador va entonces a Google, que trata tus datos con su propia política. En el enlace solo va el sitio (público), nunca tu hotel ni datos de tu informe; el PDF no se conecta a Google por sí solo.";
+

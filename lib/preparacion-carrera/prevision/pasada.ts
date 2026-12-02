@@ -243,6 +243,7 @@ async function unaPrevision(f: FilaParaLaPrevision, dep: DependenciasDeLaPrevisi
     cambios: c.cambios,
     motivos: c.motivos,
     ritmoMinimoS: parametrosCon(e.parametros).R10.d2_ritmo_minimo_s.valor,
+    ritmoMinimoSKm: parametrosCon(e.parametros).R10.d2_ritmo_tramo_minimo_s_km.valor,
   });
   const contenido: ContenidoDeLaPrevision = {
     fecha_carrera: fecha!,

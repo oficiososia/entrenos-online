@@ -76,7 +76,6 @@ import type { CambioMaterial, ComparacionConLaEntregada, DecisionDeLaD7, FaseDeL
 import type { Canal, Enmienda, VersionLigera } from "@/lib/preparacion-carrera/motor/queries";
 import type { ParametroEditable } from "@/lib/preparacion-carrera/motor/servidor";
 import type { PlanoParaPintar } from "@/lib/preparacion-carrera/mapa/plano";
-import type { VientoEnElRecorrido } from "@/lib/preparacion-carrera/viento-en-el-recorrido";
 import type { PlanDelInforme } from "@/lib/preparacion-carrera/plan";
 import { cn } from "@/lib/utils";
 import { textoDelFallo } from "@/lib/preparacion-carrera/motor/ciclo";
@@ -199,10 +198,8 @@ export interface DatosDeLaRevision {
   esExterno?: boolean;
   /** La URL absoluta de la política (`politicaPrivacidadUrl()`, del servidor), para ese aviso. */
   politicaPrivacidadUrl?: string | null;
-  /** Los mapas del recorrido del A4 (`leerMapasDelA4`, en el servidor, con el viento a su paso): los pinta como /imprimir. */
+  /** Los mapas del recorrido (`leerMapasDeLaFila`, en el servidor): los pinta como /imprimir. */
   mapas?: readonly PlanoParaPintar[] | null;
-  /** El viento en el recorrido a SU paso (`leerMapasDelA4`): sus tramos en «El tiempo y la luz» del A4. */
-  viento?: VientoEnElRecorrido | null;
   /** ¿Le llega por CORREO (una guía; una petición pública ya no, migración 41)? Lo manda el entrenador: «Para enviar tú» tras aprobar (decisión del dueño, 29-nov). */
   porCorreo?: boolean;
   /** ¿Está apuntado el envío por correo de la versión aprobada? */
@@ -924,7 +921,6 @@ export function Revision({
         entorno: w.entorno ?? null,
         atribucionDelTiempo: datos.atribucionDelTiempo ?? null,
         mapas: datos.mapas ?? null,
-        viento: datos.viento ?? null,
         informeId: datos.informeId,
         esExterno: datos.esExterno ?? false,
         politicaPrivacidadUrl: datos.politicaPrivacidadUrl ?? null,

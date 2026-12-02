@@ -796,11 +796,20 @@ function piezasDelInforme(plan: PlanDelInforme, carrera: CarreraDeLasPiezas): Re
   const r = plan.ritmo;
   if (r.aplica && m.ritmo && m.tiempo_previsto) {
     t.gestion.push(`${r.origen === "marca" ? "Por tu marca reciente" : "Por tu objetivo"}: ${m.tiempo_previsto} (${m.ritmo}).${r.incertidumbre_min ? ` En maratón cualquier predicción falla ${m.incertidumbre} o más.` : ""}`);
-    t.gestion.push("Primera mitad no más rápida que el rango; reparte parejo.");
+    t.gestion.push(
+      plan.ritmo_por_tramos?.aplica && !plan.ritmo_por_tramos.llano
+        ? "Reparte el esfuerzo parejo, no el ritmo: tu plan de ritmo va más lento donde sube o el viento pega de cara y más rápido donde baja o empuja."
+        : "Primera mitad no más rápida que tu ritmo; reparte parejo.",
+    );
     if (r.frenazo_tipico_pct) t.gestion.push(`En maratón popular la segunda mitad suele salir un ${coma(r.frenazo_tipico_pct.min, 1)}–${coma(r.frenazo_tipico_pct.max, 1)} % más lenta: salir rápido lo agrava.`);
     if (r.objetivo_mas_rapido_que_la_marca) t.gestion.push("Tu objetivo es más rápido que lo que da tu marca: háblalo con tu entrenador antes de salir a por él.");
     if (r.objetivo_mas_lento_que_la_marca) t.gestion.push("Tu objetivo es más lento de lo que indica tu marca reciente: el plan va a tu objetivo.");
-    if (r.ajuste_calor) t.gestion.push(`Calor previsto: el rango ya va ${fmtRango(r.ajuste_calor.pct, "%", 1)} más lento; en populares puede ser más.`);
+    if (r.ajuste_calor)
+      t.gestion.push(
+        r.origen === "objetivo"
+          ? `Calor previsto: lo esperable es ir un ${fmtRango(r.ajuste_calor.pct, "%", 1)} más lento que tu objetivo; en populares puede ser más. Si aprieta, el plan B.`
+          : `Calor previsto: tu meta ya va un ${fmtRango(r.ajuste_calor.pct, "%", 1)} más lenta; en populares puede ser más.`,
+      );
     const cada = plan.pasos?.find((p) => p.tipo === "km")?.km;
     if ((plan.pasos?.length ?? 0) > 1) t.gestion.push(`Lleva tus pasos${cada ? ` de cada ${coma(cada, 1)} km` : ""} y de la media: mira el reloj en cada uno, no en cada zancada.`);
     // El plan B (R8): una frase por clave, un sitio (`textoDelPlanB`).

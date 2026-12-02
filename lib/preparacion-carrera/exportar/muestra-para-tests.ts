@@ -7,7 +7,7 @@
  * puestos, con la forma de `cifras` de una versión entregada. Datos de la carrera y de
  * los productos, ninguno de la persona. Solo la usan los tests.
  */
-import type { FilaParaLlevar, MapaParaLlevar } from "./plan-para-llevar";
+import type { FilaParaLlevar } from "./plan-para-llevar";
 
 const paso = (km: number, tipo: "km" | "media" | "meta", rapido: number, lento: number, desde: string, hasta: string) => ({ km, tipo, tiempo_s: { rapido, lento }, hora: { desde, hasta } });
 const toma = (km: number, producto: number, cafeina_mg: number, min: number) => ({
@@ -99,19 +99,41 @@ export function filaDeMuestra(): FilaParaLlevar {
   };
 }
 
-/** Un perfil por desnivel con tres tramos (para el ritmo que cambia). */
-export const mapasConDesnivel: MapaParaLlevar[] = [
-  {
-    clave: "carrera",
-    perfil_por_tramos: {
-      ritmo: {
-        aplica: true,
-        tramos: [
-          { desde_km: 0, hasta_km: 12, tipo: "llano", s_km: { rapido: 330, lento: 343 } },
-          { desde_km: 12, hasta_km: 15.5, tipo: "subida", s_km: { rapido: 352, lento: 366 } },
-          { desde_km: 15.5, hasta_km: 42.195, tipo: "llano", s_km: { rapido: 333, lento: 347 } },
-        ],
-      },
-    },
-  },
-];
+/** Un tramo del plan de ritmo de muestra (`cifras.plan.ritmo_por_tramos`). */
+const tramo = (desde_km: number, hasta_km: number, tipo: "llano" | "subida" | "bajada", viento: "cara" | "favor" | "lado" | "flojo", desde_s: number, s_km: number) => ({
+  desde_km,
+  hasta_km,
+  tipo,
+  pendiente_pct: tipo === "subida" ? 2.5 : 0,
+  desnivel_m: tipo === "subida" ? 88 : 0,
+  viento,
+  viento_kmh: 14,
+  de_cara_kmh: viento === "cara" ? 12 : viento === "favor" ? -12 : 0,
+  hora: null,
+  coste_relativo: 1,
+  viento_s_km: viento === "cara" ? 6 : viento === "favor" ? -3 : 0,
+  desde_s,
+  tiempo_s: Math.round(s_km * (hasta_km - desde_km)),
+  s_km,
+});
+
+/** La misma fila con el PLAN DE RITMO (pc-reglas-1.3): tres tramos, uno de subida con viento de cara. */
+export function filaConTramos(): FilaParaLlevar {
+  const f = filaDeMuestra();
+  const tramos = [tramo(0, 12, "llano", "flojo", 0, 336), tramo(12, 15.5, "subida", "cara", 4032, 364), tramo(15.5, 42.195, "llano", "favor", 5306, 341)];
+  (f.cifras!.plan as unknown as Record<string, unknown>).ritmo_por_tramos = {
+    aplica: true,
+    motivo: null,
+    con_perfil: true,
+    llano: false,
+    viento: "prevision",
+    distancia_km: 42.195,
+    objetivo_s: 14409,
+    banda_s: 60,
+    tramos,
+    modelo: [],
+    regla: "RD",
+    grado: "baja",
+  };
+  return f;
+}

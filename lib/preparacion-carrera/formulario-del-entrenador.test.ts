@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { enlaceDelFormularioPublico, formularioDeFila, leerFormularioDelEntrenador } from "./formulario-del-entrenador";
 
 const NEXO = "https://nexo.example.es";
-const BORJA = { slug: "borja", encendido: true };
+const BORJA = { slug: "borja", encendido: true, nombre: null };
 
 describe("el formulario público del entrenador (la 49)", () => {
   it("el enlace: `/preparar/<entrenador>/<carrera>` en Nexo, solo encendido", () => {
@@ -22,7 +22,11 @@ describe("el formulario público del entrenador (la 49)", () => {
 
   it("lee lo de la base con tolerancia; sin entrenador ni pregunta; si falla, null", async () => {
     expect(formularioDeFila({ slug: "borja", encendido: true })).toEqual(BORJA);
-    expect(formularioDeFila({ slug: "borja" })).toEqual({ slug: "borja", encendido: false });
+    expect(formularioDeFila({ slug: "borja" })).toEqual({ slug: "borja", encendido: false, nombre: null });
+    // La 51: el nombre con el que firma su formulario (sin él, o con la base sin la 51, null: la app cae al perfil).
+    expect(formularioDeFila({ slug: "borja", encendido: true, nombre: " Borja Langarica Gines " })).toEqual({ ...BORJA, nombre: "Borja Langarica Gines" });
+    expect(formularioDeFila({ slug: "borja", encendido: true, nombre: "   " })).toEqual(BORJA);
+    expect(formularioDeFila({ slug: "borja", encendido: true, nombre: 7 })).toEqual(BORJA);
     expect(formularioDeFila({ slug: "Borja", encendido: true })).toBeNull();
     expect(formularioDeFila(null)).toBeNull();
 

@@ -74,7 +74,5 @@ export function entradaDeLosMapasDeLaFila(informe: Pick<InformeDeCarrera, "entra
     recorrido: carrera.recorrido,
     avituallamientos: informe.cifras?.avituallamientos ?? null,
     lugares: informe.entradas.entorno?.lugares ?? null,
-    ritmo: informe.cifras?.plan?.ritmo ?? null,
-    parametros: informe.entradas.parametros ?? null,
   };
 }

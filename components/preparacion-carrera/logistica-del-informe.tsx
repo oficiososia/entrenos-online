@@ -21,6 +21,12 @@
  *   5. de dónde sale (los dominios de la organización y OSM).
  * Lo que la organización no publica no sale (sin dato, sin fila).
  *
+ * Cada sitio público lleva su enlace a Google Maps (`EnlaceAlMapa`; qué se
+ * enlaza y cómo, en `lib/preparacion-carrera/enlace-al-mapa.ts`): «Cómo llegar»
+ * a la salida, la meta, la consigna, los cajones, los puntos de encuentro y los
+ * destinos «desde tu hotel»; «Mapa» del dorsal, la feria, las estaciones, los
+ * aparcamientos y las tiendas. El hotel de la persona, NUNCA en una URL.
+ *
  * Estilos en línea y la letra de la página (como `mapa-de-la-carrera.tsx`); quien
  * tenga su tabla (Nexo, con su CSS de módulo) la pasa en `claseDeTabla`.
  *
@@ -28,10 +34,13 @@
  */
 import type { CSSProperties, ReactNode } from "react";
 
+import { enlacesDeLaLogistica, enlaceDelSitio, type EnlaceAlMapa as Enlace } from "@/lib/preparacion-carrera/enlace-al-mapa";
 import { ATRIBUCION_OSM, cabeceraDeDistancia, delTipo, distanciaEnLaTabla, URL_ATRIBUCION_OSM, urlOsm, type EntornoDelInforme, type LugarDelEntorno } from "@/lib/preparacion-carrera/entorno-del-informe";
 import { columnasDeLosDias, filasDeLasTiendas, filasDeLosTrayectos, fraseDelTrote, hayHotelQuePintar, type HotelDelInforme } from "@/lib/preparacion-carrera/hotel/hotel-del-informe";
 import { horarioDelDia, type HechoDeLogistica, type Logistica } from "@/lib/preparacion-carrera/logistica";
 import type { FotoDeLaCarrera } from "@/lib/preparacion-carrera/modelo";
+
+import { EnlaceAlMapa } from "./enlace-al-mapa";
 
 const TINTA = "#121a26";
 const GRIS = "#5b6270";
@@ -57,7 +66,7 @@ function diaCorto(iso: string): string {
 }
 
 /** Lo que la logística necesita de la foto de la carrera. */
-export type CarreraDeLaLogistica = Pick<FotoDeLaCarrera, "logistica" | "hora_salida"> & { fuentes?: FotoDeLaCarrera["fuentes"] };
+export type CarreraDeLaLogistica = Pick<FotoDeLaCarrera, "logistica" | "hora_salida"> & { fuentes?: FotoDeLaCarrera["fuentes"]; ciudad?: FotoDeLaCarrera["ciudad"] };
 
 /** Una fila de la tabla Qué · Dónde · Cuándo (texto plano: la prueban sin pintar). */
 export interface FilaDeLaLogistica {
@@ -65,6 +74,8 @@ export interface FilaDeLaLogistica {
   donde: string;
   cuando: string;
   url: string | null;
+  /** El sitio en Google Maps («Cómo llegar» o «Mapa»); `null` si no se sabe dónde es. */
+  mapa: Enlace | null;
 }
 
 /** La tabla Qué · Dónde · Cuándo de la ficha. Sin dato, sin fila. */
@@ -72,27 +83,29 @@ export function filasDeLaLogistica(carrera: CarreraDeLaLogistica): FilaDeLaLogis
   const l: Logistica | null = carrera.logistica ?? null;
   const filas: FilaDeLaLogistica[] = [];
   if (!l) return filas;
-  if (l.salida?.lugar) filas.push({ que: "Salida", donde: l.salida.lugar, cuando: carrera.hora_salida ?? "—", url: carrera.fuentes?.["salida_hora"] ?? null });
-  if (l.meta?.lugar) filas.push({ que: "Meta", donde: l.meta.lugar, cuando: "—", url: null });
+  const mapa = enlacesDeLaLogistica(l, carrera.ciudad);
+  if (l.salida?.lugar) filas.push({ que: "Salida", donde: l.salida.lugar, cuando: carrera.hora_salida ?? "—", url: carrera.fuentes?.["salida_hora"] ?? null, mapa: mapa.salida });
+  if (l.meta?.lugar) filas.push({ que: "Meta", donde: l.meta.lugar, cuando: "—", url: null, mapa: mapa.meta });
   if (l.dorsal) {
     filas.push({
       que: "Dorsal",
       donde: [l.dorsal.lugar, l.dorsal.direccion].filter(Boolean).join(" · ") || "—",
       cuando: l.dorsal.dias.length > 0 ? l.dorsal.dias.map((d) => `${diaCorto(d.fecha)} ${horarioDelDia(d)}`).join(" · ") : "sin horario publicado",
       url: l.dorsal.url,
+      mapa: mapa.dorsal,
     });
   }
-  if (l.feria) filas.push({ que: "Feria", donde: [l.feria.nombre, l.feria.lugar].filter(Boolean).join(" · ") || "—", cuando: "—", url: l.feria.url });
+  if (l.feria) filas.push({ que: "Feria", donde: [l.feria.nombre, l.feria.lugar].filter(Boolean).join(" · ") || "—", cuando: "—", url: l.feria.url, mapa: mapa.feria });
   if (l.consigna) {
     const servicio = l.consigna.abre && l.consigna.hasta ? `abre ${l.consigna.abre}–${l.consigna.hasta}` : l.consigna.abre ? `abre ${l.consigna.abre}` : null;
     const cuando = [servicio, l.consigna.cierre ? `cierra ${l.consigna.cierre}` : null].filter(Boolean).join(" · ") || "sin hora publicada";
-    filas.push({ que: "Consigna", donde: l.consigna.lugar ?? "—", cuando, url: l.consigna.url });
+    filas.push({ que: "Consigna", donde: l.consigna.lugar ?? "—", cuando, url: l.consigna.url, mapa: mapa.consigna });
   }
   if (l.cajones) {
     const cuando = [l.cajones.abre ? `abren ${l.cajones.abre}` : null, l.cajones.cierre ? `cierran ${l.cajones.cierre}` : null].filter(Boolean).join(" · ") || "sin hora publicada";
-    filas.push({ que: "Cajones", donde: l.cajones.lugar ?? "—", cuando, url: l.cajones.url });
+    filas.push({ que: "Cajones", donde: l.cajones.lugar ?? "—", cuando, url: l.cajones.url, mapa: mapa.cajones });
   }
-  if (l.transporte?.nota) filas.push({ que: "Transporte", donde: l.transporte.nota, cuando: "—", url: l.transporte.url });
+  if (l.transporte?.nota) filas.push({ que: "Transporte", donde: l.transporte.nota, cuando: "—", url: l.transporte.url, mapa: null });
   return filas;
 }
 
@@ -200,7 +213,15 @@ function DesdeTuHotel({ hotel, fecha, clase }: { hotel: HotelDelInforme; fecha: 
             clase={clase}
             titulo="Desde tu hotel"
             columnas={["Hasta", "Distancia", "Andando", ...(conTrote ? ["Trotando"] : [])]}
-            filas={trayectos.map((f) => [f.que, f.distancia, f.andando, ...(conTrote ? [f.trotando ?? "—"] : [])])}
+            filas={trayectos.map((f) => [
+              <>
+                {f.que}
+                <EnlaceAlMapa enlace={f.mapa} nombre={f.que} />
+              </>,
+              f.distancia,
+              f.andando,
+              ...(conTrote ? [f.trotando ?? "—"] : []),
+            ])}
           />
           {frase ? <p style={{ margin: 0, fontSize: 11, lineHeight: 1.4, color: TINTA }}>{frase}</p> : null}
         </div>
@@ -211,9 +232,10 @@ function DesdeTuHotel({ hotel, fecha, clase }: { hotel: HotelDelInforme; fecha: 
           titulo={trayectos.length > 0 ? "Para comprar cerca del hotel" : "Cerca de tu hotel"}
           columnas={["Tienda", "Andando", ...dias.map((d) => d.titulo)]}
           filas={tiendas.map((f) => [
-            <Enlazado key="n" url={f.url}>
-              {f.que === "Farmacia" && !/farm/i.test(f.nombre) ? `${f.nombre} (farmacia)` : f.nombre}
-            </Enlazado>,
+            <>
+              <Enlazado url={f.url}>{f.que === "Farmacia" && !/farm/i.test(f.nombre) ? `${f.nombre} (farmacia)` : f.nombre}</Enlazado>
+              <EnlaceAlMapa enlace={f.mapa} nombre={f.nombre} />
+            </>,
             f.andando,
             ...f.dias,
           ])}
@@ -243,13 +265,23 @@ export function LogisticaDelInforme({
   const hotel = hotelDeLaLogistica(entorno);
   const conOsm = llegar.length > 0 || hotel !== null;
   const fuentes = fuentesDeLaLogistica(l);
+  const mapa = enlacesDeLaLogistica(l, carrera.ciudad);
   return (
     <div className={className} style={{ display: "grid", gap: 12, minWidth: 0 }} data-bloque="logistica">
       {filas.length > 0 ? (
         <Tabla
           clase={claseDeTabla}
           columnas={["Qué", "Dónde", "Cuándo"]}
-          filas={filas.map((f) => [<Enlazado key="q" url={f.url}>{f.que}</Enlazado>, f.donde, f.cuando])}
+          filas={filas.map((f) => [
+            <Enlazado key="q" url={f.url}>
+              {f.que}
+            </Enlazado>,
+            <>
+              {f.donde}
+              <EnlaceAlMapa enlace={f.mapa} nombre={f.que} />
+            </>,
+            f.cuando,
+          ])}
         />
       ) : null}
       {l?.llegada ? <Hechos titulo={TITULO_DEL_BLOQUE.llegada} hechos={l.llegada.hechos} /> : null}
@@ -277,6 +309,7 @@ export function LogisticaDelInforme({
             {l.encuentro.puntos.map((p) => (
               <li key={p.nombre}>
                 <strong>{p.nombre}</strong> · {p.lugar}
+                <EnlaceAlMapa enlace={mapa.encuentro[p.nombre]} nombre={`Punto de encuentro ${p.nombre}`} />
               </li>
             ))}
           </ul>
@@ -287,7 +320,14 @@ export function LogisticaDelInforme({
           clase={claseDeTabla}
           titulo="Cómo llegar a la salida"
           columnas={["Qué", "Nombre", cabeceraDeDistancia(entorno?.referencia)]}
-          filas={llegar.map((x) => [NOMBRE_DEL_TIPO[x.tipo] ?? x.tipo, <Enlazado key="n" url={x.datos.web ?? urlOsm(x)}>{x.nombre}</Enlazado>, distanciaEnLaTabla(x, entorno?.referencia)])}
+          filas={llegar.map((x) => [
+            NOMBRE_DEL_TIPO[x.tipo] ?? x.tipo,
+            <>
+              <Enlazado url={x.datos.web ?? urlOsm(x)}>{x.nombre}</Enlazado>
+              <EnlaceAlMapa enlace={enlaceDelSitio(x)} nombre={x.nombre} />
+            </>,
+            distanciaEnLaTabla(x, entorno?.referencia),
+          ])}
         />
       ) : null}
       {hotel ? <DesdeTuHotel hotel={hotel} fecha={entorno?.fecha} clase={claseDeTabla} /> : null}

@@ -11,28 +11,34 @@
  *   · EL PLAN B (`planBDelRitmo`): si se sale rápido (el paso del km de control),
  *     si hace más calor del previsto, el muro de la maratón y el estómago. Claves
  *     fijas; la frase de cada una la da `textoDelPlanB` (un sitio).
- * Los pasos son de ritmo PAREJO: el reparto por desnivel (RD, `ritmo-por-desnivel.ts`)
- * aún no entra en el plan; cuando entre, los pasos saldrán de sus tramos.
+ * Los pasos salen del PLAN DE RITMO (`plan-de-ritmo.ts`: la meta repartida por el desnivel
+ * y el viento a su paso, `tiempoEnElKm`); sin él (triatlón o versiones de antes), a ritmo
+ * parejo. El rango de cada paso es el de la meta (± `R7.banda_objetivo_s`) en proporción.
  *
  * Puro. Lo llama `plan.ts`; lo pintan el A4, Nexo y la revisión.
  */
 
 import { fmtEntre, fmtReloj } from "./rango";
+import { tiempoEnElKm, type PlanDeRitmo } from "./plan-de-ritmo";
 import { horaMas, traza, type Parametros, type RitmoDeCarrera, type Traza } from "./reglas";
 
 export interface PasoDelRitmo {
   km: number;
   tipo: "km" | "media" | "meta";
-  /** Tiempo de carrera al pasar (s): a ritmo parejo, el extremo rápido y el lento. */
+  /** Tiempo de carrera al pasar (s), con el plan de ritmo: el extremo rápido y el lento de la meta, en proporción. */
   tiempo_s: { rapido: number; lento: number };
   /** La hora del día al pasar («HH:MM»), desde su salida; null sin hora o pasada la medianoche. */
   hora: { desde: string; hasta: string } | null;
 }
 
-export function pasosDelRitmo(ritmo: RitmoDeCarrera, horaSalida: string | null, P: Parametros): PasoDelRitmo[] {
+export function pasosDelRitmo(ritmo: RitmoDeCarrera, plan: Pick<PlanDeRitmo, "aplica" | "tramos" | "distancia_km" | "objetivo_s"> | null, horaSalida: string | null, P: Parametros): PasoDelRitmo[] {
   const t = ritmo.tiempo_s;
-  const km = ritmo.tramos.at(-1)?.hasta_km ?? null;
+  const conPlan = plan?.aplica && plan.tramos.length > 0 && plan.objetivo_s ? plan : null;
+  const km = conPlan?.distancia_km ?? ritmo.tramos.at(-1)?.hasta_km ?? null;
   if (!ritmo.aplica || !t || !km || km <= 0) return [];
+  const T = conPlan?.objetivo_s ?? (t.rapido + t.lento) / 2;
+  /** La parte de la meta que se lleva al pasar por `k` (0 a 1). */
+  const fraccion = (k: number) => (conPlan ? (tiempoEnElKm(conPlan, k) ?? 0) / T : k / km);
   const cada = Math.max(1, P.R8.pasos_cada_km.valor);
   const puntos = new Map<number, PasoDelRitmo["tipo"]>();
   for (let k = cada; k < km - 0.05; k += cada) puntos.set(Math.round(k * 10) / 10, "km");
@@ -42,7 +48,7 @@ export function pasosDelRitmo(ritmo: RitmoDeCarrera, horaSalida: string | null, 
   return [...puntos.entries()]
     .sort(([a], [b]) => a - b)
     .map(([k, tipo]) => {
-      const f = tipo === "meta" ? 1 : k / km;
+      const f = tipo === "meta" ? 1 : fraccion(k);
       const tiempo_s = { rapido: Math.round(t.rapido * f), lento: Math.round(t.lento * f) };
       const desde = horaMas(horaSalida, tiempo_s.rapido);
       const hasta = horaMas(horaSalida, tiempo_s.lento);

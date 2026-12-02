@@ -23,6 +23,7 @@
 
 import type { CifrasDelInforme, EntradasDelInforme, SeccionDelInforme } from "../modelo";
 import type { ClaveDeAviso } from "../plan";
+import { ritmoPorKm } from "../plan-de-ritmo";
 import { resumenMaterialDeLasTomas } from "../tomas";
 import type { Alcance } from "./secciones";
 
@@ -239,6 +240,18 @@ type VersionParaComparar = { entradas: EntradasDelInforme; cifras: CifrasDelInfo
 
 const igual = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 
+/**
+ * El ritmo que se compara entre versiones: la meta (los dos extremos) y, con el plan de
+ * ritmo (pc-reglas-1.3), el ritmo de cada km (`ritmoPorKm`): el viento nuevo lo mueve
+ * aunque la meta (su objetivo) no se mueva.
+ */
+function ritmoParaComparar(plan: CifrasDelInforme["plan"] | null | undefined): { rapido: number; lento: number; s_km_por_km?: number[] } | null {
+  const t = plan?.ritmo.tiempo_s;
+  if (!t) return null;
+  const r = plan?.ritmo_por_tramos;
+  return r?.aplica ? { rapido: t.rapido, lento: t.lento, s_km_por_km: ritmoPorKm(r) } : { rapido: t.rapido, lento: t.lento };
+}
+
 const clavesDelMaterial = (c: CifrasDelInforme | null): string[] => (c?.material?.grupos ?? []).flatMap((g) => g.items as string[]);
 
 /**
@@ -253,7 +266,9 @@ export function cambiosEntreVersiones(antes: VersionParaComparar, ahora: Version
   if (!igual(a?.hidratos_g_h, b?.hidratos_g_h)) fuera.hidratos_g_h = { antes: a?.hidratos_g_h ?? null, ahora: b?.hidratos_g_h ?? null };
   if (!igual(a?.hidratacion?.banda, b?.hidratacion?.banda)) fuera.hidratacion = { antes: a?.hidratacion?.banda ?? null, ahora: b?.hidratacion?.banda ?? null };
   if (!igual(a?.sodio?.banda, b?.sodio?.banda)) fuera.sodio = { antes: a?.sodio?.banda ?? null, ahora: b?.sodio?.banda ?? null };
-  if (!igual(a?.plan?.ritmo.tiempo_s, b?.plan?.ritmo.tiempo_s)) fuera.ritmo_s = { antes: a?.plan?.ritmo.tiempo_s ?? null, ahora: b?.plan?.ritmo.tiempo_s ?? null };
+  const ra = ritmoParaComparar(a?.plan);
+  const rb = ritmoParaComparar(b?.plan);
+  if (!igual(ra, rb)) fuera.ritmo_s = { antes: ra, ahora: rb };
   if (!igual(a?.material?.neopreno?.estado, b?.material?.neopreno?.estado)) {
     fuera.neopreno = { antes: a?.material?.neopreno?.estado ?? null, ahora: b?.material?.neopreno?.estado ?? null };
   }

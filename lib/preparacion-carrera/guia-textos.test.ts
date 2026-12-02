@@ -17,6 +17,9 @@ import {
   puntoCardinal,
   SENALES_DE_ALARMA,
   TEXTOS_DEL_TIEMPO,
+  VIENTO_EN_EL_RITMO_DE_LA_GUIA,
+  referenciaDelViento,
+  ritmoLlanoDeLaGuia,
   textosDeLasSecciones,
 } from "./guia-textos";
 import { enlaceParaElGrupo, PASALA_A_TU_GRUPO } from "./guia-textos";
@@ -100,6 +103,11 @@ describe("el cierre: la llamada y el contacto del entrenador (30-nov)", () => {
       GANCHO_DE_COMER,
       TEXTOS_DEL_TIEMPO.se_actualiza,
       TEXTOS_DEL_TIEMPO.pie_de_las_horas,
+      VIENTO_EN_EL_RITMO_DE_LA_GUIA,
+      referenciaDelViento("08:30", "3 h 45 min"),
+      ritmoLlanoDeLaGuia("sin_prevision"),
+      ritmoLlanoDeLaGuia("sin_trazado"),
+      ritmoLlanoDeLaGuia("prevision"),
       llamadaDelCierre({ contacto: null, oleadas: true }).pregunta,
     ];
     for (const t of fijos) {

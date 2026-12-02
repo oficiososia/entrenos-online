@@ -26,6 +26,7 @@
  */
 
 import type { Avituallamientos, Recorrido } from "./modelo";
+import { tiempoEnElKm, type PlanDeRitmo } from "./plan-de-ritmo";
 import {
   ES_TRIATLON,
   distanciaDelMotor,
@@ -195,8 +196,20 @@ export function estrategiaDeAvituallamientos(
   ritmo: RitmoDeCarrera,
   P: Parametros,
   productos: Record<string, string | null> | null,
+  /** El plan de ritmo (la carrera a pie): los minutos entre puestos salen de él. */
+  deRitmo: PlanDeRitmo | null = null,
 ): EstrategiaDeAvituallamientos {
   const plan = ritmoDeLosTramos(e, T, h, ritmo, P);
+  const conPlan = deRitmo?.aplica && deRitmo.tramos.length > 0 && deRitmo.objetivo_s ? deRitmo : null;
+  /** Los minutos de un hueco de `desde` a `hasta` km: del plan de ritmo (la carrera a pie) o a ritmo parejo. */
+  const minutos = (tramo: TramoConPuestos, s_km: Rango | null, desde: number, hasta: number): Rango | null => {
+    if (tramo === "carrera" && conPlan) {
+      const t = ((tiempoEnElKm(conPlan, hasta) ?? 0) - (tiempoEnElKm(conPlan, desde) ?? 0)) / 60;
+      const f = conPlan.banda_s / conPlan.objetivo_s!;
+      return { min: Math.round(t * (1 - f)), max: Math.round(t * (1 + f)) };
+    }
+    return s_km ? { min: Math.round(((hasta - desde) * s_km.min) / 60), max: Math.round(((hasta - desde) * s_km.max) / 60) } : null;
+  };
   const tramos: PuestosDelTramo[] = [];
   for (const tramo of ["bici", "carrera"] as const) {
     const t = plan[tramo];
@@ -216,7 +229,7 @@ export function estrategiaDeAvituallamientos(
     let mayor: PuestosDelTramo["hueco_mas_largo"] = null;
     const puestos: PuestoDelPlan[] = kms.map((km) => {
       const hueco_km = Math.round((km - anterior) * 10) / 10;
-      const hueco_min = t.s_km ? { min: Math.round((hueco_km * t.s_km.min) / 60), max: Math.round((hueco_km * t.s_km.max) / 60) } : null;
+      const hueco_min = minutos(tramo, t.s_km, anterior, km);
       const hueco_g = hueco_min && t.g_h && h.tipo === "gramos" ? { min: Math.round((t.g_h.min * hueco_min.min) / 60 / 5) * 5, max: Math.round((t.g_h.max * hueco_min.max) / 60 / 5) * 5 } : null;
       if (!mayor || hueco_km > mayor.hasta_km - mayor.desde_km) mayor = { desde_km: anterior, hasta_km: km, min: hueco_min };
       anterior = km;
@@ -226,7 +239,7 @@ export function estrategiaDeAvituallamientos(
     // El último hueco, hasta la meta del tramo.
     if (t.km && kms.length > 0 && t.km - anterior > 0) {
       const hueco_km = t.km - anterior;
-      const min = t.s_km ? { min: Math.round((hueco_km * t.s_km.min) / 60), max: Math.round((hueco_km * t.s_km.max) / 60) } : null;
+      const min = minutos(tramo, t.s_km, anterior, anterior + hueco_km);
       const m = mayor as PuestosDelTramo["hueco_mas_largo"];
       if (!m || hueco_km > m.hasta_km - m.desde_km) mayor = { desde_km: anterior, hasta_km: Math.round(t.km * 10) / 10, min };
     }

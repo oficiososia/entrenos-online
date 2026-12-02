@@ -47,6 +47,7 @@
  */
 
 import { kmDeLosPuntos, ritmoDeLosTramos } from "./estrategia-avituallamientos";
+import { kmEnElTiempo, tiempoEnElKm, type PlanDeRitmo } from "./plan-de-ritmo";
 import type { Certeza, ProductoDeLaCarrera, ProductoDelPlan, TipoDeProducto } from "./productos";
 import {
   distanciaDelMotor,
@@ -197,6 +198,12 @@ interface Ventana {
   s_km: Rango | null;
   /** s/km medio del tramo (la duración prevista entre los km): pasa del minuto al km y al revés. */
   s_medio: number | null;
+  /**
+   * Con el PLAN DE RITMO (la carrera a pie de asfalto): el minuto (desde el inicio de la
+   * ventana) al pasar por un km, a la meta, y su rango (la banda de la meta, en proporción).
+   * Sin él, a `s_medio` y `s_km`.
+   */
+  plan?: { minEnKm: (km: number) => number; kmEnMin: (min: number) => number; rango: (km: number) => Rango };
   banda: Rango;
 }
 
@@ -271,7 +278,7 @@ function kmDeLaCarreraAPie(e: EntradaDeLasReglas, delTramo: number | null): numb
 }
 
 /** Las ventanas de las tomas (§3.3 paso 2). Asfalto: una; triatlón: bici y carrera a pie. */
-function ventanasDelPlan(e: EntradaDeLasReglas, T: number, h: HidratosEnCarrera, ritmo: RitmoDeCarrera, P: Parametros): Ventana[] {
+function ventanasDelPlan(e: EntradaDeLasReglas, T: number, h: HidratosEnCarrera, ritmo: RitmoDeCarrera, P: Parametros, plan: PlanDeRitmo | null): Ventana[] {
   const d = distanciaDelMotor(e.distancia);
   const tri = d ? ES_TRIATLON[d] : e.deporte === "triathlon";
   const rit = ritmoDeLosTramos(e, T, h, ritmo, P);
@@ -283,7 +290,19 @@ function ventanasDelPlan(e: EntradaDeLasReglas, T: number, h: HidratosEnCarrera,
     // Sin marca ni objetivo, el ritmo no da los km: los de la distancia, al tiempo previsto.
     const km = kmDeLaCarreraAPie(e, rit.carrera.km);
     const s_km = rit.carrera.s_km ?? (km ? { min: (T * 60) / km, max: (T * 60) / km } : null);
-    if (h.g_h) fuera.push({ tramo: "carrera", inicio: 0, fin: T, desde: primera, hasta: T - ultima, km, s_km, s_medio: medio(km, T, s_km), banda: h.g_h });
+    const conPlan = plan?.aplica && plan.tramos.length > 0 && plan.objetivo_s ? plan : null;
+    const delPlan: Ventana["plan"] = conPlan
+      ? {
+          minEnKm: (k) => (tiempoEnElKm(conPlan, k) ?? 0) / 60,
+          kmEnMin: (m) => kmEnElTiempo(conPlan, m * 60) ?? 0,
+          rango: (k) => {
+            const t = (tiempoEnElKm(conPlan, k) ?? 0) / 60;
+            const f = conPlan.banda_s / conPlan.objetivo_s!;
+            return { min: t * (1 - f), max: t * (1 + f) };
+          },
+        }
+      : undefined;
+    if (h.g_h) fuera.push({ tramo: "carrera", inicio: 0, fin: T, desde: primera, hasta: T - ultima, km, s_km, s_medio: medio(km, T, s_km), banda: h.g_h, ...(delPlan ? { plan: delPlan } : {}) });
   } else {
     const reparto = d === "sprint" || d === "olympic" || d === "70.3" || d === "ironman" ? P.duracion.reparto_triatlon.valor[d] : null;
     if (!reparto) return [];
@@ -319,7 +338,7 @@ function masParecido(p: ProductoDelPlan | null, ref: ProductoDeLaCarrera, propio
  * Las tomas del plan. `cafe` es la salida de R11 (`cafeina`, reglas.ts): su
  * `aplica` ya mira las dos respuestas y la edad.
  */
-export function tomasDelPlan(e: EntradaDeLasReglas, T: number | null, h: HidratosEnCarrera, ritmo: RitmoDeCarrera, cafe: Cafeina, P: Parametros): TomasDelPlan {
+export function tomasDelPlan(e: EntradaDeLasReglas, T: number | null, h: HidratosEnCarrera, ritmo: RitmoDeCarrera, cafe: Cafeina, P: Parametros, plan: PlanDeRitmo | null = null): TomasDelPlan {
   const TM = P.TM;
   const tope = P.R11.mg_max_toma.valor;
   const C = cafe.aplica;
@@ -378,8 +397,10 @@ export function tomasDelPlan(e: EntradaDeLasReglas, T: number | null, h: Hidrato
 
   // La cafeína: desde qué minuto (del total) y en qué km.
   const desdeCafe = C && T !== null ? redondear(TM.cafeina_desde_fraccion.valor * T, A_MIN) : null;
-  const ventanas = T !== null && h.tipo === "gramos" ? ventanasDelPlan(e, T, h, ritmo, P) : [];
-  const kmDe = (v: Ventana, t: number) => (v.s_medio ? ((t - v.inicio) * 60) / v.s_medio : null);
+  const ventanas = T !== null && h.tipo === "gramos" ? ventanasDelPlan(e, T, h, ritmo, P, plan) : [];
+  const kmDe = (v: Ventana, t: number) => (v.plan ? v.plan.kmEnMin(t - v.inicio) : v.s_medio ? ((t - v.inicio) * 60) / v.s_medio : null);
+  /** El minuto del total al pasar por el km `km` de la ventana. */
+  const minDe = (v: Ventana, km: number) => v.inicio + (v.plan ? v.plan.minEnKm(km) : (km * v.s_medio!) / 60);
   let desdeKm: number | null = null;
   if (desdeCafe !== null) {
     const v = ventanas.find((x) => x.tramo === "carrera" && desdeCafe >= x.inicio - EPS && desdeCafe <= x.fin + EPS);
@@ -464,11 +485,11 @@ export function tomasDelPlan(e: EntradaDeLasReglas, T: number | null, h: Hidrato
     const techo = (banda.max * dur) / 60;
     const puestos: Puesto[] = [];
     // Los puestos de agua de esta ventana, en minutos del total (solo la carrera a pie).
-    const aguasDeLaVentana = v.tramo === "carrera" && v.s_medio ? aguas.map((km) => ({ km, ts: v.inicio + (km * v.s_medio!) / 60 })) : [];
-    if (v.s_medio) {
+    const aguasDeLaVentana = v.tramo === "carrera" && (v.s_medio || v.plan) ? aguas.map((km) => ({ km, ts: minDe(v, km) })) : [];
+    if (v.s_medio || v.plan) {
       for (const item of deLaCarrera) {
         if (!sirveDeLaCarrera(item) || !cabeEn(item.producto!.tipo, v.tramo)) continue;
-        for (const km of item.km.get(v.tramo) ?? []) puestos.push({ item, km, ts: v.inicio + (km * v.s_medio) / 60, usado: false });
+        for (const km of item.km.get(v.tramo) ?? []) puestos.push({ item, km, ts: minDe(v, km), usado: false });
       }
       puestos.sort((a, b) => a.ts - b.ts || a.item.idx! - b.item.idx!);
     }
@@ -564,8 +585,10 @@ export function tomasDelPlan(e: EntradaDeLasReglas, T: number | null, h: Hidrato
                 .sort((a, b) => Math.abs(a.km - kmCrudo) - Math.abs(b.km - kmCrudo))[0] ?? null)
             : null;
         const enElAgua = !puesto && conAgua !== null && Math.abs(conAgua.ts - cuando) <= TM.junto_al_agua_min.valor + EPS;
-        const min =
-          kmCrudo !== null && v.s_km
+        const enRango = kmCrudo !== null && v.plan ? v.plan.rango(kmCrudo) : null;
+        const min = enRango
+          ? { min: redondear(enRango.min, A_MIN), max: redondear(enRango.max, A_MIN) }
+          : kmCrudo !== null && v.s_km
             ? { min: redondear((kmCrudo * v.s_km.min) / 60, A_MIN), max: redondear((kmCrudo * v.s_km.max) / 60, A_MIN) }
             : { min: redondear(rel, A_MIN), max: redondear(rel, A_MIN) };
         tomas.push({

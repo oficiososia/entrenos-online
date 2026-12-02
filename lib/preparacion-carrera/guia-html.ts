@@ -19,6 +19,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 import { GuiaCarrera, type FormatoDeLaGuia, type PropsDeLaGuia } from "@/components/preparacion-carrera/guia-carrera";
 import type { GuiaDeCarrera } from "./guia-carrera";
+import { conLaVistaWeb, estiloDeLaVistaWeb } from "./guia-web";
 import { conMarcaDeIa } from "./marca-de-ia";
 
 /** La letra (`@font-face` en `data:`) y el CSS de la guía (`guia-recursos.ts` los lee del disco). */
@@ -64,8 +65,10 @@ export function documentoDePapel(o: { titulo: string; estilo: string; cuerpo: st
 /** El documento HTML entero de la guía (lo único que pinta una guía en HTML). */
 export function htmlDeLaGuia(d: DocumentoDeLaGuia, recursos: RecursosDeLaGuia): string {
   const { enNavegador = false, imprimirAlAbrir = false, ...props } = d;
-  const cuerpo = renderToStaticMarkup(createElement(GuiaCarrera, props));
-  const extra = enNavegador ? estiloDelNavegador(props.formato) : "";
+  const hojas = renderToStaticMarkup(createElement(GuiaCarrera, props));
+  // En el navegador, en escritorio: la columna con los datos y el índice, y las hojas en rejilla (`guia-web.ts`; solo pantalla).
+  const cuerpo = enNavegador ? conLaVistaWeb(hojas, props.guia) : hojas;
+  const extra = enNavegador ? [estiloDelNavegador(props.formato), estiloDeLaVistaWeb(props.formato)].join("\n") : "";
   const html = documentoDePapel({ titulo: `Guía de carrera · ${props.guia.carrera.nombre}`, estilo: `${recursos.letra}\n${recursos.estilo}\n${extra}`, cuerpo, imprimirAlAbrir });
   // RIA art. 50.2: con texto de la IA, los `<meta>` legibles por máquina (los hereda el PDF que sale de este HTML).
   return conMarcaDeIa(html, props.guia.secciones_ia);
@@ -96,3 +99,18 @@ export function htmlDeLaGuiaEnLaApp(
     recursos,
   );
 }
+
+/** El margen que se tolera antes de dar una hoja por desbordada (redondeos del navegador), en px. */
+export const HOLGURA_DEL_DESBORDE_PX = 2;
+
+/**
+ * LA GUARDA DE «NINGUNA HOJA DESBORDA» (GUIA-CARRERA.md §5), una sola para el script
+ * del PDF y su prueba con Chromium (`guia-desborde.test.ts`): una EXPRESIÓN de
+ * JavaScript para `page.evaluate` (texto, no una función: lo que compila tsx
+ * no se puede serializar a la página). Da las hojas cuyo contenido más su pie pasa
+ * del alto de la hoja: `[{ hoja, sobra }]` (px), vacía si todo cabe.
+ */
+export const HOJAS_QUE_DESBORDAN_JS = `[...document.querySelectorAll(".hoja")].map((h) => ({
+  hoja: h.getAttribute("data-hoja"),
+  sobra: Math.max(0, (h.querySelector(".hoja-dentro")?.scrollHeight ?? 0) + (h.classList.contains("sin-margen") ? 0 : (h.querySelector(".pie")?.clientHeight ?? 0)) - h.clientHeight),
+})).filter((x) => x.sobra > ${HOLGURA_DEL_DESBORDE_PX})`;

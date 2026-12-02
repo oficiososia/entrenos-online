@@ -17,7 +17,7 @@
  * normativa. La nota del entrenador va ARRIBA, en la primera hoja tras la
  * portada (como en el informe de Nexo y en el A4 del entrenador).
  */
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import {
   Apple,
   ArrowDownToLine,
@@ -32,6 +32,7 @@ import {
   Droplet,
   Flag,
   Footprints,
+  Gauge,
   HeartPulse,
   Hospital,
   Hotel,
@@ -105,11 +106,15 @@ import {
   PRUEBA_CORTA,
   puntoCardinal,
   referenciaDelViento,
+  ritmoLlanoDeLaGuia,
   TEXTOS_DEL_TIEMPO,
+  TITULO_DEL_RITMO_DE_LA_GUIA,
   SENALES_DE_ALARMA,
+  VIENTO_EN_EL_RITMO_DE_LA_GUIA,
 } from "@/lib/preparacion-carrera/guia-textos";
 import { fmtFecha } from "@/lib/preparacion-carrera/informe";
 import { horarioDelDia } from "@/lib/preparacion-carrera/logistica";
+import { enlaceDelSitio, enlaceParaLlegar, enlacesDeLaLogistica } from "@/lib/preparacion-carrera/enlace-al-mapa";
 import { fmtDiferencia } from "@/lib/preparacion-carrera/luz";
 import {
   ATRIBUCION_DEL_MAPA,
@@ -124,9 +129,10 @@ import {
 } from "@/lib/preparacion-carrera/material";
 import { fmtEntre } from "@/lib/preparacion-carrera/rango";
 import type { HoraDelClima } from "@/lib/preparacion-carrera/modelo";
-import type { VientoEnElRecorrido } from "@/lib/preparacion-carrera/viento-en-el-recorrido";
 
 import { CodigoQrDelEnlace } from "./codigo-qr";
+import { EnlaceAlMapa } from "./enlace-al-mapa";
+import { GraficaDelRitmo, puestosParaLaGrafica } from "./grafica-del-ritmo";
 import { marcaDeLaOleada } from "./logistica-del-informe";
 import { MapaDeLaCarrera } from "./mapa-de-la-carrera";
 
@@ -494,10 +500,11 @@ function HojaCarrera({ guia }: { guia: GuiaDeCarrera }) {
       que: "Fecha",
       valor: `${g.carrera.fecha_texto} · ${g.carrera.fecha_estado}`,
     });
+  const mapa = enlacesDeLaLogistica(l, g.carrera.ciudad);
   if (l?.salida?.lugar)
-    filas.push({ icono: Flag, que: "Salida", valor: l.salida.lugar });
+    filas.push({ icono: Flag, que: "Salida", valor: <>{l.salida.lugar}<EnlaceAlMapa enlace={mapa.salida} nombre="Salida" /></> });
   if (l?.meta?.lugar)
-    filas.push({ icono: Flag, que: "Meta", valor: l.meta.lugar });
+    filas.push({ icono: Flag, que: "Meta", valor: <>{l.meta.lugar}<EnlaceAlMapa enlace={mapa.meta} nombre="Meta" /></> });
   if (g.carrera.hora_salida)
     filas.push({
       icono: Clock,
@@ -780,18 +787,10 @@ function HojaTiempo({ guia }: { guia: GuiaDeCarrera }) {
         </div>
         <p>{g.textos.tiempo}</p>
         {horas.length > 0 && <TablaDeHoras horas={horas} />}
-        {g.tiempo.viento && (
-          <VientoDelRecorrido
-            viento={g.tiempo.viento}
-            nota={
-              g.tiempo.referencia
-                ? referenciaDelViento(
-                    g.tiempo.referencia.salida,
-                    fmtDuracionTipica(g.tiempo.referencia.duracion_min),
-                  )
-                : null
-            }
-          />
+        {g.recorrido.ritmo?.viento === "prevision" && !g.ocultas.includes("recorrido") && (
+          <p className="nota" data-viento="en-el-ritmo">
+            <Wind size={13} strokeWidth={2.25} /> {VIENTO_EN_EL_RITMO_DE_LA_GUIA}
+          </p>
         )}
         {/* Con las horas, la luz en una línea (la salida y la llegada típica ya van en el día D). */}
         {luz && horas.length > 0 && (
@@ -846,33 +845,6 @@ function HojaTiempo({ guia }: { guia: GuiaDeCarrera }) {
         )}
       </div>
     </>
-  );
-}
-
-/**
- * El viento en el recorrido (`viento-en-el-recorrido.ts`): sus tramos ya escritos y, si
- * marca, para quién vale. La guía (el corredor de referencia) y el A4 personal (su salida
- * y su ritmo, `informe-carrera.tsx`).
- */
-export function VientoDelRecorrido({
-  viento,
-  nota,
-}: {
-  viento: Pick<VientoEnElRecorrido, "resumen" | "flojo">;
-  nota: string | null;
-}) {
-  return (
-    <div className="viento-resumen">
-      <h3>
-        <Wind size={16} strokeWidth={2.25} /> {TEXTOS_DEL_TIEMPO.viento}
-      </h3>
-      <ul>
-        {viento.resumen.map((r) => (
-          <li key={r}>{r}</li>
-        ))}
-      </ul>
-      {nota && !viento.flojo && <p className="nota">{nota}</p>}
-    </div>
   );
 }
 
@@ -1427,8 +1399,11 @@ function Leyenda() {
 
 /**
  * Un mapa del recorrido (SVG, `mapa-de-la-carrera.tsx`). La hoja es una página EXACTA: el
- * mapa no pasa de un alto (px de la hoja) sea cual sea su forma; el de la salida y la
- * meta (sin línea), más pequeño.
+ * dibujo no pasa de un alto (px de la hoja) sea cual sea su forma; el de la salida y la
+ * meta (sin línea), más pequeño. Ese tope estrecha SOLO el dibujo: su leyenda, la nota de
+ * la línea y el crédito van al ancho de la hoja. Con un mapa cuadrado (Sevilla, 1-dic) o
+ * más alto que ancho, el pie al ancho del dibujo partía en el doble de líneas y la hoja
+ * desbordaba (13 px en el móvil, 12 en el A4, con el crédito del perfil encima del pie).
  */
 function MapaDelTramo({
   plano,
@@ -1440,15 +1415,19 @@ function MapaDelTramo({
   /** Con un solo mapa y un solo perfil, la leyenda de los puestos va con la del mapa (una fila menos en la hoja). */
   leyendaDePuestos?: boolean;
 }) {
+  // Los nombres de la salida y la meta van en la leyenda (rediseño 2-dic: en el mapa, solo
+  // SALIDA y META, compactas): en el móvil parten en dos o tres líneas, que el dibujo cede.
+  const conNombres = formato !== "a4" && plano.extremos.some((e) => e.nombre);
   const altoMaximo =
-    plano.clave === "salida_meta" ? 290 : formato === "a4" ? 305 : 300;
+    (plano.clave === "salida_meta" ? 290 : formato === "a4" ? 305 : 300) - (conNombres ? 36 : 0);
   return (
     <div
       className="mapa-tramo"
-      style={{
-        maxWidth: Math.round((altoMaximo * plano.base.ancho) / plano.base.alto),
-        marginInline: "auto",
-      }}
+      style={
+        {
+          "--ancho-del-dibujo": `${Math.round((altoMaximo * plano.base.ancho) / plano.base.alto)}px`,
+        } as CSSProperties
+      }
     >
       <MapaDeLaCarrera
         plano={plano}
@@ -1559,12 +1538,12 @@ function HojaRecorrido({
                 Salida
                 {g.carrera.hora_salida ? ` · ${g.carrera.hora_salida}` : ""}
               </strong>
-              <span>{r.salida?.lugar ?? "Aún sin situar"}</span>
+              <span>{r.salida?.lugar ?? "Aún sin situar"}<EnlaceAlMapa enlace={enlaceParaLlegar(r.salida)} nombre="Salida" /></span>
             </div>
             <div className="tarjeta">
               <Flag size={18} strokeWidth={2} />
               <strong>Meta</strong>
-              <span>{r.meta?.lugar ?? "Aún sin situar"}</span>
+              <span>{r.meta?.lugar ?? "Aún sin situar"}<EnlaceAlMapa enlace={enlaceParaLlegar(r.meta)} nombre="Meta" /></span>
             </div>
           </div>
         )}
@@ -1619,6 +1598,50 @@ function HojaRecorrido({
           </>
         )}
         {conPuestos && !leyendaEnElMapa && <Leyenda />}
+      </div>
+    </>
+  );
+}
+
+/**
+ * La continuación de «El recorrido» (mismo número): el plan de ritmo del corredor de
+ * referencia (`guia.recorrido.ritmo`, `plan-de-ritmo.ts`) en la gráfica de siempre
+ * (`grafica-del-ritmo.tsx`) en su modo `generica`: la FORMA del esfuerzo parejo en %
+ * sobre el ritmo medio, el viento por tramos a la hora de paso (con previsión) y el
+ * perfil con los puestos. Sin tiempos ni horas de nadie: la guía es igual para todos.
+ * Llano y sin viento que marque, la misma gráfica (un escalón) y lo dice en una línea.
+ */
+function HojaRitmo({ guia }: { guia: GuiaDeCarrera }) {
+  const g = guia;
+  const plan = g.recorrido.ritmo;
+  if (!plan) return null;
+  const ref = g.recorrido.referencia;
+  const nota =
+    plan.viento === "prevision" && ref?.salida
+      ? referenciaDelViento(ref.salida, fmtDuracionTipica(ref.duracion_min))
+      : null;
+  return (
+    <>
+      <Cabecera n={g.numeros.recorrido} titulo={TITULO_DEL_RITMO_DE_LA_GUIA} icono={Gauge} />
+      <div className="cuerpo">
+        {plan.llano ? (
+          <p className="ritmo-clave" data-ritmo="llano">
+            {ritmoLlanoDeLaGuia(plan.viento)}
+          </p>
+        ) : (
+          <p className="ritmo-clave">
+            <strong>+4 %</strong>: ese tramo, un 4 % más lento que tu ritmo
+            medio; <strong>−2 %</strong>: un 2 % más rápido. Con el mismo
+            esfuerzo.
+          </p>
+        )}
+        <GraficaDelRitmo
+          className="ritmo-grafica"
+          plan={plan}
+          generica
+          puestos={puestosParaLaGrafica(g.avituallamientos)}
+          notaDelViento={nota}
+        />
       </div>
     </>
   );
@@ -1867,6 +1890,7 @@ function HojaComerSola({ guia }: { guia: GuiaDeCarrera }) {
 
 function HojaLogistica({ guia }: { guia: GuiaDeCarrera }) {
   const l = guia.logistica;
+  const mapa = enlacesDeLaLogistica(l, guia.carrera.ciudad);
   return (
     <>
       <Cabecera
@@ -1893,6 +1917,7 @@ function HojaLogistica({ guia }: { guia: GuiaDeCarrera }) {
             <p className="lugar">
               {l.dorsal.lugar}
               {l.dorsal.direccion ? <small>{l.dorsal.direccion}</small> : null}
+              <EnlaceAlMapa enlace={mapa.dorsal} nombre="Recogida del dorsal" />
             </p>
             <div className="dias">
               {l.dorsal.dias.map((d) => (
@@ -1922,7 +1947,7 @@ function HojaLogistica({ guia }: { guia: GuiaDeCarrera }) {
             <div className="tarjeta">
               <Package size={18} strokeWidth={2} />
               <strong>{l.feria.nombre ?? "Feria"}</strong>
-              <span>{l.feria.lugar}</span>
+              <span>{l.feria.lugar}<EnlaceAlMapa enlace={mapa.feria} nombre={l.feria.nombre ?? "Feria"} /></span>
             </div>
           )}
           {l?.consigna && (
@@ -1936,7 +1961,7 @@ function HojaLogistica({ guia }: { guia: GuiaDeCarrera }) {
                     ? ` · ${l.consigna.abre}–${l.consigna.hasta}`
                     : ""}
               </strong>
-              <span>{l.consigna.lugar}</span>
+              <span>{l.consigna.lugar}<EnlaceAlMapa enlace={mapa.consigna} nombre="Consigna" /></span>
             </div>
           )}
           {l?.cajones?.cierre && (
@@ -1975,6 +2000,7 @@ function HojaLogistica({ guia }: { guia: GuiaDeCarrera }) {
               {l!.encuentro!.puntos.map((p) => (
                 <span key={p.nombre}>
                   <b>{p.nombre}</b> · {p.lugar}
+                  <EnlaceAlMapa enlace={mapa.encuentro[p.nombre]} nombre={`Punto de encuentro ${p.nombre}`} />
                 </span>
               ))}
             </div>
@@ -2274,7 +2300,7 @@ function HojaAlrededores({
           <div key={f.n} className="lugar-fila">
             <span className="num">{f.n}</span>
             <span className="lugar-nombre">
-              {f.lugar.nombre}
+              <EnlaceAlMapa enlace={enlaceDelSitio(f.lugar)} nombre={f.lugar.nombre}>{f.lugar.nombre}</EnlaceAlMapa>
               {f.lugar.datos.estrellas ? (
                 <small> {"★".repeat(f.lugar.datos.estrellas)}</small>
               ) : null}
@@ -2536,6 +2562,9 @@ export function GuiaCarrera({
           atrib,
           cuerpo: <HojaRecorrido guia={g} formato={formato} />,
         },
+        ...(g.recorrido.ritmo
+          ? [{ clave: "ritmo", atrib, cuerpo: <HojaRitmo guia={g} /> }]
+          : []),
       ];
     },
     frase: () =>

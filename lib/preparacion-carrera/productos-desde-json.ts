@@ -31,6 +31,10 @@
  *     fruta y la meta no son productos: se descartan con su motivo;
  *   · sin unidad (ni ml ni g) o sin fuente https: se descarta (la base lo
  *     exige); una entrada con `descartar` también, con el motivo que trae;
+ *   · una entrada con solo `clave` y `retirar` (el motivo) es una fila de la
+ *     base que se DESACTIVA (`activo = false`; nunca se borra: las versiones
+ *     guardan su propia copia). Es lo único que toca `activo`, y solo hacia
+ *     false: reactivar es del entrenador;
  *   · el sodio: con cifra y la nota dice «derivado» → `derivado_de_sal`; con
  *     cifra → `etiqueta`; sin cifra → `sin_dato`. Lo explícito manda;
  *   · un verificado sin hidratos, una cifra fuera de los topes o una clave
@@ -103,6 +107,8 @@ export interface ProductosLeidos {
   derivadas: string[];
   /** Lo que no es (o no puede ser) un producto del catálogo, con su motivo. */
   descartados: Array<{ n: number; nombre: string; motivo: string }>;
+  /** Filas de la base que el fichero manda desactivar (`{ clave, retirar }`), con su motivo. */
+  retirados: Array<{ n: number; clave: string; motivo: string }>;
   /** Lo que hay que arreglar en el fichero: con uno solo, no se importa nada. */
   errores: string[];
 }
@@ -209,7 +215,7 @@ const claveDeProducto = (p: Crudo, producto: string) => `${String(txt(p.marca) ?
  * distinguirlas por el nombre (el selector las distingue por sus sabores).
  */
 export function productosDesdeJson(datos: unknown): ProductosLeidos {
-  const fuera: ProductosLeidos = { filas: [], derivadas: [], descartados: [], errores: [] };
+  const fuera: ProductosLeidos = { filas: [], derivadas: [], descartados: [], retirados: [], errores: [] };
   const lista = listaDe(datos);
   if (!lista) {
     fuera.errores.push("el fichero no es una lista");
@@ -228,6 +234,12 @@ export function productosDesdeJson(datos: unknown): ProductosLeidos {
     const p = obj(e);
     if (!p) {
       fuera.errores.push(`#${n}: no es un objeto`);
+      return;
+    }
+    if (txt(p.retirar)) {
+      const clave = txt(p.clave);
+      if (!clave || !CLAVE.test(clave)) fuera.errores.push(`#${n}: retirar sin una clave que valga`);
+      else fuera.retirados.push({ n, clave, motivo: txt(p.retirar)! });
       return;
     }
     const marca = txt(p.marca);
@@ -288,6 +300,9 @@ export function productosDesdeJson(datos: unknown): ProductosLeidos {
     fuera.filas.push(fila);
     if (!txt(p.clave)) fuera.derivadas.push(fila.clave);
   });
+  for (const r of fuera.retirados) {
+    if (vistas.has(r.clave)) fuera.errores.push(`#${r.n}: retira «${r.clave}», que es también una fila del fichero (la #${vistas.get(r.clave)})`);
+  }
   return fuera;
 }
 

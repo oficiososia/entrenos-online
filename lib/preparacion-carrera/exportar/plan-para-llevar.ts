@@ -8,8 +8,9 @@
  * en la pantalla de bloqueo y en el reloj. Nada se calcula de nuevo ni se inventa:
  *   · los PASOS son los de `cifras.plan.pasos` (km, tiempo en rango y hora del día
  *     desde SU salida), tal cual los aprobó el entrenador;
- *   · el RITMO por tramo es el del perfil por desnivel que ya pinta el informe bajo el
- *     mapa (`PlanoParaPintar.perfil_por_tramos.ritmo`, regla RD); sin perfil, el ritmo
+ *   · el RITMO por tramo es el del PLAN DE RITMO (`cifras.plan.ritmo_por_tramos`, regla
+ *     RD: la meta repartida por desnivel y viento, la misma gráfica del informe), con la
+ *     banda de la meta en proporción; en una versión de antes de pc-reglas-1.3, el ritmo
  *     parejo de R7 (`cifras.plan.ritmo.tiempo_s` entre la distancia);
  *   · las TOMAS son las de `cifras.plan.tomas` (km, producto, g, cafeína, agua) y los
  *     PUESTOS, los de `cifras.avituallamientos` (lo que da cada uno, por clases).
@@ -25,7 +26,7 @@ import type { TramoDeAvituallamientos } from "../estrategia-avituallamientos";
 import type { CifrasDelInforme, EntradasDelInforme } from "../modelo";
 import { fmtKm, nombreDelProducto } from "../pintar-tomas";
 import type { Rango } from "../reglas";
-import type { TipoDeTramo } from "../ritmo-por-desnivel";
+import type { TipoDeTramo, VientoDelTramo } from "../plan-de-ritmo";
 
 /** Un tiempo o un ritmo en rango (s; `rapido` ≤ `lento`). */
 export interface RangoRapidoLento {
@@ -47,6 +48,8 @@ export interface TramoDeRitmoParaLlevar {
   hasta_km: number;
   /** «parejo» = sin perfil: un solo tramo al ritmo medio de R7. */
   tipo: TipoDeTramo | "parejo";
+  /** Cómo pega el viento en el tramo (el plan de ritmo con previsión); null sin previsión. */
+  viento?: VientoDelTramo | null;
   /** s/km. */
   s_km: RangoRapidoLento;
 }
@@ -100,8 +103,8 @@ export interface PlanParaLlevar {
   pasos: PasoParaLlevar[];
   /** Cubren de 0 a `distancia_km` (vacío sin ritmo o sin distancia). */
   tramos: TramoDeRitmoParaLlevar[];
-  /** ¿Salen del perfil por desnivel (RD) o son el ritmo parejo? */
-  por_desnivel: boolean;
+  /** ¿Salen del plan de ritmo (RD: desnivel y viento) o son el ritmo parejo? */
+  por_tramos: boolean;
   productos: ProductoParaLlevar[];
   tomas: TomaParaLlevar[];
   puestos: PuestoParaLlevar[];
@@ -112,12 +115,6 @@ export interface FilaParaLlevar {
   fecha_carrera: string | null;
   entradas: Pick<EntradasDelInforme, "carrera"> | null | undefined;
   cifras: Pick<CifrasDelInforme, "plan" | "avituallamientos" | "dia_d"> | null | undefined;
-}
-
-/** Lo que hace falta de los mapas del informe: el perfil por desnivel del tramo a pie. */
-export interface MapaParaLlevar {
-  clave: string;
-  perfil_por_tramos?: { ritmo: { aplica: boolean; tramos: ReadonlyArray<{ desde_km: number; hasta_km: number; tipo: TipoDeTramo; s_km: RangoRapidoLento }> } } | null;
 }
 
 const LETRAS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
@@ -138,7 +135,7 @@ export function claveDeFichero(nombre: string): string {
 const CLASES = ["agua", "isotonica", "gel", "solido"] as const;
 const redondeo = (x: number) => Math.round(x * 1000) / 1000;
 
-export function planParaLlevar(fila: FilaParaLlevar, mapas: readonly MapaParaLlevar[] = []): PlanParaLlevar | null {
+export function planParaLlevar(fila: FilaParaLlevar): PlanParaLlevar | null {
   const plan = fila.cifras?.plan;
   if (!plan) return null;
   const carrera = fila.entradas?.carrera;
@@ -151,14 +148,15 @@ export function planParaLlevar(fila: FilaParaLlevar, mapas: readonly MapaParaLle
   const pasos: PasoParaLlevar[] = (plan.pasos ?? []).map((p) => ({ km: p.km, tipo: p.tipo, tiempo_s: { ...p.tiempo_s }, hora: p.hora ? { ...p.hora } : null }));
   const distancia = aPie?.distancia_km ?? ritmo?.tramos?.at(-1)?.hasta_km ?? pasos.at(-1)?.km ?? null;
 
-  // El ritmo por tramo: el del perfil (el mismo que pinta el informe) o, sin él, el parejo.
-  const rd = mapas.find((m) => m.clave === "carrera")?.perfil_por_tramos?.ritmo;
+  // El ritmo por tramo: el del plan de ritmo (el mismo que pinta el informe) o, sin él, el parejo.
+  const rd = plan.ritmo_por_tramos;
   let tramos: TramoDeRitmoParaLlevar[] = [];
-  let porDesnivel = false;
+  let porTramos = false;
   if (!plan.triatlon && tiempo && distancia && distancia > 0) {
-    if (rd?.aplica && rd.tramos.length > 0) {
-      tramos = rd.tramos.map((t) => ({ desde_km: t.desde_km, hasta_km: t.hasta_km, tipo: t.tipo, s_km: { rapido: t.s_km.rapido, lento: t.s_km.lento } }));
-      porDesnivel = true;
+    if (rd?.aplica && rd.tramos.length > 0 && rd.objetivo_s) {
+      const f = rd.banda_s / rd.objetivo_s;
+      tramos = rd.tramos.map((t) => ({ desde_km: t.desde_km, hasta_km: t.hasta_km, tipo: t.tipo, viento: t.viento, s_km: { rapido: Math.round(t.s_km * (1 - f)), lento: Math.round(t.s_km * (1 + f)) } }));
+      porTramos = true;
     } else {
       tramos = [{ desde_km: 0, hasta_km: distancia, tipo: "parejo", s_km: { rapido: Math.round(tiempo.rapido / distancia), lento: Math.round(tiempo.lento / distancia) } }];
     }
@@ -200,7 +198,7 @@ export function planParaLlevar(fila: FilaParaLlevar, mapas: readonly MapaParaLle
     tiempo_s: tiempo,
     pasos,
     tramos,
-    por_desnivel: porDesnivel,
+    por_tramos: porTramos,
     productos,
     tomas,
     puestos,

@@ -95,7 +95,6 @@ import {
   PAUTAS_DE_COMER_Y_BEBER,
   PRUEBA_CORTA,
   horasDeLaPrevisionPersonal,
-  referenciaDelVientoPersonal,
   SENALES_DE_ALARMA,
 } from "@/lib/preparacion-carrera/guia-textos";
 import {
@@ -165,9 +164,10 @@ import {
   resumenDeLasHoras,
   ventanaDeLaPersona,
 } from "@/lib/preparacion-carrera/ventana-del-tiempo";
-import type { VientoEnElRecorrido } from "@/lib/preparacion-carrera/viento-en-el-recorrido";
+import { enlaceDelSitio } from "@/lib/preparacion-carrera/enlace-al-mapa";
 
 import { DibujoDelProducto } from "./dibujo-del-producto";
+import { EnlaceAlMapa } from "./enlace-al-mapa";
 import {
   Cabecera,
   CreditoDeFoto,
@@ -178,7 +178,6 @@ import {
   PortadaDeCarrera,
   TablaDeAvituallamientos,
   TablaDeHoras,
-  VientoDelRecorrido,
   type FilaDeLaLinea,
 } from "./guia-carrera";
 import {
@@ -186,7 +185,7 @@ import {
   LogisticaDelInforme,
 } from "./logistica-del-informe";
 import { MapaDeLaCarrera } from "./mapa-de-la-carrera";
-import { PerfilPorTramos } from "./perfil-por-tramos";
+import { GraficaDelRitmo, puestosParaLaGrafica, tomasParaLaGrafica, VIENTO_EN_TU_PLAN } from "./grafica-del-ritmo";
 
 /** Lo que hace falta para pintar UNA versión de un informe personal. */
 export interface DatosDelInformePersonal {
@@ -217,11 +216,6 @@ export interface DatosDelInformePersonal {
    * catálogo de esa carrera y edición). Sin ellos, «El recorrido» sale sin mapa.
    */
   mapas?: readonly PlanoParaPintar[] | null;
-  /**
-   * El viento en el recorrido a SU paso (su salida y su ritmo): los tramos de cara y a
-   * favor en «El tiempo y la luz» (`leerMapasDelA4`, en el servidor, con las bandas en `mapas`).
-   */
-  viento?: VientoEnElRecorrido | null;
   /** El id del informe: su código corto va en el recuadro de privacidad del externo (para ejercer sus derechos sin cuenta). */
   informeId?: string | null;
   /** Para una persona EXTERNA (sin cuenta): la segunda capa del aviso de privacidad, en la portada (`pintar-aviso-del-externo.ts`). */
@@ -724,18 +718,17 @@ function FichaDeLaCarrera({ carrera }: { carrera: FotoDeLaCarrera }) {
 /**
  * «El tiempo y la luz» del informe PERSONAL (juicio 30-nov): con la previsión por horas,
  * SUS horas (de su salida a su llegada, `ventanaDeLaPersona`): el recuadro con su aire,
- * su viento y su humedad, la tabla hora a hora (`TablaDeHoras`, la de la guía) y el
- * viento en el recorrido a su paso (`VientoDelRecorrido`; sus bandas, en el mapa). Sin
- * horas (lo típico del mes o una versión de antes), el recuadro de siempre.
+ * su viento y su humedad y la tabla hora a hora (`TablaDeHoras`, la de la guía). El
+ * viento por tramos a su paso NO va aquí: va en su plan de ritmo (la gráfica de «Ritmo y
+ * estrategia»), y esto solo lo señala (decisión del dueño, 1-dic). Sin horas (lo típico
+ * del mes o una versión de antes), el recuadro de siempre.
  */
 function ElTiempo({
   cifras,
   plan,
-  viento,
 }: {
   cifras: CifrasDelInforme;
   plan: PlanDelInforme | null;
-  viento: VientoEnElRecorrido | null;
 }) {
   const c = cifras.clima;
   const luz = cifras.luz ?? null;
@@ -835,19 +828,10 @@ function ElTiempo({
         </div>
       ) : null}
       {horas.length > 0 ? <TablaDeHoras horas={horas} /> : null}
-      {viento ? (
-        <VientoDelRecorrido
-          viento={viento}
-          nota={
-            ventana
-              ? referenciaDelVientoPersonal(
-                  ventana.salida,
-                  ventana.llegada,
-                  ventana.oleada,
-                )
-              : null
-          }
-        />
+      {prevision && plan?.ritmo_por_tramos?.viento === "prevision" ? (
+        <p className="nota" data-viento="en-el-plan">
+          {VIENTO_EN_TU_PLAN}
+        </p>
       ) : null}
       {luz && (luz.amanecer || luz.puesta) ? (
         <div className="luz-datos">
@@ -1116,6 +1100,7 @@ function TusTomas({
               <li key={`${x.nombre}-${x.distancia_m}`}>
                 <strong>{x.nombre}</strong> · {fmtDistancia(x.distancia_m)} · la
                 víspera: {x.vispera} · el día D: {x.dia_d}
+                <EnlaceAlMapa enlace={enlaceDelSitio(x)} nombre={x.nombre} />
               </li>
             ))}
           </ul>
@@ -1216,7 +1201,7 @@ function CargaYComidaPrevia({ plan }: { plan: PlanDelInforme }) {
  * dice tal cual (la de las reglas) no se repite debajo. Una función (no un componente):
  * sin nada que pintar da null y la sección sin texto no sale vacía.
  */
-function bloqueDelRitmo(plan: PlanDelInforme, prosa: string): ReactNode {
+function bloqueDelRitmo(plan: PlanDelInforme, prosa: string, avituallamientos: CifrasDelInforme["avituallamientos"]): ReactNode {
   const pasos = plan.pasos ?? [];
   const conHora = pasos.some((p) => p.hora);
   const planB = plan.plan_b
@@ -1229,10 +1214,28 @@ function bloqueDelRitmo(plan: PlanDelInforme, prosa: string): ReactNode {
     : null;
   const conCalentamiento =
     calentamiento && !prosa.includes(calentamiento) ? calentamiento : null;
-  if (pasos.length === 0 && planB.length === 0 && !conCalentamiento)
+  const grafica = plan.ritmo_por_tramos?.aplica ? plan.ritmo_por_tramos : null;
+  if (!grafica && pasos.length === 0 && planB.length === 0 && !conCalentamiento)
     return null;
   return (
     <>
+      {grafica ? (
+        <section
+          className="bloque-plan"
+          aria-label="Tu plan de ritmo"
+          data-bloque="plan-de-ritmo"
+        >
+          <h3 className="bloque-plan-titulo">
+            <Gauge size={17} strokeWidth={2.25} /> Tu plan de ritmo
+          </h3>
+          <GraficaDelRitmo
+            plan={grafica}
+            pasos={pasos}
+            puestos={puestosParaLaGrafica(avituallamientos)}
+            tomas={tomasParaLaGrafica(plan.tomas)}
+          />
+        </section>
+      ) : null}
       {pasos.length > 0 ? (
         <section
           className="bloque-plan"
@@ -1420,11 +1423,7 @@ export function InformeCarrera({
       }
       case "tiempo":
         return (
-          <ElTiempo
-            cifras={cifras}
-            plan={plan}
-            viento={datos.viento ?? null}
-          />
+          <ElTiempo cifras={cifras} plan={plan} />
         );
       case "logistica":
         // UN pintor para el A4 y Nexo (juicio 29-nov #2): la tabla de la ficha (consigna, cajones, transporte…), lo ampliado y cómo llegar.
@@ -1440,13 +1439,6 @@ export function InformeCarrera({
                 plano={m}
                 titulo={tituloDelPlano(m)}
               />,
-              // El perfil con sus tramos de ritmo, bajo el mapa de la carrera a pie (RITMO-POR-DESNIVEL.md §5).
-              m.perfil_por_tramos ? (
-                <PerfilPorTramos
-                  key={`${m.clave}-ritmo`}
-                  {...m.perfil_por_tramos}
-                />
-              ) : null,
             ])}
           </div>
         ) : null;
@@ -1496,7 +1488,7 @@ export function InformeCarrera({
         const prosa = ve("gestion")
           ? (datos.secciones.find((s) => s.clave === "gestion")?.texto ?? "")
           : "";
-        return plan ? bloqueDelRitmo(plan, prosa) : null;
+        return plan ? bloqueDelRitmo(plan, prosa, cifras.avituallamientos) : null;
       }
       default:
         return null;

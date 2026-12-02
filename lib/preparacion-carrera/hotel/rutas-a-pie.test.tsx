@@ -217,8 +217,19 @@ describe("cómo se dice", () => {
     expect(html).toContain("Para comprar cerca del hotel");
     expect(html).toContain("Dom 6 · carrera");
     expect(html).toContain("© OpenStreetMap contributors");
-    // Ni el punto del hotel ni coordenadas en lo pintado.
-    expect(html).not.toContain("39.452");
+    // El punto del hotel, NUNCA en lo pintado: los enlaces al mapa llevan el destino (la salida, la consigna) o la tienda.
+    expect(html).not.toContain("39.452%2C-0.368");
+    expect(html).not.toContain("39.452,-0.368");
+    expect(html).not.toContain("origin");
+    const mapas = [...html.matchAll(/href="(https:\/\/www\.google\.com\/maps\/[^"]+)"/g)].map((m) => m[1]!.replace(/&amp;/g, "&"));
+    expect(mapas.some((u) => u.includes("/dir/?api=1&destination=39.466%2C-0.345&travelmode=walking"))).toBe(true);
+    expect(mapas.some((u) => u.includes("/search/?api=1&query=39.4525%2C-0.3675"))).toBe(true); // Mercadona
+    for (const u of mapas) {
+      const [lat, lon] = decodeURIComponent(/(?:query|destination)=([^&]+)/.exec(u)![1]!).split(",").map(Number);
+      expect(lat === HOTEL.lat && lon === HOTEL.lon).toBe(false);
+    }
+    expect(html.match(/data-enlace="mapa"/g)?.length).toBe(mapas.length);
+    expect((html.match(/target="_blank" rel="noopener noreferrer"[^>]*data-enlace="mapa"/g) ?? []).length).toBe(mapas.length);
   });
 });
 

@@ -9,6 +9,8 @@ import ENTORNO from "./entorno-de-muestra.json";
 import { lugarDeFila, type LugarDelEntorno } from "./entorno-del-informe";
 import { claseDe } from "./estrategia-avituallamientos";
 import { nombreVisibleDelEntrenador } from "./guia-carrera";
+import { guiaParaLaApp } from "./guia-de-la-version";
+import { htmlDeLaGuiaEnLaApp } from "./guia-html";
 import { buscarFrasesProhibidas } from "./frases-prohibidas";
 import {
   desnivelDePortada,
@@ -78,8 +80,8 @@ describe("guiaDeLaCarrera: pinta la estructura genérica del motor (Sevilla 2027
     expect(g.carrera.nombre).toBe("Zurich Maratón de Sevilla");
     expect(g.carrera.distancia_texto).toBe("42,195 km");
     expect(g.portada.map((d) => d.icono)).toEqual(["distancia", "reloj", "avituallamiento", "corredores"]);
-    expect(g.dias_que_faltan).toBe(85);
-    expect(guiaDeLaCarrera(s, { ...OPCIONES, hoy: "2027-02-14" }).dias_que_faltan).toBe(7);
+    expect(guiaDeLaCarrera(s, { ...OPCIONES, cuentaAtras: true }).dias_que_faltan).toBe(85);
+    expect(guiaDeLaCarrera(s, { ...OPCIONES, hoy: "2027-02-14", cuentaAtras: true }).dias_que_faltan).toBe(7);
   });
 
   it("sin cifras personales: ni hidratos, ni bandas, ni cafeína en el día D", () => {
@@ -105,7 +107,7 @@ describe("guiaDeLaCarrera: pinta la estructura genérica del motor (Sevilla 2027
     expect(usaPrevision("2027-02-21", HOY)).toBe(false);
     expect(g.tiempo.origen).not.toBe("prevision");
     const clima: ClimaDelInforme = { origen: "prevision", aire_max_c: 19, aire_min_c: 9, agua_c: null, humedad_pct: 60, viento_kmh: 10, wbgt_c: 15, consultado_at: "2027-02-16T07:00:00Z", fuente: null };
-    const conPrevision = guiaDeLaCarrera(estructura({ hoy: "2027-02-16", prevision: clima }), { ...OPCIONES, hoy: "2027-02-18" });
+    const conPrevision = guiaDeLaCarrera(estructura({ hoy: "2027-02-16", prevision: clima }), { ...OPCIONES, hoy: "2027-02-18", cuentaAtras: true });
     expect(conPrevision.tiempo.origen).toBe("prevision");
     expect(conPrevision.tiempo.dias_hasta).toBe(5);
     expect(conPrevision.dias_que_faltan).toBe(3);
@@ -220,8 +222,11 @@ describe("estructuraAprobadaDe: qué se pinta de un expediente simulado (D7: sol
 
 describe("marcaDelEntrenador", () => {
   const args = { nombre: "Club de los argumentos", whatsapp: " +34600000000 ", correo: "" };
-  it("el nombre de su perfil si lo tiene; si no, el de los argumentos; el contacto, de los argumentos", () => {
-    expect(marcaDelEntrenador({ display_name: "Borja" }, args)).toEqual({ nombre: "Borja", whatsapp: "+34600000000", correo: null });
+  it("el nombre: el de los argumentos (`--entrenador`) manda; si no, el de su formulario; si no, el de su perfil", () => {
+    expect(marcaDelEntrenador({ display_name: "Borja" }, args)).toEqual({ nombre: "Club de los argumentos", whatsapp: "+34600000000", correo: null });
+    expect(marcaDelEntrenador({ display_name: "Entrenador de prueba", nombre_del_formulario: "Borja Langarica Gines" }, { ...args, nombre: " Borja Langarica " }).nombre).toBe("Borja Langarica");
+    expect(marcaDelEntrenador({ display_name: "Entrenador de prueba", nombre_del_formulario: " Borja Langarica Gines " }, { ...args, nombre: null }).nombre).toBe("Borja Langarica Gines");
+    expect(marcaDelEntrenador({ display_name: "Borja", nombre_del_formulario: "  " }, { ...args, nombre: "" }).nombre).toBe("Borja");
     expect(marcaDelEntrenador({ display_name: "  " }, args).nombre).toBe("Club de los argumentos");
     expect(marcaDelEntrenador(null, { nombre: null, whatsapp: null, correo: null })).toEqual({ nombre: null, whatsapp: null, correo: null });
   });
@@ -418,16 +423,21 @@ describe("el nombre del entrenador, nunca su correo (juicio 29-nov #13: «miguel
   it("la marca de la guía: sin nombre de verdad, el de los argumentos o ninguno", () => {
     expect(marcaDelEntrenador({ display_name: "miguelbenito2003" }, { nombre: null, whatsapp: null, correo: null }).nombre).toBeNull();
     expect(marcaDelEntrenador({ display_name: "miguelbenito2003" }, { nombre: "Club X", whatsapp: null, correo: null }).nombre).toBe("Club X");
-    expect(marcaDelEntrenador({ display_name: "Borja Langarica" }, { nombre: "Club X", whatsapp: null, correo: null }).nombre).toBe("Borja Langarica");
+    expect(marcaDelEntrenador({ display_name: "Borja Langarica" }, { nombre: null, whatsapp: null, correo: null }).nombre).toBe("Borja Langarica");
+    expect(marcaDelEntrenador({ display_name: "Borja Langarica" }, { nombre: "Club X", whatsapp: null, correo: null }).nombre).toBe("Club X");
   });
 });
 
-describe("la guía para repartir (Valencia, 30-nov): sin cuenta atrás, contacto, productos, horas y viento", () => {
+describe("la guía para repartir (Valencia, 30-nov): sin cuenta atrás, contacto, productos, horas y plan de ritmo", () => {
   const s = estructura();
 
-  it("«faltan N días» es una opción: en la app sí (por defecto), en el PDF para repartir no", () => {
-    expect(guiaDeLaCarrera(s, OPCIONES).dias_que_faltan).toBe(85);
+  it("«faltan N días» solo si se pide (`--con-dias`): por defecto, ni en el PDF ni en la vista web (el dueño, 2-dic)", () => {
+    expect(guiaDeLaCarrera(s, OPCIONES).dias_que_faltan).toBeNull();
     expect(guiaDeLaCarrera(s, { ...OPCIONES, cuentaAtras: false }).dias_que_faltan).toBeNull();
+    expect(guiaDeLaCarrera(s, { ...OPCIONES, cuentaAtras: true }).dias_que_faltan).toBe(85);
+    // La vista de la app (portada y columna de escritorio) tampoco la pinta.
+    const html = htmlDeLaGuiaEnLaApp({ guia: guiaParaLaApp(s, { hoy: OPCIONES.hoy, perfil: { display_name: "Borja Langarica" } }), aprobada: true, atribucionDelTiempo: null, formato: "movil" }, { letra: "", estilo: "" });
+    expect(html).not.toMatch(/para la salida|faltan \d+ d/i);
   });
 
   it("el cierre: por privado si el entrenador no da otro contacto; su contacto y su formulario (https) si los da", () => {
@@ -466,7 +476,7 @@ describe("la guía para repartir (Valencia, 30-nov): sin cuenta atrás, contacto
     expect(productosDeLaOrganizacion({ avituallamientos: null } as never, 42.195)).toEqual([]);
   });
 
-  it("la previsión hora a hora y el viento en el recorrido, con la línea de la altimetría; lo típico, sin horas", () => {
+  it("la previsión hora a hora y el plan de ritmo del corredor de referencia con su viento a la hora de paso; lo típico, sin horas ni viento", () => {
     const horas = ["08:00", "09:00", "10:00", "11:00", "12:00", "13:00"].map((hora) => ({ hora, temp_c: 12, sensacion_c: 11, humedad_pct: 70, viento_kmh: 20, racha_kmh: 30, viento_dir: 0, lluvia_mm: 0, lluvia_prob: 5 }));
     const clima: ClimaDelInforme = { origen: "prevision", aire_max_c: 14, aire_min_c: 10, agua_c: null, humedad_pct: 70, viento_kmh: 20, wbgt_c: 12, consultado_at: "2027-02-16T07:00:00Z", fuente: null, horas };
     // Un ida y vuelta norte-sur de 42,195 km (la mitad al norte): con viento del norte, la ida de cara.
@@ -475,12 +485,19 @@ describe("la guía para repartir (Valencia, 30-nov): sin cuenta atrás, contacto
     const alt: AltimetriaDelTramo = { subida_m: 10, bajada_m: 10, min_m: 0, max_m: 10, distancia_km: 42.195, puntos: [], vueltas: 1, calculado: null, contraste: null, procedencia: { fuente: "calculado_track", track_fuente: "osm_reconstruido", track_url: null, cifras_url: null, cita: null, dem: null, recogido_at: "2026-11-29", nota: null }, trazado: codificarTrazado(linea) };
     const g = guiaDeLaCarrera(estructura({ hoy: "2027-02-16", prevision: clima }), { ...OPCIONES, hoy: "2027-02-18", altimetria: { carrera: alt } });
     expect(g.tiempo.horas).toHaveLength(6);
-    expect(g.tiempo.viento?.tramos[0]).toMatchObject({ desde_km: 0, clase: "cara" });
-    expect(g.tiempo.viento?.resumen[0]).toMatch(/^km 0–2\d(,\d)? con viento de cara ~20 km\/h hacia las/);
-    expect(g.tiempo.referencia).toMatchObject({ salida: expect.stringMatching(/^\d{2}:\d{2}$/) });
-    // Lo típico del mes: sin horas ni viento por tramos.
+    const plan = g.recorrido.ritmo!;
+    expect(plan.viento).toBe("prevision");
+    expect(plan.tramos[0]).toMatchObject({ desde_km: 0, viento: "cara" });
+    expect(plan.tramos.at(-1)).toMatchObject({ viento: "favor" });
+    // La ida de cara va más lenta que la vuelta a favor; la suma es la duración típica (la forma, no un tiempo de nadie).
+    expect(plan.tramos[0]!.s_km).toBeGreaterThan(plan.tramos.at(-1)!.s_km);
+    expect(plan.tramos.reduce((t, x) => t + x.tiempo_s, 0)).toBe(plan.objetivo_s);
+    expect(g.recorrido.referencia).toMatchObject({ salida: expect.stringMatching(/^\d{2}:\d{2}$/), duracion_min: expect.any(Number) });
+    // Lo típico del mes, llano y sin viento: un tramo a ritmo parejo (la hoja lo dice en una línea).
     const tipico = guiaDeLaCarrera(s, { ...OPCIONES, altimetria: { carrera: alt } });
     expect(tipico.tiempo.horas).toEqual([]);
-    expect(tipico.tiempo.viento).toBeNull();
+    expect(tipico.recorrido.ritmo).toMatchObject({ llano: true, viento: "sin_prevision" });
+    expect(tipico.recorrido.ritmo!.tramos).toHaveLength(1);
   });
+
 });

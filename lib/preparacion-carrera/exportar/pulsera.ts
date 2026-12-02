@@ -9,7 +9,10 @@
  *
  *   · LA DE RITMO: una columna por paso del informe (`cifras.plan.pasos`): el km, el
  *     tiempo de carrera rápido y lento, la hora del día desde su salida y, si el ritmo
- *     cambia por desnivel, el ritmo del tramo en ese km. Con un solo ritmo, en la cabecera.
+ *     cambia por desnivel, el ritmo del tramo en ese km («6:02–06», `ritmoDelPaso`), con
+ *     letra de `TAM_RITMO_DEL_PASO` (≥ 7 pt impreso, QA 1-dic: a 5 pt no se leía): las
+ *     columnas se ensanchan lo que pida ese texto y, si no caben, van en más tiras (el
+ *     largo de la tira es el de su talla, siempre). Con un solo ritmo, en la cabecera.
  *   · LA DE TOMAS: una columna por toma (oscura: km, producto por letra, g, cafeína y si
  *     va con agua) y por puesto sin toma (clara: lo que da). La leyenda de las letras,
  *     en la cabecera. Si no caben, en dos tiras.
@@ -31,6 +34,10 @@ const CABECERA_MM = 34;
 const MARGEN_MM = 1.5;
 /** Lo mínimo de una columna: la de ritmo lleva «1:23:36»; la de tomas, cifras cortas. */
 const COLUMNA_MIN_MM = { ritmo: 11, tomas: 10 } as const;
+/** La letra del ritmo de cada paso (mm): 2,6 mm ≈ 7,4 pt impreso al 100 % (1 pt = 0,3528 mm). */
+export const TAM_RITMO_DEL_PASO = 2.6;
+/** Lo que una columna deja a cada lado de su texto (mm). */
+const AIRE_MM = 1.2;
 
 export const TALLAS = {
   S: { largo_mm: 190, muneca: "hasta 15 cm" },
@@ -67,6 +74,15 @@ export function horaCorta(h: { desde: string; hasta: string } | null): string {
 
 /** «5:34–5:48» o «5:34». */
 export const ritmoCorto = (r: { rapido: number; lento: number }): string => (fmtPaso(r.rapido) === fmtPaso(r.lento) ? fmtPaso(r.rapido) : `${fmtPaso(r.rapido)}–${fmtPaso(r.lento)}`);
+
+/** El ritmo de un paso en la columna, corto como la hora: «6:02–06» (el mismo minuto), «5:58–6:04» o «5:34». */
+export function ritmoDelPaso(r: { rapido: number; lento: number }): string {
+  const [a, b] = [fmtPaso(r.rapido), fmtPaso(r.lento)];
+  if (a === b) return a;
+  const [ma, sa] = a.split(":");
+  const [mb, sb] = b.split(":");
+  return ma === mb && sa !== sb ? `${a}–${sb}` : `${a}–${b}`;
+}
 
 interface Tira {
   titulo: string;
@@ -108,7 +124,10 @@ export function tirasDeRitmo(plan: PlanParaLlevar, talla: Talla): Tira[] {
   if (plan.pasos.length === 0) return [];
   const largo = TALLAS[talla].largo_mm;
   const unRitmo = plan.tramos.length <= 1;
-  const lotes = enLotes(plan.pasos, Math.max(1, Math.floor(anchoUtil(largo) / COLUMNA_MIN_MM.ritmo)));
+  // Con ritmo por tramos, la columna mide al menos lo que pide su ritmo a `TAM_RITMO_DEL_PASO`.
+  const letras = unRitmo ? 0 : Math.max(0, ...plan.tramos.map((t) => [...ritmoDelPaso(t.s_km)].length));
+  const columna = Math.max(COLUMNA_MIN_MM.ritmo, letras * EM * TAM_RITMO_DEL_PASO + AIRE_MM + 0.05);
+  const lotes = enLotes(plan.pasos, Math.max(1, Math.floor(anchoUtil(largo) / columna)));
   return lotes.map((pasos, n) => {
     const w = anchoUtil(largo) / pasos.length;
     const cab = cabecera([
@@ -122,7 +141,7 @@ export function tirasDeRitmo(plan: PlanParaLlevar, talla: Talla): Tira[] {
       .map((p, i) => {
         const x0 = CABECERA_MM + i * w;
         const cx = x0 + w / 2;
-        const aw = w - 1.2;
+        const aw = w - AIRE_MM;
         const km = p.tipo === "meta" ? "META" : p.tipo === "media" ? `½ ${fmtKm(p.km)}` : fmtKm(p.km);
         const tramo = plan.tramos.find((t) => p.km > t.desde_km && p.km <= t.hasta_km + 1e-6) ?? null;
         const raya = i > 0 ? `<line x1="${r(x0)}" y1="2.5" x2="${r(x0)}" y2="${ALTO_MM - 2.5}" stroke="#9a9a9a" stroke-width="0.2"/>` : "";
@@ -134,7 +153,7 @@ export function tirasDeRitmo(plan: PlanParaLlevar, talla: Talla): Tira[] {
           texto(cx, unRitmo ? 13 : 12, fmtReloj(p.tiempo_s.rapido), { tam: 3.4, ancho: aw, peso: 700 }) +
           texto(cx, unRitmo ? 18 : 16.6, fmtReloj(p.tiempo_s.lento), { tam: 2.4, ancho: aw, color: "#444" }) +
           texto(cx, unRitmo ? 25.6 : 22.4, horaCorta(p.hora), { tam: unRitmo ? 3 : 2.7, ancho: aw, peso: 700 }) +
-          (!unRitmo && tramo ? texto(cx, 27.4, ritmoCorto(tramo.s_km), { tam: 2.2, ancho: aw, color: "#444" }) : "")
+          (!unRitmo && tramo ? texto(cx, 27.6, ritmoDelPaso(tramo.s_km), { tam: TAM_RITMO_DEL_PASO, ancho: aw, peso: 700, color: "#222" }) : "")
         );
       })
       .join("");

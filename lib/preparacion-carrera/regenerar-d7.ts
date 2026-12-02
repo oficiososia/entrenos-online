@@ -56,6 +56,7 @@ import { MOTOR_VERSION, preparar, prepararCifras, type EntradasDelMotor, type Es
 import { enmiendaDeFila, leerEntornoDeLaCarrera, type ResultadoDeEntrega } from "./motor/queries";
 import { marcadoresDe, type Redactor, type UsoDeLaIa } from "./motor/redaccion";
 import { estructuraDe, huella, leerProductosDelInforme, RPC_MOTOR, type ClienteDelServidor } from "./motor/servidor";
+import { sinElRitmoMenor, toleranciaDelRitmo } from "./prevision/resumen";
 import { REGLAS_VERSION } from "./reglas";
 
 /** Las RPC con secreto del cron (migración 20261128160000). */
@@ -354,7 +355,10 @@ async function unaD7(f: FilaParaRegenerar, dep: DependenciasDeLaD7, rpc: Rpc, ho
  * nace sin las cifras de lo que él ocultó, arrastra sus enmiendas (conflictos),
  * pasa la validación final y dice qué cambió y si es material (D1). Sin lo
  * entregado (`lo` null), compara con `sinLo()` y no arrastra nada. La usan la
- * D-7 (aquí) y la previsión de D-2 (`prevision/pasada.ts`): un solo sitio.
+ * D-7 (aquí) y la previsión de D-2 (`prevision/pasada.ts`): un solo sitio. Y
+ * la MISMA tolerancia del ritmo en las dos (decisión del dueño, 2-dic,
+ * `sinElRitmoMenor`): la meta que se mueve menos de `R10.d2_ritmo_minimo_s` y
+ * ningún km `R10.d2_ritmo_tramo_minimo_s_km` o más no es material.
  */
 export function frenteALoEntregadoDe(base: EstructuraDelInforme, lo: LoEntregado | null, sinLo: () => Parameters<typeof cambiosEntreVersiones>[0]) {
   // Nace sin las cifras de lo que el entrenador ocultó (como se aprobará: `aplicarEnmiendas`).
@@ -363,10 +367,11 @@ export function frenteALoEntregadoDe(base: EstructuraDelInforme, lo: LoEntregado
   const final = lo ? validacionFinal(nueva, lo.enmiendas) : null;
   // Los textos se comparan como los verá la persona (con las enmiendas puestas) contra lo que tiene delante.
   const cambios = cambiosEntreVersiones(lo ? lo.estructura : sinLo(), { ...nueva, secciones: (final?.estructura ?? nueva).secciones });
-  const { material, motivos } = cambioMaterial(cambios, {
+  const bruto = cambioMaterial(cambios, {
     conflictos: arrastre?.conflictos.length ?? 0,
     rechazos: final ? Object.keys(final.validacion.rechazos).length + (final.validacion.entradasIaLimpias ? 0 : 1) : 0,
   });
+  const { material, motivos } = sinElRitmoMenor(cambios, bruto.motivos, toleranciaDelRitmo(lo?.estructura.entradas?.parametros ?? base.entradas.parametros));
   return { nueva, arrastre, final, cambios, material, motivos };
 }
 

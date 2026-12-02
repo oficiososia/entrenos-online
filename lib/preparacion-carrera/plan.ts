@@ -11,7 +11,9 @@
  * y UNAS respuestas, y arma el calendario de D-28 a D-0. Todo lo que va «a una
  * hora» cuenta desde SU salida (`salidaDelAtleta`: la de su oleada, si la carrera
  * sale por oleadas; juicio de calidad 29-nov, bloqueante 1), y lleva los pasos,
- * el plan B (`estrategia-de-ritmo.ts`) y el calentamiento (`calentamiento.ts`). Es lo que se guarda en
+ * el plan B (`estrategia-de-ritmo.ts`) y el calentamiento (`calentamiento.ts`). EL PLAN DE RITMO
+ * (`plan-de-ritmo.ts`: la meta de R7 repartida por el desnivel y el viento a SU paso) es
+ * UNO y de él salen los pasos, las tomas y los huecos entre puestos. Es lo que se guarda en
  * `informes_carrera.cifras.plan` (cada salida con su regla y su grado) y lo
  * que pinta el informe. Puro: la fecha de hoy entra como dato.
  *
@@ -62,6 +64,7 @@ import {
 import { calentamientoDelPlan, type Calentamiento } from "./calentamiento";
 import { estrategiaDeAvituallamientos, type EstrategiaDeAvituallamientos } from "./estrategia-avituallamientos";
 import { pasosDelRitmo, planBDelRitmo, type PasoDelRitmo, type PlanB } from "./estrategia-de-ritmo";
+import { planDeRitmo, type PlanDeRitmo } from "./plan-de-ritmo";
 import { oleadaDelTiempo, type Oleada } from "./logistica";
 import { cafeinaConLasTomas, tomasDelPlan, type TomasDelPlan } from "./tomas";
 
@@ -137,7 +140,12 @@ export interface PlanDelInforme {
   avisos: ClaveDeAviso[];
   /** SU salida (la de su oleada o la oficial). Desde pc-reglas-1.2: las versiones de antes no lo traen. */
   salida?: SalidaDelAtleta;
-  /** Los pasos cada `R8.pasos_cada_km` km, la media y la meta (vacío sin ritmo). */
+  /**
+   * EL PLAN DE RITMO (desde pc-reglas-1.3): los tramos por desnivel y viento con su ritmo, que
+   * suman la meta. Null sin ritmo (triatlón, sin marca ni objetivo); las versiones de antes no lo traen.
+   */
+  ritmo_por_tramos?: PlanDeRitmo | null;
+  /** Los pasos cada `R8.pasos_cada_km` km, la media y la meta (vacío sin ritmo), del plan de ritmo. */
   pasos?: PasoDelRitmo[];
   plan_b?: PlanB | null;
   calentamiento?: Calentamiento | null;
@@ -191,6 +199,31 @@ export function salidaDelAtleta(e: EntradaDeLasReglas, ritmo: RitmoDeCarrera): S
 
 export const DIAS_DEL_CALENDARIO = 28;
 
+/**
+ * El plan de ritmo de la carrera a pie (no en triatlón: R7 no da ritmo): la meta de R7, el
+ * perfil y la línea del catálogo (`recorrido_a_pie`), SU salida y, con previsión, sus horas.
+ */
+export function planDeRitmoDelInforme(e: EntradaDeLasReglas, ritmo: RitmoDeCarrera, salida: string | null, P: ReturnType<typeof parametrosCon>): PlanDeRitmo | null {
+  if (!ritmo.aplica || !ritmo.tiempo_s) return null;
+  const d = distanciaDelMotor(e.distancia);
+  const metros = (d ? METROS_DE_CARRERA[d] : null) ?? e.metros.carrera;
+  const r = e.recorrido_a_pie ?? null;
+  const objetivo = ritmo.objetivo_s ?? Math.round((ritmo.tiempo_s.rapido + ritmo.tiempo_s.lento) / 2);
+  return planDeRitmo(
+    {
+      perfil: r?.perfil ?? null,
+      distancia_km: metros ? metros / 1000 : null,
+      objetivo_s: objetivo,
+      banda_s: Math.round((ritmo.tiempo_s.lento - ritmo.tiempo_s.rapido) / 2),
+      trazado: r?.trazado ?? null,
+      vueltas: r?.vueltas ?? 1,
+      salida,
+      horas: e.clima?.origen === "prevision" ? (e.clima.horas ?? null) : null,
+    },
+    P,
+  );
+}
+
 export function planDelInforme(e: EntradaDeLasReglas, productos: Record<string, string | null> | null = null): PlanDelInforme {
   const P = parametrosCon(e.parametros);
   const d = distanciaDelMotor(e.distancia);
@@ -201,6 +234,7 @@ export function planDelInforme(e: EntradaDeLasReglas, productos: Record<string, 
   // SU salida: todo lo que va a una hora (la comida previa, el día D, los pasos) cuenta desde aquí.
   const salida = salidaDelAtleta(e, ritmo);
   const deSuSalida: EntradaDeLasReglas = { ...e, hora_salida: salida.hora };
+  const ritmo_por_tramos = planDeRitmoDelInforme(e, ritmo, salida.hora, P);
   const duracion = duracionPrevista(e, P, ritmo);
   const T = duracion.min;
   const hidratos = hidratosEnCarrera(T, e, P);
@@ -215,10 +249,10 @@ export function planDelInforme(e: EntradaDeLasReglas, productos: Record<string, 
   const sanitario = banderaSanitaria(P);
   const bebida = bandaDeBebida(T, e.clima, P);
   const sodio = bandaDeSodio(T, bebida, P);
-  const avituallamientos = estrategiaDeAvituallamientos(e, T, hidratos, ritmo, P, productos);
-  const tomas = tomasDelPlan(e, T, hidratos, ritmo, cafeDeR11, P);
+  const avituallamientos = estrategiaDeAvituallamientos(e, T, hidratos, ritmo, P, productos, ritmo_por_tramos);
+  const tomas = tomasDelPlan(e, T, hidratos, ritmo, cafeDeR11, P, ritmo_por_tramos);
   const cafe = cafeinaConLasTomas(cafeDeR11, tomas);
-  const pasos = pasosDelRitmo(ritmo, salida.hora, P);
+  const pasos = pasosDelRitmo(ritmo, ritmo_por_tramos, salida.hora, P);
   const plan_b = planBDelRitmo(ritmo, pasos, P, { maraton: d === "marathon", tomas: tomas.estado === "plan" });
   const calentamiento = calentamientoDelPlan(e, P, { calor: bebida.banda === "alta", espera_larga: salida.oleadas.length > 1 });
 
@@ -246,6 +280,7 @@ export function planDelInforme(e: EntradaDeLasReglas, productos: Record<string, 
     calendario: [],
     avisos: [],
     salida,
+    ritmo_por_tramos,
     pasos,
     plan_b,
     calentamiento,

@@ -314,6 +314,9 @@ export interface SupermercadoParaComprar {
   vispera: string;
   dia_d: string;
   osm: string | null;
+  /** Dónde está (público, de OSM): para su enlace al mapa (`enlace-al-mapa.ts`). */
+  lat: number;
+  lon: number;
 }
 
 function apertura(horario: string | undefined, fecha: string): { estado: "abierto" | "cerrado" | "desconocido"; texto: string } {
@@ -343,7 +346,7 @@ export function supermercadosParaComprar(entorno: EntornoDelInforme | null | und
     .filter((x) => x.v.estado !== "cerrado")
     .sort((a, b) => orden(a.v.estado) - orden(b.v.estado) || a.l.distancia_m - b.l.distancia_m)
     .slice(0, max)
-    .map(({ l, v, d }) => ({ nombre: l.nombre, distancia_m: l.distancia_m, vispera: v.texto, dia_d: d.texto, osm: l.osm }));
+    .map(({ l, v, d }) => ({ nombre: l.nombre, distancia_m: l.distancia_m, vispera: v.texto, dia_d: d.texto, osm: l.osm, lat: l.lat, lon: l.lon }));
 }
 
 /** «450 m», «1,2 km». */

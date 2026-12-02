@@ -185,6 +185,9 @@ export function rutasDesdeElHotel(json: unknown, hotel: HotelDeLaRespuesta, dest
         calles_m: porCalles(f.lat, f.lon),
         linea_m: f.distancia_m,
         osm: `${f.osm_tipo}/${f.osm_id}`,
+        // Dónde está la tienda (pública): para su enlace al mapa (`enlace-al-mapa.ts`).
+        lat: f.lat,
+        lon: f.lon,
         ...(f.datos.horario ? { horario: f.datos.horario } : {}),
         ...(f.datos.marca ? { marca: f.datos.marca } : {}),
       });

@@ -22,6 +22,7 @@
  * Puro: sin red ni reloj.
  */
 
+import { enlaceDelSitio, enlaceParaLlegar, type EnlaceAlMapa } from "../enlace-al-mapa";
 import { diasDeApertura, fmtDistancia } from "../entorno-del-informe";
 import { abiertoEn } from "../horario-osm";
 import { fmtEntre, fmtReloj } from "../rango";
@@ -64,6 +65,12 @@ export interface TiendaDelHotel {
   linea_m: number;
   /** «node/123» en openstreetmap.org. */
   osm: string | null;
+  /**
+   * Dónde está la TIENDA (pública; para su enlace al mapa, `enlace-al-mapa.ts`).
+   * Opcional: los informes de antes del 1-dic no la traen (entonces, sin enlace).
+   */
+  lat?: number;
+  lon?: number;
   /** `opening_hours` tal cual. */
   horario?: string;
   marca?: string;
@@ -152,12 +159,14 @@ export interface FilaDelTrayecto {
   andando: string;
   /** `null` = sin trote (la columna no sale). */
   trotando: string | null;
+  /** «Cómo llegar» al DESTINO (de la carrera, público), desde donde esté el móvil: nunca con el hotel. */
+  mapa: EnlaceAlMapa | null;
 }
 
 export function filasDeLosTrayectos(h: HotelDelInforme): FilaDelTrayecto[] {
   return h.trayectos.map((t) => {
     if (t.calles_m === null && t.linea_m > TOPE_A_PIE_M) {
-      return { que: nombreDelTrayecto(t), distancia: `${fmtDistancia(t.linea_m)} en línea recta`, andando: "en transporte", trotando: h.trote ? "—" : null };
+      return { que: nombreDelTrayecto(t), distancia: `${fmtDistancia(t.linea_m)} en línea recta`, andando: "en transporte", trotando: h.trote ? "—" : null, mapa: enlaceParaLlegar(t) };
     }
     const m = metrosDe(t);
     return {
@@ -165,6 +174,7 @@ export function filasDeLosTrayectos(h: HotelDelInforme): FilaDelTrayecto[] {
       distancia: t.calles_m === null ? `${fmtDistancia(m)} en línea recta` : fmtDistancia(m),
       andando: `${minutosAndando(m)} min`,
       trotando: h.trote ? fmtMin(minutosTrotando(m, h.trote.s_km)) : null,
+      mapa: enlaceParaLlegar(t),
     };
   });
 }
@@ -221,6 +231,8 @@ export interface FilaDeLaTienda {
   /** La víspera y el día D (sin fecha de carrera, vacío). */
   dias: string[];
   url: string | null;
+  /** «Mapa»: la TIENDA en Google Maps (sin el hotel); `null` si el informe no guardó dónde está. */
+  mapa: EnlaceAlMapa | null;
 }
 
 /** Las dos columnas de días: la víspera y el día de la carrera («Sáb 5», «Dom 6 · carrera»); vacío sin fecha. */
@@ -248,6 +260,7 @@ export function filasDeLasTiendas(h: HotelDelInforme, fecha: string | null | und
       andando: `${minutosAndando(m)}${NBSP}min · ${fmtDistancia(m).replace(" ", NBSP)}`,
       dias: dias.map((d) => aperturaDelDia(t.horario, d.fecha)),
       url: t.osm ? `https://www.openstreetmap.org/${t.osm}` : null,
+      mapa: enlaceDelSitio(t),
     };
   });
 }

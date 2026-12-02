@@ -937,10 +937,9 @@
   padding: 5px 0;
 }
 
-/* Lo que no se parte: cada norma, la tabla hora a hora y el viento en el recorrido. */
+/* Lo que no se parte: cada norma y la tabla hora a hora. */
 .informe .normas li,
-.informe .horas,
-.informe .viento-resumen {
+.informe .horas {
   break-inside: avoid;
   page-break-inside: avoid;
 }

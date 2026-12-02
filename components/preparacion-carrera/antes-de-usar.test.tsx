@@ -1,47 +1,62 @@
 // @vitest-environment jsdom
 
 /**
- * «Antes de usar este informe» plegable (juicio de calidad 29-nov #14): abierto la
- * PRIMERA vez que se abre ese informe, plegado las siguientes y siempre abierto al
- * imprimir. Vive aquí (la copia ESPEJO idéntica): Nexo no tiene jsdom.
+ * «Antes de usar este informe», una tira compacta (rediseño 2-dic): PLEGADA siempre en
+ * pantalla, con el título y las frases que no pueden faltar a la vista sin abrir nada;
+ * se abre con un toque o el teclado; al imprimir, abierta, y al acabar, como estaba.
+ * Vive aquí (la copia ESPEJO idéntica): Nexo no tiene jsdom.
  */
 import { StrictMode } from "react";
-import { act, render } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { act, fireEvent, render } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
 
-import { AntesDeUsar, claveDeLeido } from "./antes-de-usar";
+import { AntesDeUsar } from "./antes-de-usar";
 
-// En StrictMode, como en desarrollo: los efectos se montan dos veces y no por eso se pliega la primera vez.
 const pintar = () =>
   render(
     <StrictMode>
-      <AntesDeUsar informeId="inf-1" titulo="Antes de usar este informe">
+      <AntesDeUsar
+        titulo="Antes de usar este informe"
+        siempre={
+          <span>
+            <span>Pauta orientativa: no es consejo médico.</span>
+            <span>Parte del texto lo ha redactado una IA: puede contener errores.</span>
+          </span>
+        }
+      >
         <ul>
-          <li>No es consejo médico.</li>
+          <li>No es consejo médico, dietético ni sanitario.</li>
         </ul>
       </AntesDeUsar>
     </StrictMode>,
   ).container.querySelector("details")!;
 
-afterEach(() => window.localStorage.clear());
-
 describe("AntesDeUsar", () => {
-  it("la primera vez, abierto, y lo apunta; la segunda, plegado con su título a la vista", () => {
-    const primera = pintar();
-    expect(primera.open).toBe(true);
-    expect(window.localStorage.getItem(claveDeLeido("inf-1"))).not.toBeNull();
-    const segunda = pintar();
-    expect(segunda.open).toBe(false);
-    expect(segunda.querySelector("summary")!.textContent).toBe("Antes de usar este informe");
-  });
-
-  it("al imprimir, abierto aunque ya lo hubiera leído", () => {
-    window.localStorage.setItem(claveDeLeido("inf-1"), "2026-11-29");
+  it("plegada, con el título y las dos frases en el resumen (a la vista sin abrir); el texto entero, dentro", () => {
     const d = pintar();
     expect(d.open).toBe(false);
+    const resumen = d.querySelector("summary")!.textContent!;
+    expect(resumen).toContain("Antes de usar este informe");
+    expect(resumen).toContain("Pauta orientativa: no es consejo médico.");
+    expect(resumen).toContain("Parte del texto lo ha redactado una IA: puede contener errores.");
+    expect(d.querySelector("li")!.textContent).toBe("No es consejo médico, dietético ni sanitario.");
+  });
+
+  it("se abre tocando el resumen (y el teclado: es un <summary>)", () => {
+    const d = pintar();
+    fireEvent.click(d.querySelector("summary")!);
+    expect(d.open).toBe(true);
+  });
+
+  it("al imprimir, abierta; al acabar, vuelve a como estaba", () => {
+    const d = pintar();
     act(() => {
       window.dispatchEvent(new Event("beforeprint"));
     });
     expect(d.open).toBe(true);
+    act(() => {
+      window.dispatchEvent(new Event("afterprint"));
+    });
+    expect(d.open).toBe(false);
   });
 });

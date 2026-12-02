@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 import MUESTRAS from "./planos-de-muestra.json";
-import { mapaBaseDe } from "./base";
-import { lineasDelMapaDe, planosDeLaCarrera, solapesDelPlano, type EntradaDeLosMapas, type PlanoParaPintar } from "./plano";
+import { COLORES_DE_POSITRON, encuadre, mapaBaseDe } from "./base";
+import { lineasDelMapaDe, MEDIA_LINEA, muestrasDeLaLinea, planoParaPintar, planosDeLaCarrera, solapesDelPlano, type CajaDeEtiqueta, type EntradaDeLosMapas, type PlanoParaPintar } from "./plano";
+import type { LatLon } from "./trazado";
 
 /*
  * NINGÚN SOLAPE EN EL MAPA DEL RECORRIDO (QA 30-nov, el dueño: «revisa que no se
@@ -50,5 +51,52 @@ describe("el mapa del recorrido, sin solapes (datos reales)", () => {
     const e = plano!.extremos[0]!;
     const malo: PlanoParaPintar = { ...plano!, extremos: [e, { ...plano!.extremos[1]!, caja: { ...e.caja } }] };
     expect(solapesDelPlano(malo, linea).some((x) => x.includes("pisa etiqueta"))).toBe(true);
+  });
+});
+
+/*
+ * LAS ETIQUETAS NUNCA TAPAN EL RECORRIDO (rediseño 2-dic, el dueño: «META y SALIDA tapan
+ * medio mapa»): ninguna caja de SALIDA, META, T1/T2 ni de un sitio de la logística pisa la
+ * línea con su halo; la raya que la une a su punto sí puede cruzarla.
+ */
+const pisaLaLinea = (c: CajaDeEtiqueta, linea: ReadonlyArray<readonly [number, number]>) =>
+  muestrasDeLaLinea(linea).some(([x, y]) => x > c.x - (MEDIA_LINEA - 3) && x < c.x + c.ancho + (MEDIA_LINEA - 3) && y > c.y - (MEDIA_LINEA - 3) && y < c.y + c.alto + (MEDIA_LINEA - 3));
+
+describe("las etiquetas no tapan la línea del recorrido", () => {
+  for (const clave of ["maraton-valencia", "im703-mallorca"] as const) {
+    it(`${clave}: ninguna etiqueta encima de la línea`, () => {
+      for (const { plano, linea } of planos(clave)) {
+        if (!linea) continue;
+        for (const e of [...plano.extremos, ...plano.sitios]) expect(pisaLaLinea(e.caja, linea), `${clave} · ${plano.clave} · ${e.etiqueta}`).toBe(false);
+      }
+    });
+  }
+
+  it("una salida metida entre idas y vueltas de la línea: la etiqueta busca el hueco libre", () => {
+    // Un zigzag apretado alrededor de la salida: arriba, abajo, a la derecha y a la izquierda pasa la línea.
+    const zigzag: LatLon[] = [];
+    for (let i = 0; i < 9; i++) {
+      const lon = 3 + i * 0.0012;
+      zigzag.push([39, lon], [39.006, lon], [39.006, lon + 0.0006], [39, lon + 0.0006]);
+    }
+    const base = { ...encuadre(zigzag, { ladoMinimoM: 1500 })!, zoom: 14, capas: { agua: "", verde: "", rios: "", tren: "", vias: { principal: "", secundaria: "", local: "" } }, nombres: [], colores: COLORES_DE_POSITRON };
+    const plano = planoParaPintar({
+      clave: "carrera",
+      base,
+      trazado: zigzag,
+      distancia_km: 12,
+      vueltas: 1,
+      triatlon: false,
+      salida: { lat: 39.003, lon: 3.0048, lugar: "Plaza del zigzag" },
+      meta: { lat: 39.003, lon: 3.0072, lugar: "Paseo del zigzag" },
+      puestos: [],
+      lugares: [],
+      trazado_de_osm: false,
+    });
+    const linea = [...plano.linea!.matchAll(/[ML]([\d.-]+) ([\d.-]+)/g)].map((x) => [Number(x[1]), Number(x[2])] as [number, number]);
+    expect(plano.extremos.length).toBeGreaterThan(0);
+    for (const e of plano.extremos) expect(pisaLaLinea(e.caja, linea), e.etiqueta).toBe(false);
+    // El nombre entero, para la leyenda (en el mapa solo la palabra).
+    expect(plano.extremos.map((e) => e.nombre)).toContain("Paseo del zigzag");
   });
 });

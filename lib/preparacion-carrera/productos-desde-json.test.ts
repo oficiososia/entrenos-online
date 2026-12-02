@@ -38,6 +38,13 @@ describe("productosDesdeJson — el fichero real (formato marca → producto →
     expect(r.filas.some((f) => f.tipo === "barrita")).toBe(true);
   });
 
+  it("verificación del 1-dic: solo queda sin verificar Beta Fuel Neutral (SiS no publica su sodio) y se retiran las dos filas agregadas antiguas", () => {
+    expect(r.filas.filter((f) => !f.verificado).map((f) => f.clave)).toEqual(["sis-beta-fuel-gel-neutral"]);
+    expect(r.retirados.map((x) => x.clave)).toEqual(["226ers-high-energy-gel-76", "gu-roctane-energy-gel"]);
+    expect(por.get("crown-energy-gel-cafeina")).toMatchObject({ sabor: "Cola (con cafeína)", hidratos_g: 25.4, cafeina_mg: 64, sodio_mg: 110, verificado: true });
+    expect(por.get("crown-energy-gel-red-fruits-cafeina")).toMatchObject({ hidratos_g: 25.6, cafeina_mg: 64, sodio_mg: 110, verificado: true });
+  });
+
   it("imagen_url no se guarda (el dibujo es nuestro) y la nota tampoco", () => {
     for (const f of r.filas) {
       expect(f).not.toHaveProperty("imagen_url");
@@ -132,6 +139,15 @@ describe("productosDesdeJson — el formato de antes (nombre con el sabor), regl
     expect(productosDesdeJson([base, base]).errores[0]).toMatch(/repetida/);
     expect(productosDesdeJson([{ ...base, clave: "Mala Clave" }]).errores[0]).toMatch(/clave/);
     expect(productosDesdeJson({}).errores).toHaveLength(1);
+  });
+
+  it("retirar: `{ clave, retirar }` no es una fila, es una de la base que se desactiva; sin clave buena o con la clave de una fila del fichero, error", () => {
+    const r = productosDesdeJson([base, { clave: "m-gel-viejo", retirar: "fila agregada antigua" }]);
+    expect(r.errores).toEqual([]);
+    expect(r.filas.map((f) => f.clave)).toEqual(["m-gel"]);
+    expect(r.retirados).toEqual([{ n: 2, clave: "m-gel-viejo", motivo: "fila agregada antigua" }]);
+    expect(productosDesdeJson([{ retirar: "x" }]).errores[0]).toMatch(/retirar sin una clave/);
+    expect(productosDesdeJson([base, { clave: "m-gel", retirar: "x" }]).errores[0]).toMatch(/también una fila/);
   });
 });
 

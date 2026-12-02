@@ -8,7 +8,9 @@
  *      49) y con secreto; apagada, desconocida o sin nombre, null;
  *   3. el enlace personal: el nombre del entrenador de ESA petición, también
  *      con el formulario apagado; ficha mala, null;
- *   4. pegarla dos veces no rompe nada y la copia del entregable es idéntica.
+ *   4. pegarla dos veces no rompe nada y la copia del entregable es idéntica;
+ *   5. la 51: `formulario_publico_del_entrenador` da también el `nombre` del
+ *      formulario (el de la tabla, sin caer al display_name) para la guía.
  * El esquema mínimo y la cadena, los de migracion-formulario-por-entrenador.test.ts.
  */
 import { readFileSync } from "node:fs";
@@ -45,6 +47,7 @@ const CADENA = [
 ];
 const LA_49 = "20261201190000_formulario_por_entrenador.sql";
 const LA_50 = "20261201230000_nombre_del_formulario.sql";
+const LA_51 = "20261202090000_nombre_en_la_guia.sql";
 const ENTREGABLES = path.resolve(__dirname, "../../docs/entregables/aplicar-en-supabase");
 
 const u = (n: number) => `00000000-0000-0000-0000-${String(n).padStart(12, "0")}`;
@@ -158,6 +161,8 @@ beforeAll(async () => {
   await db.exec(leer(LA_49));
   await db.exec(leer(LA_50));
   await db.exec(leer(LA_50));
+  await db.exec(leer(LA_51));
+  await db.exec(leer(LA_51));
   await admin(
     `insert into public.carreras_catalogo (id, clave, edicion, nombre, deporte, distancia, fecha, fecha_estado, visible, fuentes)
      values ($1, 'maraton-valencia', 2026, 'Maratón Valencia', 'run', 'marathon', current_date + 60, 'confirmada_oficial', true, '{}')`,
@@ -243,6 +248,33 @@ describe("4 · la copia y la forma", () => {
   it("la copia de aplicar-en-supabase es idéntica y no lleva ningún `drop` ni `delete`", () => {
     expect(readFileSync(path.join(ENTREGABLES, "50-nombre-del-formulario.sql"), "utf8")).toBe(leer(LA_50));
     const sinComentarios = leer(LA_50).replace(/--.*$/gm, "");
+    expect(sinComentarios).not.toMatch(/\bdrop\b/i);
+    expect(sinComentarios).not.toMatch(/\bdelete\s+from\b/i);
+  });
+});
+
+describe("5 · la 51: el nombre del formulario para la guía", () => {
+  const delEntrenador = async (uid: string | null, coach: string | null) =>
+    (await sql<{ r: unknown }>(uid, `select public.formulario_publico_del_entrenador($1::uuid) as r`, [coach]))[0]!.r;
+
+  it("con la clave de servicio, la de cualquiera: { slug, encendido, nombre }", async () => {
+    await db.exec(`reset role; select set_config('request.jwt.claim.sub', '', false); set role service_role;`);
+    expect((await db.query<{ r: unknown }>(`select public.formulario_publico_del_entrenador($1::uuid) as r`, [BORJA])).rows[0]!.r).toEqual({ slug: "borja", encendido: true, nombre: "Borja Langarica Gines" });
+  });
+
+  it("sin nombre propio: nombre null (la caída al perfil la hace la app); sin fila, null", async () => {
+    await admin(`update public.formularios_publicos set nombre = null where slug = 'club-otro-2'`);
+    expect(await delEntrenador(OTRO, OTRO)).toEqual({ slug: "club-otro-2", encendido: false, nombre: null });
+    expect(await delEntrenador(ATLETA, ATLETA)).toBeNull();
+  });
+
+  it("con sesión, solo la suya", async () => {
+    expect(await falla(OTRO, `select public.formulario_publico_del_entrenador($1::uuid)`, [BORJA])).toMatch(/no_es_tuyo/);
+  });
+
+  it("la copia de aplicar-en-supabase es idéntica y no lleva ningún `drop` ni `delete`", () => {
+    expect(readFileSync(path.join(ENTREGABLES, "51-nombre-en-la-guia.sql"), "utf8")).toBe(leer(LA_51));
+    const sinComentarios = leer(LA_51).replace(/--.*$/gm, "");
     expect(sinComentarios).not.toMatch(/\bdrop\b/i);
     expect(sinComentarios).not.toMatch(/\bdelete\s+from\b/i);
   });

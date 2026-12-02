@@ -202,49 +202,53 @@ describe("R6 · aclimatación al calor (desde la climatología y solo si pide an
   });
 });
 
-describe("R7 · ritmo (siempre un rango)", () => {
-  it("Riegel 1,06 da el extremo rápido y 1,08 el lento, hasta la media", () => {
+describe("R7 · ritmo: UNA meta ± la banda (decisión del dueño, 1-dic)", () => {
+  /** La meta de la marca: el centro de Riegel 1,06–1,08 (con +10 min en maratón). */
+  const centro = (a: number, b: number) => Math.round((a + b) / 2);
+
+  it("con marca: el centro de Riegel 1,06–1,08 ± 60 s, hasta la media", () => {
     const r = ritmoDeCarrera(entrada({ distancia: "half_marathon", respuestas: { marca_distancia: "10k", marca_s: 2700 } }), P);
-    expect(r.aplica).toBe(true);
-    expect(r.tiempo_s!.rapido).toBe(Math.round(riegel(2700, 10000, 21097.5, 1.06)));
-    expect(r.tiempo_s!.lento).toBe(Math.round(riegel(2700, 10000, 21097.5, 1.08)));
-    expect(r.tiempo_s!.lento).toBeGreaterThan(r.tiempo_s!.rapido);
+    const meta = centro(riegel(2700, 10000, 21097.5, 1.06), riegel(2700, 10000, 21097.5, 1.08));
+    expect(r).toMatchObject({ aplica: true, origen: "marca", objetivo_s: meta, tiempo_s: { rapido: meta - 60, lento: meta + 60 } });
     expect(r.incertidumbre_min).toBeNull();
     expect(r.tramos.map((t) => t.tramo)).toEqual(["primera_mitad", "segunda_mitad"]);
   });
 
-  it("maratón: el lento es el mayor de Riegel 1,08 y Riegel + 10 min, con ±15 min dicho", () => {
+  it("maratón: el centro entre Riegel 1,06 y el mayor de 1,08 y +10 min, con ±15 min dicho", () => {
     const r = ritmoDeCarrera(entrada({ respuestas: { marca_distancia: "media", marca_s: 6300 } }), P);
     const rapido = riegel(6300, 21097.5, 42195, 1.06);
-    expect(r.tiempo_s!.rapido).toBe(Math.round(rapido));
-    expect(r.tiempo_s!.lento).toBe(Math.round(Math.max(riegel(6300, 21097.5, 42195, 1.08), rapido + 600)));
+    expect(r.objetivo_s).toBe(centro(rapido, Math.max(riegel(6300, 21097.5, 42195, 1.08), rapido + 600)));
     expect(r.incertidumbre_min).toBe(15);
     expect(r.frenazo_tipico_pct).toEqual({ min: 11.7, max: 15.6 });
   });
 
-  it("solo con objetivo, ±2 % alrededor; sin nada, no hay ritmo; nunca desde el umbral", () => {
+  it("con objetivo, la meta ES el objetivo ± `banda_objetivo_s`; sin nada, no hay ritmo; nunca desde el umbral", () => {
     const r = ritmoDeCarrera(entrada({ respuestas: { tiempo_objetivo_min: 240 } }), P);
-    expect(r).toMatchObject({ origen: "objetivo", tiempo_s: { rapido: Math.round(14400 * 0.98), lento: Math.round(14400 * 1.02) } });
+    expect(r).toMatchObject({ origen: "objetivo", objetivo_s: 14400, tiempo_s: { rapido: 14340, lento: 14460 } });
+    expect(r.regla).toBe("R7");
+    const ancha = ritmoDeCarrera(entrada({ respuestas: { tiempo_objetivo_min: 240 } }), parametrosCon({ R7: { banda_objetivo_s: 180 } }));
+    expect(ancha.tiempo_s).toEqual({ rapido: 14220, lento: 14580 });
+    expect(P.R7.banda_objetivo_s.rango_editable).toEqual({ min: 0, max: 600 });
     expect(ritmoDeCarrera(entrada(), P)).toMatchObject({ aplica: false, motivo: "sin_marca_ni_objetivo", tiempo_s: null });
     expect(ritmoDeCarrera(entrada({ distancia: "ironman", deporte: "triathlon" }), P).motivo).toBe("triatlon");
   });
 
   /*
-   * Doctrina del dueño (29-nov): con objetivo, el ritmo y el tiempo final van al
-   * OBJETIVO en los dos sentidos; la marca solo avisa, con el mismo umbral en los
-   * dos: los extremos de su rango (media 1:45 → maratón 3:38:55–3:48:55).
+   * Doctrina del dueño (29-nov y 1-dic): con objetivo, la meta es el OBJETIVO en los dos
+   * sentidos; la marca solo avisa, con el mismo umbral en los dos: los extremos de su
+   * rango (media 1:45 → maratón 3:38:55–3:48:55).
    */
-  const objetivo = (min: number) => ({ origen: "objetivo", tiempo_s: { rapido: Math.round(min * 60 * 0.98), lento: Math.round(min * 60 * 1.02) } });
+  const objetivo = (min: number) => ({ origen: "objetivo", objetivo_s: min * 60, tiempo_s: { rapido: min * 60 - 60, lento: min * 60 + 60 } });
 
-  it("objetivo MÁS LENTO que la marca: el ritmo va al objetivo, con aviso", () => {
+  it("objetivo MÁS LENTO que la marca: la meta es el objetivo, con aviso", () => {
     const r = ritmoDeCarrera(entrada({ respuestas: { marca_distancia: "media", marca_s: 6300, tiempo_objetivo_min: 240 } }), P);
     expect(r).toMatchObject(objetivo(240));
-    expect(r.tramos[0].s_km).toEqual({ rapido: Math.round(Math.round(14400 * 0.98) / 42.195), lento: Math.round(Math.round(14400 * 1.02) / 42.195) });
+    expect(r.tramos[0].s_km).toEqual({ rapido: Math.round(14340 / 42.195), lento: Math.round(14460 / 42.195) });
     expect(r.objetivo_mas_lento_que_la_marca).toBe(true);
     expect(r.objetivo_mas_rapido_que_la_marca).toBe(false);
   });
 
-  it("objetivo MÁS RÁPIDO que la marca: el ritmo va al objetivo, con el aviso de siempre", () => {
+  it("objetivo MÁS RÁPIDO que la marca (poco realista): la meta sigue siendo el objetivo, con el aviso de siempre", () => {
     const r = ritmoDeCarrera(entrada({ respuestas: { marca_distancia: "media", marca_s: 6300, tiempo_objetivo_min: 210 } }), P);
     expect(r).toMatchObject(objetivo(210));
     expect(r.objetivo_mas_rapido_que_la_marca).toBe(true);
@@ -258,22 +262,24 @@ describe("R7 · ritmo (siempre un rango)", () => {
     expect(r.objetivo_mas_lento_que_la_marca).toBe(false);
   });
 
-  it("sin objetivo y con marca, el rango de la marca; sin nada, no hay ritmo; ningún aviso", () => {
+  it("sin objetivo y con marca, la meta de la marca; sin nada, no hay ritmo; ningún aviso", () => {
     const r = ritmoDeCarrera(entrada({ respuestas: { marca_distancia: "media", marca_s: 6300 } }), P);
     expect(r.origen).toBe("marca");
-    expect(r.tiempo_s!.rapido).toBe(Math.round(riegel(6300, 21097.5, 42195, 1.06)));
     expect(r.objetivo_mas_rapido_que_la_marca).toBe(false);
     expect(r.objetivo_mas_lento_que_la_marca).toBe(false);
     const nada = ritmoDeCarrera(entrada(), P);
     expect(nada).toMatchObject({ aplica: false, origen: null, objetivo_mas_rapido_que_la_marca: false, objetivo_mas_lento_que_la_marca: false });
   });
 
-  it("calor: solo con la PREVISIÓN, a ≤ 7 días y con WBGT > 15; 0,3–0,4 % por °C a todo el rango", () => {
+  it("calor: solo con la PREVISIÓN, a ≤ 7 días y con WBGT > 15; mueve la meta de la MARCA (el medio de 0,3–0,4 % por °C), no el objetivo", () => {
     const base = { respuestas: { marca_distancia: "media" as const, marca_s: 6300 } };
-    const sin = ritmoDeCarrera(entrada(base), P).tiempo_s!;
+    const sin = ritmoDeCarrera(entrada(base), P).objetivo_s!;
     const con = ritmoDeCarrera(entrada({ ...base, clima: prevision(25), hoy: "2027-02-14" }), P);
     expect(con.ajuste_calor).toEqual({ wbgt_c: 25, pct: { min: 3, max: 4 } });
-    expect(con.tiempo_s!.rapido).toBe(Math.round(sin.rapido * 1.03));
+    expect(Math.abs(con.objetivo_s! - sin * 1.035)).toBeLessThanOrEqual(1);
+    // Con objetivo: la meta es el objetivo; el calor solo avisa.
+    const obj = ritmoDeCarrera(entrada({ respuestas: { tiempo_objetivo_min: 240 }, clima: prevision(25), hoy: "2027-02-14" }), P);
+    expect(obj).toMatchObject({ objetivo_s: 14400, ajuste_calor: { wbgt_c: 25, pct: { min: 3, max: 4 } } });
     expect(ritmoDeCarrera(entrada({ ...base, clima: prevision(25), hoy: "2027-02-13" }), P).ajuste_calor).toBeNull();
     expect(ritmoDeCarrera(entrada({ ...base, clima: prevision(15), hoy: "2027-02-14" }), P).ajuste_calor).toBeNull();
     // Nunca desde la climatología, aunque el mes sea caluroso.

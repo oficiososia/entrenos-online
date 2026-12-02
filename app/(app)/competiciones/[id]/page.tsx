@@ -25,7 +25,7 @@ import { esClaveDeSeccion, esOcultable, llevaTexto } from "@/lib/preparacion-car
 import { parametrosEditables, resumenDeCambios, revisionDe, type ParametroEditable } from "@/lib/preparacion-carrera/motor/servidor";
 import { diasEntre, IDS_DE_REGLA } from "@/lib/preparacion-carrera/reglas";
 import { readVapidConfig } from "@/lib/push/config";
-import { leerMapasDelA4 } from "@/lib/preparacion-carrera/mapa/mapas-del-a4";
+import { leerMapasDeLaFila } from "@/lib/preparacion-carrera/mapa/mapa-base-queries";
 import { createClient } from "@/lib/supabase/server";
 
 /** Las acciones que generan una versión la rellenan con `after` (actions.ts): viven lo que esto (Vercel, 300 s). */
@@ -130,9 +130,8 @@ export default async function ExpedientePage({
 
   // Los mapas del recorrido de un informe personal (MAPA-RECORRIDO.md), los mismos para el A4 de la revisión
   // (como en /imprimir) y para la pestaña «Nexo» (como los pinta la página del atleta).
-  // El A4 lleva además el viento a SU paso (bandas en el mapa y tramos en «El tiempo y la luz»); la pestaña «Nexo», sin él.
-  const mapasDelInforme = e.tipo !== "guia" && version?.entradas && version.cifras?.plan ? await leerMapasDelA4(supabase, { entradas: version.entradas, cifras: version.cifras }) : null;
-  const mapas = mapasDelInforme?.nexo ?? [];
+  // El viento a SU paso no va en el mapa: va en su plan de ritmo (`cifras.plan.ritmo_por_tramos`, la gráfica).
+  const mapas = e.tipo !== "guia" && version?.entradas && version.cifras?.plan ? await leerMapasDeLaFila(supabase, { entradas: version.entradas, cifras: version.cifras }) : [];
 
   const vapid = !!readVapidConfig();
   const canales: CanalDisponible[] =
@@ -213,8 +212,7 @@ export default async function ExpedientePage({
     atribucionDelTiempo: ATRIBUCION_OPEN_METEO,
     esExterno: x.destinatario.tipo === "externo",
     politicaPrivacidadUrl: politicaPrivacidadUrl(),
-    mapas: mapasDelInforme?.a4 ?? [],
-    viento: mapasDelInforme?.viento ?? null,
+    mapas,
   };
 
   // Lo que verá el atleta en Nexo: su pintor DE VERDAD (espejo de Nexo), con la fila tal como la deja

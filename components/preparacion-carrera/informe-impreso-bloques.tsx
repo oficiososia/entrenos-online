@@ -2,6 +2,7 @@
 // ORIGINAL; entrenos-online/components/preparacion-carrera/informe-impreso-bloques.tsx es su ESPEJO idéntico (`COPIAS_EN_EL_ENTRENADOR`, `npm run espejo:check`): la pestaña «Nexo» de la revisión del entrenador lo pinta tal cual.
 import type { ReactNode } from "react";
 
+import { enlaceDelSitio } from "@/lib/preparacion-carrera/enlace-al-mapa";
 import { abiertoEn } from "@/lib/preparacion-carrera/horario-osm";
 import { fmtHoraDelDiaD, TEXTO_DEL_DIA_D, textoDeLaOleada, type DiaD } from "@/lib/preparacion-carrera/dia-d";
 import {
@@ -48,6 +49,7 @@ import {
 } from "@/lib/preparacion-carrera/pintar-tomas";
 
 import { DibujoDelProducto } from "./dibujo-del-producto";
+import { EnlaceAlMapa } from "./enlace-al-mapa";
 import { hayLogisticaQuePintar, LogisticaDelInforme } from "./logistica-del-informe";
 import s from "./informe-impreso.module.css";
 
@@ -86,6 +88,7 @@ export function Seccion({
   regla,
   secciones,
   aunqueOculta = false,
+  prosaDespues = false,
 }: {
   id: ClaveDeSeccion;
   titulo: string;
@@ -95,15 +98,19 @@ export function Seccion({
   secciones: SeccionesDeLaFila;
   /** Solo el material: ocultarlo quita la lista, no la normativa (`SECCIONES`). */
   aunqueOculta?: boolean;
+  /** La frase debajo de lo de dentro (el resumen: primero las cifras grandes). */
+  prosaDespues?: boolean;
 }) {
   if (!aunqueOculta && !estaVisible(secciones, id)) return null;
+  const prosa = texto ? <p className={s.prosa}>{texto}</p> : null;
   return (
     <section className={s.seccion} aria-labelledby={`sec-${id}`} data-regla={regla}>
       <h2 id={`sec-${id}`} className={s.h2}>
         {titulo}
       </h2>
-      {texto ? <p className={s.prosa}>{texto}</p> : null}
+      {prosaDespues ? null : prosa}
       {children}
+      {prosaDespues ? prosa : null}
     </section>
   );
 }
@@ -366,6 +373,7 @@ function TablaDeLugares({
             {conTipo ? <td>{NOMBRE_DEL_TIPO[l.tipo] ?? l.tipo}</td> : null}
             <td>
               <Enlazado url={l.datos.web ?? urlOsm(l)}>{l.nombre}</Enlazado>
+              <EnlaceAlMapa enlace={enlaceDelSitio(l)} nombre={l.nombre} />
             </td>
             <td className={s.num}>{distanciaEnLaTabla(l, referencia)}</td>
           </tr>
@@ -422,6 +430,7 @@ function TablaDeSupermercados({
           <tr key={`${x.osm ?? x.nombre}`}>
             <td>
               <Enlazado url={x.datos.web ?? urlOsm(x)}>{x.nombre}</Enlazado>
+              <EnlaceAlMapa enlace={enlaceDelSitio(x)} nombre={x.nombre} />
             </td>
             <td className={s.num}>{distanciaEnLaTabla(x, referencia)}</td>
             {dias ? (
@@ -486,6 +495,7 @@ export function BloqueEntorno({
               <tr key={`${h.osm ?? h.nombre}`}>
                 <td>
                   <Enlazado url={h.datos.web ?? urlOsm(h)}>{h.nombre}</Enlazado>
+                  <EnlaceAlMapa enlace={enlaceDelSitio(h)} nombre={h.nombre} />
                 </td>
                 <td className={s.num}>{h.datos.estrellas ?? "—"}</td>
                 <td className={s.num}>{distanciaEnLaTabla(h, ref)}</td>
@@ -522,6 +532,7 @@ export function BloqueEntorno({
             <tr key={`${x.tipo}-${x.osm ?? x.nombre}`}>
               <td>
                 <Enlazado url={x.datos.web ?? urlOsm(x)}>{x.tipo === "urgencias" ? `Urgencias · ${x.nombre}` : x.nombre}</Enlazado>
+                <EnlaceAlMapa enlace={enlaceDelSitio(x)} nombre={x.nombre} />
               </td>
               <td className={s.num}>{distanciaEnLaTabla(x, ref)}</td>
               {dias ? <td>{x.tipo === "farmacia" ? apertura(x.datos.horario, dias.dia_d) : "—"}</td> : null}
@@ -724,6 +735,7 @@ export function BloqueTomas({
               <tr key={`${x.osm ?? x.nombre}`}>
                 <td>
                   <Enlazado url={x.osm ? `https://www.openstreetmap.org/${x.osm}` : null}>{x.nombre}</Enlazado>
+                  <EnlaceAlMapa enlace={enlaceDelSitio(x)} nombre={x.nombre} />
                 </td>
                 <td className={s.num}>{fmtDistanciaDeLasTomas(x.distancia_m)}</td>
                 {dias ? (

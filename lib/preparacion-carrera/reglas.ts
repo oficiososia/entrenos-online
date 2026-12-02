@@ -36,6 +36,7 @@
 
 import type { Banda, BandaDelInforme, ClimaDelInforme, RangoGramosHora, RespuestasDelFormulario } from "./modelo";
 import type { Oleada } from "./logistica";
+import type { LatLon } from "./mapa/trazado";
 import type { ProductoDeLaCarrera, ProductoDelPlan, TipoDeProducto } from "./productos";
 
 /**
@@ -44,8 +45,12 @@ import type { ProductoDeLaCarrera, ProductoDelPlan, TipoDeProducto } from "./pro
  * 1.2 (juicio de calidad 29-nov): la salida de SU oleada; R1 larga según lo que ya
  * entrena; R3/R4 en gramos por comida, sin peso; las tomas junto al agua; los
  * pasos, el plan B (R8) y el calentamiento (CA); RD con `rango_editable`.
+ * 1.3 (decisión del dueño, 1-dic: UN plan de ritmo): la meta es su objetivo ±
+ * `R7.banda_objetivo_s` (antes ±2 %, `tolerancia_objetivo_pct`, retirado) y el calor
+ * previsto ya no la mueve (avisa); el ritmo de cada tramo sale del desnivel Y del viento
+ * a su paso (`plan-de-ritmo.ts`, RD), y los pasos, las tomas y el día D salen de él.
  */
-export const REGLAS_VERSION = "pc-reglas-1.2";
+export const REGLAS_VERSION = "pc-reglas-1.3";
 
 /* ── Grados y parámetros ─────────────────────────────────────────────────── */
 
@@ -256,7 +261,11 @@ export const PARAMETROS_POR_DEFECTO = {
     k_riegel_lento: p(1.08, "moderada", "Vickers 2016", { rango_editable: { min: 1.04, max: 1.12 } }),
     margen_maraton_min: p(10, "moderada", "Vickers 2016: ≥10 min demasiado rápido en la mitad"),
     error_maraton_min: p(15, "moderada", "Vickers 2016 (ECM 228)"),
-    tolerancia_objetivo_pct: p(2, "muy_baja", "brief R8 (±2 %)", { propuesta: true, rango_editable: { min: 0, max: 5 } }),
+    /**
+     * UN plan cerrado en su objetivo (decisión del dueño, 1-dic): la meta es el objetivo ± esto
+     * (s); sin objetivo, el centro del rango de su marca ± esto. Sustituye al ±2 % del brief.
+     */
+    banda_objetivo_s: p(60, "ausente", "decisión del dueño (1-dic): la llegada es su objetivo ± 1 min", { propuesta: true, rango_editable: { min: 0, max: 600 } }),
     calor_wbgt_optimo_max_c: p(15, "moderada", "Mantzios 2022"),
     calor_pct_por_c: p<Rango>({ min: 0.3, max: 0.4 }, "moderada", "Mantzios 2022 (élite)"),
   },
@@ -290,6 +299,12 @@ export const PARAMETROS_POR_DEFECTO = {
      * material es `cambioMaterial`, motor/ciclo.ts). No mueve ninguna cifra del informe.
      */
     d2_ritmo_minimo_s: p(120, "ausente", "decisión del dueño (1-dic): menos de 2 min en los dos extremos no cambia el consejo", { propuesta: true, rango_editable: { min: 0, max: 600 } }),
+    /**
+     * LA PREVISIÓN DE D-2, el ritmo de cada TRAMO (`plan-de-ritmo.ts`): el viento nuevo mueve
+     * el ritmo de los tramos aunque la meta (su objetivo) no se mueva. Si ningún tramo cambia
+     * su ritmo en esto o más (s/km), sigue siendo un toque; si alguno sí, «Aprobar y enviar».
+     */
+    d2_ritmo_tramo_minimo_s_km: p(5, "ausente", "propuesta (1-dic): menos de ~5 s/km no se distingue en el reloj de un popular", { propuesta: true, rango_editable: { min: 0, max: 30 } }),
   },
   R11: {
     mg_max_toma: p(200, "alta", "EFSA 2015", { rango_editable: { min: 0, max: 200 } }),
@@ -353,12 +368,11 @@ export const PARAMETROS_POR_DEFECTO = {
     junto_al_agua_min: p(5, "ausente", "decisión del dueño (29-nov: ±1 km o ±5 min)", { propuesta: true, rango_editable: { min: 0, max: 10 } }),
   },
   /**
-   * EL RITMO POR DESNIVEL (`ritmo-por-desnivel.ts`, docs/specs/preparar-carrera/
-   * RITMO-POR-DESNIVEL.md): el perfil en tramos de subida, bajada y llano, y en cada uno el
-   * ritmo que sale del tiempo objetivo de R7 repartido por el COSTE de correr con esa
-   * pendiente (el polinomio de Minetti 2002, coste por metro relativo al llano). La suma de
-   * los tramos es el tiempo de R7. Sin `rango_editable` todavía: la revisión no los enseña
-   * hasta que el ritmo por tramos salga en el informe (al cablearlo, ver el doc §6).
+   * EL PLAN DE RITMO (`plan-de-ritmo.ts`, docs/specs/preparar-carrera/RITMO-POR-DESNIVEL.md
+   * §7, «Ritmo unificado»): el recorrido en tramos por desnivel y por viento, y en cada uno
+   * el ritmo que sale de la meta de R7 repartida por el COSTE de correr ese tramo: la
+   * pendiente (el polinomio de Minetti 2002) más el aire (Léger y Mercier 1984) con el
+   * viento previsto a SU paso. La suma de los tramos es la meta de R7.
    */
   RD: {
     /** C(i) = a·i⁵ + b·i⁴ + c·i³ + d·i² + e·i + f, J·kg⁻¹·m⁻¹, i = pendiente en tanto por uno (subida > 0). */
@@ -383,6 +397,30 @@ export const PARAMETROS_POR_DEFECTO = {
     suavizado_m: p(400, "ausente", "propuesta del diseño del 29-nov, sin estudio", { propuesta: true, rango_editable: { min: 0, max: 2000 } }),
     /** Como mucho tantos tramos: con más, se juntan los más cortos. */
     tramos_max: p(12, "ausente", "propuesta del diseño del 29-nov: lo que cabe en una tabla del A4", { propuesta: true, rango_editable: { min: 3, max: 20 } }),
+    /**
+     * El coste del AIRE por metro: k·u·|u| (J·kg⁻¹·m⁻¹), u = su velocidad + la componente de
+     * cara del viento (m/s). El término v³ de Léger y Mercier 1984 (de Pugh 1970) pasado a
+     * metro con 20,1 J por ml de O₂ = 8,2·10⁻³. Yamashita 2024 (túnel, n = 14) mide ~3 veces menos.
+     */
+    k_aire: p(0.0082, "baja", "Léger y Mercier 1984, Sports Med 1:270 (término v³ de Pugh 1970) a 20,1 J/ml; Yamashita 2024 da ~0,0024", {
+      extrapolado: true,
+      rango_editable: { min: 0, max: 0.012 },
+    }),
+    /**
+     * Cuando el aire te EMPUJA (viento a favor más rápido que tú), lo que se cree de ese
+     * empuje (1 = todo). Davies 1980 (túnel, n = 3): eficiencia aparente +0,35 de cara y −1,2
+     * a favor → 0,35/1,2 ≈ 0,29. Yamashita 2024 lo contradice. Con viento a favor más flojo
+     * que tú, el ahorro es el de la cuadrática (ya menor que lo que cuesta ese viento de cara).
+     */
+    factor_a_favor: p(0.29, "muy_baja", "Davies 1980, J Appl Physiol 48:702 (0,35/1,2); contradicho por Yamashita 2024", { propuesta: true, rango_editable: { min: 0, max: 1 } }),
+    /**
+     * La previsión da el viento a 10 m; a la altura del cuerpo (~1 m) llega menos: perfil
+     * logarítmico con rugosidad z0 = 0,1 m (abierto o afueras) → 0,47; con z0 = 0,25, 0,33.
+     */
+    factor_altura_viento: p(0.5, "baja", "WMO-No. 8 cap. 5 (perfil logarítmico, rugosidades de Davenport–Wieringa): 0,47 con z0 = 0,1 m; sin estudio en corredores", {
+      propuesta: true,
+      rango_editable: { min: 0.2, max: 1 },
+    }),
   },
   /**
    * EL CALENTAMIENTO DE LA CARRERA (`calentamiento.ts`): las filas CA1–CA5, CT1,
@@ -508,6 +546,11 @@ export interface EntradaDeLasReglas {
   productos?: ProductoDelPlan[];
   /** Las oleadas oficiales (`logistica.cajones.oleadas`): con ellas, la salida es la de SU oleada (`salidaDelAtleta`, plan.ts). */
   oleadas?: Oleada[];
+  /**
+   * La carrera a pie del catálogo (`extra.altimetria.carrera`, `lineaAPie` de plan-de-ritmo.ts):
+   * el perfil [km, m] y la línea de una vuelta, para el plan de ritmo por desnivel y viento.
+   */
+  recorrido_a_pie?: { perfil: Array<[number, number]>; trazado: LatLon[] | null; vueltas: number } | null;
 }
 
 /* ── Utilidades puras ────────────────────────────────────────────────────── */
@@ -935,7 +978,9 @@ export interface RitmoDeCarrera extends Traza {
   aplica: boolean;
   motivo: "sin_marca_ni_objetivo" | "triatlon" | "sin_distancia" | null;
   origen: "marca" | "objetivo" | null;
-  /** Tiempo total, extremo rápido y lento (s). */
+  /** LA meta del plan (s): su objetivo, o el centro del rango de su marca (con el calor previsto). Desde pc-reglas-1.3. */
+  objetivo_s?: number | null;
+  /** La meta ± `R7.banda_objetivo_s` (s): el extremo rápido y el lento. */
   tiempo_s: { rapido: number; lento: number } | null;
   tramos: TramoDeRitmo[];
   /** Maratón: el error típico de cualquier predicción (± min). */
@@ -944,7 +989,7 @@ export interface RitmoDeCarrera extends Traza {
   objetivo_mas_rapido_que_la_marca: boolean;
   /** El objetivo es más lento que el extremo lento de su marca (el plan va al objetivo, doctrina 29-nov). */
   objetivo_mas_lento_que_la_marca: boolean;
-  /** El ajuste por calor de la PREVISIÓN (nunca de la climatología). */
+  /** El ajuste por calor de la PREVISIÓN (nunca de la climatología): mueve la meta de la marca; con objetivo solo avisa (pc-reglas-1.3). */
   ajuste_calor: { wbgt_c: number; pct: Rango } | null;
   frenazo_tipico_pct: Rango | null;
 }
@@ -954,6 +999,7 @@ export function ritmoDeCarrera(e: EntradaDeLasReglas, P: Parametros): RitmoDeCar
   const d = distanciaDelMotor(e.distancia);
   const vacio = {
     origen: null,
+    objetivo_s: null,
     tiempo_s: null,
     tramos: [],
     incertidumbre_min: null,
@@ -991,19 +1037,22 @@ export function ritmoDeCarrera(e: EntradaDeLasReglas, P: Parametros): RitmoDeCar
 
   // Doctrina del dueño (29-nov): si hay objetivo, el ritmo y el tiempo final van
   // al OBJETIVO, sea más rápido o más lento que la marca; sin objetivo, a la marca.
+  // UN plan (decisión del dueño, 1-dic): la meta es UN tiempo, ± `banda_objetivo_s`.
+  // Sin objetivo, el centro del rango de su marca.
   if (objetivoS) {
-    const tol = R.tolerancia_objetivo_pct.valor / 100;
-    tiempo = { rapido: objetivoS * (1 - tol), lento: objetivoS * (1 + tol) };
+    tiempo = { rapido: objetivoS, lento: objetivoS };
     origen = "objetivo";
-    usados.push(R.tolerancia_objetivo_pct);
   } else if (deLaMarca) {
-    tiempo = deLaMarca;
+    const centro = (deLaMarca.rapido + deLaMarca.lento) / 2;
+    tiempo = { rapido: centro, lento: centro };
     origen = "marca";
     usados.push(...usadosPorLaMarca);
   }
   if (!tiempo) return { aplica: false, motivo: "sin_marca_ni_objetivo", ...vacio, ...traza("R7", R.k_riegel) };
+  usados.push(R.banda_objetivo_s);
 
-  // Calor: solo con la PREVISIÓN y dentro de los días de ajuste (R10).
+  // Calor: solo con la PREVISIÓN y dentro de los días de ajuste (R10). Mueve la meta que
+  // sale de la marca (es una predicción); con objetivo NO (la meta es su objetivo): avisa.
   let ajuste_calor: RitmoDeCarrera["ajuste_calor"] = null;
   const c = e.clima;
   const faltan = e.fecha ? diasEntre(e.hoy, e.fecha) : null;
@@ -1016,13 +1065,18 @@ export function ritmoDeCarrera(e: EntradaDeLasReglas, P: Parametros): RitmoDeCar
   ) {
     const sobre = c.wbgt_c - R.calor_wbgt_optimo_max_c.valor;
     const pct = { min: Math.round(sobre * R.calor_pct_por_c.valor.min * 10) / 10, max: Math.round(sobre * R.calor_pct_por_c.valor.max * 10) / 10 };
-    tiempo = { rapido: tiempo.rapido * (1 + pct.min / 100), lento: tiempo.lento * (1 + pct.max / 100) };
+    if (origen === "marca") {
+      const medio = 1 + (pct.min + pct.max) / 2 / 100;
+      tiempo = { rapido: tiempo.rapido * medio, lento: tiempo.lento * medio };
+    }
     if (deLaMarca) deLaMarca = { rapido: deLaMarca.rapido * (1 + pct.min / 100), lento: deLaMarca.lento * (1 + pct.max / 100) };
     ajuste_calor = { wbgt_c: c.wbgt_c, pct };
     usados.push(R.calor_pct_por_c, P.R10.dias_ajuste_ritmo);
   }
 
-  tiempo = { rapido: Math.round(tiempo.rapido), lento: Math.round(tiempo.lento) };
+  const objetivo_s = Math.round(tiempo.rapido);
+  const banda = Math.max(0, Math.round(R.banda_objetivo_s.valor));
+  tiempo = { rapido: Math.max(1, objetivo_s - banda), lento: objetivo_s + banda };
   const km = metros / 1000;
   const s_km = { rapido: Math.round(tiempo.rapido / km), lento: Math.round(tiempo.lento / km) };
   const mitad = Math.round((km / 2) * 10) / 10;
@@ -1034,6 +1088,7 @@ export function ritmoDeCarrera(e: EntradaDeLasReglas, P: Parametros): RitmoDeCar
     aplica: true,
     motivo: null,
     origen,
+    objetivo_s,
     tiempo_s: tiempo,
     tramos: [
       { tramo: "primera_mitad", desde_km: 0, hasta_km: mitad, s_km },

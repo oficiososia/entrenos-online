@@ -839,10 +839,19 @@ h3 svg {
   height: 500px;
 }
 
-/* El mapa de un tramo (SVG, MAPA-RECORRIDO.md), entre el título y su perfil: el ancho máximo lo pone la hoja según su forma. */
+/*
+ * El mapa de un tramo (SVG, MAPA-RECORRIDO.md), entre el título y su perfil. El ancho
+ * máximo del DIBUJO lo pone la hoja según su forma (`--ancho-del-dibujo`, el tope de
+ * alto); la leyenda, la nota y el crédito, al ancho de la hoja (un mapa cuadrado no los
+ * parte en el doble de líneas).
+ */
 .mapa-tramo {
   width: 100%;
   min-width: 0;
+}
+
+.mapa-tramo > figure > svg {
+  max-width: var(--ancho-del-dibujo, 100%);
   justify-self: center;
 }
 
@@ -1570,7 +1579,7 @@ h3 svg {
   color: var(--laton-claro);
 }
 
-/* ── El tiempo hora a hora y el viento en el recorrido (QA 30-nov) ─────── */
+/* ── El tiempo hora a hora (QA 30-nov) ───────────────────────────────── */
 
 .horas {
   display: grid;
@@ -1578,8 +1587,7 @@ h3 svg {
   margin: 0;
 }
 
-.horas figcaption,
-.viento-resumen h3 {
+.horas figcaption {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -1628,20 +1636,30 @@ h3 svg {
   color: var(--coach);
 }
 
-.viento-resumen {
-  display: grid;
-  gap: 4px;
-  padding: 10px 12px;
-  border-radius: 14px;
-  background: var(--laton-suave);
+/* ── El ritmo por tramos (la gráfica del plan de ritmo, `grafica-del-ritmo.tsx`, 1-dic) ── */
+
+.ritmo-clave {
+  font-size: 12px;
+  line-height: 1.35;
+  color: var(--tinta-2);
 }
 
-.viento-resumen ul {
-  display: grid;
-  gap: 2px;
-  padding-left: 18px;
-  font-size: 13px;
-  font-weight: 600;
+/*
+ * Con los 12 tramos (la tabla más larga) y la leyenda del viento, el móvil va justo: poco
+ * relleno, y las filas de la tabla (estilo en línea de la gráfica, la misma del A4 personal)
+ * más prietas solo aquí.
+ */
+.movil .ritmo-grafica td,
+.movil .ritmo-grafica th {
+  padding-top: 2px !important;
+  padding-bottom: 2px !important;
+}
+
+.ritmo-grafica {
+  padding: 6px 8px 4px;
+  background: var(--blanco);
+  border-radius: 12px;
+  box-shadow: var(--sombra);
 }
 
 /* Con las horas debajo, la tarjeta del resumen en una fila: las cifras, más pequeñas. */

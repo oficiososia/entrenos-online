@@ -61,6 +61,7 @@ import type { PlanoParaPintar } from "../mapa/plano";
 import { validarRespuestas, type EntradasDelInforme, type RespuestasDelFormulario, type SeccionDelInforme } from "../modelo";
 import { adultoDeLaEdad, esEdadAdmitida, SIN_EXTERNO_MENOR_DE_14, VERSION_AVISO_DEL_EXTERNO, type EdadAdmitida, type EdadDelExterno } from "../pintar-aviso-del-externo";
 import { previsionDeLaSede } from "../prevision-de-la-sede";
+import { sinElRitmoMenor, toleranciaDelRitmo } from "../prevision/resumen";
 import { ventanaDelTiempo } from "../ventana-del-tiempo";
 import { idsDeProductos, type ProductoDeNutricion } from "../productos";
 import { costeDeLaProsa, redactorDelCron } from "../redactar-con-ia";
@@ -1231,12 +1232,14 @@ export interface ResumenDeCambios {
   d7: DecisionDeLaD7 | null;
 }
 
-export function resumenDeCambios(version: Pick<VersionEntera, "cambios" | "motivo">, validacion: ValidacionFinal | null, modo: ModoD7 | null): ResumenDeCambios {
+export function resumenDeCambios(version: Pick<VersionEntera, "cambios" | "motivo"> & { entradas?: VersionEntera["entradas"] }, validacion: ValidacionFinal | null, modo: ModoD7 | null): ResumenDeCambios {
   const cambios = (version.cambios as CambiosEntreVersiones | null) ?? null;
-  const { material, motivos } = cambioMaterial(cambios ?? { clima: null, carrera_cambio: false }, {
+  const bruto = cambioMaterial(cambios ?? { clima: null, carrera_cambio: false }, {
     conflictos: validacion?.conflictos.length ?? 0,
     rechazos: Object.keys(validacion?.rechazos ?? {}).length,
   });
+  // La misma tolerancia del ritmo que la D-2 y el cron de la D-7 (`sinElRitmoMenor`).
+  const { material, motivos } = sinElRitmoMenor(cambios, bruto.motivos, toleranciaDelRitmo(version.entradas?.parametros));
   return { cambios, material, motivos, d7: version.motivo === "d7" && modo ? decisionDeLaD7(modo, material) : null };
 }
 

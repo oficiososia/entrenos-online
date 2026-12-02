@@ -1096,6 +1096,38 @@ en sesiones <60 min). Y añade:
     completo, PMC13307530: reproduce el polinomio de Minetti, C(i) = 155,4i⁵ − 30,4i⁴ − 43,3i³ +
     46,3i² + 19,5i + 3,6, y su uso como factor de ritmo C(i)/C(0) por tramos; un atleta, trail.)**
 
+**Ritmo por viento** (añadido el 01-12-2026 para la regla RD con viento, `docs/specs/preparar-carrera/RITMO-POR-DESNIVEL.md` §7)
+
+81. Léger L, Mercier D (1984). Gross energy cost of horizontal treadmill and track running.
+    *Sports Med* 1(4):270–277. DOI 10.2165/00007256-198401040-00003. **(Resumen leído: en pista,
+    VO₂ (ml·kg⁻¹·min⁻¹) = 2,209 + 3,163·v + 0,000525542·v³, v en km/h; el término v³ es la
+    resistencia del aire predicha por Pugh 1970. Pasado a metro con 20,1 J/ml: 8,2·10⁻³
+    J·kg⁻¹·m⁻¹·(m/s)⁻², cuenta nuestra.)**
+82. Pugh LGCE (1970). Oxygen intake in track and treadmill running with observations on the effect of
+    air resistance. *J Physiol* 207(3):823–835. **(Vía 81 y 85; no leído; DOI sin verificar.)**
+83. Davies CTM (1980). Effects of wind assistance and resistance on the forward motion of a runner.
+    *J Appl Physiol* 48(4):702–709. DOI 10.1152/jappl.1980.48.4.702. **(Resumen leído: túnel de
+    viento, n = 3, vientos de 1,5 a 15 m/s; eficiencia aparente ~+0,35 de cara y ~−1,2 a favor:
+    el empuje de un viento a favor devuelve ~0,29 de lo que costaría de cara, cuenta nuestra; 2 % del
+    gasto contra el aire a 5 m/s en calma.)**
+84. Yamashita et al. (2024). *J Appl Physiol* 137:554–568. DOI 10.1152/japplphysiol.00159.2024.
+    **(Resumen leído: n = 14, túnel con menos turbulencia; el aire de correr a 21,5 km/h sube el VO₂
+    un 2,2 % (Pugh daba 7,5 %); a favor, −3,1 % frente a +2,2 % de cara: contradice la asimetría de
+    83; por debajo de 4 m/s, dentro de la variabilidad.)**
+85. Kipp S, Kram R, Hoogkamer W (2019). Extrapolating metabolic savings in running: implications for
+    performance predictions. *Front Physiol* 10:79. DOI 10.3389/fphys.2019.00079. **(Texto completo:
+    ec. 2, VO₂ = 0,02724v³ + 1,5355v² + 1,5354v + 15,661; un 1 % de economía da 1,17 % de velocidad a
+    2,60 m/s y 0,65 % a 5,72 m/s; el VO₂ neto por distancia, casi constante de 2,2 a 5,6 m/s. Apoya
+    «tiempo ∝ energía por metro» como aproximación de primer orden.)**
+86. WMO (2018). *Guide to Meteorological Instruments and Methods of Observation* (WMO-No. 8), cap. 5:
+    viento a 10 m y perfil logarítmico; rugosidades de Davenport–Wieringa en el anexo. **(Leído el
+    capítulo: U(1 m)/U(10 m) en abierto = 0,60 con z0 = 0,03 m, 0,47 con 0,1, 0,33 con 0,25, cuenta
+    nuestra.)**
+87. Nikolaidis et al. (2019). The role of
+    environmental conditions on marathon running performance in men competing in Boston Marathon from
+    1897 to 2018. *Int J Environ Res Public Health* 16(4):614. DOI 10.3390/ijerph16040614.
+    **(Para el orden de magnitud: +19 s por km/h de viento diario, todas las direcciones mezcladas.)**
+
 ---
 
 ## 12. Qué subiría la confianza

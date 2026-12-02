@@ -110,22 +110,17 @@ describe("lo que pinta el mapa", () => {
 });
 
 describe("etiquetas enteras y sitios de la logística (29-nov)", () => {
-  it("el nombre NO se corta: va entero, en líneas, y la caja cabe en el lienzo", () => {
+  it("la etiqueta es una chincheta compacta (solo SALIDA, META…): el nombre ENTERO va aparte, para la leyenda", () => {
     const largo = "Ciutat de les Arts i les Ciències, sobre el lago del Hemisfèric, Valencia";
     const p = planoParaPintar(entrada({ meta: { lat: 39.0001, lon: 3.0008, lugar: largo }, salida: { lat: 39.0001, lon: 3.0008, lugar: largo } }));
     const e = p.extremos[0]!;
     expect(e.nombre).toBe(largo);
-    expect(e.lineas.join(" ")).toBe(largo);
-    expect(e.lineas.length).toBeGreaterThan(1);
-    expect(e.lineas.every((l) => !l.includes("…"))).toBe(true);
+    expect(e).not.toHaveProperty("lineas");
+    // Una línea de texto: la caja, la de la palabra y poco más (antes, tres líneas del nombre: ~290 × 120).
+    expect(e.caja.alto).toBeLessThanOrEqual(50);
+    expect(e.caja.ancho).toBeLessThanOrEqual(300); // «SALIDA Y META», la más larga
     expect(e.caja.x).toBeGreaterThanOrEqual(0);
     expect(e.caja.x + e.caja.ancho).toBeLessThanOrEqual(p.base.ancho);
-  });
-
-  it("enLineas parte por palabras y una palabra larga va entera", async () => {
-    const { enLineas } = await import("./plano");
-    expect(enLineas("Plaça de la Marató, Valencia", 12)).toEqual(["Plaça de la", "Marató,", "Valencia"]);
-    expect(enLineas("Supercalifragilisticoespialidoso", 5)).toEqual(["Supercalifragilisticoespialidoso"]);
   });
 
   it("los sitios situados van al mapa con su etiqueta; los que no tienen coordenadas, no", async () => {
@@ -169,20 +164,6 @@ describe("etiquetas enteras y sitios de la logística (29-nov)", () => {
     expect(planos[1]!.linea).not.toBeNull();
     // Sin sitios, solo el del recorrido (como hasta hoy).
     expect(planosDeLaCarrera({ mapaBase, lineas, triatlon: false, salida: null, meta: null, distancias: {}, puestos: {}, lugares: [] }).map((p) => p.clave)).toEqual(["carrera"]);
-  });
-});
-
-describe("el viento en el mapa (QA 30-nov)", () => {
-  it("los tramos de cara y a favor, en bandas sobre su trozo de línea; de lado, no", () => {
-    const p = planoParaPintar(entrada({ viento: [{ desde_km: 0, hasta_km: 5, clase: "cara" }, { desde_km: 5, hasta_km: 7, clase: "lado" }, { desde_km: 7, hasta_km: 10, clase: "favor" }] }));
-    expect(p.viento!.map((v) => v.clase)).toEqual(["cara", "favor"]);
-    expect(p.viento![0]!.d).toMatch(/^M[\d.]+ [\d.]+(L[\d.]+ [\d.]+)+$/);
-    expect(p.leyenda.viento).toEqual(["cara", "favor"]);
-  });
-
-  it("sin viento o con vueltas (se pisarían), ninguna banda", () => {
-    expect(planoParaPintar(entrada()).viento).toBeUndefined();
-    expect(planoParaPintar(entrada({ vueltas: 2, distancia_km: 20, viento: [{ desde_km: 0, hasta_km: 5, clase: "cara" }] })).viento).toBeUndefined();
   });
 });
 

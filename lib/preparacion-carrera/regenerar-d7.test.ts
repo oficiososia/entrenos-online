@@ -213,6 +213,42 @@ describe("pasadaDeLaD7 — la D-7 sobre el ciclo del motor único", () => {
     expect(avisarAtleta).not.toHaveBeenCalled();
   });
 
+  it("la MISMA tolerancia del ritmo que la D-2 (2-dic): la meta se mueve menos de `R10.d2_ritmo_minimo_s` y ningún km ≥ `R10.d2_ritmo_tramo_minimo_s_km` → sale sola; si no, por revisar", async () => {
+    const e = await estructuraDeLaD7();
+    const plan = e.cifras.plan!;
+    const t = plan.ritmo.tiempo_s!;
+    const conRitmo = (dS: number, dSKm = 0): LoEntregado => ({
+      d7_modo: "sola_si_no_cambia",
+      estructura: {
+        ...e,
+        cifras: {
+          ...e.cifras,
+          plan: {
+            ...plan,
+            ritmo: { ...plan.ritmo, tiempo_s: { rapido: t.rapido + dS, lento: t.lento + dS } },
+            ...(plan.ritmo_por_tramos ? { ritmo_por_tramos: { ...plan.ritmo_por_tramos, tramos: plan.ritmo_por_tramos.tramos.map((x) => ({ ...x, s_km: x.s_km + dSKm })) } } : {}),
+          },
+        },
+      },
+      enmiendas: [],
+      editadasDespues: false,
+      pendientePosterior: false,
+    });
+    const pasar = async (lo: LoEntregado) => {
+      const { c, llamada } = cliente([FILA]);
+      const r = await pasadaDeLaD7(dep(c, { avisarAtleta: async () => "ok" as const, leerLoEntregado: async () => lo }));
+      return { r, cambios: (llamada("informe_version_guardar")!.p_contenido as { cambios: Record<string, unknown> }).cambios };
+    };
+    // 1 min en la meta: se enseña en los cambios, pero no es material (un toque: sale sola).
+    const poco = await pasar(conRitmo(60));
+    expect(poco.cambios.ritmo_s).toBeDefined();
+    expect(poco.r).toMatchObject({ salieronSolas: 1, porRevisar: 0 });
+    // 3 min en la meta: «Aprobar y enviar» (por revisar).
+    expect((await pasar(conRitmo(180))).r).toMatchObject({ salieronSolas: 0, porRevisar: 1 });
+    // La meta igual pero el ritmo de los tramos 6 s/km distinto: también cuenta.
+    if (plan.ritmo_por_tramos?.aplica) expect((await pasar(conRitmo(0, 6))).r).toMatchObject({ salieronSolas: 0, porRevisar: 1 });
+  });
+
   it("con el modo «revisar», o si es de una petición pública, por revisar", async () => {
     const estructura = await estructuraDeLaD7();
     const revisar = cliente([FILA]);

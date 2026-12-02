@@ -66,13 +66,13 @@ export function pasosDelEntreno(plan: PlanParaLlevar): PasoDelEntreno[] {
 
   const cortes = [0, total, ...tramos.flatMap((t) => [t.desde_km, t.hasta_km]), ...tomas.map((t) => t.km!)].filter((k) => k >= -EPS && k <= total + EPS);
   const limites = [...new Set(cortes.map((k) => Math.round(Math.min(Math.max(k, 0), total) * 1000) / 1000))].sort((a, b) => a - b);
-  let pasos: Array<{ desde: number; hasta: number; s_km: RangoRapidoLento; tipo: TramoDeRitmoParaLlevar["tipo"]; toma: TomaParaLlevar | null }> = [];
+  let pasos: Array<{ desde: number; hasta: number; s_km: RangoRapidoLento; tipo: TramoDeRitmoParaLlevar["tipo"]; viento: TramoDeRitmoParaLlevar["viento"]; toma: TomaParaLlevar | null }> = [];
   for (let i = 0; i < limites.length - 1; i++) {
     const desde = limites[i]!;
     const hasta = limites[i + 1]!;
     if (hasta - desde < EPS) continue;
     const t = tramoEn((desde + hasta) / 2);
-    pasos.push({ desde, hasta, s_km: { ...t.s_km }, tipo: t.tipo, toma: tomaEn(desde) });
+    pasos.push({ desde, hasta, s_km: { ...t.s_km }, tipo: t.tipo, viento: t.viento ?? null, toma: tomaEn(desde) });
   }
 
   // Más de los que aguanta el reloj: se junta el más corto que no empieza en una toma con el de antes.
@@ -96,7 +96,8 @@ export function pasosDelEntreno(plan: PlanParaLlevar): PasoDelEntreno[] {
       return { desde_km: p.desde, hasta_km: p.hasta, s_km: p.s_km, nombre: `Toma ${p.toma.letra} km ${km}`, notas: `${textoDeLaToma(p.toma, plan)}. Luego ${ritmo}`, toma: p.toma };
     }
     const nombre = i === 0 ? `Salida ${fmtRangoPaso(p.s_km)}` : `${TIPO[p.tipo]} ${fmtRangoPaso(p.s_km)}`;
-    return { desde_km: p.desde, hasta_km: p.hasta, s_km: p.s_km, nombre, notas: `${TIPO[p.tipo]} · ${tramo} · ${ritmo}`, toma: null };
+    const viento = p.viento === "cara" ? " con viento de cara" : p.viento === "favor" ? " con viento a favor" : "";
+    return { desde_km: p.desde, hasta_km: p.hasta, s_km: p.s_km, nombre, notas: `${TIPO[p.tipo]}${viento} · ${tramo} · ${ritmo}`, toma: null };
   });
 }
 

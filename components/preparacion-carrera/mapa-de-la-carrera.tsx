@@ -9,21 +9,24 @@
  * la de la página.
  *
  * El crédito va IMPRESO y a la vista bajo el mapa (VALIDACION-SALUD-CONSUMO §6.4).
- * Los nombres de la salida y la meta van ENTEROS, en las líneas que diga el plano
- * (`lineas`); los sitios de la logística, con su etiqueta corta en el mapa y su lugar
- * entero en la leyenda.
+ * La salida y la meta, como los sitios de la logística: en el mapa una chincheta
+ * compacta con su palabra (SALIDA, META), unida a su punto por una raya; el nombre
+ * ENTERO del sitio, en la leyenda de debajo (rediseño 2-dic: tapaban medio mapa).
  *
  * ESPEJO idéntico en entrenos-atleta (el original es este).
  */
 import { COLORES_DEL_PUESTO, type ColorDelPuesto } from "@/lib/preparacion-carrera/colores-de-avituallamiento";
 import { LETRA_DEL_NOMBRE } from "@/lib/preparacion-carrera/mapa/base";
-import { CADA_KM, COLORES_DEL_LUGAR, COLORES_DEL_SITIO, COLORES_DEL_VIENTO, MEDIDAS_DEL_PLANO, NOMBRE_DEL_LUGAR, NOMBRE_DEL_SITIO, NOMBRE_DEL_VIENTO, type PlanoParaPintar } from "@/lib/preparacion-carrera/mapa/plano";
+import { CADA_KM, COLORES_DEL_LUGAR, COLORES_DEL_SITIO, MEDIDAS_DEL_PLANO, NOMBRE_DEL_LUGAR, NOMBRE_DEL_SITIO, type PlanoParaPintar } from "@/lib/preparacion-carrera/mapa/plano";
 
 const TINTA = "#121a26";
 const LATON = "#b08a4a";
 const GRIS = "#5b6270";
 const TEXTO_DEL_PUESTO: Record<ColorDelPuesto, string> = { agua: "agua o isotónica", solido: "con sólido", gel: "con geles" };
 const TONO: Record<"salida" | "meta" | "juntos", string> = { salida: TINTA, meta: LATON, juntos: TINTA };
+// La META es latón con letra de TINTA (5,5:1): el blanco sobre latón no llegaba a 3:1 (rediseño 2-dic).
+/** «SALIDA Y META» → «Salida y meta», para la leyenda. */
+const enLaLeyenda = (etiqueta: string) => etiqueta.charAt(0) + etiqueta.slice(1).toLowerCase().replace(/\bt(\d)\b/g, "T$1");
 
 const punto = (color: string) => <span style={{ display: "inline-block", width: 9, height: 9, borderRadius: 999, background: color, flex: "none" }} />;
 
@@ -47,7 +50,6 @@ export function MapaDeLaCarrera({
   const leyenda = [
     ...(leyendaDePuestos ? plano.leyenda.puestos.map((p) => ({ clave: p, color: COLORES_DEL_PUESTO[p], texto: TEXTO_DEL_PUESTO[p] })) : []),
     ...plano.leyenda.lugares.map((l) => ({ clave: l, color: COLORES_DEL_LUGAR[l], texto: NOMBRE_DEL_LUGAR[l] })),
-    ...(plano.leyenda.viento ?? []).map((v) => ({ clave: `viento-${v}`, color: COLORES_DEL_VIENTO[v], texto: NOMBRE_DEL_VIENTO[v] })),
   ];
   return (
     <figure className={className} style={{ margin: 0, display: "grid", gap: 5, minWidth: 0 }}>
@@ -70,13 +72,9 @@ export function MapaDeLaCarrera({
             <path d={b.capas.vias.principal} stroke={c.via} strokeWidth="5.2" {...trazo} />
           </>
         )}
-        {/* El viento: bandas anchas bajo la línea (de cara, a favor). */}
-        {(plano.viento ?? []).map((v, i) => (
-          <path key={`viento-${i}`} d={v.d} stroke={COLORES_DEL_VIENTO[v.clase]} strokeOpacity=".55" strokeWidth={M.linea * 3.4} {...trazo} />
-        ))}
         {plano.linea && (
           <>
-            <path d={plano.linea} stroke="#fff" strokeWidth={M.linea * 2} strokeOpacity={plano.viento?.length ? 0.6 : 1} {...trazo} />
+            <path d={plano.linea} stroke="#fff" strokeWidth={M.linea * 2} {...trazo} />
             <path d={plano.linea} stroke={TINTA} strokeWidth={M.linea} {...trazo} />
           </>
         )}
@@ -130,15 +128,10 @@ export function MapaDeLaCarrera({
         ))}
         {plano.extremos.map((e) => (
           <g key={e.etiqueta}>
-            <rect x={e.caja.x} y={e.caja.y} width={e.caja.ancho} height={e.caja.alto} rx="9" fill={TONO[e.tono]} stroke="#fff" strokeWidth="2.5" />
-            <text x={e.caja.x + 13} y={e.caja.y + M.letraEtiqueta + 4} fontSize={M.letraEtiqueta} fontWeight="800" letterSpacing="1.2" fill="#f7f5f0">
+            <rect x={e.caja.x} y={e.caja.y} width={e.caja.ancho} height={e.caja.alto} rx={e.caja.alto / 2} fill={TONO[e.tono]} stroke={e.tono === "juntos" ? LATON : "#fff"} strokeWidth="3" />
+            <text x={e.caja.x + e.caja.ancho / 2} y={e.caja.y + e.caja.alto / 2 + M.letraEtiqueta * 0.36} textAnchor="middle" fontSize={M.letraEtiqueta} fontWeight="800" letterSpacing="1" fill={e.tono === "meta" ? TINTA : "#f7f5f0"}>
               {e.etiqueta}
             </text>
-            {e.lineas.map((l, i) => (
-              <text key={i} x={e.caja.x + 13} y={e.caja.y + M.letraEtiqueta + 11 + (i + 1) * M.lineaNombre - 4} fontSize={M.letraNombre} fontWeight="600" fill="#f7f5f0" fillOpacity=".92">
-                {l}
-              </text>
-            ))}
           </g>
         ))}
         {plano.sitios.map((s) => (
@@ -170,6 +163,20 @@ export function MapaDeLaCarrera({
                 <span style={{ display: "inline-grid", placeItems: "center", width: 12, height: 12, borderRadius: 999, border: `1px solid ${TINTA}`, fontSize: 7, fontWeight: 800, color: TINTA }}>{CADA_KM}</span> un hito cada {CADA_KM} km
               </span>
             )}
+          </span>
+        )}
+        {plano.extremos.some((e) => e.nombre) && (
+          <span style={{ display: "flex", flexWrap: "wrap", gap: "1px 10px" }}>
+            {plano.extremos
+              .filter((e) => e.nombre)
+              .map((e) => (
+                <span key={e.etiqueta} style={{ display: "inline-flex", alignItems: "baseline", gap: 4 }}>
+                  {punto(TONO[e.tono])}
+                  <span>
+                    <strong style={{ color: TINTA }}>{enLaLeyenda(e.etiqueta)}</strong>: {e.nombre}
+                  </span>
+                </span>
+              ))}
           </span>
         )}
         {plano.sitios.length > 0 && (

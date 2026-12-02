@@ -1,4 +1,9 @@
-# El ritmo por desnivel (regla RD)
+# El ritmo por desnivel y viento: el plan de ritmo (regla RD)
+
+> **1-dic-2026: §1–§6 son la historia del 29-nov (solo desnivel, calculado al pintar). Lo vigente
+> es §7: UN plan de ritmo (desnivel + viento) guardado en `cifras.plan.ritmo_por_tramos`.** El código,
+> en `lib/preparacion-carrera/plan-de-ritmo.ts` (antes `ritmo-por-desnivel.ts`); la gráfica, en
+> `components/preparacion-carrera/grafica-del-ritmo.tsx` (antes `perfil-por-tramos.tsx`).
 
 > 29-nov-2026. Decisión del dueño, mirando el mapa de Carla (Valencia 2026): «el pacing hay que
 > hacerlo en base al desnivel que no se muestra y quiero que se muestre». El perfil, partido en tramos
@@ -88,3 +93,97 @@ Mientras el perfil no se escriba (`--apply` del script), el informe de Carla no 
 
 Pendiente (no hecho aquí): dar `rango_editable` a RD cuando el dueño lo quiera en la revisión; llevar
 el perfil por tramos a la guía genérica (`guia-carrera.tsx`, que pinta su propio perfil).
+
+## 7. Ritmo unificado (1-dic-2026, decisión del dueño)
+
+**Qué decidió el dueño.** (1) UN plan de ritmo cerrado en su OBJETIVO: la meta es el objetivo ±
+`R7.banda_objetivo_s` (60 s; antes ±2 %, unos ±5 min en maratón). Sin objetivo, el centro del rango
+de su marca (Riegel 1,06–1,08, +10 min en maratón) ± la banda. Un objetivo poco realista frente a
+la marca se sigue igual, con el aviso de siempre (`objetivo_mas_rapido_que_la_marca`), que el
+entrenador ve y puede enmendar. (2) El ritmo de cada tramo = esfuerzo parejo ajustado por la
+PENDIENTE y por el VIENTO a la hora a la que pasa, repartido para que la suma sea la meta exacta.
+(3) UNA gráfica que sustituye al perfil por tramos y a las bandas de viento del mapa. (4) Todo lo de
+después usa esos números.
+
+**El calor con objetivo.** Antes, el calor previsto (R7, Mantzios 2022) alargaba el rango; con la
+meta cerrada en el objetivo, NO la mueve: `ajuste_calor` queda como aviso («lo esperable es ir un
+3–4 % más lento que tu objetivo; si aprieta, el plan B»). Sin objetivo (meta = predicción de la
+marca), sí la mueve (el medio del 0,3–0,4 %/°C). Es una consecuencia de (1), dicha aquí para que el
+dueño la vea y la pueda deshacer.
+
+### 7.1 El modelo
+
+Energía por metro de cada paso de 50 m: **E = C(i)·f_bajada + k_aire · u · |u|**, con u = v + w,
+v = distancia / meta (m/s) y w la componente de CARA del viento a la altura del cuerpo (+ de cara,
+− a favor): w = viento a 10 m · cos(ángulo entre su rumbo y el ORIGEN del viento) ·
+`factor_altura_viento`. Si u < 0 (el aire empuja), ese término × `factor_a_favor`. El tiempo de cada
+paso ∝ E; t_tramo = T · Σ_tramo E·dm / Σ_total E·dm; el último tramo cierra al segundo (**Σ = T**).
+
+- El viento depende de cuándo pasa, y el cuándo del ritmo: 3 pasadas hora ↔ ritmo (vale la hora
+  de la previsión en punto, como en la guía). Su hora: SU salida (la de su oleada).
+- Sin previsión por horas (semanas antes) o sin la línea del recorrido: viento 0 y el plan es
+  EXACTAMENTE el del desnivel solo (test). La gráfica lo dice: «el viento por tramos lo añade la
+  previsión de dos días antes».
+- Los tramos se cortan por tipo de pendiente Y de viento (de cara: componente ≥ 6 km/h a 10 m; a
+  favor: ≤ −6; de lado: componente lateral ≥ 6; si no, «flojo»); los cortos (< `tramo_minimo_m`) o
+  los que sobran de `tramos_max` se juntan con el vecino de COSTE más parecido.
+
+### 7.2 La evidencia: lo establecido y lo supuesto
+
+| Pieza | Valor | Fuente | Grado | ¿Establecido? |
+|---|---|---|---|---|
+| Coste por pendiente C(i) | polinomio de §1 | Minetti 2002 | baja, extrapolado | medido en cinta, corredores de montaña |
+| Coste del aire `k_aire` | 8,2·10⁻³ J·kg⁻¹·m⁻¹·(m/s)⁻² | Léger y Mercier 1984 (término v³ de Pugh 1970), a 20,1 J/ml | baja | el coeficiente sí (n pequeño); la conversión a 20,1 J/ml es nuestra. Yamashita 2024 (n = 14, túnel con menos turbulencia) mide unas 3 veces menos (≈2,4·10⁻³): rango editable 0–0,012 |
+| Aire en calma a ritmo de maratón | 1,3–3,0 % del gasto a 2,6–3,9 m/s | Léger 1984 (cuenta nuestra); Davies 1980: 2 % a 5 m/s | baja | orden de magnitud coherente |
+| Cara frente a favor | la cuadrática ya hace que a favor devuelva MENOS (v = 3, w = 2: +16 / −8) | resistencia ∝ u² | — | establecido (la forma) |
+| Empuje con el aire por detrás, `factor_a_favor` | 0,29 | Davies 1980 (eficiencia +0,35 de cara, −1,2 a favor; n = 3) | muy baja | **contradicho** por Yamashita 2024 (a favor −3,1 % frente a +2,2 % de cara). Casi nunca actúa: hace falta viento a favor, a la altura del cuerpo, más rápido que el corredor |
+| Viento de lado | sin término | no hay medidas metabólicas | muy baja | supuesto: solo cuenta la componente a lo largo |
+| De 10 m al cuerpo, `factor_altura_viento` | 0,5 | WMO-No. 8 cap. 5, perfil logarítmico (0,47 con z0 = 0,1 m; 0,33 con 0,25) | baja | supuesto: ningún estudio de corredores lo hace; en calles encajonadas puede ser menos |
+| Tiempo ∝ energía por metro | elasticidad 1 | Kipp, Kram y Hoogkamer 2019 (ec. 2: 1,17 a 2,6 m/s, 1,0 a 3,0, 0,81 a 3,9) | moderada | aproximación de primer orden: el tamaño del ajuste entre tramos puede errar ±20 %; la meta no (se reparte) |
+
+Contraste (cuenta nuestra): a 3,2 m/s, 1 m/s de cara a la altura del cuerpo en todo el recorrido
+≈ +1,5 % (unos 3 min en un maratón de 3:30); ida y vuelta, ~+0,2 %. Nikolaidis et al. 2019 (Boston,
+todas las direcciones mezcladas): +19 s por km/h de viento diario a 10 m. Mismo orden.
+
+Las referencias completas están en `docs/investigacion/preparar-carrera-evidencia.md` §11 (81–87),
+que es donde las busca `trazabilidad.test.ts`.
+
+### 7.3 Los parámetros nuevos (todos con `rango_editable`: salen en la revisión)
+
+| Parámetro | Por defecto | Rango | Grado |
+|---|---|---|---|
+| `R7.banda_objetivo_s` | 60 s | 0–600 | ausente, propuesta (decisión del dueño) |
+| `RD.k_aire` | 0,0082 | 0–0,012 | baja, extrapolado |
+| `RD.factor_a_favor` | 0,29 | 0–1 | muy baja, propuesta |
+| `RD.factor_altura_viento` | 0,5 | 0,2–1 | baja, propuesta |
+| `R10.d2_ritmo_tramo_minimo_s_km` | 5 s/km | 0–30 | ausente, propuesta |
+
+Retirado: `R7.tolerancia_objetivo_pct` (±2 %). `REGLAS_VERSION` = `pc-reglas-1.3`.
+
+### 7.4 Quién usa el plan (un concepto, un sitio)
+
+- `plan.ts` → `planDeRitmoDelInforme` lo calcula UNA vez con la meta de R7, el perfil y la línea del
+  catálogo (`extra.altimetria.carrera`, `recorrido_a_pie` de la entrada), SU salida y las horas de la
+  previsión, y lo guarda en `cifras.plan.ritmo_por_tramos` (con su perfil cada 250 m, unos 2 KB).
+- De él salen: los PASOS (`pasosDelRitmo` con `tiempoEnElKm`; el rango de cada paso es la banda de la
+  meta en proporción), el PLAN B (el paso del km 10), las TOMAS (minuto ↔ km con `tiempoEnElKm` y
+  `kmEnElTiempo`), los minutos entre PUESTOS, el DÍA D y la luz (la meta), la PULSERA y el FONDO
+  (los pasos), el .FIT (los tramos con su ritmo ± banda y «con viento de cara / a favor» en la nota)
+  y el chat de Nexo (`chat-herramientas.ts`, «por_tramos»).
+- La gráfica (`grafica-del-ritmo.tsx`, espejo en Nexo): el ritmo por tramo en escalones (más arriba,
+  más rápido) con el ritmo medio, una banda de viento por tramo (de cara, a favor, de lado), el perfil
+  con puestos y tomas y la hora en los pasos; debajo, la tabla de tramos. Dos dibujos (ancho y
+  estrecho) según el ancho de su caja; al imprimir, el ancho. En el A4 y en Nexo va en «Ritmo y
+  estrategia»; «El tiempo» solo la señala (`VIENTO_EN_TU_PLAN`). Ya no hay bandas de viento en el
+  mapa del A4 (`mapas-del-a4.ts`, retirado) ni perfil bajo el mapa.
+- En la guía (sin ritmo personal): la misma gráfica en modo `generica`, con el corredor de
+  referencia: perfil, viento y la FORMA del esfuerzo parejo (± % sobre el medio), sin tiempos.
+
+### 7.5 La previsión de D-2
+
+`cambiosEntreVersiones` (motor/ciclo.ts) compara ahora la meta Y el ritmo de cada km (`ritmoPorKm`).
+En la D-2 (`ritmoMenor`, prevision/resumen.ts) el cambio es un toque si la meta se mueve menos de
+`R10.d2_ritmo_minimo_s` en los dos extremos Y ningún km cambia `R10.d2_ritmo_tramo_minimo_s_km` o más;
+si no, «Aprobar y enviar». Con objetivo la meta no se mueve con el tiempo: decide el viento por km.
+La D-7 (`cambioMaterial`) no cambia de regla: cualquier cambio de ritmo es material, y la primera
+previsión (que trae el viento) lo es casi siempre: el entrenador la revisa.

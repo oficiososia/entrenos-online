@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 
+import { enlaceDelSitio, enlaceParaLlegar } from "@/lib/preparacion-carrera/enlace-al-mapa";
+
 import {
+  ENLACES_A_GOOGLE_MAPS,
   TEXTO_BAJA_COMERCIAL,
   TEXTOS_PUBLICOS_SON_BORRADOR,
   TIPOS_DE_CASILLA_PUBLICA,
@@ -36,5 +39,17 @@ describe("las casillas de la petición pública de «Preparar carrera»", () => 
   it("no tocan los consentimientos del atleta (ni tipos ni versiones)", () => {
     expect(TIPOS_DE_CONSENTIMIENTO).toEqual(["terminos", "salud", "ia_salud"]);
     expect(VERSIONES).toEqual({ terminos: "terminos-2026-12-01.1", salud: "salud-2026-11-10.1", ia_salud: "ia-salud-2026-11-10.1" });
+  });
+
+  it("los enlaces a Google Maps (2-dic): la línea dice que solo se abren al pulsar y que solo va el sitio; es informativa y no sube versiones", () => {
+    expect(ENLACES_A_GOOGLE_MAPS).toMatch(/Solo se abre si lo pulsas/);
+    expect(ENLACES_A_GOOGLE_MAPS).toMatch(/solo va el sitio \(público\), nunca tu hotel ni datos de tu informe/);
+    expect(ENLACES_A_GOOGLE_MAPS).toMatch(/el PDF no se conecta a Google por sí solo/);
+    // Lo que promete, en el código: «cómo llegar» sin origen (ni el hotel ni nada nuestro); un sitio, solo sus coordenadas.
+    const llegar = enlaceParaLlegar({ lat: 39.45663, lon: -0.35576 })!.url;
+    expect(llegar).not.toMatch(/origin=/);
+    expect(new URL(llegar).searchParams.get("destination")).toBe("39.45663,-0.35576");
+    expect(new URL(enlaceDelSitio({ lat: 39.45663, lon: -0.35576 })!.url).searchParams.get("query")).toBe("39.45663,-0.35576");
+    expect(VERSIONES_CASILLA_PUBLICA.informe_carrera).toBe("pc-condiciones-borrador-2026-12-01.1");
   });
 });

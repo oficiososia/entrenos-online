@@ -279,8 +279,9 @@ describe("ritmos distintos sobre el mismo maratón", () => {
     invariantes(t, 85);
   });
 
-  it("11 · el minuto en rango por el rango de ritmo (marca reciente) y el km a 0,5", () => {
-    const t = tomas(entrada({ respuestas: { marca_distancia: "media", marca_s: 6300 }, productos: [NARANJA] }));
+  it("11 · el minuto en rango por la banda de la meta (marca reciente) y el km a 0,5", () => {
+    // Con la banda de 1 min por defecto el rango de una toma cabe en sus 5 min; con 10 min, se ve.
+    const t = tomas(entrada({ respuestas: { marca_distancia: "media", marca_s: 6300 }, productos: [NARANJA], parametros: { R7: { banda_objetivo_s: 600 } } }));
     for (const x of todas(t)) {
       expect(x.min.max).toBeGreaterThanOrEqual(x.min.min);
       expect(x.min.min % 5).toBe(0);

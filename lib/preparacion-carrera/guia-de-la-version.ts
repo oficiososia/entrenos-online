@@ -10,8 +10,8 @@
  *
  * `guiaParaLaApp` arma la guía con lo que la app tiene sin coste: las fotos
  * públicas de Wikimedia con su crédito (`fotos-de-la-guia.ts`), el lector de
- * horarios de OSM, el nombre del entrenador de su perfil, el enlace de SU
- * formulario público si está encendido (`formulario-del-entrenador.ts`, la 49;
+ * horarios de OSM, el nombre del entrenador (el de su formulario público, la
+ * 50/51; si no, el de su perfil), el enlace de SU formulario público si está encendido (`formulario-del-entrenador.ts`, la 49;
  * Nexo en `NEXT_PUBLIC_ATHLETE_APP_URL`) y el perfil de
  * desnivel y los mapas del recorrido del catálogo (`extra.altimetria` y
  * `mapa_base`, `mapa/mapa-base-queries.ts`; MAPA-RECORRIDO.md); sin el PNG de
@@ -55,7 +55,8 @@ export function guiaParaLaApp(
   estructura: EstructuraDeLaGuia,
   o: {
     hoy: string;
-    perfil: { display_name: string | null } | null;
+    /** Su perfil y, si lo tiene, el nombre con el que firma su formulario (`marcaDelEntrenador`). */
+    perfil: { display_name: string | null; nombre_del_formulario?: string | null } | null;
     altimetria?: AltimetriaDeLaCarrera | null;
     mapaBase?: MapaBaseDeLaCarrera | null;
     /** El enlace del formulario público del entrenador (`enlaceDelFormularioPublico`); sin él, «Escríbeme…». */
@@ -115,7 +116,7 @@ export async function leerGuiaParaVer(cliente: ClienteDelCatalogo & ClienteConRp
   ]);
   const guia = guiaParaLaApp(elegida.estructura, {
     hoy: todayIso(),
-    perfil,
+    perfil: { display_name: perfil?.display_name ?? null, nombre_del_formulario: formulario?.nombre ?? null },
     altimetria: altimetriaDe(delMapa?.extra),
     mapaBase: delMapa?.mapaBase ?? null,
     enlaceFormulario: enlaceDelFormularioPublico(process.env.NEXT_PUBLIC_ATHLETE_APP_URL, formulario, foto?.clave),

@@ -18,9 +18,11 @@
  *     puntos de encuentro, solo los que el catálogo tiene situados (`logistica.*.lat/lon`)
  *     y solo en el mapa de la salida y la meta (en el del recorrido se amontonarían).
  *
- * LAS ETIQUETAS NO SE CORTAN NUNCA (29-nov): el nombre entero, partido en líneas de
- * `LETRAS_POR_LINEA` como mucho; la caja, donde menos pisa (otras etiquetas, los sitios,
- * los nombres de la base) y siempre dentro del lienzo.
+ * LAS ETIQUETAS SON CHINCHETAS COMPACTAS (rediseño 2-dic, el dueño: «META y SALIDA tapan
+ * medio mapa»): en el mapa solo la palabra (SALIDA, META, T1…), en una caja pequeña unida
+ * a su punto por una raya; el nombre ENTERO del sitio (nunca cortado) va en la leyenda de
+ * debajo (`nombre`). La caja, donde menos pisa y NUNCA encima de la línea del recorrido
+ * si hay un hueco libre (la línea pesa como otra etiqueta), y siempre dentro del lienzo.
  *
  * Sin trazado (`salida_meta`) no hay línea, ni hitos, ni puestos: la salida, la meta y
  * los sitios. La línea NO se inventa nunca: sin trazado no se une la salida con la meta.
@@ -30,8 +32,6 @@
  * entrenos-atleta.
  */
 import { claseDeColorDelPuesto, type ColorDelPuesto } from "../colores-de-avituallamiento";
-import { parametrosCon, type ParametrosDelEntrenador, type RitmoDeCarrera } from "../reglas";
-import { ritmoPorDesnivel, type RitmoPorDesnivel } from "../ritmo-por-desnivel";
 
 import { LETRA_DEL_NOMBRE, ladoDelEncuadreM, proyector, type BaseDelMapa, type ClaveDelMapa, type MapaBaseDeLaCarrera } from "./base";
 import { acumulado, decodificarTrazado, metrosEntre, puntoEnElKm, type LatLon } from "./trazado";
@@ -49,8 +49,6 @@ export const SITIOS_DE_LA_LOGISTICA = ["consigna", "cajones", "encuentro"] as co
 export type SitioDeLaLogisticaEnElMapa = (typeof SITIOS_DE_LA_LOGISTICA)[number];
 export const COLORES_DEL_SITIO: Record<SitioDeLaLogisticaEnElMapa, string> = { consigna: "#6b4c9a", cajones: "#1f5f8b", encuentro: "#0f766e" };
 export const NOMBRE_DEL_SITIO: Record<SitioDeLaLogisticaEnElMapa, string> = { consigna: "CONSIGNA", cajones: "CAJONES", encuentro: "ENCUENTRO" };
-/** Las líneas de un nombre en una etiqueta: como mucho tantas letras (se parte por palabras; nunca se corta). */
-export const LETRAS_POR_LINEA = 26;
 
 /** Los sitios de `carreras_entorno` que van al mapa (decisión del dueño). */
 export const TIPOS_EN_EL_MAPA = ["supermercado", "farmacia", "urgencias"] as const;
@@ -96,14 +94,7 @@ export interface EntradaDelPlano {
   trazado_reconstruido?: boolean;
   /** Los sitios de la logística situados (consigna, cajones, puntos de encuentro). */
   sitios?: ReadonlyArray<{ lat: number; lon: number; tipo: SitioDeLaLogisticaEnElMapa; letra: string | null; lugar: string }>;
-  /** El viento por tramos (`viento-en-el-recorrido.ts`): de cara y a favor, en bandas bajo la línea. Solo con una vuelta. */
-  viento?: ReadonlyArray<{ desde_km: number; hasta_km: number; clase: ClaseDeVientoEnElMapa }>;
 }
-
-/** Lo que pinta el mapa del viento: de cara y a favor (de lado no se pinta: sería ruido). */
-export type ClaseDeVientoEnElMapa = "cara" | "favor" | "lado";
-export const COLORES_DEL_VIENTO: Record<"cara" | "favor", string> = { cara: "#d9480f", favor: "#2f9e44" };
-export const NOMBRE_DEL_VIENTO: Record<"cara" | "favor", string> = { cara: "viento de cara", favor: "viento a favor" };
 
 /* ── Lo que sale ─────────────────────────────────────────────────────────── */
 
@@ -118,10 +109,8 @@ export interface ExtremoDelPlano {
   x: number;
   y: number;
   etiqueta: string;
-  /** El nombre ENTERO (nunca cortado). */
+  /** El nombre ENTERO del sitio (nunca cortado): va en la leyenda, no en el mapa. */
   nombre: string | null;
-  /** El nombre partido en líneas (`LETRAS_POR_LINEA`); vacío sin nombre. */
-  lineas: string[];
   /** «salida» tinta, «meta» latón, «juntos» tinta con borde latón. */
   tono: "salida" | "meta" | "juntos";
   caja: CajaDeEtiqueta;
@@ -138,31 +127,23 @@ export interface PlanoParaPintar {
   lugares: Array<{ x: number; y: number; n: number | null; tipo: TipoEnElMapa; nombre: string }>;
   /** Los sitios de la logística, con su etiqueta corta en el mapa; su lugar entero va en la leyenda. */
   sitios: Array<{ x: number; y: number; tipo: SitioDeLaLogisticaEnElMapa; letra: string | null; etiqueta: string; lugar: string; caja: CajaDeEtiqueta }>;
-  leyenda: { puestos: ColorDelPuesto[]; lugares: TipoEnElMapa[]; hitos: boolean; viento?: Array<"cara" | "favor"> };
-  /** Las bandas del viento bajo la línea (trazos SVG), si se pidió el viento. */
-  viento?: Array<{ d: string; clase: "cara" | "favor" }>;
+  leyenda: { puestos: ColorDelPuesto[]; lugares: TipoEnElMapa[]; hitos: boolean };
   /** Lo que hay que decir de la línea (vueltas, OSM). */
   nota: string | null;
   credito: string;
-  /**
-   * El perfil de ESTE tramo con sus tramos de ritmo (`ritmoPorDesnivel`,
-   * RITMO-POR-DESNIVEL.md): solo en el mapa de la carrera a pie con perfil y ritmo de R7.
-   * Lo pinta `perfil-por-tramos.tsx` bajo el mapa.
-   */
-  perfil_por_tramos?: { perfil: Array<[number, number]>; distancia_km: number; ritmo: RitmoPorDesnivel; puestos: ReadonlyArray<{ km: number; clases: readonly string[] }> } | null;
 }
 
 /* ── Medidas (unidades del lienzo, 1000 de ancho) ────────────────────────── */
 
 /**
- * Medidas en unidades del lienzo (1000 de ancho). El mapa se ve de ~300 px (dos en el
- * móvil) a ~600 px (A4): una letra de 28 unidades da de 8,5 a 17 px.
+ * Medidas en unidades del lienzo (1000 de ancho). El mapa se ve de ~340 px (el móvil) a
+ * ~830 px (Nexo en escritorio) y ~680 px (A4): la letra de la etiqueta, 26 unidades, da
+ * de 9 a 21 px; la caja de una etiqueta, ~100 × 38 unidades.
  */
 export const MEDIDAS_DEL_PLANO = {
-  letraEtiqueta: 28,
-  letraNombre: 22,
-  /** El alto de cada línea del nombre. */
-  lineaNombre: 26,
+  letraEtiqueta: 26,
+  /** El relleno de la caja de una etiqueta, a cada lado y arriba y abajo. */
+  rellenoEtiqueta: 11,
   letraSitio: 20,
   radioSitio: 15,
   radioHito: 19,
@@ -174,16 +155,6 @@ export const MEDIDAS_DEL_PLANO = {
   linea: 8,
 } as const;
 
-/** Un nombre en líneas de `max` letras como mucho, por palabras (una palabra más larga va sola, entera). */
-export function enLineas(t: string, max = LETRAS_POR_LINEA): string[] {
-  const fuera: string[] = [];
-  for (const p of t.replace(/\s+/g, " ").trim().split(" ")) {
-    const u = fuera[fuera.length - 1];
-    if (u !== undefined && `${u} ${p}`.length <= max) fuera[fuera.length - 1] = `${u} ${p}`;
-    else if (p) fuera.push(p);
-  }
-  return fuera;
-}
 /** Lo que ocupa a lo ancho un texto (unidades del lienzo): por encima, para que nunca se salga de su caja. */
 const anchoDe = (t: string, letra: number, mayusculas = false) => t.length * letra * (mayusculas ? 0.72 : 0.6);
 const solapan = (a: CajaDeEtiqueta, b: CajaDeEtiqueta, holgura = 0) =>
@@ -212,15 +183,14 @@ function cajaDe(
   x: number,
   y: number,
   etiqueta: string,
-  lineas: readonly string[],
   b: BaseDelMapa,
   prefiereArriba: boolean,
   obstaculos: readonly Obstaculo[],
   letra: number = MEDIDAS_DEL_PLANO.letraEtiqueta,
 ): CajaDeEtiqueta {
-  const M = MEDIDAS_DEL_PLANO;
-  const ancho = Math.min(b.ancho - 12, Math.max(anchoDe(etiqueta, letra, true), ...lineas.map((l) => anchoDe(l, M.letraNombre))) + 26);
-  const alto = letra + 16 + lineas.length * M.lineaNombre;
+  const R = MEDIDAS_DEL_PLANO.rellenoEtiqueta;
+  const ancho = Math.min(b.ancho - 12, anchoDe(etiqueta, letra, true) + 2 * R);
+  const alto = letra + 2 * R;
   const dentro = (bx: number, by: number): CajaDeEtiqueta => ({
     x: redondo(Math.max(6, Math.min(b.ancho - 6 - ancho, bx))),
     y: redondo(Math.max(6, Math.min(b.alto - 6 - alto, by))),
@@ -324,10 +294,9 @@ function extremosDe(e: EntradaDelPlano, p: (q: LatLon) => [number, number], obst
   };
   const poner = (punto: LatLon, etiqueta: string, nombre: string | null, tono: ExtremoDelPlano["tono"], arriba: boolean) => {
     const [x, y] = p(punto);
-    const lineas = nombre ? enLineas(nombre) : [];
     const otros = [ini, fin].filter((u): u is NonNullable<typeof u> => !!u && u.punto !== punto).map((u) => puntoDe(u.punto));
-    const caja = cajaDe(x, y, etiqueta, lineas, e.base, arriba, [...obstaculos, ...otros, ...fuera.map((f) => ({ ...f.caja, peso: 20 }))]);
-    fuera.push({ x: redondo(x), y: redondo(y), etiqueta, nombre, lineas, tono, caja });
+    const caja = cajaDe(x, y, etiqueta, e.base, arriba, [...obstaculos, ...otros, ...fuera.map((f) => ({ ...f.caja, peso: 20 }))]);
+    fuera.push({ x: redondo(x), y: redondo(y), etiqueta, nombre, tono, caja });
   };
   if (ini && fin && metrosEntre(ini.punto, fin.punto) <= JUNTOS_M) {
     const nombre = ini.nombre ?? fin.nombre;
@@ -388,8 +357,10 @@ export function planoParaPintar(e: EntradaDelPlano): PlanoParaPintar {
       return { ...s, x, y };
     })
     .filter((s) => s.x >= M.radioSitio && s.x <= b.ancho - M.radioSitio && s.y >= M.radioSitio && s.y <= b.alto - M.radioSitio);
-  // La línea estorba: una etiqueta encima tapa por dónde se corre (QA 30-nov: «que no se sobreescriba nada»).
-  const tramosDeLinea: Obstaculo[] = muestras.map(([x, y]) => ({ x: x - 5, y: y - 5, ancho: 10, alto: 10, peso: 4 }));
+  // La línea estorba: una etiqueta encima tapa por dónde se corre (QA 30-nov: «que no se sobreescriba
+  // nada»; rediseño 2-dic: «que nunca tape el recorrido»). Con su halo blanco, y cada trozo pisado pesa
+  // más que un sitio: solo se pisa si no queda hueco. La raya de una etiqueta sí puede cruzarla.
+  const tramosDeLinea: Obstaculo[] = muestras.map(([x, y]) => ({ x: x - MEDIA_LINEA, y: y - MEDIA_LINEA, ancho: 2 * MEDIA_LINEA, alto: 2 * MEDIA_LINEA, peso: 12 }));
   const pinesDeSitios: CajaDeEtiqueta[] = sitiosDentro.map((s) => caja(s.x, s.y, M.radioSitio));
   const extremos = extremosDe(e, p, [...cajasDePuestos, ...pinesDeSitios.map((c) => ({ ...c, peso: 8 })), ...nombresDeLaBase.map((c) => ({ ...c, peso: 0.5 })), ...tramosDeLinea]);
   const puntosDeExtremos = extremos.map((x) => caja(x.x, x.y, 16));
@@ -405,7 +376,7 @@ export function planoParaPintar(e: EntradaDelPlano): PlanoParaPintar {
       ...nombresDeLaBase.map((c) => ({ ...c, peso: 0.5 })),
       ...tramosDeLinea,
     ];
-    const cajaS = cajaDe(s.x, s.y, etiqueta, [], b, true, ocupado, M.letraSitio);
+    const cajaS = cajaDe(s.x, s.y, etiqueta, b, true, ocupado, M.letraSitio);
     sitios.push({ x: redondo(s.x), y: redondo(s.y), tipo: s.tipo, letra: s.letra, etiqueta, lugar: s.lugar, caja: cajaS });
   }
   // Las rayas de las etiquetas a sus puntos: nada se pone encima (un hito sobre la raya de la META parecía suyo).
@@ -485,20 +456,6 @@ export function planoParaPintar(e: EntradaDelPlano): PlanoParaPintar {
         : null,
   ].filter((x): x is string => !!x);
   const orden: ColorDelPuesto[] = ["agua", "solido", "gel"];
-  // El viento: cada tramo de cara o a favor, el trozo de la línea que le toca (con una vuelta: con varias se pisarían).
-  const viento: NonNullable<PlanoParaPintar["viento"]> = [];
-  if (t && vueltas === 1 && vuelta > 0) {
-    const largo = acum[acum.length - 1]!;
-    for (const v of e.viento ?? []) {
-      if (v.clase === "lado") continue;
-      const [ma, mb] = [(v.desde_km / vuelta) * largo, (Math.min(v.hasta_km, vuelta) / vuelta) * largo];
-      const a = puntoEnElKm(t, v.desde_km, vuelta, acum);
-      const z = puntoEnElKm(t, Math.min(v.hasta_km, vuelta), vuelta, acum);
-      if (!a || !z || mb <= ma) continue;
-      const trozo = [a.punto, ...t.filter((_, i) => acum[i]! > ma && acum[i]! < mb), z.punto].map((q) => p(q));
-      viento.push({ d: trozo.map(([x, y], i) => `${i === 0 ? "M" : "L"}${redondo(x)} ${redondo(y)}`).join(""), clase: v.clase });
-    }
-  }
   return {
     clave: e.clave,
     base: { ...b, nombres: nombresVisibles },
@@ -512,9 +469,7 @@ export function planoParaPintar(e: EntradaDelPlano): PlanoParaPintar {
       puestos: orden.filter((c) => puestos.some((q) => q.color === c)),
       lugares: TIPOS_EN_EL_MAPA.filter((x) => lugares.some((l) => l.tipo === x)),
       hitos: hitos.length > 0,
-      ...(viento.length > 0 ? { viento: (["cara", "favor"] as const).filter((c) => viento.some((v) => v.clase === c)) } : {}),
     },
-    ...(viento.length > 0 ? { viento } : {}),
     nota: notas.length > 0 ? notas.join(" · ") : null,
     credito: t && e.trazado_de_osm ? `${ATRIBUCION_DEL_MAPA} · Trazado © OpenStreetMap` : ATRIBUCION_DEL_MAPA,
   };
@@ -538,7 +493,7 @@ export interface LineaDelMapa {
   de_osm: boolean;
   /** Rehecha sobre las calles de OSM con la descripción oficial (`osm_reconstruido`). */
   reconstruido?: boolean;
-  /** El perfil guardado, `[km, m]` (el mismo de la guía): de él sale el ritmo por desnivel. */
+  /** El perfil guardado, `[km, m]` (el mismo de la guía): de él sale el plan de ritmo (`plan-de-ritmo.ts`). */
   perfil?: Array<[number, number]>;
 }
 
@@ -598,11 +553,6 @@ export interface EntradaDeLosMapas {
   lugares: EntradaDelPlano["lugares"];
   /** Los sitios de la logística situados (`sitiosDelMapa`): van al mapa de la salida y la meta. */
   sitios?: EntradaDelPlano["sitios"];
-  /** El ritmo de R7 (`cifras.plan.ritmo`) y los parámetros del entrenador: con perfil, el ritmo por desnivel. */
-  ritmo?: Pick<RitmoDeCarrera, "aplica" | "tiempo_s"> | null;
-  parametros?: ParametrosDelEntrenador | null;
-  /** El viento por tramos de cada tramo (`viento-en-el-recorrido.ts`), para sus bandas en el mapa. */
-  viento?: Partial<Record<TramoDelMapa, EntradaDelPlano["viento"]>>;
 }
 
 /**
@@ -636,15 +586,8 @@ export function planosDeLaCarrera(e: EntradaDeLosMapas): PlanoParaPintar[] {
         lugares: e.lugares,
         trazado_de_osm: linea.de_osm,
         trazado_reconstruido: linea.reconstruido ?? false,
-        ...(e.viento?.[t] ? { viento: e.viento[t] } : {}),
       }),
     );
-    // El perfil con sus tramos de ritmo, bajo el mapa de la carrera a pie (no en triatlón: R7 no da ritmo).
-    const distancia = e.distancias[t] ?? linea.distancia_km;
-    if (t === "carrera" && !e.triatlon && e.ritmo?.aplica && linea.perfil && linea.perfil.length >= 2 && distancia) {
-      const ritmo = ritmoPorDesnivel({ perfil: linea.perfil, distancia_km: distancia, ritmo: e.ritmo }, parametrosCon(e.parametros));
-      if (ritmo.aplica) fuera[fuera.length - 1]!.perfil_por_tramos = { perfil: linea.perfil, distancia_km: distancia, ritmo, puestos: e.puestos.carrera ?? [] };
-    }
   }
   const sitios = e.sitios ?? [];
   if (mapas.salida_meta && (e.salida || e.meta) && (fuera.length === 0 || sitios.length > 0)) {
@@ -714,11 +657,6 @@ export function mapasDelInforme(o: {
   recorrido: Partial<Record<TramoDelMapa, { distancia_m?: number | null } | null | undefined>> | null | undefined;
   avituallamientos: ReadonlyArray<{ tramo: string; distancia_km: number | null; puestos: ReadonlyArray<{ km: number; clases: readonly string[] }> }> | null | undefined;
   lugares: ReadonlyArray<{ tipo: string; lat: number; lon: number; nombre: string; distancia_m: number }> | null | undefined;
-  /** `cifras.plan.ritmo` y `entradas.parametros`: para el perfil con sus tramos de ritmo. */
-  ritmo?: Pick<RitmoDeCarrera, "aplica" | "tiempo_s"> | null;
-  parametros?: ParametrosDelEntrenador | null;
-  /** El viento por tramos para SU salida y SU ritmo (el A4 personal, `mapas-del-a4.ts`): sus bandas en el mapa. */
-  viento?: EntradaDeLosMapas["viento"];
 }): PlanoParaPintar[] {
   const av = (t: TramoDelMapa) => (o.avituallamientos ?? []).find((x) => x.tramo === t) ?? null;
   const ficha = (t: TramoDelMapa) => {
@@ -735,9 +673,6 @@ export function mapasDelInforme(o: {
     puestos: { bici: av("bici")?.puestos ?? [], carrera: av("carrera")?.puestos ?? [] },
     lugares: sitiosDelEntorno(o.lugares ?? []),
     sitios: sitiosDelMapa(o.logistica),
-    ritmo: o.ritmo ?? null,
-    parametros: o.parametros ?? null,
-    ...(o.viento ? { viento: o.viento } : {}),
   });
 }
 

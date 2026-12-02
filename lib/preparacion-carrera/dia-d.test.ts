@@ -36,7 +36,7 @@ describe("diaD — el día de la carrera por horas", () => {
       ["cafeina", "07:30"],
       ["calentamiento", "08:05–08:25"],
       ["salida", "08:30"],
-      ["meta", "12:09–12:19"],
+      ["meta", "12:13–12:15"],
     ]);
     expect(d.filas[0]!.origen).toMatchObject({ tipo: "regla", regla: "R4" });
     expect(d.filas[2]!.origen).toMatchObject({ tipo: "regla", regla: "R11" });

@@ -3,62 +3,69 @@
 // ORIGINAL; entrenos-online/components/preparacion-carrera/antes-de-usar.tsx es su ESPEJO idéntico (`COPIAS_EN_EL_ENTRENADOR`, `npm run espejo:check`): lo pinta `informe-impreso.tsx`, que el entrenador también copia.
 
 /**
- * «ANTES DE USAR ESTE INFORME» PLEGABLE EN NEXO (juicio de calidad 29-nov, backlog
- * #14: en el móvil, el informe abría con pantalla y media de texto legal y las cifras
- * debajo). El recuadro sigue ANTES de cualquier cifra (TEXTOS §4.2) y entero; solo se
- * pliega tras la primera lectura:
- *   · la PRIMERA vez que la persona abre ESE informe, abierto (y se apunta en este
- *     navegador, `localStorage`); las siguientes, plegado, con su título a la vista;
- *   · al IMPRIMIR, siempre abierto (`beforeprint`): el papel lo lleva entero;
- *   · sin JavaScript (o sin `localStorage`), abierto: falla hacia enseñarlo.
- * Es un `<details>`: se abre y se cierra con el teclado y lo anuncia el lector.
+ * «ANTES DE USAR ESTE INFORME», UNA TIRA COMPACTA (rediseño 2-dic, el dueño: el
+ * recuadro abierto llenaba la primera pantalla). Sigue ANTES de cualquier cifra
+ * (TEXTOS §4.2) y su texto entero, palabra por palabra, va dentro:
+ *   · en pantalla, PLEGADO siempre; a la vista, sin abrir nada, el título y lo que
+ *     no puede faltar nunca (`siempre`: «Pauta orientativa: no es consejo médico» y el
+ *     aviso de la IA, AI Act art. 50); se abre con un toque o con el teclado;
+ *   · al IMPRIMIR, abierto (`beforeprint`; y la hoja de estilos lo enseña aunque no
+ *     haya JavaScript): el papel lo lleva entero. Al acabar, vuelve a como estaba.
+ * Es un `<details>`: se abre y se cierra sin JavaScript, con el teclado, y el lector
+ * de pantalla lee el resumen (las dos frases) y anuncia si está abierto.
  */
 import * as React from "react";
 
-/** La clave del navegador donde se apunta que ya lo leyó (por informe). */
-export const claveDeLeido = (informeId: string) => `nexo:antes-de-usar:${informeId}`;
-
 export function AntesDeUsar({
-  informeId,
   titulo,
+  siempre,
   className,
   claseDelTitulo,
+  claseDeLaAccion,
   children,
 }: {
-  informeId: string;
   titulo: string;
+  /** Lo que se ve SIEMPRE, sin abrir: frases cortas, una por línea. */
+  siempre: React.ReactNode;
   className?: string;
   claseDelTitulo?: string;
+  /** La de «Leer entero» / «Ocultar» (la hoja de estilos enseña una u otra). */
+  claseDeLaAccion?: string;
   children: React.ReactNode;
 }) {
   const ref = React.useRef<HTMLDetailsElement>(null);
-  // Se decide UNA vez por montaje: en desarrollo, React monta los efectos dos veces
-  // (StrictMode) y la segunda ya vería «leído» y lo plegaría la primera vez.
-  const decidido = React.useRef<string | null>(null);
 
   React.useEffect(() => {
     const d = ref.current;
     if (!d) return;
-    if (decidido.current !== informeId) {
-      decidido.current = informeId;
-      try {
-        const clave = claveDeLeido(informeId);
-        if (window.localStorage.getItem(clave)) d.open = false;
-        else window.localStorage.setItem(clave, new Date().toISOString().slice(0, 10));
-      } catch {
-        // Sin almacenamiento (privado, bloqueado): se queda abierto.
-      }
-    }
+    let antes = d.open;
     const abrir = () => {
+      antes = d.open;
       d.open = true;
     };
+    const volver = () => {
+      d.open = antes;
+    };
     window.addEventListener("beforeprint", abrir);
-    return () => window.removeEventListener("beforeprint", abrir);
-  }, [informeId]);
+    window.addEventListener("afterprint", volver);
+    return () => {
+      window.removeEventListener("beforeprint", abrir);
+      window.removeEventListener("afterprint", volver);
+    };
+  }, []);
 
   return (
-    <details ref={ref} open className={className} aria-label={titulo} data-bloque="antes-de-usar">
-      <summary className={claseDelTitulo}>{titulo}</summary>
+    <details ref={ref} className={className} data-bloque="antes-de-usar">
+      <summary className={claseDelTitulo}>
+        <span data-titulo>
+          <strong>{titulo}</strong>
+          <span className={claseDeLaAccion} aria-hidden="true">
+            <span data-cerrado>Leer entero</span>
+            <span data-abierto>Ocultar</span>
+          </span>
+        </span>
+        {siempre}
+      </summary>
       {children}
     </details>
   );

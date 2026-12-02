@@ -49,7 +49,7 @@ de 72 horas sin confirmar y de «correos comerciales»).*
 | **Responsable** | {RESPONSABLE}, entrenador. Contacto: {CONTACTO}. |
 | **Para qué** | Preparar tu plan para la carrera que eliges; tu entrenador lo revisa antes de dártelo y lo ves en tu **enlace personal**. Si dejas marcada la casilla, lo actualizamos 7 días antes con la previsión del tiempo. {Con «mi hotel»:} Si nos dices dónde duermes la noche antes, guardamos solo un punto aproximado (unos 100 m), nunca la dirección, para medir los trayectos a pie y ver qué tiendas tienes cerca. {Solo si existe la casilla (a):} Tu correo, solo si pides que te avisemos cuando esté listo. «Avisos de Nexo», solo si marcas su casilla. |
 | **Por qué podemos** | Porque nos pides el plan (art. 6.1.b del RGPD). Avisos de Nexo: tu consentimiento (art. 6.1.a del RGPD y art. 21 de la LSSI), que puedes retirar cuando quieras. |
-| **Quién más los trata** | Nadie los recibe para sus propios fines{Con «mi hotel»:, salvo el nombre o la dirección de tu alojamiento si lo escribes: ese texto, sin nada tuyo, se busca en OpenStreetMap (Nominatim, de la Fundación OpenStreetMap, en el Reino Unido, con decisión de adecuación de la UE), que lo trata con su propia política; nosotros no lo guardamos}. Los tratan por encargo del entrenador quienes mantienen la plataforma y sus proveedores (alojamiento, base de datos y la inteligencia artificial de Anthropic), algunos en EE. UU. con las garantías del RGPD (cláusulas contractuales tipo). **La IA nunca recibe tu nombre{Con «mi hotel»:, tu correo ni dónde te alojas}{Sin él: ni tu correo}.** |
+| **Quién más los trata** | Nadie los recibe para sus propios fines{Con «mi hotel»:, salvo el nombre o la dirección de tu alojamiento si lo escribes: ese texto, sin nada tuyo, se busca en OpenStreetMap (Nominatim, de la Fundación OpenStreetMap, en el Reino Unido, con decisión de adecuación de la UE), que lo trata con su propia política; nosotros no lo guardamos}. Los tratan por encargo del entrenador quienes mantienen la plataforma y sus proveedores (alojamiento, base de datos y la inteligencia artificial de Anthropic), algunos en EE. UU. con las garantías del RGPD (cláusulas contractuales tipo). **La IA nunca recibe tu nombre{Con «mi hotel»:, tu correo ni dónde te alojas}{Sin él: ni tu correo}.** Los sitios del informe llevan un enlace a Google Maps. Solo se abre si lo pulsas: tu navegador va entonces a Google, que trata tus datos con su propia política. En el enlace solo va el sitio (público), nunca tu hotel ni datos de tu informe; el PDF no se conecta a Google por sí solo. |
 | **Perfil** | Las cifras se adaptan a tu objetivo y a tu nivel. No se toma ninguna decisión automática que te afecte. |
 | **Cuánto tiempo** | Hasta 30 días después de tu carrera, y nunca más de 12 meses. Avisos de Nexo: 12 meses o hasta que lo retires. |
 | **Tus derechos** | Desde tu enlace personal: ver y descargar tus datos, borrarlos y retirar Avisos de Nexo. Para corregir, oponerte o limitar, escribe a {CONTACTO}. Puedes reclamar ante la Agencia Española de Protección de Datos (aepd.es). |
@@ -60,6 +60,10 @@ muestra (`VALIDACION-DATOS.md` §12.2). Resend no se nombra mientras no reciba d
 Las frases {Con «mi hotel»} van **solo** con `HOTEL_EN_EL_FORMULARIO_PUBLICO` encendido (lo está
 desde el 1-dic): con el campo, «Nadie los recibe para sus propios fines» a secas sería inexacto
 (RGPD 5.1.a; `VALIDACION-DATOS.md` §13.5).
+La última frase de «Quién más los trata» (los enlaces a Google Maps, 2-dic; `ENLACES_A_GOOGLE_MAPS`)
+va siempre y es informativa: no hay destinatario nuevo de nuestros datos, así que **no sube la
+versión** de la casilla ni de la política (`VALIDACION-DATOS.md` §13.9). La política de Nexo la
+repite en «Preparar la carrera», junto a «Dónde te alojas».
 
 ### 1.1 bis El campo «Dónde duermes la noche antes» (plegado, opcional; 1-dic; INTERACTIVO desde la tarde del 1-dic)
 

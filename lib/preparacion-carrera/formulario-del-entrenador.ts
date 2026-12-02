@@ -2,8 +2,9 @@
  * EL FORMULARIO PÚBLICO DE UN ENTRENADOR, visto desde su app: su dirección
  * corta en Nexo («borja», `/preparar/<entrenador>/<carrera>`) y si está
  * encendido (la migración 49: `formularios_publicos`, que solo cambia el dueño;
- * encendido = su interruptor, rol de entrenador y el encargo vigente). Con eso
- * se arma el enlace del cierre de la guía. Sin dirección o apagado, NINGÚN
+ * encendido = su interruptor, rol de entrenador y el encargo vigente) y el
+ * nombre con el que lo firma (la 50; lo devuelve la 51). Con eso se arma el
+ * enlace del cierre de la guía y el nombre que la presenta. Sin dirección o apagado, NINGÚN
  * enlace: nunca uno roto ni inventado.
  *
  * Lo llaman `guia-de-la-version.ts` (la guía en la app, con la sesión del
@@ -18,6 +19,8 @@ export interface FormularioDelEntrenador {
   slug: string;
   /** Si la página de Nexo lo enseña ahora (si no, da 404). */
   encendido: boolean;
+  /** El nombre con el que firma su formulario (`formularios_publicos.nombre`, la 50; lo da la 51). null si no tiene o la base aún no lo da: la guía cae al perfil. */
+  nombre: string | null;
 }
 
 export interface ClienteConRpc {
@@ -29,7 +32,8 @@ export function formularioDeFila(v: unknown): FormularioDelEntrenador | null {
   if (!v || typeof v !== "object") return null;
   const r = v as Record<string, unknown>;
   if (typeof r.slug !== "string" || !FORMA_DEL_ENTRENADOR.test(r.slug)) return null;
-  return { slug: r.slug, encendido: r.encendido === true };
+  const nombre = typeof r.nombre === "string" ? r.nombre.trim() : "";
+  return { slug: r.slug, encendido: r.encendido === true, nombre: nombre || null };
 }
 
 /**

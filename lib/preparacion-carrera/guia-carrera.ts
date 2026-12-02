@@ -16,7 +16,8 @@
  * las fotos, el perfil de desnivel (la altimetría del catálogo,
  * `perfil/altimetria.ts`, o un GPX oficial que se pase a mano), el lector de
  * horarios de OSM y la fecha de hoy («faltan N días»). Dos guías de la misma carrera con marcas
- * distintas tienen la misma estructura.
+ * distintas tienen la misma estructura. Lo único que se calcula aquí es el plan de ritmo del
+ * corredor de referencia (`plan-de-ritmo.ts`, puro), porque su perfil es el del pintado.
  *
  * Puro: la estructura y las opciones entran como datos. `estructuraAprobadaDe`
  * elige, de un expediente y sus versiones ya leídos, lo aprobado; la lectura
@@ -30,7 +31,7 @@ import { delTipo, diasDeApertura, type EntornoDelInforme, type LugarDelEntorno, 
 import { kmDeLosPuntos, puestosDeAguaDe, type TramoDeAvituallamientos } from "./estrategia-avituallamientos";
 import { decodificarTrazado } from "./mapa/trazado";
 import { ventanaDelTiempo } from "./ventana-del-tiempo";
-import { vientoEnElRecorrido, type VientoEnElRecorrido } from "./viento-en-el-recorrido";
+import { planDeRitmo, type PlanDeRitmo } from "./plan-de-ritmo";
 import { fmtDuracion, fmtFecha } from "./informe";
 import type { Logistica } from "./logistica";
 import type { LuzDeLaCarrera } from "./luz";
@@ -43,7 +44,7 @@ import type { ClimaDelInforme, DisciplinaDeLaGuia, FotoDeLaCarrera, HoraDelClima
 import type { EstructuraDelInforme } from "./motor/preparar";
 import type { ClaveDeSeccion } from "./motor/secciones";
 import { distanciaDeLaCarrera, disciplinaDe, notaDeSalida } from "./motor/redaccion";
-import { diasEntre } from "./reglas";
+import { diasEntre, parametrosCon } from "./reglas";
 import { terrenoDeLaCarrera, textoDelTerreno } from "./guia-terreno";
 import { contactoPublico, llamadaDelCierre, textosDeLasSecciones, type TextosDeLaGuia } from "./guia-textos";
 import { seccionesDeLaIa } from "./marca-de-ia";
@@ -113,8 +114,9 @@ export interface OpcionesDeLaGuia {
   entrenador: EntrenadorDeLaGuia;
   fotos?: FotosDeLaGuia;
   /**
-   * «Faltan N días» en la portada. En la app, sí (por defecto); en el PDF para
-   * repartir, no: se comparte sin fecha y llega días después (el dueño, 30-nov).
+   * «Faltan N días» en la portada: SOLO si se pide (el script, `--con-dias`). Por
+   * defecto no, ni en el PDF ni en la vista web de la app: la guía se comparte sin
+   * fecha y llega días después (el dueño, 30-nov y 2-dic).
    */
   cuentaAtras?: boolean;
 }
@@ -186,10 +188,6 @@ export interface TiempoDeLaGuia {
   dias_hasta: number | null;
   /** La previsión hora a hora (de la primera salida a la última llegada típica); vacía con lo típico del mes. */
   horas: HoraDelClima[];
-  /** Cómo pega el viento en el recorrido a pie, para el corredor de referencia (`viento-en-el-recorrido.ts`). */
-  viento: VientoEnElRecorrido | null;
-  /** El corredor de referencia del viento: sale con la primera salida y tarda la duración típica. */
-  referencia: { salida: string; duracion_min: number } | null;
 }
 
 /** Las hojas que el entrenador puede ocultar (sus secciones de `SECCIONES` con `visible: false`). */
@@ -336,6 +334,18 @@ export interface GuiaDeCarrera {
     mapas: PlanoParaPintar[];
     /** Lo que dice la ficha de cada tramo (circuito y vueltas), para la hoja sin perfil. */
     tramos: Array<{ tramo: TramoConPerfil; distancia_km: number | null; vueltas: number | string | null; circuito: string | null }>;
+    /**
+     * EL PLAN DE RITMO del corredor de referencia (`plan-de-ritmo.ts`, el mismo del informe
+     * personal; decisión del dueño, 1-dic): la duración típica repartida por la pendiente y,
+     * con previsión por horas, por el viento a su paso. La guía enseña solo su FORMA
+     * (`GraficaDelRitmo generica`: dónde aflojar, dónde se va más rápido, en %), nunca
+     * tiempos ni horas; si sale `llano` (un tramo, sin viento que marque), la misma hoja lo
+     * dice en una línea. `null` en triatlón (la hora de la carrera a pie depende de la bici)
+     * o sin duración típica.
+     */
+    ritmo: PlanDeRitmo | null;
+    /** El corredor de referencia del plan: la primera salida y la duración típica de la distancia. */
+    referencia: { salida: string | null; duracion_min: number } | null;
   };
   avituallamientos: TramoDeAvituallamientos[];
   logistica: Logistica | null;
@@ -642,13 +652,19 @@ export function nombreVisibleDelEntrenador(displayName: string | null | undefine
 }
 
 /**
- * La marca: el nombre del perfil del entrenador (`profiles.display_name`) si
- * lo tiene y, si no, el de los argumentos. El perfil no guarda teléfono ni
- * correo de contacto: salen siempre de los argumentos (nunca el correo con el
- * que entra en la app).
+ * La marca. El nombre, por este orden: el de los argumentos (`--entrenador` del
+ * script: lo pide quien imprime, manda); el de su formulario público
+ * (`formularios_publicos.nombre`, la 50, leído con la 51: con el que firma el
+ * formulario del QR); y el de su perfil (`profiles.display_name`, si es un
+ * nombre de verdad). El perfil no guarda teléfono ni correo de contacto: salen
+ * siempre de los argumentos (nunca el correo con el que entra en la app).
  */
-export function marcaDelEntrenador(perfil: { display_name?: string | null } | null, args: EntrenadorDeLaGuia, correo?: string | null): EntrenadorDeLaGuia {
-  const nombre = nombreVisibleDelEntrenador(perfil?.display_name, correo) || args.nombre?.trim() || null;
+export function marcaDelEntrenador(
+  perfil: { display_name?: string | null; nombre_del_formulario?: string | null } | null,
+  args: EntrenadorDeLaGuia,
+  correo?: string | null,
+): EntrenadorDeLaGuia {
+  const nombre = args.nombre?.trim() || perfil?.nombre_del_formulario?.trim() || nombreVisibleDelEntrenador(perfil?.display_name, correo) || null;
   const contacto = args.contacto_publico?.trim();
   const formulario = args.enlace_formulario?.trim();
   return {
@@ -722,16 +738,29 @@ export function guiaDeLaCarrera(s: EstructuraDeLaGuia, o: OpcionesDeLaGuia): Gui
     ...lugaresDelMapa,
   ];
 
-  // El viento en el recorrido a pie (no en triatlón: la hora de la carrera a pie depende de la bici),
-  // con la previsión hora a hora y el corredor de referencia: la primera salida y la duración típica.
+  // El plan de ritmo del corredor de referencia (no en triatlón: la hora de la carrera a pie depende de la bici):
+  // la primera salida y la duración típica, el perfil de la carrera a pie, su línea y, con previsión, sus horas.
   const horasDelTiempo = clima?.origen === "prevision" ? (clima.horas ?? []) : [];
   const ventana = ventanaDelTiempo(foto, c.duracion_estimada_min);
-  const referencia = ventana.hora && c.duracion_estimada_min ? { salida: ventana.hora, duracion_min: c.duracion_estimada_min } : null;
   const lineaAPie = disciplina !== "triatlon" ? lineasDeLaAltimetria(o.altimetria).carrera : undefined;
-  const viento =
-    referencia && lineaAPie
-      ? vientoEnElRecorrido({ trazado: decodificarTrazado(lineaAPie.trazado), vueltas: lineaAPie.vueltas, distanciaKm: dist.km, salida: referencia.salida, duracionMin: referencia.duracion_min, horas: horasDelTiempo })
-      : null;
+  const referencia = disciplina !== "triatlon" && c.duracion_estimada_min ? { salida: ventana.hora ?? null, duracion_min: c.duracion_estimada_min } : null;
+  const perfilAPie = perfiles.find((p) => p.tramo === "carrera");
+  const ritmo = referencia
+    ? planDeRitmo(
+        {
+          perfil: perfilAPie?.puntos.map((q) => [q.km, q.ele] as const) ?? null,
+          distancia_km: dist.km,
+          objetivo_s: referencia.duracion_min * 60,
+          banda_s: 0,
+          trazado: lineaAPie ? decodificarTrazado(lineaAPie.trazado) : null,
+          vueltas: lineaAPie?.vueltas ?? 1,
+          salida: referencia.salida,
+          horas: horasDelTiempo,
+        },
+        parametrosCon(s.entradas.parametros ?? null),
+      )
+    : null;
+  const conPlan = ritmo?.aplica ? ritmo : null;
 
   // Los mapas: la línea y la base del catálogo; encima los puestos y los sitios numerados como en su lista.
   const fichaDe = (t: TramoDelMapa) => {
@@ -747,7 +776,6 @@ export function guiaDeLaCarrera(s: EstructuraDeLaGuia, o: OpcionesDeLaGuia): Gui
     distancias: Object.fromEntries(ORDEN_DE_TRAMOS.map((t) => [t, avituallamientos.find((x) => x.tramo === t)?.distancia_km ?? fichaDe(t)])),
     puestos: Object.fromEntries(ORDEN_DE_TRAMOS.map((t) => [t, avituallamientos.find((x) => x.tramo === t)?.puestos ?? []])),
     lugares: lugaresDelMapa.map((x) => ({ lat: x.lat, lon: x.lon, tipo: x.clase, n: x.n, nombre: x.nombre })),
-    ...(viento && viento.marcados.length > 0 ? { viento: { carrera: viento.marcados } } : {}),
   });
 
   const faltan = foto.fecha ? diasEntre(o.hoy, foto.fecha) : null;
@@ -808,7 +836,7 @@ export function guiaDeLaCarrera(s: EstructuraDeLaGuia, o: OpcionesDeLaGuia): Gui
       fuentes: foto.fuentes,
     },
     generada: o.hoy,
-    dias_que_faltan: o.cuentaAtras === false ? null : faltan,
+    dias_que_faltan: o.cuentaAtras === true ? faltan : null,
     portada: portada.slice(0, 4),
     textos: textosDeLasSecciones(s.secciones),
     secciones_ia: seccionesDeLaIa(s.secciones),
@@ -821,8 +849,6 @@ export function guiaDeLaCarrera(s: EstructuraDeLaGuia, o: OpcionesDeLaGuia): Gui
       clima,
       dias_hasta: consultada && foto.fecha ? diasEntre(consultada, foto.fecha) : faltan,
       horas: horasDelTiempo,
-      viento,
-      referencia: viento ? referencia : null,
     },
     luz,
     duracion_tipica_min: c.duracion_estimada_min,
@@ -837,6 +863,8 @@ export function guiaDeLaCarrera(s: EstructuraDeLaGuia, o: OpcionesDeLaGuia): Gui
         const circuito = typeof x.circuito === "string" && x.circuito.trim() ? x.circuito.trim() : null;
         return [{ tramo: t, distancia_km: typeof x.distancia_m === "number" && x.distancia_m > 0 ? x.distancia_m / 1000 : null, vueltas: x.vueltas ?? null, circuito }];
       }),
+      ritmo: conPlan,
+      referencia: conPlan ? referencia : null,
     },
     avituallamientos,
     logistica: l,

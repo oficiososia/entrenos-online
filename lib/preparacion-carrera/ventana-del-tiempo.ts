@@ -1,12 +1,13 @@
 /**
  * LA VENTANA DEL TIEMPO de una carrera (QA 30-nov): qué horas pedir de la previsión.
  * Puro y sin servidor: lo usan el motor (`motor/servidor.ts`, al pedir la previsión) y
- * la guía (`guia-carrera.ts`, el corredor de referencia del viento).
+ * la guía (`guia-carrera.ts`, la salida del corredor de referencia de su plan de ritmo).
  *
  * Y LA DE UNA PERSONA (juicio 30-nov, el A4 de Carla): de SU salida (la de su oleada,
  * `plan.salida`) a SU llegada (con su ritmo, `plan.ritmo.tiempo_s`): las horas de la
  * previsión que pinta su informe, el resumen de esas horas y el viento en el recorrido a
- * su paso. Lo usan el pintor del A4 (`informe-carrera.tsx`) y sus mapas (`mapa/mapas-del-a4.ts`).
+ * su paso. Lo usan el pintor del A4 (`informe-carrera.tsx`) y la previsión de D-2; el viento a su
+ * paso ya no sale de aquí: va en su plan de ritmo (`plan-de-ritmo.ts`, con SU salida y SUS horas).
  */
 import type { HoraDelClima } from "./modelo";
 

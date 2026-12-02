@@ -1,4 +1,5 @@
 /* ESPEJO de entrenos-atleta/components/preparacion-carrera/informe-impreso.module.css — idéntico. Nace en Nexo; lo vigila `npm run espejo:check` del atleta (COPIAS_EN_EL_ENTRENADOR). */
+/* ORIGINAL; entrenos-online/components/preparacion-carrera/informe-impreso.module.css es su ESPEJO idéntico (`COPIAS_EN_EL_ENTRENADOR`, `npm run espejo:check`). */
 /*
  * EL INFORME DE CARRERA en papel (A4) y en pantalla. Siempre en CLARO
  * (`color-scheme: light`): es un documento para imprimir y guardar en PDF,
@@ -27,7 +28,11 @@
   --linea: #e2ded5;
   --laton: #b08a4a;
   --laton-suave: #f6efe2;
+  /* El latón para TEXTO pequeño: el de acento (#b08a4a) no llega a 4,5:1 sobre blanco. */
+  --laton-texto: #77592a;
   --aviso: #fbf3e6;
+  /* UNA medida de lectura para todo lo que es texto (prosa, notas, fichas, recuadros); las tablas, los mapas y las gráficas, a todo el ancho. */
+  --medida: 42rem;
   max-width: 210mm;
   margin: 0 auto;
   padding: 20px 16px 48px;
@@ -123,6 +128,14 @@
   text-wrap: balance;
 }
 
+/* En pantalla, el nombre de la carrera manda sobre los títulos de sección (23 px). */
+@media screen and (min-width: 768px) {
+  .h1 {
+    font-size: 34px;
+    letter-spacing: -0.025em;
+  }
+}
+
 .sub {
   font-size: 14px;
   font-weight: 700;
@@ -134,29 +147,22 @@
 }
 
 .descargo {
-  margin-top: 14px;
-  padding: 10px 14px;
-  border: 1.5px solid var(--laton);
+  margin-top: 16px;
+  border: 1px solid #e3d5b8;
   border-radius: 6px;
   background: var(--laton-suave);
   font-size: 12px;
   break-inside: avoid;
 }
 
-.descargoTitulo {
-  margin-bottom: 4px;
-  font-size: 13px;
-  font-weight: 800;
-}
-
-/* «Antes de usar» es un <details> (`antes-de-usar.tsx`): plegado, solo su título, que se toca (44 px). */
+/* «Antes de usar» es un <details> (`antes-de-usar.tsx`), plegado: la tira es el resumen,
+ * con el título, «Leer entero» y las dos frases que se ven siempre. Se toca entera (44 px). */
 summary.descargoTitulo {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
+  display: grid;
+  gap: 3px;
   min-height: 44px;
-  margin-bottom: 0;
+  padding: 10px 14px;
+  border-radius: 6px;
   cursor: pointer;
   list-style: none;
 }
@@ -165,28 +171,76 @@ summary.descargoTitulo::-webkit-details-marker {
   display: none;
 }
 
-summary.descargoTitulo::after {
-  content: "▾";
-  font-size: 14px;
-  color: var(--laton);
-  transition: transform 0.15s;
+summary.descargoTitulo:focus-visible {
+  outline: 2px solid var(--tinta);
+  outline-offset: 2px;
 }
 
-details:not([open]) > summary.descargoTitulo::after {
-  transform: rotate(-90deg);
+/* «Leer entero» junto al título (no al otro lado de una tira ancha). */
+summary.descargoTitulo > [data-titulo] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 14px;
+  font-size: 13px;
+  font-weight: 800;
 }
 
-details[open] > summary.descargoTitulo {
-  margin-bottom: 4px;
+.descargoAccion {
+  flex: none;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--laton-texto);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.descargoAccion > [data-abierto],
+details[open] .descargoAccion > [data-cerrado] {
+  display: none;
+}
+
+details[open] .descargoAccion > [data-abierto] {
+  display: inline;
+}
+
+summary.descargoTitulo:hover .descargoAccion {
+  color: var(--tinta);
+}
+
+/* Lo que se ve siempre: una frase por línea, en tinta, sin abrir nada. */
+.descargoSiempre {
+  display: grid;
+  gap: 1px;
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--tinta);
+}
+
+.descargo > ul {
+  margin: 0;
+  padding: 10px 14px 12px 30px;
+  border-top: 1px solid #e3d5b8;
 }
 
 @media print {
-  summary.descargoTitulo {
-    min-height: 0;
+  .descargoAccion {
+    display: none;
   }
 
-  summary.descargoTitulo::after {
-    content: none;
+  summary.descargoTitulo {
+    min-height: 0;
+    padding-bottom: 4px;
+  }
+
+  /* Al imprimir, entero aunque no haya corrido JavaScript (el `beforeprint` lo abre; esto, por si acaso). */
+  .descargo::details-content {
+    content-visibility: visible;
+  }
+
+  .descargo > ul {
+    border-top: 0;
+    padding-top: 0;
   }
 }
 
@@ -194,8 +248,11 @@ details[open] > summary.descargoTitulo {
 .recuadro ul {
   display: grid;
   gap: 3px;
-  padding-left: 16px;
   list-style: disc;
+}
+
+.recuadro ul {
+  padding-left: 16px;
 }
 
 /* La nota del entrenador (enmienda `nota.cabecera`): arriba, tras el descargo. */
@@ -216,7 +273,6 @@ details[open] > summary.descargoTitulo {
 }
 
 .notaTexto {
-  max-width: 72ch;
   white-space: pre-line;
 }
 
@@ -236,7 +292,179 @@ details[open] > summary.descargoTitulo {
 
 .prosa {
   margin-bottom: 8px;
-  max-width: 72ch;
+}
+
+/* La medida de lectura, la misma para todo lo que es texto. */
+.prosa,
+.nota,
+.notaTexto,
+.recuadro,
+.ficha,
+.fuente,
+.planB,
+.tambien {
+  max-width: var(--medida);
+}
+
+/* En pantalla, jerarquía de verdad: secciones separadas por una línea fina, títulos
+ * grandes y la prosa un punto más grande que las tablas. Al imprimir, como siempre. */
+@media screen {
+  .seccion {
+    margin-top: 32px;
+    padding-top: 20px;
+    border-top: 1px solid var(--linea);
+  }
+
+  .h2 {
+    margin-bottom: 10px;
+    padding-bottom: 0;
+    border-bottom: 0;
+    font-size: 20px;
+    font-weight: 800;
+    line-height: 1.15;
+    letter-spacing: -0.02em;
+  }
+
+  .prosa {
+    margin-bottom: 12px;
+    font-size: 14.5px;
+    line-height: 1.55;
+  }
+}
+
+@media screen and (min-width: 768px) {
+  .seccion {
+    margin-top: 40px;
+    padding-top: 24px;
+  }
+
+  .h2 {
+    font-size: 23px;
+  }
+
+  .prosa {
+    font-size: 15px;
+  }
+}
+
+/* ── El arranque: tres cifras grandes (`cifrasDelResumen`) ──────────── */
+
+.heroe {
+  margin: 4px 0 12px;
+}
+
+.grandes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  border-top: 2px solid var(--tinta);
+}
+
+.grande {
+  display: grid;
+  align-content: start;
+  gap: 2px;
+  min-width: 0;
+  padding: 12px 0 14px;
+}
+
+/* El tiempo final, la que manda, a todo el ancho en el móvil. */
+.grande:first-child {
+  grid-column: 1 / -1;
+  border-bottom: 1px solid var(--linea);
+}
+
+.grande:nth-child(3) {
+  padding-left: 14px;
+  border-left: 1px solid var(--linea);
+}
+
+.grande dt {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--tinta-suave);
+}
+
+.grande dd {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 10px;
+  min-width: 0;
+}
+
+/* Sin tabular-nums: en Schibsted Grotesk ensancha la coma y los dos puntos. */
+.grandeValor {
+  font-size: 23px;
+  font-weight: 900;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+}
+
+.grande:first-child .grandeValor {
+  /* Un tiempo largo («10:38:55–11:48:55») cabe en una línea hasta en 320 px. */
+  font-size: clamp(24px, 9vw, 34px);
+  letter-spacing: -0.03em;
+}
+
+.grandeDetalle {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--laton-texto);
+  white-space: nowrap;
+}
+
+/* La bebida y el sodio, en pequeño y en una línea. */
+.pequenas {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 6px;
+  margin-top: 0;
+  padding: 8px 0;
+  border-top: 1px solid var(--linea);
+  border-bottom: 1px solid var(--linea);
+  font-size: 13px;
+}
+
+.pequenas > dt {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--tinta-suave);
+}
+
+.pequenas > dd {
+  margin-right: 18px;
+  font-weight: 800;
+}
+
+@media (min-width: 640px) {
+  .grandes {
+    container-type: inline-size;
+    grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .grande:first-child {
+    grid-column: auto;
+    border-bottom: 0;
+  }
+
+  .grande + .grande {
+    padding-left: 18px;
+    border-left: 1px solid var(--linea);
+  }
+
+  .grande:first-child .grandeValor {
+    font-size: clamp(26px, 5cqi, 44px);
+  }
+
+  .grandeValor {
+    font-size: clamp(18px, 3.3cqi, 30px);
+  }
 }
 
 /* Las cifras clave: una fila de casillas que parte en dos en el móvil. */
@@ -600,6 +828,37 @@ details[open] > summary.descargoTitulo {
 
   .seccion {
     break-inside: auto;
+  }
+
+  .informe {
+    --medida: none;
+  }
+
+  .grandes {
+    grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .grande:first-child {
+    grid-column: auto;
+    border-bottom: 0;
+  }
+
+  .grande + .grande {
+    padding-left: 12px;
+    border-left: 1px solid var(--linea);
+  }
+
+  .grande {
+    padding: 6px 0 8px;
+  }
+
+  .grandeValor,
+  .grande:first-child .grandeValor {
+    font-size: 15pt;
+  }
+
+  .grande:first-child .grandeValor {
+    font-size: 19pt;
   }
 }
 

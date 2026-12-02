@@ -698,3 +698,37 @@ casilla; la primera capa no cambia de texto. Nada que rechazar.
 
 **Lo que queda:** el tope por IP es por instancia (§13.7); los nombres de los sitios que devuelve
 Nominatim se pintan como texto (React los escapa), no como HTML.
+
+### 13.9 Los enlaces a Google Maps de los sitios del informe (2-dic): una línea de transparencia, sin versión nueva
+
+**Qué hay.** Desde el 1-dic los sitios PÚBLICOS del informe, de la guía y de Nexo (salida, meta,
+consigna, cajones, dorsal, feria y lo del entorno de OpenStreetMap) llevan un enlace «Mapa» o
+«Cómo llegar» a Google Maps (`lib/preparacion-carrera/enlace-al-mapa.ts`). En la URL solo van las
+coordenadas del sitio (5 decimales) o la dirección que publica la organización; «Cómo llegar» va
+**sin origen** (el móvil pone el suyo). El hotel de la persona **nunca** va en una URL, ni como
+origen ni como sitio. El PDF no pide nada a Google: son enlaces que solo se abren al pulsarlos.
+
+**La línea** (decisión del dueño, 2-dic; `ENLACES_A_GOOGLE_MAPS`, `lib/consentimientos/textos.ts`,
+ESPEJO): «Los sitios del informe llevan un enlace a Google Maps. Solo se abre si lo pulsas: tu
+navegador va entonces a Google, que trata tus datos con su propia política. En el enlace solo va el
+sitio (público), nunca tu hotel ni datos de tu informe; el PDF no se conecta a Google por sí solo.»
+Va en la primera capa del formulario público («Quién más los trata», TEXTOS §1.1) y en la política
+de Nexo («Preparar la carrera», junto a «Dónde te alojas»).
+
+| Norma | Veredicto | Por qué |
+|---|---|---|
+| **5.1.a** (transparencia) | **OK** | Sin la línea, «Nadie los recibe para sus propios fines» es exacto respecto a NUESTROS datos, pero la persona podría creer que abrir el enlace es seguir dentro del servicio. La línea dice quién trata qué cuando lo pulsa (Google, con su política) y qué NO viaja (su hotel, su informe). |
+| **13.1.e** (destinatarios) | **No aplica: no hay destinatario nuevo** | Destinatario es a quien el responsable **comunica** datos (art. 4.9). Nosotros no enviamos nada a Google: la URL lleva un dato público (el sitio) y la petición la hace el navegador de la persona cuando ella lo decide, como cualquier enlace externo. Lo que Google recoja entonces (su IP, sus cookies) lo trata Google como responsable propio, por una acción de la persona, no por una comunicación nuestra. |
+| **13.3** (nuevo fin) | **No aplica** | No hay tratamiento nuevo ni fin nuevo: los datos del informe siguen igual y con los mismos destinatarios. |
+| **5.1.c y 25** | **OK** (ya lo era) | Solo sitios públicos, coordenadas a ~1 m, sin origen ni nada nuestro en la URL (`enlace-al-mapa.ts`; prueba: `lib/consentimientos/casillas-publicas.test.ts`). |
+
+**Sin versión nueva** (ni `terminos-2026-12-01.1` / `privacidad-2026-12-01.1` ni
+`pc-condiciones-borrador-2026-12-01.1`): la línea **informa mejor** de lo que ya pasa, no cambia
+ningún dato, fin ni destinatario de los que ya se aceptaron. Volver a pedir la aceptación (como el
+1-dic con «dónde te alojas» y Nominatim, §13.6) solo se justifica con un cambio que la persona tenga
+que conocer ANTES de que se use (art. 13.3 y la promesa del punto 15 de la política); aquí no hay
+uso nuevo de sus datos. Lo conservador sería subir la versión, pero exigir otra aceptación a todos
+por una aclaración que no les pide decidir nada iría contra la claridad (art. 12.1: información
+concisa) y no añade garantía. Pruebas: `app/privacidad/page.test.tsx` (Nexo: la línea, junto a
+«Dónde te alojas», y la versión sin tocar) y `casillas-publicas.test.ts` (la línea y lo que promete,
+contra el código).

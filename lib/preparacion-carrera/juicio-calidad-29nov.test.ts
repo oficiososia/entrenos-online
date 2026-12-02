@@ -87,12 +87,13 @@ describe("1 · el día D cuenta desde SU oleada (bloqueante)", () => {
       ["cajones_abren", "07:15"],
       ["calentamiento", "09:00–09:20"],
       ["salida", "09:25"],
-      ["meta", "13:20–13:30"],
+      ["meta", "13:24–13:26"],
     ]);
     expect(plan.comida_previa).toMatchObject({ desde: "06:25", hasta: "07:25" });
     // La llegada de la luz y de la hora del día de los pasos, también desde las 09:25.
-    expect(cifras.luz).toMatchObject({ llegada_desde: "13:20", llegada_hasta: "13:30" });
-    expect(plan.pasos!.at(-1)!.hora).toEqual({ desde: "13:20", hasta: "13:30" });
+    // La meta es su objetivo (4 h) ± 1 min (pc-reglas-1.3).
+    expect(cifras.luz).toMatchObject({ llegada_desde: "13:24", llegada_hasta: "13:26" });
+    expect(plan.pasos!.at(-1)!.hora).toEqual({ desde: "13:24", hasta: "13:26" });
   });
 
   it("la marca en la MISMA distancia manda (es la que acredita); sin tiempo, la oficial; sin oleadas, la oficial", () => {
@@ -225,7 +226,7 @@ describe("7 · el ritmo: pasos, plan B y calentamiento", () => {
     const pasos = plan.pasos!;
     expect(pasos.map((p) => p.km)).toEqual([5, 10, 15, 20, 21.1, 25, 30, 35, 40, 42.2]);
     expect(pasos.map(etiquetaDelPaso).slice(3, 5)).toEqual(["20 km", "Media (21,1 km)"]);
-    expect(fmtTiempoDelPaso(pasos.at(-1)!)).toBe("3:55:12–4:04:48");
+    expect(fmtTiempoDelPaso(pasos.at(-1)!)).toBe("3:59:00–4:01:00");
     expect(pasos[0]!.hora).toEqual({ desde: "09:53", hasta: "09:54" });
   });
 
@@ -233,9 +234,9 @@ describe("7 · el ritmo: pasos, plan B y calentamiento", () => {
     const { plan } = cifrasDelInforme(datos());
     const b = plan.plan_b!;
     expect(b).toMatchObject({ claves: [...CLAVES_DEL_PLAN_B], control: { km: 10 }, caida_s_km: 10, muro_desde_km: 30, regla: "R8" });
-    expect(textoDelPlanB("salida_rapida", b)).toBe("Si pasas el km 10 antes de 55:44, vas más rápido que tu plan: afloja hasta tu rango y no intentes guardar tiempo para el final.");
+    expect(textoDelPlanB("salida_rapida", b)).toBe("Si pasas el km 10 antes de 56:39, vas más rápido que tu plan: afloja hasta tu rango y no intentes guardar tiempo para el final.");
     for (const k of CLAVES_DEL_PLAN_B) expect(buscarFrasesProhibidas(textoDelPlanB(k, b), { hayCarga: false, hayPrevision: false })).toEqual([]);
-    expect(textos(personal())).toMatch(/Si pasas el km 10 antes de 55:44/);
+    expect(textos(personal())).toMatch(/Si pasas el km 10 antes de 56:39/);
   });
 
   it("el calentamiento por distancia, objetivo y condiciones (CA/CT/CX), con su traza", () => {
@@ -262,7 +263,7 @@ describe("7 · el ritmo: pasos, plan B y calentamiento", () => {
   });
 
   it("RD tiene `rango_editable` en sus números (los coeficientes del polinomio, no) y la versión de las reglas sube", () => {
-    expect(REGLAS_VERSION).toBe("pc-reglas-1.2");
+    expect(REGLAS_VERSION).toBe("pc-reglas-1.3");
     for (const k of ["pendiente_tope", "factor_en_bajada", "umbral_pendiente_pct", "tramo_minimo_m", "suavizado_m", "tramos_max"] as const) {
       const p = P.RD[k];
       expect(p.rango_editable, k).toBeDefined();

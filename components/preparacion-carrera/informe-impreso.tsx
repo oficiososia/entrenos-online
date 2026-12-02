@@ -1,15 +1,16 @@
 // ESPEJO de entrenos-atleta/components/preparacion-carrera/informe-impreso.tsx — idéntico. Nace en Nexo; aquí lo pinta la pestaña «Nexo» de la revisión. Lo vigila `npm run espejo:check` del atleta (COPIAS_EN_EL_ENTRENADOR): un arreglo en un lado se lleva al otro en el mismo paso.
+// ORIGINAL; entrenos-online/components/preparacion-carrera/informe-impreso.tsx es su ESPEJO idéntico (`COPIAS_EN_EL_ENTRENADOR`, `npm run espejo:check`): la pestaña «Nexo» de la revisión del entrenador lo pinta tal cual.
 import type { ReactNode } from "react";
 
 import { NexoLogo } from "@/components/brand/nexo-logo";
 import { ATRIBUCION_OPEN_METEO } from "@/lib/meteo/open-meteo";
 import { textoDelCalentamiento } from "@/lib/preparacion-carrera/calentamiento";
+import { cifrasDelResumen } from "@/lib/preparacion-carrera/datos-clave-del-informe";
 import { etiquetaDelPaso, fmtHoraDelPaso, fmtTiempoDelPaso, textoDelPlanB } from "@/lib/preparacion-carrera/estrategia-de-ritmo";
 import {
   bandasDeLaCalculadora,
   filasDeLaCargaYLaComidaPrevia,
   fmtDia,
-  fmtDuracion,
   fmtFecha,
   fmtRango,
   fmtRangoDeRitmo,
@@ -31,7 +32,7 @@ import { fmtEntre } from "@/lib/preparacion-carrera/rango";
 import { AntesDeUsar } from "./antes-de-usar";
 import { BloqueDiaD, BloqueEntorno, BloqueLogistica, BloqueMaterial, BloqueTomas, Dato, DatosDeLaLuz, Seccion } from "./informe-impreso-bloques";
 import { MapaDeLaCarrera } from "./mapa-de-la-carrera";
-import { PerfilPorTramos } from "./perfil-por-tramos";
+import { GraficaDelRitmo, puestosParaLaGrafica, tomasParaLaGrafica, VIENTO_EN_TU_PLAN } from "./grafica-del-ritmo";
 import s from "./informe-impreso.module.css";
 
 /**
@@ -57,7 +58,6 @@ import s from "./informe-impreso.module.css";
  */
 
 const NOMBRE_TRAMO: Record<Tramo, string> = { natacion: "Natación", bici: "Bici", carrera: "Carrera a pie" };
-const BANDA: Record<string, string> = { baja: "Baja", moderada: "Moderada", alta: "Alta" };
 
 const grados = (x: number) => x.toLocaleString("es-ES", { maximumFractionDigits: 1 });
 
@@ -67,22 +67,28 @@ const km = (m: number | null | undefined) => (m ? `${(m / 1000).toLocaleString("
 const PERFIL_EN: Record<string, string> = { flat: "llano", rolling: "ondulado", hilly: "con desnivel" };
 const perfilEnEspanol = (p: string) => PERFIL_EN[p.trim().toLowerCase()] ?? p;
 
-/** «two-loop», «single lap», «5 loop»… → «2 vueltas»; lo que ya está en español pasa tal cual. */
+/** «two-loop», «single lap», «5 loop»… → «2 vueltas»; otra cosa (una descripción del recorrido), `null`. */
 const NUMERO_EN: Record<string, string> = { one: "1", single: "1", two: "2", three: "3", four: "4" };
-function circuitoEnEspanol(c: string): string {
+function vueltasDelCircuito(c: string): string | null {
   const m = c.trim().toLowerCase().match(/^(one|single|two|three|four|\d+(?:[.,]\d+)?)\s*-?\s*(?:loops?|laps?)$/);
-  if (!m) return c;
+  if (!m) return null;
   const n = NUMERO_EN[m[1]] ?? m[1];
   return n === "1" ? "una vuelta" : `${n} vueltas`;
 }
 
-function tramoEnUnaLinea(t: TramoDelRecorrido, tramo: Tramo): string {
+/**
+ * Un tramo en una línea: las cifras y, si el circuito es una descripción (por dónde se
+ * pasa), esa descripción, salvo que la sección ya tenga su prosa (`conProsa`): la prosa de
+ * «La carrera» sale justo de ahí (recorrido, cortes) y la ficha la repetía (rediseño 2-dic).
+ */
+function tramoEnUnaLinea(t: TramoDelRecorrido, tramo: Tramo, conProsa: boolean): string {
+  const circuito = t.circuito && !t.vueltas ? (vueltasDelCircuito(t.circuito) ?? (conProsa ? null : t.circuito)) : null;
   const partes = [
     km(t.distancia_m),
     t.desnivel_positivo_m ? `+${t.desnivel_positivo_m} m` : null,
     t.perfil ? perfilEnEspanol(t.perfil) : null,
     t.vueltas ? `${t.vueltas} vueltas`.replace(/vueltas vueltas|laps vueltas/i, "vueltas") : null,
-    t.circuito && !t.vueltas ? circuitoEnEspanol(t.circuito) : null,
+    circuito,
     tramo === "natacion" && t.agua ? `en ${t.agua}` : null,
     tramo === "natacion" && t.temperatura_agua_c ? `agua típica ${t.temperatura_agua_c} °C` : null,
     tramo === "natacion" && typeof t.neopreno_habitual === "boolean" ? (t.neopreno_habitual ? "neopreno habitual" : "sin neopreno habitual") : null,
@@ -150,6 +156,12 @@ export function InformeImpreso({ informe, privacidadHref = "/privacidad#preparar
   const calentamiento = plan.calentamiento ? textoDelCalentamiento(plan.calentamiento) : null;
   // Lo de sus tomas (junto a «Tus hidratos de carrera») es de «Hidratos, bebida y sodio»: si está oculta, tampoco en el material.
   const llevas = ve("nutricion") && hayTomasQuePintar(plan.tomas) ? loQueLleva(plan.tomas).map(textoDeLoQueLleva) : [];
+  // El arranque: las tres cifras grandes y, en pequeño, la bebida y el sodio (las mismas de la columna fija de Nexo).
+  const resumen = cifrasDelResumen(informe);
+  // «La carrera»: su prosa sale del recorrido y los cortes; la ficha no repite lo que ya dice (rediseño 2-dic).
+  const prosaDeLaCarrera = texto("prueba")?.trim() ?? "";
+  const cortesEnLaProsa = !!carrera.cortes?.resumen && prosaDeLaCarrera.includes(carrera.cortes.resumen.trim());
+  const filasDelRecorrido = tramos.map((t) => ({ t, linea: tramoEnUnaLinea(carrera.recorrido[t]!, t, prosaDeLaCarrera !== "") })).filter((f) => f.linea || !prosaDeLaCarrera);
 
   return (
     <article className={s.informe} lang="es">
@@ -171,8 +183,19 @@ export function InformeImpreso({ informe, privacidadHref = "/privacidad#preparar
         </p>
       </header>
 
-      {/* Antes de cualquier cifra (TEXTOS §4.2), entero; en pantalla se pliega tras la primera lectura y al imprimir va abierto (juicio 29-nov #14). */}
-      <AntesDeUsar informeId={informe.id} titulo="Antes de usar este informe" className={s.descargo} claseDelTitulo={s.descargoTitulo}>
+      {/* Antes de cualquier cifra (TEXTOS §4.2), entero; en pantalla, una tira plegada con lo que no puede faltar a la vista; al imprimir, abierto (rediseño 2-dic). */}
+      <AntesDeUsar
+        titulo="Antes de usar este informe"
+        className={s.descargo}
+        claseDelTitulo={s.descargoTitulo}
+        claseDeLaAccion={s.descargoAccion}
+        siempre={
+          <span className={s.descargoSiempre}>
+            <span>Pauta orientativa: no es consejo médico.</span>
+            <span>{conIa ? "Parte del texto lo ha redactado una IA: puede contener errores." : "El texto sale de reglas fijas: puede contener errores."}</span>
+          </span>
+        }
+      >
         <ul>
           <li>
             Es una <strong>pauta orientativa general</strong> para la carrera que elegiste, preparada a partir de consensos científicos publicados (citados al final) y de lo que nos dijiste.{" "}
@@ -201,30 +224,38 @@ export function InformeImpreso({ informe, privacidadHref = "/privacidad#preparar
         </aside>
       ) : null}
 
-      <Seccion id="resumen" titulo={TITULOS_DE_SECCION.resumen} texto={texto("resumen")} secciones={filas}>
-        <dl className={s.cifras}>
-          {plan.duracion.min ? <Dato k={plan.duracion.origen === "tipica" ? "Duración (genérica)" : "Duración prevista"} v={fmtDuracion(plan.duracion.min * 60)} /> : null}
-          <Dato
-            k="Hidratos en carrera"
-            v={plan.hidratos.g_h ? fmtRango(plan.hidratos.por_tramo?.bici ?? plan.hidratos.g_h, "g/h") : plan.hidratos.tipo === "poco" ? "Poco o enjuague" : "No hace falta"}
-          />
-          <Dato k="Bebida" v={c.hidratacion.banda ? BANDA[c.hidratacion.banda] : c.hidratacion.motivo === "menos_de_60_min" ? "Según la sed" : "Con la previsión"} />
-          <Dato k="Sodio" v={c.sodio.banda ? (c.sodio.banda === "baja" ? "Al gusto" : BANDA[c.sodio.banda]) : "—"} />
-          {/* El ritmo y la bici son de «Ritmo y estrategia»: si está oculta, tampoco aquí. */}
-          {!ve("gestion") ? null : plan.ritmo.tramos[0] ? (
-            <Dato k="Ritmo" v={fmtRangoDeRitmo(plan.ritmo.tramos[0].s_km)} />
-          ) : plan.bici.aplica ? (
-            <Dato k="Bici" v={plan.bici.pct_ftp ? fmtRango(plan.bici.pct_ftp, "% FTP") : "Con tu entrenador"} />
-          ) : null}
-        </dl>
+      {/* El arranque: tres cifras grandes y la frase del resumen debajo. El ritmo y la bici son de «Ritmo y estrategia»: si está oculta, tampoco aquí (`cifrasDelResumen`). */}
+      <Seccion id="resumen" titulo={TITULOS_DE_SECCION.resumen} texto={texto("resumen")} secciones={filas} prosaDespues>
+        {resumen ? (
+          <div className={s.heroe} data-bloque="resumen">
+            <dl className={s.grandes}>
+              {resumen.grandes.map((d) => (
+                <div key={d.k} className={s.grande}>
+                  <dt>{d.k}</dt>
+                  <dd data-k={d.k}>
+                    <span className={s.grandeValor}>{d.v}</span>
+                    {d.detalle ? <span className={s.grandeDetalle}>{d.detalle}</span> : null}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+            {resumen.pequenas.length > 0 ? (
+              <dl className={s.pequenas}>
+                {resumen.pequenas.map((d) => (
+                  <Dato key={d.k} k={d.k} v={d.v} />
+                ))}
+              </dl>
+            ) : null}
+          </div>
+        ) : null}
       </Seccion>
 
       <Seccion id="prueba" titulo={TITULOS_DE_SECCION.prueba} texto={texto("prueba")} secciones={filas}>
         <dl className={s.ficha}>
-          {tramos.map((t) => (
-            <Dato key={t} k={NOMBRE_TRAMO[t]} v={tramoEnUnaLinea(carrera.recorrido[t]!, t) || "—"} />
+          {filasDelRecorrido.map(({ t, linea }) => (
+            <Dato key={t} k={NOMBRE_TRAMO[t]} v={linea || "—"} />
           ))}
-          {carrera.cortes?.resumen ? <Dato k="Cortes" v={carrera.cortes.resumen} /> : <Dato k="Cortes" v="La organización aún no los ha publicado." />}
+          {cortesEnLaProsa ? null : carrera.cortes?.resumen ? <Dato k="Cortes" v={carrera.cortes.resumen} /> : <Dato k="Cortes" v="La organización aún no los ha publicado." />}
           <Dato k="Reglamento" v={normativa ? <a href={normativa}>{normativa}</a> : "Consúltalo en la web oficial."} />
           {carrera.normativa_general_url ? <Dato k="Reglas generales" v={<a href={carrera.normativa_general_url}>{carrera.normativa_general_url}</a>} /> : null}
           {carrera.guia_atleta_url ? <Dato k="Guía del atleta" v={<a href={carrera.guia_atleta_url}>{carrera.guia_atleta_url}</a>} /> : null}
@@ -239,11 +270,9 @@ export function InformeImpreso({ informe, privacidadHref = "/privacidad#preparar
       {mapas && mapas.length > 0 ? (
         <Seccion id="recorrido" titulo={TITULOS_DE_SECCION.recorrido} texto={texto("recorrido")} secciones={filas}>
           <div className={s.mapas}>
-            {mapas.flatMap((m) => [
-              <MapaDeLaCarrera key={m.clave} plano={m} titulo={tituloDelPlano(m)} />,
-              // El perfil con sus tramos de ritmo, bajo el mapa de la carrera a pie (RITMO-POR-DESNIVEL.md §5).
-              m.perfil_por_tramos ? <PerfilPorTramos key={`${m.clave}-ritmo`} {...m.perfil_por_tramos} /> : null,
-            ])}
+            {mapas.map((m) => (
+              <MapaDeLaCarrera key={m.clave} plano={m} titulo={tituloDelPlano(m)} />
+            ))}
           </div>
         </Seccion>
       ) : null}
@@ -457,7 +486,13 @@ export function InformeImpreso({ informe, privacidadHref = "/privacidad#preparar
       </Seccion>
 
       <Seccion id="gestion" titulo={TITULOS_DE_SECCION.gestion} texto={texto("gestion")} regla={plan.ritmo.regla} secciones={filas}>
-        {plan.ritmo.aplica && plan.ritmo.tiempo_s ? (
+        {plan.ritmo_por_tramos?.aplica ? (
+          // EL plan de ritmo (pc-reglas-1.3): la meta repartida por el desnivel y el viento a su paso, la misma gráfica que el A4.
+          <div className={s.entera} data-regla="RD" data-bloque="plan-de-ritmo">
+            <GraficaDelRitmo plan={plan.ritmo_por_tramos} pasos={pasos} puestos={puestosParaLaGrafica(c.avituallamientos)} tomas={tomasParaLaGrafica(plan.tomas)} />
+          </div>
+        ) : plan.ritmo.aplica && plan.ritmo.tiempo_s ? (
+          // Una versión de antes de pc-reglas-1.3 (sin plan de ritmo): las dos mitades a ritmo parejo.
           <table className={s.tabla}>
             <thead>
               <tr>
@@ -531,7 +566,9 @@ export function InformeImpreso({ informe, privacidadHref = "/privacidad#preparar
         ) : null}
         {plan.ritmo.ajuste_calor ? (
           <p className={s.nota} data-regla="R7">
-            El rango ya va un {fmtRango(plan.ritmo.ajuste_calor.pct, "%", 1)} más lento por el calor previsto (WBGT {grados(plan.ritmo.ajuste_calor.wbgt_c)} °C); en populares puede ser más.
+            {plan.ritmo.origen === "objetivo" && plan.ritmo.objetivo_s != null
+              ? `Con el calor previsto (WBGT ${grados(plan.ritmo.ajuste_calor.wbgt_c)} °C) lo esperable es ir un ${fmtRango(plan.ritmo.ajuste_calor.pct, "%", 1)} más lento que tu objetivo; en populares puede ser más. Si aprieta, el plan B.`
+              : `Tu meta ya va un ${fmtRango(plan.ritmo.ajuste_calor.pct, "%", 1)} más lenta por el calor previsto (WBGT ${grados(plan.ritmo.ajuste_calor.wbgt_c)} °C); en populares puede ser más.`}
           </p>
         ) : null}
         {plan.bici.aplica ? (
@@ -559,6 +596,7 @@ export function InformeImpreso({ informe, privacidadHref = "/privacidad#preparar
             {clima.wbgt_c !== null ? <Dato k="WBGT" v={`${clima.wbgt_c.toLocaleString("es-ES", { maximumFractionDigits: 1 })} °C (±2)`} /> : null}
           </dl>
         ) : null}
+        {clima?.origen === "prevision" && plan.ritmo_por_tramos?.viento === "prevision" ? <p className={s.nota}>{VIENTO_EN_TU_PLAN}</p> : null}
         {clima?.origen === "prevision" ? <p className={s.fuente}>{ATRIBUCION_OPEN_METEO}</p> : null}
         <DatosDeLaLuz luz={c.luz} />
       </Seccion>

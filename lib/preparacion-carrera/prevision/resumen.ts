@@ -6,10 +6,15 @@
  *   · el TIPO (`TipoDePrevision`): solo el tiempo (un toque), cambia algún
  *     consejo (lo ve y lo aprueba) o hay que revisarla entera;
  *   · el RESUMEN que se guarda con la foto (solo claves y números, G-01);
- *   · el TIEMPO PREVISTO que se mueve menos de `R10.d2_ritmo_minimo_s` en los
- *     dos extremos (decisión del dueño, 1-dic: 2 min) se enseña pero NO cuenta
- *     como consejo que cambia: sigue siendo un toque. Solo en la D-2; la D-7
- *     sigue con `cambioMaterial` tal cual;
+ *   · el RITMO que se mueve poco (la meta menos de `R10.d2_ritmo_minimo_s` en los
+ *     dos extremos, decisión del dueño, 1-dic: 2 min; y, con el plan de ritmo, ningún
+ *     km más de `R10.d2_ritmo_tramo_minimo_s_km`: el viento nuevo mueve el ritmo de
+ *     los tramos aunque la meta sea su objetivo) se enseña pero NO cuenta como
+ *     consejo que cambia: sigue siendo un toque. La MISMA tolerancia en la D-7
+ *     (decisión del dueño, 2-dic): `sinElRitmoMenor`, que aplica
+ *     `frenteALoEntregadoDe` (regenerar-d7.ts) para las dos y `resumenDeCambios`
+ *     (motor/servidor.ts) en la revisión: con el ritmo menor, la D-7 sale sola;
+ *     si no, «Aprobar y enviar»;
  *   · CUÁNDO toca mirar un expediente (`tocaMirar`: a 0–2 días, una vez al día;
  *     también con «Sin D-7»: el entrenador aprueba igual, decisión del dueño 1-dic) y si la
  *     foto nueva merece guardarse (`debeGuardarse`: la primera, siempre; tras
@@ -22,7 +27,7 @@
  */
 import type { ClimaDelInforme, CifrasDelInforme } from "../modelo";
 import { AVISOS_MATERIALES, type CambioMaterial, type CambiosEntreVersiones } from "../motor/ciclo";
-import { diasEntre } from "../reglas";
+import { diasEntre, PARAMETROS_POR_DEFECTO, parametrosCon, type ParametrosDelEntrenador } from "../reglas";
 import type { VentanaDeLaPersona } from "../ventana-del-tiempo";
 
 import type { ConsejoQueCambia, ResumenDeLaPrevision, TipoDePrevision, UltimaPrevision } from "./modelo";
@@ -61,13 +66,45 @@ const numero = (v: unknown, k: string): number | null => {
   return typeof x === "number" && Number.isFinite(x) ? x : null;
 };
 
+const porKm = (v: unknown): number[] | null => {
+  const x = v && typeof v === "object" ? (v as Record<string, unknown>).s_km_por_km : null;
+  return Array.isArray(x) && x.every((n) => typeof n === "number" && Number.isFinite(n)) ? (x as number[]) : null;
+};
+
 /**
- * ¿El tiempo previsto se mueve MENOS de `minimoS` en los dos extremos? Entonces
- * es menor (no cambia el consejo). Sin los dos rangos enteros, no: cuenta.
+ * ¿El ritmo se mueve POCO? La meta, menos de `minimoS` en los dos extremos y, si las dos
+ * versiones traen el plan de ritmo, ningún km `minimoSKm` s/km o más. Entonces es menor
+ * (no cambia el consejo). Sin los dos rangos enteros, o con un plan de ritmo que aparece
+ * o desaparece, no: cuenta.
  */
-export function ritmoMenor(c: Pick<ConsejoQueCambia, "antes" | "ahora">, minimoS: number): boolean {
+export function ritmoMenor(c: Pick<ConsejoQueCambia, "antes" | "ahora">, minimoS: number, minimoSKm: number = Infinity): boolean {
   const extremos = (["rapido", "lento"] as const).map((k) => [numero(c.antes, k), numero(c.ahora, k)] as const);
-  return extremos.every(([a, b]) => a !== null && b !== null && Math.abs(b - a) < minimoS);
+  if (!extremos.every(([a, b]) => a !== null && b !== null && Math.abs(b - a) < minimoS)) return false;
+  const [a, b] = [porKm(c.antes), porKm(c.ahora)];
+  if (!a && !b) return true;
+  if (!a || !b || a.length !== b.length) return false;
+  return a.every((x, i) => Math.abs(b[i]! - x) < minimoSKm);
+}
+
+/** La tolerancia del ritmo (`R10.d2_ritmo_minimo_s` y `R10.d2_ritmo_tramo_minimo_s_km`) con los parámetros del entrenador. */
+export function toleranciaDelRitmo(parametros: ParametrosDelEntrenador | null | undefined): { minimoS: number; minimoSKm: number } {
+  const R = parametrosCon(parametros).R10;
+  return { minimoS: R.d2_ritmo_minimo_s.valor, minimoSKm: R.d2_ritmo_tramo_minimo_s_km.valor };
+}
+
+/**
+ * Lo material SIN el ritmo que se mueve poco (`ritmoMenor`): si el cambio de `ritmo_s` es
+ * menor, sale de los motivos (se sigue enseñando en los cambios). UN sitio para la D-2 y
+ * la D-7 (`frenteALoEntregadoDe`) y la revisión de una versión (`resumenDeCambios`).
+ */
+export function sinElRitmoMenor(
+  cambios: Pick<CambiosEntreVersiones, "ritmo_s"> | null | undefined,
+  motivos: readonly CambioMaterial[],
+  t: { minimoS: number; minimoSKm: number },
+): { material: boolean; motivos: CambioMaterial[]; ritmo_menor: boolean } {
+  const menor = !!cambios?.ritmo_s && motivos.includes("ritmo_s") && ritmoMenor(cambios.ritmo_s, t.minimoS, t.minimoSKm);
+  const fuera = menor ? motivos.filter((m) => m !== "ritmo_s") : [...motivos];
+  return { material: fuera.length > 0, motivos: fuera, ritmo_menor: menor };
 }
 
 export interface PedidoDelResumen {
@@ -80,15 +117,17 @@ export interface PedidoDelResumen {
   motivos: readonly CambioMaterial[];
   /** `R10.d2_ritmo_minimo_s` (los parámetros de lo entregado, o el de por defecto). */
   ritmoMinimoS: number;
+  /** `R10.d2_ritmo_tramo_minimo_s_km` (ídem): el cambio de ritmo de un km que cuenta. */
+  ritmoMinimoSKm?: number;
 }
 
 export function resumenDeLaPrevision(p: PedidoDelResumen): ResumenDeLaPrevision {
   const antes = tiempoDeLaVentana(p.antes.clima, p.ventana);
   const ahora = tiempoDeLaVentana(p.ahora.clima, p.ventana);
   const consejos = consejosQueCambian(p.cambios, p.antes.cifras?.avisos ?? [], p.ahora.cifras?.avisos ?? []).map((c) =>
-    c.clave === "ritmo_s" && ritmoMenor(c, p.ritmoMinimoS) ? { ...c, menor: true } : c,
+    c.clave === "ritmo_s" && ritmoMenor(c, p.ritmoMinimoS, p.ritmoMinimoSKm ?? PARAMETROS_POR_DEFECTO.R10.d2_ritmo_tramo_minimo_s_km.valor) ? { ...c, menor: true } : c,
   );
-  // Lo menor tampoco es material AQUÍ (la D-7 no pasa por este resumen).
+  // Lo menor tampoco es material (`frenteALoEntregadoDe` ya lo quitó con `sinElRitmoMenor`; aquí, por si llega sin quitar).
   const motivos = consejos.some((c) => c.clave === "ritmo_s" && c.menor) ? p.motivos.filter((m) => m !== "ritmo_s") : [...p.motivos];
   return {
     dias_antes: p.dias,

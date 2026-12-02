@@ -448,6 +448,14 @@ Pega UNO A UNO, en este orden, y comprueba que cada uno acaba sin error antes de
    «tu entrenador». Copia idéntica: `supabase/migrations/20261201230000_nombre_del_formulario.sql`; probada en PGlite
    (`lib/preparacion-carrera/migracion-nombre-del-formulario.test.ts`).
 
+51. `51-nombre-en-la-guia.sql` — EL NOMBRE DEL FORMULARIO TAMBIÉN EN LA GUÍA (2-dic). La guía (en la app y el script
+   `--formulario`) firmaba con el `display_name` del perfil aunque el formulario de su QR firme con
+   `formularios_publicos.nombre`. `formulario_publico_del_entrenador(coach)` devuelve además `nombre` (el de la tabla, sin
+   caer al perfil: esa caída la hace la app). Solo reemplaza la función: vale por el MCP; se puede pegar dos veces. **VA
+   DESPUÉS DE LA 50.** Con el código nuevo y sin ella, la guía firma con el perfil (como antes). Copia idéntica:
+   `supabase/migrations/20261202090000_nombre_en_la_guia.sql`; probada en PGlite
+   (`lib/preparacion-carrera/migracion-nombre-del-formulario.test.ts`, bloque 5).
+
 Ya aplicada (no repetir): `20261108130000_metas_mensuales_grupo.sql` (metas mensuales).
 
 Después: desplegar la app del entrenador (`entrenos-online`) — el cron que OTORGA las insignias vive ahí.

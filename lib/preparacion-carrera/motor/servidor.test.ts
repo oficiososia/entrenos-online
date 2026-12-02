@@ -266,6 +266,10 @@ describe("piezas", () => {
     expect(resumenDeCambios({ motivo: "d7", cambios: material }, null, "sola_si_no_cambia")).toMatchObject({ material: true, motivos: ["hidratacion"], d7: "por_revisar" });
     expect(resumenDeCambios({ motivo: "d7", cambios: { clima: "prevision", carrera_cambio: false } }, null, "sola_si_no_cambia")).toMatchObject({ material: false, d7: "salir_sola" });
     expect(resumenDeCambios({ motivo: "solicitud", cambios: null }, null, "revisar").d7).toBeNull();
+    // La misma tolerancia del ritmo que la D-2 (2-dic): 1 min en la meta no es material; 3 min, sí.
+    const ritmo = (d: number) => ({ clima: "prevision", carrera_cambio: false, ritmo_s: { antes: { rapido: 12000, lento: 12600 }, ahora: { rapido: 12000 + d, lento: 12600 + d } } });
+    expect(resumenDeCambios({ motivo: "d7", cambios: ritmo(60) }, null, "sola_si_no_cambia")).toMatchObject({ material: false, motivos: [], d7: "salir_sola" });
+    expect(resumenDeCambios({ motivo: "d7", cambios: ritmo(180) }, null, "sola_si_no_cambia")).toMatchObject({ material: true, motivos: ["ritmo_s"], d7: "por_revisar" });
   });
 
   it("el aviso de entrega, sin cifras y con el mismo destino que el de la D-7", () => {

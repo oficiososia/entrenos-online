@@ -18,6 +18,8 @@
 
 import { diaD } from "./dia-d";
 import { luzDeLaCarrera } from "./luz";
+import { lineasDelMapaDe } from "./mapa/plano";
+import { decodificarTrazado } from "./mapa/trazado";
 import { materialDelInforme } from "./material";
 import type { CifrasDelInforme, ClimaDelInforme, EntradaDelCatalogo, RespuestasDelFormulario } from "./modelo";
 import { CLAVES_DE_SECCION, tituloDe, type ClaveDeSeccion } from "./motor/secciones";
@@ -139,7 +141,15 @@ export function entradaDeLasReglas(d: DatosDelInforme): EntradaDeLasReglas {
     parametros: d.parametros ?? null,
     ...(d.productos ? { productos: d.productos } : {}),
     oleadas: c.logistica?.cajones?.oleadas ?? [],
+    recorrido_a_pie: recorridoAPie(c.extra),
   };
+}
+
+/** La carrera a pie del catálogo (la misma línea y perfil del mapa, `lineasDelMapaDe`) para el plan de ritmo. */
+function recorridoAPie(extra: unknown): EntradaDeLasReglas["recorrido_a_pie"] {
+  const l = lineasDelMapaDe(extra).carrera;
+  if (!l) return null;
+  return { perfil: l.perfil ?? [], trazado: decodificarTrazado(l.trazado), vueltas: l.vueltas };
 }
 
 /* ── Las cifras ──────────────────────────────────────────────────────────── */
