@@ -683,7 +683,7 @@ describe("el papel sin medias hojas vacías (juicio 30-nov) y sin romper lo gana
   const reglas = (selector: string) =>
     [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter((m) => m[1]!.split(",").map((s) => s.trim()).includes(selector)).map((m) => m[2]!).join(";");
 
-  it("ningún título huérfano ni tabla partida: siguen las reglas de antes", () => {
+  it("ningún título huérfano; fuera del A4 (la guía, la pantalla) las tablas siguen sin partirse", () => {
     expect(reglas(".capitulo .cabecera")).toMatch(/break-after:\s*avoid/);
     for (const s of [".tomas-tabla", ".informe .tabla-av", ".tomas-arranque", ".bloque-plan"]) expect(reglas(s)).toMatch(/break-inside:\s*avoid/);
   });
@@ -698,5 +698,51 @@ describe("el papel sin medias hojas vacías (juicio 30-nov) y sin romper lo gana
   it("«Tus tomas» no deja el borde de una tarjeta vacía al pie: el hueco de arriba va dentro de su arranque", () => {
     expect(reglas(".informe.a4 .tomas")).toMatch(/padding-top:\s*0/);
     expect(reglas(".informe.a4 .tomas-arranque")).toMatch(/padding-top:\s*14px/);
+  });
+});
+
+/*
+ * QA 2-dic, el PDF del v8 de Carla (17 hojas): «Ritmo y estrategia» con su título y la
+ * prosa en la p12 y el 60 % en blanco porque «Tu plan de ritmo» entero saltaba a la p13;
+ * la logística, la tabla de puestos, la carga y las tomas, enteras a la hoja siguiente
+ * (p4, p7, p8). Lo que se puede partir por sus filas se parte por sus filas; un dibujo,
+ * nunca; ningún título solo.
+ */
+describe("el papel del v8 de Carla: cada título con lo suyo y las tablas por sus filas", () => {
+  const css = readFileSync(join(process.cwd(), "components", "preparacion-carrera", "informe-carrera.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  const reglas = (selector: string) =>
+    [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter((m) => m[1]!.split(",").map((s) => s.trim()).includes(selector)).map((m) => m[2]!).join(";");
+
+  it("«Tu plan de ritmo»: la tarjeta se parte (la tabla de tramos, por filas), el dibujo con su leyenda nunca, y va pegada a lo de antes de su sección", () => {
+    const plan = reglas('.informe.a4 [data-bloque="plan-de-ritmo"]');
+    expect(plan).toMatch(/break-inside:\s*auto/);
+    expect(plan).toMatch(/break-before:\s*avoid/);
+    expect(reglas('.informe.a4 [data-grafica="ritmo"] [data-parte="dibujo"]')).toMatch(/break-inside:\s*avoid[\s\S]*break-after:\s*avoid/);
+    expect(reglas('.informe.a4 [data-grafica="ritmo"] [data-parte="leyenda"]')).toMatch(/break-inside:\s*avoid/);
+    // Una caja con scroll no se parte al imprimir: la de la tabla, visible.
+    expect(reglas('.informe.a4 [data-grafica="ritmo"] [data-parte="tabla"]')).toMatch(/overflow:\s*visible/);
+    expect(reglas('.informe.a4 [data-grafica="ritmo"]')).toMatch(/display:\s*block\s*!important/);
+  });
+
+  it("en el HTML: el dibujo, la leyenda y la tabla de la gráfica, marcados; la tarjeta, justo detrás de la prosa de «Ritmo y estrategia»", () => {
+    const g = trozo(renderToStaticMarkup(<InformeCarrera datos={datos()} marcaDePrueba={null} />), "gestion");
+    expect(g).toMatch(/class="prosa"[\s\S]*data-bloque="plan-de-ritmo"[\s\S]*data-parte="dibujo"[\s\S]*data-parte="leyenda"[\s\S]*data-parte="tabla"/);
+  });
+
+  it("las tablas se parten por sus filas: la cabecera se repite y va con dos filas, la última con la penúltima, ninguna fila partida", () => {
+    for (const s of [".informe.a4 .tomas-arranque", ".informe.a4 .tomas-tabla", ".informe.a4 .tabla-av", '.informe.a4 [data-bloque="logistica"] table', '.informe.a4 [data-bloque="carga"]'])
+      expect(reglas(s), s).toMatch(/break-inside:\s*auto/);
+    expect(reglas(".informe.a4 tr")).toMatch(/break-inside:\s*avoid/);
+    expect(reglas(".informe.a4 thead")).toMatch(/display:\s*table-header-group/);
+    for (const s of [".informe.a4 tbody > tr:nth-child(-n + 2)", ".informe.a4 tbody > tr:last-child", ".informe.a4 .tabla-av > .av-cab + .av-fila", ".informe.a4 .tabla-av > .av-fila:last-child"])
+      expect(reglas(s), s).toMatch(/break-before:\s*avoid/);
+    // `overflow: hidden` hace la tarjeta de puestos de una pieza al imprimir: `clip` recorta igual y deja partirla.
+    expect(reglas(".informe.a4 .tabla-av")).toMatch(/overflow:\s*clip/);
+    // Lo de arriba de «Tus tomas» (título, banda, avisos) nunca se queda sin su tabla.
+    expect(reglas(".informe.a4 .tomas-arranque > :not(table)")).toMatch(/break-after:\s*avoid/);
+  });
+
+  it("el pie de la portada: el crédito de la foto sin la URL larga impresa (sigue en el enlace y en «Fuentes»)", () => {
+    expect(reglas(".informe .hoja-portada .credito a[href]::after")).toMatch(/content:\s*none/);
   });
 });

@@ -386,7 +386,7 @@ export function normalizarTexto(texto: string): string {
  * no es de nadie: ocultar «El día D» no quita la hora de salida de «La carrera».
  */
 export const MARCADORES_PROPIOS: Readonly<Partial<Record<ClaveDeSeccion, readonly string[]>>> = {
-  gestion: ["ritmo", "tiempo_previsto", "incertidumbre"],
+  gestion: ["ritmo", "tiempo_previsto", "margen", "incertidumbre"],
   dias_previos: ["dias_afinamiento", "dia_intestino", "dia_calor", "recorte_volumen"],
   logistica: ["dorsal_lugar", "dorsal_dias", "lugar_salida", "lugar_meta"],
 };
@@ -577,6 +577,18 @@ Reglas, sin excepción:
 }
 
 /**
+ * Lo que es un marcador cuando su texto solo no lo dice y se puede confundir
+ * con otro (QA 2-dic, el v8 de Carla: la IA escribió «un margen de
+ * {{incertidumbre}} sobre el tiempo previsto», ±15 min con un plan de ±1 min).
+ * Va junto a su texto en la lista de la petición.
+ */
+export const QUE_ES_EL_MARCADOR: Readonly<Record<string, string>> = {
+  tiempo_previsto: "tu meta, ya con el margen de tu plan",
+  margen: "el margen de tu plan sobre la meta: el ÚNICO margen que puedes dar",
+  incertidumbre: "lo que falla cualquier predicción de una maratón; NO es el margen de tu plan: úsalo solo para decir eso",
+};
+
+/**
  * LA PETICIÓN (una por versión): el sistema, los marcadores con su texto, lo
  * que ve la IA (`entradas_ia`, ya minimizado) y, en el genérico, los textos de
  * partida (las plantillas, SIN cifras). Nada de nadie.
@@ -584,7 +596,7 @@ Reglas, sin excepción:
 export function peticionDeLaRedaccion(b: BaseDeLaRedaccion, entradas_ia: EntradasParaLaIA): PeticionDeRedaccion {
   const alcance = alcanceDeLasEntradas(b.entradas);
   const lista = Object.entries(marcadoresParaLaIA(b))
-    .map(([k, v]) => `{{${k}}} = ${v}`)
+    .map(([k, v]) => `{{${k}}} = ${v}${QUE_ES_EL_MARCADOR[k] ? ` (${QUE_ES_EL_MARCADOR[k]})` : ""}`)
     .join("\n");
   // Los rasgos van dentro de las cifras (`cifrasParaLaIA` los deja).
   const partes = [`Marcadores (úsalos tal cual; su texto lo pone el código):\n${lista}`, `Datos (JSON):\n${JSON.stringify(entradas_ia)}`];
@@ -594,6 +606,39 @@ export function peticionDeLaRedaccion(b: BaseDeLaRedaccion, entradas_ia: Entrada
     partes.push(`Textos de partida (JSON, mejóralos sin cifras):\n${JSON.stringify(conIa)}`);
   }
   return { sistema: sistemaDeLaRedaccion(alcance), prompt: partes.join("\n\n"), esquema: esquemaDeLaRedaccion(alcance) };
+}
+
+/** «margen de ±15 min», «±90 s», «horquilla de 5 minutos»: un margen de tiempo y su valor. */
+const MARGEN_DE_TIEMPO =
+  /(?:±|\+\/-|más o menos|margen|banda|horquilla|tolerancia)\s*(?:de\s+)?(?:unos\s+)?±?\s*(\d+(?:[.,]\d+)?)\s*(h(?:oras?)?|min(?:utos?)?|s(?:eg(?:undos?)?)?)(?!\p{L})/giu;
+
+/** Una frase que habla de lo que falla una PREDICCIÓN (ahí vale la incertidumbre de R7, no el margen del plan). */
+const DE_LA_PREDICCION = /predic|pronóstic|pronostic|estimaci|\bfalla\b|\berror\b/i;
+
+/**
+ * EL MARGEN QUE DICE UN TEXTO tiene que ser el del plan (QA 2-dic, el v8 de
+ * Carla: «un margen de ±15 min sobre el tiempo previsto» con un plan de ±1 min):
+ * cada «margen/banda/horquilla/± N h/min/s» del texto, YA con los marcadores
+ * puestos, vale la banda del plan (`tiempo_s`: la meta ± `R7.banda_objetivo_s`)
+ * o, en una frase sobre lo que falla una predicción, la incertidumbre de R7.
+ * Devuelve el primero que no (su fragmento), o null. Lo usa `aplicarRedaccion`
+ * (la prosa de la IA): la cifra está en las cifras, pero no es ese margen.
+ */
+export function margenSinFuente(texto: string, cifras: Pick<CifrasDelInforme, "plan"> | null): string | null {
+  const r = cifras?.plan?.ritmo;
+  const banda = r?.tiempo_s ? Math.round((r.tiempo_s.lento - r.tiempo_s.rapido) / 2) : null;
+  const error = r?.incertidumbre_min ? r.incertidumbre_min * 60 : null;
+  for (const frase of texto.split(/(?<=[.!?…])\s+/)) {
+    for (const x of frase.matchAll(MARGEN_DE_TIEMPO)) {
+      const n = Number(x[1]!.replace(",", "."));
+      const u = x[2]!.toLowerCase();
+      const s = Math.round(u.startsWith("h") ? n * 3600 : u.startsWith("m") ? n * 60 : n);
+      if (s === banda) continue;
+      if (s === error && DE_LA_PREDICCION.test(frase)) continue;
+      return x[0];
+    }
+  }
+  return null;
 }
 
 /** Por sección, por qué no pasó la IA (solo claves, nunca el texto: G-01). */
@@ -621,6 +666,7 @@ export function aplicarRedaccion(
     const texto = normalizarTexto((leida.data as Record<string, string | undefined>)[s.clave] ?? "");
     if (texto === "") return s;
     const no = validarTextoDeIa(texto, m, ctx).map((x) => x.clave);
+    if (margenSinFuente(ponerMarcadores(texto, m), b.cifras) !== null) no.push("margen_sin_fuente");
     if (ponerMarcadores(texto, m).length > definicionDe(s.clave).tope_ia[alcance]) no.push("demasiado_largo");
     if (no.length > 0) {
       rechazos[s.clave] = [...new Set(no)];

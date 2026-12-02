@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { cifraSinFuente, lecturas, numeroEnLetras, numerosDe, textoAplanado } from "./numeros";
+import { cifraSinFuente, lecturas, numeroEnLetras, numerosDe, relojesDe, relojesDeLosSegundos, relojSinFuente, textoAplanado } from "./numeros";
 
 /** El comprobador de números del chat y de las enmiendas (D3): un solo sitio. */
 describe("numerosDe y lecturas", () => {
@@ -84,5 +84,31 @@ describe("ataques: cifras en otras escrituras y palabras", () => {
   it("lo de siempre sigue pasando", () => {
     expect(numeroEnLetras("Coge un gel cada vuelta, una vuelta y llegas.", datos)).toBeNull();
     expect(cifraSinFuente("Del km 45, entre 60 y 90 g, 1 gel cada 30 min.", permitidos)).toBeNull();
+  });
+});
+
+/*
+ * UNA HORA O UN RITMO SE COMPARA ENTERO (QA 2-dic, el v8 de Carla): «5:36–5:50 /km»
+ * pasaba porque «5», «36» y «50» salen sueltos en cualquier informe. Un «m:ss» o
+ * «h:mm(:ss)» tiene que estar ENTERO en los datos.
+ */
+describe("relojSinFuente", () => {
+  const datos = "salida 09:25, ritmo 5:40–5:43 /km, meta 3:59:00–4:01:00, puesto en el km 36 y 50 corredores";
+
+  it("deja pasar la hora y el ritmo que están, con o sin el cero delante", () => {
+    expect(relojSinFuente("Sal a las 9:25 a 5:40–5:43 /km.", relojesDe(datos))).toBeNull();
+    expect(relojSinFuente("Meta entre 3:59:00 y 4:01:00.", relojesDe(datos))).toBeNull();
+    expect(relojSinFuente("Sin horas ni ritmos: 4 h.", relojesDe(datos))).toBeNull();
+  });
+
+  it("para el ritmo viejo aunque sus trozos salgan sueltos", () => {
+    expect(cifraSinFuente("Ritmo: entre 5:36–5:50 /km.", numerosDe(datos))).toBeNull();
+    expect(relojSinFuente("Ritmo: entre 5:36–5:50 /km.", relojesDe(datos))).toContain("5:36");
+  });
+
+  it("lee las horas de los segundos de las cifras (`*_s`, `s_km`)", () => {
+    const r = relojesDeLosSegundos({ plan: { ritmo: { s_km: { rapido: 340, lento: 343 }, objetivo_s: 14400 }, pasos: [{ km: 10, tiempo_s: { lento: 3433 } }] }, km: 336 });
+    expect(relojSinFuente("A 5:40–5:43, en 4:00:00, el km 10 en 57:13.", r)).toBeNull();
+    expect(relojSinFuente("A 5:36.", r)).toContain("5:36");
   });
 });

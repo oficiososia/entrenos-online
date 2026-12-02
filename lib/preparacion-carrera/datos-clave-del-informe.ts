@@ -49,7 +49,7 @@ function tiempoODuracion(plan: PlanDelInforme, conRitmo: boolean): DatoClave | n
     return {
       k: "Tiempo final",
       v: fmtEntre(fmtReloj(plan.ritmo.tiempo_s.rapido), fmtReloj(plan.ritmo.tiempo_s.lento)),
-      detalle: plan.ritmo.incertidumbre_min ? `±${plan.ritmo.incertidumbre_min} min` : undefined,
+      detalle: margenDelTiempo(plan.ritmo.tiempo_s.rapido, plan.ritmo.tiempo_s.lento),
     };
   }
   if (plan.duracion.min) return { k: plan.duracion.origen === "tipica" ? "Duración (genérica)" : "Duración prevista", v: fmtDuracion(plan.duracion.min * 60) };
@@ -100,4 +100,11 @@ export function datosClaveDelInforme(informe: LoQueLee): DatosClaveDelInforme | 
   for (const d of [tiempoODuracion(plan, conRitmo), ritmoOBici(plan, conRitmo)]) if (d) datos.push(d);
 
   return { carrera: carrera.nombre, linea: [fmtFecha(carrera.fecha), carrera.ciudad].filter(Boolean).join(" · "), datos };
+}
+
+/** El margen de la meta tal cual sale del plan (la mitad de la horquilla): «±1 min», «±45 s». */
+function margenDelTiempo(rapido: number, lento: number): string | undefined {
+  const medio = Math.round((lento - rapido) / 2);
+  if (!(medio > 0)) return undefined;
+  return medio >= 60 && medio % 60 === 0 ? `±${medio / 60} min` : medio >= 60 ? `±${Math.round(medio / 60)} min` : `±${medio} s`;
 }

@@ -330,3 +330,34 @@ describe("valorEnRango: las claves de distancia, de verdad", () => {
     expect(valorEnRango({}, R9.porDefecto, R9.rango)).toBe(true);
   });
 });
+
+/*
+ * EL TEXTO DEL ENTRENADOR CON LAS CIFRAS DE ANTES (QA 2-dic, el v8 de Carla): su
+ * `texto.resumen` de la v7 decía «Ritmo: entre 5:36–5:50 /km» y la v8 va a
+ * 5:40–5:43; pasó sin conflicto porque «5», «36» y «50» salen sueltos en cualquier
+ * informe. Una hora o un ritmo se compara ENTERO.
+ */
+describe("arrastrar: un ritmo escrito a mano que ya no es el de la versión nueva", () => {
+  const antes = E;
+  const nueva = prepararPorReglas(entradas({ respuestas: { objetivo: "mejorar", tiempo_objetivo_min: 240, hidratos_entreno_g_h: "30_a_60" } }));
+  const viejo = marcadoresDe(antes).ritmo!;
+  const actual = marcadoresDe(nueva).ritmo!;
+
+  it("los dos ritmos son distintos (el caso)", () => {
+    expect(viejo).toMatch(/^\d:\d\d–\d:\d\d \/km$/);
+    expect(actual).not.toBe(viejo);
+  });
+
+  it("queda en conflicto (no pasa el validador) y bloquea la aprobación", () => {
+    const x = enmienda("texto.resumen", `Para unas 4 h de prueba. Ritmo: entre ${viejo}, nunca más rápido en la primera mitad.`);
+    expect(validarTextoEditado(x.despues as string, antes)).toEqual([]);
+    const r = arrastrar([x], antes, nueva);
+    expect(r.conflictos).toMatchObject([{ id: x.id, motivo: "no_pasa_el_validador", claves: ["cifra_sin_fuente"] }]);
+    expect(validacionFinal(nueva, [x]).validacion.ok).toBe(false);
+  });
+
+  it("con el ritmo nuevo escrito a mano, sin conflicto", () => {
+    const x = enmienda("texto.resumen", `Ritmo: entre ${actual}, nunca más rápido en la primera mitad.`);
+    expect(arrastrar([x], antes, nueva).conflictos).toEqual([]);
+  });
+});

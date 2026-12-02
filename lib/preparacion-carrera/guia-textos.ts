@@ -114,9 +114,13 @@ export function referenciaDelViento(salida: string, duracion: string): string {
 }
 
 
-/** Lo que dice el recuadro de la previsión del informe personal: SUS horas de carrera (el WBGT, el máximo de la mañana, el del motor). */
+/**
+ * Lo que dice el recuadro de la previsión del informe personal: SUS horas de carrera y
+ * qué WBGT es (el máximo de la mañana, el del motor: R7 y H1), en frases enteras y en
+ * la voz del entrenador (QA 2-dic: «El WBGT, el máximo de la mañana.» no era una frase).
+ */
 export function horasDeLaPrevisionPersonal(salida: string, llegada: string, consultada: string | null): string {
-  return `En tus horas de carrera, de ${salida} a ${llegada}${consultada ? ` (consultada el ${consultada})` : ""}. El WBGT, el máximo de la mañana.`;
+  return `En tus horas de carrera, de ${salida} a ${llegada}${consultada ? ` (consultada el ${consultada})` : ""}. El WBGT es el máximo de la mañana: con él te ajusto la bebida y, si aprieta el calor, el ritmo.`;
 }
 
 /** El punto cardinal de DONDE VIENE el viento (0° = norte), en ocho: N, NE, E, SE, S, SO, O, NO. */

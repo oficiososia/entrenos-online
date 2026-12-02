@@ -15,6 +15,8 @@
  *     «1.2» → 1.2; «3.800» → también 3800; «08» → 8);
  *   · `cifraSinFuente` — el primer número de un texto que no sale ENTERO de
  *     los datos («2,5» no vale porque los datos digan «2» y «5»);
+ *   · `relojSinFuente` — lo mismo para una hora o un ritmo en reloj («5:36»,
+ *     «3:59:00»): entero, no a trozos (`relojesDe`, `relojesDeLosSegundos`);
  *   · `numeroEnLetras` — un número en letras («noventa gramos», «a las
  *     nueve», «½ litro») que no salga tal cual de los datos: en letras no se
  *     puede contrastar. Salvo «un/una» (artículos), y «un gel» si los datos
@@ -118,6 +120,66 @@ export function cifraSinFuente(textoCrudo: string, permitidos: Set<string>): str
     if (!lecturas(m[0]).some((n) => permitidos.has(n)) || !trozosPermitidos(m[0], permitidos)) {
       return texto.slice(Math.max(0, m.index - 12), m.index + m[0].length + 12);
     }
+  }
+  return null;
+}
+
+/* ── Horas y ritmos: enteros ───────────────────────────────────────────── */
+
+/**
+ * Una hora o un tiempo en reloj: «9:25», «5:40», «3:59:00», «57:13». Los dos
+ * puntos parten el número para `cifraSinFuente` («5:36» son «5» y «36», que salen
+ * sueltos en cualquier informe): por eso se comparan aparte y ENTEROS (QA 2-dic, el
+ * v8 de Carla: «Ritmo: entre 5:36–5:50 /km» pasó con la versión a 5:40–5:43).
+ */
+const RELOJ = /(?<![\d:.,])\d{1,2}(?::\d{2}){1,2}(?![\d:])/g;
+
+/** «09:25» → «9:25»; «0:56:44» → «56:44»: la misma hora escrita de dos formas compara igual. */
+function relojCanonico(token: string): string {
+  const partes = token.split(":").map(Number);
+  while (partes.length > 2 && partes[0] === 0) partes.shift();
+  return partes.map((p, i) => (i === 0 ? String(p) : String(p).padStart(2, "0"))).join(":");
+}
+
+/** Las horas y tiempos en reloj de un texto, en su forma canónica. */
+export function relojesDe(texto: string): Set<string> {
+  return new Set([...normalizado(texto).matchAll(RELOJ)].map((m) => relojCanonico(m[0])));
+}
+
+/** Unos segundos como los pinta el informe: «5:40» (menos de una hora) y «1:05:40» / «0:05:40». */
+function relojesDeSegundos(s: number): string[] {
+  const t = Math.round(s);
+  if (!Number.isFinite(t) || t < 0) return [];
+  const [h, m, x] = [Math.floor(t / 3600), Math.floor((t % 3600) / 60), t % 60];
+  const dos = (n: number) => String(n).padStart(2, "0");
+  return [relojCanonico(`${h}:${dos(m)}:${dos(x)}`), ...(h === 0 ? [relojCanonico(`${m}:${dos(x)}`)] : [])];
+}
+
+/** Una clave que guarda SEGUNDOS: `s_km`, `tiempo_s`, `objetivo_s`, `banda_s`, `desde_s`, `marca_s`… */
+const CLAVE_EN_SEGUNDOS = /(?:^|_)s(?:_km)?$/;
+
+/**
+ * Las horas que se pueden escribir desde los segundos guardados en unos datos (las
+ * cifras): todo número bajo una clave en segundos (`CLAVE_EN_SEGUNDOS`), en reloj.
+ * Así «el km 10 en 57:13» vale si los pasos guardan 3433 s.
+ */
+export function relojesDeLosSegundos(v: unknown, enSegundos = false): Set<string> {
+  const fuera = new Set<string>();
+  const ir = (x: unknown, seg: boolean) => {
+    if (typeof x === "number") {
+      if (seg) for (const r of relojesDeSegundos(x)) fuera.add(r);
+    } else if (Array.isArray(x)) for (const y of x) ir(y, seg);
+    else if (x !== null && typeof x === "object") for (const [k, y] of Object.entries(x as Record<string, unknown>)) ir(y, seg || CLAVE_EN_SEGUNDOS.test(k));
+  };
+  ir(v, enSegundos);
+  return fuera;
+}
+
+/** La primera hora o tiempo en reloj de `texto` que no está ENTERO en `permitidos` (con algo de contexto), o null. */
+export function relojSinFuente(textoCrudo: string, permitidos: ReadonlySet<string>): string | null {
+  const texto = normalizado(textoCrudo);
+  for (const m of texto.matchAll(RELOJ)) {
+    if (!permitidos.has(relojCanonico(m[0]))) return texto.slice(Math.max(0, m.index - 12), m.index + m[0].length + 12);
   }
   return null;
 }

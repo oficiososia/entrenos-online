@@ -9,6 +9,7 @@ import {
   DESCARGO_CORTO,
   enlaceDelFormulario,
   GANCHO_DE_COMER,
+  horasDeLaPrevisionPersonal,
   llamadaDelCierre,
   MAX_FRASES,
   PAUTAS_DE_COMER_Y_BEBER,
@@ -143,5 +144,17 @@ describe("«Pásala a tu grupo» (F1): el mensaje para reenviar y sus textos", (
       expect(buscarFrasesProhibidas(t, { hayCarga: false, hayPrevision: false }), t).toEqual([]);
       expect(t).not.toMatch(/rendir|rendimiento|mejor marca|energ[ií]a|nutrici[oó]n/i);
     }
+  });
+});
+
+/* El recuadro de la previsión del informe personal (QA 2-dic, el v8 de Carla: «El WBGT, el máximo de la mañana.» no era una frase). */
+describe("horasDeLaPrevisionPersonal", () => {
+  it("dice sus horas y qué WBGT es, en frases enteras y en la voz del entrenador", () => {
+    const t = horasDeLaPrevisionPersonal("09:25", "13:26", "2 de diciembre");
+    expect(t).toBe(
+      "En tus horas de carrera, de 09:25 a 13:26 (consultada el 2 de diciembre). El WBGT es el máximo de la mañana: con él te ajusto la bebida y, si aprieta el calor, el ritmo.",
+    );
+    expect(t).not.toContain("El WBGT, el máximo");
+    expect(horasDeLaPrevisionPersonal("09:25", "13:26", null)).toMatch(/^En tus horas de carrera, de 09:25 a 13:26\. El WBGT es /);
   });
 });

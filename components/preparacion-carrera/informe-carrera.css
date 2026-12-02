@@ -969,3 +969,148 @@
   break-before: avoid;
   page-break-before: avoid;
 }
+
+/*
+ * ── CADA TÍTULO CON LO SUYO Y LAS TABLAS POR SUS FILAS (QA 2-dic, el PDF del v8 de
+ * Carla: 17 hojas). «Ritmo y estrategia» dejaba su título y la prosa en una hoja con el
+ * 60 % en blanco porque «Tu plan de ritmo» ENTERO saltaba a la siguiente; la logística,
+ * la tabla de puestos, la carga y las tomas, enteras a la hoja siguiente. Ahora:
+ *   · lo que se puede partir por sus filas, se parte por sus filas: la cabecera se repite
+ *     y va con dos filas, la última va con la penúltima y ninguna fila se parte;
+ *   · un DIBUJO nunca se parte (la gráfica del ritmo con su leyenda; el mapa, arriba);
+ *   · «Tu plan de ritmo» va pegado a lo de antes de su sección (el título y la prosa): si
+ *     su dibujo no cabe, bajan juntos; el título nunca se queda sin su gráfica;
+ *   · las tarjetas que se parten repiten su borde y su sombra en cada trozo.
+ * Fuera del A4 (la guía, la pantalla), lo de siempre.
+ */
+.informe.a4 [data-bloque="plan-de-ritmo"],
+.informe.a4 [data-bloque="carga"] {
+  display: block;
+  break-inside: auto;
+  page-break-inside: auto;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
+.informe.a4 [data-bloque="plan-de-ritmo"] > * + *,
+.informe.a4 [data-bloque="carga"] > * + * {
+  margin-top: 8px;
+}
+
+.informe.a4 [data-bloque="plan-de-ritmo"] {
+  break-before: avoid;
+  page-break-before: avoid;
+}
+
+/* La gráfica (`grafica-del-ritmo.tsx`, en rejilla en línea): en bloque, para partirse entre su dibujo y su tabla. */
+.informe.a4 [data-grafica="ritmo"] {
+  display: block !important;
+}
+
+.informe.a4 [data-grafica="ritmo"] > * + * {
+  margin-top: 6px;
+}
+
+.informe.a4 [data-grafica="ritmo"] [data-parte="dibujo"] {
+  break-inside: avoid;
+  page-break-inside: avoid;
+  break-after: avoid;
+  page-break-after: avoid;
+}
+
+.informe.a4 [data-grafica="ritmo"] [data-parte="leyenda"] {
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+
+/* Una caja con scroll es de una pieza al imprimir: la de la tabla, sin scroll. */
+.informe.a4 [data-grafica="ritmo"] [data-parte="tabla"] {
+  overflow: visible !important;
+}
+
+.informe.a4 [data-grafica="ritmo"] figcaption {
+  break-before: avoid;
+  page-break-before: avoid;
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+
+/*
+ * La logística (`logistica-del-informe.tsx`, en rejilla en línea): en bloque en el A4. Partida
+ * dentro de una rejilla, la tabla con su cabecera repetida pisaba lo de debajo («Llegar a la
+ * salida» encima de la fila de «Transporte», medido en el PDF del v8 de Carla).
+ */
+.informe.a4 [data-bloque="logistica"] {
+  display: block !important;
+}
+
+.informe.a4 [data-bloque="logistica"] > * + * {
+  margin-top: 12px;
+}
+
+/* Las tablas que se parten por sus filas (la de la logística lleva `break-inside: avoid` en línea: de ahí el !important). */
+.informe.a4 .tomas-arranque,
+.informe.a4 .tomas-tabla,
+.informe.a4 .tabla-av,
+.informe.a4 [data-bloque="logistica"] table {
+  break-inside: auto !important;
+  page-break-inside: auto !important;
+}
+
+.informe.a4 thead {
+  display: table-header-group;
+}
+
+.informe.a4 tr {
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+
+.informe.a4 tbody > tr:nth-child(-n + 2),
+.informe.a4 tbody > tr:last-child {
+  break-before: avoid;
+  page-break-before: avoid;
+}
+
+/* La tarjeta de puestos: `overflow: hidden` la hace de una pieza al imprimir; `clip` recorta igual (las esquinas) y deja partirla. */
+.informe.a4 .tabla-av {
+  overflow: clip;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
+.informe.a4 .tabla-av > .av-cab + .av-fila,
+.informe.a4 .tabla-av > .av-cab + .av-fila + .av-fila,
+.informe.a4 .tabla-av > .av-fila:last-child {
+  break-before: avoid;
+  page-break-before: avoid;
+}
+
+/* «Tus tomas»: la tarjeta en bloque (para partirse), y su título, banda y avisos siempre con la tabla. */
+.informe.a4 .tomas {
+  display: block;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
+.informe.a4 .tomas > * + *,
+.informe.a4 .tomas-arranque > * + * {
+  margin-top: 8px;
+}
+
+.informe.a4 .tomas-arranque {
+  display: block;
+}
+
+.informe.a4 .tomas-arranque > :not(table) {
+  break-after: avoid;
+  page-break-after: avoid;
+}
+
+/* El pie de la portada: el crédito de la foto, corto (autor, licencia, Commons) y enlazado; la URL entera va en «Fuentes». */
+@media print {
+  .informe .hoja-portada .credito a[href]::after {
+    content: none;
+  }
+}
+

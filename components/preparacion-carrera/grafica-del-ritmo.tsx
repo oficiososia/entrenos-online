@@ -10,6 +10,8 @@
  *   · el PERFIL con los avituallamientos (sus colores de siempre) y las tomas (rombos);
  *   · la HORA del día en los pasos (la de `cifras.plan.pasos`), solo en el informe personal.
  * Debajo, la tabla de los tramos (km, pendiente, viento, ritmo y hora) y de dónde sale.
+ * Cada parte lleva `data-parte` (dibujo, leyenda, tabla): el papel parte la tabla por sus
+ * filas y nunca el dibujo (`informe-carrera.css`, QA 2-dic).
  *
  * Todo sale del plan guardado (`cifras.plan.ritmo_por_tramos`, `plan-de-ritmo.ts`): nada se
  * recalcula aquí. Dos dibujos, el ancho (A4 y pantalla grande) y el estrecho (móvil), y
@@ -294,13 +296,13 @@ export function GraficaDelRitmo(props: PropsDeLaGrafica) {
   return (
     <figure className={className} data-grafica="ritmo" style={{ margin: 0, display: "grid", gap: 6, minWidth: 0, containerType: "inline-size" }}>
       <style>{`.${id}-e{display:none}@container (max-width:440px){.${id}-a,.${id}-t{display:none}.${id}-e{display:block}}@media print{.${id}-a{display:block!important}.${id}-t{display:table-cell!important}.${id}-e{display:none!important}}`}</style>
-      <div className={`${id}-a`}>
+      <div className={`${id}-a`} data-parte="dibujo">
         <Dibujo {...props} M={ANCHO} />
       </div>
-      <div className={`${id}-e`}>
+      <div className={`${id}-e`} data-parte="dibujo">
         <Dibujo {...props} M={ESTRECHO} />
       </div>
-      <p style={{ margin: 0, fontSize: 10.5, lineHeight: 1.5, color: GRIS, display: "flex", flexWrap: "wrap", gap: "2px 12px" }}>
+      <p data-parte="leyenda" style={{ margin: 0, fontSize: 10.5, lineHeight: 1.5, color: GRIS, display: "flex", flexWrap: "wrap", gap: "2px 12px" }}>
         <span>
           <span style={{ ...chip(RITMO), height: 3, verticalAlign: "3px" }} />
           {generica ? "esfuerzo parejo (más arriba, más rápido)" : "tu ritmo por tramo (más arriba, más rápido)"}
@@ -328,7 +330,7 @@ export function GraficaDelRitmo(props: PropsDeLaGrafica) {
         )}
         {(props.tomas?.length ?? 0) > 0 && <span>◆ toma</span>}
       </p>
-      <div style={{ overflowX: "auto" }}>
+      <div data-parte="tabla" style={{ overflowX: "auto" }}>
         <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 11, lineHeight: 1.3, color: TINTA, fontVariantNumeric: "tabular-nums" }}>
           <thead>
             <tr style={{ color: GRIS, fontSize: 10 }}>

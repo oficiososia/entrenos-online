@@ -234,6 +234,7 @@ export const RECHAZO: Readonly<Record<string, string>> = {
   seccion_desconocida: "sección desconocida",
   cifra_suelta: "cifra sin marcador",
   cifra_sin_fuente: "cifra sin fuente",
+  margen_sin_fuente: "un margen que no es el del plan",
   numero_en_letras: "número en letras",
   // Hidratación
   litros_por_hora: "litros por hora",

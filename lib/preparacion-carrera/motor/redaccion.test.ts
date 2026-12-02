@@ -12,6 +12,7 @@ import {
   esquemaDeLaRedaccion,
   frasesDeLaGuia,
   huella,
+  margenSinFuente,
   marcadoresDe,
   marcadoresParaLaIA,
   peticionDeLaRedaccion,
@@ -363,5 +364,44 @@ describe("los rasgos de llano y mar (QA 29-nov)", () => {
     // Unos rasgos guardados antes (sin `mar_en`) solo dicen que el mar está cerca.
     const viejos = { ...rasgosDeLaCarrera(MALLORCA, sinDatos), mar_en: undefined };
     for (const k of ["a", "b", "c", "d"]) expect(JSON.stringify(textosPorPlantilla(viejos, TODOS, k))).not.toContain("todo el recorrido");
+  });
+});
+
+/*
+ * EL MARGEN DEL PLAN (QA 2-dic, el v8 de Carla): la IA escribió «contando con un margen
+ * de {{incertidumbre}} sobre el tiempo previsto» y salió «±15 min» con un plan de ±1 min.
+ * La lista de marcadores no decía qué era cada uno, y el validador no miraba márgenes.
+ * Respuesta GRABADA de aquella generación (sin IA en vivo).
+ */
+describe("el margen del plan: solo el suyo", () => {
+  const GRABADA_V8 =
+    "Mantén un ritmo regular de {{ritmo}} desde el inicio, sin dejarte llevar por la salida, contando con un margen de {{incertidumbre}} sobre el tiempo previsto. En los últimos kilómetros puede soplar viento de cara, así que no te asustes si el ritmo cae algo ahí.";
+
+  it("el marcador del margen existe y es el del plan (±1 min), no el error de la predicción", () => {
+    const m = marcadoresDe(PERSONAL);
+    expect(m.margen).toBe("±1 min");
+    expect(m.incertidumbre).toBe("±15 min");
+  });
+
+  it("la petición dice qué es cada uno", () => {
+    const p = peticionDeLaRedaccion(PERSONAL, PERSONAL.entradas_ia);
+    expect(p.prompt).toMatch(/\{\{margen\}\} = ±1 min \(el margen de tu plan/);
+    expect(p.prompt).toMatch(/\{\{incertidumbre\}\} = ±15 min \(lo que falla cualquier predicción.*NO es el margen/);
+  });
+
+  it("la respuesta grabada del v8 no pasa: «gestion» se queda en reglas, con su clave", () => {
+    const r = aplicarRedaccion(textosPorReglas(PERSONAL), { gestion: GRABADA_V8 }, PERSONAL);
+    expect(r.rechazos.gestion).toContain("margen_sin_fuente");
+    expect(r.secciones.find((s) => s.clave === "gestion")!.origen).toBe("reglas");
+  });
+
+  it("con el margen del plan, pasa; y la regla «cualquier predicción falla ±15 min» sigue valiendo", () => {
+    const r = aplicarRedaccion(textosPorReglas(PERSONAL), { gestion: GRABADA_V8.replace("{{incertidumbre}}", "{{margen}}") }, PERSONAL);
+    expect(r.rechazos.gestion).toBeUndefined();
+    expect(r.secciones.find((s) => s.clave === "gestion")!.texto).toContain("margen de ±1 min sobre el tiempo previsto");
+    const reglas = textosPorReglas(PERSONAL).find((s) => s.clave === "gestion")!.texto;
+    expect(reglas).toContain("cualquier predicción falla ±15 min");
+    expect(margenSinFuente(reglas, PERSONAL.cifras)).toBeNull();
+    expect(margenSinFuente("Tienes una horquilla de 5 minutos.", PERSONAL.cifras)).toContain("5 minutos");
   });
 });

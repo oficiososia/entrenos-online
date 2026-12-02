@@ -516,7 +516,6 @@ export function InformeImpreso({ informe, privacidadHref = "/privacidad#preparar
                 <td />
                 <td className={s.num}>
                   {fmtEntre(fmtReloj(plan.ritmo.tiempo_s.rapido), fmtReloj(plan.ritmo.tiempo_s.lento))}
-                  {plan.ritmo.incertidumbre_min ? ` (±${plan.ritmo.incertidumbre_min} min)` : ""}
                 </td>
               </tr>
             </tbody>

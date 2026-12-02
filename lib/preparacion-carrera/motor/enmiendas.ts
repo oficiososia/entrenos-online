@@ -13,7 +13,7 @@
  *     (`entradasConEnmiendas`), el texto, la nota y ocultar, no.
  *   · `validarTextoEditado`: frases prohibidas con el contexto de la versión,
  *     cada número ∈ la estructura (D3, `motor/numeros.ts`: el mismo comprobador
- *     que el chat) o como `{{marcador}}` existente, sin enlaces fuera de las
+ *     que el chat; una hora o un ritmo, ENTERO) o como `{{marcador}}` existente, sin enlaces fuera de las
  *     fuentes, sin correo ni teléfono, y nada de plan de bebida si la prueba
  *     dura menos de una hora.
  *   · El ARRASTRE entre versiones: al regenerar, cada enmienda vigente se
@@ -32,7 +32,7 @@ import { buscarFrasesProhibidas, MARCADOR, ponerMarcadores, type Rechazo } from 
 import { marcasDeLasTomas } from "../tomas";
 import { CLAVES_DE_RESPUESTA, tieneClavesProhibidasParaLaIA, validarRespuestas, type RespuestasDelFormulario, type SeccionDelInforme } from "../modelo";
 import { DISTANCIAS_DEL_MOTOR, PARAMETROS_POR_DEFECTO, type Parametro, type ParametrosDelEntrenador, type Rango } from "../reglas";
-import { cifraSinFuente, numeroEnLetras, numerosDe, textoAplanado } from "./numeros";
+import { cifraSinFuente, numeroEnLetras, numerosDe, relojesDe, relojesDeLosSegundos, relojSinFuente, textoAplanado } from "./numeros";
 import type { EstructuraDelInforme } from "./preparar";
 import { alcanceDeLasEntradas, cifrasDeOcultas, contextoDelValidador, marcadoresDe, marcadoresUsados, normalizarTexto, sinCifrasDeOcultas } from "./redaccion";
 import { esClaveDeSeccion, esOcultable, llevaTexto, tituloDe, type ClaveDeSeccion } from "./secciones";
@@ -229,6 +229,9 @@ export function validarTextoEditado(texto: string, e: Pick<EstructuraDelInforme,
   const datos = datosDeLaEstructura(e);
   const cifra = cifraSinFuente(sinEnlaces, numerosDe(datos));
   if (cifra !== null) fuera.push({ clave: "cifra_sin_fuente", fragmento: cifra.trim() });
+  // Una hora o un ritmo, ENTERO (QA 2-dic: «5:36–5:50 /km» de una versión vieja pasaba por sus trozos).
+  const reloj = cifra === null ? relojSinFuente(sinEnlaces, new Set([...relojesDe(datos), ...relojesDeLosSegundos(e.cifras)])) : null;
+  if (reloj !== null) fuera.push({ clave: "cifra_sin_fuente", fragmento: reloj.trim() });
   const letras = numeroEnLetras(sinEnlaces, datos);
   if (letras) fuera.push({ clave: "numero_en_letras", fragmento: letras });
   // Lo prohibido, con las cifras puestas y el contexto de la versión. El texto del
