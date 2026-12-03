@@ -11,7 +11,9 @@
  *   · la HORA del día en los pasos (la de `cifras.plan.pasos`), solo en el informe personal.
  * Debajo, la tabla de los tramos (km, pendiente, viento, ritmo y hora) y de dónde sale.
  * Cada parte lleva `data-parte` (dibujo, leyenda, tabla): el papel parte la tabla por sus
- * filas y nunca el dibujo (`informe-carrera.css`, QA 2-dic).
+ * filas y nunca el dibujo (`informe-carrera.css`, QA 2-dic). Cada pieza del dibujo lleva
+ * `data-pieza` (perfil, puesto, toma, viento, ritmo…): Nexo la dibuja al verla, en ese
+ * orden (`capas-del-informe.tsx`, solo pantalla); al imprimir no cambia nada.
  *
  * Todo sale del plan guardado (`cifras.plan.ritmo_por_tramos`, `plan-de-ritmo.ts`): nada se
  * recalcula aquí. Dos dibujos, el ancho (A4 y pantalla grande) y el estrecho (móvil), y
@@ -162,8 +164,8 @@ function Dibujo({ plan, pasos = [], puestos = [], tomas = [], generica = false, 
         </g>
       ))}
       {/* El ritmo. */}
-      <line x1={izq} x2={W - der} y1={yR(valor(medio))} y2={yR(valor(medio))} stroke={RITMO} strokeOpacity=".55" strokeDasharray="5 4" />
-      <text x={izq - 4} y={yR(valor(medio)) + 3.5} textAnchor="end" {...t} fill={RITMO} fontWeight={700}>
+      <line data-pieza="ritmo-medio" x1={izq} x2={W - der} y1={yR(valor(medio))} y2={yR(valor(medio))} stroke={RITMO} strokeOpacity=".55" strokeDasharray="5 4" />
+      <text data-pieza="ritmo-medio" x={izq - 4} y={yR(valor(medio)) + 3.5} textAnchor="end" {...t} fill={RITMO} fontWeight={700}>
         {generica ? "medio" : fmtRitmo(medio)}
       </text>
       {[vmin + margen / 2, vmax - margen / 2]
@@ -173,15 +175,15 @@ function Dibujo({ plan, pasos = [], puestos = [], tomas = [], generica = false, 
             {etiquetaDelEje(v)}
           </text>
         ))}
-      <path d={verticales} fill="none" stroke={RITMO} strokeWidth="1.2" strokeOpacity=".6" />
-      <path d={escalones} fill="none" stroke={RITMO} strokeWidth="3" strokeLinecap="round" />
+      <path data-pieza="ritmo-v" d={verticales} fill="none" stroke={RITMO} strokeWidth="1.2" strokeOpacity=".6" />
+      <path data-pieza="ritmo" d={escalones} fill="none" stroke={RITMO} strokeWidth="3" strokeLinecap="round" />
       {plan.tramos.map((tr, i) => {
         const ancho = x(tr.hasta_km) - x(tr.desde_km);
         if (ancho < M.conEtiqueta) return null;
         const v = valor(tr.s_km);
         const texto = generica ? fmtPct(v) : fmtRitmo(tr.s_km);
         return (
-          <text key={`e${i}`} x={(x(tr.desde_km) + x(tr.hasta_km)) / 2} y={yR(v) - 5} textAnchor="middle" fontSize={letra} fontWeight={700} fill={TINTA}>
+          <text key={`e${i}`} data-pieza="ritmo-etiqueta" x={(x(tr.desde_km) + x(tr.hasta_km)) / 2} y={yR(v) - 5} textAnchor="middle" fontSize={letra} fontWeight={700} fill={TINTA}>
             {texto}
           </text>
         );
@@ -193,7 +195,7 @@ function Dibujo({ plan, pasos = [], puestos = [], tomas = [], generica = false, 
             viento
           </text>
           {plan.tramos.every((tr) => tr.viento === "flojo") && (
-            <g>
+            <g data-pieza="viento">
               <rect x={izq} y={vientoArriba} width={W - izq - der} height={vientoAlto} rx="2" fill="#eceae4" />
               <text x={izq + 6} y={vientoArriba + vientoAlto - 4} fontSize={letra - 1} fill={GRIS}>
                 {`flojo en todo el recorrido (~${Math.max(...plan.tramos.map((tr) => tr.viento_kmh ?? 0))} km/h): no cambia el ritmo`}
@@ -206,7 +208,7 @@ function Dibujo({ plan, pasos = [], puestos = [], tomas = [], generica = false, 
             const kmh = tr.viento === "lado" ? tr.viento_kmh : Math.abs(tr.de_cara_kmh ?? 0);
             const flecha = tr.viento === "cara" ? "↓" : tr.viento === "favor" ? "↑" : "↔";
             return (
-              <g key={`v${i}`}>
+              <g key={`v${i}`} data-pieza="viento">
                 <rect x={x(tr.desde_km) + 0.5} y={vientoArriba} width={Math.max(0, ancho - 1)} height={vientoAlto} rx="2" fill={COLOR_DEL_VIENTO[tr.viento]} />
                 {ancho >= 30 && (
                   <text x={x(tr.desde_km) + ancho / 2} y={vientoArriba + vientoAlto - 4} textAnchor="middle" fontSize={letra - 1} fontWeight={700} fill="#fff">
@@ -225,20 +227,20 @@ function Dibujo({ plan, pasos = [], puestos = [], tomas = [], generica = false, 
             {v} m
           </text>
         ))}
-      <path d={`${linea} L${x(total).toFixed(1)},${perfilAbajo} L${x(0).toFixed(1)},${perfilAbajo} Z`} fill={LINEA} fillOpacity=".16" />
-      <path d={linea} fill="none" stroke={LINEA} strokeWidth="2" strokeLinejoin="round" />
+      <path data-pieza="perfil-area" d={`${linea} L${x(total).toFixed(1)},${perfilAbajo} L${x(0).toFixed(1)},${perfilAbajo} Z`} fill={LINEA} fillOpacity=".16" />
+      <path data-pieza="perfil" d={linea} fill="none" stroke={LINEA} strokeWidth="2" strokeLinejoin="round" />
       <line x1={x(0)} x2={x(total)} y1={perfilAbajo} y2={perfilAbajo} stroke={TINTA} strokeOpacity=".5" />
       {puestos
         .filter((q) => q.km >= 0 && q.km <= total)
         .map((q) => (
-          <circle key={`p${q.km}`} cx={x(q.km)} cy={yP(eleEn(q.km))} r={q.clases.includes("gel") ? 4.5 : 3.6} fill={colorDelPuesto(q.clases)} stroke="#fff" strokeWidth="1.5" />
+          <circle key={`p${q.km}`} data-pieza="puesto" cx={x(q.km)} cy={yP(eleEn(q.km))} r={q.clases.includes("gel") ? 4.5 : 3.6} fill={colorDelPuesto(q.clases)} stroke="#fff" strokeWidth="1.5" />
         ))}
       {tomas
         .filter((m): m is { km: number } => m.km !== null && m.km >= 0 && m.km <= total)
         .map((m, i) => {
           const cx = x(m.km);
           const cy = perfilAbajo - 6;
-          return <path key={`t${i}`} d={`M${cx},${cy - 5} L${cx + 4},${cy} L${cx},${cy + 5} L${cx - 4},${cy} Z`} fill={TINTA} stroke="#fff" strokeWidth="1" />;
+          return <path key={`t${i}`} data-pieza="toma" d={`M${cx},${cy - 5} L${cx + 4},${cy} L${cx},${cy + 5} L${cx - 4},${cy} Z`} fill={TINTA} stroke="#fff" strokeWidth="1" />;
         })}
       {marcasDeKm.map((k) => (
         <text key={`k${k}`} x={x(k)} y={kmY} textAnchor="middle" {...t}>

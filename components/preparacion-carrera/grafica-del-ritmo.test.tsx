@@ -62,9 +62,9 @@ describe("la gráfica del plan de ritmo", () => {
     expect(html).not.toContain("−0 %");
     expect(html).toContain("±0 %");
     // El texto «medio» acaba en x = izq − 4 con ancla final: el margen izquierdo de los dos dibujos deja sitio a sus 5 letras.
-    const medios = [...html.matchAll(/<text x="([\d.]+)"[^>]*text-anchor="end"[^>]*font-size="(\d+)"[^>]*>medio</g)];
+    const medios = [...html.matchAll(/<text([^>]*)>medio</g)].map((m) => m[1]).filter((a) => /text-anchor="end"/.test(a));
     expect(medios).toHaveLength(2);
-    for (const m of medios) expect(Number(m[1])).toBeGreaterThanOrEqual(5 * 0.6 * Number(m[2]));
+    for (const a of medios) expect(Number(/\sx="([\d.]+)"/.exec(a)![1])).toBeGreaterThanOrEqual(5 * 0.6 * Number(/font-size="(\d+)"/.exec(a)![1]));
   });
 
   it("sin previsión, lo dice; sin plan, nada", () => {

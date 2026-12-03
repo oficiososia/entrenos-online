@@ -993,6 +993,22 @@
 }
 
 /*
+ * En el A4, TODA línea de tiempo (también la del día D) se parte por sus momentos si no cabe,
+ * como una tabla: nunca menos de tres a un lado del corte (QA 3-dic: la del día D entera a la
+ * hoja siguiente dejaba un cuarto de hoja en blanco). Una de cinco o menos, entera.
+ */
+.informe.a4 .linea-tiempo {
+  break-inside: auto;
+  page-break-inside: auto;
+}
+
+.informe.a4 .linea-tiempo li:nth-child(-n + 3),
+.informe.a4 .linea-tiempo li:nth-last-child(-n + 2) {
+  break-before: avoid;
+  page-break-before: avoid;
+}
+
+/*
  * ── CADA TÍTULO CON LO SUYO Y LAS TABLAS POR SUS FILAS (QA 2-dic, el PDF del v8 de
  * Carla: 17 hojas). «Ritmo y estrategia» dejaba su título y la prosa en una hoja con el
  * 60 % en blanco porque «Tu plan de ritmo» ENTERO saltaba a la siguiente; la logística,
@@ -1000,13 +1016,15 @@
  *   · lo que se puede partir por sus filas, se parte por sus filas: la cabecera se repite
  *     y va con dos filas, la última va con la penúltima y ninguna fila se parte;
  *   · un DIBUJO nunca se parte (la gráfica del ritmo con su leyenda; el mapa, arriba);
- *   · «Tu plan de ritmo» va pegado a lo de antes de su sección (el título y la prosa): si
- *     su dibujo no cabe, bajan juntos; el título nunca se queda sin su gráfica;
+ *   · el título de «Tu plan de ritmo» nunca se queda sin su gráfica. (Ya NO va pegado a la
+ *     prosa de su sección: con la tarjeta partible, bajarlos juntos dejaba un tercio de hoja
+ *     en blanco tras «Días previos», QA 3-dic; la prosa fluye y la tarjeta empieza donde quepa);
  *   · las tarjetas que se parten repiten su borde y su sombra en cada trozo.
  * Fuera del A4 (la guía, la pantalla), lo de siempre.
  */
 .informe.a4 [data-bloque="plan-de-ritmo"],
-.informe.a4 [data-bloque="carga"] {
+.informe.a4 [data-bloque="carga"],
+.informe.a4 [data-bloque="pasos"] {
   display: block;
   break-inside: auto;
   page-break-inside: auto;
@@ -1015,14 +1033,11 @@
 }
 
 .informe.a4 [data-bloque="plan-de-ritmo"] > * + *,
-.informe.a4 [data-bloque="carga"] > * + * {
+.informe.a4 [data-bloque="carga"] > * + *,
+.informe.a4 [data-bloque="pasos"] > * + * {
   margin-top: 8px;
 }
 
-.informe.a4 [data-bloque="plan-de-ritmo"] {
-  break-before: avoid;
-  page-break-before: avoid;
-}
 
 /* La gráfica (`grafica-del-ritmo.tsx`, en rejilla en línea): en bloque, para partirse entre su dibujo y su tabla. */
 .informe.a4 [data-grafica="ritmo"] {
@@ -1088,10 +1103,59 @@
   page-break-inside: avoid;
 }
 
-.informe.a4 tbody > tr:nth-child(-n + 2),
-.informe.a4 tbody > tr:last-child {
+/*
+ * NINGUNA TABLA DEJA MENOS DE TRES FILAS A UN LADO DEL CORTE (QA 3-dic, el PDF del v9 de
+ * Carla: «km 40–42,2» sola en la hoja siguiente). Sin corte antes de las tres primeras (la
+ * 1.ª va con la cabecera) ni antes de las dos últimas: arriba quedan tres o más y abajo, tres
+ * o más. Una tabla de cinco filas o menos no se parte.
+ */
+.informe.a4 tbody > tr:nth-child(-n + 3),
+.informe.a4 tbody > tr:nth-last-child(-n + 2) {
   break-before: avoid;
   page-break-before: avoid;
+}
+
+/* La tabla de tramos del ritmo: su última fila es la de la meta; abajo van tres tramos con ella. */
+.informe.a4 [data-grafica="ritmo"] [data-parte="tabla"] tbody > tr:nth-last-child(-n + 4) {
+  break-before: avoid;
+  page-break-before: avoid;
+}
+
+/* Las cifras sin el ancho fijo de las tabulares: en Schibsted Grotesk separan los dos puntos y la coma («4 : 00 : 00»). */
+.informe.a4 [style*="tabular-nums"],
+.informe.a4 [data-grafica="ritmo"] table {
+  font-variant-numeric: normal !important;
+}
+
+/*
+ * La logística, por sus bloques (`BLOQUE` lleva `break-inside: avoid` en línea: las oleadas
+ * enteras saltaban y dejaban un cuarto de hoja en blanco). Cada bloque se parte por sus filas o
+ * sus puntos; su título va con lo primero y la fuente de las oleadas, con su tabla.
+ */
+.informe.a4 [data-bloque="logistica"] > div {
+  display: block !important;
+  break-inside: auto !important;
+  page-break-inside: auto !important;
+}
+
+/* En bloque (como la logística entera): partida dentro de una rejilla, la tabla pisaba la fuente de debajo. */
+.informe.a4 [data-bloque="logistica"] > div > * + * {
+  margin-top: 3px;
+}
+
+.informe.a4 [data-bloque="logistica"] > div > :first-child {
+  break-after: avoid;
+  page-break-after: avoid;
+}
+
+.informe.a4 [data-bloque="logistica"] > div > table + a {
+  break-before: avoid;
+  page-break-before: avoid;
+}
+
+.informe.a4 [data-bloque="logistica"] li {
+  break-inside: avoid;
+  page-break-inside: avoid;
 }
 
 /* La tarjeta de puestos: `overflow: hidden` la hace de una pieza al imprimir; `clip` recorta igual (las esquinas) y deja partirla. */
@@ -1103,7 +1167,8 @@
 
 .informe.a4 .tabla-av > .av-cab + .av-fila,
 .informe.a4 .tabla-av > .av-cab + .av-fila + .av-fila,
-.informe.a4 .tabla-av > .av-fila:last-child {
+.informe.a4 .tabla-av > .av-cab + .av-fila + .av-fila + .av-fila,
+.informe.a4 .tabla-av > .av-fila:nth-last-child(-n + 2) {
   break-before: avoid;
   page-break-before: avoid;
 }

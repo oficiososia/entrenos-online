@@ -862,6 +862,137 @@ summary.descargoTitulo:hover .descargoAccion {
   }
 }
 
+/*
+ * EL PAPEL IMPRESO, BIEN PARTIDO (QA 3-dic, el PDF de Nexo del v9 de Carla). Solo al imprimir:
+ *   · lo que en pantalla ya va en su línea (la chincheta de «Mapa», el dibujo del producto, el
+ *     detalle de una cosa del material), también en el papel;
+ *   · las cifras sin el ancho fijo de las tabulares («4 : 00 : 00», ver `app/globals.css`);
+ *   · TODA tabla se parte por sus filas (la cabecera se repite) y nunca deja menos de tres a un
+ *     lado del corte: sin corte antes de las tres primeras ni de las dos últimas. Las de cinco
+ *     filas o menos, enteras. Lo de `.entera` y el `break-inside: avoid` en línea de la
+ *     logística dejaban medias hojas en blanco al saltar enteras;
+ *   · la gráfica del ritmo: el dibujo nunca se parte y va con su leyenda; la tabla de tramos por
+ *     sus filas, con la meta y tres tramos abajo, y la nota del modelo con ella;
+ *   · ningún título solo al pie, ninguna cifra del tiempo partida.
+ */
+@media print {
+  .informe a[data-enlace="mapa"] > svg {
+    display: inline;
+  }
+
+  .dibujo {
+    display: inline-block;
+    vertical-align: -0.15em;
+  }
+
+  .lista li > .detalle {
+    grid-column: 2;
+  }
+
+  .informe [style*="tabular-nums"],
+  .informe figure table {
+    font-variant-numeric: normal !important;
+  }
+
+  .informe table,
+  .informe [data-bloque="logistica"] > div {
+    break-inside: auto !important;
+  }
+
+  /* La logística en bloque: partida dentro de una rejilla, la tabla pisaba «Llegar a la salida». */
+  .informe [data-bloque="logistica"],
+  .informe [data-bloque="logistica"] > div {
+    display: block !important;
+  }
+
+  .informe [data-bloque="logistica"] > * + * {
+    margin-top: 12px;
+  }
+
+  .informe [data-bloque="logistica"] > div > * + * {
+    margin-top: 3px;
+  }
+
+  /* El título de una tabla nunca solo al pie («Salud», «Tus pasos», «Lo que da la carrera»). */
+  .informe caption {
+    break-after: avoid;
+  }
+
+  .informe thead {
+    display: table-header-group;
+  }
+
+  .informe tr {
+    break-inside: avoid;
+  }
+
+  .informe tbody > tr:nth-child(-n + 3),
+  .informe tbody > tr:nth-last-child(-n + 2) {
+    break-before: avoid;
+  }
+
+  .informe [data-bloque="logistica"] > div > :first-child {
+    break-after: avoid;
+  }
+
+  .informe [data-bloque="logistica"] > div > table + a {
+    break-before: avoid;
+  }
+
+  .informe [data-bloque="logistica"] li {
+    break-inside: avoid;
+  }
+
+  .informe [data-bloque="plan-de-ritmo"] {
+    break-inside: auto !important;
+  }
+
+  .informe [data-grafica="ritmo"] {
+    display: block !important;
+  }
+
+  .informe [data-grafica="ritmo"] > * + * {
+    margin-top: 6px;
+  }
+
+  .informe [data-grafica="ritmo"] [data-parte="dibujo"] {
+    break-inside: avoid;
+    break-after: avoid;
+  }
+
+  .informe [data-grafica="ritmo"] [data-parte="leyenda"] {
+    break-inside: avoid;
+  }
+
+  .informe [data-grafica="ritmo"] [data-parte="tabla"] {
+    overflow: visible !important;
+  }
+
+  .informe [data-grafica="ritmo"] [data-parte="tabla"] tbody > tr:nth-last-child(-n + 4) {
+    break-before: avoid;
+  }
+
+  .informe [data-grafica="ritmo"] figcaption {
+    break-before: avoid;
+    break-inside: avoid;
+  }
+
+  .h3,
+  .tomas > .recuadro {
+    break-after: avoid;
+  }
+
+  .cifras {
+    break-inside: avoid;
+  }
+
+  /* La prosa no deja una línea sola arriba ni abajo de una hoja. */
+  .informe p {
+    orphans: 3;
+    widows: 3;
+  }
+}
+
 /* pc-reglas-1.2: la carga y la comida previa (filas «qué · cuánto»), los pasos y el plan B. Enteras en una hoja. */
 .entera {
   break-inside: avoid;
