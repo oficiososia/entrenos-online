@@ -597,7 +597,16 @@ export interface InformeDeCarrera {
   entregado_at: string | null;
   /** Cuántas versiones DISTINTAS se le han entregado: «Actualizado» en Nexo = `entregas_n > 1`. */
   entregas_n: number;
+  /**
+   * (52) Lo que tiene delante lo ENTREGÓ EL SISTEMA al recibir su petición
+   * pública («Generar y entregar al recibir»), sin que su entrenador lo haya
+   * revisado: en vez de su firma, `TEXTO_SIN_REVISAR`. Solo `true` cuando lo es.
+   */
+  sin_revisar?: boolean;
 }
+
+/** (52) La línea que sustituye a la firma del entrenador en un plan entregado sin revisar (VALIDACION-DATOS §14; TEXTOS §2.4). */
+export const TEXTO_SIN_REVISAR = "Este plan se ha generado automáticamente y tu entrenador aún no lo ha revisado.";
 
 export const COLUMNAS_INFORME =
   "id, athlete_id, peticion_id, catalogo_id, carrera_id, fecha_carrera, version, estado, entradas, cifras, secciones, " +
@@ -713,6 +722,7 @@ export function informeDeFila(f: Record<string, unknown>): InformeDeCarrera {
     rechazo_motivo: texto(f.rechazo_motivo),
     entregado_at: texto(f.entregado_at),
     entregas_n: numero(f.entregas_n) ?? 0,
+    ...(f.sin_revisar === true ? { sin_revisar: true } : {}),
   };
 }
 

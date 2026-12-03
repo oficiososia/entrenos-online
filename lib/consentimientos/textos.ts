@@ -217,6 +217,16 @@ export const VERSIONES_CASILLA_PUBLICA: Record<TipoDeCasillaPublica, string> = {
   comunicaciones_entrenador: "pc-nexo-borrador-2026-11-30.1",
 };
 
+/**
+ * (52, 2-dic) La casilla de las condiciones cuando el formulario se enseña con
+ * «Generar y entregar al recibir» ENCENDIDO: el MISMO texto, otra versión,
+ * porque la información básica que dice haber leído es otra (dice que el plan
+ * puede llegar sin que el entrenador lo revise; TEXTOS §1.1). La prueba tiene
+ * que señalar cuál vio (RGPD 5.2 y 7.1). La base SOLO entrega sin revisar si la
+ * casilla es esta (`private.informe_auto_motivo`, migración 52: `pc-cond-auto-%`).
+ */
+export const VERSION_CASILLA_CONDICIONES_AUTO = "pc-cond-auto-borrador-2026-12-02.1";
+
 export const NOMBRE_CASILLA_PUBLICA: Record<TipoDeCasillaPublica, string> = {
   informe_carrera: "Condiciones del informe",
   comunicaciones_entrenador: "Avisos de Nexo",

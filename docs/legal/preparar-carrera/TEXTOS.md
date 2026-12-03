@@ -28,6 +28,13 @@
 > texto** (la información básica que dice haber leído es otra). Política `privacidad-2026-12-01.1`
 > y `terminos-2026-12-01.1` (se vuelve a pedir en Nexo).
 >
+> **Revisión del 2-dic-2026 («Generar y entregar al recibir», migración 52;
+> [`VALIDACION-DATOS.md`](VALIDACION-DATOS.md) §14).** Con el interruptor del entrenador encendido,
+> §1.1 enseña la variante de «Para qué» y «Perfil» de abajo, la casilla de las condiciones va con
+> **`pc-cond-auto-borrador-2026-12-02.1`** (mismo texto) y el enlace personal (§2.4) y el PDF dicen
+> «Este plan se ha generado automáticamente y tu entrenador aún no lo ha revisado» en lugar de su
+> firma. Política `privacidad-2026-12-02.1`; `terminos` no se vuelve a pedir.
+>
 > Marcas: ⚖️ **AB-nn** · 🟧 **DU-nn** · **[VERIFICAR]**.
 
 ## 1. En el formulario (primera capa)
@@ -54,6 +61,16 @@ de 72 horas sin confirmar y de «correos comerciales»).*
 | **Cuánto tiempo** | Hasta 30 días después de tu carrera, y nunca más de 12 meses. Avisos de Nexo: 12 meses o hasta que lo retires. |
 | **Tus derechos** | Desde tu enlace personal: ver y descargar tus datos, borrarlos y retirar Avisos de Nexo. Para corregir, oponerte o limitar, escribe a {CONTACTO}. Puedes reclamar ante la Agencia Española de Protección de Datos (aepd.es). |
 | **Más información** | [Política de privacidad › Preparar la carrera]({enlace a /privacidad#preparar-carrera}) |
+
+**Con «Generar y entregar al recibir» encendido (2-dic, migración 52)**, dos filas cambian (el resto, igual):
+
+| | |
+|---|---|
+| **Para qué** | Preparar tu plan para la carrera que eliges y dártelo en tu enlace personal. **Ahora mismo {RESPONSABLE} tiene activada la entrega automática**: si tienes 18 años o más, el plan se prepara solo (las cifras con reglas y parte del texto con inteligencia artificial, con las comprobaciones de siempre) y te llega en unos minutos **sin que él lo haya revisado**; puede revisarlo después y mandarte otra versión. Con menos de 18, lo revisa antes de dártelo. Si dejas marcada la casilla, lo actualizamos 7 días antes con la previsión del tiempo. {«mi hotel», el correo y Avisos de Nexo, como arriba} |
+| **Perfil** | Las cifras se adaptan a tu objetivo y a tu nivel. No se toma ninguna decisión automática que te afecte: que el plan llegue sin revisar no cambia eso, es una pauta que sigues o no. |
+
+Con esta variante, la casilla de las condiciones (§1.2) se guarda con la versión
+`pc-cond-auto-borrador-2026-12-02.1` (mismo texto): la base solo entrega sin revisar con esa.
 
 La fila «Para qué» lleva la frase del correo **solo** cuando exista la casilla (a), que hoy no se
 muestra (`VALIDACION-DATOS.md` §12.2). Resend no se nombra mientras no reciba datos (§12.7).
@@ -267,6 +284,13 @@ la persona ve su petición. Sustituye a la del 27-nov (enlace que iba en cada co
 >
 > Para corregir algo, oponerte o limitar el uso, escribe a {CONTACTO}. Te contestamos en un
 > mes como máximo (art. 12.3 del RGPD). Este enlace no se puede recuperar: guárdalo.
+
+**Con «Generar y entregar al recibir» (2-dic, migración 52).** Mientras se prepara solo (y los 10
+minutos tras pedir): **«Estoy preparando tu plan…»**, con «Aparecerá aquí en unos minutos, sin que
+{entrenador} lo haya revisado todavía.» (la página se vuelve a pedir sola cada 15 s). Ya listo, en vez
+de «{entrenador} lo ha revisado el {fecha}», **«Este plan se ha generado automáticamente y tu
+entrenador aún no lo ha revisado.»** (`TEXTO_SIN_REVISAR`), que el PDF repite en «Antes de usar» y
+en el cierre, donde iba «Lo he revisado y aprobado yo…».
 
 «Borrar todo» pide confirmación; borra la petición, el plan y el contacto de Avisos de Nexo
 (si no estaba verificado, se borra sin más; si lo estaba, la huella del correo pasa a la lista

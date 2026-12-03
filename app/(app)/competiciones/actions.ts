@@ -19,6 +19,7 @@ import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 
 import { requireCoach } from "@/lib/auth";
+import { cambiarEntregaAlRecibir, type EntregaAlRecibir } from "@/lib/preparacion-carrera/formulario-del-entrenador";
 import type { CandidatoDelHotel, PuntoDeReferencia } from "@/lib/preparacion-carrera/hotel/candidatos";
 import type { PlanoParaPintar } from "@/lib/preparacion-carrera/mapa/plano";
 import type { ModoD7 } from "@/lib/preparacion-carrera/motor/ciclo";
@@ -190,4 +191,17 @@ export async function rechazarAction(informeId: string, motivo: string): Promise
   await requireCoach();
   if (typeof motivo !== "string" || motivo.length > 500) return { ok: false, error: "El motivo es demasiado largo." };
   return tras(await rechazar(await cliente(), informeId, motivo), informeId);
+}
+
+/**
+ * (52) «Generar y entregar al recibir»: el entrenador enciende o apaga SU
+ * interruptor (la base solo deja el suyo: `formulario_publico_entregar_al_recibir`).
+ */
+export async function cambiarEntregaAlRecibirAction(activar: boolean): Promise<Resultado<EntregaAlRecibir>> {
+  await requireCoach();
+  if (typeof activar !== "boolean") return { ok: false, error: "Falta si lo enciendes o lo apagas." };
+  const r = await cambiarEntregaAlRecibir(await createClient(), activar);
+  if (!r) return { ok: false, error: "No se pudo cambiar." };
+  revalidatePath("/competiciones", "page");
+  return { ok: true, datos: r };
 }

@@ -35,6 +35,7 @@
 | **P-4** política | Redactada en §10 | Versión nueva, aviso en la app y aceptación del dueño |
 | **Formulario sin correo** (§12, 30-nov) | **Sin doble confirmación: lícito** para el informe (ninguna norma la exige; sin correo no hay entrega equivocada). **(a) «Avísame por correo»: NO** mientras no se envíe correo (5.1.c). **(b) «Avisos de Nexo» sin verificar: lícito guardarlo, NO enviar** hasta verificar (7.1) | (a) solo se **muestra** cuando haya enviador. (b) primer correo = petición de confirmación; sin verificar no sale nada comercial y el contacto muere con su petición. Resend, hoy **sin uso** |
 | **«Mi hotel»** (§13, 1-dic) | **Lícito** con 6.1.b, opcional, informado antes de escribir. Nominatim (Fundación OpenStreetMap, Reino Unido) es **destinatario** con sus propios fines, no encargado; transferencia con **adecuación** (art. 45) | Solo el punto a ~100 m, nunca el texto; «sin piso ni puerta»; no va a la IA; se busca solo si la petición sigue; nombrarlo en la primera capa y en la política; versión nueva de la política y de `terminos` |
+| **«Generar y entregar al recibir»** (§14, 2-dic) | **Lícito** con 6.1.b; **no** es art. 22 (pauta, no decisión) | Apagado por defecto; solo 18+ que **vio el aviso** antes de pedir (casilla propia); validación entera o no se entrega; sin la firma del entrenador, con la línea «sin revisar»; D-7 en `revisar`; tope diario; política `privacidad-2026-12-02.1` sin volver a pedir `terminos` |
 
 ## 1. AB-13 · Art. 22 y la D-7 que sale sola
 
@@ -732,3 +733,67 @@ por una aclaración que no les pide decidir nada iría contra la claridad (art. 
 concisa) y no añade garantía. Pruebas: `app/privacidad/page.test.tsx` (Nexo: la línea, junto a
 «Dónde te alojas», y la versión sin tocar) y `casillas-publicas.test.ts` (la línea y lo que promete,
 contra el código).
+
+## 14. «Generar y entregar al recibir» (2-dic-2026, migración 52)
+
+**La decisión del dueño.** Un interruptor por entrenador, **apagado por defecto**: encendido, la
+petición del formulario público se genera con la IA y se **entrega en el enlace personal sin que
+el entrenador la revise**, para que él pueda probar el flujo sin esperar. Lo enciende y lo apaga
+él en Competiciones («Entregar el plan nada más recibir la petición, sin revisarlo yo»).
+
+### Fuentes leídas hoy (2-dic)
+
+RGPD arts. 5.1.a, 5.1.d, 5.2, 7.1, 12.1, 13.1.c y 13.2.f, 22 y 25 (el texto de §0, sin reformas en
+vigor); considerando 71 y WP251 rev.01 (§1); LOPDGDD arts. 7 y 11 (§0); RIA art. 50.1, 50.2 y 50.4
+(texto de 2024; las fechas del 2026/1744 como en §7, **[VERIFICAR en el DO]** sigue abierto);
+Política de uso de Anthropic (12-11-2026: menores, §6). Una cita: RGPD 22.1, «una decisión basada
+únicamente en el tratamiento automatizado».
+
+### 14.1 Veredictos
+
+| Norma | Veredicto | Por qué y lo conservador que se elige |
+|---|---|---|
+| **22** (decisión solo automatizada) | **No aplica** | Lo mismo que la D-7 (§1): el plan es una **pauta** que la persona sigue o no; nadie decide con él nada sobre ella, ni le da o quita un derecho, un servicio o un acceso (C-634/21 *SCHUFA*: «decisión» es la que otro toma con el resultado). Que nadie revise el texto no lo convierte en decisión. Aun así se da lo que pediría el 22.3: **intervención humana** (el entrenador lo tiene en «Por revisar» y puede mandar otra versión al mismo enlace), **expresar su punto de vista** (el contacto del enlace) e información previa (13.2.f, aunque aquí no sea obligatoria). |
+| **5.1.a y 13.1.c** (lealtad, transparencia) | **Obliga a cambiar la primera capa y la política** | La primera capa y la política (punto 14) decían «tu entrenador lo revisa antes de dártelo»: con el interruptor encendido sería falso. Encendido, la página enseña la **variante** de «Para qué» (TEXTOS §1.1) que lo dice **antes** de pedir, y la política lo explica (§14.4). La firma en primera persona («Lo he revisado y aprobado yo…») **no** puede salir: en su lugar, «Este plan se ha generado automáticamente y tu entrenador aún no lo ha revisado» (`TEXTO_SIN_REVISAR`, `lib/preparacion-carrera/modelo.ts`, ESPEJO), arriba del plan en el enlace, en la tira «Antes de usar» del PDF (antes de cualquier cifra) y en el cierre, donde iba la firma; también en el A4 del entrenador. |
+| **5.2 y 7.1** (poder demostrarlo) | **Versión propia de la casilla** | La casilla dice «He leído la información básica»; con el interruptor encendido esa información es otra. Mismo texto, versión **`pc-cond-auto-borrador-2026-12-02.1`** (`VERSION_CASILLA_CONDICIONES_AUTO`), y la base **solo** entrega sin revisar si la casilla de la petición es esa variante (`private.informe_auto_motivo` → `sin_aviso`): nadie recibe un plan sin revisar sin que se le haya dicho antes. La variante sale de **lo que se le enseñó** (campo oculto de la página), no del interruptor en el momento de enviar. |
+| **6.1.b** (base) | **Sin cambios** | Sigue siendo preparar y dar el plan que pide; dárselo antes no es un fin nuevo (13.3 no aplica). |
+| **5.1.d y 25** (exactitud, protección por defecto) | **OK con las salvaguardas** | El riesgo es el **contenido** (EIPD R-02, R-03), ahora sin la red del entrenador. Por eso: las **cifras** salen siempre de las reglas (la IA no escribe cifras); cada sección de la IA pasa su **validador** o se queda con el texto de las reglas (`aplicarRedaccion`); encima, la **validación entera** de aprobar (`validacionFinal`): si algo no pasa, **no se entrega** y queda en borrador para él; lo entregado así deja la D-7 en **`revisar`** (nada más sale solo encima de algo que nadie ha revisado). Apagado por defecto (25.2). |
+| **Menores** (LOPDGDD 7; §6; Anthropic) | **Solo 18 o más** | Se extiende la decisión de §6 («IA solo con `adulto === true`»): con 14-17 la petición **espera al entrenador** como siempre (la base lo mira al abrir y al entregar: `menor`). Con menos de 14 no se puede pedir. |
+| **RIA 50.1 y 50.2** | **Igual que antes; el 50.2 sigue pendiente** | El informe ya dice que parte del texto lo redacta una IA (en la tira «Antes de usar», siempre a la vista). La marca legible por máquina del PDF/HTML (§7; cambio 9 de §11) **sigue pendiente**, como antes de esto. El **50.4** (texto publicado para informar al público de asuntos de interés público) **no aplica**: es un plan personal. |
+| **Gasto y abuso** (EIPD R-06, R-27) | **Tope diario** | `max_entregas_automaticas_dia` (10 por entrenador y día UTC, parámetro de la base), contado **al abrir** (también las que fallan) en un contador que no baja si la persona borra su petición; pasado, la petición espera. Encima, los topes de siempre del formulario (IP, global) y BotID. |
+
+### 14.2 Cómo se dispara (sin servicios de pago ni variables nuevas)
+
+Nexo, al guardar la petición, avisa a la app del entrenador **después de responder** (`after`) con
+un `POST /api/preparar-carrera/al-recibir` **firmado** (HMAC con una clave derivada del secreto
+`preparar_carrera` que ya tienen las dos apps; la firma ata el expediente y la hora, 5 min). Solo
+viaja el id del expediente. La base decide (`informe_auto_abrir`); la app del entrenador genera,
+valida y entrega con el secreto, sin sesión (`informe_auto_entregar`). Si el aviso no llega o algo
+falla, la petición queda en su bandeja con el motivo, como hoy: **nunca se pierde**. El historial
+dice que lo hizo el **sistema** (`por` null, motivo `entrega_automatica`) y la bandeja lo pone en
+«Por revisar» como «Entregado automáticamente · sin revisar».
+
+### 14.3 Lo que no se permite
+
+Nada se rechaza: con lo de arriba, la decisión es lícita. Lo que **no** se permite, a propósito:
+(1) que llegue sin revisar a quien no vio el aviso (la casilla de siempre) o a un menor; (2) que la
+firma del entrenador diga que lo revisó; (3) que la D-7 encima salga sola; (4) que un atleta de
+Nexo o un externo lo reciban así (solo la petición pública).
+
+### 14.4 ¿Versión nueva?
+
+- **Política de privacidad de Nexo: sí, `privacidad-2026-12-02.1`** (punto 14, «Entrega
+  automática»): el texto cambia, y lo de antes («lo revisa y lo aprueba él antes de que te llegue»)
+  ya no siempre es cierto (5.1.a).
+- **`terminos` (lo que Nexo vuelve a pedir al entrar): no.** A quien tiene cuenta no le cambia
+  nada (la entrega automática es solo del formulario público): no hay uso nuevo de sus datos (13.3),
+  y pedirle otra aceptación por algo que no le afecta iría contra la claridad (12.1), como en §13.9.
+- **Casilla de las condiciones: sí, solo en la variante** (`pc-cond-auto-borrador-2026-12-02.1`),
+  por 5.2 y 7.1 (§14.1). La de siempre no cambia.
+
+### 14.5 Lo que queda
+
+- El riesgo del contenido sin revisión (EIPD **R-29**) queda **bajo-medio**: aceptable para lo que
+  es, que el entrenador pruebe el flujo. Lo conservador: encenderlo para probar y **apagarlo** antes
+  de repartir el enlace a gente de verdad, o mirar «Por revisar» a diario mientras esté encendido.
+- La marca de IA legible por máquina en el PDF (§7), pendiente como antes.

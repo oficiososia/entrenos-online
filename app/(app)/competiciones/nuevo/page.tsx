@@ -107,7 +107,7 @@ async function NuevaVersion({ informeId }: { informeId: string }) {
       ‹ Informe
     </Link>
   );
-  const sinLoEntregado = !x || x.expediente.estado !== "listo" || !(x.fase === "entregado" || x.fase === "salio_sola");
+  const sinLoEntregado = !x || x.expediente.estado !== "listo" || !(x.fase === "entregado" || x.fase === "salio_sola" || x.fase === "sin_revisar");
   const guia = x?.expediente.tipo === "guia";
   const productos = x && !guia && !sinLoEntregado ? await leerCatalogoDeProductos(supabase) : null;
   const desde: DesdeLoEntregado | null = x && !sinLoEntregado

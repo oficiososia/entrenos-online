@@ -5,6 +5,7 @@
  * expediente; nada se guarda aparte. Puro. Lo usa `app/(app)/competiciones/[id]`.
  */
 import { viaDeLaEntrega } from "@/lib/preparacion-carrera/motor/bandeja";
+import { entregadaSinRevisar, generadaAlRecibir } from "@/lib/preparacion-carrera/motor/ciclo";
 import type { Enmienda, Entrega, Expediente, VersionLigera } from "@/lib/preparacion-carrera/motor/queries";
 
 import { MOTIVO, PREGUNTA, RESULTADO, ROTULOS_DE_RESPUESTA, VIA } from "./etiquetas";
@@ -58,6 +59,8 @@ export function filasDelHistorial(
   yo: string,
 ): FilaDelHistorial[] {
   const quien = (id: string | null) => (id === null ? "cron" : id === yo ? "tú" : (p.nombres[id] ?? "—"));
+  // (52) Lo que hizo el sistema al recibir la petición pública («Generar y entregar al recibir»): «sistema», no «cron».
+  const automatica = new Set(p.versiones.filter((v) => entregadaSinRevisar(v)).map((v) => v.n));
   const filas: FilaDelHistorial[] = [];
   const e = p.expediente;
   if (e.solicitado_at) filas.push({ clave: "sol", at: e.solicitado_at, quien: quien(e.solicitado_por), que: "Solicitada", version: null, detalle: e.origen === "nexo" ? "Nexo" : e.origen === "publica" ? "Pública" : "—" });
@@ -67,12 +70,17 @@ export function filasDelHistorial(
     filas.push({
       clave: `v${v.n}`,
       at: v.creada_at,
-      quien: quien(v.creada_por),
-      que: v.estado === "error" ? `${MOTIVO[v.motivo]} · error` : MOTIVO[v.motivo],
+      quien: generadaAlRecibir(v) ? "sistema" : quien(v.creada_por),
+      que: `${MOTIVO[v.motivo]}${generadaAlRecibir(v) ? " · al recibir" : ""}${v.estado === "error" ? " · error" : ""}`,
       version: v.n,
       detalle: [v.clima_origen === "prevision" ? "previsión" : v.clima_origen === "tipico" ? "típico" : null, v.modelo ?? null, coste].filter(Boolean).join(" · "),
     });
-    if (v.aprobada_at) filas.push({ clave: `a${v.n}`, at: v.aprobada_at, quien: quien(v.aprobada_por), que: v.aprobacion === "previa" ? "Aprobada (previa)" : "Aprobada", version: v.n, detalle: "" });
+    if (v.aprobada_at)
+      filas.push(
+        automatica.has(v.n)
+          ? { clave: `a${v.n}`, at: v.aprobada_at, quien: "sistema", que: "Aprobada sin revisar", version: v.n, detalle: "entrega automática" }
+          : { clave: `a${v.n}`, at: v.aprobada_at, quien: quien(v.aprobada_por), que: v.aprobacion === "previa" ? "Aprobada (previa)" : "Aprobada", version: v.n, detalle: "" },
+      );
     if (v.descartada_at) filas.push({ clave: `d${v.n}`, at: v.descartada_at, quien: quien(v.descartada_por), que: "Descartada", version: v.n, detalle: "" });
   }
   for (const en of p.enmiendas) {
@@ -87,11 +95,18 @@ export function filasDelHistorial(
     filas.push({
       clave: `x${en.id}`,
       at: en.at,
-      quien: quien(en.por),
+      quien: en.por === null && automatica.has(en.version_n) ? "sistema" : quien(en.por),
       que: `Entregada · ${enSuEnlace(en.canal) ? "En su enlace" : VIA[viaDeLaEntrega(en.canal, en.resultado)]}`,
       version: en.version_n,
       // El correo que mandó el entrenador ya lo dice el canal; el detalle, lo que falta: no hay prueba (migración 44).
-      detalle: enSuEnlace(en.canal) && en.resultado === "sin_proveedor" ? "" : en.resultado === "enviado_por_entrenador" ? "sin prueba de envío" : RESULTADO[en.resultado],
+      detalle:
+        en.por === null && automatica.has(en.version_n)
+          ? "entrega automática · sin revisar"
+          : enSuEnlace(en.canal) && en.resultado === "sin_proveedor"
+            ? ""
+            : en.resultado === "enviado_por_entrenador"
+              ? "sin prueba de envío"
+              : RESULTADO[en.resultado],
     });
   return filas.sort((a, b) => b.at.localeCompare(a.at));
 }

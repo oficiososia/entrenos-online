@@ -21,6 +21,30 @@ export interface FormularioDelEntrenador {
   encendido: boolean;
   /** El nombre con el que firma su formulario (`formularios_publicos.nombre`, la 50; lo da la 51). null si no tiene o la base aún no lo da: la guía cae al perfil. */
   nombre: string | null;
+  /**
+   * (52) «Generar y entregar al recibir»: su interruptor, cuántas se han
+   * generado solas hoy y el tope del día. Sin la 52 en la base, no viene: la
+   * pantalla no enseña el interruptor.
+   */
+  alRecibir?: EntregaAlRecibir;
+}
+
+/** (52) El interruptor «Generar y entregar al recibir» de un entrenador, con la cuenta de hoy y su tope. */
+export interface EntregaAlRecibir {
+  activo: boolean;
+  hoy: number;
+  tope: number;
+}
+
+/** (52) Lo de la base → `EntregaAlRecibir`; null si no tiene la forma. Puro. */
+export function entregaAlRecibirDe(v: unknown, claves = { activo: "entregar_al_recibir", hoy: "automaticas_hoy", tope: "tope_automaticas" }): EntregaAlRecibir | null {
+  if (!v || typeof v !== "object") return null;
+  const r = v as Record<string, unknown>;
+  const n = (x: unknown) => (typeof x === "number" && Number.isInteger(x) && x >= 0 ? x : null);
+  const hoy = n(r[claves.hoy]);
+  const tope = n(r[claves.tope]);
+  if (typeof r[claves.activo] !== "boolean" || hoy === null || tope === null) return null;
+  return { activo: r[claves.activo] as boolean, hoy, tope };
 }
 
 export interface ClienteConRpc {
@@ -33,7 +57,8 @@ export function formularioDeFila(v: unknown): FormularioDelEntrenador | null {
   const r = v as Record<string, unknown>;
   if (typeof r.slug !== "string" || !FORMA_DEL_ENTRENADOR.test(r.slug)) return null;
   const nombre = typeof r.nombre === "string" ? r.nombre.trim() : "";
-  return { slug: r.slug, encendido: r.encendido === true, nombre: nombre || null };
+  const alRecibir = entregaAlRecibirDe(r);
+  return { slug: r.slug, encendido: r.encendido === true, nombre: nombre || null, ...(alRecibir ? { alRecibir } : {}) };
 }
 
 /**
@@ -63,4 +88,20 @@ export function enlaceDelFormularioPublico(
   if (!formulario?.encendido || !base) return null;
   const ruta = rutaDelFormularioPublico(formulario.slug, clave);
   return ruta ? enlaceDelFormulario(`${base.trim().replace(/\/+$/, "")}${ruta}`) : null;
+}
+
+/** (52) La RPC con la que el entrenador lee o cambia SU interruptor (`formulario_publico_entregar_al_recibir`). */
+export const RPC_ENTREGA_AL_RECIBIR = "formulario_publico_entregar_al_recibir";
+
+/**
+ * (52) Enciende o apaga SU «Generar y entregar al recibir» (con su sesión: la
+ * base solo deja el suyo). null si no tiene formulario o la base no la tiene.
+ */
+export async function cambiarEntregaAlRecibir(cliente: ClienteConRpc, activar: boolean): Promise<EntregaAlRecibir | null> {
+  const { data, error } = await cliente.rpc(RPC_ENTREGA_AL_RECIBIR, { p_activar: activar });
+  if (error) {
+    console.error("[preparacion.entrega_al_recibir]", error.code ?? "");
+    return null;
+  }
+  return entregaAlRecibirDe(data, { activo: "entregar_al_recibir", hoy: "hoy", tope: "tope" });
 }

@@ -119,11 +119,12 @@ import {
   TEXTO_DEL_NEOPRENO,
   type FilaDeLaNormativa,
 } from "@/lib/preparacion-carrera/material";
-import type {
-  CifrasDelInforme,
-  FotoDeLaCarrera,
-  RespuestasDelFormulario,
-  SeccionDelInforme,
+import {
+  TEXTO_SIN_REVISAR,
+  type CifrasDelInforme,
+  type FotoDeLaCarrera,
+  type RespuestasDelFormulario,
+  type SeccionDelInforme,
 } from "@/lib/preparacion-carrera/modelo";
 import {
   disciplinaDe,
@@ -198,6 +199,11 @@ export interface DatosDelInformePersonal {
   fecha: string | null;
   /** AAAA-MM-DD: a qué día cuentan «los días para la salida» (la aprobación o hoy). */
   hoy: string;
+  /**
+   * (52) La entregó el SISTEMA al recibir la petición pública, sin revisar
+   * (`entregadaSinRevisar`): sin la firma del entrenador, con `TEXTO_SIN_REVISAR`.
+   */
+  sinRevisar?: boolean;
   /** El nombre del atleta o la etiqueta del externo; null en una petición pública (el entrenador no lo ve). */
   para: string | null;
   /** Quién lo prepara (el nombre del entrenador o su club). */
@@ -448,10 +454,12 @@ function AntesDeUsar({
   fecha,
   normativa,
   conIa,
+  sinRevisar = false,
 }: {
   fecha: string;
   normativa: string | null;
   conIa: boolean;
+  sinRevisar?: boolean;
 }) {
   return (
     <aside className="antes" aria-label="Antes de usar este informe">
@@ -459,6 +467,11 @@ function AntesDeUsar({
         <ShieldAlert size={18} strokeWidth={2.25} /> Antes de usar este informe
       </h2>
       <ul>
+        {sinRevisar ? (
+          <li data-sin-revisar>
+            <strong>{TEXTO_SIN_REVISAR}</strong>
+          </li>
+        ) : null}
         <li>
           Es una <strong>pauta orientativa general</strong> para la carrera que
           elegiste, preparada a partir de consensos científicos publicados
@@ -1556,15 +1569,18 @@ export function InformeCarrera({
           fecha={fecha}
           normativa={carrera.normativa_url}
           conIa={conIa}
+          sinRevisar={datos.sinRevisar === true}
         />
         {privacidad ? <PrivacidadDelExterno lineas={privacidad} /> : null}
         <footer className="pie">
           <div className="pie-linea">
             <span>
               Versión {datos.version}
-              {datos.fecha
-                ? ` · aprobada el ${fmtFecha(datos.fecha, true, false)}`
-                : ""}
+              {datos.sinRevisar
+                ? " · generada automáticamente, sin revisar"
+                : datos.fecha
+                  ? ` · aprobada el ${fmtFecha(datos.fecha, true, false)}`
+                  : ""}
               {cifras.clima
                 ? ` · ${cifras.clima.origen === "prevision" ? "con la previsión del tiempo" : "con el tiempo típico del mes"}`
                 : ""}
@@ -1653,7 +1669,10 @@ export function InformeCarrera({
             {/* La firma, antes de las fuentes: sola tras ellas acababa en una hoja casi vacía (juicio 29-nov, medido en el PDF de Carla). */}
             {/* Firma él, en primera persona (C5: su voz); el logo, en el tono para fondo Noche. */}
             <div className="firma">
-              {datos.entrenador ? (
+              {/* (52) Sin revisar: nunca su firma en primera persona; la línea que lo dice. */}
+              {datos.sinRevisar ? (
+                <p className="firma-voz" data-firma="sin-revisar">{TEXTO_SIN_REVISAR}</p>
+              ) : datos.entrenador ? (
                 <p className="firma-voz">
                   {datos.fecha
                     ? `Lo he revisado y aprobado yo el ${fmtFecha(datos.fecha, true, false)}. `

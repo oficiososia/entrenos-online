@@ -38,6 +38,7 @@ export const FASE: Record<FaseDeLaBandeja, string> = {
   aprobado: "Aprobado",
   entregado: "Entregado",
   salio_sola: "Salió sola",
+  sin_revisar: "Entregado automáticamente · sin revisar",
   rechazado: "Rechazado",
 };
 

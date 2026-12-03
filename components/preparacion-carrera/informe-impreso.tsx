@@ -22,7 +22,7 @@ import {
   textoDelEvento,
   TITULOS_DE_SECCION,
 } from "@/lib/preparacion-carrera/informe";
-import type { ClaveDeSeccion, FotoDeLaCarrera, InformeDeCarrera, SeccionDelInforme, Tramo, TramoDelRecorrido } from "@/lib/preparacion-carrera/modelo";
+import { TEXTO_SIN_REVISAR, type ClaveDeSeccion, type FotoDeLaCarrera, type InformeDeCarrera, type SeccionDelInforme, type Tramo, type TramoDelRecorrido } from "@/lib/preparacion-carrera/modelo";
 import { tituloDelPlano, type PlanoParaPintar } from "@/lib/preparacion-carrera/mapa/plano";
 import { estaVisible } from "@/lib/preparacion-carrera/motor/secciones";
 import { avisosDeLaCafeina, hayTomasQuePintar, loQueLleva, textoDeLoQueLleva } from "@/lib/preparacion-carrera/pintar-tomas";
@@ -193,6 +193,12 @@ export function InformeImpreso({ informe, privacidadHref = "/privacidad#preparar
           <span className={s.descargoSiempre}>
             <span>Pauta orientativa: no es consejo médico.</span>
             <span>{conIa ? "Parte del texto lo ha redactado una IA: puede contener errores." : "El texto sale de reglas fijas: puede contener errores."}</span>
+            {/* (52) Entregado por el sistema al recibir la petición: dicho antes de cualquier cifra, siempre a la vista. */}
+            {informe.sin_revisar ? (
+              <span data-sin-revisar>
+                <strong>{TEXTO_SIN_REVISAR}</strong>
+              </span>
+            ) : null}
           </span>
         }
       >
@@ -609,7 +615,12 @@ export function InformeImpreso({ informe, privacidadHref = "/privacidad#preparar
         <p className={s.fuente}>
           Referencias: {referenciasDeLasReglas().join(" · ")}. Fuentes de la carrera: {[...new Set(Object.values(fuentes))].slice(0, 6).join(" · ") || "web oficial"}.
         </p>
-        {entrenador ? (
+        {/* (52) Sin revisar: nunca la firma en primera persona del entrenador; la línea que lo dice. */}
+        {informe.sin_revisar ? (
+          <p className={s.firma} data-firma="sin-revisar">
+            {TEXTO_SIN_REVISAR}
+          </p>
+        ) : entrenador ? (
           <p className={s.firma} data-firma>
             Lo he revisado y aprobado yo. Si algo no te cuadra, escríbeme antes de la carrera. <strong>{entrenador}</strong>
           </p>

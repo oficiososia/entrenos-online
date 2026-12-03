@@ -10,7 +10,7 @@ import { politicaPrivacidadUrl } from "@/lib/intervals/oauth";
 import { todayIso } from "@/lib/periodization/utils";
 import { nombreVisibleDelEntrenador } from "@/lib/preparacion-carrera/guia-carrera";
 import { leerMapasDeLaFila } from "@/lib/preparacion-carrera/mapa/mapa-base-queries";
-import { versionVigente } from "@/lib/preparacion-carrera/motor/ciclo";
+import { entregadaSinRevisar, versionVigente } from "@/lib/preparacion-carrera/motor/ciclo";
 import { leerExpediente, leerVersion, type VersionEntera } from "@/lib/preparacion-carrera/motor/queries";
 import { estructuraDe } from "@/lib/preparacion-carrera/motor/servidor";
 import { createClient } from "@/lib/supabase/server";
@@ -70,6 +70,8 @@ export default async function ImprimirPage({ params }: { params: Promise<{ id: s
           respuestas: final.entradas.respuestas ?? {},
           version: vigente.n,
           fecha: version.aprobada_at?.slice(0, 10) ?? null,
+          // (52) La entregó el sistema al recibir: sin su firma, con la línea de «sin revisar».
+          sinRevisar: entregadaSinRevisar(vigente),
           hoy: version.aprobada_at?.slice(0, 10) ?? todayIso(),
           para: d.tipo === "atleta" || d.tipo === "externo" ? d.nombre : null,
           entrenador: nombreVisibleDelEntrenador((await getCurrentProfile())?.display_name, user.email),

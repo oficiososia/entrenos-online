@@ -241,3 +241,15 @@ huella). Hoy no se manda ningún correo. Validación legal en
 **Regla nueva para el futuro enviador** (Resend, hoy sin uso): nada comercial a un contacto de
 «Avisos de Nexo» con `correo_verificado_at` NULL; el primer correo es la confirmación; descartar
 `@sin-correo.invalid`; ningún correo lleva el enlace personal.
+
+## 8. Nota del 2-dic-2026: «Generar y entregar al recibir» (migración 52)
+
+Con el interruptor del entrenador encendido, Nexo avisa a la app del entrenador al guardar una
+petición (`POST /api/preparar-carrera/al-recibir`, `after`). Lo que lo protege:
+
+| Riesgo | Medida | Prueba |
+|---|---|---|
+| Alguien llama a la ruta para gastar IA | Firma HMAC (clave derivada de `PREPARAR_CARRERA_DB_SECRET`, que ya tienen las dos apps; sin variables nuevas) que ata el expediente y la hora (±5 min); sin ella, 401. Aunque la falsificara, la base decide TODO (`informe_auto_abrir`: interruptor y formulario encendidos, adulto, aviso visto, primera versión) y una segunda llamada da `ya_empezado` | `firma-al-recibir.test.ts`; `al-recibir-de-punta-a-punta.test.tsx` (la ruta) |
+| Gasto desbocado | Tope por entrenador y día (`max_entregas_automaticas_dia`, 10) contado al abrir en un contador que no baja al borrar la petición; encima, los topes del formulario | `migracion-generar-al-recibir.test.ts` §2 |
+| Las RPC con el cliente sin sesión | `informe_auto_abrir` / `informe_auto_entregar` solo con el secreto (`assert_webhook_secret`); el entrenador solo cambia SU interruptor (`formulario_publico_entregar_al_recibir`, sesión) | `migracion-generar-al-recibir.test.ts` §1 y §3 |
+| Datos en el aviso o en los registros | Solo viaja el id del expediente; los registros llevan ids y claves, nunca respuestas ni textos (G-01) | `entrega-automatica.test.ts` (Nexo) |

@@ -42,11 +42,11 @@ function origen(f: FilaDeLaBandeja): string {
 
 /** En rojo solo lo que se rehace a D-7 (una guía, `sin_d7`, no: sus días van en neutro). */
 const urgente = (f: FilaDeLaBandeja) =>
-  aplicaLaD7(f.tipo, f.d7_modo, f.entregado_at !== null) && f.dias !== null && f.dias >= 0 && f.dias <= 7 && f.fase !== "entregado" && f.fase !== "salio_sola" && f.fase !== "rechazado";
+  aplicaLaD7(f.tipo, f.d7_modo, f.entregado_at !== null) && f.dias !== null && f.dias >= 0 && f.dias <= 7 && f.fase !== "entregado" && f.fase !== "salio_sola" && f.fase !== "sin_revisar" && f.fase !== "rechazado";
 
 function varianteDeFase(f: FilaDeLaBandeja["fase"]): "default" | "secondary" | "outline" | "destructive" {
   if (f === "error") return "destructive";
-  if (f === "d7_por_revisar" || f === "en_revision" || f === "borrador") return "default";
+  if (f === "d7_por_revisar" || f === "en_revision" || f === "borrador" || f === "sin_revisar") return "default";
   if (f === "entregado" || f === "salio_sola") return "secondary";
   return "outline";
 }

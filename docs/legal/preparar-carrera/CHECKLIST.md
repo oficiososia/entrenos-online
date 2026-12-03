@@ -189,6 +189,7 @@ Coste: unos cuantos que no confirmen. Se acepta.
 | H-08 | Ajustes de la API: `store: false` en cada llamada; organización con compartir datos **apagado**. **Desde el 28-nov la IA de estas tareas es Anthropic** (DU-14): su API no tiene `store`; lo que retiene, por su política y el contrato (J-09). El chat va en bucle propio, sin los hilos de mensajes del servidor | RGPD 28.3, 32 | Producto · Dueño (panel) | **Sí** |
 | H-09 | El entrenador revisa plantillas y una muestra de 10 informes de carreras distintas (corta, media, maratón, triatlón largo, calor) | EIPD R-02; DU-12 | Dueño | **Sí** |
 | H-10 | Sin marcas comerciales de productos ni declaraciones de salud de alimentos | Reglamento (CE) 1924/2006 | Producto | No |
+| H-11 | **«Generar y entregar al recibir»** (2-dic, migración 52): apagado por defecto; solo petición pública de **18 o más** que vio la primera capa que lo dice (casilla `pc-cond-auto-…`); la validación entera de aprobar o se queda en borrador; sin la firma del entrenador, con `TEXTO_SIN_REVISAR`; D-7 en `revisar`; tope diario `max_entregas_automaticas_dia`; en «Por revisar» | RGPD 5.1.a, 5.2, 7.1, 13, 22, 25; EIPD R-29; `VALIDACION-DATOS.md` §14 | Producto · Dueño | No (encenderlo con gente de verdad, solo mirando «Por revisar» a diario) |
 
 ### I. Conservación y purga
 
@@ -242,3 +243,4 @@ Coste: unos cuantos que no confirmen. Se acepta.
 | M-03 | Comprobar que sin la casilla comercial no entra en la lista y con ella sí ~~tras confirmar~~ (**30-nov:** entra **sin verificar** y no recibe nada comercial; con menos de 18 la base la rechaza) | Producto |
 | M-04 | Un agente que intente **tumbar** lo anterior (sin escribir), y su informe | Producto |
 | M-05 | Visto bueno del abogado a AB-01, AB-02, AB-04, AB-05, AB-11 y AB-12 | Abogado |
+| M-06 | Con «Generar y entregar al recibir» encendido: pedir como adulto (llega sola, «sin revisar», sin su firma), como 14-17 (espera) y con el tope lleno (espera); apagarlo y ver que la siguiente espera. En local, con la IA de mentira: `lib/preparacion-carrera/motor/al-recibir-de-punta-a-punta.test.tsx` | Producto · Dueño |

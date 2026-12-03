@@ -1,12 +1,15 @@
 import Link from "next/link";
 
 import { Bandeja } from "@/components/competiciones/bandeja";
+import { EntregaAlRecibirDelEntrenador } from "@/components/competiciones/entrega-al-recibir";
 import { CabeceraDeCompeticiones } from "@/components/competiciones/cabecera";
 import { GRUPO } from "@/components/competiciones/etiquetas";
 import { Button } from "@/components/ui/button";
 import { PrevisionesPendientes } from "@/components/competiciones/previsiones-pendientes";
 import { ConmutadorDeEnlaces } from "@/components/ui/conmutador-de-enlaces";
 import { requireCoachPage } from "@/lib/auth";
+import { athleteAppUrl } from "@/lib/intervals/oauth";
+import { leerFormularioDelEntrenador } from "@/lib/preparacion-carrera/formulario-del-entrenador";
 import { todayIso } from "@/lib/periodization/utils";
 import { leerBandeja } from "@/lib/preparacion-carrera/motor/queries";
 import { cuentasPorGrupo, type GrupoDeLaBandeja } from "@/lib/preparacion-carrera/motor/bandeja";
@@ -24,11 +27,13 @@ const GRUPOS: GrupoDeLaBandeja[] = ["por_revisar", "solicitados", "aprobados", "
 export const maxDuration = 300;
 
 export default async function CompeticionesPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  await requireCoachPage();
+  const user = await requireCoachPage();
   const raw = await searchParams;
   const pedida = Array.isArray(raw.vista) ? raw.vista[0] : raw.vista;
   const hoy = todayIso();
-  const r = await leerBandeja(await createClient(), hoy);
+  const supabase = await createClient();
+  // (52) Su enlace público y «Generar y entregar al recibir»: sin formulario (o sin la 52 en la base), no sale.
+  const [r, formulario] = await Promise.all([leerBandeja(supabase, hoy), leerFormularioDelEntrenador(supabase, user.id)]);
   const filas = r.ok ? r.datos : [];
   const cuentas = cuentasPorGrupo(filas);
   const grupo: GrupoDeLaBandeja = GRUPOS.includes(pedida as GrupoDeLaBandeja)
@@ -63,6 +68,13 @@ export default async function CompeticionesPage({ searchParams }: { searchParams
         </p>
       ) : (
         <div className="flex flex-col gap-3">
+          {formulario?.alRecibir ? (
+            <EntregaAlRecibirDelEntrenador
+              enlace={`${athleteAppUrl().replace(/^https?:\/\//, "")}/preparar/${formulario.slug}/…`}
+              encendido={formulario.encendido}
+              inicial={formulario.alRecibir}
+            />
+          ) : null}
           <PrevisionesPendientes filas={filas} hoy={hoy} />
           <ConmutadorDeEnlaces
             etiqueta="Bandeja"

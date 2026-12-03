@@ -20,6 +20,8 @@ export const GRUPO_DE_LA_FASE: Record<FaseDeLaBandeja, Exclude<GrupoDeLaBandeja,
   aprobado: "aprobados",
   entregado: "entregados",
   salio_sola: "entregados",
+  // (52) Entregada sin revisar: ya la tiene la persona, pero le toca al entrenador mirarla.
+  sin_revisar: "por_revisar",
   rechazado: null,
 };
 
@@ -27,14 +29,15 @@ export const GRUPO_DE_LA_FASE: Record<FaseDeLaBandeja, Exclude<GrupoDeLaBandeja,
 const PRIORIDAD_DE_LA_FASE: Record<FaseDeLaBandeja, number> = {
   d7_por_revisar: 0,
   error: 1,
-  en_revision: 2,
-  borrador: 3,
-  generando: 4,
-  solicitado: 5,
-  aprobado: 6,
-  entregado: 7,
-  salio_sola: 8,
-  rechazado: 9,
+  sin_revisar: 2,
+  en_revision: 3,
+  borrador: 4,
+  generando: 5,
+  solicitado: 6,
+  aprobado: 7,
+  entregado: 8,
+  salio_sola: 9,
+  rechazado: 10,
 };
 
 /**

@@ -108,7 +108,11 @@ export function textoDelFallo(codigo: string | null | undefined): string {
 
 /* ── La fase de la bandeja (derivada) ────────────────────────────────────── */
 
-/** §3.1, más «salió sola» (entregada con visto bueno previo) y «rechazado» (D12). */
+/**
+ * §3.1, más «salió sola» (entregada con visto bueno previo), «rechazado» (D12)
+ * y «sin revisar» (migración 52: la entregó el sistema al recibir la petición
+ * pública, con el interruptor del entrenador; le toca revisarla).
+ */
 export const FASES_DE_LA_BANDEJA = [
   "solicitado",
   "generando",
@@ -118,6 +122,7 @@ export const FASES_DE_LA_BANDEJA = [
   "aprobado",
   "entregado",
   "salio_sola",
+  "sin_revisar",
   "rechazado",
   "error",
 ] as const;
@@ -143,6 +148,18 @@ export interface VersionParaLaFase {
   /** Para dar por perdida la que sigue `generando` (`estaColgada`); sin ella, no se da. */
   creada_at?: string | null;
 }
+
+/**
+ * (52) ¿La APROBÓ Y ENTREGÓ EL SISTEMA, sin que la revisara el entrenador?
+ * «Generar y entregar al recibir» (`informe_auto_entregar`) es el único camino
+ * que deja una versión que no es la de D-7 aprobada `previa` (la base lo ata con
+ * el CHECK `informes_carrera_versiones_automatica`). Se deriva de columnas de
+ * siempre: la bandeja no depende de que la 52 esté pegada.
+ */
+export const entregadaSinRevisar = (v: Pick<VersionParaLaFase, "motivo" | "aprobacion">): boolean => v.motivo !== "d7" && v.aprobacion === "previa";
+
+/** (52) ¿La abrió el SISTEMA al recibir la petición pública? Sin autor y no es la D-7 (la única otra sin autor). */
+export const generadaAlRecibir = (v: { motivo: MotivoDeVersion; creada_por: string | null }): boolean => v.creada_por === null && v.motivo !== "d7";
 
 const ABIERTAS: readonly EstadoDeVersion[] = ["generando", "borrador", "en_revision", "error"];
 
@@ -204,7 +221,11 @@ export function faseDeLaBandeja(e: ExpedienteParaLaFase, versiones: readonly Ver
   const vigente = versionVigente(versiones);
   const cerrado = [e.entregado_at, e.aprobado_at, vigente?.aprobada_at].filter((x): x is string => !!x).sort().at(-1) ?? null;
   if (pedido && (!cerrado || pedido > cerrado)) return "solicitado";
-  if (vigente) return vigente.estado === "aprobada" ? "aprobado" : vigente.aprobacion === "previa" ? "salio_sola" : "entregado";
+  if (vigente) {
+    if (vigente.estado === "aprobada") return "aprobado";
+    if (entregadaSinRevisar(vigente)) return "sin_revisar";
+    return vigente.aprobacion === "previa" ? "salio_sola" : "entregado";
+  }
   if (e.estado === "listo") return "entregado";
   return "solicitado";
 }

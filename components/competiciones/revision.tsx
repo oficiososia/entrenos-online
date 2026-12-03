@@ -78,7 +78,7 @@ import type { ParametroEditable } from "@/lib/preparacion-carrera/motor/servidor
 import type { PlanoParaPintar } from "@/lib/preparacion-carrera/mapa/plano";
 import type { PlanDelInforme } from "@/lib/preparacion-carrera/plan";
 import { cn } from "@/lib/utils";
-import { textoDelFallo } from "@/lib/preparacion-carrera/motor/ciclo";
+import { entregadaSinRevisar, textoDelFallo } from "@/lib/preparacion-carrera/motor/ciclo";
 
 import {
   BLOQUE_DE_CIFRAS,
@@ -915,6 +915,8 @@ export function Revision({
         respuestas: w.respuestas,
         version: w.n,
         fecha: null,
+        // (52) Aprobada y entregada por el sistema al recibir: su papel va sin la firma del entrenador.
+        sinRevisar: datos.versiones.some((x) => x.n === w.n && (x.estado === "aprobada" || x.estado === "entregada") && entregadaSinRevisar(x)),
         hoy: datos.hoy,
         para: datos.para,
         entrenador: datos.entrenador,
@@ -957,7 +959,7 @@ export function Revision({
   const aprobada = v?.estado === "aprobada";
   const entregadaVista = v?.estado === "entregada" && datos.entregada === v.n;
   // «Nueva versión» de lo entregado (30-nov): sin nada abierto encima; lo entregado sigue hasta entregar la nueva.
-  const nuevaVersion = entregadaVista && (datos.fase === "entregado" || datos.fase === "salio_sola");
+  const nuevaVersion = entregadaVista && (datos.fase === "entregado" || datos.fase === "salio_sola" || datos.fase === "sin_revisar");
   // «Entregar ▸» solo si hay algo más que el PDF (el PDF ya tiene su botón en la barra).
   const hayOtroCanal = datos.canales.some((c) => c.disponible && c.canal !== "pdf");
   const conPdf = datos.canales.some((c) => c.disponible && c.canal === "pdf");
@@ -1389,7 +1391,7 @@ export function Revision({
           <span className="text-sm tabular-nums text-muted-foreground">
             {fmtDiaCorto(datos.carrera.fecha, datos.hoy)}
             {datos.dias !== null && datos.dias >= 0 ? (
-              <DiasQueFaltan dias={datos.dias} d7Aplica={datos.d7Aplica} urge={datos.dias <= 7 && datos.fase !== "entregado" && datos.fase !== "salio_sola"} />
+              <DiasQueFaltan dias={datos.dias} d7Aplica={datos.d7Aplica} urge={datos.dias <= 7 && datos.fase !== "entregado" && datos.fase !== "salio_sola" && datos.fase !== "sin_revisar"} />
             ) : null}
           </span>
           <Badge variant="outline">{FASE[datos.fase]}</Badge>

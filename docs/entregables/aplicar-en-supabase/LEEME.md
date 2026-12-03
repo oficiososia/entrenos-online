@@ -456,6 +456,20 @@ Pega UNO A UNO, en este orden, y comprueba que cada uno acaba sin error antes de
    `supabase/migrations/20261202090000_nombre_en_la_guia.sql`; probada en PGlite
    (`lib/preparacion-carrera/migracion-nombre-del-formulario.test.ts`, bloque 5).
 
+52. `52-generar-al-recibir.sql` — «GENERAR Y ENTREGAR AL RECIBIR» (2-dic). Un interruptor POR ENTRENADOR,
+   apagado por defecto (`formularios_publicos.entregar_al_recibir`), que él cambia en Competiciones
+   (`formulario_publico_entregar_al_recibir`). Encendido, una petición pública de un ADULTO que vio el aviso (casilla
+   `pc-cond-auto-…`) se genera y se entrega en su enlace sin revisar: `informe_auto_abrir` / `informe_auto_entregar`
+   (solo con el secreto `preparar_carrera`), tope diario `max_entregas_automaticas_dia` (10) en
+   `private.informes_automaticas`, historial (`informes_carrera_versiones.automatica`,
+   `informes_carrera_entregas.motivo = entrega_automatica`), D-7 en `revisar`. Reemplaza
+   `formulario_publico_del_entrenador` (la 51), `informe_publico_formulario` (la 50) y `peticion_informe_ver` (la 41)
+   con dos campos más cada una. Solo añade, crea y reemplaza: vale por el MCP; se puede pegar dos veces. **VA DESPUÉS
+   DE LA 51 y ANTES de desplegar las dos apps** (con el código nuevo y sin ella, el interruptor no sale y nada se
+   entrega solo). Copia idéntica: `supabase/migrations/20261202120000_generar_al_recibir.sql`; probada en PGlite
+   (`lib/preparacion-carrera/migracion-generar-al-recibir.test.ts` y, de punta a punta con la IA de mentira,
+   `lib/preparacion-carrera/motor/al-recibir-de-punta-a-punta.test.tsx`). Legal: `docs/legal/preparar-carrera/VALIDACION-DATOS.md` §14.
+
 Ya aplicada (no repetir): `20261108130000_metas_mensuales_grupo.sql` (metas mensuales).
 
 Después: desplegar la app del entrenador (`entrenos-online`) — el cron que OTORGA las insignias vive ahí.

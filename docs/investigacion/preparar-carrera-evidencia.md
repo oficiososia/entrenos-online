@@ -262,6 +262,9 @@ se pudo leer (403). Jeukendrup y Burke dicen «~1 h» sin dar el corte. **Parám
   competition when exercise duration exceeds **60 minutes**».
 - ⚠️ La horquilla «1–4 g/kg, **1–4 h antes**» que circula atribuida a la ACSM 2016 **no se pudo
   verificar** (texto completo inaccesible). Se usa la de la DGE.
+  **Actualización 2-12-2026: verificada** en la reimpresión de Dietitians of Canada (ref. 3): «1-4 g/kg
+  consumed 1-4 h before exercise», más de 60 min. La ampliación de la carga personalizada vive en
+  [`carga-de-hidratos-personalizada.md`](carga-de-hidratos-personalizada.md).
 - **Grasa, proteína y fibra, a la baja en esa comida:** en medio Ironman, quien vomitó o tuvo ganas
   había tomado **más grasa y proteína**, y **todos** los que tuvieron calambres intestinales habían comido
   **fibra** en la comida previa, frente al 10 % de los que no (Rehrer 1992, n = 55, observacional).
@@ -857,7 +860,11 @@ en sesiones <60 min). Y añade:
    *J Sports Sci* 29(Suppl 1):S17–S27. DOI 10.1080/02640414.2011.585473.
 3. Thomas DT, et al. (2016). American College of Sports Medicine Joint Position
    Statement. Nutrition and Athletic Performance. *Med Sci Sports Exerc* 48(3):543–568.
-   DOI 10.1249/MSS.0000000000000852. **(No leído; cifras vía Morton 2026.)**
+   DOI 10.1249/MSS.0000000000000852. **(No leído; cifras vía Morton 2026.)** **Actualización 2-12-2026:**
+   leída la tabla 1 y el apartado del glucógeno en la reimpresión íntegra de Dietitians of Canada
+   (<https://www.dietitians.ca/DietitiansOfCanada/media/Documents/Resources/noap-position-paper.pdf>):
+   carga «36-48 h of 10-12 g/kg BW per 24 h» (>90 min); comida previa «1-4 g/kg consumed 1-4 h
+   before» (>60 min); en carrera «< 45 min: Not needed». Ver `carga-de-hidratos-personalizada.md`.
 4. Morton JP, Fell JM, Gonzalez JT, Hearris MA, Podlogar T, Pugh JN, Wallis GA (2026). From
    Metabolism to Medals: Contemporary Perspectives and Revisiting Carbohydrate Guidelines for Fueling
    Endurance Athletes during Exercise. *J Nutr* 156(5):101442. DOI 10.1016/j.tjnut.2026.101442.
@@ -1127,6 +1134,72 @@ en sesiones <60 min). Y añade:
     environmental conditions on marathon running performance in men competing in Boston Marathon from
     1897 to 2018. *Int J Environ Res Public Health* 16(4):614. DOI 10.3390/ijerph16040614.
     **(Para el orden de magnitud: +19 s por km/h de viento diario, todas las direcciones mezcladas.)**
+
+**Carga personalizada** (añadido el 02-12-2026 para `carga-de-hidratos-personalizada.md`)
+
+88. Sherman WM, Costill DL, Fink WJ, Miller JM (1981). Effect of exercise-diet manipulation on muscle
+    glycogen and its subsequent utilization during performance. *Int J Sports Med* 2(2):114–118.
+    DOI 10.1055/s-2008-1034594. **(Resumen: 207, 203 y 159 mmol/kg; sin cambio en 20,9 km.)**
+89. Fairchild TJ, Fletcher S, Steele P, Goodman C, Dawson B, Fournier PA (2002). Rapid carbohydrate
+    loading after a short bout of near maximal-intensity exercise. *Med Sci Sports Exerc*
+    34(6):980–986. DOI 10.1097/00005768-200206000-00012. **(Resumen: n = 7; 109 → 198 mmol/kg en 24 h.)**
+90. Jones RO, Areta JL, Fortis HO, Pugh J, Louis JB (2026). Dietary Carbohydrate Intake and Skeletal
+    Muscle Glycogen: A Systematic Review and Meta-Analysis to Determine Optimal Carbohydrate Loading
+    Strategies. *Scand J Med Sci Sports* 36(10):e70379. DOI 10.1111/sms.70379. **(Texto completo,
+    PMC13633599: 63 ensayos, n = 641; +191,9 mmol/kg MS, I² = 94 %; > 8 g/kg 36–48 h; 74 mujeres.)**
+91. McLay RT, Thomson CD, Williams SM, Rehrer NJ (2007). Carbohydrate loading and female endurance
+    athletes: effect of menstrual-cycle phase. *Int J Sport Nutr Exerc Metab* 17(2):189–205.
+    DOI 10.1123/ijsnem.17.2.189. **(Resumen: n = 9; 8,4 frente a 5,2 g/kg isoenergético.)**
+92. Walker JL, Heigenhauser GJ, Hultman E, Spriet LL (2000). Dietary carbohydrate, muscle glycogen
+    content, and endurance performance in well-trained women. *J Appl Physiol* 88(6):2151–2158.
+    DOI 10.1152/jappl.2000.88.6.2151. **(Resumen: n = 6, fase lútea; +13 %.)**
+93. Wismann J, Willoughby D (2006). Gender differences in carbohydrate metabolism and carbohydrate
+    loading. *J Int Soc Sports Nutr* 3(1):28–34. DOI 10.1186/1550-2783-3-1-28. **(Revisión narrativa;
+    solo resumen.)**
+94. Moore DR, Sygo J, Morton JP (2022). Fuelling the female athlete: Carbohydrate and protein
+    recommendations. *Eur J Sport Sci* 22(5):684–696. DOI 10.1080/17461391.2021.1922508. **(Resumen.)**
+95. Williams C, Brewer J, Walker M (1992). The effect of a high carbohydrate diet on running performance
+    during a 30-km treadmill time trial. *Eur J Appl Physiol Occup Physiol* 65(1):18–24.
+    DOI 10.1007/BF01466269. **(Resumen, truncado: n = 18; 566 y 452 g/día.)**
+96. Shiose K, Yamada Y, Motonaga K, Sagayama H, Higaki Y, Tanaka H, et al. (2016). Segmental
+    extracellular and intracellular water distribution and muscle glycogen after 72-h carbohydrate
+    loading using spectroscopic techniques. *J Appl Physiol* 121(1):205–211.
+    DOI 10.1152/japplphysiol.00126.2016. **(Resumen: n = 8; agua corporal 39,3 → 40,2 kg.)**
+97. Kojima C, Namma-Motonaga K, Kamei A, Takahashi Y, Ishibashi A, Takahashi H (2025). Dynamics of
+    muscle glycogen increase in brachial and thigh muscles with carbohydrate loading. *Eur J Appl
+    Physiol* 125(8):2257–2265. DOI 10.1007/s00421-025-05777-3. **(Resumen: n = 11; sube el peso a 72 h.)**
+98. Fernández-Elías VE, Ortega JF, Nelson RK, Mora-Rodriguez R (2015). Relationship between muscle
+    water and glycogen recovery after prolonged exercise in the heat in humans. *Eur J Appl Physiol*
+    115(9):1919–1926. DOI 10.1007/s00421-015-3175-z. **(Resumen: ≥ 3 g de agua por g de glucógeno.)**
+99. Kreitzman SN, Coxon AY, Szaz KF (1992). Glycogen storage: illusions of easy weight loss, excessive
+    weight regain, and distortions in estimates of body composition. *Am J Clin Nutr* 56(1
+    Suppl):292S–293S. DOI 10.1093/ajcn/56.1.292S. **(Resumen.)**
+100. Sherman WM, Peden MC, Wright DA (1991). Carbohydrate feedings 1 h before exercise improves cycling
+     performance. *Am J Clin Nutr* 54(5):866–870. DOI 10.1093/ajcn/54.5.866. **(Resumen.)**
+101. Sherman WM, Brodowicz G, Wright DA, Allen WK, Simonsen J, Dernbach A (1989). Effects of 4 h
+     preexercise carbohydrate feedings on cycling performance. *Med Sci Sports Exerc* 21(5):598–604.
+     PMID 2691821 (DOI no registrado en PubMed). **(Resumen: 312 g, +15 %.)**
+102. Jeukendrup AE, Killer SC (2010). The myths surrounding pre-exercise carbohydrate feeding. *Ann Nutr
+     Metab* 57(Suppl 2):18–25. DOI 10.1159/000322698. **(Resumen.)**
+103. Rothschild JA, Kilding AE, Plews DJ (2020). What Should I Eat before Exercise? Pre-Exercise
+     Nutrition and the Response to Endurance Exercise: Current Prospective and Future Directions.
+     *Nutrients* 12(11):3473. DOI 10.3390/nu12113473. **(Resumen.)**
+104. Fortis HO, Whitehead AE, Cronin CJ, Johnson KO, Shepherd SO, Hackney AC, et al. (2026). From
+     Intention to Execution: Pre-Race Nutrition Behaviours, Influences, and Performance Outcomes in
+     Female Endurance Athletes at the IRONMAN World Championships. *Eur J Sport Sci* 26(7):e70193.
+     DOI 10.1002/ejsc.70193. **(Texto completo, PMC13256053: 26 % cumple; 6,4 g/kg; fibra–molestias
+     r = 0,85.)**
+105. Chen Y, Zhao X, Li X, Wen W, Zhang J, Lu Z, et al. (2025). Nutritional status and practices among
+     Chinese marathon runners: data from the China marathon nutrition survey (CMNS). *J Int Soc Sports
+     Nutr* 22(1):2533504. DOI 10.1080/15502783.2025.2533504. **(Resumen: n = 5.668; 57,2 % dice cargar.)**
+106. Rapoport BI (2010). Metabolic factors limiting performance in marathon runners. *PLoS Comput Biol*
+     6(10):e1000960. DOI 10.1371/journal.pcbi.1000960. **(Texto completo; modelo, sin validar.)**
+107. Burke LM, Millet G, Tarnopolsky MA (2007). Nutrition for distance events. *J Sports Sci* 25(Suppl
+     1):S29–S38. DOI 10.1080/02640410701607239. **(Resumen.)**
+108. BEDCA — Base de Datos Española de Composición de Alimentos (AESAN; Ministerio de Ciencia e
+     Innovación). <https://www.bedca.net/>. Consultada el 02-12-2026 por su servicio de consultas
+     (`bdpub/procquery.php`); identificadores y tablas de origen en `carga-de-hidratos-personalizada.md`
+     §7.5. **Aviso:** «Arroz, hervido» (2661, 1991) y «Lenteja, hervida» (2200) traen valores de seco.
 
 ---
 

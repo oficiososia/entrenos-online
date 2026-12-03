@@ -549,9 +549,11 @@ async function guardarContenido(
   informeId: string,
   n: number,
   contenido: Record<string, unknown>,
+  /** (52) Con el secreto `preparar_carrera` (sin sesión: «Generar y entregar al recibir»); null = la sesión del entrenador. */
+  secreto: string | null = null,
 ): Promise<{ ok: true } | { ok: false; error: string; motivo: string; sinActivar?: boolean }> {
   try {
-    const { error } = await cliente.rpc(RPC_MOTOR.guardar, { p_secreto: null, p_informe_id: informeId, p_n: n, p_contenido: contenido });
+    const { error } = await cliente.rpc(RPC_MOTOR.guardar, { p_secreto: secreto, p_informe_id: informeId, p_n: n, p_contenido: contenido });
     if (!error) return { ok: true };
     if (esSinActivar(error)) return { ok: false, error: "Falta activar el motor en la base.", motivo: "sin_activar", sinActivar: true };
     console.error(`[competiciones.${RPC_MOTOR.guardar}]`, error.code ?? "", error.message);
@@ -667,7 +669,7 @@ async function hotelDeLaVersion(
   }
 }
 
-interface PedidoDeRellenar {
+export interface PedidoDeRellenar {
   cliente: ClienteDelServidor;
   coachId: string;
   informeId: string;
@@ -678,27 +680,46 @@ interface PedidoDeRellenar {
   redactor: Redactor | null;
   aviso: string | undefined;
   dep: Dependencias;
+  /**
+   * (52) «Generar y entregar al recibir»: sin la sesión del entrenador. Guarda
+   * con el secreto `preparar_carrera` y no lee lo que la RLS no le deja (las
+   * enmiendas y las versiones: una versión 1 recién abierta no tiene).
+   */
+  secreto?: string | null;
+}
+
+/** La versión rellenada y, si se guardó como borrador, la estructura guardada (la que aprueba «al recibir»). */
+export interface Rellenada {
+  resultado: Resultado<Generada>;
+  estructura: EstructuraDelInforme | null;
 }
 
 /** Rellena la versión `n`, ya abierta: el borrador guardado o, pase lo que pase, la versión en `error` con su motivo. Nunca lanza. */
 async function rellenarVersion(x: PedidoDeRellenar): Promise<Resultado<Generada>> {
+  return (await rellenarConEstructura(x)).resultado;
+}
+
+/** `rellenarVersion` con la estructura que guardó (null si falló). La usa `motor/al-recibir.ts`. Nunca lanza. */
+export async function rellenarConEstructura(x: PedidoDeRellenar): Promise<Rellenada> {
   const { cliente, coachId, informeId, n, motivo, e, redactor, aviso, dep } = x;
+  const secreto = x.secreto ?? null;
   // Lo gastado en la IA va también a la versión fallida: así cuenta para el tope del día.
   let gastado: { modelo: string; coste: number | null } | null = null;
-  const fallar = async (codigo: string): Promise<Resultado<Generada>> => {
-    const g = await guardarContenido(cliente, informeId, n, { estado: "error", error_mensaje: codigo.slice(0, 500), modelo: gastado?.modelo ?? null, coste_usd: gastado?.coste ?? null });
+  const fallarEn = async (codigo: string): Promise<Resultado<Generada>> => {
+    const g = await guardarContenido(cliente, informeId, n, { estado: "error", error_mensaje: codigo.slice(0, 500), modelo: gastado?.modelo ?? null, coste_usd: gastado?.coste ?? null }, secreto);
     if (!g.ok) console.error("[competiciones.generar] no se pudo marcar la versión como fallida", informeId, n, g.motivo);
     // G-01: solo ids y claves.
     console.info(JSON.stringify({ event: "competiciones.version_fallida", informe: informeId, n, motivo, codigo, marcada: g.ok }));
     return { ok: false, error: textoDelFallo(codigo) };
   };
+  const fallar = async (codigo: string): Promise<Rellenada> => ({ resultado: await fallarEn(codigo), estructura: null });
 
   try {
     const [carrera, entorno, enmiendas, versiones] = await Promise.all([
       leerEntradaDelCatalogo(cliente, e.catalogo_id!),
       leerEntornoDeLaCarrera(cliente, e.catalogo_id!),
-      leerEnmiendasVigentes(cliente, informeId),
-      n > 1 ? leerVersiones(cliente, informeId) : Promise.resolve(null),
+      secreto ? Promise.resolve<Resultado<Enmienda[]>>({ ok: true, datos: [] }) : leerEnmiendasVigentes(cliente, informeId),
+      n > 1 && !secreto ? leerVersiones(cliente, informeId) : Promise.resolve(null),
     ]);
     if (!carrera.ok || !carrera.datos) return await fallar("sin_carrera_del_catalogo");
     const vigentes = enmiendas.ok ? enmiendas.datos : [];
@@ -773,12 +794,12 @@ async function rellenarVersion(x: PedidoDeRellenar): Promise<Resultado<Generada>
     };
     const noCabeYa = columnaQueNoCabe(contenido);
     if (noCabeYa) return await fallar(noCabeYa);
-    const guardada = await guardarContenido(cliente, informeId, n, contenido);
+    const guardada = await guardarContenido(cliente, informeId, n, contenido, secreto);
     // Si la base no la guarda (un CHECK, la versión ya no abierta…), la versión NO se queda `generando`.
-    if (!guardada.ok) return guardada.sinActivar ? { ok: false, error: guardada.error, sinActivar: true } : await fallar(`guardar:${guardada.motivo}`);
+    if (!guardada.ok) return guardada.sinActivar ? { resultado: { ok: false, error: guardada.error, sinActivar: true }, estructura: null } : await fallar(`guardar:${guardada.motivo}`);
     // G-01: solo ids y claves.
     console.info(JSON.stringify({ event: "competiciones.version", informe: informeId, n, motivo, con_ia: p.conIa, tope_ia: aviso !== undefined, rechazos: Object.keys(p.rechazos), conflictos: conflictos.length, coste_usd: coste }));
-    return { ok: true, datos: { informeId, n, conIa: p.conIa, ...(aviso ? { aviso } : {}) } };
+    return { resultado: { ok: true, datos: { informeId, n, conIa: p.conIa, ...(aviso ? { aviso } : {}) } }, estructura };
   } catch (err) {
     console.error("[competiciones.generar]", err instanceof Error ? err.message : "error");
     return fallar("fallo_del_motor");
