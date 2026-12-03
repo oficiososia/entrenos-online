@@ -9,6 +9,7 @@ vi.mock("@/lib/ai/usage-recorder", () => ({ recordAiUsage: vi.fn(async () => nul
 
 import { buildInformeListoPushPayload } from "@/lib/push/payload";
 
+import { BIBLIOTECA_DEL_SISTEMA, MOMENTOS_DE_LA_CARGA, type Biblioteca } from "../bibliotecas/biblioteca";
 import MUESTRAS from "../carreras-de-muestra.json";
 import ENTORNO from "../entorno-de-muestra.json";
 import { entradaDelCatalogoDeFila, type EntradaDelCatalogo } from "../modelo";
@@ -23,7 +24,10 @@ import { SIN_EXTERNO_MENOR_DE_14, VERSION_AVISO_DEL_EXTERNO } from "../pintar-av
 import { CATALOGO_DE_MUESTRA, carreraConGeles, ID_CITRICO_CARRERA, ID_GEL, ID_GEL_CAFEINA, ID_NARANJA_CARRERA, RESPUESTAS_CON_TOMAS } from "./tomas-de-muestra";
 import {
   aprobar,
+  bibliotecaParaGenerar,
+  bibliotecasParaElegir,
   bytesComoLaBase,
+  cambiarBiblioteca,
   cambiarParametro,
   cambiarRespuestas,
   columnaQueNoCabe,
@@ -44,6 +48,7 @@ import {
   reintentar,
   resumenDeCambios,
   revisionDe,
+  RPC_BIBLIOTECA_AL_RECIBIR,
   RPC_MOTOR,
   TOPE_DE_VERSIONES_CON_IA_AL_DIA,
   TOPES_DE_LA_VERSION,
@@ -842,5 +847,153 @@ describe("«Nueva versión» de lo entregado", () => {
     expect((await nuevaVersion(c, "coach", ID, { objetivo: "mejorar" }, dep())).ok).toBe(true);
     expect(llamadas.some((l) => l.fn === RPC_MOTOR.respuestasNuevas)).toBe(false);
     expect(llamadas.find((l) => l.fn === RPC_MOTOR.abrir)!.args).toMatchObject({ p_motivo: "regenerar" });
+  });
+});
+
+describe("la biblioteca de ideas de hidratos (A6): cuál, su copia y cambiarla", () => {
+  const B_DEFECTO = "44444444-4444-4444-8444-444444444444";
+  const B_OTRA = "55555555-5555-4555-8555-555555555555";
+  /** Una biblioteca válida del entrenador: la del sistema con «{nombre}» como ÚNICA idea de cada momento. */
+  const contenido = (nombre: string): Biblioteca => {
+    const arroz = BIBLIOTECA_DEL_SISTEMA.alimentos.find((a) => a.clave === "arroz")!;
+    return {
+      alimentos: [...structuredClone(BIBLIOTECA_DEL_SISTEMA.alimentos), { ...structuredClone(arroz), clave: "arroz_casa", texto: `{x} g de ${nombre} (peso en crudo)` }],
+      plantillas: Object.fromEntries(MOMENTOS_DE_LA_CARGA.map((m) => [m, [["arroz_casa"]]])) as Biblioteca["plantillas"],
+    };
+  };
+  const fila = (id: string, o: Record<string, unknown>) => ({ id, coach_id: "coach", nombre: "Mía", version: 1, estado: "aprobada", por_defecto: false, contenido: contenido("arroz bomba"), created_at: "", updated_at: "", ...o });
+  const EXP = (o: Record<string, unknown> = {}) => ({ id: ID, athlete_id: ATLETA, catalogo_id: CATALOGO, estado: "pendiente", version: 1, tipo: "personal", entradas: {}, solicitud: { objetivo: "terminar" }, adulto: true, ...o });
+  const cliente = (exp: Record<string, unknown> = {}, bibliotecas: unknown[] = [fila(B_DEFECTO, { por_defecto: true })], rpcs: Record<string, unknown> = {}) =>
+    clienteFalso({ informes_carrera: [EXP(exp)], carreras_catalogo: [FILA_DEL_CATALOGO], bibliotecas_de_hidratos: bibliotecas }, { [RPC_MOTOR.abrir]: 1, [RPC_MOTOR.guardar]: 1, ...rpcs });
+  type Llamadas = Array<{ fn: string; args: Record<string, unknown> }>;
+  type Guardado = { estado: string; entradas: { parametros: { R3?: { plantillas?: Record<string, string[][]>; raciones?: Array<{ clave: string; texto: string }> } } | null } };
+  const guardado = (llamadas: Llamadas) => llamadas.find((l) => l.fn === RPC_MOTOR.guardar)!.args.p_contenido as Guardado;
+  const textoDeLaCopia = (llamadas: Llamadas) => guardado(llamadas).entradas.parametros?.R3?.raciones?.find((r) => r.clave === "arroz_casa")?.texto ?? null;
+
+  it("sin elegir en el informe: la «por defecto» aprobada, copiada en `entradas.parametros`", async () => {
+    const { c, llamadas } = cliente();
+    expect((await generarVersion(c, "coach", ID, "solicitud", {}, dep())).ok).toBe(true);
+    expect(guardado(llamadas).estado).toBe("borrador");
+    expect(guardado(llamadas).entradas.parametros?.R3?.plantillas?.comida).toEqual([["arroz_casa"]]);
+    expect(textoDeLaCopia(llamadas)).toBe("{x} g de arroz bomba (peso en crudo)");
+  });
+
+  it("la del informe manda sobre la «por defecto»; si ya no está aprobada, la «por defecto»", async () => {
+    const otra = fila(B_OTRA, { contenido: contenido("arroz de la otra") });
+    const a = cliente({ biblioteca_id: B_OTRA }, [fila(B_DEFECTO, { por_defecto: true }), otra]);
+    expect((await generarVersion(a.c, "coach", ID, "solicitud", {}, dep())).ok).toBe(true);
+    expect(textoDeLaCopia(a.llamadas)).toBe("{x} g de arroz de la otra (peso en crudo)");
+    const info = vi.spyOn(console, "info").mockImplementation(() => undefined);
+    const b = cliente({ biblioteca_id: B_OTRA }, [fila(B_DEFECTO, { por_defecto: true }), { ...otra, estado: "retirada" }]);
+    expect((await generarVersion(b.c, "coach", ID, "solicitud", {}, dep())).ok).toBe(true);
+    expect(textoDeLaCopia(b.llamadas)).toBe("{x} g de arroz bomba (peso en crudo)");
+    info.mockRestore();
+  });
+
+  it("sin ninguna (o una que no pasa el validador): la del sistema, sin copia", async () => {
+    const a = cliente({}, []);
+    expect((await generarVersion(a.c, "coach", ID, "solicitud", {}, dep())).ok).toBe(true);
+    expect(guardado(a.llamadas).entradas.parametros).toBeNull();
+    const conMenu = contenido("arroz");
+    conMenu.alimentos.at(-1)!.texto = "{x} g de menú del día";
+    const info = vi.spyOn(console, "info").mockImplementation(() => undefined);
+    const b = cliente({}, [fila(B_DEFECTO, { por_defecto: true, contenido: conMenu })]);
+    expect((await generarVersion(b.c, "coach", ID, "solicitud", {}, dep())).ok).toBe(true);
+    expect(guardado(b.llamadas).entradas.parametros).toBeNull();
+    expect(info.mock.calls.some(([m]) => String(m).includes("competiciones.biblioteca_no_valida"))).toBe(true);
+    info.mockRestore();
+  });
+
+  it("sin la migración 54: la del sistema, con un registro, y la versión sale igual", async () => {
+    const { c, llamadas } = cliente();
+    const from = c.from;
+    c.from = (t: string) => {
+      const cadena = from(t);
+      if (t === "bibliotecas_de_hidratos") cadena.maybeSingle = () => Promise.resolve({ data: null, error: { code: "42P01", message: "relation public.bibliotecas_de_hidratos does not exist" } });
+      return cadena;
+    };
+    const info = vi.spyOn(console, "info").mockImplementation(() => undefined);
+    expect((await generarVersion(c, "coach", ID, "solicitud", {}, dep())).ok).toBe(true);
+    expect(guardado(llamadas).estado).toBe("borrador");
+    expect(guardado(llamadas).entradas.parametros).toBeNull();
+    expect(info.mock.calls.some(([m]) => String(m).includes("competiciones.biblioteca_del_sistema") && String(m).includes("sin_activar"))).toBe(true);
+    info.mockRestore();
+  });
+
+  it("un menor o sin constar adulto: ni se lee ni se copia (X9)", async () => {
+    for (const adulto of [false, null]) {
+      const { c, llamadas } = cliente({ adulto });
+      const pedidas: string[] = [];
+      const from = c.from;
+      c.from = (t: string) => {
+        pedidas.push(t);
+        return from(t);
+      };
+      expect((await generarVersion(c, "coach", ID, "solicitud", {}, dep())).ok).toBe(true);
+      expect(pedidas).not.toContain("bibliotecas_de_hidratos");
+      expect(guardado(llamadas).entradas.parametros).toBeNull();
+    }
+  });
+
+  it("cambiarla en un informe: la apunta y abre otra versión `parametros` con la copia nueva", async () => {
+    const { c, llamadas } = cliente({ biblioteca_id: B_OTRA }, [fila(B_DEFECTO, { por_defecto: true }), fila(B_OTRA, { contenido: contenido("arroz de la otra") })], { informe_biblioteca_asignar: null });
+    const r = await cambiarBiblioteca(c, "coach", ID, B_OTRA, dep());
+    expect(r).toMatchObject({ ok: true, datos: { n: 1 } });
+    expect(llamadas.map((l) => l.fn).slice(0, 2)).toEqual(["informe_biblioteca_asignar", RPC_MOTOR.abrir]);
+    expect(llamadas[0]!.args).toEqual({ p_informe: ID, p_biblioteca: B_OTRA });
+    expect(llamadas[1]!.args).toMatchObject({ p_motivo: "parametros" });
+    expect(textoDeLaCopia(llamadas)).toBe("{x} g de arroz de la otra (peso en crudo)");
+  });
+
+  it("cambiarla sin la migración, o una que no vale: el motivo y ninguna versión", async () => {
+    const { c, llamadas } = cliente();
+    c.rpc = (fn: string, args: Record<string, unknown> = {}) => {
+      llamadas.push({ fn, args });
+      return Promise.resolve({ data: null, error: { code: "PGRST202", message: "Could not find the function public.informe_biblioteca_asignar" } });
+    };
+    expect(await cambiarBiblioteca(c, "coach", ID, B_OTRA, dep())).toEqual({ ok: false, error: "Falta activar las bibliotecas en la base.", sinActivar: true });
+    expect(llamadas.map((l) => l.fn)).toEqual(["informe_biblioteca_asignar"]);
+    expect(await cambiarBiblioteca(c, "coach", ID, "no-es-un-uuid", dep())).toEqual({ ok: false, error: "Elige la biblioteca." });
+  });
+
+  it("lanzar con una elegida la apunta antes de generar; si la base no la deja, va la por defecto y se avisa", async () => {
+    const pedido = { destino: { tipo: "atleta" as const, athlete_id: ATLETA }, catalogoId: CATALOGO, respuestas: { objetivo: "terminar" }, adulto: null, bibliotecaId: B_OTRA };
+    const a = cliente({}, undefined, { [RPC_MOTOR.lanzar]: ID, informe_biblioteca_asignar: null });
+    expect(await lanzar(a.c, "coach", pedido, dep())).toEqual({ ok: true, datos: { informeId: ID, n: 1, conIa: false } });
+    expect(a.llamadas.map((l) => l.fn).slice(0, 3)).toEqual([RPC_MOTOR.lanzar, "informe_biblioteca_asignar", RPC_MOTOR.abrir]);
+    const b = cliente({}, undefined, { [RPC_MOTOR.lanzar]: ID });
+    const rpc = b.c.rpc;
+    b.c.rpc = (fn: string, args: Record<string, unknown> = {}) =>
+      fn === "informe_biblioteca_asignar" ? Promise.resolve({ data: null, error: { code: "22023", message: "informe_biblioteca: no_valida" } }) : rpc(fn, args);
+    expect(await lanzar(b.c, "coach", pedido, dep())).toMatchObject({ ok: true, datos: { aviso: "Esa biblioteca no está aprobada. Va la por defecto." } });
+    // La guía no lleva carga: no se apunta nada.
+    const g = cliente({ tipo: "guia", athlete_id: null }, undefined, { [RPC_MOTOR.lanzar]: ID });
+    expect((await lanzar(g.c, "coach", { ...pedido, destino: { tipo: "guia" }, respuestas: {} }, dep())).ok).toBe(true);
+    expect(g.llamadas.map((l) => l.fn)).not.toContain("informe_biblioteca_asignar");
+  });
+
+  it("«al recibir» (sin sesión): solo la «por defecto» que da su RPC con el secreto, o la del sistema", async () => {
+    const { c, llamadas } = clienteFalso({}, { [RPC_BIBLIOTECA_AL_RECIBIR]: contenido("arroz por defecto") });
+    expect(await bibliotecaParaGenerar(c, ID, "secreto")).toMatchObject({ origen: "por_defecto" });
+    expect(llamadas[0]).toEqual({ fn: RPC_BIBLIOTECA_AL_RECIBIR, args: { p_secreto: "secreto", p_informe_id: ID } });
+    expect(await bibliotecaParaGenerar(clienteFalso({}, {}).c, ID, "secreto")).toEqual({ biblioteca: null, origen: "sistema" });
+    const sin = clienteFalso({}).c;
+    sin.rpc = () => Promise.resolve({ data: null, error: { code: "42883", message: "function public.informe_auto_biblioteca does not exist" } });
+    const info = vi.spyOn(console, "info").mockImplementation(() => undefined);
+    expect(await bibliotecaParaGenerar(sin, ID, "secreto")).toEqual({ biblioteca: null, origen: "sistema" });
+    expect(info).toHaveBeenCalled();
+    info.mockRestore();
+  });
+
+  it("el selector: solo las aprobadas y la del informe (si sigue aprobada); sin nada que elegir, null", async () => {
+    const { c } = cliente({ biblioteca_id: B_OTRA }, [fila(B_DEFECTO, { por_defecto: true }), fila(B_OTRA, { nombre: "Otra" }), fila("66666666-6666-4666-8666-666666666666", { estado: "borrador" })]);
+    expect(await bibliotecasParaElegir(c, ID)).toEqual({
+      opciones: [
+        { id: B_DEFECTO, nombre: "Mía", version: 1, por_defecto: true },
+        { id: B_OTRA, nombre: "Otra", version: 1, por_defecto: false },
+      ],
+      elegida: B_OTRA,
+    });
+    expect(await bibliotecasParaElegir(cliente({}, []).c)).toBeNull();
   });
 });

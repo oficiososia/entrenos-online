@@ -109,7 +109,8 @@ cumplen, además de las condiciones 2 y 4-8 de AB-04, estas:
 
 1. **Condición 1 nueva:** el peso solo lo escribe la persona y solo en su dispositivo. Nosotros nunca lo
    recibimos y nunca guardamos ni leemos de la ficha talla, sexo, composición ni sudor.
-2. **Solo R3 (36-48 h antes) y R4 (la comida 2-3 h antes).** En carrera, **nunca**: allí la guía es
+2. **Solo R3 (36-48 h antes) y R4 (la comida previa, 1-4 h antes); la calculadora escala también el
+   reparto por comidas (VALIDACION-PLAN-COMIDAS).** En carrera, **nunca**: allí la guía es
    g/h, independiente del peso (Jeukendrup 2014; `reglas.ts` lo prohíbe).
 3. **Bandas citadas y del entrenador:** `R3.banda_gkg_dia` y `R4.banda_gkg`, con su fuente impresa al
    lado. El resultado se da como **rango** y se recorta a los topes que ya existen

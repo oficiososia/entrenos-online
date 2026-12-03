@@ -36,6 +36,7 @@ export const CLAVES_DE_SECCION = [
   "dia_d",
   "avituallamientos",
   "nutricion",
+  "despues_de_meta",
   "dias_previos",
   "gestion",
   "material",
@@ -104,6 +105,15 @@ export const SECCIONES: readonly DefinicionDeSeccion[] = [
     tope_ia: TOPE(600, 600),
     ocultable: false,
     sale_de: "reglas.ts + TEXTOS §4 (genérico: pautas sin cifras, NUTRICION-ESTADO §3)",
+  },
+  // R13 (A7, 3-dic): la pinta el código (`seccionDespuesDeMeta`, informe.ts), nunca la IA (C6); solo a adultos.
+  {
+    clave: "despues_de_meta",
+    titulo: { personal: "Después de meta", generico: null },
+    redacta: AMBOS("ninguno", "ninguno"),
+    tope_ia: TOPE(0, 0),
+    ocultable: true,
+    sale_de: "reglas.ts R13 + biblioteca (despues_de_meta) + TEXTOS §4.6",
   },
   { clave: "dias_previos", titulo: { personal: "Días previos", generico: null }, redacta: AMBOS("ia", "ninguno"), tope_ia: TOPE(600, 600), ocultable: true, sale_de: "plan.ts" },
   { clave: "gestion", titulo: { personal: "Ritmo y estrategia", generico: null }, redacta: AMBOS("ia", "ninguno"), tope_ia: TOPE(600, 600), ocultable: true, sale_de: "R7–R9" },

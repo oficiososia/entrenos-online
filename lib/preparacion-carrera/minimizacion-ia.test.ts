@@ -95,6 +95,10 @@ describe("el cuerpo que se manda a Anthropic (informe personal)", () => {
     const cuerpo = JSON.stringify(peticiones[0]);
     expect(cuerpo).not.toMatch(/(?<![/\w])kg\b|\d\s*kg\b|\bkilos?\b|kilogramo/i);
     expect(cuerpo).not.toMatch(/"(?:peso|peso_kg|body_weight_kg|kg)"/i);
-    for (const f of conMiPeso.filas) expect(cuerpo).not.toContain(f.valor);
+    // La tabla escalada (VALIDACION-PLAN-COMIDAS C8): ninguna de sus cifras ni de sus ejemplos va a la IA.
+    for (const f of conMiPeso.filas) {
+      expect(cuerpo).not.toContain(f.g);
+      for (const ej of f.ejemplos) expect(cuerpo).not.toContain(ej);
+    }
   });
 });

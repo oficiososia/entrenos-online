@@ -53,6 +53,7 @@
     "entorno-carreras:importar": "npx tsx --env-file=.env.local --tsconfig scripts/eval/tsconfig.json scripts/importar-entorno-carreras.ts",
     "catalogo:perfiles-de-desnivel": "npx tsx --env-file=.env.local --tsconfig scripts/eval/tsconfig.json scripts/catalogo/perfiles-de-desnivel.ts",
     "catalogo:productos-nutricion": "npx tsx --env-file=.env.local --tsconfig scripts/eval/tsconfig.json scripts/catalogo/productos-nutricion.ts",
+    "catalogo:alimentos-usda": "npx tsx --env-file=.env.local --tsconfig scripts/eval/tsconfig.json scripts/catalogo/alimentos-usda.ts",
     "trazas:rellenar": "npx dotenvx run -f .env.local --quiet -- npx tsx --tsconfig scripts/eval/tsconfig.json scripts/rellenar-trazas.ts",
     "intervals:verificar": "node scripts/verify-intervals-icu.mjs",
     "seed:knowledge:enriquecer": "npx tsx scripts/enrich-methodology-docs.ts",

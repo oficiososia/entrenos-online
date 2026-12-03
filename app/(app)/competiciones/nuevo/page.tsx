@@ -10,6 +10,7 @@ import { todayIso } from "@/lib/periodization/utils";
 import { opcionesDelCatalogo } from "@/lib/preparacion-carrera/en-el-calendario";
 import { nombreVisibleDelEntrenador } from "@/lib/preparacion-carrera/guia-carrera";
 import { leerCatalogoDeProductos, leerExpediente, leerMisAtletas, leerSolicitudesDeMisAtletas } from "@/lib/preparacion-carrera/motor/queries";
+import { bibliotecasParaElegir, type ClienteDelServidor } from "@/lib/preparacion-carrera/motor/servidor";
 import { avisoParaCopiar } from "@/lib/preparacion-carrera/pintar-aviso-del-externo";
 import { createClient } from "@/lib/supabase/server";
 
@@ -19,7 +20,8 @@ import { createClient } from "@/lib/supabase/server";
  * elegida (desde la ficha del catálogo) y `?atleta=<id>`, el atleta. Si el
  * atleta lo pidió desde Nexo para esa carrera, sus respuestas llegan rellenas.
  * Para el atleta y el externo lee también el catálogo de productos (el selector
- * de «lo que va a tomar en carrera»). Sin el encargo del tratamiento aceptado
+ * de «lo que va a tomar en carrera») y sus bibliotecas de ideas de hidratos
+ * aprobadas (el selector «Ideas de hidratos», `bibliotecasParaElegir`). Sin el encargo del tratamiento aceptado
  * (art. 28; Ajustes › Cuenta) no se lanza: la base tampoco deja.
  *
  * `?desde=<informe>` — «NUEVA VERSIÓN» de lo entregado (30-nov): el mismo
@@ -43,13 +45,14 @@ export default async function NuevoPage({ searchParams }: { searchParams: Promis
   const catalogo = uno(raw.catalogo);
   const atleta = uno(raw.atleta);
   const supabase = await createClient();
-  const [carreras, atletas, solicitudes, productos, encargo, perfil] = await Promise.all([
+  const [carreras, atletas, solicitudes, productos, encargo, perfil, bibliotecas] = await Promise.all([
     opcionesDelCatalogo(supabase, todayIso()),
     leerMisAtletas(supabase, user.id),
     para === "atleta" ? leerSolicitudesDeMisAtletas(supabase) : Promise.resolve(null),
     para === "guia" ? Promise.resolve(null) : leerCatalogoDeProductos(supabase),
     leerEstadoDelEncargo(supabase, user.id),
     para === "externo" ? getCurrentProfile() : Promise.resolve(null),
+    para === "guia" ? Promise.resolve(null) : bibliotecasParaElegir(supabase as unknown as ClienteDelServidor),
   ]);
   // La primera capa del aviso al externo (art. 13): la copia el entrenador en su mensaje.
   const aviso =
@@ -91,6 +94,7 @@ export default async function NuevoPage({ searchParams }: { searchParams: Promis
           solicitudes={solicitudes?.ok ? solicitudes.datos : []}
           productos={productos?.ok ? productos.datos : []}
           avisoDelExterno={aviso}
+          bibliotecas={bibliotecas}
         />
       )}
     </div>

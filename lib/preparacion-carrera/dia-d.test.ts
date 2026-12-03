@@ -32,7 +32,7 @@ describe("diaD — el día de la carrera por horas", () => {
     expect(d.hora_salida).toBe("08:30");
     expect(d.filas.map((f) => [f.clave, fmtHoraDelDiaD(f)])).toEqual([
       ["despertador", "antes de las 05:30"],
-      ["desayuno", "05:30–06:30"],
+      ["desayuno", "05:30–06:00"],
       ["cafeina", "07:30"],
       ["calentamiento", "08:05–08:25"],
       ["salida", "08:30"],
@@ -48,7 +48,7 @@ describe("diaD — el día de la carrera por horas", () => {
     const { cifras } = cifrasDelInforme(datos(carrera("im-barcelona"), "2027-08-20"));
     expect(cifras.dia_d!.filas.map((f) => [f.clave, fmtHoraDelDiaD(f)])).toEqual([
       ["despertador", "antes de las 04:55"],
-      ["desayuno", "04:55–05:55"],
+      ["desayuno", "04:55–05:25"],
       ["cafeina", "06:55"],
       ["sin_comer", "antes de las 07:25"],
       ["calentamiento", "07:30–07:55"],
@@ -63,7 +63,7 @@ describe("diaD — el día de la carrera por horas", () => {
     const { cifras } = cifrasDelInforme(datos(carrera("im-barcelona", { logistica }), "2027-08-20"));
     expect(cifras.dia_d!.filas.map((f) => [f.clave, fmtHoraDelDiaD(f)])).toEqual([
       ["despertador", "antes de las 04:55"],
-      ["desayuno", "04:55–05:55"],
+      ["desayuno", "04:55–05:25"],
       ["cafeina", "06:55"],
       ["ir_a_la_salida", "antes de las 07:15"],
       ["consigna", "07:15"],

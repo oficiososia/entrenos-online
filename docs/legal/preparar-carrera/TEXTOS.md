@@ -35,6 +35,21 @@
 > «Este plan se ha generado automáticamente y tu entrenador aún no lo ha revisado» en lugar de su
 > firma. Política `privacidad-2026-12-02.1`; `terminos` no se vuelve a pedir.
 >
+> **Revisión del 3-dic-2026 (reparto comida a comida y bibliotecas de ideas de hidratos;
+> [`VALIDACION-PLAN-COMIDAS.md`](VALIDACION-PLAN-COMIDAS.md) y [`VALIDACION-BIBLIOTECAS.md`](VALIDACION-BIBLIOTECAS.md)).**
+> §4.6 nueva: lo que va junto a la tabla de la carga, con «ideas de tu entrenador», la línea de después de meta y
+> la de firma (apagada). **Ninguna casilla nueva ni versión nueva de la política**: no hay datos nuevos.
+>
+> **Revisión del 3-dic-2026 (la primera capa, corta; decisión del dueño: la tabla entera afeaba el
+> formulario; validado en [`VALIDACION-DATOS.md`](VALIDACION-DATOS.md) §15).** A la vista, antes del
+> botón, va la **capa corta** de §1.1 (responsable, para qué, IA y perfil, derechos y dónde está el
+> resto); la tabla de siempre pasa **palabra por palabra** a su propia página,
+> `/preparar/{entrenador}/privacidad`, que se abre en **otra pestaña** (el formulario no pierde nada).
+> Las dos salen de `lib/consentimientos/textos.ts` (`informacionBasicaDelFormulario`,
+> `informacionCompletaDelFormulario`; ESPEJO). La casilla de las condiciones sube a
+> **`pc-condiciones-borrador-2026-12-03.1`** y su variante a **`pc-cond-auto-borrador-2026-12-03.1`**,
+> **sin cambiar su texto**: lo que tuvo a la vista es otro. La política y `terminos`, no.
+>
 > Marcas: ⚖️ **AB-nn** · 🟧 **DU-nn** · **[VERIFICAR]**.
 
 ## 1. En el formulario (primera capa)
@@ -44,9 +59,44 @@ primera capa lleva como mínimo responsable, finalidad, derechos y, si hay perfi
 los hay); AEPD, *Guía para el cumplimiento del deber de informar* (modelo de tabla
 básica); WP260 rev.01 §§ 35-38 (enfoque por capas).
 
-### 1.1 Antes del botón, siempre visible (no plegado)
+### 1.1 Antes del botón, siempre visible (no plegado): la capa corta
+
+*Desde el 3-dic (`VALIDACION-DATOS.md` §15). Es la «información básica» que la casilla de las
+condiciones dice haber leído. Texto: `informacionBasicaDelFormulario` de
+`lib/consentimientos/textos.ts`.*
 
 **Información básica sobre protección de datos**
+
+| | |
+|---|---|
+| **Responsable.** | {RESPONSABLE}, entrenador. Contacto: {CONTACTO}. |
+| **Para qué.** | Preparar tu plan para la carrera que eliges; tu entrenador lo revisa antes de dártelo y lo ves en tu enlace personal. «Avisos de Nexo», solo si marcas su casilla. |
+| **IA y perfil.** | **La IA nunca recibe tu nombre{Con «mi hotel»:, tu correo ni dónde te alojas}{Sin él: ni tu correo}.** Las cifras se adaptan a tu objetivo y a tu nivel. No se toma ninguna decisión automática que te afecte. |
+| **Tus derechos.** | Acceder a tus datos, corregirlos, borrarlos, limitarlos, oponerte y llevártelos: desde tu enlace personal o escribiendo a {CONTACTO}. Puedes reclamar ante la Agencia Española de Protección de Datos (aepd.es). |
+
+> Por qué podemos tratarlos, quién más los trata, cuánto tiempo se guardan y lo demás:
+> [**Información completa sobre tus datos** ↗]({enlace a /preparar/{entrenador}/privacidad, en otra pestaña})
+
+**Con «Generar y entregar al recibir» encendido**, «Para qué» y «IA y perfil» llevan las mismas
+frases que la variante de la completa (abajo), sin la D-7, «mi hotel» ni el correo: «Preparar tu plan
+para la carrera que eliges y dártelo en tu enlace personal. **Ahora mismo {RESPONSABLE} tiene
+activada la entrega automática**: si tienes 18 años o más, el plan se prepara solo (…) y te llega en
+unos minutos **sin que él lo haya revisado**; puede revisarlo después y mandarte otra versión. Con
+menos de 18, lo revisa antes de dártelo. «Avisos de Nexo», solo si marcas su casilla.» y «… No se
+toma ninguna decisión automática que te afecte: que el plan llegue sin revisar no cambia eso, es una
+pauta que sigues o no.»
+
+Las frases que están en las dos capas salen de **una** función cada una (responsable, para qué,
+la IA, el perfil): no pueden divergir. El enlace y el de «Leer las condiciones» abren **otra
+pestaña** (antes, el de las condiciones abría en la misma y al volver el formulario estaba vacío).
+
+#### La completa, en su propia página (`/preparar/{entrenador}/privacidad`)
+
+*Hasta el 3-dic iba entera en el formulario. Texto: `informacionCompletaDelFormulario`; la página
+la pinta con las mismas circunstancias que el formulario (el nombre del entrenador de la base, «mi
+hotel», la casilla del correo, su entrega automática). Con su formulario apagado, 404.*
+
+**Información completa sobre protección de datos**
 
 *Versión del 30-nov (sustituye a la del 27-nov, que hablaba de enviar el informe por correo,
 de 72 horas sin confirmar y de «correos comerciales»).*
@@ -70,7 +120,7 @@ de 72 horas sin confirmar y de «correos comerciales»).*
 | **Perfil** | Las cifras se adaptan a tu objetivo y a tu nivel. No se toma ninguna decisión automática que te afecte: que el plan llegue sin revisar no cambia eso, es una pauta que sigues o no. |
 
 Con esta variante, la casilla de las condiciones (§1.2) se guarda con la versión
-`pc-cond-auto-borrador-2026-12-02.1` (mismo texto): la base solo entrega sin revisar con esa.
+`pc-cond-auto-borrador-2026-12-02.1` (desde el 3-dic, `pc-cond-auto-borrador-2026-12-03.1`; mismo texto): la base solo entrega sin revisar con una `pc-cond-auto-…`.
 
 La fila «Para qué» lleva la frase del correo **solo** cuando exista la casilla (a), que hoy no se
 muestra (`VALIDACION-DATOS.md` §12.2). Resend no se nombra mientras no reciba datos (§12.7).
@@ -407,16 +457,83 @@ Vive en `TEXTOS_DE_LA_CALCULADORA` (`lib/preparacion-carrera/informe.ts`, un sit
 > **Tu peso no sale de este dispositivo.** La cuenta se hace aquí, con la regla general por
 > kilo que aprobó tu entrenador; no se envía, no se guarda y nadie lo ve.
 
-Debajo de la cifra, con la regla y su fuente («Regla general por kilo de tu entrenador:
-carga, 8–10 g por kilo y día (DGE 2020; Jones 2026); comida previa, 1–4 g por kilo
-(DGE 2020).»), la derivación. La misma línea va bajo la **tabla general por kilos** del A4
-(50 · 60 · 70 · 80 · 90 kg):
+Debajo de la cifra (desde pc-reglas-1.4, la **tabla entera** de su carga comida a comida y el
+desayuno del día D, escalada en su navegador), con la regla y su fuente («Regla general por kilo de
+tu entrenador: carga, 8–9 g por kilo y día (…); desayuno del día de la carrera, 2–2,5 g por kilo
+(…).»), la derivación de `VALIDACION-PLAN-COMIDAS` C12. La misma línea va bajo la **tabla general
+por kilos** del A4 (50 · 60 · 70 · 80 · 90 kg; un día de carga y el desayuno):
 
-> Es orientativo: si tienes una enfermedad o un trastorno de la alimentación, consulta
-> antes a tu médico o a un dietista-nutricionista.
+> Es un reparto orientativo para una persona sana. Si tienes diabetes, una enfermedad digestiva o
+> renal, una alergia o intolerancia a algún alimento, o un trastorno de la conducta alimentaria, no
+> lo sigas sin hablarlo antes con tu médico o con un dietista-nutricionista.
 
-Solo la carga (R3) y la comida previa (R4); **nunca** sodio, bebida ni cafeína por kilo; ni
+Solo la carga (R3) y el desayuno del día D (R4); **nunca** sodio, bebida ni cafeína por kilo; ni
 kcal, ni peso objetivo, ni «dieta» o «plan nutricional».
+
+### 4.6 Las ideas de tu entrenador: bibliotecas y después de meta (3-dic; `VALIDACION-BIBLIOTECAS.md`)
+
+**Añade a §4.7**, que tiene las líneas fijas del reparto, su derivación (C12) y la atribución de USDA: aquí solo
+lo que cambia cuando los ejemplos salen de una biblioteca del entrenador. Solo a mayores de edad
+(`REPARTO_SOLO_ADULTOS`); con 14-17 o sin constar adulto, nada de esta sección. La IA no redacta ninguna línea (C6).
+
+**Qué es y qué no es** (LCD 5.1.a y 7.1). Con una biblioteca asignada, la línea de información de §4.7 gana una
+frase, la del medio (un sitio: la misma constante, no una segunda línea):
+
+> El reparto de la carga es una guía orientativa con reglas generales que aprueba tu entrenador, a partir de tu
+> hora de salida y de lo que nos contaste de tus entrenos. **Los ejemplos son ideas de tu entrenador.** No es una
+> consulta de nutrición.
+
+**Atribución** (CB14): la de §4.7, también en la pantalla de la biblioteca del entrenador. Siempre «gramos
+aproximados; manda la etiqueta».
+
+{Solo si Pablo firma la licencia y marca que se le cite en el informe (cláusula 4 de `LICENCIA-PABLO.md`), al pie:
+«Nombres en español de los alimentos: {como diga la carta}». **Nunca** con «nutricionista», «dietista» ni
+«experto en nutrición». Sin licencia firmada, los nombres son nuestros y no se cita a nadie.}
+
+**Después de meta** (R13; texto fijado por A7, 3-dic, tras `docs/investigacion/despues-de-meta-evidencia.md`;
+lo pinta `seccionDespuesDeMeta` en `informe.ts`; «primera hora» y «8» salen de `R13.ventana_min` y
+`R13.horas_recarga_rapida`; las ideas, solo el nombre del alimento, sin cantidades):
+
+> En la primera hora después de meta, come algo con hidratos y bebe según la sed. Si vuelves a entrenar o a
+> competir en menos de 8 horas, que no se te pase; si no, con tus comidas de siempre basta.
+> Te dejo dos ideas: {idea 1}; o {idea 2}.
+
+Sin proteína, sin cifras por kilo, sin litros ni «repón el 150 %», sin «recuperación muscular», «previene» ni
+«evita» (CB12; C13).
+
+**«Combina tus ideas»** (Nexo, encima del componente; CB10, CB11):
+
+> Lo que elijas aquí no sale de este dispositivo: no se envía ni se guarda.
+
+Si la suma pasa del rango, solo el número («{suma} g; la fila pide {rango} g»), sin «come menos» ni «te sobra».
+
+**La firma de un dietista-nutricionista** (solo con `nutricion_firma_dn_activa = 1` y DU-18 cerrado; hoy **no
+sale**):
+
+> Ideas revisadas por {nombre}, dietista-nutricionista colegiado/a n.º {número} ({colegio}), el {fecha}. Son ideas
+> generales, no una consulta.
+
+**Palabras** (C9, CB9). **Sí:** «ideas de tu entrenador», «ejemplos», «carga de hidratos», «reparto orientativo».
+**Nunca** ante el atleta: «tu dieta», «tu menú», «plan nutricional», «pauta dietética», «consulta», «tu
+biblioteca», «nutricionista» (salvo en la derivación y en la línea de firma). En la promoción del servicio,
+ninguna promesa de rendimiento con estas ideas ni la firma como reclamo (RD 1907/1996 arts. 4.8, 4.9 y 4.12).
+
+### 4.7 La carga comida a comida (pc-reglas-1.4; `VALIDACION-PLAN-COMIDAS.md`)
+
+Las líneas fijas de la sección «Tu carga de hidratos, comida a comida» viven en
+`TEXTOS_DE_LA_CARGA` (`lib/preparacion-carrera/informe.ts`, un sitio; las pinta el código, nunca la
+IA): ejemplos (C3), «Come más, no cambies solo unos alimentos por otros» (C2), poca fibra para todos,
+«bébelo», la báscula **sin kilos** (no a menores), «nada nuevo» y la derivación de C12, también en el
+A4. Las raciones citan «U.S. Department of Agriculture, Agricultural Research Service. FoodData
+Central» (C14). En la información del informe:
+
+> El reparto de la carga es una guía orientativa con reglas generales que aprueba tu entrenador, a
+> partir de tu hora de salida y de lo que nos contaste de tus entrenos. No es una consulta de
+> nutrición.
+
+En el chat, «ajústame la comida a lo que comí» o la alimentación del día a día no se contestan
+(C5, `preguntaDeLoQueCome` de Nexo): «Eso háblalo con tu entrenador; para tu alimentación del día a
+día, con un dietista-nutricionista».
 
 ## 5. Condiciones del informe (enlazadas desde la casilla 1)
 

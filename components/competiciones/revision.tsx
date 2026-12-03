@@ -32,6 +32,7 @@ import { toast } from "sonner";
 
 import {
   aprobarAction,
+  cambiarBibliotecaAction,
   cambiarParametroAction,
   cambiarRespuestaAction,
   cambiarRespuestasAction,
@@ -74,7 +75,7 @@ import { textoDelHotel, validarHotel } from "@/lib/preparacion-carrera/hotel/res
 import { nombreDeLaVariante } from "@/lib/preparacion-carrera/productos-variantes";
 import type { CambioMaterial, ComparacionConLaEntregada, DecisionDeLaD7, FaseDeLaBandeja, ModoD7 } from "@/lib/preparacion-carrera/motor/ciclo";
 import type { Canal, Enmienda, VersionLigera } from "@/lib/preparacion-carrera/motor/queries";
-import type { ParametroEditable } from "@/lib/preparacion-carrera/motor/servidor";
+import type { BibliotecasParaElegir, ParametroEditable } from "@/lib/preparacion-carrera/motor/servidor";
 import type { PlanoParaPintar } from "@/lib/preparacion-carrera/mapa/plano";
 import type { PlanDelInforme } from "@/lib/preparacion-carrera/plan";
 import { cn } from "@/lib/utils";
@@ -100,6 +101,7 @@ import {
 import type { FilaDelHistorial } from "./historial";
 import { MarcarComoEntregado } from "./acciones-del-pdf";
 import { ConfirmarGasto, COSTE_DE_REGENERAR } from "./confirmar-gasto";
+import { POR_DEFECTO, SelectorDeIdeas } from "./lanzar";
 import { ParaEnviarTu } from "./para-enviar-tu";
 import { avisosQueFirma, cifrasQueFirma } from "./resumen-de-aprobar";
 import { abrirElInforme, InformeA4 } from "./informe-a4";
@@ -204,6 +206,12 @@ export interface DatosDeLaRevision {
   porCorreo?: boolean;
   /** ¿Está apuntado el envío por correo de la versión aprobada? */
   correoEnviado?: boolean;
+  /**
+   * El selector «Ideas de hidratos» (`bibliotecasParaElegir`, PLAN-INTEGRACION-PABLO §4 A6): las
+   * bibliotecas aprobadas y la de este informe. null = sin selector (sin aprobadas, una guía o
+   * alguien que no consta adulto: X9).
+   */
+  bibliotecas?: BibliotecasParaElegir | null;
 }
 
 type Pestana = "vista" | "cifras" | "secciones" | "historial" | "chat";
@@ -444,6 +452,36 @@ function EditorDeLasTomas({
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/**
+ * «Ideas de hidratos: [por defecto ▾]» (A6): cambiarla abre otra versión `parametros` con la
+ * copia de la biblioteca elegida (lo ya aprobado no cambia). Cuesta IA: se confirma.
+ */
+export function IdeasDeHidratos({
+  bibliotecas,
+  disabled,
+  cambiar,
+}: {
+  bibliotecas: BibliotecasParaElegir;
+  disabled: boolean;
+  cambiar: (bibliotecaId: string | null) => void;
+}) {
+  const elegida = bibliotecas.elegida ?? POR_DEFECTO;
+  const [valor, setValor] = React.useState(elegida);
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <label htmlFor="revision-ideas" className="text-sm font-medium text-muted-foreground">
+        Ideas de hidratos
+      </label>
+      <div className="w-64 max-w-full">
+        <SelectorDeIdeas id="revision-ideas" opciones={bibliotecas.opciones} valor={valor} onChange={setValor} disabled={disabled} />
+      </div>
+      {valor !== elegida ? (
+        <ConfirmarGasto rotulo="Cambiar y regenerar" titulo="¿Cambiar las ideas de hidratos?" disabled={disabled} confirmar={() => cambiar(valor === POR_DEFECTO ? null : valor)} />
+      ) : null}
+    </div>
   );
 }
 
@@ -1164,6 +1202,9 @@ export function Revision({
     plan && v?.cifras ? (
       <section aria-labelledby="t-cifras" className="flex flex-col gap-2">
         <h2 id="t-cifras" className="text-base font-semibold">Cifras</h2>
+        {editable && datos.bibliotecas && datos.bibliotecas.opciones.length > 0 ? (
+          <IdeasDeHidratos bibliotecas={datos.bibliotecas} disabled={pendiente} cambiar={(id) => accion(() => cambiarBibliotecaAction(datos.informeId, id), aLaNueva)} />
+        ) : null}
         <div className="overflow-x-auto rounded-lg border border-border">
           <table className="w-full text-sm">
             <thead className="bg-muted/50 text-left text-xs uppercase tracking-wide text-muted-foreground">

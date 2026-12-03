@@ -28,9 +28,8 @@ import {
   banderaSanitaria,
   biciYTransicion,
   cafeina,
-  cargaDeHidratos,
   climaDeLasReglas,
-  comidaPrevia,
+  despuesDeMeta,
   diasEntre,
   distanciaDelMotor,
   duracionPrevista,
@@ -49,9 +48,8 @@ import {
   type BanderaSanitaria,
   type BiciYTransicion,
   type Cafeina,
-  type CargaDeHidratos,
   type ClimaDeLasReglas,
-  type ComidaPrevia,
+  type DespuesDeMeta,
   type DistanciaDelMotor,
   type Duracion,
   type EntradaDeLasReglas,
@@ -62,6 +60,7 @@ import {
   type RitmoDeCarrera,
 } from "./reglas";
 import { calentamientoDelPlan, type Calentamiento } from "./calentamiento";
+import { cargaDeHidratos, comidaPrevia, nivelDeCarga, type CargaDeHidratos, type ComidaPrevia } from "./carga-de-hidratos";
 import { estrategiaDeAvituallamientos, type EstrategiaDeAvituallamientos } from "./estrategia-avituallamientos";
 import { pasosDelRitmo, planBDelRitmo, type PasoDelRitmo, type PlanB } from "./estrategia-de-ritmo";
 import { planDeRitmo, type PlanDeRitmo } from "./plan-de-ritmo";
@@ -149,6 +148,8 @@ export interface PlanDelInforme {
   pasos?: PasoDelRitmo[];
   plan_b?: PlanB | null;
   calentamiento?: Calentamiento | null;
+  /** Después de meta (R13, 3-dic): la línea y dos ideas, solo a adultos. Las versiones de antes no lo traen. */
+  despues_de_meta?: DespuesDeMeta;
 }
 
 /**
@@ -239,14 +240,16 @@ export function planDelInforme(e: EntradaDeLasReglas, productos: Record<string, 
   const T = duracion.min;
   const hidratos = hidratosEnCarrera(T, e, P);
   const intestino = entrenarElIntestino(hidratos, e.respuestas, P, faltan);
-  const carga = cargaDeHidratos(T, P);
-  const comida = comidaPrevia(deSuSalida, P);
+  // R4 antes que R3: la carga acaba 2 h antes de la comida previa (carga-de-hidratos.ts).
+  const comida = comidaPrevia(T, deSuSalida, P, nivelDeCarga(e.respuestas, P).nivel);
+  const carga = cargaDeHidratos(T, deSuSalida, P, comida);
   const afin = afinamiento(e, P);
   const calor = aclimatacionAlCalor(e, P);
   const bici = biciYTransicion(e, P);
   const clima = climaDeLasReglas(e, P);
   const cafeDeR11 = cafeina(e, P);
   const sanitario = banderaSanitaria(P);
+  const despues_de_meta = despuesDeMeta(e, P);
   const bebida = bandaDeBebida(T, e.clima, P);
   const sodio = bandaDeSodio(T, bebida, P);
   const avituallamientos = estrategiaDeAvituallamientos(e, T, hidratos, ritmo, P, productos, ritmo_por_tramos);
@@ -284,6 +287,7 @@ export function planDelInforme(e: EntradaDeLasReglas, productos: Record<string, 
     pasos,
     plan_b,
     calentamiento,
+    despues_de_meta,
   };
   plan.calendario = calendarioDelPlan(plan, e.fecha);
   plan.avisos = avisosDelPlan(plan, e);
@@ -326,7 +330,8 @@ export function calendarioDelPlan(p: PlanDelInforme, fecha: string | null): DiaD
   if (p.afinamiento.aplica && p.afinamiento.dias) poner(-p.afinamiento.dias.max, "afinamiento_empieza", p.afinamiento);
   if (p.clima.origen !== "prevision" && p.dias_hasta_la_carrera >= 7) poner(-7, "prevision", p.clima);
   if (p.carga.aplica) {
-    poner(-Math.ceil(p.carga.horas.max / 24), "carga_empieza", p.carga);
+    // Desde pc-reglas-1.4, el día de su primera comida; las de antes, las horas máximas en días.
+    poner(p.carga.inicio?.dia ?? -Math.ceil((p.carga.horas_de_carga ?? p.carga.horas.max) / 24), "carga_empieza", p.carga);
     poner(-1, "carga_ultimo_dia", p.carga);
   }
   poner(-1, "nada_nuevo", { regla: "R2", grado: "alta" });

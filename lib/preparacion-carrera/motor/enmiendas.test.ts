@@ -136,7 +136,10 @@ describe("validarEnmienda (antes de guardarla)", () => {
     expect(rangoEditable("R1", "techo_absoluto_gh")).toEqual({ rango: { min: 60, max: 90 }, porDefecto: 90 });
     expect(validarEnmienda("parametro.r1.techo_absoluto_gh", 80, E)).toMatchObject({ ok: true });
     expect(validarEnmienda("parametro.r1.techo_absoluto_gh", 95, E)).toMatchObject({ ok: false, motivo: "fuera_de_rango" });
-    expect(validarEnmienda("parametro.r3.umbral_min", 80, E)).toMatchObject({ ok: false, motivo: "parametro_no_editable" });
+    // R3.horas es la traza de la banda (36–48 h): no se edita; R3.umbral_min sí, de 75 a 120 (pc-reglas-1.4).
+    expect(validarEnmienda("parametro.r3.horas", { min: 36, max: 40 }, E)).toMatchObject({ ok: false, motivo: "parametro_no_editable" });
+    expect(validarEnmienda("parametro.r3.umbral_min", 80, E)).toMatchObject({ ok: true });
+    expect(validarEnmienda("parametro.r3.umbral_min", 60, E)).toMatchObject({ ok: false, motivo: "fuera_de_rango" });
     expect(validarEnmienda("parametro.r9.pct_ftp", { ironman: { min: 65, max: 70 } }, E)).toMatchObject({ ok: true });
     expect(validarEnmienda("parametro.r11.mg_max_toma", 300, E)).toMatchObject({ ok: false });
   });

@@ -12,12 +12,14 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 const cambiarRespuestaAction = vi.fn();
+const cambiarBibliotecaAction = vi.fn();
 const cambiarRespuestasAction = vi.fn();
 const entregarAction = vi.fn();
 const reintentarAction = vi.fn();
 const refrescar = vi.fn();
 vi.mock("@/app/(app)/competiciones/actions", () => ({
   reintentarAction: (...a: unknown[]) => reintentarAction(...a),
+  cambiarBibliotecaAction: (...a: unknown[]) => cambiarBibliotecaAction(...a),
   cambiarRespuestaAction: (...a: unknown[]) => cambiarRespuestaAction(...a),
   cambiarRespuestasAction: (...a: unknown[]) => cambiarRespuestasAction(...a),
   entregarAction: (...a: unknown[]) => entregarAction(...a),
@@ -322,6 +324,33 @@ describe("las tomas: «✎ resp» de Tomas y de Cafeína", () => {
     await vi.waitFor(() => expect(cambiarRespuestaAction).toHaveBeenCalledWith(datos.informeId, 1, "cafeina_probada", "no"));
     expect(cambiosDeLaCafeina({ cafeina_quiere: "no" }, { cafeina_quiere: "si", cafeina_probada: "si" })).toEqual({ cafeina_quiere: "si", cafeina_probada: "si" });
     expect(cambiosDeLaCafeina({ cafeina_quiere: "si", cafeina_probada: "si" }, { cafeina_quiere: "no", cafeina_probada: null })).toEqual({ cafeina_quiere: "no" });
+  });
+
+  it("«Ideas de hidratos» (A6): la del informe elegida; cambiarla confirma el gasto y abre otra versión", async () => {
+    const MIA = "00000000-0000-4000-8000-0000000000b1";
+    const OTRA = "00000000-0000-4000-8000-0000000000b2";
+    cambiarBibliotecaAction.mockReset();
+    cambiarBibliotecaAction.mockResolvedValue({ ok: true, datos: { informeId: datos.informeId, n: 2, conIa: false } });
+    const bibliotecas = { opciones: [{ id: MIA, nombre: "Mía", version: 3, por_defecto: true }, { id: OTRA, nombre: "Otra", version: 1, por_defecto: false }], elegida: OTRA };
+    render(<Revision datos={{ ...datos, bibliotecas }} />);
+    const cifras = screen.getByRole("heading", { name: "Cifras" }).closest("section")!;
+    const selector = within(cifras).getByLabelText("Ideas de hidratos") as HTMLSelectElement;
+    expect(selector.value).toBe(OTRA);
+    expect(within(cifras).queryByRole("button", { name: "Cambiar y regenerar" })).toBeNull();
+    fireEvent.change(selector, { target: { value: "" } });
+    fireEvent.click(within(cifras).getByRole("button", { name: "Cambiar y regenerar" }));
+    expect(cambiarBibliotecaAction).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Generar" }));
+    await vi.waitFor(() => expect(cambiarBibliotecaAction).toHaveBeenCalledWith(datos.informeId, null));
+  });
+
+  it("«Ideas de hidratos»: sin bibliotecas o sin poder editar, no sale", () => {
+    const bibliotecas = { opciones: [{ id: "00000000-0000-4000-8000-0000000000b1", nombre: "Mía", version: 3, por_defecto: true }], elegida: null };
+    const { unmount } = render(<Revision datos={datos} />);
+    expect(screen.queryByLabelText("Ideas de hidratos")).toBeNull();
+    unmount();
+    render(<Revision datos={{ ...datos, bibliotecas, version: { ...datos.version!, editable: false, estado: "aprobada" } }} />);
+    expect(screen.queryByLabelText("Ideas de hidratos")).toBeNull();
   });
 
   it("los productos de la respuesta, en una línea", () => {

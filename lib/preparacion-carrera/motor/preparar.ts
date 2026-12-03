@@ -25,11 +25,23 @@
  * → lo que da cada puesto. Las tomas (`tomas.ts`) deciden qué cuenta: solo lo
  * verificado (o lo que copió de su envase).
  *
+ * LA BIBLIOTECA DE IDEAS DE HIDRATOS del entrenador (PLAN-INTEGRACION-PABLO
+ * §4 A6) la LEE quien llama (`bibliotecaParaGenerar`, motor/servidor.ts) y
+ * llega como dato (`biblioteca`); aquí se COPIA en `entradas.parametros`
+ * (`aParametros`: `R3.raciones` y `R3.plantillas`), así lo aprobado no cambia
+ * si luego se edita la biblioteca y la D-7 y la D-2, que rehacen con
+ * `parametros` de lo aprobado, conservan esa copia. Solo cambia los EJEMPLOS
+ * de la carga y del desayuno: los gramos siguen saliendo de R3 y R4. Solo a
+ * quien consta adulto (`REPARTO_SOLO_ADULTOS`, VALIDACION-BIBLIOTECAS X9): a un
+ * menor o sin constar, ni se copia ni se usa (se queda la del sistema).
+ *
  * Puro: sin base, sin red, sin reloj (la fecha de hoy entra como dato) y sin
  * Next. Lo llaman `motor/servidor.ts` (generar una versión) y el cron de D-7
  * (`regenerar-d7.ts`); la guía solo lee la estructura ya aprobada.
  */
 
+import { aParametros } from "../bibliotecas/a-parametros";
+import type { Biblioteca } from "../bibliotecas/biblioteca";
 import { troteDelCalentamiento } from "../calentamiento";
 import { tablaDeAvituallamientos } from "../estrategia-avituallamientos";
 import { entornoDelInforme, type EntornoDelInforme, type LugarDelEntorno } from "../entorno-del-informe";
@@ -49,7 +61,7 @@ import {
 } from "../modelo";
 import type { ClaveDeAviso } from "../plan";
 import { productoDeLaCarreraDelPlan, productoDelPlan, type ProductoDeNutricion, type ProductoDelPlan } from "../productos";
-import { diasEntre, parametrosCon, type ParametrosDelEntrenador, type ProductoDelPuesto } from "../reglas";
+import { diasEntre, parametrosCon, REPARTO_SOLO_ADULTOS, type ParametrosDelEntrenador, type PlantillasDeRaciones, type ProductoDelPuesto, type RacionDeHidratos } from "../reglas";
 import { cifrasParaLaIA, distanciaDeLaCarrera, rasgosDeLaCarrera, redactar, textosPorReglas, type Redaccion, type Redactor } from "./redaccion";
 import type { Alcance } from "./secciones";
 
@@ -116,6 +128,48 @@ export interface EntradasDelMotor {
    * está) ese producto no se resuelve y no entra en las tomas.
    */
   productos?: readonly ProductoDeNutricion[] | null;
+  /**
+   * La biblioteca de ideas de hidratos del entrenador (YA validada), si la hay;
+   * sin ella, la que traigan `parametros` (la copia de lo aprobado, en la D-7)
+   * o la del sistema. Ver `conLaBiblioteca`.
+   */
+  biblioteca?: Biblioteca | null;
+}
+
+/* ── La biblioteca de ideas de hidratos (A6) ─────────────────────────────── */
+
+/** ¿Pueden llegarle las ideas del entrenador? Solo si consta adulto (`REPARTO_SOLO_ADULTOS`, X9). */
+export const conIdeasDelEntrenador = (adulto: boolean | null | undefined): boolean => !REPARTO_SOLO_ADULTOS || adulto === true;
+
+/**
+ * Los parámetros de la versión con la COPIA de la biblioteca (`aParametros`)
+ * encima de los del entrenador: `R3.raciones` y `R3.plantillas`, lo demás de
+ * R3 se queda. Sin biblioteca, los que llegan (con la copia que ya traigan).
+ * A quien no consta adulto se le quita cualquier copia (nunca ve sus ideas).
+ */
+export function conLaBiblioteca(
+  parametros: ParametrosDelEntrenador | null | undefined,
+  biblioteca: Biblioteca | null | undefined,
+  adulto: boolean | null | undefined,
+): ParametrosDelEntrenador | null {
+  const base = parametros ?? null;
+  if (!conIdeasDelEntrenador(adulto)) {
+    if (base?.R3?.raciones === undefined && base?.R3?.plantillas === undefined) return base;
+    const limpio = structuredClone(base!);
+    delete limpio.R3!.raciones;
+    delete limpio.R3!.plantillas;
+    if (Object.keys(limpio.R3!).length === 0) delete limpio.R3;
+    return Object.keys(limpio).length > 0 ? limpio : null;
+  }
+  if (!biblioteca) return base;
+  const { R3 } = aParametros(biblioteca);
+  return { ...(base ?? {}), R3: { ...(base?.R3 ?? {}), raciones: R3.raciones, plantillas: R3.plantillas } };
+}
+
+/** La copia de una biblioteca que lleva una versión (`entradas.parametros.R3`); null = la del sistema. */
+export function copiaDeLaBiblioteca(parametros: ParametrosDelEntrenador | null | undefined): { raciones: RacionDeHidratos[]; plantillas: PlantillasDeRaciones } | null {
+  const r = parametros?.R3;
+  return r?.raciones && r.plantillas ? { raciones: r.raciones, plantillas: r.plantillas } : null;
 }
 
 /** La estructura: lo que se guarda en la versión y, aprobada, en la fila de `informes_carrera`. */
@@ -196,17 +250,19 @@ export function prepararCifras(e: EntradasDelMotor): Omit<EstructuraDelInforme, 
   const generico = e.alcance === "generico";
   const respuestas: RespuestasDelFormulario = generico ? {} : e.respuestas;
   const adulto = generico ? null : e.adulto;
-  const prevision = e.prevision && usaPrevision(e.carrera.fecha, e.hoy, e.parametros) ? e.prevision : null;
+  // La guía no lleva carga de nadie: ni biblioteca ni copia.
+  const parametros = generico ? (e.parametros ?? null) : conLaBiblioteca(e.parametros, e.biblioteca, adulto);
+  const prevision = e.prevision && usaPrevision(e.carrera.fecha, e.hoy, parametros) ? e.prevision : null;
   // El genérico no tiene plan de nadie (`cifrasDelGenerico` lo quita): sin productos.
   const resueltos = generico ? null : productosResueltos(e.carrera, respuestas, e.productos ?? []);
-  const { cifras, plan, clima } = cifrasDelInforme({ carrera: e.carrera, respuestas, prevision, adulto, hoy: e.hoy, parametros: e.parametros ?? null, ...(resueltos ?? {}) });
+  const { cifras, plan, clima } = cifrasDelInforme({ carrera: e.carrera, respuestas, prevision, adulto, hoy: e.hoy, parametros, ...(resueltos ?? {}) });
   const avituallamientos = tablaDeAvituallamientos(e.carrera, plan.avituallamientos.tramos, distanciaDeLaCarrera(e.carrera).km);
   const rasgos = rasgosDeLaCarrera(e.carrera, { clima, luz: cifras.luz ?? null, avituallamientos });
   const completas: CifrasDelInforme = { ...cifras, rasgos, avituallamientos };
   const finales = generico ? cifrasDelGenerico(completas) : completas;
 
   const delCatalogo = Array.isArray(e.entorno) ? (e.entorno.length > 0 ? entornoDelInforme(e.entorno, e.carrera.fecha) : null) : (e.entornoAnterior ?? null);
-  const entorno = conElHotel(delCatalogo, generico ? null : hotelDeLaVersion(e, respuestas, plan), e.carrera.fecha);
+  const entorno = conElHotel(delCatalogo, generico ? null : hotelDeLaVersion({ ...e, parametros }, respuestas, plan), e.carrera.fecha);
   const entradas: EntradasDelInforme = {
     respuestas,
     carrera: fotoDeLaCarrera(e.carrera),
@@ -214,7 +270,7 @@ export function prepararCifras(e: EntradasDelMotor): Omit<EstructuraDelInforme, 
     atleta: { adulto },
     ...(entorno ? { entorno } : {}),
     alcance: e.alcance,
-    parametros: e.parametros ?? null,
+    parametros,
     motor_version: MOTOR_VERSION,
   };
   if (entradas.entorno && new TextEncoder().encode(JSON.stringify(entradas)).length > TOPE_DE_LAS_ENTRADAS) {

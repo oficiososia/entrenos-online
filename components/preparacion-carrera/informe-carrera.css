@@ -856,6 +856,28 @@
   vertical-align: top;
 }
 
+/* La carga comida a comida (pc-reglas-1.4): los ejemplos en letra de tabla; sus líneas fijas debajo. */
+.carga-comidas td {
+  vertical-align: top;
+}
+
+.carga-comidas td:nth-child(4) {
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.carga-ejemplos span {
+  display: block;
+}
+
+.carga-lineas {
+  display: grid;
+  gap: 4px;
+  margin: 6px 0;
+  padding-left: 16px;
+  font-size: 12.5px;
+}
+
 .pasos-tabla td:first-child {
   font-weight: 700;
   color: var(--tinta);

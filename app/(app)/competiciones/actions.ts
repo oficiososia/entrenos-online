@@ -26,6 +26,7 @@ import type { ModoD7 } from "@/lib/preparacion-carrera/motor/ciclo";
 import type { Canal } from "@/lib/preparacion-carrera/motor/queries";
 import {
   aprobar,
+  cambiarBiblioteca,
   cambiarHotel,
   candidatosDelHotel,
   cambiarParametro,
@@ -153,6 +154,12 @@ export async function quitarHotelAction(informeId: string): Promise<Resultado<Ge
 export async function cambiarParametroAction(informeId: string, n: number, regla: string, clave: string, valor: number): Promise<Resultado<Generada>> {
   const user = await requireCoach();
   return tras(await cambiarParametro(await cliente(), user.id, informeId, n, regla, clave, valor, EN_SEGUNDO_PLANO), informeId);
+}
+
+/** La biblioteca de ideas de hidratos del informe (null = la por defecto): otra versión `parametros` (A6). */
+export async function cambiarBibliotecaAction(informeId: string, bibliotecaId: string | null): Promise<Resultado<Generada>> {
+  const user = await requireCoach();
+  return tras(await cambiarBiblioteca(await cliente(), user.id, informeId, bibliotecaId, EN_SEGUNDO_PLANO), informeId);
 }
 
 export async function retirarEnmiendaAction(informeId: string, enmiendaId: string): Promise<Resultado<null>> {

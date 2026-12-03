@@ -99,13 +99,16 @@ import {
 } from "@/lib/preparacion-carrera/guia-textos";
 import {
   bandasDeLaCalculadora,
-  filasDeLaCargaYLaComidaPrevia,
+  filasDeUnaVersionAnterior,
   fmtDia,
   fmtDuracion,
   fmtFecha,
   referenciasDeLasReglas,
+  seccionDeLaCarga,
+  seccionDespuesDeMeta,
   tablaGeneralPorKilos,
   TEXTOS_DE_LA_CALCULADORA,
+  TEXTOS_DE_LA_CARGA,
   textoDeLaReglaPorKilo,
   textoDelEvento,
 } from "@/lib/preparacion-carrera/informe";
@@ -250,6 +253,7 @@ const ICONO_DE_SECCION: Partial<Record<ClaveDeSeccion, LucideIcon>> = {
   dia_d: Clock,
   avituallamientos: CupSoda,
   nutricion: Utensils,
+  despues_de_meta: Flag,
   dias_previos: CalendarDays,
   gestion: Timer,
   material: Backpack,
@@ -1136,38 +1140,98 @@ function TusTomas({
   );
 }
 
-/* ── La carga y la comida previa; los pasos y el plan B (pc-reglas-1.2) ──── */
+/* ── La carga comida a comida (pc-reglas-1.4); los pasos y el plan B ─────── */
 
 /**
- * Sin peso: los gramos por comida y las raciones de ejemplo (`filasDeLaCargaYLaComidaPrevia`, un sitio).
- * Debajo, la TABLA GENERAL POR KILOS (VALIDACION-PESO §8.4): la regla del entrenador con pesos de
- * ejemplo (`tablaGeneralPorKilos`), solo si consta que es adulto. La pinta el código, nunca la IA.
+ * «Tu carga de hidratos, comida a comida» (`seccionDeLaCarga`, informe.ts: UN sitio con el A4):
+ * la decisión, la tabla (solo adultos), el desayuno del día D y las líneas fijas. Debajo, la
+ * TABLA GENERAL POR KILOS (VALIDACION-PESO §8.4) con pesos de ejemplo, solo si consta adulto.
+ * Una versión de antes de pc-reglas-1.4, sus filas «qué · cuánto». La pinta el código, nunca la IA.
  */
-function CargaYComidaPrevia({ plan }: { plan: PlanDelInforme }) {
-  const filas = filasDeLaCargaYLaComidaPrevia(plan);
-  if (filas.length === 0) return null;
+function CargaYComidaPrevia({ plan, fecha }: { plan: PlanDelInforme; fecha: string | null }) {
+  const seccion = seccionDeLaCarga(plan, fecha);
+  const anteriores = seccion ? [] : filasDeUnaVersionAnterior(plan);
+  if (!seccion && anteriores.length === 0) return null;
   const porKilos = tablaGeneralPorKilos(plan);
   const bandas = bandasDeLaCalculadora(plan);
   const conCarga = porKilos.some((f) => f.dia !== null);
+  const conPrevia = porKilos.some((f) => f.previa !== null);
+  const lineas = seccion ? seccion.lineas.filter((l) => !(porKilos.length > 0 && bandas && l === TEXTOS_DE_LA_CARGA.derivacion)) : [];
   return (
     <section
       className="bloque-plan"
-      aria-label="Carga y comida previa"
+      aria-label={seccion?.titulo ?? "Carga y comida previa"}
       data-bloque="carga"
     >
       <h3 className="bloque-plan-titulo">
-        <Utensils size={17} strokeWidth={2.25} /> Carga y comida previa
+        <Utensils size={17} strokeWidth={2.25} /> {seccion?.titulo ?? "Carga y comida previa"}
       </h3>
-      <table className="tomas-tabla carga-tabla">
-        <tbody>
-          {filas.map((f) => (
-            <tr key={f.que}>
-              <th scope="row">{f.que}</th>
-              <td>{f.valor}</td>
-            </tr>
+      {seccion ? (
+        <>
+          {seccion.decision.map((t) => (
+            <p key={t} className="tomas-cifras">
+              {t}
+            </p>
           ))}
-        </tbody>
-      </table>
+          {seccion.filas.length > 0 ? (
+            <table className="tomas-tabla carga-comidas">
+              <thead>
+                <tr>
+                  <th scope="col">Día</th>
+                  <th scope="col">Hora</th>
+                  <th scope="col">Comida</th>
+                  <th scope="col">Hidratos</th>
+                  <th scope="col">Por ejemplo</th>
+                </tr>
+              </thead>
+              <tbody>
+                {seccion.filas.map((f) => (
+                  <tr key={`${f.dia}-${f.comida}`}>
+                    <td>{f.dia}</td>
+                    <td className="tomas-num">{f.hora}</td>
+                    <td>{f.comida}</td>
+                    <td className="tomas-num">{f.g}</td>
+                    <td className="carga-ejemplos">
+                      {f.ejemplos.map((ej, i) => (
+                        <span key={ej}>{i > 0 ? `o ${ej}` : ej}</span>
+                      ))}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          ) : null}
+          {seccion.generales.length > 0 ? (
+            <table className="tomas-tabla carga-tabla">
+              <tbody>
+                {seccion.generales.map((f) => (
+                  <tr key={f.que}>
+                    <th scope="row">{f.que}</th>
+                    <td>{f.valor}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          ) : null}
+          <ul className="carga-lineas">
+            {[...seccion.desayuno, ...lineas].map((t) => (
+              <li key={t}>{t}</li>
+            ))}
+          </ul>
+          {seccion.atribucion ? <p className="tomas-cifras">{seccion.atribucion}</p> : null}
+        </>
+      ) : (
+        <table className="tomas-tabla carga-tabla">
+          <tbody>
+            {anteriores.map((f) => (
+              <tr key={f.que}>
+                <th scope="row">{f.que}</th>
+                <td>{f.valor}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
       {porKilos.length > 0 && bandas ? (
         <>
           <table className="tomas-tabla por-kilos-tabla" data-bloque="por-kilos">
@@ -1175,26 +1239,16 @@ function CargaYComidaPrevia({ plan }: { plan: PlanDelInforme }) {
             <thead>
               <tr>
                 <th scope="col">Si pesas</th>
-                {conCarga ? (
-                  <>
-                    <th scope="col">Carga, al día</th>
-                    <th scope="col">Carga, cada comida</th>
-                  </>
-                ) : null}
-                <th scope="col">Comida previa</th>
+                {conCarga ? <th scope="col">Carga, al día</th> : null}
+                {conPrevia ? <th scope="col">Desayuno del día D</th> : null}
               </tr>
             </thead>
             <tbody>
               {porKilos.map((f) => (
                 <tr key={f.peso_kg}>
                   <td className="tomas-num">{f.peso_kg} kg</td>
-                  {conCarga ? (
-                    <>
-                      <td className="tomas-num">{f.dia}</td>
-                      <td className="tomas-num">{f.comida}</td>
-                    </>
-                  ) : null}
-                  <td className="tomas-num">{f.previa}</td>
+                  {conCarga ? <td className="tomas-num">{f.dia}</td> : null}
+                  {conPrevia ? <td className="tomas-num">{f.previa}</td> : null}
                 </tr>
               ))}
             </tbody>
@@ -1467,10 +1521,7 @@ export function InformeCarrera({
               tomas_mg: plan.tomas?.cafeina.total_mg ?? 0,
             })
           : [];
-        const carga =
-          plan && filasDeLaCargaYLaComidaPrevia(plan).length > 0 ? (
-            <CargaYComidaPrevia plan={plan} />
-          ) : null;
+        const carga = plan ? <CargaYComidaPrevia plan={plan} fecha={carrera.fecha} /> : null;
         if (hayTomasQuePintar(plan?.tomas))
           return (
             <>
@@ -1494,6 +1545,19 @@ export function InformeCarrera({
               </ul>
             ) : null}
           </>
+        ) : null;
+      }
+      case "despues_de_meta": {
+        // R13 (A7): la línea general y las ideas, sin cantidades; solo a adultos. La pinta el código, nunca la IA.
+        const d = plan ? seccionDespuesDeMeta(plan) : null;
+        return d ? (
+          <div className="bloque-plan" data-bloque="despues-de-meta" data-regla={plan?.despues_de_meta?.regla}>
+            {d.lineas.map((t) => (
+              <p key={t} className="tomas-cifras">
+                {t}
+              </p>
+            ))}
+          </div>
         ) : null;
       }
       case "gestion": {

@@ -121,7 +121,7 @@ describe("guiaDeLaCarrera: pinta la estructura genérica del motor (Sevilla 2027
   });
 
   it("comer y beber: la ventana del desayuno sale del día D (R4: una hora, no una cantidad)", () => {
-    expect(g.comer_y_beber.desayuno).toEqual({ desde: "05:30", hasta: "06:30" });
+    expect(g.comer_y_beber.desayuno).toEqual({ desde: "05:30", hasta: "06:00" });
     expect(g.comer_y_beber.corta).toBe(false);
   });
 

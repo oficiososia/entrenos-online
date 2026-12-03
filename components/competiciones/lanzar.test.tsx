@@ -197,3 +197,59 @@ describe("«Nueva versión» (`desde`): lo entregado, cambiable, y confirmar el 
     await vi.waitFor(() => expect(ir).toHaveBeenCalledWith(`/competiciones/${INFORME}?v=5`));
   });
 });
+
+/* ── «Ideas de hidratos» (PLAN-INTEGRACION-PABLO §4 A6) ──────────────────── */
+
+describe("«Ideas de hidratos»: la biblioteca de este informe", () => {
+  const MIA = "00000000-0000-4000-8000-0000000000b1";
+  const OTRA = "00000000-0000-4000-8000-0000000000b2";
+  const BIBLIOTECAS = {
+    opciones: [
+      { id: MIA, nombre: "Mía", version: 3, por_defecto: true },
+      { id: OTRA, nombre: "Otra", version: 1, por_defecto: false },
+    ],
+    elegida: null,
+  };
+
+  it("«por defecto» primero (con su nombre) y la elegida va al servidor; sin tocar, null", async () => {
+    lanzarAction.mockReset();
+    lanzarAction.mockResolvedValue({ ok: false, error: "parar aquí" });
+    render(<Lanzar para="atleta" carreras={CARRERAS} atletas={ATLETAS} catalogoInicial={C26} atletaInicial={CARLA} bibliotecas={BIBLIOTECAS} />);
+    const selector = screen.getByLabelText("Ideas de hidratos") as HTMLSelectElement;
+    expect([...selector.options].map((o) => o.textContent)).toEqual(["Por defecto · Mía", "Mía · v3", "Otra · v1"]);
+    fireEvent.click(screen.getByRole("button", { name: "Generar borrador" }));
+    await screen.findByRole("alert");
+    expect(lanzarAction.mock.calls[0]![0]).toMatchObject({ bibliotecaId: null });
+    fireEvent.change(selector, { target: { value: OTRA } });
+    fireEvent.click(screen.getByRole("button", { name: "Generar borrador" }));
+    await vi.waitFor(() => expect(lanzarAction).toHaveBeenCalledTimes(2));
+    expect(lanzarAction.mock.calls[1]![0]).toMatchObject({ bibliotecaId: OTRA });
+  });
+
+  it("sin la del entrenador, «por defecto» es la del sistema", () => {
+    render(<Lanzar para="atleta" carreras={CARRERAS} atletas={ATLETAS} catalogoInicial={C26} atletaInicial={CARLA} bibliotecas={{ opciones: [{ ...BIBLIOTECAS.opciones[1]! }], elegida: null }} />);
+    expect((screen.getByLabelText("Ideas de hidratos") as HTMLSelectElement).options[0]!.textContent).toBe("Por defecto · del sistema");
+  });
+
+  it("solo a quien consta adulto (X9): ni a un menor, ni sin constar, ni al externo de 14 a 17, ni en la guía", () => {
+    const { unmount } = render(<Lanzar para="atleta" carreras={CARRERAS} atletas={[{ ...ATLETAS[0]!, adulto: false }]} catalogoInicial={C26} atletaInicial={CARLA} bibliotecas={BIBLIOTECAS} />);
+    expect(screen.queryByLabelText("Ideas de hidratos")).toBeNull();
+    unmount();
+    const sinConstar = render(<Lanzar para="atleta" carreras={CARRERAS} atletas={[{ ...ATLETAS[0]!, adulto: null }]} catalogoInicial={C26} atletaInicial={CARLA} bibliotecas={BIBLIOTECAS} />);
+    expect(screen.queryByLabelText("Ideas de hidratos")).toBeNull();
+    sinConstar.unmount();
+    const externo = render(<Lanzar para="externo" carreras={CARRERAS} atletas={[]} catalogoInicial={C26} bibliotecas={BIBLIOTECAS} />);
+    fireEvent.click(within(screen.getByRole("radiogroup", { name: "Edad" })).getByText("De 14 a 17"));
+    expect(screen.queryByLabelText("Ideas de hidratos")).toBeNull();
+    fireEvent.click(within(screen.getByRole("radiogroup", { name: "Edad" })).getByText("18 o más"));
+    expect(screen.getByLabelText("Ideas de hidratos")).toBeTruthy();
+    externo.unmount();
+    render(<Lanzar para="guia" carreras={CARRERAS} atletas={[]} catalogoInicial={C26} bibliotecas={BIBLIOTECAS} />);
+    expect(screen.queryByLabelText("Ideas de hidratos")).toBeNull();
+  });
+
+  it("sin bibliotecas aprobadas (o sin la migración): no hay selector", () => {
+    render(<Lanzar para="atleta" carreras={CARRERAS} atletas={ATLETAS} catalogoInicial={C26} atletaInicial={CARLA} bibliotecas={null} />);
+    expect(screen.queryByLabelText("Ideas de hidratos")).toBeNull();
+  });
+});

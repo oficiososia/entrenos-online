@@ -1,0 +1,407 @@
+{
+  "_que_es": "Las raciones de ejemplo de la carga de hidratos y del desayuno del día de la carrera (R3 y R4, carga-de-hidratos.ts) y las dos ideas de después de meta (R13, `despues_de_meta`: solo el nombre, sin cantidades). Las cifras son de USDA FoodData Central (dominio público, CC0 1.0), COMPROBADAS UNA A UNA en la ficha oficial de cada fdc_id (fdc.nal.usda.gov, 3-12-2026): `hidratos_100` son los hidratos DISPONIBLES por 100 g = «Carbohydrate, by difference» menos «Fiber, total dietary» (como el etiquetado de la UE), los dos en `comprobacion`, por fdc_id. Nada copiado de terceros: ni de BEDCA (sin la autorización de AESAN, VALIDACION-PLAN-COMIDAS C14) ni de la compilación de Pablo (sin su licencia, VALIDACION-BIBLIOTECAS). Los nombres en español, el tamaño de cada ración y las plantillas son NUESTROS; sin marcas. Líquidos: 1 ml cuenta como 1 g (aprox.). Copia idéntica en entrenos-atleta (DATOS_COPIADOS de scripts/espejo-check.ts).",
+  "atribucion": "U.S. Department of Agriculture, Agricultural Research Service. FoodData Central",
+  "consultado": "2026-12-03",
+  "alimentos": [
+    {
+      "clave": "arroz",
+      "hidratos_100": 78.7,
+      "unidad": "g",
+      "fija": 80,
+      "paso": 10,
+      "tope": 200,
+      "texto": "{x} g de arroz blanco (peso en crudo)",
+      "usda": {
+        "fdc_id": 169756,
+        "conjunto": "SR Legacy",
+        "nombre_en": "Rice, white, long-grain, regular, raw, unenriched"
+      }
+    },
+    {
+      "clave": "pasta",
+      "hidratos_100": 71.5,
+      "unidad": "g",
+      "fija": 100,
+      "paso": 10,
+      "tope": 200,
+      "texto": "{x} g de pasta blanca (peso en crudo)",
+      "usda": {
+        "fdc_id": 168927,
+        "conjunto": "SR Legacy",
+        "nombre_en": "Pasta, dry, unenriched"
+      }
+    },
+    {
+      "clave": "patata",
+      "hidratos_100": 18.2,
+      "unidad": "g",
+      "fija": 300,
+      "paso": 50,
+      "tope": 400,
+      "texto": "{x} g de patata cocida sin piel",
+      "usda": {
+        "fdc_id": 170440,
+        "conjunto": "SR Legacy",
+        "nombre_en": "Potatoes, boiled, cooked without skin, flesh, without salt"
+      }
+    },
+    {
+      "clave": "pan",
+      "hidratos_100": 49.7,
+      "unidad": "g",
+      "fija": 60,
+      "paso": 30,
+      "tope": 150,
+      "texto": "{x} g de pan blanco",
+      "usda": {
+        "fdc_id": 172675,
+        "conjunto": "SR Legacy",
+        "nombre_en": "Bread, french or vienna (includes sourdough)"
+      }
+    },
+    {
+      "clave": "pan_tostado",
+      "hidratos_100": 51.6,
+      "unidad": "g",
+      "fija": 30,
+      "paso": 15,
+      "tope": 90,
+      "texto": "{x} g de pan tostado blanco",
+      "usda": {
+        "fdc_id": 174925,
+        "conjunto": "SR Legacy",
+        "nombre_en": "Bread, white, commercially prepared, toasted"
+      }
+    },
+    {
+      "clave": "cereales_arroz",
+      "hidratos_100": 88.1,
+      "unidad": "g",
+      "fija": 40,
+      "paso": 10,
+      "tope": 80,
+      "texto": "{x} g de cereales de arroz inflado",
+      "usda": {
+        "fdc_id": 173912,
+        "conjunto": "SR Legacy",
+        "nombre_en": "Cereals ready-to-eat, rice, puffed, fortified"
+      }
+    },
+    {
+      "clave": "galletas",
+      "hidratos_100": 67,
+      "unidad": "pieza",
+      "g_por_pieza": 5.6,
+      "fija": 5,
+      "paso": 1,
+      "tope": 12,
+      "texto": "{n} galletas tipo María",
+      "texto_una": "una galleta tipo María",
+      "usda": {
+        "fdc_id": 171867,
+        "conjunto": "SR Legacy",
+        "nombre_en": "Cookies, Marie biscuit"
+      }
+    },
+    {
+      "clave": "bizcocho",
+      "hidratos_100": 60.5,
+      "unidad": "g",
+      "fija": 40,
+      "paso": 20,
+      "tope": 120,
+      "texto": "{x} g de bizcocho",
+      "usda": {
+        "fdc_id": 172706,
+        "conjunto": "SR Legacy",
+        "nombre_en": "Cake, sponge, commercially prepared"
+      }
+    },
+    {
+      "clave": "platano",
+      "hidratos_100": 21.3,
+      "unidad": "pieza",
+      "g_por_pieza": 115,
+      "fija": 1,
+      "paso": 1,
+      "tope": 2,
+      "texto": "{n} plátanos medianos",
+      "texto_una": "un plátano mediano",
+      "usda": {
+        "fdc_id": 1105314,
+        "conjunto": "Foundation",
+        "nombre_en": "Bananas, ripe and slightly ripe, raw"
+      }
+    },
+    {
+      "clave": "miel",
+      "hidratos_100": 82.2,
+      "unidad": "pieza",
+      "g_por_pieza": 20,
+      "fija": 1,
+      "paso": 1,
+      "tope": 3,
+      "texto": "{n} cucharadas de miel",
+      "texto_una": "una cucharada de miel",
+      "usda": {
+        "fdc_id": 169640,
+        "conjunto": "SR Legacy",
+        "nombre_en": "Honey"
+      }
+    },
+    {
+      "clave": "mermelada",
+      "hidratos_100": 67.8,
+      "unidad": "pieza",
+      "g_por_pieza": 20,
+      "fija": 1,
+      "paso": 1,
+      "tope": 3,
+      "texto": "{n} cucharadas de mermelada",
+      "texto_una": "una cucharada de mermelada",
+      "usda": {
+        "fdc_id": 169641,
+        "conjunto": "SR Legacy",
+        "nombre_en": "Jams and preserves"
+      }
+    },
+    {
+      "clave": "zumo",
+      "hidratos_100": 11.2,
+      "unidad": "ml",
+      "fija": 250,
+      "paso": 125,
+      "tope": 500,
+      "texto": "{x} ml de zumo de naranja",
+      "texto_fija": "un vaso de 250 ml de zumo de naranja",
+      "usda": {
+        "fdc_id": 169100,
+        "conjunto": "SR Legacy",
+        "nombre_en": "Orange juice, chilled, includes from concentrate"
+      }
+    },
+    {
+      "clave": "leche",
+      "hidratos_100": 4.89,
+      "unidad": "ml",
+      "fija": 250,
+      "paso": 125,
+      "tope": 250,
+      "texto": "{x} ml de leche desnatada",
+      "texto_fija": "un vaso de 250 ml de leche desnatada",
+      "usda": {
+        "fdc_id": 322559,
+        "conjunto": "Foundation",
+        "nombre_en": "Milk, nonfat, fluid, with added vitamin A and vitamin D (fat free or skim)"
+      }
+    },
+    {
+      "clave": "batido_cacao",
+      "hidratos_100": 10.1,
+      "unidad": "ml",
+      "fija": 200,
+      "paso": 100,
+      "tope": 500,
+      "texto": "{x} ml de batido de cacao",
+      "texto_fija": "un batido de cacao de 200 ml",
+      "usda": {
+        "fdc_id": 170881,
+        "conjunto": "SR Legacy",
+        "nombre_en": "Milk, chocolate, lowfat, with added vitamin A and vitamin D"
+      }
+    },
+    {
+      "clave": "arroz_con_leche",
+      "hidratos_100": 18.1,
+      "unidad": "g",
+      "fija": 125,
+      "paso": 125,
+      "tope": 250,
+      "texto": "{x} g de arroz con leche",
+      "texto_fija": "un arroz con leche de 125 g",
+      "usda": {
+        "fdc_id": 168782,
+        "conjunto": "SR Legacy",
+        "nombre_en": "Puddings, rice, ready-to-eat"
+      }
+    },
+    {
+      "clave": "yogur_frutas",
+      "hidratos_100": 19,
+      "unidad": "g",
+      "fija": 125,
+      "paso": 125,
+      "tope": 250,
+      "texto": "{x} g de yogur de frutas",
+      "texto_fija": "un yogur de frutas de 125 g",
+      "usda": {
+        "fdc_id": 171285,
+        "conjunto": "SR Legacy",
+        "nombre_en": "Yogurt, fruit, low fat, 10 grams protein per 8 ounce"
+      }
+    }
+  ],
+  "plantillas": {
+    "desayuno": [
+      [
+        "pan",
+        "miel",
+        "platano",
+        "zumo"
+      ],
+      [
+        "cereales_arroz",
+        "leche",
+        "galletas",
+        "zumo"
+      ]
+    ],
+    "media_manana": [
+      [
+        "platano",
+        "yogur_frutas"
+      ],
+      [
+        "galletas",
+        "batido_cacao"
+      ]
+    ],
+    "comida": [
+      [
+        "pasta",
+        "pan",
+        "zumo"
+      ],
+      [
+        "arroz",
+        "patata",
+        "pan"
+      ]
+    ],
+    "merienda": [
+      [
+        "pan",
+        "mermelada",
+        "zumo"
+      ],
+      [
+        "bizcocho",
+        "batido_cacao",
+        "platano"
+      ]
+    ],
+    "cena": [
+      [
+        "arroz",
+        "pan"
+      ],
+      [
+        "pasta",
+        "pan",
+        "arroz_con_leche"
+      ]
+    ],
+    "desayuno_d0": [
+      [
+        "pan",
+        "miel",
+        "mermelada",
+        "platano",
+        "zumo"
+      ],
+      [
+        "pan_tostado",
+        "miel",
+        "platano",
+        "batido_cacao",
+        "zumo"
+      ]
+    ],
+    "desayuno_d0_liquido": [
+      [
+        "zumo"
+      ],
+      [
+        "batido_cacao",
+        "platano"
+      ]
+    ],
+    "despues_de_meta": [
+      [
+        "platano",
+        "zumo"
+      ],
+      [
+        "pan",
+        "mermelada",
+        "zumo"
+      ]
+    ]
+  },
+  "comprobacion": {
+    "168782": {
+      "hidratos_por_diferencia_100": 18.4,
+      "fibra_100": 0.3
+    },
+    "168927": {
+      "hidratos_por_diferencia_100": 74.7,
+      "fibra_100": 3.2
+    },
+    "169100": {
+      "hidratos_por_diferencia_100": 11.5,
+      "fibra_100": 0.3
+    },
+    "169640": {
+      "hidratos_por_diferencia_100": 82.4,
+      "fibra_100": 0.2
+    },
+    "169641": {
+      "hidratos_por_diferencia_100": 68.9,
+      "fibra_100": 1.1
+    },
+    "169756": {
+      "hidratos_por_diferencia_100": 80,
+      "fibra_100": 1.3
+    },
+    "170440": {
+      "hidratos_por_diferencia_100": 20,
+      "fibra_100": 1.8
+    },
+    "170881": {
+      "hidratos_por_diferencia_100": 10.2,
+      "fibra_100": 0.1
+    },
+    "171285": {
+      "hidratos_por_diferencia_100": 19,
+      "fibra_100": 0
+    },
+    "171867": {
+      "hidratos_por_diferencia_100": 70.5,
+      "fibra_100": 3.5
+    },
+    "172675": {
+      "hidratos_por_diferencia_100": 51.9,
+      "fibra_100": 2.2
+    },
+    "172706": {
+      "hidratos_por_diferencia_100": 61,
+      "fibra_100": 0.5
+    },
+    "173912": {
+      "hidratos_por_diferencia_100": 89.8,
+      "fibra_100": 1.7
+    },
+    "174925": {
+      "hidratos_por_diferencia_100": 54.5,
+      "fibra_100": 2.9
+    },
+    "322559": {
+      "hidratos_por_diferencia_100": 4.89,
+      "fibra_100": 0
+    },
+    "1105314": {
+      "hidratos_por_diferencia_100": 23,
+      "fibra_100": 1.7
+    }
+  }
+}

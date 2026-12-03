@@ -892,3 +892,78 @@ summary.descargoTitulo:hover .descargoAccion {
   padding-left: 16px;
   font-size: 12px;
 }
+
+/* LA CARGA COMIDA A COMIDA (pc-reglas-1.4): día · hora · comida · hidratos · por ejemplo,
+ * y debajo sus líneas fijas. En el móvil, cada comida en dos renglones: los ejemplos debajo. */
+.carga {
+  margin: 6px 0 10px;
+}
+
+/* En el papel, la tabla larga se parte por filas (no salta entera a la página siguiente) y el título no se queda solo. */
+.carga h3,
+.carga > p {
+  break-after: avoid;
+  page-break-after: avoid;
+}
+
+.carga ul {
+  display: grid;
+  gap: 3px;
+  max-width: var(--medida);
+  margin: 4px 0 8px;
+  padding-left: 16px;
+  font-size: 12px;
+  list-style: disc;
+}
+
+.tablaCarga th.colDia {
+  width: 17%;
+}
+
+.tablaCarga th.colHora {
+  width: 9%;
+}
+
+.tablaCarga th.colComida {
+  width: 14%;
+}
+
+.tablaCarga th.colG {
+  width: 11%;
+}
+
+.tablaCarga td.ejemplos {
+  font-size: 11.5px;
+}
+
+.tablaCarga td.ejemplos span {
+  display: block;
+}
+
+@media screen and (max-width: 639px) {
+  .tablaCarga thead {
+    display: none;
+  }
+
+  .tablaCarga tr {
+    display: grid;
+    grid-template-columns: auto auto 1fr auto;
+    column-gap: 8px;
+    padding: 5px 0;
+    border-bottom: 1px solid var(--linea);
+  }
+
+  .tablaCarga td {
+    padding: 0 2px;
+    border-bottom: 0;
+  }
+
+  .tablaCarga td:nth-child(4) {
+    font-weight: 700;
+  }
+
+  .tablaCarga td.ejemplos {
+    grid-column: 1 / -1;
+    padding-top: 2px;
+  }
+}

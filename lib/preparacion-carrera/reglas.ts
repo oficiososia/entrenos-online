@@ -3,8 +3,9 @@
  * lib/preparacion-carrera/reglas.ts` es su ESPEJO idéntico (`npm run
  * espejo:check` del atleta). Un cambio en un lado se lleva al otro en el mismo paso.
  *
- * LAS REGLAS DEL INFORME «PREPARAR CARRERA» (R1–R12 del brief
- * docs/investigacion/preparar-carrera-evidencia.md §9, y H1–H2, las bandas de
+ * LAS REGLAS DEL INFORME «PREPARAR CARRERA» (R1–R13 del brief
+ * docs/investigacion/preparar-carrera-evidencia.md §9; R13, «después de meta», con su brief
+ * corto docs/investigacion/despues-de-meta-evidencia.md; y H1–H2, las bandas de
  * bebida y sodio del brief docs/investigacion/hidratacion-y-calor-evidencia.md
  * §10). Puro: sin red, sin base, sin reloj (la fecha de hoy entra como dato).
  *
@@ -18,10 +19,9 @@
  * Lo que NO hace, a propósito (brief §10, «Lo que el informe nunca dice»):
  *   · hidratos en g/kg/h (en carrera NO dependen del peso), ni más de 90 g/h;
  *   · el PESO no entra (es dato de salud y no se pide): la carga de hidratos y
- *     la comida previa van en GRAMOS POR COMIDA, con raciones de ejemplo (R3 y
- *     R4; juicio de calidad 29-nov: «busca tu fila» remitía a una tabla que el
- *     A4 no tenía, y un g/kg sin peso no se puede usar). El g/kg de la fuente
- *     se queda en la traza. Con SU peso, la cuenta la hace su navegador
+ *     el desayuno del día D van en GRAMOS, comida a comida y con raciones de
+ *     ejemplo (R3 y R4, `carga-de-hidratos.ts`). El g/kg de la fuente se queda
+ *     en la traza. Con SU peso, la cuenta la hace su navegador
  *     (`cargaConMiPeso`, VALIDACION-PESO): el peso nunca llega aquí;
  *   · la cafeína, «hasta 200 mg» en TODA la carrera, antes de la salida más
  *     las tomas (sin peso no hay 3 mg/kg), y solo si la quiere y ya la probó;
@@ -29,7 +29,9 @@
  *     ajuste por calor, solo con la PREVISIÓN (nunca con la climatología);
  *   · el % de FTP de la bici NO tiene valor por defecto: si el entrenador no lo
  *     fija, el informe dice que se acuerde con él;
- *   · nunca L/h ni mg de sodio por hora: bandas baja · moderada · alta.
+ *   · nunca L/h ni mg de sodio por hora: bandas baja · moderada · alta;
+ *   · después de meta (R13), una línea general y dos ideas SIN cantidades: ni g/kg,
+ *     ni proteína, ni cuánto beber (VALIDACION-BIBLIOTECAS §9, CB12); a un menor, nada.
  *
  * Lo llaman `informe.ts` (las cifras y los textos por reglas) y sus pruebas.
  */
@@ -38,6 +40,7 @@ import type { Banda, BandaDelInforme, ClimaDelInforme, RangoGramosHora, Respuest
 import type { Oleada } from "./logistica";
 import type { LatLon } from "./mapa/trazado";
 import type { ProductoDeLaCarrera, ProductoDelPlan, TipoDeProducto } from "./productos";
+import RACIONES from "./raciones-de-hidratos.json";
 
 /**
  * Sube al cambiar cualquier regla o valor por defecto (`informes_carrera.reglas_version`).
@@ -49,15 +52,23 @@ import type { ProductoDeLaCarrera, ProductoDelPlan, TipoDeProducto } from "./pro
  * `R7.banda_objetivo_s` (antes ±2 %, `tolerancia_objetivo_pct`, retirado) y el calor
  * previsto ya no la mueve (avisa); el ritmo de cada tramo sale del desnivel Y del viento
  * a su paso (`plan-de-ritmo.ts`, RD), y los pasos, las tomas y el día D salen de él.
+ * 1.4 (decisiones del dueño, 3-dic: docs/investigacion/carga-de-hidratos-decisiones.md):
+ * la carga de hidratos COMIDA A COMIDA desde su salida (36 h o 48 h según la duración; sin
+ * carga hasta 90 min), en gramos al día por nivel (`base`/`alto`, por dos respuestas de
+ * entreno), con raciones de USDA FoodData Central; el desayuno del día D 3 h antes (nunca
+ * antes de las 04:00) con gramos según el margen; el reparto solo a adultos
+ * (`carga-de-hidratos.ts`; legal: VALIDACION-PLAN-COMIDAS).
+ * R13 (A7, 3-dic) entra en 1.4 sin subirla: no cambia ninguna cifra de antes; es una sección
+ * nueva que una versión anterior no trae (`plan.despues_de_meta` ausente: no se pinta).
  */
-export const REGLAS_VERSION = "pc-reglas-1.3";
+export const REGLAS_VERSION = "pc-reglas-1.4";
 
 /* ── Grados y parámetros ─────────────────────────────────────────────────── */
 
 /** Certeza del brief (estilo GRADE). `ausente`: no hay estudio; el valor es extrapolado o propuesta. */
 export type Grado = "alta" | "moderada" | "baja" | "muy_baja" | "ausente";
 
-export const IDS_DE_REGLA = ["R1", "R2", "R3", "R4", "R5", "R6", "R7", "R8", "R9", "R10", "R11", "R12", "H1", "H2", "AV", "TM", "RD", "CA"] as const;
+export const IDS_DE_REGLA = ["R1", "R2", "R3", "R4", "R5", "R6", "R7", "R8", "R9", "R10", "R11", "R12", "R13", "H1", "H2", "AV", "TM", "RD", "CA"] as const;
 export type IdDeRegla = (typeof IDS_DE_REGLA)[number];
 
 export interface Parametro<T> {
@@ -91,15 +102,51 @@ export interface Rango {
   max: number;
 }
 
-/** Una ración de ejemplo de R3/R4 y en qué momento sirve (comida principal, desayuno del día D o entre horas). */
+/**
+ * Un alimento de las raciones de ejemplo de R3/R4 (`raciones-de-hidratos.json`,
+ * USDA FoodData Central, dominio público): sus hidratos disponibles por 100 g y
+ * cómo se dice una ración. `fija` es la ración cuando no es el alimento que se
+ * ajusta; `paso` y `tope`, cómo se ajusta cuando lo es (en g, ml o piezas).
+ */
 export interface RacionDeHidratos {
   clave: string;
-  /** La ración entera, como se dice: «un plátano mediano». */
-  racion: string;
-  /** Hidratos aproximados de la ración, en gramos. */
-  g: number;
-  en: Array<"comida" | "desayuno" | "tentempie">;
+  hidratos_100: number;
+  unidad: "g" | "ml" | "pieza";
+  /** Solo con `unidad` «pieza»: lo que pesa una (un plátano pelado, una cucharada). */
+  g_por_pieza?: number;
+  fija: number;
+  paso: number;
+  tope: number;
+  /** «{x} g de arroz blanco, pesado en crudo» o, por piezas, «{n} plátanos medianos». */
+  texto: string;
+  texto_una?: string;
+  /** Cómo se dice la ración `fija` («un vaso de zumo de naranja (250 ml)»). */
+  texto_fija?: string;
+  /**
+   * Su ficha oficial de USDA FoodData Central (la comprobación, en `comprobacion` del JSON).
+   * Sin ella, una ración «según etiqueta» de una biblioteca del entrenador (copiada del envase,
+   * `bibliotecas/biblioteca.ts`): el motor no la lee, solo los hidratos, la unidad y los textos.
+   */
+  usda?: { fdc_id: number; conjunto: string; nombre_en: string };
 }
+
+/** Los tipos de comida del reparto de la carga (R3) y, con el desayuno del día D, sus plantillas de ejemplo. */
+export const COMIDAS_DEL_DIA = ["desayuno", "media_manana", "comida", "merienda", "cena"] as const;
+export type ComidaDelDia = (typeof COMIDAS_DEL_DIA)[number];
+export type PlantillasDeRaciones = Record<ComidaDelDia | "desayuno_d0" | "desayuno_d0_liquido", string[][]>;
+
+/** Las plantillas de la carga y del día D (R3) y las ideas de después de meta (R13), del JSON. */
+const { despues_de_meta: IDEAS_DESPUES_DE_META, ...PLANTILLAS_DE_LA_CARGA } = RACIONES.plantillas;
+
+/** Los tramos del margen entre el desayuno del día D y la salida (R4). */
+export const TRAMOS_DEL_DESAYUNO = ["desde_3h", "de_2_a_3h", "de_1_a_2h", "menos_de_1h"] as const;
+export type TramoDelDesayuno = (typeof TRAMOS_DEL_DESAYUNO)[number];
+
+/**
+ * CONSTANTE LEGAL, no un parámetro del entrenador (VALIDACION-PLAN-COMIDAS C10):
+ * el reparto comida a comida y la calculadora, solo a quien consta adulto.
+ */
+export const REPARTO_SOLO_ADULTOS = true;
 
 export const CODIGOS_DE_CALENTAMIENTO = ["CA1", "CA2", "CA3", "CA4", "CA5", "CT1", "CT4"] as const;
 export type CodigoDeCalentamiento = (typeof CODIGOS_DE_CALENTAMIENTO)[number];
@@ -189,42 +236,90 @@ export const PARAMETROS_POR_DEFECTO = {
     dias_min_intestino: p(14, "moderada", "Miall 2018; Costa 2017"),
     antelacion_aviso_dias: p(28, "baja", "14 de práctica + margen", { propuesta: true }),
   },
+  /*
+   * R3 · LA CARGA, comida a comida (pc-reglas-1.4; docs/investigacion/carga-de-hidratos-decisiones.md
+   * §3.1 y §5.1; legal: VALIDACION-PLAN-COMIDAS). Retirados en 1.4: `g_por_comida`, `tentempies` y
+   * `g_por_tentempie` (los sustituye `g_dia_por_nivel` repartido con `reparto_pct`).
+   */
   R3: {
-    umbral_min: p(90, "moderada", "Hawley 1997; DGE 2020"),
-    banda_gkg_dia: p<Rango>({ min: 8, max: 10 }, "moderada", "DGE 2020; Jones 2026"),
-    horas: p<Rango>({ min: 36, max: 48 }, "moderada", "DGE 2020; Bussau 2002"),
-    /**
-     * Sin peso (no se pide): la banda en GRAMOS POR COMIDA. 3 comidas × 120–180 g
-     * + 2–3 tentempiés × 25–50 g ≈ 410–690 g/día, lo que da 8–10 g/kg a un adulto
-     * de unos 50–75 kg. Propuesta: el entrenador la ajusta a su atleta.
-     */
-    g_por_comida: p<Rango>({ min: 120, max: 180 }, "muy_baja", "8–10 g/kg/día (DGE 2020; Burke 2019, PMID 30747558, DOI 10.1123/ijsnem.2019-0004) en raciones, sin pedir el peso", {
+    umbral_min: p(90, "moderada", "Thomas 2016 (ACSM, tabla 1); DGE 2020; Hawley 1997", { rango_editable: { min: 75, max: 120 } }),
+    banda_gkg_dia: p<Rango>({ min: 8, max: 10 }, "moderada", "Jones 2026 (> 8); Thomas 2016, ACSM (10–12); el 8–10 de la posición de la ISSN sobre el momento de comer", { rango_editable: { min: 7, max: 12 } }),
+    horas: p<Rango>({ min: 36, max: 48 }, "moderada", "Thomas 2016 (ACSM); Burke 2019 (IAAF); DGE 2020; Jones 2026"),
+    /** Dentro de 36–48 h, la duración elige: 36 h hasta `corte_min`, 48 h por encima. El corte es nuestro. */
+    corte_min: p(180, "baja", "PROPUESTA dentro de la banda de R3.horas (Hawley 1997; Fortis 2026)", { propuesta: true, rango_editable: { min: 150, max: 240 } }),
+    horas_hasta_corte: p(36, "baja", "Thomas 2016 (ACSM); Burke 2019 (IAAF); DGE 2020 (36–48 h)", { propuesta: true, rango_editable: { min: 36, max: 48 } }),
+    horas_desde_corte: p(48, "baja", "Thomas 2016 (ACSM); Burke 2019 (IAAF); DGE 2020 (36–48 h)", { propuesta: true, rango_editable: { min: 36, max: 48 } }),
+    /** Solo en SU dispositivo (la calculadora): las mitades de la banda por nivel. */
+    nivel_gkg: p<Record<"base" | "alto", Rango>>({ base: { min: 8, max: 9 }, alto: { min: 9, max: 10 } }, "muy_baja", "Mitades de R3.banda_gkg_dia (PROPUESTA)", {
       propuesta: true,
-      rango_editable: { min: 60, max: 250 },
+      rango_editable: { min: 7, max: 12 },
     }),
-    tentempies: p<Rango>({ min: 2, max: 3 }, "muy_baja", "ídem: lo que falta entre comidas", { propuesta: true, rango_editable: { min: 0, max: 5 } }),
-    g_por_tentempie: p<Rango>({ min: 25, max: 50 }, "muy_baja", "ídem", { propuesta: true, rango_editable: { min: 15, max: 80 } }),
-    /** Raciones de ejemplo (hidratos aproximados de la ración). Las usan R3 y R4. */
-    raciones: p<RacionDeHidratos[]>(
-      [
-        { clave: "pasta", racion: "un plato grande de pasta o arroz de unos 300 g ya cocidos", g: 80, en: ["comida"] },
-        { clave: "patata", racion: "dos patatas medianas cocidas de unos 200 g cada una", g: 70, en: ["comida"] },
-        { clave: "pan", racion: "dos rebanadas de pan blanco de unos 30 g cada una", g: 30, en: ["comida", "desayuno"] },
-        { clave: "mermelada", racion: "una cucharada de mermelada o miel", g: 15, en: ["desayuno"] },
-        { clave: "platano", racion: "un plátano mediano", g: 25, en: ["desayuno", "tentempie"] },
-        { clave: "zumo", racion: "un vaso de zumo de fruta de 250 ml", g: 25, en: ["desayuno", "tentempie"] },
-        { clave: "bebida_hidratos", racion: "medio litro de bebida con hidratos", g: 30, en: ["tentempie"] },
-      ],
+    /** Sin peso (no se pide): la banda en gramos al día, para unos 50–75 kg. */
+    g_dia_por_nivel: p<Record<"base" | "alto", Rango>>(
+      { base: { min: 420, max: 550 }, alto: { min: 550, max: 690 } },
       "muy_baja",
-      "hidratos aproximados de cada ración (tablas de composición de alimentos); manda la etiqueta de lo que compre",
+      "8–10 g/kg/día en gramos para 50–75 kg, sin pedir el peso (PROPUESTA)",
+      { propuesta: true, rango_editable: { min: 300, max: 900 } },
+    ),
+    /** `por_respuestas` · `base` · `alto`. */
+    nivel_modo: p<"por_respuestas" | "base" | "alto">("por_respuestas", "muy_baja", "carga-de-hidratos-decisiones §2 (PROPUESTA)", { propuesta: true }),
+    /** La parte alta solo con las dos: ya toma hidratos en sus entrenos largos Y repite distancia. */
+    nivel_alto_si: p<{ hidratos_entreno_g_h: string[]; experiencia: string[] }>(
+      { hidratos_entreno_g_h: ["30_a_60", "mas_de_60"], experiencia: ["repite"] },
+      "muy_baja",
+      "Miall 2018; Costa 2017; Jones 2026 (ensayo); Fortis 2026",
       { propuesta: true },
     ),
+    /** Si true, además `volumen_semanal_h` de 3 a 6 h o más (apagado: decisión del dueño, 3-dic). */
+    nivel_exigir_volumen: p(false, "muy_baja", "Tabla diaria de AND/DC/ACSM 2016 (inferencia)", { propuesta: true }),
+    /** A qué hora cae cada comida (costumbre española; no es evidencia). */
+    horario_comidas: p<Record<ComidaDelDia, string>>(
+      { desayuno: "08:00", media_manana: "11:00", comida: "14:00", merienda: "17:30", cena: "21:00" },
+      "ausente",
+      "Costumbre española (PROPUESTA)",
+      { propuesta: true },
+    ),
+    /** Qué parte del día va en cada comida (suman 100). */
+    reparto_pct: p<Record<ComidaDelDia, number>>({ desayuno: 20, media_manana: 10, comida: 30, merienda: 15, cena: 25 }, "ausente", "PROPUESTA", { propuesta: true }),
+    tope_comida_g: p(250, "muy_baja", "El tope por comida de pc-reglas-1.3 (g_por_comida, 60–250)", { rango_editable: { min: 150, max: 300 } }),
+    tope_tentempie_g: p(100, "muy_baja", "PROPUESTA", { propuesta: true, rango_editable: { min: 50, max: 150 } }),
+    /** Con salida antes de esta hora, la cena del D-1 se adelanta `adelantar_cena_min`. */
+    adelantar_cena_si_antes_de: p("08:00", "ausente", "PROPUESTA (dormir con la cena hecha)", { propuesta: true }),
+    adelantar_cena_min: p(60, "ausente", "PROPUESTA (dormir con la cena hecha)", { propuesta: true, rango_editable: { min: 0, max: 120 } }),
+    /** `toda_la_carga` (decisión del dueño, 3-dic): poca fibra para todos, sin cifra de gramos ni FODMAP. */
+    poca_fibra: p<"toda_la_carga" | "d1_y_desayuno" | "solo_con_molestias" | "no">("toda_la_carga", "baja", "Thomas 2016 (ACSM); Burke 2019 (IAAF); Jones 2026; Fortis 2026; Rehrer 1992"),
+    /** Raciones de ejemplo de R3 y R4: hidratos disponibles de USDA FoodData Central (dominio público). Manda la etiqueta. */
+    raciones: p<RacionDeHidratos[]>(RACIONES.alimentos as RacionDeHidratos[], "muy_baja", "USDA FoodData Central (dominio público); raciones nuestras; manda la etiqueta", { propuesta: true }),
+    plantillas: p<PlantillasDeRaciones>(PLANTILLAS_DE_LA_CARGA as PlantillasDeRaciones, "ausente", "carga-de-hidratos-decisiones §6.2 (PROPUESTA)", { propuesta: true }),
   },
+  /* R4 · EL DESAYUNO DEL DÍA D (pc-reglas-1.4, decisiones §3.2 y §5.3). Retirado en 1.4: `g` (lo sustituye `g_por_margen`). */
   R4: {
-    banda_gkg: p<Rango>({ min: 1, max: 4 }, "moderada", "DGE 2020"),
-    /** Sin peso: la comida previa en gramos (lo bajo de 1–4 g/kg para 50–75 kg, que se suele tolerar 2–3 h antes). */
-    g: p<Rango>({ min: 75, max: 150 }, "muy_baja", "1–4 g/kg 2–3 h antes (DGE 2020) en gramos, sin pedir el peso", { propuesta: true, rango_editable: { min: 30, max: 250 } }),
-    horas: p<Rango>({ min: 2, max: 3 }, "moderada", "DGE 2020"),
+    /** Con una duración de esta o menos: sin cifra («lo de siempre, ligero»). */
+    umbral_min: p(60, "moderada", "AND/DC/ACSM 2016 tabla 1 (> 60 min)", { rango_editable: { min: 45, max: 90 } }),
+    banda_gkg: p<Rango>({ min: 1, max: 4 }, "moderada", "AND/DC/ACSM 2016; DGE 2020"),
+    horas: p<Rango>({ min: 1, max: 4 }, "moderada", "AND/DC/ACSM 2016 (1–4 h antes)"),
+    margen_ideal_h: p(3, "baja", "DGE 2020 (2–3 h); la posición de la ISSN para mujeres (3–4 h)", { rango_editable: { min: 2, max: 4 } }),
+    /** Decisión del dueño (3-dic): nunca antes de las 04:00. */
+    hora_minima_desayuno: p("04:00", "ausente", "PROPUESTA de practicidad (decisión del dueño, 3-dic)", { propuesta: true }),
+    duracion_desayuno_min: p(30, "ausente", "PROPUESTA (la ventana que se pinta)", { propuesta: true, rango_editable: { min: 15, max: 45 } }),
+    /** Sin peso: los gramos según el margen hasta la salida (la mitad baja o alta, según el nivel de R3). */
+    g_por_margen: p<Record<TramoDelDesayuno, Rango>>(
+      { desde_3h: { min: 100, max: 150 }, de_2_a_3h: { min: 75, max: 120 }, de_1_a_2h: { min: 40, max: 75 }, menos_de_1h: { min: 30, max: 60 } },
+      "muy_baja",
+      "1–4 g/kg en gramos para 50–75 kg; Sherman 1991; la ISSN (unos 50 g 30–60 min antes)",
+      { propuesta: true, rango_editable: { min: 20, max: 250 } },
+    ),
+    /** Solo en SU dispositivo: el g/kg de cada tramo (el techo, «1 g/kg por hora», es lectura de práctica). */
+    gkg_por_margen: p<Record<TramoDelDesayuno, Rango>>(
+      { desde_3h: { min: 2, max: 3 }, de_2_a_3h: { min: 1.5, max: 2 }, de_1_a_2h: { min: 1, max: 1 }, menos_de_1h: { min: 0.5, max: 1 } },
+      "muy_baja",
+      "AND/DC/ACSM 2016 (1–4 g/kg); el techo por tramo es lectura de práctica (PROPUESTA)",
+      { propuesta: true, rango_editable: { min: 0.5, max: 4 } },
+    ),
+    tope_de_1_a_2h_g: p(75, "muy_baja", "PROPUESTA", { propuesta: true, rango_editable: { min: 30, max: 100 } }),
+    tope_menos_de_1h_g: p(60, "muy_baja", "La ISSN: unos 50 g 30–60 min antes (PROPUESTA)", { propuesta: true, rango_editable: { min: 30, max: 100 } }),
+    liquido_si_margen_menor_h: p(2, "baja", "Sherman 1991; AND/DC/ACSM 2016", { rango_editable: { min: 1, max: 3 } }),
+    opcion_liquida: p(true, "baja", "AND/DC/ACSM 2016; Burke 2007"),
     min_sin_comer_antes_de_nadar: p(30, "baja", "Rehrer 1992"),
   },
   R5: {
@@ -313,6 +408,21 @@ export const PARAMETROS_POR_DEFECTO = {
   },
   R12: {
     texto: p("Esto conviene hablarlo con un profesional sanitario.", "alta", "IOC REDs 2023"),
+  },
+  /*
+   * R13 · DESPUÉS DE META (A7, 3-dic; docs/investigacion/despues-de-meta-evidencia.md; legal:
+   * VALIDACION-BIBLIOTECAS §9, CB12). Solo la primera hora tras SU meta: una línea general (la
+   * pinta `informe.ts`) y dos ideas de hidratos y bebida, SIN cantidades. Nada por kilo (el peso
+   * no llega aquí), nada de proteína ni de cuánto beber. A un menor, nada.
+   */
+  R13: {
+    ventana_min: p(60, "baja", "Ivy 1988 (PMID 3132449); Jentjens 2003 (PMID 12617691): la fase rápida dura 30–60 min y solo importa con poco margen", { rango_editable: { min: 30, max: 120 } }),
+    horas_recarga_rapida: p(8, "moderada", "Thomas 2016 (AND/DC/ACSM, PMID 26920240); Burke 2004 (PMID 14971430); Burke 2017 (PMID 27789774): con menos de 8 h hasta la siguiente sesión, empezar cuanto antes; si no, comidas normales", {
+      rango_editable: { min: 4, max: 12 },
+    }),
+    ideas: p(2, "ausente", "VALIDACION-BIBLIOTECAS §9: «dos ideas de la biblioteca» (PROPUESTA)", { propuesta: true, rango_editable: { min: 0, max: 2 } }),
+    /** Las ideas: claves de `R3.raciones` (si falta una, la de la biblioteca del sistema). Solo se dice el alimento. */
+    plantillas: p<string[][]>(IDEAS_DESPUES_DE_META, "ausente", "despues-de-meta-evidencia §3 (PROPUESTA; alimentos de USDA FoodData Central)", { propuesta: true }),
   },
   H1: {
     duracion_min_min: p(60, "moderada", "Holland 2017 (brief de hidratación §10.a)"),
@@ -576,8 +686,6 @@ export function riegel(t1_s: number, d1_m: number, d2_m: number, k: number): num
   return t1_s * Math.pow(d2_m / d1_m, k);
 }
 
-const redondear = (x: number, paso = 1) => Math.round(x / paso) * paso;
-
 /** «HH:MM» menos `horas` → «HH:MM» (el mismo día; si cruza la medianoche, null). */
 export function horaMenos(hora: string | null, horas: number): string | null {
   if (!hora || !/^\d{2}:\d{2}$/.test(hora)) return null;
@@ -731,162 +839,11 @@ export function entrenarElIntestino(h: HidratosEnCarrera, r: RespuestasDelFormul
   };
 }
 
-/* ── R3 · Carga de hidratos ──────────────────────────────────────────────── */
-
-export interface FilaPorPeso {
-  peso_kg: number;
-  g_min: number;
-  g_max: number;
-}
-
-export interface CargaDeHidratos extends Traza {
-  aplica: boolean;
-  /** La banda de la fuente (traza para el entrenador): al atleta van los gramos por comida. */
-  gkg_dia: Rango;
-  horas: Rango;
-  /**
-   * @deprecated Vacía desde pc-reglas-1.2 (juicio de calidad 29-nov): sin peso no
-   * hay fila que buscar. Se queda para leer las versiones de antes.
-   */
-  tabla: FilaPorPeso[];
-  /** Gramos de hidratos en CADA comida principal (sin peso). Las versiones de antes no lo traen. */
-  g_por_comida?: Rango;
-  /** Cuántos tentempiés entre horas y de cuántos gramos. */
-  tentempies?: Rango;
-  g_por_tentempie?: Rango;
-  /** Lo que suma el día (3 comidas + los tentempiés), a 10 g. */
-  g_dia?: Rango;
-  /** Raciones de ejemplo para una comida y para entre horas. */
-  raciones?: RacionDeHidratos[];
-}
-
-/** Comidas principales al día (las de la carga). */
-export const COMIDAS_AL_DIA = 3;
-
-export function cargaDeHidratos(T: number | null, P: Parametros): CargaDeHidratos {
-  const R = P.R3;
-  const aplica = T !== null && T > R.umbral_min.valor;
-  const c = R.g_por_comida.valor;
-  const n = R.tentempies.valor;
-  const t = R.g_por_tentempie.valor;
-  return {
-    aplica,
-    gkg_dia: R.banda_gkg_dia.valor,
-    horas: R.horas.valor,
-    tabla: [],
-    g_por_comida: c,
-    tentempies: n,
-    g_por_tentempie: t,
-    g_dia: { min: redondear(COMIDAS_AL_DIA * c.min + n.min * t.min, 10), max: redondear(COMIDAS_AL_DIA * c.max + n.max * t.max, 10) },
-    raciones: aplica ? R.raciones.valor.filter((x) => x.en.includes("comida") || x.en.includes("tentempie")) : [],
-    ...traza("R3", R.umbral_min, R.banda_gkg_dia, R.horas, ...(aplica ? [R.g_por_comida, R.tentempies, R.g_por_tentempie] : [])),
-  };
-}
-
-/* ── R4 · Comida previa ──────────────────────────────────────────────────── */
-
-export interface ComidaPrevia extends Traza {
-  /** La banda de la fuente (traza): al atleta van los gramos (`g`). */
-  gkg: Rango;
-  horas: Rango;
-  /** Ventana con la hora de SU salida (HH:MM), si se conoce. */
-  desde: string | null;
-  hasta: string | null;
-  /** @deprecated Vacía desde pc-reglas-1.2 (sin peso no hay fila que buscar). */
-  tabla: FilaPorPeso[];
-  /** Gramos de hidratos de la comida previa (sin peso). Las versiones de antes no lo traen. */
-  g?: Rango;
-  /** Raciones de ejemplo para el desayuno. */
-  raciones?: RacionDeHidratos[];
-  /** Triatlón: minutos sin comer antes de nadar. */
-  sin_comer_antes_de_nadar_min: number | null;
-}
-
-export function comidaPrevia(e: EntradaDeLasReglas, P: Parametros): ComidaPrevia {
-  const R = P.R4;
-  const d = distanciaDelMotor(e.distancia);
-  const tri = d ? ES_TRIATLON[d] : e.deporte === "triathlon";
-  return {
-    gkg: R.banda_gkg.valor,
-    horas: R.horas.valor,
-    desde: horaMenos(e.hora_salida, R.horas.valor.max),
-    hasta: horaMenos(e.hora_salida, R.horas.valor.min),
-    tabla: [],
-    g: R.g.valor,
-    raciones: P.R3.raciones.valor.filter((x) => x.en.includes("desayuno")),
-    sin_comer_antes_de_nadar_min: tri ? R.min_sin_comer_antes_de_nadar.valor : null,
-    ...traza("R4", R.banda_gkg, R.g, R.horas, ...(tri ? [R.min_sin_comer_antes_de_nadar] : [])),
-  };
-}
-
-/* ── R3 y R4 con SU peso, en su dispositivo (VALIDACION-PESO, 30-nov) ──────── */
-
-/**
- * El peso que admite la calculadora (VALIDACION-PESO §4.3): fuera de 35–150 kg,
- * sin cifra. No es un parámetro del entrenador: es un límite de la validación legal.
+/* ── R3 y R4 · La carga y el desayuno del día D ─────────────────────────────
+ * Viven en `carga-de-hidratos.ts` (pc-reglas-1.4): el algoritmo comida a comida,
+ * las raciones de ejemplo y la cuenta con SU peso en su dispositivo. Aquí, sus
+ * parámetros (`PARAMETROS_POR_DEFECTO.R3` y `.R4`).
  */
-export const PESO_DE_LA_CALCULADORA: Rango = { min: 35, max: 150 };
-
-export interface CargaConMiPeso {
-  /** R3: hidratos al día durante la carga, a 10 g. */
-  r3: Rango;
-  /** R3: en cada una de las 3 comidas, con los tentempiés que aprobó el entrenador aparte. */
-  r3_por_comida: Rango;
-  /** R4: la comida 2–3 h antes, a 10 g. */
-  r4: Rango;
-  /** Si los topes de seguridad (`rango_editable`) han recortado la multiplicación. */
-  recortado: { r3: boolean; r4: boolean };
-}
-
-/**
- * LA CUENTA CON EL PESO QUE ESCRIBE LA PERSONA, y solo ella: la banda por kilo
- * que aprobó el entrenador (`R3.banda_gkg_dia`, `R4.banda_gkg`) por su peso,
- * recortada a los topes que ya existen (`R3.g_por_comida.rango_editable` por
- * comida, 60–250 g; `R4.g.rango_editable`, 30–250 g) y redondeada a 10 g.
- * `null` si el peso no es un número entre 35 y 150 kg.
- *
- * La llaman la calculadora de Nexo (en el NAVEGADOR: el peso no sale del
- * dispositivo, ni se guarda, ni lo ve nadie) y la tabla general por kilos del A4
- * (`tablaGeneralPorKilos`, informe.ts, con pesos de ejemplo). El servidor nunca
- * la llama con un peso de verdad: por eso no sube `REGLAS_VERSION` (ninguna cifra
- * del informe cambia). Solo R3 y R4: en carrera los hidratos van en g/h, sin peso;
- * y nunca el sodio, la bebida ni la cafeína por kilo (VALIDACION-PESO §4).
- *
- * La comida sale de quitar al día los tentempiés aprobados y repartir en
- * `COMIDAS_AL_DIA` (la misma cuenta de `cargaDeHidratos`, al revés).
- */
-export function cargaConMiPeso(pesoKg: number, P: Parametros): CargaConMiPeso | null {
-  if (typeof pesoKg !== "number" || !Number.isFinite(pesoKg)) return null;
-  if (pesoKg < PESO_DE_LA_CALCULADORA.min || pesoKg > PESO_DE_LA_CALCULADORA.max) return null;
-  const entre = (x: number, r: Rango | undefined) => (r ? Math.min(r.max, Math.max(r.min, x)) : x);
-  const ordenado = (a: number, b: number): Rango => ({ min: Math.min(a, b), max: Math.max(a, b) });
-
-  // R3: el día, recortado a lo que caben 3 comidas dentro del tope más los tentempiés.
-  const R3 = P.R3;
-  const gkg = R3.banda_gkg_dia.valor;
-  const tentMin = R3.tentempies.valor.min * R3.g_por_tentempie.valor.min;
-  const tentMax = R3.tentempies.valor.max * R3.g_por_tentempie.valor.max;
-  const tope = R3.g_por_comida.rango_editable;
-  const diaTope = tope ? { min: COMIDAS_AL_DIA * tope.min + tentMin, max: COMIDAS_AL_DIA * tope.max + tentMax } : undefined;
-  const diaCrudo = { min: pesoKg * gkg.min, max: pesoKg * gkg.max };
-  const dia = { min: entre(diaCrudo.min, diaTope), max: entre(diaCrudo.max, diaTope) };
-  const comida = { min: entre((dia.min - tentMin) / COMIDAS_AL_DIA, tope), max: entre((dia.max - tentMax) / COMIDAS_AL_DIA, tope) };
-
-  // R4: la comida previa.
-  const R4 = P.R4;
-  const previaCruda = { min: pesoKg * R4.banda_gkg.valor.min, max: pesoKg * R4.banda_gkg.valor.max };
-  const previa = { min: entre(previaCruda.min, R4.g.rango_editable), max: entre(previaCruda.max, R4.g.rango_editable) };
-
-  return {
-    r3: ordenado(redondear(dia.min, 10), redondear(dia.max, 10)),
-    r3_por_comida: ordenado(redondear(comida.min, 10), redondear(comida.max, 10)),
-    r4: ordenado(redondear(previa.min, 10), redondear(previa.max, 10)),
-    recortado: {
-      r3: dia.min !== diaCrudo.min || dia.max !== diaCrudo.max,
-      r4: previa.min !== previaCruda.min || previa.max !== previaCruda.max,
-    },
-  };
-}
 
 /* ── R5 · Afinamiento ────────────────────────────────────────────────────── */
 
@@ -1216,6 +1173,52 @@ export interface BanderaSanitaria extends Traza {
 }
 
 export const banderaSanitaria = (P: Parametros): BanderaSanitaria => ({ texto: P.R12.texto.valor, ...traza("R12", P.R12.texto) });
+
+/* ── R13 · Después de meta ───────────────────────────────────────────────── */
+
+export interface DespuesDeMeta extends Traza {
+  /** Solo si consta adulto (`REPARTO_SOLO_ADULTOS`, X9): a un menor o sin constar, nada. */
+  aplica: boolean;
+  /** «La primera hora» (min). */
+  ventana_min: number;
+  /** Con menos de estas horas hasta volver a entrenar o competir, que no se pase. */
+  horas_recarga_rapida: number;
+  /** Las ideas, solo con el NOMBRE de cada alimento (sin cantidades: ni de bebida ni por kilo). */
+  ideas: string[];
+}
+
+/** El alimento, sin cantidad: «un plátano mediano», «zumo de naranja», «pan blanco». */
+export function nombreDeLaRacion(a: RacionDeHidratos): string {
+  if (a.unidad === "pieza" && a.texto_una) return a.texto_una;
+  return a.texto
+    .replace(/^\{[xn]\}\s*(?:(?:g|ml)\s+de\s+)?/, "")
+    .replace(/\s*\([^)]*\)\s*$/, "")
+    .trim();
+}
+
+const juntarNombres = (l: string[]) => (l.length <= 1 ? (l[0] ?? "") : `${l.slice(0, -1).join(", ")} y ${l.at(-1)}`);
+
+/**
+ * R13: la primera hora tras SU meta. Las ideas salen de `R13.plantillas` con las raciones de la
+ * biblioteca (`R3.raciones`); una clave que no esté ahí, de la biblioteca del sistema; una idea
+ * con algún alimento que no está en ninguna, fuera. Nunca cifras de alimento ni de bebida.
+ */
+export function despuesDeMeta(e: Pick<EntradaDeLasReglas, "adulto">, P: Parametros): DespuesDeMeta {
+  const R = P.R13;
+  const t = traza("R13", R.ventana_min, R.horas_recarga_rapida, R.ideas, R.plantillas);
+  const comun = { ventana_min: R.ventana_min.valor, horas_recarga_rapida: R.horas_recarga_rapida.valor, ...t };
+  if (REPARTO_SOLO_ADULTOS && e.adulto !== true) return { aplica: false, ideas: [], ...comun };
+  const delSistema = RACIONES.alimentos as RacionDeHidratos[];
+  const buscar = (c: string) => P.R3.raciones.valor.find((r) => r.clave === c) ?? delSistema.find((r) => r.clave === c);
+  const ideas: string[] = [];
+  for (const plantilla of R.plantillas.valor) {
+    if (ideas.length >= R.ideas.valor) break;
+    const alimentos = plantilla.map(buscar);
+    if (alimentos.length === 0 || alimentos.some((a) => !a)) continue;
+    ideas.push(juntarNombres((alimentos as RacionDeHidratos[]).map(nombreDeLaRacion)));
+  }
+  return { aplica: true, ideas, ...comun };
+}
 
 /* ── H1 · H2 · Bandas de bebida y sodio ──────────────────────────────────── */
 

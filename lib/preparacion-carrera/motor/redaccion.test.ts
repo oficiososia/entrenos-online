@@ -5,6 +5,8 @@ import ENTORNO from "../entorno-de-muestra.json";
 import { lugarDeFila, type LugarDelEntorno } from "../entorno-del-informe";
 import { buscarFrasesProhibidas, validarTextoDeIa } from "../frases-prohibidas";
 import { entradaDelCatalogoDeFila, type EntradaDelCatalogo, type RasgosDeLaCarrera, type RespuestasDelFormulario } from "../modelo";
+import { cifrasDelResumen } from "../datos-clave-del-informe";
+import type { InformeDeCarrera } from "../modelo";
 import { prepararCifras, type EntradasDelMotor } from "./preparar";
 import {
   aplicarRedaccion,
@@ -158,10 +160,25 @@ describe("plantillas", () => {
 describe("textosPorReglas — el personal (eran los textos por reglas de informe.ts)", () => {
   it("una sección por cada una del alcance, en su orden, sin la nota; las tablas con el texto vacío", () => {
     const s = textosPorReglas(PERSONAL);
-    expect(s.map((x) => x.clave)).toEqual(["resumen", "prueba", "logistica", "dia_d", "avituallamientos", "nutricion", "dias_previos", "gestion", "material", "tiempo", "entorno"]);
+    expect(s.map((x) => x.clave)).toEqual(["resumen", "prueba", "logistica", "dia_d", "avituallamientos", "nutricion", "despues_de_meta", "dias_previos", "gestion", "material", "tiempo", "entorno"]);
     expect(s.every((x) => x.origen === "reglas" && x.visible === true)).toBe(true);
     expect(s.find((x) => x.clave === "material")!.texto).toBe("");
     expect(s.find((x) => x.clave === "nutricion")!.titulo).toBe("Hidratos, bebida y sodio");
+  });
+
+  it("el resumen no repite lo que ya dicen las cifras grandes (hidratos y duración) y su ritmo es EL del plan (QA del dueño, 3-dic)", () => {
+    const s = textosPorReglas(PERSONAL);
+    const resumen = s.find((x) => x.clave === "resumen")!.texto;
+    const grandes = cifrasDelResumen({ entradas: PERSONAL.entradas as InformeDeCarrera["entradas"], cifras: PERSONAL.cifras as InformeDeCarrera["cifras"], secciones: s })!.grandes;
+    const hidratos = grandes.find((d) => /hidratos/i.test(d.k))!;
+    const ritmo = grandes.find((d) => d.k === "Ritmo")!;
+    expect(resumen).not.toContain(hidratos.v);
+    expect(resumen).not.toMatch(/Hidratos en carrera:|Para unas .* de prueba/);
+    // Ningún ritmo distinto del de la cifra grande (ni el de antes de pc-reglas-1.3 ni el de la incertidumbre); sin repetirlo.
+    const ritmos = resumen.match(/\d+:\d{2}(?:–\d+:\d{2})? \/km/g) ?? [];
+    for (const r of ritmos) expect(r).toBe(ritmo.v);
+    expect(resumen).not.toContain(ritmo.v);
+    expect(resumen).toContain("nunca más rápido en la primera mitad");
   });
 
   it("pasan el validador de frases prohibidas en las dos muestras, sin respuestas y con previsión", () => {
@@ -184,7 +201,8 @@ describe("textosPorReglas — el personal (eran los textos por reglas de informe
     const b = prepararCifras(entradas({ carrera: { ...carrera("maraton-sevilla"), distancia: "10k" }, respuestas: { tiempo_objetivo_min: 55 } }));
     const todo = textosPorReglas(b).map((s) => s.texto).join(" ");
     expect(b.cifras.plan!.carga.aplica).toBe(false);
-    expect(todo).toContain("Sin carga de hidratos");
+    // La carga (y su «no hace falta cargar») la pinta el código en su sección (`seccionDeLaCarga`), no la prosa.
+    expect(todo).not.toMatch(/carga de hidratos/i);
     expect(todo).toContain("no hace falta un plan de bebida");
     expect(todo).not.toMatch(/l\/h|mg\/h/);
   });

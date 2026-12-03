@@ -36,7 +36,7 @@ import { textoDelPlanB } from "../estrategia-de-ritmo";
 import { ponerMarcadores, validarTextoDeIa, MARCADOR, type ContextoDelValidador } from "../frases-prohibidas";
 import { esLlana, terrenoDeLaCarrera } from "../guia-terreno";
 import { MAX_FRASES, type TextosDeLaGuia } from "../guia-textos";
-import { ejemplosDeRaciones, fmtFecha, fmtRango, marcadoresDelPlan, textoDeLaCarga } from "../informe";
+import { fmtFecha, fmtRango, marcadoresDelPlan } from "../informe";
 import type { LuzDeLaCarrera } from "../luz";
 import type {
   CifrasDelInforme,
@@ -125,8 +125,9 @@ export function cifrasParaLaIA(cifras: CifrasDelInforme): CifrasDelInforme {
       ...sinSalida,
       ...(plan.pasos ? { pasos: plan.pasos.map((p) => ({ ...p, hora: null })) } : {}),
       cafeina: sinEdad(plan.cafeina),
-      carga: { ...plan.carga, tabla: [] },
-      comida_previa: { ...plan.comida_previa, tabla: [] },
+      // El reparto comida a comida y sus ejemplos los pinta el código (VALIDACION-PLAN-COMIDAS C6): a la IA, ni las horas ni los alimentos.
+      carga: { ...plan.carga, tabla: [], comidas: [], inicio: null, ejemplos_generales: null },
+      comida_previa: { ...plan.comida_previa, tabla: [], ejemplos: [] },
       avituallamientos: { ...plan.avituallamientos, productos: null },
       // Ni nombres, ni marcas, ni la entrada libre (NUTRICION-TOMAS §6); una versión de antes del 29-nov no trae tomas.
       ...(tomas ? { tomas: { ...tomas, cafeina: sinEdad(tomas.cafeina) } } : {}),
@@ -730,10 +731,12 @@ function piezasDelInforme(plan: PlanDelInforme, carrera: CarreraDeLasPiezas): Re
     tiempo: [],
   };
 
-  // Resumen
-  if (m.duracion) t.resumen.push(`Para unas ${m.duracion} de prueba${plan.duracion.origen === "tipica" ? " (estimación genérica: con tu objetivo afina)" : ""}.`);
-  if (m.hidratos) t.resumen.push(`Hidratos en carrera: ${m.hidratos}, ensayados antes en entrenos.`);
-  if (m.ritmo) t.resumen.push(`Ritmo: entre ${m.ritmo}, nunca más rápido en la primera mitad.`);
+  // Resumen: lo que NO dicen las cifras grandes de encima (el tiempo, el ritmo y los hidratos por hora,
+  // `cifrasDelResumen`; QA del dueño, 3-dic): sin repetir sus cifras. Ni un ritmo distinto del del plan:
+  // el ritmo es el de la cifra grande (`m.ritmo`), y si «Ritmo y estrategia» está oculta, tampoco aquí.
+  if (plan.duracion.origen === "tipica") t.resumen.push("El tiempo es una estimación genérica: con tu objetivo o una marca, lo afino.");
+  if (m.hidratos) t.resumen.push("Los hidratos de carrera, ensayados antes en entrenos.");
+  if (m.ritmo) t.resumen.push("Al ritmo del plan, nunca más rápido en la primera mitad.");
 
   // La prueba
   t.prueba.push("Manda el reglamento oficial de la organización: revisa cortes, material y reglas antes de la salida.");
@@ -788,22 +791,8 @@ function piezasDelInforme(plan: PlanDelInforme, carrera: CarreraDeLasPiezas): Re
   if (plan.bebida.banda) t.nutricion.push(BEBIDA[plan.bebida.banda]!);
   else if (plan.bebida.motivo === "menos_de_60_min") t.nutricion.push("En una prueba de esta duración no hace falta un plan de bebida: bebe si tienes sed.");
   if (plan.sodio.banda) t.nutricion.push(SODIO[plan.sodio.banda]!);
-  const c = plan.comida_previa;
-  // Sin peso (pc-reglas-1.2): en gramos y con ejemplos.
-  const desayuno = ejemplosDeRaciones(c.raciones, "desayuno");
-  t.nutricion.push(
-    `Comida previa: ${c.g ? fmtRango(c.g, "g de hidratos") : "rica en hidratos"}, ${fmtRango(c.horas, "h")} antes${c.desde && c.hasta ? ` (entre las ${c.desde} y las ${c.hasta})` : ""}, baja en grasa, proteína y fibra${desayuno ? `; por ejemplo, ${desayuno}` : ""}. Que sea lo que ya probaste antes de una tirada larga.`,
-  );
-  if (c.sin_comer_antes_de_nadar_min) t.nutricion.push(`Nada de comer en los ${c.sin_comer_antes_de_nadar_min} min antes de nadar.`);
-  if (plan.carga.aplica) {
-    const comida = ejemplosDeRaciones(plan.carga.raciones, "comida", 2);
-    const entreHoras = ejemplosDeRaciones(plan.carga.raciones, "tentempie");
-    t.nutricion.push(
-      `Carga, las ${fmtRango(plan.carga.horas, "h")} previas: ${textoDeLaCarga(plan.carga)}${comida ? `; una comida puede ser ${comida}, con pan` : ""}${entreHoras ? `; entre horas, ${entreHoras}` : ""}. Es hidrato dentro de lo que comes, no recortes el resto, y menos fibra esos días.`,
-    );
-  } else {
-    t.nutricion.push("Sin carga de hidratos: en una prueba de esta duración basta tu comida normal, rica en hidratos.");
-  }
+  // La carga y el desayuno del día D (R3 y R4) NO van en la prosa: los pinta el código, con sus
+  // líneas fijas, en «Tu carga de hidratos, comida a comida» (`seccionDeLaCarga`, informe.ts; C6).
   const cafeTomas = plan.tomas?.cafeina.total_mg ?? 0;
   const condiciones = `solo si ya la probaste en entrenos${plan.cafeina.solo_si_adulto ? " y eres mayor de edad" : ""}. Nunca en embarazo o lactancia, ni con una afección cardiaca o de ansiedad.`;
   if (plan.cafeina.aplica && m.cafeina) {

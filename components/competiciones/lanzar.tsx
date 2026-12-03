@@ -23,6 +23,11 @@
  * expediente) y «Generar versión nueva», que confirma el gasto de la IA
  * (`ConfirmarGasto`) y abre la versión siguiente (`nuevaVersionAction`). Lo
  * entregado sigue a la vista de la persona hasta que se entregue la nueva.
+ *
+ * «IDEAS DE HIDRATOS» (PLAN-INTEGRACION-PABLO §4 A6): con bibliotecas
+ * aprobadas, el selector «[por defecto ▾]» elige la de ESTE informe
+ * (`SelectorDeIdeas`, también en la revisión). Solo a quien consta adulto: un
+ * atleta con su fecha de nacimiento adulta o un externo de 18 o más (X9).
  */
 
 import { useRouter } from "next/navigation";
@@ -37,7 +42,7 @@ import type { OpcionDelCatalogo } from "@/lib/preparacion-carrera/en-el-calendar
 import { fechaCorta } from "@/lib/preparacion-carrera/ficha-del-catalogo";
 import { LIMITES_NUMERICOS_DE_RESPUESTA, VALORES_DE_RESPUESTA, type RespuestasDelFormulario } from "@/lib/preparacion-carrera/modelo";
 import type { SolicitudDelAtleta } from "@/lib/preparacion-carrera/motor/queries";
-import type { DestinoPedido } from "@/lib/preparacion-carrera/motor/servidor";
+import type { BibliotecasParaElegir, DestinoPedido, OpcionDeBiblioteca } from "@/lib/preparacion-carrera/motor/servidor";
 import { CASILLA_DEL_EXTERNO, EDADES_DEL_EXTERNO, ROTULO_DE_EDAD, SIN_EXTERNO_MENOR_DE_14, type EdadDelExterno } from "@/lib/preparacion-carrera/pintar-aviso-del-externo";
 import type { ProductoDeNutricion } from "@/lib/preparacion-carrera/productos";
 
@@ -181,6 +186,40 @@ function ElegirCarrera({ carreras, valor, onChange, disabled }: { carreras: Opci
   );
 }
 
+/** La opción «por defecto» (null en el servidor): la del entrenador o, si no tiene, la del sistema. */
+export const POR_DEFECTO = "";
+
+export function rotuloPorDefecto(opciones: readonly OpcionDeBiblioteca[]): string {
+  const d = opciones.find((o) => o.por_defecto);
+  return d ? `Por defecto · ${d.nombre}` : "Por defecto · del sistema";
+}
+
+/** «Ideas de hidratos: [por defecto ▾]»: las bibliotecas aprobadas del entrenador. `valor` = POR_DEFECTO o un id. */
+export function SelectorDeIdeas({
+  id,
+  opciones,
+  valor,
+  onChange,
+  disabled,
+}: {
+  id: string;
+  opciones: readonly OpcionDeBiblioteca[];
+  valor: string;
+  onChange: (v: string) => void;
+  disabled: boolean;
+}) {
+  return (
+    <select id={id} className={SELECT} value={valor} disabled={disabled} onChange={(e) => onChange(e.target.value)}>
+      <option value={POR_DEFECTO}>{rotuloPorDefecto(opciones)}</option>
+      {opciones.map((o) => (
+        <option key={o.id} value={o.id}>
+          {o.nombre} · v{o.version}
+        </option>
+      ))}
+    </select>
+  );
+}
+
 /** Copia la primera capa del aviso de privacidad (para pegarla en el mensaje al externo). */
 function CopiarAviso({ texto, disabled }: { texto: string; disabled: boolean }) {
   return (
@@ -211,6 +250,7 @@ export function Lanzar({
   productos = [],
   avisoDelExterno = null,
   desde = null,
+  bibliotecas = null,
 }: {
   para: ParaQuien;
   carreras: OpcionDelCatalogo[];
@@ -224,6 +264,8 @@ export function Lanzar({
   avisoDelExterno?: string | null;
   /** «Nueva versión» de lo entregado: destinatario y carrera fijos, sus respuestas rellenas. */
   desde?: DesdeLoEntregado | null;
+  /** Las bibliotecas de ideas de hidratos aprobadas (`bibliotecasParaElegir`); null = sin selector (la por defecto). */
+  bibliotecas?: BibliotecasParaElegir | null;
 }) {
   const router = useRouter();
   const [pendiente, startTransition] = React.useTransition();
@@ -242,6 +284,7 @@ export function Lanzar({
   const [objetivo, setObjetivo] = React.useState(() => enCampos((inicial?.tiempo_objetivo_min ?? 0) * 60));
   const [marca, setMarca] = React.useState(() => enCampos(inicial?.marca_s));
   const [error, setError] = React.useState<string | null>(null);
+  const [biblioteca, setBiblioteca] = React.useState(POR_DEFECTO);
 
   /** Al cambiar de atleta o de carrera: si ya lo pidió desde Nexo, sus respuestas. */
   function traerLaSolicitud(a: string, cat: string) {
@@ -263,6 +306,9 @@ export function Lanzar({
   const marcaS = aSegundos(marca[0], marca[1], marca[2]);
   /** ¿Sigue como lo dejó el atleta? */
   const suya = (k: keyof RespuestasDelFormulario, valor: unknown) => delAtleta !== null && delAtleta[k] !== undefined && delAtleta[k] !== null && delAtleta[k] === valor;
+  // Las ideas del entrenador, solo a quien consta adulto (X9): el motor tampoco las usa con nadie más.
+  const constaAdulto = para === "atleta" ? atletas.find((a) => a.id === atleta)?.adulto === true : para === "externo" && edad === "18_o_mas";
+  const conIdeas = !desde && !!bibliotecas && bibliotecas.opciones.length > 0 && constaAdulto;
 
   function generar() {
     setError(null);
@@ -292,7 +338,7 @@ export function Lanzar({
     startTransition(async () => {
       const res = desde
         ? await nuevaVersionAction(desde.informeId, personal ? respuestas : {})
-        : await lanzarAction({ destino, catalogoId: catalogo, respuestas: personal ? respuestas : {}, adulto: null });
+        : await lanzarAction({ destino, catalogoId: catalogo, respuestas: personal ? respuestas : {}, adulto: null, bibliotecaId: conIdeas && biblioteca !== POR_DEFECTO ? biblioteca : null });
       if (!res.ok) {
         setError(res.error);
         return;
@@ -425,6 +471,11 @@ export function Lanzar({
                 <Fila etiqueta={PREGUNTA.cafeina_quiere} delAtleta={suya("cafeina_quiere", r.cafeina_quiere) && (r.cafeina_quiere !== "si" || suya("cafeina_probada", r.cafeina_probada))}>
                   <ElegirCafeina quiere={r.cafeina_quiere} probada={r.cafeina_probada} onChange={(v) => setR((x) => ({ ...x, ...v }))} disabled={pendiente} />
                 </Fila>
+                {conIdeas && bibliotecas ? (
+                  <Fila etiqueta="Ideas de hidratos" id="lanzar-ideas">
+                    <SelectorDeIdeas id="lanzar-ideas" opciones={bibliotecas.opciones} valor={biblioteca} onChange={setBiblioteca} disabled={pendiente} />
+                  </Fila>
+                ) : null}
               </>
             ) : null}
           </tbody>

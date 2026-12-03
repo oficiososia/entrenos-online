@@ -14,7 +14,7 @@ import { catalogoDesdeJson } from "./catalogo-desde-json";
 import { fmtHoraDelDiaD } from "./dia-d";
 import { CLAVES_DEL_PLAN_B, etiquetaDelPaso, fmtTiempoDelPaso, textoDelPlanB } from "./estrategia-de-ritmo";
 import { buscarFrasesProhibidas } from "./frases-prohibidas";
-import { cifrasDelInforme, textoDelEvento, type DatosDelInforme } from "./informe";
+import { cifrasDelInforme, seccionDeLaCarga, textoDelEvento, type DatosDelInforme } from "./informe";
 import { oleadaDelTiempo } from "./logistica";
 import type { EntradaDelCatalogo, RespuestasDelFormulario } from "./modelo";
 import { prepararPorReglas } from "./motor/preparar";
@@ -83,13 +83,13 @@ describe("1 · el día D cuenta desde SU oleada (bloqueante)", () => {
     expect(cifras.dia_d).toMatchObject({ hora_salida: "09:25", hora_oficial: "08:15", oleada: { n: 8 }, segun_oleada: false });
     expect(filas(cifras.dia_d)).toEqual([
       ["despertador", "antes de las 06:25"],
-      ["desayuno", "06:25–07:25"],
+      ["desayuno", "06:25–06:55"],
       ["cajones_abren", "07:15"],
       ["calentamiento", "09:00–09:20"],
       ["salida", "09:25"],
       ["meta", "13:24–13:26"],
     ]);
-    expect(plan.comida_previa).toMatchObject({ desde: "06:25", hasta: "07:25" });
+    expect(plan.comida_previa).toMatchObject({ desde: "06:25", hasta: "06:55" });
     // La llegada de la luz y de la hora del día de los pasos, también desde las 09:25.
     // La meta es su objetivo (4 h) ± 1 min (pc-reglas-1.3).
     expect(cifras.luz).toMatchObject({ llegada_desde: "13:24", llegada_hasta: "13:26" });
@@ -125,7 +125,7 @@ describe("1 · el día D cuenta desde SU oleada (bloqueante)", () => {
     expect(d.oleadas).toHaveLength(9);
     expect(filas(d)).toEqual([
       ["despertador", "más de 3 h antes de tu oleada"],
-      ["desayuno", "de 3 h a 2 h antes de tu oleada"],
+      ["desayuno", "de 3 h a 2 h 30 min antes de tu oleada"],
       ["cajones_abren", "07:15"],
       ["calentamiento", "de 25 min a 5 min antes de tu oleada"],
       ["salida", "08:15–09:35"],
@@ -137,14 +137,17 @@ describe("1 · el día D cuenta desde SU oleada (bloqueante)", () => {
 });
 
 describe("2 · la carga y la comida previa, sin peso y sin tabla (bloqueante)", () => {
-  it("ningún texto remite a una tabla ni da g/kg; los gramos van por comida, con ejemplos", () => {
+  it("ningún texto remite a una tabla ni da g/kg; la carga va comida a comida, en su sección pintada por el código (pc-reglas-1.4)", () => {
     const e = personal();
     const t = textos(e);
     expect(t).not.toMatch(/tabla|tu fila|por kilo|g\/kg/i);
-    expect(t).toMatch(/Carga, las 36–48 h previas: en cada comida, 120–180 g de hidratos, y 2–3 tentempiés de 25–50 g entre horas/);
-    expect(t).toMatch(/Comida previa: 75–150 g de hidratos, 2–3 h antes \(entre las 06:25 y las 07:25\)/);
-    expect(t).toMatch(/un plátano mediano \(≈ 25 g\)/);
+    // La prosa ya no la lleva: la pinta `seccionDeLaCarga` (C6), con su desayuno a las 06:25 (3 h antes de las 09:25).
+    expect(t).not.toMatch(/Carga, las|Comida previa:/);
     const { plan } = cifrasDelInforme(datos());
+    const sc = seccionDeLaCarga(plan, "2026-12-06")!;
+    expect(sc.decision[0]).toMatch(/carga hidratos las 48 h antes de la salida/);
+    expect(sc.filas.at(-1)).toMatchObject({ hora: "06:25", comida: "Desayuno", g: "100–125 g" });
+    expect(sc.filas.at(-1)!.ejemplos.join(" o ")).toMatch(/un plátano mediano/);
     for (const k of ["carga_empieza", "comida_previa"] as const) expect(textoDelEvento(k, plan, { hora_salida: "08:15" })).not.toMatch(/tabla|fila|kilo/);
     expect(plan.carga.tabla).toEqual([]);
     expect(plan.comida_previa.tabla).toEqual([]);
@@ -263,7 +266,7 @@ describe("7 · el ritmo: pasos, plan B y calentamiento", () => {
   });
 
   it("RD tiene `rango_editable` en sus números (los coeficientes del polinomio, no) y la versión de las reglas sube", () => {
-    expect(REGLAS_VERSION).toBe("pc-reglas-1.3");
+    expect(REGLAS_VERSION).toBe("pc-reglas-1.4");
     for (const k of ["pendiente_tope", "factor_en_bajada", "umbral_pendiente_pct", "tramo_minimo_m", "suavizado_m", "tramos_max"] as const) {
       const p = P.RD[k];
       expect(p.rango_editable, k).toBeDefined();

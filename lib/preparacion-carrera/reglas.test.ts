@@ -8,9 +8,7 @@ import {
   banderaSanitaria,
   biciYTransicion,
   cafeina,
-  cargaDeHidratos,
   climaDeLasReglas,
-  comidaPrevia,
   duracionPrevista,
   entrenarElIntestino,
   hidratosEnCarrera,
@@ -130,40 +128,11 @@ describe("R2 · entrenar el intestino", () => {
   });
 });
 
-describe("R3 · carga de hidratos (solo > 90 min, en gramos por comida, sin peso)", () => {
-  it("el umbral es estricto", () => {
-    expect(cargaDeHidratos(90, P).aplica).toBe(false);
-    expect(cargaDeHidratos(91, P).aplica).toBe(true);
-    expect(cargaDeHidratos(null, P).aplica).toBe(false);
-  });
-
-  it("sin peso (juicio 29-nov): gramos por comida y por tentempié, el día sumado y raciones de ejemplo; ninguna tabla", () => {
-    const c = cargaDeHidratos(200, P);
-    expect(c).toMatchObject({ gkg_dia: { min: 8, max: 10 }, horas: { min: 36, max: 48 }, regla: "R3", grado: "muy_baja", propuesta: true });
-    expect(c).toMatchObject({ g_por_comida: { min: 120, max: 180 }, tentempies: { min: 2, max: 3 }, g_por_tentempie: { min: 25, max: 50 }, g_dia: { min: 410, max: 690 } });
-    expect(c.tabla).toEqual([]);
-    expect(c.raciones!.length).toBeGreaterThan(2);
-    expect(c.raciones!.every((r) => r.g > 0 && r.racion.length > 0)).toBe(true);
-    expect(cargaDeHidratos(60, P).raciones).toEqual([]);
-  });
-});
-
-describe("R4 · comida previa", () => {
-  it("entre 3 y 2 h antes de la salida, en gramos (sin peso) y con ejemplos de desayuno", () => {
-    const c = comidaPrevia(entrada(), P);
-    expect(c).toMatchObject({ gkg: { min: 1, max: 4 }, g: { min: 75, max: 150 }, desde: "05:30", hasta: "06:30", sin_comer_antes_de_nadar_min: null, tabla: [] });
-    expect(c.raciones!.every((r) => r.en.includes("desayuno"))).toBe(true);
-    // El desayuno de ejemplo suma lo de la banda.
-    const suma = c.raciones!.reduce((s, r) => s + r.g, 0);
-    expect(suma).toBeGreaterThanOrEqual(75);
-    expect(suma).toBeLessThanOrEqual(150);
-  });
-
-  it("sin hora o cruzando la medianoche, sin ventana; en triatlón, 30 min sin comer antes de nadar", () => {
-    expect(comidaPrevia(entrada({ hora_salida: null }), P).desde).toBeNull();
+// R3 y R4 (la carga comida a comida y el desayuno del día D): carga-de-hidratos.test.ts.
+describe("horaMenos", () => {
+  it("cruzando la medianoche, null", () => {
     expect(horaMenos("01:00", 3)).toBeNull();
     expect(horaMenos("09:15", 2)).toBe("07:15");
-    expect(comidaPrevia(entrada({ distancia: "olympic", deporte: "triathlon" }), P).sin_comer_antes_de_nadar_min).toBe(30);
   });
 });
 

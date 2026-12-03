@@ -39,6 +39,11 @@
 > **Nominatim** (Fundación OpenStreetMap, Reino Unido), que es **destinatario**, no encargado.
 > Cambian las actividades 11 y 13, §2.1 (fila nueva y lista de «no preguntar»), §2.3 y §3. Política
 > de Nexo `privacidad-2026-12-01.1`.
+>
+> **Revisión del 3-dic-2026 (reparto comida a comida y bibliotecas de ideas de hidratos;
+> [`VALIDACION-PLAN-COMIDAS.md`](VALIDACION-PLAN-COMIDAS.md) y [`VALIDACION-BIBLIOTECAS.md`](VALIDACION-BIBLIOTECAS.md)).**
+> **Sin datos nuevos del atleta.** El reparto usa lo que ya había; las ideas de cada fila son **contenido del
+> entrenador**. §2.4 nueva; las actividades 11 a 13 no cambian de finalidad, base ni plazos.
 
 ## 0. Lo que cambia respecto a lo que ya hay
 
@@ -137,6 +142,23 @@ solos**. Para nosotros siguen siendo datos personales seudonimizados (consideran
 Directrices EDPB 01/2025 sobre seudonimización); para un destinatario que no puede
 reidentificar podrían no serlo (TJUE C-413/23 P, *EDPS c. SRB*, 4-sep-2025
 **[VERIFICAR alcance]**). Por prudencia, Anthropic se trata como subencargado igual.
+
+#### 2.4 La carga de hidratos y las ideas del entrenador (3-dic)
+
+| Pieza | ¿Dato del atleta? | Qué se apunta |
+|---|---|---|
+| **Reparto comida a comida** de la carga (R3, R4) | Usa la hora de salida, la oleada, la duración (`tiempo_objetivo_min`), `hidratos_entreno_g_h`, `experiencia` y el tramo de edad: **ya estaban** (§2.1) | Misma finalidad y base de la actividad 11 (y 13). Sin datos nuevos. Menores sin reparto (`REPARTO_SOLO_ADULTOS`) |
+| **Bibliotecas de ideas de hidratos** (`bibliotecas_de_hidratos`) | **No**: es contenido que escribe el entrenador | **El entrenador es autor de contenido**, no un dato tratado de sus atletas. Cabe en la actividad de los titulares «Cuentas de entrenador» (`../registro-de-actividades.md`, registro B; art. 6.1.b), cuyos datos pasan a ser «nombre, correo **y el contenido que crea en la plataforma (bibliotecas de ideas)**», mientras use la plataforma; se borra con su cuenta (cascada). **Cuando el responsable lo apruebe, se copia allí** |
+| **Copia de la biblioteca** en la versión del informe (`entradas.parametros`) y `informes_carrera.biblioteca_id` | No (qué material se usó) | Parte del informe: se conserva y se borra con él (actividad 11: 30 días tras la carrera, máx. 12 meses) |
+| **Alimentos de referencia** (`alimentos_de_referencia`, USDA) | No: datos públicos de composición | Sin datos personales; solo el entrenador los lee |
+| **«Combina tus ideas»** y su filtro «oculta lo que no tomas» (Nexo) | **Sí, si salieran** (lo que piensa comer; el filtro dejaría deducir una dieta o una alergia) | **No hay tratamiento nuestro:** viven solo en la memoria de su dispositivo, sin red ni almacenamiento (cdo. 18; art. 25), como la calculadora del peso. Test que lo vigila (EIPD R-25) |
+| **El chat de la carrera** con las ideas en su contexto | Las ideas no son del atleta; la pregunta sí, como hoy | Igual que §2.3: puerta de salud antes de guardar; a Anthropic solo con adultos |
+| **Firma de un dietista-nutricionista** en una biblioteca (nombre, colegio, número, fecha) | No es del atleta; **sí es dato personal de un tercero**, y se publica en los informes | **Hoy no existe**: con el interruptor `nutricion_firma_dn_activa` a 0 la base no deja escribirla. Si se enciende (DU-18): base, el contrato con él (art. 6.1.b); información, en ese contrato (art. 13); conservación, la de la biblioteca y la de cada informe que la copie |
+
+**Pablo Antonio Candela Córcoles**, si firma la licencia de [`LICENCIA-PABLO.md`](LICENCIA-PABLO.md), aporta
+**contenido** (traducciones, datos de fabricante, fichas para contraste). Eso **no** le da un papel nuevo en el
+tratamiento: como autor no recibe datos de atletas. Su acceso como **cotitular y coencargado** (§1) sigue regido
+por el encargo, que le prohíbe usarlos para fines propios (art. 28.10; `CONTRATO-ENCARGADO.md`, cláusula 3).
 
 ### Actividad 12 — Comunicaciones comerciales del entrenador
 

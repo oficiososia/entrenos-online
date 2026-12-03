@@ -1,5 +1,4 @@
 // ESPEJO de entrenos-atleta/components/preparacion-carrera/informe-impreso.tsx — idéntico. Nace en Nexo; aquí lo pinta la pestaña «Nexo» de la revisión. Lo vigila `npm run espejo:check` del atleta (COPIAS_EN_EL_ENTRENADOR): un arreglo en un lado se lleva al otro en el mismo paso.
-// ORIGINAL; entrenos-online/components/preparacion-carrera/informe-impreso.tsx es su ESPEJO idéntico (`COPIAS_EN_EL_ENTRENADOR`, `npm run espejo:check`): la pestaña «Nexo» de la revisión del entrenador lo pinta tal cual.
 import type { ReactNode } from "react";
 
 import { NexoLogo } from "@/components/brand/nexo-logo";
@@ -9,15 +8,18 @@ import { cifrasDelResumen } from "@/lib/preparacion-carrera/datos-clave-del-info
 import { etiquetaDelPaso, fmtHoraDelPaso, fmtTiempoDelPaso, textoDelPlanB } from "@/lib/preparacion-carrera/estrategia-de-ritmo";
 import {
   bandasDeLaCalculadora,
-  filasDeLaCargaYLaComidaPrevia,
+  filasDeUnaVersionAnterior,
   fmtDia,
   fmtFecha,
   fmtRango,
   fmtRangoDeRitmo,
   fmtReloj,
   referenciasDeLasReglas,
+  seccionDeLaCarga,
+  seccionDespuesDeMeta,
   tablaGeneralPorKilos,
   TEXTOS_DE_LA_CALCULADORA,
+  TEXTOS_DE_LA_CARGA,
   textoDeLaReglaPorKilo,
   textoDelEvento,
   TITULOS_DE_SECCION,
@@ -142,12 +144,18 @@ export function InformeImpreso({ informe, privacidadHref = "/privacidad#preparar
   const tramos = (["natacion", "bici", "carrera"] as const).filter((t) => carrera.recorrido?.[t]);
   // Los días del calendario que ya habían pasado al hacer el informe, en gris.
   const hecho = (informe.generado_at ?? informe.created_at).slice(0, 10);
-  // pc-reglas-1.2: la carga y la comida previa sin peso; los pasos, el plan B y el calentamiento.
-  const carga = filasDeLaCargaYLaComidaPrevia(plan);
+  // pc-reglas-1.4: la carga comida a comida y el desayuno del día D (`seccionDeLaCarga`); una versión de antes, sus filas.
+  const seccionCarga = seccionDeLaCarga(plan, carrera.fecha);
+  const carga = seccionCarga ? [] : filasDeUnaVersionAnterior(plan);
+  // R13: después de meta, solo a adultos y desde que la versión lo trae (`seccionDespuesDeMeta`).
+  const despuesDeMeta = seccionDespuesDeMeta(plan);
   // La tabla general por kilos (VALIDACION-PESO §8.4): pesos de ejemplo, solo si consta que es adulto.
   const porKilos = tablaGeneralPorKilos(plan);
   const bandas = bandasDeLaCalculadora(plan);
   const conCarga = porKilos.some((f) => f.dia !== null);
+  const conPrevia = porKilos.some((f) => f.previa !== null);
+  // La derivación (C12) va una vez: con la tabla por kilos, debajo de la calculadora; si no, con las líneas de la carga.
+  const lineasDeLaCarga = seccionCarga ? seccionCarga.lineas.filter((l) => !(porKilos.length > 0 && bandas && l === TEXTOS_DE_LA_CARGA.derivacion)) : [];
   const pasos = plan.pasos ?? [];
   const conHora = pasos.some((p) => p.hora);
   // Una frase que la prosa de «Ritmo y estrategia» ya dice tal cual (la de las reglas) no se repite debajo.
@@ -345,7 +353,83 @@ export function InformeImpreso({ informe, privacidadHref = "/privacidad#preparar
           triatlon={plan.triatlon}
           secciones={filas}
         />
-        {/* Sin peso (pc-reglas-1.2): los gramos por comida y las raciones de ejemplo. Una versión de antes, su tabla por peso. */}
+        {/* LA CARGA COMIDA A COMIDA (pc-reglas-1.4; decisiones §7): la pinta el código, nunca la IA (C6). */}
+        {seccionCarga ? (
+          <div className={s.carga} data-regla={plan.carga.regla} data-bloque="carga">
+            <h3 className={s.h3}>{seccionCarga.titulo}</h3>
+            {seccionCarga.decision.map((t) => (
+              <p key={t} className={s.nota}>
+                {t}
+              </p>
+            ))}
+            {seccionCarga.filas.length > 0 ? (
+              <table className={`${s.tabla} ${s.tablaFija} ${s.tablaCarga}`}>
+                <thead>
+                  <tr>
+                    <th scope="col" className={s.colDia}>
+                      Día
+                    </th>
+                    <th scope="col" className={s.colHora}>
+                      Hora
+                    </th>
+                    <th scope="col" className={s.colComida}>
+                      Comida
+                    </th>
+                    <th scope="col" className={s.colG}>
+                      Hidratos
+                    </th>
+                    <th scope="col">Por ejemplo</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {seccionCarga.filas.map((f) => (
+                    <tr key={`${f.dia}-${f.comida}`}>
+                      <td>{f.dia}</td>
+                      <td className={s.num}>{f.hora}</td>
+                      <td>{f.comida}</td>
+                      <td className={s.num}>{f.g}</td>
+                      <td className={s.ejemplos}>
+                        {f.ejemplos.map((ej, i) => (
+                          <span key={ej}>{i > 0 ? `o ${ej}` : ej}</span>
+                        ))}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            ) : null}
+            {seccionCarga.generales.length > 0 ? (
+              <table className={`${s.tabla} ${s.tablaFija} ${s.entera}`}>
+                <tbody>
+                  {seccionCarga.generales.map((f) => (
+                    <tr key={f.que}>
+                      <th scope="row" className={s.colCarga}>
+                        {f.que}
+                      </th>
+                      <td>{f.valor}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            ) : null}
+            {seccionCarga.desayuno.length > 0 ? (
+              <ul>
+                {seccionCarga.desayuno.map((t) => (
+                  <li key={t}>{t}</li>
+                ))}
+              </ul>
+            ) : null}
+            {lineasDeLaCarga.length > 0 ? (
+              <ul>
+                {lineasDeLaCarga.map((t) => (
+                  <li key={t}>{t}</li>
+                ))}
+              </ul>
+            ) : null}
+            {seccionCarga.atribucion ? <p className={s.fuente}>{seccionCarga.atribucion}</p> : null}
+          </div>
+        ) : null}
+        {/* Una versión de antes de pc-reglas-1.4: sus gramos por comida y sus raciones sueltas. */}
         {carga.length > 0 ? (
           <table className={`${s.tabla} ${s.tablaFija} ${s.entera}`} data-regla={plan.carga.regla} data-bloque="carga">
             <caption>Carga y comida previa</caption>
@@ -368,26 +452,16 @@ export function InformeImpreso({ informe, privacidadHref = "/privacidad#preparar
               <thead>
                 <tr>
                   <th scope="col">Si pesas</th>
-                  {conCarga ? (
-                    <>
-                      <th scope="col">Carga, al día</th>
-                      <th scope="col">Carga, cada comida</th>
-                    </>
-                  ) : null}
-                  <th scope="col">Comida previa</th>
+                  {conCarga ? <th scope="col">Carga, al día</th> : null}
+                  {conPrevia ? <th scope="col">{plan.comida_previa.nombre && plan.comida_previa.nombre !== "desayuno" ? "Comida previa" : "Desayuno del día D"}</th> : null}
                 </tr>
               </thead>
               <tbody>
                 {porKilos.map((f) => (
                   <tr key={f.peso_kg}>
                     <td className={s.num}>{f.peso_kg} kg</td>
-                    {conCarga ? (
-                      <>
-                        <td className={s.num}>{f.dia}</td>
-                        <td className={s.num}>{f.comida}</td>
-                      </>
-                    ) : null}
-                    <td className={s.num}>{f.previa}</td>
+                    {conCarga ? <td className={s.num}>{f.dia}</td> : null}
+                    {conPrevia ? <td className={s.num}>{f.previa}</td> : null}
                   </tr>
                 ))}
               </tbody>
@@ -399,8 +473,8 @@ export function InformeImpreso({ informe, privacidadHref = "/privacidad#preparar
             </p>
           </>
         ) : null}
-        {!plan.carga.aplica ? <p className={s.nota}>Sin carga de hidratos: en una prueba de esta duración basta tu comida normal, rica en hidratos.</p> : null}
-        {carga.length === 0 && plan.comida_previa.tabla.length > 0 ? (
+        {!seccionCarga && !plan.carga.aplica ? <p className={s.nota}>Sin carga de hidratos: en una prueba de esta duración basta tu comida normal, rica en hidratos.</p> : null}
+        {carga.length === 0 && !seccionCarga && plan.comida_previa.tabla.length > 0 ? (
         <div className={s.dosColumnas}>
           <table className={s.tabla}>
             <caption>Comida previa · {fmtRango(plan.comida_previa.gkg, "g/kg")} · {plan.comida_previa.desde && plan.comida_previa.hasta ? fmtEntre(plan.comida_previa.desde, plan.comida_previa.hasta) : `${fmtRango(plan.comida_previa.horas, "h")} antes`}</caption>
@@ -461,6 +535,17 @@ export function InformeImpreso({ informe, privacidadHref = "/privacidad#preparar
           </p>
         ))}
       </Seccion>
+
+      {/* DESPUÉS DE META (R13; TEXTOS §4.6): la pinta el código, nunca la IA (C6). */}
+      {despuesDeMeta ? (
+        <Seccion id="despues_de_meta" titulo={despuesDeMeta.titulo} regla={plan.despues_de_meta?.regla} secciones={filas}>
+          {despuesDeMeta.lineas.map((t) => (
+            <p key={t} className={s.nota}>
+              {t}
+            </p>
+          ))}
+        </Seccion>
+      ) : null}
 
       <Seccion id="dias_previos" titulo={TITULOS_DE_SECCION.dias_previos} texto={texto("dias_previos")} regla={plan.afinamiento.regla} secciones={filas}>
         {plan.calendario.length > 0 ? (

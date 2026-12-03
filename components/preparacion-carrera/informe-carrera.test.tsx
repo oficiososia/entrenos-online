@@ -16,7 +16,7 @@ import { TEXTO_DEL_DIA_D, textoDeAvisoDeCafeina, textoDeLaOleada } from "@/lib/p
 import { etiquetaDelPaso, fmtHoraDelPaso, fmtTiempoDelPaso, textoDelPlanB } from "@/lib/preparacion-carrera/estrategia-de-ritmo";
 import { guiaDeLaCarrera } from "@/lib/preparacion-carrera/guia-carrera";
 import { DESCARGO_CORTO, LAS_CIFRAS_SON_BANDAS, SENALES_DE_ALARMA } from "@/lib/preparacion-carrera/guia-textos";
-import { filasDeLaCargaYLaComidaPrevia } from "@/lib/preparacion-carrera/informe";
+import { seccionDeLaCarga } from "@/lib/preparacion-carrera/informe";
 import { htmlDelInforme } from "@/lib/preparacion-carrera/informe-html";
 import { entradaDelCatalogoDeFila, type EntradaDelCatalogo, type SeccionDelInforme } from "@/lib/preparacion-carrera/modelo";
 import type { EntornoDelInforme, LugarDelEntorno } from "@/lib/preparacion-carrera/entorno-del-informe";
@@ -572,10 +572,16 @@ describe("Carla en Valencia 2026 (datos/valencia-2026.json): lo del motor pc-reg
     expect(g.split(textoDelCalentamiento(plan.calentamiento!)).length - 1).toBe(1);
   });
 
-  it("la carga y la comida previa: sin peso, con sus raciones; cada toma dice si va con agua; el material, lo que lleva", () => {
+  it("la carga comida a comida: sin peso, con sus ejemplos y sus líneas fijas; cada toma dice si va con agua; el material, lo que lleva", () => {
     const n = trozo(html, "nutricion");
     expect(n).toContain('data-bloque="carga"');
-    for (const f of filasDeLaCargaYLaComidaPrevia(plan)) expect(n).toContain(f.valor);
+    const sc = seccionDeLaCarga(plan, valencia().fecha)!;
+    expect(sc.filas.length).toBeGreaterThan(0);
+    for (const f of sc.filas) {
+      expect(n).toContain(f.g);
+      expect(n).toContain(f.ejemplos[0]!);
+    }
+    for (const l of [...sc.decision, ...sc.desayuno]) expect(n).toContain(l);
     // Sin la tabla por peso de antes (su caption llevaba el g/kg); la GENERAL por kilos (VALIDACION-PESO §8.4), una vez.
     expect(n).not.toContain("g/kg y día");
     expect(n.split('data-bloque="por-kilos"')).toHaveLength(2);
@@ -583,7 +589,7 @@ describe("Carla en Valencia 2026 (datos/valencia-2026.json): lo del motor pc-reg
     expect(trozo(html, "material")).toContain(loQueLleva(plan.tomas).map(textoDeLoQueLleva).join(" · "));
   });
 
-  it("la guía (sin persona): las filas «según tu oleada», la tabla de oleadas y el desayuno «2–3 h antes de tu oleada»", () => {
+  it("la guía (sin persona): las filas «según tu oleada», la tabla de oleadas y el desayuno «… 3 h antes de tu oleada» (pc-reglas-1.4: media hora, 3 h antes)", () => {
     const s = prepararPorReglas({ carrera: valencia(), alcance: "generico", respuestas: {}, adulto: null, prevision: null, entorno: [], hoy: "2026-11-20" });
     const guia = guiaDeLaCarrera(s, { hoy: "2026-11-20", ruta: null, abiertoEn: () => ({ estado: "desconocido" }) as never, entrenador: { nombre: null, whatsapp: null, correo: null } });
     expect(guia.dia_d?.segun_oleada).toBe(true);
@@ -592,7 +598,7 @@ describe("Carla en Valencia 2026 (datos/valencia-2026.json): lo del motor pc-reg
     const h = renderToStaticMarkup(<GuiaCarrera guia={guia} formato="a4" mapas={{ alrededores: null }} marcaDePrueba={null} atribucionDelTiempo={null} />);
     expect(h).toContain('aria-label="Oleadas"');
     for (const o of guia.dia_d!.oleadas!) expect(h).toContain(`<td>${o.hora}</td>`);
-    expect(h).toContain("2–3 h antes de tu oleada");
+    expect(h).toMatch(/2[,.]5–3 h antes de tu oleada|2 h 30 min–3 h antes de tu oleada/);
     expect(h).toContain("antes de tu oleada</span>");
   });
 });

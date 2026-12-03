@@ -28,7 +28,13 @@
  *     versión (`informe_aprobar`, con el modo D-7); la fila la escribe la
  *     ENTREGA (`informe_entregar`);
  *   · entregar (Nexo: push «Tu informe de … está listo» al atleta; PDF, desde
- *     `/competiciones/[id]/imprimir`), descartar y rechazar (D12).
+ *     `/competiciones/[id]/imprimir`), descartar y rechazar (D12);
+ *   · la BIBLIOTECA DE IDEAS DE HIDRATOS (PLAN-INTEGRACION-PABLO §4 A6): al
+ *     generar, la del informe (`biblioteca_id`), si no la «por defecto»
+ *     aprobada del entrenador, si no la del sistema (`bibliotecaParaGenerar`);
+ *     su copia va a `entradas.parametros` (`conLaBiblioteca`, motor/preparar.ts).
+ *     Cambiarla es otra versión `parametros` (`cambiarBiblioteca`). Sin la
+ *     migración 54, la del sistema, con un registro y sin romper nada.
  *
  * Aquí no hay reglas del motor: todo lo que decide qué vale, qué está en
  * conflicto o qué es material vive en `motor/*` y se importa.
@@ -48,6 +54,9 @@ import { readVapidConfig } from "@/lib/push/config";
 import { enviarWebPush, isPushTarget } from "@/lib/push/emisor";
 import { buildInformeListoPushPayload, CHAT_PUSH_TTL_SECONDS, type ChatPushPayload } from "@/lib/push/payload";
 
+import type { Biblioteca } from "../bibliotecas/biblioteca";
+import { asignarBibliotecaAlInforme, leerBiblioteca, leerBibliotecaPorDefecto, leerBibliotecas, type FalloDeBiblioteca } from "../bibliotecas/queries";
+import { validarBiblioteca } from "../bibliotecas/validar";
 import { leerEntradaDelCatalogo, type ClienteDelCatalogo, type LecturaDelCatalogo } from "../catalogo-queries";
 import { buscarFrasesProhibidas, type Rechazo } from "../frases-prohibidas";
 import { calculadorDelHotel, datosDelHotelReaprovechados, type CalcularElHotel } from "../hotel/calcular";
@@ -98,7 +107,7 @@ import {
   type ConflictoDeEnmienda,
   type ValidacionFinal,
 } from "./enmiendas";
-import { preparar, prepararPorReglas, usaPrevision, type EntradasDelMotor, type EstructuraDelInforme, type Preparada } from "./preparar";
+import { conIdeasDelEntrenador, preparar, prepararPorReglas, usaPrevision, type EntradasDelMotor, type EstructuraDelInforme, type Preparada } from "./preparar";
 import { contextoDelValidador, type Redactor, type UsoDeLaIa } from "./redaccion";
 import {
   adultoDesde,
@@ -744,6 +753,8 @@ export async function rellenarConEstructura(x: PedidoDeRellenar): Promise<Rellen
         ? await dep.prevision()({ lat: carrera.datos.lat, lon: carrera.datos.lon, fecha: fecha!, ...ventanaDelTiempo(carrera.datos, null) }).catch(() => null)
         : null;
     const hotel = guia ? null : await hotelDeLaVersion(respuestas, carrera.datos, [previa?.entradas?.entorno?.hotel, e.entradas.entorno?.hotel], hoy, dep);
+    // Las ideas de hidratos del entrenador: solo en un personal y a quien consta adulto (X9). Nunca paran la versión.
+    const biblioteca = guia || !conIdeasDelEntrenador(adulto) ? null : (await bibliotecaParaGenerar(cliente, informeId, secreto)).biblioteca;
     const entradas: EntradasDelMotor = {
       carrera: carrera.datos,
       alcance: guia ? "generico" : "personal",
@@ -756,6 +767,7 @@ export async function rellenarConEstructura(x: PedidoDeRellenar): Promise<Rellen
       hotel,
       hoy,
       productos: leidos.datos,
+      biblioteca,
     };
     // Nace sin las cifras de lo que el entrenador ya ocultó (ninguna sección las cuela): como se aprobará.
     const sinOcultas = (s: EstructuraDelInforme): EstructuraDelInforme => sinLoDeLasOcultas({ ...s, secciones: s.secciones.map((y) => ({ ...y, visible: y.visible !== false })) }, vigentes);
@@ -932,6 +944,142 @@ async function adultoDelAtleta(cliente: ClienteDelServidor, athleteId: string | 
   }
 }
 
+/* ── La biblioteca de ideas de hidratos (A6) ─────────────────────────────── */
+
+/**
+ * «Generar y entregar al recibir», SIN sesión: la tabla no se puede leer (sin
+ * `anon`); esta RPC, con el secreto `preparar_carrera`, da el `contenido` de
+ * la «por defecto» `aprobada` del entrenador del informe, o null. Mientras no
+ * exista en la base, la del sistema (con un registro).
+ */
+export const RPC_BIBLIOTECA_AL_RECIBIR = "informe_auto_biblioteca";
+
+export type OrigenDeLaBiblioteca = "informe" | "por_defecto" | "sistema";
+
+export interface BibliotecaDeLaVersion {
+  /** null = la del sistema (no se copia: los parámetros de por defecto ya la llevan). */
+  biblioteca: Biblioteca | null;
+  origen: OrigenDeLaBiblioteca;
+}
+
+const DEL_SISTEMA: BibliotecaDeLaVersion = { biblioteca: null, origen: "sistema" };
+
+/** Cae a la del sistema con un registro (G-01: solo ids y claves). */
+function aLaDelSistema(informeId: string, motivo: string): BibliotecaDeLaVersion {
+  console.info(JSON.stringify({ event: "competiciones.biblioteca_del_sistema", informe: informeId, motivo }));
+  return DEL_SISTEMA;
+}
+
+/** El `contenido` de la base, por el borde (`validarBiblioteca`): la base solo mira la forma. */
+function bibliotecaValida(contenido: unknown, informeId: string, origen: Exclude<OrigenDeLaBiblioteca, "sistema">): BibliotecaDeLaVersion | null {
+  const v = validarBiblioteca(contenido);
+  if (v.ok) return { biblioteca: v.biblioteca, origen };
+  console.info(JSON.stringify({ event: "competiciones.biblioteca_no_valida", informe: informeId, origen, motivos: v.motivos.slice(0, 5).map((m) => m.clave) }));
+  return null;
+}
+
+/**
+ * Qué biblioteca de ideas lleva una versión NUEVA (PLAN-INTEGRACION-PABLO §4
+ * A6): la del informe (`informes_carrera.biblioteca_id`, si sigue `aprobada`),
+ * si no la «por defecto» `aprobada` del entrenador, si no la del sistema. Con
+ * `secreto` («al recibir», sin sesión) solo la «por defecto» o la del sistema
+ * (`RPC_BIBLIOTECA_AL_RECIBIR`). Lo aprobado no la vuelve a leer: lleva su
+ * copia, y la D-7 y la D-2 rehacen con ella. Nunca lanza: sin la migración
+ * 54 (o si algo falla), la del sistema y un registro.
+ */
+export async function bibliotecaParaGenerar(cliente: ClienteDelServidor, informeId: string, secreto: string | null = null): Promise<BibliotecaDeLaVersion> {
+  try {
+    if (secreto) {
+      const { data, error } = await cliente.rpc(RPC_BIBLIOTECA_AL_RECIBIR, { p_secreto: secreto, p_informe_id: informeId });
+      if (error) return aLaDelSistema(informeId, esSinActivar(error) ? "al_recibir_sin_activar" : `al_recibir:${error.code ?? "error"}`);
+      return data ? (bibliotecaValida(data, informeId, "por_defecto") ?? aLaDelSistema(informeId, "no_valida")) : DEL_SISTEMA;
+    }
+    const fila = await cliente.from("informes_carrera").select("biblioteca_id").eq("id", informeId).maybeSingle();
+    if (fila.error) return aLaDelSistema(informeId, esSinActivar(fila.error) ? "sin_activar" : `informe:${fila.error.code ?? "error"}`);
+    const elegida = (fila.data as { biblioteca_id?: unknown } | null)?.biblioteca_id;
+    if (typeof elegida === "string" && esUuid(elegida)) {
+      const una = await leerBiblioteca(cliente, elegida);
+      if (una.ok && una.datos?.estado === "aprobada") {
+        const b = bibliotecaValida(una.datos.contenido, informeId, "informe");
+        if (b) return b;
+      } else {
+        // Retirada, de otro o no se pudo leer: la «por defecto» (y se registra).
+        const motivo = !una.ok ? (una.sinActivar ? "sin_activar" : "lectura") : (una.datos?.estado ?? "no_encontrada");
+        console.info(JSON.stringify({ event: "competiciones.biblioteca_del_informe_no_vale", informe: informeId, motivo }));
+      }
+    }
+    const defecto = await leerBibliotecaPorDefecto(cliente);
+    if (!defecto.ok) return aLaDelSistema(informeId, defecto.sinActivar ? "sin_activar" : "por_defecto:lectura");
+    if (!defecto.datos) return DEL_SISTEMA;
+    return bibliotecaValida(defecto.datos.contenido, informeId, "por_defecto") ?? aLaDelSistema(informeId, "no_valida");
+  } catch (err) {
+    return aLaDelSistema(informeId, err instanceof Error ? `fallo:${err.name}` : "fallo");
+  }
+}
+
+/** Una biblioteca que se puede elegir en Lanzar y en la revisión (solo `aprobada`). */
+export interface OpcionDeBiblioteca {
+  id: string;
+  nombre: string;
+  version: number;
+  por_defecto: boolean;
+}
+
+/** El selector «Ideas de hidratos»: las aprobadas y la elegida en el informe (null = la por defecto). */
+export interface BibliotecasParaElegir {
+  opciones: OpcionDeBiblioteca[];
+  elegida: string | null;
+}
+
+/**
+ * Lo que pinta el selector «Ideas de hidratos: [por defecto ▾]». null = no
+ * hay nada que elegir (sin la migración 54, sin aprobadas o sin poder leer):
+ * el selector no sale y el motor usa la por defecto o la del sistema.
+ */
+export async function bibliotecasParaElegir(cliente: ClienteDelServidor, informeId: string | null = null): Promise<BibliotecasParaElegir | null> {
+  try {
+    const lista = await leerBibliotecas(cliente);
+    if (!lista.ok) return null;
+    const opciones = lista.datos.filter((b) => b.estado === "aprobada").map(({ id, nombre, version, por_defecto }) => ({ id, nombre, version, por_defecto }));
+    if (opciones.length === 0) return null;
+    let elegida: string | null = null;
+    if (informeId && esUuid(informeId)) {
+      const fila = await cliente.from("informes_carrera").select("biblioteca_id").eq("id", informeId).maybeSingle();
+      const id = fila.error ? null : (fila.data as { biblioteca_id?: unknown } | null)?.biblioteca_id;
+      elegida = typeof id === "string" && opciones.some((o) => o.id === id) ? id : null;
+    }
+    return { opciones, elegida };
+  } catch {
+    return null;
+  }
+}
+
+const NO_SE_PUEDE_ASIGNAR: Partial<Record<FalloDeBiblioteca, string>> = {
+  sin_activar: "Falta activar las bibliotecas en la base.",
+  no_es_tuya: "Esa biblioteca no es tuya.",
+  no_valida: "Esa biblioteca no está aprobada.",
+  no_aprobada: "Esa biblioteca no está aprobada.",
+};
+
+/**
+ * Cambia la biblioteca de ideas de UN informe (null = la por defecto) y abre
+ * otra versión `parametros` con su copia (PLAN-INTEGRACION-PABLO §4 A6). Lo ya
+ * aprobado no cambia. La guarda de la base: solo una `aprobada` suya.
+ */
+export async function cambiarBiblioteca(
+  cliente: ClienteDelServidor,
+  coachId: string,
+  informeId: string,
+  bibliotecaId: string | null,
+  dep: Dependencias = DEPENDENCIAS,
+): Promise<Resultado<Generada>> {
+  if (!esUuid(informeId)) return { ok: false, error: "Falta el informe." };
+  if (bibliotecaId !== null && !esUuid(bibliotecaId)) return { ok: false, error: "Elige la biblioteca." };
+  const a = await asignarBibliotecaAlInforme(cliente, informeId, bibliotecaId);
+  if (!a.ok) return { ok: false, error: NO_SE_PUEDE_ASIGNAR[a.motivo] ?? "No se pudo cambiar la biblioteca.", ...(a.sinActivar ? { sinActivar: true } : {}) };
+  return generarVersion(cliente, coachId, informeId, "parametros", {}, dep);
+}
+
 /* ── Lanzar ───────────────────────────────────────────────────────────────── */
 
 /**
@@ -957,6 +1105,8 @@ export interface PedidoDeLanzar {
   catalogoId: string;
   respuestas: unknown;
   adulto: boolean | null;
+  /** La biblioteca de ideas de hidratos de este informe; null o ausente = la por defecto (A6). */
+  bibliotecaId?: string | null;
 }
 
 /** Valida el destino: un atleta (uuid), una etiqueta corta sin correo ni teléfono (D4) o la guía. */
@@ -983,6 +1133,8 @@ export async function lanzar(cliente: ClienteDelServidor, coachId: string, p: Pe
   const destino = validarDestino(p.destino);
   if (typeof destino === "string") return { ok: false, error: destino };
   if (!esUuid(p.catalogoId)) return { ok: false, error: "Elige la carrera." };
+  const bibliotecaId = destino.tipo === "guia" ? null : (p.bibliotecaId ?? null);
+  if (bibliotecaId !== null && !esUuid(bibliotecaId)) return { ok: false, error: "Elige la biblioteca." };
   const respuestas = destino.tipo === "guia" ? {} : validarRespuestas(p.respuestas ?? {});
   if (!respuestas) return { ok: false, error: mensajeDeRespuestasNoValidas(p.respuestas) };
   // El externo: el tramo de edad manda (la base exige que cuadren).
@@ -991,7 +1143,12 @@ export async function lanzar(cliente: ClienteDelServidor, coachId: string, p: Pe
   if (!r.ok) return r;
   const id = typeof r.datos === "string" ? r.datos : (r.datos as { id?: unknown } | null)?.id;
   if (!esUuid(id)) return { ok: false, error: "No se pudo crear el informe." };
-  return generarVersion(cliente, coachId, id, "solicitud", destino.tipo === "atleta" ? {} : { adulto }, dep);
+  // La biblioteca elegida se apunta ANTES de generar; si no se puede, va la por defecto y se avisa.
+  const asignada = bibliotecaId ? await asignarBibliotecaAlInforme(cliente, id, bibliotecaId) : null;
+  const g = await generarVersion(cliente, coachId, id, "solicitud", destino.tipo === "atleta" ? {} : { adulto }, dep);
+  if (!asignada || asignada.ok || !g.ok) return g;
+  const aviso = `${NO_SE_PUEDE_ASIGNAR[asignada.motivo] ?? "No se pudo usar esa biblioteca."} Va la por defecto.`;
+  return { ok: true, datos: { ...g.datos, aviso: g.datos.aviso ? `${g.datos.aviso} ${aviso}` : aviso } };
 }
 
 /* ── Revisar y enmendar ───────────────────────────────────────────────────── */

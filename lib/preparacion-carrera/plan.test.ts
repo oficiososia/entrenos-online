@@ -84,8 +84,8 @@ describe("el plan de un maratón (Sevilla 2027, marca de media 1:45:00)", () => 
 
   it("cada salida lleva su regla y su grado", () => {
     const conTraza = Object.values(plan).filter((v): v is { regla: string; grado: string } => !!v && typeof v === "object" && "regla" in v);
-    // + el plan B (R8) y el calentamiento (CA), pc-reglas-1.2; + el plan de ritmo (RD), pc-reglas-1.3.
-    expect(conTraza.length).toBe(19);
+    // + el plan B (R8) y el calentamiento (CA), pc-reglas-1.2; + el plan de ritmo (RD), pc-reglas-1.3; + después de meta (R13).
+    expect(conTraza.length).toBe(20);
     for (const s of conTraza) {
       expect(IDS_DE_REGLA).toContain(s.regla);
       expect(["alta", "moderada", "baja", "muy_baja", "ausente"]).toContain(s.grado);

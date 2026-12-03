@@ -27,6 +27,7 @@ describe("SECCIONES (un sitio, MOTOR-UNICO §2.4)", () => {
       "dia_d",
       "avituallamientos",
       "nutricion",
+      "despues_de_meta",
       "dias_previos",
       "gestion",
       "material",

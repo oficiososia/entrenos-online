@@ -814,6 +814,20 @@ pérdida de peso no buscada, conducta alimentaria preocupante.
 |---|---|---|
 | `R12.texto` | fijo | ALTA (IOC REDs 2023: el diagnóstico es clínico) |
 
+### R13 · Después de meta (3-12-2026; brief corto en [`despues-de-meta-evidencia.md`](despues-de-meta-evidencia.md))
+
+**Entrada:** si consta adulto; las raciones de la biblioteca (R3).
+**Salida:** una línea general fija («la primera hora, algo con hidratos y bebe según la sed; con menos de
+8 h hasta volver a entrenar, que no se te pase; si no, tus comidas de siempre») y dos ideas de la biblioteca,
+sin cantidades. **Sin g/kg, sin proteína, sin cantidades de bebida.** A un menor, nada.
+
+| Parámetro | Defecto | Grado |
+|---|---|---|
+| `R13.ventana_min` | 60 | BAJA (Ivy 1988 [110], Jentjens 2003 [112]) |
+| `R13.horas_recarga_rapida` | 8 | MODERADA (Thomas 2016 [3, 109], Burke 2004 [114], Burke 2017 [113]) |
+| `R13.ideas` | 2 | AUSENTE (PROPUESTA) |
+| `R13.plantillas` | `despues_de_meta` de `raciones-de-hidratos.json` | AUSENTE (PROPUESTA) |
+
 ---
 
 ## 10. Lo que el informe nunca dice
@@ -1200,6 +1214,32 @@ en sesiones <60 min). Y añade:
      Innovación). <https://www.bedca.net/>. Consultada el 02-12-2026 por su servicio de consultas
      (`bdpub/procquery.php`); identificadores y tablas de origen en `carga-de-hidratos-personalizada.md`
      §7.5. **Aviso:** «Arroz, hervido» (2661, 1991) y «Lenteja, hervida» (2200) traen valores de seco.
+
+**Después de meta (R13; brief corto en [`despues-de-meta-evidencia.md`](despues-de-meta-evidencia.md), 3-12-2026)**
+
+109. Thomas DT, Erdman KA, Burke LM (2016). Position of the Academy of Nutrition and Dietetics, Dietitians
+     of Canada, and the American College of Sports Medicine: Nutrition and Athletic Performance. *J Acad
+     Nutr Diet* 116(3):501–528. PMID 26920240. DOI 10.1016/j.jand.2015.12.006. (La misma posición que [3].)
+110. Ivy JL, Katz AL, Cutler CL, Sherman WM, Coyle EF (1988). Muscle glycogen synthesis after exercise:
+     effect of time of carbohydrate ingestion. *J Appl Physiol* 64(4):1480–1485. PMID 3132449.
+     DOI 10.1152/jappl.1988.64.4.1480.
+111. Parkin JA, Carey MF, Martin IK, Stojanovska L, Febbraio MA (1997). Muscle glycogen storage following
+     prolonged exercise: effect of timing of ingestion of high glycemic index food. *Med Sci Sports Exerc*
+     29(2):220–224. PMID 9044226. DOI 10.1097/00005768-199702000-00009.
+112. Jentjens R, Jeukendrup A (2003). Determinants of post-exercise glycogen synthesis during short-term
+     recovery. *Sports Med* 33(2):117–144. PMID 12617691. DOI 10.2165/00007256-200333020-00004.
+113. Burke LM, van Loon LJC, Hawley JA (2017). Postexercise muscle glycogen resynthesis in humans. *J Appl
+     Physiol* 122(5):1055–1067. PMID 27789774. DOI 10.1152/japplphysiol.00860.2016.
+114. Burke LM, Kiens B, Ivy JL (2004). Carbohydrates and fat for training and recovery. *J Sports Sci*
+     22(1):15–30. PMID 14971430. DOI 10.1080/0264041031000140527.
+115. Hew-Butler T, Rosner MH, Fowkes-Godek S, et al. (2015). Statement of the Third International
+     Exercise-Associated Hyponatremia Consensus Development Conference, Carlsbad, California, 2015. *Clin J
+     Sport Med* 25(4):303–320. PMID 26102445. DOI 10.1097/JSM.0000000000000221.
+116. Almond CSD, Shin AY, Fortescue EB, et al. (2005). Hyponatremia among runners in the Boston Marathon.
+     *N Engl J Med* 352(15):1550–1556. PMID 15829535. DOI 10.1056/NEJMoa043901.
+117. Shirreffs SM, Taylor AJ, Leiper JB, Maughan RJ (1996). Post-exercise rehydration in man: effects of
+     volume consumed and drink sodium content. *Med Sci Sports Exerc* 28(10):1260–1271. PMID 8897383.
+     DOI 10.1097/00005768-199610000-00009.
 
 ---
 

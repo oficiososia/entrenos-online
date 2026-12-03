@@ -22,7 +22,14 @@ import { ATRIBUCION_OPEN_METEO } from "@/lib/meteo/open-meteo";
 import { leerCatalogoDeProductos, leerExpediente, leerVersion } from "@/lib/preparacion-carrera/motor/queries";
 import { marcadoresDe } from "@/lib/preparacion-carrera/motor/redaccion";
 import { esClaveDeSeccion, esOcultable, llevaTexto } from "@/lib/preparacion-carrera/motor/secciones";
-import { parametrosEditables, resumenDeCambios, revisionDe, type ParametroEditable } from "@/lib/preparacion-carrera/motor/servidor";
+import {
+  bibliotecasParaElegir,
+  parametrosEditables,
+  resumenDeCambios,
+  revisionDe,
+  type ClienteDelServidor,
+  type ParametroEditable,
+} from "@/lib/preparacion-carrera/motor/servidor";
 import { diasEntre, IDS_DE_REGLA } from "@/lib/preparacion-carrera/reglas";
 import { readVapidConfig } from "@/lib/push/config";
 import { leerMapasDeLaFila } from "@/lib/preparacion-carrera/mapa/mapa-base-queries";
@@ -37,7 +44,9 @@ export const maxDuration = 300;
  * defecto la abierta; si no, la vigente) con sus enmiendas aplicadas, lo que
  * se puede editar, los canales de entrega y el historial. La RLS deja solo
  * los suyos: uno ajeno, 404. Lo pinta `components/competiciones/revision.tsx`.
- * En un personal lee además el catálogo de productos (`leerCatalogoDeProductos`).
+ * En un personal lee además el catálogo de productos (`leerCatalogoDeProductos`)
+ * y, si se puede editar y consta adulto, las bibliotecas de ideas de hidratos
+ * aprobadas y la de este informe (`bibliotecasParaElegir`).
  */
 export default async function ExpedientePage({
   params,
@@ -213,6 +222,11 @@ export default async function ExpedientePage({
     esExterno: x.destinatario.tipo === "externo",
     politicaPrivacidadUrl: politicaPrivacidadUrl(),
     mapas,
+    // El selector «Ideas de hidratos» (A6): solo en un personal editable de quien consta adulto (X9).
+    bibliotecas:
+      editable && alcance === "personal" && version?.entradas?.atleta?.adulto === true
+        ? await bibliotecasParaElegir(supabase as unknown as ClienteDelServidor, id)
+        : null,
   };
 
   // Lo que verá el atleta en Nexo: su pintor DE VERDAD (espejo de Nexo), con la fila tal como la deja

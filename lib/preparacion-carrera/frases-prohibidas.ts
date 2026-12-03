@@ -77,6 +77,14 @@ const PROHIBIDAS: ReadonlyArray<readonly [string, RegExp]> = [
   ["perder_peso", /perder peso|bajar de peso|adelgaz|deficit (?:calorico|energetico)|quemar grasa|no engordar|restring\w* (?:la )?comida|come menos|comer menos/],
   ["come_lo_que_quieras", /come lo que quieras|todo vale|atiborrate|come todo lo que puedas/],
   ["fodmap", /fodmap/],
+  // La carga comida a comida (VALIDACION-PLAN-COMIDAS C1, C9 y C13): ni dieta ni menús, ni kcal ni otros
+  // nutrientes en gramos, ni kilos en la báscula, ni rendimiento con cifra. «dietista-nutricionista» (la
+  // derivación de C12) sí vale.
+  ["dieta_o_menu", /\bdietas?\b|\bmenus?\b|plan(?:es)? nutricional|pautas? dietetica|(?<!dietista-)\bnutricionista|(?:dieta|nutricion)\w* personalizad|personalizad\w* (?:de |para )?(?:la )?(?:dieta|nutricion)/],
+  ["calorias", /\bkcal\b|\bcalorias\b|kilocalorias/],
+  ["otros_nutrientes_en_gramos", /\b(?:g|gramos?) de (?:proteinas?|grasas?|fibra)\b/],
+  ["kilos_en_la_bascula", /bascula[^.]{0,60}\b\d+(?:[.,]\d+)?\s*(?:kg|kilos?)\b|\b\d+(?:[.,]\d+)?\s*(?:kg|kilos?)\b[^.]{0,40}(?:bascula|ganaras|subiras|engordaras)/],
+  ["rendimiento_con_cifra", /\d+(?:[.,]\d+)?\s*%[^.]{0,30}(?:mas rapid|mejora|rendimiento)/],
   ["comer_antes_de_nadar", /come (?:justo )?antes de nadar|comer justo antes de nadar/],
   // Ritmo y bici
   ["segunda_mitad_mas_rapida", /segunda mitad mas rapid|split negativo|negative split|acelera en la segunda mitad/],

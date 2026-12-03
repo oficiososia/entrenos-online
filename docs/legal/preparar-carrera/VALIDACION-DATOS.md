@@ -797,3 +797,33 @@ Nexo o un externo lo reciban así (solo la petición pública).
   es, que el entrenador pruebe el flujo. Lo conservador: encenderlo para probar y **apagarlo** antes
   de repartir el enlace a gente de verdad, o mirar «Por revisar» a diario mientras esté encendido.
 - La marca de IA legible por máquina en el PDF (§7), pendiente como antes.
+
+## 15. La primera capa del formulario, corta, y la completa en su página (3-dic-2026)
+
+**Qué cambia (decisión del dueño, 3-dic: la tabla entera antes del botón afeaba el formulario).**
+Antes del botón, a la vista y sin plegar, va una **capa corta**; la tabla de §1.1 de siempre pasa
+**palabra por palabra** a `/preparar/{entrenador}/privacidad` (con su interruptor, como el
+formulario), que el enlace «Información completa sobre tus datos» abre en **otra pestaña**. Textos:
+`informacionBasicaDelFormulario` e `informacionCompletaDelFormulario` (`lib/consentimientos/textos.ts`,
+ESPEJO); las frases comunes salen de una función cada una. TEXTOS §1.1; CHECKLIST A-02.
+
+**Normas.** RGPD 12.1 (forma concisa, transparente, inteligible y de fácil acceso) y 13 (en el
+momento en que se obtienen); **LOPDGDD 11.1** (se puede cumplir el 13 dando la información básica «e
+indicándole una dirección electrónica u otro medio que permita acceder de forma sencilla e inmediata
+a la restante información») y **11.2** (la básica lleva, al menos, la identidad del responsable, la
+finalidad y la posibilidad de ejercer los derechos de los arts. 15 a 22; y, si hay perfiles, decirlo);
+WP260 rev.01 §§ 35-38 (enfoque por capas: la primera, con la finalidad, la identidad del responsable
+y los derechos, y con lo que más impacto tiene o **sorprendería**); AEPD, *Guía para el cumplimiento
+del deber de informar* (la tabla de información básica).
+
+| Norma | Veredicto | Por qué |
+|---|---|---|
+| **LOPDGDD 11.2** (mínimo de la primera capa) | **OK** | Responsable y contacto; para qué (el plan y «Avisos de Nexo»); el perfil («Las cifras se adaptan a tu objetivo y a tu nivel. No se toma ninguna decisión automática que te afecte»: el 22 no aplica, §14.1); los derechos, con su nombre (acceder, corregir, borrar, limitar, oponerse, portabilidad) y dónde ejercerlos, y la AEPD. |
+| **LOPDGDD 11.1 y RGPD 12.1** (acceso sencillo e inmediato) | **OK** | Un toque, en el mismo medio y antes del botón; la frase de delante dice qué hay detrás (por qué podemos, quién más, cuánto tiempo). Otra pestaña: el formulario se queda como estaba (nada que rellenar otra vez, que disuadiría de leerlo). |
+| **RGPD 5.1.a y WP260 §38** (lo que sorprendería) | **OK, a la vista** | Se queda delante: «La IA nunca recibe tu nombre, tu correo ni dónde te alojas» (la IA es lo que más preguntan; CHECKLIST A-02 lo pedía en §1.1) y, con la entrega automática encendida, la variante **entera** de «Para qué» en negrita (que llega **sin que él lo haya revisado**; §14.1 exige decirlo **antes** de pedir). |
+| **Destinatarios y base en la primera capa** (la guía de la AEPD los pone en su tabla) | **OK en la completa** | La LOPDGDD 11.2 (posterior a la guía) no los exige en la básica; §13.5 ya lo dijo de Nominatim, que además se informa **en el momento** junto a «Buscar» (§13.8). Sin la frase «Nadie los recibe para sus propios fines» en la corta, no queda nada inexacto (5.1.a). Google Maps (§13.9) es transparencia, sin destinatario: va en la completa. |
+| **RGPD 5.2 y 7.1** (poder demostrar qué vio) | **Versión nueva de la casilla** | La casilla dice «He leído la información básica…»; lo que tiene a la vista ya no es la tabla, es la capa corta. Como el 1-dic y el 2-dic: **mismo texto, versión nueva**, `pc-condiciones-borrador-2026-12-03.1` y, con la entrega automática, `pc-cond-auto-borrador-2026-12-03.1` (sigue empezando por `pc-cond-auto-`, lo único que mira la base, migración 52: nada que migrar). «Avisos de Nexo» no sube: su casilla se explica sola (quién, qué, que es aparte y cómo retirarlo). |
+| **13.3 y la política** | **Sin cambios** | No hay dato, fin ni destinatario nuevos: la política (`privacidad-2026-12-02.1`) y `terminos` no suben. |
+
+**Conclusión: se sostiene.** Lo que queda: que el abogado mire la capa corta con el resto (⚖️ AB-11);
+la versión de las casillas sigue diciendo «borrador».
