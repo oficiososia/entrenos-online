@@ -967,3 +967,278 @@ summary.descargoTitulo:hover .descargoAccion {
     padding-top: 2px;
   }
 }
+
+/* ── EN PANTALLA, A LA ALTURA DEL A4 (3-dic) ───────────────────────────────
+ * Solo `@media screen`: el papel impreso no cambia. La misma tinta, el mismo
+ * latón y las mismas reglas finas del A4; en el móvil, la letra de las tablas
+ * un punto más grande y las tablas con texto largo apiladas, una fila por
+ * bloque (las marca `tablas-apiladas.tsx` de Nexo; sin marcar, son tablas). */
+@media screen {
+  /* «Preparar carrera» junto al logo: el latón de TEXTO (el de acento no llega a 4,5:1 en 11 px). */
+  .marca > span:last-child {
+    color: var(--laton-texto);
+  }
+
+  /* «Después de meta» es una sección, no letra pequeña: la medida de la prosa. */
+  [id="sec-despues_de_meta"] .nota {
+    font-size: 14.5px;
+    line-height: 1.55;
+  }
+
+  /* El plan B, con sus viñetas (como las demás listas del papel). */
+  .planB ul {
+    list-style: disc;
+  }
+
+  /* El tiempo y la luz: cifras sobre reglas finas, como el resto del documento; no casillas sueltas. */
+  .cifras {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0 16px;
+  }
+
+  .cifras > dd {
+    padding: 8px 0 9px;
+    border: 0;
+    border-top: 1px solid var(--linea);
+    border-radius: 0;
+  }
+
+  /* La chincheta de «Mapa» en la línea de su palabra (el reset global pone los svg en bloque). */
+  .informe a[data-enlace="mapa"] > svg {
+    display: inline;
+  }
+
+  /* El detalle de una cosa de la lista de material («4 × Gel… (1 de reserva)») va bajo su texto,
+   * no en la columna de 12 px del cuadro (salía una palabra por línea). */
+  .lista li > .detalle {
+    grid-column: 2;
+  }
+
+  /* Y el dibujo del producto («Tus tomas») en la línea de su nombre, no encima. */
+  .dibujo {
+    display: inline-block;
+    vertical-align: -0.15em;
+  }
+
+  /* Un escalón claro bajo el título de sección: «Tus tomas», «Según tu peso», «Plan B»… */
+  .h3,
+  .tomas .h3,
+  .tabla caption {
+    margin: 18px 0 6px;
+    padding: 0;
+    font-size: 14.5px;
+    font-weight: 800;
+    line-height: 1.25;
+    letter-spacing: -0.005em;
+  }
+
+  .tabla caption {
+    margin: 0;
+    padding-bottom: 6px;
+  }
+
+  .tabla {
+    font-size: 12.5px;
+    line-height: 1.4;
+  }
+
+  /* Una cabecera no parte por sílabas («HIDR.», «CA-FEÍNA»): o cabe o baja entera. */
+  .tabla th,
+  .tablaFija th {
+    hyphens: manual;
+    overflow-wrap: normal;
+    font-size: 10.5px;
+    letter-spacing: 0.05em;
+  }
+
+  .tabla td,
+  .tabla .filaQue {
+    padding-block: 6px;
+  }
+
+  /* La cifra de la gráfica del ritmo, sin el ancho fijo que separa «3 : 43 : 55» en esta letra. */
+  .informe figure table {
+    font-variant-numeric: normal !important;
+  }
+
+  .recuadro,
+  .nota,
+  .tambien,
+  .planB ul,
+  .carga ul {
+    font-size: 13px;
+  }
+
+  /* Los gramos de cada comida de la carga, la cifra que se busca: en negrita, como en el móvil. */
+  .tablaCarga td:nth-child(4) {
+    font-weight: 700;
+  }
+}
+
+@media screen and (min-width: 640px) {
+  /* En la tableta (el iPad es el dispositivo principal) y el escritorio, la letra pequeña un punto mayor. */
+  .tabla {
+    font-size: 13px;
+  }
+
+  .fuente,
+  .pie {
+    font-size: 11.5px;
+  }
+
+  .cifras {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .colGramos {
+    width: 56px;
+  }
+
+  .colCafeina {
+    width: 76px;
+  }
+}
+
+/* La cabecera del móvil: la carrera primero; los botones, debajo de su línea, no encima del nombre. */
+@media screen and (max-width: 767px) {
+  .acciones {
+    order: 1;
+    margin: 10px 0 2px;
+  }
+
+  .h1 {
+    margin-top: 6px;
+    font-size: 28px;
+    letter-spacing: -0.025em;
+  }
+
+  .sub {
+    font-size: 14.5px;
+    line-height: 1.35;
+  }
+}
+
+@media screen and (max-width: 639px) {
+  .tabla {
+    font-size: 13.5px;
+  }
+
+  .tablaCarga td.ejemplos {
+    font-size: 13px;
+  }
+
+  /* ── Las tablas apiladas: cada fila, un bloque ── */
+  .tabla[data-apilada] {
+    display: block;
+  }
+
+  .tabla[data-apilada] caption {
+    display: block;
+  }
+
+  /* La cabecera se queda para el lector de pantalla; a la vista, cada dato lleva su etiqueta. */
+  .tabla[data-apilada] thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .tabla[data-apilada] tbody {
+    display: block;
+    border-top: 1.5px solid var(--tinta);
+  }
+
+  /* El título de la fila y las cifras cortas en una línea; el texto largo, debajo y a todo el ancho. */
+  .tabla[data-apilada] tr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 16px;
+    padding: 10px 0 11px;
+    border-bottom: 1px solid var(--linea);
+  }
+
+  .tabla[data-apilada] tr > * {
+    display: block;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    white-space: normal;
+  }
+
+  .tabla[data-apilada] tr > :first-child {
+    font-size: 14px;
+    font-weight: 800;
+    letter-spacing: 0;
+    text-transform: none;
+    color: var(--tinta);
+  }
+
+  /* Debajo del título y sus cifras cortas: el texto principal; después, lo largo con etiqueta (un horario). */
+  .tabla[data-apilada] tr > [data-larga] {
+    flex: 1 1 100%;
+    order: 2;
+    line-height: 1.45;
+  }
+
+  .tabla[data-apilada] tr > [data-principal] {
+    order: 1;
+    font-weight: 400;
+  }
+
+  .tabla[data-apilada] tr > [data-larga]:first-child {
+    order: 0;
+  }
+
+  .tabla[data-apilada] tr > [data-vacia] {
+    display: none;
+  }
+
+  /* La etiqueta de cada dato, delante y en pequeño (la del texto principal sobra: se entiende sola). */
+  .tabla[data-apilada] tr > :not(:first-child):not([data-principal])::before,
+  .tabla[data-apilada] tr > [data-prefijo]:first-child::before {
+    content: attr(data-etiqueta);
+    margin-right: 6px;
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: var(--tinta-suave);
+  }
+
+  .tabla[data-apilada] tr > [data-sin-etiqueta]::before {
+    content: none;
+  }
+
+  .tabla[data-apilada] tr > [data-prefijo]:first-child::before {
+    content: attr(data-prefijo);
+    margin-right: 4px;
+    font-size: 12px;
+    letter-spacing: 0;
+    text-transform: none;
+  }
+
+  .tabla[data-apilada] tr > :not(:first-child):not([data-principal]) {
+    font-weight: 700;
+  }
+
+  /* La fila que importa (el hueco más largo, el gel del puesto): su fondo de latón, en el bloque entero. */
+  .tabla[data-apilada] tr.destacada {
+    margin-inline: -8px;
+    padding-inline: 8px;
+    border-radius: 4px;
+    background: var(--laton-suave);
+  }
+
+  .tabla[data-apilada] .destacada td {
+    background: none;
+  }
+
+  .tabla[data-apilada] .destacada > [data-principal] {
+    font-weight: 700;
+  }
+}
