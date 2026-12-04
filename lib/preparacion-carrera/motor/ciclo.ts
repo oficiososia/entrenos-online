@@ -111,12 +111,15 @@ export function textoDelFallo(codigo: string | null | undefined): string {
 /**
  * §3.1, más «salió sola» (entregada con visto bueno previo), «rechazado» (D12)
  * y «sin revisar» (migración 52: la entregó el sistema al recibir la petición
- * pública, con el interruptor del entrenador; le toca revisarla).
+ * pública, con el interruptor del entrenador; le toca revisarla) y
+ * «programada» (migración 55: generada y validada sola, se ENTREGA a su hora
+ * si él no la detiene; la da `conLasProgramadas`, no las columnas de siempre).
  */
 export const FASES_DE_LA_BANDEJA = [
   "solicitado",
   "generando",
   "borrador",
+  "programada",
   "en_revision",
   "d7_por_revisar",
   "aprobado",

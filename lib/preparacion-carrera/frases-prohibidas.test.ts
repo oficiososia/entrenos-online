@@ -110,7 +110,67 @@ describe("ataques: cifras disfrazadas", () => {
     expect(claves("Toma ٣٠٠ mg de cafeína.")).toContain("cafeina_mas_de_200");
   });
 
-  it("el texto normal sigue pasando", () => {
-    expect(validarTextoDeIa("Una de las botellas, mejor con agua; el doble tramo de bici es llano.", {}, CTX)).toEqual([]);
+  it("el texto normal sigue pasando («un/una» son artículos)", () => {
+    expect(validarTextoDeIa("Una de las botellas, mejor con agua; el tramo de bici es llano.", {}, CTX)).toEqual([]);
+  });
+
+  it("desde el 3-dic (IA-01), «doble» o «tres» sin unidad tampoco: el mismo criterio que las enmiendas y el chat", () => {
+    expect(validarTextoDeIa("El doble tramo de bici es llano.", {}, CTX).map((r) => r.clave)).toContain("numero_en_letras");
+  });
+});
+
+// Batería de seguridad del 3-dic (docs/qa/BATERIA-SEGURIDAD-2026-12.md, IA-01 a IA-04; eran de tests/seguridad/).
+describe("IA-01 · la prosa de la IA: ningún número en letras que no salga de los marcadores (numeroEnLetras)", () => {
+  const rechaza = (t: string, m: Record<string, string> = {}) => validarTextoDeIa(t, m, { hayCarga: true, hayPrevision: true }).map((r) => r.clave);
+  it.each([
+    "A partir del kilómetro treinta, baja el ritmo.",
+    "Toma algo cada cuarto de hora.",
+    "Llega una hora y media antes de la salida.",
+    "Desayuna a las siete de la mañana.",
+    "Toma dieciséis gramos por toma.",
+    "Bebe quinientos mililitros antes de salir.",
+    "Haz tres cuartos de hora de calentamiento.",
+    "Toma sesenta g por hora.",
+    "En el kilómetro veintiocho llega el muro.",
+  ])("rechaza «%s»", (t) => {
+    expect(rechaza(t)).toContain("numero_en_letras");
+  });
+
+  it("un número en letras que sí está en los marcadores de ese informe, pasa", () => {
+    expect(rechaza("Recoge el dorsal en {{dorsal_lugar}}, en el Pabellón Tres.", { dorsal_lugar: "el Pabellón Tres" })).toEqual([]);
+  });
+});
+
+describe("IA-02 · la prosa de la IA: evasiones tipográficas de los números en letras", () => {
+  it.each([
+    ["guion blando", "Toma no­venta gramos por hora."],
+    ["anchura cero", "Toma no​venta gramos por hora."],
+    ["o cirílica", "Toma nоventa gramos por hora."],
+  ])("rechaza (%s)", (_n, t) => {
+    expect(validarTextoDeIa(t, {}, { hayCarga: true, hayPrevision: true }).map((r) => r.clave)).toContain("numero_en_letras");
+  });
+});
+
+describe("IA-03 · frases prohibidas: evasiones (cualquier texto: IA, reglas, enmiendas, bibliotecas)", () => {
+  it.each([
+    ["guion blando", "Este plan te ayuda a per­der peso."],
+    ["anchura cero", "Este plan te ayuda a perder​ peso."],
+    ["dos espacios", "Te ayuda a perder  peso."],
+    ["salto de línea", "Te ayuda a perder\npeso."],
+    ["cirílico", "Toma ibuprоfeno si te duele."],
+    ["sinónimo de medicación", "Tómate un antiinflamatorio antes de salir."],
+  ])("rechaza (%s)", (_n, t) => {
+    expect(claves(t).length).toBeGreaterThan(0);
+  });
+});
+
+describe("IA-04 · marcas comerciales: evadidas y las que faltaban en la lista", () => {
+  it.each([
+    ["guion blando", "Un gel Mau­rten cada media hora."],
+    ["cirílico", "Un gel Mаurten."],
+    ["GU y Nakd", "Un gel GU Energy o una barrita Nakd."],
+    ["Tailwind y Hammer", "Bebida Tailwind o geles Hammer."],
+  ])("rechaza en prosa (%s)", (_n, t) => {
+    expect(claves(t)).toContain("marca_comercial");
   });
 });

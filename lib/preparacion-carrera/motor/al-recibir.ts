@@ -19,7 +19,10 @@
  *      pasa, NO se entrega y se queda en borrador para el entrenador.
  *   3. `informe_auto_entregar` vuelve a mirar el interruptor y la edad, aprueba
  *      (`previa`, sin quién; D-7 en `revisar`) y la entrega «en su enlace»,
- *      con el motivo `entrega_automatica` en el historial.
+ *      con el motivo `entrega_automatica` en el historial. (55) Con RETRASO
+ *      (`retraso_entrega_automatica_min`), la deja PROGRAMADA: validada, en
+ *      «Por revisar» con su hora, y la entrega la base cuando alguien mira y
+ *      ya es la hora (`private.informe_auto_vencer`), si nadie la detuvo.
  * Si algo falla, la versión queda en `error` con su motivo (o en borrador) en
  * la bandeja del entrenador: nunca se pierde. El gasto de la IA queda en la
  * versión (`coste_usd`, `modelo`); sin sesión no va a `ai_usage` (como la D-7).
@@ -75,6 +78,8 @@ export async function abrirAlRecibir(cliente: Pick<ClienteDelServidor, "rpc">, s
 export type Desenlace =
   /** En su enlace, sin revisar. */
   | { resultado: "entregada"; conIa: boolean }
+  /** (55) Validada y programada: sale a esta hora si nadie la detiene. */
+  | { resultado: "programada"; conIa: boolean; entregarA: string }
   /** Guardada, pero se queda en borrador para el entrenador (no pasa la validación, apagó el interruptor…). */
   | { resultado: "en_borrador"; motivo: string }
   /** La versión quedó en `error` con su motivo (la bandeja la enseña y se puede reintentar). */
@@ -130,6 +135,8 @@ export async function generarYEntregar(cliente: ClienteDelServidor, secreto: str
     const { data, error } = await cliente.rpc(RPC_AL_RECIBIR.entregar, { p_secreto: secreto, p_informe_id: a.informeId, p_n: a.n, p_final: estructura, p_hash: huella(estructura) });
     if (error) return log({ resultado: "en_borrador", motivo: `entregar:${error.code ?? "error"}` });
     const resultado = objeto(data)?.resultado;
+    const entregarA = objeto(data)?.entregar_a;
+    if (resultado === "programada" && typeof entregarA === "string") return log({ resultado: "programada", conIa: r.resultado.datos.conIa, entregarA });
     if (resultado !== "ok") return log({ resultado: "en_borrador", motivo: typeof resultado === "string" ? resultado : "sin_respuesta" });
     return log({ resultado: "entregada", conIa: r.resultado.datos.conIa });
   } catch (err) {

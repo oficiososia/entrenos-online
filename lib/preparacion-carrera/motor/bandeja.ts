@@ -22,6 +22,8 @@ export const GRUPO_DE_LA_FASE: Record<FaseDeLaBandeja, Exclude<GrupoDeLaBandeja,
   salio_sola: "entregados",
   // (52) Entregada sin revisar: ya la tiene la persona, pero le toca al entrenador mirarla.
   sin_revisar: "por_revisar",
+  // (55) Programada: aún puede detenerla o revisarla antes de su hora.
+  programada: "por_revisar",
   rechazado: null,
 };
 
@@ -30,14 +32,15 @@ const PRIORIDAD_DE_LA_FASE: Record<FaseDeLaBandeja, number> = {
   d7_por_revisar: 0,
   error: 1,
   sin_revisar: 2,
-  en_revision: 3,
-  borrador: 4,
-  generando: 5,
-  solicitado: 6,
-  aprobado: 7,
-  entregado: 8,
-  salio_sola: 9,
-  rechazado: 10,
+  programada: 3,
+  en_revision: 4,
+  borrador: 5,
+  generando: 6,
+  solicitado: 7,
+  aprobado: 8,
+  entregado: 9,
+  salio_sola: 10,
+  rechazado: 11,
 };
 
 /**
@@ -110,3 +113,15 @@ export function cuentasPorGrupo(filas: readonly FilaDeLaBandeja[]): Record<Grupo
   return c;
 }
 
+
+/**
+ * (55) Las PROGRAMADAS (`leerProgramadas`): un borrador de la versión que sale
+ * sola a su hora pasa a «programada», con la hora. Solo si lo abierto es ESA
+ * versión (si el entrenador abrió otra encima, manda lo suyo). Puro.
+ */
+export function conLasProgramadas(filas: readonly FilaDeLaBandeja[], programadas: ReadonlyMap<string, { n: number; entregar_a: string }>): FilaDeLaBandeja[] {
+  return filas.map((f) => {
+    const p = programadas.get(f.id);
+    return p && f.fase === "borrador" && f.abierta === p.n ? { ...f, fase: "programada" as const, entregar_a: p.entregar_a } : f;
+  });
+}

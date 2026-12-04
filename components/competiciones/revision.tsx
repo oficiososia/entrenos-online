@@ -101,6 +101,7 @@ import {
 import type { FilaDelHistorial } from "./historial";
 import { MarcarComoEntregado } from "./acciones-del-pdf";
 import { ConfirmarGasto, COSTE_DE_REGENERAR } from "./confirmar-gasto";
+import { EntregaProgramada } from "./entrega-programada";
 import { POR_DEFECTO, SelectorDeIdeas } from "./lanzar";
 import { ParaEnviarTu } from "./para-enviar-tu";
 import { avisosQueFirma, cifrasQueFirma } from "./resumen-de-aprobar";
@@ -137,6 +138,8 @@ export interface DatosDeLaRevision {
   correo: CorreoParaVer | null;
   hoy: string;
   fase: FaseDeLaBandeja;
+  /** (55) La versión que sale sola a su hora (`leerProgramadas`); null = nada programado. */
+  programada?: { n: number; entregar_a: string } | null;
   destinatario: string;
   /** En el papel: el nombre del atleta o la etiqueta del externo; null en una petición (no se ve). */
   para: string | null;
@@ -1017,6 +1020,7 @@ export function Revision({
 
   const barra = (
     <div className="flex flex-wrap items-center justify-end gap-2">
+      {datos.programada && v && v.n === datos.programada.n ? <EntregaProgramada informeId={datos.informeId} entregarA={datos.programada.entregar_a} /> : null}
       {esSolicitud ? (
         <>
           <Button variant="outline" size="lg" className="min-h-11" disabled={pendiente} onClick={() => setRechazar(true)}>

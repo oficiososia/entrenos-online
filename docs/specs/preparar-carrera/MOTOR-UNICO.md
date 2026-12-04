@@ -629,7 +629,7 @@ Global: la pestaña «Entregados» de la bandeja, con las columnas `Entregada` (
 | D5 | El entrenador **ve las respuestas** de la petición pública (actualizar REGISTRO y EIPD). |
 | D6 | Si el atleta vuelve a pedir, **sigue viendo el entregado** hasta que se apruebe el nuevo. |
 | D7 | (recomendada) El script pinta la guía PDF desde la versión **aprobada**. |
-| D8 | (recomendada) La misma previsión D-7 para informe y guía. |
+| D8 | (recomendada) La misma previsión D-7 para informe y guía. **Revisada el 3-dic-2026:** el umbral único pasa a 15 días (lo que cubre entero Open-Meteo por horas); el ajuste del ritmo sigue a 7 (`dias_ajuste_ritmo`). |
 | D9 | (recomendada) El código compartido **nace en entrenos-online**. |
 | D10 | **Contador** en el menú y bandeja **ordenada por días a la carrera**. |
 | D11 | Primer paso = **el motor entero**: atletas de Nexo con bandeja y aprobación + externos por PDF + guía genérica. |

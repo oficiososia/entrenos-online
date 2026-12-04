@@ -18,6 +18,8 @@ import {
   enlaceDeCorreo,
   enlaceDeWhatsapp,
   estructuraAprobadaDe,
+  estructuraDelBorradorDe,
+  MARCA_DEL_BORRADOR,
   guiaDeLaCarrera,
   HOJAS_DE_LA_GUIA,
   HOJAS_NUMERADAS,
@@ -103,7 +105,7 @@ describe("guiaDeLaCarrera: pinta la estructura genérica del motor (Sevilla 2027
     }
   });
 
-  it("el tiempo: lo típico a más de 7 días (D8); la previsión, solo si la estructura la trae, «a N días» de cuando se consultó", () => {
+  it("el tiempo: lo típico a más de 15 días (lo que cubre entera la previsión por horas); la previsión, solo si la estructura la trae, «a N días» de cuando se consultó", () => {
     expect(usaPrevision("2027-02-21", HOY)).toBe(false);
     expect(g.tiempo.origen).not.toBe("prevision");
     const clima: ClimaDelInforme = { origen: "prevision", aire_max_c: 19, aire_min_c: 9, agua_c: null, humedad_pct: 60, viento_kmh: 10, wbgt_c: 15, consultado_at: "2027-02-16T07:00:00Z", fuente: null };
@@ -111,6 +113,16 @@ describe("guiaDeLaCarrera: pinta la estructura genérica del motor (Sevilla 2027
     expect(conPrevision.tiempo.origen).toBe("prevision");
     expect(conPrevision.tiempo.dias_hasta).toBe(5);
     expect(conPrevision.dias_que_faltan).toBe(3);
+  });
+
+  it("sin previsión, por qué: aún lejos (con el horizonte de los parámetros) o dentro y sin ella; con previsión, ninguno", () => {
+    expect(g.tiempo.horizonte_dias).toBe(15);
+    expect(g.tiempo.sin_prevision).toBe("lejos");
+    const dentro = guiaDeLaCarrera(estructura({ hoy: "2027-02-11" }), { ...OPCIONES, hoy: "2027-02-11" });
+    expect(dentro.tiempo.origen).not.toBe("prevision");
+    expect(dentro.tiempo.sin_prevision).toBe("sin_consultar");
+    const clima: ClimaDelInforme = { origen: "prevision", aire_max_c: 19, aire_min_c: 9, agua_c: null, humedad_pct: 60, viento_kmh: 10, wbgt_c: 15, consultado_at: "2027-02-11T07:00:00Z", fuente: null };
+    expect(guiaDeLaCarrera(estructura({ hoy: "2027-02-11", prevision: clima }), { ...OPCIONES, hoy: "2027-02-11" }).tiempo.sin_prevision).toBeNull();
   });
 
   it("avituallamientos por km, con lo que da cada uno y dónde hay geles", () => {
@@ -217,6 +229,41 @@ describe("estructuraAprobadaDe: qué se pinta de un expediente simulado (D7: sol
     const personal = { ...final, entradas: { ...s.entradas, alcance: "personal" } };
     expect(estructuraAprobadaDe(guia, [v(1, "aprobada", personal)])).toEqual({ ok: false, motivo: "no_es_generica" });
     expect(estructuraAprobadaDe(guia, [v(1, "aprobada", { entradas: {} })])).toEqual({ ok: false, motivo: "sin_aprobar" });
+  });
+});
+
+describe("estructuraDelBorradorDe (`generar.ts --borrador`): un borrador nunca se pinta sin «no repartir»", () => {
+  const s = estructura();
+  const contenido = { entradas: s.entradas, cifras: s.cifras, secciones: s.secciones };
+  const guia = { tipo: "guia" as const };
+
+  it("el borrador abierto (borrador o en revisión) sale con su estructura y SIEMPRE con la marca", () => {
+    for (const estado of ["borrador", "en_revision"]) {
+      const r = estructuraDelBorradorDe(guia, { n: 3, estado, ...contenido });
+      expect(r).toMatchObject({ ok: true, n: 3, marca: MARCA_DEL_BORRADOR });
+      if (r.ok) {
+        expect(r.marca).toContain("no repartir");
+        expect(r.marca).toContain("sin aprobar");
+      }
+    }
+  });
+
+  it("sin borrador con contenido (generando, error, aprobada), un personal o no genérico: no hay nada que pintar", () => {
+    expect(estructuraDelBorradorDe(guia, null)).toEqual({ ok: false, motivo: "sin_borrador" });
+    for (const estado of ["generando", "error", "aprobada", "entregada"]) {
+      expect(estructuraDelBorradorDe(guia, { n: 1, estado, ...contenido })).toEqual({ ok: false, motivo: "sin_borrador" });
+    }
+    expect(estructuraDelBorradorDe(guia, { n: 1, estado: "borrador", entradas: null, cifras: null, secciones: null })).toEqual({ ok: false, motivo: "sin_borrador" });
+    expect(estructuraDelBorradorDe({ tipo: "personal" }, { n: 1, estado: "borrador", ...contenido })).toEqual({ ok: false, motivo: "no_es_guia" });
+    const personal = { ...contenido, entradas: { ...s.entradas, alcance: "personal" } };
+    expect(estructuraDelBorradorDe(guia, { n: 1, estado: "borrador", ...personal })).toEqual({ ok: false, motivo: "no_es_generica" });
+  });
+
+  it("generar.ts pinta el borrador con la marca que devuelve, no con otra ni sin ella", () => {
+    const fuente = readFileSync(join(process.cwd(), "scripts", "guia-carrera", "generar.ts"), "utf8");
+    const rama = fuente.slice(fuente.indexOf('if (informe && bandera("borrador"))'), fuente.indexOf("} else if (informe)"));
+    expect(rama).toContain("leerGuiaEnBorrador(");
+    expect(rama).toContain("marcaDePrueba = b.marca;");
   });
 });
 

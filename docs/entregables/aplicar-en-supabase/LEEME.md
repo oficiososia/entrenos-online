@@ -470,6 +470,26 @@ Pega UNO A UNO, en este orden, y comprueba que cada uno acaba sin error antes de
    (`lib/preparacion-carrera/migracion-generar-al-recibir.test.ts` y, de punta a punta con la IA de mentira,
    `lib/preparacion-carrera/motor/al-recibir-de-punta-a-punta.test.tsx`). Legal: `docs/legal/preparar-carrera/VALIDACION-DATOS.md` §14.
 
+55. `55-entrega-con-retraso.sql` — INTERRUPTOR GENERAL, ENTREGA CON RETRASO Y AVISO «YA ESTÁ LISTO» (3-dic). Parámetros
+   `entregar_al_recibir_general` (0; **1 = encendido para todos los entrenadores que no hayan apagado el suyo**: su
+   apagado manda, los menores siempre esperan) y `retraso_entrega_automatica_min` (120; 0–1440). Lo generado solo se
+   valida al momento y se PROGRAMA (`informes_carrera_versiones.entregar_a`, `programada_final`, `programada_hash`); la
+   entrega es PEREZOSA y la decide la base (`private.informe_auto_vencer`) cuando miran el enlace personal
+   (`peticion_informe_ver`, ahora VOLATILE), la bandeja (`informe_auto_al_dia`) o el barrido (`informe_auto_vencidas`).
+   El entrenador la detiene (`informe_auto_detener`). Aviso por correo, cifrado por la app y borrado al enviarlo:
+   `private.informes_avisos_listo` + `informe_aviso_listo_guardar` / `_hecho` / `peticion_aviso_listo_quitar`.
+   Reemplaza seis funciones de la 52. Con la batería de seguridad del 3-dic lleva además BD-46b (el entrenador puede
+   aprobar él una versión automática detenida o tomada: rehace el CHECK `informes_carrera_versiones_automatica`) y
+   BD-38b (`informe_publico_pedir` respeta la baja de «Avisos de Nexo»). **Lleva `drop constraint` (el del CHECK):
+   el MCP la rechaza; SQL Editor.** Se puede pegar dos veces. **VA DESPUÉS DE LA 52 y ANTES de desplegar las dos apps** (con
+   el código nuevo y sin ella, todo sigue como en la 52). Copia idéntica:
+   `supabase/migrations/20261203120000_entrega_con_retraso.sql`; probada en PGlite
+   (`lib/preparacion-carrera/migracion-entrega-con-retraso.test.ts` y, de punta a punta,
+   `lib/preparacion-carrera/motor/al-recibir-con-retraso-de-punta-a-punta.test.tsx`). Encenderlo para todos:
+   `update private.informes_parametros set valor = 1 where clave = 'entregar_al_recibir_general';`.
+   **`55b-programador-aviso-listo.sql`: SOLO al activar el correo** (pg_cron + pg_net + dos secretos en Vault; pasos
+   en su cabecera y en `docs/legal/preparar-carrera/VALIDACION-DATOS.md` §16.4). Legal: VALIDACION-DATOS §16.
+
 Ya aplicada (no repetir): `20261108130000_metas_mensuales_grupo.sql` (metas mensuales).
 
 Después: desplegar la app del entrenador (`entrenos-online`) — el cron que OTORGA las insignias vive ahí.

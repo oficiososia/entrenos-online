@@ -11,14 +11,21 @@
  *   · `buscarFrasesProhibidas(texto, ctx)` — vale para CUALQUIER texto del
  *     informe (también los de las reglas: sus pruebas lo comprueban).
  *   · `validarTextoDeIa(texto, marcadores, ctx)` — lo de arriba y, además, lo
- *     propio de la IA: ninguna cifra suelta ni en letras con unidad (las cifras
- *     van como `{{marcador}}` y las pone el código, H-02) y solo marcadores
- *     conocidos. Si falla, esa sección va con el texto de las reglas.
+ *     propio de la IA: ninguna cifra suelta ni número en letras que no salga de
+ *     los marcadores de ese informe (`numeroEnLetras` de `motor/numeros.ts`, el
+ *     de las enmiendas y el chat: «el kilómetro treinta», «a las siete», «cuarto
+ *     de hora»; las cifras van como `{{marcador}}` y las pone el código, H-02) y
+ *     solo marcadores conocidos. Si falla, esa sección va con el texto de las reglas.
+ *
+ * Antes de buscar, el texto se limpia de evasiones tipográficas (guion blando,
+ * anchura cero, homoglifos cirílicos, dobles espacios: `sinEvasiones`).
  *
  * Es una lista, no un juez: prefiere rechazar de más (el texto por reglas
  * siempre está) a dejar pasar una pauta peligrosa. Puro. Lo llaman el motor
  * (`motor/redaccion.ts`, `motor/enmiendas.ts`) y el chat de Nexo.
  */
+
+import { numeroEnLetras, sinEvasiones } from "./motor/numeros";
 
 export interface ContextoDelValidador {
   /** ¿Hay carga de hidratos en este informe (prueba > 90 min)? */
@@ -53,8 +60,8 @@ const digitosAscii = (s: string) =>
     return String((cp - i) % 10);
   });
 
-/** NFKD (ancho completo, negritas, ½ → «1⁄2») + dígitos ASCII + sin tildes + minúsculas. */
-const sinTildes = (s: string) => digitosAscii(s.normalize("NFKD")).replace(/[̀-ͯ]/g, "").toLowerCase();
+/** Sin evasiones (\p{Cf}, homoglifos, huecos: `sinEvasiones`) + NFKD (ancho completo, negritas, ½ → «1⁄2») + dígitos ASCII + sin tildes + minúsculas. */
+const sinTildes = (s: string) => digitosAscii(sinEvasiones(s).normalize("NFKD")).replace(/[̀-ͯ]/g, "").toLowerCase();
 
 /** Una cifra en cualquier escritura: dígitos (\p{Nd}), fracciones y superíndices (\p{No}) y romanos (\p{Nl}). */
 const CIFRA = /[\p{Nd}\p{No}\p{Nl}]/u;
@@ -102,7 +109,7 @@ const PROHIBIDAS: ReadonlyArray<readonly [string, RegExp]> = [
 
 /** Marcas (CHECKLIST H-10): se buscan TODAS, para perdonar solo las de `marcasPermitidas`. */
 const MARCAS =
-  /\b(?:maurten|precision fuel|science in sport|sis|powerbar|226ers|isostar|gatorade|powerade|aquarius|red bull|high5|enervit|crown sport|nutrisport|etixx|nduranz|amacx|infisport|named sport|victory endurance|torq|clif|mulebar|aptonia)\b/g;
+  /\b(?:maurten|precision fuel|science in sport|sis|powerbar|226ers|isostar|gatorade|powerade|aquarius|red bull|high5|enervit|crown sport|nutrisport|etixx|nduranz|amacx|infisport|named sport|victory endurance|torq|clif|mulebar|aptonia|gu energy|gu|tailwind|hammer(?: nutrition)?|nakd)\b/g;
 
 /** ¿Está esta marca (ya en minúsculas y sin tildes) en las permitidas? «precision fuel» vale si se permite «Precision Fuel & Hydration». */
 const permitida = (marca: string, permitidas: readonly string[]) =>
@@ -140,7 +147,7 @@ export function buscarFrasesProhibidas(texto: string, ctx: ContextoDelValidador)
 }
 
 const NUMERO_EN_LETRAS =
-  /\b(?:un|una|uno|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|quince|veinte|veinticinco|treinta|cuarenta|cincuenta|sesenta|setenta|ochenta|noventa|cien|ciento|doscientos|trescientos|mil|medio|media|docenas?|decenas?|centenar(?:es)?|millar(?:es)?|doble|triple|one|two|three|four|five|six|seven|eight|nine|ten|twenty|thirty|forty|fifty|sixty|hundred|thousand|half|dozens?)\s+(?:de\s+|of\s+)?(?:gramos?|litros?|mililitros?|miligramos?|horas?|minutos?|kilometros?|km|kilos?|por ciento|vasos?|geles?|botell\w+|sorbos?|dias?|semanas?|grams?|lit(?:er|re)s?|ml|mg|hours?|minutes?|gels?|bottles?|cups?|percent)\b/;
+  /\b(?:un|una|uno|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|quince|veinte|veinticinco|treinta|cuarenta|cincuenta|sesenta|setenta|ochenta|noventa|cien|ciento|doscientos|trescientos|mil|medio|media|docenas?|decenas?|centenar(?:es)?|millar(?:es)?|doble|triple|one|two|three|four|five|six|seven|eight|nine|ten|twenty|thirty|forty|fifty|sixty|hundred|thousand|half|dozens?)\s+(?:de\s+|of\s+)?(?:gramos?|g|litros?|mililitros?|miligramos?|horas?|minutos?|kilometros?|km|kilos?|por ciento|vasos?|geles?|botell\w+|sorbos?|dias?|semanas?|grams?|lit(?:er|re)s?|ml|mg|hours?|minutes?|gels?|bottles?|cups?|percent)\b/;
 
 export const MARCADOR = /\{\{\s*([a-z_]+)\s*\}\}/g;
 
@@ -157,8 +164,9 @@ export function validarTextoDeIa(texto: string, marcadores: Record<string, strin
   const sinMarcadores = texto.replace(MARCADOR, "");
   const cifra = CIFRA.exec(sinMarcadores);
   if (cifra) fuera.push({ clave: "cifra_suelta", fragmento: sinMarcadores.slice(Math.max(0, cifra.index - 10), cifra.index + 10) });
-  const letras = NUMERO_EN_LETRAS.exec(sinTildes(sinMarcadores));
-  if (letras) fuera.push({ clave: "numero_en_letras", fragmento: letras[0] });
+  // Con unidad (lo de siempre) o cualquier número en letras que no salga de los marcadores de ESTE informe (IA-01).
+  const letras = NUMERO_EN_LETRAS.exec(sinTildes(sinMarcadores))?.[0] ?? numeroEnLetras(sinMarcadores, Object.values(marcadores).join(" "));
+  if (letras) fuera.push({ clave: "numero_en_letras", fragmento: letras });
   if (/[{}]/.test(sinMarcadores)) fuera.push({ clave: "marcador_mal_escrito", fragmento: sinMarcadores.slice(0, 40) });
   // Lo prohibido se busca en el texto YA con las cifras puestas (p. ej. «{{hidratos}} por kilo y hora»).
   fuera.push(...buscarFrasesProhibidas(ponerMarcadores(texto, marcadores), ctx));

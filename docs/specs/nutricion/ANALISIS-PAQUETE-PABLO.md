@@ -1,5 +1,7 @@
 # El paquete de nutrición de Pablo: análisis (30-nov-2026)
 
+> **Corrección del dueño (3-dic-2026):** Pablo Antonio Candela Córcoles es parte del equipo de desarrollo y cotitular con Miguel. Su paquete es **trabajo del propio equipo (Pablo, cotitular)**: no necesita licencia ni firma. No es dietista-nutricionista y nunca se le acredita como tal. Se mantienen las licencias de las fuentes EXTERNAS que compiló: BEDCA (autorización escrita de AESAN), USDA (CC0), Open Food Facts (ODbL). Donde este análisis (escrito el 30-nov) pida su licencia, léase con esta corrección.
+
 > Solo lectura. No se ha instalado ni ejecutado nada del paquete, no se han tocado los repos y no se ha tocado la base.
 > Paquete: `nexo-nutricion/` (587 ficheros, 37 MB), descomprimido en el scratchpad de la sesión.
 > Se leyeron README, INTEGRACION, CLAUDE.md, `docs/*`, `apps/README`, `apps/HANDLERS`, los 8 `encajes/*.md`,
@@ -144,7 +146,7 @@ Son instrucciones de Pablo para su proyecto. **No se ha seguido ninguna.** El RE
 | 4 | Nexo | Tarjeta en Hoy, punto en Calendario, plan de carrera en Objetivos, Ajustes > Nutrición, `/checkin`, `/nutricion/compra`, preguntas a la IA | `/preparar-carrera`, el informe aprobado y el chat sobre la fila aprobada | **El nuestro.** Su plan de carrera en Objetivos se descarta; lo demás no entra (§3) | El plan de carrera ya tiene su sitio. Lo diario está en zona roja |
 | 5 | Entrenador | Pestaña Nutrición, capa en Temporada, avisos en el dashboard, Agente Nutrición, plantillas | `/competiciones` (revisión), `/agentes` (copilotos) | **Descartar.** Si hiciera falta, una herramienta en el copiloto | El Agente Nutrición duplica el copiloto y el chat de carrera |
 | 6 | Cliente Supabase y fuente de datos | `supabase-server.ts` propio. `NexoDataSource` sobre `athletes(id = auth.uid())`, `consents(tipo, aceptado)`, `planned_sessions`, `activities`, `fitness_daily`, `races`, `injuries`, `season_weeks`, `coach_athletes`, `notifications` | `lib/supabase/*`; `athletes.id` ≠ usuario (`athletes.user_id`), `athletes.coach_id`, `consentimientos_vigentes.otorgado`, `workout_assignments`, `carreras` y `athlete_goal_events`, `lib/lesiones`, `lib/push` | **El nuestro.** Su cliente se borra y su adaptador no sirve | Las 10 tablas son inventadas: lo escribió sin ver nuestro repo |
-| 7 | Base de conocimiento | `kb_*`, pgvector, `kb_search` | `knowledge_documents` y `knowledge_chunks` en `lib/knowledge` (RAG citado) | **El nuestro.** | Dos RAG. Sus fichas, solo si su licencia lo permite, y entrando por nuestro `ingest` |
+| 7 | Base de conocimiento | `kb_*`, pgvector, `kb_search` | `knowledge_documents` y `knowledge_chunks` en `lib/knowledge` (RAG citado) | **El nuestro.** | Dos RAG. Sus fichas son del propio equipo (la licencia de cada paper sigue siendo de su editorial), y entrarían por nuestro `ingest` |
 | 8 | Consentimientos | Supone «Salud sí · IA sí» | `consentimientos`: `terminos`, `salud` e `ia_salud`, con tutor para menores | **El nuestro.** | Es el mismo concepto. Pero nuestro texto de `salud` no cubre comida ni síntomas digestivos (PROPUESTA, «Lo legal») |
 | 9 | Modelo de IA y gasto | `agent/config.ts` con precios propios y `nutrition_agent_logs` | `lib/ai/model-config.ts`, `lib/ai/claude.ts`, `recordAiUsage` / `ai_usage` | **El nuestro.** | Un modelo por tarea y un registro de gasto |
 | 10 | Evidencia | Playbook YAML, `CONFLICTOS.md`, `DECISIONES_NUTRICION.md` | `docs/investigacion/preparar-carrera-evidencia.md` y `hidratacion-y-calor-evidencia.md` | **Fusionar como contraste.** Sus conflictos (C1 90 vs 120 g/h, C1b ultras, C1c mujeres, C2 2:1, C10 cafeína) sirven para revisar nuestros parámetros. Decide el entrenador | Los parámetros son del entrenador y no los recalibramos nosotros |
@@ -170,7 +172,7 @@ Todo eso cae en §3.
 | **Suplementos** | 13 fichas con dosis: vitamina D 2.000–4.000 UI/día «en insuficiencia, sin médico», hierro 100 mg/día, creatina, beta-alanina, bicarbonato, nitrato… | Es pauta farmacológica o sanitaria y depende de una analítica | Fuera. La cafeína solo como nuestro R11 |
 | **Licencias** | BEDCA bajada de la API interna; texto completo de papers con licencias NC/ND; OFF con ODbL | §6 de licencias | BEDCA: borrar. Papers: solo citas cortas con referencia. OFF: atribución, y no publicar la base derivada |
 | **Marcas** | La IA elige «productos concretos» de marca para la carrera | §3.3: marcas solo las elegidas por la persona o confirmadas por la organización, sin calificativos | Nuestro TM ya lo hace bien. Lo suyo, descartado |
-| **AB-15: autoría** | Las reglas las redactó Claude «por delegación» y están en borrador | Si entran, solo como «reglas de Pablo X, {su titulación real}», nunca «nutricionista» | Licencia escrita, que diga además que no ve datos de nadie |
+| **AB-15: autoría** | Las reglas las redactó Claude «por delegación» y están en borrador | Si entran, solo como «reglas de Pablo X, {su titulación real}», nunca «nutricionista» | ~~Licencia escrita~~ (3-dic: no hace falta; es trabajo del propio equipo, Pablo cotitular) |
 
 - **Lo que necesita su colegiación** (o la de otro dietista-nutricionista que sea el responsable): todo lo diario, es decir kcal y macros por día, menús, déficit y peso, composición corporal, check-in de salud, RED-S, analíticas y suplementos.
   - **Sin ese profesional, no se construye.** Revisar las reglas una vez no basta: el acto propio es adaptarlas a cada persona.
@@ -226,7 +228,7 @@ Todo eso cae en §3.
 
 | Fase | Qué | Ficheros (disjuntos) | Migración | Condición |
 |---|---|---|---|---|
-| 0 | Respuestas de Pablo (§6) y licencia escrita de uso de sus reglas y datos | `docs/legal/preparar-carrera/` (licencia y CHECKLIST AB-15) | — | Ninguna |
+| 0 | Respuestas de Pablo (§6); sin licencia escrita (3-dic: trabajo del propio equipo, Pablo cotitular) | `docs/legal/preparar-carrera/` (licencia y CHECKLIST AB-15) | — | Ninguna |
 | 1 | **Productos de fabricante → catálogo.** Sus 37 filas y 76 correcciones (con URL y fecha), pasadas a cifras **por unidad**, como candidatos de `productos_nutricion` con `fuente` = URL del fabricante y `verificado = false` hasta que el entrenador los confirme. Sin OFF en bloque y sin BEDCA | Un fichero de datos nuevo junto al importador `scripts/catalogo/productos-nutricion.ts`, más su test de lectura | Ninguna (el importador ya hace upsert) | Fase 0 |
 | 2 | **Contraste de evidencia.** Una tabla «Pablo frente a R1/R7/R11/TM» con sus conflictos C1–C10 y los D4 y D8. Propone, no cambia: los parámetros los decide el entrenador | Un apéndice en `docs/investigacion/preparar-carrera-evidencia.md` | — | Ninguna |
 | 3 | **Batería de contraste de carrera** (opcional): sus casos de oro de carrera, recalculados **sin peso**, como pruebas de regresión de `tomas.ts` | `lib/preparacion-carrera/casos-contraste.test.ts` y sus datos | — | Fase 2, y la respuesta de la pregunta 6 |
@@ -246,7 +248,7 @@ Todo eso cae en §3.
 1. **Formación.** ¿Cuál es tu titulación? ¿Estás colegiado como dietista-nutricionista (colegio y número)? Tus documentos dicen «no experto en nutrición».
 2. **Responsable profesional.** ¿Hay un dietista-nutricionista colegiado dispuesto a ser responsable profesional de lo diario, no solo revisor?
 3. **Las reglas.** De las 216, ¿cuáles revisaste tú? Según `DECISIONES_NUTRICION.md`, las decidió Claude por delegación.
-4. **Licencia.** ¿Nos firmas una licencia de uso de tus reglas y datos que diga con qué nombre y titulación te citamos y que no ves datos de ningún atleta?
+4. ~~**Licencia.**~~ **No hace falta (3-dic):** tu paquete es trabajo del propio equipo (eres cotitular). Queda decidir con qué nombre y titulación real te citamos (nunca «nutricionista»).
 5. **BEDCA.** ¿Pediste la autorización a la AESAN? Bajarla de su API interna para un producto comercial no está cubierto: ¿borras esa copia?
 6. **Datos reales.** ¿Los casos de oro o el artifact del «plan original» contienen datos de atletas reales, aunque estén anonimizados?
 7. **Papers.** ¿Tienes la licencia de cada uno de los 219? El manifiesto solo recoge el DOI y el PMCID.

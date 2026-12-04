@@ -7,12 +7,13 @@
  * para la tabla `alimentos_de_referencia` (migración 53). Lo llama
  * `scripts/catalogo/alimentos-usda.ts` (en seco por defecto, `--apply`).
  *
- * NADA DE LA COMPILACIÓN DE PABLO: ni sus filas ni sus traducciones (necesitan
- * su licencia escrita, decisión 4 del plan). La selección es nuestra, sobre
- * los ficheros oficiales; los nombres en español son NUESTROS: salen del
- * glosario de este fichero (`traducirNombre`). Lo que el glosario no conoce
- * (marcas, rarezas) se queda como lo escribe USDA; el entrenador busca también
- * por el inglés.
+ * LAS CIFRAS salen SOLO de los ficheros oficiales (nunca las de la compilación
+ * de Pablo). Los NOMBRES en español: si hay una tabla de traducciones (la de
+ * Pablo, cotitular del proyecto: trabajo del propio equipo, sin licencia aparte;
+ * `docs/specs/nutricion/datos/traducciones-usda-es.csv`, por `fdc_id`) manda
+ * esa; si no, el glosario de este fichero (`traducirNombre`). Lo que el
+ * glosario no conoce (marcas, rarezas) se queda como lo escribe USDA; el
+ * entrenador busca también por el inglés.
  *
  * QUÉ SE QUEDA (la cuenta de §2.2): alimentos del conjunto (`sr_legacy_food` o
  * `foundation_food`) de una categoría de fuente de hidratos (cereal, panadería,
@@ -263,7 +264,12 @@ function primerasRaciones(portion: string, unidades: ReadonlyMap<string, string>
  * hidratos, aunque no lleguen a 5 g o no tengan fibra medida (la leche,
  * 4,89 g: sin fibra en USDA porque no la tiene).
  */
-export function filasDesdeUsda(t: TablasDeUsda, consultado: string, imprescindibles: ReadonlySet<number> = new Set()): ResultadoDeUsda {
+export function filasDesdeUsda(
+  t: TablasDeUsda,
+  consultado: string,
+  imprescindibles: ReadonlySet<number> = new Set(),
+  traducciones: ReadonlyMap<number, string> = new Map(),
+): ResultadoDeUsda {
   const tipo = TIPO_DE_CONJUNTO[t.conjunto];
   const alimentos = registrosDeCsv(t.food).filter((r) => r.data_type === tipo);
   const ids = new Set(alimentos.map((r) => r.fdc_id!));
@@ -302,7 +308,7 @@ export function filasDesdeUsda(t: TablasDeUsda, consultado: string, imprescindib
     filas.push({
       fdc_id: fdc,
       conjunto: t.conjunto,
-      nombre_es: traducirNombre(nombre_en),
+      nombre_es: traducciones.get(fdc) ?? traducirNombre(nombre_en),
       nombre_en,
       categoria,
       hidratos_100: disponibles,
@@ -314,6 +320,27 @@ export function filasDesdeUsda(t: TablasDeUsda, consultado: string, imprescindib
     });
   }
   return { filas, descartadas, vistos: alimentos.length };
+}
+
+/**
+ * La tabla de traducciones (`food_id;nombre_es`, separador `;`, `food_id` =
+ * `USDA-<fdc_id>`) como mapa `fdc_id → nombre`. Ignora lo que no es USDA, los
+ * nombres vacíos y recorta a 300 (el tope de la tabla).
+ */
+export function traduccionesDesdeCsv(texto: string): Map<number, string> {
+  const mapa = new Map<number, string>();
+  const t = texto.charCodeAt(0) === 0xfeff ? texto.slice(1) : texto;
+  for (const linea of t.split(/\r?\n/).slice(1)) {
+    const i = linea.indexOf(";");
+    if (i < 0) continue;
+    const m = /^USDA-(\d+)$/.exec(linea.slice(0, i).trim());
+    if (!m) continue;
+    let nombre = linea.slice(i + 1).trim();
+    if (nombre.startsWith('"') && nombre.endsWith('"') && nombre.length >= 2) nombre = nombre.slice(1, -1).replace(/""/g, '"');
+    nombre = nombre.replace(/\s+/g, " ").trim();
+    if (nombre !== "") mapa.set(Number(m[1]), nombre.slice(0, 300));
+  }
+  return mapa;
 }
 
 /** Las filas del fichero versionado, validadas (los errores no se importan a medias). */

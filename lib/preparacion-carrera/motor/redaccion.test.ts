@@ -145,7 +145,7 @@ describe("plantillas", () => {
 
   it("elige por rasgos: triatlón con mar no habla de una maratón", () => {
     const t = textosPorPlantilla({ ...RASGOS, disciplina: "triatlon", mar: true, ciudad: false, llano: false, multitud: false }, TODOS, "im-x");
-    expect(t.portada.titular).toMatch(/Mar|deportes/);
+    expect(t.portada.titular).toMatch(/Mar|Nadar, pedalear y correr/);
   });
 
   it("tres frases motivadoras propias, sin repetir, primero las de sus rasgos", () => {

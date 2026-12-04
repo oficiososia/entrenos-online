@@ -71,10 +71,9 @@ import { validarRespuestas, type EntradasDelInforme, type RespuestasDelFormulari
 import { adultoDeLaEdad, esEdadAdmitida, SIN_EXTERNO_MENOR_DE_14, VERSION_AVISO_DEL_EXTERNO, type EdadAdmitida, type EdadDelExterno } from "../pintar-aviso-del-externo";
 import { previsionDeLaSede } from "../prevision-de-la-sede";
 import { sinElRitmoMenor, toleranciaDelRitmo } from "../prevision/resumen";
-import { ventanaDelTiempo } from "../ventana-del-tiempo";
 import { idsDeProductos, type ProductoDeNutricion } from "../productos";
 import { costeDeLaProsa, redactorDelCron } from "../redactar-con-ia";
-import { PARAMETROS_POR_DEFECTO, REGLAS_VERSION, type ParametrosDelEntrenador } from "../reglas";
+import { diasEntre, PARAMETROS_POR_DEFECTO, REGLAS_VERSION, type ParametrosDelEntrenador } from "../reglas";
 import {
   cambioMaterial,
   cambiosEntreVersiones,
@@ -107,7 +106,7 @@ import {
   type ConflictoDeEnmienda,
   type ValidacionFinal,
 } from "./enmiendas";
-import { conIdeasDelEntrenador, preparar, prepararPorReglas, usaPrevision, type EntradasDelMotor, type EstructuraDelInforme, type Preparada } from "./preparar";
+import { conIdeasDelEntrenador, pedidoDePrevision, preparar, prepararPorReglas, type EntradasDelMotor, type EstructuraDelInforme, type Preparada } from "./preparar";
 import { contextoDelValidador, type Redactor, type UsoDeLaIa } from "./redaccion";
 import {
   adultoDesde,
@@ -587,7 +586,7 @@ export function motivoCorto(error: { code?: string; message: string }): string {
  * versiones con IA (o no se puede contar: entonces tampoco se gasta) y el
  * aviso que lo explica.
  */
-async function redactorConTope(cliente: ClienteDelServidor, informeId: string, dep: Dependencias): Promise<{ redactor: Redactor | null; aviso?: string }> {
+export async function redactorConTope(cliente: ClienteDelServidor, informeId: string, dep: Dependencias): Promise<{ redactor: Redactor | null; aviso?: string }> {
   const redactor = dep.redactor();
   if (!redactor) return { redactor: null };
   const hechas = await contarVersionesConIa(cliente, informeId, `${dep.hoy()}T00:00:00Z`);
@@ -747,11 +746,10 @@ export async function rellenarConEstructura(x: PedidoDeRellenar): Promise<Rellen
         ? x.adulto
         : (e.adulto ?? (await adultoDelAtleta(cliente, e.athlete_id)) ?? leerAdulto(previa?.entradas) ?? leerAdulto(e.entradas));
     const hoy = dep.hoy();
-    const fecha = carrera.datos.fecha;
-    const prevision =
-      usaPrevision(fecha, hoy, parametros) && carrera.datos.lat !== null && carrera.datos.lon !== null
-        ? await dep.prevision()({ lat: carrera.datos.lat, lon: carrera.datos.lon, fecha: fecha!, ...ventanaDelTiempo(carrera.datos, null) }).catch(() => null)
-        : null;
+    const pedido = pedidoDePrevision(carrera.datos, hoy, parametros);
+    const prevision = pedido ? await dep.prevision()(pedido).catch(() => null) : null;
+    // Dentro del umbral y sin previsión: que conste (sale lo típico, o nada), no un «aún no toca» tragado.
+    if (pedido && !prevision) console.warn(JSON.stringify({ event: "competiciones.sin_prevision", informe: informeId, n, faltan: diasEntre(hoy, pedido.fecha) }));
     const hotel = guia ? null : await hotelDeLaVersion(respuestas, carrera.datos, [previa?.entradas?.entorno?.hotel, e.entradas.entorno?.hotel], hoy, dep);
     // Las ideas de hidratos del entrenador: solo en un personal y a quien consta adulto (X9). Nunca paran la versión.
     const biblioteca = guia || !conIdeasDelEntrenador(adulto) ? null : (await bibliotecaParaGenerar(cliente, informeId, secreto)).biblioteca;

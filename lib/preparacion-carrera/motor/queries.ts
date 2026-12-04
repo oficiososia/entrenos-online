@@ -215,6 +215,8 @@ export interface FilaDeLaBandeja {
   aprobacion: "manual" | "previa" | null;
   /** Por dónde le llegó la versión vigente (`viaDeLaEntrega`: el correo que mandó el entrenador, aparte). */
   canales: ViaDeEntrega[];
+  /** (55) La hora a la que sale sola la versión programada (`conLasProgramadas`); sin ella, no viene. */
+  entregar_a?: string;
 }
 
 /* ── Conversión de filas ──────────────────────────────────────────────────── */
@@ -681,3 +683,4 @@ export function adultoDesde(nacimiento: string | null, hoy: string = new Date().
   const edad = ha - a - (hm < m || (hm === m && hd < d) ? 1 : 0);
   return edad >= 18;
 }
+

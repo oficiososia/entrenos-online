@@ -14,7 +14,7 @@
 > 1. la biblioteca se asigna **por defecto del entrenador y por informe**; nunca por atleta ni por grupo;
 > 2. R13 «después de meta» = **una línea general más ideas**, solo hidratos y bebida, **sin g/kg en el servidor**;
 > 3. las fichas de evidencia de Pablo, **solo como contraste en `docs/`**, nunca en el RAG;
-> 4. el trabajo de Pablo se usa **solo tras su licencia escrita** ([`LICENCIA-PABLO.md`](LICENCIA-PABLO.md));
+> 4. el trabajo de Pablo es trabajo del propio equipo (Pablo, cotitular) y **no necesita licencia ni firma suya** (3-dic); **se mantienen las licencias de las fuentes EXTERNAS que él compiló** (BEDCA, USDA, Open Food Facts);
 >    mientras, **traducimos nosotros** el subconjunto de USDA y **sus datos de fabricante esperan**;
 > 5. la firma de un dietista-nutricionista = **metadatos e interruptor a 0**; el nivel 2 no se construye;
 > 6. **ninguna marca en las bibliotecas**.
@@ -28,7 +28,7 @@
 | 3 | Publicidad sanitaria (RD 1907/1996) | **No** en la pantalla del entrenador ni en el informe. En la promoción, las restricciones de C13 valen también para las ideas (§5) | No |
 | 4 | Consumo (TRLGDCU, LCD 5 y 7) | Sin cambio de fondo. **«Ideas de tu entrenador»** es lo veraz; la línea de firma solo si es verdad (§6) | No |
 | 5 | RGPD | **Sin datos nuevos del atleta ni consentimiento nuevo.** El entrenador es autor de contenido. La elección y el filtro de Nexo, **solo en el dispositivo** (§7) | No |
-| 6 | Propiedad intelectual: USDA, traducciones, datos de fabricante, fichas (TRLPI) | Cifras de USDA libres (CC0). **Las traducciones y las compilaciones de Pablo, solo con su licencia** (§8) | **Sí: A1 (la fuente) y A2 (entero)**, §11 |
+| 6 | Propiedad intelectual: USDA, traducciones, datos de fabricante, fichas (TRLPI) | Cifras de USDA libres (CC0). Las traducciones y las compilaciones de Pablo son **trabajo del propio equipo (Pablo, cotitular)**: sin licencia aparte. Las fuentes externas que él compiló conservan la suya: BEDCA, autorización escrita de AESAN (DU-17); USDA, CC0; Open Food Facts, ODbL (§8) | **Solo BEDCA (DU-17)**; A1 y A2 ya no esperan a Pablo, §11 |
 | 7 | R13 «después de meta» | **Sí, como línea general**: solo hidratos y bebida, sin cifras por kilo, sin proteína, sin cantidades de bebida, solo adultos (§9) | No (condiciona A7) |
 | 8 | Firma de un dietista-nutricionista | **Bien apagada**. Encenderla exige contrato, colegiación comprobada y que la línea sea verdad (§10) | No |
 | 9 | **Final** | **«Sí, como guía general»** con las condiciones de §11 (CB1–CB16). Riesgo residual **bajo**, igual que el del reparto (§12) | A1, A2, A3 y A5 cambian (§11.2) |
@@ -122,7 +122,7 @@ medio y hay que volver a validar.**
   (leída hoy) considera engañosa la información falsa sobre las **cualificaciones** del profesional.
 - **Lo que se hace:**
   - el entrenador aparece como **entrenador**: «ideas de tu entrenador»;
-  - **Pablo** se cita, si lo pide en su licencia, como autor de las traducciones o de la compilación, **con su
+  - **Pablo** se cita, si el equipo lo decide, como autor de las traducciones o de la compilación, **con su
     nombre y su titulación real**; **nunca** «nutricionista», «dietista», «experto en nutrición» ni nada que
     sugiera que revisó una biblioteca o un informe (su propio paquete dice «no experto en nutrición»; AB-15,
     VALIDACION-SALUD-CONSUMO §1.4);
@@ -189,11 +189,11 @@ todos los entrenadores (`registro-de-actividades.md`; [`CONTRATO-ENCARGADO.md`](
 dos consecuencias:
 
 1. **La frase «no ve datos de nadie» no es verdad de su papel de cotitular.** Lo que sí es verdad, y es lo que dice
-   la licencia, es que **como autor** no recibe ni necesita datos de atletas, y que no puede usarlos para su propio
+   el encargo, es que **como autor** no recibe ni necesita datos de atletas, y que no puede usarlos para su propio
    trabajo de nutrición: eso le haría **responsable** (art. 28.10; cláusula 3 del encargo, «no los usa para fines
    propios»). Si el dueño quiere que la frase amplia sea cierta, **tiene que quitarle el acceso a producción**
-   (Supabase, Vercel, registros) y decirlo por escrito: es una opción de la licencia (§3, casilla), no un hecho.
-2. **La licencia no crea un papel nuevo**: ni encargado aparte ni corresponsable. Lo que aporta es contenido; no
+   (Supabase, Vercel, registros) y decirlo por escrito: es una decisión del dueño, no un hecho.
+2. **Su aportación de contenido no crea un papel nuevo**: ni encargado aparte ni corresponsable. Lo que aporta es contenido; no
    decide fines ni medios del tratamiento de los atletas.
 
 ## 8. Propiedad intelectual y licencias (TRLPI, leído hoy)
@@ -202,9 +202,9 @@ dos consecuencias:
 |---|---|---|---|
 | **Cifras de USDA FoodData Central** (hidratos por 100 g, porciones, `fdc_id`) | Hechos: no son obra (art. 10.1). La base de USDA es CC0 / dominio público | **Libre**, con la atribución recomendada (`ATRIBUCION_USDA`) | CB14 |
 | **Nombres en inglés** de USDA | Parte de la base CC0 | Libres | — |
-| **Traducciones al español de Pablo** (`traducciones_usda_es.csv`) | **Art. 11.1.º**: las traducciones son obra derivada **si son originales** (art. 10.1). Un nombre corto y descriptivo («arroz blanco, grano largo, crudo») apenas tiene originalidad; pero **el conjunto** de miles de nombres puede estar protegido como colección (art. 12.1) o, si hubo **inversión sustancial** en obtenerlo o verificarlo, por el derecho *sui generis* (art. 133.1) | **La norma no lo zanja.** Lo conservador (decisión 4): **solo con su licencia escrita**. Mientras, **traducimos nosotros** el subconjunto, desde el nombre en inglés de USDA, sin abrir su fichero de traducciones | CB15 |
-| **Su selección y limpieza** del subconjunto (`kb/alimentos/food_items.csv`: categorías, `calidad`, `cho_usda_incluye_fibra`) | La **verificación** es una de las inversiones que protege el art. 133.1; extraer de forma repetida o sustancial de su base necesitaría su permiso (art. 134.1 solo deja libres las partes **no sustanciales**) | **Sin licencia, el subconjunto se saca de la descarga oficial de USDA**, no de su CSV, y los criterios (hidratos disponibles, fibra) los aplicamos nosotros | CB15 (afecta a A1) |
-| **Datos de fabricante** (37 filas + 76 correcciones, con URL y fecha) | Cada cifra es un hecho de etiquetado (art. 10.1). La **compilación verificada** puede tener *sui generis* (art. 133.1) | **Espera a su licencia** (decisión 4). Alternativa que la norma permite y que el dueño puede elegir: **verificar nosotros** cada producto en la web del fabricante, sin partir de su fichero | CB15 (bloquea A2) |
+| **Traducciones al español de Pablo** (`traducciones_usda_es.csv`) | **Art. 11.1.º**: las traducciones son obra derivada **si son originales** (art. 10.1). Un nombre corto y descriptivo («arroz blanco, grano largo, crudo») apenas tiene originalidad; pero **el conjunto** de miles de nombres puede estar protegido como colección (art. 12.1) o, si hubo **inversión sustancial** en obtenerlo o verificarlo, por el derecho *sui generis* (art. 133.1) | **Es trabajo del propio equipo (Pablo, cotitular): no hay un tercero que licencie.** Se usan como fuente de `nombre_es` (`docs/specs/nutricion/datos/traducciones-usda-es.csv`, por `fdc_id`), con el glosario propio de respaldo para lo que no cubren. Las cifras siguen saliendo solo de los ficheros oficiales de USDA | CB15 (cerrado 3-dic) |
+| **Su selección y limpieza** del subconjunto (`kb/alimentos/food_items.csv`: categorías, `calidad`, `cho_usda_incluye_fibra`) | La **verificación** es una de las inversiones que protege el art. 133.1; al ser trabajo del propio equipo (Pablo, cotitular), no hace falta su permiso | **El subconjunto y las cifras se sacan de la descarga oficial de USDA** (comprobable), no de su CSV, y los criterios (hidratos disponibles, fibra) los aplicamos nosotros | CB15 (cerrado 3-dic) |
+| **Datos de fabricante** (37 filas + 76 correcciones, con URL y fecha) | Cada cifra es un hecho de etiquetado (art. 10.1). La **compilación verificada** puede tener *sui generis* (art. 133.1) | **Ya no espera a ninguna licencia**: es trabajo del propio equipo (Pablo, cotitular). Cada producto entra como candidato `verificado = false` hasta que el entrenador lo confirme contra la web o la etiqueta del fabricante | CB15 (cerrado; A2 desbloqueado) |
 | **Fichas de evidencia** (`claims.jsonl`) | Los datos y las ideas de un estudio no se protegen; su **redacción** sí (art. 10.1) y su **compilación** puede (arts. 12.1 y 133.1) | **Solo como contraste en `docs/`** (decisión 3), citando **la fuente primaria** con citas cortas (art. 32.1). No se copia su texto. **Nunca** en el RAG ni a la IA | CB16 |
 | **Texto completo de los 219 papers** de su paquete | Copyright de cada editorial o autor (licencias CC BY, BY-NC, BY-NC-ND…, sin recoger en su manifiesto) | **Fuera.** Pablo no puede licenciar lo que no es suyo; la carta lo excluye | CB16 |
 | **BEDCA** | Sus condiciones de uso exigen autorización expresa para el uso comercial (VALIDACION-PLAN-COMIDAS §7) | **Fuera** hasta la autorización de AESAN (C14, DU-17); la carta excluye cualquier dato derivado de BEDCA | C14 |
@@ -237,7 +237,7 @@ dos consecuencias:
 | Biblioteca de ideas de hidratos (carga, desayuno del D0, después de meta), del entrenador | **Guía general: sí**, con §11 |
 | Asignarla a un informe y verla en la revisión del motor único | **Sí** |
 | Combinar ideas y escalar con el peso, en el dispositivo | **Sí**, con CB10 y C8 |
-| Productos de fabricante en el catálogo | **Sí** como hoy (`verificado`), pero **los de Pablo esperan a su licencia** (§8) |
+| Productos de fabricante en el catálogo | **Sí** como hoy (`verificado`), y **los de Pablo** entran como candidatos `verificado = false` (§8) |
 | Comida completa con proteína y grasa; recuperación con proteína (nivel 2) | **No se valida hoy.** La LOPS permite a un dietista-nutricionista hacer alimentación «de grupos de personas» (7.2.g), así que una biblioteca genérica firmada **puede** ser el camino; pero es esquema nuevo y cruza X1–X2: **validación nueva** cuando haya firmante |
 | Bibliotecas de días de entreno (nivel 2) | Ídem |
 | Kcal y macros diarios, periodización, Temporada (nivel 3) | **Fuera**: responsable profesional, historia clínica (LOPS 4.7.a), base del art. 9.2.h y contrato |
@@ -274,15 +274,15 @@ dos consecuencias:
 | **CB12** | **R13**: línea general + dos ideas; solo hidratos y bebida; sin proteína, sin g/kg, sin cantidades de bebida, sin «150 %», sin «recuperación muscular»; no a menores | A7: tests y `frases-prohibidas` |
 | **CB13** | **Firma**: interruptor a 0 hasta DU-18; con él a 0 la base no deja escribir la firma; editar la biblioteca la borra; la línea, solo el texto de TEXTOS §4.6 | A4 (migración y test) y B2 |
 | **CB14** | **Atribución de USDA** en la pantalla de la biblioteca y al pie de la tabla del informe; «aprox.; manda la etiqueta» | A5 y B2 |
-| **CB15** | **Nada de Pablo sin su licencia firmada** ([`LICENCIA-PABLO.md`](LICENCIA-PABLO.md)): ni sus traducciones, ni su CSV como fuente del subconjunto, ni sus datos de fabricante. Mientras: nombres traducidos por nosotros y subconjunto sacado de la descarga oficial de USDA. Con la licencia, se le cita como diga la carta y **nunca** como «nutricionista» | A1 y A2; DU-19 |
+| **CB15** | **Lo de Pablo es trabajo del propio equipo (Pablo, cotitular) (decisión del dueño, 3-dic): no necesita licencia ni firma.** Sus traducciones entran como fuente de `nombre_es` y sus datos de fabricante como candidatos `verificado = false`; las cifras de alimentos salen de la descarga oficial de USDA. **Se mantienen las licencias de las fuentes EXTERNAS que él compiló:** BEDCA exige la autorización escrita de AESAN (DU-17), USDA es CC0 y Open Food Facts ODbL (atribución y compartir igual). **Nunca** se le cita como «nutricionista» ni «dietista» | A1 y A2; DU-17; DU-19 (cerrada) |
 | **CB16** | **Fichas de evidencia solo como contraste en `docs/`**, citando la fuente primaria con citas cortas; nunca en el RAG, la IA ni el informe; ningún texto completo de papers | Revisión de `docs/investigacion/*` |
 
 ### 11.2 Lo que esto cambia en los paquetes del plan (§4 del plan)
 
 | WP | Efecto |
 |---|---|
-| **A1** | **Cambia la fuente**: el subconjunto sale de la **descarga oficial de USDA** (SR Legacy 2018-04 y Foundation 2026-04, CC0), no de `kb/alimentos/food_items.csv`; `nombre_es` lo traducimos nosotros; los criterios de hidratos disponibles y de fibra los aplicamos nosotros. Con la licencia de Pablo firmada, se pueden usar sus nombres. **Sin esto, A1 no puede cerrarse tal como está escrito** |
-| **A2** | **Bloqueado** hasta la licencia de Pablo (decisión 4), salvo que el dueño elija verificar nosotros cada producto en la web de su fabricante |
+| **A1** | **Cambia la fuente**: el subconjunto sale de la **descarga oficial de USDA** (SR Legacy 2018-04 y Foundation 2026-04, CC0), no de `kb/alimentos/food_items.csv`; `nombre_es` lo traducimos nosotros; los criterios de hidratos disponibles y de fibra los aplicamos nosotros. Los nombres de Pablo (trabajo del propio equipo (Pablo, cotitular)) entran como fuente de `nombre_es`, con el glosario propio de respaldo. **Sin esto, A1 no puede cerrarse tal como está escrito** |
+| **A2** | **Desbloqueado** (3-dic): trabajo del propio equipo (Pablo, cotitular), sin licencia aparte. Entra como candidatos `verificado = false`, sin ninguna fila BEDCA (DU-17) |
 | **A3** | «Marcas solo del catálogo» pasa a **ninguna marca** (CB4); el test añade un producto del catálogo como rechazado |
 | **A5** | El editor **no** ofrece «elegir un producto del catálogo» como idea; sí «según etiqueta» con nombre genérico |
 | **A7** | Bebida sin cantidades y sin «150 %»; no a menores (CB12) |
@@ -298,7 +298,7 @@ dos consecuencias:
 2. **Una denuncia del colegio** que lea la elección por informe como individualizar. Defensa documental: la misma
    biblioteca para muchos atletas, versión y aprobación guardadas, cifra por regla general, sin evaluación ni
    seguimiento.
-3. **Usar trabajo de Pablo sin licencia.** Lo cierra CB15.
+3. ~~Usar trabajo de Pablo sin licencia.~~ **Retirado (3-dic):** es trabajo del propio equipo (Pablo, cotitular). Lo que queda es el riesgo de las fuentes externas que compiló (BEDCA), que cierra DU-17.
 
 **Si se rompe CB1, CB2, CB3, CB5 o CB10, el riesgo pasa a medio y hay que volver a validar.** Encender el
 interruptor sin DU-18 lo pasaría a **alto** (LCD 5.1.g y, si se anunciara, CP 403.2).
@@ -307,8 +307,7 @@ interruptor sin DU-18 lo pasaría a **alto** (LCD 5.1.g y, si se anunciara, CP 4
 
 | Fichero | Cambio |
 |---|---|
-| [`CHECKLIST.md`](CHECKLIST.md) | AB-04 revalidado (reparto y bibliotecas). H-13 (licencia de la composición, pendiente de VALIDACION-PLAN-COMIDAS §11.9) y **H-14** «bibliotecas solo de hidratos». DU-17 (AESAN/BEDCA, ídem), **DU-18** «firma de un dietista-nutricionista» y DU-19 «licencia de Pablo» |
+| [`CHECKLIST.md`](CHECKLIST.md) | AB-04 revalidado (reparto y bibliotecas). H-13 (licencia de la composición, pendiente de VALIDACION-PLAN-COMIDAS §11.9) y **H-14** «bibliotecas solo de hidratos». DU-17 (AESAN/BEDCA, ídem), **DU-18** «firma de un dietista-nutricionista» y DU-19 (cerrada 3-dic: trabajo del propio equipo (Pablo, cotitular), sin licencia) |
 | [`EIPD.md`](EIPD.md) | **R-30** «una biblioteca o el reparto se perciben como menú». Recoge también el riesgo del reparto que VALIDACION-PLAN-COMIDAS §11.8 llamaba «R-26» (ese número ya estaba usado). R-25 amplía su alcance a la tabla escalada y a «Combina tus ideas» |
 | [`REGISTRO.md`](REGISTRO.md) | §2.4: el entrenador como autor de contenido; sin datos nuevos del atleta; la firma de un tercero, solo con el interruptor a 1 |
 | [`TEXTOS.md`](TEXTOS.md) | §4.6, que añade a §4.7 (las líneas del reparto, escritas el mismo día por el agente de la carga): «Los ejemplos son ideas de tu entrenador» dentro de la línea de qué es; la cita de Pablo solo con licencia; la línea de después de meta; la de «Combina tus ideas»; la de firma (condicional) y las palabras |
-| [`LICENCIA-PABLO.md`](LICENCIA-PABLO.md) | La carta de licencia, lista para enviar |

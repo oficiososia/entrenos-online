@@ -7,6 +7,7 @@ import { FOTOS_DE_LA_GUIA, fotosDeLaCarrera, titulosDeLaCarrera } from "./fotos-
 import { estructuraParaVer, guiaParaLaApp } from "./guia-de-la-version";
 import { htmlDeLaGuia, htmlDeLaGuiaEnLaApp, MARCA_DE_VISTA_PREVIA } from "./guia-html";
 import { recursosDeLaGuia } from "./guia-recursos";
+import { TEXTOS_DEL_TIEMPO } from "./guia-textos";
 import { entradaDelCatalogoDeFila } from "./modelo";
 import type { VersionEntera } from "./motor/queries";
 import { prepararPorReglas } from "./motor/preparar";
@@ -94,6 +95,19 @@ describe("htmlDeLaGuia: el documento entero, con el pintor de verdad", () => {
     expect(h).toContain("Nos vemos en la salida, sin prisa.");
     expect(h).not.toContain('data-hoja="logistica"');
     expect(guia.ocultas).toContain("logistica");
+  });
+
+  it("el tiempo sin previsión dice el horizonte DE VERDAD (15 días) solo si la carrera aún está más lejos; dentro, que se hizo sin ella; nunca «16 días»", () => {
+    const lejos = html(null);
+    expect(guia.tiempo.sin_prevision).toBe("lejos");
+    expect(lejos).toContain("a partir de 15 días antes de la carrera");
+    expect(lejos).not.toMatch(/16\s+días/);
+    // 3-dic: la guía pintada a D-10 sin previsión (p. ej. se consultó y no llegó) no promete lo que ya debería tener.
+    const cerca = guiaParaLaApp(prepararPorReglas({ carrera: sevilla(), alcance: "generico", respuestas: {}, adulto: null, prevision: null, entorno: lugares(), hoy: "2027-02-11" }), { hoy: "2027-02-11", perfil: null });
+    expect(cerca.tiempo.sin_prevision).toBe("sin_consultar");
+    const h = htmlDeLaGuia({ guia: cerca, formato: "a4", mapas: { alrededores: null }, marcaDePrueba: null, atribucionDelTiempo: null }, recursos);
+    expect(h).not.toContain("a partir de");
+    expect(h).toContain(TEXTOS_DEL_TIEMPO.sin_consultar);
   });
 
   it("en la app, la marca de vista previa solo si no está aprobada", () => {

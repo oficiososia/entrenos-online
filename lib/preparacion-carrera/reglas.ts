@@ -60,6 +60,8 @@ import RACIONES from "./raciones-de-hidratos.json";
  * (`carga-de-hidratos.ts`; legal: VALIDACION-PLAN-COMIDAS).
  * R13 (A7, 3-dic) entra en 1.4 sin subirla: no cambia ninguna cifra de antes; es una sección
  * nueva que una versión anterior no trae (`plan.despues_de_meta` ausente: no se pinta).
+ * El horizonte de la previsión a 15 días (R10, 3-dic) tampoco la sube: no cambia cómo se
+ * calcula nada, solo desde cuándo se pide el tiempo previsto.
  */
 export const REGLAS_VERSION = "pc-reglas-1.4";
 
@@ -383,8 +385,13 @@ export const PARAMETROS_POR_DEFECTO = {
     primer_km_mas_lento_pct: p(5, "baja", "Hausswirth 2010", { rango_editable: { min: 0, max: 10 } }),
   },
   R10: {
-    /** También el umbral ÚNICO de cuándo se usa la previsión al generar, informe y guía (D8; `usaPrevision`, motor/preparar.ts). */
-    horizonte_prevision_dias: p(7, "moderada", "Zhang 2019"),
+    /**
+     * También el umbral ÚNICO de cuándo se usa la previsión al generar, informe y guía (D8; `usaPrevision`,
+     * motor/preparar.ts). 15 desde el 3-dic-2026 (el dueño: «a 10 días ya debería traer la previsión»; antes 7, Zhang 2019):
+     * lo que cubre ENTERO Open-Meteo por horas (16 días contando hoy: una carrera a D-15 cabe con su ventana).
+     * Que la previsión AJUSTE el ritmo sigue siendo `dias_ajuste_ritmo` (7): lejos se enseña, no mueve cifras.
+     */
+    horizonte_prevision_dias: p(15, "moderada", "Open-Meteo, 16 días por horas (decisión del dueño, 3-dic-2026; antes 7, Zhang 2019)"),
     /** El brief propone 3; el dueño decidió una sola regeneración a D-7 y el ajuste con ESA previsión. */
     dias_ajuste_ritmo: p(7, "muy_baja", "decisión del dueño (el brief propone 3)", { propuesta: true }),
     /**

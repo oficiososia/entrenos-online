@@ -147,7 +147,8 @@ const esCodigo = (p: string) => /\.tsx?$/.test(p) && !/\.test\.tsx?$/.test(p);
  */
 const EXCEPCIONES_ACCIONES = ["app/(app)/perfil/messages-actions.ts", "lib/athletes/field-actions.ts"];
 // (52) `al-recibir`: el aviso de Nexo, con su firma HMAC (`firma-al-recibir.ts`), como el webhook de intervals.
-const RUTAS_CON_SU_AUTENTICACION = ["app/api/atleta/", "app/api/cron/", "app/api/intervals/webhook/", "app/api/mcp/", "app/api/preparar-carrera/al-recibir/"];
+// (55) `vencidas`: el barrido de pg_cron + pg_net, con su firma HMAC (`firmaDeVencidasValida`).
+const RUTAS_CON_SU_AUTENTICACION = ["app/api/atleta/", "app/api/cron/", "app/api/intervals/webhook/", "app/api/mcp/", "app/api/preparar-carrera/al-recibir/", "app/api/preparar-carrera/vencidas/"];
 
 describe("guardia: ninguna acción ni ruta del entrenador sin puerta de entrenador", () => {
   it("cada función exportada de un fichero «use server» de (app) y lib llama a la puerta", () => {

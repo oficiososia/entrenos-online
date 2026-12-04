@@ -43,12 +43,39 @@ function digitosAscii(s: string): string {
 }
 
 /**
- * Lo que se compara: NFKC (ancho completo y negritas → ASCII) y los dígitos de
- * otras escrituras, en ASCII. Las fracciones, superíndices y romanos (\p{No},
- * \p{Nl}) se quedan como están: los para `numeroEnLetras` (NFKC haría de «½» un «1⁄2»).
+ * Letras cirílicas y griegas que se ven iguales que las latinas → la latina
+ * (batería del 3-dic, IA-02/03: «ibuprоfeno» con «о» cirílica pasaba). Solo las
+ * que se confunden a la vista; «μ» no (es la de «μg»).
+ */
+const HOMOGLIFOS: Readonly<Record<string, string>> = {
+  а: "a", в: "b", е: "e", к: "k", м: "m", н: "h", о: "o", р: "p", с: "c", т: "t", у: "y", х: "x",
+  і: "i", ј: "j", ѕ: "s", ԁ: "d", һ: "h", ӏ: "l", ԛ: "q", ԝ: "w",
+  А: "A", В: "B", Е: "E", К: "K", М: "M", Н: "H", О: "O", Р: "P", С: "C", Т: "T", У: "Y", Х: "X",
+  І: "I", Ј: "J", Ѕ: "S",
+  α: "a", ε: "e", ι: "i", κ: "k", ν: "v", ο: "o", ρ: "p", τ: "t", υ: "u", χ: "x",
+  Α: "A", Β: "B", Ε: "E", Ζ: "Z", Η: "H", Ι: "I", Κ: "K", Μ: "M", Ν: "N", Ο: "O", Ρ: "P", Τ: "T", Υ: "Y", Χ: "X",
+};
+const HOMOGLIFO = new RegExp(`[${Object.keys(HOMOGLIFOS).join("")}]`, "gu");
+
+/**
+ * Sin las evasiones tipográficas (batería del 3-dic, IA-02/03): fuera los
+ * caracteres de formato invisibles (\p{Cf}: guion blando, anchura cero, RTL…),
+ * los homoglifos cirílicos y griegos a su letra latina y todo hueco (dos
+ * espacios, un salto de línea) a un espacio. Lo usan `normalizado` y el
+ * validador de frases (`frases-prohibidas.ts`).
+ */
+export function sinEvasiones(texto: string): string {
+  return texto.replace(/\p{Cf}/gu, "").replace(HOMOGLIFO, (c) => HOMOGLIFOS[c]!).replace(/\s+/g, " ");
+}
+
+/**
+ * Lo que se compara: sin evasiones (`sinEvasiones`), NFKC (ancho completo y
+ * negritas → ASCII) y los dígitos de otras escrituras, en ASCII. Las fracciones,
+ * superíndices y romanos (\p{No}, \p{Nl}) se quedan como están: los para
+ * `numeroEnLetras` (NFKC haría de «½» un «1⁄2»).
  */
 export function normalizado(texto: string): string {
-  return digitosAscii(texto.replace(/[^\p{No}\p{Nl}]+/gu, (t) => t.normalize("NFKC")));
+  return digitosAscii(sinEvasiones(texto).replace(/[^\p{No}\p{Nl}]+/gu, (t) => t.normalize("NFKC")));
 }
 
 /** Todos los números de un texto, en todas sus lecturas. */

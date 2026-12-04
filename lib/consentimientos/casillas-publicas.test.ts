@@ -102,8 +102,13 @@ describe("la información de protección de datos del formulario público, por c
     expect(t).toContain("guardamos solo un punto aproximado (unos 100 m), nunca la dirección");
     expect(t).toContain(ENLACES_A_GOOGLE_MAPS);
     expect(t).toContain("Hasta 30 días después de tu carrera, y nunca más de 12 meses.");
-    expect(t).not.toContain("Tu correo, solo si pides que te avisemos");
-    expect(plano(informacionCompletaDelFormulario({ ...c, conCorreo: true }))).toContain("Tu correo, solo si pides que te avisemos cuando esté listo.");
+    expect(t).not.toContain("Tu correo, solo si nos lo das");
+    expect(t).not.toContain("Resend");
+    // (55) Con el campo a la vista (Resend configurado): para qué, solo 18+, quién lo manda y hasta cuándo.
+    const conCorreo = plano(informacionCompletaDelFormulario({ ...c, conCorreo: true }));
+    expect(conCorreo).toContain("Tu correo, solo si nos lo das para avisarte cuando esté listo: un único correo con tu enlace, y lo borramos al enviarlo. Solo con 18 años o más; no lo usamos para nada más.");
+    expect(conCorreo).toContain("el envío de correo de Resend");
+    expect(conCorreo).toContain("El correo del aviso: hasta enviarlo");
     const sinHotel = plano(informacionCompletaDelFormulario({ ...c, conHotel: false }));
     expect(sinHotel).toContain("Nadie los recibe para sus propios fines. Los tratan");
     expect(sinHotel).not.toMatch(/Nominatim|tu alojamiento|unos 100 m|dónde te alojas/);

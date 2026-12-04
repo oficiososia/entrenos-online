@@ -233,6 +233,33 @@ export const VERSIONES_CASILLA_PUBLICA: Record<TipoDeCasillaPublica, string> = {
  */
 export const VERSION_CASILLA_CONDICIONES_AUTO = "pc-cond-auto-borrador-2026-12-03.1";
 
+/**
+ * (55, 3-dic) La de la entrega automática CON RETRASO: el plan ya no llega «en
+ * unos minutos» sino «a la hora que te decimos al pedirlo», y hasta entonces
+ * el entrenador puede revisarlo o pararlo (TEXTOS §1.1). Otra información
+ * básica, otra versión. Empieza por `pc-cond-auto-` (lo único que mira la base).
+ */
+export const VERSION_CASILLA_CONDICIONES_AUTO_CON_RETRASO = "pc-cond-auto-borrador-2026-12-03.2";
+
+/** (55) Lo que se añade a la versión cuando la página enseña el campo del correo (hay enviador de verdad). */
+export const SUFIJO_DE_VERSION_CON_CORREO = "-c";
+
+/**
+ * (55) LA VERSIÓN de la casilla de las condiciones, según la información básica
+ * que se le ENSEÑÓ (RGPD 5.2 y 7.1: la prueba señala cuál vio). UN sitio:
+ *   · la de siempre, la de la entrega automática o la de la entrega con retraso;
+ *   · y, si la página enseñó el campo «Avísame por correo» (solo con proveedor
+ *     de correo, `enviadorDelEntorno().real`), con `-c`: esa capa nombra el
+ *     correo, para qué y quién lo manda. Sin proveedor NO cambia nada: ni texto
+ *     ni versión. El día que el dueño pone `RESEND_API_KEY` y `CORREO_REMITENTE`,
+ *     la versión sube SOLA para quien la vea desde entonces (VALIDACION-DATOS §16.2).
+ * Cabe en el formato de la base (`^[a-z0-9.-]{1,40}$`).
+ */
+export function versionDeLaCasillaDeCondiciones(c: { entregaAutomatica?: boolean; conRetraso?: boolean; conCorreo?: boolean }): string {
+  const base = !c.entregaAutomatica ? VERSIONES_CASILLA_PUBLICA.informe_carrera : c.conRetraso ? VERSION_CASILLA_CONDICIONES_AUTO_CON_RETRASO : VERSION_CASILLA_CONDICIONES_AUTO;
+  return c.conCorreo ? `${base}${SUFIJO_DE_VERSION_CON_CORREO}` : base;
+}
+
 export const NOMBRE_CASILLA_PUBLICA: Record<TipoDeCasillaPublica, string> = {
   informe_carrera: "Condiciones del informe",
   comunicaciones_entrenador: "Avisos de Nexo",
@@ -295,10 +322,12 @@ export interface CircunstanciasDelFormulario {
   contacto: string;
   /** «Mi hotel» en el formulario (`HOTEL_EN_EL_FORMULARIO_PUBLICO`). */
   conHotel: boolean;
-  /** Existe la casilla (a) «Avísame por correo» (hay enviador; VALIDACION-DATOS §12.2). */
+  /** Existe la casilla (a) «Avísame por correo» (hay enviador; VALIDACION-DATOS §12.2 y §16). */
   conCorreo: boolean;
   /** (52) Su «Generar y entregar al recibir» está encendido. */
   entregaAutomatica: boolean;
+  /** (55) …y se entrega con retraso (`retraso_entrega_automatica_min` > 0): «a la hora que te decimos», no «en unos minutos». */
+  conRetraso?: boolean;
 }
 
 export type TrozoDeInformacion = string | { fuerte: string } | { enlace: string; href: string };
@@ -324,13 +353,26 @@ function paraQueDelPlan(c: CircunstanciasDelFormulario): TrozoDeInformacion[] {
   return [
     "Preparar tu plan para la carrera que eliges y dártelo en tu enlace personal. ",
     { fuerte: `Ahora mismo ${c.responsable} tiene activada la entrega automática` },
-    ": si tienes 18 años o más, el plan se prepara solo (las cifras con reglas y parte del texto con inteligencia artificial, con las comprobaciones de siempre) y te llega en unos minutos ",
+    c.conRetraso
+      ? ": si tienes 18 años o más, el plan se prepara solo (las cifras con reglas y parte del texto con inteligencia artificial, con las comprobaciones de siempre) y te llega a la hora que te decimos al pedirlo, "
+      : ": si tienes 18 años o más, el plan se prepara solo (las cifras con reglas y parte del texto con inteligencia artificial, con las comprobaciones de siempre) y te llega en unos minutos ",
     { fuerte: "sin que él lo haya revisado" },
-    "; puede revisarlo después y mandarte otra versión. Con menos de 18, lo revisa antes de dártelo.",
+    c.conRetraso
+      ? "; hasta esa hora puede revisarlo o pararlo, y después mandarte otra versión. Con menos de 18, lo revisa antes de dártelo."
+      : "; puede revisarlo después y mandarte otra versión. Con menos de 18, lo revisa antes de dártelo.",
   ];
 }
 
 const AVISOS_SOLO_SI_LOS_MARCAS = "«Avisos de Nexo», solo si marcas su casilla.";
+
+/**
+ * (55) La casilla del aviso «ya está listo» en el formulario público (solo 18+ y
+ * con proveedor de correo). La voz es la de quien pide, como «Actualiza mi plan…».
+ */
+export const TEXTO_AVISO_POR_CORREO = "Avísame por correo cuando esté listo: un solo correo con mi enlace, y borras mi correo al enviarlo.";
+
+/** (55) El correo del aviso «ya está listo», dicho en las dos capas (solo con el campo a la vista). */
+const CORREO_SOLO_PARA_AVISARTE = "Tu correo, solo si nos lo das para avisarte cuando esté listo: un único correo con tu enlace, y lo borramos al enviarlo.";
 
 function laIaNuncaRecibe(conHotel: boolean): string {
   return conHotel ? "La IA nunca recibe tu nombre, tu correo ni dónde te alojas." : "La IA nunca recibe tu nombre ni tu correo.";
@@ -347,7 +389,7 @@ function perfil(c: CircunstanciasDelFormulario): string {
 export function informacionBasicaDelFormulario(c: CircunstanciasDelFormulario): FilaDeInformacion[] {
   return [
     { titulo: "Responsable", trozos: [responsableYContacto(c)] },
-    { titulo: "Para qué", trozos: [...paraQueDelPlan(c), ` ${AVISOS_SOLO_SI_LOS_MARCAS}`] },
+    { titulo: "Para qué", trozos: [...paraQueDelPlan(c), `${c.conCorreo ? ` ${CORREO_SOLO_PARA_AVISARTE}` : ""} ${AVISOS_SOLO_SI_LOS_MARCAS}`] },
     { titulo: "IA y perfil", trozos: [{ fuerte: laIaNuncaRecibe(c.conHotel) }, ` ${perfil(c)}`] },
     {
       titulo: "Tus derechos",
@@ -369,7 +411,7 @@ export function informacionCompletaDelFormulario(c: CircunstanciasDelFormulario)
         ...paraQueDelPlan(c),
         " Si dejas marcada la casilla, lo actualizamos 7 días antes con la previsión del tiempo." +
           (c.conHotel ? " Si nos dices dónde duermes la noche antes, guardamos solo un punto aproximado (unos 100 m), nunca la dirección, para medir los trayectos a pie y ver qué tiendas tienes cerca." : "") +
-          (c.conCorreo ? " Tu correo, solo si pides que te avisemos cuando esté listo." : "") +
+          (c.conCorreo ? ` ${CORREO_SOLO_PARA_AVISARTE} Solo con 18 años o más; no lo usamos para nada más.` : "") +
           ` ${AVISOS_SOLO_SI_LOS_MARCAS}`,
       ],
     },
@@ -383,13 +425,21 @@ export function informacionCompletaDelFormulario(c: CircunstanciasDelFormulario)
         (c.conHotel
           ? "Nadie los recibe para sus propios fines, salvo el nombre o la dirección de tu alojamiento si lo escribes: ese texto, sin nada tuyo, se busca en OpenStreetMap (Nominatim, de la Fundación OpenStreetMap, en el Reino Unido, con decisión de adecuación de la UE), que lo trata con su propia política; nosotros no lo guardamos. "
           : "Nadie los recibe para sus propios fines. ") +
-          "Los tratan por encargo del entrenador quienes mantienen la plataforma y sus proveedores (alojamiento, base de datos y la inteligencia artificial de Anthropic), algunos en EE. UU. con las garantías del RGPD (cláusulas contractuales tipo). ",
+          (c.conCorreo
+            ? "Los tratan por encargo del entrenador quienes mantienen la plataforma y sus proveedores (alojamiento, base de datos, la inteligencia artificial de Anthropic y, si nos das tu correo para el aviso, el envío de correo de Resend), algunos en EE. UU. con las garantías del RGPD (cláusulas contractuales tipo). "
+            : "Los tratan por encargo del entrenador quienes mantienen la plataforma y sus proveedores (alojamiento, base de datos y la inteligencia artificial de Anthropic), algunos en EE. UU. con las garantías del RGPD (cláusulas contractuales tipo). "),
         { fuerte: laIaNuncaRecibe(c.conHotel) },
         ` ${ENLACES_A_GOOGLE_MAPS}`,
       ],
     },
     { titulo: "Perfil", trozos: [perfil(c)] },
-    { titulo: "Cuánto tiempo", trozos: ["Hasta 30 días después de tu carrera, y nunca más de 12 meses. Avisos de Nexo: 12 meses o hasta que lo retires."] },
+    {
+      titulo: "Cuánto tiempo",
+      trozos: [
+        "Hasta 30 días después de tu carrera, y nunca más de 12 meses. Avisos de Nexo: 12 meses o hasta que lo retires." +
+          (c.conCorreo ? " El correo del aviso: hasta enviarlo (o antes, si lo quitas desde tu enlace)." : ""),
+      ],
+    },
     {
       titulo: "Tus derechos",
       trozos: [

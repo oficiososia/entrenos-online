@@ -273,7 +273,8 @@ describe("R10 · clima típico y previsión", () => {
     expect(climaDeLasReglas(entrada({ clima: prevision(20), hoy: "2027-02-14" }), P).ajuste_de_ritmo).toBe(true);
     expect(climaDeLasReglas(entrada({ clima: prevision(20), hoy: "2027-02-13" }), P).ajuste_de_ritmo).toBe(false);
     expect(climaDeLasReglas(entrada({ clima: tipico(20), hoy: "2027-02-14" }), P).ajuste_de_ritmo).toBe(false);
-    expect(climaDeLasReglas(entrada({ clima: tipico(20), hoy: "2027-02-01" }), P).dias_hasta_la_prevision).toBe(13);
+    // A D-20, lo típico; la previsión llega a D-15 (el horizonte desde el 3-dic).
+    expect(climaDeLasReglas(entrada({ clima: tipico(20), hoy: "2027-02-01" }), P).dias_hasta_la_prevision).toBe(5);
   });
 });
 

@@ -501,6 +501,21 @@ export function conservarProductosRef(nuevos: Avituallamientos | null, existente
   return ref.length > 0 ? { ...nuevos, productos_ref: ref } : nuevos;
 }
 
+/**
+ * El clima típico que calculó `scripts/catalogo/clima-tipico.ts` (del archivo de
+ * Open-Meteo) vive en la base, no en el fichero: si el fichero no trae uno, se
+ * conserva el de la base con su fuente. El del fichero (la web oficial) manda.
+ */
+export function conservarClimaTipico<F extends { clima_tipico: ClimaTipico | null; fuentes: Record<string, string> }>(
+  f: F,
+  existente: { clima_tipico?: unknown; fuentes?: unknown } | undefined,
+): F {
+  const c = obj(existente?.clima_tipico);
+  if (f.clima_tipico || !c) return f;
+  const fuente = txt(obj(existente?.fuentes)?.clima_tipico);
+  return { ...f, clima_tipico: c as unknown as ClimaTipico, fuentes: fuente ? { ...f.fuentes, clima_tipico: fuente } : f.fuentes };
+}
+
 /** Qué columnas de contenido cambian entre la fila del fichero y la de la base. */
 export function columnasQueCambian(nueva: FilaDelCatalogo, existente: Record<string, unknown>): string[] {
   return COLUMNAS_COMPARADAS.filter((c) => {

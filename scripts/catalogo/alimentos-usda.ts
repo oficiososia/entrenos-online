@@ -9,8 +9,11 @@
  * Fichero (por defecto, el del repo; `--csv=` cambia la ruta):
  *   docs/specs/nutricion/datos/usda-hidratos-2026-12.csv — CC0 (USDA FoodData
  *   Central): fdc_id, conjunto, nombre, hidratos DISPONIBLES por 100 g, marca
- *   de fibra alta, unidad y ración. Sin kcal, proteína, grasa ni sodio. Los
- *   nombres en español son NUESTROS. Nada de la compilación de Pablo.
+ *   de fibra alta, unidad y ración. Sin kcal, proteína, grasa ni sodio. Las
+ *   CIFRAS son siempre las oficiales (nunca las de la compilación de Pablo).
+ *   Los nombres en español salen del glosario propio o, con `--traducciones`,
+ *   de la tabla de Pablo (cotitular: trabajo del propio equipo, sin licencia
+ *   aparte), `docs/specs/nutricion/datos/traducciones-usda-es.csv`, por fdc_id.
  *
  * REGENERAR EL FICHERO desde las descargas OFICIALES (no están en el repo:
  * fdc.nal.usda.gov/download-datasets, SR Legacy 2018-04 y Foundation Foods
@@ -20,6 +23,12 @@
  * carbohidrato por diferencia − fibra ≥ 5 g, fibra medida; los fdc_id de
  * raciones-de-hidratos.json entran siempre), escribe el CSV y cuenta lo
  * descartado con su motivo. No toca la base.
+ *
+ * NOMBRES (opción `--traducciones[=ruta]`, por defecto la tabla del repo):
+ *   - con `--desde-usda`, al regenerar manda su nombre y, si falta, el glosario;
+ *   - sin `--desde-usda`, REESCRIBE solo `nombre_es` del CSV versionado (las
+ *     cifras no se tocan: ya vienen de los ficheros oficiales) y termina; luego
+ *     se pasa la pasada en seco / `--apply` como siempre.
  *
  * IDEMPOTENTE: `upsert` por `fdc_id`. Una fila igual no se toca; una que
  * cambia se actualiza con lo del fichero. No borra nada.
@@ -43,6 +52,7 @@ import {
   filasDesdeCsv,
   filasDesdeUsda,
   palabrasSinTraducir,
+  traduccionesDesdeCsv,
   type ConjuntoUsda,
   type FilaDeAlimento,
 } from "@/lib/preparacion-carrera/bibliotecas/alimentos-desde-csv";
@@ -50,6 +60,9 @@ import {
 const arg = (k: string) => process.argv.find((a) => a.startsWith(`--${k}=`))?.slice(k.length + 3);
 const APPLY = process.argv.includes("--apply");
 const SIN_BASE = process.argv.includes("--sin-base");
+const TRADUCCIONES = process.argv.some((a) => a === "--traducciones" || a.startsWith("--traducciones="))
+  ? path.resolve(arg("traducciones") ?? path.join(process.cwd(), "docs/specs/nutricion/datos/traducciones-usda-es.csv"))
+  : null;
 const F_CSV = path.resolve(arg("csv") ?? path.join(process.cwd(), "docs/specs/nutricion/datos/usda-hidratos-2026-12.csv"));
 const TABLA = "alimentos_de_referencia";
 const LOTE = 500;
@@ -80,6 +93,8 @@ function regenerar(dir: string): void {
     ["SR Legacy 2018-04", "FoodData_Central_sr_legacy_food_csv_2018-04"],
     ["Foundation 2026-04-30", "FoodData_Central_foundation_food_csv_2026-04-30"],
   ];
+  const traducciones = TRADUCCIONES ? traduccionesDesdeCsv(readFileSync(TRADUCCIONES, "utf8")) : new Map<number, string>();
+  if (TRADUCCIONES) console.log(`· traducciones: ${traducciones.size} nombres de ${path.relative(process.cwd(), TRADUCCIONES)}`);
   const filas: FilaDeAlimento[] = [];
   const motivos: string[] = [];
   for (const [conjunto, carpeta] of carpetas) {
@@ -88,6 +103,7 @@ function regenerar(dir: string): void {
       { conjunto, food: leer("food.csv"), foodNutrient: leer("food_nutrient.csv"), foodPortion: leer("food_portion.csv"), measureUnit: leer("measure_unit.csv") },
       consultado,
       imprescindibles,
+      traducciones,
     );
     console.log(`· ${conjunto}: ${r.vistos} alimentos · quedan ${r.filas.length} · descartados ${r.descartadas.length}`);
     filas.push(...r.filas);
@@ -95,18 +111,42 @@ function regenerar(dir: string): void {
   }
   for (const [motivo, n] of contar(motivos)) console.log(`    ${String(n).padStart(5)}  ${motivo}`);
   console.log(`  por categoría: ${contar(filas.map((f) => f.categoria)).map(([c, n]) => `${c} ${n}`).join(" · ")}`);
-  const sin = palabrasSinTraducir(filas.map((f) => f.nombre_en));
-  console.log(`  palabras que el glosario no conoce: ${sin.size} (las 15 más usadas: ${[...sin].sort((a, b) => b[1] - a[1]).slice(0, 15).map(([w, n]) => `${w} ${n}`).join(", ")})`);
+  const sin = palabrasSinTraducir(filas.filter((f) => !traducciones.has(f.fdc_id)).map((f) => f.nombre_en));
+  console.log(`  palabras que el glosario no conoce (solo en los nombres sin traducción de la tabla): ${sin.size} (las 15 más usadas: ${[...sin].sort((a, b) => b[1] - a[1]).slice(0, 15).map(([w, n]) => `${w} ${n}`).join(", ")})`);
   const faltan = [...imprescindibles].filter((id) => !filas.some((f) => f.fdc_id === id));
   if (faltan.length > 0) throw new Error(`Faltan alimentos de raciones-de-hidratos.json: ${faltan.join(", ")}`);
   writeFileSync(F_CSV, csvDeFilas(filas), "utf8");
   console.log(`\nEscrito ${path.relative(process.cwd(), F_CSV)} (${filas.length} filas).`);
 }
 
+/** Reescribe solo `nombre_es` del CSV versionado con la tabla de traducciones; las cifras no se tocan. */
+function renombrar(): void {
+  const { filas, errores } = filasDesdeCsv(readFileSync(F_CSV, "utf8"));
+  if (errores.length > 0) throw new Error(`El CSV no es válido: ${errores[0]}`);
+  const traducciones = traduccionesDesdeCsv(readFileSync(TRADUCCIONES!, "utf8"));
+  let cambian = 0;
+  const nuevas = filas.map((f) => {
+    const n = traducciones.get(f.fdc_id);
+    if (n === undefined || n === f.nombre_es) return f;
+    cambian++;
+    return { ...f, nombre_es: n };
+  });
+  const sin = nuevas.filter((f) => !traducciones.has(f.fdc_id));
+  const palabras = palabrasSinTraducir(sin.map((f) => f.nombre_en));
+  console.log(`· traducciones: ${traducciones.size} nombres · cubren ${nuevas.length - sin.length} de ${nuevas.length} alimentos · cambian ${cambian} · sin traducción de la tabla (queda el glosario): ${sin.length}`);
+  console.log(`  palabras que el glosario no conoce en esos ${sin.length}: ${palabras.size}`);
+  writeFileSync(F_CSV, csvDeFilas(nuevas), "utf8");
+  console.log(`Escrito ${path.relative(process.cwd(), F_CSV)} (${nuevas.length} filas; solo nombre_es).`);
+}
+
 async function main(): Promise<void> {
   const desdeUsda = arg("desde-usda");
   if (desdeUsda) {
     regenerar(desdeUsda);
+    return;
+  }
+  if (TRADUCCIONES) {
+    renombrar();
     return;
   }
 

@@ -46,7 +46,7 @@ import path from "node:path";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
 import { claveOpenMeteo } from "@/lib/meteo/open-meteo";
-import { catalogoDesdeJson, columnasQueCambian, conservarProductosRef, type FilaDelCatalogo } from "@/lib/preparacion-carrera/catalogo-desde-json";
+import { catalogoDesdeJson, columnasQueCambian, conservarClimaTipico, conservarProductosRef, type FilaDelCatalogo } from "@/lib/preparacion-carrera/catalogo-desde-json";
 import {
   candidatosDeCiudad,
   candidatosDeLugar,
@@ -142,6 +142,8 @@ async function main(): Promise<void> {
     f.logistica = conLogistica ? conservarCoordenadas(f.logistica, porClave.get(f.clave)?.logistica) : null;
     // El enlace de los puestos a los productos lo pone scripts/catalogo/productos-nutricion.ts: se conserva.
     f.avituallamientos = conservarProductosRef(f.avituallamientos, porClave.get(f.clave)?.avituallamientos);
+    // El clima típico calculado del archivo (scripts/catalogo/clima-tipico.ts), si el fichero no trae uno: se conserva.
+    Object.assign(f, conservarClimaTipico(f, porClave.get(f.clave)));
     // El perfil y la línea del mapa (`extra.altimetria`) los pone scripts/catalogo/perfiles-de-desnivel.ts: se conservan.
     const altimetria = (porClave.get(f.clave)?.extra as Record<string, unknown> | null | undefined)?.[CLAVE_EN_EXTRA];
     if (altimetria !== undefined) f.extra = { ...f.extra, [CLAVE_EN_EXTRA]: altimetria };

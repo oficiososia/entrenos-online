@@ -78,7 +78,7 @@
 | 17 | Cron dominical | — | — | **Descartado** |
 | 18 | `nutri-ui` (Tailwind propio) | Sistema de diseño Amanecer, tablas densas | Duplicado | **Lo nuestro.** Sus componentes solo sirven de referencia funcional |
 | 19 | Plan de carrera en Objetivos (Nexo) | `/preparar-carrera` (Objetivos ya enlaza ahí) | Duplicado | **Lo nuestro** |
-| 20 | Traducciones de USDA al español (`traducciones_usda_es.csv`) | — | Nuevo | **Entra** con el subconjunto de §2.1 si Pablo lo licencia por escrito (decisión 4) |
+| 20 | Traducciones de USDA al español (`traducciones_usda_es.csv`) | — | Nuevo | **Entra** con el subconjunto de §2.1: es trabajo del propio equipo (Pablo, cotitular), sin licencia aparte (decisión 4, 3-dic); copiada en `docs/specs/nutricion/datos/traducciones-usda-es.csv` y usada por `catalogo:alimentos-usda -- --traducciones` |
 
 ## 2. Datos
 
@@ -143,9 +143,9 @@ Hay que ampliar `rgpd_borrar_*` **solo si** el borrado de un entrenador no casca
 
 | Dato | Filas | Desde | Cómo | Licencia y atribución |
 |---|---|---|---|---|
-| Subconjunto de USDA de fuentes de hidratos | ~2.600 de 7.582 (categorías de la fila 53, `cho_g ≥ 5`, `calidad = ok`; las 584 `cho_usda_incluye_fibra` se excluyen) | `kb/alimentos/food_items.csv` (filas `fuente = USDA_*`) | Un fichero versionado `docs/specs/nutricion/datos/usda-hidratos-2026-12.csv` + `npm run catalogo:alimentos-usda` (en seco por defecto, `--apply`), como `catalogo:productos-nutricion` | CC0. Atribución «U.S. Department of Agriculture, Agricultural Research Service. FoodData Central» en la pantalla de la biblioteca y al pie de la tabla del informe (ya existe `ATRIBUCION_USDA`). Los nombres en español son **de Pablo**: necesitan su licencia escrita (decisión 4) |
+| Subconjunto de USDA de fuentes de hidratos | ~2.600 de 7.582 (categorías de la fila 53, `cho_g ≥ 5`, `calidad = ok`; las 584 `cho_usda_incluye_fibra` se excluyen) | `kb/alimentos/food_items.csv` (filas `fuente = USDA_*`) | Un fichero versionado `docs/specs/nutricion/datos/usda-hidratos-2026-12.csv` + `npm run catalogo:alimentos-usda` (en seco por defecto, `--apply`), como `catalogo:productos-nutricion` | CC0. Atribución «U.S. Department of Agriculture, Agricultural Research Service. FoodData Central» en la pantalla de la biblioteca y al pie de la tabla del informe (ya existe `ATRIBUCION_USDA`). Los nombres en español son **de Pablo**: trabajo del propio equipo (Pablo, cotitular), sin licencia aparte (decisión 4); las cifras, solo las oficiales de USDA |
 | Productos de fabricante | 37 + 76 correcciones | `correcciones_marcas.csv` y las filas `fabricante` | Pasados **por unidad** a `docs/specs/preparar-carrera/datos/productos-pablo-2026-11.json` con el formato del importador. `verificado = false` hasta que el entrenador los confirme | Dato factual de etiquetado; `fuente_url` y la fecha de cada fila |
-| Fichas de evidencia | 0 por defecto | `kb/evidencia/claims.jsonl` | Contraste en `docs/` (decisión 3). Si el dueño elige el RAG: solo las variables de carrera (`cho_g_h_durante`, `cho_carga_g_kg_dia`, `comida_pre_*`, `cafeina_mg_kg`, `ratio_glucosa_fructosa`, `cho_post_g_kg_h`), unas 1.100, por `lib/knowledge/ingest.ts` | Citas cortas con referencia (art. 32 LPI). El manifiesto **no recoge la licencia** de cada paper. Hace falta la licencia de Pablo para su compilación |
+| Fichas de evidencia | 0 por defecto | `kb/evidencia/claims.jsonl` | Contraste en `docs/` (decisión 3). Si el dueño elige el RAG: solo las variables de carrera (`cho_g_h_durante`, `cho_carga_g_kg_dia`, `comida_pre_*`, `cafeina_mg_kg`, `ratio_glucosa_fructosa`, `cho_post_g_kg_h`), unas 1.100, por `lib/knowledge/ingest.ts` | Citas cortas con referencia (art. 32 LPI). El manifiesto **no recoge la licencia** de cada paper. Su compilación es trabajo del propio equipo (Pablo, cotitular): sin licencia aparte; las licencias de los papers siguen siendo de cada editorial |
 | BEDCA | 0 | — | Nunca sin la autorización escrita de AESAN (DU-17; se pide gratis) | — |
 | Open Food Facts | 0 en bloque | — | — | ODbL: atribución y share-alike si se publicara |
 
@@ -206,7 +206,7 @@ Hay que ampliar `rgpd_borrar_*` **solo si** el borrado de un entrenador no casca
 - `EIPD.md`: R-30 «una biblioteca se percibe como menú»; baja × media; medidas X1–X11; residual bajo;
 - `REGISTRO.md`: el entrenador como autor de contenido, sin datos nuevos de atletas;
 - `TEXTOS.md`: «ideas de tu entrenador»;
-- licencia de Pablo.
+- ~~licencia de Pablo~~: no hace falta (trabajo del propio equipo (Pablo, cotitular), 3-dic); queda por pedir solo la de BEDCA (AESAN, DU-17).
 
 ## 4. Fases y paquetes de trabajo (propiedad de ficheros disjunta)
 
@@ -241,7 +241,7 @@ Cada paquete termina con `npm run typecheck`, `npm test` de lo suyo y, si toca u
 
 | WP | Qué | Ficheros (solo estos) | Hecho cuando |
 |---|---|---|---|
-| **A0** Legal | §3.3 en los documentos legales; carta de licencia para Pablo (sus traducciones, datos de fabricante y fichas; con qué nombre se le cita, nunca como «nutricionista»; que no ve datos de nadie) | `docs/legal/preparar-carrera/VALIDACION-BIBLIOTECAS.md` (nuevo), `CHECKLIST.md`, `EIPD.md`, `REGISTRO.md`, `TEXTOS.md`, `docs/legal/preparar-carrera/LICENCIA-PABLO.md` (nuevo) | Los veredictos de §3 están escritos con su condición y su comprobación; la carta está lista para enviar |
+| **A0** Legal | §3.3 en los documentos legales; sin carta de licencia para Pablo (trabajo del propio equipo (Pablo, cotitular); nunca se le cita como «nutricionista»); se mantienen las licencias de las fuentes externas (BEDCA, USDA, OFF) | `docs/legal/preparar-carrera/VALIDACION-BIBLIOTECAS.md` (nuevo), `CHECKLIST.md`, `EIPD.md`, `REGISTRO.md`, `TEXTOS.md` | Los veredictos de §3 están escritos con su condición y su comprobación |
 | **A1** Alimentos USDA | El subconjunto (~2.600), su importador y la migración 53 | `docs/specs/nutricion/datos/usda-hidratos-2026-12.csv`, `scripts/catalogo/alimentos-usda.ts`, `lib/preparacion-carrera/bibliotecas/alimentos-desde-csv.ts` (+ `.test.ts`), `supabase/migrations/<ts>_alimentos_de_referencia.sql` (53), `lib/preparacion-carrera/migracion-alimentos-de-referencia.test.ts`, `package.json` (una línea), `scripts/README.md` (una línea) | En seco cuenta filas nuevas, iguales y descartadas con su motivo. Ninguna fila BEDCA ni OFF. Sin columnas de kcal, proteína o grasa (test sobre la migración). Los 16 `fdc_id` del JSON están y sus `hidratos_100` coinciden |
 | **A2** Productos de fabricante | Los 37 + 76, por unidad, como candidatos | `docs/specs/preparar-carrera/datos/productos-pablo-2026-11.json`, `lib/preparacion-carrera/productos-pablo.test.ts` (lee el fichero con `productos-desde-json.ts`) | `catalogo:productos-nutricion -- --productos=…` en seco: altas y cambios, todas `verificado = false`, ninguna sin `fuente_url` |
 | **A3** Modelo y validador (puro) | El tipo `Biblioteca` (= `{alimentos, plantillas}`, con `fuente` USDA, producto o etiqueta); `validarBiblioteca` (momentos cerrados, sin otros nutrientes, frases prohibidas, marcas solo del catálogo, topes de tamaño); `aParametros` (biblioteca → `R3.raciones` y `R3.plantillas`); la biblioteca del sistema (`raciones-de-hidratos.json`) pasa el validador | `lib/preparacion-carrera/bibliotecas/biblioteca.ts`, `validar.ts`, `a-parametros.ts` (+ tests). **Además**, si el agente de la carga no lo hizo: los patrones de VALIDACION-PLAN-COMIDAS §11.3 en `frases-prohibidas.ts` (+ test) | Test: la biblioteca del sistema es válida; «menú», «kcal», «20 g de proteína» o «Maurten» escrito a mano se rechazan; `aParametros` aplicado al JSON da los mismos ejemplos que hoy (no cambia nada) |
@@ -288,10 +288,10 @@ Cada paquete termina con `npm run typecheck`, `npm test` de lo suyo y, si toca u
    - Alternativa: dejarlo fuera.
 3. **Las fichas de evidencia de Pablo.**
    - **Recomendado:** contraste en `docs/` citando la fuente primaria.
-   - Alternativa: cargarlas en el RAG. Necesita su licencia y la de cada paper, y cuesta los embeddings.
-4. **La licencia de Pablo.**
-   - **Recomendado:** pedírsela por escrito para las traducciones de USDA y los datos de fabricante. Si no llega, traducimos nosotros los alimentos del subconjunto. Las cifras de USDA son CC0 de todas formas.
-   - Alternativa: usar sus traducciones sin licencia.
+   - Alternativa: cargarlas en el RAG. Necesita la licencia de cada paper (la compilación de Pablo es del propio equipo), y cuesta los embeddings.
+4. **La licencia de Pablo.** **DECIDIDA 3-dic (el dueño): no hace falta; es trabajo del propio equipo (Pablo, cotitular).**
+   - **Elegido:** usar sus traducciones y sus datos de fabricante como trabajo del propio equipo. A2 ya no está bloqueado. Se mantienen las licencias de las fuentes externas que compiló (BEDCA, AESAN por escrito; USDA, CC0; OFF, ODbL).
+   - ~~Alternativa: pedirle licencia escrita~~ (descartada).
 5. **La firma de un dietista-nutricionista.**
    - **Recomendado:** solo los metadatos y el interruptor a 0 ahora; el nivel 2 se diseña cuando haya firmante.
    - Alternativas: nada; o construir ya el nivel 2 apagado.

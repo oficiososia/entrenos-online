@@ -1,0 +1,141 @@
+{
+ "variante": "iii-sin",
+ "nota": "SIN secreto + PREPARAR_DE_MUESTRA=1 + VERCEL_ENV=production",
+ "inicio": "2026-12-03T22:07:57.415Z",
+ "B": {
+  "/formulario-de-muestra/maraton-sevilla": {
+   "status": 200,
+   "ctype": "text/html",
+   "bytes": 22788,
+   "ui404": true,
+   "textoNotFound": false,
+   "loc": null,
+   "cache": "private, no-cache, no-store, max-age=0, must-revalidate",
+   "tieneFormulario": false,
+   "titulo": "Prepara tu carrera (muestra) · Nexo",
+   "tituloMuestra": true
+  },
+  "/formulario-de-muestra/im-barcelona": {
+   "status": 200,
+   "ctype": "text/html",
+   "bytes": 22782,
+   "ui404": true,
+   "textoNotFound": false,
+   "loc": null,
+   "cache": "private, no-cache, no-store, max-age=0, must-revalidate",
+   "tieneFormulario": false,
+   "titulo": "Prepara tu carrera (muestra) · Nexo",
+   "tituloMuestra": true
+  },
+  "/formulario-de-muestra/privacidad": {
+   "status": 200,
+   "ctype": "text/html",
+   "bytes": 20470,
+   "ui404": true,
+   "textoNotFound": false,
+   "loc": null,
+   "cache": "private, no-cache, no-store, max-age=0, must-revalidate",
+   "tieneFormulario": false,
+   "titulo": "Tus datos al preparar tu carrera (muestra) · Nexo",
+   "tituloMuestra": true
+  },
+  "/formulario-de-muestra/privacidad?auto=1": {
+   "status": 200,
+   "ctype": "text/html",
+   "bytes": 20484,
+   "ui404": true,
+   "textoNotFound": false,
+   "loc": null,
+   "cache": "private, no-cache, no-store, max-age=0, must-revalidate",
+   "tieneFormulario": false,
+   "titulo": "Tus datos al preparar tu carrera (muestra) · Nexo",
+   "tituloMuestra": true
+  },
+  "/formulario-de-muestra/no-existe": {
+   "status": 200,
+   "ctype": "text/html",
+   "bytes": 22776,
+   "ui404": true,
+   "textoNotFound": false,
+   "loc": null,
+   "cache": "private, no-cache, no-store, max-age=0, must-revalidate",
+   "tieneFormulario": false,
+   "titulo": "Prepara tu carrera (muestra) · Nexo",
+   "tituloMuestra": true
+  },
+  "/enlace-de-muestra/listo": {
+   "status": 200,
+   "ctype": "text/html",
+   "bytes": 21900,
+   "ui404": true,
+   "textoNotFound": false,
+   "loc": null,
+   "cache": "private, no-cache, no-store, max-age=0, must-revalidate",
+   "tieneFormulario": false,
+   "titulo": "Tu plan de carrera (muestra) · Nexo",
+   "tituloMuestra": true
+  },
+  "/enlace-de-muestra/nuevo": {
+   "status": 200,
+   "ctype": "text/html",
+   "bytes": 21900,
+   "ui404": true,
+   "textoNotFound": false,
+   "loc": null,
+   "cache": "private, no-cache, no-store, max-age=0, must-revalidate",
+   "tieneFormulario": false,
+   "titulo": "Tu plan de carrera (muestra) · Nexo",
+   "tituloMuestra": true
+  },
+  "/enlace-de-muestra/pendiente": {
+   "status": 200,
+   "ctype": "text/html",
+   "bytes": 21908,
+   "ui404": true,
+   "textoNotFound": false,
+   "loc": null,
+   "cache": "private, no-cache, no-store, max-age=0, must-revalidate",
+   "tieneFormulario": false,
+   "titulo": "Tu plan de carrera (muestra) · Nexo",
+   "tituloMuestra": true
+  },
+  "/enlace-de-muestra/rechazado": {
+   "status": 200,
+   "ctype": "text/html",
+   "bytes": 21908,
+   "ui404": true,
+   "textoNotFound": false,
+   "loc": null,
+   "cache": "private, no-cache, no-store, max-age=0, must-revalidate",
+   "tieneFormulario": false,
+   "titulo": "Tu plan de carrera (muestra) · Nexo",
+   "tituloMuestra": true
+  },
+  "/enlace-de-muestra/no-existe": {
+   "status": 200,
+   "ctype": "text/html",
+   "bytes": 21908,
+   "ui404": true,
+   "textoNotFound": false,
+   "loc": null,
+   "cache": "private, no-cache, no-store, max-age=0, must-revalidate",
+   "tieneFormulario": false,
+   "titulo": "Tu plan de carrera (muestra) · Nexo",
+   "tituloMuestra": true
+  },
+  "/formulario-de-muestra/maraton-sevilla?flujo=1&auto=1": {
+   "status": 200,
+   "ctype": "text/html",
+   "bytes": 22828,
+   "ui404": true,
+   "textoNotFound": false,
+   "loc": null,
+   "cache": "private, no-cache, no-store, max-age=0, must-revalidate",
+   "tieneFormulario": false,
+   "titulo": "Prepara tu carrera (muestra) · Nexo",
+   "tituloMuestra": true
+  }
+ },
+ "logNexo": "C:/Users/migue/AppData/Local/Temp/claude/8af7fa85a8a1a8db/7d9f545c-e2c6-4bdf-8f09-c33dc2e9e555/scratchpad/logs/nexo-iii-sin.log",
+ "fin": "2026-12-03T22:08:00.967Z"
+}

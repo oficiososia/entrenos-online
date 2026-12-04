@@ -4,16 +4,18 @@
  * espejo:check` del atleta). Un cambio en un lado se lleva al otro en el mismo paso.
  * En entrenos-online lo usa el cron de D-7 (el aviso a una petición pública).
  *
- * LOS CORREOS DE «PREPARAR CARRERA», detrás de una INTERFAZ: hoy NO hay
- * proveedor de correo (DU-03/DU-04, CHECKLIST C-05), así que el único
- * `EnviadorDeCorreo` es el de CONSOLA, que no manda nada y lo dice (sin el
- * cuerpo ni la dirección: G-01). El dueño eligió RESEND (28-nov-2026): el
- * correo ya sale en la forma de su API (`cuerpoParaResend`), pero el enviador
- * NO está integrado todavía. Falta, antes de encenderlo, su DPA y la base de la
- * transferencia a EE. UU. en el registro y en la política
- * (docs/legal/preparar-carrera/CHECKLIST.md DU-03 y J-04). Integrarlo = un enviador que
- * haga `POST https://api.resend.com/emails` con ese cuerpo y la clave, devuelto
- * en `enviadorDelEntorno` con `PREPARAR_CARRERA_CORREO=resend`.
+ * LOS CORREOS DE «PREPARAR CARRERA», detrás de una INTERFAZ. El dueño eligió
+ * RESEND (28-nov-2026). (55, 3-dic) Integrado por su API REST
+ * (`enviadorDeResend`: `POST https://api.resend.com/emails`, sin paquete) y
+ * APAGADO mientras no estén LAS DOS variables, `RESEND_API_KEY` y
+ * `CORREO_REMITENTE` (hoy no hay dominio): sin ellas, `enviadorDelEntorno` da
+ * el de CONSOLA, que no manda nada y lo dice (sin el cuerpo ni la dirección:
+ * G-01), y `real` es false. De ese `real` cuelga TODO lo visible: el campo
+ * «Avísame por correo» del formulario de Nexo, su línea en la primera capa y
+ * la versión de la casilla (`versionDeLaCasillaDeCondiciones`, textos.ts). Antes
+ * de poner las variables: el DPA de Resend y la transferencia a EE. UU. en el
+ * registro y en la política (docs/legal/preparar-carrera/CHECKLIST.md DU-03,
+ * J-04; VALIDACION-DATOS §16).
  *
  * Los textos son los de docs/legal/preparar-carrera/TEXTOS.md §2 (servicio:
  * confirmación, entrega, D-7) y §3 (comercial, con su pie y las cabeceras
@@ -23,7 +25,7 @@
 
 import { correoValido, normalizarCorreo } from "./modelo";
 
-export type TipoDeCorreo = "confirmacion" | "entrega" | "d7" | "comercial";
+export type TipoDeCorreo = "confirmacion" | "entrega" | "d7" | "comercial" | "listo";
 
 export interface Correo {
   tipo: TipoDeCorreo;
@@ -51,9 +53,43 @@ export const enviadorDeConsola: EnviadorDeCorreo = {
   },
 };
 
-/** El enviador del servidor. Sin proveedor elegido, el de consola. */
-export function enviadorDelEntorno(env: Record<string, string | undefined> = process.env): EnviadorDeCorreo {
-  void env.PREPARAR_CARRERA_CORREO; // Aquí irá el proveedor que elija el dueño.
+/** El remitente de `CORREO_REMITENTE`: «correo@dominio» o «Nombre <correo@dominio>», en una línea. */
+export function remitenteValido(r: string | null | undefined): boolean {
+  return !!r && r.length <= 200 && /^(?:[^<>\r\n"]{1,80} <[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}>|[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,})$/i.test(r.trim());
+}
+
+/**
+ * (55) RESEND por su API REST. Un correo, un POST; si falla (red, 4xx, 5xx)
+ * devuelve `enviado: false` y deja una línea con el tipo y el código, sin el
+ * cuerpo ni la dirección (G-01). Nunca lanza.
+ */
+export function enviadorDeResend(clave: string, remitente: string, f: typeof fetch = (...a) => fetch(...a)): EnviadorDeCorreo {
+  return {
+    nombre: "resend",
+    real: true,
+    async enviar(c) {
+      try {
+        const r = await f("https://api.resend.com/emails", {
+          method: "POST",
+          headers: { Authorization: `Bearer ${clave}`, "Content-Type": "application/json" },
+          body: JSON.stringify(cuerpoParaResend(c, remitente)),
+          signal: AbortSignal.timeout(10_000),
+        });
+        if (!r.ok) console.error(JSON.stringify({ event: "preparar_carrera.correo_fallo", tipo: c.tipo, status: r.status }));
+        return { enviado: r.ok };
+      } catch (e) {
+        console.error(JSON.stringify({ event: "preparar_carrera.correo_fallo", tipo: c.tipo, error: e instanceof Error ? e.name : "error" }));
+        return { enviado: false };
+      }
+    },
+  };
+}
+
+/** El enviador del servidor: Resend con `RESEND_API_KEY` y `CORREO_REMITENTE` (las dos); si falta una, el de consola. */
+export function enviadorDelEntorno(env: Record<string, string | undefined> = process.env, f?: typeof fetch): EnviadorDeCorreo {
+  const clave = env.RESEND_API_KEY?.trim();
+  const remitente = env.CORREO_REMITENTE?.trim();
+  if (clave && clave.length >= 10 && remitente && remitenteValido(remitente)) return enviadorDeResend(clave, remitente, f);
   return enviadorDeConsola;
 }
 
@@ -172,4 +208,27 @@ export function correoComercial(d: DatosDelCorreo & { fechaConsentimiento: strin
     texto,
     cabeceras: { "List-Unsubscribe": `<${bajaPostUrl}>, <mailto:${d.contacto}?subject=baja>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" },
   };
+}
+
+/**
+ * (55) «YA ESTÁ LISTO» (TEXTOS §2.5): el único correo a quien pidió que le
+ * avisáramos, con SU enlace personal (VALIDACION-DATOS §16: solo 18+, se pidió
+ * con el correo escrito por ella, y el correo se borra al enviarlo). Servicio,
+ * no comercial (LSSI anexo f): sin ofertas (C-08) ni cifras del plan (H-05).
+ * La voz es la del entrenador. El asunto, sin la carrera.
+ */
+export function correoDeAvisoListo(d: { para: string; carrera: string | null; entrenador: string | null; enlace: string; privacidadUrl: string }): Correo {
+  const quien = d.entrenador ?? "Tu entrenador";
+  const texto = [
+    d.carrera ? `Tu plan para ${d.carrera} ya está listo:` : "Tu plan ya está listo:",
+    d.enlace,
+    "",
+    "Es tu enlace personal: guárdalo. Con él ves tu plan y tus datos, y puedes borrarlos cuando quieras.",
+    "",
+    "Te escribo porque me pediste que te avisara. Ya he borrado tu correo: no te escribiré más por esto.",
+    "",
+    "—",
+    `${quien} · Privacidad: ${d.privacidadUrl}`,
+  ].join("\n");
+  return { tipo: "listo", para: d.para, asunto: "Tu plan está listo", texto, cabeceras: {} };
 }

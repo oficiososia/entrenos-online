@@ -10,7 +10,7 @@ import path from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-import { aClave, catalogoDesdeJson, columnasQueCambian, formatoDe } from "./catalogo-desde-json";
+import { aClave, catalogoDesdeJson, columnasQueCambian, conservarClimaTipico, formatoDe } from "./catalogo-desde-json";
 
 const DATOS = path.resolve(__dirname, "../../docs/specs/preparar-carrera/datos");
 const leer = (f: string) => JSON.parse(readFileSync(path.join(DATOS, f), "utf8")) as unknown[];
@@ -183,5 +183,22 @@ describe("las reglas", () => {
     igual.fuentes = Object.fromEntries(Object.entries(f!.fuentes).reverse());
     expect(columnasQueCambian(f!, igual)).toEqual([]);
     expect(columnasQueCambian(f!, { ...igual, fecha: "2027-02-28" })).toEqual(["fecha"]);
+  });
+});
+
+describe("conservarClimaTipico: reimportar el fichero no borra el clima típico calculado (scripts/catalogo/clima-tipico.ts)", () => {
+  const calculado = { mes: "diciembre", aire_max_c: 12, aire_min_c: 8, aire_medio_c: 10, agua_c: null, viento_kmh: 10, humedad_pct: 86, nota: "ERA5" };
+  const base = { clima_tipico: calculado, fuentes: { clima_tipico: "https://open-meteo.com/en/docs/historical-weather-api", web: "https://x.es" } };
+
+  it("el fichero sin clima: se queda el de la base, con su fuente", () => {
+    const f = { clima_tipico: null, fuentes: { web: "https://x.es" } };
+    expect(conservarClimaTipico(f, base)).toEqual({ clima_tipico: calculado, fuentes: { web: "https://x.es", clima_tipico: base.fuentes.clima_tipico } });
+  });
+
+  it("el fichero con el suyo (la web oficial) manda; sin nada en la base, nada", () => {
+    const oficial = { ...calculado, aire_max_c: 14, nota: null };
+    const f = { clima_tipico: oficial, fuentes: { clima_tipico: "https://oficial.es" } };
+    expect(conservarClimaTipico(f, base)).toEqual(f);
+    expect(conservarClimaTipico({ clima_tipico: null, fuentes: {} }, undefined)).toEqual({ clima_tipico: null, fuentes: {} });
   });
 });

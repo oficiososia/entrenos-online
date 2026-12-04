@@ -16,7 +16,7 @@
  * `motor/enmiendas.ts`.
  *
  * La PREVISIÓN se usa solo dentro del umbral ÚNICO (D8, `usaPrevision`:
- * `R10.horizonte_prevision_dias` de reglas.ts, 7 días, informe y guía); fuera,
+ * `R10.horizonte_prevision_dias` de reglas.ts, 15 días, informe y guía); fuera,
  * lo típico del mes. La previsión, el entorno y los PRODUCTOS del catálogo
  * (`productos_nutricion`, los elegidos y los de la carrera, por id) los lee
  * QUIEN LLAMA (`motor/servidor.ts`, la D-7) y llegan como datos; aquí se
@@ -48,6 +48,7 @@ import { entornoDelInforme, type EntornoDelInforme, type LugarDelEntorno } from 
 import { hotelDelInforme, type DatosDelHotel, type HotelDelInforme } from "../hotel/hotel-del-informe";
 import { mismoPunto } from "../hotel/respuesta";
 import { cifrasDelInforme } from "../informe";
+import { ventanaDelTiempo } from "../ventana-del-tiempo";
 import {
   entradasParaLaIA,
   fotoDeLaCarrera,
@@ -86,14 +87,40 @@ export const alcanceDe = (d: Destinatario): Alcance => (d.tipo === "generico" ? 
 
 /**
  * ¿Se usa la previsión para una carrera del día `fecha` generada `hoy`? Solo
- * si faltan entre 0 y `R10.horizonte_prevision_dias` días (7 por defecto, el
- * mismo para el informe y la guía: decisión D8). Un informe pedido a D-5 sale
- * ya con la previsión; uno a D-30, con lo típico, y la D-7 lo rehace.
+ * si faltan entre 0 y `R10.horizonte_prevision_dias` días (15 por defecto desde
+ * el 3-dic: lo que cubre entero Open-Meteo por horas; el mismo para el informe y
+ * la guía: decisión D8). Un informe pedido a D-10 sale ya con la previsión; uno a
+ * D-30, con lo típico, y la D-7 lo rehace.
  */
 export function usaPrevision(fecha: string | null | undefined, hoy: string, parametros?: ParametrosDelEntrenador | null): boolean {
   if (!fecha || !/^\d{4}-\d{2}-\d{2}$/.test(fecha)) return false;
   const d = diasEntre(hoy, fecha);
   return d >= 0 && d <= parametrosCon(parametros).R10.horizonte_prevision_dias.valor;
+}
+
+/** Lo que se pide a la previsión de la sede (`PrevisionDeLaSede`, regenerar-d7.ts) al generar. */
+export interface PedidoDePrevision {
+  lat: number;
+  lon: number;
+  fecha: string;
+  hora: string | null;
+  duracionMin: number | null;
+}
+
+/**
+ * ¿Qué previsión pide una carrera generada `hoy`? La sede y la ventana de la
+ * carrera (`ventanaDelTiempo`: de la primera salida a la última oleada) si cae
+ * dentro del umbral (`usaPrevision`) y tiene coordenadas; si no, null (lo
+ * típico). UN sitio para el motor (`motor/servidor.ts`) y la vista previa por
+ * reglas (`scripts/guia-carrera/generar.ts --catalogo`).
+ */
+export function pedidoDePrevision(
+  c: Pick<EntradaDelCatalogo, "fecha" | "hora_salida" | "lat" | "lon"> & Parameters<typeof ventanaDelTiempo>[0],
+  hoy: string,
+  parametros?: ParametrosDelEntrenador | null,
+): PedidoDePrevision | null {
+  if (!usaPrevision(c.fecha, hoy, parametros) || c.lat === null || c.lon === null) return null;
+  return { lat: c.lat, lon: c.lon, fecha: c.fecha!, ...ventanaDelTiempo(c, null) };
 }
 
 /* ── Las entradas y la estructura ────────────────────────────────────────── */

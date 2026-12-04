@@ -32,6 +32,8 @@ export const BOTON_DEL_CORREO: Record<TipoDeCorreo, string | null> = {
   entrega: "Abrir mi informe",
   d7: "Abrir",
   comercial: null,
+  // (55) «Ya está listo»: texto plano (`correoDeAvisoListo`), con el enlace dentro.
+  listo: "Abrir mi plan",
 };
 
 /** Lo que va encima del texto legal (todo de la carrera o del entrenador; nada del informe). */

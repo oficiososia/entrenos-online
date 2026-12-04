@@ -31,20 +31,36 @@ export interface FormularioDelEntrenador {
 
 /** (52) El interruptor «Generar y entregar al recibir» de un entrenador, con la cuenta de hoy y su tope. */
 export interface EntregaAlRecibir {
+  /** (55) El EFECTIVO: el suyo o, si nunca lo ha tocado, el general del dueño. */
   activo: boolean;
   hoy: number;
   tope: number;
+  /** (55) Encendido por el interruptor general (él no lo ha tocado). Sin la 55, no viene. */
+  general?: boolean;
+  /** (55) Minutos entre la petición y la entrega. Sin la 55, no viene (al momento). */
+  retrasoMin?: number;
 }
 
 /** (52) Lo de la base → `EntregaAlRecibir`; null si no tiene la forma. Puro. */
-export function entregaAlRecibirDe(v: unknown, claves = { activo: "entregar_al_recibir", hoy: "automaticas_hoy", tope: "tope_automaticas" }): EntregaAlRecibir | null {
+export function entregaAlRecibirDe(
+  v: unknown,
+  claves: { activo: string; hoy: string; tope: string; general?: string; retraso?: string } = { activo: "entregar_al_recibir", hoy: "automaticas_hoy", tope: "tope_automaticas", general: "entrega_general", retraso: "retraso_min" },
+): EntregaAlRecibir | null {
   if (!v || typeof v !== "object") return null;
   const r = v as Record<string, unknown>;
   const n = (x: unknown) => (typeof x === "number" && Number.isInteger(x) && x >= 0 ? x : null);
   const hoy = n(r[claves.hoy]);
   const tope = n(r[claves.tope]);
   if (typeof r[claves.activo] !== "boolean" || hoy === null || tope === null) return null;
-  return { activo: r[claves.activo] as boolean, hoy, tope };
+  const retraso = claves.retraso ? n(r[claves.retraso]) : null;
+  const general = claves.general ? r[claves.general] : undefined;
+  return {
+    activo: r[claves.activo] as boolean,
+    hoy,
+    tope,
+    ...(typeof general === "boolean" ? { general } : {}),
+    ...(retraso !== null ? { retrasoMin: retraso } : {}),
+  };
 }
 
 export interface ClienteConRpc {
@@ -103,5 +119,5 @@ export async function cambiarEntregaAlRecibir(cliente: ClienteConRpc, activar: b
     console.error("[preparacion.entrega_al_recibir]", error.code ?? "");
     return null;
   }
-  return entregaAlRecibirDe(data, { activo: "entregar_al_recibir", hoy: "hoy", tope: "tope" });
+  return entregaAlRecibirDe(data, { activo: "entregar_al_recibir", hoy: "hoy", tope: "tope", general: "general", retraso: "retraso_min" });
 }

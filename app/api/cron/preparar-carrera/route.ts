@@ -18,6 +18,9 @@
  * que sale sola NO llama a la IA: copia la prosa aprobada; si hay que redactar,
  * va a revisión. El modo por defecto al aprobar es `revisar` (motor/ciclo.ts).
  *
+ * (55) Además, el BARRIDO de lo programado (`barrerYAvisar`): una red de
+ * seguridad diaria; el de cada 5 minutos es pg_cron (`/api/preparar-carrera/vencidas`).
+ *
  * Sin `PREPARAR_CARRERA_DB_SECRET` (la función aún no está activada) responde
  * 200 con `sin_configurar` y no hace nada: no es una avería diaria del cron.
  * Fino a propósito: valida el borde y delega.
@@ -25,6 +28,8 @@
 import { NextResponse } from "next/server";
 
 import { secretoValido } from "@/lib/intervals/traida-automatica";
+import { athleteAppUrl } from "@/lib/intervals/oauth";
+import { barrerYAvisar, dependenciasDelBarrido } from "@/lib/preparacion-carrera/motor/avisos-listo";
 import type { ClienteDelServidor } from "@/lib/preparacion-carrera/motor/servidor";
 import { previsionDeLaSede } from "@/lib/preparacion-carrera/prevision-de-la-sede";
 import { costeDeLaProsa, redactorDelCron } from "@/lib/preparacion-carrera/redactar-con-ia";
@@ -70,6 +75,8 @@ export async function GET(request: Request): Promise<Response> {
           }
         : undefined,
   });
-  if (!r.ok) return NextResponse.json(r, { status: 500 });
-  return NextResponse.json(r);
+  // (55) Red de seguridad del barrido (el de verdad, cada 5 min, es pg_cron): entrega lo vencido y manda los avisos pendientes.
+  const vencidas = await barrerYAvisar(delMotor, secreto, dependenciasDelBarrido(athleteAppUrl()));
+  if (!r.ok) return NextResponse.json({ ...r, vencidas }, { status: 500 });
+  return NextResponse.json({ ...r, vencidas });
 }

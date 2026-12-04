@@ -23,6 +23,7 @@ import { cambiarEntregaAlRecibir, type EntregaAlRecibir } from "@/lib/preparacio
 import type { CandidatoDelHotel, PuntoDeReferencia } from "@/lib/preparacion-carrera/hotel/candidatos";
 import type { PlanoParaPintar } from "@/lib/preparacion-carrera/mapa/plano";
 import type { ModoD7 } from "@/lib/preparacion-carrera/motor/ciclo";
+import { detenerEntrega } from "@/lib/preparacion-carrera/motor/programadas";
 import type { Canal } from "@/lib/preparacion-carrera/motor/queries";
 import {
   aprobar,
@@ -198,6 +199,13 @@ export async function rechazarAction(informeId: string, motivo: string): Promise
   await requireCoach();
   if (typeof motivo !== "string" || motivo.length > 500) return { ok: false, error: "El motivo es demasiado largo." };
   return tras(await rechazar(await cliente(), informeId, motivo), informeId);
+}
+
+/** (55) «Detener» la entrega programada: se queda en borrador, esperando a que la apruebe él. */
+export async function detenerEntregaAction(informeId: string): Promise<Resultado<"detenida" | "ya_entregada" | "nada">> {
+  await requireCoach();
+  if (typeof informeId !== "string" || !/^[0-9a-f-]{36}$/i.test(informeId)) return { ok: false, error: "Falta el informe." };
+  return tras(await detenerEntrega(await createClient(), informeId), informeId);
 }
 
 /**

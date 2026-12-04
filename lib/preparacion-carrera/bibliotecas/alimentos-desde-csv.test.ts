@@ -21,11 +21,13 @@ import {
   leerCsv,
   MOTIVOS,
   registrosDeCsv,
+  traduccionesDesdeCsv,
   traducirNombre,
   traducirRacion,
 } from "./alimentos-desde-csv";
 
 const CSV_REPO = path.resolve(__dirname, "../../../docs/specs/nutricion/datos/usda-hidratos-2026-12.csv");
+const TRADUCCIONES_REPO = path.resolve(__dirname, "../../../docs/specs/nutricion/datos/traducciones-usda-es.csv");
 const RACIONES = JSON.parse(readFileSync(path.resolve(__dirname, "../raciones-de-hidratos.json"), "utf8")) as {
   alimentos: Array<{ clave: string; hidratos_100: number; usda: { fdc_id: number; conjunto: string; nombre_en: string } }>;
 };
@@ -88,6 +90,23 @@ describe("1 · el subconjunto sobre las tablas oficiales de USDA", () => {
     expect(f!.nombre_en).toBe("Rice, white, raw");
     expect(JSON.stringify(f)).not.toMatch(/kcal|proteina|grasa|sodio/i);
     expect(Object.keys(f!).sort()).toEqual([...COLUMNAS_CSV].sort());
+  });
+
+  it("la tabla de traducciones manda sobre el glosario; sin ella, el glosario", () => {
+    const tablas = sr(FOOD(["1", "sr_legacy_food", "Rice, white, raw", "20"]), NUTRIENTES(["1", "1005", "80"], ["1", "1079", "1"]));
+    const [con] = filasDesdeUsda(tablas, "2026-12-03", new Set(), new Map([[1, "Arroz blanco crudo (grano)"]])).filas;
+    const [sin] = filasDesdeUsda(tablas, "2026-12-03").filas;
+    expect(con!.nombre_es).toBe("Arroz blanco crudo (grano)");
+    expect(con!.hidratos_100).toBe(sin!.hidratos_100); // las cifras no cambian
+    expect(sin!.nombre_es).toBe("Arroz, blanco, crudo");
+  });
+
+  it("lee la tabla de traducciones (; de separador, USDA-id, comillas) e ignora lo que no es USDA", () => {
+    const m = traduccionesDesdeCsv('food_id;nombre_es\r\nUSDA-1;Ajo, crudo\r\nUSDA-2;"Pizza 14"" grande"\r\nBEDCA-3;Leche\r\nUSDA-4;\r\n');
+    expect([...m]).toEqual([
+      [1, "Ajo, crudo"],
+      [2, 'Pizza 14" grande'],
+    ]);
   });
 
   it("fibra alta (≥ 3 g), unidad por la ración (fl oz = ml), primera ración y conjunto", () => {
@@ -198,6 +217,14 @@ describe("3 · el fichero versionado", () => {
     expect(filas.filter((f) => f.hidratos_100 < 5).map((f) => f.fdc_id)).toEqual([322559]); // la leche, a propósito
     expect(texto.split("\n")[0]).not.toMatch(/kcal|prote|grasa|sodio|fibra_g|bedca|off/i);
     expect(texto).not.toMatch(/BEDCA|OpenFoodFacts|openfoodfacts|Pablo/i);
+  });
+
+  it("el fichero versionado lleva los nombres de la tabla de traducciones (y solo cambian ellos)", () => {
+    const trad = traduccionesDesdeCsv(readFileSync(TRADUCCIONES_REPO, "utf8"));
+    const conTabla = filas.filter((f) => trad.has(f.fdc_id));
+    expect(conTabla.length).toBeGreaterThan(2600);
+    for (const f of conTabla) expect(f.nombre_es, String(f.fdc_id)).toBe(trad.get(f.fdc_id));
+    expect(filas.length - conTabla.length).toBeLessThan(60); // el resto sigue en el glosario
   });
 
   it("los nombres caben en la tabla", () => {

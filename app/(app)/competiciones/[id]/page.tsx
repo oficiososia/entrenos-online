@@ -19,6 +19,7 @@ import { llegoALaPersona } from "@/lib/preparacion-carrera/motor/bandeja";
 import { comparacionConLaEntregada, esEditable, estaColgada, MODO_D7_POR_DEFECTO, versionAbierta, versionVigente } from "@/lib/preparacion-carrera/motor/ciclo";
 import { esVigente, RUTA_DE_LA_NOTA, TOPES_DE_ENMIENDA } from "@/lib/preparacion-carrera/motor/enmiendas";
 import { ATRIBUCION_OPEN_METEO } from "@/lib/meteo/open-meteo";
+import { leerProgramadas } from "@/lib/preparacion-carrera/motor/programadas";
 import { leerCatalogoDeProductos, leerExpediente, leerVersion } from "@/lib/preparacion-carrera/motor/queries";
 import { marcadoresDe } from "@/lib/preparacion-carrera/motor/redaccion";
 import { esClaveDeSeccion, esOcultable, llevaTexto } from "@/lib/preparacion-carrera/motor/secciones";
@@ -61,6 +62,8 @@ export default async function ExpedientePage({
   const raw = await searchParams;
   const pedida = Number(Array.isArray(raw.v) ? raw.v[0] : raw.v);
   const supabase = await createClient();
+  // (55) Al día antes de leer: si ya era la hora, sale entregada; si no, la hora a la que sale.
+  const programada = (await leerProgramadas(supabase)).get(id) ?? null;
   const r = await leerExpediente(supabase, id);
   if (r.ok && !r.datos) notFound();
   if (!r.ok || !r.datos) {
@@ -166,7 +169,8 @@ export default async function ExpedientePage({
     d7Aplica,
     correo,
     hoy,
-    fase: x.fase,
+    fase: programada && x.fase === "borrador" ? "programada" : x.fase,
+    programada,
     destinatario: x.destinatario.nombre,
     para: x.destinatario.tipo === "atleta" || x.destinatario.tipo === "externo" ? x.destinatario.nombre : null,
     entrenador,

@@ -8,6 +8,8 @@
  * revisa después, en «Por revisar» («Entregado automáticamente · sin
  * revisar»). Apagado por defecto. Lo cambia `cambiarEntregaAlRecibirAction`
  * (la base solo deja el suyo). Denso: el enlace, el interruptor y «hoy N/tope».
+ * (55) Encendido por el interruptor GENERAL del dueño, «general» (si lo apaga,
+ * manda lo suyo); con retraso, «+2 h» (se entrega ese rato después de pedirlo).
  */
 import * as React from "react";
 import { toast } from "sonner";
@@ -17,6 +19,9 @@ import { NexoLogo } from "@/components/brand/nexo-logo";
 import { Switch } from "@/components/ui/switch";
 import type { EntregaAlRecibir } from "@/lib/preparacion-carrera/formulario-del-entrenador";
 import { cn } from "@/lib/utils";
+
+/** «2 h», «1 h 30», «45 min». */
+const retraso = (min: number) => (min < 60 ? `${min} min` : min % 60 === 0 ? `${min / 60} h` : `${Math.floor(min / 60)} h ${min % 60}`);
 
 export function EntregaAlRecibirDelEntrenador({ enlace, encendido, inicial }: { enlace: string; encendido: boolean; inicial: EntregaAlRecibir }) {
   const [estado, setEstado] = React.useState(inicial);
@@ -51,8 +56,18 @@ export function EntregaAlRecibirDelEntrenador({ enlace, encendido, inicial }: { 
           aria-describedby={`${id}-hoy`}
         />
         <label htmlFor={id} className="text-sm font-medium leading-snug">
-          Entregar el plan nada más recibir la petición, sin revisarlo yo
+          Entregar el plan sin revisarlo yo
         </label>
+        {estado.activo && estado.general ? (
+          <span className="shrink-0 text-xs text-muted-foreground" title="Encendido para todos por el interruptor general; si lo apagas, manda lo tuyo">
+            general
+          </span>
+        ) : null}
+        {estado.activo && estado.retrasoMin ? (
+          <span className="shrink-0 font-mono text-xs tabular-nums text-muted-foreground" title="Se genera al momento y se entrega este rato después de la petición; mientras, puedes detenerlo">
+            +{retraso(estado.retrasoMin)}
+          </span>
+        ) : null}
         <span id={`${id}-hoy`} className={cn("shrink-0 font-mono text-xs tabular-nums", lleno ? "font-semibold text-destructive" : "text-muted-foreground")} title="Generados solos hoy / tope del día">
           hoy {estado.hoy}/{estado.tope}
         </span>

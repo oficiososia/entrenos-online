@@ -90,6 +90,10 @@ export const GANCHO_DE_COMER = "Cuánto comer y beber por hora, y qué los días
 /** Lo fijo de «El tiempo y la luz» con la previsión hora a hora y el viento en el recorrido (QA 30-nov). */
 export const TEXTOS_DEL_TIEMPO = {
   se_actualiza: "La previsión se actualiza: mírala otra vez el día antes.",
+  /** Sin previsión y la carrera aún lejos: el horizonte de verdad (`R10.horizonte_prevision_dias`), no un número escrito a mano. */
+  desde_n_dias: (n: number) => `La previsión real se puede dar a partir de ${n} días antes de la carrera.`,
+  /** Sin previsión y ya dentro del horizonte (la guía se hizo antes, o la consulta no llegó). */
+  sin_consultar: "Esta guía se hizo sin la previsión real: mírala los días antes de la carrera.",
   hora_a_hora: "Hora a hora",
   pie_de_las_horas: "Entre paréntesis, las rachas; la flecha, hacia dónde sopla.",
   lluvia_de_la_hora: "La lluvia es la de la hora anterior.",

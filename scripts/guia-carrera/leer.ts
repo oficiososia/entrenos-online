@@ -16,11 +16,15 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
 import { catalogoDesdeJson, type FilaDelCatalogo } from "@/lib/preparacion-carrera/catalogo-desde-json";
 import { lugarDeFila, type LugarDelEntorno } from "@/lib/preparacion-carrera/entorno-del-informe";
-import { estructuraAprobadaDe, type EstructuraDeLaGuia, type GuiaAprobada } from "@/lib/preparacion-carrera/guia-carrera";
+import { estructuraAprobadaDe, estructuraDelBorradorDe, type EstructuraDeLaGuia, type GuiaAprobada, type GuiaEnBorrador } from "@/lib/preparacion-carrera/guia-carrera";
 import type { Logistica } from "@/lib/preparacion-carrera/logistica";
 import { COLUMNAS_INFORME, TABLAS_PREPARAR, type EntradaDelCatalogo } from "@/lib/preparacion-carrera/modelo";
-import { prepararPorReglas } from "@/lib/preparacion-carrera/motor/preparar";
-import { COLUMNAS_EXPEDIENTE, expedienteDeFila, TABLAS_MOTOR } from "@/lib/preparacion-carrera/motor/queries";
+import { leerEntradaDelCatalogo } from "@/lib/preparacion-carrera/catalogo-queries";
+import type { ClimaDelInforme } from "@/lib/preparacion-carrera/modelo";
+import { pedidoDePrevision, prepararPorReglas, type PedidoDePrevision } from "@/lib/preparacion-carrera/motor/preparar";
+import { leerEntornoDeLaCarrera } from "@/lib/preparacion-carrera/motor/queries";
+import { aplicarEnmiendas } from "@/lib/preparacion-carrera/motor/enmiendas";
+import { COLUMNAS_EXPEDIENTE, expedienteDeFila, leerEnmiendasVigentes, leerVersion, TABLAS_MOTOR } from "@/lib/preparacion-carrera/motor/queries";
 
 /* ── La base: la versión aprobada (solo SELECT) ──────────────────────────── */
 
@@ -74,6 +78,54 @@ export async function leerGuiaAprobada(sb: SupabaseClient, id: string): Promise<
   return { estructura: elegida.estructura, n: elegida.n, de: elegida.de, entregada: elegida.entregada, perfil, coachId: expediente.coach_id ?? null };
 }
 
+const POR_QUE_SIN_BORRADOR: Record<Exclude<GuiaEnBorrador, { ok: true }>["motivo"], string> = {
+  no_es_guia: "ese expediente es un informe personal, no una guía",
+  sin_borrador: "la guía no tiene un borrador abierto con contenido (¿aún generando, en error o ya aprobada?)",
+  no_es_generica: "el borrador no es de alcance genérico",
+};
+
+export interface BorradorLeido extends Omit<GuiaLeida, "de" | "entregada"> {
+  /** `MARCA_DEL_BORRADOR`: un borrador no se pinta sin ella. */
+  marca: string;
+  enmiendas: number;
+}
+
+/**
+ * `--borrador`: el borrador ABIERTO de la guía (`version_borrador`), con las
+ * enmiendas vigentes encima (`aplicarEnmiendas`, lo mismo que firmará
+ * aprobar), para revisarlo antes de aprobar. Solo SELECT; sale marcado.
+ */
+export async function leerGuiaEnBorrador(sb: SupabaseClient, id: string): Promise<BorradorLeido> {
+  if (!UUID.test(id)) throw new Error(`--informe: «${id}» no es un id`);
+  const ex = await sb.from(TABLAS_PREPARAR.informes).select(`${COLUMNAS_INFORME}, ${COLUMNAS_EXPEDIENTE}`).eq("id", id).maybeSingle();
+  if (ex.error) throw new Error(`expediente: ${ex.error.message}`);
+  if (!ex.data) throw new Error(`no hay ningún expediente con id ${id}`);
+  const expediente = expedienteDeFila(ex.data as Record<string, unknown>);
+  const n = expediente.version_borrador;
+  const v = n === null ? null : await leerVersion(sb, id, n);
+  if (v && !v.ok) throw new Error(`no se pudo leer la versión ${n}`);
+  const version = v && v.ok ? v.datos : null;
+  const elegida = estructuraDelBorradorDe(expediente, version);
+  if (!elegida.ok) throw new Error(POR_QUE_SIN_BORRADOR[elegida.motivo]);
+  const vigentes = await leerEnmiendasVigentes(sb, id);
+  if (!vigentes.ok) throw new Error("no se pudieron leer las enmiendas");
+  const { estructura, conflictos } = aplicarEnmiendas({ ...elegida.estructura, entradas_ia: version!.entradas_ia ?? ({} as never) }, vigentes.datos);
+  if (conflictos.length > 0) console.log(`  · ${conflictos.length} enmienda(s) en conflicto: no se aplican`);
+  let perfil: GuiaLeida["perfil"] = null;
+  if (expediente.coach_id) {
+    const p = await sb.from("profiles").select("display_name").eq("id", expediente.coach_id).maybeSingle();
+    if (!p.error && p.data) perfil = { display_name: typeof p.data.display_name === "string" ? p.data.display_name : null };
+  }
+  return {
+    estructura: { entradas: estructura.entradas, cifras: estructura.cifras, secciones: estructura.secciones },
+    n: elegida.n,
+    marca: elegida.marca,
+    enmiendas: vigentes.datos.length,
+    perfil,
+    coachId: expediente.coach_id ?? null,
+  };
+}
+
 /* ── Sin base: para ver el diseño ─────────────────────────────────────────── */
 
 const MUESTRA_DEL_ENTORNO = join(process.cwd(), "lib", "preparacion-carrera", "entorno-de-muestra.json");
@@ -121,4 +173,28 @@ export function estructuraDePrueba(ruta: string, clave: string | undefined, edic
   if (muestra) avisos.push(`sede, logística y ${entorno.length} lugares de entorno-de-muestra.json (los lugares son INVENTADOS)`);
   const estructura = prepararPorReglas({ carrera, alcance: "generico", respuestas: {}, adulto: null, prevision: null, entorno, hoy });
   return { estructura, avisos: [...avisos, "estructura del motor por reglas (motor/preparar.ts), SIN aprobar"] };
+}
+
+/**
+ * `--catalogo=<id>`: LO QUE SALDRÍA AL REGENERAR la guía de una carrera, sin tocar
+ * nada: la ficha y el entorno del catálogo (solo SELECT), la previsión como la pide el
+ * motor al generar (`pedidoDePrevision`: dentro del umbral y con sede; si no, lo típico
+ * del catálogo) y el motor POR REGLAS (sin IA: los textos son los de las plantillas).
+ */
+export async function estructuraDelCatalogo(
+  sb: SupabaseClient,
+  id: string,
+  hoy: string,
+  prevision: (p: PedidoDePrevision) => Promise<ClimaDelInforme | null>,
+): Promise<EstructuraDePrueba> {
+  const [c, entorno] = await Promise.all([leerEntradaDelCatalogo(sb, id), leerEntornoDeLaCarrera(sb, id)]);
+  if (!c.ok || !c.datos) throw new Error(`la carrera ${id} no está en el catálogo (o no se pudo leer)`);
+  const pedido = pedidoDePrevision(c.datos, hoy, null);
+  const clima = pedido ? await prevision(pedido).catch(() => null) : null;
+  const avisos = [
+    pedido ? (clima ? `previsión de Open-Meteo para ${pedido.fecha} (${pedido.hora ?? "sin hora"}), consultada ahora` : "dentro del umbral, pero la previsión no llegó: sale lo típico") : "fuera del umbral (o sin sede): lo típico del catálogo",
+    "estructura del motor por reglas (motor/preparar.ts), SIN IA y SIN aprobar",
+  ];
+  const estructura = prepararPorReglas({ carrera: c.datos, alcance: "generico", respuestas: {}, adulto: null, prevision: clima, entorno: entorno.ok ? entorno.datos : [], hoy });
+  return { estructura, avisos };
 }

@@ -76,6 +76,12 @@ export function fmtMargen(segundos: number): string {
 export { fmtReloj } from "./rango";
 
 const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
+/** «2026-12-13» → «diciembre»; null sin fecha legible. */
+export function mesDeLaFecha(iso: string | null | undefined): string | null {
+  const m = iso && /^\d{4}-(\d{2})-\d{2}$/.exec(iso);
+  return m ? (MESES[Number(m[1]) - 1] ?? null) : null;
+}
+
 const DIAS_SEMANA = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
 
 /** «2027-02-21» → «domingo 21 de febrero de 2027». */
@@ -90,10 +96,16 @@ export const fmtDia = (dia: number) => (dia === 0 ? "D-0" : `D${dia}`);
 
 /* ── Entrada de las reglas ───────────────────────────────────────────────── */
 
-/** El tiempo TÍPICO del mes (catálogo) como clima del informe; null si no hay. */
-export function climaTipicoDelInforme(e: Pick<EntradaDelCatalogo, "clima_tipico" | "fuentes">): ClimaDelInforme | null {
+/**
+ * El tiempo TÍPICO del mes (catálogo) como clima del informe; null si no hay. Solo el
+ * del MES DE LA CARRERA (3-dic: la media de Sevilla pasó de febrero al 13-dic): un
+ * típico guardado para otra fecha es el de otra estación, y entonces no hay típico.
+ */
+export function climaTipicoDelInforme(e: Pick<EntradaDelCatalogo, "clima_tipico" | "fuentes" | "fecha">): ClimaDelInforme | null {
   const c = e.clima_tipico;
   if (!c || (c.aire_max_c === null && c.aire_min_c === null && c.agua_c === null)) return null;
+  const mes = mesDeLaFecha(e.fecha);
+  if (mes && c.mes && c.mes.trim().toLowerCase() !== mes) return null;
   return {
     origen: "tipico",
     aire_max_c: c.aire_max_c ?? null,

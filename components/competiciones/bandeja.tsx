@@ -9,7 +9,8 @@
  * celda de dos líneas, sin origen y con versión y enmiendas juntas. Una D-
  * de 7 o menos sin entregar va en rojo, salvo si no se rehace a D-7 (una
  * guía, `sin_d7`: sus días, en neutro). «Generar» de una solicitud lanza el
- * borrador y abre la revisión. La monta `app/(app)/competiciones/page.tsx`.
+ * borrador y abre la revisión. (55) Lo que sale solo a su hora, con la hora:
+ * «Se entrega a las 14:30». La monta `app/(app)/competiciones/page.tsx`.
  */
 
 import Link from "next/link";
@@ -25,7 +26,7 @@ import type { FilaDeLaBandeja } from "@/lib/preparacion-carrera/motor/queries";
 import { estaEnElGrupo, filasDeLaBusqueda, pestanaDe, porEnviarPorCorreo, type GrupoDeLaBandeja } from "@/lib/preparacion-carrera/motor/bandeja";
 import { cn } from "@/lib/utils";
 
-import { aplicaLaD7, DESTINATARIO, FASE, GRUPO, fmtDiaCorto, fmtMomento, VIA } from "./etiquetas";
+import { aplicaLaD7, DESTINATARIO, FASE, GRUPO, fmtDiaCorto, fmtMomento, seEntregaALas, VIA } from "./etiquetas";
 
 function version(f: FilaDeLaBandeja): string {
   if (f.abierta !== null && f.vigente !== null && f.abierta !== f.vigente) return `v${f.abierta}←${f.vigente}`;
@@ -46,7 +47,7 @@ const urgente = (f: FilaDeLaBandeja) =>
 
 function varianteDeFase(f: FilaDeLaBandeja["fase"]): "default" | "secondary" | "outline" | "destructive" {
   if (f === "error") return "destructive";
-  if (f === "d7_por_revisar" || f === "en_revision" || f === "borrador" || f === "sin_revisar") return "default";
+  if (f === "d7_por_revisar" || f === "en_revision" || f === "borrador" || f === "sin_revisar" || f === "programada") return "default";
   if (f === "entregado" || f === "salio_sola") return "secondary";
   return "outline";
 }
@@ -139,7 +140,9 @@ export function Bandeja({ filas, grupo, hoy }: { filas: FilaDeLaBandeja[]; grupo
                   <td className="whitespace-nowrap px-3 py-2 tabular-nums">{fmtDiaCorto(f.carrera.fecha, hoy)}</td>
                   <td className={cn("px-3 py-2 text-right font-mono tabular-nums", urgente(f) && "font-semibold text-destructive")}>{f.dias === null ? "—" : f.dias < 0 ? "pasó" : f.dias}</td>
                   <td className="px-3 py-2">
-                    <Badge variant={varianteDeFase(f.fase)}>{FASE[f.fase]}</Badge>
+                    <Badge variant={varianteDeFase(f.fase)} data-fase={f.fase}>
+                      {f.fase === "programada" && f.entregar_a ? seEntregaALas(f.entregar_a) : FASE[f.fase]}
+                    </Badge>
                     {porEnviarPorCorreo(f) ? (
                       <Badge variant="outline" className="ml-1 border-amber-500/60 text-amber-800 dark:text-amber-300">
                         por enviar

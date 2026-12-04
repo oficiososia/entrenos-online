@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from "vitest";
 
-import { citasDeLaFuente, referenciasDeLasReglas } from "./informe";
+import { citasDeLaFuente, climaTipicoDelInforme, referenciasDeLasReglas } from "./informe";
 
 describe("citasDeLaFuente", () => {
   it("saca autor y año, no los PMID ni los DOI", () => {
@@ -24,5 +24,21 @@ describe("referenciasDeLasReglas", () => {
     for (const r of refs) expect(r).toMatch(/^[A-Z][\p{L}-]+(?: REDs)? (?:19|20)\d{2}$/u);
     expect(refs.some((r) => /^(PMID|DOI|PMC)/.test(r))).toBe(false);
     expect(refs).toContain("Cox 2010");
+  });
+});
+
+describe("climaTipicoDelInforme: lo típico es el de la FECHA de la carrera", () => {
+  const tipico = (mes: string | null) => ({ mes, aire_max_c: 17, aire_min_c: 7, aire_medio_c: 12, agua_c: null, viento_kmh: 11, humedad_pct: 78, nota: null });
+  const fuentes = { clima_tipico: "https://open-meteo.com/en/docs/historical-weather-api" };
+
+  it("el del mes de la carrera entra, con su fuente", () => {
+    expect(climaTipicoDelInforme({ fecha: "2026-12-13", clima_tipico: tipico("diciembre"), fuentes })).toMatchObject({ origen: "tipico", aire_max_c: 17, fuente: fuentes.clima_tipico });
+    expect(climaTipicoDelInforme({ fecha: null, clima_tipico: tipico("febrero"), fuentes })?.origen).toBe("tipico");
+    expect(climaTipicoDelInforme({ fecha: "2026-12-13", clima_tipico: tipico(null), fuentes })?.origen).toBe("tipico");
+  });
+
+  it("si la carrera se movió de mes (Sevilla: de febrero al 13-dic), el de la fecha vieja NO vale: sin clima, nunca el de otra estación", () => {
+    expect(climaTipicoDelInforme({ fecha: "2026-12-13", clima_tipico: tipico("febrero"), fuentes })).toBeNull();
+    expect(climaTipicoDelInforme({ fecha: "2026-12-13", clima_tipico: tipico("Diciembre"), fuentes })?.origen).toBe("tipico");
   });
 });

@@ -112,3 +112,24 @@ describe("relojSinFuente", () => {
     expect(relojSinFuente("A 5:36.", r)).toContain("5:36");
   });
 });
+
+// Batería de seguridad del 3-dic (IA-02/IA-05; era de tests/seguridad/): lecturas que no salen de los datos.
+describe("evasiones tipográficas (guion blando, anchura cero, homoglifos)", () => {
+  const datos = "60 g/h · 3:45:00 · gel · 500 ml";
+  const permitidos = numerosDe(datos);
+  it.each([
+    ["separador fino", "Toma 1 250 ml."],
+    ["exponente", "Toma 6e1 g/h."],
+    ["dígito con anchura cero", "Toma 9​0 g/h."],
+  ])("cifraSinFuente detecta (%s)", (_n, t) => {
+    expect(cifraSinFuente(t, permitidos)).not.toBeNull();
+  });
+  it.each([
+    ["cuarto de hora", "cada cuarto de hora"],
+    ["guion blando", "no­venta gramos"],
+    ["anchura cero", "no​venta gramos"],
+    ["o cirílica", "nоventa gramos"],
+  ])("numeroEnLetras detecta (%s)", (_n, t) => {
+    expect(numeroEnLetras(t, datos)).not.toBeNull();
+  });
+});

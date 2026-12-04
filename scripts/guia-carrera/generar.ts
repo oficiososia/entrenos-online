@@ -30,13 +30,22 @@
  * ninguna IA. Entregarla (que conste en el historial) es «Entregar · PDF» en
  * `/competiciones/<id>`.
  *
+ * `--borrador` (con `--informe`): pinta el BORRADOR abierto, con sus enmiendas,
+ * para revisarlo antes de aprobar; con el entrenador y su QR, y SIEMPRE con la
+ * marca «Borrador · sin aprobar · no repartir» (`estructuraDelBorradorDe`).
+ *
+ * `--catalogo=<id del catálogo>`: LO QUE SALDRÍA AL REGENERAR la guía (sin escribir ni
+ * llamar a la IA): la ficha y el entorno de la base, la previsión como la pide el motor
+ * (umbral único D8, `pedidoDePrevision`; Open-Meteo, gratis) y el motor POR REGLAS.
+ * Sale marcada «no repartir».
+ *
  * `--fichero=<json>` es solo para VER EL DISEÑO sin base: una estructura ya
  * hecha, o un fichero de datos del catálogo con `--clave` y `--edicion`, que
  * arma el motor POR REGLAS (`motor/preparar.ts`). Sale marcada «no repartir».
  *
  * USO:
  *   npx tsx --env-file=.env.local --tsconfig scripts/eval/tsconfig.json scripts/guia-carrera/generar.ts \
- *     --informe=<id> [--entrenador="Club"] [--whatsapp=+34600000000] [--correo=hola@club.es] [--contacto="por privado"] [--formulario] [--con-dias] \
+ *     --informe=<id> [--borrador] [--entrenador="Club"] [--whatsapp=+34600000000] [--correo=hola@club.es] [--contacto="por privado"] [--formulario] [--con-dias] \
  *     [--gpx=<gpx oficial>] [--fotos=<carpeta>] [--formato=movil|a4|los-dos] [--salida=<carpeta>] \
  *     [--capturas=<carpeta>] [--sin-red]
  *   `--altimetria=<perfiles.json>` toma el perfil y la línea de la pasada en seco de
@@ -64,7 +73,9 @@ import { CLAVE_EN_EXTRA, altimetriaDe, type AltimetriaDeLaCarrera } from "@/lib/
 import type { PuntoDeRuta } from "@/lib/rutas/forma-de-la-ruta";
 import { leerGpx } from "@/lib/rutas/gpx";
 
-import { clienteDeServicio, estructuraDePrueba, leerGuiaAprobada } from "./leer";
+import { previsionDeLaSede } from "@/lib/preparacion-carrera/prevision-de-la-sede";
+
+import { clienteDeServicio, estructuraDelCatalogo, estructuraDePrueba, leerGuiaAprobada, leerGuiaEnBorrador } from "./leer";
 import { pintarMapas, type PeticionDeMapa } from "./mapa";
 import { leerFotos } from "./recursos";
 import { carpetaPorDefecto, dentroDelRepo } from "./salida";
@@ -76,7 +87,7 @@ const bandera = (k: string) => process.argv.includes(`--${k}`);
 const RETIRADOS: Record<string, string> = {
   textos: "los textos a mano son enmiendas: escríbelos en la revisión de /competiciones/<id> y apruébala",
   "con-ia": "la IA va en el motor único (motor/redaccion.ts), al generar la versión en Competiciones",
-  "prueba-interna": "la previsión la pide el motor al generar (umbral único D8); el script no consulta el tiempo",
+  "prueba-interna": "la previsión la pide el motor al generar (umbral único D8); para ver la que saldría, --catalogo=<id>",
   "sin-base": "sin base, usa --fichero (solo para ver el diseño)",
 };
 
@@ -149,7 +160,9 @@ async function main(): Promise<void> {
     if (bandera(k) || arg(k) !== undefined) throw new Error(`--${k} se retiró: ${por}.`);
   }
   if (arg("formulario") !== undefined) throw new Error("--formulario ya no lleva el enlace: se arma de la dirección del entrenador en la base (pon solo --formulario)");
-  if (!!informe === !!fichero) throw new Error("Uso: --informe=<id> (la guía aprobada) o --fichero=<json> (ver el diseño); mira la cabecera del script");
+  if (bandera("borrador") && !informe) throw new Error("--borrador va con --informe=<id> (el borrador abierto de esa guía)");
+  const catalogo = arg("catalogo");
+  if ([informe, fichero, catalogo].filter(Boolean).length !== 1) throw new Error("Uso: --informe=<id> (la guía aprobada), --catalogo=<id> (lo que saldría al regenerar) o --fichero=<json> (ver el diseño); mira la cabecera del script");
   const salida = resolve(arg("salida") ?? carpetaPorDefecto());
   if (dentroDelRepo(salida)) throw new Error(`--salida está dentro del repo (${salida}): los PDF van fuera`);
   const sinRed = bandera("sin-red");
@@ -163,13 +176,27 @@ async function main(): Promise<void> {
   let coachId: string | null = null;
   let marcaDePrueba: string | null = null;
   let etiqueta: string;
-  if (informe) {
+  if (informe && bandera("borrador")) {
+    const b = await leerGuiaEnBorrador(clienteDeServicio(), informe);
+    estructura = b.estructura;
+    perfil = b.perfil;
+    coachId = b.coachId;
+    marcaDePrueba = b.marca;
+    etiqueta = `v${b.n}-borrador`;
+    console.log(`versión ${b.n} (BORRADOR, sin aprobar${b.enmiendas ? `, ${b.enmiendas} enmienda(s) encima` : ""}): marcada «${b.marca}»`);
+  } else if (informe) {
     const g = await leerGuiaAprobada(clienteDeServicio(), informe);
     estructura = g.estructura;
     perfil = g.perfil;
     coachId = g.coachId;
     etiqueta = `v${g.n}`;
     console.log(`versión ${g.n} ${g.de === "fila" ? "(la entregada, de la fila)" : g.entregada ? "(entregada)" : "(aprobada, sin entregar)"}`);
+  } else if (catalogo) {
+    const p = await estructuraDelCatalogo(clienteDeServicio(), catalogo, hoy, previsionDeLaSede(new Date()));
+    estructura = p.estructura;
+    marcaDePrueba = MARCA_DE_PRUEBA;
+    etiqueta = "regenerada";
+    for (const a of p.avisos) console.log(`  · ${a}`);
   } else {
     const p = estructuraDePrueba(resolve(fichero!), arg("clave"), Number(arg("edicion") ?? ""), hoy);
     estructura = p.estructura;
@@ -259,7 +286,8 @@ async function main(): Promise<void> {
     await navegador.close();
   }
   console.log(`\n${hechos.map((h) => `→ ${h}`).join("\n")}`);
-  if (informe) console.log(`\nPara que conste como entregada: «Entregar · PDF» en /competiciones/${informe}.`);
+  if (informe && bandera("borrador")) console.log(`\nEs un borrador: apruébalo en /competiciones/${informe} y vuelve a pintarlo sin --borrador para repartirlo.`);
+  else if (informe) console.log(`\nPara que conste como entregada: «Entregar · PDF» en /competiciones/${informe}.`);
 }
 
 main().catch((x) => {

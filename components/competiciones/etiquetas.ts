@@ -39,6 +39,8 @@ export const FASE: Record<FaseDeLaBandeja, string> = {
   entregado: "Entregado",
   salio_sola: "Salió sola",
   sin_revisar: "Entregado automáticamente · sin revisar",
+  // (55) Sin la hora (la base aún sin la 55 en ese punto); con ella, `seEntregaALas`.
+  programada: "Se entrega sola",
   rechazado: "Rechazado",
 };
 
@@ -365,4 +367,20 @@ export function fmtDiaCorto(fecha: string | null | undefined, hoy: string): stri
   if (Number.isNaN(d.getTime())) return "—";
   const conAnio = fecha.slice(0, 4) !== hoy.slice(0, 4);
   return new Intl.DateTimeFormat("es-ES", { day: "numeric", month: "short", ...(conAnio ? { year: "numeric" } : {}), timeZone: "UTC" }).format(d);
+}
+
+/** «14:30», en hora de Madrid (la de la entrega programada; «—» si no hay). */
+export function fmtHora(iso: string | null | undefined): string {
+  if (!iso) return "—";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "—";
+  return new Intl.DateTimeFormat("es-ES", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Madrid" }).format(d);
+}
+
+/** (55) «Se entrega a las 14:30» (si no es hoy en Madrid, con el día: «Se entrega el 4 dic a las 09:10»). */
+export function seEntregaALas(iso: string, ahora: Date = new Date()): string {
+  const dia = (d: Date) => new Intl.DateTimeFormat("es-ES", { day: "numeric", month: "short", timeZone: "Europe/Madrid" }).format(d);
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return FASE.programada;
+  return dia(d) === dia(ahora) ? `Se entrega a las ${fmtHora(iso)}` : `Se entrega el ${dia(d)} a las ${fmtHora(iso)}`;
 }

@@ -1,0 +1,40 @@
+{
+ "variante": "ii-correo",
+ "nota": "secreto + proveedor de correo falso (solo activa la casilla; Nexo no envia correo)",
+ "inicio": "2026-12-03T22:08:57.267Z",
+ "I": {
+  "casos": {
+   "base (Host localhost)": {
+    "status": 200,
+    "redirect": "/preparar/mis-datos/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa;replace",
+    "guardoAviso": true,
+    "enlaceCifrado": "http://localhost:3401/preparar/mis-datos/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "correoEnClaroALaBase": "victima@example.com"
+   },
+   "X-Forwarded-Host + Origin = evil.example (+proto https)": {
+    "status": 200,
+    "redirect": "/preparar/mis-datos/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa;replace",
+    "guardoAviso": true,
+    "enlaceCifrado": "https://evil.example/preparar/mis-datos/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "correoEnClaroALaBase": "victima@example.com"
+   },
+   "X-Forwarded-Host evil SIN cambiar Origin": {
+    "status": 500,
+    "redirect": null,
+    "guardoAviso": false,
+    "enlaceCifrado": null,
+    "correoEnClaroALaBase": null
+   },
+   "Host: evil.example + Origin evil": {
+    "status": 200,
+    "redirect": "/preparar/mis-datos/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa;replace",
+    "guardoAviso": false,
+    "enlaceCifrado": null,
+    "correoEnClaroALaBase": null
+   }
+  },
+  "paginaMuestraCampoCorreo": false
+ },
+ "logNexo": "C:/Users/migue/AppData/Local/Temp/claude/8af7fa85a8a1a8db/7d9f545c-e2c6-4bdf-8f09-c33dc2e9e555/scratchpad/logs/nexo-ii-correo.log",
+ "fin": "2026-12-03T22:09:05.580Z"
+}

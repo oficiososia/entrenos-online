@@ -11,8 +11,9 @@ import { requireCoachPage } from "@/lib/auth";
 import { athleteAppUrl } from "@/lib/intervals/oauth";
 import { leerFormularioDelEntrenador } from "@/lib/preparacion-carrera/formulario-del-entrenador";
 import { todayIso } from "@/lib/periodization/utils";
+import { leerProgramadas } from "@/lib/preparacion-carrera/motor/programadas";
 import { leerBandeja } from "@/lib/preparacion-carrera/motor/queries";
-import { cuentasPorGrupo, type GrupoDeLaBandeja } from "@/lib/preparacion-carrera/motor/bandeja";
+import { conLasProgramadas, cuentasPorGrupo, type GrupoDeLaBandeja } from "@/lib/preparacion-carrera/motor/bandeja";
 import { createClient } from "@/lib/supabase/server";
 
 /**
@@ -32,9 +33,11 @@ export default async function CompeticionesPage({ searchParams }: { searchParams
   const pedida = Array.isArray(raw.vista) ? raw.vista[0] : raw.vista;
   const hoy = todayIso();
   const supabase = await createClient();
+  // (55) Primero, al día: lo que ya estaba en hora se entrega (la base) y lo que sigue programado trae su hora.
+  const programadas = await leerProgramadas(supabase);
   // (52) Su enlace público y «Generar y entregar al recibir»: sin formulario (o sin la 52 en la base), no sale.
   const [r, formulario] = await Promise.all([leerBandeja(supabase, hoy), leerFormularioDelEntrenador(supabase, user.id)]);
-  const filas = r.ok ? r.datos : [];
+  const filas = r.ok ? conLasProgramadas(r.datos, programadas) : [];
   const cuentas = cuentasPorGrupo(filas);
   const grupo: GrupoDeLaBandeja = GRUPOS.includes(pedida as GrupoDeLaBandeja)
     ? (pedida as GrupoDeLaBandeja)

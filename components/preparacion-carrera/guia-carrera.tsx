@@ -772,10 +772,12 @@ function HojaTiempo({ guia }: { guia: GuiaDeCarrera }) {
               ))}
             </div>
           )}
-          {!prevision && (
+          {g.tiempo.sin_prevision && (
             <p className="tiempo-nota">
-              <Clock size={13} strokeWidth={2.25} /> La previsión real se puede
-              dar a partir de 16 días antes de la carrera.
+              <Clock size={13} strokeWidth={2.25} />{" "}
+              {g.tiempo.sin_prevision === "lejos"
+                ? TEXTOS_DEL_TIEMPO.desde_n_dias(g.tiempo.horizonte_dias)
+                : TEXTOS_DEL_TIEMPO.sin_consultar}
             </p>
           )}
           {prevision && (

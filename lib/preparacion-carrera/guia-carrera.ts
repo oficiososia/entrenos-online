@@ -188,6 +188,14 @@ export interface TiempoDeLaGuia {
   dias_hasta: number | null;
   /** La previsión hora a hora (de la primera salida a la última llegada típica); vacía con lo típico del mes. */
   horas: HoraDelClima[];
+  /** Desde cuántos días antes se da la previsión (`R10.horizonte_prevision_dias`, el umbral único D8). */
+  horizonte_dias: number;
+  /**
+   * Sin previsión, por qué: `lejos` (la carrera, el día que se pinta, está a más del
+   * horizonte: «a partir de N días») o `sin_consultar` (ya dentro, pero la versión se hizo
+   * sin ella: generada antes o la consulta no llegó). Con previsión, null.
+   */
+  sin_prevision: "lejos" | "sin_consultar" | null;
 }
 
 /** Las hojas que el entrenador puede ocultar (sus secciones de `SECCIONES` con `visible: false`). */
@@ -619,8 +627,7 @@ function estructuraDe(v: { entradas?: unknown; cifras?: unknown; secciones?: unk
  * (`estado = listo`). Un borrador nunca se pinta. Solo guías (`tipo = guia`,
  * alcance genérico): un informe personal lleva datos de alguien.
  */
-export function estructuraAprobadaDe(e: ExpedienteDeLaGuia, versiones: readonly VersionDeLaGuia[]): GuiaAprobada {
-  if (e.tipo !== "guia") return { ok: false, motivo: "no_es_guia" };
+export function estructuraAprobadaDe(e: ExpedienteDeLaGuia, versiones: readonly VersionDeLaGuia[]): GuiaAprobada {  if (e.tipo !== "guia") return { ok: false, motivo: "no_es_guia" };
   let elegida: GuiaAprobada | null = null;
   const v = [...versiones].sort((a, b) => b.n - a.n).find((x) => (x.estado === "aprobada" || x.estado === "entregada") && x.final);
   const deVersion = v?.final ? estructuraDe(v.final) : null;
@@ -632,6 +639,38 @@ export function estructuraAprobadaDe(e: ExpedienteDeLaGuia, versiones: readonly 
   if (!elegida) return { ok: false, motivo: "sin_aprobar" };
   if (elegida.ok && (elegida.estructura.entradas.alcance ?? "personal") !== "generico") return { ok: false, motivo: "no_es_generica" };
   return elegida;
+}
+
+/** La marca que lleva SIEMPRE un borrador pintado (`--borrador`): no es lo aprobado. */
+export const MARCA_DEL_BORRADOR = "Borrador · sin aprobar · no repartir";
+
+/** El borrador abierto de una guía: su contenido tal como lo guardó el motor (sin `final`). */
+export interface BorradorDeLaGuia {
+  n: number;
+  estado: string;
+  entradas: unknown;
+  cifras: unknown;
+  secciones: unknown;
+}
+
+export type GuiaEnBorrador =
+  | { ok: true; estructura: EstructuraDeLaGuia; n: number; marca: typeof MARCA_DEL_BORRADOR }
+  | { ok: false; motivo: "no_es_guia" | "sin_borrador" | "no_es_generica" };
+
+/**
+ * PARA REVISARLA ANTES DE APROBAR (`generar.ts --borrador`): el borrador abierto
+ * (`borrador` o `en_revision`, con contenido) de una guía, con las enmiendas
+ * vigentes ya encima (eso lo hace quien llama, con `aplicarEnmiendas`). Sale
+ * SIEMPRE con `MARCA_DEL_BORRADOR`: el tipo no deja pintarlo sin ella. No es la
+ * excepción a D7 (`estructuraAprobadaDe`): es una prueba que no se reparte.
+ */
+export function estructuraDelBorradorDe(e: Pick<ExpedienteDeLaGuia, "tipo">, v: BorradorDeLaGuia | null): GuiaEnBorrador {
+  if (e.tipo !== "guia") return { ok: false, motivo: "no_es_guia" };
+  if (!v || (v.estado !== "borrador" && v.estado !== "en_revision")) return { ok: false, motivo: "sin_borrador" };
+  const estructura = estructuraDe(v);
+  if (!estructura) return { ok: false, motivo: "sin_borrador" };
+  if ((estructura.entradas.alcance ?? "personal") !== "generico") return { ok: false, motivo: "no_es_generica" };
+  return { ok: true, estructura, n: v.n, marca: MARCA_DEL_BORRADOR };
 }
 
 /**
@@ -779,6 +818,7 @@ export function guiaDeLaCarrera(s: EstructuraDeLaGuia, o: OpcionesDeLaGuia): Gui
   });
 
   const faltan = foto.fecha ? diasEntre(o.hoy, foto.fecha) : null;
+  const horizonte = parametrosCon(s.entradas.parametros ?? null).R10.horizonte_prevision_dias.valor;
   const consultada = clima?.origen === "prevision" && clima.consultado_at ? clima.consultado_at.slice(0, 10) : null;
   const vueltas = c.rasgos?.vueltas ?? null;
   const conGeles = todosLosPuestos.filter((p) => p.clases.includes("gel"));
@@ -849,6 +889,8 @@ export function guiaDeLaCarrera(s: EstructuraDeLaGuia, o: OpcionesDeLaGuia): Gui
       clima,
       dias_hasta: consultada && foto.fecha ? diasEntre(consultada, foto.fecha) : faltan,
       horas: horasDelTiempo,
+      horizonte_dias: horizonte,
+      sin_prevision: clima?.origen === "prevision" || (faltan !== null && faltan < 0) ? null : faltan !== null && faltan <= horizonte ? "sin_consultar" : "lejos",
     },
     luz,
     duracion_tipica_min: c.duracion_estimada_min,

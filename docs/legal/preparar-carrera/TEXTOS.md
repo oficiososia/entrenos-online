@@ -122,6 +122,21 @@ de 72 horas sin confirmar y de «correos comerciales»).*
 Con esta variante, la casilla de las condiciones (§1.2) se guarda con la versión
 `pc-cond-auto-borrador-2026-12-02.1` (desde el 3-dic, `pc-cond-auto-borrador-2026-12-03.1`; mismo texto): la base solo entrega sin revisar con una `pc-cond-auto-…`.
 
+**(55, 3-dic) Con la entrega CON RETRASO** (`retraso_entrega_automatica_min` > 0, lo normal desde
+la 55): en la variante de «Para qué», «te llega en unos minutos **sin que él lo haya revisado**;
+puede revisarlo después…» pasa a «te llega **a la hora que te decimos al pedirlo**, **sin que él lo
+haya revisado**; hasta esa hora puede revisarlo o pararlo, y después mandarte otra versión.» El
+número de minutos **no** va en el texto (lo dice su enlace). Versión
+`pc-cond-auto-borrador-2026-12-03.2` (`VALIDACION-DATOS.md` §16.1).
+
+**(55) La frase del correo** (solo con la casilla (a) a la vista, es decir, con Resend
+configurado; si no, nada cambia): en la corta, «Tu correo, solo si nos lo das para avisarte cuando
+esté listo: un único correo con tu enlace, y lo borramos al enviarlo.»; en la completa, lo mismo
+más «Solo con 18 años o más; no lo usamos para nada más.», Resend en «Quién más los trata» («…y,
+si nos das tu correo para el aviso, el envío de correo de Resend…») y en «Cuánto tiempo» «El correo
+del aviso: hasta enviarlo (o antes, si lo quitas desde tu enlace).». La versión de la casilla lleva
+entonces **`-c`** al final (`versionDeLaCasillaDeCondiciones`; §16.2).
+
 La fila «Para qué» lleva la frase del correo **solo** cuando exista la casilla (a), que hoy no se
 muestra (`VALIDACION-DATOS.md` §12.2). Resend no se nombra mientras no reciba datos (§12.7).
 Las frases {Con «mi hotel»} van **solo** con `HOTEL_EN_EL_FORMULARIO_PUBLICO` encendido (lo está
@@ -303,6 +318,29 @@ enlace personal ni nada del plan (si el correo fuera de otro, que no lo abra;
 
 *El cuerpo no repite cifras del informe ni lleva el PDF adjunto (`CHECKLIST.md` H-05).*
 
+### 2.2 bis «Ya está listo» (55, 3-dic; solo 18+ y solo con Resend configurado)
+
+*El único correo que hoy puede salir, a quien marcó «Avísame por correo cuando esté listo: un solo
+correo con mi enlace, y borras mi correo al enviarlo.» Uno, cuando el plan ya está en su enlace
+(lo entregue el sistema a su hora o el entrenador), y el correo se borra. Servicio, no comercial
+(LSSI anexo f). `correoDeAvisoListo` (`lib/preparacion-carrera/correo.ts`, ESPEJO).*
+
+> **Asunto:** Tu plan está listo
+>
+> Tu plan para {carrera} ya está listo:
+> {su enlace personal}
+>
+> Es tu enlace personal: guárdalo. Con él ves tu plan y tus datos, y puedes borrarlos cuando
+> quieras.
+>
+> Te escribo porque me pediste que te avisara. Ya he borrado tu correo: no te escribiré más por esto.
+>
+> —
+> {entrenador} · Privacidad: {/privacidad#preparar-carrera}
+
+*Sin cifras del plan (H-05), sin ofertas (C-08), asunto sin la carrera. Lleva el enlace personal
+a propósito (cambia §12.2(2): VALIDACION-DATOS §16.1, con sus condiciones).*
+
 ### 2.3 Actualización D-7
 
 > **Asunto:** Tu informe de {carrera}, actualizado con el tiempo
@@ -341,6 +379,20 @@ minutos tras pedir): **«Estoy preparando tu plan…»**, con «Aparecerá aquí
 de «{entrenador} lo ha revisado el {fecha}», **«Este plan se ha generado automáticamente y tu
 entrenador aún no lo ha revisado.»** (`TEXTO_SIN_REVISAR`), que el PDF repite en «Antes de usar» y
 en el cierre, donde iba «Lo he revisado y aprobado yo…».
+
+**Con la entrega CON RETRASO (55, 3-dic).** Mientras espera su hora, el título es **«Tu plan estará
+listo hacia las {HH:MM}»** (u «el {día} hacia las {HH:MM}»; «Pedido.» delante si es recién pedida), con
+«Aparecerá aquí, en esta página, sin que {entrenador} lo haya revisado todavía. Para no perderlo:» y
+los recordatorios, que **no guardan nada**: **[Envíatelo por WhatsApp]** (`wa.me/?text=`, sin número:
+«Mi plan para {carrera}: {enlace}») y **[Recuérdamelo]** (un .ics de 15 minutos a esa hora con el
+enlace, hecho en el navegador). Dentro de Instagram, Facebook o TikTok, una línea más: **«Ábrelo en
+Safari para no perderlo.» [Copiar enlace]** (iPhone) o **«Ábrelo en Chrome para no perderlo.» [Abrir
+en Chrome]** (Android). En «Cómo va», el paso 2: «Listo hacia las {HH:MM}» — «Se prepara con tus
+respuestas y llega aquí a esa hora, sin revisar. {entrenador} puede revisarlo antes o después.» Con
+el aviso por correo pedido: «Te aviso en {a•••@dominio} cuando esté listo. **[Quitar]**» (hecho:
+«Hecho: no te avisaré por correo y he borrado tu correo.»), y en «Guarda esta página», en vez de «No
+te la mandamos por correo…», «Te la mandamos una vez por correo cuando esté listo y borramos tu
+correo. Aparte de eso no podemos recuperarla…». A su hora la página se vuelve a pedir sola.
 
 «Borrar todo» pide confirmación; borra la petición, el plan y el contacto de Avisos de Nexo
 (si no estaba verificado, se borra sin más; si lo estaba, la huella del correo pasa a la lista
@@ -486,9 +538,9 @@ frase, la del medio (un sitio: la misma constante, no una segunda línea):
 **Atribución** (CB14): la de §4.7, también en la pantalla de la biblioteca del entrenador. Siempre «gramos
 aproximados; manda la etiqueta».
 
-{Solo si Pablo firma la licencia y marca que se le cite en el informe (cláusula 4 de `LICENCIA-PABLO.md`), al pie:
-«Nombres en español de los alimentos: {como diga la carta}». **Nunca** con «nutricionista», «dietista» ni
-«experto en nutrición». Sin licencia firmada, los nombres son nuestros y no se cita a nadie.}
+{Solo si el equipo decide citar a Pablo (cotitular; los nombres son trabajo del propio equipo (Pablo, cotitular), sin licencia aparte), al pie:
+«Nombres en español de los alimentos: {como se acuerde}». **Nunca** con «nutricionista», «dietista» ni
+«experto en nutrición». Si no se decide, no se cita a nadie.}
 
 **Después de meta** (R13; texto fijado por A7, 3-dic, tras `docs/investigacion/despues-de-meta-evidencia.md`;
 lo pinta `seccionDespuesDeMeta` en `informe.ts`; «primera hora» y «8» salen de `R13.ventana_min` y

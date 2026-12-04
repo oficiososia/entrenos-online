@@ -827,3 +827,77 @@ del deber de informar* (la tabla de información básica).
 
 **Conclusión: se sostiene.** Lo que queda: que el abogado mire la capa corta con el resto (⚖️ AB-11);
 la versión de las casillas sigue diciendo «borrador».
+
+## 16. Interruptor general, entrega con retraso y aviso «ya está listo» por correo (3-dic-2026, migración 55)
+
+**Las decisiones del dueño (3-dic).** El enlace público se comparte en una historia de Instagram y
+la gente lo abre en el navegador de la app y pierde la página. (1) Un **interruptor general** del
+dueño enciende «Generar y entregar al recibir» (§14) para todos los entrenadores; cada uno puede
+apagar el suyo y **su apagado manda**; los menores siempre esperan. (2) El plan se genera y se
+valida al momento, pero se **entrega con retraso** (`retraso_entrega_automatica_min`, 120 por
+defecto, 0–1440): mientras, el entrenador lo ve en «Por revisar» («Se entrega a las HH:MM»), puede
+**detenerlo** o editarlo y aprobarlo ya. La entrega es **perezosa** y la decide la base cuando
+alguien mira (el enlace, la bandeja, el barrido). (3) En el enlace, tres recordatorios que **no
+guardan nada**: un .ics hecho en el navegador, «Envíatelo por WhatsApp» (`wa.me` sin número) y,
+dentro de Instagram/Facebook/TikTok, «Ábrelo en Safari/Chrome». (4) Un **correo opcional** solo
+para avisar «Tu plan está listo» con su enlace, por Resend, **apagado** mientras no estén
+`RESEND_API_KEY` y `CORREO_REMITENTE`.
+
+### Fuentes leídas hoy (3-dic)
+
+RGPD arts. 5.1.a, 5.1.b, 5.1.c, 5.1.e, 5.1.f, 6.1.b, 7.1, 12.1, 13, 25, 28.3.a, 32 (texto del DO en
+el BOE, DOUE-L-2016-80807, **sin reformas en vigor**: el ómnibus sigue en trílogo, como en §0);
+LOPDGDD arts. 7 y 11 (consolidada, última actualización 27-12-2025, como en §12); LSSI arts. 20, 21
+y anexo f) (consolidada, última actualización 23-01-2025, como en §8 y §12). Una cita: LSSI anexo f),
+la comunicación comercial es la «destinada a la promoción, directa o indirecta, de la imagen o de los
+bienes o servicios de una empresa».
+
+### 16.1 Veredictos
+
+| Norma | Veredicto | Por qué y lo conservador que se elige |
+|---|---|---|
+| **28.3.a** (el encargado, solo con instrucciones del responsable) — el **interruptor general** | **OK con condiciones** | El responsable de cada formulario es su entrenador (§3); la plataforma es encargada. Un valor **por defecto** que él ve («general» junto a su interruptor) y cambia cuando quiera es una configuración suya (cláusula 3 del encargo: «según este texto y lo que configures»), no un fin propio de la plataforma. Condiciones: (1) **su apagado manda**, también si apaga lo que venía del general (la base apunta la hora siempre: `entrega_al_recibir_activa`); (2) **avisar a cada entrenador antes de encender el general** (o al darle de alta), como pide la cláusula 3 por lealtad; hoy hay **un** formulario (Borja) y ya lo tenía encendido por su elección: encender el general no cambia nada para nadie hoy; (3) los menores, nunca (§14). |
+| **5.1.a y 13** (la primera capa) — el **retraso** | **Obliga a cambiar el texto y la versión** | «Te llega en unos minutos» deja de ser cierto. Con retraso, la variante de «Para qué» dice que llega «**a la hora que te decimos al pedirlo**, sin que él lo haya revisado; hasta esa hora puede revisarlo o pararlo». Texto **genérico a propósito**: el número exacto de minutos no entra en el texto (lo enseña su enlace al pedir), así un cambio del parámetro no cambia lo que se informó. Versión **`pc-cond-auto-borrador-2026-12-03.2`** (`versionDeLaCasillaDeCondiciones`), que la base sigue aceptando (`pc-cond-auto-%`). La política sube a **`privacidad-2026-12-03.1`** (punto 14); `terminos` **no** (§14.4). |
+| **22** (decisión automatizada) | **No aplica** (como §14.1) | El retraso añade intervención humana posible **antes** de que llegue. |
+| **5.1.c y 25** (minimización) — los **recordatorios** | **OK** | El .ics se hace en el navegador (sin servidor), WhatsApp recibe solo lo que la persona decide mandar (sin número nuestro), la detección de la app lee el agente de usuario **en su navegador** y no se registra: **ningún dato nuevo**, ni cookies, ni analítica. No sube ninguna versión (§13.9: transparencia sin destinatario nuestro). |
+| **6.1.b** (base) — el **correo del aviso** | **OK** | Lo pide la persona como parte del servicio («avísame cuando esté listo»). Opcional y con casilla propia. |
+| **5.1.c y 5.1.e** (lo justo, lo justo el tiempo) — el correo | **OK, mejor que §12.2** | Se guarda **solo** para ese aviso, **aparte** de la petición (`private.informes_avisos_listo`; `peticiones_informe.email` queda con el relleno: el `p_aviso_por_correo` de la 41 se deja de usar) y se **borra al enviarlo**, al quitarlo desde el enlace, al verlo ella ya listo, a los tres fallos o con la petición (cascada), lo que llegue antes. El tope de 3 al día por correo (S-06) también cuenta aquí. |
+| **5.1.f y 32** (seguridad) — **el enlace dentro del correo** | **OK con condiciones; cambia §12.2(2)** | §12.2 pidió el aviso **sin** el enlace personal, por si el correo era de otro. El dueño lo pide **con** el enlace, y sin él el aviso no sirve para lo que se quiere (recuperar la página perdida en Instagram). Se acepta porque el riesgo queda **bajo** con: (1) **solo 18+** (la base devuelve `menor`; el formulario no enseña la casilla a 14-17); (2) el correo lo **escribe la propia persona** y su enlace le **enseña a qué correo va** («Te aviso en a•••@gmail.com · Quitar») durante la espera; (3) **un solo** correo, sin cifras del plan ni datos de salud, asunto sin la carrera; (4) correo **y** enlace **cifrados** (AES-256-GCM, clave derivada del secreto que solo tienen los servidores): la base sigue sin ver la ficha en claro (§12.1); (5) el tope por correo. Lo que **no** se acepta: mandarlo a menores, mandarlo más de una vez o guardarlo después. |
+| **LSSI 20 y 21** | **No aplica el 21** | Es un aviso del servicio que la persona pide, sin promoción (anexo f): **no es comercial**. Sin ofertas, sin «Avisos de Nexo», sin enlaces a otros servicios. El remitente identificado (LSSI 20, buena práctica): `CORREO_REMITENTE` con nombre y el pie con el entrenador y la política. |
+| **13 y 28** (Resend) | **OK al activarlo, no antes** | Resend pasa a recibir datos (correo y enlace) **solo** con las dos variables puestas: hasta entonces no se nombra (§12.7). Al activarlo: su DPA, la base de la transferencia a EE. UU. (DPF o cláusulas tipo **[VERIFICAR]**), el aviso de **15 días** a los entrenadores (cláusula 6 del encargo; ya está en su lista «cuando se active»), y la primera capa y la política lo nombran **solas** (abajo). |
+
+### 16.2 La versión sube sola cuando el campo se enseña (el mecanismo)
+
+Un solo interruptor de verdad: `enviadorDelEntorno().real` (`correo.ts`, ESPEJO), que es `true`
+**solo** con `RESEND_API_KEY` y `CORREO_REMITENTE` válidas. De él cuelga todo lo visible, en los
+dos sentidos: (1) el formulario enseña la casilla «Avísame por correo…» (y solo a 18+); (2) la capa
+corta y la completa añaden la frase del correo, Resend en «Quién más» y el plazo en «Cuánto
+tiempo»; (3) la casilla de las condiciones se guarda con **`-c`** al final de su versión
+(`versionDeLaCasillaDeCondiciones`: p. ej. `pc-cond-auto-borrador-2026-12-03.2-c`), porque la
+información básica que dice haber leído es otra (5.2, 7.1); (4) la política añade su párrafo y a
+Resend en el punto 6, y su versión lleva **`-c`** (`privacidad-2026-12-03.1-c`). **Sin las
+variables no cambia ni una coma ni una versión**; el día que el dueño las pone (y redespliega), todo
+sube a la vez, sin tocar código. Probado: `lib/preparacion-carrera/aviso-listo.test.ts`,
+`components/preparacion-carrera/recordatorios-del-plan.test.tsx`, `app/privacidad/page.test.tsx`
+(Nexo).
+
+### 16.3 Lo que queda
+
+- **R-29** (contenido sin revisar) baja de **bajo-medio** a **bajo** con el retraso (el entrenador
+  puede pararlo antes); con el general encendido para gente de verdad, mirar «Por revisar» a diario
+  sigue siendo lo conservador. **R-30** nuevo (el enlace en un correo mal escrito): **bajo**, con las
+  condiciones de §16.1.
+- La marca de IA legible por máquina en el PDF (§7), pendiente como antes.
+
+### 16.4 Para activar el correo (el dueño, en este orden)
+
+1. Dominio propio con SPF, DKIM y DMARC en Resend (cuenta gratuita: 3.000 correos/mes, 100/día).
+2. DPA de Resend aceptado y guardado; la transferencia apuntada en REGISTRO §3 (J-04).
+3. Aviso a los entrenadores con 15 días (cláusula 6 del encargo).
+4. En **las dos** apps de Vercel: `RESEND_API_KEY` y `CORREO_REMITENTE` («Nombre <avisos@dominio>»);
+   redesplegar. Desde ese despliegue, el campo se ve y las versiones llevan `-c`.
+5. En Supabase (SQL Editor): los dos secretos en Vault (`preparar_carrera_firma` = el mismo valor
+   que `PREPARAR_CARRERA_DB_SECRET`; `preparar_carrera_url` = la dirección de la app del
+   entrenador) y después `docs/entregables/aplicar-en-supabase/55b-programador-aviso-listo.sql`
+   (instala pg_cron y pg_net y programa el barrido cada 5 minutos, gratis; sin él, el aviso solo
+   sale con el cron diario de las 5:15 UTC).

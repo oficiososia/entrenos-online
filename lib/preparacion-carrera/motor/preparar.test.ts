@@ -6,7 +6,7 @@ import ENTORNO from "../entorno-de-muestra.json";
 import { lugarDeFila, type LugarDelEntorno } from "../entorno-del-informe";
 import { entradaDelCatalogoDeFila, type ClimaDelInforme, type EntradaDelCatalogo } from "../modelo";
 import { PARAMETROS_POR_DEFECTO } from "../reglas";
-import { alcanceDe, conLaBiblioteca, copiaDeLaBiblioteca, MOTOR_VERSION, preparar, prepararPorReglas, productosResueltos, usaPrevision, type EntradasDelMotor } from "./preparar";
+import { alcanceDe, conLaBiblioteca, copiaDeLaBiblioteca, MOTOR_VERSION, pedidoDePrevision, preparar, prepararPorReglas, productosResueltos, usaPrevision, type EntradasDelMotor } from "./preparar";
 import type { Redactor } from "./redaccion";
 import { CATALOGO_DE_MUESTRA, carreraConGeles, ID_CITRICO_CARRERA, ID_GEL, ID_GEL_CAFEINA, ID_NARANJA_CARRERA, ID_SIN_VERIFICAR, RESPUESTAS_CON_TOMAS } from "./tomas-de-muestra";
 
@@ -38,11 +38,20 @@ describe("el destinatario y el umbral de la previsión (D8)", () => {
     expect(alcanceDe({ tipo: "externo", etiqueta: "Pedro" })).toBe("personal");
   });
 
-  it("siete días para todo: a D-7 sí, a D-8 no, y nunca después de la carrera", () => {
+  it("lo que cubre entera la previsión por horas (15 días): a D-15 sí, a D-16 no, y nunca después de la carrera", () => {
     expect(usaPrevision("2027-02-21", "2027-02-14")).toBe(true);
-    expect(usaPrevision("2027-02-21", "2027-02-13")).toBe(false);
+    expect(usaPrevision("2027-02-21", "2027-02-06")).toBe(true);
+    expect(usaPrevision("2027-02-21", "2027-02-05")).toBe(false);
     expect(usaPrevision("2027-02-21", "2027-02-22")).toBe(false);
     expect(usaPrevision(null, "2027-02-14")).toBe(false);
+  });
+
+  it("3-dic: la media de Sevilla del 13-dic (a D-10) ya va con la previsión, y le pide las horas de su ventana", () => {
+    expect(usaPrevision("2026-12-13", "2026-12-03")).toBe(true);
+    const sede = { fecha: "2026-12-13", hora_salida: "09:00", lat: 37.39, lon: -5.99, logistica: null };
+    expect(pedidoDePrevision(sede, "2026-12-03", null)).toEqual({ lat: 37.39, lon: -5.99, fecha: "2026-12-13", hora: "09:00", duracionMin: null });
+    expect(pedidoDePrevision({ ...sede, lat: null }, "2026-12-03", null)).toBeNull();
+    expect(pedidoDePrevision(sede, "2026-11-20", null)).toBeNull();
   });
 
   it("un informe pedido a D-5 sale ya con la previsión; uno lejano, con lo típico aunque llegue una", () => {

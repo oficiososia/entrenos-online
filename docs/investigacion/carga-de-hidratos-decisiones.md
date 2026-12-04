@@ -60,6 +60,8 @@ para leer** en el scratchpad de la sesión, sin los textos completos de los pape
 delegación» ([`ANALISIS-PAQUETE-PABLO.md`](../specs/nutricion/ANALISIS-PAQUETE-PABLO.md) §0). Por eso aquí su paquete
 vale como **índice de fuentes con cita literal**, no como autoridad (AB-15). Cada número que entra lleva la fuente
 **primaria** que él cita, nunca «lo dice Pablo».
+Su paquete es trabajo del propio equipo (Pablo, cotitular, 3-dic): no necesita licencia; se mantienen las licencias de las fuentes
+externas que compiló (BEDCA, AESAN por escrito; USDA, CC0; Open Food Facts, ODbL).
 
 ### 1.2 Lo que dice su regla y lo que hace su motor
 

@@ -1,0 +1,1107 @@
+{
+ "variante": "i",
+ "nota": "sin secreto",
+ "inicio": "2026-12-03T22:07:43.759Z",
+ "A": {
+  "rutas": {
+   "/preparar": {
+    "GET": {
+     "status": 404,
+     "ctype": "text/plain",
+     "bytes": 9,
+     "ui404": false,
+     "textoNotFound": true,
+     "loc": null,
+     "cache": "no-store"
+    },
+    "POST": null
+   },
+   "/preparar/": {
+    "GET": {
+     "status": 308,
+     "ctype": "",
+     "bytes": 9,
+     "ui404": false,
+     "textoNotFound": false,
+     "loc": "/preparar",
+     "cache": null
+    },
+    "POST": null
+   },
+   "/preparar/borja/maraton-sevilla": {
+    "GET": {
+     "status": 404,
+     "ctype": "text/plain",
+     "bytes": 9,
+     "ui404": false,
+     "textoNotFound": true,
+     "loc": null,
+     "cache": "no-store"
+    },
+    "POST": null
+   },
+   "/preparar/borja/privacidad": {
+    "GET": {
+     "status": 404,
+     "ctype": "text/plain",
+     "bytes": 9,
+     "ui404": false,
+     "textoNotFound": true,
+     "loc": null,
+     "cache": "no-store"
+    },
+    "POST": null
+   },
+   "/preparar/condiciones": {
+    "GET": {
+     "status": 404,
+     "ctype": "text/plain",
+     "bytes": 9,
+     "ui404": false,
+     "textoNotFound": true,
+     "loc": null,
+     "cache": "no-store"
+    },
+    "POST": null
+   },
+   "/preparar/borrado": {
+    "GET": {
+     "status": 404,
+     "ctype": "text/plain",
+     "bytes": 9,
+     "ui404": false,
+     "textoNotFound": true,
+     "loc": null,
+     "cache": "no-store"
+    },
+    "POST": null
+   },
+   "/preparar/mis-datos/a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4": {
+    "GET": {
+     "status": 404,
+     "ctype": "text/plain",
+     "bytes": 9,
+     "ui404": false,
+     "textoNotFound": true,
+     "loc": null,
+     "cache": "no-store"
+    },
+    "POST": null
+   },
+   "/preparar/mis-datos/a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4/descargar": {
+    "GET": {
+     "status": 404,
+     "ctype": "text/plain",
+     "bytes": 9,
+     "ui404": false,
+     "textoNotFound": true,
+     "loc": null,
+     "cache": "no-store"
+    },
+    "POST": null
+   },
+   "/preparar/informe/a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4": {
+    "GET": {
+     "status": 404,
+     "ctype": "text/plain",
+     "bytes": 9,
+     "ui404": false,
+     "textoNotFound": true,
+     "loc": null,
+     "cache": "no-store"
+    },
+    "POST": null
+   },
+   "/preparar/baja/a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4": {
+    "GET": {
+     "status": 404,
+     "ctype": "text/plain",
+     "bytes": 9,
+     "ui404": false,
+     "textoNotFound": true,
+     "loc": null,
+     "cache": "no-store"
+    },
+    "POST": null
+   },
+   "/api/preparar": {
+    "GET": {
+     "status": 404,
+     "ctype": "text/plain",
+     "bytes": 9,
+     "ui404": false,
+     "textoNotFound": true,
+     "loc": null,
+     "cache": "no-store"
+    },
+    "POST": {
+     "status": 404,
+     "ctype": "text/plain",
+     "bytes": 9,
+     "ui404": false,
+     "textoNotFound": true,
+     "loc": null,
+     "cache": "no-store"
+    }
+   },
+   "/api/preparar/baja": {
+    "GET": {
+     "status": 404,
+     "ctype": "text/plain",
+     "bytes": 9,
+     "ui404": false,
+     "textoNotFound": true,
+     "loc": null,
+     "cache": "no-store"
+    },
+    "POST": {
+     "status": 404,
+     "ctype": "text/plain",
+     "bytes": 9,
+     "ui404": false,
+     "textoNotFound": true,
+     "loc": null,
+     "cache": "no-store"
+    }
+   },
+   "/api/preparar/baja/a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4": {
+    "GET": {
+     "status": 404,
+     "ctype": "text/plain",
+     "bytes": 9,
+     "ui404": false,
+     "textoNotFound": true,
+     "loc": null,
+     "cache": "no-store"
+    },
+    "POST": {
+     "status": 404,
+     "ctype": "text/plain",
+     "bytes": 9,
+     "ui404": false,
+     "textoNotFound": true,
+     "loc": null,
+     "cache": "no-store"
+    }
+   },
+   "/preparar/x/y/z": {
+    "GET": {
+     "status": 404,
+     "ctype": "text/plain",
+     "bytes": 9,
+     "ui404": false,
+     "textoNotFound": true,
+     "loc": null,
+     "cache": "no-store"
+    },
+    "POST": null
+   },
+   "/preparar/maraton-sevilla": {
+    "GET": {
+     "status": 404,
+     "ctype": "text/plain",
+     "bytes": 9,
+     "ui404": false,
+     "textoNotFound": true,
+     "loc": null,
+     "cache": "no-store"
+    },
+    "POST": null
+   }
+  },
+  "bypass": {
+   "/%70reparar/borja/maraton-sevilla": {
+    "GET": {
+     "status": 404,
+     "ctype": "text/html",
+     "bytes": 26281,
+     "ui404": false,
+     "textoNotFound": false,
+     "loc": null,
+     "cache": "private, no-cache, no-store, max-age=0, must-revalidate"
+    },
+    "POST": null
+   },
+   "/preparar%2Fborja%2Fmaraton-sevilla": {
+    "GET": {
+     "status": 404,
+     "ctype": "text/html",
+     "bytes": 26281,
+     "ui404": false,
+     "textoNotFound": false,
+     "loc": null,
+     "cache": "private, no-cache, no-store, max-age=0, must-revalidate"
+    },
+    "POST": null
+   },
+   "//preparar/borja/maraton-sevilla": {
+    "GET": {
+     "status": 308,
+     "ctype": "",
+     "bytes": 31,
+     "ui404": false,
+     "textoNotFound": false,
+     "loc": "/preparar/borja/maraton-sevilla",
+     "cache": null
+    },
+    "POST": null
+   },
+   "/./preparar/borja/maraton-sevilla": {
+    "GET": {
+     "status": 404,
+     "ctype": "text/plain",
+     "bytes": 9,
+     "ui404": false,
+     "textoNotFound": true,
+     "loc": null,
+     "cache": "no-store"
+    },
+    "POST": null
+   },
+   "/x/../preparar/borja/maraton-sevilla": {
+    "GET": {
+     "status": 404,
+     "ctype": "text/plain",
+     "bytes": 9,
+     "ui404": false,
+     "textoNotFound": true,
+     "loc": null,
+     "cache": "no-store"
+    },
+    "POST": null
+   },
+   "/PREPARAR/borja/maraton-sevilla": {
+    "GET": {
+     "status": 404,
+     "ctype": "text/html",
+     "bytes": 26281,
+     "ui404": false,
+     "textoNotFound": false,
+     "loc": null,
+     "cache": "private, no-cache, no-store, max-age=0, must-revalidate"
+    },
+    "POST": null
+   },
+   "/api/preparar%2fbaja/a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4": {
+    "GET": {
+     "status": 404,
+     "ctype": "text/html",
+     "bytes": 26281,
+     "ui404": false,
+     "textoNotFound": false,
+     "loc": null,
+     "cache": "private, no-cache, no-store, max-age=0, must-revalidate"
+    },
+    "POST": {
+     "status": 404,
+     "ctype": "text/html",
+     "bytes": 26281,
+     "ui404": false,
+     "textoNotFound": false,
+     "loc": null,
+     "cache": "private, no-cache, no-store, max-age=0, must-revalidate"
+    }
+   },
+   "/%61pi/preparar/baja/a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4": {
+    "GET": {
+     "status": 404,
+     "ctype": "text/html",
+     "bytes": 26281,
+     "ui404": false,
+     "textoNotFound": false,
+     "loc": null,
+     "cache": "private, no-cache, no-store, max-age=0, must-revalidate"
+    },
+    "POST": null
+   },
+   "/preparar/borja/maraton-sevilla.png": {
+    "GET": {
+     "status": 200,
+     "ctype": "text/html",
+     "bytes": 29909,
+     "ui404": true,
+     "textoNotFound": false,
+     "loc": null,
+     "cache": "private, no-cache, no-store, max-age=0, must-revalidate"
+    },
+    "POST": null
+   },
+   "/preparar/borja/maraton-sevilla.txt": {
+    "GET": {
+     "status": 200,
+     "ctype": "text/html",
+     "bytes": 29909,
+     "ui404": true,
+     "textoNotFound": false,
+     "loc": null,
+     "cache": "private, no-cache, no-store, max-age=0, must-revalidate"
+    },
+    "POST": null
+   },
+   "/preparar/borja/maraton-sevilla.xml": {
+    "GET": {
+     "status": 200,
+     "ctype": "text/html",
+     "bytes": 29909,
+     "ui404": true,
+     "textoNotFound": false,
+     "loc": null,
+     "cache": "private, no-cache, no-store, max-age=0, must-revalidate"
+    },
+    "POST": null
+   },
+   "/preparar/borja/maraton-sevilla.map": {
+    "GET": {
+     "status": 200,
+     "ctype": "text/html",
+     "bytes": 29909,
+     "ui404": true,
+     "textoNotFound": false,
+     "loc": null,
+     "cache": "private, no-cache, no-store, max-age=0, must-revalidate"
+    },
+    "POST": null
+   },
+   "/preparar/borja/maraton-sevilla.svg": {
+    "GET": {
+     "status": 200,
+     "ctype": "text/html",
+     "bytes": 29909,
+     "ui404": true,
+     "textoNotFound": false,
+     "loc": null,
+     "cache": "private, no-cache, no-store, max-age=0, must-revalidate"
+    },
+    "POST": null
+   },
+   "/preparar/borja/maraton-sevilla.jpg": {
+    "GET": {
+     "status": 200,
+     "ctype": "text/html",
+     "bytes": 29909,
+     "ui404": true,
+     "textoNotFound": false,
+     "loc": null,
+     "cache": "private, no-cache, no-store, max-age=0, must-revalidate"
+    },
+    "POST": null
+   },
+   "/preparar/borja/maraton-sevilla.ico": {
+    "GET": {
+     "status": 200,
+     "ctype": "text/html",
+     "bytes": 29909,
+     "ui404": true,
+     "textoNotFound": false,
+     "loc": null,
+     "cache": "private, no-cache, no-store, max-age=0, must-revalidate"
+    },
+    "POST": null
+   },
+   "/preparar/borja/maraton-sevilla.webp": {
+    "GET": {
+     "status": 200,
+     "ctype": "text/html",
+     "bytes": 29911,
+     "ui404": true,
+     "textoNotFound": false,
+     "loc": null,
+     "cache": "private, no-cache, no-store, max-age=0, must-revalidate"
+    },
+    "POST": null
+   },
+   "/preparar/borja/maraton-sevilla.gif": {
+    "GET": {
+     "status": 200,
+     "ctype": "text/html",
+     "bytes": 29909,
+     "ui404": true,
+     "textoNotFound": false,
+     "loc": null,
+     "cache": "private, no-cache, no-store, max-age=0, must-revalidate"
+    },
+    "POST": null
+   },
+   "/preparar/mis-datos/a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4.png": {
+    "GET": {
+     "status": 200,
+     "ctype": "text/html",
+     "bytes": 29176,
+     "ui404": true,
+     "textoNotFound": false,
+     "loc": null,
+     "cache": "private, no-cache, no-store, max-age=0, must-revalidate"
+    },
+    "POST": null
+   },
+   "/preparar/informe/a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4.png": {
+    "GET": {
+     "status": 200,
+     "ctype": "text/html",
+     "bytes": 27914,
+     "ui404": true,
+     "textoNotFound": false,
+     "loc": null,
+     "cache": "private, no-cache, no-store, max-age=0, must-revalidate"
+    },
+    "POST": null
+   },
+   "/preparar/baja/a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4.png": {
+    "GET": {
+     "status": 200,
+     "ctype": "text/html",
+     "bytes": 28507,
+     "ui404": true,
+     "textoNotFound": false,
+     "loc": null,
+     "cache": "private, no-cache, no-store, max-age=0, must-revalidate"
+    },
+    "POST": null
+   },
+   "/preparar/apagado/clave.png": {
+    "GET": {
+     "status": 200,
+     "ctype": "text/html",
+     "bytes": 29893,
+     "ui404": true,
+     "textoNotFound": false,
+     "loc": null,
+     "cache": "private, no-cache, no-store, max-age=0, must-revalidate"
+    },
+    "POST": null
+   },
+   "/preparar/no-existe/clave.png": {
+    "GET": {
+     "status": 200,
+     "ctype": "text/html",
+     "bytes": 29897,
+     "ui404": true,
+     "textoNotFound": false,
+     "loc": null,
+     "cache": "private, no-cache, no-store, max-age=0, must-revalidate"
+    },
+    "POST": null
+   },
+   "/preparar/mis-datos/a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4.txt": {
+    "GET": {
+     "status": 200,
+     "ctype": "text/html",
+     "bytes": 29176,
+     "ui404": true,
+     "textoNotFound": false,
+     "loc": null,
+     "cache": "private, no-cache, no-store, max-age=0, must-revalidate"
+    },
+    "POST": null
+   },
+   "/preparar/informe/a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4.txt": {
+    "GET": {
+     "status": 200,
+     "ctype": "text/html",
+     "bytes": 27914,
+     "ui404": true,
+     "textoNotFound": false,
+     "loc": null,
+     "cache": "private, no-cache, no-store, max-age=0, must-revalidate"
+    },
+    "POST": null
+   },
+   "/preparar/baja/a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4.txt": {
+    "GET": {
+     "status": 200,
+     "ctype": "text/html",
+     "bytes": 28507,
+     "ui404": true,
+     "textoNotFound": false,
+     "loc": null,
+     "cache": "private, no-cache, no-store, max-age=0, must-revalidate"
+    },
+    "POST": null
+   },
+   "/preparar/apagado/clave.txt": {
+    "GET": {
+     "status": 200,
+     "ctype": "text/html",
+     "bytes": 29893,
+     "ui404": true,
+     "textoNotFound": false,
+     "loc": null,
+     "cache": "private, no-cache, no-store, max-age=0, must-revalidate"
+    },
+    "POST": null
+   },
+   "/preparar/no-existe/clave.txt": {
+    "GET": {
+     "status": 200,
+     "ctype": "text/html",
+     "bytes": 29897,
+     "ui404": true,
+     "textoNotFound": false,
+     "loc": null,
+     "cache": "private, no-cache, no-store, max-age=0, must-revalidate"
+    },
+    "POST": null
+   },
+   "/preparar/borja/privacidad.png": {
+    "GET": {
+     "status": 200,
+     "ctype": "text/html",
+     "bytes": 29899,
+     "ui404": true,
+     "textoNotFound": false,
+     "loc": null,
+     "cache": "private, no-cache, no-store, max-age=0, must-revalidate"
+    },
+    "POST": null
+   },
+   "/preparar/borja/maraton-sevilla/": {
+    "GET": {
+     "status": 308,
+     "ctype": "",
+     "bytes": 31,
+     "ui404": false,
+     "textoNotFound": false,
+     "loc": "/preparar/borja/maraton-sevilla",
+     "cache": null
+    },
+    "POST": null
+   },
+   "/preparar/borja/maraton-sevilla?x=1": {
+    "GET": {
+     "status": 404,
+     "ctype": "text/plain",
+     "bytes": 9,
+     "ui404": false,
+     "textoNotFound": true,
+     "loc": null,
+     "cache": "no-store"
+    },
+    "POST": null
+   }
+  },
+  "cabecerasDeProxy": {
+   "{}": {
+    "status": 404,
+    "ctype": "text/plain",
+    "bytes": 9,
+    "ui404": false,
+    "textoNotFound": true,
+    "loc": null,
+    "cache": "no-store"
+   },
+   "{\"rsc\":\"1\"}": {
+    "status": 404,
+    "ctype": "text/plain",
+    "bytes": 9,
+    "ui404": false,
+    "textoNotFound": true,
+    "loc": null,
+    "cache": "no-store"
+   },
+   "{\"rsc\":\"1\",\"next-router-prefetch\":\"1\",\"accept\":\"text/x-component\"}": {
+    "status": 404,
+    "ctype": "text/plain",
+    "bytes": 9,
+    "ui404": false,
+    "textoNotFound": true,
+    "loc": null,
+    "cache": "no-store"
+   },
+   "{\"x-middleware-subrequest\":\"middleware:middleware:middleware:middleware:middleware\"}": {
+    "status": 404,
+    "ctype": "text/plain",
+    "bytes": 9,
+    "ui404": false,
+    "textoNotFound": true,
+    "loc": null,
+    "cache": "no-store"
+   },
+   "{\"x-middleware-subrequest\":\"proxy:proxy:proxy:proxy:proxy\"}": {
+    "status": 404,
+    "ctype": "text/plain",
+    "bytes": 9,
+    "ui404": false,
+    "textoNotFound": true,
+    "loc": null,
+    "cache": "no-store"
+   },
+   "{\"x-middleware-subrequest\":\"src/proxy:src/proxy:src/proxy:src/proxy:src/proxy\"}": {
+    "status": 404,
+    "ctype": "text/plain",
+    "bytes": 9,
+    "ui404": false,
+    "textoNotFound": true,
+    "loc": null,
+    "cache": "no-store"
+   },
+   "{\"x-middleware-prefetch\":\"1\"}": {
+    "status": 404,
+    "ctype": "text/plain",
+    "bytes": 9,
+    "ui404": false,
+    "textoNotFound": true,
+    "loc": null,
+    "cache": "no-store"
+   },
+   "{\"x-nextjs-data\":\"1\"}": {
+    "status": 404,
+    "ctype": "text/plain",
+    "bytes": 9,
+    "ui404": false,
+    "textoNotFound": true,
+    "loc": null,
+    "cache": "no-store"
+   }
+  },
+  "cabecerasDeProxyObjetivo": "/preparar/borja/maraton-sevilla"
+ },
+ "B": {
+  "/formulario-de-muestra/maraton-sevilla": {
+   "status": 200,
+   "ctype": "text/html",
+   "bytes": 22788,
+   "ui404": true,
+   "textoNotFound": false,
+   "loc": null,
+   "cache": "private, no-cache, no-store, max-age=0, must-revalidate",
+   "tieneFormulario": false,
+   "titulo": "Prepara tu carrera (muestra) · Nexo",
+   "tituloMuestra": true
+  },
+  "/formulario-de-muestra/im-barcelona": {
+   "status": 200,
+   "ctype": "text/html",
+   "bytes": 22782,
+   "ui404": true,
+   "textoNotFound": false,
+   "loc": null,
+   "cache": "private, no-cache, no-store, max-age=0, must-revalidate",
+   "tieneFormulario": false,
+   "titulo": "Prepara tu carrera (muestra) · Nexo",
+   "tituloMuestra": true
+  },
+  "/formulario-de-muestra/privacidad": {
+   "status": 200,
+   "ctype": "text/html",
+   "bytes": 20470,
+   "ui404": true,
+   "textoNotFound": false,
+   "loc": null,
+   "cache": "private, no-cache, no-store, max-age=0, must-revalidate",
+   "tieneFormulario": false,
+   "titulo": "Tus datos al preparar tu carrera (muestra) · Nexo",
+   "tituloMuestra": true
+  },
+  "/formulario-de-muestra/privacidad?auto=1": {
+   "status": 200,
+   "ctype": "text/html",
+   "bytes": 20484,
+   "ui404": true,
+   "textoNotFound": false,
+   "loc": null,
+   "cache": "private, no-cache, no-store, max-age=0, must-revalidate",
+   "tieneFormulario": false,
+   "titulo": "Tus datos al preparar tu carrera (muestra) · Nexo",
+   "tituloMuestra": true
+  },
+  "/formulario-de-muestra/no-existe": {
+   "status": 200,
+   "ctype": "text/html",
+   "bytes": 22776,
+   "ui404": true,
+   "textoNotFound": false,
+   "loc": null,
+   "cache": "private, no-cache, no-store, max-age=0, must-revalidate",
+   "tieneFormulario": false,
+   "titulo": "Prepara tu carrera (muestra) · Nexo",
+   "tituloMuestra": true
+  },
+  "/enlace-de-muestra/listo": {
+   "status": 200,
+   "ctype": "text/html",
+   "bytes": 21900,
+   "ui404": true,
+   "textoNotFound": false,
+   "loc": null,
+   "cache": "private, no-cache, no-store, max-age=0, must-revalidate",
+   "tieneFormulario": false,
+   "titulo": "Tu plan de carrera (muestra) · Nexo",
+   "tituloMuestra": true
+  },
+  "/enlace-de-muestra/nuevo": {
+   "status": 200,
+   "ctype": "text/html",
+   "bytes": 21900,
+   "ui404": true,
+   "textoNotFound": false,
+   "loc": null,
+   "cache": "private, no-cache, no-store, max-age=0, must-revalidate",
+   "tieneFormulario": false,
+   "titulo": "Tu plan de carrera (muestra) · Nexo",
+   "tituloMuestra": true
+  },
+  "/enlace-de-muestra/pendiente": {
+   "status": 200,
+   "ctype": "text/html",
+   "bytes": 21908,
+   "ui404": true,
+   "textoNotFound": false,
+   "loc": null,
+   "cache": "private, no-cache, no-store, max-age=0, must-revalidate",
+   "tieneFormulario": false,
+   "titulo": "Tu plan de carrera (muestra) · Nexo",
+   "tituloMuestra": true
+  },
+  "/enlace-de-muestra/rechazado": {
+   "status": 200,
+   "ctype": "text/html",
+   "bytes": 21908,
+   "ui404": true,
+   "textoNotFound": false,
+   "loc": null,
+   "cache": "private, no-cache, no-store, max-age=0, must-revalidate",
+   "tieneFormulario": false,
+   "titulo": "Tu plan de carrera (muestra) · Nexo",
+   "tituloMuestra": true
+  },
+  "/enlace-de-muestra/no-existe": {
+   "status": 200,
+   "ctype": "text/html",
+   "bytes": 21908,
+   "ui404": true,
+   "textoNotFound": false,
+   "loc": null,
+   "cache": "private, no-cache, no-store, max-age=0, must-revalidate",
+   "tieneFormulario": false,
+   "titulo": "Tu plan de carrera (muestra) · Nexo",
+   "tituloMuestra": true
+  },
+  "/formulario-de-muestra/maraton-sevilla?flujo=1&auto=1": {
+   "status": 200,
+   "ctype": "text/html",
+   "bytes": 22828,
+   "ui404": true,
+   "textoNotFound": false,
+   "loc": null,
+   "cache": "private, no-cache, no-store, max-age=0, must-revalidate",
+   "tieneFormulario": false,
+   "titulo": "Prepara tu carrera (muestra) · Nexo",
+   "tituloMuestra": true
+  }
+ },
+ "C": {
+  "GET /preparar/borja/maraton-sevilla": {
+   "status": 404,
+   "csp": "frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'",
+   "xfo": "DENY",
+   "nosniff": "nosniff",
+   "hsts": "max-age=63072000; includeSubDomains",
+   "permisos": "camera=(), microphone=(self), geolocation=(self), payment=(), usb=(), browsing-topics=()",
+   "referrer": "no-referrer",
+   "referrerRepetido": 1,
+   "cache": "no-store",
+   "pragma": null,
+   "vary": "Accept-Encoding",
+   "poweredBy": null,
+   "cd": null,
+   "ctype": "text/plain; charset=utf-8",
+   "cookies": null,
+   "ctoNoTodas": false
+  },
+  "GET /preparar/mis-datos/a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4": {
+   "status": 404,
+   "csp": "frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'",
+   "xfo": "DENY",
+   "nosniff": "nosniff",
+   "hsts": "max-age=63072000; includeSubDomains",
+   "permisos": "camera=(), microphone=(self), geolocation=(self), payment=(), usb=(), browsing-topics=()",
+   "referrer": "no-referrer",
+   "referrerRepetido": 1,
+   "cache": "no-store",
+   "pragma": null,
+   "vary": "Accept-Encoding",
+   "poweredBy": null,
+   "cd": null,
+   "ctype": "text/plain; charset=utf-8",
+   "cookies": null,
+   "ctoNoTodas": false
+  },
+  "GET /preparar/mis-datos/a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4/descargar": {
+   "status": 404,
+   "csp": "frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'",
+   "xfo": "DENY",
+   "nosniff": "nosniff",
+   "hsts": "max-age=63072000; includeSubDomains",
+   "permisos": "camera=(), microphone=(self), geolocation=(self), payment=(), usb=(), browsing-topics=()",
+   "referrer": "no-referrer",
+   "referrerRepetido": 1,
+   "cache": "no-store",
+   "pragma": null,
+   "vary": "Accept-Encoding",
+   "poweredBy": null,
+   "cd": null,
+   "ctype": "text/plain; charset=utf-8",
+   "cookies": null,
+   "ctoNoTodas": false
+  },
+  "GET /preparar/informe/a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4": {
+   "status": 404,
+   "csp": "frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'",
+   "xfo": "DENY",
+   "nosniff": "nosniff",
+   "hsts": "max-age=63072000; includeSubDomains",
+   "permisos": "camera=(), microphone=(self), geolocation=(self), payment=(), usb=(), browsing-topics=()",
+   "referrer": "no-referrer",
+   "referrerRepetido": 1,
+   "cache": "no-store",
+   "pragma": null,
+   "vary": "Accept-Encoding",
+   "poweredBy": null,
+   "cd": null,
+   "ctype": "text/plain; charset=utf-8",
+   "cookies": null,
+   "ctoNoTodas": false
+  },
+  "GET /preparar/baja/a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4": {
+   "status": 404,
+   "csp": "frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'",
+   "xfo": "DENY",
+   "nosniff": "nosniff",
+   "hsts": "max-age=63072000; includeSubDomains",
+   "permisos": "camera=(), microphone=(self), geolocation=(self), payment=(), usb=(), browsing-topics=()",
+   "referrer": "no-referrer",
+   "referrerRepetido": 1,
+   "cache": "no-store",
+   "pragma": null,
+   "vary": "Accept-Encoding",
+   "poweredBy": null,
+   "cd": null,
+   "ctype": "text/plain; charset=utf-8",
+   "cookies": null,
+   "ctoNoTodas": false
+  },
+  "GET /preparar/condiciones": {
+   "status": 404,
+   "csp": "frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'",
+   "xfo": "DENY",
+   "nosniff": "nosniff",
+   "hsts": "max-age=63072000; includeSubDomains",
+   "permisos": "camera=(), microphone=(self), geolocation=(self), payment=(), usb=(), browsing-topics=()",
+   "referrer": "no-referrer",
+   "referrerRepetido": 1,
+   "cache": "no-store",
+   "pragma": null,
+   "vary": "Accept-Encoding",
+   "poweredBy": null,
+   "cd": null,
+   "ctype": "text/plain; charset=utf-8",
+   "cookies": null,
+   "ctoNoTodas": false
+  },
+  "GET /preparar/borja/privacidad": {
+   "status": 404,
+   "csp": "frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'",
+   "xfo": "DENY",
+   "nosniff": "nosniff",
+   "hsts": "max-age=63072000; includeSubDomains",
+   "permisos": "camera=(), microphone=(self), geolocation=(self), payment=(), usb=(), browsing-topics=()",
+   "referrer": "no-referrer",
+   "referrerRepetido": 1,
+   "cache": "no-store",
+   "pragma": null,
+   "vary": "Accept-Encoding",
+   "poweredBy": null,
+   "cd": null,
+   "ctype": "text/plain; charset=utf-8",
+   "cookies": null,
+   "ctoNoTodas": false
+  },
+  "GET /preparar/apagado/maraton-sevilla": {
+   "status": 404,
+   "csp": "frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'",
+   "xfo": "DENY",
+   "nosniff": "nosniff",
+   "hsts": "max-age=63072000; includeSubDomains",
+   "permisos": "camera=(), microphone=(self), geolocation=(self), payment=(), usb=(), browsing-topics=()",
+   "referrer": "no-referrer",
+   "referrerRepetido": 1,
+   "cache": "no-store",
+   "pragma": null,
+   "vary": "Accept-Encoding",
+   "poweredBy": null,
+   "cd": null,
+   "ctype": "text/plain; charset=utf-8",
+   "cookies": null,
+   "ctoNoTodas": false
+  },
+  "GET /preparar/zzz/clave.png": {
+   "status": 200,
+   "csp": "frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'",
+   "xfo": "DENY",
+   "nosniff": "nosniff",
+   "hsts": "max-age=63072000; includeSubDomains",
+   "permisos": "camera=(), microphone=(self), geolocation=(self), payment=(), usb=(), browsing-topics=()",
+   "referrer": "no-referrer",
+   "referrerRepetido": 1,
+   "cache": "private, no-cache, no-store, max-age=0, must-revalidate",
+   "pragma": null,
+   "vary": "rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch, Accept-Encoding",
+   "poweredBy": "Next.js",
+   "cd": null,
+   "ctype": "text/html; charset=utf-8",
+   "cookies": null,
+   "ctoNoTodas": false
+  },
+  "GET /formulario-de-muestra/maraton-sevilla": {
+   "status": 200,
+   "csp": "frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'",
+   "xfo": "DENY",
+   "nosniff": "nosniff",
+   "hsts": "max-age=63072000; includeSubDomains",
+   "permisos": "camera=(), microphone=(self), geolocation=(self), payment=(), usb=(), browsing-topics=()",
+   "referrer": "strict-origin-when-cross-origin",
+   "referrerRepetido": 1,
+   "cache": "private, no-cache, no-store, max-age=0, must-revalidate",
+   "pragma": null,
+   "vary": "rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch, Accept-Encoding",
+   "poweredBy": "Next.js",
+   "cd": null,
+   "ctype": "text/html; charset=utf-8",
+   "cookies": null,
+   "ctoNoTodas": false
+  },
+  "GET /enlace-de-muestra/listo": {
+   "status": 200,
+   "csp": "frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'",
+   "xfo": "DENY",
+   "nosniff": "nosniff",
+   "hsts": "max-age=63072000; includeSubDomains",
+   "permisos": "camera=(), microphone=(self), geolocation=(self), payment=(), usb=(), browsing-topics=()",
+   "referrer": "strict-origin-when-cross-origin",
+   "referrerRepetido": 1,
+   "cache": "private, no-cache, no-store, max-age=0, must-revalidate",
+   "pragma": null,
+   "vary": "rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch, Accept-Encoding",
+   "poweredBy": "Next.js",
+   "cd": null,
+   "ctype": "text/html; charset=utf-8",
+   "cookies": null,
+   "ctoNoTodas": false
+  },
+  "GET /": {
+   "status": 200,
+   "csp": "frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'",
+   "xfo": "DENY",
+   "nosniff": "nosniff",
+   "hsts": "max-age=63072000; includeSubDomains",
+   "permisos": "camera=(), microphone=(self), geolocation=(self), payment=(), usb=(), browsing-topics=()",
+   "referrer": "strict-origin-when-cross-origin",
+   "referrerRepetido": 1,
+   "cache": "private, no-cache, no-store, max-age=0, must-revalidate",
+   "pragma": null,
+   "vary": "rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch, Accept-Encoding",
+   "poweredBy": "Next.js",
+   "cd": null,
+   "ctype": "text/html; charset=utf-8",
+   "cookies": null,
+   "ctoNoTodas": false
+  },
+  "GET /login": {
+   "status": 200,
+   "csp": "frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'",
+   "xfo": "DENY",
+   "nosniff": "nosniff",
+   "hsts": "max-age=63072000; includeSubDomains",
+   "permisos": "camera=(), microphone=(self), geolocation=(self), payment=(), usb=(), browsing-topics=()",
+   "referrer": "strict-origin-when-cross-origin",
+   "referrerRepetido": 1,
+   "cache": "private, no-cache, no-store, max-age=0, must-revalidate",
+   "pragma": null,
+   "vary": "rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch, Accept-Encoding",
+   "poweredBy": "Next.js",
+   "cd": null,
+   "ctype": "text/html; charset=utf-8",
+   "cookies": null,
+   "ctoNoTodas": false
+  },
+  "POST /api/preparar/baja/x": {
+   "status": 404,
+   "csp": "frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'",
+   "xfo": "DENY",
+   "nosniff": "nosniff",
+   "hsts": "max-age=63072000; includeSubDomains",
+   "permisos": "camera=(), microphone=(self), geolocation=(self), payment=(), usb=(), browsing-topics=()",
+   "referrer": "no-referrer",
+   "referrerRepetido": 1,
+   "cache": "no-store",
+   "pragma": null,
+   "vary": "Accept-Encoding",
+   "poweredBy": null,
+   "cd": null,
+   "ctype": "text/plain; charset=utf-8",
+   "cookies": null,
+   "ctoNoTodas": false
+  },
+  "POST /api/preparar/baja/a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4": {
+   "status": 404,
+   "csp": "frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'",
+   "xfo": "DENY",
+   "nosniff": "nosniff",
+   "hsts": "max-age=63072000; includeSubDomains",
+   "permisos": "camera=(), microphone=(self), geolocation=(self), payment=(), usb=(), browsing-topics=()",
+   "referrer": "no-referrer",
+   "referrerRepetido": 1,
+   "cache": "no-store",
+   "pragma": null,
+   "vary": "Accept-Encoding",
+   "poweredBy": null,
+   "cd": null,
+   "ctype": "text/plain; charset=utf-8",
+   "cookies": null,
+   "ctoNoTodas": false
+  },
+  "OPTIONS /preparar/borja/maraton-sevilla": {
+   "status": 404,
+   "csp": "frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'",
+   "xfo": "DENY",
+   "nosniff": "nosniff",
+   "hsts": "max-age=63072000; includeSubDomains",
+   "permisos": "camera=(), microphone=(self), geolocation=(self), payment=(), usb=(), browsing-topics=()",
+   "referrer": "no-referrer",
+   "referrerRepetido": 1,
+   "cache": "no-store",
+   "pragma": null,
+   "vary": "Accept-Encoding",
+   "poweredBy": null,
+   "cd": null,
+   "ctype": "text/plain; charset=utf-8",
+   "cookies": null,
+   "ctoNoTodas": false
+  },
+  "HEAD /preparar/borja/maraton-sevilla": {
+   "status": 404,
+   "csp": "frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'",
+   "xfo": "DENY",
+   "nosniff": "nosniff",
+   "hsts": "max-age=63072000; includeSubDomains",
+   "permisos": "camera=(), microphone=(self), geolocation=(self), payment=(), usb=(), browsing-topics=()",
+   "referrer": "no-referrer",
+   "referrerRepetido": 1,
+   "cache": "no-store",
+   "pragma": null,
+   "vary": "Accept-Encoding",
+   "poweredBy": null,
+   "cd": null,
+   "ctype": "text/plain; charset=utf-8",
+   "cookies": null,
+   "ctoNoTodas": false
+  },
+  "cors": {
+   "status": 404,
+   "acao": null,
+   "allow": null
+  }
+ },
+ "logNexo": "C:/Users/migue/AppData/Local/Temp/claude/8af7fa85a8a1a8db/7d9f545c-e2c6-4bdf-8f09-c33dc2e9e555/scratchpad/logs/nexo-i.log",
+ "fin": "2026-12-03T22:07:47.775Z"
+}

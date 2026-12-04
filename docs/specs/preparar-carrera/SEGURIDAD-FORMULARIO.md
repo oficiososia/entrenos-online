@@ -253,3 +253,17 @@ petición (`POST /api/preparar-carrera/al-recibir`, `after`). Lo que lo protege:
 | Gasto desbocado | Tope por entrenador y día (`max_entregas_automaticas_dia`, 10) contado al abrir en un contador que no baja al borrar la petición; encima, los topes del formulario | `migracion-generar-al-recibir.test.ts` §2 |
 | Las RPC con el cliente sin sesión | `informe_auto_abrir` / `informe_auto_entregar` solo con el secreto (`assert_webhook_secret`); el entrenador solo cambia SU interruptor (`formulario_publico_entregar_al_recibir`, sesión) | `migracion-generar-al-recibir.test.ts` §1 y §3 |
 | Datos en el aviso o en los registros | Solo viaja el id del expediente; los registros llevan ids y claves, nunca respuestas ni textos (G-01) | `entrega-automatica.test.ts` (Nexo) |
+
+## 9. Nota del 3-dic-2026: entrega con retraso y aviso «ya está listo» (migración 55)
+
+La regla «ningún correo lleva el enlace personal» (§7) **cambia** para un solo correo, el aviso «ya
+está listo», con las condiciones de `docs/legal/preparar-carrera/VALIDACION-DATOS.md` §16.1.
+
+| Riesgo | Medida | Prueba |
+|---|---|---|
+| La base filtra el enlace o el correo del aviso | Nexo los **cifra** (AES-256-GCM, clave derivada de `PREPARAR_CARRERA_DB_SECRET` con su etiqueta) antes de guardarlos en `private.informes_avisos_listo` (sin permisos para nadie); solo la app del entrenador los descifra para mandar, y se **borran** al enviar | `aviso-listo.test.ts`, `migracion-entrega-con-retraso.test.ts` §5 |
+| Avisos a terceros a montones (S-06) | Solo 18+, el tope `email_dia` (3) también aquí, un solo correo por petición | `migracion-entrega-con-retraso.test.ts` §5 |
+| Alguien llama al barrido | `POST /api/preparar-carrera/vencidas` con firma HMAC propia (`vencidas.<ms>`, ±5 min); sin ella, 401. Aunque entrara, solo entrega lo ya vencido (la base decide) | `motor/programadas.test.ts` |
+| La firma en la base | pg_cron + pg_net la calculan con `extensions.hmac` y el secreto en **Vault** (la 55b), la misma cuenta que la app | `migracion-entrega-con-retraso.test.ts` §6 |
+| Entregar algo que el entrenador paró o editó | La entrega perezosa (`private.informe_auto_vencer`) vuelve a mirar: detenida, tomada, editada, otra versión, rechazada, interruptor apagado o menor → espera | `migracion-entrega-con-retraso.test.ts` §3 |
+| Los recordatorios del enlace | .ics y WhatsApp hechos en el navegador; la detección de Instagram lee el agente de usuario en el navegador; nada viaja ni se guarda | `recordatorios-del-plan.test.tsx` (Nexo) |
