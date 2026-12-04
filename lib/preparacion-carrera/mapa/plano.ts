@@ -167,6 +167,8 @@ export const MEDIDAS_DEL_PLANO = {
   radioLugar: 18,
   letraLugar: 20,
   linea: 8,
+  /** La línea con los tramos del ritmo, coloreada (`colorDelTrazo`): más gruesa, que el color se lea en el PDF móvil. Su halo, `MEDIA_LINEA` a cada lado. */
+  lineaDelRitmo: 12,
 } as const;
 
 /** Lo que ocupa a lo ancho un texto (unidades del lienzo): por encima, para que nunca se salga de su caja. */
@@ -516,10 +518,22 @@ export interface CapaDelRitmo {
   cortes: Array<{ km: number; x: number; y: number; dx: number; dy: number }>;
   /** La etiqueta de cada tramo, en su caja libre, unida al punto medio del tramo por una raya. */
   etiquetas: Array<{ i: number; x: number; y: number; caja: CajaDeEtiqueta }>;
+  /** Los nombres de la base que quedan: un barrio que pisa la etiqueta de un tramo CEDE (se oculta); la etiqueta, no. */
+  nombres: BaseDelMapa["nombres"];
+  /** La letra con la que caben todas las etiquetas (`LETRAS_DEL_TRAMO`): la pinta `mapa-de-la-carrera.tsx`. */
+  letra: number;
 }
 
-/** La letra de las etiquetas de los tramos (unidades del lienzo): la de los sitios. */
-export const LETRA_DEL_TRAMO = MEDIDAS_DEL_PLANO.letraSitio;
+/**
+ * Las letras de las etiquetas de los tramos (unidades del lienzo), de mayor a menor: la mayor con la
+ * que caben todas sin pisar otra etiqueta, un punto ni un hito, y cerca de su tramo. En la hoja del
+ * móvil el mapa mide ~226 px (1000 unidades): 34 son ~8 px; la menor, 22, aún más que los hitos (19).
+ * QA 4-dic: a 20 eran diminutas (Sevilla, 8 tramos, cabe a 34); con 12 tramos en un mapa apaisado
+ * (Valencia) a 34 se pisaban.
+ */
+export const LETRAS_DEL_TRAMO = [34, 30, 26, 22] as const;
+/** Lo más lejos de su punto (unidades del lienzo) que va una etiqueta antes de probar una letra menor: más, y la raya cruza el mapa. */
+const LEJOS_DE_SU_TRAMO = 160;
 
 /**
  * LOS TRAMOS DEL PLAN DE RITMO EN EL MAPA (encargo del dueño, 4-dic: «píntalo también en el mapa
@@ -528,7 +542,8 @@ export const LETRA_DEL_TRAMO = MEDIDAS_DEL_PLANO.letraSitio;
  * mecanismo que la salida, la meta y los sitios (`cajaDe`): sin pisar otra etiqueta, un punto,
  * un hito, un puesto ni la línea si hay hueco. Solo con UNA vuelta (con varias, los tramos se
  * superponen); si no, `null` y el mapa sale como siempre. Los km, los del plan: su último
- * tramo acaba en la meta, que es el final de la línea.
+ * tramo acaba en la meta, que es el final de la línea. Un nombre de barrio no aparta a una
+ * etiqueta de tramo: si la pisa, el nombre se oculta (`nombres`; encargo del dueño, 4-dic).
  */
 export function capaDelRitmo(pl: PlanoParaPintar, tramos: readonly TramoParaElPlano[]): CapaDelRitmo | null {
   if (!pl.linea || tramos.length === 0 || (pl.vueltas ?? 1) !== 1) return null;
@@ -566,27 +581,42 @@ export function capaDelRitmo(pl: PlanoParaPintar, tramos: readonly TramoParaElPl
   const M = MEDIDAS_DEL_PLANO;
   const circulo = (x: number, y: number, r: number, peso: number): Obstaculo => ({ x: x - r, y: y - r, ancho: 2 * r, alto: 2 * r, peso });
   const muestras = muestrasDeLaLinea(pts);
-  const ocupado: Obstaculo[] = [
+  const fijos: Obstaculo[] = [
     ...pl.extremos.flatMap((e) => [{ ...e.caja, peso: PISAR_OTRA_ETIQUETA }, circulo(e.x, e.y, 16, PISAR_OTRA_ETIQUETA)]),
     ...pl.sitios.flatMap((x) => [{ ...x.caja, peso: PISAR_OTRA_ETIQUETA }, circulo(x.x, x.y, M.radioSitio, PISAR_OTRA_ETIQUETA)]),
     ...[...pl.extremos, ...pl.sitios].flatMap((x) => muestrasDeLaRaya(x.x, x.y, x.caja).map(([px, py]) => circulo(px, py, 3, 20))),
     ...pl.hitos.flatMap((h) => [circulo(h.ex, h.ey, M.radioHito + 2, PISAR_OTRA_ETIQUETA)]),
     ...pl.puestos.map((q) => circulo(q.x, q.y, M.radioPuesto + 2, 20)),
     ...pl.lugares.map((l) => circulo(l.x, l.y, M.radioLugar + 2, PISAR_OTRA_ETIQUETA)),
-    ...cortes.map((c) => circulo(c.x, c.y, 14, 20)),
-    ...pl.base.nombres.map((n) => ({ ...cajaDelNombre(n), peso: 0.5 })),
+    ...cortes.map((c) => circulo(c.x, c.y, 20, 20)),
+    // Los nombres de la base NO apartan una etiqueta de tramo (el dueño, 4-dic): si la pisan, ceden ellos (`nombres`, abajo).
     ...muestras.map(([x, y]) => ({ x: x - MEDIA_LINEA, y: y - MEDIA_LINEA, ancho: 2 * MEDIA_LINEA, alto: 2 * MEDIA_LINEA, peso: 12 })),
   ];
   // Primero los tramos largos (los que mejor se leen junto a su trozo).
-  const etiquetas: CapaDelRitmo["etiquetas"] = [];
-  for (const i of tramos.map((_, i) => i).sort((p, q) => tramos[q]!.hasta_km - tramos[q]!.desde_km - (tramos[p]!.hasta_km - tramos[p]!.desde_km))) {
-    const t = tramos[i]!;
-    const m = enElKm((t.desde_km + t.hasta_km) / 2);
-    const caja = cajaDe(m.x, m.y, t.etiqueta, pl.base, true, ocupado, LETRA_DEL_TRAMO);
-    etiquetas.push({ i, x: redondo(m.x), y: redondo(m.y), caja });
-    ocupado.push({ ...caja, peso: PISAR_OTRA_ETIQUETA }, ...muestrasDeLaRaya(m.x, m.y, caja).map(([px, py]) => circulo(px, py, 3, 20)));
-  }
-  return { trozos, cortes, etiquetas: etiquetas.sort((a, b) => a.i - b.i) };
+  const orden = tramos.map((_, i) => i).sort((p, q) => tramos[q]!.hasta_km - tramos[q]!.desde_km - (tramos[p]!.hasta_km - tramos[p]!.desde_km));
+  const colocar = (letra: number) => {
+    const ocupado = [...fijos];
+    const etiquetas: CapaDelRitmo["etiquetas"] = [];
+    let choques = 0;
+    let lejos = 0;
+    for (const i of orden) {
+      const t = tramos[i]!;
+      const m = enElKm((t.desde_km + t.hasta_km) / 2);
+      const caja = cajaDe(m.x, m.y, t.etiqueta, pl.base, true, ocupado, letra);
+      if (ocupado.some((o) => o.peso >= PISAR_OTRA_ETIQUETA && solapan(caja, o))) choques++;
+      const borde = [Math.min(Math.max(m.x, caja.x), caja.x + caja.ancho), Math.min(Math.max(m.y, caja.y), caja.y + caja.alto)] as const;
+      if (Math.hypot(borde[0] - m.x, borde[1] - m.y) > LEJOS_DE_SU_TRAMO) lejos++;
+      etiquetas.push({ i, x: redondo(m.x), y: redondo(m.y), caja });
+      ocupado.push({ ...caja, peso: PISAR_OTRA_ETIQUETA }, ...muestrasDeLaRaya(m.x, m.y, caja).map(([px, py]) => circulo(px, py, 3, 20)));
+    }
+    return { etiquetas, choques, lejos, letra };
+  };
+  // La que menos choca y, a igual, la que deja menos etiquetas lejos de su tramo; a igual, la mayor letra.
+  const pruebas = LETRAS_DEL_TRAMO.map(colocar);
+  const elegida = pruebas.reduce((a, b) => (b.choques < a.choques || (b.choques === a.choques && b.lejos < a.lejos) ? b : a));
+  const { etiquetas, letra } = elegida;
+  const nombres = pl.base.nombres.filter((n) => !etiquetas.some((e) => solapan(cajaDelNombre(n), e.caja, 2)));
+  return { trozos, cortes, etiquetas: etiquetas.sort((a, b) => a.i - b.i), nombres, letra };
 }
 
 function fmtKm(v: number): string {

@@ -17,14 +17,17 @@
  * mapa»), la línea de la carrera a pie va POR TRAMOS, con los colores, los cortes y las etiquetas
  * de la gráfica del plan de ritmo (`grafica-del-ritmo.tsx`: `COLOR_DEL_TRAMO`, `etiquetaDelTramo`,
  * `vientoDelTramo` y su leyenda, `LeyendaDelRitmo`); dónde va cada cosa, `capaDelRitmo` (plano.ts).
+ * El color de la línea, el de `colorDelTrazo`: con viento que marque, el VIENTO de cada tramo (que
+ * el corredor vea de un golpe dónde le da de cara); sin él, la pendiente. Un barrio que pisa la
+ * etiqueta de un tramo se oculta (`capa.nombres`).
  *
  * ESPEJO idéntico en entrenos-atleta (el original es este).
  */
 import { COLORES_DEL_PUESTO, type ColorDelPuesto } from "@/lib/preparacion-carrera/colores-de-avituallamiento";
 import { LETRA_DEL_NOMBRE } from "@/lib/preparacion-carrera/mapa/base";
-import { CADA_KM, capaDelRitmo, COLORES_DEL_LUGAR, COLORES_DEL_SITIO, LETRA_DEL_TRAMO, MEDIDAS_DEL_PLANO, NOMBRE_DEL_LUGAR, NOMBRE_DEL_SITIO, type PlanoParaPintar } from "@/lib/preparacion-carrera/mapa/plano";
+import { CADA_KM, capaDelRitmo, COLORES_DEL_LUGAR, COLORES_DEL_SITIO, MEDIDAS_DEL_PLANO, NOMBRE_DEL_LUGAR, NOMBRE_DEL_SITIO, type PlanoParaPintar } from "@/lib/preparacion-carrera/mapa/plano";
 
-import { COLOR_DEL_TRAMO, COLOR_DEL_VIENTO, etiquetaDelTramo, LeyendaDelRitmo, vientoDelTramo, type PlanParaLaGrafica } from "./grafica-del-ritmo";
+import { colorDelTrazo, COLOR_DEL_VIENTO, etiquetaDelTramo, LeyendaDelRitmo, trazoDelRecorrido, vientoDelTramo, type PlanParaLaGrafica } from "./grafica-del-ritmo";
 
 const TINTA = "#121a26";
 const LATON = "#b08a4a";
@@ -60,12 +63,13 @@ export function MapaDeLaCarrera({
   // Los tramos del ritmo: su etiqueta, la de la gráfica («+2 %» o «5:16») y su viento («↓ 7»).
   const pr = ritmo?.plan;
   const medio = pr && pr.objetivo_s && pr.distancia_km ? pr.objetivo_s / pr.distancia_km : 0;
+  const por = pr ? trazoDelRecorrido(pr.tramos) : "pendiente";
   const tramos =
     pr && pr.aplica && medio > 0 && plano.clave === "carrera"
       ? pr.tramos.map((tr) => {
           const v = vientoDelTramo(tr);
           const esfuerzo = etiquetaDelTramo(tr, medio, ritmo?.generica ?? false);
-          return { desde_km: tr.desde_km, hasta_km: tr.hasta_km, tipo: tr.tipo, esfuerzo, v, etiqueta: v ? `${esfuerzo} ${v.flecha}${v.kmh ?? ""}` : esfuerzo };
+          return { desde_km: tr.desde_km, hasta_km: tr.hasta_km, tipo: tr.tipo, esfuerzo, v, color: colorDelTrazo(tr, por), etiqueta: v ? `${esfuerzo} ${v.flecha}${v.kmh ?? ""}` : esfuerzo };
         })
       : [];
   const capa = tramos.length > 0 ? capaDelRitmo(plano, tramos) : null;
@@ -96,16 +100,16 @@ export function MapaDeLaCarrera({
         )}
         {plano.linea && (
           <>
-            <path d={plano.linea} stroke="#fff" strokeWidth={M.linea * 2} {...trazo} />
+            <path d={plano.linea} stroke="#fff" strokeWidth={capa ? M.lineaDelRitmo + 8 : M.linea * 2} {...trazo} />
             {capa ? (
-              capa.trozos.map((t) => <path key={`t${t.i}`} data-pieza="tramo" d={t.d} stroke={COLOR_DEL_TRAMO[t.tipo].trazo} strokeWidth={M.linea} {...trazo} />)
+              capa.trozos.map((t) => <path key={`t${t.i}`} data-pieza="tramo" d={t.d} stroke={tramos[t.i]!.color} strokeWidth={M.lineaDelRitmo} {...trazo} />)
             ) : (
               <path d={plano.linea} stroke={TINTA} strokeWidth={M.linea} {...trazo} />
             )}
           </>
         )}
         {/* Los nombres, encima de la línea (con su halo blanco): que la línea no tape un pueblo. */}
-        {b.nombres.map((n) => (
+        {(capa?.nombres ?? b.nombres).map((n) => (
           <text
             key={`${n.texto}-${n.x}-${n.y}`}
             x={n.x}
@@ -135,8 +139,8 @@ export function MapaDeLaCarrera({
         {/* Los cortes entre tramos: una raya de lado a lado de la línea. */}
         {capa?.cortes.map((c) => (
           <g key={`c${c.km}`} data-pieza="corte">
-            <line x1={c.x - c.dy * 17} y1={c.y + c.dx * 17} x2={c.x + c.dy * 17} y2={c.y - c.dx * 17} stroke="#fff" strokeWidth="8" strokeLinecap="round" />
-            <line x1={c.x - c.dy * 15} y1={c.y + c.dx * 15} x2={c.x + c.dy * 15} y2={c.y - c.dx * 15} stroke={TINTA} strokeWidth="4" strokeLinecap="round" />
+            <line x1={c.x - c.dy * 20} y1={c.y + c.dx * 20} x2={c.x + c.dy * 20} y2={c.y - c.dx * 20} stroke="#fff" strokeWidth="9" strokeLinecap="round" />
+            <line x1={c.x - c.dy * 18} y1={c.y + c.dx * 18} x2={c.x + c.dy * 18} y2={c.y - c.dx * 18} stroke={TINTA} strokeWidth="4.5" strokeLinecap="round" />
           </g>
         ))}
         {plano.puestos.map((q, i) => (
@@ -185,13 +189,13 @@ export function MapaDeLaCarrera({
         {/* La etiqueta de cada tramo, encima de todo y sin pisar nada (`capaDelRitmo`). */}
         {capa?.etiquetas.map((e) => {
           const t = tramos[e.i]!;
-          const color = COLOR_DEL_TRAMO[t.tipo].trazo;
+          const color = t.color;
           return (
             <g key={`e${e.i}`} data-pieza="tramo-etiqueta">
               <line x1={e.x} y1={e.y} x2={Math.min(Math.max(e.x, e.caja.x), e.caja.x + e.caja.ancho)} y2={Math.min(Math.max(e.y, e.caja.y), e.caja.y + e.caja.alto)} stroke={color} strokeWidth="2.5" />
-              <circle cx={e.x} cy={e.y} r="5" fill={color} stroke="#fff" strokeWidth="2" />
-              <rect x={e.caja.x} y={e.caja.y} width={e.caja.ancho} height={e.caja.alto} rx={e.caja.alto / 2} fill="#fff" stroke={color} strokeWidth="2.5" />
-              <text x={e.caja.x + e.caja.ancho / 2} y={e.caja.y + e.caja.alto / 2 + LETRA_DEL_TRAMO * 0.36} textAnchor="middle" fontSize={LETRA_DEL_TRAMO} fontWeight="800" fill={TINTA}>
+              <circle cx={e.x} cy={e.y} r="6" fill={color} stroke="#fff" strokeWidth="2" />
+              <rect x={e.caja.x} y={e.caja.y} width={e.caja.ancho} height={e.caja.alto} rx={e.caja.alto / 2} fill="#fff" stroke={color} strokeWidth="3.5" />
+              <text x={e.caja.x + e.caja.ancho / 2} y={e.caja.y + e.caja.alto / 2 + capa.letra * 0.36} textAnchor="middle" fontSize={capa.letra} fontWeight="800" fill={TINTA}>
                 {t.esfuerzo}
                 {t.v ? (
                   <tspan fill={COLOR_DEL_VIENTO[t.v.tipo]}>
@@ -247,7 +251,7 @@ export function MapaDeLaCarrera({
             ))}
           </span>
         )}
-        {capa && pr ? <LeyendaDelRitmo plan={pr} generica={ritmo?.generica ?? false} dentroDeUnPie /> : null}
+        {capa && pr ? <LeyendaDelRitmo plan={pr} generica={ritmo?.generica ?? false} dentroDeUnPie trazo={por} /> : null}
         {plano.nota && <span>Línea: {plano.nota}.</span>}
         <span>{plano.credito}</span>
       </figcaption>

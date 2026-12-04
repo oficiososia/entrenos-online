@@ -8,7 +8,7 @@ import type { LatLon } from "@/lib/preparacion-carrera/mapa/trazado";
 import { planDeRitmo } from "@/lib/preparacion-carrera/plan-de-ritmo";
 import { PARAMETROS_POR_DEFECTO } from "@/lib/preparacion-carrera/reglas";
 
-import { COLOR_DEL_TRAMO } from "./grafica-del-ritmo";
+import { COLOR_DEL_TRAMO, COLOR_DEL_TRAZO, colorDelTrazo, trazoDelRecorrido } from "./grafica-del-ritmo";
 import { MapaDeLaCarrera } from "./mapa-de-la-carrera";
 
 const IDA: LatLon[] = Array.from({ length: 61 }, (_, i) => [39 + i * 0.0009, 3]);
@@ -72,5 +72,36 @@ describe("el mapa del recorrido", () => {
     // Sin el plan, o en otro mapa que el de la carrera a pie, como siempre.
     expect(html).not.toContain('data-pieza="tramo"');
     expect(renderToStaticMarkup(<MapaDeLaCarrera plano={{ ...plano, clave: "bici" }} titulo="Mapa" ritmo={{ plan, generica: true }} />)).not.toContain('data-pieza="tramo"');
+  });
+
+  it("en un llano con viento (Sevilla, 4-dic: «la línea va toda en negro»), el trazo de cada tramo lleva el color de SU viento y la leyenda dice el flojo, no la pendiente", () => {
+    // La forma del plan de Sevilla: todos llanos y el viento distinto por tramo (de cara, a favor, de lado, flojo).
+    const vientos = ["lado", "cara", "lado", "favor", "lado", "flojo", "lado", "favor"] as const;
+    const plan = {
+      aplica: true,
+      distancia_km: 6,
+      objetivo_s: 1800,
+      banda_s: 0,
+      viento: "prevision" as const,
+      llano: true,
+      modelo: "x",
+      perfil: [],
+      tramos: vientos.map((v, i) => ({ desde_km: (i * 6) / 8, hasta_km: ((i + 1) * 6) / 8, tipo: "llano" as const, pendiente_pct: 0, s_km: 300 + i, viento: v, viento_kmh: 9, de_cara_kmh: v === "cara" ? 7 : v === "favor" ? -7 : 0, hora: null })),
+    };
+    expect(trazoDelRecorrido(plan.tramos)).toBe("viento");
+    const con = renderToStaticMarkup(<MapaDeLaCarrera plano={plano} titulo="Mapa" ritmo={{ plan: plan as never, generica: true }} />);
+    const trazos = [...con.matchAll(/data-pieza="tramo" d="[^"]*" stroke="([^"]+)"/g)].map((m) => m[1]);
+    expect(trazos).toEqual(plan.tramos.map((t) => colorDelTrazo(t, "viento")));
+    expect(trazos).toEqual(vientos.map((v) => COLOR_DEL_TRAZO.viento[v]));
+    // Cara, a favor y de lado, los tres colores de la leyenda; el flojo, en tinta; nunca el negro de la pendiente llana en todos.
+    expect(new Set(trazos).size).toBe(4);
+    expect(con).toContain("viento de cara");
+    expect(con).toContain("flojo");
+    expect(con).not.toContain("tramo que sube");
+    // Sin viento que marque, manda la pendiente (como antes).
+    const sinViento = { ...plan, tramos: plan.tramos.map((t) => ({ ...t, viento: null })) };
+    expect(trazoDelRecorrido(sinViento.tramos)).toBe("pendiente");
+    const llano = renderToStaticMarkup(<MapaDeLaCarrera plano={plano} titulo="Mapa" ritmo={{ plan: sinViento as never, generica: true }} />);
+    expect(new Set([...llano.matchAll(/data-pieza="tramo" d="[^"]*" stroke="([^"]+)"/g)].map((m) => m[1]))).toEqual(new Set([COLOR_DEL_TRAMO.llano.trazo]));
   });
 });

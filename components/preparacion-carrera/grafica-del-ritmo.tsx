@@ -43,6 +43,30 @@ export const COLOR_DEL_TRAMO: Record<TipoDeTramo, { fondo: string; trazo: string
 };
 const FONDO_DEL_TRAMO: Record<TipoDeTramo, string> = { subida: COLOR_DEL_TRAMO.subida.fondo, bajada: COLOR_DEL_TRAMO.bajada.fondo, llano: COLOR_DEL_TRAMO.llano.fondo };
 export const COLOR_DEL_VIENTO: Record<Exclude<VientoDelTramo, "flojo">, string> = { cara: "#b4532a", favor: "#2f7d4f", lado: "#9a9ea6" };
+
+/**
+ * QUÉ COLOREA LA LÍNEA DEL RECORRIDO con los tramos del ritmo, en UN sitio: el mapa del PDF
+ * (`mapa-de-la-carrera.tsx`) y el interactivo de Nexo (`mapa-vivo-del-recorrido.tsx`). Decisión
+ * del dueño (4-dic, Sevilla: «la línea va toda en negro»): con viento que marque en ALGÚN tramo,
+ * el VIENTO en todo el recorrido (de cara en teja, a favor en verde, de lado en gris; flojo o sin
+ * dato, en tinta: los colores de su leyenda). Sin viento que marque, la PENDIENTE
+ * (`COLOR_DEL_TRAMO`). Nunca las dos a la vez: el ocre de la subida y la teja del viento de cara
+ * casi no se distinguen, y la pendiente ya la dibuja la gráfica (la tira de su perfil).
+ */
+export type TrazoDelRecorrido = "viento" | "pendiente";
+
+export const COLOR_DEL_TRAZO: { viento: Record<VientoDelTramo, string>; pendiente: Record<TipoDeTramo, string> } = {
+  viento: { ...COLOR_DEL_VIENTO, flojo: TINTA },
+  pendiente: { subida: COLOR_DEL_TRAMO.subida.trazo, bajada: COLOR_DEL_TRAMO.bajada.trazo, llano: COLOR_DEL_TRAMO.llano.trazo },
+};
+
+export function trazoDelRecorrido(tramos: ReadonlyArray<{ viento: VientoDelTramo | null }>): TrazoDelRecorrido {
+  return tramos.some((t) => t.viento && t.viento !== "flojo") ? "viento" : "pendiente";
+}
+
+export function colorDelTrazo(tr: { tipo: TipoDeTramo; viento: VientoDelTramo | null }, por: TrazoDelRecorrido): string {
+  return por === "viento" ? COLOR_DEL_TRAZO.viento[tr.viento ?? "flojo"] : COLOR_DEL_TRAZO.pendiente[tr.tipo];
+}
 const NOMBRE_DEL_VIENTO: Record<VientoDelTramo, string> = { cara: "de cara", favor: "a favor", lado: "de lado", flojo: "flojo" };
 const CORTO_DEL_VIENTO: Record<VientoDelTramo, string> = { cara: "cara", favor: "a favor", lado: "lado", flojo: "flojo" };
 const NOMBRE_DEL_TIPO: Record<TipoDeTramo, string> = { subida: "sube", bajada: "baja", llano: "llano" };
@@ -361,12 +385,14 @@ const chipDeLaLeyenda = (fondo: string) => ({ display: "inline-block", width: 10
 /**
  * LA LEYENDA DEL PLAN DE RITMO, en UN sitio: la de la gráfica y la del mapa del recorrido con sus
  * tramos (`mapa-de-la-carrera.tsx`). La raya del ritmo y los puestos y las tomas, solo donde se
- * pintan (la gráfica); los colores de los tramos y del viento, en las dos.
+ * pintan (la gráfica); los colores de los tramos y del viento, en las dos. Con `trazo` (los mapas),
+ * solo lo que colorea su línea (`trazoDelRecorrido`): con el viento, sin la pendiente y con el tramo flojo.
  */
-export function LeyendaDelRitmo({ plan, generica = false, conLaRaya = false, puestos = false, tomas = false, dentroDeUnPie = false }: { plan: Pick<PlanDeRitmo, "tramos">; generica?: boolean; conLaRaya?: boolean; puestos?: boolean; tomas?: boolean; /** Dentro del pie del mapa: una fila más de él (su letra), no un párrafo con la suya. */ dentroDeUnPie?: boolean }) {
+export function LeyendaDelRitmo({ plan, generica = false, conLaRaya = false, puestos = false, tomas = false, dentroDeUnPie = false, trazo }: { plan: Pick<PlanDeRitmo, "tramos">; generica?: boolean; conLaRaya?: boolean; puestos?: boolean; tomas?: boolean; /** Dentro del pie del mapa: una fila más de él (su letra), no un párrafo con la suya. */ dentroDeUnPie?: boolean; /** Lo que colorea la línea de un mapa (`trazoDelRecorrido`); sin él, la leyenda de la gráfica. */ trazo?: TrazoDelRecorrido }) {
   const chip = chipDeLaLeyenda;
   const Caja = dentroDeUnPie ? "span" : "p";
-  const tipos = (["subida", "bajada", "llano"] as const).filter((k) => plan.tramos.some((t) => t.tipo === k));
+  const tipos = trazo === "viento" ? [] : (["subida", "bajada", "llano"] as const).filter((k) => plan.tramos.some((t) => t.tipo === k));
+  const conFlojo = trazo === "viento" && plan.tramos.some((t) => !t.viento || t.viento === "flojo");
   return (
     <Caja data-parte="leyenda" style={dentroDeUnPie ? { display: "flex", flexWrap: "wrap", gap: "2px 10px" } : { margin: 0, fontSize: 10.5, lineHeight: 1.5, color: GRIS, display: "flex", flexWrap: "wrap", gap: "2px 12px" }}>
       {conLaRaya && (
@@ -395,6 +421,12 @@ export function LeyendaDelRitmo({ plan, generica = false, conLaRaya = false, pue
             <span style={chip(COLOR_DEL_VIENTO.lado)} />
             de lado (km/h)
           </span>
+          {conFlojo && (
+            <span>
+              <span style={chip(COLOR_DEL_TRAZO.viento.flojo)} />
+              flojo
+            </span>
+          )}
         </>
       )}
       {puestos && (

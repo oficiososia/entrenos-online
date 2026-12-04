@@ -154,5 +154,23 @@ describe("capaDelRitmo: los tramos del ritmo encima de la línea", () => {
     for (const c of cajas) for (const o of ya) expect(toca(c, o)).toBe(false);
     // Con varias vueltas, no (los tramos se superpondrían): el mapa sale como siempre.
     expect(capaDelRitmo({ ...plano!, vueltas: 2 }, tramos)).toBeNull();
+  }, 30_000); // colocar 12 etiquetas en 4 tamaños tarda; con la suite entera en paralelo pasaba de 5 s
+
+  it("una etiqueta de tramo nunca queda bajo un nombre de barrio: el barrio cede (se oculta), la etiqueta no se aparta", async () => {
+    const { capaDelRitmo, cajaDelNombre } = await import("./plano");
+    const [{ plano }] = planos("maraton-valencia");
+    const cortes = [0, 5, 11, 17, 23, 29, 35, 42.195];
+    const tramos = cortes.slice(1).map((h, i) => ({ desde_km: cortes[i]!, hasta_km: h, tipo: "llano" as const, etiqueta: `${i % 2 ? "+" : "−"}${i} % ↓1${i}` }));
+    const antes = capaDelRitmo(plano!, tramos)!;
+    // Un barrio justo donde va una etiqueta (como NERVIÓN y TRIANA en Sevilla).
+    const e = antes.etiquetas[0]!.caja;
+    const barrio = { x: e.x + e.ancho / 2, y: e.y + e.alto / 2 + 6, texto: "BARRIO", rango: 3 as const };
+    const capa = capaDelRitmo({ ...plano!, base: { ...plano!.base, nombres: [...plano!.base.nombres, barrio] } }, tramos)!;
+    const toca = (a: CajaDeEtiqueta, b: CajaDeEtiqueta) => a.x < b.x + b.ancho && b.x < a.x + a.ancho && a.y < b.y + b.alto && b.y < a.y + a.alto;
+    for (const n of capa.nombres) for (const et of capa.etiquetas) expect(toca(cajaDelNombre(n), et.caja), `${n.texto} bajo una etiqueta`).toBe(false);
+    // La etiqueta sigue junto a su tramo: el barrio no la ha apartado; el que cede es él.
+    expect(capa.etiquetas[0]!.caja).toEqual(e);
+    expect(capa.nombres).not.toContainEqual(barrio);
+    expect(capa.letra).toBeGreaterThanOrEqual(22);
   });
 });
