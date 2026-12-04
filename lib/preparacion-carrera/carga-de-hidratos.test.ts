@@ -1,7 +1,7 @@
 // ORIGINAL; `entrenos-atleta/lib/preparacion-carrera/carga-de-hidratos.test.ts` es su ESPEJO idéntico (`npm run espejo:check` del atleta).
 import { describe, expect, it } from "vitest";
 
-import { cargaConMiPeso, cargaDeHidratos, comidaPrevia, ejemplosDeHidratos, hidratosDe, nivelDeCarga, type ComidaPrevia } from "./carga-de-hidratos";
+import { cargaConMiPeso, cargaDeHidratos, comidaPrevia, ejemplosDeHidratos, hidratosDe, nivelDeCarga, racionConSuPeso, type ComidaPrevia } from "./carga-de-hidratos";
 import { buscarFrasesProhibidas } from "./frases-prohibidas";
 import { bandasDeLaCalculadora, seccionDeLaCarga, seccionDespuesDeMeta, tablaGeneralPorKilos, TEXTOS_DE_LA_CARGA } from "./informe";
 import { planDelInforme } from "./plan";
@@ -182,7 +182,7 @@ describe("los ejemplos (C1, C3, C14)", () => {
       for (const f of [...k.comidas!, { g: previa.g!, ejemplos: previa.ejemplos! }]) {
         expect(f.ejemplos).toHaveLength(2);
         for (const ej of f.ejemplos) {
-          const g = Number(/≈ (\d+) g\)$/.exec(ej)![1]);
+          const g = Number(/: ≈ (\d+) g de hidratos$/.exec(ej)![1]);
           expect([ej, g >= f.g.min - 5 && g <= f.g.max + 5]).toEqual([ej, true]);
         }
       }
@@ -193,10 +193,10 @@ describe("los ejemplos (C1, C3, C14)", () => {
   it("el medio maratón: el desayuno del D-1 y el del día D, como se leen", () => {
     const [{ carga: k, previa }] = casos;
     expect(k.comidas!.find((f) => f.dia === -1 && f.comida === "desayuno")!.ejemplos[0]).toBe(
-      "60 g de pan blanco, una cucharada de miel, un plátano mediano y un vaso de 250 ml de zumo de naranja (≈ 100 g)",
+      "60 g de pan blanco, una cucharada de miel (20 g), un plátano mediano (115 g) y un vaso de 250 ml de zumo de naranja: ≈ 100 g de hidratos",
     );
     expect(k.comidas!.find((f) => f.dia === -1 && f.comida === "comida")!.ejemplos[1]).toMatch(/^\d+ g de arroz blanco \(peso en crudo\), 300 g de patata cocida sin piel y 60 g de pan blanco/);
-    expect(previa.ejemplos![0]).toMatch(/pan blanco, una cucharada de miel, una cucharada de mermelada, un plátano mediano y un vaso de 250 ml de zumo de naranja/);
+    expect(previa.ejemplos![0]).toMatch(/pan blanco, una cucharada de miel \(20 g\), una cucharada de mermelada \(20 g\), un plátano mediano \(115 g\) y un vaso de 250 ml de zumo de naranja/);
   });
 
   it("solo hidratos: ni kcal, ni proteína, ni grasa, ni fibra en gramos; ninguna frase prohibida", () => {
@@ -228,7 +228,31 @@ describe("los ejemplos (C1, C3, C14)", () => {
   });
 
   it("sin plantilla que alcance, la opción más cercana al punto medio", () => {
-    expect(ejemplosDeHidratos({ min: 500, max: 600 }, [["miel"]], P.R3.raciones.valor)).toEqual(["tres cucharadas de miel (≈ 50 g)"]);
+    expect(ejemplosDeHidratos({ min: 500, max: 600 }, [["miel"]], P.R3.raciones.valor)).toEqual(["tres cucharadas de miel (60 g): ≈ 50 g de hidratos"]);
+  });
+
+  /* Mejora 5 (4-dic): «equivale, por ejemplo, a…» con 2 o 3 ideas de SU biblioteca, cada ración con su peso. */
+  it("como mucho tres ideas por comida, primero las que suman los gramos de esa comida (en el orden de la biblioteca)", () => {
+    const R = P.R3.raciones.valor;
+    // Cinco ideas: la 1.ª no llega (miel sola, tope 3 cucharadas ≈ 50 g), las otras cuatro sí; salen tres.
+    const ideas = [["miel"], ["pasta"], ["arroz"], ["pan", "pasta"], ["arroz", "pan"]];
+    const ej = ejemplosDeHidratos({ min: 120, max: 150 }, ideas, R);
+    expect(ej).toHaveLength(3);
+    expect(ej.map((t) => t.split(" ")[3])).toEqual(["pasta", "arroz", "pan"]);
+    for (const t of ej) {
+      const g = Number(/: ≈ (\d+) g de hidratos$/.exec(t)![1]);
+      expect(g).toBeGreaterThanOrEqual(115);
+      expect(g).toBeLessThanOrEqual(155);
+    }
+    // Si ninguna llega, siguen saliendo (la más cercana de cada una), hasta tres.
+    expect(ejemplosDeHidratos({ min: 500, max: 600 }, [["miel"], ["mermelada"], ["platano"], ["galletas"]], R)).toHaveLength(3);
+  });
+
+  it("cada ración con su peso: lo que va por piezas lleva sus gramos; el arroz y la pasta, en crudo", () => {
+    const [ej] = ejemplosDeHidratos({ min: 60, max: 80 }, [["galletas", "platano"]], P.R3.raciones.valor);
+    expect(ej).toMatch(/^\w+ galletas tipo María \(\d+ g\) y un plátano mediano \(115 g\): ≈ \d+ g de hidratos$/);
+    expect(racionConSuPeso(P.R3.raciones.valor.find((a) => a.clave === "arroz")!, 120)).toBe("120 g de arroz blanco (peso en crudo)");
+    expect(racionConSuPeso(P.R3.raciones.valor.find((a) => a.clave === "galletas")!, 5)).toBe("cinco galletas tipo María (30 g)");
   });
 });
 
@@ -291,6 +315,20 @@ describe("la sección del informe (decisiones §7) y la calculadora del disposit
     expect(grande.recortado).toBe(true);
     expect(grande.filas.find((f) => f.comida === "merienda")!.g.max).toBe(100);
     for (const peso of [34.9, 150.1, Number.NaN]) expect(cargaConMiPeso(peso, b)).toBeNull();
+  });
+
+  it("la calculadora pone los ejemplos de SU biblioteca (la copia de la versión), no los del sistema (mejora 5)", () => {
+    // Una biblioteca del entrenador: en la cena, solo arroz; en lo demás, las del sistema.
+    const parametros = { R3: { plantillas: { ...P.R3.plantillas.valor, cena: [["arroz"]] } } };
+    const b = bandasDeLaCalculadora(plan, parametros)!;
+    expect(b.ideas?.plantillas.cena).toEqual([["arroz"]]);
+    expect(b.ideas?.raciones).toEqual(P.R3.raciones.valor);
+    const cena = cargaConMiPeso(70, b)!.filas.find((f) => f.dia === -1 && f.comida === "cena")!;
+    expect(cena.ejemplos).toHaveLength(1);
+    expect(cena.ejemplos[0]).toMatch(/^\d+ g de arroz blanco \(peso en crudo\): ≈ \d+ g de hidratos$/);
+    // Sin biblioteca en la versión, las del sistema (y sin `ideas`: la calculadora no recibe nada más).
+    expect(bandasDeLaCalculadora(plan, null)).toEqual(bandasDeLaCalculadora(plan));
+    expect(bandasDeLaCalculadora(plan)!.ideas).toBeUndefined();
   });
 
   it("la tabla general por kilos del A4: un día de carga y el desayuno, con pesos de ejemplo", () => {

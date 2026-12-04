@@ -13,7 +13,9 @@
  *     banda de la meta en proporción; en una versión de antes de pc-reglas-1.3, el ritmo
  *     parejo de R7 (`cifras.plan.ritmo.tiempo_s` entre la distancia);
  *   · las TOMAS son las de `cifras.plan.tomas` (km, producto, g, cafeína, agua) y los
- *     PUESTOS, los de `cifras.avituallamientos` (lo que da cada uno, por clases).
+ *     PUESTOS, los de `cifras.avituallamientos` (lo que da cada uno, por clases);
+ *   · la MAÑANA (4-dic) es la de `manana.ts`: el día D de la versión, el camino a pie
+ *     del hotel ya medido y el margen de cajón de SUS parámetros.
  * Sin `cifras.plan` (una versión sin aprobar no llega aquí: la fila solo trae lo
  * entregado), null: no hay nada que llevar.
  *
@@ -23,6 +25,7 @@
  * `fondo.ts` y `reloj.ts`. Test al lado.
  */
 import type { TramoDeAvituallamientos } from "../estrategia-avituallamientos";
+import { mananaDelInforme, type Manana } from "../manana";
 import type { CifrasDelInforme, EntradasDelInforme } from "../modelo";
 import { fmtKm, nombreDelProducto } from "../pintar-tomas";
 import type { Rango } from "../reglas";
@@ -108,12 +111,14 @@ export interface PlanParaLlevar {
   productos: ProductoParaLlevar[];
   tomas: TomaParaLlevar[];
   puestos: PuestoParaLlevar[];
+  /** La mañana de la carrera (`manana.ts`: despertarse → … → salida), o null sin día D. Ausente en lo hecho antes del 4-dic. */
+  manana?: Manana | null;
 }
 
 /** Lo que hace falta de la fila (la de Nexo, o la del expediente: la misma tras entregar). */
 export interface FilaParaLlevar {
   fecha_carrera: string | null;
-  entradas: Pick<EntradasDelInforme, "carrera"> | null | undefined;
+  entradas: (Pick<EntradasDelInforme, "carrera"> & Partial<Pick<EntradasDelInforme, "entorno" | "parametros">>) | null | undefined;
   cifras: Pick<CifrasDelInforme, "plan" | "avituallamientos" | "dia_d"> | null | undefined;
 }
 
@@ -202,6 +207,7 @@ export function planParaLlevar(fila: FilaParaLlevar): PlanParaLlevar | null {
     productos,
     tomas,
     puestos,
+    manana: mananaDelInforme({ entradas: fila.entradas, cifras: { dia_d: fila.cifras?.dia_d ?? null, plan: { triatlon: plan.triatlon } } }),
   };
 }
 

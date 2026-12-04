@@ -29,6 +29,7 @@ import type { ProductoDelPlan } from "./productos";
 import { ATRIBUCION_USDA, cargaConMiPeso, PESO_DE_LA_CALCULADORA, type BandasDeLaCalculadora } from "./carga-de-hidratos";
 import {
   PARAMETROS_POR_DEFECTO,
+  parametrosCon,
   type ComidaDelDia,
   type DespuesDeMeta,
   type EntradaDeLasReglas,
@@ -323,6 +324,8 @@ export function textoDelEvento(clave: ClaveDeEvento, plan: PlanDelInforme, carre
 export const TEXTOS_DE_LA_CARGA = {
   titulo: "Tu carga de hidratos, comida a comida",
   titulo_sin_carga: "La víspera y el desayuno de la carrera",
+  /** La columna de las ideas de cada comida (mejora 5, 4-dic): lo que son esos gramos en la cocina. Un sitio: el A4, Nexo, la calculadora y el chat. */
+  columna_ejemplos: "Equivale, por ejemplo, a",
   /** ⚖ C3. */
   ejemplos: "Son ejemplos para llegar a los gramos: cámbialos por lo que te siente bien. Los gramos son aproximados; manda la etiqueta.",
   /** ⚖ C2 (y neutra en sexo: «come más, no cambies solo unos alimentos por otros»). */
@@ -581,11 +584,13 @@ export function constaQueEsAdulto(plan: Pick<PlanDelInforme, "cafeina">): boolea
 
 /**
  * Lo ÚNICO que recibe la calculadora (`BandasDeLaCalculadora`, carga-de-hidratos.ts): la banda
- * por kilo de su nivel, sus comidas (día, hora y parte, sin gramos) y el desayuno del día D.
+ * por kilo de su nivel, sus comidas (día, hora y parte, sin gramos), el desayuno del día D y,
+ * si la versión trae su biblioteca (`parametros`, la copia de `entradas.parametros`), sus ideas:
+ * los ejemplos de la calculadora salen de la misma biblioteca que los de su tabla (mejora 5).
  * Nunca el peso de la ficha. `null` si no consta adulto, sin reparto o en una versión de antes
  * de pc-reglas-1.4.
  */
-export function bandasDeLaCalculadora(plan: Pick<PlanDelInforme, "carga" | "comida_previa" | "cafeina">): BandasDeLaCalculadora | null {
+export function bandasDeLaCalculadora(plan: Pick<PlanDelInforme, "carga" | "comida_previa" | "cafeina">, parametros?: ParametrosDelEntrenador | null): BandasDeLaCalculadora | null {
   if (!constaQueEsAdulto(plan) || !cargaComidaAComida(plan)) return null;
   const k = plan.carga;
   const c = plan.comida_previa;
@@ -593,7 +598,9 @@ export function bandasDeLaCalculadora(plan: Pick<PlanDelInforme, "carga" | "comi
   const carga = k.aplica && k.gkg_nivel && k.comidas?.length ? { gkg: k.gkg_nivel, filas: k.comidas.map(({ dia, comida, hora, pct, tope_g }) => ({ dia, comida, hora, pct, tope_g })) } : null;
   const desayuno = c.g && c.gkg_tramo ? { gkg: c.gkg_tramo, tope_g: c.tope_g ?? null, liquido: !!c.liquido, nombre: c.nombre ?? "desayuno", desde: c.desde } : null;
   if (!carga && !desayuno) return null;
-  return { carga, desayuno };
+  if (!parametros?.R3?.raciones && !parametros?.R3?.plantillas) return { carga, desayuno };
+  const R3 = parametrosCon(parametros).R3;
+  return { carga, desayuno, ideas: { raciones: R3.raciones.valor, plantillas: R3.plantillas.valor } };
 }
 
 /** Lo que se dice junto a la calculadora y a la tabla por kilos (TEXTOS.md §4.5, un sitio). */

@@ -11,7 +11,7 @@
 import { describe, expect, it } from "vitest";
 
 import MUESTRAS from "./carreras-de-muestra.json";
-import { cifrasDelResumen, datosClaveDelInforme } from "./datos-clave-del-informe";
+import { bebidaYSodio, cifrasDelResumen, datosClaveDelInforme } from "./datos-clave-del-informe";
 import { buscarFrasesProhibidas } from "./frases-prohibidas";
 import { cifrasDelInforme, marcadoresDelPlan, type DatosDelInforme } from "./informe";
 import { entradaDelCatalogoDeFila, type ClimaDelInforme, type InformeDeCarrera } from "./modelo";
@@ -53,12 +53,12 @@ describe("la media de Sevilla, objetivo 3 h: los números del resumen", () => {
 
   it("el tiempo final, sin «:00» y sin el ± debajo: el rango ya lo dice", () => {
     const r = cifrasDelResumen(informe)!;
-    const t = r.grandes.find((d) => d.k === "Tiempo final")!;
+    // Arriba, «Tu tiempo» con su ritmo debajo (mejora 8); el ± no sale en ninguna.
+    const t = r.grandes.find((d) => d.k === "Tu tiempo")!;
     expect(t.v).toBe("2:59–3:01");
-    expect(t.detalle).toBeUndefined();
     expect(JSON.stringify(r)).not.toContain("±");
     // La columna fija de la web dice lo mismo (un concepto, un sitio).
-    expect(datosClaveDelInforme(informe)!.datos.find((d) => d.k === "Tiempo final")).toEqual(t);
+    expect(datosClaveDelInforme(informe)!.datos.find((d) => d.k === "Tiempo final")!.v).toBe(t.v);
   });
 
   it("el marcador de la redacción es el mismo rango, y no hay otro marcador de margen que lo repita", () => {
@@ -74,15 +74,16 @@ describe("la media de Sevilla, objetivo 3 h: los números del resumen", () => {
   });
 
   it("la bebida y el sodio dicen qué hacer, no el nombre de la banda; y sin cifras por hora", () => {
-    const r = cifrasDelResumen(informe)!;
-    const bebida = r.pequenas.find((d) => d.k === "Bebida")!;
-    const sodio = r.pequenas.find((d) => d.k === "Sodio")!;
+    // La bebida y el sodio bajaron del resumen a «Comer y beber» (mejora 8): `bebidaYSodio`.
+    const pequenas = bebidaYSodio(informe.cifras!);
+    const bebida = pequenas.find((d) => d.k === "Bebida")!;
+    const sodio = pequenas.find((d) => d.k === "Sodio")!;
     expect(bebida.v).not.toBe("Baja");
     expect(bebida.v).toMatch(/sed/i);
     expect(sodio.v).not.toBe("Al gusto");
     expect(sodio.v).toMatch(/aparte/i);
     const ctx = contextoDelValidador(cifras);
-    for (const d of r.pequenas) expect(buscarFrasesProhibidas(`${d.k}: ${d.v}.`, ctx)).toEqual([]);
+    for (const d of pequenas) expect(buscarFrasesProhibidas(`${d.k}: ${d.v}.`, ctx)).toEqual([]);
   });
 
   it("los validadores siguen cuadrando: una enmienda con «2:59–3:01» y «21,1 km» pasa; un ± que no es el del plan, no", () => {

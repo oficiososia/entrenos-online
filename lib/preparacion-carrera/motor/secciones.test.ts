@@ -12,6 +12,8 @@ import {
   SECCIONES,
   seccionesDelAlcance,
   tituloDe,
+  enOrdenDeLectura,
+  posicionDeLectura,
 } from "./secciones";
 
 describe("SECCIONES (un sitio, MOTOR-UNICO §2.4)", () => {
@@ -19,21 +21,21 @@ describe("SECCIONES (un sitio, MOTOR-UNICO §2.4)", () => {
     expect(SECCIONES.map((s) => s.clave)).toEqual([...CLAVES_DE_SECCION]);
   });
 
-  it("el personal: las del informe de siempre, en su orden, más la nota; el recorrido solo con GPX", () => {
+  it("el personal: las del informe, en el ORDEN CANÓNICO (mejora 10), con la nota arriba; el recorrido solo con GPX", () => {
     expect(seccionesDelAlcance("personal").map((s) => s.clave)).toEqual([
+      "nota",
       "resumen",
       "prueba",
-      "logistica",
-      "dia_d",
+      "tiempo",
+      "gestion",
       "avituallamientos",
       "nutricion",
-      "despues_de_meta",
       "dias_previos",
-      "gestion",
+      "logistica",
       "material",
-      "tiempo",
+      "dia_d",
+      "despues_de_meta",
       "entorno",
-      "nota",
     ]);
     expect(seccionesDelAlcance("personal", { conGpx: true }).map((s) => s.clave)).toContain("recorrido");
   });
@@ -45,8 +47,8 @@ describe("SECCIONES (un sitio, MOTOR-UNICO §2.4)", () => {
   });
 
   it("la IA: en el personal, las siete de la prosa de siempre (sin logística ni OSM, P4)", () => {
-    expect(clavesConIa("personal")).toEqual(["resumen", "prueba", "avituallamientos", "nutricion", "dias_previos", "gestion", "tiempo"]);
-    expect(clavesConIa("generico")).toEqual(["portada", "prueba", "recorrido", "logistica", "dia_d", "avituallamientos", "nutricion", "tiempo", "entorno"]);
+    expect(clavesConIa("personal")).toEqual(["resumen", "prueba", "tiempo", "gestion", "avituallamientos", "nutricion", "dias_previos"]);
+    expect(clavesConIa("generico")).toEqual(["portada", "prueba", "tiempo", "recorrido", "avituallamientos", "nutricion", "logistica", "dia_d", "entorno"]);
   });
 
   it("la nutrición no se oculta (lleva el descargo); la nota solo la escribe el entrenador", () => {
@@ -56,12 +58,20 @@ describe("SECCIONES (un sitio, MOTOR-UNICO §2.4)", () => {
     expect(llevaTexto("material", "personal")).toBe(false);
   });
 
+  it("el orden de lectura: la carrera, el tiempo, el recorrido, el ritmo, comer y beber, la semana antes, el día D y después", () => {
+    expect(enOrdenDeLectura([{ clave: "entorno" }, { clave: "dia_d" }, { clave: "otra" }, { clave: "prueba" }, { clave: "gestion" }]).map((x) => x.clave)).toEqual(["prueba", "gestion", "dia_d", "entorno", "otra"]);
+    const p = (k: string) => posicionDeLectura(k);
+    expect(p("prueba") < p("tiempo") && p("tiempo") < p("recorrido") && p("recorrido") < p("gestion") && p("gestion") < p("nutricion")).toBe(true);
+    expect(p("nutricion") < p("dias_previos") && p("dias_previos") < p("dia_d") && p("dia_d") < p("despues_de_meta")).toBe(true);
+  });
+
   it("las claves de la guía se funden con las del informe", () => {
     expect(CLAVE_DE_LA_GUIA).toEqual({ carrera: "prueba", alrededores: "entorno", comer_y_beber: "nutricion" });
-    expect(tituloDe("nutricion", "personal")).toBe("Hidratos, bebida y sodio");
+    // Mejora 10 (4-dic): el mismo título en la guía y en el plan.
+    expect(tituloDe("nutricion", "personal")).toBe("Comer y beber");
     expect(tituloDe("nutricion", "generico")).toBe("Comer y beber");
     // Sin título en ese alcance, el del otro (nunca vacío).
-    expect(tituloDe("resumen", "generico")).toBe("Resumen");
+    expect(tituloDe("resumen", "generico")).toBe("Tu plan en cifras");
   });
 
   it("los títulos del pintor de Nexo salen de aquí (no hay otra lista)", () => {

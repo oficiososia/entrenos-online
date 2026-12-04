@@ -40,7 +40,7 @@ describe("datosDelChat", () => {
     expect(d.carrera.logistica).toBeNull();
     expect(d.cifras?.dia_d).toBeNull();
     expect(d.cifras?.material).toBeNull();
-    expect(d.ocultas).toEqual(["logistica", "dia_d", "dias_previos", "material", "entorno"]);
+    expect(d.ocultas).toEqual(["dias_previos", "logistica", "material", "dia_d", "entorno"]);
     // Su consulta contesta «eso no lo tengo»; lo demás, sí.
     expect(consultaOculta(d, "cifra_del_informe", { clave: "afinamiento" })).toBe(true);
     expect(consultaOculta(d, "cerca_de", { tipo: "hotel" })).toBe(true);

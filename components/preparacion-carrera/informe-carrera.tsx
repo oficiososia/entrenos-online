@@ -134,7 +134,9 @@ import {
   distanciaDeLaCarrera,
 } from "@/lib/preparacion-carrera/motor/redaccion";
 import {
+  enOrdenDeLectura,
   estaVisible,
+  tituloDe,
   type ClaveDeSeccion,
 } from "@/lib/preparacion-carrera/motor/secciones";
 import type { PlanDelInforme } from "@/lib/preparacion-carrera/plan";
@@ -274,6 +276,8 @@ const ORDEN_DE_CIFRA = [
   "afinamiento",
 ];
 const FUERTES = new Set(["tiempo", "ritmo", "hidratos", "bici"]);
+/** Las que pueden ir ARRIBA, en «Tu plan en cifras» (mejora 8: tres como mucho). */
+const ARRIBA = new Set(["tiempo", "duracion", "ritmo", "bici", "hidratos"]);
 
 const ICONO_DE_CIFRA: Record<string, LucideIcon> = {
   duracion: Timer,
@@ -1173,7 +1177,7 @@ function CargaYComidaPrevia({ plan, fecha }: { plan: PlanDelInforme; fecha: stri
                   <th scope="col">Hora</th>
                   <th scope="col">Comida</th>
                   <th scope="col">Hidratos</th>
-                  <th scope="col">Por ejemplo</th>
+                  <th scope="col">{TEXTOS_DE_LA_CARGA.columna_ejemplos}</th>
                 </tr>
               </thead>
               <tbody>
@@ -1406,8 +1410,19 @@ export function InformeCarrera({
             ORDEN_DE_CIFRA.indexOf(b.f.clave),
         )
     : [];
-  // Con cualquier cifra de «Hidratos, bebida y sodio» van los avisos de la bebida (TEXTOS §4.3: siempre).
-  const conBebida = cifrasVisibles.some((x) => x.f.seccion === "nutricion");
+  // ARRIBA, TRES cifras como mucho (mejora 8, 4-dic: «el resumen de arriba es demasiado denso»): el
+  // tiempo (o la duración), el ritmo (o la bici) y los hidratos por hora; la salida va en la portada.
+  // Las demás (la bebida, el sodio, el afinamiento) bajan a su sección (`cifrasDe`).
+  const claves = new Set(cifrasVisibles.map((x) => x.f.clave));
+  const arriba = cifrasVisibles
+    .filter((x) => ARRIBA.has(x.f.clave))
+    .filter((x) => !(x.f.clave === "duracion" && claves.has("tiempo")) && !(x.f.clave === "bici" && claves.has("ritmo")))
+    .slice(0, 3);
+  const cifrasDe = (k: ClaveDeSeccion) => cifrasVisibles.filter((x) => !arriba.includes(x) && x.f.seccion === k);
+  // Con cualquier cifra de «Comer y beber» van los avisos de la bebida (TEXTOS §4.3: siempre), UNA vez:
+  // junto a la bebida y el sodio en su sección; arriba, solo si ahí no queda ninguna.
+  const bebidaAbajo = cifrasDe("nutricion").length > 0;
+  const conBebida = arriba.some((x) => x.f.seccion === "nutricion") && !bebidaAbajo;
   // Sin repetir el reglamento ni la web oficial, que tienen su línea en «Fuentes».
   const fuentes = [...new Set(conTexto.flatMap((s) => s.fuentes ?? []))].filter(
     (u) => u !== carrera.normativa_url && u !== carrera.web_oficial,
@@ -1591,12 +1606,21 @@ export function InformeCarrera({
             : [s],
         )
       : datos.secciones;
-  const resto = conRecorrido
+  // En el ORDEN CANÓNICO y con su título canónico (mejora 10: `CLAVES_DE_SECCION` y `SECCIONES`, motor/secciones.ts),
+  // no en el de las filas guardadas: las de antes traen otro orden y otros títulos («Ritmo y estrategia»).
+  const resto = enOrdenDeLectura(conRecorrido)
     .filter((s) => s.clave !== "nota" && s.clave !== "resumen")
     .map((s) => ({
       s,
       texto: ve(s.clave) ? s.texto : "",
-      extra: bloque(s.clave),
+      extra:
+        cifrasDe(s.clave).length > 0 || bloque(s.clave) ? (
+          <>
+            {cifrasDe(s.clave).length > 0 ? <Cifras filas={cifrasDe(s.clave)} plan={plan!} /> : null}
+            {s.clave === "nutricion" && bebidaAbajo ? <AvisosDeLaBebida corta={corta} /> : null}
+            {bloque(s.clave)}
+          </>
+        ) : null,
     }))
     .filter((x) => x.texto.trim() !== "" || x.extra);
 
@@ -1661,7 +1685,7 @@ export function InformeCarrera({
         <section className="capitulo" data-seccion="resumen">
           <Cabecera
             n={n}
-            titulo="Tu plan en cifras"
+            titulo={tituloDe("resumen", "personal")}
             icono={Gauge}
             entradilla={resumen?.texto}
           />
@@ -1676,14 +1700,14 @@ export function InformeCarrera({
                 {nota.texto}
               </blockquote>
             ) : null}
-            {cifrasVisibles.length > 0 ? (
-              <Cifras filas={cifrasVisibles} plan={plan!} />
+            {arriba.length > 0 ? (
+              <Cifras filas={arriba} plan={plan!} />
             ) : (
               <p className="aviso-suave">
                 Sin cifras: faltan datos para calcularlas.
               </p>
             )}
-            {conBebida || corta ? <AvisosDeLaBebida corta={corta} /> : null}
+            {conBebida || (corta && !bebidaAbajo) ? <AvisosDeLaBebida corta={corta} /> : null}
           </div>
         </section>
 
@@ -1696,11 +1720,11 @@ export function InformeCarrera({
               key={s.clave}
               className={`capitulo capitulo-${s.clave}`}
               data-seccion={s.clave}
-              aria-label={s.titulo}
+              aria-label={tituloDe(s.clave, "personal")}
             >
               <Cabecera
                 n={++n}
-                titulo={s.titulo}
+                titulo={tituloDe(s.clave, "personal")}
                 icono={Icono}
                 foto={conFoto}
                 compacta={!conFoto}

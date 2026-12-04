@@ -165,7 +165,7 @@ describe("la vista previa: el motor y la tabla del informe", () => {
     const comida = (s: typeof base) => s.filas.filter((f) => f.comida === "Comida");
     expect(comida(otra).map((f) => f.g)).toEqual(comida(base).map((f) => f.g));
     expect(comida(otra)[0]!.ejemplos).toHaveLength(1);
-    expect(comida(otra)[0]!.ejemplos[0]).toMatch(/^\d+ g de arroz blanco, grano largo, crudo \(≈ \d+ g\)$/);
+    expect(comida(otra)[0]!.ejemplos[0]).toMatch(/^\d+ g de arroz blanco, grano largo, crudo: ≈ \d+ g de hidratos$/);
   });
 });
 

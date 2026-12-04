@@ -39,6 +39,7 @@ import {
 import { entradaDelCatalogoDeFila, type ClimaDelInforme, type EntradaDelCatalogo } from "./modelo";
 import { prepararPorReglas, usaPrevision } from "./motor/preparar";
 import { diasEnTexto } from "./motor/redaccion";
+import { posicionDeLectura } from "./motor/secciones";
 import type { AltimetriaDelTramo } from "./perfil/altimetria";
 import { codificarTrazado } from "./mapa/trazado";
 
@@ -182,8 +183,9 @@ describe("guiaDeLaCarrera: lo que cambió el entrenador (enmiendas ya aplicadas 
     expect(g.ocultas).toEqual(["logistica", "material"]);
     expect(g.textos.logistica).toBe("");
     expect(g.numeros.logistica).toBe(0);
-    expect(g.numeros.dia_d).toBe(6);
-    expect(g.numeros.material).toBe(7);
+    // Mejora 10: el material antes del día de la carrera (el orden canónico).
+    expect(g.numeros.material).toBe(6);
+    expect(g.numeros.dia_d).toBe(7);
     expect(g.normativa.length).toBeGreaterThan(0);
   });
 
@@ -308,6 +310,11 @@ describe("el orden de la guía, en UN sitio (QA 29-nov: la tabla de la revisión
   it("las hojas numeradas salen de HOJAS_DE_LA_GUIA, en su orden", () => {
     expect(HOJAS_NUMERADAS).toEqual(HOJAS_DE_LA_GUIA.filter((h) => h.numerada).map((h) => h.hoja));
     expect(HOJAS_NUMERADAS.slice(0, 3)).toEqual(["carrera", "tiempo", "recorrido"]);
+  });
+
+  it("las numeradas, en el ORDEN CANÓNICO (`CLAVES_DE_SECCION`, mejora 10): el mismo del plan de Nexo y del A4", () => {
+    const secciones = HOJAS_DE_LA_GUIA.filter((h) => h.numerada).map((h) => h.seccion);
+    expect(secciones.map(posicionDeLectura)).toEqual([...secciones.map(posicionDeLectura)].sort((x, y) => x - y));
   });
 
   it("la tabla de secciones, en el orden de la guía: el tiempo justo tras la carrera y antes del recorrido", () => {

@@ -4,7 +4,8 @@ import type { ReactNode } from "react";
 import { NexoLogo } from "@/components/brand/nexo-logo";
 import { ATRIBUCION_OPEN_METEO } from "@/lib/meteo/open-meteo";
 import { textoDelCalentamiento } from "@/lib/preparacion-carrera/calentamiento";
-import { cifrasDelResumen } from "@/lib/preparacion-carrera/datos-clave-del-informe";
+import { calendarioConElDorsal, textoDeLaRecogida } from "@/lib/preparacion-carrera/dorsal-en-el-calendario";
+import { bebidaYSodio, cifrasDelResumen } from "@/lib/preparacion-carrera/datos-clave-del-informe";
 import { etiquetaDelPaso, fmtHoraDelPaso, fmtTiempoDelPaso, textoDelPlanB } from "@/lib/preparacion-carrera/estrategia-de-ritmo";
 import {
   bandasDeLaCalculadora,
@@ -24,6 +25,7 @@ import {
   textoDelEvento,
   TITULOS_DE_SECCION,
 } from "@/lib/preparacion-carrera/informe";
+import { mananaDelInforme } from "@/lib/preparacion-carrera/manana";
 import { lineaDeLaAutoria, type ClaveDeSeccion, type FotoDeLaCarrera, type InformeDeCarrera, type SeccionDelInforme, type Tramo, type TramoDelRecorrido } from "@/lib/preparacion-carrera/modelo";
 import { tituloDelPlano, type PlanoParaPintar } from "@/lib/preparacion-carrera/mapa/plano";
 import { estaVisible } from "@/lib/preparacion-carrera/motor/secciones";
@@ -33,7 +35,9 @@ import { EXPLICACION_DEL_CALOR, G_DE_HIDRATOS_POR_HORA, G_POR_KILO, G_POR_KILO_Y
 import { fmtEntre } from "@/lib/preparacion-carrera/rango";
 
 import { AntesDeUsar } from "./antes-de-usar";
+import { EnlaceAlMapa } from "./enlace-al-mapa";
 import { BloqueDiaD, BloqueEntorno, BloqueLogistica, BloqueMaterial, BloqueTomas, Dato, DatosDeLaLuz, Seccion } from "./informe-impreso-bloques";
+import { IdeaDeHidratos } from "./idea-de-hidratos";
 import { MapaDeLaCarrera } from "./mapa-de-la-carrera";
 import { GraficaDelRitmo, puestosParaLaGrafica, tomasParaLaGrafica, VIENTO_EN_TU_PLAN } from "./grafica-del-ritmo";
 import s from "./informe-impreso.module.css";
@@ -145,6 +149,8 @@ export function InformeImpreso({ informe, privacidadHref = "/privacidad#preparar
   const tramos = (["natacion", "bici", "carrera"] as const).filter((t) => carrera.recorrido?.[t]);
   // Los días del calendario que ya habían pasado al hacer el informe, en gris.
   const hecho = (informe.generado_at ?? informe.created_at).slice(0, 10);
+  // El calendario con la recogida del dorsal en su día: la LEE de la logística de la carrera, no la copia (mejora 6).
+  const calendario = calendarioConElDorsal(plan.calendario, carrera);
   // pc-reglas-1.4: la carga comida a comida y el desayuno del día D (`seccionDeLaCarga`); una versión de antes, sus filas.
   const seccionCarga = seccionDeLaCarga(plan, carrera.fecha);
   const carga = seccionCarga ? [] : filasDeUnaVersionAnterior(plan);
@@ -165,7 +171,7 @@ export function InformeImpreso({ informe, privacidadHref = "/privacidad#preparar
   const calentamiento = plan.calentamiento ? textoDelCalentamiento(plan.calentamiento) : null;
   // Lo de sus tomas (junto a «Tus hidratos de carrera») es de «Hidratos, bebida y sodio»: si está oculta, tampoco en el material.
   const llevas = ve("nutricion") && hayTomasQuePintar(plan.tomas) ? loQueLleva(plan.tomas).map(textoDeLoQueLleva) : [];
-  // El arranque: las tres cifras grandes y, en pequeño, la bebida y el sodio (las mismas de la columna fija de Nexo).
+  // El arranque: las tres cifras (el tiempo con su ritmo, los hidratos por hora y la salida; mejora 8).
   const resumen = cifrasDelResumen(informe);
   // «La carrera»: su prosa sale del recorrido y los cortes; la ficha no repite lo que ya dice (rediseño 2-dic).
   const prosaDeLaCarrera = texto("prueba")?.trim() ?? "";
@@ -233,7 +239,8 @@ export function InformeImpreso({ informe, privacidadHref = "/privacidad#preparar
         </aside>
       ) : null}
 
-      {/* El arranque: tres cifras grandes y la frase del resumen debajo. El ritmo y la bici son de «Ritmo y estrategia»: si está oculta, tampoco aquí (`cifrasDelResumen`). */}
+      {/* Las secciones, en el ORDEN CANÓNICO (`CLAVES_DE_SECCION`, motor/secciones.ts; mejora 10, 4-dic): la carrera, el tiempo, el recorrido, el ritmo, comer y beber, la semana antes, el día D y después. El mismo de la guía y del A4; `indice-del-plan.test.tsx` lo comprueba. */}
+      {/* El arranque (mejora 8, 4-dic): TRES cifras y ninguna más —el tiempo con su ritmo, los hidratos por hora y la salida— y la frase del resumen debajo. El ritmo es de «Tu plan de ritmo»: si está oculta, tampoco aquí (`cifrasDelResumen`). La bebida y el sodio, en «Comer y beber». */}
       <Seccion id="resumen" titulo={TITULOS_DE_SECCION.resumen} texto={texto("resumen")} secciones={filas} prosaDespues>
         {resumen ? (
           <div className={s.heroe} data-bloque="resumen">
@@ -248,13 +255,6 @@ export function InformeImpreso({ informe, privacidadHref = "/privacidad#preparar
                 </div>
               ))}
             </dl>
-            {resumen.pequenas.length > 0 ? (
-              <dl className={s.pequenas}>
-                {resumen.pequenas.map((d) => (
-                  <Dato key={d.k} k={d.k} v={d.v} />
-                ))}
-              </dl>
-            ) : null}
           </div>
         ) : null}
       </Seccion>
@@ -276,6 +276,25 @@ export function InformeImpreso({ informe, privacidadHref = "/privacidad#preparar
             al atleta le llegan las cifras y los enlaces de arriba. */}
       </Seccion>
 
+      <Seccion id="tiempo" titulo={TITULOS_DE_SECCION.tiempo} texto={texto("tiempo")} regla={plan.clima.regla} secciones={filas}>
+        {clima ? (
+          <dl className={s.cifras}>
+            <Dato k={clima.origen === "prevision" ? "Previsión" : "Típico del mes"} v={clima.origen === "prevision" && clima.consultado_at ? `consultada ${fmtFecha(clima.consultado_at.slice(0, 10), false)}` : "no es una previsión"} />
+            {clima.aire_max_c !== null ? <Dato k="Aire máx." v={`${grados(clima.aire_max_c)} °C`} /> : null}
+            {clima.aire_min_c !== null ? <Dato k="Aire mín." v={`${grados(clima.aire_min_c)} °C`} /> : null}
+            {clima.agua_c !== null ? <Dato k="Agua" v={`${grados(clima.agua_c)} °C`} /> : null}
+            {clima.humedad_pct !== null ? <Dato k="Humedad" v={`${clima.humedad_pct} %`} /> : null}
+            {clima.viento_kmh !== null ? <Dato k="Viento" v={`${clima.viento_kmh} km/h`} /> : null}
+            {/* El WBGT como «calor para correr» con su escala, sin una cifra en °C que parezca la temperatura (juez 4-dic, I3). */}
+            {nivelDeCalor(clima.wbgt_c) ? <Dato k="Calor para correr" v={PALABRA_DEL_CALOR[nivelDeCalor(clima.wbgt_c)!]} /> : null}
+          </dl>
+        ) : null}
+        {clima && nivelDeCalor(clima.wbgt_c) ? <p className={s.fuente}>{EXPLICACION_DEL_CALOR}</p> : null}
+        {clima?.origen === "prevision" && plan.ritmo_por_tramos?.viento === "prevision" ? <p className={s.nota}>{VIENTO_EN_TU_PLAN}</p> : null}
+        {clima?.origen === "prevision" ? <p className={s.fuente}>{ATRIBUCION_OPEN_METEO}</p> : null}
+        <DatosDeLaLuz luz={c.luz} />
+      </Seccion>
+
       {mapas && mapas.length > 0 ? (
         <Seccion id="recorrido" titulo={TITULOS_DE_SECCION.recorrido} texto={texto("recorrido")} secciones={filas}>
           <div className={s.mapas}>
@@ -286,9 +305,101 @@ export function InformeImpreso({ informe, privacidadHref = "/privacidad#preparar
         </Seccion>
       ) : null}
 
-      <BloqueLogistica carrera={carrera} entorno={informe.entradas.entorno} secciones={filas} texto={texto("logistica")} />
-
-      <BloqueDiaD diaD={c.dia_d} calentamiento={calentamiento} secciones={filas} texto={texto("dia_d")} />
+      <Seccion id="gestion" titulo={TITULOS_DE_SECCION.gestion} texto={texto("gestion")} regla={plan.ritmo.regla} secciones={filas}>
+        {plan.ritmo_por_tramos?.aplica ? (
+          // EL plan de ritmo (pc-reglas-1.3): la meta repartida por el desnivel y el viento a su paso, la misma gráfica que el A4.
+          <div className={s.entera} data-regla="RD" data-bloque="plan-de-ritmo">
+            <GraficaDelRitmo plan={plan.ritmo_por_tramos} pasos={pasos} puestos={puestosParaLaGrafica(c.avituallamientos)} tomas={tomasParaLaGrafica(plan.tomas)} />
+          </div>
+        ) : plan.ritmo.aplica && plan.ritmo.tiempo_s ? (
+          // Una versión de antes de pc-reglas-1.3 (sin plan de ritmo): las dos mitades a ritmo parejo.
+          <table className={s.tabla}>
+            <thead>
+              <tr>
+                <th scope="col">Tramo</th>
+                <th scope="col">km</th>
+                <th scope="col">Ritmo</th>
+              </tr>
+            </thead>
+            <tbody>
+              {plan.ritmo.tramos.map((t) => (
+                <tr key={t.tramo}>
+                  <td>{t.tramo === "primera_mitad" ? "Primera mitad (no más rápido)" : "Segunda mitad"}</td>
+                  <td className={s.num}>
+                    {t.desde_km.toLocaleString("es-ES")}–{t.hasta_km.toLocaleString("es-ES")}
+                  </td>
+                  <td className={s.num}>{fmtRangoDeRitmo(t.s_km)}</td>
+                </tr>
+              ))}
+              <tr className={s.destacada}>
+                <td>Tiempo final</td>
+                <td />
+                <td className={s.num}>
+                  {fmtTiempoFinal(plan.ritmo.tiempo_s)}
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        ) : null}
+        {pasos.length > 0 ? (
+          <table className={`${s.tabla} ${s.entera}`} data-regla="R8" data-bloque="pasos">
+            <caption>Tus pasos</caption>
+            <thead>
+              <tr>
+                <th scope="col">Paso</th>
+                <th scope="col">
+                  Tiempo
+                </th>
+                {conHora ? (
+                  <th scope="col">
+                    Hora
+                  </th>
+                ) : null}
+              </tr>
+            </thead>
+            <tbody>
+              {pasos.map((p) => (
+                <tr key={p.km} className={p.tipo === "km" ? undefined : s.destacada}>
+                  <td>{etiquetaDelPaso(p)}</td>
+                  <td className={s.num}>{fmtTiempoDelPaso(p)}</td>
+                  {conHora ? <td className={s.num}>{fmtHoraDelPaso(p) ?? "—"}</td> : null}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        ) : null}
+        {planB.length > 0 ? (
+          <div className={s.planB} data-regla="R8" data-bloque="plan-b">
+            <h3 className={s.h3}>Plan B</h3>
+            <ul>
+              {planB.map((t) => (
+                <li key={t}>{t}</li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
+        {calentamiento && !prosaDelRitmo.includes(calentamiento) ? (
+          <p className={s.nota} data-regla="CA">
+            {calentamiento}
+          </p>
+        ) : null}
+        {plan.ritmo.ajuste_calor ? (
+          <p className={s.nota} data-regla="R7">
+            {plan.ritmo.origen === "objetivo" && plan.ritmo.objetivo_s != null
+              ? `Con el calor previsto (${ROTULO_DEL_CALOR}: ${nivelDeCalor(plan.ritmo.ajuste_calor.wbgt_c) ?? "moderado"}) lo esperable es ir un ${fmtRango(plan.ritmo.ajuste_calor.pct, "%", 1)} más lento que tu objetivo; en populares puede ser más. Si aprieta, el plan B.`
+              : `Tu meta ya va un ${fmtRango(plan.ritmo.ajuste_calor.pct, "%", 1)} más lenta por el calor previsto (${ROTULO_DEL_CALOR}: ${nivelDeCalor(plan.ritmo.ajuste_calor.wbgt_c) ?? "moderado"}); en populares puede ser más.`}
+          </p>
+        ) : null}
+        {plan.bici.aplica ? (
+          <dl className={s.ficha} data-regla={plan.bici.regla}>
+            <Dato k="Bici" v={plan.bici.pct_ftp ? `${fmtRango(plan.bici.pct_ftp, "% de tu FTP")} (potencia normalizada; IV ≤ ${plan.bici.iv_max})` : "Acuérdalo con tu entrenador."} />
+            <Dato k="Primer km a pie" v={`un ${plan.bici.primer_km_mas_lento_pct} % más lento de lo que pretendes correr`} />
+            {plan.hidratos.por_tramo ? (
+              <Dato k="Hidratos" v={`bici ${fmtRango(plan.hidratos.por_tramo.bici!, G_DE_HIDRATOS_POR_HORA)} · a pie ${fmtRango(plan.hidratos.por_tramo.carrera!, G_DE_HIDRATOS_POR_HORA)}`} />
+            ) : null}
+          </dl>
+        ) : null}
+      </Seccion>
 
       <Seccion id="avituallamientos" titulo={TITULOS_DE_SECCION.avituallamientos} texto={texto("avituallamientos")} regla={plan.avituallamientos.regla} secciones={filas}>
         {plan.avituallamientos.tramos
@@ -328,6 +439,12 @@ export function InformeImpreso({ informe, privacidadHref = "/privacidad#preparar
       </Seccion>
 
       <Seccion id="nutricion" titulo={TITULOS_DE_SECCION.nutricion} texto={texto("nutricion")} regla={plan.hidratos.regla} secciones={filas}>
+        {/* La bebida y el sodio, como qué hacer (bajaron del resumen, mejora 8), junto al recuadro de la bebida (TEXTOS §4.3). */}
+        <dl className={s.cifras} data-bloque="bebida-y-sodio">
+          {bebidaYSodio(c).map((d) => (
+            <Dato key={d.k} k={d.k} v={d.v} />
+          ))}
+        </dl>
         <aside className={s.recuadro} aria-label="Sobre la bebida">
           {c.hidratacion.motivo === "menos_de_60_min" ? (
             <p>En una prueba de esta duración no hace falta un plan de bebida: bebe si tienes sed.</p>
@@ -350,7 +467,7 @@ export function InformeImpreso({ informe, privacidadHref = "/privacidad#preparar
         />
         {/* LA CARGA COMIDA A COMIDA (pc-reglas-1.4; decisiones §7): la pinta el código, nunca la IA (C6). */}
         {seccionCarga ? (
-          <div className={s.carga} data-regla={plan.carga.regla} data-bloque="carga">
+          <div className={s.carga} id="carga-comida-a-comida" data-regla={plan.carga.regla} data-bloque="carga">
             <h3 className={s.h3}>{seccionCarga.titulo}</h3>
             {seccionCarga.decision.map((t) => (
               <p key={t} className={s.nota}>
@@ -373,7 +490,7 @@ export function InformeImpreso({ informe, privacidadHref = "/privacidad#preparar
                     <th scope="col" className={s.colG}>
                       Hidratos
                     </th>
-                    <th scope="col">Por ejemplo</th>
+                    <th scope="col">{TEXTOS_DE_LA_CARGA.columna_ejemplos}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -385,7 +502,7 @@ export function InformeImpreso({ informe, privacidadHref = "/privacidad#preparar
                       <td className={s.num}>{f.g}</td>
                       <td className={s.ejemplos}>
                         {f.ejemplos.map((ej, i) => (
-                          <span key={ej}>{i > 0 ? `o ${ej}` : ej}</span>
+                          <IdeaDeHidratos key={ej} idea={ej} primera={i === 0} />
                         ))}
                       </td>
                     </tr>
@@ -531,19 +648,8 @@ export function InformeImpreso({ informe, privacidadHref = "/privacidad#preparar
         ))}
       </Seccion>
 
-      {/* DESPUÉS DE META (R13; TEXTOS §4.6): la pinta el código, nunca la IA (C6). */}
-      {despuesDeMeta ? (
-        <Seccion id="despues_de_meta" titulo={despuesDeMeta.titulo} regla={plan.despues_de_meta?.regla} secciones={filas}>
-          {despuesDeMeta.lineas.map((t) => (
-            <p key={t} className={s.nota}>
-              {t}
-            </p>
-          ))}
-        </Seccion>
-      ) : null}
-
       <Seccion id="dias_previos" titulo={TITULOS_DE_SECCION.dias_previos} texto={texto("dias_previos")} regla={plan.afinamiento.regla} secciones={filas}>
-        {plan.calendario.length > 0 ? (
+        {calendario.length > 0 ? (
           <table className={s.tabla}>
             <thead>
               <tr>
@@ -553,14 +659,27 @@ export function InformeImpreso({ informe, privacidadHref = "/privacidad#preparar
               </tr>
             </thead>
             <tbody>
-              {plan.calendario.map((d) => (
+              {calendario.map((d) => (
                 <tr key={d.dia} className={d.dia === 0 ? s.destacada : d.fecha < hecho ? s.pasado : undefined}>
                   <td className={s.num}>{fmtDia(d.dia)}</td>
                   <td>{fmtFecha(d.fecha, false)}</td>
                   <td>
+                    {d.dorsal ? (
+                      <span className={s.evento} data-bloque="dorsal">
+                        {textoDeLaRecogida(d.dorsal)}
+                        <EnlaceAlMapa enlace={d.dorsal.mapa} nombre={d.dorsal.lugar} />
+                      </span>
+                    ) : null}
                     {d.eventos.map((e) => (
                       <span key={e.clave} className={s.evento} data-regla={e.regla}>
                         {textoDelEvento(e.clave, plan, carrera)}
+                        {/* De «560 g al día» a los platos: la tabla comida a comida, con sus equivalencias (mejora 5). */}
+                        {e.clave === "carga_empieza" && seccionCarga && seccionCarga.filas.length > 0 ? (
+                          <>
+                            {" "}
+                            <a href="#carga-comida-a-comida">Comida a comida</a>
+                          </>
+                        ) : null}
                       </span>
                     ))}
                   </td>
@@ -571,122 +690,22 @@ export function InformeImpreso({ informe, privacidadHref = "/privacidad#preparar
         ) : null}
       </Seccion>
 
-      <Seccion id="gestion" titulo={TITULOS_DE_SECCION.gestion} texto={texto("gestion")} regla={plan.ritmo.regla} secciones={filas}>
-        {plan.ritmo_por_tramos?.aplica ? (
-          // EL plan de ritmo (pc-reglas-1.3): la meta repartida por el desnivel y el viento a su paso, la misma gráfica que el A4.
-          <div className={s.entera} data-regla="RD" data-bloque="plan-de-ritmo">
-            <GraficaDelRitmo plan={plan.ritmo_por_tramos} pasos={pasos} puestos={puestosParaLaGrafica(c.avituallamientos)} tomas={tomasParaLaGrafica(plan.tomas)} />
-          </div>
-        ) : plan.ritmo.aplica && plan.ritmo.tiempo_s ? (
-          // Una versión de antes de pc-reglas-1.3 (sin plan de ritmo): las dos mitades a ritmo parejo.
-          <table className={s.tabla}>
-            <thead>
-              <tr>
-                <th scope="col">Tramo</th>
-                <th scope="col">km</th>
-                <th scope="col">Ritmo</th>
-              </tr>
-            </thead>
-            <tbody>
-              {plan.ritmo.tramos.map((t) => (
-                <tr key={t.tramo}>
-                  <td>{t.tramo === "primera_mitad" ? "Primera mitad (no más rápido)" : "Segunda mitad"}</td>
-                  <td className={s.num}>
-                    {t.desde_km.toLocaleString("es-ES")}–{t.hasta_km.toLocaleString("es-ES")}
-                  </td>
-                  <td className={s.num}>{fmtRangoDeRitmo(t.s_km)}</td>
-                </tr>
-              ))}
-              <tr className={s.destacada}>
-                <td>Tiempo final</td>
-                <td />
-                <td className={s.num}>
-                  {fmtTiempoFinal(plan.ritmo.tiempo_s)}
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        ) : null}
-        {pasos.length > 0 ? (
-          <table className={`${s.tabla} ${s.entera}`} data-regla="R8" data-bloque="pasos">
-            <caption>Tus pasos</caption>
-            <thead>
-              <tr>
-                <th scope="col">Paso</th>
-                <th scope="col">
-                  Tiempo
-                </th>
-                {conHora ? (
-                  <th scope="col">
-                    Hora
-                  </th>
-                ) : null}
-              </tr>
-            </thead>
-            <tbody>
-              {pasos.map((p) => (
-                <tr key={p.km} className={p.tipo === "km" ? undefined : s.destacada}>
-                  <td>{etiquetaDelPaso(p)}</td>
-                  <td className={s.num}>{fmtTiempoDelPaso(p)}</td>
-                  {conHora ? <td className={s.num}>{fmtHoraDelPaso(p) ?? "—"}</td> : null}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        ) : null}
-        {planB.length > 0 ? (
-          <div className={s.planB} data-regla="R8" data-bloque="plan-b">
-            <h3 className={s.h3}>Plan B</h3>
-            <ul>
-              {planB.map((t) => (
-                <li key={t}>{t}</li>
-              ))}
-            </ul>
-          </div>
-        ) : null}
-        {calentamiento && !prosaDelRitmo.includes(calentamiento) ? (
-          <p className={s.nota} data-regla="CA">
-            {calentamiento}
-          </p>
-        ) : null}
-        {plan.ritmo.ajuste_calor ? (
-          <p className={s.nota} data-regla="R7">
-            {plan.ritmo.origen === "objetivo" && plan.ritmo.objetivo_s != null
-              ? `Con el calor previsto (${ROTULO_DEL_CALOR}: ${nivelDeCalor(plan.ritmo.ajuste_calor.wbgt_c) ?? "moderado"}) lo esperable es ir un ${fmtRango(plan.ritmo.ajuste_calor.pct, "%", 1)} más lento que tu objetivo; en populares puede ser más. Si aprieta, el plan B.`
-              : `Tu meta ya va un ${fmtRango(plan.ritmo.ajuste_calor.pct, "%", 1)} más lenta por el calor previsto (${ROTULO_DEL_CALOR}: ${nivelDeCalor(plan.ritmo.ajuste_calor.wbgt_c) ?? "moderado"}); en populares puede ser más.`}
-          </p>
-        ) : null}
-        {plan.bici.aplica ? (
-          <dl className={s.ficha} data-regla={plan.bici.regla}>
-            <Dato k="Bici" v={plan.bici.pct_ftp ? `${fmtRango(plan.bici.pct_ftp, "% de tu FTP")} (potencia normalizada; IV ≤ ${plan.bici.iv_max})` : "Acuérdalo con tu entrenador."} />
-            <Dato k="Primer km a pie" v={`un ${plan.bici.primer_km_mas_lento_pct} % más lento de lo que pretendes correr`} />
-            {plan.hidratos.por_tramo ? (
-              <Dato k="Hidratos" v={`bici ${fmtRango(plan.hidratos.por_tramo.bici!, G_DE_HIDRATOS_POR_HORA)} · a pie ${fmtRango(plan.hidratos.por_tramo.carrera!, G_DE_HIDRATOS_POR_HORA)}`} />
-            ) : null}
-          </dl>
-        ) : null}
-      </Seccion>
+      <BloqueLogistica carrera={carrera} entorno={informe.entradas.entorno} secciones={filas} texto={texto("logistica")} />
 
-      <BloqueMaterial material={c.material} carrera={carrera} secciones={filas} llevas={llevas} />
+      <BloqueMaterial material={c.material} carrera={carrera} secciones={filas} llevas={llevas} id={informe.id} />
 
-      <Seccion id="tiempo" titulo={TITULOS_DE_SECCION.tiempo} texto={texto("tiempo")} regla={plan.clima.regla} secciones={filas}>
-        {clima ? (
-          <dl className={s.cifras}>
-            <Dato k={clima.origen === "prevision" ? "Previsión" : "Típico del mes"} v={clima.origen === "prevision" && clima.consultado_at ? `consultada ${fmtFecha(clima.consultado_at.slice(0, 10), false)}` : "no es una previsión"} />
-            {clima.aire_max_c !== null ? <Dato k="Aire máx." v={`${grados(clima.aire_max_c)} °C`} /> : null}
-            {clima.aire_min_c !== null ? <Dato k="Aire mín." v={`${grados(clima.aire_min_c)} °C`} /> : null}
-            {clima.agua_c !== null ? <Dato k="Agua" v={`${grados(clima.agua_c)} °C`} /> : null}
-            {clima.humedad_pct !== null ? <Dato k="Humedad" v={`${clima.humedad_pct} %`} /> : null}
-            {clima.viento_kmh !== null ? <Dato k="Viento" v={`${clima.viento_kmh} km/h`} /> : null}
-            {/* El WBGT como «calor para correr» con su escala, sin una cifra en °C que parezca la temperatura (juez 4-dic, I3). */}
-            {nivelDeCalor(clima.wbgt_c) ? <Dato k="Calor para correr" v={PALABRA_DEL_CALOR[nivelDeCalor(clima.wbgt_c)!]} /> : null}
-          </dl>
-        ) : null}
-        {clima && nivelDeCalor(clima.wbgt_c) ? <p className={s.fuente}>{EXPLICACION_DEL_CALOR}</p> : null}
-        {clima?.origen === "prevision" && plan.ritmo_por_tramos?.viento === "prevision" ? <p className={s.nota}>{VIENTO_EN_TU_PLAN}</p> : null}
-        {clima?.origen === "prevision" ? <p className={s.fuente}>{ATRIBUCION_OPEN_METEO}</p> : null}
-        <DatosDeLaLuz luz={c.luz} />
-      </Seccion>
+      <BloqueDiaD diaD={c.dia_d} calentamiento={calentamiento} manana={mananaDelInforme(informe)} secciones={filas} texto={texto("dia_d")} />
+
+      {/* DESPUÉS DE META (R13; TEXTOS §4.6): la pinta el código, nunca la IA (C6). */}
+      {despuesDeMeta ? (
+        <Seccion id="despues_de_meta" titulo={despuesDeMeta.titulo} regla={plan.despues_de_meta?.regla} secciones={filas}>
+          {despuesDeMeta.lineas.map((t) => (
+            <p key={t} className={s.nota}>
+              {t}
+            </p>
+          ))}
+        </Seccion>
+      ) : null}
 
       <BloqueEntorno entorno={informe.entradas.entorno} fecha={carrera.fecha} triatlon={plan.triatlon} conDondeEntrenar={conDondeEntrenar} secciones={filas} texto={texto("entorno")} />
 

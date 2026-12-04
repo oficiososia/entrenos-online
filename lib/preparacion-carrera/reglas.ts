@@ -643,6 +643,15 @@ export const PARAMETROS_POR_DEFECTO = {
       "inferencia: el ritmo «fácil» de Daniels va ~13–21 % más lento que el de maratón (calculadora VDOT: 5K en 20:00 → maratón 4:32/km, fácil 5:06–5:28/km); el trote del calentamiento, en ese extremo o más suave",
       { propuesta: true, rango_editable: { min: 0, max: 60 } },
     ),
+    /**
+     * «Mañana» (`manana.ts`, 4-dic): estar en el cajón tantos minutos antes de SU salida (o
+     * antes, si los cajones cierran antes). Con el camino a pie ya medido del hotel a la
+     * salida, da la hora de salir del hotel. Sin estudio: práctica de las carreras grandes.
+     */
+    margen_cajon_min: p(20, "ausente", "PROPUESTA: llegar al cajón con margen antes de tu salida (práctica de las carreras con cajones; sin estudio)", {
+      propuesta: true,
+      rango_editable: { min: 5, max: 45 },
+    }),
   },
 };
 

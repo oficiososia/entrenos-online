@@ -113,6 +113,7 @@ import {
   VIENTO_EN_EL_RITMO_DE_LA_GUIA,
 } from "@/lib/preparacion-carrera/guia-textos";
 import { fmtFecha } from "@/lib/preparacion-carrera/informe";
+import { tituloDe } from "@/lib/preparacion-carrera/motor/secciones";
 import { horarioDelDia } from "@/lib/preparacion-carrera/logistica";
 import { enlaceDelSitio, enlaceParaLlegar, enlacesDeLaLogistica } from "@/lib/preparacion-carrera/enlace-al-mapa";
 import { fmtDiferencia } from "@/lib/preparacion-carrera/luz";
@@ -552,7 +553,7 @@ function HojaCarrera({ guia }: { guia: GuiaDeCarrera }) {
     <>
       <Cabecera
         n={g.numeros.carrera}
-        titulo="La carrera"
+        titulo={tituloDe("prueba", "generico")}
         icono={Route}
         foto={g.fotos.secciones[0] ?? null}
       />
@@ -743,7 +744,7 @@ function HojaTiempo({ guia }: { guia: GuiaDeCarrera }) {
   const horas = g.tiempo.horas;
   return (
     <>
-      <Cabecera n={g.numeros.tiempo} titulo="El tiempo y la luz" icono={Sun} />
+      <Cabecera n={g.numeros.tiempo} titulo={tituloDe("tiempo", "generico")} icono={Sun} />
       <div className="cuerpo">
         <div
           className={`tiempo ${prevision ? "es-prevision" : "es-tipico"}${c ? "" : " sin-dato"}${horas.length > 0 ? " con-horas" : ""}`}
@@ -1529,7 +1530,7 @@ function HojaRecorrido({
     <>
       <Cabecera
         n={g.numeros.recorrido}
-        titulo="El recorrido"
+        titulo={tituloDe("recorrido", "generico")}
         icono={Route}
         entradilla={continuacion ? undefined : g.textos.recorrido}
       />
@@ -1698,7 +1699,7 @@ function HojaAvituallamientos({
     <>
       <Cabecera
         n={g.numeros.avituallamientos}
-        titulo="Avituallamientos"
+        titulo={tituloDe("avituallamientos", "generico")}
         icono={CupSoda}
         entradilla={g.textos.avituallamientos}
       />
@@ -1892,7 +1893,7 @@ function HojaComerSola({ guia }: { guia: GuiaDeCarrera }) {
     <>
       <Cabecera
         n={guia.numeros.comer}
-        titulo="Comer y beber"
+        titulo={tituloDe("nutricion", "generico")}
         icono={Utensils}
         entradilla={guia.textos.comer_y_beber}
       />
@@ -1910,7 +1911,7 @@ function HojaLogistica({ guia }: { guia: GuiaDeCarrera }) {
     <>
       <Cabecera
         n={guia.numeros.logistica}
-        titulo="Logística"
+        titulo={tituloDe("logistica", "generico")}
         icono={Ticket}
         entradilla={guia.textos.logistica}
       />
@@ -1996,7 +1997,7 @@ function HojaLogistica({ guia }: { guia: GuiaDeCarrera }) {
               <strong>Cajones · abren {l.cajones.abre}</strong>
               <span>
                 {(l.cajones.oleadas?.length ?? 0) > 1
-                  ? `${l.cajones.oleadas!.length} oleadas, de las ${l.cajones.oleadas![0]!.hora} a las ${l.cajones.oleadas!.at(-1)!.hora}${guia.numeros.dia_d ? ": la tuya, en «El día de la carrera»" : ""}`
+                  ? `${l.cajones.oleadas!.length} oleadas, de las ${l.cajones.oleadas![0]!.hora} a las ${l.cajones.oleadas!.at(-1)!.hora}${guia.numeros.dia_d ? `: la tuya, en «${tituloDe("dia_d", "generico")}»` : ""}`
                   : "Entra con margen"}
               </span>
             </div>
@@ -2147,7 +2148,7 @@ function HojaDiaD({ guia }: { guia: GuiaDeCarrera }) {
     <>
       <Cabecera
         n={g.numeros.dia_d}
-        titulo="El día de la carrera"
+        titulo={tituloDe("dia_d", "generico")}
         icono={Clock}
         entradilla={g.textos.dia_d}
       />
@@ -2227,7 +2228,7 @@ function HojaMaterial({
       {conLista ? (
         <Cabecera
           n={guia.numeros.material}
-          titulo="Material y normas"
+          titulo={tituloDe("material", "generico")}
           icono={Backpack}
         />
       ) : (
@@ -2344,7 +2345,7 @@ function HojaAlrededores({
       {parte !== "listas" ? (
         <Cabecera
           n={guia.numeros.alrededores}
-          titulo="Alrededores"
+          titulo={tituloDe("entorno", "generico")}
           icono={MapPin}
           entradilla={guia.textos.alrededores}
         />

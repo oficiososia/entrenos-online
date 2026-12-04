@@ -209,7 +209,9 @@ export type HojaOcultable = "recorrido" | "logistica" | "dia_d" | "material" | "
  * numeradas (`HOJAS_NUMERADAS`), el orden del pintor (`guia-carrera.tsx`) y el
  * de la tabla de la revisión (`enElOrdenDeLaGuia`). La nota del entrenador no
  * tiene hoja: va arriba en la de «La carrera», y por eso va justo detrás de la
- * portada.
+ * portada. (Mejora 10, 4-dic) Las numeradas siguen el ORDEN CANÓNICO
+ * (`CLAVES_DE_SECCION`, el mismo del plan de Nexo y del A4; lo comprueba
+ * `guia-carrera.test.ts`); la frase es una pausa sin número y va donde respira.
  */
 export const HOJAS_DE_LA_GUIA = [
   { hoja: "portada", seccion: "portada", numerada: false },
@@ -220,8 +222,8 @@ export const HOJAS_DE_LA_GUIA = [
   { hoja: "avituallamientos", seccion: "avituallamientos", numerada: true },
   { hoja: "comer", seccion: "nutricion", numerada: true },
   { hoja: "logistica", seccion: "logistica", numerada: true },
-  { hoja: "dia_d", seccion: "dia_d", numerada: true },
   { hoja: "material", seccion: "material", numerada: true },
+  { hoja: "dia_d", seccion: "dia_d", numerada: true },
   { hoja: "alrededores", seccion: "entorno", numerada: true },
   { hoja: "cierre", seccion: "cierre", numerada: false },
 ] as const satisfies ReadonlyArray<{ hoja: string; seccion: ClaveDeSeccion; numerada: boolean }>;

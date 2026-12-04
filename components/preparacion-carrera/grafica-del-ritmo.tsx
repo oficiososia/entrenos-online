@@ -375,7 +375,7 @@ export function tomasParaLaGrafica(tomas: { tramos?: ReadonlyArray<{ tramo: stri
 }
 
 /** En el informe PERSONAL, «El tiempo» solo señala dónde está el viento por tramos (decisión del dueño, 1-dic: una gráfica, no un segundo mapa). */
-export const VIENTO_EN_TU_PLAN = "El viento por tramos, a tu paso, lo tienes en tu plan de ritmo («Ritmo y estrategia»): ya va metido en el ritmo de cada tramo.";
+export const VIENTO_EN_TU_PLAN = "El viento por tramos, a tu paso, lo tienes en «Tu plan de ritmo»: ya va metido en el ritmo de cada tramo.";
 
 /** El texto de cuándo entra el viento (lo comparten la gráfica y los textos que la citan). */
 export function textoDelVientoDelPlan(viento: PlanDeRitmo["viento"]): string | null {

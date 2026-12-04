@@ -541,7 +541,8 @@ const BREVEDAD: Record<Alcance, string> = {
 /** Qué se pide en cada sección con IA (solo para el sistema; las claves y su orden son de `SECCIONES`). */
 const QUE_PIDE: Record<Alcance, Partial<Record<ClaveDeSeccion, string>>> = {
   personal: {
-    resumen: "lo esencial",
+    // Mejora 8 (4-dic): arriba van TRES cifras (`cifrasDelResumen`); la frase dice lo que ellas no dicen, o nada.
+    resumen: "una sola frase con lo esencial que NO dicen las tres cifras de arriba (el tiempo con su ritmo, los hidratos por hora y la hora de salida)",
     prueba: "el recorrido y lo que pide la organización, en castellano",
     avituallamientos: "los puestos y qué llevar",
     nutricion: "comer y beber",

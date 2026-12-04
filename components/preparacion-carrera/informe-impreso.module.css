@@ -1079,6 +1079,11 @@ summary.descargoTitulo:hover .descargoAccion {
   display: block;
 }
 
+/* Cada idea («equivale, por ejemplo, a…»), separada de la anterior: se leen como alternativas. */
+.tablaCarga td.ejemplos > span + span {
+  margin-top: 3px;
+}
+
 @media screen and (max-width: 639px) {
   .tablaCarga thead {
     display: none;

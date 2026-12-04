@@ -21,6 +21,7 @@ import { htmlDelInforme } from "@/lib/preparacion-carrera/informe-html";
 import { entradaDelCatalogoDeFila, type EntradaDelCatalogo, type SeccionDelInforme } from "@/lib/preparacion-carrera/modelo";
 import type { EntornoDelInforme, LugarDelEntorno } from "@/lib/preparacion-carrera/entorno-del-informe";
 import { prepararPorReglas } from "@/lib/preparacion-carrera/motor/preparar";
+import { posicionDeLectura, tituloDe } from "@/lib/preparacion-carrera/motor/secciones";
 import { CATALOGO_DE_MUESTRA, carreraConGeles, RESPUESTAS_CON_TOMAS } from "@/lib/preparacion-carrera/motor/tomas-de-muestra";
 import { COLORES_DE_POSITRON, encuadre } from "@/lib/preparacion-carrera/mapa/base";
 import { planoParaPintar } from "@/lib/preparacion-carrera/mapa/plano";
@@ -60,6 +61,28 @@ function trozo(html: string, clave: string): string {
 }
 
 describe("InformeCarrera", () => {
+  it("mejora 10: los capítulos, en el ORDEN CANÓNICO y con su título canónico, aunque la fila guardada traiga otro orden y otros títulos", () => {
+    const viejas = [...e.secciones].reverse().map((x) => (x.clave === "gestion" ? { ...x, titulo: "Ritmo y estrategia" } : x));
+    const html = pintar(viejas);
+    const orden = [...html.matchAll(/data-seccion="([a-z_]+)"/g)].map((m) => m[1]!).filter((k) => k !== "fuentes");
+    expect(orden.map(posicionDeLectura)).toEqual([...orden.map(posicionDeLectura)].sort((x, y) => x - y));
+    expect(html).not.toContain("Ritmo y estrategia");
+    if (orden.includes("gestion")) expect(trozo(html, "gestion")).toContain(tituloDe("gestion", "personal"));
+  });
+
+  it("mejora 8: arriba, en «Tu plan en cifras», TRES cifras como mucho; la bebida baja a «Comer y beber» con sus avisos", () => {
+    const html = pintar();
+    const arriba = trozo(html, "resumen");
+    expect(arriba).toContain(tituloDe("resumen", "personal"));
+    expect([...arriba.matchAll(/data-cifra="/g)].length).toBeLessThanOrEqual(3);
+    expect(arriba).not.toContain('data-cifra="bebida"');
+    expect(arriba).not.toContain('data-cifra="afinamiento"');
+    // Lo que baja, en su capítulo: el afinamiento en «Días previos»; la bebida (si hay banda), en «Comer y beber».
+    if (html.includes('data-cifra="afinamiento"')) expect(trozo(html, "dias_previos")).toContain('data-cifra="afinamiento"');
+    if (html.includes('data-cifra="bebida"')) expect(trozo(html, "nutricion")).toContain('data-cifra="bebida"');
+    expect(html).toContain('data-cifra="afinamiento"');
+  });
+
   it("la portada: la carrera, para quién y su objetivo, quién lo prepara y el recuadro de TEXTOS §4.2 ANTES de cualquier cifra", () => {
     const html = pintar();
     expect(html).toContain(`id="${ID_DEL_INFORME}"`);
@@ -109,12 +132,12 @@ describe("InformeCarrera", () => {
   });
 
   /*
-   * QA 29-nov (Carla): las reglas dejan «Material y normativa» SIN texto, y el
+   * QA 29-nov (Carla): las reglas dejan «Material y normas» SIN texto, y el
    * pintor tiraba la sección entera con su lista (había datos: los perdía).
    * Ahora sale con su lista y «Lo que puede descalificarte», que siempre dice
    * al menos dónde está el reglamento completo.
    */
-  it("«Material y normativa» sin texto: sale con su lista y la normativa, no se pierde", () => {
+  it("«Material y normas» sin texto: sale con su lista y la normativa, no se pierde", () => {
     const sinTexto = e.secciones.map((s) => (s.clave === "material" ? { ...s, texto: "" } : s));
     const material = trozo(pintar(sinTexto), "material");
     expect(material).not.toBe("");
@@ -123,7 +146,7 @@ describe("InformeCarrera", () => {
     expect(material).toContain("Todo lo demás: el reglamento completo");
   });
 
-  it("«Material y normativa» oculta: sin lista, pero la normativa sigue (como en la guía y en Nexo)", () => {
+  it("«Material y normas» oculta: sin lista, pero la normativa sigue (como en la guía y en Nexo)", () => {
     const oculta = e.secciones.map((s) => (s.clave === "material" ? { ...s, visible: false } : s));
     const material = trozo(pintar(oculta), "material");
     expect(material).not.toContain('class="material"');
@@ -132,7 +155,7 @@ describe("InformeCarrera", () => {
 
   it("una sección sin texto ni bloque no sale (ni su cabecera vacía)", () => {
     const sinTexto = e.secciones.map((s) => (s.clave === "gestion" ? { ...s, texto: "" } : s));
-    // «Ritmo y estrategia» tiene bloque desde pc-reglas-1.2 (los pasos): sin pasos, ni plan B, ni calentamiento, no queda nada.
+    // «Tu plan de ritmo» tiene bloque desde pc-reglas-1.2 (los pasos): sin pasos, ni plan B, ni calentamiento, no queda nada.
     const sinBloque = { ...e.cifras, plan: { ...e.cifras.plan!, pasos: [], plan_b: null, calentamiento: null, ritmo_por_tramos: null } };
     expect(trozo(pintar(sinTexto, null, sinBloque), "gestion")).toBe("");
     // Con los pasos, sale aunque no tenga texto.
@@ -186,7 +209,7 @@ describe("el A4 del juicio de calidad (29-nov)", () => {
   it("una sección sin prosa no deja un `.prosa` vacío entre su título y su primer bloque (el corte que dejaba el título huérfano)", () => {
     const html = pintar(e.secciones.map((s) => (s.clave === "material" ? { ...s, texto: "" } : s)));
     const m = trozo(html, "material");
-    expect(m).toContain("Material y normativa");
+    expect(m).toContain("Material y normas");
     expect(m).not.toContain('<div class="prosa"></div>');
     expect(m).toMatch(/<div class="cuerpo"><(?!div class="prosa")/);
   });
@@ -303,7 +326,7 @@ describe("htmlDelInforme", () => {
   });
 });
 
-/* ── «Tus tomas», dentro de «Hidratos, bebida y sodio» (NUTRICION-TOMAS §6) ─ */
+/* ── «Tus tomas», dentro de «Comer y beber» (NUTRICION-TOMAS §6) ─ */
 
 describe("Tus tomas en el A4", () => {
   const t = prepararPorReglas({ carrera: carreraConGeles(), alcance: "personal", respuestas: RESPUESTAS_CON_TOMAS, adulto: true, prevision: null, entorno: [], hoy: "2026-11-29", productos: CATALOGO_DE_MUESTRA });
@@ -317,7 +340,7 @@ describe("Tus tomas en el A4", () => {
       />,
     );
 
-  it("va en «Hidratos, bebida y sodio»: la tabla, lo que lleva y lo que da la carrera con lo que dice la organización y si cuenta en su plan", () => {
+  it("va en «Comer y beber»: la tabla, lo que lleva y lo que da la carrera con lo que dice la organización y si cuenta en su plan", () => {
     const n = trozo(papel(), "nutricion");
     expect(n).toContain('data-bloque="tomas"');
     expect(n).toContain("Tus tomas");
@@ -357,7 +380,7 @@ describe("Tus tomas en el A4", () => {
     expect(html).not.toContain("Para comprar lo que te falta");
   });
 
-  it("con «Hidratos, bebida y sodio» oculta, no sale nada de las tomas", () => {
+  it("con «Comer y beber» oculta, no sale nada de las tomas", () => {
     const html = papel({ secciones: t.secciones.map((s) => (s.clave === "nutricion" ? { ...s, visible: false } : s)) });
     expect(html).not.toContain('data-bloque="tomas"');
     expect(html).not.toContain("Maurten");
@@ -512,7 +535,7 @@ describe("los avisos de la cafeína en el A4 (VALIDACION-SALUD-CONSUMO §2.3)", 
     expect(html).not.toContain(DESAYUNO);
   });
 
-  it("sin tomas que pintar (una versión de antes del 29-nov), salen igual, solos, en «Hidratos, bebida y sodio»", () => {
+  it("sin tomas que pintar (una versión de antes del 29-nov), salen igual, solos, en «Comer y beber»", () => {
     const html = papel({ ...plan, tomas: undefined as never });
     expect(html).not.toContain('data-bloque="tomas"');
     expect(veces(html, DESAYUNO)).toBe(1);
@@ -559,7 +582,7 @@ describe("Carla en Valencia 2026 (datos/valencia-2026.json): lo del motor pc-reg
     expect(d).toContain(textoDelCalentamiento(plan.calentamiento!));
   });
 
-  it("«Ritmo y estrategia»: los pasos con su tiempo y su hora desde las 09:25, sin repetir lo que la prosa ya dice", () => {
+  it("«Tu plan de ritmo»: los pasos con su tiempo y su hora desde las 09:25, sin repetir lo que la prosa ya dice", () => {
     const g = trozo(html, "gestion");
     expect(g).toContain('data-bloque="pasos"');
     for (const p of plan.pasos!) {
@@ -708,7 +731,7 @@ describe("el papel sin medias hojas vacías (juicio 30-nov) y sin romper lo gana
 });
 
 /*
- * QA 2-dic, el PDF del v8 de Carla (17 hojas): «Ritmo y estrategia» con su título y la
+ * QA 2-dic, el PDF del v8 de Carla (17 hojas): «Tu plan de ritmo» con su título y la
  * prosa en la p12 y el 60 % en blanco porque «Tu plan de ritmo» entero saltaba a la p13;
  * la logística, la tabla de puestos, la carga y las tomas, enteras a la hoja siguiente
  * (p4, p7, p8). Lo que se puede partir por sus filas se parte por sus filas; un dibujo,
@@ -730,7 +753,7 @@ describe("el papel del v8 de Carla: cada título con lo suyo y las tablas por su
     expect(reglas('.informe.a4 [data-grafica="ritmo"]')).toMatch(/display:\s*block\s*!important/);
   });
 
-  it("en el HTML: el dibujo, la leyenda y la tabla de la gráfica, marcados; la tarjeta, justo detrás de la prosa de «Ritmo y estrategia»", () => {
+  it("en el HTML: el dibujo, la leyenda y la tabla de la gráfica, marcados; la tarjeta, justo detrás de la prosa de «Tu plan de ritmo»", () => {
     const g = trozo(renderToStaticMarkup(<InformeCarrera datos={datos()} marcaDePrueba={null} />), "gestion");
     expect(g).toMatch(/class="prosa"[\s\S]*data-bloque="plan-de-ritmo"[\s\S]*data-parte="dibujo"[\s\S]*data-parte="leyenda"[\s\S]*data-parte="tabla"/);
   });

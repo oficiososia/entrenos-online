@@ -1,15 +1,17 @@
 // ESPEJO de entrenos-atleta/lib/preparacion-carrera/datos-clave-del-informe.ts — idéntico. Nace en Nexo; aquí lo usa la copia de `informe-impreso.tsx` (la pestaña «Nexo» de la revisión).
 /**
  * LOS DATOS CLAVE DEL INFORME, en UN sitio para los dos que los enseñan:
- *   · `cifrasDelResumen`: el arranque del informe (`informe-impreso.tsx`, «Resumen»):
- *     tres cifras grandes (el tiempo final, el ritmo, los hidratos por hora) y, en
- *     pequeño, la bebida y el sodio dichos como qué hacer (`BEBIDA_EN_CORTO`, `SODIO_EN_CORTO`);
+ *   · `cifrasDelResumen`: el arranque del informe (`informe-impreso.tsx`, «Tu plan en cifras») y
+ *     la portada de la web (`portada-del-plan.tsx`): TRES cifras y ninguna más (mejora 8, 4-dic:
+ *     «el resumen de arriba es demasiado denso»): el tiempo con su ritmo, los hidratos por hora y
+ *     la hora de salida. La bebida y el sodio bajan a «Comer y beber» (`bebidaYSodio`, dichos como
+ *     qué hacer: `BEBIDA_EN_CORTO`, `SODIO_EN_CORTO`);
  *   · `datosClaveDelInforme`: la columna fija de la vista web en escritorio
  *     (`components/preparacion-carrera/informe-web.tsx`): la salida (y su oleada), el
  *     tiempo final y el ritmo, lo que se mira el día de la carrera. La columna no sale
  *     mientras el resumen está a la vista: dice lo mismo (`informe-web.tsx`).
  * NO CALCULA: lee las cifras de `cifras.plan` con los formatos del informe y respeta lo
- * que el entrenador ocultó (lo de «Ritmo y estrategia» solo si está visible). Puro.
+ * que el entrenador ocultó (lo de «Tu plan de ritmo» solo si está visible). Puro.
  */
 import { fmtDuracion, fmtFecha, fmtRango, fmtRangoDeRitmo } from "./informe";
 import type { CifrasDelInforme, FotoDeLaCarrera, InformeDeCarrera } from "./modelo";
@@ -32,10 +34,8 @@ export interface DatosClaveDelInforme {
 }
 
 export interface CifrasDelResumen {
-  /** Las grandes: el tiempo final (o la duración), el ritmo (o la bici) y los hidratos por hora. */
+  /** Las tres de arriba, en este orden: el tiempo (con su ritmo debajo), los hidratos por hora y la salida. Ninguna más. */
   grandes: DatoClave[];
-  /** Las pequeñas: la bebida y el sodio. */
-  pequenas: DatoClave[];
 }
 
 type LoQueLee = Pick<InformeDeCarrera, "entradas" | "cifras" | "secciones">;
@@ -57,7 +57,7 @@ export const SODIO_EN_CORTO: Record<string, string> = {
   alta: "Con la isotónica de los puestos",
 };
 
-/** El tiempo final si «Ritmo y estrategia» se ve y lo trae; si no, la duración prevista. */
+/** El tiempo final si «Tu plan de ritmo» se ve y lo trae; si no, la duración prevista. */
 function tiempoODuracion(plan: PlanDelInforme, conRitmo: boolean): DatoClave | null {
   if (conRitmo && plan.ritmo.aplica && plan.ritmo.tiempo_s) {
     return {
@@ -70,7 +70,7 @@ function tiempoODuracion(plan: PlanDelInforme, conRitmo: boolean): DatoClave | n
   return null;
 }
 
-/** El ritmo (o, en triatlón sin ritmo a pie, la bici): solo con «Ritmo y estrategia» visible. */
+/** El ritmo (o, en triatlón sin ritmo a pie, la bici): solo con «Tu plan de ritmo» visible. */
 function ritmoOBici(plan: PlanDelInforme, conRitmo: boolean): DatoClave | null {
   if (!conRitmo) return null;
   const t = plan.ritmo.tramos[0];
@@ -88,19 +88,34 @@ function hidratos(plan: PlanDelInforme): DatoClave {
   };
 }
 
-function bebidaYSodio(c: CifrasDelInforme): DatoClave[] {
+/** La bebida y el sodio, como qué hacer: van en «Comer y beber», no arriba (mejora 8). */
+export function bebidaYSodio(c: CifrasDelInforme): DatoClave[] {
   const bebida: DatoClave = { k: "Bebida", v: c.hidratacion.banda ? BEBIDA_EN_CORTO[c.hidratacion.banda]! : c.hidratacion.motivo === "menos_de_60_min" ? "Según la sed" : "Con la previsión" };
   // Sin banda, el sodio no tiene nada que decir: no se pinta (antes salía «—»).
   const sodio: DatoClave | null = c.sodio.banda ? { k: "Sodio", v: SODIO_EN_CORTO[c.sodio.banda]! } : null;
   return sodio ? [bebida, sodio] : [bebida];
 }
 
+/** La hora de salida: la de SU oleada si la tiene (`plan.salida`), si no la oficial. */
+function salida(plan: PlanDelInforme, carrera: FotoDeLaCarrera | undefined): DatoClave | null {
+  const hora = plan.salida?.hora ?? carrera?.hora_salida ?? null;
+  if (!hora) return null;
+  return plan.salida?.oleada ? { k: "Tu salida", v: hora, detalle: `oleada ${plan.salida.oleada.n}` } : { k: "Salida", v: hora };
+}
+
+/**
+ * Las tres cifras de arriba (mejora 8): el tiempo con su ritmo (el ritmo, debajo, como detalle; sin
+ * «Ritmo» aparte), los hidratos por hora y la salida. Lo de «Tu plan de ritmo» solo si está visible.
+ */
 export function cifrasDelResumen(informe: LoQueLee): CifrasDelResumen | null {
   const plan = informe.cifras?.plan as PlanDelInforme | undefined;
   if (!plan || !informe.cifras) return null;
   const conRitmo = estaVisible(informe.secciones, "gestion");
-  const grandes = [tiempoODuracion(plan, conRitmo), ritmoOBici(plan, conRitmo), hidratos(plan)].filter((d): d is DatoClave => d !== null);
-  return { grandes, pequenas: bebidaYSodio(informe.cifras) };
+  const tiempo = tiempoODuracion(plan, conRitmo);
+  const ritmo = ritmoOBici(plan, conRitmo);
+  const conSuRitmo: DatoClave | null = tiempo ? { ...tiempo, k: tiempo.k === "Tiempo final" ? "Tu tiempo" : tiempo.k, detalle: ritmo ? (ritmo.k === "Ritmo" ? ritmo.v : `${ritmo.k.toLowerCase()} ${ritmo.v}`) : tiempo.detalle } : ritmo;
+  const grandes = [conSuRitmo, hidratos(plan), salida(plan, informe.entradas?.carrera as FotoDeLaCarrera | undefined)].filter((d): d is DatoClave => d !== null);
+  return { grandes };
 }
 
 export function datosClaveDelInforme(informe: LoQueLee): DatosClaveDelInforme | null {

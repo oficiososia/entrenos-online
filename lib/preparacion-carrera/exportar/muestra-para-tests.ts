@@ -137,3 +137,36 @@ export function filaConTramos(): FilaParaLlevar {
   };
   return f;
 }
+
+/**
+ * La misma fila con el PLAN DE RITMO, su DÍA D (oleada 8 a las 09:25, desayuno 06:25–06:55)
+ * y «mi hotel» a 1.560 m por calles de la salida: lo que pinta la ficha del día (`manana.ts`).
+ */
+export function filaConManana(): FilaParaLlevar {
+  const f = filaConTramos();
+  const regla = { tipo: "regla", regla: "R4", grado: "baja" };
+  (f.cifras as unknown as Record<string, unknown>).dia_d = {
+    hora_salida: "09:25",
+    hora_oficial: "08:15",
+    oleada: { n: 8, hora: "09:25" },
+    oleadas: [],
+    segun_oleada: false,
+    filas: [
+      { clave: "despertador", modo: "antes_de", hora: "06:25", hasta: null, origen: regla },
+      { clave: "desayuno", modo: "entre", hora: "06:25", hasta: "06:55", origen: regla },
+      { clave: "salida", modo: "a_las", hora: "09:25", hasta: null, origen: { tipo: "oficial", url: null } },
+    ],
+  };
+  (f.entradas as unknown as Record<string, unknown>).entorno = {
+    lugares: [],
+    hotel: {
+      punto: { lat: 39.46, lon: -0.35 },
+      trayectos: [{ destinos: ["salida", "meta"], lat: 39.46, lon: -0.34, linea_m: 1200, calles_m: 1560 }],
+      tiendas: [],
+      calculado: "2026-12-01",
+      datos_osm: null,
+      trote: null,
+    },
+  };
+  return f;
+}

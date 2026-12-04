@@ -160,10 +160,10 @@ describe("plantillas", () => {
 describe("textosPorReglas — el personal (eran los textos por reglas de informe.ts)", () => {
   it("una sección por cada una del alcance, en su orden, sin la nota; las tablas con el texto vacío", () => {
     const s = textosPorReglas(PERSONAL);
-    expect(s.map((x) => x.clave)).toEqual(["resumen", "prueba", "logistica", "dia_d", "avituallamientos", "nutricion", "despues_de_meta", "dias_previos", "gestion", "material", "tiempo", "entorno"]);
+    expect(s.map((x) => x.clave)).toEqual(["resumen", "prueba", "tiempo", "gestion", "avituallamientos", "nutricion", "dias_previos", "logistica", "material", "dia_d", "despues_de_meta", "entorno"]);
     expect(s.every((x) => x.origen === "reglas" && x.visible === true)).toBe(true);
     expect(s.find((x) => x.clave === "material")!.texto).toBe("");
-    expect(s.find((x) => x.clave === "nutricion")!.titulo).toBe("Hidratos, bebida y sodio");
+    expect(s.find((x) => x.clave === "nutricion")!.titulo).toBe("Comer y beber");
   });
 
   it("el resumen no repite lo que ya dicen las cifras grandes (hidratos y duración) y su ritmo es EL del plan (QA del dueño, 3-dic)", () => {
@@ -171,7 +171,8 @@ describe("textosPorReglas — el personal (eran los textos por reglas de informe
     const resumen = s.find((x) => x.clave === "resumen")!.texto;
     const grandes = cifrasDelResumen({ entradas: PERSONAL.entradas as InformeDeCarrera["entradas"], cifras: PERSONAL.cifras as InformeDeCarrera["cifras"], secciones: s })!.grandes;
     const hidratos = grandes.find((d) => /hidratos/i.test(d.k))!;
-    const ritmo = grandes.find((d) => d.k === "Ritmo")!;
+    // El ritmo va con el tiempo, debajo (mejora 8: tres cifras, «el tiempo con su ritmo»).
+    const ritmo = { v: grandes.find((d) => d.k === "Tu tiempo")!.detalle! };
     expect(resumen).not.toContain(hidratos.v);
     expect(resumen).not.toMatch(/Hidratos en carrera:|Para unas .* de prueba/);
     // Ningún ritmo distinto del de la cifra grande (ni el de antes de pc-reglas-1.3 ni el de la incertidumbre); sin repetirlo.
@@ -219,7 +220,7 @@ describe("textosPorReglas — el genérico (la guía)", () => {
   const s = textosPorReglas(GENERICO);
 
   it("portada, carrera en piezas, frases y cierre; nada de cifras personales", () => {
-    expect(s.map((x) => x.clave)).toEqual(["portada", "prueba", "recorrido", "logistica", "dia_d", "avituallamientos", "nutricion", "material", "tiempo", "entorno", "frase", "cierre"]);
+    expect(s.map((x) => x.clave)).toEqual(["portada", "prueba", "tiempo", "recorrido", "avituallamientos", "nutricion", "logistica", "material", "dia_d", "entorno", "frase", "cierre"]);
     expect(s.find((x) => x.clave === "portada")!.texto.split("\n\n")).toHaveLength(2);
     expect(s.find((x) => x.clave === "frase")!.texto.split("\n\n")).toHaveLength(3);
     expect(s.find((x) => x.clave === "prueba")!.texto.split("\n\n").length).toBeGreaterThanOrEqual(2);
@@ -258,7 +259,7 @@ describe("marcadoresDe — un conjunto", () => {
 
 describe("la IA: UNA petición por versión", () => {
   it("el esquema sale de las secciones con IA del alcance", () => {
-    expect(Object.keys(esquemaDeLaRedaccion("personal").shape)).toEqual(["resumen", "prueba", "avituallamientos", "nutricion", "dias_previos", "gestion", "tiempo"]);
+    expect(Object.keys(esquemaDeLaRedaccion("personal").shape)).toEqual(["resumen", "prueba", "tiempo", "gestion", "avituallamientos", "nutricion", "dias_previos"]);
     expect(Object.keys(esquemaDeLaRedaccion("generico").shape)).toContain("portada");
   });
 

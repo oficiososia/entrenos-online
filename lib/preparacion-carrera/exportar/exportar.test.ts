@@ -2,8 +2,9 @@
 import { describe, expect, it } from "vitest";
 
 import { cadenaFit, crcFit, escribirFit, fechaFit, ORIGEN_FIT_S } from "./fit";
-import { fondoDePantalla, nombreDelFondo, PANTALLAS, tamanoDelFondo, ZONA_SEGURA } from "./fondo";
-import { filaConTramos, filaDeMuestra } from "./muestra-para-tests";
+import { buscarFrasesProhibidas } from "../frases-prohibidas";
+import { contenidoDelFondo, fondoDePantalla, MODOS_DEL_FONDO, nombreDelFondo, PANTALLAS, tamanoDelFondo, ZONA_DE_LA_FICHA, ZONA_SEGURA } from "./fondo";
+import { filaConManana, filaConTramos, filaDeMuestra } from "./muestra-para-tests";
 import { claveDeFichero, hayAlgoQueLlevar, planParaLlevar, vaAlReloj } from "./plan-para-llevar";
 import { ALTO_MM, columnasDeTomas, enLotes, hojaDeLaPulsera, horaCorta, ritmoDelPaso, SOLAPA_MM, TALLAS, TAM_RITMO_DEL_PASO, tamanoQueCabe, tirasDeLaPulsera, tirasDeRitmo, tirasDeTomas } from "./pulsera";
 import { BYTES, ficheroDelReloj, MAX_PASOS, mmPorSegundo, nombreCorto, pasosDelEntreno } from "./reloj";
@@ -134,22 +135,40 @@ describe("la pulsera", () => {
   });
 });
 
-describe("el fondo de pantalla", () => {
+describe("el fondo de pantalla (bloqueo)", () => {
+  const conTramos = () => planParaLlevar(filaConTramos())!;
   it("del tamaño del teléfono y con todo entre las zonas seguras", () => {
     const { ancho, alto } = PANTALLAS[0];
-    const svg = fondoDePantalla(plano(), PANTALLAS[0]);
+    const svg = fondoDePantalla(conTramos(), PANTALLAS[0]);
     expect(svg).toContain(`width="${ancho}" height="${alto}"`);
     const ys = [...svg.matchAll(/<text x="[\d.]+" y="([\d.]+)" font-size="([\d.]+)"/g)].map((m) => [Number(m[1]), Number(m[2])] as const);
-    expect(ys.length).toBeGreaterThan(30);
+    expect(ys.length).toBeGreaterThan(20);
     for (const [y, tam] of ys) {
       expect(y - tam).toBeGreaterThanOrEqual(alto * ZONA_SEGURA.arriba - 1);
       expect(y).toBeLessThanOrEqual(alto * (1 - ZONA_SEGURA.abajo) + 1);
     }
-    for (const s of ["27:52–29:00", "Salida 09:25", "B · Maurten · Gel 100 CAF 100", "25 g · 100 mg", "Meta"]) expect(svg).toContain(s);
+  });
+
+  it("lleva el ritmo POR TRAMOS, los km de los geles y los de los puestos (y no los pasos)", () => {
+    const c = contenidoDelFondo(conTramos(), "bloqueo");
+    expect(c.ritmo).toEqual({ titulo: "Ritmo por tramos /km", filas: [{ km: "0–12", ritmo: "5:35–5:37" }, { km: "12–15,5", ritmo: "6:02–6:06" }, { km: "15,5–42,2", ritmo: "5:40–5:42" }], nota: null });
+    expect(c.geles!.marcas.map((m) => `${m.km}${m.letra}`)).toEqual(["5,5A", "10A", "14,5A", "23B", "28,3B", "33,1A", "37,1A"]);
+    expect(c.geles!.leyenda).toEqual(["A Maurten · Gel 100 · 25 g", "B Maurten · Gel 100 CAF 100 · 25 g · 100 mg cafeína"]);
+    expect(c.puestos!.marcas).toHaveLength(12);
+    expect(c.manana).toEqual([]);
+    const svg = fondoDePantalla(conTramos(), PANTALLAS[0]);
+    for (const s of ["6:02–6:06", "km 12–15,5", "28,3 B", "40,4", "Salida 09:25".toLowerCase()]) expect(svg).toContain(s);
+    expect(svg).not.toContain("27:52–29:00");
+  });
+
+  it("tramos seguidos con el mismo ritmo, en uno", () => {
+    const p = conTramos();
+    p.tramos = p.tramos.map((t) => ({ ...t, s_km: { rapido: 340, lento: 342 } }));
+    expect(contenidoDelFondo(p).ritmo!.filas).toEqual([{ km: "0–42,2", ritmo: "5:40–5:42" }]);
   });
 
   it("en una pantalla más corta, la letra baja y nada se sale", () => {
-    const svg = fondoDePantalla(plano(), { ancho: 1080, alto: 1800 });
+    const svg = fondoDePantalla(conTramos(), { ancho: 1080, alto: 1800 });
     const ys = [...svg.matchAll(/<text x="[\d.]+" y="([\d.]+)"/g)].map((m) => Number(m[1]));
     expect(Math.max(...ys)).toBeLessThanOrEqual(1800 * (1 - ZONA_SEGURA.abajo) + 1);
   });
@@ -157,6 +176,42 @@ describe("el fondo de pantalla", () => {
   it("tamaños razonables y su nombre", () => {
     expect(tamanoDelFondo(100, 100)).toEqual({ ancho: 600, alto: 960 });
     expect(nombreDelFondo(plano(), PANTALLAS[0])).toBe("maraton-de-muestra-fondo-1179x2556.png");
+    expect(nombreDelFondo(plano(), PANTALLAS[0], "ficha")).toBe("maraton-de-muestra-ficha-del-dia-1179x2556.png");
+  });
+});
+
+describe("la ficha del día", () => {
+  it("la mañana (con el hotel), el ritmo de SALIDA y los km de geles y puestos; en la pantalla entera", () => {
+    const p = planParaLlevar(filaConManana())!;
+    expect(p.manana!.filas.map((f) => f.clave)).toEqual(["despertarse", "desayuno", "salir_del_hotel", "cajon", "salida"]);
+    const c = contenidoDelFondo(p, "ficha");
+    expect(c.manana.map((f) => `${f.antes ? "antes de " : ""}${f.hora} ${f.que}`)).toEqual(["antes de 06:25 Despertarse", "06:25–06:55 Desayuno", "08:45 Salir del hotel", "antes de 09:05 En el cajón", "09:25 Salida"]);
+    expect(c.manana.at(-1)!.fuerte).toBe(true);
+    expect(c.ritmo).toEqual({ titulo: "Ritmo de salida /km", filas: [{ km: "0–12", ritmo: "5:35–5:37" }], nota: "Luego cambia por tramos." });
+    expect(c.linea).toBe("Dom 6 dic · meta en 3:55–4:05");
+    const { alto } = PANTALLAS[0];
+    const svg = fondoDePantalla(p, PANTALLAS[0], "ficha");
+    for (const s of ["Salir del hotel", "08:45", "20 min andando", "oleada 8", "5:35–5:37"]) expect(svg).toContain(s);
+    const ys = [...svg.matchAll(/<text x="[\d.]+" y="([\d.]+)"/g)].map((m) => Number(m[1]));
+    expect(Math.min(...ys)).toBeLessThan(alto * ZONA_SEGURA.arriba);
+    expect(Math.max(...ys)).toBeLessThanOrEqual(alto * (1 - ZONA_DE_LA_FICHA.abajo) + 1);
+  });
+
+  it("sin día D, la ficha es la del fondo con la salida en la línea; sin hotel, sin «Salir del hotel»", () => {
+    const sinD = contenidoDelFondo(plano(), "ficha");
+    expect(sinD.manana).toEqual([]);
+    expect(sinD.linea).toContain("salida 09:25 · oleada 8");
+    const f = filaConManana();
+    (f.entradas as { entorno?: unknown }).entorno = null;
+    expect(contenidoDelFondo(planParaLlevar(f)!, "ficha").manana.map((x) => x.que)).toEqual(["Despertarse", "Desayuno", "En el cajón", "Salida"]);
+  });
+
+  it("los textos de las dos imágenes no dicen nada prohibido", () => {
+    for (const modo of MODOS_DEL_FONDO) {
+      const c = contenidoDelFondo(planParaLlevar(filaConManana())!, modo);
+      const todo = [c.titulo, c.linea, ...c.manana.flatMap((f) => [f.que, f.detalle]), c.ritmo?.titulo, c.ritmo?.nota, c.geles?.titulo, ...(c.geles?.leyenda ?? []), c.puestos?.titulo].filter(Boolean).join(". ");
+      expect(buscarFrasesProhibidas(todo, { hayCarga: true, hayPrevision: false, marcasPermitidas: ["Maurten"] })).toEqual([]);
+    }
   });
 });
 

@@ -354,6 +354,7 @@ export const PARAMETRO: Readonly<Record<string, string>> = {
   "CA.frio_aire_c": "Frío: aire por debajo de (°C)",
   "CA.agua_fria_c": "Agua fría: por debajo de (°C)",
   "CA.trote_pct": "Trote del calentamiento: % más lento que el ritmo de maratón",
+  "CA.margen_cajon_min": "Llegar al cajón: minutos antes de la salida",
 };
 
 /** El rótulo de un parámetro editable; sin el suyo, la clave con espacios (nunca con «_»). */

@@ -17,6 +17,7 @@ import {
   type LugarDelEntorno,
 } from "@/lib/preparacion-carrera/entorno-del-informe";
 import { fmtFecha, TITULOS_DE_SECCION } from "@/lib/preparacion-carrera/informe";
+import type { Manana } from "@/lib/preparacion-carrera/manana";
 import { fmtDiferencia, type LuzDeLaCarrera } from "@/lib/preparacion-carrera/luz";
 import { fmtEntre, unidadesPegadas } from "@/lib/preparacion-carrera/rango";
 import type { TomasDelPlan, TramoDeTomas } from "@/lib/preparacion-carrera/tomas";
@@ -51,6 +52,8 @@ import {
 import { DibujoDelProducto } from "./dibujo-del-producto";
 import { EnlaceAlMapa } from "./enlace-al-mapa";
 import { hayLogisticaQuePintar, LogisticaDelInforme } from "./logistica-del-informe";
+import { MaterialParaTachar } from "./material-para-tachar";
+import { MananaDelDiaD } from "./manana-del-dia-d";
 import s from "./informe-impreso.module.css";
 
 /**
@@ -205,12 +208,15 @@ export function BloqueLogistica({
 export function BloqueDiaD({
   diaD,
   calentamiento,
+  manana,
   secciones,
   texto,
 }: {
   diaD: DiaD | null | undefined;
   /** La frase del calentamiento (`textoDelCalentamiento`): su fila va en la tabla y la frase, debajo. */
   calentamiento?: string | null;
+  /** «Mañana» (`mananaDelInforme`, 4-dic): la tarjeta de arriba, despertarse → salida. */
+  manana?: Manana | null;
   secciones: SeccionesDeLaFila;
   texto?: string;
 }) {
@@ -219,6 +225,7 @@ export function BloqueDiaD({
   const oleada = textoDeLaOleada(diaD);
   return (
     <Seccion id="dia_d" titulo={TITULOS_DE_SECCION.dia_d} texto={texto} secciones={secciones}>
+      <MananaDelDiaD manana={manana} />
       <table className={s.tabla}>
         <thead>
           <tr>
@@ -256,12 +263,18 @@ export function BloqueMaterial({
   carrera,
   secciones,
   llevas = [],
+  id = null,
 }: {
   material: MaterialDelInforme | null | undefined;
   carrera: FotoDeLaCarrera;
   secciones: SeccionesDeLaFila;
   /** Lo que lleva de sus tomas (`loQueLleva` → `textoDeLoQueLleva`), junto a «Tus hidratos de carrera». */
   llevas?: readonly string[];
+  /**
+   * El informe (su `id`): con él, la lista se TACHA en pantalla y lo tachado se queda en el aparato
+   * (`MaterialParaTachar`, mejora 9); al imprimir, casillas vacías. Sin él, la lista para marcar a mano.
+   */
+  id?: string | null;
 }) {
   if (!material) return null;
   const n = material.neopreno;
@@ -269,7 +282,16 @@ export function BloqueMaterial({
   const conLista = estaVisible(secciones, "material");
   return (
     <Seccion id="material" titulo={TITULOS_DE_SECCION.material} secciones={secciones} aunqueOculta>
-      {conLista ? (
+      {conLista && id ? (
+        <MaterialParaTachar
+          id={id}
+          grupos={material.grupos.map((g) => ({
+            clave: g.grupo,
+            titulo: tituloDelGrupo(g.grupo, material.bolsas),
+            cosas: g.items.map((k) => ({ clave: k, texto: TEXTO_DE_MATERIAL[k], detalle: k === "hidratos_propios" && llevas.length > 0 ? llevas.join(" · ") : null })),
+          }))}
+        />
+      ) : conLista ? (
         <div className={s.listas}>
           {material.grupos.map((g) => (
             <div key={g.grupo} className={s.lista}>

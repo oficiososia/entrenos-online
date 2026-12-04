@@ -73,7 +73,7 @@ describe("aParametros con una biblioteca del entrenador", () => {
     const b = conEtiqueta();
     const { R3 } = aParametros(b);
     expect(R3.raciones.at(-1)).toMatchObject({ clave: "barrita_cereales", segun_etiqueta: true });
-    expect(ejemplosDeHidratos({ min: 60, max: 80 }, R3.plantillas.merienda, R3.raciones)).toEqual(["dos barritas de cereales y un vaso de 250 ml de zumo de naranja (≈ 60 g)"]);
+    expect(ejemplosDeHidratos({ min: 60, max: 80 }, R3.plantillas.merienda, R3.raciones)).toEqual(["dos barritas de cereales (50 g) y un vaso de 250 ml de zumo de naranja: ≈ 60 g de hidratos"]);
 
     const e = entrada({ hora_salida: "09:00" });
     const conLa = cargaCon(200, e, parametrosCon(aParametros(b))).carga;

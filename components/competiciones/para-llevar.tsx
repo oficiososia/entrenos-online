@@ -3,7 +3,7 @@
 /**
  * «PARA LLEVAR» de la versión ENTREGADA, en el expediente del entrenador
  * (PROPUESTA-MEJORAS-2026-11-30 A1, A2 y A5): la pulsera en su talla (hoja A4 para
- * imprimir o guardar en PDF), el fondo de pantalla (PNG de móvil) y el entreno para el
+ * imprimir o guardar en PDF), la ficha del día y el fondo de pantalla (PNG de móvil, 4-dic) y el entreno para el
  * reloj (.FIT), lo MISMO que el atleta descarga en Nexo, para pasárselo él (en mano, por
  * el chat o con el PDF). Todo en el navegador: no sube nada ni llama a ninguna API.
  *
@@ -15,7 +15,7 @@ import * as React from "react";
 
 import { Button } from "@/components/ui/button";
 import { abrirParaImprimir, descargar, svgAPng } from "@/lib/preparacion-carrera/exportar/en-el-navegador";
-import { fondoDePantalla, nombreDelFondo, PANTALLAS } from "@/lib/preparacion-carrera/exportar/fondo";
+import { fondoDePantalla, nombreDelFondo, PANTALLAS, type ModoDelFondo } from "@/lib/preparacion-carrera/exportar/fondo";
 import { vaAlReloj, type PlanParaLlevar } from "@/lib/preparacion-carrera/exportar/plan-para-llevar";
 import { hojaDeLaPulsera, TALLAS, type Talla } from "@/lib/preparacion-carrera/exportar/pulsera";
 import { ficheroDelReloj } from "@/lib/preparacion-carrera/exportar/reloj";
@@ -28,12 +28,13 @@ export function ParaLlevar({ plan, version }: { plan: PlanParaLlevar; version: n
   const alReloj = vaAlReloj(plan);
 
   const pulsera = () => setAviso(abrirParaImprimir(hojaDeLaPulsera(plan, talla, { imprimir: true })) ? null : "El navegador no dejó abrir la hoja (ventanas emergentes).");
-  const fondo = async () => {
+  /** La ficha del día o el fondo de pantalla (`fondo.ts`: el mismo contenido que ve el atleta en Nexo). */
+  const fondo = async (modo: ModoDelFondo) => {
     setHaciendo(true);
     setAviso(null);
     try {
       const t = PANTALLAS.find((p) => p.clave === pantalla) ?? PANTALLAS[0];
-      descargar(await svgAPng(fondoDePantalla(plan, t), t.ancho, t.alto), nombreDelFondo(plan, t));
+      descargar(await svgAPng(fondoDePantalla(plan, t, modo), t.ancho, t.alto), nombreDelFondo(plan, t, modo));
     } catch {
       setAviso("No se pudo crear la imagen en este navegador.");
     } finally {
@@ -69,7 +70,10 @@ export function ParaLlevar({ plan, version }: { plan: PlanParaLlevar; version: n
             </option>
           ))}
         </select>
-        <Button variant="outline" size="lg" className="min-h-11" disabled={haciendo} onClick={fondo}>
+        <Button variant="outline" size="lg" className="min-h-11" disabled={haciendo} onClick={() => void fondo("ficha")}>
+          Ficha del día
+        </Button>
+        <Button variant="outline" size="lg" className="min-h-11" disabled={haciendo} onClick={() => void fondo("bloqueo")}>
           Fondo de pantalla
         </Button>
       </div>

@@ -27,23 +27,34 @@ export const ALCANCES = ["personal", "generico"] as const;
 /** `personal`: atleta, petición o externo. `generico`: la guía, igual para todos. */
 export type Alcance = (typeof ALCANCES)[number];
 
+/**
+ * EL ORDEN CANÓNICO (mejora 10 de «Si yo fuera corredor», 4-dic): el orden de esta lista es el de
+ * LECTURA, el mismo en la guía (`HOJAS_DE_LA_GUIA`, guia-carrera.ts), el plan web y el PDF de Nexo
+ * (`informe-impreso.tsx` y su índice, `indice-del-plan.ts`) y el A4 del entrenador
+ * (`informe-carrera.tsx`). Sigue la lógica del corredor: la carrera, el tiempo, el recorrido, el
+ * ritmo, comer y beber, la semana antes (días previos, logística, material), el día D y después;
+ * «Alrededores» es la consulta, al final. La nota del entrenador va arriba (tras la portada), y la
+ * frase y el cierre son de la guía. Cada pieza pinta las suyas (la guía es genérica y el plan,
+ * personal) pero NUNCA en otro orden: lo comprueban sus tests. Los títulos, en `SECCIONES` (abajo),
+ * en este mismo orden.
+ */
 export const CLAVES_DE_SECCION = [
   "portada",
+  "nota",
   "resumen",
   "prueba",
+  "tiempo",
   "recorrido",
-  "logistica",
-  "dia_d",
+  "gestion",
   "avituallamientos",
   "nutricion",
-  "despues_de_meta",
   "dias_previos",
-  "gestion",
+  "logistica",
   "material",
-  "tiempo",
+  "dia_d",
+  "despues_de_meta",
   "entorno",
   "frase",
-  "nota",
   "cierre",
 ] as const;
 export type ClaveDeSeccion = (typeof CLAVES_DE_SECCION)[number];
@@ -77,8 +88,17 @@ const AMBOS = (personal: QuienRedacta, generico: QuienRedacta): Record<Alcance, 
 
 export const SECCIONES: readonly DefinicionDeSeccion[] = [
   { clave: "portada", titulo: { personal: null, generico: "Portada" }, redacta: AMBOS("ninguno", "ia"), tope_ia: TOPE(260, 260), ocultable: false, sale_de: "catálogo" },
-  { clave: "resumen", titulo: { personal: "Resumen", generico: null }, redacta: AMBOS("ia", "ninguno"), tope_ia: TOPE(600, 600), ocultable: false, sale_de: "cifras" },
+  {
+    clave: "nota",
+    titulo: { personal: "Nota de tu entrenador", generico: "Nota de tu entrenador" },
+    redacta: AMBOS("entrenador", "entrenador"),
+    tope_ia: TOPE(0, 0),
+    ocultable: false,
+    sale_de: "enmienda `nota.cabecera`",
+  },
+  { clave: "resumen", titulo: { personal: "Tu plan en cifras", generico: null }, redacta: AMBOS("ia", "ninguno"), tope_ia: TOPE(600, 600), ocultable: false, sale_de: "cifras" },
   { clave: "prueba", titulo: { personal: "La carrera", generico: "La carrera" }, redacta: AMBOS("ia", "ia"), tope_ia: TOPE(600, 1600), ocultable: false, sale_de: "recorrido, cortes, sello" },
+  { clave: "tiempo", titulo: { personal: "El tiempo y la luz", generico: "El tiempo y la luz" }, redacta: AMBOS("ia", "ia"), tope_ia: TOPE(600, 600), ocultable: false, sale_de: "clima, luz.ts" },
   {
     clave: "recorrido",
     titulo: { personal: "El recorrido", generico: "El recorrido" },
@@ -88,8 +108,7 @@ export const SECCIONES: readonly DefinicionDeSeccion[] = [
     requiere: "gpx",
     sale_de: "logistica, GPX",
   },
-  { clave: "logistica", titulo: { personal: "Logística", generico: "Logística" }, redacta: AMBOS("reglas", "ia"), tope_ia: TOPE(400, 400), ocultable: true, sale_de: "logistica" },
-  { clave: "dia_d", titulo: { personal: "El día D", generico: "El día D" }, redacta: AMBOS("reglas", "ia"), tope_ia: TOPE(400, 400), ocultable: true, sale_de: "dia-d.ts" },
+  { clave: "gestion", titulo: { personal: "Tu plan de ritmo", generico: null }, redacta: AMBOS("ia", "ninguno"), tope_ia: TOPE(600, 600), ocultable: true, sale_de: "R7–R9" },
   {
     clave: "avituallamientos",
     titulo: { personal: "Avituallamientos", generico: "Avituallamientos" },
@@ -100,12 +119,17 @@ export const SECCIONES: readonly DefinicionDeSeccion[] = [
   },
   {
     clave: "nutricion",
-    titulo: { personal: "Hidratos, bebida y sodio", generico: "Comer y beber" },
+    titulo: { personal: "Comer y beber", generico: "Comer y beber" },
     redacta: AMBOS("ia", "ia"),
     tope_ia: TOPE(600, 600),
     ocultable: false,
     sale_de: "reglas.ts + TEXTOS §4 (genérico: pautas sin cifras, NUTRICION-ESTADO §3)",
   },
+  { clave: "dias_previos", titulo: { personal: "Días previos", generico: null }, redacta: AMBOS("ia", "ninguno"), tope_ia: TOPE(600, 600), ocultable: true, sale_de: "plan.ts" },
+  { clave: "logistica", titulo: { personal: "Logística", generico: "Logística" }, redacta: AMBOS("reglas", "ia"), tope_ia: TOPE(400, 400), ocultable: true, sale_de: "logistica" },
+  // Ocultar el material quita la lista; la normativa sigue a la vista (la pintan aparte).
+  { clave: "material", titulo: { personal: "Material y normas", generico: "Material y normas" }, redacta: AMBOS("ninguno", "ninguno"), tope_ia: TOPE(0, 0), ocultable: true, sale_de: "material.ts" },
+  { clave: "dia_d", titulo: { personal: "El día de la carrera", generico: "El día de la carrera" }, redacta: AMBOS("reglas", "ia"), tope_ia: TOPE(400, 400), ocultable: true, sale_de: "dia-d.ts" },
   // R13 (A7, 3-dic): la pinta el código (`seccionDespuesDeMeta`, informe.ts), nunca la IA (C6); solo a adultos.
   {
     clave: "despues_de_meta",
@@ -115,23 +139,24 @@ export const SECCIONES: readonly DefinicionDeSeccion[] = [
     ocultable: true,
     sale_de: "reglas.ts R13 + biblioteca (despues_de_meta) + TEXTOS §4.6",
   },
-  { clave: "dias_previos", titulo: { personal: "Días previos", generico: null }, redacta: AMBOS("ia", "ninguno"), tope_ia: TOPE(600, 600), ocultable: true, sale_de: "plan.ts" },
-  { clave: "gestion", titulo: { personal: "Ritmo y estrategia", generico: null }, redacta: AMBOS("ia", "ninguno"), tope_ia: TOPE(600, 600), ocultable: true, sale_de: "R7–R9" },
-  // Ocultar el material quita la lista; la normativa sigue a la vista (la pintan aparte).
-  { clave: "material", titulo: { personal: "Material y normativa", generico: "Material y normativa" }, redacta: AMBOS("ninguno", "ninguno"), tope_ia: TOPE(0, 0), ocultable: true, sale_de: "material.ts" },
-  { clave: "tiempo", titulo: { personal: "El tiempo y la luz", generico: "El tiempo y la luz" }, redacta: AMBOS("ia", "ia"), tope_ia: TOPE(600, 600), ocultable: false, sale_de: "clima, luz.ts" },
   { clave: "entorno", titulo: { personal: "Alrededores", generico: "Alrededores" }, redacta: AMBOS("reglas", "ia"), tope_ia: TOPE(400, 400), ocultable: true, sale_de: "carreras_entorno" },
   { clave: "frase", titulo: { personal: null, generico: "Frase" }, redacta: AMBOS("ninguno", "reglas"), tope_ia: TOPE(0, 0), ocultable: true, sale_de: "banco propio (motor/redaccion.ts)" },
-  {
-    clave: "nota",
-    titulo: { personal: "Nota de tu entrenador", generico: "Nota de tu entrenador" },
-    redacta: AMBOS("entrenador", "entrenador"),
-    tope_ia: TOPE(0, 0),
-    ocultable: false,
-    sale_de: "enmienda `nota.cabecera`",
-  },
   { clave: "cierre", titulo: { personal: null, generico: "Cierre" }, redacta: AMBOS("ninguno", "reglas"), tope_ia: TOPE(0, 0), ocultable: false, sale_de: "fijo + botón de contacto (pintado)" },
 ];
+
+/** La posición de una sección en el orden canónico (`CLAVES_DE_SECCION`); lo desconocido, al final. */
+export function posicionDeLectura(clave: string): number {
+  const i = (CLAVES_DE_SECCION as readonly string[]).indexOf(clave);
+  return i < 0 ? CLAVES_DE_SECCION.length : i;
+}
+
+/** Las secciones (o lo que lleve `clave`) en el orden canónico; las que empatan, en el suyo. */
+export function enOrdenDeLectura<T extends { clave: string }>(xs: readonly T[]): T[] {
+  return xs
+    .map((x, i) => ({ x, i }))
+    .sort((a, b) => posicionDeLectura(a.x.clave) - posicionDeLectura(b.x.clave) || a.i - b.i)
+    .map((y) => y.x);
+}
 
 /** Las piezas de un texto de varias (portada, la carrera de la guía, las frases). */
 export const SEPARADOR_DE_PIEZAS = "\n\n";

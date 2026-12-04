@@ -17,11 +17,16 @@
  *     las del día D en salidas de tarde) hasta 2 h antes del desayuno del día D, cada una con su
  *     parte (`R3.reparto_pct`) de los gramos del día y dos ejemplos. El reparto, SOLO a adultos
  *     (`REPARTO_SOLO_ADULTOS`, C10): a un menor, el total del día y ejemplos, sin horas.
- *   · `ejemplosDeHidratos`: dos ejemplos por fila, de la parte de HIDRATOS (C1, C3), con las
- *     raciones de USDA FoodData Central (`raciones-de-hidratos.json`, C14); deterministas.
- *   · `cargaConMiPeso`: la tabla entera escalada con SU peso. La llama SOLO su navegador (la
- *     calculadora de Nexo) y la tabla general del A4 con pesos de ejemplo: el peso y la tabla
- *     escalada no salen del dispositivo (VALIDACION-PESO; C8).
+ *   · `ejemplosDeHidratos`: «equivale, por ejemplo, a…» (mejora 5, 4-dic): de 2 a
+ *     `IDEAS_POR_COMIDA` ideas intercambiables por fila, de la parte de HIDRATOS (C1, C3), con
+ *     las ideas de SU biblioteca (la copia de `entradas.parametros`: R3.raciones y R3.plantillas;
+ *     sin ella, `raciones-de-hidratos.json`, USDA FoodData Central, C14). Cada ración con su
+ *     peso (crudo donde se cocina; las piezas, con sus gramos) y la idea con los hidratos que
+ *     suma; primero las que caen dentro de los gramos de la comida. Deterministas.
+ *   · `cargaConMiPeso`: la tabla entera escalada con SU peso, con los ejemplos de SU biblioteca
+ *     (`BandasDeLaCalculadora.ideas`). La llama SOLO su navegador (la calculadora de Nexo) y la
+ *     tabla general del A4 con pesos de ejemplo: el peso y la tabla escalada no salen del
+ *     dispositivo (VALIDACION-PESO; C8).
  *
  * Puro: sin red, sin base, sin reloj, sin IA (C6). Lo llaman `plan.ts` (el plan del informe) e
  * `informe.ts` (la sección «Tu carga de hidratos» y la calculadora).
@@ -213,16 +218,32 @@ export function decirRacion(a: RacionDeHidratos, cantidad: number): string {
 
 const juntar = (l: string[]) => (l.length <= 1 ? (l[0] ?? "") : `${l.slice(0, -1).join(", ")} y ${l.at(-1)}`);
 
+/** Como mucho, tantas ideas por comida: «equivale, por ejemplo, a…» dos o tres, no un recetario (mejora 5, 4-dic). */
+export const IDEAS_POR_COMIDA = 3;
+
 /**
- * UN EJEMPLO por plantilla (decisiones §6.2): los demás alimentos en su ración fija; el
- * PRIMERO sube en su paso hasta que la suma cae dentro de `g`, lo más cerca de su punto medio
- * y sin pasar de su tope (si ninguna cae dentro, la más cercana). «60 g de pan blanco, una
- * cucharada de miel, un plátano mediano y un vaso de 250 ml de zumo de naranja (≈ 100 g)».
- * La misma entrada da siempre el mismo ejemplo.
+ * Una ración con su PESO, para que se vea en la cocina: lo que se cuenta por piezas lleva sus
+ * gramos a 5 g («un plátano mediano (115 g)», «cinco galletas tipo María (30 g)»); lo que ya
+ * va en g o ml, tal cual (el arroz y la pasta ya dicen «peso en crudo» en su texto).
+ */
+export function racionConSuPeso(a: RacionDeHidratos, cantidad: number): string {
+  const texto = decirRacion(a, cantidad);
+  if (a.unidad !== "pieza" || !a.g_por_pieza) return texto;
+  return `${texto} (${Math.max(5, redondear(cantidad * a.g_por_pieza, 5))} g)`;
+}
+
+/**
+ * «EQUIVALE, POR EJEMPLO, A…» (decisiones §6.2; mejora 5, 4-dic): una idea por plantilla de la
+ * biblioteca; en cada una, los demás alimentos en su ración fija y el PRIMERO sube en su paso
+ * hasta que la suma cae dentro de `g`, lo más cerca de su punto medio y sin pasar de su tope (si
+ * ninguna cae dentro, la más cercana). Primero las ideas que caen dentro, en el orden de la
+ * biblioteca; como mucho `IDEAS_POR_COMIDA`. «60 g de pan blanco, una cucharada de miel (20 g),
+ * un plátano mediano (115 g) y un vaso de 250 ml de zumo de naranja: ≈ 100 g de hidratos».
+ * La misma entrada da siempre las mismas ideas. Solo hidratos: ni kcal ni otro nutriente (C1).
  */
 export function ejemplosDeHidratos(g: Rango, plantillas: readonly string[][], raciones: readonly RacionDeHidratos[]): string[] {
   const medio = (g.min + g.max) / 2;
-  const fuera: string[] = [];
+  const ideas: Array<{ texto: string; dentro: boolean }> = [];
   for (const plantilla of plantillas) {
     const alimentos = plantilla.map((c) => raciones.find((r) => r.clave === c)).filter((x): x is RacionDeHidratos => !!x);
     const [principal, ...resto] = alimentos;
@@ -232,10 +253,10 @@ export function ejemplosDeHidratos(g: Rango, plantillas: readonly string[][], ra
     for (let c = principal.paso; c <= principal.tope + 1e-9; c += principal.paso) opciones.push({ cantidad: c, total: fijos + hidratosDe(principal, c) });
     const dentro = opciones.filter((o) => o.total >= g.min && o.total <= g.max);
     const elegida = (dentro.length > 0 ? dentro : opciones).reduce((a, b) => (Math.abs(b.total - medio) < Math.abs(a.total - medio) ? b : a));
-    const texto = juntar([decirRacion(principal, elegida.cantidad), ...resto.map((a) => decirRacion(a, a.fija))]);
-    fuera.push(`${texto} (≈ ${redondear(elegida.total, 5)} g)`);
+    const texto = juntar([racionConSuPeso(principal, elegida.cantidad), ...resto.map((a) => racionConSuPeso(a, a.fija))]);
+    ideas.push({ texto: `${texto}: ≈ ${redondear(elegida.total, 5)} g de hidratos`, dentro: dentro.length > 0 });
   }
-  return fuera;
+  return [...ideas.filter((x) => x.dentro), ...ideas.filter((x) => !x.dentro)].slice(0, IDEAS_POR_COMIDA).map((x) => x.texto);
 }
 
 const plantillasDe = (P: Parametros): PlantillasDeRaciones => P.R3.plantillas.valor;
@@ -448,6 +469,12 @@ export interface BandasDeLaCalculadora {
   carga: { gkg: Rango; filas: Array<Pick<FilaDeLaCarga, "dia" | "comida" | "hora" | "pct" | "tope_g">> } | null;
   /** El desayuno del día D: el g/kg de su tramo, su tope y su plantilla. */
   desayuno: { gkg: Rango; tope_g: number | null; liquido: boolean; nombre: ComidaDelDia; desde: string | null } | null;
+  /**
+   * Las ideas de SU biblioteca (la copia de la versión: `entradas.parametros.R3`), para que los
+   * ejemplos de la calculadora sean los mismos que los de su tabla. Sin ellas, las del sistema.
+   * No es un dato de la persona: es material genérico del entrenador (VALIDACION-BIBLIOTECAS §7).
+   */
+  ideas?: { raciones: RacionDeHidratos[]; plantillas: PlantillasDeRaciones } | null;
 }
 
 export interface CargaConMiPeso {
@@ -470,8 +497,8 @@ export interface CargaConMiPeso {
 export function cargaConMiPeso(pesoKg: number, b: BandasDeLaCalculadora, P: Parametros = PARAMETROS_POR_DEFECTO): CargaConMiPeso | null {
   if (typeof pesoKg !== "number" || !Number.isFinite(pesoKg)) return null;
   if (pesoKg < PESO_DE_LA_CALCULADORA.min || pesoKg > PESO_DE_LA_CALCULADORA.max) return null;
-  const plantillas = plantillasDe(P);
-  const raciones = P.R3.raciones.valor;
+  const plantillas = b.ideas?.plantillas ?? plantillasDe(P);
+  const raciones = b.ideas?.raciones ?? P.R3.raciones.valor;
   let recortado = false;
   const conTope = (x: number, tope: number | null) => {
     if (tope !== null && x > tope) {
