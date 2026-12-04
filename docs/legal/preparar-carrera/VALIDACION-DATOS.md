@@ -822,6 +822,40 @@ errores: si algo no te cuadra, no lo sigas y pregunta».
 
 Sin versión nueva: no cambia la casilla, ni la política, ni lo que se pide (13.3 no aplica).
 
+### 14.7 Decisión del dueño, 4-dic-2026: ninguna afirmación sobre la revisión (sustituye a lo de §14.1 y §14.6 que diga lo contrario)
+
+**La decisión.** Ningún texto que ve el corredor habla de la revisión del entrenador, **ni para decir
+que la hay ni que no**: ni la venta (portada del formulario, imágenes, guía y su gancho), ni la página
+del enlace («Pedido», «Cómo va», la espera, «Listo»), ni las dos capas de información, ni la política
+de Nexo (punto 14), ni el cierre del plan. La venta dice lo que es: «Soy {entrenador}: te lo preparo
+con tus datos, para tu carrera» (`PROMESA_DEL_PLAN`, `lib/preparacion-carrera/compartir/textos.ts`,
+un sitio). La línea del cierre (`lineaDeLaAutoria`, ESPEJO) queda en «Plan generado automáticamente a
+partir de tus respuestas; parte del texto lo redacta una IA sobre cifras calculadas con reglas.». La
+firma en primera persona («Lo he revisado y aprobado yo…») **sigue sin salir** cuando no lo ha revisado:
+esa sí lo afirmaría (§14.3 (2)). Lo de la IA y el descargo («pauta orientativa, no consejo médico»)
+siguen a la vista donde estaban. El validador del texto rechaza que la IA afirme o niegue la revisión
+(`afirma_revision`, `frases-prohibidas.ts`, ESPEJO).
+
+**Por qué se sostiene.**
+- **5.1.a (lealtad)**: no hay ninguna afirmación sobre la revisión, así que no hay nada engañoso que
+  corregir. Lo que sí se afirma es verdad: cómo se hace (reglas y una IA) y cuándo llega.
+- **13.1.c y RIA 50**: la generación automática y con IA queda informada (la completa: «Las cifras
+  salen de reglas… y parte del texto lo redacta una inteligencia artificial. Si tienes 18 años o más,
+  te llega en unos minutos»; el cierre del plan; el chat, al empezar).
+- **22**: sigue sin aplicar (§14.1): una pauta, sin efectos jurídicos. La intervención humana existe
+  (el entrenador tiene los entregados en «Por revisar» y puede mandar otra versión).
+- **La casilla** `pc-cond-auto-*` sigue siendo la misma **variante** (la base solo entrega sola con
+  ella, `private.informe_auto_motivo`); su texto visible solo dice «He leído la información…».
+
+**El riesgo, dicho.** Hasta el 3-dic, §14.1 exigía decir **antes de pedir** que con 18 o más el plan
+podía llegar sin revisar. Ahora esa información **no se da** en ninguna capa: es la decisión del
+dueño, que asume que callar sobre la revisión no es engañoso porque nada la promete. Lo conservador,
+si un día se discute: una frase sobria y sin destacar solo en la información completa («Con la
+entrega inmediata, el plan te llega al momento y tu entrenador puede revisarlo después»), que se
+añade sin tocar la primera capa (subiría la versión de la casilla). **Condición para que esto sea
+lícito y no solo cómodo:** que ningún texto vuelva a prometer la revisión (lo vigila el validador para
+la IA y `git grep -i revis` en los textos públicos) y que el entrenador mire de verdad «Por revisar».
+
 ## 15. La primera capa del formulario, corta, y la completa en su página (3-dic-2026)
 
 **Qué cambia (decisión del dueño, 3-dic: la tabla entera antes del botón afeaba el formulario).**
@@ -955,3 +989,31 @@ guardarlo. (2) Opcional, en la próxima versión de la política (§14 de Nexo),
 transparencia: «Los hidratos que ya tomas en entrenos marcan lo más que te proponemos el día de
 la carrera; tu sesión más larga, si tu entrenador la apunta, sirve para avisarte si se queda corta
 para tu objetivo». No es obligatoria (13.1.c pide la finalidad, no el uso de cada campo).
+
+## 18. La primera capa en una línea y los textos definitivos (4-dic-2026)
+
+**Las decisiones del dueño (4-dic).** (1) El recuadro «Información básica sobre protección de datos»
+del formulario era demasiado grande: **una línea** junto a la casilla, como hace todo el mundo, y lo
+demás en la información completa que ya se enlazaba. (2) Los textos legales públicos de «Preparar
+carrera» quedan **definitivos** a fecha de hoy (sin abogado: `feedback_sin_abogado_validar_ley`), sin la
+marca «Texto en borrador.» y con versiones nuevas sin «borrador». (3) Lo que recibe se llama **plan**; el
+corredor ve un nombre, **Nexo**, y {MARCA} solo como dato legal.
+
+**Por qué: información por capas, art. 11 LOPDGDD; WP260 rev.01 §35-38.** La línea lleva lo que el
+11.2 pide en la primera capa: **responsable** («Responsable: {RESPONSABLE}»), **finalidad** («Para
+preparar tu plan») y **cómo ejercer los derechos** («Tus derechos y todo lo demás, en [Información sobre
+tus datos]», un toque, en otra pestaña: el 11.1, «acceder de forma sencilla e inmediata»). El perfil
+(11.2 *in fine*) no hace falta en la primera capa: no hay elaboración de perfiles con efectos (§14.1;
+«No se toma ninguna decisión automática que te afecte», en la completa). Lo que «sorprendería» (WP260
+§38) sigue cubierto: la IA y que nunca recibe su identidad, en la completa y en el cierre del plan.
+Riesgo asumido por el dueño: la frase «La IA nunca recibe tu nombre…», que §15 dejaba a la vista,
+pasa a la segunda capa.
+
+| Norma | Veredicto | Por qué |
+|---|---|---|
+| **LOPDGDD 11.1-11.2** | **OK** | Responsable, finalidad y derechos, con enlace directo a la completa |
+| **RGPD 12.1** (conciso, de fácil acceso) | **OK** | Una línea; el enlace, junto a la casilla que dice haberla leído |
+| **RGPD 5.2 y 7.1** (poder demostrar qué vio) | **Versiones nuevas** | `pc-condiciones-2026-12-04.1`, `pc-cond-auto-2026-12-04.1`, `pc-cond-auto-2026-12-04.2` (con retraso) y `-c` con el campo del correo; `pc-nexo-2026-12-04.1`. La casilla de las condiciones cambia además su texto («…la información sobre protección de datos y las condiciones del plan. Entiendo que el plan es…»). Las versiones con «borrador» **no se reescriben**: son la prueba de lo que aceptó cada uno |
+| **La base** | **Sin migración** | `informe_publico_pedir` solo exige `^[a-z0-9.-]{1,40}$`; `private.informe_auto_motivo`, el prefijo `pc-cond-auto-`; ninguna función compara una versión exacta. Probado en PGlite con las nuevas (`motor/al-recibir-*-de-punta-a-punta.test.tsx`, 13 en verde) |
+| **13.3 y la política** | **`privacidad-2026-12-04.1`** | El punto 14 cambia (sin nada de la revisión, «plan»); `terminos` no se vuelve a pedir (a quien tiene cuenta no le cambia ningún uso) |
+

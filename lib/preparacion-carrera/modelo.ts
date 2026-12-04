@@ -608,15 +608,16 @@ export interface InformeDeCarrera {
 /**
  * (52; 4-dic) LA LÍNEA DEL CIERRE que dice cómo se hizo el plan (VALIDACION-DATOS §14, nota del 4-dic;
  * TEXTOS §2.4 y §4.2): va AL FINAL, donde iría la firma del entrenador, nunca arriba ni antes de las
- * cifras. Sin revisar (lo entregó el sistema), ocupa el sitio de la firma y dice las dos cosas, en
- * positivo: que es automático y, si la hay, que parte del texto lo redacta una IA (RIA 50.1); y que
- * él puede mandar otra versión. Revisado, solo la IA, junto a su firma. Sin IA ni nada que decir, `null`.
- * Nunca insinúa que él lo ha revisado. La usan el pintor de Nexo (`informe-impreso.tsx`), su página
+ * cifras. Sin revisar (lo entregó el sistema), ocupa el sitio de la firma y dice que es automático y,
+ * si la hay, que parte del texto lo redacta una IA (RIA 50.1). Revisado, solo la IA, junto a su firma.
+ * Sin IA ni nada que decir, `null`. NUNCA habla de la revisión, ni para decir que la hay ni que no
+ * (decisión del dueño, 4-dic, VALIDACION-DATOS §14); por eso la firma en primera persona del
+ * entrenador no sale cuando no la hay: esa sí lo afirmaría. La usan el pintor de Nexo (`informe-impreso.tsx`), su página
  * y el A4 del entrenador (`informe-carrera.tsx`).
  */
-export function lineaDeLaAutoria({ sinRevisar, conIa, entrenador }: { sinRevisar: boolean; conIa: boolean; entrenador: string | null }): string | null {
+export function lineaDeLaAutoria({ sinRevisar, conIa }: { sinRevisar: boolean; conIa: boolean; entrenador?: string | null }): string | null {
   const como = conIa ? "parte del texto lo redacta una IA sobre cifras calculadas con reglas" : "el texto y las cifras salen de reglas fijas";
-  if (sinRevisar) return `Plan generado automáticamente a partir de tus respuestas; ${como}. ${entrenador ?? "Tu entrenador"} puede revisarlo y mandarte una versión nueva a esta misma página.`;
+  if (sinRevisar) return `Plan generado automáticamente a partir de tus respuestas; ${como}.`;
   return conIa ? "Parte del texto lo redacta una IA sobre cifras calculadas con reglas." : null;
 }
 

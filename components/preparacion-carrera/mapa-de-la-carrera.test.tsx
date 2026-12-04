@@ -98,6 +98,10 @@ describe("el mapa del recorrido", () => {
     expect(con).toContain("viento de cara");
     expect(con).toContain("flojo");
     expect(con).not.toContain("tramo que sube");
+    // En la guía con viento, cada etiqueta lleva UNA cifra, la del viento (juez 4-dic, I5): sin el % del ritmo.
+    const etiquetas = [...con.matchAll(/data-pieza="tramo-etiqueta"[\s\S]*?<\/g>/g)].map((m) => m[0].replace(/<[^>]+>/g, ""));
+    expect(etiquetas.length).toBeGreaterThan(0);
+    for (const e of etiquetas) expect(e).not.toContain("%");
     // Sin viento que marque, manda la pendiente (como antes).
     const sinViento = { ...plan, tramos: plan.tramos.map((t) => ({ ...t, viento: null })) };
     expect(trazoDelRecorrido(sinViento.tramos)).toBe("pendiente");

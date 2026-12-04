@@ -45,6 +45,13 @@
 > **Sin datos nuevos del atleta.** El reparto usa lo que ya había; las ideas de cada fila son **contenido del
 > entrenador**. §2.4 nueva; las actividades 11 a 13 no cambian de finalidad, base ni plazos.
 >
+> **Revisión del 4-dic-2026 (textos definitivos; [`VALIDACION-DATOS.md`](VALIDACION-DATOS.md) §14.7
+> y §18).** Sin datos, fines, bases ni destinatarios nuevos. Los textos públicos quedan definitivos
+> (sin «borrador»): las pruebas de la actividad 11 se guardan desde hoy con `pc-condiciones-2026-12-04.1`
+> o `pc-cond-auto-2026-12-04.{1,2}` (y `-c` con el campo del correo), y las de la 12 con
+> `pc-nexo-2026-12-04.1`; las anteriores no se reescriben. La información al interesado va por capas
+> (art. 11 LOPDGDD): una línea en el formulario y la completa en su página.
+>
 > **Revisión del 4-dic-2026 (pc-reglas-1.5; [`VALIDACION-DATOS.md`](VALIDACION-DATOS.md) §17).**
 > **Sin datos nuevos.** Dos respuestas que ya se recogían pasan a USARSE, para la misma finalidad
 > (el plan): los hidratos que ya toma en entrenos limitan la banda del día de la carrera a lo
@@ -176,7 +183,7 @@ por el encargo, que le prohíbe usarlos para fines propios (art. 28.10; `CONTRAT
 |---|---|
 | **Finalidad** | Que el entrenador envíe **por correo electrónico** información sobre **sus propios** servicios de entrenamiento (planes, plazas, novedades) a quien lo haya pedido |
 | **Base jurídica** | **Consentimiento** (RGPD art. 6.1.a) **y** solicitud o autorización expresa previa (**LSSI art. 21.1**). Casilla **aparte, sin marcar**, no condiciona el informe (RGPD art. 7.4; LOPDGDD art. 6.3; considerando 32; TJUE C-673/17, *Planet49*). **No** se apoya en la excepción del art. 21.2 LSSI: pedir un informe gratuito no es una «relación contractual previa» de contratación de productos o servicios similares ⚖️ **AB-06** |
-| **Interesados** | Personas de **18 años o más** que marcaron «Avisos de Nexo» (`pc-nexo-borrador-2026-11-30.1`; la base rechaza 14-17). **30-nov:** el correo **no se verifica** al pedir; solo recibe comerciales quien lo confirme después (`VALIDACION-DATOS.md` §12.3) |
+| **Interesados** | Personas de **18 años o más** que marcaron «Avisos de Nexo» (`pc-nexo-borrador-2026-11-30.1`; desde el 4-dic, `pc-nexo-2026-12-04.1`; la base rechaza 14-17). **30-nov:** el correo **no se verifica** al pedir; solo recibe comerciales quien lo confirme después (`VALIDACION-DATOS.md` §12.3) |
 | **Datos** | En `destinatarios_comerciales`, **aparte** del informe: correo y **carrera elegida** (para escribirle de lo suyo), `correo_verificado_at` (NULL hasta confirmar) y fecha de baja; en `consentimientos`, por petición, tipo, versión, **texto literal**, fecha y retirada; en la petición, solo el puntero interno `comercial_id` (el entrenador no lo ve) para retirarlo desde el enlace. Sin nombre (30-nov). **Nunca** nivel, objetivo, peso ni nada del informe para segmentar: evita un perfilado comercial que no se ha informado (art. 21.2 y 21.3 RGPD) |
 | **Destinatarios** | **Hoy ninguno: no se envía nada** (30-nov). Al activarlo, el proveedor de correo (Resend, 🟧 **DU-03/DU-04**). No se ceden. Los correos los manda el entrenador, de sus servicios; si los titulares usaran la lista para la plataforma, serían responsables de eso (art. 28.10) |
 | **Transferencias** | Según el proveedor. **Recomendado: uno con servidores y empresa en la UE** para no transferir **[VERIFICAR opciones gratuitas]** |

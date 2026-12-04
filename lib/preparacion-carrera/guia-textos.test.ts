@@ -152,9 +152,9 @@ describe("horasDeLaPrevisionPersonal", () => {
   it("dice sus horas y qué WBGT es, en frases enteras y en la voz del entrenador", () => {
     const t = horasDeLaPrevisionPersonal("09:25", "13:26", "2 de diciembre");
     expect(t).toBe(
-      "En tus horas de carrera, de 09:25 a 13:26 (consultada el 2 de diciembre). El WBGT es el máximo de la mañana: con él te ajusto la bebida y, si aprieta el calor, el ritmo.",
+      "En tus horas de carrera, de 09:25 a 13:26 (consultada el 2 de diciembre). El calor para correr es el de la hora más dura: con él te ajusto la bebida y, si aprieta, el ritmo.",
     );
     expect(t).not.toContain("El WBGT, el máximo");
-    expect(horasDeLaPrevisionPersonal("09:25", "13:26", null)).toMatch(/^En tus horas de carrera, de 09:25 a 13:26\. El WBGT es /);
+    expect(horasDeLaPrevisionPersonal("09:25", "13:26", null)).toMatch(/^En tus horas de carrera, de 09:25 a 13:26\. El calor para correr es /);
   });
 });

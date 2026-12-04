@@ -18,7 +18,7 @@
  * Pinta la versión que le den TAL CUAL (lo aprobado = lo que se ve): sin
  * reglas, grados ni orígenes; lo oculto (`estaVisible`) no sale, ni su texto,
  * ni sus cifras (`FilaDeCifra.seccion`), ni el calendario ni las horas del día
- * D. El recuadro «Antes de usar este informe» (TEXTOS §4.2) va en la portada,
+ * D. El recuadro «Antes de usar este plan» (TEXTOS §4.2) va en la portada,
  * antes de cualquier cifra; los avisos de la bebida (§4.3), junto a las
  * cifras de bebida; la nota del entrenador, arriba, antes de las cifras.
  *
@@ -169,6 +169,7 @@ import {
   ventanaDeLaPersona,
 } from "@/lib/preparacion-carrera/ventana-del-tiempo";
 import { enlaceDelSitio } from "@/lib/preparacion-carrera/enlace-al-mapa";
+import { nivelDeCalor, PALABRA_DEL_CALOR, ROTULO_DEL_CALOR } from "@/lib/preparacion-carrera/palabras-del-corredor";
 
 import { DibujoDelProducto } from "./dibujo-del-producto";
 import { EnlaceAlMapa } from "./enlace-al-mapa";
@@ -465,9 +466,9 @@ function AntesDeUsar({
   normativa: string | null;
 }) {
   return (
-    <aside className="antes" aria-label="Antes de usar este informe">
+    <aside className="antes" aria-label="Antes de usar este plan">
       <h2>
-        <ShieldAlert size={18} strokeWidth={2.25} /> Antes de usar este informe
+        <ShieldAlert size={18} strokeWidth={2.25} /> Antes de usar este plan
       </h2>
       <ul>
         <li>
@@ -792,8 +793,9 @@ function ElTiempo({
         texto: "humedad",
       });
   }
-  if (c?.wbgt_c != null)
-    celdas.push({ icono: Sun, valor: `${g(c.wbgt_c)} °C`, texto: "WBGT máx." });
+  // El WBGT como «calor para correr», con su escala y sin °C (juez 4-dic, I3; `palabras-del-corredor.ts`).
+  const calor = nivelDeCalor(c?.wbgt_c);
+  if (calor) celdas.push({ icono: Sun, valor: PALABRA_DEL_CALOR[calor], texto: ROTULO_DEL_CALOR });
   if (c?.agua_c != null)
     celdas.push({ icono: Droplet, valor: `${g(c.agua_c)} °C`, texto: "agua" });
   const neopreno = cifras.material?.neopreno ?? null;

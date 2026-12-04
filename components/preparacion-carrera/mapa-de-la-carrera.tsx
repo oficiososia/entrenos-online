@@ -64,12 +64,16 @@ export function MapaDeLaCarrera({
   const pr = ritmo?.plan;
   const medio = pr && pr.objetivo_s && pr.distancia_km ? pr.objetivo_s / pr.distancia_km : 0;
   const por = pr ? trazoDelRecorrido(pr.tramos) : "pendiente";
+  // En la guía con viento, la etiqueta lleva UNA cifra, la del viento (juez 4-dic, I5: «−3 % ↑8» mezclaba el
+  // ritmo con el viento y no se leía); el % del ritmo se queda en la tabla. Un tramo flojo, sin etiqueta.
+  const soloViento = (ritmo?.generica ?? false) && por === "viento";
   const tramos =
     pr && pr.aplica && medio > 0 && plano.clave === "carrera"
       ? pr.tramos.map((tr) => {
           const v = vientoDelTramo(tr);
-          const esfuerzo = etiquetaDelTramo(tr, medio, ritmo?.generica ?? false);
-          return { desde_km: tr.desde_km, hasta_km: tr.hasta_km, tipo: tr.tipo, esfuerzo, v, color: colorDelTrazo(tr, por), etiqueta: v ? `${esfuerzo} ${v.flecha}${v.kmh ?? ""}` : esfuerzo };
+          const esfuerzo = soloViento ? "" : etiquetaDelTramo(tr, medio, ritmo?.generica ?? false);
+          const delViento = v ? `${v.flecha}${v.kmh ?? ""}` : "";
+          return { desde_km: tr.desde_km, hasta_km: tr.hasta_km, tipo: tr.tipo, esfuerzo, v, color: colorDelTrazo(tr, por), etiqueta: [esfuerzo, delViento].filter(Boolean).join(" ") };
         })
       : [];
   const capa = tramos.length > 0 ? capaDelRitmo(plano, tramos) : null;
@@ -199,7 +203,7 @@ export function MapaDeLaCarrera({
                 {t.esfuerzo}
                 {t.v ? (
                   <tspan fill={COLOR_DEL_VIENTO[t.v.tipo]}>
-                    {" "}
+                    {t.esfuerzo ? " " : ""}
                     {t.v.flecha}
                     {t.v.kmh ?? ""}
                   </tspan>

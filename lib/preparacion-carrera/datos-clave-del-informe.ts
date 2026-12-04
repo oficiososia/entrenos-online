@@ -1,5 +1,4 @@
 // ESPEJO de entrenos-atleta/lib/preparacion-carrera/datos-clave-del-informe.ts — idéntico. Nace en Nexo; aquí lo usa la copia de `informe-impreso.tsx` (la pestaña «Nexo» de la revisión).
-// ORIGINAL; entrenos-online/lib/preparacion-carrera/datos-clave-del-informe.ts es su ESPEJO idéntico (`COPIAS_EN_EL_ENTRENADOR`, `npm run espejo:check`): lo usa `informe-impreso.tsx`, que el entrenador también copia.
 /**
  * LOS DATOS CLAVE DEL INFORME, en UN sitio para los dos que los enseñan:
  *   · `cifrasDelResumen`: el arranque del informe (`informe-impreso.tsx`, «Resumen»):
@@ -83,7 +82,9 @@ function ritmoOBici(plan: PlanDelInforme, conRitmo: boolean): DatoClave | null {
 function hidratos(plan: PlanDelInforme): DatoClave {
   return {
     k: "Hidratos en carrera",
-    v: plan.hidratos.g_h ? fmtRango(plan.hidratos.por_tramo?.bici ?? plan.hidratos.g_h, "g/h") : plan.hidratos.tipo === "poco" ? "Poco o enjuague" : "No hace falta",
+    // La primera vez que se lee, entero (juez 4-dic, I3): «30–60 g» y debajo «de hidratos por hora», nunca «g/h» suelto.
+    v: plan.hidratos.g_h ? fmtRango(plan.hidratos.por_tramo?.bici ?? plan.hidratos.g_h, "g") : plan.hidratos.tipo === "poco" ? "Poco o enjuague" : "No hace falta",
+    detalle: plan.hidratos.g_h ? `de hidratos por hora${plan.hidratos.por_tramo?.bici ? " en la bici" : ""}` : undefined,
   };
 }
 

@@ -67,11 +67,11 @@ describe("InformeCarrera", () => {
     expect(html).toContain(carrera.nombre);
     expect(html).toContain("Para Laura · Terminar en 4 h");
     expect(html).toContain("Club de Prueba");
-    expect(html).toContain("Antes de usar este informe");
+    expect(html).toContain("Antes de usar este plan");
     expect(html).toContain("No es consejo médico, dietético ni sanitario");
     expect(html).toContain("en especial diuréticos o antiinflamatorios");
     expect(html).toContain("Manda siempre el reglamento oficial");
-    expect(html.indexOf("Antes de usar este informe")).toBeLessThan(html.indexOf('class="cifras-grandes"'));
+    expect(html.indexOf("Antes de usar este plan")).toBeLessThan(html.indexOf('class="cifras-grandes"'));
     expect(html).toContain("Versión 3");
   });
 
@@ -322,7 +322,7 @@ describe("Tus tomas en el A4", () => {
     expect(n).toContain('data-bloque="tomas"');
     expect(n).toContain("Tus tomas");
     // pc-reglas-1.2: con «30_a_60» en entrenos, la banda de 4 h es 45–60 g/h.
-    expect(n).toMatch(/banda 45–60 g\/h · con lo que llevas ≈ \d+ g\/h/);
+    expect(n).toMatch(/tu banda, 45–60 gramos de hidratos por hora · con lo que llevas ≈ \d+ g\/h/);
     expect(n).toContain("Tu gel · Maurten · Gel 100");
     // Nuestro dibujo del producto, en línea delante de «Qué» (14 px: cabe en el A4).
     expect(n).toMatch(/<td><svg[^>]*width="14"[^>]*data-dibujo="gel"/);
@@ -467,8 +467,8 @@ describe("el aviso de privacidad del externo (pintar-aviso-del-externo.ts)", () 
     for (const l of lineas) expect(p).toContain(l);
     expect(p).toContain("con el código 3F2A9C1E");
     expect(p).toContain(`${URL}#preparar-carrera`);
-    // Tras «Antes de usar este informe», y antes de cualquier cifra.
-    expect(html.indexOf("Antes de usar este informe")).toBeLessThan(html.indexOf("privacidad-del-externo"));
+    // Tras «Antes de usar este plan», y antes de cualquier cifra.
+    expect(html.indexOf("Antes de usar este plan")).toBeLessThan(html.indexOf("privacidad-del-externo"));
   });
 
   it("sin el nombre del entrenador, el responsable del producto; nunca «Nexo» en lo que lee el externo", () => {

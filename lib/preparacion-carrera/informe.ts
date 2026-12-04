@@ -279,8 +279,8 @@ export function textoDelEvento(clave: ClaveDeEvento, plan: PlanDelInforme, carre
       return "Última sesión con calor.";
     case "afinamiento_empieza":
       return plan.afinamiento.dias
-        ? `Empieza el afinamiento (entre ${fmtDia(-plan.afinamiento.dias.max)} y ${fmtDia(-plan.afinamiento.dias.min)}): −${plan.afinamiento.recorte_volumen_pct} % de volumen, misma intensidad.`
-        : "Empieza el afinamiento.";
+        ? `Empieza a soltar (el «afinamiento», entre ${fmtDia(-plan.afinamiento.dias.max)} y ${fmtDia(-plan.afinamiento.dias.min)}): un ${plan.afinamiento.recorte_volumen_pct} % menos de kilómetros, a la misma intensidad.`
+        : "Empieza a soltar: menos kilómetros, la misma intensidad (el «afinamiento»).";
     case "prevision":
       return "Tu informe se rehace con la previsión real del tiempo.";
     case "carga_empieza":

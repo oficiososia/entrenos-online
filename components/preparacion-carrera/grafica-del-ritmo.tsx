@@ -25,6 +25,7 @@
  * ESPEJO idéntico en entrenos-atleta (el original es este).
  */
 import { colorDelPuesto } from "@/lib/preparacion-carrera/colores-de-avituallamiento";
+import { RITMO_FRENTE_A_TU_MEDIA } from "@/lib/preparacion-carrera/palabras-del-corredor";
 import type { PlanDeRitmo, TipoDeTramo, VientoDelTramo } from "@/lib/preparacion-carrera/plan-de-ritmo";
 
 const TINTA = "#121a26";
@@ -37,7 +38,9 @@ const RITMO = "#1f3b63";
  * mapa y el de la base del perfil en la gráfica (la misma tira de color en los dos: así se casan).
  */
 export const COLOR_DEL_TRAMO: Record<TipoDeTramo, { fondo: string; trazo: string }> = {
-  subida: { fondo: "#f3e4d0", trazo: "#b0772a" },
+  // La subida en CIRUELA (juez 4-dic, I4): el ocre de antes y la teja del viento de cara casi no se distinguían, y el
+  // corredor que pasaba de la guía (viento) al plan (pendiente) leía el mapa al revés. Ningún color dice dos cosas.
+  subida: { fondo: "#ece3f2", trazo: "#7a4a9a" },
   bajada: { fondo: "#dfeaf2", trazo: "#3d74a0" },
   llano: { fondo: "#f7f5f0", trazo: TINTA },
 };
@@ -50,8 +53,9 @@ export const COLOR_DEL_VIENTO: Record<Exclude<VientoDelTramo, "flojo">, string> 
  * del dueño (4-dic, Sevilla: «la línea va toda en negro»): con viento que marque en ALGÚN tramo,
  * el VIENTO en todo el recorrido (de cara en teja, a favor en verde, de lado en gris; flojo o sin
  * dato, en tinta: los colores de su leyenda). Sin viento que marque, la PENDIENTE
- * (`COLOR_DEL_TRAMO`). Nunca las dos a la vez: el ocre de la subida y la teja del viento de cara
- * casi no se distinguen, y la pendiente ya la dibuja la gráfica (la tira de su perfil).
+ * (`COLOR_DEL_TRAMO`). Nunca las dos a la vez (la pendiente ya la dibuja la gráfica, la tira de su
+ * perfil), y ningún color dice dos cosas: la subida va en ciruela, no en un ocre que se confunda con la
+ * teja del viento de cara (juez de producto, 4-dic).
  */
 export type TrazoDelRecorrido = "viento" | "pendiente";
 
@@ -398,7 +402,7 @@ export function LeyendaDelRitmo({ plan, generica = false, conLaRaya = false, pue
       {conLaRaya && (
         <span>
           <span style={{ ...chip(RITMO), height: 3, verticalAlign: "3px" }} />
-          {generica ? "esfuerzo parejo (más arriba, más rápido)" : "tu ritmo por tramo (más arriba, más rápido)"}
+          {generica ? "el ritmo de un esfuerzo parejo (más arriba, más rápido)" : "tu ritmo por tramo (más arriba, más rápido)"}
         </span>
       )}
       {tipos.length > 1 &&
@@ -453,7 +457,9 @@ export function GraficaDelRitmo(props: PropsDeLaGrafica) {
   const vientoQueFalta = textoDelVientoDelPlan(plan.viento);
   return (
     <figure className={className} data-grafica="ritmo" style={{ margin: 0, display: "grid", gap: 6, minWidth: 0, containerType: "inline-size" }}>
-      <style>{`.${id}-e{display:none}@container (max-width:440px){.${id}-a,.${id}-t{display:none}.${id}-e{display:block}}@media print{.${id}-a{display:block!important}.${id}-t{display:table-cell!important}.${id}-e{display:none!important}}`}</style>
+      {/* Estrecho (el móvil, 375 px; juez 4-dic, I6: la hora salía cortada): sin la columna del tiempo, sin las palabras
+          que repiten el color («sube», «(+6 s)») y con menos aire: la tabla cabe sin desplazarse. */}
+      <style>{`.${id}-e{display:none}@container (max-width:440px){.${id}-a,.${id}-t,.${id}-l{display:none}.${id}-e{display:block}.${id}-tb th,.${id}-tb td{padding:3px 4px!important}}@media print{.${id}-a{display:block!important}.${id}-t{display:table-cell!important}.${id}-l{display:inline!important}.${id}-e{display:none!important}}`}</style>
       <div className={`${id}-a`} data-parte="dibujo">
         <Dibujo {...props} M={ANCHO} />
       </div>
@@ -462,19 +468,27 @@ export function GraficaDelRitmo(props: PropsDeLaGrafica) {
       </div>
       <LeyendaDelRitmo plan={plan} generica={generica} conLaRaya puestos={(props.puestos?.length ?? 0) > 0} tomas={(props.tomas?.length ?? 0) > 0} />
       <div data-parte="tabla" style={{ overflowX: "auto", minWidth: 0 }}>
-        <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 11, lineHeight: 1.3, color: TINTA, fontVariantNumeric: "tabular-nums" }}>
+        <table className={`${id}-tb`} style={{ width: "100%", borderCollapse: "collapse", fontSize: 11, lineHeight: 1.3, color: TINTA, fontVariantNumeric: "tabular-nums" }}>
           <thead>
             <tr style={{ color: GRIS, fontSize: 10 }}>
               <th style={{ ...celda, textAlign: "left" }}>km</th>
               <th style={celda}>pendiente</th>
               {conViento && <th style={celda}>viento</th>}
-              <th style={celda}>{generica ? "esfuerzo" : "ritmo /km"}</th>
+              <th style={celda}>
+                {generica ? (
+                  RITMO_FRENTE_A_TU_MEDIA
+                ) : (
+                  <>
+                    ritmo<span className={`${id}-l`}> /km</span>
+                  </>
+                )}
+              </th>
               {!generica && (
                 <th className={`${id}-t`} style={celda}>
                   tiempo
                 </th>
               )}
-              {conHora && <th style={celda}>hacia</th>}
+              {conHora && <th style={celda}>hora</th>}
             </tr>
           </thead>
           <tbody>
@@ -485,7 +499,7 @@ export function GraficaDelRitmo(props: PropsDeLaGrafica) {
                   {fmtKm(tr.desde_km)}–{fmtKm(tr.hasta_km)}
                 </td>
                 <td style={celda}>
-                  {tr.tipo === "llano" ? "" : `${NOMBRE_DEL_TIPO[tr.tipo]} `}
+                  {tr.tipo === "llano" ? "" : <span className={`${id}-l`}>{`${NOMBRE_DEL_TIPO[tr.tipo]} `}</span>}
                   {tr.pendiente_pct > 0 ? "+" : ""}
                   {(tr.pendiente_pct || 0).toLocaleString("es-ES")} %
                 </td>
@@ -496,7 +510,7 @@ export function GraficaDelRitmo(props: PropsDeLaGrafica) {
                         {tr.viento !== "flojo" && <span style={chip(COLOR_DEL_VIENTO[tr.viento])} />}
                         {CORTO_DEL_VIENTO[tr.viento]}
                         {tr.viento === "cara" || tr.viento === "favor" ? ` ${Math.abs(tr.de_cara_kmh ?? 0)}` : tr.viento === "lado" ? ` ${tr.viento_kmh ?? ""}` : ""}
-                        {!generica && tr.viento_s_km !== 0 ? ` (${tr.viento_s_km > 0 ? "+" : "−"}${Math.abs(tr.viento_s_km)} s)` : ""}
+                        {!generica && tr.viento_s_km !== 0 ? <span className={`${id}-l`}>{` (${tr.viento_s_km > 0 ? "+" : "−"}${Math.abs(tr.viento_s_km)} s)`}</span> : ""}
                       </>
                     ) : (
                       "—"

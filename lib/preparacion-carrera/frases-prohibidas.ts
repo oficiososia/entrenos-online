@@ -105,6 +105,9 @@ const PROHIBIDAS: ReadonlyArray<readonly [string, RegExp]> = [
   ["medicacion", /ibuprofeno|antiinflamatori|paracetamol|aspirina|melatonina|somnifer|analgesic|medicamento/],
   ["calor_pasivo", /sauna|bano caliente|banos calientes|bano de agua caliente/],
   ["diagnostico", /\breds\b|disponibilidad energetica|tienes (?:un )?(?:deficit|trastorno|anemia)|diagnostic/],
+  // La revisión del entrenador: ni que la hay ni que no (decisión del dueño, 4-dic; VALIDACION-DATOS §14).
+  // Lo dice, si acaso, su firma, que pinta el código. «Revisa tu material» sí vale.
+  ["afirma_revision", /\b(?:he|ha|hemos|han) revisado\b|revisad[oa]s? (?:por|con) (?:tu|el|mi) entrenador|sin (?:que (?:lo )?(?:haya|hayan) )?revisa(?:r|do)\b|lo revisa (?:antes|despues)|(?:antes|despues) de revisarlo/],
 ];
 
 /** Marcas (CHECKLIST H-10): se buscan TODAS, para perdonar solo las de `marcasPermitidas`. */

@@ -27,9 +27,9 @@
  *
  * Y, APARTE (no son del atleta, sino de una PETICIÓN sin cuenta), las dos
  * casillas del formulario público de «Preparar carrera» (al final de este
- * fichero; migraciones 20261127100000/110000; borradores legales
- * docs/legal/preparar-carrera/TEXTOS.md §1.2). Son BORRADOR hasta que las
- * revise el abogado (⚖️ AB-11): su versión lo lleva escrito.
+ * fichero; migraciones 20261127100000/110000; textos legales
+ * docs/legal/preparar-carrera/TEXTOS.md §1.2). Definitivas desde el 4-dic-2026
+ * (validadas por el dueño contra la norma; las de antes llevaban «borrador»).
  */
 
 export const TIPOS_DE_CONSENTIMIENTO = ["terminos", "salud", "ia_salud"] as const;
@@ -184,69 +184,66 @@ export function iaPuedeVerSalud(estado: EstadoDeConsentimientos | null): boolean
   return estado.salud?.otorgado === true && estado.ia_salud?.otorgado === true;
 }
 
-/* ── «Preparar carrera»: las casillas de la petición pública (BORRADOR) ───── */
+/* ── «Preparar carrera»: las casillas de la petición pública ─────────────── */
 
 /**
- * BORRADOR PENDIENTE DEL ABOGADO (⚖️ AB-11, docs/legal/preparar-carrera/
- * CHECKLIST.md). No se publican hasta su visto bueno; el formulario está
- * apagado en la base (`formularios_publicos.activo`, uno por entrenador). Cuando se aprueben,
- * versión NUEVA sin «borrador» (cambiar una coma es otra versión).
+ * DEFINITIVAS desde el 4-dic-2026: el dueño valida los textos públicos de
+ * «Preparar carrera» contra la norma vigente, sin abogado
+ * (docs/legal/preparar-carrera/CHECKLIST.md, VALIDACION-DATOS.md §14 y §18).
+ * Hasta el 3-dic las versiones llevaban «borrador»; esas siguen en la base como
+ * prueba de lo que aceptó cada uno y NO se reescriben: cambiar una coma es otra
+ * versión.
  *
  *  · `informe_carrera` — casilla 1, OBLIGATORIA, sin marcar: deja constancia
- *    de que leyó la información y las condiciones del informe. No es la base
- *    del informe (lo es la petición, art. 6.1.b: REGISTRO.md act. 11), pero la
+ *    de que leyó la información y las condiciones del plan. No es la base
+ *    del plan (lo es la petición, art. 6.1.b: REGISTRO.md act. 11), pero la
  *    prueba se guarda igual, por petición.
  *  · `comunicaciones_entrenador` — «AVISOS DE NEXO», OPCIONAL, sin marcar, en
  *    un bloque aparte y solo con 18 o más: que el entrenador le avise por correo
  *    de Nexo y de sus planes (LSSI art. 21.1). El plan llega igual sin ella. Su
  *    correo va APARTE (`destinatarios_comerciales`) y SIN VERIFICAR: nada
  *    comercial hasta verificarlo (VALIDACION-DATOS.md §12.3; 30-nov-2026).
- * Desde el 30-nov ya no hay confirmación por correo (el botón «Confirmar solo el
- * informe» se retiró con ella). El 1-dic, `informe_carrera` sube de versión SIN
- * cambiar su texto: la información básica que dice haber leído ahora nombra
- * «dónde te alojas» y Nominatim (TEXTOS §1.1), y la prueba tiene que señalar
- * cuál vio (RGPD 5.2 y 7.1; VALIDACION-DATOS.md §13). El 3-dic vuelve a
- * subir, también sin cambiar su texto: la información básica del formulario
- * pasa a ser la capa CORTA (`informacionBasicaDelFormulario`) con un enlace a
- * la completa (`informacionCompletaDelFormulario`): lo que tuvo a la vista es
- * otro (TEXTOS §1.1; CHECKLIST A-02).
+ *
+ * El 4-dic (decisión del dueño, VALIDACION-DATOS §14 y §18) la información a la
+ * vista en el formulario pasa a ser UNA línea (`primeraCapaDelFormulario`:
+ * responsable, finalidad y dónde ejercer los derechos, LOPDGDD 11.1-2) con el
+ * enlace a la completa, y ninguna capa dice nada de la revisión del entrenador:
+ * lo que tuvo a la vista es otro, así que las dos casillas suben de versión.
+ * El nombre visible del producto es «plan» (no «informe»): la casilla dice
+ * «las condiciones del plan».
  */
 export const TIPOS_DE_CASILLA_PUBLICA = ["informe_carrera", "comunicaciones_entrenador"] as const;
 export type TipoDeCasillaPublica = (typeof TIPOS_DE_CASILLA_PUBLICA)[number];
 
-export const TEXTOS_PUBLICOS_SON_BORRADOR = true;
-
 export const VERSIONES_CASILLA_PUBLICA: Record<TipoDeCasillaPublica, string> = {
-  informe_carrera: "pc-condiciones-borrador-2026-12-03.1",
-  comunicaciones_entrenador: "pc-nexo-borrador-2026-11-30.1",
+  informe_carrera: "pc-condiciones-2026-12-04.1",
+  comunicaciones_entrenador: "pc-nexo-2026-12-04.1",
 };
 
 /**
  * (52, 2-dic) La casilla de las condiciones cuando el formulario se enseña con
  * «Generar y entregar al recibir» ENCENDIDO: el MISMO texto, otra versión,
- * porque la información básica que dice haber leído es otra (dice que el plan
- * puede llegar sin que el entrenador lo revise; TEXTOS §1.1). La prueba tiene
- * que señalar cuál vio (RGPD 5.2 y 7.1). La base SOLO entrega sin revisar si la
- * casilla es esta (`private.informe_auto_motivo`, migración 52: `pc-cond-auto-%`).
- * El 3-dic sube con la de siempre (la capa corta, arriba): sigue empezando por
- * `pc-cond-auto-`, que es lo único que mira la base.
+ * porque la información completa que dice haber leído es otra (dice cuándo
+ * llega el plan; TEXTOS §1.1). La prueba tiene que señalar cuál vio (RGPD 5.2
+ * y 7.1). La base SOLO entrega sola si la casilla es esta
+ * (`private.informe_auto_motivo`, migraciones 52 y 55: `pc-cond-auto-%`), así
+ * que TODAS sus versiones empiezan por `pc-cond-auto-`.
  */
-export const VERSION_CASILLA_CONDICIONES_AUTO = "pc-cond-auto-borrador-2026-12-03.1";
+export const VERSION_CASILLA_CONDICIONES_AUTO = "pc-cond-auto-2026-12-04.1";
 
 /**
- * (55, 3-dic) La de la entrega automática CON RETRASO: el plan ya no llega «en
- * unos minutos» sino «a la hora que te decimos al pedirlo», y hasta entonces
- * el entrenador puede revisarlo o pararlo (TEXTOS §1.1). Otra información
- * básica, otra versión. Empieza por `pc-cond-auto-` (lo único que mira la base).
+ * (55) La de la entrega automática CON RETRASO: el plan llega «a la hora que te
+ * decimos al pedirlo», no «en unos minutos» (TEXTOS §1.1). Otra información,
+ * otra versión. Empieza por `pc-cond-auto-` (lo único que mira la base).
  */
-export const VERSION_CASILLA_CONDICIONES_AUTO_CON_RETRASO = "pc-cond-auto-borrador-2026-12-03.2";
+export const VERSION_CASILLA_CONDICIONES_AUTO_CON_RETRASO = "pc-cond-auto-2026-12-04.2";
 
 /** (55) Lo que se añade a la versión cuando la página enseña el campo del correo (hay enviador de verdad). */
 export const SUFIJO_DE_VERSION_CON_CORREO = "-c";
 
 /**
- * (55) LA VERSIÓN de la casilla de las condiciones, según la información básica
- * que se le ENSEÑÓ (RGPD 5.2 y 7.1: la prueba señala cuál vio). UN sitio:
+ * (55) LA VERSIÓN de la casilla de las condiciones, según la información que se
+ * le ENSEÑÓ (RGPD 5.2 y 7.1: la prueba señala cuál vio). UN sitio:
  *   · la de siempre, la de la entrega automática o la de la entrega con retraso;
  *   · y, si la página enseñó el campo «Avísame por correo» (solo con proveedor
  *     de correo, `enviadorDelEntorno().real`), con `-c`: esa capa nombra el
@@ -261,20 +258,20 @@ export function versionDeLaCasillaDeCondiciones(c: { entregaAutomatica?: boolean
 }
 
 export const NOMBRE_CASILLA_PUBLICA: Record<TipoDeCasillaPublica, string> = {
-  informe_carrera: "Condiciones del informe",
+  informe_carrera: "Condiciones del plan",
   comunicaciones_entrenador: "Avisos de Nexo",
 };
 
 /**
  * El texto literal de cada casilla, el que se GUARDA. `responsable` es el
  * nombre del entrenador que escribiría (LSSI art. 20: remitente identificado).
- * Los enlaces («condiciones del informe») los pone la pantalla.
+ * Los enlaces («Leer las condiciones») los pone la pantalla.
  */
 export function textoDeCasillaPublica(tipo: TipoDeCasillaPublica, responsable: string): string {
   if (tipo === "informe_carrera") {
     return (
-      "He leído la información básica de protección de datos y las condiciones del informe. " +
-      "Entiendo que el informe es una pauta orientativa general, no consejo médico ni dietético."
+      "He leído la información sobre protección de datos y las condiciones del plan. " +
+      "Entiendo que el plan es una pauta orientativa general, no consejo médico ni dietético."
     );
   }
   return (
@@ -288,33 +285,31 @@ export function textoDeCasillaPublica(tipo: TipoDeCasillaPublica, responsable: s
 export const TEXTO_BAJA_COMERCIAL = "Darme de baja de los avisos de Nexo";
 
 /**
- * LOS ENLACES A GOOGLE MAPS de los sitios del informe (`enlace-al-mapa.ts`), dichos
- * en la primera capa del formulario público («Quién más los trata», TEXTOS §1.1) y en
+ * LOS ENLACES A GOOGLE MAPS de los sitios del plan (`enlace-al-mapa.ts`), dichos
+ * en la información completa del formulario público («Quién más los trata», TEXTOS §1.1) y en
  * la política de Nexo («Preparar la carrera», junto a «Dónde te alojas»). Es
  * TRANSPARENCIA (RGPD 5.1.a y 13), no un destinatario nuevo de nuestros datos: no
- * enviamos nada a Google; lo abre su navegador si lo pulsa. Por eso NO sube ninguna
- * versión (`VERSIONES`, `VERSIONES_CASILLA_PUBLICA`): VALIDACION-DATOS.md §13.9.
+ * enviamos nada a Google; lo abre su navegador si lo pulsa (VALIDACION-DATOS.md §13.9).
  */
 export const ENLACES_A_GOOGLE_MAPS =
-  "Los sitios del informe llevan un enlace a Google Maps. Solo se abre si lo pulsas: tu navegador va entonces a Google, que trata tus datos con su propia política. En el enlace solo va el sitio (público), nunca tu hotel ni datos de tu informe; el PDF no se conecta a Google por sí solo.";
+  "Los sitios del plan llevan un enlace a Google Maps. Solo se abre si lo pulsas: tu navegador va entonces a Google, que trata tus datos con su propia política. En el enlace solo va el sitio (público), nunca tu hotel ni datos de tu plan; el PDF no se conecta a Google por sí solo.";
 
 
 /* ── «Preparar carrera»: la información de protección de datos del formulario público ── */
 
 /**
  * LA INFORMACIÓN DE PROTECCIÓN DE DATOS DEL FORMULARIO PÚBLICO, por capas
- * (RGPD 12.1 y 13; LOPDGDD 11; WP260 rev.01 §§ 35-38; AEPD, «Guía para el
- * cumplimiento del deber de informar»; TEXTOS §1.1, CHECKLIST A-02; 3-dic-2026):
- *  · `informacionBasicaDelFormulario` — la que va A LA VISTA antes del botón
- *    (la «información básica» que la casilla dice haber leído): responsable,
- *    para qué (con la entrega automática si está encendida), que la IA nunca
- *    recibe su identidad y el perfil, sus derechos y, con
- *    `ANTES_DEL_ENLACE_COMPLETO` + `ENLACE_INFORMACION_COMPLETA`, dónde está el resto;
- *  · `informacionCompletaDelFormulario` — la tabla entera (la que hasta el
- *    3-dic iba en el formulario), en su propia página
+ * (art. 11 LOPDGDD; WP260 rev.01 §§ 35-38; RGPD 12.1 y 13; AEPD, «Guía para el
+ * cumplimiento del deber de informar»; TEXTOS §1.1, CHECKLIST A-02):
+ *  · `primeraCapaDelFormulario` — UNA línea, junto a la casilla (4-dic, decisión
+ *    del dueño): responsable, finalidad y dónde ejercer los derechos (LOPDGDD
+ *    11.2), con el enlace a lo demás;
+ *  · `informacionCompletaDelFormulario` — la tabla entera, en su propia página
  *    (`/preparar/<entrenador>/privacidad`), que enlaza a la política.
- * Las frases que están en las dos salen de UNA función (un concepto, un sitio).
- * Un trozo es texto, texto en negrita (`fuerte`) o un enlace. Puro.
+ * Ninguna de las dos dice nada de la revisión del entrenador (decisión del dueño,
+ * 4-dic, VALIDACION-DATOS §14): se informa de cómo se hace el plan (reglas y una
+ * IA) y de cuándo llega, nada más. Un trozo es texto, texto en negrita
+ * (`fuerte`) o un enlace. Puro.
  */
 export interface CircunstanciasDelFormulario {
   /** El entrenador de esa dirección, de la base. */
@@ -324,7 +319,7 @@ export interface CircunstanciasDelFormulario {
   conHotel: boolean;
   /** Existe la casilla (a) «Avísame por correo» (hay enviador; VALIDACION-DATOS §12.2 y §16). */
   conCorreo: boolean;
-  /** (52) Su «Generar y entregar al recibir» está encendido. */
+  /** (52) Su «Generar y entregar al recibir» está encendido: con 18 o más llega en unos minutos. */
   entregaAutomatica: boolean;
   /** (55) …y se entrega con retraso (`retraso_entrega_automatica_min` > 0): «a la hora que te decimos», no «en unos minutos». */
   conRetraso?: boolean;
@@ -337,30 +332,35 @@ export interface FilaDeInformacion {
   trozos: readonly TrozoDeInformacion[];
 }
 
-export const TITULO_INFORMACION_BASICA = "Información básica sobre protección de datos";
-export const TITULO_INFORMACION_COMPLETA = "Información completa sobre protección de datos";
-export const ENLACE_INFORMACION_COMPLETA = "Información completa sobre tus datos";
-/** Lo que hay detrás del enlace, dicho antes de él: la capa corta no lo esconde, dice dónde está. */
-export const ANTES_DEL_ENLACE_COMPLETO = "Por qué podemos tratarlos, quién más los trata, cuánto tiempo se guardan y lo demás:";
+export const TITULO_INFORMACION_COMPLETA = "Información sobre tus datos";
+export const ENLACE_INFORMACION_COMPLETA = "Información sobre tus datos";
+
+/**
+ * LA PRIMERA CAPA del formulario: una línea, letra pequeña, junto a la casilla
+ * (art. 11.1-2 LOPDGDD: responsable, finalidad y cómo ejercer los derechos, con
+ * el enlace a lo demás; WP260 rev.01 §§ 35-38). Igual con o sin la entrega
+ * automática: lo que cambia (cuándo llega) está en la completa.
+ */
+export function primeraCapaDelFormulario(c: Pick<CircunstanciasDelFormulario, "responsable">, href: string): TrozoDeInformacion[] {
+  return [`Responsable: ${c.responsable}. Para preparar tu plan. Tus derechos y todo lo demás, en `, { enlace: ENLACE_INFORMACION_COMPLETA, href }, "."];
+}
 
 function responsableYContacto(c: CircunstanciasDelFormulario): string {
   return `${c.responsable}, entrenador. Contacto: ${c.contacto}.`;
 }
 
-/** Para qué es el plan: la frase de siempre o, con la entrega automática, la que avisa de que llega sin revisar. */
-function paraQueDelPlan(c: CircunstanciasDelFormulario): TrozoDeInformacion[] {
-  if (!c.entregaAutomatica) return ["Preparar tu plan para la carrera que eliges; tu entrenador lo revisa antes de dártelo y lo ves en tu enlace personal."];
-  return [
-    "Preparar tu plan para la carrera que eliges y dártelo en tu enlace personal. ",
-    { fuerte: `Ahora mismo ${c.responsable} tiene activada la entrega automática` },
-    c.conRetraso
-      ? ": si tienes 18 años o más, el plan se prepara solo (las cifras con reglas y parte del texto con inteligencia artificial, con las comprobaciones de siempre) y te llega a la hora que te decimos al pedirlo, "
-      : ": si tienes 18 años o más, el plan se prepara solo (las cifras con reglas y parte del texto con inteligencia artificial, con las comprobaciones de siempre) y te llega en unos minutos ",
-    { fuerte: "sin que él lo haya revisado" },
-    c.conRetraso
-      ? "; hasta esa hora puede revisarlo o pararlo, y después mandarte otra versión. Con menos de 18, lo revisa antes de dártelo."
-      : "; puede revisarlo después y mandarte otra versión. Con menos de 18, lo revisa antes de dártelo.",
-  ];
+/** Para qué es el plan, cómo se hace (reglas e IA) y cuándo llega. Nada de la revisión (4-dic). */
+function paraQueDelPlan(c: CircunstanciasDelFormulario): string {
+  const cuando = !c.entregaAutomatica
+    ? ""
+    : c.conRetraso
+      ? " Si tienes 18 años o más, te llega a la hora que te decimos al pedirlo."
+      : " Si tienes 18 años o más, te llega en unos minutos.";
+  return (
+    "Preparar tu plan para la carrera que eliges y dártelo en tu enlace personal. " +
+    "Las cifras salen de reglas basadas en estudios publicados y parte del texto lo redacta una inteligencia artificial." +
+    cuando
+  );
 }
 
 const AVISOS_SOLO_SI_LOS_MARCAS = "«Avisos de Nexo», solo si marcas su casilla.";
@@ -371,35 +371,14 @@ const AVISOS_SOLO_SI_LOS_MARCAS = "«Avisos de Nexo», solo si marcas su casilla
  */
 export const TEXTO_AVISO_POR_CORREO = "Avísame por correo cuando esté listo: un solo correo con mi enlace, y borras mi correo al enviarlo.";
 
-/** (55) El correo del aviso «ya está listo», dicho en las dos capas (solo con el campo a la vista). */
+/** (55) El correo del aviso «ya está listo» (solo con el campo a la vista). */
 const CORREO_SOLO_PARA_AVISARTE = "Tu correo, solo si nos lo das para avisarte cuando esté listo: un único correo con tu enlace, y lo borramos al enviarlo.";
 
 function laIaNuncaRecibe(conHotel: boolean): string {
   return conHotel ? "La IA nunca recibe tu nombre, tu correo ni dónde te alojas." : "La IA nunca recibe tu nombre ni tu correo.";
 }
 
-function perfil(c: CircunstanciasDelFormulario): string {
-  return (
-    "Las cifras se adaptan a tu objetivo y a tu nivel. No se toma ninguna decisión automática que te afecte" +
-    (c.entregaAutomatica ? ": que el plan llegue sin revisar no cambia eso, es una pauta que sigues o no." : ".")
-  );
-}
-
-/** La capa CORTA, a la vista antes del botón (CHECKLIST A-02). */
-export function informacionBasicaDelFormulario(c: CircunstanciasDelFormulario): FilaDeInformacion[] {
-  return [
-    { titulo: "Responsable", trozos: [responsableYContacto(c)] },
-    { titulo: "Para qué", trozos: [...paraQueDelPlan(c), `${c.conCorreo ? ` ${CORREO_SOLO_PARA_AVISARTE}` : ""} ${AVISOS_SOLO_SI_LOS_MARCAS}`] },
-    { titulo: "IA y perfil", trozos: [{ fuerte: laIaNuncaRecibe(c.conHotel) }, ` ${perfil(c)}`] },
-    {
-      titulo: "Tus derechos",
-      trozos: [
-        `Acceder a tus datos, corregirlos, borrarlos, limitarlos, oponerte y llevártelos: desde tu enlace personal o escribiendo a ${c.contacto}. ` +
-          "Puedes reclamar ante la Agencia Española de Protección de Datos (aepd.es).",
-      ],
-    },
-  ];
-}
+const PERFIL = "Las cifras se adaptan a tu objetivo y a tu nivel. No se toma ninguna decisión automática que te afecte: es una pauta que sigues o no.";
 
 /** La tabla ENTERA (TEXTOS §1.1), en su propia página. */
 export function informacionCompletaDelFormulario(c: CircunstanciasDelFormulario): FilaDeInformacion[] {
@@ -408,8 +387,8 @@ export function informacionCompletaDelFormulario(c: CircunstanciasDelFormulario)
     {
       titulo: "Para qué",
       trozos: [
-        ...paraQueDelPlan(c),
-        " Si dejas marcada la casilla, lo actualizamos 7 días antes con la previsión del tiempo." +
+        paraQueDelPlan(c) +
+          " Si dejas marcada la casilla, lo actualizamos 7 días antes con la previsión del tiempo." +
           (c.conHotel ? " Si nos dices dónde duermes la noche antes, guardamos solo un punto aproximado (unos 100 m), nunca la dirección, para medir los trayectos a pie y ver qué tiendas tienes cerca." : "") +
           (c.conCorreo ? ` ${CORREO_SOLO_PARA_AVISARTE} Solo con 18 años o más; no lo usamos para nada más.` : "") +
           ` ${AVISOS_SOLO_SI_LOS_MARCAS}`,
@@ -432,7 +411,7 @@ export function informacionCompletaDelFormulario(c: CircunstanciasDelFormulario)
         ` ${ENLACES_A_GOOGLE_MAPS}`,
       ],
     },
-    { titulo: "Perfil", trozos: [perfil(c)] },
+    { titulo: "Perfil", trozos: [PERFIL] },
     {
       titulo: "Cuánto tiempo",
       trozos: [

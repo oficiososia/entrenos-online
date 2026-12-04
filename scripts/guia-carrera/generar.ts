@@ -75,6 +75,7 @@ import { fotosDeLaCarrera } from "@/lib/preparacion-carrera/fotos-de-la-guia";
 import { guiaDeLaCarrera, marcaDelEntrenador, type EstructuraDeLaGuia } from "@/lib/preparacion-carrera/guia-carrera";
 import { ATRIBUCION_OPEN_METEO } from "@/lib/meteo/open-meteo";
 import { HOJAS_QUE_DESBORDAN_JS, htmlDeLaGuia, PAGINA_DE_LA_GUIA } from "@/lib/preparacion-carrera/guia-html";
+import { htmlDeLaGuiaPublicada } from "@/lib/preparacion-carrera/guia-publica";
 import { recursosDeLaGuia } from "@/lib/preparacion-carrera/guia-recursos";
 import { abiertoEn } from "@/lib/preparacion-carrera/horario-osm";
 import { mapaBaseDe, type MapaBaseDeLaCarrera } from "@/lib/preparacion-carrera/mapa/base";
@@ -293,14 +294,20 @@ async function main(): Promise<void> {
       );
       const base_ = join(salida, `guia-${clave}-${formato}`);
       writeFileSync(`${base_}.html`, html);
-      // `--publicar`: la vista WEB del móvil (el mismo pintor, `enNavegador`), con «Descargar PDF».
-      if (destino && formato === "movil") {
+      // La vista WEB del móvil (el mismo pintor, `enNavegador`), con «Descargar PDF». Con `--publicar`, la que se
+      // sube; sin él, la misma forma en local (`-web.html`, con los PDF de al lado) para mirarla sin tocar el bucket.
+      if (formato === "movil") {
         const web = htmlDeLaGuia(
           { guia, formato, mapas: { alrededores: dataUri(alrededores) }, marcaDePrueba, atribucionDelTiempo: guia.tiempo.origen === "prevision" ? ATRIBUCION_OPEN_METEO : null, enNavegador: true },
           recursos,
         );
-        htmlPublico = htmlParaPublicar(web, destino, entrenador.nombre);
-        writeFileSync(`${base_}-publica.html`, htmlPublico);
+        if (destino) {
+          htmlPublico = htmlParaPublicar(web, destino, entrenador.nombre);
+          writeFileSync(`${base_}-publica.html`, htmlPublico);
+        } else {
+          const enLocal = htmlDeLaGuiaPublicada(web, { pdf: { movil: `guia-${clave}-movil.pdf`, a4: `guia-${clave}-a4.pdf` }, formulario, entrenador: entrenador.nombre });
+          writeFileSync(`${base_}-web.html`, enLocal);
+        }
       }
 
       const pagina = await navegador.newPage({ viewport: { width: F.px, height: Math.round((F.alto_mm / 25.4) * 96) }, deviceScaleFactor: formato === "movil" ? 2 : 1.5 });

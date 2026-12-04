@@ -29,6 +29,7 @@ import { tituloDelPlano, type PlanoParaPintar } from "@/lib/preparacion-carrera/
 import { estaVisible } from "@/lib/preparacion-carrera/motor/secciones";
 import { avisosDeLaCafeina, hayTomasQuePintar, loQueLleva, textoDeLoQueLleva } from "@/lib/preparacion-carrera/pintar-tomas";
 import type { PlanDelInforme } from "@/lib/preparacion-carrera/plan";
+import { EXPLICACION_DEL_CALOR, G_DE_HIDRATOS_POR_HORA, G_POR_KILO, G_POR_KILO_Y_DIA, nivelDeCalor, PALABRA_DEL_CALOR, ROTULO_DEL_CALOR } from "@/lib/preparacion-carrera/palabras-del-corredor";
 import { fmtEntre } from "@/lib/preparacion-carrera/rango";
 
 import { AntesDeUsar } from "./antes-de-usar";
@@ -196,7 +197,7 @@ export function InformeImpreso({ informe, privacidadHref = "/privacidad#preparar
       {/* Antes de cualquier cifra (TEXTOS §4.2), entero; en pantalla, una tira plegada con lo que no puede faltar a la vista; al imprimir, abierto (rediseño 2-dic).
           (4-dic) Sin avisos de la IA ni de la revisión aquí arriba: van en UNA línea del cierre (`lineaDeLaAutoria`, VALIDACION-DATOS §14). */}
       <AntesDeUsar
-        titulo="Antes de usar este informe"
+        titulo="Antes de usar este plan"
         className={s.descargo}
         claseDelTitulo={s.descargoTitulo}
         claseDeLaAccion={s.descargoAccion}
@@ -471,7 +472,7 @@ export function InformeImpreso({ informe, privacidadHref = "/privacidad#preparar
         {carga.length === 0 && !seccionCarga && plan.comida_previa.tabla.length > 0 ? (
         <div className={s.dosColumnas}>
           <table className={s.tabla}>
-            <caption>Comida previa · {fmtRango(plan.comida_previa.gkg, "g/kg")} · {plan.comida_previa.desde && plan.comida_previa.hasta ? fmtEntre(plan.comida_previa.desde, plan.comida_previa.hasta) : `${fmtRango(plan.comida_previa.horas, "h")} antes`}</caption>
+            <caption>Comida previa · {fmtRango(plan.comida_previa.gkg, G_POR_KILO)} · {plan.comida_previa.desde && plan.comida_previa.hasta ? fmtEntre(plan.comida_previa.desde, plan.comida_previa.hasta) : `${fmtRango(plan.comida_previa.horas, "h")} antes`}</caption>
             <thead>
               <tr>
                 <th scope="col">Si pesas</th>
@@ -489,7 +490,7 @@ export function InformeImpreso({ informe, privacidadHref = "/privacidad#preparar
           </table>
           {plan.carga.aplica ? (
             <table className={s.tabla} data-regla={plan.carga.regla}>
-              <caption>Carga · {fmtRango(plan.carga.gkg_dia, "g/kg y día")} · {fmtRango(plan.carga.horas, "h")} antes</caption>
+              <caption>Carga · {fmtRango(plan.carga.gkg_dia, G_POR_KILO_Y_DIA)} · {fmtRango(plan.carga.horas, "h")} antes</caption>
               <thead>
                 <tr>
                   <th scope="col">Si pesas</th>
@@ -651,8 +652,8 @@ export function InformeImpreso({ informe, privacidadHref = "/privacidad#preparar
         {plan.ritmo.ajuste_calor ? (
           <p className={s.nota} data-regla="R7">
             {plan.ritmo.origen === "objetivo" && plan.ritmo.objetivo_s != null
-              ? `Con el calor previsto (WBGT ${grados(plan.ritmo.ajuste_calor.wbgt_c)} °C) lo esperable es ir un ${fmtRango(plan.ritmo.ajuste_calor.pct, "%", 1)} más lento que tu objetivo; en populares puede ser más. Si aprieta, el plan B.`
-              : `Tu meta ya va un ${fmtRango(plan.ritmo.ajuste_calor.pct, "%", 1)} más lenta por el calor previsto (WBGT ${grados(plan.ritmo.ajuste_calor.wbgt_c)} °C); en populares puede ser más.`}
+              ? `Con el calor previsto (${ROTULO_DEL_CALOR}: ${nivelDeCalor(plan.ritmo.ajuste_calor.wbgt_c) ?? "moderado"}) lo esperable es ir un ${fmtRango(plan.ritmo.ajuste_calor.pct, "%", 1)} más lento que tu objetivo; en populares puede ser más. Si aprieta, el plan B.`
+              : `Tu meta ya va un ${fmtRango(plan.ritmo.ajuste_calor.pct, "%", 1)} más lenta por el calor previsto (${ROTULO_DEL_CALOR}: ${nivelDeCalor(plan.ritmo.ajuste_calor.wbgt_c) ?? "moderado"}); en populares puede ser más.`}
           </p>
         ) : null}
         {plan.bici.aplica ? (
@@ -660,7 +661,7 @@ export function InformeImpreso({ informe, privacidadHref = "/privacidad#preparar
             <Dato k="Bici" v={plan.bici.pct_ftp ? `${fmtRango(plan.bici.pct_ftp, "% de tu FTP")} (potencia normalizada; IV ≤ ${plan.bici.iv_max})` : "Acuérdalo con tu entrenador."} />
             <Dato k="Primer km a pie" v={`un ${plan.bici.primer_km_mas_lento_pct} % más lento de lo que pretendes correr`} />
             {plan.hidratos.por_tramo ? (
-              <Dato k="Hidratos" v={`bici ${fmtRango(plan.hidratos.por_tramo.bici!, "g/h")} · a pie ${fmtRango(plan.hidratos.por_tramo.carrera!, "g/h")}`} />
+              <Dato k="Hidratos" v={`bici ${fmtRango(plan.hidratos.por_tramo.bici!, G_DE_HIDRATOS_POR_HORA)} · a pie ${fmtRango(plan.hidratos.por_tramo.carrera!, G_DE_HIDRATOS_POR_HORA)}`} />
             ) : null}
           </dl>
         ) : null}
@@ -677,9 +678,11 @@ export function InformeImpreso({ informe, privacidadHref = "/privacidad#preparar
             {clima.agua_c !== null ? <Dato k="Agua" v={`${grados(clima.agua_c)} °C`} /> : null}
             {clima.humedad_pct !== null ? <Dato k="Humedad" v={`${clima.humedad_pct} %`} /> : null}
             {clima.viento_kmh !== null ? <Dato k="Viento" v={`${clima.viento_kmh} km/h`} /> : null}
-            {clima.wbgt_c !== null ? <Dato k="WBGT" v={`${clima.wbgt_c.toLocaleString("es-ES", { maximumFractionDigits: 1 })} °C (±2)`} /> : null}
+            {/* El WBGT como «calor para correr» con su escala, sin una cifra en °C que parezca la temperatura (juez 4-dic, I3). */}
+            {nivelDeCalor(clima.wbgt_c) ? <Dato k="Calor para correr" v={PALABRA_DEL_CALOR[nivelDeCalor(clima.wbgt_c)!]} /> : null}
           </dl>
         ) : null}
+        {clima && nivelDeCalor(clima.wbgt_c) ? <p className={s.fuente}>{EXPLICACION_DEL_CALOR}</p> : null}
         {clima?.origen === "prevision" && plan.ritmo_por_tramos?.viento === "prevision" ? <p className={s.nota}>{VIENTO_EN_TU_PLAN}</p> : null}
         {clima?.origen === "prevision" ? <p className={s.fuente}>{ATRIBUCION_OPEN_METEO}</p> : null}
         <DatosDeLaLuz luz={c.luz} />

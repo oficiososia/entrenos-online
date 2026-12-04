@@ -46,7 +46,7 @@ describe("las filas de las tomas (lo que pintan el A4 y el denso)", () => {
   });
 
   it("la cabecera: la banda y lo que sale con lo que lleva", () => {
-    expect(cabeceraDeLasTomas(t)[0]).toMatch(/^banda \d+–\d+ g\/h · con lo que llevas ≈ \d+ g\/h$/);
+    expect(cabeceraDeLasTomas(t)[0]).toMatch(/^tu banda, \d+–\d+ gramos de hidratos por hora · con lo que llevas ≈ \d+ g\/h$/);
   });
 
   it("llevas: las tomas propias más la reserva (TM.reserva_unidades = 1)", () => {

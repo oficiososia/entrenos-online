@@ -601,6 +601,8 @@ export function capaDelRitmo(pl: PlanoParaPintar, tramos: readonly TramoParaElPl
     let lejos = 0;
     for (const i of orden) {
       const t = tramos[i]!;
+      // Sin texto (la guía con viento, un tramo flojo): sin etiqueta.
+      if (!t.etiqueta.trim()) continue;
       const m = enElKm((t.desde_km + t.hasta_km) / 2);
       const caja = cajaDe(m.x, m.y, t.etiqueta, pl.base, true, ocupado, letra);
       if (ocupado.some((o) => o.peso >= PISAR_OTRA_ETIQUETA && solapan(caja, o))) choques++;

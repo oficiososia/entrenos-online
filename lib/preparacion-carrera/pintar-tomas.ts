@@ -17,6 +17,7 @@
  * Puro: sin red, sin base, sin reloj, sin React.
  */
 
+import { HIDRATOS_POR_HORA } from "./palabras-del-corredor";
 import { clavesDeLosAvisosDeCafeina, textoDeAvisoDeCafeina } from "./dia-d";
 import { diasDeApertura, type EntornoDelInforme, type LugarDelEntorno } from "./entorno-del-informe";
 import { abiertoEn } from "./horario-osm";
@@ -163,10 +164,10 @@ export function filasDeLasTomas(t: Pick<TomasDelPlan, "tramos" | "productos">): 
   return t.tramos.flatMap((x) => x.tomas.map((m) => filaDe(m, t.productos)));
 }
 
-/** «banda 60–90 g/h · con lo que llevas ≈ 72 g/h» (uno por tramo en el triatlón). */
+/** «tu banda, 60–90 gramos de hidratos por hora · con lo que llevas ≈ 72 g/h» (uno por tramo en el triatlón; entero la primera vez: juez 4-dic, I3). */
 export function cabeceraDeLasTomas(t: Pick<TomasDelPlan, "tramos">): string[] {
   const tri = t.tramos.length > 1;
-  return t.tramos.map((x) => `${tri ? `En ${x.tramo === "bici" ? "la bici" : "la carrera a pie"}: ` : ""}banda ${fmtEntre(String(x.banda_g_h.min), String(x.banda_g_h.max), "g/h")} · con lo que llevas ≈ ${x.conseguido_g_h} g/h`);
+  return t.tramos.map((x) => `${tri ? `En ${x.tramo === "bici" ? "la bici" : "la carrera a pie"}: ` : ""}tu banda, ${fmtEntre(String(x.banda_g_h.min), String(x.banda_g_h.max), HIDRATOS_POR_HORA)} · con lo que llevas ≈ ${x.conseguido_g_h} g/h`);
 }
 
 /** Los tramos que no llegan a su banda, con su frase. */

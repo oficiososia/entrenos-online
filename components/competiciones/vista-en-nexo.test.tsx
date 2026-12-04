@@ -35,6 +35,6 @@ describe("la pestaña «Nexo»: el pintor de Nexo en un teléfono de 375 px", ()
     const texto = (dentro.textContent ?? "").replace(/\u00a0/g, " ");
     for (const k of ["dia_d", "gestion"]) expect(texto).not.toContain(secciones.find((x) => x.clave === k)!.texto);
     expect(texto).toContain(secciones.find((x) => x.clave === "resumen")!.texto);
-    expect(texto).toContain("Antes de usar este informe");
+    expect(texto).toContain("Antes de usar este plan");
   });
 });

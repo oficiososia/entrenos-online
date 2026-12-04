@@ -125,7 +125,7 @@ export function referenciaDelViento(salida: string, duracion: string): string {
  * la voz del entrenador (QA 2-dic: «El WBGT, el máximo de la mañana.» no era una frase).
  */
 export function horasDeLaPrevisionPersonal(salida: string, llegada: string, consultada: string | null): string {
-  return `En tus horas de carrera, de ${salida} a ${llegada}${consultada ? ` (consultada el ${consultada})` : ""}. El WBGT es el máximo de la mañana: con él te ajusto la bebida y, si aprieta el calor, el ritmo.`;
+  return `En tus horas de carrera, de ${salida} a ${llegada}${consultada ? ` (consultada el ${consultada})` : ""}. El calor para correr es el de la hora más dura: con él te ajusto la bebida y, si aprieta, el ritmo.`;
 }
 
 /** El punto cardinal de DONDE VIENE el viento (0° = norte), en ocho: N, NE, E, SE, S, SO, O, NO. */

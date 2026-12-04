@@ -4,12 +4,11 @@ import { enlaceDelSitio, enlaceParaLlegar } from "@/lib/preparacion-carrera/enla
 
 import {
   ENLACES_A_GOOGLE_MAPS,
-  informacionBasicaDelFormulario,
   informacionCompletaDelFormulario,
+  primeraCapaDelFormulario,
   type FilaDeInformacion,
   VERSION_CASILLA_CONDICIONES_AUTO,
   TEXTO_BAJA_COMERCIAL,
-  TEXTOS_PUBLICOS_SON_BORRADOR,
   TIPOS_DE_CASILLA_PUBLICA,
   TIPOS_DE_CONSENTIMIENTO,
   textoDeCasillaPublica,
@@ -18,11 +17,10 @@ import {
 } from "./textos";
 
 describe("las casillas de la petición pública de «Preparar carrera»", () => {
-  it("son BORRADOR y su versión lo dice; caben en el CHECK de la base", () => {
-    expect(TEXTOS_PUBLICOS_SON_BORRADOR).toBe(true);
+  it("son DEFINITIVAS desde el 4-dic (sin «borrador» en la versión); caben en el CHECK de la base", () => {
     for (const t of TIPOS_DE_CASILLA_PUBLICA) {
       expect(VERSIONES_CASILLA_PUBLICA[t]).toMatch(/^[a-z0-9.-]{1,40}$/);
-      expect(VERSIONES_CASILLA_PUBLICA[t]).toContain("borrador");
+      expect(VERSIONES_CASILLA_PUBLICA[t]).not.toContain("borrador");
       const texto = textoDeCasillaPublica(t, "Borja Pérez");
       expect(texto.length).toBeGreaterThan(20);
       expect(texto.length).toBeLessThanOrEqual(2000);
@@ -36,7 +34,7 @@ describe("las casillas de la petición pública de «Preparar carrera»", () => 
     expect(nexo).toMatch(/Nexo/);
     expect(nexo).toMatch(/aparte de mi plan/);
     expect(nexo).toMatch(/enlace personal/);
-    expect(VERSIONES_CASILLA_PUBLICA.comunicaciones_entrenador).toBe("pc-nexo-borrador-2026-11-30.1");
+    expect(VERSIONES_CASILLA_PUBLICA.comunicaciones_entrenador).toBe("pc-nexo-2026-12-04.1");
     expect(textoDeCasillaPublica("informe_carrera", "x")).toMatch(/no consejo médico ni dietético/);
   });
 
@@ -47,14 +45,14 @@ describe("las casillas de la petición pública de «Preparar carrera»", () => 
 
   it("los enlaces a Google Maps (2-dic): la línea dice que solo se abren al pulsar y que solo va el sitio; es informativa y no sube versiones", () => {
     expect(ENLACES_A_GOOGLE_MAPS).toMatch(/Solo se abre si lo pulsas/);
-    expect(ENLACES_A_GOOGLE_MAPS).toMatch(/solo va el sitio \(público\), nunca tu hotel ni datos de tu informe/);
+    expect(ENLACES_A_GOOGLE_MAPS).toMatch(/solo va el sitio \(público\), nunca tu hotel ni datos de tu plan/);
     expect(ENLACES_A_GOOGLE_MAPS).toMatch(/el PDF no se conecta a Google por sí solo/);
     // Lo que promete, en el código: «cómo llegar» sin origen (ni el hotel ni nada nuestro); un sitio, solo sus coordenadas.
     const llegar = enlaceParaLlegar({ lat: 39.45663, lon: -0.35576 })!.url;
     expect(llegar).not.toMatch(/origin=/);
     expect(new URL(llegar).searchParams.get("destination")).toBe("39.45663,-0.35576");
     expect(new URL(enlaceDelSitio({ lat: 39.45663, lon: -0.35576 })!.url).searchParams.get("query")).toBe("39.45663,-0.35576");
-    expect(VERSIONES_CASILLA_PUBLICA.informe_carrera).toBe("pc-condiciones-borrador-2026-12-03.1");
+    expect(VERSIONES_CASILLA_PUBLICA.informe_carrera).toBe("pc-condiciones-2026-12-04.1");
   });
 });
 
@@ -62,35 +60,23 @@ describe("las casillas de la petición pública de «Preparar carrera»", () => 
 const plano = (filas: readonly FilaDeInformacion[]) =>
   filas.map((f) => `${f.titulo}: ${f.trozos.map((t) => (typeof t === "string" ? t : "fuerte" in t ? t.fuerte : t.enlace)).join("")}`).join("\n");
 
-describe("la información de protección de datos del formulario público, por capas (3-dic; TEXTOS §1.1, CHECKLIST A-02)", () => {
+describe("la información de protección de datos del formulario público, por capas (4-dic; art. 11 LOPDGDD; WP260 rev.01 §§ 35-38)", () => {
   const c = { responsable: "Borja Pérez", contacto: "datos@ejemplo.es", conHotel: true, conCorreo: false, entregaAutomatica: false };
 
-  it("la corta lleva lo que pide la LOPDGDD 11.2 —responsable, para qué, perfil, derechos— y que la IA nunca recibe su identidad", () => {
-    const corta = plano(informacionBasicaDelFormulario(c));
-    expect(informacionBasicaDelFormulario(c).map((f) => f.titulo)).toEqual(["Responsable", "Para qué", "IA y perfil", "Tus derechos"]);
-    expect(corta).toContain("Responsable: Borja Pérez, entrenador. Contacto: datos@ejemplo.es.");
-    expect(corta).toContain("tu entrenador lo revisa antes de dártelo");
-    expect(corta).toContain("«Avisos de Nexo», solo si marcas su casilla.");
-    expect(corta).toContain("La IA nunca recibe tu nombre, tu correo ni dónde te alojas.");
-    expect(corta).toContain("No se toma ninguna decisión automática que te afecte.");
-    expect(corta).toMatch(/Acceder a tus datos, corregirlos, borrarlos, limitarlos, oponerte y llevártelos: desde tu enlace personal o escribiendo a datos@ejemplo\.es\./);
-    expect(corta).toContain("Agencia Española de Protección de Datos");
-    // Lo largo se queda en la completa.
-    expect(corta).not.toMatch(/Nominatim|Google|cláusulas contractuales|30 días|6\.1\.b/);
-    expect(plano(informacionBasicaDelFormulario({ ...c, conHotel: false }))).toContain("La IA nunca recibe tu nombre ni tu correo.");
+  it("la primera capa es UNA línea: responsable, para qué y dónde están los derechos y lo demás, con el enlace", () => {
+    const t = primeraCapaDelFormulario(c, "/preparar/borja/privacidad");
+    expect(t).toEqual(["Responsable: Borja Pérez. Para preparar tu plan. Tus derechos y todo lo demás, en ", { enlace: "Información sobre tus datos", href: "/preparar/borja/privacidad" }, "."]);
   });
 
-  it("con la entrega automática, la corta lo dice antes del botón (VALIDACION-DATOS §14.1), con las mismas palabras que la completa", () => {
-    const auto = { ...c, entregaAutomatica: true };
-    const corta = plano(informacionBasicaDelFormulario(auto));
-    expect(corta).toContain("Ahora mismo Borja Pérez tiene activada la entrega automática");
-    expect(corta).toContain("sin que él lo haya revisado");
-    expect(corta).toContain("que el plan llegue sin revisar no cambia eso");
-    expect(corta).not.toContain("tu entrenador lo revisa antes de dártelo");
-    const fuertes = informacionBasicaDelFormulario(auto).flatMap((f) => f.trozos.filter((t) => typeof t === "object" && "fuerte" in t));
-    expect(fuertes).toContainEqual({ fuerte: "sin que él lo haya revisado" });
-    const completa = plano(informacionCompletaDelFormulario(auto));
-    for (const frase of ["Ahora mismo Borja Pérez tiene activada la entrega automática", "sin que él lo haya revisado", "Con menos de 18, lo revisa antes de dártelo."]) expect(completa).toContain(frase);
+  it("ninguna capa dice nada de la revisión del entrenador (decisión del dueño, 4-dic, VALIDACION-DATOS §14); la completa sí informa de la IA y de cuándo llega", () => {
+    for (const auto of [false, true]) for (const conRetraso of [false, true]) {
+      const t = plano(informacionCompletaDelFormulario({ ...c, entregaAutomatica: auto, conRetraso }));
+      expect(t).not.toMatch(/\brevis|entrega automática|sin que él/i);
+      expect(t).toContain("parte del texto lo redacta una inteligencia artificial");
+      expect(t).toContain("No se toma ninguna decisión automática que te afecte");
+    }
+    expect(plano(informacionCompletaDelFormulario({ ...c, entregaAutomatica: true }))).toContain("Si tienes 18 años o más, te llega en unos minutos.");
+    expect(plano(informacionCompletaDelFormulario({ ...c, entregaAutomatica: false }))).not.toContain("en unos minutos");
   });
 
   it("la completa es la tabla de TEXTOS §1.1, entera: base, quién más (Nominatim con «mi hotel», Google Maps), plazos y la política", () => {
@@ -115,10 +101,10 @@ describe("la información de protección de datos del formulario público, por c
     expect(filas.at(-1)!.trozos).toEqual([{ enlace: "Política de privacidad › Preparar la carrera", href: "/privacidad#preparar-carrera" }]);
   });
 
-  it("lo que ve a la vista cambió: la casilla de las condiciones sube de versión (las dos variantes), con el mismo texto", () => {
-    expect(VERSIONES_CASILLA_PUBLICA.informe_carrera).toBe("pc-condiciones-borrador-2026-12-03.1");
-    expect(VERSION_CASILLA_CONDICIONES_AUTO).toBe("pc-cond-auto-borrador-2026-12-03.1");
-    expect(VERSION_CASILLA_CONDICIONES_AUTO).toMatch(/^pc-cond-auto-/); // lo único que mira la base (migración 52)
-    expect(textoDeCasillaPublica("informe_carrera", "x")).toMatch(/^He leído la información básica de protección de datos y las condiciones del informe\./);
+  it("lo que ve a la vista cambió (4-dic): las casillas suben a versiones definitivas; la auto sigue empezando por `pc-cond-auto-`", () => {
+    expect(VERSIONES_CASILLA_PUBLICA.informe_carrera).toBe("pc-condiciones-2026-12-04.1");
+    expect(VERSION_CASILLA_CONDICIONES_AUTO).toBe("pc-cond-auto-2026-12-04.1");
+    expect(VERSION_CASILLA_CONDICIONES_AUTO).toMatch(/^pc-cond-auto-/); // lo único que mira la base (migraciones 52 y 55)
+    expect(textoDeCasillaPublica("informe_carrera", "x")).toMatch(/^He leído la información sobre protección de datos y las condiciones del plan\./);
   });
 });

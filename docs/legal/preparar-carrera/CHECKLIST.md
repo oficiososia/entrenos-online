@@ -36,7 +36,7 @@
 | **AB-08** | Uso de **nombres de carreras y organizaciones** y del contenido de sus reglamentos (Ley 17/2001 de Marcas, art. 37; TRLPI arts. 10 y 13) | EIPD R-19 | No |
 | **AB-09** | **Reglamento de IA** (UE) 2024/1689: alfabetización (art. 4) y transparencia (art. 50) para un texto generado y entregado a una persona; calendario tras el «ómnibus digital» **[VERIFICAR]** | EIPD §5 | No |
 | **AB-10** | Garantía de cada **transferencia** a EE. UU. (DPF o cláusulas tipo) y si a OpenAI, sin identidad, siguen siendo datos personales para él (TJUE C-413/23 P **[VERIFICAR]**) | REGISTRO §3 | Con J-01 a J-05 |
-| **AB-11** | Revisar **todos los textos** de `TEXTOS.md` antes de publicarlos | TEXTOS | **Sí** |
+| **AB-11** | Revisar **todos los textos** de `TEXTOS.md` antes de publicarlos. **4-dic-2026: cerrado por el dueño sin abogado** (los valida contra la norma vigente; textos y versiones DEFINITIVOS, sin «borrador»; `VALIDACION-DATOS.md` §14.7 y §18) | TEXTOS | ✅ Cerrado (dueño, 4-dic) |
 | **AB-12** | Confirmar que la EIPD es obligatoria y suficiente, y que no hace falta consulta previa (art. 36) | EIPD §1 y §6 | **Sí** (firmarla) |
 
 ### Para el dueño o el responsable (🟧)
@@ -87,10 +87,10 @@
 | ID | Qué tiene que existir | Por qué | Quién | Bloquea |
 |---|---|---|---|---|
 | A-01 | Solo los campos de `REGISTRO.md` §2.1; nada de la lista «no preguntar nunca»; **ningún campo de texto libre** (**1-dic, única excepción:** «dónde duermes la noche antes», que no se guarda ni va a la IA y solo deja un punto a ~100 m; se comprueba en A-10); carrera de una **lista cerrada** | RGPD 5.1.c, 25.2 | Producto (Dueño: DU-01, DU-02) | **Sí** |
-| A-02 | Primera capa (`TEXTOS.md` §1.1) **visible antes del botón**, no plegada, con enlace a la segunda. **3-dic:** la que va a la vista es la **capa corta** (responsable; para qué, con la entrega automática **en negrita** si está encendida; «la IA nunca recibe tu nombre, tu correo ni dónde te alojas» y el perfil; los derechos de los arts. 15-22 y la AEPD) y un enlace «Información completa sobre tus datos» a la tabla entera, palabra por palabra, en `/preparar/{entrenador}/privacidad`, en **otra pestaña** (el formulario no se pierde; el de las condiciones, igual). Mínimo de la primera capa: LOPDGDD 11.2 (responsable, finalidad, derechos y, si hay perfiles, decirlo) y lo que «sorprendería» a la vista (WP260 rev.01 §38). Las dos de `lib/consentimientos/textos.ts`; la casilla de las condiciones sube de versión (`…-2026-12-03.1`, las dos variantes) | RGPD 12.1, 13; LOPDGDD 11; WP260 rev.01 §§ 35-38; `VALIDACION-DATOS.md` §15 | Producto | ✅ Hecho (tests: `casillas-publicas.test.ts`, `informacion-de-tus-datos.test.tsx` de Nexo, `interruptor.test.ts`) |
-| A-03 | Casilla comercial (**30-nov: «Avisos de Nexo»**, `pc-nexo-borrador-2026-11-30.1`) **aparte, sin marcar**, con su título, **mismo peso visual** para no marcarla; texto «lo recibo igual» | RGPD 4.11, 7.2, 7.4, cons. 32; LOPDGDD 6.3; LSSI 21.1; C-673/17; EDPB 3/2022 | Producto | **Sí** |
+| A-02 | Primera capa (`TEXTOS.md` §1.1) **visible antes del botón**, no plegada, con enlace a la segunda. **3-dic:** la que va a la vista es la **capa corta** (responsable; para qué, con la entrega automática **en negrita** si está encendida; «la IA nunca recibe tu nombre, tu correo ni dónde te alojas» y el perfil; los derechos de los arts. 15-22 y la AEPD) y un enlace «Información completa sobre tus datos» a la tabla entera, palabra por palabra, en `/preparar/{entrenador}/privacidad`, en **otra pestaña** (el formulario no se pierde; el de las condiciones, igual). Mínimo de la primera capa: LOPDGDD 11.2 (responsable, finalidad, derechos y, si hay perfiles, decirlo) y lo que «sorprendería» a la vista (WP260 rev.01 §38). Las dos de `lib/consentimientos/textos.ts`; la casilla de las condiciones sube de versión (`…-2026-12-03.1`, las dos variantes). **4-dic (§18):** la primera capa pasa a **una línea** junto a la casilla (responsable, finalidad y dónde ejercer los derechos, con el enlace a «Información sobre tus datos»; `primeraCapaDelFormulario`), sin recuadro ni negritas, y ninguna capa dice nada de la revisión (§14.7); versiones definitivas `pc-condiciones-2026-12-04.1` / `pc-cond-auto-2026-12-04.1` / `.2` | RGPD 12.1, 13; LOPDGDD 11; WP260 rev.01 §§ 35-38; `VALIDACION-DATOS.md` §15 y §18 | Producto | ✅ Hecho (tests: `casillas-publicas.test.ts`, `informacion-de-tus-datos.test.tsx` de Nexo, `interruptor.test.ts`) |
+| A-03 | Casilla comercial (**30-nov: «Avisos de Nexo»**, `pc-nexo-borrador-2026-11-30.1`; **4-dic:** `pc-nexo-2026-12-04.1`, mismo texto) **aparte, sin marcar**, con su título, **mismo peso visual** para no marcarla; texto «lo recibo igual» | RGPD 4.11, 7.2, 7.4, cons. 32; LOPDGDD 6.3; LSSI 21.1; C-673/17; EDPB 3/2022 | Producto | **Sí** |
 | A-04 | El informe se genera **igual** sin la casilla comercial (prueba automática que lo compruebe) | RGPD 7.4; LOPDGDD 6.3 | Producto | **Sí** |
-| A-05 | Botón «Pedir mi informe»; ningún texto que mezcle informe y suscripción | RGPD 7.2 | Producto | **Sí** |
+| A-05 | Botón «Pedir mi plan» (4-dic; antes «Pedir mi informe»); ningún texto que mezcle el plan y la suscripción | RGPD 7.2 | Producto | ✅ Hecho |
 | A-06 | **Prueba de cada casilla por petición** (la tabla `consentimientos` actual es por atleta): tipo, versión, **texto literal**, fecha de marcado, ~~fecha de confirmación del correo~~ (**30-nov:** la verificación va en `destinatarios_comerciales.correo_verificado_at`), fecha de retirada; sin el resto de datos | RGPD 5.2, 7.1 | Producto | **Sí** |
 | A-07 | Versión B (si DU-01/DU-02 = sí): casilla explícita aparte que solo aparece si se rellena el dato; sin ella el dato no se guarda | RGPD 9.2.a; EDPB 05/2020 | Producto | Solo en B |
 | A-08 | Solo carreras de los **próximos 11 meses** (la D-7 cae siempre dentro de los 12 meses de plazo) | RGPD 5.1.e | Producto | No |
@@ -260,7 +260,17 @@ Coste: unos cuantos que no confirmen. Se acepta.
 | # | Qué | Estado | Quién | Antes de encender |
 |---|---|---|---|---|
 | R-01 | Avisar a cada entrenador antes de poner `entregar_al_recibir_general = 1` (cláusula 3 del encargo) | ❌ (hoy solo Borja, que ya lo tiene encendido: no le cambia nada) | Dueño | **Sí**, si hay otro entrenador |
-| R-02 | Primera capa con retraso (`pc-cond-auto-borrador-2026-12-03.2`) y política `privacidad-2026-12-03.1` | ✅ en código | — | — |
+| R-02 | Primera capa con retraso (`pc-cond-auto-borrador-2026-12-03.2`; **4-dic:** `pc-cond-auto-2026-12-04.2`) y política `privacidad-2026-12-03.1` (**4-dic:** `privacidad-2026-12-04.1`) | ✅ en código | — | — |
 | R-03 | Correo del aviso: solo 18+, cifrado, borrado al enviar, con su enlace (§16.1) | ✅ en código, **apagado** (sin `RESEND_API_KEY` y `CORREO_REMITENTE`) | — | — |
 | R-04 | Activar el correo: dominio con SPF/DKIM/DMARC, DPA de Resend, transferencia en REGISTRO (J-04), aviso de 15 días, las dos variables en las dos apps, y la 55b (pg_cron + pg_net + Vault) | ❌ | Dueño | **Sí** (antes del primer correo) |
+
+## (4-dic) Textos definitivos, primera capa en una línea y nada sobre la revisión (VALIDACION-DATOS §14.7 y §18)
+
+| # | Qué | Estado | Quién | Antes de encender |
+|---|---|---|---|---|
+| T-01 | Quitar «Texto en borrador.» del formulario y de la información completa; `TEXTOS_PUBLICOS_SON_BORRADOR` retirado | ✅ en código (4-dic) | — | — |
+| T-02 | Versiones nuevas sin «borrador» de las dos casillas (las viejas se quedan en la base como prueba) | ✅ en código; **sin migración** (la base solo mira la forma y el prefijo `pc-cond-auto-`) | — | — |
+| T-03 | Ningún texto que ve el corredor habla de la revisión (venta, enlace, capas, política, cierre); el validador lo vigila en la IA (`afirma_revision`) | ✅ en código | — | — |
+| T-04 | Que el entrenador mire de verdad «Por revisar» (condición de §14.7) | 🟧 hábito | Dueño · entrenador | **Sí** |
+| T-05 | Dentro de Instagram & cía.: aviso en el formulario, recordatorios en «Estoy preparando…», «Guardar en PDF» → «ábrelo en Safari/Chrome» | ✅ en código; **sin probar en un iPhone de verdad** | Dueño | **Sí** (una prueba en un móvil real) |
 

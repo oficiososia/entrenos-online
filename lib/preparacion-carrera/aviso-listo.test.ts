@@ -6,7 +6,7 @@
  */
 import { describe, expect, it, vi } from "vitest";
 
-import { versionDeLaCasillaDeCondiciones, VERSION_CASILLA_CONDICIONES_AUTO, VERSIONES_CASILLA_PUBLICA, informacionBasicaDelFormulario, informacionCompletaDelFormulario } from "@/lib/consentimientos/textos";
+import { versionDeLaCasillaDeCondiciones, VERSION_CASILLA_CONDICIONES_AUTO, VERSIONES_CASILLA_PUBLICA, informacionCompletaDelFormulario } from "@/lib/consentimientos/textos";
 
 import { cifrarAvisoListo, descifrarAvisoListo, enmascararCorreo } from "./aviso-listo";
 import { correoDeAvisoListo, enviadorDelEntorno, enviadorDeResend, remitenteValido } from "./correo";
@@ -94,8 +94,8 @@ describe("la versión de la casilla y la primera capa", () => {
   it("sin el campo del correo NO cambia nada; con él, `-c`; con retraso, la .2; todas caben en la base", () => {
     expect(versionDeLaCasillaDeCondiciones({})).toBe(VERSIONES_CASILLA_PUBLICA.informe_carrera);
     expect(versionDeLaCasillaDeCondiciones({ entregaAutomatica: true })).toBe(VERSION_CASILLA_CONDICIONES_AUTO);
-    expect(versionDeLaCasillaDeCondiciones({ entregaAutomatica: true, conRetraso: true })).toBe("pc-cond-auto-borrador-2026-12-03.2");
-    expect(versionDeLaCasillaDeCondiciones({ entregaAutomatica: true, conRetraso: true, conCorreo: true })).toBe("pc-cond-auto-borrador-2026-12-03.2-c");
+    expect(versionDeLaCasillaDeCondiciones({ entregaAutomatica: true, conRetraso: true })).toBe("pc-cond-auto-2026-12-04.2");
+    expect(versionDeLaCasillaDeCondiciones({ entregaAutomatica: true, conRetraso: true, conCorreo: true })).toBe("pc-cond-auto-2026-12-04.2-c");
     expect(versionDeLaCasillaDeCondiciones({ conCorreo: true })).toBe(`${VERSIONES_CASILLA_PUBLICA.informe_carrera}-c`);
     for (const a of [false, true]) for (const b of [false, true]) for (const c of [false, true]) {
       const v = versionDeLaCasillaDeCondiciones({ entregaAutomatica: a, conRetraso: b, conCorreo: c });
@@ -104,11 +104,11 @@ describe("la versión de la casilla y la primera capa", () => {
     }
   });
 
-  it("con retraso, la capa ya no dice «en unos minutos»; el correo y Resend, solo con el campo a la vista", () => {
+  it("con retraso, la información completa ya no dice «en unos minutos»; el correo y Resend, solo con el campo a la vista", () => {
     const base = { responsable: "Borja", contacto: "datos@nexo.example", conHotel: false, entregaAutomatica: true };
-    const texto = (f: ReturnType<typeof informacionBasicaDelFormulario>) => JSON.stringify(f);
-    expect(texto(informacionBasicaDelFormulario({ ...base, conCorreo: false }))).toContain("en unos minutos");
-    const conRetraso = texto(informacionBasicaDelFormulario({ ...base, conCorreo: false, conRetraso: true }));
+    const texto = (f: ReturnType<typeof informacionCompletaDelFormulario>) => JSON.stringify(f);
+    expect(texto(informacionCompletaDelFormulario({ ...base, conCorreo: false }))).toContain("en unos minutos");
+    const conRetraso = texto(informacionCompletaDelFormulario({ ...base, conCorreo: false, conRetraso: true }));
     expect(conRetraso).not.toContain("en unos minutos");
     expect(conRetraso).toContain("a la hora que te decimos al pedirlo");
     expect(conRetraso).not.toContain("avisarte cuando esté listo");

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 /**
- * «Antes de usar este informe», una tira compacta (rediseño 2-dic): PLEGADA siempre en
+ * «Antes de usar este plan», una tira compacta (rediseño 2-dic): PLEGADA siempre en
  * pantalla, con el título y las frases que no pueden faltar a la vista sin abrir nada;
  * se abre con un toque o el teclado; al imprimir, abierta, y al acabar, como estaba.
  * Vive aquí (la copia ESPEJO idéntica): Nexo no tiene jsdom.
@@ -16,7 +16,7 @@ const pintar = () =>
   render(
     <StrictMode>
       <AntesDeUsar
-        titulo="Antes de usar este informe"
+        titulo="Antes de usar este plan"
         siempre={
           <span>
             <span>Pauta orientativa: no es consejo médico.</span>
@@ -36,7 +36,7 @@ describe("AntesDeUsar", () => {
     const d = pintar();
     expect(d.open).toBe(false);
     const resumen = d.querySelector("summary")!.textContent!;
-    expect(resumen).toContain("Antes de usar este informe");
+    expect(resumen).toContain("Antes de usar este plan");
     expect(resumen).toContain("Pauta orientativa: no es consejo médico.");
     expect(resumen).toContain("Puede contener errores.");
     expect(d.querySelector("li")!.textContent).toBe("No es consejo médico, dietético ni sanitario.");

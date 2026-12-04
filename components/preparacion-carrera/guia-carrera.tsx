@@ -129,6 +129,7 @@ import {
 } from "@/lib/preparacion-carrera/material";
 import { fmtEntre } from "@/lib/preparacion-carrera/rango";
 import type { HoraDelClima } from "@/lib/preparacion-carrera/modelo";
+import { EXPLICACION_DEL_CALOR, nivelDeCalor, PALABRA_DEL_CALOR, ROTULO_DEL_CALOR } from "@/lib/preparacion-carrera/palabras-del-corredor";
 
 import { CodigoQrDelEnlace } from "./codigo-qr";
 import { EnlaceAlMapa } from "./enlace-al-mapa";
@@ -728,11 +729,13 @@ function HojaTiempo({ guia }: { guia: GuiaDeCarrera }) {
       valor: `${km(c.humedad_pct)} %`,
       texto: "humedad",
     });
-  if (c?.wbgt_c != null)
+  // El WBGT, como «calor para correr» con su escala, sin una cifra en °C que parezca la temperatura (juez 4-dic, I3).
+  const calor = nivelDeCalor(c?.wbgt_c);
+  if (calor)
     celdas.push({
       icono: Sun,
-      valor: `${km(c.wbgt_c)} °C`,
-      texto: "WBGT máx.",
+      valor: PALABRA_DEL_CALOR[calor],
+      texto: ROTULO_DEL_CALOR,
     });
   if (c?.agua_c != null)
     celdas.push({ icono: Droplet, valor: `${km(c.agua_c)} °C`, texto: "agua" });
@@ -772,6 +775,7 @@ function HojaTiempo({ guia }: { guia: GuiaDeCarrera }) {
               ))}
             </div>
           )}
+          {calor && <p className="tiempo-nota">{EXPLICACION_DEL_CALOR}</p>}
           {g.tiempo.sin_prevision && (
             <p className="tiempo-nota">
               <Clock size={13} strokeWidth={2.25} />{" "}

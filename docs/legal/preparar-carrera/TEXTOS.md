@@ -1,4 +1,8 @@
-# Preparar la carrera — textos legales (borradores)
+# Preparar la carrera — textos legales
+
+> **DEFINITIVOS desde el 4-dic-2026** (decisión del dueño: los valida contra la norma vigente, sin
+> abogado; `VALIDACION-DATOS.md` §14 y §18). Las versiones con «borrador» siguen en la base como
+> prueba de lo que aceptó cada uno y no se reescriben. Lo de abajo, hasta el 3-dic, es historia.
 
 > **Borrador, 27-nov-2026. No es asesoramiento jurídico**: todos los textos los revisa el
 > abogado antes de publicarse (⚖️ **AB-11**). Voz de la app: **tú**. Las llaves `{…}`
@@ -50,6 +54,22 @@
 > **`pc-condiciones-borrador-2026-12-03.1`** y su variante a **`pc-cond-auto-borrador-2026-12-03.1`**,
 > **sin cambiar su texto**: lo que tuvo a la vista es otro. La política y `terminos`, no.
 >
+> **Revisión del 4-dic-2026 (textos definitivos; decisiones del dueño; [`VALIDACION-DATOS.md`](VALIDACION-DATOS.md)
+> §14 y §18).** (1) **Información por capas, art. 11 LOPDGDD; WP260 rev.01 §35-38**: la capa corta deja de
+> ser un recuadro y pasa a **una línea** junto a la casilla («Responsable: {RESPONSABLE}. Para preparar tu
+> plan. Tus derechos y todo lo demás, en [Información sobre tus datos ↗]»; `primeraCapaDelFormulario`);
+> todo lo demás, en la completa. (2) **Ningún texto que ve el corredor habla de la revisión del
+> entrenador**, ni para decir que la hay ni que no: ni la venta, ni la espera, ni las capas, ni la
+> política, ni el cierre del plan (`lineaDeLaAutoria`: solo «Plan generado automáticamente a partir de
+> tus respuestas; parte del texto lo redacta una IA sobre cifras calculadas con reglas.»). Sí se dice
+> que lo hace una IA sobre reglas y cuándo llega. La firma en primera persona del entrenador solo sale
+> cuando lo ha revisado de verdad. (3) Lo que recibe se llama **plan** («Pedir mi plan», «condiciones del
+> plan»); el corredor ve un nombre, **Nexo**; {MARCA} solo en lo legal. (4) Versiones **definitivas**:
+> `pc-condiciones-2026-12-04.1`, `pc-cond-auto-2026-12-04.1` (al momento), `pc-cond-auto-2026-12-04.2`
+> (con retraso), `-c` si se ve el campo del correo, `pc-nexo-2026-12-04.1`; política
+> `privacidad-2026-12-04.1` (`terminos` no se vuelve a pedir). La base no cambia: solo mira la forma
+> `^[a-z0-9.-]{1,40}$` y el prefijo `pc-cond-auto-` (sin migración).
+>
 > Marcas: ⚖️ **AB-nn** · 🟧 **DU-nn** · **[VERIFICAR]**.
 
 ## 1. En el formulario (primera capa)
@@ -59,93 +79,49 @@ primera capa lleva como mínimo responsable, finalidad, derechos y, si hay perfi
 los hay); AEPD, *Guía para el cumplimiento del deber de informar* (modelo de tabla
 básica); WP260 rev.01 §§ 35-38 (enfoque por capas).
 
-### 1.1 Antes del botón, siempre visible (no plegado): la capa corta
+### 1.1 Junto a la casilla de las condiciones: la primera capa, en una línea
 
-*Desde el 3-dic (`VALIDACION-DATOS.md` §15). Es la «información básica» que la casilla de las
-condiciones dice haber leído. Texto: `informacionBasicaDelFormulario` de
-`lib/consentimientos/textos.ts`.*
+*Desde el 4-dic (`VALIDACION-DATOS.md` §18; información por capas, art. 11 LOPDGDD; WP260 rev.01
+§35-38). Letra pequeña, sin caja ni negritas. Igual con o sin la entrega automática. Texto:
+`primeraCapaDelFormulario` de `lib/consentimientos/textos.ts`.*
 
-**Información básica sobre protección de datos**
+> Responsable: {RESPONSABLE}. Para preparar tu plan. Tus derechos y todo lo demás, en
+> [Información sobre tus datos ↗]({enlace a /preparar/{entrenador}/privacidad, en otra pestaña}).
 
-| | |
-|---|---|
-| **Responsable.** | {RESPONSABLE}, entrenador. Contacto: {CONTACTO}. |
-| **Para qué.** | Preparar tu plan para la carrera que eliges; tu entrenador lo revisa antes de dártelo y lo ves en tu enlace personal. «Avisos de Nexo», solo si marcas su casilla. |
-| **IA y perfil.** | **La IA nunca recibe tu nombre{Con «mi hotel»:, tu correo ni dónde te alojas}{Sin él: ni tu correo}.** Las cifras se adaptan a tu objetivo y a tu nivel. No se toma ninguna decisión automática que te afecte. |
-| **Tus derechos.** | Acceder a tus datos, corregirlos, borrarlos, limitarlos, oponerte y llevártelos: desde tu enlace personal o escribiendo a {CONTACTO}. Puedes reclamar ante la Agencia Española de Protección de Datos (aepd.es). |
-
-> Por qué podemos tratarlos, quién más los trata, cuánto tiempo se guardan y lo demás:
-> [**Información completa sobre tus datos** ↗]({enlace a /preparar/{entrenador}/privacidad, en otra pestaña})
-
-**Con «Generar y entregar al recibir» encendido**, «Para qué» y «IA y perfil» llevan las mismas
-frases que la variante de la completa (abajo), sin la D-7, «mi hotel» ni el correo: «Preparar tu plan
-para la carrera que eliges y dártelo en tu enlace personal. **Ahora mismo {RESPONSABLE} tiene
-activada la entrega automática**: si tienes 18 años o más, el plan se prepara solo (…) y te llega en
-unos minutos **sin que él lo haya revisado**; puede revisarlo después y mandarte otra versión. Con
-menos de 18, lo revisa antes de dártelo. «Avisos de Nexo», solo si marcas su casilla.» y «… No se
-toma ninguna decisión automática que te afecte: que el plan llegue sin revisar no cambia eso, es una
-pauta que sigues o no.»
-
-Las frases que están en las dos capas salen de **una** función cada una (responsable, para qué,
-la IA, el perfil): no pueden divergir. El enlace y el de «Leer las condiciones» abren **otra
-pestaña** (antes, el de las condiciones abría en la misma y al volver el formulario estaba vacío).
+*Hasta el 3-dic, un recuadro «Información básica sobre protección de datos» con cuatro filas
+(responsable, para qué, IA y perfil, derechos) y, con la entrega automática, la frase «sin que él lo
+haya revisado» en negrita. Retirados el 4-dic.*
 
 #### La completa, en su propia página (`/preparar/{entrenador}/privacidad`)
 
-*Hasta el 3-dic iba entera en el formulario. Texto: `informacionCompletaDelFormulario`; la página
-la pinta con las mismas circunstancias que el formulario (el nombre del entrenador de la base, «mi
-hotel», la casilla del correo, su entrega automática). Con su formulario apagado, 404.*
+*Texto: `informacionCompletaDelFormulario`; la página la pinta con las mismas circunstancias que el
+formulario (el nombre del entrenador de la base, «mi hotel», la casilla del correo, su entrega
+automática). Con su formulario apagado, 404. Versión del 4-dic: sin nada de la revisión.*
 
-**Información completa sobre protección de datos**
-
-*Versión del 30-nov (sustituye a la del 27-nov, que hablaba de enviar el informe por correo,
-de 72 horas sin confirmar y de «correos comerciales»).*
+**Información sobre tus datos**
 
 | | |
 |---|---|
 | **Responsable** | {RESPONSABLE}, entrenador. Contacto: {CONTACTO}. |
-| **Para qué** | Preparar tu plan para la carrera que eliges; tu entrenador lo revisa antes de dártelo y lo ves en tu **enlace personal**. Si dejas marcada la casilla, lo actualizamos 7 días antes con la previsión del tiempo. {Con «mi hotel»:} Si nos dices dónde duermes la noche antes, guardamos solo un punto aproximado (unos 100 m), nunca la dirección, para medir los trayectos a pie y ver qué tiendas tienes cerca. {Solo si existe la casilla (a):} Tu correo, solo si pides que te avisemos cuando esté listo. «Avisos de Nexo», solo si marcas su casilla. |
+| **Para qué** | Preparar tu plan para la carrera que eliges y dártelo en tu enlace personal. Las cifras salen de reglas basadas en estudios publicados y parte del texto lo redacta una inteligencia artificial. {Con la entrega automática:} Si tienes 18 años o más, te llega en unos minutos. {Con retraso, en su lugar:} Si tienes 18 años o más, te llega a la hora que te decimos al pedirlo. Si dejas marcada la casilla, lo actualizamos 7 días antes con la previsión del tiempo. {Con «mi hotel»:} Si nos dices dónde duermes la noche antes, guardamos solo un punto aproximado (unos 100 m), nunca la dirección, para medir los trayectos a pie y ver qué tiendas tienes cerca. {Con el campo del correo:} Tu correo, solo si nos lo das para avisarte cuando esté listo: un único correo con tu enlace, y lo borramos al enviarlo. Solo con 18 años o más; no lo usamos para nada más. «Avisos de Nexo», solo si marcas su casilla. |
 | **Por qué podemos** | Porque nos pides el plan (art. 6.1.b del RGPD). Avisos de Nexo: tu consentimiento (art. 6.1.a del RGPD y art. 21 de la LSSI), que puedes retirar cuando quieras. |
-| **Quién más los trata** | Nadie los recibe para sus propios fines{Con «mi hotel»:, salvo el nombre o la dirección de tu alojamiento si lo escribes: ese texto, sin nada tuyo, se busca en OpenStreetMap (Nominatim, de la Fundación OpenStreetMap, en el Reino Unido, con decisión de adecuación de la UE), que lo trata con su propia política; nosotros no lo guardamos}. Los tratan por encargo del entrenador quienes mantienen la plataforma y sus proveedores (alojamiento, base de datos y la inteligencia artificial de Anthropic), algunos en EE. UU. con las garantías del RGPD (cláusulas contractuales tipo). **La IA nunca recibe tu nombre{Con «mi hotel»:, tu correo ni dónde te alojas}{Sin él: ni tu correo}.** Los sitios del informe llevan un enlace a Google Maps. Solo se abre si lo pulsas: tu navegador va entonces a Google, que trata tus datos con su propia política. En el enlace solo va el sitio (público), nunca tu hotel ni datos de tu informe; el PDF no se conecta a Google por sí solo. |
-| **Perfil** | Las cifras se adaptan a tu objetivo y a tu nivel. No se toma ninguna decisión automática que te afecte. |
-| **Cuánto tiempo** | Hasta 30 días después de tu carrera, y nunca más de 12 meses. Avisos de Nexo: 12 meses o hasta que lo retires. |
+| **Quién más los trata** | Nadie los recibe para sus propios fines{Con «mi hotel»:, salvo el nombre o la dirección de tu alojamiento si lo escribes: ese texto, sin nada tuyo, se busca en OpenStreetMap (Nominatim, de la Fundación OpenStreetMap, en el Reino Unido, con decisión de adecuación de la UE), que lo trata con su propia política; nosotros no lo guardamos}. Los tratan por encargo del entrenador quienes mantienen la plataforma y sus proveedores (alojamiento, base de datos y la inteligencia artificial de Anthropic{Con el campo del correo:, y el envío de correo de Resend}), algunos en EE. UU. con las garantías del RGPD (cláusulas contractuales tipo). **La IA nunca recibe tu nombre{Con «mi hotel»:, tu correo ni dónde te alojas}{Sin él: ni tu correo}.** Los sitios del plan llevan un enlace a Google Maps. Solo se abre si lo pulsas: tu navegador va entonces a Google, que trata tus datos con su propia política. En el enlace solo va el sitio (público), nunca tu hotel ni datos de tu plan; el PDF no se conecta a Google por sí solo. |
+| **Perfil** | Las cifras se adaptan a tu objetivo y a tu nivel. No se toma ninguna decisión automática que te afecte: es una pauta que sigues o no. |
+| **Cuánto tiempo** | Hasta 30 días después de tu carrera, y nunca más de 12 meses. Avisos de Nexo: 12 meses o hasta que lo retires. {Con el campo del correo:} El correo del aviso: hasta enviarlo (o antes, si lo quitas desde tu enlace). |
 | **Tus derechos** | Desde tu enlace personal: ver y descargar tus datos, borrarlos y retirar Avisos de Nexo. Para corregir, oponerte o limitar, escribe a {CONTACTO}. Puedes reclamar ante la Agencia Española de Protección de Datos (aepd.es). |
 | **Más información** | [Política de privacidad › Preparar la carrera]({enlace a /privacidad#preparar-carrera}) |
 
-**Con «Generar y entregar al recibir» encendido (2-dic, migración 52)**, dos filas cambian (el resto, igual):
+**La versión de la casilla de las condiciones** sigue diciendo qué información se le enseñó
+(`versionDeLaCasillaDeCondiciones`, un sitio): `pc-condiciones-2026-12-04.1` sin la entrega
+automática; `pc-cond-auto-2026-12-04.1` con ella al momento; `pc-cond-auto-2026-12-04.2` con
+retraso; y `-c` al final si la página enseñó el campo del correo (solo con Resend configurado;
+`VALIDACION-DATOS.md` §16.2). La base solo entrega sola con una `pc-cond-auto-…`
+(`private.informe_auto_motivo`). Las frases {Con «mi hotel»} van solo con
+`HOTEL_EN_EL_FORMULARIO_PUBLICO` encendido (lo está desde el 1-dic; `VALIDACION-DATOS.md` §13.5).
+Los enlaces a Google Maps (`ENLACES_A_GOOGLE_MAPS`) son informativos (§13.9).
 
-| | |
-|---|---|
-| **Para qué** | Preparar tu plan para la carrera que eliges y dártelo en tu enlace personal. **Ahora mismo {RESPONSABLE} tiene activada la entrega automática**: si tienes 18 años o más, el plan se prepara solo (las cifras con reglas y parte del texto con inteligencia artificial, con las comprobaciones de siempre) y te llega en unos minutos **sin que él lo haya revisado**; puede revisarlo después y mandarte otra versión. Con menos de 18, lo revisa antes de dártelo. Si dejas marcada la casilla, lo actualizamos 7 días antes con la previsión del tiempo. {«mi hotel», el correo y Avisos de Nexo, como arriba} |
-| **Perfil** | Las cifras se adaptan a tu objetivo y a tu nivel. No se toma ninguna decisión automática que te afecte: que el plan llegue sin revisar no cambia eso, es una pauta que sigues o no. |
-
-Con esta variante, la casilla de las condiciones (§1.2) se guarda con la versión
-`pc-cond-auto-borrador-2026-12-02.1` (desde el 3-dic, `pc-cond-auto-borrador-2026-12-03.1`; mismo texto): la base solo entrega sin revisar con una `pc-cond-auto-…`.
-
-**(55, 3-dic) Con la entrega CON RETRASO** (`retraso_entrega_automatica_min` > 0, lo normal desde
-la 55): en la variante de «Para qué», «te llega en unos minutos **sin que él lo haya revisado**;
-puede revisarlo después…» pasa a «te llega **a la hora que te decimos al pedirlo**, **sin que él lo
-haya revisado**; hasta esa hora puede revisarlo o pararlo, y después mandarte otra versión.» El
-número de minutos **no** va en el texto (lo dice su enlace). Versión
-`pc-cond-auto-borrador-2026-12-03.2` (`VALIDACION-DATOS.md` §16.1).
-
-**(55) La frase del correo** (solo con la casilla (a) a la vista, es decir, con Resend
-configurado; si no, nada cambia): en la corta, «Tu correo, solo si nos lo das para avisarte cuando
-esté listo: un único correo con tu enlace, y lo borramos al enviarlo.»; en la completa, lo mismo
-más «Solo con 18 años o más; no lo usamos para nada más.», Resend en «Quién más los trata» («…y,
-si nos das tu correo para el aviso, el envío de correo de Resend…») y en «Cuánto tiempo» «El correo
-del aviso: hasta enviarlo (o antes, si lo quitas desde tu enlace).». La versión de la casilla lleva
-entonces **`-c`** al final (`versionDeLaCasillaDeCondiciones`; §16.2).
-
-La fila «Para qué» lleva la frase del correo **solo** cuando exista la casilla (a), que hoy no se
-muestra (`VALIDACION-DATOS.md` §12.2). Resend no se nombra mientras no reciba datos (§12.7).
-Las frases {Con «mi hotel»} van **solo** con `HOTEL_EN_EL_FORMULARIO_PUBLICO` encendido (lo está
-desde el 1-dic): con el campo, «Nadie los recibe para sus propios fines» a secas sería inexacto
-(RGPD 5.1.a; `VALIDACION-DATOS.md` §13.5).
-La última frase de «Quién más los trata» (los enlaces a Google Maps, 2-dic; `ENLACES_A_GOOGLE_MAPS`)
-va siempre y es informativa: no hay destinatario nuevo de nuestros datos, así que **no sube la
-versión** de la casilla ni de la política (`VALIDACION-DATOS.md` §13.9). La política de Nexo la
-repite en «Preparar la carrera», junto a «Dónde te alojas».
+*Las versiones de este apartado hasta el 3-dic (con «Ahora mismo {RESPONSABLE} tiene activada la
+entrega automática… sin que él lo haya revisado») están en el historial de git.*
 
 ### 1.1 bis El campo «Dónde duermes la noche antes» (plegado, opcional; 1-dic; INTERACTIVO desde la tarde del 1-dic)
 
@@ -172,18 +148,21 @@ sale el texto (`VALIDACION-DATOS.md` §13.8), además de la primera capa. Resume
 > ◯ 18 años o más ◯ Entre 14 y 17 ◯ Menos de 14
 
 - *Menos de 14* → no se envía nada y se muestra: «Con menos de 14 años no podemos
-  preparar el informe desde aquí. Pídeselo a tu entrenador o habla con tu madre, padre o
+  preparar el plan desde aquí. Pídeselo a tu entrenador o habla con tu madre, padre o
   tutor.» (LOPDGDD art. 7.1; RGPD art. 8.)
 - *Entre 14 y 17* → el formulario sigue, **sin** la casilla «Avisos de Nexo» (la base la
   rechaza aunque llegue; ⚖️ **AB-05**, cerrado en `VALIDACION-DATOS.md` §6 y §12.4).
 
-**Casilla 1 — condiciones del informe** (obligatoria, **sin marcar**). No es un
+**Casilla 1 — condiciones del plan** (obligatoria, **sin marcar**; 4-dic, `pc-condiciones-2026-12-04.1` o su variante `pc-cond-auto-…`). No es un
 consentimiento: la base del informe es la petición (6.1.b); la casilla deja constancia de
 que ha leído la información y el descargo.
 
-> ☐ He leído la información básica de protección de datos y las [condiciones del
-> informe]({enlace §5}). Entiendo que el informe es una **pauta orientativa general, no
-> consejo médico ni dietético**.
+> ☐ He leído la información sobre protección de datos y las condiciones del plan.
+> Entiendo que el plan es una **pauta orientativa general, no consejo médico ni
+> dietético**. [Leer las condiciones ↗]({enlace §5})
+
+*Hasta el 3-dic: «…la información básica de protección de datos y las condiciones del informe.
+Entiendo que el informe es…».*
 
 **Casilla 1b — solo en la versión B. No se usa (`VALIDACION-PESO.md`, 30-nov):** el peso no
 se pide ni se recibe; con su peso, la cuenta la hace su navegador (§4.5). Se queda escrita
@@ -217,7 +196,7 @@ tu correo para cuando se activen los avisos») no se valida: §12.2.*
 
 **Casilla (b) — «Avisos de Nexo»** (comercial; opcional, **sin marcar**, en un bloque
 **aparte** con su propio título y el mismo peso visual para marcar y no marcar; solo 18+;
-versión `pc-nexo-borrador-2026-11-30.1`, tipo `comunicaciones_entrenador`; el texto literal
+versión `pc-nexo-2026-12-04.1` (antes `pc-nexo-borrador-2026-11-30.1`, mismo texto), tipo `comunicaciones_entrenador`; el texto literal
 se guarda en `consentimientos` por petición). RGPD arts. 4.11, 7.2 y 7.4 y considerando 32;
 LOPDGDD art. 6.3; LSSI arts. 21.1 y 22.1; TJUE C-673/17 *Planet49*; EDPB, Directrices 3/2022
 sobre patrones de diseño engañosos. Con su campo de correo debajo, que solo aparece al marcarla:
@@ -239,13 +218,17 @@ se borra con la petición. *Sustituye a la «Casilla 2 — comunicaciones comerc
 
 ### 1.3 El botón y lo que pasa después
 
-- Botón: **«Pedir mi informe»** (nunca «Aceptar y suscribirme» ni nada que mezcle las dos
-  cosas).
+- Botón: **«Pedir mi plan»** (4-dic; antes «Pedir mi informe»; nunca «Aceptar y suscribirme» ni
+  nada que mezcle las dos cosas).
+- **Dentro del navegador de una app** (Instagram, Facebook, TikTok, WhatsApp…), antes del botón, sin
+  bloquear el envío: «Estás dentro de {app}: para no perder tu plan, ábrelo en {Safari|Chrome}.»
+  **[Copiar enlace]** (iPhone) o **[Abrir en Chrome]** (Android).
 - ~~Debajo: «Te enviaremos un correo para confirmar tu dirección…72 horas…»~~ Retirado el
   30-nov: ya no hay confirmación.
 - **Pantalla de éxito** (la petición ya está en firme y la ve el entrenador):
 
-> **Pedido. Tu entrenador lo prepara y lo revisa antes de dártelo.**
+> **Pedido. Tu plan está en marcha.** {entrenador} prepara tu plan con tus datos, para {carrera}.
+> *(4-dic: antes «Tu entrenador lo prepara y lo revisa antes de dártelo»; ya no se habla de la revisión.)*
 >
 > Tu enlace personal: `{enlace}` **[Copiar enlace]**
 >
@@ -388,6 +371,21 @@ en el cierre, donde iba «Lo he revisado y aprobado yo…».
 > (`lineaDeLaAutoria`): **«Plan generado automáticamente a partir de tus respuestas; parte del texto
 > lo redacta una IA sobre cifras calculadas con reglas. {entrenador} puede revisarlo y mandarte una
 > versión nueva a esta misma página.»** `TEXTO_SIN_REVISAR` ya no existe.
+
+> **4-dic-2026, decisión final del dueño ([`VALIDACION-DATOS.md`](VALIDACION-DATOS.md) §14): sustituye
+> a la nota anterior y a lo que dice la revisión en esta página.** Ningún texto habla de la revisión.
+> Recién pedida y hecha a mano: **«Pedido. Tu plan está en marcha.»** — «{entrenador} prepara tu plan
+> con tus datos, para {carrera}. Aparecerá aquí, en esta página.»; en «Cómo va», «{entrenador} lo
+> prepara» — «Prepara tu plan con tus respuestas, para tu carrera. Vuelve a esta página en unos días.»
+> Lista: **«Listo · Entregado el {fecha}»** siempre (antes, «{entrenador} lo ha revisado el…»). La
+> línea del cierre (`lineaDeLaAutoria`), sin revisar: **«Plan generado automáticamente a partir de tus
+> respuestas; parte del texto lo redacta una IA sobre cifras calculadas con reglas.»**; la firma «Lo he
+> revisado y aprobado yo» solo cuando lo ha revisado. **«Estoy preparando tu plan…»** lleva ahora
+> «Aparecerá aquí en unos minutos. Para no perderlo:» y, ARRIBA, los mismos recordatorios que la espera
+> con retraso (WhatsApp, «Recuérdamelo» a 10 minutos y, dentro de una app, «Ábrelo en Safari/Chrome»).
+> Dentro de una app, la pista de «Guarda esta página» no habla de favoritos: «Estás dentro de {app}:
+> mándate el enlace por WhatsApp o ábrelo en {Safari|Chrome} para no perderlo.» y «Guardar en PDF» pasa
+> a «Para guardarlo en PDF, ábrelo en {Safari|Chrome}.» con su botón (`window.print()` no funciona ahí).
 
 **Con la entrega CON RETRASO (55, 3-dic).** Mientras espera su hora, el título es **«Tu plan estará
 listo hacia las {HH:MM}»** (u «el {día} hacia las {HH:MM}»; «Pedido.» delante si es recién pedida), con
@@ -601,27 +599,31 @@ En el chat, «ajústame la comida a lo que comí» o la alimentación del día a
 (C5, `preguntaDeLoQueCome` de Nexo): «Eso háblalo con tu entrenador; para tu alimentación del día a
 día, con un dietista-nutricionista».
 
-## 5. Condiciones del informe (enlazadas desde la casilla 1)
+## 5. Condiciones del plan (enlazadas desde la casilla 1)
 
-> **Condiciones del informe de preparación de carrera**
+*4-dic: «plan», no «informe»; lo que recibe es una página, que puede guardar en PDF; un nombre de
+cara al corredor (Nexo) y {MARCA} solo como dato legal (`entrenos-atleta/app/preparar/condiciones`).*
+
+> **Condiciones del plan de carrera**
 >
-> 1. **Qué es.** Un informe gratuito en PDF para una carrera, preparado por {RESPONSABLE}
->    con la plataforma Entrenos, que mantienen {TITULARES} ({MARCA}). No hay que pagar
->    ni crear cuenta.
+> 1. **Qué es.** Un plan gratuito para una carrera, preparado por {RESPONSABLE} con Nexo, en
+>    tu página personal (y en PDF, si lo guardas). No hay que pagar ni crear cuenta.
 > 2. **Qué no es.** Una pauta orientativa general: no es consejo médico, dietético ni
->    sanitario, ni un plan de entrenamiento individual (lee el recuadro de la portada).
-> 3. **Datos de la carrera.** Salen de fuentes públicas a la fecha que indica el informe.
+>    sanitario, ni un plan de entrenamiento individual (lee el aviso «Antes de usar» del
+>    principio del plan).
+> 3. **Quién mantiene Nexo.** {TITULARES} ({MARCA}), por encargo del entrenador.
+> 4. **Datos de la carrera.** Salen de fuentes públicas a la fecha que indica el plan.
 >    Pueden cambiar: manda el reglamento oficial. Los nombres de las carreras y de sus
->    organizaciones son de sus titulares y se usan solo para identificarlas; el informe
+>    organizaciones son de sus titulares y se usan solo para identificarlas; el plan
 >    no está hecho ni avalado por ellas.
-> 4. **Inteligencia artificial.** Parte del texto lo redacta una IA a partir de cifras
+> 5. **Inteligencia artificial.** Parte del texto lo redacta una IA a partir de cifras
 >    calculadas con reglas; las cifras no las decide la IA.
-> 5. **Responsabilidad.** Se prepara con cuidado, pero no se garantiza que sea exacto ni
+> 6. **Responsabilidad.** Se prepara con cuidado, pero no se garantiza que sea exacto ni
 >    que sirva para tu caso. Nada de esto limita la responsabilidad por dolo o culpa
 >    grave ni tus derechos como consumidor (⚖️ TRLGDCU arts. 82-86 **[VERIFICAR si
 >    aplican a un servicio gratuito]**).
-> 6. **Uso.** Es para tu uso personal. No lo vendas ni lo publiques como tuyo.
-> 7. **Ley.** Ley española; si eres consumidor, los juzgados de tu domicilio.
+> 7. **Uso.** Es para tu uso personal. No lo vendas ni lo publiques como tuyo.
+> 8. **Ley.** Ley española; si eres consumidor, los juzgados de tu domicilio.
 
 ## 6. Añadidos a la política de privacidad (segunda capa)
 

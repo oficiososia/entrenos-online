@@ -242,6 +242,7 @@ export const RECHAZO: Readonly<Record<string, string>> = {
   numero_en_letras: "número en letras",
   // Hidratación
   litros_por_hora: "litros por hora",
+  afirma_revision: "dice que el plan está revisado",
   sodio_por_hora: "sodio por hora",
   beber_de_mas: "invita a beber de más",
   sodio_hiponatremia: "sodio contra la hiponatremia",

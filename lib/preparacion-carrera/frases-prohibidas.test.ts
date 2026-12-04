@@ -174,3 +174,19 @@ describe("IA-04 · marcas comerciales: evadidas y las que faltaban en la lista",
     expect(claves(t)).toContain("marca_comercial");
   });
 });
+
+describe("la revisión del entrenador: ni que la hay ni que no (4-dic, VALIDACION-DATOS §14)", () => {
+  it.each([
+    "Tu entrenador ha revisado tu plan.",
+    "Lo he revisado yo.",
+    "Este plan llega sin revisar.",
+    "Te llega sin que lo haya revisado.",
+    "Borja lo revisa después.",
+    "Revisado por tu entrenador.",
+  ])("rechaza «%s»", (t) => {
+    expect(claves(t)).toContain("afirma_revision");
+  });
+  it.each(["Revisa tu material la víspera.", "Revisa el reglamento: manda la organización.", "Revisa la previsión el día antes."])("deja pasar «%s»", (t) => {
+    expect(claves(t)).not.toContain("afirma_revision");
+  });
+});
