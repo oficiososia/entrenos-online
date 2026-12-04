@@ -24,7 +24,7 @@ import * as React from "react";
 
 import { Badge } from "@/components/ui/badge";
 import { avisosDeCafeina, fmtHoraDelDiaD, TEXTO_DEL_DIA_D, textoDeLaOleada } from "@/lib/preparacion-carrera/dia-d";
-import { fmtDia, fmtDuracion, fmtFecha, fmtRango, fmtRangoDeRitmo, fmtReloj, textoDelEvento } from "@/lib/preparacion-carrera/informe";
+import { fmtDia, fmtDuracion, fmtFecha, fmtRango, fmtRangoDeRitmo, fmtTiempoFinal, textoDelEvento } from "@/lib/preparacion-carrera/informe";
 import { fmtDiferencia } from "@/lib/preparacion-carrera/luz";
 import { fmtEntre } from "@/lib/preparacion-carrera/rango";
 import { REGLAS_DE_NEOPRENO, TEXTO_DEL_NEOPRENO } from "@/lib/preparacion-carrera/material";
@@ -97,7 +97,7 @@ export function filasDeCifras(plan: PlanDelInforme, cifras: CifrasDelInforme, re
     { clave: "bebida", seccion: "nutricion", dato: "Bebida", valor: plan.bebida.banda ?? plan.bebida.motivo ?? "—", unidad: null, traza: plan.bebida, fuente: delTiempo, accion: null },
     { clave: "sodio", seccion: "nutricion", dato: "Sodio", valor: plan.sodio.banda ?? plan.sodio.motivo ?? "—", unidad: null, traza: plan.sodio, fuente: delTiempo, accion: null },
     { clave: "ritmo", seccion: "gestion", dato: "Ritmo", valor: plan.ritmo.tramos[0] ? fmtRangoDeRitmo(plan.ritmo.tramos[0].s_km) : (plan.ritmo.motivo ?? "—"), unidad: plan.ritmo.tramos[0] ? "/km" : null, traza: plan.ritmo, fuente: deLaMarca, accion: { tipo: "respuesta", clave: "marca_s" } },
-    { clave: "tiempo", seccion: "gestion", dato: "Tiempo final", valor: plan.ritmo.tiempo_s ? fmtEntre(fmtReloj(plan.ritmo.tiempo_s.rapido), fmtReloj(plan.ritmo.tiempo_s.lento)) : "—", unidad: null, traza: plan.ritmo, fuente: deLaMarca, accion: { tipo: "respuesta", clave: "tiempo_objetivo_min" } },
+    { clave: "tiempo", seccion: "gestion", dato: "Tiempo final", valor: plan.ritmo.tiempo_s ? fmtTiempoFinal(plan.ritmo.tiempo_s) : "—", unidad: null, traza: plan.ritmo, fuente: deLaMarca, accion: { tipo: "respuesta", clave: "tiempo_objetivo_min" } },
     { clave: "bici", seccion: "gestion", dato: "Bici", valor: plan.bici.aplica ? (plan.bici.pct_ftp ? fmtRango(plan.bici.pct_ftp, "% FTP") : "sin fijar") : "—", unidad: plan.bici.pct_ftp ? "% FTP" : null, traza: plan.bici, fuente: "—", accion: null },
     { clave: "afinamiento", seccion: "dias_previos", dato: "Afinamiento", valor: plan.afinamiento.dias ? fmtRango(plan.afinamiento.dias, "días") : "—", unidad: plan.afinamiento.dias ? "días" : null, traza: plan.afinamiento, fuente: "—", accion: null },
   ];

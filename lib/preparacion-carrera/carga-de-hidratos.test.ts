@@ -298,7 +298,7 @@ describe("la sección del informe (decisiones §7) y la calculadora del disposit
   });
 
   it("sube REGLAS_VERSION", () => {
-    expect(REGLAS_VERSION).toBe("pc-reglas-1.4");
+    expect(REGLAS_VERSION).toBe("pc-reglas-1.5");
   });
 });
 

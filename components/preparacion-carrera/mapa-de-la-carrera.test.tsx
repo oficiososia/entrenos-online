@@ -5,7 +5,10 @@ import { describe, expect, it } from "vitest";
 import { COLORES_DE_POSITRON, encuadre } from "@/lib/preparacion-carrera/mapa/base";
 import { ATRIBUCION_DEL_MAPA, planoParaPintar } from "@/lib/preparacion-carrera/mapa/plano";
 import type { LatLon } from "@/lib/preparacion-carrera/mapa/trazado";
+import { planDeRitmo } from "@/lib/preparacion-carrera/plan-de-ritmo";
+import { PARAMETROS_POR_DEFECTO } from "@/lib/preparacion-carrera/reglas";
 
+import { COLOR_DEL_TRAMO } from "./grafica-del-ritmo";
 import { MapaDeLaCarrera } from "./mapa-de-la-carrera";
 
 const IDA: LatLon[] = Array.from({ length: 61 }, (_, i) => [39 + i * 0.0009, 3]);
@@ -52,5 +55,22 @@ describe("el mapa del recorrido", () => {
   it("la leyenda de los puestos se puede quitar (la guía la lleva al pie)", () => {
     expect(html).toContain("con geles");
     expect(renderToStaticMarkup(<MapaDeLaCarrera plano={plano} titulo="x" leyendaDePuestos={false} />)).not.toContain("con geles");
+  });
+
+  it("con el plan de ritmo (la guía y el A4): la línea por tramos con sus colores, sus cortes, su etiqueta y la leyenda de la gráfica", () => {
+    // Sube del km 2 al 3 y baja del 3 al 4: tres o más tramos.
+    const plan = planDeRitmo({ perfil: Array.from({ length: 25 }, (_, i) => [i / 4, i / 4 > 2 && i / 4 <= 3 ? (i / 4 - 2) * 40 : i / 4 > 3 && i / 4 <= 4 ? 40 - (i / 4 - 3) * 40 : 0] as [number, number]), distancia_km: 6, objetivo_s: 1800, banda_s: 0 }, PARAMETROS_POR_DEFECTO);
+    expect(plan.tramos.length).toBeGreaterThanOrEqual(3);
+    const con = renderToStaticMarkup(<MapaDeLaCarrera plano={plano} titulo="Mapa" ritmo={{ plan, generica: true }} />);
+    expect(con.match(/data-pieza="tramo"/g)).toHaveLength(plan.tramos.length);
+    expect(con.match(/data-pieza="tramo-etiqueta"/g)).toHaveLength(plan.tramos.length);
+    expect(con.match(/data-pieza="corte"/g)).toHaveLength(plan.tramos.length - 1);
+    expect(con).toContain(COLOR_DEL_TRAMO.subida.trazo);
+    expect(con).toContain(COLOR_DEL_TRAMO.bajada.trazo);
+    expect(con).toContain("tramo que sube");
+    expect(con).toMatch(/[+−±]\d+ %/);
+    // Sin el plan, o en otro mapa que el de la carrera a pie, como siempre.
+    expect(html).not.toContain('data-pieza="tramo"');
+    expect(renderToStaticMarkup(<MapaDeLaCarrera plano={{ ...plano, clave: "bici" }} titulo="Mapa" ritmo={{ plan, generica: true }} />)).not.toContain('data-pieza="tramo"');
   });
 });

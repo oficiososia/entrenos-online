@@ -24,7 +24,7 @@ import { materialDelInforme } from "./material";
 import type { CifrasDelInforme, ClimaDelInforme, EntradaDelCatalogo, RespuestasDelFormulario } from "./modelo";
 import { CLAVES_DE_SECCION, tituloDe, type ClaveDeSeccion } from "./motor/secciones";
 import { planDelInforme, type ClaveDeEvento, type PlanDelInforme } from "./plan";
-import { fmtEntre, fmtReloj } from "./rango";
+import { fmtEntre, fmtTiempoFinal } from "./rango";
 import type { ProductoDelPlan } from "./productos";
 import { ATRIBUCION_USDA, cargaConMiPeso, PESO_DE_LA_CALCULADORA, type BandasDeLaCalculadora } from "./carga-de-hidratos";
 import {
@@ -65,15 +65,8 @@ export function fmtRangoDeRitmo(r: { rapido: number; lento: number }): string {
   return fmtEntre(fmtRitmo(r.rapido).replace(" /km", ""), fmtRitmo(r.lento).replace(" /km", ""), "/km");
 }
 
-/** La banda del plan, ± (s): «±1 min», «±30 s», «±1 min 30 s». */
-export function fmtMargen(segundos: number): string {
-  const t = Math.round(Math.abs(segundos));
-  const [m, s] = [Math.floor(t / 60), t % 60];
-  return `±${[m > 0 ? `${m} min` : "", s > 0 || m === 0 ? `${s} s` : ""].filter(Boolean).join(" ")}`;
-}
-
-/** Una hora de reloj: «1:05:30» o «45:10» (vive en `rango.ts`, que no importa nada; aquí, para los pintores de siempre). */
-export { fmtReloj } from "./rango";
+/** Una hora de reloj: «1:05:30» o «45:10»; y el tiempo final, «2:59–3:01» (viven en `rango.ts`, que no importa nada; aquí, para los pintores de siempre). */
+export { fmtReloj, fmtTiempoFinal } from "./rango";
 
 const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
 /** «2026-12-13» → «diciembre»; null sin fecha legible. */
@@ -244,13 +237,10 @@ export function marcadoresDelPlan(plan: PlanDelInforme, carrera: Pick<EntradaDel
   if (plan.afinamiento.dias) m.dias_afinamiento = fmtRango(plan.afinamiento.dias, "días");
   m.recorte_volumen = `${plan.afinamiento.recorte_volumen_pct} %`;
   if (plan.carga.aplica) m.horas_carga = plan.carga.horas_de_carga ? `${plan.carga.horas_de_carga} h` : fmtRango(plan.carga.horas, "h");
-  if (plan.ritmo.tiempo_s) m.tiempo_previsto = fmtEntre(fmtReloj(plan.ritmo.tiempo_s.rapido), fmtReloj(plan.ritmo.tiempo_s.lento));
+  // La meta CON el margen del plan (R7.banda_objetivo_s) ya dentro: el rango es la única forma de
+  // decirlo (QA 4-dic: «2:59:00–3:01:00 ±1 min»). No hay un `{{margen}}` aparte que lo repita.
+  if (plan.ritmo.tiempo_s) m.tiempo_previsto = fmtTiempoFinal(plan.ritmo.tiempo_s);
   if (plan.ritmo.tramos[0]) m.ritmo = fmtRangoDeRitmo(plan.ritmo.tramos[0].s_km);
-  // EL MARGEN DEL PLAN (R7.banda_objetivo_s): la meta ± esto. No confundir con `incertidumbre` (QA 2-dic, el v8 de Carla).
-  if (plan.ritmo.tiempo_s) {
-    const banda = Math.round((plan.ritmo.tiempo_s.lento - plan.ritmo.tiempo_s.rapido) / 2);
-    if (banda > 0) m.margen = fmtMargen(banda);
-  }
   // Lo que falla CUALQUIER predicción de maratón (Vickers 2016): no es el margen del plan.
   if (plan.ritmo.incertidumbre_min) m.incertidumbre = `±${plan.ritmo.incertidumbre_min} min`;
   if (plan.calor.aplica && plan.calor.desde_dia !== null) m.dia_calor = fmtDia(plan.calor.desde_dia);

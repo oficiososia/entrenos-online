@@ -328,6 +328,7 @@ export function MapaBase({
   margen = 24,
   con3d = false,
   llenaLaPantalla = false,
+  conZoom = false,
   alTocar,
   controles: Controles,
   etiqueta,
@@ -349,6 +350,8 @@ export function MapaBase({
    * desplaza), el dedo y la rueda siguen moviendo la página: el mapa se mueve con dos dedos y se acerca con Ctrl + rueda.
    */
   llenaLaPantalla?: boolean;
+  /** Los botones + y − también con el dedo (sin ratón solo salen si se pide: en el iPad, el plan de carrera de Nexo). */
+  conZoom?: boolean;
   /** Se tocó una línea `tocable` (la de más arriba), o `null` si se tocó donde no hay ninguna. */
   alTocar?: (toque: ToqueEnElMapa | null) => void;
   /** El componente que se pinta encima del mapa (el botón «3D», por ejemplo); recibe el estado en `c`. */
@@ -425,7 +428,7 @@ export function MapaBase({
         }
         if (interactivo) {
           m.touchZoomRotate.disableRotation();
-          if (window.matchMedia("(pointer: fine)").matches) m.addControl(new gl.NavigationControl({ showCompass: con3d }), "bottom-right");
+          if (conZoom || window.matchMedia("(pointer: fine)").matches) m.addControl(new gl.NavigationControl({ showCompass: con3d }), "bottom-right");
           m.on("dragstart", () => (movido = true));
           m.on("zoomstart", (e) => {
             if ((e as { originalEvent?: unknown }).originalEvent) movido = true;
@@ -472,7 +475,7 @@ export function MapaBase({
       setListo(false);
       setTresD(false);
     };
-  }, [cerca, sinWebgl, estilo, interactivo, con3d, llenaLaPantalla]);
+  }, [cerca, sinWebgl, estilo, interactivo, con3d, llenaLaPantalla, conZoom]);
 
   // Las capas.
   useEffect(() => {

@@ -217,7 +217,7 @@ const sinTildes = (s: string) => normalizado(s).normalize("NFD").replace(/[̀-ͯ
 
 /** Cualquier número en letras salvo «un/una/uno» (que también son artículos), sobre el texto sin tildes. */
 const NUMERO_EN_LETRAS =
-  /\b(?:cero|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|trece|catorce|quince|dieci[a-z]+|veinte|veinti[a-z]+|treinta|cuarenta|cincuenta|sesenta|setenta|ochenta|noventa|cien|ciento|[a-z]*cient[oa]s|quinient[oa]s|mil|millon(?:es)?|millar(?:es)?|docenas?|decenas?|centenar(?:es)?|doble|triple|cuadruple|zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|[a-z]+teen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|million|half|dozens?|twice|double)\b/g;
+  /\b(?:cero|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|trece|catorce|quince|dieci[a-z]+|veinte|veinti[a-z]+|treinta|cuarenta|cincuenta|sesenta|setenta|ochenta|noventa|cien|ciento|[a-z]*cient[oa]s|quinient[oa]s|mil|millon(?:es)?|millar(?:es)?|docenas?|decenas?|centenar(?:es)?|doble|triple|cuadruple|zero|one|two|three|four|five|six|seven|eight|nine|eleven|twelve|[a-z]+teen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|million|half|dozens?|twice|double)\b/g;
 
 /** Unidades de medida: con «un», «medio» o «un par de» delante, ya son una cantidad. */
 const UNIDAD_DE_MEDIDA =

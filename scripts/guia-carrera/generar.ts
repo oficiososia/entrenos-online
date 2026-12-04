@@ -30,6 +30,16 @@
  * ninguna IA. Entregarla (que conste en el historial) es «Entregar · PDF» en
  * `/competiciones/<id>`.
  *
+ * `--publicar` (con `--informe`, NUNCA con `--borrador`): EL ENLACE PÚBLICO (la
+ * 56, `publicar.ts`). Tras pintar la versión APROBADA, sube al bucket público
+ * `guias`, en rutas estables sin versión, `<entrenador>/<carrera>/guia.html` (la
+ * vista web del formato móvil, autocontenida, con «Descargar PDF»), `movil.pdf`
+ * y `a4.pdf`, e imprime sus URL y la de Nexo (`/preparar/guia/<entrenador>/<carrera>`).
+ * Pinta siempre los dos formatos; no admite `--con-dias` (el enlace dura y la
+ * cuenta atrás se quedaría vieja) ni `--altimetria`/`--mapa` (son de la pasada
+ * en seco). Es lo ÚNICO que escribe el script, y solo en Storage.
+ * `--despublicar` (con `--informe`): quita esos tres objetos, sin pintar nada.
+ *
  * `--borrador` (con `--informe`): pinta el BORRADOR abierto, con sus enmiendas,
  * para revisarlo antes de aprobar; con el entrenador y su QR, y SIEMPRE con la
  * marca «Borrador · sin aprobar · no repartir» (`estructuraDelBorradorDe`).
@@ -47,7 +57,7 @@
  *   npx tsx --env-file=.env.local --tsconfig scripts/eval/tsconfig.json scripts/guia-carrera/generar.ts \
  *     --informe=<id> [--borrador] [--entrenador="Club"] [--whatsapp=+34600000000] [--correo=hola@club.es] [--contacto="por privado"] [--formulario] [--con-dias] \
  *     [--gpx=<gpx oficial>] [--fotos=<carpeta>] [--formato=movil|a4|los-dos] [--salida=<carpeta>] \
- *     [--capturas=<carpeta>] [--sin-red]
+ *     [--capturas=<carpeta>] [--sin-red] [--publicar | --despublicar]
  *   `--altimetria=<perfiles.json>` toma el perfil y la línea de la pasada en seco de
  *   `scripts/catalogo/perfiles-de-desnivel.ts`, y `--mapa=<mapas.json>` la base de los
  *   mapas de esa misma pasada (para VER el diseño antes del `--apply`; con `--informe`
@@ -78,6 +88,7 @@ import { previsionDeLaSede } from "@/lib/preparacion-carrera/prevision-de-la-sed
 import { clienteDeServicio, estructuraDelCatalogo, estructuraDePrueba, leerGuiaAprobada, leerGuiaEnBorrador } from "./leer";
 import { pintarMapas, type PeticionDeMapa } from "./mapa";
 import { leerFotos } from "./recursos";
+import { despublicarLaGuia, destinoDeLaGuia, htmlParaPublicar, publicarLaGuia, type DestinoDeLaGuia } from "./publicar";
 import { carpetaPorDefecto, dentroDelRepo } from "./salida";
 
 const arg = (k: string) => process.argv.find((a) => a.startsWith(`--${k}=`))?.slice(k.length + 3);
@@ -161,6 +172,17 @@ async function main(): Promise<void> {
   }
   if (arg("formulario") !== undefined) throw new Error("--formulario ya no lleva el enlace: se arma de la dirección del entrenador en la base (pon solo --formulario)");
   if (bandera("borrador") && !informe) throw new Error("--borrador va con --informe=<id> (el borrador abierto de esa guía)");
+  const publicar = bandera("publicar");
+  const despublicar = bandera("despublicar");
+  if (publicar && despublicar) throw new Error("--publicar y --despublicar no van juntas");
+  if ((publicar || despublicar) && (!informe || bandera("borrador"))) {
+    throw new Error(`--${publicar ? "publicar" : "despublicar"} va con --informe=<id> y SIN --borrador: el enlace público es solo de la versión APROBADA`);
+  }
+  if (publicar) {
+    if (arg("formato") !== undefined && arg("formato") !== "los-dos") throw new Error("--publicar sube los dos PDF (móvil y A4): quita --formato");
+    if (bandera("con-dias")) throw new Error("--publicar no lleva «faltan N días»: el enlace dura y la cuenta atrás se quedaría vieja (quita --con-dias)");
+    for (const k of ["altimetria", "mapa"]) if (arg(k) !== undefined) throw new Error(`--${k} es de la pasada en seco (para ver el diseño): no se publica; aplícala al catálogo y publica sin ella`);
+  }
   const catalogo = arg("catalogo");
   if ([informe, fichero, catalogo].filter(Boolean).length !== 1) throw new Error("Uso: --informe=<id> (la guía aprobada), --catalogo=<id> (lo que saldría al regenerar) o --fichero=<json> (ver el diseño); mira la cabecera del script");
   const salida = resolve(arg("salida") ?? carpetaPorDefecto());
@@ -208,8 +230,15 @@ async function main(): Promise<void> {
   if (!foto) throw new Error("la estructura no trae la carrera (entradas.carrera)");
   console.log(`${foto.nombre} · ${foto.fecha ?? "sin fecha"} · tiempo ${estructura.cifras.clima?.origen ?? "sin datos"} · entorno ${estructura.entradas.entorno?.lugares.length ?? 0} lugares`);
 
-  // 2. Lo del pintado: la marca, el GPX y las fotos.
+  // El formulario del dueño: su nombre presenta la guía y su dirección es el primer tramo del enlace público.
   const delDueno = await elFormularioDe(coachId);
+  const destino: DestinoDeLaGuia | null = publicar || despublicar ? destinoDeLaGuia(coachId, delDueno, foto.clave) : null;
+  if (despublicar && destino) {
+    await despublicarLaGuia(destino);
+    return;
+  }
+
+  // 2. Lo del pintado: la marca, el GPX y las fotos.
   const formulario = bandera("formulario") ? enlaceDelFormulario(coachId, delDueno, foto.clave) : null;
   const porArgumento = arg("entrenador")?.trim() || null;
   const entrenador = marcaDelEntrenador(
@@ -244,6 +273,8 @@ async function main(): Promise<void> {
   const recursos = recursosDeLaGuia();
   const navegador = await chromium.launch({ args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
   const hechos: string[] = [];
+  const pdfs: Partial<Record<FormatoDeLaGuia, Uint8Array>> = {};
+  let htmlPublico: string | null = null;
   try {
     for (const formato of formatos) {
       const F = FORMATOS[formato];
@@ -262,13 +293,22 @@ async function main(): Promise<void> {
       );
       const base_ = join(salida, `guia-${clave}-${formato}`);
       writeFileSync(`${base_}.html`, html);
+      // `--publicar`: la vista WEB del móvil (el mismo pintor, `enNavegador`), con «Descargar PDF».
+      if (destino && formato === "movil") {
+        const web = htmlDeLaGuia(
+          { guia, formato, mapas: { alrededores: dataUri(alrededores) }, marcaDePrueba, atribucionDelTiempo: guia.tiempo.origen === "prevision" ? ATRIBUCION_OPEN_METEO : null, enNavegador: true },
+          recursos,
+        );
+        htmlPublico = htmlParaPublicar(web, destino, entrenador.nombre);
+        writeFileSync(`${base_}-publica.html`, htmlPublico);
+      }
 
       const pagina = await navegador.newPage({ viewport: { width: F.px, height: Math.round((F.alto_mm / 25.4) * 96) }, deviceScaleFactor: formato === "movil" ? 2 : 1.5 });
       await pagina.setContent(html, { waitUntil: "load" });
       await pagina.evaluate(() => document.fonts.ready);
       const desbordadas = (await pagina.evaluate(HOJAS_QUE_DESBORDAN_JS)) as Array<{ hoja: string | null; sobra: number }>;
       for (const d of desbordadas) console.warn(`  ! ${formato}: la hoja «${d.hoja}» desborda ${d.sobra} px`);
-      await pagina.pdf({ path: `${base_}.pdf`, width: `${F.ancho_mm}mm`, height: `${F.alto_mm}mm`, printBackground: true, margin: { top: "0", right: "0", bottom: "0", left: "0" } });
+      pdfs[formato] = await pagina.pdf({ path: `${base_}.pdf`, width: `${F.ancho_mm}mm`, height: `${F.alto_mm}mm`, printBackground: true, margin: { top: "0", right: "0", bottom: "0", left: "0" } });
       hechos.push(`${base_}.pdf`);
 
       const capturas = arg("capturas");
@@ -286,6 +326,11 @@ async function main(): Promise<void> {
     await navegador.close();
   }
   console.log(`\n${hechos.map((h) => `→ ${h}`).join("\n")}`);
+  if (destino) {
+    if (marcaDePrueba) throw new Error("--publicar: la guía lleva una marca de prueba; no se publica");
+    if (!htmlPublico || !pdfs.movil || !pdfs.a4) throw new Error("--publicar: falta el HTML o uno de los PDF; no se sube nada");
+    await publicarLaGuia(destino, { html: htmlPublico, movil: pdfs.movil, a4: pdfs.a4 });
+  }
   if (informe && bandera("borrador")) console.log(`\nEs un borrador: apruébalo en /competiciones/${informe} y vuelve a pintarlo sin --borrador para repartirlo.`);
   else if (informe) console.log(`\nPara que conste como entregada: «Entregar · PDF» en /competiciones/${informe}.`);
 }

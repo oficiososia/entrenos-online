@@ -34,7 +34,7 @@ import { VERSION_CASILLA_CONDICIONES_AUTO, VERSIONES_CASILLA_PUBLICA } from "@/l
 import MUESTRAS from "../carreras-de-muestra.json";
 import ENTORNO from "../entorno-de-muestra.json";
 import { firmarAlRecibir } from "../firma-al-recibir";
-import { informeDeFila, TEXTO_SIN_REVISAR } from "../modelo";
+import { informeDeFila, lineaDeLaAutoria } from "../modelo";
 import { abrirAlRecibir, DEPENDENCIAS_AL_RECIBIR, generarYEntregar } from "./al-recibir";
 import type { Redactor } from "./redaccion";
 import type { ClienteDelServidor, Dependencias } from "./servidor";
@@ -248,10 +248,13 @@ describe("«Generar y entregar al recibir», de punta a punta (IA de mentira, ba
     expect(secciones.find((s) => s.clave === "resumen")).toMatchObject({ origen: "ia", texto: TEXTO_BUENO });
     expect(JSON.stringify(secciones)).not.toContain("250 g");
     expect(secciones.find((s) => s.clave === "nutricion")?.origen).not.toBe("ia");
-    // El pintor de Nexo (el mismo del PDF): la línea de «sin revisar», el aviso de la IA y NINGUNA firma del entrenador.
+    // El pintor de Nexo (el mismo del PDF): al final, UNA línea con lo automático y la IA (4-dic); NINGUNA firma del entrenador; arriba, nada de eso.
     const html = renderToStaticMarkup(<InformeImpreso informe={informe} entrenador="Borja Langarica Gines" />);
-    expect(html).toContain(TEXTO_SIN_REVISAR);
-    expect(html).toContain("Parte del texto lo ha redactado una IA");
+    const linea = lineaDeLaAutoria({ sinRevisar: true, conIa: true, entrenador: "Borja Langarica Gines" })!;
+    expect(html).toContain(linea);
+    expect(html).toContain("parte del texto lo redacta una IA");
+    expect(html.indexOf(linea)).toBeGreaterThan(html.indexOf("data-k="));
+    expect(html).not.toContain("aún no lo ha revisado");
     expect(html).not.toContain("Lo he revisado y aprobado yo");
   });
 

@@ -65,7 +65,7 @@ export async function leerCatalogo(
       return consulta.order("fecha", { ascending: true, nullsFirst: false }).order("clave");
     });
     if (error) {
-      if (!esSinActivar(error)) console.error("[preparacion.catalogo.leer]", error.code, error.message);
+      if (!esSinActivar(error)) console.error("[preparacion.catalogo.leer]", error.code ?? ""); // solo el código: el mensaje de la base puede llevar lo que llegó (NX-11, G-01)
       return { ok: false, sinActivar: esSinActivar(error) };
     }
     return { ok: true, datos: ((data ?? []) as Array<Record<string, unknown>>).map(entradaDelCatalogoDeFila) };
@@ -83,7 +83,7 @@ export async function leerEntradaDelCatalogo(
   try {
     const { data, error } = await conLogistica((columnas) => cliente.from(TABLAS_PREPARAR.catalogo).select(columnas).eq("id", id).maybeSingle());
     if (error) {
-      if (!esSinActivar(error)) console.error("[preparacion.catalogo.una]", error.code, error.message);
+      if (!esSinActivar(error)) console.error("[preparacion.catalogo.una]", error.code ?? ""); // solo el código: el mensaje de la base puede llevar lo que llegó (NX-11, G-01)
       return { ok: false, sinActivar: esSinActivar(error) };
     }
     return { ok: true, datos: data ? entradaDelCatalogoDeFila(data as Record<string, unknown>) : null };
@@ -108,7 +108,7 @@ export async function leerEntradaPorClave(
       cliente.from(TABLAS_PREPARAR.catalogo).select(columnas).eq("clave", clave).gte("fecha", hoy).order("fecha", { ascending: true }).limit(1),
     );
     if (error) {
-      if (!esSinActivar(error)) console.error("[preparacion.catalogo.clave]", error.code, error.message);
+      if (!esSinActivar(error)) console.error("[preparacion.catalogo.clave]", error.code ?? ""); // solo el código: el mensaje de la base puede llevar lo que llegó (NX-11, G-01)
       return { ok: false, sinActivar: esSinActivar(error) };
     }
     const fila = ((data ?? []) as Array<Record<string, unknown>>)[0];

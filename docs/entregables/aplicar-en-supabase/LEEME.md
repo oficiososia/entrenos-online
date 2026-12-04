@@ -490,6 +490,14 @@ Pega UNO A UNO, en este orden, y comprueba que cada uno acaba sin error antes de
    **`55b-programador-aviso-listo.sql`: SOLO al activar el correo** (pg_cron + pg_net + dos secretos en Vault; pasos
    en su cabecera y en `docs/legal/preparar-carrera/VALIDACION-DATOS.md` §16.4). Legal: VALIDACION-DATOS §16.
 
+56. `56-guias-publicas.sql` — EL ENLACE PÚBLICO DE LA GUÍA (4-dic). Crea el bucket de Storage PÚBLICO `guias` (15 MB,
+   solo `text/html` y `application/pdf`), SIN ninguna política: solo escribe el `service_role` (el script
+   `scripts/guia-carrera/generar.ts --publicar`/`--despublicar`); leer va por `/storage/v1/object/public/…`. Nexo sirve
+   `guia.html` en `/preparar/guia/<dirección>/<carrera>` con su CSP. Sin `drop`: vale el MCP o el SQL Editor; se puede
+   pegar dos veces (`on conflict do nothing`). Independiente de las demás; **antes del primer `--publicar`**. Copia
+   idéntica: `supabase/migrations/20261204100000_guias_publicas.sql`; probada en PGlite
+   (`lib/preparacion-carrera/migracion-guias-publicas.test.ts`).
+
 Ya aplicada (no repetir): `20261108130000_metas_mensuales_grupo.sql` (metas mensuales).
 
 Después: desplegar la app del entrenador (`entrenos-online`) — el cron que OTORGA las insignias vive ahí.

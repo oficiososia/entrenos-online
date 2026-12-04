@@ -42,6 +42,7 @@ import {
   REGLAS_VERSION,
   ritmoDeCarrera,
   sumarDias,
+  tiradaLarga,
   type AclimatacionAlCalor,
   type Afinamiento,
   type BandaConTraza,
@@ -58,6 +59,7 @@ import {
   type HidratosEnCarrera,
   type IdDeRegla,
   type RitmoDeCarrera,
+  type TiradaLarga,
 } from "./reglas";
 import { calentamientoDelPlan, type Calentamiento } from "./calentamiento";
 import { cargaDeHidratos, comidaPrevia, nivelDeCarga, type CargaDeHidratos, type ComidaPrevia } from "./carga-de-hidratos";
@@ -110,6 +112,8 @@ export const CLAVES_DE_AVISO = [
   "llevar_hidratos_propios",
   "fecha_pasada",
   "sin_coordenadas",
+  /** pc-reglas-1.5 (R8): su sesión más larga se queda corta para el tiempo previsto. */
+  "tirada_larga_corta",
 ] as const;
 export type ClaveDeAviso = (typeof CLAVES_DE_AVISO)[number];
 
@@ -150,6 +154,8 @@ export interface PlanDelInforme {
   calentamiento?: Calentamiento | null;
   /** Después de meta (R13, 3-dic): la línea y dos ideas, solo a adultos. Las versiones de antes no lo traen. */
   despues_de_meta?: DespuesDeMeta;
+  /** Su sesión más larga contra el tiempo previsto (R8, pc-reglas-1.5): solo un aviso. Las versiones de antes no lo traen. */
+  tirada_larga?: TiradaLarga;
 }
 
 /**
@@ -240,6 +246,7 @@ export function planDelInforme(e: EntradaDeLasReglas, productos: Record<string, 
   const T = duracion.min;
   const hidratos = hidratosEnCarrera(T, e, P);
   const intestino = entrenarElIntestino(hidratos, e.respuestas, P, faltan);
+  const tirada_larga = tiradaLarga(e, T, ritmo, P);
   // R4 antes que R3: la carga acaba 2 h antes de la comida previa (carga-de-hidratos.ts).
   const comida = comidaPrevia(T, deSuSalida, P, nivelDeCarga(e.respuestas, P).nivel);
   const carga = cargaDeHidratos(T, deSuSalida, P, comida);
@@ -288,6 +295,7 @@ export function planDelInforme(e: EntradaDeLasReglas, productos: Record<string, 
     plan_b,
     calentamiento,
     despues_de_meta,
+    tirada_larga,
   };
   plan.calendario = calendarioDelPlan(plan, e.fecha);
   plan.avisos = avisosDelPlan(plan, e);
@@ -308,6 +316,7 @@ function avisosDelPlan(p: PlanDelInforme, e: EntradaDeLasReglas): ClaveDeAviso[]
   if (!p.avituallamientos.publicados) a.push("sin_puestos_publicados");
   if (p.avituallamientos.llevar_propio) a.push("llevar_hidratos_propios");
   if (p.dias_hasta_la_carrera !== null && p.dias_hasta_la_carrera < 0) a.push("fecha_pasada");
+  if (p.tirada_larga?.corta) a.push("tirada_larga_corta");
   return a;
 }
 

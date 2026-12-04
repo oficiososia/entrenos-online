@@ -395,15 +395,19 @@ describe("el margen del plan: solo el suyo", () => {
   const GRABADA_V8 =
     "Mantén un ritmo regular de {{ritmo}} desde el inicio, sin dejarte llevar por la salida, contando con un margen de {{incertidumbre}} sobre el tiempo previsto. En los últimos kilómetros puede soplar viento de cara, así que no te asustes si el ritmo cae algo ahí.";
 
-  it("el marcador del margen existe y es el del plan (±1 min), no el error de la predicción", () => {
+  // QA 4-dic (la media de Sevilla, «2:59:00–3:01:00 ±1 min»): el margen del plan se dice UNA vez,
+  // dentro del rango de la meta. Ya no hay un `{{margen}}` aparte que lo repita.
+  it("no hay marcador de margen: la meta es un rango que ya lo lleva; la incertidumbre de la predicción, aparte", () => {
     const m = marcadoresDe(PERSONAL);
-    expect(m.margen).toBe("±1 min");
+    expect(m.margen).toBeUndefined();
+    expect(m.tiempo_previsto).toMatch(/^\d+:\d{2}–\d+:\d{2}$/);
     expect(m.incertidumbre).toBe("±15 min");
   });
 
   it("la petición dice qué es cada uno", () => {
     const p = peticionDeLaRedaccion(PERSONAL, PERSONAL.entradas_ia);
-    expect(p.prompt).toMatch(/\{\{margen\}\} = ±1 min \(el margen de tu plan/);
+    expect(p.prompt).not.toContain("{{margen}}");
+    expect(p.prompt).toMatch(/\{\{tiempo_previsto\}\} = \S+ \(tu meta, un rango que YA lleva el margen de tu plan: no le añadas ningún margen/);
     expect(p.prompt).toMatch(/\{\{incertidumbre\}\} = ±15 min \(lo que falla cualquier predicción.*NO es el margen/);
   });
 
@@ -413,13 +417,53 @@ describe("el margen del plan: solo el suyo", () => {
     expect(r.secciones.find((s) => s.clave === "gestion")!.origen).toBe("reglas");
   });
 
-  it("con el margen del plan, pasa; y la regla «cualquier predicción falla ±15 min» sigue valiendo", () => {
-    const r = aplicarRedaccion(textosPorReglas(PERSONAL), { gestion: GRABADA_V8.replace("{{incertidumbre}}", "{{margen}}") }, PERSONAL);
+  it("con la meta como rango, pasa; un {{margen}} ya no existe; y la regla «cualquier predicción falla ±15 min» sigue valiendo", () => {
+    const comoRango = GRABADA_V8.replace("contando con un margen de {{incertidumbre}} sobre el tiempo previsto", "para llegar en {{tiempo_previsto}}");
+    const r = aplicarRedaccion(textosPorReglas(PERSONAL), { gestion: comoRango }, PERSONAL);
     expect(r.rechazos.gestion).toBeUndefined();
-    expect(r.secciones.find((s) => s.clave === "gestion")!.texto).toContain("margen de ±1 min sobre el tiempo previsto");
+    expect(r.secciones.find((s) => s.clave === "gestion")!.texto).toContain(`para llegar en ${marcadoresDe(PERSONAL).tiempo_previsto}`);
+    const conMargen = aplicarRedaccion(textosPorReglas(PERSONAL), { gestion: GRABADA_V8.replace("{{incertidumbre}}", "{{margen}}") }, PERSONAL);
+    expect(conMargen.rechazos.gestion).toContain("marcador_desconocido");
     const reglas = textosPorReglas(PERSONAL).find((s) => s.clave === "gestion")!.texto;
     expect(reglas).toContain("cualquier predicción falla ±15 min");
     expect(margenSinFuente(reglas, PERSONAL.cifras)).toBeNull();
     expect(margenSinFuente("Tienes una horquilla de 5 minutos.", PERSONAL.cifras)).toContain("5 minutos");
+  });
+});
+
+describe("lo que ya tolera y la sesión larga (pc-reglas-1.5)", () => {
+  const media = { ...carrera("maraton-sevilla"), distancia: "half_marathon" };
+  const conRespuestas = (respuestas: RespuestasDelFormulario, hoy = "2027-01-10") => prepararCifras(entradas({ carrera: media, respuestas, hoy }));
+  const texto = (b: ReturnType<typeof prepararCifras>, clave: string) => textosPorReglas(b).find((x) => x.clave === clave)!.texto;
+
+  it("la línea de lo tolerado: su techo de ese día y, con semanas por delante, cuánto entrenarlo", () => {
+    const b = conRespuestas({ tiempo_objetivo_min: 120, hidratos_entreno_g_h: "hasta_30" });
+    expect(b.cifras.plan!.hidratos.g_h).toEqual({ min: 30, max: 45 });
+    expect(texto(b, "nutricion")).toContain("Has entrenado hasta 30 g/h: el día de la carrera, como mucho 45 g/h. Si quieres llegar a 60 g/h, entrénalo 2 semanas en tus sesiones largas.");
+    const nunca = conRespuestas({ tiempo_objetivo_min: 120, hidratos_entreno_g_h: "nunca" });
+    expect(texto(nunca, "nutricion")).toContain("Aún no tomas hidratos en tus entrenos: el día de la carrera, como mucho 30 g/h. Si quieres llegar a 60 g/h, entrénalo 3 semanas");
+  });
+
+  it("a una semana ya no ofrece subir", () => {
+    const b = conRespuestas({ tiempo_objetivo_min: 120, hidratos_entreno_g_h: "hasta_30" }, "2027-02-14");
+    expect(texto(b, "nutricion")).toContain("como mucho 45 g/h. Para subir más ya no da tiempo antes de la carrera.");
+    expect(texto(b, "nutricion")).not.toContain("Si quieres llegar");
+  });
+
+  it("la sesión larga corta da el aviso (clave y línea), sin mover el plan de ritmo", () => {
+    const corta = conRespuestas({ tiempo_objetivo_min: 120, sesion_larga_min: "menos_de_60" });
+    const larga = conRespuestas({ tiempo_objetivo_min: 120, sesion_larga_min: "60_a_120" });
+    expect(corta.cifras.plan!.avisos).toContain("tirada_larga_corta");
+    expect(larga.cifras.plan!.avisos).not.toContain("tirada_larga_corta");
+    expect(texto(corta, "gestion")).toMatch(/Tu sesión más larga se queda corta para el tiempo que prevés: no pasa de 1 h y prevés unas 2 h de carrera\. Sal en la mitad lenta de tu rango \(\d:\d{2}–\d:\d{2} \/km\) y guarda fuerzas para el final\./);
+    expect(texto(larga, "gestion")).not.toContain("sesión más larga");
+    expect(corta.cifras.plan!.ritmo.tiempo_s).toEqual(larga.cifras.plan!.ritmo.tiempo_s);
+  });
+
+  it("rendimiento, no salud: pasan el validador y no hablan de síntomas ni de médicos", () => {
+    const b = conRespuestas({ tiempo_objetivo_min: 120, hidratos_entreno_g_h: "nunca", sesion_larga_min: "menos_de_60" });
+    for (const s of textosPorReglas(b)) expect(buscarFrasesProhibidas(s.texto, contextoDelValidador(b.cifras)), `${s.clave}: ${s.texto}`).toEqual([]);
+    const lineas = `${texto(b, "nutricion")} ${texto(b, "gestion")}`;
+    expect(lineas).not.toMatch(/síntoma|molestia|médic|riesgo|lesi|diarrea|náusea|pájara/i);
   });
 });

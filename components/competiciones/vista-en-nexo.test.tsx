@@ -31,8 +31,10 @@ describe("la pestaña «Nexo»: el pintor de Nexo en un teléfono de 375 px", ()
 
   it("es el pintor de Nexo: lo oculto no sale, lo visible sí", () => {
     const { dentro } = montar();
-    for (const k of ["dia_d", "gestion"]) expect(dentro.textContent).not.toContain(secciones.find((x) => x.clave === k)!.texto);
-    expect(dentro.textContent).toContain(secciones.find((x) => x.clave === "resumen")!.texto);
-    expect(dentro.textContent).toContain("Antes de usar este informe");
+    // El pintor pega cada cifra a su unidad con un espacio duro (`unidadesPegadas`): se compara con el de siempre.
+    const texto = (dentro.textContent ?? "").replace(/\u00a0/g, " ");
+    for (const k of ["dia_d", "gestion"]) expect(texto).not.toContain(secciones.find((x) => x.clave === k)!.texto);
+    expect(texto).toContain(secciones.find((x) => x.clave === "resumen")!.texto);
+    expect(texto).toContain("Antes de usar este informe");
   });
 });

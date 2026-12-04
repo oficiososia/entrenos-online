@@ -1411,17 +1411,24 @@ function MapaDelTramo({
   plano,
   formato,
   leyendaDePuestos = false,
+  ritmo = null,
 }: {
   plano: PlanoParaPintar;
   formato: FormatoDeLaGuia;
   /** Con un solo mapa y un solo perfil, la leyenda de los puestos va con la del mapa (una fila menos en la hoja). */
   leyendaDePuestos?: boolean;
+  /** El plan de ritmo: la línea de la carrera a pie, por tramos (encargo del dueño, 4-dic). */
+  ritmo?: GuiaDeCarrera["recorrido"]["ritmo"];
 }) {
   // Los nombres de la salida y la meta van en la leyenda (rediseño 2-dic: en el mapa, solo
   // SALIDA y META, compactas): en el móvil parten en dos o tres líneas, que el dibujo cede.
   const conNombres = formato !== "a4" && plano.extremos.some((e) => e.nombre);
+  // Con los tramos del ritmo, su leyenda (la de la gráfica) es una o dos filas más al pie: el dibujo las cede.
+  const conLeyendaDelRitmo =
+    !!ritmo?.aplica && plano.clave === "carrera" && (plano.vueltas ?? 1) === 1 &&
+    (new Set(ritmo.tramos.map((t) => t.tipo)).size > 1 || ritmo.tramos.some((t) => t.viento && t.viento !== "flojo"));
   const altoMaximo =
-    (plano.clave === "salida_meta" ? 290 : formato === "a4" ? 305 : 300) - (conNombres ? 36 : 0);
+    (plano.clave === "salida_meta" ? 290 : formato === "a4" ? 305 : 300) - (conNombres ? 36 : 0) - (conLeyendaDelRitmo ? (formato === "a4" ? 24 : 38) : 0);
   return (
     <div
       className="mapa-tramo"
@@ -1435,6 +1442,7 @@ function MapaDelTramo({
         plano={plano}
         titulo={tituloDelPlano(plano)}
         leyendaDePuestos={leyendaDePuestos}
+        ritmo={ritmo ? { plan: ritmo, generica: true } : null}
       />
     </div>
   );
@@ -1550,7 +1558,7 @@ function HojaRecorrido({
           </div>
         )}
         {sueltos.map((m) => (
-          <MapaDelTramo key={m.clave} plano={m} formato={formato} />
+          <MapaDelTramo key={m.clave} plano={m} formato={formato} ritmo={r.ritmo} />
         ))}
         {r.perfiles.map((p) => {
           const m = mapaDe(p.tramo);
@@ -1569,6 +1577,7 @@ function HojaRecorrido({
                     plano={m}
                     formato={formato}
                     leyendaDePuestos={leyendaEnElMapa}
+                    ritmo={r.ritmo}
                   />
                 ) : null
               }

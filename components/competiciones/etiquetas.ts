@@ -132,6 +132,7 @@ export const AVISO: Record<ClaveDeAviso, string> = {
   llevar_hidratos_propios: "llevar hidratos propios",
   fecha_pasada: "la fecha ya pasó",
   sin_coordenadas: "sin coordenadas de la salida",
+  tirada_larga_corta: "sesión larga corta para el tiempo previsto",
 };
 
 /** Por qué no hay rango de ritmo (`plan.ritmo.motivo`, R7). */
@@ -293,6 +294,10 @@ export const PARAMETRO: Readonly<Record<string, string>> = {
   "R1.techo_absoluto_gh": "Techo absoluto (g/h)",
   "R1.techo_sin_intestino_gh": "Techo sin el intestino entrenado (g/h)",
   "R1.carrera_a_pie_tope_inicial_gh": "Tope inicial en la carrera a pie (g/h)",
+  "R1.escalon_sobre_lo_tolerado_gh": "Escalón sobre lo que ya toma (g/h)",
+  "R1.techo_minimo_sin_practica_gh": "Techo mínimo sin práctica (g/h)",
+  "R2.subida_por_semana_gh": "Entrenar el intestino: subida por semana (g/h)",
+  "R2.dias_sin_estrenar": "Días finales sin estrenar nada",
   "R3.umbral_min": "Carga: solo por encima de (min)",
   "R3.corte_min": "Carga: 48 h por encima de (min)",
   "R3.horas_hasta_corte": "Carga hasta el corte (h)",
@@ -315,6 +320,7 @@ export const PARAMETRO: Readonly<Record<string, string>> = {
   "R8.plan_b_control_km": "Plan B: km de control",
   "R8.plan_b_caida_s_km": "Plan B: caída de ritmo (s/km)",
   "R8.plan_b_muro_desde_km": "Plan B: el muro desde el km",
+  "R8.tirada_larga_min_pct": "Sesión larga corta por debajo del (% del tiempo previsto)",
   "R9.iv_max": "Índice de variabilidad máximo",
   "R9.primer_km_mas_lento_pct": "Primer km a pie más lento (%)",
   "R10.d2_ritmo_minimo_s": "Previsión D-2: cambio de tiempo previsto que cuenta (s)",

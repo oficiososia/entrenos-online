@@ -8,7 +8,9 @@ import { ATRIBUCION_OPEN_METEO } from "@/lib/meteo/open-meteo";
 import { esUuid } from "@/lib/grupo-chat/validar";
 import { politicaPrivacidadUrl } from "@/lib/intervals/oauth";
 import { todayIso } from "@/lib/periodization/utils";
+import { leerFormularioDelEntrenador } from "@/lib/preparacion-carrera/formulario-del-entrenador";
 import { nombreVisibleDelEntrenador } from "@/lib/preparacion-carrera/guia-carrera";
+import { enlaceDeLaGuiaSiEstaPublicada } from "@/lib/preparacion-carrera/guia-publica";
 import { leerMapasDeLaFila } from "@/lib/preparacion-carrera/mapa/mapa-base-queries";
 import { entregadaSinRevisar, versionVigente } from "@/lib/preparacion-carrera/motor/ciclo";
 import { leerExpediente, leerVersion, type VersionEntera } from "@/lib/preparacion-carrera/motor/queries";
@@ -26,7 +28,8 @@ import { createClient } from "@/lib/supabase/server";
  *
  * UNA GUÍA no es un informe en A4: se imprime y se entrega con su pintor
  * (`GuiaCarrera`, el mismo HTML que la vista previa de la revisión y que el
- * PDF del script), en móvil o A4 (`imprimir-la-guia.tsx`).
+ * PDF del script), en móvil o A4 (`imprimir-la-guia.tsx`). Si está publicada
+ * (la 56, `generar.ts --publicar`), con «Copiar enlace público».
  */
 
 export default async function ImprimirPage({ params }: { params: Promise<{ id: string }> }) {
@@ -47,9 +50,17 @@ export default async function ImprimirPage({ params }: { params: Promise<{ id: s
   if (!version || !final || !carrera) return <Aviso texto="La versión aprobada no se pudo leer." id={id} />;
   const entregado = x.entregas.some((e) => e.version_n === vigente.n && e.canal === "pdf" && e.resultado === "ok");
   if (x.expediente.tipo === "guia") {
+    // (56) El enlace público, solo si la guía está de verdad en el bucket: el botón no copia un 404.
+    const formulario = await leerFormularioDelEntrenador(supabase, x.expediente.coach_id);
+    const enlacePublico = await enlaceDeLaGuiaSiEstaPublicada({
+      nexo: process.env.NEXT_PUBLIC_ATHLETE_APP_URL,
+      supabase: process.env.NEXT_PUBLIC_SUPABASE_URL,
+      entrenador: formulario?.slug,
+      clave: carrera.clave,
+    });
     return (
       <div className="mx-auto flex w-full max-w-[1000px] flex-col gap-4 px-4 py-4 sm:px-6">
-        <ImprimirLaGuia informeId={id} n={vigente.n} entregado={entregado} />
+        <ImprimirLaGuia informeId={id} n={vigente.n} entregado={entregado} enlacePublico={enlacePublico} />
       </div>
     );
   }
@@ -70,7 +81,7 @@ export default async function ImprimirPage({ params }: { params: Promise<{ id: s
           respuestas: final.entradas.respuestas ?? {},
           version: vigente.n,
           fecha: version.aprobada_at?.slice(0, 10) ?? null,
-          // (52) La entregó el sistema al recibir: sin su firma, con la línea de «sin revisar».
+          // (52) La entregó el sistema al recibir: sin su firma; en su sitio, la línea de `lineaDeLaAutoria` (4-dic).
           sinRevisar: entregadaSinRevisar(vigente),
           hoy: version.aprobada_at?.slice(0, 10) ?? todayIso(),
           para: d.tipo === "atleta" || d.tipo === "externo" ? d.nombre : null,

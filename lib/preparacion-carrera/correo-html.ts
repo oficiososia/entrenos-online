@@ -20,6 +20,7 @@
 import { correoDeEntrega, correoDeEntregaDeLaGuia, type Correo, type DatosDelCorreo, type TipoDeCorreo } from "./correo";
 import { fotosDeLaCarrera } from "./fotos-de-la-guia";
 import type { FotoDeLaGuia } from "./guia-carrera";
+import { rutaDeLaGuiaPublica } from "./guia-publica";
 import { fmtFecha } from "./informe";
 import { rutaDelFormularioPublico, type FotoDeLaCarrera, type SeccionDelInforme } from "./modelo";
 import { distanciaDeLaCarrera } from "./motor/redaccion";
@@ -336,11 +337,16 @@ export function correoDeEntregaParaVer(o: DatosParaVer & { fechaD7: string | nul
   return { de: `${responsable} <{dirección del dominio, DU-03}>`, para: c.para, asunto: c.asunto, html, texto };
 }
 
-/** El correo de entrega de la GUÍA (`correoDeEntregaDeLaGuia`) a quien la pide por correo: misma plantilla, otro texto. */
+/**
+ * El correo de entrega de la GUÍA (`correoDeEntregaDeLaGuia`) a quien la pide por correo: misma plantilla, otro texto.
+ * El enlace es el PÚBLICO de la guía (la 56, `rutaDeLaGuiaPublica`): `/preparar/guia/<dirección>/<carrera>`;
+ * sin dirección del entrenador, la dirección entre llaves (como lo demás que la app no sabe).
+ */
 export function correoDeLaGuiaParaVer(o: DatosParaVer): CorreoParaVer {
   const responsable = o.responsable?.trim() || "{RESPONSABLE}";
   const d = datosDelCorreo(o, responsable);
-  const c = correoDeEntregaDeLaGuia(d, `${o.base.replace(/\/$/, "")}/preparar/guia/{enlace}`);
+  const ruta = rutaDeLaGuiaPublica(o.entrenador, o.carrera.clave) ?? `/preparar/guia/{dirección}/${o.carrera.clave}`;
+  const c = correoDeEntregaDeLaGuia(d, `${o.base.replace(/\/$/, "")}${ruta}`);
   const { texto, html } = correoCompuesto(c, { responsable }, presentacionDeLaGuia({ ...o, responsable: o.responsable?.trim() || null }));
   return { de: `${responsable} <{dirección del dominio, DU-03}>`, para: c.para, asunto: c.asunto, html, texto };
 }

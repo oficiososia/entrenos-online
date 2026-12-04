@@ -600,13 +600,25 @@ export interface InformeDeCarrera {
   /**
    * (52) Lo que tiene delante lo ENTREGÓ EL SISTEMA al recibir su petición
    * pública («Generar y entregar al recibir»), sin que su entrenador lo haya
-   * revisado: en vez de su firma, `TEXTO_SIN_REVISAR`. Solo `true` cuando lo es.
+   * revisado: en vez de su firma, la línea del cierre (`lineaDeLaAutoria`). Solo `true` cuando lo es.
    */
   sin_revisar?: boolean;
 }
 
-/** (52) La línea que sustituye a la firma del entrenador en un plan entregado sin revisar (VALIDACION-DATOS §14; TEXTOS §2.4). */
-export const TEXTO_SIN_REVISAR = "Este plan se ha generado automáticamente y tu entrenador aún no lo ha revisado.";
+/**
+ * (52; 4-dic) LA LÍNEA DEL CIERRE que dice cómo se hizo el plan (VALIDACION-DATOS §14, nota del 4-dic;
+ * TEXTOS §2.4 y §4.2): va AL FINAL, donde iría la firma del entrenador, nunca arriba ni antes de las
+ * cifras. Sin revisar (lo entregó el sistema), ocupa el sitio de la firma y dice las dos cosas, en
+ * positivo: que es automático y, si la hay, que parte del texto lo redacta una IA (RIA 50.1); y que
+ * él puede mandar otra versión. Revisado, solo la IA, junto a su firma. Sin IA ni nada que decir, `null`.
+ * Nunca insinúa que él lo ha revisado. La usan el pintor de Nexo (`informe-impreso.tsx`), su página
+ * y el A4 del entrenador (`informe-carrera.tsx`).
+ */
+export function lineaDeLaAutoria({ sinRevisar, conIa, entrenador }: { sinRevisar: boolean; conIa: boolean; entrenador: string | null }): string | null {
+  const como = conIa ? "parte del texto lo redacta una IA sobre cifras calculadas con reglas" : "el texto y las cifras salen de reglas fijas";
+  if (sinRevisar) return `Plan generado automáticamente a partir de tus respuestas; ${como}. ${entrenador ?? "Tu entrenador"} puede revisarlo y mandarte una versión nueva a esta misma página.`;
+  return conIa ? "Parte del texto lo redacta una IA sobre cifras calculadas con reglas." : null;
+}
 
 export const COLUMNAS_INFORME =
   "id, athlete_id, peticion_id, catalogo_id, carrera_id, fecha_carrera, version, estado, entradas, cifras, secciones, " +

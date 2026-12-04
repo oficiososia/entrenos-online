@@ -36,7 +36,8 @@ import { textoDelPlanB } from "../estrategia-de-ritmo";
 import { ponerMarcadores, validarTextoDeIa, MARCADOR, type ContextoDelValidador } from "../frases-prohibidas";
 import { esLlana, terrenoDeLaCarrera } from "../guia-terreno";
 import { MAX_FRASES, type TextosDeLaGuia } from "../guia-textos";
-import { fmtFecha, fmtRango, marcadoresDelPlan } from "../informe";
+import { fmtDuracion, fmtFecha, fmtRango, fmtRangoDeRitmo, marcadoresDelPlan } from "../informe";
+import { fmtDistanciaOficial } from "../rango";
 import type { LuzDeLaCarrera } from "../luz";
 import type {
   CifrasDelInforme,
@@ -151,7 +152,7 @@ export function disciplinaDe(e: Pick<EntradaDelCatalogo, "distancia" | "deporte"
   return e.deporte === "triathlon" ? "triatlon" : "otra";
 }
 
-/** «42,195 km»; en triatlón, «3,8 + 180 + 42,2 km». */
+/** «42,195 km», «21,1 km» (la media, sin precisión falsa: `fmtDistanciaOficial`); en triatlón, «3,8 + 180 + 42,2 km». */
 export function distanciaDeLaCarrera(e: Pick<EntradaDelCatalogo, "distancia" | "recorrido" | "deporte">): { texto: string | null; km: number | null } {
   const d = distanciaDelMotor(e.distancia);
   const r = e.recorrido;
@@ -163,7 +164,7 @@ export function distanciaDeLaCarrera(e: Pick<EntradaDelCatalogo, "distancia" | "
     return { texto: null, km: null };
   }
   const m = r.carrera?.distancia_m ?? (d ? METROS_DE_CARRERA[d] : null) ?? null;
-  return m ? { texto: `${coma(m / 1000, 3)} km`, km: m / 1000 } : { texto: null, km: null };
+  return m ? { texto: fmtDistanciaOficial(m), km: m / 1000 } : { texto: null, km: null };
 }
 
 /** Las vueltas al circuito, si la organización publica 2 o más. */
@@ -387,7 +388,7 @@ export function normalizarTexto(texto: string): string {
  * no es de nadie: ocultar «El día D» no quita la hora de salida de «La carrera».
  */
 export const MARCADORES_PROPIOS: Readonly<Partial<Record<ClaveDeSeccion, readonly string[]>>> = {
-  gestion: ["ritmo", "tiempo_previsto", "margen", "incertidumbre"],
+  gestion: ["ritmo", "tiempo_previsto", "incertidumbre"],
   dias_previos: ["dias_afinamiento", "dia_intestino", "dia_calor", "recorte_volumen"],
   logistica: ["dorsal_lugar", "dorsal_dias", "lugar_salida", "lugar_meta"],
 };
@@ -584,8 +585,7 @@ Reglas, sin excepción:
  * Va junto a su texto en la lista de la petición.
  */
 export const QUE_ES_EL_MARCADOR: Readonly<Record<string, string>> = {
-  tiempo_previsto: "tu meta, ya con el margen de tu plan",
-  margen: "el margen de tu plan sobre la meta: el ÚNICO margen que puedes dar",
+  tiempo_previsto: "tu meta, un rango que YA lleva el margen de tu plan: no le añadas ningún margen ni «±»",
   incertidumbre: "lo que falla cualquier predicción de una maratón; NO es el margen de tu plan: úsalo solo para decir eso",
 };
 
@@ -719,6 +719,35 @@ const SODIO: Record<string, string> = {
  * Las piezas del informe PERSONAL por reglas (era `textosPorReglas`, informe.ts):
  * un texto por sección con prosa, con las cifras ya puestas (son del código).
  */
+/**
+ * R1 + R2 (pc-reglas-1.5): lo que ya toma, lo más que toma ese día y, si da tiempo, a dónde
+ * llega entrenándolo. «Has entrenado hasta 30 g/h: el día de la carrera, como mucho 45. Si
+ * quieres llegar a 60, entrénalo 2 semanas.» Rendimiento, no salud: ni síntomas ni consejo médico.
+ */
+export function lineaDeLoTolerado(t: NonNullable<PlanDelInforme["hidratos"]["segun_lo_tolerado"]>, r2: PlanDelInforme["intestino"]): string {
+  const ya = t.tolerado_gh > 0 ? `Has entrenado hasta ${t.tolerado_gh} g/h` : "Aún no tomas hidratos en tus entrenos";
+  const subir =
+    r2.llegar_a_gh && r2.semanas_para_llegar
+      ? ` Si quieres llegar a ${r2.llegar_a_gh} g/h, entrénalo ${r2.semanas_para_llegar} ${r2.semanas_para_llegar === 1 ? "semana" : "semanas"} en tus sesiones largas.`
+      : r2.da_tiempo === false
+        ? " Para subir más ya no da tiempo antes de la carrera."
+        : "";
+  return `${ya}: el día de la carrera, como mucho ${t.techo_gh} g/h.${subir}`;
+}
+
+/**
+ * R8 (pc-reglas-1.5): su sesión más larga se queda corta para el tiempo previsto. Solo el
+ * aviso y salir en la mitad lenta de su rango (de la meta al extremo lento); el plan no se mueve.
+ */
+export function lineaDeLaTiradaLarga(t: NonNullable<PlanDelInforme["tirada_larga"]>, r: PlanDelInforme["ritmo"]): string {
+  const s = r.tramos[0]?.s_km;
+  const lenta = s ? ` (${fmtRangoDeRitmo({ rapido: Math.round((s.rapido + s.lento) / 2), lento: s.lento })})` : "";
+  const larga = t.sesion_larga_max_min ? fmtDuracion(t.sesion_larga_max_min * 60) : null;
+  const carrera = t.duracion_min ? fmtDuracion(t.duracion_min * 60) : null;
+  const cuanto = larga && carrera ? `: no pasa de ${larga} y prevés unas ${carrera} de carrera` : "";
+  return `Tu sesión más larga se queda corta para el tiempo que prevés${cuanto}. Sal en la mitad lenta de tu rango${lenta} y guarda fuerzas para el final.`;
+}
+
 function piezasDelInforme(plan: PlanDelInforme, carrera: CarreraDeLasPiezas): Record<PiezaDelInforme, string> {
   const m = marcadoresDelPlan(plan, carrera);
   const t: Record<PiezaDelInforme, string[]> = {
@@ -785,7 +814,8 @@ function piezasDelInforme(plan: PlanDelInforme, carrera: CarreraDeLasPiezas): Re
         : `Hidratos: ${m.hidratos}, en tomas pequeñas desde el principio.`,
     );
     if (h.dos_fuentes && h.ratio_fructosa_glucosa) t.nutricion.push(`Por encima de 60 g/h, mezcla glucosa y fructosa (${h.ratio_fructosa_glucosa}).`);
-    if (h.segun_entreno && h.segun_entreno !== "mas_de_60") t.nutricion.push("La banda va con lo que ya tomas en tus entrenos: si quieres más, súbelo antes en tiradas largas, no el día de la carrera.");
+    if (h.segun_lo_tolerado) t.nutricion.push(lineaDeLoTolerado(h.segun_lo_tolerado, plan.intestino));
+    else if (h.segun_entreno && h.segun_entreno !== "mas_de_60") t.nutricion.push("La banda va con lo que ya tomas en tus entrenos: si quieres más, súbelo antes en tiradas largas, no el día de la carrera.");
     else if (h.recortado_por === "intestino") t.nutricion.push("Sin haber entrenado el estómago a más de 60 g/h, no pases de esa cifra.");
   }
   if (plan.bebida.banda) t.nutricion.push(BEBIDA[plan.bebida.banda]!);
@@ -839,6 +869,7 @@ function piezasDelInforme(plan: PlanDelInforme, carrera: CarreraDeLasPiezas): Re
     if (r.frenazo_tipico_pct) t.gestion.push(`En maratón popular la segunda mitad suele salir un ${coma(r.frenazo_tipico_pct.min, 1)}–${coma(r.frenazo_tipico_pct.max, 1)} % más lenta: salir rápido lo agrava.`);
     if (r.objetivo_mas_rapido_que_la_marca) t.gestion.push("Tu objetivo es más rápido que lo que da tu marca: háblalo con tu entrenador antes de salir a por él.");
     if (r.objetivo_mas_lento_que_la_marca) t.gestion.push("Tu objetivo es más lento de lo que indica tu marca reciente: el plan va a tu objetivo.");
+    if (plan.tirada_larga?.corta) t.gestion.push(lineaDeLaTiradaLarga(plan.tirada_larga, r));
     if (r.ajuste_calor)
       t.gestion.push(
         r.origen === "objetivo"

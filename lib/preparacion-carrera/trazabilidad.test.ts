@@ -28,6 +28,8 @@ const BRIEFS = [
   "docs/investigacion/hidratacion-y-calor-evidencia.md",
   // La regla CA (el calentamiento, pc-reglas-1.2) cita su propio brief.
   "docs/metodologias/calentamiento-precarrera.md",
+  // R1/R2 (lo tolerado + un escalón) y R8 (la sesión larga), pc-reglas-1.5: su brief corto.
+  "docs/investigacion/entrenar-el-intestino-y-tirada-larga.md",
 ];
 
 /** Las entradas numeradas de la sección «## 11. Referencias» de cada brief, cada una en una línea. */

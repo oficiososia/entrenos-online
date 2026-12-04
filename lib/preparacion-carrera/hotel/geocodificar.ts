@@ -103,7 +103,21 @@ export async function buscarCandidatos(texto: string, carrera: Pick<EntradaDelCa
 /** Separación mínima entre dos búsquedas de esta instancia (ms): Nominatim pide 1 por segundo como mucho. */
 export const ESPERA_ENTRE_BUSQUEDAS_MS = 1_100;
 
-/** Una fila de espera: cada búsqueda sale al menos `espera` ms después de la anterior. */
+/** Lo más que se espera en la fila (ms): con más gente delante, se contesta ya «prueba en unos segundos» (NX-06). */
+export const ESPERA_MAXIMA_EN_LA_FILA_MS = 10_000;
+
+/** Lo que se contesta con la fila llena: no se busca nada. */
+export const MENSAJE_DE_FILA_LLENA = "Hay mucha gente buscando ahora mismo. Prueba en unos segundos o pega un punto del mapa.";
+
+/**
+ * (NX-06) La fila ya pasa de `maxima` ms de espera: la búsqueda nueva no entra
+ * (sin tope, con N llamadas a la vez la N-ésima esperaba N × 1,1 s colgada).
+ */
+export function filaLlena(estado: { siguiente: number }, ahora: () => number = Date.now, maxima = ESPERA_MAXIMA_EN_LA_FILA_MS): boolean {
+  return estado.siguiente - ahora() > maxima;
+}
+
+/** Una fila de espera: cada búsqueda sale al menos `espera` ms después de la anterior (antes, `filaLlena`). */
 export function conUnaPorSegundo<T>(
   hacer: () => Promise<T>,
   estado: { siguiente: number },

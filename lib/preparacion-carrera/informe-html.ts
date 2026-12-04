@@ -27,6 +27,7 @@ import { InformeCarrera, type DatosDelInformePersonal } from "@/components/prepa
 import { documentoDePapel, MARCA_DE_VISTA_PREVIA, type RecursosDeLaGuia } from "./guia-html";
 import { DESCARGO_CORTO } from "./guia-textos";
 import { conMarcaDeIa } from "./marca-de-ia";
+import { unidadesPegadasEnElHtml } from "./rango";
 
 /** Para el CSS: entre comillas dobles, sin romper la cadena. */
 const cadenaCss = (s: string) => `"${s.replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/[\r\n]+/g, " ")}"`;
@@ -53,7 +54,8 @@ export interface DocumentoDelInforme {
 
 /** El documento HTML entero del informe personal (lo único que pinta un informe personal en papel). */
 export function htmlDelInforme(d: DocumentoDelInforme, recursos: RecursosDeLaGuia): string {
-  const cuerpo = renderToStaticMarkup(createElement(InformeCarrera, { datos: d.datos, marcaDePrueba: d.aprobada ? null : MARCA_DE_VISTA_PREVIA }));
+  // Cada cifra pegada a su unidad en todo el texto (`unidadesPegadasEnElHtml`): «21,1 km» no se parte al cortar la línea.
+  const cuerpo = unidadesPegadasEnElHtml(renderToStaticMarkup(createElement(InformeCarrera, { datos: d.datos, marcaDePrueba: d.aprobada ? null : MARCA_DE_VISTA_PREVIA })));
   const nombre = d.datos.carrera.nombre;
   const html = documentoDePapel({
     titulo: `${d.datos.para ? `${d.datos.para} · ` : ""}Informe · ${nombre}`,

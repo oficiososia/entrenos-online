@@ -104,6 +104,14 @@
   margin-top: 2px;
 }
 
+/* (4-dic) Cómo se hizo el plan (`lineaDeLaAutoria`): una línea discreta en el cierre, donde iría la firma; nunca arriba. */
+.autoria {
+  margin: 4px 0 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--tinta-suave, #5b5448);
+}
+
 .acciones {
   display: flex;
   flex-wrap: wrap;
@@ -1371,5 +1379,404 @@ summary.descargoTitulo:hover .descargoAccion {
 
   .tabla[data-apilada] .destacada > [data-principal] {
     font-weight: 700;
+  }
+}
+
+/* ── EL LENGUAJE DE LA GUÍA EN PANTALLA (4-dic) ──────────────────────────────
+ * El dueño: «tiene que ser mucho más atractivo, como el PDF». Solo `@media screen` (el papel
+ * impreso no cambia): el papel crema de la guía, los títulos de sección en 900 con su NÚMERO en
+ * la píldora Noche con la letra de latón (un contador de CSS: el índice visual de la web,
+ * `indiceDelPlan`, da los mismos números), la prosa a medida de lectura, las tablas como tarjetas
+ * blancas con su cabecera Noche y la cifra que se busca en 900, menos cajas y menos bordes. El
+ * latón y el dorado, solo donde señalan algo. Los colores, los de `guia-carrera.css`. */
+@media screen {
+  .informe {
+    --noche: #121a26;
+    --crema: #f7f5f0;
+    --laton-claro: #d9ad66;
+    --tinta-2: #2a3140;
+    --linea-suave: #ece7dd;
+    --radio-tarjeta: 16px;
+    --sombra-tarjeta: 0 1px 2px rgb(18 26 38 / 0.05), 0 10px 28px -18px rgb(18 26 38 / 0.38);
+    counter-reset: seccion;
+    padding: 4px 16px 40px;
+    background: var(--crema);
+    font-size: 14px;
+    line-height: 1.5;
+  }
+
+  /* ── Las secciones: capítulos numerados ── */
+  .seccion {
+    counter-increment: seccion;
+    margin-top: 52px;
+    padding-top: 0;
+    border-top: 0;
+  }
+
+  .h2 {
+    margin-bottom: 14px;
+    font-size: 31px;
+    font-weight: 900;
+    line-height: 1.02;
+    letter-spacing: -0.035em;
+    text-wrap: balance;
+  }
+
+  .h2::before {
+    content: counter(seccion, decimal-leading-zero);
+    display: block;
+    width: max-content;
+    margin-bottom: 12px;
+    padding: 4px 11px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 900;
+    line-height: 1.4;
+    letter-spacing: 0.1em;
+    color: var(--laton-claro);
+    background: var(--noche);
+  }
+
+  .prosa {
+    margin-bottom: 18px;
+    font-size: 16px;
+    line-height: 1.55;
+    color: var(--tinta-2);
+    text-wrap: pretty;
+  }
+
+  .nota,
+  .recuadro,
+  .tambien,
+  .planB ul,
+  .carga ul {
+    font-size: 14px;
+    line-height: 1.5;
+  }
+
+  .nota {
+    color: var(--tinta-2);
+  }
+
+  .fuente {
+    font-size: 12px;
+    line-height: 1.45;
+  }
+
+  .h3,
+  .tomas .h3,
+  .tabla caption {
+    margin: 26px 0 10px;
+    font-size: 18px;
+    font-weight: 900;
+    line-height: 1.15;
+    letter-spacing: -0.02em;
+  }
+
+  .tabla caption {
+    margin: 0;
+    padding-bottom: 10px;
+  }
+
+  /* ── La nota del entrenador: su voz, en tinta Noche ── */
+  .notaDelEntrenador {
+    margin-top: 20px;
+    padding: 16px 18px;
+    border-left: 0;
+    border-radius: var(--radio-tarjeta);
+    color: var(--crema);
+    background: var(--noche);
+  }
+
+  .notaTitulo {
+    margin-bottom: 4px;
+    color: var(--laton-claro);
+  }
+
+  .notaTexto {
+    font-size: 15px;
+    line-height: 1.5;
+  }
+
+  /* «Antes de usar»: una tira de latón suave, sin borde. */
+  .descargo {
+    margin-top: 18px;
+    border: 0;
+    border-radius: var(--radio-tarjeta);
+  }
+
+  summary.descargoTitulo {
+    border-radius: var(--radio-tarjeta);
+    padding: 12px 16px;
+  }
+
+  .descargo > ul {
+    border-top-color: rgb(176 138 74 / 0.25);
+  }
+
+  /* ── El resumen: las cifras grandes, en 900 sobre una tarjeta ── */
+  .grandes {
+    border-top: 0;
+    border-radius: var(--radio-tarjeta);
+    background: #fff;
+    box-shadow: var(--sombra-tarjeta);
+  }
+
+  .grande {
+    padding: 14px 16px 16px;
+  }
+
+  .grande:first-child {
+    border-bottom-color: var(--linea-suave);
+  }
+
+  .grande:nth-child(3) {
+    border-left-color: var(--linea-suave);
+  }
+
+  .grande dt,
+  .pequenas > dt,
+  .cifras > dd::before {
+    color: var(--laton-texto);
+  }
+
+  .grandeValor {
+    font-size: 28px;
+  }
+
+  .pequenas {
+    margin-top: 12px;
+    padding: 0;
+    border: 0;
+    font-size: 14px;
+  }
+
+  /* ── Las tablas: tarjetas blancas con la cabecera Noche ── */
+  .seccion:not([aria-labelledby="sec-dia_d"]) .tabla {
+    border-collapse: separate;
+    border-spacing: 0;
+    border-radius: var(--radio-tarjeta);
+    background: #fff;
+    box-shadow: var(--sombra-tarjeta);
+  }
+
+  .seccion:not([aria-labelledby="sec-dia_d"]) .tabla th {
+    padding: 11px 12px;
+    border-bottom: 0;
+    font-size: 10.5px;
+    font-weight: 900;
+    letter-spacing: 0.1em;
+    color: var(--laton-claro);
+    background: var(--noche);
+  }
+
+  .seccion:not([aria-labelledby="sec-dia_d"]) .tabla thead tr:first-child > :first-child {
+    border-top-left-radius: var(--radio-tarjeta);
+  }
+
+  .seccion:not([aria-labelledby="sec-dia_d"]) .tabla thead tr:first-child > :last-child {
+    border-top-right-radius: var(--radio-tarjeta);
+  }
+
+  .seccion:not([aria-labelledby="sec-dia_d"]) .tabla tbody tr:last-child > :first-child {
+    border-bottom-left-radius: var(--radio-tarjeta);
+  }
+
+  .seccion:not([aria-labelledby="sec-dia_d"]) .tabla tbody tr:last-child > :last-child {
+    border-bottom-right-radius: var(--radio-tarjeta);
+  }
+
+  /* Una tabla sin cabecera (las de «qué · cuánto»): la fila de arriba, redonda arriba; su título de fila, en tinta. */
+  .seccion:not([aria-labelledby="sec-dia_d"]) .tabla:not(:has(thead)) tbody tr:first-child > :first-child {
+    border-top-left-radius: var(--radio-tarjeta);
+  }
+
+  .seccion:not([aria-labelledby="sec-dia_d"]) .tabla:not(:has(thead)) tbody tr:first-child > :last-child {
+    border-top-right-radius: var(--radio-tarjeta);
+  }
+
+  .seccion:not([aria-labelledby="sec-dia_d"]) .tabla tbody th {
+    color: var(--tinta);
+    background: none;
+    letter-spacing: 0;
+    font-size: 13.5px;
+  }
+
+  .seccion:not([aria-labelledby="sec-dia_d"]) .tabla td,
+  .seccion:not([aria-labelledby="sec-dia_d"]) .tabla .filaQue,
+  .seccion:not([aria-labelledby="sec-dia_d"]) .tabla tbody th {
+    padding: 11px 12px;
+    border-bottom: 1px solid var(--linea-suave);
+  }
+
+  .seccion:not([aria-labelledby="sec-dia_d"]) .tabla tbody tr:last-child > * {
+    border-bottom: 0;
+  }
+
+  /* La cifra que se busca, la primera de la fila (el km, el día, el peso): en 900. */
+  .seccion:not([aria-labelledby="sec-dia_d"]) .tabla td.num:first-child {
+    font-size: 16px;
+    font-weight: 900;
+    letter-spacing: -0.01em;
+  }
+
+  .destacada td {
+    background: var(--laton-suave);
+  }
+
+  /* ── Las fichas y las cifras sueltas ── */
+  .ficha {
+    gap: 8px 16px;
+    font-size: 14px;
+  }
+
+  .ficha > dt {
+    color: var(--laton-texto);
+    font-weight: 800;
+  }
+
+  .cifras {
+    gap: 8px;
+  }
+
+  .cifras > dd {
+    padding: 12px 14px;
+    border: 0;
+    border-radius: 14px;
+    font-size: 19px;
+    font-weight: 900;
+    letter-spacing: -0.015em;
+    background: #fff;
+    box-shadow: var(--sombra-tarjeta);
+  }
+
+  /* La bebida (TEXTOS §4.3): siempre a la vista, en una tarjeta de latón suave, sin raya al lado. */
+  .recuadro {
+    padding: 14px 16px;
+    border-left: 0;
+    border-radius: var(--radio-tarjeta);
+    background: var(--laton-suave);
+  }
+
+  .recuadro ul {
+    gap: 6px;
+  }
+
+  /* ── El cierre: la firma del entrenador, en tinta Noche, como en el A4 ── */
+  .cierre {
+    margin-top: 52px;
+    padding-top: 0;
+    border-top: 0;
+    font-size: 14px;
+  }
+
+  .firma {
+    margin-top: 14px;
+    padding: 16px 18px;
+    border-left: 0;
+    border-radius: var(--radio-tarjeta);
+    color: var(--crema);
+    background: var(--noche);
+    font-size: 15px;
+  }
+
+  .firma strong {
+    margin-top: 6px;
+    color: var(--laton-claro);
+  }
+
+  .autoria {
+    margin-top: 12px;
+    font-size: 12.5px;
+    color: var(--tinta-suave);
+  }
+}
+
+@media screen and (max-width: 639px) {
+  /* Las apiladas: la tarjeta entera, con su aire por dentro; cada fila, un bloque. */
+  .seccion:not([aria-labelledby="sec-dia_d"]) .tabla[data-apilada] {
+    padding: 2px 14px;
+  }
+
+  .seccion:not([aria-labelledby="sec-dia_d"]) .tabla[data-apilada] tbody {
+    border-top: 0;
+  }
+
+  .seccion:not([aria-labelledby="sec-dia_d"]) .tabla[data-apilada] tr {
+    padding: 12px 0;
+    border-bottom: 1px solid var(--linea-suave);
+  }
+
+  .seccion:not([aria-labelledby="sec-dia_d"]) .tabla[data-apilada] tr:last-child {
+    border-bottom: 0;
+  }
+
+  .seccion:not([aria-labelledby="sec-dia_d"]) .tabla[data-apilada] tr > * {
+    border: 0 !important;
+    padding: 0;
+    border-radius: 0 !important;
+  }
+
+  .seccion:not([aria-labelledby="sec-dia_d"]) .tabla[data-apilada] tr > :first-child {
+    font-size: 16px;
+    font-weight: 900;
+  }
+
+  .tabla[data-apilada] tr.destacada {
+    margin-inline: -14px;
+    padding-inline: 14px;
+    border-radius: 0;
+  }
+}
+
+@media screen and (min-width: 768px) {
+  .informe {
+    margin-block: 0;
+    padding: 4px 0 48px;
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+  .seccion {
+    margin-top: 64px;
+  }
+
+  .h2 {
+    font-size: 40px;
+  }
+
+  .prosa {
+    font-size: 17px;
+  }
+
+  .grandeValor {
+    font-size: clamp(22px, 3.3cqi, 32px);
+  }
+}
+
+/* La gráfica del ritmo, en su tarjeta blanca (como en la guía); su tabla, a tamaño de lectura. */
+@media screen {
+  .seccion figure[data-grafica="ritmo"] {
+    padding: 14px 12px 12px;
+    border-radius: var(--radio-tarjeta);
+    background: #fff;
+    box-shadow: var(--sombra-tarjeta);
+  }
+
+  .seccion figure[data-grafica="ritmo"] [data-parte="tabla"] table {
+    font-size: 13px;
+  }
+}
+
+@media screen and (max-width: 639px) {
+  /* A 375 px, la cabecera Noche de una tabla de cuatro columnas en dos líneas como mucho. */
+  .seccion:not([aria-labelledby="sec-dia_d"]) .tabla th {
+    padding: 9px 10px;
+    font-size: 9.5px;
+    letter-spacing: 0.06em;
+  }
+
+  .seccion:not([aria-labelledby="sec-dia_d"]) .tabla td {
+    padding: 10px;
   }
 }

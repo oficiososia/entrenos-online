@@ -380,6 +380,15 @@ de «{entrenador} lo ha revisado el {fecha}», **«Este plan se ha generado auto
 entrenador aún no lo ha revisado.»** (`TEXTO_SIN_REVISAR`), que el PDF repite en «Antes de usar» y
 en el cierre, donde iba «Lo he revisado y aprobado yo…».
 
+> **4-dic-2026 ([`VALIDACION-DATOS.md`](VALIDACION-DATOS.md) §14.6): sustituido.** En la espera,
+> solo «Aparecerá aquí en unos minutos.» (con retraso: «Aparecerá aquí, en esta página. Para no
+> perderlo:», y en «Cómo va», «Se prepara con tus respuestas y llega aquí a esa hora.»), sin
+> mencionar la revisión. Ya listo, arriba solo **«Listo · Entregado el {fecha}.»** Nada de la IA ni
+> de la revisión arriba del plan ni en «Antes de usar»: UNA línea en el cierre, donde iría la firma
+> (`lineaDeLaAutoria`): **«Plan generado automáticamente a partir de tus respuestas; parte del texto
+> lo redacta una IA sobre cifras calculadas con reglas. {entrenador} puede revisarlo y mandarte una
+> versión nueva a esta misma página.»** `TEXTO_SIN_REVISAR` ya no existe.
+
 **Con la entrega CON RETRASO (55, 3-dic).** Mientras espera su hora, el título es **«Tu plan estará
 listo hacia las {HH:MM}»** (u «el {día} hacia las {HH:MM}»; «Pedido.» delante si es recién pedida), con
 «Aparecerá aquí, en esta página, sin que {entrenador} lo haya revisado todavía. Para no perderlo:» y
@@ -476,6 +485,11 @@ solo**: lo resuelve que la pauta sea general, citada y sin tratar patologías.
 > - Parte del texto lo ha redactado una **inteligencia artificial** a partir de cifras
 >   calculadas con reglas. Puede contener errores: si algo no te cuadra, no lo sigas y
 >   pregunta.
+
+**4-dic-2026 ([`VALIDACION-DATOS.md`](VALIDACION-DATOS.md) §14.6).** El último punto queda en
+«Puede contener errores: si algo no te cuadra, no lo sigas y pregunta.». Lo de la IA pasa al cierre
+del informe, en una línea donde iría la firma (`lineaDeLaAutoria`): «Parte del texto lo redacta una
+IA sobre cifras calculadas con reglas.» (sin revisar, la línea entera de §2.4).
 
 ### 4.3 Junto a la hidratación (siempre, en el apartado de bebida)
 

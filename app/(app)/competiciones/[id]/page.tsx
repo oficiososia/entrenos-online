@@ -13,6 +13,7 @@ import { politicaPrivacidadUrl } from "@/lib/intervals/oauth";
 import { todayIso } from "@/lib/periodization/utils";
 import { leerChatDelAtleta } from "@/lib/preparacion-carrera/chat-del-atleta";
 import { correoDeLaGuiaParaVer } from "@/lib/preparacion-carrera/correo-html";
+import { leerFormularioDelEntrenador } from "@/lib/preparacion-carrera/formulario-del-entrenador";
 import { enElOrdenDeLaGuia, nombreVisibleDelEntrenador, seccionesSinDatos } from "@/lib/preparacion-carrera/guia-carrera";
 import type { CifrasDelInforme, EntradasDelInforme, SeccionDelInforme } from "@/lib/preparacion-carrera/modelo";
 import { llegoALaPersona } from "@/lib/preparacion-carrera/motor/bandeja";
@@ -137,7 +138,11 @@ export default async function ExpedientePage({
   const foto = version?.entradas?.carrera ?? null;
   // Su NOMBRE, nunca su correo (juicio 29-nov: el `display_name` por defecto es la parte local del correo).
   const entrenador = nombreVisibleDelEntrenador((await getCurrentProfile())?.display_name, user.email);
-  const paraVer = foto ? { base: process.env.NEXT_PUBLIC_ATHLETE_APP_URL ?? "https://{app-del-atleta}", carrera: foto, responsable: entrenador, hoy, secciones } : null;
+  // (56) La dirección de SU formulario: el primer tramo del enlace público de la guía (`/preparar/guia/<dirección>/<carrera>`).
+  const formulario = e.tipo === "guia" ? await leerFormularioDelEntrenador(supabase, e.coach_id) : null;
+  const paraVer = foto
+    ? { base: process.env.NEXT_PUBLIC_ATHLETE_APP_URL ?? "https://{app-del-atleta}", entrenador: formulario?.slug ?? null, carrera: foto, responsable: entrenador, hoy, secciones }
+    : null;
   const correo = paraVer && e.tipo === "guia" ? correoDeLaGuiaParaVer(paraVer) : null;
 
   // Los mapas del recorrido de un informe personal (MAPA-RECORRIDO.md), los mismos para el A4 de la revisión

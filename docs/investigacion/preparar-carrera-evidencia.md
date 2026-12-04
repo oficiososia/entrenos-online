@@ -203,6 +203,8 @@ se pudo leer (403). Jeukendrup y Burke dicen «~1 h» sin dar el corte. **Parám
 - **La DGE es más cauta:** «more research is needed on whether this is necessary, feasible, and
   tolerable», y desaconseja estrenar estrategias antes de una prueba importante (König 2020).
 - **Certeza: MODERADA** para «reduce síntomas»; **BAJA** para «mejora el rendimiento».
+- **Cuánto subir sobre lo ya tolerado y en cuántas semanas** (pc-reglas-1.5, 4-dic): en
+  [`entrenar-el-intestino-y-tirada-larga.md`](entrenar-el-intestino-y-tirada-larga.md) §1–§2.
 - **Cómo:** en las tiradas largas y sesiones a ritmo de carrera, con los **mismos productos** que se
   usarán, a la **tasa objetivo**, durante **≥ 2 semanas**. El IOC lo exige para cualquier ayuda: «should
   be thoroughly trialled in training or simulated competition before being used in competition»

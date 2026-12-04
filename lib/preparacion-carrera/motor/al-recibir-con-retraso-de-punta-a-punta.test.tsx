@@ -35,7 +35,7 @@ import MUESTRAS from "../carreras-de-muestra.json";
 import ENTORNO from "../entorno-de-muestra.json";
 import { cifrarAvisoListo } from "../aviso-listo";
 import type { Correo, EnviadorDeCorreo } from "../correo";
-import { informeDeFila, TEXTO_SIN_REVISAR } from "../modelo";
+import { informeDeFila } from "../modelo";
 import { abrirAlRecibir, DEPENDENCIAS_AL_RECIBIR, generarYEntregar } from "./al-recibir";
 import { barrerYAvisar } from "./avisos-listo";
 import type { Redactor } from "./redaccion";
@@ -257,7 +257,8 @@ describe("(55) general encendido + entrega con retraso, de punta a punta (IA y c
     expect(i).toMatchObject({ estado: "listo", sin_revisar: true, listo_hacia: null });
     const informe = informeDeFila({ ...i, id: i.informe_id });
     const html = renderToStaticMarkup(<InformeImpreso informe={informe} entrenador="Borja Langarica Gines" />);
-    expect(html).toContain(TEXTO_SIN_REVISAR);
+    expect(html).toContain('data-autoria="sin-revisar"');
+    expect(html).toContain("Plan generado automáticamente a partir de tus respuestas");
     expect(html).not.toContain("Lo he revisado y aprobado yo");
     // Lo vio ella en su enlace: el aviso ya sobra y se borró (no se manda).
     enviados.length = 0;

@@ -15,6 +15,7 @@ import { etiquetaDeporteEvento } from "@/lib/periodization/vocabulario-modalidad
 
 import { horarioDelDia, type Logistica } from "./logistica";
 import { TRAMOS, type EntradaDelCatalogo, type EstadoDeFecha, type Tramo, type TramoDelRecorrido } from "./modelo";
+import { fmtDistanciaOficial } from "./rango";
 import { METROS_DE_CARRERA, type DistanciaDelMotor } from "./reglas";
 
 export const NOMBRE_DEL_TRAMO: Record<Tramo, string> = { natacion: "Natación", bici: "Bici", carrera: "Carrera a pie" };
@@ -52,7 +53,8 @@ export interface FilaDelRecorrido {
   vueltas: string | null;
 }
 
-const km = (m: number) => `${(m / 1000).toLocaleString("es-ES", { maximumFractionDigits: 3 })} km`;
+/** La distancia oficial sin precisión falsa (la media, «21,1 km»: `fmtDistanciaOficial`). */
+const km = fmtDistanciaOficial;
 const texto = (v: unknown): string | null => (typeof v === "string" && v.trim() ? v.trim() : typeof v === "number" && Number.isFinite(v) ? String(v) : null);
 
 /**

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { GuiaDeCarrera } from "./guia-carrera";
-import { conLaVistaWeb, estiloDeLaVistaWeb, hojasDelHtml } from "./guia-web";
+import { conLaVistaWeb, estiloDeLaHojaEstrecha, estiloDeLaVistaWeb, hojasDelHtml } from "./guia-web";
 
 const HOJAS =
   '<main class="guia movil">' +
@@ -38,7 +38,26 @@ describe("la guía en el navegador, en escritorio", () => {
     expect(css).toMatch(/@media print\{\.web-columna\{display:none\}\}/);
     expect(css.startsWith(".web-columna{display:none}")).toBe(true);
     // Todo lo que cambia el cuerpo o las hojas va dentro de `@media screen`.
-    const fuera = css.replace(/@media screen[^{]*\{[\s\S]*?\n\}/g, "").replace(/@media screen[^{]*\{\.guia\{--z:[^}]*\}\}/g, "");
+    const fuera = css
+      .replace(/@media screen[^{]*\{[\s\S]*?\n\}/g, "")
+      .replace(/@media screen[^{]*\{\.guia\{--z:[^}]*\}\}/g, "")
+      .replace(/@media screen and \(max-width:\d+px\)\{\.guia>\.hoja\{zoom:[\d.]+\}\}/g, "");
     expect(fuera).not.toMatch(/\.guia|\.hoja|body/);
+  });
+
+  it("en una pantalla más estrecha que la hoja, la hoja entera a escala (QA 4-dic: a 375 px se cortaba, y con ella la atribución del mapa)", () => {
+    const tramos = [...estiloDeLaHojaEstrecha("movil").matchAll(/max-width:(\d+)px\)\{\.guia>\.hoja\{zoom:([\d.]+)\}/g)].map((m) => ({ hasta: Number(m[1]), zoom: Number(m[2]) }));
+    // Gana el último tramo que encaja: van de mayor a menor.
+    for (let i = 1; i < tramos.length; i++) expect(tramos[i]!.hasta).toBeLessThan(tramos[i - 1]!.hasta);
+    // En cada ancho de ventana, la hoja (454 px) a escala cabe entera, sin pasarse.
+    for (const v of [300, 320, 360, 375, 390, 414, 430, 453]) {
+      const t = [...tramos].reverse().find((x) => v <= x.hasta)!;
+      expect(454 * t.zoom, `${v} px`).toBeLessThanOrEqual(v);
+      expect(454 * t.zoom, `${v} px`).toBeGreaterThan(v - 12);
+    }
+    // Desde el ancho de la hoja, nada; el A4, igual con sus 794 px.
+    expect(tramos[0]!.hasta).toBe(453);
+    expect(estiloDeLaHojaEstrecha("a4")).toContain("max-width:793px");
+    expect(estiloDeLaVistaWeb("movil")).toContain(estiloDeLaHojaEstrecha("movil"));
   });
 });

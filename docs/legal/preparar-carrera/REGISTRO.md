@@ -44,6 +44,14 @@
 > [`VALIDACION-PLAN-COMIDAS.md`](VALIDACION-PLAN-COMIDAS.md) y [`VALIDACION-BIBLIOTECAS.md`](VALIDACION-BIBLIOTECAS.md)).**
 > **Sin datos nuevos del atleta.** El reparto usa lo que ya había; las ideas de cada fila son **contenido del
 > entrenador**. §2.4 nueva; las actividades 11 a 13 no cambian de finalidad, base ni plazos.
+>
+> **Revisión del 4-dic-2026 (pc-reglas-1.5; [`VALIDACION-DATOS.md`](VALIDACION-DATOS.md) §17).**
+> **Sin datos nuevos.** Dos respuestas que ya se recogían pasan a USARSE, para la misma finalidad
+> (el plan): los hidratos que ya toma en entrenos limitan la banda del día de la carrera a lo
+> practicado + un escalón y dicen cuántas semanas entrenarlo para subir; la sesión más larga
+> (solo la pone el entrenador) da un aviso si se queda corta para el tiempo previsto. §2.1
+> dice ahora, dato a dato, **para qué se usa** (minimización, art. 5.1.c). Ningún texto
+> publicado cambia de versión.
 
 ## 0. Lo que cambia respecto a lo que ya hay
 
@@ -93,8 +101,9 @@ este registro, los textos y el contrato.
 | Enlace personal (secreto de 64 hex) | No | **Sí**: es la llave de la persona | Solo su **huella** en la base; no se puede recuperar (art. 11.2 si se pierde) |
 | Nombre | No | **No** | **No se pide** (30-nov). Antes: opcional, solo nombre de pila |
 | Carrera (de la lista 2027) | No | **Sí** | De una lista cerrada (`docs/specs/preparar-carrera/datos/`), no texto libre |
-| Objetivo: tiempo o nivel | No | **Sí** (ritmos) | Tiempo objetivo **o** «terminar / mejorar / competir» |
-| Nivel de entrenamiento reciente | No | **Sí** (ritmos y plan previo) | **En bandas** (p. ej., km o horas por semana y la tirada más larga en las últimas 4-6 semanas), no el histórico |
+| Objetivo: tiempo o nivel | No | **Sí** (ritmos) | Tiempo objetivo **o** «terminar / mejorar / competir». **Para qué (4-dic):** el tiempo objetivo da la meta y el ritmo (R7) y la duración prevista, que decide la banda de hidratos (R1), la carga (R3) y el aviso de la sesión larga (R8); el nivel («terminar / mejorar / competir») y la `experiencia` («primera vez / repite») solo eligen el calentamiento (CA) y, con los hidratos de entreno, el nivel de la carga (R3, `nivel_alto_si`). Nada más |
+| Nivel de entrenamiento reciente | No | **Sí** (ritmos y plan previo) | **En bandas** (p. ej., km o horas por semana y la tirada más larga en las últimas 4-6 semanas), no el histórico. **4-dic: la página pública NO los pregunta**; solo los pone el entrenador al lanzar el informe (`components/competiciones/lanzar.tsx`). **Para qué:** la **sesión larga** (`sesion_larga_min`), para avisar si su tope no llega al 60 % del tiempo previsto (R8, `tirada_larga_min_pct`; un aviso de rendimiento, no mueve ninguna cifra). El **volumen semanal** (`volumen_semanal_h`) **no entra en ninguna cifra** (`R3.nivel_exigir_volumen` apagado, decisión del dueño del 3-dic): solo lo ve el entrenador en su revisión. **4-dic, decisión del dueño: ya no se pregunta** (fuera de `lanzar.tsx`; la clave sigue válida solo para lo ya guardado) |
+| Hidratos que ya toma en entreno (en tramos) | **No** (práctica de entreno, no un síntoma; `VALIDACION-DATOS.md` §5) | **Sí** | La pregunta pública lo dice ya: «Con esto decido cuánto puedes tomar en carrera». **Para qué (4-dic, pc-reglas-1.5):** el techo de la banda de hidratos del día de la carrera (lo practicado + un escalón, R1), cuántas semanas entrenarlo para subir y si da tiempo (R2), y el nivel de la carga (R3). Nunca se pregunta por molestias |
 | **Masa corporal (peso)** | **Sí, por prudencia** ⚖️ **AB-03**: el registro vigente ya lo trata como salud (actividad 2); el TJUE interpreta ampliamente las categorías especiales cuando se pueden deducir (C-184/20, *OT*, 1-ago-2022; C-21/23, *Lindenapotheke*, 4-oct-2024) y en una pauta de alimentación el peso se usa para dosificar | **No.** Los hidratos **durante** la carrera son una cantidad absoluta (g/h), no por kilo; las bandas de hidratación del brief **no** se normalizan por peso (`docs/investigacion/hidratacion-y-calor-evidencia.md` §10(a): «normalizar por peso no la cierra»). Solo lo usaría la carga de hidratos de los días previos (g/kg/día) | **No se recoge** (DU-01 cerrado, `VALIDACION-PESO.md`, 30-nov). El A4 da la carga y la comida previa en gramos y una **tabla general por kilos** (50 a 90 kg, la regla del entrenador). En el informe (Nexo y enlace personal, solo a mayores de edad) hay una **calculadora en el dispositivo**: la persona escribe su peso y su navegador multiplica la banda por kilo aprobada (R3 y R4). El peso no viaja, no se guarda, no lo ve el entrenador ni la IA: no hay tratamiento nuestro (cdo. 18; art. 25). Lo vigila un test que espía la red y el almacenamiento (EIPD R-25) |
 | Edad | No (dato ordinario) | **No** para las cifras; **sí** para saber si puede dar el consentimiento | **No pedir la fecha de nacimiento.** Solo una declaración: «tengo 18 o más» / «tengo entre 14 y 17» (menos de 14: no se puede pedir, `CHECKLIST.md` E) |
 | Sexo | No es categoría especial por sí mismo | **No**: en sudor y necesidades, el efecto del sexo «se disuelve al ajustar» (brief §1.8) | **No pedirlo** |

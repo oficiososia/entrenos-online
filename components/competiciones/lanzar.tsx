@@ -456,9 +456,7 @@ export function Lanzar({
                 <Fila etiqueta={PREGUNTA.experiencia} delAtleta={suya("experiencia", r.experiencia)}>
                   <Tramos clave="experiencia" etiqueta="Experiencia" valor={r.experiencia} onChange={(v) => poner("experiencia", v)} disabled={pendiente} />
                 </Fila>
-                <Fila etiqueta={PREGUNTA.volumen_semanal_h} delAtleta={suya("volumen_semanal_h", r.volumen_semanal_h)}>
-                  <Tramos clave="volumen_semanal_h" etiqueta="Volumen semanal" valor={r.volumen_semanal_h} onChange={(v) => poner("volumen_semanal_h", v)} disabled={pendiente} />
-                </Fila>
+                {/* (4-dic) El volumen semanal ya no se pregunta: no entra en ninguna cifra (minimización, RGPD 5.1.c; reglas pc-1.5). La clave sigue válida para lo ya guardado. */}
                 <Fila etiqueta={PREGUNTA.sesion_larga_min} delAtleta={suya("sesion_larga_min", r.sesion_larga_min)}>
                   <Tramos clave="sesion_larga_min" etiqueta="Sesión larga" valor={r.sesion_larga_min} onChange={(v) => poner("sesion_larga_min", v)} disabled={pendiente} />
                 </Fila>

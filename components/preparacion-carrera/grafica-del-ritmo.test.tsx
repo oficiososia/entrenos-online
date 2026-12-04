@@ -67,6 +67,48 @@ describe("la gráfica del plan de ritmo", () => {
     for (const a of medios) expect(Number(/\sx="([\d.]+)"/.exec(a)![1])).toBeGreaterThanOrEqual(5 * 0.6 * Number(/font-size="(\d+)"/.exec(a)![1]));
   });
 
+  it("cada tramo lleva su etiqueta, también los cortos, y ninguna pisa a otra (QA 4-dic)", () => {
+    // Cuestas de 1 km entre llanos largos: antes, en los tramos de menos de 46 (o 40) unidades de ancho, no salía nada.
+    const plan = planDeRitmo(
+      { perfil: perfil(42, (k) => (k > 11 && k <= 12 ? (k - 11) * 30 : k > 12 && k <= 13 ? 30 - (k - 12) * 30 : k > 28 && k <= 29 ? (k - 28) * 30 : k > 29 && k <= 30 ? 30 - (k - 29) * 30 : 0)), distancia_km: 42, objetivo_s: 13500, banda_s: 300 },
+      PARAMETROS_POR_DEFECTO,
+    );
+    expect(plan.tramos.some((t) => t.hasta_km - t.desde_km <= 1.5)).toBe(true);
+    const html = renderToStaticMarkup(<GraficaDelRitmo plan={plan} />);
+    // Dos dibujos (el ancho y el estrecho): cada uno, una etiqueta por tramo.
+    const etiquetas = [...html.matchAll(/<text[^>]*data-pieza="ritmo-etiqueta"[^>]*>([^<]*)</g)];
+    expect(etiquetas).toHaveLength(2 * plan.tramos.length);
+    for (const t of plan.tramos) expect(etiquetas.filter((m) => m[1] === fmtRitmo(t.s_km)).length).toBeGreaterThanOrEqual(2);
+    // Sin pisarse: dos etiquetas del mismo dibujo no comparten caja.
+    for (const dibujo of html.split('data-parte="dibujo"').slice(1)) {
+      const cajas = [...dibujo.matchAll(/<text[^>]*data-pieza="ritmo-etiqueta"[^>]*x="([\d.]+)" y="([\d.]+)"[^>]*font-size="(\d+)"[^>]*>([^<]*)</g)].map((m) => {
+        const [x, y, f] = [Number(m[1]), Number(m[2]), Number(m[3])];
+        const w = m[4]!.length * f * 0.6;
+        return { x0: x - w / 2, x1: x + w / 2, y0: y - f * 0.78, y1: y };
+      });
+      expect(cajas).toHaveLength(plan.tramos.length);
+      for (let i = 0; i < cajas.length; i++) for (let j = i + 1; j < cajas.length; j++) {
+        const [a, b] = [cajas[i]!, cajas[j]!];
+        expect(a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1, `${i} y ${j}`).toBe(false);
+      }
+    }
+  });
+
+  it("en un recorrido llano, sin hueco: la banda del perfil y la del ritmo, del alto de lo que llevan (QA 4-dic)", () => {
+    const alto = (html: string) => Number(/viewBox="0 0 640 ([\d.]+)"/.exec(html)![1]);
+    const sinPerfil = planDeRitmo({ perfil: [], distancia_km: 42.195, objetivo_s: 14400, banda_s: 0 }, PARAMETROS_POR_DEFECTO);
+    const llano = planDeRitmo({ perfil: perfil(42, (k) => 8 + Math.sin(k) * 3), distancia_km: 42, objetivo_s: 14400, banda_s: 0 }, PARAMETROS_POR_DEFECTO);
+    const conCuestas = planDeRitmo({ perfil: perfil(42, (k) => (k % 10 < 5 ? (k % 10) * 30 : (10 - (k % 10)) * 30)), distancia_km: 42, objetivo_s: 14400, banda_s: 0 }, PARAMETROS_POR_DEFECTO);
+    const [a, b, c] = [sinPerfil, llano, conCuestas].map((p) => alto(renderToStaticMarkup(<GraficaDelRitmo plan={p} generica />)));
+    expect(sinPerfil.aplica && llano.aplica && conCuestas.aplica).toBe(true);
+    expect(a!).toBeLessThan(b!);
+    expect(b!).toBeLessThan(c!);
+    // El llano sin perfil: la raya del esfuerzo parejo y la base con los puestos, nada más (antes, 176 de alto).
+    expect(a!).toBeLessThanOrEqual(110);
+    // Y sin ejes en metros donde no hay perfil.
+    expect(renderToStaticMarkup(<GraficaDelRitmo plan={sinPerfil} generica />)).not.toMatch(/>\d+ m</);
+  });
+
   it("sin previsión, lo dice; sin plan, nada", () => {
     const sin = planDeRitmo({ perfil: perfil(10, () => 5), distancia_km: 10, objetivo_s: 3000, banda_s: 60 }, PARAMETROS_POR_DEFECTO);
     expect(renderToStaticMarkup(<GraficaDelRitmo plan={sin} />)).toContain("lo añade la previsión de dos días antes");

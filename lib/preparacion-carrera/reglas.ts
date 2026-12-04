@@ -62,8 +62,13 @@ import RACIONES from "./raciones-de-hidratos.json";
  * nueva que una versión anterior no trae (`plan.despues_de_meta` ausente: no se pinta).
  * El horizonte de la previsión a 15 días (R10, 3-dic) tampoco la sube: no cambia cómo se
  * calcula nada, solo desde cuándo se pide el tiempo previsto.
+ * 1.5 (4-dic: docs/investigacion/entrenar-el-intestino-y-tirada-larga.md): R1 limita la banda
+ * a lo que YA toma en entrenos + un escalón (`R1.escalon_sobre_lo_tolerado_gh`; sin respuesta,
+ * como antes) y R2 dice cuántas semanas hacen falta para llegar a la banda entera, y si da
+ * tiempo; R8 avisa cuando su sesión más larga se queda corta para el tiempo previsto
+ * (`R8.tirada_larga_min_pct`): solo el aviso, el plan de ritmo no se mueve.
  */
-export const REGLAS_VERSION = "pc-reglas-1.4";
+export const REGLAS_VERSION = "pc-reglas-1.5";
 
 /* ── Grados y parámetros ─────────────────────────────────────────────────── */
 
@@ -233,10 +238,55 @@ export const PARAMETROS_POR_DEFECTO = {
     techo_sin_intestino_gh: p(60, "baja", "brief §9 R1", { rango_editable: { min: 30, max: 60 } }),
     carrera_a_pie_tope_inicial_gh: p(60, "baja", "Hansen 2014 (maratón)", { rango_editable: { min: 30, max: 90 } }),
     ratio_fructosa_glucosa: p("0,8:1", "moderada", "Rowlands 2015"),
+    /**
+     * pc-reglas-1.5: el día de la carrera, como mucho lo que YA toma en entrenos
+     * (`R2.tolerado_por_entreno_gh`) + esto. Ningún estudio mide cuánto se puede subir sin
+     * practicarlo: es PROPUESTA (medio tramo del formulario; el mismo salto que ya hacía
+     * `banda_larga_por_entreno`, hasta_30 → 45). Sin respuesta, no se aplica.
+     */
+    escalon_sobre_lo_tolerado_gh: p(
+      15,
+      "ausente",
+      "PROPUESTA sin estudio que la fije: Jeukendrup 2017 (PMID 28332114, DOI 10.1007/s40279-017-0690-6) y la ISSN, Tiller 2019 (PMID 31699159, DOI 10.1186/s12970-019-0312-9), piden subir de forma progresiva y practicada, sin cifra; docs/investigacion/entrenar-el-intestino-y-tirada-larga.md §1",
+      { propuesta: true, rango_editable: { min: 0, max: 30 } },
+    ),
+    /**
+     * Con el recorte de arriba, el techo nunca baja de esto (quien nunca toma nada en
+     * entrenos: 0 + 15 se queda en 30). La banda baja hasta `techo − escalón` (15–30 g/h).
+     */
+    techo_minimo_sin_practica_gh: p(
+      30,
+      "baja",
+      "el extremo bajo de la ACSM, Thomas 2016 (PMID 26891166, DOI 10.1249/MSS.0000000000000852); en maratón se toman 35 ± 26 g/h con un 4 % de molestias serias (Pfeiffer 2012, PMID 21775906, DOI 10.1249/MSS.0b013e31822dc809); 15 g/h ya rinden (Smith 2010, PMID 20299609, DOI 10.1152/japplphysiol.91394.2008)",
+      { propuesta: true, rango_editable: { min: 15, max: 60 } },
+    ),
   },
   R2: {
     dias_min_intestino: p(14, "moderada", "Miall 2018; Costa 2017"),
     antelacion_aviso_dias: p(28, "baja", "14 de práctica + margen", { propuesta: true }),
+    /**
+     * Lo que ya tolera según su respuesta (g/h): el extremo alto de cada tramo del formulario
+     * (era la constante `TOLERA`; pc-reglas-1.5 la hace parámetro, mismos valores).
+     */
+    tolerado_por_entreno_gh: p<Record<TramoDeEntreno, number>>(
+      { nunca: 0, hasta_30: 30, "30_a_60": 60, mas_de_60: 90 },
+      "ausente",
+      "el extremo alto de cada respuesta del formulario (PROPUESTA)",
+      { propuesta: true, rango_editable: { min: 0, max: 90 } },
+    ),
+    /**
+     * Cuánto se sube por cada semana de práctica en las sesiones largas (g/h). La práctica de
+     * entrenadores es +10 g/h por semana; los estudios usan 1–2 semanas de práctica DIARIA para
+     * tolerar ~90 g/h (Costa 2017, Miall 2018; Martinez 2025: 7 días ya bajan las molestias).
+     */
+    subida_por_semana_gh: p(
+      10,
+      "muy_baja",
+      "práctica de entrenadores (+10 g/h por semana, sin ensayo); Costa 2017 (PMID 28177715), Miall 2018 (PMID 28508559) y Martinez 2025 (PMID 39914376, DOI 10.1123/ijsnem.2024-0145): 7–14 días de práctica diaria a ~90 g/h; docs/investigacion/entrenar-el-intestino-y-tirada-larga.md §2",
+      { propuesta: true, rango_editable: { min: 5, max: 30 } },
+    ),
+    /** La última semana no se estrena nada («nada nuevo la última semana»): la práctica acaba antes. */
+    dias_sin_estrenar: p(7, "alta", "IOC, Maughan 2018; DGE, König 2020: nada nuevo antes de la prueba", { rango_editable: { min: 0, max: 14 } }),
   },
   /*
    * R3 · LA CARGA, comida a comida (pc-reglas-1.4; docs/investigacion/carga-de-hidratos-decisiones.md
@@ -375,6 +425,19 @@ export const PARAMETROS_POR_DEFECTO = {
     /** Plan B: una caída del ritmo de más de tantos s/km desde `plan_b_muro_desde_km` es «el muro». */
     plan_b_caida_s_km: p(10, "ausente", "propuesta del juicio de calidad del 29-nov (plan B)", { propuesta: true, rango_editable: { min: 5, max: 30 } }),
     plan_b_muro_desde_km: p(30, "ausente", "propuesta del juicio de calidad del 29-nov (plan B, maratón)", { propuesta: true, rango_editable: { min: 15, max: 40 } }),
+    /**
+     * pc-reglas-1.5: AVISO si su sesión más larga (el tope de su respuesta) no llega a este %
+     * del tiempo previsto. En maratón, una tirada más larga de menos de 25 km (~59 % de la
+     * distancia) va con +13 min en meta (Fokkema 2020); en media, más de 21 km va con menos
+     * frenazo; una tirada larga corta va con «el muro» (Buman 2008). Observacional: solo
+     * avisa, no mueve el plan de ritmo. Del km al minuto, extrapolado.
+     */
+    tirada_larga_min_pct: p(
+      60,
+      "baja",
+      "Fokkema 2020 (PMID 32421886, DOI 10.1111/sms.13725); Buman 2008 (DOI 10.1016/j.psychsport.2007.03.003) y 2009 (DOI 10.1016/j.psychsport.2009.04.004); Doherty 2020 (PMID 31704026, DOI 10.1016/j.jsams.2019.09.013); docs/investigacion/entrenar-el-intestino-y-tirada-larga.md §3",
+      { propuesta: true, extrapolado: true, rango_editable: { min: 30, max: 100 } },
+    ),
   },
   R9: {
     /** SIN valor por defecto: lo fija el entrenador (brief R9, PROPUESTA de no rellenarlo). */
@@ -736,7 +799,7 @@ export interface HidratosEnCarrera extends Traza {
   tipo: "nada" | "poco" | "gramos" | "sin_datos";
   g_h: RangoGramosHora | null;
   /** Por qué se recortó la banda, si se recortó. */
-  recortado_por: "intestino" | "carrera_a_pie" | null;
+  recortado_por: "intestino" | "carrera_a_pie" | "tolerancia" | null;
   /** Por encima de la una fuente: glucosa + fructosa. */
   dos_fuentes: boolean;
   ratio_fructosa_glucosa: string | null;
@@ -748,6 +811,13 @@ export interface HidratosEnCarrera extends Traza {
    * decisión del dueño 29-nov); null = sin respuesta o prueba no larga. Las versiones de antes no lo traen.
    */
   segun_entreno?: TramoDeEntreno | null;
+  /**
+   * pc-reglas-1.5: la banda se cortó a lo que YA toma + `R1.escalon_sobre_lo_tolerado_gh`.
+   * `tolerado_gh` (su respuesta), `techo_gh` (lo más que toma ese día) y `sin_recortar_gh`
+   * (a dónde llegaría la banda si lo entrena: R2 dice en cuántas semanas). null = sin recorte
+   * (no contestó, o lo que tolera ya llega); las versiones de antes no lo traen.
+   */
+  segun_lo_tolerado?: { tolerado_gh: number; techo_gh: number; sin_recortar_gh: number } | null;
 }
 
 export type TramoDeEntreno = "nunca" | "hasta_30" | "30_a_60" | "mas_de_60";
@@ -764,7 +834,7 @@ export function hidratosEnCarrera(T: number | null, e: EntradaDeLasReglas, P: Pa
   const d = distanciaDelMotor(e.distancia);
   const tri = d ? ES_TRIATLON[d] : e.deporte === "triathlon";
   const intestino_entrenado = e.respuestas.hidratos_entreno_g_h === "mas_de_60";
-  const base = { recortado_por: null, dos_fuentes: false, ratio_fructosa_glucosa: null, por_tramo: null, intestino_entrenado, segun_entreno: null } as const;
+  const base = { recortado_por: null, dos_fuentes: false, ratio_fructosa_glucosa: null, por_tramo: null, intestino_entrenado, segun_entreno: null, segun_lo_tolerado: null } as const;
   if (T === null) return { tipo: "sin_datos", g_h: null, ...base, ...traza("R1", R.corte_nada_min) };
   if (T < R.corte_nada_min.valor) return { tipo: "nada", g_h: null, ...base, ...traza("R1", R.corte_nada_min) };
   if (T < R.corte_poco_min.valor) return { tipo: "poco", g_h: null, ...base, ...traza("R1", R.corte_poco_min) };
@@ -793,6 +863,23 @@ export function hidratosEnCarrera(T: number | null, e: EntradaDeLasReglas, P: Pa
     recortado_por = recortado_por ?? "carrera_a_pie";
     usados.push(R.carrera_a_pie_tope_inicial_gh);
   }
+  // pc-reglas-1.5: como mucho lo que YA toma + un escalón (sin respuesta, como antes). Va la
+  // última: lo que queda por encima es a dónde llegaría si lo entrena (R2 dice cuántas semanas).
+  let segun_lo_tolerado: HidratosEnCarrera["segun_lo_tolerado"] = null;
+  const tolerado = toleraHasta(e.respuestas, P);
+  if (tolerado !== null) {
+    const escalon = R.escalon_sobre_lo_tolerado_gh.valor;
+    const techo = Math.min(R.techo_absoluto_gh.valor, Math.max(tolerado + escalon, R.techo_minimo_sin_practica_gh.valor));
+    const sin_recortar = Math.max(banda.max, por_tramo?.bici?.max ?? 0);
+    if (techo < sin_recortar) {
+      const cortar = (b: Rango): Rango => (b.max <= techo ? b : techo > b.min ? { min: b.min, max: techo } : { min: Math.max(0, techo - escalon), max: techo });
+      banda = cortar(banda);
+      if (por_tramo) por_tramo = { bici: por_tramo.bici ? cortar(por_tramo.bici) : null, carrera: por_tramo.carrera ? cortar(por_tramo.carrera) : null };
+      recortado_por = "tolerancia";
+      usados.push(R.escalon_sobre_lo_tolerado_gh, R.techo_minimo_sin_practica_gh, P.R2.tolerado_por_entreno_gh);
+      segun_lo_tolerado = { tolerado_gh: tolerado, techo_gh: techo, sin_recortar_gh: sin_recortar };
+    }
+  }
   const maximo = Math.max(banda.max, por_tramo?.bici?.max ?? 0);
   const dos_fuentes = maximo > R.techo_una_fuente_gh.valor;
   return {
@@ -804,6 +891,7 @@ export function hidratosEnCarrera(T: number | null, e: EntradaDeLasReglas, P: Pa
     por_tramo,
     intestino_entrenado,
     segun_entreno,
+    segun_lo_tolerado,
     ...traza("R1", ...usados),
   };
 }
@@ -820,29 +908,57 @@ export interface EntrenarElIntestino extends Traza {
   /** Lo que ya toma (su tramo), y si la banda pide más. */
   tolera_hasta_gh: number | null;
   subir_hasta_gh: number | null;
+  /**
+   * pc-reglas-1.5, con el recorte de R1 por lo que tolera (`h.segun_lo_tolerado`): a dónde
+   * llegaría la banda si lo entrena y en cuántas semanas (`R2.subida_por_semana_gh`, nunca menos
+   * de `dias_min_intestino`). `da_tiempo`: caben antes de la última semana (`R2.dias_sin_estrenar`);
+   * sin fecha, sí. Sin tiempo, `llegar_a_gh` y `semanas_para_llegar` van a null: no se sube.
+   * Las versiones de antes no lo traen.
+   */
+  llegar_a_gh?: number | null;
+  semanas_para_llegar?: number | null;
+  da_tiempo?: boolean | null;
 }
 
-const TOLERA: Record<string, number> = { nunca: 0, hasta_30: 30, "30_a_60": 60, mas_de_60: 90 };
-
-/** Lo que ya tolera según su respuesta (o null si no la dio). */
-export function toleraHasta(r: RespuestasDelFormulario): number | null {
-  return r.hidratos_entreno_g_h ? (TOLERA[r.hidratos_entreno_g_h] ?? null) : null;
+/**
+ * Lo que ya tolera según su respuesta (o null si no la dio): `R2.tolerado_por_entreno_gh`
+ * (era la constante `TOLERA`, mismos valores). Sin `P`, los de por defecto.
+ */
+export function toleraHasta(r: RespuestasDelFormulario, P: Parametros = PARAMETROS_POR_DEFECTO): number | null {
+  const t = r.hidratos_entreno_g_h ? P.R2.tolerado_por_entreno_gh.valor[r.hidratos_entreno_g_h] : undefined;
+  return typeof t === "number" ? t : null;
 }
 
 export function entrenarElIntestino(h: HidratosEnCarrera, r: RespuestasDelFormulario, P: Parametros, faltanDias: number | null): EntrenarElIntestino {
   const tr = traza("R2", P.R2.dias_min_intestino, P.R2.antelacion_aviso_dias);
-  const tolera = toleraHasta(r);
-  if (h.tipo !== "gramos" || !h.g_h) return { aplica: false, desde_dia: null, tarde: false, dias_min: P.R2.dias_min_intestino.valor, tolera_hasta_gh: tolera, subir_hasta_gh: null, ...tr };
+  const tolera = toleraHasta(r, P);
+  const sinSubida = { llegar_a_gh: null, semanas_para_llegar: null, da_tiempo: null };
+  if (h.tipo !== "gramos" || !h.g_h)
+    return { aplica: false, desde_dia: null, tarde: false, dias_min: P.R2.dias_min_intestino.valor, tolera_hasta_gh: tolera, subir_hasta_gh: null, ...sinSubida, ...tr };
+  // Lo que practica es lo que tomará ese día (con el recorte de R1, su techo).
   const objetivo = Math.max(h.g_h.max, h.por_tramo?.bici?.max ?? 0);
   const desde = -P.R2.antelacion_aviso_dias.valor;
-  return {
+  const base = {
     aplica: true,
     desde_dia: desde,
     tarde: faltanDias !== null && faltanDias < -desde,
     dias_min: P.R2.dias_min_intestino.valor,
     tolera_hasta_gh: tolera,
     subir_hasta_gh: tolera === null || tolera < objetivo ? objetivo : null,
-    ...tr,
+  };
+  const t = h.segun_lo_tolerado;
+  if (!t || t.sin_recortar_gh <= t.techo_gh) return { ...base, ...sinSubida, ...tr };
+  // Subir más que el techo de ese día: una semana por cada `subida_por_semana_gh`, nunca menos
+  // de los días mínimos de práctica, y antes de la última semana (nada nuevo).
+  const porSemana = Math.max(1, P.R2.subida_por_semana_gh.valor);
+  const semanas = Math.max(Math.ceil((t.sin_recortar_gh - t.techo_gh) / porSemana), Math.ceil(P.R2.dias_min_intestino.valor / 7));
+  const da_tiempo = faltanDias === null || faltanDias - P.R2.dias_sin_estrenar.valor >= semanas * 7;
+  return {
+    ...base,
+    llegar_a_gh: da_tiempo ? t.sin_recortar_gh : null,
+    semanas_para_llegar: da_tiempo ? semanas : null,
+    da_tiempo,
+    ...traza("R2", P.R2.dias_min_intestino, P.R2.antelacion_aviso_dias, P.R2.subida_por_semana_gh, P.R2.dias_sin_estrenar),
   };
 }
 
@@ -1065,6 +1181,33 @@ export function ritmoDeCarrera(e: EntradaDeLasReglas, P: Parametros): RitmoDeCar
     frenazo_tipico_pct: esMaraton ? P.R8.frenazo_segunda_mitad_pct.valor : null,
     ...traza("R7", ...usados),
   };
+}
+
+/* ── R8 · La sesión larga contra el tiempo previsto (pc-reglas-1.5) ───────── */
+
+/** El tope de cada respuesta de `sesion_larga_min` (min); «más de 180», sin tope: nunca avisa. */
+const TOPE_DE_LA_SESION_LARGA: Record<string, number | null> = { menos_de_60: 60, "60_a_120": 120, "120_a_180": 180, mas_de_180: null };
+
+export interface TiradaLarga extends Traza {
+  /** Su sesión más larga se queda corta para el tiempo previsto: el aviso `tirada_larga_corta`. */
+  corta: boolean;
+  /** El tope de su respuesta (min) y el tiempo previsto (min) con que se comparó. */
+  sesion_larga_max_min: number | null;
+  duracion_min: number | null;
+  umbral_pct: number;
+}
+
+/**
+ * ¿Se queda corta su sesión más larga? Solo en carrera a pie con ritmo (su objetivo o su
+ * marca: es la meta que puede ser ambiciosa) y con la respuesta: el TOPE de su tramo (lo más
+ * generoso) por debajo de `R8.tirada_larga_min_pct` del tiempo previsto. Solo avisa: la
+ * evidencia es observacional (Fokkema 2020, Buman 2008) y no dice que mover la meta lo arregle.
+ */
+export function tiradaLarga(e: EntradaDeLasReglas, T: number | null, ritmo: RitmoDeCarrera, P: Parametros): TiradaLarga {
+  const R = P.R8.tirada_larga_min_pct;
+  const tope = e.respuestas.sesion_larga_min ? (TOPE_DE_LA_SESION_LARGA[e.respuestas.sesion_larga_min] ?? null) : null;
+  const corta = ritmo.aplica && T !== null && tope !== null && tope < (R.valor / 100) * T;
+  return { corta, sesion_larga_max_min: tope, duracion_min: T, umbral_pct: R.valor, ...traza("R8", R) };
 }
 
 /* ── R9 · Triatlón: bici y transición ────────────────────────────────────── */

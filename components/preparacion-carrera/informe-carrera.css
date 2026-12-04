@@ -653,6 +653,14 @@
   color: rgb(247 245 240 / 0.88);
 }
 
+/* (4-dic) Cómo se hizo el plan (`lineaDeLaAutoria`): una línea discreta donde la firma; nunca arriba. */
+.firma .firma-autoria {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.45;
+  color: rgb(247 245 240 / 0.72);
+}
+
 /* ── En pantalla estrecha (el móvil), una columna ──────────────────────── */
 
 @media screen and (max-width: 720px) {
@@ -1060,9 +1068,15 @@
   page-break-inside: avoid;
 }
 
-/* Una caja con scroll es de una pieza al imprimir: la de la tabla, sin scroll. */
-.informe.a4 [data-grafica="ritmo"] [data-parte="tabla"] {
-  overflow: visible !important;
+/*
+ * Una caja con scroll es de una pieza al imprimir: la de la tabla, sin scroll. SOLO al imprimir:
+ * en la pantalla de un móvil (el A4 recolocado), con scroll, o la tabla ensanchaba la página
+ * entera (488 px a 375; QA 4-dic).
+ */
+@media print {
+  .informe.a4 [data-grafica="ritmo"] [data-parte="tabla"] {
+    overflow: visible !important;
+  }
 }
 
 .informe.a4 [data-grafica="ritmo"] figcaption {

@@ -18,7 +18,7 @@
  * Puro. Lo llama `plan.ts`; lo pintan el A4, Nexo y la revisión.
  */
 
-import { fmtEntre, fmtReloj } from "./rango";
+import { fmtEntre, fmtReloj, fmtTiempoFinal } from "./rango";
 import { tiempoEnElKm, type PlanDeRitmo } from "./plan-de-ritmo";
 import { horaMas, traza, type Parametros, type RitmoDeCarrera, type Traza } from "./reglas";
 
@@ -107,8 +107,9 @@ export function textoDelPlanB(clave: ClaveDelPlanB, b: Pick<PlanB, "control" | "
   }
 }
 
-/** «0:28:10–0:29:25» → para la tabla: el tiempo de un paso en rango. */
-export const fmtTiempoDelPaso = (p: Pick<PasoDelRitmo, "tiempo_s">): string => fmtEntre(reloj(p.tiempo_s.rapido), reloj(p.tiempo_s.lento));
+/** «28:10–29:25» → para la tabla: el tiempo de un paso en rango; la meta, como el tiempo final («2:59–3:01», `fmtTiempoFinal`). */
+export const fmtTiempoDelPaso = (p: Pick<PasoDelRitmo, "tiempo_s" | "tipo">): string =>
+  p.tipo === "meta" ? fmtTiempoFinal(p.tiempo_s) : fmtEntre(reloj(p.tiempo_s.rapido), reloj(p.tiempo_s.lento));
 
 /** «13:22–13:33» o null. */
 export const fmtHoraDelPaso = (p: Pick<PasoDelRitmo, "hora">): string | null => (p.hora ? fmtEntre(p.hora.desde, p.hora.hasta) : null);

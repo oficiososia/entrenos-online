@@ -754,12 +754,12 @@ Política de uso de Anthropic (12-11-2026: menores, §6). Una cita: RGPD 22.1, �
 | Norma | Veredicto | Por qué y lo conservador que se elige |
 |---|---|---|
 | **22** (decisión solo automatizada) | **No aplica** | Lo mismo que la D-7 (§1): el plan es una **pauta** que la persona sigue o no; nadie decide con él nada sobre ella, ni le da o quita un derecho, un servicio o un acceso (C-634/21 *SCHUFA*: «decisión» es la que otro toma con el resultado). Que nadie revise el texto no lo convierte en decisión. Aun así se da lo que pediría el 22.3: **intervención humana** (el entrenador lo tiene en «Por revisar» y puede mandar otra versión al mismo enlace), **expresar su punto de vista** (el contacto del enlace) e información previa (13.2.f, aunque aquí no sea obligatoria). |
-| **5.1.a y 13.1.c** (lealtad, transparencia) | **Obliga a cambiar la primera capa y la política** | La primera capa y la política (punto 14) decían «tu entrenador lo revisa antes de dártelo»: con el interruptor encendido sería falso. Encendido, la página enseña la **variante** de «Para qué» (TEXTOS §1.1) que lo dice **antes** de pedir, y la política lo explica (§14.4). La firma en primera persona («Lo he revisado y aprobado yo…») **no** puede salir: en su lugar, «Este plan se ha generado automáticamente y tu entrenador aún no lo ha revisado» (`TEXTO_SIN_REVISAR`, `lib/preparacion-carrera/modelo.ts`, ESPEJO), arriba del plan en el enlace, en la tira «Antes de usar» del PDF (antes de cualquier cifra) y en el cierre, donde iba la firma; también en el A4 del entrenador. |
+| **5.1.a y 13.1.c** (lealtad, transparencia) | **Obliga a cambiar la primera capa y la política** | La primera capa y la política (punto 14) decían «tu entrenador lo revisa antes de dártelo»: con el interruptor encendido sería falso. Encendido, la página enseña la **variante** de «Para qué» (TEXTOS §1.1) que lo dice **antes** de pedir, y la política lo explica (§14.4). La firma en primera persona («Lo he revisado y aprobado yo…») **no** puede salir: en su lugar, **una sola línea en el cierre, donde iba la firma** (`lineaDeLaAutoria`, `lib/preparacion-carrera/modelo.ts`, ESPEJO): «Plan generado automáticamente a partir de tus respuestas; parte del texto lo redacta una IA sobre cifras calculadas con reglas. {entrenador} puede revisarlo y mandarte una versión nueva a esta misma página.» En el enlace, en el PDF y en el A4 del entrenador. **Arriba del plan y antes de las cifras, nada de esto** (decisión del dueño, 4-dic: §14.6). |
 | **5.2 y 7.1** (poder demostrarlo) | **Versión propia de la casilla** | La casilla dice «He leído la información básica»; con el interruptor encendido esa información es otra. Mismo texto, versión **`pc-cond-auto-borrador-2026-12-02.1`** (`VERSION_CASILLA_CONDICIONES_AUTO`), y la base **solo** entrega sin revisar si la casilla de la petición es esa variante (`private.informe_auto_motivo` → `sin_aviso`): nadie recibe un plan sin revisar sin que se le haya dicho antes. La variante sale de **lo que se le enseñó** (campo oculto de la página), no del interruptor en el momento de enviar. |
 | **6.1.b** (base) | **Sin cambios** | Sigue siendo preparar y dar el plan que pide; dárselo antes no es un fin nuevo (13.3 no aplica). |
 | **5.1.d y 25** (exactitud, protección por defecto) | **OK con las salvaguardas** | El riesgo es el **contenido** (EIPD R-02, R-03), ahora sin la red del entrenador. Por eso: las **cifras** salen siempre de las reglas (la IA no escribe cifras); cada sección de la IA pasa su **validador** o se queda con el texto de las reglas (`aplicarRedaccion`); encima, la **validación entera** de aprobar (`validacionFinal`): si algo no pasa, **no se entrega** y queda en borrador para él; lo entregado así deja la D-7 en **`revisar`** (nada más sale solo encima de algo que nadie ha revisado). Apagado por defecto (25.2). |
 | **Menores** (LOPDGDD 7; §6; Anthropic) | **Solo 18 o más** | Se extiende la decisión de §6 («IA solo con `adulto === true`»): con 14-17 la petición **espera al entrenador** como siempre (la base lo mira al abrir y al entregar: `menor`). Con menos de 14 no se puede pedir. |
-| **RIA 50.1 y 50.2** | **Igual que antes; el 50.2 sigue pendiente** | El informe ya dice que parte del texto lo redacta una IA (en la tira «Antes de usar», siempre a la vista). La marca legible por máquina del PDF/HTML (§7; cambio 9 de §11) **sigue pendiente**, como antes de esto. El **50.4** (texto publicado para informar al público de asuntos de interés público) **no aplica**: es un plan personal. |
+| **RIA 50.1 y 50.2** | **Igual que antes; el 50.2 sigue pendiente** | El informe dice que parte del texto lo redacta una IA en la línea del cierre (`lineaDeLaAutoria`; hasta el 4-dic, en la tira «Antes de usar»: §14.6), y el formulario lo dice antes de pedir. La marca legible por máquina del PDF/HTML (§7; cambio 9 de §11) **sigue pendiente**, como antes de esto. El **50.4** (texto publicado para informar al público de asuntos de interés público) **no aplica**: es un plan personal. |
 | **Gasto y abuso** (EIPD R-06, R-27) | **Tope diario** | `max_entregas_automaticas_dia` (10 por entrenador y día UTC, parámetro de la base), contado **al abrir** (también las que fallan) en un contador que no baja si la persona borra su petición; pasado, la petición espera. Encima, los topes de siempre del formulario (IP, global) y BotID. |
 
 ### 14.2 Cómo se dispara (sin servicios de pago ni variables nuevas)
@@ -797,6 +797,30 @@ Nexo o un externo lo reciban así (solo la petición pública).
   es, que el entrenador pruebe el flujo. Lo conservador: encenderlo para probar y **apagarlo** antes
   de repartir el enlace a gente de verdad, o mirar «Por revisar» a diario mientras esté encendido.
 - La marca de IA legible por máquina en el PDF (§7), pendiente como antes.
+
+### 14.6 Nota del 4-dic-2026: los avisos de la IA y de «sin revisar», al cierre
+
+**La decisión del dueño.** Nada de la IA ni de la revisión arriba del plan: ni en la tira «Antes de
+usar» (web y PDF), ni en la banda «Listo» del enlace (dice «Entregado el {fecha}»), ni en la espera
+(«Aparecerá aquí en unos minutos», sin mencionar la revisión). En su lugar, **una sola línea
+discreta y en positivo en el cierre**, donde iría la firma: `lineaDeLaAutoria` (`modelo.ts`, ESPEJO;
+la pintan `informe-impreso.tsx` y el A4 `informe-carrera.tsx`). Sin revisar, ocupa el sitio de la
+firma y dice las dos cosas (automático e IA) y que el entrenador puede mandar otra versión a la
+misma página; revisado y con IA, solo «Parte del texto lo redacta una IA sobre cifras calculadas
+con reglas.», junto a su firma. La firma en primera persona sigue sin salir si nadie lo revisó
+(§14.3 (2)). «Antes de usar» conserva el descargo médico entero (TEXTOS §4.2) y «Puede contener
+errores: si algo no te cuadra, no lo sigas y pregunta».
+
+**Por qué sigue siendo lícito:**
+- **13.1.c** (informar al recoger los datos): lo que hace falta saber para decidir se dice **antes
+  de pedir**. La primera capa del formulario y la casilla `pc-cond-auto-borrador-2026-12-02.1`
+  avisan de que el plan puede llegar sin revisar y de la IA; no cambian (§14.1, 5.2 y 7.1).
+- **5.1.a** (lealtad): el plan sigue diciendo la verdad, en una línea legible del propio plan, y
+  nunca insinúa que él lo revisó (sin su firma; «Entregado», no «lo ha revisado»).
+- **RIA 50.2** (marca legible por máquina): igual que antes, pendiente (§7). El 50.1 (avisar de que
+  se habla con una IA) es del chat, que sigue avisando al empezar (`chat-modelo.ts`, sin cambios).
+
+Sin versión nueva: no cambia la casilla, ni la política, ni lo que se pide (13.3 no aplica).
 
 ## 15. La primera capa del formulario, corta, y la completa en su página (3-dic-2026)
 
@@ -901,3 +925,33 @@ sube a la vez, sin tocar código. Probado: `lib/preparacion-carrera/aviso-listo.
    entrenador) y después `docs/entregables/aplicar-en-supabase/55b-programador-aviso-listo.sql`
    (instala pg_cron y pg_net y programa el barrido cada 5 minutos, gratis; sin él, el aviso solo
    sale con el cron diario de las 5:15 UTC).
+
+## 17. Los hidratos de entreno y la sesión larga pasan a usarse (4-dic-2026, pc-reglas-1.5)
+
+**Qué cambia.** Ningún dato nuevo. Dos respuestas que ya se guardaban pasan a mover el plan:
+
+- `hidratos_entreno_g_h` (en tramos): la banda de hidratos del día de la carrera no pasa de lo
+  que ya toma + un escalón (R1), y el plan dice cuántas semanas entrenarlo para subir y si da
+  tiempo (R2). Antes ya decidía la banda de la prueba larga (29-nov) y el nivel de la carga (3-dic).
+- `sesion_larga_min` (en tramos; **la página pública no la pregunta**, solo el entrenador al
+  lanzar): un aviso de una línea si su tope no llega al 60 % del tiempo previsto, con la
+  sugerencia de salir en la mitad lenta de su rango (R8). No mueve ninguna cifra.
+
+**Fuentes leídas hoy (4-dic).** RGPD arts. 5.1.b, 5.1.c, 9.1, 13.1.c y 25; considerando 35; GT29
+(2015), anexo sobre datos de salud de apps (los tres criterios, §5 de este documento); el código
+(`lib/preparacion-carrera/reglas.ts` R1, R2 y R8; `components/preparacion-carrera/preguntas-del-informe.tsx`
+y `lib/preparacion-carrera/formulario.ts` de Nexo, lo que pregunta la página).
+
+| Norma | Veredicto | Por qué |
+|---|---|---|
+| **5.1.b** (limitación de la finalidad) | **OK** | Misma finalidad para la que se pidió: preparar el plan. La pregunta pública ya decía «Con esto decido cuánto puedes tomar en carrera» |
+| **5.1.c** (minimización) | **OK para los dos; un pendiente con `volumen_semanal_h`** | Las dos respuestas se usan ahora para una cifra o un aviso concretos (REGISTRO §2.1 lo dice dato a dato). `volumen_semanal_h` sigue **sin entrar en ninguna cifra** (`R3.nivel_exigir_volumen` apagado, 3-dic): solo lo ve el entrenador al revisar. Lo conservador: o se enciende (decisión de doctrina), o se deja de guardar en el informe |
+| **9.1 y GT29** (¿salud?) | **No** | Son prácticas de entreno en tramos, no síntomas. Los textos nuevos hablan de rendimiento («como mucho 45 g/h», «sal en la mitad lenta de tu rango»): no concluyen nada sobre la salud (criterio 3) ni preguntan por molestias. Lo comprueba `motor/redaccion.test.ts` (sin «síntoma», «molestia», «médico», «riesgo», «lesión») y el validador de frases prohibidas |
+| **13.1.c** (información de la finalidad) | **OK, sin versión nueva** | La primera capa («Las cifras se adaptan a tu objetivo y a tu nivel») y la política de Nexo §14 («Qué datos usa… volumen y sesión larga, los hidratos que ya tomas en entrenos… Por qué: es parte de tu entrenamiento») ya lo cubren. Ningún texto publicado dice para qué sirve cada respuesta por separado, así que no hay ninguna frase que corregir |
+| **22** (decisión automatizada) | **No aplica** | Una pauta de entrenamiento que el entrenador revisa; nada con efectos jurídicos (§1, §14.1) |
+
+**Lo que queda (🟧 DU).** (1) `volumen_semanal_h`: encender `nivel_exigir_volumen` o dejar de
+guardarlo. (2) Opcional, en la próxima versión de la política (§14 de Nexo), una frase de
+transparencia: «Los hidratos que ya tomas en entrenos marcan lo más que te proponemos el día de
+la carrera; tu sesión más larga, si tu entrenador la apunta, sirve para avisarte si se queda corta
+para tu objetivo». No es obligatoria (13.1.c pide la finalidad, no el uso de cada campo).

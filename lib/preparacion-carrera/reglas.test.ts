@@ -13,6 +13,8 @@ import {
   entrenarElIntestino,
   hidratosEnCarrera,
   horaMenos,
+  tiradaLarga,
+  toleraHasta,
   PARAMETROS_POR_DEFECTO,
   parametrosCon,
   riegel,
@@ -80,14 +82,15 @@ describe("R1 · hidratos por hora", () => {
 
   it("prueba larga: la banda según lo que YA entrena (decisión del dueño 29-nov; 4 h de maratón)", () => {
     const de = (r: "nunca" | "hasta_30" | "30_a_60" | "mas_de_60") => hidratosEnCarrera(240, entrada({ respuestas: { hidratos_entreno_g_h: r } }), P);
-    expect(de("nunca")).toMatchObject({ g_h: { min: 30, max: 45 }, segun_entreno: "nunca", dos_fuentes: false });
+    // pc-reglas-1.5: «nunca» ya no es como «hasta_30»: lo tolerado (0) + el escalón, con el techo mínimo de 30.
+    expect(de("nunca")).toMatchObject({ g_h: { min: 15, max: 30 }, segun_entreno: "nunca", dos_fuentes: false, recortado_por: "tolerancia" });
     expect(de("hasta_30").g_h).toEqual({ min: 30, max: 45 });
     expect(de("30_a_60")).toMatchObject({ g_h: { min: 45, max: 60 }, segun_entreno: "30_a_60" });
     // Si es su costumbre, 60–90 también a pie (sin el tope inicial de la carrera a pie), con glucosa y fructosa.
     expect(de("mas_de_60")).toMatchObject({ g_h: { min: 60, max: 90 }, recortado_por: null, dos_fuentes: true });
     // Sin respuesta, la de siempre (60–90 recortada a 60: 30–60); en la media duración, la respuesta no cambia la banda.
     expect(hidratosEnCarrera(240, entrada(), P)).toMatchObject({ g_h: { min: 30, max: 60 }, segun_entreno: null });
-    expect(hidratosEnCarrera(120, entrada({ respuestas: { hidratos_entreno_g_h: "nunca" } }), P)).toMatchObject({ g_h: { min: 30, max: 60 }, segun_entreno: null });
+    expect(hidratosEnCarrera(120, entrada({ respuestas: { hidratos_entreno_g_h: "30_a_60" } }), P)).toMatchObject({ g_h: { min: 30, max: 60 }, segun_entreno: null });
     expect(de("nunca").regla).toBe("R1");
     expect(P.R1.banda_larga_por_entreno.rango_editable).toEqual({ min: 20, max: 90 });
     expect(P.R1.banda_larga_por_entreno.fuente).toMatch(/PMID 24791914/);
@@ -125,6 +128,95 @@ describe("R2 · entrenar el intestino", () => {
     expect(entrenarElIntestino(h, { hidratos_entreno_g_h: "hasta_30" }, P, 80)).toMatchObject({ tolera_hasta_gh: 30, subir_hasta_gh: 90 });
     expect(entrenarElIntestino(h, { hidratos_entreno_g_h: "mas_de_60" }, P, 80).subir_hasta_gh).toBeNull();
     expect(entrenarElIntestino(h, {}, P, 80).subir_hasta_gh).toBe(90);
+  });
+});
+
+describe("R1 + R2 · lo que ya tolera + un escalón (pc-reglas-1.5)", () => {
+  const de = (T: number, r?: "nunca" | "hasta_30" | "30_a_60" | "mas_de_60") => hidratosEnCarrera(T, entrada({ respuestas: r ? { hidratos_entreno_g_h: r } : {} }), P);
+
+  it("prueba larga (4 h): las cuatro respuestas dan bandas distintas, y ninguna pasa de lo tolerado + 15", () => {
+    const bandas = (["nunca", "hasta_30", "30_a_60", "mas_de_60"] as const).map((r) => de(240, r).g_h);
+    expect(bandas).toEqual([
+      { min: 15, max: 30 },
+      { min: 30, max: 45 },
+      { min: 45, max: 60 },
+      { min: 60, max: 90 },
+    ]);
+    expect(new Set(bandas.map((b) => JSON.stringify(b))).size).toBe(4);
+    for (const r of ["nunca", "hasta_30", "30_a_60", "mas_de_60"] as const) {
+      const tolera = toleraHasta({ hidratos_entreno_g_h: r })!;
+      expect(de(240, r).g_h!.max).toBeLessThanOrEqual(Math.max(tolera + P.R1.escalon_sobre_lo_tolerado_gh.valor, P.R1.techo_minimo_sin_practica_gh.valor));
+    }
+  });
+
+  it("prueba media (2 h): «nunca», «hasta_30» y «30_a_60» ya no dan la misma banda; sin respuesta, como antes", () => {
+    expect(de(120, "nunca")).toMatchObject({ g_h: { min: 15, max: 30 }, recortado_por: "tolerancia", segun_lo_tolerado: { tolerado_gh: 0, techo_gh: 30, sin_recortar_gh: 60 } });
+    expect(de(120, "hasta_30")).toMatchObject({ g_h: { min: 30, max: 45 }, segun_lo_tolerado: { tolerado_gh: 30, techo_gh: 45, sin_recortar_gh: 60 } });
+    expect(de(120, "30_a_60")).toMatchObject({ g_h: { min: 30, max: 60 }, segun_lo_tolerado: null });
+    expect(de(120, "mas_de_60")).toMatchObject({ g_h: { min: 30, max: 60 }, segun_lo_tolerado: null });
+    expect(de(120)).toMatchObject({ g_h: { min: 30, max: 60 }, recortado_por: null, segun_lo_tolerado: null });
+  });
+
+  it("triatlón: el recorte vale para la bici y para la carrera a pie", () => {
+    const t = hidratosEnCarrera(600, entrada({ distancia: "ironman", deporte: "triathlon", respuestas: { hidratos_entreno_g_h: "hasta_30" } }), P);
+    expect(t.por_tramo).toEqual({ bici: { min: 30, max: 45 }, carrera: { min: 30, max: 45 } });
+  });
+
+  it("los números son parámetros del entrenador, marcados como propuesta", () => {
+    const P2 = parametrosCon({ R1: { escalon_sobre_lo_tolerado_gh: 30 } });
+    expect(hidratosEnCarrera(120, entrada({ respuestas: { hidratos_entreno_g_h: "hasta_30" } }), P2).g_h).toEqual({ min: 30, max: 60 });
+    for (const x of [P.R1.escalon_sobre_lo_tolerado_gh, P.R1.techo_minimo_sin_practica_gh, P.R2.tolerado_por_entreno_gh, P.R2.subida_por_semana_gh]) expect(x.propuesta).toBe(true);
+    expect(P.R1.escalon_sobre_lo_tolerado_gh.valor).toBe(15);
+    expect(P.R2.subida_por_semana_gh.valor).toBe(10);
+  });
+
+  it("R2: con semanas por delante, cuántas hacen falta para llegar a la banda entera", () => {
+    const h = de(120, "hasta_30");
+    expect(entrenarElIntestino(h, { hidratos_entreno_g_h: "hasta_30" }, P, 82)).toMatchObject({ subir_hasta_gh: 45, llegar_a_gh: 60, semanas_para_llegar: 2, da_tiempo: true });
+    const nunca = de(240, "nunca");
+    expect(entrenarElIntestino(nunca, { hidratos_entreno_g_h: "nunca" }, P, 82)).toMatchObject({ subir_hasta_gh: 30, llegar_a_gh: 45, semanas_para_llegar: 2 });
+  });
+
+  it("R2: con pocas semanas por delante NO se sube (la última semana no se estrena nada)", () => {
+    const h = de(120, "hasta_30");
+    expect(entrenarElIntestino(h, { hidratos_entreno_g_h: "hasta_30" }, P, 10)).toMatchObject({ subir_hasta_gh: 45, llegar_a_gh: null, semanas_para_llegar: null, da_tiempo: false });
+    // 2 semanas + la última: hace falta D-21 o antes.
+    expect(entrenarElIntestino(h, { hidratos_entreno_g_h: "hasta_30" }, P, 20).da_tiempo).toBe(false);
+    expect(entrenarElIntestino(h, { hidratos_entreno_g_h: "hasta_30" }, P, 21).da_tiempo).toBe(true);
+    // La banda del día de la carrera no depende de los días (no cambia al rehacerse a D-7).
+    expect(h.g_h).toEqual({ min: 30, max: 45 });
+  });
+});
+
+describe("R8 · la sesión larga contra el tiempo previsto (pc-reglas-1.5)", () => {
+  const conObjetivo = (min: number, sesion?: "menos_de_60" | "60_a_120" | "120_a_180" | "mas_de_180", cambios: Partial<EntradaDeLasReglas> = {}) => {
+    const e = entrada({ respuestas: { tiempo_objetivo_min: min, ...(sesion ? { sesion_larga_min: sesion } : {}) }, ...cambios });
+    return tiradaLarga(e, min, ritmoDeCarrera(e, P), P);
+  };
+
+  it("maratón en 4 h con la sesión larga de 1–2 h: corta (120 < 60 % de 240)", () => {
+    expect(conObjetivo(240, "60_a_120")).toMatchObject({ corta: true, sesion_larga_max_min: 120, duracion_min: 240, umbral_pct: 60, regla: "R8" });
+  });
+
+  it("con 2–3 h, más de 3 h o sin respuesta, no avisa", () => {
+    expect(conObjetivo(240, "120_a_180").corta).toBe(false);
+    expect(conObjetivo(240, "mas_de_180").corta).toBe(false);
+    expect(conObjetivo(240).corta).toBe(false);
+  });
+
+  it("media en 2 h: menos de 1 h avisa; 1–2 h no", () => {
+    expect(conObjetivo(120, "menos_de_60", { distancia: "half_marathon" }).corta).toBe(true);
+    expect(conObjetivo(120, "60_a_120", { distancia: "half_marathon" }).corta).toBe(false);
+  });
+
+  it("sin ritmo (triatlón) no avisa: no hay banda que moderar", () => {
+    expect(conObjetivo(600, "menos_de_60", { distancia: "ironman", deporte: "triathlon" }).corta).toBe(false);
+  });
+
+  it("el umbral es un parámetro del entrenador (propuesta)", () => {
+    expect(P.R8.tirada_larga_min_pct).toMatchObject({ valor: 60, propuesta: true, extrapolado: true });
+    const e = entrada({ respuestas: { tiempo_objetivo_min: 240, sesion_larga_min: "120_a_180" } });
+    expect(tiradaLarga(e, 240, ritmoDeCarrera(e, P), parametrosCon({ R8: { tirada_larga_min_pct: 80 } })).corta).toBe(true);
   });
 });
 

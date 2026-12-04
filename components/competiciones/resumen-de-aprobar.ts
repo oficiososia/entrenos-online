@@ -7,10 +7,9 @@
  * aviso, «Aprobar» espera a que marque «Lo he visto».
  */
 import { fmtHoraDelDiaD } from "@/lib/preparacion-carrera/dia-d";
-import { fmtRango, fmtRangoDeRitmo, fmtReloj } from "@/lib/preparacion-carrera/informe";
+import { fmtRango, fmtRangoDeRitmo, fmtTiempoFinal } from "@/lib/preparacion-carrera/informe";
 import type { CifrasDelInforme, FotoDeLaCarrera } from "@/lib/preparacion-carrera/modelo";
 import type { PlanDelInforme } from "@/lib/preparacion-carrera/plan";
-import { fmtEntre } from "@/lib/preparacion-carrera/rango";
 import { numeroDeTomas } from "@/lib/preparacion-carrera/tomas";
 
 import { AVISO, AVISO_DE_LAS_TOMAS, MOTIVO_DEL_RITMO } from "./etiquetas";
@@ -27,7 +26,7 @@ export function cifrasQueFirma(plan: PlanDelInforme, cifras: Pick<CifrasDelInfor
   fuera.push({ dato: "Su salida", valor: salida ? fmtHoraDelDiaD(salida) : (carrera?.hora_salida ?? "sin hora") });
   const tramo = plan.ritmo.tramos[0];
   fuera.push({ dato: "Ritmo", valor: tramo ? fmtRangoDeRitmo(tramo.s_km) : plan.ritmo.motivo ? MOTIVO_DEL_RITMO[plan.ritmo.motivo] : "—" });
-  if (plan.ritmo.tiempo_s) fuera.push({ dato: "Tiempo final", valor: fmtEntre(fmtReloj(plan.ritmo.tiempo_s.rapido), fmtReloj(plan.ritmo.tiempo_s.lento)) });
+  if (plan.ritmo.tiempo_s) fuera.push({ dato: "Tiempo final", valor: fmtTiempoFinal(plan.ritmo.tiempo_s) });
   fuera.push({ dato: "Hidratos", valor: plan.hidratos.g_h ? fmtRango(plan.hidratos.por_tramo?.bici ?? plan.hidratos.g_h, "g/h") : "sin banda" });
   const tomas = plan.tomas;
   const n = numeroDeTomas(tomas);

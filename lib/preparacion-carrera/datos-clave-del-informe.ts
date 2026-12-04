@@ -3,8 +3,8 @@
 /**
  * LOS DATOS CLAVE DEL INFORME, en UN sitio para los dos que los enseñan:
  *   · `cifrasDelResumen`: el arranque del informe (`informe-impreso.tsx`, «Resumen»):
- *     tres cifras grandes (el tiempo final con su ±, el ritmo, los hidratos por hora) y,
- *     en pequeño, la bebida y el sodio;
+ *     tres cifras grandes (el tiempo final, el ritmo, los hidratos por hora) y, en
+ *     pequeño, la bebida y el sodio dichos como qué hacer (`BEBIDA_EN_CORTO`, `SODIO_EN_CORTO`);
  *   · `datosClaveDelInforme`: la columna fija de la vista web en escritorio
  *     (`components/preparacion-carrera/informe-web.tsx`): la salida (y su oleada), el
  *     tiempo final y el ritmo, lo que se mira el día de la carrera. La columna no sale
@@ -16,12 +16,12 @@ import { fmtDuracion, fmtFecha, fmtRango, fmtRangoDeRitmo } from "./informe";
 import type { CifrasDelInforme, FotoDeLaCarrera, InformeDeCarrera } from "./modelo";
 import { estaVisible } from "./motor/secciones";
 import type { PlanDelInforme } from "./plan";
-import { fmtEntre, fmtReloj } from "./rango";
+import { fmtTiempoFinal } from "./rango";
 
 export interface DatoClave {
   k: string;
   v: string;
-  /** Una línea corta debajo o al lado («oleada 8», «±6 min», «primera mitad»). */
+  /** Una línea corta debajo o al lado («oleada 8», «primera mitad»). */
   detalle?: string;
 }
 
@@ -41,15 +41,30 @@ export interface CifrasDelResumen {
 
 type LoQueLee = Pick<InformeDeCarrera, "entradas" | "cifras" | "secciones">;
 
-const BANDA: Record<string, string> = { baja: "Baja", moderada: "Moderada", alta: "Alta" };
+/**
+ * LA BEBIDA Y EL SODIO, como qué hacer (QA 4-dic: «BEBIDA Baja» y «SODIO Al gusto» no se
+ * entendían). Sin cifras: el informe nunca da L/h ni mg de sodio por hora (reglas.ts, H1–H2;
+ * legal TEXTOS §4.3–4.4, CHECKLIST H-04), y «según la sed» es la pauta de consenso. Los mismos
+ * consejos que la prosa por reglas (`BEBIDA`/`SODIO`, motor/redaccion.ts), en corto.
+ */
+export const BEBIDA_EN_CORTO: Record<string, string> = {
+  baja: "Según la sed: con los puestos basta",
+  moderada: "Según la sed, en cada puesto",
+  alta: "Según la sed; refréscate también por fuera",
+};
+export const SODIO_EN_CORTO: Record<string, string> = {
+  baja: "No hace falta tomarlo aparte",
+  moderada: "Con la isotónica de los puestos",
+  alta: "Con la isotónica de los puestos",
+};
 
 /** El tiempo final si «Ritmo y estrategia» se ve y lo trae; si no, la duración prevista. */
 function tiempoODuracion(plan: PlanDelInforme, conRitmo: boolean): DatoClave | null {
   if (conRitmo && plan.ritmo.aplica && plan.ritmo.tiempo_s) {
     return {
       k: "Tiempo final",
-      v: fmtEntre(fmtReloj(plan.ritmo.tiempo_s.rapido), fmtReloj(plan.ritmo.tiempo_s.lento)),
-      detalle: margenDelTiempo(plan.ritmo.tiempo_s.rapido, plan.ritmo.tiempo_s.lento),
+      // El rango ya lleva el margen del plan: sin un «±» debajo que lo repita (QA 4-dic).
+      v: fmtTiempoFinal(plan.ritmo.tiempo_s),
     };
   }
   if (plan.duracion.min) return { k: plan.duracion.origen === "tipica" ? "Duración (genérica)" : "Duración prevista", v: fmtDuracion(plan.duracion.min * 60) };
@@ -73,9 +88,9 @@ function hidratos(plan: PlanDelInforme): DatoClave {
 }
 
 function bebidaYSodio(c: CifrasDelInforme): DatoClave[] {
-  const bebida: DatoClave = { k: "Bebida", v: c.hidratacion.banda ? BANDA[c.hidratacion.banda]! : c.hidratacion.motivo === "menos_de_60_min" ? "Según la sed" : "Con la previsión" };
+  const bebida: DatoClave = { k: "Bebida", v: c.hidratacion.banda ? BEBIDA_EN_CORTO[c.hidratacion.banda]! : c.hidratacion.motivo === "menos_de_60_min" ? "Según la sed" : "Con la previsión" };
   // Sin banda, el sodio no tiene nada que decir: no se pinta (antes salía «—»).
-  const sodio: DatoClave | null = c.sodio.banda ? { k: "Sodio", v: c.sodio.banda === "baja" ? "Al gusto" : BANDA[c.sodio.banda]! } : null;
+  const sodio: DatoClave | null = c.sodio.banda ? { k: "Sodio", v: SODIO_EN_CORTO[c.sodio.banda]! } : null;
   return sodio ? [bebida, sodio] : [bebida];
 }
 
@@ -100,11 +115,4 @@ export function datosClaveDelInforme(informe: LoQueLee): DatosClaveDelInforme | 
   for (const d of [tiempoODuracion(plan, conRitmo), ritmoOBici(plan, conRitmo)]) if (d) datos.push(d);
 
   return { carrera: carrera.nombre, linea: [fmtFecha(carrera.fecha), carrera.ciudad].filter(Boolean).join(" · "), datos };
-}
-
-/** El margen de la meta tal cual sale del plan (la mitad de la horquilla): «±1 min», «±45 s». */
-function margenDelTiempo(rapido: number, lento: number): string | undefined {
-  const medio = Math.round((lento - rapido) / 2);
-  if (!(medio > 0)) return undefined;
-  return medio >= 60 && medio % 60 === 0 ? `±${medio / 60} min` : medio >= 60 ? `±${Math.round(medio / 60)} min` : `±${medio} s`;
 }

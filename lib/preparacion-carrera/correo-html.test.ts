@@ -159,11 +159,17 @@ describe("la foto del correo es la de la portada de la guía, por LUGAR, o ningu
 });
 
 describe("correoDeLaGuiaParaVer: la guía a quien la pidió", () => {
+  it("sin dirección del entrenador, la dirección entre llaves (nunca un enlace roto que parezca bueno)", () => {
+    const sin = correoDeLaGuiaParaVer({ ...PARA_VER, entrenador: null });
+    expect(sin.texto).toContain("https://nexo.test/preparar/guia/{dirección}/maraton-sevilla");
+  });
   const c = correoDeLaGuiaParaVer(PARA_VER);
   it("misma plantilla, su texto: «Tu guía de…», «Abrir la guía», es independiente y el pie dice qué pidió", () => {
     expect(c.asunto).toBe("Tu guía de Zurich Maratón de Sevilla");
     expect(c.html).toContain("Tu guía de Zurich Maratón de Sevilla");
-    expect(c.html).toMatch(/<a href="https:\/\/nexo\.test\/preparar\/guia\/\{enlace\}"[^>]*>Abrir la guía &rarr;<\/a>/);
+    // El enlace PÚBLICO de la guía (la 56): la dirección del entrenador y la clave de la carrera, estable.
+    expect(c.html).toMatch(/<a href="https:\/\/nexo\.test\/preparar\/guia\/borja\/maraton-sevilla"[^>]*>Abrir la guía &rarr;<\/a>/);
+    expect(c.texto).toContain("https://nexo.test/preparar/guia/borja/maraton-sevilla");
     expect(c.html).toContain("Dentro de la guía");
     expect(c.html).toContain("<strong>Tu guía de Zurich Maratón de Sevilla está lista.</strong>");
     expect(c.html).toContain("no es de la organización ni está avalada por ella");

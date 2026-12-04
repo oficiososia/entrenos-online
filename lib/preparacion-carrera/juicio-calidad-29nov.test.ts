@@ -215,9 +215,9 @@ describe("5 · las tomas, junto al agua", () => {
 });
 
 describe("6 · la banda de hidratos según lo que entrena (decisión del dueño)", () => {
-  it("Valencia 4 h: nunca → 30–45; 30–60 → 45–60; más de 60 → 60–90", () => {
+  it("Valencia 4 h: nunca → 15–30 (pc-reglas-1.5: lo tolerado + un escalón); 30–60 → 45–60; más de 60 → 60–90", () => {
     const banda = (r: NonNullable<RespuestasDelFormulario["hidratos_entreno_g_h"]>) => cifrasDelInforme(datos({ ...CARLA, hidratos_entreno_g_h: r })).plan.hidratos.g_h;
-    expect(banda("nunca")).toEqual({ min: 30, max: 45 });
+    expect(banda("nunca")).toEqual({ min: 15, max: 30 });
     expect(banda("30_a_60")).toEqual({ min: 45, max: 60 });
     expect(banda("mas_de_60")).toEqual({ min: 60, max: 90 });
   });
@@ -229,7 +229,7 @@ describe("7 · el ritmo: pasos, plan B y calentamiento", () => {
     const pasos = plan.pasos!;
     expect(pasos.map((p) => p.km)).toEqual([5, 10, 15, 20, 21.1, 25, 30, 35, 40, 42.2]);
     expect(pasos.map(etiquetaDelPaso).slice(3, 5)).toEqual(["20 km", "Media (21,1 km)"]);
-    expect(fmtTiempoDelPaso(pasos.at(-1)!)).toBe("3:59:00–4:01:00");
+    expect(fmtTiempoDelPaso(pasos.at(-1)!)).toBe("3:59–4:01"); // la meta, como el tiempo final (QA 4-dic: sin «:00»)
     expect(pasos[0]!.hora).toEqual({ desde: "09:53", hasta: "09:54" });
   });
 
@@ -266,7 +266,7 @@ describe("7 · el ritmo: pasos, plan B y calentamiento", () => {
   });
 
   it("RD tiene `rango_editable` en sus números (los coeficientes del polinomio, no) y la versión de las reglas sube", () => {
-    expect(REGLAS_VERSION).toBe("pc-reglas-1.4");
+    expect(REGLAS_VERSION).toBe("pc-reglas-1.5");
     for (const k of ["pendiente_tope", "factor_en_bajada", "umbral_pendiente_pct", "tramo_minimo_m", "suavizado_m", "tramos_max"] as const) {
       const p = P.RD[k];
       expect(p.rango_editable, k).toBeDefined();

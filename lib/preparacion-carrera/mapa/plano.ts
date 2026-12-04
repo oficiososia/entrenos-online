@@ -131,6 +131,20 @@ export interface PlanoParaPintar {
   /** Lo que hay que decir de la línea (vueltas, OSM). */
   nota: string | null;
   credito: string;
+  /** Las vueltas de la línea: con una, se le ponen encima los tramos del ritmo (`capaDelRitmo`). */
+  vueltas?: number;
+  /**
+   * (4-dic) Lo mismo en coordenadas, para el mapa INTERACTIVO de la web de Nexo (`mapa-vivo-del-recorrido.tsx`,
+   * MapLibre): la línea de UNA vuelta [lat, lon], la distancia del tramo entero, la salida, la meta y los
+   * puestos (km del tramo entero). El SVG de arriba no lo usa; el PDF sigue con el SVG.
+   */
+  geo?: {
+    trazado: LatLon[] | null;
+    distancia_km: number;
+    salida: PuntoConNombre | null;
+    meta: PuntoConNombre | null;
+    puestos: Array<{ km: number; clases: string[] }>;
+  };
 }
 
 /* ── Medidas (unidades del lienzo, 1000 de ancho) ────────────────────────── */
@@ -178,6 +192,13 @@ const LEJOS = 6;
  */
 /** Lo que una etiqueta no debería pisar, con lo que pesa pisarlo (un sitio numerado es un dato; un nombre de barrio, contexto). */
 type Obstaculo = CajaDeEtiqueta & { peso: number };
+/**
+ * Lo que pesa pisar OTRA etiqueta o el punto de un sitio de la logística (QA 4-dic, el mapa de
+ * «mi hotel»: con la consigna, los cajones y los puntos de encuentro cerca de la salida, la META
+ * y sus etiquetas se pisaban entre sí). Más que unos cuantos trozos de línea (12 cada uno): una
+ * etiqueta encima de otra no se lee; encima de la línea, sí.
+ */
+const PISAR_OTRA_ETIQUETA = 60;
 
 function cajaDe(
   x: number,
@@ -362,16 +383,16 @@ export function planoParaPintar(e: EntradaDelPlano): PlanoParaPintar {
   // más que un sitio: solo se pisa si no queda hueco. La raya de una etiqueta sí puede cruzarla.
   const tramosDeLinea: Obstaculo[] = muestras.map(([x, y]) => ({ x: x - MEDIA_LINEA, y: y - MEDIA_LINEA, ancho: 2 * MEDIA_LINEA, alto: 2 * MEDIA_LINEA, peso: 12 }));
   const pinesDeSitios: CajaDeEtiqueta[] = sitiosDentro.map((s) => caja(s.x, s.y, M.radioSitio));
-  const extremos = extremosDe(e, p, [...cajasDePuestos, ...pinesDeSitios.map((c) => ({ ...c, peso: 8 })), ...nombresDeLaBase.map((c) => ({ ...c, peso: 0.5 })), ...tramosDeLinea]);
+  const extremos = extremosDe(e, p, [...cajasDePuestos, ...pinesDeSitios.map((c) => ({ ...c, peso: PISAR_OTRA_ETIQUETA })), ...nombresDeLaBase.map((c) => ({ ...c, peso: 0.5 })), ...tramosDeLinea]);
   const puntosDeExtremos = extremos.map((x) => caja(x.x, x.y, 16));
   const sitios: PlanoParaPintar["sitios"] = [];
   for (const s of sitiosDentro) {
     const etiqueta = s.letra ? `${NOMBRE_DEL_SITIO[s.tipo]} ${s.letra}` : NOMBRE_DEL_SITIO[s.tipo];
     const ocupado: Obstaculo[] = [
-      ...extremos.map((x) => ({ ...x.caja, peso: 20 })),
-      ...puntosDeExtremos.map((c) => ({ ...c, peso: 20 })),
-      ...sitios.map((x) => ({ ...x.caja, peso: 20 })),
-      ...pinesDeSitios.map((c) => ({ ...c, peso: 8 })),
+      ...extremos.map((x) => ({ ...x.caja, peso: PISAR_OTRA_ETIQUETA })),
+      ...puntosDeExtremos.map((c) => ({ ...c, peso: PISAR_OTRA_ETIQUETA })),
+      ...sitios.map((x) => ({ ...x.caja, peso: PISAR_OTRA_ETIQUETA })),
+      ...pinesDeSitios.filter((c) => !(Math.abs(c.x + c.ancho / 2 - s.x) < 1e-6 && Math.abs(c.y + c.alto / 2 - s.y) < 1e-6)).map((c) => ({ ...c, peso: PISAR_OTRA_ETIQUETA })),
       ...cajasDePuestos,
       ...nombresDeLaBase.map((c) => ({ ...c, peso: 0.5 })),
       ...tramosDeLinea,
@@ -472,7 +493,100 @@ export function planoParaPintar(e: EntradaDelPlano): PlanoParaPintar {
     },
     nota: notas.length > 0 ? notas.join(" · ") : null,
     credito: t && e.trazado_de_osm ? `${ATRIBUCION_DEL_MAPA} · Trazado © OpenStreetMap` : ATRIBUCION_DEL_MAPA,
+    vueltas,
+    geo: { trazado: t ? t.map((q) => [q[0], q[1]] as LatLon) : null, distancia_km: total, salida: e.salida, meta: e.meta, puestos: e.puestos.map((q) => ({ km: q.km, clases: [...q.clases] })) },
   };
+}
+
+/* ── El plan de ritmo, encima de la línea ────────────────────────────────── */
+
+/** Un tramo del plan de ritmo tal como va al mapa: sus km, su pendiente y su etiqueta ya escrita (la de la gráfica). */
+export interface TramoParaElPlano {
+  desde_km: number;
+  hasta_km: number;
+  tipo: "subida" | "bajada" | "llano";
+  /** El texto entero de su etiqueta («+2 % ↓ 7»): mide su caja. */
+  etiqueta: string;
+}
+
+/** Lo que el mapa pinta del plan de ritmo: la línea por tramos, los cortes y una etiqueta por tramo. */
+export interface CapaDelRitmo {
+  trozos: Array<{ i: number; tipo: TramoParaElPlano["tipo"]; d: string }>;
+  /** Los km donde cambia de tramo: un punto de la línea y su dirección (para la raya de corte). */
+  cortes: Array<{ km: number; x: number; y: number; dx: number; dy: number }>;
+  /** La etiqueta de cada tramo, en su caja libre, unida al punto medio del tramo por una raya. */
+  etiquetas: Array<{ i: number; x: number; y: number; caja: CajaDeEtiqueta }>;
+}
+
+/** La letra de las etiquetas de los tramos (unidades del lienzo): la de los sitios. */
+export const LETRA_DEL_TRAMO = MEDIDAS_DEL_PLANO.letraSitio;
+
+/**
+ * LOS TRAMOS DEL PLAN DE RITMO EN EL MAPA (encargo del dueño, 4-dic: «píntalo también en el mapa
+ * del recorrido»): la línea partida en los mismos km que la gráfica y su tabla (`plan.tramos`),
+ * una raya en cada corte y una etiqueta por tramo. Las etiquetas se colocan con el MISMO
+ * mecanismo que la salida, la meta y los sitios (`cajaDe`): sin pisar otra etiqueta, un punto,
+ * un hito, un puesto ni la línea si hay hueco. Solo con UNA vuelta (con varias, los tramos se
+ * superponen); si no, `null` y el mapa sale como siempre. Los km, los del plan: su último
+ * tramo acaba en la meta, que es el final de la línea.
+ */
+export function capaDelRitmo(pl: PlanoParaPintar, tramos: readonly TramoParaElPlano[]): CapaDelRitmo | null {
+  if (!pl.linea || tramos.length === 0 || (pl.vueltas ?? 1) !== 1) return null;
+  const total = tramos.at(-1)!.hasta_km;
+  if (!(total > 0)) return null;
+  const pts = [...pl.linea.matchAll(/[ML]([\d.-]+) ([\d.-]+)/g)].map((m) => [Number(m[1]), Number(m[2])] as [number, number]);
+  if (pts.length < 2) return null;
+  const acum = [0];
+  for (let i = 1; i < pts.length; i++) acum.push(acum[i - 1]! + Math.hypot(pts[i]![0] - pts[i - 1]![0], pts[i]![1] - pts[i - 1]![1]));
+  const largo = acum.at(-1)!;
+  if (!(largo > 0)) return null;
+  // Un km del tramo → su sitio en la línea (la línea es el tramo entero: km proporcional a lo recorrido).
+  const enElKm = (km: number) => {
+    const d = Math.max(0, Math.min(largo, (km / total) * largo));
+    let j = acum.findIndex((a) => a >= d);
+    if (j <= 0) j = 1;
+    const [a, b] = [pts[j - 1]!, pts[j]!];
+    const f = acum[j]! === acum[j - 1]! ? 0 : (d - acum[j - 1]!) / (acum[j]! - acum[j - 1]!);
+    const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+    return { x: a[0] + (b[0] - a[0]) * f, y: a[1] + (b[1] - a[1]) * f, j, d, dx: (b[0] - a[0]) / l, dy: (b[1] - a[1]) / l };
+  };
+  const trozos: CapaDelRitmo["trozos"] = tramos.map((t, i) => {
+    const a = enElKm(t.desde_km);
+    const b = enElKm(t.hasta_km);
+    const medio = pts.slice(a.j, b.j).filter((_, k) => acum[a.j + k]! > a.d && acum[a.j + k]! < b.d);
+    const camino = [[a.x, a.y], ...medio, [b.x, b.y]];
+    return { i, tipo: t.tipo, d: camino.map(([x, y], k) => `${k === 0 ? "M" : "L"}${redondo(x!)} ${redondo(y!)}`).join("") };
+  });
+  const cortes: CapaDelRitmo["cortes"] = tramos.slice(1).map((t) => {
+    const c = enElKm(t.desde_km);
+    return { km: t.desde_km, x: redondo(c.x), y: redondo(c.y), dx: c.dx, dy: c.dy };
+  });
+
+  // Lo que ya hay en el mapa: nada de eso se pisa (el mismo reparto de pesos que las etiquetas del plano).
+  const M = MEDIDAS_DEL_PLANO;
+  const circulo = (x: number, y: number, r: number, peso: number): Obstaculo => ({ x: x - r, y: y - r, ancho: 2 * r, alto: 2 * r, peso });
+  const muestras = muestrasDeLaLinea(pts);
+  const ocupado: Obstaculo[] = [
+    ...pl.extremos.flatMap((e) => [{ ...e.caja, peso: PISAR_OTRA_ETIQUETA }, circulo(e.x, e.y, 16, PISAR_OTRA_ETIQUETA)]),
+    ...pl.sitios.flatMap((x) => [{ ...x.caja, peso: PISAR_OTRA_ETIQUETA }, circulo(x.x, x.y, M.radioSitio, PISAR_OTRA_ETIQUETA)]),
+    ...[...pl.extremos, ...pl.sitios].flatMap((x) => muestrasDeLaRaya(x.x, x.y, x.caja).map(([px, py]) => circulo(px, py, 3, 20))),
+    ...pl.hitos.flatMap((h) => [circulo(h.ex, h.ey, M.radioHito + 2, PISAR_OTRA_ETIQUETA)]),
+    ...pl.puestos.map((q) => circulo(q.x, q.y, M.radioPuesto + 2, 20)),
+    ...pl.lugares.map((l) => circulo(l.x, l.y, M.radioLugar + 2, PISAR_OTRA_ETIQUETA)),
+    ...cortes.map((c) => circulo(c.x, c.y, 14, 20)),
+    ...pl.base.nombres.map((n) => ({ ...cajaDelNombre(n), peso: 0.5 })),
+    ...muestras.map(([x, y]) => ({ x: x - MEDIA_LINEA, y: y - MEDIA_LINEA, ancho: 2 * MEDIA_LINEA, alto: 2 * MEDIA_LINEA, peso: 12 })),
+  ];
+  // Primero los tramos largos (los que mejor se leen junto a su trozo).
+  const etiquetas: CapaDelRitmo["etiquetas"] = [];
+  for (const i of tramos.map((_, i) => i).sort((p, q) => tramos[q]!.hasta_km - tramos[q]!.desde_km - (tramos[p]!.hasta_km - tramos[p]!.desde_km))) {
+    const t = tramos[i]!;
+    const m = enElKm((t.desde_km + t.hasta_km) / 2);
+    const caja = cajaDe(m.x, m.y, t.etiqueta, pl.base, true, ocupado, LETRA_DEL_TRAMO);
+    etiquetas.push({ i, x: redondo(m.x), y: redondo(m.y), caja });
+    ocupado.push({ ...caja, peso: PISAR_OTRA_ETIQUETA }, ...muestrasDeLaRaya(m.x, m.y, caja).map(([px, py]) => circulo(px, py, 3, 20)));
+  }
+  return { trozos, cortes, etiquetas: etiquetas.sort((a, b) => a.i - b.i) };
 }
 
 function fmtKm(v: number): string {

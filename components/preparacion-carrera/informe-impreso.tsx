@@ -13,7 +13,7 @@ import {
   fmtFecha,
   fmtRango,
   fmtRangoDeRitmo,
-  fmtReloj,
+  fmtTiempoFinal,
   referenciasDeLasReglas,
   seccionDeLaCarga,
   seccionDespuesDeMeta,
@@ -24,7 +24,7 @@ import {
   textoDelEvento,
   TITULOS_DE_SECCION,
 } from "@/lib/preparacion-carrera/informe";
-import { TEXTO_SIN_REVISAR, type ClaveDeSeccion, type FotoDeLaCarrera, type InformeDeCarrera, type SeccionDelInforme, type Tramo, type TramoDelRecorrido } from "@/lib/preparacion-carrera/modelo";
+import { lineaDeLaAutoria, type ClaveDeSeccion, type FotoDeLaCarrera, type InformeDeCarrera, type SeccionDelInforme, type Tramo, type TramoDelRecorrido } from "@/lib/preparacion-carrera/modelo";
 import { tituloDelPlano, type PlanoParaPintar } from "@/lib/preparacion-carrera/mapa/plano";
 import { estaVisible } from "@/lib/preparacion-carrera/motor/secciones";
 import { avisosDeLaCafeina, hayTomasQuePintar, loQueLleva, textoDeLoQueLleva } from "@/lib/preparacion-carrera/pintar-tomas";
@@ -169,6 +169,8 @@ export function InformeImpreso({ informe, privacidadHref = "/privacidad#preparar
   // «La carrera»: su prosa sale del recorrido y los cortes; la ficha no repite lo que ya dice (rediseño 2-dic).
   const prosaDeLaCarrera = texto("prueba")?.trim() ?? "";
   const cortesEnLaProsa = !!carrera.cortes?.resumen && prosaDeLaCarrera.includes(carrera.cortes.resumen.trim());
+  // (4-dic) Cómo se hizo (automático, la IA): una línea, al final (VALIDACION-DATOS §14).
+  const autoria = lineaDeLaAutoria({ sinRevisar: informe.sin_revisar === true, conIa, entrenador });
   const filasDelRecorrido = tramos.map((t) => ({ t, linea: tramoEnUnaLinea(carrera.recorrido[t]!, t, prosaDeLaCarrera !== "") })).filter((f) => f.linea || !prosaDeLaCarrera);
 
   return (
@@ -191,7 +193,8 @@ export function InformeImpreso({ informe, privacidadHref = "/privacidad#preparar
         </p>
       </header>
 
-      {/* Antes de cualquier cifra (TEXTOS §4.2), entero; en pantalla, una tira plegada con lo que no puede faltar a la vista; al imprimir, abierto (rediseño 2-dic). */}
+      {/* Antes de cualquier cifra (TEXTOS §4.2), entero; en pantalla, una tira plegada con lo que no puede faltar a la vista; al imprimir, abierto (rediseño 2-dic).
+          (4-dic) Sin avisos de la IA ni de la revisión aquí arriba: van en UNA línea del cierre (`lineaDeLaAutoria`, VALIDACION-DATOS §14). */}
       <AntesDeUsar
         titulo="Antes de usar este informe"
         className={s.descargo}
@@ -200,13 +203,6 @@ export function InformeImpreso({ informe, privacidadHref = "/privacidad#preparar
         siempre={
           <span className={s.descargoSiempre}>
             <span>Pauta orientativa: no es consejo médico.</span>
-            <span>{conIa ? "Parte del texto lo ha redactado una IA: puede contener errores." : "El texto sale de reglas fijas: puede contener errores."}</span>
-            {/* (52) Entregado por el sistema al recibir la petición: dicho antes de cualquier cifra, siempre a la vista. */}
-            {informe.sin_revisar ? (
-              <span data-sin-revisar>
-                <strong>{TEXTO_SIN_REVISAR}</strong>
-              </span>
-            ) : null}
           </span>
         }
       >
@@ -225,9 +221,7 @@ export function InformeImpreso({ informe, privacidadHref = "/privacidad#preparar
             Los datos de la carrera (recorrido, avituallamientos, horarios, cortes y reglas) son de fuentes públicas a fecha de {fmtFecha((informe.generado_at ?? informe.created_at).slice(0, 10), true, false)}.{" "}
             <strong>Manda siempre el reglamento oficial</strong> de la organización{normativa ? <>: <a href={normativa}>{normativa}</a></> : ""}. Este informe no está hecho ni avalado por la organización.
           </li>
-          <li>
-            {conIa ? "Parte del texto lo ha redactado una inteligencia artificial" : "El texto sale de reglas fijas"} a partir de cifras calculadas con reglas. Puede contener errores: si algo no te cuadra, no lo sigas y pregunta.
-          </li>
+          <li>Puede contener errores: si algo no te cuadra, no lo sigas y pregunta.</li>
         </ul>
       </AntesDeUsar>
 
@@ -606,7 +600,7 @@ export function InformeImpreso({ informe, privacidadHref = "/privacidad#preparar
                 <td>Tiempo final</td>
                 <td />
                 <td className={s.num}>
-                  {fmtEntre(fmtReloj(plan.ritmo.tiempo_s.rapido), fmtReloj(plan.ritmo.tiempo_s.lento))}
+                  {fmtTiempoFinal(plan.ritmo.tiempo_s)}
                 </td>
               </tr>
             </tbody>
@@ -700,14 +694,15 @@ export function InformeImpreso({ informe, privacidadHref = "/privacidad#preparar
         <p className={s.fuente}>
           Referencias: {referenciasDeLasReglas().join(" · ")}. Fuentes de la carrera: {[...new Set(Object.values(fuentes))].slice(0, 6).join(" · ") || "web oficial"}.
         </p>
-        {/* (52) Sin revisar: nunca la firma en primera persona del entrenador; la línea que lo dice. */}
-        {informe.sin_revisar ? (
-          <p className={s.firma} data-firma="sin-revisar">
-            {TEXTO_SIN_REVISAR}
-          </p>
-        ) : entrenador ? (
+        {/* (52) Sin revisar: nunca la firma en primera persona del entrenador. En su sitio, UNA línea discreta que dice cómo se hizo (4-dic). */}
+        {informe.sin_revisar ? null : entrenador ? (
           <p className={s.firma} data-firma>
             Lo he revisado y aprobado yo. Si algo no te cuadra, escríbeme antes de la carrera. <strong>{entrenador}</strong>
+          </p>
+        ) : null}
+        {autoria ? (
+          <p className={s.autoria} data-autoria={informe.sin_revisar ? "sin-revisar" : "ia"}>
+            {autoria}
           </p>
         ) : null}
         <p className={s.fuente}>

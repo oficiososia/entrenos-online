@@ -1,6 +1,6 @@
 // ESPEJO de entrenos-atleta/components/preparacion-carrera/informe-impreso-bloques.tsx — idéntico. Nace en Nexo; aquí lo pinta la pestaña «Nexo» de la revisión. Lo vigila `npm run espejo:check` del atleta (COPIAS_EN_EL_ENTRENADOR): un arreglo en un lado se lleva al otro en el mismo paso.
 // ORIGINAL; entrenos-online/components/preparacion-carrera/informe-impreso-bloques.tsx es su ESPEJO idéntico (`COPIAS_EN_EL_ENTRENADOR`, `npm run espejo:check`): la pestaña «Nexo» de la revisión del entrenador lo pinta tal cual.
-import type { ReactNode } from "react";
+import { cloneElement, Fragment, isValidElement, type ReactNode } from "react";
 
 import { enlaceDelSitio } from "@/lib/preparacion-carrera/enlace-al-mapa";
 import { abiertoEn } from "@/lib/preparacion-carrera/horario-osm";
@@ -18,7 +18,7 @@ import {
 } from "@/lib/preparacion-carrera/entorno-del-informe";
 import { fmtFecha, TITULOS_DE_SECCION } from "@/lib/preparacion-carrera/informe";
 import { fmtDiferencia, type LuzDeLaCarrera } from "@/lib/preparacion-carrera/luz";
-import { fmtEntre } from "@/lib/preparacion-carrera/rango";
+import { fmtEntre, unidadesPegadas } from "@/lib/preparacion-carrera/rango";
 import type { TomasDelPlan, TramoDeTomas } from "@/lib/preparacion-carrera/tomas";
 import {
   normativaDeLaCarrera,
@@ -80,6 +80,34 @@ import s from "./informe-impreso.module.css";
 /** Las secciones de la fila (lo que dice si cada una se ve). Sin ellas (filas de antes), todo se ve. */
 export type SeccionesDeLaFila = ReadonlyArray<Pick<SeccionDelInforme, "clave" | "visible">> | null | undefined;
 
+/**
+ * CADA CIFRA PEGADA A SU UNIDAD en lo que pinta una sección (QA 4-dic: «5:11–5:26» en una línea
+ * y «/km» en la siguiente): los textos de dentro, ya escritos, pasan por `unidadesPegadas`
+ * (`rango.ts`, el espacio duro). Baja por las etiquetas (p, li, td, span…), no por los dibujos
+ * (svg) ni por los componentes (cada uno pinta lo suyo; las cifras de las tablas ya van en `.num`,
+ * sin partirse). Lo usa `Seccion`: con ella, la prosa y
+ * lo de dentro de todas las secciones del informe.
+ */
+export function conUnidadesPegadas(nodo: ReactNode): ReactNode {
+  if (typeof nodo === "string") return unidadesPegadas(nodo);
+  if (Array.isArray(nodo)) {
+    // «hasta {200} mg» son tres trozos: se juntan los de texto seguidos para ver la cifra junto a su unidad.
+    const juntos: ReactNode[] = [];
+    for (const x of nodo as ReactNode[]) {
+      const ultimo = juntos.at(-1);
+      if ((typeof x === "string" || typeof x === "number") && (typeof ultimo === "string" || typeof ultimo === "number")) juntos[juntos.length - 1] = `${ultimo}${x}`;
+      else juntos.push(x);
+    }
+    // Al devolver una lista, cada elemento lleva su clave (si no la tenía, su posición): sin el aviso de React.
+    return juntos.map((x, i) => {
+      const r = conUnidadesPegadas(x);
+      return isValidElement(r) && r.key == null ? cloneElement(r, { key: i }) : r;
+    });
+  }
+  if (!isValidElement<{ children?: ReactNode }>(nodo) || (typeof nodo.type !== "string" && nodo.type !== Fragment) || nodo.type === "svg" || nodo.props.children === undefined) return nodo;
+  return cloneElement(nodo, { children: conUnidadesPegadas(nodo.props.children) });
+}
+
 export function Seccion({
   id,
   titulo,
@@ -102,14 +130,14 @@ export function Seccion({
   prosaDespues?: boolean;
 }) {
   if (!aunqueOculta && !estaVisible(secciones, id)) return null;
-  const prosa = texto ? <p className={s.prosa}>{texto}</p> : null;
+  const prosa = texto ? <p className={s.prosa}>{unidadesPegadas(texto)}</p> : null;
   return (
     <section className={s.seccion} aria-labelledby={`sec-${id}`} data-regla={regla}>
       <h2 id={`sec-${id}`} className={s.h2}>
         {titulo}
       </h2>
       {prosaDespues ? null : prosa}
-      {children}
+      {conUnidadesPegadas(children)}
       {prosaDespues ? prosa : null}
     </section>
   );

@@ -62,8 +62,9 @@ const CADENA = [
   "20261203090000_alimentos_de_referencia.sql", // 53
   "20261203100000_bibliotecas_de_hidratos.sql", // 54
   "20261203120000_entrega_con_retraso.sql", // 55
+  "20261204110000_bateria_bajas.sql", // 57 (la 56, guías públicas, fuera: a medio hacer)
 ];
-const EN_ALCANCE = CADENA.slice(22); // 44 … 55
+const EN_ALCANCE = CADENA.slice(22); // 44 … 55 y 57
 
 const u = (n: number) => `00000000-0000-0000-0000-${String(n).padStart(12, "0")}`;
 const COACH_A = u(11);
@@ -1139,8 +1140,8 @@ describe("4 · previsión (47)", () => {
     expect((await fallaRpc(null, `public.informe_prevision_guardar('x', $1::uuid, 1, $2::jsonb)`, [NADIE, JSON.stringify(contenidoPrev())]))?.code).toBe("55000");
   });
 
-  // NO ARREGLADO (bajo, 3-dic): sigue siendo un hallazgo; `it.fails` hasta que se arregle (entonces, `it`).
-  it.fails("BD-22b · guardar: `clima` y `conflictos` también tienen tope de tamaño (estructura, cambios y resumen lo tienen; el CHECK de estas dos columnas solo mira el tipo)", async () => {
+  // ARREGLADO (bajo, 4-dic) en la 57 (20261204110000_bateria_bajas.sql).
+  it("BD-22b · guardar: `clima` y `conflictos` también tienen tope de tamaño (estructura, cambios y resumen lo tienen; el CHECK de estas dos columnas solo mira el tipo)", async () => {
     const id = await informeAtleta();
     const aceptados: string[] = [];
     const grande = (n: number) => "x".repeat(n);
@@ -1322,8 +1323,8 @@ describe("5 · formulario público · el entrenador sale de la dirección", () =
     expect(rs).toEqual(["ok", "ok", "ok", "demasiadas"]);
   });
 
-  // NO ARREGLADO (bajo, 3-dic): sigue siendo un hallazgo; `it.fails` hasta que se arregle (entonces, `it`).
-  it.fails("BD-31 · tope por correo: el sub-direccionamiento (+etiqueta) y los puntos de Gmail del MISMO buzón NO deberían dar 3 cuentas nuevas cada uno (informativo: coste = spam a un tercero)", async () => {
+  // ARREGLADO (bajo, 4-dic) en la 57 (20261204110000_bateria_bajas.sql).
+  it("BD-31 · tope por correo: el sub-direccionamiento (+etiqueta) y los puntos de Gmail del MISMO buzón NO deberían dar 3 cuentas nuevas cada uno (informativo: coste = spam a un tercero)", async () => {
     const n = ++mailN;
     const variantes = [`lola${n}@gmail.com`, `lola${n}+a@gmail.com`, `lola${n}+b@gmail.com`, `lola${n}+c@gmail.com`];
     const rs: string[] = [];
@@ -1469,8 +1470,8 @@ describe("5b · formulario público · validación de entradas", () => {
     expect((await pedirRaw({ consentimientos: [{ ...A, version: "a".repeat(40), texto: "x".repeat(2000) }, N] })).resultado).toBe("ok");
   });
 
-  // NO ARREGLADO (bajo, 3-dic): sigue siendo un hallazgo; `it.fails` hasta que se arregle (entonces, `it`).
-  it.fails("BD-35b · casillas: la prueba de consentimiento no admite un texto en blanco ni una versión que no sea cadena (informativo: prueba débil, no abre nada)", async () => {
+  // ARREGLADO (bajo, 4-dic) en la 57 (20261204110000_bateria_bajas.sql).
+  it("BD-35b · casillas: la prueba de consentimiento no admite un texto en blanco ni una versión que no sea cadena (informativo: prueba débil, no abre nada)", async () => {
     const casos: Record<string, unknown> = {
       texto_en_blanco: [{ ...CASILLA_AUTO, texto: "   " }, NEXO_NO],
       texto_un_espacio: [{ ...CASILLA_AUTO, texto: " " }, NEXO_NO],
@@ -1537,7 +1538,8 @@ describe("5b · formulario público · validación de entradas", () => {
     expect(await filasPeticion()).toEqual(f0);
   });
 
-  // NO ARREGLADO (bajo, 3-dic): sigue siendo un hallazgo; `it.fails` hasta que se arregle (entonces, `it`).
+  // DESCARTADO (bajo, 4-dic): `confirmado_en` es NOT NULL y ordena la vista del entrenador; su significado («marcó») ya está
+  // en el comentario de la columna (30-nov) y el enviador futuro filtrará por `correo_verificado_at`. Queda como `it.fails`.
   it.fails("BD-38a · lista comercial: un correo SIN verificar (casilla de avisos sin confirmar) no queda como «confirmado» en destinatarios_comerciales", async () => {
     const e = correo();
     await pedir({ email: e, aviso: false, consentimientos: [CASILLA_AUTO, NEXO_SI] });

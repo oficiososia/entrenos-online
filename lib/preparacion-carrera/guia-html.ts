@@ -21,6 +21,7 @@ import { GuiaCarrera, type FormatoDeLaGuia, type PropsDeLaGuia } from "@/compone
 import type { GuiaDeCarrera } from "./guia-carrera";
 import { conLaVistaWeb, estiloDeLaVistaWeb } from "./guia-web";
 import { conMarcaDeIa } from "./marca-de-ia";
+import { unidadesPegadasEnElHtml } from "./rango";
 
 /** La letra (`@font-face` en `data:`) y el CSS de la guía (`guia-recursos.ts` los lee del disco). */
 export interface RecursosDeLaGuia {
@@ -65,7 +66,7 @@ export function documentoDePapel(o: { titulo: string; estilo: string; cuerpo: st
 /** El documento HTML entero de la guía (lo único que pinta una guía en HTML). */
 export function htmlDeLaGuia(d: DocumentoDeLaGuia, recursos: RecursosDeLaGuia): string {
   const { enNavegador = false, imprimirAlAbrir = false, ...props } = d;
-  const hojas = renderToStaticMarkup(createElement(GuiaCarrera, props));
+  const hojas = unidadesPegadasEnElHtml(renderToStaticMarkup(createElement(GuiaCarrera, props)));
   // En el navegador, en escritorio: la columna con los datos y el índice, y las hojas en rejilla (`guia-web.ts`; solo pantalla).
   const cuerpo = enNavegador ? conLaVistaWeb(hojas, props.guia) : hojas;
   const extra = enNavegador ? [estiloDelNavegador(props.formato), estiloDeLaVistaWeb(props.formato)].join("\n") : "";

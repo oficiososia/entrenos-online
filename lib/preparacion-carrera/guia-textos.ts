@@ -16,6 +16,7 @@
  */
 
 import type { DisciplinaDeLaGuia, SeccionDelInforme } from "./modelo";
+import { unidadesPegadas } from "./rango";
 
 /* ── El esquema de los textos ────────────────────────────────────────────── */
 
@@ -253,7 +254,8 @@ const piezas = (texto: string) =>
 export function textosDeLasSecciones(secciones: ReadonlyArray<Pick<SeccionDelInforme, "clave" | "texto" | "visible">> | null | undefined): TextosDeLaGuia {
   const de = (clave: string) => {
     const s = (secciones ?? []).find((x) => x.clave === clave);
-    return s && s.visible !== false ? s.texto : "";
+    // Con cada cifra pegada a su unidad (`unidadesPegadas`): en la hoja, «42,195 km» no se parte.
+    return s && s.visible !== false ? unidadesPegadas(s.texto) : "";
   };
   const portada = piezas(de("portada"));
   const prueba = piezas(de("prueba"));

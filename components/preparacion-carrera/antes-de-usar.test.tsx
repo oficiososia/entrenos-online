@@ -20,7 +20,7 @@ const pintar = () =>
         siempre={
           <span>
             <span>Pauta orientativa: no es consejo médico.</span>
-            <span>Parte del texto lo ha redactado una IA: puede contener errores.</span>
+            <span>Puede contener errores.</span>
           </span>
         }
       >
@@ -38,7 +38,7 @@ describe("AntesDeUsar", () => {
     const resumen = d.querySelector("summary")!.textContent!;
     expect(resumen).toContain("Antes de usar este informe");
     expect(resumen).toContain("Pauta orientativa: no es consejo médico.");
-    expect(resumen).toContain("Parte del texto lo ha redactado una IA: puede contener errores.");
+    expect(resumen).toContain("Puede contener errores.");
     expect(d.querySelector("li")!.textContent).toBe("No es consejo médico, dietético ni sanitario.");
   });
 

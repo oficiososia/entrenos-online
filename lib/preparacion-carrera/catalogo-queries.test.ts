@@ -1,12 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { leerCatalogo, leerEntradaDelCatalogo } from "./catalogo-queries";
+import { leerCatalogo, leerEntradaDelCatalogo, leerEntradaPorClave } from "./catalogo-queries";
 
 /** Un cliente de mentira que apunta la cadena de llamadas y devuelve `resultado`. */
 function cliente(resultado: { data: unknown; error: { code?: string; message: string } | null }) {
   const llamadas: Array<[string, ...unknown[]]> = [];
   const cadena: Record<string, unknown> = {};
-  for (const m of ["select", "eq", "gte", "lt", "order"]) {
+  for (const m of ["select", "eq", "gte", "lt", "order", "limit"]) {
     cadena[m] = (...a: unknown[]) => {
       llamadas.push([m, ...a]);
       return cadena;
@@ -45,6 +45,23 @@ describe("leerCatalogo", () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     const { c } = cliente({ data: null, error: { code: "57014", message: "timeout" } });
     expect(await leerCatalogo(c)).toEqual({ ok: false, sinActivar: false });
+  });
+});
+
+describe("NX-11 · el registro de un fallo de la base: solo el código, nunca el mensaje (G-01)", () => {
+  it("leer, una y por clave: el mensaje de la base (que puede llevar lo que llegó) no se escribe", async () => {
+    const espia = vi.spyOn(console, "error").mockImplementation(() => {});
+    espia.mockClear();
+    const error = { code: "22P02", message: 'invalid input syntax for type uuid: "lo-que-escribio-alguien"' };
+    await leerCatalogo(cliente({ data: null, error }).c, {});
+    await leerEntradaDelCatalogo(cliente({ data: null, error }).c, "x");
+    await leerEntradaPorClave(cliente({ data: null, error }).c, "lo-que-escribio-alguien", "2027-01-01");
+    expect(espia).toHaveBeenCalledTimes(3);
+    for (const llamada of espia.mock.calls) {
+      expect(llamada).toContain("22P02");
+      expect(JSON.stringify(llamada)).not.toContain("lo-que-escribio-alguien");
+    }
+    espia.mockRestore();
   });
 });
 

@@ -147,7 +147,7 @@ export function buscarFrasesProhibidas(texto: string, ctx: ContextoDelValidador)
 }
 
 const NUMERO_EN_LETRAS =
-  /\b(?:un|una|uno|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|quince|veinte|veinticinco|treinta|cuarenta|cincuenta|sesenta|setenta|ochenta|noventa|cien|ciento|doscientos|trescientos|mil|medio|media|docenas?|decenas?|centenar(?:es)?|millar(?:es)?|doble|triple|one|two|three|four|five|six|seven|eight|nine|ten|twenty|thirty|forty|fifty|sixty|hundred|thousand|half|dozens?)\s+(?:de\s+|of\s+)?(?:gramos?|g|litros?|mililitros?|miligramos?|horas?|minutos?|kilometros?|km|kilos?|por ciento|vasos?|geles?|botell\w+|sorbos?|dias?|semanas?|grams?|lit(?:er|re)s?|ml|mg|hours?|minutes?|gels?|bottles?|cups?|percent)\b/;
+  /\b(?:un|una|uno|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|quince|veinte|veinticinco|treinta|cuarenta|cincuenta|sesenta|setenta|ochenta|noventa|cien|ciento|doscientos|trescientos|mil|medio|media|docenas?|decenas?|centenar(?:es)?|millar(?:es)?|doble|triple|one|two|three|four|five|six|seven|eight|nine|twenty|thirty|forty|fifty|sixty|hundred|thousand|half|dozens?)\s+(?:de\s+|of\s+)?(?:gramos?|g|litros?|mililitros?|miligramos?|horas?|minutos?|kilometros?|km|kilos?|por ciento|vasos?|geles?|botell\w+|sorbos?|dias?|semanas?|grams?|lit(?:er|re)s?|ml|mg|hours?|minutes?|gels?|bottles?|cups?|percent)\b/;
 
 export const MARCADOR = /\{\{\s*([a-z_]+)\s*\}\}/g;
 

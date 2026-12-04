@@ -17,7 +17,7 @@
  *
  * Puro. Lo llaman los botones «Para llevar»; test al lado.
  */
-import { fmtReloj } from "../rango";
+import { fmtReloj, fmtTiempoFinal } from "../rango";
 import { fmtKm } from "../pintar-tomas";
 import type { PlanParaLlevar } from "./plan-para-llevar";
 import { escaparXml, horaCorta, ritmoCorto, tamanoQueCabe } from "./pulsera";
@@ -72,7 +72,7 @@ export function fondoDePantalla(plan: PlanParaLlevar, tamano: { ancho: number; a
   const linea = [
     plan.salida.hora ? `Salida ${plan.salida.hora}` : null,
     plan.salida.oleada ? `oleada ${plan.salida.oleada}` : null,
-    plan.tiempo_s ? `meta ${fmtReloj(plan.tiempo_s.rapido)}–${fmtReloj(plan.tiempo_s.lento)}` : null,
+    plan.tiempo_s ? `meta ${fmtTiempoFinal(plan.tiempo_s)}` : null,
   ]
     .filter(Boolean)
     .join(" · ");

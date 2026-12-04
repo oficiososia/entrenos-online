@@ -23,7 +23,7 @@
  * Puro: devuelve SVG y el documento HTML que se imprime o se guarda en PDF desde el
  * navegador. Lo llaman los botones «Para llevar»; test al lado.
  */
-import { fmtReloj } from "../rango";
+import { fmtReloj, fmtTiempoFinal } from "../rango";
 import { fmtKm } from "../pintar-tomas";
 import type { PlanParaLlevar, TomaParaLlevar } from "./plan-para-llevar";
 import { fmtPaso, nombreCorto } from "./reloj";
@@ -133,7 +133,7 @@ export function tirasDeRitmo(plan: PlanParaLlevar, talla: Talla): Tira[] {
     const cab = cabecera([
       { t: nombreCorto(plan.carrera.nombre, 18), tam: 2.9, peso: 700 },
       { t: `Salida ${plan.salida.hora ?? "—"}${plan.salida.oleada ? ` · oleada ${plan.salida.oleada}` : ""}`, tam: 2.3 },
-      ...(plan.tiempo_s ? [{ t: `Meta ${fmtReloj(plan.tiempo_s.rapido)}–${fmtReloj(plan.tiempo_s.lento)}`, tam: 2.3 }] : []),
+      ...(plan.tiempo_s ? [{ t: `Meta ${fmtTiempoFinal(plan.tiempo_s)}`, tam: 2.3 }] : []),
       ...(unRitmo && plan.tramos[0] ? [{ t: `Ritmo ${ritmoCorto(plan.tramos[0].s_km)} /km`, tam: 2.3, peso: 700 }] : []),
       ...(lotes.length > 1 ? [{ t: `Ritmo ${n + 1}/${lotes.length}`, tam: 2 }] : []),
     ]);

@@ -9,7 +9,9 @@
  *     ancho), en vez de una sola columna con aire a los lados.
  * Por debajo de 1024 px (el móvil y el marco escalado de la revisión) no se ve
  * nada nuevo, y al imprimir tampoco: la columna es `display: none` y la
- * rejilla va en `@media screen`. El PDF del script no pasa por aquí.
+ * rejilla va en `@media screen`. El PDF del script no pasa por aquí. Solo, en
+ * una pantalla más estrecha que la hoja (un móvil de 375 px y la hoja de 454),
+ * la hoja a escala para que quepa entera (`estiloDeLaHojaEstrecha`).
  *
  * Puro: entra el HTML ya pintado de las hojas (`renderToStaticMarkup`) y sale
  * el mismo HTML con un `id` en cada hoja y la columna delante, más su CSS.
@@ -17,6 +19,7 @@
 import type { FormatoDeLaGuia } from "@/components/preparacion-carrera/guia-carrera";
 
 import type { GuiaDeCarrera } from "./guia-carrera";
+import { PAGINA_DE_LA_GUIA } from "./guia-html";
 
 const escapar = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
@@ -71,7 +74,27 @@ export function conLaVistaWeb(cuerpo: string, guia: GuiaDeCarrera): string {
   return columna + conIds;
 }
 
-/** El CSS de la vista de escritorio (va detrás del de la guía y del de pantalla). */
+/** Desde qué ancho de ventana (px) se escala la hoja en una pantalla más estrecha que ella, y de cuánto en cuánto. */
+const ESCALAR_DESDE_PX = 280;
+const PASO_DE_LA_ESCALA_PX = 10;
+
+/**
+ * EN UNA PANTALLA MÁS ESTRECHA QUE LA HOJA (QA 4-dic: en un móvil de 375 px la hoja de 454
+ * salía centrada y cortada por los dos lados, y con ella la atribución del mapa, que es
+ * obligatoria: ODbL): la hoja entera, a escala, al ancho de la ventana. Por tramos de
+ * `PASO_DE_LA_ESCALA_PX` (cada uno con la escala de su ancho más pequeño: nunca se pasa) y de
+ * mayor a menor, que gane el último que encaja. Solo en pantalla: el PDF no cambia.
+ */
+export function estiloDeLaHojaEstrecha(formato: FormatoDeLaGuia): string {
+  const hoja = PAGINA_DE_LA_GUIA[formato].px;
+  const tramos: string[] = [];
+  for (let w = Math.floor((hoja - 1) / PASO_DE_LA_ESCALA_PX) * PASO_DE_LA_ESCALA_PX; w >= ESCALAR_DESDE_PX; w -= PASO_DE_LA_ESCALA_PX) {
+    tramos.push(`@media screen and (max-width:${Math.min(hoja - 1, w + PASO_DE_LA_ESCALA_PX - 1)}px){.guia>.hoja{zoom:${Math.floor((w / hoja) * 1000) / 1000}}}`);
+  }
+  return tramos.join("\n");
+}
+
+/** El CSS de la vista de escritorio (va detrás del de la guía y del de pantalla); en una pantalla más estrecha que la hoja, la hoja a escala (`estiloDeLaHojaEstrecha`). */
 export function estiloDeLaVistaWeb(formato: FormatoDeLaGuia): string {
   const a4 = formato === "a4";
   return `.web-columna{display:none}
@@ -91,5 +114,6 @@ body{display:grid;grid-template-columns:232px minmax(0,1fr);align-items:start;co
 .guia{--z:1;display:grid;grid-template-columns:repeat(auto-fill,calc(var(--W) * var(--z)));justify-content:center;align-items:start;gap:24px;padding:16px 0 40px}
 .hoja{zoom:var(--z);scroll-margin-top:16px}
 }
-${a4 ? "@media screen and (min-width:1024px) and (max-width:1279px){.guia{--z:.9}}\n" : ""}@media print{.web-columna{display:none}}`;
+${a4 ? "@media screen and (min-width:1024px) and (max-width:1279px){.guia{--z:.9}}\n" : ""}@media print{.web-columna{display:none}}
+${estiloDeLaHojaEstrecha(formato)}`;
 }

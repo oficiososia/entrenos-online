@@ -38,6 +38,11 @@ describe("numeroEnLetras", () => {
     expect(numeroEnLetras("Duerme en el Hotel Tres Mil.", "Hotel Tres Mil")).toBeNull();
     expect(numeroEnLetras("Coge un gel en el puesto.", "agua, geles")).toBeNull();
   });
+
+  it("IA-07 (4-dic): «Ten en cuenta» es el verbo, no el «ten» inglés; el resto del inglés sigue parado", () => {
+    expect(numeroEnLetras("Ten en cuenta que el viento cambia en la vuelta.", "")).toBeNull();
+    expect(numeroEnLetras("Take twenty grams.", "")).toBe("twenty");
+  });
 });
 
 describe("textoAplanado", () => {

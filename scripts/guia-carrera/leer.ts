@@ -28,7 +28,7 @@ import { COLUMNAS_EXPEDIENTE, expedienteDeFila, leerEnmiendasVigentes, leerVersi
 
 /* ── La base: la versión aprobada (solo SELECT) ──────────────────────────── */
 
-/** La clave de servicio: el expediente de una guía no tiene atleta y la RLS solo deja verlo a su entrenador con sesión. Nunca se escribe. */
+/** La clave de servicio: el expediente de una guía no tiene atleta y la RLS solo deja verlo a su entrenador con sesión. Nunca se escribe en tablas; solo `--publicar`/`--despublicar` suben y quitan en el bucket `guias` (`publicar.ts`, la 56). */
 export function clienteDeServicio(): SupabaseClient {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const clave = process.env.SUPABASE_SERVICE_ROLE_KEY;
