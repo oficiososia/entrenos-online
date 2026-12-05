@@ -648,7 +648,7 @@ export const PARAMETROS_POR_DEFECTO = {
      * antes, si los cajones cierran antes). Con el camino a pie ya medido del hotel a la
      * salida, da la hora de salir del hotel. Sin estudio: práctica de las carreras grandes.
      */
-    margen_cajon_min: p(20, "ausente", "PROPUESTA: llegar al cajón con margen antes de tu salida (práctica de las carreras con cajones; sin estudio)", {
+    margen_cajon_min: p(20, "ausente", "decisión del dueño (5-dic): 20 min en el cajón antes de tu salida (práctica de las carreras con cajones; sin estudio)", {
       propuesta: true,
       rango_editable: { min: 5, max: 45 },
     }),
