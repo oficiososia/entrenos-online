@@ -3,8 +3,8 @@
  * MapLibre 6 (el del proyecto) en un Chromium sin cabeza, con el dibujo de
  * OpenFreeMap; los proveedores salen de `lib/mapa/proveedores.ts` (un sitio).
  * El del RECORRIDO ya no se pinta aquí: es un SVG de la línea y la base del
- * catálogo (MAPA-RECORRIDO.md), el mismo en la app, en el PDF y en Nexo. La atribución la pinta
- * MapLibre DENTRO de la imagen, sin plegar. Los pines amontonados se separan
+ * catálogo (MAPA-RECORRIDO.md), el mismo en la app, en el PDF y en Nexo. La atribución va DENTRO
+ * de la imagen, en español (`CREDITO_DEL_MAPA`). Los pines amontonados se separan
  * (`lib/preparacion-carrera/mapa/separar-pines.ts`) y una raya los une con su sitio.
  *
  * MapLibre se sirve desde `node_modules` con un servidor local de un solo uso
@@ -21,7 +21,7 @@ import type { Browser } from "@playwright/test";
 
 import { ESTILOS_DEL_MAPA } from "@/lib/mapa/proveedores";
 import type { PuntoDelMapa } from "@/lib/preparacion-carrera/guia-carrera";
-import { separarPines } from "@/lib/preparacion-carrera/mapa/separar-pines";
+import { MEDIDAS_DE_LOS_PINES, separarPines } from "@/lib/preparacion-carrera/mapa/separar-pines";
 
 export interface PeticionDeMapa {
   /** Tamaño en píxeles CSS (la imagen sale al doble). */
@@ -32,6 +32,35 @@ export interface PeticionDeMapa {
   ladoMinimoM: number;
 }
 
+/**
+ * El crédito impreso DENTRO del mapa, en español como el resto de la guía (el de
+ * MapLibre sale en inglés, «Data from OpenStreetMap»). Dice lo mismo que el de
+ * OpenFreeMap: su dibujo, OpenMapTiles y los datos de OpenStreetMap, con la
+ * fórmula española de la ODbL («colaboradores de OpenStreetMap»). La línea
+ * completa con la licencia va al pie de la hoja (`ATRIBUCION_DEL_MAPA`).
+ */
+export const CREDITO_DEL_MAPA = "Mapa: OpenFreeMap © OpenMapTiles · Datos © colaboradores de OpenStreetMap";
+
+/**
+ * El margen del encuadre (px CSS): una parte del lado corto y, además, lo que
+ * ocupan las etiquetas (SALIDA encima de su punto, META debajo) y el crédito
+ * abajo, para que ningún punto del borde quede pegado ni tapado.
+ */
+export function margenDelMapa(ancho: number, alto: number, puntos: readonly PuntoDelMapa[]): { top: number; bottom: number; left: number; right: number } {
+  const base = Math.round(Math.min(ancho, alto) * 0.1);
+  const E = MEDIDAS_DE_LOS_PINES.etiqueta;
+  const conSalida = puntos.some((p) => p.clase === "salida");
+  const conMeta = puntos.some((p) => p.clase === "meta");
+  const etiqueta = E.salida.alto + E.separacion;
+  const lado = conSalida || conMeta ? Math.max(E.salida.ancho, E.meta.ancho) / 2 : MEDIDAS_DE_LOS_PINES.radio;
+  return {
+    top: base + (conSalida ? etiqueta : MEDIDAS_DE_LOS_PINES.radio),
+    bottom: base + (conMeta ? etiqueta : MEDIDAS_DE_LOS_PINES.radio) + 16,
+    left: base + lado,
+    right: base + lado,
+  };
+}
+
 const DIST = join(process.cwd(), "node_modules", "maplibre-gl", "dist");
 
 const PAGINA = (estilo: string) => `<!doctype html><html><head><meta charset="utf-8">
@@ -39,18 +68,17 @@ const PAGINA = (estilo: string) => `<!doctype html><html><head><meta charset="ut
 <style>
 html,body{margin:0;padding:0;background:#efece5}
 #mapa{position:absolute;inset:0}
-.maplibregl-ctrl-attrib{font:500 10px/1.3 system-ui,sans-serif!important;background:rgb(255 255 255/.82)!important}
-.maplibregl-ctrl-attrib a{color:#121a26!important}
+.credito{position:absolute;z-index:2;right:0;bottom:0;padding:2px 6px;font:500 10px/1.3 system-ui,sans-serif;color:#121a26;background:rgb(255 255 255/.82);border-top-left-radius:6px}
 .pin{display:grid;place-items:center;width:26px;height:26px;border-radius:999px;font:800 13px/1 system-ui,sans-serif;color:#f7f5f0;border:2.5px solid #fff;box-shadow:0 3px 10px rgb(18 26 38/.35)}
 .etiqueta{padding:5px 10px;border-radius:999px;font:800 12px/1 system-ui,sans-serif;letter-spacing:.06em;color:#f7f5f0;border:2.5px solid #fff;box-shadow:0 4px 14px rgb(18 26 38/.4);white-space:nowrap}
-</style></head><body><div id="mapa"></div>
+</style></head><body><div id="mapa"></div><div class="credito">${CREDITO_DEL_MAPA}</div>
 <script type="module">
 import * as gl from "/maplibre-gl.mjs";
 gl.setWorkerUrl("/maplibre-gl-worker.mjs");
 const COLOR = { salida: "#121a26", meta: "#b08a4a", hotel: "#2a4a7a", supermercado: "#7d5f2c", farmacia: "#147739", urgencias: "#c30000", estacion: "#0b5ee7", atraccion: "#5b6270", aparcamiento: "#5b6270", fuente: "#0891b2", parque: "#16a34a" };
 // 1) Encuadrar y MEDIR: dónde cae cada punto en la imagen (px CSS).
 window.pintar = (cfg) => new Promise((ok, mal) => {
-  const map = new gl.Map({ container: "mapa", style: ${JSON.stringify(estilo)}, bounds: cfg.caja, fitBoundsOptions: { padding: cfg.margen }, attributionControl: { compact: false }, interactive: false, fadeDuration: 0, pixelRatio: 2, canvasContextAttributes: { preserveDrawingBuffer: true } });
+  const map = new gl.Map({ container: "mapa", style: ${JSON.stringify(estilo)}, bounds: cfg.caja, fitBoundsOptions: { padding: cfg.margen }, attributionControl: false, interactive: false, fadeDuration: 0, pixelRatio: 2, canvasContextAttributes: { preserveDrawingBuffer: true } });
   window.__mapa = map;
   const t = setTimeout(() => mal(new Error("el mapa no terminó en 45 s")), 45000);
   map.on("error", (e) => console.log("mapa:", e && e.error && e.error.message));
@@ -150,7 +178,7 @@ export async function pintarMapas(navegador: Browser, peticiones: PeticionDeMapa
         await pagina.waitForFunction(() => typeof (window as unknown as { pintar?: unknown }).pintar === "function", null, { timeout: 15_000 });
         const medidos = await pagina.evaluate((cfg) => (window as unknown as { pintar: (c: unknown) => Promise<Array<{ x: number; y: number }>> }).pintar(cfg), {
           caja,
-          margen: Math.round(Math.min(p.ancho, p.alto) * 0.14),
+          margen: margenDelMapa(p.ancho, p.alto, p.puntos),
           puntos: p.puntos,
         });
         // Los pines amontonados, separados (y unidos a su sitio con una raya): ninguno tapa a otro ni a la SALIDA o la META.
