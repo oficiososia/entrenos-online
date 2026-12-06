@@ -1650,7 +1650,7 @@ export function InformeCarrera({
               {carga}
               <TusTomas
                 tomas={plan!.tomas}
-                entorno={datos.entorno ?? null}
+                entorno={ve("entorno") ? (datos.entorno ?? null) : null} // «Alrededores» oculta: tampoco «Para comprar»
                 fecha={carrera.fecha}
                 avisosCafeina={avisosCafeina}
               />

@@ -28,7 +28,7 @@ import { COLORES_DE_POSITRON, encuadre } from "@/lib/preparacion-carrera/mapa/ba
 import { planoParaPintar } from "@/lib/preparacion-carrera/mapa/plano";
 import type { LatLon as LatLonDelTest } from "@/lib/preparacion-carrera/mapa/trazado";
 import { codigoCortoDelInforme, recuadroDePrivacidadDelExterno } from "@/lib/preparacion-carrera/pintar-aviso-del-externo";
-import { filasDeLasTomas as filasDeLasTomasPintadas, loQueLleva, textoDeLoQueLleva } from "@/lib/preparacion-carrera/pintar-tomas";
+import { avisosDeLaCafeina, avisosDeNoLlega, cabeceraDeLasTomas, filasDeLasTomas as filasDeLasTomasPintadas, loQueLleva, TEXTOS_DE_LAS_TOMAS, textoDeLoQueLleva, textoJuntoAlAgua } from "@/lib/preparacion-carrera/pintar-tomas";
 import type { PlanDelInforme } from "@/lib/preparacion-carrera/plan";
 
 import { VIENTO_EN_TU_PLAN } from "./grafica-del-ritmo";
@@ -379,6 +379,76 @@ describe("Tus tomas en el A4", () => {
       <InformeCarrera datos={{ carrera: sinLlevar.entradas.carrera!, cifras: sinLlevar.cifras, secciones: sinLlevar.secciones, respuestas: sinLlevar.entradas.respuestas, version: 1, fecha: null, hoy: "2026-11-29", para: null, entrenador: null, entorno }} marcaDePrueba={null} />,
     );
     expect(html).not.toContain("Para comprar lo que te falta");
+  });
+
+  /* Portado de los tests de tomas del pintor viejo de Nexo (6-dic): la toma de antes de la salida y lo que lleva la tabla. */
+  it("la tabla pinta TODAS las filas de `pintar-tomas.ts`; la toma de antes de la salida va la primera: km 0, −0:10, con agua que lleves", () => {
+    const tomas = t.cifras.plan!.tomas;
+    expect(tomas.previa, "la muestra trae la toma de antes de la salida").toBeTruthy();
+    const filas = filasDeLasTomasPintadas(tomas);
+    const n = trozo(papel(), "nutricion");
+    expect(n).toContain(TEXTOS_DE_LAS_TOMAS.titulo);
+    for (const c of cabeceraDeLasTomas(tomas)) expect(n).toContain(c);
+    for (const f of filas) expect(n).toContain(f.que);
+    expect(filas[0]!.km).toBe("0");
+    expect(filas[0]!.hora).toBe("−0:10");
+    expect(filas[0]!.agua).toBe(TEXTOS_DE_LAS_TOMAS.previa);
+    const tabla = n.slice(n.indexOf("tomas-reparto"));
+    const primera = tabla.slice(tabla.indexOf("<tbody>"), tabla.indexOf("</tr>", tabla.indexOf("<tbody>")));
+    expect(primera).toMatch(/toma-km[^>]*>0<\/td>/);
+    expect(primera).toContain("−0:10");
+    expect(primera).toContain("Antes de la salida, con agua que lleves");
+    for (const f of filas) if (f.agua) expect(n).toContain(f.agua);
+  });
+
+  it("junto al agua del puesto: la toma que cae en uno lo dice en su fila (km publicado, «7,5»)", () => {
+    const plan = t.cifras.plan!;
+    const tramos = plan.tomas.tramos.map((x, i) => (i === 0 ? { ...x, tomas: x.tomas.map((m, j) => (j === 0 ? { ...m, agua: { km: 7.5, km_publicado: "7,5" } } : m)) } : x));
+    const n = trozo(papel({ cifras: { ...t.cifras, plan: { ...plan, tomas: { ...plan.tomas, tramos } } } }), "nutricion");
+    expect(n).toContain(textoJuntoAlAgua("7,5"));
+  });
+
+  it("la cafeína de las tomas y de antes de la salida: la columna y lo que deja el tope tras las tomas (antes_mg_max), no el tope", () => {
+    const plan = t.cifras.plan as PlanDelInforme;
+    const n = trozo(papel(), "nutricion");
+    expect(n).toContain(TEXTOS_DE_LAS_TOMAS.cafeina);
+    expect(n).toMatch(/class="[^"]*toma-cafeina[^"]*"[^>]*>\d+ mg</);
+    const c = plan.cafeina;
+    if (c.antes_mg_max !== undefined && c.antes_mg_max !== c.mg_max_toma) expect(n).not.toContain(`hasta ${c.mg_max_toma} mg unos`);
+  });
+
+  it("lo que se lleva, con la reserva, sale entero tal como lo dice `pintar-tomas.ts`", () => {
+    const n = trozo(papel(), "nutricion");
+    expect(n).toContain(loQueLleva(t.cifras.plan!.tomas).map(textoDeLoQueLleva).join(" · "));
+    expect(n).toContain(TEXTOS_DE_LAS_TOMAS.cuenta);
+    expect(n).toContain(TEXTOS_DE_LAS_TOMAS.sigue_con_el_tuyo);
+  });
+
+  it("no_llega: la frase sale de `avisosDeNoLlega` y es una sola", () => {
+    const tramos = t.cifras.plan!.tomas.tramos.map((x) => ({ ...x, conseguido_g_h: 12 }));
+    const tomas = { ...t.cifras.plan!.tomas, tramos, avisos: ["no_llega" as const] };
+    expect(avisosDeNoLlega(tomas)).toHaveLength(1);
+    const html = trozo(papel({ cifras: { ...t.cifras, plan: { ...t.cifras.plan!, tomas } } }), "nutricion");
+    for (const a of avisosDeNoLlega(tomas)) expect(html).toContain(a);
+  });
+
+  it("con «entorno» oculta no sale «Para comprar»; con «nutricion» oculta, ni las tomas ni lo que se lleva", () => {
+    expect(trozo(papel(), "nutricion")).toContain(TEXTOS_DE_LAS_TOMAS.para_comprar);
+    const sinEntorno = papel({ secciones: [...t.secciones.filter((x) => x.clave !== "entorno"), { clave: "entorno", titulo: "Alrededores", texto: "x", fuentes: [], origen: "reglas", visible: false } as SeccionDelInforme] });
+    expect(sinEntorno).not.toContain(TEXTOS_DE_LAS_TOMAS.para_comprar);
+    const sinNutricion = papel({ secciones: t.secciones.map((x) => (x.clave === "nutricion" ? { ...x, visible: false } : x)) });
+    expect(sinNutricion).not.toContain(loQueLleva(t.cifras.plan!.tomas).map(textoDeLoQueLleva).join(" · "));
+  });
+
+  it("nunca «te sirve» ni «probablemente» en ningún estado de lo que da la carrera, confirmado o probable", () => {
+    const plan = t.cifras.plan!;
+    for (const estado of ["es_el_tuyo", "da_lo_mismo_o_mas", "da_menos", "sin_cifras", "sin_comparar", "con_cafeina_segunda_mitad", "con_cafeina_no"] as const) {
+      for (const certeza of ["confirmado", "probable"] as const) {
+        const tomas = { ...plan.tomas, carrera: plan.tomas.carrera.map((c) => ({ ...c, estado, certeza, cuenta: estado === "es_el_tuyo" && certeza === "confirmado" })) };
+        const h = papel({ cifras: { ...t.cifras, plan: { ...plan, tomas } } });
+        expect(h, `${estado}/${certeza}`).not.toMatch(/te sirven?|probablemente/i);
+      }
+    }
   });
 
   it("con «Comer y beber» oculta, no sale nada de las tomas", () => {

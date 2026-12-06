@@ -12,7 +12,7 @@
  * (`VALIDACION-*.md`) y, si cambian, se cambian aquí y en ningún otro sitio.
  * Nada de esto va al correo ni al push (H-05, C-08).
  *
- * NACE AQUÍ. Nexo (`informe-impreso-bloques.tsx`, trabajo D) pinta lo mismo:
+ * NACE AQUÍ. Nexo (su informe web, que usa el mismo pintor `informe-carrera.tsx`) pinta lo mismo:
  * si lo necesita, se copia como ESPEJO idéntico y entra en `espejo:check`.
  * Puro: sin red, sin base, sin reloj, sin React.
  */
