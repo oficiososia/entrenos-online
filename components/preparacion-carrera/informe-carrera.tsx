@@ -55,8 +55,8 @@
  * «≈ g de hidratos» (`IdeaDeHidratos`) y, en el cierre, la frase sanitaria
  * (`plan.sanitario`) y, con `privacidadHref`, el enlace a la privacidad.
  * Lo de la pantalla de Nexo entra por HUECOS (`ReactNode`, ausentes en el PDF):
- * `acciones` (arriba), `indice` (justo detrás de la portada), `calculadora` (entre
- * la tabla por kilos y su regla) y `dondeEntrenar` (en «Alrededores», bajo «El día
+ * `acciones` (arriba), `indice` (justo detrás de la portada), `calculadora` (una
+ * función: pinta su peso y LA tabla de la carga, en el sitio de la tabla) y `dondeEntrenar` (en «Alrededores», bajo «El día
  * antes»). Los de la app con su propio CSS (`acciones`, `indice`) llevan `data-hueco`:
  * el CSS del papel no entra en lo que tienen dentro (`informe-carrera.css`); la
  * calculadora y «Dónde entrenar» usan a propósito las clases del papel.
@@ -135,6 +135,8 @@ import {
 import {
   bandasDeLaCalculadora,
   filasDeUnaVersionAnterior,
+  filasSinTuPeso,
+  type FilaDeLaSeccionDeLaCarga,
   fmtDia,
   fmtDuracion,
   fmtFecha,
@@ -1219,37 +1221,58 @@ function TusTomas({
 /* ── La carga comida a comida (pc-reglas-1.4); los pasos y el plan B ─────── */
 
 /**
+ * El HUECO de la calculadora (Nexo): recibe lo que el pintor pondría sin peso (las filas de la
+ * versión aprobada, los gramos de un día de carga y las líneas de la decisión) y devuelve SU
+ * bloque, que va en el sitio de la tabla: el peso arriba y UNA tabla que se ajusta. En el PDF, ausente.
+ */
+export type HuecoDeLaCalculadora = (sinPeso: { filas: FilaDeLaSeccionDeLaCarga[]; dia: string | null; decision: ReactNode }) => ReactNode;
+
+/**
  * «Tu carga de hidratos, comida a comida» (`seccionDeLaCarga`, informe.ts: UN sitio con el A4):
  * la decisión, la tabla (solo adultos), el desayuno del día D y las líneas fijas. Debajo, la
  * TABLA GENERAL POR KILOS (VALIDACION-PESO §8.4) con pesos de ejemplo, solo si consta adulto.
+ * Con la calculadora (Nexo), su bloque va en el sitio de la decisión y la tabla, y la tabla por
+ * kilos queda solo para el papel (`solo-papel`): en pantalla la casilla ya la dice.
  * Una versión de antes de pc-reglas-1.4, sus filas «qué · cuánto». La pinta el código, nunca la IA.
  */
-function CargaYComidaPrevia({ plan, fecha, calculadora = null }: { plan: PlanDelInforme; fecha: string | null; calculadora?: ReactNode }) {
-  const seccion = seccionDeLaCarga(plan, fecha);
-  const anteriores = seccion ? [] : filasDeUnaVersionAnterior(plan);
-  if (!seccion && anteriores.length === 0) return null;
+function CargaYComidaPrevia({ plan, fecha, calculadora = null }: { plan: PlanDelInforme; fecha: string | null; calculadora?: HuecoDeLaCalculadora | null }) {
   const porKilos = tablaGeneralPorKilos(plan);
   const bandas = bandasDeLaCalculadora(plan);
+  const conCalculadora = calculadora !== null && bandas !== null;
+  const seccion = seccionDeLaCarga(plan, fecha, { conCalculadora });
+  const anteriores = seccion ? [] : filasDeUnaVersionAnterior(plan);
+  if (!seccion && anteriores.length === 0) return null;
   const conCarga = porKilos.some((f) => f.dia !== null);
   const conPrevia = porKilos.some((f) => f.previa !== null);
   const lineas = seccion ? seccion.lineas.filter((l) => !(porKilos.length > 0 && bandas && l === TEXTOS_DE_LA_CARGA.derivacion)) : [];
+  const decision = seccion?.decision.map((t) => (
+    <p key={t} className="tomas-cifras">
+      {t}
+    </p>
+  ));
   return (
     <section
       className="bloque-plan"
       aria-label={seccion?.titulo ?? "Carga y comida previa"}
       data-bloque="carga"
-      id={seccion && seccion.filas.length > 0 ? "carga-comida-a-comida" : undefined}
+      id={seccion && (seccion.filas.length > 0 || conCalculadora) ? "carga-comida-a-comida" : undefined}
     >
       <h3 className="bloque-plan-titulo">
         <Utensils size={17} strokeWidth={2.25} /> {seccion?.titulo ?? "Carga y comida previa"}
       </h3>
-      {seccion ? (
+      {seccion && conCalculadora ? (
         <>
-          {seccion.decision.map((t) => (
-            <p key={t} className="tomas-cifras">
-              {t}
-            </p>
-          ))}
+          {calculadora!({ ...filasSinTuPeso(plan, fecha), decision })}
+          <ul className="carga-lineas">
+            {[...seccion.desayuno, ...lineas].map((t) => (
+              <li key={t}>{t}</li>
+            ))}
+          </ul>
+          {seccion.atribucion ? <p className="tomas-cifras">{seccion.atribucion}</p> : null}
+        </>
+      ) : seccion ? (
+        <>
+          {decision}
           {seccion.filas.length > 0 ? (
             <table className="tomas-tabla carga-comidas">
               <thead>
@@ -1311,7 +1334,7 @@ function CargaYComidaPrevia({ plan, fecha, calculadora = null }: { plan: PlanDel
       )}
       {porKilos.length > 0 && bandas ? (
         <>
-          <table className="tomas-tabla por-kilos-tabla" data-bloque="por-kilos">
+          <table className={`tomas-tabla por-kilos-tabla${conCalculadora ? " solo-papel" : ""}`} data-bloque="por-kilos">
             <caption>Según tu peso</caption>
             <thead>
               <tr>
@@ -1330,8 +1353,6 @@ function CargaYComidaPrevia({ plan, fecha, calculadora = null }: { plan: PlanDel
               ))}
             </tbody>
           </table>
-          {/* La calculadora con su peso (solo en Nexo), entre la tabla y la regla: la regla y la derivación quedan debajo de su cifra (VALIDACION-PESO §4.6). */}
-          {calculadora}
           <p className="tomas-cifras">
             {textoDeLaReglaPorKilo(bandas)} {TEXTOS_DE_LA_CALCULADORA.derivacion}
           </p>
@@ -1457,8 +1478,8 @@ export interface PropsDelInformePersonal {
   acciones?: ReactNode;
   /** HUECO de pantalla (Nexo): el índice visual del plan, justo detrás de la portada. En el PDF, ausente. */
   indice?: ReactNode;
-  /** HUECO de pantalla (Nexo): la calculadora con su peso, entre la tabla por kilos y su regla. En el PDF, ausente. */
-  calculadora?: ReactNode;
+  /** HUECO de pantalla (Nexo): la calculadora con su peso, en el sitio de la tabla de la carga (`HuecoDeLaCalculadora`). En el PDF, ausente. */
+  calculadora?: HuecoDeLaCalculadora | null;
   /** HUECO de pantalla (Nexo): «Dónde entrenar», en «Alrededores» bajo «El día antes». En el PDF, ausente. */
   dondeEntrenar?: ReactNode;
 }

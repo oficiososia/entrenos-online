@@ -12,7 +12,18 @@
 import { describe, expect, it } from "vitest";
 
 import { cargaConMiPeso, cargaDeHidratos, comidaPrevia } from "./carga-de-hidratos";
-import { bandasDeLaCalculadora, constaQueEsAdulto, filasConMiPeso, PESOS_DE_EJEMPLO, tablaGeneralPorKilos, textoDeLaReglaPorKilo } from "./informe";
+import {
+  bandasDeLaCalculadora,
+  constaQueEsAdulto,
+  filasConMiPeso,
+  filasSinTuPeso,
+  PESOS_DE_EJEMPLO,
+  PESOS_SIN_TU_PESO,
+  seccionDeLaCarga,
+  tablaGeneralPorKilos,
+  TEXTOS_DE_LA_CALCULADORA,
+  textoDeLaReglaPorKilo,
+} from "./informe";
 import { cafeina, PARAMETROS_POR_DEFECTO, parametrosCon, type EntradaDeLasReglas } from "./reglas";
 
 const P = PARAMETROS_POR_DEFECTO;
@@ -127,5 +138,40 @@ describe("la calculadora y la tabla por kilos (informe.ts)", () => {
     expect(JSON.stringify(t)).not.toMatch(/kcal|calor|objetivo|adelgaz|perder/i);
     // Sin carga, solo el desayuno.
     expect(tablaGeneralPorKilos(plan(true, 80)).every((f) => f.dia === null && f.previa !== null)).toBe(true);
+  });
+});
+
+describe("la tabla sin su peso (la calculadora de Nexo, 6-dic)", () => {
+  const conDuracion = (adulto: boolean | null, min = 200) => ({ ...plan(adulto, min), duracion: { min, max: min }, salida: null }) as unknown as Parameters<typeof filasSinTuPeso>[0];
+
+  it("la franja de la marca es la del motor: R3.g_dia_por_nivel y R4.g_por_margen dicen «para 50–75 kg»", () => {
+    const franja = `${PESOS_SIN_TU_PESO.min}–${PESOS_SIN_TU_PESO.max} kg`;
+    expect(P.R3.g_dia_por_nivel.fuente).toContain(franja);
+    expect(P.R4.g_por_margen.fuente).toContain(franja);
+    expect(TEXTOS_DE_LA_CALCULADORA.sin_peso).toBe(`Para ${franja}`);
+  });
+
+  it("son las filas de la versión aprobada y los gramos de un día de carga", () => {
+    const p = conDuracion(true);
+    const s = filasSinTuPeso(p, "2027-02-21");
+    expect(s.filas).toEqual(seccionDeLaCarga(p, "2027-02-21")!.filas);
+    expect(s.filas.at(-1)!.comida).toBe("Desayuno");
+    expect(s.dia).toBe("420–550 g");
+  });
+
+  it("sin carga (prueba corta), la fila del desayuno del día D y sin total del día", () => {
+    const p = conDuracion(true, 80);
+    const s = filasSinTuPeso(p, "2027-02-21");
+    expect(s.dia).toBeNull();
+    expect(s.filas).toHaveLength(p.comida_previa.g ? 1 : 0);
+  });
+
+  it("con la calculadora, la línea del desayuno no repite sus gramos (están en la tabla)", () => {
+    const p = conDuracion(true);
+    const con = seccionDeLaCarga(p, "2027-02-21", { conCalculadora: true })!.desayuno[0]!;
+    const sin = seccionDeLaCarga(p, "2027-02-21")!.desayuno[0]!;
+    expect(sin).toMatch(/de hidratos/);
+    expect(con).not.toMatch(/\d\s?g/);
+    expect(con).toMatch(/con poca grasa y poca fibra\.$/);
   });
 });

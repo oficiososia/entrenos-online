@@ -411,8 +411,12 @@ export interface SeccionDeLaCarga {
 
 const ejemplosEnUno = (l: readonly string[] | undefined) => (l ?? []).join(" o ");
 
-/** Las líneas del desayuno del día D (§7.4). */
-function lineasDelDesayuno(plan: Pick<PlanDelInforme, "comida_previa" | "salida">): string[] {
+/**
+ * Las líneas del desayuno del día D (§7.4). `sinGramos`: con la calculadora de Nexo, los gramos
+ * del desayuno van en SU fila de la tabla (que se ajusta con su peso): la línea no repite una cifra
+ * que se quedaría quieta.
+ */
+function lineasDelDesayuno(plan: Pick<PlanDelInforme, "comida_previa" | "salida">, sinGramos = false): string[] {
   const c = plan.comida_previa;
   const fuera: string[] = [];
   if (!c.g) {
@@ -420,7 +424,7 @@ function lineasDelDesayuno(plan: Pick<PlanDelInforme, "comida_previa" | "salida"
   } else {
     const nombre = c.nombre ?? "desayuno";
     const cuando = c.desde && c.margen_min ? `a las ${c.desde}, ${fmtDuracion(c.margen_min * 60)} antes de tu salida` : "unas 3 h antes de tu salida";
-    fuera.push(`${VERBO_DE_LA_COMIDA[nombre]} ${cuando}: unos ${fmtRango(c.g, "g")} de hidratos, con poca grasa y poca fibra.`);
+    fuera.push(sinGramos ? `${VERBO_DE_LA_COMIDA[nombre]} ${cuando}, con poca grasa y poca fibra.` : `${VERBO_DE_LA_COMIDA[nombre]} ${cuando}: unos ${fmtRango(c.g, "g")} de hidratos, con poca grasa y poca fibra.`);
     if (c.liquido) fuera.push(TEXTOS_DE_LA_CARGA.liquido);
     if (c.hora_minima) fuera.push(`No te pongo el despertador antes de las ${c.hora_minima}: por eso el desayuno es más pequeño.`);
     fuera.push(TEXTOS_DE_LA_CARGA.nervios);
@@ -434,8 +438,13 @@ function lineasDelDesayuno(plan: Pick<PlanDelInforme, "comida_previa" | "salida"
  * LA SECCIÓN para pintar (A4, revisión del entrenador): la decisión, la tabla comida a comida
  * (solo adultos), las líneas del desayuno y las fijas. `null` en una versión de antes de
  * pc-reglas-1.4 (la pinta `filasDeUnaVersionAnterior`). `fecha`, la de la carrera (los días).
+ * `conCalculadora` (Nexo): los gramos del desayuno no se repiten en su línea (están en la tabla).
  */
-export function seccionDeLaCarga(plan: Pick<PlanDelInforme, "carga" | "comida_previa" | "duracion" | "salida">, fecha: string | null | undefined): SeccionDeLaCarga | null {
+export function seccionDeLaCarga(
+  plan: Pick<PlanDelInforme, "carga" | "comida_previa" | "duracion" | "salida">,
+  fecha: string | null | undefined,
+  { conCalculadora = false }: { conCalculadora?: boolean } = {},
+): SeccionDeLaCarga | null {
   if (!cargaComidaAComida(plan)) return null;
   const k = plan.carga;
   const c = plan.comida_previa;
@@ -491,7 +500,7 @@ export function seccionDeLaCarga(plan: Pick<PlanDelInforme, "carga" | "comida_pr
     decision,
     filas,
     generales,
-    desayuno: lineasDelDesayuno(plan),
+    desayuno: lineasDelDesayuno(plan, conCalculadora && !!c.g),
     lineas,
     atribucion: conEjemplos ? `Raciones: ${ATRIBUCION_USDA}.` : null,
   };
@@ -603,14 +612,42 @@ export function bandasDeLaCalculadora(plan: Pick<PlanDelInforme, "carga" | "comi
   return { carga, desayuno, ideas: { raciones: R3.raciones.valor, plantillas: R3.plantillas.valor } };
 }
 
+/**
+ * SIN SU PESO, las cifras de la tabla son las de la versión aprobada: `R3.g_dia_por_nivel` y
+ * `R4.g_por_margen`, que el motor fija en gramos «para 50–75 kg» (su `fuente` en `reglas.ts`; lo
+ * vigila `carga-con-mi-peso.test.ts`). No hay UN peso de referencia: es esa franja. La calculadora la dice.
+ */
+export const PESOS_SIN_TU_PESO: Rango = { min: 50, max: 75 };
+
 /** Lo que se dice junto a la calculadora y a la tabla por kilos (TEXTOS.md §4.5, un sitio). */
 export const TEXTOS_DE_LA_CALCULADORA = {
   campo: "Tu peso (kg)",
+  /** La marca de la tabla sin peso (Nexo): «Para 50–75 kg». */
+  sin_peso: `Para ${PESOS_SIN_TU_PESO.min}–${PESOS_SIN_TU_PESO.max} kg`,
   aviso: "Tu peso no sale de este dispositivo. La cuenta se hace aquí, con la regla general por kilo que aprobó tu entrenador; no se envía, no se guarda y nadie lo ve.",
   derivacion: TEXTOS_DE_LA_CARGA.derivacion,
   fuera: `Escribe un peso entre ${PESO_DE_LA_CALCULADORA.min} y ${PESO_DE_LA_CALCULADORA.max} kg.`,
   tope: "Con el tope del informe para cada comida.",
 } as const;
+
+/**
+ * LA TABLA DE LA CALCULADORA SIN PESO (Nexo): las filas de la versión aprobada (las de
+ * `seccionDeLaCarga`) y, sin carga (prueba corta), la del desayuno del día D; y los gramos de un día
+ * de carga. Con su peso, la calculadora pinta `filasConMiPeso` en el MISMO sitio: una sola tabla.
+ */
+export function filasSinTuPeso(
+  plan: Pick<PlanDelInforme, "carga" | "comida_previa" | "duracion" | "salida">,
+  fecha: string | null | undefined,
+): { filas: FilaDeLaSeccionDeLaCarga[]; dia: string | null } {
+  const seccion = seccionDeLaCarga(plan, fecha);
+  const c = plan.comida_previa;
+  const filas = seccion?.filas.length
+    ? seccion.filas
+    : c.g
+      ? [{ dia: etiquetaDelDia(fecha, 0), hora: c.desde ?? "—", comida: NOMBRE_DE_LA_COMIDA[c.nombre ?? "desayuno"], g: fmtRango(c.g, "g"), ejemplos: [...(c.ejemplos ?? [])] }]
+      : [];
+  return { filas, dia: plan.carga.aplica && plan.carga.g_dia ? fmtRango(plan.carga.g_dia, "g") : null };
+}
 
 /** «Regla general por kilo de tu entrenador: carga, 8–9 g por kilo y día (…); desayuno, 2–2,5 g por kilo (…).» */
 export function textoDeLaReglaPorKilo(b: BandasDeLaCalculadora): string {

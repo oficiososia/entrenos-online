@@ -969,7 +969,7 @@ describe("el pintor único: lo de Nexo, los huecos y los ganchos", () => {
       privacidadHref="https://atleta.example/privacidad"
       acciones={<button type="button">Descargar</button>}
       indice={<nav data-prueba="indice">En tu plan</nav>}
-      calculadora={<div data-prueba="calculadora">tu peso</div>}
+      calculadora={(sinPeso) => <div data-prueba="calculadora">tu peso · {sinPeso.filas.length} tomas</div>}
       dondeEntrenar={<div data-prueba="donde">dónde entrenar</div>}
     />,
   );
@@ -1023,7 +1023,13 @@ describe("el pintor único: lo de Nexo, los huecos y los ganchos", () => {
     const n = trozo(nexo, "nutricion");
     const k = n.indexOf('data-bloque="por-kilos"');
     expect(k).toBeGreaterThan(-1);
-    expect(n.indexOf('data-prueba="calculadora"')).toBeGreaterThan(k);
+    // La calculadora, en el sitio de la tabla de la carga (lo primero tras el título); la tabla por kilos, solo en el papel.
+    const c = n.indexOf('data-prueba="calculadora"');
+    expect(c).toBeGreaterThan(n.indexOf('data-bloque="carga"'));
+    expect(c).toBeLessThan(k);
+    expect(n).toMatch(/class="tomas-tabla por-kilos-tabla solo-papel"/);
+    expect(n).not.toContain('class="tomas-tabla carga-comidas"');
+    expect(trozo(pdf, "nutricion")).not.toContain("solo-papel");
     expect(trozo(nexo, "entorno")).toContain('data-bloque="donde-entrenar"');
     expect(trozo(nexo, "fuentes")).toContain('href="https://atleta.example/privacidad"');
     expect(trozo(nexo, "fuentes")).toContain("Preparado para ti por Club de Prueba");

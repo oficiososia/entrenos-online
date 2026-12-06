@@ -2509,6 +2509,17 @@
     text-align: left;
   }
 
+  /* Con la calculadora (Nexo), la tabla por kilos es del papel: en pantalla la dice la casilla de su peso. */
+  .solo-papel {
+    display: none;
+  }
+
+  @media print {
+    table.solo-papel {
+      display: table;
+    }
+  }
+
   .carga-tabla th[scope="row"] {
     width: 34%;
     padding: 5px 6px;
