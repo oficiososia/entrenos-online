@@ -8,7 +8,7 @@ import { catalogoDesdeJson } from "./catalogo-desde-json";
 import ENTORNO from "./entorno-de-muestra.json";
 import { lugarDeFila, type LugarDelEntorno } from "./entorno-del-informe";
 import { claseDe } from "./estrategia-avituallamientos";
-import { nombreVisibleDelEntrenador } from "./guia-carrera";
+import { horariosQueSeVen, nombreVisibleDelEntrenador, puntosDelMapaDe } from "./guia-carrera";
 import { guiaParaLaApp } from "./guia-de-la-version";
 import { htmlDeLaGuiaEnLaApp } from "./guia-html";
 import { buscarFrasesProhibidas } from "./frases-prohibidas";
@@ -144,6 +144,28 @@ describe("guiaDeLaCarrera: pinta la estructura genérica del motor (Sevilla 2027
     expect(g.mapa.filter((p) => p.n !== null).map((p) => p.n)).toEqual(g.mapa.filter((p) => p.n !== null).map((_, i) => i + 1));
     expect(guiaDeLaCarrera(s, { ...OPCIONES, abiertoEn: null }).alrededores?.supermercados[0]!.dia_d).toBe("sin horario en OSM");
     expect(guiaDeLaCarrera(estructura({ entorno: [] }), OPCIONES).alrededores).toBeNull();
+  });
+
+  it("sin horario en OSM no se pinta nada de horario; si falta uno, va el otro (dueño, 6-dic)", () => {
+    expect(horariosQueSeVen({ dia_antes: "sin horario en OSM", dia_d: "sin horario en OSM" })).toEqual([]);
+    expect(horariosQueSeVen({ dia_antes: "09:00–22:00", dia_d: "sin horario en OSM" })).toEqual([{ dia: "vispera", texto: "09:00–22:00" }]);
+    expect(horariosQueSeVen({ dia_antes: "sin horario en OSM", dia_d: "cerrado" })).toEqual([{ dia: "dia_d", texto: "cerrado" }]);
+    expect(horariosQueSeVen({ dia_antes: "sin fecha", dia_d: "sin fecha" })).toEqual([]);
+    expect(horariosQueSeVen({ dia_antes: "09:00–21:30", dia_d: "cerrado" }).map((x) => x.dia)).toEqual(["vispera", "dia_d"]);
+  });
+
+  it("los mapas de los alrededores: en móvil cada hoja con los números de SU lista, y la salida en los dos", () => {
+    const todos = puntosDelMapaDe(g.mapa, "todos");
+    const alrededores = puntosDelMapaDe(g.mapa, "alrededores");
+    const compra = puntosDelMapaDe(g.mapa, "compra");
+    expect(todos).toEqual(g.mapa);
+    expect(alrededores.some((p) => p.clase === "salida") && compra.some((p) => p.clase === "salida")).toBe(true);
+    expect(compra.some((p) => p.clase === "meta")).toBe(false);
+    expect(new Set(alrededores.filter((p) => p.n !== null).map((p) => p.clase))).toEqual(new Set(["hotel", "estacion"].filter((c) => g.mapa.some((p) => p.clase === c))));
+    expect(new Set(compra.filter((p) => p.n !== null).map((p) => p.clase))).toEqual(new Set(["supermercado", "farmacia", "urgencias"].filter((c) => g.mapa.some((p) => p.clase === c))));
+    // Entre las dos, cada número una vez.
+    const n = [...alrededores, ...compra].map((p) => p.n).filter((x) => x !== null).sort((a, b) => a! - b!);
+    expect(n).toEqual(todos.map((p) => p.n).filter((x) => x !== null).sort((a, b) => a! - b!));
   });
 
   it("la marca es del pintado: dos marcas, la misma estructura", () => {

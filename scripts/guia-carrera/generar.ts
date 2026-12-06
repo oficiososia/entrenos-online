@@ -72,7 +72,7 @@ import { chromium } from "@playwright/test";
 import type { FormatoDeLaGuia } from "@/components/preparacion-carrera/guia-carrera";
 import { enlaceDelFormularioPublico, leerFormularioDelEntrenador, type FormularioDelEntrenador } from "@/lib/preparacion-carrera/formulario-del-entrenador";
 import { fotosDeLaCarrera } from "@/lib/preparacion-carrera/fotos-de-la-guia";
-import { guiaDeLaCarrera, marcaDelEntrenador, type EstructuraDeLaGuia } from "@/lib/preparacion-carrera/guia-carrera";
+import { guiaDeLaCarrera, marcaDelEntrenador, puntosDelMapaDe, type EstructuraDeLaGuia } from "@/lib/preparacion-carrera/guia-carrera";
 import { ATRIBUCION_OPEN_METEO } from "@/lib/meteo/open-meteo";
 import { HOJAS_QUE_DESBORDAN_JS, htmlDeLaGuia, PAGINA_DE_LA_GUIA } from "@/lib/preparacion-carrera/guia-html";
 import { htmlDeLaGuiaPublicada } from "@/lib/preparacion-carrera/guia-publica";
@@ -105,10 +105,14 @@ const RETIRADOS: Record<string, string> = {
 
 const MARCA_DE_PRUEBA = "Prueba de diseño · sin aprobar · no repartir";
 
-/** Tamaño de cada formato: página (mm) y ancho en píxeles CSS (96 ppp, `PAGINA_DE_LA_GUIA`) y el alto del mapa de «Alrededores». */
-const FORMATOS: Record<FormatoDeLaGuia, { ancho_mm: number; alto_mm: number; px: number; mapaAlrededores: number }> = {
-  movil: { ...PAGINA_DE_LA_GUIA.movil, mapaAlrededores: 415 },
-  a4: { ...PAGINA_DE_LA_GUIA.a4, mapaAlrededores: 500 },
+/**
+ * Tamaño de cada formato: página (mm) y ancho en píxeles CSS (96 ppp, `PAGINA_DE_LA_GUIA`) y el alto de los mapas
+ * de los alrededores (el mismo que en `guia-carrera.css`). En A4, un mapa con todo; en móvil, uno por hoja
+ * («Alrededores» y «Compra y salud», `puntosDelMapaDe`): el mapa y su lista no se separan.
+ */
+const FORMATOS: Record<FormatoDeLaGuia, { ancho_mm: number; alto_mm: number; px: number; mapaAlrededores: number; mapaCompra: number | null }> = {
+  movil: { ...PAGINA_DE_LA_GUIA.movil, mapaAlrededores: 325, mapaCompra: 250 },
+  a4: { ...PAGINA_DE_LA_GUIA.a4, mapaAlrededores: 360, mapaCompra: null },
 };
 
 /** Los puntos de un GPX OFICIAL con el lector de Mis rutas (`lib/rutas/gpx.ts`, espejo en Nexo). */
@@ -279,14 +283,19 @@ async function main(): Promise<void> {
   try {
     for (const formato of formatos) {
       const F = FORMATOS[formato];
-      const peticiones: PeticionDeMapa[] = [{ ancho: F.px, alto: F.mapaAlrededores, puntos: guia.mapa, ladoMinimoM: 1400 }];
-      const [alrededores] = sinRed ? [null] : await pintarMapas(navegador, peticiones);
+      const peticiones: PeticionDeMapa[] = [
+        { ancho: F.px, alto: F.mapaAlrededores, puntos: puntosDelMapaDe(guia.mapa, F.mapaCompra ? "alrededores" : "todos"), ladoMinimoM: 1400 },
+        // Sin un sitio numerado de compra y salud, la hoja va sin mapa (un mapa con solo la salida no dice nada).
+        ...(F.mapaCompra ? [{ ancho: F.px, alto: F.mapaCompra, puntos: puntosDelMapaDe(guia.mapa, "compra").filter((_, __, t) => t.some((x) => x.n !== null)), ladoMinimoM: 900 }] : []),
+      ];
+      const [alrededores, compra] = sinRed ? [null, null] : await pintarMapas(navegador, peticiones);
       const dataUri = (b: Buffer | null | undefined) => (b ? `data:image/png;base64,${b.toString("base64")}` : null);
+      const mapas = { alrededores: dataUri(alrededores), compra: dataUri(compra) };
       const html = htmlDeLaGuia(
         {
           guia,
           formato,
-          mapas: { alrededores: dataUri(alrededores) },
+          mapas,
           marcaDePrueba,
           atribucionDelTiempo: guia.tiempo.origen === "prevision" ? ATRIBUCION_OPEN_METEO : null,
         },
@@ -298,7 +307,7 @@ async function main(): Promise<void> {
       // sube; sin él, la misma forma en local (`-web.html`, con los PDF de al lado) para mirarla sin tocar el bucket.
       if (formato === "movil") {
         const web = htmlDeLaGuia(
-          { guia, formato, mapas: { alrededores: dataUri(alrededores) }, marcaDePrueba, atribucionDelTiempo: guia.tiempo.origen === "prevision" ? ATRIBUCION_OPEN_METEO : null, enNavegador: true },
+          { guia, formato, mapas, marcaDePrueba, atribucionDelTiempo: guia.tiempo.origen === "prevision" ? ATRIBUCION_OPEN_METEO : null, enNavegador: true },
           recursos,
         );
         if (destino) {

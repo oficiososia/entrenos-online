@@ -831,12 +831,25 @@ h3 svg {
   max-width: none;
 }
 
+/*
+ * Los mapas de los alrededores, al MISMO alto que los pinta el script
+ * (`FORMATOS` de `scripts/guia-carrera/generar.ts`): sin recorte, ningún pin
+ * del borde se pierde. El mapa y su lista van en la misma hoja.
+ */
 .movil .hoja-alrededores .mapa {
-  height: 430px;
+  height: 325px;
+}
+
+.movil .hoja-compra .mapa {
+  height: 250px;
 }
 
 .a4 .mapa {
   height: 500px;
+}
+
+.a4 .hoja-alrededores .mapa {
+  height: 360px;
 }
 
 /*
@@ -1561,22 +1574,46 @@ h3 svg {
   color: var(--tinta-3);
 }
 
-.emergencia {
-  display: flex;
+/* El 112, en el título de «Urgencias» (o suelto si no hay): una píldora de una línea. */
+.emergencia-112 {
+  display: inline-flex;
   align-items: center;
-  gap: 8px;
-  padding: 12px 14px;
-  border-radius: 14px;
+  gap: 6px;
+  margin-left: auto;
+  padding: 3px 12px;
+  border-radius: 999px;
   background: var(--noche);
   color: var(--papel);
-  font-size: 14px;
+  font-size: 12px;
   font-weight: 700;
 }
 
-.emergencia strong {
-  font-size: 26px;
-  font-weight: 900;
+.emergencia-112 svg {
   color: var(--laton-claro);
+}
+
+.emergencia-112 strong {
+  font-size: 17px;
+  font-weight: 900;
+  line-height: 1.2;
+  color: var(--laton-claro);
+}
+
+.emergencia-suelta .emergencia-112 {
+  margin-left: 0;
+}
+
+/* A4: el mapa entero y las dos columnas de su lista en una hoja. */
+.a4 .hoja-alrededores .cuerpo {
+  zoom: 1.12;
+  padding-top: 14px;
+  gap: 10px;
+}
+
+.alrededores-columnas > div {
+  display: grid;
+  gap: 12px;
+  align-content: start;
 }
 
 /* ── El tiempo hora a hora (QA 30-nov) ───────────────────────────────── */

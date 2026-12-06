@@ -35,6 +35,9 @@ function sevilla() {
 }
 const lugares = (): LugarDelEntorno[] => (ENTORNO["maraton-sevilla"].entorno as Array<Record<string, unknown>>).map(lugarDeFila).filter((x): x is LugarDelEntorno => x !== null);
 
+/** Un PNG de 1 × 1 en `data:`: el mapa de los alrededores sin pintarlo (su alto lo pone la hoja). */
+const PNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=";
+
 /** Un circuito que llena un cuadrado (≈ 4 × 4 km): su encuadre sale cuadrado. */
 const CUADRADO: LatLon[] = [
   ...Array.from({ length: 21 }, (_, i): LatLon => [37.36 + i * 0.0018, -5.99]),
@@ -134,11 +137,16 @@ describe("ninguna hoja de la guía desborda (con el pintor de verdad, en Chromiu
       const F = PAGINA_DE_LA_GUIA[formato];
       const pagina = await navegador.newPage({ viewport: { width: F.px, height: Math.round((F.alto_mm / 25.4) * 96) } });
       try {
-        await pagina.setContent(htmlDeLaGuia({ guia, formato, mapas: { alrededores: null }, marcaDePrueba: null, atribucionDelTiempo: null }, recursos), { waitUntil: "load" });
+        // Con los mapas de los alrededores puestos (un PNG cualquiera: el alto lo fija la hoja), que es cuando más ocupan.
+        await pagina.setContent(htmlDeLaGuia({ guia, formato, mapas: { alrededores: PNG, compra: PNG }, marcaDePrueba: null, atribucionDelTiempo: null }, recursos), { waitUntil: "load" });
         await pagina.evaluate(() => document.fonts.ready);
         expect(await pagina.locator('.hoja[data-hoja="recorrido"] .mapa-tramo svg').count()).toBe(1);
         // La hoja del ritmo por tramos, con su gráfica y la tabla entera.
         expect(await pagina.locator('.hoja[data-hoja="ritmo"] [data-grafica="ritmo"] tbody tr').count()).toBe(PARAMETROS_POR_DEFECTO.RD.tramos_max.valor);
+        // El mapa de los alrededores y la lista de sus números, en la misma hoja (en móvil, dos hojas con su mapa cada una).
+        const hojasConMapa = formato === "a4" ? ["alrededores"] : ["alrededores", "compra"];
+        for (const h of hojasConMapa) expect(await pagina.locator(`.hoja[data-hoja="${h}"] img.mapa + .cuerpo .lugar-fila`).count()).toBeGreaterThan(0);
+        expect(await pagina.locator('.hoja[data-hoja="compra"]').count()).toBe(formato === "a4" ? 0 : 1);
         expect(await pagina.evaluate(HOJAS_QUE_DESBORDAN_JS)).toEqual([]);
       } finally {
         await pagina.close();

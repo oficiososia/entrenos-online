@@ -90,6 +90,7 @@ import type {
 import {
   fmtDuracionTipica,
   HOJAS_DE_LA_GUIA,
+  horariosQueSeVen,
   normasEnOtraHoja,
   vueltasEnTexto,
 } from "@/lib/preparacion-carrera/guia-carrera";
@@ -147,7 +148,12 @@ export interface PropsDeLaGuia {
    * El mapa de «Alrededores», PNG en `data:` (lo pinta `scripts/guia-carrera/mapa.ts`).
    * Los del recorrido son SVG y vienen en la guía (`guia.recorrido.mapas`, MAPA-RECORRIDO.md).
    */
-  mapas: { alrededores: string | null };
+  mapas: {
+    /** En A4, todos los puntos; en móvil, la salida, la meta y los hoteles (`puntosDelMapaDe`). */
+    alrededores: string | null;
+    /** Solo en móvil: el de «Compra y salud» (la salida y súper, farmacia, urgencias, transporte). */
+    compra?: string | null;
+  };
   /** «Prueba interna: no repartir» (previsión del plan gratuito de Open-Meteo). */
   marcaDePrueba: string | null;
   /** La atribución de la previsión, si la hay. */
@@ -2306,11 +2312,13 @@ function HojaAlrededores({
       lugar: (typeof a.hoteles)[number]["lugar"];
       extra?: ReactNode;
     }>,
+    junto?: ReactNode,
   ) =>
     filas.length === 0 ? null : (
       <div className="lugares">
         <h3>
           <Icono size={16} strokeWidth={2.25} /> {titulo}
+          {junto}
         </h3>
         {filas.map((f) => (
           <div key={f.n} className="lugar-fila">
@@ -2329,17 +2337,46 @@ function HojaAlrededores({
         ))}
       </div>
     );
-  const apertura = (s: (typeof a.supermercados)[number]) =>
-    a.dias ? (
+  // Sin horario en OSM no se dice nada: solo el nombre y la distancia (y si falta uno, el otro).
+  const apertura = (s: (typeof a.supermercados)[number]) => {
+    const h = a.dias ? horariosQueSeVen(s) : [];
+    return h.length === 0 ? null : (
       <small className="apertura">
-        <span className={s.dia_antes === "cerrado" ? "cerrado" : ""}>
-          víspera: {s.dia_antes}
-        </span>
-        <span className={s.dia_d === "cerrado" ? "cerrado" : ""}>
-          día D: {s.dia_d}
-        </span>
+        {h.map((x) => (
+          <span key={x.dia} className={x.texto === "cerrado" ? "cerrado" : ""}>
+            {x.dia === "vispera" ? "víspera" : "día D"}: {x.texto}
+          </span>
+        ))}
       </small>
-    ) : null;
+    );
+  };
+  const hayHorarios = [...a.supermercados, ...a.farmacias].some((s) => a.dias && horariosQueSeVen(s).length > 0);
+  const dormir = lista("Dormir", Hotel, a.hoteles);
+  const supermercados = lista(
+    "Supermercados",
+    ShoppingCart,
+    a.supermercados.map((s) => ({ ...s, extra: apertura(s) })),
+  );
+  const farmacias = lista(
+    "Farmacias",
+    Pill,
+    a.farmacias.map((s) => ({ ...s, extra: apertura(s) })),
+  );
+  // El 112, en el título de «Urgencias» (una línea menos: deja sitio al mapa); sin urgencias, suelto.
+  const emergencias = (
+    <span className="emergencia-112">
+      <HeartPulse size={14} strokeWidth={2.25} /> Emergencias{" "}
+      <strong>112</strong>
+    </span>
+  );
+  const urgencias = lista("Urgencias", Hospital, a.urgencias, emergencias);
+  const sinUrgencias = a.urgencias.length === 0 && (
+    <p className="emergencia-suelta">{emergencias}</p>
+  );
+  const transporte = lista("Transporte", TrainFront, a.estaciones);
+  const distancias = `Distancias ${ref}, en línea recta.`;
+  const HORARIOS =
+    "Horarios de OpenStreetMap: pueden no estar al día y cambian en festivos. Confírmalos antes de ir.";
   return (
     <>
       {parte !== "listas" ? (
@@ -2356,45 +2393,56 @@ function HojaAlrededores({
           icono={ShoppingCart}
         />
       )}
-      {parte !== "listas" && mapa && (
+      {/* El mapa y lo que significa cada número, en la MISMA hoja: nada se parte entre páginas. */}
+      {mapa && (
         <img
           className="mapa a-sangre"
           src={mapa}
-          alt="Mapa de los alrededores de la salida"
+          alt={
+            parte === "listas"
+              ? "Mapa de compra y salud cerca de la salida"
+              : "Mapa de los alrededores de la salida"
+          }
         />
       )}
       <div className="cuerpo">
-        {parte !== "listas" && (
-          <p className="nota">Distancias {ref}, en línea recta.</p>
-        )}
-        <div className="dos-columnas">
-          {parte !== "listas" && lista("Dormir", Hotel, a.hoteles)}
-          {parte !== "mapa" &&
-            lista(
-              "Supermercados",
-              ShoppingCart,
-              a.supermercados.map((s) => ({ ...s, extra: apertura(s) })),
-            )}
-          {parte !== "mapa" &&
-            lista(
-              "Farmacias",
-              Pill,
-              a.farmacias.map((s) => ({ ...s, extra: apertura(s) })),
-            )}
-          {parte !== "mapa" && lista("Urgencias", Hospital, a.urgencias)}
-          {parte !== "mapa" && lista("Transporte", TrainFront, a.estaciones)}
-        </div>
-        {parte !== "mapa" && (
-          <p className="emergencia">
-            <HeartPulse size={18} strokeWidth={2.25} /> Emergencias:{" "}
-            <strong>112</strong>
-          </p>
-        )}
-        {parte !== "mapa" && (
-          <p className="nota">
-            Horarios de OpenStreetMap: pueden no estar al día y cambian en
-            festivos. Confírmalos antes de ir.
-          </p>
+        {parte === "todo" ? (
+          // A4: todo en una hoja, en dos columnas que pesan lo mismo.
+          <>
+            <p className="nota">{distancias}</p>
+            <div className="dos-columnas alrededores-columnas">
+              <div>
+                {dormir}
+                {urgencias}
+                {sinUrgencias}
+                {transporte}
+              </div>
+              <div>
+                {supermercados}
+                {farmacias}
+                {hayHorarios && <p className="nota">{HORARIOS}</p>}
+              </div>
+            </div>
+          </>
+        ) : parte === "mapa" ? (
+          // Móvil, primera hoja: dormir y transporte (su mapa: la salida, la meta y esos números).
+          <>
+            <p className="nota">{distancias}</p>
+            {dormir}
+            {transporte}
+          </>
+        ) : (
+          // Móvil, «Compra y salud»: súper, farmacia y urgencias (su mapa: la salida y esos números).
+          <>
+            {supermercados}
+            {farmacias}
+            {urgencias}
+            {sinUrgencias}
+            <p className="nota">
+              {distancias}
+              {hayHorarios ? ` ${HORARIOS}` : ""}
+            </p>
+          </>
         )}
       </div>
     </>
@@ -2639,27 +2687,49 @@ export function GuiaCarrera({
             },
           ]
         : [{ clave: "material", atrib: [], cuerpo: <HojaMaterial guia={g} /> }],
+    // El mapa y su lista, siempre en la misma hoja. En A4 cabe todo en una; en móvil, dos hojas
+    // («Alrededores»: dormir; «Compra y salud») y cada una con su mapa (`puntosDelMapaDe`, lib).
     alrededores: () =>
-      g.alrededores && se("entorno")
-        ? [
-            {
-              clave: "alrededores",
-              atrib: mapas.alrededores ? [ATRIBUCION_DEL_MAPA] : osm,
-              cuerpo: (
-                <HojaAlrededores
-                  guia={g}
-                  mapa={mapas.alrededores}
-                  parte="mapa"
-                />
-              ),
-            },
-            {
-              clave: "compra",
-              atrib: osm,
-              cuerpo: <HojaAlrededores guia={g} mapa={null} parte="listas" />,
-            },
-          ]
-        : [],
+      !g.alrededores || !se("entorno")
+        ? []
+        : formato === "a4"
+          ? [
+              {
+                clave: "alrededores",
+                atrib: mapas.alrededores ? [ATRIBUCION_DEL_MAPA] : osm,
+                cuerpo: (
+                  <HojaAlrededores
+                    guia={g}
+                    mapa={mapas.alrededores}
+                    parte="todo"
+                  />
+                ),
+              },
+            ]
+          : [
+              {
+                clave: "alrededores",
+                atrib: mapas.alrededores ? [ATRIBUCION_DEL_MAPA] : osm,
+                cuerpo: (
+                  <HojaAlrededores
+                    guia={g}
+                    mapa={mapas.alrededores}
+                    parte="mapa"
+                  />
+                ),
+              },
+              {
+                clave: "compra",
+                atrib: mapas.compra ? [ATRIBUCION_DEL_MAPA] : osm,
+                cuerpo: (
+                  <HojaAlrededores
+                    guia={g}
+                    mapa={mapas.compra ?? null}
+                    parte="listas"
+                  />
+                ),
+              },
+            ],
     cierre: () => [
       {
         clave: "cierre",

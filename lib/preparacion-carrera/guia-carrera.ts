@@ -565,6 +565,34 @@ function aperturaEn(lector: LectorDeHorario | null, horario: string | undefined,
   return a.salvoFestivo ? `${texto} (salvo festivo)` : texto;
 }
 
+/** Lo que `aperturaEn` dice cuando no sabe el horario: en la guía no se pinta (decisión del dueño, 6-dic). */
+const SIN_HORARIO = new Set(["sin horario en OSM", "sin fecha"]);
+
+/**
+ * Los horarios que se pintan junto a un súper o una farmacia: solo los que OSM
+ * sabe. Sin ninguno, nada (solo el nombre y la distancia); si falta uno, el otro.
+ */
+export function horariosQueSeVen(a: Pick<AperturaDeLaGuia, "dia_antes" | "dia_d">): Array<{ dia: "vispera" | "dia_d"; texto: string }> {
+  return [
+    { dia: "vispera" as const, texto: a.dia_antes },
+    { dia: "dia_d" as const, texto: a.dia_d },
+  ].filter((x) => !SIN_HORARIO.has(x.texto));
+}
+
+/** Lo que va en la hoja «Compra y salud» del móvil (y en su mapa); lo demás, en «Alrededores». */
+const DE_COMPRA_Y_SALUD = new Set<PuntoDelMapa["clase"]>(["supermercado", "farmacia", "urgencias"]);
+
+/**
+ * Los puntos del mapa de una hoja de los alrededores. En móvil no caben el mapa
+ * entero y su lista en una página, así que van dos hojas y cada una con SU mapa
+ * y SU lista: «alrededores» (la salida, la meta, dormir y transporte) y
+ * «compra» (la salida, súper, farmacia y urgencias). «todos», el de A4.
+ */
+export function puntosDelMapaDe(mapa: readonly PuntoDelMapa[], hoja: "todos" | "alrededores" | "compra"): PuntoDelMapa[] {
+  if (hoja === "todos") return [...mapa];
+  return mapa.filter((p) => p.clase === "salida" || DE_COMPRA_Y_SALUD.has(p.clase) === (hoja === "compra"));
+}
+
 function alrededoresDe(entorno: EntornoDelInforme, lector: LectorDeHorario | null): { alrededores: AlrededoresDeLaGuia | null; mapa: PuntoDelMapa[] } {
   if (entorno.lugares.length === 0) return { alrededores: null, mapa: [] };
   const dias = diasDeApertura(entorno.fecha);
