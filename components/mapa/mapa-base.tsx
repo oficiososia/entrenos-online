@@ -29,6 +29,11 @@
  *    las líneas, en SVG, para que el recorrido se siga viendo.
  *  · Reencuadra cuando su caja cambia de tamaño, mientras el usuario no haya
  *    movido el mapa.
+ *  · Los nombres del dibujo base, en español (`name:es`; si no lo tiene, el
+ *    del sitio): «Sevilla», no «Seville» (el dueño, 6-dic).
+ *  · Capas: líneas (de un color, por valor o en DEGRADADO por lo recorrido),
+ *    puntos, flechas (con su figura) y MARCAS (un elemento HTML en un punto,
+ *    para las etiquetas que tienen que leerse como en el papel).
  */
 import "maplibre-gl/dist/maplibre-gl.css";
 
@@ -65,12 +70,22 @@ export type CapaDelMapa =
       opacidad?: number;
       /** Color de una funda más ancha por debajo (para que la línea se lea sobre las calles). */
       funda?: string;
+      /** Lo que la funda sobresale de la línea, por lado (px; 1,5 si no se dice). */
+      bordeDeLaFunda?: number;
+      /** El color por lo recorrido (0 = el principio, 1 = el final): paradas [parte, color]. Manda sobre `color`. */
+      degradado?: ReadonlyArray<readonly [number, string]>;
       /** Tocarla avisa por `alTocar`. */
       tocable?: boolean;
     })
   | (CapaComun & { tipo: "puntos"; color: string; borde: string; radio: number; anchoBorde?: number })
-  /** Puntos con `rumbo` (grados, 0 = norte: hacia dónde apunta) y `tono` (una clave de `tonos`). */
-  | (CapaComun & { tipo: "flechas"; tonos: Record<string, string> });
+  /**
+   * Puntos con `rumbo` (grados, 0 = norte: hacia dónde apunta) y `tono` (una clave de `tonos`: su relleno o su
+   * relleno y su borde). `figura`: el trazo SVG de la figura en una caja de 48 × 48 apuntando al norte (sin él, la
+   * flecha del viento); `tamano`: su escala (la caja de 48 se ve de 24 px por 1).
+   */
+  | (CapaComun & { tipo: "flechas"; tonos: Record<string, string | { relleno: string; borde: string }>; figura?: string; anchoDelBorde?: number; tamano?: number })
+  /** Un elemento HTML centrado en cada punto (lo hace `elemento` con las propiedades del punto). */
+  | (CapaComun & { tipo: "marcas"; elemento: (propiedades: Record<string, unknown>) => HTMLElement });
 
 export interface ToqueEnElMapa {
   capa: string;
@@ -138,45 +153,69 @@ function colorDeLinea(lienzo: HTMLElement, color: ColorDelMapa): string | Expres
   return ["match", ["get", color.segun], ...pares, resolverColor(lienzo, color.resto)] as unknown as ExpressionSpecification;
 }
 
-/** Una flecha que apunta al norte, en `color` con borde claro, lista para `addImage`. */
-function imagenDeFlecha(color: string): ImageData | null {
+/** La flecha del viento, apuntando al norte en su caja de 48 × 48. */
+const FLECHA_DEL_VIENTO = "M24 5L37 22L28 22L28 43L20 43L20 22L11 22Z";
+
+/** Una figura que apunta al norte (`figura`, trazo SVG en 48 × 48), en `relleno` con su `borde`, lista para `addImage`. */
+function imagenDeFlecha(figura: string, relleno: string, borde: string, anchoDelBorde: number): ImageData | null {
   const lado = 48;
   const lienzo = document.createElement("canvas");
   lienzo.width = lado;
   lienzo.height = lado;
   const ctx = lienzo.getContext("2d");
   if (!ctx) return null;
-  ctx.beginPath();
-  ctx.moveTo(24, 5);
-  ctx.lineTo(37, 22);
-  ctx.lineTo(28, 22);
-  ctx.lineTo(28, 43);
-  ctx.lineTo(20, 43);
-  ctx.lineTo(20, 22);
-  ctx.lineTo(11, 22);
-  ctx.closePath();
+  const trazo = new Path2D(figura);
   ctx.lineJoin = "round";
-  ctx.lineWidth = 5;
-  ctx.strokeStyle = "rgba(255,255,255,0.95)";
-  ctx.stroke();
-  ctx.fillStyle = color;
-  ctx.fill();
+  ctx.lineWidth = anchoDelBorde;
+  ctx.strokeStyle = borde;
+  ctx.stroke(trazo);
+  ctx.fillStyle = relleno;
+  ctx.fill(trazo);
   return ctx.getImageData(0, 0, lado, lado);
+}
+
+/** Los nombres del dibujo base, en español: donde un rótulo pinta un nombre (`name…`), `name:es` y, si falta, `name`. */
+function nombresEnEspanol(map: MapaGl) {
+  const nombre: ExpressionSpecification = ["coalesce", ["get", "name:es"], ["get", "name"]];
+  for (const capa of map.getStyle().layers) {
+    if (capa.type !== "symbol") continue;
+    const texto = map.getLayoutProperty(capa.id, "text-field");
+    if (texto == null || !/"name|\{name/.test(JSON.stringify(texto))) continue;
+    map.setLayoutProperty(capa.id, "text-field", nombre);
+  }
 }
 
 const fuenteDe = (id: string) => `datos-${id}`;
 const fundaDe = (id: string) => `${id}-funda`;
-const capasDe = (c: CapaDelMapa) => (c.tipo === "linea" && c.funda ? [fundaDe(c.id), c.id] : [c.id]);
+const capasDe = (c: CapaDelMapa) => (c.tipo === "marcas" ? [] : c.tipo === "linea" && c.funda ? [fundaDe(c.id), c.id] : [c.id]);
 const igual = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 
-function quitarCapa(map: MapaGl, c: CapaDelMapa) {
+type ModuloGl = typeof import("maplibre-gl");
+type Marca = InstanceType<ModuloGl["Marker"]>;
+/** Las marcas de una capa `marcas`: un elemento por punto. */
+function ponerMarcas(gl: ModuloGl, map: MapaGl, c: Extract<CapaDelMapa, { tipo: "marcas" }>): Marca[] {
+  const puntos = c.datos.type === "FeatureCollection" ? c.datos.features : [c.datos];
+  return puntos.flatMap((f) => {
+    if (f.geometry?.type !== "Point") return [];
+    const marca = new gl.Marker({ element: c.elemento((f.properties ?? {}) as Record<string, unknown>) });
+    return [marca.setLngLat(f.geometry.coordinates as [number, number]).addTo(map)];
+  });
+}
+
+function quitarCapa(map: MapaGl, c: CapaDelMapa, marcas: Map<string, Marca[]>) {
+  for (const m of marcas.get(c.id) ?? []) m.remove();
+  marcas.delete(c.id);
   for (const id of capasDe(c)) if (map.getLayer(id)) map.removeLayer(id);
   if (map.getSource(fuenteDe(c.id))) map.removeSource(fuenteDe(c.id));
 }
 
-function anadirCapa(map: MapaGl, lienzo: HTMLElement, c: CapaDelMapa) {
+function anadirCapa(gl: ModuloGl, map: MapaGl, lienzo: HTMLElement, c: CapaDelMapa, marcas: Map<string, Marca[]>) {
+  if (c.tipo === "marcas") {
+    marcas.set(c.id, ponerMarcas(gl, map, c));
+    return;
+  }
   const fuente = fuenteDe(c.id);
-  map.addSource(fuente, { type: "geojson", data: c.datos });
+  map.addSource(fuente, { type: "geojson", data: c.datos, ...(c.tipo === "linea" && c.degradado ? { lineMetrics: true } : {}) });
   const filtro = c.filtro ? { filter: c.filtro } : {};
   if (c.tipo === "linea") {
     // Las líneas, por debajo de los rótulos del dibujo base: los nombres se siguen leyendo.
@@ -184,12 +223,15 @@ function anadirCapa(map: MapaGl, lienzo: HTMLElement, c: CapaDelMapa) {
     const forma = { "line-join": "round", "line-cap": "round" } as const;
     if (c.funda) {
       map.addLayer(
-        { id: fundaDe(c.id), type: "line", source: fuente, layout: forma, paint: { "line-color": resolverColor(lienzo, c.funda), "line-width": c.ancho + 3, "line-opacity": 0.9 }, ...filtro },
+        { id: fundaDe(c.id), type: "line", source: fuente, layout: forma, paint: { "line-color": resolverColor(lienzo, c.funda), "line-width": anchoDeLaFunda(c), "line-opacity": 0.9 }, ...filtro },
         antes,
       );
     }
+    const degradado = c.degradado
+      ? { "line-gradient": ["interpolate", ["linear"], ["line-progress"], ...c.degradado.flatMap(([t, color]) => [t, resolverColor(lienzo, color)])] as unknown as ExpressionSpecification }
+      : {};
     map.addLayer(
-      { id: c.id, type: "line", source: fuente, layout: forma, paint: { "line-color": colorDeLinea(lienzo, c.color), "line-width": c.ancho, "line-opacity": c.opacidad ?? 1 }, ...filtro },
+      { id: c.id, type: "line", source: fuente, layout: forma, paint: { "line-color": colorDeLinea(lienzo, c.color), "line-width": c.ancho, "line-opacity": c.opacidad ?? 1, ...degradado }, ...filtro },
       antes,
     );
   } else if (c.tipo === "puntos") {
@@ -208,7 +250,8 @@ function anadirCapa(map: MapaGl, lienzo: HTMLElement, c: CapaDelMapa) {
   } else {
     for (const [tono, color] of Object.entries(c.tonos)) {
       const nombre = `flecha-${c.id}-${tono}`;
-      const imagen = map.hasImage(nombre) ? null : imagenDeFlecha(resolverColor(lienzo, color));
+      const [relleno, borde] = typeof color === "string" ? [color, "rgba(255,255,255,0.95)"] : [color.relleno, color.borde];
+      const imagen = map.hasImage(nombre) ? null : imagenDeFlecha(c.figura ?? FLECHA_DEL_VIENTO, resolverColor(lienzo, relleno), resolverColor(lienzo, borde), c.anchoDelBorde ?? 5);
       if (imagen) map.addImage(nombre, imagen, { pixelRatio: 2 });
     }
     map.addLayer({
@@ -218,7 +261,7 @@ function anadirCapa(map: MapaGl, lienzo: HTMLElement, c: CapaDelMapa) {
       layout: {
         "icon-image": ["concat", `flecha-${c.id}-`, ["get", "tono"]],
         "icon-rotate": ["get", "rumbo"],
-        "icon-size": 0.8,
+        "icon-size": c.tamano ?? 0.8,
         "icon-rotation-alignment": "map",
         "icon-allow-overlap": true,
         "icon-ignore-placement": true,
@@ -229,7 +272,7 @@ function anadirCapa(map: MapaGl, lienzo: HTMLElement, c: CapaDelMapa) {
 }
 
 /** Deja el mapa con estas capas: añade las nuevas, cambia lo que cambió y quita las que ya no están. */
-function sincronizarCapas(map: MapaGl, lienzo: HTMLElement, previas: Map<string, CapaDelMapa>, capas: readonly CapaDelMapa[]) {
+function sincronizarCapas(gl: ModuloGl, map: MapaGl, lienzo: HTMLElement, previas: Map<string, CapaDelMapa>, capas: readonly CapaDelMapa[], marcas: Map<string, Marca[]>) {
   const vistas = new Set<string>();
   for (const c of capas) {
     vistas.add(c.id);
@@ -237,21 +280,22 @@ function sincronizarCapas(map: MapaGl, lienzo: HTMLElement, previas: Map<string,
     const mismaForma =
       previa &&
       previa.tipo === c.tipo &&
-      (c.tipo !== "linea" || (previa as typeof c).funda === c.funda) &&
-      (c.tipo !== "flechas" || igual((previa as typeof c).tonos, c.tonos));
+      (c.tipo !== "linea" || ((previa as typeof c).funda === c.funda && igual((previa as typeof c).degradado, c.degradado))) &&
+      (c.tipo !== "flechas" || (igual((previa as typeof c).tonos, c.tonos) && (previa as typeof c).figura === c.figura)) &&
+      (c.tipo !== "marcas" || ((previa as typeof c).datos === c.datos && (previa as typeof c).elemento === c.elemento));
     if (!mismaForma) {
-      if (previa) quitarCapa(map, previa);
-      anadirCapa(map, lienzo, c);
-    } else {
+      if (previa) quitarCapa(map, previa, marcas);
+      anadirCapa(gl, map, lienzo, c, marcas);
+    } else if (c.tipo !== "marcas") {
       if (previa.datos !== c.datos) (map.getSource(fuenteDe(c.id)) as GeoJSONSource | undefined)?.setData(c.datos);
       if (!igual(previa.filtro, c.filtro)) for (const id of capasDe(c)) map.setFilter(id, c.filtro ?? null);
       if (c.tipo === "linea") {
         const antes = previa as typeof c;
         if (!igual(antes.color, c.color)) map.setPaintProperty(c.id, "line-color", colorDeLinea(lienzo, c.color));
         if (antes.opacidad !== c.opacidad) map.setPaintProperty(c.id, "line-opacity", c.opacidad ?? 1);
-        if (antes.ancho !== c.ancho) {
+        if (antes.ancho !== c.ancho || antes.bordeDeLaFunda !== c.bordeDeLaFunda) {
           map.setPaintProperty(c.id, "line-width", c.ancho);
-          if (c.funda) map.setPaintProperty(fundaDe(c.id), "line-width", c.ancho + 3);
+          if (c.funda) map.setPaintProperty(fundaDe(c.id), "line-width", anchoDeLaFunda(c));
         }
       }
     }
@@ -259,10 +303,12 @@ function sincronizarCapas(map: MapaGl, lienzo: HTMLElement, previas: Map<string,
   }
   for (const [id, c] of previas) {
     if (vistas.has(id)) continue;
-    quitarCapa(map, c);
+    quitarCapa(map, c, marcas);
     previas.delete(id);
   }
 }
+
+const anchoDeLaFunda = (c: { ancho: number; bordeDeLaFunda?: number }) => c.ancho + 2 * (c.bordeDeLaFunda ?? 1.5);
 
 const FUENTE_RELIEVE = "relieve";
 const FUENTE_SOMBRA = "relieve-sombra";
@@ -364,7 +410,9 @@ export function MapaBase({
   const raiz = useRef<HTMLDivElement>(null);
   const huesped = useRef<HTMLDivElement>(null);
   const mapa = useRef<MapaGl | null>(null);
+  const modulo = useRef<ModuloGl | null>(null);
   const previas = useRef(new Map<string, CapaDelMapa>());
+  const marcas = useRef(new Map<string, Marca[]>());
   const [cerca, setCerca] = useState(false);
   const [listo, setListo] = useState(false);
   const [roto, setRoto] = useState(false);
@@ -396,6 +444,7 @@ export function MapaBase({
     let movido = false;
     let pendiente = 0;
     const capasPintadas = previas.current;
+    const marcasPuestas = marcas.current;
 
     cargarMapLibre()
       .then((gl) => {
@@ -420,6 +469,8 @@ export function MapaBase({
         });
         const m = map;
         mapa.current = m;
+        modulo.current = gl;
+        m.on("style.load", () => nombresEnEspanol(m));
         // La atribución, en letra pequeña: así cabe en UNA línea en un mapa de teléfono y no tapa el recorrido.
         const atribucion = lienzo.querySelector<HTMLElement>(".maplibregl-ctrl-attrib");
         if (atribucion) {
@@ -469,6 +520,8 @@ export function MapaBase({
       vivo = false;
       cancelAnimationFrame(pendiente);
       capasPintadas.clear();
+      for (const lista of marcasPuestas.values()) for (const x of lista) x.remove();
+      marcasPuestas.clear();
       mapa.current = null;
       en3d.current = false;
       map?.remove();
@@ -481,8 +534,9 @@ export function MapaBase({
   useEffect(() => {
     const map = mapa.current;
     const lienzo = huesped.current;
-    if (!listo || !map || !lienzo) return;
-    sincronizarCapas(map, lienzo, previas.current, capas);
+    const gl = modulo.current;
+    if (!listo || !map || !lienzo || !gl) return;
+    sincronizarCapas(gl, map, lienzo, previas.current, capas, marcas.current);
   }, [listo, capas]);
 
   // El encuadre, cuando cambia de verdad.

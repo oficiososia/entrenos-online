@@ -116,6 +116,15 @@ export function proyector(b: Pick<BaseDelMapa, "caja" | "ancho" | "alto">): (p: 
   };
 }
 
+/** La inversa de `proyector`: de coordenadas del lienzo a [lat, lon] (lo pintado encima, en el mapa vivo de Nexo). */
+export function desproyector(b: Pick<BaseDelMapa, "caja" | "ancho" | "alto">): (x: number, y: number) => LatLon {
+  const [x0, y1] = mercator(b.caja[1], b.caja[0]);
+  const [x1, y0] = mercator(b.caja[3], b.caja[2]);
+  const sx = b.ancho / (x1 - x0);
+  const sy = b.alto / (y1 - y0);
+  return (x, y) => desdeMercator(x / sx + x0, y / sy + y0);
+}
+
 /** Metros por unidad de Mercator normalizado a una latitud. */
 const metrosPorUnidad = (lat: number) => 40_075_016.686 * Math.cos((lat * Math.PI) / 180);
 

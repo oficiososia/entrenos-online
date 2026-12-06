@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { ASPECTO, encuadre, ladoDelEncuadreM, mapaBaseDe, proyector, teselasDe, TESELAS_POR_MAPA, zoomDelEncuadre, ZOOM_MAXIMO } from "./base";
+import { ASPECTO, desproyector, encuadre, ladoDelEncuadreM, mapaBaseDe, proyector, teselasDe, TESELAS_POR_MAPA, zoomDelEncuadre, ZOOM_MAXIMO } from "./base";
 import type { LatLon } from "./trazado";
 
 const SALIDA: LatLon = [39.4566, -0.3558];
@@ -23,6 +23,16 @@ describe("la base del mapa", () => {
     // El norte, arriba.
     expect(p([39.47, -0.354])[1]).toBeLessThan(p([39.44, -0.354])[1]);
     expect(encuadre([], { ladoMinimoM: 100 })).toBeNull();
+  });
+
+  it("desproyector: la vuelta del lienzo a grados (el mapa vivo de Nexo), dentro y fuera del lienzo", () => {
+    const e = encuadre([SALIDA, META], { ladoMinimoM: 1600 })!;
+    const [ida, vuelta] = [proyector(e), desproyector(e)];
+    for (const q of [SALIDA, META, [39.5, -0.4] as LatLon]) {
+      const [la, lo] = vuelta(...ida(q));
+      expect(la).toBeCloseTo(q[0], 9);
+      expect(lo).toBeCloseTo(q[1], 9);
+    }
   });
 
   it("zoom y teselas: de cerca en una ciudad, de lejos en 90 km, nunca más de las que tocan", () => {

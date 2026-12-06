@@ -150,16 +150,14 @@ export interface PlanoParaPintar {
   /** Las vueltas de la línea: con una, se le ponen encima los tramos del ritmo (`capaDelRitmo`). */
   vueltas?: number;
   /**
-   * (4-dic) Lo mismo en coordenadas, para el mapa INTERACTIVO de la web de Nexo (`mapa-vivo-del-recorrido.tsx`,
-   * MapLibre): la línea de UNA vuelta [lat, lon], la distancia del tramo entero, la salida, la meta y los
-   * puestos (km del tramo entero). El SVG de arriba no lo usa; el PDF sigue con el SVG.
+   * (4-dic) La línea de UNA vuelta en coordenadas [lat, lon] (sin desplazar) y la distancia del tramo
+   * entero: el mapa INTERACTIVO de Nexo (`mapa-vivo.ts`) parte en ella los tramos del ritmo. Lo demás
+   * del mapa vivo (la línea, las flechas, los hitos, los puestos, la salida y la meta) sale de lo de
+   * arriba, devuelto a coordenadas (`desproyector`, 6-dic). El SVG no lo usa.
    */
   geo?: {
     trazado: LatLon[] | null;
     distancia_km: number;
-    salida: PuntoConNombre | null;
-    meta: PuntoConNombre | null;
-    puestos: Array<{ km: number; clases: string[] }>;
   };
 }
 
@@ -681,7 +679,7 @@ export function planoParaPintar(e: EntradaDelPlano): PlanoParaPintar {
     nota: notas.length > 0 ? notas.join(" · ") : null,
     credito: t && e.trazado_de_osm ? `${ATRIBUCION_DEL_MAPA} · Trazado © OpenStreetMap` : ATRIBUCION_DEL_MAPA,
     vueltas,
-    geo: { trazado: t ? t.map((q) => [q[0], q[1]] as LatLon) : null, distancia_km: total, salida: e.salida, meta: e.meta, puestos: e.puestos.map((q) => ({ km: q.km, clases: [...q.clases] })) },
+    geo: { trazado: t ? t.map((q) => [q[0], q[1]] as LatLon) : null, distancia_km: total },
   };
 }
 

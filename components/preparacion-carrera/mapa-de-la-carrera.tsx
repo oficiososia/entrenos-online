@@ -33,6 +33,8 @@
  *
  * ESPEJO idéntico en entrenos-atleta (el original es este).
  */
+import { useId } from "react";
+
 import { COLORES_DEL_PUESTO, type ColorDelPuesto } from "@/lib/preparacion-carrera/colores-de-avituallamiento";
 import { LETRA_DEL_NOMBRE } from "@/lib/preparacion-carrera/mapa/base";
 import { capaDelRitmo, COLORES_DEL_LUGAR, COLORES_DEL_SITIO, MEDIDAS_DEL_PLANO, NOMBRE_DEL_LUGAR, NOMBRE_DEL_SITIO, vistaConCajas, type PlanoParaPintar } from "@/lib/preparacion-carrera/mapa/plano";
@@ -60,8 +62,8 @@ export function trazoDeLaGota(cx: number, cy: number, h: number): string {
   return `M${r(cx)} ${r(top)}C${r(cx + 0.35 * k)} ${r(cy - 0.37 * k)} ${r(cx + rad)} ${r(cy - 0.04 * k)} ${r(cx + rad)} ${r(centro)}A${r(rad)} ${r(rad)} 0 0 1 ${r(cx - rad)} ${r(centro)}C${r(cx - rad)} ${r(cy - 0.04 * k)} ${r(cx - 0.35 * k)} ${r(cy - 0.37 * k)} ${r(cx)} ${r(top)}Z`;
 }
 
-/** La punta de flecha del sentido de la marcha en (x, y) hacia (dx, dy): un triángulo de largo 2·`a` y ancho 2·`b`, con su entrante. */
-function trazoDeLaFlecha(x: number, y: number, dx: number, dy: number, a = 21, b = 17): string {
+/** La punta de flecha del sentido de la marcha en (x, y) hacia (dx, dy): un triángulo de largo 2·`a` y ancho 2·`b`, con su entrante. También la del mapa vivo de Nexo. */
+export function trazoDeLaFlecha(x: number, y: number, dx: number, dy: number, a = 21, b = 17): string {
   const r = (v: number) => Math.round(v * 10) / 10;
   const [nx, ny] = [-dy, dx];
   return `M${r(x + dx * a)} ${r(y + dy * a)}L${r(x - dx * a + nx * b)} ${r(y - dy * a + ny * b)}L${r(x - dx * a * 0.4)} ${r(y - dy * a * 0.4)}L${r(x - dx * a - nx * b)} ${r(y - dy * a - ny * b)}Z`;
@@ -78,7 +80,8 @@ export function ritmoEnElMapa(tramos: ReadonlyArray<{ tipo: TipoDeTramo; viento?
 
 /** Las muestras pequeñas de la leyenda: un trozo de línea con su muesca y su número, o con su flecha. */
 function MuestraDeLaLeyenda({ que }: { que: "km" | "sentido" }) {
-  const id = "rampa-de-la-leyenda";
+  // Uno por leyenda: con el mapa vivo de Nexo hay dos en la página (y la del SVG, escondida en pantalla).
+  const id = `rampa-de-la-leyenda-${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
   return (
     <svg width="26" height="12" viewBox="0 0 26 12" aria-hidden="true" style={{ display: "block", flex: "none", overflow: "visible" }}>
       {que === "sentido" && (
@@ -100,6 +103,51 @@ function MuestraDeLaLeyenda({ que }: { que: "km" | "sentido" }) {
         <path d="M17 6L10.5 1.5L12.4 6L10.5 10.5Z" fill="#f7f5f0" stroke={TINTA} strokeWidth="1" strokeLinejoin="round" />
       )}
     </svg>
+  );
+}
+
+const gota = (color: string) => (
+  <svg width="9" height="12" viewBox="0 0 9 12" aria-hidden="true" style={{ display: "block", flex: "none" }}>
+    <path d={trazoDeLaGota(4.5, 6, 11)} fill={color} />
+  </svg>
+);
+const fila = { display: "inline-flex", alignItems: "center", gap: 4 } as const;
+
+/**
+ * La leyenda de lo que se pinta sobre la línea: los puestos (la gota de cada clase, o una sola entrada,
+ * «avituallamiento»), el km, el sentido de la marcha y los sitios cercanos. La del SVG y la del mapa
+ * vivo de Nexo (`mapa-vivo-del-recorrido.tsx`): una sola.
+ */
+export function LeyendaDelPlano({ plano, leyendaDePuestos = true }: { plano: Pick<PlanoParaPintar, "leyenda">; leyendaDePuestos?: boolean }) {
+  const puestos = leyendaDePuestos
+    ? plano.leyenda.puestos.map((p) => ({ clave: p, color: COLORES_DEL_PUESTO[p], texto: TEXTO_DEL_PUESTO[p] }))
+    : plano.leyenda.puestos.length > 0
+      ? [{ clave: "puesto", color: COLORES_DEL_PUESTO[plano.leyenda.puestos[0]!], texto: "avituallamiento" }]
+      : [];
+  if (puestos.length === 0 && !plano.leyenda.hitos && !plano.leyenda.sentido && plano.leyenda.lugares.length === 0) return null;
+  return (
+    <span style={{ display: "flex", flexWrap: "wrap", gap: "2px 12px" }}>
+      {puestos.map((x) => (
+        <span key={x.clave} style={fila}>
+          {gota(x.color)} {x.texto}
+        </span>
+      ))}
+      {plano.leyenda.hitos && (
+        <span style={fila}>
+          <MuestraDeLaLeyenda que="km" /> km {[1, 2, 3].map((n) => n * plano.leyenda.cadaKm).join(", ")}…
+        </span>
+      )}
+      {plano.leyenda.sentido && (
+        <span style={fila}>
+          <MuestraDeLaLeyenda que="sentido" /> sentido de la marcha
+        </span>
+      )}
+      {plano.leyenda.lugares.map((l) => (
+        <span key={l} style={fila}>
+          {punto(COLORES_DEL_LUGAR[l])} {NOMBRE_DEL_LUGAR[l]}
+        </span>
+      ))}
+    </span>
   );
 }
 
@@ -142,17 +190,6 @@ export function MapaDeLaCarrera({
   const capa = tramos.length > 0 ? capaDelRitmo(plano, tramos) : null;
   // La vista: la del plano y, con los tramos, también sus píldoras (con la misma forma).
   const v = capa ? vistaConCajas(plano, capa.etiquetas.map((e) => e.caja)) : plano.vista;
-  const leyendaDeLosPuestos = leyendaDePuestos
-    ? plano.leyenda.puestos.map((p) => ({ clave: p, color: COLORES_DEL_PUESTO[p], texto: TEXTO_DEL_PUESTO[p] }))
-    : plano.leyenda.puestos.length > 0
-      ? [{ clave: "puesto", color: COLORES_DEL_PUESTO[plano.leyenda.puestos[0]!], texto: "avituallamiento" }]
-      : [];
-  const gota = (color: string) => (
-    <svg width="9" height="12" viewBox="0 0 9 12" aria-hidden="true" style={{ display: "block", flex: "none" }}>
-      <path d={trazoDeLaGota(4.5, 6, 11)} fill={color} />
-    </svg>
-  );
-  const fila = { display: "inline-flex", alignItems: "center", gap: 4 } as const;
   return (
     <figure className={className} style={{ margin: 0, display: "grid", gap: 5, minWidth: 0 }}>
       <svg viewBox={`${v.x} ${v.y} ${v.ancho} ${v.alto}`} role="img" aria-label={titulo} style={{ display: "block", width: "100%", height: "auto", borderRadius: 6, fontFamily: "inherit" }}>
@@ -329,30 +366,7 @@ export function MapaDeLaCarrera({
         })}
       </svg>
       <figcaption style={{ display: "grid", gap: 3, fontSize: 10, lineHeight: 1.35, color: GRIS }}>
-        {(leyendaDeLosPuestos.length > 0 || plano.leyenda.hitos || plano.leyenda.sentido || plano.leyenda.lugares.length > 0) && (
-          <span style={{ display: "flex", flexWrap: "wrap", gap: "2px 12px" }}>
-            {leyendaDeLosPuestos.map((x) => (
-              <span key={x.clave} style={fila}>
-                {gota(x.color)} {x.texto}
-              </span>
-            ))}
-            {plano.leyenda.hitos && (
-              <span style={fila}>
-                <MuestraDeLaLeyenda que="km" /> km {[1, 2, 3].map((n) => n * plano.leyenda.cadaKm).join(", ")}…
-              </span>
-            )}
-            {plano.leyenda.sentido && (
-              <span style={fila}>
-                <MuestraDeLaLeyenda que="sentido" /> sentido de la marcha
-              </span>
-            )}
-            {plano.leyenda.lugares.map((l) => (
-              <span key={l} style={fila}>
-                {punto(COLORES_DEL_LUGAR[l])} {NOMBRE_DEL_LUGAR[l]}
-              </span>
-            ))}
-          </span>
-        )}
+        <LeyendaDelPlano plano={plano} leyendaDePuestos={leyendaDePuestos} />
         {plano.extremos.some((e) => e.nombre) && (
           <span style={{ display: "flex", flexWrap: "wrap", gap: "1px 10px" }}>
             {plano.extremos
