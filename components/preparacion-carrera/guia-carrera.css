@@ -1787,11 +1787,17 @@ h3 svg {
   margin-top: 1px;
 }
 
+/* El enlace del formulario, como botón (el dueño, 6-dic: «Entra aquí» en vez de la dirección). En papel, el QR. */
 .cierre-enlace {
-  font-size: 14px;
+  justify-self: start;
+  display: inline-block;
+  padding: 10px 18px;
+  border-radius: 999px;
+  background: var(--noche);
+  color: #fff;
+  font-size: 15px;
   font-weight: 800;
-  color: var(--noche);
-  word-break: break-all;
+  text-decoration: none;
 }
 
 .a4 .cierre-llamada {

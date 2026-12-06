@@ -2446,7 +2446,7 @@ function HojaCierre({ guia }: { guia: GuiaDeCarrera }) {
                 titulo={`${PASALA_A_TU_GRUPO.qr_cierre}: ${c.llamada.enlace}`}
               />
               <a className="cierre-enlace" href={c.llamada.enlace}>
-                {c.llamada.enlace.replace(/^https:\/\//, "")}
+                Entra aquí →
               </a>
             </>
           )}
