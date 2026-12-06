@@ -437,7 +437,22 @@ function Portada({ guia }: { guia: GuiaDeCarrera }) {
   );
 }
 
-/** La nota del entrenador (enmienda `nota.cabecera`), arriba: la primera hoja tras la portada. */
+/**
+ * La nota del entrenador (enmienda `nota.cabecera`), arriba: la primera hoja tras la portada.
+ * Corta, va dentro de «La carrera»; larga (la del tiempo de la v4 de Sevilla, 6-dic, empujaba
+ * la hoja 221 px en el móvil y 171 en el A4 y cortaba la ficha), en una hoja suya antes.
+ */
+const NOTA_EN_HOJA_PROPIA = 220;
+const notaEnHojaPropia = (g: GuiaDeCarrera) => (g.nota?.length ?? 0) > NOTA_EN_HOJA_PROPIA;
+
+function HojaNota({ guia }: { guia: GuiaDeCarrera }) {
+  return (
+    <div className="cuerpo">
+      <NotaDelEntrenador guia={guia} />
+    </div>
+  );
+}
+
 function NotaDelEntrenador({ guia }: { guia: GuiaDeCarrera }) {
   if (!guia.nota) return null;
   return (
@@ -560,7 +575,7 @@ function HojaCarrera({ guia }: { guia: GuiaDeCarrera }) {
         foto={g.fotos.secciones[0] ?? null}
       />
       <div className="cuerpo">
-        <NotaDelEntrenador guia={g} />
+        {!notaEnHojaPropia(g) && <NotaDelEntrenador guia={g} />}
         <p className="destacado">{g.textos.carrera.entradilla}</p>
         {tramos.length > 0 && <TramosDeLaCarrera tramos={tramos} />}
         <div className={filas.length > 0 ? "dos-columnas" : "prosa-sola"}>
@@ -2536,6 +2551,9 @@ export function GuiaCarrera({
       },
     ],
     carrera: () => [
+      ...(notaEnHojaPropia(g)
+        ? [{ clave: "nota", atrib: [], cuerpo: <HojaNota guia={g} /> }]
+        : []),
       {
         clave: "carrera",
         atrib: conFoto(foto(0)),

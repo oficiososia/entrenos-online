@@ -515,6 +515,29 @@ svg {
   white-space: pre-line;
 }
 
+/* Larga, en su hoja: carta del entrenador, en grande y arriba. */
+.hoja-nota .cuerpo {
+  padding-top: calc(var(--m) * 2.5);
+}
+
+.hoja-nota .nota-del-entrenador {
+  gap: 14px;
+  padding: 22px 24px;
+  border-left-width: 5px;
+  font-size: 17px;
+  line-height: 1.55;
+  color: var(--tinta);
+}
+
+.a4 .hoja-nota .nota-del-entrenador {
+  padding: 32px 36px;
+  font-size: 21px;
+}
+
+.hoja-nota .nota-del-entrenador span {
+  font-size: 12px;
+}
+
 .nota-del-entrenador span {
   font-size: 9.5px;
   font-weight: 800;
@@ -692,6 +715,11 @@ h3 svg {
   grid-column: 1 / -1;
 }
 
+/* En el móvil, la ficha larga (tiempo límite con su reglamento) la empujaba 37 px sobre el pie (v4 de Sevilla, 6-dic). */
+.movil .hoja-carrera .cuerpo {
+  zoom: 0.93;
+}
+
 /* En A4, con los tramos encima, algo menos de aumento (como la tabla larga de avituallamientos). */
 .a4 .hoja-carrera .cuerpo {
   zoom: 1.2;
@@ -700,6 +728,11 @@ h3 svg {
 }
 
 /* ── El tiempo y la luz ──────────────────────────────────────────────── */
+
+/* En A4, con la previsión por horas y su explicación, la hoja pasaba 5 px sobre el pie (6-dic). */
+.a4 .hoja-tiempo .cuerpo {
+  zoom: 0.985;
+}
 
 .tiempo {
   padding: 16px;
