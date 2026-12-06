@@ -1,7 +1,7 @@
 /**
  * GET `/competiciones/papel` — LA LETRA Y EL CSS DEL INFORME PERSONAL EN PAPEL
- * (`guia-recursos.ts`, `recursosDelInforme`: los de la guía y, encima, los
- * suyos), en JSON. El HTML lo pinta el NAVEGADOR con el pintor de verdad
+ * (`guia-recursos.ts`, `recursosDelInforme`: la letra de Nexo y SOLO el CSS
+ * del informe, `informe-carrera.css`), en JSON. El HTML lo pinta el NAVEGADOR con el pintor de verdad
  * (`informe-html.ts` → `InformeCarrera`): en una ruta del servidor de Next no
  * hay `react-dom/server`. Los datos del informe ya los tiene la página que lo
  * enseña (la revisión, `/imprimir`); esto es solo el papel, igual para todos:

@@ -24,20 +24,21 @@
  * Puro: la IA va inyectada (`Redactor`; en entrenos-online, `redactar-con-ia.ts`
  * con Claude; en las pruebas, uno de mentira). No registra textos (G-01): solo
  * claves de rechazo. Lo llaman `motor/preparar.ts` y `motor/enmiendas.ts`; la
- * guía (`guia-carrera.ts`) solo usa sus lectores de la foto (distancia,
- * disciplina, nota de la salida), no redacta.
+ * guía (`guia-carrera.ts`) solo usa su lector de la nota de la salida, no
+ * redacta. La disciplina y la distancia de la carrera viven aparte, en
+ * `disciplina-y-distancia.ts` (las lee también el pintor del informe).
  */
 
 import { z } from "zod";
 
 import { textoDelCalentamiento } from "../calentamiento";
+import { disciplinaDe, distanciaDeLaCarrera } from "../disciplina-y-distancia";
 import { recuentoDePuestos, type RecuentoDePuestos, type TramoDeAvituallamientos } from "../estrategia-avituallamientos";
 import { textoDelPlanB } from "../estrategia-de-ritmo";
 import { ponerMarcadores, validarTextoDeIa, MARCADOR, type ContextoDelValidador } from "../frases-prohibidas";
 import { esLlana, terrenoDeLaCarrera } from "../guia-terreno";
 import { MAX_FRASES, type TextosDeLaGuia } from "../guia-textos";
 import { fmtDuracion, fmtFecha, fmtRango, fmtRangoDeRitmo, marcadoresDelPlan } from "../informe";
-import { fmtDistanciaOficial } from "../rango";
 import type { LuzDeLaCarrera } from "../luz";
 import type {
   CifrasDelInforme,
@@ -53,7 +54,6 @@ import type {
 } from "../modelo";
 import { altimetriaDe } from "../perfil/altimetria";
 import type { PlanDelInforme } from "../plan";
-import { distanciaDelMotor, ES_TRIATLON, METROS_DE_CARRERA } from "../reglas";
 import { tomasParaLaIA } from "../tomas";
 import { clavesConIa, definicionDe, seccionesDelAlcance, SEPARADOR_DE_PIEZAS, tituloDe, type Alcance, type ClaveDeSeccion } from "./secciones";
 
@@ -141,31 +141,6 @@ export function cifrasParaLaIA(cifras: CifrasDelInforme): CifrasDelInforme {
 
 const sinTildes = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 const coma = (x: number, dec = 0) => x.toLocaleString("es-ES", { minimumFractionDigits: 0, maximumFractionDigits: dec });
-
-export function disciplinaDe(e: Pick<EntradaDelCatalogo, "distancia" | "deporte">): DisciplinaDeLaGuia {
-  const d = distanciaDelMotor(e.distancia);
-  if (d === "marathon") return "maraton";
-  if (d === "half_marathon") return "media";
-  if (d === "10k") return "10k";
-  if (d === "5k") return "5k";
-  if (d && ES_TRIATLON[d]) return "triatlon";
-  return e.deporte === "triathlon" ? "triatlon" : "otra";
-}
-
-/** «42,195 km», «21,1 km» (la media, sin precisión falsa: `fmtDistanciaOficial`); en triatlón, «3,8 + 180 + 42,2 km». */
-export function distanciaDeLaCarrera(e: Pick<EntradaDelCatalogo, "distancia" | "recorrido" | "deporte">): { texto: string | null; km: number | null } {
-  const d = distanciaDelMotor(e.distancia);
-  const r = e.recorrido;
-  if (d && ES_TRIATLON[d]) {
-    const partes = [r.natacion?.distancia_m, r.bici?.distancia_m, r.carrera?.distancia_m];
-    if (partes.every((x) => typeof x === "number" && x > 0)) {
-      return { texto: `${partes.map((x) => coma(x! / 1000, 1)).join(" + ")} km`, km: partes.reduce((a, b) => a! + b!, 0)! / 1000 };
-    }
-    return { texto: null, km: null };
-  }
-  const m = r.carrera?.distancia_m ?? (d ? METROS_DE_CARRERA[d] : null) ?? null;
-  return m ? { texto: fmtDistanciaOficial(m), km: m / 1000 } : { texto: null, km: null };
-}
 
 /** Las vueltas al circuito, si la organización publica 2 o más. */
 export const vueltasDe = (r: Recorrido): number | null => (typeof r.carrera?.vueltas === "number" && r.carrera.vueltas >= 2 ? r.carrera.vueltas : null);

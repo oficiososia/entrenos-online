@@ -29,7 +29,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { titulosDeLaCarrera, type ManifiestoDeFotos } from "@/lib/preparacion-carrera/fotos-de-la-guia";
-import type { FotoDeLaGuia } from "@/lib/preparacion-carrera/guia-carrera";
+import type { FotoDeLaGuia } from "@/lib/preparacion-carrera/fotos-de-la-guia";
 
 import { carpetaPorDefecto } from "./salida";
 

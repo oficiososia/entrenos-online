@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 
-import { filasDeCifras } from "@/components/competiciones/informe-denso";
+import { filasDeCifras } from "@/lib/preparacion-carrera/filas-de-cifras";
 import { CONTACTO_DATOS, RESPONSABLE_NOMBRE } from "@/lib/legal/titular";
 import { ATRIBUCION_OPEN_METEO } from "@/lib/meteo/open-meteo";
 import MUESTRAS from "@/lib/preparacion-carrera/carreras-de-muestra.json";
@@ -17,6 +17,7 @@ import { etiquetaDelPaso, fmtHoraDelPaso, fmtTiempoDelPaso, textoDelPlanB } from
 import { guiaDeLaCarrera } from "@/lib/preparacion-carrera/guia-carrera";
 import { DESCARGO_CORTO, LAS_CIFRAS_SON_BANDAS, SENALES_DE_ALARMA } from "@/lib/preparacion-carrera/guia-textos";
 import { seccionDeLaCarga } from "@/lib/preparacion-carrera/informe";
+import { recursosDelInforme } from "@/lib/preparacion-carrera/guia-recursos";
 import { htmlDelInforme } from "@/lib/preparacion-carrera/informe-html";
 import { entradaDelCatalogoDeFila, type EntradaDelCatalogo, type SeccionDelInforme } from "@/lib/preparacion-carrera/modelo";
 import type { EntornoDelInforme, LugarDelEntorno } from "@/lib/preparacion-carrera/entorno-del-informe";
@@ -714,19 +715,19 @@ describe("el papel sin medias hojas vacías (juicio 30-nov) y sin romper lo gana
 
   it("ningún título huérfano; fuera del A4 (la guía, la pantalla) las tablas siguen sin partirse", () => {
     expect(reglas(".capitulo .cabecera")).toMatch(/break-after:\s*avoid/);
-    for (const s of [".tomas-tabla", ".informe .tabla-av", ".tomas-arranque", ".bloque-plan"]) expect(reglas(s)).toMatch(/break-inside:\s*avoid/);
+    for (const s of [".tomas-tabla", ":scope .tabla-av", ".tomas-arranque", ".bloque-plan"]) expect(reglas(s)).toMatch(/break-inside:\s*avoid/);
   });
 
   it("la tabla hora a hora y cada norma no se parten; los días previos sí, por sus días y nunca uno solo", () => {
-    for (const s of [".informe .horas", ".informe .normas li"]) expect(reglas(s)).toMatch(/break-inside:\s*avoid/);
-    expect(reglas(".informe .calendario .linea-tiempo")).toMatch(/break-inside:\s*auto/);
-    expect(reglas(".informe .calendario .linea-tiempo li:last-child")).toMatch(/break-before:\s*avoid/);
-    expect(reglas(".informe .calendario .linea-tiempo li:nth-child(2)")).toMatch(/break-before:\s*avoid/);
+    for (const s of [":scope .horas", ":scope .normas li"]) expect(reglas(s)).toMatch(/break-inside:\s*avoid/);
+    expect(reglas(":scope .calendario .linea-tiempo")).toMatch(/break-inside:\s*auto/);
+    expect(reglas(":scope .calendario .linea-tiempo li:last-child")).toMatch(/break-before:\s*avoid/);
+    expect(reglas(":scope .calendario .linea-tiempo li:nth-child(2)")).toMatch(/break-before:\s*avoid/);
   });
 
   it("«Tus tomas» no deja el borde de una tarjeta vacía al pie: el hueco de arriba va dentro de su arranque", () => {
-    expect(reglas(".informe.a4 .tomas")).toMatch(/padding-top:\s*0/);
-    expect(reglas(".informe.a4 .tomas-arranque")).toMatch(/padding-top:\s*14px/);
+    expect(reglas(":scope.a4 .tomas")).toMatch(/padding-top:\s*0/);
+    expect(reglas(":scope.a4 .tomas-arranque")).toMatch(/padding-top:\s*14px/);
   });
 });
 
@@ -743,14 +744,14 @@ describe("el papel del v8 de Carla: cada título con lo suyo y las tablas por su
     [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter((m) => m[1]!.split(",").map((s) => s.trim()).includes(selector)).map((m) => m[2]!).join(";");
 
   it("«Tu plan de ritmo»: la tarjeta se parte (la tabla de tramos, por filas), el dibujo con su leyenda nunca; la prosa de antes fluye (QA 3-dic: un tercio de hoja en blanco)", () => {
-    const plan = reglas('.informe.a4 [data-bloque="plan-de-ritmo"]');
+    const plan = reglas(':scope.a4 [data-bloque="plan-de-ritmo"]');
     expect(plan).toMatch(/break-inside:\s*auto/);
     expect(plan).not.toMatch(/break-before:\s*avoid/);
-    expect(reglas('.informe.a4 [data-grafica="ritmo"] [data-parte="dibujo"]')).toMatch(/break-inside:\s*avoid[\s\S]*break-after:\s*avoid/);
-    expect(reglas('.informe.a4 [data-grafica="ritmo"] [data-parte="leyenda"]')).toMatch(/break-inside:\s*avoid/);
+    expect(reglas(':scope.a4 [data-grafica="ritmo"] [data-parte="dibujo"]')).toMatch(/break-inside:\s*avoid[\s\S]*break-after:\s*avoid/);
+    expect(reglas(':scope.a4 [data-grafica="ritmo"] [data-parte="leyenda"]')).toMatch(/break-inside:\s*avoid/);
     // Una caja con scroll no se parte al imprimir: la de la tabla, visible.
-    expect(reglas('.informe.a4 [data-grafica="ritmo"] [data-parte="tabla"]')).toMatch(/overflow:\s*visible/);
-    expect(reglas('.informe.a4 [data-grafica="ritmo"]')).toMatch(/display:\s*block\s*!important/);
+    expect(reglas(':scope.a4 [data-grafica="ritmo"] [data-parte="tabla"]')).toMatch(/overflow:\s*visible/);
+    expect(reglas(':scope.a4 [data-grafica="ritmo"]')).toMatch(/display:\s*block\s*!important/);
   });
 
   it("en el HTML: el dibujo, la leyenda y la tabla de la gráfica, marcados; la tarjeta, justo detrás de la prosa de «Tu plan de ritmo»", () => {
@@ -759,53 +760,88 @@ describe("el papel del v8 de Carla: cada título con lo suyo y las tablas por su
   });
 
   it("las tablas se parten por sus filas: la cabecera se repite, nunca menos de tres filas a un lado del corte, ninguna fila partida", () => {
-    for (const s of [".informe.a4 .tomas-arranque", ".informe.a4 .tomas-tabla", ".informe.a4 .tabla-av", '.informe.a4 [data-bloque="logistica"] table', '.informe.a4 [data-bloque="carga"]', '.informe.a4 [data-bloque="pasos"]'])
+    for (const s of [":scope.a4 .tomas-arranque", ":scope.a4 .tomas-tabla", ":scope.a4 .tabla-av", ':scope.a4 [data-bloque="logistica"] table', ':scope.a4 [data-bloque="carga"]', ':scope.a4 [data-bloque="pasos"]'])
       expect(reglas(s), s).toMatch(/break-inside:\s*auto/);
-    expect(reglas(".informe.a4 tr")).toMatch(/break-inside:\s*avoid/);
-    expect(reglas(".informe.a4 thead")).toMatch(/display:\s*table-header-group/);
+    expect(reglas(":scope.a4 tr")).toMatch(/break-inside:\s*avoid/);
+    expect(reglas(":scope.a4 thead")).toMatch(/display:\s*table-header-group/);
     // Ninguna tabla deja menos de TRES filas a un lado del corte (QA 3-dic: «km 40–42,2» sola en la hoja siguiente):
     // sin corte antes de la 2.ª y la 3.ª fila (ni de la 1.ª: va con la cabecera) ni antes de las dos últimas.
     for (const s of [
-      ".informe.a4 tbody > tr:nth-child(-n + 3)",
-      ".informe.a4 tbody > tr:nth-last-child(-n + 2)",
-      ".informe.a4 .tabla-av > .av-cab + .av-fila",
-      ".informe.a4 .tabla-av > .av-cab + .av-fila + .av-fila",
-      ".informe.a4 .tabla-av > .av-cab + .av-fila + .av-fila + .av-fila",
-      ".informe.a4 .tabla-av > .av-fila:nth-last-child(-n + 2)",
+      ":scope.a4 tbody > tr:nth-child(-n + 3)",
+      ":scope.a4 tbody > tr:nth-last-child(-n + 2)",
+      ":scope.a4 .tabla-av > .av-cab + .av-fila",
+      ":scope.a4 .tabla-av > .av-cab + .av-fila + .av-fila",
+      ":scope.a4 .tabla-av > .av-cab + .av-fila + .av-fila + .av-fila",
+      ":scope.a4 .tabla-av > .av-fila:nth-last-child(-n + 2)",
     ])
       expect(reglas(s), s).toMatch(/break-before:\s*avoid/);
-    expect(reglas(".informe.a4 tbody > tr:last-child")).toBe("");
+    expect(reglas(":scope.a4 tbody > tr:last-child")).toBe("");
     // `overflow: hidden` hace la tarjeta de puestos de una pieza al imprimir: `clip` recorta igual y deja partirla.
-    expect(reglas(".informe.a4 .tabla-av")).toMatch(/overflow:\s*clip/);
+    expect(reglas(":scope.a4 .tabla-av")).toMatch(/overflow:\s*clip/);
     // Lo de arriba de «Tus tomas» (título, banda, avisos) nunca se queda sin su tabla.
-    expect(reglas(".informe.a4 .tomas-arranque > :not(table)")).toMatch(/break-after:\s*avoid/);
+    expect(reglas(":scope.a4 .tomas-arranque > :not(table)")).toMatch(/break-after:\s*avoid/);
   });
 
   it("la tabla de tramos del ritmo: la meta y las tres últimas filas, juntas; la nota del modelo, con la tabla", () => {
-    expect(reglas('.informe.a4 [data-grafica="ritmo"] [data-parte="tabla"] tbody > tr:nth-last-child(-n + 4)')).toMatch(/break-before:\s*avoid/);
-    expect(reglas('.informe.a4 [data-grafica="ritmo"] figcaption')).toMatch(/break-before:\s*avoid/);
+    expect(reglas(':scope.a4 [data-grafica="ritmo"] [data-parte="tabla"] tbody > tr:nth-last-child(-n + 4)')).toMatch(/break-before:\s*avoid/);
+    expect(reglas(':scope.a4 [data-grafica="ritmo"] figcaption')).toMatch(/break-before:\s*avoid/);
   });
 
   it("la logística se parte por sus bloques (las oleadas, por filas), cada título con lo suyo y la fuente con su tabla", () => {
     // `BLOQUE` (logistica-del-informe.tsx) lleva `break-inside: avoid` en línea: un bloque entero saltaba y dejaba media hoja en blanco.
-    expect(reglas('.informe.a4 [data-bloque="logistica"] > div')).toMatch(/break-inside:\s*auto\s*!important/);
+    expect(reglas(':scope.a4 [data-bloque="logistica"] > div')).toMatch(/break-inside:\s*auto\s*!important/);
     // En bloque: partida dentro de una rejilla, la tabla pisaba la fuente de debajo (medido en el PDF del v9).
-    expect(reglas('.informe.a4 [data-bloque="logistica"] > div')).toMatch(/display:\s*block\s*!important/);
-    expect(reglas('.informe.a4 [data-bloque="logistica"] > div > :first-child')).toMatch(/break-after:\s*avoid/);
-    expect(reglas('.informe.a4 [data-bloque="logistica"] > div > table + a')).toMatch(/break-before:\s*avoid/);
+    expect(reglas(':scope.a4 [data-bloque="logistica"] > div')).toMatch(/display:\s*block\s*!important/);
+    expect(reglas(':scope.a4 [data-bloque="logistica"] > div > :first-child')).toMatch(/break-after:\s*avoid/);
+    expect(reglas(':scope.a4 [data-bloque="logistica"] > div > table + a')).toMatch(/break-before:\s*avoid/);
   });
 
   it("toda línea de tiempo del A4 (también el día D) se parte por sus momentos, nunca menos de tres a un lado", () => {
-    expect(reglas(".informe.a4 .linea-tiempo")).toMatch(/break-inside:\s*auto/);
-    for (const s of [".informe.a4 .linea-tiempo li:nth-child(-n + 3)", ".informe.a4 .linea-tiempo li:nth-last-child(-n + 2)"]) expect(reglas(s), s).toMatch(/break-before:\s*avoid/);
+    expect(reglas(":scope.a4 .linea-tiempo")).toMatch(/break-inside:\s*auto/);
+    for (const s of [":scope.a4 .linea-tiempo li:nth-child(-n + 3)", ":scope.a4 .linea-tiempo li:nth-last-child(-n + 2)"]) expect(reglas(s), s).toMatch(/break-before:\s*avoid/);
   });
 
   it("las cifras impresas, sin el ancho fijo de las tabulares («4 : 00 : 00»): en Schibsted Grotesk separan los dos puntos", () => {
-    expect(reglas(".informe.a4 [style*=\"tabular-nums\"]")).toMatch(/font-variant-numeric:\s*normal\s*!important/);
-    expect(reglas('.informe.a4 [data-grafica="ritmo"] table')).toMatch(/font-variant-numeric:\s*normal\s*!important/);
+    expect(reglas(":scope.a4 [style*=\"tabular-nums\"]")).toMatch(/font-variant-numeric:\s*normal\s*!important/);
+    expect(reglas(':scope.a4 [data-grafica="ritmo"] table')).toMatch(/font-variant-numeric:\s*normal\s*!important/);
   });
 
   it("el pie de la portada: el crédito de la foto sin la URL larga impresa (sigue en el enlace y en «Fuentes»)", () => {
-    expect(reglas(".informe .hoja-portada .credito a[href]::after")).toMatch(/content:\s*none/);
+    expect(reglas(":scope .hoja-portada .credito a[href]::after")).toMatch(/content:\s*none/);
+  });
+});
+
+/*
+ * Dos pintores separados (decisión del dueño, 6-dic): el personal se copia tal cual a
+ * la app del atleta, así que no arrastra la guía ni el motor, y su CSS no sale de su raíz.
+ */
+describe("el pintor personal, independiente de la guía y acotado a su raíz", () => {
+  const PC = join(process.cwd(), "components", "preparacion-carrera");
+  const leer = (f: string) => readFileSync(join(PC, f), "utf8");
+
+  it("ni el pintor ni sus piezas importan la guía (`guia-carrera.tsx`) ni la redacción del motor", () => {
+    for (const f of ["informe-carrera.tsx", "piezas-del-informe.tsx"]) {
+      const fuente = leer(f);
+      expect(fuente, f).not.toMatch(/from "(\.\/|@\/components\/preparacion-carrera\/)guia-carrera"/);
+      expect(fuente, f).not.toMatch(/motor\/redaccion"/);
+      expect(fuente, f).not.toMatch(/@\/components\/competiciones\//);
+    }
+  });
+
+  it("el CSS: todo dentro de `@scope (.informe)`, sin `:root`, `html`, `body` ni `@media` de pantalla; lo estrecho, por el ancho de la raíz", () => {
+    const css = leer("informe-carrera.css").replace(/\/\*[\s\S]*?\*\//g, "").trim();
+    expect(css.startsWith("@scope (.informe) {")).toBe(true);
+    expect(css.endsWith("}")).toBe(true);
+    expect(css).not.toMatch(/:root|(^|[\s,}])(html|body)\s*[{,]|@page|@media screen/);
+    expect(css).toMatch(/:scope\s*\{[^}]*container:\s*informe\s*\/\s*inline-size/);
+    expect(css).toContain("@container informe (max-width: 720px)");
+    expect(css).toContain("@container informe (max-width: 440px)");
+  });
+
+  it("el documento del informe lleva la letra y SOLO su CSS (nada de `guia-carrera.css`)", () => {
+    const html = htmlDelInforme({ datos: datos(), aprobada: true }, recursosDelInforme());
+    expect(html).toContain("@scope (.informe)");
+    expect(html).not.toContain(leer("guia-carrera.css").slice(0, 400));
+    expect(html).toContain('class="guia a4 informe"');
   });
 });

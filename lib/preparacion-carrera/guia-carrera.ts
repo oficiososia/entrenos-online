@@ -26,6 +26,7 @@
 
 import type { PuntoDeRuta } from "@/lib/rutas/forma-de-la-ruta";
 
+import type { DatoDePortada } from "./dato-de-portada";
 import type { DiaD } from "./dia-d";
 import { delTipo, diasDeApertura, type EntornoDelInforme, type LugarDelEntorno, type TipoDelEntorno } from "./entorno-del-informe";
 import { kmDeLosPuntos, puestosDeAguaDe, type TramoDeAvituallamientos } from "./estrategia-avituallamientos";
@@ -35,6 +36,7 @@ import { planDeRitmo, type PlanDeRitmo } from "./plan-de-ritmo";
 import { fmtDuracion, fmtFecha } from "./informe";
 import type { Logistica } from "./logistica";
 import type { LuzDeLaCarrera } from "./luz";
+import type { FotosDeLaGuia } from "./fotos-de-la-guia";
 import { normativaDeLaCarrera, type FilaDeLaNormativa, type MaterialDelInforme } from "./material";
 import { esLineaDeOsm, METODO_DEL_DESNIVEL, perfilCalculado, type AltimetriaDeLaCarrera, type AltimetriaDelTramo } from "./perfil/altimetria";
 import type { TramoConPerfil } from "./perfil/track";
@@ -43,7 +45,8 @@ import { planosDeLaCarrera, type LineaDelMapa, type PlanoParaPintar, type TramoD
 import type { ClimaDelInforme, DisciplinaDeLaGuia, FotoDeLaCarrera, HoraDelClima, Tramo } from "./modelo";
 import type { EstructuraDelInforme } from "./motor/preparar";
 import type { ClaveDeSeccion } from "./motor/secciones";
-import { distanciaDeLaCarrera, disciplinaDe, notaDeSalida } from "./motor/redaccion";
+import { distanciaDeLaCarrera, disciplinaDe } from "./disciplina-y-distancia";
+import { notaDeSalida } from "./motor/redaccion";
 import { diasEntre, parametrosCon } from "./reglas";
 import { terrenoDeLaCarrera, textoDelTerreno } from "./guia-terreno";
 import { contactoPublico, llamadaDelCierre, textosDeLasSecciones, type TextosDeLaGuia } from "./guia-textos";
@@ -60,24 +63,6 @@ export type LectorDeHorario = (
   fecha: string,
   hora?: string | null,
 ) => { estado: "abierto" | "cerrado" | "desconocido"; franjas: string[]; salvoFestivo: boolean };
-
-/** Una foto de banco libre (Wikimedia Commons…), con lo que pide su licencia. */
-export interface FotoDeLaGuia {
-  /** `data:` o ruta local; lo pone el script. */
-  src: string;
-  autor: string;
-  licencia: string;
-  licencia_url: string | null;
-  /** La página de la foto en su banco. */
-  origen_url: string;
-  titulo: string | null;
-}
-
-export interface FotosDeLaGuia {
-  portada: FotoDeLaGuia | null;
-  /** Para las cabeceras de sección y la página de la frase (en orden). */
-  secciones: FotoDeLaGuia[];
-}
 
 /** La marca del pintado: quién la presenta y cómo contactarle. */
 export interface EntrenadorDeLaGuia {
@@ -173,12 +158,6 @@ export interface AlrededoresDeLaGuia {
   urgencias: Array<{ lugar: LugarDelEntorno; n: number }>;
   estaciones: Array<{ lugar: LugarDelEntorno; n: number }>;
   dias: { dia_antes: string; dia_d: string } | null;
-}
-
-export interface DatoDePortada {
-  icono: "distancia" | "reloj" | "avituallamiento" | "corredores" | "vueltas" | "desnivel" | "geles";
-  valor: string;
-  etiqueta: string;
 }
 
 export interface TiempoDeLaGuia {

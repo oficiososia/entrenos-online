@@ -4,7 +4,9 @@
  * `@font-face` en `data:`, y su CSS (`guia-carrera.css`, al lado del pintor).
  * Los usan la ruta `/competiciones/[id]/guia` (que se los da al navegador;
  * `next.config.ts` los mete en su traza) y el script de la guía. El HTML lo
- * arma `guia-html.ts`. Solo servidor o script (lee ficheros).
+ * arma `guia-html.ts`. El informe personal en papel (`recursosDelInforme`)
+ * lleva la misma letra y SOLO su CSS (`informe-carrera.css`). Solo servidor o
+ * script (lee ficheros).
  */
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -32,8 +34,8 @@ export function estiloDeLaGuia(): string {
 
 export const recursosDeLaGuia = (): RecursosDeLaGuia => ({ letra: letraDeLaGuia(), estilo: estiloDeLaGuia() });
 
-/** El informe personal en papel: la letra, el CSS de la guía y, encima, el suyo (`informe-carrera.css`). */
+/** El informe personal en papel: la letra y SOLO su CSS (`informe-carrera.css`, autocontenido y acotado a `.informe`; nada de la guía). */
 export const recursosDelInforme = (): RecursosDeLaGuia => ({
   letra: letraDeLaGuia(),
-  estilo: `${estiloDeLaGuia()}\n${readFileSync(join(PINTOR, "informe-carrera.css"), "utf8")}`,
+  estilo: readFileSync(join(PINTOR, "informe-carrera.css"), "utf8"),
 });

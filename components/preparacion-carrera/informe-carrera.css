@@ -1,1217 +1,2282 @@
 /*
- * EL INFORME PERSONAL en papel (`informe-carrera.tsx`): lo PROPIO, encima de
- * `guia-carrera.css` (tokens, letra, portada, cabeceras, tarjetas, línea de
- * tiempo). La portada es una hoja exacta; el resto fluye por páginas A4 (el
- * `@page` con el pie lo pone `informe-html.ts`). En una pantalla estrecha
- * (el móvil), se recoloca en una columna. Sin `font-variant-numeric`.
+ * EL INFORME PERSONAL en papel (`informe-carrera.tsx` y sus piezas,
+ * `piezas-del-informe.tsx`): TODO su CSS, sin depender del de la guía
+ * (`guia-carrera.css`; dos pintores separados, decisión del dueño 6-dic). Lo
+ * que nació en la guía (tokens, letra, portada, cabeceras, tarjetas, línea de
+ * tiempo, tablas, material) va copiado arriba; lo propio del informe (las
+ * cifras grandes, el recuadro de la portada, el papel que fluye), detrás.
+ *
+ * ACOTADO a la raíz del informe (`<main class="guia a4 informe">`) con
+ * `@scope`: nada de `:root`, `html`, `body` ni `*` sueltos, así vale igual en
+ * el documento del iframe y del PDF (`lib/preparacion-carrera/informe-html.ts`,
+ * que pone el `@page` y lo de pantalla del documento) y montado dentro de una
+ * página de la app del atleta, sin pisarla. Lo que antes apuntaba a la raíz
+ * por sus clases (`.informe .x`, `.informe.a4 .x`) va por `:scope` (`:scope .x`,
+ * `:scope.a4 .x`), con la misma especificidad. Lo estrecho (el móvil, una
+ * columna de la app) va con container queries sobre la raíz (`@container
+ * informe`), no con `@media` de la ventana. La portada es una hoja exacta; el
+ * resto fluye por páginas A4. Sin `font-variant-numeric` (en Schibsted
+ * Grotesk las cifras tabulares separan las comas y los dos puntos).
  */
 
-/* ── La portada: foto arriba, el recuadro de TEXTOS §4.2 abajo ─────────── */
-
-.informe .hoja-portada .portada {
-  padding-bottom: 26px;
-}
-
-.informe .hoja-portada .portada-titular {
-  font-weight: 700;
-  color: var(--laton-claro);
-}
-
-.antes {
-  position: relative;
-  z-index: 2;
-  margin: -14px var(--m) 0;
-  padding: 16px 20px 14px;
-  border-radius: var(--radio);
-  background: var(--blanco);
-  border-top: 4px solid var(--laton);
-  box-shadow: 0 14px 34px -18px rgb(18 26 38 / 0.55);
-  color: var(--tinta-2);
-}
-
-.antes h2 {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  font-size: 14px;
-  font-weight: 900;
-  letter-spacing: -0.01em;
-  color: var(--tinta);
-}
-
-.antes h2 svg {
-  color: var(--laton);
-}
-
-.antes ul {
-  margin-top: 8px;
-  padding-left: 16px;
-  columns: 2;
-  column-gap: 26px;
-  font-size: 10.5px;
-  line-height: 1.42;
-}
-
-.antes li {
-  break-inside: avoid;
-  margin-bottom: 5px;
-}
-
-.antes li::marker {
-  color: var(--laton);
-}
-
-.antes strong {
-  color: var(--tinta);
-  font-weight: 800;
-}
-
-.antes a {
-  word-break: break-all;
-}
-
-.informe .hoja-portada .pie {
-  margin-top: auto;
-}
-
-/* La segunda capa del aviso de privacidad del externo: bajo «Antes de usar», menuda (cabe en la hoja de la portada). */
-.privacidad-externo {
-  margin: 10px var(--m) 0;
-  padding: 8px 14px 6px;
-  border-radius: var(--radio);
-  border: 1px solid var(--linea);
-  background: var(--blanco);
-  color: var(--tinta-3);
-}
-
-.privacidad-externo h2 {
-  font-size: 11px;
-  font-weight: 900;
-  color: var(--tinta);
-}
-
-.privacidad-externo ul {
-  margin-top: 4px;
-  padding-left: 14px;
-  columns: 2;
-  column-gap: 22px;
-  font-size: 9.5px;
-  line-height: 1.38;
-}
-
-.privacidad-externo li {
-  break-inside: avoid;
-  margin-bottom: 2px;
-  overflow-wrap: anywhere;
-}
-
-/* ── El papel que fluye ────────────────────────────────────────────────── */
-
-.flujo {
-  width: var(--W);
-  background: var(--papel);
-  padding-bottom: 36px;
-}
-
-.capitulo {
-  display: flow-root;
-}
-
-.capitulo + .capitulo {
-  margin-top: 30px;
-}
-
-/* Los mapas del recorrido (MAPA-RECORRIDO.md): uno, o bici y carrera a pie lado a lado; en estrecho, uno bajo otro. Un mapa no se parte entre páginas. */
-.mapas-del-informe {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-  gap: 14px;
-  align-items: start;
-}
-
-.mapas-del-informe > figure {
-  break-inside: avoid;
-  page-break-inside: avoid;
-}
-
-.capitulo .cabecera {
-  break-inside: avoid;
-  page-break-inside: avoid;
-  break-after: avoid;
-  page-break-after: avoid;
-}
-
-.av-cab {
-  break-after: avoid;
-  page-break-after: avoid;
-}
-
-/*
- * NINGÚN TÍTULO HUÉRFANO AL PIE (juicio 29-nov: «03 El recorrido» y «10 Material y
- * normativa» solos al pie con el contenido en la hoja siguiente). La cabecera va con
- * el primer bloque de su cuerpo: `break-after: avoid` en ella y `break-before: avoid`
- * en lo primero del cuerpo (una sección sin prosa ya no deja un `.prosa` vacío en
- * medio, que abría un punto de corte entre los dos). Lo mismo los subtítulos.
- */
-.informe .cuerpo > :first-child,
-.informe .dos-columnas > :first-child {
-  break-before: avoid;
-  page-break-before: avoid;
-}
-
-.informe .tomas-titulo,
-.informe .tomas-carrera h4,
-.informe .tomas-comprar h4,
-.informe .normas-titulo,
-.informe .tabla-av h3 {
-  break-after: avoid;
-  page-break-after: avoid;
-}
-
-/* La tabla de los puestos no se parte si cabe en una hoja (juicio 29-nov: filas vacías al pie de p5). */
-.informe .tabla-av {
-  break-inside: avoid;
-  page-break-inside: avoid;
-}
-
-.capitulo .cabecera:not(.con-foto) {
-  padding-top: 30px;
-  padding-bottom: 20px;
-}
-
-/* Las secciones seguidas: el número y el título, sin la banda (la banda, en «Tu plan en cifras» y la foto, en «La carrera»). */
-/* En el papel que fluye, la banda con foto («La carrera») más baja que en la guía: cabe tras «Tu plan en cifras» (juicio 29-nov: medias hojas vacías). */
-.informe.a4 .capitulo .cabecera.con-foto {
-  min-height: 190px;
-}
-
-.informe .cabecera.compacta {
-  margin: 0 var(--m);
-  padding: 22px 0 10px;
-  background: none;
-  border-bottom: 2px solid var(--linea);
-}
-
-.informe .cabecera.compacta h2 {
-  font-size: 30px;
-}
-
-.informe .compacta + .cuerpo {
-  padding-top: 14px;
-}
-
-.informe .a4 .cabecera h2,
-.informe .cabecera h2 {
-  font-size: 44px;
-}
-
-.informe .cabecera .entradilla {
-  font-size: 15.5px;
-  max-width: 88%;
-  white-space: pre-line;
-}
-
-.informe .cuerpo {
-  padding-top: 20px;
-}
-
-.informe .prosa {
-  font-size: 14px;
-  line-height: 1.55;
-}
-
-.informe .prosa p {
-  orphans: 3;
-  widows: 3;
-}
-
-.ficha > div,
-.av-fila,
-.av-cab,
-.grupo,
-.linea-tiempo li,
-.tiempo,
-.bebida,
-.cifra,
-.firma,
-.nota-del-entrenador {
-  break-inside: avoid;
-  page-break-inside: avoid;
-}
-
-.informe .nota-del-entrenador {
-  font-size: 14px;
-  padding: 12px 16px;
-}
-
-.informe .nota-del-entrenador span {
-  font-size: 10.5px;
-}
-
-/* ── Las cifras grandes ────────────────────────────────────────────────── */
-
-.cifras-grandes {
-  display: grid;
-  grid-template-columns: repeat(12, minmax(0, 1fr));
-  gap: 12px;
-}
-
-.cifra {
-  /* Contenedor: la cifra mide su letra contra el ancho de SU tarjeta (`cqi`). */
-  container-type: inline-size;
-  display: grid;
-  align-content: start;
-  gap: 4px;
-  padding: 14px 16px 13px;
-  border-radius: var(--radio);
-  background: var(--blanco);
-  box-shadow: var(--sombra);
-  min-height: 112px;
-}
-
-.cifra.fuerte {
-  min-height: 138px;
-  color: var(--papel);
-  background:
-    radial-gradient(120% 140% at 100% 0%, rgb(201 154 85 / 0.38), transparent 55%),
-    linear-gradient(150deg, var(--noche), #24365a);
-}
-
-.cifra-dato {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 10.5px;
-  font-weight: 800;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--laton-tinta);
-}
-
-.cifra-dato svg {
-  color: var(--laton);
-}
-
-.fuerte .cifra-dato {
-  color: var(--laton-claro);
-}
-
-.fuerte .cifra-dato svg {
-  color: var(--laton-claro);
-}
-
-/* En una tarjeta estrecha (cuatro por fila en el A4), la etiqueta se aprieta para no salirse («AFINAMIENTO»). */
-@container (max-width: 120px) {
-  .cifra-dato {
-    gap: 4px;
-    font-size: 9.5px;
-    letter-spacing: 0.02em;
-  }
-}
-
-/*
- * La cifra va en UNA línea con su unidad al lado; si no cabe en su tarjeta, la
- * letra baja lo justo: `--em` (lo que mide, en em; lo pone el pintor) contra
- * el ancho de la tarjeta (`100cqi`). Así cabe en la estrecha del A4, a 1024 y a 375.
- */
-.cifra-valor {
-  margin-top: 4px;
-  font-size: min(30px, 100cqi / var(--em, 1));
-  font-weight: 900;
-  line-height: 1;
-  letter-spacing: -0.03em;
-  white-space: nowrap;
-}
-
-.fuerte .cifra-valor {
-  font-size: min(42px, 100cqi / var(--em, 1));
-}
-
-.cifra-valor small {
-  font-size: 0.45em;
-  font-weight: 700;
-  letter-spacing: 0;
-  color: var(--tinta-3);
-}
-
-.fuerte .cifra-valor small {
-  color: rgb(247 245 240 / 0.7);
-}
-
-.cifra-pie {
-  margin-top: auto;
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--tinta-3);
-}
-
-.fuerte .cifra-pie {
-  color: rgb(247 245 240 / 0.72);
-}
-
-/* ── La bebida (TEXTOS §4.3), junto a sus cifras ───────────────────────── */
-
-.bebida {
-  display: grid;
-  gap: 10px;
-  padding: 14px 16px;
-  border-radius: var(--radio);
-  background: var(--blanco);
-  box-shadow: var(--sombra);
-}
-
-.bebida .pautas {
-  font-size: 12.5px;
-}
-
-.bebida .pautas svg {
-  color: var(--agua);
-}
-
-/* ── Tus tomas (en «Hidratos, bebida y sodio») ─────────────────────────── */
-
-.tomas {
-  display: grid;
-  gap: 8px;
-  margin-top: 14px;
-  padding: 14px 16px;
-  border-radius: var(--radio);
-  background: var(--blanco);
-  box-shadow: var(--sombra);
-  font-size: 12.5px;
-  line-height: 1.45;
-  color: var(--tinta-2);
-}
-
-.tomas-titulo,
-.tomas h4 {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  font-weight: 900;
-  letter-spacing: -0.01em;
-  color: var(--tinta);
-}
-
-.tomas-titulo {
-  font-size: 15px;
-}
-
-.tomas h4 {
-  font-size: 13px;
-  margin-top: 4px;
-}
-
-.tomas-titulo svg,
-.tomas h4 svg,
-.tomas-llevas svg {
-  color: var(--laton);
-  flex: none;
-}
-
-.tomas-banda {
-  font-weight: 700;
-  color: var(--tinta);
-}
-
-.tomas-aviso {
-  display: flex;
-  align-items: flex-start;
-  gap: 6px;
-  padding: 8px 10px;
-  border-radius: 10px;
-  background: var(--laton-suave);
-  color: var(--laton-tinta);
-  font-weight: 700;
-}
-
-.tomas-aviso svg {
-  flex: none;
-  margin-top: 1px;
-}
-
-.tomas-tabla {
-  width: 100%;
-  border-collapse: collapse;
-  /* La tabla no hereda la letra en todos los modos del documento: se fija. */
-  font-size: 12px;
-  line-height: 1.4;
-}
-
-.tomas-tabla th {
-  padding: 4px 6px;
-  border-bottom: 1px solid var(--linea);
-  text-align: left;
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--tinta-3);
-}
-
-.tomas-tabla td {
-  padding: 5px 6px;
-  border-bottom: 1px solid var(--linea);
-  vertical-align: top;
-}
-
-/* Nuestro dibujo del producto (por tipo y en el color del sabor), en línea delante de «Qué». */
-.tomas-dibujo {
-  margin: -2px 4px 0 0;
-}
-
-/* Una tabla de tomas no se parte si cabe en una hoja; si se parte, repite su cabecera (juicio 29-nov). */
-.tomas-tabla {
-  break-inside: avoid;
-  page-break-inside: avoid;
-}
-
-.tomas-tabla thead {
-  display: table-header-group;
-}
-
-.tomas-tabla tr {
-  break-inside: avoid;
-  page-break-inside: avoid;
-}
-
-.tomas-tabla .tomas-num {
-  white-space: nowrap;
-  text-align: right;
-}
-
-.tomas-tabla .tomas-hora {
-  white-space: nowrap;
-}
-
-.tomas-tabla th:first-child,
-.tomas-tabla td:first-child {
-  text-align: left;
-}
-
-.tomas-tabla tr.en-puesto td {
-  background: var(--superficie-2);
-}
-
-.tomas-tabla strong.si {
-  color: var(--verde);
-}
-
-.tomas-tabla strong.no {
-  color: var(--rojo);
-}
-
-.tomas-cafeina {
-  padding-left: 16px;
-  font-size: 10.5px;
-  color: var(--tinta-3);
-}
-
-/* En el papel los enlaces no se ven: los créditos (fotos de Commons, licencias) imprimen su URL. */
-@media print {
-  .informe .credito a[href]::after {
-    content: " (" attr(href) ")";
-    word-break: break-all;
-  }
-}
-
-.tomas-tabla .tomas-info {
-  display: block;
-  font-size: 10.5px;
-  color: var(--tinta-3);
-}
-
-.tomas-llevas {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px;
-  color: var(--tinta);
-}
-
-.tomas-tambien ul,
-.tomas-comprar ul {
-  margin-top: 2px;
-  padding-left: 16px;
-}
-
-.tomas-nota,
-.tomas-cifras,
-.tomas .atrib {
-  font-size: 10.5px;
-  color: var(--tinta-3);
-}
-
-.tomas .atrib a {
-  color: inherit;
-}
-
-.tomas-carrera,
-.tomas-comprar,
-.tomas-tambien {
-  break-inside: avoid;
-  page-break-inside: avoid;
-}
-
-/* La línea de tiempo (el día D, los días previos) no se parte si cabe en una hoja (juicio 29-nov); si no cabe, por sus filas. */
-.informe .linea-tiempo {
-  display: block;
-  break-inside: avoid;
-  page-break-inside: avoid;
-}
-
-/* ── Días previos: la línea de tiempo con días ─────────────────────────── */
-
-.calendario .lt-texto {
-  font-size: 13px;
-  font-weight: 600;
-  line-height: 1.4;
-}
-
-.calendario .lt-hora {
-  font-size: 17px;
-}
-
-.calendario .lt-salida .lt-texto {
-  font-size: 14px;
-  font-weight: 800;
-}
-
-.calendario .lt-de {
-  text-transform: none;
-  letter-spacing: 0;
-  font-size: 11px;
-}
-
-/* ── Fuentes y firma ───────────────────────────────────────────────────── */
-
-.capitulo + .capitulo-fuentes {
-  margin-top: 16px;
-}
-
-.capitulo-fuentes .cuerpo {
-  gap: 12px;
-}
-
-/* En bloque (no rejilla): así puede seguir en la hoja siguiente por sus párrafos. */
-.fuentes {
-  display: block;
-  padding: 12px 16px;
-  border-radius: var(--radio);
-  background: var(--superficie-2);
-  /* Legible en papel (juicio 29-nov): más grande y más oscura que la del pie (era 10,5 px en gris claro). */
-  font-size: 11.5px;
-  line-height: 1.42;
-  color: var(--tinta-2);
-}
-
-/* Las fuentes pueden seguir en la hoja siguiente (son largas); su título, no solo. */
-.fuentes h3 {
-  break-after: avoid;
-  page-break-after: avoid;
-  font-size: 14px;
-  color: var(--tinta-2);
-}
-
-.fuentes > * + * {
-  margin-top: 4px;
-}
-
-.fuentes p {
-  overflow-wrap: anywhere;
-  break-inside: avoid;
-}
-
-.firma {
-  display: grid;
-  gap: 8px;
-  padding: 12px 20px;
-  border-radius: var(--radio);
-  color: var(--papel);
-  background:
-    radial-gradient(120% 160% at 100% 0%, rgb(201 154 85 / 0.32), transparent 55%),
-    var(--noche);
-}
-
-.firma > div {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 12px;
-  font-size: 16px;
-}
-
-.firma p {
-  font-size: 9.5px;
-  line-height: 1.45;
-  color: rgb(247 245 240 / 0.72);
-}
-
-.firma .firma-voz {
-  font-size: 13px;
-  line-height: 1.4;
-  color: rgb(247 245 240 / 0.88);
-}
-
-/* (4-dic) Cómo se hizo el plan (`lineaDeLaAutoria`): una línea discreta donde la firma; nunca arriba. */
-.firma .firma-autoria {
-  margin: 0;
-  font-size: 11px;
-  line-height: 1.45;
-  color: rgb(247 245 240 / 0.72);
-}
-
-/* ── En pantalla estrecha (el móvil), una columna ──────────────────────── */
-
-@media screen and (max-width: 720px) {
-  .guia.a4.informe {
-    --W: 100%;
-    --m: 18px;
-    font-size: 14px;
+@scope (.informe) {
+  :scope {
+    --noche: #121a26;
+    --noche-2: #1a2332;
+    --papel: #f7f5f0;
+    --blanco: #ffffff;
+    --superficie-2: #efece5;
+    --linea: #e2ded5;
+    --tinta: #121a26;
+    --tinta-2: #3a4250;
+    --tinta-3: #5b6270;
+    --laton: #b08a4a;
+    --laton-claro: #d9ad66;
+    --laton-tinta: #7d5f2c;
+    --laton-suave: #f6efe2;
+    --coach: #2a4a7a;
+    --agua: #0891b2;
+    --verde: #147739;
+    --rojo: #c30000;
+    --cielo: linear-gradient(170deg, #c99a55 0%, #dfb57a 30%, #efd5ab 62%, #f7f5f0 100%);
+    --oro: linear-gradient(100deg, #b08a4a, #d9ad66);
+    --radio: 18px;
+    --sombra: 0 10px 30px -18px rgb(18 26 38 / 0.45);
   }
 
-  .informe .hoja-portada {
-    height: auto;
-    min-height: 0;
+  :where(:scope),
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
   }
 
-  .informe .hoja-portada .portada {
-    min-height: 560px;
-    padding-top: 18px;
+  :where(:scope) {
+    color: var(--tinta);
+    font-family: "Nexo", system-ui, sans-serif;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
   }
 
-  .informe.a4 .portada h1 {
-    font-size: 42px;
-    max-width: none;
+  a {
+    color: inherit;
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 2px;
   }
 
-  .informe .hoja-portada .portada-velo {
+  svg {
+    flex: none;
+  }
+
+  /* ── Tamaños ─────────────────────────────────────────────────────────── */
+
+  :scope {
+    /* La raíz es el contenedor: lo estrecho (una columna) se decide por SU ancho, no por la ventana. */
+    container: informe / inline-size;
+  }
+
+  /* El A4: una hoja de 210 × 297 mm con 40 px de margen. */
+  :scope.a4 {
+    --W: 210mm;
+    --H: 297mm;
+    --m: 40px;
+    font-size: 14.5px;
+    line-height: 1.5;
+  }
+
+  .hoja {
+    position: relative;
+    width: var(--W);
+    height: var(--H);
+    overflow: hidden;
+    break-after: page;
+    page-break-after: always;
+    display: flex;
+    flex-direction: column;
+    background: var(--papel);
+  }
+
+  .hoja:last-child {
+    break-after: auto;
+  }
+
+  .cuerpo {
+    padding: 16px var(--m) 0;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  :scope .cuerpo {
+    padding-top: 24px;
+    gap: 16px;
+  }
+
+  /* ── Pie ─────────────────────────────────────────────────────────────── */
+
+  .pie {
+    margin-top: auto;
+    padding: 8px var(--m) 10px;
+    font-size: 8.5px;
+    line-height: 1.35;
+    color: var(--tinta-3);
+  }
+
+  .pie-linea {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    padding-top: 6px;
+    border-top: 1px solid var(--linea);
+    font-weight: 600;
+    color: var(--tinta-2);
+  }
+
+  .pie-n {
+    font-weight: 800;
+    color: var(--laton-tinta);
+  }
+
+  .pie-atrib {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 10px;
+    margin-top: 3px;
+  }
+
+  /* ── Marca de prueba ─────────────────────────────────────────────────── */
+
+  .marca-prueba {
+    position: absolute;
+    z-index: 50;
+    top: 10px;
+    left: 50%;
+    translate: -50% 0;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: var(--rojo);
+    color: #fff;
+    font-size: 7.5px;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+
+  .portada-arriba {
+    margin-top: 14px;
+  }
+
+  /* ── Logo ────────────────────────────────────────────────────────────── */
+
+  .logo {
+    display: inline-flex;
+    align-items: baseline;
+    font-weight: 700;
+    letter-spacing: -0.04em;
+    line-height: 1;
+  }
+
+  .logo svg {
+    height: 0.71em;
+    width: 0.63em;
+    margin-right: 0.03em;
+    fill: none;
+  }
+
+  /* ── Portada ─────────────────────────────────────────────────────────── */
+
+  .portada {
+    position: relative;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    padding: 22px var(--m) 52px;
+    color: var(--papel);
+    background: var(--noche) center / cover no-repeat;
+  }
+
+  .portada-velo,
+  .frase-velo,
+  .cierre-velo {
+    position: absolute;
+    inset: 0;
+  }
+
+  .portada-velo {
     background:
-      linear-gradient(180deg, rgb(18 26 38 / 0.55) 0%, rgb(18 26 38 / 0.45) 35%, rgb(18 26 38 / 0.9) 70%, rgb(18 26 38 / 0.97) 100%),
-      linear-gradient(115deg, rgb(201 154 85 / 0.3), transparent 45%);
+      linear-gradient(180deg, rgb(18 26 38 / 0.55) 0%, rgb(18 26 38 / 0.05) 28%, rgb(18 26 38 / 0.35) 52%, rgb(18 26 38 / 0.96) 80%),
+      linear-gradient(115deg, rgb(201 154 85 / 0.35), transparent 45%);
   }
 
-  .informe.a4 .portada-titular {
-    font-size: 18px;
+  .portada > :not(.portada-velo) {
+    position: relative;
   }
 
-  .cifra,
-  .cifra.fuerte {
-    min-height: 0;
+  .portada-arriba {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
   }
 
-  .informe.a4 .datos {
+  .sello-guia {
+    padding: 6px 12px;
+    border-radius: 999px;
+    background: var(--oro);
+    color: var(--noche);
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+  }
+
+  .portada-disciplina {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: rgb(247 245 240 / 0.9);
+  }
+
+  .portada-centro {
+    margin-top: auto;
+  }
+
+  .portada-fecha {
+    align-self: flex-start;
+    width: fit-content;
+    padding: 5px 11px;
+    border-radius: 999px;
+    background: rgb(18 26 38 / 0.72);
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 5px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--laton-claro);
+  }
+
+  .portada h1 {
+    margin-top: 8px;
+    font-size: 46px;
+    font-weight: 900;
+    line-height: 0.95;
+    letter-spacing: -0.035em;
+    text-wrap: balance;
+  }
+
+  :scope .portada h1 {
+    font-size: 84px;
+    max-width: 90%;
+  }
+
+  .portada-titular {
+    margin-top: 12px;
+    font-size: 19px;
+    font-weight: 600;
+    line-height: 1.2;
+    color: rgb(247 245 240 / 0.92);
+    text-wrap: balance;
+  }
+
+  :scope .portada-titular {
+    font-size: 28px;
+  }
+
+  .datos {
+    display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    margin-top: 18px;
+  }
+
+  :scope .datos {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px;
+  }
+
+  .dato {
+    display: grid;
+    gap: 2px;
+    padding: 10px 12px;
+    border-radius: 14px;
+    background: rgb(247 245 240 / 0.12);
+    border: 1px solid rgb(247 245 240 / 0.22);
+    backdrop-filter: blur(8px);
+  }
+
+  .dato svg {
+    color: var(--laton-claro);
+  }
+
+  .dato strong {
+    font-size: 22px;
+    font-weight: 800;
+    line-height: 1.05;
+    letter-spacing: -0.02em;
+  }
+
+  :scope .dato strong {
+    font-size: 30px;
+  }
+
+  .dato span {
+    font-size: 10.5px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: rgb(247 245 240 / 0.75);
+  }
+
+  .portada-abajo {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 12px;
+    margin-top: 18px;
+  }
+
+  .cuenta {
+    display: flex;
+    align-items: center;
     gap: 8px;
   }
 
-  .informe.a4 .dato strong {
+  .cuenta strong {
+    font-size: 40px;
+    font-weight: 900;
+    line-height: 1;
+    background: var(--oro);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+
+  .cuenta span {
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1.2;
+    color: rgb(247 245 240 / 0.85);
+  }
+
+  .cuenta small {
+    font-size: 9px;
+    font-weight: 500;
+    color: rgb(247 245 240 / 0.6);
+  }
+
+  .presenta {
+    display: grid;
+    justify-items: end;
+    gap: 3px;
+    margin-left: auto;
+    text-align: right;
+  }
+
+  .presenta-de {
+    font-size: 9.5px;
+    font-weight: 600;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: rgb(247 245 240 / 0.7);
+  }
+
+  .presenta strong {
+    font-size: 14px;
+    font-weight: 800;
+  }
+
+  /* ── Cabeceras de sección ────────────────────────────────────────────── */
+
+  .cabecera {
+    position: relative;
+    padding: 26px var(--m) 18px;
+    background: var(--cielo);
+    color: var(--noche);
+  }
+
+  .cabecera.con-foto {
+    min-height: 150px;
+    display: flex;
+    align-items: flex-end;
+    color: var(--papel);
+    background-size: cover;
+    background-position: center;
+  }
+
+  :scope .cabecera {
+    padding: 40px var(--m) 26px;
+  }
+
+  :scope .cabecera.con-foto {
+    min-height: 300px;
+  }
+
+  .cabecera-velo {
+    position: absolute;
+    inset: 0;
+  }
+
+  .con-foto .cabecera-velo {
+    background: linear-gradient(180deg, rgb(18 26 38 / 0.05) 20%, rgb(18 26 38 / 0.88) 100%);
+  }
+
+  .cabecera-texto {
+    position: relative;
+  }
+
+  .antetitulo {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: var(--noche);
+    color: var(--laton-claro);
+    font-size: 10.5px;
+    font-weight: 800;
+    letter-spacing: 0.12em;
+  }
+
+  .con-foto .antetitulo {
+    background: var(--oro);
+    color: var(--noche);
+  }
+
+  .cabecera h2 {
+    margin-top: 8px;
+    font-size: 34px;
+    font-weight: 900;
+    line-height: 1;
+    letter-spacing: -0.03em;
+  }
+
+  :scope .cabecera h2 {
+    font-size: 52px;
+  }
+
+  .entradilla {
+    margin-top: 8px;
+    font-size: 13.5px;
+    font-weight: 500;
+    line-height: 1.4;
+    color: var(--tinta-2);
+  }
+
+  .con-foto .entradilla {
+    color: rgb(247 245 240 / 0.9);
+  }
+
+  :scope .entradilla {
+    font-size: 16px;
+    max-width: 80%;
+  }
+
+  /* ── Texto ───────────────────────────────────────────────────────────── */
+
+  /* La nota del entrenador (enmienda `nota.cabecera`): arriba, en la hoja de la carrera. */
+  .nota-del-entrenador {
+    display: grid;
+    gap: 3px;
+    margin: 0;
+    padding: 8px 12px;
+    border-left: 3px solid var(--laton);
+    background: var(--laton-suave);
+    border-radius: 0 12px 12px 0;
+    font-size: 12px;
+    line-height: 1.45;
+    color: var(--tinta-2);
+    white-space: pre-line;
+  }
+
+  .nota-del-entrenador span {
+    font-size: 9.5px;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--laton-tinta);
+  }
+
+  .prosa {
+    display: grid;
+    gap: 8px;
+    color: var(--tinta-2);
+  }
+
+  .dos-columnas {
+    display: grid;
+    gap: 12px;
+  }
+
+  :scope .dos-columnas {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 22px;
+    align-items: start;
+  }
+
+  .fuente,
+  .nota {
+    font-size: 10.5px;
+    line-height: 1.4;
+    color: var(--tinta-3);
+  }
+
+  .nota svg {
+    vertical-align: -2px;
+  }
+
+  .aviso-suave {
+    padding: 10px 12px;
+    border-radius: 12px;
+    background: var(--superficie-2);
+    font-size: 12px;
+    color: var(--tinta-2);
+  }
+
+  h3 {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 15px;
+    font-weight: 800;
+    letter-spacing: -0.01em;
+  }
+
+  h3 svg {
+    color: var(--laton);
+  }
+
+  /* ── Ficha ───────────────────────────────────────────────────────────── */
+
+  .ficha {
+    display: grid;
+    gap: 1px;
+    overflow: hidden;
+    border-radius: var(--radio);
+    background: var(--linea);
+    box-shadow: var(--sombra);
+  }
+
+  .ficha > div {
+    padding: 9px 12px;
+    background: var(--blanco);
+  }
+
+  .ficha dt {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--laton-tinta);
+  }
+
+  .ficha dd {
+    margin-top: 1px;
+    font-size: 12.5px;
+    font-weight: 600;
+    line-height: 1.35;
+  }
+
+  .ficha dd a {
+    overflow-wrap: anywhere;
+  }
+
+  /* ── El tiempo y la luz ──────────────────────────────────────────────── */
+
+  .tiempo {
+    padding: 16px;
+    border-radius: var(--radio);
+    color: var(--papel);
+    background: linear-gradient(150deg, #16233a, #24365a 55%, #6b5a48);
+    box-shadow: var(--sombra);
+  }
+
+  .tiempo.es-prevision {
+    background: linear-gradient(150deg, #7d5f2c, #b08a4a 55%, #d9ad66);
+    color: var(--noche);
+  }
+
+  .tiempo-etiqueta {
+    display: inline-block;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: rgb(247 245 240 / 0.16);
+    font-size: 10.5px;
+    font-weight: 800;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+  }
+
+  .es-prevision .tiempo-etiqueta {
+    background: var(--noche);
+    color: var(--laton-claro);
+  }
+
+  .tiempo-cuando {
+    margin-top: 6px;
+    font-size: 12.5px;
+    font-weight: 600;
+  }
+
+  .tiempo-celdas {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    margin-top: 12px;
+  }
+
+  :scope .tiempo-celdas {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .tiempo-celdas div {
+    display: grid;
+    gap: 1px;
+  }
+
+  .tiempo-celdas strong {
     font-size: 22px;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    line-height: 1.1;
   }
 
-  .antes ul,
-  .privacidad-externo ul {
-    columns: 1;
+  .tiempo-celdas span {
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    opacity: 0.8;
   }
 
-  .privacidad-externo ul {
+  .luz-datos {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 14px;
+    font-size: 12.5px;
+  }
+
+  .luz-datos span {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }
+
+  .luz-datos svg {
+    color: var(--laton);
+  }
+
+  /* ── Avituallamientos ────────────────────────────────────────────────── */
+
+  .tabla-av {
+    overflow: hidden;
+    border-radius: var(--radio);
+    background: var(--blanco);
+    box-shadow: var(--sombra);
+  }
+
+  .tabla-av h3 {
+    padding: 10px 12px 0;
+  }
+
+  .av-cab,
+  .av-fila {
+    display: grid;
+    grid-template-columns: 46px minmax(0, 1fr) 62px;
+    align-items: center;
+    gap: 8px;
+    padding: 5px 12px;
+  }
+
+  :scope .av-cab,
+  :scope .av-fila {
+    grid-template-columns: 70px minmax(0, 1fr) 110px;
+    padding: 7px 16px;
+  }
+
+  .av-cab {
+    padding-top: 9px;
+    background: var(--noche);
+    color: var(--laton-claro);
+    font-size: 9.5px;
+    font-weight: 800;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+  }
+
+  .av-fila {
+    border-top: 1px solid var(--superficie-2);
+  }
+
+  .av-fila.con-gel {
+    background: linear-gradient(90deg, var(--laton-suave), transparent);
+  }
+
+  .av-km {
+    font-size: 18px;
+    font-weight: 900;
+    letter-spacing: -0.02em;
+  }
+
+  .av-km.pequeno {
     font-size: 11px;
   }
 
-  .informe .cabecera h2 {
-    font-size: 32px;
+  .av-iconos {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 3px;
+    font-size: 11px;
   }
 
-  .informe.a4 .cabecera.con-foto {
-    min-height: 190px;
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    padding: 2px 7px;
+    border-radius: 999px;
+    font-size: 10.5px;
+    font-weight: 700;
+    background: var(--superficie-2);
   }
 
-  .informe.a4 .cabecera {
-    padding: 26px var(--m) 18px;
+  .chip-agua {
+    background: #e0f4f8;
+    color: #066a82;
   }
 
-  .informe .cabecera .entradilla {
+  .chip-isotonica {
+    background: #e3ecf8;
+    color: var(--coach);
+  }
+
+  .chip-gel {
+    background: var(--laton);
+    color: var(--noche);
+  }
+
+  .chip-solido {
+    background: #e7f3ea;
+    color: var(--verde);
+  }
+
+  .av-hueco {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--tinta-3);
+    text-align: right;
+  }
+
+  .pautas {
+    display: grid;
+    gap: 4px;
+    list-style: none;
+    font-size: 11.5px;
+  }
+
+  .pautas li {
+    display: flex;
+    gap: 6px;
+  }
+
+  .pautas svg {
+    margin-top: 2px;
+    color: var(--verde);
+  }
+
+  .alarma {
+    display: flex;
+    gap: 8px;
+    padding: 10px 12px;
+    border-radius: 12px;
+    background: #fbe9e9;
+    color: #8a0000;
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 1.35;
+  }
+
+  /* ── El día D ────────────────────────────────────────────────────────── */
+
+  .linea-tiempo {
+    position: relative;
+    display: grid;
+    gap: 4px;
+    list-style: none;
+    padding-left: 4px;
+  }
+
+  .linea-tiempo::before {
+    content: "";
+    position: absolute;
+    left: 92px;
+    top: 10px;
+    bottom: 10px;
+    width: 3px;
+    border-radius: 3px;
+    background: linear-gradient(180deg, var(--coach), var(--laton), var(--laton-claro));
+  }
+
+  :scope .linea-tiempo::before {
+    left: 132px;
+  }
+
+  .linea-tiempo li {
+    position: relative;
+    display: grid;
+    grid-template-columns: 82px minmax(0, 1fr);
+    gap: 22px;
+    align-items: center;
+    padding: 8px 0;
+  }
+
+  :scope .linea-tiempo li {
+    grid-template-columns: 122px minmax(0, 1fr);
+  }
+
+  .linea-tiempo li::after {
+    content: "";
+    position: absolute;
+    left: 82px;
+    width: 15px;
+    height: 15px;
+    border-radius: 999px;
+    background: var(--blanco);
+    border: 3px solid var(--laton);
+  }
+
+  :scope .linea-tiempo li::after {
+    left: 122px;
+  }
+
+  .lt-hora {
+    font-size: 15px;
+    font-weight: 800;
+    text-align: right;
+    letter-spacing: -0.01em;
+    line-height: 1.15;
+  }
+
+  .lt-texto {
     font-size: 14px;
-    max-width: none;
+    font-weight: 700;
   }
 
-  .informe.a4 .dos-columnas {
-    grid-template-columns: minmax(0, 1fr);
+  .lt-de {
+    grid-column: 2;
+    margin-top: -6px;
+    font-size: 9.5px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--tinta-3);
   }
 
-  .cifras-grandes {
+  .lt-luz .lt-hora,
+  .lt-luz .lt-texto {
+    color: var(--tinta-3);
+    font-weight: 600;
+  }
+
+  .lt-luz::after {
+    border-color: var(--linea) !important;
+  }
+
+  .lt-salida .lt-hora {
+    font-size: 22px;
+    color: var(--laton-tinta);
+  }
+
+  .lt-salida .lt-texto {
+    font-size: 20px;
+    font-weight: 900;
+  }
+
+  .lt-salida::after {
+    background: var(--laton) !important;
+    border-color: var(--noche) !important;
+  }
+
+  /* ── Material y normas ───────────────────────────────────────────────── */
+
+  .material {
+    display: grid;
     gap: 10px;
   }
 
+  :scope .material {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .grupo {
+    padding: 12px;
+    border-radius: var(--radio);
+    background: var(--blanco);
+    box-shadow: var(--sombra);
+  }
+
+  .grupo h3 {
+    font-size: 12px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--laton-tinta);
+  }
+
+  .grupo ul {
+    display: grid;
+    gap: 4px;
+    margin-top: 6px;
+    list-style: none;
+    font-size: 12.5px;
+  }
+
+  .grupo li {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .casilla {
+    flex: none;
+    width: 14px;
+    height: 14px;
+    border: 2px solid var(--noche);
+    border-radius: 4px;
+  }
+
+  .normas-titulo {
+    margin-top: 4px;
+  }
+
+  .normas {
+    display: grid;
+    gap: 6px;
+    list-style: none;
+  }
+
+  .normas li {
+    display: grid;
+    gap: 2px;
+    padding: 9px 12px;
+    border-left: 4px solid var(--rojo);
+    border-radius: 10px;
+    background: var(--blanco);
+    font-size: 12px;
+  }
+
+  .normas li span {
+    color: var(--tinta-2);
+  }
+
+  .normas li a {
+    font-size: 10.5px;
+    font-weight: 700;
+    color: var(--laton-tinta);
+  }
+
+  /* ── El tiempo hora a hora (QA 30-nov) ───────────────────────────────── */
+
+  .horas {
+    display: grid;
+    gap: 4px;
+    margin: 0;
+  }
+
+  .horas figcaption {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--laton-tinta);
+  }
+
+  .horas table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 11.5px;
+    line-height: 1.3;
+    background: var(--blanco);
+    border-radius: 12px;
+    overflow: hidden;
+    box-shadow: var(--sombra);
+  }
+
+  .horas th {
+    padding: 6px;
+    text-align: left;
+    font-size: 9.5px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--tinta-3);
+    border-bottom: 1px solid var(--linea);
+  }
+
+  .horas td {
+    padding: 4px 6px;
+    border-bottom: 1px solid var(--linea);
+    white-space: nowrap;
+  }
+
+  .horas tr:last-child td {
+    border-bottom: 0;
+  }
+
+  .horas .flecha {
+    display: inline-block;
+    font-weight: 900;
+    color: var(--coach);
+  }
+
+  /* Con las horas debajo, la tarjeta del resumen en una fila: las cifras, más pequeñas. */
+  .tiempo.con-horas .tiempo-celdas {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .tiempo.con-horas .tiempo-celdas strong {
+    font-size: 17px;
+  }
+
+  :scope .tiempo.con-horas .tiempo-celdas strong {
+    font-size: 24px;
+  }
+
+  :scope .luz-datos {
+    flex-direction: column;
+    font-size: 15px;
+  }
+
+  .ficha dd {
+    font-size: 12px;
+  }
+
+  /* En A4 el cuerpo se lee a más tamaño (la misma maqueta, más grande): llena la hoja. */
+  :scope .cuerpo {
+    zoom: 1.3;
+    padding-left: calc(var(--m) / 1.3);
+    padding-right: calc(var(--m) / 1.3);
+  }
+
+  /* Lo que lleva de sus tomas, junto a «Tus hidratos de carrera» (informe personal). */
+  .material-llevas {
+    display: block;
+    font-size: 11px;
+    color: var(--tinta-3);
+  }
+
+  /* ── La portada: foto arriba, el recuadro de TEXTOS §4.2 abajo ─────────── */
+
+  :scope .hoja-portada .portada {
+    padding-bottom: 26px;
+  }
+
+  :scope .hoja-portada .portada-titular {
+    font-weight: 700;
+    color: var(--laton-claro);
+  }
+
+  .antes {
+    position: relative;
+    z-index: 2;
+    margin: -14px var(--m) 0;
+    padding: 16px 20px 14px;
+    border-radius: var(--radio);
+    background: var(--blanco);
+    border-top: 4px solid var(--laton);
+    box-shadow: 0 14px 34px -18px rgb(18 26 38 / 0.55);
+    color: var(--tinta-2);
+  }
+
+  .antes h2 {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 14px;
+    font-weight: 900;
+    letter-spacing: -0.01em;
+    color: var(--tinta);
+  }
+
+  .antes h2 svg {
+    color: var(--laton);
+  }
+
+  .antes ul {
+    margin-top: 8px;
+    padding-left: 16px;
+    columns: 2;
+    column-gap: 26px;
+    font-size: 10.5px;
+    line-height: 1.42;
+  }
+
+  .antes li {
+    break-inside: avoid;
+    margin-bottom: 5px;
+  }
+
+  .antes li::marker {
+    color: var(--laton);
+  }
+
+  .antes strong {
+    color: var(--tinta);
+    font-weight: 800;
+  }
+
+  .antes a {
+    word-break: break-all;
+  }
+
+  :scope .hoja-portada .pie {
+    margin-top: auto;
+  }
+
+  /* La segunda capa del aviso de privacidad del externo: bajo «Antes de usar», menuda (cabe en la hoja de la portada). */
+  .privacidad-externo {
+    margin: 10px var(--m) 0;
+    padding: 8px 14px 6px;
+    border-radius: var(--radio);
+    border: 1px solid var(--linea);
+    background: var(--blanco);
+    color: var(--tinta-3);
+  }
+
+  .privacidad-externo h2 {
+    font-size: 11px;
+    font-weight: 900;
+    color: var(--tinta);
+  }
+
+  .privacidad-externo ul {
+    margin-top: 4px;
+    padding-left: 14px;
+    columns: 2;
+    column-gap: 22px;
+    font-size: 9.5px;
+    line-height: 1.38;
+  }
+
+  .privacidad-externo li {
+    break-inside: avoid;
+    margin-bottom: 2px;
+    overflow-wrap: anywhere;
+  }
+
+  /* ── El papel que fluye ────────────────────────────────────────────────── */
+
+  .flujo {
+    width: var(--W);
+    background: var(--papel);
+    padding-bottom: 36px;
+  }
+
+  .capitulo {
+    display: flow-root;
+  }
+
+  .capitulo + .capitulo {
+    margin-top: 30px;
+  }
+
+  /* Los mapas del recorrido (MAPA-RECORRIDO.md): uno, o bici y carrera a pie lado a lado; en estrecho, uno bajo otro. Un mapa no se parte entre páginas. */
+  .mapas-del-informe {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: 14px;
+    align-items: start;
+  }
+
+  .mapas-del-informe > figure {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .capitulo .cabecera {
+    break-inside: avoid;
+    page-break-inside: avoid;
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+
+  .av-cab {
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+
+  /*
+   * NINGÚN TÍTULO HUÉRFANO AL PIE (juicio 29-nov: «03 El recorrido» y «10 Material y
+   * normativa» solos al pie con el contenido en la hoja siguiente). La cabecera va con
+   * el primer bloque de su cuerpo: `break-after: avoid` en ella y `break-before: avoid`
+   * en lo primero del cuerpo (una sección sin prosa ya no deja un `.prosa` vacío en
+   * medio, que abría un punto de corte entre los dos). Lo mismo los subtítulos.
+   */
+  :scope .cuerpo > :first-child,
+  :scope .dos-columnas > :first-child {
+    break-before: avoid;
+    page-break-before: avoid;
+  }
+
+  :scope .tomas-titulo,
+  :scope .tomas-carrera h4,
+  :scope .tomas-comprar h4,
+  :scope .normas-titulo,
+  :scope .tabla-av h3 {
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+
+  /* La tabla de los puestos no se parte si cabe en una hoja (juicio 29-nov: filas vacías al pie de p5). */
+  :scope .tabla-av {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .capitulo .cabecera:not(.con-foto) {
+    padding-top: 30px;
+    padding-bottom: 20px;
+  }
+
+  /* Las secciones seguidas: el número y el título, sin la banda (la banda, en «Tu plan en cifras» y la foto, en «La carrera»). */
+  /* En el papel que fluye, la banda con foto («La carrera») más baja que en la guía: cabe tras «Tu plan en cifras» (juicio 29-nov: medias hojas vacías). */
+  :scope.a4 .capitulo .cabecera.con-foto {
+    min-height: 190px;
+  }
+
+  :scope .cabecera.compacta {
+    margin: 0 var(--m);
+    padding: 22px 0 10px;
+    background: none;
+    border-bottom: 2px solid var(--linea);
+  }
+
+  :scope .cabecera.compacta h2 {
+    font-size: 30px;
+  }
+
+  :scope .compacta + .cuerpo {
+    padding-top: 14px;
+  }
+
+  :scope .cabecera h2 {
+    font-size: 44px;
+  }
+
+  :scope .cabecera .entradilla {
+    font-size: 15.5px;
+    max-width: 88%;
+    white-space: pre-line;
+  }
+
+  :scope .cuerpo {
+    padding-top: 20px;
+  }
+
+  :scope .prosa {
+    font-size: 14px;
+    line-height: 1.55;
+  }
+
+  :scope .prosa p {
+    orphans: 3;
+    widows: 3;
+  }
+
+  .ficha > div,
+  .av-fila,
+  .av-cab,
+  .grupo,
+  .linea-tiempo li,
+  .tiempo,
+  .bebida,
+  .cifra,
+  .firma,
+  .nota-del-entrenador {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  :scope .nota-del-entrenador {
+    font-size: 14px;
+    padding: 12px 16px;
+  }
+
+  :scope .nota-del-entrenador span {
+    font-size: 10.5px;
+  }
+
+  /* ── Las cifras grandes ────────────────────────────────────────────────── */
+
+  .cifras-grandes {
+    display: grid;
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    gap: 12px;
+  }
+
   .cifra {
-    grid-column: span 6 !important;
+    /* Contenedor: la cifra mide su letra contra el ancho de SU tarjeta (`cqi`). */
+    container-type: inline-size;
+    display: grid;
+    align-content: start;
+    gap: 4px;
+    padding: 14px 16px 13px;
+    border-radius: var(--radio);
+    background: var(--blanco);
+    box-shadow: var(--sombra);
+    min-height: 112px;
   }
 
   .cifra.fuerte {
-    grid-column: span 12 !important;
-  }
-
-  .fuerte .cifra-valor {
-    font-size: min(38px, 100cqi / var(--em, 1));
-  }
-
-  .informe.a4 .linea-tiempo::before {
-    left: 92px;
-  }
-
-  .informe.a4 .linea-tiempo li {
-    grid-template-columns: 82px minmax(0, 1fr);
-  }
-
-  .informe.a4 .linea-tiempo li::after {
-    left: 82px;
-  }
-
-  .informe.a4 .tiempo-celdas {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-/* En un teléfono estrecho: una cifra por fila y la tabla de avituallamientos sin montarse. */
-@media screen and (max-width: 440px) {
-  .tomas-tabla th:nth-child(6),
-  .tomas-tabla td:nth-child(6) {
-    display: none;
-  }
-
-  .cifra {
-    grid-column: span 12 !important;
+    min-height: 138px;
+    color: var(--papel);
+    background:
+      radial-gradient(120% 140% at 100% 0%, rgb(201 154 85 / 0.38), transparent 55%),
+      linear-gradient(150deg, var(--noche), #24365a);
   }
 
   .cifra-dato {
-    letter-spacing: 0.04em;
-  }
-
-  .informe.a4 .av-cab,
-  .informe.a4 .av-fila {
-    grid-template-columns: 40px minmax(0, 1fr) 58px;
+    display: flex;
+    align-items: center;
     gap: 6px;
-    padding-left: 10px;
-    padding-right: 10px;
+    font-size: 10.5px;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--laton-tinta);
   }
 
-  .informe .av-cab {
-    font-size: 8.5px;
+  .cifra-dato svg {
+    color: var(--laton);
+  }
+
+  .fuerte .cifra-dato {
+    color: var(--laton-claro);
+  }
+
+  .fuerte .cifra-dato svg {
+    color: var(--laton-claro);
+  }
+
+  /* En una tarjeta estrecha (cuatro por fila en el A4), la etiqueta se aprieta para no salirse («AFINAMIENTO»). */
+  @container (max-width: 120px) {
+    .cifra-dato {
+      gap: 4px;
+      font-size: 9.5px;
+      letter-spacing: 0.02em;
+    }
+  }
+
+  /*
+   * La cifra va en UNA línea con su unidad al lado; si no cabe en su tarjeta, la
+   * letra baja lo justo: `--em` (lo que mide, en em; lo pone el pintor) contra
+   * el ancho de la tarjeta (`100cqi`). Así cabe en la estrecha del A4, a 1024 y a 375.
+   */
+  .cifra-valor {
+    margin-top: 4px;
+    font-size: min(30px, 100cqi / var(--em, 1));
+    font-weight: 900;
+    line-height: 1;
+    letter-spacing: -0.03em;
+    white-space: nowrap;
+  }
+
+  .fuerte .cifra-valor {
+    font-size: min(42px, 100cqi / var(--em, 1));
+  }
+
+  .cifra-valor small {
+    font-size: 0.45em;
+    font-weight: 700;
+    letter-spacing: 0;
+    color: var(--tinta-3);
+  }
+
+  .fuerte .cifra-valor small {
+    color: rgb(247 245 240 / 0.7);
+  }
+
+  .cifra-pie {
+    margin-top: auto;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--tinta-3);
+  }
+
+  .fuerte .cifra-pie {
+    color: rgb(247 245 240 / 0.72);
+  }
+
+  /* ── La bebida (TEXTOS §4.3), junto a sus cifras ───────────────────────── */
+
+  .bebida {
+    display: grid;
+    gap: 10px;
+    padding: 14px 16px;
+    border-radius: var(--radio);
+    background: var(--blanco);
+    box-shadow: var(--sombra);
+  }
+
+  .bebida .pautas {
+    font-size: 12.5px;
+  }
+
+  .bebida .pautas svg {
+    color: var(--agua);
+  }
+
+  /* ── Tus tomas (en «Hidratos, bebida y sodio») ─────────────────────────── */
+
+  .tomas {
+    display: grid;
+    gap: 8px;
+    margin-top: 14px;
+    padding: 14px 16px;
+    border-radius: var(--radio);
+    background: var(--blanco);
+    box-shadow: var(--sombra);
+    font-size: 12.5px;
+    line-height: 1.45;
+    color: var(--tinta-2);
+  }
+
+  .tomas-titulo,
+  .tomas h4 {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-weight: 900;
+    letter-spacing: -0.01em;
+    color: var(--tinta);
+  }
+
+  .tomas-titulo {
+    font-size: 15px;
+  }
+
+  .tomas h4 {
+    font-size: 13px;
+    margin-top: 4px;
+  }
+
+  .tomas-titulo svg,
+  .tomas h4 svg,
+  .tomas-llevas svg {
+    color: var(--laton);
+    flex: none;
+  }
+
+  .tomas-banda {
+    font-weight: 700;
+    color: var(--tinta);
+  }
+
+  .tomas-aviso {
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+    padding: 8px 10px;
+    border-radius: 10px;
+    background: var(--laton-suave);
+    color: var(--laton-tinta);
+    font-weight: 700;
+  }
+
+  .tomas-aviso svg {
+    flex: none;
+    margin-top: 1px;
+  }
+
+  .tomas-tabla {
+    width: 100%;
+    border-collapse: collapse;
+    /* La tabla no hereda la letra en todos los modos del documento: se fija. */
+    font-size: 12px;
+    line-height: 1.4;
+  }
+
+  .tomas-tabla th {
+    padding: 4px 6px;
+    border-bottom: 1px solid var(--linea);
+    text-align: left;
+    font-size: 10px;
+    font-weight: 700;
     letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--tinta-3);
+  }
+
+  .tomas-tabla td {
+    padding: 5px 6px;
+    border-bottom: 1px solid var(--linea);
+    vertical-align: top;
+  }
+
+  /* Nuestro dibujo del producto (por tipo y en el color del sabor), en línea delante de «Qué». */
+  .tomas-dibujo {
+    margin: -2px 4px 0 0;
+  }
+
+  /* Una tabla de tomas no se parte si cabe en una hoja; si se parte, repite su cabecera (juicio 29-nov). */
+  .tomas-tabla {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .tomas-tabla thead {
+    display: table-header-group;
+  }
+
+  .tomas-tabla tr {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .tomas-tabla .tomas-num {
+    white-space: nowrap;
+    text-align: right;
+  }
+
+  .tomas-tabla .tomas-hora {
+    white-space: nowrap;
+  }
+
+  .tomas-tabla th:first-child,
+  .tomas-tabla td:first-child {
+    text-align: left;
+  }
+
+  .tomas-tabla tr.en-puesto td {
+    background: var(--superficie-2);
+  }
+
+  .tomas-tabla strong.si {
+    color: var(--verde);
+  }
+
+  .tomas-tabla strong.no {
+    color: var(--rojo);
+  }
+
+  .tomas-cafeina {
+    padding-left: 16px;
+    font-size: 10.5px;
+    color: var(--tinta-3);
+  }
+
+  /* En el papel los enlaces no se ven: los créditos (fotos de Commons, licencias) imprimen su URL. */
+  @media print {
+    :scope .credito a[href]::after {
+      content: " (" attr(href) ")";
+      word-break: break-all;
+    }
+  }
+
+  .tomas-tabla .tomas-info {
+    display: block;
+    font-size: 10.5px;
+    color: var(--tinta-3);
+  }
+
+  .tomas-llevas {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+    color: var(--tinta);
+  }
+
+  .tomas-tambien ul,
+  .tomas-comprar ul {
+    margin-top: 2px;
+    padding-left: 16px;
+  }
+
+  .tomas-nota,
+  .tomas-cifras,
+  .tomas .atrib {
+    font-size: 10.5px;
+    color: var(--tinta-3);
+  }
+
+  .tomas .atrib a {
+    color: inherit;
+  }
+
+  .tomas-carrera,
+  .tomas-comprar,
+  .tomas-tambien {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  /* La línea de tiempo (el día D, los días previos) no se parte si cabe en una hoja (juicio 29-nov); si no cabe, por sus filas. */
+  :scope .linea-tiempo {
+    display: block;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  /* ── Días previos: la línea de tiempo con días ─────────────────────────── */
+
+  .calendario .lt-texto {
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1.4;
+  }
+
+  .calendario .lt-hora {
+    font-size: 17px;
+  }
+
+  .calendario .lt-salida .lt-texto {
+    font-size: 14px;
+    font-weight: 800;
+  }
+
+  .calendario .lt-de {
+    text-transform: none;
+    letter-spacing: 0;
+    font-size: 11px;
+  }
+
+  /* ── Fuentes y firma ───────────────────────────────────────────────────── */
+
+  .capitulo + .capitulo-fuentes {
+    margin-top: 16px;
+  }
+
+  .capitulo-fuentes .cuerpo {
+    gap: 12px;
+  }
+
+  /* En bloque (no rejilla): así puede seguir en la hoja siguiente por sus párrafos. */
+  .fuentes {
+    display: block;
+    padding: 12px 16px;
+    border-radius: var(--radio);
+    background: var(--superficie-2);
+    /* Legible en papel (juicio 29-nov): más grande y más oscura que la del pie (era 10,5 px en gris claro). */
+    font-size: 11.5px;
+    line-height: 1.42;
+    color: var(--tinta-2);
+  }
+
+  /* Las fuentes pueden seguir en la hoja siguiente (son largas); su título, no solo. */
+  .fuentes h3 {
+    break-after: avoid;
+    page-break-after: avoid;
+    font-size: 14px;
+    color: var(--tinta-2);
+  }
+
+  .fuentes > * + * {
+    margin-top: 4px;
+  }
+
+  .fuentes p {
+    overflow-wrap: anywhere;
+    break-inside: avoid;
+  }
+
+  .firma {
+    display: grid;
+    gap: 8px;
+    padding: 12px 20px;
+    border-radius: var(--radio);
+    color: var(--papel);
+    background:
+      radial-gradient(120% 160% at 100% 0%, rgb(201 154 85 / 0.32), transparent 55%),
+      var(--noche);
+  }
+
+  .firma > div {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    font-size: 16px;
+  }
+
+  .firma p {
+    font-size: 9.5px;
+    line-height: 1.45;
+    color: rgb(247 245 240 / 0.72);
+  }
+
+  .firma .firma-voz {
+    font-size: 13px;
+    line-height: 1.4;
+    color: rgb(247 245 240 / 0.88);
+  }
+
+  /* (4-dic) Cómo se hizo el plan (`lineaDeLaAutoria`): una línea discreta donde la firma; nunca arriba. */
+  .firma .firma-autoria {
+    margin: 0;
+    font-size: 11px;
+    line-height: 1.45;
+    color: rgb(247 245 240 / 0.72);
+  }
+
+  /* ── En pantalla estrecha (el móvil), una columna ──────────────────────── */
+
+  @container informe (max-width: 720px) {
+    :where(:scope) > * {
+      --W: 100%;
+      --m: 18px;
+      font-size: 14px;
+    }
+
+    :scope .hoja-portada {
+      height: auto;
+      min-height: 0;
+    }
+
+    :scope .hoja-portada .portada {
+      min-height: 560px;
+      padding-top: 18px;
+    }
+
+    :scope.a4 .portada h1 {
+      font-size: 42px;
+      max-width: none;
+    }
+
+    :scope .hoja-portada .portada-velo {
+      background:
+        linear-gradient(180deg, rgb(18 26 38 / 0.55) 0%, rgb(18 26 38 / 0.45) 35%, rgb(18 26 38 / 0.9) 70%, rgb(18 26 38 / 0.97) 100%),
+        linear-gradient(115deg, rgb(201 154 85 / 0.3), transparent 45%);
+    }
+
+    :scope.a4 .portada-titular {
+      font-size: 18px;
+    }
+
+    .cifra,
+    .cifra.fuerte {
+      min-height: 0;
+    }
+
+    :scope.a4 .datos {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+    }
+
+    :scope.a4 .dato strong {
+      font-size: 22px;
+    }
+
+    .antes ul,
+    .privacidad-externo ul {
+      columns: 1;
+    }
+
+    .privacidad-externo ul {
+      font-size: 11px;
+    }
+
+    :scope .cabecera h2 {
+      font-size: 32px;
+    }
+
+    :scope.a4 .cabecera.con-foto {
+      min-height: 190px;
+    }
+
+    :scope.a4 .cabecera {
+      padding: 26px var(--m) 18px;
+    }
+
+    :scope .cabecera .entradilla {
+      font-size: 14px;
+      max-width: none;
+    }
+
+    :scope.a4 .dos-columnas {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .cifras-grandes {
+      gap: 10px;
+    }
+
+    .cifra {
+      grid-column: span 6 !important;
+    }
+
+    .cifra.fuerte {
+      grid-column: span 12 !important;
+    }
+
+    .fuerte .cifra-valor {
+      font-size: min(38px, 100cqi / var(--em, 1));
+    }
+
+    :scope.a4 .linea-tiempo::before {
+      left: 92px;
+    }
+
+    :scope.a4 .linea-tiempo li {
+      grid-template-columns: 82px minmax(0, 1fr);
+    }
+
+    :scope.a4 .linea-tiempo li::after {
+      left: 82px;
+    }
+
+    :scope.a4 .tiempo-celdas {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
+  /* En un teléfono estrecho: una cifra por fila y la tabla de avituallamientos sin montarse. */
+  @container informe (max-width: 440px) {
+    .tomas-tabla th:nth-child(6),
+    .tomas-tabla td:nth-child(6) {
+      display: none;
+    }
+
+    .cifra {
+      grid-column: span 12 !important;
+    }
+
+    .cifra-dato {
+      letter-spacing: 0.04em;
+    }
+
+    :scope.a4 .av-cab,
+    :scope.a4 .av-fila {
+      grid-template-columns: 40px minmax(0, 1fr) 58px;
+      gap: 6px;
+      padding-left: 10px;
+      padding-right: 10px;
+    }
+
+    :scope .av-cab {
+      font-size: 8.5px;
+      letter-spacing: 0.04em;
+    }
+  }
+
+  /* ── La carga y la comida previa, los pasos y el plan B (pc-reglas-1.2) ──── */
+
+  /* La misma tarjeta que «Tus tomas»; cada una entera en una hoja y su título con ella (juicio 29-nov). */
+  .bloque-plan {
+    display: grid;
+    gap: 8px;
+    margin-top: 14px;
+    padding: 14px 16px;
+    border-radius: var(--radio);
+    background: var(--blanco);
+    box-shadow: var(--sombra);
+    font-size: 12.5px;
+    line-height: 1.45;
+    color: var(--tinta-2);
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .bloque-plan-titulo {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 15px;
+    font-weight: 900;
+    letter-spacing: -0.01em;
+    color: var(--tinta);
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+
+  .bloque-plan-titulo svg {
+    color: var(--laton);
+    flex: none;
+  }
+
+  /* La tabla general por kilos (VALIDACION-PESO §8.4): pegada a la de la carga, cifras a la izquierda. */
+  .por-kilos-tabla {
+    margin-top: 8px;
+  }
+
+  .por-kilos-tabla caption {
+    padding-bottom: 3px;
+    text-align: left;
+    font-size: 11.5px;
+    font-weight: 700;
+    color: var(--tinta);
+  }
+
+  .por-kilos-tabla .tomas-num {
+    text-align: left;
+  }
+
+  .carga-tabla th[scope="row"] {
+    width: 34%;
+    padding: 5px 6px;
+    font-size: 11.5px;
+    font-weight: 700;
+    letter-spacing: 0;
+    text-transform: none;
+    color: var(--tinta);
+    vertical-align: top;
+  }
+
+  /* La carga comida a comida (pc-reglas-1.4): los ejemplos en letra de tabla; sus líneas fijas debajo. */
+  .carga-comidas td {
+    vertical-align: top;
+  }
+
+  .carga-comidas td:nth-child(4) {
+    font-weight: 700;
+    white-space: nowrap;
+  }
+
+  .carga-ejemplos span {
+    display: block;
+  }
+
+  .carga-lineas {
+    display: grid;
+    gap: 4px;
+    margin: 6px 0;
+    padding-left: 16px;
+    font-size: 12.5px;
+  }
+
+  .pasos-tabla td:first-child {
+    font-weight: 700;
+    color: var(--tinta);
+  }
+
+  .plan-b {
+    display: grid;
+    gap: 4px;
+    padding-left: 16px;
+  }
+
+  .plan-b li {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  /* El arranque de «Tus tomas» (título, banda, avisos y la tabla) no se parte: el título nunca queda solo al pie. */
+  .tomas-arranque {
+    display: grid;
+    gap: 8px;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  /* La luz (amanece, se pone, tu llegada) va junta: no se parte entre dos hojas. */
+  :scope .luz-datos {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  /*
+   * ── SIN MEDIAS HOJAS VACÍAS (juicio 30-nov, el PDF de Carla: «La carrera» con el 60 %
+   * en blanco, la logística con una frase sola y la tabla en la hoja siguiente, «Días
+   * previos» y «Ritmo» a media hoja). Las reglas de antes siguen: ningún título huérfano,
+   * ninguna tabla partida, la portada con su número. Lo que cambia: lo que NO se parte
+   * mide menos (la banda con foto, la ficha, las cabeceras, el pie del mapa) para caber
+   * en lo que queda de hoja, y la línea de los DÍAS PREVIOS se parte por sus días (cada
+   * día entero) si no cabe: son días sueltos, no una tabla.
+   */
+  :scope.a4 .capitulo + .capitulo {
+    margin-top: 22px;
+  }
+
+  :scope.a4 .capitulo .cabecera.con-foto {
+    min-height: 160px;
+  }
+
+  :scope.a4 .cabecera.compacta {
+    padding: 12px 0 6px;
+  }
+
+  :scope.a4 .compacta + .cuerpo {
+    padding-top: 10px;
+  }
+
+  :scope.a4 .capitulo-prueba .ficha > div {
+    padding: 5px 12px;
+  }
+
+  :scope.a4 .capitulo-prueba .ficha dd {
+    font-size: 11.5px;
+    line-height: 1.3;
+  }
+
+  /* El pie del mapa (la leyenda y los créditos) más apretado: el crédito entero sigue a la vista. */
+  :scope.a4 .mapas-del-informe figcaption {
+    font-size: 8.5px !important;
+    line-height: 1.3 !important;
+  }
+
+  :scope .calendario .linea-tiempo {
+    break-inside: auto;
+    page-break-inside: auto;
+  }
+
+  /* Las líneas de tiempo, más juntas en A4 (el día D cabía por poco): la hora, el texto y su origen siguen a la vista. */
+  :scope.a4 .linea-tiempo li {
+    row-gap: 10px;
+    padding: 5px 0;
+  }
+
+  /* Lo que no se parte: cada norma y la tabla hora a hora. */
+  :scope .normas li,
+  :scope .horas {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  /* Con las horas, el resumen en una fila: «10,5–15,5 °C» en una línea. */
+  :scope.a4 .tiempo.con-horas .tiempo-celdas strong {
+    font-size: 19px;
+    white-space: nowrap;
+  }
+
+  /*
+   * «Tus tomas»: el hueco de arriba va DENTRO de su arranque (que no se parte). Si el
+   * arranque no cabe al pie de una hoja y salta a la siguiente, al pie no queda el
+   * borde de una tarjeta vacía.
+   */
+  :scope.a4 .tomas {
+    padding-top: 0;
+  }
+
+  :scope.a4 .tomas-arranque {
+    padding-top: 14px;
+  }
+
+  /* Los días previos, si se parten: nunca un día solo arriba o abajo (el primero va con el segundo; el último, con el penúltimo). */
+  :scope .calendario .linea-tiempo li:nth-child(2),
+  :scope .calendario .linea-tiempo li:last-child {
+    break-before: avoid;
+    page-break-before: avoid;
+  }
+
+  /*
+   * En el A4, TODA línea de tiempo (también la del día D) se parte por sus momentos si no cabe,
+   * como una tabla: nunca menos de tres a un lado del corte (QA 3-dic: la del día D entera a la
+   * hoja siguiente dejaba un cuarto de hoja en blanco). Una de cinco o menos, entera.
+   */
+  :scope.a4 .linea-tiempo {
+    break-inside: auto;
+    page-break-inside: auto;
+  }
+
+  :scope.a4 .linea-tiempo li:nth-child(-n + 3),
+  :scope.a4 .linea-tiempo li:nth-last-child(-n + 2) {
+    break-before: avoid;
+    page-break-before: avoid;
+  }
+
+  /*
+   * ── CADA TÍTULO CON LO SUYO Y LAS TABLAS POR SUS FILAS (QA 2-dic, el PDF del v8 de
+   * Carla: 17 hojas). «Ritmo y estrategia» dejaba su título y la prosa en una hoja con el
+   * 60 % en blanco porque «Tu plan de ritmo» ENTERO saltaba a la siguiente; la logística,
+   * la tabla de puestos, la carga y las tomas, enteras a la hoja siguiente. Ahora:
+   *   · lo que se puede partir por sus filas, se parte por sus filas: la cabecera se repite
+   *     y va con dos filas, la última va con la penúltima y ninguna fila se parte;
+   *   · un DIBUJO nunca se parte (la gráfica del ritmo con su leyenda; el mapa, arriba);
+   *   · el título de «Tu plan de ritmo» nunca se queda sin su gráfica. (Ya NO va pegado a la
+   *     prosa de su sección: con la tarjeta partible, bajarlos juntos dejaba un tercio de hoja
+   *     en blanco tras «Días previos», QA 3-dic; la prosa fluye y la tarjeta empieza donde quepa);
+   *   · las tarjetas que se parten repiten su borde y su sombra en cada trozo.
+   * Fuera del A4 (la guía, la pantalla), lo de siempre.
+   */
+  :scope.a4 [data-bloque="plan-de-ritmo"],
+  :scope.a4 [data-bloque="carga"],
+  :scope.a4 [data-bloque="pasos"] {
+    display: block;
+    break-inside: auto;
+    page-break-inside: auto;
+    -webkit-box-decoration-break: clone;
+    box-decoration-break: clone;
+  }
+
+  :scope.a4 [data-bloque="plan-de-ritmo"] > * + *,
+  :scope.a4 [data-bloque="carga"] > * + *,
+  :scope.a4 [data-bloque="pasos"] > * + * {
+    margin-top: 8px;
+  }
+
+
+  /* La gráfica (`grafica-del-ritmo.tsx`, en rejilla en línea): en bloque, para partirse entre su dibujo y su tabla. */
+  :scope.a4 [data-grafica="ritmo"] {
+    display: block !important;
+  }
+
+  :scope.a4 [data-grafica="ritmo"] > * + * {
+    margin-top: 6px;
+  }
+
+  :scope.a4 [data-grafica="ritmo"] [data-parte="dibujo"] {
+    break-inside: avoid;
+    page-break-inside: avoid;
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+
+  :scope.a4 [data-grafica="ritmo"] [data-parte="leyenda"] {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  /*
+   * Una caja con scroll es de una pieza al imprimir: la de la tabla, sin scroll. SOLO al imprimir:
+   * en la pantalla de un móvil (el A4 recolocado), con scroll, o la tabla ensanchaba la página
+   * entera (488 px a 375; QA 4-dic).
+   */
+  @media print {
+    :scope.a4 [data-grafica="ritmo"] [data-parte="tabla"] {
+      overflow: visible !important;
+    }
+  }
+
+  :scope.a4 [data-grafica="ritmo"] figcaption {
+    break-before: avoid;
+    page-break-before: avoid;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  /*
+   * La logística (`logistica-del-informe.tsx`, en rejilla en línea): en bloque en el A4. Partida
+   * dentro de una rejilla, la tabla con su cabecera repetida pisaba lo de debajo («Llegar a la
+   * salida» encima de la fila de «Transporte», medido en el PDF del v8 de Carla).
+   */
+  :scope.a4 [data-bloque="logistica"] {
+    display: block !important;
+  }
+
+  :scope.a4 [data-bloque="logistica"] > * + * {
+    margin-top: 12px;
+  }
+
+  /* Las tablas que se parten por sus filas (la de la logística lleva `break-inside: avoid` en línea: de ahí el !important). */
+  :scope.a4 .tomas-arranque,
+  :scope.a4 .tomas-tabla,
+  :scope.a4 .tabla-av,
+  :scope.a4 [data-bloque="logistica"] table {
+    break-inside: auto !important;
+    page-break-inside: auto !important;
+  }
+
+  :scope.a4 thead {
+    display: table-header-group;
+  }
+
+  :scope.a4 tr {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  /*
+   * NINGUNA TABLA DEJA MENOS DE TRES FILAS A UN LADO DEL CORTE (QA 3-dic, el PDF del v9 de
+   * Carla: «km 40–42,2» sola en la hoja siguiente). Sin corte antes de las tres primeras (la
+   * 1.ª va con la cabecera) ni antes de las dos últimas: arriba quedan tres o más y abajo, tres
+   * o más. Una tabla de cinco filas o menos no se parte.
+   */
+  :scope.a4 tbody > tr:nth-child(-n + 3),
+  :scope.a4 tbody > tr:nth-last-child(-n + 2) {
+    break-before: avoid;
+    page-break-before: avoid;
+  }
+
+  /* La tabla de tramos del ritmo: su última fila es la de la meta; abajo van tres tramos con ella. */
+  :scope.a4 [data-grafica="ritmo"] [data-parte="tabla"] tbody > tr:nth-last-child(-n + 4) {
+    break-before: avoid;
+    page-break-before: avoid;
+  }
+
+  /* Las cifras sin el ancho fijo de las tabulares: en Schibsted Grotesk separan los dos puntos y la coma («4 : 00 : 00»). */
+  :scope.a4 [style*="tabular-nums"],
+  :scope.a4 [data-grafica="ritmo"] table {
+    font-variant-numeric: normal !important;
+  }
+
+  /*
+   * La logística, por sus bloques (`BLOQUE` lleva `break-inside: avoid` en línea: las oleadas
+   * enteras saltaban y dejaban un cuarto de hoja en blanco). Cada bloque se parte por sus filas o
+   * sus puntos; su título va con lo primero y la fuente de las oleadas, con su tabla.
+   */
+  :scope.a4 [data-bloque="logistica"] > div {
+    display: block !important;
+    break-inside: auto !important;
+    page-break-inside: auto !important;
+  }
+
+  /* En bloque (como la logística entera): partida dentro de una rejilla, la tabla pisaba la fuente de debajo. */
+  :scope.a4 [data-bloque="logistica"] > div > * + * {
+    margin-top: 3px;
+  }
+
+  :scope.a4 [data-bloque="logistica"] > div > :first-child {
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+
+  :scope.a4 [data-bloque="logistica"] > div > table + a {
+    break-before: avoid;
+    page-break-before: avoid;
+  }
+
+  :scope.a4 [data-bloque="logistica"] li {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  /* La tarjeta de puestos: `overflow: hidden` la hace de una pieza al imprimir; `clip` recorta igual (las esquinas) y deja partirla. */
+  :scope.a4 .tabla-av {
+    overflow: clip;
+    -webkit-box-decoration-break: clone;
+    box-decoration-break: clone;
+  }
+
+  :scope.a4 .tabla-av > .av-cab + .av-fila,
+  :scope.a4 .tabla-av > .av-cab + .av-fila + .av-fila,
+  :scope.a4 .tabla-av > .av-cab + .av-fila + .av-fila + .av-fila,
+  :scope.a4 .tabla-av > .av-fila:nth-last-child(-n + 2) {
+    break-before: avoid;
+    page-break-before: avoid;
+  }
+
+  /* «Tus tomas»: la tarjeta en bloque (para partirse), y su título, banda y avisos siempre con la tabla. */
+  :scope.a4 .tomas {
+    display: block;
+    -webkit-box-decoration-break: clone;
+    box-decoration-break: clone;
+  }
+
+  :scope.a4 .tomas > * + *,
+  :scope.a4 .tomas-arranque > * + * {
+    margin-top: 8px;
+  }
+
+  :scope.a4 .tomas-arranque {
+    display: block;
+  }
+
+  :scope.a4 .tomas-arranque > :not(table) {
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+
+  /* El pie de la portada: el crédito de la foto, corto (autor, licencia, Commons) y enlazado; la URL entera va en «Fuentes». */
+  @media print {
+    :scope .hoja-portada .credito a[href]::after {
+      content: none;
+    }
   }
 }
-
-/* ── La carga y la comida previa, los pasos y el plan B (pc-reglas-1.2) ──── */
-
-/* La misma tarjeta que «Tus tomas»; cada una entera en una hoja y su título con ella (juicio 29-nov). */
-.bloque-plan {
-  display: grid;
-  gap: 8px;
-  margin-top: 14px;
-  padding: 14px 16px;
-  border-radius: var(--radio);
-  background: var(--blanco);
-  box-shadow: var(--sombra);
-  font-size: 12.5px;
-  line-height: 1.45;
-  color: var(--tinta-2);
-  break-inside: avoid;
-  page-break-inside: avoid;
-}
-
-.bloque-plan-titulo {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  font-size: 15px;
-  font-weight: 900;
-  letter-spacing: -0.01em;
-  color: var(--tinta);
-  break-after: avoid;
-  page-break-after: avoid;
-}
-
-.bloque-plan-titulo svg {
-  color: var(--laton);
-  flex: none;
-}
-
-/* La tabla general por kilos (VALIDACION-PESO §8.4): pegada a la de la carga, cifras a la izquierda. */
-.por-kilos-tabla {
-  margin-top: 8px;
-}
-
-.por-kilos-tabla caption {
-  padding-bottom: 3px;
-  text-align: left;
-  font-size: 11.5px;
-  font-weight: 700;
-  color: var(--tinta);
-}
-
-.por-kilos-tabla .tomas-num {
-  text-align: left;
-}
-
-.carga-tabla th[scope="row"] {
-  width: 34%;
-  padding: 5px 6px;
-  font-size: 11.5px;
-  font-weight: 700;
-  letter-spacing: 0;
-  text-transform: none;
-  color: var(--tinta);
-  vertical-align: top;
-}
-
-/* La carga comida a comida (pc-reglas-1.4): los ejemplos en letra de tabla; sus líneas fijas debajo. */
-.carga-comidas td {
-  vertical-align: top;
-}
-
-.carga-comidas td:nth-child(4) {
-  font-weight: 700;
-  white-space: nowrap;
-}
-
-.carga-ejemplos span {
-  display: block;
-}
-
-.carga-lineas {
-  display: grid;
-  gap: 4px;
-  margin: 6px 0;
-  padding-left: 16px;
-  font-size: 12.5px;
-}
-
-.pasos-tabla td:first-child {
-  font-weight: 700;
-  color: var(--tinta);
-}
-
-.plan-b {
-  display: grid;
-  gap: 4px;
-  padding-left: 16px;
-}
-
-.plan-b li {
-  break-inside: avoid;
-  page-break-inside: avoid;
-}
-
-/* El arranque de «Tus tomas» (título, banda, avisos y la tabla) no se parte: el título nunca queda solo al pie. */
-.tomas-arranque {
-  display: grid;
-  gap: 8px;
-  break-inside: avoid;
-  page-break-inside: avoid;
-}
-
-/* La luz (amanece, se pone, tu llegada) va junta: no se parte entre dos hojas. */
-.informe .luz-datos {
-  break-inside: avoid;
-  page-break-inside: avoid;
-}
-
-/*
- * ── SIN MEDIAS HOJAS VACÍAS (juicio 30-nov, el PDF de Carla: «La carrera» con el 60 %
- * en blanco, la logística con una frase sola y la tabla en la hoja siguiente, «Días
- * previos» y «Ritmo» a media hoja). Las reglas de antes siguen: ningún título huérfano,
- * ninguna tabla partida, la portada con su número. Lo que cambia: lo que NO se parte
- * mide menos (la banda con foto, la ficha, las cabeceras, el pie del mapa) para caber
- * en lo que queda de hoja, y la línea de los DÍAS PREVIOS se parte por sus días (cada
- * día entero) si no cabe: son días sueltos, no una tabla.
- */
-.informe.a4 .capitulo + .capitulo {
-  margin-top: 22px;
-}
-
-.informe.a4 .capitulo .cabecera.con-foto {
-  min-height: 160px;
-}
-
-.informe.a4 .cabecera.compacta {
-  padding: 12px 0 6px;
-}
-
-.informe.a4 .compacta + .cuerpo {
-  padding-top: 10px;
-}
-
-.informe.a4 .capitulo-prueba .ficha > div {
-  padding: 5px 12px;
-}
-
-.informe.a4 .capitulo-prueba .ficha dd {
-  font-size: 11.5px;
-  line-height: 1.3;
-}
-
-/* El pie del mapa (la leyenda y los créditos) más apretado: el crédito entero sigue a la vista. */
-.informe.a4 .mapas-del-informe figcaption {
-  font-size: 8.5px !important;
-  line-height: 1.3 !important;
-}
-
-.informe .calendario .linea-tiempo {
-  break-inside: auto;
-  page-break-inside: auto;
-}
-
-/* Las líneas de tiempo, más juntas en A4 (el día D cabía por poco): la hora, el texto y su origen siguen a la vista. */
-.informe.a4 .linea-tiempo li {
-  row-gap: 10px;
-  padding: 5px 0;
-}
-
-/* Lo que no se parte: cada norma y la tabla hora a hora. */
-.informe .normas li,
-.informe .horas {
-  break-inside: avoid;
-  page-break-inside: avoid;
-}
-
-/* Con las horas, el resumen en una fila: «10,5–15,5 °C» en una línea. */
-.informe.a4 .tiempo.con-horas .tiempo-celdas strong {
-  font-size: 19px;
-  white-space: nowrap;
-}
-
-/*
- * «Tus tomas»: el hueco de arriba va DENTRO de su arranque (que no se parte). Si el
- * arranque no cabe al pie de una hoja y salta a la siguiente, al pie no queda el
- * borde de una tarjeta vacía.
- */
-.informe.a4 .tomas {
-  padding-top: 0;
-}
-
-.informe.a4 .tomas-arranque {
-  padding-top: 14px;
-}
-
-/* Los días previos, si se parten: nunca un día solo arriba o abajo (el primero va con el segundo; el último, con el penúltimo). */
-.informe .calendario .linea-tiempo li:nth-child(2),
-.informe .calendario .linea-tiempo li:last-child {
-  break-before: avoid;
-  page-break-before: avoid;
-}
-
-/*
- * En el A4, TODA línea de tiempo (también la del día D) se parte por sus momentos si no cabe,
- * como una tabla: nunca menos de tres a un lado del corte (QA 3-dic: la del día D entera a la
- * hoja siguiente dejaba un cuarto de hoja en blanco). Una de cinco o menos, entera.
- */
-.informe.a4 .linea-tiempo {
-  break-inside: auto;
-  page-break-inside: auto;
-}
-
-.informe.a4 .linea-tiempo li:nth-child(-n + 3),
-.informe.a4 .linea-tiempo li:nth-last-child(-n + 2) {
-  break-before: avoid;
-  page-break-before: avoid;
-}
-
-/*
- * ── CADA TÍTULO CON LO SUYO Y LAS TABLAS POR SUS FILAS (QA 2-dic, el PDF del v8 de
- * Carla: 17 hojas). «Ritmo y estrategia» dejaba su título y la prosa en una hoja con el
- * 60 % en blanco porque «Tu plan de ritmo» ENTERO saltaba a la siguiente; la logística,
- * la tabla de puestos, la carga y las tomas, enteras a la hoja siguiente. Ahora:
- *   · lo que se puede partir por sus filas, se parte por sus filas: la cabecera se repite
- *     y va con dos filas, la última va con la penúltima y ninguna fila se parte;
- *   · un DIBUJO nunca se parte (la gráfica del ritmo con su leyenda; el mapa, arriba);
- *   · el título de «Tu plan de ritmo» nunca se queda sin su gráfica. (Ya NO va pegado a la
- *     prosa de su sección: con la tarjeta partible, bajarlos juntos dejaba un tercio de hoja
- *     en blanco tras «Días previos», QA 3-dic; la prosa fluye y la tarjeta empieza donde quepa);
- *   · las tarjetas que se parten repiten su borde y su sombra en cada trozo.
- * Fuera del A4 (la guía, la pantalla), lo de siempre.
- */
-.informe.a4 [data-bloque="plan-de-ritmo"],
-.informe.a4 [data-bloque="carga"],
-.informe.a4 [data-bloque="pasos"] {
-  display: block;
-  break-inside: auto;
-  page-break-inside: auto;
-  -webkit-box-decoration-break: clone;
-  box-decoration-break: clone;
-}
-
-.informe.a4 [data-bloque="plan-de-ritmo"] > * + *,
-.informe.a4 [data-bloque="carga"] > * + *,
-.informe.a4 [data-bloque="pasos"] > * + * {
-  margin-top: 8px;
-}
-
-
-/* La gráfica (`grafica-del-ritmo.tsx`, en rejilla en línea): en bloque, para partirse entre su dibujo y su tabla. */
-.informe.a4 [data-grafica="ritmo"] {
-  display: block !important;
-}
-
-.informe.a4 [data-grafica="ritmo"] > * + * {
-  margin-top: 6px;
-}
-
-.informe.a4 [data-grafica="ritmo"] [data-parte="dibujo"] {
-  break-inside: avoid;
-  page-break-inside: avoid;
-  break-after: avoid;
-  page-break-after: avoid;
-}
-
-.informe.a4 [data-grafica="ritmo"] [data-parte="leyenda"] {
-  break-inside: avoid;
-  page-break-inside: avoid;
-}
-
-/*
- * Una caja con scroll es de una pieza al imprimir: la de la tabla, sin scroll. SOLO al imprimir:
- * en la pantalla de un móvil (el A4 recolocado), con scroll, o la tabla ensanchaba la página
- * entera (488 px a 375; QA 4-dic).
- */
-@media print {
-  .informe.a4 [data-grafica="ritmo"] [data-parte="tabla"] {
-    overflow: visible !important;
-  }
-}
-
-.informe.a4 [data-grafica="ritmo"] figcaption {
-  break-before: avoid;
-  page-break-before: avoid;
-  break-inside: avoid;
-  page-break-inside: avoid;
-}
-
-/*
- * La logística (`logistica-del-informe.tsx`, en rejilla en línea): en bloque en el A4. Partida
- * dentro de una rejilla, la tabla con su cabecera repetida pisaba lo de debajo («Llegar a la
- * salida» encima de la fila de «Transporte», medido en el PDF del v8 de Carla).
- */
-.informe.a4 [data-bloque="logistica"] {
-  display: block !important;
-}
-
-.informe.a4 [data-bloque="logistica"] > * + * {
-  margin-top: 12px;
-}
-
-/* Las tablas que se parten por sus filas (la de la logística lleva `break-inside: avoid` en línea: de ahí el !important). */
-.informe.a4 .tomas-arranque,
-.informe.a4 .tomas-tabla,
-.informe.a4 .tabla-av,
-.informe.a4 [data-bloque="logistica"] table {
-  break-inside: auto !important;
-  page-break-inside: auto !important;
-}
-
-.informe.a4 thead {
-  display: table-header-group;
-}
-
-.informe.a4 tr {
-  break-inside: avoid;
-  page-break-inside: avoid;
-}
-
-/*
- * NINGUNA TABLA DEJA MENOS DE TRES FILAS A UN LADO DEL CORTE (QA 3-dic, el PDF del v9 de
- * Carla: «km 40–42,2» sola en la hoja siguiente). Sin corte antes de las tres primeras (la
- * 1.ª va con la cabecera) ni antes de las dos últimas: arriba quedan tres o más y abajo, tres
- * o más. Una tabla de cinco filas o menos no se parte.
- */
-.informe.a4 tbody > tr:nth-child(-n + 3),
-.informe.a4 tbody > tr:nth-last-child(-n + 2) {
-  break-before: avoid;
-  page-break-before: avoid;
-}
-
-/* La tabla de tramos del ritmo: su última fila es la de la meta; abajo van tres tramos con ella. */
-.informe.a4 [data-grafica="ritmo"] [data-parte="tabla"] tbody > tr:nth-last-child(-n + 4) {
-  break-before: avoid;
-  page-break-before: avoid;
-}
-
-/* Las cifras sin el ancho fijo de las tabulares: en Schibsted Grotesk separan los dos puntos y la coma («4 : 00 : 00»). */
-.informe.a4 [style*="tabular-nums"],
-.informe.a4 [data-grafica="ritmo"] table {
-  font-variant-numeric: normal !important;
-}
-
-/*
- * La logística, por sus bloques (`BLOQUE` lleva `break-inside: avoid` en línea: las oleadas
- * enteras saltaban y dejaban un cuarto de hoja en blanco). Cada bloque se parte por sus filas o
- * sus puntos; su título va con lo primero y la fuente de las oleadas, con su tabla.
- */
-.informe.a4 [data-bloque="logistica"] > div {
-  display: block !important;
-  break-inside: auto !important;
-  page-break-inside: auto !important;
-}
-
-/* En bloque (como la logística entera): partida dentro de una rejilla, la tabla pisaba la fuente de debajo. */
-.informe.a4 [data-bloque="logistica"] > div > * + * {
-  margin-top: 3px;
-}
-
-.informe.a4 [data-bloque="logistica"] > div > :first-child {
-  break-after: avoid;
-  page-break-after: avoid;
-}
-
-.informe.a4 [data-bloque="logistica"] > div > table + a {
-  break-before: avoid;
-  page-break-before: avoid;
-}
-
-.informe.a4 [data-bloque="logistica"] li {
-  break-inside: avoid;
-  page-break-inside: avoid;
-}
-
-/* La tarjeta de puestos: `overflow: hidden` la hace de una pieza al imprimir; `clip` recorta igual (las esquinas) y deja partirla. */
-.informe.a4 .tabla-av {
-  overflow: clip;
-  -webkit-box-decoration-break: clone;
-  box-decoration-break: clone;
-}
-
-.informe.a4 .tabla-av > .av-cab + .av-fila,
-.informe.a4 .tabla-av > .av-cab + .av-fila + .av-fila,
-.informe.a4 .tabla-av > .av-cab + .av-fila + .av-fila + .av-fila,
-.informe.a4 .tabla-av > .av-fila:nth-last-child(-n + 2) {
-  break-before: avoid;
-  page-break-before: avoid;
-}
-
-/* «Tus tomas»: la tarjeta en bloque (para partirse), y su título, banda y avisos siempre con la tabla. */
-.informe.a4 .tomas {
-  display: block;
-  -webkit-box-decoration-break: clone;
-  box-decoration-break: clone;
-}
-
-.informe.a4 .tomas > * + *,
-.informe.a4 .tomas-arranque > * + * {
-  margin-top: 8px;
-}
-
-.informe.a4 .tomas-arranque {
-  display: block;
-}
-
-.informe.a4 .tomas-arranque > :not(table) {
-  break-after: avoid;
-  page-break-after: avoid;
-}
-
-/* El pie de la portada: el crédito de la foto, corto (autor, licencia, Commons) y enlazado; la URL entera va en «Fuentes». */
-@media print {
-  .informe .hoja-portada .credito a[href]::after {
-    content: none;
-  }
-}
-

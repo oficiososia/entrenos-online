@@ -19,7 +19,24 @@
  * créditos; `generar.ts` las usa si no hay bajadas). Puro.
  */
 import manifiesto from "./fotos-de-la-guia.json";
-import type { FotoDeLaGuia, FotosDeLaGuia } from "./guia-carrera";
+
+/** Una foto de banco libre (Wikimedia Commons…), con lo que pide su licencia. */
+export interface FotoDeLaGuia {
+  /** `data:` o ruta local; lo pone el script. */
+  src: string;
+  autor: string;
+  licencia: string;
+  licencia_url: string | null;
+  /** La página de la foto en su banco. */
+  origen_url: string;
+  titulo: string | null;
+}
+
+export interface FotosDeLaGuia {
+  portada: FotoDeLaGuia | null;
+  /** Para las cabeceras de sección y la página de la frase (en orden). */
+  secciones: FotoDeLaGuia[];
+}
 
 export interface LugarDeLasFotos {
   /** El sitio, en castellano («Alcúdia (Mallorca)»): lo que se revisa al elegir. */

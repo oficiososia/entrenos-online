@@ -35,7 +35,7 @@ const nextConfig: NextConfig = {
   // vayan en la traza de sus rutas.
   outputFileTracingIncludes: {
     "/competiciones/*/guia": ["./components/preparacion-carrera/guia-carrera.css", "./components/preparacion-carrera/fuentes/*.woff2"],
-    "/competiciones/papel": ["./components/preparacion-carrera/guia-carrera.css", "./components/preparacion-carrera/informe-carrera.css", "./components/preparacion-carrera/fuentes/*.woff2"],
+    "/competiciones/papel": ["./components/preparacion-carrera/informe-carrera.css", "./components/preparacion-carrera/fuentes/*.woff2"],
   },
 
   // El indicador de desarrollo de Next va abajo a la DERECHA: por defecto se

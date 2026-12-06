@@ -19,11 +19,11 @@
  */
 import { correoDeEntrega, correoDeEntregaDeLaGuia, type Correo, type DatosDelCorreo, type TipoDeCorreo } from "./correo";
 import { fotosDeLaCarrera } from "./fotos-de-la-guia";
-import type { FotoDeLaGuia } from "./guia-carrera";
+import type { FotoDeLaGuia } from "./fotos-de-la-guia";
 import { rutaDeLaGuiaPublica } from "./guia-publica";
 import { fmtFecha } from "./informe";
 import { rutaDelFormularioPublico, type FotoDeLaCarrera, type SeccionDelInforme } from "./modelo";
-import { distanciaDeLaCarrera } from "./motor/redaccion";
+import { distanciaDeLaCarrera } from "./disciplina-y-distancia";
 import { estaVisible, type ClaveDeSeccion } from "./motor/secciones";
 import { diasEntre } from "./reglas";
 

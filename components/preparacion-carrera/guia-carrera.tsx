@@ -71,16 +71,11 @@ import {
   cabeceraDeDistancia,
   distanciaEnLaTabla,
 } from "@/lib/preparacion-carrera/entorno-del-informe";
-import {
-  fmtHoraDelDiaD,
-  fmtMinutosAntes,
-  TEXTO_DEL_DIA_D,
-  textoDeLaOleada,
-} from "@/lib/preparacion-carrera/dia-d";
+import { fmtMinutosAntes } from "@/lib/preparacion-carrera/dia-d";
 import type { ClaseDeAvituallamiento } from "@/lib/preparacion-carrera/estrategia-avituallamientos";
+import type { DatoDePortada } from "@/lib/preparacion-carrera/dato-de-portada";
+import type { FotoDeLaGuia } from "@/lib/preparacion-carrera/fotos-de-la-guia";
 import type {
-  DatoDePortada,
-  FotoDeLaGuia,
   GuiaDeCarrera,
   HojaDeLaGuia,
   HojaOcultable,
@@ -115,6 +110,7 @@ import {
 } from "@/lib/preparacion-carrera/guia-textos";
 import { fmtFecha } from "@/lib/preparacion-carrera/informe";
 import { tituloDe } from "@/lib/preparacion-carrera/motor/secciones";
+import { filasDelDiaD, type FilaDeLaLinea } from "@/lib/preparacion-carrera/linea-del-dia-d";
 import { horarioDelDia } from "@/lib/preparacion-carrera/logistica";
 import { enlaceDelSitio, enlaceParaLlegar, enlacesDeLaLogistica } from "@/lib/preparacion-carrera/enlace-al-mapa";
 import { fmtDiferencia } from "@/lib/preparacion-carrera/luz";
@@ -246,7 +242,7 @@ function Pie({
   );
 }
 
-/** El crédito de una foto de Commons (lo pide su licencia). También lo pinta el informe personal (`informe-carrera.tsx`). */
+/** El crédito de una foto de Commons (lo pide su licencia). El informe personal tiene su copia (`piezas-del-informe.tsx`). */
 export function CreditoDeFoto({ foto }: { foto: FotoDeLaGuia }) {
   return (
     <>
@@ -261,7 +257,7 @@ export function CreditoDeFoto({ foto }: { foto: FotoDeLaGuia }) {
   );
 }
 
-/** La cabecera numerada de una sección (degradado o foto). También la del informe personal (`informe-carrera.tsx`). */
+/** La cabecera numerada de una sección (degradado o foto). El informe personal tiene su copia (`piezas-del-informe.tsx`). */
 export function Cabecera({
   n,
   titulo,
@@ -328,7 +324,7 @@ type Hoja = {
   clase?: string;
 };
 
-/** Lo que pinta una portada: la de la guía y la del informe personal (`informe-carrera.tsx`) son la MISMA pieza. */
+/** Lo que pinta la portada de la guía (el informe personal tiene su copia, `piezas-del-informe.tsx`). */
 export interface PropsDeLaPortada {
   foto: FotoDeLaGuia | null;
   /** La píldora de latón de arriba («Guía de carrera», «Informe personal»). */
@@ -1733,7 +1729,7 @@ function HojaAvituallamientos({
   );
 }
 
-/** Los puestos por tramo, con lo que dan. La guía y el informe personal (`informe-carrera.tsx`). */
+/** Los puestos por tramo, con lo que dan (el informe personal tiene su copia, `piezas-del-informe.tsx`). */
 export function TablaDeAvituallamientos({
   tramos,
   triatlon,
@@ -2031,52 +2027,6 @@ function HojaLogistica({ guia }: { guia: GuiaDeCarrera }) {
   );
 }
 
-/** Una fila de la línea de tiempo del día D (y de los días previos del informe personal). */
-export interface FilaDeLaLinea {
-  hora: string;
-  /** Para ordenar (HH:MM). */
-  orden: string;
-  texto: string;
-  tipo: "regla" | "oficial" | "luz";
-  /** El rótulo pequeño de debajo; si no, el de su origen. */
-  de?: string;
-  salida?: boolean;
-}
-
-/** Las horas del día D (regla u oficial) con la luz y una llegada, ordenadas. La guía y el informe personal. */
-export function filasDelDiaD(
-  diaD: GuiaDeCarrera["dia_d"],
-  luz: { amanecer: string | null } | null,
-  llegada: { hora: string; texto: string } | null,
-): FilaDeLaLinea[] {
-  const filas: FilaDeLaLinea[] = [];
-  // La salida de SU oleada lleva la oficial al lado («oleada 8 · salida oficial 08:15»).
-  const oleada = textoDeLaOleada(diaD);
-  for (const f of diaD?.filas ?? [])
-    filas.push({
-      hora: fmtHoraDelDiaD(f),
-      orden: f.hora,
-      texto: TEXTO_DEL_DIA_D[f.clave],
-      tipo: f.origen.tipo,
-      ...(f.clave === "salida" && oleada ? { de: oleada } : {}),
-    });
-  if (luz?.amanecer)
-    filas.push({
-      hora: luz.amanecer,
-      orden: luz.amanecer,
-      texto: "Amanece",
-      tipo: "luz",
-    });
-  if (llegada)
-    filas.push({
-      hora: `~${llegada.hora}`,
-      orden: llegada.hora,
-      texto: llegada.texto,
-      tipo: "luz",
-    });
-  return filas.sort((a, b) => a.orden.localeCompare(b.orden));
-}
-
 export function LineaDeTiempo({
   filas,
   relativa = false,
@@ -2175,7 +2125,7 @@ function HojaDiaD({ guia }: { guia: GuiaDeCarrera }) {
   );
 }
 
-/** La lista de material por grupos, con casillas. La guía y el informe personal (`informe-carrera.tsx`). */
+/** La lista de material por grupos, con casillas (el informe personal tiene su copia, `piezas-del-informe.tsx`). */
 export function ListaDeMaterial({
   material: m,
   llevas = [],

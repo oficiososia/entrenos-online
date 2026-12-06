@@ -63,7 +63,8 @@ import {
 import type { ClaveDeAviso } from "../plan";
 import { productoDeLaCarreraDelPlan, productoDelPlan, type ProductoDeNutricion, type ProductoDelPlan } from "../productos";
 import { diasEntre, parametrosCon, REPARTO_SOLO_ADULTOS, type ParametrosDelEntrenador, type PlantillasDeRaciones, type ProductoDelPuesto, type RacionDeHidratos } from "../reglas";
-import { cifrasParaLaIA, distanciaDeLaCarrera, rasgosDeLaCarrera, redactar, textosPorReglas, type Redaccion, type Redactor } from "./redaccion";
+import { distanciaDeLaCarrera } from "../disciplina-y-distancia";
+import { cifrasParaLaIA, rasgosDeLaCarrera, redactar, textosPorReglas, type Redaccion, type Redactor } from "./redaccion";
 import type { Alcance } from "./secciones";
 
 /** Sube al cambiar cómo se arma la estructura (`entradas.motor_version`, `informes_carrera_versiones.motor_version`). */

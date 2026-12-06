@@ -1,9 +1,11 @@
 /**
  * EL INFORME PERSONAL COMO DOCUMENTO HTML ENTERO: el pintor
  * (`components/preparacion-carrera/informe-carrera.tsx`, `InformeCarrera`)
- * pasado por `renderToStaticMarkup`, con la letra y el CSS de la guía y el
- * suyo (`guia-recursos.ts`, `recursosDelInforme`) dentro, en el mismo
- * envoltorio que la guía (`documentoDePapel`). UN SOLO HTML para lo que
+ * pasado por `renderToStaticMarkup`, con la letra y SU CSS (`informe-carrera.css`,
+ * acotado a `.informe`; `guia-recursos.ts`, `recursosDelInforme`) dentro, en el
+ * mismo envoltorio que la guía (`documentoDePapel`). Lo del DOCUMENTO (el
+ * `@page`, `html` y `body`, las hojas sobre gris en pantalla) lo pone
+ * `estiloDelPapel`, aquí: el CSS del pintor no sale de su raíz. UN SOLO HTML para lo que
  * enseña el informe en papel: la pestaña «A4» de la revisión y la hoja para
  * imprimir y entregar en PDF (`components/competiciones/informe-a4.tsx`).
  *
@@ -39,6 +41,7 @@ export function estiloDelPapel(nombre: string): string {
 @bottom-left{content:${cadenaCss(nombre ? `${nombre} · ${DESCARGO_CORTO}` : DESCARGO_CORTO)};${pie}padding:0 12px 0 40px;width:78%;vertical-align:middle}
 @bottom-right{content:counter(page) " / " counter(pages);${pie}font-weight:800;color:#7d5f2c;padding-right:40px;vertical-align:middle}}
 @page:first{margin:0 0 9mm;@bottom-left{content:none}@bottom-right{content:counter(page) " / " counter(pages);${pie}font-weight:800;color:#7d5f2c;padding-right:40px;vertical-align:middle}}
+html,body{margin:0;padding:0;background:#f7f5f0;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 @media print{.informe>.hoja-portada{height:288mm}.informe>.hoja-portada .pie-n{display:none}}
 @media screen{html,body{background:#d9d4cb}.informe{display:flex;flex-direction:column;align-items:center;gap:16px;padding:16px 0}.informe>.hoja,.informe>.flujo{box-shadow:0 8px 24px -12px rgb(18 26 38/.5)}}
 @media screen and (max-width:720px){.informe{gap:0;padding:0}.informe>.hoja,.informe>.flujo{box-shadow:none}}`;

@@ -16,7 +16,8 @@ import { buscarFrasesProhibidas } from "./frases-prohibidas";
 import { cifrasDelInforme, marcadoresDelPlan, type DatosDelInforme } from "./informe";
 import { entradaDelCatalogoDeFila, type ClimaDelInforme, type InformeDeCarrera } from "./modelo";
 import { validarTextoEditado } from "./motor/enmiendas";
-import { contextoDelValidador, distanciaDeLaCarrera, marcadoresDeLaCarrera, margenSinFuente } from "./motor/redaccion";
+import { distanciaDeLaCarrera } from "./disciplina-y-distancia";
+import { contextoDelValidador, marcadoresDeLaCarrera, margenSinFuente } from "./motor/redaccion";
 import { fmtDistanciaOficial, fmtTiempoFinal } from "./rango";
 
 const fila = (MUESTRAS as Array<Record<string, unknown>>).find((f) => f.clave === "maraton-sevilla")!;

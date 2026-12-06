@@ -1,12 +1,14 @@
 /** @jsxRuntime automatic */
 /**
- * EL INFORME PERSONAL EN PAPEL (A4), con el MISMO sistema visual que la guía
- * (`guia-carrera.tsx` + `guia-carrera.css`): la portada con la foto de la
- * carrera (`PortadaDeCarrera`, la misma pieza), las cabeceras numeradas
+ * EL INFORME PERSONAL EN PAPEL (A4), con el mismo sistema visual que la guía
+ * pero SEPARADO de ella (decisión del dueño, 6-dic: dos pintores): la portada
+ * con la foto de la carrera (`PortadaDeCarrera`), las cabeceras numeradas
  * (`Cabecera`), la línea de tiempo (`LineaDeTiempo`), la tabla de
- * avituallamientos y la lista de material. Lo propio del informe (las cifras
- * grandes, el recuadro de la portada, el papel que fluye) está en
- * `informe-carrera.css`, al lado.
+ * avituallamientos y la lista de material son SUS piezas
+ * (`piezas-del-informe.tsx`), y todo su CSS está en `informe-carrera.css`,
+ * acotado a la raíz del informe (`@scope (.informe)`). Este fichero, sus
+ * piezas y su CSS se copian tal cual a la app del atleta: no importan nada
+ * de la guía (`guia-carrera.tsx`, `guia-carrera.css`).
  *
  * No es una pantalla de la app: es HTML estático que arma
  * `lib/preparacion-carrera/informe-html.ts` (`renderToStaticMarkup`) y se ve en
@@ -67,10 +69,6 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
-import {
-  filasDeCifras,
-  type FilaDeCifra,
-} from "@/components/competiciones/informe-denso";
 import { textoDelCalentamiento } from "@/lib/preparacion-carrera/calentamiento";
 import { CONTACTO_DATOS, RESPONSABLE_NOMBRE } from "@/lib/legal/titular";
 import {
@@ -84,11 +82,9 @@ import {
   fmtTiempoDelPaso,
   textoDelPlanB,
 } from "@/lib/preparacion-carrera/estrategia-de-ritmo";
-import type {
-  DatoDePortada,
-  FotoDeLaGuia,
-} from "@/lib/preparacion-carrera/guia-carrera";
-import { fotosDeLaCarrera } from "@/lib/preparacion-carrera/fotos-de-la-guia";
+import type { DatoDePortada } from "@/lib/preparacion-carrera/dato-de-portada";
+import { filasDeCifras, type FilaDeCifra } from "@/lib/preparacion-carrera/filas-de-cifras";
+import { fotosDeLaCarrera, type FotoDeLaGuia } from "@/lib/preparacion-carrera/fotos-de-la-guia";
 import {
   LAS_CIFRAS_SON_BANDAS,
   nombreDeLaDisciplina,
@@ -112,6 +108,7 @@ import {
   textoDeLaReglaPorKilo,
   textoDelEvento,
 } from "@/lib/preparacion-carrera/informe";
+import { filasDelDiaD, type FilaDeLaLinea } from "@/lib/preparacion-carrera/linea-del-dia-d";
 import { fmtDiferencia } from "@/lib/preparacion-carrera/luz";
 import {
   tituloDelPlano,
@@ -132,7 +129,7 @@ import {
 import {
   disciplinaDe,
   distanciaDeLaCarrera,
-} from "@/lib/preparacion-carrera/motor/redaccion";
+} from "@/lib/preparacion-carrera/disciplina-y-distancia";
 import {
   enOrdenDeLectura,
   estaVisible,
@@ -176,22 +173,20 @@ import { nivelDeCalor, PALABRA_DEL_CALOR, ROTULO_DEL_CALOR } from "@/lib/prepara
 import { DibujoDelProducto } from "./dibujo-del-producto";
 import { EnlaceAlMapa } from "./enlace-al-mapa";
 import {
+  hayLogisticaQuePintar,
+  LogisticaDelInforme,
+} from "./logistica-del-informe";
+import { MapaDeLaCarrera } from "./mapa-de-la-carrera";
+import {
   Cabecera,
   CreditoDeFoto,
-  filasDelDiaD,
   LineaDeTiempo,
   ListaDeMaterial,
   LogoNexo,
   PortadaDeCarrera,
   TablaDeAvituallamientos,
   TablaDeHoras,
-  type FilaDeLaLinea,
-} from "./guia-carrera";
-import {
-  hayLogisticaQuePintar,
-  LogisticaDelInforme,
-} from "./logistica-del-informe";
-import { MapaDeLaCarrera } from "./mapa-de-la-carrera";
+} from "./piezas-del-informe";
 import { GraficaDelRitmo, puestosParaLaGrafica, tomasParaLaGrafica, VIENTO_EN_TU_PLAN } from "./grafica-del-ritmo";
 
 /** Lo que hace falta para pintar UNA versión de un informe personal. */

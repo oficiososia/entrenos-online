@@ -11,7 +11,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import type { FotoDeLaGuia, FotosDeLaGuia } from "@/lib/preparacion-carrera/guia-carrera";
+import type { FotoDeLaGuia, FotosDeLaGuia } from "@/lib/preparacion-carrera/fotos-de-la-guia";
 
 /* ── Las fotos (ya bajadas por fotos.ts) ─────────────────────────────────── */
 

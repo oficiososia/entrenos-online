@@ -8,11 +8,12 @@ import { describe, expect, it } from "vitest";
 import type { CifrasDelInforme, FotoDeLaCarrera, SeccionDelInforme } from "@/lib/preparacion-carrera/modelo";
 import { CLAVES_DE_RESPUESTA } from "@/lib/preparacion-carrera/modelo";
 import { CLAVES_DE_AVISO, type PlanDelInforme } from "@/lib/preparacion-carrera/plan";
+import { filasDeCifras } from "@/lib/preparacion-carrera/filas-de-cifras";
 
 import { aplicaLaD7, AVISO, PREGUNTA, RECHAZO, rotuloDeRechazo } from "./etiquetas";
 import FILA from "./fila-con-ocultas.json";
 import { filasDelHistorial } from "./historial";
-import { filasDeCifras, InformeDenso, textoDeLosAvisos, valorDeCifra } from "./informe-denso";
+import { InformeDenso, textoDeLosAvisos, valorDeCifra } from "./informe-denso";
 
 describe("aplicaLaD7: «D-7» en rojo solo si se rehace a D-7", () => {
   it("una guía sin entregar: no, aunque la fila diga `revisar` (el valor por defecto de la columna)", () => {
