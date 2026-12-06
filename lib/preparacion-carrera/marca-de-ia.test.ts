@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { conMarcaDeIa, marcaDeIa, metasDeIa, seccionesDeLaIa } from "./marca-de-ia";
+import { conMarcaDeIa, marcaDeIa, metadatosDeIa, metasDeIa, seccionesDeLaIa } from "./marca-de-ia";
 import type { SeccionDelInforme } from "./modelo";
 
 /** LA MARCA LEGIBLE POR MÁQUINA (RIA art. 50.2): en lo guardado (origen) y en lo exportado (meta). */
@@ -26,5 +26,11 @@ describe("marca de la IA", () => {
     expect(conMarcaDeIa(html, ["prueba"])).toBe(conMarcaDeIa(html, [s("prueba", "ia")]));
     expect(conMarcaDeIa(html, [])).toBe(html);
     expect(metasDeIa(undefined)).toBe("");
+  });
+
+  it("los mismos <meta> como pares (las páginas de Nexo, `generateMetadata` con `other`)", () => {
+    expect(metadatosDeIa([s("resumen", "ia")])).toEqual({ "ai-generated": "partial; Anthropic Claude", keywords: "Contiene texto generado por IA" });
+    expect(metadatosDeIa([s("resumen", "reglas"), s("gestion", "ia", "X", false)])).toBeNull();
+    expect(metadatosDeIa(null)).toBeNull();
   });
 });

@@ -11,7 +11,9 @@
  *     sección visible es de la IA (`metasDeIa`, `conMarcaDeIa`). En pantalla,
  *     cada bloque lleva además `data-ai-generated` (lo pone el pintor).
  *
- * Puro. Lo usan `informe-html.ts` (el A4) y `guia-html.ts` (la guía, con `GuiaDeCarrera.secciones_ia`).
+ * Puro. Lo usan `informe-html.ts` (el A4) y `guia-html.ts` (la guía, con `GuiaDeCarrera.secciones_ia`);
+ * Nexo lo copia idéntico (`npm run espejo:check` del atleta) y marca con `metadatosDeIa` sus
+ * dos páginas del informe (`/informe-carrera/<id>` y el enlace personal).
  */
 
 import type { SeccionDelInforme } from "./modelo";
@@ -53,10 +55,23 @@ function clavesDeLaIa(x: LoQueMarca): string[] {
   return lista.flatMap((s) => (typeof s === "string" ? [s] : seccionesDeLaIa([s])));
 }
 
+/**
+ * Los `<meta>` de la IA como pares nombre → contenido; `null` si no hay nada de la IA. De aquí
+ * salen los del HTML (`metasDeIa`) y los de las páginas de Nexo que pintan el informe
+ * (`generateMetadata` con `other`, que Nexo copia idéntico).
+ */
+export function metadatosDeIa(secciones: LoQueMarca): { "ai-generated": string; keywords: string } | null {
+  if (clavesDeLaIa(secciones).length === 0) return null;
+  return { "ai-generated": `partial; ${PROVEEDOR_DE_LA_IA}`, keywords: PALABRAS_DE_LA_IA };
+}
+
 /** Los `<meta>` del documento: vacío si no hay nada de la IA. */
 export function metasDeIa(secciones: LoQueMarca): string {
-  if (clavesDeLaIa(secciones).length === 0) return "";
-  return `<meta name="ai-generated" content="partial; ${PROVEEDOR_DE_LA_IA}"><meta name="keywords" content="${PALABRAS_DE_LA_IA}">`;
+  const m = metadatosDeIa(secciones);
+  if (!m) return "";
+  return Object.entries(m)
+    .map(([nombre, contenido]) => `<meta name="${nombre}" content="${contenido}">`)
+    .join("");
 }
 
 /** El documento con los `<meta>` de la IA justo tras `<head>` (si no hay `<head>` o nada de la IA, igual). */

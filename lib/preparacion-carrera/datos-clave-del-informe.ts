@@ -2,7 +2,9 @@
  * LOS DATOS CLAVE DEL INFORME, en UN sitio para los que los enseñan en Nexo. NACE en
  * entrenos-online (el pintor único, 6-dic; aquí lo prueban la redacción y la media con corte)
  * y Nexo lo copia idéntico (`npm run espejo:check` del atleta):
- *   · `cifrasDelResumen`: la portada de la web (`portada-del-plan.tsx`): TRES cifras y ninguna más (mejora 8, 4-dic:
+ *   · `cifrasDelResumen`: las tres cifras de arriba de la antigua portada de la web (retirada con el pintor
+ *     único, 6-dic: hoy la portada es la del pintor, `hoja-portada`, y no la usa ningún pintor; la
+ *     guardan las pruebas de la redacción del resumen). TRES cifras y ninguna más (mejora 8, 4-dic:
  *     «el resumen de arriba es demasiado denso»): el tiempo con su ritmo, los hidratos por hora y
  *     la hora de salida. La bebida y el sodio bajan a «Comer y beber» (`bebidaYSodio`, dichos como
  *     qué hacer: `BEBIDA_EN_CORTO`, `SODIO_EN_CORTO`);

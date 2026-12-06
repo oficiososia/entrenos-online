@@ -899,9 +899,10 @@ describe("el pintor personal, independiente de la guía y acotado a su raíz", (
     }
   });
 
-  it("el CSS: todo dentro de `@scope (.informe)`, sin `:root`, `html`, `body` ni `@media` de pantalla; lo estrecho, por el ancho de la raíz", () => {
+  it("el CSS: todo dentro de `@scope (.informe) to ([data-hueco] > *)`, sin `:root`, `html`, `body` ni `@media` de pantalla; lo estrecho, por el ancho de la raíz", () => {
     const css = leer("informe-carrera.css").replace(/\/\*[\s\S]*?\*\//g, "").trim();
-    expect(css.startsWith("@scope (.informe) {")).toBe(true);
+    // El límite: lo que la app mete en sus huecos `data-hueco` (botones, tarjetas) no lo toca el papel.
+    expect(css.startsWith("@scope (.informe) to ([data-hueco] > *) {")).toBe(true);
     expect(css.endsWith("}")).toBe(true);
     expect(css).not.toMatch(/:root|(^|[\s,}])(html|body)\s*[{,]|@page|@media screen/);
     expect(css).toMatch(/:scope\s*\{[^}]*container:\s*informe\s*\/\s*inline-size/);
@@ -967,6 +968,7 @@ describe("el pintor único: lo de Nexo, los huecos y los ganchos", () => {
       marcaDePrueba={null}
       privacidadHref="https://atleta.example/privacidad"
       acciones={<button type="button">Descargar</button>}
+      indice={<nav data-prueba="indice">En tu plan</nav>}
       calculadora={<div data-prueba="calculadora">tu peso</div>}
       dondeEntrenar={<div data-prueba="donde">dónde entrenar</div>}
     />,
@@ -1008,7 +1010,16 @@ describe("el pintor único: lo de Nexo, los huecos y los ganchos", () => {
   it("los huecos de Nexo: ausentes en el PDF; con ellos, en su sitio", () => {
     expect(pdf).not.toContain('data-bloque="acciones"');
     expect(pdf).not.toContain('data-bloque="privacidad"');
+    expect(pdf).not.toContain('data-bloque="indice"');
+    expect(pdf).not.toContain("data-hueco");
     expect(nexo.indexOf('data-bloque="acciones"')).toBeLessThan(nexo.indexOf('data-hoja="portada"'));
+    // El índice visual, DETRÁS de la portada y antes de la primera sección.
+    expect(nexo.indexOf('data-bloque="indice"')).toBeGreaterThan(nexo.indexOf('data-hoja="portada"'));
+    expect(nexo.indexOf('data-bloque="indice"')).toBeLessThan(nexo.indexOf('data-seccion="resumen"'));
+    // Los huecos con el CSS de la app quedan fuera del ámbito del papel; la calculadora y «Dónde entrenar», dentro.
+    expect(nexo).toMatch(/data-bloque="acciones" data-hueco=""/);
+    expect(nexo).toMatch(/data-bloque="indice" data-hueco=""/);
+    expect(nexo).not.toMatch(/data-bloque="donde-entrenar" data-hueco/);
     const n = trozo(nexo, "nutricion");
     const k = n.indexOf('data-bloque="por-kilos"');
     expect(k).toBeGreaterThan(-1);

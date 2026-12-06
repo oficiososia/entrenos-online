@@ -17,9 +17,18 @@
  * informe`), no con `@media` de la ventana. La portada es una hoja exacta; el
  * resto fluye por páginas A4. Sin `font-variant-numeric` (en Schibsted
  * Grotesk las cifras tabulares separan las comas y los dos puntos).
+ *
+ * LÍMITE DEL ÁMBITO (`to ([data-hueco] > *)`): lo que la app mete en un hueco
+ * marcado con `data-hueco` (`acciones` e `indice`: sus botones y tarjetas, con
+ * el CSS de la app, Tailwind en capas incluido) queda FUERA: ni el reinicio
+ * (`* { margin: 0; padding: 0 }`, sin capa, que ganaba a todas las capas) ni
+ * los enlaces ni nada de aquí lo alcanzan. La caja del hueco sí es del papel
+ * (`.acciones`). La calculadora y «Dónde entrenar» no llevan `data-hueco`: usan
+ * a propósito las clases del papel (`tomas-tabla`, `carga-*`, `nota`). En el
+ * PDF no hay huecos: el A4 no cambia.
  */
 
-@scope (.informe) {
+@scope (.informe) to ([data-hueco] > *) {
   :scope {
     --noche: #121a26;
     --noche-2: #1a2332;
@@ -77,12 +86,21 @@
   }
 
   /* El A4: una hoja de 210 × 297 mm con 40 px de margen. */
+  /* En pantalla, la hoja nunca más ancha que su sitio: a una columna se pasa por debajo de 720 px
+   * y entre 721 y 793 (el iPad en vertical en Nexo, ~776) los 210 mm fijos se salían. El `100 %`
+   * se resuelve donde se usa (`.hoja`, `.flujo`: el ancho del informe). Al imprimir, 210 mm justos. */
   :scope.a4 {
-    --W: 210mm;
+    --W: min(210mm, 100%);
     --H: 297mm;
     --m: 40px;
     font-size: 14.5px;
     line-height: 1.5;
+  }
+
+  @media print {
+    :scope.a4 {
+      --W: 210mm;
+    }
   }
 
   .hoja {
@@ -1397,6 +1415,13 @@
 
   .donde-entrenar {
     min-width: 0;
+  }
+
+  /* El índice visual (Nexo), entre la portada y el resto: con el ancho del papel. */
+  .indice-del-plan {
+    width: var(--W);
+    max-width: 100%;
+    background: var(--papel);
   }
 
   .carga-comidas td.carga-ejemplos > span {
@@ -2919,6 +2944,7 @@
 
     :scope .material-aparato,
     :scope .acciones,
+    :scope .indice-del-plan,
     :scope .donde-entrenar {
       display: none;
     }

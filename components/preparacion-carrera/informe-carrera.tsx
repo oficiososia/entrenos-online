@@ -55,8 +55,11 @@
  * «≈ g de hidratos» (`IdeaDeHidratos`) y, en el cierre, la frase sanitaria
  * (`plan.sanitario`) y, con `privacidadHref`, el enlace a la privacidad.
  * Lo de la pantalla de Nexo entra por HUECOS (`ReactNode`, ausentes en el PDF):
- * `acciones` (arriba), `calculadora` (entre la tabla por kilos y su regla) y
- * `dondeEntrenar` (en «Alrededores», bajo «El día antes»).
+ * `acciones` (arriba), `indice` (justo detrás de la portada), `calculadora` (entre
+ * la tabla por kilos y su regla) y `dondeEntrenar` (en «Alrededores», bajo «El día
+ * antes»). Los de la app con su propio CSS (`acciones`, `indice`) llevan `data-hueco`:
+ * el CSS del papel no entra en lo que tienen dentro (`informe-carrera.css`); la
+ * calculadora y «Dónde entrenar» usan a propósito las clases del papel.
  *
  * GANCHOS ESTABLES del DOM (para la capa de pantalla de Nexo; aditivos, no cambian el aspecto):
  *  · raíz `main#informe-a4.guia.a4.informe`; portada `section.hoja-portada[data-hoja=portada]`;
@@ -64,7 +67,7 @@
  *  · cada sección `section.capitulo[data-seccion=<clave>]#sec-<clave>` (también `resumen` y
  *    `fuentes`), con su título `h2#sec-<clave>-titulo` (dentro de `header.cabecera`) y su
  *    contenido en `div.cuerpo`.
- *  · `data-bloque`: acciones · antes-de-usar · privacidad-del-externo · pie (portada) ·
+ *  · `data-bloque`: acciones · indice · antes-de-usar · privacidad-del-externo · pie (portada) ·
  *    nota · resumen (las cifras de arriba) · cifras (las de cada sección) · bebida · ficha ·
  *    tiempo · horas · luz · mapas · plan-de-ritmo · pasos · plan-b · avituallamientos (una por
  *    tramo, `data-tramo`) · carga (`#carga-comida-a-comida`) · por-kilos · tomas · calendario ·
@@ -1452,6 +1455,8 @@ export interface PropsDelInformePersonal {
   privacidadHref?: string | null;
   /** HUECO de pantalla (Nexo): arriba de todo (descargar, compartir…). En el PDF, ausente. */
   acciones?: ReactNode;
+  /** HUECO de pantalla (Nexo): el índice visual del plan, justo detrás de la portada. En el PDF, ausente. */
+  indice?: ReactNode;
   /** HUECO de pantalla (Nexo): la calculadora con su peso, entre la tabla por kilos y su regla. En el PDF, ausente. */
   calculadora?: ReactNode;
   /** HUECO de pantalla (Nexo): «Dónde entrenar», en «Alrededores» bajo «El día antes». En el PDF, ausente. */
@@ -1464,6 +1469,7 @@ export function InformeCarrera({
   fotos: dadas,
   privacidadHref = null,
   acciones = null,
+  indice = null,
   calculadora = null,
   dondeEntrenar = null,
 }: PropsDelInformePersonal) {
@@ -1753,7 +1759,7 @@ export function InformeCarrera({
   return (
     <main id={ID_DEL_INFORME} lang="es" className="guia a4 informe">
       {acciones ? (
-        <div className="acciones" data-bloque="acciones">
+        <div className="acciones" data-bloque="acciones" data-hueco="">
           {acciones}
         </div>
       ) : null}
@@ -1808,6 +1814,12 @@ export function InformeCarrera({
           ) : null}
         </footer>
       </section>
+
+      {indice ? (
+        <div className="indice-del-plan" data-bloque="indice" data-hueco="">
+          {indice}
+        </div>
+      ) : null}
 
       <div className="flujo">
         <section className="capitulo" data-seccion="resumen" id="sec-resumen">
