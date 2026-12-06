@@ -137,7 +137,7 @@ import { CodigoQrDelEnlace } from "./codigo-qr";
 import { EnlaceAlMapa } from "./enlace-al-mapa";
 import { GraficaDelRitmo, puestosParaLaGrafica } from "./grafica-del-ritmo";
 import { marcaDeLaOleada } from "./logistica-del-informe";
-import { MapaDeLaCarrera } from "./mapa-de-la-carrera";
+import { MapaDeLaCarrera, ritmoEnElMapa } from "./mapa-de-la-carrera";
 
 export type FormatoDeLaGuia = "movil" | "a4";
 
@@ -1435,9 +1435,7 @@ function MapaDelTramo({
   // SALIDA y META, compactas): en el móvil parten en dos o tres líneas, que el dibujo cede.
   const conNombres = formato !== "a4" && plano.extremos.some((e) => e.nombre);
   // Con los tramos del ritmo, su leyenda (la de la gráfica) es una o dos filas más al pie: el dibujo las cede.
-  const conLeyendaDelRitmo =
-    !!ritmo?.aplica && plano.clave === "carrera" && (plano.vueltas ?? 1) === 1 &&
-    (new Set(ritmo.tramos.map((t) => t.tipo)).size > 1 || ritmo.tramos.some((t) => t.viento && t.viento !== "flojo"));
+  const conLeyendaDelRitmo = !!ritmo?.aplica && plano.clave === "carrera" && (plano.vueltas ?? 1) === 1 && ritmoEnElMapa(ritmo.tramos);
   const altoMaximo =
     (plano.clave === "salida_meta" ? 290 : formato === "a4" ? 305 : 300) - (conNombres ? 36 : 0) - (conLeyendaDelRitmo ? (formato === "a4" ? 24 : 38) : 0);
   return (
@@ -1445,7 +1443,7 @@ function MapaDelTramo({
       className="mapa-tramo"
       style={
         {
-          "--ancho-del-dibujo": `${Math.round((altoMaximo * plano.base.ancho) / plano.base.alto)}px`,
+          "--ancho-del-dibujo": `${Math.round((altoMaximo * plano.vista.ancho) / plano.vista.alto)}px`,
         } as CSSProperties
       }
     >

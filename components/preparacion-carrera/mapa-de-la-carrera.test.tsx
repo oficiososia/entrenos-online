@@ -16,7 +16,7 @@ const base = {
   ...encuadre(IDA, { ladoMinimoM: 1500 })!,
   zoom: 13,
   capas: { agua: "M0 0l10 0 0 10z", verde: "", rios: "", tren: "", vias: { principal: "M0 5l100 0", secundaria: "", local: "" } },
-  nombres: [{ x: 500, y: 300, texto: "Alcúdia", rango: 2 as const }],
+  nombres: [{ x: 400, y: 300, texto: "Alcúdia", rango: 2 as const }],
   colores: COLORES_DE_POSITRON,
 };
 
@@ -48,7 +48,7 @@ describe("el mapa del recorrido", () => {
 
   it("el crédito, impreso y a la vista, con la licencia y su URL", () => {
     expect(html).toContain(ATRIBUCION_DEL_MAPA.replace(/&/g, "&amp;"));
-    expect(ATRIBUCION_DEL_MAPA).toMatch(/OpenStreetMap contributors.*ODbL.*openstreetmap\.org\/copyright/);
+    expect(ATRIBUCION_DEL_MAPA).toMatch(/colaboradores de OpenStreetMap.*ODbL.*openstreetmap\.org\/copyright/);
     expect(ATRIBUCION_DEL_MAPA).toMatch(/OpenFreeMap © OpenMapTiles/);
   });
 
@@ -105,7 +105,9 @@ describe("el mapa del recorrido", () => {
     // Sin viento que marque, manda la pendiente (como antes).
     const sinViento = { ...plan, tramos: plan.tramos.map((t) => ({ ...t, viento: null })) };
     expect(trazoDelRecorrido(sinViento.tramos)).toBe("pendiente");
+    // Y si todo es llano y sin viento, los tramos no aportan (6-dic: «±0 %» no dice nada): ni bandas ni etiquetas.
     const llano = renderToStaticMarkup(<MapaDeLaCarrera plano={plano} titulo="Mapa" ritmo={{ plan: sinViento as never, generica: true }} />);
-    expect(new Set([...llano.matchAll(/data-pieza="tramo" d="[^"]*" stroke="([^"]+)"/g)].map((m) => m[1]))).toEqual(new Set([COLOR_DEL_TRAMO.llano.trazo]));
+    expect(llano).not.toContain('data-pieza="tramo"');
+    expect(llano).not.toContain("±0 %");
   });
 });

@@ -49,14 +49,18 @@ describe("lo que pinta el mapa", () => {
     expect(pie.extremos.map((e) => e.etiqueta)).toEqual(["T2", "META"]);
   });
 
-  it("un hito cada 5 km (sin el de la llegada) y los puestos con el color del perfil; con vueltas, en su sitio de la vuelta", () => {
+  it("un hito cada 2 km en 10 km (sin el de la llegada ni donde ya hay un puesto) y los puestos con el color del perfil; con vueltas, en su sitio de la vuelta", () => {
     const p = planoParaPintar(entrada({ distancia_km: 10, puestos: [{ km: 2.5, clases: ["agua"] }, { km: 7.5, clases: ["agua", "gel"] }] }));
-    expect(p.hitos.map((h) => h.km)).toEqual([5]);
+    expect(p.hitos.map((h) => h.km)).toEqual([2, 4, 6, 8]);
     expect(p.puestos.map((q) => q.color)).toEqual(["agua", "gel"]);
-    expect(p.leyenda).toMatchObject({ puestos: ["agua", "gel"], hitos: true });
+    expect(p.leyenda).toMatchObject({ puestos: ["agua", "gel"], hitos: true, cadaKm: 2 });
+    // Un puesto en el km 4: su gota ya dice el km, el hito no va (QA 6-dic: el «15» salía dos veces).
+    const conPuesto = planoParaPintar(entrada({ distancia_km: 10, puestos: [{ km: 4, clases: ["agua"] }] })).hitos.map((h) => h.km);
+    expect(conPuesto).toContain(2);
+    expect(conPuesto).not.toContain(4);
     // Cuatro vueltas de 10 km: el hito de la vuelta y los puestos del mismo sitio, uno (manda el gel).
     const v = planoParaPintar(entrada({ distancia_km: 40, vueltas: 4, puestos: [{ km: 2.5, clases: ["agua"] }, { km: 12.5, clases: ["gel"] }] }));
-    expect(v.hitos.map((h) => h.km)).toEqual([5]);
+    expect(v.hitos.map((h) => h.km)).toEqual([2, 4, 6, 8]);
     expect(v.puestos).toHaveLength(1);
     expect(v.puestos[0]!.color).toBe("gel");
     expect(v.nota).toContain("se da 4 veces");

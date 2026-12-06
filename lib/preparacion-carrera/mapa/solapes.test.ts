@@ -150,7 +150,7 @@ describe("capaDelRitmo: los tramos del ritmo encima de la línea", () => {
     const cajas = capa.etiquetas.map((e) => e.caja);
     const toca = (a: CajaDeEtiqueta, b: CajaDeEtiqueta) => a.x < b.x + b.ancho && b.x < a.x + a.ancho && a.y < b.y + b.alto && b.y < a.y + a.alto;
     for (let i = 0; i < cajas.length; i++) for (let j = i + 1; j < cajas.length; j++) expect(toca(cajas[i]!, cajas[j]!), `${i} y ${j}`).toBe(false);
-    const ya = [...plano!.extremos.map((e) => e.caja), ...plano!.extremos.map((e) => ({ x: e.x - 12, y: e.y - 12, ancho: 24, alto: 24 })), ...plano!.hitos.map((h) => ({ x: h.ex - 19, y: h.ey - 19, ancho: 38, alto: 38 }))];
+    const ya = [...plano!.extremos.map((e) => e.caja), ...plano!.extremos.map((e) => ({ x: e.x - 12, y: e.y - 12, ancho: 24, alto: 24 })), ...plano!.hitos.map((h) => h.caja)];
     for (const c of cajas) for (const o of ya) expect(toca(c, o)).toBe(false);
     // Con varias vueltas, no (los tramos se superpondrían): el mapa sale como siempre.
     expect(capaDelRitmo({ ...plano!, vueltas: 2 }, tramos)).toBeNull();
@@ -172,5 +172,5 @@ describe("capaDelRitmo: los tramos del ritmo encima de la línea", () => {
     expect(capa.etiquetas[0]!.caja).toEqual(e);
     expect(capa.nombres).not.toContainEqual(barrio);
     expect(capa.letra).toBeGreaterThanOrEqual(22);
-  });
+  }, 30_000); // como el de arriba: dos capas de doce etiquetas; con la suite entera en paralelo pasa de 5 s
 });

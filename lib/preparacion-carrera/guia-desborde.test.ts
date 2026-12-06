@@ -140,7 +140,7 @@ describe("ninguna hoja de la guía desborda (con el pintor de verdad, en Chromiu
         // Con los mapas de los alrededores puestos (un PNG cualquiera: el alto lo fija la hoja), que es cuando más ocupan.
         await pagina.setContent(htmlDeLaGuia({ guia, formato, mapas: { alrededores: PNG, compra: PNG }, marcaDePrueba: null, atribucionDelTiempo: null }, recursos), { waitUntil: "load" });
         await pagina.evaluate(() => document.fonts.ready);
-        expect(await pagina.locator('.hoja[data-hoja="recorrido"] .mapa-tramo svg').count()).toBe(1);
+        expect(await pagina.locator('.hoja[data-hoja="recorrido"] .mapa-tramo svg[role="img"]').count()).toBe(1);
         // La hoja del ritmo por tramos, con su gráfica y la tabla entera.
         expect(await pagina.locator('.hoja[data-hoja="ritmo"] [data-grafica="ritmo"] tbody tr').count()).toBe(PARAMETROS_POR_DEFECTO.RD.tramos_max.valor);
         // El mapa de los alrededores y la lista de sus números, en la misma hoja (en móvil, dos hojas con su mapa cada una).

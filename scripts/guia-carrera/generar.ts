@@ -254,7 +254,8 @@ async function main(): Promise<void> {
   console.log(`  · presentada por: ${entrenador.nombre ?? "(sin nombre)"}${deDonde && entrenador.nombre ? ` (${deDonde})` : ""}`);
   if (!entrenador.whatsapp && !entrenador.correo) console.log("  · sin --whatsapp ni --correo: el cierre no lleva botón de contacto");
   const ruta = arg("gpx") ? leerGpxOficial(resolve(arg("gpx")!)) : null;
-  const delCatalogo = informe ? await loDelCatalogo(foto.clave, foto.edicion) : { altimetria: null, mapaBase: null };
+  // Con --informe o --catalogo, la altimetría y la base de los mapas del catálogo (solo SELECT); con --fichero, no hay base.
+  const delCatalogo = informe || catalogo ? await loDelCatalogo(foto.clave, foto.edicion) : { altimetria: null, mapaBase: null };
   const altimetria = arg("altimetria") ? altimetriaDeLaPasada(resolve(arg("altimetria")!), foto.clave) : delCatalogo.altimetria;
   const mapaBase = arg("mapa") ? mapaDeLaPasada(resolve(arg("mapa")!), foto.clave) : delCatalogo.mapaBase;
   console.log(`  · perfil de desnivel: ${ruta ? "el --gpx" : altimetria ? Object.keys(altimetria).join(" y ") : "no hay"}`);
