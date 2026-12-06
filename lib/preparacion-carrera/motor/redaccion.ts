@@ -34,7 +34,7 @@ import { z } from "zod";
 import { textoDelCalentamiento } from "../calentamiento";
 import { disciplinaDe, distanciaDeLaCarrera } from "../disciplina-y-distancia";
 import { recuentoDePuestos, type RecuentoDePuestos, type TramoDeAvituallamientos } from "../estrategia-avituallamientos";
-import { textoDelPlanB } from "../estrategia-de-ritmo";
+import { lineaDelAjustePorCalor, TEXTO_DEL_FRIO, textoDelPlanB, textoDelReparto } from "../estrategia-de-ritmo";
 import { ponerMarcadores, validarTextoDeIa, MARCADOR, type ContextoDelValidador } from "../frases-prohibidas";
 import { esLlana, terrenoDeLaCarrera } from "../guia-terreno";
 import { MAX_FRASES, type TextosDeLaGuia } from "../guia-textos";
@@ -55,6 +55,7 @@ import type {
 import { altimetriaDe } from "../perfil/altimetria";
 import type { PlanDelInforme } from "../plan";
 import { tomasParaLaIA } from "../tomas";
+import { hayCalorEnCarrera } from "../reglas";
 import { clavesConIa, definicionDe, seccionesDelAlcance, SEPARADOR_DE_PIEZAS, tituloDe, type Alcance, type ClaveDeSeccion } from "./secciones";
 
 /* ── La IA, inyectada (independiente del proveedor) ──────────────────────── */
@@ -837,21 +838,15 @@ function piezasDelInforme(plan: PlanDelInforme, carrera: CarreraDeLasPiezas): Re
   const r = plan.ritmo;
   if (r.aplica && m.ritmo && m.tiempo_previsto) {
     t.gestion.push(`${r.origen === "marca" ? "Por tu marca reciente" : "Por tu objetivo"}: ${m.tiempo_previsto} (${m.ritmo}).${r.incertidumbre_min ? ` En maratón cualquier predicción falla ${m.incertidumbre} o más.` : ""}`);
-    t.gestion.push(
-      plan.ritmo_por_tramos?.aplica && !plan.ritmo_por_tramos.llano
-        ? "Reparte el esfuerzo parejo, no el ritmo: tu plan de ritmo va más lento donde sube o el viento pega de cara y más rápido donde baja o empuja."
-        : "Primera mitad no más rápida que tu ritmo; reparte parejo.",
-    );
+    t.gestion.push(textoDelReparto(!!plan.ritmo_por_tramos?.aplica && !plan.ritmo_por_tramos.llano));
     if (r.frenazo_tipico_pct) t.gestion.push(`En maratón popular la segunda mitad suele salir un ${coma(r.frenazo_tipico_pct.min, 1)}–${coma(r.frenazo_tipico_pct.max, 1)} % más lenta: salir rápido lo agrava.`);
     if (r.objetivo_mas_rapido_que_la_marca) t.gestion.push("Tu objetivo es más rápido que lo que da tu marca: háblalo con tu entrenador antes de salir a por él.");
     if (r.objetivo_mas_lento_que_la_marca) t.gestion.push("Tu objetivo es más lento de lo que indica tu marca reciente: el plan va a tu objetivo.");
     if (plan.tirada_larga?.corta) t.gestion.push(lineaDeLaTiradaLarga(plan.tirada_larga, r));
-    if (r.ajuste_calor)
-      t.gestion.push(
-        r.origen === "objetivo"
-          ? `Calor previsto: lo esperable es ir un ${fmtRango(r.ajuste_calor.pct, "%", 1)} más lento que tu objetivo; en populares puede ser más. Si aprieta, el plan B.`
-          : `Calor previsto: tu meta ya va un ${fmtRango(r.ajuste_calor.pct, "%", 1)} más lenta; en populares puede ser más.`,
-      );
+    // El calor, solo con calor en la ventana de carrera (pc-reglas-1.6, la media de Sevilla con 6–14 °C).
+    const calor = lineaDelAjustePorCalor(r, hayCalorEnCarrera(plan.tiempo_en_carrera));
+    if (calor) t.gestion.push(calor);
+    if (plan.tiempo_en_carrera?.frio && !plan.calentamiento?.condiciones.includes("CX3")) t.gestion.push(TEXTO_DEL_FRIO);
     const cada = plan.pasos?.find((p) => p.tipo === "km")?.km;
     if ((plan.pasos?.length ?? 0) > 1) t.gestion.push(`Lleva tus pasos${cada ? ` de cada ${coma(cada, 1)} km` : ""} y de la media: mira el reloj en cada uno, no en cada zancada.`);
     // El plan B (R8): una frase por clave, un sitio (`textoDelPlanB`).
@@ -871,7 +866,9 @@ function piezasDelInforme(plan: PlanDelInforme, carrera: CarreraDeLasPiezas): Re
   if (plan.calentamiento) t.gestion.push(textoDelCalentamiento(plan.calentamiento));
 
   // El tiempo
-  if (plan.clima.origen === "prevision") t.tiempo.push("Previsión para el día de la carrera: puede cambiar todavía; sigue las banderas de la organización.");
+  // Las banderas, solo con calor (pc-reglas-1.6).
+  if (plan.clima.origen === "prevision")
+    t.tiempo.push(hayCalorEnCarrera(plan.tiempo_en_carrera) ? "Previsión para el día de la carrera: puede cambiar todavía; sigue las banderas de la organización." : "Previsión para el día de la carrera: puede cambiar todavía.");
   else if (plan.clima.origen === "tipico")
     t.tiempo.push(`Lo típico del mes en la sede, no una previsión${plan.clima.dias_hasta_la_prevision ? `: el informe se rehace con la previsión real a D-7` : ""}.`);
   else t.tiempo.push("No tenemos el tiempo típico de esta sede; el informe se rehace con la previsión real a D-7.");

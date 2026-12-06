@@ -152,11 +152,13 @@ function Dibujo({ plan, pasos = [], puestos = [], tomas = [], generica = false, 
   const T = plan.objetivo_s ?? 0;
   const medio = total > 0 ? T / total : 0;
   const { W, der, letra } = M;
-  // En la guía la etiqueta del medio es la palabra «medio» (no un ritmo): el margen, lo que ocupa.
-  const izq = generica ? Math.max(M.izq, Math.ceil(letra * 3.6)) : M.izq;
-  const x = (k: number) => izq + (k / total) * (W - izq - der);
   // Las filas: ritmo, viento, perfil, km y horas.
   const conViento = plan.tramos.some((t) => t.viento !== null);
+  // En la guía la etiqueta del medio es la palabra «medio» (no un ritmo): el margen, lo que ocupa.
+  // Con viento, su rótulo «viento» entero a la izquierda de su banda (Nexo a 412 px, 6-dic: se cortaba la «v»).
+  const izqBase = generica ? Math.max(M.izq, Math.ceil(letra * 3.6)) : M.izq;
+  const izq = conViento ? Math.max(izqBase, Math.ceil(anchoDelTexto("viento", letra) * 0.87) + 6) : izqBase;
+  const x = (k: number) => izq + (k / total) * (W - izq - der);
   const conHoras = !generica && pasos.some((p) => p.hora);
 
   // El ritmo: en s/km (personal) o en % sobre el medio (guía). Más rápido, más arriba.

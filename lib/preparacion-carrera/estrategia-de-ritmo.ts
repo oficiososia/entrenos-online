@@ -9,8 +9,12 @@
  *     con el tiempo de carrera en rango (el extremo rápido y el lento, a ritmo
  *     parejo) y la hora del día desde SU salida (la de su oleada, `plan.salida`);
  *   · EL PLAN B (`planBDelRitmo`): si se sale rápido (el paso del km de control),
- *     si hace más calor del previsto, el muro de la maratón y el estómago. Claves
- *     fijas; la frase de cada una la da `textoDelPlanB` (un sitio).
+ *     si hace más calor del previsto (solo con calor en la ventana de carrera,
+ *     pc-reglas-1.6), el muro de la maratón y el estómago. Claves fijas; la frase
+ *     de cada una la da `textoDelPlanB` (un sitio);
+ *   · las otras frases del ritmo que se pintan aparte (`pintar-ritmo.ts`) y que la
+ *     redacción dice igual: el reparto (`textoDelReparto`), el frío en la salida
+ *     (`TEXTO_DEL_FRIO`) y la línea del ajuste por calor (`lineaDelAjustePorCalor`).
  * Los pasos salen del PLAN DE RITMO (`plan-de-ritmo.ts`: la meta repartida por el desnivel
  * y el viento a su paso, `tiempoEnElKm`); sin él (triatlón o versiones de antes), a ritmo
  * parejo. El rango de cada paso es el de la meta (± `R7.banda_objetivo_s`) en proporción.
@@ -69,14 +73,15 @@ export interface PlanB extends Traza {
   muro_desde_km: number | null;
 }
 
-export function planBDelRitmo(ritmo: RitmoDeCarrera, pasos: readonly PasoDelRitmo[], P: Parametros, o: { maraton: boolean; tomas: boolean }): PlanB | null {
+/** `calor`: hay calor en la ventana de carrera (`hayCalorEnCarrera`, pc-reglas-1.6); sin él, el plan B no habla de calor ni de banderas. */
+export function planBDelRitmo(ritmo: RitmoDeCarrera, pasos: readonly PasoDelRitmo[], P: Parametros, o: { maraton: boolean; tomas: boolean; calor: boolean }): PlanB | null {
   if (!ritmo.aplica || pasos.length === 0) return null;
   const R = P.R8;
   const objetivo = R.plan_b_control_km.valor;
   const control = pasos.filter((p) => p.tipo !== "meta").sort((a, b) => Math.abs(a.km - objetivo) - Math.abs(b.km - objetivo))[0] ?? null;
   const claves: ClaveDelPlanB[] = [];
   if (control) claves.push("salida_rapida");
-  claves.push("calor");
+  if (o.calor) claves.push("calor");
   if (o.maraton) claves.push("muro");
   if (o.tomas) claves.push("estomago");
   return {
@@ -106,6 +111,39 @@ export function textoDelPlanB(clave: ClaveDelPlanB, b: Pick<PlanB, "control" | "
       return "Si el estómago protesta, separa más las tomas y tómalas con agua; no añadas nada que no hayas probado.";
   }
 }
+
+/* ── Las otras frases del ritmo (un sitio: la redacción y el pintor) ──────── */
+
+/** El reparto: parejo; con el plan por tramos (no llano), el esfuerzo parejo, no el ritmo. */
+export function textoDelReparto(porTramos: boolean): string {
+  return porTramos
+    ? "Reparte el esfuerzo parejo, no el ritmo: tu plan de ritmo va más lento donde sube o el viento pega de cara y más rápido donde baja o empuja."
+    : "Primera mitad no más rápida que tu ritmo; reparte parejo.";
+}
+
+/** Con frío en la salida (`TiempoEnCarrera.frio`), lo que ya dice CX3 (calentamiento-precarrera.md §7.3), sin la espera. */
+export const TEXTO_DEL_FRIO = "Frío en la salida: ropa de abrigo que puedas tirar hasta la salida.";
+
+/**
+ * La línea del ajuste por calor de R7 (pc-reglas-1.6): «Calor previsto» SOLO con calor en la
+ * ventana de carrera (`hayCalorEnCarrera`). Sin él, con objetivo, nada (el ajuste es de décimas y
+ * su meta no se mueve); con la marca, la meta ya va más lenta y se dice, sin hablar de calor.
+ */
+export function lineaDelAjustePorCalor(r: Pick<RitmoDeCarrera, "ajuste_calor" | "origen">, calor: boolean): string | null {
+  if (!r.ajuste_calor) return null;
+  const pct = fmtPct(r.ajuste_calor.pct);
+  if (calor)
+    return r.origen === "objetivo"
+      ? `Calor previsto: lo esperable es ir un ${pct} más lento que tu objetivo; en populares puede ser más. Si aprieta, el plan B.`
+      : `Calor previsto: tu meta ya va un ${pct} más lenta; en populares puede ser más.`;
+  return r.origen === "marca" ? `Tu meta ya cuenta con la previsión del tiempo: va un ${pct} más lenta.` : null;
+}
+
+/** «0,5–0,6 %» (como mucho un decimal; iguales, uno: `fmtRango` de informe.ts, sin importarlo). */
+const fmtPct = (r: { min: number; max: number }) => {
+  const c = (x: number) => x.toLocaleString("es-ES", { minimumFractionDigits: 0, maximumFractionDigits: 1 });
+  return fmtEntre(c(r.min), c(r.max), "%");
+};
 
 /** «28:10–29:25» → para la tabla: el tiempo de un paso en rango; la meta, como el tiempo final («2:59–3:01», `fmtTiempoFinal`). */
 export const fmtTiempoDelPaso = (p: Pick<PasoDelRitmo, "tiempo_s" | "tipo">): string =>

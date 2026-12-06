@@ -18,7 +18,9 @@
  * `lib/preparacion-carrera/linea-del-dia-d.ts`). «Alrededores» viene del
  * informe de Nexo que se retiró (`BloqueEntorno`, 6-dic): mismas tablas y
  * textos, con los del papel (`tomas-tabla`) y sus celdas etiquetadas
- * (`data-etiqueta`) para apilarse en estrecho.
+ * (`data-etiqueta`) para apilarse en estrecho. «Tu plan de ritmo» sobre su gráfica
+ * (`RitmoEnCifras`, 6-dic): las cifras grandes, los pasos, las pautas y el plan B, de
+ * `lib/preparacion-carrera/pintar-ritmo.ts`.
  */
 import type { ReactNode } from "react";
 import {
@@ -27,12 +29,19 @@ import {
   Clock,
   CupSoda,
   Droplet,
+  FastForward,
+  Flag,
+  Footprints,
   MapPin,
   Mountain,
   Package,
   Repeat,
   Route,
+  Scale,
+  Snowflake,
+  TriangleAlert,
   Users,
+  Utensils,
   Zap,
   type LucideIcon,
 } from "lucide-react";
@@ -62,6 +71,7 @@ import {
   type LugarDelEntorno,
 } from "@/lib/preparacion-carrera/entorno-del-informe";
 import { columnasDeLosDias } from "@/lib/preparacion-carrera/hotel/hotel-del-informe";
+import type { ClaveDePauta, RitmoParaPintar } from "@/lib/preparacion-carrera/pintar-ritmo";
 import { textoDeApertura } from "@/lib/preparacion-carrera/pintar-tomas";
 
 import { EnlaceAlMapa } from "./enlace-al-mapa";
@@ -614,5 +624,116 @@ export function Alrededores({
         <a href={URL_ATRIBUCION_OSM}>{ATRIBUCION_OSM}</a> · distancias en línea recta
       </p>
     </div>
+  );
+}
+
+const ICONO_DE_PAUTA: Record<ClaveDePauta, LucideIcon> = {
+  reparto: Scale,
+  rapido: FastForward,
+  frio: Snowflake,
+  estomago: Utensils,
+  calentamiento: Footprints,
+};
+
+/**
+ * «Tu plan de ritmo» en cifras (6-dic): arriba, la meta, el ritmo medio y la llegada en
+ * grande; debajo, los pasos (el aviso del km de control, en su fila), las pautas con su
+ * icono y, si aplica, el plan B. Todo de `ritmoParaPintar` (pintar-ritmo.ts).
+ */
+export function RitmoEnCifras({ ritmo }: { ritmo: RitmoParaPintar }) {
+  const { cifras, pasos, conHora, pautas, contingencias } = ritmo;
+  const columnas = conHora ? 3 : 2;
+  return (
+    <>
+      {cifras.length > 0 ? (
+        <dl className="ritmo-marcador" data-bloque="ritmo-cifras" style={{ gridTemplateColumns: `repeat(${cifras.length}, minmax(0, 1fr))` }}>
+          {cifras.map((c) => (
+            <div key={c.clave} className="ritmo-cifra" data-cifra-ritmo={c.clave}>
+              <dt>{c.dato}</dt>
+              <dd>
+                <strong>
+                  {c.valor}
+                  {c.unidad ? <small> {c.unidad}</small> : null}
+                </strong>
+                {c.pie ? <span>{c.pie}</span> : null}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      ) : null}
+      {pasos.length > 0 || pautas.length > 0 ? (
+        <section className="bloque-plan ritmo-hoja" aria-label="Tus pasos y tus pautas" data-bloque="pasos">
+          {pasos.length > 0 ? (
+            <table className="tomas-tabla pasos-tabla">
+              <thead>
+                <tr>
+                  <th scope="col">Paso</th>
+                  <th scope="col" className="tomas-num">
+                    Tiempo de carrera
+                  </th>
+                  {conHora ? (
+                    <th scope="col" className="tomas-num">
+                      Hora
+                    </th>
+                  ) : null}
+                </tr>
+              </thead>
+              <tbody>
+                {pasos.flatMap((p) => {
+                  const fila = (
+                    <tr key={p.km} className={[p.tipo === "km" ? "" : "en-puesto", p.control ? "con-control" : ""].filter(Boolean).join(" ") || undefined} data-paso={p.tipo}>
+                      <td>{p.etiqueta}</td>
+                      <td className="tomas-num">{p.tiempo}</td>
+                      {conHora ? <td className="tomas-num">{p.hora ?? "—"}</td> : null}
+                    </tr>
+                  );
+                  return p.control
+                    ? [
+                        fila,
+                        <tr key={`${p.km}-control`} className="pasos-control">
+                          <td colSpan={columnas}>
+                            <Flag size={12} strokeWidth={2.5} /> {p.control}
+                          </td>
+                        </tr>,
+                      ]
+                    : [fila];
+                })}
+              </tbody>
+            </table>
+          ) : null}
+          {pautas.length > 0 ? (
+            <ul className="ritmo-pautas" data-bloque="pautas-del-ritmo">
+              {pautas.map((p) => {
+                const I = ICONO_DE_PAUTA[p.clave];
+                return (
+                  <li key={p.clave} data-pauta={p.clave}>
+                    <I size={16} strokeWidth={2.25} />
+                    <span>
+                      <strong>{p.titulo}</strong> {p.texto}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          ) : null}
+          {contingencias.length > 0 ? (
+            <div className="ritmo-plan-b" data-bloque="plan-b">
+              <p className="ritmo-plan-b-titulo">
+                <TriangleAlert size={15} strokeWidth={2.25} /> Plan B
+              </p>
+              {contingencias.length === 1 ? (
+                <p>{contingencias[0]}</p>
+              ) : (
+                <ul>
+                  {contingencias.map((t) => (
+                    <li key={t}>{t}</li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          ) : null}
+        </section>
+      ) : null}
+    </>
   );
 }

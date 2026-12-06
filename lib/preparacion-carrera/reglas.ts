@@ -67,8 +67,12 @@ import RACIONES from "./raciones-de-hidratos.json";
  * como antes) y R2 dice cuántas semanas hacen falta para llegar a la banda entera, y si da
  * tiempo; R8 avisa cuando su sesión más larga se queda corta para el tiempo previsto
  * (`R8.tirada_larga_min_pct`): solo el aviso, el plan de ritmo no se mueve.
+ * 1.6 (6-dic: la media de Sevilla con 6–14 °C decía «Calor previsto» y hablaba de banderas): el
+ * plan habla de calor (la línea del ajuste, el plan B del calor) solo desde la banda MODERADA de
+ * H1 en la ventana de carrera (`tiempoEnCarrera`, `plan.tiempo_en_carrera`); con frío en la
+ * salida (`CA.frio_aire_c`), la línea del frío. Ningún umbral nuevo: los de H1 y CA.
  */
-export const REGLAS_VERSION = "pc-reglas-1.5";
+export const REGLAS_VERSION = "pc-reglas-1.6";
 
 /* ── Grados y parámetros ─────────────────────────────────────────────────── */
 
@@ -1403,22 +1407,57 @@ export interface BandaConTraza extends BandaDelInforme, Traza {
   indice: "wbgt" | "aire_max" | null;
 }
 
+/**
+ * EL CALOR EN LA VENTANA DE CARRERA, en UN sitio (las bandas de H1): con el WBGT previsto (su
+ * máximo en la ventana, `prevision-de-la-sede.ts`) o, sin él, la máxima típica del aire. Null
+ * sin clima. Lo usan la bebida (H1) y `tiempoEnCarrera` (si se habla de calor y de banderas).
+ */
+function bandaDelCalor(clima: ClimaDelInforme | null, P: Parametros): ({ banda: Banda; indice: "wbgt" | "aire_max" } & Traza) | null {
+  const R = P.H1;
+  if (clima?.wbgt_c != null) {
+    const w = clima.wbgt_c;
+    const banda: Banda = w >= R.wbgt_alta_c.valor ? "alta" : w >= R.wbgt_moderada_c.valor ? "moderada" : "baja";
+    return { banda, indice: "wbgt", ...traza("H1", R.wbgt_moderada_c, R.wbgt_alta_c) };
+  }
+  if (clima?.aire_max_c != null) {
+    const a = clima.aire_max_c;
+    const banda: Banda = a >= R.aire_max_alta_c.valor ? "alta" : a >= R.aire_max_moderada_c.valor ? "moderada" : "baja";
+    return { banda, indice: "aire_max", ...traza("H1", R.aire_max_moderada_c, R.aire_max_alta_c) };
+  }
+  return null;
+}
+
 export function bandaDeBebida(T: number | null, clima: ClimaDelInforme | null, P: Parametros): BandaConTraza {
   const R = P.H1;
   if (T !== null && T < R.duracion_min_min.valor) return { banda: null, motivo: "menos_de_60_min", indice: null, ...traza("H1", R.duracion_min_min) };
   if (T === null || !clima) return { banda: null, motivo: "sin_datos", indice: null, ...traza("H1", R.duracion_min_min) };
-  if (clima.wbgt_c !== null) {
-    const w = clima.wbgt_c;
-    const banda: Banda = w >= R.wbgt_alta_c.valor ? "alta" : w >= R.wbgt_moderada_c.valor ? "moderada" : "baja";
-    return { banda, motivo: null, indice: "wbgt", ...traza("H1", R.wbgt_moderada_c, R.wbgt_alta_c) };
-  }
-  if (clima.aire_max_c !== null) {
-    const a = clima.aire_max_c;
-    const banda: Banda = a >= R.aire_max_alta_c.valor ? "alta" : a >= R.aire_max_moderada_c.valor ? "moderada" : "baja";
-    return { banda, motivo: null, indice: "aire_max", ...traza("H1", R.aire_max_moderada_c, R.aire_max_alta_c) };
-  }
+  const c = bandaDelCalor(clima, P);
+  if (c) return { motivo: null, ...c };
   return { banda: null, motivo: "sin_datos", indice: null, ...traza("H1", R.duracion_min_min) };
 }
+
+/**
+ * EL TIEMPO EN LA VENTANA DE CARRERA para «Tu plan de ritmo» (pc-reglas-1.6, 6-dic: la media de
+ * Sevilla, con 6–14 °C, decía «Calor previsto» y hablaba de banderas). `calor`: la banda de H1
+ * (la misma de la bebida, sin el corte de la duración: un 10K con calor también lo lleva); el
+ * plan solo habla de calor, del plan B del calor y de banderas desde la MODERADA
+ * (`hayCalorEnCarrera`). `frio`: la mínima del aire a `CA.frio_aire_c` o menos (el mismo frío
+ * del calentamiento, CX3). Sin clima, ni calor ni frío.
+ */
+export interface TiempoEnCarrera extends Traza {
+  calor: Banda | null;
+  frio: boolean;
+}
+
+export function tiempoEnCarrera(clima: ClimaDelInforme | null, P: Parametros): TiempoEnCarrera {
+  const c = bandaDelCalor(clima, P);
+  const frio = clima?.aire_min_c != null && clima.aire_min_c <= P.CA.frio_aire_c.valor;
+  const usados: Array<Parametro<unknown>> = [...(c?.indice === "aire_max" ? [P.H1.aire_max_moderada_c, P.H1.aire_max_alta_c] : [P.H1.wbgt_moderada_c, P.H1.wbgt_alta_c]), P.CA.frio_aire_c];
+  return { calor: c?.banda ?? null, frio, ...traza("H1", ...usados) };
+}
+
+/** ¿Se habla de calor en la carrera? Desde la banda moderada de H1. */
+export const hayCalorEnCarrera = (t: Pick<TiempoEnCarrera, "calor"> | null | undefined): boolean => t?.calor === "moderada" || t?.calor === "alta";
 
 /** Sodio: «al gusto» (baja) salvo en el cuadrante estrecho, sesión larga con bebida moderada o alta. */
 export function bandaDeSodio(T: number | null, bebida: BandaConTraza, P: Parametros): BandaConTraza {

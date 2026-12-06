@@ -35,6 +35,7 @@ import {
   duracionPrevista,
   entrenarElIntestino,
   ES_TRIATLON,
+  hayCalorEnCarrera,
   hidratosEnCarrera,
   METROS_DE_CARRERA,
   METROS_DE_LA_MARCA,
@@ -42,6 +43,7 @@ import {
   REGLAS_VERSION,
   ritmoDeCarrera,
   sumarDias,
+  tiempoEnCarrera,
   tiradaLarga,
   type AclimatacionAlCalor,
   type Afinamiento,
@@ -59,6 +61,7 @@ import {
   type HidratosEnCarrera,
   type IdDeRegla,
   type RitmoDeCarrera,
+  type TiempoEnCarrera,
   type TiradaLarga,
 } from "./reglas";
 import { calentamientoDelPlan, type Calentamiento } from "./calentamiento";
@@ -156,6 +159,8 @@ export interface PlanDelInforme {
   despues_de_meta?: DespuesDeMeta;
   /** Su sesión más larga contra el tiempo previsto (R8, pc-reglas-1.5): solo un aviso. Las versiones de antes no lo traen. */
   tirada_larga?: TiradaLarga;
+  /** El calor y el frío en la ventana de carrera (pc-reglas-1.6): si se habla de calor y de frío en el ritmo. Las versiones de antes no lo traen. */
+  tiempo_en_carrera?: TiempoEnCarrera;
 }
 
 /**
@@ -263,7 +268,8 @@ export function planDelInforme(e: EntradaDeLasReglas, productos: Record<string, 
   const tomas = tomasDelPlan(e, T, hidratos, ritmo, cafeDeR11, P, ritmo_por_tramos);
   const cafe = cafeinaConLasTomas(cafeDeR11, tomas, e.productos ?? []);
   const pasos = pasosDelRitmo(ritmo, ritmo_por_tramos, salida.hora, P);
-  const plan_b = planBDelRitmo(ritmo, pasos, P, { maraton: d === "marathon", tomas: tomas.estado === "plan" });
+  const tiempo_en_carrera = tiempoEnCarrera(e.clima, P);
+  const plan_b = planBDelRitmo(ritmo, pasos, P, { maraton: d === "marathon", tomas: tomas.estado === "plan", calor: hayCalorEnCarrera(tiempo_en_carrera) });
   const calentamiento = calentamientoDelPlan(e, P, { calor: bebida.banda === "alta", espera_larga: salida.oleadas.length > 1 });
 
   const plan: PlanDelInforme = {
@@ -296,6 +302,7 @@ export function planDelInforme(e: EntradaDeLasReglas, productos: Record<string, 
     calentamiento,
     despues_de_meta,
     tirada_larga,
+    tiempo_en_carrera,
   };
   plan.calendario = calendarioDelPlan(plan, e.fecha);
   plan.avisos = avisosDelPlan(plan, e);

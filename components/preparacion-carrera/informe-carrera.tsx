@@ -69,7 +69,8 @@
  *    contenido en `div.cuerpo`.
  *  · `data-bloque`: acciones · indice · antes-de-usar · privacidad-del-externo · pie (portada) ·
  *    nota · resumen (las cifras de arriba) · cifras (las de cada sección) · bebida · ficha ·
- *    tiempo · horas · luz · mapas · plan-de-ritmo · pasos · plan-b · avituallamientos (una por
+ *    tiempo · horas · luz · mapas · ritmo-cifras · pasos (con pautas-del-ritmo y plan-b) ·
+ *    plan-de-ritmo (la gráfica, «Tramo a tramo») · avituallamientos (una por
  *    tramo, `data-tramo`) · carga (`#carga-comida-a-comida`) · por-kilos · tomas · calendario ·
  *    dorsal · logistica · hotel · material · normas · manana · dia-d · despues-de-meta ·
  *    alrededores (sus tablas con `data-tabla` = dormir · comprar · salud · dia-antes · que-ver) ·
@@ -115,12 +116,6 @@ import {
   type EntornoDelInforme,
 } from "@/lib/preparacion-carrera/entorno-del-informe";
 import { puestosDeAguaDe } from "@/lib/preparacion-carrera/estrategia-avituallamientos";
-import {
-  etiquetaDelPaso,
-  fmtHoraDelPaso,
-  fmtTiempoDelPaso,
-  textoDelPlanB,
-} from "@/lib/preparacion-carrera/estrategia-de-ritmo";
 import type { DatoDePortada } from "@/lib/preparacion-carrera/dato-de-portada";
 import { filasDeCifras, type FilaDeCifra } from "@/lib/preparacion-carrera/filas-de-cifras";
 import { fotosDeLaCarrera, type FotoDeLaGuia } from "@/lib/preparacion-carrera/fotos-de-la-guia";
@@ -184,6 +179,7 @@ import {
   codigoCortoDelInforme,
   recuadroDePrivacidadDelExterno,
 } from "@/lib/preparacion-carrera/pintar-aviso-del-externo";
+import { prosaDelRitmoSinLoPintado, ritmoParaPintar } from "@/lib/preparacion-carrera/pintar-ritmo";
 import {
   avisosDeLaCafeina,
   avisosDeNoLlega,
@@ -230,6 +226,7 @@ import {
   LineaDeTiempo,
   LogoNexo,
   PortadaDeCarrera,
+  RitmoEnCifras,
   TablaDeAvituallamientos,
   TablaDeHoras,
   type FilaPintadaDeLaLinea,
@@ -1363,100 +1360,37 @@ function CargaYComidaPrevia({ plan, fecha, calculadora = null }: { plan: PlanDel
 }
 
 /**
- * «Ritmo y estrategia»: los pasos (km, tiempo de carrera y hora del día desde SU
- * salida), el plan B y el calentamiento. Una frase que la prosa de la sección ya
- * dice tal cual (la de las reglas) no se repite debajo. Una función (no un componente):
- * sin nada que pintar da null y la sección sin texto no sale vacía.
+ * «Tu plan de ritmo» (6-dic, de muro de texto a cifras): las cifras grandes, los pasos con el
+ * aviso del km de control, las pautas y el plan B que aplica (`RitmoEnCifras`, de
+ * `ritmoParaPintar`), y debajo la gráfica «Tramo a tramo». La prosa de la sección ya va sin lo
+ * que esto pinta (`prosaDelRitmoSinLoPintado`). Sin ritmo (triatlón), el calentamiento en una
+ * nota si la prosa no lo dice. Una función (no un componente): sin nada que pintar da null y la
+ * sección sin texto no sale vacía.
  */
-function bloqueDelRitmo(plan: PlanDelInforme, prosa: string, avituallamientos: CifrasDelInforme["avituallamientos"]): ReactNode {
-  const pasos = plan.pasos ?? [];
-  const conHora = pasos.some((p) => p.hora);
-  const planB = plan.plan_b
-    ? plan.plan_b.claves
-        .map((k) => textoDelPlanB(k, plan.plan_b!))
-        .filter((t) => !prosa.includes(t))
-    : [];
-  const calentamiento = plan.calentamiento
-    ? textoDelCalentamiento(plan.calentamiento)
-    : null;
-  const conCalentamiento =
-    calentamiento && !prosa.includes(calentamiento) ? calentamiento : null;
+function bloqueDelRitmo(plan: PlanDelInforme, prosa: string, avituallamientos: CifrasDelInforme["avituallamientos"], clima: CifrasDelInforme["clima"]): ReactNode {
+  const ritmo = ritmoParaPintar(plan, clima ?? null);
+  const calentamiento = !ritmo && plan.calentamiento ? textoDelCalentamiento(plan.calentamiento) : null;
+  const conCalentamiento = calentamiento && !prosa.includes(calentamiento) ? calentamiento : null;
   const grafica = plan.ritmo_por_tramos?.aplica ? plan.ritmo_por_tramos : null;
-  if (!grafica && pasos.length === 0 && planB.length === 0 && !conCalentamiento)
-    return null;
+  if (!grafica && !ritmo && !conCalentamiento) return null;
   return (
     <>
+      {ritmo ? <RitmoEnCifras ritmo={ritmo} /> : null}
       {grafica ? (
         <section
           className="bloque-plan"
-          aria-label="Tu plan de ritmo"
+          aria-label="Tramo a tramo"
           data-bloque="plan-de-ritmo"
         >
           <h3 className="bloque-plan-titulo">
-            <Gauge size={17} strokeWidth={2.25} /> Tu plan de ritmo
+            <Gauge size={17} strokeWidth={2.25} /> Tramo a tramo
           </h3>
           <GraficaDelRitmo
             plan={grafica}
-            pasos={pasos}
+            pasos={plan.pasos ?? []}
             puestos={puestosParaLaGrafica(avituallamientos)}
             tomas={tomasParaLaGrafica(plan.tomas)}
           />
-        </section>
-      ) : null}
-      {pasos.length > 0 ? (
-        <section
-          className="bloque-plan"
-          aria-label="Tus pasos"
-          data-bloque="pasos"
-        >
-          <h3 className="bloque-plan-titulo">
-            <Timer size={17} strokeWidth={2.25} /> Tus pasos
-          </h3>
-          <table className="tomas-tabla pasos-tabla">
-            <thead>
-              <tr>
-                <th scope="col">Paso</th>
-                <th scope="col" className="tomas-num">
-                  Tiempo de carrera
-                </th>
-                {conHora ? (
-                  <th scope="col" className="tomas-num">
-                    Hora
-                  </th>
-                ) : null}
-              </tr>
-            </thead>
-            <tbody>
-              {pasos.map((p) => (
-                <tr
-                  key={p.km}
-                  className={p.tipo === "km" ? undefined : "en-puesto"}
-                >
-                  <td>{etiquetaDelPaso(p)}</td>
-                  <td className="tomas-num">{fmtTiempoDelPaso(p)}</td>
-                  {conHora ? (
-                    <td className="tomas-num">{fmtHoraDelPaso(p) ?? "—"}</td>
-                  ) : null}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </section>
-      ) : null}
-      {planB.length > 0 ? (
-        <section
-          className="bloque-plan"
-          aria-label="Plan B"
-          data-bloque="plan-b"
-        >
-          <h3 className="bloque-plan-titulo">
-            <TriangleAlert size={17} strokeWidth={2.25} /> Plan B
-          </h3>
-          <ul className="plan-b">
-            {planB.map((t) => (
-              <li key={t}>{t}</li>
-            ))}
-          </ul>
         </section>
       ) : null}
       {conCalentamiento ? <p className="nota">{conCalentamiento}</p> : null}
@@ -1714,7 +1648,7 @@ export function InformeCarrera({
         const prosa = ve("gestion")
           ? (datos.secciones.find((s) => s.clave === "gestion")?.texto ?? "")
           : "";
-        return plan ? bloqueDelRitmo(plan, prosa, cifras.avituallamientos) : null;
+        return plan ? bloqueDelRitmo(plan, prosa, cifras.avituallamientos, cifras.clima) : null;
       }
       case "entorno":
         return datos.entorno && datos.entorno.lugares.length > 0 ? (
@@ -1762,7 +1696,8 @@ export function InformeCarrera({
     .filter((s) => s.clave !== "nota" && s.clave !== "resumen")
     .map((s) => ({
       s,
-      texto: ve(s.clave) ? s.texto : "",
+      // «Tu plan de ritmo»: sin las frases que su bloque ya pinta en cifras, tabla y pautas (6-dic).
+      texto: !ve(s.clave) ? "" : s.clave === "gestion" && plan ? prosaDelRitmoSinLoPintado(s.texto, plan, cifras.clima ?? null) : s.texto,
       extra:
         cifrasDe(s.clave).length > 0 || bloque(s.clave) ? (
           <>

@@ -236,10 +236,11 @@ describe("7 · el ritmo: pasos, plan B y calentamiento", () => {
     expect(pasos[0]!.hora).toEqual({ desde: "09:53", hasta: "09:54" });
   });
 
-  it("el plan B: salida rápida (con el paso del km 10), calor, muro y estómago; frases sin nada prohibido", () => {
+  it("el plan B: salida rápida (con el paso del km 10), muro y estómago (el calor, solo con calor en carrera: pc-reglas-1.6); frases sin nada prohibido", () => {
     const { plan } = cifrasDelInforme(datos());
     const b = plan.plan_b!;
-    expect(b).toMatchObject({ claves: [...CLAVES_DEL_PLAN_B], control: { km: 10 }, caida_s_km: 10, muro_desde_km: 30, regla: "R8" });
+    // Valencia en diciembre: sin estrés térmico en la ventana de carrera, sin plan B de calor.
+    expect(b).toMatchObject({ claves: CLAVES_DEL_PLAN_B.filter((k) => k !== "calor"), control: { km: 10 }, caida_s_km: 10, muro_desde_km: 30, regla: "R8" });
     expect(textoDelPlanB("salida_rapida", b)).toBe("Si pasas el km 10 antes de 56:39, vas más rápido que tu plan: afloja hasta tu rango y no intentes guardar tiempo para el final.");
     for (const k of CLAVES_DEL_PLAN_B) expect(buscarFrasesProhibidas(textoDelPlanB(k, b), { hayCarga: false, hayPrevision: false })).toEqual([]);
     expect(textos(personal())).toMatch(/Si pasas el km 10 antes de 56:39/);
@@ -269,7 +270,7 @@ describe("7 · el ritmo: pasos, plan B y calentamiento", () => {
   });
 
   it("RD tiene `rango_editable` en sus números (los coeficientes del polinomio, no) y la versión de las reglas sube", () => {
-    expect(REGLAS_VERSION).toBe("pc-reglas-1.5");
+    expect(REGLAS_VERSION).toBe("pc-reglas-1.6");
     for (const k of ["pendiente_tope", "factor_en_bajada", "umbral_pendiente_pct", "tramo_minimo_m", "suavizado_m", "tramos_max"] as const) {
       const p = P.RD[k];
       expect(p.rango_editable, k).toBeDefined();

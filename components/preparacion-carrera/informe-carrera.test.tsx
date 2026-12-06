@@ -26,6 +26,7 @@ import { posicionDeLectura, tituloDe } from "@/lib/preparacion-carrera/motor/sec
 import { CATALOGO_DE_MUESTRA, carreraConGeles, RESPUESTAS_CON_TOMAS } from "@/lib/preparacion-carrera/motor/tomas-de-muestra";
 import { COLORES_DE_POSITRON, encuadre } from "@/lib/preparacion-carrera/mapa/base";
 import { planoParaPintar } from "@/lib/preparacion-carrera/mapa/plano";
+import { ritmoParaPintar } from "@/lib/preparacion-carrera/pintar-ritmo";
 import type { LatLon as LatLonDelTest } from "@/lib/preparacion-carrera/mapa/trazado";
 import { codigoCortoDelInforme, recuadroDePrivacidadDelExterno } from "@/lib/preparacion-carrera/pintar-aviso-del-externo";
 import { avisosDeLaCafeina, avisosDeNoLlega, cabeceraDeLasTomas, filasDeLasTomas as filasDeLasTomasPintadas, loQueLleva, TEXTOS_DE_LAS_TOMAS, textoDeLoQueLleva, textoJuntoAlAgua } from "@/lib/preparacion-carrera/pintar-tomas";
@@ -156,8 +157,8 @@ describe("InformeCarrera", () => {
 
   it("una sección sin texto ni bloque no sale (ni su cabecera vacía)", () => {
     const sinTexto = e.secciones.map((s) => (s.clave === "gestion" ? { ...s, texto: "" } : s));
-    // «Tu plan de ritmo» tiene bloque desde pc-reglas-1.2 (los pasos): sin pasos, ni plan B, ni calentamiento, no queda nada.
-    const sinBloque = { ...e.cifras, plan: { ...e.cifras.plan!, pasos: [], plan_b: null, calentamiento: null, ritmo_por_tramos: null } };
+    // «Tu plan de ritmo» tiene bloque (sus cifras, los pasos, las pautas y la gráfica): sin ritmo, ni pasos, ni plan B, ni calentamiento, no queda nada.
+    const sinBloque = { ...e.cifras, plan: { ...e.cifras.plan!, ritmo: { ...e.cifras.plan!.ritmo, aplica: false }, pasos: [], plan_b: null, calentamiento: null, ritmo_por_tramos: null } };
     expect(trozo(pintar(sinTexto, null, sinBloque), "gestion")).toBe("");
     // Con los pasos, sale aunque no tenga texto.
     expect(trozo(pintar(sinTexto), "gestion")).toContain('data-bloque="pasos"');
@@ -653,17 +654,27 @@ describe("Carla en Valencia 2026 (datos/valencia-2026.json): lo del motor pc-reg
     expect(d).toContain(textoDelCalentamiento(plan.calentamiento!));
   });
 
-  it("«Tu plan de ritmo»: los pasos con su tiempo y su hora desde las 09:25, sin repetir lo que la prosa ya dice", () => {
+  it("«Tu plan de ritmo»: las cifras, los pasos con su tiempo y su hora desde las 09:25, el aviso del km 10 en su fila y las pautas, sin repetir lo que la prosa ya dice", () => {
     const g = trozo(html, "gestion");
+    const r = ritmoParaPintar(plan, t.cifras.clima ?? null)!;
+    expect(g).toContain('data-bloque="ritmo-cifras"');
+    for (const c of r.cifras) expect(g).toContain(c.valor);
     expect(g).toContain('data-bloque="pasos"');
     for (const p of plan.pasos!) {
       expect(g).toContain(`<td>${etiquetaDelPaso(p)}</td>`);
       expect(g).toContain(fmtTiempoDelPaso(p));
       expect(g).toContain(fmtHoraDelPaso(p)!);
     }
-    // La prosa de las reglas ya trae el plan B y el calentamiento: salen UNA vez.
-    for (const k of plan.plan_b!.claves) expect(g.split(textoDelPlanB(k, plan.plan_b!)).length - 1).toBe(1);
-    expect(g.split(textoDelCalentamiento(plan.calentamiento!)).length - 1).toBe(1);
+    // El aviso del km de control, en la fila del km 10 y en ningún otro sitio.
+    expect(g).toContain("Si pasas antes de 56:39, vas rápido");
+    expect(g.split("Si pasas").length - 1).toBe(1);
+    // Cada pauta y el plan B (el muro; sin calor en Valencia en diciembre, sin el del calor) salen UNA vez.
+    expect(r.pautas.map((p) => p.clave)).toEqual(["reparto", "rapido", "estomago", "calentamiento"]);
+    for (const x of [...r.pautas.map((p) => p.texto), ...r.contingencias]) expect(g.split(x).length - 1).toBe(1);
+    expect(r.contingencias).toEqual([textoDelPlanB("muro", plan.plan_b!)]);
+    expect(g).not.toContain(textoDelCalentamiento(plan.calentamiento!));
+    expect(g).not.toContain("Calor previsto");
+    expect(g).not.toContain("banderas");
   });
 
   it("la carga comida a comida: sin peso, con sus ejemplos y sus líneas fijas; cada toma dice si va con agua; el material, lo que lleva", () => {
