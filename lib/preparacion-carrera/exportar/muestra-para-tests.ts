@@ -5,8 +5,12 @@
  * UNA FILA DE MUESTRA para los tests de `exportar/`: una maratón llana de 42,195 km con
  * salida por oleadas, pasos cada 5 km, siete tomas propias (dos con cafeína) y doce
  * puestos, con la forma de `cifras` de una versión entregada. Datos de la carrera y de
- * los productos, ninguno de la persona. Solo la usan los tests.
+ * los productos, ninguno de la persona. Solo la usan los tests. Y la Media de Sevilla
+ * (`filaDeSevilla`), pasada por el motor, con la toma de antes de la salida.
  */
+import { planDelInforme } from "../plan";
+import type { ProductoDelPlan } from "../productos";
+import type { EntradaDeLasReglas } from "../reglas";
 import type { FilaParaLlevar } from "./plan-para-llevar";
 
 const paso = (km: number, tipo: "km" | "media" | "meta", rapido: number, lento: number, desde: string, hasta: string) => ({ km, tipo, tiempo_s: { rapido, lento }, hora: { desde, hasta } });
@@ -169,4 +173,32 @@ export function filaConManana(): FilaParaLlevar {
     },
   };
   return f;
+}
+
+/**
+ * LA MEDIA DE SEVILLA (6-dic) con el MOTOR de verdad (`planDelInforme`): 3 h, salida a las
+ * 09:00, agua en los km 5, 10, 15 y 18,5 y cuatro geles de 50 g (dos con 80 mg de cafeína):
+ * el caso de `tomas.test.ts`, con la toma de antes de la salida (gel a −0:10). Con
+ * `tiempo_min` por debajo de `TM.toma_previa_desde_duracion_min`, sin ella.
+ */
+export function filaDeSevilla(tiempo_min = 180): FilaParaLlevar {
+  const gel = (n: number, cafeina_mg: number): ProductoDelPlan => ({ ...producto(`Gel ${n}`, cafeina_mg), marca: "Marca", unidad_g: null, unidad_ml: 60, hidratos_g: 50, sodio_mg: 3 });
+  const e: EntradaDeLasReglas = {
+    distancia: "half_marathon",
+    deporte: "run",
+    fecha: "2026-12-13",
+    hora_salida: "09:00",
+    metros: { natacion: null, bici: null, carrera: null },
+    puntos: [{ tramo: "carrera", km: "5; 10; 15; 18,5", da: ["agua"] }],
+    respuestas: { tiempo_objetivo_min: tiempo_min, hidratos_entreno_g_h: "mas_de_60", cafeina_quiere: "si", cafeina_probada: "si" } as EntradaDeLasReglas["respuestas"],
+    productos: [gel(1, 0), gel(2, 0), gel(3, 80), gel(4, 80)],
+    clima: null,
+    adulto: true,
+    hoy: "2026-12-06",
+  };
+  return {
+    fecha_carrera: "2026-12-13",
+    entradas: { carrera: { nombre: "Medio Maratón de Sevilla", fecha: "2026-12-13" } as never },
+    cifras: { dia_d: null, avituallamientos: [], plan: planDelInforme(e) } as never,
+  };
 }

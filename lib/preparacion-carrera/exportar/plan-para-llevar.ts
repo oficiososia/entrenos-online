@@ -13,7 +13,9 @@
  *     banda de la meta en proporción; en una versión de antes de pc-reglas-1.3, el ritmo
  *     parejo de R7 (`cifras.plan.ritmo.tiempo_s` entre la distancia);
  *   · las TOMAS son las de `cifras.plan.tomas` (km, producto, g, cafeína, agua) y los
- *     PUESTOS, los de `cifras.avituallamientos` (lo que da cada uno, por clases);
+ *     PUESTOS, los de `cifras.avituallamientos` (lo que da cada uno, por clases); la
+ *     toma de ANTES DE LA SALIDA (`tomas.previa`, D3 6-dic), aparte (`previa`): va antes
+ *     del km 0 y cada formato la pone a su manera («−0:10»);
  *   · la MAÑANA (4-dic) es la de `manana.ts`: el día D de la versión, el camino a pie
  *     del hotel ya medido y el margen de cajón de SUS parámetros.
  * Sin `cifras.plan` (una versión sin aprobar no llega aquí: la fila solo trae lo
@@ -27,7 +29,7 @@
 import type { TramoDeAvituallamientos } from "../estrategia-avituallamientos";
 import { mananaDelInforme, type Manana } from "../manana";
 import type { CifrasDelInforme, EntradasDelInforme } from "../modelo";
-import { fmtKm, nombreDelProducto } from "../pintar-tomas";
+import { fmtKm, fmtMinutos, nombreDelProducto } from "../pintar-tomas";
 import type { Rango } from "../reglas";
 import type { TipoDeTramo, VientoDelTramo } from "../plan-de-ritmo";
 
@@ -82,6 +84,14 @@ export interface TomaParaLlevar {
   agua: boolean | null;
 }
 
+/** La toma de antes de la salida (`TomasDelPlan.previa`): `min_antes` min antes, con agua que lleve. */
+export interface PreviaParaLlevar {
+  min_antes: number;
+  letra: string;
+  g: number;
+  cafeina_mg: number;
+}
+
 export interface PuestoParaLlevar {
   km: number;
   /** Lo que da, corto y sin repetir: «agua», «isotónica», «gel», «sólido». */
@@ -110,6 +120,8 @@ export interface PlanParaLlevar {
   por_tramos: boolean;
   productos: ProductoParaLlevar[];
   tomas: TomaParaLlevar[];
+  /** La toma de antes de la salida, o null. Ausente en lo hecho antes del 6-dic. */
+  previa?: PreviaParaLlevar | null;
   puestos: PuestoParaLlevar[];
   /** La mañana de la carrera (`manana.ts`: despertarse → … → salida), o null sin día D. Ausente en lo hecho antes del 4-dic. */
   manana?: Manana | null;
@@ -167,18 +179,21 @@ export function planParaLlevar(fila: FilaParaLlevar): PlanParaLlevar | null {
     }
   }
 
-  // Los productos de las tomas, con su letra por orden de aparición.
+  // Los productos de las tomas, con su letra por orden de aparición (la de antes de la salida, la primera).
   const t = plan.tomas;
   const todas = (t?.tramos ?? []).flatMap((x) => x.tomas);
   const letraDe = new Map<number, string>();
   const productos: ProductoParaLlevar[] = [];
-  for (const m of todas) {
-    if (letraDe.has(m.producto)) continue;
-    const p = t!.productos[m.producto];
+  for (const i of [...(t?.previa ? [t.previa.producto] : []), ...todas.map((m) => m.producto)]) {
+    if (letraDe.has(i)) continue;
+    const p = t!.productos[i];
     const letra = LETRAS[productos.length] ?? String(productos.length + 1);
-    letraDe.set(m.producto, letra);
+    letraDe.set(i, letra);
     productos.push({ letra, nombre: p ? nombreDelProducto(p) : "—", g: p?.hidratos_g ?? null, cafeina_mg: p?.cafeina_mg ?? null });
   }
+  const previa: PreviaParaLlevar | null = t?.previa
+    ? { min_antes: t.previa.min_antes, letra: letraDe.get(t.previa.producto) ?? "?", g: t.previa.g, cafeina_mg: t.previa.cafeina_mg }
+    : null;
   const tomas: TomaParaLlevar[] = todas.map((m) => ({
     tramo: m.tramo,
     km: m.km,
@@ -206,13 +221,17 @@ export function planParaLlevar(fila: FilaParaLlevar): PlanParaLlevar | null {
     por_tramos: porTramos,
     productos,
     tomas,
+    previa,
     puestos,
     manana: mananaDelInforme({ entradas: fila.entradas, cifras: { dia_d: fila.cifras?.dia_d ?? null, plan: { triatlon: plan.triatlon } } }),
   };
 }
 
-/** ¿Hay algo que llevar? Ritmo (pasos) o tomas. */
-export const hayAlgoQueLlevar = (p: PlanParaLlevar | null): p is PlanParaLlevar => !!p && (p.pasos.length > 0 || p.tomas.length > 0);
+/** ¿Hay algo que llevar? Ritmo (pasos) o tomas (con la de antes de la salida). */
+export const hayAlgoQueLlevar = (p: PlanParaLlevar | null): p is PlanParaLlevar => !!p && (p.pasos.length > 0 || p.tomas.length > 0 || !!p.previa);
+
+/** «−0:10»: la hora de la toma de antes de la salida, como la pinta el informe (`pintar-tomas.ts`). */
+export const horaDeLaPrevia = (p: Pick<PreviaParaLlevar, "min_antes">): string => `−${fmtMinutos(p.min_antes)}`;
 
 /** ¿Se puede mandar al reloj? Hace falta el ritmo por tramos (no en triatlón: R7 no da ritmo). */
 export const vaAlReloj = (p: PlanParaLlevar | null): p is PlanParaLlevar => !!p && !p.triatlon && p.tramos.length > 0 && (p.carrera.distancia_km ?? 0) > 0;

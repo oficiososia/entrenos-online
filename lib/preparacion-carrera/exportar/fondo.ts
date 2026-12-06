@@ -7,7 +7,8 @@
  * lo que llevan (`contenidoDelFondo`), con dos modos:
  *   · «bloqueo», EL FONDO DE PANTALLA: lo que se mira corriendo, en grande y nada más: el
  *     ritmo por tramos (el del plan de ritmo, tramos con el mismo ritmo, juntos), los km de
- *     los geles (con su letra) y los km de los puestos. Todo entre las ZONAS SEGURAS
+ *     los geles (con su letra; el de antes de la salida, «−0:10», el primero) y los km de
+ *     los puestos. Todo entre las ZONAS SEGURAS
  *     (`ZONA_SEGURA`): arriba, el reloj y la fecha del bloqueo (y la isla o la muesca)
  *     ocupan hasta ~el 30 % del alto; abajo, la linterna, la cámara y la barra de inicio,
  *     el último ~14 %. Si no cabe, la letra baja (nunca se corta una fila).
@@ -31,7 +32,7 @@
 import { fmtTiempoFinal } from "../rango";
 import { fmtKm } from "../pintar-tomas";
 import { fmtHoraDeLaManana, textoDelPaso } from "../manana";
-import type { PlanParaLlevar, TomaParaLlevar, TramoDeRitmoParaLlevar } from "./plan-para-llevar";
+import { horaDeLaPrevia, type PlanParaLlevar, type TomaParaLlevar, type TramoDeRitmoParaLlevar } from "./plan-para-llevar";
 import { escaparXml, ritmoCorto, tamanoQueCabe } from "./pulsera";
 
 /** Fracciones del alto: lo de arriba y lo de abajo que no se pisa (en el bloqueo). */
@@ -78,7 +79,7 @@ export interface FilaDeRitmoDelFondo {
   ritmo: string;
 }
 export interface MarcaDeKm {
-  /** «23», «bici 0:45». */
+  /** «23», «bici 0:45», «−0:10» (la de antes de la salida). */
   km: string;
   /** La letra del producto (solo en los geles, y solo con más de uno: la leyenda dice cuál es). */
   letra: string | null;
@@ -139,10 +140,12 @@ export function contenidoDelFondo(plan: PlanParaLlevar, modo: ModoDelFondo = "bl
       : { titulo: filasDeRitmo.length > 1 ? "Ritmo por tramos /km" : "Ritmo /km", filas: filasDeRitmo, nota: null }
     : null;
 
-  const geles = plan.tomas.length
+  const letras = plan.productos.length > 1;
+  const geles =
+    plan.tomas.length || plan.previa
     ? {
         titulo: "Geles · km",
-        marcas: plan.tomas.map((m) => ({ km: kmDeLaToma(m), letra: plan.productos.length > 1 ? m.letra : null })),
+        marcas: [...(plan.previa ? [{ km: horaDeLaPrevia(plan.previa), letra: letras ? plan.previa.letra : null }] : []), ...plan.tomas.map((m) => ({ km: kmDeLaToma(m), letra: letras ? m.letra : null }))],
         // «A Maurten · Gel 100 · 25 g»: los gramos, si el nombre no los dice ya.
         leyenda: plan.productos.map((p) => `${plan.productos.length > 1 ? `${p.letra} ` : ""}${p.nombre}${p.g && !p.nombre.includes(`${p.g} g`) ? ` · ${p.g} g` : ""}${(p.cafeina_mg ?? 0) > 0 ? ` · ${p.cafeina_mg} mg cafeína` : ""}`),
       }

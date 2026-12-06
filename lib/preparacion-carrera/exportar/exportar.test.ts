@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { cadenaFit, crcFit, escribirFit, fechaFit, ORIGEN_FIT_S } from "./fit";
 import { buscarFrasesProhibidas } from "../frases-prohibidas";
 import { contenidoDelFondo, fondoDePantalla, MODOS_DEL_FONDO, nombreDelFondo, PANTALLAS, tamanoDelFondo, ZONA_DE_LA_FICHA, ZONA_SEGURA } from "./fondo";
-import { filaConManana, filaConTramos, filaDeMuestra } from "./muestra-para-tests";
+import { filaConManana, filaConTramos, filaDeMuestra, filaDeSevilla } from "./muestra-para-tests";
 import { claveDeFichero, hayAlgoQueLlevar, planParaLlevar, vaAlReloj } from "./plan-para-llevar";
 import { ALTO_MM, columnasDeTomas, enLotes, hojaDeLaPulsera, horaCorta, ritmoDelPaso, SOLAPA_MM, TALLAS, TAM_RITMO_DEL_PASO, tamanoQueCabe, tirasDeLaPulsera, tirasDeRitmo, tirasDeTomas } from "./pulsera";
 import { BYTES, ficheroDelReloj, MAX_PASOS, mmPorSegundo, nombreCorto, pasosDelEntreno } from "./reloj";
@@ -262,5 +262,66 @@ describe("el .FIT", () => {
     expect(nombreCorto("Valencia Trinidad Alfonso Maratón")).toBe("Valencia Trinidad");
     const t = { ...plano(), triatlon: true, tramos: [] };
     expect(ficheroDelReloj(t, new Date())).toBeNull();
+  });
+});
+
+/*
+ * LA TOMA DE ANTES DE LA SALIDA (D3, 6-dic) en lo que se lleva: la Media de Sevilla de 3 h
+ * pasada por el motor (gel a −0:10, con agua que lleve) y una carrera de menos de 90 min, sin ella.
+ */
+describe("la toma de antes de la salida (Media de Sevilla, 6-dic)", () => {
+  const sevilla = () => planParaLlevar(filaDeSevilla())!;
+  const corta = () => planParaLlevar(filaDeSevilla(85))!;
+
+  it("el plan la trae aparte, con la primera letra; las tomas siguen en los km 5, 10 y 15", () => {
+    const p = sevilla();
+    expect(p.previa).toEqual({ min_antes: 10, letra: "A", g: 50, cafeina_mg: 0 });
+    expect(p.productos[0]).toMatchObject({ letra: "A", nombre: "Marca · Gel 1", cafeina_mg: 0 });
+    expect(p.tomas.map((t) => t.km_texto)).toEqual(["5", "10", "15"]);
+    expect(corta().previa).toBeNull();
+    expect(corta().tomas.length).toBeGreaterThan(0);
+  });
+
+  it("pulsera: la primera columna de tomas es «−0:10», su letra, sus g y «tu agua»", () => {
+    const [primera, segunda] = columnasDeTomas(sevilla());
+    expect(primera).toMatchObject({ tipo: "previa", previa: { letra: "A", g: 50 } });
+    expect(segunda).toMatchObject({ tipo: "toma", toma: { km_texto: "5" } });
+    const svg = tirasDeTomas(sevilla(), "M")[0]!.svg;
+    expect(svg.indexOf(">−0:10<")).toBeGreaterThan(0);
+    expect(svg.indexOf(">−0:10<")).toBeLessThan(svg.indexOf(">5<"));
+    expect(svg).toContain(">tu agua<");
+    expect(tirasDeTomas(corta(), "M")[0]!.svg).not.toContain("−0:10");
+    expect(columnasDeTomas(corta()).some((c) => c.tipo === "previa")).toBe(false);
+  });
+
+  it("fondo y ficha: «−0:10» el primero de los geles", () => {
+    for (const modo of MODOS_DEL_FONDO) {
+      expect(contenidoDelFondo(sevilla(), modo).geles!.marcas).toEqual([
+        { km: "−0:10", letra: "A" },
+        { km: "5", letra: "B" },
+        { km: "10", letra: "C" },
+        { km: "15", letra: "D" },
+      ]);
+      expect(contenidoDelFondo(corta(), modo).geles!.marcas.some((m) => m.km.startsWith("−"))).toBe(false);
+    }
+    expect(fondoDePantalla(sevilla())).toContain("−0:10");
+  });
+
+  it("reloj: sin pasos antes de la salida, va en la nota del primer paso", () => {
+    const pasos = pasosDelEntreno(sevilla());
+    expect(pasos[0]!.desde_km).toBe(0);
+    expect(pasos[0]!.notas).toBe("−0:10 Marca · Gel 1 · 50 g · con agua que lleves. Llano · km 0–5 · 8:29-8:35 /km");
+    expect(pasos.slice(1).map((p) => p.nombre)).toEqual(["Toma B km 5", "Toma C km 10", "Toma D km 15"]);
+    for (const x of pasos) expect(new TextEncoder().encode(x.notas).length).toBeLessThan(BYTES.notas);
+    // Un nombre largo no corta el ritmo: sale sin él.
+    const largo = { ...sevilla(), productos: sevilla().productos.map((x) => (x.letra === "A" ? { ...x, nombre: "Una marca muy larga · Un gel de nombre larguísimo · sabor" } : x)) };
+    expect(pasosDelEntreno(largo)[0]!.notas).toBe("−0:10 50 g · con agua que lleves. Llano · km 0–5 · 8:29-8:35 /km");
+    expect(pasosDelEntreno(corta())[0]!.notas).not.toContain("−0:10");
+  });
+
+  it("sin textos prohibidos", () => {
+    const p = sevilla();
+    const todo = [tirasDeTomas(p, "M")[0]!.svg, JSON.stringify(contenidoDelFondo(p, "ficha")), pasosDelEntreno(p)[0]!.notas].join(" ");
+    expect(buscarFrasesProhibidas(todo, { hayCarga: true, hayPrevision: false, marcasPermitidas: ["Marca"] })).toEqual([]);
   });
 });

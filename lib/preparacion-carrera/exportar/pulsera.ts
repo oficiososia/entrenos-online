@@ -14,7 +14,8 @@
  *     columnas se ensanchan lo que pida ese texto y, si no caben, van en más tiras (el
  *     largo de la tira es el de su talla, siempre). Con un solo ritmo, en la cabecera.
  *   · LA DE TOMAS: una columna por toma (oscura: km, producto por letra, g, cafeína y si
- *     va con agua) y por puesto sin toma (clara: lo que da). La leyenda de las letras,
+ *     va con agua) y por puesto sin toma (clara: lo que da). La toma de antes de la
+ *     salida, la primera: «−0:10», su letra, sus g y «tu agua». La leyenda de las letras,
  *     en la cabecera. Si no caben, en dos tiras.
  *
  * TALLAS (`TALLAS`): el largo es la muñeca más la solapa para pegar (`SOLAPA_MM`, marcada
@@ -25,7 +26,7 @@
  */
 import { fmtReloj, fmtTiempoFinal } from "../rango";
 import { fmtKm } from "../pintar-tomas";
-import type { PlanParaLlevar, TomaParaLlevar } from "./plan-para-llevar";
+import { horaDeLaPrevia, type PlanParaLlevar, type PreviaParaLlevar, type TomaParaLlevar } from "./plan-para-llevar";
 import { fmtPaso, nombreCorto } from "./reloj";
 
 export const ALTO_MM = 30;
@@ -162,20 +163,24 @@ export function tirasDeRitmo(plan: PlanParaLlevar, talla: Talla): Tira[] {
   });
 }
 
-/** Lo de la tira de tomas, por km: las tomas y los puestos sin toma. */
-type ColumnaDeTomas = { tipo: "toma"; toma: TomaParaLlevar; orden: number } | { tipo: "puesto"; km: number; da: string; orden: number };
+/** Lo de la tira de tomas, por km: la de antes de la salida, las tomas y los puestos sin toma. */
+type ColumnaDeTomas =
+  | { tipo: "previa"; previa: PreviaParaLlevar; orden: number }
+  | { tipo: "toma"; toma: TomaParaLlevar; orden: number }
+  | { tipo: "puesto"; km: number; da: string; orden: number };
 
 const DA: Record<string, string> = { agua: "agua", isotonica: "iso", gel: "gel", solido: "sólido" };
 
 export function columnasDeTomas(plan: PlanParaLlevar): ColumnaDeTomas[] {
   const cols: ColumnaDeTomas[] = plan.tomas.map((t) => ({ tipo: "toma", toma: t, orden: t.tramo === "bici" ? -1e6 + (t.km ?? t.min.min / 100) : (t.km ?? 1e5 + t.min.min) }));
   for (const p of plan.puestos) if (!p.con_toma) cols.push({ tipo: "puesto", km: p.km, da: p.da.map((d) => DA[d] ?? d).join("·"), orden: p.km });
+  if (plan.previa) cols.push({ tipo: "previa", previa: plan.previa, orden: -2e6 });
   return cols.sort((a, b) => a.orden - b.orden);
 }
 
 /** Las tiras de TOMAS (vacío sin tomas). */
 export function tirasDeTomas(plan: PlanParaLlevar, talla: Talla): Tira[] {
-  if (plan.tomas.length === 0) return [];
+  if (plan.tomas.length === 0 && !plan.previa) return [];
   const largo = TALLAS[talla].largo_mm;
   const lotes = enLotes(columnasDeTomas(plan), Math.max(1, Math.floor(anchoUtil(largo) / COLUMNA_MIN_MM.tomas)));
   const leyenda = plan.productos.map((p) => ({ t: `${p.letra} ${p.nombre}`, tam: plan.productos.length > 3 ? 1.9 : 2.2 }));
@@ -198,10 +203,22 @@ export function tirasDeTomas(plan: PlanParaLlevar, talla: Talla): Tira[] {
               .join("")
           );
         }
+        const oscura = `<rect x="${r(x0 + 0.4)}" y="0.6" width="${r(w - 0.8)}" height="${ALTO_MM - 1.2}" rx="1" fill="#000"/>`;
+        if (c.tipo === "previa") {
+          const v = c.previa;
+          return (
+            oscura +
+            texto(cx, 5.4, horaDeLaPrevia(v), { tam: 3.2, ancho: aw, peso: 700, color: "#fff" }) +
+            texto(cx, 14, v.letra, { tam: 6.2, ancho: aw, peso: 700, color: "#fff" }) +
+            texto(cx, 19.6, `${v.g} g`, { tam: 2.6, ancho: aw, peso: 700, color: "#fff" }) +
+            (v.cafeina_mg > 0 ? texto(cx, 23.6, `${v.cafeina_mg} mg caf`, { tam: 2.1, ancho: aw, color: "#fff" }) : "") +
+            texto(cx, 27.6, "tu agua", { tam: 2.1, ancho: aw, color: "#fff" })
+          );
+        }
         const t = c.toma;
         const km = t.km_texto ?? (t.tramo === "bici" ? `bici ${Math.floor(t.min.min / 60)}:${String(t.min.min % 60).padStart(2, "0")}` : `min ${t.min.min}`);
         return (
-          `<rect x="${r(x0 + 0.4)}" y="0.6" width="${r(w - 0.8)}" height="${ALTO_MM - 1.2}" rx="1" fill="#000"/>` +
+          oscura +
           texto(cx, 5.4, km, { tam: 3.2, ancho: aw, peso: 700, color: "#fff" }) +
           texto(cx, 14, t.letra, { tam: 6.2, ancho: aw, peso: 700, color: "#fff" }) +
           texto(cx, 19.6, `${t.g} g`, { tam: 2.6, ancho: aw, peso: 700, color: "#fff" }) +

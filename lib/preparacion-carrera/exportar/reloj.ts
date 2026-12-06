@@ -15,6 +15,11 @@
  * Como mucho `MAX_PASOS` (lo que aguantan los relojes de Garmin): si hubiera más, se
  * juntan los tramos de ritmo más cortos que no empiezan en una toma.
  *
+ * LA TOMA DE ANTES DE LA SALIDA (`previa`, D3 6-dic): un entreno del reloj empieza en el
+ * km 0 y no tiene pasos antes de la salida (uno abierto obligaría a pulsar vuelta al
+ * salir), así que va al principio de la NOTA del primer paso: «−0:10 Marca · Gel · 50 g ·
+ * con agua que lleves.» (sin el nombre si no cabe en `BYTES.notas`).
+ *
  * Lo que NO hace: no lo manda a ningún sitio (se descarga; el puente de intervals.icu
  * tiene su último tramo sin cerrar); no corrige la distancia del GPS (el reloj suele
  * marcar un poco más que los carteles: el aviso puede llegar unos metros antes); no va
@@ -23,7 +28,7 @@
  * Puro: la hora de creación entra como dato. Test al lado (lo lee `fit-file-parser`).
  */
 import { escribirFit, fechaFit, MENSAJE, type MensajeFit, type ValoresFit } from "./fit";
-import { vaAlReloj, type PlanParaLlevar, type RangoRapidoLento, type TomaParaLlevar, type TramoDeRitmoParaLlevar } from "./plan-para-llevar";
+import { horaDeLaPrevia, vaAlReloj, type PlanParaLlevar, type RangoRapidoLento, type TomaParaLlevar, type TramoDeRitmoParaLlevar } from "./plan-para-llevar";
 import { fmtKm } from "../pintar-tomas";
 
 /** Los pasos que aguanta un entreno en los relojes de Garmin (los de gama media; los nuevos, 100). */
@@ -53,6 +58,16 @@ function textoDeLaToma(t: TomaParaLlevar, plan: PlanParaLlevar): string {
   return [p?.nombre ?? "—", `${t.g} g`, t.cafeina_mg > 0 ? `${t.cafeina_mg} mg caf` : null, t.agua === true ? "con agua" : t.agua === false ? "lejos del agua" : null]
     .filter(Boolean)
     .join(" · ");
+}
+
+/** «−0:10 Maurten · Gel 100 · 50 g · con agua que lleves.»: la de antes de la salida, en la nota del primer paso. */
+function notaDeLaPrevia(plan: PlanParaLlevar, resto: string): string {
+  const v = plan.previa;
+  if (!v) return resto;
+  const nombre = plan.productos.find((x) => x.letra === v.letra)?.nombre ?? null;
+  const de = (n: string | null) => `${horaDeLaPrevia(v)} ${[n, `${v.g} g`, v.cafeina_mg > 0 ? `${v.cafeina_mg} mg caf` : null, "con agua que lleves"].filter(Boolean).join(" · ")}. ${resto}`;
+  const larga = de(nombre);
+  return new TextEncoder().encode(larga).length < BYTES.notas ? larga : de(null);
 }
 
 /** Los pasos del entreno (vacío si no va al reloj). */
@@ -97,7 +112,8 @@ export function pasosDelEntreno(plan: PlanParaLlevar): PasoDelEntreno[] {
     }
     const nombre = i === 0 ? `Salida ${fmtRangoPaso(p.s_km)}` : `${TIPO[p.tipo]} ${fmtRangoPaso(p.s_km)}`;
     const viento = p.viento === "cara" ? " con viento de cara" : p.viento === "favor" ? " con viento a favor" : "";
-    return { desde_km: p.desde, hasta_km: p.hasta, s_km: p.s_km, nombre, notas: `${TIPO[p.tipo]}${viento} · ${tramo} · ${ritmo}`, toma: null };
+    const notas = `${TIPO[p.tipo]}${viento} · ${tramo} · ${ritmo}`;
+    return { desde_km: p.desde, hasta_km: p.hasta, s_km: p.s_km, nombre, notas: i === 0 ? notaDeLaPrevia(plan, notas) : notas, toma: null };
   });
 }
 
