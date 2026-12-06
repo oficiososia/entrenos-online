@@ -1866,7 +1866,7 @@ function BloqueComer({
               de {supers.length}
             </strong>
             <span>
-              supermercados cerca abren la víspera (ver «Alrededores»)
+              supermercados cerca abren la víspera (ver «Supermercados»)
             </span>
           </div>
         )}
