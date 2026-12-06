@@ -17,8 +17,7 @@
  * cliente, con `pieDeSeccion` para editar en su sitio) y la vista de lo
  * entregado. El calendario y el día D (`CalendarioDelPlan`, `DiaDeLaCarrera`)
  * los reutiliza, sin trazas, la hoja A4 que se entrega en PDF
- * (`informe-a4.tsx`). Pendiente (fase 2): el pintor de Nexo
- * (`informe-impreso*.tsx`) nace aquí y Nexo lo espeja.
+ * (`informe-a4.tsx`).
  */
 import * as React from "react";
 

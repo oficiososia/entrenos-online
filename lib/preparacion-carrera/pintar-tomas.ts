@@ -346,6 +346,9 @@ function apertura(horario: string | undefined, fecha: string): { estado: "abiert
   return { estado: a.estado, texto: a.salvoFestivo ? `${texto} (salvo festivo)` : texto };
 }
 
+/** Lo que dice el horario de OSM ese día, sin suponer nada: las tablas de «Alrededores» del informe personal (`piezas-del-informe.tsx`). */
+export const textoDeApertura = (horario: string | undefined, fecha: string): string => apertura(horario, fecha).texto;
+
 /**
  * Hasta `max` supermercados del entorno de la versión (`entradas.entorno`,
  * `carreras_entorno`), los más cercanos que NO están cerrados la víspera:

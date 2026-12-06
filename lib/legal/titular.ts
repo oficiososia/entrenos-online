@@ -1,11 +1,12 @@
-// ESPEJO de entrenos-atleta/lib/legal/titular.ts — idéntico. Nace en Nexo; aquí lo lee el pie del informe de Nexo (`components/preparacion-carrera/informe-impreso.tsx`, la pestaña «Nexo» de la revisión). Lo vigila `npm run espejo:check` del atleta (COPIAS_EN_EL_ENTRENADOR).
 /**
  * QUIÉN ES QUIÉN en lo legal del producto — el ÚNICO sitio.
  *
- * Lo leen la política de privacidad (`app/privacidad`), los términos de uso
- * (`app/terminos`) y el consentimiento de salud del alta
- * (`lib/altas/cuestionario.ts`). El entrenador tiene su copia (ESPEJO) solo para el pie del informe de
- * Nexo que ve en su revisión; sus rutas `/privacy` y `/terms` redirigen a las de aquí.
+ * NACE en entrenos-online (el pintor único, 6-dic: lo lee el pie del informe personal,
+ * `components/preparacion-carrera/informe-carrera.tsx`, el mismo en el A4 y en Nexo) y
+ * Nexo lo copia idéntico (`npm run espejo:check` del atleta). En Nexo lo leen además la
+ * política de privacidad (`app/privacidad`), los términos de uso (`app/terminos`) y el
+ * consentimiento de salud del alta (`lib/altas/cuestionario.ts`); las rutas `/privacy`
+ * y `/terms` del entrenador redirigen a las de Nexo.
  *
  * Dos papeles, y no son el mismo (RGPD arts. 4.7, 4.8 y 28):
  *

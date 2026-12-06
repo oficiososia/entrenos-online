@@ -19,8 +19,8 @@
  * recalcula aquí. Dos dibujos, el ancho (A4 y pantalla grande) y el estrecho (móvil), y
  * cada uno sale según el ancho de su caja (consulta de contenedor; al imprimir, el ancho).
  * SVG y tabla con estilos en línea, sin JS ni dependencias: sirve en `renderToStaticMarkup`,
- * en el navegador y al imprimir. Lo pintan el A4 (`informe-carrera.tsx`), Nexo
- * (`informe-impreso.tsx`) y la guía (`guia-carrera.tsx`).
+ * en el navegador y al imprimir. Lo pintan el informe personal (`informe-carrera.tsx`: el A4
+ * y Nexo) y la guía (`guia-carrera.tsx`).
  *
  * ESPEJO idéntico en entrenos-atleta (el original es este).
  */

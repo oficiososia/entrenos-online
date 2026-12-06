@@ -54,8 +54,8 @@ export async function leerMapasDelInforme(cliente: ClienteDelCatalogo, o: Omit<P
 /**
  * Los mapas de un informe ya entregado o en revisión, de su fila (`entradas.carrera`, la
  * foto; `cifras.plan.triatlon`; `cifras.avituallamientos`; `entradas.entorno`). Lo
- * llaman las páginas de Nexo que pintan `InformeImpreso` y la pestaña «Nexo» de la
- * revisión del entrenador.
+ * llaman las páginas de Nexo que pintan el informe personal y la revisión del
+ * entrenador (sus pestañas «A4» y «Nexo»).
  */
 export async function leerMapasDeLaFila(cliente: ClienteDelCatalogo, informe: Pick<InformeDeCarrera, "entradas" | "cifras">): Promise<PlanoParaPintar[]> {
   const o = entradaDeLosMapasDeLaFila(informe);

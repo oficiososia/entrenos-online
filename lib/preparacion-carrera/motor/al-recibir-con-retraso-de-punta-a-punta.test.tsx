@@ -27,7 +27,8 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/ai/usage-recorder", () => ({ recordAiUsage: vi.fn(async () => null) }));
 
-import { InformeImpreso } from "@/components/preparacion-carrera/informe-impreso";
+import { InformeCarrera } from "@/components/preparacion-carrera/informe-carrera";
+import { datosDelInformePersonal } from "@/lib/preparacion-carrera/datos-del-informe-personal";
 import { textoDelEncargo, VERSION_ENCARGO } from "@/lib/consentimientos/encargo";
 import { versionDeLaCasillaDeCondiciones, VERSIONES_CASILLA_PUBLICA } from "@/lib/consentimientos/textos";
 
@@ -35,7 +36,7 @@ import MUESTRAS from "../carreras-de-muestra.json";
 import ENTORNO from "../entorno-de-muestra.json";
 import { cifrarAvisoListo } from "../aviso-listo";
 import type { Correo, EnviadorDeCorreo } from "../correo";
-import { informeDeFila } from "../modelo";
+import { informeDeFila, type InformeDeCarrera } from "../modelo";
 import { abrirAlRecibir, DEPENDENCIAS_AL_RECIBIR, generarYEntregar } from "./al-recibir";
 import { barrerYAvisar } from "./avisos-listo";
 import type { Redactor } from "./redaccion";
@@ -228,6 +229,15 @@ const avisame = (ficha: string, email: string) =>
   como<string>(null, `public.informe_aviso_listo_guardar($1, $2, $3, $4)`, [SECRETO, ficha, email, cifrarAvisoListo(SECRETO, { email, enlace: `${NEXO}/preparar/mis-datos/${ficha}` })]);
 const vencer = (informe: string) => admin(`update public.informes_carrera_versiones set entregar_a = now() - interval '1 minute' where informe_id = $1 and entregar_a is not null`, [informe]);
 
+/** Lo que ve la persona en su enlace: el pintor personal (`InformeCarrera`, el mismo del A4 y de Nexo) con la fila leída. */
+function pintarLaFila(informe: InformeDeCarrera, entrenador: string): string {
+  const datos = datosDelInformePersonal(
+    { entradas: { ...informe.entradas, carrera: informe.entradas.carrera! }, cifras: informe.cifras!, secciones: informe.secciones ?? [], n: informe.version },
+    { fecha: null, hoy: informe.generado_at?.slice(0, 10) ?? "2026-12-06", sinRevisar: informe.sin_revisar === true, para: null, entrenador },
+  );
+  return renderToStaticMarkup(<InformeCarrera datos={datos} marcaDePrueba={null} />);
+}
+
 describe("(55) general encendido + entrega con retraso, de punta a punta (IA y correo de mentira, base de verdad)", () => {
   it("general ENCENDIDO, el entrenador sin tocar el suyo: se genera, se valida y se PROGRAMA; antes de su hora, nada a la vista", async () => {
     await admin(`update private.informes_parametros set valor = 1 where clave = 'entregar_al_recibir_general'`);
@@ -256,7 +266,7 @@ describe("(55) general encendido + entrega con retraso, de punta a punta (IA y c
     const i = await ver(p.ficha);
     expect(i).toMatchObject({ estado: "listo", sin_revisar: true, listo_hacia: null });
     const informe = informeDeFila({ ...i, id: i.informe_id });
-    const html = renderToStaticMarkup(<InformeImpreso informe={informe} entrenador="Borja Langarica Gines" />);
+    const html = pintarLaFila(informe, "Borja Langarica Gines");
     expect(html).toContain('data-autoria="sin-revisar"');
     expect(html).toContain("Plan generado automáticamente a partir de tus respuestas");
     expect(html).not.toContain("Lo he revisado y aprobado yo");

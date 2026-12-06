@@ -15,8 +15,9 @@
  * UNA GUÍA se ve tal como saldrá: el pintor de verdad (`vista-de-la-guia.tsx`)
  * en móvil o A4, con «Abrir»; sus textos, para editarlos y ocultarlos, en
  * «Textos». Un informe personal: la revisión densa, su A4, si le llega por
- * Nexo (un atleta) lo que verá en la app a 375 px, con el pintor de Nexo
- * (`vista-en-nexo.tsx`, espejo `informe-impreso.tsx`) y, si
+ * Nexo (un atleta) lo que verá en la app: el MISMO pintor que el A4
+ * (`InformeCarrera`, vía `informe-a4.tsx`) en un teléfono de 375 px, donde se
+ * recoloca solo (container queries de su CSS), y, si
  * le llega por correo (una petición pública), el correo tal como lo recibirá. La guía no se rehace a D-7 (`sin_d7`):
  * los días que faltan salen en neutro, no en rojo.
  *
@@ -79,6 +80,8 @@ import type { Canal, Enmienda, VersionLigera } from "@/lib/preparacion-carrera/m
 import type { BibliotecasParaElegir, ParametroEditable } from "@/lib/preparacion-carrera/motor/servidor";
 import type { PlanoParaPintar } from "@/lib/preparacion-carrera/mapa/plano";
 import type { PlanDelInforme } from "@/lib/preparacion-carrera/plan";
+import type { ParametrosDelEntrenador } from "@/lib/preparacion-carrera/reglas";
+import { datosDelInformePersonal } from "@/lib/preparacion-carrera/datos-del-informe-personal";
 import { cn } from "@/lib/utils";
 import { entregadaSinRevisar, textoDelFallo } from "@/lib/preparacion-carrera/motor/ciclo";
 
@@ -106,12 +109,11 @@ import { EntregaProgramada } from "./entrega-programada";
 import { POR_DEFECTO, SelectorDeIdeas } from "./lanzar";
 import { ParaEnviarTu } from "./para-enviar-tu";
 import { avisosQueFirma, cifrasQueFirma } from "./resumen-de-aprobar";
-import { abrirElInforme, InformeA4 } from "./informe-a4";
+import { abrirElInforme, InformeA4, InformeEnElTelefono } from "./informe-a4";
 import { filasDeLasTomas, InformeDenso, textoDeLosAvisos, TrazaCorta, valorDeCifra, type AccionDeLasTomas } from "./informe-denso";
 import { EditorDeProductos, ElegirCafeina, mismosProductos, type SiNo } from "./productos-elegidos";
 import { abrirLaGuia, abrirVentanaEnBlanco, guardarLaGuiaEn, SelectorDeFormato, useGuiaDeLaVersion, VistaDeLaGuia, type FormatoDeLaVista } from "./vista-de-la-guia";
 import { VistaDelCorreo } from "./vista-del-correo";
-import { VistaEnNexo } from "./vista-en-nexo";
 
 export interface CanalDisponible {
   canal: Canal;
@@ -160,6 +162,8 @@ export interface DatosDeLaRevision {
     respuestas: RespuestasDelFormulario;
     /** El entorno congelado en la versión (`entradas.entorno`): los supermercados de «Para comprar lo que te falta» del A4. */
     entorno?: EntornoDelInforme | null;
+    /** Los parámetros del entrenador aplicados en la versión (`entradas.parametros`): los lee el pintor («Mañana», el margen del cajón). */
+    parametrosDeLaVersion?: ParametrosDelEntrenador | null;
     cambios: Record<string, unknown> | null;
     /** Frente a la entregada (si es otra): textos de cada sección y cifras pintadas (`comparacionConLaEntregada`); null = no hay con qué comparar. */
     comparacion: ComparacionConLaEntregada | null;
@@ -206,6 +210,8 @@ export interface DatosDeLaRevision {
   politicaPrivacidadUrl?: string | null;
   /** Los mapas del recorrido (`leerMapasDeLaFila`, en el servidor): los pinta como /imprimir. */
   mapas?: readonly PlanoParaPintar[] | null;
+  /** ¿Le llega por Nexo (un atleta, con plan)? Entonces la pestaña «Nexo»: el informe a ancho de teléfono. */
+  porNexo?: boolean;
   /** ¿Le llega por CORREO (una guía; una petición pública ya no, migración 41)? Lo manda el entrenador: «Para enviar tú» tras aprobar (decisión del dueño, 29-nov). */
   porCorreo?: boolean;
   /** ¿Está apuntado el envío por correo de la versión aprobada? */
@@ -912,12 +918,9 @@ const VISIBILIDAD: Record<ReturnType<typeof visibilidadEnLaTabla>, React.ReactNo
 
 export function Revision({
   datos,
-  enNexo = null,
   chat = null,
 }: {
   datos: DatosDeLaRevision;
-  /** El informe pintado por el pintor de Nexo (en el servidor); null = no le llega por Nexo. */
-  enNexo?: React.ReactNode;
   /** El chat del atleta en Nexo (`chat-del-atleta.tsx`, decisión P-2); null = no hay (no es de Nexo o no se ha entregado). */
   chat?: React.ReactNode;
 }) {
@@ -950,25 +953,22 @@ export function Revision({
     const aprobada = w.estado === "aprobada" || w.estado === "entregada";
     return {
       aprobada,
-      datos: {
-        carrera: w.foto,
-        cifras: w.cifras,
-        secciones: datos.secciones,
-        respuestas: w.respuestas,
-        version: w.n,
-        fecha: null,
-        // (52) Aprobada y entregada por el sistema al recibir: su papel va sin la firma del entrenador.
-        sinRevisar: datos.versiones.some((x) => x.n === w.n && (x.estado === "aprobada" || x.estado === "entregada") && entregadaSinRevisar(x)),
-        hoy: datos.hoy,
-        para: datos.para,
-        entrenador: datos.entrenador,
-        entorno: w.entorno ?? null,
-        atribucionDelTiempo: datos.atribucionDelTiempo ?? null,
-        mapas: datos.mapas ?? null,
-        informeId: datos.informeId,
-        esExterno: datos.esExterno ?? false,
-        politicaPrivacidadUrl: datos.politicaPrivacidadUrl ?? null,
-      },
+      datos: datosDelInformePersonal(
+        { entradas: { carrera: w.foto, respuestas: w.respuestas, entorno: w.entorno, parametros: w.parametrosDeLaVersion }, cifras: w.cifras, secciones: datos.secciones, n: w.n },
+        {
+          fecha: null,
+          // (52) Aprobada y entregada por el sistema al recibir: su papel va sin la firma del entrenador.
+          sinRevisar: datos.versiones.some((x) => x.n === w.n && (x.estado === "aprobada" || x.estado === "entregada") && entregadaSinRevisar(x)),
+          hoy: datos.hoy,
+          para: datos.para,
+          entrenador: datos.entrenador,
+          atribucionDelTiempo: datos.atribucionDelTiempo,
+          mapas: datos.mapas,
+          informeId: datos.informeId,
+          esExterno: datos.esExterno,
+          politicaPrivacidadUrl: datos.politicaPrivacidadUrl,
+        },
+      ),
     };
   }, [datos]);
   const conflictoDe = (clave: string) => datos.enmiendasVigentes.find((e) => datos.conflictos.includes(e.id) && e.ruta.split(".").slice(1).join(".") === clave);
@@ -1181,7 +1181,7 @@ export function Revision({
         {(
           [
             ["revision", "Revisión"],
-            ...(enNexo ? ([["nexo", "Nexo"]] as const) : []),
+            ...(datos.porNexo && enPapel ? ([["nexo", "Nexo"]] as const) : []),
             ["a4", "A4"],
             ...(datos.correo ? ([["correo", "Correo"]] as const) : []),
           ] as const
@@ -1195,8 +1195,8 @@ export function Revision({
         <InformeA4 datos={enPapel.datos} aprobada={enPapel.aprobada} />
       ) : verPersonal === "correo" && datos.correo ? (
         <VistaDelCorreo correo={datos.correo} />
-      ) : verPersonal === "nexo" && enNexo ? (
-        <VistaEnNexo>{enNexo}</VistaEnNexo>
+      ) : verPersonal === "nexo" && datos.porNexo && enPapel ? (
+        <InformeEnElTelefono datos={enPapel.datos} aprobada={enPapel.aprobada} />
       ) : (
         textos
       )}

@@ -5,7 +5,9 @@
  * crédito de una foto (`CreditoDeFoto`), las cabeceras numeradas
  * (`Cabecera`), la previsión hora a hora (`TablaDeHoras`), los puestos por
  * tramo (`TablaDeAvituallamientos`), la línea de tiempo (`LineaDeTiempo`) y
- * la lista de material (`ListaDeMaterial`).
+ * lo de alrededor de la salida (`Alrededores`: dormir, comprar, salud, el día
+ * antes y qué ver, de OpenStreetMap). La lista de material para tachar es
+ * `material-para-tachar.tsx`; la mañana del día D, `manana-del-dia-d.tsx`.
  *
  * Nacieron en la guía (`guia-carrera.tsx`) y aquí son COPIA PROPIA del pintor
  * personal (decisión del dueño, 6-dic: dos pintores separados), para que el
@@ -13,7 +15,10 @@
  * `informe-carrera.css` se copian tal cual a la app del atleta. Mismas
  * clases que en la guía; su CSS, en `informe-carrera.css`. Lo puro que
  * comparten los dos pintores vive en `lib/` (las filas del día D, en
- * `lib/preparacion-carrera/linea-del-dia-d.ts`).
+ * `lib/preparacion-carrera/linea-del-dia-d.ts`). «Alrededores» viene del
+ * informe de Nexo que se retiró (`BloqueEntorno`, 6-dic): mismas tablas y
+ * textos, con los del papel (`tomas-tabla`) y sus celdas etiquetadas
+ * (`data-etiqueta`) para apilarse en estrecho.
  */
 import type { ReactNode } from "react";
 import {
@@ -44,12 +49,22 @@ import {
 } from "@/lib/preparacion-carrera/guia-textos";
 import { fmtFecha } from "@/lib/preparacion-carrera/informe";
 import type { FilaDeLaLinea } from "@/lib/preparacion-carrera/linea-del-dia-d";
-import {
-  TEXTO_DE_MATERIAL,
-  tituloDelGrupo,
-  type MaterialDelInforme,
-} from "@/lib/preparacion-carrera/material";
 import type { HoraDelClima } from "@/lib/preparacion-carrera/modelo";
+import { enlaceDelSitio } from "@/lib/preparacion-carrera/enlace-al-mapa";
+import {
+  ATRIBUCION_OSM,
+  cabeceraDeDistancia,
+  delTipo,
+  distanciaEnLaTabla,
+  URL_ATRIBUCION_OSM,
+  urlOsm,
+  type EntornoDelInforme,
+  type LugarDelEntorno,
+} from "@/lib/preparacion-carrera/entorno-del-informe";
+import { columnasDeLosDias } from "@/lib/preparacion-carrera/hotel/hotel-del-informe";
+import { textoDeApertura } from "@/lib/preparacion-carrera/pintar-tomas";
+
+import { EnlaceAlMapa } from "./enlace-al-mapa";
 
 const km = (x: number) =>
   x.toLocaleString("es-ES", { maximumFractionDigits: 1 });
@@ -121,6 +136,7 @@ export function Cabecera({
   foto,
   icono: Icono,
   compacta = false,
+  id,
 }: {
   n: number;
   titulo: string;
@@ -129,6 +145,8 @@ export function Cabecera({
   icono: LucideIcon;
   /** Sin la banda de color (las secciones seguidas del informe). */
   compacta?: boolean;
+  /** El id del título (`sec-<clave>-titulo`): el gancho estable del índice de la app del atleta. */
+  id?: string;
 }) {
   return (
     <header
@@ -140,7 +158,7 @@ export function Cabecera({
         <span className="antetitulo">
           <Icono size={14} strokeWidth={2.25} /> {String(n).padStart(2, "0")}
         </span>
-        <h2>{titulo}</h2>
+        <h2 id={id}>{titulo}</h2>
         {entradilla && <p className="entradilla">{entradilla}</p>}
       </div>
     </header>
@@ -268,7 +286,7 @@ export function TablaDeHoras({ horas }: { horas: readonly HoraDelClima[] }) {
       .join(" · ");
   };
   return (
-    <figure className="horas">
+    <figure className="horas" data-bloque="horas">
       <figcaption>{TEXTOS_DEL_TIEMPO.hora_a_hora}</figcaption>
       <table aria-label="Previsión hora a hora">
         <thead>
@@ -330,7 +348,7 @@ export function TablaDeAvituallamientos({
   return (
     <>
       {tramos.map((t) => (
-        <div key={t.tramo} className="tabla-av">
+        <div key={t.tramo} className="tabla-av" data-bloque="avituallamientos" data-tramo={t.tramo}>
           {triatlon && (
             <h3>{t.tramo === "bici" ? "En la bici" : "Corriendo"}</h3>
           )}
@@ -372,10 +390,20 @@ export function TablaDeAvituallamientos({
   );
 }
 
+/** Una fila de la línea de tiempo con su texto ya pintado (el del calendario lleva la recogida del dorsal y enlaces). */
+export type FilaPintadaDeLaLinea = Omit<FilaDeLaLinea, "texto"> & { texto: ReactNode };
+
 /** Las horas del día D y de los días previos, una por fila, con su origen debajo. */
-export function LineaDeTiempo({ filas }: { filas: readonly FilaDeLaLinea[] }) {
+export function LineaDeTiempo({
+  filas,
+  bloque,
+}: {
+  filas: readonly FilaPintadaDeLaLinea[];
+  /** Su `data-bloque` («dia-d», «calendario»). */
+  bloque?: string;
+}) {
   return (
-    <ol className="linea-tiempo">
+    <ol className="linea-tiempo" data-bloque={bloque}>
       {filas.map((f, i) => (
         <li
           key={i}
@@ -397,39 +425,194 @@ export function LineaDeTiempo({ filas }: { filas: readonly FilaDeLaLinea[] }) {
   );
 }
 
-/** La lista de material por grupos, con casillas; debajo de «tus hidratos», lo que lleva de sus tomas. */
-export function ListaDeMaterial({
-  material: m,
-  llevas = [],
-}: {
-  material: MaterialDelInforme;
-  llevas?: readonly string[];
-}) {
+/* ── Alrededores (A, B, I, J y K de DISENO-chatbot-y-entorno §3) ─────────── */
+
+const NOMBRE_DEL_TIPO: Record<string, string> = { fuente: "Fuente", parque: "Parque" };
+
+/** Un texto que, si hay URL, enlaza a ella. */
+function Enlazado({ url, children }: { url: string | null | undefined; children: ReactNode }) {
+  return url ? <a href={url}>{children}</a> : <>{children}</>;
+}
+
+/** El nombre del sitio (a su web o a OSM) y su enlace al mapa. */
+function NombreDelLugar({ l, texto }: { l: LugarDelEntorno; texto?: string }) {
   return (
-    <div className="material">
-      {m.grupos.map((gr) => (
-        <div key={gr.grupo} className="grupo">
-          <h3>{tituloDelGrupo(gr.grupo, m.bolsas)}</h3>
-          <ul>
-            {gr.items.map((it) => (
-              <li key={it}>
-                <span className="casilla" />{" "}
-                {it === "hidratos_propios" && llevas.length > 0 ? (
-                  <span>
-                    {TEXTO_DE_MATERIAL[it]}
-                    {/* Lo que lleva de sus tomas («7 × Maurten · Gel 100 (1 de reserva)»), debajo. */}
-                    <span className="material-llevas">
-                      {llevas.join(" · ")}
-                    </span>
-                  </span>
-                ) : (
-                  TEXTO_DE_MATERIAL[it]
-                )}
-              </li>
+    <>
+      <Enlazado url={l.datos.web ?? urlOsm(l)}>{texto ?? l.nombre}</Enlazado>
+      <EnlaceAlMapa enlace={enlaceDelSitio(l)} nombre={l.nombre} />
+    </>
+  );
+}
+
+/**
+ * «Alrededores»: dormir (hoteles con sus estrellas), comprar (los súper con lo que abren la
+ * víspera y el día de la carrera), salud (el 112, farmacias y urgencias), el día antes (parques y
+ * fuentes para soltar piernas) y qué ver después; con la atribución de OSM. Lo que no hay no se
+ * pinta. `dondeEntrenar`: un enlace de la app del atleta («Dónde entrenar»), bajo «El día antes»;
+ * en el PDF, nada.
+ */
+export function Alrededores({
+  entorno,
+  fecha,
+  dondeEntrenar = null,
+}: {
+  entorno: EntornoDelInforme | null | undefined;
+  fecha: string | null;
+  dondeEntrenar?: ReactNode;
+}) {
+  if (!entorno || entorno.lugares.length === 0) return null;
+  const ref = entorno.referencia;
+  const distancia = cabeceraDeDistancia(ref);
+  const hoteles = delTipo(entorno, "hotel");
+  const supers = delTipo(entorno, "supermercado");
+  const salud = [...delTipo(entorno, "farmacia"), ...delTipo(entorno, "urgencias")];
+  const diaAntes = [...delTipo(entorno, "parque"), ...delTipo(entorno, "fuente")];
+  const verDespues = delTipo(entorno, "atraccion");
+  const dias = columnasDeLosDias(fecha);
+  const diaD = dias[1] ?? null;
+  return (
+    <div className="alrededores" data-bloque="alrededores">
+      {hoteles.length > 0 ? (
+        <table className="tomas-tabla tabla-lugares" data-tabla="dormir">
+          <caption>Dormir</caption>
+          <thead>
+            <tr>
+              <th scope="col">Hotel</th>
+              <th scope="col" className="tomas-num">★</th>
+              <th scope="col" className="tomas-num">{distancia}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {hoteles.map((h) => (
+              <tr key={`${h.osm ?? h.nombre}`}>
+                <td className="lugar-nombre">
+                  <NombreDelLugar l={h} />
+                </td>
+                <td className="tomas-num" data-etiqueta="★">{h.datos.estrellas ?? "—"}</td>
+                <td className="tomas-num" data-etiqueta={distancia}>{distanciaEnLaTabla(h, ref)}</td>
+              </tr>
             ))}
-          </ul>
+          </tbody>
+        </table>
+      ) : null}
+
+      {supers.length > 0 ? (
+        <table className="tomas-tabla tabla-lugares" data-tabla="comprar">
+          <caption>Comprar</caption>
+          <thead>
+            <tr>
+              <th scope="col">Súper</th>
+              <th scope="col" className="tomas-num">{distancia}</th>
+              {dias.map((d) => (
+                <th key={d.fecha} scope="col">{d.titulo}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {supers.map((x) => (
+              <tr key={`${x.osm ?? x.nombre}`}>
+                <td className="lugar-nombre">
+                  <NombreDelLugar l={x} />
+                </td>
+                <td className="tomas-num" data-etiqueta={distancia}>{distanciaEnLaTabla(x, ref)}</td>
+                {dias.map((d) => (
+                  <td key={d.fecha} data-etiqueta={d.titulo}>{textoDeApertura(x.datos.horario, d.fecha)}</td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ) : null}
+
+      <table className="tomas-tabla tabla-lugares" data-tabla="salud">
+        <caption>Salud</caption>
+        <thead>
+          <tr>
+            <th scope="col">Dónde</th>
+            <th scope="col" className="tomas-num">{distancia}</th>
+            {diaD ? <th scope="col">{diaD.titulo}</th> : null}
+          </tr>
+        </thead>
+        <tbody>
+          <tr className="en-puesto">
+            <td className="lugar-nombre">Emergencias</td>
+            <td className="tomas-num">112</td>
+            {diaD ? <td data-etiqueta={diaD.titulo}>siempre</td> : null}
+          </tr>
+          {salud.map((x) => (
+            <tr key={`${x.tipo}-${x.osm ?? x.nombre}`}>
+              <td className="lugar-nombre">
+                <NombreDelLugar l={x} texto={x.tipo === "urgencias" ? `Urgencias · ${x.nombre}` : x.nombre} />
+              </td>
+              <td className="tomas-num" data-etiqueta={distancia}>{distanciaEnLaTabla(x, ref)}</td>
+              {diaD ? (
+                x.tipo === "farmacia" ? (
+                  <td data-etiqueta={diaD.titulo}>{textoDeApertura(x.datos.horario, diaD.fecha)}</td>
+                ) : (
+                  <td className="vacia">—</td>
+                )
+              ) : null}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+
+      {diaAntes.length > 0 ? (
+        <table className="tomas-tabla tabla-lugares" data-tabla="dia-antes">
+          <caption>El día antes: soltar piernas y agua</caption>
+          <thead>
+            <tr>
+              <th scope="col">Qué</th>
+              <th scope="col">Nombre</th>
+              <th scope="col" className="tomas-num">{distancia}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {diaAntes.map((l) => (
+              <tr key={`${l.tipo}-${l.osm ?? l.nombre}-${l.distancia_m}`}>
+                <td className="lugar-tipo">{NOMBRE_DEL_TIPO[l.tipo] ?? l.tipo}</td>
+                <td className="lugar-nombre">
+                  <NombreDelLugar l={l} />
+                </td>
+                <td className="tomas-num" data-etiqueta={distancia}>{distanciaEnLaTabla(l, ref)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ) : dondeEntrenar ? (
+        <h4 className="lugares-titulo">El día antes</h4>
+      ) : null}
+      {dondeEntrenar ? (
+        <div className="donde-entrenar" data-bloque="donde-entrenar">
+          {dondeEntrenar}
         </div>
-      ))}
+      ) : null}
+
+      {verDespues.length > 0 ? (
+        <table className="tomas-tabla tabla-lugares" data-tabla="que-ver">
+          <caption>Qué ver · para después de la carrera</caption>
+          <thead>
+            <tr>
+              <th scope="col">Nombre</th>
+              <th scope="col" className="tomas-num">{distancia}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {verDespues.map((l) => (
+              <tr key={`${l.tipo}-${l.osm ?? l.nombre}-${l.distancia_m}`}>
+                <td className="lugar-nombre">
+                  <NombreDelLugar l={l} />
+                </td>
+                <td className="tomas-num" data-etiqueta={distancia}>{distanciaEnLaTabla(l, ref)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ) : null}
+
+      <p className="atrib">
+        <a href={URL_ATRIBUCION_OSM}>{ATRIBUCION_OSM}</a> · distancias en línea recta
+      </p>
     </div>
   );
 }

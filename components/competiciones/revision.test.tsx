@@ -28,10 +28,15 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), refresh: 
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), warning: vi.fn(), error: vi.fn() } }));
 // El A4 de verdad pide el papel por red: aquí, lo que le llega.
 const datosDelA4 = vi.fn();
+const datosDelTelefono = vi.fn();
 vi.mock("./informe-a4", () => ({
   InformeA4: ({ datos }: { datos: unknown }) => {
     datosDelA4(datos);
     return <div data-testid="a4" />;
+  },
+  InformeEnElTelefono: ({ datos }: { datos: unknown }) => {
+    datosDelTelefono(datos);
+    return <div data-testid="telefono" />;
   },
   abrirElInforme: vi.fn(),
 }));
@@ -269,6 +274,22 @@ describe("las tomas: «✎ resp» de Tomas y de Cafeína", () => {
     render(<Revision datos={datos} />);
     fireEvent.click(screen.getByRole("radio", { name: "A4" }));
     expect(datosDelA4).toHaveBeenLastCalledWith(expect.objectContaining({ mapas: null, esExterno: false }));
+  });
+
+  it("la pestaña «Nexo» (le llega por Nexo) es el MISMO informe que el A4, a ancho de teléfono; sin Nexo, no sale", () => {
+    const { unmount } = render(<Revision datos={datos} />);
+    expect(screen.queryByRole("radio", { name: "Nexo" })).toBeNull();
+    unmount();
+    datosDelA4.mockReset();
+    datosDelTelefono.mockReset();
+    const parametros = { R1: { margen_cajon_min: 25 } } as unknown as NonNullable<NonNullable<DatosDeLaRevision["version"]>["parametrosDeLaVersion"]>;
+    render(<Revision datos={{ ...datos, porNexo: true, version: { ...datos.version!, parametrosDeLaVersion: parametros } }} />);
+    fireEvent.click(screen.getByRole("radio", { name: "Nexo" }));
+    expect(screen.getByTestId("telefono")).toBeTruthy();
+    fireEvent.click(screen.getByRole("radio", { name: "A4" }));
+    // Los mismos datos (un objeto: `datosDelInformePersonal`), con los parámetros de la versión.
+    expect(datosDelTelefono.mock.lastCall![0]).toBe(datosDelA4.mock.lastCall![0]);
+    expect(datosDelA4).toHaveBeenLastCalledWith(expect.objectContaining({ parametros }));
   });
 
   it("con calor (banda alta), la fila de la Cafeína lleva «Cafeína con calor: confírmala», una sola vez", () => {

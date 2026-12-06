@@ -7,8 +7,8 @@
  * los cajones, los puntos de encuentro, la recogida del dorsal y la feria; y lo
  * del entorno de OpenStreetMap: estaciones, aparcamientos, supermercados,
  * farmacias, urgencias…). Lo pintan `components/preparacion-carrera/enlace-al-mapa.tsx`
- * (el enlace), `logistica-del-informe.tsx`, la guía (`guia-carrera.tsx`) y los
- * bloques de Nexo (`informe-impreso-bloques.tsx`).
+ * (el enlace), `logistica-del-informe.tsx` (el informe personal) y la guía
+ * (`guia-carrera.tsx`).
  *
  * Las URL son las «Maps URLs» públicas de Google (sin clave, sin seguimiento,
  * sin nada nuestro en ellas):

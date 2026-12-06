@@ -142,7 +142,7 @@ describe("InformeCarrera", () => {
     const sinTexto = e.secciones.map((s) => (s.clave === "material" ? { ...s, texto: "" } : s));
     const material = trozo(pintar(sinTexto), "material");
     expect(material).not.toBe("");
-    expect(material).toContain('class="material"');
+    expect(material).toContain('data-bloque="material"');
     expect(material).toContain("Lo que puede descalificarte");
     expect(material).toContain("Todo lo demás: el reglamento completo");
   });
@@ -150,7 +150,7 @@ describe("InformeCarrera", () => {
   it("«Material y normas» oculta: sin lista, pero la normativa sigue (como en la guía y en Nexo)", () => {
     const oculta = e.secciones.map((s) => (s.clave === "material" ? { ...s, visible: false } : s));
     const material = trozo(pintar(oculta), "material");
-    expect(material).not.toContain('class="material"');
+    expect(material).not.toContain('data-bloque="material"');
     expect(material).toContain("Lo que puede descalificarte");
   });
 
@@ -256,7 +256,7 @@ describe("las cifras de tiempo", () => {
   it("en UNA línea con la unidad al lado: cada cifra lleva lo que mide (--em) para bajar de tamaño en su tarjeta, no se parte", () => {
     const html = pintar();
     expect(html).not.toMatch(/class="cifra-valor larga/);
-    expect(html).toMatch(/data-cifra="ritmo"[^]*?class="cifra-valor" style="--em:\d+(\.\d+)?"[^>]*>\d:\d{2}–\d:\d{2}<small> \/km<\/small>/);
+    expect(html).toMatch(/data-cifra="ritmo"[^]*?class="cifra-valor" data-k="ritmo" style="--em:\d+(\.\d+)?"[^>]*>\d:\d{2}–\d:\d{2}<small> \/km<\/small>/);
   });
 
   it("lo que mide una cifra: más letras o más anchas, más; la unidad pequeña cuenta menos", () => {
@@ -349,7 +349,7 @@ describe("Tus tomas en el A4", () => {
     expect(n).toMatch(/tu banda, 45–60 gramos de hidratos por hora · con lo que llevas ≈ \d+ g\/h/);
     expect(n).toContain("Tu gel · Maurten · Gel 100");
     // Nuestro dibujo del producto, en línea delante de «Qué» (14 px: cabe en el A4).
-    expect(n).toMatch(/<td><svg[^>]*width="14"[^>]*data-dibujo="gel"/);
+    expect(n).toMatch(/<td class="toma-que"><svg[^>]*width="14"[^>]*data-dibujo="gel"/);
     expect(n).toContain("100 mg");
     expect(n).toMatch(/Llevas:<\/strong> \d+ × Maurten · Gel 100 \(1 de reserva\)/);
     expect(n).toContain("Lo que da la carrera");
@@ -603,7 +603,8 @@ describe("Carla en Valencia 2026 (datos/valencia-2026.json): lo del motor pc-reg
     expect(sc.filas.length).toBeGreaterThan(0);
     for (const f of sc.filas) {
       expect(n).toContain(f.g);
-      expect(n).toContain(f.ejemplos[0]!);
+      // Las ideas, con «≈ g de hidratos» sin partir (`IdeaDeHidratos`): el texto, igual, sin las etiquetas.
+      expect(n.replace(/<[^>]+>/g, "")).toContain(f.ejemplos[0]!);
     }
     for (const l of [...sc.decision, ...sc.desayuno]) expect(n).toContain(l);
     // Sin la tabla por peso de antes (su caption llevaba el g/kg); la GENERAL por kilos (VALIDACION-PESO §8.4), una vez.
@@ -843,5 +844,132 @@ describe("el pintor personal, independiente de la guía y acotado a su raíz", (
     expect(html).toContain("@scope (.informe)");
     expect(html).not.toContain(leer("guia-carrera.css").slice(0, 400));
     expect(html).toContain('class="guia a4 informe"');
+  });
+});
+
+/*
+ * EL PINTOR ÚNICO (6-dic): lo que pintaba el informe de Nexo, ya aquí — «La mañana» con
+ * «Salir del hotel», «Alrededores», el dorsal en el calendario, el material para tachar, las
+ * ideas de la carga sin partir, la frase sanitaria y la privacidad —, los huecos de la
+ * pantalla (ausentes en el PDF) y los ganchos estables del DOM.
+ */
+describe("el pintor único: lo de Nexo, los huecos y los ganchos", () => {
+  const DATOS = join(process.cwd(), "docs", "specs", "preparar-carrera", "datos");
+  const f = catalogoDesdeJson(JSON.parse(readFileSync(join(DATOS, "valencia-2026.json"), "utf8")), 2026, "valencia-2026.json").filas.find((x) => x.clave === "maraton-valencia")!;
+  const { origen: _o, origen_detalle: _d, ...resto } = f;
+  void [_o, _d];
+  const valencia: EntradaDelCatalogo = { ...resto, id: "v", lat: 39.46, lon: -0.35, descripcion: null, normativa_texto: null, normativa_resumen: null, verificado_at: null };
+  const PUNTO = { lat: 39.461, lon: -0.35 };
+  const lugares: LugarDelEntorno[] = [
+    { tipo: "hotel", nombre: "Hotel de prueba", lat: 39.46, lon: -0.351, distancia_m: 170, subtipo: null, referencia: "salida", osm: "node/1", datos: { estrellas: 4 } },
+    { tipo: "supermercado", nombre: "Súper de prueba", lat: 39.461, lon: -0.352, distancia_m: 300, subtipo: null, referencia: "salida", osm: "node/2", datos: { horario: "Mo-Sa 09:00-21:30" } },
+    { tipo: "parque", nombre: "Parque de prueba", lat: 39.465, lon: -0.36, distancia_m: 900, subtipo: null, referencia: "salida", osm: "node/3", datos: {} },
+  ];
+  const t = prepararPorReglas({
+    carrera: valencia,
+    alcance: "personal",
+    respuestas: { ...RESPUESTAS_CON_TOMAS, hotel: PUNTO },
+    adulto: true,
+    prevision: null,
+    entorno: lugares,
+    hotel: { punto: PUNTO, trayectos: [{ destinos: ["salida", "meta"], lat: 39.4566, lon: -0.3557, linea_m: 650, calles_m: 900 }], tiendas: [], calculado: "2026-11-20", datos_osm: null },
+    hoy: "2026-11-20",
+    productos: CATALOGO_DE_MUESTRA,
+  });
+  const base: DatosDelInformePersonal = {
+    carrera: t.entradas.carrera!,
+    cifras: t.cifras,
+    secciones: t.secciones,
+    respuestas: t.entradas.respuestas,
+    version: 1,
+    fecha: "2026-11-20",
+    hoy: "2026-11-20",
+    para: "Carla",
+    entrenador: "Club de Prueba",
+    entorno: t.entradas.entorno ?? null,
+    parametros: t.entradas.parametros ?? null,
+    informeId: "3f2a9c1e-77aa-4bcd-9e10-0123456789ab",
+  };
+  const pdf = renderToStaticMarkup(<InformeCarrera datos={base} marcaDePrueba={null} />);
+  const nexo = renderToStaticMarkup(
+    <InformeCarrera
+      datos={base}
+      marcaDePrueba={null}
+      privacidadHref="https://atleta.example/privacidad"
+      acciones={<button type="button">Descargar</button>}
+      calculadora={<div data-prueba="calculadora">tu peso</div>}
+      dondeEntrenar={<div data-prueba="donde">dónde entrenar</div>}
+    />,
+  );
+
+  it("«La mañana», arriba del reloj del día D, con «Salir del hotel» (el hotel de la versión)", () => {
+    const d = trozo(pdf, "dia_d");
+    expect(d).toContain('data-bloque="manana"');
+    expect(d.indexOf('data-bloque="manana"')).toBeLessThan(d.indexOf('data-bloque="dia-d"'));
+    expect(d).toContain('data-paso="salir_del_hotel"');
+  });
+
+  it("«Alrededores», con sus tablas (dormir, comprar, salud, el día antes) y la atribución de OSM", () => {
+    const a = trozo(pdf, "entorno");
+    expect(a).toContain('data-bloque="alrededores"');
+    for (const k of ["dormir", "comprar", "salud", "dia-antes"]) expect(a, k).toContain(`data-tabla="${k}"`);
+    expect(a).toContain("OpenStreetMap");
+    expect(a).not.toContain('data-bloque="donde-entrenar"');
+  });
+
+  it("el dorsal, en su día del calendario; la carga enlaza a su tabla comida a comida", () => {
+    const c = trozo(pdf, "dias_previos");
+    expect(c).toContain('data-bloque="calendario"');
+    if (t.entradas.carrera!.logistica?.dorsal) expect(c).toContain('data-bloque="dorsal"');
+    if ((seccionDeLaCarga(t.cifras.plan as PlanDelInforme, valencia.fecha)?.filas.length ?? 0) > 0) {
+      expect(c).toContain('href="#carga-comida-a-comida"');
+      expect(pdf).toContain('id="carga-comida-a-comida"');
+    }
+  });
+
+  it("el material para tachar: casillas vacías en el papel; las ideas de la carga, con «≈ g» sin partir", () => {
+    const m = trozo(pdf, "material");
+    expect(m).toContain('class="material material-tachar"');
+    expect(m).toContain('type="checkbox"');
+    expect(m).not.toContain("checked");
+    expect(trozo(pdf, "nutricion")).toContain("data-idea");
+  });
+
+  it("los huecos de Nexo: ausentes en el PDF; con ellos, en su sitio", () => {
+    expect(pdf).not.toContain('data-bloque="acciones"');
+    expect(pdf).not.toContain('data-bloque="privacidad"');
+    expect(nexo.indexOf('data-bloque="acciones"')).toBeLessThan(nexo.indexOf('data-hoja="portada"'));
+    const n = trozo(nexo, "nutricion");
+    const k = n.indexOf('data-bloque="por-kilos"');
+    expect(k).toBeGreaterThan(-1);
+    expect(n.indexOf('data-prueba="calculadora"')).toBeGreaterThan(k);
+    expect(trozo(nexo, "entorno")).toContain('data-bloque="donde-entrenar"');
+    expect(trozo(nexo, "fuentes")).toContain('href="https://atleta.example/privacidad"');
+    expect(trozo(nexo, "fuentes")).toContain("Preparado para ti por Club de Prueba");
+  });
+
+  it("los ganchos estables: id por sección y su título, data-bloque y data-k en las cifras", () => {
+    for (const m of pdf.matchAll(/data-seccion="([a-z_]+)"/g)) {
+      expect(pdf, m[1]).toContain(`id="sec-${m[1]}"`);
+      if (m[1] !== "fuentes") expect(pdf, m[1]).toContain(`id="sec-${m[1]}-titulo"`);
+    }
+    expect(trozo(pdf, "resumen")).toContain('data-bloque="resumen"');
+    expect(pdf).toMatch(/data-cifra="([a-z_]+)"[^]*?data-k="\1"/);
+    for (const b of ["pie", "antes-de-usar", "firma", "fuentes", "avituallamientos", "tomas", "carga"]) expect(pdf, b).toContain(`data-bloque="${b}"`);
+  });
+
+  it("la frase sanitaria, en el cierre, si el plan la trae", () => {
+    const plan = t.cifras.plan as PlanDelInforme;
+    if (plan.sanitario?.texto) expect(trozo(pdf, "fuentes")).toContain('data-bloque="sanitario"');
+  });
+
+  it("nada del pintor viejo ni de módulos CSS: ni `informe-impreso*` ni `.module.css`", () => {
+    const PC = join(process.cwd(), "components", "preparacion-carrera");
+    for (const fichero of ["informe-carrera.tsx", "piezas-del-informe.tsx", "manana-del-dia-d.tsx", "material-para-tachar.tsx", "idea-de-hidratos.tsx"]) {
+      const fuente = readFileSync(join(PC, fichero), "utf8");
+      expect(fuente, fichero).not.toMatch(/informe-impreso/);
+      expect(fuente, fichero).not.toMatch(/\.module\.css/);
+      expect(fuente, fichero).not.toMatch(/ESPEJO de/);
+    }
   });
 });

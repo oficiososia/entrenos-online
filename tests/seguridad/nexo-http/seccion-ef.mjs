@@ -1,6 +1,7 @@
 // E: pagina del enlace personal (XSS, URLs de terceros, service worker). F: server actions del enlace personal.
 import fs from "node:fs";
-import { get, pedir, mock, COPIA, SCRATCH, NEXO_PORT } from "./comun.mjs";
+import path from "node:path";
+import { get, pedir, mock, NEXO_PORT, AQUI } from "./comun.mjs";
 import { accionesDeLaPagina, cuerpoSimple, llamar } from "./accion.mjs";
 import { FICHA, IDS, dormir, carrerasFixture } from "./util.mjs";
 
@@ -21,7 +22,8 @@ function inyectar(o, k = "") {
 }
 
 export function payloadDeVer({ estado = "listo", xss = true, motivo = null } = {}) {
-  const fila = JSON.parse(fs.readFileSync(`${COPIA}/components/preparacion-carrera/informe-impreso.fila-con-ocultas.json`, "utf8"));
+  // La fila de prueba ORIGINAL, la de este repo (Nexo tenía una copia junto a su pintor retirado, 6-dic).
+  const fila = JSON.parse(fs.readFileSync(path.resolve(AQUI, "../../../components/competiciones/fila-con-ocultas.json"), "utf8"));
   fila.secciones = fila.secciones.map((s) => ({ ...s, visible: true }));
   const informe = xss ? inyectar(fila) : fila;
   const base = {

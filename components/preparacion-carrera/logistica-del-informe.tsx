@@ -2,10 +2,9 @@
 /**
  * LA LOGÍSTICA DEL INFORME, EN UN SOLO SITIO (juicio de calidad 29-nov, backlog #2:
  * el A4 solo pintaba la «ampliada» y, sin oleadas ni hechos, nada; Nexo pintaba
- * además su tabla básica: dos renderizadores con distinto contenido). La pintan
- * el A4 del entrenador (`informe-carrera.tsx`, `case "logistica"`) y Nexo
- * (`informe-impreso-bloques.tsx`, `BloqueLogistica`, y su copia en la revisión),
- * con el MISMO contenido y en este orden:
+ * además su tabla básica: dos renderizadores con distinto contenido). La pinta
+ * el informe personal (`informe-carrera.tsx`, `case "logistica"`: el A4 del
+ * entrenador y Nexo, el mismo pintor), en este orden:
  *   1. la tabla Qué · Dónde · Cuándo de la ficha (`carrera.logistica`): salida,
  *      meta, dorsal, feria, consigna, cajones y transporte;
  *   2. lo ampliado (MAPA-RECORRIDO.md §8, `lib/preparacion-carrera/logistica.ts`):

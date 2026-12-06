@@ -1072,6 +1072,337 @@
     color: var(--tinta-3);
   }
 
+  /* ── El material para tachar (`material-para-tachar.tsx`, NACE AQUÍ 6-dic) ──
+   * La casilla es un `span.casilla` (el `input` va oculto, accesible): en el papel, vacía; en Nexo,
+   * marcada y la cosa tachada. Sin `@media screen`: el toque se agranda con `pointer: coarse`. */
+  .material-cosas {
+    display: grid;
+    gap: 2px;
+  }
+
+  .material-fila {
+    position: relative;
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    width: 100%;
+    cursor: pointer;
+  }
+
+  .material-marca {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  .material-fila .casilla {
+    display: inline-grid;
+    place-items: center;
+    margin-top: 2px;
+    color: var(--blanco);
+  }
+
+  .material-fila .casilla svg {
+    width: 10px;
+    height: 10px;
+    visibility: hidden;
+  }
+
+  .material-marca:checked + .casilla {
+    background: var(--noche);
+  }
+
+  .material-marca:checked + .casilla svg {
+    visibility: visible;
+  }
+
+  .material-marca:checked ~ .material-texto {
+    color: var(--tinta-3);
+    text-decoration: line-through;
+  }
+
+  .material-marca:focus-visible + .casilla {
+    outline: 2px solid var(--laton);
+    outline-offset: 2px;
+  }
+
+  .material-texto {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .material-aparato {
+    grid-column: 1 / -1;
+    font-size: 11px;
+    color: var(--tinta-3);
+  }
+
+  @media (pointer: coarse) {
+    .material-fila {
+      min-height: 40px;
+      align-items: center;
+    }
+
+    .material-fila .casilla {
+      width: 20px;
+      height: 20px;
+      margin-top: 0;
+    }
+
+    .material-fila .casilla svg {
+      width: 14px;
+      height: 14px;
+    }
+  }
+
+  /* ── «La mañana» (`manana-del-dia-d.tsx`, NACE AQUÍ 6-dic): Noche, latón y 900 ── */
+  .manana {
+    container: manana / inline-size;
+    display: grid;
+    gap: 12px;
+    margin-bottom: 14px;
+    padding: 16px 16px 14px;
+    border-radius: 14px;
+    background:
+      radial-gradient(120% 90% at 100% 0%, rgb(217 173 102 / 0.22), transparent 60%),
+      linear-gradient(165deg, #1c2a3f 0%, #121a26 75%);
+    color: #f7f5f0;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .manana-titulo {
+    justify-self: start;
+    padding: 3px 10px;
+    border-radius: 999px;
+    background: linear-gradient(135deg, #e2bd7d, #b08a4a);
+    color: #121a26;
+    font-size: 11px;
+    font-weight: 900;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+  }
+
+  .manana-pasos {
+    position: relative;
+    display: grid;
+    gap: 12px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  /* El hilo de la mañana, de punto a punto. */
+  .manana-pasos::before {
+    content: "";
+    position: absolute;
+    top: 8px;
+    bottom: 8px;
+    left: 5px;
+    width: 2px;
+    background: rgb(247 245 240 / 0.18);
+  }
+
+  .manana-paso {
+    position: relative;
+    display: grid;
+    grid-template-columns: minmax(6.6rem, auto) minmax(0, 1fr);
+    grid-template-areas:
+      "hora que"
+      "hora detalle";
+    column-gap: 12px;
+    padding-left: 22px;
+  }
+
+  .manana-paso::before {
+    content: "";
+    position: absolute;
+    top: 7px;
+    left: 0;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: #121a26;
+    border: 2px solid rgb(247 245 240 / 0.55);
+  }
+
+  .manana-hora {
+    grid-area: hora;
+    display: grid;
+    align-content: start;
+  }
+
+  .manana-hora strong {
+    font-size: 22px;
+    font-weight: 900;
+    line-height: 1.05;
+    letter-spacing: -0.01em;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  .manana-antes {
+    font-size: 11px;
+    color: #c4ccd8;
+  }
+
+  .manana-que {
+    grid-area: que;
+    align-self: end;
+    font-size: 15px;
+    font-weight: 700;
+    line-height: 1.25;
+  }
+
+  .manana-detalle {
+    grid-area: detalle;
+    font-size: 12.5px;
+    line-height: 1.35;
+    color: #c4ccd8;
+  }
+
+  .manana-salida .manana-hora strong,
+  .manana-salida .manana-que {
+    color: #d9ad66;
+  }
+
+  .manana-salida::before {
+    background: #d9ad66;
+    border-color: #d9ad66;
+  }
+
+  /* Con sitio, en fila: los pasos de izquierda a derecha y el hilo, en horizontal. */
+  @container manana (min-width: 680px) {
+    .manana-pasos {
+      grid-auto-flow: column;
+      grid-auto-columns: minmax(0, 1fr);
+      gap: 10px;
+    }
+
+    .manana-pasos::before {
+      top: 5px;
+      bottom: auto;
+      left: 6px;
+      right: 6px;
+      width: auto;
+      height: 2px;
+    }
+
+    .manana-paso {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-areas:
+        "hora"
+        "que"
+        "detalle";
+      row-gap: 2px;
+      padding-left: 0;
+      padding-top: 22px;
+    }
+
+    .manana-hora strong {
+      font-size: 20px;
+    }
+
+    .manana-que {
+      align-self: start;
+      font-size: 13.5px;
+    }
+
+    .manana-detalle {
+      font-size: 11.5px;
+    }
+  }
+
+  /* ── «Alrededores» (`Alrededores`, piezas-del-informe.tsx): las tablas del papel ── */
+  .alrededores {
+    display: grid;
+    gap: 12px;
+    padding: 14px 16px;
+    border-radius: var(--radio);
+    background: var(--blanco);
+    box-shadow: var(--sombra);
+  }
+
+  .tabla-lugares caption,
+  .lugares-titulo {
+    padding-bottom: 3px;
+    text-align: left;
+    font-size: 12.5px;
+    font-weight: 900;
+    color: var(--tinta);
+  }
+
+  .tabla-lugares .lugar-nombre {
+    font-weight: 700;
+    color: var(--tinta);
+    overflow-wrap: anywhere;
+  }
+
+  .tabla-lugares .lugar-tipo {
+    white-space: nowrap;
+    color: var(--tinta-3);
+  }
+
+  .tabla-lugares td.vacia {
+    color: var(--tinta-3);
+  }
+
+  .alrededores .atrib {
+    font-size: 10.5px;
+    color: var(--tinta-3);
+  }
+
+  .alrededores .atrib a {
+    color: inherit;
+  }
+
+  /* ── El cierre: la frase sanitaria y, en Nexo, la privacidad ─────────── */
+  .sanitario {
+    margin-bottom: 12px;
+    padding: 10px 12px;
+    border-left: 4px solid var(--laton);
+    border-radius: 10px;
+    background: var(--blanco);
+    font-size: 12.5px;
+    line-height: 1.45;
+    color: var(--tinta);
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .privacidad {
+    margin-top: 10px;
+    font-size: 11px;
+    color: var(--tinta-3);
+    overflow-wrap: anywhere;
+  }
+
+  .privacidad a {
+    color: var(--laton-tinta);
+  }
+
+  /* Los huecos de la pantalla (Nexo): arriba, sin caja propia; el de la calculadora, con aire. */
+  .acciones {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 10px var(--m, 18px);
+  }
+
+  .donde-entrenar {
+    min-width: 0;
+  }
+
+  .carga-comidas td.carga-ejemplos > span {
+    display: block;
+  }
+
   /* ── La portada: foto arriba, el recuadro de TEXTOS §4.2 abajo ─────────── */
 
   :scope .hoja-portada .portada {
@@ -1839,11 +2170,6 @@
 
   /* En un teléfono estrecho: una cifra por fila y la tabla de avituallamientos sin montarse. */
   @container informe (max-width: 440px) {
-    .tomas-tabla th:nth-child(6),
-    .tomas-tabla td:nth-child(6) {
-      display: none;
-    }
-
     .cifra {
       grid-column: span 12 !important;
     }
@@ -1861,10 +2187,250 @@
     }
 
     :scope .av-cab {
-      font-size: 8.5px;
-      letter-spacing: 0.04em;
+      font-size: 10px;
+      letter-spacing: 0.02em;
     }
   }
+
+  /* ESTRECHO (≤720 px): la letra del cuerpo, un poco mayor que la pantalla (no la del A4, que apretaba). */
+  @container informe (max-width: 720px) {
+    :scope .cuerpo {
+      zoom: 1.1;
+      padding-left: calc(var(--m) / 1.1);
+      padding-right: calc(var(--m) / 1.1);
+    }
+
+    :scope .material {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    :scope .av-cab {
+      font-size: 10px;
+    }
+  }
+
+  /*
+   * ESTRECHO (el móvil y la columna de Nexo, ≤560 px): las tablas anchas se APILAN, cada fila una
+   * tarjeta corta, sin desbordar ni dejar columnas de una palabra. La cabecera de la tabla se
+   * oculta y la celda que lo necesita lleva su nombre delante (`data-etiqueta`).
+   */
+  @container informe (max-width: 560px) {
+    :scope .material {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    :scope .tomas,
+    :scope .bloque-plan,
+    :scope .alrededores {
+      padding: 12px;
+    }
+
+    /* Con `:scope.a4` delante: la regla del papel (`:scope.a4 thead`, repetir la cabecera) pesa más. */
+    :scope .carga-comidas thead,
+    :scope .tomas-reparto thead,
+    :scope .tomas-de-la-carrera thead,
+    :scope .tabla-lugares thead,
+    :scope.a4 .carga-comidas thead,
+    :scope.a4 .tomas-reparto thead,
+    :scope.a4 .tomas-de-la-carrera thead,
+    :scope.a4 .tabla-lugares thead {
+      display: none;
+    }
+
+    .carga-comidas,
+    .carga-comidas tbody,
+    .tomas-reparto,
+    .tomas-reparto tbody,
+    .tomas-de-la-carrera,
+    .tomas-de-la-carrera tbody,
+    .tabla-lugares,
+    .tabla-lugares tbody {
+      display: block;
+      width: 100%;
+    }
+
+    .tabla-lugares caption {
+      display: block;
+    }
+
+    .carga-comidas tr,
+    .tomas-reparto tr,
+    .tomas-de-la-carrera tr,
+    .tabla-lugares tr {
+      display: grid;
+      column-gap: 8px;
+      row-gap: 1px;
+      padding: 6px 4px;
+      border-bottom: 1px solid var(--linea);
+    }
+
+    .carga-comidas td,
+    .tomas-reparto td,
+    .tomas-de-la-carrera td,
+    .tabla-lugares td {
+      display: block;
+      padding: 0;
+      border: 0;
+      text-align: left !important;
+    }
+
+    /* La carga: «Sáb · 14:00 · Comida · 120 g» y debajo, sus ideas. */
+    .carga-comidas tr {
+      grid-template-columns: auto auto minmax(0, 1fr) auto;
+      grid-template-areas:
+        "dia hora comida g"
+        "ej ej ej ej";
+    }
+
+    .carga-comidas .carga-dia {
+      grid-area: dia;
+      font-weight: 700;
+      color: var(--tinta);
+    }
+
+    .carga-comidas .carga-hora {
+      grid-area: hora;
+    }
+
+    .carga-comidas .carga-comida {
+      grid-area: comida;
+    }
+
+    .carga-comidas .carga-g {
+      grid-area: g;
+    }
+
+    .carga-comidas .carga-ejemplos {
+      grid-area: ej;
+      font-size: 11.5px;
+      color: var(--tinta-2);
+    }
+
+    .carga-comidas td.carga-ejemplos > span {
+      display: inline;
+    }
+
+    .carga-comidas td.carga-ejemplos > span + span::before {
+      content: " ";
+    }
+
+    /* Tus tomas: «km 12 · 1:05 … 25 g», lo que es, y «puesto/tuyo · cafeína». */
+    .tomas-reparto tr {
+      grid-template-columns: 4.6em minmax(0, 1fr) auto;
+      grid-template-areas:
+        "km hora g"
+        "que que que"
+        "donde donde caf";
+    }
+
+    .tomas-reparto .toma-km {
+      grid-area: km;
+      font-weight: 700;
+      color: var(--tinta);
+    }
+
+    .tomas-reparto .toma-hora {
+      grid-area: hora;
+    }
+
+    .tomas-reparto .toma-g,
+    .tomas-reparto .toma-cafeina {
+      justify-self: end;
+    }
+
+    .tomas-reparto .toma-g {
+      grid-area: g;
+      font-weight: 700;
+      color: var(--tinta);
+    }
+
+    .tomas-reparto .toma-que {
+      grid-area: que;
+    }
+
+    .tomas-reparto .toma-donde {
+      grid-area: donde;
+      font-size: 11px;
+      color: var(--tinta-3);
+    }
+
+    .tomas-reparto .toma-cafeina {
+      grid-area: caf;
+      font-size: 11px;
+    }
+
+    .tomas-reparto .toma-cafeina.vacia {
+      display: none;
+    }
+
+    /* Lo que dan en carrera: «km 10 · agua», y si cuenta debajo. */
+    .tomas-de-la-carrera tr {
+      grid-template-columns: 4.6em minmax(0, 1fr);
+      grid-template-areas:
+        "km que"
+        "cuenta cuenta";
+    }
+
+    .tomas-de-la-carrera .toma-km {
+      grid-area: km;
+      font-weight: 700;
+      color: var(--tinta);
+    }
+
+    .tomas-de-la-carrera .toma-que {
+      grid-area: que;
+    }
+
+    .tomas-de-la-carrera .toma-cuenta {
+      grid-area: cuenta;
+      font-size: 11.5px;
+    }
+
+    /* Alrededores: el nombre en su fila; lo demás, en línea y con su nombre. */
+    .tabla-lugares tr {
+      grid-template-columns: minmax(0, 1fr);
+      grid-auto-flow: row;
+    }
+
+    .tabla-lugares tr > td:not(.lugar-nombre) {
+      display: inline;
+      font-size: 11.5px;
+      color: var(--tinta-2);
+    }
+
+    .tabla-lugares tr {
+      display: block;
+    }
+
+    .tabla-lugares .lugar-nombre {
+      display: block;
+    }
+
+    .tabla-lugares tr > td:not(.lugar-nombre) + td:not(.lugar-nombre)::before {
+      content: " · ";
+      color: var(--tinta-3);
+    }
+
+    .tabla-lugares td.vacia {
+      display: none;
+    }
+
+    [data-etiqueta]::before {
+      content: attr(data-etiqueta) " ";
+      font-weight: 400;
+      color: var(--tinta-3);
+    }
+
+    .tabla-lugares tr > td[data-etiqueta]:not(.lugar-nombre) + td[data-etiqueta]:not(.lugar-nombre)::before {
+      content: " · " attr(data-etiqueta) " ";
+    }
+
+    /* El tiempo hora a hora: su propia barra si no cabe, nunca la página. */
+    .horas {
+      overflow-x: auto;
+    }
+  }
+
 
   /* ── La carga y la comida previa, los pasos y el plan B (pc-reglas-1.2) ──── */
 
@@ -1939,9 +2505,6 @@
     white-space: nowrap;
   }
 
-  .carga-ejemplos span {
-    display: block;
-  }
 
   .carga-lineas {
     display: grid;
@@ -2277,6 +2840,87 @@
   @media print {
     :scope .hoja-portada .credito a[href]::after {
       content: none;
+    }
+  }
+
+  /* Al imprimir: la mañana en claro (sin la Noche), el material con casillas vacías y sin la línea del aparato. */
+  @media print {
+    :scope .manana {
+      padding: 10px 0 0;
+      border-top: 2px solid #b08a4a;
+      border-radius: 0;
+      background: none;
+      color: #121a26;
+    }
+
+    :scope .manana-titulo {
+      padding: 0;
+      background: none;
+      color: #77592a;
+    }
+
+    :scope .manana-pasos {
+      grid-auto-flow: column;
+      grid-auto-columns: minmax(0, 1fr);
+      gap: 10px;
+    }
+
+    :scope .manana-pasos::before,
+    :scope .manana-paso::before {
+      display: none;
+    }
+
+    :scope .manana-paso {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-areas:
+        "hora"
+        "que"
+        "detalle";
+      align-content: start;
+      padding: 0;
+    }
+
+    :scope .manana-hora strong {
+      font-size: 15px;
+    }
+
+    :scope .manana-que {
+      align-self: start;
+      font-size: 12px;
+    }
+
+    :scope .manana-hora {
+      align-content: end;
+      min-height: 34px;
+    }
+
+    :scope .manana-antes,
+    :scope .manana-detalle {
+      color: #3a4250;
+    }
+
+    :scope .manana-salida .manana-hora strong,
+    :scope .manana-salida .manana-que {
+      color: #77592a;
+    }
+
+    :scope .material-marca:checked + .casilla {
+      background: none;
+    }
+
+    :scope .material-marca:checked + .casilla svg {
+      visibility: hidden;
+    }
+
+    :scope .material-marca:checked ~ .material-texto {
+      color: inherit;
+      text-decoration: none;
+    }
+
+    :scope .material-aparato,
+    :scope .acciones,
+    :scope .donde-entrenar {
+      display: none;
     }
   }
 }

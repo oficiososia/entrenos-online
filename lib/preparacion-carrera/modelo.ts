@@ -614,8 +614,8 @@ export interface InformeDeCarrera {
  * si la hay, que parte del texto lo redacta una IA (RIA 50.1). Revisado, solo la IA, junto a su firma.
  * Sin IA ni nada que decir, `null`. NUNCA habla de la revisión, ni para decir que la hay ni que no
  * (decisión del dueño, 4-dic, VALIDACION-DATOS §14); por eso la firma en primera persona del
- * entrenador no sale cuando no la hay: esa sí lo afirmaría. La usan el pintor de Nexo (`informe-impreso.tsx`), su página
- * y el A4 del entrenador (`informe-carrera.tsx`).
+ * entrenador no sale cuando no la hay: esa sí lo afirmaría. La usan el informe personal (`informe-carrera.tsx`: el A4
+ * del entrenador y Nexo) y la página del enlace personal de Nexo.
  */
 export function lineaDeLaAutoria({ sinRevisar, conIa }: { sinRevisar: boolean; conIa: boolean; entrenador?: string | null }): string | null {
   const como = conIa ? "parte del texto lo redacta una IA sobre cifras calculadas con reglas" : "el texto y las cifras salen de reglas fijas";

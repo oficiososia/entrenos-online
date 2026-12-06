@@ -17,8 +17,8 @@
  *   · la columna del ritmo relativo de la guía (±% sobre el medio), «ritmo frente a tu media».
  *
  * Lo usan la guía (`guia-carrera.tsx`), la gráfica del ritmo (`grafica-del-ritmo.tsx`), el
- * plan de Nexo (`informe-impreso.tsx`, `datos-clave-del-informe.ts`, `indice-del-plan.ts`)
- * y las tomas (`pintar-tomas.ts`). Puro.
+ * informe personal (`informe-carrera.tsx`), los datos clave y el índice del plan de Nexo
+ * (`datos-clave-del-informe.ts`, `indice-del-plan.ts`) y las tomas (`pintar-tomas.ts`). Puro.
  */
 import { PARAMETROS_POR_DEFECTO } from "./reglas";
 

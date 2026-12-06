@@ -1,8 +1,8 @@
 /**
  * LA RECOGIDA DEL DORSAL, DENTRO DEL CALENDARIO DE LA SEMANA (mejora 6, 4-dic). NACE AQUÍ y se
  * copia idéntico a Nexo (`entrenos-atleta/lib/preparacion-carrera/dorsal-en-el-calendario.ts`,
- * `npm run espejo:check` del atleta): lo usa el pintor del plan (`informe-impreso.tsx`, de Nexo,
- * con su copia en la revisión del entrenador).
+ * `npm run espejo:check` del atleta). Lo usaba el pintor del plan de Nexo, que se retiró (el
+ * pintor único, 6-dic): pendiente de que lo monte el informe personal (`informe-carrera.tsx`).
  *
  * El día, el horario y el sitio de la recogida SIGUEN en la logística de la carrera
  * (`carrera.logistica.dorsal`, la tabla Qué · Dónde · Cuándo de «Logística»): el calendario los

@@ -20,8 +20,8 @@
  * redondear). En la guía por oleadas (sin persona) no hay mañana: null.
  *
  * Se calcula AL PINTAR (no se guarda): vale para las versiones ya entregadas. Puro.
- * Lo llaman `exportar/plan-para-llevar.ts` (la ficha del día y el fondo) y
- * `informe-impreso.tsx` (la tarjeta arriba del día D). Test al lado.
+ * Lo llaman `exportar/plan-para-llevar.ts` (la ficha del día y el fondo) y la
+ * tarjeta arriba del día D (`manana-del-dia-d.tsx`). Test al lado.
  */
 import type { DiaD } from "./dia-d";
 import { esHotelDelInforme, metrosDe, minutosAndando, TOPE_A_PIE_M, type HotelDelInforme, type TrayectoDelHotel } from "./hotel/hotel-del-informe";

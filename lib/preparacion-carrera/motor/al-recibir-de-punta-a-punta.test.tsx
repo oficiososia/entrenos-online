@@ -6,7 +6,7 @@
  * hace la app del entrenador (`app/api/preparar-carrera/al-recibir`: la firma,
  * `abrirAlRecibir`, `generarYEntregar` con el motor de siempre) y lo que ve la
  * persona en su enlace (`peticion_informe_ver` → `informeDeFila` → el pintor
- * `InformeImpreso`):
+ * personal, `InformeCarrera`, el mismo del A4 y de Nexo):
  *   · interruptor APAGADO → la petición espera (ninguna versión);
  *   · ENCENDIDO y adulto → generada con la IA, cada texto de la IA validado (el
  *     que no pasa, por reglas), entregada en su enlace con «sin revisar» y sin
@@ -27,14 +27,15 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/ai/usage-recorder", () => ({ recordAiUsage: vi.fn(async () => null) }));
 
-import { InformeImpreso } from "@/components/preparacion-carrera/informe-impreso";
+import { InformeCarrera } from "@/components/preparacion-carrera/informe-carrera";
+import { datosDelInformePersonal } from "@/lib/preparacion-carrera/datos-del-informe-personal";
 import { textoDelEncargo, VERSION_ENCARGO } from "@/lib/consentimientos/encargo";
 import { VERSION_CASILLA_CONDICIONES_AUTO, VERSIONES_CASILLA_PUBLICA } from "@/lib/consentimientos/textos";
 
 import MUESTRAS from "../carreras-de-muestra.json";
 import ENTORNO from "../entorno-de-muestra.json";
 import { firmarAlRecibir } from "../firma-al-recibir";
-import { informeDeFila, lineaDeLaAutoria } from "../modelo";
+import { informeDeFila, lineaDeLaAutoria, type InformeDeCarrera } from "../modelo";
 import { abrirAlRecibir, DEPENDENCIAS_AL_RECIBIR, generarYEntregar } from "./al-recibir";
 import type { Redactor } from "./redaccion";
 import type { ClienteDelServidor, Dependencias } from "./servidor";
@@ -214,6 +215,15 @@ beforeAll(async () => {
   await admin(`update private.informes_parametros set valor = 10000 where clave in ('max_global_hora', 'max_global_dia', 'max_por_ip_hora', 'max_por_ip_dia')`);
 }, 120_000);
 
+/** Lo que ve la persona en su enlace: el pintor personal (`InformeCarrera`, el mismo del A4 y de Nexo) con la fila leída. */
+function pintarLaFila(informe: InformeDeCarrera, entrenador: string): string {
+  const datos = datosDelInformePersonal(
+    { entradas: { ...informe.entradas, carrera: informe.entradas.carrera! }, cifras: informe.cifras!, secciones: informe.secciones ?? [], n: informe.version },
+    { fecha: null, hoy: informe.generado_at?.slice(0, 10) ?? "2026-12-06", sinRevisar: informe.sin_revisar === true, para: null, entrenador },
+  );
+  return renderToStaticMarkup(<InformeCarrera datos={datos} marcaDePrueba={null} />);
+}
+
 describe("«Generar y entregar al recibir», de punta a punta (IA de mentira, base de verdad)", () => {
   it("APAGADO: la petición espera al entrenador (ni versión ni IA)", async () => {
     redactor.mockClear();
@@ -248,12 +258,12 @@ describe("«Generar y entregar al recibir», de punta a punta (IA de mentira, ba
     expect(secciones.find((s) => s.clave === "resumen")).toMatchObject({ origen: "ia", texto: TEXTO_BUENO });
     expect(JSON.stringify(secciones)).not.toContain("250 g");
     expect(secciones.find((s) => s.clave === "nutricion")?.origen).not.toBe("ia");
-    // El pintor de Nexo (el mismo del PDF): al final, UNA línea con lo automático y la IA (4-dic); NINGUNA firma del entrenador; arriba, nada de eso.
-    const html = renderToStaticMarkup(<InformeImpreso informe={informe} entrenador="Borja Langarica Gines" />);
+    // El pintor personal (el mismo del PDF y de Nexo): al final, UNA línea con lo automático y la IA (4-dic); NINGUNA firma del entrenador; arriba, nada de eso.
+    const html = pintarLaFila(informe, "Borja Langarica Gines");
     const linea = lineaDeLaAutoria({ sinRevisar: true, conIa: true, entrenador: "Borja Langarica Gines" })!;
     expect(html).toContain(linea);
     expect(html).toContain("parte del texto lo redacta una IA");
-    expect(html.indexOf(linea)).toBeGreaterThan(html.indexOf("data-k="));
+    expect(html.indexOf(linea)).toBeGreaterThan(html.indexOf("data-cifra="));
     expect(html).not.toContain("aún no lo ha revisado");
     expect(html).not.toContain("Lo he revisado y aprobado yo");
   });

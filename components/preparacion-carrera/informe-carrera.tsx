@@ -41,6 +41,40 @@
  * cada página (§4.1, `informe-html.ts`). Los avisos de la bebida (§4.3) siguen
  * junto a las cifras de bebida: los pide la norma ahí. Ni «Tus tomas» ni el
  * cierre lo repiten.
+ *
+ * EL ÚNICO PINTOR DEL INFORME PERSONAL (6-dic): el PDF del entrenador y la web del
+ * atleta en Nexo (que lo copia tal cual con `piezas-del-informe.tsx`,
+ * `manana-del-dia-d.tsx`, `material-para-tachar.tsx`, `idea-de-hidratos.tsx` e
+ * `informe-carrera.css`, y lo monta como server component dentro de una columna).
+ * Trae lo que pintaba el de Nexo: la tarjeta «La mañana» (con «Salir del hotel»)
+ * arriba del día D (`mananaDelInforme`, con `datos.parametros`), «Alrededores»
+ * (`Alrededores`), la recogida del dorsal en el calendario
+ * (`calendarioConElDorsal`; los días ya pasados, en gris; «Comida a comida»
+ * enlaza a la carga), el material para tachar (componente cliente: en
+ * `renderToStaticMarkup`, casillas vacías), las ideas de la carga sin partir
+ * «≈ g de hidratos» (`IdeaDeHidratos`) y, en el cierre, la frase sanitaria
+ * (`plan.sanitario`) y, con `privacidadHref`, el enlace a la privacidad.
+ * Lo de la pantalla de Nexo entra por HUECOS (`ReactNode`, ausentes en el PDF):
+ * `acciones` (arriba), `calculadora` (entre la tabla por kilos y su regla) y
+ * `dondeEntrenar` (en «Alrededores», bajo «El día antes»).
+ *
+ * GANCHOS ESTABLES del DOM (para la capa de pantalla de Nexo; aditivos, no cambian el aspecto):
+ *  · raíz `main#informe-a4.guia.a4.informe`; portada `section.hoja-portada[data-hoja=portada]`;
+ *    el resto en `div.flujo`.
+ *  · cada sección `section.capitulo[data-seccion=<clave>]#sec-<clave>` (también `resumen` y
+ *    `fuentes`), con su título `h2#sec-<clave>-titulo` (dentro de `header.cabecera`) y su
+ *    contenido en `div.cuerpo`.
+ *  · `data-bloque`: acciones · antes-de-usar · privacidad-del-externo · pie (portada) ·
+ *    nota · resumen (las cifras de arriba) · cifras (las de cada sección) · bebida · ficha ·
+ *    tiempo · horas · luz · mapas · plan-de-ritmo · pasos · plan-b · avituallamientos (una por
+ *    tramo, `data-tramo`) · carga (`#carga-comida-a-comida`) · por-kilos · tomas · calendario ·
+ *    dorsal · logistica · hotel · material · normas · manana · dia-d · despues-de-meta ·
+ *    alrededores (sus tablas con `data-tabla` = dormir · comprar · salud · dia-antes · que-ver) ·
+ *    donde-entrenar · sanitario · firma · fuentes · privacidad.
+ *  · las cifras: `div.cifra[data-cifra=<clave>]` y su valor `strong.cifra-valor[data-k=<clave>]`.
+ *  · las celdas de las tablas que se apilan en estrecho llevan `data-etiqueta`.
+ * Componentes cliente que pinta: `MaterialParaTachar` (`material-para-tachar.tsx`). El resto,
+ * sin estado.
  */
 import type { CSSProperties, ReactNode } from "react";
 import {
@@ -71,6 +105,8 @@ import {
 
 import { textoDelCalentamiento } from "@/lib/preparacion-carrera/calentamiento";
 import { CONTACTO_DATOS, RESPONSABLE_NOMBRE } from "@/lib/legal/titular";
+import { calendarioConElDorsal, textoDeLaRecogida } from "@/lib/preparacion-carrera/dorsal-en-el-calendario";
+import { mananaDelInforme } from "@/lib/preparacion-carrera/manana";
 import {
   URL_ATRIBUCION_OSM,
   type EntornoDelInforme,
@@ -108,7 +144,7 @@ import {
   textoDeLaReglaPorKilo,
   textoDelEvento,
 } from "@/lib/preparacion-carrera/informe";
-import { filasDelDiaD, type FilaDeLaLinea } from "@/lib/preparacion-carrera/linea-del-dia-d";
+import { filasDelDiaD } from "@/lib/preparacion-carrera/linea-del-dia-d";
 import { fmtDiferencia } from "@/lib/preparacion-carrera/luz";
 import {
   tituloDelPlano,
@@ -116,7 +152,9 @@ import {
 } from "@/lib/preparacion-carrera/mapa/plano";
 import {
   normativaDeLaCarrera,
+  TEXTO_DE_MATERIAL,
   TEXTO_DEL_NEOPRENO,
+  tituloDelGrupo,
   type FilaDeLaNormativa,
 } from "@/lib/preparacion-carrera/material";
 import {
@@ -160,7 +198,7 @@ import {
   TRAMO_DE_LA_TOMA,
 } from "@/lib/preparacion-carrera/pintar-tomas";
 import { fmtEntre } from "@/lib/preparacion-carrera/rango";
-import { diasEntre } from "@/lib/preparacion-carrera/reglas";
+import { diasEntre, type ParametrosDelEntrenador } from "@/lib/preparacion-carrera/reglas";
 import type { TomasDelPlan } from "@/lib/preparacion-carrera/tomas";
 import {
   horasDeLaVentana,
@@ -172,20 +210,24 @@ import { nivelDeCalor, PALABRA_DEL_CALOR, ROTULO_DEL_CALOR } from "@/lib/prepara
 
 import { DibujoDelProducto } from "./dibujo-del-producto";
 import { EnlaceAlMapa } from "./enlace-al-mapa";
+import { IdeaDeHidratos } from "./idea-de-hidratos";
+import { MananaDelDiaD } from "./manana-del-dia-d";
+import { MaterialParaTachar } from "./material-para-tachar";
 import {
   hayLogisticaQuePintar,
   LogisticaDelInforme,
 } from "./logistica-del-informe";
 import { MapaDeLaCarrera } from "./mapa-de-la-carrera";
 import {
+  Alrededores,
   Cabecera,
   CreditoDeFoto,
   LineaDeTiempo,
-  ListaDeMaterial,
   LogoNexo,
   PortadaDeCarrera,
   TablaDeAvituallamientos,
   TablaDeHoras,
+  type FilaPintadaDeLaLinea,
 } from "./piezas-del-informe";
 import { GraficaDelRitmo, puestosParaLaGrafica, tomasParaLaGrafica, VIENTO_EN_TU_PLAN } from "./grafica-del-ritmo";
 
@@ -232,6 +274,8 @@ export interface DatosDelInformePersonal {
    * de `lib/intervals/oauth.ts`, que es `server-only`: la pone quien llama en el servidor).
    */
   politicaPrivacidadUrl?: string | null;
+  /** Los parámetros del entrenador aplicados en la versión (`entradas.parametros`): «Mañana» y el margen del cajón. */
+  parametros?: ParametrosDelEntrenador | null;
 }
 
 /** El id del documento (lo buscan los tests y la hoja para imprimir). */
@@ -465,7 +509,7 @@ function AntesDeUsar({
   normativa: string | null;
 }) {
   return (
-    <aside className="antes" aria-label="Antes de usar este plan">
+    <aside className="antes" aria-label="Antes de usar este plan" data-bloque="antes-de-usar">
       <h2>
         <ShieldAlert size={18} strokeWidth={2.25} /> Antes de usar este plan
       </h2>
@@ -597,9 +641,12 @@ export function anchoEnEm(cifra: string, unidad: string | null): number {
 function Cifras({
   filas,
   plan,
+  bloque = "cifras",
 }: {
   filas: Array<{ f: FilaDeCifra; c: { cifra: string; unidad: string | null } }>;
   plan: PlanDelInforme;
+  /** Su `data-bloque`: «resumen» las de arriba; «cifras» las de cada sección. */
+  bloque?: string;
 }) {
   const fuertes = filas.filter((x) => FUERTES.has(x.f.clave)).length;
   const normales = filas.length - fuertes;
@@ -613,7 +660,7 @@ function Cifras({
     );
   const em = { fuerte: mide(true), normal: mide(false) };
   return (
-    <div className="cifras-grandes">
+    <div className="cifras-grandes" data-bloque={bloque}>
       {filas.map(({ f, c }) => {
         const I = ICONO_DE_CIFRA[f.clave] ?? Gauge;
         const fuerte = FUERTES.has(f.clave);
@@ -631,6 +678,7 @@ function Cifras({
             {/* En UNA línea, con la unidad al lado: si no cabe en la tarjeta, la letra baja (`--em`, la CSS). */}
             <strong
               className="cifra-valor"
+              data-k={f.clave}
               style={
                 {
                   "--em": String(fuerte ? em.fuerte : em.normal),
@@ -654,7 +702,7 @@ function AvisosDeLaBebida({ corta }: { corta: boolean }) {
     ? [PRUEBA_CORTA]
     : [LAS_CIFRAS_SON_BANDAS, ...PAUTAS_DE_COMER_Y_BEBER.slice(1)];
   return (
-    <section className="bebida" aria-label="Sobre la bebida">
+    <section className="bebida" aria-label="Sobre la bebida" data-bloque="bebida">
       <ul className="pautas">
         {pautas.map((p) => (
           <li key={p}>
@@ -709,7 +757,7 @@ function FichaDeLaCarrera({ carrera }: { carrera: FotoDeLaCarrera }) {
     });
   if (filas.length === 0) return null;
   return (
-    <dl className="ficha">
+    <dl className="ficha" data-bloque="ficha">
       {filas.map((f) => (
         <div key={f.que}>
           <dt>
@@ -807,6 +855,7 @@ function ElTiempo({
       {c ? (
         <div
           className={`tiempo ${prevision ? "es-prevision" : "es-tipico"}${horas.length > 0 ? " con-horas" : ""}`}
+          data-bloque="tiempo"
         >
           <span className="tiempo-etiqueta">
             {prevision ? "Previsión" : "Clima típico del mes"}
@@ -842,7 +891,7 @@ function ElTiempo({
         </p>
       ) : null}
       {luz && (luz.amanecer || luz.puesta) ? (
-        <div className="luz-datos">
+        <div className="luz-datos" data-bloque="luz">
           {luz.amanecer ? (
             <span>
               <Sunrise size={16} strokeWidth={2} /> Amanece{" "}
@@ -901,7 +950,7 @@ function LoQuePuedeDescalificarte({ filas }: { filas: FilaDeLaNormativa[] }) {
         <TriangleAlert size={17} strokeWidth={2.25} /> Lo que puede
         descalificarte
       </h3>
-      <ul className="normas">
+      <ul className="normas" data-bloque="normas">
         {filas.map((f, i) => (
           <li key={`${f.clave}-${i}`}>
             <strong>{f.que}</strong>
@@ -918,18 +967,43 @@ function LoQuePuedeDescalificarte({ filas }: { filas: FilaDeLaNormativa[] }) {
   );
 }
 
-/** Los días previos en la misma línea de tiempo que el día D: «D-21», su fecha y lo que toca. */
+/**
+ * Los días previos en la misma línea de tiempo que el día D: «D-21», su fecha y lo que toca, con la
+ * RECOGIDA DEL DORSAL en su día (`calendarioConElDorsal`: la lee de la logística de la carrera, no la
+ * copia; mejora 6) y, el día que empieza la carga, el enlace a la tabla comida a comida (mejora 5).
+ * Los días que ya habían pasado (`hecho`: la aprobación o hoy), en gris.
+ */
 function filasDelCalendario(
   plan: PlanDelInforme,
   carrera: FotoDeLaCarrera,
   hecho: string,
-): FilaDeLaLinea[] {
-  return plan.calendario.map((d) => ({
+  conComidaAComida: boolean,
+): FilaPintadaDeLaLinea[] {
+  return calendarioConElDorsal(plan.calendario, carrera).map((d) => ({
     hora: d.dia === 0 ? "Día D" : fmtDia(d.dia),
     orden: String(100 + d.dia),
-    texto: d.eventos
-      .map((e) => textoDelEvento(e.clave, plan, carrera))
-      .join(" "),
+    texto: (
+      <>
+        {d.dorsal ? (
+          <span className="evento" data-bloque="dorsal">
+            {textoDeLaRecogida(d.dorsal)}
+            <EnlaceAlMapa enlace={d.dorsal.mapa} nombre={d.dorsal.lugar} />
+          </span>
+        ) : null}
+        {d.eventos.map((e, i) => (
+          <span key={e.clave} className="evento">
+            {d.dorsal || i > 0 ? " " : ""}
+            {textoDelEvento(e.clave, plan, carrera)}
+            {e.clave === "carga_empieza" && conComidaAComida ? (
+              <>
+                {" "}
+                <a href="#carga-comida-a-comida">Comida a comida</a>
+              </>
+            ) : null}
+          </span>
+        ))}
+      </>
+    ),
     tipo: d.fecha < hecho ? "luz" : "regla",
     de: fmtFecha(d.fecha, false, true),
     salida: d.dia === 0,
@@ -962,6 +1036,8 @@ function TusTomas({
   const noLlega = avisosDeNoLlega(tomas);
   const supers =
     llevar.length > 0 ? supermercadosParaComprar(entorno, fecha) : [];
+  // La columna, solo si alguna toma la lleva (como en Nexo: sin columnas vacías).
+  const cafeinaEnLaTabla = filas.some((f) => f.cafeina);
   // Con la de antes de la salida (los avisos) aunque las tomas no lleven cafeína.
   const conCafeina =
     tomas.cafeina.aplica ||
@@ -989,7 +1065,7 @@ function TusTomas({
           </p>
         ))}
         {filas.length > 0 ? (
-          <table className="tomas-tabla">
+          <table className="tomas-tabla tomas-reparto">
             <thead>
               <tr>
                 <th scope="col">Km</th>
@@ -998,9 +1074,11 @@ function TusTomas({
                 <th scope="col" className="tomas-num">
                   Hidratos
                 </th>
-                <th scope="col" className="tomas-num">
-                  Cafeína
-                </th>
+                {cafeinaEnLaTabla ? (
+                  <th scope="col" className="tomas-num">
+                    Cafeína
+                  </th>
+                ) : null}
                 <th scope="col">Dónde</th>
               </tr>
             </thead>
@@ -1010,11 +1088,11 @@ function TusTomas({
                   key={i}
                   className={f.donde === "puesto" ? "en-puesto" : undefined}
                 >
-                  <td className="tomas-num">{f.km}</td>
-                  <td className="tomas-hora">
+                  <td className="tomas-num toma-km" data-etiqueta="km">{f.km}</td>
+                  <td className="tomas-hora toma-hora">
                     {tri ? `${TRAMO_DE_LA_TOMA[f.tramo]} · ${f.hora}` : f.hora}
                   </td>
-                  <td>
+                  <td className="toma-que">
                     {f.dibujo ? (
                       <DibujoDelProducto
                         tipo={f.dibujo.tipo}
@@ -1028,9 +1106,13 @@ function TusTomas({
                       <span className="tomas-info">{f.agua}</span>
                     ) : null}
                   </td>
-                  <td className="tomas-num">{f.hidratos}</td>
-                  <td className="tomas-num">{f.cafeina ?? ""}</td>
-                  <td>{f.donde === "puesto" ? "puesto" : "tuyo"}</td>
+                  <td className="tomas-num toma-g">{f.hidratos}</td>
+                  {cafeinaEnLaTabla ? (
+                    <td className={`tomas-num toma-cafeina${f.cafeina ? "" : " vacia"}`} data-etiqueta="cafeína">
+                      {f.cafeina ?? "—"}
+                    </td>
+                  ) : null}
+                  <td className="toma-donde">{f.donde === "puesto" ? "puesto" : "tuyo"}</td>
                 </tr>
               ))}
             </tbody>
@@ -1067,7 +1149,7 @@ function TusTomas({
             <CupSoda size={15} strokeWidth={2.25} />{" "}
             {TEXTOS_DE_LAS_TOMAS.de_la_carrera}
           </h4>
-          <table className="tomas-tabla">
+          <table className="tomas-tabla tomas-de-la-carrera">
             <thead>
               <tr>
                 <th scope="col">Km</th>
@@ -1078,9 +1160,9 @@ function TusTomas({
             <tbody>
               {carrera.map((c, i) => (
                 <tr key={i}>
-                  <td className="tomas-num">{c.km}</td>
-                  <td>{c.dice}</td>
-                  <td>
+                  <td className="tomas-num toma-km" data-etiqueta="km">{c.km}</td>
+                  <td className="toma-que">{c.dice}</td>
+                  <td className="toma-cuenta">
                     <strong className={c.cuenta ? "si" : undefined}>
                       {c.porque}
                     </strong>
@@ -1139,7 +1221,7 @@ function TusTomas({
  * TABLA GENERAL POR KILOS (VALIDACION-PESO §8.4) con pesos de ejemplo, solo si consta adulto.
  * Una versión de antes de pc-reglas-1.4, sus filas «qué · cuánto». La pinta el código, nunca la IA.
  */
-function CargaYComidaPrevia({ plan, fecha }: { plan: PlanDelInforme; fecha: string | null }) {
+function CargaYComidaPrevia({ plan, fecha, calculadora = null }: { plan: PlanDelInforme; fecha: string | null; calculadora?: ReactNode }) {
   const seccion = seccionDeLaCarga(plan, fecha);
   const anteriores = seccion ? [] : filasDeUnaVersionAnterior(plan);
   if (!seccion && anteriores.length === 0) return null;
@@ -1153,6 +1235,7 @@ function CargaYComidaPrevia({ plan, fecha }: { plan: PlanDelInforme; fecha: stri
       className="bloque-plan"
       aria-label={seccion?.titulo ?? "Carga y comida previa"}
       data-bloque="carga"
+      id={seccion && seccion.filas.length > 0 ? "carga-comida-a-comida" : undefined}
     >
       <h3 className="bloque-plan-titulo">
         <Utensils size={17} strokeWidth={2.25} /> {seccion?.titulo ?? "Carga y comida previa"}
@@ -1178,13 +1261,13 @@ function CargaYComidaPrevia({ plan, fecha }: { plan: PlanDelInforme; fecha: stri
               <tbody>
                 {seccion.filas.map((f) => (
                   <tr key={`${f.dia}-${f.comida}`}>
-                    <td>{f.dia}</td>
-                    <td className="tomas-num">{f.hora}</td>
-                    <td>{f.comida}</td>
-                    <td className="tomas-num">{f.g}</td>
+                    <td className="carga-dia">{f.dia}</td>
+                    <td className="tomas-num carga-hora">{f.hora}</td>
+                    <td className="carga-comida">{f.comida}</td>
+                    <td className="tomas-num carga-g">{f.g}</td>
                     <td className="carga-ejemplos">
                       {f.ejemplos.map((ej, i) => (
-                        <span key={ej}>{i > 0 ? `o ${ej}` : ej}</span>
+                        <IdeaDeHidratos key={ej} idea={ej} primera={i === 0} />
                       ))}
                     </td>
                   </tr>
@@ -1244,6 +1327,8 @@ function CargaYComidaPrevia({ plan, fecha }: { plan: PlanDelInforme; fecha: stri
               ))}
             </tbody>
           </table>
+          {/* La calculadora con su peso (solo en Nexo), entre la tabla y la regla: la regla y la derivación quedan debajo de su cifra (VALIDACION-PESO §4.6). */}
+          {calculadora}
           <p className="tomas-cifras">
             {textoDeLaReglaPorKilo(bandas)} {TEXTOS_DE_LA_CALCULADORA.derivacion}
           </p>
@@ -1363,12 +1448,24 @@ export interface PropsDelInformePersonal {
   marcaDePrueba: string | null;
   /** Las fotos (de `fotos-de-la-guia.json`); por defecto, las de la carrera. */
   fotos?: { portada: FotoDeLaGuia | null; secciones: FotoDeLaGuia[] };
+  /** La dirección de la privacidad (Nexo): con ella, el cierre dice quién lo preparó y dónde leerla. En el PDF, nada. */
+  privacidadHref?: string | null;
+  /** HUECO de pantalla (Nexo): arriba de todo (descargar, compartir…). En el PDF, ausente. */
+  acciones?: ReactNode;
+  /** HUECO de pantalla (Nexo): la calculadora con su peso, entre la tabla por kilos y su regla. En el PDF, ausente. */
+  calculadora?: ReactNode;
+  /** HUECO de pantalla (Nexo): «Dónde entrenar», en «Alrededores» bajo «El día antes». En el PDF, ausente. */
+  dondeEntrenar?: ReactNode;
 }
 
 export function InformeCarrera({
   datos,
   marcaDePrueba,
   fotos: dadas,
+  privacidadHref = null,
+  acciones = null,
+  calculadora = null,
+  dondeEntrenar = null,
 }: PropsDelInformePersonal) {
   const { carrera, cifras } = datos;
   const plan = (cifras.plan ?? null) as PlanDelInforme | null;
@@ -1442,10 +1539,16 @@ export function InformeCarrera({
             : null;
         const filas = filasDelDiaD(cifras.dia_d ?? null, luz, llegada);
         if (filas.length === 0) return null;
+        // «La mañana» (con «Salir del hotel»), arriba del reloj: las horas, de `manana.ts` con SUS parámetros.
+        const manana = mananaDelInforme({
+          entradas: { entorno: datos.entorno ?? null, parametros: datos.parametros ?? null },
+          cifras: { dia_d: cifras.dia_d ?? null, plan: plan ? { triatlon: plan.triatlon } : null },
+        });
         // El calentamiento (CA), también aquí: su fila va en el reloj y la frase, debajo.
         return (
           <>
-            <LineaDeTiempo filas={filas} />
+            <MananaDelDiaD manana={manana} />
+            <LineaDeTiempo filas={filas} bloque="dia-d" />
             {plan?.calentamiento ? (
               <p className="nota">
                 {textoDelCalentamiento(plan.calentamiento)}
@@ -1456,8 +1559,10 @@ export function InformeCarrera({
       }
       case "dias_previos":
         return plan && plan.calendario.length > 0 ? (
-          <div className="calendario">
-            <LineaDeTiempo filas={filasDelCalendario(plan, carrera, fecha)} />
+          <div className="calendario" data-bloque="calendario">
+            <LineaDeTiempo
+              filas={filasDelCalendario(plan, carrera, datos.hoy, ve("nutricion") && (seccionDeLaCarga(plan, carrera.fecha)?.filas.length ?? 0) > 0)}
+            />
           </div>
         ) : null;
       case "avituallamientos":
@@ -1475,11 +1580,22 @@ export function InformeCarrera({
           ve("nutricion") && hayTomasQuePintar(plan?.tomas)
             ? loQueLleva(plan!.tomas).map(textoDeLoQueLleva)
             : [];
+        const material = cifras.material;
+        // Para tachar (componente cliente): en el PDF, las casillas vacías; en Nexo, se tachan y se recuerdan en ESE aparato.
         const lista =
-          ve("material") &&
-          cifras.material &&
-          cifras.material.grupos.length > 0 ? (
-            <ListaDeMaterial material={cifras.material} llevas={llevas} />
+          ve("material") && material && material.grupos.length > 0 ? (
+            <MaterialParaTachar
+              id={datos.informeId ?? null}
+              grupos={material.grupos.map((g) => ({
+                clave: g.grupo,
+                titulo: tituloDelGrupo(g.grupo, material.bolsas),
+                cosas: g.items.map((k) => ({
+                  clave: k,
+                  texto: TEXTO_DE_MATERIAL[k],
+                  detalle: k === "hidratos_propios" && llevas.length > 0 ? llevas.join(" · ") : null,
+                })),
+              }))}
+            />
           ) : null;
         const normas = normativaDeLaCarrera(
           carrera,
@@ -1503,7 +1619,7 @@ export function InformeCarrera({
         ) : null;
       case "recorrido":
         return datos.mapas && datos.mapas.length > 0 ? (
-          <div className="mapas-del-informe">
+          <div className="mapas-del-informe" data-bloque="mapas">
             {datos.mapas.flatMap((m) => [
               <MapaDeLaCarrera
                 key={m.clave}
@@ -1527,7 +1643,7 @@ export function InformeCarrera({
               tomas_mg: plan.tomas?.cafeina.total_mg ?? 0,
             })
           : [];
-        const carga = plan ? <CargaYComidaPrevia plan={plan} fecha={carrera.fecha} /> : null;
+        const carga = plan ? <CargaYComidaPrevia plan={plan} fecha={carrera.fecha} calculadora={calculadora} /> : null;
         if (hayTomasQuePintar(plan?.tomas))
           return (
             <>
@@ -1573,6 +1689,10 @@ export function InformeCarrera({
           : "";
         return plan ? bloqueDelRitmo(plan, prosa, cifras.avituallamientos) : null;
       }
+      case "entorno":
+        return datos.entorno && datos.entorno.lugares.length > 0 ? (
+          <Alrededores entorno={datos.entorno} fecha={carrera.fecha} dondeEntrenar={dondeEntrenar} />
+        ) : null;
       default:
         return null;
     }
@@ -1601,9 +1721,17 @@ export function InformeCarrera({
             : [s],
         )
       : datos.secciones;
+  // «Alrededores», igual: con lugares en el entorno y sin su fila (las versiones de antes), va en su sitio canónico.
+  const conAlrededores: readonly SeccionDelInforme[] =
+    (datos.entorno?.lugares.length ?? 0) > 0 && !conRecorrido.some((s) => s.clave === "entorno")
+      ? [
+          ...conRecorrido,
+          { clave: "entorno" as const, titulo: "Alrededores", texto: "", fuentes: [], origen: "reglas" as const, visible: true },
+        ]
+      : conRecorrido;
   // En el ORDEN CANÓNICO y con su título canónico (mejora 10: `CLAVES_DE_SECCION` y `SECCIONES`, motor/secciones.ts),
   // no en el de las filas guardadas: las de antes traen otro orden y otros títulos («Ritmo y estrategia»).
-  const resto = enOrdenDeLectura(conRecorrido)
+  const resto = enOrdenDeLectura(conAlrededores)
     .filter((s) => s.clave !== "nota" && s.clave !== "resumen")
     .map((s) => ({
       s,
@@ -1624,6 +1752,11 @@ export function InformeCarrera({
 
   return (
     <main id={ID_DEL_INFORME} lang="es" className="guia a4 informe">
+      {acciones ? (
+        <div className="acciones" data-bloque="acciones">
+          {acciones}
+        </div>
+      ) : null}
       <section className="hoja hoja-portada" data-hoja="portada">
         {marcaDePrueba ? (
           <div className="marca-prueba">{marcaDePrueba}</div>
@@ -1649,7 +1782,7 @@ export function InformeCarrera({
           normativa={carrera.normativa_url}
         />
         {privacidad ? <PrivacidadDelExterno lineas={privacidad} /> : null}
-        <footer className="pie">
+        <footer className="pie" data-bloque="pie">
           <div className="pie-linea">
             <span>
               Versión {datos.version}
@@ -1677,8 +1810,9 @@ export function InformeCarrera({
       </section>
 
       <div className="flujo">
-        <section className="capitulo" data-seccion="resumen">
+        <section className="capitulo" data-seccion="resumen" id="sec-resumen">
           <Cabecera
+            id="sec-resumen-titulo"
             n={n}
             titulo={tituloDe("resumen", "personal")}
             icono={Gauge}
@@ -1686,7 +1820,7 @@ export function InformeCarrera({
           />
           <div className="cuerpo">
             {nota ? (
-              <blockquote className="nota-del-entrenador">
+              <blockquote className="nota-del-entrenador" data-bloque="nota">
                 <span>
                   {datos.entrenador
                     ? `Nota de ${datos.entrenador}`
@@ -1696,7 +1830,7 @@ export function InformeCarrera({
               </blockquote>
             ) : null}
             {arriba.length > 0 ? (
-              <Cifras filas={arriba} plan={plan!} />
+              <Cifras filas={arriba} plan={plan!} bloque="resumen" />
             ) : (
               <p className="aviso-suave">
                 Sin cifras: faltan datos para calcularlas.
@@ -1715,9 +1849,11 @@ export function InformeCarrera({
               key={s.clave}
               className={`capitulo capitulo-${s.clave}`}
               data-seccion={s.clave}
+              id={`sec-${s.clave}`}
               aria-label={tituloDe(s.clave, "personal")}
             >
               <Cabecera
+                id={`sec-${s.clave}-titulo`}
                 n={++n}
                 titulo={tituloDe(s.clave, "personal")}
                 icono={Icono}
@@ -1741,11 +1877,22 @@ export function InformeCarrera({
           );
         })}
 
-        <section className="capitulo capitulo-fuentes" data-seccion="fuentes">
+        <section className="capitulo capitulo-fuentes" data-seccion="fuentes" id="sec-fuentes">
           <div className="cuerpo">
+            {/* La frase sanitaria (R12, `plan.sanitario`), con quién: la pinta el código, nunca la IA. */}
+            {plan?.sanitario?.texto ? (
+              <p className="sanitario" data-bloque="sanitario">
+                <strong>
+                  {plan.sanitario.texto.replace(
+                    /^Esto/,
+                    "Si has perdido la regla, tienes fracturas por estrés o pierdes peso sin buscarlo, esto",
+                  )}
+                </strong>
+              </p>
+            ) : null}
             {/* La firma, antes de las fuentes: sola tras ellas acababa en una hoja casi vacía (juicio 29-nov, medido en el PDF de Carla). */}
             {/* Firma él, en primera persona (C5: su voz); el logo, en el tono para fondo Noche. */}
-            <div className="firma">
+            <div className="firma" data-bloque="firma">
               {/* (52) Sin revisar: nunca su firma en primera persona. En su sitio, UNA línea discreta que dice cómo se hizo (4-dic). */}
               {datos.sinRevisar ? null : datos.entrenador ? (
                 <p className="firma-voz">
@@ -1765,7 +1912,7 @@ export function InformeCarrera({
                 <LogoNexo tono="oscuro" alto={22} />
               </div>
             </div>
-            <div className="fuentes">
+            <div className="fuentes" data-bloque="fuentes">
               <h3>Fuentes</h3>
               {carrera.normativa_url ? (
                 <p>
@@ -1802,6 +1949,12 @@ export function InformeCarrera({
                 </p>
               ) : null}
             </div>
+            {privacidadHref ? (
+              <p className="privacidad" data-bloque="privacidad">
+                Preparado para ti por {datos.entrenador ?? "tu entrenador"} con Nexo. Privacidad:{" "}
+                <a href={privacidadHref}>{privacidadHref.replace(/^https?:\/\//, "")}</a>.
+              </p>
+            ) : null}
           </div>
         </section>
       </div>

@@ -6,7 +6,6 @@ import { aplicaLaD7 } from "@/components/competiciones/etiquetas";
 import { filasDelHistorial } from "@/components/competiciones/historial";
 import { Revision, type CanalDisponible, type DatosDeLaRevision } from "@/components/competiciones/revision";
 import { PrevisionDelInforme } from "@/components/competiciones/prevision-del-informe";
-import { InformeImpreso } from "@/components/preparacion-carrera/informe-impreso";
 import { getCurrentProfile, requireCoachPage } from "@/lib/auth";
 import { esUuid } from "@/lib/grupo-chat/validar";
 import { politicaPrivacidadUrl } from "@/lib/intervals/oauth";
@@ -192,6 +191,7 @@ export default async function ExpedientePage({
           cifras: version.cifras,
           respuestas: version.entradas?.respuestas ?? {},
           entorno: version.entradas?.entorno ?? null,
+          parametrosDeLaVersion: version.entradas?.parametros ?? null,
           cambios: version.cambios,
           comparacion,
           error: version.error_mensaje,
@@ -213,6 +213,8 @@ export default async function ExpedientePage({
     canales,
     // La hoja de aprobar propone SIEMPRE «Revisar» (P-1 del dueño, privacidad por defecto): «sola si no cambia» se marca a mano cada vez.
     d7Defecto: MODO_D7_POR_DEFECTO[alcance],
+    // Lo que verá el atleta en Nexo (pestaña «Nexo»): el mismo pintor que el A4, a ancho de teléfono.
+    porNexo: x.destinatario.tipo === "atleta" && !!version?.cifras?.plan,
     porCorreo: correo !== null,
     correoEnviado,
     parametros,
@@ -238,15 +240,6 @@ export default async function ExpedientePage({
         : null,
   };
 
-  // Lo que verá el atleta en Nexo: su pintor DE VERDAD (espejo de Nexo), con la fila tal como la deja
-  // `informe_copiar_a_la_fila` al entregar esta versión (versión, foto, cifras, secciones con las enmiendas
-  // y `generado_at` = cuándo se creó la versión). Se pinta aquí, en el servidor; la revisión lo enseña a 375 px.
-  // Con los mapas del recorrido (`mapas`, arriba), como los pinta la página del atleta.
-  const enNexo =
-    x.destinatario.tipo === "atleta" && version?.entradas && version.cifras?.plan ? (
-      <InformeImpreso informe={{ ...e, estado: "listo", version: version.n, entradas: version.entradas, cifras: version.cifras, secciones, generado_at: version.creada_at }} entrenador={entrenador} conDondeEntrenar mapas={mapas} />
-    ) : null;
-
   // El chat de su atleta en Nexo (decisión P-2): solo de un informe personal ya entregado; la RLS solo da lo posterior a la política nueva.
   const chat =
     x.destinatario.tipo === "atleta" && e.tipo !== "guia" && (e.entregado_at || e.estado === "listo") ? (
@@ -257,7 +250,7 @@ export default async function ExpedientePage({
     <div className="mx-auto flex w-full max-w-[1600px] flex-col px-4 py-4 sm:px-6">
       {e.tipo !== "guia" ? <ExportarLoEntregado expediente={e} /> : null}
       <PrevisionDelInforme informeId={id} versionBorrador={e.version_borrador} porNexo={x.destinatario.tipo === "atleta"} />
-      <Revision key={`${id}-${n ?? 0}`} datos={datos} enNexo={enNexo} chat={chat} />
+      <Revision key={`${id}-${n ?? 0}`} datos={datos} chat={chat} />
     </div>
   );
 }

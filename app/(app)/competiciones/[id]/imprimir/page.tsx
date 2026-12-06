@@ -8,6 +8,7 @@ import { ATRIBUCION_OPEN_METEO } from "@/lib/meteo/open-meteo";
 import { esUuid } from "@/lib/grupo-chat/validar";
 import { politicaPrivacidadUrl } from "@/lib/intervals/oauth";
 import { todayIso } from "@/lib/periodization/utils";
+import { datosDelInformePersonal } from "@/lib/preparacion-carrera/datos-del-informe-personal";
 import { leerFormularioDelEntrenador } from "@/lib/preparacion-carrera/formulario-del-entrenador";
 import { nombreVisibleDelEntrenador } from "@/lib/preparacion-carrera/guia-carrera";
 import { enlaceDeLaGuiaSiEstaPublicada } from "@/lib/preparacion-carrera/guia-publica";
@@ -74,26 +75,23 @@ export default async function ImprimirPage({ params }: { params: Promise<{ id: s
         informeId={id}
         n={vigente.n}
         entregado={entregado}
-        datos={{
-          carrera,
-          cifras: final.cifras,
-          secciones: final.secciones,
-          respuestas: final.entradas.respuestas ?? {},
-          version: vigente.n,
-          fecha: version.aprobada_at?.slice(0, 10) ?? null,
-          // (52) La entregó el sistema al recibir: sin su firma; en su sitio, la línea de `lineaDeLaAutoria` (4-dic).
-          sinRevisar: entregadaSinRevisar(vigente),
-          hoy: version.aprobada_at?.slice(0, 10) ?? todayIso(),
-          para: d.tipo === "atleta" || d.tipo === "externo" ? d.nombre : null,
-          entrenador: nombreVisibleDelEntrenador((await getCurrentProfile())?.display_name, user.email),
-          entorno: final.entradas.entorno ?? null,
-          atribucionDelTiempo: ATRIBUCION_OPEN_METEO,
-          mapas,
-          // El externo (sin cuenta) lleva en la portada su aviso de privacidad, con el código corto del informe.
-          informeId: id,
-          esExterno: d.tipo === "externo",
-          politicaPrivacidadUrl: politicaPrivacidadUrl(),
-        }}
+        datos={datosDelInformePersonal(
+          { entradas: { ...final.entradas, carrera }, cifras: final.cifras, secciones: final.secciones, n: vigente.n },
+          {
+            fecha: version.aprobada_at?.slice(0, 10) ?? null,
+            // (52) La entregó el sistema al recibir: sin su firma; en su sitio, la línea de `lineaDeLaAutoria` (4-dic).
+            sinRevisar: entregadaSinRevisar(vigente),
+            hoy: version.aprobada_at?.slice(0, 10) ?? todayIso(),
+            para: d.tipo === "atleta" || d.tipo === "externo" ? d.nombre : null,
+            entrenador: nombreVisibleDelEntrenador((await getCurrentProfile())?.display_name, user.email),
+            atribucionDelTiempo: ATRIBUCION_OPEN_METEO,
+            mapas,
+            // El externo (sin cuenta) lleva en la portada su aviso de privacidad, con el código corto del informe.
+            informeId: id,
+            esExterno: d.tipo === "externo",
+            politicaPrivacidadUrl: politicaPrivacidadUrl(),
+          },
+        )}
       />
     </div>
   );

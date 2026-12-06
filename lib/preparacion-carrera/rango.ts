@@ -63,8 +63,8 @@ export function fmtReloj(segundos: number): string {
 
 /**
  * EL TIEMPO FINAL, en UN sitio (QA 4-dic, la media de Sevilla: «2:59:00–3:01:00» con «±1 min»
- * debajo). Lo usan el resumen y la columna de la web (`datos-clave-del-informe.ts`), el A4
- * (`informe-impreso.tsx`), el marcador `{{tiempo_previsto}}` (`informe.ts`), la fila de meta
+ * debajo). Lo usan el resumen y la columna de la web (`datos-clave-del-informe.ts`), el
+ * informe personal (`informe-carrera.tsx`), el marcador `{{tiempo_previsto}}` (`informe.ts`), la fila de meta
  * de los pasos y la pulsera. El rango ya dice el margen: no se le pone un «±» al lado.
  *   · Sin los «:00»: con una banda de al menos un minuto, cada extremo redondeado al minuto
  *     (una marca por Riegel no da segundos de verdad): «2:59–3:01», «3:39–3:41».

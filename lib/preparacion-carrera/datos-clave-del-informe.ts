@@ -1,8 +1,8 @@
-// ESPEJO de entrenos-atleta/lib/preparacion-carrera/datos-clave-del-informe.ts — idéntico. Nace en Nexo; aquí lo usa la copia de `informe-impreso.tsx` (la pestaña «Nexo» de la revisión).
 /**
- * LOS DATOS CLAVE DEL INFORME, en UN sitio para los dos que los enseñan:
- *   · `cifrasDelResumen`: el arranque del informe (`informe-impreso.tsx`, «Tu plan en cifras») y
- *     la portada de la web (`portada-del-plan.tsx`): TRES cifras y ninguna más (mejora 8, 4-dic:
+ * LOS DATOS CLAVE DEL INFORME, en UN sitio para los que los enseñan en Nexo. NACE en
+ * entrenos-online (el pintor único, 6-dic; aquí lo prueban la redacción y la media con corte)
+ * y Nexo lo copia idéntico (`npm run espejo:check` del atleta):
+ *   · `cifrasDelResumen`: la portada de la web (`portada-del-plan.tsx`): TRES cifras y ninguna más (mejora 8, 4-dic:
  *     «el resumen de arriba es demasiado denso»): el tiempo con su ritmo, los hidratos por hora y
  *     la hora de salida. La bebida y el sodio bajan a «Comer y beber» (`bebidaYSodio`, dichos como
  *     qué hacer: `BEBIDA_EN_CORTO`, `SODIO_EN_CORTO`);

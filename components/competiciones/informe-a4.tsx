@@ -13,7 +13,9 @@
  * página A4: portada a sangre, pie con el descargo y el número).
  *
  * Lo montan la revisión de un informe personal (pestaña «A4», `revision.tsx`:
- * el borrador con la marca de vista previa) y la hoja para imprimir
+ * el borrador con la marca de vista previa; y la pestaña «Nexo», el MISMO
+ * documento en un teléfono de 375 px, `InformeEnElTelefono`: lo que verá el
+ * atleta en la app, recolocado por las container queries de su CSS) y la hoja para imprimir
  * (`/competiciones/[id]/imprimir`, la versión aprobada). Lo que se pinta es lo
  * que se le da: la versión con sus enmiendas (lo aprobado = lo que se ve).
  */
@@ -55,7 +57,8 @@ export function abrirElInforme(datos: DatosDelInformePersonal, aprobada: boolean
   if (w) escribirEnLaVentana(w, htmlDe(datos, aprobada, imprimir));
 }
 
-export function InformeA4({ datos, aprobada, className }: { datos: DatosDelInformePersonal; aprobada: boolean; className?: string }) {
+/** El documento del informe, pintado en el navegador (se repinta al cambiar los datos). */
+function useHtmlDelInforme(datos: DatosDelInformePersonal, aprobada: boolean): { html: string | null; error: string | null } {
   const [doc, setDoc] = React.useState<{ de: DatosDelInformePersonal; html: string } | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   React.useEffect(() => {
@@ -68,8 +71,31 @@ export function InformeA4({ datos, aprobada, className }: { datos: DatosDelInfor
       vivo = false;
     };
   }, [datos, aprobada]);
-  const html = doc && doc.de === datos ? doc.html : null;
+  return { html: doc && doc.de === datos ? doc.html : null, error };
+}
+
+export function InformeA4({ datos, aprobada, className }: { datos: DatosDelInformePersonal; aprobada: boolean; className?: string }) {
+  const { html, error } = useHtmlDelInforme(datos, aprobada);
   return <VistaDeDocumento html={html} error={error} ancho={ANCHO_DE_LA_HOJA} estrecho={ESTRECHO} titulo="Informe en A4" className={className} />;
+}
+
+/** El ancho de un teléfono (CSS px): así lo verá el atleta en Nexo. */
+export const ANCHO_DEL_TELEFONO = 375;
+
+/** Lo que verá el atleta en Nexo: el mismo documento a ancho de teléfono (en una columna más estrecha, escalado). */
+export function InformeEnElTelefono({ datos, aprobada }: { datos: DatosDelInformePersonal; aprobada: boolean }) {
+  const { html, error } = useHtmlDelInforme(datos, aprobada);
+  return (
+    <div className="flex justify-center rounded-lg bg-muted/40 py-4">
+      <VistaDeDocumento
+        html={html}
+        error={error}
+        ancho={ANCHO_DEL_TELEFONO}
+        titulo="Así lo verá en Nexo"
+        className="max-w-[375px] rounded-[28px] bg-white shadow-sm"
+      />
+    </div>
+  );
 }
 
 /** La hoja para imprimir de un informe personal: las acciones del PDF y el informe aprobado. */

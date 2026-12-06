@@ -1,25 +1,27 @@
-// ESPEJO de entrenos-atleta/components/preparacion-carrera/material-para-tachar.tsx — idéntico. Nace en Nexo; aquí lo pinta la pestaña «Nexo» de la revisión (por `BloqueMaterial`).
 "use client";
 
 import { useState, useSyncExternalStore } from "react";
 
-import c from "./material-para-tachar.module.css";
-import papel from "./informe-impreso.module.css";
-
 /**
- * LA LISTA DE MATERIAL PARA TACHAR (mejora 9, 4-dic). Cada cosa con su casilla: al tocarla se
- * tacha, y lo tachado se queda EN ESTE APARATO (`localStorage`, por informe). No se envía nada,
- * ni se guarda en la base, ni lo ve el entrenador: es la lista de la mochila de la persona.
+ * LA LISTA DE MATERIAL PARA TACHAR del informe personal (mejora 9, 4-dic). Cada cosa con su
+ * casilla: al tocarla se tacha, y lo tachado se queda EN ESTE APARATO (`localStorage`, por
+ * informe). No se envía nada, ni se guarda en la base, ni lo ve el entrenador: es la lista de
+ * la mochila de la persona.
  *
- *  · Sin almacenamiento (modo privado, bloqueado, lleno): funciona igual, sin guardar. Cada
- *    acceso va en `try/catch`.
- *  · Se lee con `useSyncExternalStore` (en el servidor, nada tachado: el HTML no depende del
- *    aparato) y se escucha `storage`: otra pestaña con el mismo plan se entera.
- *  · Al imprimir (el PDF), casillas VACÍAS y nada tachado: el papel es para marcar a mano.
+ *  · Sin `id` (el A4 sin informe guardado) o sin almacenamiento (modo privado, bloqueado,
+ *    lleno): funciona igual, solo en memoria. Cada acceso va en `try/catch`.
+ *  · Se lee con `useSyncExternalStore` (en el servidor y en `renderToStaticMarkup`, nada
+ *    tachado: el HTML no depende del aparato) y se escucha `storage`: otra pestaña con el mismo
+ *    plan se entera.
+ *  · Al imprimir (el PDF del entrenador), casillas VACÍAS y nada tachado: el papel es para
+ *    marcar a mano.
  *  · Sin hover (el iPad es el dispositivo principal): la fila entera es el objetivo táctil.
  *
+ * NACE AQUÍ (6-dic, pintor único): la pinta `informe-carrera.tsx` (estática en el PDF, viva en
+ * la app del atleta, que copia ambos tal cual). Sin CSS propio: sus clases planas (`material`,
+ * `grupo`, `casilla`, `material-…`) están en `informe-carrera.css`, dentro de `@scope (.informe)`.
  * Los textos llegan ya escritos (`TEXTO_DE_MATERIAL`, material.ts): aquí no se escribe ninguno
- * salvo la línea de dónde se guarda, que en el móvil va detrás de la «i» (es `.fuente`).
+ * salvo la línea de dónde se guarda. Gancho: `data-bloque="material"`.
  */
 
 export interface CosaParaTachar {
@@ -70,11 +72,11 @@ function suscribir(avisar: () => void) {
 
 export const TEXTO_DEL_APARATO = "Lo que taches se queda en este aparato: no se envía a nadie.";
 
-export function MaterialParaTachar({ id, grupos }: { id: string; grupos: readonly GrupoParaTachar[] }) {
-  const clave = claveDelAparato(id);
+export function MaterialParaTachar({ id = null, grupos }: { id?: string | null; grupos: readonly GrupoParaTachar[] }) {
+  const clave = id ? claveDelAparato(id) : null;
   const guardado = useSyncExternalStore(
     suscribir,
-    () => leer(clave),
+    () => (clave ? leer(clave) : null),
     () => null,
   );
   // Sin almacenamiento, la lista vive solo en memoria mientras la página está abierta.
@@ -87,6 +89,7 @@ export function MaterialParaTachar({ id, grupos }: { id: string; grupos: readonl
     else siguiente.add(cosa);
     const texto = JSON.stringify([...siguiente]);
     setEnMemoria(texto);
+    if (!clave) return;
     try {
       window.localStorage.setItem(clave, texto);
       window.dispatchEvent(new Event(CAMBIO));
@@ -97,25 +100,25 @@ export function MaterialParaTachar({ id, grupos }: { id: string; grupos: readonl
 
   return (
     <>
-      <div className={papel.listas} data-bloque="material-para-tachar">
+      <div className="material material-tachar" data-bloque="material">
         {grupos.map((g) => (
-          <div key={g.clave} className={c.grupo}>
-            <h3 className={papel.h3}>{g.titulo}</h3>
-            <ul className={c.cosas}>
+          <div key={g.clave} className="grupo" data-grupo={g.clave}>
+            <h3>{g.titulo}</h3>
+            <ul className="material-cosas">
               {g.cosas.map((x) => {
                 const hecha = tachadas.has(x.clave);
                 return (
-                  <li key={x.clave} className={c.cosa}>
-                    <label className={c.fila} data-tachada={hecha ? "" : undefined}>
-                      <input type="checkbox" className={c.marca} checked={hecha} onChange={() => cambiar(x.clave)} />
-                      <span className={c.casilla} aria-hidden="true">
+                  <li key={x.clave} className="material-cosa">
+                    <label className="material-fila" data-tachada={hecha ? "" : undefined}>
+                      <input type="checkbox" className="material-marca" checked={hecha} onChange={() => cambiar(x.clave)} />
+                      <span className="casilla" aria-hidden="true">
                         <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
                           <path d="M3.5 8.5l3 3 6-7" />
                         </svg>
                       </span>
-                      <span className={c.texto}>
+                      <span className="material-texto">
                         {x.texto}
-                        {x.detalle ? <span className={papel.detalle}>{x.detalle}</span> : null}
+                        {x.detalle ? <span className="material-llevas">{x.detalle}</span> : null}
                       </span>
                     </label>
                   </li>
@@ -125,7 +128,7 @@ export function MaterialParaTachar({ id, grupos }: { id: string; grupos: readonl
           </div>
         ))}
       </div>
-      <p className={`${papel.fuente} ${c.soloPantalla}`}>{TEXTO_DEL_APARATO}</p>
+      {clave ? <p className="material-aparato">{TEXTO_DEL_APARATO}</p> : null}
     </>
   );
 }

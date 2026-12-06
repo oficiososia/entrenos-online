@@ -314,7 +314,7 @@ export function textoDelEvento(clave: ClaveDeEvento, plan: PlanDelInforme, carre
 /*
  * LA SECCIÓN «TU CARGA DE HIDRATOS, COMIDA A COMIDA» (docs/investigacion/carga-de-hidratos-
  * decisiones.md §7): sus cifras salen de `carga-de-hidratos.ts` y sus textos, de aquí, UN sitio
- * para el A4 (informe-impreso.tsx), la revisión del entrenador (informe-carrera.tsx), la
+ * para el informe personal (informe-carrera.tsx: el A4, Nexo y la revisión del entrenador), la
  * calculadora de Nexo y el chat. Voz de Borja, en primera persona. La IA no la redacta ni
  * cambia sus cifras (VALIDACION-PLAN-COMIDAS C6). Palabras: «carga de hidratos», «reparto
  * orientativo», «ejemplos»; nunca «dieta», «menú» ni «plan nutricional» (C9).

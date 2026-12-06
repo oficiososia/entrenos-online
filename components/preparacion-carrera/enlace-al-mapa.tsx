@@ -3,8 +3,8 @@
  * EL ENLACE A GOOGLE MAPS de un sitio público (la URL la arma
  * `lib/preparacion-carrera/enlace-al-mapa.ts`, que dice qué se enlaza y por qué
  * nunca el hotel de la persona). Lo pintan la logística (`logistica-del-informe.tsx`:
- * el A4, Nexo y la revisión), la guía (`guia-carrera.tsx`) y los bloques de Nexo
- * (`informe-impreso-bloques.tsx`).
+ * el informe personal, `informe-carrera.tsx`: el A4, Nexo y la revisión) y la guía
+ * (`guia-carrera.tsx`).
  *
  * Un `<a href>` corriente, en una pestaña nueva y sin `Referer` (`noreferrer`):
  * el PDF lo guarda como enlace pulsable (Chromium `page.pdf`) y no pide nada a

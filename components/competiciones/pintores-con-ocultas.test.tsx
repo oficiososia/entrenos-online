@@ -1,6 +1,3 @@
-import { existsSync, readFileSync } from "node:fs";
-import { resolve } from "node:path";
-
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
@@ -14,16 +11,15 @@ import { esOcultable, tituloDe } from "@/lib/preparacion-carrera/motor/secciones
 import FILA from "./fila-con-ocultas.json";
 
 /*
- * LA MISMA FILA EN LOS TRES PINTORES (MOTOR-UNICO §2.5 y §3.3): el entrenador
+ * LA MISMA FILA EN LOS PINTORES (MOTOR-UNICO §2.5 y §3.3): el entrenador
  * ocultó «El día D» y «Ritmo y estrategia» y escribió una nota. Ninguno enseña
- * lo oculto y los tres enseñan la nota, arriba.
+ * lo oculto y los dos enseñan la nota, arriba.
  *
  * La fila (`fila-con-ocultas.json`) la hizo el motor POR REGLAS con la muestra
- * de Sevilla 2027 y las tres enmiendas (`aplicarEnmiendas`). Nexo tiene una
- * copia idéntica (`entrenos-atleta/components/preparacion-carrera/
- * informe-impreso.fila-con-ocultas.json`) y la pinta con su pintor en
- * `informe-impreso.test.tsx`; aquí, el A4 del entrenador (`InformeCarrera`) y la guía. Si el repo
- * hermano está al lado, se comprueba que la copia sigue igual.
+ * de Sevilla 2027 y las tres enmiendas (`aplicarEnmiendas`). Aquí, el informe
+ * personal (`InformeCarrera`: el A4 del entrenador y lo que ve el atleta en
+ * Nexo, el mismo pintor desde el 6-dic) y la guía. La usan también las pruebas
+ * de seguridad del enlace personal (`tests/seguridad/nexo-http/seccion-ef.mjs`).
  */
 
 const NOTA = "Sal tranquilo y disfruta: nos vemos en meta.";
@@ -85,12 +81,6 @@ describe("la fila de prueba", () => {
     expect(secciones[0]).toMatchObject({ clave: "nota", texto: NOTA, origen: "entrenador" });
     // Lo que se busca existe en la fila: si no, «no lo enseña» no probaría nada.
     expect(JSON.stringify(FILA)).toContain("3:38:55");
-  });
-
-  it("Nexo tiene la misma copia (si el repo hermano está al lado)", () => {
-    const copia = resolve(__dirname, "../../../entrenos-atleta/components/preparacion-carrera/informe-impreso.fila-con-ocultas.json");
-    if (!existsSync(copia)) return;
-    expect(readFileSync(copia, "utf8")).toBe(readFileSync(resolve(__dirname, "fila-con-ocultas.json"), "utf8"));
   });
 });
 

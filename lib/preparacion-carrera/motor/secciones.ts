@@ -29,9 +29,8 @@ export type Alcance = (typeof ALCANCES)[number];
 
 /**
  * EL ORDEN CANÓNICO (mejora 10 de «Si yo fuera corredor», 4-dic): el orden de esta lista es el de
- * LECTURA, el mismo en la guía (`HOJAS_DE_LA_GUIA`, guia-carrera.ts), el plan web y el PDF de Nexo
- * (`informe-impreso.tsx` y su índice, `indice-del-plan.ts`) y el A4 del entrenador
- * (`informe-carrera.tsx`). Sigue la lógica del corredor: la carrera, el tiempo, el recorrido, el
+ * LECTURA, el mismo en la guía (`HOJAS_DE_LA_GUIA`, guia-carrera.ts), el plan web de Nexo (su
+ * índice, `indice-del-plan.ts`) y el informe personal (`informe-carrera.tsx`: el A4 y Nexo). Sigue la lógica del corredor: la carrera, el tiempo, el recorrido, el
  * ritmo, comer y beber, la semana antes (días previos, logística, material), el día D y después;
  * «Alrededores» es la consulta, al final. La nota del entrenador va arriba (tras la portada), y la
  * frase y el cierre son de la guía. Cada pieza pinta las suyas (la guía es genérica y el plan,
