@@ -202,7 +202,10 @@ describe("5 · las tomas, junto al agua", () => {
     }
     expect(tr.tomas.map((t) => t.km)).not.toEqual(expect.arrayContaining([3.5, 21, 38.5]));
     expect(tr.conseguido_g_h).toBeGreaterThanOrEqual(tr.banda_g_h.min);
-    expect(filasDeLasTomas(plan.tomas)[0]!.agua).toBe("Junto al agua del km 5,5: tómalo con un sorbo del puesto.");
+    // 6-dic: la primera fila es la toma de antes de la salida; la siguiente, junto al agua.
+    const filas = filasDeLasTomas(plan.tomas);
+    expect(filas[0]!.agua).toBe("Antes de la salida, con agua que lleves.");
+    expect(filas[1]!.agua).toMatch(/^Junto al agua del km [\d,]+: tómalo con un sorbo del puesto\.$/);
   });
 
   it("si el plan no deja acercarla (o no hay agua a mano), la toma lo dice", () => {

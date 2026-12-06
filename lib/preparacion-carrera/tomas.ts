@@ -40,13 +40,39 @@
  * que pase del máximo de la banda (manda el techo de R1: se espera, y sale el
  * aviso `hueco_largo`). Una unidad ENTERA por toma.
  *
+ * Decisiones del dueño del 6-dic (Media de Sevilla: las cuatro tomas «lejos del agua»):
+ *   · F1: la primera toma no está fija en `TM.primera_toma_min`. Se prueba cada
+ *     arranque de 5 en 5 min hasta `TM.primera_toma_max_min`, con y sin acercar al
+ *     agua (`acercar_al_agua_min` y su mitad), y vale el reparto que pone MÁS tomas
+ *     junto al agua sin perder gramos frente al de siempre (arranque en
+ *     `primera_toma_min`, sin acercar); a igualdad, el arranque más temprano y el
+ *     acercamiento mayor. Qué es un puesto de agua lo dice `daAgua` (agua o
+ *     isotónica), el mismo criterio que el recuento de los puestos.
+ *   · D1+D2: la cafeína de las tomas va entre `TM.cafeina_desde_fraccion` del
+ *     tiempo total y `TM.cafeina_ultima_antes_de_meta_min` antes de la meta (la
+ *     de después no llega a su pico antes de terminar). Una toma con cafeína que
+ *     cae más tarde puede adelantarse a un puesto de agua anterior, dentro del
+ *     acercamiento; si no, va sin cafeína.
+ *   · D3: LA TOMA PREVIA (`previa`): en una carrera a pie (no triatlón) de
+ *     `TM.toma_previa_desde_duracion_min` o más, un gel SIN cafeína de los suyos
+ *     `TM.toma_previa_min` antes de la salida, con agua que lleve (0 = sin ella).
+ *     CUENTA en la banda de g/h: sus gramos se suman a lo tomado desde el minuto 0
+ *     (lo que se debe a cada minuto ya los descuenta, así que la siguiente toma
+ *     llega más tarde) y al conseguido del tramo, y el techo de R1 (como mucho
+ *     `banda.max` g/h, 90 en lo más alto) la incluye: con ella nunca se pasa del
+ *     máximo. Por qué cuenta: lo que entra 10 min antes se absorbe en los primeros
+ *     minutos de carrera (Moseley 2003; Jeukendrup & Killer 2010), y no contarla
+ *     sumaría un gel de más por encima de lo que pide la banda. Entra en la
+ *     rotación y en lo que se lleva; el hueco mínimo y el techo de la banda
+ *     también corren desde ella.
+ *
  * Puro: sin red, sin base, sin reloj. Lo llama `plan.ts` (`planDelInforme`);
  * sus ayudantes (`marcasDeLasTomas`, `tomasParaLaIA`,
  * `resumenMaterialDeLasTomas`) los usan las enmiendas, la redacción y el ciclo
  * del motor, y el chat de Nexo.
  */
 
-import { kmDeLosPuntos, ritmoDeLosTramos } from "./estrategia-avituallamientos";
+import { daAgua, kmDeLosPuntos, ritmoDeLosTramos } from "./estrategia-avituallamientos";
 import { kmEnElTiempo, tiempoEnElKm, type PlanDeRitmo } from "./plan-de-ritmo";
 import type { Certeza, ProductoDeLaCarrera, ProductoDelPlan, TipoDeProducto } from "./productos";
 import {
@@ -156,8 +182,22 @@ export interface CafeinaDeLasTomas {
   total_mg: number;
 }
 
+/**
+ * La toma de antes de la salida (D3, 6-dic): un gel suyo sin cafeína, `min_antes`
+ * minutos antes de la salida, con agua que lleve. Cuenta en la banda del tramo.
+ */
+export interface TomaPrevia {
+  min_antes: number;
+  /** Índice en `productos`. */
+  producto: number;
+  g: number;
+  cafeina_mg: number;
+}
+
 export interface TomasDelPlan extends Traza {
   estado: EstadoDeLasTomas;
+  /** La toma de antes de la salida, o null. Las versiones de antes del 6-dic no la traen. */
+  previa?: TomaPrevia | null;
   /** FOTO: primero los suyos (en su orden) y luego los de la carrera. */
   productos: ProductoDelPlan[];
   tramos: TramoConTomas[];
@@ -193,6 +233,8 @@ interface Ventana {
   inicio: number;
   fin: number;
   desde: number;
+  /** Lo más tarde que puede arrancar la primera toma (F1: se busca entre `desde` y esto). */
+  desde_max: number;
   hasta: number;
   km: number | null;
   s_km: Rango | null;
@@ -240,7 +282,7 @@ function kmsPorPunto(e: EntradaDeLasReglas, kmDelTramo: Record<TramoDeTomas, num
 function puestosDeAgua(e: EntradaDeLasReglas, porPunto: Map<PuntoParaLasReglas, number[]>): number[] {
   const fuera = new Set<number>();
   for (const x of e.puntos) {
-    if ((x.tramo ?? "carrera") !== "carrera" || !x.da.some((d) => /\bagua\b/.test(sinTildes(d)))) continue;
+    if ((x.tramo ?? "carrera") !== "carrera" || !daAgua(x.da)) continue;
     for (const k of porPunto.get(x) ?? []) fuera.add(k);
   }
   return [...fuera].sort((a, b) => a - b);
@@ -283,6 +325,7 @@ function ventanasDelPlan(e: EntradaDeLasReglas, T: number, h: HidratosEnCarrera,
   const tri = d ? ES_TRIATLON[d] : e.deporte === "triathlon";
   const rit = ritmoDeLosTramos(e, T, h, ritmo, P);
   const primera = P.TM.primera_toma_min.valor;
+  const primeraMax = Math.max(primera, P.TM.primera_toma_max_min.valor);
   const ultima = P.TM.ultima_toma_antes_de_meta_min.valor;
   const medio = (km: number | null, dur: number, s: Rango | null) => (km && km > 0 && dur > 0 ? (dur * 60) / km : s ? (s.min + s.max) / 2 : null);
   const fuera: Ventana[] = [];
@@ -302,7 +345,7 @@ function ventanasDelPlan(e: EntradaDeLasReglas, T: number, h: HidratosEnCarrera,
           },
         }
       : undefined;
-    if (h.g_h) fuera.push({ tramo: "carrera", inicio: 0, fin: T, desde: primera, hasta: T - ultima, km, s_km, s_medio: medio(km, T, s_km), banda: h.g_h, ...(delPlan ? { plan: delPlan } : {}) });
+    if (h.g_h) fuera.push({ tramo: "carrera", inicio: 0, fin: T, desde: primera, desde_max: primeraMax, hasta: T - ultima, km, s_km, s_medio: medio(km, T, s_km), banda: h.g_h, ...(delPlan ? { plan: delPlan } : {}) });
   } else {
     const reparto = d === "sprint" || d === "olympic" || d === "70.3" || d === "ironman" ? P.duracion.reparto_triatlon.valor[d] : null;
     if (!reparto) return [];
@@ -310,8 +353,8 @@ function ventanasDelPlan(e: EntradaDeLasReglas, T: number, h: HidratosEnCarrera,
     const finBici = T * (reparto.natacion + reparto.bici);
     const bandaBici = h.por_tramo?.bici ?? h.g_h;
     const bandaCarrera = h.por_tramo?.carrera ?? h.g_h;
-    if (bandaBici) fuera.push({ tramo: "bici", inicio: iniBici, fin: finBici, desde: iniBici + primera, hasta: finBici, km: rit.bici.km, s_km: rit.bici.s_km, s_medio: medio(rit.bici.km, finBici - iniBici, rit.bici.s_km), banda: bandaBici });
-    if (bandaCarrera) fuera.push({ tramo: "carrera", inicio: finBici, fin: T, desde: finBici, hasta: T - ultima, km: rit.carrera.km, s_km: rit.carrera.s_km, s_medio: medio(rit.carrera.km, T - finBici, rit.carrera.s_km), banda: bandaCarrera });
+    if (bandaBici) fuera.push({ tramo: "bici", inicio: iniBici, fin: finBici, desde: iniBici + primera, desde_max: iniBici + primera, hasta: finBici, km: rit.bici.km, s_km: rit.bici.s_km, s_medio: medio(rit.bici.km, finBici - iniBici, rit.bici.s_km), banda: bandaBici });
+    if (bandaCarrera) fuera.push({ tramo: "carrera", inicio: finBici, fin: T, desde: finBici, desde_max: finBici, hasta: T - ultima, km: rit.carrera.km, s_km: rit.carrera.s_km, s_medio: medio(rit.carrera.km, T - finBici, rit.carrera.s_km), banda: bandaCarrera });
   }
   return fuera.filter((v) => v.hasta >= v.desde - EPS && v.fin > v.inicio);
 }
@@ -348,6 +391,7 @@ export function tomasDelPlan(e: EntradaDeLasReglas, T: number | null, h: Hidrato
   const tri = d ? ES_TRIATLON[d] : e.deporte === "triathlon";
   const usados: Array<Parametro<unknown>> = [
     TM.primera_toma_min,
+    TM.primera_toma_max_min,
     TM.intervalo_min_min,
     TM.ultima_toma_antes_de_meta_min,
     TM.punto_de_la_banda,
@@ -356,8 +400,10 @@ export function tomasDelPlan(e: EntradaDeLasReglas, T: number | null, h: Hidrato
     TM.acercar_al_agua_min,
     TM.junto_al_agua_km,
     TM.junto_al_agua_min,
+    TM.toma_previa_min,
+    TM.toma_previa_desde_duracion_min,
   ];
-  if (C) usados.push(TM.cafeina_desde_fraccion, P.R11.mg_max_toma);
+  if (C) usados.push(TM.cafeina_desde_fraccion, TM.cafeina_ultima_antes_de_meta_min, P.R11.mg_max_toma);
 
   // La FOTO: los suyos y, detrás, los de la carrera que tienen producto.
   const productos: ProductoDelPlan[] = [...propios];
@@ -397,6 +443,8 @@ export function tomasDelPlan(e: EntradaDeLasReglas, T: number | null, h: Hidrato
 
   // La cafeína: desde qué minuto (del total) y en qué km.
   const desdeCafe = C && T !== null ? redondear(TM.cafeina_desde_fraccion.valor * T, A_MIN) : null;
+  /** Y hasta qué minuto (del total): `cafeina_ultima_antes_de_meta_min` antes de la meta (D1). */
+  const hastaCafe = C && T !== null ? T - TM.cafeina_ultima_antes_de_meta_min.valor : null;
   const ventanas = T !== null && h.tipo === "gramos" ? ventanasDelPlan(e, T, h, ritmo, P, plan) : [];
   const kmDe = (v: Ventana, t: number) => (v.plan ? v.plan.kmEnMin(t - v.inicio) : v.s_medio ? ((t - v.inicio) * 60) / v.s_medio : null);
   /** El minuto del total al pasar por el km `km` de la ventana. */
@@ -463,7 +511,7 @@ export function tomasDelPlan(e: EntradaDeLasReglas, T: number | null, h: Hidrato
     ...traza("TM", ...usados),
   };
   const cafeinaDe = (total_mg: number): CafeinaDeLasTomas => ({ aplica: C, motivo: cafe.motivo ?? null, desde_min: desdeCafe, desde_km: desdeKm, total_mg });
-  const sinReparto = (estado: EstadoDeLasTomas): TomasDelPlan => ({ estado, ...base, tramos: [], llevar: [], cafeina: cafeinaDe(0), avisos: AVISOS_DE_LAS_TOMAS.filter((a) => avisos.has(a)) });
+  const sinReparto = (estado: EstadoDeLasTomas): TomasDelPlan => ({ estado, ...base, previa: null, tramos: [], llevar: [], cafeina: cafeinaDe(0), avisos: AVISOS_DE_LAS_TOMAS.filter((a) => avisos.has(a)) });
 
   // 1. La puerta.
   if (T === null) return sinReparto("sin_tiempo");
@@ -477,12 +525,27 @@ export function tomasDelPlan(e: EntradaDeLasReglas, T: number | null, h: Hidrato
   const veces = new Map<number, number>();
   let cafeTotal = 0;
   let rotacion = 0;
+  // D3: la toma previa. Solo a pie (no triatlón), con tiempo para ella y un gel suyo sin cafeína que quepa en el techo.
+  const minPrevia = TM.toma_previa_min.valor;
+  const vPrevia = !tri && minPrevia > 0 && T >= TM.toma_previa_desde_duracion_min.valor - EPS ? ventanas.find((v) => v.tramo === "carrera" && v.inicio <= EPS) : undefined;
+  const gelPrevio = vPrevia
+    ? usables.find((i) => propios[i]!.tipo === "gel" && cabeEn("gel", "carrera") && propios[i]!.cafeina_mg === 0 && propios[i]!.hidratos_g! <= (vPrevia.banda.max * (vPrevia.fin - vPrevia.inicio)) / 60 + EPS)
+    : undefined;
+  const previa: TomaPrevia | null = gelPrevio !== undefined ? { min_antes: minPrevia, producto: gelPrevio, g: propios[gelPrevio]!.hidratos_g!, cafeina_mg: 0 } : null;
+  if (previa) {
+    rotacion = 1;
+    veces.set(previa.producto, 1);
+  }
   const tramos: TramoConTomas[] = [];
   for (const v of ventanas) {
     const banda = v.banda;
     const r = Math.max(A_G_H, redondear(banda.min + TM.punto_de_la_banda.valor * (banda.max - banda.min), A_G_H));
     const dur = v.fin - v.inicio;
     const techo = (banda.max * dur) / 60;
+    /** Lo que ya lleva al empezar la ventana: la toma previa, si es la suya. */
+    const deLaPrevia = previa && v === vPrevia ? previa.g : 0;
+    /** Y lo antes que puede ir la primera después de ella: el hueco mínimo y el techo de R1 desde −`min_antes`. */
+    const minimoTrasPrevia = previa && v === vPrevia ? v.inicio - previa.min_antes + Math.max(imin, (previa.g * 60) / banda.max) : -Infinity;
     const puestos: Puesto[] = [];
     // Los puestos de agua de esta ventana, en minutos del total (solo la carrera a pie).
     const aguasDeLaVentana = v.tramo === "carrera" && (v.s_medio || v.plan) ? aguas.map((km) => ({ km, ts: minDe(v, km) })) : [];
@@ -494,24 +557,38 @@ export function tomasDelPlan(e: EntradaDeLasReglas, T: number | null, h: Hidrato
       puestos.sort((a, b) => a.ts - b.ts || a.item.idx! - b.item.idx!);
     }
     /**
-     * Un reparto de la ventana con `W` minutos para llevar las tomas propias al agua
-     * (null = sin acercarlas). Trabaja sobre COPIAS del estado de toda la carrera:
-     * se prueba con W y con W/2, y vale el primero que no pierde hidratos frente a
-     * no acercarlas (la banda manda sobre el agua).
+     * Un reparto de la ventana arrancando en `desde` con `W` minutos para llevar las
+     * tomas propias al agua (null = sin acercarlas). Trabaja sobre COPIAS del estado de
+     * toda la carrera: se prueban los arranques y los acercamientos (F1), y vale el que
+     * pone más tomas junto al agua sin perder hidratos (la banda manda sobre el agua).
      */
-    const intento = (W: number | null) => {
+    const intento = (W: number | null, desde: number) => {
       let cafeT = cafeTotal;
       let rot = rotacion;
       const vec = new Map(veces);
       const av = new Set<AvisoDeLasTomas>();
       for (const x of puestos) x.usado = false;
-      const cabeLaCafeina = (mg: number, t: number) => mg === 0 || (C && desdeCafe !== null && t >= desdeCafe - EPS && cafeT + mg <= tope);
+      /** La cafeína cabe en el minuto `t`: desde `desdeCafe`, hasta `hastaCafe` y dentro del tope de toda la carrera. */
+      const cabeLaCafeina = (mg: number, t: number) => mg === 0 || (C && desdeCafe !== null && hastaCafe !== null && t >= desdeCafe - EPS && t <= hastaCafe + EPS && cafeT + mg <= tope);
       const tomas: Toma[] = [];
-      let acumulado = 0;
+      let acumulado = deLaPrevia;
       let anterior: number | null = null;
-      /** Lo antes que puede ir la siguiente: el hueco mínimo y el techo de R1 tras la anterior. */
-      let minimo = v.desde;
-      let t = v.desde;
+      /** Lo antes que puede ir la siguiente: el hueco mínimo y el techo de R1 tras la anterior (o tras la previa). */
+      let minimo = Math.max(desde, minimoTrasPrevia);
+      let t = desde;
+      /**
+       * Dónde puede ir una toma propia decidida en `t` (lo que dejan el acercamiento, el hueco mínimo,
+       * el techo, el hueco largo y, con cafeína, su ventana). Una con cafeína que cae tras `hastaCafe`
+       * puede adelantarse hasta ella dentro del acercamiento; si no hay hueco (`lo > hi`), no cabe.
+       */
+      const margen = (mg: number) => {
+        const conCafe = mg > 0 && desdeCafe !== null && hastaCafe !== null;
+        const lo = Math.max(t - (W ?? 0), minimo, v.desde, conCafe ? desdeCafe! : -Infinity);
+        const hi = Math.min(t + (W ?? 0), v.hasta, anterior === null ? Infinity : anterior + hlargo, conCafe ? hastaCafe! : Infinity);
+        return { lo, hi };
+      };
+      /** ¿Cabe uno propio decidido en `t`? Sin cafeína, siempre; con ella, en su ventana (`margen`) y en el tope. */
+      const cabeElPropio = (mg: number) => mg === 0 || (C && desdeCafe !== null && cafeT + mg <= tope && (() => { const m = margen(mg); return m.lo <= m.hi + EPS; })());
       while (t <= v.hasta + EPS) {
         // Candidato de puesto: el más cercano a ahora dentro de ±intervalo_min, nunca antes de `minimo`
         // ni más allá del hueco largo, dentro de la ventana. (El diseño dice [t, t + intervalo_min);
@@ -531,7 +608,7 @@ export function tomasDelPlan(e: EntradaDeLasReglas, T: number | null, h: Hidrato
         // va PRIMERO: antes que el del puesto y que el suyo sin cafeína, mientras quepa en el techo de
         // R1 y en el tope de toda la carrera (`cabeLaCafeina`; lo de antes de la salida es lo que deje).
         const conCafe = C
-          ? usables.filter((i) => conCafeina(propios[i]!) && cabeEn(propios[i]!.tipo, v.tramo) && cabeLaCafeina(propios[i]!.cafeina_mg!, t) && acumulado + propios[i]!.hidratos_g! <= techo + EPS)
+          ? usables.filter((i) => conCafeina(propios[i]!) && cabeEn(propios[i]!.tipo, v.tramo) && cabeElPropio(propios[i]!.cafeina_mg!) && acumulado + propios[i]!.hidratos_g! <= techo + EPS)
           : [];
         const cafePrimero = conCafe.length > 0 ? conCafe[rot % conCafe.length]! : null;
         const puesto = cafePrimero === null ? delPuesto : undefined;
@@ -542,7 +619,7 @@ export function tomasDelPlan(e: EntradaDeLasReglas, T: number | null, h: Hidrato
           cuando = puesto.ts;
         } else {
           // Uno propio: el de cafeína si va primero (P13); si no, los sin cafeína primero, en el orden en que los eligió.
-          const elegibles = usables.filter((i) => cabeEn(propios[i]!.tipo, v.tramo) && cabeLaCafeina(propios[i]!.cafeina_mg!, t));
+          const elegibles = usables.filter((i) => cabeEn(propios[i]!.tipo, v.tramo) && cabeElPropio(propios[i]!.cafeina_mg!));
           elegibles.sort((a, b) => Number(conCafeina(propios[a]!)) - Number(conCafeina(propios[b]!)) || a - b);
           if (cafePrimero === null && elegibles.length === 0) {
             t += PASO_MIN;
@@ -552,8 +629,9 @@ export function tomasDelPlan(e: EntradaDeLasReglas, T: number | null, h: Hidrato
           cuando = t;
           // Al puesto de agua más cercano, si cae dentro de lo que dejan el hueco mínimo, el techo y el hueco largo.
           const mgP = propios[idx]!.cafeina_mg ?? 0;
-          const lo = Math.max(t - (W ?? 0), minimo, v.desde, mgP > 0 && desdeCafe !== null ? desdeCafe : -Infinity);
-          const hi = Math.min(t + (W ?? 0), v.hasta, anterior === null ? Infinity : anterior + hlargo);
+          const { lo, hi } = margen(mgP);
+          // Con cafeína y más tarde de `hastaCafe`, al menos hasta ella (luego, si hay, al agua).
+          if (mgP > 0 && cuando > hi) cuando = hi;
           // Un puesto un poco fuera de lo permitido también vale: la toma va al borde, a ±junto_al_agua_min de él.
           const J = TM.junto_al_agua_min.valor;
           const agua =
@@ -617,18 +695,23 @@ export function tomasDelPlan(e: EntradaDeLasReglas, T: number | null, h: Hidrato
       }
       return { tomas, acumulado, cafeT, rot, vec, av };
     };
-    // Acercar al agua no puede costar hidratos: vale el mayor acercamiento que da lo mismo que sin acercar.
+    // F1: acercar al agua y retrasar la primera toma no pueden costar hidratos. Frente al reparto de siempre
+    // (arranque en `desde`, sin acercar), vale el que pone más tomas junto al agua con los mismos gramos o más;
+    // a igualdad, el arranque más temprano y el acercamiento mayor.
     const W0 = TM.acercar_al_agua_min.valor;
-    const sinAcercar = intento(null);
+    const sinAcercar = intento(null, v.desde);
     let elegido = sinAcercar;
     if (aguasDeLaVentana.length > 0) {
-      for (const W of [W0, Math.round(W0 / 2)]) {
-        const otro = intento(W);
-        if (otro.acumulado >= sinAcercar.acumulado - EPS) {
-          elegido = otro;
-          break;
+      const junto = (x: ReturnType<typeof intento>) => x.tomas.filter((m) => !!m.agua).length;
+      let mejor: ReturnType<typeof intento> | null = null;
+      for (let s = v.desde; s <= v.desde_max + EPS; s += PASO_MIN) {
+        for (const W of [W0, Math.round(W0 / 2), null]) {
+          const otro = intento(W, s);
+          if (otro.acumulado < sinAcercar.acumulado - EPS) continue;
+          if (!mejor || junto(otro) > junto(mejor)) mejor = otro;
         }
       }
+      if (mejor) elegido = mejor;
     }
     // Los puestos de la carrera usados son los del reparto elegido.
     const usadosDelElegido = new Set(elegido.tomas.filter((x) => x.de === "carrera").map((x) => x.km));
@@ -655,6 +738,7 @@ export function tomasDelPlan(e: EntradaDeLasReglas, T: number | null, h: Hidrato
   return {
     estado: "plan",
     ...base,
+    previa,
     tramos,
     llevar,
     cafeina: cafeinaDe(cafeTotal),
@@ -668,12 +752,16 @@ export function tomasDelPlan(e: EntradaDeLasReglas, T: number | null, h: Hidrato
  * P3 + P4: la cafeína de antes de la salida (R11) se queda, con lo que deja
  * el tope de toda la carrera después de las tomas. 0 = no queda nada.
  */
-export function cafeinaConLasTomas(c: Cafeina, t: Pick<TomasDelPlan, "cafeina">): Cafeina {
-  return { ...c, antes_mg_max: c.aplica ? Math.max(0, c.mg_max_toma - t.cafeina.total_mg) : 0 };
+export function cafeinaConLasTomas(c: Cafeina, t: Pick<TomasDelPlan, "cafeina">, propios: readonly ProductoDelPlan[] = []): Cafeina {
+  const queda = c.aplica ? Math.max(0, c.mg_max_toma - t.cafeina.total_mg) : 0;
+  // D5 (6-dic): si lo que queda no llega ni al producto con cafeína más pequeño que lleva, nada antes de la salida.
+  const conCafeina = propios.map((p) => p.cafeina_mg ?? 0).filter((mg) => mg > 0);
+  const menor = conCafeina.length > 0 ? Math.min(...conCafeina) : 0;
+  return { ...c, antes_mg_max: queda < menor ? 0 : queda };
 }
 
-/** Cuántas tomas hay en total. */
-export const numeroDeTomas = (t: Pick<TomasDelPlan, "tramos"> | null | undefined): number => (t?.tramos ?? []).reduce((n, x) => n + x.tomas.length, 0);
+/** Cuántas tomas hay en total (con la de antes de la salida). */
+export const numeroDeTomas = (t: Pick<TomasDelPlan, "tramos" | "previa"> | null | undefined): number => (t?.previa ? 1 : 0) + (t?.tramos ?? []).reduce((n, x) => n + x.tomas.length, 0);
 
 /**
  * Las marcas que puede nombrar un texto del chat o del entrenador
@@ -715,6 +803,7 @@ export function resumenMaterialDeLasTomas(t: TomasDelPlan | null | undefined) {
   };
   const porProducto = new Map<string, number>();
   for (const x of t.tramos) for (const m of x.tomas) porProducto.set(`${x.tramo}|${clave(m.producto)}`, (porProducto.get(`${x.tramo}|${clave(m.producto)}`) ?? 0) + 1);
+  if (t.previa) porProducto.set(`previa|${clave(t.previa.producto)}`, 1);
   return {
     estado: t.estado,
     tomas: [...porProducto.entries()].sort(([a], [b]) => a.localeCompare(b)),

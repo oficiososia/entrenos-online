@@ -1242,6 +1242,15 @@ en sesiones <60 min). Y añade:
 117. Shirreffs SM, Taylor AJ, Leiper JB, Maughan RJ (1996). Post-exercise rehydration in man: effects of
      volume consumed and drink sodium content. *Med Sci Sports Exerc* 28(10):1260–1271. PMID 8897383.
      DOI 10.1097/00005768-199610000-00009.
+118. Cox GR, Desbrow B, Montgomery PG, et al. (2002). Effect of different protocols of caffeine intake on
+     metabolism and endurance performance. *J Appl Physiol* 93(3):990–999. PMID 12183495.
+     DOI 10.1152/japplphysiol.00249.2002. (TM: la cafeína de las tomas, 6-dic.)
+119. Talanian JL, Spriet LL (2016). Low and moderate doses of caffeine late in exercise improve performance
+     in trained cyclists. *Appl Physiol Nutr Metab* 41(8):850–855. PMID 27426699.
+     DOI 10.1139/apnm-2016-0053. (TM: la cafeína de las tomas, 6-dic.)
+120. Moseley L, Lancaster GI, Jeukendrup AE (2003). Effects of timing of pre-exercise ingestion of
+     carbohydrate on subsequent metabolism and cycling performance. *Eur J Appl Physiol* 88(4–5):453–458.
+     PMID 12527977. DOI 10.1007/s00421-002-0728-8. (TM: la toma previa, 6-dic.)
 
 ---
 

@@ -135,9 +135,14 @@ describe("Valencia 2026 con el objetivo de Carla (4 h, banda 30–60 g/h)", () =
     expect(tr!.ritmo_objetivo_g_h).toBe(45);
     expect(tr!.objetivo_g).toEqual({ min: 120, max: 240 });
     expect(tr!.tomas.every((x) => x.de === "propio" && x.producto === 0)).toBe(true);
-    expect(tr!.tomas).toHaveLength(6);
+    // 6-dic (D3): la previa, 10 min antes de la salida, cuenta en la banda; luego 5 en carrera.
+    expect(t.previa).toEqual({ min_antes: 10, producto: 0, g: 30, cafeina_mg: 0 });
+    expect(tr!.tomas).toHaveLength(5);
+    expect(numeroDeTomas(t)).toBe(6);
     expect(tr!.conseguido_g_h).toBe(45);
-    expect(tr!.tomas[0]).toMatchObject({ min: { min: 20, max: 20 }, km: 3.5, km_publicado: null });
+    // F1: todas junto al agua (antes, la primera en el km 3,5, lejos).
+    expect(tr!.tomas[0]).toMatchObject({ min: { min: 55, max: 55 }, km: 10, km_publicado: "10" });
+    expect(tr!.tomas.every((x) => x.agua?.km === x.km)).toBe(true);
     expect(t.llevar).toEqual([{ producto: 0, unidades: 7 }]);
     invariantes(t, 240);
   });
@@ -160,10 +165,10 @@ describe("Valencia 2026 con el objetivo de Carla (4 h, banda 30–60 g/h)", () =
     // quedarían a más de 45 min de la anterior (el hueco largo): ahí, el suyo.
     expect(deLaCarrera.map((x) => x.km_publicado)).toEqual(["16,2"]);
     expect(deLaCarrera[0]).toMatchObject({ km: 16.2, producto: 1, g: 30, min: { min: 90, max: 95 } });
-    // pc-reglas-1.2: las suyas, al puesto de agua más cercano (sin perder hidratos): 5,5 · 10 · 23 · 28,3 · 37,1.
-    expect(todas(t).map((x) => x.km)).toEqual([5.5, 10, 16.2, 23, 28.3, 37.1]);
+    // pc-reglas-1.2: las suyas, al puesto de agua más cercano (sin perder hidratos); 6-dic: tras la previa, 10 · 23 · 28,3 · 37,1.
+    expect(todas(t).map((x) => x.km)).toEqual([10, 16.2, 23, 28.3, 37.1]);
     expect(todas(t).filter((x) => x.de === "propio").every((x) => x.agua?.km === x.km)).toBe(true);
-    const propias = todas(t).filter((x) => x.de === "propio").length;
+    const propias = todas(t).filter((x) => x.de === "propio").length + (t.previa ? 1 : 0);
     expect(t.llevar).toEqual([{ producto: 0, unidades: propias + 1 }]);
     expect(t.carrera[0]).toMatchObject({ estado: "es_el_tuyo", cuenta: true });
     invariantes(t, 240);
@@ -187,15 +192,18 @@ describe("Valencia 2026 con el objetivo de Carla (4 h, banda 30–60 g/h)", () =
     expect(t.productos).toHaveLength(1);
   });
 
-  it("7 · con cafeína (sí + sí, adulta): solo desde la mitad, y lo de antes de la salida es lo que deja el tope", () => {
+  it("7 · con cafeína (sí + sí, adulta): desde el 45 % del tiempo (6-dic), y lo de antes de la salida es lo que deja el tope", () => {
     const e = entrada({ respuestas: { ...CARLA, ...SI }, productos: [NARANJA, CAFE_25], puntos: valencia("probable") });
     const plan = planDelInforme(e);
     const t = plan.tomas;
-    expect(t.cafeina).toMatchObject({ aplica: true, motivo: null, desde_min: 120, desde_km: 21 });
+    expect(t.cafeina).toMatchObject({ aplica: true, motivo: null, desde_min: 110, desde_km: 19.5 });
     const conCafe = todas(t).filter((x) => x.cafeina_mg > 0);
     expect(conCafe.length).toBeGreaterThan(0);
-    for (const x of conCafe) expect(x.min.min).toBeGreaterThanOrEqual(115);
-    expect(todas(t).filter((x) => x.min.max < 115).every((x) => x.cafeina_mg === 0)).toBe(true);
+    // D1: entre el 45 % del tiempo y 45 min antes de la meta (240 − 45 = 195).
+    for (const x of conCafe) expect(x.min.min).toBeGreaterThanOrEqual(105);
+    for (const x of conCafe) expect(x.min.max).toBeLessThanOrEqual(195);
+    expect(todas(t).filter((x) => x.min.max < 105).every((x) => x.cafeina_mg === 0)).toBe(true);
+    expect(t.previa?.cafeina_mg).toBe(0);
     expect(t.cafeina.total_mg).toBe(conCafe.reduce((n, x) => n + x.cafeina_mg, 0));
     expect(plan.cafeina.antes_mg_max).toBe(200 - t.cafeina.total_mg);
     expect(plan.calendario.flatMap((d) => d.eventos.map((x) => x.clave))).toContain("cafeina");
@@ -219,7 +227,7 @@ describe("Valencia 2026 con el objetivo de Carla (4 h, banda 30–60 g/h)", () =
     const plan = planDelInforme(e);
     const t = plan.tomas;
     const desde = t.cafeina.desde_min!;
-    expect(desde).toBe(120);
+    expect(desde).toBe(110);
     const primera = todas(t).filter((x) => x.min.max < desde - 5);
     const segunda = todas(t).filter((x) => x.min.min >= desde - 5);
     // En la primera mitad, nunca cafeína; las dos primeras de la segunda, las de cafeína (100 + 100 = el tope).
@@ -396,7 +404,9 @@ describe("lo que no cuenta, y lo que no llega", () => {
 
   it("24 · un solo producto, con cafeína: nada en la primera mitad, y no llega", () => {
     const t = tomas(entrada({ respuestas: { ...CARLA, ...SI }, productos: [CAFE_25] }));
-    expect(todas(t).every((x) => x.min.min >= 115)).toBe(true);
+    expect(todas(t).every((x) => x.min.min >= 105)).toBe(true);
+    // La previa es un gel SIN cafeína: con solo el de cafeína, no hay.
+    expect(t.previa).toBeNull();
     expect(t.avisos).toContain("no_llega");
     expect(t.cafeina.total_mg).toBeLessThanOrEqual(200);
   });
@@ -407,9 +417,9 @@ describe("lo que no cuenta, y lo que no llega", () => {
     expect(t.llevar).toEqual([{ producto: 0, unidades: numeroDeTomas(t) + 1 }]);
   });
 
-  it("26 · dos geles sin cafeína: en rotación, por el orden en que los eligió", () => {
+  it("26 · dos geles sin cafeína: en rotación, por el orden en que los eligió (la previa, la primera)", () => {
     const t = tomas(entrada({ respuestas: CARLA, productos: [NARANJA, libre("gel", 30)] }));
-    expect(todas(t).map((x) => x.producto).slice(0, 4)).toEqual([0, 1, 0, 1]);
+    expect([t.previa!.producto, ...todas(t).map((x) => x.producto)].slice(0, 4)).toEqual([0, 1, 0, 1]);
   });
 
   it("27 · manda el techo de R1: un producto grande espera (aviso «hueco_largo») y nunca pasa del máximo", () => {
@@ -430,6 +440,75 @@ describe("lo que no cuenta, y lo que no llega", () => {
     expect(todas(t)[0]!.min.min).toBeGreaterThanOrEqual(30);
     expect(t.tramos[0]!.ritmo_objetivo_g_h).toBe(30);
     expect(t.llevar[0]!.unidades).toBe(numeroDeTomas(t));
+  });
+});
+
+/*
+ * EL CASO DE LA MEDIA DE SEVILLA (dueño, 6-dic): 3 h, agua en los km 5 · 10 · 15 · 18,5, cuatro geles
+ * de 50 g (dos con 80 mg), sí + sí y la banda alta (60–90 g/h). Antes salían 20 · 60 · 100 · 140 min,
+ * todas lejos del agua, la cafeína a la 1:40 y la 2:20 y 40 mg sueltos antes de la salida.
+ */
+describe("la Media de Sevilla (6-dic): previa, junto al agua y la cafeína a tiempo", () => {
+  const GEL = (n: number, mg: number) => delCatalogo(20 + n, "gel", 50, mg, { marca: "Marca", nombre: `Gel ${n}` });
+  const sevilla = (cambios: Partial<EntradaDeLasReglas> = {}) =>
+    entrada({
+      distancia: "half_marathon",
+      fecha: "2026-12-13",
+      hora_salida: "09:00",
+      hoy: "2026-12-06",
+      respuestas: { tiempo_objetivo_min: 180, hidratos_entreno_g_h: "mas_de_60", ...SI } as EntradaDeLasReglas["respuestas"],
+      productos: [GEL(1, 0), GEL(2, 0), GEL(3, 80), GEL(4, 80)],
+      puntos: [{ tramo: "carrera", km: "5; 10; 15; 18,5", da: ["agua"] }],
+      ...cambios,
+    });
+
+  it("gel a −10′; luego en los km 5, 10 y 15, todos junto al agua, con la cafeína en el 10 y el 15 (160 mg)", () => {
+    const plan = planDelInforme(sevilla());
+    const t = plan.tomas;
+    const [tr] = t.tramos;
+    expect(tr!.banda_g_h).toEqual({ min: 60, max: 90 });
+    expect(t.previa).toEqual({ min_antes: 10, producto: 0, g: 50, cafeina_mg: 0 });
+    expect(tr!.tomas.map((x) => [x.km, x.cafeina_mg, x.agua?.km ?? null])).toEqual([
+      [5, 0, 5],
+      [10, 80, 10],
+      [15, 80, 15],
+    ]);
+    expect(t.cafeina.total_mg).toBe(160);
+    // La previa cuenta en la banda: 4 × 50 g en 3 h ≈ 67 g/h, sin pasar del máximo.
+    expect(tr!.conseguido_g_h).toBeGreaterThanOrEqual(63);
+    expect(tr!.conseguido_g_h).toBeLessThanOrEqual(67);
+    expect(t.avisos).toEqual([]);
+    // D5: quedan 40 mg y su gel con cafeína más pequeño es de 80: sin fila de cafeína antes de la salida.
+    expect(plan.cafeina.antes_mg_max).toBe(0);
+    expect(diaD(plan, { hora_salida: "09:00", logistica: null, fuentes: {} })!.filas.map((f) => f.clave)).not.toContain("cafeina");
+    invariantes(t, 180);
+  });
+
+  it("F1 sin la previa: las cuatro tomas junto al agua, sin perder gramos", () => {
+    const t = tomas(sevilla({ parametros: { TM: { toma_previa_min: 0 } } }));
+    expect(t.previa).toBeNull();
+    const [tr] = t.tramos;
+    expect(tr!.tomas).toHaveLength(4);
+    expect(tr!.tomas.every((x) => !!x.agua)).toBe(true);
+    expect(tr!.conseguido_g_h).toBe(67);
+    // D1: ninguna cafeína a menos de 45 min de la meta.
+    for (const x of tr!.tomas.filter((m) => m.cafeina_mg > 0)) expect(x.min.max).toBeLessThanOrEqual(180 - 45);
+  });
+
+  it("la isotónica también es un puesto de agua (un criterio: `daAgua`)", () => {
+    const t = tomas(sevilla({ puntos: [{ tramo: "carrera", km: "5; 10; 15; 18,5", da: ["isotónica"] }] }));
+    expect(t.tramos[0]!.tomas.every((x) => !!x.agua)).toBe(true);
+  });
+
+  it("D5: si lo que queda llega a su gel con cafeína más pequeño, la fila se queda", () => {
+    const plan = planDelInforme(sevilla({ productos: [GEL(1, 0), GEL(2, 0), GEL(3, 80), GEL(4, 80), GEL(5, 25)] }));
+    expect(plan.cafeina.antes_mg_max).toBe(200 - plan.tomas.cafeina.total_mg);
+    expect(plan.cafeina.antes_mg_max).toBeGreaterThanOrEqual(25);
+  });
+
+  it("la toma previa solo desde `TM.toma_previa_desde_duracion_min` de carrera", () => {
+    const corta = tomas(sevilla({ respuestas: { tiempo_objetivo_min: 85, ...SI } as EntradaDeLasReglas["respuestas"] }));
+    expect(corta.previa ?? null).toBeNull();
   });
 });
 

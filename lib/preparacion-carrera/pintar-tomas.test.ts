@@ -39,10 +39,11 @@ describe("las filas de las tomas (lo que pintan el A4 y el denso)", () => {
 
   it("una fila por toma, con km, hora de carrera en h:mm, producto con su marca, hidratos y cafeína solo si lleva", () => {
     const filas = filasDeLasTomas(t);
-    expect(filas.length).toBe(t.tramos[0]!.tomas.length);
-    expect(filas[0]).toMatchObject({ tramo: "carrera", hora: "0:20", que: "Tu gel · Maurten · Gel 100", hidratos: "25 g", cafeina: null, donde: "tuyo" });
+    // La primera, la toma de antes de la salida (6-dic): km 0, «−0:10», con agua que lleve.
+    expect(filas.length).toBe(t.tramos[0]!.tomas.length + 1);
+    expect(filas[0]).toMatchObject({ tramo: "carrera", km: "0", hora: "−0:10", que: "Tu gel · Maurten · Gel 100", hidratos: "25 g", cafeina: null, donde: "tuyo", agua: "Antes de la salida, con agua que lleves." });
     expect(filas.some((f) => f.cafeina === "100 mg")).toBe(true);
-    expect(filas.every((f) => /^\d+:\d{2}(–\d+:\d{2})?$/.test(f.hora))).toBe(true);
+    expect(filas.slice(1).every((f) => /^\d+:\d{2}(–\d+:\d{2})?$/.test(f.hora))).toBe(true);
   });
 
   it("la cabecera: la banda y lo que sale con lo que lleva", () => {

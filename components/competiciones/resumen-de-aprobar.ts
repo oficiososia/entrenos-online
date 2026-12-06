@@ -31,7 +31,7 @@ export function cifrasQueFirma(plan: PlanDelInforme, cifras: Pick<CifrasDelInfor
   const tomas = plan.tomas;
   const n = numeroDeTomas(tomas);
   if (tomas && n > 0) {
-    const g = tomas.tramos.reduce((s, t) => s + t.tomas.reduce((x, m) => x + m.g, 0), 0);
+    const g = (tomas.previa?.g ?? 0) + tomas.tramos.reduce((s, t) => s + t.tomas.reduce((x, m) => x + m.g, 0), 0);
     const gh = tomas.tramos.map((t) => `${t.conseguido_g_h} g/h`).join(" · ");
     fuera.push({ dato: "Tomas", valor: `${n} ${n === 1 ? "toma" : "tomas"} · ${g} g · ${gh}` });
   } else {

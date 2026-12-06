@@ -25,7 +25,7 @@ import type { ProductoDelPlan, TipoDeProducto } from "./productos";
 import { colorDeLaVariante, COLOR_NEUTRO, nombreDeLaVariante } from "./productos-variantes";
 import { fmtEntre } from "./rango";
 import type { MotivoSinCafeina, Rango } from "./reglas";
-import type { CafeinaDeLasTomas, ComparacionDeLaCarrera, Toma, TomasDelPlan, TramoDeTomas } from "./tomas";
+import type { CafeinaDeLasTomas, ComparacionDeLaCarrera, Toma, TomaPrevia, TomasDelPlan, TramoDeTomas } from "./tomas";
 
 /* ── Las frases fijas (§9) ───────────────────────────────────────────────── */
 
@@ -43,6 +43,8 @@ export const TEXTOS_DE_LAS_TOMAS = {
   cafeina: "Cafeína solo si ya la has probado en entrenos. Menores de 18, sin cafeína.",
   /** La toma de la carrera a pie que no cae junto a un puesto de agua (`Toma.agua === null`). */
   lejos_del_agua: "Lejos de un puesto de agua: lleva agua o tómalo sin prisa.",
+  /** La toma de antes de la salida (`TomasDelPlan.previa`, D3 6-dic). */
+  previa: "Antes de la salida, con agua que lleves.",
   /** La columna de lo que da la carrera: un hecho del plan, nunca un juicio sobre la marca (LCD arts. 9-10). */
   cuenta: "¿Cuenta en tu plan?",
   /** Al pie, siempre que se nombre una marca (VALIDACION-SALUD-CONSUMO §3.3.3). */
@@ -159,9 +161,25 @@ function filaDe(t: Toma, productos: readonly ProductoDelPlan[]): FilaDeLaToma {
   };
 }
 
-/** Todas las tomas, tramo a tramo y en orden. */
-export function filasDeLasTomas(t: Pick<TomasDelPlan, "tramos" | "productos">): FilaDeLaToma[] {
-  return t.tramos.flatMap((x) => x.tomas.map((m) => filaDe(m, t.productos)));
+/** La toma de antes de la salida: km «0», hora «−0:10», con agua que lleve. */
+function filaDeLaPrevia(t: TomaPrevia, productos: readonly ProductoDelPlan[]): FilaDeLaToma {
+  const p = productos[t.producto];
+  return {
+    tramo: "carrera",
+    km: "0",
+    hora: `−${fmtMinutos(t.min_antes)}`,
+    que: `Tu ${p ? TIPO_DEL_PRODUCTO[p.tipo] : "producto"} · ${p ? nombreDelProducto(p) : "—"}`,
+    hidratos: `${fmtKm(t.g)} g`,
+    cafeina: t.cafeina_mg > 0 ? `${t.cafeina_mg} mg` : null,
+    donde: "tuyo",
+    dibujo: p ? dibujoDelProducto(p) : null,
+    agua: TEXTOS_DE_LAS_TOMAS.previa,
+  };
+}
+
+/** Todas las tomas, tramo a tramo y en orden (la de antes de la salida, la primera). */
+export function filasDeLasTomas(t: Pick<TomasDelPlan, "tramos" | "productos" | "previa">): FilaDeLaToma[] {
+  return [...(t.previa ? [filaDeLaPrevia(t.previa, t.productos)] : []), ...t.tramos.flatMap((x) => x.tomas.map((m) => filaDe(m, t.productos)))];
 }
 
 /** «tu banda, 60–90 gramos de hidratos por hora · con lo que llevas ≈ 72 g/h» (uno por tramo en el triatlón; entero la primera vez: juez 4-dic, I3). */
@@ -184,9 +202,10 @@ export interface LoQueLleva {
   reserva: number;
 }
 
-export function loQueLleva(t: Pick<TomasDelPlan, "llevar" | "tramos" | "productos">): LoQueLleva[] {
+export function loQueLleva(t: Pick<TomasDelPlan, "llevar" | "tramos" | "productos" | "previa">): LoQueLleva[] {
   const usadas = new Map<number, number>();
   for (const x of t.tramos) for (const m of x.tomas) if (m.de === "propio") usadas.set(m.producto, (usadas.get(m.producto) ?? 0) + 1);
+  if (t.previa) usadas.set(t.previa.producto, (usadas.get(t.previa.producto) ?? 0) + 1);
   return t.llevar.flatMap((l) => {
     const p = t.productos[l.producto];
     if (!p) return [];
@@ -285,8 +304,8 @@ export function filaDeLaCarrera(
 }
 
 /** ¿Nombra alguna marca lo que ve la persona? (Entonces, el pie de las marcas.) */
-export function nombraMarcas(t: Pick<TomasDelPlan, "productos" | "carrera" | "tramos" | "llevar" | "tambien_llevas">): boolean {
-  const usados = new Set<number>([...t.llevar.map((l) => l.producto), ...t.tambien_llevas, ...t.tramos.flatMap((x) => x.tomas.map((m) => m.producto))]);
+export function nombraMarcas(t: Pick<TomasDelPlan, "productos" | "carrera" | "tramos" | "llevar" | "tambien_llevas" | "previa">): boolean {
+  const usados = new Set<number>([...t.llevar.map((l) => l.producto), ...t.tambien_llevas, ...t.tramos.flatMap((x) => x.tomas.map((m) => m.producto)), ...(t.previa ? [t.previa.producto] : [])]);
   for (const c of t.carrera) if (c.producto !== null && c.certeza === "confirmado") usados.add(c.producto);
   return [...usados].some((i) => !!t.productos[i]?.marca);
 }

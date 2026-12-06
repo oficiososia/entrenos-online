@@ -64,6 +64,8 @@ const ALIAS: Record<string, RegExp> = {
   ACSM: /ACSM|American College of Sports Medicine/,
   DGE: /\(DGE\)|German Nutrition Society/,
   IOC: /\bIOC\b|International Olympic Committee/,
+  // «COI», las siglas en español del IOC (TM.cafeina_desde_fraccion, 6-dic).
+  COI: /\bIOC\b|International Olympic Committee/,
   ISSN: /\bISSN\b|International Society of Sports Nutrition/i,
   EFSA: /\bEFSA\b/,
 };

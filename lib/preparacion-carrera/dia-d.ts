@@ -185,7 +185,8 @@ export function diaD(plan: PlanDelInforme, carrera: CarreraDelDiaD): DiaD | null
     filas.push(deRegla({ clave: "despertador", modo: "antes_de", hora: c.desde, hasta: null, origen: regla(c) }));
     filas.push(deRegla({ clave: "desayuno", modo: "entre", hora: c.desde, hasta: c.hasta, origen: regla(c) }));
   }
-  // R11 con las dos respuestas en «sí» (NUTRICION-TOMAS §12 P3), y solo si el tope de la carrera deja algo tras las tomas.
+  // R11 con las dos respuestas en «sí» (NUTRICION-TOMAS §12 P3), y solo si el tope de la carrera deja algo tras las tomas
+  // y ese algo llega al menos a su producto con cafeína más pequeño (D5, 6-dic: `cafeinaConLasTomas` lo deja en 0).
   if (plan.cafeina.aplica && (plan.cafeina.antes_mg_max ?? plan.cafeina.mg_max_toma) > 0) {
     const h = horaMenos(salida, plan.cafeina.minutos_antes / 60);
     if (h) filas.push(deRegla({ clave: "cafeina", modo: "a_las", hora: h, hasta: null, origen: regla(plan.cafeina), avisos: avisosDeCafeina(plan, salida) }));

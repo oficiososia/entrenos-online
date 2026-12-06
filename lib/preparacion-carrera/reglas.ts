@@ -520,6 +520,11 @@ export const PARAMETROS_POR_DEFECTO = {
       propuesta: true,
       rango_editable: { min: 10, max: 45 },
     }),
+    /**
+     * La primera toma puede ir más tarde, hasta aquí, si así caen más tomas junto al agua sin perder
+     * gramos (`tomas.ts`; 6-dic, Media de Sevilla: arrancando a los 20 min las cuatro quedaban lejos del agua).
+     */
+    primera_toma_max_min: p(45, "ausente", "cuadrar la primera toma con el primer puesto; sin estudio", { propuesta: true, rango_editable: { min: 20, max: 60 } }),
     intervalo_min_min: p(15, "ausente", "propuesta del diseño del 29-nov, sin estudio: pendiente del brief", { propuesta: true, rango_editable: { min: 10, max: 30 } }),
     ultima_toma_antes_de_meta_min: p(15, "ausente", "propuesta del diseño del 29-nov, sin estudio: pendiente del brief", {
       propuesta: true,
@@ -527,8 +532,19 @@ export const PARAMETROS_POR_DEFECTO = {
     }),
     /** 0 = el mínimo de la banda, 1 = el máximo. */
     punto_de_la_banda: p(0.5, "ausente", "decisión del dueño (29-nov, P9: el medio de la banda)", { propuesta: true, rango_editable: { min: 0, max: 1 } }),
-    /** La cafeína de las tomas, desde esta fracción del tiempo TOTAL (nunca antes de la mitad). */
-    cafeina_desde_fraccion: p(0.5, "ausente", "decisión del dueño (29-nov: la cafeína de carrera, en la segunda mitad)", { rango_editable: { min: 0.5, max: 0.9 } }),
+    /** La cafeína de las tomas, desde esta fracción del tiempo TOTAL (6-dic: 0,45; antes 0,5, «en la segunda mitad»). */
+    cafeina_desde_fraccion: p(0.45, "baja", "Cox 2002; Talanian & Spriet 2016; COI 2018", { propuesta: true, rango_editable: { min: 0.3, max: 0.9 } }),
+    /**
+     * Y como tarde, tantos minutos antes de la meta: lo que se toma después ya no llega a su pico en
+     * sangre (30–60 min) antes de terminar (6-dic).
+     */
+    cafeina_ultima_antes_de_meta_min: p(45, "baja", "Guest 2021 ISSN (pico plasmático 30–60 min); Talanian & Spriet 2016; inferencia", { propuesta: true, rango_editable: { min: 30, max: 60 } }),
+    /**
+     * LA TOMA PREVIA (6-dic): un gel SIN cafeína tantos minutos antes de la salida, con agua que lleve
+     * (0 = sin toma previa). Solo en las carreras a pie de `toma_previa_desde_duracion_min` o más.
+     */
+    toma_previa_min: p(10, "baja", "Moseley 2003; Jeukendrup & Killer 2010", { propuesta: true, rango_editable: { min: 0, max: 15 } }),
+    toma_previa_desde_duracion_min: p(90, "ausente", "propuesta", { propuesta: true, rango_editable: { min: 60, max: 150 } }),
     /** Unidades de más de cada producto propio que se usa. */
     reserva_unidades: p(1, "ausente", "decisión del dueño (29-nov, P7: una por producto)", { propuesta: true, rango_editable: { min: 0, max: 2 } }),
     /** Lo que se reparte en la carrera a pie y en la bici (P10: gominolas sí, barritas solo en la bici). La bebida, nunca (P1, H-04): ni aunque se ponga aquí. */
@@ -1292,7 +1308,8 @@ export interface Cafeina extends Traza {
   /**
    * P3: la toma de antes de la salida se queda; lo que le queda = el tope
    * menos la cafeína de las tomas (`cafeinaConLasTomas`, plan.ts). 0 = no
-   * queda nada: sin fila del día D ni evento.
+   * queda nada, o queda menos que su producto con cafeína más pequeño (D5,
+   * 6-dic): sin fila del día D ni evento.
    */
   antes_mg_max: number;
   /** El adulto no se sabe: se condiciona a serlo. */

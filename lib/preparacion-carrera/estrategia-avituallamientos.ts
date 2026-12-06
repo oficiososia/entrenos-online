@@ -19,6 +19,9 @@
  * punto publicado, con «desde el 23 (mismos puestos)» desplegado) los usa también
  * `tomas.ts`. `recuentoDePuestos` cuenta por TIPO (juicio de calidad 29-nov: «12
  * puestos con agua» eran 9 de agua y 3 de geles): lo usan los marcadores y los textos.
+ * QUÉ ES UN PUESTO DE AGUA lo dice `daAgua` y nadie más (6-dic: las tomas miraban solo
+ * «agua» y el recuento contaba también la isotónica): lo piden el recuento,
+ * `kmDeLosPuntos` y las tomas de `tomas.ts`.
  *
  * Puro. Lo llaman `informe.ts` y `motor/preparar.ts` (la guía solo pinta la
  * tabla que ya trae la estructura); las pruebas, `plan.test.ts` y
@@ -78,9 +81,16 @@ export interface RecuentoDePuestos {
   km_solido: number[];
 }
 
+/** ¿Es un puesto de AGUA? Da agua o isotónica (`claseDe`). El único criterio: lo piden el recuento, `kmDeLosPuntos` y las tomas. */
+export function daAgua(da: readonly string[]): boolean {
+  return da.some((x) => esDeAgua(claseDe(x)));
+}
+
+const esDeAgua = (k: ClaseDeAvituallamiento) => k === "agua" || k === "isotonica";
+
 export function recuentoDePuestos(puestos: ReadonlyArray<{ km: number; da: readonly string[] }>): RecuentoDePuestos {
   const de = (c: (k: ClaseDeAvituallamiento) => boolean) => puestos.filter((p) => p.da.some((x) => c(claseDe(x)))).map((p) => p.km).sort((a, b) => a - b);
-  const km_agua = de((k) => k === "agua" || k === "isotonica");
+  const km_agua = de(esDeAgua);
   const km_geles = de((k) => k === "gel");
   const km_solido = de((k) => k === "solido");
   return { agua: km_agua.length, geles: km_geles.length, solido: km_solido.length, total: puestos.length, km_agua, km_geles, km_solido };
@@ -144,7 +154,7 @@ const DESDE = /\b(?:desde|a partir)(?: del?| el)?(?: km| kilometro)?\s*(\d+(?:[.
 export function kmDeLosPuntos(puntos: ReadonlyArray<{ km: string; da?: readonly string[] }>, distanciaKm: number | null): number[][] {
   const base = puntos.map((x) => kmDelTexto(x.km, distanciaKm) ?? []);
   const sinDesde = base.filter((_, i) => !DESDE.test(sinTildes(puntos[i]!.km)));
-  const deAgua = base.filter((_, i) => !DESDE.test(sinTildes(puntos[i]!.km)) && (puntos[i]!.da ?? []).some((d) => /\bagua\b|isoton/.test(sinTildes(d))));
+  const deAgua = base.filter((_, i) => !DESDE.test(sinTildes(puntos[i]!.km)) && daAgua(puntos[i]!.da ?? []));
   const fijos = [...new Set((deAgua.length > 0 ? deAgua : sinDesde).flat())];
   return puntos.map((x, i) => {
     const m = DESDE.exec(sinTildes(x.km));

@@ -261,7 +261,7 @@ export function planDelInforme(e: EntradaDeLasReglas, productos: Record<string, 
   const sodio = bandaDeSodio(T, bebida, P);
   const avituallamientos = estrategiaDeAvituallamientos(e, T, hidratos, ritmo, P, productos, ritmo_por_tramos);
   const tomas = tomasDelPlan(e, T, hidratos, ritmo, cafeDeR11, P, ritmo_por_tramos);
-  const cafe = cafeinaConLasTomas(cafeDeR11, tomas);
+  const cafe = cafeinaConLasTomas(cafeDeR11, tomas, e.productos ?? []);
   const pasos = pasosDelRitmo(ritmo, ritmo_por_tramos, salida.hora, P);
   const plan_b = planBDelRitmo(ritmo, pasos, P, { maraton: d === "marathon", tomas: tomas.estado === "plan" });
   const calentamiento = calentamientoDelPlan(e, P, { calor: bebida.banda === "alta", espera_larga: salida.oleadas.length > 1 });

@@ -97,7 +97,7 @@ describe("las tomas en denso y en la tabla de cifras", () => {
     ]);
     // pc-reglas-1.2: con «30_a_60» en entrenos, la banda de 4 h es 45–60 g/h.
     expect(f[0]!.valor).toMatch(/^\d+ · ≈\d+ g\/h \(45–60\)$/);
-    expect(f[1]!.valor).toMatch(/^desde km 21 · \d+ mg/);
+    expect(f[1]!.valor).toMatch(/^desde km 19,5 · \d+ mg/);
     expect(f[2]!.valor).toBe("km 16,2 · 25,8 · 34 · probable · da lo mismo o más");
     expect(filasDeLasTomas({ ...plan, tomas: undefined as never })).toEqual([]);
   });

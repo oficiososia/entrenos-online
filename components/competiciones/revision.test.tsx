@@ -293,7 +293,7 @@ describe("las tomas: «✎ resp» de Tomas y de Cafeína", () => {
     render(<Revision datos={datos} />);
     const cifras = screen.getByRole("heading", { name: "Cifras" }).closest("section")!;
     expect(cifras.textContent).toContain("Tomas");
-    expect(cifras.textContent).toContain("desde km 21");
+    expect(cifras.textContent).toContain("desde km 19,5");
     expect(cifras.textContent).toContain("Maurten · Gel 100; Maurten · Gel 100 CAF 100");
   });
 

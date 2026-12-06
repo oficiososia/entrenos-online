@@ -389,7 +389,7 @@ describe("R11 · cafeína: «hasta 200 mg» en toda la carrera, sin peso", () =>
 
   it("los parámetros de TM son del entrenador: con su rango editable y el máximo entre tomas reutilizado de AV", () => {
     expect(P.TM.primera_toma_min).toMatchObject({ valor: 20, rango_editable: { min: 10, max: 45 } });
-    expect(P.TM.cafeina_desde_fraccion.rango_editable).toEqual({ min: 0.5, max: 0.9 });
+    expect(P.TM.cafeina_desde_fraccion).toMatchObject({ valor: 0.45, rango_editable: { min: 0.3, max: 0.9 } });
     expect(P.TM.punto_de_la_banda.valor).toBe(0.5);
     expect(P.TM.reserva_unidades.valor).toBe(1);
     expect("intervalo_max_min" in P.TM).toBe(false);
