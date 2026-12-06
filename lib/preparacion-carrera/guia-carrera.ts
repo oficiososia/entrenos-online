@@ -844,7 +844,8 @@ export function guiaDeLaCarrera(s: EstructuraDeLaGuia, o: OpcionesDeLaGuia): Gui
     meta,
     distancias: Object.fromEntries(ORDEN_DE_TRAMOS.map((t) => [t, avituallamientos.find((x) => x.tramo === t)?.distancia_km ?? fichaDe(t)])),
     puestos: Object.fromEntries(ORDEN_DE_TRAMOS.map((t) => [t, avituallamientos.find((x) => x.tramo === t)?.puestos ?? []])),
-    lugares: lugaresDelMapa.map((x) => ({ lat: x.lat, lon: x.lon, tipo: x.clase, n: x.n, nombre: x.nombre })),
+    // Sin sitios: en el mapa del recorrido un súper numerado se leía como un km (el dueño, 6-dic). Van en «Alrededores».
+    lugares: [],
   });
 
   const faltan = foto.fecha ? diasEntre(o.hoy, foto.fecha) : null;
