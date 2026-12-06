@@ -95,6 +95,8 @@ export const RPC_PREPARAR = {
   entrenador: "informe_publico_entrenador",
   /** La página del formulario: `{ nombre }` del entrenador de esta dirección si está encendida; si no, null (la 50). */
   formulario: "informe_publico_formulario",
+  /** (58) El proxy suma 1 a las visitas de la guía o del formulario con `?o=` (solo totales; `visitas.ts`). */
+  contarVisita: "preparar_contar_visita",
   /** El nombre del entrenador de una petición, para su enlace personal (la 50). */
   entrenadorDeLaFicha: "peticion_informe_entrenador",
   /** El entrenador, con su sesión (o el script, con la clave de servicio): su dirección y si está encendida. */

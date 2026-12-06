@@ -498,6 +498,12 @@ Pega UNO A UNO, en este orden, y comprueba que cada uno acaba sin error antes de
    idéntica: `supabase/migrations/20261204100000_guias_publicas.sql`; probada en PGlite
    (`lib/preparacion-carrera/migracion-guias-publicas.test.ts`).
 
+58. `58-visitas-por-origen.sql` — LAS VISITAS POR ORIGEN (6-dic, campaña de Instagram). Tabla `private.preparar_visitas`
+   (SOLO totales por página, dirección, carrera, origen `ig`/`wa`/`dm` y día de Madrid: sin IP, user-agent, cookie ni id)
+   y la RPC `public.preparar_contar_visita` (secreto `preparar_carrera`), que llama el proxy de Nexo al abrir la guía o el
+   formulario con `?o=`. Sin ella, Nexo no cuenta y la página sale igual. Sin `drop`: vale el MCP o el SQL Editor; se
+   puede pegar dos veces. VA DESPUÉS DE LA 49. Copia idéntica: `supabase/migrations/20261206100000_visitas_por_origen.sql`.
+
 Ya aplicada (no repetir): `20261108130000_metas_mensuales_grupo.sql` (metas mensuales).
 
 Después: desplegar la app del entrenador (`entrenos-online`) — el cron que OTORGA las insignias vive ahí.
