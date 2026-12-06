@@ -14,7 +14,7 @@ Después de Valencia, toca Sevilla 🏃
 
 Si ayer corriste en Valencia, o te quedaste con ganas, el domingo 13 tienes la Media de Sevilla.
 
-Y la última semana lo que más pesa no son los kilómetros: es prepararlo todo. Qué desayunar y a qué hora, cuándo llegar a la salida, qué ponerte con el frío, dónde están los puestos de agua y a qué ritmo salir sin pasarte. Es fácil fallar en algo: en un estudio con más de 7.000 corredores de media maratón, de media cada tramo se corrió más lento que el anterior.
+Ya vas con el estrés del día a día: trabajo, casa, dormir lo que se puede. En un estudio con corredores de media maratón, 1 de cada 4 dio positivo en ansiedad y casi 4 de cada 10 dormían mal. Y la última semana encima toca prepararlo todo: qué desayunar y a qué hora, cuándo llegar a la salida, qué ponerte con el frío, dónde están los puestos de agua y a qué ritmo salir sin pasarte.
 
 Por eso te he preparado una guía gratis de la Media de Sevilla:
 · la previsión del domingo: ahora mismo, unos 4 °C en la salida, seco y casi sin viento (la actualizo el miércoles y el sábado)
@@ -27,12 +27,12 @@ Y si quieres afinar más, rellenas un formulario y te llega tu plan, también gr
 
 👉 El enlace, en mi bio.
 
-Cifras de la 1.ª imagen: Nikolaidis y cols., 2019 (Medicina); Pugh y cols., 2018 (Nutrients); Smyth, 2021 (PLoS One).
+Cifras de la 1.ª imagen: Scheer y cols., 2025 (Frontiers in Psychology); Juliff y cols., 2015 (Journal of Science and Medicine in Sport).
 
 #MediaMaratonSevilla #MediaSevilla #Sevilla21K #SevillaRunning #running #mediamaraton #correr
 
 **Texto alternativo de la 1.ª imagen** (en «Configuración avanzada» → «Accesibilidad»):
-Después de Valencia, toca Sevilla. Tres cifras sobre lo fácil que es fallar el día de la carrera.
+Después de Valencia, toca Sevilla. Tres cifras sobre el estrés del día a día de los corredores: ansiedad, sueño y la noche antes de competir.
 
 ---
 

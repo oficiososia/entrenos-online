@@ -31,11 +31,11 @@ Fuentes:
 «Después de Valencia, toca Sevilla.» Sin «Comenta SEVILLA» (no hay ManyChat): el enlace va en la bio.
 El carrusel tiene 3 imágenes: 1) el gancho y tres cifras con fuente sobre lo fácil que es fallar el día de la carrera; 2) el mapa con el tiempo; 3) «El enlace, en mi bio». La historia lleva a la GUÍA.
 
-Las cifras de la 1.ª imagen (comprobadas en PubMed, `lib/preparacion-carrera/compartir/textos-del-carrusel.ts` en Nexo):
-- 7.258 corredores de la media de Liubliana 2017: de media, cada tramo más lento que el anterior. Nikolaidis, Ćuk, Knechtle (2019) *Medicina* 55(1):14, doi:10.3390/medicina55010014.
-- 27 % de maratonianos populares con molestias digestivas moderadas en carrera (96 corredores; MARATÓN). Pugh y cols. (2018) *Nutrients* 10(7):811, doi:10.3390/nu10070811.
-- 28 % de hombres y 17 % de mujeres se hunden al final del maratón (el «muro», definido por el ritmo; MARATÓN). Smyth (2021) *PLoS One* 16(5):e0251513, doi:10.1371/journal.pone.0251513.
-Descartadas: ansiedad precompetitiva (sin cifra sólida) y cuántos no hacen carga de hidratos (sin porcentaje verificado).
+Las cifras de la 1.ª imagen: el ESTRÉS DEL DÍA A DÍA, sin cifras de maratón (el dueño, 6-dic). Comprobadas en PubMed; en Nexo, `lib/preparacion-carrera/compartir/textos-del-carrusel.ts`:
+- 1 de cada 4 corredores de media maratón da positivo en ansiedad (25,2 %; cribado con cuestionario, no diagnóstico). Scheer y cols. (2025) *Front Psychol* 16:1619220, doi:10.3389/fpsyg.2025.1619220.
+- 38 % de corredores de media maratón duerme mal (38,3 %; sueño en general, no la víspera). El mismo estudio.
+- 2 de cada 3 deportistas duermen peor la noche antes de competir (64 %; 283 deportistas de élite de varios deportes, NO corredores: por eso dice «deportistas»). Juliff, Halson, Peiffer (2015) *J Sci Med Sport* 18(1):13-8, doi:10.1016/j.jsams.2014.02.007.
+Descartadas: las de maratón (Pugh 2018, Smyth 2021), el reparto del ritmo (Nikolaidis 2019: no se entendía) y la falta de tiempo como barrera (sin porcentaje revisado por pares).
 
 ### Enlaces
 - Guía · bio: https://entrenos-atleta.vercel.app/preparar/guia/borja/media-sevilla?o=ig
