@@ -38,12 +38,12 @@ Las cifras de la 2.ª imagen: el ESTRÉS DEL DÍA A DÍA, sin cifras de maratón
 Descartadas: las de maratón (Pugh 2018, Smyth 2021), el reparto del ritmo (Nikolaidis 2019: no se entendía) y la falta de tiempo como barrera (sin porcentaje revisado por pares).
 
 ### Enlaces
-- Guía · bio: https://entrenos-atleta.vercel.app/preparar/guia/borja/media-sevilla?o=ig
-- Guía · WhatsApp: https://entrenos-atleta.vercel.app/preparar/guia/borja/media-sevilla?o=wa
-- Guía · mensaje directo: https://entrenos-atleta.vercel.app/preparar/guia/borja/media-sevilla?o=dm
-- Plan personalizado · mensaje directo: https://entrenos-atleta.vercel.app/preparar/borja/media-sevilla?o=dm
-- Carrusel (4 imágenes): https://entrenos-atleta.vercel.app/preparar/borja/media-sevilla/carrusel/1.png … /4.png
-- Historia: https://entrenos-atleta.vercel.app/preparar/borja/media-sevilla/historia.png
+- Guía · bio: https://nexo-atleta.vercel.app/preparar/guia/borja/media-sevilla?o=ig
+- Guía · WhatsApp: https://nexo-atleta.vercel.app/preparar/guia/borja/media-sevilla?o=wa
+- Guía · mensaje directo: https://nexo-atleta.vercel.app/preparar/guia/borja/media-sevilla?o=dm
+- Plan personalizado · mensaje directo: https://nexo-atleta.vercel.app/preparar/borja/media-sevilla?o=dm
+- Carrusel (4 imágenes): https://nexo-atleta.vercel.app/preparar/borja/media-sevilla/carrusel/1.png … /4.png
+- Historia: https://nexo-atleta.vercel.app/preparar/borja/media-sevilla/historia.png
 
 ### Calendario de la guía
 - 10-dic: nueva versión con la previsión del día. Aprobar y republicar; el carrusel y la historia se actualizan solos.

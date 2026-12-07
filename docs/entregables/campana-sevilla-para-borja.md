@@ -47,10 +47,10 @@ La guía definitiva de la Media de Sevilla, gratis. Si corres el domingo 13, nec
 **Mensaje para pegar:**
 
 ¡Hola! Aquí tienes mi guía de la Media de Sevilla, con la previsión del domingo y el ritmo que te toca. La actualizo el miércoles y el sábado:
-https://entrenos-atleta.vercel.app/preparar/guia/borja/media-sevilla?o=dm
+https://nexo-atleta.vercel.app/preparar/guia/borja/media-sevilla?o=dm
 
 Y si quieres tu plan con tu ritmo, tus hidratos según tu peso y tus geles cuadrados con los puestos de agua, rellena esto:
-https://entrenos-atleta.vercel.app/preparar/borja/media-sevilla?o=dm
+https://nexo-atleta.vercel.app/preparar/borja/media-sevilla?o=dm
 
 ¡Nos vemos el domingo! 🏃
 
@@ -66,7 +66,7 @@ https://entrenos-atleta.vercel.app/preparar/borja/media-sevilla?o=dm
 
 **Lunes 7 · lanzamiento**
 Imagen: historia.png + sticker de enlace a la guía, encima del recuadro de puntos:
-https://entrenos-atleta.vercel.app/preparar/guia/borja/media-sevilla?o=ig
+https://nexo-atleta.vercel.app/preparar/guia/borja/media-sevilla?o=ig
 
 Después de Valencia, toca Sevilla 🏃
 Mi guía gratis: el tiempo del domingo, el agua y tu mañana de carrera 👇
@@ -93,7 +93,7 @@ Sticker de pregunta.
 ## 5. Bio
 
 Entrenador de running y triatlón · Media de Sevilla: tu ritmo según el tiempo del domingo. Guía gratis 👇
-https://entrenos-atleta.vercel.app/preparar/guia/borja/media-sevilla?o=ig
+https://nexo-atleta.vercel.app/preparar/guia/borja/media-sevilla?o=ig
 
 ---
 
