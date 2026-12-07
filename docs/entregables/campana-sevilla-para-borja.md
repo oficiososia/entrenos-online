@@ -4,15 +4,15 @@
 
 Todo está listo para copiar y pegar. Empieza por la checklist del final.
 
-Van adjuntas: carrusel-1.png a carrusel-3.png (el post, en ese orden) e historia.png.
+Van adjuntas: carrusel-1.png a carrusel-4.png (el post, en ese orden) e historia.png.
 
 ---
 
-## 1. Post (carrusel de 3 imágenes)
+## 1. Post (carrusel de 4 imágenes)
 
-Después de Valencia, toca Sevilla 🏃
+La guía definitiva de la Media de Sevilla 🏃
 
-Si ayer corriste en Valencia, o te quedaste con ganas, el domingo 13 tienes la Media de Sevilla.
+Después de Valencia, toca Sevilla. Si ayer corriste en Valencia, o te quedaste con ganas, el domingo 13 tienes la Media de Sevilla.
 
 Ya vas con el estrés del día a día: trabajo, casa, dormir lo que se puede. En un estudio con corredores de media maratón, 1 de cada 4 dio positivo en ansiedad y casi 4 de cada 10 dormían mal. Y la última semana encima toca prepararlo todo: qué desayunar y a qué hora, cuándo llegar a la salida, qué ponerte con el frío, dónde están los puestos de agua y a qué ritmo salir sin pasarte.
 
@@ -27,12 +27,12 @@ Y si quieres afinar más, rellenas un formulario y te llega tu plan, también gr
 
 👉 El enlace, en mi bio.
 
-Cifras de la 1.ª imagen: Scheer y cols., 2025 (Frontiers in Psychology); Juliff y cols., 2015 (Journal of Science and Medicine in Sport).
+Cifras de la 2.ª imagen: Scheer y cols., 2025 (Frontiers in Psychology); Juliff y cols., 2015 (Journal of Science and Medicine in Sport).
 
 #MediaMaratonSevilla #MediaSevilla #Sevilla21K #SevillaRunning #running #mediamaraton #correr
 
 **Texto alternativo de la 1.ª imagen** (en «Configuración avanzada» → «Accesibilidad»):
-Después de Valencia, toca Sevilla. Tres cifras sobre el estrés del día a día de los corredores: ansiedad, sueño y la noche antes de competir.
+La guía definitiva de la Media de Sevilla, gratis. Si corres el domingo 13, necesitas esto. Al fondo, la Plaza de España de Sevilla.
 
 ---
 
@@ -101,7 +101,7 @@ https://entrenos-atleta.vercel.app/preparar/guia/borja/media-sevilla?o=ig
 
 - **08:30** · Pega la bio nueva (punto 5) y comprueba que el enlace abre la guía.
 - **08:40** · Crea la respuesta guardada `sev` (punto 3) y pruébala mandándosela a alguien de confianza: que los dos enlaces se abran.
-- **08:50** · Guarda en el móvil las 3 imágenes del carrusel y la de la historia.
+- **08:50** · Guarda en el móvil las 4 imágenes del carrusel y la de la historia.
 - **09:00** · Publica el carrusel con el texto del punto 1 y el texto alternativo.
 - **09:05** · Escribe el comentario del punto 2 y fíjalo.
 - **09:15** · Sube la historia del lunes con el sticker de enlace a la guía, encima del recuadro de puntos.

@@ -29,9 +29,9 @@ Fuentes:
 
 ### El gancho (el dueño, 6-dic)
 «Después de Valencia, toca Sevilla.» Sin «Comenta SEVILLA» (no hay ManyChat): el enlace va en la bio.
-El carrusel tiene 3 imágenes: 1) el gancho y tres cifras con fuente sobre lo fácil que es fallar el día de la carrera; 2) el mapa con el tiempo; 3) «El enlace, en mi bio». La historia lleva a la GUÍA.
+El carrusel tiene 4 imágenes (7-dic, el dueño: la portada se lee en una frase): 1) «La guía definitiva de la Media de Sevilla», «Si corres el domingo 13, necesitas esto» y «Gratis», sobre la foto; 2) «Después de Valencia, toca Sevilla» y tres cifras con fuente del estrés del día a día; 3) el mapa con el tiempo; 4) «El enlace, en mi bio». La historia lleva a la GUÍA.
 
-Las cifras de la 1.ª imagen: el ESTRÉS DEL DÍA A DÍA, sin cifras de maratón (el dueño, 6-dic). Comprobadas en PubMed; en Nexo, `lib/preparacion-carrera/compartir/textos-del-carrusel.ts`:
+Las cifras de la 2.ª imagen: el ESTRÉS DEL DÍA A DÍA, sin cifras de maratón (el dueño, 6-dic). Comprobadas en PubMed; en Nexo, `lib/preparacion-carrera/compartir/textos-del-carrusel.ts`:
 - 1 de cada 4 corredores de media maratón da positivo en ansiedad (25,2 %; cribado con cuestionario, no diagnóstico). Scheer y cols. (2025) *Front Psychol* 16:1619220, doi:10.3389/fpsyg.2025.1619220.
 - 38 % de corredores de media maratón duerme mal (38,3 %; sueño en general, no la víspera). El mismo estudio.
 - 2 de cada 3 deportistas duermen peor la noche antes de competir (64 %; 283 deportistas de élite de varios deportes, NO corredores: por eso dice «deportistas»). Juliff, Halson, Peiffer (2015) *J Sci Med Sport* 18(1):13-8, doi:10.1016/j.jsams.2014.02.007.
@@ -42,7 +42,7 @@ Descartadas: las de maratón (Pugh 2018, Smyth 2021), el reparto del ritmo (Niko
 - Guía · WhatsApp: https://entrenos-atleta.vercel.app/preparar/guia/borja/media-sevilla?o=wa
 - Guía · mensaje directo: https://entrenos-atleta.vercel.app/preparar/guia/borja/media-sevilla?o=dm
 - Plan personalizado · mensaje directo: https://entrenos-atleta.vercel.app/preparar/borja/media-sevilla?o=dm
-- Carrusel (3 imágenes): https://entrenos-atleta.vercel.app/preparar/borja/media-sevilla/carrusel/1.png … /3.png
+- Carrusel (4 imágenes): https://entrenos-atleta.vercel.app/preparar/borja/media-sevilla/carrusel/1.png … /4.png
 - Historia: https://entrenos-atleta.vercel.app/preparar/borja/media-sevilla/historia.png
 
 ### Calendario de la guía
