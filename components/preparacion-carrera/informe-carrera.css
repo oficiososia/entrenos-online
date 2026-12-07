@@ -3141,4 +3141,40 @@
       font-size: 10.5px;
     }
   }
+
+  /*
+   * EL PDF DESDE EL IPAD O EL IPHONE (7-dic, el dueño: PDF de Chrome en iOS, que imprime
+   * con WebKit y Quartz). Dos fallos que Chromium no tiene:
+   *  · el degradado radial con transparencia de las tarjetas oscuras salía como una mancha
+   *    dorada opaca sobre negro (las cifras y «Ritmo medio»/«Llegada», ilegibles): en papel,
+   *    fondo liso en todos los navegadores;
+   *  · WebKit no parte entre páginas una rejilla ni un flex, así que la prosa y la tarjeta de
+   *    debajo de cada título saltaban enteras a la hoja siguiente y el título se quedaba
+   *    solo al pie con media hoja en blanco. Solo en iOS (`-webkit-touch-callout`), en
+   *    papel: el cuerpo, la prosa y las dos columnas (allí ya van en una) pasan a bloque.
+   */
+  @media print {
+    :scope .cifra.fuerte,
+    :scope .firma,
+    :scope .ritmo-marcador {
+      background: var(--noche);
+    }
+
+    @supports (-webkit-touch-callout: none) {
+      :scope .cuerpo,
+      :scope .prosa,
+      :scope .dos-columnas {
+        display: block;
+      }
+
+      :scope .cuerpo > * + * {
+        margin-top: 16px;
+      }
+
+      :scope .prosa > * + *,
+      :scope .dos-columnas > * + * {
+        margin-top: 10px;
+      }
+    }
+  }
 }

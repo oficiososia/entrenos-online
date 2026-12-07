@@ -138,6 +138,18 @@ export function CreditoDeFoto({ foto }: { foto: FotoDeLaGuia }) {
   );
 }
 
+/**
+ * Baja la foto aunque la hoja no se vea (7-dic: PDF desde Chrome en iOS sin la foto de la
+ * portada ni la de «La carrera»). En pantalla el plan se ve en su versión web y la de papel va
+ * escondida, así que su fondo no se pide; Chromium lo baja al imprimir, pero WebKit en iOS
+ * imprime sin esperar. Un `<img>` escondido sí se pide (sin `loading="lazy"`) y deja la foto
+ * en la caché para cuando se imprime.
+ */
+function PrecargaDeFoto({ src }: { src: string }) {
+  // eslint-disable-next-line @next/next/no-img-element -- solo para que la foto esté bajada; no se ve
+  return <img src={src} alt="" aria-hidden="true" hidden />;
+}
+
 /** La cabecera numerada de una sección (degradado o foto). */
 export function Cabecera({
   n,
@@ -163,6 +175,7 @@ export function Cabecera({
       className={`cabecera${foto ? " con-foto" : ""}${compacta ? " compacta" : ""}`}
       style={foto ? { backgroundImage: `url(${foto.src})` } : undefined}
     >
+      {foto ? <PrecargaDeFoto src={foto.src} /> : null}
       <div className="cabecera-velo" />
       <div className="cabecera-texto">
         <span className="antetitulo">
@@ -224,6 +237,7 @@ export function PortadaDeCarrera(p: PropsDeLaPortada) {
       className="portada"
       style={foto ? { backgroundImage: `url(${foto.src})` } : undefined}
     >
+      {foto ? <PrecargaDeFoto src={foto.src} /> : null}
       <div className="portada-velo" />
       <div className="portada-arriba">
         <span className="sello-guia">{p.sello}</span>
