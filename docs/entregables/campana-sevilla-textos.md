@@ -28,8 +28,8 @@ Fuentes:
 **Uso en los textos:** sin cifras de Valencia y sin nombres de atletas. Solo dos ideas: «llovió toda la mañana» y «hasta la élite pagó al final ir demasiado rápido». Ni hashtags de Valencia ni felicitaciones: el foco es Sevilla.
 
 ### El gancho (el dueño, 6-dic)
-«Después de Valencia, toca Sevilla.» Sin «Comenta SEVILLA» (no hay ManyChat): el enlace va en la bio.
-El carrusel tiene 4 imágenes (7-dic, el dueño: la portada se lee en una frase): 1) «La guía definitiva de la Media de Sevilla», «Si corres el domingo 13, necesitas esto» y «Gratis», sobre la foto; 2) «Después de Valencia, toca Sevilla» y tres cifras con fuente del estrés del día a día; 3) el mapa con el tiempo; 4) «El enlace, en mi bio». La historia lleva a la GUÍA.
+«Después de Valencia, toca Sevilla.» «Comenta SEVILLA y te paso la guía» (7-dic, el dueño) sin ManyChat: Borja manda la guía a mano por privado con la respuesta guardada `sev`; el enlace sigue en la bio.
+El carrusel tiene 4 imágenes (7-dic, el dueño: la portada se lee en una frase): 1) «La guía definitiva de la Media de Sevilla», «Si corres el domingo 13, necesitas esto» y «Gratis», sobre la foto; 2) «Después de Valencia, toca Sevilla» y tres cifras con fuente del estrés del día a día; 3) el mapa con el tiempo; 4) «Comenta SEVILLA y te paso la guía», con SEVILLA en dorado y la flecha hacia los comentarios. La historia lleva a la GUÍA.
 
 Las cifras de la 2.ª imagen: el ESTRÉS DEL DÍA A DÍA, sin cifras de maratón (el dueño, 6-dic). Comprobadas en PubMed; en Nexo, `lib/preparacion-carrera/compartir/textos-del-carrusel.ts`:
 - 1 de cada 4 corredores de media maratón da positivo en ansiedad (25,2 %; cribado con cuestionario, no diagnóstico). Scheer y cols. (2025) *Front Psychol* 16:1619220, doi:10.3389/fpsyg.2025.1619220.
@@ -50,7 +50,7 @@ Descartadas: las de maratón (Pugh 2018, Smyth 2021), el reparto del ritmo (Niko
 - 12-dic: lo mismo, con la previsión de la víspera.
 
 ### Por ahora no hay ManyChat
-No se pide comentar: el enlace va en la bio. A quien escriba por privado, Borja le contesta a mano con la respuesta guardada `sev`. Ni el formulario ni la política de privacidad mencionan ManyChat (comprobado en producción el 6-dic), así que no hay que cambiar nada. Si algún día se conecta ManyChat, habrá que añadirlo antes como encargado del tratamiento.
+Se pide comentar SEVILLA, pero sin automatizar: a quien comente o escriba por privado, Borja le contesta a mano con la respuesta guardada `sev` (el enlace sigue también en la bio). Ni el formulario ni la política de privacidad mencionan ManyChat (comprobado en producción el 6-dic), así que no hay que cambiar nada. Si algún día se conecta ManyChat, habrá que añadirlo antes como encargado del tratamiento.
 
 ### Dudas abiertas para el dueño
 - ¿Nombrar a algún atleta de Valencia? Se ha decidido que no, para no parecer oportunistas.

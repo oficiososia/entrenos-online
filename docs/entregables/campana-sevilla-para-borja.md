@@ -25,7 +25,7 @@ Por eso te he preparado una guía gratis de la Media de Sevilla:
 
 Y si quieres afinar más, rellenas un formulario y te llega tu plan, también gratis: tu ritmo por kilómetro, tu carga de hidratos según tu peso y tus geles cuadrados con los puestos de agua, con el gel de antes de la salida incluido.
 
-👉 El enlace, en mi bio.
+👉 Comenta SEVILLA y te paso la guía por privado. También la tienes en el enlace de mi bio.
 
 Cifras de la 2.ª imagen: Scheer y cols., 2025 (Frontiers in Psychology); Juliff y cols., 2015 (Journal of Science and Medicine in Sport).
 
@@ -38,11 +38,11 @@ La guía definitiva de la Media de Sevilla, gratis. Si corres el domingo 13, nec
 
 ## 2. Comentario para fijar
 
-📍 La guía de la Media de Sevilla y tu plan, gratis: el enlace está en mi bio.
+📍 Comenta SEVILLA y te paso por privado la guía de la Media de Sevilla y tu plan, gratis. También están en el enlace de mi bio.
 
 ---
 
-## 3. Si alguien te escribe por privado: respuesta guardada (atajo `sev`)
+## 3. A quien comente SEVILLA o te escriba: respuesta guardada (atajo `sev`)
 
 **Mensaje para pegar:**
 
@@ -59,6 +59,8 @@ https://nexo-atleta.vercel.app/preparar/borja/media-sevilla?o=dm
 2. Herramientas de empresa → Respuestas guardadas. Si no te sale ahí, busca «Respuestas guardadas» en el buscador de Ajustes.
 3. Pulsa «+». En el atajo pon `sev` y en el mensaje pega el texto de arriba. Guarda.
 4. Para usarla: en el chat escribe `sev` y toca la respuesta que aparece encima del teclado.
+
+**A quien comente SEVILLA:** entra en su perfil → «Mensaje» → `sev`. Luego, en el post, contesta a su comentario con un «¡Te lo he mandado por privado! 📩» para que mire las solicitudes de mensajes si no te sigue. Hazlo a mano, uno a uno: no hace falta ninguna app.
 
 ---
 
@@ -105,7 +107,7 @@ https://nexo-atleta.vercel.app/preparar/guia/borja/media-sevilla?o=ig
 - **09:00** · Publica el carrusel con el texto del punto 1 y el texto alternativo.
 - **09:05** · Escribe el comentario del punto 2 y fíjalo.
 - **09:15** · Sube la historia del lunes con el sticker de enlace a la guía, encima del recuadro de puntos.
-- **Durante el día** · Mira los mensajes privados y las solicitudes de mensajes: a quien pregunte, `sev`.
+- **Durante el día** · A cada comentario con SEVILLA: `sev` por privado y contesta al comentario (punto 3). Mira también los mensajes privados y las solicitudes: a quien pregunte, `sev`.
 - **Por la noche** · Crea el destacado «Sevilla 21K» con la historia.
 
 **Después:**
