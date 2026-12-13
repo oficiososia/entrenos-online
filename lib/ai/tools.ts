@@ -10,6 +10,12 @@
  */
 import { ctlAnclaDeHoy } from "@/lib/periodization/ctl-de-hoy";
 import { fichaDeportivaParaPrompt } from "@/lib/athletes/injuries-queries";
+import {
+  AVISO_DATOS_DEL_ATLETA,
+  limpiarTextoDelAtleta,
+  limpiarTextoDelAtletaONull,
+  TOPE_NOMBRE_DEL_ATLETA,
+} from "@/lib/ai/datos-del-atleta";
 import { AVISO_SIN_SALUD, saludParaLaIA } from "@/lib/consentimientos/ia-salud";
 import { leerPermisoSaludIA } from "@/lib/consentimientos/ia-salud-queries";
 import "server-only";
@@ -292,8 +298,9 @@ const listMyAthletes = tool({
 
       return {
         id: a.id,
-        first_name: a.first_name,
-        last_name: a.last_name,
+        // Lo teclea el atleta: una línea, sin `<>` y recortado (N2, lib/ai/datos-del-atleta.ts).
+        first_name: limpiarTextoDelAtleta(a.first_name, TOPE_NOMBRE_DEL_ATLETA),
+        last_name: limpiarTextoDelAtleta(a.last_name, TOPE_NOMBRE_DEL_ATLETA),
         email: a.email,
         available_days: diasDelAtleta(a.available_days, pertenencias.get(a.id)).dias,
         weekly_hours_target: horasDelAtleta(a.weekly_hours_target, pertenencias.get(a.id)).horas,
@@ -411,8 +418,11 @@ const getAthleteProfile = tool({
     return {
       athlete: {
         id: data.id,
-        first_name: data.first_name,
-        last_name: data.last_name,
+        // Nombre y ficha los escribe el atleta: limpios y la ficha delimitada
+        // como datos que no se obedecen (auditoría 13-dic, N2).
+        aviso_datos_del_atleta: AVISO_DATOS_DEL_ATLETA,
+        first_name: limpiarTextoDelAtleta(data.first_name, TOPE_NOMBRE_DEL_ATLETA),
+        last_name: limpiarTextoDelAtleta(data.last_name, TOPE_NOMBRE_DEL_ATLETA),
         email: data.email,
         birthdate: data.birthdate,
         // Las notas del entrenador: UN campo, `coach_notes` (hasta el 12-oct
@@ -602,7 +612,8 @@ const getActivePeriodization = tool({
         start_date: periodization.start_date,
         end_date: periodization.end_date,
         event_date: primaryGoalEvent?.event_date ?? null,
-        event_name: primaryGoalEvent?.name ?? null,
+        // El nombre de la carrera puede venir del atleta (Nexo): limpio (N2).
+        event_name: limpiarTextoDelAtletaONull(primaryGoalEvent?.name, TOPE_NOMBRE_DEL_ATLETA),
         event_priority: primaryGoalEvent?.priority ?? null,
         event_distance: primaryGoalEvent?.distance ?? null,
         notes: periodization.notes,
