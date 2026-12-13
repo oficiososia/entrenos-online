@@ -8,6 +8,7 @@
 import * as React from "react";
 
 import { ConmutadorDeEnlaces } from "@/components/ui/conmutador-de-enlaces";
+import { DesplazamientoHorizontal } from "@/components/ui/desplazamiento-horizontal";
 
 export type VistaDeCompeticiones = "bandeja" | "carreras" | "catalogo" | "productos" | "hidratos";
 
@@ -26,10 +27,11 @@ export function CabeceraDeCompeticiones({ actual, acciones }: { actual: VistaDeC
         <h1 className="text-[28px] font-bold tracking-[-0.025em] text-foreground">Competiciones</h1>
         {acciones ? <div className="flex flex-wrap items-center gap-2">{acciones}</div> : null}
       </div>
-      {/* Cinco vistas no caben a 375 px: la cápsula se desliza, la página no. */}
-      <div className="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">
+      {/* Cinco vistas no caben a 375 px: la cápsula se desliza, la página no,
+          y el borde con más vistas se desvanece (con flecha) para que se note. */}
+      <DesplazamientoHorizontal className="-mx-4 sm:mx-0" claseDelCarril="px-4 sm:px-0" flechas etiquetaFlechas="vistas">
         <ConmutadorDeEnlaces etiqueta="Competiciones" opciones={VISTAS.map((v) => ({ ...v, actual: v.clave === actual }))} />
-      </div>
+      </DesplazamientoHorizontal>
     </header>
   );
 }

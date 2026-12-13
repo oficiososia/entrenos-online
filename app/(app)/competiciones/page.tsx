@@ -7,6 +7,7 @@ import { GRUPO } from "@/components/competiciones/etiquetas";
 import { Button } from "@/components/ui/button";
 import { PrevisionesPendientes } from "@/components/competiciones/previsiones-pendientes";
 import { ConmutadorDeEnlaces } from "@/components/ui/conmutador-de-enlaces";
+import { DesplazamientoHorizontal } from "@/components/ui/desplazamiento-horizontal";
 import { requireCoachPage } from "@/lib/auth";
 import { athleteAppUrl } from "@/lib/intervals/oauth";
 import { leerFormularioDelEntrenador } from "@/lib/preparacion-carrera/formulario-del-entrenador";
@@ -79,16 +80,17 @@ export default async function CompeticionesPage({ searchParams }: { searchParams
             />
           ) : null}
           <PrevisionesPendientes filas={filas} hoy={hoy} />
-          <ConmutadorDeEnlaces
-            etiqueta="Bandeja"
-            className="max-w-full overflow-x-auto"
-            opciones={GRUPOS.map((g) => ({
-              clave: g,
-              etiqueta: `${GRUPO[g]} ${cuentas[g]}`,
-              href: `/competiciones?vista=${g}`,
-              actual: g === grupo,
-            }))}
-          />
+          <DesplazamientoHorizontal flechas etiquetaFlechas="pestañas">
+            <ConmutadorDeEnlaces
+              etiqueta="Bandeja"
+              opciones={GRUPOS.map((g) => ({
+                clave: g,
+                etiqueta: `${GRUPO[g]} ${cuentas[g]}`,
+                href: `/competiciones?vista=${g}`,
+                actual: g === grupo,
+              }))}
+            />
+          </DesplazamientoHorizontal>
           <Bandeja key={grupo} filas={filas} grupo={grupo} hoy={hoy} />
         </div>
       )}

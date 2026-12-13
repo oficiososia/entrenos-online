@@ -21,6 +21,7 @@ import { toast } from "sonner";
 import { generarAction } from "@/app/(app)/competiciones/actions";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { DesplazamientoHorizontal } from "@/components/ui/desplazamiento-horizontal";
 import { Input } from "@/components/ui/input";
 import type { FilaDeLaBandeja } from "@/lib/preparacion-carrera/motor/queries";
 import { estaEnElGrupo, filasDeLaBusqueda, pestanaDe, porEnviarPorCorreo, type GrupoDeLaBandeja } from "@/lib/preparacion-carrera/motor/bandeja";
@@ -93,7 +94,9 @@ export function Bandeja({ filas, grupo, hoy }: { filas: FilaDeLaBandeja[]; grupo
   return (
     <div className="flex flex-col gap-3">
       <Input type="search" value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar" aria-label="Buscar" className="h-11 max-w-xs" />
-      <div className="overflow-x-auto rounded-lg border border-border">
+      {/* A 375 px fecha y versión bajan a la celda de la carrera: D-, fase y la
+          acción siempre a la vista. Si aun así no cabe, el borde se desvanece. */}
+      <DesplazamientoHorizontal className="rounded-lg border border-border">
         <table className="w-full text-sm">
           <thead className="bg-muted/50 text-left text-xs uppercase tracking-wide text-muted-foreground">
             <tr>
@@ -101,10 +104,10 @@ export function Bandeja({ filas, grupo, hoy }: { filas: FilaDeLaBandeja[]; grupo
               <th scope="col" className="px-3 py-2 font-medium">
                 <span className="xl:hidden">Destinatario · </span>Carrera
               </th>
-              <th scope="col" className="px-3 py-2 font-medium">Fecha</th>
+              <th scope="col" className="hidden px-3 py-2 font-medium sm:table-cell">Fecha</th>
               <th scope="col" className="px-3 py-2 text-right font-medium">D-</th>
               <th scope="col" className="px-3 py-2 font-medium">Fase</th>
-              <th scope="col" className="px-3 py-2 font-medium">
+              <th scope="col" className="hidden px-3 py-2 font-medium sm:table-cell">
                 Ver.<span className="xl:hidden"> · ✎</span>
               </th>
               <th scope="col" className="hidden px-3 py-2 font-medium xl:table-cell">✎</th>
@@ -136,8 +139,11 @@ export function Bandeja({ filas, grupo, hoy }: { filas: FilaDeLaBandeja[]; grupo
                   <td className="px-3 py-2">
                     <span className="block font-medium xl:hidden">{f.destinatario.nombre}</span>
                     <span className="text-foreground xl:font-medium">{f.carrera.nombre}</span>
+                    <span className="mt-0.5 block text-xs tabular-nums text-muted-foreground sm:hidden">
+                      {fmtDiaCorto(f.carrera.fecha, hoy)} · {version(f)}
+                    </span>
                   </td>
-                  <td className="whitespace-nowrap px-3 py-2 tabular-nums">{fmtDiaCorto(f.carrera.fecha, hoy)}</td>
+                  <td className="hidden whitespace-nowrap px-3 py-2 tabular-nums sm:table-cell">{fmtDiaCorto(f.carrera.fecha, hoy)}</td>
                   <td className={cn("px-3 py-2 text-right font-mono tabular-nums", urgente(f) && "font-semibold text-destructive")}>{f.dias === null ? "—" : f.dias < 0 ? "pasó" : f.dias}</td>
                   <td className="px-3 py-2">
                     <Badge variant={varianteDeFase(f.fase)} data-fase={f.fase}>
@@ -150,7 +156,7 @@ export function Bandeja({ filas, grupo, hoy }: { filas: FilaDeLaBandeja[]; grupo
                     ) : null}
                     {!estaEnElGrupo(f, grupo) ? <span className="mt-0.5 block text-xs text-muted-foreground">en {GRUPO[pestanaDe(f)]}</span> : null}
                   </td>
-                  <td className="whitespace-nowrap px-3 py-2 font-mono text-xs tabular-nums">
+                  <td className="hidden whitespace-nowrap px-3 py-2 font-mono text-xs tabular-nums sm:table-cell">
                     {version(f)}
                     <span className="xl:hidden">
                       {" · "}
@@ -179,7 +185,7 @@ export function Bandeja({ filas, grupo, hoy }: { filas: FilaDeLaBandeja[]; grupo
             )}
           </tbody>
         </table>
-      </div>
+      </DesplazamientoHorizontal>
     </div>
   );
 }
