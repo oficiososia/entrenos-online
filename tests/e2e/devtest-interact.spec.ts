@@ -46,7 +46,7 @@ async function abrirFichaDeFuerza(page: import("@playwright/test").Page) {
 
   // Sin `waitForTimeout` fijo: se espera a la tarjeta, que es la señal real
   // de que la semana abierta ya está pintada.
-  const card = page.locator('[role="button"][aria-label*="1RM"]').first();
+  const card = page.getByRole("button", { name: /1RM/ }).first();
   await expect(
     card,
     "el plan demo tiene una sesión de fuerza sembrada: si no hay tarjeta con «1RM» en el aria-label, es un fallo real",

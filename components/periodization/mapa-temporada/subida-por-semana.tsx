@@ -100,7 +100,7 @@ export function SubidaPorSemana({
               (e.target as HTMLInputElement).blur();
             }
           }}
-          className="h-9 w-12 bg-transparent text-right font-mono tabular-nums outline-none"
+          className="h-9 w-12 bg-transparent text-right font-mono tabular-nums outline-none pointer-coarse:text-base"
         />
         <span className="font-mono text-muted-foreground">%</span>
       </label>

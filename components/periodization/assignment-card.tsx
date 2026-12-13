@@ -99,7 +99,7 @@ export function AssignmentCard({ assignment, draggable }: AssignmentCardProps) {
   // `<DragOverlay>` (semana-editable.tsx) can paint a compact ghost —
   // it never gets parsed back out of the id string (same convention as the
   // `wk:<id>` workout draggables, which key off `data.current`, not `id`).
-  const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
+  const { attributes, listeners, setNodeRef, setActivatorNodeRef, isDragging } = useDraggable({
     id: assignmentDragId(assignment.id),
     data: {
       assignmentId: assignment.id,
@@ -166,16 +166,18 @@ export function AssignmentCard({ assignment, draggable }: AssignmentCardProps) {
 
   return (
     <>
+      {/* LA TARJETA NO ES UN BOTÓN QUE CONTIENE BOTONES (axe
+          `nested-interactive`, auditoría 13-dic #6): el contenedor es un `div`
+          sin rol y lo que abre el detalle es un botón que lo cubre entero
+          (`absolute inset-0`), hermano —no padre— de las acciones, que van
+          encima (`z-[2]`). El arrastre sale de ese mismo botón
+          (`setActivatorNodeRef`): se coge la tarjeta por cualquier sitio
+          menos por una acción, como antes. `onKeyDown` va DESPUÉS de los
+          `listeners`: Intro/Espacio abren el detalle, no arrancan el arrastre
+          por teclado (igual que antes). */}
       <div
         ref={setNodeRef}
-        {...(draggable ? attributes : undefined)}
-        {...(draggable ? listeners : undefined)}
-        role="button"
-        tabIndex={0}
-        onClick={handleOpen}
         data-ayuda="semana-entreno"
-        onKeyDown={handleKey}
-        aria-label={ariaLabel}
         className={cn(
           CLASE_TARJETA_DE_SESION,
           assignment.status === "completed" && "border-green-500/40 bg-green-500/5",
@@ -186,6 +188,16 @@ export function AssignmentCard({ assignment, draggable }: AssignmentCardProps) {
           isMoving && "pointer-events-none opacity-50",
         )}
       >
+        <button
+          type="button"
+          ref={setActivatorNodeRef}
+          {...(draggable ? attributes : undefined)}
+          {...(draggable ? listeners : undefined)}
+          onClick={handleOpen}
+          onKeyDown={handleKey}
+          aria-label={ariaLabel}
+          className="foco absolute inset-0 z-[1] rounded-lg"
+        />
         {hasSession ? (
           <SessionCardBody
             assignment={assignment}
@@ -243,7 +255,7 @@ export function AssignmentCard({ assignment, draggable }: AssignmentCardProps) {
             tarjeta de ~110 px, y a 24 px el dedo se equivoca de botón. Las tres
             acciones (completar, saltar, quitar) están, a 44 px, en el pie del
             detalle que abre tocar la tarjeta. */}
-        <div className="-my-1 flex flex-wrap items-center gap-1 text-muted-foreground/70 pointer-coarse:hidden">
+        <div className="relative z-[2] -my-1 flex flex-wrap items-center gap-1 text-muted-foreground/70 pointer-coarse:hidden">
           <button
             type="button"
             onClick={(e) =>

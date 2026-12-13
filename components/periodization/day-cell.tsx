@@ -129,13 +129,14 @@ export function MarcoDelDia({
       data-fuera-del-mes={fueraDelMes || undefined}
     >
       {/* El nombre del día va en la cabecera de la columna; aquí, el número
-          (y la inicial para lectores de pantalla y móvil). */}
+          (y la inicial para lectores de pantalla y móvil). Fuera del mes NO se
+          atenúa más el número (`/70` daba 4,17:1, axe `color-contrast`): ya lo
+          dice el fondo de la celda. */}
       <div className="flex items-center justify-between text-xs text-muted-foreground">
         <span className="sr-only">{initial}</span>
         <span
           className={cn(
             "font-mono tabular-nums",
-            fueraDelMes && "text-muted-foreground/70",
             isToday && "font-bold text-foreground",
           )}
         >
