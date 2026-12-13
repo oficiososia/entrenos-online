@@ -46,6 +46,7 @@
  * llama `app/api/cron/preparar-carrera/route.ts`.
  */
 
+import { registrarError } from "@/lib/errores-registro";
 import { esChatSinActivar as esSinActivar } from "@/lib/grupo-chat/contrato";
 
 import { leerEntradaDelCatalogo } from "./catalogo-queries";
@@ -209,11 +210,24 @@ async function unaD7(f: FilaParaRegenerar, dep: DependenciasDeLaD7, rpc: Rpc, ho
   const e: EntradasDelInforme = f.entradas ?? { respuestas: {} };
   const respuestas = e.respuestas ?? {};
   const fecha = carrera.fecha ?? f.fecha_carrera;
+  // Que la previsión FALLE (Open-Meteo caído, red) no es lo mismo que que no la haya: antes el fallo caía en
+  // `null` y se apuntaba «sin previsión» (la persona se quedaba con el típico y el entrenador leía que no había
+  // previsión). Ahora se registra y cuenta como fallo: mañana se vuelve a intentar, como el catálogo de arriba.
+  // Auditoría 2026-12, 02 M4.
+  const previsionFallida: { error: unknown } = { error: null };
   const prevision = fecha
     ? await dep
         .prevision({ lat: carrera.lat, lon: carrera.lon, fecha, hora: carrera.hora_salida, duracionMin: typeof respuestas.tiempo_objetivo_min === "number" ? respuestas.tiempo_objetivo_min : null })
-        .catch(() => null)
+        .catch((err: unknown) => {
+          previsionFallida.error = err ?? new Error("previsión: fallo sin detalle");
+          return null;
+        })
     : null;
+  if (previsionFallida.error) {
+    registrarError("preparar_carrera.d7_prevision", previsionFallida.error, { contexto: { informe: f.id } });
+    r.fallidos++;
+    return;
+  }
   if (!prevision) return sinPrevision("sin_prevision");
 
   // 2. La versión de D-7.
@@ -245,7 +259,13 @@ async function unaD7(f: FilaParaRegenerar, dep: DependenciasDeLaD7, rpc: Rpc, ho
       productos: productos?.ok ? productos.datos : [],
     };
     // 4. Lo entregado, con las enmiendas del entrenador (si se puede leer), ANTES de redactar: decide si hace falta la IA.
-    const lo = dep.leerLoEntregado ? await dep.leerLoEntregado(f.id).catch(() => null) : null;
+    // Si no se puede leer, `null` = por revisar (lo prudente), pero registrado: no es lo mismo que no haber nada.
+    const lo = dep.leerLoEntregado
+      ? await dep.leerLoEntregado(f.id).catch((err: unknown) => {
+          registrarError("preparar_carrera.d7_lo_entregado", err, { contexto: { informe: f.id } });
+          return null;
+        })
+      : null;
     // P-1 (29-nov): la que puede salir sola sale SOLO con el texto ya aprobado. Se arma SIN la IA y con la prosa
     // aprobada (`conLaProsaAprobada`); si así hay algo material (también una prosa que ya no vale), va a revisión
     // y solo entonces redacta la IA (lo va a leer el entrenador antes de que salga).

@@ -2,6 +2,9 @@
 // (el SDK de Anthropic se niega a crear un cliente en un entorno «de navegador» como jsdom)
 import { describe, expect, it, vi } from "vitest";
 
+const registrarError = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/errores-registro", () => ({ registrarError }));
+
 import { claudeDeMentira } from "@/lib/ai/claude-de-mentira";
 import type { CondicionMeteo } from "@/lib/meteo/tipos";
 
@@ -9,7 +12,7 @@ import MUESTRAS from "./carreras-de-muestra.json";
 import type { ClimaDelInforme } from "./modelo";
 import type { EstructuraDelInforme } from "./motor/preparar";
 import type { Redactor } from "./motor/redaccion";
-import { climaDeLasHoras } from "./prevision-de-la-sede";
+import { climaDeLasHoras, previsionDeLaSede } from "./prevision-de-la-sede";
 import { costeDeLaProsa, redactorDelCron } from "./redactar-con-ia";
 import { lectorDeLoEntregado, loEntregadoDe, pasadaDeLaD7, type DependenciasDeLaD7, type LoEntregado } from "./regenerar-d7";
 
@@ -282,6 +285,24 @@ describe("pasadaDeLaD7 — la D-7 sobre el ciclo del motor único", () => {
     expect(sinPrev.hubo("informe_version_abrir")).toBe(false);
   });
 
+  it("si la previsión FALLA (no es que no la haya): se registra, cuenta un fallo y NO se apunta «sin previsión» (02 M4)", async () => {
+    registrarError.mockClear();
+    const { c, hubo } = cliente([FILA]);
+    const r = await pasadaDeLaD7(dep(c, { prevision: async () => Promise.reject(new Error("open-meteo 503")) }));
+    expect(r).toMatchObject({ fallidos: 1, sinPrevision: 0, rehechos: 0 });
+    expect(hubo("informe_d7_sin_prevision")).toBe(false);
+    expect(hubo("informe_version_abrir")).toBe(false);
+    expect(registrarError).toHaveBeenCalledWith("preparar_carrera.d7_prevision", expect.any(Error), { contexto: { informe: "inf-1" } });
+  });
+
+  it("si no se puede leer lo entregado, por revisar y registrado", async () => {
+    registrarError.mockClear();
+    const { c } = cliente([FILA]);
+    const r = await pasadaDeLaD7(dep(c, { leerLoEntregado: async () => Promise.reject(new Error("rpc caída")) }));
+    expect(r).toMatchObject({ rehechos: 1, salieronSolas: 0, porRevisar: 1 });
+    expect(registrarError).toHaveBeenCalledWith("preparar_carrera.d7_lo_entregado", expect.any(Error), { contexto: { informe: "inf-1" } });
+  });
+
   it("vuelve a leer el entorno y lo guarda; sin la tabla, la versión sale igual", async () => {
     const lugar = { tipo: "supermercado", nombre: "Súper", lat: 37.39, lon: -5.99, distancia_m: 300, referencia: "sede", datos: { horario: "Mo-Sa 09:00-21:30; Su off" } };
     const con = cliente([FILA], { entorno: [lugar] });
@@ -369,6 +390,19 @@ describe("P-1 (29-nov): la D-7 sale sola SOLO con el texto ya aprobado", () => {
     const r = await pasadaDeLaD7(dep(c, { leerLoEntregado: async () => lo }));
     expect(r).toMatchObject({ salieronSolas: 0, porRevisar: 1 });
     expect((llamada("informe_version_guardar")!.p_contenido as { cambios: { prosa_nueva?: string[] } }).cambios.prosa_nueva).toEqual(["prueba"]);
+  });
+});
+
+describe("previsionDeLaSede: «no hay» no es «falló» (02 M4)", () => {
+  const q = { lat: 37.39, lon: -5.99, fecha: "2027-02-21", hora: "09:00", duracionMin: 120 };
+  it("fuera de los 16 días, null (no hay previsión) y ni pregunta", async () => {
+    const obtener = vi.fn();
+    expect(await previsionDeLaSede(new Date("2026-12-01T00:00:00Z"), obtener)(q)).toBeNull();
+    expect(obtener).not.toHaveBeenCalled();
+  });
+  it("si Open-Meteo falla, LANZA con el motivo (antes: null, y la D-7 lo apuntaba como «sin previsión»)", async () => {
+    const obtener = vi.fn(async () => ({ ok: false as const, error: "HTTP 503" }));
+    await expect(previsionDeLaSede(AHORA, obtener)(q)).rejects.toThrow("open-meteo: HTTP 503");
   });
 });
 
