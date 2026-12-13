@@ -53,6 +53,8 @@ export interface TecnicaNatacionCardProps {
    * «Del grupo». El primer toque parte de ellas: lo que se ve es lo que queda.
    */
   delGrupo?: { nombre: string; carencias: readonly SwimCarenciaCode[] } | null;
+  /** Nombre del grupo cuya técnica NO se pudo leer: se dice, no se pinta como «sin carencias del grupo». */
+  errorDelGrupo?: string | null;
 }
 
 const CHIP =
@@ -140,6 +142,7 @@ export function TecnicaNatacionCard({
   alGuardar,
   onGuardada,
   delGrupo = null,
+  errorDelGrupo = null,
 }: TecnicaNatacionCardProps) {
   const [carencias, setCarencias] = React.useState<SwimCarenciaCode[]>(inicial?.carencias ?? []);
   const [nota, setNota] = React.useState(inicial?.nota ?? "");
@@ -232,6 +235,11 @@ export function TecnicaNatacionCard({
       {errorDeLectura ? (
         <p role="alert" className="text-xs text-destructive">
           No se pudo leer la técnica guardada.
+        </p>
+      ) : null}
+      {errorDelGrupo ? (
+        <p role="alert" className="text-xs text-destructive">
+          No se pudo leer la técnica del grupo {errorDelGrupo}.
         </p>
       ) : null}
       {heredada ? (

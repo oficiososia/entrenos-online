@@ -48,6 +48,7 @@ import "server-only";
 import { createHash } from "node:crypto";
 
 import { recordAiUsage } from "@/lib/ai/usage-recorder";
+import { registrarError } from "@/lib/errores-registro";
 import { esChatSinActivar as esSinActivar } from "@/lib/grupo-chat/contrato";
 import { esUuid } from "@/lib/grupo-chat/validar";
 import { readVapidConfig } from "@/lib/push/config";
@@ -779,7 +780,12 @@ export async function rellenarConEstructura(x: PedidoDeRellenar): Promise<Rellen
     const coste = uso ? costeDeLaProsa(uso) : null;
     if (uso) {
       gastado = { modelo: uso.modelo, coste };
-      await dep.apuntarGasto(cliente, coachId, uso, informeId, n).catch(() => undefined);
+      // Si no se puede apuntar, la versión sigue (el gasto queda también en la versión: `coste_usd`, `modelo`),
+      // pero el fallo se REGISTRA: tragarlo en silencio es lo que dejó el registro de gasto ciego 13 días
+      // (`lib/errores-registro.ts`). Auditoría 2026-12, 02 M4.
+      await dep.apuntarGasto(cliente, coachId, uso, informeId, n).catch((err: unknown) => {
+        registrarError("preparar_carrera.apuntar_gasto", err, { userId: coachId, contexto: { informe: informeId, n, modelo: uso.modelo } });
+      });
     }
     const estructura: EstructuraDelInforme = redactor ? sinOcultas(p.estructura) : sinIa;
     const entregada = entregadaDe(e);

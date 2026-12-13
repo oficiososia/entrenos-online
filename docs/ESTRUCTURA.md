@@ -140,8 +140,9 @@ en cada fichero de `lib/` diciendo qué hace y quién lo llama.
 
 Partes del árbol que hoy **no** cumplen la regla. No son el ejemplo a seguir:
 
-- **Las actions no son finas.** 69 ficheros `*actions*.ts` en `app/` suman
-  ~28.800 líneas; `app/(app)/periodization/actions.ts` sola pasa de 2.300
+- **Las actions no son finas.** 91 ficheros `*actions.ts` (en `app/`, `lib/`
+  y `components/`) suman 27.424 líneas (medido el 13-dic-2026, auditoría
+  2026-12/06); `app/(app)/periodization/actions.ts` sola tiene 1.478
   (`createPeriodization` orquesta unas 600 líneas de siembra) y
   `athletes/actions.ts`, `chat/proposals-actions.ts`,
   `library/new-piece-actions.ts` y `periodization/[id]/foto-actions.ts` también

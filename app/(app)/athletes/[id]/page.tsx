@@ -40,7 +40,8 @@ import {
 } from "@/lib/athletes/queries";
 import { fetchAthleteWithFieldOrigins } from "@/lib/athletes/field-actions";
 import { fetchAthleteFicha } from "@/lib/athletes/injuries-queries";
-import { leerContextoDeLesiones } from "@/lib/athletes/lesiones/lesiones-queries";
+import { leerContextoDeLesiones, type ContextoDeLaFichaDeLesiones } from "@/lib/athletes/lesiones/lesiones-queries";
+import { registrarError } from "@/lib/errores-registro";
 import { todayIso } from "@/lib/periodization/utils";
 import { fetchGoalEventsByAthlete } from "@/lib/periodization/goal-events-queries";
 import { getAthleteZones } from "@/lib/athletes/zones-queries";
@@ -191,10 +192,15 @@ export default async function AthleteProfilePage({
     // Los umbrales de cada temporada del histórico (sin la migración, ninguno).
     createClient().then((supabase) => leerUmbralesPorTemporada(supabase, id)),
     // Sus carreras y lo decidido con cada una, y sus familias (la escalera de
-    // vuelta): lo que la ficha de una lesión pregunta. Accesorio: si falla, null.
+    // vuelta): lo que la ficha de una lesión pregunta. Accesorio: si falla, la
+    // ficha no se cae, pero tampoco calla: se registra y la tarjeta dice «No se
+    // pudieron leer sus carreras» en vez de no preguntar (auditoría 02 M4).
     createClient()
       .then((supabase) => leerContextoDeLesiones(supabase, id, todayIso()))
-      .catch(() => null),
+      .catch((err: unknown): ContextoDeLaFichaDeLesiones => {
+        registrarError("ficha.contexto_de_lesiones", err, { userId: user.id, contexto: { athleteId: id } });
+        return { carreras: [], decisiones: [], familias: [], error: true };
+      }),
     // Sus consentimientos (los da él en Nexo; aquí solo se leen). `null` = no comprobado.
     createClient().then((supabase) => leerEstadoDeConsentimientos(supabase, id)),
   ]);
@@ -209,7 +215,10 @@ export default async function AthleteProfilePage({
 
   // La técnica que rige HOY en su grupo (la del mesociclo de hoy o la del
   // grupo): la que recibe si no tiene la suya (`carenciasParaElAtleta`). Se
-  // enseña en su ficha como «Del grupo». Fail-soft: si falla, null.
+  // enseña en su ficha como «Del grupo». Fail-soft: si falla, la ficha sigue,
+  // pero se registra y la tarjeta dice que no se pudo leer (no «el grupo no
+  // tiene nada»; auditoría 02 M4).
+  let tecnicaDelGrupoFallo = false;
   const tecnicaDelGrupo = pertenencia
     ? await createClient()
         .then(async (supabase) => {
@@ -218,14 +227,24 @@ export default async function AthleteProfilePage({
           const t = await leerTecnicasDelGrupo(supabase, { grupoId: pertenencia.grupo.id, athleteIds: [], planId });
           return t.delGrupoEn(hoy);
         })
-        .catch(() => null)
+        .catch((err: unknown) => {
+          registrarError("ficha.tecnica_del_grupo", err, { userId: user.id, contexto: { athleteId: id, grupoId: pertenencia.grupo.id } });
+          tecnicaDelGrupoFallo = true;
+          return null;
+        })
     : null;
   // El material de su grupo: cada apartado que el atleta no puso lo marca el
-  // grupo (`materialQueRige`); su tarjeta lo enseña «Del grupo». Fail-soft.
+  // grupo (`materialQueRige`); su tarjeta lo enseña «Del grupo». Fail-soft,
+  // con el mismo registro y aviso que la técnica.
+  let materialDelGrupoFallo = false;
   const materialDelGrupo = pertenencia
     ? await createClient()
         .then((supabase) => leerMaterialDelGrupoDelAtleta(supabase, athlete.id))
-        .catch(() => null)
+        .catch((err: unknown) => {
+          registrarError("ficha.material_del_grupo", err, { userId: user.id, contexto: { athleteId: id, grupoId: pertenencia.grupo.id } });
+          materialDelGrupoFallo = true;
+          return null;
+        })
     : null;
 
   // ── HERENCIA DEL GRUPO (lib/grupos/quien-manda.ts) — se ve, no se esconde.
@@ -613,6 +632,7 @@ export default async function AthleteProfilePage({
                     ? { nombre: pertenencia.grupo.nombre, material: materialDelGrupo.material }
                     : null
                 }
+                errorDelGrupo={pertenencia && materialDelGrupoFallo ? pertenencia.grupo.nombre : null}
               />
             }
             tecnicaNatacion={
@@ -624,6 +644,7 @@ export default async function AthleteProfilePage({
                     ? { nombre: pertenencia.grupo.nombre, carencias: tecnicaDelGrupo.carencias }
                     : null
                 }
+                errorDelGrupo={pertenencia && tecnicaDelGrupoFallo ? pertenencia.grupo.nombre : null}
                 pendiente={tecnicaNatacion.estado === "pendiente"}
                 errorDeLectura={tecnicaNatacion.estado === "error"}
                 piscina={{

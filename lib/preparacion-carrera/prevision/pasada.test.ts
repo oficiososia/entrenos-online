@@ -10,6 +10,8 @@ import type { ContenidoDeLaPrevision } from "./modelo";
 import { filaDe, pasadaDeLaPrevision, type DependenciasDeLaPrevision } from "./pasada";
 
 vi.mock("server-only", () => ({}));
+const registrarError = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/errores-registro", () => ({ registrarError }));
 
 const SEVILLA = { id: "cat-1", lat: 37.39, lon: -5.99, ...(MUESTRAS as Array<Record<string, unknown>>)[0]! };
 const SECRETO = "s".repeat(24);
@@ -189,6 +191,12 @@ describe("pasadaDeLaPrevision — la previsión de D-2", () => {
     expect(await pasadaDeLaPrevision(dep(sinPrev.c, { prevision: async () => null }))).toMatchObject({ sinPrevision: 1, guardadas: 0 });
     const sinLo = cliente([FILA]);
     expect(await pasadaDeLaPrevision(dep(sinLo.c, { leerLoEntregado: async () => null }))).toMatchObject({ sinLoEntregado: 1, guardadas: 0 });
+
+    // Que FALLE no es que no la haya (02 M4): fallo registrado, no «sin previsión».
+    registrarError.mockClear();
+    const caida = cliente([FILA]);
+    expect(await pasadaDeLaPrevision(dep(caida.c, { prevision: async () => Promise.reject(new Error("open-meteo: HTTP 503")) }))).toMatchObject({ fallidos: 1, sinPrevision: 0, guardadas: 0 });
+    expect(registrarError).toHaveBeenCalledWith("preparar_carrera.d2_prevision", expect.any(Error), { contexto: { informe: "inf-1" } });
   });
 
   it("tras una enviada: solo si cambia algún consejo", async () => {

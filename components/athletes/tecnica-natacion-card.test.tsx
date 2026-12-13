@@ -38,6 +38,11 @@ afterEach(() => {
 });
 
 describe("TecnicaNatacionCard", () => {
+  it("si no se pudo leer la técnica del grupo, lo dice (no la pinta como «sin carencias del grupo»; 02 M4)", () => {
+    render(<TecnicaNatacionCard destino={{ tipo: "atleta", id: "a1" }} inicial={null} errorDelGrupo="Máster" />);
+    expect(screen.getByRole("alert").textContent).toBe("No se pudo leer la técnica del grupo Máster.");
+  });
+
   it("un chip de 44 px por carencia del repertorio, con lo guardado marcado", () => {
     render(
       <TecnicaNatacionCard destino={{ tipo: "atleta", id: "a1" }} inicial={{ carencias: ["patada"], nota: "bilateral" }} />,

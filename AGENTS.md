@@ -12,8 +12,9 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 Organiza por **dominio**, no por tipo. `app/` enruta: páginas y, junto a cada
 ruta, sus actions, que **deberían** ser finas y delegar en `lib/` — **hoy no lo
-son** (69 ficheros de actions, ~28.800 líneas; `periodization/actions.ts` pasa
-de 2.300): es deuda conocida, no el ejemplo a copiar; lo nuevo va a `lib/`.
+son** (91 ficheros `*actions.ts`, 27.424 líneas; `periodization/actions.ts`,
+1.478; medido el 13-dic-2026): es deuda conocida, no el ejemplo a copiar; lo
+nuevo va a `lib/`.
 `lib/` = lógica por dominio (pura separada de `"use server"`, test colocado,
 cabecera de módulo que dice qué hace y quién lo llama); `components/` espeja
 los dominios + `ui/` + `layout/`. El núcleo de periodización vive en

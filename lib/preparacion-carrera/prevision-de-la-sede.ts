@@ -81,7 +81,10 @@ export function previsionDeLaSede(ahora: Date, obtener: Obtener = obtenerPrevisi
     const horas = Math.ceil((inicio.getTime() + duracion * 60_000 - ahora.getTime()) / 3_600_000) + 2;
     if (horas <= 0 || horas > 16 * 24) return null;
     const r = await obtener(lat, lon, horas);
-    if (!r.ok) return null;
+    // `null` es «no hay previsión» (fuera de los 16 días). Que Open-Meteo FALLE es otra cosa y se LANZA:
+    // antes también daba `null`, y la D-7 apuntaba «sin previsión» para siempre por un 503 de una mañana.
+    // Quien llama decide: la D-7 lo cuenta como fallo y reintenta mañana (auditoría 2026-12, 02 M4).
+    if (!r.ok) throw new Error(`open-meteo: ${r.error}`);
     return climaDeLasHoras(r.condiciones, ahora, inicio, duracion, lat, lon);
   };
 }

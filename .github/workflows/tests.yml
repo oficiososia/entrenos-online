@@ -1,0 +1,56 @@
+# LOS TESTS UNITARIOS EN CI — `vitest run`, en cada empuje a `main` y en cada PR.
+#
+# ── Por qué (auditoría 2026-12, 02 M1, corregida por 06) ─────────────────────
+# Hay ~1.080 ficheros de test (951 `.test.ts` + 131 `.test.tsx`) y hasta ahora
+# solo corrían en el portátil. El TIPADO ya lo hace `arbol.yml` (`next build`
+# comprueba TypeScript); lo que faltaba es esto.
+#
+# ── Qué NO necesita ──────────────────────────────────────────────────────────
+# Ni base ni IA ni secretos: `vitest.config.ts` solo incluye tests colocados en
+# `lib/ app/ components/` (los e2e de Playwright, que sí hablan con la base y
+# con la IA, van aparte en `tests/e2e/` y están excluidos). Los clientes de
+# Supabase y de los modelos van mockeados (`claude-de-mentira`, clientes
+# falsos). Los pocos tests que comparan con Nexo (`../../../entrenos-atleta`)
+# se saltan solos con `describe.skipIf` si no está el hermano, que aquí no se
+# clona: esa comparación la hace el CI de Nexo (`espejo:check`).
+#
+# ── El lockfile ──────────────────────────────────────────────────────────────
+# `npm install` y NO `npm ci`: el lockfile se escribe en Windows y sale
+# incompleto para Linux. La explicación entera, en `salud.yml`.
+#
+# ── Lo que se ve en Windows y aquí no ─────────────────────────────────────────
+# `alimentos-desde-csv.test.ts` falla en un checkout de Windows con
+# `core.autocrlf=true` (el CSV versionado llega con CRLF y la cabecera ya no
+# es igual); en Linux llega con LF y pasa. No es un fallo de CI.
+
+name: tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  vitest:
+    name: vitest run
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm install --no-audit --no-fund
+      # Sale ≠ 0 si un solo test falla: eso es lo que hace de esto una puerta.
+      - name: vitest run
+        env:
+          NODE_OPTIONS: --max-old-space-size=5120
+        run: npx vitest run

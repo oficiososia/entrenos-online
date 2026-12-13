@@ -5,6 +5,7 @@ import { getCurrentProfile, requireCoachPage } from "@/lib/auth";
 import { AppShell } from "@/components/layout/app-shell";
 import { leerPendientes } from "@/lib/preparacion-carrera/motor/queries";
 import { createClient } from "@/lib/supabase/server";
+import { registrarError } from "@/lib/errores-registro";
 import {
   COOKIE_LATERAL,
   leerEstadoLateral,
@@ -55,8 +56,12 @@ export default async function AppLayout({
     (await cookies()).get(COOKIE_LATERAL)?.value,
   );
   // El contador de «Competiciones» (D10): lo que espera al entrenador. Sin la
-  // migración del motor o si falla la lectura, sin número (nunca rompe la app).
-  const pendientes = await leerPendientes(await createClient()).catch(() => null);
+  // migración del motor o si falla la lectura, sin número (nunca rompe la app),
+  // pero el fallo queda registrado: un contador que calla no es un cero (02 M4).
+  const pendientes = await leerPendientes(await createClient()).catch((err: unknown) => {
+    registrarError("layout.pendientes_de_competiciones", err, { userId: user.id });
+    return null;
+  });
 
   return (
     <div className="flex min-h-svh">

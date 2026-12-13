@@ -25,6 +25,7 @@
  * Con sus dependencias inyectadas (cliente, previsión, lector de lo
  * entregado); la llama la ruta del cron y `scripts/prevision-en-seco.ts`.
  */
+import { registrarError } from "@/lib/errores-registro";
 import { esChatSinActivar as esSinActivar } from "@/lib/grupo-chat/contrato";
 
 import { leerEntradaDelCatalogo } from "../catalogo-queries";
@@ -208,7 +209,19 @@ async function unaPrevision(f: FilaParaLaPrevision, dep: DependenciasDeLaPrevisi
   const fecha = carrera.fecha ?? f.fecha_carrera;
   const objetivo = typeof respuestas.tiempo_objetivo_min === "number" ? respuestas.tiempo_objetivo_min : null;
   const pedir = ventanaParaPedir(ventana, carrera, objetivo);
-  const prevision = fecha ? await dep.prevision({ lat: carrera.lat, lon: carrera.lon, fecha, ...pedir }).catch(() => null) : null;
+  // Que la previsión FALLE (Open-Meteo caído) no es que no la haya: se registra y cuenta como fallo (02 M4).
+  const previsionFallida: { error: unknown } = { error: null };
+  const prevision = fecha
+    ? await dep.prevision({ lat: carrera.lat, lon: carrera.lon, fecha, ...pedir }).catch((err: unknown) => {
+        previsionFallida.error = err ?? new Error("previsión: fallo sin detalle");
+        return null;
+      })
+    : null;
+  if (previsionFallida.error) {
+    registrarError("preparar_carrera.d2_prevision", previsionFallida.error, { contexto: { informe: f.id } });
+    r.fallidos++;
+    return;
+  }
   if (!prevision) {
     r.sinPrevision++;
     return;
