@@ -131,34 +131,34 @@ describe("A. SegmentEmptyState — toggle visual/texto", () => {
     vi.clearAllMocks()
   })
 
-  it("renderiza las dos pestañas: 'Arrastrar entreno' y 'Escribir notación'", () => {
+  it("renderiza los dos botones conmutables: 'Arrastrar entreno' y 'Escribir notación'", () => {
     render(<SessionSegmentRow {...baseProps()} />)
-    expect(screen.getByRole("tab", { name: /Arrastrar entreno/i })).toBeTruthy()
-    expect(screen.getByRole("tab", { name: /Escribir notación/i })).toBeTruthy()
+    expect(screen.getByRole("button", { name: /Arrastrar entreno/i })).toBeTruthy()
+    expect(screen.getByRole("button", { name: /Escribir notación/i })).toBeTruthy()
   })
 
-  it("en modo visual, 'Arrastrar entreno' tiene aria-selected=true", () => {
+  it("en modo visual, 'Arrastrar entreno' tiene aria-pressed=true", () => {
     render(<SessionSegmentRow {...baseProps({ emptyMode: "visual" })} />)
-    const tab = screen.getByRole("tab", { name: /Arrastrar entreno/i })
-    expect(tab.getAttribute("aria-selected")).toBe("true")
+    const tab = screen.getByRole("button", { name: /Arrastrar entreno/i })
+    expect(tab.getAttribute("aria-pressed")).toBe("true")
   })
 
-  it("en modo visual, 'Escribir notación' tiene aria-selected=false", () => {
+  it("en modo visual, 'Escribir notación' tiene aria-pressed=false", () => {
     render(<SessionSegmentRow {...baseProps({ emptyMode: "visual" })} />)
-    const tab = screen.getByRole("tab", { name: /Escribir notación/i })
-    expect(tab.getAttribute("aria-selected")).toBe("false")
+    const tab = screen.getByRole("button", { name: /Escribir notación/i })
+    expect(tab.getAttribute("aria-pressed")).toBe("false")
   })
 
-  it("en modo texto, 'Escribir notación' tiene aria-selected=true", () => {
+  it("en modo texto, 'Escribir notación' tiene aria-pressed=true", () => {
     render(<SessionSegmentRow {...baseProps({ emptyMode: "text" })} />)
-    const tab = screen.getByRole("tab", { name: /Escribir notación/i })
-    expect(tab.getAttribute("aria-selected")).toBe("true")
+    const tab = screen.getByRole("button", { name: /Escribir notación/i })
+    expect(tab.getAttribute("aria-pressed")).toBe("true")
   })
 
-  it("en modo texto, 'Arrastrar entreno' tiene aria-selected=false", () => {
+  it("en modo texto, 'Arrastrar entreno' tiene aria-pressed=false", () => {
     render(<SessionSegmentRow {...baseProps({ emptyMode: "text" })} />)
-    const tab = screen.getByRole("tab", { name: /Arrastrar entreno/i })
-    expect(tab.getAttribute("aria-selected")).toBe("false")
+    const tab = screen.getByRole("button", { name: /Arrastrar entreno/i })
+    expect(tab.getAttribute("aria-pressed")).toBe("false")
   })
 
   it("pulsar 'Escribir notación' llama a onSetEmptyMode('text') y onToggleFreeText", () => {
@@ -169,7 +169,7 @@ describe("A. SegmentEmptyState — toggle visual/texto", () => {
         {...baseProps({ onSetEmptyMode, onToggleFreeText, emptyMode: "visual" })}
       />,
     )
-    const tab = screen.getByRole("tab", { name: /Escribir notación/i })
+    const tab = screen.getByRole("button", { name: /Escribir notación/i })
     fireEvent.click(tab)
     expect(onSetEmptyMode).toHaveBeenCalledWith("text")
     expect(onToggleFreeText).toHaveBeenCalledTimes(1)
@@ -182,7 +182,7 @@ describe("A. SegmentEmptyState — toggle visual/texto", () => {
         {...baseProps({ onSetEmptyMode, emptyMode: "text" })}
       />,
     )
-    const tab = screen.getByRole("tab", { name: /Arrastrar entreno/i })
+    const tab = screen.getByRole("button", { name: /Arrastrar entreno/i })
     fireEvent.click(tab)
     expect(onSetEmptyMode).toHaveBeenCalledWith("visual")
   })
@@ -214,7 +214,7 @@ describe("A. SegmentEmptyState — toggle visual/texto", () => {
     )
     // Las pestañas no deben aparecer cuando el segmento ya tiene contenido
     expect(
-      screen.queryByRole("tab", { name: /Arrastrar entreno/i }),
+      screen.queryByRole("button", { name: /Arrastrar entreno/i }),
     ).toBeNull()
   })
 })

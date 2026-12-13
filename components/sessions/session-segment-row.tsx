@@ -409,7 +409,9 @@ function SegmentEmptyState({
 }) {
   return (
     <div className="flex flex-col items-center justify-center gap-3 py-2 text-center">
-      {/* Toggle visual / texto */}
+      {/* Toggle visual / texto: dos botones conmutables en un grupo
+          (`aria-pressed`), no pestañas — un `role="tab"` sin `tablist` ni
+          panel es el `aria-required-parent` de axe (auditoría 13-dic, #17). */}
       <div
         role="group"
         aria-label="Modo de entrada de la parte"
@@ -417,8 +419,7 @@ function SegmentEmptyState({
       >
         <button
           type="button"
-          role="tab"
-          aria-selected={mode === "visual"}
+          aria-pressed={mode === "visual"}
           onClick={onSwitchToVisual}
           className={cn(
             "inline-flex items-center gap-1.5 rounded px-3 py-1 text-[11px] font-medium transition-colors pointer-coarse:min-h-11",
@@ -432,8 +433,7 @@ function SegmentEmptyState({
         </button>
         <button
           type="button"
-          role="tab"
-          aria-selected={mode === "text"}
+          aria-pressed={mode === "text"}
           onClick={onSwitchToFreeText}
           className={cn(
             "inline-flex items-center gap-1.5 rounded px-3 py-1 text-[11px] font-medium transition-colors pointer-coarse:min-h-11",
