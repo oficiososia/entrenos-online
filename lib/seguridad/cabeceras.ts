@@ -9,7 +9,8 @@
  *     sigue a un envío, y alguna conexión (OAuth) puede salir así; hay que
  *     probarlo antes de ponerlo;
  *   · sin GPS: el entrenador solo usa el micrófono (dictado y notas de voz).
- * Sin CSP de scripts (`script-src` con nonce): va en un paso aparte. Puro.
+ * La CSP de scripts (`script-src` con nonce) la pone `proxy.ts` con
+ * `lib/seguridad/csp-scripts.ts` (13-dic). Puro.
  */
 
 export interface Cabecera {
