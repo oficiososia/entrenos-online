@@ -1,23 +1,12 @@
 /**
- * 404 dentro del grupo (app): hereda el layout con sidebar + header.
- * El archivo raíz `app/not-found.tsx` se sigue usando para rutas fuera del
- * grupo autenticado (login, etc.); este archivo captura los 404 de rutas
- * que caen dentro de `app/(app)/` para que el usuario vea la navegación.
+ * 404 dentro del grupo (app): el de un `notFound()` lanzado por una pantalla
+ * (un atleta, una carrera o un plan que no existen o no son suyos). Hereda el
+ * layout con el lateral. Las URLs que no existen NO pasan por aquí: las
+ * atiende `app/not-found.tsx`, que responde HTTP 404 (este, por llegar con la
+ * respuesta ya empezada, sale con 200 y `noindex`).
  */
-import { MapPin } from "lucide-react";
-
-import { EmptyState } from "@/components/empty-states/empty-state";
+import { PaginaNoEncontrada } from "@/components/layout/pagina-no-encontrada";
 
 export default function NotFoundInApp() {
-  return (
-    <div className="flex flex-col items-center justify-center min-h-[60vh] px-6">
-      <EmptyState
-        icon={<MapPin className="size-8 text-muted-foreground" aria-hidden="true" />}
-        title="Página no encontrada"
-        titleAs="h1"
-        description="El recurso que buscas no existe o fue movido."
-        action={{ label: "Volver al inicio", href: "/dashboard" }}
-      />
-    </div>
-  );
+  return <PaginaNoEncontrada />;
 }
