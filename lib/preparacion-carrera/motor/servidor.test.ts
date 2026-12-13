@@ -6,6 +6,8 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/ai/usage-recorder", () => ({ recordAiUsage: vi.fn(async () => null) }));
+const registrarError = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/errores-registro", () => ({ registrarError }));
 
 import { buildInformeListoPushPayload } from "@/lib/push/payload";
 
@@ -426,6 +428,32 @@ describe("el tope de gasto: versiones con IA por informe y día", () => {
     const r = await generarVersion(c, "coach", ID, "regenerar", {}, dep({ redactor: () => redactor as never, topeDeVersionesConIa: 2 }));
     expect(r).toMatchObject({ ok: true, datos: { conIa: false, aviso: expect.stringContaining("tope 2") } });
     expect(redactor).not.toHaveBeenCalled();
+  });
+});
+
+describe("el gasto de la IA: si no se puede apuntar, se registra (auditoría 2026-12, 02 M4)", () => {
+  it("la versión se guarda igual, pero el fallo no se traga: va a `registrarError`", async () => {
+    const tablas = {
+      informes_carrera: [{ id: ID, athlete_id: ATLETA, catalogo_id: CATALOGO, estado: "pendiente", version: 1, tipo: "personal", entradas: {} }],
+      carreras_catalogo: [FILA_DEL_CATALOGO],
+      informes_carrera_versiones: [],
+    };
+    const uso = { modelo: "claude-x", entrada: 100, salida: 50, cache: 0 };
+    const redactor = vi.fn(async () => ({ textos: {}, uso }));
+    const apuntarGasto = vi.fn(async () => {
+      throw new Error("ai_usage caído");
+    });
+    registrarError.mockClear();
+    const { c, llamadas } = clienteFalso(tablas, { [RPC_MOTOR.abrir]: 1, [RPC_MOTOR.guardar]: 1 });
+    const r = await generarVersion(c, "coach", ID, "regenerar", {}, dep({ redactor: () => redactor as never, apuntarGasto }));
+    expect(apuntarGasto).toHaveBeenCalled();
+    expect(r.ok).toBe(true);
+    expect(llamadas.some((l) => l.fn === RPC_MOTOR.guardar)).toBe(true);
+    expect(registrarError).toHaveBeenCalledWith(
+      "preparar_carrera.apuntar_gasto",
+      expect.any(Error),
+      expect.objectContaining({ userId: "coach", contexto: expect.objectContaining({ informe: ID, n: 1, modelo: "claude-x" }) }),
+    );
   });
 });
 
