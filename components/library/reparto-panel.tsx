@@ -382,10 +382,12 @@ export function RepartoPanel({ kind, filas, fallosDeLectura }: RepartoPanelProps
 
       {/* ── La tabla ── */}
       <div className="min-h-0 flex-1 overflow-auto rounded-md border">
-        <table className="w-full border-collapse text-sm">
+        {/* A 375 px las celdas aprietan su relleno: la columna «Le pongo»
+            cabe entera sin desplazar la tabla. */}
+        <table className="w-full border-collapse text-sm max-sm:[&_td]:px-2 max-sm:[&_th]:px-2">
           <thead className="sticky top-0 z-10 bg-muted/60 backdrop-blur">
             <tr className="text-left">
-              <th className="w-10 px-3 py-2" scope="col">
+              <th className="w-8 px-3 py-2 sm:w-10" scope="col">
                 <span className="sr-only">Marcar</span>
               </th>
               <th className="px-3 py-2 font-medium" scope="col">
@@ -609,7 +611,7 @@ function FilaReparto({
                   iPad, letra de 16 px. */}
               <SelectTrigger
                 aria-label={`${texto.pelado[0]!.toUpperCase()}${texto.pelado.slice(1)} de ${fila.nombre ?? `bloque ${fila.blockId}`}`}
-                className="w-full min-w-0 max-w-[11rem] sm:max-w-md pointer-coarse:text-base [&>span]:truncate"
+                className="w-full min-w-0 max-w-[7rem] sm:max-w-md pointer-coarse:text-base [&>span]:truncate"
               >
                 <SelectValue placeholder={texto.sin}>
                   {candidata ? (

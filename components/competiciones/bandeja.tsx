@@ -97,7 +97,7 @@ export function Bandeja({ filas, grupo, hoy }: { filas: FilaDeLaBandeja[]; grupo
       {/* A 375 px fecha y versión bajan a la celda de la carrera: D-, fase y la
           acción siempre a la vista. Si aun así no cabe, el borde se desvanece. */}
       <DesplazamientoHorizontal className="rounded-lg border border-border">
-        <table className="w-full text-sm">
+        <table className="w-full text-sm max-sm:[&_td]:px-2 max-sm:[&_th]:px-2">
           <thead className="bg-muted/50 text-left text-xs uppercase tracking-wide text-muted-foreground">
             <tr>
               <th scope="col" className="hidden px-3 py-2 font-medium xl:table-cell">Destinatario</th>
