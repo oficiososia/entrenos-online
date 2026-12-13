@@ -97,7 +97,7 @@ export async function comprobarCuotaIA(
  * Para las rutas: `null` si puede seguir; si no, la respuesta 429 lista. Deja
  * la línea `ai_cuota.agotada` en el registro.
  */
-export async function respuestaSiCuotaAgotada(supabase: unknown, userId: string): Promise<NextResponse | null> {
+export async function respuestaSiCuotaAgotada(supabase: unknown, userId: string): Promise<NextResponse<{ error: string }> | null> {
   const d = await comprobarCuotaIA(supabase, userId);
   if (d.ok) return null;
   logEvent({
