@@ -283,3 +283,67 @@ export function contenidoAGuardar(
   if (aviso) return aviso;
   return "(He trabajado con las herramientas y no he añadido texto.)";
 }
+
+/* -------------------------------------------------------------------------- */
+/* La ENTRADA del turno: el historial que manda el cliente (auditoría 13-dic, M2) */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * `app/api/chat/route.ts` mandaba al modelo TODO el array `messages` que enviaba
+ * el cliente, sin tope: un cliente podía inflar la entrada (y el coste) a su
+ * antojo. Ahora el historial se recorta a los ÚLTIMOS mensajes que caben en
+ * estos dos topes, siempre con el último entero.
+ *
+ * PROCEDENCIA: un hilo largo del copiloto ronda las 20-30 vueltas; 60 mensajes
+ * (30 idas y vueltas) lo cubren con holgura. 200.000 caracteres ≈ 50.000
+ * tokens: muy por encima de cualquier conversación real y muy por debajo de la
+ * ventana del modelo. Parámetros, como los de arriba: se recalibran aquí.
+ */
+export const CHAT_HISTORIAL_MAX_MENSAJES = 60;
+export const CHAT_HISTORIAL_MAX_CARACTERES = 200_000;
+/** Un mensaje suelto no puede pasar de esto: se rechaza el turno (413). */
+export const CHAT_MENSAJE_MAX_CARACTERES = 50_000;
+
+function tamanoDelMensaje(m: unknown): number {
+  try {
+    return JSON.stringify(m)?.length ?? 0;
+  } catch {
+    return Number.POSITIVE_INFINITY;
+  }
+}
+
+export type HistorialRecortado<M> =
+  | { ok: true; mensajes: M[]; descartados: number }
+  | { ok: false; motivo: "vacio" | "mensaje_demasiado_grande" };
+
+/**
+ * Los últimos mensajes que caben en los topes, en su orden. El último (el que
+ * acaba de escribir el entrenador) va siempre; si él solo no cabe, el turno se
+ * rechaza. Puro.
+ */
+export function recortarHistorial<M>(
+  mensajes: ReadonlyArray<M>,
+  topes: { maxMensajes?: number; maxCaracteres?: number; maxPorMensaje?: number } = {},
+): HistorialRecortado<M> {
+  const maxMensajes = topes.maxMensajes ?? CHAT_HISTORIAL_MAX_MENSAJES;
+  const maxCaracteres = topes.maxCaracteres ?? CHAT_HISTORIAL_MAX_CARACTERES;
+  const maxPorMensaje = topes.maxPorMensaje ?? CHAT_MENSAJE_MAX_CARACTERES;
+  if (mensajes.length === 0) return { ok: false, motivo: "vacio" };
+
+  const ultimo = mensajes[mensajes.length - 1];
+  const tamUltimo = tamanoDelMensaje(ultimo);
+  if (tamUltimo > maxPorMensaje || tamUltimo > maxCaracteres) {
+    return { ok: false, motivo: "mensaje_demasiado_grande" };
+  }
+
+  const guardados: M[] = [ultimo];
+  let total = tamUltimo;
+  for (let i = mensajes.length - 2; i >= 0 && guardados.length < maxMensajes; i--) {
+    const tam = tamanoDelMensaje(mensajes[i]);
+    if (tam > maxPorMensaje || total + tam > maxCaracteres) break;
+    guardados.push(mensajes[i]);
+    total += tam;
+  }
+  guardados.reverse();
+  return { ok: true, mensajes: guardados, descartados: mensajes.length - guardados.length };
+}
