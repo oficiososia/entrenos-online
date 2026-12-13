@@ -11,6 +11,11 @@
 import "server-only";
 
 import { createClient } from "@/lib/supabase/server";
+import {
+  bloqueDeDatosDelAtleta,
+  limpiarTextoDelAtletaONull,
+  TOPE_NOMBRE_DEL_ATLETA,
+} from "@/lib/ai/datos-del-atleta";
 import { isMissingColumnError } from "@/lib/athletes/test-visibility";
 import { leerPiscinaNatacion } from "@/lib/athletes/piscina-natacion-queries";
 import { materialQueRige } from "@/lib/grupos/material-del-grupo";
@@ -345,13 +350,19 @@ export async function fichaDeportivaParaPrompt(athleteId: string, permiso: Permi
   if (lesiones?.readError) {
     return "Ficha deportiva: NO se han podido leer las lesiones del atleta; pregúntale al entrenador antes de asumir que no tiene ninguna.";
   }
-  const texto = describeFichaForPrompt(
-    lesiones?.rows ?? [],
-    equipment.profile,
-    piscina.estado === "ok" ? piscina.piscina : null,
+  // Lo que teclea el atleta (título y nota de la lesión) entra limpio, en una
+  // línea y recortado, y la ficha entera va DELIMITADA como datos que no se
+  // obedecen (auditoría 13-dic, N2: `lib/ai/datos-del-atleta.ts`).
+  const filas = (lesiones?.rows ?? []).map((r) => ({
+    ...r,
+    title: limpiarTextoDelAtletaONull(r.title, TOPE_NOMBRE_DEL_ATLETA),
+    notes: limpiarTextoDelAtletaONull(r.notes),
+  }));
+  const texto = bloqueDeDatosDelAtleta(
+    describeFichaForPrompt(filas, equipment.profile, piscina.estado === "ok" ? piscina.piscina : null),
   );
   if (!lesiones) return texto ? `${texto}\n- ${AVISO_SIN_SALUD}` : `- ${AVISO_SIN_SALUD}`;
-  return texto || null;
+  return texto;
 }
 
 /** Ficha completa para la página del atleta. Una llamada, tres consultas en paralelo. */

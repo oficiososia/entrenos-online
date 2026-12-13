@@ -40,6 +40,7 @@ import { createClient } from "@/lib/supabase/server";
 import { modelFor } from "@/lib/ai/model-config";
 import { splitDictatedWorkout } from "@/lib/ai/voice-workout-split";
 import { checkRateLimit } from "@/lib/rate-limit";
+import { comprobarCuotaIA, mensajeDeCuotaAgotada } from "@/lib/ai/cuota";
 import { PATRONES_DE_DESCARGA } from "@/lib/periodization/mapa-temporada/descargas";
 import { filaDelEncontrado, type FilaDelPedido } from "@/lib/library/pedido/buscar";
 import { leerPedido, type Pedido } from "@/lib/library/pedido/leer-pedido";
@@ -216,6 +217,9 @@ export async function proponerConIA(input: EntradaDelPedidoEnPantalla): Promise<
   if (!rl.ok) return { ok: false, error: "Demasiadas propuestas seguidas. Espera un minuto." };
   try {
     const supabase = await createClient();
+    // Cuota persistente por entrenador (auditoría 13-dic, M1).
+    const cuota = await comprobarCuotaIA(supabase, user.id);
+    if (!cuota.ok) return { ok: false, error: mensajeDeCuotaAgotada(cuota) };
     const [piscina, t, lesiones] = await Promise.all([
       piscinaGuardada(supabase, p.data),
       tecnicaYBloque(supabase, user.id, p.data),
@@ -262,9 +266,11 @@ const leerSchema = z.object({ texto: z.string().trim().min(1).max(500), discipli
 
 /** La IA traduce la pieza a su notación; el lector decide en la pantalla. */
 export async function leerPedidoConIA(input: z.input<typeof leerSchema>): Promise<Accion<{ notacion: string }>> {
-  await requireCoach();
+  const user = await requireCoach();
   const p = leerSchema.safeParse(input);
   if (!p.success) return { ok: false, error: "Pedido no válido." };
+  const cuota = await comprobarCuotaIA(await createClient(), user.id);
+  if (!cuota.ok) return { ok: false, error: mensajeDeCuotaAgotada(cuota) };
   try {
     const split = await splitDictatedWorkout(p.data.texto, {
       disciplineCode: p.data.disciplina,

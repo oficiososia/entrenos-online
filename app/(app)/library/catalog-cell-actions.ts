@@ -7,7 +7,7 @@
  * togglePeldanoLock). Invalidan la caché de la biblioteca con `updateTag`.
  *
  * Las llaman components/library/catalog-sheet.tsx y cell-levels-screen.tsx
- * (vaciar); también las importa lib/ai/library-write-tools.ts.
+ * (vaciar); también `copiloto-escritura-actions.ts` (el botón de la propuesta del copiloto).
  *
  * ── GUARDAR NO BAJA A OTROS NIVELES (el entrenador, 2026-10-14) ─────────────
  * Hasta esa fecha, guardar en el nivel de referencia disparaba `propagateFamily`

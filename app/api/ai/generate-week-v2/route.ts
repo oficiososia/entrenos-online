@@ -22,6 +22,7 @@ import { generateObjectGuarded } from "@/lib/ai/generate-object-guarded";
 import { modelFor } from "@/lib/ai/model-config";
 import { coachDeLaRuta } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
+import { respuestaSiCuotaAgotada } from "@/lib/ai/cuota";
 import {
   fetchMethodologyAiContextByPeriodizationId,
 } from "@/lib/ai/methodology-context";
@@ -179,6 +180,10 @@ export async function POST(req: Request) {
       { status: 429, headers: { "Retry-After": String(retryAfterSec) } },
     );
   }
+
+  // Cuota PERSISTENTE por entrenador, leída de `ai_usage` (auditoría 13-dic, M1).
+  const cuotaAgotada = await respuestaSiCuotaAgotada(await createClient(), user.id);
+  if (cuotaAgotada) return cuotaAgotada;
 
   let body: unknown;
   try {

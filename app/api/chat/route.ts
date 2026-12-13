@@ -18,6 +18,7 @@ import {
 
 import { coachDeLaRuta } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
+import { respuestaSiCuotaAgotada } from "@/lib/ai/cuota";
 import { chatTools } from "@/lib/ai/tools";
 import { modelFor } from "@/lib/ai/model-config";
 import { buildLibraryAgentPrompt } from "@/lib/ai/library-agent-prompt";
@@ -45,6 +46,7 @@ import {
   condicionesDeParadaDelChat,
   contenidoAGuardar,
   motivoDeCorte,
+  recortarHistorial,
   usoAcumuladoDelTurno,
   type MotivoDeCorte,
 } from "@/lib/ai/chat-presupuesto";
@@ -283,6 +285,10 @@ export async function POST(req: Request) {
     );
   }
 
+  // Cuota PERSISTENTE por entrenador, leída de `ai_usage` (auditoría 13-dic, M1).
+  const cuotaAgotada = await respuestaSiCuotaAgotada(await createClient(), user.id);
+  if (cuotaAgotada) return cuotaAgotada;
+
   let body: ChatRequestBody;
   try {
     body = (await req.json()) as ChatRequestBody;
@@ -293,12 +299,25 @@ export async function POST(req: Request) {
     );
   }
 
-  const { conversationId, messages, libraryContext, planningContext } = body;
-  if (!conversationId || !Array.isArray(messages) || messages.length === 0) {
+  const { conversationId, messages: mensajesDelCliente, libraryContext, planningContext } = body;
+  if (!conversationId || !Array.isArray(mensajesDelCliente) || mensajesDelCliente.length === 0) {
     return NextResponse.json(
       { error: "Datos del chat incompletos." },
       { status: 400 },
     );
+  }
+  // El historial lo manda el cliente: tope de mensajes y de tamaño antes de
+  // que llegue al modelo (auditoría 13-dic, M2; los topes en chat-presupuesto.ts).
+  const recorte = recortarHistorial(mensajesDelCliente);
+  if (!recorte.ok) {
+    return NextResponse.json(
+      { error: "El mensaje es demasiado largo." },
+      { status: 413 },
+    );
+  }
+  const messages = recorte.mensajes;
+  if (recorte.descartados > 0) {
+    logEvent({ event: "chat.historial.recortado", user_id: user.id, status: "ok", descartados: recorte.descartados });
   }
 
   const supabase = await createClient();

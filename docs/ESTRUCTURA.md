@@ -170,9 +170,6 @@ Partes del árbol que hoy **no** cumplen la regla. No son el ejemplo a seguir:
   `microcycle_zone_distribution` (solo la escribe el motor de la Foto). Y la
   Foto aún acepta `horizonte`/`estadosPorMicrociclo`/`onActiveMicrocycleChange`,
   que no le pasa nadie.
-- **`lib/` importa de `app/`** en al menos un sitio:
-  `lib/ai/library-write-tools.ts` importa actions de `app/(app)/library/` y
-  `app/(app)/sessions/`. La dependencia debería ir al revés.
 
 ## Hacia dónde
 

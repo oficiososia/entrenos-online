@@ -128,6 +128,45 @@ describe("coachDeLaRuta (rutas /api)", () => {
 
 const RAIZ = path.resolve(__dirname, "..");
 const PUERTA = /\b(requireCoach|requireCoachPage|getCurrentCoach|coachDeLaRuta)\b/;
+/**
+ * La puerta LLAMADA de verdad (auditoría 13-dic, B4): `await puerta(`. Antes bastaba
+ * con que el nombre apareciera en el trozo, y un comentario lo satisfacía.
+ */
+const LLAMADA_A_LA_PUERTA = /\bawait\s+(requireCoach|requireCoachPage|getCurrentCoach|coachDeLaRuta)\s*\(/;
+
+/**
+ * Quita comentarios (de bloque y de línea) sin tocar las cadenas: lo que queda es
+ * código. Basta para la guardia; no es un analizador de TypeScript.
+ */
+function sinComentarios(src: string): string {
+  let out = "";
+  let i = 0;
+  while (i < src.length) {
+    const c = src[i];
+    const d = src[i + 1];
+    if (c === "/" && d === "*") {
+      const fin = src.indexOf("*/", i + 2);
+      i = fin === -1 ? src.length : fin + 2;
+      out += " ";
+      continue;
+    }
+    if (c === "/" && d === "/") {
+      const fin = src.indexOf("\n", i + 2);
+      i = fin === -1 ? src.length : fin;
+      continue;
+    }
+    if (c === '"' || c === "'" || c === "`") {
+      let j = i + 1;
+      while (j < src.length && src[j] !== c) j += src[j] === "\\" ? 2 : 1;
+      out += src.slice(i, j + 1);
+      i = j + 1;
+      continue;
+    }
+    out += c;
+    i++;
+  }
+  return out;
+}
 
 function ficheros(dir: string, cumple: (f: string) => boolean): string[] {
   const out: string[] = [];
@@ -166,8 +205,8 @@ describe("guardia: ninguna acción ni ruta del entrenador sin puerta de entrenad
       const marcas: Array<[number, string]> = [];
       for (let m = re.exec(src); m; m = re.exec(src)) marcas.push([m.index, m[1] ?? m[2]]);
       marcas.forEach(([i, nombre], k) => {
-        const cuerpo = src.slice(i, k + 1 < marcas.length ? marcas[k + 1][0] : src.length);
-        if (!PUERTA.test(cuerpo)) sinPuerta.push(`${rel(f)} → ${nombre}`);
+        const cuerpo = sinComentarios(src.slice(i, k + 1 < marcas.length ? marcas[k + 1][0] : src.length));
+        if (!LLAMADA_A_LA_PUERTA.test(cuerpo)) sinPuerta.push(`${rel(f)} → ${nombre}`);
       });
     }
     expect(sinPuerta).toEqual([]);
@@ -178,8 +217,17 @@ describe("guardia: ninguna acción ni ruta del entrenador sin puerta de entrenad
     const sinPuerta = rutas
       .map(rel)
       .filter((r) => !RUTAS_CON_SU_AUTENTICACION.some((x) => r.startsWith(x)))
-      .filter((r) => !PUERTA.test(fs.readFileSync(path.join(RAIZ, r), "utf8")));
+      .filter((r) => !LLAMADA_A_LA_PUERTA.test(sinComentarios(fs.readFileSync(path.join(RAIZ, r), "utf8"))));
     expect(sinPuerta).toEqual([]);
+  });
+
+  it("un comentario con el nombre de la puerta NO la satisface (B4)", () => {
+    const evasion = `export async function x() {\n  // requireCoach() aquí no cuenta\n  /* await requireCoach() */\n  return 1;\n}`;
+    expect(PUERTA.test(evasion)).toBe(true);
+    expect(LLAMADA_A_LA_PUERTA.test(sinComentarios(evasion))).toBe(false);
+    expect(LLAMADA_A_LA_PUERTA.test(sinComentarios("export async function y() { await requireCoach(); }"))).toBe(true);
+    // Una URL en una cadena no se come el resto de la línea.
+    expect(sinComentarios('const u = "https://x"; await requireCoach();')).toContain("await requireCoach(");
   });
 
   it("ninguna página de (app) se queda con requireUser", () => {

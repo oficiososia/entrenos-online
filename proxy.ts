@@ -1,8 +1,23 @@
 import { type NextRequest } from "next/server";
 import { updateSession } from "@/lib/supabase/middleware";
+import {
+  CABECERA_NONCE,
+  modoCspScripts,
+  nombreDeLaCabeceraCsp,
+  nonceNuevo,
+  politicaDeScripts,
+} from "@/lib/seguridad/csp-scripts";
 
 export async function proxy(request: NextRequest) {
-  return await updateSession(request);
+  // CSP de scripts con nonce (lib/seguridad/csp-scripts.ts): en la PETICIÓN para
+  // que Next ponga el nonce a sus scripts, y en la respuesta para el navegador.
+  // Report-Only salvo `CSP_SCRIPTS=estricta` (ver la cabecera de ese módulo).
+  const nonce = nonceNuevo();
+  const cabecera = nombreDeLaCabeceraCsp(modoCspScripts());
+  const politica = politicaDeScripts(nonce, { dev: process.env.NODE_ENV === "development" });
+  const respuesta = await updateSession(request, { [CABECERA_NONCE]: nonce, [cabecera]: politica });
+  respuesta.headers.set(cabecera, politica);
+  return respuesta;
 }
 
 export const config = {

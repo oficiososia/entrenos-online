@@ -10,6 +10,7 @@ import { NextResponse } from "next/server";
 
 import { getCurrentCoach, getCurrentUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
+import { respuestaSiCuotaAgotada } from "@/lib/ai/cuota";
 import { transcribeAudio, TranscriptionError } from "@/lib/ai/voice";
 import {
   ALLOWED_AUDIO_MIME_TYPES,
@@ -62,6 +63,10 @@ export async function POST(
       403,
     );
   }
+
+  // Cuota PERSISTENTE por entrenador, leída de `ai_usage` (auditoría 13-dic, M1).
+  const cuotaAgotada = await respuestaSiCuotaAgotada(await createClient(), user.id);
+  if (cuotaAgotada) return cuotaAgotada;
 
   logEvent({
     event: "voice.transcribe.start",

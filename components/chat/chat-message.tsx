@@ -38,6 +38,7 @@ import {
   type ProposalBatchCardData,
 } from "@/components/chat/proposal-batch-card";
 import { EscribirEntrenoCard } from "@/components/chat/escribir-entreno-card";
+import { LibraryWriteProposalCard } from "@/components/chat/library-write-proposal-card";
 import {
   FotoProposalCard,
   type FotoProposalOutput,
@@ -1136,6 +1137,11 @@ function renderToolPart(part: Extract<MessagePart, { type: "tool" }>) {
       // «Créame esto»: el copiloto NO escribe; la tarjeta abre el panel de
       // escribir YA RELLENO y guarda él. Ver `escribir-entreno-card.tsx`.
       return <EscribirEntrenoCard output={part.output} />;
+    case "create_library_piece":
+    case "create_library_session":
+    case "edit_ladder":
+      // Proponen y NO escriben (auditoría 13-dic, N1): guarda el botón de la tarjeta.
+      return <LibraryWriteProposalCard output={part.output} />;
     case "generate_workout_alternative":
     case "raise_workout_volume": {
       // Sin tarjeta dedicada todavía: el shape de éxito cae a GenericToolPart

@@ -20,6 +20,7 @@ import { z } from "zod";
 
 import { coachDeLaRuta } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
+import { respuestaSiCuotaAgotada } from "@/lib/ai/cuota";
 import { mensajeDeFormulario } from "@/lib/errores";
 import { modelFor } from "@/lib/ai/model-config";
 import { recordAiUsage } from "@/lib/ai/usage-recorder";
@@ -147,6 +148,10 @@ export async function POST(req: Request) {
   const puerta = await coachDeLaRuta({ sinSesion: "login" });
   if (puerta.respuesta) return puerta.respuesta;
   const user = puerta.user;
+
+  // Cuota PERSISTENTE por entrenador, leída de `ai_usage` (auditoría 13-dic, M1).
+  const cuotaAgotada = await respuestaSiCuotaAgotada(await createClient(), user.id);
+  if (cuotaAgotada) return cuotaAgotada;
 
   // 2. Parse + validate body
   let body: unknown;
