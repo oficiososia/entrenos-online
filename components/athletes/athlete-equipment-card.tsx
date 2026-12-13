@@ -46,6 +46,8 @@ interface AthleteEquipmentCardProps {
    * lib/grupos/material-del-grupo.ts) y aquí se ve «Del grupo».
    */
   delGrupo?: { nombre: string; material: EquipmentProfile } | null;
+  /** Nombre del grupo cuyo material NO se pudo leer: se dice, no se pinta como «el grupo no tiene nada». */
+  errorDelGrupo?: string | null;
 }
 
 export function AthleteEquipmentCard({
@@ -53,9 +55,15 @@ export function AthleteEquipmentCard({
   profile,
   equipmentAvailable,
   delGrupo = null,
+  errorDelGrupo = null,
 }: AthleteEquipmentCardProps) {
   return (
     <div className="flex flex-col gap-3">
+      {errorDelGrupo ? (
+        <p role="alert" className="text-xs text-destructive">
+          No se pudo leer el material del grupo {errorDelGrupo}.
+        </p>
+      ) : null}
       {equipmentAvailable ? (
         <EquipmentEditor
           profile={profile}
