@@ -11,7 +11,7 @@
  * Contiene lógica propia de composición de la pieza (esquema de estructura y
  * series, texto de la estructura, inserción de sesión y segmentos) que no está
  * en lib/; delega solo en lib/library/piece-detection.
- * La llaman components/library/new-piece-form.tsx y lib/ai/library-write-tools.ts.
+ * La llaman components/library/new-piece-form.tsx y app/(app)/library/copiloto-escritura-actions.ts (el botón de una propuesta del copiloto).
  */
 
 import { revalidatePath, updateTag } from "next/cache";

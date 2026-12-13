@@ -5,7 +5,7 @@
  * atleta (getPeriodizationsForAthlete), crear una sesión con sus segmentos
  * (createSession) y crearla y asignarla a una fecha (createAndAssignSession).
  *
- * Las llaman components/sessions/session-builder.tsx y lib/ai/library-write-tools.ts.
+ * Las llaman components/sessions/session-builder.tsx y app/(app)/library/copiloto-escritura-actions.ts (el botón de una propuesta del copiloto).
  */
 
 import { revalidatePath } from "next/cache"
