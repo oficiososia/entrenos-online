@@ -1424,7 +1424,7 @@ export function Revision({
   ];
 
   return (
-    <div className="flex flex-col gap-4 pb-24 xl:pb-0">
+    <div className="flex flex-col gap-4">
       {generandose ? <EsperarLaVersion /> : null}
       <header className="flex flex-col gap-2">
         <Link href="/competiciones" className="inline-flex min-h-11 items-center self-start text-sm text-muted-foreground hover:text-foreground foco">
@@ -1444,7 +1444,7 @@ export function Revision({
           {datos.versiones.length > 0 ? (
             <select
               aria-label="Versión"
-              className="h-11 rounded-md border border-input bg-background px-2 text-sm foco-campo"
+              className="h-11 rounded-md border border-input bg-background px-2 text-sm foco-campo pointer-coarse:text-base"
               value={v?.n ?? ""}
               onChange={(e) => ir(Number(e.target.value))}
             >
@@ -1492,7 +1492,12 @@ export function Revision({
         </div>
       </div>
 
-      <div className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-background/95 px-4 py-2 backdrop-blur xl:hidden lg:pl-[calc(var(--sidebar-width)+1rem)] lg:riel:pl-[calc(var(--sidebar-rail-width)+1rem)]">
+      {/* La barra de acciones va PEGADA al pie (`sticky`), no flotando
+          (`fixed`): ocupa su propio sitio al final, así que al llegar abajo no
+          tapa nada de la vista previa, y no necesita reservar un `pb-24` que
+          se quedaba corto cuando la barra salía en dos líneas (auditoría
+          13-dic, #9). Fondo opaco y hueco del borde seguro del iPhone. */}
+      <div className="sticky bottom-0 z-30 -mx-4 border-t border-border bg-background px-4 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] sm:-mx-6 sm:px-6 xl:hidden">
         {barra}
       </div>
 
