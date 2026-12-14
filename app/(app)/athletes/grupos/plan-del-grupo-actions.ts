@@ -18,6 +18,7 @@ import { z } from "zod";
 
 import { requireCoach } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
+import { errorSiCuotaAgotada } from "@/lib/ai/cuota";
 import { decisionesPorLesionSchema, type DecisionPorLesion } from "@/lib/athletes/lesiones/por-lesion";
 import type { DecisionDeConflicto } from "@/lib/grupos/aplicar-plan";
 import {
@@ -376,10 +377,12 @@ export async function previsualizarDuplicadoDeHuecosAction(
 export async function revisarDuplicadoConIAAction(
   input: z.input<typeof duplicarSchema>,
 ): Promise<Resultado<RevisionConIA>> {
-  await requireCoach();
+  const user = await requireCoach();
   const p = duplicarSchema.safeParse(input);
   if (!p.success) return { ok: false, error: "Petición no válida." };
   const supabase = await createClient();
+  const cuota = await errorSiCuotaAgotada(supabase, user.id);
+  if (cuota) return { ok: false, error: cuota };
   return revisarDuplicadoConIA(supabase, p.data);
 }
 

@@ -11,6 +11,7 @@ import { z } from "zod";
 
 import { requireCoach } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
+import { errorSiCuotaAgotada } from "@/lib/ai/cuota";
 import {
   alternativasDelHueco,
   deshacerAlternativa,
@@ -39,12 +40,15 @@ export async function alternativasDelHuecoAction(grupoId: string, huecoId: strin
 }
 
 export async function proponerConSwimProAction(grupoId: string, huecoId: string, excluir: string[]): Promise<Resultado<Alternativa>> {
-  await requireCoach();
+  const user = await requireCoach();
   const g = UUID.safeParse(grupoId);
   const h = UUID.safeParse(huecoId);
   const x = z.array(z.string().max(500)).max(30).safeParse(excluir);
   if (!g.success || !h.success || !x.success) return { ok: false, error: "Petición no válida." };
-  return proponerConSwimPro(await createClient(), g.data, h.data, x.data);
+  const supabase = await createClient();
+  const cuota = await errorSiCuotaAgotada(supabase, user.id);
+  if (cuota) return { ok: false, error: cuota };
+  return proponerConSwimPro(supabase, g.data, h.data, x.data);
 }
 
 const elegidaSchema = z.object({

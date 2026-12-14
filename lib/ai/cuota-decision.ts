@@ -38,6 +38,20 @@ export function parametrosDeCuota(env: Record<string, string | undefined> = proc
   };
 }
 
+/**
+ * BANDERA `AI_CUOTA_TODAS` (auditoría ronda 2, R2-M2; decisión del dueño
+ * 14-dic: el cambio de comportamiento lo decide él). Las entradas de IA que
+ * NO tenían cuota antes de la ronda 2 (las de `errorSiCuotaAgotada` y el
+ * relleno de la foto) solo la miran con `AI_CUOTA_TODAS=1` (o true/on/si).
+ * Apagada (por defecto) se comportan como antes. Las que ya la tenían
+ * (`api/chat`, `api/ai/*`, `api/voice/transcribe`, «Pide un entreno») la miran
+ * siempre: no dependen de esta bandera.
+ */
+export function cuotaEnTodasLasEntradas(env: Record<string, string | undefined> = process.env): boolean {
+  const v = (env.AI_CUOTA_TODAS ?? "").trim().toLowerCase();
+  return v === "1" || v === "true" || v === "on" || v === "si" || v === "sí";
+}
+
 export interface DecisionDeCuota {
   ok: boolean;
   gastadoUsd: number;

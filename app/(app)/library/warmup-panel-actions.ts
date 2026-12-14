@@ -28,6 +28,7 @@ import { z } from "zod";
 
 import { requireCoach } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
+import { errorSiCuotaAgotada } from "@/lib/ai/cuota";
 import { cargarReparto } from "@/lib/library/reparto-queries";
 import type { AvisoEncaje } from "@/lib/library/warmup-picker";
 import {
@@ -416,6 +417,9 @@ export async function construirLasTresVariantes(
     bloque.zone_volume_seconds ??
     bloque.target_duration_seconds ??
     null;
+
+  const cuota = await errorSiCuotaAgotada(supabase, user.id);
+  if (cuota) return { ok: false, error: cuota };
 
   try {
     const data = await construirVariantesConAgente(

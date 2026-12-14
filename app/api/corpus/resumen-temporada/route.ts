@@ -17,6 +17,7 @@ import { z } from "zod";
 
 import { coachDeLaRuta } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
+import { errorSiCuotaAgotada } from "@/lib/ai/cuota";
 import { mensajeDeFormulario } from "@/lib/errores";
 import { generarResumenDeTemporada } from "@/lib/corpus/resumen-core";
 
@@ -42,6 +43,11 @@ export async function POST(req: Request) {
   }
 
   const supabase = await createClient();
+  // Cuota PERSISTENTE por entrenador (auditoría ronda 2, R2-M2). Con
+  // `message`, que es lo que pinta la tabla de temporadas pasadas.
+  const cuota = await errorSiCuotaAgotada(supabase, user.id);
+  if (cuota) return Response.json({ error: "cuota", message: cuota }, { status: 429 });
+
   const r = await generarResumenDeTemporada(supabase, {
     temporadaId: parsed.data.temporadaId,
     coachId: user.id,

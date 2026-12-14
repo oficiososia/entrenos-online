@@ -23,6 +23,7 @@ import { z } from "zod";
 
 import { requireCoach } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
+import { errorSiCuotaAgotada } from "@/lib/ai/cuota";
 import {
   entenderCalentamiento,
   type ResultadoEntender,
@@ -125,7 +126,7 @@ export type ModificarPiezaInput = z.input<typeof modificarSchema>;
 export async function entenderCalentamientoDePieza(
   input: EntenderPiezaInput,
 ): Promise<EntenderPiezaResult> {
-  await requireCoach();
+  const user = await requireCoach();
 
   const parsed = entenderSchema.safeParse(input);
   if (!parsed.success) {
@@ -135,6 +136,8 @@ export async function entenderCalentamientoDePieza(
   const supabase = await createClient();
   const { pieza, error } = await cargarPiezaDeCalentamiento(supabase, parsed.data.piece_id);
   if (!pieza) return { ok: false, error: error ?? "No se ha podido leer la pieza." };
+  const cuota = await errorSiCuotaAgotada(supabase, user.id);
+  if (cuota) return { ok: false, error: cuota };
 
   const d = parsed.data;
   try {
@@ -180,7 +183,7 @@ export async function entenderCalentamientoDePieza(
 export async function modificarCalentamientoDePieza(
   input: ModificarPiezaInput,
 ): Promise<ModificarPiezaResult> {
-  await requireCoach();
+  const user = await requireCoach();
 
   const parsed = modificarSchema.safeParse(input);
   if (!parsed.success) {
@@ -191,6 +194,8 @@ export async function modificarCalentamientoDePieza(
   const supabase = await createClient();
   const { pieza, error } = await cargarPiezaDeCalentamiento(supabase, d.piece_id);
   if (!pieza) return { ok: false, error: error ?? "No se ha podido leer la pieza." };
+  const cuota = await errorSiCuotaAgotada(supabase, user.id);
+  if (cuota) return { ok: false, error: cuota };
 
   try {
     if (d.discipline_code !== "natacion") {

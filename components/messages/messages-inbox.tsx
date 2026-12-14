@@ -44,6 +44,7 @@ import {
   postToChannel,
   refreshInbox,
   type ChannelPayload,
+  type DraftReplyResult,
 } from "@/app/(app)/mensajes/actions";
 
 import { BroadcastDialog } from "./broadcast-dialog";
@@ -206,8 +207,8 @@ export function MessagesInbox({ initialEntries, grupos: gruposIniciales = [], gr
     return null;
   }
 
-  async function handleDraft(assignmentId: string | null): Promise<string | null> {
-    if (!selectedId) return null;
+  async function handleDraft(assignmentId: string | null): Promise<DraftReplyResult> {
+    if (!selectedId) return { ok: false, error: "No hemos podido redactar un borrador." };
     return draftReply({ athleteId: selectedId, assignmentId });
   }
 

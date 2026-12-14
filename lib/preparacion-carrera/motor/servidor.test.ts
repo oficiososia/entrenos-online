@@ -429,6 +429,16 @@ describe("el tope de gasto: versiones con IA por informe y día", () => {
     expect(r).toMatchObject({ ok: true, datos: { conIa: false, aviso: expect.stringContaining("tope 2") } });
     expect(redactor).not.toHaveBeenCalled();
   });
+
+  it("con la cuota de IA del entrenador agotada (R2-M2), sale por reglas aunque el informe no llegue a su tope", async () => {
+    const redactor = vi.fn(async () => ({ texto: null, uso: null }));
+    const cuotaDeIaAgotada = vi.fn(async () => true);
+    const { c } = clienteFalso(tablas([conIa(1)]), { [RPC_MOTOR.abrir]: 2, [RPC_MOTOR.guardar]: 2 });
+    const r = await generarVersion(c, "coach", ID, "regenerar", {}, dep({ redactor: () => redactor as never, cuotaDeIaAgotada }));
+    expect(r).toMatchObject({ ok: true, datos: { conIa: false, aviso: expect.stringContaining("tope de uso de la IA") } });
+    expect(cuotaDeIaAgotada).toHaveBeenCalledWith(c, "coach");
+    expect(redactor).not.toHaveBeenCalled();
+  });
 });
 
 describe("el gasto de la IA: si no se puede apuntar, se registra (auditoría 2026-12, 02 M4)", () => {

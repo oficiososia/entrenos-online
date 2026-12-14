@@ -8,6 +8,7 @@
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
+import { errorSiCuotaAgotada } from "@/lib/ai/cuota";
 import { requireCoach, getCurrentProfile } from "@/lib/auth";
 import { chunkLongDocument, chunkNormativeText, prepareNormativeText } from "@/lib/knowledge/chunker";
 import { embedBatch } from "@/lib/knowledge/embedder";
@@ -85,7 +86,7 @@ async function assertCoachOrAdmin() {
 export async function ingestLongDocumentAction(
   input: IngestLongDocumentInput,
 ): Promise<IngestResult> {
-  await requireCoach();
+  const user = await requireCoach();
   await assertCoachOrAdmin();
 
   const {
@@ -129,6 +130,10 @@ export async function ingestLongDocumentAction(
   // coach/admin que el editor corto — ver
   // supabase/migrations/20260723120000_knowledge_methodology_coach_writes_rls.sql.
   const supabase = await createClient();
+  // Cuota de IA (auditoría ronda 2, R2-M2): los embeddings son baratos, pero
+  // un libro entero son muchas tandas. Antes de escribir nada.
+  const cuota = await errorSiCuotaAgotada(supabase, user.id);
+  if (cuota) throw new Error(cuota);
 
   // Idempotencia por título: ¿ya existe un documento con este título exacto?
   const { data: existing, error: lookupError } = await supabase

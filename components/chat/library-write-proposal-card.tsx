@@ -7,6 +7,11 @@
  * devuelven una propuesta (`lib/ai/library-write-propuesta.ts`). Esta tarjeta la
  * enseña y SOLO su botón la guarda (`guardarPropuestaDelCopiloto`). El modelo no
  * puede saltarse el clic.
+ *
+ * Enseña TODO lo que se va a guardar (auditoría ronda 2, R2-B1): también las
+ * notas de la pieza, de la sesión y de cada segmento, que un texto inducido
+ * por el atleta podría colar; y, en `edit_ladder`, que sustituye la escalera
+ * de esa casilla.
  */
 
 import * as React from "react";
@@ -14,7 +19,11 @@ import { Check, Loader2, Save } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
-import { leerSalidaDePropuesta, type PropuestaDeEscritura } from "@/lib/ai/library-write-propuesta";
+import {
+  coordenadaDeEscalera,
+  leerSalidaDePropuesta,
+  type PropuestaDeEscritura,
+} from "@/lib/ai/library-write-propuesta";
 import { guardarPropuestaDelCopiloto } from "@/app/(app)/library/copiloto-escritura-actions";
 
 const TITULO: Record<PropuestaDeEscritura["accion"], string> = {
@@ -25,6 +34,21 @@ const TITULO: Record<PropuestaDeEscritura["accion"], string> = {
 
 function nombre(p: PropuestaDeEscritura): string | null {
   return p.accion === "edit_ladder" ? null : p.datos.name;
+}
+
+/** Las notas de la pieza o de la sesión; vacías, nada. */
+function notas(p: PropuestaDeEscritura): string | null {
+  if (p.accion === "edit_ladder") return null;
+  return p.datos.notes?.trim() || null;
+}
+
+function Notas({ texto, etiqueta }: { texto: string; etiqueta: string }) {
+  return (
+    <p className="whitespace-pre-wrap break-words text-xs text-foreground">
+      <span className="text-muted-foreground">{etiqueta}: </span>
+      {texto}
+    </p>
+  );
 }
 
 export function LibraryWriteProposalCard({ output }: { output: unknown }) {
@@ -54,7 +78,29 @@ export function LibraryWriteProposalCard({ output }: { output: unknown }) {
     <div className="flex flex-col gap-2 rounded-md border bg-card px-3 py-2.5 text-sm" data-testid="propuesta-escritura">
       <p className="text-xs font-medium text-muted-foreground">{TITULO[propuesta.accion]}</p>
       {nombre(propuesta) ? <p className="font-medium text-foreground">{nombre(propuesta)}</p> : null}
-      <code className="whitespace-pre-wrap break-words font-mono text-xs leading-snug text-foreground">{resumen}</code>
+      {propuesta.accion !== "create_library_session" ? (
+        <code className="whitespace-pre-wrap break-words font-mono text-xs leading-snug text-foreground">{resumen}</code>
+      ) : null}
+      {notas(propuesta) ? <Notas etiqueta="Notas" texto={notas(propuesta)!} /> : null}
+      {propuesta.accion === "create_library_session" ? (
+        <ol className="flex flex-col gap-0.5 text-xs" data-testid="propuesta-segmentos">
+          {propuesta.datos.segments.map((seg, i) => (
+            <li key={i} className="flex flex-col">
+              <span className="whitespace-pre-wrap break-words font-mono text-foreground">
+                {i + 1}. {seg.segment_kind}:{" "}
+                {seg.workout_id != null ? `#${seg.workout_id}` : seg.custom_description?.trim() || "(vacío)"}
+                {seg.duration_seconds != null ? ` · ${Math.round(seg.duration_seconds / 60)}'` : ""}
+              </span>
+              {seg.notes?.trim() ? <Notas etiqueta="Notas" texto={seg.notes.trim()} /> : null}
+            </li>
+          ))}
+        </ol>
+      ) : null}
+      {propuesta.accion === "edit_ladder" ? (
+        <p className="text-xs font-medium text-amber-700 dark:text-amber-400" data-testid="propuesta-sustituye">
+          Sustituye la escalera de {coordenadaDeEscalera(propuesta.datos)}.
+        </p>
+      ) : null}
       {propuesta.accion === "edit_ladder" ? (
         <ol className="flex flex-col gap-0.5 font-mono text-xs text-foreground">
           {propuesta.datos.peldanos.map((p) => (

@@ -12,8 +12,9 @@
  *  - `bloqueDeDatosDelAtleta`: lo envuelve en `<datos_del_atleta>` con la
  *    advertencia de que son DATOS y no se obedecen.
  *
- * Puro. Lo usan `lib/athletes/injuries-queries.ts` (`fichaDeportivaParaPrompt`)
- * y `lib/ai/tools.ts` (`get_athlete_profile`, `list_athletes`).
+ * Puro. Lo usan `lib/athletes/injuries-queries.ts` (`fichaDeportivaParaPrompt`),
+ * `lib/ai/tools.ts` (`get_athlete_profile`, `list_athletes`) y el borrador de
+ * respuesta (`lib/ai/messages/draft.ts`: el hilo, la nota y el nombre).
  */
 
 export const ETIQUETA_DATOS_DEL_ATLETA = "datos_del_atleta";

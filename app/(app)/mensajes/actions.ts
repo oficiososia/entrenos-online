@@ -20,6 +20,7 @@ import { z } from "zod";
 import { requireCoach } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { draftCoachReply } from "@/lib/ai/messages/draft";
+import { errorSiCuotaAgotada } from "@/lib/ai/cuota";
 import {
   fetchCitableAssignments,
   fetchCitedAssignments,
@@ -209,18 +210,22 @@ export async function refreshInbox(): Promise<InboxEntry[]> {
  * Devuelve el texto para que el compositor lo rellene — NUNCA lo envía. El
  * coach lee y edita antes de que salga con su nombre.
  *
- * `null` ante cualquier fallo (modelo caído, atleta sin permiso, respuesta
- * vacía): el compositor lo dice y el coach escribe a mano, que es exactamente
- * lo que hacía antes de esta función.
+ * `ok: false` ante cualquier fallo (modelo caído, atleta sin permiso, respuesta
+ * vacía, cuota de IA agotada): el compositor lo dice y el coach escribe a mano,
+ * que es exactamente lo que hacía antes de esta función.
  */
+export type DraftReplyResult = { ok: true; text: string } | { ok: false; error: string };
+
+const SIN_BORRADOR = "No hemos podido redactar un borrador.";
+
 export async function draftReply(input: {
   athleteId: string;
   assignmentId: string | null;
-}): Promise<string | null> {
-  await requireCoach();
+}): Promise<DraftReplyResult> {
+  const user = await requireCoach();
 
   const athleteCheck = uuidSchema.safeParse(input.athleteId);
-  if (!athleteCheck.success) return null;
+  if (!athleteCheck.success) return { ok: false, error: SIN_BORRADOR };
 
   const supabase = await createClient();
 
@@ -231,10 +236,10 @@ export async function draftReply(input: {
     .select("first_name, last_name")
     .eq("id", athleteCheck.data)
     .maybeSingle();
-  if (!athlete) return null;
+  if (!athlete) return { ok: false, error: SIN_BORRADOR };
 
   const messages = await fetchFullChannel(supabase, athleteCheck.data);
-  if (messages === null) return null;
+  if (messages === null) return { ok: false, error: SIN_BORRADOR };
 
   let citation: CitedAssignment | null = null;
   if (input.assignmentId && uuidSchema.safeParse(input.assignmentId).success) {
@@ -242,17 +247,21 @@ export async function draftReply(input: {
     citation = cited.get(input.assignmentId) ?? null;
   }
 
+  const cuota = await errorSiCuotaAgotada(supabase, user.id);
+  if (cuota) return { ok: false, error: cuota };
+
   try {
-    return await draftCoachReply(supabase, {
+    const text = await draftCoachReply(supabase, {
       athleteId: athleteCheck.data,
       athleteName:
         `${athlete.first_name ?? ""} ${athlete.last_name ?? ""}`.trim() || "el atleta",
       messages,
       citation,
     });
+    return text ? { ok: true, text } : { ok: false, error: SIN_BORRADOR };
   } catch (error) {
     console.error("[draftReply]", error);
-    return null;
+    return { ok: false, error: SIN_BORRADOR };
   }
 }
 

@@ -15,6 +15,7 @@
 
 import { requireCoach } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
+import { errorSiCuotaAgotada } from "@/lib/ai/cuota";
 import type { Json } from "@/lib/database.types";
 import { isValidStructure, type WorkoutStructure } from "@/lib/workouts/structure";
 import { parseWorkoutDescription } from "@/lib/workouts/parser";
@@ -37,7 +38,7 @@ export type ActionResult<T = void> =
 export async function reviewWorkoutWithExpert(
   workoutId: number,
 ): Promise<ActionResult<{ review: ExpertReviewResult; baseHash: string }>> {
-  await requireCoach();
+  const user = await requireCoach();
 
   if (!Number.isFinite(workoutId) || workoutId <= 0) {
     return { ok: false, error: "ID de entreno no válido." };
@@ -127,6 +128,9 @@ export async function reviewWorkoutWithExpert(
     description: w.description,
     structure_status: w.structure_status,
   });
+
+  const cuota = await errorSiCuotaAgotada(supabase, user.id);
+  if (cuota) return { ok: false, error: cuota };
 
   try {
     const result = await reviewSwimSession(session, ctx);
