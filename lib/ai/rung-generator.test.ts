@@ -21,7 +21,9 @@ import { describe, it, expect, vi, beforeEach } from "vitest"
 import type { SupabaseClient } from "@supabase/supabase-js"
 
 const generateObjectMock = vi.fn()
-vi.mock("ai", () => ({
+vi.mock("ai", async (importOriginal) => ({
+  // El resto del AI SDK real: `model-config` envuelve los modelos de Claude con `wrapLanguageModel`.
+  ...(await importOriginal<typeof import("ai")>()),
   generateObject: (...args: unknown[]) => generateObjectMock(...args),
 }))
 vi.mock("@ai-sdk/openai", () => ({ openai: () => ({}) }))

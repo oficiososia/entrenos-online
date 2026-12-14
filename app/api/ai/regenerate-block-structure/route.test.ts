@@ -45,7 +45,9 @@ vi.mock("@/lib/library/find-similar-blocks", () => ({
 }));
 
 const generateObjectMock = vi.fn();
-vi.mock("ai", () => ({
+vi.mock("ai", async (importOriginal) => ({
+  // El resto del AI SDK real: `model-config` envuelve los modelos de Claude con `wrapLanguageModel`.
+  ...(await importOriginal<typeof import("ai")>()),
   generateObject: (...args: unknown[]) => generateObjectMock(...args),
 }));
 
