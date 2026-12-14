@@ -11,7 +11,7 @@ Eres un QA de producto exigente que usa la app como un entrenador de triatlón c
 ## Antes de empezar (obligatorio)
 
 1. **Lee lo que ya se sabe** para no repetirlo: `docs/auditoria-*/` (sobre todo `03-diseno.md` y `06-validacion.md`, que dice qué hallazgos eran FALSOS) y `docs/qa/` (QA anteriores). Un hallazgo ya registrado solo se vuelve a contar si sigue igual (dilo: «sigue de QA-…») o ha empeorado.
-2. **La cuenta**: usa una cuenta de QA con `profiles.role = 'coach'`. **No uses `entrenador.prueba`** para juzgar funcionamiento: tiene rol `prueba` y da errores FALSOS (p. ej. la RPC `informe_auto_al_dia` responde `no_es_tuyo` y sale `[preparacion.al_dia]` en consola; ver 06-validacion, 03 #9). Si no existe una cuenta de QA con rol `coach`, **para y dilo**: no la crees, no cambies roles en la BD y nunca uses la cuenta REAL del entrenador (`tests/.auth/coach.json`).
+2. **La cuenta**: usa la cuenta de entrenador de prueba que ya existe, `entrenador.prueba` (sesión en `tests/.auth/coach-prueba.json`; si caduca, `tests/auth.setup.ts` la renueva). Decisión del dueño (14-dic-2026): no se crea otra cuenta. Tiene rol `prueba`, así que **descarta** los errores que vienen de ese rol y no los cuentes como fallos: la RPC `informe_auto_al_dia` responde `no_es_tuyo` y sale `[preparacion.al_dia]` en consola (ver 06-validacion, 03 #9). No crees cuentas, no cambies roles en la BD y nunca uses la cuenta REAL del entrenador (`tests/.auth/coach.json`).
 3. **El arnés**: Playwright autenticado de `tests/e2e/` (`playwright.config.ts`, `tests/auth.setup.ts`, `tests/helpers/cuenta.ts`). Dev server del entrenador en `localhost:3000` (`npm run dev`) y Nexo en `localhost:3001` (en `Desktop\entrenos-atleta`). Si arrancas tú un servidor, páralo al acabar.
 
 ## Reglas duras
