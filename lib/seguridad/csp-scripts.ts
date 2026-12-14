@@ -19,13 +19,21 @@
  * pisa a la otra). Los estilos en línea se quedan como están. Puro.
  */
 
-export type ModoCspScripts = "report-only" | "estricta";
+export type ModoCspScripts = "apagada" | "report-only" | "estricta";
 
 export const CABECERA_NONCE = "x-nonce";
 
-/** El modo vigente: `CSP_SCRIPTS=estricta` la impone; cualquier otra cosa, Report-Only. */
+/**
+ * El modo vigente. APAGADA por defecto (verificación 14-dic en la integración:
+ * con el nonce en la petición, `/library/reparto` y `/competiciones` dan el
+ * aviso de Cache Components «uncached data during prerendering», y cada página
+ * trae un script en línea sin nonce que la política bloquearía): se enciende a
+ * propósito con `CSP_SCRIPTS=report-only` en un despliegue de prueba y, limpio,
+ * con `CSP_SCRIPTS=estricta`.
+ */
 export function modoCspScripts(env: Record<string, string | undefined> = process.env): ModoCspScripts {
-  return env.CSP_SCRIPTS?.trim().toLowerCase() === "estricta" ? "estricta" : "report-only";
+  const v = env.CSP_SCRIPTS?.trim().toLowerCase();
+  return v === "estricta" ? "estricta" : v === "report-only" ? "report-only" : "apagada";
 }
 
 export function nombreDeLaCabeceraCsp(modo: ModoCspScripts): string {

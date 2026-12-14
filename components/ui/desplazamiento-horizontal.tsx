@@ -104,7 +104,9 @@ export function DesplazamientoHorizontal({
   };
 
   return (
-    <div className={cn("relative min-w-0", className)}>
+    // overflow-x-clip: el área táctil de 44 px de la flecha (`touch-target`) sobresale
+    // 6 px por la derecha y, sin recortar, ensanchaba la página a 375 (14-dic).
+    <div className={cn("relative min-w-0 overflow-x-clip", className)}>
       <div ref={carril} className={cn("overflow-x-auto", claseDelCarril)} style={mascaraDeLados(lados)}>
         {children}
       </div>
