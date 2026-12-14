@@ -94,13 +94,22 @@ export function EditorDeHoras({
     max_weekly_hours: referencia != null ? `Sugerido: ${round1(referencia * 1.3)}` : "Sin fijar",
   };
   return (
-    <div className={cn("flex flex-col gap-2", className)}>
-      <div className="grid grid-cols-3 items-end gap-x-3 gap-y-2">
+    <div className={cn("@container flex flex-col gap-2", className)}>
+      {/* Tres columnas solo si caben: en una caja estrecha (la ficha a 375)
+          el «Sugerido: …» de Mínimo/Máximo se cortaba en «Sugerido: (» (QA
+          14-dic #10). Ahí, el objetivo arriba y Mínimo/Máximo debajo. */}
+      <div className="grid grid-cols-2 items-end gap-x-3 gap-y-2 @md:grid-cols-3">
         {CAMPOS_DE_HORAS.map((campo) => {
           const id = `${idBase}-${campo}`;
           const etiqueta = ETIQUETAS_DE_HORAS[campo];
           return (
-            <div key={campo} className="flex min-w-0 flex-col gap-1">
+            <div
+              key={campo}
+              className={cn(
+                "flex min-w-0 flex-col gap-1",
+                campo === "weekly_hours_target" && "col-span-2 @md:col-span-1",
+              )}
+            >
               {cabecera ? (
                 cabecera(campo, etiqueta, id)
               ) : (

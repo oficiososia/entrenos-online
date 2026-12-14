@@ -111,7 +111,10 @@ export function AthletePhotoUploader({
   return (
     // En el móvil, rejilla: el avatar a la izquierda del nombre y los botones
     // debajo del nombre (antes el `flex-wrap` subía el avatar encima, QA ENT-20).
-    <div className="grid min-w-0 flex-1 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2.5 gap-y-1 sm:flex sm:flex-wrap">
+    // Con el dedo, 12 px entre filas: el último renglón del nombre puede ser el
+    // enlace del grupo (44 px) y con 4 el área de «Subir foto» (24 px de alto,
+    // 44 de toque) le pisaba el borde inferior (QA 14-dic #10).
+    <div className="grid min-w-0 flex-1 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2.5 gap-y-1 pointer-coarse:gap-y-3 sm:flex sm:flex-wrap">
       <div className="relative row-span-2 shrink-0">
         <AthleteAvatar
           firstName={firstName}
