@@ -44,6 +44,7 @@ import { updateMicrocycleTargetTss } from "@/app/(app)/periodization/actions";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { DayCell, MarcoDelDia } from "./day-cell";
+import { DesplazamientoHorizontal } from "@/components/ui/desplazamiento-horizontal";
 import { CsvExportButton, ZwoExportButton } from "@/components/export/export-buttons";
 import { PublishWeekButton } from "@/components/publish/publish-week-button";
 import { BotonCopiar, textoDeAsignaciones } from "@/components/publish/copiar-para-tp";
@@ -207,10 +208,18 @@ const DIAS_CABECERA = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"] as con
  * En táctil el margen sube a 16 px: el área de 44 px (`touch-target`) de los
  * botones del domingo sobresalía ~13 px y dejaba 3 px de scroll lateral en el
  * iPad vertical, sin nada que ver.
+ *
+ * El carril es `DesplazamientoHorizontal` con flechas: a 375 la semana no cabe
+ * y, cortada a ras de borde, nada decía que hubiera más días (QA 14-dic #3).
  */
 export function SemanasConCabecera({ children }: { children: React.ReactNode }) {
   return (
-    <div className="relative -mx-1 overflow-x-auto px-1 pb-1 pointer-coarse:-mx-4 pointer-coarse:px-4">
+    <DesplazamientoHorizontal
+      flechas
+      etiquetaFlechas="días"
+      className="-mx-1 pointer-coarse:-mx-4"
+      claseDelCarril="relative px-1 pb-1 pointer-coarse:px-4"
+    >
       <div className={cn("flex flex-col gap-2", ANCHO_MINIMO_SEMANAS)}>
         <div className={cn(COLUMNAS_SEMANA, "sticky top-0 z-[1]")} aria-hidden="true">
           <span className="px-2 text-xs font-semibold text-muted-foreground">
@@ -227,7 +236,7 @@ export function SemanasConCabecera({ children }: { children: React.ReactNode }) 
         </div>
         {children}
       </div>
-    </div>
+    </DesplazamientoHorizontal>
   );
 }
 
