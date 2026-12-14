@@ -45,9 +45,14 @@ import {
   factorNivelCalentamiento,
 } from "@/lib/library/warmup-doctrine";
 
-const MODELO = process.env.WARMUP_MODEL ?? "gpt-5.6-terra";
+// `WARMUP_MODEL=produccion`: el modelo de la tarea en producción (`modelFor`, Claude desde el 14-dic).
+const MODELO_PEDIDO = process.env.WARMUP_MODEL ?? "gpt-5.6-terra";
+const MODELO: string | undefined = MODELO_PEDIDO === "produccion" ? undefined : MODELO_PEDIDO;
 /** El coach. El gasto se le imputa a él porque es su catálogo. */
 const COACH = "9388b85d-83e4-49c9-8627-af64c789cb37";
+// `WARMUP_SIN_USAGE=1`: no apunta el coste en `ai_usage` a nombre del entrenador (la base es la de
+// producción); el coste lo mide entonces quien envuelve el arnés (`claude-con-contador.ts`).
+const USAGE_USER: string | undefined = process.env.WARMUP_SIN_USAGE ? undefined : COACH;
 const RUN_ID =
   process.env.WARMUP_RUN_ID ?? `cal-agente-${Math.floor(Math.random() * 90000) + 10000}`;
 // Informe GENERADO: cada pasada lo rehace entero. Va a `reports/` (no se
@@ -386,7 +391,7 @@ async function main() {
     return;
   }
 
-  console.log(`run_id=${RUN_ID} · modelo=${MODELO}`);
+  console.log(`run_id=${RUN_ID} · modelo=${MODELO ?? "produccion"}`);
   const secciones: string[] = [];
   let nLecturas = 0;
   let nModificaciones = 0;
@@ -414,7 +419,7 @@ async function main() {
       },
       {
         modelId: MODELO,
-        usageUserId: COACH,
+        usageUserId: USAGE_USER,
         usageMetadata: { run_id: RUN_ID, caso: caso.clave, fase: "entender" },
         usageTool: "eval_calentamiento_agente",
       },
@@ -447,7 +452,7 @@ async function main() {
         },
         {
           modelId: MODELO,
-          usageUserId: COACH,
+          usageUserId: USAGE_USER,
           usageMetadata: { run_id: RUN_ID, caso: caso.clave, fase: "modificar", instruccion: mod.clave },
           usageTool: "eval_calentamiento_agente",
         },
@@ -478,7 +483,7 @@ async function main() {
   const cabecera = [
     "# El AGENTE de calentamientos — leído y modificado en vivo, sobre tus piezas",
     "",
-    `Modelo **${MODELO}** · \`run_id=${RUN_ID}\` · ${filas.length} llamadas · **$${total.toFixed(4)}**`,
+    `Modelo **${MODELO ?? "produccion"}** · \`run_id=${RUN_ID}\` · ${filas.length} llamadas · **$${total.toFixed(4)}**`,
     "",
     `> *"El calentamiento no puede tener el mismo parser que el resto, sobre todo la natación: tiene que hacerlo un agente tipo swim-pro que entienda todo en su conjunto y después lo modifique."* — tú, 2026-08-16`,
     "",

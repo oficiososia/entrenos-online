@@ -2247,7 +2247,7 @@ function leyDuraParaElChat(res: { control: ControlDeLeyDura | null; intentos: nu
  * obtener una variación/modificación coherente. Comparte la mecánica entre
  * generate_variation (cambio temático) y modify_workout (instrucción libre).
  */
-async function structureFromModel(opts: {
+export async function structureFromModel(opts: {
   base: WorkoutStructure;
   discipline: DisciplineCode | null;
   zone: string | null;
@@ -3872,7 +3872,7 @@ const periodObjectiveDisciplineEnum = z.enum(["swim", "bike", "run"]);
  * aplica ningun tope de HIT/semana aqui (eso se hace al ACEPTAR, cuando se
  * conoce el % base real de la semana — ver preview en set_period_objective).
  */
-async function interpretPeriodObjective(opts: {
+export async function interpretPeriodObjective(opts: {
   discipline: "swim" | "bike" | "run";
   freeText: string;
   methodologyName: string | null;
