@@ -98,7 +98,7 @@ export function PicosDeRitmo({
         delta={fmtDeltaRitmo}
       />
 
-      <Table className="text-xs">
+      <Table className="text-xs" aria-label="Picos de ritmo de carrera">
         <TableHeader>
           <TableRow>
             <TableHead className="h-8 w-20" />

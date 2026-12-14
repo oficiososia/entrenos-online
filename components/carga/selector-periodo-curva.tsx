@@ -24,13 +24,14 @@ import {
  * recargar) con desde–hasta. «Comparar» quita o pone el periodo anterior; en
  * «todo» no aparece.
  *
- * Táctil: `touch-target` lleva cada diana a 44 px con el dedo sin cambiar el
- * escritorio. Lo pinta `app/(app)/athletes/[id]/carga/page.tsx`, al
+ * Táctil: el `overflow-hidden` del grupo (las esquinas redondeadas) recorta el
+ * área ampliada de `touch-target`, así que con el dedo cada segmento mide 44 px
+ * de alto de verdad (`pointer-coarse:h-11`, QA 14-dic #8); el escritorio no cambia. Lo pinta `app/(app)/athletes/[id]/carga/page.tsx`, al
  * principio de la pestaña.
  */
 
 const SEGMENTO =
-  "touch-target inline-flex h-8 items-center px-2.5 text-xs font-medium whitespace-nowrap outline-none transition-colors foco focus-visible:ring-inset ";
+  "touch-target inline-flex h-8 items-center justify-center pointer-coarse:h-11 pointer-coarse:min-w-11 px-2.5 text-xs font-medium whitespace-nowrap outline-none transition-colors foco focus-visible:ring-inset ";
 
 export function SelectorPeriodoCurva({
   base,

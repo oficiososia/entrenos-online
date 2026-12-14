@@ -1,6 +1,7 @@
 import Link from "next/link";
 
 import { cn } from "@/lib/utils";
+import { RegionDesplazable } from "@/components/ui/desplazamiento-horizontal";
 import { TextoDeEnlacePendiente } from "@/components/carga/enlace-pendiente";
 import {
   BLOCK_START_CLS,
@@ -53,7 +54,7 @@ import {
  */
 
 const SEGMENTO =
-  "touch-target inline-flex h-8 items-center px-3 text-xs font-medium whitespace-nowrap outline-none transition-colors foco focus-visible:ring-inset ";
+  "touch-target inline-flex h-8 items-center justify-center pointer-coarse:h-11 pointer-coarse:min-w-11 px-3 text-xs font-medium whitespace-nowrap outline-none transition-colors foco focus-visible:ring-inset ";
 
 /** El conmutador Semanas | Meses: dos enlaces al mismo periodo. */
 export function ConmutadorDeAgrupacion({
@@ -361,7 +362,7 @@ export function TablaVolumenes({ lectura, lesiones }: { lectura: LecturaDeVolume
       {tabla.filas.length === 0 ? (
         <p className={cn("text-sm", EMPTY_CELL_CLS)}>Sin actividades en este periodo.</p>
       ) : (
-        <div className="overflow-x-auto rounded-md border border-border" data-testid="tabla-volumenes">
+        <RegionDesplazable etiqueta="Volúmenes" className="rounded-md border border-border" data-testid="tabla-volumenes">
           <table className="w-max min-w-full border-collapse text-xs">
             <thead>
               <tr>
@@ -441,7 +442,7 @@ export function TablaVolumenes({ lectura, lesiones }: { lectura: LecturaDeVolume
               ) : null}
             </tfoot>
           </table>
-        </div>
+        </RegionDesplazable>
       )}
     </div>
   );
