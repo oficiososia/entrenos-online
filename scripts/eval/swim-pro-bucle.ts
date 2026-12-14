@@ -37,6 +37,9 @@
  * `shims/server-only-stub.cjs`, que se importa el primero; también vale con
  * NODE_OPTIONS=--require=./scripts/eval/shims/server-only-stub.cjs).
  * Opciones: --sin-ia (solo las reales y el barajado, para probar el arnés).
+ *   --solo-alternativas[=N] (mejoras IA, 14-dic): solo «Otra con swim-pro», N
+ *   pasadas de las 4 (def. 1); cuenta cuántas pasan sus reglas, intentos,
+ *   latencia y coste, y deja `_bucle/alternativas-<vuelta>.json` (no la ronda).
  */
 
 import "./shims/server-only-stub.cjs";
@@ -252,6 +255,8 @@ async function main() {
   const vuelta = Number(process.argv.find((a) => a.startsWith("--vuelta="))?.slice("--vuelta=".length));
   if (!Number.isInteger(vuelta) || vuelta < 1) throw new Error("Falta --vuelta=N (entero ≥ 1)");
   const sinIa = process.argv.includes("--sin-ia");
+  const argAlt = process.argv.find((a) => a.startsWith("--solo-alternativas"));
+  const pasadasAlt = argAlt ? Math.max(1, Number(argAlt.split("=")[1] ?? 1) || 1) : 0;
   mkdirSync(SALIDA, { recursive: true });
 
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -291,7 +296,7 @@ async function main() {
     });
   }
 
-  if (!sinIa) {
+  if (!sinIa && !pasadasAlt) {
     // 2a. «Pide un entreno»: generateSwimSession con los parámetros de swim-tools.ts.
     // Como una semana de verdad: cada sesión evita la forma de principal de las
     // anteriores (`formasDeUnaTanda`, backlog P2 de la vuelta 2), aunque se
@@ -354,6 +359,8 @@ async function main() {
       sesiones.push({ contexto: g.c, texto: g.texto, origen: "generada", ruta: `lib/ai/swim-generator.ts generateSwimSession · ${g.c.zona} N${g.c.nivel} ${g.c.metrosObjetivo} m p${g.c.piscina}`, detalle: g.detalle });
     }
 
+  }
+  if (!sinIa) {
     // 2b. «Otra con swim-pro»: el contexto de proponerConSwimPro, a mano porque los originales Z4/Z6 no son huecos.
     const [repertorio, tecnicas] = await Promise.all([
       repertorioDelGrupo(sb as unknown as SupabaseLike, GRUPO_ADARRAGA, new Set(["natacion"]), SEMANA_DEL_PLAN),
@@ -363,7 +370,9 @@ async function main() {
     const repertorioSinLasReales = repertorio.filter((x) => !textosReales.has(normalizar(x.texto)));
     const foco = tecnicas.delGrupoEn(SEMANA_DEL_PLAN)?.carencias ?? [];
 
-    const alternativas = await enTandas(MATRIZ_ALTERNATIVAS, CONCURRENCIA, async (c) => {
+    const matriz = pasadasAlt ? Array.from({ length: pasadasAlt }, () => MATRIZ_ALTERNATIVAS).flat() : MATRIZ_ALTERNATIVAS;
+    const alternativas = await enTandas(matriz, CONCURRENCIA, async (c) => {
+      const t0 = Date.now();
       let original: string | null = null;
       let deDonde = "";
       if (c.hueco) {
@@ -388,15 +397,37 @@ async function main() {
         evitar: [],
         foco,
       });
-      if (!r.ok) return { ok: false as const, c, error: r.error, deDonde };
+      const ms = Date.now() - t0;
+      if (!r.ok) return { ok: false as const, c, error: r.error, deDonde, ms };
       return {
         ok: true as const,
+        ms,
         c: { ...c, metrosObjetivo: Math.round(funcion.metros) },
         texto: enSuNotacionYa(r.data.texto).texto,
         deDonde,
         detalle: { original, ejemplos: ejemplos.length, intentos: r.data.intentos, rechazos: r.data.rechazos, arreglos: r.data.arreglos, objetivo: r.data.objetivo, costeUsd: r.data.costeUsd, foco },
       };
     });
+    if (pasadasAlt) {
+      const filas = alternativas.map((a) => ({
+        zona: a.c.zona,
+        ok: a.ok,
+        ms: "ms" in a ? a.ms : null,
+        intentos: a.ok ? a.detalle.intentos : null,
+        arreglos: a.ok ? a.detalle.arreglos : null,
+        rechazos: a.ok ? a.detalle.rechazos : null,
+        error: a.ok ? null : a.error,
+        texto: a.ok ? a.texto : null,
+      }));
+      const ms = filas.flatMap((f) => (f.ms != null ? [f.ms] : [])).sort((x, y) => x - y);
+      const q = (p: number) => ms[Math.min(ms.length - 1, Math.floor((p / 100) * ms.length))] ?? null;
+      const porZona = Object.fromEntries(MATRIZ_ALTERNATIVAS.map((m) => [m.zona, `${filas.filter((f) => f.zona === m.zona && f.ok).length}/${pasadasAlt}`]));
+      const resumen = { pasan: `${filas.filter((f) => f.ok).length}/${filas.length}`, porZona, p50ms: q(50), p95ms: q(95), maxms: ms.at(-1) ?? null };
+      console.log(resumen);
+      for (const f of filas) console.log(`${f.ok ? "PASA" : "NO  "} ${f.zona} ${f.ms} ms ${f.ok ? `intentos ${f.intentos}${f.arreglos?.length ? ` arreglos ${f.arreglos.join("|")}` : ""}` : f.error}`);
+      writeFileSync(path.join(SALIDA, `alternativas-${vuelta}.json`), JSON.stringify({ resumen, filas }, null, 2));
+      return;
+    }
     for (const a of alternativas) {
       const etiqueta = `escribirYComprobar ${a.c.zona} N${a.c.nivel} ${a.c.metrosObjetivo} m`;
       if (!a.ok) {

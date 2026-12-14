@@ -7,6 +7,7 @@ import {
   conZonaEnElCalentamiento,
   sueltosFueraDeSuGramatica,
   densidadQueNoSeConserva,
+  desgloseDeMetros,
   formasConSuDensidad,
   materialDeSuNado,
   escalarEnSuNotacion,
@@ -43,6 +44,18 @@ describe("medirEnSuNotacion — línea a línea, con sus secciones", () => {
   });
   it("su «6x100/15\" 50PROG 1-3 / 50Z1» se mide desde el 26-oct (la barra entre trozos)", () => {
     expect(medirEnSuNotacion(LUNES_26, "Z1")).toMatchObject({ metros: 2600, sinMedir: [] });
+  });
+});
+
+describe("desgloseDeMetros — la cuenta del lector para el reintento de swim-pro", () => {
+  it("línea a línea, con la sección «2x» contada doble, y lo que falta", () => {
+    const d = desgloseDeMetros(JUEVES_26, 3300);
+    expect(d).toContain("«2x200/20\" pa tubo» = 400 m");
+    expect(d).toContain("«4x25/20\" AL OND SUB» = 100 m ×2 = 200 m");
+    expect(d).toMatch(/Total 3100 m y tiene que ser 3300 m: faltan 200 m$/);
+  });
+  it("lo que sobra, y una línea que no se lee", () => {
+    expect(desgloseDeMetros(`400 Z1\nhola\n200 Z1`, 500)).toBe("«400 Z1» = 400 m; «hola» = no se lee; «200 Z1» = 200 m. Total 600 m y tiene que ser 500 m: sobran 100 m");
   });
 });
 
