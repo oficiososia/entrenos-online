@@ -127,7 +127,7 @@ async function CabeceraDeLaFicha({ params }: { params: Promise<{ id: string }> }
                 <span>{athlete.is_active ? "Activo" : "Inactivo"}</span>
                 {modalityLabel ? <span>· {modalityLabel}</span> : null}
                 {grupo ? (
-                  <Link href={`/athletes/grupos/${grupo.id}`} title="Ficha del grupo" className="inline-flex items-center gap-1.5">
+                  <Link href={`/athletes/grupos/${grupo.id}`} title="Ficha del grupo" className="touch-target inline-flex items-center gap-1.5">
                     <span aria-hidden="true">·</span>
                     <GrupoChip nombre={grupo.nombre} color={grupo.color} />
                   </Link>

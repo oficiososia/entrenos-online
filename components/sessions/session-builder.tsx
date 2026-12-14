@@ -484,7 +484,7 @@ export function SessionBuilder({
               </fieldset>
 
               <div className="flex flex-col gap-1">
-                <span className="text-xs font-medium text-muted-foreground">
+                <span id="nivel-de-la-sesion" className="text-xs font-medium text-muted-foreground">
                   Nivel
                 </span>
                 <Select
@@ -498,7 +498,7 @@ export function SessionBuilder({
                     setLevelN(Number.isFinite(n) ? n : null)
                   }}
                 >
-                  <SelectTrigger size="sm" className="h-7 min-w-24 text-[11px]">
+                  <SelectTrigger size="sm" aria-labelledby="nivel-de-la-sesion" className="h-7 min-w-24 text-[11px]">
                     <SelectValue placeholder="—" />
                   </SelectTrigger>
                   <SelectContent>

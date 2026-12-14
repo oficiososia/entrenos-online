@@ -170,7 +170,7 @@ export function SaltosDeSemanas({ d }: { d: Desplazamiento }) {
         aria-label="Mes"
         value={d.mesVisible ?? ""}
         onChange={(e) => d.irAMes(d.meses.findIndex((m) => m.mes === e.target.value))}
-        className="h-8 rounded-md border border-input bg-background px-2 text-sm pointer-coarse:h-11"
+        className="h-8 rounded-md border border-input bg-background px-2 text-sm pointer-coarse:h-11 pointer-coarse:text-base"
       >
         {d.meses.map((m, k) => (
           <option key={m.mes} value={m.mes}>

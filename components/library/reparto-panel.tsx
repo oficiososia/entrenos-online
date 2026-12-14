@@ -109,16 +109,6 @@ function esHueco(f: FilaDelReparto): boolean {
   );
 }
 
-/**
- * Cómo están repartidos HOY los bloques que ya tienen pieza. «Comparten la
- * misma» es el diagnóstico entero en tres palabras: es lo que pasa en los 340
- * bloques de bici y carrera.
- */
-function repartoDeHoy(piezasDistintas: number): string {
-  if (piezasDistintas <= 1) return "comparten la misma";
-  return `se reparten ${piezasDistintas} piezas`;
-}
-
 function tamano(valor: number | null, measure: "meters" | "seconds"): string {
   if (valor == null) return "";
   return measure === "meters" ? formatVolume(valor) : formatDuration(valor);
@@ -134,7 +124,7 @@ function tamano(valor: number | null, measure: "meters" | "seconds"): string {
  */
 function porQue(fila: FilaDelReparto): string {
   if (fila.motivo === "unica_que_encaja") return "La única que le pega";
-  if (fila.motivo === "la_menos_mala") return "Ninguna le pega del todo; ésta es la que menos se aleja";
+  if (fila.motivo === "la_menos_mala") return "Ninguna le pega: la más cercana";
   return `Le pegan ${fila.nEncajanLimpias}`;
 }
 
@@ -346,75 +336,37 @@ export function RepartoPanel({ kind, filas, fallosDeLectura }: RepartoPanelProps
         })}
       </div>
 
-      {/* ── Lo que hay en esta disciplina ── */}
-      <p className="text-sm text-muted-foreground">
-        {huecosDeLaDisciplina > 0 ? (
-          <>
-            <span className="font-medium text-foreground tabular-nums">
-              {huecosDeLaDisciplina}
-            </span>{" "}
-            {huecosDeLaDisciplina === 1 ? "bloque no tiene" : "bloques no tienen"}{" "}
-            {texto.pelado}
-            {conPiezaDeLaDisciplina > 0 ? (
-              <>
-                , y los otros{" "}
-                <span className="tabular-nums text-foreground">
-                  {conPiezaDeLaDisciplina}
-                </span>{" "}
-                {repartoDeHoy(piezasPuestasHoy)}. Esos te los dejo sin marcar.
-              </>
-            ) : (
-              "."
-            )}
-          </>
-        ) : conPiezaDeLaDisciplina > 0 ? (
-          <>
-            Los <span className="tabular-nums text-foreground">{conPiezaDeLaDisciplina}</span>{" "}
-            {repartoDeHoy(piezasPuestasHoy)}. Marca los que quieras cambiar.
-          </>
+      {/* ── Lo que hay en esta disciplina, en UNA línea de recuentos ──
+          Los cuatro párrafos que explicaban cada cuenta se fueron (auditoría
+          13-dic, #3: «tablas, cero leyendas»). Las tres cuentas siguen
+          SEPARADAS —hueco, entreno completo y sin banda medible no son lo
+          mismo; ver `esHueco`—, pero dichas como número y etiqueta. */}
+      <p className="flex flex-wrap gap-x-3 gap-y-1 text-sm text-muted-foreground tabular-nums">
+        <span>
+          <span className="font-medium text-foreground">{huecosDeLaDisciplina}</span> sin poner
+        </span>
+        {conPiezaDeLaDisciplina > 0 ? (
+          <span>
+            <span className="text-foreground">{conPiezaDeLaDisciplina}</span> con pieza (
+            {piezasPuestasHoy} {piezasPuestasHoy === 1 ? "distinta" : "distintas"})
+          </span>
         ) : null}
+        {completosDeLaDisciplina > 0 ? (
+          <span>
+            <span className="text-foreground">{completosDeLaDisciplina}</span> entreno completo
+          </span>
+        ) : null}
+        {sinBandaDeLaDisciplina.length > 0 ? (
+          <span>
+            <span className="text-foreground">{sinBandaDeLaDisciplina.length}</span> sin banda medible
+            {sinBandaConPieza > 0 ? ` (${sinBandaConPieza} con pieza)` : ""}
+          </span>
+        ) : null}
+        {/* La vuelta a la calma no tiene tamaño fijado: aquí no se mide si es
+            grande o pequeña (aplicarle el del calentamiento marcaría casi todo
+            como «se queda corta»). */}
+        {kind === "cooldown" ? <span>tamaño sin medir</span> : null}
       </p>
-
-      {/* Se dicen APARTE de los huecos porque no son un pendiente: son una
-          decisión ya tomada. Sumarlos al «no tienen calentamiento» es lo que
-          convertía su doctrina en un recuento de trabajo por hacer. */}
-      {completosDeLaDisciplina > 0 ? (
-        <p className="text-sm text-muted-foreground">
-          Otros{" "}
-          <span className="tabular-nums text-foreground">
-            {completosDeLaDisciplina}
-          </span>{" "}
-          {completosDeLaDisciplina === 1 ? "es" : "son"}{" "}
-          <strong className="font-medium text-foreground">el entreno completo</strong>:
-          no llevan {texto.pelado} y no te propongo ninguno.
-        </p>
-      ) : null}
-
-      {/* Y la tercera cuenta, en su propia frase y diciendo POR QUÉ. Sin el
-          porqué, «no te propongo nada» se lee como una avería; con él se lee
-          como lo que es: falta el dato del que sale la banda. */}
-      {sinBandaDeLaDisciplina.length > 0 ? (
-        <p className="text-sm text-muted-foreground">
-          En otros{" "}
-          <span className="tabular-nums text-foreground">
-            {sinBandaDeLaDisciplina.length}
-          </span>{" "}
-          <strong className="font-medium text-foreground">
-            no puedo medir la banda
-          </strong>
-          : no tienen peldaños de los que sacar el tamaño del principal, así que no
-          te propongo {texto.pelado}
-          {sinBandaConPieza > 0 ? (
-            <>
-              . A{" "}
-              <span className="tabular-nums text-foreground">{sinBandaConPieza}</span>{" "}
-              de ellos ya les cuelga una de antes: no se la quito, la dejo como está.
-            </>
-          ) : (
-            "."
-          )}
-        </p>
-      ) : null}
 
       <div className="flex flex-wrap items-center gap-2">
         <Button variant="outline" size="sm" onClick={() => marcarTodas(true, true)}>
@@ -428,36 +380,20 @@ export function RepartoPanel({ kind, filas, fallosDeLectura }: RepartoPanelProps
         </Button>
       </div>
 
-      {/* La regla del reparto, dicha UNA vez. En cada fila solo va el número. */}
-      <p className="text-sm text-muted-foreground">
-        Cuando a un bloque le pegan varias piezas te doy una distinta a cada uno,
-        para que no repitas siempre la misma. Cambia la que quieras en su lista.
-        {kind === "cooldown" ? (
-          <>
-            {" "}
-            {/* No es un descargo: es lo que le hace mirar la columna de la
-                derecha. El tamaño del calentamiento sí está medido sobre sus 82
-                piezas; el de la vuelta a la calma no lo ha fijado nadie, y
-                aplicarle el del calentamiento marcaría 142 de 162 bloques como
-                «se queda corta» — un aviso que sale siempre no avisa de nada. */}
-            De la vuelta a la calma no tienes un tamaño fijado, así que aquí no
-            miro si es grande o pequeña: eso lo juzgas tú.
-          </>
-        ) : null}
-      </p>
-
       {/* ── La tabla ── */}
       <div className="min-h-0 flex-1 overflow-auto rounded-md border">
-        <table className="w-full border-collapse text-sm">
+        {/* A 375 px las celdas aprietan su relleno: la columna «Le pongo»
+            cabe entera sin desplazar la tabla. */}
+        <table className="w-full border-collapse text-sm max-sm:[&_td]:px-2 max-sm:[&_th]:px-2">
           <thead className="sticky top-0 z-10 bg-muted/60 backdrop-blur">
             <tr className="text-left">
-              <th className="w-10 px-3 py-2" scope="col">
+              <th className="w-8 px-3 py-2 sm:w-10" scope="col">
                 <span className="sr-only">Marcar</span>
               </th>
               <th className="px-3 py-2 font-medium" scope="col">
                 Bloque
               </th>
-              <th className="px-3 py-2 font-medium" scope="col">
+              <th className="hidden px-3 py-2 font-medium sm:table-cell" scope="col">
                 Tiene ahora
               </th>
               <th className="px-3 py-2 font-medium" scope="col">
@@ -493,11 +429,14 @@ export function RepartoPanel({ kind, filas, fallosDeLectura }: RepartoPanelProps
           El hueco de la derecha no es decorativo: el botón flotante del
           copiloto vive fijo en esa esquina (library-workspace.tsx) y se comía
           el «Guardar» — visto en pantalla. */}
-      <div className="sticky bottom-0 flex flex-wrap items-center gap-3 border-t bg-background px-1 py-3 pr-40 lg:pr-48">
-        <p className="min-w-0 flex-1 text-sm">
+      {/* En el móvil el texto va en su línea y «Guardar» debajo, a la
+          izquierda: el copiloto ocupa la esquina derecha y el `pr-40` de
+          escritorio estrujaba la frase en cinco líneas que tapaban la tabla. */}
+      <div className="sticky bottom-0 z-10 flex flex-wrap items-center gap-x-3 gap-y-2 border-t bg-background px-1 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:pr-40 lg:pr-48">
+        <p className="min-w-0 basis-full text-sm sm:basis-0 sm:flex-1">
           {aEscribir.length === 0 ? (
             <span className="text-muted-foreground">
-              No has marcado ningún bloque que cambie.
+              Ningún bloque marcado que cambie.
             </span>
           ) : (
             <>
@@ -529,6 +468,7 @@ export function RepartoPanel({ kind, filas, fallosDeLectura }: RepartoPanelProps
         </p>
         <Button
           type="button"
+          className="pointer-coarse:min-h-11 pointer-coarse:px-5"
           disabled={aEscribir.length === 0 || guardando}
           onClick={() => setConfirmando(true)}
         >
@@ -637,9 +577,13 @@ function FilaReparto({
           ) : null}
           {fila.esCanonico ? <span>Catálogo compartido</span> : null}
         </div>
+        {/* En el móvil «Tiene ahora» no cabe como columna: va aquí. */}
+        <div className="mt-0.5 text-xs text-muted-foreground sm:hidden">
+          Ahora: {fila.piezaActual ? fila.piezaActual.nombre || "una que ya no está" : "nada"}
+        </div>
       </td>
 
-      <td className="px-3 py-2 text-muted-foreground">
+      <td className="hidden px-3 py-2 text-muted-foreground sm:table-cell">
         {fila.piezaActual ? (
           <span>{fila.piezaActual.nombre || "Una pieza que ya no está en la lista"}</span>
         ) : (
@@ -662,7 +606,13 @@ function FilaReparto({
               value={elegidaId ?? SIN_PIEZA}
               onValueChange={(v) => onElegir(v === SIN_PIEZA ? null : (v ?? null))}
             >
-              <SelectTrigger className="min-w-0 max-w-md [&>span]:truncate">
+              {/* Un `combobox` no toma el nombre de su texto: sin etiqueta, axe
+                  da `button-name` en las 162 (auditoría 13-dic, #2). En el
+                  iPad, letra de 16 px. */}
+              <SelectTrigger
+                aria-label={`${texto.pelado[0]!.toUpperCase()}${texto.pelado.slice(1)} de ${fila.nombre ?? `bloque ${fila.blockId}`}`}
+                className="w-full min-w-0 max-w-[7rem] sm:max-w-md pointer-coarse:text-base [&>span]:truncate"
+              >
                 <SelectValue placeholder={texto.sin}>
                   {candidata ? (
                     candidata.nombre
@@ -704,20 +654,14 @@ function FilaReparto({
               </p>
             ) : null}
             {fila.propuesta == null && fila.sinPropuesta === "ninguna_con_tamano" ? (
-              <p className="mt-1 text-xs text-muted-foreground">
-                Ninguna de tus {texto.plural} dice cuánto mide, así que no te propongo
-                ninguna: elígela tú.
-              </p>
+              <p className="mt-1 text-xs text-muted-foreground">Sin tamaño: elígela tú</p>
             ) : null}
             {/* La fila sigue saliendo, pero sin propuesta: has dicho que este
                 bloque es la sesión entera y el reparto no se la vuelve a
                 colgar. Esconderla daría un recuento que no cuadra con lo que
                 se ve, que es lo que este panel evita desde el principio. */}
             {fila.sinPropuesta === "entreno_completo" ? (
-              <p className="mt-1 text-xs text-muted-foreground">
-                Has marcado este bloque como <strong>el entreno completo</strong>: no
-                lleva {texto.pelado} y el reparto no le propone ninguno.
-              </p>
+              <p className="mt-1 text-xs text-muted-foreground">Entreno completo</p>
             ) : null}
             {/* La razón ya está a la vista en la ficha del bloque —«Este bloque
                 no tiene peldaños aún.»—: aquí se CONECTA con la consecuencia en
@@ -726,12 +670,8 @@ function FilaReparto({
                 medido. */}
             {fila.sinPropuesta === "sin_banda_medible" ? (
               <p className="mt-1 text-xs text-muted-foreground">
-                Este bloque no tiene peldaños aún, así que{" "}
-                <strong>no se puede medir su banda</strong> y no te propongo{" "}
-                {texto.pelado}
-                {fila.piezaActual != null
-                  ? ". La que tiene puesta se queda: no te la quito."
-                  : ". Escríbele peldaños y vuelve, o elígela tú de la lista."}
+                Sin peldaños: banda sin medir
+                {fila.piezaActual != null ? " · se queda la que tiene" : ""}
               </p>
             ) : null}
             {avisos.length > 0 ? (
