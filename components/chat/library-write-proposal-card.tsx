@@ -12,10 +12,15 @@
  * notas de la pieza, de la sesión y de cada segmento, que un texto inducido
  * por el atleta podría colar; y, en `edit_ladder`, que sustituye la escalera
  * de esa casilla.
+ *
+ * Dice la disciplina y el papel de la pieza con el vocabulario de la biblioteca
+ * (`disciplineLabel`, `PIECE_KIND_LABELS`, `SEGMENT_KIND_LABELS`). «Descartar»
+ * la pliega sin escribir nada: es estado local de la tarjeta (el copiloto no se
+ * entera; las tarjetas del chat no tienen canal de vuelta al modelo).
  */
 
 import * as React from "react";
-import { Check, Loader2, Save } from "lucide-react";
+import { Check, Loader2, Save, X } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -24,6 +29,8 @@ import {
   leerSalidaDePropuesta,
   type PropuestaDeEscritura,
 } from "@/lib/ai/library-write-propuesta";
+import { disciplineLabel } from "@/lib/format";
+import { PIECE_KIND_LABELS, SEGMENT_KIND_LABELS } from "@/lib/library/piece-kinds";
 import { guardarPropuestaDelCopiloto } from "@/app/(app)/library/copiloto-escritura-actions";
 
 const TITULO: Record<PropuestaDeEscritura["accion"], string> = {
@@ -31,6 +38,18 @@ const TITULO: Record<PropuestaDeEscritura["accion"], string> = {
   create_library_session: "Sesión propuesta",
   edit_ladder: "Escalera propuesta",
 };
+
+/** El papel de lo que se guarda, con las etiquetas de la biblioteca. */
+function tipoDePieza(p: PropuestaDeEscritura): string {
+  switch (p.accion) {
+    case "create_library_piece":
+      return PIECE_KIND_LABELS[p.datos.kind];
+    case "create_library_session":
+      return PIECE_KIND_LABELS.full_session;
+    case "edit_ladder":
+      return PIECE_KIND_LABELS.main_block;
+  }
+}
 
 function nombre(p: PropuestaDeEscritura): string | null {
   return p.accion === "edit_ladder" ? null : p.datos.name;
@@ -53,7 +72,7 @@ function Notas({ texto, etiqueta }: { texto: string; etiqueta: string }) {
 
 export function LibraryWriteProposalCard({ output }: { output: unknown }) {
   const salida = leerSalidaDePropuesta(output);
-  const [estado, setEstado] = React.useState<"listo" | "guardando" | "guardado">("listo");
+  const [estado, setEstado] = React.useState<"listo" | "guardando" | "guardado" | "descartado">("listo");
   if (!salida) return null;
   const { propuesta, resumen } = salida;
 
@@ -74,9 +93,28 @@ export function LibraryWriteProposalCard({ output }: { output: unknown }) {
     }
   }
 
+  const cabecera = (
+    <p className="text-xs font-medium text-muted-foreground" data-testid="propuesta-cabecera">
+      {TITULO[propuesta.accion]} · {disciplineLabel(propuesta.datos.discipline_code)} · {tipoDePieza(propuesta)}
+    </p>
+  );
+
+  if (estado === "descartado") {
+    return (
+      <div className="flex flex-col gap-1 rounded-md border bg-card px-3 py-2.5 text-sm opacity-70" data-testid="propuesta-escritura">
+        {cabecera}
+        {nombre(propuesta) ? <p className="font-medium text-foreground">{nombre(propuesta)}</p> : null}
+        <p className="flex items-center gap-1 text-xs text-muted-foreground" data-testid="propuesta-descartada">
+          <X className="size-3.5" aria-hidden />
+          Descartada
+        </p>
+      </div>
+    );
+  }
+
   return (
     <div className="flex flex-col gap-2 rounded-md border bg-card px-3 py-2.5 text-sm" data-testid="propuesta-escritura">
-      <p className="text-xs font-medium text-muted-foreground">{TITULO[propuesta.accion]}</p>
+      {cabecera}
       {nombre(propuesta) ? <p className="font-medium text-foreground">{nombre(propuesta)}</p> : null}
       {propuesta.accion !== "create_library_session" ? (
         <code className="whitespace-pre-wrap break-words font-mono text-xs leading-snug text-foreground">{resumen}</code>
@@ -87,7 +125,7 @@ export function LibraryWriteProposalCard({ output }: { output: unknown }) {
           {propuesta.datos.segments.map((seg, i) => (
             <li key={i} className="flex flex-col">
               <span className="whitespace-pre-wrap break-words font-mono text-foreground">
-                {i + 1}. {seg.segment_kind}:{" "}
+                {i + 1}. {SEGMENT_KIND_LABELS[seg.segment_kind]}:{" "}
                 {seg.workout_id != null ? `#${seg.workout_id}` : seg.custom_description?.trim() || "(vacío)"}
                 {seg.duration_seconds != null ? ` · ${Math.round(seg.duration_seconds / 60)}'` : ""}
               </span>
@@ -116,20 +154,33 @@ export function LibraryWriteProposalCard({ output }: { output: unknown }) {
           Guardado
         </p>
       ) : (
-        <Button
-          type="button"
-          size="sm"
-          className="self-start pointer-coarse:min-h-11"
-          onClick={guardar}
-          disabled={estado === "guardando"}
-        >
-          {estado === "guardando" ? (
-            <Loader2 className="size-3.5 animate-spin" aria-hidden />
-          ) : (
-            <Save className="size-3.5" aria-hidden />
-          )}
-          Guardar en la biblioteca
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button
+            type="button"
+            size="sm"
+            className="min-h-11"
+            onClick={guardar}
+            disabled={estado === "guardando"}
+          >
+            {estado === "guardando" ? (
+              <Loader2 className="size-3.5 animate-spin" aria-hidden />
+            ) : (
+              <Save className="size-3.5" aria-hidden />
+            )}
+            Guardar en la biblioteca
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            className="min-h-11"
+            onClick={() => setEstado("descartado")}
+            disabled={estado === "guardando"}
+          >
+            <X className="size-3.5" aria-hidden />
+            Descartar
+          </Button>
+        </div>
       )}
     </div>
   );
