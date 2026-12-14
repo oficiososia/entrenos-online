@@ -65,6 +65,7 @@
     "seed:reglamentos": "npx dotenvx run -f .env.local --quiet -- npx tsx scripts/seed-reglamentos.ts"
   },
   "dependencies": {
+    "@ai-sdk/anthropic": "^3.0.148",
     "@ai-sdk/openai": "^3.0.131",
     "@anthropic-ai/sdk": "^1.14.0",
     "@base-ui/react": "^1.5.0",
