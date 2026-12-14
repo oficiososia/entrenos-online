@@ -72,9 +72,12 @@ export type QuienLoArregla = "tuyo" | "esperar" | "nuestro";
  * distinta. Dos errores que se arreglan igual son la misma familia.
  */
 export type FamiliaDeError =
-  /** OpenAI sin crédito (`insufficient_quota`). Recarga SUYA, no un bug. */
+  /**
+   * El proveedor de IA sin crédito: Anthropic (Claude, todo el texto desde el
+   * 14-dic) u OpenAI (embeddings y voz). Recarga SUYA, no un bug.
+   */
   | "ia-sin-credito"
-  /** OpenAI saturado (429 de ritmo). Se pasa solo. */
+  /** El proveedor saturado (429 de ritmo, 529 `overloaded_error` de Anthropic). Se pasa solo. */
   | "ia-saturada"
   /** La clave de la IA no vale (401/403). Cosa nuestra. */
   | "ia-sin-acceso"
@@ -201,7 +204,13 @@ function leerError(errorOriginal: unknown): ErrorLeido {
   const detalles = comoTexto(campo(error, "details"));
   const pista = comoTexto(campo(error, "hint"));
 
-  const buscable = [nombre, mensaje, codigo, cuerpo, detalles, pista]
+  // `type`: el tipo de error de Anthropic que el SDK oficial deja en el error
+  // (`billing_error`, `rate_limit_error`…); `url`: a quién se llamó (el AI SDK
+  // la guarda en `APICallError`), que es lo que dice de qué proveedor es.
+  const tipo = comoTexto(campo(error, "type"));
+  const url = comoTexto(campo(error, "url"));
+
+  const buscable = [nombre, mensaje, codigo, tipo, url, cuerpo, detalles, pista]
     .filter(Boolean)
     .join(" ")
     .toLowerCase();
@@ -236,8 +245,9 @@ const TEXTOS: Record<FamiliaDeError, { mensaje: string; quien: QuienLoArregla }>
     // tejado, con el sitio exacto al que ir.
     mensaje:
       "La inteligencia artificial se ha quedado sin saldo, así que ahora mismo no puede " +
-      "generar nada. No es un fallo de la aplicación: es la cuenta de OpenAI que hay detrás, " +
-      "y se arregla añadiéndole crédito desde su panel de facturación. " +
+      "generar nada. No es un fallo de la aplicación: es la cuenta de inteligencia artificial " +
+      "que hay detrás (Anthropic, la de Claude; OpenAI solo para la voz y la búsqueda), y se " +
+      "arregla añadiéndole crédito desde su panel de facturación. " +
       "Mientras tanto, todo lo que no use la IA sigue funcionando con normalidad.",
     quien: "tuyo",
   },
@@ -420,6 +430,17 @@ function pareceEscritoParaElCoach(texto: string): boolean {
  */
 function esSinCredito(leido: ErrorLeido): boolean {
   return (
+    // Anthropic (formatos de su referencia de errores, no inventados): sin
+    // crédito es `billing_error` (402) o un 400 `invalid_request_error` con
+    // «Your credit balance is too low to access the Anthropic API» (el que se
+    // ve hoy con prepago; el mensaje es la única señal en ese caso); el tope
+    // de gasto mensual llega como 429 `rate_limit_error` con
+    // `error.details.error_code = enforced_spend_limit_reached` y tampoco se
+    // pasa esperando un minuto: es cosa de su cuenta.
+    leido.buscable.includes("billing_error") ||
+    leido.status === 402 ||
+    leido.buscable.includes("credit balance is too low") ||
+    leido.buscable.includes("enforced_spend_limit_reached") ||
     leido.buscable.includes("insufficient_quota") ||
     leido.buscable.includes("no credits remaining") ||
     leido.buscable.includes("add credits to continue") ||
@@ -466,6 +487,9 @@ export function clasificarError(error: unknown): FamiliaDeError {
   // Supabase es sesión caducada. Se distinguen por quién lo manda.
   const esDeLaIa =
     b.includes("api.openai.com") ||
+    b.includes("api.anthropic.com") ||
+    b.includes("anthropic") ||
+    b.includes("authentication_error") ||
     b.includes("ai_apicallerror") ||
     b.includes("ai_loadapikeyerror") ||
     b.includes("openai") ||

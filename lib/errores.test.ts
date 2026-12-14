@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import { APIError } from "@anthropic-ai/sdk";
 import { APICallError, RetryError } from "ai";
 import { z } from "zod";
 import {
@@ -642,5 +643,99 @@ describe("mensajeDeFormulario: los bordes", () => {
     expect(() => mensajeDeFormulario({ issues: "no soy un array" })).not.toThrow();
     expect(() => mensajeDeFormulario({ issues: [null, 3, "x"] })).not.toThrow();
     expect(mensajeDeFormulario(undefined)).toBeTruthy();
+  });
+});
+
+/* -------------------------------------------------------------------------- */
+/* Anthropic (Claude, todo el texto desde el 14-dic-2026)                      */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Los cuerpos siguen la referencia de errores de Anthropic
+ * (`{type:"error", error:{type, message}, request_id}`), y los errores se
+ * construyen como los construyen los dos caminos de la app: `@ai-sdk/anthropic`
+ * (`APICallError`, `message` = `data.error.message`, el cuerpo en
+ * `responseBody`) y el SDK oficial `@anthropic-ai/sdk` (`APIError.generate`,
+ * con `status` y `type`). Ni una llamada de verdad.
+ */
+function cuerpoAnthropic(tipo: string, mensaje: string, details?: Record<string, unknown>) {
+  return JSON.stringify({
+    type: "error",
+    error: { type: tipo, message: mensaje, ...(details ? { details } : {}) },
+    request_id: "req_prueba",
+  });
+}
+
+function errorDelAiSdkAnthropic(cuerpo: string, statusCode: number): APICallError {
+  const data = JSON.parse(cuerpo);
+  return new APICallError({
+    message: data.error.message,
+    url: "https://api.anthropic.com/v1/messages",
+    requestBodyValues: {},
+    statusCode,
+    responseBody: cuerpo,
+    data,
+  });
+}
+
+function errorDelSdkOficial(cuerpo: string, status: number) {
+  return APIError.generate(status, JSON.parse(cuerpo), undefined, new Headers());
+}
+
+const SIN_CREDITO_ANTHROPIC = cuerpoAnthropic(
+  "invalid_request_error",
+  "Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.",
+);
+const FACTURACION_ANTHROPIC = cuerpoAnthropic("billing_error", "Billing problem.");
+const TOPE_DE_GASTO_ANTHROPIC = cuerpoAnthropic("rate_limit_error", "Monthly spend limit reached.", {
+  error_code: "enforced_spend_limit_reached",
+});
+const RITMO_ANTHROPIC = cuerpoAnthropic("rate_limit_error", "Number of request tokens has exceeded your per-minute rate limit.");
+const SATURADO_ANTHROPIC = cuerpoAnthropic("overloaded_error", "Overloaded");
+const CLAVE_MALA_ANTHROPIC = cuerpoAnthropic("authentication_error", "invalid x-api-key");
+
+describe("Anthropic: los mismos fallos, las mismas familias", () => {
+  for (const [camino, construir] of [
+    ["@ai-sdk/anthropic", errorDelAiSdkAnthropic],
+    ["@anthropic-ai/sdk", errorDelSdkOficial],
+  ] as const) {
+    describe(camino, () => {
+      it("sin crédito (400 «credit balance is too low») es recarga SUYA, no un 400 cualquiera", () => {
+        expect(clasificarError(construir(SIN_CREDITO_ANTHROPIC, 400))).toBe("ia-sin-credito");
+      });
+      it("`billing_error` (402) es sin crédito", () => {
+        expect(clasificarError(construir(FACTURACION_ANTHROPIC, 402))).toBe("ia-sin-credito");
+      });
+      it("el tope de gasto mensual (429 + enforced_spend_limit_reached) NO es «espera un minuto»", () => {
+        expect(clasificarError(construir(TOPE_DE_GASTO_ANTHROPIC, 429))).toBe("ia-sin-credito");
+      });
+      it("429 `rate_limit_error` y 529 `overloaded_error` son saturación, se pasan solos", () => {
+        expect(clasificarError(construir(RITMO_ANTHROPIC, 429))).toBe("ia-saturada");
+        expect(clasificarError(construir(SATURADO_ANTHROPIC, 529))).toBe("ia-saturada");
+      });
+      it("401 `authentication_error` es la clave de la app, no la sesión del entrenador", () => {
+        expect(clasificarError(construir(CLAVE_MALA_ANTHROPIC, 401))).toBe("ia-sin-acceso");
+      });
+    });
+  }
+
+  it("también tras los reintentos del AI SDK (RetryError)", () => {
+    const ultimo = errorDelAiSdkAnthropic(SIN_CREDITO_ANTHROPIC, 400);
+    const reintentos = new RetryError({ message: "Failed after 3 attempts.", reason: "maxRetriesExceeded", errors: [ultimo] });
+    expect(clasificarError(reintentos)).toBe("ia-sin-credito");
+  });
+
+  it("el texto no culpa a OpenAI de lo que es de Claude ni deja escapar el inglés", () => {
+    const { mensaje, quien } = describirParaElCoach(errorDelSdkOficial(SIN_CREDITO_ANTHROPIC, 400));
+    expect(quien).toBe("tuyo");
+    expect(mensaje).toMatch(/sin saldo/i);
+    expect(mensaje).toMatch(/Anthropic/);
+    expect(mensaje).not.toMatch(/la cuenta de OpenAI/);
+    expect(mensaje).not.toMatch(/credit balance|Plans & Billing|\{/i);
+  });
+
+  it("lo de OpenAI (embeddings y voz) se sigue reconociendo igual", () => {
+    expect(clasificarError(errorDeOpenAI(CUERPO_SIN_CREDITO, 429))).toBe("ia-sin-credito");
+    expect(clasificarError(errorDeOpenAI(CUERPO_RITMO, 429))).toBe("ia-saturada");
   });
 });
