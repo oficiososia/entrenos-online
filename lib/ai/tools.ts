@@ -29,7 +29,7 @@ import { isMissingColumnError } from "@/lib/athletes/test-visibility";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { logEvent } from "@/lib/logger";
 import { mensajeYRegistro } from "@/lib/errores-registro";
-import { modelFor } from "@/lib/ai/model-config";
+import { MODEL_KEY_FOR_TASK, modelFor } from "@/lib/ai/model-config";
 import { recordAiUsage } from "@/lib/ai/usage-recorder";
 import { generateObjectGuarded } from "@/lib/ai/generate-object-guarded";
 import { fetchMethodologyAiContextByPeriodizationId } from "@/lib/ai/methodology-context";
@@ -2275,11 +2275,11 @@ async function structureFromModel(opts: {
     | undefined;
   try {
     // generateObjectGuarded (no generateObject crudo): esta llamada usa
-    // modelFor("chat") = gpt-5 con razonamiento por defecto sobre un schema
+    // modelFor("chat") = Claude Opus 5.5 (antes gpt-5) sobre un schema
     // grande de structured output — el MISMO perfil que hizo que
     // generate_swim_session se colgara ">7 min" antes de que
     // generateSwimObject tuviera timeout (swim-generator.ts). Mismo
-    // presupuesto (75 s) y esfuerzo de razonamiento acotado ("low") que ESE
+    // presupuesto (75 s) y esfuerzo acotado ("low") que ESE
     // fix probado, para no inventar un número nuevo (audit
     // motores-duplicados, 2026-08-11).
     const result = await generateObjectGuarded(
@@ -2319,7 +2319,7 @@ async function structureFromModel(opts: {
               "\nCorrígela."
             : ""),
       },
-      { timeoutMs: 75_000, reasoningEffort: "low" },
+      { timeoutMs: 75_000, effort: "low" },
     );
     object = result.object;
     usage = result.usage;
@@ -2332,9 +2332,9 @@ async function structureFromModel(opts: {
     task: opts.kind === "variation" ? "workout_variation" : "workout_modify",
     tool: opts.kind === "variation" ? "generate_variation" : "modify_workout",
     usage,
-    // Esta llamada usa `modelFor("chat")` (gpt-5), NO el modelo de la task
-    // (gpt-5-mini): se fuerza para que el coste registrado sea el REAL.
-    model: "openai/gpt-5",
+    // Esta llamada usa `modelFor("chat")` (Opus), NO el modelo de la task
+    // (Sonnet): se fuerza para que el coste registrado sea el REAL.
+    model: MODEL_KEY_FOR_TASK.chat,
     conversationId: opts.conversation_id ?? null,
     durationMs: Date.now() - startedAt,
     metadata: { kind: opts.kind },
@@ -3886,9 +3886,8 @@ async function interpretPeriodObjective(opts: {
     // generateObjectGuarded (no generateObject crudo): mismo bucle de
     // tool-calling del chat que structureFromModel arriba — sin guarda, esta
     // llamada podía colgarse para siempre igual que aquella (audit
-    // motores-duplicados, 2026-08-11). gpt-5-mini con schema pequeño: usa el
-    // presupuesto/tope de reintentos por defecto del envoltorio, sin forzar
-    // reasoningEffort (no hay evidencia de que esta tarea lo necesite).
+    // motores-duplicados, 2026-08-11). Schema pequeño: usa el presupuesto/tope
+    // de reintentos por defecto del envoltorio y el esfuerzo de su tarea.
     const result = await generateObjectGuarded({
       model: modelFor("period_objective_interpretation"),
       schema: periodObjectiveInterpretationSchema,

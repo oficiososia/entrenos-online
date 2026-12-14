@@ -41,12 +41,11 @@
  */
 
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { openai } from "@ai-sdk/openai";
 import { z } from "zod";
 
 import type { Database } from "@/lib/database.types";
 import { generateObjectGuarded } from "@/lib/ai/generate-object-guarded";
-import { modelFor } from "@/lib/ai/model-config";
+import { claveDeModelo, modelFor, modeloPorId } from "@/lib/ai/model-config";
 import { recordAiUsage, type CosteDeLlamada } from "@/lib/ai/usage-recorder";
 import { parseWorkoutDescription } from "@/lib/workouts/parser";
 import { summarizeWorkload } from "@/lib/workouts/progression";
@@ -692,7 +691,7 @@ export async function entenderCalentamientoBikeRun(
   } else {
     const { object, usage } = await generateObjectGuarded(
       {
-        model: opts.modelId ? openai(opts.modelId) : modelFor("workout_parse"),
+        model: opts.modelId ? modeloPorId(opts.modelId) : modelFor("workout_parse"),
         schema: LecturaSchema,
         system,
         prompt,
@@ -706,7 +705,7 @@ export async function entenderCalentamientoBikeRun(
       task: "workout_parse",
       tool: opts.usageTool ?? "entender_calentamiento_bike_run",
       usage,
-      model: opts.modelId ? `openai/${opts.modelId}` : undefined,
+      model: opts.modelId ? claveDeModelo(opts.modelId) : undefined,
       supabase,
       // Sin esto, una lectura lanzada desde un script NO deja rastro de coste:
       // `recordAiUsage` resuelve el usuario del contexto de request y, fuera de

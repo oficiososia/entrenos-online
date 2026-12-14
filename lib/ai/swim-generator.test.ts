@@ -6,7 +6,9 @@ import { describe, it, expect, vi, beforeEach } from "vitest"
 const generateObjectMock = vi.fn()
 const searchKnowledgeMock = vi.fn()
 
-vi.mock("ai", () => ({
+vi.mock("ai", async (importOriginal) => ({
+  // El resto del AI SDK real: `model-config` envuelve los modelos de Claude con `wrapLanguageModel`.
+  ...(await importOriginal<typeof import("ai")>()),
   generateObject: (...args: unknown[]) => generateObjectMock(...args),
 }))
 vi.mock("@ai-sdk/openai", () => ({ openai: () => ({}) }))
@@ -1495,15 +1497,16 @@ describe("generateSwimSession — anti-cuelgue (timeout / reintentos / degradaci
     const [callArgs] = generateObjectMock.mock.calls
     const arg = callArgs[0] as {
       maxRetries?: number
-      providerOptions?: { openai?: { reasoningEffort?: string } }
+      providerOptions?: { anthropic?: { effort?: string } }
       abortSignal?: AbortSignal
     }
     // Cota dura de reintentos del SDK (evita apilar backoff de retry-after).
     expect(arg.maxRetries).toBe(SWIM_MODEL_MAX_RETRIES)
-    // El esfuerzo de razonamiento de la sesión (la causa raíz de la latencia de
-    // gpt-5: con `low`, 50-139 s por llamada medidos el 30-oct-2026).
-    expect(arg.providerOptions?.openai?.reasoningEffort).toBe(SWIM_SESSION_REASONING_EFFORT)
-    expect(SWIM_SESSION_REASONING_EFFORT).toBe("minimal")
+    // El esfuerzo de la sesión (la causa raíz de la latencia de gpt-5: con
+    // `low`, 50-139 s por llamada medidos el 30-oct-2026; se usaba `minimal`).
+    // Con Claude Opus 5.5 el mínimo es `low` (el pensamiento no se apaga).
+    expect(arg.providerOptions?.anthropic?.effort).toBe(SWIM_SESSION_REASONING_EFFORT)
+    expect(SWIM_SESSION_REASONING_EFFORT).toBe("low")
     // Y siempre lleva señal de aborto (la que dispara la cota de tiempo).
     expect(arg.abortSignal).toBeInstanceOf(AbortSignal)
   })
