@@ -9,11 +9,10 @@
  */
 
 import { generateObject } from "ai";
-import { openai } from "@ai-sdk/openai";
 import { z } from "zod";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-import { modelFor } from "@/lib/ai/model-config";
+import { claveDeModelo, modelFor, modeloPorId } from "@/lib/ai/model-config";
 import { recordAiUsage } from "@/lib/ai/usage-recorder";
 import { SCAFFOLD_OBJECTIVES } from "@/lib/library/catalog-scaffold";
 import type { Database } from "@/lib/database.types";
@@ -270,7 +269,7 @@ export async function generateColumnProposal(
   const timer = setTimeout(() => controller.abort(), opts.timeoutMs ?? 30_000);
   try {
     const { object, usage } = await generateObject({
-      model: opts.modelId ? openai(opts.modelId) : modelFor("workout_variation"),
+      model: opts.modelId ? modeloPorId(opts.modelId) : modelFor("workout_variation"),
       schema: ColumnOutputSchema,
       system: COLUMN_SYSTEM,
       prompt: buildColumnPrompt(params, examples, ragResults),
@@ -281,7 +280,7 @@ export async function generateColumnProposal(
       task: "workout_variation",
       usage,
       // Solo si el call site forzó modelo (A/B de eval); si no, lo deriva la task.
-      model: opts.modelId ? `openai/${opts.modelId}` : undefined,
+      model: opts.modelId ? claveDeModelo(opts.modelId) : undefined,
       supabase,
     });
 

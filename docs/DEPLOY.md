@@ -11,8 +11,9 @@ Guía paso a paso para desplegar el proyecto a Vercel.
 
 - Next.js 16.2.6 (App Router + Turbopack)
 - Supabase SSR (cookies async)
-- AI SDK v6 + `@ai-sdk/openai` directo (sin Vercel AI Gateway)
-- Whisper directo a OpenAI
+- AI SDK v6 + `@ai-sdk/anthropic` directo (sin Vercel AI Gateway): toda la IA
+  con Claude desde el 14-dic-2026 (`lib/ai/model-config.ts`)
+- `@ai-sdk/openai` solo para los embeddings del RAG; Whisper directo a OpenAI
 - Vercel Analytics (`@vercel/analytics`) ya instalado
 
 ## Archivo de configuración
@@ -94,7 +95,8 @@ En Vercel: **Settings → Environment Variables**. Marcar `Production` + `Previe
 |---|---|---|
 | `NEXT_PUBLIC_SUPABASE_URL` | All | URL pública del proyecto Supabase |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | All | Anon key (público, RLS protege) |
-| `OPENAI_API_KEY` | All | Server-only. Se usa en `/api/chat` y `/api/voice/transcribe` |
+| `ANTHROPIC_API_KEY` | All | Server-only. TODA la IA del entrenador: el copiloto (`/api/chat`), los generadores y «Preparar carrera» (`lib/ai/claude.ts`). Sin ella, el copiloto y los generadores fallan con 401 |
+| `OPENAI_API_KEY` | All | Server-only. SOLO los embeddings del RAG (`lib/knowledge/embedder.ts`: búsqueda de conocimiento e ingesta) y la voz (`/api/voice/transcribe`, Whisper). Ya no la usa ningún modelo de texto |
 | `AI_GATEWAY_API_KEY` | All | Opcional. Si está, la transcripción de voz va primero por el AI Gateway (`lib/ai/voice.ts`); si no, directa a OpenAI |
 | `NEXT_PUBLIC_SITE_URL` | All | URL pública de la app para los enlaces absolutos que genera (recuperar contraseña, acciones de bloque y familia de la biblioteca, OAuth de intervals.icu). Si falta: `VERCEL_URL`, y si no, localhost |
 | `NEXT_PUBLIC_ATHLETE_APP_URL` | All | URL de la app del atleta (repo aparte) |
@@ -133,7 +135,8 @@ Tras añadir/cambiar env vars: **redeploy** (las env vars se bakean en build).
 
 | Síntoma | Causa probable | Fix |
 |---|---|---|
-| OpenAI devuelve 401 | `OPENAI_API_KEY` no propagada | Redeploy desde Vercel dashboard (no basta con cambiar env var) |
+| Anthropic devuelve 401 (copiloto, generadores) | `ANTHROPIC_API_KEY` no propagada | Redeploy desde Vercel dashboard (no basta con cambiar env var) |
+| OpenAI devuelve 401 (búsqueda de conocimiento, voz) | `OPENAI_API_KEY` no propagada | Igual: redeploy |
 | Supabase auth falla en preview | Dominio preview no está en Allowed Origins | Añadir `https://*.vercel.app` o el dominio exacto en Supabase Auth settings |
 | Build falla con "module not found" | Dep en `devDependencies` que se usa en runtime | Mover a `dependencies` |
 | Build falla con OOM | Heap insuficiente | Añadir env var `NODE_OPTIONS=--max-old-space-size=4096` |

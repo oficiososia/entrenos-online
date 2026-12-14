@@ -30,14 +30,14 @@ import { leerRespuestaDelModelo } from "./progresion-semana-revision";
 export const TIEMPO_TOPE_DE_LA_REVISION_MS = 90_000;
 
 /**
- * ⚠️ PARÁMETRO — el razonamiento del modelo: el más corto que admite. En el bucle swim-pro
- * (31-oct) «low» tardaba 70-80 s por llamada y el mínimo 8-13 s sin bajar la nota del juez.
- * gpt-5.6-terra no admite «minimal» (2.ª prueba real, 2-nov: «Supported values are: 'none',
- * 'low', …»): su mínimo es «none».
+ * ⚠️ PARÁMETRO — el esfuerzo del modelo: el más corto que admite. En el bucle swim-pro
+ * (31-oct) «low» de gpt-5 tardaba 70-80 s por llamada y el mínimo 8-13 s sin bajar la nota
+ * del juez; con gpt-5.6-terra era «none». Claude Opus 5.5 (desde el 14-dic) no apaga el
+ * pensamiento: su mínimo es «low». Sin medir en Claude.
  */
-export const RAZONAMIENTO_DE_LA_REVISION = "none" as const;
+export const RAZONAMIENTO_DE_LA_REVISION = "low" as const;
 
-/** ⚠️ PARÁMETRO — tope de tokens de salida (la semana entera en JSON ronda 1.500-2.500; el resto, razonamiento). */
+/** ⚠️ PARÁMETRO — tope de tokens de salida (la semana entera en JSON ronda 1.500-2.500; el resto, pensamiento, que cuenta dentro). */
 export const SALIDA_MAXIMA_DE_LA_REVISION = 8_000;
 
 /** Una llamada al modelo: el prompt → su texto y su uso. */
@@ -53,7 +53,7 @@ export type RespuestaDeLaRevision =
 const llamarDeVerdad: LlamadaDelModelo = (prompt, { timeoutMs }) =>
   generateTextGuarded(
     { model: modelFor("week_progression_review"), prompt },
-    { timeoutMs, maxRetries: 0, reasoningEffort: RAZONAMIENTO_DE_LA_REVISION, maxOutputTokens: SALIDA_MAXIMA_DE_LA_REVISION },
+    { timeoutMs, maxRetries: 0, effort: RAZONAMIENTO_DE_LA_REVISION, maxOutputTokens: SALIDA_MAXIMA_DE_LA_REVISION },
   );
 
 const MENSAJE: Record<CausaDelFallo, string> = {

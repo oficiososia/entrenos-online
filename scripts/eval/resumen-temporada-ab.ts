@@ -62,8 +62,8 @@ const args = process.argv.slice(2);
 const SECO = args.includes("--seco");
 const valores = (flag: string) => args.flatMap((a, i) => (a === flag && args[i + 1] ? [args[i + 1]!] : []));
 const TEMPORADAS = valores("--temporada");
-const MODELOS = (valores("--modelo").length > 0 ? valores("--modelo") : ["gpt-5", "gpt-5-mini"]) as ModelId[];
-const ESFUERZO = (valores("--esfuerzo")[0] ?? RESUMEN_GUARDAS.reasoningEffort) as "low" | "medium" | "high";
+const MODELOS = (valores("--modelo").length > 0 ? valores("--modelo") : ["claude-opus-5-5", "claude-sonnet-5-5"]) as ModelId[];
+const ESFUERZO = (valores("--esfuerzo")[0] ?? RESUMEN_GUARDAS.effort) as "low" | "medium" | "high";
 
 interface Medida {
   temporada: string;

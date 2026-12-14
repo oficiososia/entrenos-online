@@ -87,7 +87,8 @@ export interface RawUsage {
   inputTokens?: number | null;
   outputTokens?: number | null;
   cachedInputTokens?: number | null;
-  inputTokenDetails?: { cacheReadTokens?: number | null } | null;
+  /** AI SDK 6: `cacheReadTokens` (lectura) y `cacheWriteTokens` (escritura, Anthropic). */
+  inputTokenDetails?: { cacheReadTokens?: number | null; cacheWriteTokens?: number | null } | null;
   /** `embed`/`embedMany`: total de tokens de entrada. */
   tokens?: number | null;
 }
@@ -96,6 +97,8 @@ export interface NormalizedUsage {
   promptTokens: number;
   completionTokens: number;
   cachedInputTokens: number;
+  /** Tokens ESCRITOS en caché (Anthropic: 1,25× la entrada); dentro de `promptTokens`. */
+  cacheWriteTokens: number;
 }
 
 /**
@@ -186,18 +189,20 @@ interface MinimalSupabase {
 
 /** Aplana las variantes de `usage` del AI SDK a tres números. */
 export function normalizeUsage(usage: RawUsage | null | undefined): NormalizedUsage {
-  if (!usage) return { promptTokens: 0, completionTokens: 0, cachedInputTokens: 0 };
+  if (!usage) return { promptTokens: 0, completionTokens: 0, cachedInputTokens: 0, cacheWriteTokens: 0 };
   const promptTokens = num(usage.inputTokens) || num(usage.tokens);
   const completionTokens = num(usage.outputTokens);
   // El detalle por-token gana al agregado: es el que trae el AI SDK cuando el
   // proveedor informa de caché de prompt.
   const cachedInputTokens =
     num(usage.inputTokenDetails?.cacheReadTokens) || num(usage.cachedInputTokens);
+  const leidos = Math.min(cachedInputTokens, promptTokens);
   return {
     promptTokens,
     completionTokens,
     // No puede haber más tokens cacheados que de prompt.
-    cachedInputTokens: Math.min(cachedInputTokens, promptTokens),
+    cachedInputTokens: leidos,
+    cacheWriteTokens: Math.min(num(usage.inputTokenDetails?.cacheWriteTokens), promptTokens - leidos),
   };
 }
 
@@ -258,7 +263,7 @@ export function buildAiUsageRow(
 ): AiUsageRow {
   const task = input.task;
   const model = input.model?.trim() || modelForUsageTask(task);
-  const { promptTokens, completionTokens, cachedInputTokens } = normalizeUsage(
+  const { promptTokens, completionTokens, cachedInputTokens, cacheWriteTokens } = normalizeUsage(
     input.usage,
   );
   const audioDurationMs = num(input.audioDurationMs) || null;
@@ -270,14 +275,14 @@ export function buildAiUsageRow(
     task === "voice_transcription"
       ? computeWhisperCost(audioDurationMs ?? 0)
       : isPricedModel(model)
-        ? computeCost(model, promptTokens, completionTokens, cachedInputTokens)
+        ? computeCost(model, promptTokens, completionTokens, cachedInputTokens, cacheWriteTokens)
         : 0;
 
   // Comparación hipotética con el modelo de referencia: solo tiene sentido
   // para generación de texto. Whisper y los embeddings no tienen equivalente.
   const comparable = task !== "voice_transcription" && task !== "embedding";
   const cost_sonnet_usd = comparable
-    ? computeCost(COMPARISON_MODEL, promptTokens, completionTokens, cachedInputTokens)
+    ? computeCost(COMPARISON_MODEL, promptTokens, completionTokens, cachedInputTokens, cacheWriteTokens)
     : null;
 
   return {
@@ -296,6 +301,8 @@ export function buildAiUsageRow(
     cost_sonnet_usd,
     metadata: {
       ...(input.metadata ?? {}),
+      // `ai_usage` no tiene columna para la escritura en caché: va aquí.
+      ...(cacheWriteTokens > 0 ? { cache_write_tokens: cacheWriteTokens } : {}),
       ...(input.durationMs != null ? { duration_ms: input.durationMs } : {}),
     },
   };

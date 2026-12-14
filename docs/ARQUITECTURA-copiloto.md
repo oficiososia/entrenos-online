@@ -184,23 +184,46 @@ porque un fichero `"use server"` exige que todo export sea `async`.
 
 ## 8. Modelos
 
-**Fuente de verdad: `lib/ai/model-config.ts`** (`AiTask` → proveedor + modelo,
-y `modelFor(task, { override })` para los A/B). Solo el proveedor `openai`
-está cableado. A 2026-10-11:
+**Fuente de verdad: `lib/ai/model-config.ts`** (`AiTask` → proveedor + modelo
++ esfuerzo, y `modelFor(task, { override })` para los A/B; el proveedor del
+`override` sale del id: `claude-…` es Anthropic). Desde el **14-dic-2026 toda
+la IA va con Claude** por el AI SDK (`@ai-sdk/anthropic`), por gama y sin
+medir (decisión del dueño); cada entrada dice qué modelo de OpenAI tenía,
+para poder volver:
 
-| Modelo | Tareas |
-|---|---|
-| `gpt-5` | `chat`, `swim_session` |
-| `gpt-5.6-terra` | `workout_ladder` (casillas del catálogo) |
-| `gpt-5-mini` | `methodology_suggestion`, `mesocycle_refinement`, `week_generation`, `workout_modify`, `workout_variation`, `workout_explain`, `conversational_draft_extraction`, `period_objective_interpretation`, `season_brief_interpretation`, `message_draft` |
-| `gpt-5-nano` | `workout_parse` (y el clasificador del router) |
+| Modelo (antes) | Esfuerzo | Tareas |
+|---|---|---|
+| `claude-opus-5-5` (gpt-5) | `low` | `chat`, `swim_session`, `season_history_summary` |
+| `claude-opus-5-5` (gpt-5.6-terra) | `medium` / `low` | `workout_ladder` (sin llamante) / `week_progression_review` |
+| `claude-sonnet-5-5` (gpt-5-mini) | `high` | `week_generation` |
+| `claude-sonnet-5-5` (gpt-5-mini) | `medium` | `methodology_suggestion`, `mesocycle_refinement`, `workout_modify`, `workout_variation`, `period_objective_interpretation`, `season_brief_interpretation` |
+| `claude-sonnet-5-5` (gpt-5-mini) | `low` | `workout_explain`, `conversational_draft_extraction`, `message_draft` |
+| `claude-haiku-5-5` (gpt-5-nano, gpt-4.1-mini) | `low` | `workout_parse` (y el clasificador del router), `workout_request` |
+| `claude-opus-5-5` por el SDK oficial | `medium` | `race_report_prose` (`lib/ai/claude.ts`, origen del espejo de Nexo) |
+
+Siguen en OpenAI los **embeddings** del RAG (`lib/knowledge/embedder.ts`) y
+la **voz** (Whisper, `lib/ai/voice.ts`): Anthropic no tiene ninguno de los dos.
+
+`lib/ai/ajustes-de-claude.ts` es el middleware que envuelve cada modelo de
+Claude: el `effort` de la tarea (el call site lo pisa con
+`providerOptions.anthropic.effort`), `fallbacks: "default"` en Opus/Sonnet
+(si el clasificador de seguridad rechaza, la API reintenta del lado del
+servidor), `blockBinding: drop_block` (el «pensamiento preservado» de Opus y
+Sonnet 5.5: el chat cambia sistema y herramientas entre turnos), la caché de
+prompt del sistema (copiloto y generadores; en el copiloto también la
+conversación, que se reenvía en cada paso del bucle) y un aviso en el sistema
+cuando un `generateObject` va por la herramienta `json` sin forzar. Tres
+cosas de estos modelos que no hay que olvidar: el `tool_choice` forzado da
+400 en Opus y Sonnet 5.5 (el proveedor usa la salida nativa
+`output_config.format`; un esquema recursivo —el árbol de pasos— o con más de
+10 opcionales cae a la herramienta `json` con `tool_choice: auto`);
+`temperature`/`top_p` dan 400; y el pensamiento cuenta dentro de
+`maxOutputTokens` aunque su texto no vuelva.
 
 Los calentamientos de bici/carrera y `rung-generator.ts` usan
-`workout_variation`; `gpt-5.6-sol` está en el catálogo de modelos pero no es
-default de ninguna tarea. Cada decisión lleva su medida al lado en
-`model-config.ts` (p. ej. el A/B de `swim_session`, hecho con
-`scripts/eval/swim-model-ab.ts` (archivo 2026-10-11-scripts-versionados)).
-Antes de citar un modelo desde cualquier sitio, míralo ahí.
+`workout_variation`. Las decisiones de OpenAI llevan su medida al lado en
+`model-config.ts` (p. ej. el A/B de `swim_session`); las de Claude están SIN
+MEDIR. Antes de citar un modelo desde cualquier sitio, míralo ahí.
 
 ## 9. Pendientes vivos
 

@@ -1,5 +1,8 @@
 /**
- * Precios oficiales por 1M tokens, mayo 2026. Fuente: OpenAI/Anthropic.
+ * Precios oficiales por 1M tokens. Fuente: OpenAI/Anthropic. Desde el
+ * 14-dic-2026 la app del entrenador va con Claude (`lib/ai/model-config.ts`);
+ * las filas de OpenAI se quedan para los embeddings, para volver una tarea y
+ * para pintar las filas viejas de `ai_usage`.
  * Usados para el visor de coste interno de IA. Sin imports server — son
  * constantes puras y funciones puras que pueden importarse desde server o
  * cliente.
@@ -37,16 +40,20 @@ export const MODEL_PRICING = {
     output_per_m: 0,
     cached_input_per_m: 0.02,
   },
-  // Claude 5.5 (precios de la API de Anthropic, nov-2026), por el SDK oficial
-  // (`lib/ai/claude.ts`): «Preparar carrera» (`race_report_prose`, la guía en
-  // PDF y, en Nexo, el chat de la carrera; misma tabla en
-  // `entrenos-atleta/lib/ai/modelos.ts`). La clave es el modelo QUE CONTESTÓ.
+  // Claude 5.5 (precios de la API de Anthropic): TODA la IA de la app del
+  // entrenador desde el 14-dic-2026 (por el AI SDK) y «Preparar carrera» (por
+  // el SDK oficial, `lib/ai/claude.ts`; misma tabla en
+  // `entrenos-atleta/lib/ai/modelos.ts`).
   // Lectura de caché: 0,20 $ en Opus 5.5 y 0,10 $ en Sonnet 5.5 (los de
-  // Anthropic); en Haiku 5.5, el 10 % de la entrada por convención. Haiku 5.5:
-  // su precio vale hasta 100 K tokens de entrada (aquí se manda muy poco).
-  "anthropic/claude-opus-5-5": { input_per_m: 4.0, output_per_m: 20.0, cached_input_per_m: 0.2 },
-  "anthropic/claude-sonnet-5-5": { input_per_m: 2.0, output_per_m: 10.0, cached_input_per_m: 0.1 },
-  "anthropic/claude-haiku-5-5": { input_per_m: 0.1, output_per_m: 0.5, cached_input_per_m: 0.01 },
+  // Anthropic); en Haiku 5.5, 0,1× la entrada. ESCRITURA en caché (5 min):
+  // 1,25× la entrada (Opus 5 $, Sonnet 2,50 $, Haiku 0,125 $); sin
+  // `cache_write_per_m` (OpenAI) la escritura se cobra como entrada normal.
+  // Haiku 5.5: su precio vale hasta 100 K tokens de entrada (0,50/2,50 $
+  // por encima; aquí no se llega). Si responde un modelo de `fallbacks`
+  // (rechazo del clasificador), se apunta a precio de la tarea: no se modela.
+  "anthropic/claude-opus-5-5": { input_per_m: 4.0, output_per_m: 20.0, cached_input_per_m: 0.2, cache_write_per_m: 5.0 },
+  "anthropic/claude-sonnet-5-5": { input_per_m: 2.0, output_per_m: 10.0, cached_input_per_m: 0.1, cache_write_per_m: 2.5 },
+  "anthropic/claude-haiku-5-5": { input_per_m: 0.1, output_per_m: 0.5, cached_input_per_m: 0.01, cache_write_per_m: 0.125 },
   "anthropic/claude-sonnet-4-7": { input_per_m: 3.0, output_per_m: 15.0, cached_input_per_m: 0.30 },
   "anthropic/claude-sonnet-4-6": { input_per_m: 3.0, output_per_m: 15.0, cached_input_per_m: 0.30 },
   "anthropic/claude-haiku-4-5": { input_per_m: 1.0, output_per_m: 5.0, cached_input_per_m: 0.10 },
@@ -83,21 +90,29 @@ export const COMPARISON_MODEL: ModelKey = "anthropic/claude-sonnet-4-7";
 
 /**
  * Calcula el coste en USD de una llamada al modelo dado el uso de tokens.
+ * `promptTokens` es la entrada ENTERA (la normal, la leída de caché y la
+ * escrita en caché).
  * - El descuento de prompt cache se aplica restando los `cachedInputTokens`
- *   del total de prompt y cobrándolos a la tarifa reducida.
+ *   (lectura) del total de prompt y cobrándolos a la tarifa reducida.
+ * - La ESCRITURA en caché (`cacheWriteTokens`, solo Anthropic) se cobra a
+ *   `cache_write_per_m` si el modelo la tiene; si no, como entrada normal.
  */
 export function computeCost(
   model: ModelKey,
   promptTokens: number,
   completionTokens: number,
   cachedInputTokens = 0,
+  cacheWriteTokens = 0,
 ): number {
-  const p = MODEL_PRICING[model];
+  const p: { input_per_m: number; output_per_m: number; cached_input_per_m: number; cache_write_per_m?: number } | undefined =
+    MODEL_PRICING[model];
   if (!p) return 0;
-  const billablePrompt = Math.max(0, promptTokens - cachedInputTokens);
+  const escritura = Math.min(cacheWriteTokens, Math.max(0, promptTokens - cachedInputTokens));
+  const billablePrompt = Math.max(0, promptTokens - cachedInputTokens - escritura);
   return (
     (billablePrompt * p.input_per_m +
       cachedInputTokens * p.cached_input_per_m +
+      escritura * (p.cache_write_per_m ?? p.input_per_m) +
       completionTokens * p.output_per_m) /
     1_000_000
   );

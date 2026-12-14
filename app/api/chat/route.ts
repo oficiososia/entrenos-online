@@ -520,11 +520,10 @@ export async function POST(req: Request) {
     // llamadas del 27-ago siguieron 25 y 46 minutos después de que su pantalla
     // se quedara muda.
     abortSignal: req.signal,
-    providerOptions: {
-      openai: {
-        reasoningEffort: "minimal",
-      },
-    },
+    // Sin `providerOptions`: el esfuerzo (`low`, antes `reasoningEffort:
+    // "minimal"` de gpt-5), los `fallbacks`, la caché de sistema y
+    // conversación y el «pensamiento preservado» los pone la tarea `chat`
+    // (lib/ai/model-config.ts → lib/ai/ajustes-de-claude.ts).
     onAbort: async ({ steps }) => {
       // Cancelado por el coach vs. sin tiempo: lo distingue quién abortó.
       motivo = req.signal.aborted ? "cancelado" : "tiempo";

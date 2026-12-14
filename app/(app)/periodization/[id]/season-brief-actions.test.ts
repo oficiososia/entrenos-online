@@ -42,7 +42,9 @@ vi.mock("./mesocycle-mode-actions", () => ({
 
 const generateObjectMock = vi.hoisted(() => vi.fn());
 
-vi.mock("ai", () => ({
+vi.mock("ai", async (importOriginal) => ({
+  // El resto del AI SDK real: `model-config` envuelve los modelos de Claude con `wrapLanguageModel`.
+  ...(await importOriginal<typeof import("ai")>()),
   generateObject: generateObjectMock,
 }));
 

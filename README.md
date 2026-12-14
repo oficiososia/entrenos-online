@@ -10,7 +10,7 @@ Registro **cerrado por invitación** — esta app es de uso privado para el equi
 - **React 19** + **TypeScript** estricto.
 - **Tailwind v4** + **shadcn/ui** (preset Nova, Base UI primitives).
 - **Supabase** — Postgres + Auth + Storage + RLS.
-- **AI SDK v6** + `@ai-sdk/openai` — GPT-5 para chat/tools y Whisper para dictado.
+- **AI SDK v6** + `@ai-sdk/anthropic` — Claude (Opus/Sonnet/Haiku 5.5) para chat/tools y generadores; `@ai-sdk/openai` solo para embeddings, y Whisper para dictado.
 - **@dnd-kit** — drag & drop en periodización y editor de sesiones.
 - **Vitest** (unit) + **Playwright** (E2E).
 - **Vercel Analytics**.
@@ -37,7 +37,8 @@ Registro **cerrado por invitación** — esta app es de uso privado para el equi
    ```
 
    Variables necesarias para arrancar la app: `NEXT_PUBLIC_SUPABASE_URL`,
-   `NEXT_PUBLIC_SUPABASE_ANON_KEY` y `OPENAI_API_KEY` (chat, voz y generadores).
+   `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `ANTHROPIC_API_KEY` (chat y generadores) y
+   `OPENAI_API_KEY` (solo embeddings del RAG y voz).
 
    `SUPABASE_SERVICE_ROLE_KEY` va aparte: la usan **solo los scripts locales**
    (seeds/evals), **jamás la app**. Está prohibida en runtime por el test guardián

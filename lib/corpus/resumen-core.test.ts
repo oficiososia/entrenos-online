@@ -123,9 +123,9 @@ describe("generarResumenDeTemporada — éxito", () => {
     const t = b.filas("corpus_temporadas")[0]!;
     expect(t).toMatchObject({
       estado: "generado",
-      modelo: "openai/gpt-5",
+      modelo: "anthropic/claude-opus-5-5",
       generado_at: AHORA.toISOString(),
-      coste_usd: costeDeUso(USO as never, "openai/gpt-5"),
+      coste_usd: costeDeUso(USO as never, "anthropic/claude-opus-5-5"),
       error_mensaje: null,
     });
     const resumen = t.resumen as { bloques: Array<{ citas: { sesiones: string[] } }> };
@@ -147,7 +147,7 @@ describe("generarResumenDeTemporada — éxito", () => {
     const arg = generateObjectMock.mock.calls[0]![0] as Record<string, unknown>;
     expect(arg.maxRetries).toBe(0);
     expect(arg.maxOutputTokens).toBe(RESUMEN_GUARDAS.maxOutputTokens);
-    expect(arg.providerOptions).toEqual({ openai: { reasoningEffort: "low" } });
+    expect(arg.providerOptions).toEqual({ anthropic: { effort: "low" } });
   });
 
   it("los nombres del roster NO llegan al modelo (y el de otro entrenador no se lee)", async () => {
@@ -211,7 +211,7 @@ describe("generarResumenDeTemporada — la regla del importador: sesiones nuevas
 
     const r = await generar(b);
 
-    expect(r).toMatchObject({ ok: false, status: 409, codigo: "caducada", costeUsd: costeDeUso(USO as never, "openai/gpt-5") });
+    expect(r).toMatchObject({ ok: false, status: 409, codigo: "caducada", costeUsd: costeDeUso(USO as never, "anthropic/claude-opus-5-5") });
     expect(registrarUso).toHaveBeenCalledTimes(1);
     expect(b.filas("corpus_temporadas")[0]).toMatchObject({ estado: "pendiente", resumen: null, veredicto: "pendiente" });
   });
@@ -263,7 +263,7 @@ describe("generarResumenDeTemporada — fallos: el coste se registra SIEMPRE", (
 
     const r = await generar(b);
 
-    expect(r).toMatchObject({ ok: false, codigo: "ia", costeUsd: costeDeUso(USO as never, "openai/gpt-5") });
+    expect(r).toMatchObject({ ok: false, codigo: "ia", costeUsd: costeDeUso(USO as never, "anthropic/claude-opus-5-5") });
     expect(registrarUso.mock.calls[0]![0]).toMatchObject({ usage: USO, metadata: { resultado: "fallo" } });
     expect(b.filas("corpus_temporadas")[0]).toMatchObject({ estado: "error", resumen: null });
   });
@@ -375,5 +375,7 @@ describe("costeDeUso", () => {
     expect(costeDeUso(undefined, "openai/gpt-5")).toBeNull();
     // 14.000 × 1,25 $/M + 5.000 × 10 $/M = 0,0175 + 0,05
     expect(costeDeUso(USO as never, "openai/gpt-5")).toBe(0.0675);
+    // Y con Claude Opus 5.5, el de la tarea desde el 14-dic: 14.000 × 4 + 5.000 × 20.
+    expect(costeDeUso(USO as never, "anthropic/claude-opus-5-5")).toBe(0.156);
   });
 });

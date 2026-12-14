@@ -19,11 +19,10 @@
  */
 
 import { generateObject } from "ai";
-import { openai } from "@ai-sdk/openai";
 import { z } from "zod";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-import { modelFor } from "@/lib/ai/model-config";
+import { claveDeModelo, modelFor, modeloPorId, type EsfuerzoClaude } from "@/lib/ai/model-config";
 import { recordAiUsage, type CosteDeLlamada } from "@/lib/ai/usage-recorder";
 import { SCAFFOLD_OBJECTIVES } from "@/lib/library/catalog-scaffold";
 import type { Database } from "@/lib/database.types";
@@ -137,22 +136,21 @@ export const SWIM_MODEL_TIMEOUT_MS = 75_000;
 export const SWIM_MODEL_MAX_RETRIES = 1;
 
 /**
- * Esfuerzo de razonamiento de gpt-5 para el structured output de natación.
- * `low` recorta drásticamente el tiempo de "thinking" (la causa raíz de la
- * latencia) manteniendo el modelo gpt-5 (que el A/B eligió sobre mini por
- * fiabilidad). NO tocamos el modelo por defecto; solo su esfuerzo. Si el coach
- * observa pérdida de calidad, subir a `medium` aquí es el dial.
+ * Esfuerzo (`effort` de Claude; hasta el 14-dic, el razonamiento de gpt-5)
+ * para el structured output de natación. `low` recorta el tiempo de
+ * "thinking" (la causa raíz de la latencia). Si el coach observa pérdida de
+ * calidad, subir a `medium` aquí es el dial.
  *
  * Sobreescribible por env: `SWIM_REASONING_EFFORT=medium` (para A/B de calidad
- * sin tocar el código; p.ej. `scripts/eval/swim-effort-ab.ts` (archivo 2026-10-11-scripts-versionados)). Solo acepta
- * los valores que admite la API de OpenAI: "minimal" | "low" | "medium" | "high".
+ * sin tocar el código). Solo acepta los valores de Claude: "low" | "medium" |
+ * "high" (el "minimal" de OpenAI ya no existe: Opus 5.5 no apaga el pensamiento).
  * Es el de las Alternativas y los bloques; la sesión usa `SWIM_SESSION_REASONING_EFFORT`.
  */
 export const SWIM_REASONING_EFFORT: SwimReasoningEffort =
   (process.env.SWIM_REASONING_EFFORT as SwimReasoningEffort | undefined) ?? "low";
 
-/** Los esfuerzos de razonamiento de gpt-5 que usan los generadores de natación. */
-export type SwimReasoningEffort = "minimal" | "low" | "medium" | "high";
+/** Los esfuerzos de Claude que usan los generadores de natación. */
+export type SwimReasoningEffort = Extract<EsfuerzoClaude, "low" | "medium" | "high">;
 
 /**
  * ⚠️ PARÁMETRO — esfuerzo de razonamiento de `generateSwimSession` («Pide un
@@ -168,8 +166,11 @@ export type SwimReasoningEffort = "minimal" | "low" | "medium" | "high";
  * el calentamiento, la técnica y la vuelta. El nado de las Alternativas, que
  * escribe la sesión ENTERA en su notación, sigue en `SWIM_REASONING_EFFORT`.
  * `SWIM_REASONING_EFFORT` por entorno lo sobreescribe todo (A/B).
+ * Con Claude Opus 5.5 (14-dic) es `low`: el pensamiento no se apaga y `low` es
+ * su mínimo. SIN MEDIR en Claude: si la sesión no cabe en
+ * `SWIM_SESSION_BUDGET_MS`, es lo primero que mirar.
  */
-export const SWIM_SESSION_REASONING_EFFORT: SwimReasoningEffort = "minimal";
+export const SWIM_SESSION_REASONING_EFFORT: SwimReasoningEffort = "low";
 
 /**
  * Cota dura de intentos de generación del PROPIO generador (auto-reparación).
@@ -201,7 +202,7 @@ export const SWIM_RETRY_MIN_REMAINING_MS = 20_000;
 /**
  * Envoltorio ÚNICO de `generateObject` para los generadores de natación: aplica
  * la cota de tiempo (AbortController), el tope de reintentos del SDK y el
- * esfuerzo de razonamiento de gpt-5. Centraliza el anti-cuelgue: ningún call
+ * esfuerzo de Claude. Centraliza el anti-cuelgue: ningún call
  * site debe volver a cablear su propio timeout a mano (evita divergencias como
  * el 90 s/120 s que había suelto). En timeout, lanza un error CLARO y rápido.
  *
@@ -221,8 +222,8 @@ export async function generateSwimObject<S extends z.ZodType>(args: {
   system: string;
   prompt: string;
   timeoutMs?: number;
-  /** El esfuerzo de razonamiento de esta llamada (por defecto `SWIM_REASONING_EFFORT`); el de entorno manda. */
-  reasoningEffort?: SwimReasoningEffort;
+  /** El esfuerzo de esta llamada (por defecto `SWIM_REASONING_EFFORT`); el de entorno manda. */
+  effort?: SwimReasoningEffort;
 }): Promise<{ object: z.infer<S>; usage: GenerateObjectUsage }> {
   const controller = new AbortController();
   const timeoutMs = args.timeoutMs ?? SWIM_MODEL_TIMEOUT_MS;
@@ -240,12 +241,12 @@ export async function generateSwimObject<S extends z.ZodType>(args: {
       abortSignal: controller.signal,
       maxRetries: SWIM_MODEL_MAX_RETRIES,
       providerOptions: {
-        openai: {
+        anthropic: {
           // Lee el env en TIEMPO DE LLAMADA (no de carga): así `SWIM_REASONING_EFFORT`
           // puede sobreescribirse entre llamadas en el mismo proceso (p.ej. A/B de eval).
-          reasoningEffort:
+          effort:
             (process.env.SWIM_REASONING_EFFORT as SwimReasoningEffort | undefined) ??
-            args.reasoningEffort ??
+            args.effort ??
             SWIM_REASONING_EFFORT,
         },
       },
@@ -2242,7 +2243,7 @@ export async function generateSwimSession(
   ]);
   const citations = buildCitations(ragChunks);
 
-  const model = opts.modelId ? openai(opts.modelId) : modelFor("swim_session");
+  const model = opts.modelId ? modeloPorId(opts.modelId) : modelFor("swim_session");
 
   // TÉCNICA (18-oct-2026): el menú de ejercicios del repertorio se elige AQUÍ,
   // antes del modelo — dirigido a las carencias (notas del coach o lo guardado
@@ -2281,7 +2282,7 @@ export async function generateSwimSession(
       system: SWIM_SYSTEM,
       prompt: fallo ? `${prompt}\n\nEL INTENTO ANTERIOR SE RECHAZÓ: ${fallo}. Corrígelo.` : prompt,
       timeoutMs,
-      reasoningEffort: SWIM_SESSION_REASONING_EFFORT,
+      effort: SWIM_SESSION_REASONING_EFFORT,
     });
 
     await recordAiUsage({
@@ -2289,7 +2290,7 @@ export async function generateSwimSession(
       tool: opts.usageTool ?? null,
       usage,
       // Solo si el call site forzó modelo (A/B de eval); si no, lo deriva la task.
-      model: opts.modelId ? `openai/${opts.modelId}` : undefined,
+      model: opts.modelId ? claveDeModelo(opts.modelId) : undefined,
       supabase,
     });
 
@@ -3165,7 +3166,7 @@ export async function generateSwimBlock(
 
   {
     const { object, usage } = await generateSwimObject({
-      model: opts.modelId ? openai(opts.modelId) : modelFor("swim_session"),
+      model: opts.modelId ? modeloPorId(opts.modelId) : modelFor("swim_session"),
       schema: SwimSessionOutputSchema,
       system: SWIM_BLOCK_SYSTEM,
       prompt: buildSwimBlockPrompt(
@@ -3183,7 +3184,7 @@ export async function generateSwimBlock(
       task: "swim_session",
       tool: opts.usageTool ?? null,
       usage,
-      model: opts.modelId ? `openai/${opts.modelId}` : undefined,
+      model: opts.modelId ? claveDeModelo(opts.modelId) : undefined,
       supabase,
       userId: opts.usageUserId ?? undefined,
       metadata: opts.usageMetadata ?? undefined,
@@ -3387,7 +3388,7 @@ export async function generateSwimBlockVariation(
 
   {
     const { object, usage } = await generateSwimObject({
-      model: opts.modelId ? openai(opts.modelId) : modelFor("swim_session"),
+      model: opts.modelId ? modeloPorId(opts.modelId) : modelFor("swim_session"),
       schema: SwimSessionOutputSchema,
       system: SWIM_BLOCK_VARIATION_SYSTEM,
       prompt: buildSwimBlockVariationPrompt(
@@ -3406,7 +3407,7 @@ export async function generateSwimBlockVariation(
       task: "swim_session",
       tool: opts.usageTool ?? null,
       usage,
-      model: opts.modelId ? `openai/${opts.modelId}` : undefined,
+      model: opts.modelId ? claveDeModelo(opts.modelId) : undefined,
       supabase,
     });
 
@@ -3624,7 +3625,7 @@ export async function generateSwimLadder(
     // La escalera genera `count` peldaños de una vez: presupuesto de tiempo algo
     // mayor (120 s) que el resto, pero igual de acotado por el wrapper.
     const { object, usage } = await generateSwimObject({
-      model: opts.modelId ? openai(opts.modelId) : modelFor("swim_session"),
+      model: opts.modelId ? modeloPorId(opts.modelId) : modelFor("swim_session"),
       schema: SwimLadderOutputSchema,
       system: SWIM_LADDER_SYSTEM,
       prompt: buildSwimLadderPrompt(params, targetVol, poolLen, count, examples, ragChunks),
@@ -3635,7 +3636,7 @@ export async function generateSwimLadder(
       task: "swim_session",
       tool: opts.usageTool ?? null,
       usage,
-      model: opts.modelId ? `openai/${opts.modelId}` : undefined,
+      model: opts.modelId ? claveDeModelo(opts.modelId) : undefined,
       supabase,
     });
 
@@ -3701,7 +3702,7 @@ export async function generateSwimVariation(
 
   {
     const { object, usage } = await generateSwimObject({
-      model: opts.modelId ? openai(opts.modelId) : modelFor("swim_session"),
+      model: opts.modelId ? modeloPorId(opts.modelId) : modelFor("swim_session"),
       schema: SwimSessionOutputSchema,
       system: SWIM_VARIATION_SYSTEM,
       prompt: buildSwimVariationPrompt(params, baseMainText, baseZone, baseVol, targetTotal, poolLen, examples, ragChunks),
@@ -3712,7 +3713,7 @@ export async function generateSwimVariation(
       task: "swim_session",
       tool: opts.usageTool ?? null,
       usage,
-      model: opts.modelId ? `openai/${opts.modelId}` : undefined,
+      model: opts.modelId ? claveDeModelo(opts.modelId) : undefined,
       supabase,
     });
 

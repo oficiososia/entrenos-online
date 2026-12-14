@@ -36,12 +36,11 @@
  */
 
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { openai } from "@ai-sdk/openai";
 import { z } from "zod";
 
 import type { Database } from "@/lib/database.types";
 import { generateObjectGuarded } from "@/lib/ai/generate-object-guarded";
-import { modelFor } from "@/lib/ai/model-config";
+import { claveDeModelo, modelFor, modeloPorId } from "@/lib/ai/model-config";
 import { recordAiUsage, type CosteDeLlamada } from "@/lib/ai/usage-recorder";
 import {
   SWIM_WARMUP_SCALING,
@@ -1139,7 +1138,7 @@ export async function modificarCalentamiento(
   } else {
     const { object, usage } = await generateObjectGuarded(
       {
-        model: opts.modelId ? openai(opts.modelId) : modelFor("workout_modify"),
+        model: opts.modelId ? modeloPorId(opts.modelId) : modelFor("workout_modify"),
         schema: SalidaModificarSchema,
         system,
         prompt,
@@ -1153,7 +1152,7 @@ export async function modificarCalentamiento(
       task: "workout_modify",
       tool: opts.usageTool ?? "modificar_calentamiento",
       usage,
-      model: opts.modelId ? `openai/${opts.modelId}` : undefined,
+      model: opts.modelId ? claveDeModelo(opts.modelId) : undefined,
       supabase,
       userId: opts.usageUserId ?? undefined,
       metadata: opts.usageMetadata ?? undefined,

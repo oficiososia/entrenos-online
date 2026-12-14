@@ -18,8 +18,8 @@
  * cada una por su lado.
  *
  * Este módulo generaliza el MECANISMO (no la política de natación: aquí no
- * hay default de `reasoningEffort` — cada call site decide si su latencia lo
- * justifica) para que cualquier llamada del proyecto pueda adoptarlo sin
+ * hay default de esfuerzo — manda el de la tarea en `lib/ai/model-config.ts`
+ * y cada call site puede pisarlo con `effort` si su latencia lo justifica) para que cualquier llamada del proyecto pueda adoptarlo sin
  * reimplementar el try/catch de abort. Deliberadamente NO se hizo que
  * `generateSwimObject` delegue en este módulo en este mismo cambio: ya está
  * verificado/en uso, y tocarlo de nuevo aquí sería riesgo sin necesidad
@@ -32,7 +32,7 @@
  * pesado / mismo síntoma que natación):
  *   generateObjectGuarded({ model, schema, system, prompt }, {
  *     timeoutMs: 75_000,
- *     reasoningEffort: "low",
+ *     effort: "low",
  *   })
  *
  * Las guardas de DINERO (15-oct, resumen de temporada: `lib/ai/resumen-
@@ -48,6 +48,8 @@
 
 import { NoObjectGeneratedError, generateObject, generateText } from "ai";
 import type { z } from "zod";
+
+import type { EsfuerzoClaude } from "@/lib/ai/model-config";
 
 /** Tipo del argumento `model` de generateObject/generateText (LanguageModel del SDK). */
 type LanguageModelArg = Parameters<typeof generateObject>[0]["model"];
@@ -83,15 +85,15 @@ export interface GuardedCallOptions {
   /** Tope de reintentos del SDK. Default `DEFAULT_GUARDED_MAX_RETRIES`. */
   maxRetries?: number;
   /**
-   * Esfuerzo de razonamiento de gpt-5 (OpenAI). Sin valor = no se toca
-   * `providerOptions` (se respeta el default del proveedor) — a diferencia de
-   * `generateSwimObject`, aquí NO se fuerza "low" por defecto: cada tarea
-   * decide si su latencia lo justifica.
+   * Esfuerzo de Claude (`providerOptions.anthropic.effort`) para ESTA llamada.
+   * Sin valor = el de la tarea (`esfuerzo` en `lib/ai/model-config.ts`, que
+   * mete `lib/ai/ajustes-de-claude.ts`). Hasta el 14-dic era el
+   * `reasoningEffort` de OpenAI.
    */
-  reasoningEffort?: "none" | "minimal" | "low" | "medium" | "high";
+  effort?: EsfuerzoClaude;
   /**
-   * Tope de tokens de SALIDA de la llamada (en gpt-5 el razonamiento cuenta
-   * DENTRO de este tope). Sin valor = no se manda y manda el default del
+   * Tope de tokens de SALIDA de la llamada (en Claude el pensamiento cuenta
+   * DENTRO de este tope, aunque su texto no vuelva). Sin valor = no se manda y manda el default del
    * proveedor: el comportamiento de siempre.
    *
    * Es la guarda de dinero, no de tiempo: dos llamadas que devolvieron CERO
@@ -117,13 +119,11 @@ export interface GuardedObjectOptions<T> extends GuardedCallOptions {
   esVacia?: (object: T) => boolean;
 }
 
-/** El esfuerzo de razonamiento y el tope de salida, solo si se pidieron. */
+/** El esfuerzo y el tope de salida, solo si se pidieron. */
 function ajustesOpcionales(opts: GuardedCallOptions) {
   return {
     ...(opts.maxOutputTokens != null ? { maxOutputTokens: opts.maxOutputTokens } : {}),
-    ...(opts.reasoningEffort
-      ? { providerOptions: { openai: { reasoningEffort: opts.reasoningEffort } } }
-      : {}),
+    ...(opts.effort ? { providerOptions: { anthropic: { effort: opts.effort } } } : {}),
   };
 }
 

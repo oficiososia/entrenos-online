@@ -14,7 +14,9 @@
 
 import { describe, it, expect, vi } from "vitest";
 
-vi.mock("ai", () => ({ generateObject: vi.fn() }));
+vi.mock("ai", async (importOriginal) => ({
+  // El resto del AI SDK real: `model-config` envuelve los modelos de Claude con `wrapLanguageModel`.
+  ...(await importOriginal<typeof import("ai")>()), generateObject: vi.fn() }));
 vi.mock("@ai-sdk/openai", () => ({ openai: () => ({}) }));
 // Mock PARCIAL: solo `modelFor` se stubea. El resto de exports (p. ej.
 // `MODEL_KEY_FOR_TASK`, que consume el registro de gasto) tiene que seguir vivo.

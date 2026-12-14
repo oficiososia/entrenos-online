@@ -97,7 +97,9 @@ vi.mock("@/lib/ai/model-config", async (importOriginal) => ({
   modelFor: vi.fn(() => ({})),
 }));
 
-vi.mock("ai", () => ({ generateObject: vi.fn() }));
+vi.mock("ai", async (importOriginal) => ({
+  // El resto del AI SDK real: `model-config` envuelve los modelos de Claude con `wrapLanguageModel`.
+  ...(await importOriginal<typeof import("ai")>()), generateObject: vi.fn() }));
 
 /** Lo que «escribe la IA» en cada llamada, en orden. */
 const generateObjectGuardedMock = vi.fn();

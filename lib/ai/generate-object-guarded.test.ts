@@ -64,18 +64,19 @@ describe("generateObjectGuarded", () => {
     expect(arg.providerOptions).toBeUndefined();
   });
 
-  it("con reasoningEffort, lo reenvía en providerOptions.openai.reasoningEffort", async () => {
+  it("con effort, lo reenvía en providerOptions.anthropic.effort (Claude, desde el 14-dic)", async () => {
     generateObjectMock.mockResolvedValue({ object: { foo: "x" }, usage: {} });
 
     await generateObjectGuarded(
       { model: {} as never, schema, system: "s", prompt: "p" },
-      { reasoningEffort: "low" },
+      { effort: "low" },
     );
 
     const arg = generateObjectMock.mock.calls[0]![0] as {
-      providerOptions?: { openai?: { reasoningEffort?: string } };
+      providerOptions?: { anthropic?: { effort?: string }; openai?: unknown };
     };
-    expect(arg.providerOptions?.openai?.reasoningEffort).toBe("low");
+    expect(arg.providerOptions?.anthropic?.effort).toBe("low");
+    expect(arg.providerOptions?.openai).toBeUndefined();
   });
 
   it("respeta timeoutMs/maxRetries explícitos en vez de los defaults", async () => {

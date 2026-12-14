@@ -72,8 +72,8 @@ describe("pedirRevisionDeLaSemana", () => {
 });
 
 describe("los parámetros de la llamada", () => {
-  it("el razonamiento mínimo que admite su modelo («none»: «minimal» lo rechaza) y un tope que da para una semana entera (la 1.ª prueba real se cortó a los 25 s)", () => {
-    expect(RAZONAMIENTO_DE_LA_REVISION).toBe("none");
+  it("el esfuerzo mínimo que admite su modelo (Claude Opus 5.5: «low»; con gpt-5.6-terra era «none») y un tope que da para una semana entera (la 1.ª prueba real se cortó a los 25 s)", () => {
+    expect(RAZONAMIENTO_DE_LA_REVISION).toBe("low");
     expect(TIEMPO_TOPE_DE_LA_REVISION_MS).toBeGreaterThanOrEqual(60_000);
   });
 });
