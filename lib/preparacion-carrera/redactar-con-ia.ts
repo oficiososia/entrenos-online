@@ -9,7 +9,7 @@ import type Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 
 import { clienteDeClaude, nombreDeClaude, porQueFallo, tokensDeClaude } from "@/lib/ai/claude";
-import { claudeModelFor, type ClaudeModelId } from "@/lib/ai/model-config";
+import { claudeEsfuerzoFor, claudeModelFor, type ClaudeModelId } from "@/lib/ai/model-config";
 import { computeCost, MODEL_PRICING, type ModelKey } from "@/lib/ai/pricing";
 
 import type { EsquemaDeLaRedaccion, Redactor, UsoDeLaIa } from "./motor/redaccion";
@@ -19,7 +19,7 @@ import type { EsquemaDeLaRedaccion, Redactor, UsoDeLaIa } from "./motor/redaccio
  * tarea `race_report_prose` (Claude, `model-config.ts`) con el SDK oficial
  * (`lib/ai/claude.ts`), SALIDA ESTRUCTURADA por sección (`output_config.format`
  * con el esquema zod de la petición, `motor/redaccion.ts`), pensamiento adaptativo y
- * `effort: "medium"`. Sin `temperature` ni `top_p` (400 en estos modelos).
+ * el `effort` de la tarea (`medium`, en `model-config.ts`). Sin `temperature` ni `top_p` (400 en estos modelos).
  *
  * Antes de leer el texto se mira `stop_reason`: solo `end_turn` trae los
  * textos; `refusal`, `max_tokens` y el resto dejan `textos: null` CON el uso.
@@ -52,7 +52,7 @@ export function redactorDelCron(opts: { cliente?: Anthropic; modelo?: ClaudeMode
           messages: [{ role: "user", content: prompt }],
           thinking: { type: "adaptive" },
           // El esquema de la petición como salida estructurada (el helper del SDK lo pasa a JSON Schema estricto).
-          output_config: { effort: "medium", format: zodOutputFormat(esquema) },
+          output_config: { effort: claudeEsfuerzoFor("race_report_prose"), format: zodOutputFormat(esquema) },
         },
         { signal: AbortSignal.timeout(opts.tiempoMs ?? 60_000), maxRetries: 1 },
       );
