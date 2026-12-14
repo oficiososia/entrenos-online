@@ -44,7 +44,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import type { Database, Json } from "@/lib/database.types";
-import { modelFor, type ModelId } from "@/lib/ai/model-config";
+import { claveDeModelo, modelFor, type ModelId } from "@/lib/ai/model-config";
 import { MODEL_KEY_FOR_TASK, computeCost, type ModelKey } from "@/lib/ai/pricing";
 import {
   generateObjectGuarded,
@@ -80,11 +80,10 @@ export type ResultadoDeLlamada =
   | { ok: true; resumen: ResumenTemporada; usage: UsoDeLlamada; modelo: ModelKey }
   | { ok: false; error: unknown; usage: UsoDeLlamada | undefined; modelo: ModelKey };
 
-/** La clave de precio del modelo: el de la tarea, o el forzado (A/B) con el mismo proveedor. */
+/** La clave de precio del modelo: el de la tarea, o el forzado (A/B) con SU proveedor. */
 function claveDelModelo(override?: ModelId): ModelKey {
-  const deLaTarea = MODEL_KEY_FOR_TASK[TAREA];
-  if (!override) return deLaTarea;
-  return `${deLaTarea.split("/")[0]}/${override}` as ModelKey;
+  if (!override) return MODEL_KEY_FOR_TASK[TAREA];
+  return claveDeModelo(override) as ModelKey;
 }
 
 /**
@@ -111,7 +110,7 @@ export async function resumirTemporada(
       },
       {
         ...RESUMEN_GUARDAS,
-        ...(opts.esfuerzo ? { reasoningEffort: opts.esfuerzo } : {}),
+        ...(opts.esfuerzo ? { effort: opts.esfuerzo } : {}),
         // Vacío TRAS SANEAR: un resumen sin un solo bloque citado es un fallo
         // (con su coste), no un éxito que guardar.
         esVacia: (o) => sanearResumen(o, entrada).vacio,
@@ -127,7 +126,7 @@ export async function resumirTemporada(
 export function costeDeUso(usage: UsoDeLlamada | undefined, modelo: ModelKey): number | null {
   if (!usage) return null;
   const n = normalizeUsage(usage);
-  const coste = computeCost(modelo, n.promptTokens, n.completionTokens, n.cachedInputTokens);
+  const coste = computeCost(modelo, n.promptTokens, n.completionTokens, n.cachedInputTokens, n.cacheWriteTokens);
   // `coste_usd` es numeric(10,6), como `ai_usage.cost_usd`.
   return Math.round(coste * 1e6) / 1e6;
 }

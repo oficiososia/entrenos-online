@@ -272,16 +272,19 @@ describe("sanearResumen: cada afirmación con su procedencia, o fuera", () => {
 
 describe("estimarCosteDeResumen: lo que enseña el botón antes de gastar", () => {
   it("calibrada con las dos llamadas reales del 15-oct: estima algo por ENCIMA de lo que costaron", () => {
-    // 468 filas costaron 0,1028 $; 541 filas, 0,1061 $ (gpt-5, 53 semanas).
+    // 468 filas: 27.405 de entrada y 6.850 de salida; 541 filas: 33.182 y
+    // 6.702 (gpt-5, 53 semanas: 0,1028 y 0,1061 $). Esos MISMOS tokens a
+    // precio de Claude Opus 5.5 (4/20 $ por millón), la tarea desde el 14-dic:
+    // 0,2466 y 0,2668 $. Sin medir con el tokenizador de Claude.
     const a = estimarCosteDeResumen(468, 53);
     const b = estimarCosteDeResumen(541, 53);
-    expect(a.probableUsd).toBeGreaterThanOrEqual(0.1028);
-    expect(a.probableUsd).toBeLessThan(0.12);
-    expect(b.probableUsd).toBeGreaterThanOrEqual(0.1061);
-    expect(b.probableUsd).toBeLessThan(0.125);
+    expect(a.probableUsd).toBeGreaterThanOrEqual(0.2466);
+    expect(a.probableUsd).toBeLessThan(0.28);
+    expect(b.probableUsd).toBeGreaterThanOrEqual(0.2668);
+    expect(b.probableUsd).toBeLessThan(0.29);
     expect(b.maximoUsd).toBeGreaterThan(b.probableUsd);
     // El tope de salida (16 mil) acota el peor caso.
-    expect(b.maximoUsd).toBeLessThanOrEqual(0.21);
+    expect(b.maximoUsd).toBeLessThanOrEqual(0.46);
   });
 
   it("las guardas de la llamada: sin reintento y con tope de salida", () => {

@@ -158,6 +158,14 @@ export function modelLabel(key: string): string {
       return "GPT-5.6 Terra";
     case "openai/text-embedding-3-small":
       return "Embeddings (small)";
+    case "anthropic/claude-opus-5-5":
+      return "Claude Opus 5.5";
+    case "anthropic/claude-sonnet-5-5":
+      return "Claude Sonnet 5.5";
+    case "anthropic/claude-haiku-5-5":
+      return "Claude Haiku 5.5";
+    case "openai/gpt-4.1-mini":
+      return "GPT-4.1 mini";
     case "anthropic/claude-sonnet-4-6":
       return "Claude Sonnet 4.6";
     case "anthropic/claude-sonnet-4-7":

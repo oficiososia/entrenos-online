@@ -25,6 +25,7 @@ describe("normalizeUsage", () => {
       promptTokens: 1200,
       completionTokens: 340,
       cachedInputTokens: 0,
+      cacheWriteTokens: 0,
     });
   });
 
@@ -33,6 +34,7 @@ describe("normalizeUsage", () => {
       promptTokens: 87,
       completionTokens: 0,
       cachedInputTokens: 0,
+      cacheWriteTokens: 0,
     });
   });
 
@@ -56,12 +58,27 @@ describe("normalizeUsage", () => {
       promptTokens: 0,
       completionTokens: 0,
       cachedInputTokens: 0,
+      cacheWriteTokens: 0,
     });
     expect(normalizeUsage(null)).toEqual({
       promptTokens: 0,
       completionTokens: 0,
       cachedInputTokens: 0,
+      cacheWriteTokens: 0,
     });
+  });
+
+  it("lee la escritura en caché de Anthropic, sin pasar de lo que queda tras la lectura", () => {
+    const out = normalizeUsage({
+      inputTokens: 1000,
+      outputTokens: 10,
+      inputTokenDetails: { cacheReadTokens: 300, cacheWriteTokens: 600 },
+    });
+    expect(out).toMatchObject({ cachedInputTokens: 300, cacheWriteTokens: 600 });
+    expect(
+      normalizeUsage({ inputTokens: 1000, inputTokenDetails: { cacheReadTokens: 800, cacheWriteTokens: 600 } })
+        .cacheWriteTokens,
+    ).toBe(200);
   });
 });
 
@@ -71,10 +88,11 @@ describe("normalizeUsage", () => {
 
 describe("modelForUsageTask", () => {
   it("deriva el modelo del mapping de model-config", () => {
-    expect(modelForUsageTask("chat")).toBe("openai/gpt-5");
-    expect(modelForUsageTask("swim_session")).toBe("openai/gpt-5");
-    expect(modelForUsageTask("week_generation")).toBe("openai/gpt-5-mini");
-    expect(modelForUsageTask("workout_parse")).toBe("openai/gpt-5-nano");
+    // Claude desde el 14-dic (antes gpt-5, gpt-5, gpt-5-mini y gpt-5-nano).
+    expect(modelForUsageTask("chat")).toBe("anthropic/claude-opus-5-5");
+    expect(modelForUsageTask("swim_session")).toBe("anthropic/claude-opus-5-5");
+    expect(modelForUsageTask("week_generation")).toBe("anthropic/claude-sonnet-5-5");
+    expect(modelForUsageTask("workout_parse")).toBe("anthropic/claude-haiku-5-5");
   });
 
   it("resuelve las dos tareas que no pasan por modelFor", () => {
@@ -98,9 +116,9 @@ describe("kindForUsageTask", () => {
     expect(kindForUsageTask("embedding")).toBe("embedding");
   });
 
-  it("el resumen de temporada pasada es generación (gpt-5), no planificación", () => {
+  it("el resumen de temporada pasada es generación (Opus; antes gpt-5), no planificación", () => {
     expect(kindForUsageTask("season_history_summary")).toBe("generation");
-    expect(modelForUsageTask("season_history_summary")).toBe("openai/gpt-5");
+    expect(modelForUsageTask("season_history_summary")).toBe("anthropic/claude-opus-5-5");
   });
 });
 
@@ -115,25 +133,25 @@ describe("buildAiUsageRow", () => {
     const chat = buildAiUsageRow({ task: "chat", usage, userId: USER });
     const week = buildAiUsageRow({ task: "week_generation", usage, userId: USER });
 
-    expect(chat.model).toBe("openai/gpt-5");
-    expect(week.model).toBe("openai/gpt-5-mini");
-    // gpt-5: 1.25 + 10 = 11.25 · gpt-5-mini: 0.25 + 2 = 2.25
-    expect(chat.cost_usd).toBeCloseTo(11.25, 6);
-    expect(week.cost_usd).toBeCloseTo(2.25, 6);
-    // El bug que esto evita: imputar todo a ACTIVE_MODEL multiplicaba x5 el
-    // coste de las tareas de mini.
+    expect(chat.model).toBe("anthropic/claude-opus-5-5");
+    expect(week.model).toBe("anthropic/claude-sonnet-5-5");
+    // Opus 5.5: 4 + 20 = 24 · Sonnet 5.5: 2 + 10 = 12
+    expect(chat.cost_usd).toBeCloseTo(24, 6);
+    expect(week.cost_usd).toBeCloseTo(12, 6);
+    // El bug que esto evita: imputar todo a ACTIVE_MODEL cobraba las tareas
+    // del modelo barato al precio del chat.
     expect(week.cost_usd).toBeLessThan(chat.cost_usd);
   });
 
-  it("workout_parse (gpt-5-nano) ya NO cuesta 0", () => {
+  it("workout_parse (Haiku 5.5; antes gpt-5-nano) ya NO cuesta 0", () => {
     const row = buildAiUsageRow({
       task: "workout_parse",
       usage: { inputTokens: 1_000_000, outputTokens: 1_000_000 },
       userId: USER,
     });
-    expect(row.model).toBe("openai/gpt-5-nano");
-    // 0.05 + 0.40 = 0.45
-    expect(row.cost_usd).toBeCloseTo(0.45, 6);
+    expect(row.model).toBe("anthropic/claude-haiku-5-5");
+    // 0.10 + 0.50 = 0.60
+    expect(row.cost_usd).toBeCloseTo(0.6, 6);
     expect(row.cost_usd).toBeGreaterThan(0);
   });
 
@@ -149,9 +167,24 @@ describe("buildAiUsageRow", () => {
     });
     expect(row.cached_input_tokens).toBe(500_000);
     expect(row.cost_usd).toBeCloseTo(
-      computeCost("openai/gpt-5", 1_000_000, 0, 500_000),
+      computeCost("anthropic/claude-opus-5-5", 1_000_000, 0, 500_000),
       6,
     );
+  });
+
+  it("cobra la ESCRITURA en caché a 1,25× la entrada (Opus 5.5: 5 $/M) y la apunta en metadata", () => {
+    const row = buildAiUsageRow({
+      task: "chat",
+      usage: {
+        inputTokens: 1_000_000,
+        outputTokens: 0,
+        inputTokenDetails: { cacheReadTokens: 200_000, cacheWriteTokens: 300_000 },
+      },
+      userId: USER,
+    });
+    // 500 mil normales a 4 $ + 200 mil leídos a 0,20 $ + 300 mil escritos a 5 $.
+    expect(row.cost_usd).toBeCloseTo(2 + 0.04 + 1.5, 6);
+    expect((row.metadata as Record<string, unknown>).cache_write_tokens).toBe(300_000);
   });
 
   it("voz: cobra por minuto de audio y no se compara con Sonnet", () => {
@@ -348,7 +381,7 @@ describe("recordAiUsage", () => {
     const row = state.rows[0] as AiUsageRow;
     expect(row.task).toBe("swim_session");
     expect(row.tool).toBe("generate_swim_session");
-    expect(row.model).toBe("openai/gpt-5");
+    expect(row.model).toBe("anthropic/claude-opus-5-5");
     expect(row.cost_usd).toBeGreaterThan(0);
   });
 

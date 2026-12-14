@@ -65,8 +65,9 @@
  * dura es una violación (gasta el reintento).
  *
  * ── DINERO ─────────────────────────────────────────────────────────────────
- * `PEDIDO_GUARDAS`: tope de salida 600 tokens (solo la principal), sin
- * reintento del SDK, 60 s, sin razonamiento, y una salida sin principal es un
+ * `PEDIDO_GUARDAS`: tope de salida 2.000 tokens (la principal y el
+ * pensamiento de Haiku, que cuenta dentro), sin reintento del SDK, 60 s,
+ * esfuerzo `low` (el de la tarea), y una salida sin principal es un
  * FALLO con su coste. Cada
  * intento —también el fallido (`usoDeLlamadaFallida`)— va a `ai_usage` con la
  * tarea `workout_request`. Modelo: `modelFor("workout_request")`
@@ -126,9 +127,12 @@ export const TAREA_DEL_PEDIDO = "workout_request" as const;
 
 /** Las guardas de dinero y tiempo (`generateObjectGuarded`). */
 export const PEDIDO_GUARDAS = {
-  // Solo la principal (sin escalera ni razonamiento): 600 sobran. Medido el
-  // 16-oct (engram ai/workout-request-latencia): sin razonamiento, ~1,2 s.
-  maxOutputTokens: 600,
+  // Solo la principal: con gpt-4.1-mini (sin razonamiento) 600 sobraban,
+  // medido el 16-oct (engram ai/workout-request-latencia), ~1,2 s. Con Claude
+  // Haiku 5.5 (14-dic) el pensamiento cuenta DENTRO de este tope aunque su
+  // texto no vuelva: 600 podía cortar la respuesta en el pensamiento. 2.000 a
+  // 0,50 $/M son 0,001 $ en el peor caso. Sin medir en Haiku.
+  maxOutputTokens: 2_000,
   maxRetries: 0,
   timeoutMs: 60_000,
 } as const;
@@ -629,7 +633,7 @@ export type ResultadoDelPedido =
 function costeDe(usage: UsoDeLlamada | undefined): number | null {
   if (!usage) return null;
   const n = normalizeUsage(usage);
-  return computeCost(MODEL_KEY_FOR_TASK[TAREA_DEL_PEDIDO], n.promptTokens, n.completionTokens, n.cachedInputTokens);
+  return computeCost(MODEL_KEY_FOR_TASK[TAREA_DEL_PEDIDO], n.promptTokens, n.completionTokens, n.cachedInputTokens, n.cacheWriteTokens);
 }
 
 /**

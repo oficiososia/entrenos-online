@@ -59,17 +59,18 @@ import { computeCost, MODEL_KEY_FOR_TASK, type ModelKey } from "@/lib/ai/pricing
  *
  * - `maxOutputTokens` 16.000: la salida medida con procedencia es de ~3-6 mil
  *   tokens más el razonamiento (propuesta §5.9); el tope deja holgura y fija
- *   el peor caso en ≈0,16 $ de salida con gpt-5.
+ *   el peor caso en ≈0,32 $ de salida con Claude Opus 5.5 (20 $/M; con gpt-5,
+ *   ≈0,16 $).
  * - `maxRetries` 0: un reintento es pagar dos veces la misma respuesta.
- * - `reasoningEffort` "low": las reglas de lectura van escritas en el prompt,
- *   y el razonamiento cuenta DENTRO del tope de salida (ver model-config.ts).
+ * - `effort` "low": las reglas de lectura van escritas en el prompt, y el
+ *   pensamiento cuenta DENTRO del tope de salida (ver model-config.ts).
  * - `timeoutMs` 240 s: cabe en el `maxDuration = 300` de la ruta con margen
  *   para leer y escribir la base.
  */
 export const RESUMEN_GUARDAS = {
   maxOutputTokens: 16_000,
   maxRetries: 0,
-  reasoningEffort: "low",
+  effort: "low",
   timeoutMs: 240_000,
 } as const;
 
