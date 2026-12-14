@@ -120,6 +120,12 @@ export function textoDe(tipo: TipoDeConsentimiento, conTutor = false): string {
       : `Acepto que mi entrenador trate mis datos de salud (${lista}) para planificar y adaptar mis entrenos. ` +
           `Puedo retirarlo cuando quiera desde Ajustes › Privacidad o escribiendo a ${CONTACTO_CONSENTIMIENTOS}; desde entonces no se usarán.`;
   }
+  // `ia_salud` nombra a los DOS proveedores y sigue siendo verdad tras el paso a
+  // Claude (14-dic-2026): el copiloto y los borradores van con Anthropic, y OpenAI
+  // aún recibe el texto que el copiloto busca en la metodología (puede llevar algo
+  // de salud, sin nombre) y el dictado del entrenador. NO quitar a OpenAI de aquí
+  // mientras haga esas dos tareas; quitarlo es otra versión (entrenos-online/
+  // docs/legal/cambio-encargado-ia-2026-12.md: no obliga a volver a pedirlo).
   const quien = conTutor ? "Como su madre, padre o tutor, permito" : "Permito";
   const de = conTutor ? "sus" : "mis";
   return (

@@ -63,6 +63,12 @@ padre o tutor. El correo, `CONTACTO_CONSENTIMIENTOS` (= `CONTACTO_DATOS` de
   quiera desde Ajustes › Privacidad.» ⚖️ («no se usan para entrenar» depende de los DPA de
   R-02.)
 
+  **14-dic-2026 (la IA pasa a Claude):** el texto NO cambia y la versión tampoco. Sigue
+  siendo verdad: el copiloto y los borradores los hace Anthropic, y OpenAI aún recibe el
+  texto de las búsquedas del copiloto en la metodología (sin nombre, puede llevar algo de
+  salud) y el dictado del entrenador. Por qué no hace falta volver a pedirlo y la
+  versión preparada si se quiere quitar a OpenAI: [`cambio-encargado-ia-2026-12.md`](cambio-encargado-ia-2026-12.md).
+
 ## Historia: el de salud de antes (`salud-2026-10-24.1`)
 
 > No nombraba la IA, era la única casilla y no se retiraba en la app (R-01). Se migra a la
@@ -83,7 +89,7 @@ Pantalla «Tus entrenos, a tu reloj»:
 ## Datos de Garmin en la IA (nuevo; desmarcado por defecto)
 
 Pantalla «¿Puede el asistente usar tus datos de Garmin?»:
-> Tu entrenador usa un asistente de inteligencia artificial (de OpenAI) que le ayuda a
+> Tu entrenador usa un asistente de inteligencia artificial (Claude, de Anthropic) que le ayuda a
 > preparar y revisar tus sesiones. Si lo permites, el asistente podrá leer un resumen
 > de tus actividades de Garmin (duración, distancia, carga y pulso, potencia o ritmo
 > medios). No se usan para entrenar ningún modelo. Si no lo permites, la conexión con
