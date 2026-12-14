@@ -40,6 +40,7 @@ import { requireCoach } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { modelFor } from "@/lib/ai/model-config";
 import { splitDictatedWorkout } from "@/lib/ai/voice-workout-split";
+import { errorSiCuotaAgotada } from "@/lib/ai/cuota";
 import {
   SCAFFOLD_LEVELS,
   SCAFFOLD_OBJECTIVES,
@@ -457,9 +458,11 @@ export interface LecturaDeLaIA {
 export async function leerConIA(
   input: z.input<typeof leerConIASchema>,
 ): Promise<ActionResult<LecturaDeLaIA>> {
-  await requireCoach();
+  const user = await requireCoach();
   const parsed = leerConIASchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Datos no válidos." };
+  const cuota = await errorSiCuotaAgotada(await createClient(), user.id);
+  if (cuota) return { ok: false, error: cuota };
   try {
     const split = await splitDictatedWorkout(parsed.data.texto, {
       disciplineCode: parsed.data.discipline_code,

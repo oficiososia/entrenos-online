@@ -21,6 +21,7 @@ import { z } from "zod";
 
 import { requireCoach } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
+import { errorSiCuotaAgotada } from "@/lib/ai/cuota";
 import {
   proponerCalentamientosParaBloque,
   type PropuestasParaBloque,
@@ -52,7 +53,7 @@ export type ProposeWarmupsInput = z.input<typeof inputSchema>;
 export async function proposeWarmupsForBlock(
   input: ProposeWarmupsInput,
 ): Promise<ProposeWarmupsResult> {
-  await requireCoach();
+  const user = await requireCoach();
 
   const parsed = inputSchema.safeParse(input);
   if (!parsed.success) {
@@ -60,6 +61,8 @@ export async function proposeWarmupsForBlock(
   }
 
   const supabase = await createClient();
+  const cuota = await errorSiCuotaAgotada(supabase, user.id);
+  if (cuota) return { ok: false, error: cuota };
 
   try {
     const data = await proponerCalentamientosParaBloque(supabase, {

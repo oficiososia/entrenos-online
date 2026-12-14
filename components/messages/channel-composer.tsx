@@ -82,7 +82,7 @@ interface ChannelComposerProps {
   /** Sesiones recientes del atleta que se pueden citar. */
   citable: readonly CitedAssignment[];
   /** Pide un borrador a la IA para la sesión citada (o para el canal si no hay). */
-  onDraft?: (assignmentId: string | null) => Promise<string | null>;
+  onDraft?: (assignmentId: string | null) => Promise<{ ok: true; text: string } | { ok: false; error: string }>;
   /** Se avisa si el atleta no puede leer todavía — cambia el texto, no el permiso. */
   canBeRead?: boolean;
   disabled?: boolean;
@@ -212,9 +212,9 @@ export function ChannelComposer({
     setDrafting(true);
     setError(null);
     try {
-      const text = await onDraft(citation?.id ?? null);
-      if (text) applyDraft(text);
-      else setError("No hemos podido redactar un borrador.");
+      const r = await onDraft(citation?.id ?? null);
+      if (r.ok) applyDraft(r.text);
+      else setError(r.error);
     } finally {
       setDrafting(false);
     }

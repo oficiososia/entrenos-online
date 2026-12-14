@@ -31,6 +31,17 @@
  * doctrina inventada sin el visto bueno del entrenador); queda declarado aquí y
  * en el informe. El día que exista un generador de sesión desde cero para
  * bici/carrera, cablearlo es cambiar la entrada de este registro.
+ *
+ * ── CUOTA DE IA POR GENERACIÓN (auditoría ronda 2, R2-M2) ──────────────────
+ * Un solo «Rellenar foto» (o dial, modo de mesociclo, objetivo del periodo,
+ * «Actualizar sesiones») puede pedir UNA generación por casilla que falte, así
+ * que la cuota del entrenador (`lib/ai/cuota.ts`) se mira ANTES DE CADA
+ * generación, no una vez a la entrada de la acción: así se corta a mitad de un
+ * relleno grande. Agotada (o sin usuario en la sesión), el generador DECLINA y
+ * esa casilla degrada como con el interruptor apagado; el resto del relleno,
+ * que no es IA, sigue. Aquí y no en las acciones porque es el único punto por
+ * el que pasan los seis llamantes. Solo con la bandera `AI_CUOTA_TODAS`
+ * encendida (por defecto apagada: el relleno se comporta como antes).
  */
 
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -43,6 +54,7 @@ import type {
   GenerateSessionRequest,
 } from "./generate-on-miss-hook";
 import { makeGenerateOnMissHook } from "./generate-on-miss-hook";
+import { cuotaEnTodasLasEntradas, errorSiCuotaAgotada } from "@/lib/ai/cuota";
 import {
   PATH_B_DEFAULT_LEVEL_N,
   PATH_B_DEFAULT_OBJECTIVE_CODE,
@@ -131,6 +143,28 @@ export function rungSessionGenerator(supabase: Db): DisciplineSessionGenerator {
 }
 
 /**
+ * Envuelve un generador para que mire la cuota de IA del usuario de la sesión
+ * ANTES de cada generación. Sin usuario o con la cuota agotada, `null` (declina).
+ * El usuario se lee una vez por hook (un relleno); la cuota, cada vez. Con la
+ * bandera `AI_CUOTA_TODAS` apagada (por defecto) no mira nada: como antes.
+ */
+export function conCuotaDeIA(supabase: Db, generar: DisciplineSessionGenerator): DisciplineSessionGenerator {
+  let usuario: Promise<string | null> | null = null;
+  const quien = () =>
+    (usuario ??= supabase.auth
+      .getUser()
+      .then(({ data }) => data.user?.id ?? null)
+      .catch(() => null));
+  return async (req) => {
+    if (!cuotaEnTodasLasEntradas()) return generar(req);
+    const userId = await quien();
+    if (!userId) return null;
+    if (await errorSiCuotaAgotada(supabase, userId)) return null;
+    return generar(req);
+  };
+}
+
+/**
  * El hook de producción de las TRES disciplinas. Se llama SOLO con el
  * interruptor encendido (`isPathBEnabled()`), desde `fillFotoGridCore`.
  */
@@ -140,9 +174,9 @@ export function buildProductionGenerateOnMissHook(
 ): GenerateOnMissHook {
   return makeGenerateOnMissHook({
     generators: {
-      natacion: swimSessionGenerator(supabase, ctx),
-      ciclismo: rungSessionGenerator(supabase),
-      carrera: rungSessionGenerator(supabase),
+      natacion: conCuotaDeIA(supabase, swimSessionGenerator(supabase, ctx)),
+      ciclismo: conCuotaDeIA(supabase, rungSessionGenerator(supabase)),
+      carrera: conCuotaDeIA(supabase, rungSessionGenerator(supabase)),
     },
     disciplineCodeById: ctx.disciplineCodeById,
     objectiveCodeById: ctx.objectiveCodeById,

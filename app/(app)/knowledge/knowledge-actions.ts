@@ -11,6 +11,7 @@
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
+import { errorSiCuotaAgotada } from "@/lib/ai/cuota";
 import { requireCoach, getCurrentProfile } from "@/lib/auth";
 import { chunkMarkdown } from "@/lib/knowledge/chunker";
 import { embedBatch } from "@/lib/knowledge/embedder";
@@ -155,7 +156,7 @@ interface SaveDocumentInput {
 }
 
 export async function saveDocumentAction(input: SaveDocumentInput) {
-  await requireCoach();
+  const user = await requireCoach();
   const profile = await getCurrentProfile();
   if (!profile || (profile.role !== "coach" && profile.role !== "admin")) {
     throw new Error("Unauthorized: Solo los entrenadores o administradores pueden gestionar el conocimiento.");
@@ -165,6 +166,10 @@ export async function saveDocumentAction(input: SaveDocumentInput) {
     input;
 
   const supabase = await createClient();
+  // Cuota de IA (auditoría ronda 2, R2-M2): los embeddings son baratos, pero
+  // un libro entero son muchas tandas. Antes de escribir nada.
+  const cuota = await errorSiCuotaAgotada(supabase, user.id);
+  if (cuota) throw new Error(cuota);
 
   let documentId = id;
 

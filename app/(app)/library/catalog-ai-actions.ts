@@ -12,6 +12,7 @@ import { z } from "zod";
 
 import { requireCoach } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
+import { errorSiCuotaAgotada } from "@/lib/ai/cuota";
 import {
   SCAFFOLD_ZONE_CODES,
   SCAFFOLD_OBJECTIVES,
@@ -57,7 +58,7 @@ export type ProposeCatalogColumnInput = z.input<typeof columnInputSchema>;
 export async function proposeCatalogColumn(
   input: ProposeCatalogColumnInput,
 ): Promise<ActionResult<ColumnProposal>> {
-  await requireCoach();
+  const user = await requireCoach();
 
   const parsed = columnInputSchema.safeParse(input);
   if (!parsed.success) {
@@ -65,6 +66,8 @@ export async function proposeCatalogColumn(
   }
 
   const supabase = await createClient();
+  const cuota = await errorSiCuotaAgotada(supabase, user.id);
+  if (cuota) return { ok: false, error: cuota };
   try {
     const data = await generateColumnProposal(supabase, parsed.data);
     return { ok: true, data };

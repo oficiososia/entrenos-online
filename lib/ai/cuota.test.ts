@@ -8,7 +8,9 @@ vi.mock("@/lib/logger", () => ({ logEvent: vi.fn() }));
 
 import {
   comprobarCuotaIA,
+  cuotaEnTodasLasEntradas,
   decidirCuota,
+  errorSiCuotaAgotada,
   parametrosDeCuota,
   PARAMETROS_CUOTA_IA,
   respuestaSiCuotaAgotada,
@@ -76,5 +78,26 @@ describe("comprobarCuotaIA: lee ai_usage del entrenador en la ventana", () => {
     expect(r?.headers.get("Retry-After")).toBe(String(PARAMETROS_CUOTA_IA.ventanaHoras * 3600));
     const vacio = cliente({ data: [], count: 0, error: null });
     await expect(respuestaSiCuotaAgotada(vacio.sb, "coach-1")).resolves.toBeNull();
+  });
+});
+
+describe("errorSiCuotaAgotada: las entradas de la ronda 2, tras la bandera AI_CUOTA_TODAS", () => {
+  it("bandera apagada (por defecto): null SIN leer la base, como antes", async () => {
+    const lleno = cliente({ data: [], count: 10_000, error: null });
+    await expect(errorSiCuotaAgotada(lleno.sb, "coach-1", {})).resolves.toBeNull();
+    expect(lleno.llamadas).toEqual([]);
+  });
+
+  it("bandera encendida: el texto del error si está agotada, null si no", async () => {
+    const env = { AI_CUOTA_TODAS: "1" };
+    const lleno = cliente({ data: [], count: 10_000, error: null });
+    await expect(errorSiCuotaAgotada(lleno.sb, "coach-1", env)).resolves.toMatch(/tope de uso de la IA/);
+    const vacio = cliente({ data: [], count: 0, error: null });
+    await expect(errorSiCuotaAgotada(vacio.sb, "coach-1", env)).resolves.toBeNull();
+  });
+
+  it("qué enciende la bandera", () => {
+    for (const v of ["1", "true", "on", "si", "sí", " TRUE "]) expect(cuotaEnTodasLasEntradas({ AI_CUOTA_TODAS: v })).toBe(true);
+    for (const v of [undefined, "", "0", "false", "off"]) expect(cuotaEnTodasLasEntradas({ AI_CUOTA_TODAS: v })).toBe(false);
   });
 });

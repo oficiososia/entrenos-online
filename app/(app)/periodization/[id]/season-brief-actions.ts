@@ -32,6 +32,7 @@ import { generateObjectGuarded } from "@/lib/ai/generate-object-guarded";
 
 import { requireCoach } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
+import { errorSiCuotaAgotada } from "@/lib/ai/cuota";
 import { mensajeDeFormulario } from "@/lib/errores";
 import { modelFor } from "@/lib/ai/model-config";
 import {
@@ -76,7 +77,7 @@ export async function interpretSeasonBrief(input: {
   periodizationId: string;
   brief: string;
 }): Promise<InterpretSeasonBriefResult> {
-  await requireCoach();
+  const user = await requireCoach();
 
   const idCheck = UUID.safeParse(input.periodizationId);
   if (!idCheck.success) return { ok: false, error: mensajeDeFormulario(idCheck.error) };
@@ -172,6 +173,9 @@ export async function interpretSeasonBrief(input: {
       currentDisciplines: intentsByMesocycle[m.id] ?? [],
     })),
   };
+
+  const cuota = await errorSiCuotaAgotada(supabase, user.id);
+  if (cuota) return { ok: false, error: cuota };
 
   try {
     // generateObjectGuarded (no generateObject crudo, audit motores-duplicados

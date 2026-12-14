@@ -259,6 +259,13 @@ export interface Dependencias {
   apuntarGasto: (cliente: ClienteDelServidor, coachId: string, uso: UsoDeLaIa, informeId: string, n: number) => Promise<void>;
   /** «Mi hotel»: pide a OSM lo de alrededor del punto (`hotel/calcular.ts`). Sin él, sin bloque del hotel. */
   hotel?: () => CalcularElHotel;
+  /**
+   * ¿El entrenador ha agotado su cuota de IA (`lib/ai/cuota.ts`)? Con `true`,
+   * la versión sale por reglas, como con el tope del día del informe. Sin él,
+   * no se mira (los tests y los scripts que no lo inyectan). El de producción
+   * solo mira con la bandera `AI_CUOTA_TODAS` encendida (`lib/ai/cuota.ts`).
+   */
+  cuotaDeIaAgotada?: (cliente: ClienteDelServidor, coachId: string) => Promise<boolean>;
 }
 
 /**
@@ -317,6 +324,12 @@ export const DEPENDENCIAS: Dependencias = {
       userId: coachId,
       metadata: { informe_id: informeId, version: n },
     });
+  },
+  // Import dinámico: `lib/ai/cuota.ts` es `server-only` y este módulo lo
+  // cargan también scripts fuera de Next (que no pasan por aquí).
+  cuotaDeIaAgotada: async (cliente, coachId) => {
+    const { errorSiCuotaAgotada } = await import("@/lib/ai/cuota");
+    return (await errorSiCuotaAgotada(cliente, coachId)) !== null;
   },
 };
 
@@ -641,6 +654,18 @@ export async function generarVersion(
     tope = await redactorConTope(cliente, informeId, dep);
   } catch {
     tope = { redactor: null, aviso: "No se pudo comprobar el tope de IA de hoy: esta versión sale por reglas." };
+  }
+  // La cuota de IA del ENTRENADOR (auditoría ronda 2, R2-M2/R2-B4), además del
+  // tope por informe: si la ha agotado, por reglas. Si no se puede leer, deja
+  // pasar (la cuota es fail-open, ver `lib/ai/cuota.ts`).
+  if (tope.redactor && dep.cuotaDeIaAgotada) {
+    try {
+      if (await dep.cuotaDeIaAgotada(cliente, coachId)) {
+        tope = { redactor: null, aviso: "Has llegado al tope de uso de la IA de hoy: esta versión sale por reglas." };
+      }
+    } catch {
+      // fail-open, como `comprobarCuotaIA`.
+    }
   }
   const rellenar = () => rellenarVersion({ cliente, coachId, informeId, n, motivo, e, adulto: opciones.adulto, redactor: tope.redactor, aviso: tope.aviso, dep });
   if (dep.segundoPlano) {

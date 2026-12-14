@@ -20,17 +20,23 @@
  * copiloto por un timeout de la base sería peor. Lo dice la cabecera para que
  * nadie lo cambie sin decidirlo.
  *
- * La llaman las rutas de IA (`app/api/chat`, `app/api/ai/*`,
- * `app/api/voice/transcribe`) y «Pide un entreno» (`app/(app)/library/pedido-actions.ts`).
+ * La miran SIEMPRE las rutas de IA (`app/api/chat`, `app/api/ai/*`,
+ * `app/api/voice/transcribe`) y «Pide un entreno» (`pedido-actions.ts`). El
+ * resto de entradas que llegan al modelo pasan por `errorSiCuotaAgotada`, que
+ * solo la mira con la bandera `AI_CUOTA_TODAS` encendida (ver
+ * `cuotaEnTodasLasEntradas`); el relleno de la foto (PATH B), por CADA
+ * generación (`lib/periodization/generate-on-miss-production.ts`), y el
+ * informe de carrera, en `generarVersion` (`motor/servidor.ts`).
+ * `lib/ai/cuota-entradas.test.ts` vigila que ninguna entrada se quede fuera.
  */
 import "server-only";
 
 import { NextResponse } from "next/server";
 
 import { logEvent } from "@/lib/logger";
-import { decidirCuota, parametrosDeCuota, type DecisionDeCuota } from "@/lib/ai/cuota-decision";
+import { cuotaEnTodasLasEntradas, decidirCuota, parametrosDeCuota, type DecisionDeCuota } from "@/lib/ai/cuota-decision";
 
-export { decidirCuota, parametrosDeCuota, PARAMETROS_CUOTA_IA } from "@/lib/ai/cuota-decision";
+export { cuotaEnTodasLasEntradas, decidirCuota, parametrosDeCuota, PARAMETROS_CUOTA_IA } from "@/lib/ai/cuota-decision";
 export type { DecisionDeCuota, ParametrosCuotaIA } from "@/lib/ai/cuota-decision";
 
 /** Lo mínimo del cliente de Supabase que hace falta (y que se puede simular). */
@@ -93,13 +99,7 @@ export async function comprobarCuotaIA(
   }
 }
 
-/**
- * Para las rutas: `null` si puede seguir; si no, la respuesta 429 lista. Deja
- * la línea `ai_cuota.agotada` en el registro.
- */
-export async function respuestaSiCuotaAgotada(supabase: unknown, userId: string): Promise<NextResponse<{ error: string }> | null> {
-  const d = await comprobarCuotaIA(supabase, userId);
-  if (d.ok) return null;
+function registrarCuotaAgotada(userId: string, d: DecisionDeCuota): void {
   logEvent({
     event: "ai_cuota.agotada",
     level: "warn",
@@ -109,10 +109,40 @@ export async function respuestaSiCuotaAgotada(supabase: unknown, userId: string)
     gastado_usd: Number(d.gastadoUsd.toFixed(4)),
     llamadas: d.llamadas,
   });
+}
+
+/**
+ * Para las rutas: `null` si puede seguir; si no, la respuesta 429 lista. Deja
+ * la línea `ai_cuota.agotada` en el registro.
+ */
+export async function respuestaSiCuotaAgotada(supabase: unknown, userId: string): Promise<NextResponse<{ error: string }> | null> {
+  const d = await comprobarCuotaIA(supabase, userId);
+  if (d.ok) return null;
+  registrarCuotaAgotada(userId, d);
   return NextResponse.json(
     { error: mensajeDeCuotaAgotada(d) },
     { status: 429, headers: { "Retry-After": String(d.params.ventanaHoras * 3600) } },
   );
+}
+
+/**
+ * Para las entradas que NO tenían cuota antes de la ronda 2 (R2-M2): `null` si
+ * puede seguir; si no, el texto del error para devolverlo con la forma de cada
+ * acción (`{ ok: false, error }`). Deja la línea `ai_cuota.agotada`.
+ *
+ * Con la bandera `AI_CUOTA_TODAS` APAGADA (por defecto) devuelve `null` sin
+ * leer la base: esas entradas se comportan como antes (decisión del dueño).
+ */
+export async function errorSiCuotaAgotada(
+  supabase: unknown,
+  userId: string,
+  env: Record<string, string | undefined> = process.env,
+): Promise<string | null> {
+  if (!cuotaEnTodasLasEntradas(env)) return null;
+  const d = await comprobarCuotaIA(supabase, userId);
+  if (d.ok) return null;
+  registrarCuotaAgotada(userId, d);
+  return mensajeDeCuotaAgotada(d);
 }
 
 export function mensajeDeCuotaAgotada(d: Pick<DecisionDeCuota, "params">): string {
