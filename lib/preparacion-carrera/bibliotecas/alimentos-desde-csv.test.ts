@@ -199,7 +199,9 @@ describe("2 · el glosario es nuestro", () => {
 });
 
 describe("3 · el fichero versionado", () => {
-  const texto = readFileSync(CSV_REPO, "utf8");
+  // En un checkout de Windows con core.autocrlf el fichero llega con CRLF: se
+  // compara el contenido, no el fin de línea que pone git.
+  const texto = readFileSync(CSV_REPO, "utf8").replace(/\r\n/g, "\n");
   const { filas, errores } = filasDesdeCsv(texto);
 
   it("es válido, del tamaño del plan (~2.600) y con las columnas exactas", () => {

@@ -41,6 +41,20 @@ const LO_OCULTO = [
   "3:38:55", // el tiempo final (solo en «Ritmo y estrategia»)
 ];
 
+/**
+ * Lo que el A4 pinta de esas secciones cuando se ven. Desde el pintor personal
+ * único (3af6f6e8) «Ritmo y estrategia» sale en el A4 como cifras grandes (el
+ * tiempo redondeado, 3:39–3:49, y la cifra de ritmo), no como la frase: se busca
+ * la cifra, no el texto. «No enseña lo oculto» sigue usando LO_OCULTO entero.
+ */
+const LO_QUE_PINTA_EL_A4 = [
+  tituloDe("dia_d", "personal"),
+  texto("dia_d"),
+  TEXTO_DEL_DIA_D.despertador,
+  tituloDe("gestion", "personal"),
+  'data-cifra="ritmo"',
+];
+
 /** La misma fila sin ocultar nada: para ver que lo que se busca SÍ lo pinta cada uno cuando se ve. */
 const todoVisible = secciones.map((s) => ({ ...s, visible: true }));
 
@@ -86,7 +100,7 @@ describe("la fila de prueba", () => {
 
 describe.each([
   // La guía es genérica: no lleva «Ritmo y estrategia» ni aunque se vea; el día D, sí.
-  ["el A4 del entrenador", a4, 'class="cifras-grandes"', LO_OCULTO],
+  ["el A4 del entrenador", a4, 'class="cifras-grandes"', LO_QUE_PINTA_EL_A4],
   ["la guía", guia, 'data-hoja="tiempo"', [texto("dia_d"), TEXTO_DEL_DIA_D.despertador]],
 ])("%s", (_, pintar, loQueVieneDespues, loQuePintaSiSeVe) => {
   const html = pintar();
