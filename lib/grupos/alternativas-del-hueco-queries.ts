@@ -74,7 +74,7 @@ import {
   type FuncionDelNado,
   type NivelDeAlternativa,
 } from "./alternativas-del-hueco";
-import { aSusMetros, comprobarEnSuNotacion, repararEnSuNotacion, conZonaEnElCalentamiento, formasConSuDensidad, materialDeSuNado, palabrasFueraDeSuGlosario, zonaDeTrabajoVecina, descansosEnLaZona, metrosEnLaZona, trozoMaximoEnLaZona, medirEnSuNotacion, mismaFuncionEnSuNotacion, nadoPorNivel, rangoDeSusNados, type RangoDeSusNados } from "./nado-en-su-notacion";
+import { aSusMetros, comprobarEnSuNotacion, desgloseDeMetros, repararEnSuNotacion, conZonaEnElCalentamiento, formasConSuDensidad, materialDeSuNado, palabrasFueraDeSuGlosario, zonaDeTrabajoVecina, descansosEnLaZona, metrosEnLaZona, trozoMaximoEnLaZona, medirEnSuNotacion, mismaFuncionEnSuNotacion, nadoPorNivel, rangoDeSusNados, type RangoDeSusNados } from "./nado-en-su-notacion";
 import type { FormaDelRepertorio } from "./forma-nueva";
 import { coordenadaDeEntreno, escaleraDe } from "./hueco";
 import { cambiarHueco } from "./plan-del-grupo-escritura";
@@ -703,6 +703,9 @@ export async function escribirYComprobar(
     }
     if (motivos.length === 0) return { ok: true, data: { texto, costeUsd, intentos: intento, rechazos, objetivo, arreglos } };
     fallo = motivos.join("; ");
+    // Mejoras IA (14-dic-2026): con la suma mal, el reintento lleva CÓMO la cuenta el
+    // lector, línea a línea, y cuánto falta o sobra (antes solo «suma 2.900 m y son 3.100»).
+    if (motivos.some((m) => m.startsWith("suma "))) fallo += `. Así lo cuento yo: ${desgloseDeMetros(texto, p.funcion.metros)}`;
     rechazos.push(fallo);
     console.warn("[alternativas] swim-pro fuera de su sesión", { intento, fallo, texto });
   }

@@ -280,6 +280,14 @@ const TASK_MODEL_SPEC = {
   // 8-10k tokens (bajo el tramo de contexto largo).
   // Antes: gpt-5.6-terra sin razonamiento (`RAZONAMIENTO_DE_LA_REVISION`
   // "none"): `low`, lo más cerca en Opus.
+  // MEDIDO el 14-dic-2026 (banco v2 de PRUEBA, 19 casos, duelo ciego con el
+  // juez Opus 5.5 de `claude-banco-progresion.ts`): Sonnet 5.5 `medium` pierde
+  // 6-13 frente a Opus `low` (nota 6,21 frente a 7,00; IMPACTO 1-5), con p50
+  // 23,5 s frente a 26,4 s, p95 46,7 s frente a 34,5 s y 0,053 $ frente a
+  // 0,098 $ por semana. La calidad baja de forma apreciable: se queda Opus.
+  // Para volver a probarlo (y `RAZONAMIENTO_DE_LA_REVISION` a "medium": el
+  // call site pisa el esfuerzo de aquí):
+  //   week_progression_review: { provider: "anthropic", modelId: "claude-sonnet-5-5", esfuerzo: "medium" },
   week_progression_review: { provider: "anthropic", modelId: "claude-opus-5-5", esfuerzo: "low" },
 
   // ─── Sonnet 5.5 (antes gpt-5-mini): structured output acotado ──────

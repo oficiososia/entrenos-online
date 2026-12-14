@@ -26,7 +26,7 @@ process.loadEnvFile("C:/Users/migue/Desktop/entrenos-online/.env.local");
 import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
-import { generateObjectGuarded } from "@/lib/ai/generate-object-guarded";
+import { generateObjectGuarded, generateTextGuarded } from "@/lib/ai/generate-object-guarded";
 import { modeloPorId } from "@/lib/ai/model-config";
 import { z } from "zod";
 
@@ -42,9 +42,20 @@ const opt = (k: string) => {
 };
 const DIR = opt("dir") ?? "C:/Users/migue/Desktop/entrenos-online/scripts/eval/_bucle/progresion-v2/prueba";
 const TOPE = Number(opt("tope") ?? "6");
+/**
+ * A/B de modelo (mejoras IA, 14-dic): `--modelo claude-sonnet-5-5 --esfuerzo medium`
+ * cambia el modelo de la revisión SOLO en esta llamada (mismo prompt, mismo tope de
+ * salida y de tiempo); sin `--modelo`, el de producción. `--salida-respuestas`.
+ */
+const MODELO = opt("modelo");
+const ESFUERZO = (opt("esfuerzo") ?? "medium") as "low" | "medium" | "high";
 
 async function responder() {
-  const { pedirRevisionDeLaSemana } = await import("@/lib/ai/progresion-semana-modelo");
+  const { pedirRevisionDeLaSemana, SALIDA_MAXIMA_DE_LA_REVISION } = await import("@/lib/ai/progresion-semana-modelo");
+  const llamar = MODELO
+    ? (prompt: string, { timeoutMs }: { timeoutMs: number }) =>
+        generateTextGuarded({ model: modeloPorId(MODELO), prompt }, { timeoutMs, maxRetries: 0, effort: ESFUERZO, maxOutputTokens: SALIDA_MAXIMA_DE_LA_REVISION })
+    : undefined;
   const ks = readdirSync(DIR)
     .map((f) => /^prompt-(\d+)-hibrido\.md$/.exec(f)?.[1])
     .filter((x): x is string => !!x)
@@ -60,7 +71,7 @@ async function responder() {
     etiquetar(`progresion-${k}`);
     const prompt = readFileSync(path.join(DIR, `prompt-${k}-hibrido.md`), "utf8");
     const t0 = Date.now();
-    const r = await pedirRevisionDeLaSemana(prompt);
+    const r = await pedirRevisionDeLaSemana(prompt, llamar ? { llamar, registrar: async () => null } : {});
     const ms = Date.now() - t0;
     await esperarApuntes();
     if (r.ok) {
@@ -71,11 +82,12 @@ async function responder() {
     }
     console.log(`caso ${k}: ${r.ok ? `${r.sesiones.length} sesiones` : `FALLO ${r.causa}`} · ${ms} ms · $${(r.coste?.costUsd ?? 0).toFixed(4)} · gasto ${gastoTotal().toFixed(2)}`);
   }
-  writeFileSync(path.join(DIR, "respuestas-claude.json"), JSON.stringify({ variante: "claude-opus-5-5-low-hibrido", casos }, null, 2));
+  const fichero = opt("salida-respuestas") ?? "respuestas-claude.json";
+  writeFileSync(path.join(DIR, fichero), JSON.stringify({ variante: MODELO ? `${MODELO}-${ESFUERZO}-hibrido` : "claude-opus-5-5-low-hibrido", casos }, null, 2));
   const ms = filas.map((f) => f.ms);
   const resumen = { n: filas.length, ok: filas.filter((f) => f.ok).length, p50: percentil(ms, 50), p95: percentil(ms, 95), max: Math.max(...ms), gasto: gastoTotal() };
   console.log(resumen);
-  guardarLlamadas("scripts/eval/_claude-banco-progresion-respuestas.json", { filas, resumen });
+  guardarLlamadas(`scripts/eval/_claude-banco-progresion-${fichero}`, { filas, resumen });
 }
 
 const veredictoSchema = z.object({

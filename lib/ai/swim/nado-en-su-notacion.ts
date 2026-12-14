@@ -71,6 +71,12 @@ export interface NadoEscrito {
 const SALIDA = z.object({
   objetivo: z.string().describe("UNA frase: el hilo de la sesión, el objetivo técnico al que va toda su técnica y su material."),
   lineas: z.array(z.string()).describe("Las líneas del nado, una por bloque, en su notación. Sin la cabecera «Natación»."),
+  // Mejoras IA (14-dic-2026): la suma era el fallo más repetido con Claude (3 de 4 alternativas
+  // rechazadas por ±5 %). Obligarle a escribir la cuenta antes de cerrar le hace contar; el código
+  // NO se fía de ella (mide las líneas él), solo sirve para que cuadre.
+  cuenta: z
+    .string()
+    .describe("La cuenta de metros, línea a línea, ANTES de dar las líneas por buenas: «8x50 = 400; 6x100 = 600; 2x(100+200) = 600 … total 3.100». Tiene que dar el total pedido (±5 %)."),
 });
 
 function vocabulario(): string {

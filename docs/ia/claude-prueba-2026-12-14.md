@@ -244,3 +244,116 @@ esperando, así que puede quedarse.
    `message.model`. Hoy no ha saltado ninguno.
 6. race_report_prose no manda `fallbacks` (va por el SDK oficial): ante un rechazo no hay
    respaldo.
+
+## 6. Mejoras aplicadas (14-dic, tarde)
+
+Las cuatro mejoras aprobadas, medidas antes y después con la misma muestra y la misma vara.
+Llamadas reales a Claude con el contador en el cable. **Gasto real: ≈ 3,98 $** (tope 8 $).
+
+| # | Mejora | Antes | Después | ¿Se queda? | Latencia | Coste de medir |
+|---|---|---|---|---|---|---|
+| 1 | Alternativas de swim-pro | 4/12 pasan (33 %) | **8/12 (67 %)** | Sí | p50 23 → 25 s, p95 38 → 35 s por alternativa | 1,36 $ |
+| 2 | Copiloto: niveles repetidos | 3,60 · 5 «poor» | sin cambio de prompt (ver abajo) | No hay cambio que aplicar | — | 0,22 $ |
+| 3 | Buscador de Nexo: Z4/llano inventados | 10 de 13 series con zona inventada, 6 con terreno | **0 y 0** | Sí | igual (el cambio es de código) | 0,10 $ |
+| 4a | Progresión: Sonnet `medium` frente a Opus `low` | Opus 7,00 | Sonnet 6,21, pierde 6-13 | **No**: sigue Opus | p50 26,4 → 23,5 s; p95 34,5 → 46,7 s | 2,29 $ |
+| 4b | Buscador: Haiku frente a Sonnet | Sonnet 23/23 | Haiku 21/23 y 20/23 | **No**: sigue Sonnet | p50 1,5 → 1,2-1,3 s | 0,01 $ |
+
+### 6.1 Alternativas de swim-pro (commit `3db8b9ed`)
+
+El reintento con el error del validador ya existía (2 intentos), pero solo decía «suma 2.900 m y
+son 3.100». Dos cambios:
+
+- La salida de swim-pro lleva un campo `cuenta` (metros línea a línea y total) que el modelo
+  escribe antes de cerrar. El código no se fía de él y sigue midiendo las líneas: el campo solo le
+  obliga a contar.
+- Si la suma no cuadra, el reintento lleva cómo la cuenta el lector, línea a línea, y cuánto
+  falta o sobra (`desgloseDeMetros`).
+
+Medido con `swim-pro-bucle.ts --solo-alternativas=N` (las 4 alternativas de la vuelta 6, las
+mismas reglas):
+
+- Antes: 1/4 en la prueba de la mañana y 3/8 en dos pasadas más, **4 de 12**.
+- Después: 5/8 y 3/4, **8 de 12**.
+- Rechazos por la suma: **7 → 0**.
+
+Por zona, después: Z1 3/3, Z4 3/3, Z6 2/3 y **Z2 0/3**. Z2 sigue sin pasar por otros motivos:
+bloques de más (7-8 frente a 2-6) y piezas suyas que no conserva. Coste por alternativa,
+contando el reintento: 0,066 → 0,069 $.
+
+### 6.2 Copiloto: los niveles repetidos son su doctrina
+
+No se ha cambiado el prompt. `LIBRARY_AGENT_SYSTEM_PROMPT` pide las mesetas de forma explícita,
+como «DOCTRINA DEL ENTRENADOR … obligatorias»: «DOS o TRES niveles consecutivos llevan el MISMO
+entreno … Válido: N1=N2=N3 · N4=N5 · N6=N7=N8 · N9=N10». Claude copió ese patrón en las 12
+familias. El juez del banco usa una rúbrica genérica que castiga justo eso, y además propone el
+recupero como palanca, que la doctrina prohíbe. «Que cada nivel progrese» iría contra la
+doctrina dictada por el entrenador, así que no se aplica sin que él lo decida.
+
+Diagnóstico (`claude-copilot-rejuicio-doctrina.ts`): las MISMAS 12 familias, con el MISMO juez y
+la misma rúbrica más su doctrina.
+
+| | Media | poor | good |
+|---|---|---|---|
+| Rúbrica genérica (la de la mañana) | 3,60 | 5 | 1 |
+| Rúbrica con su doctrina | **4,48** | **2** | **10** |
+
+Los 2 «poor» que quedan (swim-z4-thr y run-z5-vo2) vienen de que el juez lee los peldaños de un
+nivel («|»), que son alternativas, como UNA sesión, y suma 9 km de Z4 o 13,8 km de Z5. Es un
+fallo del formato del banco, no del modelo.
+
+**Para que decida el dueño.** Su ley medida (`project_ley_de_bajar_nivel`: activar y habilidad,
+7 escalones; mantenimiento, 4) desmiente el ejemplo «N1=N2=N3» del prompt: «ninguna celda hace
+eso». Si quiere, el ejemplo se cambia por la ley medida. Es doctrina, así que no lo toco yo.
+
+### 6.3 Buscador de Nexo (commit `fb8b385` en `entrenos-atleta`)
+
+Se midieron las 23 frases (las 18 de la prueba más 5 sin intensidad ni terreno) sobre la
+respuesta **cruda** del modelo: **el modelo no inventaba nada**. Saca 23 de 23 bien, con 0 de 17
+zonas y 0 de 9 terrenos inventados. Los Z4 y «llano» del §3 los ponía `interpretarConIa` al
+traducir: rellenaba `"Z4"` y `LLANO` por defecto.
+
+Lo que cambia:
+
+- La traducción, ahora pura en `traducirRespuesta`, deja `zona: null` y `pendiente: null` cuando
+  la frase no lo dice.
+- `pendiente: null` significa «cualquier terreno» en `Busqueda` y en `Exigencia`: evaluar acepta
+  cualquier tramo que mida lo que toca, y los textos lo dicen.
+- Una serie en minutos sin zona pide la zona en vez de suponer Z4.
+- «al 6 %» llegaba como 6-6, que ningún tramo real cumple: ahora se abre a 5-7 %, como en las
+  reglas.
+
+Sobre las mismas 23 respuestas: zona inventada **10 → 0** (de 13 series) y terreno inventado
+**6 → 0**.
+
+Las reglas (`interpretarBusqueda`) **no cambian**: siguen suponiendo Z4/llano. La misma frase da
+hoy un resultado distinto según la entienda la regla o la IA. Decide el dueño si se igualan.
+
+### 6.4 Abaratar
+
+**(a) week_progression_review.** Mismo prompt híbrido y 19 casos de PRUEBA. Duelo ciego de Opus
+`low` (las respuestas de la mañana) contra Sonnet 5.5 `medium`, con el juez Opus 5.5 de la
+mañana y la semilla 1515.
+
+| Categoría | Sonnet gana | Opus gana |
+|---|---|---|
+| bloque nuevo | 2 | 3 |
+| CARGA | 1 | 3 |
+| IMPACTO | 1 | 5 |
+| tras descarga | 2 | 2 |
+| **Total** | **6** | **13** |
+
+Nota media: Opus **7,00**, Sonnet **6,21**. Sonnet respondió 19 de 19, cuesta 0,053 $ por
+semana frente a 0,098 $ y tarda p50 23,5 s / p95 46,7 s (tope 90 s). **La calidad baja de forma
+apreciable: sigue Opus.** La línea de Sonnet queda comentada en `model-config.ts`.
+
+**(b) Buscador de Nexo.** Haiku 5.5 `low` frente a Sonnet 5.5 `low`, con las mismas 23 frases y
+la misma vara:
+
+- Haiku acierta 21/23 y 20/23 en dos pasadas. Se equivoca siempre igual: inventa Z1 en «rodaje …
+  por sitio tranquilo» y no entiende «series de 600, seis o siete»; una vez, tampoco «ir a
+  Navacerrada».
+- Haiku cuesta 0,0002 $ por frase frente a 0,0044 $, con p50 1,2-1,3 s frente a 1,5 s.
+
+**Sigue Sonnet**: el ahorro absoluto es mínimo, porque la IA solo entra cuando fallan las reglas
+y con tope por atleta y hora. Commit `a8892d0` en `entrenos-atleta`, con Haiku comentado en
+`lib/ai/modelos.ts`.

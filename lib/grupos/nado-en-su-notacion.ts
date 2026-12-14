@@ -242,6 +242,39 @@ export function medirEnSuNotacion(texto: string, zonaPorDefecto: string | null =
   return { metros, bloques, sinMedir, trozoMaximo, metrosConMaterial, metrosConPalas, zona };
 }
 
+/**
+ * Cómo cuenta el lector los metros de un nado, línea a línea, para el
+ * reintento de swim-pro cuando la suma no cuadra (mejoras IA, 14-dic-2026):
+ * «“8x50/10" 25PMD-25Z1” = 400 m» … «total 2.900 m; faltan 200 m». Con «2x»
+ * cada línea dice que cuenta doble. `objetivo` en metros. PURA.
+ */
+export function desgloseDeMetros(texto: string, objetivo: number): string {
+  const partes: string[] = [];
+  let k = 1;
+  let total = 0;
+  for (const linea of lineasDe(texto)) {
+    if (SEPARADOR.test(linea)) {
+      k = 1;
+      continue;
+    }
+    const mult = MULTIPLICADOR.exec(linea);
+    if (mult) {
+      k = Number(mult[1]);
+      continue;
+    }
+    const m = metrosDeLaLinea(linea);
+    if (m == null) {
+      partes.push(`«${linea}» = no se lee`);
+      continue;
+    }
+    total += m * k;
+    partes.push(k > 1 ? `«${linea}» = ${m} m ×${k} = ${m * k} m` : `«${linea}» = ${m} m`);
+  }
+  const dif = Math.round(objetivo) - total;
+  const cierre = dif === 0 ? "cuadra" : dif > 0 ? `faltan ${dif} m` : `sobran ${-dif} m`;
+  return `${partes.join("; ")}. Total ${total} m y tiene que ser ${Math.round(objetivo)} m: ${cierre}`;
+}
+
 /** El rango de bloques y de trozo de SUS nados de esa función (P10-P90, con holgura de 1 bloque). PURA. */
 export function rangoDeSusNados(textos: readonly string[]): RangoDeSusNados {
   const medidas = textos.map((t) => medirEnSuNotacion(t)).filter((m) => m.bloques > 0);
