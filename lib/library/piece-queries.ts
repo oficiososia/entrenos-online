@@ -13,6 +13,21 @@ import {
   type PieceProvenance,
 } from "@/lib/library/piece-provenance";
 import { isSwimRole, type SwimRole } from "@/lib/library/piece-series-order";
+import {
+  asPieceKind,
+  asSegmentKind,
+  type PieceKindCode,
+  type SegmentKindCode,
+} from "@/lib/library/piece-kinds";
+
+export {
+  PIECE_KIND_LABELS,
+  SEGMENT_KIND_LABELS,
+  asPieceKind,
+  asSegmentKind,
+  type PieceKindCode,
+  type SegmentKindCode,
+} from "@/lib/library/piece-kinds";
 
 /**
  * LA PIEZA CON SUS N SERIES — lectura de la ficha `/library/piezas/[sessionId]`.
@@ -32,48 +47,8 @@ import { isSwimRole, type SwimRole } from "@/lib/library/piece-series-order";
  * trabajo. Esta ruta es para las piezas que viven en `workout_sessions`.
  */
 
-/** Valores del CHECK `workout_sessions_piece_kind_check`. */
-export type PieceKindCode =
-  | "warmup"
-  | "preparation"
-  | "activation"
-  | "main_block"
-  | "cooldown"
-  | "transition"
-  | "full_session";
-
-/** Valores del CHECK `session_segments_segment_kind_check`. */
-export type SegmentKindCode =
-  | "warmup"
-  | "main"
-  | "cooldown"
-  | "transition"
-  | "free";
-
-export const PIECE_KIND_LABELS: Record<PieceKindCode, string> = {
-  warmup: "Calentamiento",
-  preparation: "Preparación",
-  activation: "Activación",
-  main_block: "Bloque principal",
-  cooldown: "Vuelta a la calma",
-  transition: "Transición",
-  full_session: "Sesión completa",
-};
-
-export const SEGMENT_KIND_LABELS: Record<SegmentKindCode, string> = {
-  warmup: "Calentamiento",
-  main: "Principal",
-  cooldown: "Vuelta a la calma",
-  transition: "Transición",
-  free: "Libre",
-};
-
 /** Cuántos chips de bloque pinta la ficha como mucho, por papel. */
 const MAX_CHIPS_DE_BLOQUE = 24;
-
-export function asPieceKind(v: string | null | undefined): PieceKindCode | null {
-  return v != null && v in PIECE_KIND_LABELS ? (v as PieceKindCode) : null;
-}
 
 /**
  * Los cuatro `piece_kind` que la puerta `guardar_series_de_pieza_compartida`
@@ -92,12 +67,6 @@ const PIECE_KINDS_EDITABLES_COMPARTIDAS = new Set<PieceKindCode>([
   "activation",
   "cooldown",
 ]);
-
-export function asSegmentKind(
-  v: string | null | undefined,
-): SegmentKindCode | null {
-  return v != null && v in SEGMENT_KIND_LABELS ? (v as SegmentKindCode) : null;
-}
 
 export interface PieceSeries {
   /** `session_segments.id` (uuid). */
