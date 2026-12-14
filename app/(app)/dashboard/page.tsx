@@ -483,7 +483,7 @@ async function LibrarySection({
               <h2 className="text-xl font-bold tracking-[-0.015em] text-foreground">
                 Estado del catálogo
               </h2>
-              <Table>
+              <Table aria-label="Estado del catálogo">
                 <TableHeader>
                   <TableRow>
                     <TableHead className="text-muted-foreground">Disciplina</TableHead>

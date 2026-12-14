@@ -608,10 +608,12 @@ function FilaReparto({
             >
               {/* Un `combobox` no toma el nombre de su texto: sin etiqueta, axe
                   da `button-name` en las 162 (auditoría 13-dic, #2). En el
-                  iPad, letra de 16 px. */}
+                  iPad, letra de 16 px. A < 640 px la columna mide 7rem y el
+                  nombre en una línea se quedaba en «Calentamie…» (QA 14-dic
+                  #5): ahí el nombre parte en las líneas que necesite, a 14 px. */}
               <SelectTrigger
                 aria-label={`${texto.pelado[0]!.toUpperCase()}${texto.pelado.slice(1)} de ${fila.nombre ?? `bloque ${fila.blockId}`}`}
-                className="w-full min-w-0 max-w-[7rem] sm:max-w-md pointer-coarse:text-base [&>span]:truncate"
+                className="w-full min-w-0 max-w-[7rem] sm:max-w-md pointer-coarse:text-base [&>span]:truncate max-sm:h-auto! max-sm:min-h-8 max-sm:py-1.5 max-sm:text-sm! max-sm:leading-snug max-sm:pointer-coarse:min-h-11 max-sm:whitespace-normal max-sm:*:data-[slot=select-value]:line-clamp-none max-sm:[&>span]:whitespace-normal max-sm:[&>span]:break-words"
               >
                 <SelectValue placeholder={texto.sin}>
                   {candidata ? (

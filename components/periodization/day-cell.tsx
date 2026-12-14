@@ -75,8 +75,14 @@ export function DayCell({ microcycleId, date, assignments, withinPeriodization, 
   );
 }
 
-/** El botón del día, pequeño en la cabecera del día (su área táctil, 44 px en iPad). */
-export const CLASE_COPIAR_DIA = "-my-1 -mr-1 h-6 gap-1 px-1 text-[11px] text-muted-foreground [&_svg]:size-3";
+/**
+ * El botón del día, pequeño en la cabecera del día (su área táctil, 44 px en
+ * iPad). `pointer-coarse:z-[2]`: esa área sobresale por debajo (sobre la primera
+ * sesión, cuyo botón de detalle va a `z-[1]`) y por la derecha (sobre el día
+ * siguiente), que van después en el DOM y se quedaban el toque: el botón medía
+ * 24×24 para el dedo (QA 14-dic #3).
+ */
+export const CLASE_COPIAR_DIA = "-my-1 -mr-1 h-6 gap-1 px-1 text-[11px] text-muted-foreground pointer-coarse:z-[2] [&_svg]:size-3";
 
 export function MarcoDelDia({
   ref,

@@ -113,9 +113,10 @@ export function PowerDurationCurve({ mmp, model, currentFtp }: Props) {
   const driftPct = drift != null ? Math.round(drift * 100) : null;
   const showDrift = drift != null && Math.abs(drift) > 0.03;
 
+  // Texto blanco a ≥ 4,5:1: emerald-600 daba 3,65 y amber-600 3,19 (QA 14-dic #2).
   const qualityBg: Record<typeof model.fitQuality, string> = {
-    good: "bg-emerald-600",
-    fair: "bg-amber-600",
+    good: "bg-emerald-700",
+    fair: "bg-amber-700",
     poor: "bg-red-600",
   };
   const qualityLabel: Record<typeof model.fitQuality, string> = {

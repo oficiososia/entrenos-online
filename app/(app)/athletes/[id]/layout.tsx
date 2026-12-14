@@ -127,7 +127,10 @@ async function CabeceraDeLaFicha({ params }: { params: Promise<{ id: string }> }
                 <span>{athlete.is_active ? "Activo" : "Inactivo"}</span>
                 {modalityLabel ? <span>· {modalityLabel}</span> : null}
                 {grupo ? (
-                  <Link href={`/athletes/grupos/${grupo.id}`} title="Ficha del grupo" className="touch-target inline-flex items-center gap-1.5">
+                  // Altura real de 44 con el dedo: el área ampliada de
+                  // `touch-target` se solapaba con «Subir foto», justo debajo,
+                  // y ese, último en el DOM, se quedaba el toque (QA 14-dic #10).
+                  <Link href={`/athletes/grupos/${grupo.id}`} title="Ficha del grupo" className="touch-target inline-flex items-center gap-1.5 pointer-coarse:min-h-11">
                     <span aria-hidden="true">·</span>
                     <GrupoChip nombre={grupo.nombre} color={grupo.color} />
                   </Link>

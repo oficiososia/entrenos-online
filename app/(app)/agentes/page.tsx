@@ -239,11 +239,11 @@ export default async function AgentesPage() {
           {docs.length} documentos &middot; {totalChunks} fragmentos indexados,
           compartidos por todos los agentes. Se consultan, se filtran por
           alcance y se editan en la pestaña{" "}
-          <Link href="/knowledge" className="font-medium text-foreground underline underline-offset-4">
+          <Link href="/knowledge" className="touch-target font-medium text-foreground underline underline-offset-4">
             Conocimiento
           </Link>
           ; las reglas fijas de cada metodología, en{" "}
-          <Link href="/metodologias" className="font-medium text-foreground underline underline-offset-4">
+          <Link href="/metodologias" className="touch-target font-medium text-foreground underline underline-offset-4">
             Metodologías
           </Link>
           .

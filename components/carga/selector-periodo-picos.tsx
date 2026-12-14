@@ -26,7 +26,7 @@ import {
  */
 
 const SEGMENTO =
-  "touch-target inline-flex h-8 items-center px-2.5 text-xs font-medium whitespace-nowrap outline-none transition-colors foco focus-visible:ring-inset ";
+  "touch-target inline-flex h-8 items-center justify-center pointer-coarse:h-11 pointer-coarse:min-w-11 px-2.5 text-xs font-medium whitespace-nowrap outline-none transition-colors foco focus-visible:ring-inset ";
 
 function Grupo({
   etiqueta,

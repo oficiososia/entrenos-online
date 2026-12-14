@@ -71,7 +71,7 @@ function Segmentos<T extends string>({
           aria-pressed={o === valor}
           onClick={() => onChange(o)}
           className={cn(
-            "touch-target inline-flex h-8 items-center px-2.5 text-xs font-medium whitespace-nowrap outline-none transition-colors foco focus-visible:ring-inset ",
+            "touch-target inline-flex h-8 items-center justify-center pointer-coarse:h-11 pointer-coarse:min-w-11 px-2.5 text-xs font-medium whitespace-nowrap outline-none transition-colors foco focus-visible:ring-inset ",
             i > 0 && "border-l border-border",
             o === valor ? "bg-primary/10 font-semibold text-primary" : "text-muted-foreground hover:bg-muted hover:text-foreground",
           )}

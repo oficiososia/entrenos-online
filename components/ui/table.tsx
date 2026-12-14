@@ -3,29 +3,24 @@
 import * as React from "react"
 
 import { cn } from "@/lib/utils"
-import {
-  mascaraDeLados,
-  useLadosDesplazables,
-} from "@/components/ui/desplazamiento-horizontal"
+import { RegionDesplazable } from "@/components/ui/desplazamiento-horizontal"
 
 function Table({ className, ...props }: React.ComponentProps<"table">) {
   // Una tabla más ancha que su caja desvanece el borde por el que sigue: sin
-  // eso, en el iPad parecía terminada (QA 9-nov).
-  const contenedor = React.useRef<HTMLDivElement>(null)
-  const lados = useLadosDesplazables(contenedor)
+  // eso, en el iPad parecía terminada (QA 9-nov). Si desplaza, se enfoca con
+  // el teclado y se nombra como la tabla (QA 14-dic #8/#9).
   return (
-    <div
-      ref={contenedor}
+    <RegionDesplazable
       data-slot="table-container"
-      className="relative w-full overflow-x-auto"
-      style={mascaraDeLados(lados)}
+      className="relative w-full"
+      etiqueta={props["aria-label"] ?? "Tabla"}
     >
       <table
         data-slot="table"
         className={cn("w-full caption-bottom text-sm", className)}
         {...props}
       />
-    </div>
+    </RegionDesplazable>
   )
 }
 

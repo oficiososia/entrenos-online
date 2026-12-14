@@ -88,8 +88,10 @@ export function TablaDeProductos({ productos }: { productos: readonly ProductoDe
                     {v.verificado ? "✓" : <span className="text-amber-700 dark:text-amber-400">sin verificar</span>}
                     {v.activo ? null : " · inactivo"}
                   </td>
-                  <td className={cn(td, "whitespace-nowrap")}>
-                    <a href={v.fuente_url} target="_blank" rel="noreferrer noopener" className="underline underline-offset-2 foco">
+                  {/* Con el dedo, 8 px más de alto: con filas de 41 px el área de 44 del
+                      enlace de la fila de abajo pisaba la de arriba (QA 14-dic #12). */}
+                  <td className={cn(td, "whitespace-nowrap pointer-coarse:py-2")}>
+                    <a href={v.fuente_url} target="_blank" rel="noreferrer noopener" className="touch-target underline underline-offset-2 foco">
                       {sitio(v.fuente_url)}
                     </a>
                     <span className="block text-muted-foreground">

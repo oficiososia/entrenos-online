@@ -117,7 +117,7 @@ export function PicosDePotencia({
         delta={(x, y) => fmtDeltaPct(x, y).texto}
       />
 
-      <Table className="text-xs">
+      <Table className="text-xs" aria-label="Picos de potencia de bici">
         <TableHeader>
           <TableRow>
             <TableHead className="h-8 w-20" />

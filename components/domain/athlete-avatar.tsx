@@ -16,19 +16,22 @@ interface AthleteAvatarProps {
   photoUrl?: string | null;
 }
 
-// 10 paletas con buen contraste sobre el texto blanco. No usamos paletas
-// reservadas para disciplinas/zonas (evita confusión semántica).
+// 10 paletas con texto blanco a ≥ 4,5:1 (WCAG AA; medido con los oklch de
+// Tailwind 4: la más justa, yellow-700, da 4,92). Eran los tonos 500/600 y
+// casi todos se quedaban entre 2,4 y 4,4 — el magenta, 3,54 (QA 14-dic #2):
+// se conserva el tono y se baja a 600/700. No usamos paletas reservadas para
+// disciplinas/zonas (evita confusión semántica).
 const PALETTES = [
-  "bg-rose-500",
-  "bg-pink-500",
-  "bg-fuchsia-500",
-  "bg-purple-500",
-  "bg-violet-500",
-  "bg-indigo-500",
-  "bg-sky-500",
-  "bg-teal-500",
-  "bg-lime-600",
-  "bg-yellow-600",
+  "bg-rose-700",
+  "bg-pink-700",
+  "bg-fuchsia-700",
+  "bg-purple-600",
+  "bg-violet-600",
+  "bg-indigo-600",
+  "bg-sky-700",
+  "bg-teal-700",
+  "bg-lime-700",
+  "bg-yellow-700",
 ] as const;
 
 function hashName(s: string): number {

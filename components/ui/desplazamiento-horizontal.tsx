@@ -16,8 +16,13 @@
  *     pide, flechas que avanzan casi una pantalla (el dedo puede arrastrar,
  *     pero el ratón de escritorio sin rueda lateral, no).
  *
- * Lo usan `components/ui/table.tsx` (todas las tablas), la barra de pestañas
- * de la ficha del atleta y el mapa de temporada.
+ *   - `<RegionDesplazable>` es el contenedor de una tabla ancha: la máscara y,
+ *     SOLO si de verdad desplaza, foco de teclado y nombre (`role="region"`),
+ *     para moverla con las flechas (axe `scrollable-region-focusable`, QA
+ *     14-dic #8/#9). Si cabe, ni una parada de tabulador más.
+ *
+ * Lo usan `components/ui/table.tsx` (todas las tablas), la tabla de volúmenes
+ * de Carga, la barra de pestañas de la ficha del atleta y el mapa de temporada.
  */
 
 import * as React from "react";
@@ -67,6 +72,29 @@ export function useLadosDesplazables(ref: React.RefObject<HTMLElement | null>): 
   return lados;
 }
 
+export function RegionDesplazable({
+  etiqueta,
+  className,
+  style,
+  ...props
+}: Omit<React.ComponentProps<"div">, "ref" | "tabIndex" | "role" | "aria-label"> & {
+  /** El nombre de la región cuando desplaza (lo lee el lector de pantalla). */
+  etiqueta: string;
+}) {
+  const ref = React.useRef<HTMLDivElement>(null);
+  const lados = useLadosDesplazables(ref);
+  const desplaza = lados.izquierda || lados.derecha;
+  return (
+    <div
+      ref={ref}
+      className={cn("foco overflow-x-auto", className)}
+      style={{ ...style, ...mascaraDeLados(lados) }}
+      {...(desplaza ? { tabIndex: 0, role: "region", "aria-label": etiqueta } : {})}
+      {...props}
+    />
+  );
+}
+
 export function DesplazamientoHorizontal({
   children,
   className,
@@ -104,8 +132,11 @@ export function DesplazamientoHorizontal({
   };
 
   return (
-    // overflow-x-clip: el área táctil de 44 px de la flecha (`touch-target`) sobresale
-    // 6 px por la derecha y, sin recortar, ensanchaba la página a 375 (14-dic).
+    // La flecha mide 32 px y su área táctil 44 (`touch-target`): va 6 px hacia
+    // dentro (`left-1.5`/`right-1.5`) para que esa área quepa ENTERA en el carril.
+    // Pegada al borde sobresalía 6 px: ensanchaba la página a 375 y el
+    // `overflow-x-clip` que lo tapaba le recortaba el toque (QA 14-dic #4). El
+    // recorte se queda como red, ya sin nada que cortar.
     <div className={cn("relative min-w-0 overflow-x-clip", className)}>
       <div ref={carril} className={cn("overflow-x-auto", claseDelCarril)} style={mascaraDeLados(lados)}>
         {children}
@@ -137,7 +168,7 @@ function FlechaDeDesplazamiento({
       aria-label={etiqueta}
       className={cn(
         "foco touch-target absolute top-1/2 z-[2] inline-flex size-8 -translate-y-1/2 items-center justify-center rounded-full border border-border bg-background text-foreground shadow-sm hover:bg-accent",
-        lado === "izquierda" ? "left-0" : "right-0",
+        lado === "izquierda" ? "left-1.5" : "right-1.5",
       )}
     >
       <Icono className="size-4" aria-hidden="true" />

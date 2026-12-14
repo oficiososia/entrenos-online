@@ -1070,7 +1070,7 @@ export function Revision({
           <div className="flex min-h-11 items-center gap-2">
             <p className="font-medium">Nota de tu entrenador</p>
             {editando !== "nota" ? (
-              <Button variant="ghost" size="lg" className="ml-auto min-h-11" onClick={() => setEditando("nota")} aria-label="Editar la nota">
+              <Button variant="ghost" size="lg" className="ml-auto min-h-11 pointer-coarse:min-w-11" onClick={() => setEditando("nota")} aria-label="Editar la nota">
                 ✎
               </Button>
             ) : null}
@@ -1102,7 +1102,7 @@ export function Revision({
           editable ? (
             <>
               {datos.editables.includes(s.clave) && editando !== s.clave ? (
-                <Button variant="ghost" size="lg" className="min-h-11" onClick={() => setEditando(s.clave)} aria-label={`Editar ${s.titulo}`}>
+                <Button variant="ghost" size="lg" className="min-h-11 pointer-coarse:min-w-11" onClick={() => setEditando(s.clave)} aria-label={`Editar ${s.titulo}`}>
                   ✎
                 </Button>
               ) : null}
@@ -1281,7 +1281,7 @@ export function Revision({
                     <td className="px-2 py-1.5 text-xs">oficial</td>
                     <td className="px-2 py-1.5 text-xs">
                       {x.origen.tipo === "oficial" && x.origen.url ? (
-                        <a href={x.origen.url} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center underline underline-offset-2">
+                        <a href={x.origen.url} target="_blank" rel="noreferrer" className="touch-target inline-flex min-h-11 items-center underline underline-offset-2">
                           web ↗
                         </a>
                       ) : (
@@ -1290,7 +1290,7 @@ export function Revision({
                     </td>
                     <td className="px-2 py-1 text-right">
                       {datos.carrera.id ? (
-                        <Link href={`/competiciones/catalogo/${datos.carrera.id}`} className="inline-flex min-h-11 items-center text-xs underline underline-offset-2">
+                        <Link href={`/competiciones/catalogo/${datos.carrera.id}`} className="touch-target inline-flex min-h-11 items-center text-xs underline underline-offset-2">
                           ficha ↗
                         </Link>
                       ) : null}
@@ -1356,7 +1356,7 @@ export function Revision({
                       <Button
                         variant="ghost"
                         size="lg"
-                        className="min-h-11"
+                        className="min-h-11 pointer-coarse:min-w-11"
                         aria-label={`Editar ${s.titulo}`}
                         onClick={() => {
                           setEditando(s.clave);
