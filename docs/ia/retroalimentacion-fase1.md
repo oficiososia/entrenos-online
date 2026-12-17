@@ -461,3 +461,10 @@ gratuito. Escrituras: una inserción al proponer y un cambio al decidir.
 - «Descartar» de la tarjeta del copiloto de biblioteca no deja ningún rastro
   en el servidor (`library-write-proposal-card.tsx:177`).
 - `POST /api/ai/propose-progression` no tiene llamante en pantalla.
+
+## Decisiones del dueño (17-dic)
+
+- **D1:** se absorbe `sugerencias_decisiones` en `decisiones_del_entrenador` y se retira la antigua.
+- **D2:** las decisiones se guardan 24 meses.
+- **D3:** al descartar aparecen botones de motivo opcionales (Muy duro · Muy suave · No encaja · Formato · Otro), sin texto obligatorio ni ventanas.
+- **D4:** entran en el banco las decisiones sobre atletas reales, con seudónimo, sin salud y fuera de git. Hay que apuntar la finalidad nueva en el registro de actividades.
