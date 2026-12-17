@@ -357,3 +357,53 @@ la misma vara:
 **Sigue Sonnet**: el ahorro absoluto es mínimo, porque la IA solo entra cuando fallan las reglas
 y con tope por atleta y hora. Commit `a8892d0` en `entrenos-atleta`, con Haiku comentado en
 `lib/ai/modelos.ts`.
+
+### 6.5 Copiloto: las mesetas por objetivo (17-dic, decisión del dueño)
+
+El dueño aprobó cambiar el ejemplo del §6.2. Se quita «Válido: N1=N2=N3 · N4=N5 · N6=N7=N8 ·
+N9=N10» en los tres sitios donde estaba: el prompt del copiloto, `COLUMN_SYSTEM` y la rúbrica
+del juez. En su lugar va su ley medida (`project_ley_de_bajar_nivel`: ciclismo Z6, 3 celdas, 300
+peldaños suyos). La meseta depende del objetivo:
+
+- `desarrollo_activar` y `desarrollo_habilidad`: 7 escalones, N1=N2 · N3=N4 · N5 · N6 · N7=N8 ·
+  N9 · N10.
+- `mantenimiento`: 4 escalones, N1=N2 · N3=N4=N5 · N6=N7=N8 · N9=N10.
+
+En los demás objetivos no hay medida: se mantiene el escalonado («dos o tres niveles juntos»,
+dictado por él) sin forma fija. No se prohíben tres niveles iguales seguidos, porque
+mantenimiento los tiene dos veces.
+
+El texto vive una sola vez, en `lib/library/mesetas-por-objetivo.ts`
+(`TEXTO_MESETAS_POR_OBJETIVO`), y lo importan los dos prompts y la rúbrica
+(`scripts/eval/claude-copilot-rubrica.ts`).
+
+Medición (`scripts/eval/claude-copilot-mesetas.ts`): las mismas 12 peticiones, el mismo juez
+(Opus 5.5) y el objetivo propuesto en el enunciado del juez. Son 2 pasadas por fase.
+
+| Fase | Prompt | Rúbrica | Media (pasadas) | poor | good |
+|---|---|---|---|---|---|
+| Antes | viejo | vieja | **4,16** (4,02 · 4,29) | 3 · 1 | 9 · 9 |
+| Cruce: familias de antes | viejo | nueva | **4,30** (4,21 · 4,40) | 0 · 0 | 9 · 10 |
+| Después | nuevo | nueva | **4,41** (4,52 · 4,29) | 0 · 0 | 12 · 10 |
+
+- El efecto del juez (antes → cruce) es de +0,14, y el del prompt (cruce → después), de +0,10.
+- La diferencia entre dos pasadas de la misma fase es de 0,19 a 0,27. El juez, solo, también
+  varía mucho: las mismas familias pasan de 1,75 a 2,75 y de 2,50 a 4,25. **No empeora, y la
+  mejora está dentro del ruido.** Lo que sí cambia de forma clara son los «poor»: de 4 a 0.
+
+**Escalones por familia** (`escalonesDeLaColumna`):
+
+- Antes, las 12 familias de las dos pasadas copiaban el ejemplo (4 escalones,
+  N1=N2=N3 · N4=N5 · N6=N7=N8 · N9=N10). Cuadraban con lo medido 2 de las 4 que tienen medida,
+  las dos de mantenimiento y por casualidad.
+- Después cuadran **4 de 4 en cada pasada**. Mantenimiento sale con 4 escalones y la forma
+  exacta, y activar y habilidad con 7 escalones y la forma exacta.
+- Tres niveles iguales seguidos: 12 de 12 antes; después, solo en las familias de mantenimiento
+  (3 y 2), como manda la ley.
+- En los objetivos sin medida (`desarrollo_progresion`, `desarrollo_generico`), el modelo pone 5
+  a 7 escalones por pares (N1=N2 · N3=N4 · N5=N6 · N7=N8 · …). Esa forma no es suya; la doctrina
+  dictada solo dice «dos o tres».
+- Ojo: con la tabla delante, el modelo elige a veces otro objetivo. `swim-z1-tech` sale una vez
+  como `mantenimiento`, cuando antes salía como activar o habilidad.
+
+Gasto: 2,39 $ (4 diseños con juicio y 2 re-juicios).

@@ -15,6 +15,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { claveDeModelo, modelFor, modeloPorId } from "@/lib/ai/model-config";
 import { recordAiUsage } from "@/lib/ai/usage-recorder";
 import { SCAFFOLD_OBJECTIVES } from "@/lib/library/catalog-scaffold";
+import { TEXTO_MESETAS_POR_OBJETIVO } from "@/lib/library/mesetas-por-objetivo";
 import type { Database } from "@/lib/database.types";
 import { searchKnowledge } from "@/lib/knowledge/search";
 import { verificarColumna, type HallazgoColumna } from "@/lib/workouts/verificar-columna";
@@ -162,12 +163,10 @@ REGLAS DE ESCALADO — DOCTRINA DEL ENTRENADOR.
 histórico: docs/specs/importacion-historico-coach/metodologia-destilada.md. NO son heurística
 nuestra: cumplirlas es obligatorio y prevalecen sobre cualquier otra consideración.)
 - La ZONA se mantiene fija (la de la columna). NO cambies la zona.
-- ESCALONADO, NUNCA CONTINUO. Los 10 niveles NO son 10 entrenos distintos: son unos POCOS
-  escalones que se repiten. DOS o incluso TRES niveles consecutivos llevan EXACTAMENTE el
-  mismo entreno, tal cual, sin cambiar una coma. El entreno solo cambia al saltar de escalón.
+${TEXTO_MESETAS_POR_OBJETIVO}
   Palabras del entrenador: "puede que dos niveles o tres juntos tengan el mismo entreno tal cual".
-  Forma válida: N1=N2=N3 · N4=N5 · N6=N7=N8 · N9 (N10 lo da el coach).
-  PROHIBIDO devolver una rampa suave con un valor distinto en cada uno de los nueve niveles.
+  N10 lo da el coach. PROHIBIDO devolver una rampa suave con un valor distinto en cada uno de
+  los nueve niveles.
 - DOS MECÁNICAS, y SOLO dos, para bajar un escalón. Elige UNA por escalón:
   (a) QUITAR una serie/repetición entera: "10x400Z4" → "9x400Z4" → "8x400Z4".
   (b) BAJAR LOS METROS de las series en proporción: "10x400Z4" → "10x300Z4".
