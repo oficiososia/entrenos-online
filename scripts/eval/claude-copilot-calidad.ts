@@ -27,6 +27,7 @@ import { generateObjectGuarded } from "@/lib/ai/generate-object-guarded";
 import { LIBRARY_AGENT_SYSTEM_PROMPT } from "@/lib/ai/library-agent-prompt";
 import { modelFor, modeloPorId } from "@/lib/ai/model-config";
 
+import { SISTEMA_JUEZ_BASE } from "./claude-copilot-rubrica";
 import { esperarApuntes, etiquetar, gastoTotal, guardarLlamadas, instalarContador, LLAMADAS } from "./claude-contador";
 
 instalarContador();
@@ -84,16 +85,7 @@ function formatLevels(levels: ProposeFamily["levels"]): string {
     .join("\n");
 }
 
-const SISTEMA_JUEZ =
-  "Eres un fisiólogo del ejercicio y entrenador experto de triatlón. Evalúas la " +
-  "CALIDAD de una familia de 10 niveles de un entreno propuesta por una IA. " +
-  "Puntúa 1-5 (5=excelente): n10_domain_quality (¿el nivel 10 es un entreno " +
-  "sensato y correcto para esa zona/objetivo/disciplina?), progression_coherence " +
-  "(¿los 10 niveles forman una progresión clara fácil→difícil, sin inversiones?), " +
-  "realism (¿volúmenes y recuperaciones realistas, sin disparates?), " +
-  "parallel_structure (¿es el MISMO entreno escalado, misma naturaleza en todos " +
-  "los niveles?). Lista problemas concretos en issues. verdict: good (≥4 medio), " +
-  "acceptable (3), poor (<3 o errores graves). Sé estricto y específico.";
+const SISTEMA_JUEZ = SISTEMA_JUEZ_BASE;
 
 async function juzgar(s: Scenario, levels: ProposeFamily["levels"], etiqueta: string): Promise<Judgement> {
   etiquetar(etiqueta);

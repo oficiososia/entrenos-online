@@ -2,7 +2,7 @@
  * claude-copilot-rejuicio-doctrina.ts — DIAGNÓSTICO (mejoras IA, 14-dic-2026):
  * re-juzga las MISMAS 12 familias de Claude de `_claude-copilot-calidad.json`
  * con el mismo juez (Opus 5.5) y la misma rúbrica, MÁS la doctrina de escalado
- * que el prompt del agente da como obligatoria (escalonado con mesetas, solo dos
+ * que el prompt del agente da como obligatoria (escalonado con mesetas por objetivo, solo dos
  * mecánicas, el recupero no es un dial). Sirve para separar cuánto de la nota
  * baja por las mesetas que pide su doctrina y cuánto por fallos de verdad.
  * No cambia nada de la app. No toca la base.
@@ -20,6 +20,7 @@ import { z } from "zod";
 import { generateObjectGuarded } from "@/lib/ai/generate-object-guarded";
 import { modeloPorId } from "@/lib/ai/model-config";
 
+import { DOCTRINA_JUEZ, SISTEMA_JUEZ_BASE } from "./claude-copilot-rubrica";
 import { esperarApuntes, etiquetar, gastoTotal, instalarContador } from "./claude-contador";
 
 instalarContador();
@@ -33,23 +34,9 @@ const judgeSchema = z.object({
   verdict: z.enum(["good", "acceptable", "poor"]),
 });
 
-// La misma rúbrica de `claude-copilot-calidad.ts` …
-const SISTEMA_JUEZ =
-  "Eres un fisiólogo del ejercicio y entrenador experto de triatlón. Evalúas la " +
-  "CALIDAD de una familia de 10 niveles de un entreno propuesta por una IA. " +
-  "Puntúa 1-5 (5=excelente): n10_domain_quality (¿el nivel 10 es un entreno " +
-  "sensato y correcto para esa zona/objetivo/disciplina?), progression_coherence " +
-  "(¿los 10 niveles forman una progresión clara fácil→difícil, sin inversiones?), " +
-  "realism (¿volúmenes y recuperaciones realistas, sin disparates?), " +
-  "parallel_structure (¿es el MISMO entreno escalado, misma naturaleza en todos " +
-  "los niveles?). Lista problemas concretos en issues. verdict: good (≥4 medio), " +
-  "acceptable (3), poor (<3 o errores graves). Sé estricto y específico." +
-  // … más la doctrina que el agente tiene como obligatoria (lib/ai/library-agent-prompt.ts).
-  "\n\nDOCTRINA DEL ENTRENADOR (obligatoria; júzgala como correcta, no como defecto): los 10 niveles " +
-  "son unos POCOS escalones repetidos; dos o tres niveles consecutivos llevan el MISMO entreno " +
-  "(p. ej. N1=N2=N3 · N4=N5 · N6=N7=N8 · N9=N10). Para bajar un escalón solo hay dos mecánicas: quitar " +
-  "una repetición entera o bajar los metros de la serie en proporción. El recupero, la zona y el " +
-  "material NO son diales de escalado. No penalices las mesetas ni el recupero fijo; sí todo lo demás.";
+// La misma rúbrica de `claude-copilot-calidad.ts` más la doctrina que el agente
+// tiene como obligatoria (la de `lib/library/mesetas-por-objetivo.ts`).
+const SISTEMA_JUEZ = SISTEMA_JUEZ_BASE + DOCTRINA_JUEZ;
 
 const ESC: Record<string, { request: string; discipline: string; zone: string }> = {
   "run-z6-dev": { discipline: "carrera", zone: "Z6", request: "Crea un entreno para desarrollo de Z6 de carrera, para todos los niveles." },
