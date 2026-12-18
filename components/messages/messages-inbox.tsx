@@ -185,6 +185,9 @@ export function MessagesInbox({ initialEntries, grupos: gruposIniciales = [], gr
   /* Escritura                                                               */
   /* ---------------------------------------------------------------------- */
 
+  /** El último borrador de la IA (retroalimentación): su texto solo vive aquí, en memoria. */
+  const borradorDeLaIA = React.useRef<{ athleteId: string; decisionId: string; texto: string } | null>(null);
+
   async function handleSend(
     body: string,
     assignmentId: string | null,
@@ -192,13 +195,17 @@ export function MessagesInbox({ initialEntries, grupos: gruposIniciales = [], gr
   ): Promise<string | null> {
     if (!selectedId) return "Elige una conversación.";
 
+    // Retroalimentación: si sale del último borrador de la IA, se mide cuánto lo cambió.
+    const deLaIA = borradorDeLaIA.current?.athleteId === selectedId ? borradorDeLaIA.current : null;
     const result = await postToChannel({
       athleteId: selectedId,
       assignmentId,
       body,
       attachment,
+      borrador: deLaIA ? { decisionId: deLaIA.decisionId, texto: deLaIA.texto } : null,
     });
     if (!result.ok) return result.error;
+    borradorDeLaIA.current = null;
 
     // Relectura desde el servidor: el `id` y el `created_at` los pone la BD.
     const fresh = await fetchChannel(selectedId);
@@ -209,7 +216,10 @@ export function MessagesInbox({ initialEntries, grupos: gruposIniciales = [], gr
 
   async function handleDraft(assignmentId: string | null): Promise<DraftReplyResult> {
     if (!selectedId) return { ok: false, error: "No hemos podido redactar un borrador." };
-    return draftReply({ athleteId: selectedId, assignmentId });
+    const athleteId = selectedId;
+    const r = await draftReply({ athleteId, assignmentId });
+    borradorDeLaIA.current = r.ok && r.decisionId ? { athleteId, decisionId: r.decisionId, texto: r.text } : null;
+    return r;
   }
 
   /* ---------------------------------------------------------------------- */

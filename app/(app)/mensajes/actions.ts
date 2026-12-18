@@ -42,6 +42,10 @@ import {
 } from "@/lib/messages/schemas";
 import type { CoachAthleteMessage, InboxEntry } from "@/lib/messages/types";
 import { scheduleChatPush } from "@/lib/push/chat-push";
+import { decidir, registrarPropuesta } from "@/lib/ai/retroalimentacion/registro-queries";
+import { metricasDelBorrador } from "@/lib/ai/retroalimentacion/entrada";
+import { diferenciaDeTexto } from "@/lib/ai/retroalimentacion/diferencia";
+import { idDelModeloDe } from "@/lib/ai/model-config";
 
 import { fetchInbox } from "./fetch-inbox";
 
@@ -105,6 +109,11 @@ export async function postToChannel(input: {
   assignmentId: string | null;
   body: string;
   attachment?: MessageAttachment | null;
+  /**
+   * El borrador de la IA del que salió (retroalimentación, fase 1): solo para
+   * MEDIR cuánto lo cambió. Su texto no se guarda en ningún sitio.
+   */
+  borrador?: { decisionId: string; texto: string } | null;
 }): Promise<MessageActionResult> {
   const user = await requireCoach();
 
@@ -154,6 +163,11 @@ export async function postToChannel(input: {
   });
 
   if (!result.ok) return result;
+
+  if (input.borrador && uuidSchema.safeParse(input.borrador.decisionId).success && typeof input.borrador.texto === "string") {
+    // Solo métricas (palabras, longitud, distancia): nunca el texto. Nunca lanza.
+    await decidir(supabase, input.borrador.decisionId, { diferencia: diferenciaDeTexto(input.borrador.texto.slice(0, 20_000), bodyCheck.data) });
+  }
 
   scheduleChatPush(supabase, {
     athleteIds: [result.athleteId],
@@ -214,7 +228,7 @@ export async function refreshInbox(): Promise<InboxEntry[]> {
  * vacía, cuota de IA agotada): el compositor lo dice y el coach escribe a mano,
  * que es exactamente lo que hacía antes de esta función.
  */
-export type DraftReplyResult = { ok: true; text: string } | { ok: false; error: string };
+export type DraftReplyResult = { ok: true; text: string; decisionId?: string | null } | { ok: false; error: string };
 
 const SIN_BORRADOR = "No hemos podido redactar un borrador.";
 
@@ -258,7 +272,17 @@ export async function draftReply(input: {
       messages,
       citation,
     });
-    return text ? { ok: true, text } : { ok: false, error: SIN_BORRADOR };
+    if (!text) return { ok: false, error: SIN_BORRADOR };
+    // Retroalimentación (fase 1): del borrador, solo su tamaño; el texto no se guarda.
+    const decisionId = await registrarPropuesta(supabase, {
+      punto: "borrador_mensaje",
+      tarea: "message_draft",
+      modelo: idDelModeloDe("message_draft"),
+      athlete_id: athleteCheck.data,
+      entrada: { con_cita: citation != null, mensajes: messages.length },
+      propuesto: metricasDelBorrador(text),
+    });
+    return { ok: true, text, decisionId };
   } catch (error) {
     console.error("[draftReply]", error);
     return { ok: false, error: SIN_BORRADOR };

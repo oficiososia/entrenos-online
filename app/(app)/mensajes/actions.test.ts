@@ -27,6 +27,12 @@ vi.mock("@/lib/push/chat-push", () => ({
   scheduleChatPush: (...a: unknown[]) => scheduleChatPush(...a),
 }));
 
+const decidir = vi.fn(async (..._a: unknown[]) => "editada");
+vi.mock("@/lib/ai/retroalimentacion/registro-queries", () => ({
+  decidir: (...a: unknown[]) => decidir(...a),
+  registrarPropuesta: vi.fn(async () => null),
+}));
+
 import { postToChannel, sendBroadcast } from "./actions";
 
 const ATHLETE = "22222222-2222-4222-8222-222222222222";
@@ -112,6 +118,17 @@ describe("postToChannel", () => {
     expect(badMime.ok).toBe(false);
     expect(tooBig.ok).toBe(false);
     expect(insertMessageToChannel).not.toHaveBeenCalled();
+  });
+
+  it("salido de un borrador de la IA: mide cuánto lo cambió, sin guardar ningún texto", async () => {
+    const ID = "55555555-5555-4555-8555-555555555555";
+    await postToChannel({ athleteId: ATHLETE, assignmentId: null, body: "Buen trabajo hoy, descansa", borrador: { decisionId: ID, texto: "Buen trabajo hoy" } });
+    expect(decidir).toHaveBeenCalledTimes(1);
+    const [, id, d] = decidir.mock.calls[0]! as [unknown, string, { diferencia: Record<string, unknown>; guardado?: unknown }];
+    expect(id).toBe(ID);
+    expect(d.guardado).toBeUndefined();
+    expect(d.diferencia).toMatchObject({ tipo: "texto", palabras_de: 3, palabras_a: 4 });
+    expect(JSON.stringify(d)).not.toContain("Buen trabajo");
   });
 
   it("si el guardado falla, no hay aviso", async () => {

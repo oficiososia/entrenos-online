@@ -162,3 +162,13 @@ export function guardadoDeLaSemana(propuesto: SemanaEscrita, ediciones: readonly
   }
   return { huecos, otras_ediciones: ediciones.filter((e) => !claves.has(claveDeEdicion(e))).length };
 }
+
+/**
+ * El borrador de respuesta al atleta (`borrador_mensaje`): SOLO su tamaño. El
+ * hilo ya se conserva en la mensajería con sus plazos; copiar aquí el texto
+ * sería otra copia de una conversación privada (§6 del diseño).
+ */
+export function metricasDelBorrador(texto: string): { palabras: number; longitud: number } {
+  const t = texto.trim();
+  return { palabras: t ? t.split(/\s+/).length : 0, longitud: t.length };
+}
