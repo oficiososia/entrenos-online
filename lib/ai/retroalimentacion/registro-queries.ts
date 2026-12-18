@@ -326,8 +326,10 @@ export async function marcarPorFuente(
         update = { desenlace: "deshecha", diferencia: { ...(f.diferencia ?? {}), quitada: true, antes_de_deshacer: f.desenlace } };
       } else {
         const diferencia = compararGuardado(f.propuesto, cambio.guardado);
-        if (!diferencia) continue;
-        update = { desenlace: desenlaceDe(diferencia), guardado: cambio.guardado, diferencia, distancia: diferencia.distancia ?? null };
+        // Lo que no se puede comparar (la sesión que puso el «＋»): editarla es editarla.
+        update = diferencia
+          ? { desenlace: desenlaceDe(diferencia), guardado: cambio.guardado, diferencia, distancia: diferencia.distancia ?? null }
+          : { desenlace: "editada", diferencia: { ...(f.diferencia ?? {}), editada_despues: true } };
       }
       const u = await supabase.from(TABLA_DECISIONES).update(update).eq("id", f.id);
       avisar("marcar por fuente", u.error);

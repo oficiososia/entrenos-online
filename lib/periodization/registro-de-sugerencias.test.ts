@@ -1,18 +1,27 @@
 import { describe, expect, it } from "vitest";
 
-import { agregarHistorial, cargarHistorial, registrarMostradas, type SupabaseLike } from "./registro-de-sugerencias";
+import { agregarHistorial, cargarHistorial, registrarMostradas, type FilaDelHistorial, type SupabaseLike } from "./registro-de-sugerencias";
 import { claveDeHistorial } from "./sugeridor-de-huecos";
 
+const fila = (fase: string, familia: string | null, desenlace: string, quitada?: boolean): FilaDelHistorial => ({
+  disciplina: "natacion",
+  desenlace,
+  entrada: { fase },
+  propuesto: { familia },
+  diferencia: quitada ? { quitada: true } : null,
+});
+
 describe("agregarHistorial", () => {
-  it("puesta y editada suman como puestas; descartada y quitada como descartes; mostrada no cuenta", () => {
+  it("aceptada y editada suman como puestas; descartada y quitada después como descartes; mostrada y el «Deshacer» no cuentan", () => {
     const h = agregarHistorial([
-      { fase: "base", disciplina: "natacion", familia: "fam:a", desenlace: "puesta" },
-      { fase: "base", disciplina: "natacion", familia: "fam:a", desenlace: "editada" },
-      { fase: "base", disciplina: "natacion", familia: "fam:a", desenlace: "descartada" },
-      { fase: "base", disciplina: "natacion", familia: "fam:a", desenlace: "mostrada" },
-      { fase: "base", disciplina: "natacion", familia: "fam:b", desenlace: "quitada" },
-      { fase: "especifico", disciplina: "natacion", familia: "fam:a", desenlace: "descartada" },
-      { fase: "base", disciplina: "natacion", familia: null, desenlace: "puesta" },
+      fila("base", "fam:a", "aceptada"),
+      fila("base", "fam:a", "editada"),
+      fila("base", "fam:a", "descartada"),
+      fila("base", "fam:a", "mostrada"),
+      fila("base", "fam:a", "deshecha"),
+      fila("base", "fam:b", "deshecha", true),
+      fila("especifico", "fam:a", "descartada"),
+      fila("base", null, "aceptada"),
     ]);
     expect(h.get(claveDeHistorial("base", "natacion", "fam:a"))).toEqual({ puestas: 2, descartadas: 1 });
     expect(h.get(claveDeHistorial("base", "natacion", "fam:b"))).toEqual({ puestas: 0, descartadas: 1 });
@@ -24,7 +33,7 @@ describe("agregarHistorial", () => {
 
 /** Un cliente cuya tabla no existe (migración sin aplicar). */
 function sinTabla(): SupabaseLike {
-  const error = { code: "42P01", message: 'relation "sugerencias_decisiones" does not exist' };
+  const error = { code: "42P01", message: 'relation "decisiones_del_entrenador" does not exist' };
   const cadena: Record<string, unknown> = {};
   for (const m of ["insert", "select", "neq", "order", "update", "eq"]) cadena[m] = () => cadena;
   cadena.range = async () => ({ data: null, error });

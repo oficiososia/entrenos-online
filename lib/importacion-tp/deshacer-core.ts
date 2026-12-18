@@ -131,7 +131,11 @@ export const TABLAS_QUE_CUELGAN: Readonly<Record<string, string>> = {
   athlete_field_history: "cambios hechos en su ficha",
   coach_athlete_messages: "mensajes",
   group_slot_overrides: "excepciones del plan de su grupo",
-  sugerencias_decisiones: "decisiones del sugeridor",
+  // `sugerencias_decisiones` salió de aquí el 18-dic (absorbida en
+  // `decisiones_del_entrenador`, D1). La nueva NO entra: sus filas del «＋»
+  // cuelgan de un plan (y `periodizations` ya bloquea), las de la IA son
+  // aprendizaje y no trabajo del atleta, y como aún no existe en la base
+  // (migración sin aplicar) bloquearía TODOS los borrados («ante la duda»).
   intervals_activities: "actividades de intervals.icu",
   trainingpeaks_activities: "actividades de TrainingPeaks",
   corpus_identidad: "días planificados de otra importación en el corpus",

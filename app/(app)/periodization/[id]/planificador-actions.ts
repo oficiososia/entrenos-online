@@ -11,7 +11,8 @@
  *  · `assignWorkout` (actions.ts) — «Poner» un entreno del catálogo, el mismo
  *    camino que el resto del calendario;
  *  · lotes-deshacer.ts — quitar guardando la sesión y devolverla tal cual;
- *  · registro-de-sugerencias.ts — lo que vio y lo que hizo (sin la tabla, nada).
+ *  · registro-de-sugerencias.ts — lo que vio y lo que hizo, en
+ *    `decisiones_del_entrenador` (sin la tabla, nada).
  *  · selector-del-hueco(-datos).ts — el menú deporte → zona → tipo y la
  *    celda elegida (`celdaParaElHueco`, también del diálogo del grupo).
  * Nada se escribe sin un clic suyo. Las llaman
@@ -49,8 +50,10 @@ import {
   type CeldaDelHueco,
 } from "@/lib/periodization/selector-del-hueco-datos";
 import {
-  marcarDesenlace,
+  marcarDescartada,
+  marcarDeshecha,
   marcarPorSesion,
+  marcarPuesta,
   reglaDelRegistro,
   registrarMostradas,
   type FilaDeDecision,
@@ -240,7 +243,7 @@ export async function ponerSugerencia(
     aviso = m.ok ? m.aviso : m.error;
   }
 
-  if (v.decisionId) await marcarDesenlace(supabase, v.decisionId, "puesta", ids[0] ?? null);
+  if (v.decisionId) await marcarPuesta(supabase, v.decisionId, ids[0] ?? null);
   // Lo propuso su lesión: queda registrado para «Devolver» al alta (fail-soft).
   if (v.porLesion && ids[0] && v.workoutId != null) {
     const { data: plan } = await supabase.from("periodizations").select("athlete_id").eq("id", v.periodizationId).maybeSingle();
@@ -271,14 +274,14 @@ export async function descartarSugerencia(decisionId: string): Promise<Resultado
   const id = UUID.safeParse(decisionId);
   if (!id.success) return { ok: true, data: null };
   const supabase = await createClient();
-  await marcarDesenlace(supabase, id.data, "descartada");
+  await marcarDescartada(supabase, id.data);
   return { ok: true, data: null };
 }
 
 /**
  * «Deshacer» un «Poner»: quita las sesiones que creó (solo si siguen
- * planificadas — lo que el atleta ya hizo se queda) y la decisión vuelve a
- * `mostrada`.
+ * planificadas — lo que el atleta ya hizo se queda) y la decisión queda
+ * `deshecha` (no cuenta en la regla (d), como antes).
  */
 export async function deshacerPuesta(input: {
   periodizationId: string;
@@ -299,7 +302,7 @@ export async function deshacerPuesta(input: {
     .eq("status", "planned")
     .select("id");
   if (error) return { ok: false, error: "No he podido deshacerlo." };
-  if (parsed.data.decisionId) await marcarDesenlace(supabase, parsed.data.decisionId, "mostrada");
+  if (parsed.data.decisionId) await marcarDeshecha(supabase, parsed.data.decisionId);
   revalidatePath(`/periodization/${parsed.data.periodizationId}`, "page");
   return { ok: true, data: { quitadas: (data ?? []).length } };
 }

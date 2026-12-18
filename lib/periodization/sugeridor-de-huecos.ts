@@ -84,7 +84,7 @@
  *      pasada es de OTRO nivel, se dice — el salto de nivel lo decide él.
  *  (d) `historial` — no propone nada por sí sola: SUBE lo que él suele poner y
  *      HUNDE (al final, nunca oculto) lo que descarta repetidamente en esa
- *      fase, contado del registro de decisiones (`sugerencias_decisiones`).
+ *      fase, contado del registro de decisiones (`decisiones_del_entrenador`, punto `sugeridor_hueco`).
  *      Sin el registro (migración sin aplicar), no pesa nada.
  *
  *  (L) LA LESIÓN — al final, sobre lo ya elegido (gestión de lesiones L3,
