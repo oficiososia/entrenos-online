@@ -4,6 +4,8 @@
  * alternativas-actions.ts — las acciones de «Alternativas» de un nado del plan
  * del grupo (`components/grupos/plan-del-grupo/alternativas-del-hueco.tsx`).
  * Finas: validan y delegan en `lib/grupos/alternativas-del-hueco-queries.ts`.
+ * La alternativa de swim-pro trae su `decisionId` (retroalimentación, fase 1):
+ * ponerla la deja `aceptada` y su «Deshacer», `deshecha`.
  */
 
 import { revalidatePath } from "next/cache";
@@ -21,6 +23,7 @@ import {
   type DeshacerAlternativa,
 } from "@/lib/grupos/alternativas-del-hueco-queries";
 import type { Alternativa } from "@/lib/grupos/alternativas-del-hueco";
+import { decidir, deshacer } from "@/lib/ai/retroalimentacion/registro-queries";
 
 type Resultado<T> = { ok: true; data: T } | { ok: false; error: string };
 
@@ -58,6 +61,7 @@ const elegidaSchema = z.object({
   duracionS: z.number().int().positive().max(86_400).nullable().optional(),
   distanciaM: z.number().positive().max(1_000_000).nullable().optional(),
   niveles: z.array(z.object({ nivel: z.number().int().min(1).max(10), texto: z.string().max(2000).nullable() })).max(10),
+  decisionId: UUID.nullable().optional(),
 });
 
 export async function elegirAlternativaAction(
@@ -70,8 +74,14 @@ export async function elegirAlternativaAction(
   const h = UUID.safeParse(huecoId);
   const a = elegidaSchema.safeParse(alt);
   if (!g.success || !h.success || !a.success) return { ok: false, error: "Petición no válida." };
-  const r = await elegirAlternativa(await createClient(), g.data, h.data, a.data);
-  if (r.ok) revalidarPlan(g.data);
+  const supabase = await createClient();
+  const { decisionId, ...elegida } = a.data;
+  const r = await elegirAlternativa(supabase, g.data, h.data, elegida);
+  if (r.ok) {
+    // Se pone tal cual la propuso swim-pro: aceptada. Nunca lanza.
+    await decidir(supabase, decisionId, { fuente: { tabla: "group_plan_slots", id: h.data } });
+    revalidarPlan(g.data);
+  }
   return r;
 }
 
@@ -86,6 +96,7 @@ const deshacerSchema = z.object({
     distanciaPedidaM: z.number().positive().max(1_000_000).nullable().optional(),
   }),
   escritas: z.array(z.number().int().positive()).max(10),
+  decisionId: UUID.nullable().optional(),
 });
 
 export async function deshacerAlternativaAction(grupoId: string, d: z.input<typeof deshacerSchema>): Promise<Resultado<null>> {
@@ -93,7 +104,12 @@ export async function deshacerAlternativaAction(grupoId: string, d: z.input<type
   const g = UUID.safeParse(grupoId);
   const x = deshacerSchema.safeParse(d);
   if (!g.success || !x.success) return { ok: false, error: "Petición no válida." };
-  const r = await deshacerAlternativa(await createClient(), x.data);
-  if (r.ok) revalidarPlan(g.data);
+  const supabase = await createClient();
+  const { decisionId, ...resto } = x.data;
+  const r = await deshacerAlternativa(supabase, resto);
+  if (r.ok) {
+    await deshacer(supabase, decisionId);
+    revalidarPlan(g.data);
+  }
   return r;
 }

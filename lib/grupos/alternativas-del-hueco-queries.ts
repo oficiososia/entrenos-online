@@ -90,6 +90,8 @@ import { partirLibre } from "@/lib/periodization/disciplina-del-libre";
 import { shiftIso } from "@/lib/periodization/utils";
 import type { TecnicaNatacion } from "@/lib/athletes/tecnica-natacion";
 import { leerTecnicasDelGrupo } from "./tecnica-por-atleta-queries";
+import { registrarPropuesta } from "@/lib/ai/retroalimentacion/registro-queries";
+import { idDelModeloDe } from "@/lib/ai/model-config";
 
 type Db = SupabaseClient<Database>;
 type Resultado<T> = { ok: true; data: T } | { ok: false; error: string };
@@ -599,7 +601,27 @@ export async function proponerConSwimPro(
     usos: c.usos,
   });
   if (!alt) return { ok: false, error: "swim-pro ha propuesto lo mismo que ya tiene el hueco." };
-  return { ok: true, data: alt };
+  // Retroalimentación (fase 1): lo propuesto y con qué se pidió (sin nombres
+  // ni salud: el nado del hueco, su función, el nivel y el foco). Nunca lanza.
+  const decisionId = await registrarPropuesta(supabase, {
+    punto: "alternativa_hueco",
+    tarea: "swim_session",
+    modelo: idDelModeloDe("swim_session"),
+    grupo_id: grupoId,
+    disciplina: "natacion",
+    entrada: {
+      hueco_id: huecoId,
+      original: c.texto,
+      zona: c.funcion.zona,
+      metros: c.funcion.metros,
+      nivel: c.nivel,
+      objetivo: c.objetivo,
+      foco: c.tecnicaDelGrupo?.carencias ?? [],
+      evitar: excluir.length,
+    },
+    propuesto: { entrenos: [{ texto: alt.texto, disciplina: "natacion", zona: alt.zona }] },
+  });
+  return { ok: true, data: { ...alt, decisionId } };
 }
 
 /**

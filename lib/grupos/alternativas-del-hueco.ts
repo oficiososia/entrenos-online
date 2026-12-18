@@ -84,6 +84,8 @@ export interface Alternativa {
    * enseña, pero marcado y al final: no sabemos medirlo entero).
    */
   fueraDeGlosario?: string[];
+  /** Solo swim-pro: su fila en la retroalimentación del entrenador (null sin registro). */
+  decisionId?: string | null;
 }
 
 /** La función del nado del hueco: lo que las alternativas no pueden cambiar. */

@@ -115,13 +115,14 @@ export function AlternativasDelHueco({
         workoutId: a.workoutId,
         texto: a.texto,
         niveles: a.niveles,
+        decisionId: a.decisionId ?? null,
         ...(a.origen === "repertorio" ? { duracionS: a.duracionS ?? null, distanciaM: a.distanciaM ?? null } : {}),
       });
       if (!r.ok) {
         toast.error(r.error);
         return;
       }
-      const deshacer = r.data;
+      const deshacer = { ...r.data, decisionId: a.decisionId ?? null };
       toast.success("Alternativa puesta", {
         description: "Pendiente de aplicar",
         action: {
