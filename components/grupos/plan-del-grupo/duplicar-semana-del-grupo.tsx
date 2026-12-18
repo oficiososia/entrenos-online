@@ -93,11 +93,13 @@ import {
 } from "@/components/periodization/tabla-de-peldanos";
 import { useEscribirOtroPeldano } from "@/components/periodization/escribir-otro-peldano";
 import {
+  descartarRevisionConIAAction,
   deshacerDuplicadoDeHuecosAction,
   duplicarHuecosAction,
   previsualizarDuplicadoDeHuecosAction,
   revisarDuplicadoConIAAction,
 } from "@/app/(app)/athletes/grupos/plan-del-grupo-actions";
+import { MotivoDelDescarte } from "@/components/ia/motivo-del-descarte";
 import { MarcaDeIA } from "@/components/workouts/marca-de-ia";
 import { esDeIA, sinLasDeIA } from "@/lib/ai/progresion-semana-ediciones";
 import { PorqueAlTocar } from "@/components/domain/porque-al-tocar";
@@ -235,6 +237,10 @@ export function DuplicarSemanaDelGrupo({
   const [revisando, setRevisando] = React.useState(false);
   const [segundos, setSegundos] = React.useState(0);
   const [revision, setRevision] = React.useState<{ tipo: "corregida" | "sin_cambios" | "fallo" | "error"; mensaje: string } | null>(null);
+  /** Retroalimentación: la fila de la última revisión «corregida» (viaja hasta «Duplicar»). */
+  const [decisionDeLaIA, setDecisionDeLaIA] = React.useState<string | null>(null);
+  /** Tras «Deshacer IA»: la fila descartada, para los botones opcionales del motivo. */
+  const [descartadaDeLaIA, setDescartadaDeLaIA] = React.useState<string | null>(null);
   /** La clave de la vista previa que trajo la IA: esa no se vuelve a pedir. */
   const deLaIA = React.useRef<string | null>(null);
   React.useEffect(() => {
@@ -273,6 +279,8 @@ export function DuplicarSemanaDelGrupo({
     setSegundos(0);
     setRevisando(true);
     setRevision(null);
+    setDecisionDeLaIA(null);
+    setDescartadaDeLaIA(null);
     try {
       const r = await revisarDuplicadoConIAAction(peticion());
       if (!r.ok) {
@@ -287,6 +295,7 @@ export function DuplicarSemanaDelGrupo({
       setPorCopia(nuevas);
       setPrevia({ clave: suClave, base: claveBase, plan: d.vista, error: null });
       setRevision({ tipo: d.estado, mensaje: d.mensaje });
+      setDecisionDeLaIA(d.decisionId ?? null);
     } catch {
       setRevision({ tipo: "error", mensaje: "No he podido revisar con la IA." });
     } finally {
@@ -299,6 +308,14 @@ export function DuplicarSemanaDelGrupo({
   function deshacerIA() {
     setPorCopia((prev) => porSuCasilla(sinLasDeIA(Object.values(prev))));
     setRevision(null);
+    // Retroalimentación: las correcciones no le sirven. En segundo plano; sin registro, nada.
+    const id = decisionDeLaIA;
+    setDecisionDeLaIA(null);
+    if (id) {
+      void descartarRevisionConIAAction(id)
+        .then((ok) => setDescartadaDeLaIA(ok ? id : null))
+        .catch(() => {});
+    }
   }
 
   const vigente = previa?.clave === clave ? previa : null;
@@ -328,6 +345,7 @@ export function DuplicarSemanaDelGrupo({
         (l) => l.sourceId === e.origen && l.escalera != null && l.workoutId === e.workoutId,
       ),
     );
+    const decisionId = decisionDeLaIA;
     startTransition(async () => {
       const r = await duplicarHuecosAction(grupoId, {
         planId,
@@ -341,7 +359,7 @@ export function DuplicarSemanaDelGrupo({
         ...(progresar && horasDelMapa.current !== undefined ? { horasDelMapa: horasDelMapa.current } : {}),
         ...(progresar && frecuencia.current !== undefined ? { frecuenciaDelGrupo: frecuencia.current } : {}),
         ...(progresar && repertorio.current !== undefined ? { repertorio: repertorio.current } : {}),
-      });
+      }, decisionId);
       if (!r.ok) {
         toast.error(r.error);
         setRecarga((n) => n + 1);
@@ -356,7 +374,7 @@ export function DuplicarSemanaDelGrupo({
         action: {
           label: "Deshacer",
           onClick: () =>
-            void deshacerDuplicadoDeHuecosAction(grupoId, { planId, creados, quitados }).then((d) => {
+            void deshacerDuplicadoDeHuecosAction(grupoId, { planId, creados, quitados }, decisionId).then((d) => {
               if (!d.ok) toast.error(d.error);
               router.refresh();
             }),
@@ -462,6 +480,7 @@ export function DuplicarSemanaDelGrupo({
             ) : null}
           </div>
           {revision ? <LineaDeLaRevision r={revision} /> : null}
+          {descartadaDeLaIA && !revision ? <MotivoDelDescarte decisionId={descartadaDeLaIA} /> : null}
 
           {ocupadas.length > 0 ? (
             <label className="flex items-center justify-between gap-3 rounded-md border border-destructive/30 px-2.5 py-2 text-xs pointer-coarse:min-h-11">

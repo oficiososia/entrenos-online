@@ -106,6 +106,9 @@ import {
 import { sinLasDeIA } from "@/lib/ai/progresion-semana-ediciones";
 import { pedirRevisionDeLaSemana, type LlamadaDelModelo } from "@/lib/ai/progresion-semana-modelo";
 import type { CosteDeLlamada, RecordAiUsageInput } from "@/lib/ai/usage-recorder";
+import { idDelModeloDe } from "@/lib/ai/model-config";
+import { registrarPropuesta } from "@/lib/ai/retroalimentacion/registro-queries";
+import { semanaDeLaRevision } from "@/lib/ai/retroalimentacion/entrada";
 
 /** La escritura se niega: lo que se enseñó ya no es lo que se escribiría. */
 export const MENSAJE_HA_CAMBIADO = "La semana o la biblioteca han cambiado, vuelve a revisar.";
@@ -167,6 +170,8 @@ function fallo(error: { code?: string; message?: string } | null | undefined, do
 
 interface Planificado {
   plan: PlanDeDuplicado;
+  /** El grupo del plan (la retroalimentación lo guarda para borrar con el grupo). */
+  grupoId: string;
   /** `updated_at` de cada hueco leído (para devolver lo sustituido exacto). */
   actualizadoDe: ReadonlyMap<string, string | null>;
   /** Los huecos VIVOS de la semana origen. */
@@ -404,6 +409,7 @@ async function leerYPlanificar(supabase: SupabaseLike, p: PeticionDeDuplicado, a
         volumen,
         formas,
       }),
+      grupoId,
       actualizadoDe: new Map(crudos.map((r) => [r.id, r.updated_at ?? null] as const)),
       delOrigen,
       progresion,
@@ -493,6 +499,8 @@ export interface RevisionConIA {
   vista: PrevisualizacionDeHuecos;
   /** Lo que costó la llamada (null = no se pudo medir). */
   coste: CosteDeLlamada | null;
+  /** Solo «corregida»: su fila en la retroalimentación (null sin registro). Viaja hasta «Duplicar»/«Deshacer IA». */
+  decisionId?: string | null;
 }
 
 /** Lo que se inyecta en los tests (nunca se llama a un modelo de verdad en ellos). */
@@ -564,16 +572,15 @@ export async function revisarDuplicadoConIA(
     // La primera semana de un bloque nuevo: el mismo punto medio que puso el motor.
     puntoMedio: destino.volumen?.puntoMedio ?? null,
   });
-  const prompt = promptDeLaProgresion(
-    {
-      historia: anteriores.map((s) => semanaDelPrompt(s, historial.get(s.id) ?? [])),
-      n,
-      siguiente: { lunes: semanaDestino.weekStart, tipo: tipoS, mismoBloque, objetivo },
-    },
-    porDiaYOrden(destino.nuevos).flatMap((x) => sesionDeLaCopia(x, textoDe) ?? []),
-    // Las que se quedan por cambios individuales: el modelo las ve (cuentan para las horas) y no las toca.
-    porDiaYOrden(quedan).flatMap((h) => sesionDelHueco(h, textoDe) ?? []),
-  );
+  const entradaDelPrompt = {
+    historia: anteriores.map((s) => semanaDelPrompt(s, historial.get(s.id) ?? [])),
+    n,
+    siguiente: { lunes: semanaDestino.weekStart, tipo: tipoS, mismoBloque, objetivo },
+  };
+  const copias = porDiaYOrden(destino.nuevos).flatMap((x) => sesionDeLaCopia(x, textoDe) ?? []);
+  // Las que se quedan por cambios individuales: el modelo las ve (cuentan para las horas) y no las toca.
+  const fijas = porDiaYOrden(quedan).flatMap((h) => sesionDelHueco(h, textoDe) ?? []);
+  const prompt = promptDeLaProgresion(entradaDelPrompt, copias, fijas);
 
   const respuesta = await pedirRevisionDeLaSemana(prompt, { ...deps, supabase });
   const sinCambios = async (estado: "sin_cambios" | "fallo", mensaje: string, extra?: Pick<RevisionConIA, "descartadas">): Promise<Resultado<RevisionConIA>> => {
@@ -621,9 +628,21 @@ export async function revisarDuplicadoConIA(
   if (!conIA.ok) return conIA;
   const vista = await vistaDelPlan(supabase, conIA.data);
   if (!vista.ok) return vista;
+  // Retroalimentación (fase 1): lo que la IA corrigió de la semana, con la
+  // entrada del MISMO constructor de prompt (el banco vuelve a preguntar con
+  // ella). Sin nombres: son las sesiones del grupo. Nunca lanza.
+  const decisionId = await registrarPropuesta(supabase, {
+    punto: "revision_semana",
+    tarea: "week_progression_review",
+    modelo: deps.llamar ? null : idDelModeloDe("week_progression_review"),
+    grupo_id: planificado.grupoId,
+    entrada: { plan_id: p.planId, semana: destino.microcycleId, prompt: entradaDelPrompt, copias, fijas },
+    propuesto: semanaDeLaRevision(c.ediciones, c.aceptadas),
+  });
   return {
     ok: true,
     data: {
+      decisionId,
       estado: "corregida",
       mensaje: mensajeDeLaRevision(c),
       semana: destino.microcycleId,

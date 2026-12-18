@@ -225,6 +225,21 @@ describe("registro-queries contra la tabla", () => {
     expect(f.guardado.base).toBe(1);
   });
 
+  it("«Revisar con IA»: lo guardado se arma desde lo propuesto (guardadoDe); quitar una corrección la edita", async () => {
+    const db = await conMigracion();
+    await como(db, COACH);
+    const c = clienteDe(db);
+    const propuesto = { huecos: [{ clave: "s2:h1", texto: "50'Z1", disciplina: "carrera", zona: null }, { clave: "s2:h2", texto: "60'Z1", disciplina: "carrera", zona: null }] };
+    const id = (await registrarPropuesta(c, { punto: "revision_semana", grupo_id: GRUPO, propuesto }))!;
+    const desenlace = await decidir(c, id, {
+      guardadoDe: (p) => ({ huecos: (p as typeof propuesto).huecos.slice(0, 1), otras_ediciones: 0 }),
+    });
+    expect(desenlace).toBe("editada");
+    const f = (await db.query<{ distancia: number; diferencia: { tipo: string } }>(`select distancia, diferencia from public.decisiones_del_entrenador where id = '${id}'`)).rows[0]!;
+    expect(f.diferencia.tipo).toBe("semana");
+    expect(f.distancia).toBe(0.5);
+  });
+
   it("SIN la tabla (migración sin aplicar): nada lanza y todo devuelve null o vacío", async () => {
     const db = await bdEnMemoria(ESQUEMA);
     await como(db, COACH);

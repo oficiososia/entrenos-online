@@ -61,6 +61,9 @@ import { leerTrainingPeaksParaElMapaDelGrupo } from "@/lib/corpus/mapa-de-tempor
 import type { LoLeidoParaElMapa } from "@/lib/corpus/mapa-de-temporada";
 import { leerNivelesDelHueco } from "@/lib/grupos/reparto-del-hueco-queries";
 import type { DatosDeNiveles } from "@/lib/grupos/reparto-del-hueco";
+import { decidir, descartar, deshacer } from "@/lib/ai/retroalimentacion/registro-queries";
+import { guardadoDeLaSemana } from "@/lib/ai/retroalimentacion/entrada";
+import type { SemanaEscrita } from "@/lib/ai/retroalimentacion/tipos";
 
 const UUID = z.string().uuid({ message: "ID inválido." });
 const DIA = z.number().int().min(1).max(7);
@@ -386,18 +389,38 @@ export async function revisarDuplicadoConIAAction(
   return revisarDuplicadoConIA(supabase, p.data);
 }
 
-/** «Duplicar semana» en el plan del grupo: los huecos tal cual a las N siguientes. */
+/**
+ * «Duplicar semana» en el plan del grupo: los huecos tal cual a las N
+ * siguientes. Con `decisionId` (venía de «Revisar con IA»), la
+ * retroalimentación compara lo que se escribe con lo que la IA corrigió.
+ */
 export async function duplicarHuecosAction(
   grupoId: string,
   input: z.input<typeof duplicarSchema>,
+  decisionId?: string | null,
 ): Promise<Resultado<DuplicadoHecho>> {
   await requireCoach();
   const p = duplicarSchema.safeParse(input);
   if (!p.success) return { ok: false, error: "Petición no válida." };
   const supabase = await createClient();
   const r = await duplicarHuecos(supabase, p.data);
-  if (r.ok) revalidarPlan(grupoId);
+  if (r.ok) {
+    if (decisionId && UUID.safeParse(decisionId).success) {
+      await decidir(supabase, decisionId, {
+        guardadoDe: (propuesto) => guardadoDeLaSemana(propuesto as SemanaEscrita, p.data.ediciones ?? []),
+      });
+    }
+    revalidarPlan(grupoId);
+  }
   return r;
+}
+
+/** «Deshacer IA» de la vista previa: las correcciones no le sirven (el motivo, opcional, va aparte). */
+export async function descartarRevisionConIAAction(decisionId: string | null): Promise<boolean> {
+  await requireCoach();
+  const id = UUID.safeParse(decisionId);
+  if (!id.success) return false;
+  return descartar(await createClient(), id.data);
 }
 
 const IDS = z.array(UUID).max(1000);
@@ -410,12 +433,14 @@ const SUSTITUIDOS = z
 export async function deshacerDuplicadoDeHuecosAction(
   grupoId: string,
   input: { planId: string; creados: string[]; quitados: Array<{ id: string; actualizado: string | null }> },
+  decisionId?: string | null,
 ): Promise<Resultado<{ quitadas: number; devueltos: number }>> {
   await requireCoach();
   const p = z.object({ planId: UUID, creados: IDS, quitados: SUSTITUIDOS }).safeParse(input);
   if (!p.success) return { ok: false, error: "Petición no válida." };
   const supabase = await createClient();
   const r = await deshacerDuplicadoDeHuecos(supabase, p.data);
+  if (r.ok && decisionId && UUID.safeParse(decisionId).success) await deshacer(supabase, decisionId);
   if (r.ok) revalidarPlan(grupoId);
   return r;
 }

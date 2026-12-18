@@ -38,6 +38,8 @@ vi.mock("@/components/ui/select", () => import("@/components/periodization/selec
 
 const previaMock = vi.fn()
 const duplicarMock = vi.fn()
+const descartarIAMock = vi.fn(async (..._a: unknown[]) => false)
+vi.mock("@/app/(app)/retroalimentacion-actions", () => ({ ponerMotivoDelDescarte: vi.fn(async () => true) }))
 /** «Revisar con IA»: SIEMPRE simulado (nunca se llama a un modelo en las pruebas). */
 const revisarMock = vi.fn()
 vi.mock("@/app/(app)/athletes/grupos/plan-del-grupo-actions", () => ({
@@ -45,6 +47,7 @@ vi.mock("@/app/(app)/athletes/grupos/plan-del-grupo-actions", () => ({
   duplicarHuecosAction: (...a: unknown[]) => duplicarMock(...a),
   revisarDuplicadoConIAAction: (...a: unknown[]) => revisarMock(...a),
   deshacerDuplicadoDeHuecosAction: vi.fn(),
+  descartarRevisionConIAAction: (...a: unknown[]) => descartarIAMock(...a),
 }))
 
 /**
@@ -274,7 +277,7 @@ describe("DuplicarSemanaDelGrupo · la tabla del bloque", () => {
       progresar: true,
       huella: "huella-403",
       elecciones,
-    })
+    }, null)
   })
 })
 
@@ -315,7 +318,7 @@ describe("DuplicarSemanaDelGrupo · «Escribir otro»", () => {
       progresar: true,
       huella: "huella-777",
       elecciones,
-    })
+    }, null)
   })
 
   it("y se ofrece llevarlo a los otros niveles: vista previa sin escribir, y solo al pulsar se escribe", async () => {
@@ -745,6 +748,32 @@ describe("DuplicarSemanaDelGrupo · revisar con IA", () => {
     await waitFor(() => expect(fijado().querySelector("[data-marca-ia]")).toBeNull())
     expect(screen.queryByRole("button", { name: "Deshacer IA" })).toBeNull()
     expect(document.querySelector("[data-revision]")).toBeNull()
+  })
+
+  it("retroalimentación: la decisión viaja a «Duplicar»; «Deshacer IA» la descarta y enseña los botones del motivo", async () => {
+    const ID = "60000000-0000-0000-0000-000000000001"
+    revisarMock.mockResolvedValue(respuesta({ decisionId: ID }))
+    descartarIAMock.mockResolvedValueOnce(true)
+    await abrirConProgresar()
+    await waitFor(() => expect(boton().disabled).toBe(false))
+    fireEvent.click(boton())
+    fireEvent.click(await screen.findByRole("button", { name: "Deshacer IA" }))
+    await waitFor(() => expect(descartarIAMock).toHaveBeenCalledWith(ID))
+    expect(await screen.findByRole("group", { name: /Motivo del descarte/ })).toBeTruthy()
+  })
+
+  it("retroalimentación: sin deshacer, «Duplicar» lleva la decisión de la revisión", async () => {
+    const ID = "60000000-0000-0000-0000-000000000002"
+    revisarMock.mockResolvedValue(respuesta({ decisionId: ID }))
+    await abrirConProgresar()
+    await waitFor(() => expect(boton().disabled).toBe(false))
+    fireEvent.click(boton())
+    await waitFor(() => expect(fijado().querySelector("[data-marca-ia]")).not.toBeNull())
+    const duplicar = screen.getByRole("button", { name: /^Duplicar/ }) as HTMLButtonElement
+    await waitFor(() => expect(duplicar.disabled).toBe(false))
+    fireEvent.click(duplicar)
+    await waitFor(() => expect(duplicarMock).toHaveBeenCalled())
+    expect(duplicarMock.mock.calls[0]![2]).toBe(ID)
   })
 
   it("si la IA falla, la vista previa es la del código y se dice el fallo tal cual (nunca «sin cambios»)", async () => {

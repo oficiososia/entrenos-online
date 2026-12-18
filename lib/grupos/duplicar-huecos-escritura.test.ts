@@ -909,7 +909,10 @@ describe("«Revisar con IA» (2-nov-2026): la corrección validada es una edici�
     const suya = { semana: SEM[2]!, origen: domingo.origenId, accion: "igual" as const };
     const r = await revisarDuplicadoConIA(cliente, { ...pedido, catalogo: catalogo(), ediciones: [suya] }, { llamar, registrar });
     if (!r.ok) throw new Error(r.error);
-    expect(cliente.escrituras()).toBe(0);
+    // Del plan, nada: la única escritura es la propuesta en la retroalimentación
+    // (aquí sin su tabla: no se registra y la revisión sigue igual).
+    expect(cliente.escrituras()).toBe(1);
+    expect(r.data.decisionId).toBeNull();
 
     // El prompt es el del banco, con la N y la propuesta del código.
     const prompt = llamar.mock.calls[0]![0];

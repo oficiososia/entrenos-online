@@ -19,7 +19,7 @@
 import { CAMPOS_DE_SALUD, saludParaLaIA, type CampoDeSalud, type PermisoSaludIA } from "@/lib/consentimientos/ia-salud";
 
 import type { NuevaPropuesta } from "./registro-queries";
-import type { EntrenosEscritos } from "./tipos";
+import type { EntrenosEscritos, HuecoEscrito, SemanaEscrita } from "./tipos";
 
 export type Entrada = Record<string, unknown>;
 
@@ -115,4 +115,50 @@ export function guardadoDelPedido(
   base = 0,
 ): EntrenosEscritos & { base: number } {
   return { entrenos: pasos.map((texto) => ({ texto, disciplina, zona })), base };
+}
+
+/** Una edición de la vista previa del duplicado, lo justo para la semana (`EdicionDeLaCopia`). */
+interface EdicionDeLaSemana {
+  semana: string;
+  origen: string;
+  accion: string;
+  titulo?: string | null;
+  ia?: boolean;
+}
+
+const claveDeEdicion = (e: { semana: string; origen: string }) => `${e.semana}:${e.origen}`;
+
+/**
+ * «Revisar con IA» (`revision_semana`): lo que la IA corrigió, un hueco por
+ * corrección (clave = semana destino × hueco origen), con el texto que entra
+ * en la copia y su disciplina.
+ */
+export function semanaDeLaRevision(
+  ediciones: readonly EdicionDeLaSemana[],
+  aceptadas: readonly { origen: string; disciplina: string }[],
+): SemanaEscrita {
+  const disciplinaDe = new Map(aceptadas.map((a) => [a.origen, a.disciplina] as const));
+  return {
+    huecos: ediciones
+      .filter((e) => e.ia && e.accion === "texto")
+      .map((e) => ({ clave: claveDeEdicion(e), texto: e.titulo ?? "", disciplina: disciplinaDe.get(e.origen) ?? null, zona: null })),
+  };
+}
+
+/**
+ * Lo que de verdad se duplicó frente a lo que la IA corrigió: por cada hueco
+ * corregido, el texto con el que se escribe (el de la IA, el que él puso
+ * encima, o nada si lo quitó). `otras_ediciones` = lo que él tocó fuera de
+ * las correcciones.
+ */
+export function guardadoDeLaSemana(propuesto: SemanaEscrita, ediciones: readonly EdicionDeLaSemana[]): SemanaEscrita & { otras_ediciones: number } {
+  const porClave = new Map(ediciones.map((e) => [claveDeEdicion(e), e] as const));
+  const claves = new Set(propuesto.huecos.map((h) => h.clave));
+  const huecos: HuecoEscrito[] = [];
+  for (const h of propuesto.huecos) {
+    const e = porClave.get(h.clave);
+    if (!e || e.accion === "quitar") continue;
+    huecos.push({ ...h, texto: e.accion === "texto" && e.titulo != null ? e.titulo : h.texto });
+  }
+  return { huecos, otras_ediciones: ediciones.filter((e) => !claves.has(claveDeEdicion(e))).length };
 }

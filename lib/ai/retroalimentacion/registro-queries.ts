@@ -200,25 +200,34 @@ export async function registrarDecision(
 export async function decidir(
   supabase: SupabaseLike,
   decisionId: string | null | undefined,
-  d: { guardado?: unknown; diferencia?: Diferencia | null; fuente?: { tabla: string; id: string } | null },
+  d: {
+    guardado?: unknown;
+    /** Lo guardado se arma A PARTIR de lo propuesto (la semana: qué fue de cada corrección). */
+    guardadoDe?: (propuesto: unknown) => unknown;
+    diferencia?: Diferencia | null;
+    fuente?: { tabla: string; id: string } | null;
+  },
 ): Promise<Desenlace | null> {
   if (!decisionId) return null;
   try {
     let diferencia = d.diferencia ?? null;
-    if (!diferencia && d.guardado != null) {
+    let guardado = d.guardado;
+    if (!diferencia && (guardado != null || d.guardadoDe)) {
       const { data, error } = await supabase.from(TABLA_DECISIONES).select("propuesto").eq("id", decisionId).maybeSingle();
       if (error) {
         avisar("leer la propuesta", error);
         return null;
       }
-      diferencia = compararGuardado((data as { propuesto?: unknown } | null)?.propuesto, d.guardado);
+      const propuesto = (data as { propuesto?: unknown } | null)?.propuesto;
+      if (d.guardadoDe) guardado = d.guardadoDe(propuesto);
+      diferencia = compararGuardado(propuesto, guardado);
     }
     const desenlace = diferencia ? desenlaceDe(diferencia) : "aceptada";
     const { error } = await supabase
       .from(TABLA_DECISIONES)
       .update({
         desenlace,
-        guardado: d.guardado ?? null,
+        guardado: guardado ?? null,
         diferencia,
         distancia: diferencia?.distancia ?? null,
         decidido_en: new Date().toISOString(),

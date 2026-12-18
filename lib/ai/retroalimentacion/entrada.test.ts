@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { armarEntrada, entradaSinSalud, guardadoDelPedido, propuestaDelPedido } from "./entrada";
+import { armarEntrada, entradaSinSalud, guardadoDeLaSemana, guardadoDelPedido, propuestaDelPedido, semanaDeLaRevision } from "./entrada";
 
 const SI = { permitido: true, motivo: "consentido" } as const;
 const NO = { permitido: false, motivo: "sin_consentimiento" } as const;
@@ -50,5 +50,31 @@ describe("propuestaDelPedido", () => {
     expect(JSON.stringify(p.entrada)).not.toContain("rpe");
     expect(p.propuesto).toEqual({ entrenos: [{ texto: "6x3'Z4 r=2'Z1", disciplina: "ciclismo", zona: "Z4" }, { texto: "8x3'Z4 r=2'Z1", disciplina: "ciclismo", zona: "Z4" }] });
     expect(guardadoDelPedido(["a"], "ciclismo", "Z4", 0)).toEqual({ entrenos: [{ texto: "a", disciplina: "ciclismo", zona: "Z4" }], base: 0 });
+  });
+});
+
+describe("la semana de «Revisar con IA»", () => {
+  const IA = [
+    { semana: "s2", origen: "h1", accion: "texto", titulo: "Carrera\n50'Z1", ia: true },
+    { semana: "s2", origen: "h2", accion: "texto", titulo: "Ciclismo\n3x10'Z3", ia: true },
+    { semana: "s2", origen: "h3", accion: "igual" },
+  ];
+  const propuesto = semanaDeLaRevision(IA, [{ origen: "h1", disciplina: "carrera" }]);
+
+  it("solo lo que corrigió la IA, por semana × hueco", () => {
+    expect(propuesto.huecos).toEqual([
+      { clave: "s2:h1", texto: "Carrera\n50'Z1", disciplina: "carrera", zona: null },
+      { clave: "s2:h2", texto: "Ciclismo\n3x10'Z3", disciplina: null, zona: null },
+    ]);
+  });
+
+  it("lo duplicado: tal cual, retocado encima o quitado; y lo demás que tocó", () => {
+    const g = guardadoDeLaSemana(propuesto, [
+      { semana: "s2", origen: "h1", accion: "texto", titulo: "Carrera\n55'Z1" },
+      { semana: "s2", origen: "h3", accion: "igual" },
+    ]);
+    expect(g.huecos.map((h) => [h.clave, h.texto])).toEqual([["s2:h1", "Carrera\n55'Z1"]]);
+    expect(g.otras_ediciones).toBe(1);
+    expect(guardadoDeLaSemana(propuesto, IA).huecos).toHaveLength(2);
   });
 });
