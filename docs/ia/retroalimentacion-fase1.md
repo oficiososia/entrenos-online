@@ -458,6 +458,30 @@ gratuito. Escrituras: una inserción al proponer y un cambio al decidir.
   `edit-assignment-actions.ts:370`), así que o el «＋» con sugerencias casi no
   se ha usado desde entonces, o el cambio falla en silencio
   (`avisar` solo escribe en la consola). Conviene mirarlo antes de D1.
+- **Causa de las 174 `mostrada` (investigado el 17-dic, solo lecturas en
+  producción).** **No es un fallo del cambio de estado**: los permisos de la
+  tabla y la política RLS dejan actualizar las 174 filas (comprobado fila a
+  fila: plan → atleta → entrenador = el que registró), y `marcarDesenlace`
+  actualiza por `id` como debe. Lo que pasó es que **no se decidió nada desde
+  el panel**: las 174 filas son 24 aperturas del panel del hueco (de 7-8
+  sugerencias cada una), todas del 15 al 16-oct salvo una del 28-oct, de un
+  solo entrenador y casi siempre en parejas a 2-4 s (abrir, cerrar, volver a
+  abrir). En la hora siguiente a cada apertura no se creó **ninguna** sesión
+  en ese microciclo y ese día, y nunca se pulsó «Descartar». Desde el 28-oct
+  no hay filas: el panel no se ha vuelto a abrir en producción. Lo que sí es
+  defecto del diseño viejo, y el código nuevo no repite:
+  1. **Cada apertura vuelve a registrar todas las sugerencias** como filas
+     nuevas: abrir dos veces el mismo día = el doble de filas. Ahora lo
+     enseñado y no decidido se purga a los 30 días (`decisiones_purgar`) y no
+     entra nunca en el banco ni en la regla (d).
+  2. **«Poner» desde otro sitio del mismo panel** (el selector deporte → zona
+     → tipo, «Pide un entreno», el buscador) pasa `decisionId: null` aunque el
+     entreno sea uno de los sugeridos: queda `mostrada`. Se mantiene (no es la
+     sugerencia lo que eligió), pero ahora se sabe y está en la cabecera del
+     módulo.
+  3. **Un fallo del registro solo se veía en la consola** (`avisar`). Sigue
+     sin bloquear nunca, pero ahora `registro-queries.ts` registra el código
+     del error con su prefijo `[retroalimentacion]` para poder buscarlo.
 - «Descartar» de la tarjeta del copiloto de biblioteca no deja ningún rastro
   en el servidor (`library-write-proposal-card.tsx:177`).
 - `POST /api/ai/propose-progression` no tiene llamante en pantalla.
