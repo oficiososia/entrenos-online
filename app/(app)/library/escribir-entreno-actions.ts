@@ -59,6 +59,7 @@ import { fueraDeSuNivel } from "@/lib/library/rejilla-derivada";
 import type { WorkoutSource } from "@/lib/library/version-lineage";
 import { saveWarmupsToLibrary } from "@/app/(app)/library/warmup-save-actions";
 import { updateBlockWarmupCooldown } from "@/app/(app)/library/blocks/[blockId]/actions";
+import { marcarPorFuente } from "@/lib/ai/retroalimentacion/registro-queries";
 
 export type ActionResult<T = void> =
   | { ok: true; data: T }
@@ -251,6 +252,14 @@ export async function escribirEntreno(
       }
       escrito = out.data;
       if (out.aviso) avisos.push(out.aviso);
+      // Retroalimentación (fase 1): si este entreno salió de una propuesta de
+      // la IA guardada hace menos de 7 días, reescribirlo corrige esa decisión.
+      // Nunca lanza.
+      await marcarPorFuente(
+        supabase,
+        { tabla: "workouts", id: String(escrito.workout_id) },
+        { entreno: { texto, disciplina: coord.discipline_code, zona: coord.zone_code } },
+      );
     }
 
     /* ── LAS PIEZAS: calentamiento y vuelta a la calma del texto ───────────

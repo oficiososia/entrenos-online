@@ -37,7 +37,7 @@ import { z } from "zod";
 
 import { requireCoach } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
-import { modelFor } from "@/lib/ai/model-config";
+import { idDelModeloDe, modelFor } from "@/lib/ai/model-config";
 import { splitDictatedWorkout } from "@/lib/ai/voice-workout-split";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { comprobarCuotaIA, mensajeDeCuotaAgotada } from "@/lib/ai/cuota";
@@ -61,11 +61,13 @@ import {
   type DeshacerPropuesta,
   type NivelDeLaPropuesta,
 } from "@/lib/library/pedido/guardar";
-import { origenDelPaso } from "@/lib/library/pedido/editar-propuesta";
+import { leerPaso, origenDelPaso } from "@/lib/library/pedido/editar-propuesta";
 import type { AthleteInjuryRow } from "@/lib/athletes/injuries";
 import { lesionesDeQuienSePide } from "@/lib/athletes/lesiones/lesiones-para-adaptar-queries";
 import { avisosDeLesionDelPedido } from "@/lib/athletes/lesiones/validar-pedido";
 import { todayIso } from "@/lib/periodization/utils";
+import { decidir, deshacer, registrarPropuesta } from "@/lib/ai/retroalimentacion/registro-queries";
+import { guardadoDelPedido, propuestaDelPedido } from "@/lib/ai/retroalimentacion/entrada";
 
 const DISCIPLINAS = ["natacion", "ciclismo", "carrera"] as const;
 
@@ -206,7 +208,14 @@ export async function buscarEntreno(input: EntradaDelPedidoEnPantalla): Promise<
 }
 
 export type PropuestaEnPantalla =
-  | { tipo: "propuesto"; busqueda: BusquedaEnPantalla; propuesta: PropuestaParaEnsenar; porLesion: string[] }
+  | {
+      tipo: "propuesto";
+      busqueda: BusquedaEnPantalla;
+      propuesta: PropuestaParaEnsenar;
+      porLesion: string[];
+      /** La fila de la retroalimentación (`null` sin registro): viaja hasta «Guardar»/«Deshacer». */
+      decisionId?: string | null;
+    }
   | { tipo: "fallo"; busqueda: BusquedaEnPantalla; error: string; propuesta: PropuestaParaEnsenar | null; porLesion: string[] };
 
 export async function proponerConIA(input: EntradaDelPedidoEnPantalla): Promise<Accion<PropuestaEnPantalla>> {
@@ -239,7 +248,23 @@ export async function proponerConIA(input: EntradaDelPedidoEnPantalla): Promise<
     const deLaPropuesta = d.propuesta
       ? porLesion(lesiones, p.data, { disciplina: pe.disciplina, zona: pe.zona, duracionS: d.propuesta.total ?? pe.duracionS, principal: d.propuesta.principal })
       : busqueda.porLesion;
-    if (d.tipo === "propuesto") return { ok: true, data: { tipo: "propuesto", busqueda, propuesta: d.propuesta, porLesion: deLaPropuesta } };
+    if (d.tipo === "propuesto") {
+      // Retroalimentación (fase 1): lo propuesto, tal cual se enseña. Nunca lanza.
+      const decisionId = await registrarPropuesta(
+        supabase,
+        propuestaDelPedido({
+          pedido: p.data,
+          para: p.data.para,
+          disciplina: pe.disciplina,
+          zona: pe.zona,
+          objetivo: d.propuesta.objetivo,
+          // Como lo lee la biblioteca: lo mismo que la pantalla compara al guardar.
+          pasos: d.propuesta.pasos.map((x) => leerPaso(x.texto, pe.disciplina).leido),
+          modelo: idDelModeloDe("workout_request"),
+        }),
+      );
+      return { ok: true, data: { tipo: "propuesto", busqueda, propuesta: d.propuesta, porLesion: deLaPropuesta, decisionId } };
+    }
     return { ok: true, data: { tipo: "fallo", busqueda, error: d.error, propuesta: d.propuesta, porLesion: deLaPropuesta } };
   } catch (err) {
     console.error("[proponerConIA]", err);
@@ -296,6 +321,8 @@ const guardarSchema = z.object({
   /** Lo que propuso la IA, paso a paso: lo que difiera es suyo escrito. Sin él, todo aprobado. */
   originales: z.array(z.string().max(500)).max(10).nullable().optional(),
   contexto: z.string().trim().max(200).nullable(),
+  /** La fila de la retroalimentación de esta propuesta (si se registró). */
+  decisionId: z.string().uuid().nullable().optional(),
 });
 
 export interface PropuestaGuardadaEnPantalla {
@@ -324,6 +351,11 @@ export async function guardarPropuestaEnLaBiblioteca(
     revalidatePath("/library", "layout");
     if (!r.ok) return { ok: false, error: r.error };
     const ids = r.data.escritos.map((e) => e.workout_id);
+    // Retroalimentación: lo guardado frente a lo propuesto (la diferencia, en el servidor).
+    await decidir(supabase, p.data.decisionId, {
+      guardado: guardadoDelPedido(p.data.pasos, p.data.disciplina, p.data.zona, ids[p.data.base] != null ? p.data.base : 0),
+      fuente: { tabla: "workouts", id: String(ids[p.data.base] ?? ids[0]!) },
+    });
     return { ok: true, data: { workout_ids: ids, base_id: ids[p.data.base] ?? ids[0]!, bloque_n: r.data.bloque_n, deshacer: r.data.deshacer } };
   } catch (err) {
     console.error("[guardarPropuestaEnLaBiblioteca]", err);
@@ -358,7 +390,7 @@ export async function nivelesDelTextoCorregido(input: z.input<typeof nivelesSche
   }
 }
 
-export async function deshacerGuardarPropuesta(token: unknown): Promise<Accion<null>> {
+export async function deshacerGuardarPropuesta(token: unknown, decisionId?: string | null): Promise<Accion<null>> {
   await requireCoach();
   const t = deshacerPropuestaSchema.safeParse(token);
   if (!t.success) return { ok: false, error: "No se puede deshacer: falta lo que había antes." };
@@ -366,6 +398,7 @@ export async function deshacerGuardarPropuesta(token: unknown): Promise<Accion<n
     const supabase = await createClient();
     const r = await deshacerPropuesta(supabase, t.data);
     revalidatePath("/library", "layout");
+    if (r.ok && decisionId && z.string().uuid().safeParse(decisionId).success) await deshacer(supabase, decisionId);
     return r.ok ? { ok: true, data: null } : r;
   } catch (err) {
     console.error("[deshacerGuardarPropuesta]", err);

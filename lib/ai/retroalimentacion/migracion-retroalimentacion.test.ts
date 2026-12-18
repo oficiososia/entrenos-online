@@ -211,6 +211,20 @@ describe("registro-queries contra la tabla", () => {
     expect((await db.query<{ desenlace: string }>(`select desenlace from public.decisiones_del_entrenador where id = '${dentro}'`)).rows[0]!.desenlace).toBe("deshecha");
   });
 
+  it("«Pide un entreno»: reescribir la base dentro del plazo cambia SOLO ese paso de lo guardado", async () => {
+    const db = await conMigracion();
+    await como(db, COACH);
+    const c = clienteDe(db);
+    const dos = { entrenos: [PROPUESTO.entrenos[0]!, { texto: "5x8' Z4 r=2' Z1", disciplina: "ciclismo", zona: "Z4" }] };
+    const id = (await registrarPropuesta(c, { punto: "pedido_entreno", propuesto: dos }))!;
+    expect(await decidir(c, id, { guardado: { ...dos, base: 1 }, fuente: { tabla: "workouts", id: "73" } })).toBe("aceptada");
+    await marcarPorFuente(c, { tabla: "workouts", id: "73" }, { entreno: { texto: "5x10' Z4 r=2' Z1", disciplina: "ciclismo", zona: "Z4" } });
+    const f = (await db.query<{ desenlace: string; guardado: { entrenos: { texto: string }[]; base: number } }>(`select desenlace, guardado from public.decisiones_del_entrenador where id = '${id}'`)).rows[0]!;
+    expect(f.desenlace).toBe("editada");
+    expect(f.guardado.entrenos.map((e) => e.texto)).toEqual(["4x8' Z4 r=2' Z1", "5x10' Z4 r=2' Z1"]);
+    expect(f.guardado.base).toBe(1);
+  });
+
   it("SIN la tabla (migración sin aplicar): nada lanza y todo devuelve null o vacío", async () => {
     const db = await bdEnMemoria(ESQUEMA);
     await como(db, COACH);

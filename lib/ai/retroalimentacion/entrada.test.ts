@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { armarEntrada, entradaSinSalud } from "./entrada";
+import { armarEntrada, entradaSinSalud, guardadoDelPedido, propuestaDelPedido } from "./entrada";
 
 const SI = { permitido: true, motivo: "consentido" } as const;
 const NO = { permitido: false, motivo: "sin_consentimiento" } as const;
@@ -31,5 +31,24 @@ describe("entradaSinSalud", () => {
   it("el banco nunca lleva salud", () => {
     expect(entradaSinSalud({ pedido: "x", salud: { rpe: 9 } })).toEqual({ pedido: "x" });
     expect(entradaSinSalud(null)).toBeNull();
+  });
+});
+
+describe("propuestaDelPedido", () => {
+  it("el destinatario por su id, el pedido estructurado y los pasos como entrenos; sin salud", () => {
+    const p = propuestaDelPedido({
+      pedido: { texto: "2 h bici series Z4", nivel: 7, rpe: 9 } as never,
+      para: { tipo: "grupo", id: "g1" },
+      disciplina: "ciclismo",
+      zona: "Z4",
+      objetivo: "desarrollo_generico",
+      pasos: ["6x3'Z4 r=2'Z1", "8x3'Z4 r=2'Z1"],
+      modelo: "claude-haiku-5-5",
+    });
+    expect(p).toMatchObject({ punto: "pedido_entreno", tarea: "workout_request", grupo_id: "g1", athlete_id: null });
+    expect(p.entrada).toMatchObject({ pedido: "2 h bici series Z4", nivel: 7, zona: "Z4", plan_id: null });
+    expect(JSON.stringify(p.entrada)).not.toContain("rpe");
+    expect(p.propuesto).toEqual({ entrenos: [{ texto: "6x3'Z4 r=2'Z1", disciplina: "ciclismo", zona: "Z4" }, { texto: "8x3'Z4 r=2'Z1", disciplina: "ciclismo", zona: "Z4" }] });
+    expect(guardadoDelPedido(["a"], "ciclismo", "Z4", 0)).toEqual({ entrenos: [{ texto: "a", disciplina: "ciclismo", zona: "Z4" }], base: 0 });
   });
 });

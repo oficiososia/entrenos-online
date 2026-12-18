@@ -244,6 +244,21 @@ describe("PideUnEntreno", () => {
     await waitFor(() => expect(onPoner).toHaveBeenCalledWith(expect.objectContaining({ workout_id: 6, origen: "propuesto" })));
   });
 
+  it("retroalimentación: la decisión registrada al proponer viaja hasta «Guardar»", async () => {
+    buscarEntreno.mockResolvedValue({ ok: true, data: { pedido: PEDIDO, nivel: 7, filas: [] } });
+    const ID = "60000000-0000-0000-0000-000000000001";
+    proponerConIA.mockResolvedValue({ ok: true, data: { tipo: "propuesto", busqueda: { pedido: PEDIDO, nivel: 7, filas: [] }, propuesta: PROPUESTA, decisionId: ID } });
+    guardarPropuestaEnLaBiblioteca.mockResolvedValue({ ok: true, data: { workout_ids: [5, 6, 7], base_id: 6, bloque_n: 1, deshacer: {} } });
+    render(<PideUnEntreno nivel={7} />);
+    escribir("2 h bici series Z4");
+    fireEvent.click(screen.getByRole("button", { name: "Buscar" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Proponer uno nuevo" }));
+    await screen.findByText("IA · nueva");
+    fireEvent.click(screen.getByRole("button", { name: "Guardar en la biblioteca" }));
+    await screen.findByRole("button", { name: "Deshacer" });
+    expect(guardarPropuestaEnLaBiblioteca).toHaveBeenCalledWith(expect.objectContaining({ decisionId: ID }));
+  });
+
   it("CON resultados: «Proponer uno nuevo» llama una vez, girando y apagado mientras tanto; la propuesta entra ARRIBA y se guarda y se pone", async () => {
     buscarEntreno.mockResolvedValue({ ok: true, data: { pedido: PEDIDO, nivel: 10, filas: [SUYA] } });
     let responder!: (v: unknown) => void;
@@ -479,7 +494,7 @@ describe("PideUnEntreno", () => {
       corregir("Semana 1", "7x3’Z4 r=2’Z1");
       fireEvent.click(screen.getByRole("button", { name: "Guardar en la biblioteca" }));
       fireEvent.click(await screen.findByRole("button", { name: "Deshacer" }));
-      await waitFor(() => expect(deshacerGuardarPropuesta).toHaveBeenCalledWith({ zona: "Z4" }));
+      await waitFor(() => expect(deshacerGuardarPropuesta).toHaveBeenCalledWith({ zona: "Z4" }, null));
       await screen.findByText("IA · nueva");
       expect(screen.getByRole("button", { name: "Semana 1: 8x3'Z4 r=2'Z1" })).toBeTruthy();
     });

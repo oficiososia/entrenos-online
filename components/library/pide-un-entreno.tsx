@@ -223,6 +223,8 @@ type Estado =
 interface PropuestaEnLaTabla {
   id: number;
   propuesta: PropuestaParaEnsenar;
+  /** La fila de la retroalimentación (null sin registro). */
+  decisionId: string | null;
 }
 
 export function PideUnEntreno({
@@ -341,7 +343,8 @@ export function PideUnEntreno({
     if (d.porLesion?.length) setAvisosDeLaPropuesta(d.porLesion);
     if (d.propuesta) {
       const id = siguienteId.current++;
-      setPropuestas((ps) => [{ id, propuesta: d.propuesta! }, ...ps]);
+      const decisionId = d.tipo === "propuesto" ? (d.decisionId ?? null) : null;
+      setPropuestas((ps) => [{ id, propuesta: d.propuesta!, decisionId }, ...ps]);
       setAbierta(`ia-${id}`);
     }
   }
@@ -479,10 +482,11 @@ export function PideUnEntreno({
             </tr>
           </thead>
           <tbody>
-            {propuestas.map(({ id, propuesta }) => (
+            {propuestas.map(({ id, propuesta, decisionId }) => (
               <FilaPropuesta
                 key={`ia-${id}`}
                 propuesta={propuesta}
+                decisionId={decisionId}
                 busqueda={busqueda}
                 abierta={abierta === `ia-${id}`}
                 onAbrir={() => setAbierta(abierta === `ia-${id}` ? null : `ia-${id}`)}
@@ -808,6 +812,7 @@ function TextoCorregible({
 
 function FilaPropuesta({
   propuesta,
+  decisionId,
   busqueda,
   abierta,
   onAbrir,
@@ -816,6 +821,8 @@ function FilaPropuesta({
   niveles,
 }: {
   propuesta: PropuestaParaEnsenar;
+  /** La fila de la retroalimentación (null sin registro). */
+  decisionId?: string | null;
   busqueda: BusquedaEnPantalla;
   abierta: boolean;
   onAbrir: () => void;
@@ -944,6 +951,7 @@ function FilaPropuesta({
       originales: deLaIA,
       contexto: propuesta.contexto,
       base,
+      decisionId: decisionId ?? null,
     });
     setTrabajando(false);
     if (!x.ok) return setError(x.error);
@@ -957,7 +965,7 @@ function FilaPropuesta({
   async function deshacer() {
     if (guardado) {
       setTrabajando(true);
-      const x = await deshacerGuardarPropuesta(guardado.deshacer);
+      const x = await deshacerGuardarPropuesta(guardado.deshacer, decisionId ?? null);
       setTrabajando(false);
       if (!x.ok) return setError(x.error);
       setGuardado(null);

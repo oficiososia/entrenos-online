@@ -347,6 +347,15 @@ export function claudeModelFor(task: SdkOficialTask): ClaudeModelId {
   return TASK_MODEL_SPEC[task].modelId;
 }
 
+/**
+ * El id del modelo de una tarea, vaya por la vía que vaya. Para DEJAR
+ * CONSTANCIA de con qué se generó algo (la retroalimentación del entrenador,
+ * `lib/ai/retroalimentacion/`), no para llamarlo.
+ */
+export function idDelModeloDe(task: AiTask): string {
+  return TASK_MODEL_SPEC[task].modelId;
+}
+
 /** El esfuerzo de una tarea que va por el SDK oficial (lo manda ella en `output_config.effort`). */
 export function claudeEsfuerzoFor(task: SdkOficialTask): EsfuerzoClaude {
   return TASK_MODEL_SPEC[task].esfuerzo;

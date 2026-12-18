@@ -303,32 +303,43 @@ export async function deshacer(supabase: SupabaseLike, decisionId: string | null
  * decisión (`aceptada` → `editada`, con la diferencia nueva); quitarlo la deja
  * `deshecha` con `quitada: true`. Pasado el plazo, no se toca: ya es otra
  * decisión. Sin decisión enlazada (lo puso a mano), no pasa nada.
+ *
+ * `{ entreno }`: se reescribió UNO de los entrenos guardados (el de la fuente,
+ * `guardado.base`, 0 si no se dijo) — el resto de lo guardado se queda igual.
  */
 export async function marcarPorFuente(
   supabase: SupabaseLike,
   fuente: { tabla: string; id: string },
-  cambio: { guardado: unknown } | { quitada: true },
+  cambio: { guardado: unknown } | { entreno: EntrenoEscrito } | { quitada: true },
   ahora: Date = new Date(),
 ): Promise<void> {
   try {
     const { data, error } = await supabase
       .from(TABLA_DECISIONES)
-      .select("id, propuesto, desenlace, diferencia, decidido_en")
+      .select("id, propuesto, guardado, desenlace, diferencia, decidido_en")
       .eq("fuente_tabla", fuente.tabla)
       .eq("fuente_id", fuente.id)
       .in("desenlace", ["aceptada", "editada"]);
     if (error) return avisar("leer por fuente", error);
-    type Fila = { id: string; propuesto: unknown; desenlace: string; diferencia: Record<string, unknown> | null; decidido_en: string | null };
+    type Fila = {
+      id: string;
+      propuesto: unknown;
+      guardado: unknown;
+      desenlace: string;
+      diferencia: Record<string, unknown> | null;
+      decidido_en: string | null;
+    };
     for (const f of (data ?? []) as Fila[]) {
       if (!dentroDelPlazo(f.decidido_en, ahora)) continue;
       let update: Record<string, unknown>;
       if ("quitada" in cambio) {
         update = { desenlace: "deshecha", diferencia: { ...(f.diferencia ?? {}), quitada: true, antes_de_deshacer: f.desenlace } };
       } else {
-        const diferencia = compararGuardado(f.propuesto, cambio.guardado);
+        const guardado = "entreno" in cambio ? conEntreno(f.guardado, cambio.entreno) : cambio.guardado;
+        const diferencia = compararGuardado(f.propuesto, guardado);
         // Lo que no se puede comparar (la sesión que puso el «＋»): editarla es editarla.
         update = diferencia
-          ? { desenlace: desenlaceDe(diferencia), guardado: cambio.guardado, diferencia, distancia: diferencia.distancia ?? null }
+          ? { desenlace: desenlaceDe(diferencia), guardado, diferencia, distancia: diferencia.distancia ?? null }
           : { desenlace: "editada", diferencia: { ...(f.diferencia ?? {}), editada_despues: true } };
       }
       const u = await supabase.from(TABLA_DECISIONES).update(update).eq("id", f.id);
@@ -337,6 +348,16 @@ export async function marcarPorFuente(
   } catch (err) {
     console.error("[retroalimentacion] marcar por fuente:", err);
   }
+}
+
+/** Lo guardado con el entreno de la fuente (`base`) reescrito. PURA. */
+export function conEntreno(guardado: unknown, entreno: EntrenoEscrito): EntrenosEscritos & { base?: number } {
+  const g = guardado as { entrenos?: unknown; base?: unknown } | null;
+  if (!g || !Array.isArray(g.entrenos)) return { entrenos: [entreno] };
+  const base = typeof g.base === "number" && g.base >= 0 && g.base < g.entrenos.length ? g.base : 0;
+  const entrenos = [...(g.entrenos as EntrenoEscrito[])];
+  entrenos[base] = entreno;
+  return { ...g, entrenos, base } as EntrenosEscritos & { base?: number };
 }
 
 /* -------------------------------------------------------------------------- */

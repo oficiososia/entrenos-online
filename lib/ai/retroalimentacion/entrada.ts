@@ -10,11 +10,16 @@
  * `decisiones_salud_coherente`) y el cron RGPD la quita si el atleta retira
  * `ia_salud`. El banco NUNCA la exporta (`entradaSinSalud`).
  *
- * Lo llaman las actions de cada punto (a través de `registro-queries.ts`) y
+ * Al final, lo que se guarda de cada punto (`propuestaDelPedido`…): lo
+ * llaman las actions de cada punto antes de `registrarPropuesta`
+ * (`registro-queries.ts`); `armarEntrada`/`entradaSinSalud`, también
  * `caso-del-banco.ts`.
  */
 
 import { CAMPOS_DE_SALUD, saludParaLaIA, type CampoDeSalud, type PermisoSaludIA } from "@/lib/consentimientos/ia-salud";
+
+import type { NuevaPropuesta } from "./registro-queries";
+import type { EntrenosEscritos } from "./tipos";
 
 export type Entrada = Record<string, unknown>;
 
@@ -46,4 +51,68 @@ export function entradaSinSalud(entrada: Entrada | null | undefined): Entrada | 
   if (!entrada) return null;
   const { salud: _salud, ...resto } = entrada;
   return resto;
+}
+
+/* -------------------------------------------------------------------------- */
+/* Por punto: lo que se guarda de cada propuesta (sin nombres ni salud)        */
+/* -------------------------------------------------------------------------- */
+
+/** Para quién se pidió, como lo dice la pantalla. */
+export type ParaQuien = { tipo: "atleta" | "grupo" | "plan"; id: string } | null | undefined;
+
+/** `athlete_id` / `grupo_id` de la fila, y el plan (si fue por plan) a la entrada. */
+export function destinatario(para: ParaQuien): { athlete_id: string | null; grupo_id: string | null; plan_id: string | null } {
+  return {
+    athlete_id: para?.tipo === "atleta" ? para.id : null,
+    grupo_id: para?.tipo === "grupo" ? para.id : null,
+    plan_id: para?.tipo === "plan" ? para.id : null,
+  };
+}
+
+/**
+ * «Pide un entreno»: lo pedido (el texto del entrenador y sus filtros) y la
+ * escalera propuesta como entrenos. Sin la lesión: la propuesta ya se validó
+ * contra ella en pantalla, pero no viaja aquí.
+ */
+export function propuestaDelPedido(a: {
+  pedido: { texto: string; nivel?: number | null; objetivo?: string | null; bloque?: unknown };
+  para: ParaQuien;
+  disciplina: string | null;
+  zona: string | null;
+  objetivo: string | null;
+  pasos: readonly string[];
+  modelo: string | null;
+}): NuevaPropuesta {
+  const d = destinatario(a.para);
+  return {
+    punto: "pedido_entreno",
+    tarea: "workout_request",
+    modelo: a.modelo,
+    athlete_id: d.athlete_id,
+    grupo_id: d.grupo_id,
+    disciplina: a.disciplina,
+    entrada: armarEntrada({
+      pedido: a.pedido.texto,
+      disciplina: a.disciplina,
+      zona: a.zona,
+      objetivo: a.objetivo ?? a.pedido.objetivo ?? null,
+      nivel: a.pedido.nivel ?? null,
+      bloque: a.pedido.bloque ?? null,
+      plan_id: d.plan_id,
+    }).entrada,
+    propuesto: { entrenos: a.pasos.map((texto) => ({ texto, disciplina: a.disciplina, zona: a.zona })) },
+  };
+}
+
+/**
+ * Lo guardado de «Pide un entreno», en la misma forma que lo propuesto, con
+ * `base`: cuál de los pasos es la sesión enlazada (la que se pone esta semana).
+ */
+export function guardadoDelPedido(
+  pasos: readonly string[],
+  disciplina: string | null,
+  zona: string | null,
+  base = 0,
+): EntrenosEscritos & { base: number } {
+  return { entrenos: pasos.map((texto) => ({ texto, disciplina, zona })), base };
 }
