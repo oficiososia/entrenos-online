@@ -80,6 +80,8 @@ audit_queries.mjs
 
 # Eval reports (artefactos generados)
 scripts/eval/_*.json
+# El banco del entrenador (decisiones reales seudonimizadas y su sal, D4): nunca a git.
+scripts/eval/_banco-entrenador/
 
 # Salidas de ejecución de las baterías de eval. Son ARTEFACTOS: se regeneran
 # corriendo la batería, y commitearlos llenaba el repo de informes de un motor

@@ -76,6 +76,7 @@ base van en seco por defecto; donde no, se dice.
 | `eval:plan-quality-battery` | calidad de los planes semanales generados |
 | `eval:build-plans` | batería v2 del camino de producción de planes (atletas «(batería v2)») |
 | `eval:coach-qa` | preguntas de entrenador al copiloto |
+| `eval:banco-entrenador` | el banco con las decisiones reales del entrenador (seudónimo, sin salud, en `scripts/eval/_banco-entrenador/`, fuera de git): `exportar` y `medir` gratis; `responder` estima y solo gasta con `--gastar` |
 | `eval:natacion` | genera sesiones de natación y las vuelca para el agente `entrenador-juez` (usa `.env.test` y `.env.local`; gasta) |
 | `eval:calentamiento-agente` | el agente de calentamientos contra el modelo real (`-- --recon` gratis; gasta) → `reports/eval/` |
 | `eval:calentamientos` | propuestas de calentamiento en las tres disciplinas (`-- --recon` gratis; gasta) → `reports/eval/` |
