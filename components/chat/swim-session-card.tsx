@@ -52,6 +52,31 @@ import {
   saveSwimSessionToLibrary,
 } from "@/app/(app)/library/swim-catalog-actions";
 import { asZoneCode } from "@/lib/workouts/codigos";
+import { registrarDecisionDelCopiloto } from "@/app/(app)/retroalimentacion-actions";
+
+/**
+ * Retroalimentación (fase 1): lo que guardó de la propuesta del copiloto de
+ * natación. Best-effort y en segundo plano: no espera ni avisa de nada.
+ */
+function anotarDecision(d: {
+  tarea: string;
+  propuesto: unknown;
+  guardado?: unknown;
+  editada?: boolean;
+  fuente_tabla?: string | null;
+  fuente_id?: string | null;
+}) {
+  void registrarDecisionDelCopiloto({
+    punto: "copiloto_natacion",
+    disciplina: "natacion",
+    desenlace: d.editada ? "editada" : "aceptada",
+    tarea: d.tarea,
+    propuesto: d.propuesto,
+    guardado: d.guardado,
+    fuente_tabla: d.fuente_tabla ?? null,
+    fuente_id: d.fuente_id ?? null,
+  }).catch(() => {});
+}
 
 /* -------------------------------------------------------------------------- */
 /* Types (shape devuelto por generate_swim_session / vary_swim_session)        */
@@ -254,6 +279,14 @@ function SaveBlockButton({ block }: { block: SwimBlockSaveData }) {
         const blockId = res.data?.block_id ?? null;
         setState("saved");
         setSavedBlockId(blockId);
+        anotarDecision({
+          tarea: "guardar_pieza",
+          propuesto: { description: block.description, objective_code: block.objective_code, level_n: block.level_n },
+          guardado: { objective_code: objectiveCode, level_n: levelN },
+          editada: objectiveCode !== block.objective_code || levelN !== block.level_n,
+          fuente_tabla: blockId != null ? "blocks" : null,
+          fuente_id: blockId != null ? String(blockId) : null,
+        });
         toast.success(`Guardada en ${destination}`, {
           description: "Natación · catálogo",
           duration: 8000,
@@ -429,6 +462,12 @@ function SaveSessionButton({ data }: { data: SwimSessionCardData }) {
         const sessionId = res.data?.session_id ?? null;
         const name = res.data?.name ?? "Sesión de natación";
         setState("saved");
+        anotarDecision({
+          tarea: "guardar_sesion",
+          propuesto: { kind: data.kind, total_volume_m: data.total_volume_m ?? null, segments: data.segments },
+          fuente_tabla: sessionId != null ? "sessions" : null,
+          fuente_id: sessionId,
+        });
         setSaved(sessionId != null ? { id: sessionId, name } : null);
         toast.success(`Guardada: ${name}`, {
           description: SESSION_DESTINATION_LABEL,
@@ -523,6 +562,12 @@ function ApplyVariationButtons({ target }: { target: SwimApplyTargetData }) {
         setState("saved");
         setSavedBlockId(res.data.block_id);
         setSavedMode(mode);
+        anotarDecision({
+          tarea: mode === "replace" ? "reemplazar" : "variacion",
+          propuesto: { target_workout_id: target.targetWorkoutId, description: target.description },
+          fuente_tabla: "blocks",
+          fuente_id: res.data.block_id != null ? String(res.data.block_id) : null,
+        });
         toast.success(
           mode === "replace"
             ? "Entreno reemplazado."

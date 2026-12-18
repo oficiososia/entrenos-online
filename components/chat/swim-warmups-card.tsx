@@ -24,6 +24,7 @@ import {
   resolveBlockIdForWorkout,
 } from "@/app/(app)/library/warmup-save-actions";
 import { asZoneCode } from "@/lib/workouts/codigos";
+import { registrarDecisionDelCopiloto } from "@/app/(app)/retroalimentacion-actions";
 
 /* -------------------------------------------------------------------------- */
 /* Types (shape devuelto por propose_swim_warmups)                            */
@@ -176,6 +177,19 @@ export function SwimWarmupsCard({ data }: { data: SwimWarmupsCardData }) {
       if (res.ok && res.data) {
         setState("saved");
         setSavedCount(res.data.saved.length);
+        // Retroalimentación (fase 1): cuáles eligió de las propuestas. En segundo plano.
+        void registrarDecisionDelCopiloto({
+          punto: "copiloto_calentamientos",
+          disciplina: "natacion",
+          desenlace: "aceptada",
+          tarea: data.kind,
+          propuesto: {
+            zona_principal: data.mainZone,
+            metros: data.metersM,
+            opciones: data.proposals.map((p) => ({ id: p.id, variante: p.variantLabel, texto: p.text })),
+          },
+          guardado: { elegidas: ordered.map((p) => p.id), asociada: res.data.attached_block_id ?? null },
+        }).catch(() => {});
         setAttached(res.data.attached_block_id);
         if (res.data.attach_warning) toast.warning(res.data.attach_warning);
         toast.success(

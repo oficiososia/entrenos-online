@@ -35,6 +35,10 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: mockPush }),
 }));
 
+vi.mock("@/app/(app)/retroalimentacion-actions", () => ({
+  registrarDecisionDelCopiloto: vi.fn(async () => null),
+}));
+
 vi.mock("@/app/(app)/library/swim-catalog-actions", () => ({
   saveSwimBlockToCatalog: vi.fn(),
   applySwimVariation: vi.fn(),

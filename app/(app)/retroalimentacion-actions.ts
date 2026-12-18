@@ -55,7 +55,7 @@ const jsonAcotado = z.unknown().refine((v) => v == null || JSON.stringify(v).len
 
 const decisionDelCopilotoSchema = z.object({
   punto: z.enum(["copiloto_biblioteca", "copiloto_natacion", "copiloto_calentamientos"]),
-  desenlace: z.enum(["aceptada", "descartada"]),
+  desenlace: z.enum(["aceptada", "editada", "descartada"]),
   tarea: z.string().max(80).nullable().optional(),
   disciplina: z.string().max(20).nullable().optional(),
   athlete_id: z.string().uuid().nullable().optional(),
