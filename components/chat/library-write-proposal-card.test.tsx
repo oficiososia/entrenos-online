@@ -12,9 +12,14 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock("@/app/(app)/library/copiloto-escritura-actions", () => ({ guardarPropuestaDelCopiloto: vi.fn() }));
+vi.mock("@/app/(app)/retroalimentacion-actions", () => ({
+  registrarDecisionDelCopiloto: vi.fn(async () => null),
+  ponerMotivoDelDescarte: vi.fn(async () => true),
+}));
 
 import { salidaDePropuesta } from "@/lib/ai/library-write-propuesta";
 import { guardarPropuestaDelCopiloto } from "@/app/(app)/library/copiloto-escritura-actions";
+import { registrarDecisionDelCopiloto } from "@/app/(app)/retroalimentacion-actions";
 
 import { LibraryWriteProposalCard } from "./library-write-proposal-card";
 
@@ -114,5 +119,18 @@ describe("LibraryWriteProposalCard", () => {
     expect(screen.queryByText("Nota de la pieza")).toBeNull();
     expect(screen.getByText("Activación")).toBeTruthy();
     expect(guardarPropuestaDelCopiloto).not.toHaveBeenCalled();
+    expect(registrarDecisionDelCopiloto).toHaveBeenCalledWith(expect.objectContaining({ punto: "copiloto_biblioteca", desenlace: "descartada" }));
+  });
+
+  it("Descartar con el registro hecho: enseña los botones opcionales del motivo", async () => {
+    vi.mocked(registrarDecisionDelCopiloto).mockResolvedValueOnce("60000000-0000-0000-0000-000000000001");
+    const salida = salidaDePropuesta({
+      accion: "create_library_piece",
+      datos: { kind: "warmup", name: "Activación", discipline_code: "natacion", blocks: [{ reps: 1, zone: "Z1", volume_m: 400 }] },
+    });
+    render(<LibraryWriteProposalCard output={salida} />);
+    fireEvent.click(screen.getByRole("button", { name: /Descartar/ }));
+    expect(await screen.findByRole("group", { name: /Motivo del descarte/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Muy duro" })).toBeTruthy();
   });
 });

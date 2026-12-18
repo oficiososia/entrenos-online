@@ -10,12 +10,16 @@
  * (`components/chat/library-write-proposal-card.tsx`). Vuelve a validar la
  * propuesta entera (`lib/ai/library-write-propuesta.ts`) y entra por las MISMAS
  * acciones que el formulario: `createPiece`, `createSession`, `setCatalogLadder`.
+ * Al guardar, deja la decisión en `decisiones_del_entrenador` (punto
+ * `copiloto_biblioteca`, `aceptada`); el «Descartar» de la tarjeta va por
+ * `registrarDecisionDelCopiloto` (`app/(app)/retroalimentacion-actions.ts`).
  */
 
 import { requireCoach } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { logEvent } from "@/lib/logger";
-import { propuestaDeEscrituraSchema } from "@/lib/ai/library-write-propuesta";
+import { propuestaDeEscrituraSchema, type PropuestaDeEscritura } from "@/lib/ai/library-write-propuesta";
+import { registrarDecision } from "@/lib/ai/retroalimentacion/registro-queries";
 import type { CreateSessionInput } from "@/lib/schemas/sessions";
 import { createPiece } from "@/app/(app)/library/new-piece-actions";
 import { setCatalogLadder } from "@/app/(app)/library/catalog-cell-actions";
@@ -34,7 +38,23 @@ export async function guardarPropuestaDelCopiloto(propuesta: unknown): Promise<R
     return { ok: false, error: "La propuesta no es válida." };
   }
   const p = parsed.data;
+  const r = await escribir(p);
+  // Retroalimentación (fase 1): guardó la propuesta tal cual. Nunca lanza.
+  if (r.ok) {
+    await registrarDecision(await createClient(), {
+      punto: "copiloto_biblioteca",
+      tarea: p.accion,
+      disciplina: p.datos.discipline_code,
+      propuesto: p,
+      desenlace: "aceptada",
+      fuente_tabla: r.accion === "edit_ladder" ? "blocks" : r.session_id ? "sessions" : null,
+      fuente_id: r.accion === "edit_ladder" ? (r.block_id != null ? String(r.block_id) : null) : r.session_id,
+    });
+  }
+  return r;
+}
 
+async function escribir(p: PropuestaDeEscritura): Promise<ResultadoDeGuardar> {
   switch (p.accion) {
     case "create_library_piece": {
       const d = p.datos;

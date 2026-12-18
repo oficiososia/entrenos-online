@@ -15,8 +15,10 @@
  *
  * Dice la disciplina y el papel de la pieza con el vocabulario de la biblioteca
  * (`disciplineLabel`, `PIECE_KIND_LABELS`, `SEGMENT_KIND_LABELS`). «Descartar»
- * la pliega sin escribir nada: es estado local de la tarjeta (el copiloto no se
- * entera; las tarjetas del chat no tienen canal de vuelta al modelo).
+ * la pliega sin escribir nada en la biblioteca (el copiloto no se entera; las
+ * tarjetas del chat no tienen canal de vuelta al modelo), pero deja el
+ * descarte en la retroalimentación (`registrarDecisionDelCopiloto`) y enseña
+ * los botones opcionales del motivo (`MotivoDelDescarte`).
  */
 
 import * as React from "react";
@@ -32,6 +34,8 @@ import {
 import { disciplineLabel } from "@/lib/format";
 import { PIECE_KIND_LABELS, SEGMENT_KIND_LABELS } from "@/lib/library/piece-kinds";
 import { guardarPropuestaDelCopiloto } from "@/app/(app)/library/copiloto-escritura-actions";
+import { registrarDecisionDelCopiloto } from "@/app/(app)/retroalimentacion-actions";
+import { MotivoDelDescarte } from "@/components/ia/motivo-del-descarte";
 
 const TITULO: Record<PropuestaDeEscritura["accion"], string> = {
   create_library_piece: "Pieza propuesta",
@@ -73,8 +77,23 @@ function Notas({ texto, etiqueta }: { texto: string; etiqueta: string }) {
 export function LibraryWriteProposalCard({ output }: { output: unknown }) {
   const salida = leerSalidaDePropuesta(output);
   const [estado, setEstado] = React.useState<"listo" | "guardando" | "guardado" | "descartado">("listo");
+  const [decisionId, setDecisionId] = React.useState<string | null>(null);
   if (!salida) return null;
   const { propuesta, resumen } = salida;
+
+  function descartar() {
+    setEstado("descartado");
+    // Best-effort: sin registro la tarjeta se pliega igual, sin botones de motivo.
+    void registrarDecisionDelCopiloto({
+      punto: "copiloto_biblioteca",
+      tarea: propuesta.accion,
+      disciplina: propuesta.datos.discipline_code,
+      propuesto: propuesta,
+      desenlace: "descartada",
+    })
+      .then(setDecisionId)
+      .catch(() => {});
+  }
 
   async function guardar() {
     setEstado("guardando");
@@ -101,13 +120,16 @@ export function LibraryWriteProposalCard({ output }: { output: unknown }) {
 
   if (estado === "descartado") {
     return (
-      <div className="flex flex-col gap-1 rounded-md border bg-card px-3 py-2.5 text-sm opacity-70" data-testid="propuesta-escritura">
-        {cabecera}
-        {nombre(propuesta) ? <p className="font-medium text-foreground">{nombre(propuesta)}</p> : null}
-        <p className="flex items-center gap-1 text-xs text-muted-foreground" data-testid="propuesta-descartada">
-          <X className="size-3.5" aria-hidden />
-          Descartada
-        </p>
+      <div className="flex flex-col gap-1.5 rounded-md border bg-card px-3 py-2.5 text-sm" data-testid="propuesta-escritura">
+        <div className="flex flex-col gap-1 opacity-70">
+          {cabecera}
+          {nombre(propuesta) ? <p className="font-medium text-foreground">{nombre(propuesta)}</p> : null}
+          <p className="flex items-center gap-1 text-xs text-muted-foreground" data-testid="propuesta-descartada">
+            <X className="size-3.5" aria-hidden />
+            Descartada
+          </p>
+        </div>
+        <MotivoDelDescarte decisionId={decisionId} />
       </div>
     );
   }
@@ -174,7 +196,7 @@ export function LibraryWriteProposalCard({ output }: { output: unknown }) {
             size="sm"
             variant="outline"
             className="min-h-11"
-            onClick={() => setEstado("descartado")}
+            onClick={descartar}
             disabled={estado === "guardando"}
           >
             <X className="size-3.5" aria-hidden />
