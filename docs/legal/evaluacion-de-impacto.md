@@ -54,6 +54,7 @@ dos aplicaciones. Detalle de datos, finalidades, bases y conservación en
 | Los sitios guardados revelan dónde vive o entrena el atleta | Media | Media | Hasta 5, a 2 decimales (~1 km), RLS (solo el atleta los lee y escribe), se borran desde Ajustes o con la cuenta | Bajo |
 | Fotos o audios del chat vistos por quien no debe | Baja | Media | Bucket privado, URLs firmadas de 1 h, borrado con la cuenta y a los 12 meses de la baja | Bajo |
 | Pedir el GPS sin que el atleta lo haya pedido | Baja (corregido 1-nov-2026) | Baja | El GPS solo con «Usar mi ubicación» o tras un toque; el ajuste por calor de «Hoy» ya no lo pide al abrir la pantalla | Bajo |
+| Las decisiones del entrenador (actividad 9) revelan datos del atleta fuera de la app | Baja | Media | Sin nombres en la fila (entrada estructurada, nunca el prompt); del borrador de mensajes solo métricas; RLS (solo su entrenador); el banco, seudonimizado, sin salud y fuera de git; 24 meses y 30 días lo no decidido; la salud se quita al retirar `ia_salud` | Bajo |
 | La IA da un consejo dañino | Media | Media | Solo asiste al entrenador, que decide; los términos lo dicen | Bajo |
 | Menor sin consentimiento de su tutor | Baja | Alta | El alta pide la fecha de nacimiento y, por debajo de 14 años, el nombre y la aceptación del tutor | Bajo |
 | Ruta GPS revela el domicilio | Media | Media | Solo la ven el atleta y su entrenador; no se publica ni se comparte | Bajo |

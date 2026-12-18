@@ -52,6 +52,12 @@
   (hoy `rgpd_borrar_atleta` la borra con todo lo demás; guardarla un tiempo ayudaría a
   demostrar el consentimiento, arts. 5.2 y 7.1, pero es un dato más que se conserva), y
   fecharlos.
+- [ ] **Actividad 9, las decisiones del entrenador sobre la IA** (18-dic-2026): la base
+  propuesta es el interés legítimo (art. 6.1.f) con un fin compatible (art. 6.4). Falta
+  el **juicio de ponderación por escrito** (interés, necesidad, expectativas del atleta,
+  garantías: seudónimo, sin salud en el banco, 24 meses) y decidir si se menciona en la
+  política de privacidad. Hasta entonces, la opción conservadora: la tabla no se crea
+  (su migración está sin aplicar) y no se exporta ningún banco.
 - [ ] **Contactos de brechas**: teléfonos en [`brechas.md`](brechas.md).
 - [ ] **Delegado de protección de datos** (art. 37): decidir si hace falta. La
   propuesta es que no (no hay tratamiento a gran escala de categorías especiales), pero
