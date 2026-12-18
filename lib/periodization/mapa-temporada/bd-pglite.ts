@@ -9,8 +9,8 @@
  *
  * Lo que entiende el cliente: `select` (columnas sueltas, SIN embebidos; con
  * `{ count: "exact", head: true }`), `insert`, `update`, `delete` y `upsert`
- * (con `onConflict` e `ignoreDuplicates`), `.select()` tras escribir, `eq`, `in`, `is`, `gte`,
- * `lte`, `not(col, "in" | "is", …)`, `order`, `limit`, `single` y
+ * (con `onConflict` e `ignoreDuplicates`), `.select()` tras escribir, `eq`, `neq`, `in`, `is`, `gte`,
+ * `lte`, `not(col, "in" | "is", …)`, `order`, `limit`, `range`, `single` y
  * `maybeSingle`. Los errores salen como PostgREST: `{ data: null, error }`.
  *
  * Ningún código de la app lo importa (lo vigila `git grep`): solo `*.test.ts`.
@@ -148,6 +148,7 @@ class Consulta implements PromiseLike<{ data: unknown; error: { code?: string; m
   private filtros: Array<(p: unknown[]) => string> = [];
   private orden: string[] = [];
   private limite: number | null = null;
+  private desde = 0;
   private modo: "single" | "maybe" | null = null;
 
   constructor(
@@ -203,6 +204,10 @@ class Consulta implements PromiseLike<{ data: unknown; error: { code?: string; m
     this.filtros.push(() => `${id(c)} is ${v === null ? "null" : v ? "true" : "false"}`);
     return this;
   }
+  neq(c: string, v: unknown) {
+    this.filtros.push((p) => (p.push(v), `${id(c)} <> $${p.length}`));
+    return this;
+  }
   gte(c: string, v: unknown) {
     this.filtros.push((p) => (p.push(v), `${id(c)} >= $${p.length}`));
     return this;
@@ -232,6 +237,11 @@ class Consulta implements PromiseLike<{ data: unknown; error: { code?: string; m
     this.limite = n;
     return this;
   }
+  range(desde: number, hasta: number) {
+    this.desde = desde;
+    this.limite = hasta - desde + 1;
+    return this;
+  }
   single() {
     this.modo = "single";
     return this;
@@ -258,6 +268,7 @@ class Consulta implements PromiseLike<{ data: unknown; error: { code?: string; m
       let s = `select ${this.columnas()} from ${t}${this.donde(p)}`;
       if (this.orden.length > 0) s += ` order by ${this.orden.join(", ")}`;
       if (this.limite != null) s += ` limit ${this.limite}`;
+      if (this.desde > 0) s += ` offset ${this.desde}`;
       return { sql: s, p };
     }
     if (this.op === "update") {
