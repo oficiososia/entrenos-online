@@ -45,6 +45,14 @@
  *     pregunta y respuesta `DIAS_CHAT_CARRERA` desde que se escribe (y antes,
  *     si se borra su informe). Lo ejecuta `chat_carrera_purgar`
  *     (`lib/rgpd/purga-chat-carrera.ts`), en el mismo cron.
+ *   · LAS DECISIONES DEL ENTRENADOR sobre lo que le propone la IA
+ *     (`decisiones_del_entrenador`, retroalimentación fase 1; decisión D2 del
+ *     dueño, 17-dic-2026, docs/ia/retroalimentacion-fase1.md §6): cada una
+ *     `MESES_DECISIONES_DEL_ENTRENADOR` desde que se propuso (lo que sirve para
+ *     comparar prompts y modelos a lo largo de dos temporadas); lo enseñado y
+ *     nunca decidido, `DIAS_DECISION_SIN_DESENLACE`. Además la pasada quita la
+ *     salud de las entradas de quien ya no tiene `ia_salud` vigente. Lo ejecuta
+ *     `decisiones_purgar` (`lib/rgpd/purga-decisiones.ts`), en el mismo cron.
  *
  * Puro: sin BD ni reloj propio (la hora entra por parámetro).
  */
@@ -87,6 +95,12 @@ export const HORAS_CONTADORES_DE_PETICIONES = 25;
 
 /** Días que se guarda cada pregunta y respuesta del chat «Pregúntale a tu carrera» (P1, 28-nov-2026). */
 export const DIAS_CHAT_CARRERA = 30;
+
+/** Meses que se guarda cada decisión del entrenador sobre una propuesta (D2, 17-dic-2026). */
+export const MESES_DECISIONES_DEL_ENTRENADOR = 24;
+
+/** Días que se guarda una propuesta enseñada y nunca decidida (ignorar no es rechazar). */
+export const DIAS_DECISION_SIN_DESENLACE = 30;
 
 export interface LimitesDeConservacion {
   /** Se borra por completo quien esté de baja desde ANTES de esta fecha. */
@@ -168,4 +182,19 @@ export function limitesDePrepararCarrera(ahora: Date): LimitesDePrepararCarrera 
 /** El corte del chat «Pregúntale a tu carrera»: fuera lo escrito ANTES de esta fecha. */
 export function limiteDelChatDeLaCarrera(ahora: Date): Date {
   return new Date(ahora.getTime() - DIAS_CHAT_CARRERA * 86_400_000);
+}
+
+export interface LimitesDeLasDecisiones {
+  /** Fuera las decisiones propuestas ANTES de esta fecha. */
+  antesDe: Date;
+  /** Fuera lo enseñado y nunca decidido ANTES de esta fecha. */
+  mostradasAntesDe: Date;
+}
+
+/** Los cortes de `decisiones_del_entrenador`. */
+export function limitesDeLasDecisiones(ahora: Date): LimitesDeLasDecisiones {
+  return {
+    antesDe: restarMeses(ahora, MESES_DECISIONES_DEL_ENTRENADOR),
+    mostradasAntesDe: new Date(ahora.getTime() - DIAS_DECISION_SIN_DESENLACE * 86_400_000),
+  };
 }
