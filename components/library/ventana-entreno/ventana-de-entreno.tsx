@@ -560,7 +560,7 @@ export function VentanaDeEntreno({
                     <fieldset className="flex flex-col gap-1.5 rounded-xl border px-3 py-2.5">
                       <legend className="px-1 text-sm font-medium">Piezas de N{nivel}</legend>
                       <p className="text-xs leading-snug text-muted-foreground">
-                        Sustituyen las que tiene este nivel, para todos sus atletas.
+                        Sustituyen las que tiene este nivel, para todos sus atletas. Si ya tienes una igual, se usa esa.
                       </p>
                       {guardado.calentamiento.length > 0 ? (
                         <MarcarPieza

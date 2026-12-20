@@ -152,6 +152,8 @@ interface PiezaCreada {
   session_id: string;
   kind: "warmup" | "cooldown";
   puntero_antes: string | null;
+  /** Ya existía (misma firma) y se ha reusado: deshacer solo la descuelga, NUNCA la borra. */
+  reusada?: boolean;
 }
 
 export interface TokenDeshacer {
@@ -289,6 +291,7 @@ async function escribirEntrenoDentro(
             discipline_code: coord.discipline_code,
             kind: p.kind,
             attach_to_block_id: escrito.block_id,
+            reusar_por_firma: true,
             proposals: [
               {
                 name,
@@ -308,6 +311,7 @@ async function escribirEntrenoDentro(
             kind: p.kind,
             puntero_antes:
               p.kind === "warmup" ? punteros.default_warmup_session_id : punteros.default_cooldown_session_id,
+            ...(sesion.reusada ? { reusada: true } : {}),
           });
           guardadas.push({ kind: p.kind, name });
           if (res.data?.attach_warning) avisos.push(res.data.attach_warning);
@@ -396,6 +400,7 @@ const deshacerSchema = z.object({
         session_id: z.string().uuid(),
         kind: z.enum(["warmup", "cooldown"]),
         puntero_antes: z.string().uuid().nullable(),
+        reusada: z.boolean().optional(),
       }),
     )
     .max(2),
@@ -418,6 +423,17 @@ async function deshacerEscribirEntrenoDentro(token: TokenDeshacer, marcar: boole
     // 1. Las piezas: borrar la creada (el FK deja el puntero a NULL) y volver a
     //    colgar la que había. Solo se borran piezas SUYAS recién creadas.
     for (const p of t.piezas) {
+      if (p.reusada) {
+        // Una pieza que ya existía: se descuelga del nivel (vuelve la de antes), no se borra.
+        const r = await updateBlockWarmupCooldown({
+          blockId: t.escrito.block_id,
+          ...(p.kind === "warmup"
+            ? { default_warmup_session_id: p.puntero_antes }
+            : { default_cooldown_session_id: p.puntero_antes }),
+        });
+        if (!r.ok) return { ok: false, error: r.error };
+        continue;
+      }
       const { error } = await supabase
         .from("workout_sessions")
         .delete()
