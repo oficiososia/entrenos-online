@@ -50,12 +50,26 @@ import type { PrevisualizacionDePoner, SemanaParaPoner } from "@/lib/periodizati
 import { formatShortDate } from "@/lib/periodization/utils";
 import { cn } from "@/lib/utils";
 
-export function PonerLaSemana({ planId, mesocicloId, titulo }: { planId: string; mesocicloId: string; titulo: string }) {
+export function PonerLaSemana({
+  planId,
+  mesocicloId,
+  titulo,
+  semanaInicialId = null,
+  etiqueta = "Poner la semana",
+}: {
+  planId: string;
+  mesocicloId: string;
+  titulo: string;
+  /** La semana que se elige al abrir, si es del bloque y no ha pasado (la Temporada nueva: la semana abierta). */
+  semanaInicialId?: string | null;
+  /** El texto del botón que lo abre. */
+  etiqueta?: string;
+}) {
   const router = useRouter();
   const [abierto, setAbierto] = React.useState(false);
   const [semanas, setSemanas] = React.useState<SemanaParaPoner[] | null>(null);
   const [errorSemanas, setErrorSemanas] = React.useState<string | null>(null);
-  const [semanaId, setSemanaId] = React.useState<string | null>(null);
+  const [semanaId, setSemanaId] = React.useState<string | null>(semanaInicialId);
   const [repetir, setRepetir] = React.useState(false);
   // Lo que decide en las sesiones que cambia su lesión (sesión tipo → decisión).
   const [porLesion, setPorLesion] = React.useState<Record<string, DecisionPorLesion>>({});
@@ -191,9 +205,9 @@ export function PonerLaSemana({ planId, mesocicloId, titulo }: { planId: string;
     >
       <DialogTrigger
         render={
-          <Button variant="outline" size="sm" className="pointer-coarse:min-h-11" aria-label="Poner la semana">
+          <Button variant="outline" size="sm" className="pointer-coarse:min-h-11" aria-label={etiqueta}>
             <CalendarCheck aria-hidden="true" />
-            Poner la semana
+            {etiqueta}
           </Button>
         }
       />
