@@ -7,7 +7,10 @@
  * temporada), `lib/grupos/duplicar-huecos-escritura.ts` («Duplicar semana»)
  * el sugeridor del grupo y lo que le toca a cada atleta en el modal del hueco
  * (`lib/grupos/reparto-del-hueco-queries.ts`), y revalidan la ficha del grupo, su
- * mapa y los planes de sus atletas. Las llaman
+ * mapa y los planes de sus atletas. Cada escritura en las sesiones del grupo
+ * (poner, cambiar, mover, quitar, duplicar semana y su deshacer) llega sola a
+ * sus atletas (`aplicarCambiosDelGrupoTrasEscribir`, fase 4, decisión 6),
+ * que nunca hace fallar la escritura del entrenador. Las llaman
  * `components/grupos/plan-del-grupo/*`, el mapa de temporada
  * (`components/periodization/mapa-temporada/*`) y la marca del grupo en el
  * plan de un atleta.
@@ -21,12 +24,14 @@ import { createClient } from "@/lib/supabase/server";
 import { decisionesPorLesionSchema, type DecisionPorLesion } from "@/lib/athletes/lesiones/por-lesion";
 import type { DecisionDeConflicto } from "@/lib/grupos/aplicar-plan";
 import {
+  aplicarCambiosDelGrupoTrasEscribir,
   aplicarPlanDelGrupo,
   cambiarHueco,
   crearPlanDelGrupo,
   deshacerAplicacion,
   mantenerElMio,
   marcarRevisado,
+  planDeLaSesionDelGrupo,
   ponerHueco,
   previsualizarAplicacion,
   quitarHueco,
@@ -79,6 +84,14 @@ function revalidarPlan(grupoId?: string | null): void {
   if (grupoId) revalidatePath(`/athletes/grupos/${grupoId}`, "page");
   else revalidatePath("/athletes/grupos/[id]", "page");
   revalidatePath("/periodization/[id]", "page");
+  // La Temporada de cada atleta (y su aviso «El grupo cambió…»).
+  revalidatePath("/temporada/atleta/[id]", "page");
+  revalidatePath("/temporada/grupo/[id]", "page");
+}
+
+/** Une el aviso de la escritura con el de la aplicación automática (si lo hay). */
+function conAviso(a: string | null | undefined, b: string | null): string | null {
+  return [a, b].filter((x): x is string => !!x).join(" ") || null;
 }
 
 /**
@@ -199,8 +212,10 @@ export async function ponerHuecoAction(
   if (!p.success) return { ok: false, error: p.error.issues[0]?.message ?? "Hueco no válido." };
   const supabase = await createClient();
   const r = await ponerHueco(supabase, p.data);
-  if (r.ok) revalidarPlan(p.data.grupoId);
-  return r;
+  if (!r.ok) return r;
+  const solo = await aplicarCambiosDelGrupoTrasEscribir(supabase, p.data.planId);
+  revalidarPlan(p.data.grupoId);
+  return { ok: true, data: { ...r.data, aviso: conAviso(r.data.aviso, solo.aviso) } };
 }
 
 const cambiarSchema = z.object({
@@ -276,7 +291,9 @@ export async function cambiarHuecoAction(
   if (!s.success || !c.success) return { ok: false, error: "Cambio no válido." };
   const supabase = await createClient();
   const r = await cambiarHueco(supabase, s.data, c.data);
-  if (r.ok) revalidarPlan(grupoId);
+  if (!r.ok) return r;
+  await aplicarCambiosDelGrupoTrasEscribir(supabase, await planDeLaSesionDelGrupo(supabase, s.data));
+  revalidarPlan(grupoId);
   return r;
 }
 
@@ -286,7 +303,9 @@ export async function quitarHuecoAction(grupoId: string, slotId: string, devolve
   if (!s.success) return { ok: false, error: "Hueco no válido." };
   const supabase = await createClient();
   const r = await quitarHueco(supabase, s.data, devolver === true);
-  if (r.ok) revalidarPlan(grupoId);
+  if (!r.ok) return r;
+  await aplicarCambiosDelGrupoTrasEscribir(supabase, await planDeLaSesionDelGrupo(supabase, s.data));
+  revalidarPlan(grupoId);
   return r;
 }
 
@@ -393,7 +412,9 @@ export async function duplicarHuecosAction(
   if (!p.success) return { ok: false, error: "Petición no válida." };
   const supabase = await createClient();
   const r = await duplicarHuecos(supabase, p.data);
-  if (r.ok) revalidarPlan(grupoId);
+  if (!r.ok) return r;
+  await aplicarCambiosDelGrupoTrasEscribir(supabase, p.data.planId);
+  revalidarPlan(grupoId);
   return r;
 }
 
@@ -413,7 +434,9 @@ export async function deshacerDuplicadoDeHuecosAction(
   if (!p.success) return { ok: false, error: "Petición no válida." };
   const supabase = await createClient();
   const r = await deshacerDuplicadoDeHuecos(supabase, p.data);
-  if (r.ok) revalidarPlan(grupoId);
+  if (!r.ok) return r;
+  await aplicarCambiosDelGrupoTrasEscribir(supabase, p.data.planId);
+  revalidarPlan(grupoId);
   return r;
 }
 
