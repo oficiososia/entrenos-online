@@ -11,10 +11,8 @@
  *     `SemanaEditable` (components/periodization/semana-editable.tsx), que es
  *     el proveedor del arrastre y de los paneles;
  *   · «Duplicar semana» → `DuplicateWeekDialog` (con su «Progresar»);
- *   · «Rellenar la semana» → por ahora sus orígenes que ya funcionan: la
- *     semana tipo del bloque (`PonerLaSemana`) y copiar la semana anterior
- *     (`DuplicateWeekDialog` hacia esta). Foto e IA llegan en la fase 5
- *     (docs/periodizacion-plan.md).
+ *   · «Rellenar la semana» → el panel único con sus orígenes
+ *     (`rellenar-la-semana.tsx`: semana tipo, copiar, Foto e IA).
  *
  * Lo pinta `lib/temporada/semana.ts` (puro). Lo monta la página
  * `app/(app)/temporada/atleta/[id]/page.tsx`.
@@ -30,12 +28,11 @@ import type { ContextoDeLaSemanaDelAtleta } from "@/lib/periodization/mapa-tempo
 import { diasDeLaSemana, horasDeLasAsignaciones, type TarjetaDeSesion } from "@/lib/temporada/semana";
 import type { EstadoDeCumplimiento } from "@/lib/temporada/cumplimiento";
 import { rotuloDeLaSemana, textoDeHorasLargo } from "@/lib/temporada/mapa";
-import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { SemanaEditable } from "@/components/periodization/semana-editable";
 import { useTimeline } from "@/components/periodization/timeline-context";
 import { DuplicateWeekDialog } from "@/components/periodization/duplicate-week-dialog";
-import { PonerLaSemana } from "@/components/periodization/mapa-temporada/poner-la-semana";
+import type { OrigenDeLaSemanaTipo } from "@/lib/temporada/rellenar";
+import { RellenarLaSemana } from "./rellenar-la-semana";
 
 export interface SemanaDelAtletaProps {
   planId: string;
@@ -52,6 +49,8 @@ export interface SemanaDelAtletaProps {
   /** La semana de antes, con cuántas sesiones tiene (la cuenta la página: puede ser de otro mes). */
   anterior: { id: string; week_start: string; sesiones: number } | null;
   hoy: string;
+  /** De dónde sale su semana tipo (lib/temporada/rellenar.ts). */
+  semanaTipo: OrigenDeLaSemanaTipo;
 }
 
 const BORDE_POR_ESTADO: Record<EstadoDeCumplimiento, string> = {
@@ -109,12 +108,12 @@ export function SemanaDelAtleta(props: SemanaDelAtletaProps) {
               allMicrocycles={todas}
             />
             <RellenarLaSemana
+              dueno="atleta"
               planId={planId}
               microcicloId={microciclo.id}
               bloque={props.bloque}
-              anterior={props.anterior}
-              destino={microciclo.id}
-              todas={todas}
+              semanaTipo={props.semanaTipo}
+              copiar={props.anterior ? { anterior: props.anterior, todas } : null}
             />
           </div>
         ) : null}
@@ -212,61 +211,5 @@ function Tarjeta({ sesion: s, onAbrir }: { sesion: TarjetaDeSesion; onAbrir: () 
       {s.detalle ? <span className="truncate font-mono text-[11px] text-muted-foreground">{s.detalle}</span> : null}
       {etiquetas ? <span className={cn("text-[11px]", TEXTO_POR_ESTADO[estado])}>{etiquetas}</span> : null}
     </button>
-  );
-}
-
-function RellenarLaSemana({
-  planId,
-  microcicloId,
-  bloque,
-  anterior,
-  destino,
-  todas,
-}: {
-  planId: string;
-  microcicloId: string;
-  bloque: SemanaDelAtletaProps["bloque"];
-  anterior: { id: string; week_start: string; sesiones: number } | null;
-  destino: string;
-  todas: Array<{ id: string; week_start: string }>;
-}) {
-  return (
-    <Dialog>
-      <DialogTrigger render={<Button className="min-h-11">Rellenar la semana</Button>} />
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>Rellenar la semana</DialogTitle>
-          <DialogDescription>Elige de dónde sale. Antes de escribir verás lo que va a quedar.</DialogDescription>
-        </DialogHeader>
-        <ul className="flex flex-col gap-3">
-          {bloque ? (
-            <li className="flex items-center justify-between gap-3">
-              <span className="text-sm">
-                <span className="font-medium">Semana tipo</span>
-                <span className="block text-muted-foreground">La del bloque {bloque.nombre}</span>
-              </span>
-              <PonerLaSemana planId={planId} mesocicloId={bloque.id} titulo={bloque.nombre} semanaInicialId={microcicloId} etiqueta="Usar" />
-            </li>
-          ) : null}
-          {anterior ? (
-            <li className="flex items-center justify-between gap-3">
-              <span className="text-sm">
-                <span className="font-medium">Copiar otra semana</span>
-                <span className="block text-muted-foreground">La anterior, con «Progresar» si quieres</span>
-              </span>
-              <DuplicateWeekDialog
-                sourceMicrocycleId={anterior.id}
-                sourceWeekStart={anterior.week_start}
-                sourceAssignmentsCount={anterior.sesiones}
-                allMicrocycles={todas}
-                initialTargetId={destino}
-                initialCuantas={1}
-                triggerLabel="Copiar"
-              />
-            </li>
-          ) : null}
-        </ul>
-      </DialogContent>
-    </Dialog>
   );
 }

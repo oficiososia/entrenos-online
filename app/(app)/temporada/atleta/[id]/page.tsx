@@ -19,6 +19,9 @@ import {
 } from "@/lib/temporada/mapa";
 import { ErrorDeTemporada, PantallaDeTemporada, SinTemporada } from "@/components/temporada/pantalla-de-temporada";
 import { SemanaDelAtleta } from "@/components/temporada/semana-del-atleta";
+import { PeriodizationProposalsPanel } from "@/components/periodization/periodization-proposals-panel";
+import { fetchPendingProposalsByPeriodization } from "@/lib/periodization/queries";
+import { origenDeLaSemanaTipo } from "@/lib/temporada/rellenar";
 
 const UUID = /^[0-9a-f-]{36}$/i;
 const LUNES = /^\d{4}-\d{2}-\d{2}$/;
@@ -99,7 +102,7 @@ export default async function TemporadaDelAtletaPropiaPage({
   const abierta = semanaQueSeAbre(columnas, semanaPedida && LUNES.test(semanaPedida) ? semanaPedida : null, leido.hoy);
   const enGuardado = abierta ? semanaDelGuardado(plan.guardado, abierta) : null;
 
-  const [semanas, anterior] = await Promise.all([
+  const [semanas, anterior, propuestas] = await Promise.all([
     abierta ? leerSemanasDelAtleta(plan, { id, niveles: leido.atleta.niveles }, mesDe(abierta)) : null,
     enGuardado?.anterior
       ? supabase
@@ -108,7 +111,16 @@ export default async function TemporadaDelAtletaPropiaPage({
           .eq("microcycle_id", enGuardado.anterior.id)
           .then(({ count, error }) => (error ? null : { id: enGuardado.anterior!.id, week_start: enGuardado.anterior!.lunes, sesiones: count ?? 0 }))
       : null,
+    // Lo que «Rellenar › IA» propuso y aún no se aceptó: no toca el calendario hasta aceptarlo.
+    fetchPendingProposalsByPeriodization(plan.id),
   ]);
+  const semanaTipo = origenDeLaSemanaTipo({
+    bloqueId: enGuardado?.bloque?.id ?? null,
+    bloqueNombre: enGuardado?.bloque?.nombre ?? null,
+    miniSemanas: miniSemanas?.estado === "ok" ? miniSemanas.bloques : null,
+    pinesDeLaTemporada: miniSemanas?.estado === "ok" ? miniSemanas.pinesDeLaTemporada.length : 0,
+    dueno: "atleta",
+  });
 
   return (
     <PantallaDeTemporada
@@ -122,6 +134,7 @@ export default async function TemporadaDelAtletaPropiaPage({
         !abierta ? null : semanas?.estado === "error" ? (
           <ErrorDeTemporada mensaje={semanas.mensaje} />
         ) : semanas ? (
+          <>
           <SemanaDelAtleta
             planId={plan.id}
             bloques={semanas.bloques}
@@ -132,7 +145,10 @@ export default async function TemporadaDelAtletaPropiaPage({
             bloque={enGuardado?.bloque ?? null}
             anterior={anterior}
             hoy={semanas.hoy}
+            semanaTipo={semanaTipo}
           />
+          {propuestas.length > 0 ? <PeriodizationProposalsPanel proposals={propuestas} /> : null}
+          </>
         ) : null
       }
     />

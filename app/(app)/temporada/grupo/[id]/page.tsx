@@ -18,6 +18,8 @@ import {
 } from "@/lib/temporada/mapa";
 import { ErrorDeTemporada, PantallaDeTemporada, SinTemporada } from "@/components/temporada/pantalla-de-temporada";
 import { SemanaDelGrupo } from "@/components/temporada/semana-del-grupo";
+import { RellenarLaSemana } from "@/components/temporada/rellenar-la-semana";
+import { origenDeLaSemanaTipo } from "@/lib/temporada/rellenar";
 
 const UUID = /^[0-9a-f-]{36}$/i;
 const LUNES = /^\d{4}-\d{2}-\d{2}$/;
@@ -97,7 +99,13 @@ export default async function TemporadaDelGrupoPropiaPage({
   const abierta = semanaQueSeAbre(columnas, semanaPedida && LUNES.test(semanaPedida) ? semanaPedida : null, m.hoy);
   const enGuardado = abierta ? semanaDelGuardado(m.plan.guardado, abierta) : null;
   const columna = columnas.find((c) => c.lunes === abierta) ?? null;
-
+  const semanaTipo = origenDeLaSemanaTipo({
+    bloqueId: enGuardado?.bloque?.id ?? null,
+    bloqueNombre: enGuardado?.bloque?.nombre ?? null,
+    miniSemanas: miniSemanas?.estado === "ok" ? miniSemanas.bloques : null,
+    pinesDeLaTemporada: miniSemanas?.estado === "ok" ? miniSemanas.pinesDeLaTemporada.length : 0,
+    dueno: "grupo",
+  });
 
   return (
     <PantallaDeTemporada
@@ -119,6 +127,17 @@ export default async function TemporadaDelGrupoPropiaPage({
             bloque={enGuardado?.bloque ?? null}
             horasPrevistas={columna ? columna.horasTotal : null}
             hoy={m.hoy}
+            rellenar={
+              enGuardado ? (
+                <RellenarLaSemana
+                  dueno="grupo"
+                  planId={plan.plan.id}
+                  microcicloId={enGuardado.microcycleId}
+                  bloque={enGuardado.bloque}
+                  semanaTipo={semanaTipo}
+                />
+              ) : null
+            }
           />
         ) : null
       }
