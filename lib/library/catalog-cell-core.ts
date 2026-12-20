@@ -23,6 +23,7 @@ import type { WorkoutSource } from "@/lib/library/version-lineage";
 import { buscarDuplicado, type PeldanoComparable } from "@/lib/library/firma-exacta";
 import { TOPE_ESPINA, PROCEDENCIA_TOPE_ESPINA } from "@/lib/library/tope-espina";
 import { bloqueNDeLosNiveles, enOrdenDeBloque, nDelBloque, posicionEnElNivel } from "@/lib/library/segundo-bloque";
+import { noSeDeshaceEnUso, peldanosEnUso } from "@/lib/library/peldanos-en-uso";
 import type { Database } from "@/lib/database.types";
 
 type Db = SupabaseClient<Database>;
@@ -1696,16 +1697,39 @@ export async function escribirPeldanoCore(
 }
 
 /**
+ * ¿Se puede deshacer sin dejar a nadie con el hueco vacío? Solo importa cuando
+ * deshacer BORRA el peldaño (no había foto de antes): si ya está en el plan de
+ * un atleta o de un grupo (`peldanosEnUso`), se niega. Lo llama
+ * `deshacerPeldanoCore` y, ANTES de tocar las piezas, el «Deshacer» de «Meter
+ * un entreno» (`escribir-entreno-actions.ts`), para no dejar nada a medias.
+ */
+export async function peldanoNuevoEnUso(
+  supabase: Db,
+  escrito: Pick<PeldanoEscrito, "workout_id" | "antes">,
+): Promise<CoreResult> {
+  if (escrito.antes) return { ok: true, data: undefined };
+  const uso = await peldanosEnUso(supabase, [escrito.workout_id]);
+  if (!uso.ok) return { ok: false, error: uso.error };
+  const veces = uso.veces.get(escrito.workout_id) ?? 0;
+  if (veces > 0) return { ok: false, error: noSeDeshaceEnUso(veces) };
+  return { ok: true, data: undefined };
+}
+
+/**
  * DESHACER `escribirPeldanoCore`: deja el peldaño (y la cabecera, si se tocó)
- * como estaban. Si el peldaño no existía se borra; si el bloque lo creó la
- * escritura y se ha quedado sin peldaños, se borra también — un nivel vacío
- * que nadie pidió no debe quedarse en el mapa.
+ * como estaban. Si el peldaño no existía se borra —salvo que ya esté en el
+ * plan de alguien (`peldanoNuevoEnUso`): entonces se niega SIN escribir nada—;
+ * si el bloque lo creó la escritura y se ha quedado sin peldaños, se borra
+ * también — un nivel vacío que nadie pidió no debe quedarse en el mapa.
  */
 export async function deshacerPeldanoCore(
   supabase: Db,
   escrito: Pick<PeldanoEscrito, "block_id" | "workout_id" | "bloque_creado" | "antes" | "cabecera_antes">,
   zonaDeLaCelda: string,
 ): Promise<CoreResult> {
+  // Antes de escribir NADA: lo nuevo que se borraría ya puede estar puesto.
+  const libre = await peldanoNuevoEnUso(supabase, escrito);
+  if (!libre.ok) return libre;
   if (escrito.antes) {
     const a = escrito.antes;
     const structure = (a.structure ?? null) as WorkoutStructure | null;

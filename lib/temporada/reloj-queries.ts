@@ -76,6 +76,11 @@ function faltaLaCola(error: Error_): boolean {
  * sin marca de mandado; lo que ya está en intervals.icu tal cual se marca
  * mandado; lo que ya no está en el plan (en esos días) se quita. Lo de antes
  * de hoy no se toca. Nunca lanza.
+ *
+ * Lo que se cambie DESPUÉS por otra puerta (la ficha, el grupo, el copiloto)
+ * no lo re-prepara nadie: lo invalida la base (trigger
+ * `reloj_invalidar_por_asignacion` de la 20261220170000, B9), que borra de la
+ * cola lo de ese plan desde el día cambiado; vuelve al abrir la Temporada.
  */
 export async function prepararEnLaCola(
   supabase: SupabaseClient,
@@ -154,17 +159,19 @@ export function puertosDelPlan(input: {
       const conFase = plan.mesocycles.flatMap((m) => m.microcycles.map((mc) => ({ ...mc, fase: m.phase?.name ?? null })));
       const events: IcuEvent[] = [];
       let fallidas = 0;
+      const diasFallidos: string[] = [];
       try {
         for (const mc of semanasDelReloj(conFase, hoy, semanas)) {
           const r = await eventosDeLaSemana(supabase, mc.assignments, mc.fase, { athleteId: plan.athlete.id, quien: "entrenador" });
           events.push(...r.events);
           fallidas += Object.keys(r.fallidas).length;
+          for (const a of mc.assignments) if (r.fallidas[a.id]) diasFallidos.push(a.scheduled_date);
         }
       } catch (err) {
         if (err instanceof LesionesIlegibles) return { ok: false, message: err.message };
         throw err;
       }
-      return { ok: true, events, fallidas };
+      return { ok: true, events, fallidas, diasFallidos };
     },
     async leer(v) {
       const r = await leerEventosDeIcu({ athleteId: icuAthleteId, oldest: v.desde, newest: v.hasta, credential });

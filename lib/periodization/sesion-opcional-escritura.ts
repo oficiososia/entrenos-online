@@ -11,9 +11,17 @@
  * aviso «falta aplicar un cambio» (`MENSAJE_FALTA_OPCIONAL`). Nunca lanza.
  * Lo pide la RLS de siempre: cada entrenador solo marca lo suyo.
  *
+ * Marcarla en la sesión de un atleta es un cambio A MANO: antes se apunta en
+ * «Últimos cambios» (`apuntarCambioAMano`, como editar o mover una sesión),
+ * así se puede deshacer. Ojo: el siguiente «Aplicar» del grupo puede volver
+ * a ponerle la marca del grupo al reemplazar la fila (ver el informe de la
+ * revisión; aquí no se arregla).
+ *
  * Lo llama `app/(app)/temporada/opcional-actions.ts`; lo prueba
  * `sesion-opcional-escritura.test.ts` (PGlite).
  */
+
+import { apuntarCambioAMano } from "@/lib/temporada/ultimos-cambios-queries";
 
 import { anotarSinOpcional, faltaLaColumnaOpcional, MENSAJE_FALTA_OPCIONAL } from "./sesion-opcional";
 
@@ -37,6 +45,8 @@ function fallo(supabase: SupabaseLike, error: ErrorBD, donde: string): Resultado
 
 /** Marca (o desmarca) opcional la sesión `assignmentId` de un atleta. */
 export async function marcarSesionOpcional(supabase: SupabaseLike, assignmentId: string, opcional: boolean): Promise<ResultadoOpcional> {
+  // Un cambio a mano: se apunta antes (instantánea) para poder deshacerlo. Nunca lanza.
+  await apuntarCambioAMano(supabase, { assignmentId });
   const { data, error } = (await supabase
     .from("workout_assignments")
     .update({ opcional })

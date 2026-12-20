@@ -6,6 +6,9 @@
  * Supabase. Comprueba: la firma es única por dueño y tipo (no entre dueños, ni
  * con las compartidas sin dueño), el tipo `suave`, los enlaces de suaves solo
  * del suyo, que caen con su peldaño, y que el revertir lo deja como estaba.
+ * Y la de encima, 20261221100000_piezas_firma_por_disciplina.sql (NO aplicada):
+ * con ella la misma firma en bici y en carrera ya no choca; su revertir vuelve
+ * al índice sin deporte aunque haya repetidas.
  */
 import { readFileSync } from "node:fs";
 import path from "node:path";
@@ -20,6 +23,10 @@ vi.setConfig(TIEMPOS_PGLITE);
 const sql = (n: string) => readFileSync(path.resolve(__dirname, `../../../supabase/migrations/${n}`), "utf8");
 const MIGRACION = sql("20261220130000_piezas_compartidas.sql");
 const REVERTIR = sql("REVERTIR_NO_APLICADA_piezas_compartidas.sql");
+const POR_DISCIPLINA = sql("20261221100000_piezas_firma_por_disciplina.sql");
+const REVERTIR_POR_DISCIPLINA = sql("REVERTIR_NO_APLICADA_piezas_firma_por_disciplina.sql");
+const BICI = 2;
+const CARRERA = 3;
 
 const ANA = "00000000-0000-0000-0000-0000000000a1";
 const LUIS = "00000000-0000-0000-0000-0000000000b2";
@@ -40,7 +47,9 @@ create table public.workout_sessions (
   id uuid primary key default gen_random_uuid(),
   name text not null,
   owner_user_id uuid references auth.users(id),
-  piece_kind text
+  piece_kind text,
+  discipline_id integer,
+  created_at timestamptz not null default now()
 );
 alter table public.workout_sessions add constraint workout_sessions_piece_kind_check
   check (piece_kind = any (array['warmup','preparation','activation','main_block','cooldown','transition','full_session']));
@@ -54,11 +63,11 @@ async function como(sub: string | null): Promise<void> {
   await db.exec(`reset role; select set_config('request.jwt.claim.sub', '${sub ?? ""}', false); set role authenticated;`);
 }
 
-async function pieza(owner: string | null, kind: string, firma: string | null): Promise<string> {
+async function pieza(owner: string | null, kind: string, firma: string | null, disciplina: number = BICI): Promise<string> {
   await db.exec("reset role");
   const r = await db.query<{ id: string }>(
-    `insert into public.workout_sessions (name, owner_user_id, piece_kind, firma) values ('p', $1, $2, $3) returning id`,
-    [owner, kind, firma],
+    `insert into public.workout_sessions (name, owner_user_id, piece_kind, firma, discipline_id) values ('p', $1, $2, $3, $4) returning id`,
+    [owner, kind, firma, disciplina],
   );
   return r.rows[0]!.id;
 }
@@ -112,5 +121,33 @@ describe("migración 20261220130000_piezas_compartidas", () => {
     await expect(db.query(`insert into public.workout_sessions (name, piece_kind) values ('x', 'suave')`)).rejects.toThrow(
       /piece_kind_check/,
     );
+  });
+});
+
+describe("migración 20261221100000_piezas_firma_por_disciplina", () => {
+  it("sin ella, la misma firma en bici y en carrera choca (el fallo de antes)", async () => {
+    await pieza(ANA, "warmup", "600Z1", BICI);
+    await expect(pieza(ANA, "warmup", "600Z1", CARRERA)).rejects.toThrow(/workout_sessions_firma_por_dueno/);
+  });
+
+  it("con ella, cada deporte tiene la suya; dentro del mismo deporte sigue siendo única", async () => {
+    await db.exec(`reset role; ${POR_DISCIPLINA}`);
+    await pieza(ANA, "warmup", "600Z1", BICI);
+    await pieza(ANA, "warmup", "600Z1", CARRERA);
+    await expect(pieza(ANA, "warmup", "600Z1", CARRERA)).rejects.toThrow(/workout_sessions_firma_por_dueno/);
+    await pieza(LUIS, "warmup", "600Z1", CARRERA);
+    await pieza(null, "warmup", "600Z1", CARRERA);
+    await pieza(null, "warmup", "600Z1", CARRERA);
+  });
+
+  it("el revertir vuelve al índice sin deporte: a la repetida más nueva se le quita la firma", async () => {
+    await db.exec(`reset role; ${POR_DISCIPLINA}`);
+    const bici = await pieza(ANA, "warmup", "600Z1", BICI);
+    await db.exec(`select pg_sleep(0.01)`);
+    const carrera = await pieza(ANA, "warmup", "600Z1", CARRERA);
+    await db.exec(`reset role; ${REVERTIR_POR_DISCIPLINA}`);
+    const filas = await db.query<{ id: string; firma: string | null }>(`select id::text, firma from public.workout_sessions`);
+    expect(Object.fromEntries(filas.rows.map((f) => [f.id, f.firma]))).toEqual({ [bici]: "600Z1", [carrera]: null });
+    await expect(pieza(ANA, "warmup", "600Z1", CARRERA)).rejects.toThrow(/workout_sessions_firma_por_dueno/);
   });
 });

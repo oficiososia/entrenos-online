@@ -119,7 +119,8 @@ export function TransicionEnLaVentana({ onGuardado }: { onGuardado?: () => void 
       action: {
         label: "Deshacer",
         onClick: async () => {
-          const d = await deshacerGuardarTransicion({ session_id: r.data.session_id });
+          // Con su fila en «Últimos cambios»: un segundo clic no deshace dos veces.
+          const d = await deshacerGuardarTransicion({ session_id: r.data.session_id }, r.data.cambio_id);
           if (d.ok) toast.success("Deshecho");
           else toast.error(d.error);
         },

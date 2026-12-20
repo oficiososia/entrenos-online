@@ -17,6 +17,16 @@
  * Solo temporadas de ATLETA: la de un grupo vive en `group_plan_slots` (con
  * revisiones que viajan a cada atleta) y su instantánea queda por diseñar.
  *
+ * SIEMPRE POR DUEÑO (`owner_id`), no solo por RLS: la política
+ * `super_admin_todo` (migración 20261220160000) abre todas las filas a la
+ * cuenta super admin, que sin el filtro leería, desharía y purgaría los
+ * cambios de otros entrenadores (y su `limit(500)` se llenaría con los de
+ * todos). Leer, purgar y deshacer piden el dueño (`ownerId`, obligatorio: el
+ * `user.id` de la action). `apuntarCambioAMano` lo admite opcional porque lo
+ * llaman las actions de periodización (`app/(app)/periodization/…` y
+ * `lib/periodization/sesion-opcional-escritura.ts`) sin pasarlo; si no llega,
+ * se toma de la sesión (`auth.getUser()`).
+ *
  * Lo llaman las actions de `app/(app)/temporada/ultimos-cambios-actions.ts`;
  * lo prueba `ultimos-cambios-queries.test.ts` (PGlite).
  */
@@ -49,6 +59,26 @@ import {
 
 export const TABLA_CAMBIOS = "ultimos_cambios";
 const COLUMNAS = "id, ambito, created_at, que, donde, deshacer, deshecho_at";
+
+/**
+ * El dueño por el que se filtra en `apuntarCambioAMano`: el que pasa quien
+ * llama o, si no, el de la sesión. `null` solo con un cliente sin `auth` (los dobles de los tests): ahí
+ * manda la RLS.
+ */
+async function duenoDe(supabase: SupabaseLike, ownerId?: string | null): Promise<string | null> {
+  if (ownerId) return ownerId;
+  const auth = (supabase as { auth?: { getUser?: () => Promise<{ data?: { user?: { id?: string } | null } }> } }).auth;
+  if (!auth?.getUser) return null;
+  try {
+    const { data } = await auth.getUser();
+    return data?.user?.id ?? null;
+  } catch {
+    return null;
+  }
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const delDueno = (q: any, dueno: string | null) => (dueno ? q.eq("owner_id", dueno) : q);
 
 /** ¿Están las dos tablas? Sin ellas, el historial está apagado. */
 export async function historialDisponible(supabase: SupabaseLike): Promise<boolean> {
@@ -112,12 +142,16 @@ export async function apuntarAntesDe(
 
 export type LecturaDeCambios = { ok: true; sinTabla: boolean; data: CambioDeTemporada[] } | { ok: false; error: string };
 
-/** Los cambios de la temporada de los últimos 7 días. Purga de paso lo de más de 30. */
-export async function listarCambios(supabase: SupabaseLike, planId: string, ahora = new Date()): Promise<LecturaDeCambios> {
+/** Los cambios SUYOS de la temporada de los últimos 7 días. Purga de paso lo suyo de más de 30. */
+export async function listarCambios(
+  supabase: SupabaseLike,
+  planId: string,
+  ahora: Date,
+  ownerId: string,
+): Promise<LecturaDeCambios> {
   if (!(await historialDisponible(supabase))) return { ok: true, sinTabla: true, data: [] };
-  const { data, error } = await supabase
-    .from(TABLA_CAMBIOS)
-    .select(COLUMNAS)
+  const dueno = ownerId;
+  const { data, error } = await delDueno(supabase.from(TABLA_CAMBIOS).select(COLUMNAS), dueno)
     .eq("ambito", "periodizacion")
     .gte("created_at", desdeCuando(ahora))
     .order("created_at", { ascending: false })
@@ -126,7 +160,7 @@ export async function listarCambios(supabase: SupabaseLike, planId: string, ahor
 
   const viejo = desdeCuando(ahora, DIAS_QUE_SE_GUARDAN);
   try {
-    await supabase.from(TABLA_CAMBIOS).delete().eq("ambito", "periodizacion").lte("created_at", viejo);
+    await delDueno(supabase.from(TABLA_CAMBIOS).delete(), dueno).eq("ambito", "periodizacion").lte("created_at", viejo);
   } catch {
     /* no fatal */
   }
@@ -149,8 +183,10 @@ export interface CambioDeshecho extends RestauracionHecha {
 export async function deshacerCambio(
   supabase: SupabaseLike,
   cambioId: string,
+  ownerId: string,
 ): Promise<{ ok: true; data: CambioDeshecho } | { ok: false; error: string }> {
-  const { data, error } = await supabase.from(TABLA_CAMBIOS).select(COLUMNAS).eq("id", cambioId).maybeSingle();
+  const dueno = ownerId;
+  const { data, error } = await delDueno(supabase.from(TABLA_CAMBIOS).select(COLUMNAS), dueno).eq("id", cambioId).maybeSingle();
   if (error) {
     return { ok: false, error: isMissingRelationError(error) ? "El historial aún no está activado en la base." : "No he podido leer ese cambio." };
   }
@@ -167,7 +203,10 @@ export async function deshacerCambio(
   const r = await restaurarInstantanea(supabase, planId, inst.contenido);
   if (!r.ok) return r;
 
-  const vivos = await supabase.from(TABLA_CAMBIOS).select(COLUMNAS).eq("ambito", "periodizacion").gte("created_at", cambio.created_at).is("deshecho_at", null);
+  const vivos = await delDueno(supabase.from(TABLA_CAMBIOS).select(COLUMNAS), dueno)
+    .eq("ambito", "periodizacion")
+    .gte("created_at", cambio.created_at)
+    .is("deshecho_at", null);
   const ids = aMarcarAlDeshacer(vivos.error ? [] : ((vivos.data ?? []) as FilaDeUltimoCambio[]), cambio);
   const { error: mErr } = await supabase.from(TABLA_CAMBIOS).update({ deshecho_at: new Date().toISOString() }).in("id", ids);
   if (mErr) console.error("[ultimos-cambios] marcar deshecho:", mErr.message);
@@ -178,17 +217,47 @@ export async function deshacerCambio(
 /** Minutos en que varios cambios a mano seguidos cuentan como UNO (una sola instantánea, la de antes del primero). */
 export const MINUTOS_DE_UN_CAMBIO_A_MANO = 10;
 
+/** Lo que hace falta de una fila para decidir si se junta con ella. */
+export interface ApunteReciente {
+  id: string;
+  owner_id?: string | null;
+  tipo: string;
+  created_at: string;
+  deshecho_at: string | null;
+  deshacer: unknown;
+}
+
+/**
+ * ¿Con qué apunte se junta un cambio a mano en `planId`? Con el ÚLTIMO apunte
+ * de esa temporada (de quien sea), y solo si ese último es un `a_mano` suyo,
+ * sin deshacer y de dentro de la ventana. Si entre medias hay otro apunte
+ * (una aplicación del grupo, un «Rellenar»…), el cambio a mano abre fila
+ * nueva: si se juntara con el de antes, deshacerlo se llevaría también lo
+ * que hizo el otro (M10). `recientes` va del más nuevo al más viejo.
+ */
+export function apunteAMano(recientes: ApunteReciente[], planId: string, dueno: string | null, desde: string): string | null {
+  const ultimo = recientes.find((r) => esDeshacerDeTemporada(r.deshacer) && r.deshacer.periodization_id === planId);
+  if (!ultimo) return null;
+  if (ultimo.tipo !== "a_mano" || ultimo.deshecho_at) return null;
+  if (new Date(ultimo.created_at).getTime() < new Date(desde).getTime()) return null;
+  // Solo un apunte SUYO junta los cambios: el super admin no se cuela en el de otro.
+  if (dueno && ultimo.owner_id && ultimo.owner_id !== dueno) return null;
+  return ultimo.id;
+}
+
 /**
  * Antes de un cambio A MANO en una sesión (crear, editar, mover, quitar):
- * busca su temporada y apunta el cambio. Varios cambios a mano seguidos en
+ * busca su temporada y apunta el cambio. Varios cambios a mano SEGUIDOS en
  * la misma temporada (menos de `MINUTOS_DE_UN_CAMBIO_A_MANO` desde el último
- * apunte a mano sin deshacer) son uno solo: arrastrar cinco sesiones no deja
- * cinco filas ni lee la temporada cinco veces. Nunca lanza.
+ * apunte, y que ese último sea el a mano) son uno solo: arrastrar cinco
+ * sesiones no deja cinco filas ni lee la temporada cinco veces. Cualquier
+ * otro apunte entre medias corta la racha (`apunteAMano`). Nunca lanza.
  */
 export async function apuntarCambioAMano(
   supabase: SupabaseLike,
   donde: { assignmentId: string } | { microcycleId: string },
   ahora = new Date(),
+  ownerId?: string | null,
 ): Promise<string | null> {
   try {
     if (!(await historialDisponible(supabase))) return null;
@@ -209,18 +278,21 @@ export async function apuntarCambioAMano(
     if (!planId) return null;
 
     const desde = new Date(ahora.getTime() - MINUTOS_DE_UN_CAMBIO_A_MANO * 60_000).toISOString();
-    const reciente = await supabase
+    // Los apuntes de la ventana de TODOS los dueños que la RLS deja ver (un
+    // entrenador, los suyos; el super admin, todos): el último de la temporada
+    // decide, sea de quien sea. Del más nuevo al más viejo; si el tope dejara
+    // fuera el último, no se encuentra y se abre fila nueva (lo seguro).
+    const recientes = await supabase
       .from(TABLA_CAMBIOS)
-      .select("id")
+      .select("id, owner_id, tipo, created_at, deshecho_at, deshacer")
       .eq("ambito", "periodizacion")
-      .eq("tipo", "a_mano")
-      .is("deshecho_at", null)
       .gte("created_at", desde)
-      .contains("deshacer", { periodization_id: planId })
-      .limit(1)
-      .maybeSingle();
-    const yaHay = (reciente.data as { id?: string } | null)?.id;
-    if (!reciente.error && yaHay) return yaHay;
+      .order("created_at", { ascending: false })
+      .limit(200);
+    if (!recientes.error) {
+      const yaHay = apunteAMano((recientes.data ?? []) as ApunteReciente[], planId, await duenoDe(supabase, ownerId), desde);
+      if (yaHay) return yaHay;
+    }
 
     return await apuntarAntesDe(supabase, { planId, tipo: "a_mano" });
   } catch (err) {

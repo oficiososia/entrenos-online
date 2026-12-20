@@ -24,7 +24,7 @@ import { z } from "zod";
 
 import { requireCoach } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
-import { apuntarCambio, marcarDeshechoPorToken } from "@/lib/ultimos-cambios/queries";
+import { apuntarCambio, deshacerUnaVez } from "@/lib/ultimos-cambios/queries";
 import { TIPO_DESCARTAR_DERIVADA, dondeEnLaBiblioteca } from "@/lib/library/ultimos-cambios";
 import { leerCeldaDerivable } from "@/lib/library/derivar/celda-queries";
 import { firmaEnLaCelda, rejillaDeNivel, type RejillaDerivadaVista } from "@/lib/library/rejilla-derivada";
@@ -95,7 +95,7 @@ export interface DescarteHecho {
 /** Veta en ese nivel la FORMA de una derivada: no vuelve a salir hasta que lo deshaga. */
 export async function descartarDerivada(
   input: z.input<typeof descartarSchema>,
-): Promise<ActionResult<DescarteHecho>> {
+): Promise<ActionResult<DescarteHecho & { /** Su fila en «Últimos cambios»: la reclama el «Deshacer». */ cambio_id: string | null }>> {
   const user = await requireCoach();
   const parsed = descartarSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Datos no válidos." };
@@ -120,7 +120,7 @@ export async function descartarDerivada(
   const hecho: DescarteHecho = { block_id: blockId, firma };
   // Lo descartado se recupera desde «Últimos cambios».
   const donde = dondeEnLaBiblioteca({ ...parsed.data, discipline_code: disciplina, level_n: parsed.data.nivel });
-  await apuntarCambio(supabase, {
+  const cambio_id = await apuntarCambio(supabase, {
     ambito: "biblioteca",
     tipo: TIPO_DESCARTAR_DERIVADA,
     que: `Descartado «${parsed.data.texto.slice(0, 120)}» en ${donde}`,
@@ -128,7 +128,7 @@ export async function descartarDerivada(
     deshacer: hecho,
   });
   revalidatePath("/library", "layout");
-  return { ok: true, data: hecho };
+  return { ok: true, data: { ...hecho, cambio_id } };
 }
 
 const deshacerDescarteSchema = z.object({
@@ -136,15 +136,15 @@ const deshacerDescarteSchema = z.object({
   firma: z.string().min(1).max(2000),
 });
 
-/** El «Deshacer» de descartar: la forma vuelve a salir. */
-export async function deshacerDescarte(token: DescarteHecho): Promise<ActionResult> {
-  await requireCoach();
+/** El «Deshacer» de descartar: la forma vuelve a salir. Con `cambioId` (toast y lista), una vez. */
+export async function deshacerDescarte(token: DescarteHecho, cambioId?: string | null): Promise<ActionResult> {
+  const user = await requireCoach();
   const parsed = deshacerDescarteSchema.safeParse(token);
-  if (!parsed.success) return { ok: false, error: "No se puede deshacer: falta lo que había antes." };
+  const c = z.string().uuid().nullish().safeParse(cambioId);
+  if (!parsed.success || !c.success) return { ok: false, error: "No se puede deshacer: falta lo que había antes." };
   const supabase = await createClient();
-  const r = await quitarVeto(supabase, parsed.data.block_id, parsed.data.firma);
-  if (!r.ok) return r;
-  await marcarDeshechoPorToken(supabase, TIPO_DESCARTAR_DERIVADA, token);
+  const r = await deshacerUnaVez(supabase, user.id, c.data, () => quitarVeto(supabase, parsed.data.block_id, parsed.data.firma));
+  if (!r.ok) return { ok: false, error: r.error };
   revalidatePath("/library", "layout");
   return { ok: true, data: undefined };
 }

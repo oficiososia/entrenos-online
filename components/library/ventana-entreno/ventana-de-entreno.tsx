@@ -284,13 +284,15 @@ export function VentanaDeEntreno({
         toast.error(r.error);
         return;
       }
-      const token = r.data;
+      const token = { block_id: r.data.block_id, firma: r.data.firma };
+      // Su fila en «Últimos cambios»: el deshacer la reclama (una sola vez).
+      const cambioId = r.data.cambio_id;
       toast.success("Descartada.", {
         duration: 15_000,
         action: {
           label: "Deshacer",
           onClick: () => {
-            void deshacerDescarte(token).then((d) => {
+            void deshacerDescarte(token, cambioId).then((d) => {
               if (!d.ok) toast.error(d.error);
               peticion.onGuardado?.();
             });
@@ -350,7 +352,7 @@ export function VentanaDeEntreno({
         action: {
           label: "Deshacer",
           onClick: () => {
-            void deshacerEscribirEntreno(hecho.deshacer).then((d) => {
+            void deshacerEscribirEntreno(hecho.deshacer, hecho.cambio_id).then((d) => {
               if (!d.ok) toast.error(d.error);
               else toast.success("Deshecho: el nivel está como antes.");
               peticion.onGuardado?.();

@@ -41,9 +41,9 @@ describe("el registro de un ámbito", () => {
     expect(botonDe(registro, { tipo: "escribir_entreno", deshecho: false, deshacer: null })).toBeNull();
     expect(botonDe(registro, { tipo: "otro", deshecho: false, deshacer: {} })).toBeNull();
   });
-  it("deshace con el token apuntado y se niega con lo ya deshecho", async () => {
-    expect(await deshacerConElRegistro(registro, { tipo: "escribir_entreno", deshecho: false, deshacer: { x: 1 } })).toEqual({ ok: true });
-    expect(deshacer).toHaveBeenCalledWith({ x: 1 });
-    expect((await deshacerConElRegistro(registro, { tipo: "escribir_entreno", deshecho: true, deshacer: {} })).ok).toBe(false);
+  it("deshace con el token apuntado y el id de su fila (para reclamarla); se niega con lo ya deshecho", async () => {
+    expect(await deshacerConElRegistro(registro, { id: "c-1", tipo: "escribir_entreno", deshecho: false, deshacer: { x: 1 } })).toEqual({ ok: true });
+    expect(deshacer).toHaveBeenCalledWith({ x: 1 }, "c-1");
+    expect((await deshacerConElRegistro(registro, { id: "c-2", tipo: "escribir_entreno", deshecho: true, deshacer: {} })).ok).toBe(false);
   });
 });

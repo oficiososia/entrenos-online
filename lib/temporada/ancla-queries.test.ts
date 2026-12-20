@@ -84,6 +84,18 @@ describe("leerAnclaDeLaTemporada", () => {
     expect(r.estado === "ok" && r.ancla.movida).toEqual({ semanas: 2, vista: null, error: expect.stringMatching(/No se pudo comprobar/) });
   });
 
+  it("un plan que recibe el del grupo no ofrece «Mover»: muévelo en el grupo (B4)", async () => {
+    const r = await leerAnclaDeLaTemporada(
+      falso({
+        periodizations: { data: [{ ...PLAN, group_plan_id: "pg" }], error: null },
+        mesocycles: { data: BLOQUES, error: null },
+        microcycles: { data: SEMANAS, error: null },
+      }),
+      { planId: "p1", athleteId: "a1", hoy: "2026-12-20" },
+    );
+    expect(r.estado === "ok" && r.ancla.movida).toEqual({ semanas: 2, vista: null, error: "Este plan viene del grupo: muévelo en el grupo." });
+  });
+
   it("sin ancla: nada que proponer, pero sí las A para elegir", async () => {
     const r = await leerAnclaDeLaTemporada(
       falso({ periodizations: { data: [{ ...PLAN, carrera_ancla_id: null, carrera_ancla_fecha: null }], error: null } }),

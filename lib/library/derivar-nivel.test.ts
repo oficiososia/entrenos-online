@@ -39,17 +39,19 @@ describe("carrera · Z4 · desarrollo_progresion · N10 (§4)", () => {
     // trabajo:descanso que él escribió se mantiene, así que donde sus escaleras
     // dejaban la `r=` fija ahora sale proporcional y la casilla es «nueva».
     [1, "menos_vol", "6x3’30Z4 r=1’45Z1", "nueva"],
-    [1, "menos_dens", "7x3’30Z4 r=1’45Z1", "nueva"],
-    [1, "mas_dens", "5x5’Z4 r=2’30Z1", "nueva"],
+    [1, "menos_dens", "6x4’Z4 r=2’30Z1", "nueva"],
+    [1, "mas_dens", "6x4’Z4 r=1’30Z1", "nueva"],
     [1, "mas_vol", "6x5’Z4 r=2’30Z1", "nueva"],
     [3, "menos_vol", "4x6’Z4 r=1’45Z1", "nueva"],
-    [3, "menos_dens", "5x6’Z4 r=1’45Z1", "nueva"],
-    [3, "mas_dens", "3x10’Z4 r=3’Z1", "N10·#4"],
+    [3, "menos_dens", "4x7’Z4 r=2’30Z1", "nueva"],
+    [3, "mas_dens", "4x7’Z4 r=1’30Z1", "nueva"],
     [3, "mas_vol", "4x8’Z4 r=2’30Z1", "nueva"],
     [8, "menos_vol", "2x23’ Z4 r=4’30 Z1", "nueva"],
-    [8, "menos_dens", "3x17’ Z4 r=3’30 Z1", "nueva"],
-    [8, "mas_dens", "2x25’ Z4 r=4’30 Z1", "nueva"],
+    [8, "menos_dens", "2x25’ Z4 r=6’15 Z1", "nueva"],
+    [8, "mas_dens", "2x25’ Z4 r=3’45 Z1", "nueva"],
     [8, "mas_vol", "2x30’ Z4 r=6’ Z1", "nueva"],
+    // La densidad, con el generador nuevo (su decisión del 20-dic): mismo
+    // volumen y el descanso ×1,25 / ×0,75; la diagonal vieja ya no entra.
   ];
   for (const [vi, col, texto, marca] of tabla) {
     it(`#${vi} ${col}: ${texto} (${marca})`, () => {
@@ -57,8 +59,10 @@ describe("carrera · Z4 · desarrollo_progresion · N10 (§4)", () => {
     });
   }
 
-  it("#3 +dens: concentrar `4x7’ r=2’` con el descanso al compás da `3x10’ r=3’`, que ES su #4", () => {
-    expect(casilla(filasCarrera, 3, "mas_dens")!.marca).toBe("N10·#4");
+  it("#3 +dens: primero el descanso (`r=2’ → 1’30`); juntar `4x7’` iría a `3x10’`… solo si cuadra el volumen", () => {
+    const f = filasCarrera.find((x) => x.variation_index === 3)!;
+    expect(f.derivadas.mas_dens[0]!.operador).toBe("menosRecup");
+    for (const d of [...f.derivadas.mas_dens, ...f.derivadas.menos_dens]) expect(d.texto).toMatch(/^4x7’|^2x14’|^8x3’30/);
   });
 
   it("#8 −vol no es `1x25’ r=5’` (n = 1 con recuperación, −50 %)", () => {
@@ -66,7 +70,7 @@ describe("carrera · Z4 · desarrollo_progresion · N10 (§4)", () => {
     expect(f.derivadas.menos_vol.map((d) => d.texto)).not.toContain("1x25’ Z4 r=5’ Z1");
   });
 
-  it("#8 +dens: concentrar llega a n = 1 y lo rechaza la ley; entra menosRecup", () => {
+  it("#8 +dens: juntar llegaría a n = 1 y no entra; manda menosRecup", () => {
     const f = filasCarrera.find((x) => x.variation_index === 8)!;
     expect(f.derivadas.mas_dens.map((d) => d.texto)).not.toContain("1x50’ Z4 r=5’ Z1");
     expect(f.derivadas.mas_dens[0]!.operador).toBe("menosRecup");

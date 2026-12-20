@@ -26,6 +26,7 @@ import { cn } from "@/lib/utils";
 import { formatShortDate } from "@/lib/periodization/utils";
 import type { CarreraDeLaTemporada } from "@/lib/temporada/mapa";
 import {
+  anclaDeLaPlantilla,
   bloquesDeLaPlantilla,
   bloquesDesplazados,
   inicioParaLaCarrera,
@@ -130,8 +131,8 @@ export function NuevaTemporada(props: NuevaTemporadaProps) {
         await anclar(r.data.id);
         irA(r.data.id);
       } else if (origen === "plantilla" && eleccion) {
-        const anchor = carrera ? { kind: "event_end" as const, date: carrera } : { kind: "start" as const, date: vista.inicio };
-        const r = await applyTemplateToAthlete(eleccion, { athleteId: props.dueno.id, anchor });
+        // El mismo lunes de la vista previa, haya carrera o no (ver `anclaDeLaPlantilla`).
+        const r = await applyTemplateToAthlete(eleccion, { athleteId: props.dueno.id, anchor: anclaDeLaPlantilla(vista.inicio) });
         if (!r.ok) return void toast.error(r.error);
         if (r.data.partesNoCopiadas.length > 0) toast.warning(`Creada, pero no se copió: ${r.data.partesNoCopiadas.map((p) => p.parte).join(", ")}`);
         else toast.success("Temporada creada");

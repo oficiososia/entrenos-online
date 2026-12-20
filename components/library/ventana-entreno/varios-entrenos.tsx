@@ -96,12 +96,14 @@ export function VariosEntrenos({
       }
       const n = r.data!.escritos.length;
       const token = r.data!.deshacer;
+      // Su fila en «Últimos cambios»: deshacer la reclama, y un segundo clic no deshace dos veces.
+      const cambioId = r.data!.cambio_id;
       toast.success(`Guardados ${n} entreno${n === 1 ? "" : "s"}.`, {
         duration: 20_000,
         action: {
           label: "Deshacer",
           onClick: () => {
-            void deshacerEscribirVarios(token).then((d) => {
+            void deshacerEscribirVarios(token, cambioId).then((d) => {
               if (!d.ok) toast.error(d.error);
               else toast.success("Deshecho: el lote entero.");
               onGuardado();

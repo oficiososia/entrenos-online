@@ -5,6 +5,8 @@
  * 18, fase 10). Actions FINAS: autentican (`requireCoach`), validan el borde
  * con zod y delegan en `lib/temporada/ultimos-cambios-queries.ts`; la RLS
  * decide de quién es la temporada (y `temporadaVisible` lo comprueba antes).
+ * Leer y deshacer van SIEMPRE con el `user.id` de la sesión: la cuenta super
+ * admin ve todas las filas por RLS y sin él tocaría las de otros.
  *
  * `apuntarCambioDeTemporada` se llama desde el cliente JUSTO ANTES de una
  * escritura (Next despacha las server actions de un cliente de una en una:
@@ -48,21 +50,21 @@ export async function apuntarCambioDeTemporada(input: {
 
 /** Los cambios de la temporada de los últimos 7 días. */
 export async function listarCambiosDeTemporada(planId: string): Promise<LecturaDeCambios> {
-  await requireCoach();
+  const user = await requireCoach();
   const p = UUID.safeParse(planId);
   if (!p.success) return { ok: false, error: "Temporada no válida." };
   const supabase = await createClient();
   if (!(await temporadaVisible(supabase, p.data))) return { ok: false, error: "No encuentro esa temporada." };
-  return listarCambios(supabase, p.data);
+  return listarCambios(supabase, p.data, new Date(), user.id);
 }
 
 /** Deshace un cambio (y los posteriores de su temporada). */
 export async function deshacerCambioDeTemporada(cambioId: string): Promise<{ ok: true; deshechos: number; conservadas: number } | { ok: false; error: string }> {
-  await requireCoach();
+  const user = await requireCoach();
   const p = UUID.safeParse(cambioId);
   if (!p.success) return { ok: false, error: "No encuentro ese cambio." };
   const supabase = await createClient();
-  const r = await deshacerCambio(supabase, p.data);
+  const r = await deshacerCambio(supabase, p.data, user.id);
   if (!r.ok) return r;
   revalidatePath("/temporada/atleta/[id]", "page");
   revalidatePath("/athletes/[id]/temporada", "page");

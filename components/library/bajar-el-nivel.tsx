@@ -132,13 +132,15 @@ function Bajada({
       }
       const escritos = (r.data.deshacer?.pasos ?? []).reduce((n, p) => n + p.escritos.length, 0);
       const token = r.data.deshacer;
+      // Su fila en «Últimos cambios»: deshacer la reclama, y un segundo clic no deshace dos veces.
+      const cambioId = r.cambio_id ?? null;
       toast.success(`Escrito en ${escritos} sitio${escritos === 1 ? "" : "s"}.`, {
         duration: 20_000,
         action: token
           ? {
               label: "Deshacer",
               onClick: () => {
-                void deshacerNivelEnDiezAccion(token).then((d) => {
+                void deshacerNivelEnDiezAccion(token, cambioId).then((d) => {
                   if (!d.ok) toast.error(d.error);
                   else toast.success("Deshecho.");
                   onCambio?.();

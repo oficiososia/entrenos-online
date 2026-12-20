@@ -78,6 +78,8 @@ interface Fixture {
   deletes: Array<{ table: string; val: unknown }>;
   failSegmentInsertOnCall: number | null;
   blockIdForWorkout: number | null;
+  /** El INSERT de la pieza devuelve este error (p. ej. 23505 por la firma). */
+  sessionInsertError?: { code: string; message: string } | null;
 }
 
 function emptyFixture(): Fixture {
@@ -104,6 +106,7 @@ function makeSupabase(fx: Fixture) {
     const exec = async () => {
       if (pendingInsert !== null) {
         if (table === "workout_sessions") {
+          if (fx.sessionInsertError) return { data: null, error: fx.sessionInsertError };
           const id = fx.sessionIds[sessionInsertCount] ?? `s-${sessionInsertCount + 1}`;
           sessionInsertCount += 1;
           fx.inserts.push({ table, values: pendingInsert });
@@ -154,6 +157,9 @@ function makeSupabase(fx: Fixture) {
 
     const api = {
       select: () => api,
+      // `buscarPiezaPorFirma` (piezas compartidas): filtro `or` y `limit`, sin efecto aquí.
+      or: () => api,
+      limit: () => api,
       eq(col: string, val: unknown) {
         filters.push({ col, val });
         return api;
@@ -631,5 +637,26 @@ describe("saveWarmupsToLibrary — una pieza de VARIAS partes", () => {
     );
     expect(res.ok).toBe(false);
     expect(fixture.inserts).toHaveLength(0);
+  });
+});
+
+describe("saveWarmupsToLibrary — piezas compartidas por firma", () => {
+  it("si la firma choca (23505: la misma forma en otro deporte), lo dice claro y no guarda", async () => {
+    fixture.sessionInsertError = {
+      code: "23505",
+      message: 'duplicate key value violates unique constraint "workout_sessions_firma_por_dueno"',
+    };
+    const res = await saveWarmupsToLibrary(inputPorTiempo("carrera", { reusar_por_firma: true }));
+    expect(res.ok).toBe(false);
+    if (res.ok) return;
+    expect(res.error).toMatch(/misma forma que una pieza que ya tienes en otro deporte/);
+    expect(res.error).toMatch(/20261221100000_piezas_firma_por_disciplina/);
+    expect(segmentos()).toHaveLength(0);
+  });
+
+  it("otro fallo del INSERT sigue con el mensaje de siempre", async () => {
+    fixture.sessionInsertError = { code: "08006", message: "connection failure" };
+    const res = await saveWarmupsToLibrary(inputPorTiempo("carrera", { reusar_por_firma: true }));
+    expect(res).toEqual({ ok: false, error: "No se ha podido guardar la pieza en la biblioteca." });
   });
 });

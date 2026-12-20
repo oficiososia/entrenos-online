@@ -13,12 +13,14 @@
  *
  * Las semanas protegidas salen de `fn_protected_microcycle_ids` (la misma
  * guarda que el orquestador): si no se puede leer, no se propone mover
- * (fail-closed). Lo usan la Temporada del atleta (vía
+ * (fail-closed). Un plan que recibe el del grupo (`group_plan_id`) no ofrece
+ * «Mover»: lo desharía el siguiente «Aplicar» del grupo. Lo usan la Temporada del atleta (vía
  * `components/temporada/ancla-de-la-temporada.tsx`), la Nueva temporada y
  * `ancla-mover.ts`. Cliente estructural; lo prueba `ancla-queries.test.ts`.
  */
 
 import { leerObjetivosEfectivos } from "@/lib/carreras/leer-carreras";
+import { lunesDe } from "@/lib/periodization/mapa-temporada/temporada";
 import {
   afinamientosQueOfrecer,
   carrerasAElegibles,
@@ -126,6 +128,25 @@ export async function leerPlanAnclado(
   };
 }
 
+export const MENSAJE_PLAN_DEL_GRUPO = "Este plan viene del grupo: muévelo en el grupo.";
+
+/**
+ * ¿Recibe este plan el plan de un grupo (`periodizations.group_plan_id`)? Sus
+ * semanas y sesiones las vuelve a poner cada «Aplicar» del grupo (casa por
+ * hueco y fecha, `lib/grupos/aplicar-plan.ts`): moverlas aquí lo deshace la
+ * siguiente aplicación. Sin la columna (base anterior al plan del grupo) no
+ * hay plan del grupo: `false`. Cualquier otro fallo, `null` (no se mueve).
+ */
+export async function vieneDelGrupo(supabase: ClienteDelAncla, planId: string): Promise<boolean | null> {
+  try {
+    const { data, error } = await supabase.from("periodizations").select("group_plan_id").eq("id", planId).maybeSingle();
+    if (error) return error.code === "42703" || error.code === "PGRST204" ? false : null;
+    return !!(data as { group_plan_id?: string | null } | null)?.group_plan_id;
+  } catch {
+    return null;
+  }
+}
+
 /** La fecha de hoy de la carrera anclada: la de su participación; si no, la de la carrera. */
 export async function fechaActualDeLaCarrera(
   supabase: ClienteDelAncla,
@@ -176,6 +197,26 @@ export async function semanasConSesiones(supabase: ClienteDelAncla, ids: readonl
   return out;
 }
 
+/**
+ * Las fechas de las sesiones planificadas de esas semanas, por semana. null =
+ * no se pudo saber.
+ */
+export async function fechasDeLasSesiones(supabase: ClienteDelAncla, ids: readonly string[]): Promise<Map<string, string[]> | null> {
+  const out = new Map<string, string[]>();
+  for (let i = 0; i < ids.length; i += TANDA) {
+    const { data, error } = await supabase
+      .from("workout_assignments")
+      .select("microcycle_id, scheduled_date")
+      .in("microcycle_id", ids.slice(i, i + TANDA))
+      .eq("status", "planned");
+    if (error) return null;
+    for (const f of (data ?? []) as Array<{ microcycle_id: string; scheduled_date: string }>) {
+      out.set(f.microcycle_id, [...(out.get(f.microcycle_id) ?? []), f.scheduled_date]);
+    }
+  }
+  return out;
+}
+
 export interface LoQueSeMueve {
   bloques: BloqueParaMover[];
   semanas: SemanaDelBloque[];
@@ -221,7 +262,20 @@ export async function leerLoQueSeMueve(
     base.alPasado.map((s) => s.id),
   );
   if (!conSesiones) return { ok: false, error: "No se pudo comprobar qué semanas tienen sesiones." };
-  const plan = planDeMover({ semanas: args.semanas, bloques, semanasDelPlan: semanas, protegidas, conSesiones, plan: args.plan, hoy: args.hoy });
+  // Hacia atrás, las que caen en la semana en curso: que ninguna sesión quede en un día ya pasado.
+  const enCurso = base.mover.filter((m) => m.a === lunesDe(args.hoy)).map((m) => m.id);
+  const fechasDeSesiones = await fechasDeLasSesiones(supabase, enCurso);
+  if (!fechasDeSesiones) return { ok: false, error: "No se pudieron leer las sesiones de las semanas que se mueven." };
+  const plan = planDeMover({
+    semanas: args.semanas,
+    bloques,
+    semanasDelPlan: semanas,
+    protegidas,
+    conSesiones,
+    fechasDeSesiones,
+    plan: args.plan,
+    hoy: args.hoy,
+  });
   return { ok: true, data: { bloques, semanas, plan } };
 }
 
@@ -267,8 +321,14 @@ export async function leerAnclaDeLaTemporada(
         ancla = { carreraId: plan.carreraAnclaId, nombre: actual.nombre, fechaAnclada: plan.carreraAnclaFecha, fechaActual: actual.fecha };
         const semanas = semanasQueSeMovio(plan.carreraAnclaFecha, actual.fecha);
         if (semanas !== 0) {
-          const r = await leerLoQueSeMueve(supabase, { planId: plan.id, plan: { inicio: plan.inicio, fin: plan.fin }, semanas, hoy: args.hoy });
-          movida = r.ok ? { semanas, vista: r.data.plan, error: null } : { semanas, vista: null, error: r.error };
+          // Un plan que viene del grupo no se mueve aquí (sin vista previa no hay «Mover»).
+          const delGrupo = await vieneDelGrupo(supabase, plan.id);
+          if (delGrupo !== false) {
+            movida = { semanas, vista: null, error: delGrupo ? MENSAJE_PLAN_DEL_GRUPO : "No se pudo comprobar si el plan viene del grupo." };
+          } else {
+            const r = await leerLoQueSeMueve(supabase, { planId: plan.id, plan: { inicio: plan.inicio, fin: plan.fin }, semanas, hoy: args.hoy });
+            movida = r.ok ? { semanas, vista: r.data.plan, error: null } : { semanas, vista: null, error: r.error };
+          }
         }
       }
     }
