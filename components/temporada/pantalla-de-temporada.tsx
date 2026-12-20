@@ -13,10 +13,16 @@
  */
 
 import type * as React from "react";
+import { Transicion } from "@/components/ui/transicion";
 import Link from "next/link";
-import { ArrowLeft, ChevronDown } from "lucide-react";
+import { ChevronDown, ChevronLeft } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import {
+  CabeceraDeMarca,
+  claseBotonTextoDeCabecera,
+  clasePastillaMeta,
+} from "@/components/layout/cabecera-de-marca";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { CsvExportButton, ZwoExportButton } from "@/components/export/export-buttons";
 import { MapaDeLaTemporada } from "./mapa-de-la-temporada";
@@ -53,37 +59,44 @@ export function PantallaDeTemporada({
   /** El cuerpo de la semana abierta (o el estado vacío). */
   semana: React.ReactNode;
 }) {
+  // Cuántas carreras caen en la temporada: la pastilla Meta de la cabecera.
+  const carreras = mapa ? mapa.columnas.reduce((n, c) => n + c.carreras.length, 0) : 0;
   return (
     <div className="mx-auto flex w-full min-w-0 max-w-screen-2xl flex-col gap-3.5 px-4 py-4 sm:px-6">
-      <header className="flex flex-wrap items-center gap-3">
-        <div className="flex min-w-0 flex-col gap-0.5">
+      <CabeceraDeMarca
+        comoH1
+        idTitulo="titulo-de-temporada"
+        titulo={<span className="block truncate">{titulo}</span>}
+        antes={
           <Link
             href={RUTA_TEMPORADA_DEL_EQUIPO}
-            className="inline-flex items-center gap-1 self-start text-sm text-muted-foreground hover:text-foreground pointer-coarse:min-h-11 foco"
+            className="-ml-1 inline-flex min-h-9 items-center gap-0.5 self-start font-semibold text-white hover:underline pointer-coarse:min-h-11 focus-visible:outline-2 focus-visible:outline-white"
           >
-            <ArrowLeft className="size-3.5" aria-hidden="true" />
+            <ChevronLeft className="size-5" aria-hidden="true" />
             Temporada del equipo
           </Link>
-          <h1 className="truncate text-2xl font-semibold tracking-tight">{titulo}</h1>
-        </div>
-        <div className="ml-auto flex flex-wrap items-center gap-2">
-          {acciones}
-          <Button variant="outline" className="min-h-11" render={<Link href={fichaHref} />}>
-            Ficha
-          </Button>
-          {editarBloquesHref ? (
-            <Button variant="outline" className="min-h-11" render={<Link href={editarBloquesHref} />}>
-              Editar bloques
-            </Button>
-          ) : null}
-          {periodizationId ? (
-            <Popover>
-              <PopoverTrigger
-                className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-border bg-background px-3.5 text-sm font-medium hover:bg-muted foco"
-              >
-                Exportar
-                <ChevronDown className="size-3.5" aria-hidden="true" />
-              </PopoverTrigger>
+        }
+        acciones={
+          <>
+            {carreras > 0 ? (
+              <span className={clasePastillaMeta}>
+                {carreras} {carreras === 1 ? "carrera" : "carreras"}
+              </span>
+            ) : null}
+            <Link href={fichaHref} className={claseBotonTextoDeCabecera}>
+              Ficha
+            </Link>
+            {editarBloquesHref ? (
+              <Link href={editarBloquesHref} className={claseBotonTextoDeCabecera}>
+                Editar bloques
+              </Link>
+            ) : null}
+            {periodizationId ? (
+              <Popover>
+                <PopoverTrigger className={claseBotonTextoDeCabecera}>
+                  Exportar
+                  <ChevronDown className="size-4" aria-hidden="true" />
+                </PopoverTrigger>
               <PopoverContent align="end" className="flex w-56 flex-col gap-1 p-2">
                 <ZwoExportButton
                   type="periodization"
@@ -102,13 +115,18 @@ export function PantallaDeTemporada({
                   className="min-h-11 justify-start"
                 />
               </PopoverContent>
-            </Popover>
-          ) : null}
-        </div>
-      </header>
+              </Popover>
+            ) : null}
+          </>
+        }
+      />
+
+      {acciones ? (
+        <div className="flex flex-wrap items-center gap-2 rounded-xl bg-card px-4 py-1 shadow-tarjeta">{acciones}</div>
+      ) : null}
 
       {avisos && avisos.length > 0 ? (
-        <ul role="status" className="flex flex-col gap-1 rounded-lg border border-amber-500/40 bg-amber-500/5 px-3 py-2 text-sm">
+        <ul role="status" className="flex flex-col gap-1 rounded-xl bg-aviso-tinte px-4 py-2.5 text-sm text-aviso">
           {avisos.map((a) => (
             <li key={a}>{a}</li>
           ))}
@@ -117,7 +135,17 @@ export function PantallaDeTemporada({
 
       {arriba}
       {mapa ? <MapaDeLaTemporada {...mapa} /> : null}
-      {semana}
+      {/* La semana abierta funde al cambiar de semana (clase `fundido`). */}
+      <Transicion
+        key={mapa?.abierta ?? "sin-semana"}
+        name="temporada-semana"
+        share="fundido"
+        enter="fundido"
+        exit="fundido"
+        default="none"
+      >
+        <div className="flex min-w-0 flex-col">{semana}</div>
+      </Transicion>
     </div>
   );
 }
@@ -125,7 +153,7 @@ export function PantallaDeTemporada({
 /** El error de lectura, con qué hacer. */
 export function ErrorDeTemporada({ mensaje }: { mensaje: string }) {
   return (
-    <div role="alert" className="rounded-lg border border-destructive/40 bg-destructive/5 px-4 py-3 text-sm">
+    <div role="alert" className="rounded-xl bg-card px-4 py-3 text-sm shadow-tarjeta">
       <p className="font-medium text-destructive">No se pudo leer la temporada</p>
       <p className="mt-1 text-muted-foreground">Recarga la página para reintentar. ({mensaje})</p>
     </div>
@@ -135,7 +163,7 @@ export function ErrorDeTemporada({ mensaje }: { mensaje: string }) {
 /** Sin temporada: lleva al borrador de siempre (hasta la fase 7, «Nueva temporada»). */
 export function SinTemporada({ crearHref }: { crearHref: string }) {
   return (
-    <section className="flex flex-col items-start gap-3 rounded-2xl border border-dashed border-border bg-card px-5 py-6">
+    <section className="flex flex-col items-start gap-3 rounded-xl bg-card px-5 py-6 shadow-tarjeta">
       <p className="text-sm font-medium">Todavía no tiene temporada.</p>
       <Button className="min-h-11" render={<Link href={crearHref} />}>
         Crear temporada

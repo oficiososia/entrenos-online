@@ -81,8 +81,8 @@ function VerdictHeader({ result }: { result: ExpertReviewResult }) {
   if (result.verdict === "ok") {
     return (
       <div className="flex items-center gap-2 rounded-md border border-discipline-natacion/30 bg-discipline-natacion/10 px-3 py-2">
-        <ShieldCheck aria-hidden className="size-4 shrink-0 text-discipline-natacion" />
-        <span className="text-sm font-medium text-discipline-natacion">
+        <ShieldCheck aria-hidden className="size-4 shrink-0 text-discipline-natacion-ink" />
+        <span className="text-sm font-medium text-discipline-natacion-ink">
           Sin problemas — puntuación media {result.overall.toFixed(1)}/10.
         </span>
       </div>

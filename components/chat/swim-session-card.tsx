@@ -282,13 +282,13 @@ function SaveBlockButton({ block }: { block: SwimBlockSaveData }) {
     return savedBlockId != null ? (
       <a
         href={`/library/blocks/${savedBlockId}`}
-        className="touch-target inline-flex items-center gap-1.5 text-[11px] font-medium text-discipline-natacion hover:underline"
+        className="touch-target inline-flex items-center gap-1.5 text-[11px] font-medium text-discipline-natacion-ink hover:underline"
       >
         <Check aria-hidden className="size-3.5" />
         {label} — ver pieza
       </a>
     ) : (
-      <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-discipline-natacion">
+      <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-discipline-natacion-ink">
         <Check aria-hidden className="size-3.5" />
         {label}
       </span>
@@ -457,13 +457,13 @@ function SaveSessionButton({ data }: { data: SwimSessionCardData }) {
     return saved ? (
       <a
         href={savedSessionHref(saved.id)}
-        className="touch-target inline-flex items-center gap-1.5 text-[11px] font-medium text-discipline-natacion hover:underline"
+        className="touch-target inline-flex items-center gap-1.5 text-[11px] font-medium text-discipline-natacion-ink hover:underline"
       >
         <Check aria-hidden className="size-3.5" />
         Guardada en {SESSION_DESTINATION_LABEL} — ver sesión
       </a>
     ) : (
-      <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-discipline-natacion">
+      <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-discipline-natacion-ink">
         <Check aria-hidden className="size-3.5" />
         Guardada en {SESSION_DESTINATION_LABEL}
       </span>
@@ -542,7 +542,7 @@ function ApplyVariationButtons({ target }: { target: SwimApplyTargetData }) {
     return (
       <a
         href={`/library/blocks/${savedBlockId}`}
-        className="touch-target inline-flex items-center gap-1.5 text-[11px] font-medium text-discipline-natacion hover:underline"
+        className="touch-target inline-flex items-center gap-1.5 text-[11px] font-medium text-discipline-natacion-ink hover:underline"
       >
         <Check aria-hidden className="size-3.5" />
         {savedMode === "replace" ? "Original reemplazado" : "Variación guardada"} — ver pieza

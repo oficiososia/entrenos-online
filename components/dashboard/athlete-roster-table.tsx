@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { Transicion } from "@/components/ui/transicion";
 import Link from "next/link";
 import {
   ArrowUpDown,
@@ -475,9 +476,12 @@ export function AthleteRosterTable({
                       <AvatarFallback>{initials(row.name)}</AvatarFallback>
                     </Avatar>
                     <span className="flex min-w-0 flex-col">
-                      <span className="font-medium text-foreground">
-                        {row.name}
-                      </span>
+                      {/* El nombre VIAJA a la cabecera de su ficha (mismo nombre en `athletes/[id]/layout.tsx`). */}
+                      <Transicion name={`atleta-${row.id}`} share="viaje" default="none">
+                        <span className="self-start font-medium text-foreground">
+                          {row.name}
+                        </span>
+                      </Transicion>
                       {/* «Próximo A» bajo el nombre y no en su columna: la tabla
                           no cabía en el iPad vertical (QA ENT-05). */}
                       {row.nextAEvent ? (

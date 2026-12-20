@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { createClient } from "@/lib/supabase/server";
 import { getCurrentUser, requireCoachPage } from "@/lib/auth";
 import { Skeleton } from "@/components/ui/skeleton";
+import { CabeceraDeMarca } from "@/components/layout/cabecera-de-marca";
 import {
   Table,
   TableBody,
@@ -187,9 +188,7 @@ async function StatsAndGreeting({
     console.error("[StatsAndGreeting]", err);
     return (
       <div className="flex flex-col gap-3">
-        <h1 className="text-[28px] font-bold tracking-[-0.025em] text-foreground">
-          {formatLongDate(new Date())}
-        </h1>
+        <CabeceraDeMarca comoH1 titulo={formatLongDate(new Date())} />
         <DashboardSectionErrorBanner label="tu resumen (atletas y periodizaciones)" />
       </div>
     );
@@ -202,12 +201,11 @@ async function StatsAndGreeting({
         periodizationsCount={totalPeriodizations}
         hiddenTestAthletes={testAthletes}
       />
-      <div className="flex flex-col gap-1">
-        <h1 className="text-[28px] font-bold tracking-[-0.025em] text-foreground">
-          {formatLongDate(new Date())}
-        </h1>
-        {totalAthletes === 0 ? null : (
-          <p className="text-sm text-muted-foreground">
+      <CabeceraDeMarca
+        comoH1
+        titulo={formatLongDate(new Date())}
+        detalle={totalAthletes === 0 ? null : (
+          <p className="m-0 text-[15px] text-white">
             {[
                 plural(totalAthletes, "atleta", "atletas"),
                 plural(
@@ -219,7 +217,7 @@ async function StatsAndGreeting({
             ].join(" · ")}
           </p>
         )}
-      </div>
+      />
     </>
   );
 }
@@ -600,7 +598,7 @@ export default async function DashboardPage({
   const includeTest = await leerIncluirAtletasDePrueba(await searchParams);
 
   return (
-    <div className="mx-auto flex w-full max-w-screen-2xl flex-col gap-8 px-6 py-6">
+    <div className="mx-auto flex w-full max-w-screen-2xl flex-col gap-6 px-4 py-4 sm:px-6">
       <Suspense fallback={<StatsSkeleton />}>
         <StatsAndGreeting userId={user.id} includeTest={includeTest} />
       </Suspense>

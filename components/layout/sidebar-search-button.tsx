@@ -43,11 +43,11 @@ export function SidebarSearchButton({ onOpen, soloIcono, className }: SidebarSea
       }}
       aria-label={`Buscar (${shortcutLabel})`}
       className={cn(
-        "group flex min-h-11 min-w-11 items-center gap-2 rounded-md text-sm text-muted-foreground transition-colors",
-        "hover:bg-muted hover:text-foreground foco",
+        "group flex min-h-11 min-w-11 items-center gap-2 rounded-[10px] text-[15px] text-sidebar-tenue transition-colors",
+        "hover:bg-sidebar-accent hover:text-foreground foco",
         soloIcono
           ? "justify-center"
-          : "w-full border border-input bg-background px-3 text-left riel:justify-center riel:border-transparent riel:bg-transparent riel:px-0",
+          : "w-full bg-sidebar-campo px-3 text-left riel:justify-center riel:bg-transparent riel:px-0",
         className,
       )}
     >
@@ -55,7 +55,7 @@ export function SidebarSearchButton({ onOpen, soloIcono, className }: SidebarSea
       {soloIcono ? null : (
         <>
           <span className="flex-1 truncate riel:sr-only">Buscar…</span>
-          <kbd className="pointer-events-none inline-flex h-5 select-none items-center rounded border border-border bg-muted px-1.5 font-mono text-xs font-medium text-muted-foreground riel:hidden">
+          <kbd className="pointer-events-none inline-flex h-5 select-none items-center px-0.5 font-sans text-[13px] text-sidebar-tenue riel:hidden">
             {shortcutLabel}
           </kbd>
         </>

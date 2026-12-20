@@ -63,7 +63,7 @@ export function RosterSectionClient({
           unreadByAthlete={unreadByAthlete}
         />
       )}
-      <section>
+      <section className="rounded-xl bg-card px-4 py-4 shadow-tarjeta">
         <div>
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-xl font-bold tracking-[-0.015em] text-foreground">

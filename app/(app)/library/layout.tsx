@@ -4,6 +4,7 @@ import { getLibraryWorkspaceData } from "@/lib/ai/library-conversation";
 import { LibraryWorkspace } from "@/components/library/library-workspace";
 import { LibraryTopbar } from "@/components/library/library-topbar";
 import { EscribirEntrenoProvider } from "@/components/library/escribir-entreno-context";
+import { AvanceProvider } from "@/components/library/avance-de-la-biblioteca";
 
 export default async function LibraryLayout({
   children,
@@ -17,6 +18,7 @@ export default async function LibraryLayout({
     // EL PANEL «ESCRIBIR UN ENTRENO» envuelve la barra (+ Nuevo), las
     // pantallas y el copiloto: los cuatro lo abren. Ver su contexto.
     <EscribirEntrenoProvider>
+      <AvanceProvider>
       <div className="h-[calc(100svh-var(--mobile-bar-height))] flex flex-col">
         {/* useSearchParams en LibraryTopbar requiere Suspense */}
         <React.Suspense fallback={null}>
@@ -33,6 +35,7 @@ export default async function LibraryLayout({
           </LibraryWorkspace>
         </div>
       </div>
+      </AvanceProvider>
     </EscribirEntrenoProvider>
   );
 }

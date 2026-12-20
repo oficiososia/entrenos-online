@@ -13,11 +13,19 @@ import {
   Activity,
   Shuffle,
   History,
+  Table2,
+  LayoutGrid,
 } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 import type { SidebarTipo, SidebarDisc } from "@/lib/library/types";
 import { LibraryNewCta } from "@/components/library/library-new-cta";
+import { useAvanceDeLaBiblioteca } from "@/components/library/avance-de-la-biblioteca";
+import {
+  CabeceraDeMarca,
+  CifraDeCabecera,
+  claseBotonDeCabecera,
+} from "@/components/layout/cabecera-de-marca";
 
 /* -------------------------------------------------------------------------- */
 /* Configuración estática                                                      */
@@ -62,7 +70,13 @@ const DISC_PILLS: DiscPill[] = [
 /* -------------------------------------------------------------------------- */
 
 /**
- * Barra horizontal superior de la biblioteca.
+ * Barra superior de la biblioteca. Rediseño iPhone (20-dic-2026): arriba la
+ * CABECERA DE MARCA (título, el avance que publica el mapa, «Últimos cambios»
+ * y «Ver hoja completa» como iconos y la única acción principal, Nuevo);
+ * debajo el deporte como control segmentado y el tipo de pieza como chips.
+ * Los destinos de cada enlace son los de siempre.
+ *
+ * Antes (barra horizontal):
  * – Lado izquierdo: pestañas de tipo (Bloques / Calentamientos / Vueltas a la
  *   calma / Sesiones / Transiciones).
  * – Centro: separador + pills de disciplina (Natación / Bici / Carrera).
@@ -73,111 +87,150 @@ const DISC_PILLS: DiscPill[] = [
  */
 export function LibraryTopbar() {
   const params = useSearchParams();
+  const avance = useAvanceDeLaBiblioteca();
 
   const typeActual = (params.get("type") ?? "block") as SidebarTipo;
   const discActual = (params.get("disc") ?? "natacion") as SidebarDisc;
+  const vistaHoja = params.get("vista") === "hoja";
+
+  // «Últimos cambios» es un TIPO más (fase 7), pero se pinta como icono en la
+  // cabecera: los chips son para el tipo de pieza.
+  const chips = TYPE_TABS.filter((t) => t.type !== "cambios");
+  const enCambios = typeActual === "cambios";
 
   return (
-    <div
-      className={cn(
-        "flex min-w-0 flex-wrap items-center gap-2 border-b bg-background px-3 py-2",
-      )}
-      role="navigation"
-      aria-label="Filtros de biblioteca"
-    >
-      {/* ── Pestañas de tipo ──
-          Gimnasio no tiene bloques/calentamientos/cooldowns/sesiones/
-          transiciones — su "catálogo" son los 39 ejercicios, una superficie
-          propia (ver GimnasioLibraryPanel en la página). Se oculta la fila
-          entera en vez de dejarla enseñando pestañas que no significan nada
-          para esa disciplina — mismo criterio que ya usa esta barra para
-          ocultar las pills de disciplina en type=transition, justo abajo. */}
-      {discActual !== "gimnasio" ? (
-        <>
-          {TYPE_TABS.map(({ type, label, icon: Icon }) => {
-            const isActive = typeActual === type;
-            return (
+    <div className="flex shrink-0 flex-col gap-3 px-4 pt-4 sm:px-6">
+      <CabeceraDeMarca
+        compacta
+        titulo="Biblioteca"
+        cifras={
+          avance && typeActual === "block" ? (
+            <>
+              <CifraDeCabecera
+                valor={avance.bloques}
+                texto={`de ${avance.bloquesTotal} bloques`}
+                avance={avance.bloquesTotal ? avance.bloques / avance.bloquesTotal : 0}
+                etiqueta={`${avance.bloques} de ${avance.bloquesTotal} bloques`}
+              />
+              <CifraDeCabecera
+                valor={avance.niveles}
+                texto={`de ${avance.nivelesTotal} niveles`}
+                avance={avance.nivelesTotal ? avance.niveles / avance.nivelesTotal : 0}
+                colorBarra="var(--marca-meta-sobre-oscuro)"
+                etiqueta={`${avance.niveles} de ${avance.nivelesTotal} niveles`}
+              />
+            </>
+          ) : null
+        }
+        acciones={
+          <>
+            {discActual !== "gimnasio" ? (
               <Link
-                key={type}
-                href={`/library?type=${type}&disc=${discActual}`}
+                href={`/library?type=cambios&disc=${discActual}`}
                 replace
                 scroll={false}
-                aria-current={isActive ? "page" : undefined}
-                className={cn(
-                  "flex items-center gap-1.5 border-b-2 px-1 pb-2 pt-1 text-sm font-medium transition-colors duration-100",
-                  // iPad: la pestaña mide 44 de alto de verdad (el hueco entre filas
-                  // del `flex-wrap` es de 8 px y un área invisible se solaparía).
-                  "pointer-coarse:min-h-11 pointer-coarse:px-2 pointer-coarse:py-0",
-                  "focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring",
-                  isActive
-                    ? "border-primary text-primary"
-                    : "border-transparent text-muted-foreground hover:text-foreground",
-                )}
+                aria-label="Últimos cambios"
+                title="Últimos cambios"
+                aria-current={enCambios ? "page" : undefined}
+                className={cn(claseBotonDeCabecera, enCambios && "bg-white text-[#0b6b64] hover:bg-white")}
               >
-                <Icon className="size-4 shrink-0" aria-hidden="true" />
-                <span>{label}</span>
+                <History className="size-5" aria-hidden="true" />
               </Link>
-            );
-          })}
-        </>
-      ) : null}
-
-      {/* ── Pills de disciplina ──
-          Una transición combina dos disciplinas (bici→carrera, nado→carrera…):
-          el filtro mono-disciplina no aplica, así que se oculta entero junto
-          con el separador (docs/specs/biblioteca-transiciones/design.md §5).
-          Se mantienen visibles con disc=gimnasio a propósito: son la única
-          forma de VOLVER a una disciplina de escalera desde Gimnasio, ahora
-          que la fila de pestañas de tipo se oculta para esa disciplina. */}
-      {typeActual !== "transition" && typeActual !== "cambios" ? (
-        <>
-          <div className="h-4 w-px shrink-0 bg-border" aria-hidden="true" />
-          {DISC_PILLS.map(({ code, label, icon: Icon }) => {
-            const isActive = discActual === code;
-            return (
+            ) : null}
+            {typeActual === "block" && discActual !== "gimnasio" ? (
               <Link
-                key={code}
-                href={`/library?type=${typeActual}&disc=${code}`}
-                replace
-                scroll={false}
-                aria-current={isActive ? "page" : undefined}
-                className={cn(
-                  "flex items-center gap-1.5 rounded-full px-3 py-1 text-sm transition-colors duration-100",
-                  "pointer-coarse:min-h-11 pointer-coarse:px-4",
-                  "focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring",
-                  isActive
-                    ? "bg-primary/10 text-primary font-medium"
-                    : "border text-muted-foreground hover:text-foreground",
-                )}
+                href={`/library?type=block&disc=${discActual}${vistaHoja ? "" : "&vista=hoja"}`}
+                aria-label={vistaHoja ? "Ver mapa" : "Ver hoja completa"}
+                title={vistaHoja ? "Ver mapa" : "Ver hoja completa"}
+                className={claseBotonDeCabecera}
               >
-                <Icon className="size-4 shrink-0" aria-hidden="true" />
-                <span>{label}</span>
+                {vistaHoja ? (
+                  <LayoutGrid className="size-5" aria-hidden="true" />
+                ) : (
+                  <Table2 className="size-5" aria-hidden="true" />
+                )}
               </Link>
-            );
-          })}
-        </>
-      ) : null}
+            ) : null}
+            {/* FUERA con disc=gimnasio, a propósito: sus opciones llevan a
+                `/library/new?kind=…` y a `/sessions/new`, y el formulario de
+                pieza solo ofrece natación, ciclismo y carrera. El catálogo de
+                gimnasio es una lista cerrada. */}
+            {discActual !== "gimnasio" ? <LibraryNewCta enCabecera /> : null}
+          </>
+        }
+      />
 
-      {/* ── Espaciador ── */}
-      <div className="flex-1" />
+      <div
+        className="flex min-w-0 flex-col gap-3"
+        role="navigation"
+        aria-label="Filtros de biblioteca"
+      >
+        {/* ── Deporte: control segmentado ──
+            Una transición combina dos disciplinas: el filtro mono-disciplina
+            no aplica y se oculta (docs/specs/biblioteca-transiciones/design.md
+            §5). Visible con disc=gimnasio a propósito: es la única forma de
+            VOLVER a una disciplina de escalera desde Gimnasio. */}
+        {typeActual !== "transition" && !enCambios ? (
+          <div
+            role="group"
+            aria-label="Deporte"
+            className="flex w-full max-w-[440px] rounded-[11px] bg-secondary p-[3px]"
+          >
+            {DISC_PILLS.map(({ code, label }) => {
+              const isActive = discActual === code;
+              return (
+                <Link
+                  key={code}
+                  href={`/library?type=${typeActual}&disc=${code}`}
+                  replace
+                  scroll={false}
+                  aria-current={isActive ? "page" : undefined}
+                  className={cn(
+                    "flex h-[38px] flex-1 items-center justify-center rounded-[8px] px-2 text-[15px] text-foreground transition-colors duration-100",
+                    "pointer-coarse:h-11",
+                    "focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring",
+                    isActive
+                      ? "bg-card font-semibold shadow-[0_1px_3px_rgb(0_0_0/0.12)] dark:bg-[#636366]"
+                      : "hover:bg-card/50",
+                  )}
+                >
+                  {label}
+                </Link>
+              );
+            })}
+          </div>
+        ) : null}
 
-      {/* ── CTA derecho ──
-          FUERA con disc=gimnasio, a propósito. Sus cuatro opciones llevan a
-          `/library/new?kind=…` y a `/sessions/new`, y el formulario de pieza
-          (new-piece-form.tsx) solo ofrece natación, ciclismo y carrera:
-          `workout_blocks` con `discipline_id = 4` son 0 filas. Desde esta
-          pestaña el botón no podía crear NADA de gimnasio — te sacaba de la
-          pestaña sin decirlo. Esta misma barra ya oculta la fila de tipos por
-          esta razón exacta (arriba) y se dejaba el botón. El catálogo de
-          gimnasio es una lista cerrada: la pantalla lo dice con palabras, en
-          su pie, en vez de ofrecer un botón que se sabe que no funciona. */}
-      {discActual !== "gimnasio" ? <LibraryNewCta /> : null}
-
-      {/* La llave de «Migrar familias» vivía aquí. Salió el 11-oct: es una
-          herramienta de una sola vez, no del día a día. La pantalla
-          (/library/admin/migrate-families) sigue accesible SOLO por la
-          dirección hasta que se apliquen las familias pendientes, y entonces
-          se borra. */}
+        {/* ── Tipo de pieza: chips desplazables ──
+            Gimnasio no tiene bloques/calentamientos/vueltas/sesiones/
+            transiciones (su catálogo son los ejercicios): la fila se oculta. */}
+        {discActual !== "gimnasio" ? (
+          <div className="lupa -mx-1 -my-1 flex items-center gap-2 overflow-x-auto px-1.5 py-1.5 no-scrollbar">
+            {chips.map(({ type, label }) => {
+              const isActive = typeActual === type;
+              return (
+                <Link
+                  key={type}
+                  href={`/library?type=${type}&disc=${discActual}`}
+                  replace
+                  scroll={false}
+                  aria-current={isActive ? "page" : undefined}
+                  className={cn(
+                    "flex h-9 flex-none items-center rounded-full px-3.5 text-[15px] transition-[color,background-color,scale] duration-150",
+                    "pointer-coarse:h-11",
+                    "focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring",
+                    isActive
+                      ? "bg-foreground font-semibold text-background"
+                      : "bg-card text-foreground shadow-[inset_0_0_0_1px_var(--border)] hover:bg-accent",
+                  )}
+                >
+                  {label}
+                </Link>
+              );
+            })}
+          </div>
+        ) : null}
+      </div>
     </div>
   );
 }

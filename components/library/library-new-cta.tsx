@@ -19,8 +19,14 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Button } from "@/components/ui/button";
 import { useEscribirEntreno } from "@/components/library/escribir-entreno-context";
+import { claseBotonClaro } from "@/components/layout/cabecera-de-marca";
 
-export function LibraryNewCta() {
+/**
+ * `enCabecera`: el botón blanco de la cabecera de marca (rediseño iPhone,
+ * 20-dic-2026), la única acción principal de la biblioteca. Dentro está
+ * «Meter entreno», que antes era además un botón suelto en el catálogo.
+ */
+export function LibraryNewCta({ enCabecera = false }: { enCabecera?: boolean } = {}) {
   // «Entreno» abre el panel «Escribir un entreno» sin coordenada: el entrenador
   // elige disciplina, zona, bloque y nivel allí. Fuera del layout de la
   // biblioteca el contexto es null y esa entrada no se pinta.
@@ -30,12 +36,22 @@ export function LibraryNewCta() {
     <DropdownMenu>
       <DropdownMenuTrigger
         render={
-          <Button
-            aria-haspopup="menu"
-            aria-label="Crear nuevo elemento de biblioteca"
-            data-ayuda="biblioteca-nuevo"
-            className="flex items-center gap-1.5"
-          />
+          enCabecera ? (
+            <button
+              type="button"
+              aria-haspopup="menu"
+              aria-label="Crear nuevo elemento de biblioteca"
+              data-ayuda="biblioteca-nuevo"
+              className={claseBotonClaro}
+            />
+          ) : (
+            <Button
+              aria-haspopup="menu"
+              aria-label="Crear nuevo elemento de biblioteca"
+              data-ayuda="biblioteca-nuevo"
+              className="flex items-center gap-1.5"
+            />
+          )
         }
       >
         <Plus className="h-4 w-4" aria-hidden="true" />
@@ -46,7 +62,7 @@ export function LibraryNewCta() {
         {escribirEntreno ? (
           <DropdownMenuItem onClick={() => escribirEntreno.abrir({})}>
             <PenLine className="h-4 w-4" aria-hidden="true" />
-            Entreno
+            Meter entreno
           </DropdownMenuItem>
         ) : null}
         <DropdownMenuItem render={<Link href="/library/new?kind=warmup" />}>

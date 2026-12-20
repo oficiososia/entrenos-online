@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
-import { NexoLogo } from "@/components/brand/nexo-logo";
+import { LogoTritones, PieByNexo, SimboloTritones } from "@/components/brand/logo-tritones";
 
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
@@ -64,13 +64,15 @@ export function SidebarContent({
   return (
     <div className="flex h-full flex-col bg-sidebar text-sidebar-foreground">
       {/* Marca + plegar */}
-      <div className="flex h-14 shrink-0 items-center gap-2 border-b border-sidebar-border px-3 riel:justify-center riel:px-0">
+      <div className="flex shrink-0 items-center gap-2 px-3 pt-5 pb-2 riel:flex-col riel:px-0 riel:pt-3">
         <Link
           href="/dashboard"
           onClick={onItemSelect}
-          className="flex min-h-11 min-w-0 flex-1 items-center gap-2 px-1 riel:hidden"
+          aria-label="Tritones Rioja by Nexo, ir a inicio"
+          className="flex min-h-11 min-w-0 flex-1 items-end gap-2 rounded-[10px] px-2 foco riel:flex-none riel:justify-center riel:px-0"
         >
-          <NexoLogo size={22} />
+          <LogoTritones alto={46} className="riel:hidden" />
+          <SimboloTritones size={36} etiqueta="" className="hidden riel:block" />
         </Link>
         {enCajon ? null : (
           <Button
@@ -80,7 +82,7 @@ export function SidebarContent({
             aria-expanded={!riel}
             aria-controls="app-sidebar"
             onClick={toggle}
-            className="size-11 shrink-0"
+            className="size-11 shrink-0 rounded-full text-sidebar-tenue"
           >
             {riel ? (
               <PanelLeftOpen className="size-4" aria-hidden="true" />
@@ -92,7 +94,7 @@ export function SidebarContent({
       </div>
 
       {/* Buscar y la ayuda («¿Qué quieres hacer?»), arriba en todas las pantallas */}
-      <div className="flex shrink-0 flex-col gap-1 px-3 pt-3 riel:px-2">
+      <div className="flex shrink-0 flex-col gap-1 px-3 pt-2 riel:px-2">
         <SidebarSearchButton onOpen={onItemSelect} />
         <BotonDeAyuda onAbrir={onItemSelect} />
       </div>
@@ -115,9 +117,11 @@ export function SidebarContent({
 
       {/* Pie: la cuenta del entrenador, a todo lo ancho (nombre y email sin
           recortar por un botón vecino). */}
-      <div className="flex shrink-0 justify-center border-t border-sidebar-border p-2">
+      <div className="flex shrink-0 justify-center p-2">
         <SidebarUser displayName={displayName} email={email} role={role} riel={riel} />
       </div>
+      {/* «by Nexo» abajo, discreto (arriba solo el logo de Tritones). Plegado no cabe. */}
+      <PieByNexo className="shrink-0 riel:hidden" />
     </div>
   );
 }

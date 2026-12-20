@@ -339,7 +339,7 @@ export function SwimWarmupsCard({ data }: { data: SwimWarmupsCardData }) {
       {/* Acción */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/60 pt-2">
         {state === "saved" ? (
-          <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-discipline-natacion">
+          <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-discipline-natacion-ink">
             <Check aria-hidden className="size-3.5" />
             {savedCount} guardad{savedCount === 1 ? "a" : "as"} en la biblioteca
             {attached ? ` · asociada al bloque #${attached}` : ""}

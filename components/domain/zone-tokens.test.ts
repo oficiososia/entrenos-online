@@ -79,9 +79,10 @@ describe("tokens de fase", () => {
     expect(dots.size).toBe(Object.keys(PHASE_TOKENS).length);
   });
 
-  it("el tinte de fase deja el texto en foreground, no en el color de la fase", () => {
-    for (const token of Object.values(PHASE_TOKENS)) {
-      expect(token.tint).toContain("text-foreground");
+  it("el tinte de fase lleva el texto en la TINTA de su fase (-ink, AA), nunca en el relleno", () => {
+    for (const [fase, token] of Object.entries(PHASE_TOKENS)) {
+      expect(token.tint).toContain(`text-phase-${fase}-ink`);
+      expect(token.tint).not.toMatch(new RegExp(`text-phase-${fase}(\\s|$)`));
     }
   });
 });

@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { Menu } from "lucide-react";
-import { NexoLogo } from "@/components/brand/nexo-logo";
+import { LogoTritones } from "@/components/brand/logo-tritones";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -36,7 +36,7 @@ export function MobileSidebar({ displayName, email, role }: MobileSidebarProps) 
   const [open, setOpen] = React.useState(false);
 
   return (
-    <div className="sticky top-0 z-30 flex h-[var(--mobile-bar-height)] items-center gap-1 border-b border-border bg-background/95 px-1 backdrop-blur supports-[backdrop-filter]:bg-background/80 lg:hidden">
+    <div className="sticky top-0 z-30 flex h-[var(--mobile-bar-height)] items-center gap-1 material-barra border-b border-border px-1 lg:hidden">
       <Sheet open={open} onOpenChange={setOpen}>
         <SheetTrigger
           render={
@@ -66,9 +66,10 @@ export function MobileSidebar({ displayName, email, role }: MobileSidebarProps) 
       </Sheet>
       <Link
         href="/dashboard"
+        aria-label="Tritones Rioja by Nexo, ir a inicio"
         className="flex min-h-11 min-w-0 flex-1 items-center gap-2 px-1"
       >
-        <NexoLogo size={22} />
+        <LogoTritones alto={30} />
       </Link>
       <SidebarSearchButton soloIcono />
       <BotonDeAyuda soloIcono />
