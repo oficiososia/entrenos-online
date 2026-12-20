@@ -17,8 +17,7 @@
 import { z } from "zod";
 
 import { requireCoach } from "@/lib/auth";
-import { createClient } from "@/lib/supabase/server";
-import { DIAL_NAMES, type DialName, type DialValues } from "@/lib/periodization/zone-emphasis";
+import type { DialValues } from "@/lib/periodization/zone-emphasis";
 
 const UUID = z.string().uuid({ message: "ID invalido." });
 
@@ -31,17 +30,9 @@ export async function fetchCoachDials(periodizationId: string): Promise<DialValu
   const idCheck = UUID.safeParse(periodizationId);
   if (!idCheck.success) return {};
 
-  const supabase = await createClient();
-  const { data } = await supabase
-    .from("coach_dial_overrides")
-    .select("dial_name, value")
-    .eq("plan_id", periodizationId);
-
+  // Los diales de individualización se retiraron (fase 11, 20-dic-2026): lo
+  // guardado ya no se lee y los motores ven «sin mover». La tabla se queda sin
+  // uso hasta su migración de borrado.
   const dials: DialValues = {};
-  for (const row of (data ?? []) as Array<{ dial_name: string; value: number }>) {
-    if ((DIAL_NAMES as readonly string[]).includes(row.dial_name)) {
-      dials[row.dial_name as DialName] = Number(row.value);
-    }
-  }
   return dials;
 }

@@ -737,3 +737,21 @@ describe("seedPlanVolumeCore — las horas de una semana puestas a mano (18-oct-
     expect(resistencia(await sembrar({ planned_hours_override: null }))).toBeCloseTo(resistencia(await sembrar({})), 5);
   });
 });
+
+describe("seedPlanVolumeCore — los diales de individualización ya no mueven las horas (fase 11)", () => {
+  // Retirados el 20-dic-2026 con su pantalla: un «volume_vs_intensity» a −1
+  // guardado de antes recortaba un 12 % las horas sin que nadie lo viera.
+  it("con el dial a −1 guardado siembra las MISMAS horas que sin dial", async () => {
+    const sembrar = async (dial: TableResponse) => {
+      const rpc = vi.fn().mockResolvedValue({ data: 1, error: null });
+      const supabase = makeFakeSupabase({ tables: baseTables({ coach_dial_overrides: dial }), rpc });
+      const result = await seedPlanVolumeCore(supabase, "peri-1", "coach-1");
+      expect(result.ok).toBe(true);
+      return (rpc.mock.calls[0]![1] as { p_rows: unknown[] }).p_rows;
+    };
+    const sin = await sembrar({ data: null, error: null });
+    const con = await sembrar({ data: { value: -1 }, error: null });
+    expect(sin.length).toBeGreaterThan(0);
+    expect(con).toEqual(sin);
+  });
+});

@@ -619,15 +619,9 @@ export async function fillFotoGridCore(
     // Diales de intensidad + Z5+ máximo proyectado: si el coach empujó a
     // intensidad y el % de tiempo Z5+ de alguna semana cruza el techo doctrinal,
     // el motor lo AVISA (respeta el dial, no calla que salió de Cejuela). P2 it02.
-    const { data: dialRows } = await supabase
-      .from("coach_dial_overrides")
-      .select("dial_name, value")
-      .eq("plan_id", periodizationId);
-    const hasIntensityDial = ((dialRows ?? []) as Array<{ dial_name: string; value: number }>).some(
-      (d) =>
-        (d.dial_name === "volume_vs_intensity" && Number(d.value) < 0) ||
-        (d.dial_name === "progresion_base_vs_especifico" && Number(d.value) > 0),
-    );
+    // Los diales de individualización se retiraron (fase 11, 20-dic-2026): lo
+    // guardado en `coach_dial_overrides` ya no se lee y no mueve el relleno.
+    const hasIntensityDial = false;
     // Z5+ MÁXIMO PROYECTADO. Se calcula SIEMPRE, haya diales o no.
     //
     // Antes esta consulta estaba dentro de `if (hasIntensityDial)`, así que sin
