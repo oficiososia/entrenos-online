@@ -41,6 +41,10 @@ export interface Transicion {
   vuelta: TramoDeTransicion | null;
 }
 
+/** Lo que dice `guardarTransicion` si la base aún no tiene las columnas de brick. */
+export const FALTA_MIGRACION_TRANSICIONES =
+  "Para repetir bricks falta aplicar la migración de transiciones (20261220140000). No se ha guardado nada.";
+
 export const NOMBRE_DISCIPLINA: Record<DisciplineCode, string> = {
   natacion: "Natación",
   ciclismo: "Bici",

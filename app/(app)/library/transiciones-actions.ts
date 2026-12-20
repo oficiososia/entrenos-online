@@ -18,6 +18,7 @@ import { createClient } from "@/lib/supabase/server";
 import { apuntarCambio, marcarDeshechoPorToken } from "@/lib/ultimos-cambios/queries";
 import { TIPO_GUARDAR_TRANSICION } from "@/lib/library/ultimos-cambios";
 import {
+  FALTA_MIGRACION_TRANSICIONES,
   NOMBRE_DISCIPLINA,
   filasDeLaTransicion,
   queFaltaParaGuardar,
@@ -44,9 +45,6 @@ const transicionSchema = z.object({
 
 export type TransicionGuardada = { session_id: string; nombre: string };
 type Resultado<T = void> = { ok: true; data: T } | { ok: false; error: string };
-
-export const FALTA_MIGRACION_TRANSICIONES =
-  "Para repetir bricks falta aplicar la migración de transiciones (20261220140000). No se ha guardado nada.";
 
 export async function guardarTransicion(input: z.input<typeof transicionSchema>): Promise<Resultado<TransicionGuardada>> {
   const user = await requireCoach();
