@@ -1,8 +1,9 @@
 /**
  * LO QUE PIDE QUIEN ABRE LA VENTANA «METER UN ENTRENO» — el contrato entre las
  * puertas (rejilla, pantalla de niveles, «+ Nuevo», copiloto, planificación y
- * la hoja) y la ventana (`ventana-de-entreno.tsx`). Antes vivía en el panel
- * lateral (`escribir-entreno-panel.tsx`), que lo reexporta mientras exista.
+ * la hoja) y la ventana (`ventana-de-entreno.tsx`). El panel lateral que lo
+ * tenía se retiró en la fase 10; `escribir-entreno-panel.tsx` solo queda como
+ * nombre viejo que reexporta la ventana y estos tipos.
  */
 
 import type { DisciplineCode } from "@/lib/workouts/parser";

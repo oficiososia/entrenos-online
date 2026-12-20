@@ -215,3 +215,43 @@ describe("«Pídeselo a la IA» es una pestaña de la ventana (20-dic)", () => {
     await waitFor(() => expect(screen.getByTestId("bajar-a-otros-niveles")).toBeTruthy());
   });
 });
+
+// Traído del test del panel lateral al retirarlo (fase 10): «Escribir otro»
+// de la planificación abre la ventana con `onEscrito`.
+describe("abierta desde la planificación («Escribir otro»)", () => {
+  it("guarda SOLO en ese nivel, devuelve el peldaño y se cierra sin ofrecer bajar", async () => {
+    escribirEntreno.mockResolvedValueOnce({
+      ok: true,
+      data: { block_id: 90, workout_id: 901, variation_index: 8, ofrecer_bajar: true, piezas: [], sustituyo: false, deshacer: TOKEN },
+    });
+    const onEscrito = vi.fn();
+    const onCerrar = pintar({ coordenada: N10_Z6, texto: "12x50Z6 C/1'", onEscrito });
+    await screen.findByText("Añadir como #8");
+    fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
+
+    await waitFor(() => expect(onEscrito).toHaveBeenCalledTimes(1));
+    expect(onEscrito).toHaveBeenCalledWith({
+      workoutId: 901,
+      blockId: 90,
+      variationIndex: 8,
+      disciplina: "natacion",
+      zona: "Z6",
+      objetivo: "desarrollo_generico",
+      nivel: 10,
+    });
+    expect(onCerrar).toHaveBeenCalled();
+    expect(screen.queryByTestId("bajar-a-otros-niveles")).toBeNull();
+  });
+
+  it("si no se puede guardar, no devuelve peldaño ni se cierra", async () => {
+    escribirEntreno.mockResolvedValueOnce({ ok: false, error: "No cabe otro entreno en este nivel." });
+    const onEscrito = vi.fn();
+    const onCerrar = pintar({ coordenada: N10_Z6, texto: "12x50Z6 C/1'", onEscrito });
+    await screen.findByText("Añadir como #8");
+    fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
+
+    await waitFor(() => expect(escribirEntreno).toHaveBeenCalledTimes(1));
+    expect(onEscrito).not.toHaveBeenCalled();
+    expect(onCerrar).not.toHaveBeenCalled();
+  });
+});

@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import { leerEntreno, piezasParaColgar } from "@/lib/library/lectura-de-entreno";
+import { leerEntreno } from "@/lib/library/lectura-de-entreno";
 
 /**
- * La lectura del panel «Escribir un entreno». No se re-prueba el lector de
- * TrainingPeaks (tiene sus tests): se prueba lo que el panel promete encima —
+ * La lectura de la ventana «Meter un entreno». No se re-prueba el lector de
+ * TrainingPeaks (tiene sus tests): se prueba lo que la ventana promete encima —
  * la principal va a la celda, lo que no se entiende sale en ámbar con su trozo
  * literal, el calentamiento y la vuelta a la calma salen como piezas, y un
  * pegado con varios entrenos se reconoce como tal.
@@ -34,9 +34,8 @@ describe("leerEntreno", () => {
     expect(l.partes).toHaveLength(3);
     expect(l.principal).toBe('8x100Z4 r=15"');
     expect(l.partes.filter((p) => p.esPrincipal)).toHaveLength(1);
-    const piezas = piezasParaColgar(l.accesorias);
-    expect(piezas.calentamiento).toEqual(["400Z1"]);
-    expect(piezas.vuelta).toEqual(["200Z1"]);
+    expect(l.accesorias.filter((a) => a.role !== "cooldown").map((a) => a.text)).toEqual(["400Z1"]);
+    expect(l.accesorias.filter((a) => a.role === "cooldown").map((a) => a.text)).toEqual(["200Z1"]);
   });
 
   it("lo que no entiende va en ÁMBAR con el trozo literal", () => {

@@ -2,7 +2,7 @@
 
 /**
  * LA VENTANA «METER UN ENTRENO» — centrada, en dos columnas, con la biblioteca
- * atenuada detrás. Sustituye al panel lateral (`escribir-entreno-panel.tsx`).
+ * atenuada detrás. Sustituyó al panel lateral, retirado en la fase 10 (20-dic).
  *
  * ── LO QUE DECIDIÓ EL ENTRENADOR (20-dic, `docs/auditoria-2026-12/
  *    DECISIONES-BIBLIOTECA.md`) ─────────────────────────────────────────────

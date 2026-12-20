@@ -1,11 +1,11 @@
 /**
  * LA LECTURA DE UN ENTRENO ESCRITO, DICTADO O PEGADO — al instante y sin IA.
  *
- * Es lo que pinta el panel «Escribir un entreno» (`components/library/
- * escribir-entreno-panel.tsx`) debajo de la caja de texto, a cada tecla. No es
+ * Es lo que pinta la ventana «Meter un entreno» (`components/library/
+ * ventana-entreno/ventana-de-entreno.tsx`) junto a la caja de texto, a cada tecla. No es
  * un lector nuevo: es `parseTrainingPeaksPaste` (el troceador de entreno
  * completo que mejor lee su material — papel por POSICIÓN y notación, calibrado
- * contra sus dos años) puesto en la forma que el panel necesita. La gramática
+ * contra sus dos años) puesto en la forma que la ventana necesita. La gramática
  * debajo es la de siempre, `parseWorkoutDescription`.
  *
  * ── LO QUE DICE ─────────────────────────────────────────────────────────────
@@ -16,11 +16,11 @@
  *     único que hace aparecer el botón «Que lo lea la IA»;
  *   · el calentamiento y la vuelta a la calma, listos para guardarse como
  *     PIEZAS del nivel (`piezasAccesorias`);
- *   · si en lo pegado hay VARIOS entrenos — entonces el panel no los guarda:
- *     los manda al importador por lotes, que es quien sabe hacerlo.
+ *   · si en lo pegado hay VARIOS entrenos — la ventana los lista uno a uno
+ *     (`ventana-entreno/varios-entrenos.tsx`) o los manda al importador.
  *
  * PURO y apto para el navegador: ni base de datos, ni modelo, ni `server-only`.
- * Lo llama el panel; su test está al lado.
+ * Lo llama la ventana; su test está al lado.
  */
 
 import {
@@ -37,7 +37,7 @@ import type { DisciplineCode } from "@/lib/workouts/parser";
 import type { WorkoutStructure } from "@/lib/workouts/structure";
 
 /**
- * Clave de `sessionStorage` con la que el panel le pasa al importador por lotes
+ * Clave de `sessionStorage` con la que la ventana le pasa al importador por lotes
  * (`components/library/import-tp-grid.tsx`) un pegado con VARIOS entrenos.
  */
 export const CLAVE_PEGADO_PARA_IMPORTAR = "escribir-entreno:para-importar";
@@ -176,21 +176,4 @@ export function leerEntreno(texto: string, disciplina: DisciplineCode | null): L
     };
   }
   return deUnEntreno(w, r.notes);
-}
-
-/**
- * Las partes que van a ser PIEZAS, agrupadas como se cuelgan del bloque: el
- * calentamiento (preparación + activación, en su orden) y la vuelta a la calma.
- * Cada bloque tiene UN hueco de cada (`default_warmup_session_id` /
- * `default_cooldown_session_id`), así que dos partes de calentamiento son dos
- * series de la MISMA pieza, no dos piezas.
- */
-export function piezasParaColgar(accesorias: readonly PiezaAccesoria[]): {
-  calentamiento: string[];
-  vuelta: string[];
-} {
-  return {
-    calentamiento: accesorias.filter((a) => a.role !== "cooldown").map((a) => a.text),
-    vuelta: accesorias.filter((a) => a.role === "cooldown").map((a) => a.text),
-  };
 }

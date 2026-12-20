@@ -3,7 +3,7 @@
  * biblioteca): «IA», la misma palabra en todos los sitios (2-nov-2026: antes
  * «máquina» en unos e «IA» en otros, un concepto con dos palabras). La usan la
  * tabla de «Duplicar semana» (`tabla-de-peldanos.tsx`), el selector del hueco
- * (`selector-del-hueco.tsx`), el panel de escribir (`escribir-entreno-panel.tsx`)
+ * (`selector-del-hueco.tsx`), la ventana de escribir (`ventana-de-entreno.tsx`)
  * y la rejilla derivada (`rejilla-derivada.tsx`); la tabla de los diez niveles
  * dice lo mismo con su etiqueta (`ESTADO_DE_NIVEL`, diez-niveles-del-peldano.tsx).
  */

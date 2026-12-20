@@ -3,8 +3,8 @@
 /**
  * ESCRIBIR UN ENTRENO EN LA BIBLIOTECA — la única puerta, en acciones finas.
  *
- * Las llama el panel «Escribir un entreno» (`components/library/
- * escribir-entreno-panel.tsx`), que se abre al tocar una casilla de la rejilla
+ * Las llama la ventana «Meter un entreno» (`components/library/
+ * ventana-entreno/ventana-de-entreno.tsx`), que se abre al tocar una casilla de la rejilla
  * [su «celda»], desde el botón «Escribir un entreno» de la pantalla del bloque,
  * desde «+ Nuevo › Bloque» y desde la tarjeta del copiloto cuando le piden
  * «créame esto». Tres acciones:

@@ -125,7 +125,7 @@ export function CellLevelsScreen({
   const backHref = `/library?type=block&disc=${disc}`;
 
   /* ---- Escribir un entreno en el nivel seleccionado -----------------------
-     Una sola puerta, el panel «Escribir un entreno» (`escribir-entreno-panel`),
+     Una sola puerta, la ventana «Meter un entreno» (`ventana-de-entreno`),
      con dos entradas en esta pantalla: tocar una casilla de la rejilla (lo
      monta `RejillaDerivada`) y el botón «Escribir un entreno» de aquí, para
      escribir uno desde cero o el primero de un nivel vacío. Aquí había un

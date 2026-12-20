@@ -34,7 +34,7 @@ import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { useEscribirEntreno } from "@/components/library/escribir-entreno-context";
-import type { OrigenDelTexto } from "@/components/library/escribir-entreno-panel";
+import type { OrigenDelTexto } from "@/components/library/ventana-entreno/tipos";
 import { leerRejillaDerivada } from "@/app/(app)/library/rejilla-derivada-actions";
 import {
   deshacerRehacerMaquina,
