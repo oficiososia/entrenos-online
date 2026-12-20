@@ -10,6 +10,13 @@
  * Lee y deshace con `app/(app)/temporada/ultimos-cambios-actions.ts`; lo puro
  * (qué se enseña y el aviso) está en `lib/temporada/ultimos-cambios.ts`. Se
  * monta en la pantalla de la Temporada de un atleta.
+ *
+ * `ApuntarAlPulsar` envuelve un componente que escribe (Rellenar, Duplicar…)
+ * y apunta el cambio al pulsar SU botón de escribir: en captura, antes que el
+ * `onClick` del botón, también desde su diálogo (los eventos de React suben
+ * por el árbol de componentes, no por el DOM). Next despacha las server
+ * actions de un cliente de una en una: la instantánea termina antes de que
+ * empiece la escritura. Sin el historial en la base, no hace nada.
  */
 
 import * as React from "react";
@@ -28,9 +35,43 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { DIAS_A_LA_VISTA, type CambioDeTemporada } from "@/lib/temporada/ultimos-cambios";
+import {
+  DIAS_A_LA_VISTA,
+  ORIGENES_QUE_ESCRIBEN,
+  escribeElBoton,
+  type CambioDeTemporada,
+  type OrigenQueEscribe,
+} from "@/lib/temporada/ultimos-cambios";
 import type { LecturaDeCambios } from "@/lib/temporada/ultimos-cambios-queries";
-import { deshacerCambioDeTemporada, listarCambiosDeTemporada } from "@/app/(app)/temporada/ultimos-cambios-actions";
+import { apuntarCambioDeTemporada, deshacerCambioDeTemporada, listarCambiosDeTemporada } from "@/app/(app)/temporada/ultimos-cambios-actions";
+
+/** Apunta el cambio al pulsar el botón que escribe de `origen` dentro de `children`. */
+export function ApuntarAlPulsar({
+  planId,
+  origen,
+  donde = null,
+  children,
+}: {
+  /** null = no se apunta (p. ej. la temporada de un grupo). */
+  planId: string | null;
+  origen: OrigenQueEscribe;
+  /** «Ana · Semana 4». */
+  donde?: string | null;
+  children: React.ReactNode;
+}) {
+  function alPulsar(e: React.MouseEvent) {
+    if (!planId) return;
+    const boton = (e.target as Element | null)?.closest?.("button");
+    if (!boton || boton.disabled || !escribeElBoton(origen, boton.textContent)) return;
+    const o = ORIGENES_QUE_ESCRIBEN[origen];
+    void apuntarCambioDeTemporada({ planId, tipo: o.tipo, donde, detalle: o.detalle || null }).catch(() => undefined);
+  }
+  return (
+    <div className="contents" onClickCapture={alPulsar}>
+      {children}
+    </div>
+  );
+}
 
 const fechaCorta = new Intl.DateTimeFormat("es-ES", { weekday: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
 

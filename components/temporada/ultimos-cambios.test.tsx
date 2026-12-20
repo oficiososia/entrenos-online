@@ -8,17 +8,21 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const listar = vi.fn();
+const apuntar = vi.fn();
 const deshacer = vi.fn();
 const refresh = vi.fn();
 
 vi.mock("@/app/(app)/temporada/ultimos-cambios-actions", () => ({
   listarCambiosDeTemporada: (...a: unknown[]) => listar(...a),
   deshacerCambioDeTemporada: (...a: unknown[]) => deshacer(...a),
+  apuntarCambioDeTemporada: (...a: unknown[]) => apuntar(...a),
 }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
-import { UltimosCambiosDeLaTemporada } from "./ultimos-cambios";
+import { createPortal } from "react-dom";
+
+import { ApuntarAlPulsar, UltimosCambiosDeLaTemporada } from "./ultimos-cambios";
 
 const PLAN = "30000000-0000-0000-0000-000000000001";
 const cambio = (id: string, extra: Record<string, unknown> = {}) => ({
@@ -37,6 +41,8 @@ beforeEach(() => {
   listar.mockReset();
   deshacer.mockReset();
   refresh.mockReset();
+  apuntar.mockReset();
+  apuntar.mockResolvedValue({ ok: true, id: null });
 });
 
 describe("UltimosCambiosDeLaTemporada", () => {
@@ -84,5 +90,45 @@ describe("UltimosCambiosDeLaTemporada", () => {
     listar.mockResolvedValueOnce({ ok: true, sinTabla: true, data: [] });
     const { container } = render(<UltimosCambiosDeLaTemporada planId={PLAN} />);
     await waitFor(() => expect(container.innerHTML).toBe(""));
+  });
+});
+
+describe("ApuntarAlPulsar", () => {
+  it("apunta ANTES del onClick del botón que escribe, también dentro de un diálogo en portal; no con los demás", () => {
+    const orden: string[] = [];
+    apuntar.mockImplementation(() => {
+      orden.push("apuntar");
+      return Promise.resolve({ ok: true, id: null });
+    });
+    render(
+      <ApuntarAlPulsar planId={PLAN} origen="semana_tipo" donde="Ana · Semana 4">
+        <button type="button">Usar</button>
+        {createPortal(
+          <>
+            <button type="button">Cancelar</button>
+            <button type="button" onClick={() => orden.push("escribir")}>
+              Poner 4
+            </button>
+          </>,
+          document.body,
+        )}
+      </ApuntarAlPulsar>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Usar" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+    expect(apuntar).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Poner 4" }));
+    expect(orden).toEqual(["apuntar", "escribir"]);
+    expect(apuntar).toHaveBeenCalledWith({ planId: PLAN, tipo: "rellenar", donde: "Ana · Semana 4", detalle: "Semana tipo" });
+  });
+
+  it("sin temporada (un grupo) no apunta", () => {
+    render(
+      <ApuntarAlPulsar planId={null} origen="foto">
+        <button type="button">Usar</button>
+      </ApuntarAlPulsar>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Usar" }));
+    expect(apuntar).not.toHaveBeenCalled();
   });
 });

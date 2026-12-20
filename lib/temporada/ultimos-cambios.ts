@@ -142,12 +142,14 @@ export function aMarcarAlDeshacer(filas: readonly FilaDeUltimoCambio[], cambio: 
 /**
  * Los orígenes de «Rellenar la semana» que escriben en el calendario, con su
  * tipo de cambio y el texto del botón que ESCRIBE (el que confirma, no el que
- * abre): `rellenar-la-semana.tsx` apunta el cambio al pulsarlo, antes de que
- * su componente escriba. La IA no está: deja propuestas, no toca la temporada.
+ * abre): `ApuntarAlPulsar` (components/temporada/ultimos-cambios.tsx) apunta
+ * el cambio al pulsarlo, antes de que su componente escriba. La IA no está: deja propuestas, no toca la temporada.
  */
 export const ORIGENES_QUE_ESCRIBEN = {
   semana_tipo: { tipo: "rellenar", detalle: "Semana tipo", boton: /^Poner(\s+\d+)?$/ },
   copiar: { tipo: "duplicar", detalle: "Copiar otra semana", boton: /^Duplicar(\s+en\s+\d+\s+semanas)?$/ },
+  /** El «Duplicar semana» de la cabecera de la semana (mismo diálogo). */
+  duplicar: { tipo: "duplicar", detalle: "", boton: /^Duplicar(\s+en\s+\d+\s+semanas)?$/ },
   foto: { tipo: "rellenar", detalle: "Foto", boton: /^Usar$/ },
 } as const satisfies Record<string, { tipo: TipoDeCambioDeTemporada; detalle: string; boton: RegExp }>;
 

@@ -16,13 +16,10 @@
  *
  * Los orígenes salen de `origenesDeRellenar` (lib/temporada/rellenar.ts).
  *
- * «Últimos cambios» (fase 10): en la temporada de un atleta, el clic en el
- * botón que ESCRIBE de cada origen (`ORIGENES_QUE_ESCRIBEN`) apunta antes el
- * cambio (`apuntarCambioDeTemporada`: instantánea + fila de la lista). Se
- * engancha en captura, antes que el `onClick` del componente que escribe, y
- * Next despacha las server actions de un cliente de una en una: la
- * instantánea termina antes de que empiece la escritura. Sin el historial en
- * la base, la acción devuelve `null` y todo va como antes.
+ * «Últimos cambios» (fase 10): en la temporada de un atleta, cada origen que
+ * escribe va dentro de `ApuntarAlPulsar` (components/temporada/ultimos-cambios.tsx),
+ * que apunta el cambio (instantánea + fila de la lista) al pulsar el botón
+ * que escribe, antes de la escritura. Sin el historial en la base, nada cambia.
  */
 
 import * as React from "react";
@@ -31,14 +28,14 @@ import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 
 import { origenesDeRellenar, type OrigenDeLaSemanaTipo } from "@/lib/temporada/rellenar";
-import { ORIGENES_QUE_ESCRIBEN, escribeElBoton, type OrigenQueEscribe } from "@/lib/temporada/ultimos-cambios";
-import { apuntarCambioDeTemporada } from "@/app/(app)/temporada/ultimos-cambios-actions";
+import type { OrigenQueEscribe } from "@/lib/temporada/ultimos-cambios";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { PonerLaSemana } from "@/components/periodization/mapa-temporada/poner-la-semana";
 import { DuplicateWeekDialog } from "@/components/periodization/duplicate-week-dialog";
 import { CompletarSemanaButton } from "@/components/periodization/completar-semana-button";
 import { requestGenerateWeek } from "@/components/periodization/generate-week-button";
+import { ApuntarAlPulsar } from "./ultimos-cambios";
 
 export interface RellenarLaSemanaProps {
   dueno: "atleta" | "grupo";
@@ -124,24 +121,19 @@ function Origen({
   apuntar?: { planId: string; donde: string | null } | null;
   children: React.ReactNode;
 }) {
-  // Captura: llega antes que el onClick del botón que escribe, también desde
-  // su diálogo (los eventos de React suben por el árbol, no por el DOM).
-  function alPulsar(e: React.MouseEvent) {
-    if (!origen || !apuntar) return;
-    const boton = (e.target as Element | null)?.closest?.("button");
-    if (!boton || boton.disabled || !escribeElBoton(origen, boton.textContent)) return;
-    const o = ORIGENES_QUE_ESCRIBEN[origen];
-    void apuntarCambioDeTemporada({ planId: apuntar.planId, tipo: o.tipo, donde: apuntar.donde, detalle: o.detalle }).catch(() => undefined);
-  }
   return (
     <li className="flex items-center justify-between gap-3">
       <span className="min-w-0 text-sm">
         <span className="font-medium">{titulo}</span>
         <span className="block text-muted-foreground">{detalle}</span>
       </span>
-      <div className="contents" onClickCapture={alPulsar}>
-        {children}
-      </div>
+      {origen ? (
+        <ApuntarAlPulsar planId={apuntar?.planId ?? null} origen={origen} donde={apuntar?.donde ?? null}>
+          {children}
+        </ApuntarAlPulsar>
+      ) : (
+        children
+      )}
     </li>
   );
 }
