@@ -30,6 +30,7 @@ import {
   EMPTY_BATCH_ERROR,
 } from "@/lib/periodization/plan-proposals-bulk";
 import { createClient } from "@/lib/supabase/server";
+import { apuntarCambioAMano } from "@/lib/temporada/ultimos-cambios-queries";
 import {
   structureToCustomDescription,
   type ProposedWorkoutStructure,
@@ -85,6 +86,30 @@ async function getPeriodizationIdForProposal(
     | { mesocycles: { periodization_id: string } | null }
     | null;
   return micro?.mesocycles?.periodization_id ?? null;
+}
+
+/**
+ * «Últimos cambios» (M5): aceptar una propuesta ESCRIBE en el calendario del
+ * atleta, así que antes se apunta como cambio a mano (instantánea de la
+ * temporada). Sin esto, deshacer un cambio anterior restauraba la temporada y
+ * borraba sin avisar las sesiones aceptadas después. Varias aceptaciones
+ * seguidas en la misma temporada cuentan como UNA (`apuntarCambioAMano`).
+ * Nunca lanza; sin microciclo (propuesta que ya no existe) no apunta.
+ */
+async function apuntarAntesDeAceptar(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  donde: { microcycleId: string | null } | { proposalId: string },
+): Promise<void> {
+  let microcycleId = "microcycleId" in donde ? donde.microcycleId : null;
+  if ("proposalId" in donde) {
+    const { data } = await supabase
+      .from("ai_workout_proposals")
+      .select("microcycle_id")
+      .eq("id", donde.proposalId)
+      .maybeSingle();
+    microcycleId = (data as { microcycle_id?: string | null } | null)?.microcycle_id ?? null;
+  }
+  if (microcycleId) await apuntarCambioAMano(supabase, { microcycleId });
 }
 
 async function getPeriodizationIdsForBatch(
@@ -272,6 +297,7 @@ export async function acceptProposal(
       | null)?.mesocycles?.periodization_id ?? null;
   const microcycleId = proposalMeta?.microcycle_id ?? null;
 
+  await apuntarAntesDeAceptar(supabase, { microcycleId });
   const { data, error } = await supabase.rpc("accept_proposal_atomic", {
     p_proposal_id: parsed.data,
   });
@@ -422,6 +448,7 @@ export async function acceptProposalBatch(
     .maybeSingle();
   const batchMicrocycleId = batchMeta?.microcycle_id ?? null;
 
+  await apuntarAntesDeAceptar(supabase, { microcycleId: batchMicrocycleId });
   const { data, error } = await supabase.rpc("accept_batch_atomic", {
     p_batch_id: parsed.data,
   });
@@ -779,6 +806,7 @@ export async function acceptNewWorkoutProposal(
   // TODO (Agente A): el RPC se llamará `create_workout_and_assign`. Ajustar
   // si el nombre cambia. Recibe `p_proposal_id uuid` y devuelve
   // `{ workout_id: number, assignment_id: uuid }`.
+  await apuntarAntesDeAceptar(supabase, { proposalId: parsed.data });
   const { data, error } = await supabase.rpc("create_workout_and_assign", {
     p_proposal_id: parsed.data,
   });
@@ -962,7 +990,8 @@ export async function acceptAsCustom(
   // 2. Generar descripción custom
   const customDescription = structureToCustomDescription(structure, meta);
 
-  // 3. Insertar workout_assignment
+  // 3. Insertar workout_assignment (antes, apuntarlo en «Últimos cambios»)
+  await apuntarAntesDeAceptar(supabase, { microcycleId: proposal.microcycle_id });
   const { data: assignment, error: assignError } = await supabase
     .from("workout_assignments")
     .insert({

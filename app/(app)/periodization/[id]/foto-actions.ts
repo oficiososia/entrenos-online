@@ -22,6 +22,7 @@ import { z } from "zod";
 import { requireCoach } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { conLote } from "@/lib/periodization/lotes-deshacer";
+import { apuntarAntesDe } from "@/lib/temporada/ultimos-cambios-queries";
 import { mensajeDeFormulario } from "@/lib/errores";
 import {
   fillFotoGridCore,
@@ -687,6 +688,13 @@ export async function fillFotoGrid(input: {
   if (!desdeCheck.success) return { ok: false, error: mensajeDeFormulario(desdeCheck.error) };
 
   const supabase = await createClient();
+  // «Últimos cambios» (M5): la pasada escribe sesiones en la temporada; se
+  // apunta antes para que deshacer un cambio anterior no las borre sin avisar.
+  await apuntarAntesDe(supabase, {
+    planId: idCheck.data,
+    tipo: "rellenar",
+    detalle: input.mode === "overwrite" ? "Foto · regenerar" : "Foto",
+  });
   // coachId lets the core ALSO seed the HOURS dimension (microcycle_plan_volume)
   // via the seed_microcycle_plan_volume RPC, which re-checks ownership in SQL.
   // DESHACER (lotes-deshacer.ts): la pasada queda registrada para poder
@@ -727,6 +735,9 @@ export async function completarSemana(input: {
   if (!mcCheck.success) return { ok: false, error: mensajeDeFormulario(mcCheck.error) };
 
   const supabase = await createClient();
+  // «Últimos cambios» (M5): se apunta aquí, en el servidor, y no al pulsar
+  // (vale igual desde «Rellenar la semana» que desde la cabecera de la semana).
+  await apuntarAntesDe(supabase, { planId: idCheck.data, tipo: "rellenar", detalle: "Foto" });
   const { resultado: result, loteId } = await conLote(
     supabase,
     { periodizationId: idCheck.data, tipo: "completar_semana" },
@@ -802,6 +813,8 @@ export async function resyncCalendarWithFoto(input: {
   if (!idCheck.success) return { ok: false, error: mensajeDeFormulario(idCheck.error) };
 
   const supabase = await createClient();
+  // «Últimos cambios» (M5): rehace sesiones automáticas; se apunta antes.
+  await apuntarAntesDe(supabase, { planId: idCheck.data, tipo: "rellenar", detalle: "Foto · al día" });
   const result = await resyncCalendarWithFotoCore(supabase, input.periodizationId, coachId);
   if (!result.ok) return result;
 

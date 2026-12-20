@@ -1888,15 +1888,22 @@ function numeroONulo(v: number | string | null | undefined): number | null {
  * algo falla, lo dice en el log y no tumba el gesto del entrenador (que ya se
  * hizo): el riesgo es que el próximo «Aplicar» lo trate como sin tocar, y por
  * eso se loguea como error.
+ *
+ * `marca`: la marca «Opcional» de antes y de ahora, cuando el gesto es
+ * marcarla a mano (`sesion-opcional-escritura.ts`, M6). Las fotos no la leen
+ * (la columna puede no existir): la pone quien la sabe.
  */
 export async function registrarCambioIndividual(
   supabase: SupabaseLike,
-  antes: FilaDelGrupoAntes | null,
+  antesDeTocar: FilaDelGrupoAntes | null,
   gesto: GestoSobreLaFila,
+  marca?: { antes: boolean; ahora: boolean },
 ): Promise<void> {
-  if (!antes) return;
+  if (!antesDeTocar) return;
+  const antes = marca ? { ...antesDeTocar, foto: { ...antesDeTocar.foto, opcional: marca.antes } } : antesDeTocar;
   try {
-    const despues = gesto === "quitar" ? null : await fotoActual(supabase, antes.assignmentId);
+    const foto = gesto === "quitar" ? null : await fotoActual(supabase, antes.assignmentId);
+    const despues = foto && marca ? { ...foto, opcional: marca.ahora } : foto;
     // Mover al MISMO día no es un cambio; guardar sin cambiar nada, tampoco.
     if (gesto === "mover" && despues && despues.fecha === antes.foto.fecha) return;
     if (gesto === "editar" && despues && !hayDiferencia({ tipo: "cambiado", antes: antes.foto, despues })) return;

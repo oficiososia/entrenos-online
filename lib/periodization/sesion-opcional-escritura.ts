@@ -13,15 +13,25 @@
  *
  * Marcarla en la sesión de un atleta es un cambio A MANO: antes se apunta en
  * «Últimos cambios» (`apuntarCambioAMano`, como editar o mover una sesión),
- * así se puede deshacer. Ojo: el siguiente «Aplicar» del grupo puede volver
- * a ponerle la marca del grupo al reemplazar la fila (ver el informe de la
- * revisión; aquí no se arregla).
+ * así se puede deshacer. Y si la sesión viene del grupo, la marca puesta a
+ * mano es un CAMBIO INDIVIDUAL (M6, decisión del dueño: «manda la marca del
+ * atleta»): se registra en `group_slot_overrides` (`registrarCambioIndividual`,
+ * como la hora o el calentamiento puestos a mano) y el siguiente «Aplicar» no
+ * se la pisa; si el grupo cambia después ese hueco, sale como conflicto y
+ * decide el entrenador (mantener la suya / adoptar la del grupo).
+ *
+ * Por qué un override y no «solo la marca»: la base no guarda de dónde viene
+ * la marca de una fila (del grupo o a mano), y sin eso «el grupo la quitó» y
+ * «el atleta la puso» son la misma fila. Distinguirlas sin congelar el resto
+ * de la sesión pediría una columna nueva (p. ej. `opcional_a_mano`).
  *
  * Lo llama `app/(app)/temporada/opcional-actions.ts`; lo prueba
  * `sesion-opcional-escritura.test.ts` (PGlite).
  */
 
 import { apuntarCambioAMano } from "@/lib/temporada/ultimos-cambios-queries";
+
+import { antesDeTocarFila, registrarCambioIndividual } from "@/lib/grupos/plan-del-grupo-escritura";
 
 import { anotarSinOpcional, faltaLaColumnaOpcional, MENSAJE_FALTA_OPCIONAL } from "./sesion-opcional";
 
@@ -47,6 +57,15 @@ function fallo(supabase: SupabaseLike, error: ErrorBD, donde: string): Resultado
 export async function marcarSesionOpcional(supabase: SupabaseLike, assignmentId: string, opcional: boolean): Promise<ResultadoOpcional> {
   // Un cambio a mano: se apunta antes (instantánea) para poder deshacerlo. Nunca lanza.
   await apuntarCambioAMano(supabase, { assignmentId });
+  // La marca de antes y, si es del grupo, lo que tenía (para registrarlo como suyo).
+  const { data: previa, error: lErr } = (await supabase
+    .from("workout_assignments")
+    .select("id, opcional")
+    .eq("id", assignmentId)
+    .maybeSingle()) as { data: { opcional: boolean | null } | null; error: ErrorBD };
+  if (lErr) return fallo(supabase, lErr, "leer la sesión");
+  if (!previa) return { ok: false, error: "Esa sesión ya no existe." };
+  const antes = await antesDeTocarFila(supabase, assignmentId);
   const { data, error } = (await supabase
     .from("workout_assignments")
     .update({ opcional })
@@ -54,6 +73,10 @@ export async function marcarSesionOpcional(supabase: SupabaseLike, assignmentId:
     .select("id")) as { data: unknown[] | null; error: ErrorBD };
   if (error) return fallo(supabase, error, "marcar la sesión");
   if (!data || data.length === 0) return { ok: false, error: "Esa sesión ya no existe." };
+  const eraOpcional = previa.opcional === true;
+  if (eraOpcional !== opcional) {
+    await registrarCambioIndividual(supabase, antes, "editar", { antes: eraOpcional, ahora: opcional });
+  }
   return { ok: true };
 }
 

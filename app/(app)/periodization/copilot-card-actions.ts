@@ -15,6 +15,7 @@ import { z } from "zod";
 
 import { requireCoach } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
+import { apuntarCambioAMano } from "@/lib/temporada/ultimos-cambios-queries";
 
 /**
  * Acciones de las tarjetas que pinta el copiloto (hoy solo en la biblioteca):
@@ -67,6 +68,9 @@ export async function acceptAssignment(payload: {
     return { ok: false, error: "Microciclo no encontrado." };
   }
 
+  // «Últimos cambios» (M5): la sesión que escribe el copiloto es un cambio a
+  // mano más; se apunta antes para que deshacer otro cambio no la borre sin avisar.
+  await apuntarCambioAMano(supabase, { microcycleId: parsed.data.microcycle_id });
   const { data: created, error: insertErr } = await supabase
     .from("workout_assignments")
     .insert({
