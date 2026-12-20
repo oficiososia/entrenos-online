@@ -1,5 +1,4 @@
 import { Suspense } from "react";
-import Link from "next/link";
 import { cookies } from "next/headers";
 
 import { requireCoachPage } from "@/lib/auth";
@@ -16,7 +15,6 @@ import { LibrarySessionsGrid } from "@/components/library/library-sessions-grid"
 import { LibraryTransitionsGrid } from "@/components/library/library-transitions-grid";
 import { CatalogSheet } from "@/components/library/catalog-sheet";
 import { CatalogMap } from "@/components/library/catalog-map";
-import { MeterEntrenoBoton } from "@/components/library/meter-entreno-boton";
 import { UltimosCambiosDeLaBiblioteca } from "@/components/library/ultimos-cambios-de-la-biblioteca";
 import { filtroDelMapa, type FiltroDelMapa } from "@/lib/library/filtro-del-mapa";
 import { PideUnEntrenoEnLaBiblioteca } from "@/components/library/pide-un-entreno";
@@ -25,7 +23,7 @@ import { GymCatalogView } from "@/components/library/gym-catalog-view";
 import { getGymCatalogSnapshot } from "@/app/(app)/library/gym-catalog-actions";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Input } from "@/components/ui/input";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import type { LadderDisc } from "@/lib/library/types";
 
 type RawSearchParams = Record<string, string | string[] | undefined>;
@@ -112,25 +110,13 @@ export default async function LibraryPage({ searchParams }: LibraryPageProps) {
           lo mismo que la entrada activa del lateral y la pestaña activa de la
           barra de la biblioteca. Ahí el título queda solo para lectores de
           pantalla. */}
-      {!isSheet ? <h1 className="sr-only">Biblioteca</h1> : null}
-      {isSheet ? (
-        <div className="mb-4 flex items-center justify-between gap-4 shrink-0">
-          <div>
-            <h1 className="text-[28px] font-bold leading-tight tracking-[-0.025em] text-foreground">
-              {vista === "hoja" ? "Hoja del catálogo" : "Catálogo"}
-            </h1>
-          </div>
-          <div className="flex shrink-0 items-center gap-2">
-            {vista === "mapa" ? <MeterEntrenoBoton /> : null}
-            <Link
-              href={`/library?type=block&disc=${nav.disc}${vista === "hoja" ? "" : "&vista=hoja"}`}
-              className={buttonVariants({ variant: "ghost", size: "sm" })}
-            >
-              {vista === "hoja" ? "Ver mapa" : "Ver hoja completa"}
-            </Link>
-          </div>
-        </div>
-      ) : null}
+      {/* El título visible es el de la cabecera de marca («Biblioteca»,
+          `library-topbar.tsx`), con «Ver hoja completa» y Nuevo (dentro,
+          «Meter entreno»). Aquí queda el h1 de la página, para lectores de
+          pantalla: «Catálogo» / «Hoja del catálogo» en bloques. */}
+      <h1 className="sr-only">
+        {isSheet ? (vista === "hoja" ? "Hoja del catálogo" : "Catálogo") : "Biblioteca"}
+      </h1>
 
       {/* «Pide un entreno»: busca en su biblioteca y, si no hay nada, lo propone
           la IA y se guarda (sin «Poner»: aquí no hay hueco). La lista rueda

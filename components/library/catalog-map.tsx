@@ -47,6 +47,7 @@ import { nombreParaMostrar } from "@/lib/library/nombre-de-celda";
 import { SCAFFOLD_OBJECTIVES, SCAFFOLD_LEVELS } from "@/lib/library/catalog-scaffold";
 import { avisosDelBloque, esPorRevisar, type AvisoDelBloque } from "@/lib/library/avisos-del-bloque";
 import { SIN_FILTRO, pasaElFiltro, type FiltroDelMapa } from "@/lib/library/filtro-del-mapa";
+import { PublicarAvance } from "@/components/library/avance-de-la-biblioteca";
 import { FiltrosDelMapa } from "@/components/library/filtros-del-mapa";
 import { PuntoDeRevisar } from "@/components/library/avisos-del-bloque";
 import type { CatalogSheetRow } from "@/lib/library/queries";
@@ -91,31 +92,32 @@ export function CatalogMap({ rows, activeDisc, filtro = SIN_FILTRO }: CatalogMap
           —abajo, en `ColaDeEstado`— y eso se lee sin tener que reordenar el mapa
           entero. El filtro solo apagaba al 30% las celdas del otro lado y
           añadía un tercer par de números a esta línea. */}
+      {/* El avance («23 de 40 bloques · 226 de 400 niveles») sube a la
+          cabecera de marca (rediseño iPhone, 20-dic): lo publica
+          `PublicarAvance`; aquí, para lectores de pantalla, sigue la línea. */}
+      <PublicarAvance
+        bloques={coverage.coordsFilled}
+        bloquesTotal={coverage.coordsTotal}
+        niveles={coverage.levelsFilled}
+        nivelesTotal={coverage.levelsTotal}
+      />
+      <p className="sr-only">
+        <span>{coverage.coordsFilled}/{coverage.coordsTotal}</span> bloques ·{" "}
+        <span>{coverage.levelsFilled}/{coverage.levelsTotal}</span> niveles
+      </p>
       <FiltrosDelMapa filtro={filtro} />
-      <div className="flex flex-wrap items-center justify-end gap-2">
-        <p className="text-sm tabular-nums text-muted-foreground">
-          <span className="font-medium text-foreground">
-            {coverage.coordsFilled}/{coverage.coordsTotal}
-          </span>{" "}
-          bloques
-          <span className="mx-2 text-muted-foreground">·</span>
-          <span className="font-medium text-foreground">
-            {coverage.levelsFilled}/{coverage.levelsTotal}
-          </span>{" "}
-          niveles
-        </p>
-      </div>
 
-      <div className="relative min-h-0 flex-1 overflow-auto overscroll-x-contain rounded-lg border">
+      {/* La matriz en una TARJETA blanca con filetes de 1 px. */}
+      <div className="relative min-h-0 flex-1 overflow-auto overscroll-x-contain rounded-xl bg-card shadow-tarjeta">
         <table
           className="w-full min-w-[44rem] table-fixed border-collapse"
           aria-label="Bloques por zona y objetivo"
         >
-          <thead className="sticky top-0 z-10 bg-background">
+          <thead className="sticky top-0 z-10 bg-card">
             <tr>
               <th
                 scope="col"
-                className="w-14 border-b border-r px-2 py-2 text-left text-xs font-medium text-muted-foreground"
+                className="w-[76px] border-b border-r px-4 py-2.5 text-left text-[13px] font-normal text-texto-terciario"
               >
                 Zona
               </th>
@@ -124,7 +126,7 @@ export function CatalogMap({ rows, activeDisc, filtro = SIN_FILTRO }: CatalogMap
                   key={obj.code}
                   scope="col"
                   title={obj.name}
-                  className="border-b border-r px-3 py-2 text-left text-sm font-semibold text-foreground last:border-r-0"
+                  className="border-b border-r border-r-border/70 px-3.5 py-2.5 text-left text-sm font-semibold text-foreground last:border-r-0"
                 >
                   {obj.short}
                 </th>
@@ -141,14 +143,14 @@ export function CatalogMap({ rows, activeDisc, filtro = SIN_FILTRO }: CatalogMap
                 <tr key={zone} className="group/row">
                   <th
                     scope="row"
-                    className="border-b border-r bg-muted/30 px-2 py-2 align-top"
+                    className="border-b border-b-border/70 border-r border-r-border/70 px-3 py-2.5 align-top"
                   >
                     <ZoneBadge code={zone as ZoneCode} />
                   </th>
                   {visibles.map((cell) => (
                     <td
                       key={cell.key}
-                      className="border-b border-r p-0 align-top last:border-r-0"
+                      className="border-b border-b-border/70 border-r border-r-border/70 p-0 align-top last:border-r-0"
                     >
                       {pasaElFiltro(cell, filtro) ? <MapCell cell={cell} disc={activeDisc} /> : null}
                     </td>

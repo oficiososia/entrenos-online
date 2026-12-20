@@ -438,6 +438,8 @@ describe("CatalogMap — filtros y el punto de revisar (fase 7)", () => {
 
   it("los filtros cambian la dirección y conservan lo demás; todos miden 44 px", () => {
     render(<CatalogMap rows={FILAS} activeDisc="natacion" />);
+    // Rediseño iPhone: los filtros viven en la hoja que abre «Filtros».
+    fireEvent.click(screen.getByRole("button", { name: /Filtros/ }));
     fireEvent.click(screen.getByRole("button", { name: "Z6" }));
     expect(nav.replace).toHaveBeenLastCalledWith("/library?type=block&disc=natacion&zona=Z6", { scroll: false });
     fireEvent.change(screen.getByRole("combobox", { name: "Objetivo" }), { target: { value: SCAFFOLD_OBJECTIVES[1]!.code } });
@@ -456,6 +458,7 @@ describe("CatalogMap — filtros y el punto de revisar (fase 7)", () => {
   it("quitar una zona ya puesta la borra de la dirección", () => {
     nav.params = "type=block&disc=natacion&zona=Z4";
     render(<CatalogMap rows={FILAS} activeDisc="natacion" filtro={{ zona: "Z4", objetivo: null, revisar: false }} />);
+    fireEvent.click(screen.getByRole("button", { name: /Filtros/ }));
     const z4 = screen.getByRole("button", { name: "Z4" });
     expect(z4.getAttribute("aria-pressed")).toBe("true");
     fireEvent.click(z4);
