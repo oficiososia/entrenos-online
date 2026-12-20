@@ -35,7 +35,7 @@ import {
 import {
   isMissingColumnError,
   isMissingRelationError,
-} from "@/lib/periodization/validation-queue";
+} from "@/lib/errores-de-esquema";
 import {
   INTENT_DISCIPLINES,
   INTENT_TEXT_MAX_LENGTH,

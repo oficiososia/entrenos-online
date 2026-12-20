@@ -21,7 +21,7 @@ import {
 } from "./horas-del-bloque";
 import { fetchPertenencia } from "@/lib/grupos/pertenencia";
 import { leerPertenenciasDeVarios } from "@/lib/carreras/leer-carreras";
-import { isMissingColumnError, isMissingRelationError } from "./validation-queue";
+import { isMissingColumnError, isMissingRelationError } from "@/lib/errores-de-esquema";
 import { selectRecentDistinctWorkoutIds } from "./recent-workouts";
 import { fetchAsignacionesDeSemanas } from "./asignaciones-de-semanas-queries";
 import type { WorkoutStructure } from "@/lib/workouts/structure";
@@ -318,6 +318,14 @@ export interface AssignmentRow {
    */
   marco_editado?: MarcoEditado | null;
   /**
+   * `workout_assignments.opcional` (decisión 15, migración 20261220150000):
+   * no cuenta como no hecha ni suma a lo previsto; hecha, lo hecho sí cuenta
+   * (`lib/periodization/sesion-opcional.ts`). `false` = no opcional; ausente =
+   * la lectura no la trajo (sin la migración, u otra lectura): tampoco, y la
+   * ficha de la sesión no ofrece marcarla.
+   */
+  opcional?: boolean;
+  /**
    * Obj6 completo (workout_assignments.generated_status, supabase/migrations/
    * 20260718090000_workout_assignments_generated_status.sql):
    *  - 'pending'|'accepted'|'rejected' — columna presente y con valor.
@@ -389,7 +397,7 @@ export interface MesocycleRow {
   end_date: string;
   order_index: number;
   weekly_hours_target: number | null;
-  /** Increment 2 (modos de bloque, lib/periodization/block-modes.ts). NULL = sin modo declarado (hereda los diales del plan). Solo lectura aqui -- se edita desde MesocycleModePanel. */
+  /** Increment 2 (modos de bloque, lib/periodization/block-modes.ts). NULL = sin modo declarado (hereda los diales del plan). Solo lectura aqui -- se edita desde MesocycleModeEditor (block-objective-editor). */
   coach_block_mode: string | null;
   phase: TrainingPhaseRow;
   microcycles: MicrocycleRow[];

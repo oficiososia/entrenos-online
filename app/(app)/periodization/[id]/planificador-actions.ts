@@ -18,6 +18,7 @@
  * components/periodization/panel-del-hueco.tsx y assignment-detail-sheet.tsx.
  */
 
+import { apuntarCambioAMano } from "@/lib/temporada/ultimos-cambios-queries";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
@@ -321,6 +322,7 @@ export async function quitarSesion(assignmentId: string): Promise<Resultado<{ gu
   // ANTES de borrar: la FK del registro se pone a null al borrar la sesión.
   await marcarPorSesion(supabase, id.data, "quitada");
   // Si viene del plan del grupo, quitarla deja una lápida (D3).
+  await apuntarCambioAMano(supabase, { assignmentId: id.data });
   const delGrupo = await antesDeTocarFila(supabase, id.data);
   const r = await quitarSesionGuardandola(supabase, id.data);
   if (!r.ok) return r;

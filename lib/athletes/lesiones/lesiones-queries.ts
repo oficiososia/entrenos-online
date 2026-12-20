@@ -15,7 +15,7 @@ import { leerLesionesConEtapas } from "@/lib/athletes/injuries-queries";
 import { DECISIONES_DE_CARRERA, type DecisionDeCarrera } from "@/lib/athletes/lesiones/etapas";
 import { periodosDeLesion, type PeriodoDeLesion } from "@/lib/athletes/lesiones/para-el-atleta";
 import { leerObjetivosEfectivos } from "@/lib/carreras/leer-carreras";
-import { isMissingColumnError, isMissingRelationError } from "@/lib/periodization/validation-queue";
+import { isMissingColumnError, isMissingRelationError } from "@/lib/errores-de-esquema";
 
 /** La migración de la gestión de lesiones no está (tabla o columna): fail-soft. */
 function isFichaNotDeployedError(error: { code?: string; message?: string } | null | undefined): boolean {

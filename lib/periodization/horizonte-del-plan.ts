@@ -24,16 +24,51 @@
  * el comportamiento es exactamente el de la variable sola. Cualquier otro
  * fallo, igual: ante la duda, apagado (el comportamiento de siempre).
  *
+ * TERCER CAMINO (fase 9, decisión 20, 20-dic-2026): «Semanas por delante» en
+ * la cabecera de la Temporada (`periodizations.horizonte_semanas`, migración
+ * 20261220150000) enciende también el horizonte de ESE plan, y con ese
+ * número (`horizonteDelPlan`): el reloj manda las semanas del horizonte, así
+ * que el calendario tiene que tenerlas escritas. Guardar el ajuste es el acto
+ * deliberado. Sin esa columna se lee solo `horizonte_activo`, como antes.
+ *
  * Lo usan `fillFotoGridCore` (qué semanas reciben calendario),
  * `materializarSemanasDelHorizonte` (materializar al abrir) y la página del
  * plan (si pinta semanas «Previstas» y monta la materialización al abrir).
  */
 
-import { isHorizonteEnabled } from "./doctrina-horizonte";
+import { isHorizonteEnabled, resolverHorizonte, type Horizonte } from "./doctrina-horizonte";
 
 export interface SupabaseLike {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   from: (table: string) => any;
+}
+
+interface MarcasDelPlan {
+  horizonte_activo?: boolean | null;
+  horizonte_semanas?: number | null;
+}
+
+/** ¿El error es «no existe la columna»? (42703, o PGRST204 con la caché de PostgREST sin recargar). */
+function faltaColumna(error: { code?: string; message?: string } | null | undefined): boolean {
+  return error?.code === "42703" || error?.code === "PGRST204" || /column .*does not exist/i.test(error?.message ?? "");
+}
+
+/** Las dos marcas del plan; sin `horizonte_semanas` (migración sin aplicar), solo la primera. Nunca lanza. */
+async function leerMarcas(supabase: SupabaseLike, periodizationId: string): Promise<MarcasDelPlan | null> {
+  try {
+    const leer = (cols: string) => supabase.from("periodizations").select(cols).eq("id", periodizationId).maybeSingle();
+    let { data, error } = await leer("horizonte_activo, horizonte_semanas");
+    if (error && faltaColumna(error)) ({ data, error } = await leer("horizonte_activo"));
+    if (error) return null;
+    return (data as MarcasDelPlan | null) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** «Semanas por delante» usable: entero 1–8. */
+function semanasDelAjuste(v: number | null | undefined): number | null {
+  return typeof v === "number" && Number.isInteger(v) && v >= 1 && v <= 8 ? v : null;
 }
 
 /** ¿Horizonte encendido para este plan? Nunca lanza. */
@@ -43,15 +78,24 @@ export async function horizonteActivoDelPlan(
   env: Record<string, string | undefined> = process.env,
 ): Promise<boolean> {
   if (isHorizonteEnabled(env)) return true;
-  try {
-    const { data, error } = await supabase
-      .from("periodizations")
-      .select("horizonte_activo")
-      .eq("id", periodizationId)
-      .maybeSingle();
-    if (error) return false;
-    return (data as { horizonte_activo?: boolean | null } | null)?.horizonte_activo === true;
-  } catch {
-    return false;
-  }
+  const m = await leerMarcas(supabase, periodizationId);
+  return m?.horizonte_activo === true || semanasDelAjuste(m?.horizonte_semanas) != null;
+}
+
+/**
+ * El horizonte del plan: si está encendido y con cuántas semanas («Semanas por
+ * delante» del plan; si no, la doctrina). Para quien hoy llama a
+ * `horizonteActivoDelPlan` + `resolverHorizonte()` por separado. Nunca lanza.
+ */
+export async function horizonteDelPlan(
+  supabase: SupabaseLike,
+  periodizationId: string,
+  env: Record<string, string | undefined> = process.env,
+): Promise<{ activo: boolean; horizonte: Horizonte }> {
+  const m = await leerMarcas(supabase, periodizationId);
+  const semanas = semanasDelAjuste(m?.horizonte_semanas);
+  return {
+    activo: isHorizonteEnabled(env) || m?.horizonte_activo === true || semanas != null,
+    horizonte: resolverHorizonte({ horizonte_semanas: semanas }),
+  };
 }

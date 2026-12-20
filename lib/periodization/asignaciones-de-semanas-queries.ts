@@ -27,10 +27,11 @@ import type { PostgrestError, SupabaseClient } from "@supabase/supabase-js";
 
 import { leerTodas } from "@/lib/actividades/leer";
 import { createClient } from "@/lib/supabase/server";
-import { isMissingColumnError, isMissingRelationError } from "./validation-queue";
+import { isMissingColumnError, isMissingRelationError } from "@/lib/errores-de-esquema";
 import { esFilaDelEntrenador } from "./semanas-del-entrenador";
 import { leerMarcoEditado } from "@/lib/workouts/marco-editado";
 import { COLUMNA_MARCO_EDITADO, faltaElMarcoEditado } from "@/lib/workouts/marco-editado-queries";
+import { anotarSinOpcional, COLUMNA_OPCIONAL, faltaLaColumnaOpcional, sinOpcional } from "./sesion-opcional";
 import type {
   AssignmentRow,
   GeneratedStatus,
@@ -118,6 +119,8 @@ interface RawAssignment {
   completed_by?: string | null;
   /** Ausente sin la migración 20261017200000 (`marco_editado`). */
   marco_editado?: unknown;
+  /** Ausente sin la migración 20261220150000 (`opcional`, decisión 15). */
+  opcional?: boolean | null;
 }
 
 /**
@@ -388,14 +391,25 @@ export async function fetchAsignacionesDeSemanas(
       }
       return { data: filas, error: null };
     };
+    // La marca «Opcional» (migración 20261220150000, decisión 15): se pide
+    // encima de cada intento; si falta SU columna, se anota y se lee sin ella
+    // (ninguna sesión es opcional). Lo demás sigue igual.
+    const leerConOpcional = async (columnas: string) => {
+      if (!sinOpcional(supabase)) {
+        const r = await leerAsignaciones(`${columnas}, ${COLUMNA_OPCIONAL}`);
+        if (!(r.error && faltaLaColumnaOpcional(r.error))) return r;
+        anotarSinOpcional(supabase);
+      }
+      return leerAsignaciones(columnas);
+    };
 
     // El marco editado («Pide un entreno», migración 20261017200000): si falta
     // SU columna, se lee sin él y lo demás sigue igual.
-    ({ data: asgData, error: asgError } = await leerAsignaciones(
+    ({ data: asgData, error: asgError } = await leerConOpcional(
       `${ASSIGNMENTS_SELECT_BASE}, generated_status, is_manual_override, actual_tss, ${COLUMNA_MARCO_EDITADO}`,
     ));
     if (asgError && faltaElMarcoEditado(asgError) && (asgError.message ?? "").includes(COLUMNA_MARCO_EDITADO)) {
-      ({ data: asgData, error: asgError } = await leerAsignaciones(
+      ({ data: asgData, error: asgError } = await leerConOpcional(
         `${ASSIGNMENTS_SELECT_BASE}, generated_status, is_manual_override, actual_tss`,
       ));
     }
@@ -405,7 +419,7 @@ export async function fetchAsignacionesDeSemanas(
         "[fetchAsignacionesDeSemanas] columna workout_assignments.generated_status no existe todavía (migración sin aplicar) — sirviendo asignaciones sin ese campo",
       );
       hasGeneratedStatusColumn = false;
-      ({ data: asgData, error: asgError } = await leerAsignaciones(ASSIGNMENTS_SELECT_BASE));
+      ({ data: asgData, error: asgError } = await leerConOpcional(ASSIGNMENTS_SELECT_BASE));
     }
 
     if (asgError) {
@@ -678,6 +692,8 @@ export async function fetchAsignacionesDeSemanas(
           planned_duration_s: a.planned_duration_s ?? null,
           planned_distance_m: a.planned_distance_m == null ? null : Number(a.planned_distance_m),
           marco_editado: leerMarcoEditado(a.marco_editado),
+          // «Opcional» (decisión 15): sin la columna, ausente (ninguna lo es y no se ofrece marcarla).
+          ...("opcional" in a ? { opcional: a.opcional === true } : {}),
           // Obj6 completo: `null` cuando la columna existe (fila normal,
           // sin valor); `undefined` cuando la consulta de arriba tuvo que
           // caer al SELECT sin `generated_status` (columna ausente,

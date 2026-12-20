@@ -22,7 +22,9 @@
  * Lo que cambia es qué escribe «Poner»: un HUECO (la escalera y el peldaño
  * del entreno elegido; desde el detalle, el de N10, así que `nivel_ref` = 10),
  * con «Deshacer»; a cada atleta le llegará el de su nivel al «Aplicar». Tras
- * «Poner» el diálogo se cierra. Lo monta `plan-del-grupo.tsx`.
+ * «Poner» el diálogo se cierra. Con «Opcional» encendido (decisión 15), la
+ * sesión se pone ya marcada opcional (`marcarHuecoOpcionalAction`). Lo monta
+ * `plan-del-grupo.tsx` (y la semana del grupo de la Temporada).
  */
 
 import * as React from "react";
@@ -33,6 +35,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Separator } from "@/components/ui/separator";
+import { Switch } from "@/components/ui/switch";
 import { BuscadorDeBiblioteca } from "@/components/periodization/buscador-de-biblioteca";
 import { SugerenciasDeDisciplina } from "@/components/periodization/panel-del-hueco";
 import {
@@ -65,6 +68,7 @@ import {
   quitarHuecoAction,
   sugerenciasParaHuecoDelGrupoAction,
 } from "@/app/(app)/athletes/grupos/plan-del-grupo-actions";
+import { marcarHuecoOpcionalAction } from "@/app/(app)/temporada/opcional-actions";
 import type { HuecoAbiertoDelGrupo } from "./semanas-del-grupo";
 
 type DisciplinaDelHueco = "natacion" | "ciclismo" | "carrera" | "gimnasio";
@@ -75,16 +79,26 @@ export function PanelHuecoDelGrupo({
   onClose,
   grupoId,
   planId,
+  conOpcional = false,
 }: {
   hueco: HuecoAbiertoDelGrupo | null;
   onClose: () => void;
   grupoId: string;
   planId: string;
+  /** ¿Se ofrece «Opcional»? (la base tiene la columna: lo dicen los huecos leídos). */
+  conOpcional?: boolean;
 }) {
   return (
     <DialogoDelHueco abierto={hueco != null} onClose={onClose}>
       {hueco ? (
-        <Contenido key={`${hueco.microcycleId}|${hueco.dia}`} hueco={hueco} grupoId={grupoId} planId={planId} onClose={onClose} />
+        <Contenido
+          key={`${hueco.microcycleId}|${hueco.dia}`}
+          hueco={hueco}
+          grupoId={grupoId}
+          planId={planId}
+          conOpcional={conOpcional}
+          onClose={onClose}
+        />
       ) : null}
     </DialogoDelHueco>
   );
@@ -94,14 +108,17 @@ function Contenido({
   hueco,
   grupoId,
   planId,
+  conOpcional,
   onClose,
 }: {
   hueco: HuecoAbiertoDelGrupo;
   grupoId: string;
   planId: string;
+  conOpcional: boolean;
   onClose: () => void;
 }) {
   const router = useRouter();
+  const [opcional, setOpcional] = React.useState(false);
   const [respuesta, setRespuesta] = React.useState<
     { tipo: "cargando" } | { tipo: "ok"; data: SugerenciasDelGrupo } | { tipo: "error"; error: string }
   >({ tipo: "cargando" });
@@ -135,6 +152,10 @@ function Contenido({
       return false;
     }
     if (r.data.aviso) toast.warning(r.data.aviso, { duration: 15_000 });
+    if (conOpcional && opcional) {
+      const o = await marcarHuecoOpcionalAction(grupoId, r.data.id, true);
+      if (!o.ok) toast.error(o.error);
+    }
     // La misma frase que el diálogo del atleta («Puesto el …»).
     toast.success(`Puesto el ${formatLongDate(hueco.fecha)}.`, {
       description: "Pendiente de aplicar",
@@ -199,6 +220,12 @@ function Contenido({
         }
       />
       <CuerpoDelHueco>
+        {conOpcional ? (
+          <label className="flex min-h-11 w-fit items-center gap-2 text-sm">
+            <Switch checked={opcional} onCheckedChange={setOpcional} aria-label="Opcional: no cuenta como no hecha ni suma a lo previsto" />
+            Opcional
+          </label>
+        ) : null}
         <PideUnEntreno
           textoInicial={textoInicialDelDia(datos?.pedidosDelDia, seleccion.deporte)}
           disciplina={disciplinaDelPedido(seleccion.deporte)}

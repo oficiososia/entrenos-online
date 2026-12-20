@@ -17,12 +17,18 @@ import { test, expect } from "@playwright/test";
  * no existe tras la limpieza de octubre).
  */
 const DEMO_PLAN = process.env["E2E_PLAN_FUERZA"] ?? "b57717bc-f094-4d43-a835-5ddb5f1811e0";
+/**
+ * Su atleta. Hasta el 20-dic-2026 bastaba el plan (`/periodization/<id>`
+ * redirigía a la temporada de su atleta); esa redirección se borró en la
+ * limpieza, así que el atleta va aparte: `E2E_ATLETA_FUERZA`.
+ */
+const DEMO_ATLETA = process.env["E2E_ATLETA_FUERZA"] ?? "";
 
 /**
  * Abre la ficha de la sesión de FUERZA del plan demo y devuelve el diálogo.
  *
- * Desde el 15-oct-2026 no hay pantalla de plan: `/periodization/<id>` lleva a
- * la temporada de su atleta, y las sesiones se ven y se abren en la semana
+ * Desde el 15-oct-2026 no hay pantalla de plan: el plan se abre en la
+ * temporada de su atleta, y las sesiones se ven y se abren en la semana
  * abierta DEBAJO del mapa (sin pestañas que activar).
  *
  * La tarjeta de fuerza NO dice "fuerza" en ninguna parte visible: es un
@@ -36,12 +42,10 @@ const DEMO_PLAN = process.env["E2E_PLAN_FUERZA"] ?? "b57717bc-f094-4d43-a835-5dd
  * (o de datos o de render), no un "aquí no aplica". Un skip lo escondería.
  */
 async function abrirFichaDeFuerza(page: import("@playwright/test").Page) {
-  await page.goto(`/periodization/${DEMO_PLAN}`, {
+  expect(DEMO_ATLETA, "falta E2E_ATLETA_FUERZA: el atleta del plan demo de fuerza").not.toBe("");
+  await page.goto(`/athletes/${DEMO_ATLETA}/temporada?plan=${DEMO_PLAN}`, {
     waitUntil: "domcontentloaded",
     timeout: 90_000,
-  });
-  await expect(page, "el plan se abre en la temporada de su atleta").toHaveURL(/\/athletes\/[0-9a-f-]{36}\/temporada/, {
-    timeout: 60_000,
   });
 
   // Sin `waitForTimeout` fijo: se espera a la tarjeta, que es la señal real

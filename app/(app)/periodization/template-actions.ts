@@ -58,7 +58,7 @@ import {
   planTemplateIdSchema,
   type PlanTemplateCreateInput,
 } from "@/lib/schemas/plan-templates";
-import { isMissingRelationError } from "@/lib/periodization/validation-queue";
+import { isMissingRelationError } from "@/lib/errores-de-esquema";
 import { describeTargetEventAmbiguity, selectPlanTargetEvent } from "@/lib/periodization/resolve-target-event";
 import { seedPlanVolumeCore } from "@/lib/periodization/seed-plan-volume-core";
 import { reseedPlanZoneTargets } from "@/lib/periodization/reseed-zone-targets";

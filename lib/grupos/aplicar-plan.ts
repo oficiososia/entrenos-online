@@ -22,7 +22,9 @@
  *     HORA del hueco (`group_plan_slots.scheduled_time`), igual, a su
  *     `scheduled_time` (un hueco sin hora no le quita la que tenga). Y
  *     el marco editado del hueco (lo de antes y después de la principal),
- *     igual, a `marco_editado`: la principal sigue siendo la de SU nivel.
+ *     igual, a `marco_editado`: la principal sigue siendo la de SU nivel. Y
+ *     la marca «Opcional» del hueco (decisión 15), igual, a `opcional`
+ *     (marcarla o quitarla sube la revisión del hueco: así se reemplaza).
  *   · el grupo BORRÓ el hueco → su fila vinculada, si no está tocada ni hecha,
  *     se QUITA; si está tocada, es suya y se queda
  *   · la semana no existe en su plan → «fuera de su plan» (se dice, no se crea)
@@ -110,6 +112,8 @@ export interface FilaDelAtleta {
   marcoEditado?: MarcoEditado | null;
   /** `scheduled_time` de la fila («HH:MM[:SS]»); `undefined` = no se leyó. */
   hora?: string | null;
+  /** `opcional` de la fila (decisión 15); `undefined` = la base no tiene la columna. */
+  opcional?: boolean;
 }
 
 /** Lo que el entrenador cambió a mano en este atleta sobre un hueco. */
@@ -244,6 +248,8 @@ export type AccionDeAplicar =
       marcoEditado: MarcoEditado | null;
       /** La hora del hueco («HH:MM») → `scheduled_time` (null = el hueco no la dice: no se toca). */
       hora: string | null;
+      /** La marca «Opcional» del hueco → `opcional` (ausente = la base no tiene la columna: no se escribe). */
+      opcional?: boolean;
       /** El porqué de algo que hay que revisar (día movido, sin equivalente…). */
       aviso: string | null;
       movidoA: number | null;
@@ -261,6 +267,7 @@ export type AccionDeAplicar =
       distanciaM: number | null;
       marcoEditado: MarcoEditado | null;
       hora: string | null;
+      opcional?: boolean;
       aviso: string | null;
       movidoA: number | null;
       /** El conflicto que el entrenador decidió adoptar (borra el override). */
@@ -676,6 +683,8 @@ export function planificarAtleta(e: EntradaAplicar, atleta: AtletaParaAplicar): 
     const distanciaM = entreno.distanciaM ?? h.distanciaPedidaM ?? null;
     const marcoEditado = h.marcoEditado ?? null;
     const hora = horaHHMM(h.hora);
+    // «Opcional» (decisión 15): la del hueco, si la base la tiene.
+    const opcional = h.opcional === undefined ? {} : { opcional: h.opcional };
 
     // 6 · Por lesión: la misma regla para todos los caminos (adaptarPorLesion).
     const ajuste = conLesiones
@@ -718,6 +727,7 @@ export function planificarAtleta(e: EntradaAplicar, atleta: AtletaParaAplicar): 
         distanciaM,
         marcoEditado,
         hora,
+        ...opcional,
         aviso,
         movidoA,
       });
@@ -738,6 +748,8 @@ export function planificarAtleta(e: EntradaAplicar, atleta: AtletaParaAplicar): 
         // La hora del hueco que no le llegó (o otra) es un cambio; un hueco
         // sin hora no le quita la suya (si su fila no la dice —no se leyó—, no se compara).
         (hora == null || actual.hora === undefined || horaHHMM(actual.hora) === hora) &&
+        // «Opcional» no se compara: marcarla en el grupo sube la revisión (y
+        // reemplaza); marcarla en un atleta es suya y el grupo no la pisa.
         (actual.groupSlotRevision ?? 0) >= h.revision;
       if (igual) {
         acciones.push({ ...base, tipo: "sin_cambio", assignmentId: actual.id });
@@ -756,6 +768,7 @@ export function planificarAtleta(e: EntradaAplicar, atleta: AtletaParaAplicar): 
           distanciaM,
           marcoEditado,
           hora,
+          ...opcional,
           aviso,
           movidoA,
           adoptado,

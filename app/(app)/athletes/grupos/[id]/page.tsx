@@ -214,6 +214,13 @@ export default async function GrupoPage({
           />
         }
         temporada={
+          <>
+          {/* La Temporada propia (rediseño 20-dic-2026); aquí queda la edición de bloques hasta la limpieza. */}
+          <div className="mb-2 flex justify-end">
+            <Link href={`/temporada/grupo/${id}`} className="inline-flex min-h-11 items-center rounded-lg border border-border px-3 text-sm font-medium hover:bg-muted foco">
+              Abrir la Temporada
+            </Link>
+          </div>
           <Temporada
             grupoId={id}
             mapa={mapa}
@@ -225,6 +232,7 @@ export default async function GrupoPage({
             planesVecinos={planesVecinos}
             mes={esMes(mes) ? mes : null}
           />
+          </>
         }
         comunidad={
           <React.Suspense fallback={<Skeleton className="h-64 w-full" />}>

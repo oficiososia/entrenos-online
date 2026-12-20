@@ -81,7 +81,7 @@ import {
 import { claveDelNivel, escaleraDelNivel, type DesdeSuEleccion } from "./progresion-por-orden";
 import { isStrengthDoseTitle } from "./strength-volume";
 import { cargarSemanasDelEntrenador } from "./semanas-del-entrenador";
-import { isMissingColumnError } from "./validation-queue";
+import { isMissingColumnError } from "@/lib/errores-de-esquema";
 import { cargarEscalerasParaElegir } from "./escaleras-para-elegir";
 import { esSemanaDeEntrada } from "./microcycle-type-factors";
 import { claveDeCopia, filasConLesion, lineasDeLasCopias } from "./duplicar-por-lesion";

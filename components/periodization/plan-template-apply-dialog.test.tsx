@@ -276,7 +276,7 @@ describe("PlanTemplateApplyDialog", () => {
       anchor: { kind: "event_end", date: "2027-09-26" },
     });
 
-    await waitFor(() => expect(pushMock).toHaveBeenCalledWith(`/athletes/${ATHLETE_WITH_EVENT}/temporada?plan=new-plan-id`));
+    await waitFor(() => expect(pushMock).toHaveBeenCalledWith(`/temporada/atleta/${ATHLETE_WITH_EVENT}?plan=new-plan-id`));
     expect(toast.success).toHaveBeenCalledWith(expect.stringContaining("Ana García"));
   });
 
@@ -301,7 +301,7 @@ describe("PlanTemplateApplyDialog", () => {
     expect(texto).toContain("1 parte no se aplicó");
     expect(texto).toContain("el modo y los objetivos del bloque #2");
     expect(toast.success).not.toHaveBeenCalled();
-    await waitFor(() => expect(pushMock).toHaveBeenCalledWith(`/athletes/${ATHLETE_WITH_EVENT}/temporada?plan=new-plan-id`));
+    await waitFor(() => expect(pushMock).toHaveBeenCalledWith(`/temporada/atleta/${ATHLETE_WITH_EVENT}?plan=new-plan-id`));
   });
 
   it("si la action falla, muestra el error y NO navega", async () => {

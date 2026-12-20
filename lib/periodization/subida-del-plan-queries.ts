@@ -25,7 +25,7 @@
  * TIPO de semana, que la subida no cambia. Cliente estructural.
  */
 
-import { isMissingColumnError } from "@/lib/periodization/validation-queue";
+import { isMissingColumnError } from "@/lib/errores-de-esquema";
 import { esAjusteDeSubida, redondearSubida } from "./rampa-del-ciclo";
 
 export interface SupabaseLike {

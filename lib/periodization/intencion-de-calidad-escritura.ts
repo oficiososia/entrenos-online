@@ -34,7 +34,7 @@
  * mapa). Nunca lanza.
  */
 
-import { isMissingRelationError } from "@/lib/periodization/validation-queue";
+import { isMissingRelationError } from "@/lib/errores-de-esquema";
 import { DEPORTES_DEL_MAPA } from "@/lib/periodization/mapa-temporada/borrador";
 import type { SupabaseLike } from "@/lib/periodization/mapa-temporada/casillas-queries";
 

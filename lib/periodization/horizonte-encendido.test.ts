@@ -12,15 +12,15 @@
  *   2. Las semanas que el horizonte deja como INTENCIÓN no disparan el aviso de
  *      «hueco de calendario» (`capa3_fallida`): no tener entrenos es lo que
  *      se pidió, no un fallo.
- *   3. Las semanas del entrenador quedan fuera también por este camino, y la
- *      materialización al abrir no se sale del horizonte con la fuerza.
+ *   3. Las semanas del entrenador quedan fuera también por este camino.
+ * (La «materialización al abrir», `materializacion-automatica.ts`, se borró
+ * sin llamante en la limpieza del 20-dic-2026, y su caso con ella.)
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 
 import { fillFotoGridCore, type SupabaseLike } from "./foto-fill-core";
 import { HORIZONTE_ENV_FLAG } from "./doctrina-horizonte";
-import { materializarSemanasDelHorizonte } from "./materializacion-automatica";
 import { horizonteActivoDelPlan } from "./horizonte-del-plan";
 import { isStrengthDoseTitle } from "./strength-volume";
 import { makeFakeSupabase as makeFakeSupabaseCompartido, type FakeTables } from "./test-helpers/fake-supabase";
@@ -151,47 +151,5 @@ describe("horizonte encendido POR PLAN (`periodizations.horizonte_activo`)", () 
     };
     expect(await horizonteActivoDelPlan(supabase, "P1", {})).toBe(false);
     expect(await horizonteActivoDelPlan(supabase, "P1", { [HORIZONTE_ENV_FLAG]: "1" })).toBe(true);
-  });
-});
-
-describe("horizonte ENCENDIDO · materialización al abrir", () => {
-  afterEach(() => {
-    vi.useRealTimers();
-    vi.unstubAllEnvs();
-  });
-
-  it("al abrir dos semanas después: entra la semana nueva, la del entrenador no se toca y la fuerza no se sale", async () => {
-    // 1. El plan nace con la Foto hecha y SIN calendario (lo que deja el
-    //    horizonte apagado si se vacía el calendario): rejilla de las 7 semanas.
-    vi.useFakeTimers({ shouldAdvanceTime: true });
-    vi.setSystemTime(HOY);
-    const tables = conGimnasio(makeTables());
-    await fillFotoGridCore(makeFakeSupabase(tables), "P1", "overwrite");
-    tables.workout_assignments = [];
-    for (const m of tables.microcycles ?? []) m.materialized_at = null;
-
-    // 2. El entrenador puso a mano la semana 4.
-    tables.workout_assignments = [...semanaDelEntrenador("mc4", WEEK_STARTS[3])];
-
-    // 3. Abre el plan el lunes de la semana 3: horizonte = mc3 + mc4.
-    const hoy = "2026-01-19";
-    vi.setSystemTime(new Date(2026, 0, 19, 12, 0, 0));
-    // El testigo del sello es un UPDATE … RETURNING: el fake tiene que devolver filas.
-    const conReturning = makeFakeSupabaseCompartido(tables, {
-      withoutMethods: ["gte"],
-      updateReturning: true,
-      upsertKeys: { plan_warnings: ["periodization_id", "code"] },
-    }).client as unknown as Parameters<typeof materializarSemanasDelHorizonte>[0];
-    const r = await materializarSemanasDelHorizonte(conReturning, "P1", "coach-1", {
-      today: hoy,
-      env: { [HORIZONTE_ENV_FLAG]: "1" },
-    });
-
-    expect(r.motivo).toBeNull();
-    expect(r.materializadas).toEqual(["mc3"]);
-    expect(filasDe(tables, "mc3").length).toBeGreaterThan(0);
-    expect(filasDe(tables, "mc4")).toHaveLength(6);
-    for (const mc of ["mc5", "mc6", "mc7"]) expect(filasDe(tables, mc)).toHaveLength(0);
-    expect(semanasConFuerza(tables)).toEqual(["mc3"]);
   });
 });

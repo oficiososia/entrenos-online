@@ -32,7 +32,7 @@
 import type { EstructuraGuardada } from "./cambios-de-bloques";
 import { leerCasillas, type SupabaseLike } from "./casillas-queries";
 import { num, type BloqueAMano } from "./fuente-del-atleta";
-import { isMissingColumnError } from "@/lib/periodization/validation-queue";
+import { isMissingColumnError } from "@/lib/errores-de-esquema";
 import { esAjusteDeDescarga } from "@/lib/periodization/factor-de-descarga";
 import { horasAManoLeidas } from "@/lib/periodization/horas-a-mano";
 import { leerSubidasDePlanes } from "@/lib/periodization/subida-del-plan-queries";

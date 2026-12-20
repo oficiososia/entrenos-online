@@ -19,7 +19,7 @@ import "server-only";
  * devuelven `ok:false` con un mensaje legible en vez de reventar la acción.
  */
 
-import { isMissingRelationError } from "@/lib/periodization/validation-queue";
+import { isMissingRelationError } from "@/lib/errores-de-esquema";
 import type { MessageAttachment } from "@/lib/messages/attachments";
 import { normalizeMessageBody, type MessageSenderRole } from "@/lib/messages/types";
 

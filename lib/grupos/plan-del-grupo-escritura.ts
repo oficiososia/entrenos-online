@@ -12,7 +12,10 @@
  *   · «Aplicar» (D4): ejecuta EXACTAMENTE las acciones de `aplicar-plan.ts`,
  *     atleta a atleta, cada uno con su lote de deshacer, y lo guarda como una
  *     versión (`group_plan_applications`) — y «Deshacer la aplicación» entera
- *     (D5). Lo que decidió «por lesión» se escribe como SU cambio
+ *     (D5). Y lo mismo SOLO, tras cada escritura del grupo
+ *     (`aplicarCambiosDelGrupo`, fase 4, decisión 6): mismo planificador,
+ *     misma escritura, `automatica = true` y lo que cambió a cada atleta
+ *     para el aviso de su Temporada. Lo que decidió «por lesión» se escribe como SU cambio
  *     (`group_slot_overrides`, el «no pisar» de siempre) y queda registrado en
  *     `injury_adjustments` (gestión de lesiones, L2);
  *   · lo individual (D3): registrar el cambio a mano de una fila del grupo,
@@ -30,9 +33,11 @@
  * `planificador-actions.ts`) y `grupos-escritura.ts` (al sacar atletas).
  */
 
+import { camposDeOpcional } from "@/lib/periodization/sesion-opcional";
+import { apuntarAntesDe } from "@/lib/temporada/ultimos-cambios-queries";
 import { guardarLote, restaurarSesiones, type SesionGuardada } from "@/lib/periodization/lotes-deshacer";
 import { deshacerLote } from "@/lib/periodization/lotes-deshacer";
-import { isMissingColumnError, isMissingRelationError } from "@/lib/periodization/validation-queue";
+import { isMissingColumnError, isMissingRelationError } from "@/lib/errores-de-esquema";
 import { formatShortDate, todayIso } from "@/lib/periodization/utils";
 import {
   erroresDelBorrador,
@@ -110,6 +115,8 @@ import { tipoSeguroAlPoner } from "@/lib/athletes/lesiones/tipo-de-sesion";
 import type { TipoDeSesion } from "@/lib/periodization/mini-semana";
 import { leerAjustesPorNivel, type AjustesPorNivel } from "./ajustes-por-nivel";
 import { textoDeLosCambios } from "./tecnica-por-atleta";
+import { cambiosDelAtleta, type CambioDelGrupo } from "@/lib/temporada/aviso-del-grupo";
+import { partirLibre } from "@/lib/periodization/disciplina-del-libre";
 
 /** Dejar a un atleta con la técnica del grupo sin su columna: lo que falta, dicho. */
 export const MENSAJE_FALTA_TECNICA_COMO_EL_GRUPO =
@@ -1062,6 +1069,8 @@ export async function escribirAtleta(
     planCreado = true;
   } else {
     athletePlanId = atleta.destino.planId;
+    // «Últimos cambios» del atleta: la temporada entera antes de que el grupo la toque (fail-soft).
+    await apuntarAntesDe(supabase, { planId: athletePlanId, tipo: "grupo", donde: atleta.nombre });
     if (atleta.destino.tipo === "enlazar") {
       const { error } = await supabase.from("periodizations").update({ group_plan_id: datos.plan.id }).eq("id", athletePlanId);
       if (error) return fallo(error, `enlazar el plan de ${atleta.nombre}`);
@@ -1225,6 +1234,8 @@ export function filaDeCrear(
     ...(a.distanciaM != null ? { planned_distance_m: a.distanciaM } : {}),
     // El marco editado del hueco, alrededor de la principal de SU nivel. Solo si lo hay.
     ...(a.marcoEditado != null && conMarco ? { marco_editado: a.marcoEditado } : {}),
+    // «Opcional» viaja del grupo al atleta (fase 6); sin la columna, no se escribe.
+    ...camposDeOpcional(a),
   };
 }
 
@@ -1257,6 +1268,7 @@ export function cambioDeReemplazar(
     ...(a.hora != null ? { scheduled_time: a.hora } : {}),
     // El marco del hueco (o ninguno: el calculado), si la base tiene la columna.
     ...(conMarco ? { marco_editado: a.marcoEditado ?? null } : {}),
+    ...camposDeOpcional(a),
   };
 }
 
@@ -1409,23 +1421,62 @@ export async function aplicarPlanDelGrupo(
   if (!c.ok) return { ok: false, error: c.pendiente ? MENSAJE_PLAN_PENDIENTE : c.error };
   const datos = c.data;
   const planes = planificar(datos, mapaDeDecisiones(opts.decisiones), opts.hoy ?? todayIso(), undefined, mapaDeDecisionesPorLesion(opts.porLesion));
-  const resumen = resumirAplicacion(planes);
+  return escribirLaAplicacion(supabase, planId, datos, planes, { automatica: false });
+}
 
-  const { data: ultimas, error: vErr } = await supabase
-    .from("group_plan_applications")
-    .select("version")
-    .eq("periodization_id", planId)
-    .order("version", { ascending: false })
-    .limit(1);
-  if (vErr) return fallo(vErr, "leer la versión");
-  const version = (((ultimas ?? []) as Array<{ version: number }>)[0]?.version ?? 0) + 1;
-  const { data: ap, error: aErr } = await supabase
-    .from("group_plan_applications")
-    .insert({ periodization_id: planId, version, resumen: { frase: resumen.frase }, lotes: [] })
-    .select("id")
-    .single();
-  if (aErr || !ap) return fallo(aErr, "guardar la versión");
-  const applicationId = (ap as { id: string }).id;
+/**
+ * Abre la versión de una aplicación (`group_plan_applications`) con el número
+ * siguiente. Dos escrituras a la vez pueden pedir el mismo número (UNIQUE
+ * periodization_id + version): se reintenta con el siguiente. La automática
+ * lleva `automatica = true` (migración 20261220150000; la manual no la nombra,
+ * así funciona igual sin ella). Exportada para su test contra Postgres.
+ */
+export async function abrirAplicacion(
+  supabase: SupabaseLike,
+  planId: string,
+  frase: string,
+  automatica: boolean,
+): Promise<Resultado<{ applicationId: string; version: number }>> {
+  for (let intento = 0; intento < 3; intento++) {
+    const { data: ultimas, error: vErr } = await supabase
+      .from("group_plan_applications")
+      .select("version")
+      .eq("periodization_id", planId)
+      .order("version", { ascending: false })
+      .limit(1);
+    if (vErr) return fallo(vErr, "leer la versión");
+    const version = (((ultimas ?? []) as Array<{ version: number }>)[0]?.version ?? 0) + 1;
+    const { data: ap, error: aErr } = await supabase
+      .from("group_plan_applications")
+      .insert({ periodization_id: planId, version, resumen: { frase }, lotes: [], ...(automatica ? { automatica: true } : {}) })
+      .select("id")
+      .single();
+    if (aErr && (aErr as { code?: string }).code === "23505") continue;
+    if (aErr || !ap) return fallo(aErr, "guardar la versión");
+    return { ok: true, data: { applicationId: (ap as { id: string }).id, version } };
+  }
+  return { ok: false, error: "Otra aplicación del grupo se estaba guardando a la vez. Vuelve a intentarlo." };
+}
+
+/**
+ * Ejecuta EXACTAMENTE lo planificado, atleta a atleta, en UNA versión con sus
+ * lotes de deshacer. Lo comparten «Aplicar» (a mano) y la aplicación
+ * automática de cada cambio del grupo (`aplicarCambiosDelGrupo`, fase 4); la
+ * automática guarda además, por atleta, lo que le cambió (`cambios`, para el
+ * aviso de su Temporada: `lib/temporada/aviso-del-grupo.ts`).
+ */
+async function escribirLaAplicacion(
+  supabase: SupabaseLike,
+  planId: string,
+  datos: DatosParaAplicar,
+  planes: PlanDeAtleta[],
+  opts: { automatica: boolean },
+): Promise<Resultado<ResultadoAplicar>> {
+  const resumen = resumirAplicacion(planes);
+  const abierta = await abrirAplicacion(supabase, planId, resumen.frase, opts.automatica);
+  if (!abierta.ok) return abierta;
+  const { applicationId, version } = abierta.data;
+  const cambiosPorAtleta = opts.automatica ? await cambiosParaElAviso(supabase, datos, planes) : null;
 
   const lotes: LoteDeAtleta[] = [];
   const overridesAntes: OverrideCrudo[] = [];
@@ -1435,7 +1486,8 @@ export async function aplicarPlanDelGrupo(
   for (const p of planes) {
     if (!p.escribe) continue;
     try {
-      const r = await escribirAtleta(supabase, datos, atletaPorId.get(p.athleteId)!, p, applicationId, `Plan del grupo · versión ${version}`);
+      const etiqueta = opts.automatica ? `Cambio del grupo · versión ${version}` : `Plan del grupo · versión ${version}`;
+      const r = await escribirAtleta(supabase, datos, atletaPorId.get(p.athleteId)!, p, applicationId, etiqueta);
       if (r.ok) {
         lotes.push(r.data.lote);
         overridesAntes.push(...r.data.overridesAntes);
@@ -1454,7 +1506,13 @@ export async function aplicarPlanDelGrupo(
         frase: resumen.frase,
         overrides_antes: overridesAntes,
         overrides_creados: overridesCreados,
-        por_atleta: planes.map((p) => ({ athlete_id: p.athleteId, nombre: p.nombre, ...p.resumen })),
+        por_atleta: planes.map((p) => {
+          const fila = { athlete_id: p.athleteId, nombre: p.nombre, ...p.resumen };
+          // Al que le falló no le cambió nada: su aviso no debe decir que sí.
+          if (!cambiosPorAtleta) return fila;
+          const fallido = errores.some((e) => e.nombre === p.nombre);
+          return { ...fila, cambios: fallido || !p.escribe ? [] : (cambiosPorAtleta.get(p.athleteId) ?? []) };
+        }),
         errores,
       },
     })
@@ -1462,6 +1520,159 @@ export async function aplicarPlanDelGrupo(
   if (uErr) console.error("[plan del grupo] guardar los lotes de la versión", uErr.message);
 
   return { ok: true, data: { applicationId, version, resumen, errores } };
+}
+
+/** Lo que cada atleta va a ver en su aviso, con los títulos de los entrenos (no ids). */
+async function cambiosParaElAviso(
+  supabase: SupabaseLike,
+  datos: DatosParaAplicar,
+  planes: readonly PlanDeAtleta[],
+): Promise<Map<string, CambioDelGrupo[]>> {
+  const filaPorId = new Map<string, FilaDelAtleta>();
+  for (const a of datos.atletas) for (const f of a.filas) filaPorId.set(f.id, f);
+  const ids: number[] = [];
+  for (const p of planes) {
+    for (const a of p.acciones) {
+      if (a.tipo === "crear" || a.tipo === "reemplazar") {
+        if (a.entreno.workoutId != null) ids.push(a.entreno.workoutId);
+      } else if (a.tipo === "por_lesion") {
+        if (a.delGrupo.entreno.workoutId != null) ids.push(a.delGrupo.entreno.workoutId);
+      } else if (a.tipo === "quitar") {
+        const w = filaPorId.get(a.assignmentId)?.workoutId;
+        if (w != null) ids.push(w);
+      }
+    }
+  }
+  let fichas = new Map<number, { titulo?: string | null }>();
+  try {
+    fichas = ids.length > 0 ? await fichasDeEntrenos(supabase, ids) : fichas;
+  } catch (err) {
+    console.error("[plan del grupo] títulos para el aviso", err);
+  }
+  // Un texto sin su cabecera de deporte («Carrera» + salto): el aviso ya dice qué sesión es.
+  const texto = (t: string) => (partirLibre(t).cuerpo.trim() || t.trim()).slice(0, 200);
+  const titulo = (w: number | null, t: string | null) => (t ? texto(t) : w != null ? (fichas.get(w)?.titulo ?? `Entreno ${w}`) : null);
+  const filaQuitada = (id: string) => {
+    const f = filaPorId.get(id);
+    return f ? { workoutId: f.workoutId, titulo: f.titulo } : null;
+  };
+  return new Map(planes.map((p) => [p.athleteId, cambiosDelAtleta(p.acciones, titulo, filaQuitada)] as const));
+}
+
+/* -------------------------------------------------------------------------- */
+/* Los cambios del grupo llegan solos (fase 4, decisión 6)                     */
+/* -------------------------------------------------------------------------- */
+
+/** Lo que hizo la aplicación automática de un cambio del grupo. */
+export interface AplicadoSolo {
+  applicationId: string | null;
+  /** Atletas a los que se les escribió algo. */
+  atletas: number;
+  /** Sesiones que entran, cambian o salen en total. */
+  sesiones: number;
+  errores: Array<{ nombre: string; error: string }>;
+}
+
+const NADA_APLICADO: AplicadoSolo = { applicationId: null, atletas: 0, sesiones: 0, errores: [] };
+
+/**
+ * ¿Está la migración 20261220150000 (`group_plan_applications.automatica`)?
+ * Sin ella, lo automático se apaga en silencio y todo queda como hoy (el
+ * «Aplicar» a mano sigue). `null` = no se pudo saber por otro motivo.
+ */
+async function hayAplicacionAutomatica(supabase: SupabaseLike): Promise<boolean | null> {
+  const { error } = await supabase.from("group_plan_applications").select("id").eq("automatica", true).limit(1);
+  if (!error) return true;
+  if (isMissingColumnError(error) || isMissingRelationError(error) || esGruposSinActivar(error)) return false;
+  console.error("[plan del grupo] comprobar la aplicación automática", error.message);
+  return null;
+}
+
+/** Los atletas que YA reciben este plan del grupo (su plan está vinculado a él). */
+export async function atletasQueRecibenElPlan(supabase: SupabaseLike, planId: string): Promise<string[] | null> {
+  const { data, error } = await supabase.from("periodizations").select("athlete_id").eq("group_plan_id", planId);
+  if (error) {
+    if (!isMissingColumnError(error) && !esGruposSinActivar(error)) console.error("[plan del grupo] leer quién recibe el plan", error.message);
+    return null;
+  }
+  return [...new Set(((data ?? []) as Array<{ athlete_id: string | null }>).flatMap((r) => (r.athlete_id ? [r.athlete_id] : [])))];
+}
+
+/** El plan del grupo de una sesión del grupo (también si está quitada). null = no se pudo leer. */
+export async function planDeLaSesionDelGrupo(supabase: SupabaseLike, slotId: string): Promise<string | null> {
+  const { data, error } = await supabase.from("group_plan_slots").select("periodization_id").eq("id", slotId).maybeSingle();
+  if (error || !data) return null;
+  return (data as { periodization_id: string }).periodization_id ?? null;
+}
+
+/**
+ * LOS CAMBIOS DEL GRUPO LLEGAN SOLOS (decisión 6): tras cada escritura en el
+ * plan del grupo (poner, cambiar, mover o quitar una sesión, duplicar una
+ * semana, poner la semana tipo) se aplica a sus atletas con EL MISMO
+ * planificador y la misma escritura que «Aplicar»:
+ *   · solo a los que ya lo reciben (plan vinculado): el primer alta de un
+ *     atleta sigue siendo el «Aplicar» a mano, con su vista previa;
+ *   · de hoy en adelante: lo pasado y lo hecho no se tocan;
+ *   · lo cambiado a mano (`group_slot_overrides`, «Mantener el suyo») se
+ *     respeta, y un choque NUNCA se resuelve solo (decisión 8): sin
+ *     decisiones, el planificador lo deja como está y lo marca;
+ *   · queda como una versión con `automatica = true` y sus lotes de deshacer,
+ *     con lo que le cambió a cada atleta para su aviso.
+ * Si nada cambia en nadie, no se guarda versión (y no hay aviso). Sin la
+ * migración, no hace nada.
+ */
+export async function aplicarCambiosDelGrupo(
+  supabase: SupabaseLike,
+  planId: string,
+  opts: { hoy?: string } = {},
+): Promise<Resultado<AplicadoSolo>> {
+  const hay = await hayAplicacionAutomatica(supabase);
+  if (hay === false) return { ok: true, data: NADA_APLICADO };
+  if (hay === null) return { ok: false, error: "No he podido comprobar si los cambios del grupo se aplican solos." };
+  const reciben = await atletasQueRecibenElPlan(supabase, planId);
+  if (reciben == null) return { ok: false, error: "No he podido leer qué atletas reciben el plan del grupo." };
+  if (reciben.length === 0) return { ok: true, data: NADA_APLICADO };
+
+  const c = await cargarParaAplicar(supabase, planId, { soloAtletas: reciben });
+  if (!c.ok) return c.pendiente ? { ok: true, data: NADA_APLICADO } : { ok: false, error: c.error };
+  const datos: DatosParaAplicar = { ...c.data, atletas: c.data.atletas.filter((a) => a.destino.tipo === "vinculado") };
+  const planes = planificar(datos, new Map(), opts.hoy ?? todayIso());
+  if (!planes.some((p) => p.escribe)) return { ok: true, data: NADA_APLICADO };
+
+  const r = await escribirLaAplicacion(supabase, planId, datos, planes, { automatica: true });
+  if (!r.ok) return r;
+  const fallaron = new Set(r.data.errores.map((e) => e.nombre));
+  const escritos = planes.filter((p) => p.escribe && !fallaron.has(p.nombre));
+  const sesiones = escritos.reduce((n, p) => n + p.resumen.entran + p.resumen.cambian + p.resumen.quitan + p.resumen.porLesion, 0);
+  return { ok: true, data: { applicationId: r.data.applicationId, atletas: escritos.length, sesiones, errores: r.data.errores } };
+}
+
+/**
+ * Lo mismo, para llamarlo DESPUÉS de que la escritura del grupo ya se guardó:
+ * nunca falla la escritura del entrenador. Un fallo se registra y se dice
+ * (`aviso`), y el «Aplicar» a mano sigue ahí para recuperarlo.
+ */
+export async function aplicarCambiosDelGrupoTrasEscribir(
+  supabase: SupabaseLike,
+  planId: string | null | undefined,
+): Promise<{ aplicado: AplicadoSolo | null; aviso: string | null }> {
+  if (!planId) return { aplicado: null, aviso: null };
+  try {
+    const r = await aplicarCambiosDelGrupo(supabase, planId);
+    if (!r.ok) {
+      console.error("[plan del grupo] aplicar solo", r.error);
+      return { aplicado: null, aviso: "Guardado en el grupo, pero no ha llegado a sus atletas: usa «Aplicar»." };
+    }
+    if (r.data.errores.length > 0) {
+      console.error("[plan del grupo] aplicar solo: atletas con error", r.data.errores);
+      const nombres = r.data.errores.map((e) => e.nombre).join(", ");
+      return { aplicado: r.data, aviso: `No ha llegado a ${nombres}: usa «Aplicar».` };
+    }
+    return { aplicado: r.data, aviso: null };
+  } catch (err) {
+    console.error("[plan del grupo] aplicar solo", err);
+    return { aplicado: null, aviso: "Guardado en el grupo, pero no ha llegado a sus atletas: usa «Aplicar»." };
+  }
 }
 
 /* -------------------------------------------------------------------------- */

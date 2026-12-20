@@ -193,23 +193,17 @@ test.describe("Exportar: el fallo no sustituye la página @flow @auth-required",
       });
     });
 
-    // Se entra por la lista y no por un id fijo: el id del seed caduca, y un
-    // test que se cae porque el dato cambió no dice nada sobre el arreglo.
-    // `?testAthletes=1` porque en esta cuenta TODOS los planes cuelgan de
-    // atletas de prueba, que la lista esconde por defecto: sin el parámetro la
-    // pantalla dice «Sin periodizaciones activas» y no hay plan que abrir.
-    await page.goto("/periodization?testAthletes=1");
-
-    // Un UUID en el href: `a[href^="/periodization/"]` a secas pilla primero
-    // el enlace de «nueva», que no es un plan.
-    const primerPlan = page
-      .locator(
-        // `nueva` y `comparar` también viven bajo /periodization/ y no son planes.
-        'a[href*="/periodization/"]:not([href*="nueva"]):not([href*="comparar"]):not([href$="/periodization"])',
-      )
-      .first();
-    await primerPlan.waitFor({ timeout: 30_000 });
-    await primerPlan.click();
+    // Se entra por la temporada del equipo y no por un id fijo: el id del
+    // seed caduca, y un test que se cae porque el dato cambió no dice nada
+    // sobre el arreglo. `?testAthletes=1` porque en esta cuenta TODOS los
+    // planes cuelgan de atletas de prueba, que la lista esconde por defecto.
+    // (Hasta el 20-dic-2026 se entraba por `/periodization`, que solo
+    // redirigía y se borró en la limpieza.) El enlace a la Foto de cada
+    // atleta vive en «Semana a semana», plegado: se lee su `href` y se va.
+    await page.goto("/athletes?vista=temporada&testAthletes=1");
+    const primerPlan = page.locator('a[href*="/temporada?vista=foto&plan="]').first();
+    await primerPlan.waitFor({ state: "attached", timeout: 30_000 });
+    await page.goto((await primerPlan.getAttribute("href"))!);
 
     // La señal de «ya estoy en el plan» es el botón, no la URL: según el plan,
     // el enlace de la lista puede llevar a la pestaña de objetivos o a la de

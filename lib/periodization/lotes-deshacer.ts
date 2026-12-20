@@ -34,7 +34,7 @@
  * que nunca existió.
  */
 
-import { isMissingColumnError, isMissingRelationError } from "./validation-queue";
+import { isMissingColumnError, isMissingRelationError } from "@/lib/errores-de-esquema";
 
 export interface SupabaseLike {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any

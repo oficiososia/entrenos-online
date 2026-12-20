@@ -24,7 +24,7 @@
  * TSS (`seed-plan-volume-core.ts`, `seed-target-tss-core.ts`). Cliente estructural.
  */
 
-import { isMissingColumnError } from "@/lib/periodization/validation-queue";
+import { isMissingColumnError } from "@/lib/errores-de-esquema";
 import { horasAManoLeidas } from "./horas-a-mano";
 
 export interface SupabaseLike {

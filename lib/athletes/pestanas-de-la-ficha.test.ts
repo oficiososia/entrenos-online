@@ -28,7 +28,7 @@ describe("las pestañas de la ficha", () => {
     expect(hrefDePestana(A, "overview")).toBe(`/athletes/${A}`);
     expect(hrefDePestana(A, "zones")).toBe(`/athletes/${A}?tab=zones`);
     expect(hrefDePestana(A, "carreras")).toBe(`/athletes/${A}?tab=carreras`);
-    expect(hrefDePestana(A, "temporada")).toBe(`/athletes/${A}/temporada`);
+    expect(hrefDePestana(A, "temporada")).toBe(`/temporada/atleta/${A}`);
     expect(hrefDePestana(A, "pmc")).toBe(`/athletes/${A}/pmc`);
     expect(hrefDePestana(A, "carga")).toBe(`/athletes/${A}/carga`);
     expect(hrefDePestana(A, "actividades")).toBe(`/athletes/${A}/actividades`);

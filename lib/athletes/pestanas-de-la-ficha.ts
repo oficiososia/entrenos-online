@@ -39,10 +39,16 @@ export function pestanaDeLaPagina(tab: string | null | undefined): PestanaDeLaPa
   return (DE_LA_PAGINA as readonly string[]).includes(tab ?? "") ? (tab as PestanaDeLaPagina) : "overview";
 }
 
-/** Adónde lleva cada pestaña. */
+/**
+ * Adónde lleva cada pestaña. «Temporada» sale de la ficha a su pantalla propia
+ * (`/temporada/atleta/[id]`, decisión 3 de la periodización, 20-dic-2026); la
+ * pestaña vieja (`/athletes/[id]/temporada`) sigue viva detrás de «Editar
+ * bloques» hasta la limpieza.
+ */
 export function hrefDePestana(athleteId: string, pestana: PestanaDeLaFicha): string {
   const ficha = `/athletes/${athleteId}`;
   if (pestana === "overview") return ficha;
+  if (pestana === "temporada") return `/temporada/atleta/${athleteId}`;
   if ((DE_LA_PAGINA as readonly string[]).includes(pestana)) return `${ficha}?tab=${pestana}`;
   return `${ficha}/${pestana}`;
 }

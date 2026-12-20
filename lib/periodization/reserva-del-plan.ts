@@ -21,9 +21,6 @@ import {
 /** Las secciones de la página de reserva de un plan, en el orden en que se pintan. */
 export const SECCIONES_DE_RESERVA_DEL_PLAN = [
   "objetivos_bloques",
-  "individualizacion",
-  "cuentame_temporada",
-  "por_validar",
   "motor_foto",
   "generar_semanas_ia",
   "avisos_por_semana",

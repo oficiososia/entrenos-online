@@ -26,8 +26,9 @@ test.describe("Methodology @auth-required @flow", () => {
   test("panel 'Cumplimiento metodológico' aparece debajo de la Foto del plan", async ({
     page,
   }) => {
-    // La dirección vieja del plan con ?tab=foto lleva a su Foto en la temporada del atleta.
-    await page.goto(`/periodization/${TEST_IDS.periodizationId}?tab=foto`, {
+    // La Foto del plan, en la temporada del atleta (la dirección vieja
+    // `/periodization/<id>?tab=foto` se borró el 20-dic-2026).
+    await page.goto(`/athletes/${TEST_IDS.athleteId}/temporada?vista=foto&plan=${TEST_IDS.periodizationId}`, {
       waitUntil: "commit",
     });
 

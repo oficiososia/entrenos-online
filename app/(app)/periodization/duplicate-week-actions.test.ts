@@ -7,7 +7,7 @@
  * scoped to THIS file's own `vi.mock("@/lib/supabase/server", ...)`. Vitest
  * isolates module mocks per test FILE, so this does not interfere with
  * app/(app)/periodization/actions.test.ts's own narrower fixture (which only
- * covers accept/rejectGeneratedAssignment) even though both files import
+ * covers moveAssignment) even though both files import
  * from the same "./actions" module.
  *
  * Dates verified against the real calendar (`date -d`): 2026-07-06 and

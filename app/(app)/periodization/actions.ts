@@ -4,7 +4,7 @@
  * Server actions de periodizaciones, en cuatro grupos: crear un plan
  * (createPeriodization); mesociclos y microciclos (updateMesocycle, updateMicrocycleTargetTss); asignaciones
  * (assignWorkout, assignSession, updateAssignment, deleteAssignment,
- * acceptGeneratedAssignment, rejectGeneratedAssignment, moveAssignment);
+ * moveAssignment);
  * y duplicación de una semana a una o varias semanas, con progresión
  * (duplicateMicrocycleAssignments, previewDuplicateWeeks — finas, delegan en
  * lib/periodization/duplicar-semanas.ts).
@@ -17,12 +17,12 @@
  * template-actions.ts y edit-assignment-actions.ts. Desde el 15-oct-2026 (la
  * pantalla del plan y el alta conversacional se retiraron: un plan se crea,
  * se fecha, se renombra y se borra desde el mapa, `plan-del-atleta-escritura.ts`)
- * `createPeriodization` solo lo llaman las plantillas de plan (función en
- * reserva, `applyTemplateToAthlete` de template-actions.ts) y el arnés
- * `npm run eval:build-plans`; editar y borrar un plan desde aquí se retiraron
+ * `createPeriodization` solo lo llaman las plantillas de plan
+ * (`applyTemplateToAthlete` de template-actions.ts); editar y borrar un plan desde aquí se retiraron
  * el 16-oct.
  */
 
+import { apuntarCambioAMano } from "@/lib/temporada/ultimos-cambios-queries";
 import { decisionesPorLesionSchema, type DecisionPorLesion } from "@/lib/athletes/lesiones/por-lesion";
 import { leerObjetivosEfectivos } from "@/lib/carreras/leer-carreras";
 import { revalidatePath } from "next/cache";
@@ -74,7 +74,7 @@ import { proposeBlockObjectives } from "@/lib/periodization/propose-block-object
 import {
   isMissingColumnError,
   isMissingRelationError,
-} from "@/lib/periodization/validation-queue";
+} from "@/lib/errores-de-esquema";
 import { seedDayPreferencesFromCoachPattern } from "@/lib/periodization/coach-week-pattern";
 import {
   duplicarSemanas,
@@ -980,6 +980,7 @@ export async function assignWorkout(payload: {
     return { ok: false, error: "Microciclo no encontrado." };
   }
 
+  await apuntarCambioAMano(supabase, { microcycleId: parsed.data.microcycle_id });
   const { data: created, error: insertErr } = await supabase
     .from("workout_assignments")
     .insert({
@@ -1133,6 +1134,7 @@ export async function updateAssignment(
   // distancia o la hora de una sesión que viene del plan del grupo es un
   // cambio individual (D3): se registra y «Aplicar» lo respeta. Marcarla
   // hecha/saltada o el feedback no lo son (`esCambioIndividual`).
+  await apuntarCambioAMano(supabase, { assignmentId: id });
   const delGrupo = esCambioIndividual(parsed.data) ? await antesDeTocarFila(supabase, id) : null;
 
   if (parsed.data.marco_editado !== undefined) updates.marco_editado = parsed.data.marco_editado;
@@ -1192,6 +1194,7 @@ export async function deleteAssignment(id: string): Promise<ActionResult> {
   }
   // Borrar en un atleta una sesión del plan de su grupo deja una LÁPIDA (D3):
   // el grupo no se la vuelve a poner y se ve que la quitaste.
+  await apuntarCambioAMano(supabase, { assignmentId: id });
   const delGrupo = await antesDeTocarFila(supabase, id);
 
   const { error } = await supabase
@@ -1212,99 +1215,6 @@ export async function deleteAssignment(id: string): Promise<ActionResult> {
   if (pid) revalidatePath(`/periodization/${pid}`, "page");
 
   return { ok: true };
-}
-
-// ---------------------------------------------------------------------------
-// acceptGeneratedAssignment / rejectGeneratedAssignment — Obj6 completo
-// ---------------------------------------------------------------------------
-//
-// La pestaña "Por validar" (components/periodization/validation-queue-panel.tsx,
-// commit f435731 + fix P0 6c3e2a8) lista las asignaciones que
-// lib/periodization/assign-catalog-workouts.ts GENERÓ adaptando la zona
-// adyacente. Hasta ahora "Aceptar" quedaba deshabilitado: no existía columna
-// donde persistir la decisión del coach. supabase/migrations/
-// 20260718090000_workout_assignments_generated_status.sql añade
-// `workout_assignments.generated_status` ('pending'|'accepted'|'rejected'|
-// null) — estas dos actions son el UPDATE de esa columna.
-//
-// "Descartar" (deleteAssignment, arriba) sigue siendo un DELETE real y no
-// cambia. `rejectGeneratedAssignment` es una alternativa MÁS SUAVE (marca en
-// vez de borrar) que existe para el futuro; hoy NO está cableada en la UI
-// (ver el informe de esta tarea) — solo `acceptGeneratedAssignment` lo está.
-
-/** Copia local de la nota "columna no desplegada todavía" — texto exacto que ve el coach en el toast de error. */
-const GENERATED_STATUS_UNAVAILABLE_MESSAGE =
-  "Esta función estará disponible tras la próxima actualización.";
-
-/**
- * UPDATE compartido por accept/reject: mismo shape de fila, mismo error
- * mapping, solo cambia el valor escrito. DEFENSIVO pre-deploy — si
- * `generated_status` no existe todavía en BD (42703 / "column ... does not
- * exist"), devuelve `{ok:false, code:"missing_column"}` en vez de un 500
- * crudo (patrón `isMissingColumnError` de lib/athletes/roster-queries.ts,
- * centralizado en lib/periodization/validation-queue.ts — ver ese módulo
- * para por qué es seguro importarlo desde aquí).
- */
-async function setGeneratedStatus(
-  id: string,
-  status: "accepted" | "rejected",
-): Promise<ActionResult> {
-  const supabase = await createClient();
-
-  const { data: updated, error } = await supabase
-    .from("workout_assignments")
-    .update({ generated_status: status })
-    .eq("id", id)
-    .select("microcycle_id, microcycles ( mesocycles ( periodization_id ) )")
-    .single();
-
-  if (error && isMissingColumnError(error)) {
-    return {
-      ok: false,
-      error: GENERATED_STATUS_UNAVAILABLE_MESSAGE,
-      code: "missing_column",
-    };
-  }
-
-  if (error || !updated) {
-    console.error(`[setGeneratedStatus:${status}]`, error);
-    return {
-      ok: false,
-      error:
-        status === "accepted"
-          ? "No hemos podido aceptar el entreno generado."
-          : "No hemos podido rechazar el entreno generado.",
-    };
-  }
-
-  const nested = updated as unknown as {
-    microcycles: { mesocycles: { periodization_id: string } | null } | null;
-  };
-  const pid = nested.microcycles?.mesocycles?.periodization_id;
-  if (pid) revalidatePath(`/periodization/${pid}`, "page");
-
-  return { ok: true };
-}
-
-/** El coach valida el contenido ADAPTADO tal cual está — lo saca de la cola de "Por validar" sin borrarlo. */
-export async function acceptGeneratedAssignment(
-  id: string,
-): Promise<ActionResult> {
-  await requireCoach();
-  return setGeneratedStatus(id, "accepted");
-}
-
-/**
- * Alternativa SUAVE a `deleteAssignment` para una asignación generada: marca
- * `generated_status='rejected'` en vez de borrar la fila. No expuesta en la
- * UI todavía (ver el informe de la tarea Obj6 completo) — el flujo real de
- * "descartar" sigue siendo deleteAssignment.
- */
-export async function rejectGeneratedAssignment(
-  id: string,
-): Promise<ActionResult> {
-  await requireCoach();
-  return setGeneratedStatus(id, "rejected");
 }
 
 // ---------------------------------------------------------------------------
@@ -1380,6 +1290,7 @@ export async function moveAssignment(
   }
 
   // Mover de día una sesión del plan del grupo es un cambio individual (D3).
+  await apuntarCambioAMano(supabase, { assignmentId: id });
   const delGrupo = await antesDeTocarFila(supabase, id);
 
   const { error } = await supabase

@@ -16,6 +16,9 @@ import { AthletesTable } from "@/components/athletes/athletes-table";
 import { TestAthletesToggle } from "@/components/athletes/test-athletes-toggle";
 import { VistaDeAtletasConmutador } from "@/components/athletes/vista-de-atletas";
 import { TablaDelEquipo } from "@/components/periodization/equipo/tabla-del-equipo";
+import { TemporadaDelEquipo } from "@/components/temporada/temporada-del-equipo";
+import { filasDeLaTemporadaDelEquipo, ventanaDelAno } from "@/lib/temporada/equipo";
+import { leerTemporadasDeLosGrupos } from "@/lib/temporada/equipo-queries";
 import { ReadErrorBanner } from "@/components/errores/read-error-banner";
 import { NewAthleteDialog } from "@/components/athletes/new-athlete-dialog";
 import { CuentaDeAtletas } from "@/components/athletes/cuenta-de-atletas";
@@ -149,6 +152,36 @@ export default async function AthletesPage({
   const hayAtletas = totalAll > 0 || totalTest > 0;
   // La temporada del equipo en lugar de la lista (`?vista=temporada`).
   const esTemporada = vista === "temporada" && equipo != null && hayAtletas;
+  // La entrada a planificar (decisión 2, 20-dic-2026): el año con grupos y
+  // atletas, sus bloques y sus carreras (lib/temporada/equipo.ts). La tabla de
+  // semanas de antes queda plegada debajo hasta la limpieza.
+  const temporadaDelEquipo =
+    esTemporada && equipo
+      ? await (async () => {
+          const grupos = gruposRes.estado === "activo" ? gruposRes.grupos : [];
+          const supabase = await createClient();
+          const leidas = await leerTemporadasDeLosGrupos(supabase, {
+            grupoIds: grupos.map((g) => g.id),
+            atletaIds: equipo.filas.map((f) => f.atleta.id),
+            hoy: equipo.hoy,
+          });
+          const ventana = ventanaDelAno(equipo.hoy);
+          const filas = filasDeLaTemporadaDelEquipo({
+            ventana,
+            grupos: grupos.map((g) => ({ id: g.id, nombre: g.nombre, bloques: leidas.bloquesPorGrupo.get(g.id) ?? null })),
+            atletas: equipo.filas.map((f) => ({
+              id: f.atleta.id,
+              nombre: f.atleta.nombre,
+              grupoId: f.grupo?.id ?? null,
+              bloques: f.bloques,
+              conTemporada: f.planes.length > 0,
+              sigueAlGrupo: leidas.siguenAlGrupo.has(f.atleta.id),
+              carreras: f.carreras,
+            })),
+          });
+          return { filas, ventana, lecturasCaidas: leidas.lecturasCaidas };
+        })()
+      : null;
 
   return (
     <div className="mx-auto flex w-full max-w-screen-2xl flex-col gap-6 px-6 py-6">
@@ -197,7 +230,7 @@ export default async function AthletesPage({
 
       {esTemporada ? (
         <>
-          {equipo.lecturasCaidas.length > 0 ? (
+          {equipo.lecturasCaidas.length + (temporadaDelEquipo?.lecturasCaidas.length ?? 0) > 0 ? (
             <ReadErrorBanner
               titulo="No se pudo leer la temporada entera"
               queNoConcluir={
@@ -207,12 +240,32 @@ export default async function AthletesPage({
                   confirmar. No crees un plan nuevo hasta reintentar.
                 </>
               }
-              queFallo={equipo.lecturasCaidas}
+              queFallo={[...equipo.lecturasCaidas, ...(temporadaDelEquipo?.lecturasCaidas ?? [])]}
             />
           ) : null}
           <TestAthletesToggle id="athletes-show-test" includeTest={filters.includeTest} testAthleteCount={totalTest} />
-          {equipo.filas.length > 0 ? (
-            <TablaDelEquipo filas={equipo.filas} hoy={equipo.hoy} />
+          {equipo.filas.length > 0 && temporadaDelEquipo ? (
+            <>
+              <TemporadaDelEquipo
+                filas={temporadaDelEquipo.filas}
+                ventana={temporadaDelEquipo.ventana}
+                hoy={equipo.hoy}
+                acciones={
+                  <Link
+                    href="/temporada/nueva"
+                    className="inline-flex min-h-11 items-center rounded-lg bg-foreground px-3 font-medium text-background foco"
+                  >
+                    Nueva temporada
+                  </Link>
+                }
+              />
+              <details className="group rounded-xl border border-border bg-card">
+                <summary className="flex min-h-11 cursor-pointer items-center px-4 text-sm font-medium">Semana a semana</summary>
+                <div className="border-t border-border p-2">
+                  <TablaDelEquipo filas={equipo.filas} hoy={equipo.hoy} />
+                </div>
+              </details>
+            </>
           ) : equipo.lecturasCaidas.length > 0 ? null : (
             <p className="text-sm text-muted-foreground">
               {equipo.ocultosDePrueba > 0 ? "Solo atletas de prueba (ocultos)" : "Sin atletas activos"}

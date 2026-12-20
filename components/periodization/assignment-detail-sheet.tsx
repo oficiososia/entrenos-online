@@ -7,6 +7,7 @@ import {
   ArrowUp,
   Check,
   ChevronDown,
+  CircleDashed,
   CircleSlash,
   Dumbbell,
   Flame,
@@ -103,6 +104,7 @@ import {
   isStrengthDoseTitle,
 } from "@/lib/periodization/strength-volume";
 import { updateAssignment } from "@/app/(app)/periodization/actions";
+import { marcarSesionOpcionalAction } from "@/app/(app)/temporada/opcional-actions";
 import { moverConDeshacer, quitarConDeshacer } from "@/components/periodization/quitar-con-deshacer";
 import type { ActividadHecha } from "@/lib/periodization/vista-semanas";
 import { PlanificadoYHecho } from "@/components/periodization/planificado-y-hecho";
@@ -315,6 +317,10 @@ export function AssignmentDetailSheet({
   const [editOpen, setEditOpen] = React.useState(false);
   // «Mover a…»: el día destino, a la vista en el pie (sin menús).
   const [moverA, setMoverA] = React.useState<string>("");
+  // «Opcional» (decisión 15): lo recién marcado, hasta que llegue la página releída.
+  const [opcionalMarcado, setOpcionalMarcado] = React.useState<{ id: string; opcional: boolean } | null>(null);
+  const esOpcional =
+    assignment != null && opcionalMarcado?.id === assignment.id ? opcionalMarcado.opcional : assignment?.opcional === true;
 
   // Reset al cerrar (durante el render).
   const [wasOpen, setWasOpen] = React.useState(open);
@@ -336,6 +342,24 @@ export function AssignmentDetailSheet({
         return;
       }
       toast.success("Estado actualizado.");
+      router.refresh();
+    } finally {
+      setPending(false);
+    }
+  }
+
+  async function alternarOpcional() {
+    if (!assignment || pending) return;
+    const siguiente = !esOpcional;
+    setPending(true);
+    try {
+      const res = await marcarSesionOpcionalAction(assignment.id, siguiente);
+      if (!res.ok) {
+        toast.error(res.error);
+        return;
+      }
+      setOpcionalMarcado({ id: assignment.id, opcional: siguiente });
+      toast.success(siguiente ? "Marcada opcional." : "Ya no es opcional.");
       router.refresh();
     } finally {
       setPending(false);
@@ -661,6 +685,20 @@ export function AssignmentDetailSheet({
                       ? "Quitar saltado"
                       : "Saltar"}
                   </Button>
+                  {/* Opcional (decisión 15): no cuenta como no hecha ni suma a lo previsto. Sin la columna, no se ofrece. */}
+                  {assignment.opcional !== undefined ? (
+                  <Button
+                    variant={esOpcional ? "default" : "outline"}
+                    size="sm"
+                    aria-pressed={esOpcional}
+                    onClick={alternarOpcional}
+                    disabled={pending}
+                    className="pointer-coarse:min-h-11"
+                  >
+                    <CircleDashed aria-hidden="true" />
+                    Opcional
+                  </Button>
+                  ) : null}
                   <BotonCopiar
                     etiqueta="Copiar"
                     variant="outline"

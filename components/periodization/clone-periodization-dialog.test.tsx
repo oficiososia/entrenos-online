@@ -305,7 +305,7 @@ describe("ClonePeriodizationDialog", () => {
     expect(informe.textContent).toContain("carrera sin nivel: usé N6, la media de sus otras disciplinas");
     expect(informe.textContent).toContain("1 sesión(es) sin equivalente");
     expect(informe.textContent).toContain("no se pudo — No tienes permiso.");
-    expect(screen.getByRole("link", { name: "plan creado" }).getAttribute("href")).toBe(`/athletes/${DEST_ATHLETE_ID}/temporada?plan=plan-ana`);
+    expect(screen.getByRole("link", { name: "plan creado" }).getAttribute("href")).toBe(`/temporada/atleta/${DEST_ATHLETE_ID}?plan=plan-ana`);
     expect(toast.warning).toHaveBeenCalledWith(expect.stringContaining("1 de 2"));
     expect(pushMock).not.toHaveBeenCalled();
   });

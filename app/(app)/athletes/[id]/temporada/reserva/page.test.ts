@@ -24,7 +24,6 @@ const lecturas = {
   fetchDayPreferences: vi.fn(async () => []),
   getMicrocycleSuggestions: vi.fn(async () => []),
   fetchCoachAthletes: vi.fn(async () => ({ rows: [], readError: false })),
-  cargarContextoDeSemana: vi.fn(async () => ({ warmupOptions: [], cooldownOptions: [], escalerasRes: { escaleras: new Map() } })),
 };
 
 class Redireccion extends Error {
@@ -57,9 +56,6 @@ vi.mock("@/lib/periodization/queries", () => ({
   fetchCoachAthletes: () => lecturas.fetchCoachAthletes(),
   fetchTrainingPhases: vi.fn(async () => []),
 }));
-vi.mock("@/lib/periodization/contexto-de-semana-queries", () => ({
-  cargarContextoDeSemana: (...a: unknown[]) => lecturas.cargarContextoDeSemana(...(a as [])),
-}));
 vi.mock("@/lib/periodization/goal-events-queries", () => ({ fetchCoachAGoalEvents: vi.fn(async () => ({ events: [] })) }));
 vi.mock("@/lib/athletes/roster-queries", () => ({ fetchTestAthleteIds: vi.fn(async () => new Set()) }));
 vi.mock("@/lib/methodologies/queries", () => ({ fetchMethodologies: vi.fn(async () => []) }));
@@ -86,9 +82,7 @@ vi.mock("@/components/periodization/block-objective-editor", () => ({ BlockObjec
 vi.mock("@/components/periodization/weekly-pattern-grid", () => ({ WeeklyPatternGrid: () => null }));
 vi.mock("@/components/periodization/compose-mesocycle-trigger", () => ({ ComposeMesocycleTrigger: () => null }));
 vi.mock("@/components/periodization/period-objective-pending", () => ({ PeriodObjectivePending: () => null }));
-vi.mock("@/components/periodization/coach-dials-panel", () => ({ CoachDialsPanel: () => null }));
-vi.mock("@/components/periodization/season-brief-card", () => ({ SeasonBriefCard: () => null }));
-vi.mock("@/components/periodization/validation-queue-panel", () => ({ ValidationQueuePanel: () => null }));
+vi.mock("@/components/periodization/objetivos-de-periodo-activos", () => ({ ObjetivosDePeriodoActivos: () => null }));
 vi.mock("@/components/periodization/foto-fill-toolbar", () => ({ FotoFillToolbar: () => null }));
 vi.mock("@/components/periodization/generate-meso-weeks-button", () => ({ GenerateMesoWeeksButton: () => null }));
 vi.mock("@/components/periodization/coaching-suggestions", () => ({ CoachingSuggestionsPanel: () => null }));
@@ -98,10 +92,8 @@ vi.mock("@/components/periodization/plan-template-section", () => ({ PlanTemplat
 
 import ReservaDelPlanPage from "./page";
 import { BlockObjectiveEditor } from "@/components/periodization/block-objective-editor";
-import { CoachDialsPanel } from "@/components/periodization/coach-dials-panel";
 import { ClonePeriodizationDialog } from "@/components/periodization/clone-periodization-dialog";
 import { FotoFillToolbar } from "@/components/periodization/foto-fill-toolbar";
-import { ValidationQueuePanel } from "@/components/periodization/validation-queue-panel";
 
 /** Todos los elementos del árbol (también dentro de componentes de función locales). */
 function aplanar(nodo: React.ReactNode): React.ReactElement[] {
@@ -133,20 +125,18 @@ beforeEach(() => {
 describe("la página de reserva de un plan", () => {
   it("sin ninguna encendida vuelve a la temporada del plan", async () => {
     reserva.mockResolvedValue({ estado: "ok", visibles: [] });
-    await expect(render()).rejects.toMatchObject({ destino: `/athletes/${ATLETA}/temporada?plan=${PLAN}` });
+    await expect(render()).rejects.toMatchObject({ destino: `/temporada/atleta/${ATLETA}?plan=${PLAN}` });
   });
 
   it("solo pinta las encendidas, cada una con su ancla, y lee solo lo suyo", async () => {
-    reserva.mockResolvedValue({ estado: "ok", visibles: ["individualizacion", "motor_foto"] });
+    reserva.mockResolvedValue({ estado: "ok", visibles: ["motor_foto", "clonar_plan"] });
     const arbol = await render();
-    expect(secciones(arbol)).toEqual(["individualizacion", "motor_foto"]);
-    expect(de(arbol, CoachDialsPanel)).toHaveLength(1);
+    expect(secciones(arbol)).toEqual(["motor_foto", "clonar_plan"]);
     expect(de(arbol, FotoFillToolbar)).toHaveLength(1);
     expect(de(arbol, BlockObjectiveEditor)).toHaveLength(0);
-    expect(de(arbol, ClonePeriodizationDialog)).toHaveLength(0);
+    expect(de(arbol, ClonePeriodizationDialog)).toHaveLength(1);
     expect(lecturas.fetchPeriodizationById).not.toHaveBeenCalled();
     expect(lecturas.fetchMesocyclesForModePicker).not.toHaveBeenCalled();
-    expect(lecturas.fetchCoachAthletes).not.toHaveBeenCalled();
   });
 
   it("objetivos de los bloques: el editor lleva a la Foto del plan en la temporada del atleta", async () => {
@@ -157,13 +147,17 @@ describe("la página de reserva de un plan", () => {
     expect(lecturas.fetchMesocyclesForModePicker).toHaveBeenCalledWith(PLAN);
   });
 
-  it("«Por validar» lee el plan entero y su contexto de semana", async () => {
-    reserva.mockResolvedValue({ estado: "ok", visibles: ["por_validar", "clonar_plan"] });
+  it("«Generar semanas con IA» lee el plan entero", async () => {
+    reserva.mockResolvedValue({ estado: "ok", visibles: ["generar_semanas_ia"] });
     const arbol = await render();
-    expect(secciones(arbol)).toEqual(["por_validar", "clonar_plan"]);
-    expect(de(arbol, ValidationQueuePanel)).toHaveLength(1);
+    expect(secciones(arbol)).toEqual(["generar_semanas_ia"]);
     expect(lecturas.fetchPeriodizationById).toHaveBeenCalledWith(PLAN);
-    expect(lecturas.cargarContextoDeSemana).toHaveBeenCalledTimes(1);
+  });
+
+  it("las secciones borradas el 20-dic (individualización, «Cuéntame», «Por validar») no se pintan aunque su clave siga guardada", async () => {
+    reserva.mockResolvedValue({ estado: "ok", visibles: ["individualizacion", "cuentame_temporada", "por_validar", "motor_foto"] });
+    const arbol = await render();
+    expect(secciones(arbol)).toEqual(["motor_foto"]);
   });
 
   it("un plan que no es de ese atleta no existe aquí", async () => {

@@ -18,7 +18,7 @@
  * (`lib/periodization/asignaciones-de-semanas-queries.ts`). Cliente estructural.
  */
 
-import { isMissingColumnError } from "@/lib/periodization/validation-queue";
+import { isMissingColumnError } from "@/lib/errores-de-esquema";
 import type { MarcoEditado } from "./marco-editado";
 
 export interface SupabaseLike {

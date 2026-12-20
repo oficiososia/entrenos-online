@@ -77,6 +77,14 @@ export interface FilaDelEquipo {
   planAbierto: { id: string; nombre: string } | null;
   /** Por lunes. */
   celdas: Record<string, CeldaDelEquipo>;
+  /**
+   * Los bloques de sus planes en marcha o por venir, tal como se guardaron
+   * (la Temporada del equipo pinta con ellos sus barras del año,
+   * lib/temporada/equipo.ts).
+   */
+  bloques: Array<{ inicio: string; fin: string; phase_code: string | null; objetivo: string | null }>;
+  /** Sus carreras (las efectivas, de todos sus planes y sin plan): las marcas A/B/C del año. */
+  carreras: Array<{ nombre: string; fecha: string; prioridad: "A" | "B" | "C" }>;
 }
 
 
@@ -137,6 +145,10 @@ export function filaDelEquipo(args: AtletaConPlanes & { hoy: string }): FilaDelE
     planes: planes.map((p) => ({ id: p.id, nombre: p.nombre, inicio: p.inicio, fin: p.fin })),
     planAbierto: abierto ? { id: abierto.id, nombre: abierto.nombre } : null,
     celdas,
+    bloques: planes.flatMap((p) =>
+      p.guardado.bloques.map((b) => ({ inicio: b.inicio, fin: b.fin, phase_code: b.phase_code, objetivo: b.objetivo })),
+    ),
+    carreras: (args.carreras ?? planes[0]?.atleta.carreras ?? []).map((c) => ({ nombre: c.nombre, fecha: c.fecha, prioridad: c.prioridad })),
   };
 }
 
@@ -146,6 +158,8 @@ export interface AtletaConPlanes {
   nombre: string;
   grupo: { id: string; nombre: string } | null;
   planes: readonly PlanParaElEquipo[];
+  /** Sus carreras aunque no tenga plan (ausente = las del atleta de su primer plan). */
+  carreras?: ReadonlyArray<{ nombre: string; fecha: string; prioridad: "A" | "B" | "C" }>;
 }
 
 /**

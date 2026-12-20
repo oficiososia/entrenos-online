@@ -473,19 +473,9 @@ export async function seedPlanVolumeCore(
   const horasDeclaradasPorMeso = new Map(
     mesoRows.map((m) => [m.id, horasDelBloque(m.weekly_hours_target, athRow, pertenencia).horas] as const),
   );
-  let factorDialHoras = 1;
-  if ([...horasDeclaradasPorMeso.values()].some((h) => h != null)) {
-    const { data: dialRow } = await supabase
-      .from("coach_dial_overrides")
-      .select("value")
-      .eq("plan_id", periodizationId)
-      .eq("dial_name", "volume_vs_intensity")
-      .maybeSingle();
-    const dial = (dialRow as { value: number } | null)?.value;
-    if (dial != null && Number.isFinite(dial) && dial !== 0) {
-      factorDialHoras = 1 + Math.max(-1, Math.min(1, dial)) * 0.12;
-    }
-  }
+  // Los diales de individualización se retiraron (fase 11, 20-dic-2026): lo
+  // guardado en `coach_dial_overrides` ya no se lee; las horas son las declaradas.
+  const factorDialHoras = 1;
   const weeklyHoursByMeso = new Map(
     [...horasDeclaradasPorMeso].map(([id, h]) => [
       id,

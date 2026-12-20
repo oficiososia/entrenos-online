@@ -447,7 +447,7 @@ describe("saveMesocycleBlockMode · recálculo tras guardar", () => {
     expect(fillFotoGridCoreMock).toHaveBeenCalledTimes(1);
   });
 
-  it("con periodización inversa activa NO escribe nada ni recalcula (mismo guard que saveCoachDials)", async () => {
+  it("con periodización inversa activa NO escribe nada ni recalcula (el mismo guard que tenía saveCoachDials, borrado el 20-dic-2026)", async () => {
     fx.isInverseActive = true;
 
     const r = await saveMesocycleBlockMode({ ...BASE_INPUT, objectiveText: "No debería guardarse" });

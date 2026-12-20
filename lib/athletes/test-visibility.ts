@@ -17,7 +17,7 @@
  * Las consultas viven en `lib/athletes/roster-queries.ts`.
  */
 
-/** Query param que revela los atletas de prueba. Ver `parseIncludeTestAthletes`. */
+/** Query param que revela los atletas de prueba. Ver `resolveIncludeTestAthletes`. */
 export const TEST_ATHLETES_PARAM = "testAthletes";
 
 /** Forma cruda de `searchParams` en las páginas del App Router. */
@@ -32,18 +32,6 @@ export type TestVisibilitySearchParams = Record<
  * `TestAthletesToggle`; la lee `leerIncluirAtletasDePrueba` (servidor).
  */
 export const TEST_ATHLETES_COOKIE = "testAthletes";
-
-/**
- * `true` sólo cuando `?testAthletes=1`. Cualquier otro valor (o la ausencia del
- * parámetro) significa "ocultos", que es el estado por defecto de la app.
- */
-export function parseIncludeTestAthletes(
-  raw: TestVisibilitySearchParams,
-): boolean {
-  const value = raw[TEST_ATHLETES_PARAM];
-  const first = Array.isArray(value) ? value[0] : value;
-  return first === "1";
-}
 
 /**
  * La URL manda si trae el parámetro (`1` muestra, cualquier otro valor oculta);

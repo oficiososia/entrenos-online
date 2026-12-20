@@ -182,7 +182,7 @@ import {
 } from "./session-scheduler";
 import type { LongSessionTarget } from "./seed-plan-volume-core";
 import { toPinnedDays, type DayPreferenceRow } from "./day-preferences";
-import { isMissingColumnError } from "./validation-queue";
+import { isMissingColumnError } from "@/lib/errores-de-esquema";
 import { cargarSemanasDelEntrenador } from "./semanas-del-entrenador";
 import { descontarSesionesExistentes, diasOcupados } from "./completar-semana";
 import { dayOffsetInWeek } from "./duplicate-week";

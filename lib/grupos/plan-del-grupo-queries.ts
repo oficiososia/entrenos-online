@@ -43,11 +43,12 @@ import { leerTecnicasDelGrupo } from "./tecnica-por-atleta-queries";
 import type { TecnicaNatacion } from "@/lib/athletes/tecnica-natacion";
 import { esGruposSinActivar, fetchPertenencia, type SupabaseLike } from "./pertenencia";
 import { leerCarrerasEfectivasDeVarios, leerObjetivosEfectivos } from "@/lib/carreras/leer-carreras";
-import { isMissingColumnError } from "@/lib/periodization/validation-queue";
+import { isMissingColumnError } from "@/lib/errores-de-esquema";
 import { leerMarcoEditado } from "@/lib/workouts/marco-editado";
 import { esTipoDeSesion } from "@/lib/athletes/lesiones/tipo-de-sesion";
 import { leerAjustesPorNivel } from "./ajustes-por-nivel";
 import { COLUMNA_MARCO_EDITADO, faltaElMarcoEditado } from "@/lib/workouts/marco-editado-queries";
+import { anotarSinOpcional, COLUMNA_OPCIONAL, faltaLaColumnaOpcional, leerOpcional, sinOpcional } from "@/lib/periodization/sesion-opcional";
 
 export type { SupabaseLike };
 
@@ -196,6 +197,7 @@ export async function leerHuecosDelGrupo(
       ...(sinTipoSesion(supabase) ? [] : [COLUMNA_TIPO_SESION]),
       ...(sinAjustesPorNivel(supabase) ? [] : [COLUMNA_AJUSTES_POR_NIVEL]),
       ...(sinTecnicaComoElGrupo(supabase) ? [] : [COLUMNA_TECNICA_COMO_EL_GRUPO]),
+      ...(sinOpcional(supabase) ? [] : [COLUMNA_OPCIONAL]),
     ];
     const columnas = [COLUMNAS_HUECO, ...opcionales].join(", ");
     const r = (await construir(supabase.from("group_plan_slots").select(columnas))) ?? { data: null, error: null };
@@ -217,6 +219,10 @@ export async function leerHuecosDelGrupo(
     }
     if (opcionales.includes(COLUMNA_TECNICA_COMO_EL_GRUPO) && faltaLaTecnicaComoElGrupo(r.error)) {
       anotarSinTecnicaComoElGrupo(supabase);
+      continue;
+    }
+    if (opcionales.includes(COLUMNA_OPCIONAL) && faltaLaColumnaOpcional(r.error)) {
+      anotarSinOpcional(supabase);
       continue;
     }
     return r;
@@ -249,6 +255,7 @@ interface FilaHueco {
   tipo_sesion?: string | null;
   ajustes_por_nivel?: unknown;
   tecnica_como_el_grupo?: unknown;
+  opcional?: boolean | null;
 }
 
 export function aHueco(r: FilaHueco, weekStartPorSemana: ReadonlyMap<string, string>): HuecoDelGrupo | null {
@@ -279,6 +286,8 @@ export function aHueco(r: FilaHueco, weekStartPorSemana: ReadonlyMap<string, str
     tipoSesion: esTipoDeSesion(r.tipo_sesion) ? r.tipo_sesion : null,
     ajustesPorNivel: leerAjustesPorNivel(r.ajustes_por_nivel),
     tecnicaComoElGrupo: leerTecnicaComoElGrupo(r.tecnica_como_el_grupo),
+    // `undefined` = la base no tiene la columna (decisión 15): no opcional, y «Aplicar» no la escribe.
+    ...(COLUMNA_OPCIONAL in r ? { opcional: leerOpcional(r) } : {}),
   };
 }
 
@@ -965,13 +974,25 @@ async function filasDelPlan(
           .order("id")
           .range(page * 1000, page * 1000 + 999);
       // Con `marco_editado` si la migración 20261017200000 está; si no, sin él
-      // (la fila no lo trae y «Aplicar» no lo compara).
-      let { data, error } = sinMarcoEditado(supabase)
-        ? await leer(SELECT_FILA)
-        : await leer(`${SELECT_FILA}, ${COLUMNA_MARCO_EDITADO}`);
-      if (error && faltaElMarcoEditado(error)) {
-        anotarSinMarcoEditado(supabase);
-        ({ data, error } = await leer(SELECT_FILA));
+      // (la fila no lo trae y «Aplicar» no lo compara). Igual con `opcional`
+      // (20261220150000): sin ella, la fila no la trae.
+      let { data, error } = { data: null as unknown[] | null, error: null as { code?: string; message?: string } | null };
+      for (let intento = 0; intento < 3; intento++) {
+        const columnas = [
+          SELECT_FILA,
+          ...(sinMarcoEditado(supabase) ? [] : [COLUMNA_MARCO_EDITADO]),
+          ...(sinOpcional(supabase) ? [] : [COLUMNA_OPCIONAL]),
+        ].join(", ");
+        ({ data, error } = await leer(columnas));
+        if (error && !sinMarcoEditado(supabase) && faltaElMarcoEditado(error)) {
+          anotarSinMarcoEditado(supabase);
+          continue;
+        }
+        if (error && !sinOpcional(supabase) && faltaLaColumnaOpcional(error)) {
+          anotarSinOpcional(supabase);
+          continue;
+        }
+        break;
       }
       if (error) {
         console.error("[plan del grupo] leer filas del atleta", error.message);
@@ -1149,6 +1170,7 @@ export async function cargarParaAplicar(
           hora: (r.scheduled_time as string | null) ?? null,
           // `undefined` = la base no tiene la columna: no se compara.
           ...(COLUMNA_MARCO_EDITADO in r ? { marcoEditado: leerMarcoEditado(r.marco_editado) } : {}),
+          ...(COLUMNA_OPCIONAL in r ? { opcional: leerOpcional(r) } : {}),
         };
       });
     }

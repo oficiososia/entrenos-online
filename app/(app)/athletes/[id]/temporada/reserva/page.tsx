@@ -15,7 +15,6 @@ import {
   fetchTrainingPhases,
   type PeriodizationDetail,
 } from "@/lib/periodization/queries";
-import { cargarContextoDeSemana } from "@/lib/periodization/contexto-de-semana-queries";
 import { fetchCoachAGoalEvents } from "@/lib/periodization/goal-events-queries";
 import { fetchTestAthleteIds } from "@/lib/athletes/roster-queries";
 import { fetchMethodologies } from "@/lib/methodologies/queries";
@@ -38,9 +37,7 @@ import { BlockObjectiveEditor } from "@/components/periodization/block-objective
 import { WeeklyPatternGrid } from "@/components/periodization/weekly-pattern-grid";
 import { ComposeMesocycleTrigger } from "@/components/periodization/compose-mesocycle-trigger";
 import { PeriodObjectivePending } from "@/components/periodization/period-objective-pending";
-import { CoachDialsPanel } from "@/components/periodization/coach-dials-panel";
-import { SeasonBriefCard } from "@/components/periodization/season-brief-card";
-import { ValidationQueuePanel } from "@/components/periodization/validation-queue-panel";
+import { ObjetivosDePeriodoActivos } from "@/components/periodization/objetivos-de-periodo-activos";
 import { FotoFillToolbar } from "@/components/periodization/foto-fill-toolbar";
 import { GenerateMesoWeeksButton } from "@/components/periodization/generate-meso-weeks-button";
 import { CoachingSuggestionsPanel } from "@/components/periodization/coaching-suggestions";
@@ -60,10 +57,11 @@ const UUID = /^[0-9a-f-]{36}$/i;
  *
  * Son las piezas de la pantalla del plan (`/periodization/[id]`, retirada el
  * 15-oct-2026) que eran FUNCIONES y no vistas: objetivos de los bloques (con
- * el patrón semanal y «¿Te falta un bloque?»), individualización, «Cuéntame la
- * temporada», «Por validar», el motor de la Foto (Rellenar / Regenerar /
- * ajustes), generar semanas con IA, los avisos por semana, plantillas y
- * clonar. Cada sección lee SOLO si está encendida.
+ * el patrón semanal y «¿Te falta un bloque?»), el motor de la Foto (Rellenar /
+ * Regenerar / ajustes), generar semanas con IA, los avisos por semana,
+ * plantillas y clonar. Cada sección lee SOLO si está encendida.
+ * (Individualización, «Cuéntame la temporada» y «Por validar» se borraron en
+ * la limpieza del 20-dic-2026, decisión 19.)
  *
  * Ojo: varias ESCRIBEN bloques y semanas por su cuenta (componer un bloque, el
  * motor de la Foto, los modos), al margen del mapa —que es el editor del día a
@@ -106,7 +104,7 @@ export default async function ReservaDelPlanPage({
   const objetivosDePeriodo = esVisible(reserva, "objetivos_periodo");
 
   // Cada lectura, solo si su sección está encendida.
-  const necesitaPlanEntero = on("por_validar") || on("generar_semanas_ia");
+  const necesitaPlanEntero = on("generar_semanas_ia");
   const [
     detalle,
     mesocycles,
@@ -125,7 +123,7 @@ export default async function ReservaDelPlanPage({
     necesitaPlanEntero ? fetchPeriodizationById(plan.id) : Promise.resolve(null),
     on("objetivos_bloques") ? fetchMesocyclesForModePicker(plan.id) : Promise.resolve([] as MesocycleModeOption[]),
     on("objetivos_bloques") ? fetchBlockDisciplineIntents(plan.id) : Promise.resolve({} as Record<string, BlockDisciplineIntent[]>),
-    on("objetivos_bloques") || on("cuentame_temporada") ? fetchPeriodizationInverse(plan.id) : Promise.resolve(false),
+    on("objetivos_bloques") ? fetchPeriodizationInverse(plan.id) : Promise.resolve(false),
     on("objetivos_bloques") ? fetchDayPreferences(plan.id) : Promise.resolve([]),
     on("avisos_por_semana") ? getMicrocycleSuggestions(plan.id) : Promise.resolve([]),
     on("clonar_plan") || on("plantillas") ? fetchCoachAthletes() : Promise.resolve(null),
@@ -136,10 +134,6 @@ export default async function ReservaDelPlanPage({
     on("plantillas") ? fetchTrainingPhases() : Promise.resolve([]),
     on("plantillas") ? fetchMethodologies() : Promise.resolve([]),
   ]);
-  const contexto =
-    on("por_validar") && detalle
-      ? await cargarContextoDeSemana(detalle.id, id, detalle.mesocycles.flatMap((m) => m.microcycles))
-      : null;
   const ultimoBloque = mesocycles.reduce<MesocycleModeOption | null>(
     (max, m) => (max == null || m.end_date > max.end_date ? m : max),
     null,
@@ -161,7 +155,12 @@ export default async function ReservaDelPlanPage({
           {!plan.methodology_id ? (
             <p className="text-xs text-amber-700 dark:text-amber-300">Sin metodología: los modos no se aplican</p>
           ) : null}
-          {objetivosDePeriodo ? <PeriodObjectivePending periodizationId={plan.id} /> : null}
+          {objetivosDePeriodo ? (
+            <>
+              <PeriodObjectivePending periodizationId={plan.id} />
+              <ObjetivosDePeriodoActivos periodizationId={plan.id} />
+            </>
+          ) : null}
           <div className="flex flex-col gap-2 rounded-md border border-border bg-card p-4">
             <h3 className="text-sm font-semibold text-foreground">Patrón semanal</h3>
             <WeeklyPatternGrid periodizationId={plan.id} initialPreferences={preferencias} />
@@ -188,37 +187,6 @@ export default async function ReservaDelPlanPage({
               </div>
             </div>
           ) : null}
-        </Seccion>
-      ) : null}
-
-      {on("individualizacion") ? (
-        <Seccion clave="individualizacion" titulo="Individualización">
-          <div className="rounded-lg border border-border bg-card">
-            <CoachDialsPanel periodizationId={plan.id} mostrarObjetivos={objetivosDePeriodo} />
-          </div>
-        </Seccion>
-      ) : null}
-
-      {on("cuentame_temporada") ? (
-        <Seccion clave="cuentame_temporada" titulo="Cuéntame la temporada">
-          <SeasonBriefCard periodizationId={plan.id} inverseActive={inversa} />
-        </Seccion>
-      ) : null}
-
-      {on("por_validar") ? (
-        <Seccion clave="por_validar" titulo="Por validar">
-          {detalle ? (
-            <ValidationQueuePanel
-              mesocycles={detalle.mesocycles}
-              periodizationId={plan.id}
-              athleteLevels={detalle.athlete.levels}
-              warmupOptions={contexto?.warmupOptions}
-              cooldownOptions={contexto?.cooldownOptions}
-              escaleras={contexto?.escalerasRes.escaleras}
-            />
-          ) : (
-            <SinLeer />
-          )}
         </Seccion>
       ) : null}
 
@@ -320,9 +288,9 @@ function BloquesParaGenerar({ detalle }: { detalle: PeriodizationDetail }) {
 }
 
 /**
- * Huella de lo GUARDADO que siembra el borrador de <BlockObjectiveEditor>: al
- * aceptar «Cuéntame la temporada» (que guarda y refresca), el editor se
- * remonta desde lo nuevo; con los mismos datos no se remonta.
+ * Huella de lo GUARDADO que siembra el borrador de <BlockObjectiveEditor>: si
+ * otra escritura cambia los bloques y refresca, el editor se remonta desde lo
+ * nuevo; con los mismos datos no se remonta.
  */
 function huellaDeBloques(mesocycles: MesocycleModeOption[], intents: Record<string, BlockDisciplineIntent[]>): string {
   return JSON.stringify(

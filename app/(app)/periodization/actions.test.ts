@@ -1,34 +1,12 @@
 /**
- * Tests for acceptGeneratedAssignment / rejectGeneratedAssignment (Obj6
- * completo — generated_status, docs/specs/gaps-ui-objetivos.md · F3 de
- * docs/specs/planificacion-3-capas/arquitectura.md) y moveAssignment
- * (drag&drop, migración 20260810142526_workout_assignments_manual_override.sql).
+ * Tests de moveAssignment (drag&drop, migración
+ * 20260810142526_workout_assignments_manual_override.sql): el UPDATE de un
+ * arrastre (mismo día de semana) marca is_manual_override=true, y el caso
+ * "asignación no encontrada" no toca la BD. Cada test inyecta su propio fake
+ * (`makeMoveAssignmentSupabase`) vía `mockResolvedValueOnce`.
  *
- * Strategy mirrors app/(app)/periodization/[id]/foto-actions.test.ts: mock
- * next/cache + inject a tiny fake supabase client (via @/lib/supabase/server)
- * that supports exactly the `.update().eq().select().single()` chain the
- * first two actions use, then assert on what was written / what came back.
- * `moveAssignment` uses a DIFFERENT chain shape (select con joins anidados +
- * un update sin `.select().single()` detrás) — tiene su propio fake
- * (`makeMoveAssignmentSupabase`) inyectado vía `mockResolvedValueOnce`, ver
- * el describe "moveAssignment" al final del fichero.
- *
- * Covers:
- *  1. acceptGeneratedAssignment — success: UPDATE {generated_status:'accepted'},
- *     revalidates the periodization page, returns {ok:true}.
- *  2. rejectGeneratedAssignment — success: UPDATE {generated_status:'rejected'},
- *     same revalidation.
- *  3. DEFENSIVO pre-deploy: error 42703 (column doesn't exist yet) → both
- *     actions return {ok:false, code:"missing_column"} with the friendly
- *     message, and do NOT revalidate.
- *  4. Same defensive path detected via message regex even without code 42703
- *     (mirrors isMissingColumnError's own fallback).
- *  5. A generic/unrelated DB error → generic friendly message, `code` is
- *     NOT set to "missing_column" (so the UI doesn't disable Aceptar forever
- *     over a transient error).
- *  6. moveAssignment — el UPDATE de un arrastre (mismo día de semana) marca
- *     is_manual_override=true (cierra el gap de drag&drop), y el caso
- *     "asignación no encontrada" no toca la BD.
+ * (Los tests de acceptGeneratedAssignment / rejectGeneratedAssignment se
+ * fueron con la cola «Por validar», borrada el 20-dic-2026.)
  */
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
@@ -110,8 +88,7 @@ vi.mock("@/lib/supabase/server", () => ({
 // ---------------------------------------------------------------------------
 // moveAssignment — chain distinta (select con joins anidados + update sin
 // .select().single() detrás), así que usa su PROPIO fake por test vía
-// `mockResolvedValueOnce`, en vez de retorcer `fx`/`makeSupabase` de arriba
-// (tallados a medida para acceptGeneratedAssignment/rejectGeneratedAssignment).
+// `mockResolvedValueOnce`, en vez de retorcer `fx`/`makeSupabase` de arriba.
 // ---------------------------------------------------------------------------
 
 interface MoveFx {
@@ -138,7 +115,7 @@ function makeMoveAssignmentSupabase(fixture: MoveFx) {
         return chain;
       };
       // `.update(...).eq(...)` se hace `await` directamente, sin `.select().single()`
-      // detrás (a diferencia de accept/reject) — chain thenable para resolver ahí.
+      // detrás — chain thenable para resolver ahí.
       chain.then = (resolve: (v: unknown) => void) =>
         Promise.resolve({ error: fixture.updateError ?? null }).then(resolve);
       return chain;
@@ -151,11 +128,7 @@ function makeMoveAssignmentSupabase(fixture: MoveFx) {
 /* -------------------------------------------------------------------------- */
 
 import { createClient } from "@/lib/supabase/server";
-import {
-  acceptGeneratedAssignment,
-  rejectGeneratedAssignment,
-  moveAssignment,
-} from "./actions";
+import { moveAssignment } from "./actions";
 
 /* -------------------------------------------------------------------------- */
 /* Tests                                                                       */
@@ -164,86 +137,6 @@ import {
 beforeEach(() => {
   fx = makeFixture();
   revalidatePathMock.mockClear();
-});
-
-describe("acceptGeneratedAssignment", () => {
-  it("escribe generated_status='accepted' y revalida la página de la periodización", async () => {
-    const r = await acceptGeneratedAssignment(ASSIGNMENT_ID);
-    expect(r.ok).toBe(true);
-    expect(fx.lastUpdateValues).toEqual({ generated_status: "accepted" });
-    expect(revalidatePathMock).toHaveBeenCalledWith(
-      `/periodization/${PERIODIZATION_UUID}`,
-      "page",
-    );
-  });
-
-  it("DEFENSIVO: columna ausente (SQLSTATE 42703) → {ok:false, code:'missing_column'}, sin revalidar", async () => {
-    fx.updateError = {
-      code: "42703",
-      message:
-        'column "generated_status" of relation "workout_assignments" does not exist',
-    };
-    const r = await acceptGeneratedAssignment(ASSIGNMENT_ID);
-    expect(r.ok).toBe(false);
-    if (r.ok) return;
-    expect(r.code).toBe("missing_column");
-    expect(r.error).toBe(
-      "Esta función estará disponible tras la próxima actualización.",
-    );
-    expect(revalidatePathMock).not.toHaveBeenCalled();
-  });
-
-  it("DEFENSIVO: también detecta la columna ausente por el texto del mensaje sin depender del code", async () => {
-    fx.updateError = {
-      code: "XX000",
-      message: "column workout_assignments.generated_status does not exist",
-    };
-    const r = await acceptGeneratedAssignment(ASSIGNMENT_ID);
-    expect(r.ok).toBe(false);
-    if (r.ok) return;
-    expect(r.code).toBe("missing_column");
-  });
-
-  it("error genérico (no relacionado con la columna) → mensaje amigable SIN code:'missing_column'", async () => {
-    fx.updateError = { code: "42501", message: "permission denied" };
-    const r = await acceptGeneratedAssignment(ASSIGNMENT_ID);
-    expect(r.ok).toBe(false);
-    if (r.ok) return;
-    expect(r.code).toBeUndefined();
-    expect(r.error).toBe("No hemos podido aceptar el entreno generado.");
-    expect(revalidatePathMock).not.toHaveBeenCalled();
-  });
-});
-
-describe("rejectGeneratedAssignment", () => {
-  it("escribe generated_status='rejected' y revalida la página de la periodización", async () => {
-    const r = await rejectGeneratedAssignment(ASSIGNMENT_ID);
-    expect(r.ok).toBe(true);
-    expect(fx.lastUpdateValues).toEqual({ generated_status: "rejected" });
-    expect(revalidatePathMock).toHaveBeenCalledWith(
-      `/periodization/${PERIODIZATION_UUID}`,
-      "page",
-    );
-  });
-
-  it("DEFENSIVO: columna ausente → {ok:false, code:'missing_column'}", async () => {
-    fx.updateError = {
-      code: "42703",
-      message: 'column "generated_status" does not exist',
-    };
-    const r = await rejectGeneratedAssignment(ASSIGNMENT_ID);
-    expect(r.ok).toBe(false);
-    if (r.ok) return;
-    expect(r.code).toBe("missing_column");
-  });
-
-  it("error genérico → mensaje amigable propio de 'rechazar' (no el de 'aceptar')", async () => {
-    fx.updateError = { code: "42501", message: "permission denied" };
-    const r = await rejectGeneratedAssignment(ASSIGNMENT_ID);
-    expect(r.ok).toBe(false);
-    if (r.ok) return;
-    expect(r.error).toBe("No hemos podido rechazar el entreno generado.");
-  });
 });
 
 describe("moveAssignment", () => {

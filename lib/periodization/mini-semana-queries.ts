@@ -44,7 +44,7 @@
  */
 
 import { VALID_ZONE_CODES } from "@/lib/library/types";
-import { isMissingColumnError, isMissingRelationError } from "./validation-queue";
+import { isMissingColumnError, isMissingRelationError } from "@/lib/errores-de-esquema";
 import { leerDayPreferences, type DayPreferenceItem } from "./day-preferences";
 import { zonaDeFocoAColumna, zonasDeFoco } from "./mapa-temporada/zonas-de-foco";
 import {

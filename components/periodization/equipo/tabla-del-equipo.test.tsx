@@ -66,7 +66,7 @@ describe("TablaDelEquipo", () => {
     const nombre = screen.getByRole("link", { name: "Ana Ruiz" });
     expect(nombre.getAttribute("href")).toBe("/athletes/a1/temporada?vista=foto&plan=p1");
     const planificar = screen.getAllByText("Planificar").map((t) => t.closest("a"));
-    expect(planificar.map((l) => l?.getAttribute("href"))).toEqual(["/athletes/a1/temporada", "/athletes/a2/temporada", "/athletes/a3/temporada"]);
+    expect(planificar.map((l) => l?.getAttribute("href"))).toEqual(["/temporada/atleta/a1", "/temporada/atleta/a2", "/temporada/atleta/a3"]);
   });
 
   it("el atleta sin plan aparece igual, sin enlace en su nombre y con la fila vacía", () => {

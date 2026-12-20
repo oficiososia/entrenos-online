@@ -42,6 +42,7 @@
  * (best-effort) para no dejar huérfanos en la escalera del block.
  */
 
+import { apuntarCambioAMano } from "@/lib/temporada/ultimos-cambios-queries";
 import { revalidatePath, updateTag } from "next/cache";
 import { z } from "zod";
 
@@ -62,7 +63,7 @@ import {
   type EditableWorkoutFields,
 } from "@/lib/periodization/assignment-structure-edit";
 import { perdidaAlGuardar } from "@/lib/workouts/structure-loss";
-import { isMissingColumnError } from "@/lib/periodization/validation-queue";
+import { isMissingColumnError } from "@/lib/errores-de-esquema";
 import { syncBlockLadderMechanic } from "@/lib/library/block-hardness-sync";
 import { marcarPorSesion } from "@/lib/periodization/registro-de-sugerencias";
 import type { ActionResult } from "./actions";
@@ -325,6 +326,7 @@ export async function editAssignmentStructure(
 
   // Editar una sesión que viene del plan del grupo es un cambio individual
   // (D3): se registra con lo que tenía el grupo, para que se vea y no se pise.
+  await apuntarCambioAMano(supabase, { assignmentId: assignmentId });
   const delGrupo = await antesDeTocarFila(supabase, assignmentId);
 
   const firstAttempt = await supabase

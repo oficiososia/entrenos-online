@@ -18,11 +18,11 @@ describe("las funciones en reserva de un plan", () => {
   });
 
   it("cada encendida es una entrada, con el nombre del catálogo y su sección", () => {
-    expect(entradasDelMas(["clonar_plan", "individualizacion"], A, P)).toEqual([
+    expect(entradasDelMas(["clonar_plan", "motor_foto"], A, P)).toEqual([
       {
-        clave: "individualizacion",
-        etiqueta: "Individualización",
-        href: `/athletes/${A}/temporada/reserva?plan=${P}#individualizacion`,
+        clave: "motor_foto",
+        etiqueta: "Motor de la Foto",
+        href: `/athletes/${A}/temporada/reserva?plan=${P}#motor_foto`,
       },
       {
         clave: "clonar_plan",
