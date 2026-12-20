@@ -107,7 +107,7 @@ Por eso −vol y +vol se quedan con el viejo. Si quiere el nuevo, antes hay que 
 
 ## Qué está arreglado en la rama
 
-Rama `claude/errores-pro-184786`, sin push. Nada escrito en producción; las migraciones nuevas están **sin aplicar**. `npx tsc --noEmit`, `npm run build` y la batería entera en verde, salvo 2 tests que ya fallaban antes de esta rama y no tocan nada de aquí: `components/competiciones/pintores-con-ocultas.test.tsx` y `lib/preparacion-carrera/bibliotecas/alimentos-desde-csv.test.ts`.
+Rama `claude/errores-pro-184786`, sin push. Nada escrito en producción; las migraciones nuevas están **sin aplicar**. `npx tsc --noEmit`, `npm run build` y la batería entera (16.710 tests) en verde, salvo 2 tests que ya fallaban antes de esta rama y no tocan nada de aquí: `components/competiciones/pintores-con-ocultas.test.tsx` y `lib/preparacion-carrera/bibliotecas/alimentos-desde-csv.test.ts`.
 
 | Commit | Qué | Items |
 |---|---|---|
@@ -116,24 +116,35 @@ Rama `claude/errores-pro-184786`, sin push. Nada escrito en producción; las mig
 | `85099f9d` | −dens y +dens de la rejilla con el generador nuevo: el volumen no cambia, los descansos ×1,25 / ×0,75, partir o juntar en su grano. | B8 (densidad) |
 | `87bcff19` | «Mover» no toca un plan del grupo; su deshacer ordena las semanas o se niega sin escribir; la instantánea guarda fechas y ancla; la plantilla con carrera en sábado; nada movido a días pasados; «hoy» en Madrid; «Opcional» se puede deshacer. | B4, B1, B2, M7, M8, M9, M6 (la parte del atleta) |
 | `b3cd8237` | Deshacer no borra piezas ni entrenos en uso; Últimos cambios solo lo tuyo; reclamo atómico contra el doble deshacer; el lote dice lo que no pudo quitar; migración de la firma por disciplina (sin aplicar) y un mensaje claro mientras. | B6, B7, M11, M12, M13, B5 (código y migración) |
-| (este) | El test de Últimos cambios de la Temporada lee la migración del repo: antes se saltaba 3 de sus 4 pruebas. | — |
+| `ad3ce842` | Este documento. Y el test de Últimos cambios de la Temporada lee la migración del repo: antes se saltaba 3 de sus 4 pruebas. | — |
+| `b11c5ef7` | Reloj: un trigger en `workout_assignments` vacía la cola de ese plan desde el día cambiado; lo que apunta el atleta (hecho, sensaciones) no la vacía. Va en la 170000, **sin aplicar**. | B9 |
+| `0cfec387` | Los cambios a mano solo se juntan si el último apunte de esa temporada es el suyo; Últimos cambios de la Temporada exige el dueño. | M10, M11 (resto) |
+| `60f2f72a` | El generador nuevo da −vol y +vol en las 3 casillas que fallaban; comparación en `docs/progresiones-10-casillas.md`. La rejilla sigue con el motor viejo en volumen. | B8 (volumen, preparado) |
+| `08a3d306`, `5db077e3` | «Mover los bloques» y su deshacer en una transacción: funciones `mover_bloques` y `restaurar_instantanea` (SECURITY INVOKER, la RLS sigue mandando). Si la función no existe, la app sigue por el camino de antes. Migración **sin aplicar**. | B3 (y B1, B2 en SQL) |
+| `8165d187` | Proponer, el copiloto y completar la semana apuntan el cambio antes de escribir. La marca «opcional» puesta al atleta queda como cambio suyo y el grupo no la pisa. | M5, M6 |
+| `558396e3` | Los suaves entre bloques se guardan como piezas (`peldano_suaves`). Bajar y Meter un entreno usan la misma clave de sitio. Deshacer algo con otro guardado encima se niega. El deshacer restaura primero el peldaño. Bajar dice qué niveles no bajó y por qué. | M16, M14, M15, Mj |
+
+**Migraciones nuevas, todas SIN APLICAR** (cada una con su `REVERTIR_NO_APLICADA_…` y su test en PGlite):
+
+- `20261221100000_piezas_firma_por_disciplina.sql` (B5): la firma de pieza, única por deporte.
+- `20261221110000_mover_bloques_transaccional.sql` (B3): `mover_bloques` y `restaurar_instantanea`. Antes de aplicarla, conviene ensayarla en una rama de Supabase con el esquema real: solo está probada en PGlite con un esquema mínimo.
+- `20261220170000_reloj_envio_continuo.sql` (ya existía, sin aplicar): ahora lleva el trigger de B9.
 
 **Sin arreglar**, y por qué:
 
-- **B3**, Mover en una transacción: necesita una migración con RPC (ver la decisión 2). Lo que queda es el riesgo de quedarse a medias si se corta a mitad.
-- **B5**, la migración: `supabase/migrations/20261221100000_piezas_firma_por_disciplina.sql`, con `REVERTIR_NO_APLICADA_piezas_firma_por_disciplina.sql`. Hasta aplicarla, el choque sigue pero con un mensaje que lo explica.
-- **M5, M10, M14, M15, M16** y las mejoras: no son claros o necesitan decisión.
-- **B9** (reloj): latente hasta aplicar la 170000.
-- La política `super_admin_todo` también vale en `temporada_instantaneas`, y `purgarInstantaneas` borra por plan sin mirar el dueño. Es la misma familia que M11; está por hacer.
+- La cola del reloj no se vacía si cambia el entreno de la biblioteca, la pieza o los umbrales del atleta (sin tocar la asignación). Las sesiones borradas del plan dejan de enviarse, pero no se quitan de intervals.icu: no hay llamada de borrado.
+- `purgarInstantaneas` borra por plan sin mirar el dueño (la super admin puede borrar instantáneas de otros).
+- Los caminos del grupo que escriben en muchos planes a la vez (`plan-del-grupo-escritura`, `duplicar-huecos`) y fuerza, lesiones e importar de TrainingPeaks no apuntan el cambio (M5, resto).
+- `ORIGENES_QUE_ESCRIBEN.foto` en `lib/temporada/ultimos-cambios.ts` se ha quedado sin uso.
+- Las filas viejas de Últimos cambios guardan la clave de sitio con el nivel: solo los guardados nuevos avisan (M14).
+- Sin mirar en el navegador: la marca «· pieza» de los suaves y los avisos nuevos.
 
 ## Lo que necesita una decisión del usuario
 
-1. **Las progresiones de volumen** (B8). La densidad ya está decidida y cableada. Falta que vea la comparación de 10 casillas y diga si −vol y +vol pasan al generador nuevo, sabiendo que antes hay que arreglar los 3 casos que no da.
-2. **Mover los bloques en una transacción** (B3): una migración nueva con dos RPC (`fn_mover_bloques`, `fn_restaurar_instantanea`) `security definer` que comprueben `fn_periodization_managed_by_coach` y lo hagan todo en una transacción, con el UNIQUE de semanas `deferrable`. No está escrita: ¿se escribe?
-3. **El reloj** (B9): cómo invalidar la cola antes de aplicar la 170000.
-4. **`peldano_suaves`** (M16): ¿se cablea o se retira?
-5. **«Opcional» de un atleta frente al grupo** (M6): ¿manda la marca del atleta o la del grupo?
-6. **La migración de las piezas por disciplina** (B5): revisarla y aplicarla.
+1. **−vol y +vol** (B8): ¿pasan al generador nuevo? La comparación está en `docs/progresiones-10-casillas.md`: iguales en 6 de 10, mejor el nuevo en 2 (`2x4000`, `2x7’ R=5’`), casi iguales en 1 y de gusto en 1 (`2x(3x800+4x500)`: el viejo sube 800→1000, el nuevo pone o quita un 500).
+2. **«Opcional» del atleta** (M6): hoy la marca a mano deja la sesión entera como cambio del atleta, así que cualquier cambio posterior del grupo en ese hueco sale como conflicto. Para proteger solo la marca y dejar pasar lo demás hace falta una columna nueva (`opcional_a_mano`). ¿Se queda así o se añade la columna?
+3. **El suave entre bloques vive en dos sitios** (M16): en el texto del peldaño (`R=200Z1`) y en su pieza. Editar la pieza no reescribe el texto. ¿Vale así?
+4. **Aplicar las tres migraciones**, en este orden: 100000 (piezas), 110000 (mover, tras ensayarla en una rama) y 170000 (reloj, con el secreto `RELOJ_CRON_DB_SECRET`).
 
 ## Pruebas a mano con el entrenador de prueba
 
