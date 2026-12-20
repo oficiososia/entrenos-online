@@ -10,7 +10,8 @@
  * Comprueba: sin la tabla genérica no se apunta nada ni se lee la temporada;
  * apuntar + deshacer devuelve la temporada sin tocar lo hecho; deshacer uno
  * antiguo deshace los de encima; otro entrenador no puede; un grupo no se
- * apunta.
+ * apunta; los cambios a mano seguidos se juntan, pero otro apunte entre
+ * medias (una aplicación del grupo) o un deshacer corta la racha (M10).
  */
 import { readFileSync } from "node:fs";
 import path from "node:path";
@@ -20,7 +21,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { TIEMPOS_PGLITE, clienteDe, pgliteCon } from "@/lib/periodization/mapa-temporada/bd-pglite";
 
-import { apuntarAntesDe, deshacerCambio, listarCambios } from "./ultimos-cambios-queries";
+import { apuntarAntesDe, apuntarCambioAMano, deshacerCambio, listarCambios } from "./ultimos-cambios-queries";
 
 vi.setConfig(TIEMPOS_PGLITE);
 
@@ -159,7 +160,7 @@ describe("sin la tabla genérica ultimos_cambios", () => {
     expect(await apuntarAntesDe(c, { planId: PLAN, tipo: "rellenar" })).toBeNull();
     expect(c.escrituras()).toBe(0);
     expect(await uno(db, "select * from temporada_instantaneas")).toHaveLength(0);
-    expect(await listarCambios(c, PLAN)).toEqual({ ok: true, sinTabla: true, data: [] });
+    expect(await listarCambios(c, PLAN, new Date(), ANA)).toEqual({ ok: true, sinTabla: true, data: [] });
   });
 });
 
@@ -189,10 +190,10 @@ describe("con ultimos_cambios (migración de la biblioteca)", () => {
       update workout_assignments set status = 'completed', athlete_rpe = 6 where id = '${NUEVA_HECHA}';
     `);
 
-    const lista = await listarCambios(c, PLAN);
+    const lista = await listarCambios(c, PLAN, new Date(), ANA);
     expect(lista.ok && lista.data.map((x) => [x.que, x.donde, x.deshecho])).toEqual([["Rellenar la semana · Semana tipo", "Ana · Semana 1", false]]);
 
-    const r = await deshacerCambio(c, id!);
+    const r = await deshacerCambio(c, id!, ANA);
     expect(r).toEqual({ ok: true, data: { planId: PLAN, puestas: 2, borradas: 2, conservadas: 1, deshechos: 1 } });
 
     const sesiones = await uno<{ id: string; scheduled_date: string; status: string }>(
@@ -211,9 +212,9 @@ describe("con ultimos_cambios (migración de la biblioteca)", () => {
     // La actividad del reloj sigue vinculada a lo hecho.
     expect(await uno(db, `select matched_assignment_id::text as m from intervals_activities`)).toEqual([{ m: HECHA }]);
 
-    const despues = await listarCambios(c, PLAN);
+    const despues = await listarCambios(c, PLAN, new Date(), ANA);
     expect(despues.ok && despues.data[0]?.deshecho).toBe(true);
-    expect(await deshacerCambio(c, id!)).toEqual({ ok: false, error: "Ese cambio ya estaba deshecho." });
+    expect(await deshacerCambio(c, id!, ANA)).toEqual({ ok: false, error: "Ese cambio ya estaba deshecho." });
   });
 
   it("deshacer uno antiguo vuelve a antes de él y marca deshechos los de encima (avisado en la lista)", async () => {
@@ -223,19 +224,19 @@ describe("con ultimos_cambios (migración de la biblioteca)", () => {
     const segundo = await apuntarAntesDe(c, { planId: PLAN, tipo: "duplicar" });
     await db.exec(`insert into workout_assignments (id, microcycle_id, periodization_id, scheduled_date, workout_id) values ('${NUEVA}', '${S1}', '${PLAN}', '2027-01-08', 12)`);
 
-    const lista = await listarCambios(c, PLAN);
+    const lista = await listarCambios(c, PLAN, new Date(), ANA);
     if (!lista.ok) throw new Error(lista.error);
     expect(lista.data.map((x) => x.id)).toEqual([segundo, primero]);
     expect(lista.data[0]!.aviso).toBeNull();
     expect(lista.data[1]!.aviso).toMatch(/el cambio posterior/);
 
-    const r = await deshacerCambio(c, primero!);
+    const r = await deshacerCambio(c, primero!, ANA);
     expect(r.ok && r.data.deshechos).toBe(2);
     expect(await uno(db, `select id::text, scheduled_date::text from workout_assignments where status = 'planned' order by id`)).toEqual([
       { id: A1, scheduled_date: "2027-01-05" },
       { id: GYM, scheduled_date: "2027-01-06" },
     ]);
-    const tras = await listarCambios(c, PLAN);
+    const tras = await listarCambios(c, PLAN, new Date(), ANA);
     expect(tras.ok && tras.data.every((x) => x.deshecho)).toBe(true);
   });
 
@@ -245,7 +246,61 @@ describe("con ultimos_cambios (migración de la biblioteca)", () => {
     const id = await apuntarAntesDe(c, { planId: PLAN, tipo: "bloques" });
     await como(db, LUIS);
     expect(await apuntarAntesDe(c, { planId: PLAN, tipo: "a_mano" })).toBeNull();
-    expect(await deshacerCambio(c, id!)).toEqual({ ok: false, error: "No encuentro ese cambio." });
-    expect(await listarCambios(c, PLAN)).toEqual({ ok: true, sinTabla: false, data: [] });
+    expect(await deshacerCambio(c, id!, LUIS)).toEqual({ ok: false, error: "No encuentro ese cambio." });
+    expect(await listarCambios(c, PLAN, new Date(), LUIS)).toEqual({ ok: true, sinTabla: false, data: [] });
+  });
+
+  // `apuntarCambioAMano` busca la temporada con un select embebido que este
+  // cliente no entiende: se contesta aquí con la temporada de la sesión.
+  const conTemporada = (c: ReturnType<typeof clienteDe>) =>
+    new Proxy(c, {
+      get(t, k, r) {
+        if (k !== "from") return Reflect.get(t, k, r);
+        return (tabla: string) => {
+          const q = t.from(tabla);
+          if (tabla !== "workout_assignments") return q;
+          return new Proxy(q, {
+            get(qt, qk, qr) {
+              if (qk !== "select") return Reflect.get(qt, qk, qr);
+              return (cols?: string, ...resto: unknown[]) =>
+                cols?.includes("(")
+                  ? { eq: () => ({ maybeSingle: async () => ({ data: { microcycles: { mesocycles: { periodization_id: PLAN } } }, error: null }) }) }
+                  : (qt as unknown as { select: (...a: unknown[]) => unknown }).select(cols, ...resto);
+            },
+          });
+        };
+      },
+    });
+  const minutos = (n: number) => new Date(Date.now() + n * 60_000);
+
+  it("varios cambios a mano seguidos son uno solo", async () => {
+    const { db, c } = await abrir();
+    const cc = conTemporada(c);
+    const uno1 = await apuntarCambioAMano(cc, { assignmentId: A1 }, minutos(0), ANA);
+    expect(uno1).toMatch(/^[0-9a-f-]{36}$/);
+    expect(await apuntarCambioAMano(cc, { assignmentId: A1 }, minutos(7), ANA)).toBe(uno1);
+    expect(await uno(db, `select tipo from ultimos_cambios`)).toEqual([{ tipo: "a_mano" }]);
+  });
+
+  it("M10: una aplicación del grupo entre dos cambios a mano corta la racha (dos filas a_mano)", async () => {
+    const { db, c } = await abrir();
+    const cc = conTemporada(c);
+    const primero = await apuntarCambioAMano(cc, { assignmentId: A1 }, minutos(0), ANA);
+    const grupo = await apuntarAntesDe(c, { planId: PLAN, tipo: "grupo" });
+    expect(grupo).toMatch(/^[0-9a-f-]{36}$/);
+    const segundo = await apuntarCambioAMano(cc, { assignmentId: A1 }, minutos(7), ANA);
+    expect(segundo).toMatch(/^[0-9a-f-]{36}$/);
+    expect(segundo).not.toBe(primero);
+    expect(await uno(db, `select count(*)::int as n from ultimos_cambios where tipo = 'a_mano'`)).toEqual([{ n: 2 }]);
+  });
+
+  it("un a mano deshecho no se reutiliza", async () => {
+    const { c } = await abrir();
+    const cc = conTemporada(c);
+    const primero = await apuntarCambioAMano(cc, { assignmentId: A1 }, minutos(0), ANA);
+    expect((await deshacerCambio(c, primero!, ANA)).ok).toBe(true);
+    const segundo = await apuntarCambioAMano(cc, { assignmentId: A1 }, minutos(1), ANA);
+    expect(segundo).toMatch(/^[0-9a-f-]{36}$/);
+    expect(segundo).not.toBe(primero);
   });
 });
