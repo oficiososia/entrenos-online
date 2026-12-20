@@ -233,7 +233,7 @@ describe("intervals.icu: las tres sesiones del encargo", () => {
     expect(pasos).not.toContain(gomas);
     const bloque = ["- 100 mtr 122-128% Pace // c/1m45", ...Array(3).fill("- 50 mtr 122-128% Pace // c/1m")];
     expect(pasos).toBe(
-      ["- 400 mtr 60-82% Pace", "", "3x", ...bloque, ...bloque, "- 200 mtr 60-82% Pace intensity=rest"].join("\n"),
+      ["Piscina 25 m", "", "- 400 mtr 60-82% Pace", "", "3x", ...bloque, ...bloque, "- 200 mtr 60-82% Pace intensity=rest"].join("\n"),
     );
     // Por distancia no hay tiempo que sumar sin inventar una velocidad.
     expect(ev.moving_time).toBeUndefined();

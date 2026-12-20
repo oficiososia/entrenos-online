@@ -4,6 +4,7 @@ import {
   assignmentToIcuEvent,
   bulkEventsPath,
   externalIdOf,
+  lineaDePiscina,
   segundosDeLosPasos,
   toIcuType,
   weekToIcuEvents,
@@ -298,8 +299,43 @@ describe("assignmentToIcuEvent — el contexto del entrenador no se queda en BD"
       }),
     );
     expect(event!.description).toBe(
-      ["8x100 Z3", "", SEPARADOR, "", "8x", "- 100 mtr 85-98% Pace"].join("\n"),
+      ["8x100 Z3", "", SEPARADOR, "", "Piscina 25 m", "", "8x", "- 100 mtr 85-98% Pace"].join("\n"),
     );
+  });
+});
+
+describe("la piscina en los nados (Garmin la exige; revisión del 20-dic-2026)", () => {
+  const nado = () =>
+    makeAssignment({
+      id: "a-nado",
+      date: "2026-12-22",
+      disc: "natacion",
+      zone: "Z3",
+      description: "8x100 Z3",
+      structure: {
+        version: 1,
+        steps: [{ type: "repeat", reps: 8, children: [{ type: "interval", distance_m: 100, target: { zone: "Z3" } }] }],
+      },
+    });
+
+  it("la del atleta, debajo del separador y sin tocar lo que se copia", () => {
+    const d = assignmentToIcuEvent(nado(), null, { piscinaM: 50 })!.description!;
+    const [arriba, abajo] = d.split(`\n\n${SEPARADOR}\n\n`);
+    expect(arriba).toBe("8x100 Z3");
+    expect(abajo!.startsWith("Piscina 50 m\n\n8x")).toBe(true);
+  });
+
+  it("sin piscina guardada, 25 m", () => {
+    expect(lineaDePiscina(null)).toBe("Piscina 25 m");
+  });
+
+  it("solo en los nados", () => {
+    const bici = assignmentToIcuEvent(
+      makeAssignment({ id: "a-bici", date: "2026-12-22", disc: "ciclismo", zone: "Z2", description: "60' Z2" }),
+      null,
+      { piscinaM: 50 },
+    );
+    expect(bici?.description ?? "").not.toContain("Piscina");
   });
 });
 
