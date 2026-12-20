@@ -7,6 +7,7 @@
  * (`filasDeLaTemporadaDelEquipo`, lib/temporada/equipo.ts).
  */
 
+import type * as React from "react";
 import Link from "next/link";
 
 import { cn } from "@/lib/utils";
@@ -32,10 +33,13 @@ export function TemporadaDelEquipo({
   filas,
   ventana,
   hoy,
+  acciones = null,
 }: {
   filas: readonly FilaDeLaTemporadaDelEquipo[];
   ventana: VentanaDelAno;
   hoy: string;
+  /** Botones de la cabecera antes de «Añadir carrera a varios» («Nueva temporada»). */
+  acciones?: React.ReactNode;
 }) {
   const hoyEn = posicionEnElAno(hoy, ventana);
   return (
@@ -50,9 +54,19 @@ export function TemporadaDelEquipo({
         <span className="inline-flex items-center gap-1.5">
           <span className={cn("inline-block rounded-full", MARCA.C)} aria-hidden="true" />C
         </span>
-        <span className="ml-auto">
+        <span>
           Hoy: {new Date(`${hoy}T00:00:00Z`).toLocaleDateString("es-ES", { day: "numeric", month: "short", timeZone: "UTC" })}
         </span>
+        <div className="ml-auto flex flex-wrap gap-2">
+          {acciones}
+          {/* El calendario de carreras ya apunta a un grupo entero o a varios atletas a la vez («Apuntar»). */}
+          <Link
+            href="/competiciones/carreras"
+            className="inline-flex min-h-11 items-center rounded-lg border border-border px-3 font-medium text-foreground hover:bg-muted foco"
+          >
+            Añadir carrera a varios
+          </Link>
+        </div>
       </div>
       <section aria-label="Temporada del equipo" className="overflow-x-auto rounded-2xl border border-border bg-card">
         <div className="min-w-[56rem]">

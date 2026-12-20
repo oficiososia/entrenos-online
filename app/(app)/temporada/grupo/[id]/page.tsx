@@ -98,6 +98,7 @@ export default async function TemporadaDelGrupoPropiaPage({
   const enGuardado = abierta ? semanaDelGuardado(m.plan.guardado, abierta) : null;
   const columna = columnas.find((c) => c.lunes === abierta) ?? null;
 
+
   return (
     <PantallaDeTemporada
       titulo={`${nombre} · Temporada ${anoDeLaTemporada(m.plan.fin)}`}
@@ -117,6 +118,7 @@ export default async function TemporadaDelGrupoPropiaPage({
             numero={enGuardado?.numero ?? null}
             bloque={enGuardado?.bloque ?? null}
             horasPrevistas={columna ? columna.horasTotal : null}
+            hoy={m.hoy}
           />
         ) : null
       }

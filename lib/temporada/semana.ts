@@ -16,7 +16,7 @@ import { ordenarSesionesDelDia, type ActividadHecha } from "@/lib/periodization/
 import { disciplinaDeAsignacion } from "@/lib/publish/sesion-para-pegar";
 import { cumplimientoDeLaSesion, etiquetaDeCumplimiento, horasDeLaSemana, type Cumplimiento, type SesionParaCumplimiento } from "./cumplimiento";
 
-const NOMBRE_DE_DISCIPLINA: Record<string, string> = {
+export const NOMBRE_DE_DISCIPLINA: Record<string, string> = {
   natacion: "Natación",
   ciclismo: "Bici",
   carrera: "Carrera",

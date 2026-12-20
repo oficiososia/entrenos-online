@@ -102,19 +102,19 @@ describe("/periodization/nueva → la temporada (ya no hay alta de plan)", () =>
 describe("/periodization/[id]/… → la pantalla del dueño del plan", () => {
   it("plan de un atleta: su mapa; ?tab=foto, su Foto; /temporada, su mapa", async () => {
     dueno.mockResolvedValue({ athleteId: ATLETA });
-    expect(await salto(plan())).toMatchObject({ tipo: "permanente", destino: `/athletes/${ATLETA}/temporada?plan=${PLAN}` });
+    expect(await salto(plan())).toMatchObject({ tipo: "permanente", destino: `/temporada/atleta/${ATLETA}?plan=${PLAN}` });
     expect((await salto(plan(undefined, "foto"))).destino).toBe(`/athletes/${ATLETA}/temporada?vista=foto&plan=${PLAN}`);
-    expect((await salto(plan(["temporada"]))).destino).toBe(`/athletes/${ATLETA}/temporada?plan=${PLAN}`);
+    expect((await salto(plan(["temporada"]))).destino).toBe(`/temporada/atleta/${ATLETA}?plan=${PLAN}`);
   });
 
-  it("plan de un grupo: la pestaña Temporada de su ficha", async () => {
+  it("plan de un grupo: su Temporada propia", async () => {
     dueno.mockResolvedValue({ grupoId: GRUPO });
-    expect((await salto(plan())).destino).toBe(`/athletes/grupos/${GRUPO}?tab=temporada&plan=${PLAN}`);
+    expect((await salto(plan())).destino).toBe(`/temporada/grupo/${GRUPO}?plan=${PLAN}`);
   });
 
   it("/objetivos: a su sección de reserva si «Objetivos de los bloques» está encendida; si no, al plan", async () => {
     dueno.mockResolvedValue({ athleteId: ATLETA });
-    expect((await salto(plan(["objetivos"]))).destino).toBe(`/athletes/${ATLETA}/temporada?plan=${PLAN}`);
+    expect((await salto(plan(["objetivos"]))).destino).toBe(`/temporada/atleta/${ATLETA}?plan=${PLAN}`);
     reserva.mockResolvedValue({ estado: "ok", visibles: ["objetivos_bloques"] });
     expect(await salto(plan(["objetivos"]))).toMatchObject({
       tipo: "temporal",

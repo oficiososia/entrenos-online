@@ -169,7 +169,7 @@ describe("runGlobalSearch — mapeo de los tres grupos", () => {
         label: "IM Barcelona",
         sublabel: "Ana García · ene 2026 – jun 2026",
         // Un plan se abre en la temporada de su atleta (lib/periodization/ruta-del-plan.ts).
-        href: "/athletes/ath-1/temporada?plan=per-1",
+        href: "/temporada/atleta/ath-1?plan=per-1",
       },
     ]);
 

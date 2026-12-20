@@ -37,3 +37,11 @@ describe("TemporadaDelEquipo", () => {
     expect(screen.getByText("Sin grupos ni atletas activos.")).toBeTruthy();
   });
 });
+
+describe("TemporadaDelEquipo · cabecera", () => {
+  it("«Añadir carrera a varios» abre el calendario de carreras (que apunta a grupos o a varios)", () => {
+    render(<TemporadaDelEquipo filas={[]} ventana={ventanaDelAno("2026-12-20")} hoy="2026-12-20" acciones={<a href="/x">Nueva temporada</a>} />);
+    expect(screen.getByRole("link", { name: "Añadir carrera a varios" }).getAttribute("href")).toBe("/competiciones/carreras");
+    expect(screen.getByRole("link", { name: "Nueva temporada" })).toBeTruthy();
+  });
+});

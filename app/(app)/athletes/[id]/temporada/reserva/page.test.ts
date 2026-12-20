@@ -133,7 +133,7 @@ beforeEach(() => {
 describe("la página de reserva de un plan", () => {
   it("sin ninguna encendida vuelve a la temporada del plan", async () => {
     reserva.mockResolvedValue({ estado: "ok", visibles: [] });
-    await expect(render()).rejects.toMatchObject({ destino: `/athletes/${ATLETA}/temporada?plan=${PLAN}` });
+    await expect(render()).rejects.toMatchObject({ destino: `/temporada/atleta/${ATLETA}?plan=${PLAN}` });
   });
 
   it("solo pinta las encendidas, cada una con su ancla, y lee solo lo suyo", async () => {

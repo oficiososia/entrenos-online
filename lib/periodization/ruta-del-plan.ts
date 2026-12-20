@@ -3,12 +3,10 @@
  *
  * Desde el 15-oct-2026 no hay pantalla de plan aparte: «Periodización» salió
  * del menú y todo vive en Atletas. Un plan se abre donde vive su dueño:
- *   · de un ATLETA → su temporada, `/athletes/<a>/temporada?plan=<id>` (el
- *     mapa, donde se edita) o `?vista=foto&plan=<id>` (la Foto, de solo
- *     lectura) — el mismo enlace que su conmutador «Mapa · Foto»
- *     (`hrefDeVistaDelAtleta`);
- *   · de un GRUPO → su ficha, pestaña Temporada:
- *     `/athletes/grupos/<g>?tab=temporada&plan=<id>`;
+ *   · de un ATLETA → su Temporada propia, `/temporada/atleta/<a>?plan=<id>`,
+ *     o la Foto (solo lectura) en la pestaña vieja,
+ *     `/athletes/<a>/temporada?vista=foto&plan=<id>` (`hrefDeVistaDelAtleta`);
+ *   · de un GRUPO → su Temporada propia, `/temporada/grupo/<g>?plan=<id>`;
  *   · sin dueño conocido → la temporada del equipo (`/athletes?vista=temporada`).
  *
  * No hay alta de plan (23-oct-2026, la temporada continua): las semanas se
@@ -34,10 +32,12 @@ export interface PlanConDueno {
 
 /** El enlace a un plan, en la pantalla de su dueño. */
 export function rutaDelPlan(plan: PlanConDueno, opts: { vista?: VistaDelAtleta } = {}): string {
-  if (plan.athleteId) return hrefDeVistaDelAtleta(plan.athleteId, plan.id, opts.vista ?? "mapa");
-  if (plan.groupId) {
-    const p = new URLSearchParams({ tab: "temporada", plan: plan.id });
-    return `/athletes/grupos/${plan.groupId}?${p.toString()}`;
+  // El mapa abre la Temporada propia (rediseño 20-dic-2026, fase 1); la Foto
+  // sigue en la pestaña vieja hasta la limpieza.
+  if (plan.athleteId) {
+    if ((opts.vista ?? "mapa") === "mapa") return `/temporada/atleta/${plan.athleteId}?plan=${plan.id}`;
+    return hrefDeVistaDelAtleta(plan.athleteId, plan.id, opts.vista ?? "mapa");
   }
+  if (plan.groupId) return `/temporada/grupo/${plan.groupId}?plan=${plan.id}`;
   return RUTA_TEMPORADA_DEL_EQUIPO;
 }
