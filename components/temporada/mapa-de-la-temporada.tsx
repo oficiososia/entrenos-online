@@ -61,6 +61,13 @@ export function MapaDeLaTemporada({
     DISCIPLINAS_DEL_MAPA.map(({ codigo }) => [codigo, Math.max(0.5, ...columnas.map((c) => c.horas[codigo]))]),
   ) as Record<string, number>;
   const con = (c: Capa) => capas.includes(c);
+  // Cuántas semanas seguidas ocupa el bloque que empieza en cada columna.
+  const anchoDelBloque = columnas.map((c, i) => {
+    if (!c.bloque?.primeraSemana) return 0;
+    let n = 1;
+    while (columnas[i + n]?.bloque && !columnas[i + n]!.bloque!.primeraSemana) n++;
+    return n;
+  });
   const filas: Array<{ clave: string; nombre: string }> = [
     { clave: "carreras", nombre: "Carreras" },
     { clave: "bloque", nombre: "Bloque" },
@@ -103,7 +110,7 @@ export function MapaDeLaTemporada({
             ))}
           </div>
           <ol className="flex min-w-0 flex-1 gap-0.5">
-            {columnas.map((c) => {
+            {columnas.map((c, i) => {
               const esAbierta = c.lunes === abierta;
               return (
                 <li key={c.lunes} className="min-w-[26px] flex-1">
@@ -135,13 +142,22 @@ export function MapaDeLaTemporada({
                         </span>
                       ))}
                     </Celda>
-                    <Celda className={c.bloque?.fase ? COLOR_DE_FASE[c.bloque.fase] : c.bloque ? "bg-muted" : undefined}>
+                    {/* El nombre ocupa el ancho del bloque entero (sin hover en el iPad: se lee, no se adivina). */}
+                    <span
+                      className={cn(
+                        "relative flex h-6 min-w-0 items-center rounded-sm text-[10px] leading-none",
+                        c.bloque?.fase ? COLOR_DE_FASE[c.bloque.fase] : c.bloque ? "bg-muted" : undefined,
+                      )}
+                    >
                       {c.bloque?.primeraSemana ? (
-                        <span className="truncate px-0.5 text-[10px]" title={c.bloque.nombre}>
+                        <span
+                          className="pointer-events-none absolute inset-y-0 left-0 z-10 flex items-center truncate px-1 font-medium"
+                          style={{ width: `calc(${anchoDelBloque[i]} * 100% + ${(anchoDelBloque[i] - 1) * 4}px)` }}
+                        >
                           {c.bloque.nombre}
                         </span>
                       ) : null}
-                    </Celda>
+                    </span>
                     {DISCIPLINAS_DEL_MAPA.map(({ codigo, nombre }) => {
                       const h = c.horas[codigo];
                       return (

@@ -54,7 +54,8 @@ export function TemporadaDelEquipo({
         <span className="inline-flex items-center gap-1.5">
           <span className={cn("inline-block rounded-full", MARCA.C)} aria-hidden="true" />C
         </span>
-        <span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="inline-block h-3 w-0.5 bg-[#C0392B]/70" aria-hidden="true" />
           Hoy: {new Date(`${hoy}T00:00:00Z`).toLocaleDateString("es-ES", { day: "numeric", month: "short", timeZone: "UTC" })}
         </span>
         <div className="ml-auto flex flex-wrap gap-2">
@@ -96,7 +97,7 @@ export function TemporadaDelEquipo({
                       <span className="truncate text-xs text-muted-foreground">{f.detalle}</span>
                     </span>
                     <span className="relative" aria-hidden="true">
-                      <span className="absolute inset-y-0 w-px bg-foreground/20" style={{ left: `${hoyEn}%` }} />
+                      <span aria-hidden="true" className="absolute inset-y-0 z-10 w-0.5 -translate-x-1/2 bg-[#C0392B]/70" style={{ left: `${hoyEn}%` }} />
                       {f.barras.map((b, i) => (
                         <span
                           key={i}
