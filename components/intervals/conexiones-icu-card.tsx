@@ -30,6 +30,7 @@ import {
   ICU_CONNECTIONS_URL,
   ICU_PLATFORMS,
   ICU_SIGNUP_URL,
+  COMO_ACTIVAR_GARMIN_ENTRENOS,
   type IcuPlatform,
 } from "@/lib/intervals/platforms";
 
@@ -234,12 +235,19 @@ export function ConexionesIcuCard({
       {/* 4. Qué hacer cuando la cadena está rota */}
       {conectadas !== null && !llegaAlDispositivo ? (
         <div className="flex flex-col gap-2 rounded-md border border-border bg-muted/40 px-3 py-2.5">
-          <p className="text-xs leading-snug text-muted-foreground">
-            Falta enlazar en su intervals.icu:{" "}
-            <span className="text-foreground">
-              {DESTINOS_CONFIRMADOS.map((p) => p.label).join(" · ")}
-            </span>
-          </p>
+          {conectadas.some((p) => p.key === "garmin_health") ? (
+            <p className="text-xs leading-snug text-muted-foreground">
+              Para que su Garmin reciba los entrenos:{" "}
+              <span className="text-foreground">{COMO_ACTIVAR_GARMIN_ENTRENOS}</span>
+            </p>
+          ) : (
+            <p className="text-xs leading-snug text-muted-foreground">
+              Falta enlazar en su intervals.icu:{" "}
+              <span className="text-foreground">
+                {DESTINOS_CONFIRMADOS.map((p) => p.label).join(" · ")}
+              </span>
+            </p>
+          )}
           <div className="flex flex-wrap gap-2">
             <Button
               variant="outline"

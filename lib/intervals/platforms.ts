@@ -214,6 +214,13 @@ export interface EstadoCadena {
   llegaAlDispositivo: boolean;
   /** Fuentes de actividad hecha (para no depender solo de Strava). */
   fuentesDeActividad: IcuPlatform[];
+  /**
+   * Garmin enlazado SOLO para salud y actividades (`garmin_health`), sin el
+   * permiso de entrenos (`garmin_training`). Es el caso más común de «publico y
+   * no le llega» (2 de los 4 atletas con intervals.icu el 20-dic-2026), y su
+   * arreglo es una casilla concreta, así que se avisa con esas instrucciones.
+   */
+  garminSinEntrenos: boolean;
 }
 
 export function resumirCadena(flags: IcuPlatformFlags): EstadoCadena {
@@ -230,6 +237,7 @@ export function resumirCadena(flags: IcuPlatformFlags): EstadoCadena {
     destinosSinConfirmar,
     llegaAlDispositivo: destinosDelPlan.length > 0,
     fuentesDeActividad,
+    garminSinEntrenos: flags.garmin_health === true && flags.garmin_training !== true,
   };
 }
 
@@ -265,7 +273,17 @@ export function relojDelAtleta(flags: IcuPlatformFlags): RelojDelAtleta {
  * usan dos sitios —la ficha del atleta y el aviso al publicar— y tienen que
  * decir exactamente lo mismo.
  */
+/**
+ * Qué tiene que hacer el atleta para que Garmin reciba los entrenos. Una sola
+ * redacción para la ficha, el aviso al publicar y la app del atleta.
+ */
+export const COMO_ACTIVAR_GARMIN_ENTRENOS =
+  "En intervals.icu, Ajustes → Garmin, marcar «Upload planned workouts» y aceptar en Garmin Connect el permiso de entrenos (Training).";
+
 export function frasePorCadena(estado: EstadoCadena): string {
+  if (estado.garminSinEntrenos && !estado.llegaAlDispositivo) {
+    return `Su Garmin solo está enlazado para salud y actividades: los entrenos no le llegan. ${COMO_ACTIVAR_GARMIN_ENTRENOS}`;
+  }
   if (estado.llegaAlDispositivo) {
     const nombres = estado.destinosDelPlan.map((p) => p.label).join(", ");
     return `El plan le baja a ${nombres}.`;
@@ -293,6 +311,9 @@ export function avisoDeCadena(estado: EstadoCadena | null): string {
     return " Ojo: no hemos comprobado si tiene algún reloj enlazado allí — míralo en su ficha, en Conexiones.";
   }
   if (estado.llegaAlDispositivo) return "";
+  if (estado.garminSinEntrenos) {
+    return " Ojo: su Garmin no tiene activado recibir entrenos, así que no le llegará al reloj. Tiene que marcar «Upload planned workouts» en el apartado Garmin de los ajustes de intervals.icu.";
+  }
   if (estado.destinosSinConfirmar.length > 0) {
     return " Ojo: solo tiene plataformas virtuales enlazadas; no está confirmado que el entreno les baje solo.";
   }
