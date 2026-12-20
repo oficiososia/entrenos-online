@@ -183,7 +183,7 @@ function LadderRungRow({ row, suspect }: { row: LadderBarRow; suspect: boolean }
       ) : row.dips ? (
         <span
           data-testid={`ladder-chip-baja-${row.idx}`}
-          title="Este peldaño mide MENOS dureza que el anterior, y esta celda es una rampa: o el orden está mal, o la medida se queda corta aquí"
+          title="Este peldaño mide MENOS dureza que el anterior, y este bloque es una rampa: o el orden está mal, o la medida se queda corta aquí"
           className="shrink-0 rounded bg-amber-100 px-1 text-xs font-semibold leading-none text-amber-700 dark:bg-amber-950/40 dark:text-amber-400"
         >
           ▾ baja

@@ -839,7 +839,7 @@ describe("Lo que ve en pantalla el bloque 214 y el bloque 69", () => {
         zoneCode="Z7"
       />,
     );
-    expect(screen.getByTitle(/^Z7 la pone la celda: no la escribiste/)).toBeDefined();
+    expect(screen.getByTitle(/^Z7 la pone el bloque: no la escribiste/)).toBeDefined();
   });
 });
 

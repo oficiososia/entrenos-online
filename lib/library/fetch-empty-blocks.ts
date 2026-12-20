@@ -12,7 +12,7 @@
  *
  * Server-only en producción (usa `@/lib/supabase/server`). Para los tests
  * inyectamos un cliente vía `options.client` (mismo patrón que
- * `find-similar-blocks` y `fetch-my-blocks`).
+ * `find-similar-blocks`).
  *
  * Memoizado con `React.cache` para deduplicar entre página + contador del
  * header en /library.

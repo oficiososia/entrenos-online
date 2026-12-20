@@ -107,6 +107,25 @@ describe("generarParaDiezNiveles — escribir (P8)", () => {
     expect(await cuantas(db, `select 1 from public.workouts where source = 'coach_imported'`)).toBe(91);
   });
 
+  it("con lo que él marca: solo esos niveles, solo por debajo, y su texto corregido como suyo (20-dic)", async () => {
+    const previa = await generarParaDiezNiveles(semilla, { supabase: cliente(db), userId: COACH, modo: "vista_previa" });
+    if (!previa.ok) throw new Error(previa.error);
+    const n7 = previa.data.niveles.find((n) => n.nivel === 7)!;
+    const corregido = `${n7.texto} `.replace(/^(\d+)/, (m) => String(Number(m) + 1)).trim();
+    const r = await generarParaDiezNiveles(semilla, {
+      supabase: cliente(db),
+      userId: COACH,
+      modo: "escribir",
+      seleccion: { niveles: [9, 7, 10], textos: { 7: corregido } },
+    });
+    expect(r.ok).toBe(true);
+    const filas = (await fotoDeLaCelda(db, ids.zona, ids.objetivo)).filter((f) => f.vi === 1);
+    expect(filas.map((f) => f.nivel)).toEqual([7, 9, 10]);
+    expect(filas.find((f) => f.nivel === 7)!.description).toBe(corregido);
+    expect(filas.find((f) => f.nivel === 7)!.source).toBe("coach_authored");
+    expect(filas.find((f) => f.nivel === 9)!.source).toBe("machine_generated");
+  });
+
   it("liga a la familia SOLO los niveles sin familia, sin tocar su canónico; y «Deshacer» lo deja todo como estaba", async () => {
     const antes = await fotoDeLaCelda(db, ids.zona, ids.objetivo);
     const fam = await db.query<{ id: string }>(

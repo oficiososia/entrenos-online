@@ -156,7 +156,7 @@ copiloto cuando le piden «créame esto» (`abrir_escribir_entreno`: el copiloto
 prepara, el entrenador guarda).
 
 ```
-[1] ESCRIBIR components/library/escribir-entreno-panel.tsx (+ escribir-entreno-context.tsx)
+[1] ESCRIBIR components/library/ventana-entreno/ventana-de-entreno.tsx (+ escribir-entreno-context.tsx)
                · escribir / dictar (POST /api/voice/transcribe) / pegar, en UNA caja
                · lectura al instante y sin IA: lib/library/lectura-de-entreno.ts
                  (= lib/workouts/import-trainingpeaks.ts); lo no entendido, en ámbar

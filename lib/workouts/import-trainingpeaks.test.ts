@@ -351,3 +351,59 @@ describe("parseTrainingPeaksPaste — el título trae la coordenada", () => {
     expect(r.workouts[0].status).not.toBe("unparsed");
   });
 });
+
+describe("varias series principales seguidas son UNA serie (fallo de los 900 m, 20-dic)", () => {
+  /**
+   * Su texto: tres bloques en Z6 con el suave entre ellos. Antes se troceaba
+   * en tres «Serie principal» de 300 m y a la casilla iba SOLO la primera: las
+   * otras dos se perdían en silencio.
+   */
+  const TRES_BLOQUES = `3x100z6 C/1'45 R=200Z1 + 6x50Z6 C/1' R=150Z1 + 12X25Z6 C/30"`;
+
+  it("se lee como UNA principal de 900 m en zona, con los suaves entre bloques", () => {
+    const r = parseTrainingPeaksPaste(TRES_BLOQUES, { discipline: "natacion" });
+    expect(r.workouts).toHaveLength(1);
+    const w = r.workouts[0];
+    const principales = w.lines.filter((l) => l.role === "main");
+    expect(principales).toHaveLength(1);
+    expect(principales[0].isMain).toBe(true);
+    expect(principales[0].workAmount).toBe(900);
+    expect(w.notation).toBe(TRES_BLOQUES);
+    expect(w.zone).toBe("Z6");
+    expect(w.status).toBe("parsed");
+  });
+
+  it("la parte unida recuerda sus bloques, para poder separarlos", () => {
+    const w = parseTrainingPeaksPaste(TRES_BLOQUES, { discipline: "natacion" }).workouts[0];
+    expect(w.lines[0].bloques).toEqual([`3x100z6 C/1'45 R=200Z1`, `6x50Z6 C/1' R=150Z1`, `12X25Z6 C/30"`]);
+  });
+
+  it("dice que los ha unido, en vez de decidirlo en silencio", () => {
+    const w = parseTrainingPeaksPaste(TRES_BLOQUES, { discipline: "natacion" }).workouts[0];
+    expect(w.warnings.join(" ")).toMatch(/3 bloques seguidos en Z6/);
+  });
+
+  it("con calentamiento y vuelta a la calma alrededor, une solo los bloques del medio", () => {
+    const w = parseTrainingPeaksPaste(`400 Z1 + ${TRES_BLOQUES} + 200 Z1`, { discipline: "natacion" })
+      .workouts[0];
+    expect(w.lines.map((l) => l.role)).toEqual(["preparation", "main", "cooldown"]);
+    expect(w.notation).toBe(TRES_BLOQUES);
+    expect(w.lines[1].workAmount).toBe(900);
+  });
+
+  it("dos principales de zonas distintas NO se unen, pero se avisa de que hay dos", () => {
+    const w = parseTrainingPeaksPaste(`8x100Z3 C/1'40 R=200Z1 + 4x50Z6 C/1'`, { discipline: "natacion" })
+      .workouts[0];
+    const principales = w.lines.filter((l) => l.role === "main");
+    expect(principales).toHaveLength(2);
+    expect(principales.filter((l) => l.isMain)).toHaveLength(1);
+    expect(w.warnings.join(" ")).toMatch(/2 series principales/);
+  });
+
+  it("sus líneas, si las cortó él, no se unen: un salto de línea suyo es una decisión", () => {
+    const r = parseTrainingPeaksPaste(`3x100z6 C/1'45 R=200Z1\n6x50Z6 C/1' R=150Z1`, { discipline: "natacion" });
+    const lineas = r.workouts.flatMap((w) => w.lines);
+    expect(lineas.filter((l) => l.role === "main")).toHaveLength(2);
+    expect(lineas.some((l) => l.bloques)).toBe(false);
+  });
+});

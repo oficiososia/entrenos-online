@@ -24,9 +24,12 @@ import { z } from "zod";
 
 import { requireCoach } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
+import { apuntarCambio, marcarDeshechoPorToken } from "@/lib/ultimos-cambios/queries";
+import { TIPO_DESCARTAR_DERIVADA, dondeEnLaBiblioteca } from "@/lib/library/ultimos-cambios";
 import { leerCeldaDerivable } from "@/lib/library/derivar/celda-queries";
 import { firmaEnLaCelda, rejillaDeNivel, type RejillaDerivadaVista } from "@/lib/library/rejilla-derivada";
 import { quitarVeto, vetarForma, vetosDelNivel } from "@/lib/library/vetos-de-forma";
+import { peldanosEnUso } from "@/lib/library/sustituir-peldano";
 import { asDisciplineCode } from "@/lib/workouts/codigos";
 
 export type ActionResult<T = void> = { ok: true; data: T } | { ok: false; error: string };
@@ -61,7 +64,18 @@ export async function leerRejillaDerivada(
     if (!vetos.ok) return { ok: false, error: vetos.error };
     vetadas = vetos.firmas;
   }
-  return { ok: true, data: rejillaDeNivel(celda.data, parsed.data.nivel, { vetadas }) };
+  // Las etiquetas de la tarjeta: «En uso» y «Bloqueado» (fase 7).
+  const nivelDeBase = celda.data.niveles.find((n) => n.nivel === parsed.data.nivel);
+  const delNivel = celda.data.peldanos.filter((p) => p.nivel === parsed.data.nivel);
+  const uso = await peldanosEnUso(supabase, delNivel.map((p) => p.workout_id));
+  if (!uso.ok) return { ok: false, error: uso.error };
+  const bloqueados = new Set(
+    delNivel.filter((p) => p.peldano_locked || nivelDeBase?.level_locked).map((p) => p.workout_id),
+  );
+  return {
+    ok: true,
+    data: rejillaDeNivel(celda.data, parsed.data.nivel, { vetadas, enUso: uso.data, bloqueados }),
+  };
 }
 
 /* -------------------------------------------------------------------------- */
@@ -103,8 +117,18 @@ export async function descartarDerivada(
 
   const r = await vetarForma(supabase, blockId, firma, parsed.data.texto, user.id);
   if (!r.ok) return r;
+  const hecho: DescarteHecho = { block_id: blockId, firma };
+  // Lo descartado se recupera desde «Últimos cambios».
+  const donde = dondeEnLaBiblioteca({ ...parsed.data, discipline_code: disciplina, level_n: parsed.data.nivel });
+  await apuntarCambio(supabase, {
+    ambito: "biblioteca",
+    tipo: TIPO_DESCARTAR_DERIVADA,
+    que: `Descartado «${parsed.data.texto.slice(0, 120)}» en ${donde}`,
+    donde,
+    deshacer: hecho,
+  });
   revalidatePath("/library", "layout");
-  return { ok: true, data: { block_id: blockId, firma } };
+  return { ok: true, data: hecho };
 }
 
 const deshacerDescarteSchema = z.object({
@@ -120,6 +144,7 @@ export async function deshacerDescarte(token: DescarteHecho): Promise<ActionResu
   const supabase = await createClient();
   const r = await quitarVeto(supabase, parsed.data.block_id, parsed.data.firma);
   if (!r.ok) return r;
+  await marcarDeshechoPorToken(supabase, TIPO_DESCARTAR_DERIVADA, token);
   revalidatePath("/library", "layout");
   return { ok: true, data: undefined };
 }

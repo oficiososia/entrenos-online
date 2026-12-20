@@ -16,6 +16,9 @@ import { LibrarySessionsGrid } from "@/components/library/library-sessions-grid"
 import { LibraryTransitionsGrid } from "@/components/library/library-transitions-grid";
 import { CatalogSheet } from "@/components/library/catalog-sheet";
 import { CatalogMap } from "@/components/library/catalog-map";
+import { MeterEntrenoBoton } from "@/components/library/meter-entreno-boton";
+import { UltimosCambiosDeLaBiblioteca } from "@/components/library/ultimos-cambios-de-la-biblioteca";
+import { filtroDelMapa, type FiltroDelMapa } from "@/lib/library/filtro-del-mapa";
 import { PideUnEntrenoEnLaBiblioteca } from "@/components/library/pide-un-entreno";
 import { ReadErrorBanner } from "@/components/errores/read-error-banner";
 import { GymCatalogView } from "@/components/library/gym-catalog-view";
@@ -79,6 +82,18 @@ export default async function LibraryPage({ searchParams }: LibraryPageProps) {
     );
   }
 
+  // «Últimos cambios» es una pestaña más (fase 7): la lista entera, sin hoja.
+  if (nav.type === "cambios") {
+    return (
+      <div className="w-full h-full flex flex-col min-h-0 px-4 py-4 sm:px-6 overflow-hidden">
+        <h1 className="sr-only">Últimos cambios de la biblioteca</h1>
+        <div className="flex-1 min-h-0 overflow-y-auto pr-1">
+          <UltimosCambiosDeLaBiblioteca />
+        </div>
+      </div>
+    );
+  }
+
   const isSheet = nav.type === "block";
   // El MAPA (zona × objetivo) es la vista por defecto. La hoja de 400 celdas
   // ya NO es imprescindible — crear, editar, vaciar y rellenar hacia abajo
@@ -86,6 +101,7 @@ export default async function LibraryPage({ searchParams }: LibraryPageProps) {
   // que hace operaciones a lo ANCHO: pegar un bloque desde Excel, rellenar una
   // columna entera, seleccionar rangos entre zonas.
   const vista = raw.vista === "hoja" ? "hoja" : "mapa";
+  const filtro = filtroDelMapa(raw);
 
   return (
     <div className="w-full h-full flex flex-col min-h-0 px-4 py-4 sm:px-6 overflow-hidden">
@@ -105,6 +121,7 @@ export default async function LibraryPage({ searchParams }: LibraryPageProps) {
             </h1>
           </div>
           <div className="flex shrink-0 items-center gap-2">
+            {vista === "mapa" ? <MeterEntrenoBoton /> : null}
             <Link
               href={`/library?type=block&disc=${nav.disc}${vista === "hoja" ? "" : "&vista=hoja"}`}
               className={buttonVariants({ variant: "ghost", size: "sm" })}
@@ -136,6 +153,7 @@ export default async function LibraryPage({ searchParams }: LibraryPageProps) {
             cookieList={cookieList}
             activeDisc={nav.disc}
             vista={vista}
+            filtro={filtro}
           />
         </Suspense>
       )}
@@ -231,6 +249,7 @@ interface SheetPanelProps {
   cookieList: Array<{ name: string; value: string }>;
   activeDisc: LadderDisc;
   vista: "mapa" | "hoja";
+  filtro: FiltroDelMapa;
 }
 
 async function SheetPanel({
@@ -238,6 +257,7 @@ async function SheetPanel({
   cookieList,
   activeDisc,
   vista,
+  filtro,
 }: SheetPanelProps) {
   const { rows, readError } = await getCatalogSheet(userId, activeDisc, cookieList);
   return (
@@ -246,7 +266,7 @@ async function SheetPanel({
       {vista === "hoja" ? (
         <CatalogSheet rows={rows} activeDisc={activeDisc} />
       ) : (
-        <CatalogMap rows={rows} activeDisc={activeDisc} />
+        <CatalogMap rows={rows} activeDisc={activeDisc} filtro={filtro} />
       )}
     </>
   );

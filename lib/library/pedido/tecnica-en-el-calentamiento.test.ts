@@ -166,7 +166,7 @@ describe("la fase del bloque da la banda (19-oct: «según fase»)", () => {
       expect(media.null).toBeGreaterThan(media.puesta_a_punto!);
       expect(media.null).toBeLessThan(media.base!);
     }
-  });
+  }, 30_000); // ~1-2 s solo; bajo la carga de la suite entera pasaba de los 5 s por defecto (20-dic).
 });
 
 describe("su escritura de cada ejercicio", () => {

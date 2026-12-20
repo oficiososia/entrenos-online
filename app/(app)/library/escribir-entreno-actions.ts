@@ -3,8 +3,8 @@
 /**
  * ESCRIBIR UN ENTRENO EN LA BIBLIOTECA — la única puerta, en acciones finas.
  *
- * Las llama el panel «Escribir un entreno» (`components/library/
- * escribir-entreno-panel.tsx`), que se abre al tocar una casilla de la rejilla
+ * Las llama la ventana «Meter un entreno» (`components/library/
+ * ventana-entreno/ventana-de-entreno.tsx`), que se abre al tocar una casilla de la rejilla
  * [su «celda»], desde el botón «Escribir un entreno» de la pantalla del bloque,
  * desde «+ Nuevo › Bloque» y desde la tarjeta del copiloto cuando le piden
  * «créame esto». Tres acciones:
@@ -53,6 +53,8 @@ import {
 import { escribirSemillaDelPlan, type NivelLleno } from "@/lib/library/generar-diez-niveles";
 import { deshacerSustituciones, sustitucionSchema, type Sustitucion } from "@/lib/library/sustituir-peldano";
 import { leerCeldaDerivable } from "@/lib/library/derivar/celda-queries";
+import { apuntarCambio, marcarDeshechoPorToken } from "@/lib/ultimos-cambios/queries";
+import { TIPO_ESCRIBIR_ENTRENO, TIPO_ESCRIBIR_VARIOS, dondeEnLaBiblioteca } from "@/lib/library/ultimos-cambios";
 import { BLOQUES_MAXIMOS, PELDANOS_POR_BLOQUE, sitioEnElNivel } from "@/lib/library/segundo-bloque";
 import { fueraDeSuNivel } from "@/lib/library/rejilla-derivada";
 import type { WorkoutSource } from "@/lib/library/version-lineage";
@@ -74,7 +76,6 @@ const DISCIPLINE_CODES = ["natacion", "ciclismo", "carrera"] as const;
 const ZONE_CODES = SCAFFOLD_ZONE_CODES as readonly string[];
 const OBJECTIVE_CODES = SCAFFOLD_OBJECTIVES.map((o) => o.code) as [string, ...string[]];
 /** El nivel de referencia: el único desde el que se OFRECE bajar a los demás. */
-const NIVEL_DE_REFERENCIA = Math.max(...(SCAFFOLD_LEVELS as readonly number[]));
 
 const coordSchema = z.object({
   discipline_code: z.enum(DISCIPLINE_CODES),
@@ -151,6 +152,8 @@ interface PiezaCreada {
   session_id: string;
   kind: "warmup" | "cooldown";
   puntero_antes: string | null;
+  /** Ya existía (misma firma) y se ha reusado: deshacer solo la descuelga, NUNCA la borra. */
+  reusada?: boolean;
 }
 
 export interface TokenDeshacer {
@@ -185,6 +188,14 @@ const NOMBRE_PIEZA: Record<"warmup" | "cooldown", string> = {
 
 export async function escribirEntreno(
   input: EscribirEntrenoInput,
+): Promise<ActionResult<EntrenoEscrito>> {
+  return escribirEntrenoDentro(input, true);
+}
+
+/** Lo de `escribirEntreno`; `apuntar` = dejarlo en «Últimos cambios» (un lote se apunta entero, una vez). */
+async function escribirEntrenoDentro(
+  input: EscribirEntrenoInput,
+  apuntar: boolean,
 ): Promise<ActionResult<EntrenoEscrito>> {
   const user = await requireCoach();
   const parsed = escribirSchema.safeParse(input);
@@ -280,6 +291,7 @@ export async function escribirEntreno(
             discipline_code: coord.discipline_code,
             kind: p.kind,
             attach_to_block_id: escrito.block_id,
+            reusar_por_firma: true,
             proposals: [
               {
                 name,
@@ -299,6 +311,7 @@ export async function escribirEntreno(
             kind: p.kind,
             puntero_antes:
               p.kind === "warmup" ? punteros.default_warmup_session_id : punteros.default_cooldown_session_id,
+            ...(sesion.reusada ? { reusada: true } : {}),
           });
           guardadas.push({ kind: p.kind, name });
           if (res.data?.attach_warning) avisos.push(res.data.attach_warning);
@@ -309,29 +322,40 @@ export async function escribirEntreno(
     updateTag(`library:blocks:${user.id}`);
     revalidatePath("/library", "layout");
 
+    const deshacer: TokenDeshacer = {
+      zone_code: coord.zone_code,
+      escrito: {
+        block_id: escrito.block_id,
+        workout_id: escrito.workout_id,
+        bloque_creado: escrito.bloque_creado,
+        antes: escrito.antes,
+        cabecera_antes: escrito.cabecera_antes,
+      },
+      ...(sustitucion ? { sustitucion } : {}),
+      piezas: creadas,
+      entero_antes: enteroAntes,
+    };
+    const donde = dondeEnLaBiblioteca(coord);
+    if (apuntar) await apuntarCambio(supabase, {
+      ambito: "biblioteca",
+      tipo: TIPO_ESCRIBIR_ENTRENO,
+      que: `${sustitucion ? "Sustituido" : "Guardado"} en ${donde} como #${escrito.variation_index}`,
+      donde,
+      deshacer,
+    });
+
     return {
       ok: true,
       data: {
         block_id: escrito.block_id,
         workout_id: escrito.workout_id,
         variation_index: escrito.variation_index,
-        ofrecer_bajar: coord.level_n === NIVEL_DE_REFERENCIA,
+        // Desde cualquier nivel hacia abajo (su decisión del 20-dic), no solo desde N10.
+        ofrecer_bajar: coord.level_n > Math.min(...SCAFFOLD_LEVELS),
         piezas: guardadas,
         ...(avisos.length > 0 ? { aviso: avisos.join(" ") } : {}),
         sustituyo: sustitucion != null,
-        deshacer: {
-          zone_code: coord.zone_code,
-          escrito: {
-            block_id: escrito.block_id,
-            workout_id: escrito.workout_id,
-            bloque_creado: escrito.bloque_creado,
-            antes: escrito.antes,
-            cabecera_antes: escrito.cabecera_antes,
-          },
-          ...(sustitucion ? { sustitucion } : {}),
-          piezas: creadas,
-          entero_antes: enteroAntes,
-        },
+        deshacer,
       },
     };
   } catch (err) {
@@ -376,6 +400,7 @@ const deshacerSchema = z.object({
         session_id: z.string().uuid(),
         kind: z.enum(["warmup", "cooldown"]),
         puntero_antes: z.string().uuid().nullable(),
+        reusada: z.boolean().optional(),
       }),
     )
     .max(2),
@@ -384,6 +409,10 @@ const deshacerSchema = z.object({
 });
 
 export async function deshacerEscribirEntreno(token: TokenDeshacer): Promise<ActionResult> {
+  return deshacerEscribirEntrenoDentro(token, true);
+}
+
+async function deshacerEscribirEntrenoDentro(token: TokenDeshacer, marcar: boolean): Promise<ActionResult> {
   const user = await requireCoach();
   const parsed = deshacerSchema.safeParse(token);
   if (!parsed.success) return { ok: false, error: "No se puede deshacer: falta lo que había antes." };
@@ -394,6 +423,17 @@ export async function deshacerEscribirEntreno(token: TokenDeshacer): Promise<Act
     // 1. Las piezas: borrar la creada (el FK deja el puntero a NULL) y volver a
     //    colgar la que había. Solo se borran piezas SUYAS recién creadas.
     for (const p of t.piezas) {
+      if (p.reusada) {
+        // Una pieza que ya existía: se descuelga del nivel (vuelve la de antes), no se borra.
+        const r = await updateBlockWarmupCooldown({
+          blockId: t.escrito.block_id,
+          ...(p.kind === "warmup"
+            ? { default_warmup_session_id: p.puntero_antes }
+            : { default_cooldown_session_id: p.puntero_antes }),
+        });
+        if (!r.ok) return { ok: false, error: r.error };
+        continue;
+      }
       const { error } = await supabase
         .from("workout_sessions")
         .delete()
@@ -422,6 +462,7 @@ export async function deshacerEscribirEntreno(token: TokenDeshacer): Promise<Act
       : await deshacerPeldanoCore(supabase, t.escrito, t.zone_code);
     if (!res.ok) return { ok: false, error: res.error };
 
+    if (marcar) await marcarDeshechoPorToken(supabase, TIPO_ESCRIBIR_ENTRENO, token);
     updateTag(`library:blocks:${user.id}`);
     revalidatePath("/library", "layout");
     return { ok: true, data: undefined };
@@ -480,4 +521,68 @@ export async function leerConIA(
     console.error("[leerConIA]", err);
     return { ok: false, error: "La IA no ha podido leerlo. Inténtalo de nuevo o escríbelo tú." };
   }
+}
+
+/* -------------------------------------------------------------------------- */
+/* Varios entrenos a la vez (fase 5): uno detrás de otro, UN «Deshacer»        */
+/* -------------------------------------------------------------------------- */
+
+const loteSchema = z.array(escribirSchema).min(1).max(40);
+
+export interface LoteEscrito {
+  escritos: Array<{ indice: number; block_id: number; workout_id: number; variation_index: number }>;
+  deshacer: TokenDeshacerLote;
+}
+
+export interface TokenDeshacerLote {
+  pasos: TokenDeshacer[];
+}
+
+/**
+ * Guarda los entrenos del lote por la MISMA regla que uno suelto (cada uno con
+ * sus piezas). Todo o nada: si uno falla, se deshacen los ya guardados. Se
+ * apunta UNA vez en «Últimos cambios», con un «Deshacer» para todo el lote.
+ */
+export async function escribirVariosEntrenos(input: EscribirEntrenoInput[]): Promise<ActionResult<LoteEscrito>> {
+  await requireCoach();
+  const lote = loteSchema.safeParse(input);
+  if (!lote.success) return { ok: false, error: lote.error.issues[0]?.message ?? "Datos no válidos." };
+  const pasos: TokenDeshacer[] = [];
+  const escritos: LoteEscrito["escritos"] = [];
+  for (const [indice, e] of lote.data.entries()) {
+    const r = await escribirEntrenoDentro(e, false);
+    if (!r.ok) {
+      for (const t of [...pasos].reverse()) await deshacerEscribirEntrenoDentro(t, false);
+      return { ok: false, error: `El ${indice + 1}.º no se ha guardado: ${r.error} No ha quedado nada del lote.` };
+    }
+    pasos.push(r.data!.deshacer);
+    escritos.push({ indice, block_id: r.data!.block_id, workout_id: r.data!.workout_id, variation_index: r.data!.variation_index });
+  }
+  const deshacer: TokenDeshacerLote = { pasos };
+  const supabase = await createClient();
+  const n = escritos.length;
+  await apuntarCambio(supabase, {
+    ambito: "biblioteca",
+    tipo: TIPO_ESCRIBIR_VARIOS,
+    que: `Guardados ${n} entreno${n === 1 ? "" : "s"} pegados a la vez`,
+    donde: null,
+    deshacer,
+  });
+  return { ok: true, data: { escritos, deshacer } };
+}
+
+const deshacerLoteSchema = z.object({ pasos: z.array(z.unknown()).min(1).max(40) });
+
+/** Deshace el lote entero, del último al primero. */
+export async function deshacerEscribirVarios(token: TokenDeshacerLote): Promise<ActionResult> {
+  await requireCoach();
+  const t = deshacerLoteSchema.safeParse(token);
+  if (!t.success) return { ok: false, error: "No se puede deshacer: falta lo que había antes." };
+  for (const paso of [...t.data.pasos].reverse()) {
+    const r = await deshacerEscribirEntrenoDentro(paso as TokenDeshacer, false);
+    if (!r.ok) return r;
+  }
+  const supabase = await createClient();
+  await marcarDeshechoPorToken(supabase, TIPO_ESCRIBIR_VARIOS, token);
+  return { ok: true, data: undefined };
 }

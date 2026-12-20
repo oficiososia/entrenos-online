@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import { leerEntreno, piezasParaColgar } from "@/lib/library/lectura-de-entreno";
+import { leerEntreno } from "@/lib/library/lectura-de-entreno";
 
 /**
- * La lectura del panel «Escribir un entreno». No se re-prueba el lector de
- * TrainingPeaks (tiene sus tests): se prueba lo que el panel promete encima —
+ * La lectura de la ventana «Meter un entreno». No se re-prueba el lector de
+ * TrainingPeaks (tiene sus tests): se prueba lo que la ventana promete encima —
  * la principal va a la celda, lo que no se entiende sale en ámbar con su trozo
  * literal, el calentamiento y la vuelta a la calma salen como piezas, y un
  * pegado con varios entrenos se reconoce como tal.
@@ -34,9 +34,8 @@ describe("leerEntreno", () => {
     expect(l.partes).toHaveLength(3);
     expect(l.principal).toBe('8x100Z4 r=15"');
     expect(l.partes.filter((p) => p.esPrincipal)).toHaveLength(1);
-    const piezas = piezasParaColgar(l.accesorias);
-    expect(piezas.calentamiento).toEqual(["400Z1"]);
-    expect(piezas.vuelta).toEqual(["200Z1"]);
+    expect(l.accesorias.filter((a) => a.role !== "cooldown").map((a) => a.text)).toEqual(["400Z1"]);
+    expect(l.accesorias.filter((a) => a.role === "cooldown").map((a) => a.text)).toEqual(["200Z1"]);
   });
 
   it("lo que no entiende va en ÁMBAR con el trozo literal", () => {
@@ -81,5 +80,19 @@ describe("leerEntreno · el punto antes de SU descanso (16-oct: se guardaba «16
     const l = leerEntreno("2x30\" al 100% R’=3’. R:5’Z1  + 3x20\" al 100% R’=2’", "ciclismo");
     if (l.estado !== "uno") throw new Error(l.estado);
     expect(l.principal).toBe("2x30\" al 100% R'=3'.");
+  });
+});
+
+describe("leerEntreno · varias series principales seguidas (fallo de los 900 m, 20-dic)", () => {
+  const TRES_BLOQUES = `3x100z6 C/1'45 R=200Z1 + 6x50Z6 C/1' R=150Z1 + 12X25Z6 C/30"`;
+
+  it("a la casilla va la serie ENTERA: 900 m en zona, no 300", () => {
+    const l = leerEntreno(TRES_BLOQUES, "natacion");
+    if (l.estado !== "uno") throw new Error(l.estado);
+    expect(l.principal).toBe(TRES_BLOQUES);
+    expect(l.volumen).toBe("900 m");
+    expect(l.zona).toBe("Z6");
+    expect(l.partes.filter((p) => p.esPrincipal)).toHaveLength(1);
+    expect(l.partes[0].bloques).toHaveLength(3);
   });
 });

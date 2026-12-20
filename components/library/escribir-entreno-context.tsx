@@ -1,25 +1,26 @@
 "use client";
 
 /**
- * QUIÉN ABRE EL PANEL «ESCRIBIR UN ENTRENO» — y desde dónde.
+ * QUIÉN ABRE LA VENTANA «METER UN ENTRENO» — y desde dónde.
  *
- * El panel es UNO y vive aquí, montado en el layout de la biblioteca
+ * Desde el 20-dic es la ventana centrada (`ventana-entreno/ventana-de-entreno.tsx`),
+ * que sustituye al panel lateral. Es UNA y vive aquí, montado en el layout de la biblioteca
  * (`app/(app)/library/layout.tsx`) por encima de la barra (+ Nuevo), de las
  * pantallas y del copiloto, que son sus cuatro puertas:
  *   · tocar una casilla de la rejilla [su «celda»] (`rejilla-derivada.tsx`);
  *   · el botón «Escribir un entreno» del nivel (`cell-levels-screen.tsx`);
  *   · «+ Nuevo › Entreno» (`library-new-cta.tsx`), sin coordenada;
  *   · la tarjeta del copiloto cuando le piden «créame esto»
- *     (`components/chat/escribir-entreno-card.tsx`), ya relleno.
+ *     (`components/chat/escribir-entreno-card.tsx`), ya relleno;
+ *   · y el editor de casilla de la hoja (`catalog-sheet.tsx`), que ya no
+ *     escribe por su cuenta en el peldaño 1.
  * Cada una pide `abrir(...)` con lo que sabe; el panel completa el resto.
  */
 
 import * as React from "react";
 
-import {
-  EscribirEntrenoPanel,
-  type PeticionDeEscribir,
-} from "@/components/library/escribir-entreno-panel";
+import type { PeticionDeEscribir } from "@/components/library/ventana-entreno/tipos";
+import { VentanaDeEntreno } from "@/components/library/ventana-entreno/ventana-de-entreno";
 
 interface EscribirEntrenoApi {
   abrir: (peticion: PeticionDeEscribir) => void;
@@ -54,7 +55,7 @@ export function EscribirEntrenoProvider({ children }: { children: React.ReactNod
     <Ctx.Provider value={api}>
       {children}
       {abierta ? (
-        <EscribirEntrenoPanel
+        <VentanaDeEntreno
           key={abierta.n}
           peticion={abierta.peticion}
           onCerrar={() => setAbierta(null)}

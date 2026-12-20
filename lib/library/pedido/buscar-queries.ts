@@ -32,7 +32,8 @@ const FALLO = "No se ha podido leer tu biblioteca. La consulta falló.";
 export const BAJADAS_MAXIMAS = 5;
 
 /** El nivel de referencia: donde él escribe y desde donde se baja. */
-export const NIVEL_DE_REFERENCIA = 10;
+export { NIVEL_DE_REFERENCIA } from "@/lib/library/catalog-scaffold";
+import { NIVEL_DE_REFERENCIA } from "@/lib/library/catalog-scaffold";
 
 /** Un peldaño de N10 de una celda, con si es SUYO (`esDelEntrenador`): de lo suyo sale su terreno. */
 export interface PeldanoDeLaCelda extends PeldanoComparable {

@@ -870,10 +870,22 @@ export interface PeldanoADerivar {
  * primera es la de la casilla. Columnas vacías = ninguna derivada sobrevive a
  * los rechazos (la casilla queda en blanco).
  */
-export function derivarPeldano(ctx: ContextoDeCelda, p: PeldanoADerivar): Record<Columna, Derivada[]> {
+export function derivarPeldano(
+  ctx: ContextoDeCelda,
+  p: PeldanoADerivar,
+  /**
+   * Si se pasa, se rellena con POR QUÉ cada columna se queda vacía, en palabras
+   * para él (`porQueNoHay`). La pantalla del bloque lo enseña en la casilla
+   * vacía en vez de dejarla muda (fase 7). No cambia lo que se deriva.
+   */
+  porQueVacia?: Partial<Record<Columna, string>>,
+): Record<Columna, Derivada[]> {
   const vacio: Record<Columna, Derivada[]> = { menos_vol: [], menos_dens: [], mas_dens: [], mas_vol: [] };
   const s = leerSesion(p.texto, ctx.celda.disciplina, { zonaDeCelda: ctx.celda.zona });
-  if (!s || s.dosisSinMedir || s.volumen <= 0) return vacio;
+  if (!s || s.dosisSinMedir || s.volumen <= 0) {
+    if (porQueVacia) for (const col of COLUMNAS) porQueVacia[col] = "No lo leo: no tengo de dónde sacar versiones.";
+    return vacio;
+  }
   // Hacia abajo manda su paso de ESTE nivel al de abajo (k → k−1); hacia
   // arriba, su paso del de arriba a éste (k+1 → k), invertido.
   const historiaAbajo = suHistoria(ctx, p.variation_index, p.nivel);
@@ -888,7 +900,12 @@ export function derivarPeldano(ctx: ContextoDeCelda, p: PeldanoADerivar): Record
   };
   const out = { ...vacio };
   for (const col of COLUMNAS) {
-    const validas = columnas[col].filter((c) => rechazo(ctx, s, c, col, c.destino) === null);
+    const motivos = columnas[col].map((c) => rechazo(ctx, s, c, col, c.destino));
+    const validas = columnas[col].filter((_, i) => motivos[i] === null);
+    if (porQueVacia && validas.length === 0) {
+      const destino = col === "menos_vol" ? p.nivel - 1 : col === "mas_vol" ? p.nivel + 1 : p.nivel;
+      porQueVacia[col] = porQueNoHay(col, destino, motivos.find((m): m is string => m !== null) ?? null, ctx.celda.zona);
+    }
     const vistos = new Set<string>([origen]);
     const historia = col === "mas_vol" || col === "mas_dens" ? historiaArriba : historiaAbajo;
     for (const c of ordenar(ctx, s, validas, historia, col)) {
@@ -909,6 +926,31 @@ export function derivarPeldano(ctx: ContextoDeCelda, p: PeldanoADerivar): Record
     }
   }
   return out;
+}
+
+/**
+ * POR QUÉ UNA COLUMNA SE QUEDA VACÍA, en palabras suyas. Traduce el primer
+ * rechazo del motor (`rechazo`, que habla para los tests) a una frase corta
+ * para la casilla vacía de la pantalla del bloque. `motivo === null` = el
+ * peldaño no tiene nada que mover en esa columna.
+ */
+export function porQueNoHay(columna: Columna, destinoPedido: number, motivo: string | null, zona: string): string {
+  // Por encima de N10 (o por debajo de N1) se habla del nivel donde está.
+  const destino = Math.min(10, Math.max(1, destinoPedido));
+  if (motivo === null) {
+    return columna === "menos_dens" || columna === "mas_dens"
+      ? "No hay descanso ni salida que mover."
+      : "No hay repeticiones ni distancias que cambiar.";
+  }
+  if (motivo.startsWith("tramo")) return `No cabe en N${destino}: pasaría del tope de ${zona}.`;
+  if (motivo === "pasa del volumen del nivel de arriba") return `No cabe en N${destino}: pasaría del volumen de N${destino + 1}.`;
+  if (motivo.includes("repeticiones")) return "Pasaría de 30 repeticiones.";
+  if (motivo.startsWith("|ΔV|") || motivo.startsWith("diagonal")) return "El salto de volumen sería demasiado grande.";
+  if (motivo.startsWith("no es múltiplo")) return `No sale en múltiplos de ${motivo.replace(/\D+/g, "")} m.`;
+  if (motivo === "recuperación bajo el piso") return `El descanso bajaría del mínimo de ${zona}.`;
+  if (motivo.startsWith("salida de")) return "No sale con una salida creíble.";
+  if (motivo.startsWith("n = 1")) return "Quedaría una sola repetición.";
+  return "Ninguna versión cumple tus reglas.";
 }
 
 /**

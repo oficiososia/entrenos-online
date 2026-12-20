@@ -19,6 +19,14 @@
  *
  * Server Component: son enlaces y datos, no hay estado. La edición vive en la
  * pantalla de la celda.
+ *
+ * ── FASE 7 (20-dic): FILTROS Y UN PUNTO ─────────────────────────────────────
+ * Arriba, filtro por zona, por objetivo y «Tiene algo que revisar»
+ * (`FiltrosDelMapa`, en la dirección: `lib/library/filtro-del-mapa.ts`). Los
+ * avisos que piden revisar (escalera sin variantes o repetida, peldaños de la
+ * IA) ya no se escriben en la casilla: son un PUNTO, y el detalle va dentro
+ * del bloque (`AvisosDelBloque`). Las palabras salen de
+ * `lib/library/avisos-del-bloque.ts`, que usan los dos sitios.
  */
 
 import type { ReactNode } from "react";
@@ -37,21 +45,28 @@ import {
 } from "@/lib/library/catalog-map";
 import { nombreParaMostrar } from "@/lib/library/nombre-de-celda";
 import { SCAFFOLD_OBJECTIVES, SCAFFOLD_LEVELS } from "@/lib/library/catalog-scaffold";
+import { avisosDelBloque, esPorRevisar, type AvisoDelBloque } from "@/lib/library/avisos-del-bloque";
+import { SIN_FILTRO, pasaElFiltro, type FiltroDelMapa } from "@/lib/library/filtro-del-mapa";
+import { FiltrosDelMapa } from "@/components/library/filtros-del-mapa";
+import { PuntoDeRevisar } from "@/components/library/avisos-del-bloque";
 import type { CatalogSheetRow } from "@/lib/library/queries";
 import type { LadderDisc } from "@/lib/library/types";
 
 interface CatalogMapProps {
   rows: CatalogSheetRow[];
   activeDisc: LadderDisc;
+  /** Lo que se filtra (de la dirección). Sin él, se ve todo. */
+  filtro?: FiltroDelMapa;
 }
 
 export function cellHref(disc: LadderDisc, zone: string, objCode: string): string {
   return `/library/celda/${disc}/${zone}/${objCode}`;
 }
 
-export function CatalogMap({ rows, activeDisc }: CatalogMapProps) {
+export function CatalogMap({ rows, activeDisc, filtro = SIN_FILTRO }: CatalogMapProps) {
   const cells = buildCatalogMap(rows);
   const coverage = catalogMapCoverage(cells);
+  const objetivos = SCAFFOLD_OBJECTIVES.filter((o) => !filtro.objetivo || o.code === filtro.objetivo);
 
   // 8 zonas × 5 objetivos, en el orden del scaffold.
   const byZone = new Map<string, CatalogMapCell[]>();
@@ -76,12 +91,13 @@ export function CatalogMap({ rows, activeDisc }: CatalogMapProps) {
           —abajo, en `ColaDeEstado`— y eso se lee sin tener que reordenar el mapa
           entero. El filtro solo apagaba al 30% las celdas del otro lado y
           añadía un tercer par de números a esta línea. */}
+      <FiltrosDelMapa filtro={filtro} />
       <div className="flex flex-wrap items-center justify-end gap-2">
         <p className="text-sm tabular-nums text-muted-foreground">
           <span className="font-medium text-foreground">
             {coverage.coordsFilled}/{coverage.coordsTotal}
           </span>{" "}
-          coordenadas
+          bloques
           <span className="mx-2 text-muted-foreground">·</span>
           <span className="font-medium text-foreground">
             {coverage.levelsFilled}/{coverage.levelsTotal}
@@ -93,7 +109,7 @@ export function CatalogMap({ rows, activeDisc }: CatalogMapProps) {
       <div className="relative min-h-0 flex-1 overflow-auto overscroll-x-contain rounded-lg border">
         <table
           className="w-full min-w-[44rem] table-fixed border-collapse"
-          aria-label="Catálogo por zona y objetivo"
+          aria-label="Bloques por zona y objetivo"
         >
           <thead className="sticky top-0 z-10 bg-background">
             <tr>
@@ -103,7 +119,7 @@ export function CatalogMap({ rows, activeDisc }: CatalogMapProps) {
               >
                 Zona
               </th>
-              {SCAFFOLD_OBJECTIVES.map((obj) => (
+              {objetivos.map((obj) => (
                 <th
                   key={obj.code}
                   scope="col"
@@ -116,24 +132,30 @@ export function CatalogMap({ rows, activeDisc }: CatalogMapProps) {
             </tr>
           </thead>
           <tbody>
-            {[...byZone.entries()].map(([zone, zoneCells]) => (
-              <tr key={zone} className="group/row">
-                <th
-                  scope="row"
-                  className="border-b border-r bg-muted/30 px-2 py-2 align-top"
-                >
-                  <ZoneBadge code={zone as ZoneCode} />
-                </th>
-                {zoneCells.map((cell) => (
-                  <td
-                    key={cell.key}
-                    className="border-b border-r p-0 align-top last:border-r-0"
+            {[...byZone.entries()].map(([zone, zoneCells]) => {
+              const visibles = zoneCells.filter((c) => !filtro.objetivo || c.objective.code === filtro.objetivo);
+              const pasan = visibles.filter((c) => pasaElFiltro(c, filtro));
+              // Una fila sin nada que enseñar (otra zona, o nada que revisar) no se pinta.
+              if (pasan.length === 0) return null;
+              return (
+                <tr key={zone} className="group/row">
+                  <th
+                    scope="row"
+                    className="border-b border-r bg-muted/30 px-2 py-2 align-top"
                   >
-                    <MapCell cell={cell} disc={activeDisc} />
-                  </td>
-                ))}
-              </tr>
-            ))}
+                    <ZoneBadge code={zone as ZoneCode} />
+                  </th>
+                  {visibles.map((cell) => (
+                    <td
+                      key={cell.key}
+                      className="border-b border-r p-0 align-top last:border-r-0"
+                    >
+                      {pasaElFiltro(cell, filtro) ? <MapCell cell={cell} disc={activeDisc} /> : null}
+                    </td>
+                  ))}
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </div>
@@ -252,6 +274,7 @@ function MapCell({
       <span className="flex w-full min-w-0 items-center gap-1.5">
         <LevelDots cell={cell} missing={missing} />
         <ColaDeEstado cell={cell} range={range} name={name} />
+        <PuntoDeRevisar cell={cell} />
       </span>
     </Link>
   );
@@ -354,147 +377,28 @@ function LevelDots({ cell, missing }: { cell: CatalogMapCell; missing: string })
 }
 
 /* -------------------------------------------------------------------------- */
-/* Avisos — solo cuando hay algo que decir                                     */
+/* Avisos — los recuentos se escriben; lo que hay que revisar es un punto      */
 /* -------------------------------------------------------------------------- */
 
 /**
- * Tono tipográfico de cada aviso (P4 del encargo). Antes cada uno era una
- * píldora de fondo sólido — una caja más, al mismo peso visual que el nombre
- * de la celda. Aquí el aviso es texto de ESTADO, no un título: solo el color
- * de la letra distingue "problema" (plana, rojo) de "floja" (parcial, ámbar)
- * de "informativo" (gris — ni bien ni mal, cuenta variantes/colgadas). El
- * `title` con la frase completa sigue siendo el canal no-color, igual que
- * documenta ladder-health-tokens.ts para el resto de la hoja.
+ * Las frases y la cuenta de cada aviso viven en `lib/library/avisos-del-bloque.ts`
+ * desde la fase 7 (ahí están también sus porqués: la procedencia en dos estados
+ * y el `notCoach` a secas). En la casilla solo se escriben los recuentos
+ * (peldaños, colgadas), en gris; los que piden revisar son el punto
+ * (`PuntoDeRevisar`) y su detalle va dentro del bloque.
  */
-const FLAG_TONE_CLASS = {
-  problem: "font-medium text-red-700 dark:text-red-400",
-  warn: "font-medium text-amber-700 dark:text-amber-400",
-  info: "text-muted-foreground",
-} as const;
-
-interface Aviso {
-  key: string;
-  text: string;
-  tone: keyof typeof FLAG_TONE_CLASS;
-  title: string;
-}
-
-/**
- * Los avisos que van DELANTE del volumen en la cola — los que cambian lo que
- * él hace con la celda: dónde falta variedad (`plana`, `floja`) y qué le queda
- * por revisar (`procedencia`). Los otros dos —cuántos peldaños hay y cuántas
- * alternativas colgadas— son recuento, y van detrás.
- *
- * Importa porque la cola TRUNCA: lo que va primero es lo que sobrevive en una
- * columna de 187 px. Con `100 peldaños` por delante, el arco de volumen moría
- * en casi todas las celdas de carrera — y `100 peldaños` es además el trozo
- * más predecible de la línea (lo dicen las 10 coordenadas completas).
- */
-const AVISOS_DELANTE = new Set(["plana", "floja", "procedencia"]);
-
-function avisosDeLaCelda(cell: CatalogMapCell): Aviso[] {
-  const flags: Aviso[] = [];
-
-  if (cell.flatLevels > 0 && cell.flatLevels === cell.filledCount) {
-    // Plano por dos motivos MUY distintos, y decirlos igual confunde: o hay un
-    // solo peldaño por nivel, o hay varios pero con el texto repetido. Lo
-    // segundo con el chip "N peldaños" al lado se leía como contradicción.
-    const repetidos = cell.peldanos > cell.filledCount;
-    flags.push({
-      key: "plana",
-      text: repetidos ? "peldaños repetidos" : "sin variantes",
-      tone: "problem",
-      title: repetidos
-        ? "Hay varios peldaños por nivel, pero con el mismo texto: no varían nada."
-        : "Ningún nivel tiene más de un peldaño: no hay con qué variar el entreno.",
-    });
-  } else if (cell.flatLevels > 0) {
-    flags.push({
-      key: "floja",
-      text: `${cell.flatLevels} sin variantes`,
-      tone: "warn",
-      title: `${cell.flatLevels} de ${cell.filledCount} niveles tienen un solo peldaño.`,
-    });
-  }
-
-  if (cell.peldanos > cell.filledCount) {
-    flags.push({
-      key: "peldanos",
-      text: `${cell.peldanos} peldaños`,
-      tone: "info",
-      title: `${cell.peldanos} variantes repartidas por los ${cell.filledCount} niveles con contenido.`,
-    });
-  }
-
-  if (cell.colgadas > 0) {
-    flags.push({
-      key: "colgadas",
-      text: `${cell.colgadas} colgadas`,
-      tone: "info",
-      title: "Alternativas guardadas sin sitio en la escalera.",
-    });
-  }
-
-  // QUIÉN LO ESCRIBIÓ: dos estados, no cuatro.
-  //
-  // Aquí había tres etiquetas distintas —«sin procedencia», «no es tuyo», «N de
-  // M no los escribiste tú»— en tono de problema, y el entrenador de ojos
-  // nuevos las leyó como una acusación: *«¿no es mío? ¿de quién es entonces?
-  // ¿se lo estoy robando a alguien?»*. Su decisión del 2026-08-16: *«que no
-  // haya dueños y tal; puede estar si lo ha propuesto el agente o lo ha hecho
-  // el entrenador, y punto»*.
-  //
-  // Así que se reduce a lo único que cambia lo que él hace: si algún peldaño lo
-  // propuso la IA, se dice —para que sepa qué le queda por revisar— y ya. Lo
-  // que no se sabe quién lo escribió se cuenta con los propuestos: para el
-  // trabajo del entrenador, «no lo escribí yo» y «no consta» son lo mismo.
-  //
-  // ARREGLADO 2026-08-29: aquí ponía `notCoach + unknown`, y `unknown` YA está
-  // dentro de `notCoach` (`buildCatalogMap` lo incrementa para todo lo que
-  // `esDelEntrenador` niega). Las dos celdas de natación·Z4 con los 22 peldaños «sin
-  // determinar» se pintaban como «22 propuestos por la IA» sobre 11 peldaños, y
-  // el `title` decía literalmente «22 de 11». **`notCoach` a secas, sin sumarle
-  // `unknown`**: ése es el arreglo, y no se puede perder.
-  //
-  // La cuenta vivió un tiempo en un módulo aparte para que el filtro de origen
-  // («Todo · Tuyo · Propuesto por la IA») y este aviso no la hicieran cada uno
-  // por su lado. Retirado el filtro el 2026-09-17, este aviso es el ÚNICO que la
-  // necesita, así que vuelve aquí en vez de dejar un módulo de una línea.
-  const { total } = cell.provenance;
-  const propuestos = cell.provenance.notCoach;
-  if (propuestos > 0) {
-    flags.push({
-      key: "procedencia",
-      text: propuestos === total ? "propuesto por la IA" : `${propuestos} propuesto${propuestos === 1 ? "" : "s"} por la IA`,
-      tone: "info",
-      title:
-        propuestos === total
-          ? "Ningún peldaño de esta celda lo has escrito tú: están propuestos y puedes cambiarlos."
-          : `${propuestos} de ${total} peldaños están propuestos por la IA; el resto los escribiste tú.`,
-    });
-  }
-
-  return flags;
-}
+const TONO_DE_RECUENTO = "text-muted-foreground";
 
 /* -------------------------------------------------------------------------- */
 /* Renglón 2 (cola) — avisos · volumen · nombre, en UNA línea que trunca       */
 /* -------------------------------------------------------------------------- */
 
 /**
- * Todo lo derivado de la celda, en una sola línea detrás de los diez puntos.
- *
- * ── EL ORDEN ES LA PRIORIDAD, Y NO ES ARBITRARIO ───────────────────────────
- * La línea trunca por la derecha, así que lo que va primero es lo que NUNCA se
- * pierde. Y lo que no se puede perder son los AVISOS: la procedencia («propuesto
- * por la IA»), la escalera plana y los peldaños repetidos son las señales que
- * costaron trabajo y las que le dicen qué le queda por revisar. Detrás va el
- * rango de volumen, y el último el nombre — que es el que más sitio ocupaba
- * antes y el que menos aporta (2 de cada 3 son la coordenada repetida).
- *
- * El `title` lleva la línea ENTERA en palabras, con la frase larga de cada
- * aviso, así que nada de lo truncado queda ilegible: es el mismo canal
- * no-color que documenta `ladder-health-tokens.ts` para el resto de la hoja.
+ * Todo lo derivado de la celda, en una sola línea detrás de los diez puntos:
+ * el rango de volumen (o «sin medir»), los recuentos (peldaños, colgadas) y el
+ * nombre si es suyo de verdad. La línea trunca por la derecha y el `title` la
+ * lleva entera. Lo que pide revisar ya no va aquí: es el punto que la sigue
+ * (`PuntoDeRevisar`, fase 7).
  */
 function ColaDeEstado({
   cell,
@@ -505,7 +409,7 @@ function ColaDeEstado({
   range: string;
   name: { text: string; isReal: boolean };
 }) {
-  const avisos = avisosDeLaCelda(cell);
+  const avisos = avisosDelBloque(cell).filter((a) => !esPorRevisar(a));
 
   const piezas: ReactNode[] = [];
   const titulo: string[] = [];
@@ -514,16 +418,14 @@ function ColaDeEstado({
   // por encima de «2 propuestos por la IA» se quiere su frase («2 de 4
   // peldaños…»), no la de toda la cola. El del contenedor es el respaldo para
   // cuando la línea trunca y el aviso concreto ya no se puede señalar.
-  const pinta = (a: Aviso) => {
+  const pinta = (a: AvisoDelBloque) => {
     piezas.push(
-      <span key={a.key} title={a.title} className={FLAG_TONE_CLASS[a.tone]}>
+      <span key={a.key} title={a.title} className={TONO_DE_RECUENTO}>
         {a.text}
       </span>,
     );
     titulo.push(a.title);
   };
-
-  for (const a of avisos) if (AVISOS_DELANTE.has(a.key)) pinta(a);
 
   if (range) {
     piezas.push(
@@ -531,7 +433,7 @@ function ColaDeEstado({
         {range}
       </span>,
     );
-    titulo.push(`Volumen de la escalera: ${range}.`);
+    titulo.push(`Volumen del bloque: ${range}.`);
   } else {
     /* CALLAR NO ES DESAPARECER. Cuando la celda tiene bloques pero ninguno se
        deja medir en su propia unidad (los 26 cascarones de natación·Z5 sin un
@@ -551,7 +453,7 @@ function ColaDeEstado({
 
   // Los recuentos, detrás del volumen: `100 peldaños` no cambia lo que hace
   // con la celda, y por delante se comía el arco en casi toda carrera.
-  for (const a of avisos) if (!AVISOS_DELANTE.has(a.key)) pinta(a);
+  for (const a of avisos) pinta(a);
 
   // El nombre, SOLO si es suyo de verdad. El autogenerado (`Z4 ·
   // desarrollo_habilidad · N3`) ya no se pinta en ningún sitio de la casilla:

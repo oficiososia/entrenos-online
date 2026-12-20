@@ -12,6 +12,7 @@ import {
   Bike,
   Activity,
   Shuffle,
+  History,
 } from "lucide-react";
 
 import { cn } from "@/lib/utils";
@@ -29,11 +30,13 @@ interface TypeTab {
 }
 
 const TYPE_TABS: TypeTab[] = [
-  { type: "block", label: "Bloques", icon: Layers },
+  { type: "block", label: "Entrenos", icon: Layers },
   { type: "warmup", label: "Calentamientos", icon: Flame },
   { type: "cooldown", label: "Vueltas a la calma", icon: Snowflake },
   { type: "session", label: "Sesiones", icon: Dumbbell },
   { type: "transition", label: "Transiciones", icon: Shuffle },
+  // Fase 7: el historial de la biblioteca es una pestaña, no una hoja lateral.
+  { type: "cambios", label: "Últimos cambios", icon: History },
 ];
 
 interface DiscPill {
@@ -126,7 +129,7 @@ export function LibraryTopbar() {
           Se mantienen visibles con disc=gimnasio a propósito: son la única
           forma de VOLVER a una disciplina de escalera desde Gimnasio, ahora
           que la fila de pestañas de tipo se oculta para esa disciplina. */}
-      {typeActual !== "transition" ? (
+      {typeActual !== "transition" && typeActual !== "cambios" ? (
         <>
           <div className="h-4 w-px shrink-0 bg-border" aria-hidden="true" />
           {DISC_PILLS.map(({ code, label, icon: Icon }) => {

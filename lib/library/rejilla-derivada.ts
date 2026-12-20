@@ -36,6 +36,12 @@
  * `leerCeldaDerivable`, y el copiloto (`copilot-grid-actions.ts`), que le
  * describe al modelo la misma tabla que tiene él delante.
  *
+ * ── LA CASILLA VACÍA DICE POR QUÉ (fase 7, 20-dic) ─────────────────────────
+ * Cada fila trae `porQueVacia`: para cada columna sin derivada, la frase de
+ * por qué (no cabe en el nivel, la descartaste, el motor no encuentra nada
+ * que mover, `porQueNoHay`). Y trae `en_uso` y `bloqueado` para las
+ * etiquetas de la tarjeta (`lib/library/etiquetas-del-peldano.ts`).
+ *
  * Nada de esto se guarda: una derivada solo existe en la base si él la escribe
  * por la única puerta (`escribirPeldanoCore`, panel «Escribir un entreno»).
  */
@@ -47,7 +53,7 @@ import { esDeMaquina } from "@/lib/library/version-lineage";
 import {
   COLUMNAS,
   contextoDeCelda,
-  derivarNivel,
+  derivarPeldano,
   fueraDelNivel,
   type Columna,
   type ContextoDeCelda,
@@ -88,7 +94,13 @@ export interface FilaDeRejilla {
   maquina: boolean;
   /** Volumen de trabajo de su texto, o `null` si el lector no lo mide. */
   volumen: number | null;
+  /** Alguna sesión puesta o un hueco de grupo lo usa (lo dice la acción; sin dato, `false`). */
+  en_uso: boolean;
+  /** Él o su nivel tienen candado. */
+  bloqueado: boolean;
   derivadas: Record<Columna, CasillaDerivada[]>;
+  /** Por qué se queda vacía cada columna sin derivada, en sus palabras (fase 7). */
+  porQueVacia: Partial<Record<Columna, string>>;
 }
 
 export interface RejillaDerivadaVista {
@@ -156,6 +168,10 @@ export function fueraDeSuNivel(celda: CeldaDerivable, nivel: number, texto: stri
 export interface OpcionesDeRejilla {
   /** Las formas descartadas en este nivel (`vetosDelNivel`). */
   vetadas?: ReadonlySet<string>;
+  /** `workouts.id` en uso (`peldanosEnUso`). */
+  enUso?: ReadonlySet<number>;
+  /** `workouts.id` con candado (el suyo o el de su nivel). */
+  bloqueados?: ReadonlySet<number>;
 }
 
 /** La rejilla de un nivel, con las opciones por defecto del motor. */
@@ -166,7 +182,21 @@ export function rejillaDeNivel(
 ): RejillaDerivadaVista {
   const ctx = contextoDeCelda(celda);
   const vetadas = opciones.vetadas ?? new Set<string>();
-  const filas = derivarNivel(celda, nivel, {}, ctx);
+  const motivosPorFila = new Map<number, Partial<Record<Columna, string>>>();
+  const filas = peldanosDelNivel(celda, nivel).map((p) => {
+    const motivos: Partial<Record<Columna, string>> = {};
+    motivosPorFila.set(p.workout_id, motivos);
+    return {
+      workout_id: p.workout_id,
+      variation_index: p.variation_index,
+      texto: p.texto,
+      derivadas: derivarPeldano(
+        ctx,
+        { texto: p.texto, nivel, variation_index: p.variation_index, workout_id: p.workout_id },
+        motivos,
+      ),
+    };
+  });
   const idPorSitio = new Map(celda.peldanos.map((p) => [`${p.nivel}|${p.variation_index}`, p.workout_id]));
   const porId = new Map(celda.peldanos.map((p) => [p.workout_id, p]));
   const enEsteNivel = guardadosDelNivel(celda, nivel);
@@ -177,6 +207,7 @@ export function rejillaDeNivel(
     .map((f) => {
       const leida = f.texto ? leerSesion(f.texto, celda.disciplina, { zonaDeCelda: celda.zona }) : null;
       if (leida) unidades.set(leida.unidad, (unidades.get(leida.unidad) ?? 0) + 1);
+      const porQueVacia: Partial<Record<Columna, string>> = { ...(motivosPorFila.get(f.workout_id) ?? {}) };
       const derivadas = Object.fromEntries(
         COLUMNAS.map((col) => [
           col,
@@ -197,14 +228,23 @@ export function rejillaDeNivel(
             };
           }).filter((c) => {
             if (c.ref) return true; // ya guardado: se enseña siempre
-            if (motivoFueraDelNivel(ctx, nivel, c.volumen, c.unidad)) return false;
+            const fuera = motivoFueraDelNivel(ctx, nivel, c.volumen, c.unidad);
+            if (fuera) {
+              porQueVacia[col] ??= fuera;
+              return false;
+            }
             if (vetadas.size > 0) {
-              if (vetadas.has(firmaEnLaCelda(celda, c.texto))) return false;
+              if (vetadas.has(firmaEnLaCelda(celda, c.texto))) {
+                porQueVacia[col] ??= "La descartaste en este nivel.";
+                return false;
+              }
             }
             return true;
           }),
         ]),
       ) as Record<Columna, CasillaDerivada[]>;
+      // Solo se dice por qué de las columnas que de verdad quedan vacías.
+      for (const col of COLUMNAS) if (derivadas[col].length > 0) delete porQueVacia[col];
       const fuente = porId.get(f.workout_id);
       return {
         workout_id: f.workout_id,
@@ -212,7 +252,10 @@ export function rejillaDeNivel(
         texto: f.texto,
         maquina: esDeMaquina(fuente?.source ?? null),
         volumen: leida && leida.volumen > 0 ? leida.volumen : null,
+        en_uso: opciones.enUso?.has(f.workout_id) ?? false,
+        bloqueado: opciones.bloqueados?.has(f.workout_id) ?? false,
         derivadas,
+        porQueVacia,
       };
     });
 

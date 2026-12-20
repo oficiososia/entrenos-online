@@ -951,10 +951,10 @@ function LadderRungRow({
 function tituloDelReparto(zonas: ZonasDelPeldano, zonaCelda?: string | null): string {
   const detalle = zonas.split ? describeZoneSplit(summarizeZoneSplit(zonas.split)) : "";
   if (zonas.enConflicto.length > 0) {
-    return `Escribiste ${zonas.enConflicto.join(" y ")} y esta celda es ${zonaCelda}: aquí no heredamos nada, se mide por lo tuyo. ${detalle}`;
+    return `Escribiste ${zonas.enConflicto.join(" y ")} y este bloque es ${zonaCelda}: aquí no heredamos nada, se mide por lo tuyo. ${detalle}`;
   }
   if (zonas.heredada) {
-    return `${zonaCelda} la pone la celda: no la escribiste en este peldaño. ${detalle}`;
+    return `${zonaCelda} la pone el bloque: no la escribiste en este peldaño. ${detalle}`;
   }
   return detalle;
 }

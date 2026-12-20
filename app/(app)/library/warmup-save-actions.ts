@@ -57,6 +57,7 @@ import { z } from "zod";
 
 import { requireCoach } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
+import { buscarPiezaPorFirma, firmaDePieza } from "@/lib/library/piezas/firma-de-pieza";
 import { updateBlockWarmupCooldown } from "@/app/(app)/library/blocks/[blockId]/actions";
 import { scalingConfigForDiscipline } from "@/lib/library/warmup-doctrine";
 import { SWIM_ROLES } from "@/lib/library/piece-series-order";
@@ -131,12 +132,19 @@ const saveWarmupsSchema = z.object({
   /** Índice (0-based) de la propuesta que se asocia al bloque. Default 0. */
   attach_index: z.number().int().min(0).default(0),
   proposals: z.array(proposalSchema).min(1, "No hay ninguna pieza que guardar."),
+  /**
+   * Piezas compartidas (fase 6, 20-dic): si ya hay una igual (por su firma),
+   * la suya o una compartida, se usa ésa y no se crea otra. Solo la pide la
+   * ventana «Meter un entreno»; sin la columna `firma` no hace nada.
+   */
+  reusar_por_firma: z.boolean().optional(),
 });
 
 export type SaveWarmupsInput = z.input<typeof saveWarmupsSchema>;
 
 export interface SaveWarmupsData {
-  saved: Array<{ session_id: string; name: string }>;
+  /** `reusada`: ya existía (por firma) y no se ha creado; NUNCA se borra al deshacer. */
+  saved: Array<{ session_id: string; name: string; reusada?: boolean }>;
   /** Sesión que quedó asociada al bloque como default (null si no se pidió). */
   attached_session_id: string | null;
   attached_block_id: number | null;
@@ -182,7 +190,7 @@ export async function saveWarmupsToLibrary(
     }
     return { ok: false, error: issue?.message ?? "Datos no válidos." };
   }
-  const { discipline_code, kind, proposals, attach_to_block_id, attach_index } =
+  const { discipline_code, kind, proposals, attach_to_block_id, attach_index, reusar_por_firma } =
     parsed.data;
 
   // La unidad sale de la doctrina, no de un `if` local: es la MISMA función que
@@ -215,7 +223,7 @@ export async function saveWarmupsToLibrary(
     };
   }
 
-  const saved: Array<{ session_id: string; name: string }> = [];
+  const saved: SaveWarmupsData["saved"] = [];
 
   for (const p of proposals) {
     /* LAS PARTES DE ESTA PIEZA, en una sola forma.
@@ -240,9 +248,27 @@ export async function saveWarmupsToLibrary(
     const totalDeLaPieza =
       p.series != null ? sumaDeLasPartes : (p.total_amount ?? null);
 
+    // ── ¿Ya hay una igual? (piezas compartidas, fase 6) ───────────────────
+    const firma = reusar_por_firma ? firmaDePieza(partes.map((x) => x.text), discipline_code) : null;
+    let conFirma = false;
+    if (firma) {
+      const igual = await buscarPiezaPorFirma(supabase, {
+        firma,
+        disciplineId: discRow.id,
+        pieceKind: kind,
+        userId: user.id,
+      });
+      if (igual.disponible && igual.id) {
+        saved.push({ session_id: igual.id, name: p.name, reusada: true });
+        continue;
+      }
+      conFirma = igual.disponible;
+    }
+
     const { data: sessionRow, error: sessionErr } = await supabase
       .from("workout_sessions")
       .insert({
+        ...(conFirma && firma ? { firma } : {}),
         // `template`: es una pieza reutilizable de calentamiento, no una sesión
         // de entrenamiento — es lo que lee el picker de bloques.
         kind: "template",
@@ -273,6 +299,7 @@ export async function saveWarmupsToLibrary(
       // Rollback best-effort de lo ya insertado en ESTA llamada: o entra la
       // tanda entera o no entra nada (el coach ve una lista, no un a medias).
       for (const s of saved) {
+        if (s.reusada) continue;
         await supabase.from("workout_sessions").delete().eq("id", s.session_id);
       }
       return { ok: false, error: "No se ha podido guardar la pieza en la biblioteca." };
@@ -323,6 +350,7 @@ export async function saveWarmupsToLibrary(
       console.error("[saveWarmupsToLibrary] segment insert:", segErr);
       await supabase.from("workout_sessions").delete().eq("id", sessionRow.id);
       for (const s of saved) {
+        if (s.reusada) continue;
         await supabase.from("workout_sessions").delete().eq("id", s.session_id);
       }
       return { ok: false, error: "No se ha podido guardar el contenido de la pieza." };

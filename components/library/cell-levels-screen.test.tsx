@@ -49,7 +49,7 @@ vi.mock("@/app/(app)/library/catalog-cell-actions", () => ({
   clearCatalogCell: (...args: unknown[]) => clearCatalogCell(...args),
 }));
 
-/* ESCRIBIR va por el panel «Escribir un entreno», que vive en el layout. Aquí
+/* ESCRIBIR va por el panel «Meter un entreno», que vive en el layout. Aquí
    solo se mira QUÉ le pide esta pantalla al abrirlo. */
 const abrirEscribir = vi.fn();
 vi.mock("@/components/library/escribir-entreno-context", () => ({
@@ -166,10 +166,10 @@ describe("CellLevelsScreen — un solo nivel a la vista", () => {
     expect(screen.getByTestId("rejilla").textContent).toBe("rejilla de N10 · 100");
 
     // Al mover el selector, la rejilla cambia de nivel. Sigue habiendo UNA.
-    fireEvent.click(screen.getByRole("button", { name: "4" }));
+    fireEvent.click(screen.getByRole("button", { name: /^N4,/ }));
     expect(screen.getAllByTestId("rejilla")).toHaveLength(1);
     expect(screen.getByTestId("rejilla").textContent).toBe("rejilla de N4 · 40");
-    expect(screen.getByRole("heading", { name: "N4" })).toBeTruthy();
+    expect(screen.getAllByRole("heading", { level: 2 })[0]!.textContent).toBe("N4 · 1 peldaño");
   });
 
   it("la bajada (su botón, sin frase desde el 16-oct) está ANTES de la rejilla, no al pie", () => {
@@ -189,12 +189,12 @@ describe("CellLevelsScreen — las puertas del nivel seleccionado", () => {
   it("la ficha del bloque apunta al nivel seleccionado, y solo a ése", () => {
     pintar(DIEZ_NIVELES);
 
-    const ficha = screen.getByRole("link", { name: /Ficha de N10/ });
+    const ficha = screen.getByRole("link", { name: /Calentamiento y exportar/ });
     expect(ficha.getAttribute("href")).toBe("/library/blocks/100");
-    expect(screen.getAllByRole("link", { name: /Ficha de N/ })).toHaveLength(1);
+    expect(screen.getAllByRole("link", { name: /Calentamiento y exportar/ })).toHaveLength(1);
 
-    fireEvent.click(screen.getByRole("button", { name: "4" }));
-    expect(screen.getByRole("link", { name: /Ficha de N4/ }).getAttribute("href")).toBe(
+    fireEvent.click(screen.getByRole("button", { name: /^N4,/ }));
+    expect(screen.getByRole("link", { name: /Calentamiento y exportar/ }).getAttribute("href")).toBe(
       "/library/blocks/40",
     );
   });
@@ -211,7 +211,7 @@ describe("CellLevelsScreen — las puertas del nivel seleccionado", () => {
     // Y SIGUE al selector: si se quedara clavado en el nivel de apertura, la
     // pantalla volvería a mezclar niveles por la puerta de atrás.
     nav.push.mockClear();
-    fireEvent.click(screen.getByRole("button", { name: "4" }));
+    fireEvent.click(screen.getByRole("button", { name: /^N4,/ }));
     fireEvent.click(screen.getByRole("button", { name: /Hablar/ }));
     expect(nav.push).toHaveBeenCalledWith(
       "/library/celda/natacion/Z7/mantenimiento?about=4000",
@@ -259,10 +259,10 @@ describe("CellLevelsScreen — escribir un entreno en el nivel", () => {
   it("un nivel vacío no remite a una lista de abajo: abre el panel de escribir", () => {
     pintar(DIEZ_NIVELES.filter((r) => r.level_n !== 7));
 
-    fireEvent.click(screen.getByRole("button", { name: "7" }));
+    fireEvent.click(screen.getByRole("button", { name: /^N7,/ }));
     expect(screen.queryByTestId("rejilla")).toBeNull();
     expect(screen.queryByText(/abajo/i)).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: /Escribir el primero de N7/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Meter el primero de N7/ }));
 
     expect(abrirEscribir).toHaveBeenCalledTimes(1);
     expect(abrirEscribir.mock.calls[0]![0].coordenada).toMatchObject({
@@ -276,11 +276,11 @@ describe("CellLevelsScreen — escribir un entreno en el nivel", () => {
     expect(abrirEscribir.mock.calls[0]![0].casilla).toBeUndefined();
   });
 
-  it("«Escribir un entreno» abre el panel en el nivel a la vista, sin casilla", () => {
+  it("«Meter entreno en este bloque» abre el panel en el nivel a la vista, sin casilla", () => {
     pintar(DIEZ_NIVELES);
 
-    fireEvent.click(screen.getByRole("button", { name: "4" }));
-    fireEvent.click(screen.getByRole("button", { name: /Escribir un entreno/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^N4,/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Meter entreno en este bloque/ }));
 
     const peticion = abrirEscribir.mock.calls[0]![0];
     expect(peticion.coordenada.nivel).toBe(4);
@@ -291,7 +291,7 @@ describe("CellLevelsScreen — escribir un entreno en el nivel", () => {
 
   it("abrir el panel no escribe nada", () => {
     pintar(DIEZ_NIVELES);
-    fireEvent.click(screen.getByRole("button", { name: /Escribir un entreno/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Meter entreno en este bloque/ }));
     expect(clearCatalogCell).not.toHaveBeenCalled();
     expect(generarNivelEnDiez).not.toHaveBeenCalled();
   });
@@ -312,7 +312,7 @@ describe("CellLevelsScreen — bajar a todos los niveles", () => {
   it("SIGUE al selector: el rótulo y el ancla son los del nivel a la vista", () => {
     pintar(DIEZ_NIVELES);
 
-    fireEvent.click(screen.getByRole("button", { name: "4" }));
+    fireEvent.click(screen.getByRole("button", { name: /^N4,/ }));
     fireEvent.click(screen.getByRole("button", { name: /Bajar N4 a todos los niveles/ }));
 
     // El nivel desde el que se baja lo dice la pantalla: el que él está mirando.
@@ -329,14 +329,14 @@ describe("CellLevelsScreen — bajar a todos los niveles", () => {
     // para dejar un nivel sin fila hay que ir a él con el selector.
     pintar(DIEZ_NIVELES.filter((r) => r.level_n !== 7));
 
-    fireEvent.click(screen.getByRole("button", { name: "7" }));
+    fireEvent.click(screen.getByRole("button", { name: /^N7,/ }));
     expect(screen.queryByRole("button", { name: /Bajar N\d+ a todos los niveles/ })).toBeNull();
     expect(previsualizarNivelEnDiez).not.toHaveBeenCalled();
   });
 
   it("abrir la pantalla no baja nada: nada se escribe sin pulsar", () => {
     pintar(DIEZ_NIVELES);
-    fireEvent.click(screen.getByRole("button", { name: "4" }));
+    fireEvent.click(screen.getByRole("button", { name: /^N4,/ }));
     expect(previsualizarNivelEnDiez).not.toHaveBeenCalled();
     expect(generarNivelEnDiez).not.toHaveBeenCalled();
   });
@@ -416,5 +416,34 @@ describe("CellLevelsScreen — la promesa: lo suyo se queda", () => {
     expect(tabla.querySelector('tr[data-nivel="7"]')!.textContent).toContain("6x75Z4");
     expect(screen.getByRole("button", { name: "Escribir en 1 sitio" })).toBeTruthy();
     expect(generarNivelEnDiez).not.toHaveBeenCalled();
+  });
+});
+
+/* -------------------------------------------------------------------------- */
+/* Fase 7: los diez niveles arriba, y los avisos del bloque dentro            */
+/* -------------------------------------------------------------------------- */
+
+import { buildCatalogMap } from "@/lib/library/catalog-map";
+
+describe("CellLevelsScreen — la pantalla del bloque (fase 7)", () => {
+  it("los diez niveles van arriba, cada uno con cuántos peldaños tiene", () => {
+    pintar([fila(10, ["a", "b", "c"]), fila(3, ["x"])]);
+    const niveles = screen.getByRole("navigation", { name: "Niveles" });
+    expect(niveles.querySelectorAll("button")).toHaveLength(10);
+    expect(screen.getByRole("button", { name: "N10, 3 peldaños" }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByRole("button", { name: "N3, 1 peldaño" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "N7, 0 peldaños" })).toBeTruthy();
+  });
+
+  it("el detalle del punto del mapa se lee dentro del bloque", () => {
+    const rows = [fila(10, ["4x100Z7"])];
+    rows[0]!.peldanos[0]!.source = null;
+    const cell = buildCatalogMap(rows).find((c) => c.zone === "Z7" && c.objective.code === "mantenimiento")!;
+    render(
+      <CellLevelsScreen disc="natacion" zone="Z7" objective={MANTENIMIENTO} rows={rows} name={null} cell={cell} />,
+    );
+    const avisosDelBloque = screen.getByRole("list", { name: "Avisos del bloque" });
+    expect(avisosDelBloque.textContent).toContain("sin variantes");
+    expect(avisosDelBloque.textContent).toContain("propuesto por la IA");
   });
 });

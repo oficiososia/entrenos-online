@@ -46,9 +46,11 @@ import * as React from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
-import { ArrowLeft, ExternalLink, MessagesSquare, PenLine, Trash2 } from "lucide-react";
+import { ArrowLeft, ExternalLink, MessagesSquare, PenLine, Plus, Trash2 } from "lucide-react";
 
 import { BajarElNivel } from "@/components/library/bajar-el-nivel";
+import { AvisosDelBloque } from "@/components/library/avisos-del-bloque";
+import type { CatalogMapCell } from "@/lib/library/catalog-map";
 import { ZoneBadge, type ZoneCode } from "@/components/domain/zone-badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -83,6 +85,8 @@ interface CellLevelsScreenProps {
   rows: CatalogSheetRow[];
   /** Nombre de la pieza, ya resuelto desde el canónico. */
   name: string | null;
+  /** El bloque visto como en el mapa: de aquí salen sus avisos (fase 7). */
+  cell?: CatalogMapCell | null;
 }
 
 export function CellLevelsScreen({
@@ -91,8 +95,8 @@ export function CellLevelsScreen({
   objective,
   rows,
   name,
+  cell = null,
 }: CellLevelsScreenProps) {
-
 
   const byLevel = React.useMemo(() => {
     const m = new Map<number, CatalogSheetRow>();
@@ -121,7 +125,7 @@ export function CellLevelsScreen({
   const backHref = `/library?type=block&disc=${disc}`;
 
   /* ---- Escribir un entreno en el nivel seleccionado -----------------------
-     Una sola puerta, el panel «Escribir un entreno» (`escribir-entreno-panel`),
+     Una sola puerta, la ventana «Meter un entreno» (`ventana-de-entreno`),
      con dos entradas en esta pantalla: tocar una casilla de la rejilla (lo
      monta `RejillaDerivada`) y el botón «Escribir un entreno» de aquí, para
      escribir uno desde cero o el primero de un nivel vacío. Aquí había un
@@ -319,7 +323,33 @@ export function CellLevelsScreen({
             <p className="truncate text-sm text-muted-foreground">{nombreVisible}</p>
           ) : null}
         </div>
+
+        {/* Los avisos del bloque: el detalle del punto del mapa (fase 7). */}
+        {cell ? <AvisosDelBloque cell={cell} /> : null}
+
+        {escribir ? (
+          <Button
+            type="button"
+            size="sm"
+            onClick={abrirEscribir}
+            className="ml-auto pointer-coarse:min-h-11"
+          >
+            <Plus className="size-4" aria-hidden />
+            Meter entreno en este bloque
+          </Button>
+        ) : null}
       </div>
+
+      {/* ── LOS DIEZ NIVELES, ARRIBA (fase 7) ────────────────────────────────
+          El nivel es la primera decisión de la pantalla: va arriba, a lo
+          ancho, con cuántos peldaños tiene cada uno. Es el ÚNICO control que
+          cambia de nivel. */}
+      <SelectorDeNivel
+        niveles={SCAFFOLD_LEVELS}
+        conContenido={byLevel}
+        valor={nivelDeLaMatriz}
+        onChange={setNivelDeLaMatriz}
+      />
 
       {/* ── LA REJILLA, Y SOLO LA DEL NIVEL SELECCIONADO ───────────────────
           Su corrección del 2026-08-20, que es la que manda: *«aquí estamos
@@ -354,12 +384,19 @@ export function CellLevelsScreen({
             entreno del que hablar). Lo que se gana son 28 px, que a 1280 px es
             media fila de matriz.
 
-            «Vaciar» se queda separado de las otras dos y pegado al selector,
-            en el grupo de la derecha: es el único destructivo de la fila y no
-            conviene que comparta borde con «Ficha». */}
+            «Vaciar» se queda separado de las otras dos, en el grupo de la
+            derecha con «Bajar»: es el único destructivo de la fila y no
+            conviene que comparta borde con las demás. Desde la fase 7 el
+            selector de nivel está arriba, a lo ancho, y «Meter entreno en este
+            bloque» en la cabecera. */}
         <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1">
           <h2 className="shrink-0 text-sm font-semibold text-foreground">
             N{nivelDeLaMatriz}
+            {filaDelNivel ? (
+              <span className="font-normal text-muted-foreground">
+                {` · ${filaDelNivel.peldanos.length} peldaño${filaDelNivel.peldanos.length === 1 ? "" : "s"}`}
+              </span>
+            ) : null}
           </h2>
 
           {filaDelNivel ? (
@@ -367,9 +404,9 @@ export function CellLevelsScreen({
               <Link
                 href={`/library/blocks/${filaDelNivel.id}`}
                 className="inline-flex shrink-0 items-center gap-1 text-xs text-muted-foreground transition-colors pointer-coarse:min-h-11 pointer-coarse:px-2 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-                title="Ficha completa del bloque: peldaños, progresión y estructura"
+                title={`Calentamiento, vuelta a la calma y exportar de N${nivelDeLaMatriz}`}
               >
-                Ficha de N{nivelDeLaMatriz}
+                Calentamiento y exportar
                 <ExternalLink className="size-3" aria-hidden />
               </Link>
               <TalkAboutControl peldanos={filaDelNivel.peldanos} onTalkAbout={talkAbout} />
@@ -377,18 +414,15 @@ export function CellLevelsScreen({
           ) : null}
 
           <div className="ml-auto flex shrink-0 items-center gap-3">
-            {escribir ? (
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                onClick={abrirEscribir}
-                className="pointer-coarse:min-h-11"
-                title={`Escribe, dicta o pega un entreno de N${nivelDeLaMatriz}`}
-              >
-                <PenLine className="size-3.5" aria-hidden />
-                Escribir un entreno
-              </Button>
+            {/* Bajar, solo cuando hay algo que bajar (sin semilla no hay
+                cadena). Sin frase (su regla del 16-oct): su vista previa
+                enseña lo que hace. */}
+            {filaDelNivel ? (
+              <BajarElNivel
+                coordenada={{ disciplina: disc, zona: zone, objetivo: objective.code }}
+                nivel={nivelDeLaMatriz}
+                onCambio={() => setRecargaRejilla((n) => n + 1)}
+              />
             ) : null}
             {filaDelNivel ? (
               <button
@@ -402,36 +436,7 @@ export function CellLevelsScreen({
                 Vaciar N{nivelDeLaMatriz}
               </button>
             ) : null}
-            <SelectorDeNivel
-              niveles={SCAFFOLD_LEVELS}
-              conContenido={byLevel}
-              valor={nivelDeLaMatriz}
-              onChange={setNivelDeLaMatriz}
-            />
           </div>
-        </div>
-
-        {/* ── LA REGLA DE ORO, DONDE SE LEE ──────────────────────────────────
-            Estaba al pie de la pantalla, en `text-xs` apagado y después de una
-            lista de diez filas: la regla que explica POR QUÉ solo se trabaja en
-            un nivel, escrita como nota al pie. Sube aquí, pegada al selector
-            que la ejecuta. Sigue siendo una línea: no empuja la rejilla.
-
-            ── SIN FRASE (16-oct) ──────────────────────────────────────────────
-            Aquí iba «N10 es el nivel de referencia: los de debajo salen de él…».
-            Su regla: CERO texto explicativo. Queda el botón; lo que hace lo
-            enseña su propia vista previa (`BajarElNivel`). */}
-        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-          {/* Solo cuando hay algo que bajar: sobre un nivel vacío no hay
-              semilla, y un botón que ya se sabe que no puede funcionar sigue
-              siendo un botón. Mismo criterio que `PorQueNoCrece`. */}
-          {filaDelNivel ? (
-            <BajarElNivel
-              coordenada={{ disciplina: disc, zona: zone, objetivo: objective.code }}
-              nivel={nivelDeLaMatriz}
-              onCambio={() => setRecargaRejilla((n) => n + 1)}
-            />
-          ) : null}
         </div>
 
         <div className="min-h-0 flex-1 space-y-2 overflow-y-auto">
@@ -526,7 +531,7 @@ function NivelVacio({ n, onEscribir }: { n: number; onEscribir: () => void }) {
         onClick={onEscribir}
       >
         <PenLine className="size-3.5" aria-hidden />
-        Escribir el primero de N{n}
+        Meter el primero de N{n}
       </Button>
     </div>
   );
@@ -550,38 +555,38 @@ function SelectorDeNivel({
   onChange,
 }: {
   niveles: readonly number[];
-  conContenido: Map<number, unknown>;
+  conContenido: Map<number, CatalogSheetRow>;
   valor: number;
   onChange: (n: number) => void;
 }) {
   return (
-    <div className="flex flex-wrap items-center gap-1">
-      <span className="mr-1 text-xs text-muted-foreground">Nivel</span>
+    <nav aria-label="Niveles" className="grid grid-cols-5 gap-1 sm:grid-cols-10">
       {niveles.map((n) => {
-        const tiene = conContenido.has(n);
+        const peldanos = conContenido.get(n)?.peldanos.length ?? 0;
         return (
           <button
             key={n}
             type="button"
             onClick={() => onChange(n)}
             aria-pressed={n === valor}
-            title={tiene ? `Ver N${n}` : `N${n} todavía no tiene entreno`}
+            aria-label={`N${n}, ${peldanos} peldaño${peldanos === 1 ? "" : "s"}`}
             className={cn(
-              // En iPad el botón crece DE VERDAD (los números van pegados y
-              // un área invisible de 44 px se solaparía con el vecino).
-              "rounded px-1.5 py-0.5 text-xs tabular-nums transition-colors pointer-coarse:min-h-11 pointer-coarse:min-w-11",
+              "flex min-h-11 items-center justify-between gap-1 rounded-md border px-2 text-sm tabular-nums transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring",
               n === valor
-                ? "bg-foreground text-background"
-                : tiene
-                  ? "text-foreground hover:bg-muted"
-                  : "text-muted-foreground/50 hover:bg-muted",
+                ? "border-foreground bg-foreground text-background"
+                : peldanos > 0
+                  ? "bg-background text-foreground hover:bg-muted"
+                  : "border-dashed bg-background text-muted-foreground/60 hover:bg-muted",
             )}
           >
-            {n}
+            <span className="font-medium">N{n}</span>
+            <span className={cn("font-mono text-xs", n === valor ? "text-background/80" : "text-muted-foreground")}>
+              {peldanos}
+            </span>
           </button>
         );
       })}
-    </div>
+    </nav>
   );
 }
 

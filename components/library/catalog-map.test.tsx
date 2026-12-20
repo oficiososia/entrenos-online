@@ -1,7 +1,15 @@
-import { describe, it, expect } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import { fireEvent, render, screen, within } from "@testing-library/react";
+
+const nav = vi.hoisted(() => ({ replace: vi.fn(), params: "type=block&disc=natacion" }));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ replace: nav.replace, push: vi.fn(), refresh: vi.fn() }),
+  useSearchParams: () => new URLSearchParams(nav.params),
+}));
 
 import { CatalogMap } from "@/components/library/catalog-map";
+import { AvisosDelBloque } from "@/components/library/avisos-del-bloque";
+import { buildCatalogMap } from "@/lib/library/catalog-map";
 import { SCAFFOLD_OBJECTIVES } from "@/lib/library/catalog-scaffold";
 import type { CatalogSheetRow } from "@/lib/library/queries";
 
@@ -60,6 +68,21 @@ function row(o: {
     hardness_span: null,
   } as unknown as CatalogSheetRow;
 }
+
+/**
+ * Desde la fase 7 la casilla del mapa solo pinta un PUNTO cuando hay algo que
+ * revisar; las frases viven dentro del bloque (`AvisosDelBloque`). Este pinta
+ * ese detalle del único bloque con contenido de las filas.
+ */
+function pintarAvisos(rows: CatalogSheetRow[]) {
+  const cell = buildCatalogMap(rows).find((c) => c.filledCount > 0)!;
+  return render(<AvisosDelBloque cell={cell} />);
+}
+
+beforeEach(() => {
+  nav.replace.mockClear();
+  nav.params = "type=block&disc=natacion";
+});
 
 describe("CatalogMap — la rejilla zona × objetivo", () => {
   it("pinta las 8 zonas y los 5 objetivos, no los 10 niveles", () => {
@@ -197,12 +220,7 @@ describe("CatalogMap — la rejilla zona × objetivo", () => {
   });
 
   it("avisa de la escalera que no progresa", () => {
-    render(
-      <CatalogMap
-        rows={[row({ level: 1, name: "Plana", peldanos: ["4×100 Z2"] })]}
-        activeDisc="natacion"
-      />,
-    );
+    pintarAvisos([row({ level: 1, name: "Plana", peldanos: ["4×100 Z2"] })]);
     expect(screen.getByText("sin variantes")).toBeTruthy();
   });
 
@@ -211,15 +229,10 @@ describe("CatalogMap — la rejilla zona × objetivo", () => {
     // pero decir "sin variantes" junto a "20 peldaños" se lee como una
     // contradicción. Son dos averías distintas y se nombran distinto.
     const repetidos = Array.from({ length: 10 }, () => "4×100 Z2");
-    render(
-      <CatalogMap
-        rows={[
+    pintarAvisos([
           row({ level: 1, name: "Repetida", peldanos: repetidos }),
           row({ level: 2, peldanos: repetidos }),
-        ]}
-        activeDisc="natacion"
-      />,
-    );
+        ]);
     expect(screen.getByText("peldaños repetidos")).toBeTruthy();
     expect(screen.getByText("20 peldaños")).toBeTruthy();
     expect(screen.queryByText("sin variantes")).toBeNull();
@@ -235,12 +248,7 @@ describe("CatalogMap — la procedencia se pinta", () => {
     // El estado REAL de la BD hoy: 3.064 filas con `source` NULL. Su decisión
     // del 2026-08-16: nada de dueños ni de acusaciones. «No lo escribí yo» y
     // «no consta» son lo mismo para su trabajo, y ninguno es un problema.
-    render(
-      <CatalogMap
-        rows={[row({ level: 5, peldanos: ["4x100 Z2", "5x100 Z2"], sources: [null, null] })]}
-        activeDisc="natacion"
-      />,
-    );
+    pintarAvisos([row({ level: 5, peldanos: ["4x100 Z2", "5x100 Z2"], sources: [null, null] })]);
     const aviso = screen.getByText(/propuest[oa]s? por la IA/);
     expect(aviso).toBeTruthy();
     // Sin tono de problema: no es un defecto, es en qué punto está la celda.
@@ -249,29 +257,19 @@ describe("CatalogMap — la procedencia se pinta", () => {
   });
 
   it("una celda enteramente suya NO pinta ningún aviso de procedencia", () => {
-    render(
-      <CatalogMap
-        rows={[row({ level: 5, peldanos: ["4x100 Z2", "5x100 Z2"], sources: ["coach_authored", "coach_imported"] })]}
-        activeDisc="natacion"
-      />,
-    );
+    pintarAvisos([row({ level: 5, peldanos: ["4x100 Z2", "5x100 Z2"], sources: ["coach_authored", "coach_imported"] })]);
     expect(screen.queryByText(/sin procedencia/)).toBeNull();
     expect(screen.queryByText(/no es tuyo/)).toBeNull();
   });
 
   it("lo generado cuenta como propuesto; lo aprobado (guardado tal cual) es suyo", () => {
-    render(
-      <CatalogMap
-        rows={[
+    pintarAvisos([
           row({
             level: 5,
             peldanos: ["a", "b", "c"],
             sources: ["coach_authored", "machine_generated", "coach_approved"],
           }),
-        ]}
-        activeDisc="natacion"
-      />,
-    );
+        ]);
     const aviso = screen.getByText(/1 propuesto por la IA/);
     expect(aviso).toBeTruthy();
     // Ya no va en ámbar: que la IA lo haya propuesto no es una advertencia.
@@ -291,28 +289,21 @@ describe("CatalogMap — los «sin determinar» se cuentan UNA vez", () => {
     // que pasa hoy en natación·Z4, la única coordenada del catálogo con los 22
     // peldaños `unknown` (11 + 11, repartidos en dos objetivos).
     const once = Array.from({ length: 11 }, (_, i) => `serie ${i}`);
-    render(
-      <CatalogMap
-        rows={[
+    pintarAvisos([
           row({
             level: 5,
             name: "Sin determinar",
             peldanos: once,
             sources: once.map(() => "unknown"),
           }),
-        ]}
-        activeDisc="natacion"
-      />,
-    );
+        ]);
     // Todos son propuestos → la frase corta, sin número.
     expect(screen.getByText("propuesto por la IA")).toBeTruthy();
     expect(screen.queryByText(/22 propuestos/)).toBeNull();
   });
 
   it("con mezcla, el número y el denominador cuadran", () => {
-    render(
-      <CatalogMap
-        rows={[
+    pintarAvisos([
           row({
             level: 5,
             name: "Mezclada",
@@ -324,10 +315,7 @@ describe("CatalogMap — los «sin determinar» se cuentan UNA vez", () => {
               "machine_generated",
             ],
           }),
-        ]}
-        activeDisc="natacion"
-      />,
-    );
+        ]);
     const aviso = screen.getByText("2 propuestos por la IA");
     // El `title` decía «3 de 4» con el doble conteo. 2 de 4 es lo cierto.
     expect(aviso.getAttribute("title")).toContain("2 de 4 peldaños");
@@ -404,5 +392,73 @@ describe("CatalogMap — la casilla enseña la notación del entrenador", () => 
     expect(screen.queryByText("10/10")).toBeNull();
     // Y con huecos sí se dice, que es cuando hay algo que mirar.
     expect(screen.getAllByLabelText(/Los 10 niveles completos/).length).toBe(1);
+  });
+});
+
+/* -------------------------------------------------------------------------- */
+/* Fase 7: filtros por zona, objetivo y «Tiene algo que revisar», y el punto   */
+/* -------------------------------------------------------------------------- */
+
+describe("CatalogMap — filtros y el punto de revisar (fase 7)", () => {
+  const FILAS = [
+    row({ zone: "Z2", level: 1, name: "Suya", peldanos: ["4x100 Z2", "5x100 Z2"] }),
+    row({ zone: "Z4", level: 3, name: "De la IA", peldanos: ["4x100 Z4", "5x100 Z4"], sources: [null, null] }),
+  ];
+
+  it("lo que pide revisar es un punto en la casilla, no una frase", () => {
+    render(<CatalogMap rows={FILAS} activeDisc="natacion" />);
+    const puntos = screen.getAllByTestId("punto-de-revisar");
+    expect(puntos).toHaveLength(1);
+    expect(puntos[0]!.getAttribute("aria-label")).toBe("Tiene algo que revisar: propuesto por la IA");
+    expect(within(screen.getByRole("link", { name: /De la IA/ })).getByTestId("punto-de-revisar")).toBeTruthy();
+    expect(screen.queryByText("propuesto por la IA")).toBeNull();
+  });
+
+  it("filtrar por zona deja solo su fila", () => {
+    render(<CatalogMap rows={FILAS} activeDisc="natacion" filtro={{ zona: "Z4", objetivo: null, revisar: false }} />);
+    const filas = within(screen.getByRole("table")).getAllByRole("rowheader");
+    expect(filas).toHaveLength(1);
+    expect(filas[0]!.textContent).toContain("Z4");
+  });
+
+  it("filtrar por objetivo deja solo su columna", () => {
+    const obj = SCAFFOLD_OBJECTIVES[2]!;
+    render(<CatalogMap rows={FILAS} activeDisc="natacion" filtro={{ zona: null, objetivo: obj.code, revisar: false }} />);
+    const cabeceras = within(screen.getByRole("table")).getAllByRole("columnheader").map((th) => th.textContent);
+    expect(cabeceras).toEqual(["Zona", obj.short]);
+    expect(within(screen.getByRole("table")).getAllByRole("rowheader")).toHaveLength(8);
+  });
+
+  it("«Tiene algo que revisar» deja solo los bloques con algo que revisar", () => {
+    render(<CatalogMap rows={FILAS} activeDisc="natacion" filtro={{ zona: null, objetivo: null, revisar: true }} />);
+    expect(within(screen.getByRole("table")).getAllByRole("rowheader")).toHaveLength(1);
+    expect(screen.getByRole("link", { name: /De la IA/ })).toBeTruthy();
+    expect(screen.queryByRole("link", { name: /Suya/ })).toBeNull();
+  });
+
+  it("los filtros cambian la dirección y conservan lo demás; todos miden 44 px", () => {
+    render(<CatalogMap rows={FILAS} activeDisc="natacion" />);
+    fireEvent.click(screen.getByRole("button", { name: "Z6" }));
+    expect(nav.replace).toHaveBeenLastCalledWith("/library?type=block&disc=natacion&zona=Z6", { scroll: false });
+    fireEvent.change(screen.getByRole("combobox", { name: "Objetivo" }), { target: { value: SCAFFOLD_OBJECTIVES[1]!.code } });
+    expect(nav.replace).toHaveBeenLastCalledWith(
+      `/library?type=block&disc=natacion&objetivo=${SCAFFOLD_OBJECTIVES[1]!.code}`,
+      { scroll: false },
+    );
+    const revisar = screen.getByRole("button", { name: "Tiene algo que revisar" });
+    expect(revisar.getAttribute("aria-pressed")).toBe("false");
+    fireEvent.click(revisar);
+    expect(nav.replace).toHaveBeenLastCalledWith("/library?type=block&disc=natacion&revisar=1", { scroll: false });
+    expect(revisar.className).toContain("min-h-11");
+    expect(screen.getByRole("button", { name: "Z6" }).className).toContain("min-h-11");
+  });
+
+  it("quitar una zona ya puesta la borra de la dirección", () => {
+    nav.params = "type=block&disc=natacion&zona=Z4";
+    render(<CatalogMap rows={FILAS} activeDisc="natacion" filtro={{ zona: "Z4", objetivo: null, revisar: false }} />);
+    const z4 = screen.getByRole("button", { name: "Z4" });
+    expect(z4.getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(z4);
+    expect(nav.replace).toHaveBeenLastCalledWith("/library?type=block&disc=natacion", { scroll: false });
   });
 });

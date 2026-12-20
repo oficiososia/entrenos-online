@@ -112,6 +112,7 @@ export function parseLibraryNav(
     "cooldown",
     "session",
     "transition",
+    "cambios",
   ];
   const validDiscs: SidebarDisc[] = ["natacion", "ciclismo", "carrera", "gimnasio"];
 
