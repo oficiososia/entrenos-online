@@ -59,7 +59,7 @@ export function ComoLoHeLeido({
   return (
     <section
       aria-label="Cómo lo he leído"
-      className="flex min-h-0 flex-col gap-3 overflow-y-auto bg-muted/30 p-5"
+      className="flex flex-col gap-3 rounded-xl bg-card p-4 shadow-tarjeta"
       data-testid="lectura-entreno"
     >
       <div className="flex flex-wrap items-center gap-2">

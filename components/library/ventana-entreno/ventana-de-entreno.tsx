@@ -87,7 +87,7 @@ const NOMBRE_DISCIPLINA: Record<DisciplineCode, string> = {
 type Destino = number | "nuevo";
 
 const SELECT =
-  "h-10 rounded-lg border bg-background px-2.5 text-sm text-foreground pointer-coarse:min-h-11 focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-70";
+  "h-11 rounded-[10px] border-0 bg-secondary px-3 text-[15px] text-foreground focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-70";
 
 export function VentanaDeEntreno({
   peticion,
@@ -402,16 +402,27 @@ export function VentanaDeEntreno({
             huecoDerecha > 0
               ? {
                   left: `calc((100vw - ${huecoDerecha}px) / 2)`,
-                  maxWidth: `min(1200px, calc(100vw - 2rem - ${huecoDerecha}px))`,
+                  maxWidth: `min(1160px, calc(100vw - 2rem - ${huecoDerecha}px))`,
                 }
               : undefined
           }
-          className="flex h-[min(788px,calc(100dvh-2rem))] flex-col gap-0 overflow-hidden rounded-2xl p-0 sm:max-w-[min(1200px,calc(100vw-2rem))]"
+          // Rediseño iPhone (20-dic-2026): hoja centrada de ~1160 px, fondo
+          // #f2f2f7 con grupos blancos, Cancelar y Guardar arriba como en iOS.
+          className="flex h-[min(788px,calc(100dvh-2rem))] flex-col gap-0 overflow-hidden rounded-2xl bg-background p-0 sm:max-w-[min(1160px,calc(100vw-2rem))]"
         >
-            <header className="flex items-center gap-4 border-b px-6 py-4">
-              <div className="min-w-0">
-                <DialogTitle className="text-lg font-semibold">{titulo}</DialogTitle>
-                <DialogDescription className="text-sm">
+            <header className="grid min-h-14 shrink-0 grid-cols-[1fr_auto_1fr] items-center border-b bg-card/70 px-2 py-1.5">
+              <Button
+                type="button"
+                variant="ghost"
+                className="min-h-11 justify-self-start px-3 text-[17px] font-normal text-acento hover:text-acento"
+                onClick={pedirCerrar}
+                disabled={guardando}
+              >
+                Cancelar
+              </Button>
+              <div className="min-w-0 text-center leading-tight">
+                <DialogTitle className="text-[17px] font-semibold">{titulo}</DialogTitle>
+                <DialogDescription className="text-[13px] text-texto-terciario">
                   {casilla
                     ? `${casilla.eje} · #${casilla.de.indice}`
                     : fija
@@ -419,20 +430,24 @@ export function VentanaDeEntreno({
                       : "Escríbelo, pégalo o díctalo; te digo dónde va"}
                 </DialogDescription>
               </div>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                aria-label="Cerrar"
-                className="ml-auto size-11"
-                onClick={pedirCerrar}
-              >
-                <span aria-hidden className="text-xl leading-none">×</span>
-              </Button>
+              {!ofrecerBajar && pestana === "escribir" ? (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  className="min-h-11 justify-self-end px-3 text-[17px] font-semibold text-acento hover:text-acento disabled:text-muted-foreground"
+                  onClick={() => void guardar()}
+                  disabled={!puedeGuardar}
+                >
+                  {guardando ? <Loader2 className="size-4 animate-spin" aria-hidden /> : null}
+                  {guardando ? "Guardando…" : "Guardar"}
+                </Button>
+              ) : (
+                <span aria-hidden />
+              )}
             </header>
 
             {conPestanaIA && !ofrecerBajar ? (
-              <div role="tablist" aria-label="Cómo lo metes" className="flex gap-1 border-b px-6">
+              <div role="tablist" aria-label="Cómo lo metes" className="mx-6 mt-4 flex shrink-0 self-start rounded-[10px] bg-secondary p-[3px]">
                 {(
                   [
                     ["escribir", "Escribirlo"],
@@ -448,8 +463,8 @@ export function VentanaDeEntreno({
                     aria-selected={pestana === id}
                     onClick={() => setPestana(id)}
                     className={cn(
-                      "min-h-11 border-b-2 px-3 text-sm font-medium transition-colors",
-                      pestana === id ? "border-primary text-foreground" : "border-transparent text-muted-foreground hover:text-foreground",
+                      "min-h-[34px] rounded-[8px] px-4 text-[15px] text-foreground transition-colors pointer-coarse:min-h-11",
+                      pestana === id ? "bg-card font-semibold shadow-[0_1px_3px_rgb(0_0_0/0.12)] dark:bg-[#636366]" : "hover:bg-card/50",
                     )}
                   >
                     {etiqueta}
@@ -497,50 +512,10 @@ export function VentanaDeEntreno({
                 />
               </div>
             ) : (
-              <div className="grid min-h-0 flex-1 grid-cols-1 overflow-y-auto md:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] md:overflow-hidden">
-                {/* ── IZQUIERDA: el texto y dónde va ── */}
-                <section className="flex min-h-0 flex-col gap-4 overflow-y-auto border-b p-5 md:border-r md:border-b-0">
-                  {peticion.nota ? (
-                    <p className="rounded-lg border bg-muted/30 px-3 py-2 text-sm leading-snug text-muted-foreground">
-                      {peticion.nota}
-                    </p>
-                  ) : null}
-                  <label htmlFor="ventana-entreno-texto" className="text-sm font-medium text-muted-foreground">
-                    Escríbelo como siempre, pégalo o díctalo
-                  </label>
-                  <Textarea
-                    id="ventana-entreno-texto"
-                    value={texto}
-                    onChange={(e) => {
-                      setTexto(e.target.value);
-                      if (origen === "ia" || origen === "propuesta" || origen === "maquina" || origen === "copiloto")
-                        setOrigen("escrito");
-                    }}
-                    onPaste={() => setOrigen("pegado")}
-                    rows={6}
-                    placeholder={'Ej.: 400 suave + 6x200/20" Z2 + 200 suave'}
-                    className="min-h-36 resize-none rounded-xl font-mono text-[15px] leading-relaxed"
-                  />
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="contents [&_button]:min-h-11 [&_button]:min-w-11">
-                      <VoiceButton
-                        variant="inline"
-                        onTranscript={(t) => {
-                          setTexto((prev) => (prev.trim() ? `${prev.trim()}\n${t}` : t));
-                          setOrigen("dictado");
-                        }}
-                      />
-                    </span>
-                    <Button type="button" variant="outline" className="min-h-11" onClick={() => void pegar()}>
-                      <ClipboardPaste className="size-4" aria-hidden />
-                      Pegar
-                    </Button>
-                  </div>
-                  {prosaDeLaIA ? (
-                    <p className="text-sm leading-snug text-muted-foreground">
-                      La IA ha dejado fuera de la notación: «{prosaDeLaIA}»
-                    </p>
-                  ) : null}
+              <div className="grid min-h-0 flex-1 grid-cols-1 overflow-y-auto lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] lg:overflow-hidden">
+                {/* ── DERECHA (a una columna, debajo): dónde va y «Al guardar».
+                    Va primero en el código y `order-2` lo lleva a su sitio. ── */}
+                <section className="order-2 flex min-h-0 flex-col gap-4 overflow-y-auto px-6 pt-2 pb-6 lg:pt-6 lg:pl-3">
 
                   <DondeVa
                     fija={Boolean(fija)}
@@ -569,7 +544,7 @@ export function VentanaDeEntreno({
                   ) : null}
 
                   {guardado.calentamiento.length > 0 || guardado.vuelta.length > 0 ? (
-                    <fieldset className="flex flex-col gap-1.5 rounded-xl border px-3 py-2.5">
+                    <fieldset className="flex flex-col gap-1.5 rounded-xl bg-card px-4 py-3 shadow-tarjeta">
                       <legend className="px-1 text-sm font-medium">Piezas de N{nivel}</legend>
                       <p className="text-xs leading-snug text-muted-foreground">
                         Sustituyen las que tiene este nivel, para todos sus atletas. Si ya tienes una igual, se usa esa.
@@ -592,10 +567,83 @@ export function VentanaDeEntreno({
                       ) : null}
                     </fieldset>
                   ) : null}
+
+                  {guardado.principal && zona && objetivo ? (
+                    <div className="flex flex-col gap-2.5 rounded-xl bg-card p-4 shadow-tarjeta">
+                      {nivelLleno ? (
+                        <ElegirQueSustituir
+                          lleno={nivelLleno}
+                          disabled={guardando}
+                          onElegir={(e) => void guardar(e)}
+                        />
+                      ) : (
+                        <ElegirDestino
+                          nivel={nivel}
+                          peldanos={peldanos}
+                          cuantos={delNivel ? peldanos.length : null}
+                          candidato={candidatoASustituir}
+                          destino={destino}
+                          lleno={lleno}
+                          siguiente={siguiente}
+                          enElCalendario={impacto?.enElCalendario ?? null}
+                          onDestino={setDestinoElegido}
+                        />
+                      )}
+                    </div>
+                  ) : null}
                 </section>
 
-                {/* ── DERECHA: cómo lo he leído y qué peldaño ── */}
-                <div className="flex min-h-0 flex-col bg-muted/30">
+                {/* ── IZQUIERDA (a una columna, arriba): el texto y cómo lo he
+                    leído («Lo leo así»). ── */}
+                <div className="order-1 flex min-h-0 flex-col gap-4 overflow-y-auto px-6 pt-6 pb-2 lg:pr-3 lg:pb-6">
+                  {peticion.nota ? (
+                    <p className="rounded-lg border bg-muted/30 px-3 py-2 text-sm leading-snug text-muted-foreground">
+                      {peticion.nota}
+                    </p>
+                  ) : null}
+                  <label htmlFor="ventana-entreno-texto" className="px-4 text-[13px] text-texto-terciario">
+                    Escríbelo como siempre, pégalo o díctalo
+                  </label>
+                  <Textarea
+                    id="ventana-entreno-texto"
+                    value={texto}
+                    onChange={(e) => {
+                      setTexto(e.target.value);
+                      if (origen === "ia" || origen === "propuesta" || origen === "maquina" || origen === "copiloto")
+                        setOrigen("escrito");
+                    }}
+                    onPaste={() => setOrigen("pegado")}
+                    rows={6}
+                    placeholder={'Ej.: 400 suave + 6x200/20" Z2 + 200 suave'}
+                    className="min-h-40 resize-none rounded-xl border-0 bg-card px-4 py-3 font-mono text-[18px] leading-[1.6] shadow-tarjeta"
+                  />
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="contents [&_button]:min-h-11 [&_button]:min-w-11">
+                      <VoiceButton
+                        variant="inline"
+                        onTranscript={(t) => {
+                          setTexto((prev) => (prev.trim() ? `${prev.trim()}\n${t}` : t));
+                          setOrigen("dictado");
+                        }}
+                      />
+                    </span>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      className="min-h-11 rounded-full bg-acento-tinte px-3.5 text-[15px] font-medium text-[#08524d] hover:bg-acento-tinte/80 dark:text-acento"
+                      onClick={() => void pegar()}
+                    >
+                      <ClipboardPaste className="size-4" aria-hidden />
+                      Pegar
+                    </Button>
+                  </div>
+                  {prosaDeLaIA ? (
+                    <p className="text-sm leading-snug text-muted-foreground">
+                      La IA ha dejado fuera de la notación: «{prosaDeLaIA}»
+                    </p>
+                  ) : null}
+
+
                   {lectura.estado === "varios" ? (
                     <VariosEntrenos
                       texto={texto}
@@ -624,35 +672,12 @@ export function VentanaDeEntreno({
                     />
                   )}
 
-                  {guardado.principal && zona && objetivo ? (
-                    <div className="mt-auto flex flex-col gap-2.5 border-t px-5 py-4">
-                      {nivelLleno ? (
-                        <ElegirQueSustituir
-                          lleno={nivelLleno}
-                          disabled={guardando}
-                          onElegir={(e) => void guardar(e)}
-                        />
-                      ) : (
-                        <ElegirDestino
-                          nivel={nivel}
-                          peldanos={peldanos}
-                          cuantos={delNivel ? peldanos.length : null}
-                          candidato={candidatoASustituir}
-                          destino={destino}
-                          lleno={lleno}
-                          siguiente={siguiente}
-                          enElCalendario={impacto?.enElCalendario ?? null}
-                          onDestino={setDestinoElegido}
-                        />
-                      )}
-                    </div>
-                  ) : null}
                 </div>
               </div>
             )}
 
             {!ofrecerBajar && pestana === "escribir" ? (
-              <footer className="flex flex-wrap items-center justify-end gap-2.5 border-t px-6 py-3.5">
+              <footer className="flex min-h-14 shrink-0 flex-wrap items-center justify-end gap-2.5 border-t bg-card/70 px-6 py-2.5">
                 <p className="mr-auto text-sm text-muted-foreground" aria-live="polite">
                   {motivos.length > 0
                     ? motivos.join(" ")
@@ -674,18 +699,7 @@ export function VentanaDeEntreno({
                     Descartar
                   </Button>
                 ) : null}
-                <Button type="button" variant="ghost" className="min-h-11" onClick={pedirCerrar} disabled={guardando}>
-                  Cancelar
-                </Button>
-                <Button
-                  type="button"
-                  className="min-h-11 px-5"
-                  onClick={() => void guardar()}
-                  disabled={!puedeGuardar}
-                >
-                  {guardando ? <Loader2 className="size-4 animate-spin" aria-hidden /> : null}
-                  {guardando ? "Guardando…" : "Guardar"}
-                </Button>
+                {/* Cancelar y Guardar van ARRIBA, en la cabecera de la hoja (iOS). */}
               </footer>
             ) : null}
         </DialogContent>
@@ -771,8 +785,8 @@ function DondeVa({
   onNivel: (n: number) => void;
 }) {
   return (
-    <div className="flex flex-col gap-2.5">
-      <span className="text-sm font-medium text-muted-foreground">
+    <div className="flex flex-col gap-2.5 rounded-xl bg-card p-4 shadow-tarjeta">
+      <span className="text-[13px] text-texto-terciario">
         Dónde va{" "}
         {!fija && zonaDeducida ? (
           <span className="font-normal">· deducido del texto, cámbialo si no es</span>
