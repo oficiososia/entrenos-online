@@ -4,6 +4,24 @@
 
 begin;
 
+-- Super admin (sección 3b y 9 de la migración): primero sus políticas, luego sus funciones y su tabla.
+do $$
+declare r record;
+begin
+  for r in select schemaname, tablename from pg_policies where policyname = 'super_admin_todo' loop
+    execute format('drop policy %I on %I.%I', 'super_admin_todo', r.schemaname, r.tablename);
+  end loop;
+end $$;
+drop function if exists public.fn_club_crear(text, text, text);
+drop function if exists public.fn_club_editar(uuid, text, text, text);
+drop function if exists public.fn_club_poner_miembro(uuid, uuid, text);
+drop function if exists public.fn_club_quitar_miembro(uuid);
+drop function if exists public.fn_establecer_super_admin(uuid, boolean, text);
+drop table if exists public.super_admins;
+drop function if exists private.fn_super_admins_al_menos_uno();
+drop function if exists public.fn_es_super_admin();
+
+
 -- Funciones centrales: su texto de antes.
 
 create or replace function public.fn_athlete_managed_by_coach(p_athlete_id uuid)

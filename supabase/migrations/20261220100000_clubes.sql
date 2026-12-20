@@ -9,14 +9,25 @@
 --   2. `athletes.club_id` y `athlete_groups.club_id`, DERIVADOS del club de su
 --      `coach_id` (disparadores). Nullable: un atleta sin entrenador tiene
 --      `coach_id` = él mismo y no es de ningún club.
---   3. Relleno: un club por cada perfil coach/admin/prueba, él como responsable.
---      Un entrenador nuevo recibe su club al dar de alta su primer atleta o grupo.
+--   3. Relleno (20-dic): UN club, «Tritones Rioja» (slug y marca `tritones-rioja`),
+--      con todos los perfiles coach/admin/prueba; responsable 9388b85d…, el
+--      resto `entrenador`. Un entrenador nuevo entra en el club que ya existe al
+--      dar de alta su primer atleta o grupo (solo si no hay ninguno se le crea uno).
 --   4. Acceso: el entrenador sigue viendo LO SUYO (coach_id); el responsable de
 --      un club ve y escribe además todo lo de los atletas y grupos del club.
 --      Se ensanchan las funciones centrales y las 18 políticas que comparaban
 --      `a.coach_id = auth.uid()` a mano.
 --   5. Chats (entrenador↔atleta, carrera, grupo y adjuntos del chat): se quedan
 --      SOLO del entrenador del atleta. El responsable no los lee.
+--   6. Super admin (añadido el 20-dic, mismo modelo que admin-casatomas): tabla
+--      `super_admins`, alta y baja solo desde el servidor (service_role) y
+--      siempre al menos uno. Ve y escribe TODO, chats incluidos: una política
+--      `super_admin_todo` en cada tabla de public con RLS y en storage.objects,
+--      y las funciones centrales le dicen que sí. Crea clubes y nombra
+--      responsables con fn_club_crear / fn_club_editar / fn_club_poner_miembro /
+--      fn_club_quitar_miembro. El primero es 9388b85d… (se nombra aquí mismo).
+--      OJO: una tabla nueva NO la hereda: su migración debe crear su
+--      `super_admin_todo` (o repetir el bucle de la sección 9).
 --
 -- Decisiones (19/20-dic): el responsable también escribe; un entrenador solo
 -- está en un club; la biblioteca sigue global; las altas, el formulario
@@ -64,22 +75,24 @@ create index athletes_club_idx on public.athletes (club_id) where club_id is not
 create index athlete_groups_club_idx on public.athlete_groups (club_id) where club_id is not null;
 
 -- 2 · Relleno -----------------------------------------------------------------
+-- UN solo club (decisión del 20-dic): «Tritones Rioja», marca del kit
+-- `tritones-rioja` de entrenos-atleta/marcas. Todo lo que hay entra en él.
+-- Responsable: la cuenta del dueño (9388b85d…, también super admin, sección 3b);
+-- el resto de perfiles de entrenador entran como `entrenador`. Nombre, slug y
+-- marca se cambian luego desde el super admin (fn_club_editar).
 
-with entrenadores as (
-  select p.id, coalesce(nullif(btrim(p.display_name), ''), 'Club') as nombre
-    from public.profiles p
-   where p.role in ('coach', 'admin', 'prueba')
-     and not exists (select 1 from public.club_miembros m where m.user_id = p.id)
-), nuevos as (
-  insert into public.clubs (slug, nombre)
-  select 'club-' || replace(e.id::text, '-', ''), left(e.nombre, 80)
-    from entrenadores e
-  returning id, slug
-)
+insert into public.clubs (slug, nombre, marca)
+values ('tritones-rioja', 'Tritones Rioja', 'tritones-rioja')
+on conflict (slug) do nothing;
+
 insert into public.club_miembros (club_id, user_id, rol)
-select n.id, e.id, 'responsable'
-  from nuevos n
-  join entrenadores e on n.slug = 'club-' || replace(e.id::text, '-', '');
+select c.id, p.id,
+       case when p.id = '9388b85d-83e4-49c9-8627-af64c789cb37'::uuid then 'responsable' else 'entrenador' end
+  from public.profiles p
+  cross join public.clubs c
+ where c.slug = 'tritones-rioja'
+   and p.role in ('coach', 'admin', 'prueba')
+   and not exists (select 1 from public.club_miembros m where m.user_id = p.id);
 
 update public.athletes a
    set club_id = m.club_id
@@ -93,8 +106,9 @@ update public.athlete_groups g
 
 -- 3 · El club de un entrenador (y los disparadores que lo mantienen) ----------
 
--- El club de `p_coach`. Si no tiene y su perfil es de entrenador, y se pide,
--- le crea el suyo propio con él de responsable.
+-- El club de `p_coach`. Si no tiene, su perfil es de entrenador y se pide, lo
+-- mete como `entrenador` en el club que ya existe (el más antiguo: hoy, el único).
+-- Solo si aún no hay ningún club le crea uno propio con él de responsable.
 create or replace function private.fn_club_de_entrenador(p_coach uuid, p_crear boolean)
 returns uuid
 language plpgsql
@@ -115,6 +129,15 @@ begin
    where p.id = p_coach and p.role in ('coach', 'admin', 'prueba');
   if not found then
     return null;
+  end if;
+
+  select c.id into v_club from public.clubs c order by c.created_at, c.id limit 1;
+  if v_club is not null then
+    insert into public.club_miembros (club_id, user_id, rol)
+    values (v_club, p_coach, 'entrenador')
+    on conflict do nothing;
+    select m.club_id into v_club from public.club_miembros m where m.user_id = p_coach;
+    return v_club;
   end if;
 
   insert into public.clubs (slug, nombre)
@@ -199,6 +222,93 @@ create trigger club_miembros_sincronizar
   after insert or update or delete on public.club_miembros
   for each row execute function private.fn_club_miembros_sincronizar();
 
+-- 3b · Super admin ----------------------------------------------------------
+-- Como en admin-casatomas: quién es super admin lo dice esta tabla, que solo
+-- se escribe desde el servidor. Desde la app nadie se nombra a sí mismo.
+
+create table public.super_admins (
+  user_id uuid primary key references public.profiles(id) on delete cascade,
+  nota text,
+  created_at timestamptz not null default now()
+);
+
+alter table public.super_admins enable row level security;
+revoke all on public.super_admins from anon;
+revoke insert, update, delete, truncate on public.super_admins from authenticated;
+grant select on public.super_admins to authenticated;
+grant all on public.super_admins to service_role;
+
+-- El primero (decisión del 20-dic): la cuenta del dueño. Solo si su perfil existe
+-- (en una base vacía o de pruebas no hay nadie a quien nombrar).
+insert into public.super_admins (user_id, nota)
+select p.id, 'Dueño (20-dic-2026)'
+  from public.profiles p
+ where p.id = '9388b85d-83e4-49c9-8627-af64c789cb37'::uuid
+on conflict (user_id) do nothing;
+
+create or replace function public.fn_es_super_admin()
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (select 1 from public.super_admins s where s.user_id = (select auth.uid()));
+$$;
+revoke all on function public.fn_es_super_admin() from public, anon;
+grant execute on function public.fn_es_super_admin() to authenticated, service_role;
+
+-- Cada uno ve si él lo es; el super admin ve la lista entera.
+create policy super_admins_select on public.super_admins
+  for select to authenticated
+  using (user_id = (select auth.uid()) or (select public.fn_es_super_admin()));
+
+-- Siempre queda al menos uno (como superadmin_minimo_uno de Casa Tomas).
+create or replace function private.fn_super_admins_al_menos_uno()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if tg_op = 'TRUNCATE' or not exists (select 1 from public.super_admins) then
+    raise exception 'Debe quedar al menos un super admin' using errcode = '23514',
+      hint = 'Nombra a otro super admin antes de quitar el último.';
+  end if;
+  return null;
+end;
+$$;
+revoke all on function private.fn_super_admins_al_menos_uno() from public, anon, authenticated;
+
+create trigger super_admins_al_menos_uno
+  after delete or update of user_id on public.super_admins
+  for each statement execute function private.fn_super_admins_al_menos_uno();
+create trigger super_admins_sin_truncate
+  before truncate on public.super_admins
+  for each statement execute function private.fn_super_admins_al_menos_uno();
+
+-- Alta y baja: SOLO service_role (SQL Editor o servidor), nunca la app.
+create or replace function public.fn_establecer_super_admin(p_user_id uuid, p_si boolean, p_nota text default null)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if p_user_id is null or p_si is null then
+    raise exception 'Datos no válidos' using errcode = '22023';
+  end if;
+  if p_si then
+    insert into public.super_admins (user_id, nota) values (p_user_id, p_nota)
+    on conflict (user_id) do update set nota = coalesce(excluded.nota, public.super_admins.nota);
+  else
+    delete from public.super_admins where user_id = p_user_id;
+  end if;
+end;
+$$;
+revoke all on function public.fn_establecer_super_admin(uuid, boolean, text) from public, anon, authenticated;
+grant execute on function public.fn_establecer_super_admin(uuid, boolean, text) to service_role;
+
 -- 4 · Funciones de acceso -----------------------------------------------------
 
 -- Los clubes de los que soy miembro (cualquier rol) y los que llevo.
@@ -276,7 +386,7 @@ grant execute on function public.fn_atleta_propio(uuid) to authenticated, servic
 grant execute on function public.fn_mis_grupos_propios_ids() to authenticated, service_role;
 grant execute on function public.fn_mis_atletas_propios_ids() to authenticated, service_role;
 
--- Las centrales, ensanchadas: lo mío O lo del club que llevo. Mismas firmas,
+-- Las centrales, ensanchadas: lo mío O lo del club que llevo (o todo, si soy super admin). Mismas firmas,
 -- mismos permisos (create or replace los conserva).
 create or replace function public.fn_athlete_managed_by_coach(p_athlete_id uuid)
 returns boolean language sql stable security definer set search_path = public as $$
@@ -285,7 +395,8 @@ returns boolean language sql stable security definer set search_path = public as
     from athletes a
     where a.id = p_athlete_id
       and (
-        a.coach_id = (select auth.uid())
+        (select public.fn_es_super_admin())
+        or a.coach_id = (select auth.uid())
         or exists (select 1 from club_miembros m
                     where m.club_id = a.club_id and m.user_id = (select auth.uid())
                       and m.rol = 'responsable')
@@ -302,7 +413,8 @@ set search_path = public
 as $$
   select coalesce(array_agg(a.id), '{}'::uuid[])
     from athletes a
-   where a.coach_id = (select auth.uid())
+   where (select public.fn_es_super_admin())
+      or a.coach_id = (select auth.uid())
       or a.club_id in (select m.club_id from club_miembros m
                         where m.user_id = (select auth.uid()) and m.rol = 'responsable');
 $$;
@@ -316,7 +428,8 @@ set search_path = public
 as $$
   select coalesce(array_agg(g.id), '{}'::uuid[])
     from athlete_groups g
-   where g.coach_id = (select auth.uid())
+   where (select public.fn_es_super_admin())
+      or g.coach_id = (select auth.uid())
       or g.club_id in (select m.club_id from club_miembros m
                         where m.user_id = (select auth.uid()) and m.rol = 'responsable');
 $$;
@@ -332,7 +445,8 @@ as $$
     select 1 from public.athlete_groups g
      where g.id = p_group_id
        and (
-         g.coach_id = auth.uid()
+         (select public.fn_es_super_admin())
+         or g.coach_id = auth.uid()
          or exists (select 1 from public.club_miembros m
                      where m.club_id = g.club_id and m.user_id = auth.uid()
                        and m.rol = 'responsable')
@@ -353,7 +467,8 @@ as $function$
       left join athlete_groups g on g.id = p.group_id
     where p.id = p_periodization_id
       and (
-        a.coach_id = (select auth.uid()) or g.coach_id = (select auth.uid())
+        (select public.fn_es_super_admin())
+        or a.coach_id = (select auth.uid()) or g.coach_id = (select auth.uid())
         or exists (select 1 from club_miembros m
                     where m.club_id in (a.club_id, g.club_id)
                       and m.user_id = (select auth.uid()) and m.rol = 'responsable')
@@ -375,7 +490,8 @@ as $function$
       left join athlete_groups g on g.id = p.group_id
     where meso.id = p_meso_id
       and (
-        a.coach_id = (select auth.uid()) or g.coach_id = (select auth.uid())
+        (select public.fn_es_super_admin())
+        or a.coach_id = (select auth.uid()) or g.coach_id = (select auth.uid())
         or exists (select 1 from club_miembros m
                     where m.club_id in (a.club_id, g.club_id)
                       and m.user_id = (select auth.uid()) and m.rol = 'responsable')
@@ -398,7 +514,8 @@ as $function$
       left join athlete_groups g on g.id = p.group_id
     where mc.id = p_mc_id
       and (
-        a.coach_id = (select auth.uid()) or g.coach_id = (select auth.uid())
+        (select public.fn_es_super_admin())
+        or a.coach_id = (select auth.uid()) or g.coach_id = (select auth.uid())
         or exists (select 1 from club_miembros m
                     where m.club_id in (a.club_id, g.club_id)
                       and m.user_id = (select auth.uid()) and m.rol = 'responsable')
@@ -417,7 +534,8 @@ returns boolean language sql stable security definer set search_path = public as
       join athletes a on a.id = p.athlete_id
     where wa.id = p_assignment_id
       and (
-        a.coach_id = (select auth.uid())
+        (select public.fn_es_super_admin())
+        or a.coach_id = (select auth.uid())
         or exists (select 1 from club_miembros m
                     where m.club_id = a.club_id and m.user_id = (select auth.uid())
                       and m.rol = 'responsable')
@@ -695,5 +813,111 @@ create policy "chat_adjuntos_delete" on storage.objects
       or public.fn_atleta_propio(public.fn_chat_path_athlete(name))
     )
   );
+
+-- 9 · Super admin: todo, chats incluidos --------------------------------------
+-- Una política permisiva más en cada tabla de public con RLS (se suma con OR a
+-- las que ya hay) y en storage.objects. super_admins queda fuera: se escribe
+-- solo con fn_establecer_super_admin. Donde el rol authenticated no tiene
+-- permiso de escritura (clubs, club_miembros) la política no lo da: para eso
+-- están las funciones de abajo.
+do $$
+declare t text;
+begin
+  for t in
+    select c.relname from pg_class c join pg_namespace n on n.oid = c.relnamespace
+     where n.nspname = 'public' and c.relkind in ('r', 'p') and c.relrowsecurity
+       and c.relname <> 'super_admins'
+  loop
+    execute format(
+      'create policy super_admin_todo on public.%I for all to authenticated using ((select public.fn_es_super_admin())) with check ((select public.fn_es_super_admin()))',
+      t);
+  end loop;
+end $$;
+
+create policy super_admin_todo on storage.objects
+  for all to authenticated
+  using ((select public.fn_es_super_admin()))
+  with check ((select public.fn_es_super_admin()));
+
+-- Gestión de clubes desde la app, solo para el super admin.
+create or replace function public.fn_club_crear(p_slug text, p_nombre text, p_marca text default 'nexo')
+returns uuid
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare v_id uuid;
+begin
+  if not public.fn_es_super_admin() then
+    raise exception 'Solo el super admin crea clubes' using errcode = '42501';
+  end if;
+  insert into public.clubs (slug, nombre, marca) values (p_slug, p_nombre, coalesce(p_marca, 'nexo'))
+  returning id into v_id;
+  return v_id;
+end;
+$$;
+
+-- Cambia nombre, slug o marca de un club (null = lo deja como está). Las
+-- escrituras directas en `clubs` no están permitidas a la app: para eso está esta.
+create or replace function public.fn_club_editar(p_club_id uuid, p_slug text default null, p_nombre text default null, p_marca text default null)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if not public.fn_es_super_admin() then
+    raise exception 'Solo el super admin edita clubes' using errcode = '42501';
+  end if;
+  update public.clubs
+     set slug = coalesce(p_slug, slug),
+         nombre = coalesce(p_nombre, nombre),
+         marca = coalesce(p_marca, marca)
+   where id = p_club_id;
+  if not found then
+    raise exception 'No existe ese club' using errcode = 'P0002';
+  end if;
+end;
+$$;
+
+-- Pone a un entrenador en un club con un rol (si ya estaba en otro, lo mueve:
+-- un entrenador, un club). Sus atletas y grupos le siguen por el disparador.
+create or replace function public.fn_club_poner_miembro(p_club_id uuid, p_user_id uuid, p_rol text)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if not public.fn_es_super_admin() then
+    raise exception 'Solo el super admin gestiona miembros' using errcode = '42501';
+  end if;
+  insert into public.club_miembros (club_id, user_id, rol) values (p_club_id, p_user_id, p_rol)
+  on conflict (user_id) do update set club_id = excluded.club_id, rol = excluded.rol;
+end;
+$$;
+
+create or replace function public.fn_club_quitar_miembro(p_user_id uuid)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if not public.fn_es_super_admin() then
+    raise exception 'Solo el super admin gestiona miembros' using errcode = '42501';
+  end if;
+  delete from public.club_miembros where user_id = p_user_id;
+end;
+$$;
+
+revoke all on function public.fn_club_crear(text, text, text) from public, anon;
+revoke all on function public.fn_club_editar(uuid, text, text, text) from public, anon;
+grant execute on function public.fn_club_editar(uuid, text, text, text) to authenticated, service_role;
+revoke all on function public.fn_club_poner_miembro(uuid, uuid, text) from public, anon;
+revoke all on function public.fn_club_quitar_miembro(uuid) from public, anon;
+grant execute on function public.fn_club_crear(text, text, text) to authenticated, service_role;
+grant execute on function public.fn_club_poner_miembro(uuid, uuid, text) to authenticated, service_role;
+grant execute on function public.fn_club_quitar_miembro(uuid) to authenticated, service_role;
 
 commit;

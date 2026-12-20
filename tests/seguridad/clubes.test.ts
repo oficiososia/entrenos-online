@@ -1,6 +1,6 @@
 // @vitest-environment node
 /**
- * CLUBES · fase 1 (20-dic-2026). Batería de la migración 20261220100000_clubes.sql.
+ * CLUBES · fase 1 y super admin (20-dic-2026). Batería de la migración 20261220100000_clubes.sql.
  * Todo en PGlite, en proceso: no toca producción.
  *
  *   npx vitest run --config tests/seguridad/vitest.config.ts tests/seguridad/clubes.test.ts
@@ -26,10 +26,12 @@ const ANTES = REVERTIR.slice(
 );
 
 const u = (n: number) => `00000000-0000-0000-0000-${String(n).padStart(12, "0")}`;
-const RESP = u(11); // responsable del club Tritones (al moverlo)
+const DUENO = "9388b85d-83e4-49c9-8627-af64c789cb37"; // la cuenta del dueño: responsable y primer super admin
+const RESP = u(11); // entrenador de Tritones al que se hace responsable
 const ENTR = u(12); // entrenador del club Tritones
-const OTRO = u(13); // entrenador de otro club
-const NUEVO = u(14); // entrenador sin club ni atletas
+const OTRO = u(13); // entrenador que se pasa a otro club
+const NUEVO = u(14); // entrenador sin atletas
+const SUPER = u(15); // super admin (perfil sin rol de entrenador)
 const ATL_R_U = u(21);
 const ATL_E_U = u(22);
 const ATL_O_U = u(23);
@@ -42,7 +44,8 @@ const G_R = u(201);
 const G_E = u(202);
 const G_O = u(203);
 const P = (n: number) => u(300 + n); // periodizaciones por atleta (1=R, 2=E, 3=O)
-const TRITONES = u(900);
+let TRITONES = ""; // lo crea la migración
+const OTRO_CLUB = u(901);
 const SERVICE = "service";
 
 const ESQUEMA = `
@@ -139,7 +142,7 @@ create policy cam_athlete_read on public.coach_athlete_messages for select to au
 
 const DATOS = `
 insert into public.profiles values
-  ('${RESP}', 'coach', 'Responsable'), ('${ENTR}', 'coach', 'Entrenadora'), ('${OTRO}', 'coach', 'Otro club'),
+  ('${DUENO}', 'coach', 'Dueño'), ('${RESP}', 'coach', 'Responsable'), ('${ENTR}', 'coach', 'Entrenadora'), ('${OTRO}', 'coach', 'Otro club'),
   ('${NUEVO}', 'prueba', 'Nuevo'), ('${ATL_R_U}', 'athlete', null), ('${ATL_E_U}', 'athlete', null),
   ('${ATL_O_U}', 'athlete', null), ('${SUELTO}', 'athlete', null);
 insert into public.athletes (id, coach_id, user_id, nombre) values
@@ -198,10 +201,11 @@ async function ids(p: Quien, sql: string): Promise<string[]> {
 const atletas = (p: Quien) => ids(p, `select id from public.athletes`);
 const umbrales = (p: Quien) => ids(p, `select athlete_id as id from public.athlete_thresholds`);
 
-async function moverATritones() {
-  await admin(`insert into public.clubs (id, slug, nombre, marca) values ('${TRITONES}', 'tritones-rioja', 'Tritones Rioja', 'tritones-rioja')`);
-  await admin(`update public.club_miembros set club_id = '${TRITONES}', rol = 'responsable' where user_id = '${RESP}'`);
-  await admin(`update public.club_miembros set club_id = '${TRITONES}', rol = 'entrenador' where user_id = '${ENTR}'`);
+/** RESP pasa a responsable de Tritones (además del dueño) y OTRO se va a un club suyo. */
+async function repartir() {
+  await admin(`update public.club_miembros set rol = 'responsable' where user_id = '${RESP}'`);
+  await admin(`insert into public.clubs (id, slug, nombre) values ('${OTRO_CLUB}', 'otro-club', 'Otro club')`);
+  await admin(`update public.club_miembros set club_id = '${OTRO_CLUB}', rol = 'responsable' where user_id = '${OTRO}'`);
 }
 
 beforeAll(async () => {
@@ -224,23 +228,30 @@ describe("antes de la migración (las reglas de hoy)", () => {
   });
 });
 
-describe("relleno: un club por entrenador", () => {
+describe("relleno: un solo club, Tritones Rioja", () => {
   beforeAll(async () => {
     await db.exec(PROPUESTA);
+    TRITONES = (await admin<{ id: string }>(`select id from public.clubs where slug = 'tritones-rioja'`))[0]!.id;
   });
 
-  it("cada perfil de entrenador tiene su club y es su responsable", async () => {
+  it("hay un club, Tritones Rioja con su marca, y todos los entrenadores están en él", async () => {
+    const clubes = await admin(`select slug, nombre, marca from public.clubs`);
+    expect(clubes).toEqual([{ slug: "tritones-rioja", nombre: "Tritones Rioja", marca: "tritones-rioja" }]);
     const filas = await admin<{ user_id: string; rol: string }>(
-      `select user_id, rol from public.club_miembros order by user_id`,
+      `select user_id, rol from public.club_miembros where club_id = '${TRITONES}' order by user_id`,
     );
     expect(filas).toEqual([
-      { user_id: RESP, rol: "responsable" },
-      { user_id: ENTR, rol: "responsable" },
-      { user_id: OTRO, rol: "responsable" },
-      { user_id: NUEVO, rol: "responsable" },
+      { user_id: RESP, rol: "entrenador" },
+      { user_id: ENTR, rol: "entrenador" },
+      { user_id: OTRO, rol: "entrenador" },
+      { user_id: NUEVO, rol: "entrenador" },
+      { user_id: DUENO, rol: "responsable" },
     ]);
-    const marcas = await admin<{ marca: string }>(`select distinct marca from public.clubs`);
-    expect(marcas).toEqual([{ marca: "nexo" }]);
+  });
+
+  it("la cuenta del dueño es el primer super admin", async () => {
+    expect(await admin(`select user_id from public.super_admins`)).toEqual([{ user_id: DUENO }]);
+    expect(await q(DUENO, `select public.fn_es_super_admin() as si`)).toEqual([{ si: true }]);
   });
 
   it("atletas y grupos quedan en el club de su entrenador; el atleta suelto, en ninguno", async () => {
@@ -258,25 +269,25 @@ describe("relleno: un club por entrenador", () => {
     expect(grupos).toEqual([]);
   });
 
-  it("con un club por entrenador nada cambia: cada uno sigue viendo solo lo suyo", async () => {
+  it("los entrenadores (no responsables) siguen viendo solo lo suyo", async () => {
     expect(await atletas(RESP)).toEqual([ATL_R]);
     expect(await atletas(ENTR)).toEqual([ATL_E]);
     expect(await umbrales(OTRO)).toEqual([ATL_O]);
   });
 });
 
-describe("un club con dos entrenadores", () => {
+describe("un club con responsable y entrenadores, y otro club aparte", () => {
   beforeAll(async () => {
-    await moverATritones();
+    await repartir();
   });
 
-  it("al mover a los entrenadores, sus atletas y grupos se mueven con ellos", async () => {
-    const filas = await admin<{ id: string; club_id: string }>(
-      `select id, club_id from public.athletes where id in ('${ATL_R}', '${ATL_E}') order by id`,
-    );
-    expect(filas.map((f) => f.club_id)).toEqual([TRITONES, TRITONES]);
-    const g = await admin<{ club_id: string }>(`select club_id from public.athlete_groups where id = '${G_E}'`);
-    expect(g[0]!.club_id).toBe(TRITONES);
+  it("al mover a un entrenador de club, sus atletas y grupos se mueven con él", async () => {
+    const a = await admin<{ club_id: string }>(`select club_id from public.athletes where id = '${ATL_O}'`);
+    expect(a[0]!.club_id).toBe(OTRO_CLUB);
+    const g = await admin<{ club_id: string }>(`select club_id from public.athlete_groups where id = '${G_O}'`);
+    expect(g[0]!.club_id).toBe(OTRO_CLUB);
+    const e = await admin<{ club_id: string }>(`select club_id from public.athlete_groups where id = '${G_E}'`);
+    expect(e[0]!.club_id).toBe(TRITONES);
   });
 
   it("el entrenador ve los suyos y NO los de su compañero de club", async () => {
@@ -345,7 +356,7 @@ describe("un club con dos entrenadores", () => {
 
   it("los miembros ven su club y quién está; nadie escribe en clubes desde la app", async () => {
     expect(await ids(ENTR, `select id from public.clubs`)).toEqual([TRITONES]);
-    expect(await ids(ENTR, `select user_id as id from public.club_miembros`)).toEqual([RESP, ENTR]);
+    expect(await ids(ENTR, `select user_id as id from public.club_miembros`)).toEqual([RESP, ENTR, NUEVO, DUENO].sort());
     expect(await falla(RESP, `insert into public.club_miembros values ('${TRITONES}', '${OTRO}', 'entrenador')`)).toBe(
       "42501",
     );
@@ -372,13 +383,16 @@ describe("club_id lo pone la base, no el cliente", () => {
     expect(await falla(ENTR, `update public.athletes set club_id = '${otroClub}' where id = '${ATL_E}'`)).toBe("42501");
   });
 
-  it("un entrenador sin club recibe el suyo al dar de alta su primer atleta", async () => {
+  it("un entrenador sin club entra en el club que ya existe (no uno suelto) al dar de alta su primer atleta", async () => {
     await admin(`delete from public.club_miembros where user_id = '${NUEVO}'`);
+    const antes = await admin<{ n: number }>(`select count(*)::int as n from public.clubs`);
     await q(NUEVO, `insert into public.athletes (id, coach_id, nombre) values ('${u(140)}', '${NUEVO}', 'primero')`);
     const m = await admin<{ rol: string; club_id: string }>(`select rol, club_id from public.club_miembros where user_id = '${NUEVO}'`);
-    expect(m[0]!.rol).toBe("responsable");
+    expect(m[0]).toEqual({ rol: "entrenador", club_id: TRITONES });
     const a = await admin<{ club_id: string }>(`select club_id from public.athletes where id = '${u(140)}'`);
-    expect(a[0]!.club_id).toBe(m[0]!.club_id);
+    expect(a[0]!.club_id).toBe(TRITONES);
+    const despues = await admin<{ n: number }>(`select count(*)::int as n from public.clubs`);
+    expect(despues[0]!.n).toBe(antes[0]!.n);
   });
 });
 
@@ -401,10 +415,76 @@ describe("reasignar atletas", () => {
 describe("salir del club", () => {
   it("si un entrenador sale del club, el responsable deja de ver sus atletas", async () => {
     await admin(`delete from public.club_miembros where user_id = '${ENTR}'`);
-    expect(await atletas(RESP)).toEqual([ATL_R, u(130)]);
+    expect(await atletas(RESP)).toEqual([ATL_R, u(130), u(140)].sort());
     expect(await atletas(ENTR)).toEqual([ATL_E]);
     const f = await admin<{ club_id: string | null }>(`select club_id from public.athletes where id = '${ATL_E}'`);
     expect(f[0]!.club_id).toBeNull();
+  });
+});
+
+describe("super admin", () => {
+  beforeAll(async () => {
+    await admin(`insert into public.profiles values ('${SUPER}', 'super', 'Super admin')`);
+  });
+
+  it("nadie se hace super admin desde la app; solo el servidor lo nombra", async () => {
+    expect(await falla(SUPER, `insert into public.super_admins (user_id) values ('${SUPER}')`)).toBe("42501");
+    expect(await falla(ENTR, `insert into public.super_admins (user_id) values ('${ENTR}')`)).toBe("42501");
+    expect(await falla(ATL_E_U, `select public.fn_establecer_super_admin('${ATL_E_U}', true)`)).toBe("42501");
+    expect(await falla(RESP, `update public.super_admins set user_id = '${RESP}'`)).toBe("42501");
+    await q(SERVICE, `select public.fn_establecer_super_admin('${SUPER}', true, 'dueño')`);
+    expect(await q(SUPER, `select public.fn_es_super_admin() as si`)).toEqual([{ si: true }]);
+    expect(await q(ENTR, `select public.fn_es_super_admin() as si`)).toEqual([{ si: false }]);
+  });
+
+  it("el super admin ve todos los atletas y clubes, y los entrenadores siguen igual", async () => {
+    const todos = await admin<{ id: string }>(`select id from public.athletes order by id`);
+    expect(await atletas(SUPER)).toEqual(todos.map((r) => r.id).sort());
+    const clubes = await admin<{ id: string }>(`select id from public.clubs`);
+    expect((await ids(SUPER, `select id from public.clubs`)).length).toBe(clubes.length);
+    expect(await atletas(ENTR)).toEqual([ATL_E]);
+    expect(await q(SUPER, `select public.fn_athlete_managed_by_coach('${ATL_O}') as si`)).toEqual([{ si: true }]);
+  });
+
+  it("el super admin escribe en cualquier club", async () => {
+    await q(SUPER, `update public.athlete_thresholds set ftp = 310 where athlete_id = '${ATL_O}'`);
+    const f = await admin<{ ftp: number }>(`select ftp from public.athlete_thresholds where athlete_id = '${ATL_O}'`);
+    expect(f[0]!.ftp).toBe(310);
+  });
+
+  it("el super admin lee los chats de todos", async () => {
+    expect((await q(SUPER, `select * from public.coach_athlete_messages`)).length).toBe(3);
+    expect((await q(SUPER, `select * from public.chat_carrera_mensajes`)).length).toBe(1);
+    expect((await q(SUPER, `select * from public.grupo_chat_mensajes`)).length).toBe(2);
+    expect((await q(SUPER, `select * from storage.objects`)).length).toBe(1);
+  });
+
+  it("crea clubes y nombra responsables; un entrenador no puede", async () => {
+    expect(await falla(ENTR, `select public.fn_club_crear('club-falso', 'Falso')`)).toBe("42501");
+    expect(await falla(RESP, `select public.fn_club_poner_miembro('${TRITONES}', '${OTRO}', 'entrenador')`)).toBe("42501");
+    const r = await q<{ id: string }>(SUPER, `select public.fn_club_crear('club-nuevo', 'Club nuevo') as id`);
+    await q(SUPER, `select public.fn_club_poner_miembro('${r[0]!.id}', '${OTRO}', 'responsable')`);
+    const a = await admin<{ club_id: string }>(`select club_id from public.athletes where id = '${ATL_O}'`);
+    expect(a[0]!.club_id).toBe(r[0]!.id);
+    expect(await atletas(OTRO)).toEqual([ATL_O]);
+  });
+
+  it("edita el nombre, el slug y la marca de un club; nadie más puede", async () => {
+    expect(await falla(RESP, `select public.fn_club_editar('${TRITONES}', null, 'Mío')`)).toBe("42501");
+    expect(await falla(RESP, `update public.clubs set nombre = 'Mío'`)).toBe("42501");
+    await q(SUPER, `select public.fn_club_editar('${TRITONES}', 'nexo-club', 'Nexo Club', 'nexo')`);
+    expect(await admin(`select slug, nombre, marca from public.clubs where id = '${TRITONES}'`)).toEqual([
+      { slug: "nexo-club", nombre: "Nexo Club", marca: "nexo" },
+    ]);
+    await q(SUPER, `select public.fn_club_editar('${TRITONES}', 'tritones-rioja', 'Tritones Rioja', 'tritones-rioja')`);
+    expect(await falla(SUPER, `select public.fn_club_editar('${TRITONES}', 'Mal Slug')`)).toBe("23514");
+  });
+
+  it("no se puede quitar al último super admin", async () => {
+    await q(SERVICE, `select public.fn_establecer_super_admin('${SUPER}', false)`);
+    expect(await falla(SERVICE, `select public.fn_establecer_super_admin('${DUENO}', false)`)).toBe("23514");
+    expect(await q(DUENO, `select public.fn_es_super_admin() as si`)).toEqual([{ si: true }]);
+    await q(SERVICE, `select public.fn_establecer_super_admin('${SUPER}', true)`);
   });
 });
 
@@ -415,16 +495,20 @@ describe("la migración inversa", () => {
 
   it("deja las reglas de antes: cada uno, solo lo suyo", async () => {
     expect(await atletas(RESP)).toEqual([ATL_R, u(130)]);
+    expect(await atletas(DUENO)).toEqual([]);
     expect(await atletas(ENTR)).toEqual([ATL_E]);
     expect(await umbrales(RESP)).toEqual([ATL_R]);
     expect((await q(ENTR, `select * from public.coach_athlete_messages`)).length).toBe(2);
-    const tablas = await admin(`select 1 from pg_tables where tablename in ('clubs', 'club_miembros')`);
+    const tablas = await admin(`select 1 from pg_tables where tablename in ('clubs', 'club_miembros', 'super_admins')`);
     expect(tablas).toEqual([]);
+    expect(await admin(`select 1 from pg_policies where policyname = 'super_admin_todo'`)).toEqual([]);
+    expect((await q(SUPER, `select * from public.coach_athlete_messages`)).length).toBe(0);
   });
 
   it("y la propuesta se puede volver a aplicar encima", async () => {
     await db.exec(PROPUESTA);
     const n = await admin<{ n: number }>(`select count(*)::int as n from public.clubs`);
-    expect(n[0]!.n).toBe(4);
+    expect(n[0]!.n).toBe(1);
+    expect(await admin(`select user_id from public.super_admins`)).toEqual([{ user_id: DUENO }]);
   });
 });
