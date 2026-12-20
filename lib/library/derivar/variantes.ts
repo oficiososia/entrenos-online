@@ -1,0 +1,318 @@
+/**
+ * variantes.ts — LAS CUATRO VARIANTES DE UN PELDAÑO (−vol · −dens · +dens ·
+ * +vol) con reglas fijas, y el validador que las comprueba. Puro: sin BD ni IA.
+ *
+ * PROPUESTA del 20-dic, AÚN NO CABLEADA en la rejilla (la rejilla sigue con
+ * `derivarPeldano`, lib/library/derivar-nivel.ts). Nace de las capturas del
+ * entrenador: allí −dens y +dens cambiaban el volumen (`10x500 → 11x500`,
+ * `9x600`) sin tocar el descanso, dos columnas salían iguales y cada variante
+ * movía una sola pieza. Las reglas que tiene que cumplir:
+ *
+ *  · DENSIDAD = descanso por unidad de trabajo, con el volumen igual (±5 %).
+ *    +dens acorta los descansos en tiempo (`r=` y `R=`) ×0,75; −dens los alarga
+ *    ×1,25. Rejilla de descansos: de 5" por debajo del minuto, de 15" desde el
+ *    minuto; un empate va hacia el valor original (el cambio más prudente).
+ *  · VOLUMEN = metros (o tiempo) de trabajo ±12 %, repartido entre TODAS las
+ *    piezas: repeticiones antes que distancias (`10x500 → 9x500`); la pieza
+ *    sin repeticiones, o cuyas repeticiones no cambian al redondear, cambia
+ *    su distancia, redonda (carrera y bici: 100 m; agua: la piscina, 25 o 50) y
+ *    su descanso en proporción, para que la densidad no cambie. Las vueltas de
+ *    fuera (`2x(…)`) y la `R=` entre series no se tocan.
+ *  · LA ZONA no cambia en ninguna. Las cuatro son distintas entre sí y del
+ *    original; si dos coinciden, la segunda no se ofrece.
+ *
+ * Lo que no sabe hacer (y entonces la columna sale vacía con su porqué): la
+ * densidad de una sesión sin descansos en tiempo (las de salida `C/`) y
+ * pasar de 29 repeticiones.
+ */
+
+import { parseWorkoutDescription } from "@/lib/workouts/parser";
+import {
+  escribirNumero,
+  leerSesion,
+  normalizarTexto,
+  volumenDeTrabajo,
+  type NumeroLeido,
+  type SesionLeida,
+} from "@/lib/workouts/sesion-leida";
+import type { DisciplineCode } from "@/lib/workouts/parser";
+import type { Step, WorkoutStructure } from "@/lib/workouts/structure";
+
+export type ColumnaDeVariante = "menos_vol" | "menos_dens" | "mas_dens" | "mas_vol";
+export const COLUMNAS_DE_VARIANTE: readonly ColumnaDeVariante[] = ["menos_vol", "menos_dens", "mas_dens", "mas_vol"];
+
+export interface ReglasDeVariantes {
+  /** Cuánto sube o baja el volumen. Defecto 0,12. */
+  pasoDeVolumen: number;
+  /** Cuánto se acorta (+dens) o alarga (−dens) el descanso. Defecto 0,25. */
+  pasoDeDescanso: number;
+  /** Lo que se admite que se mueva el volumen en las de densidad. Defecto 0,05. */
+  toleranciaDeVolumen: number;
+  /** Repeticiones máximas (<30 siempre). */
+  repsMaximas: number;
+  /** Piscina, en el agua. Defecto 25. */
+  piscina: 25 | 50;
+}
+
+export const REGLAS_POR_DEFECTO: ReglasDeVariantes = {
+  pasoDeVolumen: 0.12,
+  pasoDeDescanso: 0.25,
+  toleranciaDeVolumen: 0.05,
+  repsMaximas: 29,
+  piscina: 25,
+};
+
+export interface Variante {
+  columna: ColumnaDeVariante;
+  texto: string;
+  volumen: number;
+  unidad: "m" | "s";
+  /** Segundos de descanso por unidad de trabajo (s/m o s/s). */
+  descansoPorUnidad: number;
+}
+
+export type Resultado = { ok: true; variante: Variante } | { ok: false; columna: ColumnaDeVariante; motivo: string };
+
+/* ------------------------------------------------------------------------ */
+/* Medir                                                                      */
+/* ------------------------------------------------------------------------ */
+
+export interface Medida {
+  volumen: number;
+  unidad: "m" | "s";
+  /** Segundos de descanso (todas las repeticiones incluidas). */
+  descanso: number;
+  /** Zonas de las piezas de trabajo, en orden. */
+  zonas: string[];
+  /** Distancias de trabajo (una por pieza). */
+  distancias: number[];
+  reps: number;
+}
+
+export function medir(structure: WorkoutStructure, zonaDeCelda: string | null): Medida {
+  const { volumen, unidad } = volumenDeTrabajo(structure, zonaDeCelda);
+  let descanso = 0;
+  let reps = 0;
+  const zonas: string[] = [];
+  const distancias: number[] = [];
+  const visitar = (steps: readonly Step[], mult: number) => {
+    for (const s of steps) {
+      if (s.type === "repeat") {
+        visitar(s.children ?? [], mult * (s.reps ?? 1));
+        continue;
+      }
+      if (s.type === "rest") {
+        descanso += (s.duration_s ?? 0) * mult;
+        continue;
+      }
+      if (s.type === "interval" || s.type === "ramp") {
+        reps += mult;
+        zonas.push(String(s.target?.zone ?? ""));
+        if (s.distance_m !== undefined) distancias.push(s.distance_m);
+      }
+    }
+  };
+  visitar(structure.steps, 1);
+  return { volumen, unidad, descanso, zonas, distancias, reps };
+}
+
+/* ------------------------------------------------------------------------ */
+/* Redondear                                                                  */
+/* ------------------------------------------------------------------------ */
+
+/** La rejilla de descansos: 5" por debajo del minuto, 15" desde el minuto. */
+export function descansoRedondo(segundos: number, original: number): number {
+  const g = segundos < 60 ? 5 : 15;
+  const abajo = Math.floor(segundos / g) * g;
+  const arriba = Math.ceil(segundos / g) * g;
+  let v: number;
+  if (abajo === arriba) v = abajo;
+  else if (segundos - abajo < arriba - segundos) v = abajo;
+  else if (arriba - segundos < segundos - abajo) v = arriba;
+  else v = Math.abs(abajo - original) < Math.abs(arriba - original) ? abajo : arriba; // empate: hacia el original
+  // Siempre se mueve en el sentido pedido.
+  if (v === original) v = segundos < original ? original - g : original + g;
+  return Math.max(5, v);
+}
+
+function granoDeDistancia(disciplina: DisciplineCode, reglas: ReglasDeVariantes): number {
+  return disciplina === "natacion" ? reglas.piscina : 100;
+}
+
+function granoDeTiempo(segundos: number): number {
+  if (segundos < 120) return 15;
+  if (segundos < 600) return 30;
+  return 60;
+}
+
+function dosisRedonda(valor: number, original: number, unidad: "m" | "s", grano: number): number {
+  const g = unidad === "m" ? grano : granoDeTiempo(original);
+  let v = Math.round(valor / g) * g;
+  if (v === original) v = valor < original ? original - g : original + g;
+  return Math.max(g, v);
+}
+
+/* ------------------------------------------------------------------------ */
+/* Reescribir                                                                 */
+/* ------------------------------------------------------------------------ */
+
+function reescribirTexto(s: SesionLeida, cambios: ReadonlyMap<NumeroLeido, number>): string | null {
+  const subs: Array<{ inicio: number; fin: number; nuevo: string }> = [];
+  for (const [n, valor] of cambios) {
+    if (valor === n.valor) continue;
+    const nuevo = escribirNumero(n, valor, s.texto);
+    if (nuevo === null) return null;
+    subs.push({ inicio: n.inicio, fin: n.fin, nuevo });
+  }
+  if (subs.length === 0) return null;
+  subs.sort((a, b) => b.inicio - a.inicio);
+  let t = s.texto;
+  for (const x of subs) t = t.slice(0, x.inicio) + x.nuevo + t.slice(x.fin);
+  return t;
+}
+
+/** Los descansos en tiempo (las `r=` de cada pieza y la `R=` entre series). */
+function descansosEnTiempo(s: SesionLeida): NumeroLeido[] {
+  return s.numeros.filter((n) => (n.rol === "recuperacion" || n.rol === "entre_series") && n.campo === "duration_s");
+}
+
+function proponerDensidad(s: SesionLeida, sentido: 1 | -1, reglas: ReglasDeVariantes): string | null {
+  // sentido +1 = +dens (menos descanso), −1 = −dens (más descanso).
+  const factor = sentido > 0 ? 1 - reglas.pasoDeDescanso : 1 + reglas.pasoDeDescanso;
+  const cambios = new Map<NumeroLeido, number>();
+  for (const n of descansosEnTiempo(s)) cambios.set(n, descansoRedondo(n.valor * factor, n.valor));
+  return reescribirTexto(s, cambios);
+}
+
+function proponerVolumen(s: SesionLeida, sentido: 1 | -1, reglas: ReglasDeVariantes): string | null {
+  const f = 1 + sentido * reglas.pasoDeVolumen;
+  const grano = granoDeDistancia(s.disciplina, reglas);
+  const cambios = new Map<NumeroLeido, number>();
+  for (const p of s.piezas) {
+    if (!p.trabajo) continue;
+    if (p.reps && p.repsValor > 1) {
+      const n = Math.round(p.repsValor * f);
+      // Solo si el salto queda en la banda (5 de 6 repeticiones sería −17 %).
+      if (n !== p.repsValor && n >= 1 && Math.abs(n / p.repsValor - 1) <= 0.16) {
+        cambios.set(p.reps, n);
+        continue; // repeticiones antes que distancias; el descanso por repetición no cambia
+      }
+    }
+    if (!p.dosis) continue;
+    const d = dosisRedonda(p.valor * f, p.valor, p.unidad, grano);
+    cambios.set(p.dosis, d);
+    // La densidad igual: su descanso, en proporción a su pieza.
+    const r = p.recuperacion;
+    if (r && !r.fijo && r.campo === "duration_s" && !cambios.has(r)) {
+      cambios.set(r, descansoRedondo((r.valor * d) / p.valor, r.valor));
+    }
+  }
+  return reescribirTexto(s, cambios);
+}
+
+/* ------------------------------------------------------------------------ */
+/* Validar                                                                    */
+/* ------------------------------------------------------------------------ */
+
+export interface Comprobacion {
+  ok: boolean;
+  motivos: string[];
+  medida: Medida | null;
+}
+
+const pct = (x: number) => `${Math.round(x * 1000) / 10} %`;
+
+/** ¿Cumple `texto` las reglas de su columna respecto al original? */
+export function validarVariante(
+  original: string,
+  texto: string,
+  columna: ColumnaDeVariante,
+  disciplina: DisciplineCode,
+  zonaDeCelda: string,
+  reglas: ReglasDeVariantes = REGLAS_POR_DEFECTO,
+): Comprobacion {
+  const motivos: string[] = [];
+  const po = parseWorkoutDescription(original, disciplina);
+  const pv = parseWorkoutDescription(texto, disciplina);
+  if (!po.structure || !pv.structure || pv.status === "unparsed") return { ok: false, motivos: ["no se lee"], medida: null };
+  const a = medir(po.structure, zonaDeCelda);
+  const b = medir(pv.structure, zonaDeCelda);
+  if (a.unidad !== b.unidad) motivos.push("cambia la unidad");
+  if (a.zonas.join(",") !== b.zonas.join(",")) motivos.push("cambia la zona o el número de piezas");
+  if (b.reps > reglas.repsMaximas) motivos.push(`${b.reps} repeticiones`);
+  if (normalizarTexto(original) === normalizarTexto(texto)) motivos.push("es igual que el original");
+  const grano = granoDeDistancia(disciplina, reglas);
+  if (b.distancias.some((d) => d % grano !== 0)) motivos.push(`distancia no múltiplo de ${grano} m`);
+
+  const dV = a.volumen > 0 ? (b.volumen - a.volumen) / a.volumen : 0;
+  const da = a.volumen > 0 ? a.descanso / a.volumen : 0;
+  const db = b.volumen > 0 ? b.descanso / b.volumen : 0;
+  const dD = da > 0 ? (db - da) / da : 0;
+  const esVol = columna === "menos_vol" || columna === "mas_vol";
+  const signo = columna === "menos_vol" || columna === "mas_dens" ? -1 : 1;
+  if (esVol) {
+    if (Math.sign(dV) !== signo || Math.abs(dV) < 0.05 || Math.abs(dV) > 0.16) motivos.push(`volumen ${pct(dV)} (pide ${signo > 0 ? "+" : "−"}5–16 %)`);
+    if (Math.abs(dD) > 0.12) motivos.push(`la densidad cambia ${pct(dD)}`);
+  } else {
+    if (Math.abs(dV) > reglas.toleranciaDeVolumen + 1e-9) motivos.push(`el volumen cambia ${pct(dV)}`);
+    // +dens = menos descanso por unidad de trabajo; −dens = más.
+    const pide = columna === "mas_dens" ? -1 : 1;
+    if (Math.sign(dD) !== pide || Math.abs(dD) < 0.1) motivos.push(`el descanso por unidad cambia ${pct(dD)}`);
+  }
+  return { ok: motivos.length === 0, motivos, medida: b };
+}
+
+/* ------------------------------------------------------------------------ */
+/* La API                                                                     */
+/* ------------------------------------------------------------------------ */
+
+/** Las cuatro variantes de un peldaño; una columna que no cumple sale con su porqué. */
+export function variantesDelPeldano(
+  texto: string,
+  disciplina: DisciplineCode,
+  zonaDeCelda: string,
+  reglas: ReglasDeVariantes = REGLAS_POR_DEFECTO,
+): Record<ColumnaDeVariante, Resultado> {
+  const s = leerSesion(texto, disciplina, { zonaDeCelda });
+  const out = {} as Record<ColumnaDeVariante, Resultado>;
+  const vistas = new Set<string>([normalizarTexto(texto)]);
+  for (const columna of COLUMNAS_DE_VARIANTE) {
+    if (!s || s.dosisSinMedir || s.volumen <= 0) {
+      out[columna] = { ok: false, columna, motivo: "No lo leo." };
+      continue;
+    }
+    const sentido: 1 | -1 = columna === "mas_vol" || columna === "mas_dens" ? 1 : -1;
+    const t =
+      columna === "menos_vol" || columna === "mas_vol" ? proponerVolumen(s, sentido, reglas) : proponerDensidad(s, sentido, reglas);
+    if (!t) {
+      out[columna] = {
+        ok: false,
+        columna,
+        motivo: columna.endsWith("dens") ? "No hay descansos en tiempo que mover." : "No hay repeticiones ni distancias que cambiar.",
+      };
+      continue;
+    }
+    const c = validarVariante(texto, t, columna, disciplina, zonaDeCelda, reglas);
+    if (!c.ok || !c.medida) {
+      out[columna] = { ok: false, columna, motivo: c.motivos.join("; ") };
+      continue;
+    }
+    const norm = normalizarTexto(t);
+    if (vistas.has(norm)) {
+      out[columna] = { ok: false, columna, motivo: "Sale igual que otra columna." };
+      continue;
+    }
+    vistas.add(norm);
+    out[columna] = {
+      ok: true,
+      variante: {
+        columna,
+        texto: t,
+        volumen: c.medida.volumen,
+        unidad: c.medida.unidad,
+        descansoPorUnidad: c.medida.volumen > 0 ? c.medida.descanso / c.medida.volumen : 0,
+      },
+    };
+  }
+  return out;
+}
