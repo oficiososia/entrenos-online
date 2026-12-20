@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
-import { LogoTritones, SimboloTritones } from "@/components/brand/logo-tritones";
+import { LogoTritones, PieByNexo, SimboloTritones } from "@/components/brand/logo-tritones";
 
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
@@ -120,6 +120,8 @@ export function SidebarContent({
       <div className="flex shrink-0 justify-center p-2">
         <SidebarUser displayName={displayName} email={email} role={role} riel={riel} />
       </div>
+      {/* «by Nexo» abajo, discreto (arriba solo el logo de Tritones). Plegado no cabe. */}
+      <PieByNexo className="shrink-0 riel:hidden" />
     </div>
   );
 }

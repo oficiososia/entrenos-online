@@ -19,10 +19,15 @@ const SALAMANDRA = "/marcas/tritones-rioja/salamandra.png";
 /** Ancho / alto de los dos PNG del logotipo (977 × 432). */
 const PROPORCION = 977 / 432;
 
-/** El logotipo con «by Nexo» a su derecha. `alto` en px (el del PNG). */
+/**
+ * El logotipo de Tritones. `alto` en px (el del PNG). «by Nexo» NO va junto al
+ * logo (decisión del entrenador, 20-dic-2026): va abajo, como pie discreto de
+ * la barra lateral o del menú (`PieByNexo`). `conNexo` queda por si alguna
+ * pieza suelta lo necesita al lado.
+ */
 export function LogoTritones({
   alto = 46,
-  conNexo = true,
+  conNexo = false,
   className,
 }: {
   alto?: number;
@@ -45,6 +50,13 @@ export function LogoTritones({
         </span>
       ) : null}
     </span>
+  );
+}
+
+/** «by Nexo» como pie discreto, al final de la barra lateral o del menú. */
+export function PieByNexo({ className }: { className?: string }) {
+  return (
+    <p className={cn("m-0 px-3 pb-3 text-[12px] leading-none text-sidebar-tenue", className)}>by Nexo</p>
   );
 }
 
