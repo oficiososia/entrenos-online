@@ -127,3 +127,27 @@ describe("la rejilla de descansos", () => {
     expect(descansoRedondo(60, 60)).toBe(75); // pedido igual: un paso de la rejilla
   });
 });
+
+describe("volumen en tres casillas reales (20-dic)", () => {
+  it("bici `R’:` de una sola pieza: 13x2’ → 12x2’ / 14x2’ con el descanso intacto", () => {
+    const r = textos("13x2’ PZ4 en llano. R’:2’PZ1", "ciclismo");
+    expect(r.menos_vol).toBe("12x2’ PZ4 en llano. R’:2’PZ1");
+    expect(r.mas_vol).toBe("14x2’ PZ4 en llano. R’:2’PZ1");
+  });
+  it("dos piezas que no caben en proporción: ±1 repetición en una sola (antes ±15,9 %)", () => {
+    const t = "2x(3x800Z5 r=3’ +4x500Z5 r=1’)r=3’";
+    const r = variantesDelPeldano(t, "carrera", "Z5");
+    expect(r.menos_vol.ok && r.menos_vol.variante.texto).toBe("2x(3x800Z5 r=3’ +3x500Z5 r=1’)r=3’");
+    expect(r.mas_vol.ok && r.mas_vol.variante.texto).toBe("2x(3x800Z5 r=3’ +5x500Z5 r=1’)r=3’");
+  });
+  it("la `R=` de un Nx de una pieza se escala con ella y la densidad se queda", () => {
+    const t = "2x7’ Z5 R=5’Z1";
+    const r = variantesDelPeldano(t, "carrera", "Z5");
+    expect(r.menos_vol.ok && r.menos_vol.variante.texto).toBe("2x6’ Z5 R=4’15Z1");
+    expect(r.mas_vol.ok && r.mas_vol.variante.texto).toBe("2x8’ Z5 R=5’45Z1");
+    for (const c of ["menos_vol", "mas_vol"] as const) {
+      const x = r[c];
+      expect(x.ok && validarVariante(t, x.variante.texto, c, "carrera", "Z5").ok).toBe(true);
+    }
+  });
+});
