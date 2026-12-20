@@ -50,18 +50,18 @@ export function ThemeToggle({
               type="button"
               aria-label="Cambiar tema"
               className={cn(
-                "group flex min-h-11 w-full items-center gap-2 rounded-md border-l-2 border-transparent px-3 text-sm text-muted-foreground transition-colors hover:bg-muted/50 hover:text-foreground",
+                "group flex min-h-11 w-full items-center gap-3 rounded-[10px] px-2.5 text-[15px] text-sidebar-foreground transition-colors hover:bg-sidebar-accent",
                 "riel:min-h-14 riel:flex-col riel:justify-center riel:gap-1 riel:px-0.5",
                 className,
               )}
             />
           }
         >
-          <span className="relative flex size-4 shrink-0 items-center justify-center riel:size-5">
-            <Sun aria-hidden="true" className="size-4 scale-100 rotate-0 transition-all riel:size-5 dark:scale-0 dark:-rotate-90" />
-            <Moon aria-hidden="true" className="absolute size-4 scale-0 rotate-90 transition-all riel:size-5 dark:scale-100 dark:rotate-0" />
+          <span className="relative flex size-5 shrink-0 items-center justify-center">
+            <Sun aria-hidden="true" className="size-5 scale-100 rotate-0 transition-all dark:scale-0 dark:-rotate-90" />
+            <Moon aria-hidden="true" className="absolute size-5 scale-0 rotate-90 transition-all dark:scale-100 dark:rotate-0" />
           </span>
-          <span className="truncate riel:w-full riel:text-center riel:text-[10px] riel:leading-tight">
+          <span className="truncate riel:w-full riel:text-center riel:text-[11px] riel:leading-tight">
             Tema
           </span>
         </DropdownMenuTrigger>

@@ -42,14 +42,14 @@ export function SidebarUser({ displayName, email, role, riel }: SidebarUserProps
           />
         }
       >
-        <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-accent/10 text-xs font-semibold text-primary">
+        <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-sidebar-campo text-[13px] font-semibold text-sidebar-tenue">
           {initials}
         </span>
         <span className="flex min-w-0 flex-1 flex-col items-start text-left riel:hidden">
           <span className="w-full truncate text-sm font-medium text-foreground">
             {displayName}
           </span>
-          <span className="w-full truncate text-xs text-muted-foreground">
+          <span className="w-full truncate text-[13px] text-sidebar-tenue">
             {email}
           </span>
         </span>

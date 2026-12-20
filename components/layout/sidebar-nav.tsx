@@ -49,11 +49,11 @@ function NavLink({
               aria-current={isActive ? "page" : undefined}
               aria-label={contador > 0 ? `${item.label}, ${contador} pendientes` : item.label}
               className={cn(
-                "group relative flex min-h-11 items-center gap-2 rounded-md border-l-2 border-transparent px-3 text-sm cursor-pointer transition-colors",
+                "group relative flex min-h-11 items-center gap-3 rounded-[10px] px-2.5 text-[15px] cursor-pointer transition-colors",
                 "riel:min-h-14 riel:flex-col riel:justify-center riel:gap-1 riel:px-0.5",
                 isActive
-                  ? "bg-muted text-foreground border-l-accent font-medium"
-                  : "text-muted-foreground hover:bg-muted/50 hover:text-foreground",
+                  ? "bg-sidebar-primary text-sidebar-primary-foreground font-semibold"
+                  : "text-sidebar-foreground hover:bg-sidebar-accent",
               )}
             />
           }
@@ -61,22 +61,27 @@ function NavLink({
           <Icon
             aria-hidden="true"
             className={cn(
-              "size-4 shrink-0 riel:size-5",
-              isActive ? "text-foreground" : "text-muted-foreground group-hover:text-foreground",
+              "size-5 shrink-0",
+              isActive ? "text-sidebar-primary-foreground" : "text-sidebar-foreground",
             )}
           />
           <span className="truncate riel:hidden">{item.label}</span>
           {contador > 0 ? (
             <span
               aria-hidden="true"
-              className="ml-auto inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1.5 text-[11px] font-semibold tabular-nums text-primary-foreground riel:absolute riel:top-1 riel:right-1 riel:ml-0"
+              className={cn(
+                "ml-auto inline-flex h-[22px] min-w-[22px] items-center justify-center rounded-full px-1.5 text-[13px] font-semibold tabular-nums riel:absolute riel:top-1 riel:right-1 riel:ml-0",
+                isActive
+                  ? "bg-sidebar-primary-foreground text-sidebar-primary"
+                  : "bg-sidebar-campo text-sidebar-tenue",
+              )}
             >
               {contador > 99 ? "99+" : contador}
             </span>
           ) : null}
           <span
             aria-hidden="true"
-            className="hidden w-full truncate text-center text-[10px] leading-tight riel:block"
+            className="hidden w-full truncate text-center text-[11px] leading-tight riel:block"
           >
             {item.labelCorto ?? item.label}
           </span>

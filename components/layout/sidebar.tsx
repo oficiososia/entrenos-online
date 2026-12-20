@@ -25,7 +25,7 @@ export function CollapsibleSidebar({ displayName, email, role }: SidebarProps) {
       className={[
         "hidden lg:fixed lg:inset-y-0 lg:left-0 lg:z-40 lg:flex lg:flex-col",
         "lg:w-[var(--sidebar-width)] lg:riel:w-[var(--sidebar-rail-width)]",
-        "lg:border-r lg:border-sidebar-border",
+        "lg:border-r lg:border-sidebar-border lg:bg-sidebar",
         "overflow-hidden transition-[width] duration-300 ease-in-out",
       ].join(" ")}
     >
