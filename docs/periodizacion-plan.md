@@ -31,6 +31,7 @@ acaba, la app funciona y lo de antes sigue en su sitio.
 | 9 | Envío continuo al reloj (2 semanas) | Probable (ajuste del horizonte) |
 | 10 | «Últimos cambios» por temporada | **Sí** |
 | 11 | Limpieza (funciones que se borran, `/periodization/*`, código sin llamante) | Puede (quitar columnas/tablas muertas) |
+| 12 | Una sola semana tipo (herencia entrenador → grupo → bloque) | **Sí** (migración de datos) |
 
 ---
 
@@ -168,3 +169,66 @@ acaba, la app funciona y lo de antes sigue en su sitio.
   `propose-structure.ts` y lo que quede sin llamante; la pestaña Temporada vieja
   de la ficha; los cuatro sitios de la semana tipo se funden en uno.
 - Puede llevar migración para quitar columnas o tablas muertas.
+
+**Hecho (20-dic, 93c6e562 + 0123b323):** todo lo de arriba salvo fundir las semanas
+tipo, que cambia datos y pasa a la fase 12. Sin migración: nada estaba muerto del
+todo. `coach_dial_overrides` se queda sin uso (los motores ya no la leen,
+0123b323); su borrado irá en una migración aparte, sin aplicar, más adelante.
+
+**E2E tras la limpieza.** `tests/e2e/devtest-interact.spec.ts` abría el plan demo
+de fuerza por `/periodization/<id>`, que se borró. Ahora necesita también su
+atleta:
+
+```powershell
+$env:E2E_PLAN_FUERZA = "<plan demo de fuerza>"      # por defecto b57717bc-…
+$env:E2E_ATLETA_FUERZA = "<su atleta>"              # obligatorio: sin él falla con aviso
+npx playwright test --project=setup                 # la sesión del entrenador de PRUEBA
+npx playwright test tests/e2e/devtest-interact.spec.ts
+```
+
+Con el dev server en `localhost:3000` (o `E2E_BASE_URL`) y la cuenta de prueba
+(`tests/README.md`); nunca la cuenta real ni sus atletas.
+
+## Fase 12 · Una sola semana tipo
+
+**Decisión:** 14. Se hace cuando el usuario haya probado lo de las fases 1–11
+contra la base.
+
+**Hoy hay cuatro sitios y tres formas:**
+1. **Del entrenador:** `coach_week_pattern` (su patrón por defecto; sin editor;
+   siembra plantillas y es la propuesta del grupo).
+2. **Del grupo:** su semana tipo, en `periodization_day_preferences` del plan del
+   grupo.
+3. **De la temporada (atleta):** los «pines», en la misma
+   `periodization_day_preferences`.
+4. **Del bloque:** la mini semana, `mesocycles.semana_tipo_propia` +
+   `mesocycle_week_sessions`.
+
+**Modelo:** una semana tipo es una lista de sesiones por día (la forma de la mini
+semana del bloque: `mesocycle_week_sessions`) y se hereda **entrenador → grupo →
+bloque**. Cada nivel o tiene la suya o hereda la de arriba; la del bloque es la
+mini semana. La temporada del atleta que sigue a un grupo hereda la del grupo; la
+del atleta suelto, la del entrenador.
+
+**Migración de datos que haría falta** (no escrita; con revertir y PGlite):
+- Tabla única `semanas_tipo` (o generalizar `mesocycle_week_sessions`) con un
+  dueño de UNO de tres tipos: `coach_id`, `periodization_id` (grupo o temporada)
+  o `mesocycle_id`; mismas columnas que la mini semana (día, orden, disciplina,
+  zona, familia/peldaño o entreno, duración).
+- Relleno:
+  - `coach_week_pattern` → filas con `coach_id`;
+  - las preferencias de día del plan del grupo y los pines de la temporada →
+    filas con `periodization_id` (traducir su forma día → disciplina/zona a
+    sesiones);
+  - `mesocycle_week_sessions` y `semana_tipo_propia` se quedan como el nivel bloque.
+- Lectores: `leerMiniSemanasDelPlan`, `origenDeLaSemanaTipo`
+  (`lib/temporada/rellenar.ts`), `PonerLaSemana`, plantillas y la propuesta del
+  grupo pasan a leer la cadena de herencia en un solo sitio.
+- Después, en otra migración: retirar `coach_week_pattern` y la parte de
+  semana tipo de `periodization_day_preferences`.
+
+**Por decidir con el usuario antes de escribirla:**
+- ¿Los pines de la temporada de un atleta son un nivel propio entre grupo y
+  bloque, o se funden en el bloque?
+- ¿Qué pasa con las preferencias de día que no son semana tipo
+  (disponibilidad)?
