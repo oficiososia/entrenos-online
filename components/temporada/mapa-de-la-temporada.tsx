@@ -28,21 +28,22 @@ import type { TrainingPhaseCode } from "@/lib/periodization/phase-map";
 
 /** El color de cada fase en la fila «Bloque» (el del mockup). */
 const COLOR_DE_FASE: Record<TrainingPhaseCode, string> = {
-  base: "bg-[#D9E6F5] text-[#1E3A5F]",
-  especifico: "bg-[#F7D9B8] text-[#7C2D12]",
-  pico: "bg-[#F3B7A8] text-[#7F1D1D]",
-  descarga: "bg-[#CFE8D5] text-[#14532D]",
-  transicion: "bg-[#E7E2D6] text-[#4B4536]",
-  mantenimiento: "bg-[#E5E7EB] text-[#374151]",
+  // Tinte de la fase con su tinta (los tokens de fase de globals.css, AA en claro y oscuro).
+  base: "bg-phase-base/20 text-phase-base-ink",
+  especifico: "bg-phase-build/18 text-phase-build-ink",
+  pico: "bg-phase-peak/20 text-phase-peak-ink",
+  descarga: "bg-phase-taper/18 text-phase-taper-ink",
+  transicion: "bg-phase-transition/18 text-phase-transition-ink",
+  mantenimiento: "bg-phase-maintenance/18 text-phase-maintenance-ink",
 };
 
 const COLOR_DE_DISCIPLINA: Record<string, string> = {
-  natacion: "bg-discipline-natacion/45",
-  ciclismo: "bg-discipline-ciclismo/45",
-  carrera: "bg-discipline-carrera/45",
+  natacion: "bg-discipline-natacion",
+  ciclismo: "bg-discipline-ciclismo",
+  carrera: "bg-discipline-carrera",
 };
 
-const ETIQUETA = "w-24 shrink-0 text-xs text-muted-foreground";
+const ETIQUETA = "w-24 shrink-0 text-[13px] font-semibold text-foreground";
 
 export function MapaDeLaTemporada({
   ruta,
@@ -79,10 +80,10 @@ export function MapaDeLaTemporada({
   ];
 
   return (
-    <section aria-label="Mapa de la temporada" className="flex flex-col gap-2 rounded-2xl border border-border bg-card px-3.5 py-3">
+    <section aria-label="Mapa de la temporada" className="flex flex-col gap-2.5 rounded-xl bg-card px-4 py-3.5 shadow-tarjeta">
       <div className="flex flex-wrap items-center gap-1.5">
-        <span className="text-sm font-semibold">Mapa</span>
-        <span className="ml-2 text-xs text-muted-foreground">Capas:</span>
+        <span className="text-[15px] font-semibold">Mapa</span>
+        <span className="ml-2 text-[13px] text-texto-terciario">Capas:</span>
         {CAPAS.map((c) => (
           <Link
             key={c}
@@ -90,8 +91,8 @@ export function MapaDeLaTemporada({
             aria-pressed={con(c)}
             scroll={false}
             className={cn(
-              "inline-flex h-8 items-center rounded-full border px-3 text-xs pointer-coarse:min-h-11 foco",
-              con(c) ? "border-foreground bg-foreground text-background" : "border-border bg-card text-foreground hover:bg-muted",
+              "inline-flex h-9 items-center rounded-full px-3.5 text-sm font-medium pointer-coarse:min-h-11 foco",
+              con(c) ? "bg-foreground text-background" : "bg-secondary text-foreground hover:bg-accent",
             )}
           >
             {NOMBRE_DE_CAPA[c]}
@@ -122,8 +123,8 @@ export function MapaDeLaTemporada({
                     data-lunes={c.lunes}
                     className={cn(
                       "flex flex-col gap-0.5 rounded-md p-px foco",
-                      esAbierta ? "ring-2 ring-foreground" : "hover:bg-muted",
-                      c.esLaDeHoy && !esAbierta && "ring-1 ring-foreground/30",
+                      esAbierta ? "bg-acento-tinte ring-2 ring-primary" : "hover:bg-muted",
+                      c.esLaDeHoy && !esAbierta && "ring-1 ring-primary/40",
                     )}
                   >
                     <Celda>
@@ -133,7 +134,7 @@ export function MapaDeLaTemporada({
                           title={`${r.prioridad} · ${r.nombre}`}
                           className={cn(
                             "flex size-5 items-center justify-center rounded-full text-[10px] font-semibold",
-                            r.prioridad === "A" && "bg-[#B08A4A] text-white",
+                            r.prioridad === "A" && "bg-meta text-white",
                             r.prioridad === "B" && "bg-foreground text-background",
                             r.prioridad === "C" && "border-2 border-muted-foreground text-muted-foreground",
                           )}

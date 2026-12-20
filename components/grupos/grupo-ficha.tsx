@@ -15,7 +15,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Pencil } from "lucide-react";
+import { ChevronRight, Pencil } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -24,7 +24,8 @@ import { Badge } from "@/components/ui/badge";
 import { DayToggles, OptionButton } from "@/components/athletes/athlete-fields";
 import { EditorDeHoras, errorDeHoras, valoresDeHoras, type ValoresDeHoras } from "@/components/athletes/editor-de-horas";
 import { AthleteGoalEventsCard, type GoalEventLike } from "@/components/athletes/athlete-goal-events-card";
-import { GrupoChip } from "@/components/grupos/grupo-chip";
+import { PuntoDeGrupo } from "@/components/grupos/grupo-chip";
+import { CabeceraDeMarca, claseBotonTextoDeCabecera } from "@/components/layout/cabecera-de-marca";
 import { GrupoDialogo } from "@/components/grupos/grupo-dialogo";
 import { TecnicaDelGrupoCard } from "@/components/grupos/tecnica-del-grupo-card";
 import { SemanaTipoCard } from "@/components/grupos/semana-tipo-card";
@@ -62,15 +63,28 @@ export interface GrupoDeLaFicha {
 export function CabeceraDelGrupo({ grupo, atletas }: { grupo: GrupoDeLaFicha; atletas: number }) {
   const [editando, setEditando] = React.useState(false);
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      <h1 className="text-xl font-bold tracking-[-0.015em]">{grupo.nombre}</h1>
-      <GrupoChip nombre={`${atletas} atleta${atletas === 1 ? "" : "s"}`} color={grupo.color} />
-      <Button size="sm" variant="ghost" className="pointer-coarse:min-h-11" onClick={() => setEditando(true)}>
-        <Pencil aria-hidden="true" />
-        Renombrar o color
-      </Button>
+    <>
+      <CabeceraDeMarca
+        comoH1
+        idTitulo="titulo-del-grupo"
+        titulo={<span className="block truncate">{grupo.nombre}</span>}
+        detalle={
+          <span className="inline-flex items-center gap-1.5 text-[15px]">
+            <span className="inline-flex rounded-full bg-white p-0.5">
+              <PuntoDeGrupo color={grupo.color} />
+            </span>
+            {`${atletas} atleta${atletas === 1 ? "" : "s"}`}
+          </span>
+        }
+        acciones={
+          <button type="button" className={claseBotonTextoDeCabecera} onClick={() => setEditando(true)}>
+            <Pencil className="size-4" aria-hidden="true" />
+            Renombrar o color
+          </button>
+        }
+      />
       <GrupoDialogo abierto={editando} onCerrar={() => setEditando(false)} grupo={grupo} />
-    </div>
+    </>
   );
 }
 
@@ -99,7 +113,7 @@ export function PestanaGrupo({
 }) {
   return (
     <div className="flex flex-col gap-4">
-      <Button variant="outline" size="sm" render={<Link href={`/athletes/importar?grupo=${grupo.id}`} />} className="min-h-11 self-start">
+      <Button render={<Link href={`/athletes/importar?grupo=${grupo.id}`} />} className="min-h-11 self-start rounded-full px-4">
         Importar atletas a este grupo
       </Button>
       {tecnica || semanaTipo ? (
@@ -441,8 +455,8 @@ function Miembros({ grupo, miembros }: { grupo: GrupoDeLaFicha; miembros: Miembr
                 m.excepciones.diasHoras ? "días/horas propios" : null,
               ].filter(Boolean) as string[];
               return (
-                <li key={m.athleteId} className="flex flex-wrap items-center justify-between gap-2 py-2">
-                  <Link href={`/athletes/${m.athleteId}`} className="text-sm font-medium pointer-coarse:flex pointer-coarse:min-h-11 pointer-coarse:items-center hover:underline">
+                <li key={m.athleteId} className="flex min-h-12 flex-wrap items-center gap-2 py-1.5">
+                  <Link href={`/athletes/${m.athleteId}`} className="flex min-h-11 flex-1 items-center text-[15px] font-medium hover:underline foco">
                     {m.nombre}
                   </Link>
                   {excepciones.length > 0 ? (
@@ -454,12 +468,13 @@ function Miembros({ grupo, miembros }: { grupo: GrupoDeLaFicha; miembros: Miembr
                       ))}
                     </span>
                   ) : (
-                    <span className="text-xs text-muted-foreground">
+                    <span className="text-[13px] text-texto-terciario">
                       {grupo.recovery_cycle_weeks != null
                         ? `Manda el grupo (${textoCiclo(grupo.recovery_cycle_weeks)})`
                         : "Sin excepciones"}
                     </span>
                   )}
+                  <ChevronRight className="size-4 shrink-0 text-texto-terciario" aria-hidden="true" />
                 </li>
               );
             })}

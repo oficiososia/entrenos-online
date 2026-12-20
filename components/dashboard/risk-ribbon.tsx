@@ -55,31 +55,31 @@ export function RiskRibbon({
     <div
       role="alert"
       aria-label="Alertas del equipo"
-      className="flex flex-wrap gap-2"
+      className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4"
     >
       {fatigued > 0 && (
-        <AvisoBoton punto="bg-destructive" onClick={() => onFilter?.("fatigue")}>
+        <AvisoBoton punto="bg-destructive" cifra={fatigued} tinta="text-destructive" onClick={() => onFilter?.("fatigue")}>
           {fatigued === 1
             ? "1 atleta con fatiga elevada"
             : `${fatigued} atletas con fatiga elevada`}
         </AvisoBoton>
       )}
       {noSync > 0 && (
-        <AvisoBoton punto="bg-amber-500" onClick={() => onFilter?.("no-sync")}>
+        <AvisoBoton punto="bg-amber-500" cifra={noSync} tinta="text-aviso" onClick={() => onFilter?.("no-sync")}>
           {noSync === 1
             ? "1 atleta sin sincronizar"
             : `${noSync} atletas sin sincronizar`}
         </AvisoBoton>
       )}
       {missed > 0 && (
-        <AvisoBoton punto="bg-orange-500" onClick={() => onFilter?.("missed")}>
+        <AvisoBoton punto="bg-orange-500" cifra={missed} tinta="text-meta-ink" onClick={() => onFilter?.("missed")}>
           {missed === 1
             ? "1 atleta con sesiones sin hacer"
             : `${missed} atletas con sesiones sin hacer`}
         </AvisoBoton>
       )}
       {withUnread > 0 && (
-        <AvisoBoton punto="bg-amber-500" onClick={() => onFilter?.("unread-messages")}>
+        <AvisoBoton punto="bg-amber-500" cifra={withUnread} tinta="text-aviso" onClick={() => onFilter?.("unread-messages")}>
           {withUnread === 1
             ? "1 atleta con mensajes sin leer"
             : `${withUnread} atletas con mensajes sin leer`}
@@ -89,13 +89,21 @@ export function RiskRibbon({
   );
 }
 
-/** Un aviso del equipo: botón de borde 1 px con el punto del color del estado. */
+/**
+ * Un aviso del equipo: tarjeta blanca con la cifra grande (en la tinta del
+ * estado) y su frase entera debajo. La cifra es solo visual (`aria-hidden`):
+ * el nombre accesible sigue siendo la frase de siempre.
+ */
 function AvisoBoton({
   punto,
+  cifra,
+  tinta,
   onClick,
   children,
 }: {
   punto: string;
+  cifra: number;
+  tinta: string;
   onClick: () => void;
   children: React.ReactNode;
 }) {
@@ -103,10 +111,13 @@ function AvisoBoton({
     <button
       type="button"
       onClick={onClick}
-      className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border border-border bg-card px-3 text-sm font-medium text-foreground transition-colors hover:bg-muted"
+      className="flex min-h-11 cursor-pointer flex-col items-start gap-1.5 rounded-2xl bg-card px-4 py-3.5 text-left text-foreground shadow-tarjeta transition-colors hover:bg-accent foco"
     >
-      <span className={`size-2 shrink-0 rounded-full ${punto}`} aria-hidden="true" />
-      {children}
+      <span className="flex items-center gap-2" aria-hidden="true">
+        <span className={`size-2 shrink-0 rounded-full ${punto}`} />
+        <span className={`font-titulo text-[30px] leading-none font-bold tabular-nums ${tinta}`}>{cifra}</span>
+      </span>
+      <span className="text-sm text-muted-foreground">{children}</span>
     </button>
   );
 }

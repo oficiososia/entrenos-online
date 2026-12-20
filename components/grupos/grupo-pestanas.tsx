@@ -50,9 +50,9 @@ export function GrupoPestanas({
 
   return (
     <Tabs value={activa} onValueChange={cambiar} className="w-full min-w-0">
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <div className="min-w-0 flex-1">{cabecera}</div>
-        <TabsList>
+      <div className="flex flex-col gap-3">
+        <div className="min-w-0">{cabecera}</div>
+        <TabsList className="max-w-full overflow-x-auto">
           <TabsTrigger value="grupo" data-ayuda="pestana-grupo">
             Grupo
           </TabsTrigger>
