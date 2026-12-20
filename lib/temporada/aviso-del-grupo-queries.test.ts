@@ -2,7 +2,7 @@
 /**
  * El aviso del grupo y la aplicación automática (fase 4) contra un Postgres DE
  * VERDAD en memoria (PGlite), con las migraciones REALES del plan del grupo
- * (20261013200100) y de la periodización rediseñada (20261220140000) encima de
+ * (20261013200100) y de la periodización rediseñada (20261220150000) encima de
  * lo mínimo que tocan. Lo que se exige:
  *   · la versión automática se guarda con `automatica = true` y la manual
  *     como siempre, con la versión siguiente;
@@ -28,7 +28,7 @@ vi.setConfig(TIEMPOS_PGLITE);
 
 const migracion = (f: string) => readFileSync(path.resolve(__dirname, "../../supabase/migrations", f), "utf8");
 const PLAN_DEL_GRUPO = migracion("20261013200100_plan_del_grupo.sql");
-const REDISENO = migracion("20261220140000_periodizacion_rediseno.sql");
+const REDISENO = migracion("20261220150000_periodizacion_rediseno.sql");
 
 const COACH = "00000000-0000-0000-0000-00000000c0ac";
 const GRUPO = "20000000-0000-0000-0000-000000000001";

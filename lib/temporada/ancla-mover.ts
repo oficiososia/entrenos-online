@@ -23,6 +23,7 @@
  * sobre un Postgres de verdad (PGlite).
  */
 
+import { apuntarAntesDe } from "./ultimos-cambios-queries";
 import { sumarDias } from "./semana";
 import { semanasQueSeMovio, type PlanDeMover } from "./ancla";
 import {
@@ -210,6 +211,8 @@ export async function moverLosBloques(
     ok: false,
     error: `No se pudo ${que} (${e}). Puede haber quedado a medias: recarga y revisa la temporada.`,
   });
+
+  await apuntarAntesDe(supabase, { planId: args.planId, tipo: "mover_bloques" });
 
   // 1. Hacia atrás, las vacías que no caben: se quitan, si SIGUEN vacías.
   if (plan.quitadas.length > 0) {

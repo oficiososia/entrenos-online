@@ -3,7 +3,7 @@
  * LOS CAMBIOS DEL GRUPO LLEGAN SOLOS (fase 4, decisión 6): `aplicarCambiosDelGrupo`
  * contra un Postgres DE VERDAD en memoria (PGlite) con las migraciones REALES
  * del plan del grupo (20261013200100), la duración y la distancia pedidas y la
- * periodización rediseñada (20261220140000). Solo `cargarParaAplicar` se
+ * periodización rediseñada (20261220150000). Solo `cargarParaAplicar` se
  * sustituye (sus lecturas embebidas no las habla el cliente de prueba): se
  * arma con lo que hay en la base en cada llamada, como lo leería la app.
  * Lo que se exige:
@@ -42,7 +42,7 @@ const migracion = (f: string) => readFileSync(path.resolve(__dirname, "../../sup
 const PLAN_DEL_GRUPO = migracion("20261013200100_plan_del_grupo.sql");
 const DURACION = migracion("20261016200000_duracion_en_huecos_del_grupo.sql");
 const DISTANCIA = migracion("20261025082031_distancia_en_huecos_del_grupo.sql");
-const REDISENO = migracion("20261220140000_periodizacion_rediseno.sql");
+const REDISENO = migracion("20261220150000_periodizacion_rediseno.sql");
 
 const COACH = "00000000-0000-0000-0000-00000000c0ac";
 const GRUPO = "20000000-0000-0000-0000-000000000001";

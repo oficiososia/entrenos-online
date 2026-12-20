@@ -1,4 +1,4 @@
--- Deshace 20261220150000_reloj_envio_continuo.sql (la cola del reloj, fase 9).
+-- Deshace 20261220170000_reloj_envio_continuo.sql (la cola del reloj, fase 9).
 -- Lo preparado se pierde; lo ya mandado a intervals.icu se queda allí.
 begin;
 drop function if exists public.reloj_cron_enviados(text, uuid, text[], timestamptz);

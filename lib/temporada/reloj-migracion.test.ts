@@ -1,6 +1,6 @@
 // @vitest-environment node
 /**
- * La migración 20261220150000_reloj_envio_continuo.sql (NO aplicada, la cola
+ * La migración 20261220170000_reloj_envio_continuo.sql (NO aplicada, la cola
  * del reloj) y su revertir, DE VERDAD sobre PGlite, encima de la de la
  * periodización rediseñada (usa `horizonte_semanas`). La guarda del secreto
  * se sustituye por una de prueba (texto plano): aquí se prueba lo nuestro, no
@@ -23,8 +23,8 @@ import { TIEMPOS_PGLITE, pgliteCon } from "@/lib/periodization/mapa-temporada/bd
 vi.setConfig(TIEMPOS_PGLITE);
 
 const sql = (n: string) => readFileSync(path.resolve(__dirname, `../../supabase/migrations/${n}`), "utf8");
-const BASE = sql("20261220140000_periodizacion_rediseno.sql");
-const MIGRACION = sql("20261220150000_reloj_envio_continuo.sql");
+const BASE = sql("20261220150000_periodizacion_rediseno.sql");
+const MIGRACION = sql("20261220170000_reloj_envio_continuo.sql");
 const REVERTIR = sql("REVERTIR_NO_APLICADA_reloj_envio_continuo.sql");
 
 const ANA = "00000000-0000-0000-0000-0000000000a1";
@@ -129,7 +129,7 @@ beforeEach(async () => {
   db = await pgliteCon([ESQUEMA, BASE, MIGRACION]);
 }, 30_000);
 
-describe("migración 20261220150000_reloj_envio_continuo", () => {
+describe("migración 20261220170000_reloj_envio_continuo", () => {
   it("cada entrenador prepara y ve solo lo de SUS planes; anon nada", async () => {
     await como("authenticated", ANA);
     await db.exec(preparar(PLAN, "eo-1", "2026-12-22"));

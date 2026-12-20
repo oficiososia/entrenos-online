@@ -5,7 +5,7 @@
  * desde que se anclaron los bloques y, si se movió, la vista previa entera de
  * «Mover» (`planDeMover`, lib/temporada/ancla.ts).
  *
- * FAIL-SOFT: sin la migración 20261220140000 (42703 / 42P01 / PGRST204 /
+ * FAIL-SOFT: sin la migración 20261220150000 (42703 / 42P01 / PGRST204 /
  * PGRST205) la lectura devuelve `apagado` y la Temporada se pinta como hoy.
  * Las carreras se leen como en todo el motor (`leerObjetivosEfectivos`: las
  * del grupo ∪ las suyas, sin bajas); la fecha que cuenta es la de su

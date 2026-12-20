@@ -1,5 +1,5 @@
 -- Envío continuo al reloj (fase 9, decisión 20) — la COLA que deja mandar sin
--- sesión. NO APLICADA: se aprueba junto a 20261220140000_periodizacion_rediseno.sql
+-- sesión. NO APLICADA: se aprueba junto a 20261220150000_periodizacion_rediseno.sql
 -- (de la que usa `periodizations.horizonte_semanas`).
 --
 -- Por qué una cola y no un cron que componga: componer una sesión para

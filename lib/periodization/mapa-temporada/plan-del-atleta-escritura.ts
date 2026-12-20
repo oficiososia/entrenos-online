@@ -32,6 +32,7 @@
  * y `plan-del-atleta-escritura.test.ts`. Cliente estructural.
  */
 
+import { apuntarAntesDe } from "@/lib/temporada/ultimos-cambios-queries";
 import { fetchPertenencia } from "@/lib/grupos/pertenencia";
 import { resolverCicloDeRecuperacion } from "@/lib/periodization/ciclo-de-recuperacion";
 import { formatShortDate } from "@/lib/periodization/utils";
@@ -189,6 +190,7 @@ export async function guardarBloquesDelAtleta(
     };
   }
 
+  await apuntarAntesDe(supabase, { planId, tipo: "bloques" });
   const escrito = await escribirCambiosDeBloques(supabase, planId, cambios, { antesDeQuitarSemanas: semanasSiguenVacias(supabase) });
   if (!escrito.ok) {
     // Volver a como estaba (mejor esfuerzo, con la misma función).

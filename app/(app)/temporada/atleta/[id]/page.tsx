@@ -19,6 +19,11 @@ import {
 } from "@/lib/temporada/mapa";
 import { ErrorDeTemporada, PantallaDeTemporada, SinTemporada } from "@/components/temporada/pantalla-de-temporada";
 import { SemanaDelAtleta } from "@/components/temporada/semana-del-atleta";
+import { leerAvisosDelGrupo } from "@/lib/temporada/aviso-del-grupo-queries";
+import { AvisosDelGrupo } from "@/components/temporada/aviso-del-grupo";
+import { leerAnclaDeLaTemporada } from "@/lib/temporada/ancla-queries";
+import { AnclaDeLaTemporada } from "@/components/temporada/ancla-de-la-temporada";
+import { EstadoDelReloj } from "@/components/temporada/estado-del-reloj";
 import { UltimosCambiosDeLaTemporada } from "@/components/temporada/ultimos-cambios";
 import { PeriodizationProposalsPanel } from "@/components/periodization/periodization-proposals-panel";
 import { fetchPendingProposalsByPeriodization } from "@/lib/periodization/queries";
@@ -103,7 +108,7 @@ export default async function TemporadaDelAtletaPropiaPage({
   const abierta = semanaQueSeAbre(columnas, semanaPedida && LUNES.test(semanaPedida) ? semanaPedida : null, leido.hoy);
   const enGuardado = abierta ? semanaDelGuardado(plan.guardado, abierta) : null;
 
-  const [semanas, anterior, propuestas] = await Promise.all([
+  const [semanas, anterior, propuestas, avisosDelGrupo, ancla] = await Promise.all([
     abierta ? leerSemanasDelAtleta(plan, { id, niveles: leido.atleta.niveles }, mesDe(abierta)) : null,
     enGuardado?.anterior
       ? supabase
@@ -114,6 +119,8 @@ export default async function TemporadaDelAtletaPropiaPage({
       : null,
     // Lo que «Rellenar › IA» propuso y aún no se aceptó: no toca el calendario hasta aceptarlo.
     fetchPendingProposalsByPeriodization(plan.id),
+    leerAvisosDelGrupo(supabase, id),
+    leerAnclaDeLaTemporada(supabase, { planId: plan.id, athleteId: id, hoy: leido.hoy }),
   ]);
   const semanaTipo = origenDeLaSemanaTipo({
     bloqueId: enGuardado?.bloque?.id ?? null,
@@ -130,6 +137,13 @@ export default async function TemporadaDelAtletaPropiaPage({
       editarBloquesHref={`${viejaHref}?plan=${plan.id}`}
       periodizationId={plan.id}
       avisos={leido.avisosDeLectura}
+      acciones={<EstadoDelReloj periodizationId={plan.id} />}
+      arriba={
+        <>
+          <AvisosDelGrupo athleteId={id} avisos={avisosDelGrupo} />
+          {ancla.estado === "ok" ? <AnclaDeLaTemporada ancla={ancla.ancla} ruta={ruta} /> : null}
+        </>
+      }
       mapa={{ ruta, columnas, abierta, capas }}
       semana={
         !abierta ? null : semanas?.estado === "error" ? (

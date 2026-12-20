@@ -4,7 +4,7 @@
  * prueba con dobles y nunca se llama a intervals.icu de verdad en un test.
  *
  * Dos caminos, porque componer necesita sesión y el cron no la tiene
- * (`supabase/migrations/20261220150000_reloj_envio_continuo.sql` explica por qué):
+ * (`supabase/migrations/20261220170000_reloj_envio_continuo.sql` explica por qué):
  *
  *  · `relojDelPlan` — CON sesión (al abrir la Temporada del atleta,
  *    `app/(app)/temporada/reloj-actions.ts`). Compone las semanas del

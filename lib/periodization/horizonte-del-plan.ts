@@ -26,7 +26,7 @@
  *
  * TERCER CAMINO (fase 9, decisión 20, 20-dic-2026): «Semanas por delante» en
  * la cabecera de la Temporada (`periodizations.horizonte_semanas`, migración
- * 20261220140000) enciende también el horizonte de ESE plan, y con ese
+ * 20261220150000) enciende también el horizonte de ESE plan, y con ese
  * número (`horizonteDelPlan`): el reloj manda las semanas del horizonte, así
  * que el calendario tiene que tenerlas escritas. Guardar el ajuste es el acto
  * deliberado. Sin esa columna se lee solo `horizonte_activo`, como antes.

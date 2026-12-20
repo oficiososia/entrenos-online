@@ -3,7 +3,7 @@ import "server-only";
 /**
  * envio-continuo-sin-sesion.ts — los puertos del cron del reloj
  * (`pasadaDelReloj`, `envio-continuo.ts`) sin sesión: la cola por las RPC con
- * secreto de `supabase/migrations/20261220150000_reloj_envio_continuo.sql`
+ * secreto de `supabase/migrations/20261220170000_reloj_envio_continuo.sql`
  * (`reloj_cron_por_enviar`, `reloj_cron_enviados`) y la publicación con la
  * clave del entrenador (`publishWeekToIcu`, idempotente). Como la traída de
  * intervals.icu: sin la clave de servicio.
@@ -29,7 +29,7 @@ export function faltaLaMigracion(error: { code?: string; message?: string } | nu
 
 export class SinMigracionDelReloj extends Error {
   constructor() {
-    super("Falta la migración del reloj (20261220150000_reloj_envio_continuo.sql).");
+    super("Falta la migración del reloj (20261220170000_reloj_envio_continuo.sql).");
     this.name = "SinMigracionDelReloj";
   }
 }

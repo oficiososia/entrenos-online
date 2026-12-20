@@ -30,6 +30,8 @@ export function PantallaDeTemporada({
   editarBloquesHref,
   periodizationId,
   avisos,
+  acciones,
+  arriba,
   mapa,
   semana,
 }: {
@@ -43,6 +45,10 @@ export function PantallaDeTemporada({
   periodizationId: string | null;
   /** Avisos de lectura que no tumban la pantalla. */
   avisos?: readonly string[];
+  /** Lo que va primero en la cabecera (el estado del reloj). */
+  acciones?: React.ReactNode;
+  /** Lo que va encima del mapa (avisos del grupo, la carrera A). */
+  arriba?: React.ReactNode;
   mapa: { ruta: string; columnas: readonly ColumnaDelMapa[]; abierta: string | null; capas: readonly Capa[] } | null;
   /** El cuerpo de la semana abierta (o el estado vacío). */
   semana: React.ReactNode;
@@ -60,7 +66,8 @@ export function PantallaDeTemporada({
           </Link>
           <h1 className="truncate text-2xl font-semibold tracking-tight">{titulo}</h1>
         </div>
-        <div className="ml-auto flex flex-wrap gap-2">
+        <div className="ml-auto flex flex-wrap items-center gap-2">
+          {acciones}
           <Button variant="outline" className="min-h-11" render={<Link href={fichaHref} />}>
             Ficha
           </Button>
@@ -108,6 +115,7 @@ export function PantallaDeTemporada({
         </ul>
       ) : null}
 
+      {arriba}
       {mapa ? <MapaDeLaTemporada {...mapa} /> : null}
       {semana}
     </div>

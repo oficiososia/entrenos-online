@@ -33,6 +33,7 @@
  * `planificador-actions.ts`) y `grupos-escritura.ts` (al sacar atletas).
  */
 
+import { apuntarAntesDe } from "@/lib/temporada/ultimos-cambios-queries";
 import { guardarLote, restaurarSesiones, type SesionGuardada } from "@/lib/periodization/lotes-deshacer";
 import { deshacerLote } from "@/lib/periodization/lotes-deshacer";
 import { isMissingColumnError, isMissingRelationError } from "@/lib/periodization/validation-queue";
@@ -1067,6 +1068,8 @@ export async function escribirAtleta(
     planCreado = true;
   } else {
     athletePlanId = atleta.destino.planId;
+    // «Últimos cambios» del atleta: la temporada entera antes de que el grupo la toque (fail-soft).
+    await apuntarAntesDe(supabase, { planId: athletePlanId, tipo: "grupo", donde: atleta.nombre });
     if (atleta.destino.tipo === "enlazar") {
       const { error } = await supabase.from("periodizations").update({ group_plan_id: datos.plan.id }).eq("id", athletePlanId);
       if (error) return fallo(error, `enlazar el plan de ${atleta.nombre}`);
@@ -1421,7 +1424,7 @@ export async function aplicarPlanDelGrupo(
  * Abre la versión de una aplicación (`group_plan_applications`) con el número
  * siguiente. Dos escrituras a la vez pueden pedir el mismo número (UNIQUE
  * periodization_id + version): se reintenta con el siguiente. La automática
- * lleva `automatica = true` (migración 20261220140000; la manual no la nombra,
+ * lleva `automatica = true` (migración 20261220150000; la manual no la nombra,
  * así funciona igual sin ella). Exportada para su test contra Postgres.
  */
 export async function abrirAplicacion(
@@ -1569,7 +1572,7 @@ export interface AplicadoSolo {
 const NADA_APLICADO: AplicadoSolo = { applicationId: null, atletas: 0, sesiones: 0, errores: [] };
 
 /**
- * ¿Está la migración 20261220140000 (`group_plan_applications.automatica`)?
+ * ¿Está la migración 20261220150000 (`group_plan_applications.automatica`)?
  * Sin ella, lo automático se apaga en silencio y todo queda como hoy (el
  * «Aplicar» a mano sigue). `null` = no se pudo saber por otro motivo.
  */

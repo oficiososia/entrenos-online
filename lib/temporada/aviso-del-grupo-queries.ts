@@ -10,7 +10,7 @@
  *     `group_plan_avisos_vistos`;
  *   · `marcarAvisosVistos(supabase, athleteId, ids)` — «Entendido».
  *
- * FAIL-SOFT: sin la migración 20261220140000 (columna 42703, tabla
+ * FAIL-SOFT: sin la migración 20261220150000 (columna 42703, tabla
  * 42P01/PGRST205) no hay avisos y «Entendido» no hace nada, en silencio.
  * Cliente estructural; la RLS decide qué es del entrenador.
  *
