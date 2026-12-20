@@ -24,6 +24,8 @@ import { z } from "zod";
 
 import { requireCoach } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
+import { apuntarCambio, marcarDeshechoPorToken } from "@/lib/ultimos-cambios/queries";
+import { TIPO_DESCARTAR_DERIVADA, dondeEnLaBiblioteca } from "@/lib/library/ultimos-cambios";
 import { leerCeldaDerivable } from "@/lib/library/derivar/celda-queries";
 import { firmaEnLaCelda, rejillaDeNivel, type RejillaDerivadaVista } from "@/lib/library/rejilla-derivada";
 import { quitarVeto, vetarForma, vetosDelNivel } from "@/lib/library/vetos-de-forma";
@@ -103,8 +105,18 @@ export async function descartarDerivada(
 
   const r = await vetarForma(supabase, blockId, firma, parsed.data.texto, user.id);
   if (!r.ok) return r;
+  const hecho: DescarteHecho = { block_id: blockId, firma };
+  // Lo descartado se recupera desde «Últimos cambios».
+  const donde = dondeEnLaBiblioteca({ ...parsed.data, discipline_code: disciplina, level_n: parsed.data.nivel });
+  await apuntarCambio(supabase, {
+    ambito: "biblioteca",
+    tipo: TIPO_DESCARTAR_DERIVADA,
+    que: `Descartado «${parsed.data.texto.slice(0, 120)}» en ${donde}`,
+    donde,
+    deshacer: hecho,
+  });
   revalidatePath("/library", "layout");
-  return { ok: true, data: { block_id: blockId, firma } };
+  return { ok: true, data: hecho };
 }
 
 const deshacerDescarteSchema = z.object({
@@ -120,6 +132,7 @@ export async function deshacerDescarte(token: DescarteHecho): Promise<ActionResu
   const supabase = await createClient();
   const r = await quitarVeto(supabase, parsed.data.block_id, parsed.data.firma);
   if (!r.ok) return r;
+  await marcarDeshechoPorToken(supabase, TIPO_DESCARTAR_DERIVADA, token);
   revalidatePath("/library", "layout");
   return { ok: true, data: undefined };
 }

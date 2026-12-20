@@ -53,6 +53,8 @@ import {
 import { escribirSemillaDelPlan, type NivelLleno } from "@/lib/library/generar-diez-niveles";
 import { deshacerSustituciones, sustitucionSchema, type Sustitucion } from "@/lib/library/sustituir-peldano";
 import { leerCeldaDerivable } from "@/lib/library/derivar/celda-queries";
+import { apuntarCambio, marcarDeshechoPorToken } from "@/lib/ultimos-cambios/queries";
+import { TIPO_ESCRIBIR_ENTRENO, dondeEnLaBiblioteca } from "@/lib/library/ultimos-cambios";
 import { BLOQUES_MAXIMOS, PELDANOS_POR_BLOQUE, sitioEnElNivel } from "@/lib/library/segundo-bloque";
 import { fueraDeSuNivel } from "@/lib/library/rejilla-derivada";
 import type { WorkoutSource } from "@/lib/library/version-lineage";
@@ -308,6 +310,28 @@ export async function escribirEntreno(
     updateTag(`library:blocks:${user.id}`);
     revalidatePath("/library", "layout");
 
+    const deshacer: TokenDeshacer = {
+      zone_code: coord.zone_code,
+      escrito: {
+        block_id: escrito.block_id,
+        workout_id: escrito.workout_id,
+        bloque_creado: escrito.bloque_creado,
+        antes: escrito.antes,
+        cabecera_antes: escrito.cabecera_antes,
+      },
+      ...(sustitucion ? { sustitucion } : {}),
+      piezas: creadas,
+      entero_antes: enteroAntes,
+    };
+    const donde = dondeEnLaBiblioteca(coord);
+    await apuntarCambio(supabase, {
+      ambito: "biblioteca",
+      tipo: TIPO_ESCRIBIR_ENTRENO,
+      que: `${sustitucion ? "Sustituido" : "Guardado"} en ${donde} como #${escrito.variation_index}`,
+      donde,
+      deshacer,
+    });
+
     return {
       ok: true,
       data: {
@@ -319,19 +343,7 @@ export async function escribirEntreno(
         piezas: guardadas,
         ...(avisos.length > 0 ? { aviso: avisos.join(" ") } : {}),
         sustituyo: sustitucion != null,
-        deshacer: {
-          zone_code: coord.zone_code,
-          escrito: {
-            block_id: escrito.block_id,
-            workout_id: escrito.workout_id,
-            bloque_creado: escrito.bloque_creado,
-            antes: escrito.antes,
-            cabecera_antes: escrito.cabecera_antes,
-          },
-          ...(sustitucion ? { sustitucion } : {}),
-          piezas: creadas,
-          entero_antes: enteroAntes,
-        },
+        deshacer,
       },
     };
   } catch (err) {
@@ -422,6 +434,7 @@ export async function deshacerEscribirEntreno(token: TokenDeshacer): Promise<Act
       : await deshacerPeldanoCore(supabase, t.escrito, t.zone_code);
     if (!res.ok) return { ok: false, error: res.error };
 
+    await marcarDeshechoPorToken(supabase, TIPO_ESCRIBIR_ENTRENO, token);
     updateTag(`library:blocks:${user.id}`);
     revalidatePath("/library", "layout");
     return { ok: true, data: undefined };

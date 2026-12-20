@@ -1,3 +1,4 @@
+import { UltimosCambiosDeLaBiblioteca } from "@/components/library/ultimos-cambios-de-la-biblioteca";
 import { Suspense } from "react";
 import Link from "next/link";
 import { cookies } from "next/headers";
@@ -105,6 +106,7 @@ export default async function LibraryPage({ searchParams }: LibraryPageProps) {
             </h1>
           </div>
           <div className="flex shrink-0 items-center gap-2">
+            <UltimosCambiosDeLaBiblioteca />
             <Link
               href={`/library?type=block&disc=${nav.disc}${vista === "hoja" ? "" : "&vista=hoja"}`}
               className={buttonVariants({ variant: "ghost", size: "sm" })}

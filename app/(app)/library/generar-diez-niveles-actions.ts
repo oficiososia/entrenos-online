@@ -24,6 +24,8 @@ import { z } from "zod";
 
 import { requireCoach } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
+import { apuntarCambio, marcarDeshechoPorToken } from "@/lib/ultimos-cambios/queries";
+import { TIPO_BAJAR_NIVELES, TIPO_BAJAR_NIVEL_ENTERO, dondeEnLaBiblioteca } from "@/lib/library/ultimos-cambios";
 import {
   deshacerDiezNiveles,
   deshacerDiezNivelesSchema,
@@ -77,6 +79,16 @@ export async function generarDiezNiveles(
     modo: "escribir",
     ...(sel.data ? { seleccion: { niveles: sel.data.niveles, ...(textos ? { textos } : {}) } } : {}),
   });
+  if (r.ok && r.data.deshacer && r.data.deshacer.escritos.length > 0) {
+    const n = r.data.deshacer.escritos.length;
+    await apuntarCambio(supabase, {
+      ambito: "biblioteca",
+      tipo: TIPO_BAJAR_NIVELES,
+      que: `Bajado el #${r.data.semilla.variation_index} de N${r.data.semilla.nivel} a ${n} nivel${n === 1 ? "" : "es"}`,
+      donde: dondeEnLaBiblioteca(r.data.coord),
+      deshacer: r.data.deshacer,
+    });
+  }
   revalidatePath("/library", "layout");
   return r;
 }
@@ -88,6 +100,7 @@ export async function deshacerGenerarDiezNiveles(token: unknown): Promise<{ ok: 
   if (!t.success) return { ok: false, error: "No se puede deshacer: falta lo que había antes." };
   const supabase = await createClient();
   const r = await deshacerDiezNiveles(supabase, t.data);
+  if (r.ok) await marcarDeshechoPorToken(supabase, TIPO_BAJAR_NIVELES, token);
   revalidatePath("/library", "layout");
   return r;
 }
@@ -121,6 +134,15 @@ export async function generarNivelEnDiez(input: z.input<typeof nivelSchema>): Pr
   const { nivel, ...coord } = p.data;
   const supabase = await createClient();
   const r = await generarNivelParaDiezNiveles(coord, nivel, { supabase, userId: user.id, modo: "escribir" });
+  if (r.ok && r.data.deshacer && r.data.deshacer.pasos.length > 0) {
+    await apuntarCambio(supabase, {
+      ambito: "biblioteca",
+      tipo: TIPO_BAJAR_NIVEL_ENTERO,
+      que: `Bajado N${nivel} entero a los otros niveles`,
+      donde: dondeEnLaBiblioteca(coord),
+      deshacer: r.data.deshacer,
+    });
+  }
   revalidatePath("/library", "layout");
   return r;
 }
@@ -132,6 +154,7 @@ export async function deshacerNivelEnDiezAccion(token: unknown): Promise<{ ok: t
   if (!t.success) return { ok: false, error: "No se puede deshacer: falta lo que había antes." };
   const supabase = await createClient();
   const r = await deshacerNivelEnDiez(supabase, t.data);
+  if (r.ok) await marcarDeshechoPorToken(supabase, TIPO_BAJAR_NIVEL_ENTERO, token);
   revalidatePath("/library", "layout");
   return r;
 }
