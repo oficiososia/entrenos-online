@@ -28,7 +28,7 @@
 
 import { hideTestAthletes } from "@/lib/athletes/test-visibility";
 import { leerCarrerasEfectivasDeVarios, leerPertenenciasDeVariosConFallo } from "@/lib/carreras/leer-carreras";
-import type { ParticipacionLeida } from "@/lib/grupos/mapa-del-grupo";
+import { carrerasParaElMotor, type ParticipacionLeida } from "@/lib/grupos/mapa-del-grupo";
 import type { SupabaseLike } from "@/lib/periodization/mapa-temporada/casillas-queries";
 import { leerEstructurasGuardadas } from "@/lib/periodization/mapa-temporada/estructura-guardada-queries";
 import { atletaDelMapa, COLUMNAS_FICHA_DEL_MAPA, nombreDeFicha, type FichaParaElMapa } from "@/lib/periodization/mapa-temporada/fuente-del-atleta";
@@ -152,6 +152,7 @@ export async function leerEquipo(
         nombre: nombreDeFicha(f),
         grupo: g ? { id: g.id, nombre: g.nombre } : null,
         planes: planesDe.get(f.id) ?? [],
+        carreras: carrerasParaElMotor(efectivas.porAtleta.get(f.id) ?? []),
       };
     });
 

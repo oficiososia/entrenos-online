@@ -116,7 +116,7 @@ describe("las celdas de un plan", () => {
 describe("la fila de un atleta", () => {
   it("sin plan: la fila existe, vacía y sin plan que abrir", () => {
     const f = filaDelEquipo({ id: "a2", nombre: "Luis Vega", grupo: null, planes: [], hoy: HOY });
-    expect(f).toEqual({ atleta: { id: "a2", nombre: "Luis Vega" }, grupo: null, planes: [], planAbierto: null, celdas: {} });
+    expect(f).toEqual({ atleta: { id: "a2", nombre: "Luis Vega" }, grupo: null, planes: [], planAbierto: null, celdas: {}, bloques: [], carreras: [] });
   });
 
   it("varios planes: sus semanas se juntan en la misma fila y se abre el que cubre hoy", () => {
