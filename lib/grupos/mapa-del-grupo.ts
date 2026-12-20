@@ -238,13 +238,15 @@ export interface EntrenoDeReferencia {
  */
 export function cargaDeLosHuecos(
   huecos: ReadonlyArray<
-    Pick<HuecoDelGrupo, "weekStart" | "dia" | "disciplina" | "zona" | "workoutId" | "borrado" | "carreraId" | "duracionPedidaS" | "marcoEditado">
+    Pick<HuecoDelGrupo, "weekStart" | "dia" | "disciplina" | "zona" | "workoutId" | "borrado" | "carreraId" | "duracionPedidaS" | "marcoEditado"> &
+      Partial<Pick<HuecoDelGrupo, "opcional">>
   >,
   entrenos: ReadonlyMap<number, EntrenoDeReferencia>,
 ): CargaColocada {
   const c: CargaColocada = { porDia: {}, porSemana: {} };
   for (const h of huecos) {
-    if (h.borrado || h.carreraId) continue;
+    // Una sesión opcional (decisión 15) no suma a lo previsto.
+    if (h.borrado || h.carreraId || h.opcional === true) continue;
     if (!(DISCIPLINAS_DE_RESISTENCIA as readonly string[]).includes(h.disciplina)) continue;
     const fecha = shiftIso(h.weekStart, h.dia - 1);
     const e = h.workoutId != null ? entrenos.get(h.workoutId) : undefined;

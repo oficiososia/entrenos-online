@@ -4,7 +4,8 @@
  * docs/auditoria-2026-12/DECISIONES-PERIODIZACION.md): **hecha** (≥ 80 % de lo
  * planificado), **parcial** (50–79 %), **no hecha**; y, antes de que pase,
  * **hoy** o **prevista**. Una sesión **opcional** no hecha nunca sale como «no
- * hecha» (decisión 15; la marca llega con su migración, fase 6). PURO.
+ * hecha» ni suma a las horas previstas; lo hecho, sí (decisión 15; la marca
+ * es `workout_assignments.opcional`, `lib/periodization/sesion-opcional.ts`). PURO.
  *
  * Qué se compara, por orden: la duración (lo hecho en movimiento frente a la
  * duración que manda, `medidaPlanificada`); si no hay duración, la distancia;

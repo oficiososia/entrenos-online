@@ -107,6 +107,12 @@ export interface HuecoDelGrupo {
    * todos la de su carencia, o falta la migración.
    */
   tecnicaComoElGrupo?: readonly string[] | null;
+  /**
+   * Sesión OPCIONAL del grupo (`group_plan_slots.opcional`, decisión 15,
+   * migración 20261220140000): llega opcional a cada atleta al «Aplicar» y no
+   * suma a lo previsto. Ausente = la base no tiene la columna (no opcional).
+   */
+  opcional?: boolean;
 }
 
 /**

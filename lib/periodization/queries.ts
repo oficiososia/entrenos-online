@@ -318,6 +318,14 @@ export interface AssignmentRow {
    */
   marco_editado?: MarcoEditado | null;
   /**
+   * `workout_assignments.opcional` (decisión 15, migración 20261220140000):
+   * no cuenta como no hecha ni suma a lo previsto; hecha, lo hecho sí cuenta
+   * (`lib/periodization/sesion-opcional.ts`). `false` = no opcional; ausente =
+   * la lectura no la trajo (sin la migración, u otra lectura): tampoco, y la
+   * ficha de la sesión no ofrece marcarla.
+   */
+  opcional?: boolean;
+  /**
    * Obj6 completo (workout_assignments.generated_status, supabase/migrations/
    * 20260718090000_workout_assignments_generated_status.sql):
    *  - 'pending'|'accepted'|'rejected' — columna presente y con valor.

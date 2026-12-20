@@ -472,3 +472,27 @@ describe("su técnica en un nado del grupo (26-oct: «adaptar la técnica por pe
     expect(b.tipo === "crear" && b.entreno.titulo).toContain("25 PMD-25 Z1");
   });
 });
+
+describe("sesión opcional del grupo (decisión 15)", () => {
+  it("un hueco opcional llega opcional al crear; sin la columna (ausente), «crear» no la lleva", () => {
+    const p = planificarAtleta(entrada({ huecos: [{ ...SERIES_MARTES, opcional: true }, RODAJE_JUEVES] }), atleta());
+    expect(porHueco(p, "h-series")[0]).toMatchObject({ tipo: "crear", opcional: true });
+    expect(porHueco(p, "h-rodaje")[0]).not.toHaveProperty("opcional");
+  });
+
+  it("marcarla en el grupo sube la revisión → se reemplaza su fila con la marca", () => {
+    const p = planificarAtleta(
+      entrada({ huecos: [{ ...SERIES_MARTES, revision: 2, opcional: true }] }),
+      atleta({ filas: [fila({ id: "a1", fecha: "2026-10-20", opcional: false })] }),
+    );
+    expect(p.acciones[0]).toMatchObject({ tipo: "reemplazar", assignmentId: "a1", opcional: true, revision: 2 });
+  });
+
+  it("marcada a mano en el atleta y el grupo sin cambios → se respeta (no se compara)", () => {
+    const p = planificarAtleta(
+      entrada({ huecos: [{ ...SERIES_MARTES, opcional: false }] }),
+      atleta({ filas: [fila({ id: "a1", fecha: "2026-10-20", opcional: true })] }),
+    );
+    expect(p.acciones).toEqual([expect.objectContaining({ tipo: "sin_cambio", assignmentId: "a1" })]);
+  });
+});

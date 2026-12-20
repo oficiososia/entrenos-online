@@ -61,6 +61,7 @@ import type { DisciplineCode } from "@/lib/workouts/stringify";
 import type { AssignmentRow, SessionSummary } from "./queries";
 import { computeZoneWeightedTss } from "./target-tss";
 import { formatDate, getISOWeekStart, parseDate, shiftIso } from "./utils";
+import { sumaALoPrevisto } from "./sesion-opcional";
 import {
   DISCIPLINAS_DE_RESISTENCIA,
   medirAsignacion,
@@ -125,7 +126,7 @@ export const CARGA_COLOCADA_VACIA: CargaColocada = { porDia: {}, porSemana: {} }
 export type AsignacionConCarga = AsignacionContable & {
   scheduled_date: string;
   planned_tss?: number | null;
-} & Partial<Pick<AssignmentRow, "override_warmup_session_id" | "override_cooldown_session_id" | "piezas_del_bloque">>;
+} & Partial<Pick<AssignmentRow, "override_warmup_session_id" | "override_cooldown_session_id" | "piezas_del_bloque" | "opcional" | "status">>;
 
 /** La fórmula relativa (IF²) no lee los umbrales: `estimatePlannedTss` los pide por contrato. */
 const SIN_UMBRALES: PhysiologyThresholds = {
@@ -394,6 +395,8 @@ export function cargaColocada(
     if (!a.scheduled_date) continue;
     const fecha = a.scheduled_date.slice(0, 10);
     if ((ventana.desde && fecha < ventana.desde) || (ventana.hasta && fecha > ventana.hasta)) continue;
+    // Una sesión opcional (decisión 15) no suma a lo puesto, salvo hecha.
+    if (!sumaALoPrevisto(a)) continue;
     const m = medidaDeCarga(a);
     if (m === undefined) continue;
     sumarALoPuesto(c, fecha, m.tss, m.horas);

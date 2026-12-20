@@ -23,7 +23,7 @@ import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { formatShortDate } from "@/lib/periodization/utils";
 import type { PlanDelGrupoLeido } from "@/lib/grupos/plan-del-grupo-queries";
-import { diasDeLaSemanaDelGrupo, porRevisar, type PorRevisar, type TarjetaDelGrupo } from "@/lib/temporada/semana-del-grupo";
+import { diasDeLaSemanaDelGrupo, porRevisar, type PorRevisar } from "@/lib/temporada/semana-del-grupo";
 import { rotuloDeLaSemana, textoDeHorasLargo } from "@/lib/temporada/mapa";
 import { mantenerElMioAction, volverALoDelGrupoAction } from "@/app/(app)/athletes/grupos/plan-del-grupo-actions";
 import { Button } from "@/components/ui/button";
@@ -31,14 +31,9 @@ import { type HuecoAbiertoDelGrupo } from "@/components/grupos/plan-del-grupo/se
 import { PanelHuecoDelGrupo } from "@/components/grupos/plan-del-grupo/panel-hueco-grupo";
 import { DuplicarSemanaDelGrupo } from "@/components/grupos/plan-del-grupo/duplicar-semana-del-grupo";
 import { ModalDelHueco } from "@/components/grupos/plan-del-grupo/modal-del-hueco";
+import { TarjetaDelGrupoBoton } from "./tarjetas";
 
 type Activo = Extract<PlanDelGrupoLeido, { estado: "activo" }>;
-
-const PUNTO: Record<string, string> = {
-  natacion: "bg-discipline-natacion",
-  ciclismo: "bg-discipline-ciclismo",
-  carrera: "bg-discipline-carrera",
-};
 
 export function SemanaDelGrupo({
   grupoId,
@@ -165,7 +160,13 @@ export function SemanaDelGrupo({
 
       {revisar.length > 0 ? <ListaPorRevisar items={revisar} /> : null}
 
-      <PanelHuecoDelGrupo hueco={hueco} onClose={() => setHueco(null)} grupoId={grupoId} planId={plan.plan.id} />
+      <PanelHuecoDelGrupo
+        hueco={hueco}
+        onClose={() => setHueco(null)}
+        grupoId={grupoId}
+        planId={plan.plan.id}
+        conOpcional={plan.huecos.some((h) => h.opcional !== undefined)}
+      />
       <ModalDelHueco
         grupoId={grupoId}
         hueco={huecoDelModal}
@@ -175,31 +176,6 @@ export function SemanaDelGrupo({
         onCerrar={() => setEnModal(null)}
       />
     </div>
-  );
-}
-
-function TarjetaDelGrupoBoton({ sesion: s, onAbrir }: { sesion: TarjetaDelGrupo; onAbrir: () => void }) {
-  return (
-    <button
-      type="button"
-      onClick={onAbrir}
-      title={s.texto}
-      data-choca={s.choca || undefined}
-      className={cn(
-        "flex min-w-0 flex-col gap-0.5 rounded-lg border bg-card px-2 py-1.5 text-left hover:bg-muted/60 foco",
-        s.choca ? "border-amber-500/70" : "border-border",
-        s.noLeLlega && "opacity-50",
-      )}
-    >
-      <span className="flex min-w-0 items-center gap-1.5">
-        <span className={cn("size-2 shrink-0 rounded-full", (s.disciplina && PUNTO[s.disciplina]) || "bg-muted-foreground/60")} aria-hidden="true" />
-        <span className="truncate text-xs font-semibold">{s.titulo}</span>
-      </span>
-      {s.detalle ? <span className="truncate font-mono text-[11px] text-muted-foreground">{s.detalle}</span> : null}
-      {s.etiqueta ? (
-        <span className={cn("truncate text-[11px]", s.choca ? "text-amber-700 dark:text-amber-300" : "text-muted-foreground")}>{s.etiqueta}</span>
-      ) : null}
-    </button>
   );
 }
 
