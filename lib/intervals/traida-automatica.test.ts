@@ -177,6 +177,38 @@ describe("traerDelAtletaSinSesion", () => {
 });
 
 describe("pasadaDelCron", () => {
+  it("con `credencialDe`, a cada atleta con SU token; sin token no se le trae (revisión 20-dic)", async () => {
+    const { supabase } = clienteRpc({
+      atletas: [
+        { athlete_id: "a1", icu_athlete_id: "i9" },
+        { athlete_id: "a2", icu_athlete_id: "i8" },
+      ],
+    });
+    const auths: string[] = [];
+    const base = api({ i9: [raw("i1")], i8: [raw("i2")] });
+    const fetchImpl = (async (url: string | URL, init?: RequestInit) => {
+      auths.push(String(new Headers(init?.headers).get("authorization")));
+      return base(url, init);
+    }) as typeof fetch;
+    const r = await pasadaDelCron({
+      supabase,
+      secreto: SECRETO,
+      credential: CLAVE,
+      credencialDe: async (id) => (id === "a1" ? { kind: "athlete-token", accessToken: "tok-a1" } : null),
+      hoy: HOY,
+      fetchImpl,
+      emparejar: async () => ({ ok: true, atletas: [] }) as never,
+    });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.atletas).toEqual([
+      expect.objectContaining({ athleteId: "a1", ok: true }),
+      { athleteId: "a2", ok: false, motivo: "sin_token" },
+    ]);
+    expect(auths.length).toBeGreaterThan(0);
+    expect(auths.every((a) => a === "Bearer tok-a1")).toBe(true);
+  });
+
   it("todos los emparejados; uno que falla no tumba a los demás; suelta el turno", async () => {
     const { supabase, llamadas } = clienteRpc({
       atletas: [

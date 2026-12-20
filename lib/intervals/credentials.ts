@@ -3,19 +3,15 @@ import "server-only";
 /**
  * Con qué credencial hablamos con intervals.icu por cada atleta.
  *
- * Hay dos y el orden importa:
- *
- *  1. **El token del atleta** (OAuth), si nos lo ha dado. Es la vía nativa: el
- *     permiso es suyo, se ve en su cuenta y lo puede revocar cuando quiera. No
- *     depende de que nos acepte como entrenador dentro de intervals.icu.
- *  2. **La clave del entrenador** (`INTERVALS_ICU_API_KEY`), como respaldo. Es
- *     con lo que nació esta integración y sigue funcionando; exige que el
- *     atleta haya aceptado al entrenador allí.
+ * Una sola desde el 20-dic-2026: **el token del atleta** (OAuth), si nos lo ha
+ * dado. El permiso es suyo, se ve en su cuenta y lo puede revocar cuando
+ * quiera. La clave del entrenador (`INTERVALS_ICU_API_KEY`) ya NO es respaldo
+ * para sus datos (ver el final de `resolveIcuCredential`); sin sesión, el token
+ * sale de `lib/intervals/token-sin-sesion.ts`.
  *
  * El token vive en `intervals_icu_connections`, que no tiene policies: se lee
  * por la RPC `icu_get_token`, que comprueba que quien pregunta es su entrenador
- * (o él mismo). Si la RPC falla, se cae al respaldo en vez de dejar al
- * entrenador sin publicar por un fallo transitorio de la base de datos.
+ * (o él mismo). Si la RPC falla, no hay credencial (se dice, y se reintenta).
  */
 
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -60,17 +56,18 @@ export async function resolveIcuCredential(
       };
     }
   } catch (err) {
-    // Un fallo leyendo el token no puede impedir publicar con la clave del
-    // entrenador, que es el camino que ya funcionaba.
     console.error("[resolveIcuCredential] icu_get_token", err);
   }
 
-  const key = coachApiKey();
-  if (key) return { credential: { kind: "coach-key", apiKey: key }, source: "coach-key" };
-
+  // SIN RESPALDO con la clave del entrenador (revisión 20-dic-2026,
+  // docs/intervals-revision-2026-12.md P0-4): sus condiciones de API (31-dic-2026,
+  // cl. 3.1) piden OAuth a una app de varios usuarios, y su `upsert` solo
+  // reconoce los eventos de la MISMA app, así que mezclar clave y token
+  // duplicaba. La clave queda para lo que solo ella sabe: la lista de SUS
+  // atletas del entrenador (emparejado, `roster.ts`).
   return { credential: null, source: "none" };
 }
 
 /** Mensaje único para cuando no hay ninguna credencial. */
 export const SIN_CREDENCIAL_MENSAJE =
-  "No hay forma de hablar con intervals.icu: ni el atleta ha conectado su cuenta ni hay clave de entrenador configurada (INTERVALS_ICU_API_KEY).";
+  "El atleta aún no ha conectado su intervals.icu con Nexo: tiene que hacerlo él desde su app (Integraciones → Conectar intervals.icu).";

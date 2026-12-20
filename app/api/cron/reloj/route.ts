@@ -8,14 +8,15 @@
  *
  * Seguridad: Vercel manda `Authorization: Bearer <CRON_SECRET>`; sin ese
  * secreto, 401. A la base se habla sin sesión y con `RELOJ_CRON_DB_SECRET`
- * (RPC con secreto `reloj_cron`); a intervals.icu, con la clave del
- * entrenador (`INTERVALS_ICU_API_KEY`), como la traída.
+ * (RPC con secreto `reloj_cron`); a intervals.icu, con el token de cada atleta
+ * (`reloj_cron_token`, revisión del 20-dic-2026).
  *
  * Fino a propósito: valida el borde y delega.
  */
 import { NextResponse } from "next/server";
 
 import { coachApiKey } from "@/lib/intervals/credentials";
+import { resolvedorSinSesion } from "@/lib/intervals/token-sin-sesion";
 import { secretoValido } from "@/lib/intervals/traida-automatica";
 import { pasadaDelReloj } from "@/lib/publish/envio-continuo";
 import { puertosDelCron, SinMigracionDelReloj } from "@/lib/publish/envio-continuo-sin-sesion";
@@ -32,15 +33,23 @@ export async function GET(request: Request): Promise<Response> {
   }
 
   const secreto = process.env.RELOJ_CRON_DB_SECRET?.trim();
-  const clave = coachApiKey();
-  if (!secreto || !clave) {
-    console.error("[cron.reloj] falta RELOJ_CRON_DB_SECRET o INTERVALS_ICU_API_KEY");
+  if (!secreto) {
+    console.error("[cron.reloj] falta RELOJ_CRON_DB_SECRET");
     return NextResponse.json({ error: "Sin configurar." }, { status: 500 });
   }
+  // A cada atleta con SU token; la clave solo si falta la migración del token.
+  const clave = coachApiKey();
+  const respaldo = clave ? ({ kind: "coach-key", apiKey: clave } as const) : null;
+  const supabase = clienteSinSesion();
 
   try {
     const r = await pasadaDelReloj(
-      puertosDelCron({ supabase: clienteSinSesion(), secreto, credential: { kind: "coach-key", apiKey: clave } }),
+      puertosDelCron({
+        supabase,
+        secreto,
+        credential: respaldo,
+        credencialDe: resolvedorSinSesion(supabase, "reloj_cron_token", secreto, respaldo),
+      }),
       { hoy: todayIso() },
     );
     if (!r.ok) return NextResponse.json({ ok: false, mensaje: r.message }, { status: 500 });

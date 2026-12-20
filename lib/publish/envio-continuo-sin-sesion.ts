@@ -4,8 +4,9 @@ import "server-only";
  * envio-continuo-sin-sesion.ts — los puertos del cron del reloj
  * (`pasadaDelReloj`, `envio-continuo.ts`) sin sesión: la cola por las RPC con
  * secreto de `supabase/migrations/20261220170000_reloj_envio_continuo.sql`
- * (`reloj_cron_por_enviar`, `reloj_cron_enviados`) y la publicación con la
- * clave del entrenador (`publishWeekToIcu`, idempotente). Como la traída de
+ * (`reloj_cron_por_enviar`, `reloj_cron_enviados`) y la publicación con el
+ * token de cada atleta (`publishWeekToIcu`, idempotente; `reloj_cron_token`,
+ * migración 20261222100000). Como la traída de
  * intervals.icu: sin la clave de servicio.
  *
  * FAIL-SOFT: sin la migración (la función no existe: 42883/PGRST202) la
@@ -17,6 +18,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import type { IcuCredential } from "@/lib/intervals/auth";
+import type { CredencialPorAtleta } from "@/lib/intervals/token-sin-sesion";
 import { publishWeekToIcu } from "@/lib/publish/icu-client";
 import type { Preparado, PuertosDelCron } from "@/lib/publish/envio-continuo";
 
@@ -34,8 +36,19 @@ export class SinMigracionDelReloj extends Error {
   }
 }
 
-export function puertosDelCron(input: { supabase: ConRpc; secreto: string; credential: IcuCredential }): PuertosDelCron {
-  const { supabase, secreto, credential } = input;
+export function puertosDelCron(input: {
+  supabase: ConRpc;
+  secreto: string;
+  /** La clave del entrenador: solo de respaldo mientras falte la migración del token. */
+  credential: IcuCredential | null;
+  /**
+   * El token de cada atleta (`resolvedorSinSesion(…, "reloj_cron_token", …)`).
+   * Con él, lo que mandó «Enviar ahora» con el token se ACTUALIZA en vez de
+   * duplicarse: su upsert solo reconoce lo creado por la misma app.
+   */
+  credencialDe?: CredencialPorAtleta;
+}): PuertosDelCron {
+  const { supabase, secreto, credencialDe } = input;
   return {
     async porEnviar(hoy, limite) {
       const { data, error } = await supabase.rpc("reloj_cron_por_enviar" as never, {
@@ -49,7 +62,9 @@ export function puertosDelCron(input: { supabase: ConRpc; secreto: string; crede
       }
       return { ok: true, filas: (data ?? []) as unknown as Preparado[] };
     },
-    async publicar(icuAthleteId, events) {
+    async publicar(icuAthleteId, events, athleteId) {
+      const credential = credencialDe && athleteId ? await credencialDe(athleteId) : credencialDe ? null : input.credential;
+      if (!credential) return { ok: false, message: "sin_token: el atleta no ha conectado su intervals.icu con Nexo" };
       const r = await publishWeekToIcu({ athleteId: icuAthleteId, events, credential });
       return r.ok ? { ok: true } : { ok: false, message: r.message };
     },

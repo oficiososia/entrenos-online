@@ -134,6 +134,8 @@ export async function relojDelPlan(
 /** Una fila de la cola, como la devuelve `reloj_cron_por_enviar`. */
 export interface Preparado {
   periodization_id: string;
+  /** Nuestro atleta: con él se pide SU token (revisión 20-dic, `token-sin-sesion.ts`). */
+  athlete_id?: string;
   icu_athlete_id: string;
   external_id: string;
   fecha: string;
@@ -144,7 +146,7 @@ export interface Preparado {
 /** Lo que el cron necesita del mundo. */
 export interface PuertosDelCron {
   porEnviar(hoy: string, limite: number): Promise<Resultado<{ filas: Preparado[] }>>;
-  publicar(icuAthleteId: string, events: IcuEvent[]): Promise<Resultado<object>>;
+  publicar(icuAthleteId: string, events: IcuEvent[], athleteId?: string): Promise<Resultado<object>>;
   apuntarEnviados(periodizationId: string, externalIds: string[], preparadoHasta: string): Promise<void>;
 }
 
@@ -179,6 +181,7 @@ export async function pasadaDelReloj(
     const r = await puertos.publicar(
       filas[0]!.icu_athlete_id,
       filas.map((f) => f.evento),
+      filas[0]!.athlete_id,
     );
     if (!r.ok) {
       planes.push({ periodizationId, enviadas: 0, ok: false, mensaje: r.message });
