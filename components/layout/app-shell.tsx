@@ -2,6 +2,8 @@
 
 import * as React from "react";
 
+import { Transicion } from "@/components/ui/transicion";
+
 import {
   SidebarCollapseProvider,
   useSidebarCollapse,
@@ -79,9 +81,25 @@ function AppShellInner({
       >
         <MobileSidebar displayName={displayName} email={email} role={role} />
         <main id="main" className="flex flex-1 flex-col">
-          {children}
+          <FundidoDeRuta>{children}</FundidoDeRuta>
         </main>
       </div>
     </div>
+  );
+}
+
+/**
+ * Cambiar de SEGMENTO funde el contenido (200 ms, clase `fundido`): los
+ * enlaces de `ConmutadorDeEnlaces` navegan con el tipo de transición
+ * `segmento` y solo ese tipo anima aquí. Sin `key` a propósito: volver a
+ * montar el contenido tiraría el estado de los layouts de dentro (el
+ * copiloto de Biblioteca). Un `router.refresh()` o un guardado no fundan
+ * nada: las cifras que cambian no parpadean.
+ */
+function FundidoDeRuta({ children }: { children: React.ReactNode }) {
+  return (
+    <Transicion update={{ segmento: "fundido", default: "none" }} default="none">
+      <div className="flex min-w-0 flex-1 flex-col">{children}</div>
+    </Transicion>
   );
 }

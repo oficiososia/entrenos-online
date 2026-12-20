@@ -31,6 +31,7 @@ export function ConmutadorDeEnlaces({
           href={o.href}
           aria-current={o.actual ? "page" : undefined}
           data-ayuda={o.ayuda}
+          transitionTypes={["segmento"]}
           className={cn(
             "foco inline-flex h-[38px] shrink-0 items-center justify-center rounded-interior px-4 text-[15px] text-foreground transition-colors pointer-coarse:h-11",
             o.actual ? "bg-card font-semibold shadow-[0_1px_3px_rgb(0_0_0/0.12)] dark:bg-[#636366]" : "hover:bg-card/50",

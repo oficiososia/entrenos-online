@@ -449,7 +449,7 @@ export function RepartoPanel({ kind, filas, fallosDeLectura }: RepartoPanelProps
       {/* ── La tabla ── */}
       <div className="min-h-0 flex-1 overflow-auto rounded-md border">
         <table className="w-full border-collapse text-sm">
-          <thead className="sticky top-0 z-10 bg-muted/60 backdrop-blur">
+          <thead className="sticky top-0 z-10 bg-muted">
             <tr className="text-left">
               <th className="w-10 px-3 py-2" scope="col">
                 <span className="sr-only">Marcar</span>

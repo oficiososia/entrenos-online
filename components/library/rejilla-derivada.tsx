@@ -29,6 +29,7 @@
  */
 
 import * as React from "react";
+import { Transicion } from "@/components/ui/transicion";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -145,16 +146,22 @@ export function TarjetasDelNivel({
   return (
     <ul className="grid grid-cols-1 gap-3 lg:grid-cols-2" data-testid="tarjetas-del-nivel">
       {vista.filas.map((f) => (
-        <Tarjeta
-          key={f.workout_id}
-          fila={f}
-          unidad={vista.unidad}
-          abierta={abierta === f.workout_id}
-          onAbrir={() => setAbierta((a) => (a === f.workout_id ? null : f.workout_id))}
-          modo={modo}
-          onTocar={onTocar}
-          rehacer={rehacer}
-        />
+        // El peldaño VIAJA a su detalle: al abrirlo, la tarjeta crece hasta
+        // ocupar las dos columnas y las vecinas se recolocan, todo animado
+        // (`update="viaje"`; el cambio va en `startTransition`).
+        <Transicion key={f.workout_id} name={`peldano-${f.workout_id}`} update="viaje" share="viaje" default="none">
+          <Tarjeta
+            fila={f}
+            unidad={vista.unidad}
+            abierta={abierta === f.workout_id}
+            onAbrir={() =>
+              React.startTransition(() => setAbierta((a) => (a === f.workout_id ? null : f.workout_id)))
+            }
+            modo={modo}
+            onTocar={onTocar}
+            rehacer={rehacer}
+          />
+        </Transicion>
       ))}
     </ul>
   );

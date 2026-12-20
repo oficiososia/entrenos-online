@@ -12,6 +12,8 @@
 import type * as React from "react";
 import Link from "next/link";
 
+import { Transicion } from "@/components/ui/transicion";
+
 import { cn } from "@/lib/utils";
 import {
   alternarCapa,
@@ -42,6 +44,11 @@ const COLOR_DE_DISCIPLINA: Record<string, string> = {
   ciclismo: "bg-discipline-ciclismo",
   carrera: "bg-discipline-carrera",
 };
+
+/** El nombre del viaje semana del mapa → semana abierta (ident CSS válido). */
+export function nombreDeViajeDeSemana(lunes: string): string {
+  return `semana-${lunes}`.replace(/[^A-Za-z0-9_-]/g, "_");
+}
 
 const ETIQUETA = "w-24 shrink-0 text-[13px] font-semibold text-foreground";
 
@@ -143,7 +150,11 @@ export function MapaDeLaTemporada({
                         </span>
                       ))}
                     </Celda>
-                    {/* Una sola barra por bloque, con su nombre (sin hover en el iPad: se lee, no se adivina); tapa los huecos entre semanas. */}
+                    {/* Una sola barra por bloque, con su nombre (sin hover en el iPad: se lee, no se adivina); tapa los huecos entre semanas.
+                        El trozo de bloque de cada semana VIAJA a la semana abierta de debajo
+                        (`pantalla-de-temporada.tsx`, nombre `semana-<lunes>`): solo lleva nombre
+                        mientras NO es la abierta, para que nunca haya dos iguales a la vez. */}
+                    <Transicion name={esAbierta ? undefined : nombreDeViajeDeSemana(c.lunes)} share="viaje" default="none">
                     <span
                       className={cn(
                         "relative flex h-6 min-w-0 items-center rounded-sm text-[10px] leading-none",
@@ -162,6 +173,7 @@ export function MapaDeLaTemporada({
                         </span>
                       ) : null}
                     </span>
+                    </Transicion>
                     {DISCIPLINAS_DEL_MAPA.map(({ codigo, nombre }) => {
                       const h = c.horas[codigo];
                       return (
