@@ -3,6 +3,7 @@
 import * as React from "react";
 import type { AthleteRosterRow } from "@/lib/athletes/roster-queries";
 import { classifyTsb } from "@/lib/periodization/coach-metrics";
+import { Contador } from "@/components/ui/contador";
 
 interface RiskRibbonProps {
   rows: AthleteRosterRow[];
@@ -115,7 +116,7 @@ function AvisoBoton({
     >
       <span className="flex items-center gap-2" aria-hidden="true">
         <span className={`size-2 shrink-0 rounded-full ${punto}`} />
-        <span className={`font-titulo text-[30px] leading-none font-bold tabular-nums ${tinta}`}>{cifra}</span>
+        <span className={`font-titulo text-[30px] leading-none font-bold tabular-nums ${tinta}`}><Contador valor={cifra} /></span>
       </span>
       <span className="text-sm text-muted-foreground">{children}</span>
     </button>

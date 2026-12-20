@@ -151,7 +151,7 @@ export function ProgresionBarra({
 
   return (
     <div
-      className="sticky top-0 z-20 rounded-md border border-foreground/25 bg-background/95 px-3 py-2 shadow-sm backdrop-blur"
+      className="sticky top-0 z-20 rounded-md border border-foreground/25 bg-background px-3 py-2 shadow-sm"
       role="region"
       aria-label="Nueva progresión"
     >

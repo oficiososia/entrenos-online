@@ -29,6 +29,7 @@
  */
 
 import * as React from "react";
+import { Transicion } from "@/components/ui/transicion";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { ClipboardPaste, Loader2 } from "lucide-react";
@@ -487,7 +488,7 @@ export function VentanaDeEntreno({
             ) : null}
 
             {pestana === "transicion" && conPestanaIA && !ofrecerBajar ? (
-              <div className="min-h-0 flex-1 overflow-y-auto p-6">
+              <div className="fundido-entrada min-h-0 flex-1 overflow-y-auto p-6">
                 <TransicionEnLaVentana
                   onGuardado={() => {
                     peticion.onGuardado?.();
@@ -496,7 +497,7 @@ export function VentanaDeEntreno({
                 />
               </div>
             ) : pestana === "ia" && conPestanaIA && !ofrecerBajar ? (
-              <div className="min-h-0 flex-1 overflow-y-auto p-6">
+              <div className="fundido-entrada min-h-0 flex-1 overflow-y-auto p-6">
                 <PideUnEntrenoEnLaBiblioteca
                   disciplina={disciplina}
                   alGuardarEnLaVentana={(e) => {
@@ -525,7 +526,7 @@ export function VentanaDeEntreno({
                 />
               </div>
             ) : (
-              <div className="grid min-h-0 flex-1 grid-cols-1 overflow-y-auto lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] lg:overflow-hidden">
+              <div className="fundido-entrada grid min-h-0 flex-1 grid-cols-1 overflow-y-auto lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] lg:overflow-hidden">
                 {/* ── DERECHA (a una columna, debajo): dónde va y «Al guardar».
                     Va primero en el código y `order-2` lo lleva a su sitio. ── */}
                 <section className="order-2 flex min-h-0 flex-col gap-4 overflow-y-auto px-6 pt-2 pb-6 lg:pt-6 lg:pl-3">
@@ -537,12 +538,15 @@ export function VentanaDeEntreno({
                     zonaDeducida={zonaElegida === null && zona !== null}
                     objetivo={objetivo}
                     nivel={nivel}
-                    onDisciplina={setDisciplina}
-                    onZona={setZonaElegida}
-                    onObjetivo={setObjetivoElegido}
-                    onNivel={setNivelElegido}
+                    onDisciplina={(d) => React.startTransition(() => setDisciplina(d))}
+                    onZona={(z) => React.startTransition(() => setZonaElegida(z))}
+                    onObjetivo={(o) => React.startTransition(() => setObjetivoElegido(o))}
+                    onNivel={(n) => React.startTransition(() => setNivelElegido(n))}
                   />
-
+                  {/* Cambiar disciplina, zona, objetivo o nivel funde lo de debajo
+                      (los setters van en `startTransition`; clase `fundido`). */}
+                  <Transicion update="fundido" default="none">
+                    <div className="flex flex-col gap-4">
                   {casilla && casilla.delEje.length > 1 ? (
                     <OtrasDelEje
                       eje={casilla.eje}
@@ -604,6 +608,8 @@ export function VentanaDeEntreno({
                       )}
                     </div>
                   ) : null}
+                    </div>
+                  </Transicion>
                 </section>
 
                 {/* ── IZQUIERDA (a una columna, arriba): el texto y cómo lo he

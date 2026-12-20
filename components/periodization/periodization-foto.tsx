@@ -1009,7 +1009,7 @@ function FotoTable({
   return (
     <div ref={scrollRef} className="overflow-x-auto rounded-md border border-border">
       <table className="w-max min-w-full border-collapse text-xs">
-        <thead className="sticky top-0 z-10 bg-background/95 backdrop-blur">
+        <thead className="sticky top-0 z-10 bg-background">
           <tr>
             <th className={cn(ROW_LABEL_CLS, "z-30")}>Semana</th>
             {weeks.map((w, idx) => (

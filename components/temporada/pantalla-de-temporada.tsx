@@ -25,7 +25,7 @@ import {
 } from "@/components/layout/cabecera-de-marca";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { CsvExportButton, ZwoExportButton } from "@/components/export/export-buttons";
-import { MapaDeLaTemporada } from "./mapa-de-la-temporada";
+import { MapaDeLaTemporada, nombreDeViajeDeSemana } from "./mapa-de-la-temporada";
 import type { Capa, ColumnaDelMapa } from "@/lib/temporada/mapa";
 
 export const RUTA_TEMPORADA_DEL_EQUIPO = "/athletes?vista=temporada";
@@ -135,11 +135,13 @@ export function PantallaDeTemporada({
 
       {arriba}
       {mapa ? <MapaDeLaTemporada {...mapa} /> : null}
-      {/* La semana abierta funde al cambiar de semana (clase `fundido`). */}
+      {/* La semana abierta sale del trozo de bloque que se tocó en el mapa
+          (mismo nombre, clase `viaje`) y la que se cierra vuelve a su
+          columna; sin pareja (sin semana o sin View Transitions), funde. */}
       <Transicion
         key={mapa?.abierta ?? "sin-semana"}
-        name="temporada-semana"
-        share="fundido"
+        name={mapa?.abierta ? nombreDeViajeDeSemana(mapa.abierta) : undefined}
+        share="viaje"
         enter="fundido"
         exit="fundido"
         default="none"

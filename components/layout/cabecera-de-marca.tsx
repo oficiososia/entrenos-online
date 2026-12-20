@@ -20,6 +20,7 @@
 import * as React from "react";
 
 import { cn } from "@/lib/utils";
+import { Contador } from "@/components/ui/contador";
 
 export function CabeceraDeMarca({
   titulo,
@@ -99,7 +100,7 @@ export function CifraDeCabecera({
   return (
     <div className="flex w-[150px] flex-col gap-1.5">
       <span className="text-sm text-white">
-        <b className="font-titulo text-[22px] font-bold">{valor}</b> {texto}
+        <b className="font-titulo text-[22px] font-bold">{typeof valor === "number" ? <Contador valor={valor} /> : valor}</b> {texto}
       </span>
       {avance !== undefined ? (
         <span
