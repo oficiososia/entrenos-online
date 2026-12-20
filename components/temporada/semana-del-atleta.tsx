@@ -31,6 +31,7 @@ import { rotuloDeLaSemana, textoDeHorasLargo } from "@/lib/temporada/mapa";
 import { SemanaEditable } from "@/components/periodization/semana-editable";
 import { useTimeline } from "@/components/periodization/timeline-context";
 import { DuplicateWeekDialog } from "@/components/periodization/duplicate-week-dialog";
+import { PublishWeekButton } from "@/components/publish/publish-week-button";
 import type { OrigenDeLaSemanaTipo } from "@/lib/temporada/rellenar";
 import { RellenarLaSemana } from "./rellenar-la-semana";
 
@@ -101,6 +102,8 @@ export function SemanaDelAtleta(props: SemanaDelAtletaProps) {
         </span>
         {microciclo ? (
           <div className="ml-auto flex flex-wrap gap-2">
+            {/* Fase 9, lo que no pide base de datos: mandar ya esta semana (idempotente). */}
+            <PublishWeekButton periodizationId={planId} microcycleId={microciclo.id} label="Enviar al reloj" variant="outline" size="default" className="min-h-11" />
             <DuplicateWeekDialog
               sourceMicrocycleId={microciclo.id}
               sourceWeekStart={microciclo.week_start}
