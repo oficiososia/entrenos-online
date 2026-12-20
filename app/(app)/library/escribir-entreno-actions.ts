@@ -54,7 +54,7 @@ import { escribirSemillaDelPlan, type NivelLleno } from "@/lib/library/generar-d
 import { deshacerSustituciones, sustitucionSchema, type Sustitucion } from "@/lib/library/sustituir-peldano";
 import { leerCeldaDerivable } from "@/lib/library/derivar/celda-queries";
 import { apuntarCambio, marcarDeshechoPorToken } from "@/lib/ultimos-cambios/queries";
-import { TIPO_ESCRIBIR_ENTRENO, dondeEnLaBiblioteca } from "@/lib/library/ultimos-cambios";
+import { TIPO_ESCRIBIR_ENTRENO, TIPO_ESCRIBIR_VARIOS, dondeEnLaBiblioteca } from "@/lib/library/ultimos-cambios";
 import { BLOQUES_MAXIMOS, PELDANOS_POR_BLOQUE, sitioEnElNivel } from "@/lib/library/segundo-bloque";
 import { fueraDeSuNivel } from "@/lib/library/rejilla-derivada";
 import type { WorkoutSource } from "@/lib/library/version-lineage";
@@ -186,6 +186,14 @@ const NOMBRE_PIEZA: Record<"warmup" | "cooldown", string> = {
 
 export async function escribirEntreno(
   input: EscribirEntrenoInput,
+): Promise<ActionResult<EntrenoEscrito>> {
+  return escribirEntrenoDentro(input, true);
+}
+
+/** Lo de `escribirEntreno`; `apuntar` = dejarlo en «Últimos cambios» (un lote se apunta entero, una vez). */
+async function escribirEntrenoDentro(
+  input: EscribirEntrenoInput,
+  apuntar: boolean,
 ): Promise<ActionResult<EntrenoEscrito>> {
   const user = await requireCoach();
   const parsed = escribirSchema.safeParse(input);
@@ -324,7 +332,7 @@ export async function escribirEntreno(
       entero_antes: enteroAntes,
     };
     const donde = dondeEnLaBiblioteca(coord);
-    await apuntarCambio(supabase, {
+    if (apuntar) await apuntarCambio(supabase, {
       ambito: "biblioteca",
       tipo: TIPO_ESCRIBIR_ENTRENO,
       que: `${sustitucion ? "Sustituido" : "Guardado"} en ${donde} como #${escrito.variation_index}`,
@@ -396,6 +404,10 @@ const deshacerSchema = z.object({
 });
 
 export async function deshacerEscribirEntreno(token: TokenDeshacer): Promise<ActionResult> {
+  return deshacerEscribirEntrenoDentro(token, true);
+}
+
+async function deshacerEscribirEntrenoDentro(token: TokenDeshacer, marcar: boolean): Promise<ActionResult> {
   const user = await requireCoach();
   const parsed = deshacerSchema.safeParse(token);
   if (!parsed.success) return { ok: false, error: "No se puede deshacer: falta lo que había antes." };
@@ -434,7 +446,7 @@ export async function deshacerEscribirEntreno(token: TokenDeshacer): Promise<Act
       : await deshacerPeldanoCore(supabase, t.escrito, t.zone_code);
     if (!res.ok) return { ok: false, error: res.error };
 
-    await marcarDeshechoPorToken(supabase, TIPO_ESCRIBIR_ENTRENO, token);
+    if (marcar) await marcarDeshechoPorToken(supabase, TIPO_ESCRIBIR_ENTRENO, token);
     updateTag(`library:blocks:${user.id}`);
     revalidatePath("/library", "layout");
     return { ok: true, data: undefined };
@@ -493,4 +505,68 @@ export async function leerConIA(
     console.error("[leerConIA]", err);
     return { ok: false, error: "La IA no ha podido leerlo. Inténtalo de nuevo o escríbelo tú." };
   }
+}
+
+/* -------------------------------------------------------------------------- */
+/* Varios entrenos a la vez (fase 5): uno detrás de otro, UN «Deshacer»        */
+/* -------------------------------------------------------------------------- */
+
+const loteSchema = z.array(escribirSchema).min(1).max(40);
+
+export interface LoteEscrito {
+  escritos: Array<{ indice: number; block_id: number; workout_id: number; variation_index: number }>;
+  deshacer: TokenDeshacerLote;
+}
+
+export interface TokenDeshacerLote {
+  pasos: TokenDeshacer[];
+}
+
+/**
+ * Guarda los entrenos del lote por la MISMA regla que uno suelto (cada uno con
+ * sus piezas). Todo o nada: si uno falla, se deshacen los ya guardados. Se
+ * apunta UNA vez en «Últimos cambios», con un «Deshacer» para todo el lote.
+ */
+export async function escribirVariosEntrenos(input: EscribirEntrenoInput[]): Promise<ActionResult<LoteEscrito>> {
+  await requireCoach();
+  const lote = loteSchema.safeParse(input);
+  if (!lote.success) return { ok: false, error: lote.error.issues[0]?.message ?? "Datos no válidos." };
+  const pasos: TokenDeshacer[] = [];
+  const escritos: LoteEscrito["escritos"] = [];
+  for (const [indice, e] of lote.data.entries()) {
+    const r = await escribirEntrenoDentro(e, false);
+    if (!r.ok) {
+      for (const t of [...pasos].reverse()) await deshacerEscribirEntrenoDentro(t, false);
+      return { ok: false, error: `El ${indice + 1}.º no se ha guardado: ${r.error} No ha quedado nada del lote.` };
+    }
+    pasos.push(r.data!.deshacer);
+    escritos.push({ indice, block_id: r.data!.block_id, workout_id: r.data!.workout_id, variation_index: r.data!.variation_index });
+  }
+  const deshacer: TokenDeshacerLote = { pasos };
+  const supabase = await createClient();
+  const n = escritos.length;
+  await apuntarCambio(supabase, {
+    ambito: "biblioteca",
+    tipo: TIPO_ESCRIBIR_VARIOS,
+    que: `Guardados ${n} entreno${n === 1 ? "" : "s"} pegados a la vez`,
+    donde: null,
+    deshacer,
+  });
+  return { ok: true, data: { escritos, deshacer } };
+}
+
+const deshacerLoteSchema = z.object({ pasos: z.array(z.unknown()).min(1).max(40) });
+
+/** Deshace el lote entero, del último al primero. */
+export async function deshacerEscribirVarios(token: TokenDeshacerLote): Promise<ActionResult> {
+  await requireCoach();
+  const t = deshacerLoteSchema.safeParse(token);
+  if (!t.success) return { ok: false, error: "No se puede deshacer: falta lo que había antes." };
+  for (const paso of [...t.data.pasos].reverse()) {
+    const r = await deshacerEscribirEntrenoDentro(paso as TokenDeshacer, false);
+    if (!r.ok) return r;
+  }
+  const supabase = await createClient();
+  await marcarDeshechoPorToken(supabase, TIPO_ESCRIBIR_VARIOS, token);
+  return { ok: true, data: undefined };
 }

@@ -7,6 +7,7 @@
 import { SCAFFOLD_OBJECTIVES } from "@/lib/library/catalog-scaffold";
 
 export const TIPO_ESCRIBIR_ENTRENO = "escribir_entreno";
+export const TIPO_ESCRIBIR_VARIOS = "escribir_varios";
 export const TIPO_BAJAR_NIVELES = "bajar_niveles";
 export const TIPO_BAJAR_NIVEL_ENTERO = "bajar_nivel_entero";
 export const TIPO_DESCARTAR_DERIVADA = "descartar_derivada";

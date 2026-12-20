@@ -48,6 +48,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/compone
 import { Textarea } from "@/components/ui/textarea";
 import { VoiceButton } from "@/components/voice/voice-button";
 import { BajarAOtrosNiveles } from "@/components/library/ventana-entreno/bajar-a-otros-niveles";
+import { VariosEntrenos } from "@/components/library/ventana-entreno/varios-entrenos";
 import { PideUnEntrenoEnLaBiblioteca } from "@/components/library/pide-un-entreno";
 import { MarcaDeIA } from "@/components/workouts/marca-de-ia";
 import { ComoLoHeLeido, zonaPrincipal } from "@/components/library/ventana-entreno/como-lo-he-leido";
@@ -210,7 +211,7 @@ export function VentanaDeEntreno({
 
   /* ── ¿SE PUEDE GUARDAR? Y SI NO, POR QUÉ ──────────────────────────────── */
   const motivos = [...guardado.motivos];
-  if (lectura.estado === "varios") motivos.unshift(`Has pegado ${lectura.cuantos} entrenos: aquí se guarda uno.`);
+  if (lectura.estado === "varios") motivos.unshift(`Has pegado ${lectura.cuantos} entrenos: guárdalos desde la lista de la derecha.`);
   if (impacto && !impacto.puedesEscribir) motivos.push(impacto.motivo ?? "Aquí no se puede escribir.");
   if (duplicado) motivos.push(`Ya está en N${nivel} como #${duplicado.variation_index}.`);
   const puedeGuardar = !guardando && motivos.length === 0;
@@ -584,15 +585,20 @@ export function VentanaDeEntreno({
                 {/* ── DERECHA: cómo lo he leído y qué peldaño ── */}
                 <div className="flex min-h-0 flex-col bg-muted/30">
                   {lectura.estado === "varios" ? (
-                    <div className="flex flex-col gap-3 p-5">
-                      <p className="text-sm">
-                        Has pegado {lectura.cuantos} entrenos. Aquí se guarda uno; el importador te enseña dónde cae
-                        cada uno antes de escribir.
-                      </p>
-                      <Button type="button" variant="outline" className="min-h-11 self-start" onClick={llevarAlImportador}>
-                        Llevarlos al importador
-                      </Button>
-                    </div>
+                    <VariosEntrenos
+                      texto={texto}
+                      disciplina={disciplina}
+                      onAbrirUno={(t) => {
+                        setTexto(t);
+                        setOrigen("pegado");
+                      }}
+                      onGuardado={() => {
+                        peticion.onGuardado?.();
+                        router.refresh();
+                        onCerrar();
+                      }}
+                      onLlevarAlImportador={llevarAlImportador}
+                    />
                   ) : (
                     <ComoLoHeLeido
                       trozos={trozos}

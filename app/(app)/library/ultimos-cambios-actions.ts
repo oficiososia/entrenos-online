@@ -20,8 +20,14 @@ import {
   TIPO_BAJAR_NIVEL_ENTERO,
   TIPO_DESCARTAR_DERIVADA,
   TIPO_ESCRIBIR_ENTRENO,
+  TIPO_ESCRIBIR_VARIOS,
 } from "@/lib/library/ultimos-cambios";
-import { deshacerEscribirEntreno, type TokenDeshacer } from "./escribir-entreno-actions";
+import {
+  deshacerEscribirEntreno,
+  deshacerEscribirVarios,
+  type TokenDeshacer,
+  type TokenDeshacerLote,
+} from "./escribir-entreno-actions";
 import { deshacerGenerarDiezNiveles, deshacerNivelEnDiezAccion } from "./generar-diez-niveles-actions";
 import { deshacerDescarte, type DescarteHecho } from "./rejilla-derivada-actions";
 
@@ -32,6 +38,7 @@ const comoResultado = async (p: Promise<{ ok: true } | { ok: false; error: strin
 
 const REGISTRO_BIBLIOTECA: RegistroDeAmbito = {
   [TIPO_ESCRIBIR_ENTRENO]: { boton: "Deshacer", deshacer: (t) => comoResultado(deshacerEscribirEntreno(t as TokenDeshacer)) },
+  [TIPO_ESCRIBIR_VARIOS]: { boton: "Deshacer", deshacer: (t) => comoResultado(deshacerEscribirVarios(t as TokenDeshacerLote)) },
   [TIPO_BAJAR_NIVELES]: { boton: "Deshacer", deshacer: (t) => comoResultado(deshacerGenerarDiezNiveles(t)) },
   [TIPO_BAJAR_NIVEL_ENTERO]: { boton: "Deshacer", deshacer: (t) => comoResultado(deshacerNivelEnDiezAccion(t)) },
   [TIPO_DESCARTAR_DERIVADA]: { boton: "Recuperar", deshacer: (t) => comoResultado(deshacerDescarte(t as DescarteHecho)) },
