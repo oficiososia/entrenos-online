@@ -1,6 +1,6 @@
 // @vitest-environment node
 /**
- * La migración 20261220140000_periodizacion_rediseno.sql (NO aplicada) y su
+ * La migración 20261220150000_periodizacion_rediseno.sql (NO aplicada) y su
  * revertir, ejecutadas DE VERDAD sobre un Postgres en memoria (PGlite) con lo
  * mínimo de las tablas que toca y el `auth` de Supabase (`auth.uid()` lee
  * `request.jwt.claim.sub`). Las pruebas de permisos cambian de ROL para que
@@ -23,7 +23,7 @@ import { TIEMPOS_PGLITE, pgliteCon } from "@/lib/periodization/mapa-temporada/bd
 vi.setConfig(TIEMPOS_PGLITE);
 
 const sql = (n: string) => readFileSync(path.resolve(__dirname, `../../supabase/migrations/${n}`), "utf8");
-const MIGRACION = sql("20261220140000_periodizacion_rediseno.sql");
+const MIGRACION = sql("20261220150000_periodizacion_rediseno.sql");
 const REVERTIR = sql("REVERTIR_NO_APLICADA_periodizacion_rediseno.sql");
 
 const ANA = "00000000-0000-0000-0000-0000000000a1";
@@ -102,7 +102,7 @@ beforeEach(async () => {
   db = await pgliteCon([ESQUEMA, MIGRACION]);
 }, 30_000);
 
-describe("migración 20261220140000_periodizacion_rediseno", () => {
+describe("migración 20261220150000_periodizacion_rediseno", () => {
   it("lo de antes queda igual: opcional y automática en false, ancla y horizonte vacíos", async () => {
     const r = await db.query<Record<string, unknown>>(`
       select (select opcional from workout_assignments) as wa,

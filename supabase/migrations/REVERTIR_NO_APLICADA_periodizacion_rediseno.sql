@@ -1,4 +1,4 @@
--- Deshace 20261220140000_periodizacion_rediseno.sql (20-dic-2026). NO APLICADA.
+-- Deshace 20261220150000_periodizacion_rediseno.sql (20-dic-2026). NO APLICADA.
 -- Se pierden: las instantáneas de temporada, los avisos vistos, las marcas de
 -- «opcional», el anclaje a la carrera A y el horizonte por temporada.
 
