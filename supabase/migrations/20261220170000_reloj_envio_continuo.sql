@@ -19,6 +19,43 @@
 --     un cambio en sus lesiones: nunca a carretera con una lesión que no vio.
 --   · `reloj_cron_enviados`: lo apunta como mandado (solo si no se volvió a
 --     preparar entre medias).
+--   · `reloj_invalidar_por_asignacion` (trigger en `workout_assignments`): la
+--     cola se INVALIDA cuando el plan cambia por cualquier otra puerta.
+--
+-- ── LA COLA SE INVALIDA AL CAMBIAR EL PLAN (B9) ─────────────────────────────
+-- Sin esto, lo preparado al abrir la Temporada se quedaba en la cola aunque
+-- luego se cambiara el plan por otra pantalla (la ficha del atleta, el grupo,
+-- el copiloto): el cron mandaba la versión VIEJA y pisaba en el reloj la
+-- buena (p. ej. la que acababa de mandar «Al reloj»). Y una sesión borrada
+-- del plan seguía en la cola y salía igual.
+--
+-- Se eligió un trigger AFTER INSERT/UPDATE/DELETE en `workout_assignments`
+-- que BORRA de la cola las filas de ese plan desde el día cambiado (el más
+-- temprano de antes y después) en adelante, más la fila de la propia
+-- asignación. Lo borrado no sale hasta que alguien vuelva a abrir la
+-- Temporada, que lo compone de nuevo con lo que hay. Por qué así:
+--   · «no mandar lo preparado hace más de N horas» NO arregla el caso que
+--     importa: se abre la Temporada a las 20:00, se cambia la ficha y se
+--     manda «Al reloj» a las 21:00, y el cron de las 05:30 manda lo de las
+--     20:00 (tiene 9 h). Y con N pequeño mata el envío continuo, que existe
+--     justo para cuando nadie abre la Temporada en días.
+--   · Desde el día en adelante y no solo la fila: lo que viaja de una sesión
+--     depende de las otras del mismo día y semana (la línea de gomas,
+--     `lib/publish/linea-de-gomas.ts`). Borrar de más solo retrasa envíos;
+--     borrar de menos manda algo viejo. Se prefiere lo primero.
+--   · Lo que apunta el ATLETA (hecho, RPE, sensaciones, comentario, estado)
+--     NO invalida: no cambia lo que se manda y vaciaría la cola cada día.
+--     Cualquier otra columna, también una que se añada mañana, invalida.
+--   · El plan se busca por el microciclo y, si este ya no existe (borrado en
+--     cascada), por la propia fila de la cola (`external_id` = `eo-<id>`,
+--     `externalIdOf` en `lib/publish/icu-payload.ts`).
+--   · SECURITY DEFINER: quien cambia la asignación (el atleta en su app, el
+--     grupo) puede no tener permiso sobre la cola, y la invalidación tiene
+--     que ocurrir siempre.
+-- Lo que NO cubre (abierto): cambiar un entreno de la biblioteca, una sesión
+-- o los umbrales del atleta cambia lo que se manda sin tocar la asignación;
+-- y lo borrado del plan NO se quita de intervals.icu (hoy nadie borra allí,
+-- tampoco «Al reloj»): con esto, al menos, el cron deja de mandarlo.
 --
 -- DESPUÉS DE APLICARLA, el dueño registra el secreto (el MISMO valor que la
 -- variable `RELOJ_CRON_DB_SECRET` de Vercel en la app del entrenador):
@@ -46,6 +83,7 @@ comment on table public.reloj_preparados is
   'Eventos de intervals.icu ya compuestos (con sesión) que el cron del reloj manda sin sesión (fase 9).';
 
 create index if not exists reloj_preparados_fecha on public.reloj_preparados (fecha);
+create index if not exists reloj_preparados_plan_fecha on public.reloj_preparados (periodization_id, fecha);
 
 alter table public.reloj_preparados enable row level security;
 create policy reloj_preparados_coach on public.reloj_preparados
@@ -122,5 +160,61 @@ revoke all on function public.reloj_cron_por_enviar(text, date, integer) from pu
 revoke all on function public.reloj_cron_enviados(text, uuid, text[], timestamptz) from public;
 grant execute on function public.reloj_cron_por_enviar(text, date, integer) to anon, authenticated, service_role;
 grant execute on function public.reloj_cron_enviados(text, uuid, text[], timestamptz) to anon, authenticated, service_role;
+
+-- B9: invalida la cola cuando cambia una asignación (ver la cabecera).
+create or replace function public.reloj_invalidar_por_asignacion()
+returns trigger
+language plpgsql
+security definer
+set search_path to 'public', 'pg_catalog'
+as $function$
+declare
+  -- Lo que apunta el atleta: no cambia lo que viaja al reloj.
+  c_del_atleta constant text[] := array[
+    'status', 'athlete_feedback', 'athlete_feeling', 'athlete_rpe',
+    'completed_at', 'completed_by', 'actual_tss', 'actual_eco', 'actual_tss_source'
+  ];
+  v_ids text[];
+  v_micros uuid[];
+  v_desde date;
+begin
+  if tg_op = 'UPDATE' and (to_jsonb(old) - c_del_atleta) = (to_jsonb(new) - c_del_atleta) then
+    return null;
+  end if;
+  if tg_op = 'INSERT' then
+    v_ids := array['eo-' || new.id::text];
+    v_micros := array[new.microcycle_id];
+    v_desde := new.scheduled_date;
+  elsif tg_op = 'DELETE' then
+    v_ids := array['eo-' || old.id::text];
+    v_micros := array[old.microcycle_id];
+    v_desde := old.scheduled_date;
+  else
+    v_ids := array['eo-' || old.id::text, 'eo-' || new.id::text];
+    v_micros := array[old.microcycle_id, new.microcycle_id];
+    v_desde := least(old.scheduled_date, new.scheduled_date);
+  end if;
+
+  delete from public.reloj_preparados r
+   where r.external_id = any(v_ids)
+      or (r.fecha >= v_desde
+          and r.periodization_id in (
+            select me.periodization_id
+              from public.microcycles mc
+              join public.mesocycles me on me.id = mc.mesocycle_id
+             where mc.id = any(v_micros)
+            union
+            select q.periodization_id from public.reloj_preparados q where q.external_id = any(v_ids)
+          ));
+  return null;
+end;
+$function$;
+
+revoke all on function public.reloj_invalidar_por_asignacion() from public;
+
+drop trigger if exists reloj_invalidar_por_asignacion on public.workout_assignments;
+create trigger reloj_invalidar_por_asignacion
+  after insert or update or delete on public.workout_assignments
+  for each row execute function public.reloj_invalidar_por_asignacion();
 
 commit;

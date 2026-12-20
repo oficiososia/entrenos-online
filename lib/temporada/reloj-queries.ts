@@ -76,6 +76,11 @@ function faltaLaCola(error: Error_): boolean {
  * sin marca de mandado; lo que ya está en intervals.icu tal cual se marca
  * mandado; lo que ya no está en el plan (en esos días) se quita. Lo de antes
  * de hoy no se toca. Nunca lanza.
+ *
+ * Lo que se cambie DESPUÉS por otra puerta (la ficha, el grupo, el copiloto)
+ * no lo re-prepara nadie: lo invalida la base (trigger
+ * `reloj_invalidar_por_asignacion` de la 20261220170000, B9), que borra de la
+ * cola lo de ese plan desde el día cambiado; vuelve al abrir la Temporada.
  */
 export async function prepararEnLaCola(
   supabase: SupabaseClient,

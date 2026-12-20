@@ -13,7 +13,9 @@
  *    le pide («Enviar ahora»), manda lo que falta.
  *  · `pasadaDelReloj` — SIN sesión (el cron `app/api/cron/reloj/route.ts`).
  *    Manda lo preparado que ya cae en el horizonte de cada plan, con límite
- *    por pasada, y lo apunta como mandado.
+ *    por pasada, y lo apunta como mandado. Lo que se cambió en el plan desde
+ *    que se preparó ya no está en la cola: lo borra un trigger de la base
+ *    (B9), así que el cron nunca pisa en el reloj algo más nuevo con lo viejo.
  *
  * Publicar es idempotente (`external_id` estable, `upsert=true` en
  * `publishWeekToIcu`): mandar dos veces actualiza, no duplica. Nunca sale nada
