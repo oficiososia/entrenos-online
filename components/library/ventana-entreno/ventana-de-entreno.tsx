@@ -48,6 +48,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/compone
 import { Textarea } from "@/components/ui/textarea";
 import { VoiceButton } from "@/components/voice/voice-button";
 import { BajarAOtrosNiveles } from "@/components/library/ventana-entreno/bajar-a-otros-niveles";
+import { TransicionEnLaVentana } from "./transicion";
 import { VariosEntrenos } from "@/components/library/ventana-entreno/varios-entrenos";
 import { PideUnEntrenoEnLaBiblioteca } from "@/components/library/pide-un-entreno";
 import { MarcaDeIA } from "@/components/workouts/marca-de-ia";
@@ -111,7 +112,7 @@ export function VentanaDeEntreno({
   const [preguntarCerrar, setPreguntarCerrar] = React.useState(false);
   // «Pide un entreno» es una pestaña de la ventana: lo que la IA propone vuelve
   // aquí y se guarda por la misma regla. La planificación (`onEscrito`) no la tiene.
-  const [pestana, setPestana] = React.useState<"escribir" | "ia">("escribir");
+  const [pestana, setPestana] = React.useState<"escribir" | "ia" | "transicion">("escribir");
   const conPestanaIA = !peticion.onEscrito;
 
   /* ── DÓNDE VA ─────────────────────────────────────────────────────────── */
@@ -436,6 +437,8 @@ export function VentanaDeEntreno({
                   [
                     ["escribir", "Escribirlo"],
                     ["ia", "Pídeselo a la IA"],
+                    // Una transición no va a un bloque: solo cuando la ventana no viene con sitio.
+                    ...(fija ? [] : ([["transicion", "Transición"]] as const)),
                   ] as const
                 ).map(([id, etiqueta]) => (
                   <button
@@ -455,7 +458,16 @@ export function VentanaDeEntreno({
               </div>
             ) : null}
 
-            {pestana === "ia" && conPestanaIA && !ofrecerBajar ? (
+            {pestana === "transicion" && conPestanaIA && !ofrecerBajar ? (
+              <div className="min-h-0 flex-1 overflow-y-auto p-6">
+                <TransicionEnLaVentana
+                  onGuardado={() => {
+                    peticion.onGuardado?.();
+                    router.refresh();
+                  }}
+                />
+              </div>
+            ) : pestana === "ia" && conPestanaIA && !ofrecerBajar ? (
               <div className="min-h-0 flex-1 overflow-y-auto p-6">
                 <PideUnEntrenoEnLaBiblioteca
                   disciplina={disciplina}
