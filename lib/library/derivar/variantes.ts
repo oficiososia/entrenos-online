@@ -48,6 +48,12 @@ export interface ReglasDeVariantes {
   pasoDeDescanso: number;
   /** Lo que se admite que se mueva el volumen en las de densidad. Defecto 0,05. */
   toleranciaDeVolumen: number;
+  /**
+   * Lo mínimo que tiene que moverse el descanso por unidad de trabajo en una
+   * de densidad. Defecto 0,05: juntar una sola pieza de una sesión de varias
+   * (`3x1000 → 2x1500` dentro de B) la mueve un 7 %.
+   */
+  cambioMinimoDeDensidad: number;
   /** Repeticiones máximas (<30 siempre). */
   repsMaximas: number;
   /** Piscina, en el agua. Defecto 25. */
@@ -58,6 +64,7 @@ export const REGLAS_POR_DEFECTO: ReglasDeVariantes = {
   pasoDeVolumen: 0.12,
   pasoDeDescanso: 0.25,
   toleranciaDeVolumen: 0.05,
+  cambioMinimoDeDensidad: 0.05,
   repsMaximas: 29,
   piscina: 25,
 };
@@ -135,8 +142,15 @@ export function descansoRedondo(segundos: number, original: number): number {
   return Math.max(5, v);
 }
 
-function granoDeDistancia(disciplina: DisciplineCode, reglas: ReglasDeVariantes): number {
-  return disciplina === "natacion" ? reglas.piscina : 100;
+/** El grano de una distancia: la piscina en el agua; fuera, 100 m (50 m por debajo de 400 m: `20x250`). */
+export function granoDeDistancia(disciplina: DisciplineCode, reglas: ReglasDeVariantes, distancia = Infinity): number {
+  if (disciplina === "natacion") return reglas.piscina;
+  return distancia < 400 ? 50 : 100;
+}
+
+function esRedonda(valor: number, unidad: "m" | "s", disciplina: DisciplineCode, reglas: ReglasDeVariantes): boolean {
+  if (!Number.isInteger(valor) || valor <= 0) return false;
+  return unidad === "m" ? valor % granoDeDistancia(disciplina, reglas, valor) === 0 : valor % granoDeTiempo(valor) === 0;
 }
 
 function granoDeTiempo(segundos: number): number {
@@ -184,12 +198,48 @@ function proponerDensidad(s: SesionLeida, sentido: 1 | -1, reglas: ReglasDeVaria
   return reescribirTexto(s, cambios);
 }
 
+/**
+ * La otra forma de mover la densidad (su respuesta del 20-dic): +dens JUNTA
+ * repeticiones (`3x1000 → 2x1500`, `10x500 → 5x1000`) y −dens las PARTE
+ * (`10x500 → 20x250`), con el volumen igual. El descanso va con la pieza
+ * nueva —el de la serie más larga, no el de la corta— y, encima, ×0,75 o
+ * ×1,25: `3x1000 r=1'30 → 2x1500 r=1'45` (más largo por pieza, menos en total).
+ * Solo se toca una pieza si su número nuevo sale redondo.
+ */
+function proponerJuntarOPartir(s: SesionLeida, sentido: 1 | -1, reglas: ReglasDeVariantes): string | null {
+  const factor = sentido > 0 ? 1 - reglas.pasoDeDescanso : 1 + reglas.pasoDeDescanso;
+  const cambios = new Map<NumeroLeido, number>();
+  for (const p of s.piezas) {
+    if (!p.trabajo || !p.reps || !p.dosis) continue;
+    const total = p.repsValor * p.valor;
+    let elegido: { n: number; d: number } | null = null;
+    const candidatos = sentido > 0 ? [p.repsValor - 1, p.repsValor / 2] : [p.repsValor * 2];
+    for (const n of candidatos) {
+      if (!Number.isInteger(n) || n < 2 || n > reglas.repsMaximas) continue;
+      const d = total / n;
+      if (esRedonda(d, p.unidad, s.disciplina, reglas)) {
+        elegido = { n, d };
+        break;
+      }
+    }
+    if (!elegido) continue;
+    cambios.set(p.reps, elegido.n);
+    cambios.set(p.dosis, elegido.d);
+    const r = p.recuperacion;
+    if (r && !r.fijo && r.campo === "duration_s") {
+      const proporcional = (r.valor * elegido.d) / p.valor;
+      cambios.set(r, descansoRedondo(proporcional * factor, r.valor));
+    }
+  }
+  return reescribirTexto(s, cambios);
+}
+
 function proponerVolumen(s: SesionLeida, sentido: 1 | -1, reglas: ReglasDeVariantes): string | null {
   const f = 1 + sentido * reglas.pasoDeVolumen;
-  const grano = granoDeDistancia(s.disciplina, reglas);
   const cambios = new Map<NumeroLeido, number>();
   for (const p of s.piezas) {
     if (!p.trabajo) continue;
+    const grano = granoDeDistancia(s.disciplina, reglas, p.valor);
     if (p.reps && p.repsValor > 1) {
       const n = Math.round(p.repsValor * f);
       // Solo si el salto queda en la banda (4 de 5 repeticiones sería −20 %).
@@ -241,8 +291,10 @@ export function validarVariante(
   if (a.zonas.join(",") !== b.zonas.join(",")) motivos.push("cambia la zona o el número de piezas");
   if (b.reps > reglas.repsMaximas) motivos.push(`${b.reps} repeticiones`);
   if (normalizarTexto(original) === normalizarTexto(texto)) motivos.push("es igual que el original");
-  const grano = granoDeDistancia(disciplina, reglas);
-  if (b.distancias.some((d) => d % grano !== 0)) motivos.push(`distancia no múltiplo de ${grano} m`);
+  // Solo las distancias NUEVAS: las suyas del original no se juzgan.
+  const suyas = new Set(a.distancias);
+  const mala = b.distancias.find((d) => !suyas.has(d) && d % granoDeDistancia(disciplina, reglas, d) !== 0);
+  if (mala !== undefined) motivos.push(`${mala} m no es múltiplo de ${granoDeDistancia(disciplina, reglas, mala)} m`);
 
   const dV = a.volumen > 0 ? (b.volumen - a.volumen) / a.volumen : 0;
   const da = a.volumen > 0 ? a.descanso / a.volumen : 0;
@@ -257,7 +309,7 @@ export function validarVariante(
     if (Math.abs(dV) > reglas.toleranciaDeVolumen + 1e-9) motivos.push(`el volumen cambia ${pct(dV)}`);
     // +dens = menos descanso por unidad de trabajo; −dens = más.
     const pide = columna === "mas_dens" ? -1 : 1;
-    if (Math.sign(dD) !== pide || Math.abs(dD) < 0.1) motivos.push(`el descanso por unidad cambia ${pct(dD)}`);
+    if (Math.sign(dD) !== pide || Math.abs(dD) < reglas.cambioMinimoDeDensidad - 1e-9) motivos.push(`el descanso por unidad cambia ${pct(dD)}`);
   }
   return { ok: motivos.length === 0, motivos, medida: b };
 }
@@ -265,6 +317,44 @@ export function validarVariante(
 /* ------------------------------------------------------------------------ */
 /* La API                                                                     */
 /* ------------------------------------------------------------------------ */
+
+/**
+ * Las variantes de DENSIDAD que cumplen, en su orden: primero mover los
+ * descansos, luego juntar (+dens) o partir (−dens). Las dos se validan; la
+ * rejilla enseña la primera y deja la otra como alternativa.
+ */
+export function alternativasDeDensidad(
+  texto: string,
+  disciplina: DisciplineCode,
+  zonaDeCelda: string,
+  columna: "menos_dens" | "mas_dens",
+  reglas: ReglasDeVariantes = REGLAS_POR_DEFECTO,
+): { validas: Array<{ texto: string; via: "descansos" | "juntar" | "partir"; medida: Medida }>; motivo: string | null } {
+  const s = leerSesion(texto, disciplina, { zonaDeCelda });
+  if (!s || s.dosisSinMedir || s.volumen <= 0) return { validas: [], motivo: "No lo leo." };
+  const sentido: 1 | -1 = columna === "mas_dens" ? 1 : -1;
+  const propuestas: Array<{ texto: string | null; via: "descansos" | "juntar" | "partir" }> = [
+    { texto: proponerDensidad(s, sentido, reglas), via: "descansos" },
+    { texto: proponerJuntarOPartir(s, sentido, reglas), via: sentido > 0 ? "juntar" : "partir" },
+  ];
+  const validas: Array<{ texto: string; via: "descansos" | "juntar" | "partir"; medida: Medida }> = [];
+  const vistas = new Set<string>([normalizarTexto(texto)]);
+  let motivo: string | null = null;
+  for (const p of propuestas) {
+    if (!p.texto) continue;
+    const c = validarVariante(texto, p.texto, columna, disciplina, zonaDeCelda, reglas);
+    if (!c.ok || !c.medida) {
+      motivo ??= c.motivos.join("; ");
+      continue;
+    }
+    const n = normalizarTexto(p.texto);
+    if (vistas.has(n)) continue;
+    vistas.add(n);
+    validas.push({ texto: p.texto, via: p.via, medida: c.medida });
+  }
+  if (validas.length === 0) motivo ??= "No hay descansos en tiempo que mover ni repeticiones que juntar o partir en redondo.";
+  return { validas, motivo };
+}
 
 /** Las cuatro variantes de un peldaño; una columna que no cumple sale con su porqué. */
 export function variantesDelPeldano(
@@ -282,8 +372,22 @@ export function variantesDelPeldano(
       continue;
     }
     const sentido: 1 | -1 = columna === "mas_vol" || columna === "mas_dens" ? 1 : -1;
-    const t =
-      columna === "menos_vol" || columna === "mas_vol" ? proponerVolumen(s, sentido, reglas) : proponerDensidad(s, sentido, reglas);
+    if (columna === "menos_dens" || columna === "mas_dens") {
+      const alt = alternativasDeDensidad(texto, disciplina, zonaDeCelda, columna, reglas);
+      const libre = alt.validas.find((v) => !vistas.has(normalizarTexto(v.texto)));
+      if (!libre) {
+        out[columna] = { ok: false, columna, motivo: alt.validas.length > 0 ? "Sale igual que otra columna." : (alt.motivo ?? "") };
+        continue;
+      }
+      vistas.add(normalizarTexto(libre.texto));
+      const m = libre.medida;
+      out[columna] = {
+        ok: true,
+        variante: { columna, texto: libre.texto, volumen: m.volumen, unidad: m.unidad, descansoPorUnidad: m.volumen > 0 ? m.descanso / m.volumen : 0 },
+      };
+      continue;
+    }
+    const t = proponerVolumen(s, sentido, reglas);
     if (!t) {
       out[columna] = {
         ok: false,

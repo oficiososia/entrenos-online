@@ -79,13 +79,16 @@ describe("carrera · Z4 · desarrollo_progresion · N10 — las tarjetas del §4
   it("al abrir #1 salen sus cuatro variantes, una a una", () => {
     render(<TarjetasDelNivel vista={carreraN10} onTocar={vi.fn()} />);
     expect(casilla(1, "menos_vol").textContent).toBe("−volN8·#25x4’Z4 r=2’Z1");
-    expect(casilla(1, "menos_dens").textContent).toBe("−densNuevo7x3’30Z4 r=1’45Z1");
+    expect(casilla(1, "menos_dens").textContent).toBe("−densNuevo6x4’Z4 r=2’30Z1");
     // El descanso va al compás de la pieza (17-oct): sus escaleras lo dejaban
     // fijo, así que estas ya no coinciden con un peldaño suyo.
-    expect(casilla(1, "mas_dens").textContent).toBe("+densNuevo5x5’Z4 r=2’30Z1");
+    expect(casilla(1, "mas_dens").textContent).toBe("+densNuevo6x4’Z4 r=1’30Z1");
     expect(casilla(1, "mas_vol").textContent).toBe("+volNuevo6x5’Z4 r=2’30Z1");
-    // Coincide con un peldaño suyo DEL MISMO nivel: se pinta «#4», no «Nuevo».
-    expect(casilla(3, "mas_dens").textContent).toBe("+dens#43x10’Z4 r=3’Z1");
+    // Coincide con un peldaño suyo de otro nivel: se pinta su referencia, no «Nuevo».
+    // (La +dens de #3 ya no es su #4 `3x10’ r=3’`: desde el 20-dic la densidad
+    // no cambia el volumen; mueve el descanso: `4x7’ r=1’30`.)
+    expect(casilla(3, "mas_dens").textContent).toBe("+densNuevo4x7’Z4 r=1’30Z1");
+    expect(casilla(10, "menos_vol").textContent).toBe("−volN9·#1050’Z4");
   });
 
   it("cada variante y el texto de la tarjeta son botones de ≥44 px", () => {
@@ -156,15 +159,15 @@ describe("tocar abre «Escribir un entreno» — la única puerta", () => {
     fireEvent.click(casilla(1, "menos_dens"));
     expect(abrir).toHaveBeenCalledTimes(1);
     const peticion = abrir.mock.calls[0]![0];
-    expect(peticion.texto).toBe("7x3’30Z4 r=1’45Z1");
+    expect(peticion.texto).toBe("6x4’Z4 r=2’30Z1");
     expect(peticion.origen).toBe("propuesta");
     expect(peticion.coordenada).toMatchObject({ disciplina: "carrera", zona: "Z4", nivel: 10, blockId: 30 });
     expect(peticion.casilla.eje).toBe("−dens");
     expect(peticion.casilla.de).toEqual({ indice: 1, texto: "6x4’Z4 r=2’Z1" });
-    expect(peticion.casilla.delEje[0]).toBe("7x3’30Z4 r=1’45Z1");
+    expect(peticion.casilla.delEje[0]).toBe("6x4’Z4 r=2’30Z1");
     expect(peticion.casilla.delEje).toEqual(carreraN10.filas[0]!.derivadas.menos_dens.map((d) => d.texto));
     // Las «nuevas» (sin referencia) viajan aparte: solo ésas se pueden descartar.
-    expect(peticion.casilla.nuevas).toContain("7x3’30Z4 r=1’45Z1");
+    expect(peticion.casilla.nuevas).toContain("6x4’Z4 r=2’30Z1");
   });
 
   it("«Editar» abre SU texto para editarlo, firmado como suyo", async () => {
@@ -188,10 +191,10 @@ describe("tocar abre «Escribir un entreno» — la única puerta", () => {
       />,
     );
     await waitFor(() => expect(screen.getByTestId("tarjetas-del-nivel")).toBeTruthy());
-    // +dens de #3 es su N10·#4: se encadena ESE peldaño, con su nivel.
-    fireEvent.click(fila(3).querySelector('[data-columna="mas_dens"]')!);
+    // −vol de #10 es su N9·#10: se encadena ESE peldaño, con su nivel.
+    fireEvent.click(fila(10).querySelector('[data-columna="menos_vol"]')!);
     expect(onEncadenar).toHaveBeenCalledTimes(1);
-    expect(onEncadenar.mock.calls[0]![0]).toMatchObject({ nivel: 10, texto: "3x10’Z4 r=3’Z1" });
+    expect(onEncadenar.mock.calls[0]![0]).toMatchObject({ nivel: 9, texto: "50’Z4" });
     expect(abrir).not.toHaveBeenCalled();
     // Una «nueva» no es un peldaño: abre la puerta de escribir.
     fireEvent.click(fila(1).querySelector('[data-columna="mas_vol"]')!);

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { COLUMNAS_DE_VARIANTE, descansoRedondo, validarVariante, variantesDelPeldano } from "./variantes";
+import { COLUMNAS_DE_VARIANTE, alternativasDeDensidad, descansoRedondo, validarVariante, variantesDelPeldano } from "./variantes";
 
 const A = "10x500Z4 r=1'";
 const B = "2x(3000Z4 r=3'+2000Z4 r=2'+3x1000Z4 r=1'30)R=4'Z1";
@@ -41,9 +41,10 @@ describe("el validador tumba lo que salía antes", () => {
   it("+dens 9x600 (más volumen, mismo descanso)", () => {
     expect(validarVariante(A, "9x600Z4 r=1'", "mas_dens", "carrera", "Z4").ok).toBe(false);
   });
-  it("+dens de antes en B (3x1000→2x1500) solo quita un descanso: el nuevo toca todos", () => {
-    const r = variantesDelPeldano(B, "carrera", "Z4");
-    expect(r.mas_dens.ok && r.mas_dens.variante.texto).not.toContain("2x1500");
+  it("+dens 3x1000→2x1500 con el MISMO descanso de la corta no es lo que pide (el de la larga sí)", () => {
+    const alt = alternativasDeDensidad(B, "carrera", "Z4", "mas_dens");
+    const juntar = alt.validas.find((v) => v.via === "juntar")!;
+    expect(juntar.texto).toBe("2x(3000Z4 r=3'+2000Z4 r=2'+2x1500Z4 r=1'45)R=4'Z1");
   });
   it("el volumen se queda en ±5–15 %: 8x500 (−20 %) y 12x500 (+20 %) no valen", () => {
     expect(validarVariante(A, "8x500Z4 r=1'", "menos_vol", "carrera", "Z4").ok).toBe(false);
@@ -86,6 +87,36 @@ describe("todas las variantes que salen pasan el validador y son distintas", () 
       }
     });
   }
+});
+
+describe("densidad: descansos o juntar/partir (su respuesta del 20-dic)", () => {
+  it("caso A: +dens acorta el descanso o junta (5x1000 con el descanso de la larga)", () => {
+    const alt = alternativasDeDensidad(A, "carrera", "Z4", "mas_dens");
+    expect(alt.validas.map((v) => [v.via, v.texto])).toEqual([
+      ["descansos", '10x500Z4 r=45"'],
+      ["juntar", "5x1000Z4 r=1'30"],
+    ]);
+  });
+  it("caso A: −dens alarga el descanso o parte (20x250 con el descanso en proporción)", () => {
+    const alt = alternativasDeDensidad(A, "carrera", "Z4", "menos_dens");
+    expect(alt.validas.map((v) => [v.via, v.texto])).toEqual([
+      ["descansos", "10x500Z4 r=1'15"],
+      ["partir", '20x250Z4 r=40"'],
+    ]);
+  });
+  it("el volumen no cambia en ninguna de las dos formas", () => {
+    for (const col of ["mas_dens", "menos_dens"] as const) {
+      for (const v of alternativasDeDensidad(B, "carrera", "Z4", col).validas) expect(v.medida.volumen).toBe(16000);
+    }
+  });
+  it("sin descansos en tiempo, la densidad sale por juntar o partir", () => {
+    const alt = alternativasDeDensidad("6x1000Z4", "carrera", "Z4", "mas_dens");
+    expect(alt.validas).toEqual([]); // sin descanso, juntar no cambia la densidad: no se ofrece
+  });
+  it("partir no pasa de 29 repeticiones", () => {
+    const alt = alternativasDeDensidad("16x400Z4 r=1'", "carrera", "Z4", "menos_dens");
+    expect(alt.validas.map((v) => v.via)).toEqual(["descansos"]);
+  });
 });
 
 describe("la rejilla de descansos", () => {

@@ -32,7 +32,7 @@ function conGuardado(celda: CeldaDerivable, nivel: number, texto: string, source
 
 const CARRERA = () => celdaFija("carrera", "Z4", "desarrollo_progresion");
 // La −dens del #1 de N10 que el motor da por «nueva» (rejilla-derivada.test.tsx).
-const MENOS_DENS_1 = "7x3’30Z4 r=1’45Z1";
+const MENOS_DENS_1 = "6x4’Z4 r=2’30Z1";
 
 describe("1 · una derivada guardada tal cual es SUYA", () => {
   it("antes de guardarla, la casilla dice «nueva»", () => {
@@ -63,7 +63,7 @@ describe("1 · una derivada guardada tal cual es SUYA", () => {
   });
 
   it("el texto se compara normalizado: espacios y comillas no hacen otro entreno", () => {
-    const v = rejillaDeNivel(conGuardado(CARRERA(), 10, "7x3'30 Z4  r=1'45Z1", "coach_authored"), 10);
+    const v = rejillaDeNivel(conGuardado(CARRERA(), 10, "6x4' Z4  r=2'30Z1", "coach_authored"), 10);
     const d = v.filas.find((f) => f.variation_index === 1)!.derivadas.menos_dens[0]!;
     expect(d.ref).toBe("#11");
   });
@@ -150,7 +150,7 @@ describe("3 · «Descartar» veta ESA derivada en el nivel; «Deshacer» la devu
     const conVeto = rejillaDeNivel(celda, 10, { vetadas: new Set([firmaEnLaCelda(celda, "6x4’Z4 r=2’30Z1")!]) });
     const f1 = conVeto.filas.find((f) => f.variation_index === 1)!;
     expect(f1.derivadas.menos_dens.map((d) => d.texto)).not.toContain("6x4’Z4 r=2’30Z1");
-    expect(f1.derivadas.mas_dens.map((d) => d.texto)).toContain("6x4’Z4 r=1’55Z1");
+    expect(f1.derivadas.mas_dens.map((d) => d.texto)).toContain("6x4’Z4 r=1’30Z1");
   });
 
   it("descartar la −dens con otra salida NO esconde la +dens con otra salida de la misma pieza (su doctrina del 25-ago)", () => {

@@ -77,6 +77,9 @@ import {
   type SesionLeida,
 } from "@/lib/workouts/sesion-leida";
 import type { Step, WorkoutStructure } from "@/lib/workouts/structure";
+import { parseWorkoutDescription } from "@/lib/workouts/parser";
+import { summarizeWorkload } from "@/lib/workouts/progression";
+import { REGLAS_POR_DEFECTO, alternativasDeDensidad } from "@/lib/library/derivar/variantes";
 import { SOURCE_FAMILY, asWorkoutSource, esDelEntrenador, type SourceFamily } from "@/lib/library/version-lineage";
 import { escalon, peldanosDelNivel, type CeldaDerivable } from "@/lib/library/derivar/celda";
 import { frecuenciasDeCelda, medirCelda, type Explicacion, type MedidaDeCelda } from "@/lib/library/derivar/oraculo";
@@ -798,6 +801,67 @@ function candidatasDeDensidad(
     .map((a) => ({ ...a, columna, destino: nivel }));
 }
 
+/**
+ * LA DENSIDAD, CON EL GENERADOR NUEVO (su decisión del 20-dic, fase 1: solo
+ * −dens y +dens; −vol y +vol siguen con el motor de arriba hasta que vea diez
+ * casillas suyas). Densidad = descanso por unidad de trabajo con el volumen
+ * igual (±5 %): primero mover los descansos en tiempo (×0,75 / ×1,25, `r=` y
+ * `R=`), luego juntar (+dens) o partir (−dens) repeticiones en redondo
+ * (`lib/library/derivar/variantes.ts`, con su validador). Detrás, solo la
+ * SALIDA del motor de arriba (`C/` en el agua: también es densidad y no cambia
+ * el volumen). La diagonal vieja (trocear/concentrar con redondeo hacia
+ * arriba: `10x500 r=1' → 11x500 r=1'`, +10 % de volumen) ya no entra.
+ */
+function candidatasDeDensidadNuevas(
+  ctx: ContextoDeCelda,
+  s: SesionLeida,
+  nivel: number,
+  vi: number | null,
+  sentido: 1 | -1,
+): Candidata[] {
+  const columna: Columna = sentido < 0 ? "menos_dens" : "mas_dens";
+  const { validas } = alternativasDeDensidad(s.texto, ctx.celda.disciplina, ctx.celda.zona, columna, {
+    ...REGLAS_POR_DEFECTO,
+    piscina: ctx.piscina,
+    repsMaximas: ctx.opciones.repsMaximas,
+  });
+  // Juntar o partir escribe dosis NUEVAS: van a su grano, el de la celda o el
+  // general (`redondeoDeSuGrano`), o no entran (`10x700 → 5x1400` en carrera:
+  // él escribe 1500, no 1400; `2x5' → 4x2'30` en bici Z3: minutos enteros).
+  const antes = new Set(s.piezas.map((pz) => `${pz.unidad}|${pz.valor}`));
+  const enSuGrano = (texto: string) => {
+    const leida = leerSesion(texto, ctx.celda.disciplina, { zonaDeCelda: ctx.celda.zona });
+    if (!leida) return false;
+    return leida.piezas.every(
+      (pz) => !pz.trabajo || antes.has(`${pz.unidad}|${pz.valor}`) || redondeoDeSuGrano(ctx, pz, pz.valor)(pz.valor, "cercana") === pz.valor,
+    );
+  };
+  const nuevas: Candidata[] = [];
+  for (const v of validas) {
+    if (v.via !== "descansos" && !enSuGrano(v.texto)) continue;
+    const p = parseWorkoutDescription(v.texto, ctx.celda.disciplina);
+    if (!p.structure || p.status === "unparsed") continue;
+    const operador: Operador =
+      v.via === "descansos" ? (sentido < 0 ? "masRecup" : "menosRecup") : v.via === "juntar" ? "concentrar" : "trocear";
+    nuevas.push({
+      texto: v.texto,
+      structure: p.structure,
+      status: p.status === "parsed" ? "parsed" : "partial",
+      volumen: v.medida.volumen,
+      unidad: v.medida.unidad,
+      repsTotales: summarizeWorkload(p.structure).total_reps,
+      operador,
+      pieza: null,
+      columna,
+      destino: nivel,
+    });
+  }
+  const salidas = candidatasDeDensidad(ctx, s, nivel, vi, sentido).filter(
+    (c) => OPERADORES[c.operador].mecanica === "salida",
+  );
+  return [...nuevas, ...salidas];
+}
+
 /* ========================================================================== */
 /* Ordenar                                                                      */
 /* ========================================================================== */
@@ -895,8 +959,8 @@ export function derivarPeldano(
   const columnas: Record<Columna, Candidata[]> = {
     menos_vol: candidatasDeVolumen(ctx, s, p.nivel, p.variation_index, -1, p.objetivo),
     mas_vol: candidatasDeVolumen(ctx, s, p.nivel, p.variation_index, 1, p.objetivo),
-    menos_dens: candidatasDeDensidad(ctx, s, p.nivel, p.variation_index, -1),
-    mas_dens: candidatasDeDensidad(ctx, s, p.nivel, p.variation_index, 1),
+    menos_dens: candidatasDeDensidadNuevas(ctx, s, p.nivel, p.variation_index, -1),
+    mas_dens: candidatasDeDensidadNuevas(ctx, s, p.nivel, p.variation_index, 1),
   };
   const out = { ...vacio };
   for (const col of COLUMNAS) {
@@ -908,7 +972,9 @@ export function derivarPeldano(
     }
     const vistos = new Set<string>([origen]);
     const historia = col === "mas_vol" || col === "mas_dens" ? historiaArriba : historiaAbajo;
-    for (const c of ordenar(ctx, s, validas, historia, col)) {
+    // La densidad ya viene en su orden (descansos, juntar/partir, salida): no se reordena por su historia.
+    const enOrden = col === "menos_dens" || col === "mas_dens" ? validas : ordenar(ctx, s, validas, historia, col);
+    for (const c of enOrden) {
       const norm = normalizarTexto(c.texto);
       if (vistos.has(norm)) continue; // por TEXTO, nunca por firma: la firma ignora el descanso
       vistos.add(norm);
