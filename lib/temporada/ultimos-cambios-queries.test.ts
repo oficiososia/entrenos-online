@@ -2,7 +2,7 @@
 /**
  * «Últimos cambios» de una temporada DE VERDAD sobre Postgres en memoria
  * (PGlite): esquema mínimo con los nombres de columna reales, la migración
- * 20261220140000 (temporada_instantaneas) y la de la biblioteca
+ * 20261220150000 (temporada_instantaneas) y la de la biblioteca
  * 20261220120000 (ultimos_cambios), leída de su rama con `git show` (no se
  * copia a esta rama). Todo corre como `authenticated` con el `auth.uid()` del
  * entrenador, así que mandan la RLS y los GRANT.
@@ -25,7 +25,7 @@ import { apuntarAntesDe, deshacerCambio, listarCambios } from "./ultimos-cambios
 
 vi.setConfig(TIEMPOS_PGLITE);
 
-const MIGRACION = readFileSync(path.resolve(__dirname, "../../supabase/migrations/20261220140000_periodizacion_rediseno.sql"), "utf8");
+const MIGRACION = readFileSync(path.resolve(__dirname, "../../supabase/migrations/20261220150000_periodizacion_rediseno.sql"), "utf8");
 
 const RAMA_BIBLIOTECA = "claude/biblioteca-rediseno-933987";
 let CAMBIOS: string | null = null;

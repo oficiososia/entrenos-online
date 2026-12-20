@@ -5,7 +5,7 @@
  * tabla `ultimos_cambios`, migración 20261220120000 de su rama): aquí solo
  * se dice cómo apunta la periodización SU cambio y cómo se reconoce lo que
  * hay que deshacer. La temporada entera de antes va en `temporada_instantaneas`
- * (migración 20261220140000, NO aplicada); la fila de la lista solo la apunta.
+ * (migración 20261220150000, NO aplicada); la fila de la lista solo la apunta.
  *
  * Cuando el registro genérico esté en `main`, esto se enchufa como el ámbito
  * `periodizacion` sin cambiar de forma. Puro; lo prueba `ultimos-cambios.test.ts`.

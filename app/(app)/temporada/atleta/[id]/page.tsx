@@ -19,6 +19,7 @@ import {
 } from "@/lib/temporada/mapa";
 import { ErrorDeTemporada, PantallaDeTemporada, SinTemporada } from "@/components/temporada/pantalla-de-temporada";
 import { SemanaDelAtleta } from "@/components/temporada/semana-del-atleta";
+import { UltimosCambiosDeLaTemporada } from "@/components/temporada/ultimos-cambios";
 import { PeriodizationProposalsPanel } from "@/components/periodization/periodization-proposals-panel";
 import { fetchPendingProposalsByPeriodization } from "@/lib/periodization/queries";
 import { origenDeLaSemanaTipo } from "@/lib/temporada/rellenar";
@@ -148,6 +149,7 @@ export default async function TemporadaDelAtletaPropiaPage({
             semanaTipo={semanaTipo}
           />
           {propuestas.length > 0 ? <PeriodizationProposalsPanel proposals={propuestas} /> : null}
+          <UltimosCambiosDeLaTemporada planId={plan.id} />
           </>
         ) : null
       }

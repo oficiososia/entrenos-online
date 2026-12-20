@@ -1,7 +1,7 @@
 /**
  * lib/temporada/instantanea-queries.ts — las lecturas y escrituras de la
  * INSTANTÁNEA de una temporada (`temporada_instantaneas`, migración
- * 20261220140000, NO aplicada). Lo que se guarda y lo que se restaura lo
+ * 20261220150000, NO aplicada). Lo que se guarda y lo que se restaura lo
  * decide `instantanea.ts` (puro); aquí solo se lee la temporada, se guarda el
  * contenido y se escribe el plan de restauración en su orden.
  *

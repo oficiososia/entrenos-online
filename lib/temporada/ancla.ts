@@ -3,7 +3,7 @@
  * fase 8; mockup «Se mueve la carrera A»), lo puro. La temporada guarda su
  * carrera A y la fecha con la que se anclaron los bloques
  * (`periodizations.carrera_ancla_id` / `carrera_ancla_fecha`, migración
- * 20261220140000, NO aplicada). Si la fecha cambia se PROPONE «Mover los
+ * 20261220150000, NO aplicada). Si la fecha cambia se PROPONE «Mover los
  * bloques N semanas» con vista previa; nunca se mueve solo. Las semanas con
  * rastro humano (`fn_protected_microcycle_ids`) se respetan: no se mueven.
  * Una B o una C no mueven bloques: ofrecen un mini afinamiento opcional.
