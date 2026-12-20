@@ -142,7 +142,7 @@ export function MapaDeLaTemporada({
                         </span>
                       ))}
                     </Celda>
-                    {/* El nombre ocupa el ancho del bloque entero (sin hover en el iPad: se lee, no se adivina). */}
+                    {/* Una sola barra por bloque, con su nombre (sin hover en el iPad: se lee, no se adivina); tapa los huecos entre semanas. */}
                     <span
                       className={cn(
                         "relative flex h-6 min-w-0 items-center rounded-sm text-[10px] leading-none",
@@ -151,7 +151,10 @@ export function MapaDeLaTemporada({
                     >
                       {c.bloque?.primeraSemana ? (
                         <span
-                          className="pointer-events-none absolute inset-y-0 left-0 z-10 flex items-center truncate px-1 font-medium"
+                          className={cn(
+                            "pointer-events-none absolute inset-y-0 left-0 z-10 flex items-center truncate rounded-sm px-1 font-medium",
+                            c.bloque.fase ? COLOR_DE_FASE[c.bloque.fase] : "bg-muted",
+                          )}
                           style={{ width: `calc(${anchoDelBloque[i]} * 100% + ${(anchoDelBloque[i] - 1) * 4}px)` }}
                         >
                           {c.bloque.nombre}
