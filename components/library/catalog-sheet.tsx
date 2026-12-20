@@ -88,7 +88,6 @@ import {
   OBJECTIVES_PER_ZONE,
 } from "@/lib/library/catalog-scaffold";
 import {
-  upsertCatalogCell,
   upsertCatalogCellsBatch,
   clearCatalogCell,
   clearCatalogCellsBatch,
@@ -98,6 +97,7 @@ import {
 } from "@/app/(app)/library/catalog-cell-actions";
 // GUARDAR NO DESTRUYE: enseña cuánto se perdería y reintenta solo si él acepta.
 import { guardarAunquePierda } from "@/lib/library/guardar-aunque-pierda";
+import { useEscribirEntreno } from "@/components/library/escribir-entreno-context";
 import { proposeCatalogColumn } from "@/app/(app)/library/catalog-ai-actions";
 import {
   promoteAlternative,
@@ -1559,7 +1559,6 @@ function SingleCellEditor({
   blockId,
   derivationState,
   onClose,
-  onSavedAdvance,
   onFillDown,
   onGenerateColumn,
   onTalkAbout,
@@ -1570,40 +1569,40 @@ function SingleCellEditor({
   // El peldaño de esta celda (celda de 1) — es lo que se lleva al copiloto.
   const talkableWorkoutId = initialPeldanos[0]?.id || null;
   const [pending, startTransition] = React.useTransition();
+  const ventana = useEscribirEntreno();
 
-  function save(advance: boolean) {
+  /*
+   * GUARDAR ABRE LA VENTANA «METER UN ENTRENO» (su decisión 13 del 20-dic:
+   * una sola regla para todas las puertas). Antes escribía por su cuenta con
+   * `upsertCatalogCell`, que pisaba el peldaño 1 sin preguntar. Ahora el texto
+   * va a la misma ventana que el resto de la biblioteca: si la casilla ya tiene
+   * su peldaño, se abre sobre él («Sustituir el #k»); si no, como nuevo.
+   */
+  function save() {
     const trimmed = text.trim();
     if (!trimmed) {
       toast.error("Escribe el contenido de la celda.");
       return;
     }
-    startTransition(async () => {
-      const res = await guardarAunquePierda((confirmar_perdida) =>
-        upsertCatalogCell({
-          discipline_code: disc,
-          zone_code: coord.zone,
-          objective_code: coord.objCode,
-          level_n: coord.level,
-          text: trimmed,
-          confirmar_perdida,
-        }),
-      );
-      if (!res) return; // el entrenador ha dicho que no quiere perderlo
-      if (!res.ok) {
-        toast.error(res.error);
-        return;
-      }
-      // Guardar NO baja a otros niveles (el entrenador, 2026-10-14): bajar es
-      // el botón «Bajar a todos los niveles», con su vista previa.
-      toast.success(`Guardado · ${coord.zone} N${coord.level}`);
-      // SI EL TEXTO NO CAMBIA, MANDA LA GUARDADA: cuando eso pasa hay que
-      // decirlo. Separado del éxito para que no se lea como parte de él, igual
-      // que el aviso de las celdas omitidas del lote.
-      if (res.data?.aviso) toast.warning(res.data.aviso, { duration: 12000 });
-      router.refresh();
-      if (advance) onSavedAdvance();
-      else onClose();
+    if (!ventana) {
+      toast.error("No se puede guardar desde aquí: abre la biblioteca.");
+      return;
+    }
+    const peldano = initialPeldanos[0] ?? null;
+    ventana.abrir({
+      coordenada: {
+        disciplina: disc,
+        zona: coord.zone,
+        objetivo: coord.objCode,
+        nivel: coord.level,
+        blockId,
+      },
+      texto: trimmed,
+      origen: "escrito",
+      ...(peldano ? { casilla: { eje: "tuyo", de: { indice: peldano.idx, texto: initialText }, delEje: [] } } : {}),
+      onGuardado: () => router.refresh(),
     });
+    onClose();
   }
 
   function handleFillDown() {
@@ -1645,10 +1644,10 @@ function SingleCellEditor({
     <div
       className="flex flex-col gap-2"
       onKeyDown={(e) => {
-        // Enter (sin shift) guarda y avanza; Shift+Enter = salto de línea.
+        // Enter (sin shift) abre la ventana para guardar; Shift+Enter = salto de línea.
         if (e.key === "Enter" && !e.shiftKey) {
           e.preventDefault();
-          save(true);
+          save();
         }
       }}
     >
@@ -1691,7 +1690,7 @@ function SingleCellEditor({
           type="button"
           size="sm"
           className="flex-1"
-          onClick={() => save(false)}
+          onClick={() => save()}
           disabled={pending}
         >
           {pending ? "Guardando…" : "Guardar"}
