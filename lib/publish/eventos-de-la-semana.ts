@@ -28,8 +28,9 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import type { QuienLeeLesiones } from "@/lib/athletes/injuries-queries";
 import { biciEnRodilloDeLasFechas } from "@/lib/publish/bici-en-rodillo-queries";
+import { leerPiscinaNatacion } from "@/lib/athletes/piscina-natacion-queries";
 import { componerSesionConCliente } from "@/lib/publish/componer-sesion-core";
-import { weekToIcuEvents, type IcuEvent } from "@/lib/publish/icu-payload";
+import { esNado, weekToIcuEvents, type IcuEvent } from "@/lib/publish/icu-payload";
 import { medirNotacion, medirNotacionEntera } from "@/lib/publish/medir-notacion";
 import { entradasDelCompositor, type PartesCompuestas } from "@/lib/publish/sesion-para-pegar";
 import type { EstadoEnIcu } from "@/lib/publish/estado-en-icu";
@@ -93,12 +94,16 @@ export async function eventosDeLaSemana(
   if (!rodillo.ok) throw new LesionesIlegibles();
   const biciEnRodillo = rodillo.fechas;
   const { partes, fallidas } = await componerAsignaciones(supabase, asignaciones);
+  // Su piscina, para la línea de los nados. Fail-soft: si no se lee, 25 m.
+  const hayNado = asignaciones.some(esNado);
+  const leida = hayNado ? await leerPiscinaNatacion(supabase, "athletes", deQuien.athleteId) : null;
+  const piscinaM = leida?.estado === "ok" ? leida.piscina : null;
   const events = weekToIcuEvents(
     asignaciones.filter((a) => !fallidas[a.id]),
     nombreDeFase,
     // Las piezas de las sesiones compuestas (fuerza, sesiones de varios
     // segmentos) se miden en servidor: sus calentamientos son texto suelto.
-    { partes, medir: medirNotacion, medirEntera: medirNotacionEntera, delDia: asignaciones, biciEnRodillo },
+    { partes, medir: medirNotacion, medirEntera: medirNotacionEntera, delDia: asignaciones, biciEnRodillo, piscinaM },
   );
   return { events, fallidas };
 }

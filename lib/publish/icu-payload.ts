@@ -97,7 +97,7 @@ import {
   unificarEntreno,
   type MedirNotacion,
 } from "@/lib/publish/entreno-unificado";
-import { cuerpoParaIntervals } from "@/lib/publish/fichero-entreno";
+import { SEPARADOR, cuerpoParaIntervals } from "@/lib/publish/fichero-entreno";
 import {
   disciplinaDeAsignacion,
   piezasDeAsignacion,
@@ -107,6 +107,7 @@ import {
 } from "@/lib/publish/sesion-para-pegar";
 import { lineaDeGomasDelDia } from "@/lib/publish/linea-de-gomas";
 import { BAJO_TECHO, conLineaEnRodillo } from "@/lib/athletes/lesiones/en-rodillo";
+import { PISCINA_POR_DEFECTO, type Piscina } from "@/lib/athletes/piscina-natacion";
 import { contextoDeEjecucion } from "@/lib/workouts/contexto-ejecucion";
 import type { DisciplineCode } from "@/lib/workouts/trainingpeaks-format";
 import type { Step } from "@/lib/workouts/structure";
@@ -184,6 +185,48 @@ export interface OpcionesDeEvento {
    * sesiones de bici de esos días salen `indoor` y con «En rodillo» arriba.
    */
   biciEnRodillo?: ReadonlySet<string>;
+  /**
+   * La piscina del atleta (`athletes.pool_length_m`). Garmin rechaza un nado
+   * planificado sin longitud de piscina (revisión del 20-dic-2026, P0-5). Sin
+   * ella, 25 m (`PISCINA_POR_DEFECTO`), la de siempre.
+   */
+  piscinaM?: Piscina | null;
+}
+
+/**
+ * La línea de la piscina, arriba del nado, como «En rodillo» arriba de la bici.
+ *
+ * Por qué una línea y no un campo: la API de intervals.icu no documenta ningún
+ * campo de piscina en sus eventos (`Event`/`EventEx` del OpenAPI, mirado el
+ * 20-dic-2026; `pool_length` solo existe en las actividades hechas). Un campo
+ * sin documentar podría tumbar el envío de la semana. La línea no empieza por
+ * «-», así que su «workout builder» la deja como texto y no toca los pasos.
+ * Queda por comprobar en una cuenta con Garmin si con ella el reloj acepta el
+ * nado; si no, el sitio para el campo es este.
+ */
+/** ¿Esta asignación sale a intervals.icu como nado? La misma regla del tipo del evento. */
+export function esNado(assignment: AssignmentRow): boolean {
+  return toIcuType(disciplinaDeAsignacion(assignment)) === "Swim";
+}
+
+export function lineaDePiscina(piscina: Piscina | null | undefined): string {
+  return `Piscina ${piscina ?? PISCINA_POR_DEFECTO} m`;
+}
+
+/**
+ * Va DEBAJO del separador, al empezar los bloques: lo de encima es lo que el
+ * entrenador copia byte a byte («Copiar» = lo publicado) y no se toca. Sin
+ * bloques, al final del texto.
+ */
+function marcarPiscina(evento: IcuEvent, opciones: OpcionesDeEvento): IcuEvent {
+  if (evento.type !== "Swim") return evento;
+  const linea = lineaDePiscina(opciones.piscinaM);
+  const d = evento.description ?? "";
+  if (!d.trim()) return { ...evento, description: linea };
+  const corte = `\n\n${SEPARADOR}\n\n`;
+  const i = d.indexOf(corte);
+  const description = i >= 0 ? `${d.slice(0, i + corte.length)}${linea}\n\n${d.slice(i + corte.length)}` : `${d}\n\n${linea}`;
+  return { ...evento, description };
 }
 
 /**
@@ -329,7 +372,7 @@ export function assignmentToIcuEvent(
       }
       const segundos = planificados ?? segundosDeLosPasos(unificado.pasos) ?? meta.totalDurationSeconds;
       if (segundos && segundos > 0) evento.moving_time = segundos;
-      return marcarEnRodillo(evento, assignment, opciones);
+      return marcarPiscina(marcarEnRodillo(evento, assignment, opciones), opciones);
     }
   }
 
@@ -342,7 +385,7 @@ export function assignmentToIcuEvent(
   const seconds = planificados ?? meta.totalDurationSeconds;
   if (seconds && seconds > 0) evento.moving_time = seconds;
 
-  return marcarEnRodillo(evento, assignment, opciones);
+  return marcarPiscina(marcarEnRodillo(evento, assignment, opciones), opciones);
 }
 
 /**

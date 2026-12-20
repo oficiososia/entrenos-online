@@ -18,6 +18,7 @@
 import { after, NextResponse } from "next/server";
 
 import { coachApiKey } from "@/lib/intervals/credentials";
+import { resolvedorSinSesion } from "@/lib/intervals/token-sin-sesion";
 import { procesarWebhook, secretoValido, type CuerpoWebhookIcu } from "@/lib/intervals/traida-automatica";
 import { clienteSinSesion } from "@/lib/supabase/sin-sesion";
 
@@ -43,10 +44,13 @@ export async function POST(request: Request): Promise<Response> {
 
   const clave = coachApiKey();
   after(async () => {
+    const supabase = clienteSinSesion();
+    const respaldo = clave ? ({ kind: "coach-key", apiKey: clave } as const) : null;
     const r = await procesarWebhook({
-      supabase: clienteSinSesion(),
+      supabase,
       secreto,
-      credential: clave ? { kind: "coach-key", apiKey: clave } : null,
+      credential: respaldo,
+      credencialDe: resolvedorSinSesion(supabase, "icu_traida_token", secreto, respaldo),
       cuerpo,
     });
     const fallos = r.filter((x) => !x.ok);

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  COMO_ACTIVAR_GARMIN_ENTRENOS,
   ICU_PLATFORMS,
   avisoDeCadena,
   flagsFromStored,
@@ -128,7 +129,7 @@ describe("resumirCadena", () => {
     const estado = resumirCadena({ garmin_health: true });
     expect(estado.conectadas).toHaveLength(1);
     expect(estado.llegaAlDispositivo).toBe(false);
-    expect(frasePorCadena(estado)).toContain("solo TRAE datos");
+    expect(frasePorCadena(estado)).toContain("solo está enlazado para salud");
   });
 
   it("con solo un rodillo virtual, avisa en vez de prometer", () => {
@@ -184,5 +185,28 @@ describe("relojDelAtleta — ¿le llega el entreno a su reloj?", () => {
   it("solo Strava o nada → sin reloj", () => {
     expect(relojDelAtleta({ strava: true })).toBe("sin-reloj");
     expect(relojDelAtleta({})).toBe("sin-reloj");
+  });
+});
+
+describe("Garmin enlazado sin el permiso de entrenos (revisión del 20-dic-2026)", () => {
+  const soloSalud = resumirCadena({ garmin_health: true, strava: true });
+
+  it("se detecta y se dice con las instrucciones", () => {
+    expect(soloSalud.garminSinEntrenos).toBe(true);
+    expect(frasePorCadena(soloSalud)).toContain("Upload planned workouts");
+    expect(frasePorCadena(soloSalud)).toContain(COMO_ACTIVAR_GARMIN_ENTRENOS);
+    expect(avisoDeCadena(soloSalud)).toContain("Upload planned workouts");
+  });
+
+  it("con el permiso de entrenos no se avisa de nada", () => {
+    const entera = resumirCadena({ garmin_health: true, garmin_training: true });
+    expect(entera.garminSinEntrenos).toBe(false);
+    expect(avisoDeCadena(entera)).toBe("");
+  });
+
+  it("sin Garmin, el aviso de siempre", () => {
+    const nada = resumirCadena({ strava: true });
+    expect(nada.garminSinEntrenos).toBe(false);
+    expect(frasePorCadena(nada)).not.toContain("Garmin");
   });
 });

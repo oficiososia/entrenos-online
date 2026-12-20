@@ -42,6 +42,8 @@ describe("GET /api/cron/intervals", () => {
     expect(r.status).toBe(200);
     expect(await r.json()).toMatchObject({ ok: true, atletas: 2, fallidos: 1 });
     expect(pasada.mock.calls[0][0]).toMatchObject({ secreto: "bd-xyz", credential: { kind: "coach-key", apiKey: "clave-xyz" } });
+    // A cada atleta con SU token (la clave, solo para emparejar y de respaldo sin la migración).
+    expect(typeof pasada.mock.calls[0][0].credencialDe).toBe("function");
   });
 
   it("si otra pasada sigue en marcha, 200 sin hacer nada (no es un fallo)", async () => {

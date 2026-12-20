@@ -57,6 +57,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Json } from "@/lib/database.types";
 import { deActividadIcu, fetchIcuActivities, type IcuActividadTraida, type RawIcuActivity } from "@/lib/intervals/activities";
 import type { IcuCredential } from "@/lib/intervals/auth";
+import type { CredencialPorAtleta } from "@/lib/intervals/token-sin-sesion";
 import { icuGet } from "@/lib/intervals/http";
 import { pedirDetalleIcu, picoDeVatios } from "@/lib/intervals/detalle";
 import { sportToDiscipline } from "@/lib/actividades/discipline";
@@ -415,7 +416,14 @@ export type ResultadoDelCron =
 export async function pasadaDelCron(input: {
   supabase: ClienteSinSesion;
   secreto: string;
+  /** La clave del entrenador: SOLO para emparejar (la lista de sus atletas) y de respaldo sin la migración del token. */
   credential: IcuCredential;
+  /**
+   * Con qué se le trae a cada atleta: su token (`resolvedorSinSesion`,
+   * lib/intervals/token-sin-sesion.ts). `null` = no se le trae. Sin esto, la
+   * `credential` de arriba para todos, como antes de la revisión del 20-dic.
+   */
+  credencialDe?: CredencialPorAtleta;
   dias?: number;
   hoy?: Date;
   fetchImpl?: typeof fetch;
@@ -445,12 +453,18 @@ export async function pasadaDelCron(input: {
 
     const resultados: ResultadoDelAtleta[] = [];
     for (const a of atletas) {
+      const credential = input.credencialDe ? await input.credencialDe(a.athlete_id) : input.credential;
+      if (!credential) {
+        // Sin su token no se le habla (condiciones de intervals.icu, 31-dic-2026).
+        resultados.push({ athleteId: a.athlete_id, ok: false, motivo: "sin_token" });
+        continue;
+      }
       const r = await traerDelAtletaSinSesion({
         supabase,
         secreto,
         athleteId: a.athlete_id,
         icuAthleteId: a.icu_athlete_id,
-        credential: input.credential,
+        credential,
         dias: input.dias,
         hoy: input.hoy,
         fetchImpl: input.fetchImpl,
@@ -519,6 +533,8 @@ export async function procesarWebhook(input: {
   supabase: ClienteSinSesion;
   secreto: string;
   credential: IcuCredential | null;
+  /** El token de cada atleta para completar la actividad; sin esto, `credential` para todos. */
+  credencialDe?: CredencialPorAtleta;
   cuerpo: CuerpoWebhookIcu;
   fetchImpl?: typeof fetch;
 }): Promise<Array<{ actividadId: string | null; ok: boolean; motivo?: string }>> {
@@ -540,10 +556,11 @@ export async function procesarWebhook(input: {
       }
 
       let raw = a.actividad;
-      if (!raw && a.actividadId && input.credential) {
+      const credential = raw || !a.actividadId ? null : input.credencialDe ? await input.credencialDe(athleteId) : input.credential;
+      if (!raw && a.actividadId && credential) {
         const r = await icuGet<RawIcuActivity>(
           `/api/v1/activity/${encodeURIComponent(a.actividadId)}`,
-          input.credential,
+          credential,
           input.fetchImpl,
         );
         raw = r.ok ? r.data : null;

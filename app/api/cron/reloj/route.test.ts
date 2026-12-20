@@ -54,18 +54,22 @@ describe("GET /api/cron/reloj", () => {
     expect((await pedir("Bearer cron-xyz")).status).toBe(500);
   });
 
-  it("manda lo preparado plan a plan con la clave del entrenador y lo apunta", async () => {
-    rpc.mockImplementation(async (fn: string) =>
+  it("manda lo preparado plan a plan con el TOKEN de cada atleta y lo apunta", async () => {
+    rpc.mockImplementation(async (fn: string, args: { p_athlete_id?: string }) =>
       fn === "reloj_cron_por_enviar"
         ? { data: [fila("p1", "eo-a", "2026-12-21"), fila("p1", "eo-b", "2026-12-23"), fila("p2", "eo-c", "2026-12-22"), fila("p2", "eo-viejo", "2026-12-20")], error: null }
-        : { data: 1, error: null },
+        : fn === "reloj_cron_token"
+          ? { data: `tok-${args.p_athlete_id}`, error: null }
+          : { data: 1, error: null },
     );
     publicar.mockResolvedValue({ ok: true, published: 1 });
     const r = await pedir("Bearer cron-xyz");
     expect(r.status).toBe(200);
     expect(await r.json()).toMatchObject({ ok: true, planes: 2, enviadas: 3, fallidos: 0 });
     expect(rpc).toHaveBeenCalledWith("reloj_cron_por_enviar", { p_secret: "bd-xyz", p_hoy: "2026-12-21", p_limite: 300 });
-    expect(publicar.mock.calls[0]![0]).toMatchObject({ athleteId: "i-p1", credential: { kind: "coach-key", apiKey: "clave-xyz" } });
+    expect(rpc).toHaveBeenCalledWith("reloj_cron_token", { p_secret: "bd-xyz", p_athlete_id: "a-p1" });
+    expect(publicar.mock.calls[0]![0]).toMatchObject({ athleteId: "i-p1", credential: { kind: "athlete-token", accessToken: "tok-a-p1" } });
+    expect(publicar.mock.calls[1]![0]).toMatchObject({ credential: { kind: "athlete-token", accessToken: "tok-a-p2" } });
     expect(publicar.mock.calls[0]![0].events.map((e: { external_id: string }) => e.external_id)).toEqual(["eo-a", "eo-b"]);
     // Lo de ayer no sale nunca.
     expect(publicar.mock.calls[1]![0].events.map((e: { external_id: string }) => e.external_id)).toEqual(["eo-c"]);
@@ -77,11 +81,38 @@ describe("GET /api/cron/reloj", () => {
     });
   });
 
+  it("un atleta sin token no se manda (ni con la clave del entrenador) y cuenta como fallido", async () => {
+    rpc.mockImplementation(async (fn: string) =>
+      fn === "reloj_cron_por_enviar" ? { data: [fila("p1", "eo-a", "2026-12-21")], error: null } : { data: null, error: null },
+    );
+    const r = await pedir("Bearer cron-xyz");
+    expect(await r.json()).toMatchObject({ ok: true, planes: 1, enviadas: 0, fallidos: 1 });
+    expect(publicar).not.toHaveBeenCalled();
+  });
+
+  it("sin la migración del token, sigue con la clave del entrenador como hasta ahora", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    rpc.mockImplementation(async (fn: string) =>
+      fn === "reloj_cron_por_enviar"
+        ? { data: [fila("p1", "eo-a", "2026-12-21")], error: null }
+        : fn === "reloj_cron_token"
+          ? { data: null, error: { code: "PGRST202", message: "Could not find the function public.reloj_cron_token" } }
+          : { data: 1, error: null },
+    );
+    publicar.mockResolvedValue({ ok: true, published: 1 });
+    await pedir("Bearer cron-xyz");
+    expect(publicar.mock.calls[0]![0]).toMatchObject({ credential: { kind: "coach-key", apiKey: "clave-xyz" } });
+  });
+
   it("un atleta que intervals.icu rechaza no tumba la pasada ni se apunta", async () => {
     rpc.mockImplementation(async (fn: string) =>
-      fn === "reloj_cron_por_enviar" ? { data: [fila("p1", "eo-a", "2026-12-21")], error: null } : { data: 0, error: null },
+      fn === "reloj_cron_por_enviar"
+        ? { data: [fila("p1", "eo-a", "2026-12-21")], error: null }
+        : fn === "reloj_cron_token"
+          ? { data: "tok", error: null }
+          : { data: 0, error: null },
     );
-    publicar.mockResolvedValue({ ok: false, reason: "http-error", message: "403: no te ha aceptado como coach" });
+    publicar.mockResolvedValue({ ok: false, reason: "http-error", message: "401: token revocado" });
     const r = await pedir("Bearer cron-xyz");
     expect(await r.json()).toMatchObject({ ok: true, planes: 1, enviadas: 0, fallidos: 1 });
     expect(rpc).not.toHaveBeenCalledWith("reloj_cron_enviados", expect.anything());

@@ -118,12 +118,75 @@ function formatTarget(
   const zone = step.target?.zone;
   if (!zone) return "";
 
-  const def = definitions.get(discipline)?.get(zone);
-  if (!def) return "";
+  // Pulso (revisión 2026-12): el entrenador dijo PULSO y nuestras zonas son
+  // fracciones de velocidad o de FTP; mandarle `% Pace` sería cambiarle la
+  // métrica. `Z2 HR` es su sintaxis para «la zona 2 de pulso del atleta», con
+  // SUS zonas de pulso de intervals.icu. Aviso: su numeración (7 zonas por
+  // defecto) no es la de Cejuela (8); ver docs/intervals-revision-2026-12.md.
+  if (step.target?.metric === "hr") {
+    const n = numerosDeZona(zone);
+    return n ? `Z${n.low === n.high ? n.low : `${n.low}-Z${n.high}`} HR` : "";
+  }
 
-  const low = Math.round(def.pctLow * 100);
-  const high = Math.round(def.pctHigh * 100);
-  return `${low}-${high}%${targetSuffix(discipline)}`;
+  const banda = bandaDeLaZona(zone, discipline, definitions);
+  if (!banda) return "";
+  return `${banda.low}-${banda.high}%${targetSuffix(discipline)}`;
+}
+
+/** `Z3` → 3..3; `Z3-Z4` o `Z3-4` → 3..4. `null` si no es un código de zona. */
+function numerosDeZona(zone: string): { low: number; high: number } | null {
+  const m = zone.trim().match(/^Z(\d)(?:\s*-\s*Z?(\d))?$/i);
+  if (!m) return null;
+  const a = Number(m[1]);
+  const b = m[2] ? Number(m[2]) : a;
+  return { low: Math.min(a, b), high: Math.max(a, b) };
+}
+
+/**
+ * La banda de una zona en % enteros del umbral, o `null`. Un RANGO de zonas
+ * (`Z3-Z4`, revisión 2026-12) va del suelo de la primera al techo de la última:
+ * antes no se encontraba en la tabla y el paso salía SIN objetivo.
+ */
+function bandaDeLaZona(
+  zone: string,
+  discipline: DisciplineKind,
+  definitions: ZoneDefinitionsByDiscipline,
+): { low: number; high: number } | null {
+  const tabla = definitions.get(discipline);
+  if (!tabla) return null;
+  const directa = tabla.get(zone);
+  if (directa) return { low: Math.round(directa.pctLow * 100), high: Math.round(directa.pctHigh * 100) };
+  const n = numerosDeZona(zone);
+  if (!n) return null;
+  const desde = tabla.get(`Z${n.low}`);
+  const hasta = tabla.get(`Z${n.high}`);
+  if (!desde || !hasta) return null;
+  return { low: Math.round(desde.pctLow * 100), high: Math.round(hasta.pctHigh * 100) };
+}
+
+/**
+ * Una RAMPA (`4x2' progresivo PZ5 a PZ6`) en su sintaxis: `ramp 102-129%`, que
+ * el reloj ejecuta subiendo el objetivo de un extremo al otro. Va del suelo de
+ * la zona de salida al techo de la de llegada (o al revés si baja). Antes la
+ * rampa salía como `- 2m // progresivo…`: un paso SIN objetivo, que es justo
+ * el que su exportador deja fuera (ver la cabecera). Medido el 2026-12-20: las
+ * 19 sesiones de bici con estructura de los últimos 90 días llevan rampa.
+ */
+function formatRamp(
+  step: Step,
+  discipline: DisciplineKind,
+  definitions: ZoneDefinitionsByDiscipline,
+): string {
+  const from = step.ramp_from?.zone;
+  const to = step.ramp_to?.zone;
+  if (!from || !to) return "";
+  const a = bandaDeLaZona(from, discipline, definitions);
+  const b = bandaDeLaZona(to, discipline, definitions);
+  if (!a || !b) return "";
+  const sube = b.high >= a.high;
+  const inicio = sube ? a.low : a.high;
+  const fin = sube ? b.high : b.low;
+  return `ramp ${inicio}-${fin}%${targetSuffix(discipline)}`;
 }
 
 /**
@@ -146,6 +209,7 @@ const MARCA_DESCANSO = "intensity=rest";
  */
 function formatCue(step: Step): string {
   const parts: string[] = [];
+  if ((step as PasoIcu).progresion) parts.push("prog");
   if (step.mode && step.mode !== "nado") parts.push(step.mode);
   if (step.stroke && step.stroke !== "crol") parts.push(step.stroke);
   if (step.equipment?.length) parts.push(step.equipment.join("+"));
@@ -186,6 +250,8 @@ function formatComment(step: Step): string {
     if (step.stroke && step.stroke !== "crol") parts.push(step.stroke);
     if (step.equipment?.length) parts.push(step.equipment.join("+"));
   }
+  const progresion = (step as PasoIcu).progresion;
+  if (progresion) parts.push(progresion);
   if (step.send_off_s) parts.push(`c/${formatDuration(step.send_off_s)}`);
   const modifier = step.target?.modifier?.trim();
   if (modifier) parts.push(modifier);
@@ -211,7 +277,10 @@ function formatStep(
 
   // El objetivo va TAMBIÉN en los descansos que traen zona (su `r=100Z1` la
   // trae): sin objetivo, su exportador al reloj se deja el paso fuera entero.
-  const target = formatTarget(step, discipline, definitions);
+  const target =
+    step.type === "ramp"
+      ? formatRamp(step, discipline, definitions) || formatTarget(step, discipline, definitions)
+      : formatTarget(step, discipline, definitions);
   const descanso = step.type === "rest" ? ` ${MARCA_DESCANSO}` : "";
   const cue = formatCue(step);
   const comment = formatComment(step);
@@ -219,13 +288,48 @@ function formatStep(
   return `- ${cue}${magnitude}${target ? ` ${target}` : ""}${descanso}${comment}`;
 }
 
-/** Los pasos de unas series con sus repeticiones interiores desplegadas (un solo nivel). */
+/**
+ * Un paso con la PROGRESIÓN de su serie (`8x25 PROG 1-4`). El árbol la guarda
+ * en la repetición (`progression`) y no en el paso, y su formato no tiene
+ * dónde ponerla: hasta la revisión 2026-12 se perdía entera y al reloj llegaba
+ * un `8x 25 mtr` plano. Ahora la palabra `prog` va DELANTE (es la etiqueta que
+ * el atleta lee, y no lleva cifras) y el detalle (`1-4`, `Z1 a Z3`), detrás.
+ */
+type PasoIcu = Step & { progresion?: string };
+
+function detalleDeProgresion(p: NonNullable<Step["progression"]>): string {
+  return p.kind === "entre_zonas" && p.from_zone && p.to_zone ? `${p.from_zone} a ${p.to_zone}` : `1-${p.over_reps}`;
+}
+
+/** Los hijos de una repetición con su progresión pegada al primer esfuerzo. */
+function hijosConProgresion(rep: Step): Step[] {
+  const hijos = rep.children ?? [];
+  if (!rep.progression) return hijos;
+  const i = hijos.findIndex((c) => c.type === "interval" || c.type === "ramp");
+  if (i === -1) return hijos;
+  const copia = hijos.slice();
+  copia[i] = { ...hijos[i]!, progresion: detalleDeProgresion(rep.progression) } as PasoIcu;
+  return copia;
+}
+
+/**
+ * Los pasos de unas series con sus repeticiones interiores desplegadas (un solo nivel).
+ *
+ * El descanso de la ÚLTIMA vuelta de una serie interior se quita cuando lo que
+ * sigue es otro descanso: en `2x(3x100Z8 r=2')R=5'Z1` el `R=5'` sustituye al
+ * `r=2'` de la tercera repetición, no se suma. Antes el reloj marcaba 2' + 5'
+ * de pie (revisión 2026-12; está en 6 sesiones de carrera y 1 de bici reales).
+ */
 function desplegados(steps: ReadonlyArray<Step>): Step[] {
-  return steps.flatMap((s) =>
-    s.type === "repeat"
-      ? Array.from({ length: Math.max(1, s.reps ?? 1) }, () => desplegados(s.children ?? [])).flat()
-      : [s],
-  );
+  return steps.flatMap((s, i) => {
+    if (s.type !== "repeat") return [s];
+    const reps = Math.max(1, s.reps ?? 1);
+    const vuelta = desplegados(hijosConProgresion(s));
+    const out = Array.from({ length: reps }, () => vuelta).flat();
+    const siguiente = steps[i + 1];
+    if (siguiente?.type === "rest" && out[out.length - 1]?.type === "rest") out.pop();
+    return out;
+  });
 }
 
 /**
@@ -246,7 +350,7 @@ function flatten(
   for (const step of steps) {
     if (step.type === "repeat") {
       const reps = step.reps ?? 1;
-      const hijos = step.children ?? [];
+      const hijos = hijosConProgresion(step);
 
       if (reps <= 1) {
         flatten(hijos, discipline, definitions, out);

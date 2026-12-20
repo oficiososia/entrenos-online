@@ -17,6 +17,7 @@
 import { NextResponse } from "next/server";
 
 import { coachApiKey } from "@/lib/intervals/credentials";
+import { resolvedorSinSesion } from "@/lib/intervals/token-sin-sesion";
 import { pasadaDelCron, secretoValido } from "@/lib/intervals/traida-automatica";
 import { clienteSinSesion } from "@/lib/supabase/sin-sesion";
 
@@ -36,10 +37,14 @@ export async function GET(request: Request): Promise<Response> {
     return NextResponse.json({ error: "Sin configurar." }, { status: 500 });
   }
 
+  const supabase = clienteSinSesion();
+  const respaldo = { kind: "coach-key" as const, apiKey: clave };
   const r = await pasadaDelCron({
-    supabase: clienteSinSesion(),
+    supabase,
     secreto,
-    credential: { kind: "coach-key", apiKey: clave },
+    // La clave, solo para emparejar; a cada atleta, con SU token.
+    credential: respaldo,
+    credencialDe: resolvedorSinSesion(supabase, "icu_traida_token", secreto, respaldo),
   });
   if (!r.ok) {
     // «Ocupado» no es un fallo: otra pasada sigue en marcha.
