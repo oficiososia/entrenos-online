@@ -4,7 +4,7 @@
  * de docs/periodizacion-plan.md): una sesión opcional no cuenta como no hecha
  * ni suma a lo previsto; si se hace, lo hecho sí cuenta.
  *
- * Vive en dos columnas de la migración 20261220140000_periodizacion_rediseno:
+ * Vive en dos columnas de la migración 20261220150000_periodizacion_rediseno:
  * `workout_assignments.opcional` (la del atleta) y `group_plan_slots.opcional`
  * (la del grupo, que viaja a cada atleta al «Aplicar»). FAIL-SOFT: sin la
  * migración, ninguna sesión es opcional. El primer 42703 / PGRST204 de un
@@ -25,7 +25,7 @@ import { isMissingColumnError } from "@/lib/periodization/validation-queue";
 
 export const COLUMNA_OPCIONAL = "opcional";
 
-export const MIGRACION_OPCIONAL = "20261220140000_periodizacion_rediseno";
+export const MIGRACION_OPCIONAL = "20261220150000_periodizacion_rediseno";
 
 export const MENSAJE_FALTA_OPCIONAL = `Aún no se puede marcar una sesión como opcional: falta aplicar un cambio en la base de datos (${MIGRACION_OPCIONAL}).`;
 

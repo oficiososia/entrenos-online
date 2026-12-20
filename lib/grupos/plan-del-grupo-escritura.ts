@@ -33,6 +33,7 @@
  * `planificador-actions.ts`) y `grupos-escritura.ts` (al sacar atletas).
  */
 
+import { camposDeOpcional } from "@/lib/periodization/sesion-opcional";
 import { apuntarAntesDe } from "@/lib/temporada/ultimos-cambios-queries";
 import { guardarLote, restaurarSesiones, type SesionGuardada } from "@/lib/periodization/lotes-deshacer";
 import { deshacerLote } from "@/lib/periodization/lotes-deshacer";
@@ -1233,6 +1234,8 @@ export function filaDeCrear(
     ...(a.distanciaM != null ? { planned_distance_m: a.distanciaM } : {}),
     // El marco editado del hueco, alrededor de la principal de SU nivel. Solo si lo hay.
     ...(a.marcoEditado != null && conMarco ? { marco_editado: a.marcoEditado } : {}),
+    // «Opcional» viaja del grupo al atleta (fase 6); sin la columna, no se escribe.
+    ...camposDeOpcional(a),
   };
 }
 
@@ -1265,6 +1268,7 @@ export function cambioDeReemplazar(
     ...(a.hora != null ? { scheduled_time: a.hora } : {}),
     // El marco del hueco (o ninguno: el calculado), si la base tiene la columna.
     ...(conMarco ? { marco_editado: a.marcoEditado ?? null } : {}),
+    ...camposDeOpcional(a),
   };
 }
 

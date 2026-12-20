@@ -119,7 +119,7 @@ interface RawAssignment {
   completed_by?: string | null;
   /** Ausente sin la migración 20261017200000 (`marco_editado`). */
   marco_editado?: unknown;
-  /** Ausente sin la migración 20261220140000 (`opcional`, decisión 15). */
+  /** Ausente sin la migración 20261220150000 (`opcional`, decisión 15). */
   opcional?: boolean | null;
 }
 
@@ -391,7 +391,7 @@ export async function fetchAsignacionesDeSemanas(
       }
       return { data: filas, error: null };
     };
-    // La marca «Opcional» (migración 20261220140000, decisión 15): se pide
+    // La marca «Opcional» (migración 20261220150000, decisión 15): se pide
     // encima de cada intento; si falta SU columna, se anota y se lee sin ella
     // (ninguna sesión es opcional). Lo demás sigue igual.
     const leerConOpcional = async (columnas: string) => {

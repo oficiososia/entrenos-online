@@ -23,6 +23,7 @@
  * el 16-oct.
  */
 
+import { apuntarCambioAMano } from "@/lib/temporada/ultimos-cambios-queries";
 import { decisionesPorLesionSchema, type DecisionPorLesion } from "@/lib/athletes/lesiones/por-lesion";
 import { leerObjetivosEfectivos } from "@/lib/carreras/leer-carreras";
 import { revalidatePath } from "next/cache";
@@ -980,6 +981,7 @@ export async function assignWorkout(payload: {
     return { ok: false, error: "Microciclo no encontrado." };
   }
 
+  await apuntarCambioAMano(supabase, { microcycleId: parsed.data.microcycle_id });
   const { data: created, error: insertErr } = await supabase
     .from("workout_assignments")
     .insert({
@@ -1133,6 +1135,7 @@ export async function updateAssignment(
   // distancia o la hora de una sesión que viene del plan del grupo es un
   // cambio individual (D3): se registra y «Aplicar» lo respeta. Marcarla
   // hecha/saltada o el feedback no lo son (`esCambioIndividual`).
+  await apuntarCambioAMano(supabase, { assignmentId: id });
   const delGrupo = esCambioIndividual(parsed.data) ? await antesDeTocarFila(supabase, id) : null;
 
   if (parsed.data.marco_editado !== undefined) updates.marco_editado = parsed.data.marco_editado;
@@ -1192,6 +1195,7 @@ export async function deleteAssignment(id: string): Promise<ActionResult> {
   }
   // Borrar en un atleta una sesión del plan de su grupo deja una LÁPIDA (D3):
   // el grupo no se la vuelve a poner y se ve que la quitaste.
+  await apuntarCambioAMano(supabase, { assignmentId: id });
   const delGrupo = await antesDeTocarFila(supabase, id);
 
   const { error } = await supabase
@@ -1380,6 +1384,7 @@ export async function moveAssignment(
   }
 
   // Mover de día una sesión del plan del grupo es un cambio individual (D3).
+  await apuntarCambioAMano(supabase, { assignmentId: id });
   const delGrupo = await antesDeTocarFila(supabase, id);
 
   const { error } = await supabase

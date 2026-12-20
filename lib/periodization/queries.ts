@@ -318,7 +318,7 @@ export interface AssignmentRow {
    */
   marco_editado?: MarcoEditado | null;
   /**
-   * `workout_assignments.opcional` (decisión 15, migración 20261220140000):
+   * `workout_assignments.opcional` (decisión 15, migración 20261220150000):
    * no cuenta como no hecha ni suma a lo previsto; hecha, lo hecho sí cuenta
    * (`lib/periodization/sesion-opcional.ts`). `false` = no opcional; ausente =
    * la lectura no la trajo (sin la migración, u otra lectura): tampoco, y la

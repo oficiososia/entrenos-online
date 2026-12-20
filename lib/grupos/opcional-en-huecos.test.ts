@@ -2,7 +2,7 @@
 /**
  * LA SESIÓN OPCIONAL del grupo y del atleta (decisión 15; columnas
  * `group_plan_slots.opcional` y `workout_assignments.opcional` de la migración
- * 20261220140000_periodizacion_rediseno.sql), contra un Postgres DE VERDAD en
+ * 20261220150000_periodizacion_rediseno.sql), contra un Postgres DE VERDAD en
  * memoria (PGlite) con las migraciones REALES. Lo que se exige:
  *   · marcar la sesión del grupo la guarda, sube su revisión (solo si cambia)
  *     y se lee en el modelo (`leerHuecosDelGrupo` → `aHueco`);
@@ -34,7 +34,7 @@ const migracion = (f: string) => readFileSync(path.resolve(__dirname, "../../sup
 const PLAN_DEL_GRUPO = migracion("20261013200100_plan_del_grupo.sql");
 const DURACION = migracion("20261016200000_duracion_en_huecos_del_grupo.sql");
 const DISTANCIA = migracion("20261025082031_distancia_en_huecos_del_grupo.sql");
-const REDISENO = migracion("20261220140000_periodizacion_rediseno.sql");
+const REDISENO = migracion("20261220150000_periodizacion_rediseno.sql");
 
 const COACH = "00000000-0000-0000-0000-00000000c0ac";
 const GRUPO = "20000000-0000-0000-0000-000000000001";

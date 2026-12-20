@@ -174,3 +174,57 @@ export async function deshacerCambio(
 
   return { ok: true, data: { ...r.data, planId, deshechos: mErr ? 0 : ids.length } };
 }
+
+/** Minutos en que varios cambios a mano seguidos cuentan como UNO (una sola instantánea, la de antes del primero). */
+export const MINUTOS_DE_UN_CAMBIO_A_MANO = 10;
+
+/**
+ * Antes de un cambio A MANO en una sesión (crear, editar, mover, quitar):
+ * busca su temporada y apunta el cambio. Varios cambios a mano seguidos en
+ * la misma temporada (menos de `MINUTOS_DE_UN_CAMBIO_A_MANO` desde el último
+ * apunte a mano sin deshacer) son uno solo: arrastrar cinco sesiones no deja
+ * cinco filas ni lee la temporada cinco veces. Nunca lanza.
+ */
+export async function apuntarCambioAMano(
+  supabase: SupabaseLike,
+  donde: { assignmentId: string } | { microcycleId: string },
+  ahora = new Date(),
+): Promise<string | null> {
+  try {
+    if (!(await historialDisponible(supabase))) return null;
+    const res =
+      "assignmentId" in donde
+        ? await supabase
+            .from("workout_assignments")
+            .select("microcycles ( mesocycles ( periodization_id ) )")
+            .eq("id", donde.assignmentId)
+            .maybeSingle()
+        : await supabase.from("microcycles").select("mesocycles ( periodization_id )").eq("id", donde.microcycleId).maybeSingle();
+    if (res.error || !res.data) return null;
+    const d = res.data as {
+      microcycles?: { mesocycles?: { periodization_id?: string } | null } | null;
+      mesocycles?: { periodization_id?: string } | null;
+    };
+    const planId = d.microcycles?.mesocycles?.periodization_id ?? d.mesocycles?.periodization_id ?? null;
+    if (!planId) return null;
+
+    const desde = new Date(ahora.getTime() - MINUTOS_DE_UN_CAMBIO_A_MANO * 60_000).toISOString();
+    const reciente = await supabase
+      .from(TABLA_CAMBIOS)
+      .select("id")
+      .eq("ambito", "periodizacion")
+      .eq("tipo", "a_mano")
+      .is("deshecho_at", null)
+      .gte("created_at", desde)
+      .contains("deshacer", { periodization_id: planId })
+      .limit(1)
+      .maybeSingle();
+    const yaHay = (reciente.data as { id?: string } | null)?.id;
+    if (!reciente.error && yaHay) return yaHay;
+
+    return await apuntarAntesDe(supabase, { planId, tipo: "a_mano" });
+  } catch (err) {
+    console.error("[ultimos-cambios] apuntar a mano:", err);
+    return null;
+  }
+}

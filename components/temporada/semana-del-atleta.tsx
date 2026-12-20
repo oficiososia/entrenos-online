@@ -34,6 +34,7 @@ import { DuplicateWeekDialog } from "@/components/periodization/duplicate-week-d
 import { PublishWeekButton } from "@/components/publish/publish-week-button";
 import type { OrigenDeLaSemanaTipo } from "@/lib/temporada/rellenar";
 import { RellenarLaSemana } from "./rellenar-la-semana";
+import { ApuntarAlPulsar } from "./ultimos-cambios";
 import { TarjetaDeLaSemana } from "./tarjetas";
 
 export interface SemanaDelAtletaProps {
@@ -81,15 +82,18 @@ export function SemanaDelAtleta(props: SemanaDelAtletaProps) {
           <div className="ml-auto flex flex-wrap gap-2">
             {/* Fase 9, lo que no pide base de datos: mandar ya esta semana (idempotente). */}
             <PublishWeekButton periodizationId={planId} microcycleId={microciclo.id} label="Enviar al reloj" variant="outline" size="default" className="min-h-11" />
-            <DuplicateWeekDialog
-              sourceMicrocycleId={microciclo.id}
-              sourceWeekStart={microciclo.week_start}
-              sourceAssignmentsCount={asignaciones.length}
-              allMicrocycles={todas}
-            />
+            <ApuntarAlPulsar planId={planId} origen="duplicar" donde={rotuloDeLaSemana(lunes, props.numero)}>
+              <DuplicateWeekDialog
+                sourceMicrocycleId={microciclo.id}
+                sourceWeekStart={microciclo.week_start}
+                sourceAssignmentsCount={asignaciones.length}
+                allMicrocycles={todas}
+              />
+            </ApuntarAlPulsar>
             <RellenarLaSemana
               dueno="atleta"
               planId={planId}
+              donde={rotuloDeLaSemana(lunes, props.numero)}
               microcicloId={microciclo.id}
               bloque={props.bloque}
               semanaTipo={props.semanaTipo}

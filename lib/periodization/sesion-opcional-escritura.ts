@@ -7,7 +7,7 @@
  * cualquier cambio del grupo; un atleta con la sesión tocada a mano sale como
  * conflicto, como siempre).
  *
- * FAIL-SOFT: sin la migración 20261220140000 no escribe nada y devuelve el
+ * FAIL-SOFT: sin la migración 20261220150000 no escribe nada y devuelve el
  * aviso «falta aplicar un cambio» (`MENSAJE_FALTA_OPCIONAL`). Nunca lanza.
  * Lo pide la RLS de siempre: cada entrenador solo marca lo suyo.
  *

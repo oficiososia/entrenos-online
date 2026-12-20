@@ -975,7 +975,7 @@ async function filasDelPlan(
           .range(page * 1000, page * 1000 + 999);
       // Con `marco_editado` si la migración 20261017200000 está; si no, sin él
       // (la fila no lo trae y «Aplicar» no lo compara). Igual con `opcional`
-      // (20261220140000): sin ella, la fila no la trae.
+      // (20261220150000): sin ella, la fila no la trae.
       let { data, error } = { data: null as unknown[] | null, error: null as { code?: string; message?: string } | null };
       for (let intento = 0; intento < 3; intento++) {
         const columnas = [
