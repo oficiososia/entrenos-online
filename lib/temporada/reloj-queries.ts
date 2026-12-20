@@ -154,17 +154,19 @@ export function puertosDelPlan(input: {
       const conFase = plan.mesocycles.flatMap((m) => m.microcycles.map((mc) => ({ ...mc, fase: m.phase?.name ?? null })));
       const events: IcuEvent[] = [];
       let fallidas = 0;
+      const diasFallidos: string[] = [];
       try {
         for (const mc of semanasDelReloj(conFase, hoy, semanas)) {
           const r = await eventosDeLaSemana(supabase, mc.assignments, mc.fase, { athleteId: plan.athlete.id, quien: "entrenador" });
           events.push(...r.events);
           fallidas += Object.keys(r.fallidas).length;
+          for (const a of mc.assignments) if (r.fallidas[a.id]) diasFallidos.push(a.scheduled_date);
         }
       } catch (err) {
         if (err instanceof LesionesIlegibles) return { ok: false, message: err.message };
         throw err;
       }
-      return { ok: true, events, fallidas };
+      return { ok: true, events, fallidas, diasFallidos };
     },
     async leer(v) {
       const r = await leerEventosDeIcu({ athleteId: icuAthleteId, oldest: v.desde, newest: v.hasta, credential });
