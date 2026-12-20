@@ -13,6 +13,7 @@
  */
 
 import type * as React from "react";
+import { Transicion } from "@/components/ui/transicion";
 import Link from "next/link";
 import { ChevronDown, ChevronLeft } from "lucide-react";
 
@@ -134,7 +135,17 @@ export function PantallaDeTemporada({
 
       {arriba}
       {mapa ? <MapaDeLaTemporada {...mapa} /> : null}
-      {semana}
+      {/* La semana abierta funde al cambiar de semana (clase `fundido`). */}
+      <Transicion
+        key={mapa?.abierta ?? "sin-semana"}
+        name="temporada-semana"
+        share="fundido"
+        enter="fundido"
+        exit="fundido"
+        default="none"
+      >
+        <div className="flex min-w-0 flex-col">{semana}</div>
+      </Transicion>
     </div>
   );
 }

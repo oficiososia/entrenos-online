@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { Transicion } from "@/components/ui/transicion";
 import { cookies } from "next/headers";
 
 import { requireCoachPage } from "@/lib/auth";
@@ -32,7 +33,28 @@ interface LibraryPageProps {
   searchParams: Promise<RawSearchParams>;
 }
 
+/**
+ * Cambiar de deporte o de tipo funde el contenido en vez de saltar
+ * (`<Transicion>` con `key`: el viejo sale y el nuevo entra, clase
+ * `fundido` de globals.css).
+ */
 export default async function LibraryPage({ searchParams }: LibraryPageProps) {
+  const nav = parseLibraryNav(await searchParams);
+  return (
+    <Transicion
+      key={`${nav.type}-${nav.disc}`}
+      name="biblioteca-contenido"
+      share="fundido"
+      enter="fundido"
+      exit="fundido"
+      default="none"
+    >
+      <ContenidoDeLaBiblioteca searchParams={searchParams} />
+    </Transicion>
+  );
+}
+
+async function ContenidoDeLaBiblioteca({ searchParams }: LibraryPageProps) {
   const user = await requireCoachPage();
   const raw = await searchParams;
 

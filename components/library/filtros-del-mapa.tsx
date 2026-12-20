@@ -24,7 +24,7 @@ import {
 } from "@/components/ui/sheet";
 
 const CHIP =
-  "inline-flex min-h-11 items-center justify-center gap-1.5 rounded-[10px] px-3 text-[15px] tabular-nums transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring";
+  "inline-flex min-h-11 items-center justify-center gap-1.5 rounded-[10px] px-3 text-[15px] tabular-nums transition-[color,background-color,scale] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring";
 
 /**
  * Rediseño iPhone (20-dic-2026): Z1–Z8, Objetivo y «Tiene algo que revisar»
@@ -86,7 +86,7 @@ export function FiltrosDelMapa({ filtro }: { filtro: FiltroDelMapa }) {
           <div className="flex flex-col gap-5 overflow-y-auto p-4" role="group" aria-label="Filtrar bloques">
             <section className="flex flex-col gap-2">
               <h2 className="px-1 text-[13px] text-muted-foreground uppercase">Zona</h2>
-              <div className="grid grid-cols-4 gap-2 rounded-xl bg-card p-2 shadow-tarjeta">
+              <div className="lupa grid grid-cols-4 gap-2 rounded-xl bg-card p-2 shadow-tarjeta">
                 {SCAFFOLD_ZONE_CODES.map((z) => {
                   const on = filtro.zona === z;
                   return (

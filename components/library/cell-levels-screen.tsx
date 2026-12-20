@@ -43,6 +43,8 @@
  */
 
 import * as React from "react";
+import { Transicion } from "@/components/ui/transicion";
+import { nombreDeViajeDeCelda } from "@/lib/library/viaje-de-celda";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
@@ -298,9 +300,11 @@ export function CellLevelsScreen({
         <span className="h-4 w-px shrink-0 bg-border" aria-hidden="true" />
 
         <ZoneBadge code={zone} />
-        <h1 className="min-w-0 truncate text-lg font-bold tracking-[-0.015em] text-foreground">
-          {objective.name}
-        </h1>
+        <Transicion name={nombreDeViajeDeCelda(disc, zone, objective.code)} share="viaje" default="none">
+          <h1 className="min-w-0 truncate text-lg font-bold tracking-[-0.015em] text-foreground">
+            {objective.name}
+          </h1>
+        </Transicion>
 
         <div className="min-w-0">
           {/* SOLO EL NOMBRE, SI LO HAY.

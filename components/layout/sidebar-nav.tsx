@@ -94,7 +94,7 @@ function NavLink({
 
 export function SidebarNav({ items, onNavigate, conTooltip }: SidebarNavProps) {
   return (
-    <ul className="flex flex-col gap-0.5" role="list">
+    <ul className="lupa-filas flex flex-col gap-0.5" role="list">
       {items.map((item) => (
         <NavLink
           key={item.href}

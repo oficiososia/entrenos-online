@@ -81,7 +81,7 @@ export function MapaDeLaTemporada({
 
   return (
     <section aria-label="Mapa de la temporada" className="flex flex-col gap-2.5 rounded-xl bg-card px-4 py-3.5 shadow-tarjeta">
-      <div className="flex flex-wrap items-center gap-1.5">
+      <div className="lupa flex flex-wrap items-center gap-1.5">
         <span className="text-[15px] font-semibold">Mapa</span>
         <span className="ml-2 text-[13px] text-texto-terciario">Capas:</span>
         {CAPAS.map((c) => (

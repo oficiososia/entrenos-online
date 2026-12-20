@@ -751,3 +751,131 @@
     padding-block: 0.5rem;
   }
 }
+
+/*
+ * ── MOVIMIENTO Y MATERIAL (rediseño iPhone, 20-dic-2026) ─────────────────────
+ * Cuatro ideas, solo con `transform`, `opacity` y `backdrop-filter` (baratas en
+ * el iPad), y todas se apagan con `prefers-reduced-motion` (abajo):
+ *
+ *  1. FUNDIDO: al cambiar de pestaña, de segmento o de contenido, fundido
+ *     cruzado corto. Entre navegaciones lo hace `<ViewTransition>` de React
+ *     (clase `fundido`); las pestañas montadas (base-ui) usan `.fundido-entrada`.
+ *  2. ELEMENTO COMPARTIDO: la celda de la matriz viaja a la cabecera de su
+ *     celda, el nombre del atleta a su ficha (`<ViewTransition name share>`,
+ *     clase `viaje`).
+ *  3. LUPA (Dock de macOS): `.lupa` en filas de chips (el tocado 1,15, sus
+ *     vecinos 1,07) y `.lupa-filas` en la barra lateral (crece el icono). Con
+ *     el dedo, un leve aumento al pulsar.
+ *  4. MATERIAL: `.material` (hojas, menús, desplegables) y `.material-barra`
+ *     (barrita móvil): fondo translúcido con desenfoque. Sin `backdrop-filter`
+ *     queda el color opaco de siempre; con él, el fondo va al 88–90 %, que con
+ *     el peor fondo posible detrás (negro en claro, blanco en oscuro) sigue
+ *     dando AA a todo el texto (#1c1c1e ≥ 12:1, #66666b ≥ 4,6:1).
+ */
+::view-transition-group(.fundido),
+::view-transition-old(.fundido),
+::view-transition-new(.fundido) {
+  animation-duration: 200ms;
+  animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+/* El contenido nuevo y el viejo pueden medir distinto: que no se estiren. */
+::view-transition-old(.fundido),
+::view-transition-new(.fundido) {
+  height: 100%;
+  object-fit: none;
+  object-position: top left;
+}
+::view-transition-group(.viaje) {
+  animation-duration: 320ms;
+  animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+::view-transition-image-pair(.viaje) {
+  animation-name: viaje-desenfoque;
+}
+@keyframes viaje-desenfoque {
+  40% {
+    filter: blur(2px);
+  }
+}
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 180ms;
+}
+
+@keyframes fundido-entrada {
+  from {
+    opacity: 0;
+  }
+}
+.fundido-entrada {
+  animation: fundido-entrada 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@layer components {
+  .lupa > :is(a, button, label) {
+    transition: scale 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  .lupa-filas > li svg {
+    transition: scale 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .lupa > :is(a, button, label):is(:hover, :focus-visible) {
+      scale: 1.15;
+      z-index: 1;
+    }
+    .lupa > :is(a, button, label):hover + :is(a, button, label),
+    .lupa > :is(a, button, label):has(+ :is(a, button, label):hover) {
+      scale: 1.07;
+    }
+    .lupa-filas > li:is(:hover, :focus-within) svg {
+      scale: 1.15;
+    }
+    .lupa-filas > li:hover + li svg,
+    .lupa-filas > li:has(+ li:hover) svg {
+      scale: 1.07;
+    }
+  }
+  @media (pointer: coarse) {
+    .lupa > :is(a, button, label):active,
+    .lupa-filas > li:active svg {
+      scale: 1.05;
+    }
+  }
+
+  .material {
+    background-color: var(--popover);
+  }
+  .material-barra {
+    background-color: var(--background);
+  }
+  @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    .material {
+      background-color: color-mix(in srgb, var(--popover) 90%, transparent);
+      -webkit-backdrop-filter: blur(24px) saturate(1.8);
+      backdrop-filter: blur(24px) saturate(1.8);
+    }
+    .material-barra {
+      background-color: color-mix(in srgb, var(--background) 88%, transparent);
+      -webkit-backdrop-filter: blur(20px) saturate(1.8);
+      backdrop-filter: blur(20px) saturate(1.8);
+    }
+  }
+}
+
+/* Movimiento reducido: sin escalas ni viajes; los cambios son instantáneos. */
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*),
+  ::view-transition-image-pair(*) {
+    animation: none !important;
+  }
+  .fundido-entrada {
+    animation: none;
+  }
+  .lupa > *,
+  .lupa-filas svg {
+    scale: none !important;
+    transition: none !important;
+  }
+}

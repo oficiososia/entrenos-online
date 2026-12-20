@@ -30,8 +30,10 @@
  */
 
 import type { ReactNode } from "react";
+import { Transicion } from "@/components/ui/transicion";
 import Link from "next/link";
 import { Plus } from "lucide-react";
+import { nombreDeViajeDeCelda } from "@/lib/library/viaje-de-celda";
 
 import { ZoneBadge, type ZoneCode } from "@/components/domain/zone-badge";
 import { cn } from "@/lib/utils";
@@ -262,6 +264,8 @@ function MapCell({
      disciplinas tienen todas al menos una coordenada llena. Las vacías
      costaban 0 px. El espacio salió entero de esta casilla. */
   return (
+    // La celda VIAJA a la cabecera de su pantalla (`cell-levels-screen.tsx`, mismo nombre).
+    <Transicion name={nombreDeViajeDeCelda(disc, cell.zone, cell.objective.code)} share="viaje" default="none">
     <Link
       href={href}
       className={cn(
@@ -279,6 +283,7 @@ function MapCell({
         <PuntoDeRevisar cell={cell} />
       </span>
     </Link>
+    </Transicion>
   );
 }
 

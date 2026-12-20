@@ -36,7 +36,7 @@ export function MobileSidebar({ displayName, email, role }: MobileSidebarProps) 
   const [open, setOpen] = React.useState(false);
 
   return (
-    <div className="sticky top-0 z-30 flex h-[var(--mobile-bar-height)] items-center gap-1 border-b border-border bg-background/95 px-1 backdrop-blur supports-[backdrop-filter]:bg-background/80 lg:hidden">
+    <div className="sticky top-0 z-30 flex h-[var(--mobile-bar-height)] items-center gap-1 material-barra border-b border-border px-1 lg:hidden">
       <Sheet open={open} onOpenChange={setOpen}>
         <SheetTrigger
           render={

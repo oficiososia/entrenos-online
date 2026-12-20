@@ -205,7 +205,7 @@ export function LibraryTopbar() {
             Gimnasio no tiene bloques/calentamientos/vueltas/sesiones/
             transiciones (su catálogo son los ejercicios): la fila se oculta. */}
         {discActual !== "gimnasio" ? (
-          <div className="-mx-1 flex items-center gap-2 overflow-x-auto px-1 pb-0.5 no-scrollbar">
+          <div className="lupa -mx-1 -my-1 flex items-center gap-2 overflow-x-auto px-1.5 py-1.5 no-scrollbar">
             {chips.map(({ type, label }) => {
               const isActive = typeActual === type;
               return (
@@ -216,7 +216,7 @@ export function LibraryTopbar() {
                   scroll={false}
                   aria-current={isActive ? "page" : undefined}
                   className={cn(
-                    "flex h-9 flex-none items-center rounded-full px-3.5 text-[15px] transition-colors duration-100",
+                    "flex h-9 flex-none items-center rounded-full px-3.5 text-[15px] transition-[color,background-color,scale] duration-150",
                     "pointer-coarse:h-11",
                     "focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring",
                     isActive

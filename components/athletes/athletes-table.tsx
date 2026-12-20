@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { Transicion } from "@/components/ui/transicion";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -279,7 +280,10 @@ export function AthletesTable({
                       onClick={(e) => e.stopPropagation()}
                       className="block truncate text-sm font-medium text-foreground outline-none hover:underline foco"
                     >
-                      {fullName}
+                      {/* El nombre VIAJA a la cabecera de su ficha (`athletes/[id]/layout.tsx`). */}
+                      <Transicion name={`atleta-${row.id}`} share="viaje" default="none">
+                        <span className="inline-block max-w-full truncate align-bottom">{fullName}</span>
+                      </Transicion>
                     </Link>
                     <p className="truncate text-xs text-muted-foreground">
                       {row.email ?? "—"}

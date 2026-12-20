@@ -1,4 +1,5 @@
 import * as React from "react";
+import { Transicion } from "@/components/ui/transicion";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
@@ -118,9 +119,11 @@ async function CabeceraDeLaFicha({ params }: { params: Promise<{ id: string }> }
             initialPhotoUrl={athlete.photo_url}
           >
             <div className="flex min-w-0 flex-col">
-              <h1 className="truncate text-xl leading-tight font-bold tracking-[-0.015em] text-foreground">
-                {fullName}
-              </h1>
+              <Transicion name={`atleta-${athlete.id}`} share="viaje" default="none">
+                <h1 className="self-start truncate text-xl leading-tight font-bold tracking-[-0.015em] text-foreground">
+                  {fullName}
+                </h1>
+              </Transicion>
               <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-muted-foreground">
                 {age != null ? <span>{age} años</span> : null}
                 {athlete.email ? <span className="truncate">· {athlete.email}</span> : null}
