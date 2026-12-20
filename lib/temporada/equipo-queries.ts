@@ -18,6 +18,8 @@ import type { BloqueParaElAno } from "./equipo";
 export interface TemporadasDeLosGrupos {
   /** grupoId → los bloques de sus temporadas (ausente = sin temporada). */
   bloquesPorGrupo: Map<string, BloqueParaElAno[]>;
+  /** grupoId → su temporada en marcha o la siguiente (la que se aplica a un atleta nuevo). */
+  planPorGrupo: Map<string, { id: string; inicio: string; fin: string }>;
   /** Atletas cuya temporada recibe la de su grupo. */
   siguenAlGrupo: Set<string>;
   lecturasCaidas: string[];
@@ -27,7 +29,7 @@ export async function leerTemporadasDeLosGrupos(
   supabase: SupabaseLike,
   args: { grupoIds: readonly string[]; atletaIds: readonly string[]; hoy: string },
 ): Promise<TemporadasDeLosGrupos> {
-  const out: TemporadasDeLosGrupos = { bloquesPorGrupo: new Map(), siguenAlGrupo: new Set(), lecturasCaidas: [] };
+  const out: TemporadasDeLosGrupos = { bloquesPorGrupo: new Map(), planPorGrupo: new Map(), siguenAlGrupo: new Set(), lecturasCaidas: [] };
   const desde = lunesDe(args.hoy);
   try {
     const [gRes, aRes] = await Promise.all([
@@ -57,6 +59,9 @@ export async function leerTemporadasDeLosGrupos(
       (p) => p.group_id,
     );
     const estructuras = await leerEstructurasGuardadas(supabase, planes, async () => ({ porSemana: new Map<string, number>(), error: null }));
+    for (const p of [...planes].sort((a, b) => a.start_date.localeCompare(b.start_date))) {
+      if (!out.planPorGrupo.has(p.group_id!)) out.planPorGrupo.set(p.group_id!, { id: p.id, inicio: p.start_date, fin: p.end_date });
+    }
     for (const p of planes) {
       const e = estructuras.get(p.id);
       if (!e) continue;

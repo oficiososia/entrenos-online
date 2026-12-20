@@ -246,7 +246,19 @@ export default async function AthletesPage({
           <TestAthletesToggle id="athletes-show-test" includeTest={filters.includeTest} testAthleteCount={totalTest} />
           {equipo.filas.length > 0 && temporadaDelEquipo ? (
             <>
-              <TemporadaDelEquipo filas={temporadaDelEquipo.filas} ventana={temporadaDelEquipo.ventana} hoy={equipo.hoy} />
+              <TemporadaDelEquipo
+                filas={temporadaDelEquipo.filas}
+                ventana={temporadaDelEquipo.ventana}
+                hoy={equipo.hoy}
+                acciones={
+                  <Link
+                    href="/temporada/nueva"
+                    className="inline-flex min-h-11 items-center rounded-lg bg-foreground px-3 font-medium text-background foco"
+                  >
+                    Nueva temporada
+                  </Link>
+                }
+              />
               <details className="group rounded-xl border border-border bg-card">
                 <summary className="flex min-h-11 cursor-pointer items-center px-4 text-sm font-medium">Semana a semana</summary>
                 <div className="border-t border-border p-2">

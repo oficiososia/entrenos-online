@@ -82,7 +82,7 @@ export default async function TemporadaDelAtletaPropiaPage({
         periodizationId={null}
         avisos={leido.avisosDeLectura}
         mapa={null}
-        semana={<SinTemporada crearHref={`${viejaHref}?nuevo=1`} />}
+        semana={<SinTemporada crearHref={`/temporada/nueva?atleta=${id}`} />}
       />
     );
   }
