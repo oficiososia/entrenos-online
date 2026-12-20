@@ -200,7 +200,7 @@ export async function deshacerCambio(
   const inst = await leerInstantanea(supabase, cambio.deshacer.instantanea_id);
   if (!inst || inst.periodization_id !== planId) return { ok: false, error: "Ya no está guardado cómo era la temporada antes de ese cambio." };
 
-  const r = await restaurarInstantanea(supabase, planId, inst.contenido);
+  const r = await restaurarInstantanea(supabase, planId, inst.contenido, cambio.deshacer.instantanea_id);
   if (!r.ok) return r;
 
   const vivos = await delDueno(supabase.from(TABLA_CAMBIOS).select(COLUMNAS), dueno)
