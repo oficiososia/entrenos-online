@@ -6,9 +6,8 @@ const hasAuth =
 
 /**
  * «Periodización» desapareció el 15-oct-2026: la temporada vive en Atletas.
- *   · /periodization → la temporada del equipo (/athletes?vista=temporada);
- *   · /periodization/<id> → la temporada del dueño del plan (atleta: su mapa;
- *     grupo: su pestaña Temporada);
+ *   · /periodization y /periodization/<id> solo redirigían; se borraron en la
+ *     limpieza del 20-dic-2026 (decisión 22) y ahora no existen;
  *   · el menú lateral ya no la lista;
  *   · la semana del plan se edita debajo del mapa del atleta («Añadir» abre el
  *     hueco de ese día).
@@ -33,22 +32,9 @@ test.describe("Periodización → Atletas @auth-required", () => {
     await expect(page.locator('a[href="/periodization"]')).toHaveCount(0);
   });
 
-  test("/periodization lleva a la temporada del equipo", async ({ page }) => {
-    await page.goto("/periodization", { waitUntil: "commit" });
-    await expect(page).toHaveURL(/\/athletes\?vista=temporada/, { timeout: 60_000 });
-  });
-
-  test("/periodization/<id> lleva a la temporada del atleta dueño del plan", async ({ page }) => {
-    const plan = await planDelAtleta(page);
-    test.skip(plan == null, "El atleta de prueba no tiene plan");
-    await page.goto(`/periodization/${plan}`, { waitUntil: "commit" });
-    await expect(page).toHaveURL(new RegExp(`/athletes/${TEST_IDS.athleteId}/temporada\\?plan=${plan}`), {
-      timeout: 60_000,
-    });
-    await page.goto(`/periodization/${plan}?tab=foto`, { waitUntil: "commit" });
-    await expect(page).toHaveURL(new RegExp(`/athletes/${TEST_IDS.athleteId}/temporada\\?vista=foto&plan=${plan}`), {
-      timeout: 60_000,
-    });
+  test("/periodization ya no existe (la limpieza del 20-dic-2026 borró las redirecciones)", async ({ page }) => {
+    const r = await page.goto("/periodization", { waitUntil: "commit" });
+    expect(r?.status()).toBe(404);
   });
 
   test("«Añadir» de un día de la semana abierta bajo el mapa abre su hueco", async ({ page }) => {

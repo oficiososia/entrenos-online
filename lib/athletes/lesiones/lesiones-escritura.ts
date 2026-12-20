@@ -31,7 +31,7 @@ import {
   type Tejido,
 } from "@/lib/athletes/lesiones/etapas";
 import { darDeBaja } from "@/lib/carreras/carreras-escritura";
-import { isMissingColumnError, isMissingRelationError } from "@/lib/periodization/validation-queue";
+import { isMissingColumnError, isMissingRelationError } from "@/lib/errores-de-esquema";
 
 /** La migración de la gestión de lesiones no está (tabla o columna): fail-soft. Sin `server-only`: lo usan scripts. */
 function isFichaNotDeployedError(error: { code?: string; message?: string } | null | undefined): boolean {

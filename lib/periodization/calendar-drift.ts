@@ -81,7 +81,7 @@ import {
   type SupabaseLike as SeedSupabaseLike,
 } from "./seed-plan-volume-core";
 import type { Discipline } from "./discipline-volume";
-import { isMissingColumnError } from "./validation-queue";
+import { isMissingColumnError } from "@/lib/errores-de-esquema";
 import { isWeekLived } from "./plan-temporal-state";
 import { todayIso } from "./utils";
 import { loadEngineConstraints } from "@/lib/athletes/injuries-queries";

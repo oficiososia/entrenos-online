@@ -36,7 +36,7 @@
  * mapa pero toca a la forma va a `avisosDeForma` (y a `avisosDeLectura`).
  *
  * Lo llaman las páginas `app/(app)/athletes/[id]/temporada/page.tsx` (el
- * mapa) y `app/(app)/periodization/[id]/temporada/page.tsx` (`duenoDelPlan`),
+ * mapa) y `app/(app)/temporada/atleta/[id]/page.tsx`,
  * `forma-del-plan-queries.ts` y el roster (`lib/athletes/roster-queries.ts`).
  */
 
@@ -86,22 +86,6 @@ const COLUMNAS_CARRERA = "name, event_date, priority, distance, sport";
 const SEMANAS_DEL_ROSTER = 5;
 
 type FilaDePlan = FilaDePlanDelAtleta & { methodology_id: string | null; recovery_cycle_weeks_override: number | null };
-
-/**
- * El dueño de un plan (para abrir su mapa desde `/periodization/[id]/temporada`):
- * un atleta o un grupo. `null` si el plan no existe o no es de ninguno.
- */
-export async function duenoDelPlan(
-  supabase: SupabaseLike,
-  planId: string,
-): Promise<{ athleteId: string } | { grupoId: string } | null | "error"> {
-  const { data, error } = await supabase.from("periodizations").select("id, athlete_id, group_id").eq("id", planId).maybeSingle();
-  if (error) return "error";
-  const p = data as { athlete_id: string | null; group_id: string | null } | null;
-  if (p?.athlete_id) return { athleteId: p.athlete_id };
-  if (p?.group_id) return { grupoId: p.group_id };
-  return null;
-}
 
 /** Qué mapa se pide de un atleta: su plan (o el vigente, o el más reciente). */
 export interface PeticionDeMapa {

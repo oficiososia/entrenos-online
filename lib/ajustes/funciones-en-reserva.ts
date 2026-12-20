@@ -13,8 +13,10 @@
  * (`/periodization/[id]`). El 15-oct esa pantalla desapareció («Periodización»
  * sale del menú: todo vive en Atletas y se edita en el mapa de temporada) y
  * sus piezas que no eran vistas puras entraron aquí también: objetivos de los
- * bloques, individualización, «Cuéntame la temporada», «Por validar», el motor
- * de la Foto, clonar, comparar y los avisos por semana.
+ * bloques, el motor de la Foto, clonar, comparar y los avisos por semana.
+ * (Individualización, «Cuéntame la temporada» y «Por validar» también
+ * estuvieron aquí; se borraron en la limpieza del 20-dic-2026, decisión 19.
+ * Una clave suya que quede guardada en la base se ignora: `normalizarVisibles`.)
  *
  * Por defecto TODAS ocultas: lo que se guarda es la lista de las que él ha
  * vuelto a encender (`profiles.funciones_en_reserva_visibles`, migración
@@ -54,7 +56,7 @@ export const FUNCIONES_EN_RESERVA = [
     nombre: "Objetivos por periodo",
     queHace:
       "Un objetivo en texto libre para una disciplina y un tramo de semanas, traducido a un ajuste del reparto por zonas.",
-    donde: "Temporada del atleta › Más › Individualización y Objetivos de los bloques.",
+    donde: "Temporada del atleta › Más › Objetivos de los bloques.",
   },
   {
     clave: "semana_test",
@@ -67,24 +69,6 @@ export const FUNCIONES_EN_RESERVA = [
     nombre: "Objetivos de los bloques",
     queHace:
       "Modo, punto débil, frase y énfasis de calidad por deporte de cada bloque; el patrón semanal (qué día va la larga y la calidad); y componer un bloque nuevo desde un brief.",
-    donde: EN_MAS,
-  },
-  {
-    clave: "individualizacion",
-    nombre: "Individualización",
-    queHace: "Los diales de todo el plan (volumen frente a intensidad…) y el modo de cada bloque.",
-    donde: EN_MAS,
-  },
-  {
-    clave: "cuentame_temporada",
-    nombre: "Cuéntame la temporada",
-    queHace: "Cuentas la temporada con tus palabras y la IA la traduce a una propuesta sobre los bloques.",
-    donde: EN_MAS,
-  },
-  {
-    clave: "por_validar",
-    nombre: "Por validar",
-    queHace: "Los entrenos que el motor adaptó de una zona vecina, para aceptarlos, editarlos o descartarlos.",
     donde: EN_MAS,
   },
   {

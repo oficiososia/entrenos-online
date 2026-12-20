@@ -21,7 +21,7 @@
  * `lib/grupos/mapa-del-grupo.ts` (lo puesto). Lo prueba `sesion-opcional.test.ts`.
  */
 
-import { isMissingColumnError } from "@/lib/periodization/validation-queue";
+import { isMissingColumnError } from "@/lib/errores-de-esquema";
 
 export const COLUMNA_OPCIONAL = "opcional";
 

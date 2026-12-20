@@ -21,7 +21,7 @@ import "server-only";
  * una superficie que su rol no tiene — y `/perfil` dejaría de probar nada.
  */
 
-import { isMissingRelationError } from "@/lib/periodization/validation-queue";
+import { isMissingRelationError } from "@/lib/errores-de-esquema";
 import type { MessageAttachment } from "@/lib/messages/attachments";
 import { normalizeMessageBody } from "@/lib/messages/types";
 

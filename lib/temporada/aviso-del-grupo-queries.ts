@@ -19,7 +19,7 @@
  */
 
 import type { SupabaseLike } from "@/lib/grupos/pertenencia";
-import { isMissingColumnError, isMissingRelationError } from "@/lib/periodization/validation-queue";
+import { isMissingColumnError, isMissingRelationError } from "@/lib/errores-de-esquema";
 
 import { avisosSinVer, cambiosEnElResumen, type AplicacionParaElAviso, type AvisoDelGrupo } from "./aviso-del-grupo";
 

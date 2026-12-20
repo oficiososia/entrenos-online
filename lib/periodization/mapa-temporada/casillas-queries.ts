@@ -20,7 +20,7 @@
  * `lib/grupos/bloques-del-plan-escritura.ts`). Cliente estructural.
  */
 
-import { isMissingColumnError, isMissingRelationError } from "@/lib/periodization/validation-queue";
+import { isMissingColumnError, isMissingRelationError } from "@/lib/errores-de-esquema";
 import { DEPORTES_DEL_MAPA } from "./borrador";
 import {
   casillasAFilas,

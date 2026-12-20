@@ -24,7 +24,7 @@ import {
   fetchCoachRoster,
 } from "@/lib/athletes/roster-queries";
 import { throwOnQueryError } from "@/lib/athletes/query-errors";
-import { isMissingColumnError } from "@/lib/periodization/validation-queue";
+import { isMissingColumnError } from "@/lib/errores-de-esquema";
 import { leerIncluirAtletasDePrueba } from "@/lib/athletes/test-visibility-server";
 import { fetchUnreadByAthlete } from "@/lib/messages/queries";
 import { isDisciplineCode } from "@/lib/workouts/codigos";

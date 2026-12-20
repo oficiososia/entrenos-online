@@ -37,7 +37,7 @@ import { camposDeOpcional } from "@/lib/periodization/sesion-opcional";
 import { apuntarAntesDe } from "@/lib/temporada/ultimos-cambios-queries";
 import { guardarLote, restaurarSesiones, type SesionGuardada } from "@/lib/periodization/lotes-deshacer";
 import { deshacerLote } from "@/lib/periodization/lotes-deshacer";
-import { isMissingColumnError, isMissingRelationError } from "@/lib/periodization/validation-queue";
+import { isMissingColumnError, isMissingRelationError } from "@/lib/errores-de-esquema";
 import { formatShortDate, todayIso } from "@/lib/periodization/utils";
 import {
   erroresDelBorrador,

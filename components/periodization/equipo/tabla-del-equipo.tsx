@@ -160,7 +160,7 @@ export function TablaDelEquipo({ filas, hoy }: { filas: FilaDelEquipo[]; hoy: st
                             <span className={NOMBRE_CLS}>{f.atleta.nombre}</span>
                           </span>
                         )}
-                        <Button variant="outline" className="h-11 shrink-0 px-3" render={<Link href={`/athletes/${f.atleta.id}/temporada`} />}>
+                        <Button variant="outline" className="h-11 shrink-0 px-3" render={<Link href={`/temporada/atleta/${f.atleta.id}`} />}>
                           Planificar
                         </Button>
                       </div>

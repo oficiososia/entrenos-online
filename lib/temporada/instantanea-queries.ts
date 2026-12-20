@@ -12,7 +12,7 @@
  * `ultimos-cambios-queries.test.ts` (PGlite).
  */
 
-import { isMissingRelationError } from "@/lib/periodization/validation-queue";
+import { isMissingRelationError } from "@/lib/errores-de-esquema";
 
 import {
   COLUMNAS_DE_EJERCICIO,

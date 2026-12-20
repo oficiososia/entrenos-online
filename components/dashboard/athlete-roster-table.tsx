@@ -568,7 +568,7 @@ export function AthleteRosterTable({
                         <BarChart2 className="size-4" />
                         PMC
                       </DropdownMenuItem>
-                      <DropdownMenuItem render={<Link href={`/athletes/${row.id}/temporada`} />}>
+                      <DropdownMenuItem render={<Link href={`/temporada/atleta/${row.id}`} />}>
                         <Calendar className="size-4" />
                         Temporada
                       </DropdownMenuItem>
@@ -620,7 +620,7 @@ export function AthleteRosterTable({
                       <BarChart2 className="size-4" />
                       PMC
                     </DropdownMenuItem>
-                    <DropdownMenuItem render={<Link href={`/athletes/${row.id}/temporada`} />}>
+                    <DropdownMenuItem render={<Link href={`/temporada/atleta/${row.id}`} />}>
                       <Calendar className="size-4" />
                       Temporada
                     </DropdownMenuItem>

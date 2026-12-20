@@ -26,7 +26,6 @@
     "eval:coach-qa": "npx dotenvx run -f .env.local -- npx tsx --tsconfig scripts/eval/tsconfig.json scripts/eval/coach-qa-quality.ts",
     "eval:plan-quality-battery": "npx dotenvx run -f .env.local -- npx tsx --tsconfig scripts/eval/tsconfig.json scripts/eval/plan-quality-battery.ts",
     "seed:knowledge": "npx dotenvx run -f .env.local -- npx tsx scripts/seed-knowledge-base.ts",
-    "eval:build-plans": "npx dotenvx run -f .env.local --quiet -- npx tsx --tsconfig scripts/eval/tsconfig.v2.json scripts/eval/build-plans-v2.ts",
     "eval:calentamiento-agente": "npx dotenvx run -f .env.local --quiet -- npx tsx --tsconfig scripts/eval/tsconfig.json scripts/eval/calentamiento-agente.ts",
     "eval:calentamientos": "npx dotenvx run -f .env.local --quiet -- npx tsx --tsconfig scripts/eval/tsconfig.json scripts/eval/calentamientos-propuestos.ts",
     "eval:variantes-agente": "npx dotenvx run -f .env.local --quiet -- npx tsx --tsconfig scripts/eval/tsconfig.json scripts/eval/variantes-agente.ts",

@@ -17,7 +17,7 @@ import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-import { isMissingColumnError, isMissingRelationError } from "@/lib/periodization/validation-queue";
+import { isMissingColumnError, isMissingRelationError } from "@/lib/errores-de-esquema";
 import type { PeriodizationDetail } from "@/lib/periodization/queries";
 import type { IcuCredential } from "@/lib/intervals/auth";
 import { eventosDeLaSemana, LesionesIlegibles } from "@/lib/publish/eventos-de-la-semana";

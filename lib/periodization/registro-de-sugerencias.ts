@@ -20,7 +20,7 @@
  */
 
 import { claveDeHistorial, type HistorialDeFamilia } from "./sugeridor-de-huecos";
-import { isMissingRelationError } from "./validation-queue";
+import { isMissingRelationError } from "@/lib/errores-de-esquema";
 
 export interface SupabaseLike {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any

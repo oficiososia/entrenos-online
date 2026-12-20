@@ -21,7 +21,7 @@ import {
 } from "./horas-del-bloque";
 import { fetchPertenencia } from "@/lib/grupos/pertenencia";
 import { leerPertenenciasDeVarios } from "@/lib/carreras/leer-carreras";
-import { isMissingColumnError, isMissingRelationError } from "./validation-queue";
+import { isMissingColumnError, isMissingRelationError } from "@/lib/errores-de-esquema";
 import { selectRecentDistinctWorkoutIds } from "./recent-workouts";
 import { fetchAsignacionesDeSemanas } from "./asignaciones-de-semanas-queries";
 import type { WorkoutStructure } from "@/lib/workouts/structure";
@@ -397,7 +397,7 @@ export interface MesocycleRow {
   end_date: string;
   order_index: number;
   weekly_hours_target: number | null;
-  /** Increment 2 (modos de bloque, lib/periodization/block-modes.ts). NULL = sin modo declarado (hereda los diales del plan). Solo lectura aqui -- se edita desde MesocycleModePanel. */
+  /** Increment 2 (modos de bloque, lib/periodization/block-modes.ts). NULL = sin modo declarado (hereda los diales del plan). Solo lectura aqui -- se edita desde MesocycleModeEditor (block-objective-editor). */
   coach_block_mode: string | null;
   phase: TrainingPhaseRow;
   microcycles: MicrocycleRow[];

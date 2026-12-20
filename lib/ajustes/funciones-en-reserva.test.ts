@@ -16,9 +16,6 @@ describe("funciones en reserva", () => {
       "objetivos_periodo",
       "semana_test",
       "objetivos_bloques",
-      "individualizacion",
-      "cuentame_temporada",
-      "por_validar",
       "motor_foto",
       "avisos_por_semana",
       "clonar_plan",
@@ -53,8 +50,10 @@ describe("funciones en reserva", () => {
     expect(conmutarVisible(dos, "semana_test", true)).toEqual(dos);
   });
 
-  it("solo reconoce las claves del catálogo", () => {
+  it("solo reconoce las claves del catálogo (las borradas el 20-dic ya no)", () => {
     expect(esClaveFuncionEnReserva("objetivos_periodo")).toBe(true);
+    expect(esClaveFuncionEnReserva("individualizacion")).toBe(false);
+    expect(normalizarVisibles(["por_validar", "cuentame_temporada", "plantillas"])).toEqual(["plantillas"]);
     expect(esClaveFuncionEnReserva("biblioteca")).toBe(false);
     expect(esClaveFuncionEnReserva(null)).toBe(false);
   });

@@ -45,7 +45,7 @@ import {
   type DayPreferenceItem,
   type SlotKind,
 } from "@/lib/periodization/day-preferences";
-import { isMissingRelationError } from "@/lib/periodization/validation-queue";
+import { isMissingRelationError } from "@/lib/errores-de-esquema";
 
 /**
  * Un pin del default del coach. MISMA forma que `DayPreferenceItem` (el pin

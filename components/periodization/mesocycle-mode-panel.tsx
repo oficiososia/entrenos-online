@@ -4,10 +4,10 @@
  * mesocycle-mode-panel.tsx - Increment 2 de los MODOS DE BLOQUE
  * (lib/periodization/block-modes.ts): selector de modo
  * (base/calidad/descarga/afinamiento) + selector del LIMITADOR del bloque
- * ("punto débil a reforzar", mesocycles.coach_limiter_discipline), DENTRO del
- * panel de individualización (coach-dials-panel.tsx, que renderiza este
- * componente) y también dentro del paso "Objetivos de los bloques"
- * (block-objective-editor.tsx).
+ * ("punto débil a reforzar", mesocycles.coach_limiter_discipline), dentro del
+ * paso "Objetivos de los bloques" (block-objective-editor.tsx). El panel de
+ * individualización (coach-dials-panel.tsx), que lo pintaba con un picker de
+ * mesociclo propio (`MesocycleModePanel`), se borró el 20-dic-2026.
  *
  * EL LIMITADOR ES UN <Select>, NO BOTONES: convive con los chips de intención
  * por disciplina, y dos filas de píldoras con los mismos nombres se leían como
@@ -18,20 +18,18 @@
  * CONVIVE con los 3 diales, no los reemplaza: sin modo declarado el mesociclo
  * hereda los diales del plan; con modo, `applyBlockMode` sustituye a
  * `applyZoneEmphasis` solo en SUS semanas. Granularidades distintas (mesociclo
- * vs plan entero) — de ahí el picker de mesociclo aquí dentro.
+ * vs plan entero).
  *
  * Mismo contrato Modo B que los diales (plan-implementacion.md §1.3, Fase 5
  * punto 5): elegir un modo/prioridad dispara un PREVIEW
  * (previewMesocycleBlockMode, sin escribir); el coach confirma con "Aplicar
  * cambios" (saveMesocycleBlockMode, respeta is_manual_override) o descarta.
  *
- * Split en 2 componentes a proposito: <MesocycleModePanel> solo posee la
- * LISTA + la seleccion; <MesocycleModeEditor> posee el BORRADOR (modo,
- * limitador, preview) de UN mesociclo y se remonta via `key={mesocycle.id}`
- * cada vez que cambia la seleccion -- asi el borrador arranca limpio SIN un
- * efecto que sincronice estado (react-hooks/set-state-in-effect), que es el
- * patron que React recomienda para "resetear estado cuando cambia el item
- * seleccionado" (ver https://react.dev/learn/you-might-not-need-an-effect).
+ * <MesocycleModeEditor> posee el BORRADOR (modo, limitador, preview) de UN
+ * mesociclo; quien lo pinta lo remonta via `key={mesocycle.id}` -- asi el
+ * borrador arranca limpio SIN un efecto que sincronice estado
+ * (react-hooks/set-state-in-effect), ver
+ * https://react.dev/learn/you-might-not-need-an-effect.
  */
 
 import * as React from "react";
@@ -52,7 +50,6 @@ import {
 } from "@/components/ui/select";
 import { ZoneBadge } from "@/components/domain/zone-badge";
 import {
-  fetchMesocyclesForModePicker,
   previewMesocycleBlockMode,
   saveMesocycleBlockMode,
   type MesocycleModeOption,
@@ -61,7 +58,6 @@ import {
 } from "@/app/(app)/periodization/[id]/mesocycle-mode-actions";
 import { BLOCK_MODE_LABELS, type BlockMode } from "@/lib/periodization/block-modes";
 import { NOTE_BY_PHASE, type MacroPhaseCode } from "@/lib/periodization/build-default-macro";
-import { ComposeMesocycleTrigger } from "@/components/periodization/compose-mesocycle-trigger";
 import { isZoneCode } from "@/lib/workouts/codigos";
 
 /**
@@ -128,34 +124,6 @@ export const LIMITER_LABELS = Object.fromEntries(
   LIMITER_OPTIONS.map((o) => [o.code, o.label]),
 ) as Record<LimiterDisciplineOption, string>;
 
-function formatShort(iso: string): string {
-  const [, m, d] = iso.split("-");
-  return `${d}/${m}`;
-}
-
-/**
- * Etiqueta humana de un mesociclo del picker (punto de color de la fase +
- * nombre + rango de fechas + modo declarado si lo hay). Compartida entre cada
- * <SelectItem> y los children explícitos del <SelectValue> del trigger: sin
- * children, @base-ui pinta el `value` CRUDO en el estado cerrado — y aquí el
- * value es el UUID del mesociclo, que llegó a verse tal cual en la UI
- * (review 3 §2.1). Mismo gotcha ya documentado en NO_LIMITER y en los otros
- * dos <Select> de este fichero.
- */
-function mesocycleOptionLabel(m: MesocycleModeOption): React.ReactNode {
-  return (
-    <>
-      <span
-        className="inline-block size-2 shrink-0 rounded-full"
-        style={{ backgroundColor: m.phase_color_hex }}
-        aria-hidden="true"
-      />
-      {m.phase_name} · {formatShort(m.start_date)}–{formatShort(m.end_date)}
-      {m.coach_block_mode ? ` · ${MODE_META[m.coach_block_mode].label}` : ""}
-    </>
-  );
-}
-
 /**
  * true si hay una frase de verdad ("" / solo espacios / null / undefined NO
  * cuentan). La usa el objetivo del bloque para decidir si su disclosure
@@ -187,122 +155,6 @@ function objectivePlaceholderFor(phaseCode: string | null | undefined): string {
     return NOTE_BY_PHASE[phaseCode as MacroPhaseCode];
   }
   return GENERIC_OBJECTIVE_PLACEHOLDER;
-}
-
-interface MesocycleModePanelProps {
-  periodizationId: string;
-  /** El panel padre ya sabe si la inversa está activa (fetchPeriodizationInverse); se reusa para deshabilitar este selector igual que los sliders de diales. */
-  inverseActive: boolean;
-  /**
-   * Mesociclo a preseleccionar en el picker (p.ej. el badge que pulsó el
-   * coach en mesocycle-bar.tsx). Solo actúa en la carga INICIAL -- `selectedId`
-   * arranca en null, así que `current` gana en cualquier recarga posterior
-   * (onSaved) y respeta lo que el coach ya haya elegido con el picker. Si el
-   * id no aparece entre los mesociclos devueltos por
-   * fetchMesocyclesForModePicker, cae al primero (mismo comportamiento que
-   * sin este prop).
-   */
-  initialMesocycleId?: string | null;
-}
-
-export function MesocycleModePanel({
-  periodizationId,
-  inverseActive,
-  initialMesocycleId,
-}: MesocycleModePanelProps) {
-  const [mesocycles, setMesocycles] = React.useState<MesocycleModeOption[]>([]);
-  const [selectedId, setSelectedId] = React.useState<string | null>(null);
-
-  const loadMesocycles = React.useCallback(() => {
-    void fetchMesocyclesForModePicker(periodizationId).then((rows) => {
-      setMesocycles(rows);
-      setSelectedId((current) => {
-        if (current) return current;
-        if (initialMesocycleId && rows.some((r) => r.id === initialMesocycleId)) {
-          return initialMesocycleId;
-        }
-        return rows[0]?.id ?? null;
-      });
-    });
-  }, [periodizationId, initialMesocycleId]);
-
-  React.useEffect(() => {
-    loadMesocycles();
-  }, [loadMesocycles]);
-
-  if (mesocycles.length === 0) return null;
-  const selected = mesocycles.find((m) => m.id === selectedId) ?? null;
-
-  return (
-    <div className="flex flex-col gap-3 border-t pt-3">
-      <span className="text-xs font-semibold text-muted-foreground">
-        Modo de bloque
-      </span>
-
-      {inverseActive ? (
-        <p className="rounded-md border border-amber-500/30 bg-amber-500/10 px-2 py-1.5 text-xs leading-snug text-amber-700 dark:text-amber-300">
-          Periodización inversa activa: modo bloqueado
-        </p>
-      ) : null}
-
-      <Select value={selectedId} onValueChange={(v) => setSelectedId(v as string)} disabled={inverseActive}>
-        <SelectTrigger size="sm" className="w-full">
-          {/* Children explícitos: sin ellos el trigger cerrado pintaba el
-              value CRUDO — el UUID del mesociclo (review 3 §2.1). El value
-              sigue siendo el id; solo cambia lo que se PINTA. */}
-          <SelectValue placeholder="Elige un mesociclo">
-            {selected ? (
-              mesocycleOptionLabel(selected)
-            ) : (
-              <span className="text-muted-foreground">Elige un mesociclo</span>
-            )}
-          </SelectValue>
-        </SelectTrigger>
-        <SelectContent>
-          {mesocycles.map((m) => (
-            <SelectItem key={m.id} value={m.id}>
-              {mesocycleOptionLabel(m)}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-
-      {selected ? (
-        <MesocycleModeEditor
-          // Remonta el editor al cambiar de mesociclo -- el borrador arranca
-          // siempre desde `selected` sin necesitar un efecto de reset.
-          key={selected.id}
-          periodizationId={periodizationId}
-          mesocycle={selected}
-          inverseActive={inverseActive}
-          onSaved={loadMesocycles}
-        />
-      ) : null}
-
-      {/* Componer un bloque ENTERO (ondulación de carga + zonas por semana)
-          desde un brief. Vive aquí, en el editor de bloques, porque es donde
-          el coach está pensando en el carácter de un bloque; hasta hoy el
-          motor solo se alcanzaba pidiéndoselo al copiloto. AÑADE un bloque al
-          final del plan — el diálogo lo dice con esas palabras. Toma la fase y
-          el modo del bloque seleccionado como punto de partida, y el arranque
-          del final del ÚLTIMO bloque del plan (no del seleccionado). */}
-      {selected ? (
-        <ComposeMesocycleTrigger
-          periodizationId={periodizationId}
-          phaseCode={selected.phase_code ?? null}
-          phaseName={selected.phase_name}
-          modoDeReferencia={selected.coach_block_mode}
-          finDelPlan={
-            mesocycles.reduce<string | null>(
-              (max, m) => (max == null || m.end_date > max ? m.end_date : max),
-              null,
-            )
-          }
-          onCompuesto={loadMesocycles}
-        />
-      ) : null}
-    </div>
-  );
 }
 
 /**

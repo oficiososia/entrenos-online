@@ -26,7 +26,7 @@ import {
   type QualityBand,
 } from "./discipline-intent";
 import { getAllPhaseDirectives } from "./phase-directive";
-import { isMissingColumnError, isMissingRelationError } from "./validation-queue";
+import { isMissingColumnError, isMissingRelationError } from "@/lib/errores-de-esquema";
 import {
   seedPlanVolumeCore,
   resolveDeclaredLimiter,

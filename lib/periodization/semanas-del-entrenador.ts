@@ -54,7 +54,7 @@
 
 import { isEngineSeededAssignment, type AssignmentOwnershipFields } from "./assign-catalog-workouts";
 import { isStrengthDoseTitle } from "./strength-volume";
-import { isMissingColumnError } from "./validation-queue";
+import { isMissingColumnError } from "@/lib/errores-de-esquema";
 
 export interface SupabaseLike {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any

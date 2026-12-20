@@ -27,7 +27,7 @@ import type { PostgrestError, SupabaseClient } from "@supabase/supabase-js";
 
 import { leerTodas } from "@/lib/actividades/leer";
 import { createClient } from "@/lib/supabase/server";
-import { isMissingColumnError, isMissingRelationError } from "./validation-queue";
+import { isMissingColumnError, isMissingRelationError } from "@/lib/errores-de-esquema";
 import { esFilaDelEntrenador } from "./semanas-del-entrenador";
 import { leerMarcoEditado } from "@/lib/workouts/marco-editado";
 import { COLUMNA_MARCO_EDITADO, faltaElMarcoEditado } from "@/lib/workouts/marco-editado-queries";

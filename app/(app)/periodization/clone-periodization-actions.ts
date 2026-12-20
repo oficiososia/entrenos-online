@@ -90,7 +90,7 @@ import {
   groupLevelAdaptationUpdates,
   type ClonedAssignmentForLevelAdaptation,
 } from "@/lib/periodization/clone-level-adaptation";
-import { isMissingColumnError, isMissingRelationError } from "@/lib/periodization/validation-queue";
+import { isMissingColumnError, isMissingRelationError } from "@/lib/errores-de-esquema";
 import {
   seedPlanVolumeCore,
   resolveDeclaredLimiter,

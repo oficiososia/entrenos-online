@@ -43,7 +43,7 @@ import { leerTecnicasDelGrupo } from "./tecnica-por-atleta-queries";
 import type { TecnicaNatacion } from "@/lib/athletes/tecnica-natacion";
 import { esGruposSinActivar, fetchPertenencia, type SupabaseLike } from "./pertenencia";
 import { leerCarrerasEfectivasDeVarios, leerObjetivosEfectivos } from "@/lib/carreras/leer-carreras";
-import { isMissingColumnError } from "@/lib/periodization/validation-queue";
+import { isMissingColumnError } from "@/lib/errores-de-esquema";
 import { leerMarcoEditado } from "@/lib/workouts/marco-editado";
 import { esTipoDeSesion } from "@/lib/athletes/lesiones/tipo-de-sesion";
 import { leerAjustesPorNivel } from "./ajustes-por-nivel";

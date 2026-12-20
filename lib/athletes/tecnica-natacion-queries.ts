@@ -15,7 +15,7 @@
  * el copiloto (`lib/ai/tools.ts`, `lib/ai/swim-tools.ts`). Cliente estructural.
  */
 
-import { isMissingColumnError } from "@/lib/periodization/validation-queue";
+import { isMissingColumnError } from "@/lib/errores-de-esquema";
 import { todayIso } from "@/lib/periodization/utils";
 import { leerTecnicaDelMesocicloVigente } from "@/lib/grupos/por-mesociclo-queries";
 import { leerTecnica, tecnicaParaGuardar, type TecnicaNatacion } from "./tecnica-natacion";

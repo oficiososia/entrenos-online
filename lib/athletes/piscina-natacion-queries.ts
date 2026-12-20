@@ -13,7 +13,7 @@
  * (`lib/ai/swim-tools.ts`, `leerPiscinaDelTurno`). Cliente estructural.
  */
 
-import { isMissingColumnError } from "@/lib/periodization/validation-queue";
+import { isMissingColumnError } from "@/lib/errores-de-esquema";
 import { MIGRACION_PISCINA, leerPiscina, piscinaParaGuardar, type Piscina } from "./piscina-natacion";
 
 export { MIGRACION_PISCINA };

@@ -47,15 +47,20 @@ export type AiTask =
   | "conversational_draft_extraction"
   /** Interpretar el objetivo de periodo en texto libre (set_period_objective, Fase 5) a delta de zona + rationale citado. */
   | "period_objective_interpretation"
-  /** "Cuéntame la temporada": traducir el relato del coach a una propuesta estructurada sobre los bloques existentes (lib/ai/season-brief.ts). */
+  /**
+   * "Cuéntame la temporada": traducía el relato del coach a una propuesta sobre
+   * los bloques. SIN LLAMANTE desde el 20-dic-2026 (la limpieza de la
+   * periodización la borró: lo cubre el copiloto). La entrada se queda porque
+   * `ai_usage` tiene filas con esta tarea y su etiqueta las pinta.
+   */
   | "season_brief_interpretation"
   /** Redactar un BORRADOR de respuesta al atleta desde su contexto (lib/ai/messages/draft.ts). */
   | "message_draft"
   /**
    * Resumir UNA temporada PASADA de TrainingPeaks (lo planificado del corpus)
    * en bloques, competiciones y progresiones, cada afirmación con sus semanas
-   * (lib/ai/resumen-temporada-historica.ts). NO es `season_brief_interpretation`:
-   * aquel traduce el relato del coach sobre un plan FUTURO.
+   * (lib/ai/resumen-temporada-historica.ts). NO es `season_brief_interpretation`
+   * (ya sin llamante): aquel traducía el relato del coach sobre un plan FUTURO.
    */
   | "season_history_summary"
   /**

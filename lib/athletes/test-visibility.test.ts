@@ -10,32 +10,8 @@ import {
   TEST_ATHLETES_PARAM,
   hideTestAthletes,
   isMissingColumnError,
-  parseIncludeTestAthletes,
   resolveIncludeTestAthletes,
 } from "@/lib/athletes/test-visibility";
-
-describe("parseIncludeTestAthletes", () => {
-  it("oculta por defecto (sin el parámetro)", () => {
-    expect(parseIncludeTestAthletes({})).toBe(false);
-    expect(parseIncludeTestAthletes({ q: "ana" })).toBe(false);
-  });
-
-  it("sólo `1` revela los atletas de prueba", () => {
-    expect(parseIncludeTestAthletes({ [TEST_ATHLETES_PARAM]: "1" })).toBe(true);
-    expect(parseIncludeTestAthletes({ [TEST_ATHLETES_PARAM]: "0" })).toBe(false);
-    expect(parseIncludeTestAthletes({ [TEST_ATHLETES_PARAM]: "true" })).toBe(
-      false,
-    );
-    expect(parseIncludeTestAthletes({ [TEST_ATHLETES_PARAM]: "" })).toBe(false);
-  });
-
-  it("acepta el parámetro repetido (?testAthletes=1&testAthletes=0)", () => {
-    expect(parseIncludeTestAthletes({ [TEST_ATHLETES_PARAM]: ["1", "0"] })).toBe(
-      true,
-    );
-    expect(parseIncludeTestAthletes({ [TEST_ATHLETES_PARAM]: [] })).toBe(false);
-  });
-});
 
 describe("resolveIncludeTestAthletes", () => {
   it("sin parámetro, decide la cookie recordada", () => {

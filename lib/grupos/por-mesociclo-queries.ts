@@ -27,7 +27,7 @@
  */
 
 import { leerTecnica, tecnicaParaGuardar, type TecnicaNatacion } from "@/lib/athletes/tecnica-natacion";
-import { isMissingColumnError, isMissingRelationError } from "@/lib/periodization/validation-queue";
+import { isMissingColumnError, isMissingRelationError } from "@/lib/errores-de-esquema";
 import type { SupabaseLike } from "./pertenencia";
 import type { MesocicloDelGrupo } from "./por-mesociclo";
 

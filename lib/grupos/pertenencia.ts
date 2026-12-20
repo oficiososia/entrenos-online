@@ -24,7 +24,7 @@
  * `athlete_groups` con sus horas pasa por `columnasDelGrupo` + esa función.
  */
 
-import { isMissingColumnError, isMissingRelationError } from "@/lib/periodization/validation-queue";
+import { isMissingColumnError, isMissingRelationError } from "@/lib/errores-de-esquema";
 import type { GrupoRef } from "./quien-manda";
 
 export interface SupabaseLike {

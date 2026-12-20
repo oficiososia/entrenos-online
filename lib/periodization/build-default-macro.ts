@@ -24,7 +24,7 @@
 import { taperWeeksForEvent } from "@/lib/planning/event-windows";
 
 import { esCicloUsable } from "./ciclo-de-recuperacion";
-import { daysBetween, parseDate, shiftIso } from "./utils";
+import { shiftIso } from "./utils";
 import { distanceToBand } from "./zone-emphasis";
 
 export type EventTier = "A" | "B" | "C";
@@ -44,17 +44,6 @@ export interface MacroMesoSpec {
    * por índice y nunca coincidía con la realidad.)
    */
   loading_pattern: string | null;
-}
-
-/**
- * Días entre dos ISO, ambos incluidos. Delgado sobre los helpers canónicos de
- * utils.ts (cirugía de duplicación 2026-08-21): este fichero llevaba su propio
- * `addDays`/`utcMs` con `split("-")` que ante una fecha malformada producía
- * NaN o un RangeError críptico; ahora `parseDate` valida y lanza con mensaje.
- * Para toda fecha bien formada el resultado es idéntico al de siempre.
- */
-function daysInclusive(startIso: string, endIso: string): number {
-  return daysBetween(parseDate(startIso), parseDate(endIso));
 }
 
 /**
@@ -154,9 +143,10 @@ function cicloLoadingPatternLabel(chunk: number, cargas: number): string | null 
  * función — y, con él, el último llamante de la RPC destructiva
  * `orchestrate_macro_materialize` en la batería (el último, el arnés
  * `scripts/eval/integration.ts`, salió con la RPC en el lote 5 de BD).
- * La función NO se retiró porque no está huérfana: es el motor interno de
- * `buildAnchoredDefaultMacro` (más abajo), que es la Capa 1 REAL viva vía
- * `lib/methodologies/propose-structure.ts`.
+ * La función NO se retiró porque no está huérfana: la usa el plan de un
+ * grupo (`lib/grupos/estructura-del-plan.ts`). Su envoltorio anclado al
+ * evento (`buildAnchoredDefaultMacro`, con `buildPostEventTail`) salió con
+ * `lib/methodologies/propose-structure.ts` en la limpieza del 20-dic-2026.
  */
 export function buildDefaultMacro(input: BuildDefaultMacroInput): MacroMesoSpec[] {
   const weeks = Math.max(0, Math.floor(input.weeks));
@@ -224,13 +214,9 @@ export function buildDefaultMacro(input: BuildDefaultMacroInput): MacroMesoSpec[
   return specs;
 }
 
-// ---------------------------------------------------------------------------
-// Macro ANCLADO AL EVENTO (superficies de alta de periodización)
-// ---------------------------------------------------------------------------
-
 /**
  * training_phases.code canónicos del proyecto (ver PHASE_CODES en utils.ts).
- * `buildDefaultMacro` habla en phase_id; las superficies de alta hablan en code.
+ * `buildDefaultMacro` habla en phase_id; la interfaz habla en code.
  */
 export type MacroPhaseCode =
   | "base"
@@ -239,25 +225,10 @@ export type MacroPhaseCode =
   | "descarga"
   | "transicion";
 
-const PHASE_CODE_BY_ID: Record<number, MacroPhaseCode> = {
-  [PHASE_ID.base]: "base",
-  [PHASE_ID.build]: "especifico",
-  [PHASE_ID.peak]: "pico",
-  [PHASE_ID.taper]: "descarga",
-};
-
-/**
- * Techo de la transición post-competición: 3-4 semanas (doctrina ATP
- * TrainingPeaks, memoria del proyecto). Lo que sobre después NO es transición
- * — es base otra vez, que es lo que de verdad toca al reconstruir.
- */
-const MAX_TRANSITION_WEEKS = 4;
-
 /**
  * EXPORTADO (fusión "Objetivo del bloque", docs/specs pendiente de archivar):
  * este mapa dejó de alimentar `mesocycles.notes` al crear planes (columna
- * retirada el 12-oct, migración 20261012500300; `buildMesocycleStructure` en
- * lib/methodologies/propose-structure.ts ya no lleva texto por bloque) y pasó a ser la SUGERENCIA
+ * retirada el 12-oct, migración 20261012500300) y pasó a ser la SUGERENCIA
  * de arranque que pinta la interfaz — en gris, atenuada — cuando
  * `mesocycles.coach_block_objective` está vacío. La UI (mesocycle-bar.tsx,
  * mesocycle-mode-panel.tsx) la indexa por el `code` REAL de `training_phases`
@@ -272,166 +243,3 @@ export const NOTE_BY_PHASE: Record<MacroPhaseCode, string> = {
   descarga: "Afinamiento (taper) hasta el día del evento",
   transicion: "Transición post-competición (fin de temporada)",
 };
-
-/** Nota del taper cuando NO hay evento: hay que decir en qué se ha anclado. */
-const TAPER_NOTE_NO_EVENT =
-  "Afinamiento (taper) al cierre del plan — sin fecha de evento, se ancla en el fin del plan";
-
-export interface AnchoredMacroBlock {
-  phase_code: MacroPhaseCode;
-  start_date: string;
-  end_date: string;
-  notes: string;
-}
-
-export interface BuildAnchoredMacroInput {
-  /** Inicio del plan (ISO). El primer mesociclo arranca EXACTAMENTE aquí. */
-  start_date: string;
-  /** Fin del plan (ISO). */
-  end_date: string;
-  /** Fecha de la carrera objetivo. Si falta, se ancla en `end_date`. */
-  event_date?: string | null;
-  /** Distancia del evento (EventDistance) — calibra las semanas de taper. */
-  distance?: string | null;
-  /** Prioridad del evento (default A). */
-  tier?: EventTier;
-  /** Ciclo de recuperación del atleta (N cargas por descarga) — ver
-   *  `BuildDefaultMacroInput.recoveryCycleWeeks`. null/ausente = hoy. */
-  recovery_cycle_weeks?: number | null;
-  /** Días de afinamiento / transición fijados para la carrera (null = lo de siempre). */
-  taper_days?: number | null;
-  transition_days?: number | null;
-}
-
-export interface AnchoredMacroResult {
-  mesocycles: AnchoredMacroBlock[];
-  /** Día en el que cierra la preparación (evento, o fin de plan si no hay). */
-  anchor_date: string;
-  /** true cuando NO había fecha de evento utilizable y se ancló en el fin. */
-  anchored_on_plan_end: boolean;
-}
-
-/**
- * Cola POSTERIOR a la competición: transición (≤4 semanas) y, si aún sobra
- * plan, vuelta a base. Es la ÚNICA transición legítima — la de fin de
- * temporada. Nunca aparece en mitad de una preparación.
- */
-export function buildPostEventTail(
-  anchorIso: string,
-  planEndIso: string,
-  /**
-   * Días de transición que el entrenador fijó para la carrera
-   * (lib/carreras/ventana-de-carrera.ts): redondeados a semanas, con el mismo
-   * techo de 4; 0 = sin transición (vuelta a base directa). null/ausente =
-   * lo de siempre (hasta 4 semanas).
-   */
-  transitionDays: number | null = null,
-): AnchoredMacroBlock[] {
-  if (anchorIso >= planEndIso) return [];
-  const tailStart = shiftIso(anchorIso, 1);
-  const tailDays = daysInclusive(tailStart, planEndIso);
-  const semanasFijadas =
-    transitionDays != null && Number.isInteger(transitionDays) && transitionDays >= 0
-      ? Math.min(MAX_TRANSITION_WEEKS, Math.ceil(transitionDays / 7))
-      : null;
-  if (semanasFijadas === 0) {
-    return [{ phase_code: "base", start_date: tailStart, end_date: planEndIso, notes: "Vuelta a base tras la carrera (sin transición, decidido en la carrera)" }];
-  }
-  const techo = (semanasFijadas ?? MAX_TRANSITION_WEEKS) * 7;
-  const transitionEnd = tailDays <= techo ? planEndIso : shiftIso(tailStart, techo - 1);
-
-  const blocks: AnchoredMacroBlock[] = [
-    {
-      phase_code: "transicion",
-      start_date: tailStart,
-      end_date: transitionEnd,
-      notes: NOTE_BY_PHASE.transicion,
-    },
-  ];
-  if (transitionEnd < planEndIso) {
-    blocks.push({
-      phase_code: "base",
-      start_date: shiftIso(transitionEnd, 1),
-      end_date: planEndIso,
-      notes: "Vuelta a base tras la transición",
-    });
-  }
-  return blocks;
-}
-
-/**
- * Macro por defecto ANCLADO AL EVENTO, listo para las superficies de alta de
- * periodización (diálogo clásico y superficie conversacional).
- *
- * Regla de oro: la preparación TERMINA en el taper el día de la carrera. La
- * rejilla semanal se alinea HACIA ATRÁS desde el ancla, de modo que el último
- * bloque cierra exactamente ese día; los días sueltos del principio se absorben
- * en el primer mesociclo (el plan empieza cuando dice el entrenador). Un solo
- * pico: la secuencia base → específico → pico → descarga la impone
- * `buildDefaultMacro` por construcción.
- *
- * Sin `event_date` NO se inventa un segundo ciclo: se ancla en el fin del plan
- * y se DICE en las notas del taper (`anchored_on_plan_end` lo expone para que
- * la UI avise).
- */
-export function buildAnchoredDefaultMacro(
-  input: BuildAnchoredMacroInput,
-): AnchoredMacroResult {
-  const { start_date, end_date } = input;
-  if (!start_date || !end_date || start_date > end_date) {
-    return {
-      mesocycles: [],
-      anchor_date: end_date,
-      anchored_on_plan_end: true,
-    };
-  }
-
-  const ev = input.event_date || null;
-  const hasEvent = ev !== null && ev >= start_date && ev <= end_date;
-  const anchor = hasEvent ? ev : end_date;
-
-  // Rejilla semanal alineada hacia atrás desde el ancla.
-  const weeks = Math.max(1, Math.floor(daysInclusive(start_date, anchor) / 7));
-  const gridStart = shiftIso(anchor, -(weeks * 7 - 1));
-
-  const specs = buildDefaultMacro({
-    startMonday: gridStart,
-    weeks,
-    distance: input.distance ?? null,
-    tier: input.tier ?? "A",
-    recoveryCycleWeeks: input.recovery_cycle_weeks ?? null,
-    taperDays: input.taper_days ?? null,
-  });
-
-  const mesocycles: AnchoredMacroBlock[] = specs.map((s, i) => {
-    const phase_code = PHASE_CODE_BY_ID[s.phase_id] ?? "base";
-    return {
-      phase_code,
-      // Los días previos a la rejilla se absorben en el primer bloque.
-      start_date: i === 0 ? start_date : s.start_date,
-      end_date: s.end_date,
-      notes:
-        phase_code === "descarga" && !hasEvent
-          ? TAPER_NOTE_NO_EVENT
-          : NOTE_BY_PHASE[phase_code],
-    };
-  });
-
-  // Red de seguridad: createPeriodization exige ≥1 mesociclo.
-  if (mesocycles.length === 0) {
-    mesocycles.push({
-      phase_code: "base",
-      start_date,
-      end_date: anchor,
-      notes: NOTE_BY_PHASE.base,
-    });
-  }
-
-  mesocycles.push(...buildPostEventTail(anchor, end_date, input.transition_days ?? null));
-
-  return {
-    mesocycles,
-    anchor_date: anchor,
-    anchored_on_plan_end: !hasEvent,
-  };
-}

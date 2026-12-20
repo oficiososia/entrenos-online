@@ -17,7 +17,7 @@ import { createClient } from "@/lib/supabase/server";
 import {
   isMissingColumnError,
   isMissingRelationError,
-} from "@/lib/periodization/validation-queue";
+} from "@/lib/errores-de-esquema";
 
 /**
  * strength-actions.ts — CRUD del coach sobre `strength_session_items` (spec-v3
