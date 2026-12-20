@@ -94,6 +94,14 @@ export const SCAFFOLD_LEVELS: readonly number[] = [
   1, 2, 3, 4, 5, 6, 7, 8, 9, 10,
 ] as const;
 
+/**
+ * El nivel de referencia (N10): donde él escribe y desde donde se baja a los
+ * demás. UNA definición para la biblioteca (20-dic: había cuatro). La copia de
+ * `lib/periodization/selector-del-hueco.ts` es de periodización y se une en la
+ * limpieza.
+ */
+export const NIVEL_DE_REFERENCIA = 10;
+
 /* -------------------------------------------------------------------------- */
 /* Columns (zone × objective)                                                  */
 /* -------------------------------------------------------------------------- */

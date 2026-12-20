@@ -47,7 +47,8 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { VoiceButton } from "@/components/voice/voice-button";
-import { DiezNivelesDelPeldano } from "@/components/periodization/diez-niveles-del-peldano";
+import { BajarAOtrosNiveles } from "@/components/library/ventana-entreno/bajar-a-otros-niveles";
+import { PideUnEntrenoEnLaBiblioteca } from "@/components/library/pide-un-entreno";
 import { MarcaDeIA } from "@/components/workouts/marca-de-ia";
 import { ComoLoHeLeido, zonaPrincipal } from "@/components/library/ventana-entreno/como-lo-he-leido";
 import type { OrigenDelTexto, PeticionDeEscribir } from "@/components/library/ventana-entreno/tipos";
@@ -68,7 +69,7 @@ import { guardarAunquePierda } from "@/lib/library/guardar-aunque-pierda";
 import { buscarDuplicado } from "@/lib/library/firma-exacta";
 import { CLAVE_PEGADO_PARA_IMPORTAR, leerEntreno, type LecturaDeEntreno } from "@/lib/library/lectura-de-entreno";
 import { queSeGuarda, trozosDeLaLectura, type Trozos } from "@/lib/library/ventana-entreno/trozos";
-import { SCAFFOLD_LEVELS, SCAFFOLD_OBJECTIVES, SCAFFOLD_ZONE_CODES } from "@/lib/library/catalog-scaffold";
+import { NIVEL_DE_REFERENCIA, SCAFFOLD_LEVELS, SCAFFOLD_OBJECTIVES, SCAFFOLD_ZONE_CODES } from "@/lib/library/catalog-scaffold";
 import { TOPE_ESPINA } from "@/lib/library/tope-espina";
 import type { DisciplineCode } from "@/lib/workouts/parser";
 import { cn } from "@/lib/utils";
@@ -80,7 +81,6 @@ const NOMBRE_DISCIPLINA: Record<DisciplineCode, string> = {
 };
 
 /** El nivel de referencia (N10): el que se propone sin coordenada. */
-const NIVEL_DE_REFERENCIA = Math.max(...(SCAFFOLD_LEVELS as readonly number[]));
 
 type Destino = number | "nuevo";
 
@@ -105,9 +105,13 @@ export function VentanaDeEntreno({
   const [leyendoIA, setLeyendoIA] = React.useState(false);
   const [guardando, setGuardando] = React.useState(false);
   const [descartando, setDescartando] = React.useState(false);
-  const [ofrecerBajar, setOfrecerBajar] = React.useState<{ workoutId: number } | null>(null);
+  const [ofrecerBajar, setOfrecerBajar] = React.useState<{ workoutId: number; nivel: number } | null>(null);
   const [nivelLleno, setNivelLleno] = React.useState<NivelLleno | null>(null);
   const [preguntarCerrar, setPreguntarCerrar] = React.useState(false);
+  // «Pide un entreno» es una pestaña de la ventana: lo que la IA propone vuelve
+  // aquí y se guarda por la misma regla. La planificación (`onEscrito`) no la tiene.
+  const [pestana, setPestana] = React.useState<"escribir" | "ia">("escribir");
+  const conPestanaIA = !peticion.onEscrito;
 
   /* ── DÓNDE VA ─────────────────────────────────────────────────────────── */
   const [disciplina, setDisciplina] = React.useState<DisciplineCode>(fija?.disciplina ?? "natacion");
@@ -370,7 +374,7 @@ export function VentanaDeEntreno({
         return;
       }
       if (hecho.ofrecer_bajar) {
-        setOfrecerBajar({ workoutId: hecho.workout_id });
+        setOfrecerBajar({ workoutId: hecho.workout_id, nivel });
         return;
       }
       onCerrar();
@@ -425,10 +429,53 @@ export function VentanaDeEntreno({
               </Button>
             </header>
 
-            {ofrecerBajar ? (
+            {conPestanaIA && !ofrecerBajar ? (
+              <div role="tablist" aria-label="Cómo lo metes" className="flex gap-1 border-b px-6">
+                {(
+                  [
+                    ["escribir", "Escribirlo"],
+                    ["ia", "Pídeselo a la IA"],
+                  ] as const
+                ).map(([id, etiqueta]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    role="tab"
+                    aria-selected={pestana === id}
+                    onClick={() => setPestana(id)}
+                    className={cn(
+                      "min-h-11 border-b-2 px-3 text-sm font-medium transition-colors",
+                      pestana === id ? "border-primary text-foreground" : "border-transparent text-muted-foreground hover:text-foreground",
+                    )}
+                  >
+                    {etiqueta}
+                  </button>
+                ))}
+              </div>
+            ) : null}
+
+            {pestana === "ia" && conPestanaIA && !ofrecerBajar ? (
               <div className="min-h-0 flex-1 overflow-y-auto p-6">
-                <DiezNivelesDelPeldano
+                <PideUnEntrenoEnLaBiblioteca
+                  disciplina={disciplina}
+                  alGuardarEnLaVentana={(e) => {
+                    setTexto(e.texto);
+                    setOrigen(e.corregido ? "escrito" : "propuesta");
+                    if (!fija) {
+                      setDisciplina(e.disciplina);
+                      setZonaElegida(e.zona);
+                      setObjetivoElegido(e.objetivo);
+                      setNivelElegido(e.nivel);
+                    }
+                    setPestana("escribir");
+                  }}
+                />
+              </div>
+            ) : ofrecerBajar ? (
+              <div className="min-h-0 flex-1 overflow-y-auto p-6">
+                <BajarAOtrosNiveles
                   workoutId={ofrecerBajar.workoutId}
+                  nivel={ofrecerBajar.nivel}
                   onCerrar={onCerrar}
                   onCambio={() => {
                     peticion.onGuardado?.();
@@ -586,14 +633,14 @@ export function VentanaDeEntreno({
               </div>
             )}
 
-            {!ofrecerBajar ? (
+            {!ofrecerBajar && pestana === "escribir" ? (
               <footer className="flex flex-wrap items-center justify-end gap-2.5 border-t px-6 py-3.5">
                 <p className="mr-auto text-sm text-muted-foreground" aria-live="polite">
                   {motivos.length > 0
                     ? motivos.join(" ")
                     : guardado.sinGuardar.length > 0
                       ? `${guardado.sinGuardar.length === 1 ? "Una serie principal no se guarda" : `${guardado.sinGuardar.length} series principales no se guardan`}: elige cuál va al peldaño o únelas.`
-                      : nivel === NIVEL_DE_REFERENCIA && !peticion.onEscrito
+                      : nivel > 1 && !peticion.onEscrito
                         ? "Al guardar te enseño cómo quedaría en los otros niveles."
                         : `Se queda en N${nivel}: no toca otros niveles.`}
                 </p>
@@ -930,6 +977,18 @@ function BotonDestino({
  * sustituye en su sitio; uno de máquina, archivándolo. Los que están en uso no
  * se tocan. (La fase 3 lo completa con el propuesto y los candados.)
  */
+/**
+ * El que se propone quitar de un nivel lleno: el de máquina libre más alto
+ * (la misma regla que aplica el guardado solo), y si no hay, el suyo libre más
+ * alto. Nunca uno en uso.
+ */
+export function propuestoParaSustituir<T extends { variation_index: number; en_uso: boolean; maquina: boolean }>(
+  filas: readonly T[],
+): T | null {
+  const libres = filas.filter((f) => !f.en_uso).sort((a, b) => b.variation_index - a.variation_index);
+  return libres.find((f) => f.maquina) ?? libres[0] ?? null;
+}
+
 function ElegirQueSustituir({
   lleno,
   disabled,
@@ -943,11 +1002,16 @@ function ElegirQueSustituir({
     ...lleno.suyos.map((p) => ({ ...p, maquina: false })),
     ...lleno.candidatos_maquina.map((p) => ({ ...p, maquina: true })),
   ].sort((a, b) => a.variation_index - b.variation_index);
+  const propuesto = propuestoParaSustituir(filas);
+  const enOrden = propuesto ? [propuesto, ...filas.filter((f) => f !== propuesto)] : filas;
   return (
     <div className="flex flex-col gap-1.5" role="group" aria-label={`Sustituir en N${lleno.nivel}`} data-testid="nivel-lleno">
       <span className="text-sm font-medium">N{lleno.nivel} está lleno: ¿cuál sustituyes?</span>
+      <span className="text-xs text-muted-foreground">
+        {propuesto ? "Te propongo el que menos se usa. " : ""}Los que están en uso no se pueden quitar sin avisar.
+      </span>
       <div className="flex max-h-56 flex-col gap-1.5 overflow-y-auto">
-        {filas.map((f) => (
+        {enOrden.map((f) => (
           <button
             key={f.workout_id}
             type="button"
@@ -959,6 +1023,7 @@ function ElegirQueSustituir({
             <code className="min-w-0 flex-1 break-words font-mono">{f.texto}</code>
             {f.maquina ? <MarcaDeIA /> : null}
             {f.en_uso ? <span className="shrink-0 rounded bg-muted px-1.5 text-xs text-muted-foreground">en uso</span> : null}
+            {f === propuesto ? <span className="shrink-0 rounded bg-primary/10 px-1.5 text-xs text-primary">Te propongo este</span> : null}
           </button>
         ))}
       </div>

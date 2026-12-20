@@ -5,8 +5,10 @@
  * validan, abren sesión y delegan en `lib/library/generar-diez-niveles.ts`.
  *
  * Las llaman el diálogo «Duplicar semana» tras «Escribir otro»
- * (`components/periodization/duplicate-week-dialog.tsx`), el panel «Escribir
- * un entreno» al guardar en N10 (las dos, por `DiezNivelesDelPeldano`) y «Bajar
+ * (`components/periodization/duplicate-week-dialog.tsx`, por
+ * `DiezNivelesDelPeldano`), la ventana «Meter un entreno» al guardar en
+ * cualquier nivel (`components/library/ventana-entreno/bajar-a-otros-niveles.tsx`,
+ * con lo que él marca) y «Bajar
  * N… a todos los niveles» de la pantalla de la celda
  * (`components/library/bajar-el-nivel.tsx`): vista previa, generar y
  * «Deshacer». La vista previa no escribe; generar escribe las derivadas como
@@ -44,13 +46,37 @@ export async function previsualizarDiezNiveles(workoutId: number): Promise<Resul
   return generarParaDiezNiveles(id.data, { supabase, userId: user.id, modo: "vista_previa" });
 }
 
-/** Escribe la cadena y devuelve lo escrito y su «Deshacer». */
-export async function generarDiezNiveles(workoutId: number): Promise<ResultadoDiezNiveles> {
+const seleccionSchema = z
+  .object({
+    niveles: z.array(z.number().int().min(1).max(10)).min(1).max(10),
+    textos: z.record(z.string().regex(/^(10|[1-9])$/), z.string().trim().min(1).max(2000)).optional(),
+  })
+  .optional();
+
+/**
+ * Escribe la cadena y devuelve lo escrito y su «Deshacer». Con `seleccion`
+ * (la ventana de la biblioteca: «marca los que quieras; puedes tocar el
+ * texto»), solo esos niveles por debajo del suyo, con su texto corregido.
+ */
+export async function generarDiezNiveles(
+  workoutId: number,
+  seleccion?: z.input<typeof seleccionSchema>,
+): Promise<ResultadoDiezNiveles> {
   const user = await requireCoach();
   const id = idSchema.safeParse(workoutId);
   if (!id.success) return { ok: false, error: "Entreno no válido." };
+  const sel = seleccionSchema.safeParse(seleccion);
+  if (!sel.success) return { ok: false, error: "Niveles no válidos." };
+  const textos = sel.data?.textos
+    ? Object.fromEntries(Object.entries(sel.data.textos).map(([k, v]) => [Number(k), v]))
+    : undefined;
   const supabase = await createClient();
-  const r = await generarParaDiezNiveles(id.data, { supabase, userId: user.id, modo: "escribir" });
+  const r = await generarParaDiezNiveles(id.data, {
+    supabase,
+    userId: user.id,
+    modo: "escribir",
+    ...(sel.data ? { seleccion: { niveles: sel.data.niveles, ...(textos ? { textos } : {}) } } : {}),
+  });
   revalidatePath("/library", "layout");
   return r;
 }

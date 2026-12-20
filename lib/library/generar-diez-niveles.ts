@@ -113,6 +113,15 @@ export interface OpcionesDiezNiveles {
   /** `vista_previa` no escribe nada; `escribir` guarda los niveles «escribir». */
   modo: "vista_previa" | "escribir";
   derivacion?: OpcionesDeDerivacion;
+  /**
+   * Lo que él ha marcado en la ventana tras guardar (su decisión 12 del
+   * 20-dic: «se aceptan todos o algunos; desde cualquier nivel hacia abajo»).
+   * Con esto solo se escriben esos niveles, y SOLO por debajo de la semilla;
+   * `textos` es lo que él ha corregido a mano en un nivel: se guarda ese texto
+   * y, como lo ha escrito él, como suyo (`coach_authored`). Sin `seleccion`,
+   * como siempre: todos los niveles con sitio libre.
+   */
+  seleccion?: { niveles: readonly number[]; textos?: Readonly<Record<number, string>> };
 }
 
 export interface NivelGenerado extends NivelPlaneado {
@@ -293,15 +302,19 @@ export async function generarParaDiezNiveles(
     return { ok: false, error: r.ok ? `${error} No ha quedado nada escrito.` : `${error} Y al deshacer: ${r.error}`, deshecho: r.ok };
   };
 
+  const sel = opciones.seleccion;
   for (const n of plan) {
     if (n.accion !== "escribir" || !n.texto) continue;
+    if (sel && (!sel.niveles.includes(n.nivel) || n.nivel >= s.semilla.nivel)) continue;
+    const corregido = sel?.textos?.[n.nivel]?.trim();
+    const texto = corregido || n.texto;
     const r = await escribirPeldanoCore(
       supabase,
       userId,
       { ...s.coord, level_n: n.nivel },
       s.semilla.variation_index,
-      n.texto,
-      ORIGEN_DE_LAS_DERIVADAS,
+      texto,
+      corregido && corregido !== n.texto ? "coach_authored" : ORIGEN_DE_LAS_DERIVADAS,
       // La semilla viaja como linaje (`cuentaParaProgresar`).
       { derivaDe: s.semilla.workout_id, ...(bloqueN != null ? { bloqueN } : {}) },
     );

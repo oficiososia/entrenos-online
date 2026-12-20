@@ -74,7 +74,6 @@ const DISCIPLINE_CODES = ["natacion", "ciclismo", "carrera"] as const;
 const ZONE_CODES = SCAFFOLD_ZONE_CODES as readonly string[];
 const OBJECTIVE_CODES = SCAFFOLD_OBJECTIVES.map((o) => o.code) as [string, ...string[]];
 /** El nivel de referencia: el único desde el que se OFRECE bajar a los demás. */
-const NIVEL_DE_REFERENCIA = Math.max(...(SCAFFOLD_LEVELS as readonly number[]));
 
 const coordSchema = z.object({
   discipline_code: z.enum(DISCIPLINE_CODES),
@@ -315,7 +314,8 @@ export async function escribirEntreno(
         block_id: escrito.block_id,
         workout_id: escrito.workout_id,
         variation_index: escrito.variation_index,
-        ofrecer_bajar: coord.level_n === NIVEL_DE_REFERENCIA,
+        // Desde cualquier nivel hacia abajo (su decisión del 20-dic), no solo desde N10.
+        ofrecer_bajar: coord.level_n > Math.min(...SCAFFOLD_LEVELS),
         piezas: guardadas,
         ...(avisos.length > 0 ? { aviso: avisos.join(" ") } : {}),
         sustituyo: sustitucion != null,

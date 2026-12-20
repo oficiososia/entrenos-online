@@ -27,7 +27,7 @@ vi.mock("@/app/(app)/library/ventana-entreno-actions", () => ({
   leerPeldanosDelNivel: (...a: unknown[]) => leerPeldanosDelNivel(...a),
 }));
 vi.mock("@/app/(app)/library/generar-diez-niveles-actions", () => ({
-  previsualizarDiezNiveles: vi.fn(),
+  previsualizarDiezNiveles: vi.fn(async () => ({ ok: false, error: "sin vista previa en el test" })),
   generarDiezNiveles: vi.fn(),
   deshacerGenerarDiezNiveles: vi.fn(),
 }));
@@ -187,5 +187,31 @@ describe("la ventana no tira lo escrito ni gasta IA sin permiso", () => {
     expect(leerConIA).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: /No lo ha leído bien/ }));
     await waitFor(() => expect(leerConIA).toHaveBeenCalledTimes(1));
+  });
+});
+
+describe("«Pídeselo a la IA» es una pestaña de la ventana (20-dic)", () => {
+  it("se cambia a la pestaña y vuelve; desde la planificación (onEscrito) no aparece", () => {
+    pintar({ coordenada: N10_Z6 });
+    fireEvent.click(screen.getByRole("tab", { name: "Pídeselo a la IA" }));
+    expect(screen.getByLabelText("Pide un entreno")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Guardar" })).toBeNull();
+    fireEvent.click(screen.getByRole("tab", { name: "Escribirlo" }));
+    expect(screen.getByRole("button", { name: "Guardar" })).toBeTruthy();
+  });
+
+  it("desde la planificación no hay pestaña de la IA", () => {
+    pintar({ coordenada: N10_Z6, onEscrito: vi.fn() });
+    expect(screen.queryByRole("tab", { name: "Pídeselo a la IA" })).toBeNull();
+  });
+
+  it("al guardar en un nivel con niveles debajo, ofrece bajarlo SOLO a los de debajo", async () => {
+    escribirEntreno.mockResolvedValueOnce({
+      ok: true,
+      data: { block_id: 90, workout_id: 555, variation_index: 8, ofrecer_bajar: true, piezas: [], sustituyo: false, deshacer: TOKEN },
+    });
+    pintar({ coordenada: { ...N10_Z6, nivel: 6 }, texto: "8x100Z6 C/1'45" });
+    fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
+    await waitFor(() => expect(screen.getByTestId("bajar-a-otros-niveles")).toBeTruthy());
   });
 });

@@ -56,7 +56,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { EntrenoEntero } from "@/components/periodization/entreno-entero";
 import { TablaDeNiveles, type FilaDeNivel, type ModoDelHueco } from "@/components/periodization/selector-del-hueco";
-import { nivelesDeLaTabla, NIVEL_DE_REFERENCIA, type NivelConNombres } from "@/lib/periodization/selector-del-hueco";
+import { nivelesDeLaTabla, type NivelConNombres } from "@/lib/periodization/selector-del-hueco";
+import { NIVEL_DE_REFERENCIA } from "@/lib/library/catalog-scaffold";
+import { useEscribirEntreno } from "@/components/library/escribir-entreno-context";
 import {
   buscarEntreno,
   deshacerGuardarPropuesta,
@@ -124,6 +126,17 @@ export interface EntrenoElegido {
   origen: FilaDelPedido["origen"];
 }
 
+/** Lo que «Guardar» lleva a la ventana «Meter un entreno». */
+export interface LlevadoALaVentana {
+  disciplina: DisciplineCode;
+  zona: string;
+  objetivo: string;
+  nivel: number;
+  texto: string;
+  /** Lo dejó como lo propuso la IA o lo corrigió (entonces es suyo, escrito). */
+  corregido: boolean;
+}
+
 export interface PideUnEntrenoProps {
   /** El deporte, si quien lo monta ya lo sabe (el pop-up de una sesión de bici). */
   disciplina?: DisciplineCode | null;
@@ -152,6 +165,14 @@ export interface PideUnEntrenoProps {
   onPoner?: (e: EntrenoElegido) => void | Promise<void>;
   /** Se ha guardado (o deshecho) algo en la biblioteca: quien lo monta relee. */
   onGuardado?: () => void;
+  /**
+   * En la biblioteca (20-dic: «una sola regla de guardado»): «Guardar» no
+   * escribe aquí, lleva lo propuesto a la ventana «Meter un entreno», que lo
+   * guarda como todo lo demás (nivel lleno: él elige cuál sustituir; nada de
+   * segundo bloque solo; bajar a otros niveles, si él quiere). Solo un paso:
+   * una escalera de la semana 1 sigue guardándose aquí.
+   */
+  alGuardarEnLaVentana?: (e: LlevadoALaVentana) => void;
   /** Texto con el que arranca el campo (se renueva mientras él no lo toque). */
   textoInicial?: string;
   className?: string;
@@ -236,6 +257,7 @@ export function PideUnEntreno({
   fecha = null,
   onPoner,
   onGuardado,
+  alGuardarEnLaVentana,
   textoInicial = "",
   className,
 }: PideUnEntrenoProps) {
@@ -488,6 +510,7 @@ export function PideUnEntreno({
                 onAbrir={() => setAbierta(abierta === `ia-${id}` ? null : `ia-${id}`)}
                 onPoner={onPoner}
                 onGuardado={onGuardado}
+                alGuardarEnLaVentana={alGuardarEnLaVentana}
                 niveles={nivelesDeLaFicha}
               />
             ))}
@@ -813,6 +836,7 @@ function FilaPropuesta({
   onAbrir,
   onPoner,
   onGuardado,
+  alGuardarEnLaVentana,
   niveles,
 }: {
   propuesta: PropuestaParaEnsenar;
@@ -821,6 +845,7 @@ function FilaPropuesta({
   onAbrir: () => void;
   onPoner?: (e: EntrenoElegido) => void | Promise<void>;
   onGuardado?: () => void;
+  alGuardarEnLaVentana?: (e: LlevadoALaVentana) => void;
   /** Las filas de la tabla (atleta o grupo); `null` = las diez. */
   niveles: NivelConNombres[] | null;
 }) {
@@ -930,6 +955,18 @@ function FilaPropuesta({
 
   async function guardar() {
     if (!pedido.disciplina || !pedido.zona) return;
+    if (alGuardarEnLaVentana && r.pasos.length === 1) {
+      const texto = r.pasos[0]!.lectura.leido;
+      alGuardarEnLaVentana({
+        disciplina: pedido.disciplina,
+        zona: pedido.zona,
+        objetivo: propuesta.objetivo,
+        nivel: propuesta.nivel,
+        texto,
+        corregido: texto.trim() !== (deLaIA[0] ?? "").trim(),
+      });
+      return;
+    }
     setEditando(null);
     setTrabajando(true);
     setError(null);
@@ -1119,9 +1156,40 @@ function FilaPropuesta({
  * «Pide un entreno» en la cabecera del catálogo: sin «Poner» (no hay hueco) y,
  * al guardar o deshacer, relee la página para que el mapa lo cuente.
  */
-export function PideUnEntrenoEnLaBiblioteca({ disciplina, className }: { disciplina: string | null; className?: string }) {
+export function PideUnEntrenoEnLaBiblioteca({
+  disciplina,
+  className,
+  alGuardarEnLaVentana,
+}: {
+  disciplina: string | null;
+  className?: string;
+  alGuardarEnLaVentana?: (e: LlevadoALaVentana) => void;
+}) {
   const router = useRouter();
+  const ventana = useEscribirEntreno();
   const d: DisciplineCode | null =
     disciplina === "natacion" || disciplina === "ciclismo" || disciplina === "carrera" ? disciplina : null;
-  return <PideUnEntreno key={d ?? "-"} disciplina={d} onGuardado={() => router.refresh()} className={className} />;
+  // Por defecto, lo guardado va a la ventana: la misma regla que todo lo demás.
+  const llevar =
+    alGuardarEnLaVentana ??
+    (ventana
+      ? (e: LlevadoALaVentana) =>
+          ventana.abrir({
+            coordenada: { disciplina: e.disciplina, zona: e.zona, objetivo: e.objetivo, nivel: e.nivel },
+            texto: e.texto,
+            // Aprobada tal cual es `coach_approved` (como antes); tocada, suya escrita.
+            origen: e.corregido ? "escrito" : "propuesta",
+            nota: "Lo ha propuesto la IA: revísalo antes de guardarlo.",
+            onGuardado: () => router.refresh(),
+          })
+      : undefined);
+  return (
+    <PideUnEntreno
+      key={d ?? "-"}
+      disciplina={d}
+      onGuardado={() => router.refresh()}
+      alGuardarEnLaVentana={llevar}
+      className={className}
+    />
+  );
 }
