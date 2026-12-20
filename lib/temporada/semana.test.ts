@@ -99,3 +99,42 @@ describe("horasDeLasAsignaciones", () => {
     expect(r).toEqual({ previstas: 1.5, hechas: 1.5 });
   });
 });
+
+describe("sesión opcional (decisión 15)", () => {
+  it("una opcional pasada y sin hacer no sale «No hecha»: sale «Opcional»", () => {
+    const t = tarjetaDeSesion({ asignacion: asignacion({ opcional: true }), hecho: null, delGrupo: false, hoy: HOY });
+    expect(t.opcional).toBe(true);
+    expect(t.cumplimiento.estado).toBe("opcional");
+    expect(t.etiqueta).toBe("Opcional");
+  });
+
+  it("una opcional futura también dice «Opcional»; una hecha, «Opcional · Hecha»", () => {
+    const futura = tarjetaDeSesion({ asignacion: asignacion({ opcional: true, scheduled_date: "2027-01-24" }), hecho: null, delGrupo: true, hoy: HOY });
+    expect(futura.etiqueta).toBe("Opcional");
+    const hecha = tarjetaDeSesion({
+      asignacion: asignacion({ opcional: true }),
+      hecho: { moving_time_s: 3000, distance_m: null, tss: null },
+      delGrupo: false,
+      hoy: HOY,
+    });
+    expect(hecha.cumplimiento.estado).toBe("hecha");
+    expect(hecha.etiqueta).toBe("Opcional · Hecha");
+  });
+
+  it("sin la columna (ausente) no es opcional", () => {
+    const t = tarjetaDeSesion({ asignacion: asignacion({}), hecho: null, delGrupo: false, hoy: HOY });
+    expect(t.opcional).toBe(false);
+  });
+
+  it("no suma a las horas previstas; si se hizo, lo hecho sí suma", () => {
+    const r = horasDeLasAsignaciones(
+      [
+        asignacion({ id: "a", dur: 3600 }),
+        asignacion({ id: "b", dur: 1800, opcional: true }),
+        asignacion({ id: "c", dur: 1800, opcional: true }),
+      ],
+      { c: { moving_time_s: 1800, distance_m: null, tss: null } },
+    );
+    expect(r).toEqual({ previstas: 1, hechas: 0.5 });
+  });
+});

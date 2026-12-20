@@ -2,7 +2,9 @@
  * lib/temporada/semana.ts — LA SEMANA ABIERTA de la Temporada de un atleta,
  * sin BD y sin React: sus siete días, y en cada uno sus sesiones como tarjetas
  * de dos líneas (disciplina; medida · zona) con su estado de cumplimiento
- * (`cumplimiento.ts`) y su marca «Del grupo». Es el «D2» de la auditoría
+ * (`cumplimiento.ts`), su marca «Del grupo» y su marca «Opcional» (decisión
+ * 15: borde discontinuo; no cuenta como no hecha ni suma a las horas
+ * previstas, pero lo hecho sí suma). Es el «D2» de la auditoría
  * hecho simple: nada de iconos sin texto en la tarjeta (las acciones van en
  * la ficha de la sesión, al tocarla).
  *
@@ -33,9 +35,11 @@ export interface TarjetaDeSesion {
   /** Segunda línea: «3.200 m · Z2», «1 h 30' · Z2». Vacía si no hay nada que medir. */
   detalle: string;
   cumplimiento: Cumplimiento;
-  /** «Hecha», «Parcial · 70 %», «Hoy»… (vacío = prevista). */
+  /** «Hecha», «Parcial · 70 %», «Hoy», «Opcional · Hecha»… (vacío = prevista). */
   etiqueta: string;
   delGrupo: boolean;
+  /** Marcada «Opcional» (`workout_assignments.opcional`): la tarjeta va con borde discontinuo. */
+  opcional: boolean;
 }
 
 export interface DiaDeLaSemana {
@@ -73,6 +77,7 @@ export function sesionParaCumplimiento(a: AssignmentRow, hecho: ActividadHecha |
     metros: m.metros,
     tss: a.planned_tss,
     hecho,
+    opcional: a.opcional === true,
   };
 }
 
@@ -103,15 +108,24 @@ export function tarjetaDeSesion(args: {
     a.custom_description?.trim().split("\n")[0]?.slice(0, 40) ||
     "Sesión";
   const cumplimiento = cumplimientoDeLaSesion(sesionParaCumplimiento(a, args.hecho), args.hoy);
+  const opcional = a.opcional === true;
   return {
     id: a.id,
     disciplina,
     titulo,
     detalle,
     cumplimiento,
-    etiqueta: etiquetaDeCumplimiento(cumplimiento),
+    etiqueta: etiquetaDeLaTarjeta(cumplimiento, opcional),
     delGrupo: args.delGrupo,
+    opcional,
   };
+}
+
+/** La etiqueta de la tarjeta: la del cumplimiento, con «Opcional» delante si lo es («Opcional · Hecha»). */
+export function etiquetaDeLaTarjeta(c: Cumplimiento, opcional: boolean): string {
+  const e = etiquetaDeCumplimiento(c);
+  if (!opcional || c.estado === "opcional") return e;
+  return e ? `Opcional · ${e}` : "Opcional";
 }
 
 /** Los siete días de la semana del lunes `lunes`, con sus tarjetas en el orden en que se hacen. */

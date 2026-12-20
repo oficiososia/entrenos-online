@@ -229,6 +229,12 @@ describe("«2 h bici series Z4»: la duración PEDIDA cuenta igual en el mapa de
     expect(sin.porSemana["2026-10-19"]?.horas).toBe(1);
   });
 
+  it("una sesión opcional del grupo (decisión 15) no suma a lo previsto", () => {
+    const c = cargaDeLosHuecos([{ ...pedido, opcional: true }], new Map([[7, { estructura: null, duracionS: 3600, zona: "Z4" }]]));
+    expect(c.porSemana).toEqual({});
+    expect(c.porDia).toEqual({});
+  });
+
   it("con estructura, el mismo TSS que el camino del atleta (los dos por `tssDeTramo`) y las mismas 2 h", () => {
     const c = cargaDeLosHuecos([pedido], new Map([[7, { estructura: SERIES_Z4, duracionS: 3600, zona: "Z4" }]]));
     const atleta = medidaDeCarga(delAtleta(SERIES_Z4))!;

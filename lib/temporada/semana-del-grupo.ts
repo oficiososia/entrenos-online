@@ -3,7 +3,8 @@
  * un grupo, sin BD y sin React: sus siete días con las sesiones del grupo como
  * tarjetas de dos líneas (las mismas que las del atleta, `semana.ts`) y, con
  * «Ver como…», lo que recibe ESE atleta a su nivel, marcando lo que choca con
- * el grupo. Y la lista «Por revisar»: todos los choques grupo/atleta del plan,
+ * el grupo; la sesión opcional (decisión 15) lleva «Opcional» delante y su
+ * tarjeta va con borde discontinuo. Y la lista «Por revisar»: todos los choques grupo/atleta del plan,
  * por fecha. Nada se resuelve solo (decisiones 7 y 8): esto solo los enseña.
  *
  * Lo llama `components/temporada/semana-del-grupo.tsx`; lo prueba `semana-del-grupo.test.ts`.
@@ -28,6 +29,8 @@ export interface TarjetaDelGrupo {
   choca: boolean;
   /** Con «Ver como»: a ese atleta no le llega (subgrupo de carrera). */
   noLeLlega: boolean;
+  /** Sesión opcional del grupo (`group_plan_slots.opcional`): borde discontinuo. */
+  opcional: boolean;
 }
 
 export interface DiaDelGrupo {
@@ -69,13 +72,15 @@ export function diasDeLaSemanaDelGrupo(args: {
       sesiones: huecos.map((h) => {
         const t = tarjetaDeHueco(h, args.recibe ? args.recibe[h.id] : null, comoAtleta);
         const cambio = comoAtleta ? args.cambiosDe?.get(h.id) : undefined;
-        const etiqueta = cambio?.conflicto
+        const base = cambio?.conflicto
           ? "Choca con el grupo"
           : cambio
             ? FRASE_DEL_CAMBIO[cambio.tipo]
             : t.noLeLlega
               ? "No le llega"
               : (t.peldano ?? "");
+        const opcional = h.opcional === true;
+        const etiqueta = [opcional ? "Opcional" : "", base].filter(Boolean).join(" · ");
         return {
           id: h.id,
           disciplina: t.disciplina || null,
@@ -85,6 +90,7 @@ export function diasDeLaSemanaDelGrupo(args: {
           etiqueta,
           choca: cambio?.conflicto === true,
           noLeLlega: t.noLeLlega,
+          opcional,
         };
       }),
     };

@@ -22,7 +22,9 @@
  *     otro peldaño de su escalera en ese nivel, su texto, su duración o su
  *     distancia, solo para ese nivel; «Como el grupo» lo quita. Se guarda con
  *     el hueco (`ajustesPorNivel`);
- *   · abajo, Borrar · Cancelar · Guardar · Guardar y cerrar.
+ *   · abajo, Borrar · Opcional · Cancelar · Guardar · Guardar y cerrar.
+ *     «Opcional» (decisión 15) se guarda al tocarlo, aparte del borrador
+ *     (`marcarHuecoOpcionalAction`): llega opcional a cada atleta al «Aplicar».
  *
  * Lo que se guarda es el HUECO del grupo (`cambiarHuecoAction`, solo lo que
  * cambió): a cada atleta le llega el de su nivel al «Aplicar», como siempre.
@@ -65,6 +67,7 @@ import {
 } from "@/lib/grupos/reparto-del-hueco";
 import { ajusteDelNivel, conAjusteDelNivel, type AjusteDeNivel } from "@/lib/grupos/ajustes-por-nivel";
 import { cambiarHuecoAction, nivelesDelHuecoAction, quitarHuecoAction } from "@/app/(app)/athletes/grupos/plan-del-grupo-actions";
+import { marcarHuecoOpcionalAction } from "@/app/(app)/temporada/opcional-actions";
 import { AlternativasDelHueco } from "./alternativas-del-hueco";
 
 const DEPORTES = ["natacion", "ciclismo", "carrera", "gimnasio"] as const;
@@ -152,6 +155,22 @@ function Editor({
   const [errorDatos, setErrorDatos] = React.useState<string | null>(null);
   const [guardando, startGuardar] = React.useTransition();
   const [nivelAbierto, setNivelAbierto] = React.useState<number | null>(null);
+  // «Opcional»: se guarda al tocarlo. `undefined` en el hueco = la base no tiene la columna: no se ofrece.
+  const [opcional, setOpcional] = React.useState(hueco.opcional === true);
+  const [marcandoOpcional, startOpcional] = React.useTransition();
+  function alternarOpcional(v: boolean) {
+    setOpcional(v);
+    startOpcional(async () => {
+      const r = await marcarHuecoOpcionalAction(grupoId, hueco.id, v);
+      if (!r.ok) {
+        setOpcional(!v);
+        toast.error(r.error);
+        return;
+      }
+      toast.success(v ? "Marcada opcional" : "Ya no es opcional", { description: "Pendiente de aplicar" });
+      router.refresh();
+    });
+  }
   const cambia = (p: Partial<BorradorDelHueco>) => setB((x) => ({ ...x, ...p }));
   const ajustarNivel = (n: number, a: AjusteDeNivel | null) =>
     setB((x) => ({ ...x, ajustesPorNivel: conAjusteDelNivel(x.ajustesPorNivel, n, a) }));
@@ -640,6 +659,17 @@ function Editor({
           <Trash2 aria-hidden="true" />
           Borrar
         </Button>
+        {hueco.opcional !== undefined ? (
+          <label className="flex min-h-11 items-center gap-2 text-sm">
+            <Switch
+              checked={opcional}
+              disabled={guardando || marcandoOpcional}
+              onCheckedChange={alternarOpcional}
+              aria-label="Opcional: no cuenta como no hecha ni suma a lo previsto"
+            />
+            Opcional
+          </label>
+        ) : null}
         <div className="ml-auto flex flex-wrap gap-2">
           <Button type="button" variant="outline" className="min-h-11" disabled={guardando} onClick={onCerrar}>
             Cancelar

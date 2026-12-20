@@ -149,6 +149,15 @@ describe("cargaColocada — lo puesto, en su día, con sus horas", () => {
     );
     expect(c.porDia).toEqual({ "2026-10-19": 60 });
   });
+
+  it("una opcional (decisión 15) no suma a lo puesto; hecha, sí", () => {
+    const c = cargaColocada([
+      asignacion({ scheduled_date: "2026-10-19", workout: entreno("ciclismo", null), planned_tss: 60 }),
+      asignacion({ scheduled_date: "2026-10-20", workout: entreno("ciclismo", null), planned_tss: 40, opcional: true }),
+      asignacion({ scheduled_date: "2026-10-21", workout: entreno("ciclismo", null), planned_tss: 30, opcional: true, status: "completed" }),
+    ]);
+    expect(c.porDia).toEqual({ "2026-10-19": 60, "2026-10-21": 30 });
+  });
 });
 
 describe("cargaDiariaDelPlan — lo puesto + la estimación de las horas que faltan", () => {

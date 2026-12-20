@@ -70,3 +70,18 @@ describe("porRevisar", () => {
     expect(r.map((x) => x.nombre)).toEqual(["Zoe", "Ana", "Luis"]);
   });
 });
+
+describe("sesión opcional del grupo (decisión 15)", () => {
+  it("lleva «Opcional» delante de su etiqueta; sin la marca (o sin la columna), no", () => {
+    const dias = diasDeLaSemanaDelGrupo({
+      lunes: "2027-01-04",
+      microcycleId: "s1",
+      huecos: [hueco({ id: "h1", dia: 1, opcional: true }), hueco({ id: "h2", dia: 2, opcional: false }), hueco({ id: "h3", dia: 3 })],
+      recibe: null,
+      hoy: "2027-01-06",
+    });
+    expect(dias[0].sesiones[0]).toMatchObject({ opcional: true, etiqueta: "Opcional · peldaño 2/8" });
+    expect(dias[1].sesiones[0]).toMatchObject({ opcional: false, etiqueta: "peldaño 2/8" });
+    expect(dias[2].sesiones[0].opcional).toBe(false);
+  });
+});

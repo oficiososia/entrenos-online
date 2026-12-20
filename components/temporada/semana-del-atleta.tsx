@@ -3,7 +3,8 @@
 /**
  * semana-del-atleta.tsx — LA SEMANA ABIERTA de la Temporada de un atleta
  * (mockup «Temporada», mitad de abajo): siete días con tarjetas de dos líneas
- * y su estado de cumplimiento, «＋» en cada día, «Duplicar semana» y
+ * y su estado de cumplimiento (la opcional, con borde discontinuo y
+ * «Opcional»; se marca en la ficha de la sesión), «＋» en cada día, «Duplicar semana» y
  * «Rellenar la semana».
  *
  * Las escrituras son las de siempre, sin una segunda implementación:
@@ -25,8 +26,7 @@ import { cn } from "@/lib/utils";
 import type { AssignmentRow } from "@/lib/periodization/queries";
 import type { BloqueDeSemanas } from "@/lib/periodization/indice-de-semanas";
 import type { ContextoDeLaSemanaDelAtleta } from "@/lib/periodization/mapa-temporada/semanas-del-atleta";
-import { diasDeLaSemana, horasDeLasAsignaciones, type TarjetaDeSesion } from "@/lib/temporada/semana";
-import type { EstadoDeCumplimiento } from "@/lib/temporada/cumplimiento";
+import { diasDeLaSemana, horasDeLasAsignaciones } from "@/lib/temporada/semana";
 import { rotuloDeLaSemana, textoDeHorasLargo } from "@/lib/temporada/mapa";
 import { SemanaEditable } from "@/components/periodization/semana-editable";
 import { useTimeline } from "@/components/periodization/timeline-context";
@@ -34,6 +34,7 @@ import { DuplicateWeekDialog } from "@/components/periodization/duplicate-week-d
 import { PublishWeekButton } from "@/components/publish/publish-week-button";
 import type { OrigenDeLaSemanaTipo } from "@/lib/temporada/rellenar";
 import { RellenarLaSemana } from "./rellenar-la-semana";
+import { TarjetaDeLaSemana } from "./tarjetas";
 
 export interface SemanaDelAtletaProps {
   planId: string;
@@ -53,30 +54,6 @@ export interface SemanaDelAtletaProps {
   /** De dónde sale su semana tipo (lib/temporada/rellenar.ts). */
   semanaTipo: OrigenDeLaSemanaTipo;
 }
-
-const BORDE_POR_ESTADO: Record<EstadoDeCumplimiento, string> = {
-  hecha: "border-green-500/60",
-  parcial: "border-amber-400/80",
-  no_hecha: "border-destructive/60",
-  hoy: "border-foreground/60",
-  prevista: "border-border",
-  opcional: "border-dashed border-border",
-};
-
-const TEXTO_POR_ESTADO: Record<EstadoDeCumplimiento, string> = {
-  hecha: "text-green-700 dark:text-green-400",
-  parcial: "text-amber-700 dark:text-amber-300",
-  no_hecha: "text-destructive",
-  hoy: "text-foreground",
-  prevista: "text-muted-foreground",
-  opcional: "text-muted-foreground",
-};
-
-const PUNTO: Record<string, string> = {
-  natacion: "bg-discipline-natacion",
-  ciclismo: "bg-discipline-ciclismo",
-  carrera: "bg-discipline-carrera",
-};
 
 export function SemanaDelAtleta(props: SemanaDelAtletaProps) {
   const { planId, bloques, contexto, lunes } = props;
@@ -175,7 +152,7 @@ function DiasDeLaSemana({
             {d.esHoy ? <span className="ml-1 font-semibold text-foreground">hoy</span> : null}
           </span>
           {d.sesiones.map((s) => (
-            <Tarjeta key={s.id} sesion={s} onAbrir={() => {
+            <TarjetaDeLaSemana key={s.id} sesion={s} onAbrir={() => {
               const a = porId.get(s.id);
               if (a) openDetailSheet(a);
             }} />
@@ -191,28 +168,5 @@ function DiasDeLaSemana({
         </li>
       ))}
     </ol>
-  );
-}
-
-function Tarjeta({ sesion: s, onAbrir }: { sesion: TarjetaDeSesion; onAbrir: () => void }) {
-  const estado = s.cumplimiento.estado;
-  const etiquetas = [s.etiqueta, s.delGrupo ? "Del grupo" : ""].filter(Boolean).join(" · ");
-  return (
-    <button
-      type="button"
-      onClick={onAbrir}
-      data-estado={estado}
-      className={cn(
-        "flex min-w-0 flex-col gap-0.5 rounded-lg border bg-card px-2 py-1.5 text-left hover:bg-muted/60 foco",
-        BORDE_POR_ESTADO[estado],
-      )}
-    >
-      <span className="flex min-w-0 items-center gap-1.5">
-        <span className={cn("size-2 shrink-0 rounded-full", (s.disciplina && PUNTO[s.disciplina]) || "bg-muted-foreground/60")} aria-hidden="true" />
-        <span className="truncate text-xs font-semibold">{s.titulo}</span>
-      </span>
-      {s.detalle ? <span className="truncate font-mono text-[11px] text-muted-foreground">{s.detalle}</span> : null}
-      {etiquetas ? <span className={cn("text-[11px]", TEXTO_POR_ESTADO[estado])}>{etiquetas}</span> : null}
-    </button>
   );
 }
