@@ -8,6 +8,11 @@
  * Fail-soft: sin la tabla (`42P01`/`PGRST205`), `guardarInstantanea` devuelve
  * `null` y nadie se entera; el historial queda apagado.
  *
+ * Deshacer en UNA transacción: con el id de la instantánea y la migración
+ * 20261221110000 (NO aplicada), `restaurarInstantanea` llama a
+ * `restaurar_instantanea` (temporada-transaccional.ts); sin la función sigue
+ * por el camino de abajo, paso a paso.
+ *
  * Lo llama `ultimos-cambios-queries.ts`; lo prueba
  * `ultimos-cambios-queries.test.ts` (PGlite).
  */
@@ -22,10 +27,13 @@ import {
   type ContenidoDeInstantanea,
   type TemporadaLeida,
 } from "./instantanea";
+import { restaurarEnUnaTransaccion } from "./temporada-transaccional";
 
 export interface SupabaseLike {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   from: (table: string) => any;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  rpc?: (fn: string, args: Record<string, unknown>) => any;
 }
 
 type Fila = Record<string, unknown>;
@@ -175,7 +183,15 @@ export async function restaurarInstantanea(
   supabase: SupabaseLike,
   planId: string,
   contenido: ContenidoDeInstantanea,
+  /** El id de la instantánea: con él (y la migración 20261221110000) se deshace en UNA transacción. */
+  instantaneaId?: string | null,
 ): Promise<{ ok: true; data: RestauracionHecha } | { ok: false; error: string }> {
+  if (instantaneaId) {
+    const t = await restaurarEnUnaTransaccion(supabase, instantaneaId, { pisa: MENSAJE_PISA_SEMANAS });
+    if (t.estado === "hecho") return { ok: true, data: t.data };
+    if (t.estado === "error") return { ok: false, error: t.error };
+    // Sin la función (PGRST202 / 42883): paso a paso, como hasta ahora.
+  }
   const ahora = await leerTemporada(supabase, planId);
   if (!ahora) return { ok: false, error: "No he podido leer la temporada para deshacer." };
   const p = planDeRestauracion(contenido, ahora, planId);

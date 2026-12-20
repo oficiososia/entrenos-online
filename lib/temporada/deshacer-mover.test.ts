@@ -126,7 +126,7 @@ function cliente() {
   return {
     ...c,
     rpc: async (fn: string, args: Record<string, unknown>) => {
-      if (fn !== "fn_protected_microcycle_ids") return { data: null, error: { message: "rpc desconocida" } };
+      if (fn !== "fn_protected_microcycle_ids") return { data: null, error: { code: "PGRST202", message: "rpc desconocida" } };
       const r = await db.query<{ ids: string[] }>("select public.fn_protected_microcycle_ids($1::uuid[]) as ids", [args.p_microcycle_ids]);
       return { data: r.rows[0]?.ids ?? [], error: null };
     },

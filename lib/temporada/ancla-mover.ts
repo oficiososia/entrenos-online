@@ -18,14 +18,22 @@
  * planificada cae en un día ya pasado. Un plan que recibe el del grupo
  * (`group_plan_id`) no se mueve: «muévelo en el grupo».
  *
- * Sin transacción (PostgREST): el orden evita los choques del
- * `unique (mesocycle_id, week_start)` (hacia delante, de la última a la
- * primera) y, si algo falla a medias, se dice. Lo llaman las actions de
+ * En UNA transacción si está la migración 20261221110000 (NO aplicada):
+ * `mover_bloques` (temporada-transaccional.ts) lo re-comprueba todo en SQL
+ * —también que el ancla sigue siendo la leída, así un reintento no mueve dos
+ * veces— y guarda la instantánea del historial en la misma transacción. Sin
+ * ella (PGRST202 / 42883), paso a paso por PostgREST: el orden evita los
+ * choques del `unique (mesocycle_id, week_start)` (hacia delante, de la
+ * última a la primera) y, si algo falla a medias, se dice. Lo llaman las actions de
  * `app/(app)/temporada/ancla-actions.ts`; lo prueba `ancla-mover.test.ts`
  * sobre un Postgres de verdad (PGlite).
  */
 
-import { apuntarAntesDe } from "./ultimos-cambios-queries";
+import { apuntarAntesDe, historialDisponible, temporadaVisible } from "./ultimos-cambios-queries";
+import { apunteDeCambio, type ApunteDeUltimoCambio } from "./ultimos-cambios";
+import { instantaneaDe, type ContenidoDeInstantanea } from "./instantanea";
+import { leerTemporada } from "./instantanea-queries";
+import { moverEnUnaTransaccion } from "./temporada-transaccional";
 import { sumarDias } from "./semana";
 import { semanasQueSeMovio, type PlanDeMover } from "./ancla";
 import {
@@ -180,6 +188,30 @@ async function correrFechas(
 }
 
 /**
+ * La instantánea y el apunte que `mover_bloques` guarda en su transacción, si
+ * el historial está activado y la temporada es de un atleta (como
+ * `apuntarAntesDe`). Nunca lanza: sin historial, los dos a null.
+ */
+async function historialDelMover(
+  supabase: ClienteDelAncla,
+  planId: string,
+): Promise<{ instantanea: ContenidoDeInstantanea | null; apunte: ApunteDeUltimoCambio | null }> {
+  const nada = { instantanea: null, apunte: null };
+  try {
+    if (!(await historialDisponible(supabase))) return nada;
+    const visible = await temporadaVisible(supabase, planId);
+    if (!visible || visible.group_id) return nada;
+    const temporada = await leerTemporada(supabase, planId);
+    if (!temporada) return nada;
+    // `deshacer` lo rellena la base con el id de la instantánea que guarda.
+    const apunte = apunteDeCambio({ tipo: "mover_bloques", donde: null, deshacer: { instantanea_id: "", periodization_id: planId } });
+    return { instantanea: instantaneaDe(temporada), apunte };
+  } catch {
+    return nada;
+  }
+}
+
+/**
  * «Mover»: corre los bloques las semanas que se movió la carrera A.
  * `semanasEsperadas` es lo que vio el entrenador en la vista previa: si la
  * carrera ha vuelto a cambiar, no se mueve nada.
@@ -219,6 +251,32 @@ export async function moverLosBloques(
     return { ok: false, error: "Alguna sesión quedaría en un día ya pasado: muévelas a mano." };
   }
 
+  // Con la migración 20261221110000: todo en UNA transacción, re-comprobado en SQL.
+  const t = await moverEnUnaTransaccion(supabase, {
+    planId: args.planId,
+    hoy: args.hoy,
+    semanas: N,
+    anclaAntes: p.data.carreraAnclaFecha!,
+    anclaNueva: c.data.fecha,
+    plan,
+    ...(await historialDelMover(supabase, args.planId)),
+  });
+  if (t.estado === "error") return { ok: false, error: t.error };
+  if (t.estado === "hecho") {
+    return {
+      ok: true,
+      data: {
+        semanas: N,
+        movidas: t.data.movidas,
+        respetadas: plan.conRastro.length,
+        quitadas: t.data.quitadas,
+        nuevas: t.data.nuevas,
+        sesiones: t.data.sesiones,
+      },
+    };
+  }
+
+  // Sin ella (PGRST202 / 42883): paso a paso, como hasta ahora.
   const aMedias = (que: string, e: string): ResultadoDelAncla<BloquesMovidos> => ({
     ok: false,
     error: `No se pudo ${que} (${e}). Puede haber quedado a medias: recarga y revisa la temporada.`,
