@@ -45,6 +45,11 @@ describe("el validador tumba lo que salía antes", () => {
     const r = variantesDelPeldano(B, "carrera", "Z4");
     expect(r.mas_dens.ok && r.mas_dens.variante.texto).not.toContain("2x1500");
   });
+  it("el volumen se queda en ±5–15 %: 8x500 (−20 %) y 12x500 (+20 %) no valen", () => {
+    expect(validarVariante(A, "8x500Z4 r=1'", "menos_vol", "carrera", "Z4").ok).toBe(false);
+    expect(validarVariante(A, "12x500Z4 r=1'", "mas_vol", "carrera", "Z4").ok).toBe(false);
+    expect(validarVariante("20x200Z4 r=30\"", "23x200Z4 r=30\"", "mas_vol", "carrera", "Z4").ok).toBe(true); // +15 %
+  });
   it("cambiar la zona no vale", () => {
     expect(validarVariante(A, "9x500Z3 r=1'", "menos_vol", "carrera", "Z4").ok).toBe(false);
   });

@@ -192,8 +192,8 @@ function proponerVolumen(s: SesionLeida, sentido: 1 | -1, reglas: ReglasDeVarian
     if (!p.trabajo) continue;
     if (p.reps && p.repsValor > 1) {
       const n = Math.round(p.repsValor * f);
-      // Solo si el salto queda en la banda (5 de 6 repeticiones sería −17 %).
-      if (n !== p.repsValor && n >= 1 && Math.abs(n / p.repsValor - 1) <= 0.16) {
+      // Solo si el salto queda en la banda (4 de 5 repeticiones sería −20 %).
+      if (n !== p.repsValor && n >= 1 && Math.abs(n / p.repsValor - 1) <= 0.15 + 1e-9) {
         cambios.set(p.reps, n);
         continue; // repeticiones antes que distancias; el descanso por repetición no cambia
       }
@@ -251,7 +251,7 @@ export function validarVariante(
   const esVol = columna === "menos_vol" || columna === "mas_vol";
   const signo = columna === "menos_vol" || columna === "mas_dens" ? -1 : 1;
   if (esVol) {
-    if (Math.sign(dV) !== signo || Math.abs(dV) < 0.05 || Math.abs(dV) > 0.16) motivos.push(`volumen ${pct(dV)} (pide ${signo > 0 ? "+" : "−"}5–16 %)`);
+    if (Math.sign(dV) !== signo || Math.abs(dV) < 0.05 || Math.abs(dV) > 0.15 + 1e-9) motivos.push(`volumen ${pct(dV)} (pide ${signo > 0 ? "+" : "−"}5–15 %)`);
     if (Math.abs(dD) > 0.12) motivos.push(`la densidad cambia ${pct(dD)}`);
   } else {
     if (Math.abs(dV) > reglas.toleranciaDeVolumen + 1e-9) motivos.push(`el volumen cambia ${pct(dV)}`);
