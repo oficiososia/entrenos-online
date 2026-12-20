@@ -1470,6 +1470,13 @@ export interface FotoDePeldano {
   structure_status: string | null;
   source: string | null;
   execution_notes: string | null;
+  /**
+   * La marca de cuándo se escribió por última vez (`metrics_computed_at`, que
+   * fija CADA escritura). Deshacer la devuelve tal cual: así el guardado de
+   * debajo vuelve a ser «el último» y se puede deshacer (M15). Opcional: los
+   * avisos de antes del 21-dic no la llevan.
+   */
+  metrics_computed_at?: string | null;
 }
 
 /** La cabecera del bloque antes de escribir (solo cambia al tocar el peldaño 1). */
@@ -1489,6 +1496,13 @@ export interface PeldanoEscrito {
   antes: FotoDePeldano | null;
   /** `null` = la cabecera no se ha tocado. */
   cabecera_antes: FotoDeCabecera | null;
+  /**
+   * La marca de ESTA escritura (`metrics_computed_at` releído). Deshacer la
+   * compara con la de ahora: si no casa, alguien ha guardado encima y se niega
+   * (M15: deshacer en desorden resucitaba lo deshecho). Opcional: los avisos
+   * de antes del 21-dic no la llevan y se deshacen como siempre.
+   */
+  escrito_en?: string | null;
 }
 
 /**
@@ -1596,7 +1610,7 @@ export async function escribirPeldanoCore(
   if (bloque) {
     const { data: fila, error: filaErr } = await supabase
       .from("workouts")
-      .select("id, description, structure, structure_status, source, execution_notes")
+      .select("id, description, structure, structure_status, source, execution_notes, metrics_computed_at")
       .eq("block_id", bloque.id)
       .eq("variation_index", indice)
       .maybeSingle();
@@ -1612,6 +1626,7 @@ export async function escribirPeldanoCore(
         structure_status: fila.structure_status,
         source: fila.source,
         execution_notes: fila.execution_notes,
+        metrics_computed_at: fila.metrics_computed_at ?? null,
       };
       // GUARDAR NO DESTRUYE — el mismo freno que el resto de puertas.
       if (!opts?.confirmarPerdida) {
@@ -1672,7 +1687,7 @@ export async function escribirPeldanoCore(
   // y PostgREST contesta 200 igual.
   const { data: escrito, error: escritoErr } = await supabase
     .from("workouts")
-    .select("id")
+    .select("id, metrics_computed_at")
     .eq("block_id", blockId)
     .eq("variation_index", indice)
     .maybeSingle();
@@ -1691,6 +1706,7 @@ export async function escribirPeldanoCore(
       bloque_creado: !bloque,
       antes,
       cabecera_antes: cabeceraAntes,
+      escrito_en: escrito.metrics_computed_at ?? null,
     },
     aviso: w.conservada,
   };
@@ -1715,21 +1731,63 @@ export async function peldanoNuevoEnUso(
   return { ok: true, data: undefined };
 }
 
+/** El «no» de deshacer un guardado que tiene otro encima (M15). */
+export const HAY_OTRO_GUARDADO_ENCIMA =
+  "Después de este guardado hay otro en la misma casilla: deshaz primero ese (en «Últimos cambios»). No he tocado nada.";
+
+/** Dos marcas de tiempo de Postgres son la misma (el formato puede variar; un cliente puede dar `Date`). */
+function mismaMarca(a: string | Date | null | undefined, b: string | Date | null | undefined): boolean {
+  if (a == null || b == null) return a == b;
+  const ta = new Date(a).getTime();
+  const tb = new Date(b).getTime();
+  return Number.isFinite(ta) && Number.isFinite(tb) ? ta === tb : String(a) === String(b);
+}
+
+/**
+ * ¿Hay un guardado ENCIMA de éste? (M15) Deshacer devuelve la foto de lo que
+ * había ANTES; si después se guardó otra cosa en la misma casilla, aplicarla
+ * pisaría lo de encima, y deshacer luego lo de encima resucitaría lo deshecho.
+ * La casilla tiene que seguir con la marca de ESTA escritura (`escrito_en`);
+ * si no casa (o el peldaño ya no está), se niega sin tocar nada. Sin marca
+ * (avisos de antes del 21-dic) no se puede saber y se deja pasar, como antes.
+ */
+export async function guardadoEncima(
+  supabase: Db,
+  escrito: Pick<PeldanoEscrito, "workout_id" | "block_id" | "escrito_en">,
+): Promise<CoreResult> {
+  if (escrito.escrito_en == null) return { ok: true, data: undefined };
+  const { data, error } = await supabase
+    .from("workouts")
+    .select("id, metrics_computed_at")
+    .eq("id", escrito.workout_id)
+    .eq("block_id", escrito.block_id)
+    .maybeSingle();
+  if (error) return { ok: false, error: "No se ha podido comprobar la casilla antes de deshacer. La consulta falló." };
+  if (!data || !mismaMarca(data.metrics_computed_at, escrito.escrito_en)) {
+    return { ok: false, error: HAY_OTRO_GUARDADO_ENCIMA };
+  }
+  return { ok: true, data: undefined };
+}
+
 /**
  * DESHACER `escribirPeldanoCore`: deja el peldaño (y la cabecera, si se tocó)
  * como estaban. Si el peldaño no existía se borra —salvo que ya esté en el
  * plan de alguien (`peldanoNuevoEnUso`): entonces se niega SIN escribir nada—;
  * si el bloque lo creó la escritura y se ha quedado sin peldaños, se borra
- * también — un nivel vacío que nadie pidió no debe quedarse en el mapa.
+ * también — un nivel vacío que nadie pidió no debe quedarse en el mapa. Si
+ * después se guardó otra cosa en la casilla, se niega (`guardadoEncima`, M15).
  */
 export async function deshacerPeldanoCore(
   supabase: Db,
-  escrito: Pick<PeldanoEscrito, "block_id" | "workout_id" | "bloque_creado" | "antes" | "cabecera_antes">,
+  escrito: Pick<PeldanoEscrito, "block_id" | "workout_id" | "bloque_creado" | "antes" | "cabecera_antes" | "escrito_en">,
   zonaDeLaCelda: string,
 ): Promise<CoreResult> {
   // Antes de escribir NADA: lo nuevo que se borraría ya puede estar puesto.
   const libre = await peldanoNuevoEnUso(supabase, escrito);
   if (!libre.ok) return libre;
+  // …y encima de este guardado puede haber otro en la misma casilla (M15).
+  const encima = await guardadoEncima(supabase, escrito);
+  if (!encima.ok) return encima;
   if (escrito.antes) {
     const a = escrito.antes;
     const structure = (a.structure ?? null) as WorkoutStructure | null;
@@ -1742,6 +1800,9 @@ export async function deshacerPeldanoCore(
         source: a.source as never,
         execution_notes: a.execution_notes,
         ...computeWorkoutHardnessPatch(structure, { cellZone: zonaDeLaCelda }),
+        // La marca de lo de debajo vuelve con él: así ESE guardado es otra vez
+        // el último de la casilla y su «Deshacer» sigue valiendo (M15).
+        ...(a.metrics_computed_at !== undefined ? { metrics_computed_at: a.metrics_computed_at } : {}),
       })
       .eq("id", a.workout_id)
       .eq("block_id", escrito.block_id)

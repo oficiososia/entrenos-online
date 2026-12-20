@@ -8,7 +8,8 @@
 
 import type { CambioApuntado } from "./cambios";
 
-export type ResultadoDeDeshacer = { ok: true } | { ok: false; error: string };
+/** `aviso`: deshecho, pero algo secundario no se ha podido devolver (se dice, no se calla). */
+export type ResultadoDeDeshacer = { ok: true; aviso?: string } | { ok: false; error: string };
 
 export interface TipoDeCambio {
   /** El botón: «Deshacer»; para un descarte, «Recuperar». */

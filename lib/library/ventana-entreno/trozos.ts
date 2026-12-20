@@ -166,16 +166,46 @@ export interface FilaDeSerie {
   texto: string;
   /** Lo que mide esa fila (`300 m`), o `null`. */
   cantidad: string | null;
+  /** Un suave que ya está guardado como pieza del peldaño (se pinta desde ella). */
+  pieza?: boolean;
 }
 
 /** El descanso de serie al final de un bloque: `… R=200Z1`, `… R':2'`, `… R;150`. */
 const COLA_DE_DESCANSO = /^(.*?)\s+R\s*(?:=|':|:|;|')\s*(\S.*)$/;
 
+/** Un suave entre bloques y su hueco: `posicion` k = entre el bloque k y el k+1. */
+export interface SuaveEnHueco {
+  posicion: number;
+  texto: string;
+}
+
+/**
+ * Los suaves ENTRE los bloques de una serie (lo que él escribe tras `R=` al
+ * final de cada bloque menos el último), con su hueco. Es lo que se guarda
+ * como pieza `suave` y se cuelga del peldaño (`peldano_suaves`, M16).
+ */
+export function suavesDeLaSerie(bloques: readonly string[] | undefined): SuaveEnHueco[] {
+  if (!bloques || bloques.length < 2) return [];
+  const suaves: SuaveEnHueco[] = [];
+  bloques.forEach((b, k) => {
+    if (k >= bloques.length - 1) return;
+    const m = COLA_DE_DESCANSO.exec(b.trim());
+    if (m && m[2].trim()) suaves.push({ posicion: k + 1, texto: m[2].trim() });
+  });
+  return suaves;
+}
+
 /**
  * El desglose de una serie de varios bloques: cada bloque y el suave que lo
  * sigue (lo que él escribe tras `R=`). Vacío si el trozo no tiene bloques.
+ * `guardados` (hueco → texto): los suaves que ya están guardados como pieza
+ * del peldaño; se pintan desde ahí y salen marcados.
  */
-export function filasDeLaSerie(trozo: Trozo, disciplina: DisciplineCode): FilaDeSerie[] {
+export function filasDeLaSerie(
+  trozo: Trozo,
+  disciplina: DisciplineCode,
+  guardados?: ReadonlyMap<number, string>,
+): FilaDeSerie[] {
   if (!trozo.bloques || trozo.bloques.length < 2) return [];
   const filas: FilaDeSerie[] = [];
   trozo.bloques.forEach((b, k) => {
@@ -183,8 +213,15 @@ export function filasDeLaSerie(trozo: Trozo, disciplina: DisciplineCode): FilaDe
     const cuerpo = m ? m[1].trim() : b.trim();
     filas.push({ tipo: "bloque", etiqueta: `Bloque ${k + 1}`, texto: cuerpo, cantidad: cantidadDe(cuerpo, disciplina) });
     if (m && k < trozo.bloques!.length - 1) {
-      const suave = m[2].trim();
-      filas.push({ tipo: "suave", etiqueta: "Suave entre bloques", texto: suave, cantidad: cantidadDe(suave, disciplina) });
+      const pieza = guardados?.get(k + 1);
+      const suave = pieza ?? m[2].trim();
+      filas.push({
+        tipo: "suave",
+        etiqueta: "Suave entre bloques",
+        texto: suave,
+        cantidad: cantidadDe(suave, disciplina),
+        ...(pieza != null ? { pieza: true } : {}),
+      });
     }
   });
   return filas;
@@ -209,6 +246,8 @@ export interface QueSeGuarda {
   vuelta: string[];
   /** Series principales que NO van al peldaño: se avisa, no se tiran en silencio. */
   sinGuardar: string[];
+  /** Los suaves entre los bloques de la principal: van como piezas del peldaño (M16). */
+  suaves: SuaveEnHueco[];
   /** Por qué todavía no se puede guardar. Vacío = se puede. */
   motivos: string[];
 }
@@ -232,5 +271,7 @@ export function queSeGuarda(
   else if (!principal) motivos.push("Elige cuál es la serie principal: es lo que va al peldaño.");
   if (!dondeVa.zona) motivos.push("Falta la zona.");
   if (!dondeVa.objetivo) motivos.push("Falta el objetivo.");
-  return { principal: principal || null, calentamiento, vuelta, sinGuardar, motivos };
+  const trozoPrincipal = t.principal !== null ? t.trozos[t.principal] : undefined;
+  const suaves = principal ? suavesDeLaSerie(trozoPrincipal?.bloques) : [];
+  return { principal: principal || null, calentamiento, vuelta, sinGuardar, suaves, motivos };
 }

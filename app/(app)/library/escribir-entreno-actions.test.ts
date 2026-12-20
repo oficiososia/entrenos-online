@@ -20,13 +20,16 @@ vi.mock("@/lib/auth", () => ({ requireCoach: vi.fn(async () => ({ id: "coach-1" 
  * Lo demás contesta vacío.
  */
 const CAMBIO = "c0000000-0000-4000-8000-000000000001";
-const base = { reclamados: new Set<string>(), borradas: [] as string[] };
+const base = { reclamados: new Set<string>(), borradas: [] as string[], apuntados: [] as Record<string, unknown>[], orden: [] as string[] };
 function consulta(tabla: string) {
   const f: Record<string, unknown> = {};
   let op = "select";
   let valor: Record<string, unknown> = {};
   const resolver = () => {
-    if (tabla === "ultimos_cambios" && op === "insert") return { data: { id: CAMBIO }, error: null };
+    if (tabla === "ultimos_cambios" && op === "insert") {
+      base.apuntados.push(valor);
+      return { data: { id: CAMBIO }, error: null };
+    }
     if (tabla === "ultimos_cambios" && op === "update") {
       const id = f.id as string;
       if (valor.deshecho_at == null) {
@@ -37,7 +40,11 @@ function consulta(tabla: string) {
       base.reclamados.add(id);
       return { data: [{ id }], error: null };
     }
-    if (tabla === "workout_sessions" && op === "delete") base.borradas.push(f.id as string);
+    if (tabla === "workout_sessions" && op === "delete") {
+      base.borradas.push(f.id as string);
+      base.orden.push(`borrar ${String(f.id)}`);
+    }
+    if (tabla === "workout_blocks" && op === "select") return { data: { id: f.id }, error: null };
     return { data: null, error: null };
   };
   const api: Record<string, unknown> = {
@@ -55,7 +62,17 @@ function consulta(tabla: string) {
 }
 vi.mock("@/lib/supabase/server", () => ({ createClient: vi.fn(async () => ({ from: (t: string) => consulta(t) })) }));
 vi.mock("@/lib/ai/voice-workout-split", () => ({ splitDictatedWorkout: vi.fn() }));
-vi.mock("@/app/(app)/library/warmup-save-actions", () => ({ saveWarmupsToLibrary: vi.fn() }));
+const saveWarmupsToLibrary = vi.fn();
+vi.mock("@/app/(app)/library/warmup-save-actions", () => ({
+  saveWarmupsToLibrary: (...a: unknown[]) => saveWarmupsToLibrary(...a),
+}));
+const leerEnlacesDeSuaves = vi.fn();
+const colgarSuaves = vi.fn();
+vi.mock("@/lib/library/piezas/suaves-del-peldano", async (original) => ({
+  ...(await original<typeof import("@/lib/library/piezas/suaves-del-peldano")>()),
+  leerEnlacesDeSuaves: (...a: unknown[]) => leerEnlacesDeSuaves(...a),
+  colgarSuaves: (...a: unknown[]) => colgarSuaves(...a),
+}));
 const updateBlockWarmupCooldown = vi.fn();
 vi.mock("@/app/(app)/library/blocks/[blockId]/actions", () => ({
   updateBlockWarmupCooldown: (...a: unknown[]) => updateBlockWarmupCooldown(...a),
@@ -110,11 +127,21 @@ beforeEach(() => {
   leerCeldaDerivable.mockResolvedValue({ ok: true, data: celdaFija("carrera", "Z3", "desarrollo_activar") });
   escribirSemillaDelPlan.mockResolvedValue({ ok: true, data: ESCRITO });
   peldanoNuevoEnUso.mockResolvedValue({ ok: true });
-  deshacerPeldanoCore.mockResolvedValue({ ok: true });
   updateBlockWarmupCooldown.mockResolvedValue({ ok: true });
-  usosDeLaPieza.mockResolvedValue({ ok: true, asignaciones: 0, bloques: 0 });
+  usosDeLaPieza.mockResolvedValue({ ok: true, asignaciones: 0, bloques: 0, peldanos: 0, total: 0 });
+  leerEnlacesDeSuaves.mockResolvedValue({ ok: true, disponible: false });
+  colgarSuaves.mockImplementation(async (_s: unknown, id: number) => {
+    base.orden.push(`colgar ${id}`);
+    return { ok: true };
+  });
+  deshacerPeldanoCore.mockImplementation(async () => {
+    base.orden.push("peldaño");
+    return { ok: true };
+  });
   base.reclamados.clear();
   base.borradas.length = 0;
+  base.apuntados.length = 0;
+  base.orden.length = 0;
 });
 
 describe("escribirEntreno — una derivada tal cual va a ESTE nivel si cabe", () => {
@@ -208,7 +235,7 @@ const conPieza = (extra: Partial<TokenDeshacer["piezas"][number]> = {}): TokenDe
 
 describe("deshacer «Meter un entreno» — la pieza creada puede ser ya compartida", () => {
   it("si otro nivel o una sesión ya la usa, solo se descuelga: NO se borra", async () => {
-    usosDeLaPieza.mockResolvedValue({ ok: true, asignaciones: 1, bloques: 1 });
+    usosDeLaPieza.mockResolvedValue({ ok: true, asignaciones: 1, bloques: 1, peldanos: 0, total: 2 });
     const d = await deshacerEscribirEntreno(conPieza());
     expect(d.ok).toBe(true);
     expect(usosDeLaPieza).toHaveBeenCalledWith(expect.anything(), PIEZA, { exceptoBloque: 7 });
@@ -282,5 +309,161 @@ describe("el lote: si uno falla y el rollback no puede con alguno, se DICE", () 
       { ...N2, destino: "nuevo", texto: "8x500Z3", origen: "escrito" },
     ]);
     expect(!r.ok && r.error).toBe("El 2.º no se ha guardado: Se rompió. No ha quedado nada del lote.");
+  });
+});
+
+/* ── 21-dic, encargo (d): M14, M15, M16 y el orden del deshacer ───────────── */
+
+describe("M14: el sitio de «Últimos cambios» es la celda sin el nivel", () => {
+  it("guardar en N2 apunta la misma clave que «Bajar a otros niveles», y enseña el nivel", async () => {
+    const { dondeEnLaBiblioteca } = await import("@/lib/library/ultimos-cambios");
+    const r = await escribirEntreno({ ...N2, destino: "nuevo", texto: "10x500Z3", origen: "escrito" });
+    expect(r.ok).toBe(true);
+    const apuntado = base.apuntados[0]!;
+    // La de «Bajar» (`generar-diez-niveles-actions.ts`) es `dondeEnLaBiblioteca(coord)` sin nivel.
+    const deBajar = dondeEnLaBiblioteca({ discipline_code: "carrera", zone_code: "Z3", objective_code: "desarrollo_activar" });
+    expect(apuntado.donde).toBe(deBajar);
+    expect(apuntado.que).toMatch(/· N2 como #4$/);
+  });
+});
+
+describe("Mj: deshacer va primero al peldaño y luego a las piezas", () => {
+  it("el peldaño se devuelve ANTES de quitar la pieza", async () => {
+    expect((await deshacerEscribirEntreno(conPieza())).ok).toBe(true);
+    expect(base.orden).toEqual(["peldaño", `borrar ${PIEZA}`]);
+  });
+
+  it("si el peldaño no se deja (p. ej. otro guardado encima, M15), no se toca ninguna pieza", async () => {
+    deshacerPeldanoCore.mockResolvedValueOnce({ ok: false, error: "Después de este guardado hay otro" });
+    const d = await deshacerEscribirEntreno(conPieza(), CAMBIO);
+    expect(d.ok).toBe(false);
+    expect(base.borradas).toEqual([]);
+    expect(updateBlockWarmupCooldown).not.toHaveBeenCalled();
+    // y la fila se suelta: se puede reintentar.
+    expect(base.reclamados.has(CAMBIO)).toBe(false);
+  });
+
+  it("si una pieza falla DESPUÉS, la casilla queda deshecha y se dice (no se calla ni se reintenta)", async () => {
+    updateBlockWarmupCooldown.mockResolvedValue({ ok: false, error: "sin permiso" });
+    const d = await deshacerEscribirEntreno(conPieza(), CAMBIO);
+    expect(d.ok).toBe(true);
+    expect(d.ok && d.data.aviso).toMatch(/La casilla ha vuelto a como estaba, pero: No he podido devolver calentamiento/);
+    expect(base.reclamados.has(CAMBIO)).toBe(true);
+  });
+});
+
+const SUAVE_1 = "60000000-0000-4000-8000-000000000001";
+const SUAVE_2 = "60000000-0000-4000-8000-000000000002";
+const SUAVE_VIEJO = "60000000-0000-4000-8000-000000000009";
+const TRES = `3x100z6 C/1'45 R=200Z1 + 6x50Z6 C/1' R=150Z1 + 12X25Z6 C/30"`;
+const NADO = { discipline_code: "natacion" as const, zone_code: "Z6", objective_code: "desarrollo_activar", level_n: 10 };
+
+describe("M16: el suave entre bloques se guarda como PIEZA del peldaño", () => {
+  beforeEach(() => {
+    leerEnlacesDeSuaves.mockResolvedValue({ ok: true, disponible: true, enlaces: [] });
+    let n = 0;
+    saveWarmupsToLibrary.mockImplementation(async () => {
+      n += 1;
+      return { ok: true, data: { saved: [{ session_id: n === 1 ? SUAVE_1 : SUAVE_2, name: "x" }] } };
+    });
+    escribirSemillaDelPlan.mockResolvedValue({ ok: true, data: ESCRITO });
+  });
+
+  it("guardar: cada suave es una pieza `suave` reusada por firma, y se cuelga en su hueco", async () => {
+    const r = await escribirEntreno({
+      ...NADO,
+      destino: "nuevo",
+      texto: TRES,
+      origen: "escrito",
+      piezas: { suaves: [{ posicion: 1, texto: "200Z1" }, { posicion: 2, texto: "150Z1" }] },
+    });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(saveWarmupsToLibrary).toHaveBeenCalledTimes(2);
+    expect(saveWarmupsToLibrary.mock.calls[0]![0]).toMatchObject({
+      discipline_code: "natacion",
+      kind: "suave",
+      reusar_por_firma: true,
+      proposals: [{ text: "200Z1", series: [{ text: "200Z1" }] }],
+    });
+    expect(saveWarmupsToLibrary.mock.calls[0]![0]).not.toHaveProperty("attach_to_block_id");
+    expect(colgarSuaves).toHaveBeenCalledWith(expect.anything(), 70, [
+      { posicion: 1, session_id: SUAVE_1 },
+      { posicion: 2, session_id: SUAVE_2 },
+    ]);
+    expect(r.data.deshacer.suaves).toEqual({ antes: [], creadas: [{ session_id: SUAVE_1 }, { session_id: SUAVE_2 }] });
+  });
+
+  it("sin suaves en la petición (otras puertas) se sacan del texto con la misma regla", async () => {
+    const r = await escribirEntreno({ ...NADO, destino: "nuevo", texto: TRES, origen: "escrito" });
+    expect(r.ok).toBe(true);
+    expect(saveWarmupsToLibrary.mock.calls.map((c) => (c[0] as { proposals: Array<{ text: string }> }).proposals[0]!.text)).toEqual([
+      "200Z1",
+      "150Z1",
+    ]);
+  });
+
+  it("un suave que no está en el texto no se guarda", async () => {
+    await escribirEntreno({ ...NADO, destino: "nuevo", texto: TRES, origen: "escrito", piezas: { suaves: [{ posicion: 1, texto: "999Z1" }] } });
+    expect(saveWarmupsToLibrary).not.toHaveBeenCalled();
+    expect(colgarSuaves).not.toHaveBeenCalled();
+  });
+
+  it("sin la tabla no se toca nada (ni piezas ni huecos)", async () => {
+    leerEnlacesDeSuaves.mockResolvedValue({ ok: true, disponible: false });
+    const r = await escribirEntreno({ ...NADO, destino: "nuevo", texto: TRES, origen: "escrito" });
+    expect(r.ok && r.data.deshacer.suaves).toBeUndefined();
+    expect(saveWarmupsToLibrary).not.toHaveBeenCalled();
+  });
+
+  it("si un suave no se guarda, el entreno sí y se dice", async () => {
+    saveWarmupsToLibrary.mockResolvedValueOnce({ ok: false, error: "choca" });
+    const r = await escribirEntreno({ ...NADO, destino: "nuevo", texto: TRES, origen: "escrito" });
+    expect(r.ok).toBe(true);
+    expect(r.ok && r.data.aviso).toMatch(/el suave «200Z1» no se ha guardado como pieza: choca/);
+    expect(colgarSuaves).toHaveBeenCalledWith(expect.anything(), 70, [{ posicion: 2, session_id: SUAVE_1 }]);
+  });
+});
+
+describe("M16: deshacer descuelga los suaves y borra la pieza solo si nadie más la usa", () => {
+  const conSuaves = (antes: TokenDeshacer["escrito"]["antes"], extra: Partial<NonNullable<TokenDeshacer["suaves"]>> = {}): TokenDeshacer => ({
+    zone_code: "Z6",
+    escrito: { ...ESCRITO, antes },
+    piezas: [],
+    entero_antes: false,
+    suaves: {
+      antes: [{ posicion: 1, session_id: SUAVE_VIEJO }],
+      creadas: [{ session_id: SUAVE_1 }, { session_id: SUAVE_2, reusada: true }],
+      ...extra,
+    },
+  });
+  const FOTO = { workout_id: 70, description: "8x100Z6", structure: null, structure_status: "unparsed", source: "coach_authored", execution_notes: null };
+
+  it("el peldaño vuelve a sus huecos de antes; la creada que nadie usa se borra; la reusada, nunca", async () => {
+    const d = await deshacerEscribirEntreno(conSuaves(FOTO));
+    expect(d).toEqual({ ok: true, data: {} });
+    expect(colgarSuaves).toHaveBeenCalledWith(expect.anything(), 70, [{ posicion: 1, session_id: SUAVE_VIEJO }]);
+    expect(usosDeLaPieza).toHaveBeenCalledWith(expect.anything(), SUAVE_1);
+    expect(base.borradas).toEqual([SUAVE_1]);
+    expect(base.orden).toEqual(["peldaño", "colgar 70", `borrar ${SUAVE_1}`]);
+  });
+
+  it("si otro peldaño ya lleva la creada, solo se descuelga", async () => {
+    usosDeLaPieza.mockResolvedValue({ ok: true, asignaciones: 0, bloques: 0, peldanos: 1, total: 1 });
+    expect((await deshacerEscribirEntreno(conSuaves(FOTO))).ok).toBe(true);
+    expect(base.borradas).toEqual([]);
+  });
+
+  it("un peldaño nuevo se borra con sus huecos (cascade): no se cuelga nada, y la pieza libre se borra", async () => {
+    expect((await deshacerEscribirEntreno(conSuaves(null))).ok).toBe(true);
+    expect(colgarSuaves).not.toHaveBeenCalled();
+    expect(base.borradas).toEqual([SUAVE_1]);
+  });
+
+  it("si los huecos no se pueden devolver, no se borra ninguna pieza (sigue colgada) y se dice", async () => {
+    colgarSuaves.mockResolvedValueOnce({ ok: false, error: "No se han podido colgar los suaves del peldaño." });
+    const d = await deshacerEscribirEntreno(conSuaves(FOTO));
+    expect(d.ok && d.data.aviso).toMatch(/No se han podido colgar los suaves del peldaño/);
+    expect(base.borradas).toEqual([]);
   });
 });

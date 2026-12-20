@@ -33,9 +33,13 @@ import { deshacerGenerarDiezNiveles, deshacerNivelEnDiezAccion } from "./generar
 import { deshacerDescarte, type DescarteHecho } from "./rejilla-derivada-actions";
 import { deshacerGuardarTransicion } from "./transiciones-actions";
 
-const comoResultado = async (p: Promise<{ ok: true } | { ok: false; error: string }>): Promise<ResultadoDeDeshacer> => {
+const comoResultado = async (
+  p: Promise<{ ok: true; data?: { aviso?: string } | void } | { ok: false; error: string }>,
+): Promise<ResultadoDeDeshacer> => {
   const r = await p;
-  return r.ok ? { ok: true } : { ok: false, error: r.error };
+  if (!r.ok) return { ok: false, error: r.error };
+  const aviso = r.data ? r.data.aviso : undefined;
+  return aviso ? { ok: true, aviso } : { ok: true };
 };
 
 const REGISTRO_BIBLIOTECA: RegistroDeAmbito = {

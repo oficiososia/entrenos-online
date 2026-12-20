@@ -56,29 +56,45 @@ export async function peldanosEnUso(
   return { ok: true, data: new Set(veces.keys()), veces };
 }
 
+// `peldano_suaves` sin desplegar: 42P01 (Postgres) o PGRST205 (PostgREST).
+const SIN_TABLA = new Set(["42P01", "PGRST205"]);
+
 /**
  * Cuántas veces está en uso una pieza: sesiones de atleta que la llevan
- * (`session_id`, `override_warmup_session_id`, `override_cooldown_session_id`)
- * y niveles de la biblioteca que la tienen colgada
+ * (`session_id`, `override_warmup_session_id`, `override_cooldown_session_id`),
+ * niveles de la biblioteca que la tienen colgada
  * (`default_warmup_session_id`, `default_cooldown_session_id`), sin contar
- * `exceptoBloque` (el que se está deshaciendo). Desde las piezas compartidas
- * por firma (fase 6, 20-dic) una pieza recién creada puede estar ya en otros.
+ * `exceptoBloque` (el que se está deshaciendo), y peldaños que la llevan como
+ * suave entre bloques (`peldano_suaves`, M16; sin la tabla, cero). Desde las
+ * piezas compartidas por firma (fase 6, 20-dic) una pieza recién creada puede
+ * estar ya en otros. `total` = todo junto: con más de cero no se borra.
  */
 export async function usosDeLaPieza(
   supabase: Db,
   sessionId: string,
   opts: { exceptoBloque?: number } = {},
-): Promise<{ ok: true; asignaciones: number; bloques: number } | { ok: false; error: string }> {
+): Promise<
+  { ok: true; asignaciones: number; bloques: number; peldanos: number; total: number } | { ok: false; error: string }
+> {
   // Va dentro de un filtro `or(...)`: solo un uuid, nunca texto libre.
   if (!UUID.test(sessionId)) return { ok: false, error: "Pieza no válida." };
   const enAsignacion = `session_id.eq.${sessionId},override_warmup_session_id.eq.${sessionId},override_cooldown_session_id.eq.${sessionId}`;
   const enBloque = `default_warmup_session_id.eq.${sessionId},default_cooldown_session_id.eq.${sessionId}`;
   let bloques = supabase.from("workout_blocks").select("id").or(enBloque);
   if (opts.exceptoBloque != null) bloques = bloques.neq("id", opts.exceptoBloque);
-  const [a, b] = await Promise.all([
+  // `peldano_suaves` aún no está en `database.types.ts`.
+  const sinTipos = supabase as unknown as SupabaseClient;
+  const [a, b, p] = await Promise.all([
     supabase.from("workout_assignments").select("id").or(enAsignacion).limit(1000),
     bloques.limit(1000),
+    sinTipos.from("peldano_suaves").select("workout_id").eq("session_id", sessionId).limit(1000),
   ]);
-  if (a.error || b.error) return { ok: false, error: "No se ha podido comprobar si la pieza está en uso. La consulta falló." };
-  return { ok: true, asignaciones: (a.data ?? []).length, bloques: (b.data ?? []).length };
+  const pError = p.error && !SIN_TABLA.has(p.error.code ?? "") ? p.error : null;
+  if (a.error || b.error || pError) {
+    return { ok: false, error: "No se ha podido comprobar si la pieza está en uso. La consulta falló." };
+  }
+  const asignaciones = (a.data ?? []).length;
+  const nBloques = (b.data ?? []).length;
+  const peldanos = p.error ? 0 : (p.data ?? []).length;
+  return { ok: true, asignaciones, bloques: nBloques, peldanos, total: asignaciones + nBloques + peldanos };
 }

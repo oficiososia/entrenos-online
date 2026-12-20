@@ -124,6 +124,23 @@ describe("generarParaDiezNiveles — escribir (P8)", () => {
     expect(filas.find((f) => f.nivel === 7)!.description).toBe(corregido);
     expect(filas.find((f) => f.nivel === 7)!.source).toBe("coach_authored");
     expect(filas.find((f) => f.nivel === 9)!.source).toBe("machine_generated");
+    // Lo marcado que no se baja se DICE (Mj, 21-dic): N10 es el suyo.
+    expect(r.ok && r.data.no_bajados).toEqual([{ nivel: 10, motivo: "es el nivel del que sale" }]);
+  });
+
+  it("un nivel marcado con candado no se baja y se dice por qué (Mj, 21-dic)", async () => {
+    await db.query(`update public.workout_blocks set level_locked = true where id = $1`, [bloqueDe(HABILIDAD, 8)]);
+    const previa = await generarParaDiezNiveles(semilla, { supabase: cliente(db), userId: COACH, modo: "vista_previa" });
+    if (!previa.ok) throw new Error(previa.error);
+    expect(previa.data.niveles.find((n) => n.nivel === 8)!.accion).toBe("bloqueado");
+    const r = await generarParaDiezNiveles(semilla, {
+      supabase: cliente(db),
+      userId: COACH,
+      modo: "escribir",
+      seleccion: { niveles: [9, 8] },
+    });
+    if (!r.ok) throw new Error(r.error);
+    expect(r.data.no_bajados).toEqual([{ nivel: 8, motivo: "tiene candado" }]);
   });
 
   it("liga a la familia SOLO los niveles sin familia, sin tocar su canónico; y «Deshacer» lo deja todo como estaba", async () => {

@@ -102,6 +102,14 @@ export function BajarAOtrosNiveles({
             }
           : undefined,
       });
+      // Lo que él marcó y no se ha bajado, con su porqué: no se calla (Mj).
+      const no = r.data.no_bajados ?? [];
+      if (no.length > 0) {
+        toast.warning(
+          `No se ha${no.length === 1 ? "" : "n"} bajado ${no.map((x) => `N${x.nivel} (${x.motivo})`).join(", ")}.`,
+          { duration: 12_000 },
+        );
+      }
       onCambio();
       onCerrar();
     });

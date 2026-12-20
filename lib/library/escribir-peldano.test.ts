@@ -15,6 +15,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  HAY_OTRO_GUARDADO_ENCIMA,
   SIN_PERMISO_NIVEL_COMPARTIDO,
   deshacerPeldanoCore,
   escribirPeldanoCore,
@@ -195,6 +196,52 @@ describe("escribirPeldanoCore", () => {
     const tres = tablas.workouts!.find((w) => w.variation_index === 3)!;
     expect(tres.description).toBe("12x100Z4");
     expect(tres.source).toBe("coach_imported");
+  });
+
+  it("M15: deshacer en desorden se niega y no resucita nada; en orden, deshace los dos", async () => {
+    const { client, tablas } = conTresPeldanos();
+    const espera = () => new Promise((r) => setTimeout(r, 5));
+    const tres = () => tablas.workouts!.find((w) => w.variation_index === 3)!;
+    const a = await escribirPeldanoCore(client, "u", COORD, 3, "9x100Z4", "coach_authored");
+    if (!a.ok) throw new Error(a.error);
+    await espera();
+    const b = await escribirPeldanoCore(client, "u", COORD, 3, "11x100Z4", "coach_authored");
+    if (!b.ok) throw new Error(b.error);
+    expect(a.data.escrito_en).toBeTruthy();
+    expect(b.data.escrito_en).not.toBe(a.data.escrito_en);
+
+    // A tiene a B encima: se niega SIN tocar la casilla.
+    expect(await deshacerPeldanoCore(client, a.data, "Z4")).toEqual({ ok: false, error: HAY_OTRO_GUARDADO_ENCIMA });
+    expect(tres().description).toBe("11x100Z4");
+
+    // B primero: vuelve A, con su marca; y entonces A sí se deshace.
+    expect((await deshacerPeldanoCore(client, b.data, "Z4")).ok).toBe(true);
+    expect(tres().description).toBe("9x100Z4");
+    expect((await deshacerPeldanoCore(client, a.data, "Z4")).ok).toBe(true);
+    expect(tres().description).toBe("12x100Z4");
+    // Y deshacer B otra vez ya no resucita nada: B no es lo que hay.
+    expect(await deshacerPeldanoCore(client, b.data, "Z4")).toEqual({ ok: false, error: HAY_OTRO_GUARDADO_ENCIMA });
+    expect(tres().description).toBe("12x100Z4");
+  });
+
+  it("M15: un peldaño NUEVO con otro guardado encima no se borra al deshacerlo", async () => {
+    const { client, tablas } = conTresPeldanos();
+    const a = await escribirPeldanoCore(client, "u", COORD, "nuevo", "10x100Z4", "coach_authored");
+    if (!a.ok) throw new Error(a.error);
+    await new Promise((r) => setTimeout(r, 5));
+    const b = await escribirPeldanoCore(client, "u", COORD, 4, "11x100Z4", "coach_authored");
+    if (!b.ok) throw new Error(b.error);
+    expect(await deshacerPeldanoCore(client, a.data, "Z4")).toEqual({ ok: false, error: HAY_OTRO_GUARDADO_ENCIMA });
+    expect(tablas.workouts!.find((w) => w.variation_index === 4)!.description).toBe("11x100Z4");
+  });
+
+  it("un aviso de antes del 21-dic (sin marca) se deshace como siempre", async () => {
+    const { client, tablas } = conTresPeldanos();
+    const r = await escribirPeldanoCore(client, "u", COORD, 3, "9x100Z4", "coach_authored");
+    if (!r.ok) throw new Error(r.error);
+    const { escrito_en: _sinMarca, ...viejo } = r.data;
+    expect((await deshacerPeldanoCore(client, viejo, "Z4")).ok).toBe(true);
+    expect(tablas.workouts!.find((w) => w.variation_index === 3)!.description).toBe("12x100Z4");
   });
 
   it("deshacer un peldaño nuevo lo borra; si el bloque lo creó la escritura, también el bloque", async () => {

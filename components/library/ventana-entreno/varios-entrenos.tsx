@@ -105,6 +105,7 @@ export function VariosEntrenos({
           onClick: () => {
             void deshacerEscribirVarios(token, cambioId).then((d) => {
               if (!d.ok) toast.error(d.error);
+              else if (d.data.aviso) toast.warning(d.data.aviso, { duration: 12_000 });
               else toast.success("Deshecho: el lote entero.");
               onGuardado();
             });

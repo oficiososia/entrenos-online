@@ -240,6 +240,7 @@ const fotoSchema = z.object({
   structure_status: z.string().nullable(),
   source: z.string().nullable(),
   execution_notes: z.string().nullable(),
+  metrics_computed_at: z.string().nullish(),
 });
 
 /** Un `PeldanoEscrito` tal como sale de `escribirPeldanoCore` (mismo esquema que «Escribir un entreno»). */
@@ -256,6 +257,7 @@ export const peldanoEscritoSchema = z.object({
       target_volume_meters: z.number().nullable(),
     })
     .nullable(),
+  escrito_en: z.string().nullish(),
 });
 
 export const sustitucionSchema = z.object({

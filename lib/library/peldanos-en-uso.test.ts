@@ -22,6 +22,7 @@ function doble(respuestas: Record<string, unknown[]>) {
           neq: (c: string, v: unknown) => (filtros.push(`${c}<>${String(v)}`), api),
           in: (c: string, v: unknown[]) => (filtros.push(`${c} in ${v.join(",")}`), api),
           is: (c: string, v: unknown) => (filtros.push(`${c} is ${String(v)}`), api),
+          eq: (c: string, v: unknown) => (filtros.push(`${c}=${String(v)}`), api),
           limit: () => api,
           then: (ok: (v: unknown) => unknown) => Promise.resolve({ data: respuestas[tabla] ?? [], error: null }).then(ok),
         };
@@ -33,13 +34,25 @@ function doble(respuestas: Record<string, unknown[]>) {
 
 describe("usosDeLaPieza", () => {
   it("mira las tres columnas de las sesiones y las dos de los niveles, sin contar el bloque que se deshace", async () => {
-    const { client, vistas } = doble({ workout_assignments: [{ id: "a" }, { id: "b" }], workout_blocks: [{ id: 9 }] });
-    expect(await usosDeLaPieza(client, PIEZA, { exceptoBloque: 7 })).toEqual({ ok: true, asignaciones: 2, bloques: 1 });
+    const { client, vistas } = doble({
+      workout_assignments: [{ id: "a" }, { id: "b" }],
+      workout_blocks: [{ id: 9 }],
+      peldano_suaves: [{ workout_id: 70 }],
+    });
+    expect(await usosDeLaPieza(client, PIEZA, { exceptoBloque: 7 })).toEqual({
+      ok: true,
+      asignaciones: 2,
+      bloques: 1,
+      peldanos: 1,
+      total: 4,
+    });
     const de = (t: string) => vistas.find((v) => v.tabla === t)!.filtros;
     expect(de("workout_assignments")).toEqual([
       `or(session_id.eq.${PIEZA},override_warmup_session_id.eq.${PIEZA},override_cooldown_session_id.eq.${PIEZA})`,
     ]);
     expect(de("workout_blocks")).toEqual([`or(default_warmup_session_id.eq.${PIEZA},default_cooldown_session_id.eq.${PIEZA})`, "id<>7"]);
+    // M16: un suave entre bloques que lleva otro peldaño también es un uso.
+    expect(de("peldano_suaves")).toEqual([`session_id=${PIEZA}`]);
   });
 
   it("un id que no es uuid no llega al filtro", async () => {
