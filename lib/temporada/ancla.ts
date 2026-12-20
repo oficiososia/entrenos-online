@@ -129,6 +129,9 @@ export interface PlanDeMover extends PropuestaDeMover {
  *     (`propuestaDeMover`); las pasadas y las protegidas se quedan.
  *   · Hacia atrás, las que caerían antes de hoy: si están vacías se quitan; si
  *     tienen sesiones, es un choque (nunca se borra una sesión).
+ *   · Hacia atrás, la que cae en la semana EN CURSO: si alguna de sus sesiones
+ *     caería en un día ya pasado (antes de `hoy`), es un choque: una sesión
+ *     planificada nunca se pone en el pasado (`fechasDeSesiones`).
  *   · Cada bloque conserva su forma: su inicio y su fin se corren lo mismo que
  *     su primera y su última semana. Si el bloque se estira (parte se queda y
  *     parte se mueve) se le crean semanas vacías en el hueco: el bloque que
@@ -143,6 +146,12 @@ export function planDeMover(args: {
   protegidas: ReadonlySet<string>;
   /** Semanas con alguna sesión (para saber si una que no cabe se puede quitar). */
   conSesiones: ReadonlySet<string>;
+  /**
+   * Las fechas de las sesiones planificadas de las semanas que se mueven (al
+   * menos de las que caen en la semana en curso): ninguna puede quedar antes
+   * de hoy. Sin ellas no se comprueba (lo vuelve a mirar la escritura).
+   */
+  fechasDeSesiones?: ReadonlyMap<string, readonly string[]>;
   plan: { inicio: string; fin: string };
   hoy: string;
 }): PlanDeMover {
@@ -156,6 +165,10 @@ export function planDeMover(args: {
   for (const s of base.alPasado) {
     if (args.conSesiones.has(s.id)) choques.push(`La semana del ${formatShortDate(s.lunes)} tiene sesiones y quedaría antes de hoy.`);
     else quitadas.push(s);
+  }
+  for (const m of base.mover) {
+    const alPasadoHoy = (args.fechasDeSesiones?.get(m.id) ?? []).some((d) => sumarDias(d, 7 * N) < args.hoy);
+    if (alPasadoHoy) choques.push(`La semana del ${formatShortDate(m.de)} tiene sesiones que quedarían en días ya pasados.`);
   }
   const quitadasIds = new Set(quitadas.map((s) => s.id));
   const destino = new Map(base.mover.map((m) => [m.id, m.a] as const));

@@ -15,7 +15,8 @@ import { z } from "zod";
 
 import { requireCoach } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
-import { apuntarCambio, marcarDeshechoPorToken } from "@/lib/ultimos-cambios/queries";
+import { apuntarCambio, deshacerUnaVez } from "@/lib/ultimos-cambios/queries";
+import { noSeDeshaceEnUso, usosDeLaPieza } from "@/lib/library/peldanos-en-uso";
 import { TIPO_GUARDAR_TRANSICION } from "@/lib/library/ultimos-cambios";
 import {
   FALTA_MIGRACION_TRANSICIONES,
@@ -43,7 +44,12 @@ const transicionSchema = z.object({
   vuelta: tramo.nullable(),
 });
 
-export type TransicionGuardada = { session_id: string; nombre: string };
+export type TransicionGuardada = {
+  session_id: string;
+  nombre: string;
+  /** Su fila en «Últimos cambios» (`null` sin historial): el «Deshacer» del toast la reclama. */
+  cambio_id: string | null;
+};
 type Resultado<T = void> = { ok: true; data: T } | { ok: false; error: string };
 
 export async function guardarTransicion(input: z.input<typeof transicionSchema>): Promise<Resultado<TransicionGuardada>> {
@@ -98,7 +104,7 @@ export async function guardarTransicion(input: z.input<typeof transicionSchema>)
   }
 
   const token = { session_id: sesion.id };
-  await apuntarCambio(supabase, {
+  const cambio_id = await apuntarCambio(supabase, {
     ambito: "biblioteca",
     tipo: TIPO_GUARDAR_TRANSICION,
     que: `Guardada la transición «${nombre}»`,
@@ -107,20 +113,34 @@ export async function guardarTransicion(input: z.input<typeof transicionSchema>)
   });
   updateTag(`library:blocks:${user.id}`);
   revalidatePath("/library", "layout");
-  return { ok: true, data: { session_id: sesion.id, nombre } };
+  return { ok: true, data: { session_id: sesion.id, nombre, cambio_id } };
 }
 
 const deshacerSchema = z.object({ session_id: z.string().uuid() });
 
-/** Quita la transición recién guardada (sus tramos caen con ella). */
-export async function deshacerGuardarTransicion(token: unknown): Promise<Resultado> {
+/**
+ * Quita la transición recién guardada (sus tramos caen con ella). Si ya está
+ * en el plan de algún atleta (o colgada de un nivel), NO se borra: el plan se
+ * quedaría con el hueco vacío (ON DELETE SET NULL). Con `cambioId`, una vez.
+ */
+export async function deshacerGuardarTransicion(token: unknown, cambioId?: string | null): Promise<Resultado> {
   const user = await requireCoach();
   const t = deshacerSchema.safeParse(token);
-  if (!t.success) return { ok: false, error: "No se puede deshacer: falta lo que había antes." };
+  const c = z.string().uuid().nullish().safeParse(cambioId);
+  if (!t.success || !c.success) return { ok: false, error: "No se puede deshacer: falta lo que había antes." };
   const supabase = await createClient();
-  const { error } = await supabase.from("workout_sessions").delete().eq("id", t.data.session_id).eq("owner_user_id", user.id);
-  if (error) return { ok: false, error: "No se ha podido quitar la transición." };
-  await marcarDeshechoPorToken(supabase, TIPO_GUARDAR_TRANSICION, token);
+  const r = await deshacerUnaVez(supabase, user.id, c.data, async (): Promise<Resultado> => {
+    const usos = await usosDeLaPieza(supabase, t.data.session_id);
+    if (!usos.ok) return { ok: false, error: usos.error };
+    if (usos.asignaciones > 0) return { ok: false, error: noSeDeshaceEnUso(usos.asignaciones) };
+    if (usos.bloques > 0) {
+      return { ok: false, error: `Está colgada de ${usos.bloques} nivel${usos.bloques === 1 ? "" : "es"} de la biblioteca: no lo deshago.` };
+    }
+    const { error } = await supabase.from("workout_sessions").delete().eq("id", t.data.session_id).eq("owner_user_id", user.id);
+    if (error) return { ok: false, error: "No se ha podido quitar la transición." };
+    return { ok: true, data: undefined };
+  });
+  if (!r.ok) return { ok: false, error: r.error };
   updateTag(`library:blocks:${user.id}`);
   revalidatePath("/library", "layout");
   return { ok: true, data: undefined };

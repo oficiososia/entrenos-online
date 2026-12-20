@@ -122,7 +122,12 @@ const proposalSchema = z.object({
 const saveWarmupsSchema = z.object({
   /** OBLIGATORIA y sin default: ver la cabecera del módulo. */
   discipline_code: z.enum(DISCIPLINE_CODES),
-  kind: z.enum(["warmup", "cooldown"]),
+  /**
+   * `suave`: el suave ENTRE bloques de una serie (M16, 21-dic). Se guarda como
+   * las otras piezas, con su firma, pero no se cuelga del nivel: lo cuelga del
+   * peldaño `peldano_suaves` (`lib/library/piezas/suaves-del-peldano.ts`).
+   */
+  kind: z.enum(["warmup", "cooldown", "suave"]),
   /**
    * Bloque de catálogo al que asociar la pieza elegida. Puede venir como
    * `workout_blocks.id` (numérico) — es lo que resuelve la action a partir del
@@ -192,6 +197,13 @@ export async function saveWarmupsToLibrary(
   }
   const { discipline_code, kind, proposals, attach_to_block_id, attach_index, reusar_por_firma } =
     parsed.data;
+  if (kind === "suave" && attach_to_block_id != null) {
+    return { ok: false, error: "Un suave entre bloques no se cuelga del nivel: va en su peldaño." };
+  }
+  // La parte del suave: `session_segments.segment_kind` no tiene «suave» (su
+  // CHECK de 2026-05: warmup, main, cooldown, transition, free) y no se toca
+  // en producción por esto; el tipo de la pieza ya lo dice `piece_kind`.
+  const segmentKind = kind === "suave" ? "free" : kind;
 
   // La unidad sale de la doctrina, no de un `if` local: es la MISMA función que
   // usan el resolutor, el selector y los proponedores para decidir si una pieza
@@ -302,6 +314,15 @@ export async function saveWarmupsToLibrary(
         if (s.reusada) continue;
         await supabase.from("workout_sessions").delete().eq("id", s.session_id);
       }
+      // 23505 = la firma ya está (índice `workout_sessions_firma_por_dueno`).
+      // Sin la migración 20261221100000 el índice no lleva la disciplina: la
+      // misma forma ya guardada en OTRO deporte choca aunque aquí no se reuse.
+      if (sessionErr?.code === "23505" && conFirma) {
+        return {
+          ok: false,
+          error: `«${p.name}» tiene la misma forma que una pieza que ya tienes en otro deporte, y la base aún no las distingue por deporte (falta aplicar la migración 20261221100000_piezas_firma_por_disciplina.sql). No se ha guardado.`,
+        };
+      }
       return { ok: false, error: "No se ha podido guardar la pieza en la biblioteca." };
     }
 
@@ -322,7 +343,7 @@ export async function saveWarmupsToLibrary(
       partes.map((s, i) => ({
         session_id: sessionRow.id,
         position: i + 1,
-        segment_kind: kind,
+        segment_kind: segmentKind,
         workout_id: null,
         custom_description: s.text,
         // LA CANTIDAD VA A LA COLUMNA DE SU MEDIDA. La otra queda NULL: una
@@ -340,7 +361,8 @@ export async function saveWarmupsToLibrary(
         // solo se usa cuando no viene ninguno, que es el caso de la pieza de
         // una parte: una pieza de una sola parte es preparación por definición,
         // no hay activación separada que proteger.
-        swim_role: esNatacion
+        // Un suave entre bloques no es ni calentamiento ni vuelta: sin papel.
+        swim_role: esNatacion && kind !== "suave"
           ? (s.swim_role ?? (kind === "warmup" ? "warmup" : "cooldown"))
           : (s.swim_role ?? null),
       })),

@@ -12,6 +12,7 @@ import { revalidatePath } from "next/cache"
 
 import { createClient } from "@/lib/supabase/server"
 import { requireCoach } from "@/lib/auth"
+import { apuntarCambioAMano } from "@/lib/temporada/ultimos-cambios-queries"
 import {
   createAndAssignSessionSchema,
   createSessionSchema,
@@ -170,6 +171,8 @@ export async function createAndAssignSession(
   }
 
   const supabase = await createClient()
+  // «Últimos cambios» (M5): crear la sesión en el calendario es un cambio a mano.
+  await apuntarCambioAMano(supabase, { microcycleId: data.microcycle_id })
   const { data: assignment, error: assignErr } = await supabase
     .from("workout_assignments")
     .insert({

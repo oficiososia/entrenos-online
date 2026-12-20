@@ -13,7 +13,7 @@ import { z } from "zod";
 
 import { requireCoach } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
-import { todayIso } from "@/lib/periodization/utils";
+import { hoyEnMadrid } from "@/lib/periodization/utils";
 import {
   anclarLaTemporada,
   dejarLosBloquesDondeEstan,
@@ -64,7 +64,7 @@ export async function moverBloquesAction(planId: string, semanas: number): Promi
   const n = z.number().int().min(-52).max(52).safeParse(semanas);
   if (!n.success || n.data === 0) return { ok: false, error: "Semanas no válidas." };
   const supabase = await createClient();
-  const r = await moverLosBloques(supabase, { planId: p.data, coachId: user.id, hoy: todayIso(), semanasEsperadas: n.data });
+  const r = await moverLosBloques(supabase, { planId: p.data, coachId: user.id, hoy: hoyEnMadrid(), semanasEsperadas: n.data });
   if (r.ok) revalidar();
   return r;
 }

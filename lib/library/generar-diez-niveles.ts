@@ -82,7 +82,12 @@ import { esDelEntrenador, type WorkoutSource } from "@/lib/library/version-linea
 import { TOPE_ESPINA } from "@/lib/library/tope-espina";
 import { contextoDeCelda, type OpcionesDeDerivacion } from "@/lib/library/derivar-nivel";
 import { leerCeldaDerivable, type CeldaDeBase, type CoordenadaDeCelda } from "@/lib/library/derivar/celda-queries";
-import { planearDiezNiveles, type NivelPlaneado, type Ocupacion } from "@/lib/library/derivar/diez-niveles";
+import {
+  planearDiezNiveles,
+  type AccionDeNivel,
+  type NivelPlaneado,
+  type Ocupacion,
+} from "@/lib/library/derivar/diez-niveles";
 import {
   FALTA_MIGRACION_SEGUNDO_BLOQUE,
   bloqueNDe,
@@ -146,7 +151,24 @@ export interface DiezNiveles {
   niveles: NivelGenerado[];
   /** Solo en `escribir`. */
   deshacer?: DeshacerDiezNiveles;
+  /**
+   * Solo en `escribir` con selección: los niveles que él MARCÓ y no se han
+   * bajado, con su porqué. Antes se callaban (Mj, 21-dic).
+   */
+  no_bajados?: Array<{ nivel: number; motivo: string }>;
 }
+
+/** Por qué un nivel marcado no se baja, en su voz. */
+const MOTIVO_NO_SE_BAJA: Record<AccionDeNivel, string> = {
+  semilla: "es el nivel del que sale",
+  escribir: "no hay derivada que escribir",
+  sustituir: "hay uno de la IA en su sitio",
+  suyo: "ya tiene un peldaño tuyo en ese sitio",
+  bloqueado: "tiene candado",
+  ocupado_maquina: "hay uno de la IA en su sitio y no se pisa",
+  sin_derivada: "ninguna derivada cabe en ese nivel",
+};
+
 
 export type ResultadoDiezNiveles =
   | { ok: true; data: DiezNiveles }
@@ -303,9 +325,19 @@ export async function generarParaDiezNiveles(
   };
 
   const sel = opciones.seleccion;
+  const noBajados: Array<{ nivel: number; motivo: string }> = [];
   for (const n of plan) {
-    if (n.accion !== "escribir" || !n.texto) continue;
-    if (sel && (!sel.niveles.includes(n.nivel) || n.nivel >= s.semilla.nivel)) continue;
+    const marcado = Boolean(sel?.niveles.includes(n.nivel));
+    if (n.accion !== "escribir" || !n.texto) {
+      // Un nivel que él marcó y no se baja se DICE (Mj): no se calla.
+      if (marcado) noBajados.push({ nivel: n.nivel, motivo: MOTIVO_NO_SE_BAJA[n.accion] });
+      continue;
+    }
+    if (sel && !marcado) continue;
+    if (sel && n.nivel >= s.semilla.nivel) {
+      noBajados.push({ nivel: n.nivel, motivo: "no está por debajo del suyo" });
+      continue;
+    }
     const corregido = sel?.textos?.[n.nivel]?.trim();
     const texto = corregido || n.texto;
     const r = await escribirPeldanoCore(
@@ -322,6 +354,7 @@ export async function generarParaDiezNiveles(
     // niega) y la cadena sigue con los demás niveles.
     if (!r.ok && r.duplicado) {
       n.duplicado = r.duplicado;
+      if (marcado) noBajados.push({ nivel: n.nivel, motivo: `ya es el #${r.duplicado.variation_index} de ese nivel` });
       continue;
     }
     if (!r.ok) return fallar(`N${n.nivel}: ${r.error}`);
@@ -359,7 +392,7 @@ export async function generarParaDiezNiveles(
     }
   }
 
-  return { ok: true, data: { ...base, deshacer } };
+  return { ok: true, data: { ...base, deshacer, ...(noBajados.length > 0 ? { no_bajados: noBajados } : {}) } };
 }
 
 /** Deshace lo que escribió `generarParaDiezNiveles`: desliga la familia y devuelve cada peldaño, en orden inverso. */

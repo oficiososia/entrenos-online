@@ -67,6 +67,35 @@ describe("relojDelPlan (con sesión)", () => {
     expect(await relojDelPlan(p, { hoy: HOY, semanas: 2 })).toEqual({ ok: false, message: "403" });
   });
 
+  it("una sesión que no se pudo componer corta el «hasta»: no dice que está en el reloj", async () => {
+    // Todo lo compuesto ya está allí, pero la del 22 dic no se pudo componer.
+    const p = puertosDelPlan({
+      componer: vi.fn(async () => ({
+        ok: true as const,
+        events: [ev("a", "2026-12-21"), ev("c", "2026-12-30")],
+        fallidas: 1,
+        diasFallidos: ["2026-12-22"],
+      })),
+      leer: vi.fn(async () => ({
+        ok: true as const,
+        eventos: [
+          { external_id: "a", name: "Rodaje", description: "Z2" },
+          { external_id: "c", name: "Rodaje", description: "Z2" },
+        ],
+      })),
+    });
+    const r = await relojDelPlan(p, { hoy: HOY, semanas: 2 });
+    expect(r).toMatchObject({ ok: true, frase: "En el reloj hasta el 21 dic", porEnviar: 0, fallidas: 1 });
+  });
+
+  it("una de hoy que no se pudo componer: «Sin enviar»", async () => {
+    const p = puertosDelPlan({
+      componer: vi.fn(async () => ({ ok: true as const, events: [], fallidas: 1, diasFallidos: [HOY] })),
+    });
+    const r = await relojDelPlan(p, { hoy: HOY, semanas: 2 });
+    expect(r).toMatchObject({ ok: true, frase: "Sin enviar", fallidas: 1 });
+  });
+
   it("sin sesiones en el horizonte no pregunta a intervals.icu", async () => {
     const p = puertosDelPlan({ componer: vi.fn(async () => ({ ok: true as const, events: [], fallidas: 0 })) });
     const r = await relojDelPlan(p, { hoy: HOY, semanas: 2 });

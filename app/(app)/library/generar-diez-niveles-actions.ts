@@ -24,7 +24,7 @@ import { z } from "zod";
 
 import { requireCoach } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
-import { apuntarCambio, marcarDeshechoPorToken } from "@/lib/ultimos-cambios/queries";
+import { apuntarCambio, deshacerUnaVez } from "@/lib/ultimos-cambios/queries";
 import { TIPO_BAJAR_NIVELES, TIPO_BAJAR_NIVEL_ENTERO, dondeEnLaBiblioteca } from "@/lib/library/ultimos-cambios";
 import {
   deshacerDiezNiveles,
@@ -38,6 +38,9 @@ import {
 } from "@/lib/library/generar-diez-niveles";
 
 const idSchema = z.number().int().positive();
+/** El id de la fila de «Últimos cambios»: el «Deshacer» del toast lo reclama (`deshacerUnaVez`). */
+const cambioIdSchema = z.string().uuid().nullish();
+type ConCambio<R> = R & { cambio_id?: string | null };
 
 /** Lo que haría «generar para los diez» con ese peldaño, sin escribir nada. */
 export async function previsualizarDiezNiveles(workoutId: number): Promise<ResultadoDiezNiveles> {
@@ -63,7 +66,7 @@ const seleccionSchema = z
 export async function generarDiezNiveles(
   workoutId: number,
   seleccion?: z.input<typeof seleccionSchema>,
-): Promise<ResultadoDiezNiveles> {
+): Promise<ConCambio<ResultadoDiezNiveles>> {
   const user = await requireCoach();
   const id = idSchema.safeParse(workoutId);
   if (!id.success) return { ok: false, error: "Entreno no válido." };
@@ -79,9 +82,10 @@ export async function generarDiezNiveles(
     modo: "escribir",
     ...(sel.data ? { seleccion: { niveles: sel.data.niveles, ...(textos ? { textos } : {}) } } : {}),
   });
+  let cambio_id: string | null = null;
   if (r.ok && r.data.deshacer && r.data.deshacer.escritos.length > 0) {
     const n = r.data.deshacer.escritos.length;
-    await apuntarCambio(supabase, {
+    cambio_id = await apuntarCambio(supabase, {
       ambito: "biblioteca",
       tipo: TIPO_BAJAR_NIVELES,
       que: `Bajado el #${r.data.semilla.variation_index} de N${r.data.semilla.nivel} a ${n} nivel${n === 1 ? "" : "es"}`,
@@ -90,17 +94,23 @@ export async function generarDiezNiveles(
     });
   }
   revalidatePath("/library", "layout");
-  return r;
+  return r.ok ? { ...r, cambio_id } : r;
 }
 
-/** Deshace lo que escribió `generarDiezNiveles`. El token se valida antes de tocar nada. */
-export async function deshacerGenerarDiezNiveles(token: unknown): Promise<{ ok: true } | { ok: false; error: string }> {
-  await requireCoach();
+/**
+ * Deshace lo que escribió `generarDiezNiveles`. El token se valida antes de
+ * tocar nada; con `cambioId` (el toast y la lista) se reclama antes: una vez.
+ */
+export async function deshacerGenerarDiezNiveles(
+  token: unknown,
+  cambioId?: string | null,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const user = await requireCoach();
   const t = deshacerDiezNivelesSchema.safeParse(token);
-  if (!t.success) return { ok: false, error: "No se puede deshacer: falta lo que había antes." };
+  const c = cambioIdSchema.safeParse(cambioId);
+  if (!t.success || !c.success) return { ok: false, error: "No se puede deshacer: falta lo que había antes." };
   const supabase = await createClient();
-  const r = await deshacerDiezNiveles(supabase, t.data);
-  if (r.ok) await marcarDeshechoPorToken(supabase, TIPO_BAJAR_NIVELES, token);
+  const r = await deshacerUnaVez(supabase, user.id, c.data, () => deshacerDiezNiveles(supabase, t.data));
   revalidatePath("/library", "layout");
   return r;
 }
@@ -127,15 +137,16 @@ export async function previsualizarNivelEnDiez(input: z.input<typeof nivelSchema
 }
 
 /** Escribe la cadena de cada peldaño del nivel y devuelve su «Deshacer». */
-export async function generarNivelEnDiez(input: z.input<typeof nivelSchema>): Promise<ResultadoNivelEnDiez> {
+export async function generarNivelEnDiez(input: z.input<typeof nivelSchema>): Promise<ConCambio<ResultadoNivelEnDiez>> {
   const user = await requireCoach();
   const p = nivelSchema.safeParse(input);
   if (!p.success) return { ok: false, error: "Nivel no válido." };
   const { nivel, ...coord } = p.data;
   const supabase = await createClient();
   const r = await generarNivelParaDiezNiveles(coord, nivel, { supabase, userId: user.id, modo: "escribir" });
+  let cambio_id: string | null = null;
   if (r.ok && r.data.deshacer && r.data.deshacer.pasos.length > 0) {
-    await apuntarCambio(supabase, {
+    cambio_id = await apuntarCambio(supabase, {
       ambito: "biblioteca",
       tipo: TIPO_BAJAR_NIVEL_ENTERO,
       que: `Bajado N${nivel} entero a los otros niveles`,
@@ -144,17 +155,20 @@ export async function generarNivelEnDiez(input: z.input<typeof nivelSchema>): Pr
     });
   }
   revalidatePath("/library", "layout");
-  return r;
+  return r.ok ? { ...r, cambio_id } : r;
 }
 
-/** Deshace `generarNivelEnDiez`. El token se valida antes de tocar nada. */
-export async function deshacerNivelEnDiezAccion(token: unknown): Promise<{ ok: true } | { ok: false; error: string }> {
-  await requireCoach();
+/** Deshace `generarNivelEnDiez`. El token se valida antes de tocar nada; con `cambioId`, una vez. */
+export async function deshacerNivelEnDiezAccion(
+  token: unknown,
+  cambioId?: string | null,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const user = await requireCoach();
   const t = deshacerNivelEnDiezSchema.safeParse(token);
-  if (!t.success) return { ok: false, error: "No se puede deshacer: falta lo que había antes." };
+  const c = cambioIdSchema.safeParse(cambioId);
+  if (!t.success || !c.success) return { ok: false, error: "No se puede deshacer: falta lo que había antes." };
   const supabase = await createClient();
-  const r = await deshacerNivelEnDiez(supabase, t.data);
-  if (r.ok) await marcarDeshechoPorToken(supabase, TIPO_BAJAR_NIVEL_ENTERO, token);
+  const r = await deshacerUnaVez(supabase, user.id, c.data, () => deshacerNivelEnDiez(supabase, t.data));
   revalidatePath("/library", "layout");
   return r;
 }

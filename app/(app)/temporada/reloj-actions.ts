@@ -20,7 +20,7 @@ import { createClient } from "@/lib/supabase/server";
 import { fetchPeriodizationById } from "@/lib/periodization/queries";
 import { fetchIcuLinkStatus } from "@/lib/intervals/queries";
 import { resolveIcuCredential } from "@/lib/intervals/credentials";
-import { todayIso } from "@/lib/periodization/utils";
+import { hoyEnMadrid } from "@/lib/periodization/utils";
 import { relojDelPlan } from "@/lib/publish/envio-continuo";
 import { fraseDelReloj, semanasPorDelante, semanasValidas } from "@/lib/temporada/reloj";
 import { guardarSemanasPorDelante, leerSemanasPorDelante, puertosDelPlan } from "@/lib/temporada/reloj-queries";
@@ -61,7 +61,7 @@ async function elReloj(periodizationId: string, enviar: boolean): Promise<Estado
     return { ok: true, frase: fraseDelReloj({ tipo: "sin_conexion" }), conectado: false, ...base };
   }
 
-  const hoy = todayIso();
+  const hoy = hoyEnMadrid();
   const r = await relojDelPlan(puertosDelPlan({ supabase, plan, hoy, icuAthleteId: icu.icuAthleteId, credential }), {
     hoy,
     semanas,

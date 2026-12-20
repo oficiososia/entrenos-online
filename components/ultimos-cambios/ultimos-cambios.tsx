@@ -38,7 +38,7 @@ export function UltimosCambios({
   /** «Biblioteca», «Periodización». */
   titulo: string;
   cargar: () => Promise<LecturaDeLaLista>;
-  deshacer: (id: string) => Promise<{ ok: true } | { ok: false; error: string }>;
+  deshacer: (id: string) => Promise<{ ok: true; aviso?: string } | { ok: false; error: string }>;
   /** Se ha deshecho algo: quien la monta relee lo suyo. */
   onCambio?: () => void;
 }) {
@@ -63,6 +63,7 @@ export function UltimosCambios({
     const r = await deshacer(c.id).catch(() => ({ ok: false as const, error: "No he podido deshacerlo." }));
     setTrabajando(null);
     if (!r.ok) toast.error(r.error);
+    else if (r.aviso) toast.warning(r.aviso, { duration: 12_000 });
     else toast.success(c.boton === "Recuperar" ? "Recuperado." : "Deshecho.");
     onCambio?.();
     setVuelta((v) => v + 1);

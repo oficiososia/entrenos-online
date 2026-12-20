@@ -8,6 +8,11 @@
  * Fail-soft: sin la tabla (`42P01`/`PGRST205`), `guardarInstantanea` devuelve
  * `null` y nadie se entera; el historial queda apagado.
  *
+ * Deshacer en UNA transacción: con el id de la instantánea y la migración
+ * 20261221110000 (NO aplicada), `restaurarInstantanea` llama a
+ * `restaurar_instantanea` (temporada-transaccional.ts); sin la función sigue
+ * por el camino de abajo, paso a paso.
+ *
  * Lo llama `ultimos-cambios-queries.ts`; lo prueba
  * `ultimos-cambios-queries.test.ts` (PGlite).
  */
@@ -22,10 +27,13 @@ import {
   type ContenidoDeInstantanea,
   type TemporadaLeida,
 } from "./instantanea";
+import { restaurarEnUnaTransaccion } from "./temporada-transaccional";
 
 export interface SupabaseLike {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   from: (table: string) => any;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  rpc?: (fn: string, args: Record<string, unknown>) => any;
 }
 
 type Fila = Record<string, unknown>;
@@ -62,10 +70,13 @@ async function leerEnTramos(supabase: SupabaseLike, tabla: string, select: strin
  * instantánea ni restauración).
  */
 export async function leerTemporada(supabase: SupabaseLike, planId: string): Promise<TemporadaLeida | null> {
+  const fila = await supabase.from("periodizations").select("*").eq("id", planId).maybeSingle();
+  if (fila.error) return null;
+  const plan = (fila.data ?? null) as Fila | null;
   const mesos = await supabase.from("mesocycles").select("*").eq("periodization_id", planId);
   if (mesos.error) return null;
   const bloques = (mesos.data ?? []) as Fila[];
-  const vacia: TemporadaLeida = { bloques, semanas: [], sesiones: [], items: new Map(), vinculadas: new Set() };
+  const vacia: TemporadaLeida = { plan, bloques, semanas: [], sesiones: [], items: new Map(), vinculadas: new Set() };
   if (bloques.length === 0) return vacia;
 
   const semanas = await leerEnTramos(supabase, "microcycles", "*", "mesocycle_id", bloques.map((b) => String(b.id)), 50);
@@ -103,7 +114,7 @@ export async function leerTemporada(supabase: SupabaseLike, planId: string): Pro
     }
   }
 
-  return { bloques, semanas, sesiones, items, vinculadas };
+  return { plan, bloques, semanas, sesiones, items, vinculadas };
 }
 
 /** Guarda el contenido. `null` si la tabla no está o no se pudo (nunca lanza). */
@@ -157,19 +168,34 @@ export interface RestauracionHecha {
   conservadas: number;
 }
 
+export const MENSAJE_PISA_SEMANAS = "No puedo deshacer este movimiento sin pisar semanas; deshazlo moviendo la carrera de vuelta.";
+
 /**
- * Vuelve la temporada a `contenido`. Orden: bloques y semanas primero (para
- * que las sesiones tengan dónde ir), luego sesiones, y al final lo que sobra
- * (sesiones, semanas, bloques). Nunca borra algo que no sea `planned`.
+ * Vuelve la temporada a `contenido`. Antes de escribir NADA se comprueba que
+ * las semanas pueden volver a sus lunes sin pisar el `unique (mesocycle_id,
+ * week_start)` (`pisaSemanas`): si no, se niega. Orden: las semanas que sobran
+ * VACÍAS (comprobado otra vez justo antes), los bloques, las semanas UNA A UNA
+ * en el orden que no pisa, las sesiones, las fechas y el ancla de la
+ * temporada, y al final lo que sobra (sesiones, semanas, bloques). Nunca
+ * borra una sesión que no sea `planned`.
  */
 export async function restaurarInstantanea(
   supabase: SupabaseLike,
   planId: string,
   contenido: ContenidoDeInstantanea,
+  /** El id de la instantánea: con él (y la migración 20261221110000) se deshace en UNA transacción. */
+  instantaneaId?: string | null,
 ): Promise<{ ok: true; data: RestauracionHecha } | { ok: false; error: string }> {
+  if (instantaneaId) {
+    const t = await restaurarEnUnaTransaccion(supabase, instantaneaId, { pisa: MENSAJE_PISA_SEMANAS });
+    if (t.estado === "hecho") return { ok: true, data: t.data };
+    if (t.estado === "error") return { ok: false, error: t.error };
+    // Sin la función (PGRST202 / 42883): paso a paso, como hasta ahora.
+  }
   const ahora = await leerTemporada(supabase, planId);
   if (!ahora) return { ok: false, error: "No he podido leer la temporada para deshacer." };
   const p = planDeRestauracion(contenido, ahora, planId);
+  if (p.pisaSemanas) return { ok: false, error: MENSAJE_PISA_SEMANAS };
 
   const poner = async (tabla: string, filas: Fila[]) => {
     for (const parte of trozos(filas, 200)) {
@@ -188,10 +214,28 @@ export async function restaurarInstantanea(
     return null;
   };
 
-  const fallo =
-    (await poner("mesocycles", p.bloquesAPoner)) ??
-    (await poner("microcycles", p.semanasAPoner)) ??
-    (await poner("workout_assignments", p.sesionesAPoner));
+  /** Las semanas, de una en una y en su orden (un upsert de varias puede pisar el lunes de otra a mitad). */
+  const ponerSemanas = async () => {
+    for (const fila of p.semanasAPoner) {
+      const { error } = await supabase.from("microcycles").upsert([fila], { onConflict: "id" });
+      if (error) return error.message as string;
+    }
+    return null;
+  };
+
+  // Las semanas vacías que sobran, si SIGUEN vacías: dejan libres sus lunes.
+  if (p.semanasAQuitarAntes.length > 0) {
+    const siguen = await leerEnTramos(supabase, "workout_assignments", "id", "microcycle_id", p.semanasAQuitarAntes, SEMANAS_POR_TRAMO);
+    if (siguen == null) return { ok: false, error: "No he podido leer la temporada para deshacer." };
+    if (siguen.length > 0) return { ok: false, error: "La temporada ha cambiado mientras tanto: recarga y vuelve a intentarlo." };
+    const e = await quitar("microcycles", p.semanasAQuitarAntes);
+    if (e) {
+      console.error("[instantanea] quitar las semanas vacías:", e);
+      return { ok: false, error: "No he podido devolver la temporada a como estaba." };
+    }
+  }
+
+  const fallo = (await poner("mesocycles", p.bloquesAPoner)) ?? (await ponerSemanas()) ?? (await poner("workout_assignments", p.sesionesAPoner));
   if (fallo) {
     console.error("[instantanea] restaurar:", fallo);
     return { ok: false, error: "No he podido devolver la temporada a como estaba." };
@@ -199,6 +243,13 @@ export async function restaurarInstantanea(
   if (p.ejerciciosAPoner.length > 0) {
     const { error } = await supabase.from("strength_session_items").insert(p.ejerciciosAPoner);
     if (error) console.error("[instantanea] ejercicios (no fatal):", error.message);
+  }
+  if (p.temporadaAPoner) {
+    const { error } = await supabase.from("periodizations").update(p.temporadaAPoner).eq("id", planId);
+    if (error) {
+      console.error("[instantanea] fechas de la temporada:", error.message);
+      return { ok: false, error: "He devuelto los bloques, pero no las fechas ni la carrera A de la temporada: revísalas." };
+    }
   }
   const falloAlQuitar =
     (await quitar("workout_assignments", p.sesionesABorrar, true)) ?? (await quitar("microcycles", p.semanasABorrar)) ?? (await quitar("mesocycles", p.bloquesABorrar));

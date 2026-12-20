@@ -8,7 +8,10 @@
  *     de esta semana);
  *   · `origenesDeLaNueva` — qué orígenes se ofrecen y por qué no los otros;
  *   · `bloquesDesplazados` — la vista previa: los bloques del origen movidos
- *     a la fecha nueva, con sus semanas.
+ *     a la fecha nueva, con sus semanas;
+ *   · `anclaDeLaPlantilla` — con qué ancla se CREA desde una plantilla: el
+ *     mismo lunes de la vista previa (no «acaba el día de la carrera», que con
+ *     una carrera en sábado lo corría todo un día).
  *
  * Escriben las piezas de siempre (borrador del mapa, aplicar el plan del
  * grupo, clonar, aplicar plantilla). Lo llama `components/temporada/nueva-temporada.tsx`;
@@ -123,4 +126,15 @@ export function bloquesDeLaPlantilla(
         semanas,
       };
     });
+}
+
+/**
+ * El ancla con la que se crea la temporada desde una plantilla: arranca el
+ * MISMO lunes que enseña la vista previa (`inicioParaLaCarrera` +
+ * `bloquesDeLaPlantilla`). Con `event_end` el último bloque acababa el día de
+ * la carrera y, si no era domingo, todo empezaba en otro día que el de la
+ * vista previa. PURA.
+ */
+export function anclaDeLaPlantilla(inicio: string): { kind: "start"; date: string } {
+  return { kind: "start", date: lunesDe(inicio) };
 }

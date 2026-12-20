@@ -17,20 +17,38 @@
  *                                si los diez son suyos vuelve «nivel lleno» con la
  *                                lista para que él elija) y, si él lo deja marcado, el
  *                                calentamiento y la vuelta a la calma como
- *                                PIEZAS del nivel (`saveWarmupsToLibrary`). NO
+ *                                PIEZAS del nivel (`saveWarmupsToLibrary`), y
+ *                                los suaves ENTRE bloques de la principal como
+ *                                piezas del PELDAÑO (`peldano_suaves`, M16). NO
  *                                baja a otros niveles: eso es un botón suyo.
  *   `deshacerEscribirEntreno`  — el «Deshacer» del aviso: lo deja todo como
  *                                estaba, con la foto que devolvió la escritura.
+ *                                Con el id de su fila en «Últimos cambios»
+ *                                (`cambio_id`, el toast y la lista) se reclama
+ *                                antes: dos clics no deshacen dos veces. Lo
+ *                                nuevo que ya está en el plan de un atleta no
+ *                                se borra (`peldanoNuevoEnUso`), lo que tiene
+ *                                otro guardado encima tampoco (`guardadoEncima`,
+ *                                M15), y una pieza que ya usan otros niveles,
+ *                                peldaños o sesiones solo se descuelga
+ *                                (`usosDeLaPieza`).
  *   `leerConIA`                — el botón «Que lo lea la IA», solo a petición y
  *                                solo cuando el lector dejó algo en ámbar. La IA
  *                                TRADUCE a su notación; la estructura la vuelve a
  *                                construir el lector determinista en el panel.
  *
- * ── EL DESHACER VIAJA EN EL CLIENTE ─────────────────────────────────────────
- * Como el resto de deshaceres de la app (`deshacerPuesta`): el aviso lleva lo
- * necesario para volver atrás y nada se guarda en una tabla. Lo que vuelve se
- * valida aquí y se escribe con la sesión del entrenador (RLS): solo puede
- * devolver a su estado anterior filas que ya podía escribir.
+ * ── EL DESHACER: EL TOKEN Y SU FILA EN «ÚLTIMOS CAMBIOS» ───────────────────
+ * Guardar devuelve un token con lo necesario para volver atrás (la foto del
+ * peldaño, la cabecera, las piezas creadas y los huecos de antes) y lo apunta
+ * en la tabla `ultimos_cambios` (`apuntarCambio`), desde donde se puede
+ * deshacer días después; el toast lleva el mismo token y el id de esa fila.
+ * Lo que vuelve se valida aquí y se escribe con la sesión del entrenador
+ * (RLS): solo puede devolver a su estado anterior filas que ya podía escribir.
+ *
+ * El ORDEN de deshacer (Mj, 21-dic): primero el peldaño —lo que se ve en la
+ * casilla—, y solo después las piezas. Si algo de las piezas falla a mitad, la
+ * casilla ya está como estaba y lo que queda suelto se dice (`aviso`); antes
+ * era al revés y un fallo podía dejar el peldaño nuevo sin sus piezas.
  */
 
 import { revalidatePath, updateTag } from "next/cache";
@@ -48,12 +66,20 @@ import {
 import {
   deshacerPeldanoCore,
   escribirPeldanoCore,
+  peldanoNuevoEnUso,
   type PeldanoEscrito,
 } from "@/lib/library/catalog-cell-core";
+import { usosDeLaPieza } from "@/lib/library/peldanos-en-uso";
+import {
+  colgarSuaves,
+  leerEnlacesDeSuaves,
+  suavesDeLaPrincipal,
+  type EnlaceDeSuave,
+} from "@/lib/library/piezas/suaves-del-peldano";
 import { escribirSemillaDelPlan, type NivelLleno } from "@/lib/library/generar-diez-niveles";
 import { deshacerSustituciones, sustitucionSchema, type Sustitucion } from "@/lib/library/sustituir-peldano";
 import { leerCeldaDerivable } from "@/lib/library/derivar/celda-queries";
-import { apuntarCambio, marcarDeshechoPorToken } from "@/lib/ultimos-cambios/queries";
+import { apuntarCambio, deshacerUnaVez } from "@/lib/ultimos-cambios/queries";
 import { TIPO_ESCRIBIR_ENTRENO, TIPO_ESCRIBIR_VARIOS, dondeEnLaBiblioteca } from "@/lib/library/ultimos-cambios";
 import { BLOQUES_MAXIMOS, PELDANOS_POR_BLOQUE, sitioEnElNivel } from "@/lib/library/segundo-bloque";
 import { fueraDeSuNivel } from "@/lib/library/rejilla-derivada";
@@ -133,6 +159,14 @@ const escribirSchema = coordSchema.extend({
     .object({
       calentamiento: z.array(z.string().trim().min(1).max(2000)).max(20).optional(),
       vuelta: z.array(z.string().trim().min(1).max(2000)).max(20).optional(),
+      /**
+       * Los suaves ENTRE bloques de la principal (`queSeGuarda`, M16). Sin
+       * ellos (otras puertas), se sacan del texto con la misma regla.
+       */
+      suaves: z
+        .array(z.object({ posicion: z.number().int().min(1).max(20), texto: z.string().trim().min(1).max(500) }))
+        .max(19)
+        .optional(),
     })
     .optional(),
   confirmar_perdida: z.boolean().optional(),
@@ -156,9 +190,17 @@ interface PiezaCreada {
   reusada?: boolean;
 }
 
+/** Los suaves entre bloques del peldaño (M16): los huecos de antes y las piezas que se crearon. */
+export interface SuavesDelGuardado {
+  antes: EnlaceDeSuave[];
+  creadas: Array<{ session_id: string; reusada?: boolean }>;
+}
+
 export interface TokenDeshacer {
   zone_code: string;
-  escrito: Pick<PeldanoEscrito, "block_id" | "workout_id" | "bloque_creado" | "antes" | "cabecera_antes">;
+  escrito: Pick<PeldanoEscrito, "block_id" | "workout_id" | "bloque_creado" | "antes" | "cabecera_antes" | "escrito_en">;
+  /** Ausente en los avisos de antes del 21-dic y si no se tocaron los suaves. */
+  suaves?: SuavesDelGuardado;
   /** Si sustituyó a uno de máquina en un nivel lleno: deshacer lo devuelve de su archivo. */
   sustitucion?: Sustitucion;
   piezas: PiezaCreada[];
@@ -179,6 +221,8 @@ export interface EntrenoEscrito {
   /** Ha entrado en el sitio de uno de máquina (nivel lleno). */
   sustituyo: boolean;
   deshacer: TokenDeshacer;
+  /** Su fila en «Últimos cambios» (`null` sin historial): el «Deshacer» del toast la reclama. */
+  cambio_id: string | null;
 }
 
 const NOMBRE_PIEZA: Record<"warmup" | "cooldown", string> = {
@@ -319,6 +363,14 @@ async function escribirEntrenoDentro(
       }
     }
 
+    /* ── LOS SUAVES ENTRE BLOQUES: piezas del PELDAÑO (M16) ─────────────── */
+    const suaves = await guardarSuavesDelPeldano(
+      escrito.workout_id,
+      piezas?.suaves ?? suavesDeLaPrincipal(texto, coord.discipline_code),
+      { ...coord, texto },
+    );
+    if (suaves.aviso) avisos.push(suaves.aviso);
+
     updateTag(`library:blocks:${user.id}`);
     revalidatePath("/library", "layout");
 
@@ -330,17 +382,21 @@ async function escribirEntrenoDentro(
         bloque_creado: escrito.bloque_creado,
         antes: escrito.antes,
         cabecera_antes: escrito.cabecera_antes,
+        ...(escrito.escrito_en ? { escrito_en: escrito.escrito_en } : {}),
       },
       ...(sustitucion ? { sustitucion } : {}),
+      ...(suaves.token ? { suaves: suaves.token } : {}),
       piezas: creadas,
       entero_antes: enteroAntes,
     };
-    const donde = dondeEnLaBiblioteca(coord);
-    if (apuntar) await apuntarCambio(supabase, {
+    // El sitio que se ENSEÑA lleva el nivel; la CLAVE de sitio es la celda sin
+    // nivel, la misma que «Bajar a otros niveles» (M14): así deshacer este
+    // guardado avisa de lo que se bajó desde él (`loQueArrastra`).
+    const cambio_id = !apuntar ? null : await apuntarCambio(supabase, {
       ambito: "biblioteca",
       tipo: TIPO_ESCRIBIR_ENTRENO,
-      que: `${sustitucion ? "Sustituido" : "Guardado"} en ${donde} como #${escrito.variation_index}`,
-      donde,
+      que: `${sustitucion ? "Sustituido" : "Guardado"} en ${dondeEnLaBiblioteca(coord)} como #${escrito.variation_index}`,
+      donde: dondeEnLaBiblioteca({ ...coord, level_n: null }),
       deshacer,
     });
 
@@ -356,6 +412,7 @@ async function escribirEntrenoDentro(
         ...(avisos.length > 0 ? { aviso: avisos.join(" ") } : {}),
         sustituyo: sustitucion != null,
         deshacer,
+        cambio_id,
       },
     };
   } catch (err) {
@@ -377,6 +434,7 @@ const fotoSchema = z.object({
   structure_status: z.string().nullable(),
   source: z.string().nullable(),
   execution_notes: z.string().nullable(),
+  metrics_computed_at: z.string().nullish(),
 });
 
 const deshacerSchema = z.object({
@@ -393,7 +451,14 @@ const deshacerSchema = z.object({
         target_volume_meters: z.number().nullable(),
       })
       .nullable(),
+    escrito_en: z.string().nullish(),
   }),
+  suaves: z
+    .object({
+      antes: z.array(z.object({ posicion: z.number().int().min(1).max(20), session_id: z.string().uuid() })).max(20),
+      creadas: z.array(z.object({ session_id: z.string().uuid(), reusada: z.boolean().optional() })).max(20),
+    })
+    .optional(),
   piezas: z
     .array(
       z.object({
@@ -408,11 +473,26 @@ const deshacerSchema = z.object({
   sustitucion: sustitucionSchema.optional(),
 });
 
-export async function deshacerEscribirEntreno(token: TokenDeshacer): Promise<ActionResult> {
-  return deshacerEscribirEntrenoDentro(token, true);
+const cambioIdSchema = z.string().uuid().nullish();
+
+export async function deshacerEscribirEntreno(
+  token: TokenDeshacer,
+  cambioId?: string | null,
+): Promise<ActionResult<DeshechoEntreno>> {
+  const user = await requireCoach();
+  const c = cambioIdSchema.safeParse(cambioId);
+  if (!c.success) return { ok: false, error: "No se puede deshacer: cambio no válido." };
+  const supabase = await createClient();
+  return deshacerUnaVez(supabase, user.id, c.data, () => deshacerEscribirEntrenoDentro(token));
 }
 
-async function deshacerEscribirEntrenoDentro(token: TokenDeshacer, marcar: boolean): Promise<ActionResult> {
+/** Lo deshecho. `aviso`: la casilla ya está como estaba, pero algo de las piezas no se ha podido quitar. */
+export interface DeshechoEntreno {
+  aviso?: string;
+}
+
+/** Lo de `deshacerEscribirEntreno`, sin reclamar la fila (lo hace quien llama: uno suelto o el lote). */
+async function deshacerEscribirEntrenoDentro(token: TokenDeshacer): Promise<ActionResult<DeshechoEntreno>> {
   const user = await requireCoach();
   const parsed = deshacerSchema.safeParse(token);
   if (!parsed.success) return { ok: false, error: "No se puede deshacer: falta lo que había antes." };
@@ -420,56 +500,179 @@ async function deshacerEscribirEntrenoDentro(token: TokenDeshacer, marcar: boole
   const supabase = await createClient();
 
   try {
-    // 1. Las piezas: borrar la creada (el FK deja el puntero a NULL) y volver a
-    //    colgar la que había. Solo se borran piezas SUYAS recién creadas.
-    for (const p of t.piezas) {
-      if (p.reusada) {
-        // Una pieza que ya existía: se descuelga del nivel (vuelve la de antes), no se borra.
-        const r = await updateBlockWarmupCooldown({
-          blockId: t.escrito.block_id,
-          ...(p.kind === "warmup"
-            ? { default_warmup_session_id: p.puntero_antes }
-            : { default_cooldown_session_id: p.puntero_antes }),
-        });
-        if (!r.ok) return { ok: false, error: r.error };
-        continue;
-      }
-      const { error } = await supabase
-        .from("workout_sessions")
-        .delete()
-        .eq("id", p.session_id)
-        .eq("owner_user_id", user.id);
-      if (error) return { ok: false, error: "No se ha podido quitar la pieza que se creó al guardar." };
-      if (p.puntero_antes) {
-        const r = await updateBlockWarmupCooldown({
-          blockId: t.escrito.block_id,
-          ...(p.kind === "warmup"
-            ? { default_warmup_session_id: p.puntero_antes }
-            : { default_cooldown_session_id: p.puntero_antes }),
-        });
-        if (!r.ok) return { ok: false, error: r.error };
-      }
-    }
-    if (t.entero_antes && t.piezas.length > 0 && !t.escrito.bloque_creado) {
-      const r = await updateBlockWarmupCooldown({ blockId: t.escrito.block_id, is_whole_workout: true });
-      if (!r.ok) return { ok: false, error: r.error };
+    // 0. ANTES de tocar nada: si deshacer borraría un peldaño nuevo que ya
+    //    está en el plan de un atleta o de un grupo, no se hace (nada a medias).
+    if (!t.sustitucion) {
+      const libre = await peldanoNuevoEnUso(supabase, t.escrito);
+      if (!libre.ok) return { ok: false, error: libre.error };
     }
 
-    // 2. El peldaño (y la cabecera, y el bloque si nació con esta escritura);
-    //    si entró en el sitio de uno de máquina, ése vuelve de su archivo.
+    // 1. PRIMERO el peldaño (y la cabecera, y el bloque si nació con esta
+    //    escritura); si entró en el sitio de uno de máquina, ése vuelve de su
+    //    archivo. Si falla, no se ha tocado ninguna pieza: se puede reintentar.
+    //    Si encima hay otro guardado en la casilla, se niega aquí (M15).
     const res = t.sustitucion
       ? await deshacerSustituciones(supabase, [t.sustitucion], t.zone_code)
       : await deshacerPeldanoCore(supabase, t.escrito, t.zone_code);
     if (!res.ok) return { ok: false, error: res.error };
 
-    if (marcar) await marcarDeshechoPorToken(supabase, TIPO_ESCRIBIR_ENTRENO, token);
+    // 2. Las piezas, ya con la casilla como estaba. Lo que falle aquí NO
+    //    vuelve atrás lo de arriba: se dice en `aviso` y el cambio queda
+    //    deshecho (reintentarlo pisaría la casilla otra vez).
+    const avisos: string[] = [];
+    // El peldaño sigue si tenía foto de antes; si era nuevo se ha borrado (y
+    // con él sus huecos, `on delete cascade`), y si el bloque nació con esta
+    // escritura puede haberse ido también.
+    const peldanoSigue = t.escrito.antes != null;
+    let bloqueSigue = true;
+    if (t.escrito.bloque_creado) {
+      const { data: b, error: bErr } = await supabase
+        .from("workout_blocks")
+        .select("id")
+        .eq("id", t.escrito.block_id)
+        .maybeSingle();
+      bloqueSigue = Boolean(b) || Boolean(bErr);
+    }
+
+    // 2a. Calentamiento y vuelta a la calma: borrar la creada (el FK deja el
+    //     puntero a NULL) y volver a colgar la que había. Solo se borran
+    //     piezas SUYAS recién creadas y que nadie más usa: desde las piezas
+    //     compartidas por firma, otro nivel o una sesión de atleta puede
+    //     llevar ya la misma; entonces solo se descuelga, como una reusada.
+    for (const p of t.piezas) {
+      const nombre = NOMBRE_PIEZA[p.kind].toLowerCase();
+      let soloDescolgar = p.reusada === true;
+      if (!soloDescolgar) {
+        const usos = await usosDeLaPieza(supabase, p.session_id, { exceptoBloque: t.escrito.block_id });
+        // Si no se puede comprobar, lo prudente es no borrarla.
+        soloDescolgar = !usos.ok || usos.total > 0;
+      }
+      if (!soloDescolgar) {
+        const { error } = await supabase
+          .from("workout_sessions")
+          .delete()
+          .eq("id", p.session_id)
+          .eq("owner_user_id", user.id);
+        if (error) avisos.push(`No he podido quitar ${nombre} que se creó al guardar.`);
+      }
+      // Se descuelga del nivel (vuelve la de antes). Borrada y sin nada antes,
+      // el FK ya lo ha dejado vacío; sin bloque, no hay nada que colgar.
+      if (bloqueSigue && (soloDescolgar || p.puntero_antes)) {
+        const r = await updateBlockWarmupCooldown({
+          blockId: t.escrito.block_id,
+          ...(p.kind === "warmup"
+            ? { default_warmup_session_id: p.puntero_antes }
+            : { default_cooldown_session_id: p.puntero_antes }),
+        });
+        if (!r.ok) avisos.push(`No he podido devolver ${nombre} que tenía el nivel: ${r.error}`);
+      }
+    }
+    if (bloqueSigue && t.entero_antes && t.piezas.length > 0 && !t.escrito.bloque_creado) {
+      const r = await updateBlockWarmupCooldown({ blockId: t.escrito.block_id, is_whole_workout: true });
+      if (!r.ok) avisos.push(`No he podido volver a marcar el nivel como entreno completo: ${r.error}`);
+    }
+
+    // 2b. Los suaves entre bloques (M16): el peldaño vuelve a sus huecos de
+    //     antes y las piezas creadas se borran si nadie más las usa (la misma
+    //     regla que el calentamiento).
+    if (t.suaves) {
+      let huecosDevueltos = true;
+      if (peldanoSigue) {
+        const r = await colgarSuaves(supabase, t.escrito.workout_id, t.suaves.antes);
+        if (!r.ok) {
+          huecosDevueltos = false;
+          avisos.push(`${r.error} Revisa los suaves del peldaño.`);
+        }
+      }
+      for (const c of t.suaves.creadas) {
+        if (c.reusada || !huecosDevueltos) continue;
+        const usos = await usosDeLaPieza(supabase, c.session_id);
+        if (!usos.ok || usos.total > 0) continue;
+        const { error } = await supabase
+          .from("workout_sessions")
+          .delete()
+          .eq("id", c.session_id)
+          .eq("owner_user_id", user.id);
+        if (error) avisos.push("No he podido quitar un suave entre bloques que se creó al guardar.");
+      }
+    }
+
     updateTag(`library:blocks:${user.id}`);
     revalidatePath("/library", "layout");
-    return { ok: true, data: undefined };
+    return {
+      ok: true,
+      data: avisos.length > 0 ? { aviso: `La casilla ha vuelto a como estaba, pero: ${avisos.join(" ")}` } : {},
+    };
   } catch (err) {
     console.error("[deshacerEscribirEntreno]", err);
     return { ok: false, error: "No se ha podido deshacer. Revisa la casilla." };
   }
+}
+
+/* -------------------------------------------------------------------------- */
+/* Los suaves entre bloques del peldaño (M16)                                  */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Guarda cada suave de la principal como pieza `suave` (reusando la igual por
+ * su firma) y deja los huecos del peldaño exactamente así. Nunca tumba el
+ * guardado: lo que no sale se dice en `aviso`. `token` = lo que necesita
+ * deshacer; ausente si no se ha tocado nada (sin tabla, o sin suaves ni antes
+ * ni ahora).
+ */
+async function guardarSuavesDelPeldano(
+  workoutId: number,
+  pedidos: ReadonlyArray<{ posicion: number; texto: string }>,
+  c: { discipline_code: (typeof DISCIPLINE_CODES)[number]; zone_code: string; level_n: number; texto: string },
+): Promise<{ token?: SuavesDelGuardado; aviso?: string }> {
+  const supabase = await createClient();
+  const antes = await leerEnlacesDeSuaves(supabase, workoutId);
+  if (!antes.ok) return { aviso: `El entreno se ha guardado, pero los suaves entre bloques no: ${antes.error}` };
+  if (!antes.disponible) return {};
+  // Solo lo que de verdad está en el texto, un hueco una vez.
+  const vistos = new Set<number>();
+  const suaves = pedidos.filter((p) => {
+    if (vistos.has(p.posicion) || !c.texto.includes(p.texto)) return false;
+    vistos.add(p.posicion);
+    return true;
+  });
+  if (suaves.length === 0 && antes.enlaces.length === 0) return {};
+
+  const enlaces: EnlaceDeSuave[] = [];
+  const creadas: SuavesDelGuardado["creadas"] = [];
+  const avisos: string[] = [];
+  for (const s of suaves) {
+    const name = `Suave entre bloques · ${s.texto} · ${c.zone_code} · N${c.level_n}`.slice(0, 120);
+    const res = await saveWarmupsToLibrary({
+      discipline_code: c.discipline_code,
+      kind: "suave",
+      reusar_por_firma: true,
+      proposals: [{ name, text: s.texto, series: [{ text: s.texto }] }],
+    });
+    const sesion = res.ok ? res.data?.saved[0] : undefined;
+    if (!sesion) {
+      avisos.push(`el suave «${s.texto}» no se ha guardado como pieza${res.ok ? "" : `: ${res.error}`}`);
+      continue;
+    }
+    enlaces.push({ posicion: s.posicion, session_id: sesion.session_id });
+    creadas.push({ session_id: sesion.session_id, ...(sesion.reusada ? { reusada: true } : {}) });
+  }
+
+  const colgado = await colgarSuaves(supabase, workoutId, enlaces);
+  if (!colgado.ok) {
+    // Sin colgar, las recién creadas no las usa nadie: fuera.
+    for (const k of creadas) {
+      if (!k.reusada) await supabase.from("workout_sessions").delete().eq("id", k.session_id);
+    }
+    return {
+      token: { antes: antes.enlaces, creadas: [] },
+      aviso: `El entreno se ha guardado, pero los suaves entre bloques no: ${colgado.error}`,
+    };
+  }
+  return {
+    token: { antes: antes.enlaces, creadas },
+    ...(avisos.length > 0 ? { aviso: `El entreno se ha guardado, pero ${avisos.join("; ")}.` } : {}),
+  };
 }
 
 /* -------------------------------------------------------------------------- */
@@ -532,6 +735,8 @@ const loteSchema = z.array(escribirSchema).min(1).max(40);
 export interface LoteEscrito {
   escritos: Array<{ indice: number; block_id: number; workout_id: number; variation_index: number }>;
   deshacer: TokenDeshacerLote;
+  /** Su fila en «Últimos cambios» (`null` sin historial): el «Deshacer» del toast la reclama. */
+  cambio_id: string | null;
 }
 
 export interface TokenDeshacerLote {
@@ -552,8 +757,17 @@ export async function escribirVariosEntrenos(input: EscribirEntrenoInput[]): Pro
   for (const [indice, e] of lote.data.entries()) {
     const r = await escribirEntrenoDentro(e, false);
     if (!r.ok) {
-      for (const t of [...pasos].reverse()) await deshacerEscribirEntrenoDentro(t, false);
-      return { ok: false, error: `El ${indice + 1}.º no se ha guardado: ${r.error} No ha quedado nada del lote.` };
+      // Todo o nada: se deshacen los ya guardados, y si alguno no se deja, se DICE.
+      const noDeshechos: string[] = [];
+      for (const [i, t] of [...pasos.entries()].reverse()) {
+        const d = await deshacerEscribirEntrenoDentro(t);
+        if (!d.ok) noDeshechos.unshift(`el ${i + 1}.º (${d.error})`);
+      }
+      const queda =
+        noDeshechos.length === 0
+          ? "No ha quedado nada del lote."
+          : `No he podido quitar ${noDeshechos.join(", ")}: ${noDeshechos.length === 1 ? "sigue guardado" : "siguen guardados"}.`;
+      return { ok: false, error: `El ${indice + 1}.º no se ha guardado: ${r.error} ${queda}` };
     }
     pasos.push(r.data!.deshacer);
     escritos.push({ indice, block_id: r.data!.block_id, workout_id: r.data!.workout_id, variation_index: r.data!.variation_index });
@@ -561,28 +775,35 @@ export async function escribirVariosEntrenos(input: EscribirEntrenoInput[]): Pro
   const deshacer: TokenDeshacerLote = { pasos };
   const supabase = await createClient();
   const n = escritos.length;
-  await apuntarCambio(supabase, {
+  const cambio_id = await apuntarCambio(supabase, {
     ambito: "biblioteca",
     tipo: TIPO_ESCRIBIR_VARIOS,
     que: `Guardados ${n} entreno${n === 1 ? "" : "s"} pegados a la vez`,
     donde: null,
     deshacer,
   });
-  return { ok: true, data: { escritos, deshacer } };
+  return { ok: true, data: { escritos, deshacer, cambio_id } };
 }
 
 const deshacerLoteSchema = z.object({ pasos: z.array(z.unknown()).min(1).max(40) });
 
-/** Deshace el lote entero, del último al primero. */
-export async function deshacerEscribirVarios(token: TokenDeshacerLote): Promise<ActionResult> {
-  await requireCoach();
+/** Deshace el lote entero, del último al primero. Con `cambioId` (toast y lista), una vez. */
+export async function deshacerEscribirVarios(
+  token: TokenDeshacerLote,
+  cambioId?: string | null,
+): Promise<ActionResult<DeshechoEntreno>> {
+  const user = await requireCoach();
   const t = deshacerLoteSchema.safeParse(token);
-  if (!t.success) return { ok: false, error: "No se puede deshacer: falta lo que había antes." };
-  for (const paso of [...t.data.pasos].reverse()) {
-    const r = await deshacerEscribirEntrenoDentro(paso as TokenDeshacer, false);
-    if (!r.ok) return r;
-  }
+  const c = cambioIdSchema.safeParse(cambioId);
+  if (!t.success || !c.success) return { ok: false, error: "No se puede deshacer: falta lo que había antes." };
   const supabase = await createClient();
-  await marcarDeshechoPorToken(supabase, TIPO_ESCRIBIR_VARIOS, token);
-  return { ok: true, data: undefined };
+  return deshacerUnaVez(supabase, user.id, c.data, async (): Promise<ActionResult<DeshechoEntreno>> => {
+    const avisos: string[] = [];
+    for (const paso of [...t.data.pasos].reverse()) {
+      const r = await deshacerEscribirEntrenoDentro(paso as TokenDeshacer);
+      if (!r.ok) return r;
+      if (r.data.aviso) avisos.push(r.data.aviso);
+    }
+    return { ok: true, data: avisos.length > 0 ? { aviso: avisos.join(" ") } : {} };
+  });
 }

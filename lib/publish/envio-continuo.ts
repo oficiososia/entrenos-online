@@ -13,7 +13,9 @@
  *    le pide («Enviar ahora»), manda lo que falta.
  *  · `pasadaDelReloj` — SIN sesión (el cron `app/api/cron/reloj/route.ts`).
  *    Manda lo preparado que ya cae en el horizonte de cada plan, con límite
- *    por pasada, y lo apunta como mandado.
+ *    por pasada, y lo apunta como mandado. Lo que se cambió en el plan desde
+ *    que se preparó ya no está en la cola: lo borra un trigger de la base
+ *    (B9), así que el cron nunca pisa en el reloj algo más nuevo con lo viejo.
  *
  * Publicar es idempotente (`external_id` estable, `upsert=true` en
  * `publishWeekToIcu`): mandar dos veces actualiza, no duplica. Nunca sale nada
@@ -47,8 +49,12 @@ export type Resultado<T> = ({ ok: true } & T) | { ok: false; message: string };
 
 /** Lo que el camino con sesión necesita del mundo. */
 export interface PuertosDelPlan {
-  /** Los eventos compuestos de las semanas pedidas (las que entran en `semanas` por delante). `fallidas` = cuántas no se pudieron componer. */
-  componer(semanas: number): Promise<Resultado<{ events: IcuEvent[]; fallidas: number }>>;
+  /**
+   * Los eventos compuestos de las semanas pedidas (las que entran en `semanas` por delante).
+   * `fallidas` = cuántas no se pudieron componer; `diasFallidos` = sus días (`YYYY-MM-DD`),
+   * para que la cabecera no diga «en el reloj hasta…» por encima de una que no salió.
+   */
+  componer(semanas: number): Promise<Resultado<{ events: IcuEvent[]; fallidas: number; diasFallidos?: string[] }>>;
   /** Sus eventos de esos días en intervals.icu. */
   leer(v: VentanaDelReloj): Promise<Resultado<{ eventos: EventoDeIcu[] }>>;
   /** Manda (upsert). */
@@ -108,7 +114,12 @@ export async function relojDelPlan(
   const enIcu = new Set(nuestros.filter((e) => !faltanIds.has(e.external_id)).map((e) => e.external_id));
   await puertos.preparar(enCola, vCola, enIcu);
 
-  const estado = estadoDelReloj(nuestros, faltanIds, v);
+  // Las que no se pudieron componer también faltan en el reloj (no tienen evento: se cuentan por su día).
+  const huecos = (compuesta.diasFallidos ?? [])
+    .filter((d) => d >= v.desde && d <= v.hasta)
+    .map((d, i) => ({ external_id: `\u0000fallida-${i}`, start_date_local: `${d}T00:00:00` }));
+  for (const h of huecos) faltanIds.add(h.external_id);
+  const estado = estadoDelReloj([...nuestros, ...huecos], faltanIds, v);
   return {
     ok: true,
     estado,

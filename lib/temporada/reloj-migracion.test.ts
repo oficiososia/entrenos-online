@@ -9,8 +9,9 @@
  * Comprueba: cada entrenador solo ve y escribe lo preparado de SUS planes; el
  * cron solo ve con el secreto; solo de hoy al final del horizonte de su plan;
  * nada de atletas sin intervals.icu; lo preparado antes de un cambio de
- * lesiones no sale; mandado no vuelve a salir hasta que se prepara de nuevo; y
- * el revertir la quita limpia.
+ * lesiones no sale; mandado no vuelve a salir hasta que se prepara de nuevo;
+ * cambiar o borrar una asignación invalida la cola de SU plan desde ese día
+ * (B9), y lo que apunta el atleta no; y el revertir deja el esquema como estaba.
  */
 import { readFileSync } from "node:fs";
 import path from "node:path";
@@ -35,6 +36,13 @@ const SIN_ICU = "10000000-0000-0000-0000-000000000003";
 const PLAN = "30000000-0000-0000-0000-000000000001";
 const PLAN_DE_LUIS = "30000000-0000-0000-0000-000000000002";
 const PLAN_SIN_ICU = "30000000-0000-0000-0000-000000000003";
+const MESO = "40000000-0000-0000-0000-000000000001";
+const MESO_DE_LUIS = "40000000-0000-0000-0000-000000000002";
+const MICRO = "50000000-0000-0000-0000-000000000001";
+const MICRO_2 = "50000000-0000-0000-0000-000000000002";
+const MICRO_DE_LUIS = "50000000-0000-0000-0000-000000000003";
+const SESION = "60000000-0000-0000-0000-000000000001";
+const SESION_DE_LUIS = "60000000-0000-0000-0000-000000000002";
 
 const ESQUEMA = `
 create role anon; create role authenticated; create role service_role;
@@ -73,7 +81,18 @@ create table public.athlete_injuries (
   athlete_id uuid not null references public.athletes(id),
   updated_at timestamptz not null default now()
 );
-create table public.workout_assignments (id uuid primary key default gen_random_uuid(), periodization_id uuid references public.periodizations(id));
+create table public.mesocycles (id uuid primary key, periodization_id uuid not null references public.periodizations(id) on delete cascade);
+create table public.microcycles (id uuid primary key, mesocycle_id uuid not null references public.mesocycles(id) on delete cascade);
+create table public.workout_assignments (
+  id uuid primary key default gen_random_uuid(),
+  microcycle_id uuid not null references public.microcycles(id) on delete cascade,
+  scheduled_date date not null,
+  custom_description text,
+  status text not null default 'planned',
+  athlete_feedback text,
+  athlete_rpe integer,
+  completed_at timestamptz
+);
 create table public.group_plan_slots (id uuid primary key default gen_random_uuid(), periodization_id uuid not null references public.periodizations(id));
 create table public.group_plan_applications (
   id uuid primary key default gen_random_uuid(),
@@ -97,6 +116,11 @@ grant select, insert, update, delete on all tables in schema public to authentic
 insert into auth.users values ('${ANA}'), ('${LUIS}');
 insert into public.athletes values ('${ATLETA}', '${ANA}', 'i123'), ('${ATLETA_DE_LUIS}', '${LUIS}', 'i456'), ('${SIN_ICU}', '${ANA}', null);
 insert into public.periodizations (id, athlete_id) values ('${PLAN}', '${ATLETA}'), ('${PLAN_DE_LUIS}', '${ATLETA_DE_LUIS}'), ('${PLAN_SIN_ICU}', '${SIN_ICU}');
+insert into public.mesocycles values ('${MESO}', '${PLAN}'), ('${MESO_DE_LUIS}', '${PLAN_DE_LUIS}');
+insert into public.microcycles values ('${MICRO}', '${MESO}'), ('${MICRO_2}', '${MESO}'), ('${MICRO_DE_LUIS}', '${MESO_DE_LUIS}');
+insert into public.workout_assignments (id, microcycle_id, scheduled_date, custom_description) values
+  ('${SESION}', '${MICRO}', '2026-12-23', 'rodaje'),
+  ('${SESION_DE_LUIS}', '${MICRO_DE_LUIS}', '2026-12-23', 'series');
 `;
 
 let db: PGlite;
@@ -188,6 +212,88 @@ describe("migración 20261220170000_reloj_envio_continuo", () => {
       `select reloj_cron_enviados('el-secreto', '${PLAN}', array['a'], now() - interval '30 minutes') as n`,
     );
     expect(m.rows[0]!.n).toBe(0);
+  });
+
+  describe("B9: cambiar el plan invalida la cola", () => {
+    /** Lo preparado de los dos planes de Ana y Luis, en tres días. */
+    async function cola(): Promise<string[]> {
+      const r = await db.query<{ k: string }>(
+        `select periodization_id::text || ':' || external_id as k from reloj_preparados order by fecha, external_id`,
+      );
+      return r.rows.map((x) => x.k.replace(PLAN_DE_LUIS, "luis").replace(PLAN, "ana"));
+    }
+    async function llenar(): Promise<void> {
+      await db.exec(`
+        ${preparar(PLAN, "antes", "2026-12-22")};
+        ${preparar(PLAN, `eo-${SESION}`, "2026-12-23")};
+        ${preparar(PLAN, "despues", "2026-12-28")};
+        ${preparar(PLAN_DE_LUIS, `eo-${SESION_DE_LUIS}`, "2026-12-23")};
+        ${preparar(PLAN_DE_LUIS, "luis-despues", "2026-12-28")};
+      `);
+    }
+
+    it("cambiar una asignación quita lo de SU plan desde ese día; lo de antes y lo de otros planes no se toca", async () => {
+      await llenar();
+      await como("authenticated", ANA);
+      await db.exec(`update workout_assignments set custom_description = 'otro rodaje' where id = '${SESION}'`);
+      await como("postgres");
+      expect(await cola()).toEqual(["ana:antes", `luis:eo-${SESION_DE_LUIS}`, "luis:luis-despues"]);
+    });
+
+    it("moverla a un día anterior invalida desde el nuevo día", async () => {
+      await llenar();
+      await db.exec(`update workout_assignments set scheduled_date = '2026-12-22' where id = '${SESION}'`);
+      expect(await cola()).toEqual([`luis:eo-${SESION_DE_LUIS}`, "luis:luis-despues"]);
+    });
+
+    it("una asignación nueva invalida desde su día", async () => {
+      await llenar();
+      await db.exec(`insert into workout_assignments (microcycle_id, scheduled_date, custom_description) values ('${MICRO_2}', '2026-12-28', 'nueva')`);
+      expect(await cola()).toEqual(["ana:antes", `ana:eo-${SESION}`, `luis:eo-${SESION_DE_LUIS}`, "luis:luis-despues"]);
+    });
+
+    it("borrarla (también en cascada, sin microciclo ya) la saca de la cola y no sale en el cron", async () => {
+      await llenar();
+      await db.exec(`delete from microcycles where id = '${MICRO}'`);
+      expect(await cola()).toEqual(["ana:antes", `luis:eo-${SESION_DE_LUIS}`, "luis:luis-despues"]);
+      await como("anon");
+      expect(await porEnviar()).not.toContain(`eo-${SESION}`);
+    });
+
+    it("lo que apunta el atleta (hecho, RPE, comentario, estado) no invalida", async () => {
+      await llenar();
+      await db.exec(
+        `update workout_assignments set status = 'completed', athlete_feedback = 'bien', athlete_rpe = 6, completed_at = now() where id = '${SESION}'`,
+      );
+      expect(await cola()).toHaveLength(5);
+    });
+
+    it("invalida aunque quien cambia no pueda escribir en la cola (security definer)", async () => {
+      await llenar();
+      await db.exec(`grant select, update on workout_assignments to anon`);
+      await como("anon");
+      await db.exec(`update workout_assignments set custom_description = 'x' where id = '${SESION_DE_LUIS}'`);
+      await como("postgres");
+      expect(await cola()).toEqual(["ana:antes", `ana:eo-${SESION}`, "ana:despues"]);
+    });
+  });
+
+  it("el revertir deja el esquema como estaba", async () => {
+    const esquema = async (d: PGlite) =>
+      (
+        await d.query<{ x: string }>(`
+          select 'tabla ' || table_name as x from information_schema.tables where table_schema = 'public'
+          union all select 'funcion ' || p.oid::regprocedure::text from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public'
+          union all select 'trigger ' || tgrelid::regclass::text || ' ' || tgname from pg_trigger where not tgisinternal
+          union all select 'indice ' || indexname from pg_indexes where schemaname = 'public'
+          union all select 'politica ' || tablename || ' ' || policyname from pg_policies where schemaname = 'public'
+          order by 1`)
+      ).rows.map((r) => r.x);
+    const sin = await pgliteCon([ESQUEMA, BASE]);
+    const antes = await esquema(sin);
+    expect(antes.some((x) => x.includes("reloj"))).toBe(false);
+    await db.exec(REVERTIR);
+    expect(await esquema(db)).toEqual(antes);
   });
 
   it("el revertir la quita limpia y se puede volver a aplicar", async () => {

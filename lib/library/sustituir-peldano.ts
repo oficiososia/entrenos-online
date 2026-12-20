@@ -38,6 +38,7 @@ import type { DisciplineCode } from "@/lib/workouts/parser";
 import { isMissingRelationError } from "@/lib/periodization/validation-queue";
 import { esDelEntrenador, type WorkoutSource } from "@/lib/library/version-lineage";
 import { faltaLaColumna } from "@/lib/library/segundo-bloque";
+import { peldanosEnUso } from "@/lib/library/peldanos-en-uso";
 import {
   deshacerPeldanoCore,
   escribirPeldanoCore,
@@ -63,34 +64,9 @@ export async function comprobarArchivo(supabase: Db): Promise<{ ok: true } | { o
   return { ok: false, error: "No se ha podido leer el archivo de peldaños sustituidos. La consulta falló." };
 }
 
-/**
- * Los peldaños de `ids` que están EN USO: los referencia alguna sesión puesta
- * a un atleta (`workout_assignments`) o algún hueco vivo del plan de un grupo
- * (`group_plan_slots` sin `borrado_en`). Medido el 16-oct: el 2565 está en un
- * hueco de grupo sin ninguna asignación, y mirar solo las asignaciones lo daba
- * por libre.
- */
-export async function peldanosEnUso(
-  supabase: Db,
-  ids: readonly number[],
-): Promise<{ ok: true; data: Set<number> } | { ok: false; error: string }> {
-  if (ids.length === 0) return { ok: true, data: new Set() };
-  const [asignadas, deGrupo] = await Promise.all([
-    supabase.from("workout_assignments").select("workout_id").in("workout_id", [...ids]),
-    supabase.from("group_plan_slots").select("workout_id").in("workout_id", [...ids]).is("borrado_en", null),
-  ]);
-  if (asignadas.error || deGrupo.error) {
-    return { ok: false, error: "No se ha podido comprobar qué peldaños están en uso. La consulta falló." };
-  }
-  return {
-    ok: true,
-    data: new Set(
-      [...(asignadas.data ?? []), ...(deGrupo.data ?? [])]
-        .map((r) => r.workout_id)
-        .filter((x): x is number => x != null),
-    ),
-  };
-}
+// `peldanosEnUso` vive en `peldanos-en-uso.ts` (con la de las piezas); se
+// re-exporta para los que ya la importaban de aquí.
+export { peldanosEnUso };
 
 /**
  * El `bloque_n` de un bloque, o `n: null` si la columna no existe (sin la
@@ -264,6 +240,7 @@ const fotoSchema = z.object({
   structure_status: z.string().nullable(),
   source: z.string().nullable(),
   execution_notes: z.string().nullable(),
+  metrics_computed_at: z.string().nullish(),
 });
 
 /** Un `PeldanoEscrito` tal como sale de `escribirPeldanoCore` (mismo esquema que «Escribir un entreno»). */
@@ -280,6 +257,7 @@ export const peldanoEscritoSchema = z.object({
       target_volume_meters: z.number().nullable(),
     })
     .nullable(),
+  escrito_en: z.string().nullish(),
 });
 
 export const sustitucionSchema = z.object({

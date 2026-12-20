@@ -179,6 +179,16 @@ export function todayIso(): string {
   return `${y}-${m}-${d}`;
 }
 
+/**
+ * «Hoy» en Europe/Madrid (`YYYY-MM-DD`), sea cual sea la zona del servidor
+ * (Vercel corre en UTC: entre las 00:00 y la 01:00/02:00 de Madrid
+ * `todayIso()` aún dice ayer). Para las escrituras que deciden qué es pasado
+ * (las acciones de la Temporada). `ahora` solo para las pruebas.
+ */
+export function hoyEnMadrid(ahora: Date = new Date()): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Madrid", year: "numeric", month: "2-digit", day: "2-digit" }).format(ahora);
+}
+
 /** Spanish day-of-week initial (L M X J V S D). */
 export function dayInitial(date: Date): string {
   const initials = ["D", "L", "M", "X", "J", "V", "S"];

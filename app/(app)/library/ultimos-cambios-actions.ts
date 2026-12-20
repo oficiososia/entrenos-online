@@ -33,18 +33,22 @@ import { deshacerGenerarDiezNiveles, deshacerNivelEnDiezAccion } from "./generar
 import { deshacerDescarte, type DescarteHecho } from "./rejilla-derivada-actions";
 import { deshacerGuardarTransicion } from "./transiciones-actions";
 
-const comoResultado = async (p: Promise<{ ok: true } | { ok: false; error: string }>): Promise<ResultadoDeDeshacer> => {
+const comoResultado = async (
+  p: Promise<{ ok: true; data?: { aviso?: string } | void } | { ok: false; error: string }>,
+): Promise<ResultadoDeDeshacer> => {
   const r = await p;
-  return r.ok ? { ok: true } : { ok: false, error: r.error };
+  if (!r.ok) return { ok: false, error: r.error };
+  const aviso = r.data ? r.data.aviso : undefined;
+  return aviso ? { ok: true, aviso } : { ok: true };
 };
 
 const REGISTRO_BIBLIOTECA: RegistroDeAmbito = {
-  [TIPO_ESCRIBIR_ENTRENO]: { boton: "Deshacer", deshacer: (t) => comoResultado(deshacerEscribirEntreno(t as TokenDeshacer)) },
-  [TIPO_ESCRIBIR_VARIOS]: { boton: "Deshacer", deshacer: (t) => comoResultado(deshacerEscribirVarios(t as TokenDeshacerLote)) },
-  [TIPO_BAJAR_NIVELES]: { boton: "Deshacer", deshacer: (t) => comoResultado(deshacerGenerarDiezNiveles(t)) },
-  [TIPO_BAJAR_NIVEL_ENTERO]: { boton: "Deshacer", deshacer: (t) => comoResultado(deshacerNivelEnDiezAccion(t)) },
-  [TIPO_GUARDAR_TRANSICION]: { boton: "Deshacer", deshacer: (t) => comoResultado(deshacerGuardarTransicion(t)) },
-  [TIPO_DESCARTAR_DERIVADA]: { boton: "Recuperar", deshacer: (t) => comoResultado(deshacerDescarte(t as DescarteHecho)) },
+  [TIPO_ESCRIBIR_ENTRENO]: { boton: "Deshacer", deshacer: (t, id) => comoResultado(deshacerEscribirEntreno(t as TokenDeshacer, id)) },
+  [TIPO_ESCRIBIR_VARIOS]: { boton: "Deshacer", deshacer: (t, id) => comoResultado(deshacerEscribirVarios(t as TokenDeshacerLote, id)) },
+  [TIPO_BAJAR_NIVELES]: { boton: "Deshacer", deshacer: (t, id) => comoResultado(deshacerGenerarDiezNiveles(t, id)) },
+  [TIPO_BAJAR_NIVEL_ENTERO]: { boton: "Deshacer", deshacer: (t, id) => comoResultado(deshacerNivelEnDiezAccion(t, id)) },
+  [TIPO_GUARDAR_TRANSICION]: { boton: "Deshacer", deshacer: (t, id) => comoResultado(deshacerGuardarTransicion(t, id)) },
+  [TIPO_DESCARTAR_DERIVADA]: { boton: "Recuperar", deshacer: (t, id) => comoResultado(deshacerDescarte(t as DescarteHecho, id)) },
 };
 
 function paraLaLista(lista: CambioApuntado[]): CambioEnLaLista[] {
@@ -59,9 +63,10 @@ function paraLaLista(lista: CambioApuntado[]): CambioEnLaLista[] {
 }
 
 export async function leerUltimosCambiosDeLaBiblioteca(): Promise<LecturaDeLaLista> {
-  await requireCoach();
+  const user = await requireCoach();
   const supabase = await createClient();
-  const r: LecturaDeCambios = await leerCambios(supabase, "biblioteca");
+  // Por dueño: el super admin solo ve los SUYOS (ver la cabecera de `queries.ts`).
+  const r: LecturaDeCambios = await leerCambios(supabase, "biblioteca", user.id);
   if (!r.ok) return r;
   return { ok: true, data: paraLaLista(r.data), ...(r.sinTabla ? { sinTabla: true } : {}) };
 }
@@ -69,12 +74,13 @@ export async function leerUltimosCambiosDeLaBiblioteca(): Promise<LecturaDeLaLis
 const idSchema = z.string().uuid();
 
 export async function deshacerCambioDeLaBiblioteca(id: string): Promise<ResultadoDeDeshacer> {
-  await requireCoach();
+  const user = await requireCoach();
   const p = idSchema.safeParse(id);
   if (!p.success) return { ok: false, error: "Cambio no válido." };
   const supabase = await createClient();
-  const c = await leerCambio(supabase, p.data);
+  const c = await leerCambio(supabase, p.data, user.id);
   if (!c || c.ambito !== "biblioteca") return { ok: false, error: "Ese cambio ya no está." };
-  // La acción de su tipo deshace Y marca la fila (la misma que el toast).
+  // La acción de su tipo RECLAMA la fila por su id, deshace y, si falla, la
+  // suelta (la misma acción que el toast, con el mismo id).
   return deshacerConElRegistro(REGISTRO_BIBLIOTECA, c);
 }

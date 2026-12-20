@@ -8,6 +8,7 @@ import {
   medir,
   queSeGuarda,
   separar,
+  suavesDeLaSerie,
   trozosDeLaLectura,
   unirConElSiguiente,
 } from "@/lib/library/ventana-entreno/trozos";
@@ -96,5 +97,33 @@ describe("trozos de la ventana · papeles y principal", () => {
 
   it("vacío: hay que escribirlo", () => {
     expect(queSeGuarda(deTexto(""), DONDE).motivos[0]).toBe("Escribe el entreno.");
+  });
+});
+
+describe("los suaves entre bloques van como piezas del peldaño (M16)", () => {
+  it("queSeGuarda dice cada suave con su hueco (k = entre el bloque k y el k+1)", () => {
+    expect(queSeGuarda(deTexto(TRES_BLOQUES), DONDE).suaves).toEqual([
+      { posicion: 1, texto: "200Z1" },
+      { posicion: 2, texto: "150Z1" },
+    ]);
+  });
+
+  it("una principal de un solo bloque no tiene suaves; separada, tampoco", () => {
+    expect(queSeGuarda(deTexto("8x100Z4"), DONDE).suaves).toEqual([]);
+    expect(queSeGuarda(separar(deTexto(TRES_BLOQUES), 0, "natacion"), DONDE).suaves).toEqual([]);
+  });
+
+  it("el último bloque no deja suave aunque lleve cola de descanso", () => {
+    expect(suavesDeLaSerie(["4x50Z6 R=100Z1", "4x50Z6 R=200Z1"])).toEqual([{ posicion: 1, texto: "100Z1" }]);
+    expect(suavesDeLaSerie(undefined)).toEqual([]);
+  });
+
+  it("los suaves guardados como pieza se pintan desde la pieza, marcados", () => {
+    const filas = filasDeLaSerie(deTexto(TRES_BLOQUES).trozos[0], "natacion", new Map([[2, "150 suave"]]));
+    const suaves = filas.filter((f) => f.tipo === "suave");
+    expect(suaves.map((f) => [f.texto, f.pieza ?? false])).toEqual([
+      ["200Z1", false],
+      ["150 suave", true],
+    ]);
   });
 });

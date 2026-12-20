@@ -1045,6 +1045,7 @@ export async function assignSession(payload: {
     return { ok: false, error: "Microciclo no encontrado." };
   }
 
+  await apuntarCambioAMano(supabase, { microcycleId: parsed.data.microcycle_id });
   const { data: created, error: insertErr } = await supabase
     .from("workout_assignments")
     .insert({

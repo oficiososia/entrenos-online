@@ -14,7 +14,9 @@
  *   · «Volver a lo del grupo» lo deshace con un clic.
  *
  * La HORA puesta a mano también lo es (26-oct-2026): antes un «Aplicar»
- * posterior le ponía la del grupo encima.
+ * posterior le ponía la del grupo encima. Y la marca «Opcional» puesta a mano
+ * (M6, decisión del dueño 20-dic-2026: «manda la marca del atleta»): sin
+ * registrarla, el siguiente «Aplicar» le ponía la del hueco al reemplazar.
  *
  * Lo que NO es un cambio individual: marcarla hecha/saltada (lo hace el
  * atleta), el feedback, que el atleta cambie de nivel (eso re-resuelve el
@@ -64,6 +66,8 @@ export interface FotoDeEntreno {
   distanciaM?: number | null;
   /** `scheduled_time` («HH:MM[:SS]»; null = sin hora). Ausente en fotos antiguas. */
   hora?: string | null;
+  /** `opcional` (decisión 15). Ausente = no se sabe (fotos antiguas, o la marca no se tocó). */
+  opcional?: boolean;
 }
 
 /**
@@ -99,7 +103,8 @@ export function esCambioIndividual(c: CambioDeLaFila): boolean {
 /**
  * ¿Lo de ahora es distinto de lo que tenía el grupo? Quitar siempre lo es;
  * mover o editar, solo si cambia el día, el entreno, su texto, el
- * calentamiento, la vuelta a la calma, la duración, la distancia o la hora. Guardar
+ * calentamiento, la vuelta a la calma, la duración, la distancia, la hora o la
+ * marca «Opcional». Guardar
  * sin tocar nada no es un cambio individual. PURA.
  */
 export function hayDiferencia(c: Pick<CambioRegistrado, "tipo" | "antes" | "despues">): boolean {
@@ -107,7 +112,7 @@ export function hayDiferencia(c: Pick<CambioRegistrado, "tipo" | "antes" | "desp
   return diferencias(c.antes, c.despues).length > 0;
 }
 
-type Diferencia = "dia" | "entreno" | "calentamiento" | "vueltaACalma" | "duracion" | "distancia" | "hora";
+type Diferencia = "dia" | "entreno" | "calentamiento" | "vueltaACalma" | "duracion" | "distancia" | "hora" | "opcional";
 
 function diferencias(a: FotoDeEntreno, d: FotoDeEntreno): Diferencia[] {
   const out: Diferencia[] = [];
@@ -129,6 +134,7 @@ function diferencias(a: FotoDeEntreno, d: FotoDeEntreno): Diferencia[] {
     out.push("distancia");
   }
   if (a.hora !== undefined && d.hora !== undefined && horaHHMM(a.hora) !== horaHHMM(d.hora)) out.push("hora");
+  if (a.opcional !== undefined && d.opcional !== undefined && a.opcional !== d.opcional) out.push("opcional");
   return out;
 }
 
@@ -270,6 +276,7 @@ export function nombreDeEntreno(f: FotoDeEntreno | null | undefined): string {
  *     disciplina y zona, el trozo de la notación que cambia: «7' prog → 5' prog»)
  *   calentamiento / vuelta a la calma → «Luis · mar · Carrera Z5 · calentamiento»
  *   duración / distancia / hora → «Luis · mar · Carrera Z5 · duración», «… · distancia», «… · hora»
+ *   la marca «Opcional» → «Luis · mar · opcional» (o «… · no opcional»)
  */
 export function fraseDeCambio(nombre: string, c: Pick<CambioRegistrado, "tipo" | "antes" | "despues">): string {
   const antes = c.antes;
@@ -293,6 +300,7 @@ export function fraseDeCambio(nombre: string, c: Pick<CambioRegistrado, "tipo" |
   if (cambia.includes("duracion")) partes.push("duración");
   if (cambia.includes("distancia")) partes.push("distancia");
   if (cambia.includes("hora")) partes.push("hora");
+  if (cambia.includes("opcional")) partes.push(ahora.opcional ? "opcional" : "no opcional");
   const dia = cambia.includes("dia") ? `${diaDe(antes.fecha)} → ${diaDe(ahora.fecha)}` : diaDe(antes.fecha);
   if (partes.length === 0) return `${nombre} · ${que} · ${dia}`;
   return `${nombre} · ${dia} · ${partes.join(" · ")}`;

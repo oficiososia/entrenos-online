@@ -15,6 +15,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  HAY_OTRO_GUARDADO_ENCIMA,
   SIN_PERMISO_NIVEL_COMPARTIDO,
   deshacerPeldanoCore,
   escribirPeldanoCore,
@@ -37,10 +38,16 @@ interface RlsDeBloques {
   sinDuenoEditable: boolean;
 }
 
-function baseEnMemoria(inicial: { workout_blocks: Fila[]; workouts: Fila[] }, rls?: RlsDeBloques) {
+function baseEnMemoria(
+  inicial: { workout_blocks: Fila[]; workouts: Fila[]; workout_assignments?: Fila[]; group_plan_slots?: Fila[] },
+  rls?: RlsDeBloques,
+) {
   const tablas: Record<string, Fila[]> = {
     workout_blocks: inicial.workout_blocks.map((f) => ({ ...f })),
     workouts: inicial.workouts.map((f) => ({ ...f })),
+    // Lo que mira «¿está en uso?» antes de que deshacer borre (`peldanosEnUso`).
+    workout_assignments: (inicial.workout_assignments ?? []).map((f) => ({ ...f })),
+    group_plan_slots: (inicial.group_plan_slots ?? []).map((f) => ({ ...f })),
   };
   let siguienteId = 1000;
 
@@ -91,6 +98,8 @@ function baseEnMemoria(inicial: { workout_blocks: Fila[]; workouts: Fila[] }, rl
       const c = {
         select: () => c,
         eq: (col: string, v: unknown) => (filtros.push((f) => f[col] === v), c),
+        in: (col: string, vs: unknown[]) => (filtros.push((f) => vs.includes(f[col])), c),
+        is: (col: string, v: unknown) => (filtros.push((f) => (f[col] ?? null) === v), c),
         not: (col: string) => (filtros.push((f) => f[col] !== null && f[col] !== undefined), c),
         order: (col: string, o?: { ascending?: boolean }) => ((orden = { col, asc: o?.ascending !== false }), c),
         limit: (n: number) => ((limite = n), c),
@@ -189,6 +198,52 @@ describe("escribirPeldanoCore", () => {
     expect(tres.source).toBe("coach_imported");
   });
 
+  it("M15: deshacer en desorden se niega y no resucita nada; en orden, deshace los dos", async () => {
+    const { client, tablas } = conTresPeldanos();
+    const espera = () => new Promise((r) => setTimeout(r, 5));
+    const tres = () => tablas.workouts!.find((w) => w.variation_index === 3)!;
+    const a = await escribirPeldanoCore(client, "u", COORD, 3, "9x100Z4", "coach_authored");
+    if (!a.ok) throw new Error(a.error);
+    await espera();
+    const b = await escribirPeldanoCore(client, "u", COORD, 3, "11x100Z4", "coach_authored");
+    if (!b.ok) throw new Error(b.error);
+    expect(a.data.escrito_en).toBeTruthy();
+    expect(b.data.escrito_en).not.toBe(a.data.escrito_en);
+
+    // A tiene a B encima: se niega SIN tocar la casilla.
+    expect(await deshacerPeldanoCore(client, a.data, "Z4")).toEqual({ ok: false, error: HAY_OTRO_GUARDADO_ENCIMA });
+    expect(tres().description).toBe("11x100Z4");
+
+    // B primero: vuelve A, con su marca; y entonces A sí se deshace.
+    expect((await deshacerPeldanoCore(client, b.data, "Z4")).ok).toBe(true);
+    expect(tres().description).toBe("9x100Z4");
+    expect((await deshacerPeldanoCore(client, a.data, "Z4")).ok).toBe(true);
+    expect(tres().description).toBe("12x100Z4");
+    // Y deshacer B otra vez ya no resucita nada: B no es lo que hay.
+    expect(await deshacerPeldanoCore(client, b.data, "Z4")).toEqual({ ok: false, error: HAY_OTRO_GUARDADO_ENCIMA });
+    expect(tres().description).toBe("12x100Z4");
+  });
+
+  it("M15: un peldaño NUEVO con otro guardado encima no se borra al deshacerlo", async () => {
+    const { client, tablas } = conTresPeldanos();
+    const a = await escribirPeldanoCore(client, "u", COORD, "nuevo", "10x100Z4", "coach_authored");
+    if (!a.ok) throw new Error(a.error);
+    await new Promise((r) => setTimeout(r, 5));
+    const b = await escribirPeldanoCore(client, "u", COORD, 4, "11x100Z4", "coach_authored");
+    if (!b.ok) throw new Error(b.error);
+    expect(await deshacerPeldanoCore(client, a.data, "Z4")).toEqual({ ok: false, error: HAY_OTRO_GUARDADO_ENCIMA });
+    expect(tablas.workouts!.find((w) => w.variation_index === 4)!.description).toBe("11x100Z4");
+  });
+
+  it("un aviso de antes del 21-dic (sin marca) se deshace como siempre", async () => {
+    const { client, tablas } = conTresPeldanos();
+    const r = await escribirPeldanoCore(client, "u", COORD, 3, "9x100Z4", "coach_authored");
+    if (!r.ok) throw new Error(r.error);
+    const { escrito_en: _sinMarca, ...viejo } = r.data;
+    expect((await deshacerPeldanoCore(client, viejo, "Z4")).ok).toBe(true);
+    expect(tablas.workouts!.find((w) => w.variation_index === 3)!.description).toBe("12x100Z4");
+  });
+
   it("deshacer un peldaño nuevo lo borra; si el bloque lo creó la escritura, también el bloque", async () => {
     const { client, tablas } = baseEnMemoria({ workout_blocks: [], workouts: [] });
     const r = await escribirPeldanoCore(client, "u", COORD, "nuevo", "10x100Z4", "coach_authored");
@@ -200,6 +255,28 @@ describe("escribirPeldanoCore", () => {
     expect(d.ok).toBe(true);
     expect(tablas.workouts).toHaveLength(0);
     expect(tablas.workout_blocks).toHaveLength(0);
+  });
+
+  it("deshacer un peldaño nuevo que YA está en el plan de un atleta o de un grupo se niega y no borra nada", async () => {
+    const { client, tablas } = baseEnMemoria({ workout_blocks: [], workouts: [] });
+    const r = await escribirPeldanoCore(client, "u", COORD, "nuevo", "10x100Z4", "coach_authored");
+    if (!r.ok) throw new Error(r.error);
+    // Días después: lo han puesto a dos atletas y en un hueco de grupo (ON DELETE SET NULL los vaciaría).
+    tablas.workout_assignments!.push({ id: "a1", workout_id: r.data.workout_id }, { id: "a2", workout_id: r.data.workout_id });
+    tablas.group_plan_slots!.push({ id: "g1", workout_id: r.data.workout_id, borrado_en: null });
+    const d = await deshacerPeldanoCore(client, r.data, "Z4");
+    expect(d).toEqual({ ok: false, error: "Está en el plan de tus atletas (3 sesiones): no lo deshago." });
+    expect(tablas.workouts).toHaveLength(1);
+    expect(tablas.workout_blocks).toHaveLength(1);
+  });
+
+  it("un hueco de grupo BORRADO no cuenta como uso: deshacer borra", async () => {
+    const { client, tablas } = baseEnMemoria({ workout_blocks: [], workouts: [] });
+    const r = await escribirPeldanoCore(client, "u", COORD, "nuevo", "10x100Z4", "coach_authored");
+    if (!r.ok) throw new Error(r.error);
+    tablas.group_plan_slots!.push({ id: "g1", workout_id: r.data.workout_id, borrado_en: "2026-12-19T10:00:00Z" });
+    expect((await deshacerPeldanoCore(client, r.data, "Z4")).ok).toBe(true);
+    expect(tablas.workouts).toHaveLength(0);
   });
 
   it("escribir el peldaño 1 de SU bloque no le cambia el dueño ni el nombre", async () => {

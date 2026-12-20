@@ -42,7 +42,10 @@ export function ComoLoHeLeido({
   leyendoIA,
   onCambio,
   onQueLoLeaLaIA,
+  suavesGuardados,
 }: {
+  /** Los suaves entre bloques que el peldaño ya tiene como pieza (hueco → texto): se pintan desde ahí. */
+  suavesGuardados?: ReadonlyMap<number, string>;
   trozos: Trozos;
   disciplina: DisciplineCode;
   zona: string | null;
@@ -94,6 +97,7 @@ export function ComoLoHeLeido({
               indice={i}
               esPrincipal={i === trozos.principal}
               disciplina={disciplina}
+              suavesGuardados={suavesGuardados}
               siguienteUnible={i + 1 < trozos.trozos.length}
               onPapel={(p) => onCambio(cambiarPapel(trozos, i, p))}
               onPrincipal={() => onCambio(elegirPrincipal(trozos, i))}
@@ -138,6 +142,7 @@ function TarjetaDeTrozo({
   indice,
   esPrincipal,
   disciplina,
+  suavesGuardados,
   siguienteUnible,
   onPapel,
   onPrincipal,
@@ -148,13 +153,14 @@ function TarjetaDeTrozo({
   indice: number;
   esPrincipal: boolean;
   disciplina: DisciplineCode;
+  suavesGuardados?: ReadonlyMap<number, string>;
   siguienteUnible: boolean;
   onPapel: (p: RolSegmento) => void;
   onPrincipal: () => void;
   onSeparar: () => void;
   onUnir: () => void;
 }) {
-  const filas = esPrincipal ? filasDeLaSerie(trozo, disciplina) : [];
+  const filas = esPrincipal ? filasDeLaSerie(trozo, disciplina, suavesGuardados) : [];
   const medida = medir(trozo.texto, disciplina);
   const sobra = trozo.papel === "main" && !esPrincipal;
   return (
@@ -220,7 +226,10 @@ function TarjetaDeTrozo({
                 f.tipo === "bloque" ? "bg-amber-500/5 py-2" : "py-1 text-muted-foreground",
               )}
             >
-              <span className="w-36 shrink-0 text-xs text-muted-foreground">{f.etiqueta}</span>
+              <span className="w-36 shrink-0 text-xs text-muted-foreground" data-pieza={f.pieza || undefined}>
+                {f.etiqueta}
+                {f.pieza ? " · pieza" : ""}
+              </span>
               <code className="min-w-0 break-words font-mono text-sm">{f.texto}</code>
               {f.cantidad ? (
                 <span className="ml-auto shrink-0 text-xs tabular-nums text-muted-foreground">{f.cantidad}</span>

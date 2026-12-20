@@ -207,6 +207,14 @@ export function VentanaDeEntreno({
   const destinoInicial: Destino = casilla?.eje === "tuyo" ? casilla.de.indice : "nuevo";
   const [destinoElegido, setDestinoElegido] = React.useState<Destino | null>(null);
   const destino: Destino = destinoElegido ?? destinoInicial;
+  // Los suaves entre bloques que ESE peldaño ya tiene como pieza (M16): se
+  // pintan desde ahí mientras la principal sea la suya, tal cual.
+  const suavesGuardados = React.useMemo(() => {
+    if (typeof destino !== "number") return undefined;
+    const p = peldanos.find((x) => x.indice === destino);
+    if (!p?.suaves?.length || p.texto.trim() !== (guardado.principal ?? "").trim()) return undefined;
+    return new Map(p.suaves.map((x) => [x.posicion, x.texto]));
+  }, [destino, peldanos, guardado.principal]);
   const lleno = peldanos.length >= TOPE_ESPINA;
   const siguiente = peldanos.length + 1;
 
@@ -284,13 +292,15 @@ export function VentanaDeEntreno({
         toast.error(r.error);
         return;
       }
-      const token = r.data;
+      const token = { block_id: r.data.block_id, firma: r.data.firma };
+      // Su fila en «Últimos cambios»: el deshacer la reclama (una sola vez).
+      const cambioId = r.data.cambio_id;
       toast.success("Descartada.", {
         duration: 15_000,
         action: {
           label: "Deshacer",
           onClick: () => {
-            void deshacerDescarte(token).then((d) => {
+            void deshacerDescarte(token, cambioId).then((d) => {
               if (!d.ok) toast.error(d.error);
               peticion.onGuardado?.();
             });
@@ -323,6 +333,8 @@ export function VentanaDeEntreno({
           piezas: {
             calentamiento: conCalentamiento ? guardado.calentamiento : [],
             vuelta: conVuelta ? guardado.vuelta : [],
+            // Los suaves entre bloques van siempre: son parte de la serie (M16).
+            suaves: guardado.suaves,
           },
           confirmar_perdida,
           ...(esDerivada && !ajustado ? { derivada: true } : {}),
@@ -350,8 +362,9 @@ export function VentanaDeEntreno({
         action: {
           label: "Deshacer",
           onClick: () => {
-            void deshacerEscribirEntreno(hecho.deshacer).then((d) => {
+            void deshacerEscribirEntreno(hecho.deshacer, hecho.cambio_id).then((d) => {
               if (!d.ok) toast.error(d.error);
+              else if (d.data.aviso) toast.warning(d.data.aviso, { duration: 12_000 });
               else toast.success("Deshecho: el nivel está como antes.");
               peticion.onGuardado?.();
               router.refresh();
@@ -621,6 +634,7 @@ export function VentanaDeEntreno({
                       leyendoIA={leyendoIA}
                       onCambio={(t) => setAjuste({ texto, disciplina, trozos: t })}
                       onQueLoLeaLaIA={() => void queLoLeaLaIA()}
+                      suavesGuardados={suavesGuardados}
                     />
                   )}
 

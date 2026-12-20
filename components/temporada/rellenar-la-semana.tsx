@@ -20,6 +20,8 @@
  * escribe va dentro de `ApuntarAlPulsar` (components/temporada/ultimos-cambios.tsx),
  * que apunta el cambio (instantánea + fila de la lista) al pulsar el botón
  * que escribe, antes de la escritura. Sin el historial en la base, nada cambia.
+ * La Foto no: `completarSemana` lo apunta en el servidor (M5), también desde
+ * la cabecera de la semana, que no pasa por aquí.
  */
 
 import * as React from "react";
@@ -92,7 +94,7 @@ export function RellenarLaSemana(props: RellenarLaSemanaProps) {
             </Origen>
           ) : null}
           {origenes.includes("foto") ? (
-            <Origen titulo="Foto" detalle="El motor de zonas pone los días libres; no toca lo que hay" origen="foto" apuntar={apuntar}>
+            <Origen titulo="Foto" detalle="El motor de zonas pone los días libres; no toca lo que hay">
               <CompletarSemanaButton periodizationId={props.planId} microcycleId={props.microcicloId} etiqueta="Usar" />
             </Origen>
           ) : null}

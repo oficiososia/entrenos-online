@@ -8,7 +8,9 @@
  * PLANIFICADAS (`workout_assignments` con `status = 'planned'` y sin
  * actividad del reloj vinculada) con sus campos y los ejercicios de las de
  * gimnasio (`strength_session_items`). Lo hecho no se guarda: no se restaura
- * nunca.
+ * nunca. Y de la temporada (`periodizations`), sus fechas y su ancla
+ * (`COLUMNAS_DE_TEMPORADA`), que «Mover los bloques» también cambia; una
+ * instantánea vieja sin ellas no las toca al restaurar.
  *
  * ── QUÉ SE RESTAURA (`planDeRestauracion`) ──────────────────────────────────
  * Solo se borran o se recrean sesiones planificadas. Lo que es «intocable»
@@ -16,6 +18,12 @@
  * después de la instantánea) se queda tal cual, y con ello su semana y su
  * bloque aunque la instantánea no los tuviera. Las actividades del reloj
  * (`intervals_activities`) no se tocan jamás.
+ *
+ * Las semanas se devuelven UNA A UNA en un orden que no pisa el
+ * `unique (mesocycle_id, week_start)` (`ordenDeLasSemanas`): antes se quitan
+ * las semanas que sobran y están VACÍAS (las que «Mover» creó en el hueco);
+ * si aun así alguna semana tuviera que caer en un lunes ocupado por otra que
+ * se queda (o dos se cruzan), `pisaSemanas` y no se escribe NADA.
  *
  * Las columnas que se escriben son una lista CERRADA por tabla, y de cada fila
  * solo las que trae (lo leído con `*` en ESA base): sin una columna nueva en
@@ -47,6 +55,9 @@ export const COLUMNAS_DE_BLOQUE = [
   "semana_tipo_propia",
   "tecnica_natacion",
 ] as const;
+
+/** Columnas de `periodizations` que se guardan y se devuelven («Mover» las cambia). */
+export const COLUMNAS_DE_TEMPORADA = ["start_date", "end_date", "carrera_ancla_id", "carrera_ancla_fecha"] as const;
 
 /** Columnas de `microcycles`. */
 export const COLUMNAS_DE_SEMANA = [
@@ -112,12 +123,16 @@ export interface ContenidoDeInstantanea {
   bloques: Fila[];
   semanas: Fila[];
   sesiones: SesionDeInstantanea[];
+  /** Fechas y ancla de la temporada (`COLUMNAS_DE_TEMPORADA`). Las instantáneas viejas no lo traen: no se toca. */
+  temporada?: Fila;
   /** Ids de lo que YA era intocable (hecho o vinculado): no se guarda, pero así se sabe qué es de después. */
   intocables: string[];
 }
 
 /** La temporada tal como está, leída de la base (todas las sesiones, hechas incluidas). */
 export interface TemporadaLeida {
+  /** La fila de `periodizations` (leída con `*`). */
+  plan?: Fila | null;
   bloques: Fila[];
   semanas: Fila[];
   sesiones: Fila[];
@@ -157,6 +172,7 @@ export function instantaneaDe(t: TemporadaLeida): ContenidoDeInstantanea {
       .filter((s) => esIntocable(s, t.vinculadas))
       .map((s) => String(s.id))
       .sort(),
+    ...(t.plan ? { temporada: soloColumnas(t.plan, COLUMNAS_DE_TEMPORADA) } : {}),
   };
 }
 
@@ -175,7 +191,8 @@ export function esContenidoDeInstantanea(x: unknown): x is ContenidoDeInstantane
     Array.isArray(o.sesiones) &&
     o.sesiones.every((s) => !!s && typeof s === "object" && conId((s as SesionDeInstantanea).fila) && Array.isArray((s as SesionDeInstantanea).items)) &&
     Array.isArray(o.intocables) &&
-    o.intocables.every((i) => typeof i === "string")
+    o.intocables.every((i) => typeof i === "string") &&
+    (o.temporada === undefined || (!!o.temporada && typeof o.temporada === "object" && !Array.isArray(o.temporada)))
   );
 }
 
@@ -183,15 +200,22 @@ export function esContenidoDeInstantanea(x: unknown): x is ContenidoDeInstantane
 export interface PlanDeRestauracion {
   /** Se escriben tal cual (upsert por id): las que faltan vuelven con su id, las que cambiaron vuelven a como estaban. */
   bloquesAPoner: Fila[];
+  /** En el orden en que se escriben, una a una, sin pisar el `unique (mesocycle_id, week_start)`. */
   semanasAPoner: Fila[];
   sesionesAPoner: Fila[];
   /** Ejercicios de las sesiones que se recrean. */
   ejerciciosAPoner: Fila[];
   /** Sesiones planificadas que no estaban: se borran. */
   sesionesABorrar: string[];
-  /** Semanas y bloques que no estaban y no guardan nada intocable. */
+  /** Semanas y bloques que no estaban y no guardan nada intocable (al final). */
   semanasABorrar: string[];
   bloquesABorrar: string[];
+  /** Semanas que no estaban y están VACÍAS (ni una sesión): se quitan ANTES de devolver las semanas, para dejar libres sus lunes. */
+  semanasAQuitarAntes: string[];
+  /** Alguna semana caería en un lunes ocupado (o se cruzan): no se puede restaurar sin pisar. No se escribe nada. */
+  pisaSemanas: boolean;
+  /** Las columnas de `periodizations` que vuelven a como estaban (null = nada). */
+  temporadaAPoner: Fila | null;
   /** Sesiones que se dejan como están porque se hicieron o vincularon DESPUÉS de la instantánea. */
   conservadas: number;
 }
@@ -263,22 +287,89 @@ export function planDeRestauracion(antes: ContenidoDeInstantanea, ahora: Tempora
   }
   const bloquesABorrar = [...bloquesAhora.keys()].filter((id) => !idsBloquesAntes.has(id) && !bloquesSujetos.has(id));
 
+  // Las que sobran y no tienen NI UNA sesión (hecha o no) se quitan antes: sus lunes quedan libres.
+  const semanasConSesion = new Set(ahora.sesiones.map((s) => String(s.microcycle_id)));
+  const semanasAQuitarAntes = semanasABorrar.filter((id) => !semanasConSesion.has(id)).sort();
+  const quitarAntes = new Set(semanasAQuitarAntes);
+  const orden = ordenDeLasSemanas(
+    semanasAntes.filter((s) => !igual(s, semanasAhora.get(String(s.id)))),
+    [...semanasAhora.values()].filter((s) => !quitarAntes.has(String(s.id))),
+  );
+
   return {
     bloquesAPoner: bloquesAntes.filter((b) => !igual(b, bloquesAhora.get(String(b.id)))),
-    semanasAPoner: semanasAntes.filter((s) => !igual(s, semanasAhora.get(String(s.id)))),
+    semanasAPoner: orden.semanas,
     sesionesAPoner,
     ejerciciosAPoner,
     sesionesABorrar: sesionesABorrar.sort(),
-    semanasABorrar: semanasABorrar.sort(),
+    semanasABorrar: semanasABorrar.filter((id) => !quitarAntes.has(id)).sort(),
     bloquesABorrar: bloquesABorrar.sort(),
+    semanasAQuitarAntes,
+    pisaSemanas: orden.pisa,
+    temporadaAPoner: temporadaQueVuelve(antes.temporada, ahora.plan),
     conservadas,
   };
+}
+
+/** Las columnas de la temporada de antes que hoy son distintas (solo las que existen en las dos). PURA. */
+function temporadaQueVuelve(antes: Fila | undefined, ahora: Fila | null | undefined): Fila | null {
+  if (!antes || !ahora) return null;
+  const out: Fila = {};
+  for (const c of COLUMNAS_DE_TEMPORADA) {
+    if (!(c in antes) || !(c in ahora)) continue;
+    if (JSON.stringify(antes[c] ?? null) !== JSON.stringify(ahora[c] ?? null)) out[c] = antes[c] ?? null;
+  }
+  return Object.keys(out).length > 0 ? out : null;
+}
+
+const claveDeSemana = (s: Fila) => `${String(s.mesocycle_id)}|${String(s.week_start)}`;
+
+/**
+ * El orden en que escribir `aPoner` (una a una) para que ninguna pise el
+ * lunes de otra del mismo bloque, partiendo de las semanas que HAY
+ * (`presentes`, ya sin las que se quitan antes). Una semana se escribe cuando
+ * su lunes de destino está libre (o ya es el suyo); al moverse deja libre el
+ * suyo de antes (como `correrFechas` en ancla-mover). Si quedan semanas que
+ * no pueden escribirse nunca (su lunes lo ocupa una que se queda, o se
+ * cruzan), `pisa`. PURA.
+ */
+export function ordenDeLasSemanas(aPoner: readonly Fila[], presentes: readonly Fila[]): { semanas: Fila[]; pisa: boolean } {
+  const ocupado = new Map<string, string>(presentes.map((s) => [claveDeSemana(s), String(s.id)]));
+  const dondeEsta = new Map<string, string>(presentes.map((s) => [String(s.id), claveDeSemana(s)]));
+  const pendientes = [...aPoner].sort((a, b) => String(a.week_start).localeCompare(String(b.week_start)) || String(a.id).localeCompare(String(b.id)));
+  const semanas: Fila[] = [];
+  let avanza = true;
+  while (pendientes.length > 0 && avanza) {
+    avanza = false;
+    for (let i = 0; i < pendientes.length; i++) {
+      const s = pendientes[i]!;
+      const id = String(s.id);
+      const destino = claveDeSemana(s);
+      const quien = ocupado.get(destino);
+      if (quien && quien !== id) continue;
+      const antes = dondeEsta.get(id);
+      if (antes && ocupado.get(antes) === id) ocupado.delete(antes);
+      ocupado.set(destino, id);
+      dondeEsta.set(id, destino);
+      semanas.push(s);
+      pendientes.splice(i, 1);
+      i -= 1;
+      avanza = true;
+    }
+  }
+  return { semanas, pisa: pendientes.length > 0 };
 }
 
 /** ¿No hay nada que escribir? PURA. */
 export function restauracionVacia(p: PlanDeRestauracion): boolean {
   return (
-    p.bloquesAPoner.length + p.semanasAPoner.length + p.sesionesAPoner.length + p.sesionesABorrar.length + p.semanasABorrar.length + p.bloquesABorrar.length ===
-    0
+    p.bloquesAPoner.length +
+      p.semanasAPoner.length +
+      p.sesionesAPoner.length +
+      p.sesionesABorrar.length +
+      p.semanasABorrar.length +
+      p.semanasAQuitarAntes.length +
+      p.bloquesABorrar.length ===
+      0 && p.temporadaAPoner == null
   );
 }
