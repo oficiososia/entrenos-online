@@ -504,6 +504,18 @@ Pega UNO A UNO, en este orden, y comprueba que cada uno acaba sin error antes de
    formulario con `?o=`. Sin ella, Nexo no cuenta y la página sale igual. Sin `drop`: vale el MCP o el SQL Editor; se
    puede pegar dos veces. VA DESPUÉS DE LA 49. Copia idéntica: `supabase/migrations/20261206100000_visitas_por_origen.sql`.
 
+59. `59-conocimiento-solo-su-dueno.sql` — EL CONOCIMIENTO DE UN ENTRENADOR SOLO LO CAMBIA ÉL (20-dic; pendiente de
+   docs/PENDIENTES.md). Añade `knowledge_documents.coach_id` (null = catálogo global, que es TODO lo que hay hoy y sigue
+   igual; por defecto `auth.uid()`, así que lo que cree un entrenador desde /knowledge queda a su nombre) y cambia las
+   políticas `knowledge_*_write_coach`: admin todo; coach los globales y los suyos; nadie edita, reindexa ni borra el
+   documento de otro. La LECTURA no cambia (todos los coach/admin). Sin `drop` (`alter policy`): vale el MCP o el SQL
+   Editor; se puede pegar dos veces; lleva su VUELTA ATRÁS en la cabecera. Independiente de las demás (necesita
+   `fn_is_coach_or_admin` y la 20261019180000, ya en producción). Comprobar después:
+   `select policyname, qual from pg_policies where tablename in ('knowledge_documents','knowledge_chunks');`.
+   Copia idéntica: `supabase/migrations/20261220100000_conocimiento_solo_su_dueno_lo_cambia.sql`; probada en PGlite
+   (`lib/knowledge/migracion-conocimiento-dueno.test.ts`). Después: desplegar `entrenos-online` (avisa «es de otro
+   entrenador» en vez de un error de RLS) y regenerar `lib/database.types.ts`.
+
 Ya aplicada (no repetir): `20261108130000_metas_mensuales_grupo.sql` (metas mensuales).
 
 Después: desplegar la app del entrenador (`entrenos-online`) — el cron que OTORGA las insignias vive ahí.

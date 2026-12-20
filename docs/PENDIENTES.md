@@ -27,7 +27,8 @@ borra) al cerrarlo. Última revisión: 19-oct-2026.
   catálogo (gimnasio, mini semana `20261018190000`, larga hasta dos y
   `20261019180000_conocimiento_solo_entrenadores`: el conocimiento ya solo lo
   leen entrenadores y admin; antes lo podía leer cualquier atleta por la API).
-  Queda abierto: cualquier entrenador puede editar el documento de otro.
+  Queda abierto: cualquier entrenador puede editar el documento de otro → arreglo escrito el 20-dic
+  (`20261220100000_conocimiento_solo_su_dueno_lo_cambia`, entregable 59), PENDIENTE de aplicar.
 - Resuelta el 19-oct-2026: fuerza en la semana de descarga → primer peldaño
   (3x8 ~65%) salvo en mantenimiento, en el motor, al duplicar y en el «＋».
 - Resuelta el 19-oct-2026 (su respuesta): gomas de hombro = una LÍNEA en la

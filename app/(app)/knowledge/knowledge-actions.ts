@@ -14,6 +14,7 @@ import { createClient } from "@/lib/supabase/server";
 import { requireCoach, getCurrentProfile } from "@/lib/auth";
 import { chunkMarkdown } from "@/lib/knowledge/chunker";
 import { embedBatch } from "@/lib/knowledge/embedder";
+import { exigirDocumentoPropio } from "@/lib/knowledge/dueno";
 
 /**
  * Cliente: SIEMPRE el de sesión (`@/lib/supabase/server`), nunca service_role.
@@ -170,7 +171,8 @@ export async function saveDocumentAction(input: SaveDocumentInput) {
 
   if (id) {
     // Update document
-    const { error: updateError } = await supabase
+    // La RLS solo deja cambiar los globales y los tuyos; si no, 0 filas, sin error.
+    const { data: actualizados, error: updateError } = await supabase
       .from("knowledge_documents")
       .update({
         title,
@@ -183,12 +185,14 @@ export async function saveDocumentAction(input: SaveDocumentInput) {
         effective_on: effective_on || null,
         updated_at: new Date().toISOString(),
       })
-      .eq("id", id);
+      .eq("id", id)
+      .select("id");
 
     if (updateError) {
       console.error("[saveDocumentAction] Update document error:", updateError);
       throw updateError;
     }
+    exigirDocumentoPropio(actualizados);
 
     // Delete existing chunks for idempotency
     const { error: deleteChunksError } = await supabase
@@ -261,15 +265,17 @@ export async function deleteDocumentAction(id: string) {
 
   const supabase = await createClient();
 
-  const { error } = await supabase
+  const { data: borrados, error } = await supabase
     .from("knowledge_documents")
     .delete()
-    .eq("id", id);
+    .eq("id", id)
+    .select("id");
 
   if (error) {
     console.error("[deleteDocumentAction] Error deleting document:", error);
     throw error;
   }
+  exigirDocumentoPropio(borrados);
 
   revalidatePath("/knowledge");
   return { ok: true };

@@ -9,6 +9,7 @@
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { requireCoach, getCurrentProfile } from "@/lib/auth";
+import { exigirDocumentoPropio } from "@/lib/knowledge/dueno";
 import { chunkLongDocument, chunkNormativeText, prepareNormativeText } from "@/lib/knowledge/chunker";
 import { embedBatch } from "@/lib/knowledge/embedder";
 
@@ -148,7 +149,9 @@ export async function ingestLongDocumentAction(
 
   if (existing?.id) {
     documentId = existing.id;
-    const { error: updateError } = await supabase
+    // Mismo título que un documento de OTRO entrenador: la RLS no lo deja
+    // cambiar (0 filas) y aquí se para, antes de tocar sus fragmentos.
+    const { data: actualizados, error: updateError } = await supabase
       .from("knowledge_documents")
       .update({
         category,
@@ -160,11 +163,13 @@ export async function ingestLongDocumentAction(
         effective_on: effective_on || null,
         updated_at: new Date().toISOString(),
       })
-      .eq("id", documentId);
+      .eq("id", documentId)
+      .select("id");
     if (updateError) {
       console.error("[ingestLongDocumentAction] Update error:", updateError);
       throw updateError;
     }
+    exigirDocumentoPropio(actualizados);
 
     // Borra los chunks viejos para reindexar de cero (sin huérfanos).
     const { error: deleteError } = await supabase
