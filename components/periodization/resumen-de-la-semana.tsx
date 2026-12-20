@@ -434,7 +434,7 @@ function ResumenComoTrainingPeaks({
           className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 border-t border-border pt-1.5 font-mono tabular-nums"
         >
           <span
-            className="inline-flex items-center rounded-full bg-discipline-ciclismo/10 px-1.5 py-0.5 text-discipline-ciclismo"
+            className="inline-flex items-center rounded-full bg-discipline-ciclismo/10 px-1.5 py-0.5 text-discipline-ciclismo-ink"
             role="img"
             aria-label="Bici hecha"
           >

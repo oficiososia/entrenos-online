@@ -302,7 +302,7 @@ export function WorkoutSplitCard({
       {catalogMode && saveState !== "saved" ? (
         <section className="flex flex-col gap-2 rounded-md border border-border bg-muted/20 px-3 py-2.5">
           <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-muted-foreground">
-            <Waves aria-hidden className="size-3.5 text-discipline-natacion" />
+            <Waves aria-hidden className="size-3.5 text-discipline-natacion-ink" />
             Dónde se guarda · {DISCIPLINE_LABEL[disciplineCode]}
           </span>
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
@@ -370,7 +370,7 @@ export function WorkoutSplitCard({
       {/* Confirmación de guardado */}
       {catalogMode && saveState === "saved" ? (
         <div className="flex flex-col gap-2 rounded-md border border-discipline-natacion/30 bg-discipline-natacion/10 px-3 py-2">
-          <span className="inline-flex items-center gap-1.5 text-[12px] font-medium text-discipline-natacion">
+          <span className="inline-flex items-center gap-1.5 text-[12px] font-medium text-discipline-natacion-ink">
             <Check aria-hidden className="size-3.5" />
             Pieza guardada en el catálogo
           </span>
@@ -381,7 +381,7 @@ export function WorkoutSplitCard({
                   de la página de la pieza enfoca el copiloto en ese entreno. */}
               <a
                 href={pieceHref(savedBlockId)}
-                className="touch-target inline-flex items-center gap-1 text-[11px] font-medium text-discipline-natacion underline-offset-2 transition-colors hover:underline"
+                className="touch-target inline-flex items-center gap-1 text-[11px] font-medium text-discipline-natacion-ink underline-offset-2 transition-colors hover:underline"
               >
                 <Sparkles aria-hidden className="size-3" />
                 Mejorar con IA

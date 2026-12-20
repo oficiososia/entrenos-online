@@ -19,19 +19,19 @@ const DISCIPLINE_META: Record<
     label: "Natación",
     icon: Waves,
     bg: "bg-discipline-natacion/10",
-    text: "text-discipline-natacion",
+    text: "text-discipline-natacion-ink",
   },
   ciclismo: {
     label: "Ciclismo",
     icon: Bike,
     bg: "bg-discipline-ciclismo/10",
-    text: "text-discipline-ciclismo",
+    text: "text-discipline-ciclismo-ink",
   },
   carrera: {
     label: "Carrera",
     icon: Footprints,
     bg: "bg-discipline-carrera/10",
-    text: "text-discipline-carrera",
+    text: "text-discipline-carrera-ink",
   },
 };
 

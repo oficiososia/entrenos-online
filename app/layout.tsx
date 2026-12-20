@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Geist_Mono } from "next/font/google";
+import { Geist_Mono, Inter } from "next/font/google";
 import localFont from "next/font/local";
 import { LucideProvider } from "lucide-react";
 import { Analytics } from "@vercel/analytics/next";
@@ -9,7 +9,7 @@ import "./globals.css";
 import { ThemeProvider } from "@/components/providers/theme-provider";
 import { Toaster } from "@/components/ui/sonner";
 
-// Tipografía de Nexo, la misma que la app del atleta
+// Tipografía de Nexo (hoy solo para el logotipo «by Nexo»), la de la app del atleta
 // (`entrenos-atleta/docs/marca/HANDOFF.md`, 28-oct-2026): Schibsted Grotesk
 // 400–700, LOCAL y no de Google Fonts, para que el build no dependa de su red.
 // Son dos ficheros (latin y latin-ext) porque `next/font/local` no admite un
@@ -50,6 +50,28 @@ const nexoLatinExt = localFont({
   ],
 });
 
+// Rediseño iPhone · Tritones Rioja (20-dic-2026). La letra de la app es la
+// del SISTEMA (SF Pro en el iPad y el Mac); Inter es el respaldo de Windows,
+// que no trae una sans de interfaz a su altura. Sin precarga: en Apple no se
+// usa y el iPad es el dispositivo principal. Las pilas, en `app/globals.css`.
+const inter = Inter({
+  variable: "--font-inter",
+  subsets: ["latin", "latin-ext"],
+  display: "swap",
+  preload: false,
+});
+
+// Barlow 600/700, la letra de la marca Tritones: títulos y cifras grandes
+// (`font-titulo`, los `<h1>`). Local, como la de Nexo, para no depender de red.
+const barlow = localFont({
+  src: [
+    { path: "./fonts/barlow-latin-600-normal.woff2", weight: "600", style: "normal" },
+    { path: "./fonts/barlow-latin-700-normal.woff2", weight: "700", style: "normal" },
+  ],
+  variable: "--font-barlow",
+  display: "swap",
+});
+
 const geistMono = Geist_Mono({
   variable: "--font-geist-mono",
   subsets: ["latin"],
@@ -81,7 +103,7 @@ export default function RootLayout({
     <html
       lang="es"
       suppressHydrationWarning
-      className={`${nexoLatin.variable} ${nexoLatinExt.variable} ${geistMono.variable} h-full antialiased`}
+      className={`${nexoLatin.variable} ${nexoLatinExt.variable} ${inter.variable} ${barlow.variable} ${geistMono.variable} h-full antialiased`}
     >
       <head>
         {SUPABASE_HOST && (

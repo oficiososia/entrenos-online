@@ -9,38 +9,22 @@ interface ZoneBadgeProps extends React.HTMLAttributes<HTMLSpanElement> {
   size?: "sm" | "md";
 }
 
-const ZONE_BG: Record<ZoneCode, string> = {
-  Z1: "bg-zone-z1",
-  Z2: "bg-zone-z2",
-  Z3: "bg-zone-z3",
-  Z4: "bg-zone-z4",
-  Z5: "bg-zone-z5",
-  Z6: "bg-zone-z6",
-  Z7: "bg-zone-z7",
-  Z8: "bg-zone-z8",
-};
-
 /**
- * Tinta POR ZONA, no por tramo (fix WCAG, auditoría de diseño).
- *
- * La regla vieja ("Z6-Z8 saturado → texto blanco") suspendía en dos de las
- * tres: sobre Z6 (#FB923C, naranja claro) el blanco da 2.26:1 y sobre Z7
- * (#F87171, rojo claro) 2.77:1 — muy por debajo del 4.5:1 de WCAG AA para
- * texto pequeño, y estos badges son de 10-12px. Ni Z6 ni Z7 cambian de color
- * entre temas (globals.css), así que su tinta oscura vale para los dos.
- *
- * Z8 sí cambia: #E11D48 en claro (blanco ≈ 5.0:1, pasa) y #F43F5E en oscuro
- * (blanco ≈ 3.3:1, suspende; slate-900 ≈ 5.1:1, pasa) — de ahí la variante.
+ * El CHIP de zona (rediseño iPhone, 20-dic-2026): tinte del relleno al 16 %
+ * (24 % en oscuro) con el texto en la TINTA de la zona (`--zone-zN-ink`), que
+ * pasa AA sobre ese tinte en los dos temas (tabla de Tokens del canvas). Antes
+ * el chip iba relleno pleno con texto oscuro; con los rellenos nuevos (más
+ * saturados) el texto oscuro ya no pasaba.
  */
-const ZONE_TEXT: Record<ZoneCode, string> = {
-  Z1: "text-slate-900",
-  Z2: "text-slate-900",
-  Z3: "text-slate-900",
-  Z4: "text-slate-900",
-  Z5: "text-slate-900",
-  Z6: "text-slate-900",
-  Z7: "text-slate-900",
-  Z8: "text-white dark:text-slate-900",
+const ZONE_CHIP: Record<ZoneCode, string> = {
+  Z1: "bg-zone-z1/16 text-zone-z1-ink dark:bg-zone-z1/24",
+  Z2: "bg-zone-z2/16 text-zone-z2-ink dark:bg-zone-z2/24",
+  Z3: "bg-zone-z3/16 text-zone-z3-ink dark:bg-zone-z3/24",
+  Z4: "bg-zone-z4/16 text-zone-z4-ink dark:bg-zone-z4/24",
+  Z5: "bg-zone-z5/16 text-zone-z5-ink dark:bg-zone-z5/24",
+  Z6: "bg-zone-z6/16 text-zone-z6-ink dark:bg-zone-z6/24",
+  Z7: "bg-zone-z7/16 text-zone-z7-ink dark:bg-zone-z7/24",
+  Z8: "bg-zone-z8/16 text-zone-z8-ink dark:bg-zone-z8/24",
 };
 
 export function ZoneBadge({
@@ -53,9 +37,8 @@ export function ZoneBadge({
   return (
     <span
       className={cn(
-        "inline-flex items-center justify-center rounded-md font-mono font-semibold tabular-nums",
-        ZONE_BG[code],
-        ZONE_TEXT[code],
+        "inline-flex items-center justify-center rounded-md font-mono font-bold tabular-nums",
+        ZONE_CHIP[code],
         isSm ? "h-5 w-7 text-xs" : "h-6 w-8 text-xs",
         className,
       )}

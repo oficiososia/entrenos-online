@@ -151,7 +151,7 @@
 }
 
 /*
- * FOCO — UN solo indicador de teclado en toda la app: 2 px de latón (`--ring`)
+ * FOCO — UN solo indicador de teclado en toda la app: 2 px de `--ring`
  * a opacidad plena, el mismo que pinta `*:focus-visible` en la capa base (ver
  * allí el porqué del contraste). Los primitivos de `components/ui` llevaban
  * además su propio aro de 3 px al 50 % (2,3:1, por debajo de WCAG 1.4.11) y
@@ -186,7 +186,8 @@
  *
  *   rounded-sm    6 px  insignia, casilla de dato, miniatura
  *   rounded-lg   10 px  control suelto: botón, campo, select, caja de pestañas
- *   rounded-xl   14 px  tarjeta, panel, diálogo
+ *   rounded-xl   18 px  tarjeta, panel, diálogo
+ *   rounded-2xl  20 px  cabecera de marca, hoja
  *   rounded-full        píldora, avatar
  *   (rounded-md 8 px queda para lo que ya lo usa; lo nuevo no lo estrena.)
  *
@@ -241,9 +242,11 @@
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-nexo);
-  --font-mono: var(--font-geist-mono);
-  --font-heading: var(--font-nexo);
+  --font-sans: var(--font-sistema);
+  --font-mono: var(--font-notacion);
+  --font-heading: var(--font-titulo-marca);
+  /* `font-titulo`: Barlow 700 de la marca, para títulos y cifras grandes. */
+  --font-titulo: var(--font-titulo-marca);
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -273,6 +276,22 @@
   --color-brand: var(--primary);
   --color-laton: var(--laton);
   --color-laton-ink: var(--laton-ink);
+  --color-acento: var(--acento);
+  --color-acento-tinte: var(--acento-tinte);
+  --color-meta: var(--meta);
+  --color-meta-tinte: var(--meta-tinte);
+  --color-meta-ink: var(--meta-ink);
+  --color-aviso: var(--aviso);
+  --color-aviso-tinte: var(--aviso-tinte);
+  --color-acierto: var(--acierto);
+  --color-texto-terciario: var(--texto-terciario);
+  --color-triton: var(--marca-triton);
+  --color-abismo: var(--marca-abismo);
+  --color-sidebar-tenue: var(--sidebar-tenue);
+  --color-sidebar-campo: var(--sidebar-campo);
+  --shadow-tarjeta: var(--sombra-tarjeta);
+  --shadow-cabecera: var(--sombra-cabecera);
+  --shadow-hoja: var(--sombra-hoja);
   --color-popover-foreground: var(--popover-foreground);
   --color-popover: var(--popover);
   --color-card-foreground: var(--card-foreground);
@@ -280,6 +299,11 @@
   --color-discipline-natacion: var(--discipline-natacion);
   --color-discipline-ciclismo: var(--discipline-ciclismo);
   --color-discipline-carrera: var(--discipline-carrera);
+  --color-discipline-fuerza: var(--discipline-fuerza);
+  --color-discipline-natacion-ink: var(--discipline-natacion-ink);
+  --color-discipline-ciclismo-ink: var(--discipline-ciclismo-ink);
+  --color-discipline-carrera-ink: var(--discipline-carrera-ink);
+  --color-discipline-fuerza-ink: var(--discipline-fuerza-ink);
   --color-zone-z1: var(--zone-z1);
   --color-zone-z2: var(--zone-z2);
   --color-zone-z3: var(--zone-z3);
@@ -288,12 +312,26 @@
   --color-zone-z6: var(--zone-z6);
   --color-zone-z7: var(--zone-z7);
   --color-zone-z8: var(--zone-z8);
+  --color-zone-z1-ink: var(--zone-z1-ink);
+  --color-zone-z2-ink: var(--zone-z2-ink);
+  --color-zone-z3-ink: var(--zone-z3-ink);
+  --color-zone-z4-ink: var(--zone-z4-ink);
+  --color-zone-z5-ink: var(--zone-z5-ink);
+  --color-zone-z6-ink: var(--zone-z6-ink);
+  --color-zone-z7-ink: var(--zone-z7-ink);
+  --color-zone-z8-ink: var(--zone-z8-ink);
   --color-phase-base: var(--phase-base);
   --color-phase-build: var(--phase-build);
   --color-phase-peak: var(--phase-peak);
   --color-phase-taper: var(--phase-taper);
   --color-phase-maintenance: var(--phase-maintenance);
   --color-phase-transition: var(--phase-transition);
+  --color-phase-base-ink: var(--phase-base-ink);
+  --color-phase-build-ink: var(--phase-build-ink);
+  --color-phase-peak-ink: var(--phase-peak-ink);
+  --color-phase-taper-ink: var(--phase-taper-ink);
+  --color-phase-maintenance-ink: var(--phase-maintenance-ink);
+  --color-phase-transition-ink: var(--phase-transition-ink);
   /* Paleta de AGENTES del copiloto — ver el bloque de :root para el porqué de
      que sea una paleta numerada y no un token por agente. */
   --color-agent-1: var(--agent-1);
@@ -305,65 +343,135 @@
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) * 1.4);
-  --radius-2xl: calc(var(--radius) * 1.8);
+  /* Tarjeta 18 px y cabecera de marca 20 px (rediseño iPhone, 20-dic). */
+  --radius-xl: 18px;
+  --radius-2xl: 20px;
   --radius-3xl: calc(var(--radius) * 2.2);
   --radius-4xl: calc(var(--radius) * 2.6);
   /* Hojas inferiores y cajones (Nexo): 20 px, solo arriba. */
   --radius-sheet: 20px;
 }
 
-/* `--font-nexo`: los dos subconjuntos locales de Schibsted Grotesk en cadena,
- * que pone `app/layout.tsx` en el `<html>`. */
+/*
+ * LETRA (rediseño iPhone · Tritones Rioja, 20-dic-2026). Tres pilas, un sitio:
+ *   --font-sans    la del sistema (SF Pro en Apple); Inter en Windows, que no
+ *                  trae una sans de interfaz a su altura. Inter la carga
+ *                  `app/layout.tsx` (`--font-inter`).
+ *   --font-titulo  Barlow 700, la de la marca Tritones: títulos y cifras
+ *                  grandes. Local (`app/fonts/barlow-*`), `--font-barlow`.
+ *   --font-mono    la notación (10x500Z4 r=1'): SF Mono en Apple, Geist Mono
+ *                  de respaldo.
+ * `--font-nexo` (Schibsted Grotesk) sigue cargado solo para el logotipo de
+ * Nexo («by Nexo») y la guía de carrera en PDF; ya no es la letra de la app.
+ */
 :root {
   --font-nexo: var(--font-nexo-latin), var(--font-nexo-latin-ext);
+  --font-sistema: -apple-system, BlinkMacSystemFont, "SF Pro Text", var(--font-inter), "Segoe UI", system-ui, sans-serif;
+  --font-titulo-marca: var(--font-barlow), -apple-system, BlinkMacSystemFont, var(--font-inter), "Segoe UI", system-ui, sans-serif;
+  --font-notacion: ui-monospace, "SF Mono", var(--font-geist-mono), Menlo, Consolas, monospace;
+}
+
+/*
+ * KIT DE MARCA — Tritones Rioja «by Nexo» (canvas «Rediseño iPhone», página
+ * Tokens, decidido el 20-dic-2026). ESTE BLOQUE ES LA ÚNICA FUENTE del color
+ * de la app: los tokens de shadcn (`--primary`, `--ring`…), el lateral, la
+ * cabecera de marca, las sombras y la carga salen de estas primitivas. La app
+ * del entrenador no tiene kits intercambiables (`marcas/` solo existe en
+ * entrenos-atleta); si llegan, se cambian estas `--marca-*` y nada más.
+ *
+ *   Profundo #0b6b64  acción y selección; texto de acento (6,4:1 blanco encima)
+ *   Tritón   #13a397  foco y acentos gráficos (3,1:1: NUNCA texto)
+ *   Abismo   #0f2e2c  la tinta de la marca (fondos oscuros, texto sobre Tritón)
+ *   Meta     #b35f00  el naranja: hoy, carreras, lo que pide atención (4,6:1)
+ *
+ * Lo que tiene SIGNIFICADO (zonas, fases, disciplinas, carga) no es de la
+ * marca: va más abajo, con relleno (puntos, barras, bandas) y tinta (texto,
+ * ≥ 4,5:1 sobre blanco, #f2f2f7 y su tinte del 16 %).
+ */
+:root {
+  --marca-profundo: #0b6b64;
+  --marca-profundo-hover: #08524d;
+  --marca-triton: #13a397;
+  --marca-abismo: #0f2e2c;
+  --marca-tinte: #e3f4f3;
+  --marca-meta: #b35f00;
+  --marca-meta-tinte: #fdf1e4;
+  --marca-meta-tinta: #8a4a00;
+  --marca-meta-sobre-oscuro: #ffc27a;
+  --marca-avance-claro: #7fe0d6;
 }
 
 :root {
-  /* NEXO (claro) — los valores de la app del atleta
-     (`entrenos-atleta/docs/marca/HANDOFF.md`, 28-oct-2026) puestos en los
-     nombres de shadcn de esta app. Papel #F7F5F0 de fondo, tarjeta blanca,
-     tinta Noche #121A26. La marca es la tinta: `primary` es Noche, no un color.
-     El latón es la firma (diagonal del logo y anillo de foco): NUNCA texto ni
-     datos; si tiene que ser texto, `--laton-ink`.
-     Contraste medido en el handoff: Noche sobre Papel 15,9:1, #5B6270 sobre
-     blanco 6,1:1, latón-ink sobre papel 5,4:1. */
-  --background: #F7F5F0;
-  --foreground: #121A26;
-  --card: #FFFFFF;
-  --card-foreground: #121A26;
-  --popover: #FFFFFF;
-  --popover-foreground: #121A26;
-  --primary: #121A26;
-  --primary-foreground: #F7F5F0;
-  --secondary: #EFECE5;
-  --secondary-foreground: #121A26;
-  --muted: #EFECE5;
-  --muted-foreground: #5B6270;
+  /* BASE (claro): fondo iOS #f2f2f7, tarjetas blancas, tinta #1c1c1e.
+     Contrastes (WCAG 2.1): tinta sobre fondo 15,4:1; #4f4f55 sobre blanco
+     8,0:1 y sobre #e5e5ea 6,3:1; #66666b sobre blanco 5,8:1. */
+  --background: #f2f2f7;
+  --foreground: #1c1c1e;
+  --card: #ffffff;
+  --card-foreground: #1c1c1e;
+  --popover: #ffffff;
+  --popover-foreground: #1c1c1e;
+  --primary: var(--marca-profundo);
+  --primary-foreground: #ffffff;
+  --secondary: #e5e5ea;
+  --secondary-foreground: #1c1c1e;
+  --muted: #e5e5ea;
+  --muted-foreground: #4f4f55;
+  /* Texto terciario: notas y metadatos (13 px como mínimo). */
+  --texto-terciario: #66666b;
   /* Superficie de hover/activo: un levante del fondo, no un resalte. */
-  --accent: #ECE9E2;
-  --accent-foreground: #121A26;
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: #E2DED5;
-  /* Borde de CONTROL (input, select, switch): más marcado que el separador. */
-  --input: #CFCABF;
-  --ring: #B08A4A;
-  --laton: #B08A4A;
-  --laton-ink: #7D5F2C;
+  --accent: #e9e9ee;
+  --accent-foreground: #1c1c1e;
+  --destructive: #a0302d;
+  --border: #e3e3e8;
+  /* Borde de CONTROL (input, select, switch): más marcado que el filete. */
+  --input: #c7c7cc;
+  /* Foco: Profundo y no Tritón en claro. Tritón da 3,1:1 sobre blanco pero
+     2,8:1 sobre #f2f2f7, por debajo del 3:1 de WCAG 1.4.11; Profundo, 5,7:1.
+     En oscuro sí es Tritón aclarado (#2fc0b3). */
+  --ring: var(--marca-profundo);
+  /* El latón de Nexo lo sustituye Tritón (mismo papel: firma y foco). */
+  --laton: var(--marca-triton);
+  --laton-ink: var(--marca-profundo);
+  /* Acento como texto, tinte de tarjeta destacada y el naranja Meta. */
+  --acento: var(--marca-profundo);
+  --acento-tinte: var(--marca-tinte);
+  --meta: var(--marca-meta);
+  --meta-tinte: var(--marca-meta-tinte);
+  --meta-ink: var(--marca-meta-tinta);
+  /* Avisos: «revisar» ámbar y acierto verde, como tinta sobre su tinte. */
+  --aviso: #7f5400;
+  --aviso-tinte: #f9efd3;
+  --acierto: #2f6434;
   --chart-1: oklch(0.87 0 0);
   --chart-2: oklch(0.556 0 0);
   --chart-3: oklch(0.439 0 0);
   --chart-4: oklch(0.371 0 0);
   --chart-5: oklch(0.269 0 0);
+  /* Controles 10 px; las tarjetas 18 y la cabecera 20 van en @theme. */
   --radius: 0.625rem;
-  --sidebar: #FFFFFF;
-  --sidebar-foreground: #121A26;
-  --sidebar-primary: #121A26;
-  --sidebar-primary-foreground: #F7F5F0;
-  --sidebar-accent: #EFECE5;
-  --sidebar-accent-foreground: #121A26;
-  --sidebar-border: #E2DED5;
-  --sidebar-ring: #B08A4A;
+  --sidebar: #fbfbfd;
+  --sidebar-foreground: #1c1c1e;
+  --sidebar-primary: var(--marca-profundo);
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #e9e9ee;
+  --sidebar-accent-foreground: #1c1c1e;
+  --sidebar-border: #e3e3e8;
+  --sidebar-ring: var(--marca-profundo);
+  /* Texto tenue del lateral («by Nexo», buscar): 5,6:1 sobre #fbfbfd. */
+  --sidebar-tenue: #5b6b69;
+  --sidebar-campo: #e9e9ee;
+
+  /* FORMA: sombras en capas en vez de filetes. */
+  --sombra-tarjeta: 0 1px 2px rgb(15 46 44 / 0.05), 0 6px 18px rgb(15 46 44 / 0.07);
+  --sombra-cabecera: 0 2px 6px rgb(11 107 100 / 0.14), 0 18px 40px rgb(11 107 100 / 0.24);
+  --sombra-hoja: 0 8px 24px rgb(15 46 44 / 0.12), 0 32px 64px rgb(15 46 44 / 0.18);
+  /* La CABECERA DE MARCA: Profundo → Abismo con brillo Tritón arriba a la
+     derecha. Solo texto blanco encima (el punto más claro, #0e7f76: 4,87:1). */
+  --cabecera-marca: radial-gradient(90% 120% at 100% 0%, rgb(19 163 151 / 0.35) 0%, rgb(19 163 151 / 0) 60%), linear-gradient(135deg, #0b6b64 0%, #0c5a54 55%, #0f3f3b 100%);
+  /* Botón translúcido sobre la cabecera (blanco encima 6,90:1). */
+  --cabecera-boton: rgb(15 46 44 / 0.32);
+  --cabecera-filete: rgb(255 255 255 / 0.22);
 
   /* Layout */
   --sidebar-width: 240px;
@@ -375,47 +483,69 @@
      debajo de ella con `top-[var(--mobile-bar-height)]`. */
   --mobile-bar-height: 3rem;
 
-  /* Disciplinas (light) */
-  --discipline-natacion: #0891B2;
-  --discipline-ciclismo: #D97706;
-  --discipline-carrera: #16A34A;
+  /* DISCIPLINAS: relleno para puntos y barras; `-ink` cuando es texto. */
+  --discipline-natacion: #0a7ea4;
+  --discipline-ciclismo: #b45f06;
+  --discipline-carrera: #15803d;
+  --discipline-natacion-ink: #0a6b8c;
+  --discipline-ciclismo-ink: #9a5105;
+  --discipline-carrera-ink: #126c34;
+  --discipline-fuerza: #6e6e73;
+  --discipline-fuerza-ink: #4f4f55;
 
-  /* Zonas (light & dark — gradación de intensidad) */
-  --zone-z1: #94A3B8;
-  --zone-z2: #60A5FA;
-  --zone-z3: #22D3EE;
-  --zone-z4: #34D399;
-  --zone-z5: #FBBF24;
-  --zone-z6: #FB923C;
-  --zone-z7: #F87171;
-  --zone-z8: #E11D48;
+  /* ZONAS: orden frío → cálido. Z3 a 200° y Z4 a 128° de tono para no
+     confundirse con el verde azulado de Tritones (175°). El relleno va en
+     puntos, barras y tintes (`bg-zone-z4/16`); la tinta (`text-zone-z4-ink`)
+     es el texto: ≥ 4,5:1 sobre blanco, #f2f2f7 y el tinte del 16 %. */
+  --zone-z1: #8e8e93;
+  --zone-z2: #3478f6;
+  --zone-z3: #1597d6;
+  --zone-z4: #3fa34d;
+  --zone-z5: #e0a100;
+  --zone-z6: #f0761e;
+  --zone-z7: #e5484d;
+  --zone-z8: #c8174a;
+  --zone-z1-ink: #5f5f66;
+  --zone-z2-ink: #1d5fc9;
+  --zone-z3-ink: #0b6699;
+  --zone-z4-ink: #2a7a35;
+  --zone-z5-ink: #8a6100;
+  --zone-z6-ink: #a84a08;
+  --zone-z7-ink: #b52a2f;
+  --zone-z8-ink: #a31239;
 
   /* LA CARGA (PMC): un color fijo por serie en TODA la app — CTL, ATL, TSB,
-     TSS, la carrera marcada y los tramos de lesión. Lo usan las gráficas de carga por
-     `var(--carga-*)`; en oscuro, más claros (en .dark). */
-  --carga-ctl: #2563EB;
-  --carga-atl: #DB2777;
-  --carga-tsb: #059669;
-  --carga-tsb-neg: #DC2626;
-  --carga-tss: #64748B;
-  --carga-carrera: #D97706;
-  --carga-lesion: #7C3AED;
+     TSS, la carrera marcada y los tramos de lesión. Lo usan las gráficas de
+     carga por `var(--carga-*)`; en oscuro, más claros (en .dark). CTL en
+     Profundo, ATL en Meta, TSB verde/rojo a ambos lados del cero. */
+  --carga-ctl: #0b6b64;
+  --carga-atl: #b35f00;
+  --carga-tsb: #3fa34d;
+  --carga-tsb-neg: #e5484d;
+  --carga-tss: #8e8e93;
+  --carga-carrera: #b35f00;
+  --carga-lesion: #6b4fd8;
 
-  /* Fases del plan (light & dark — mismos valores en ambos temas, como las
-     zonas). Son EXACTAMENTE los `training_phases.color_hex` sembrados en BD
-     (migración 20260524190000 + 20260617155322), traducidos a la fase
-     canónica `PlanPhase` (lib/periodization/discipline-volume.ts):
+  /* Fases del plan. El relleno es EXACTAMENTE el `training_phases.color_hex`
+     sembrado en BD (migración 20260524190000 + 20260617155322), traducido a la
+     fase canónica `PlanPhase` (lib/periodization/discipline-volume.ts):
        base → base · especifico → build · pico → peak · descarga → taper ·
        mantenimiento → maintenance · transicion → transition.
-     Antes había CUATRO paletas de fase distintas (foto, calendario-día,
-     timeline, tarjeta de lista) que se contradecían; esta es la única.
-     Se consumen vía `PHASE_TOKENS` (components/domain/zone-tokens.ts). */
-  --phase-base: #94A3B8;
-  --phase-build: #0EA5E9;
-  --phase-peak: #F59E0B;
-  --phase-taper: #22C55E;
-  --phase-maintenance: #64748B;
-  --phase-transition: #A78BFA;
+     Antes había CUATRO paletas de fase distintas; esta es la única. Se
+     consumen vía `PHASE_TOKENS` (components/domain/zone-tokens.ts). La tinta
+     (`-ink`) es para el texto encima del tinte: pasa AA. */
+  --phase-base: #94a3b8;
+  --phase-build: #0ea5e9;
+  --phase-peak: #f59e0b;
+  --phase-taper: #22c55e;
+  --phase-maintenance: #64748b;
+  --phase-transition: #a78bfa;
+  --phase-base-ink: #5b6b80;
+  --phase-build-ink: #07679f;
+  --phase-peak-ink: #8a5a00;
+  --phase-taper-ink: #126c34;
+  --phase-maintenance-ink: #4f5d70;
+  --phase-transition-ink: #6b4fd8;
 
   /*
    * AGENTES del copiloto (light). Paleta NUMERADA, no un token por agente,
@@ -443,73 +573,100 @@
 }
 
 .dark {
-  /* NEXO (oscuro): fondo #0B1018, tarjeta #121A26, tinta Papel #F2EFE8.
-     La escalera de superficies deja un peldaño entre `card`, `muted` y
-     `accent` para que el hover y lo pintado encima de una tarjeta se vean.
-     El texto secundario sube de #8E96A3 (el del atleta) a #A3AAB6: aquí cae
-     sobre `secondary` y con el del atleta daba 4,71:1; así 6,0:1. */
-  --background: #0B1018;
-  --foreground: #F2EFE8;
-  --card: #121A26;
-  --card-foreground: #F2EFE8;
-  --popover: #121A26;
-  --popover-foreground: #F2EFE8;
-  --primary: #F2EFE8;
-  --primary-foreground: #121A26;
-  --secondary: #222C3C;
-  --secondary-foreground: #F2EFE8;
-  --muted: #1A2332;
-  --muted-foreground: #A3AAB6;
-  --accent: #222C3C;
-  --accent-foreground: #F2EFE8;
-  --destructive: oklch(0.704 0.191 22.216);
-  --border: #2A3442;
+  /* OSCURO (tabla «Modo oscuro» de Tokens): fondo negro, tarjetas #1c1c1e,
+     campos y segunda superficie #2c2c2e, filete #38383a. Tritón aclarado
+     (#2fc0b3) es el acento: texto y foco 7,5:1 sobre la tarjeta; el botón
+     principal lo lleva de fondo con texto Abismo (6,4:1). */
+  --background: #000000;
+  --foreground: #ffffff;
+  --card: #1c1c1e;
+  --card-foreground: #ffffff;
+  --popover: #1c1c1e;
+  --popover-foreground: #ffffff;
+  --primary: #2fc0b3;
+  --primary-foreground: var(--marca-abismo);
+  --secondary: #2c2c2e;
+  --secondary-foreground: #ffffff;
+  --muted: #2c2c2e;
+  --muted-foreground: #aeaeb2;
+  --texto-terciario: #a1a1a6;
+  --accent: #2c2c2e;
+  --accent-foreground: #ffffff;
+  --destructive: #ff8086;
+  --border: #38383a;
   /* Borde de CONTROL: 3:1 sobre la tarjeta (WCAG 1.4.11). */
-  --input: rgb(242 239 232 / 35%);
-  --ring: #C9A468;
-  --laton: #C9A468;
-  --laton-ink: #C9A468;
+  --input: rgb(255 255 255 / 35%);
+  --ring: #2fc0b3;
+  --laton: #2fc0b3;
+  --laton-ink: #2fc0b3;
+  --acento: #2fc0b3;
+  --acento-tinte: rgb(47 192 179 / 0.18);
+  --meta: #ff9a52;
+  --meta-tinte: rgb(255 154 82 / 0.18);
+  --meta-ink: #ffb27a;
+  --aviso: #f2c14e;
+  --aviso-tinte: rgb(242 193 78 / 0.16);
+  --acierto: #74cf80;
   --chart-1: oklch(0.87 0 0);
   --chart-2: oklch(0.556 0 0);
   --chart-3: oklch(0.439 0 0);
   --chart-4: oklch(0.371 0 0);
   --chart-5: oklch(0.269 0 0);
-  --sidebar: #121A26;
-  --sidebar-foreground: #F2EFE8;
-  --sidebar-primary: #F2EFE8;
-  --sidebar-primary-foreground: #121A26;
-  --sidebar-accent: #222C3C;
-  --sidebar-accent-foreground: #F2EFE8;
-  --sidebar-border: #2A3442;
-  --sidebar-ring: #C9A468;
+  --sidebar: #1c1c1e;
+  --sidebar-foreground: #ffffff;
+  --sidebar-primary: #2fc0b3;
+  --sidebar-primary-foreground: var(--marca-abismo);
+  --sidebar-accent: #2c2c2e;
+  --sidebar-accent-foreground: #ffffff;
+  --sidebar-border: #38383a;
+  --sidebar-ring: #2fc0b3;
+  --sidebar-tenue: #aeaeb2;
+  --sidebar-campo: #2c2c2e;
 
-  /* Disciplinas (dark) */
-  --discipline-natacion: #22D3EE;
-  --discipline-ciclismo: #FBBF24;
-  --discipline-carrera: #4ADE80;
+  --sombra-tarjeta: 0 0 0 1px #2c2c2e;
+  --sombra-cabecera: 0 2px 6px rgb(0 0 0 / 0.4), 0 18px 40px rgb(0 0 0 / 0.5);
+  --sombra-hoja: 0 0 0 1px #38383a, 0 32px 64px rgb(0 0 0 / 0.6);
+  --cabecera-marca: radial-gradient(90% 120% at 100% 0%, rgb(47 192 179 / 0.28) 0%, rgb(47 192 179 / 0) 60%), linear-gradient(135deg, #0b6b64 0%, #0c5a54 55%, #0f3f3b 100%);
 
-  /* Zonas — mismos valores en oscuro (saturación adecuada en ambos) */
-  --zone-z1: #94A3B8;
-  --zone-z2: #60A5FA;
-  --zone-z3: #22D3EE;
-  --zone-z4: #34D399;
-  --zone-z5: #FBBF24;
-  --zone-z6: #FB923C;
-  --zone-z7: #F87171;
-  --zone-z8: #F43F5E;
-  --carga-ctl: #60A5FA;
-  --carga-atl: #F472B6;
-  --carga-tsb: #34D399;
-  --carga-tsb-neg: #F87171;
-  --carga-tss: #94A3B8;
-  --carga-carrera: #FBBF24;
-  --carga-lesion: #A78BFA;
+  /* Disciplinas (oscuro): relleno y tinta aclarados. */
+  --discipline-natacion: #22b8d9;
+  --discipline-ciclismo: #f0a040;
+  --discipline-carrera: #4ac56a;
+  --discipline-natacion-ink: #5cc0f0;
+  --discipline-ciclismo-ink: #ffb066;
+  --discipline-carrera-ink: #74cf80;
+  --discipline-fuerza: #aeaeb2;
+  --discipline-fuerza-ink: #aeaeb2;
+
+  /* Zonas: el relleno se queda; la tinta se aclara (medida sobre #1c1c1e y
+     sobre su tinte oscuro, relleno al 24 %). */
+  --zone-z1-ink: #aeaeb2;
+  --zone-z2-ink: #7aa9ff;
+  --zone-z3-ink: #5cc0f0;
+  --zone-z4-ink: #74cf80;
+  --zone-z5-ink: #f2c14e;
+  --zone-z6-ink: #ff9a52;
+  --zone-z7-ink: #ff8086;
+  --zone-z8-ink: #ff6f97;
+  --phase-base-ink: #b8c4d4;
+  --phase-build-ink: #5cc0f0;
+  --phase-peak-ink: #f2c14e;
+  --phase-taper-ink: #74cf80;
+  --phase-maintenance-ink: #aeb8c6;
+  --phase-transition-ink: #c4b2ff;
+  --carga-ctl: #2fc0b3;
+  --carga-atl: #ff9a52;
+  --carga-tsb: #74cf80;
+  --carga-tsb-neg: #ff8086;
+  --carga-tss: #aeaeb2;
+  --carga-carrera: #ffc27a;
+  --carga-lesion: #c4b2ff;
 
   /*
    * AGENTES (dark). Mismos hues, subidos en luminosidad: aquí la tinta del
-   * icono va sobre su tinte al 15 % compuesto sobre --card (#222222), que es
-   * casi negro. Medidos: agent-1 3.59:1, agent-2 4.02:1, agent-3 3.43:1 →
-   * por encima del 3:1 de WCAG 1.4.11 para objetos gráficos.
+   * icono va sobre su tinte al 15 % compuesto sobre --card, que es casi negro.
+   * Medidos: agent-1 3.59:1, agent-2 4.02:1, agent-3 3.43:1 → por encima del
+   * 3:1 de WCAG 1.4.11 para objetos gráficos.
    */
   --agent-1: #A99BF5;
   --agent-2: #22D3EE;
@@ -564,6 +721,10 @@
   }
   html {
     @apply font-sans;
+  }
+  /* Títulos de página en Barlow 700 (marca Tritones). */
+  h1 {
+    font-family: var(--font-titulo-marca);
   }
 }
 

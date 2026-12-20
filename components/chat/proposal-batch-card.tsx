@@ -408,11 +408,11 @@ export function ProposalBatchCard({
                 className={cn(
                   "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium",
                   code === "natacion"
-                    ? "bg-discipline-natacion/10 text-discipline-natacion"
+                    ? "bg-discipline-natacion/10 text-discipline-natacion-ink"
                     : code === "ciclismo"
-                      ? "bg-discipline-ciclismo/10 text-discipline-ciclismo"
+                      ? "bg-discipline-ciclismo/10 text-discipline-ciclismo-ink"
                       : code === "carrera"
-                        ? "bg-discipline-carrera/10 text-discipline-carrera"
+                        ? "bg-discipline-carrera/10 text-discipline-carrera-ink"
                         : "bg-muted text-muted-foreground",
                 )}
               >
