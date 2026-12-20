@@ -8,7 +8,8 @@
  * `lib/periodization/poner-la-semana-queries.ts`. Valen para el plan de un
  * grupo (escriben huecos) y el de un atleta (escriben asignaciones): lo decide
  * el plan, y la RLS decide quién puede. Nada se escribe sin su clic y sin
- * haber visto el resumen (`firma`).
+ * haber visto el resumen (`firma`). En un grupo, lo puesto (y su deshacer)
+ * llega solo a sus atletas (`aplicarCambiosDelGrupoTrasEscribir`, fase 4).
  */
 
 import { revalidatePath } from "next/cache";
@@ -18,6 +19,7 @@ import { requireCoach } from "@/lib/auth";
 import { mensajeDeFormulario } from "@/lib/errores";
 import { createClient } from "@/lib/supabase/server";
 import { decisionesPorLesionSchema, type DecisionPorLesion } from "@/lib/athletes/lesiones/por-lesion";
+import { aplicarCambiosDelGrupoTrasEscribir } from "@/lib/grupos/plan-del-grupo-escritura";
 import {
   deshacerPonerLaSemana,
   ponerLaSemana,
@@ -84,8 +86,11 @@ export async function ponerLaSemanaAction(input: {
   await requireCoach();
   const parsed = poner.safeParse(input);
   if (!parsed.success) return { ok: false, error: mensajeDeFormulario(parsed.error) };
-  const r = await ponerLaSemana(await createClient(), parsed.data);
-  if (r.ok) alRefrescar(parsed.data.planId);
+  const supabase = await createClient();
+  const r = await ponerLaSemana(supabase, parsed.data);
+  if (!r.ok) return r;
+  if (r.data.destino === "grupo") await aplicarCambiosDelGrupoTrasEscribir(supabase, parsed.data.planId);
+  alRefrescar(parsed.data.planId);
   return r;
 }
 
@@ -99,12 +104,17 @@ export async function deshacerPonerLaSemanaAction(input: {
   await requireCoach();
   const parsed = deshacer.extend({ planId: UUID }).safeParse(input);
   if (!parsed.success) return { ok: false, error: mensajeDeFormulario(parsed.error) };
-  const r = await deshacerPonerLaSemana(await createClient(), parsed.data);
-  if (r.ok) alRefrescar(parsed.data.planId);
+  const supabase = await createClient();
+  const r = await deshacerPonerLaSemana(supabase, parsed.data);
+  if (!r.ok) return r;
+  if (parsed.data.destino === "grupo") await aplicarCambiosDelGrupoTrasEscribir(supabase, parsed.data.planId);
+  alRefrescar(parsed.data.planId);
   return r;
 }
 
 function alRefrescar(planId: string) {
   revalidatePath(`/periodization/${planId}`, "page");
   revalidatePath("/athletes/grupos/[id]", "page");
+  revalidatePath("/temporada/atleta/[id]", "page");
+  revalidatePath("/temporada/grupo/[id]", "page");
 }
