@@ -81,11 +81,13 @@ async function elReloj(periodizationId: string, enviar: boolean): Promise<Estado
 
 /** El estado de la cabecera. No manda nada a intervals.icu (solo lee). */
 export async function leerElReloj(periodizationId: string): Promise<EstadoDelRelojResult> {
+  await requireCoach();
   return elReloj(periodizationId, false);
 }
 
 /** «Enviar ahora»: manda lo del horizonte que falta o cambió. Idempotente. */
 export async function enviarElRelojAhora(periodizationId: string): Promise<EstadoDelRelojResult> {
+  await requireCoach();
   return elReloj(periodizationId, true);
 }
 
