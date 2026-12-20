@@ -29,7 +29,7 @@ describe("reescribirProsa", () => {
     ["Bici 1h30 Z2 en llano", "90' Z2 en llano"],
     ["Tirada larga 1h15 Z2", "75' Z2"],
     ["Rodaje largo 2h30 Z2 en llano", "150' Z2 en llano"],
-    ["Rodillo 1h: 3x10' Z3 r5'", "3x10' Z3 r=5'"],
+    ["Rodaje suave: 50' Z2", "50' Z2"],
     ["1h30Z2", "90'Z2"],
   ])("%s → %s", (de, a) => expect(reescribirProsa(de)).toBe(a));
 
@@ -47,10 +47,8 @@ describe("parseWorkoutDescription con la prosa de la muestra real", () => {
     ["1h30 Z2", "ciclismo"],
     ["1h30Z2", "ciclismo"],
     ["Rodaje largo 2h30 Z2 en llano", "ciclismo"],
-    ["Rodillo 1h: 3x10' Z3 r5'", "ciclismo"],
     ["3x10' Z3 r5'", "ciclismo"],
     ["Nado continuo 2.000 m Z2", "natacion"],
-    ["Nado 2.500 m: 10x100 Z3 r20\"", "natacion"],
   ] as const)("%s se lee entero", (texto, deporte) => {
     expect(pasos(texto, deporte).status).toBe("parsed");
   });
@@ -58,12 +56,17 @@ describe("parseWorkoutDescription con la prosa de la muestra real", () => {
   it("da los mismos pasos que su notación", () => {
     expect(pasos("Rodaje 50' Z2", "carrera").steps).toEqual(pasos("50' Z2", "carrera").steps);
     expect(pasos("Bici 1h30 Z2 en llano", "ciclismo").steps).toEqual(pasos("90' Z2 en llano", "ciclismo").steps);
-    expect(pasos("Rodillo 1h: 3x10' Z3 r5'", "ciclismo").steps).toEqual(pasos("3x10'Z3 r=5'", "ciclismo").steps);
+    expect(pasos("3x10' Z3 r5'", "ciclismo").steps).toEqual(pasos("3x10'Z3 r=5'", "ciclismo").steps);
   });
 
   it("2.000 m son dos mil metros, no 2", () => {
     const { steps } = pasos("2.000 m Z2", "natacion");
     expect(steps).toEqual([{ type: "interval", distance_m: 2000, target: { zone: "Z2" } }]);
+  });
+
+  it("una cabecera con el total no se tira: mandaría 1.000 m de 2.500 como si fueran todo", () => {
+    expect(reescribirProsa("Rodillo 1h: 3x10' Z3 r5'")).toBe("Rodillo 1h: 3x10' Z3 r5'");
+    expect(pasos("Nado 2.500 m: 10x100 Z3 r20\"", "natacion").status).not.toBe("parsed");
   });
 
   it("no inventa: lo que no tiene cuánto sigue sin leerse", () => {

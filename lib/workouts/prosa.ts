@@ -17,8 +17,11 @@
  *    `parsed`: nada de lo que hoy se lee bien puede cambiar.
  *
  * Lo que reescribe, y nada más:
- *  1. Una cabecera con dos puntos (`Rodillo 1h:`, `Nado 2.500 m:`): es el total
- *     o el tipo, y el trabajo va detrás. Se lee lo de detrás.
+ *  1. Una cabecera de palabras con dos puntos (`Rodaje suave:`): dice qué es y
+ *     el trabajo va detrás. Se lee lo de detrás. Si la cabecera trae un número
+ *     (`Rodillo 1h:`, `Nado 2.500 m:`) es el TOTAL de la sesión, y leer solo lo
+ *     de detrás mandaría al reloj 1.000 m de 2.500 como si fueran todo: esa
+ *     frase NO se reescribe y sigue sin pasos.
  *  2. Las palabras de delante del primer número (`Rodaje`, `Bici`, `Tirada
  *     larga`, `Nado continuo`): dicen qué es, no cuánto. Viajan igual en el
  *     texto que el atleta lee encima de los pasos.
@@ -54,8 +57,11 @@ export function reescribirProsa(texto: string): string {
   if (!t || t.includes("\n")) return t; // Solo frases de una línea: las sesiones por bloques ya tienen su lectura.
 
   // 1. Cabecera con dos puntos, si empieza por palabra y detrás queda algo.
-  const cabecera = new RegExp(`^[${LETRA}][^:]{0,40}:\\s*(\\S.*)$`).exec(t);
-  if (cabecera) t = cabecera[1]!;
+  const cabecera = new RegExp(`^([${LETRA}][^:]{0,40}):\\s*(\\S.*)$`).exec(t);
+  if (cabecera) {
+    if (/\d/.test(cabecera[1]!)) return t; // Un total: no se tira (ver arriba).
+    t = cabecera[2]!;
+  }
 
   // 3. Las horas (antes de quitar palabras: `Bici 1h30` deja `Bici 90'`).
   t = horasAMinutos(t);
