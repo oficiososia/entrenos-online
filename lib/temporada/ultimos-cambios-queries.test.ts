@@ -12,7 +12,6 @@
  * antiguo deshace los de encima; otro entrenador no puede; un grupo no se
  * apunta.
  */
-import { execSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
@@ -27,16 +26,9 @@ vi.setConfig(TIEMPOS_PGLITE);
 
 const MIGRACION = readFileSync(path.resolve(__dirname, "../../supabase/migrations/20261220150000_periodizacion_rediseno.sql"), "utf8");
 
-const RAMA_BIBLIOTECA = "claude/biblioteca-rediseno-933987";
-let CAMBIOS: string | null = null;
-try {
-  CAMBIOS = execSync(`git show ${RAMA_BIBLIOTECA}:supabase/migrations/20261220120000_ultimos_cambios.sql`, { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
-} catch {
-  CAMBIOS = null;
-}
-if (!CAMBIOS) {
-  console.warn(`[ultimos-cambios-queries.test] Sin la rama ${RAMA_BIBLIOTECA}: se saltan las pruebas que piden la tabla ultimos_cambios.`);
-}
+// La migración de `ultimos_cambios` ya vive en el repo (antes se leía de la
+// rama de la biblioteca, que se fusionó y se borró: los tests se saltaban).
+const CAMBIOS = readFileSync(path.resolve(__dirname, "../../supabase/migrations/20261220120000_ultimos_cambios.sql"), "utf8");
 
 const ANA = "00000000-0000-0000-0000-0000000000a1";
 const LUIS = "00000000-0000-0000-0000-0000000000b2";
@@ -171,9 +163,9 @@ describe("sin la tabla genérica ultimos_cambios", () => {
   });
 });
 
-describe.skipIf(!CAMBIOS)("con ultimos_cambios (migración de la biblioteca)", () => {
+describe("con ultimos_cambios (migración de la biblioteca)", () => {
   const abrir = async () => {
-    const db = await pgliteCon([ESQUEMA, MIGRACION, CAMBIOS ?? ""]);
+    const db = await pgliteCon([ESQUEMA, MIGRACION, CAMBIOS]);
     await como(db, ANA);
     return { db, c: clienteDe(db) };
   };
