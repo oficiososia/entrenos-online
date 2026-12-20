@@ -219,7 +219,7 @@ function anadirCapa(gl: ModuloGl, map: MapaGl, lienzo: HTMLElement, c: CapaDelMa
   const filtro = c.filtro ? { filter: c.filtro } : {};
   if (c.tipo === "linea") {
     // Las líneas, por debajo de los rótulos del dibujo base: los nombres se siguen leyendo.
-    const antes = map.getStyle().layers.find((l) => l.type === "symbol")?.id;
+    const antes = primerRotuloFinal(map);
     const forma = { "line-join": "round", "line-cap": "round" } as const;
     if (c.funda) {
       map.addLayer(
@@ -308,6 +308,21 @@ function sincronizarCapas(gl: ModuloGl, map: MapaGl, lienzo: HTMLElement, previa
   }
 }
 
+/**
+ * El primer rótulo del tramo final de rótulos del dibujo base. No vale el primer
+ * `symbol` a secas: hay estilos (el de calles) con flechas de sentido a media pila
+ * y puentes después, que taparían la línea.
+ */
+function primerRotuloFinal(map: MapaGl): string | undefined {
+  const capas = map.getStyle().layers;
+  let ultimaBase = -1;
+  capas.forEach((l, i) => {
+    const deLaApp = "source" in l && typeof l.source === "string" && l.source.startsWith("datos-");
+    if (l.type !== "symbol" && !deLaApp) ultimaBase = i;
+  });
+  return capas.slice(ultimaBase + 1).find((l) => l.type === "symbol")?.id;
+}
+
 const anchoDeLaFunda = (c: { ancho: number; bordeDeLaFunda?: number }) => c.ancho + 2 * (c.bordeDeLaFunda ?? 1.5);
 
 const FUENTE_RELIEVE = "relieve";
@@ -376,6 +391,7 @@ export function MapaBase({
   llenaLaPantalla = false,
   conZoom = false,
   alTocar,
+  alTocarElSuelo,
   controles: Controles,
   etiqueta,
   className,
@@ -400,6 +416,8 @@ export function MapaBase({
   conZoom?: boolean;
   /** Se tocó una línea `tocable` (la de más arriba), o `null` si se tocó donde no hay ninguna. */
   alTocar?: (toque: ToqueEnElMapa | null) => void;
+  /** Se tocó el mapa donde no hay ninguna línea `tocable`: dónde (para poner un punto, como al trazar un recorrido). */
+  alTocarElSuelo?: (punto: { lat: number; lon: number }) => void;
   /** El componente que se pinta encima del mapa (el botón «3D», por ejemplo); recibe el estado en `c`. */
   controles?: ComponentType<{ c: ControlesDelMapa }>;
   /** Nombre accesible. */
@@ -422,9 +440,9 @@ export function MapaBase({
   const sinMapa = sinWebgl || roto;
 
   // Lo último que llegó, para lo que el mapa lee fuera del render (eventos y reencuadre).
-  const ultimo = useRef({ encuadre, margen, alTocar, capas });
+  const ultimo = useRef({ encuadre, margen, alTocar, alTocarElSuelo, capas });
   useEffect(() => {
-    ultimo.current = { encuadre, margen, alTocar, capas };
+    ultimo.current = { encuadre, margen, alTocar, alTocarElSuelo, capas };
   });
 
   // ¿Está cerca de verse? Se crea al acercarse y se suelta al alejarse.
@@ -485,17 +503,25 @@ export function MapaBase({
             if ((e as { originalEvent?: unknown }).originalEvent) movido = true;
           });
           m.on("click", (e) => {
+            const { alTocar: tocar, alTocarElSuelo: tocarElSuelo } = ultimo.current;
             const tocables = ultimo.current.capas.filter((c) => c.tipo === "linea" && c.tocable && m.getLayer(c.id)).map((c) => c.id);
-            if (tocables.length === 0 || !ultimo.current.alTocar) return;
             const r = 10;
-            const [f] = m.queryRenderedFeatures(
-              [
-                [e.point.x - r, e.point.y - r],
-                [e.point.x + r, e.point.y + r],
-              ],
-              { layers: tocables.reverse() },
-            );
-            ultimo.current.alTocar(f ? { capa: f.layer.id, propiedades: f.properties ?? {} } : null);
+            const [f] =
+              tocables.length > 0 && tocar
+                ? m.queryRenderedFeatures(
+                    [
+                      [e.point.x - r, e.point.y - r],
+                      [e.point.x + r, e.point.y + r],
+                    ],
+                    { layers: tocables.reverse() },
+                  )
+                : [];
+            if (f) {
+              tocar?.({ capa: f.layer.id, propiedades: f.properties ?? {} });
+              return;
+            }
+            if (tocables.length > 0) tocar?.(null);
+            tocarElSuelo?.({ lat: e.lngLat.lat, lon: e.lngLat.lng });
           });
         }
         // Si la caja cambia de tamaño (la rejilla pasa de 2 a 3 columnas, se gira
