@@ -21,6 +21,13 @@
  *                                baja a otros niveles: eso es un botón suyo.
  *   `deshacerEscribirEntreno`  — el «Deshacer» del aviso: lo deja todo como
  *                                estaba, con la foto que devolvió la escritura.
+ *                                Con el id de su fila en «Últimos cambios»
+ *                                (`cambio_id`, el toast y la lista) se reclama
+ *                                antes: dos clics no deshacen dos veces. Lo
+ *                                nuevo que ya está en el plan de un atleta no
+ *                                se borra (`peldanoNuevoEnUso`), y una pieza que
+ *                                ya usan otros niveles o sesiones solo se
+ *                                descuelga (`usosDeLaPieza`).
  *   `leerConIA`                — el botón «Que lo lea la IA», solo a petición y
  *                                solo cuando el lector dejó algo en ámbar. La IA
  *                                TRADUCE a su notación; la estructura la vuelve a
@@ -48,12 +55,14 @@ import {
 import {
   deshacerPeldanoCore,
   escribirPeldanoCore,
+  peldanoNuevoEnUso,
   type PeldanoEscrito,
 } from "@/lib/library/catalog-cell-core";
+import { usosDeLaPieza } from "@/lib/library/peldanos-en-uso";
 import { escribirSemillaDelPlan, type NivelLleno } from "@/lib/library/generar-diez-niveles";
 import { deshacerSustituciones, sustitucionSchema, type Sustitucion } from "@/lib/library/sustituir-peldano";
 import { leerCeldaDerivable } from "@/lib/library/derivar/celda-queries";
-import { apuntarCambio, marcarDeshechoPorToken } from "@/lib/ultimos-cambios/queries";
+import { apuntarCambio, deshacerUnaVez } from "@/lib/ultimos-cambios/queries";
 import { TIPO_ESCRIBIR_ENTRENO, TIPO_ESCRIBIR_VARIOS, dondeEnLaBiblioteca } from "@/lib/library/ultimos-cambios";
 import { BLOQUES_MAXIMOS, PELDANOS_POR_BLOQUE, sitioEnElNivel } from "@/lib/library/segundo-bloque";
 import { fueraDeSuNivel } from "@/lib/library/rejilla-derivada";
@@ -179,6 +188,8 @@ export interface EntrenoEscrito {
   /** Ha entrado en el sitio de uno de máquina (nivel lleno). */
   sustituyo: boolean;
   deshacer: TokenDeshacer;
+  /** Su fila en «Últimos cambios» (`null` sin historial): el «Deshacer» del toast la reclama. */
+  cambio_id: string | null;
 }
 
 const NOMBRE_PIEZA: Record<"warmup" | "cooldown", string> = {
@@ -336,7 +347,7 @@ async function escribirEntrenoDentro(
       entero_antes: enteroAntes,
     };
     const donde = dondeEnLaBiblioteca(coord);
-    if (apuntar) await apuntarCambio(supabase, {
+    const cambio_id = !apuntar ? null : await apuntarCambio(supabase, {
       ambito: "biblioteca",
       tipo: TIPO_ESCRIBIR_ENTRENO,
       que: `${sustitucion ? "Sustituido" : "Guardado"} en ${donde} como #${escrito.variation_index}`,
@@ -356,6 +367,7 @@ async function escribirEntrenoDentro(
         ...(avisos.length > 0 ? { aviso: avisos.join(" ") } : {}),
         sustituyo: sustitucion != null,
         deshacer,
+        cambio_id,
       },
     };
   } catch (err) {
@@ -408,11 +420,18 @@ const deshacerSchema = z.object({
   sustitucion: sustitucionSchema.optional(),
 });
 
-export async function deshacerEscribirEntreno(token: TokenDeshacer): Promise<ActionResult> {
-  return deshacerEscribirEntrenoDentro(token, true);
+const cambioIdSchema = z.string().uuid().nullish();
+
+export async function deshacerEscribirEntreno(token: TokenDeshacer, cambioId?: string | null): Promise<ActionResult> {
+  const user = await requireCoach();
+  const c = cambioIdSchema.safeParse(cambioId);
+  if (!c.success) return { ok: false, error: "No se puede deshacer: cambio no válido." };
+  const supabase = await createClient();
+  return deshacerUnaVez(supabase, user.id, c.data, () => deshacerEscribirEntrenoDentro(token));
 }
 
-async function deshacerEscribirEntrenoDentro(token: TokenDeshacer, marcar: boolean): Promise<ActionResult> {
+/** Lo de `deshacerEscribirEntreno`, sin reclamar la fila (lo hace quien llama: uno suelto o el lote). */
+async function deshacerEscribirEntrenoDentro(token: TokenDeshacer): Promise<ActionResult> {
   const user = await requireCoach();
   const parsed = deshacerSchema.safeParse(token);
   if (!parsed.success) return { ok: false, error: "No se puede deshacer: falta lo que había antes." };
@@ -420,11 +439,27 @@ async function deshacerEscribirEntrenoDentro(token: TokenDeshacer, marcar: boole
   const supabase = await createClient();
 
   try {
+    // 0. ANTES de tocar nada: si deshacer borraría un peldaño nuevo que ya
+    //    está en el plan de un atleta o de un grupo, no se hace (nada a medias).
+    if (!t.sustitucion) {
+      const libre = await peldanoNuevoEnUso(supabase, t.escrito);
+      if (!libre.ok) return { ok: false, error: libre.error };
+    }
+
     // 1. Las piezas: borrar la creada (el FK deja el puntero a NULL) y volver a
-    //    colgar la que había. Solo se borran piezas SUYAS recién creadas.
+    //    colgar la que había. Solo se borran piezas SUYAS recién creadas y que
+    //    nadie más usa: desde las piezas compartidas por firma, otro nivel o
+    //    una sesión de atleta puede llevar ya la misma; entonces solo se
+    //    descuelga de este nivel, como una reusada.
     for (const p of t.piezas) {
-      if (p.reusada) {
-        // Una pieza que ya existía: se descuelga del nivel (vuelve la de antes), no se borra.
+      let soloDescolgar = p.reusada === true;
+      if (!soloDescolgar) {
+        const usos = await usosDeLaPieza(supabase, p.session_id, { exceptoBloque: t.escrito.block_id });
+        // Si no se puede comprobar, lo prudente es no borrarla.
+        soloDescolgar = !usos.ok || usos.asignaciones + usos.bloques > 0;
+      }
+      if (soloDescolgar) {
+        // Se descuelga del nivel (vuelve la de antes), no se borra.
         const r = await updateBlockWarmupCooldown({
           blockId: t.escrito.block_id,
           ...(p.kind === "warmup"
@@ -462,7 +497,6 @@ async function deshacerEscribirEntrenoDentro(token: TokenDeshacer, marcar: boole
       : await deshacerPeldanoCore(supabase, t.escrito, t.zone_code);
     if (!res.ok) return { ok: false, error: res.error };
 
-    if (marcar) await marcarDeshechoPorToken(supabase, TIPO_ESCRIBIR_ENTRENO, token);
     updateTag(`library:blocks:${user.id}`);
     revalidatePath("/library", "layout");
     return { ok: true, data: undefined };
@@ -532,6 +566,8 @@ const loteSchema = z.array(escribirSchema).min(1).max(40);
 export interface LoteEscrito {
   escritos: Array<{ indice: number; block_id: number; workout_id: number; variation_index: number }>;
   deshacer: TokenDeshacerLote;
+  /** Su fila en «Últimos cambios» (`null` sin historial): el «Deshacer» del toast la reclama. */
+  cambio_id: string | null;
 }
 
 export interface TokenDeshacerLote {
@@ -552,8 +588,17 @@ export async function escribirVariosEntrenos(input: EscribirEntrenoInput[]): Pro
   for (const [indice, e] of lote.data.entries()) {
     const r = await escribirEntrenoDentro(e, false);
     if (!r.ok) {
-      for (const t of [...pasos].reverse()) await deshacerEscribirEntrenoDentro(t, false);
-      return { ok: false, error: `El ${indice + 1}.º no se ha guardado: ${r.error} No ha quedado nada del lote.` };
+      // Todo o nada: se deshacen los ya guardados, y si alguno no se deja, se DICE.
+      const noDeshechos: string[] = [];
+      for (const [i, t] of [...pasos.entries()].reverse()) {
+        const d = await deshacerEscribirEntrenoDentro(t);
+        if (!d.ok) noDeshechos.unshift(`el ${i + 1}.º (${d.error})`);
+      }
+      const queda =
+        noDeshechos.length === 0
+          ? "No ha quedado nada del lote."
+          : `No he podido quitar ${noDeshechos.join(", ")}: ${noDeshechos.length === 1 ? "sigue guardado" : "siguen guardados"}.`;
+      return { ok: false, error: `El ${indice + 1}.º no se ha guardado: ${r.error} ${queda}` };
     }
     pasos.push(r.data!.deshacer);
     escritos.push({ indice, block_id: r.data!.block_id, workout_id: r.data!.workout_id, variation_index: r.data!.variation_index });
@@ -561,28 +606,30 @@ export async function escribirVariosEntrenos(input: EscribirEntrenoInput[]): Pro
   const deshacer: TokenDeshacerLote = { pasos };
   const supabase = await createClient();
   const n = escritos.length;
-  await apuntarCambio(supabase, {
+  const cambio_id = await apuntarCambio(supabase, {
     ambito: "biblioteca",
     tipo: TIPO_ESCRIBIR_VARIOS,
     que: `Guardados ${n} entreno${n === 1 ? "" : "s"} pegados a la vez`,
     donde: null,
     deshacer,
   });
-  return { ok: true, data: { escritos, deshacer } };
+  return { ok: true, data: { escritos, deshacer, cambio_id } };
 }
 
 const deshacerLoteSchema = z.object({ pasos: z.array(z.unknown()).min(1).max(40) });
 
-/** Deshace el lote entero, del último al primero. */
-export async function deshacerEscribirVarios(token: TokenDeshacerLote): Promise<ActionResult> {
-  await requireCoach();
+/** Deshace el lote entero, del último al primero. Con `cambioId` (toast y lista), una vez. */
+export async function deshacerEscribirVarios(token: TokenDeshacerLote, cambioId?: string | null): Promise<ActionResult> {
+  const user = await requireCoach();
   const t = deshacerLoteSchema.safeParse(token);
-  if (!t.success) return { ok: false, error: "No se puede deshacer: falta lo que había antes." };
-  for (const paso of [...t.data.pasos].reverse()) {
-    const r = await deshacerEscribirEntrenoDentro(paso as TokenDeshacer, false);
-    if (!r.ok) return r;
-  }
+  const c = cambioIdSchema.safeParse(cambioId);
+  if (!t.success || !c.success) return { ok: false, error: "No se puede deshacer: falta lo que había antes." };
   const supabase = await createClient();
-  await marcarDeshechoPorToken(supabase, TIPO_ESCRIBIR_VARIOS, token);
-  return { ok: true, data: undefined };
+  return deshacerUnaVez(supabase, user.id, c.data, async (): Promise<ActionResult> => {
+    for (const paso of [...t.data.pasos].reverse()) {
+      const r = await deshacerEscribirEntrenoDentro(paso as TokenDeshacer);
+      if (!r.ok) return r;
+    }
+    return { ok: true, data: undefined };
+  });
 }

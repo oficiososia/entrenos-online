@@ -37,10 +37,16 @@ interface RlsDeBloques {
   sinDuenoEditable: boolean;
 }
 
-function baseEnMemoria(inicial: { workout_blocks: Fila[]; workouts: Fila[] }, rls?: RlsDeBloques) {
+function baseEnMemoria(
+  inicial: { workout_blocks: Fila[]; workouts: Fila[]; workout_assignments?: Fila[]; group_plan_slots?: Fila[] },
+  rls?: RlsDeBloques,
+) {
   const tablas: Record<string, Fila[]> = {
     workout_blocks: inicial.workout_blocks.map((f) => ({ ...f })),
     workouts: inicial.workouts.map((f) => ({ ...f })),
+    // Lo que mira «¿está en uso?» antes de que deshacer borre (`peldanosEnUso`).
+    workout_assignments: (inicial.workout_assignments ?? []).map((f) => ({ ...f })),
+    group_plan_slots: (inicial.group_plan_slots ?? []).map((f) => ({ ...f })),
   };
   let siguienteId = 1000;
 
@@ -91,6 +97,8 @@ function baseEnMemoria(inicial: { workout_blocks: Fila[]; workouts: Fila[] }, rl
       const c = {
         select: () => c,
         eq: (col: string, v: unknown) => (filtros.push((f) => f[col] === v), c),
+        in: (col: string, vs: unknown[]) => (filtros.push((f) => vs.includes(f[col])), c),
+        is: (col: string, v: unknown) => (filtros.push((f) => (f[col] ?? null) === v), c),
         not: (col: string) => (filtros.push((f) => f[col] !== null && f[col] !== undefined), c),
         order: (col: string, o?: { ascending?: boolean }) => ((orden = { col, asc: o?.ascending !== false }), c),
         limit: (n: number) => ((limite = n), c),
@@ -200,6 +208,28 @@ describe("escribirPeldanoCore", () => {
     expect(d.ok).toBe(true);
     expect(tablas.workouts).toHaveLength(0);
     expect(tablas.workout_blocks).toHaveLength(0);
+  });
+
+  it("deshacer un peldaño nuevo que YA está en el plan de un atleta o de un grupo se niega y no borra nada", async () => {
+    const { client, tablas } = baseEnMemoria({ workout_blocks: [], workouts: [] });
+    const r = await escribirPeldanoCore(client, "u", COORD, "nuevo", "10x100Z4", "coach_authored");
+    if (!r.ok) throw new Error(r.error);
+    // Días después: lo han puesto a dos atletas y en un hueco de grupo (ON DELETE SET NULL los vaciaría).
+    tablas.workout_assignments!.push({ id: "a1", workout_id: r.data.workout_id }, { id: "a2", workout_id: r.data.workout_id });
+    tablas.group_plan_slots!.push({ id: "g1", workout_id: r.data.workout_id, borrado_en: null });
+    const d = await deshacerPeldanoCore(client, r.data, "Z4");
+    expect(d).toEqual({ ok: false, error: "Está en el plan de tus atletas (3 sesiones): no lo deshago." });
+    expect(tablas.workouts).toHaveLength(1);
+    expect(tablas.workout_blocks).toHaveLength(1);
+  });
+
+  it("un hueco de grupo BORRADO no cuenta como uso: deshacer borra", async () => {
+    const { client, tablas } = baseEnMemoria({ workout_blocks: [], workouts: [] });
+    const r = await escribirPeldanoCore(client, "u", COORD, "nuevo", "10x100Z4", "coach_authored");
+    if (!r.ok) throw new Error(r.error);
+    tablas.group_plan_slots!.push({ id: "g1", workout_id: r.data.workout_id, borrado_en: "2026-12-19T10:00:00Z" });
+    expect((await deshacerPeldanoCore(client, r.data, "Z4")).ok).toBe(true);
+    expect(tablas.workouts).toHaveLength(0);
   });
 
   it("escribir el peldaño 1 de SU bloque no le cambia el dueño ni el nombre", async () => {

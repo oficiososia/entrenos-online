@@ -83,13 +83,15 @@ export function BajarAOtrosNiveles({
       }
       const escritos = r.data.deshacer?.escritos.length ?? 0;
       const token = r.data.deshacer;
+      // Su fila en «Últimos cambios»: deshacer la reclama, y un segundo clic no deshace dos veces.
+      const cambioId = r.cambio_id ?? null;
       toast.success(`Bajado a ${escritos} nivel${escritos === 1 ? "" : "es"}.`, {
         duration: 20_000,
         action: token
           ? {
               label: "Deshacer",
               onClick: () => {
-                void deshacerGenerarDiezNiveles(token)
+                void deshacerGenerarDiezNiveles(token, cambioId)
                   .then((d) => {
                     if (!d.ok) toast.error(d.error);
                     else toast.success("Deshecho.");

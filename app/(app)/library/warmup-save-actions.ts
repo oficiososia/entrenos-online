@@ -302,6 +302,15 @@ export async function saveWarmupsToLibrary(
         if (s.reusada) continue;
         await supabase.from("workout_sessions").delete().eq("id", s.session_id);
       }
+      // 23505 = la firma ya está (índice `workout_sessions_firma_por_dueno`).
+      // Sin la migración 20261221100000 el índice no lleva la disciplina: la
+      // misma forma ya guardada en OTRO deporte choca aunque aquí no se reuse.
+      if (sessionErr?.code === "23505" && conFirma) {
+        return {
+          ok: false,
+          error: `«${p.name}» tiene la misma forma que una pieza que ya tienes en otro deporte, y la base aún no las distingue por deporte (falta aplicar la migración 20261221100000_piezas_firma_por_disciplina.sql). No se ha guardado.`,
+        };
+      }
       return { ok: false, error: "No se ha podido guardar la pieza en la biblioteca." };
     }
 

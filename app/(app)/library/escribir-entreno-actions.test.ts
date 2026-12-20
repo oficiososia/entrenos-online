@@ -14,10 +14,57 @@ vi.mock("@/lib/auth", () => ({ requireCoach: vi.fn(async () => ({ id: "coach-1" 
   requireCoachPage: vi.fn(async () => ({ id: "coach-1" })),
   getCurrentCoach: vi.fn(async () => ({ id: "coach-1" })),
   requireUser: vi.fn(async () => ({ id: "coach-1" })) }));
-vi.mock("@/lib/supabase/server", () => ({ createClient: vi.fn(async () => ({})) }));
+/**
+ * Una base mínima: «Últimos cambios» (apuntar y el reclamo atómico por id, como
+ * `update … where deshecho_at is null returning id`) y los borrados de piezas.
+ * Lo demás contesta vacío.
+ */
+const CAMBIO = "c0000000-0000-4000-8000-000000000001";
+const base = { reclamados: new Set<string>(), borradas: [] as string[] };
+function consulta(tabla: string) {
+  const f: Record<string, unknown> = {};
+  let op = "select";
+  let valor: Record<string, unknown> = {};
+  const resolver = () => {
+    if (tabla === "ultimos_cambios" && op === "insert") return { data: { id: CAMBIO }, error: null };
+    if (tabla === "ultimos_cambios" && op === "update") {
+      const id = f.id as string;
+      if (valor.deshecho_at == null) {
+        base.reclamados.delete(id);
+        return { data: null, error: null };
+      }
+      if (base.reclamados.has(id)) return { data: [], error: null };
+      base.reclamados.add(id);
+      return { data: [{ id }], error: null };
+    }
+    if (tabla === "workout_sessions" && op === "delete") base.borradas.push(f.id as string);
+    return { data: null, error: null };
+  };
+  const api: Record<string, unknown> = {
+    select: () => api,
+    insert: (v: Record<string, unknown>) => ((op = "insert"), (valor = v), api),
+    update: (v: Record<string, unknown>) => ((op = "update"), (valor = v), api),
+    delete: () => ((op = "delete"), api),
+    eq: (c: string, v: unknown) => ((f[c] = v), api),
+    is: () => api,
+    single: () => api,
+    maybeSingle: () => api,
+    then: (ok: (v: unknown) => unknown, ko?: (e: unknown) => unknown) => Promise.resolve(resolver()).then(ok, ko),
+  };
+  return api;
+}
+vi.mock("@/lib/supabase/server", () => ({ createClient: vi.fn(async () => ({ from: (t: string) => consulta(t) })) }));
 vi.mock("@/lib/ai/voice-workout-split", () => ({ splitDictatedWorkout: vi.fn() }));
 vi.mock("@/app/(app)/library/warmup-save-actions", () => ({ saveWarmupsToLibrary: vi.fn() }));
-vi.mock("@/app/(app)/library/blocks/[blockId]/actions", () => ({ updateBlockWarmupCooldown: vi.fn() }));
+const updateBlockWarmupCooldown = vi.fn();
+vi.mock("@/app/(app)/library/blocks/[blockId]/actions", () => ({
+  updateBlockWarmupCooldown: (...a: unknown[]) => updateBlockWarmupCooldown(...a),
+}));
+const usosDeLaPieza = vi.fn();
+vi.mock("@/lib/library/peldanos-en-uso", async (original) => ({
+  ...(await original<typeof import("@/lib/library/peldanos-en-uso")>()),
+  usosDeLaPieza: (...a: unknown[]) => usosDeLaPieza(...a),
+}));
 
 const leerCeldaDerivable = vi.fn();
 vi.mock("@/lib/library/derivar/celda-queries", () => ({
@@ -29,9 +76,11 @@ vi.mock("@/lib/library/generar-diez-niveles", () => ({
 }));
 const escribirPeldanoCore = vi.fn();
 const deshacerPeldanoCore = vi.fn();
+const peldanoNuevoEnUso = vi.fn();
 vi.mock("@/lib/library/catalog-cell-core", () => ({
   escribirPeldanoCore: (...a: unknown[]) => escribirPeldanoCore(...a),
   deshacerPeldanoCore: (...a: unknown[]) => deshacerPeldanoCore(...a),
+  peldanoNuevoEnUso: (...a: unknown[]) => peldanoNuevoEnUso(...a),
 }));
 const deshacerSustituciones = vi.fn();
 vi.mock("@/lib/library/sustituir-peldano", async (original) => ({
@@ -40,7 +89,12 @@ vi.mock("@/lib/library/sustituir-peldano", async (original) => ({
 }));
 
 import { celdaFija } from "@/lib/library/derivar/oraculo-fixture";
-import { deshacerEscribirEntreno, escribirEntreno } from "./escribir-entreno-actions";
+import {
+  deshacerEscribirEntreno,
+  escribirEntreno,
+  escribirVariosEntrenos,
+  type TokenDeshacer,
+} from "./escribir-entreno-actions";
 
 // carrera·Z3·desarrollo_activar: en N2 cabe de 7000 (su N1 más corto) a 9000 (su N3 más largo).
 const N2 = {
@@ -55,6 +109,12 @@ beforeEach(() => {
   vi.clearAllMocks();
   leerCeldaDerivable.mockResolvedValue({ ok: true, data: celdaFija("carrera", "Z3", "desarrollo_activar") });
   escribirSemillaDelPlan.mockResolvedValue({ ok: true, data: ESCRITO });
+  peldanoNuevoEnUso.mockResolvedValue({ ok: true });
+  deshacerPeldanoCore.mockResolvedValue({ ok: true });
+  updateBlockWarmupCooldown.mockResolvedValue({ ok: true });
+  usosDeLaPieza.mockResolvedValue({ ok: true, asignaciones: 0, bloques: 0 });
+  base.reclamados.clear();
+  base.borradas.length = 0;
 });
 
 describe("escribirEntreno — una derivada tal cual va a ESTE nivel si cabe", () => {
@@ -133,4 +193,94 @@ describe("escribirEntreno — de quién es lo que se guarda (su regla del 15-oct
       expect(escribirSemillaDelPlan.mock.calls[0]![5]).toBe(source);
     });
   }
+});
+
+/* ── Arreglos del 21-dic (revisión de código) ─────────────────────────────── */
+
+const PIEZA = "50000000-0000-4000-8000-000000000001";
+const ANTES = "50000000-0000-4000-8000-000000000002";
+const conPieza = (extra: Partial<TokenDeshacer["piezas"][number]> = {}): TokenDeshacer => ({
+  zone_code: "Z3",
+  escrito: ESCRITO,
+  piezas: [{ session_id: PIEZA, kind: "warmup", puntero_antes: ANTES, ...extra }],
+  entero_antes: false,
+});
+
+describe("deshacer «Meter un entreno» — la pieza creada puede ser ya compartida", () => {
+  it("si otro nivel o una sesión ya la usa, solo se descuelga: NO se borra", async () => {
+    usosDeLaPieza.mockResolvedValue({ ok: true, asignaciones: 1, bloques: 1 });
+    const d = await deshacerEscribirEntreno(conPieza());
+    expect(d.ok).toBe(true);
+    expect(usosDeLaPieza).toHaveBeenCalledWith(expect.anything(), PIEZA, { exceptoBloque: 7 });
+    expect(base.borradas).toEqual([]);
+    expect(updateBlockWarmupCooldown).toHaveBeenCalledWith({ blockId: 7, default_warmup_session_id: ANTES });
+  });
+
+  it("si no se puede comprobar, tampoco se borra (lo prudente)", async () => {
+    usosDeLaPieza.mockResolvedValue({ ok: false, error: "falló" });
+    expect((await deshacerEscribirEntreno(conPieza())).ok).toBe(true);
+    expect(base.borradas).toEqual([]);
+  });
+
+  it("si nadie más la usa, se borra como siempre", async () => {
+    expect((await deshacerEscribirEntreno(conPieza())).ok).toBe(true);
+    expect(base.borradas).toEqual([PIEZA]);
+  });
+});
+
+describe("deshacer «Meter un entreno» — lo nuevo ya puesto en el plan", () => {
+  it("se niega ANTES de tocar las piezas: nada a medias", async () => {
+    peldanoNuevoEnUso.mockResolvedValue({ ok: false, error: "Está en el plan de tus atletas (2 sesiones): no lo deshago." });
+    const d = await deshacerEscribirEntreno(conPieza());
+    expect(d).toEqual({ ok: false, error: "Está en el plan de tus atletas (2 sesiones): no lo deshago." });
+    expect(base.borradas).toEqual([]);
+    expect(updateBlockWarmupCooldown).not.toHaveBeenCalled();
+    expect(deshacerPeldanoCore).not.toHaveBeenCalled();
+  });
+});
+
+describe("deshacer una sola vez (el id de «Últimos cambios»)", () => {
+  it("guardar devuelve el id del cambio; el segundo «Deshacer» con ese id no vuelve a aplicar la foto", async () => {
+    const r = await escribirEntreno({ ...N2, destino: "nuevo", texto: "10x500Z3", origen: "escrito" });
+    if (!r.ok) throw new Error(r.error);
+    expect(r.data.cambio_id).toBe(CAMBIO);
+    expect((await deshacerEscribirEntreno(r.data.deshacer, r.data.cambio_id)).ok).toBe(true);
+    expect(await deshacerEscribirEntreno(r.data.deshacer, r.data.cambio_id)).toEqual({ ok: false, error: "Ya estaba deshecho." });
+    expect(deshacerPeldanoCore).toHaveBeenCalledTimes(1);
+  });
+
+  it("si el deshacer falla, la fila se suelta y se puede volver a intentar", async () => {
+    deshacerPeldanoCore.mockResolvedValueOnce({ ok: false, error: "no se pudo" });
+    const t = conPieza();
+    expect(await deshacerEscribirEntreno(t, CAMBIO)).toEqual({ ok: false, error: "no se pudo" });
+    expect(base.reclamados.has(CAMBIO)).toBe(false);
+    expect((await deshacerEscribirEntreno(t, CAMBIO)).ok).toBe(true);
+  });
+});
+
+describe("el lote: si uno falla y el rollback no puede con alguno, se DICE", () => {
+  it("no dice «no ha quedado nada» cuando algo se ha quedado", async () => {
+    escribirSemillaDelPlan
+      .mockResolvedValueOnce({ ok: true, data: ESCRITO })
+      .mockResolvedValueOnce({ ok: false, error: "Se rompió." });
+    deshacerPeldanoCore.mockResolvedValueOnce({ ok: false, error: "no se pudo" });
+    const r = await escribirVariosEntrenos([
+      { ...N2, destino: "nuevo", texto: "10x500Z3", origen: "escrito" },
+      { ...N2, destino: "nuevo", texto: "8x500Z3", origen: "escrito" },
+    ]);
+    expect(r.ok).toBe(false);
+    if (r.ok) return;
+    expect(r.error).toBe("El 2.º no se ha guardado: Se rompió. No he podido quitar el 1.º (no se pudo): sigue guardado.");
+  });
+
+  it("si el rollback va bien, sigue diciendo que no ha quedado nada", async () => {
+    escribirSemillaDelPlan
+      .mockResolvedValueOnce({ ok: true, data: ESCRITO })
+      .mockResolvedValueOnce({ ok: false, error: "Se rompió." });
+    const r = await escribirVariosEntrenos([
+      { ...N2, destino: "nuevo", texto: "10x500Z3", origen: "escrito" },
+      { ...N2, destino: "nuevo", texto: "8x500Z3", origen: "escrito" },
+    ]);
+    expect(!r.ok && r.error).toBe("El 2.º no se ha guardado: Se rompió. No ha quedado nada del lote.");
+  });
 });

@@ -17,6 +17,13 @@
  * Solo temporadas de ATLETA: la de un grupo vive en `group_plan_slots` (con
  * revisiones que viajan a cada atleta) y su instantánea queda por diseñar.
  *
+ * SIEMPRE POR DUEÑO (`owner_id`), no solo por RLS: la política
+ * `super_admin_todo` (migración 20261220160000) abre todas las filas a la
+ * cuenta super admin, que sin el filtro leería, desharía y purgaría los
+ * cambios de otros entrenadores (y su `limit(500)` se llenaría con los de
+ * todos). El dueño lo pasa quien llama (`ownerId`); si no lo pasa, se toma de
+ * la sesión (`auth.getUser()`), así que las actions de hoy ya filtran.
+ *
  * Lo llaman las actions de `app/(app)/temporada/ultimos-cambios-actions.ts`;
  * lo prueba `ultimos-cambios-queries.test.ts` (PGlite).
  */
@@ -49,6 +56,26 @@ import {
 
 export const TABLA_CAMBIOS = "ultimos_cambios";
 const COLUMNAS = "id, ambito, created_at, que, donde, deshacer, deshecho_at";
+
+/**
+ * El dueño por el que se filtra: el que pasa quien llama o, si no, el de la
+ * sesión. `null` solo con un cliente sin `auth` (los dobles de los tests): ahí
+ * manda la RLS.
+ */
+async function duenoDe(supabase: SupabaseLike, ownerId?: string | null): Promise<string | null> {
+  if (ownerId) return ownerId;
+  const auth = (supabase as { auth?: { getUser?: () => Promise<{ data?: { user?: { id?: string } | null } }> } }).auth;
+  if (!auth?.getUser) return null;
+  try {
+    const { data } = await auth.getUser();
+    return data?.user?.id ?? null;
+  } catch {
+    return null;
+  }
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const delDueno = (q: any, dueno: string | null) => (dueno ? q.eq("owner_id", dueno) : q);
 
 /** ¿Están las dos tablas? Sin ellas, el historial está apagado. */
 export async function historialDisponible(supabase: SupabaseLike): Promise<boolean> {
@@ -112,12 +139,16 @@ export async function apuntarAntesDe(
 
 export type LecturaDeCambios = { ok: true; sinTabla: boolean; data: CambioDeTemporada[] } | { ok: false; error: string };
 
-/** Los cambios de la temporada de los últimos 7 días. Purga de paso lo de más de 30. */
-export async function listarCambios(supabase: SupabaseLike, planId: string, ahora = new Date()): Promise<LecturaDeCambios> {
+/** Los cambios SUYOS de la temporada de los últimos 7 días. Purga de paso lo suyo de más de 30. */
+export async function listarCambios(
+  supabase: SupabaseLike,
+  planId: string,
+  ahora = new Date(),
+  ownerId?: string | null,
+): Promise<LecturaDeCambios> {
   if (!(await historialDisponible(supabase))) return { ok: true, sinTabla: true, data: [] };
-  const { data, error } = await supabase
-    .from(TABLA_CAMBIOS)
-    .select(COLUMNAS)
+  const dueno = await duenoDe(supabase, ownerId);
+  const { data, error } = await delDueno(supabase.from(TABLA_CAMBIOS).select(COLUMNAS), dueno)
     .eq("ambito", "periodizacion")
     .gte("created_at", desdeCuando(ahora))
     .order("created_at", { ascending: false })
@@ -126,7 +157,7 @@ export async function listarCambios(supabase: SupabaseLike, planId: string, ahor
 
   const viejo = desdeCuando(ahora, DIAS_QUE_SE_GUARDAN);
   try {
-    await supabase.from(TABLA_CAMBIOS).delete().eq("ambito", "periodizacion").lte("created_at", viejo);
+    await delDueno(supabase.from(TABLA_CAMBIOS).delete(), dueno).eq("ambito", "periodizacion").lte("created_at", viejo);
   } catch {
     /* no fatal */
   }
@@ -149,8 +180,10 @@ export interface CambioDeshecho extends RestauracionHecha {
 export async function deshacerCambio(
   supabase: SupabaseLike,
   cambioId: string,
+  ownerId?: string | null,
 ): Promise<{ ok: true; data: CambioDeshecho } | { ok: false; error: string }> {
-  const { data, error } = await supabase.from(TABLA_CAMBIOS).select(COLUMNAS).eq("id", cambioId).maybeSingle();
+  const dueno = await duenoDe(supabase, ownerId);
+  const { data, error } = await delDueno(supabase.from(TABLA_CAMBIOS).select(COLUMNAS), dueno).eq("id", cambioId).maybeSingle();
   if (error) {
     return { ok: false, error: isMissingRelationError(error) ? "El historial aún no está activado en la base." : "No he podido leer ese cambio." };
   }
@@ -167,7 +200,10 @@ export async function deshacerCambio(
   const r = await restaurarInstantanea(supabase, planId, inst.contenido);
   if (!r.ok) return r;
 
-  const vivos = await supabase.from(TABLA_CAMBIOS).select(COLUMNAS).eq("ambito", "periodizacion").gte("created_at", cambio.created_at).is("deshecho_at", null);
+  const vivos = await delDueno(supabase.from(TABLA_CAMBIOS).select(COLUMNAS), dueno)
+    .eq("ambito", "periodizacion")
+    .gte("created_at", cambio.created_at)
+    .is("deshecho_at", null);
   const ids = aMarcarAlDeshacer(vivos.error ? [] : ((vivos.data ?? []) as FilaDeUltimoCambio[]), cambio);
   const { error: mErr } = await supabase.from(TABLA_CAMBIOS).update({ deshecho_at: new Date().toISOString() }).in("id", ids);
   if (mErr) console.error("[ultimos-cambios] marcar deshecho:", mErr.message);
@@ -209,9 +245,8 @@ export async function apuntarCambioAMano(
     if (!planId) return null;
 
     const desde = new Date(ahora.getTime() - MINUTOS_DE_UN_CAMBIO_A_MANO * 60_000).toISOString();
-    const reciente = await supabase
-      .from(TABLA_CAMBIOS)
-      .select("id")
+    // Solo un apunte SUYO junta los cambios: el super admin no se cuela en el de otro.
+    const reciente = await delDueno(supabase.from(TABLA_CAMBIOS).select("id"), await duenoDe(supabase))
       .eq("ambito", "periodizacion")
       .eq("tipo", "a_mano")
       .is("deshecho_at", null)
