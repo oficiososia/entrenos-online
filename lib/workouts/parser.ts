@@ -24,6 +24,7 @@
  * - ciclismo: número desnudo = tiempo (minutos) o texto libre.
  */
 
+import { reescribirProsa, sinPuntoDeMiles } from "@/lib/workouts/prosa"
 import { dominantUnit } from "@/lib/workouts/hardness"
 import { repartoQueNoCuadra } from "@/lib/workouts/bloques-en-su-notacion"
 import {
@@ -4064,10 +4065,17 @@ export function parseWorkoutDescription(
   description: string,
   disciplineCode: DisciplineCode,
 ): ParseResult {
-  const primera = leerDescripcion(description, disciplineCode)
-  if (disciplineCode !== "natacion" || primera.status === "parsed") return primera
-  const reescrito = barraEntreTrozos(normalizeNotation((description ?? "").trim()))
-  if (reescrito === normalizeNotation((description ?? "").trim())) return primera
+  // `2.000 m` son dos mil metros en TODAS las lecturas (antes se leía 2 m). Ver `prosa.ts`.
+  const texto = sinPuntoDeMiles(description ?? "")
+  const primera = leerDescripcion(texto, disciplineCode)
+  if (primera.status === "parsed") return primera
+  const base = normalizeNotation(texto.trim())
+  /* SEGUNDA LECTURA: solo si la primera no salió `parsed`, y solo se acepta si
+     ésta sí. En natación, la barra entre trozos; en todas, la prosa del
+     entrenador (`Rodaje 50' Z2`, `Bici 1h30 Z2 en llano`; `reescribirProsa`,
+     revisión del 20-dic-2026). Ninguna lectura que hoy sale bien cambia. */
+  const reescrito = reescribirProsa(disciplineCode === "natacion" ? barraEntreTrozos(base) : base)
+  if (reescrito === base) return primera
   const segunda = leerDescripcion(reescrito, disciplineCode)
   return segunda.status === "parsed" ? segunda : primera
 }
