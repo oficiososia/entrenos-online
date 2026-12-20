@@ -190,8 +190,10 @@ describe("moverLosBloques", () => {
   });
 
   it("hacia atrás quita la semana vacía que no cabe y corre el resto", async () => {
+    // Las sesiones de la semana que cae en la de hoy, el domingo: quedan hoy, no en el pasado.
     await db.exec(`
       delete from public.workout_assignments where microcycle_id = '${s(3)}';
+      update public.workout_assignments set scheduled_date = '2026-12-27' where microcycle_id = '${s(4)}';
       update public.carreras set fecha = '2027-01-17' where id = '${CARRERA}';
     `);
     participaciones.mockResolvedValue({ data: [{ carrera_id: CARRERA, event_date: "2027-01-17", name: "Vitoria", priority: "A" }], error: null });
@@ -210,6 +212,24 @@ describe("moverLosBloques", () => {
     expect(await filas("select count(*)::int as n from public.microcycles where id = '" + s(3) + "'")).toEqual([{ n: 0 }]);
   });
 
+  it("hacia atrás no pone ninguna sesión planificada en un día ya pasado de esta semana (M8)", async () => {
+    // s4 (21-dic) caería en la de hoy (14-dic): sus sesiones del 22 y el 24 irían al 15 y el 17, ya pasados.
+    await db.exec(`
+      delete from public.workout_assignments where microcycle_id = '${s(3)}';
+      update public.carreras set fecha = '2027-01-17' where id = '${CARRERA}';
+    `);
+    participaciones.mockResolvedValue({ data: [{ carrera_id: CARRERA, event_date: "2027-01-17", name: "Vitoria", priority: "A" }], error: null });
+    const c = cliente();
+    const r = await moverLosBloques(c, { planId: PLAN, coachId: ANA, hoy: HOY, semanasEsperadas: -1 });
+    expect(r.ok).toBe(false);
+    expect(!r.ok && r.error).toMatch(/días ya pasados/);
+    expect(c.escrituras()).toBe(0);
+    expect(await filas("select scheduled_date from public.workout_assignments where microcycle_id = '" + s(4) + "' order by 1")).toEqual([
+      { scheduled_date: "2026-12-22" },
+      { scheduled_date: "2026-12-24" },
+    ]);
+  });
+
   it("con un choque no escribe nada", async () => {
     // Un test en la primera semana del Específico: no se mueve, y la de antes caería encima.
     await db.exec(`insert into public.microcycle_tests (microcycle_id) values ('${s(5)}');
@@ -220,6 +240,20 @@ describe("moverLosBloques", () => {
     expect(r.ok).toBe(false);
     expect(!r.ok && r.error).toMatch(/No se puede mover/);
     expect(c.escrituras()).toBe(0);
+  });
+
+  it("un plan que recibe el del grupo no se mueve: lo desharía el siguiente «Aplicar» (B4)", async () => {
+    const DEL_GRUPO = "30000000-0000-0000-0000-000000000009";
+    await db.exec(`
+      alter table public.periodizations add column group_plan_id uuid references public.periodizations(id) on delete set null;
+      insert into public.periodizations (id, start_date, end_date) values ('${DEL_GRUPO}', '2026-11-30', '2027-01-24');
+      update public.periodizations set group_plan_id = '${DEL_GRUPO}' where id = '${PLAN}';
+    `);
+    const c = cliente();
+    const r = await moverLosBloques(c, { planId: PLAN, coachId: ANA, hoy: HOY, semanasEsperadas: 2 });
+    expect(r).toEqual({ ok: false, error: "Este plan viene del grupo: muévelo en el grupo." });
+    expect(c.escrituras()).toBe(0);
+    expect(await filas("select week_start from public.microcycles where id = '" + s(8) + "'")).toEqual([{ week_start: "2027-01-18" }]);
   });
 
   it("si la carrera ha vuelto a cambiar, o el plan es de otro entrenador, no mueve", async () => {

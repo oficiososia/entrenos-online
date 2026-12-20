@@ -124,6 +124,16 @@ describe("planDeMover", () => {
     expect(conSesiones.choques[0]).toMatch(/tiene sesiones/);
   });
 
+  it("hacia atrás, a la semana en curso: si una sesión caería en un día ya pasado, choque (M8)", () => {
+    // a4 (21-dic) cae en la de hoy (14-dic); su sesión del martes 22 iría al martes 15, ya pasado.
+    const pasado = planDeMover({ ...base, semanas: -1, protegidas: new Set(), fechasDeSesiones: new Map([["a4", ["2026-12-22", "2026-12-27"]]]) });
+    expect(pasado.puedeMover).toBe(false);
+    expect(pasado.choques.join(" ")).toMatch(/21 dic.*días ya pasados/);
+    // Si solo tiene la del domingo 27 (→ domingo 20, hoy), se puede.
+    const hoy = planDeMover({ ...base, semanas: -1, protegidas: new Set(), fechasDeSesiones: new Map([["a4", ["2026-12-27"]]]) });
+    expect(hoy.puedeMover).toBe(true);
+  });
+
   it("dos bloques que comparten frontera desde antes no son un choque", () => {
     const p = planDeMover({
       ...base,

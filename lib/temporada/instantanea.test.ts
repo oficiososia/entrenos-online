@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { esContenidoDeInstantanea, esIntocable, instantaneaDe, planDeRestauracion, restauracionVacia, type TemporadaLeida } from "./instantanea";
+import { esContenidoDeInstantanea, esIntocable, instantaneaDe, ordenDeLasSemanas, planDeRestauracion, restauracionVacia, type TemporadaLeida } from "./instantanea";
 
 const PLAN = "30000000-0000-0000-0000-000000000001";
 const B1 = "b1";
@@ -137,5 +137,20 @@ describe("planDeRestauracion", () => {
     expect(p.bloquesAPoner).toEqual([]);
     expect(p.semanasAPoner).toEqual([]);
     expect(p.sesionesAPoner).toEqual([]);
+  });
+});
+
+describe("ordenDeLasSemanas (B1: sin pisar el unique (mesocycle_id, week_start))", () => {
+  const sem = (id: string, week_start: string) => ({ id, mesocycle_id: "B", week_start });
+
+  it("una cadena se escribe empezando por la que va a un lunes libre", () => {
+    // Ahora: w1 en el 8, w2 en el 15. Vuelven: w1 al 1, w2 al 8 → primero w1.
+    const r = ordenDeLasSemanas([sem("w2", "2027-03-08"), sem("w1", "2027-03-01")], [sem("w1", "2027-03-08"), sem("w2", "2027-03-15")]);
+    expect(r).toEqual({ semanas: [sem("w1", "2027-03-01"), sem("w2", "2027-03-08")], pisa: false });
+  });
+
+  it("a un lunes de una semana que se queda, o dos que se cruzan: pisa", () => {
+    expect(ordenDeLasSemanas([sem("w1", "2027-03-08")], [sem("w1", "2027-03-01"), sem("otra", "2027-03-08")]).pisa).toBe(true);
+    expect(ordenDeLasSemanas([sem("a", "2027-03-08"), sem("b", "2027-03-01")], [sem("a", "2027-03-01"), sem("b", "2027-03-08")]).pisa).toBe(true);
   });
 });

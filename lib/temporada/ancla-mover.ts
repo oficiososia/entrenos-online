@@ -14,7 +14,9 @@
  * ninguna sesión de las semanas que se mueven esté hecha: solo se corren
  * sesiones `planned` sin completar. Las semanas protegidas
  * (`fn_protected_microcycle_ids`) no se tocan. Hacia atrás, solo se quitan
- * semanas que siguen VACÍAS justo antes de quitarlas.
+ * semanas que siguen VACÍAS justo antes de quitarlas, y ninguna sesión
+ * planificada cae en un día ya pasado. Un plan que recibe el del grupo
+ * (`group_plan_id`) no se mueve: «muévelo en el grupo».
  *
  * Sin transacción (PostgREST): el orden evita los choques del
  * `unique (mesocycle_id, week_start)` (hacia delante, de la última a la
@@ -32,6 +34,8 @@ import {
   leerCarrerasDelAtleta,
   leerLoQueSeMueve,
   leerPlanAnclado,
+  MENSAJE_PLAN_DEL_GRUPO,
+  vieneDelGrupo,
   type ClienteDelAncla,
   type PlanAnclado,
 } from "./ancla-queries";
@@ -186,6 +190,10 @@ export async function moverLosBloques(
 ): Promise<ResultadoDelAncla<BloquesMovidos>> {
   const p = await planDelEntrenador(supabase, args.planId, args.coachId);
   if (!p.ok) return p;
+  // El plan que recibe el del grupo: el siguiente «Aplicar» del grupo desharía el movimiento.
+  const delGrupo = await vieneDelGrupo(supabase, args.planId);
+  if (delGrupo === null) return { ok: false, error: "No se pudo comprobar si el plan viene del grupo." };
+  if (delGrupo) return { ok: false, error: MENSAJE_PLAN_DEL_GRUPO };
   const c = await cuantoSeMovio(supabase, p.data);
   if (!c.ok) return c;
   const N = c.data.semanas;
@@ -205,6 +213,10 @@ export async function moverLosBloques(
   if (!sesiones) return { ok: false, error: "No se pudieron leer las sesiones de las semanas que se mueven." };
   if (sesiones.some((s) => s.status !== "planned" || s.completed_at)) {
     return { ok: false, error: "Una semana que iba a moverse tiene sesiones hechas: recarga y revisa la vista previa." };
+  }
+  // Ni una sesión planificada a un día ya pasado (hacia atrás, en la semana en curso).
+  if (sesiones.some((s) => sumarDias(s.scheduled_date, 7 * N) < args.hoy)) {
+    return { ok: false, error: "Alguna sesión quedaría en un día ya pasado: muévelas a mano." };
   }
 
   const aMedias = (que: string, e: string): ResultadoDelAncla<BloquesMovidos> => ({

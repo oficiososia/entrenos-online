@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import { bloquesDeLaPlantilla, bloquesDesplazados, inicioParaLaCarrera, origenesDeLaNueva, semanasDeLaTemporada } from "./nueva";
+import { templateToPlanDraft } from "@/lib/periodization/plan-templates";
+
+import { anclaDeLaPlantilla, bloquesDeLaPlantilla, bloquesDesplazados, inicioParaLaCarrera, origenesDeLaNueva, semanasDeLaTemporada } from "./nueva";
 
 describe("inicioParaLaCarrera", () => {
   it("la última semana es la de la carrera; sin carrera, el lunes de hoy", () => {
@@ -67,5 +69,32 @@ describe("vista previa", () => {
       { nombre: "Base", fase: "base", inicio: "2027-03-01", fin: "2027-03-21", semanas: 3 },
       { nombre: "Bloque 2", fase: "pico", inicio: "2027-03-22", fin: "2027-04-04", semanas: 2 },
     ]);
+  });
+});
+
+describe("anclaDeLaPlantilla (M7: lo creado = la vista previa)", () => {
+  const bloques = [
+    { position: 0, phase_code: "base", weeks: 3, coach_block_objective: "Base" },
+    { position: 1, phase_code: "especifico", weeks: 2, coach_block_objective: "Construcción" },
+  ];
+
+  it("con la carrera en SÁBADO, el plan creado empieza el mismo lunes que la vista previa", () => {
+    // Carrera el sábado 6-feb-2027; 5 semanas → la vista previa empieza el lunes 4-ene.
+    const carrera = "2027-02-06";
+    const inicio = inicioParaLaCarrera({ carrera, semanas: 5, hoy: "2026-12-20" });
+    const vista = bloquesDeLaPlantilla(bloques, inicio);
+    expect(vista.map((b) => [b.inicio, b.fin])).toEqual([
+      ["2027-01-04", "2027-01-24"],
+      ["2027-01-25", "2027-02-07"],
+    ]);
+
+    const r = templateToPlanDraft({ name: "P", blocks: bloques }, { athleteId: "a1", anchor: anclaDeLaPlantilla(inicio) });
+    if (!r.ok) throw new Error("borrador");
+    expect(r.draft.start_date).toBe(vista[0]!.inicio);
+    expect(r.draft.mesocycles.map((m) => [m.start_date, m.end_date])).toEqual(vista.map((b) => [b.inicio, b.fin]));
+  });
+
+  it("sin carrera, el lunes de esta semana", () => {
+    expect(anclaDeLaPlantilla(inicioParaLaCarrera({ carrera: null, semanas: 5, hoy: "2026-12-20" }))).toEqual({ kind: "start", date: "2026-12-14" });
   });
 });
