@@ -150,7 +150,9 @@ export type SidebarTipo =
   | "warmup"
   | "cooldown"
   | "session"
-  | "transition";
+  | "transition"
+  /** «Últimos cambios» de la biblioteca, como pestaña (fase 7). */
+  | "cambios";
 /**
  * Disciplinas de la barra lateral de Biblioteca. "gimnasio" se sumó
  * 2026-08-11 (decisión del entrenador: "gimnasio es disciplina de verdad, le

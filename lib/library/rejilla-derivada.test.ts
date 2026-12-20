@@ -19,6 +19,7 @@ vi.setConfig({ testTimeout: 30_000 });
 import { celdaFija } from "@/lib/library/derivar/oraculo-fixture";
 import type { CeldaDerivable } from "@/lib/library/derivar/celda";
 import { firmaEnLaCelda, fueraDeSuNivel, rejillaDeNivel } from "@/lib/library/rejilla-derivada";
+import { porQueNoHay } from "@/lib/library/derivar-nivel";
 
 /** La celda con un peldaño más guardado en un nivel. */
 function conGuardado(celda: CeldaDerivable, nivel: number, texto: string, source: string): CeldaDerivable {
@@ -165,4 +166,30 @@ describe("3 · «Descartar» veta ESA derivada en el nivel; «Deshacer» la devu
     expect(f2.derivadas.mas_dens.map((d) => d.texto)).toContain(mas);
   });
 
+});
+
+/* Fase 7: la variante vacía dice por qué. */
+
+describe("porQueNoHay — la casilla vacía dice por qué", () => {
+  it("traduce los rechazos del motor a sus palabras", () => {
+    expect(porQueNoHay("mas_vol", 11, "tramo de 12’ en Z6: el tope es 10’ (doctrina)", "Z6")).toBe(
+      "No cabe en N10: pasaría del tope de Z6.",
+    );
+    expect(porQueNoHay("menos_dens", 5, null, "Z4")).toBe("No hay descanso ni salida que mover.");
+    expect(porQueNoHay("menos_vol", 4, "pasa del volumen del nivel de arriba", "Z4")).toBe(
+      "No cabe en N4: pasaría del volumen de N5.",
+    );
+    expect(porQueNoHay("mas_dens", 4, "no es múltiplo de 25", "Z4")).toBe("No sale en múltiplos de 25 m.");
+  });
+  it("cada columna vacía de la rejilla trae su porqué, y las llenas no", () => {
+    for (const disc of [["natacion", "Z6", "desarrollo_habilidad"], ["carrera", "Z4", "desarrollo_progresion"]] as const) {
+      const v = rejillaDeNivel(celdaFija(disc[0], disc[1], disc[2]), 10);
+      for (const f of v.filas) {
+        for (const col of ["menos_vol", "menos_dens", "mas_dens", "mas_vol"] as const) {
+          if (f.derivadas[col].length === 0) expect(f.porQueVacia[col]).toBeTruthy();
+          else expect(f.porQueVacia[col]).toBeUndefined();
+        }
+      }
+    }
+  });
 });

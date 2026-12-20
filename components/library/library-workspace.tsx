@@ -231,7 +231,7 @@ export function LibraryWorkspace({
   // derecha. En el iPad apaisado (1366 px − 240 de barra − 380 del copiloto)
   // la rejilla derivada no cabe a lo ancho: rueda dentro de su propia caja,
   // con la cabecera y la columna «#» fijas (`components/library/
-  // rejilla-derivada.tsx`, `TablaDerivada`).
+  // rejilla-derivada.tsx`, `TarjetasDelNivel`).
   return (
     <div className="flex h-full w-full overflow-hidden">
       <div className="relative flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden">

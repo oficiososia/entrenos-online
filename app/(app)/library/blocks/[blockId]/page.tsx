@@ -1028,13 +1028,24 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
       <div className="mx-auto w-full max-w-screen-2xl px-6 py-5">
         {/* Back */}
         <div className="mb-3">
+          {/* Dos niveles de navegación (fase 7): mapa → bloque. Esta ficha
+              cuelga del bloque, así que se vuelve a él, no al mapa. */}
           <Button
             variant="ghost"
             size="sm"
-            render={<Link href="/library?content=my_blocks" />}
+            className="pointer-coarse:min-h-11"
+            render={
+              <Link
+                href={
+                  disc && zone && objective
+                    ? `/library/celda/${disc.code}/${zone.code}/${objective.code}`
+                    : "/library?type=block"
+                }
+              />
+            }
           >
             <ArrowLeft className="size-4" aria-hidden="true" />
-            Volver a la biblioteca
+            {disc && zone && objective ? "Volver al bloque" : "Volver a la biblioteca"}
           </Button>
         </div>
 

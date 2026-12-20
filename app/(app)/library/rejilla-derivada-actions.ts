@@ -29,6 +29,7 @@ import { TIPO_DESCARTAR_DERIVADA, dondeEnLaBiblioteca } from "@/lib/library/ulti
 import { leerCeldaDerivable } from "@/lib/library/derivar/celda-queries";
 import { firmaEnLaCelda, rejillaDeNivel, type RejillaDerivadaVista } from "@/lib/library/rejilla-derivada";
 import { quitarVeto, vetarForma, vetosDelNivel } from "@/lib/library/vetos-de-forma";
+import { peldanosEnUso } from "@/lib/library/sustituir-peldano";
 import { asDisciplineCode } from "@/lib/workouts/codigos";
 
 export type ActionResult<T = void> = { ok: true; data: T } | { ok: false; error: string };
@@ -63,7 +64,18 @@ export async function leerRejillaDerivada(
     if (!vetos.ok) return { ok: false, error: vetos.error };
     vetadas = vetos.firmas;
   }
-  return { ok: true, data: rejillaDeNivel(celda.data, parsed.data.nivel, { vetadas }) };
+  // Las etiquetas de la tarjeta: «En uso» y «Bloqueado» (fase 7).
+  const nivelDeBase = celda.data.niveles.find((n) => n.nivel === parsed.data.nivel);
+  const delNivel = celda.data.peldanos.filter((p) => p.nivel === parsed.data.nivel);
+  const uso = await peldanosEnUso(supabase, delNivel.map((p) => p.workout_id));
+  if (!uso.ok) return { ok: false, error: uso.error };
+  const bloqueados = new Set(
+    delNivel.filter((p) => p.peldano_locked || nivelDeBase?.level_locked).map((p) => p.workout_id),
+  );
+  return {
+    ok: true,
+    data: rejillaDeNivel(celda.data, parsed.data.nivel, { vetadas, enUso: uso.data, bloqueados }),
+  };
 }
 
 /* -------------------------------------------------------------------------- */

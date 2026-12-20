@@ -23,18 +23,8 @@ import {
   previsualizarDiezNiveles,
 } from "@/app/(app)/library/generar-diez-niveles-actions";
 import type { DiezNiveles } from "@/lib/library/generar-diez-niveles";
-import type { AccionDeNivel } from "@/lib/library/derivar/diez-niveles";
-
-/** La etiqueta de cada sitio: el mismo sistema que la pantalla del bloque. */
-export const ETIQUETA_DEL_SITIO: Record<AccionDeNivel, string> = {
-  semilla: "Este",
-  escribir: "Nuevo",
-  sustituir: "Nuevo",
-  suyo: "Tuyo",
-  bloqueado: "Bloqueado",
-  ocupado_maquina: "De la máquina",
-  sin_derivada: "No cabe",
-};
+import { EtiquetaDePeldano } from "@/components/library/etiqueta-del-peldano";
+import { ETIQUETA_DEL_SITIO } from "@/lib/library/etiquetas-del-peldano";
 
 type Previa = { id: number; data: DiezNiveles | null; error: string | null };
 
@@ -161,7 +151,9 @@ export function BajarAOtrosNiveles({
                       <span className="font-mono text-muted-foreground">{n.texto ?? ""}</span>
                     )}
                   </td>
-                  <td className="w-28 py-1.5 text-right text-xs text-muted-foreground">{ETIQUETA_DEL_SITIO[n.accion]}</td>
+                  <td className="w-28 py-1.5 text-right">
+                    <EtiquetaDePeldano tipo={ETIQUETA_DEL_SITIO[n.accion]} />
+                  </td>
                 </tr>
               );
             })}

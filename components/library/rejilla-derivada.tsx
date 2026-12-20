@@ -1,38 +1,31 @@
 "use client";
 
 /**
- * LA REJILLA DEL NIVEL — sus peldaños y sus versiones más fáciles y más
- * difíciles, en una tabla densa (`docs/specs/rejilla-derivada/propuesta.md` §3,
- * su decisión del 15-oct, layout A).
+ * LOS PELDAÑOS DEL NIVEL — sus peldaños, como tarjetas, y al abrir una sus
+ * versiones más fáciles y más difíciles (−vol · −dens · +dens · +vol).
  *
- * Filas = sus peldaños del nivel en SU orden (`variation_index`); los de
- * máquina llevan «máquina». Columnas: −vol · −dens · tuyo · +dens · +vol. En
- * cada casilla, la derivada del motor (`derivarNivel`) en su notación; si es
- * igual que otro peldaño suyo, su referencia (`N9·#1`, `#2`) y si no, «nueva».
- * Sin derivada, la casilla queda vacía y muda. Sin leyendas ni explicaciones:
- * es una tabla para él.
+ * Fase 7 (20-dic, pantalla «Bloque» del mockup): antes era una tabla densa de
+ * cinco columnas con las variantes de todos los peldaños a la vez
+ * (`docs/specs/rejilla-derivada/propuesta.md` §3, layout A). Ahora cada
+ * peldaño es una tarjeta con sus etiquetas (un solo sistema:
+ * `lib/library/etiquetas-del-peldano.ts`), su volumen y su texto; tocar el
+ * texto la abre y enseña sus cuatro variantes. Una variante que el motor no
+ * da no se queda muda: dice por qué (`porQueVacia`, de `rejillaDeNivel`).
+ * Lo que es lo mismo que otro peldaño suyo lleva su referencia (`N9·#1`,
+ * `#2`); lo demás, «Nuevo».
  *
- * Tocar (≥44 px) abre «Escribir un entreno», la única puerta, con ese texto,
- * de qué peldaño sale y las demás derivadas de esa columna; nada se guarda si
- * él no guarda. En el modo «Nueva progresión», tocar lo que ya es un peldaño
- * guardado (su casilla «tuyo», o una derivada que coincide con uno suyo) lo
- * encadena; tocar una «nueva» abre la puerta de escribir, y una vez guardada es
- * una fila más que se puede encadenar.
+ * Tocar una variante (o «Editar») abre la ventana «Meter un entreno», la única
+ * puerta, con ese texto, de qué peldaño sale y las demás de esa columna; nada
+ * se guarda si él no guarda. En el modo «Nueva progresión» las variantes se
+ * ven en todas las tarjetas, y tocar lo que ya es un peldaño guardado lo
+ * encadena.
  *
- * Las filas de máquina que tienen un peldaño suyo encima en su sitio llevan
- * «Rehacer» (P7, `rehacer-maquina-actions.ts`): vista previa en la misma tabla
- * (lo que hay → lo que saldría), rehacer, y «Deshacer». Las que alguna sesión
- * puesta usa llevan «en uso» y ninguna acción.
+ * Los de máquina que tienen un peldaño suyo encima en su sitio llevan
+ * «Rehacer» (P7, `rehacer-maquina-actions.ts`): vista previa en la tarjeta
+ * (lo que hay → lo que saldría), rehacer, y «Deshacer».
  *
- * EN EL iPAD (su dispositivo, 1366×1024 apaisado con la barra de 240 px y el
- * copiloto acoplado de 380 px): la tabla mide más que su hueco, así que rueda
- * DENTRO de su propia caja, en las dos direcciones, y la fila de cabeceras y
- * la columna «#» (con su «máquina») se quedan fijas (`sticky`) para no perder
- * qué columna y qué peldaño se está mirando.
- *
- * Sustituye a la matriz aritmética (`cell-matrix-panel.tsx`, retirada el
- * 15-oct con todo su relleno). La montan `cell-levels-screen.tsx` y la ficha
- * del nivel (`app/(app)/library/blocks/[blockId]/page.tsx`).
+ * La monta `cell-levels-screen.tsx` y la ficha del nivel
+ * (`app/(app)/library/blocks/[blockId]/page.tsx`).
  */
 
 import * as React from "react";
@@ -60,7 +53,9 @@ import {
 import type { EslabonEnConstruccion } from "@/lib/library/progresiones-de-celda";
 import type { DisciplineCode } from "@/lib/workouts/parser";
 import { cn } from "@/lib/utils";
-import { MarcaDeIA } from "@/components/workouts/marca-de-ia";
+import { EtiquetaDePeldano } from "@/components/library/etiqueta-del-peldano";
+import { etiquetasDelPeldano } from "@/lib/library/etiquetas-del-peldano";
+import type { Columna } from "@/lib/library/derivar-nivel";
 
 /** La coordenada del nivel que se pinta. */
 export interface CoordenadaDeRejilla {
@@ -104,15 +99,11 @@ export interface RehacerEnTabla {
   onConfirmar: (workoutId: number) => void;
 }
 
-/* Fijo dentro del scroll de la tabla: la cabecera arriba, la columna «#» a la izquierda. */
-const FIJA_ARRIBA = "sticky top-0 z-20 bg-background";
-const FIJA_IZQUIERDA = "sticky left-0 z-10 bg-background";
-
 /* -------------------------------------------------------------------------- */
-/* La tabla — solo pinta                                                       */
+/* Las tarjetas — solo pintan                                                  */
 /* -------------------------------------------------------------------------- */
 
-/** La casilla que va en la tabla: la primera derivada de la columna, o nada. */
+/** La casilla de una columna: la primera derivada, o nada. */
 function casillaDe(fila: FilaDeRejilla, columna: ColumnaDeRejilla): CasillaDerivada | null {
   if (columna === "tuyo") return null;
   return fila.derivadas[columna][0] ?? null;
@@ -123,7 +114,23 @@ function peldanoDe(fila: FilaDeRejilla, columna: ColumnaDeRejilla): number | nul
   return columna === "tuyo" ? fila.workout_id : (casillaDe(fila, columna)?.workout_id ?? null);
 }
 
-export function TablaDerivada({
+/** Las cuatro variantes, en el orden en que se leen. */
+const VARIANTES = COLUMNAS_DE_REJILLA.filter((c): c is Columna => c !== "tuyo");
+
+function volumenLeible(v: number | null, unidad: "m" | "s" | null): string | null {
+  if (v == null || unidad == null) return null;
+  return unidad === "m" ? `${Math.round(v)} m` : `${Math.round(v / 60)}’`;
+}
+
+/**
+ * LOS PELDAÑOS DEL NIVEL, COMO TARJETAS (fase 7, 20-dic; pantalla «Bloque»
+ * del mockup). Cada tarjeta es un peldaño con sus etiquetas (Tuyo / De la
+ * máquina · En uso · Bloqueado, `etiquetasDelPeldano`), su volumen y su texto.
+ * Al abrirla salen sus cuatro variantes (−vol · −dens · +dens · +vol); la que
+ * no existe dice por qué (`porQueVacia`). Sustituye a la tabla de cinco
+ * columnas (`TablaDerivada`), que enseñaba las variantes de todos a la vez.
+ */
+export function TarjetasDelNivel({
   vista,
   modo,
   onTocar,
@@ -134,166 +141,193 @@ export function TablaDerivada({
   onTocar: (t: Toque) => void;
   rehacer?: RehacerEnTabla;
 }) {
+  const [abierta, setAbierta] = React.useState<number | null>(null);
   return (
-    <div className="max-h-[calc(100dvh-14rem)] overflow-auto overscroll-contain" data-testid="rejilla-scroll">
-      <table
-        className="w-full min-w-[48rem] table-fixed border-separate border-spacing-0 text-sm"
-        data-testid="rejilla-derivada"
-      >
-        <colgroup>
-          <col className="w-20" />
-          {COLUMNAS_DE_REJILLA.map((c) => (
-            <col key={c} />
-          ))}
-        </colgroup>
-        <thead>
-          <tr>
-            <th
-              scope="col"
-              className={cn(FIJA_ARRIBA, "left-0 z-30 border-b px-2 py-1.5 text-left text-xs font-medium text-muted-foreground")}
-            >
-              #
-            </th>
-            {COLUMNAS_DE_REJILLA.map((c) => (
-              <th
-                key={c}
-                scope="col"
-                className={cn(
-                  FIJA_ARRIBA,
-                  "border-b px-2 py-1.5 text-left text-xs font-medium tabular-nums text-muted-foreground",
-                  c === "tuyo" && "text-foreground",
-                )}
-              >
-                {CABECERA_DE_COLUMNA[c]}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {vista.filas.map((f) => {
-            const r = f.maquina && !modo?.activo ? rehacer?.porFila.get(f.workout_id) : undefined;
-            const confirmando = rehacer?.confirmando === f.workout_id && r?.estado === "rehacer";
-            return (
-              <React.Fragment key={f.workout_id}>
-                <tr data-peldano={f.variation_index}>
-                  <th
-                    scope="row"
-                    className={cn(FIJA_IZQUIERDA, "border-b px-2 py-1 text-left align-top text-xs font-medium tabular-nums")}
-                  >
-                    <span className="block pt-1.5">#{f.variation_index}</span>
-                    {f.maquina ? <MarcaDeIA className="mt-0.5 font-normal" /> : null}
-                    {r?.estado === "en_uso" ? (
-                      <span className="mt-0.5 block text-[11px] font-normal text-muted-foreground">en uso</span>
-                    ) : null}
-                    {r?.estado === "rehacer" && rehacer ? (
-                      <button
-                        type="button"
-                        onClick={() => rehacer.onPedir(confirmando ? null : f.workout_id)}
-                        aria-expanded={confirmando}
-                        className="mt-1 flex min-h-11 w-full items-center rounded-md px-1 text-left text-[11px] font-medium text-foreground underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-ring"
-                      >
-                        Rehacer
-                      </button>
-                    ) : null}
-                  </th>
-                  {COLUMNAS_DE_REJILLA.map((c) => (
-                    <Casilla key={c} fila={f} columna={c} modo={modo} onTocar={onTocar} />
-                  ))}
-                </tr>
-                {confirmando && rehacer && r ? (
-                  <tr data-rehacer={f.variation_index}>
-                    <th scope="row" className={cn(FIJA_IZQUIERDA, "border-b")} />
-                    <td colSpan={COLUMNAS_DE_REJILLA.length} className="border-b bg-muted/30 px-2 py-1.5">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <code className="font-mono text-xs text-muted-foreground line-through">{f.texto}</code>
-                        <span aria-hidden className="text-xs text-muted-foreground">→</span>
-                        <code className="font-mono text-xs font-medium">{r.despues}</code>
-                        <span className="ml-auto flex gap-2">
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="ghost"
-                            className="pointer-coarse:min-h-11"
-                            disabled={rehacer.ocupado}
-                            onClick={() => rehacer.onPedir(null)}
-                          >
-                            Cancelar
-                          </Button>
-                          <Button
-                            type="button"
-                            size="sm"
-                            className="pointer-coarse:min-h-11"
-                            disabled={rehacer.ocupado}
-                            onClick={() => rehacer.onConfirmar(f.workout_id)}
-                          >
-                            {rehacer.ocupado ? <Loader2 className="size-3.5 animate-spin" aria-hidden /> : null}
-                            Rehacer
-                          </Button>
-                        </span>
-                      </div>
-                    </td>
-                  </tr>
-                ) : null}
-              </React.Fragment>
-            );
-          })}
-        </tbody>
-      </table>
-    </div>
+    <ul className="grid grid-cols-1 gap-3 lg:grid-cols-2" data-testid="tarjetas-del-nivel">
+      {vista.filas.map((f) => (
+        <Tarjeta
+          key={f.workout_id}
+          fila={f}
+          unidad={vista.unidad}
+          abierta={abierta === f.workout_id}
+          onAbrir={() => setAbierta((a) => (a === f.workout_id ? null : f.workout_id))}
+          modo={modo}
+          onTocar={onTocar}
+          rehacer={rehacer}
+        />
+      ))}
+    </ul>
   );
 }
 
-function Casilla({
+function Tarjeta({
+  fila: f,
+  unidad,
+  abierta,
+  onAbrir,
+  modo,
+  onTocar,
+  rehacer,
+}: {
+  fila: FilaDeRejilla;
+  unidad: "m" | "s" | null;
+  abierta: boolean;
+  onAbrir: () => void;
+  modo?: ModoDeProgresion;
+  onTocar: (t: Toque) => void;
+  rehacer?: RehacerEnTabla;
+}) {
+  const enModo = modo?.activo ?? false;
+  const r = f.maquina && !enModo ? rehacer?.porFila.get(f.workout_id) : undefined;
+  const confirmando = rehacer?.confirmando === f.workout_id && r?.estado === "rehacer";
+  const orden = modo?.orden.get(f.workout_id);
+  const enAlguna = (modo?.huella.get(f.workout_id) ?? 0) > 0;
+  const volumen = volumenLeible(f.volumen, unidad);
+
+  return (
+    <li
+      data-peldano={f.variation_index}
+      className={cn(
+        "relative flex flex-col gap-2 rounded-lg border bg-card p-3",
+        abierta && "border-foreground lg:col-span-2",
+        orden != null && "ring-2 ring-foreground/70",
+      )}
+    >
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="font-mono text-xs tabular-nums text-muted-foreground">#{f.variation_index}</span>
+        {etiquetasDelPeldano({ maquina: f.maquina, enUso: f.en_uso, bloqueado: f.bloqueado }).map((e) => (
+          <EtiquetaDePeldano key={e} tipo={e} />
+        ))}
+        {orden != null ? (
+          <span className="rounded-full bg-foreground px-1.5 text-[11px] font-medium tabular-nums text-background">{orden}</span>
+        ) : enAlguna ? (
+          <span className="size-1.5 rounded-full bg-foreground/50" aria-hidden />
+        ) : null}
+        <span className="ml-auto flex items-center gap-1">
+          {volumen ? <span className="text-xs tabular-nums text-muted-foreground">{volumen}</span> : null}
+          {r?.estado === "rehacer" && rehacer ? (
+            <button
+              type="button"
+              onClick={() => rehacer.onPedir(confirmando ? null : f.workout_id)}
+              aria-expanded={confirmando}
+              className="min-h-11 rounded-md px-2 text-xs font-medium hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring"
+            >
+              Rehacer
+            </button>
+          ) : null}
+          {!enModo ? (
+            <button
+              type="button"
+              onClick={() => onTocar({ fila: f, columna: "tuyo" })}
+              className="min-h-11 rounded-md px-2 text-xs font-medium hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring"
+            >
+              Editar
+            </button>
+          ) : null}
+        </span>
+      </div>
+
+      {/* El texto abre la tarjeta; en el modo progresión, lo encadena. */}
+      <button
+        type="button"
+        onClick={() => (enModo ? onTocar({ fila: f, columna: "tuyo" }) : onAbrir())}
+        aria-expanded={enModo ? undefined : abierta}
+        aria-label={f.texto ? undefined : `#${f.variation_index}`}
+        className="min-h-11 w-full rounded-md px-1 py-1 text-left font-mono text-sm leading-snug break-words hover:bg-muted/60 focus-visible:outline-2 focus-visible:outline-ring"
+      >
+        {f.texto}
+      </button>
+
+      {confirmando && rehacer && r ? (
+        <div data-rehacer={f.variation_index} className="flex flex-wrap items-center gap-2 rounded-md bg-muted/40 px-2 py-1.5">
+          <code className="font-mono text-xs text-muted-foreground line-through">{f.texto}</code>
+          <span aria-hidden className="text-xs text-muted-foreground">→</span>
+          <code className="font-mono text-xs font-medium">{r.despues}</code>
+          <span className="ml-auto flex gap-2">
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              className="pointer-coarse:min-h-11"
+              disabled={rehacer.ocupado}
+              onClick={() => rehacer.onPedir(null)}
+            >
+              Cancelar
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              className="pointer-coarse:min-h-11"
+              disabled={rehacer.ocupado}
+              onClick={() => rehacer.onConfirmar(f.workout_id)}
+            >
+              {rehacer.ocupado ? <Loader2 className="size-3.5 animate-spin" aria-hidden /> : null}
+              Rehacer
+            </Button>
+          </span>
+        </div>
+      ) : null}
+
+      {abierta || enModo ? (
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-4" data-testid="variantes">
+          {VARIANTES.map((c) => (
+            <Variante key={c} fila={f} columna={c} modo={modo} onTocar={onTocar} />
+          ))}
+        </div>
+      ) : null}
+    </li>
+  );
+}
+
+function Variante({
   fila,
   columna,
   modo,
   onTocar,
 }: {
   fila: FilaDeRejilla;
-  columna: ColumnaDeRejilla;
+  columna: Columna;
   modo?: ModoDeProgresion;
   onTocar: (t: Toque) => void;
 }) {
-  const esTuyo = columna === "tuyo";
   const d = casillaDe(fila, columna);
-  // Vacía y muda: ni texto, ni botón.
-  if (!esTuyo && !d) return <td data-columna={columna} className="border-b px-1 py-1 align-top" />;
-
-  const texto = esTuyo ? fila.texto : d!.texto;
+  if (!d) {
+    // Vacía, pero no muda: dice por qué.
+    return (
+      <div data-columna={columna} data-vacia className="flex min-h-11 flex-col gap-0.5 rounded-md border border-dashed bg-muted/30 px-2 py-1.5">
+        <span className="text-xs font-medium text-muted-foreground">{CABECERA_DE_COLUMNA[columna]}</span>
+        <span className="text-xs text-muted-foreground">{fila.porQueVacia[columna] ?? "Sin versión."}</span>
+      </div>
+    );
+  }
   const id = peldanoDe(fila, columna);
   const orden = id != null ? modo?.orden.get(id) : undefined;
   const enAlguna = id != null && (modo?.huella.get(id) ?? 0) > 0;
-
   return (
-    <td data-columna={columna} className={cn("border-b px-1 py-1 align-top", esTuyo && "bg-muted/40")}>
-      <button
-        type="button"
-        onClick={() => onTocar({ fila, columna })}
-        aria-label={texto ? undefined : `#${fila.variation_index}`}
-        className={cn(
-          "relative flex min-h-11 w-full flex-col items-start gap-0.5 rounded-md px-1.5 py-1 text-left transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring",
-          orden != null && "ring-2 ring-foreground/70",
+    <button
+      type="button"
+      data-columna={columna}
+      onClick={() => onTocar({ fila, columna })}
+      className={cn(
+        "relative flex min-h-11 w-full flex-col items-start gap-0.5 rounded-md border px-2 py-1.5 text-left transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring",
+        orden != null && "ring-2 ring-foreground/70",
+      )}
+    >
+      <span className="flex w-full items-center gap-1.5">
+        <span className="text-xs font-medium text-muted-foreground">{CABECERA_DE_COLUMNA[columna]}</span>
+        {d.ref ? (
+          <span className="font-mono text-[11px] leading-none text-muted-foreground">{d.ref}</span>
+        ) : (
+          <EtiquetaDePeldano tipo="nuevo" />
         )}
-      >
-        <span className={cn("break-words font-mono text-xs leading-snug", esTuyo && "font-medium")}>{texto}</span>
-        {d ? (
-          d.ref ? (
-            <span className="font-mono text-[11px] leading-none text-muted-foreground">{d.ref}</span>
-          ) : (
-            <span className="rounded bg-sky-500/10 px-1 text-[11px] leading-snug text-sky-800 dark:text-sky-300">
-              nueva
-            </span>
-          )
-        ) : null}
         {orden != null ? (
-          <span className="absolute right-1 top-1 rounded-full bg-foreground px-1.5 text-[11px] font-medium tabular-nums text-background">
-            {orden}
-          </span>
+          <span className="ml-auto rounded-full bg-foreground px-1.5 text-[11px] font-medium tabular-nums text-background">{orden}</span>
         ) : enAlguna ? (
-          <span className="absolute right-1 top-1 size-1.5 rounded-full bg-foreground/50" aria-hidden />
+          <span className="ml-auto size-1.5 rounded-full bg-foreground/50" aria-hidden />
         ) : null}
-      </button>
-    </td>
+      </span>
+      <span className="break-words font-mono text-xs leading-snug">{d.texto}</span>
+    </button>
   );
 }
 
@@ -477,7 +511,7 @@ export function RejillaDerivada({
     // que llega la nueva: sin parpadeo y sin perder el sitio.
     const mismoNivel = leido?.clave.startsWith(`${disciplina}|${zona}|${objetivo}|${nivel}|`);
     if (mismoNivel && leido?.lectura.fase === "lista") {
-      return <TablaDerivada vista={leido.lectura.vista} modo={modo} onTocar={tocar} rehacer={rehacer} />;
+      return <TarjetasDelNivel vista={leido.lectura.vista} modo={modo} onTocar={tocar} rehacer={rehacer} />;
     }
     return (
       <div className="flex min-h-11 items-center px-2" aria-busy="true">
@@ -495,5 +529,5 @@ export function RejillaDerivada({
       </div>
     );
   }
-  return <TablaDerivada vista={lectura.vista} modo={modo} onTocar={tocar} rehacer={rehacer} />;
+  return <TarjetasDelNivel vista={lectura.vista} modo={modo} onTocar={tocar} rehacer={rehacer} />;
 }

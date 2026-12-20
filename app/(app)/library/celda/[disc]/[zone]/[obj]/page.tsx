@@ -61,6 +61,7 @@ export default async function CatalogCellPage({ params }: CellPageProps) {
         objective={objective}
         rows={rows}
         name={cell?.name ?? null}
+        cell={cell ?? null}
       />
     </div>
   );

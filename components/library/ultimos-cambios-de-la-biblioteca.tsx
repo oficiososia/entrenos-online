@@ -1,16 +1,17 @@
 "use client";
 
 /**
- * «Últimos cambios» de la biblioteca: un botón en la cabecera que abre la
- * lista genérica (`components/ultimos-cambios/`) con el registro de la
- * biblioteca (`app/(app)/library/ultimos-cambios-actions.ts`).
+ * «Últimos cambios» de la biblioteca: la lista genérica
+ * (`components/ultimos-cambios/`) con el registro de la biblioteca
+ * (`app/(app)/library/ultimos-cambios-actions.ts`).
+ *
+ * Desde la fase 7 es una pestaña de la biblioteca (`?type=cambios`); la monta
+ * `app/(app)/library/page.tsx`. Antes era un botón de la cabecera que abría
+ * la lista en una hoja lateral.
  */
 
-import * as React from "react";
 import { useRouter } from "next/navigation";
 
-import { Button } from "@/components/ui/button";
-import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { UltimosCambios } from "@/components/ultimos-cambios/ultimos-cambios";
 import {
   deshacerCambioDeLaBiblioteca,
@@ -19,25 +20,14 @@ import {
 
 export function UltimosCambiosDeLaBiblioteca() {
   const router = useRouter();
-  const [abierto, setAbierto] = React.useState(false);
   return (
-    <>
-      <Button type="button" variant="ghost" size="sm" className="pointer-coarse:min-h-11" onClick={() => setAbierto(true)}>
-        Últimos cambios
-      </Button>
-      <Sheet open={abierto} onOpenChange={setAbierto}>
-        <SheetContent side="right" className="w-full overflow-y-auto p-5 sm:max-w-lg">
-          <SheetTitle className="sr-only">Últimos cambios de la biblioteca</SheetTitle>
-          {abierto ? (
-            <UltimosCambios
-              titulo="Biblioteca"
-              cargar={leerUltimosCambiosDeLaBiblioteca}
-              deshacer={deshacerCambioDeLaBiblioteca}
-              onCambio={() => router.refresh()}
-            />
-          ) : null}
-        </SheetContent>
-      </Sheet>
-    </>
+    <div className="max-w-2xl">
+      <UltimosCambios
+        titulo="Biblioteca"
+        cargar={leerUltimosCambiosDeLaBiblioteca}
+        deshacer={deshacerCambioDeLaBiblioteca}
+        onCambio={() => router.refresh()}
+      />
+    </div>
   );
 }
