@@ -766,7 +766,7 @@ function DondeVa({
           <span className="font-normal">· deducido del texto, cámbialo si no es</span>
         ) : null}
       </span>
-      <div className={cn("grid gap-2", fija ? "grid-cols-3" : "grid-cols-2 lg:grid-cols-4")}>
+      <div className={cn("grid gap-2", fija ? "grid-cols-3" : "grid-cols-2")}>
         {!fija ? (
           <label className="flex flex-col gap-1 text-xs text-muted-foreground">
             Disciplina
