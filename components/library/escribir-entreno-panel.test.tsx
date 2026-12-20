@@ -127,7 +127,7 @@ describe("EscribirEntrenoPanel — guardar escribe en el peldaño de la casilla 
   it("se abre con el texto de la casilla y lo lee al instante, sin IA", () => {
     pintar({ coordenada: COORD_N5, casilla: TUYO_3, texto: '8x100Z4 r=15"' });
     expect(caja().value).toBe('8x100Z4 r=15"');
-    expect(screen.getByText("Serie principal · va a la celda")).toBeTruthy();
+    expect(screen.getByText("Serie principal · va al nivel")).toBeTruthy();
     // Sin ámbar no hay botón de IA.
     expect(screen.queryByRole("button", { name: /Que lo lea la IA/ })).toBeNull();
     expect(leerConIA).not.toHaveBeenCalled();
@@ -299,7 +299,7 @@ describe("EscribirEntrenoPanel — sin coordenada y varios de golpe", () => {
     expect((screen.getByRole("combobox", { name: "Zona" }) as HTMLSelectElement).value).toBe("Z2");
     expect((screen.getByRole("button", { name: "Guardar" }) as HTMLButtonElement).disabled).toBe(true);
 
-    fireEvent.change(screen.getByRole("combobox", { name: "Bloque" }), {
+    fireEvent.change(screen.getByRole("combobox", { name: "Objetivo" }), {
       target: { value: "desarrollo_habilidad" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Guardar" }));

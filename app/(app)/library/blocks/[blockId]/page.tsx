@@ -372,7 +372,7 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
    */
   const lecturasFallidas = (
     [
-      [workoutsRes.error, "los peldaños de la escalera"],
+      [workoutsRes.error, "los peldaños del bloque"],
       [warmupRes.error, "el catálogo de calentamientos"],
       [cooldownRes.error, "el catálogo de vueltas a la calma"],
       [warmupPieceRes.error, "las series del calentamiento asociado"],
@@ -1104,7 +1104,7 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
                 <Link
                   href={`/library/celda/${disc.code}/${zone.code}/${objective.code}`}
                   className="text-xs font-medium text-muted-foreground underline-offset-4 pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center hover:text-foreground hover:underline"
-                  title="Abrir la coordenada entera: sus 10 niveles y la matriz de continuidad × volumen"
+                  title="Abrir el bloque: sus 10 niveles"
                 >
                   {objective.name}
                 </Link>
@@ -1199,7 +1199,7 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
                     significan lo mismo a los dos lados
                     (`docs/biblioteca/VOCABULARIO.md`). */}
                 <h2 className="mb-2 text-sm font-semibold text-foreground">
-                  Rejilla del nivel
+                  Peldaños del nivel
                 </h2>
                 <RejillaDerivada
                   coordenada={{

@@ -629,7 +629,7 @@ export function LibraryCopilotPanel({
             </p>
             <span
               className="shrink-0 text-xs tabular-nums text-muted-foreground"
-              title={`Estás trabajando el entreno #${improveWorkoutId}. Pide una variación y la propondré citada (sin guardarla).`}
+              title={`Estás trabajando el entreno #${improveWorkoutId}. Pide una variante y la propondré citada (sin guardarla).`}
             >
               entreno #{improveWorkoutId}
             </span>

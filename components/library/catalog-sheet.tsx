@@ -1618,7 +1618,7 @@ function SingleCellEditor({
     if (
       typeof window !== "undefined" &&
       !window.confirm(
-        `¿Vaciar la celda ${coord.zone} N${coord.level}? Se eliminará el bloque y sus variaciones.`,
+        `¿Vaciar la celda ${coord.zone} N${coord.level}? Se borran sus peldaños.`,
       )
     ) {
       return;
@@ -1974,7 +1974,7 @@ function PeldanosEditor({
     if (
       typeof window !== "undefined" &&
       !window.confirm(
-        `¿Vaciar la celda ${coord.zone} N${coord.level}? Se eliminarán el bloque y sus ${rows.length} peldaños.`,
+        `¿Vaciar la celda ${coord.zone} N${coord.level}? Se borran sus ${rows.length} peldaños.`,
       )
     ) {
       return;

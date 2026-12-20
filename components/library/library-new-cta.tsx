@@ -55,7 +55,7 @@ export function LibraryNewCta() {
         </DropdownMenuItem>
         <DropdownMenuItem render={<Link href="/library/new?kind=cooldown" />}>
           <Snowflake className="h-4 w-4" aria-hidden="true" />
-          Cooldown
+          Vuelta a la calma
         </DropdownMenuItem>
         <DropdownMenuItem render={<Link href="/sessions/new" />}>
           <Dumbbell className="h-4 w-4" aria-hidden="true" />

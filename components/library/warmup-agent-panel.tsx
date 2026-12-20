@@ -741,7 +741,7 @@ function PropuestasVista({
           <p className="text-sm font-medium text-foreground">
             {datos.status === "faltan_metros"
               ? "Falta un dato antes de poder proponer"
-              : "No se ha podido leer la coordenada del bloque"}
+              : "No se ha podido leer el bloque"}
           </p>
           <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
             {datos.question ?? "La action no ha dicho qué falta."}

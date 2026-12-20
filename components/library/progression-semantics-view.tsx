@@ -81,8 +81,8 @@ export function ConfidenceMark({ confianza }: { confianza: ProgressionSemantics[
   if (confianza === "alta") return null;
   const label =
     confianza === "baja"
-      ? "Confianza baja — celda pendiente de revisar contigo"
-      : "Confianza media — celda en la cola de revisión";
+      ? "Confianza baja — bloque pendiente de revisar contigo"
+      : "Confianza media — bloque en la cola de revisión";
   return (
     <span
       role="img"

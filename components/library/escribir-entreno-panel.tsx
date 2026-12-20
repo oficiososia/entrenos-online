@@ -327,7 +327,7 @@ export function EscribirEntrenoPanel({
           onClick: () => {
             void deshacerEscribirEntreno(hecho.deshacer).then((d) => {
               if (!d.ok) toast.error(d.error);
-              else toast.success("Deshecho: la celda está como antes.");
+              else toast.success("Deshecho: el nivel está como antes.");
               peticion.onGuardado?.();
               router.refresh();
             });
@@ -655,10 +655,10 @@ function ElegirCoordenada({
         </select>
       </label>
       <label className="flex flex-col gap-1 text-xs text-muted-foreground">
-        Bloque
+        Objetivo
         <select className={SELECT} value={objetivo ?? ""} onChange={(e) => onObjetivo(e.target.value)}>
           <option value="" disabled>
-            Elige el bloque
+            Elige el objetivo
           </option>
           {SCAFFOLD_OBJECTIVES.map((o) => (
             <option key={o.code} value={o.code}>
@@ -695,7 +695,7 @@ function Lectura({ lectura }: { lectura: LecturaDeEntreno }) {
           )}
         >
           <span className="text-xs font-medium text-foreground">
-            {p.esPrincipal ? "Serie principal · va a la celda" : p.etiqueta}
+            {p.esPrincipal ? "Serie principal · va al nivel" : p.etiqueta}
           </span>
           <code className="break-words font-mono text-xs leading-snug text-foreground">{p.texto}</code>
           {p.entendida !== "entera" ? (

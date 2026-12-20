@@ -165,8 +165,8 @@ export function PiecePeldanos({
             <p className="text-xs text-muted-foreground">
               Y {familiasNoMostradas}{" "}
               {familiasNoMostradas === 1
-                ? "coordenada más la usa"
-                : "coordenadas más la usan"}
+                ? "bloque más la usa"
+                : "bloques más la usan"}
               , con menos peldaños cada una. Se enseñan primero las que tienen
               más peldaños, que son las únicas que pueden decir si el nivel
               cambia algo.

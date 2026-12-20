@@ -97,7 +97,7 @@ export function CatalogMap({ rows, activeDisc, filtro = SIN_FILTRO }: CatalogMap
           <span className="font-medium text-foreground">
             {coverage.coordsFilled}/{coverage.coordsTotal}
           </span>{" "}
-          coordenadas
+          bloques
           <span className="mx-2 text-muted-foreground">·</span>
           <span className="font-medium text-foreground">
             {coverage.levelsFilled}/{coverage.levelsTotal}
@@ -109,7 +109,7 @@ export function CatalogMap({ rows, activeDisc, filtro = SIN_FILTRO }: CatalogMap
       <div className="relative min-h-0 flex-1 overflow-auto overscroll-x-contain rounded-lg border">
         <table
           className="w-full min-w-[44rem] table-fixed border-collapse"
-          aria-label="Catálogo por zona y objetivo"
+          aria-label="Bloques por zona y objetivo"
         >
           <thead className="sticky top-0 z-10 bg-background">
             <tr>
@@ -433,7 +433,7 @@ function ColaDeEstado({
         {range}
       </span>,
     );
-    titulo.push(`Volumen de la escalera: ${range}.`);
+    titulo.push(`Volumen del bloque: ${range}.`);
   } else {
     /* CALLAR NO ES DESAPARECER. Cuando la celda tiene bloques pero ninguno se
        deja medir en su propia unidad (los 26 cascarones de natación·Z5 sin un
