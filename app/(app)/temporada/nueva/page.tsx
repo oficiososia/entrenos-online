@@ -9,6 +9,7 @@ import { fetchGruposDelEntrenador } from "@/lib/grupos/grupos-queries";
 import { leerEquipo } from "@/lib/periodization/equipo/equipo-queries";
 import { RUTA_TEMPORADA_DEL_EQUIPO } from "@/lib/periodization/ruta-del-plan";
 import { leerTemporadasDeLosGrupos } from "@/lib/temporada/equipo-queries";
+import { claveDeCarreraSinId, leerCarrerasDelAtleta } from "@/lib/temporada/ancla-queries";
 import { listMyPlanTemplates } from "@/app/(app)/periodization/template-actions";
 import { NuevaTemporada } from "@/components/temporada/nueva-temporada";
 
@@ -23,7 +24,9 @@ const dentro = (bloques: readonly Bloque[], inicio: string, fin: string) => bloq
  * (vacía, su grupo, otro atleta, plantilla) → vista previa → Crear. Sin
  * dueño, la lista para elegirlo. Lee la tabla del equipo (`leerEquipo`: sus
  * carreras, sus grupos, las temporadas de todos), las temporadas de los grupos
- * y las plantillas (fail-soft: sin la tabla, «Plantilla» se apaga).
+ * y las plantillas (fail-soft: sin la tabla, «Plantilla» se apaga). Las
+ * carreras llevan su id del catálogo (`leerCarrerasDelAtleta`) para anclar la
+ * temporada a la A (fase 8); sin él, no se ancla.
  */
 export default async function NuevaTemporadaPage({
   searchParams,
@@ -100,10 +103,12 @@ export default async function NuevaTemporadaPage({
   if (!atleta || !UUID.test(atleta)) notFound();
   const fila = equipo.filas.find((f) => f.atleta.id === atleta);
   if (!fila) notFound();
-  const [temporadasDeGrupos, plantillas] = await Promise.all([
+  const [temporadasDeGrupos, plantillas, conId] = await Promise.all([
     leerTemporadasDeLosGrupos(supabase, { grupoIds: fila.grupo ? [fila.grupo.id] : [], atletaIds: [], hoy: equipo.hoy }),
     listMyPlanTemplates(),
+    leerCarrerasDelAtleta(supabase, fila.atleta.id),
   ]);
+  const idDe = new Map(conId.carreras.map((c) => [claveDeCarreraSinId(c), c.carreraId] as const));
   const planDelGrupo = fila.grupo ? temporadasDeGrupos.planPorGrupo.get(fila.grupo.id) : undefined;
   const otros = equipo.filas
     .filter((f) => f.atleta.id !== atleta)
@@ -125,7 +130,10 @@ export default async function NuevaTemporadaPage({
       {cabecera(`Nueva temporada · ${fila.atleta.nombre}`)}
       <NuevaTemporada
         dueno={{ tipo: "atleta", id: fila.atleta.id, nombre: fila.atleta.nombre }}
-        carreras={fila.carreras.filter((c) => c.fecha >= equipo.hoy).sort((a, b) => a.fecha.localeCompare(b.fecha))}
+        carreras={fila.carreras
+          .filter((c) => c.fecha >= equipo.hoy)
+          .sort((a, b) => a.fecha.localeCompare(b.fecha))
+          .map((c) => ({ ...c, carreraId: idDe.get(claveDeCarreraSinId(c)) ?? null }))}
         grupo={
           fila.grupo && planDelGrupo
             ? {

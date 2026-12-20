@@ -9,6 +9,9 @@
  *     vista previa de choques y lesiones);
  *   · Otro atleta → `clonePeriodizationToAthlete` desde el lunes calculado;
  *   · Plantilla → `applyTemplateToAthlete`, anclada al final en la carrera.
+ * Si la carrera elegida es una A con id, la temporada creada se ANCLA a ella
+ * (fase 8, `anclarTemporadaAction`): si luego cambia de fecha, la Temporada
+ * propone mover los bloques. Sin la migración, el ancla se salta en silencio.
  * Lo puro (fechas, orígenes, vista previa) en `lib/temporada/nueva.ts`. Lo
  * monta `app/(app)/temporada/nueva/page.tsx`.
  */
@@ -34,6 +37,7 @@ import {
 import { rutaDeTemporada } from "@/lib/temporada/mapa";
 import { clonePeriodizationToAthlete } from "@/app/(app)/periodization/clone-periodization-actions";
 import { applyTemplateToAthlete } from "@/app/(app)/periodization/template-actions";
+import { anclarTemporadaAction } from "@/app/(app)/temporada/ancla-actions";
 import { Button } from "@/components/ui/button";
 import { AplicarDialogo } from "@/components/grupos/plan-del-grupo/aplicar-dialogo";
 
@@ -41,8 +45,8 @@ type Bloques = ReadonlyArray<{ inicio: string; fin: string; phase_code: string |
 
 export interface NuevaTemporadaProps {
   dueno: { tipo: "atleta" | "grupo"; id: string; nombre: string };
-  /** Sus carreras de hoy en adelante. */
-  carreras: readonly CarreraDeLaTemporada[];
+  /** Sus carreras de hoy en adelante (`carreraId`: la del catálogo, para anclar la temporada a la A). */
+  carreras: ReadonlyArray<CarreraDeLaTemporada & { carreraId?: string | null }>;
   /** Su grupo con temporada (solo atleta). */
   grupo: { id: string; nombre: string; planId: string; inicio: string; fin: string; bloques: Bloques } | null;
   /** Otros atletas con temporada. */
@@ -65,7 +69,11 @@ const OPCION = "flex min-h-11 items-center gap-2 rounded-xl border px-3 py-2 tex
 export function NuevaTemporada(props: NuevaTemporadaProps) {
   const router = useRouter();
   const esAtleta = props.dueno.tipo === "atleta";
-  const [carrera, setCarrera] = React.useState<string | null | undefined>(props.carreras.length === 0 ? null : undefined);
+  // La carrera elegida, por su clave (dos carreras pueden caer el mismo día); null = sin carrera.
+  const [elegida, setElegida] = React.useState<string | null | undefined>(props.carreras.length === 0 ? null : undefined);
+  const claveDe = (c: CarreraDeLaTemporada) => `${c.fecha}|${c.nombre}`;
+  const laCarrera = elegida ? props.carreras.find((c) => claveDe(c) === elegida) ?? null : null;
+  const carrera: string | null | undefined = elegida === undefined ? undefined : (laCarrera?.fecha ?? null);
   const [origen, setOrigen] = React.useState<OrigenDeLaNueva | null>(null);
   const [eleccion, setEleccion] = React.useState<string | null>(null);
   const [aplicando, setAplicando] = React.useState(false);
@@ -100,6 +108,17 @@ export function NuevaTemporada(props: NuevaTemporadaProps) {
 
   const irA = (planId: string) => router.push(`${rutaDeTemporada({ tipo: "atleta", id: props.dueno.id })}?plan=${planId}`);
 
+  /** Ancla la temporada recién creada a su carrera A. Fail-soft: si no se puede, la temporada ya está creada. */
+  async function anclar(planId: string) {
+    if (!laCarrera || laCarrera.prioridad !== "A" || !laCarrera.carreraId) return;
+    try {
+      const r = await anclarTemporadaAction(planId, laCarrera.carreraId);
+      if (!r.ok) console.warn("[nueva temporada] sin ancla:", r.error);
+    } catch (e) {
+      console.warn("[nueva temporada] sin ancla:", e);
+    }
+  }
+
   function crear() {
     if (!vista || !origen || !esAtleta) return;
     startTransition(async () => {
@@ -108,6 +127,7 @@ export function NuevaTemporada(props: NuevaTemporadaProps) {
         if (!r.ok) return void toast.error(r.error);
         if (r.data.partesNoCopiadas.length > 0) toast.warning(`Creada, pero no se copió: ${r.data.partesNoCopiadas.map((p) => p.parte).join(", ")}`);
         else toast.success("Temporada creada");
+        await anclar(r.data.id);
         irA(r.data.id);
       } else if (origen === "plantilla" && eleccion) {
         const anchor = carrera ? { kind: "event_end" as const, date: carrera } : { kind: "start" as const, date: vista.inicio };
@@ -115,6 +135,7 @@ export function NuevaTemporada(props: NuevaTemporadaProps) {
         if (!r.ok) return void toast.error(r.error);
         if (r.data.partesNoCopiadas.length > 0) toast.warning(`Creada, pero no se copió: ${r.data.partesNoCopiadas.map((p) => p.parte).join(", ")}`);
         else toast.success("Temporada creada");
+        await anclar(r.data.id);
         irA(r.data.id);
       }
     });
@@ -127,11 +148,11 @@ export function NuevaTemporada(props: NuevaTemporadaProps) {
         <div className="flex flex-wrap gap-2">
           {props.carreras.map((c) => (
             <button
-              key={`${c.fecha}|${c.nombre}`}
+              key={claveDe(c)}
               type="button"
-              aria-pressed={carrera === c.fecha}
-              onClick={() => setCarrera(c.fecha)}
-              className={cn(OPCION, carrera === c.fecha ? "border-foreground bg-muted" : "border-border hover:bg-muted/60")}
+              aria-pressed={elegida === claveDe(c)}
+              onClick={() => setElegida(claveDe(c))}
+              className={cn(OPCION, elegida === claveDe(c) ? "border-foreground bg-muted" : "border-border hover:bg-muted/60")}
             >
               <span className="font-semibold">{c.prioridad}</span>
               <span>{c.nombre}</span>
@@ -140,9 +161,9 @@ export function NuevaTemporada(props: NuevaTemporadaProps) {
           ))}
           <button
             type="button"
-            aria-pressed={carrera === null}
-            onClick={() => setCarrera(null)}
-            className={cn(OPCION, carrera === null ? "border-foreground bg-muted" : "border-border hover:bg-muted/60")}
+            aria-pressed={elegida === null}
+            onClick={() => setElegida(null)}
+            className={cn(OPCION, elegida === null ? "border-foreground bg-muted" : "border-border hover:bg-muted/60")}
           >
             Sin carrera · empieza esta semana
           </button>
