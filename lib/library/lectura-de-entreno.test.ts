@@ -83,3 +83,17 @@ describe("leerEntreno · el punto antes de SU descanso (16-oct: se guardaba «16
     expect(l.principal).toBe("2x30\" al 100% R'=3'.");
   });
 });
+
+describe("leerEntreno · varias series principales seguidas (fallo de los 900 m, 20-dic)", () => {
+  const TRES_BLOQUES = `3x100z6 C/1'45 R=200Z1 + 6x50Z6 C/1' R=150Z1 + 12X25Z6 C/30"`;
+
+  it("a la casilla va la serie ENTERA: 900 m en zona, no 300", () => {
+    const l = leerEntreno(TRES_BLOQUES, "natacion");
+    if (l.estado !== "uno") throw new Error(l.estado);
+    expect(l.principal).toBe(TRES_BLOQUES);
+    expect(l.volumen).toBe("900 m");
+    expect(l.zona).toBe("Z6");
+    expect(l.partes.filter((p) => p.esPrincipal)).toHaveLength(1);
+    expect(l.partes[0].bloques).toHaveLength(3);
+  });
+});

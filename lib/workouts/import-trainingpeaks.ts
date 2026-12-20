@@ -121,6 +121,12 @@ export interface ImportedLine {
   /** `true` si es la parte que se propone como contenido del peldaño. */
   isMain: boolean;
   /**
+   * Si esta parte es la UNIÓN de varias series principales seguidas (la serie
+   * de varios bloques con el suave entre ellos), los textos de cada bloque en
+   * su orden. La ventana los enseña y deja separarlos. Ausente si no se unió.
+   */
+  bloques?: string[];
+  /**
    * Dónde se atascó el lector, si se atascó. Se PINTA: una línea que no se
    * entiende tiene que decir por qué, no solo que no.
    */
@@ -297,11 +303,92 @@ function measureLine(raw: string, discipline: DisciplineCode | null): ImportedLi
  *    de TrainingPeaks SIEMPRE (0 de 703 descripciones traen un salto real)— se
  *    trocea en islas con el segmentador calibrado contra su corpus.
  */
-function splitParts(description: string): string[] {
+interface PartesDelPegado {
+  textos: string[];
+  /**
+   * Los tramos de cada parte en `base` cuando las partes salen de trocear UNA
+   * línea (las cortó el segmentador, no él). `null` si las cortó él.
+   */
+  tramos: Array<{ start: number; end: number }> | null;
+  /** El texto sobre el que se miden los tramos (la línea normalizada). */
+  base: string;
+}
+
+function splitParts(description: string): PartesDelPegado {
   const lines = splitDescriptionLines(description);
-  if (lines.length > 1) return lines;
-  const islas = splitIslands(normSesion(description));
-  return islas.length > 0 ? islas.map((i) => i.text) : lines;
+  if (lines.length > 1) return { textos: lines, tramos: null, base: description };
+  const base = normSesion(description);
+  const islas = splitIslands(base);
+  return islas.length > 0
+    ? { textos: islas.map((i) => i.text), tramos: islas.map((i) => ({ start: i.start, end: i.end })), base }
+    : { textos: lines, tramos: null, base: description };
+}
+
+/**
+ * VARIAS SERIES PRINCIPALES SEGUIDAS SON UNA SERIE (fallo de los 900 m, 20-dic).
+ *
+ * `3x100z6 C/1'45 R=200Z1 + 6x50Z6 C/1' R=150Z1 + 12X25Z6 C/30"` es UNA serie
+ * principal de tres bloques con su suave entre ellos: el lector la entiende
+ * entera (900 m en Z6, 350 m de suave). El segmentador la parte en los `+` y
+ * antes de cada cabeza `NxM`, y salían tres «Serie principal» de 300 m de las
+ * que solo la primera iba a la casilla. Es la doctrina del segmentador
+ * calibrado (`classifySession` une todas sus islas principales); aquí se
+ * aplica con dos cautelas:
+ *
+ *  - solo se une lo que cortó el SEGMENTADOR en una línea; si las cortó él con
+ *    saltos de línea, es una decisión suya y se respeta;
+ *  - solo se unen principales seguidas de la MISMA zona dominante, y solo si
+ *    la unión se entiende entera y mide lo mismo que las partes sumadas. Dos
+ *    principales de zonas distintas siguen separadas (y se avisa): la casilla
+ *    es de UNA zona.
+ *
+ * La ventana deja separarlas otra vez (`bloques`).
+ */
+function unirPrincipalesSeguidas(
+  lines: ImportedLine[],
+  partes: PartesDelPegado,
+  discipline: DisciplineCode | null,
+): { lines: ImportedLine[]; avisos: string[] } {
+  const tramos = partes.tramos;
+  if (!tramos) return { lines, avisos: [] };
+  const zonaDe = (l: ImportedLine) => (l.parse.status === "parsed" ? dominantZoneOf(l.parse) : null);
+  const unible = (l: ImportedLine) => l.role === "main" && l.workAmount !== null && zonaDe(l) !== null;
+
+  const out: ImportedLine[] = [];
+  const avisos: string[] = [];
+  let i = 0;
+  while (i < lines.length) {
+    let j = i;
+    if (unible(lines[i])) {
+      const zona = zonaDe(lines[i]);
+      while (j + 1 < lines.length && unible(lines[j + 1]) && zonaDe(lines[j + 1]) === zona) j++;
+    }
+    if (j > i) {
+      const run = lines.slice(i, j + 1);
+      const texto = partes.base.slice(tramos[i].start, tramos[j].end).trim();
+      const unida = measureLine(texto, discipline);
+      const suma = run.reduce((acc, l) => acc + (l.workAmount ?? 0), 0);
+      const zona = zonaDe(lines[i]);
+      if (
+        unida.parse.status === "parsed" &&
+        unida.workAmount !== null &&
+        Math.abs(unida.workAmount - suma) < 0.5 &&
+        dominantZoneOf(unida.parse) === zona
+      ) {
+        unida.role = "main";
+        unida.bloques = run.map((l) => l.notation);
+        out.push(unida);
+        avisos.push(
+          `Se han leído ${run.length} bloques seguidos en ${zona} como UNA serie principal: sepáralos si no lo son.`,
+        );
+        i = j + 1;
+        continue;
+      }
+    }
+    out.push(lines[i]);
+    i++;
+  }
+  return { lines: out, avisos };
 }
 
 /** Zona dominante de una estructura: la que más volumen acumula. */
@@ -345,9 +432,9 @@ function buildWorkout(input: {
   discipline: DisciplineCode | null;
   description: string;
 }): ImportedWorkout | { skip: string } {
-  const rawParts = splitParts(input.description);
-  if (rawParts.length === 0) return { skip: "sin contenido" };
-  const lines = rawParts.map((l) => measureLine(l, input.discipline));
+  const partes = splitParts(input.description);
+  if (partes.textos.length === 0) return { skip: "sin contenido" };
+  let lines = partes.textos.map((l) => measureLine(l, input.discipline));
   const disc = input.discipline ?? "natacion";
 
   /* ── Papeles: lo explícito manda; el resto, por posición ───────────────── */
@@ -359,6 +446,10 @@ function buildWorkout(input: {
     // `l.role` solo está puesto si ÉL escribió la etiqueta. Si no, se deduce.
     if (l.role === null) l.role = deducidos.roles[i];
   }
+
+  /* ── Las principales seguidas de una zona son UNA serie ─────────────────── */
+  const union = unirPrincipalesSeguidas(lines, partes, input.discipline);
+  lines = union.lines;
 
   /* ── La principal: entre las marcadas «main», la de más trabajo ─────────── */
   const candidatas = lines
@@ -391,7 +482,11 @@ function buildWorkout(input: {
    * se contaba nada. Ese aviso ya no hace falta: las partes se PINTAN, todas,
    * con su papel al lado.
    */
-  const warnings: string[] = [];
+  const warnings: string[] = [...union.avisos];
+  if (candidatas.length > 1)
+    warnings.push(
+      `Se han leído ${candidatas.length} series principales: va al peldaño la de más trabajo («${main.notation}»). Elige otra o únelas si son una sola.`,
+    );
   if (main.parse.status === "unparsed")
     warnings.push("la notación no se pudo leer: se importa el texto, pero no se puede medir ni progresar");
   else if (main.parse.status === "partial")

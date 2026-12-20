@@ -60,6 +60,12 @@ export interface ParteLeida {
    * pinta en ámbar: «no lo entiendo» sin decir qué es inútil para corregirlo.
    */
   atascoEn: string | null;
+  /**
+   * Si es una serie de varios bloques que el lector ha unido (con el suave
+   * entre ellos), el texto de cada bloque. La ventana los pinta y deja
+   * separarlos. Ausente si es una parte simple.
+   */
+  bloques?: string[];
 }
 
 export type LecturaDeEntreno =
@@ -115,6 +121,7 @@ function deUnEntreno(w: ImportedWorkout, notas: string[]): LecturaDeEntreno {
     esPrincipal: l.isMain,
     entendida: entendidaDe(l.parse.status),
     atascoEn: l.stuckOn,
+    ...(l.bloques ? { bloques: l.bloques } : {}),
   }));
   const main = w.lines.find((l) => l.isMain) ?? null;
   const estructura = main?.parse.structure ?? null;
