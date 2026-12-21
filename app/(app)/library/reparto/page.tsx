@@ -1,5 +1,6 @@
 import * as React from "react";
 
+import { CabeceraDeMarca } from "@/components/layout/cabecera-de-marca";
 import { requireCoachPage } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { cargarReparto } from "@/lib/library/reparto-queries";
@@ -55,10 +56,8 @@ export default async function RepartoPage({
 
   return (
     <main className="mx-auto flex h-full w-full max-w-screen-2xl flex-col gap-4 px-6 py-6">
-      <header className="space-y-1">
-        <h1 className="text-2xl font-semibold tracking-tight text-foreground">
-          Repartir {kind === "warmup" ? "calentamientos" : "vueltas a la calma"}
-        </h1>
+      <header className="space-y-2">
+        <CabeceraDeMarca comoH1 compacta titulo={<>Repartir {kind === "warmup" ? "calentamientos" : "vueltas a la calma"}</>} />
         <p className="max-w-3xl text-sm text-muted-foreground">
           {/* El diagnóstico en una frase, con SUS números, no con los de un
               informe: cuántas piezas escritas y a cuántas llega el catálogo.

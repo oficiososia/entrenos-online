@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { CabeceraDeMarca, IslaDeAcciones } from "@/components/layout/cabecera-de-marca";
 import { notFound } from "next/navigation";
 
 import { Button } from "@/components/ui/button";
@@ -79,11 +80,16 @@ export default async function FichaDelCatalogoPage({ params }: { params: Promise
         </p>
       ) : (
         <>
-          <header className="flex flex-wrap items-center justify-between gap-3">
-            <h1 className="text-[26px] font-bold tracking-[-0.02em] text-foreground">
-              {c.nombre} <span className="tabular-nums text-muted-foreground">{c.edicion}</span>
-            </h1>
-            <div className="flex flex-wrap gap-2">
+          <CabeceraDeMarca
+            comoH1
+            compacta
+            titulo={
+              <>
+                {c.nombre} <span className="tabular-nums text-[var(--marca-avance-claro)]">{c.edicion}</span>
+              </>
+            }
+            acciones={
+              <IslaDeAcciones>
               <Button size="lg" className="min-h-11" render={<Link href={`/competiciones/nuevo?para=atleta&catalogo=${c.id}`} />}>
                 + Atleta
               </Button>
@@ -93,8 +99,9 @@ export default async function FichaDelCatalogoPage({ params }: { params: Promise
               <Button variant="outline" size="lg" className="min-h-11" render={<Link href={`/competiciones/nuevo?para=guia&catalogo=${c.id}`} />}>
                 + Guía
               </Button>
-            </div>
-          </header>
+              </IslaDeAcciones>
+            }
+          />
 
           <table className="w-full text-sm">
             <tbody>

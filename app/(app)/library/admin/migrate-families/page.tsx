@@ -1,5 +1,6 @@
 import * as React from "react"
 
+import { CabeceraDeMarca } from "@/components/layout/cabecera-de-marca";
 import { requireCoachPage } from "@/lib/auth"
 import { FamilyMigrationClient } from "@/components/library/family-migration-client"
 import { fetchBlocksWithoutFamilyCount } from "@/lib/library/count-blocks-without-family"
@@ -26,10 +27,8 @@ export default async function FamilyMigrationPage() {
 
   return (
     <main className="mx-auto w-full max-w-screen-2xl space-y-4 px-6 py-6">
-      <header className="space-y-1">
-        <h1 className="text-2xl font-semibold tracking-tight text-foreground">
-          Migración retroactiva de familias
-        </h1>
+      <header className="space-y-2">
+        <CabeceraDeMarca comoH1 compacta titulo={<>Migración retroactiva de familias</>} />
         <p className="text-sm text-muted-foreground">
           {/* Mismo patrón que /library/admin/regenerate: el total pendiente
               arriba del todo, para decidir si merece la pena correrla sin

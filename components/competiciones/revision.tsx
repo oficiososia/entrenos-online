@@ -51,6 +51,7 @@ import {
 import { OptionButton } from "@/components/athletes/athlete-fields";
 import { EditorDelHotel } from "@/components/competiciones/editor-del-hotel";
 import { Badge } from "@/components/ui/badge";
+import { CabeceraDeMarca, IslaDeAcciones, VolverDeCabecera } from "@/components/layout/cabecera-de-marca";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -241,7 +242,12 @@ function selloDe(partes: readonly unknown[]): string {
 /** «D-5» (en rojo si urge) o, si la D-7 no aplica, «faltan 5 días» en neutro. */
 function DiasQueFaltan({ dias, urge, d7Aplica }: { dias: number; urge: boolean; d7Aplica: boolean }) {
   if (!d7Aplica) return <span> · {dias === 0 ? "hoy" : dias === 1 ? "falta 1 día" : `faltan ${dias} días`}</span>;
-  return <span className={cn(" font-mono", urge && "font-semibold text-destructive")}> · D-{dias}</span>;
+  // Sobre la cabecera de marca: la D urgente en su pastilla Meta (blanco 4,61:1).
+  return urge ? (
+    <span className="ml-1.5 inline-flex h-6 items-center rounded-full bg-[#b35f00] px-2.5 font-titulo font-bold text-white">D-{dias}</span>
+  ) : (
+    <span className="font-titulo font-semibold"> · D-{dias}</span>
+  );
 }
 
 /** Los modos de la D-7 en la hoja de aprobar: «Revisar» primero (P-1 del dueño, privacidad por defecto). */
@@ -1427,24 +1433,28 @@ export function Revision({
     <div className="flex flex-col gap-4 pb-24 xl:pb-0">
       {generandose ? <EsperarLaVersion /> : null}
       <header className="flex flex-col gap-2">
-        <Link href="/competiciones" className="inline-flex min-h-11 items-center self-start text-sm text-muted-foreground hover:text-foreground foco">
-          ‹ Bandeja
-        </Link>
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-          <h1 className="text-[22px] font-bold tracking-[-0.02em] text-foreground">
-            {datos.destinatario} · {datos.carrera.nombre}
-          </h1>
-          <span className="text-sm tabular-nums text-muted-foreground">
+        {/* Cabecera de marca (barrido de estilo, 21-dic-2026): fecha y días en
+            blanco; la fase, la versión y el aviso en su isla blanca. */}
+        <CabeceraDeMarca
+          comoH1
+          compacta
+          antes={<VolverDeCabecera href="/competiciones">Bandeja</VolverDeCabecera>}
+          titulo={<span className="text-[26px]">{datos.destinatario} · {datos.carrera.nombre}</span>}
+          detalle={
+          <span className="text-sm tabular-nums">
             {fmtDiaCorto(datos.carrera.fecha, datos.hoy)}
             {datos.dias !== null && datos.dias >= 0 ? (
               <DiasQueFaltan dias={datos.dias} d7Aplica={datos.d7Aplica} urge={datos.dias <= 7 && datos.fase !== "entregado" && datos.fase !== "salio_sola" && datos.fase !== "sin_revisar"} />
             ) : null}
           </span>
-          <Badge variant="outline">{FASE[datos.fase]}</Badge>
+          }
+          acciones={
+          <IslaDeAcciones className="pl-2.5">
+          <Badge variant="marca">{FASE[datos.fase]}</Badge>
           {datos.versiones.length > 0 ? (
             <select
               aria-label="Versión"
-              className="h-11 rounded-md border border-input bg-background px-2 text-sm foco-campo"
+              className="h-9 rounded-[10px] border border-input bg-background px-2 text-sm foco-campo pointer-coarse:h-11"
               value={v?.n ?? ""}
               onChange={(e) => ir(Number(e.target.value))}
             >
@@ -1456,8 +1466,10 @@ export function Revision({
               ))}
             </select>
           ) : null}
-          {datos.entregada && v && v.n !== datos.entregada ? <Badge variant="secondary">≠ entregada v{datos.entregada}</Badge> : null}
-        </div>
+          {datos.entregada && v && v.n !== datos.entregada ? <Badge variant="aviso">≠ entregada v{datos.entregada}</Badge> : null}
+          </IslaDeAcciones>
+          }
+        />
         {datos.rechazo ? <p className="text-sm text-muted-foreground">Rechazado: «{datos.rechazo}»</p> : null}
         <div className="hidden xl:block">{barra}</div>
       </header>

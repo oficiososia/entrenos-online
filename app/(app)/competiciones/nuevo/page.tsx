@@ -1,5 +1,6 @@
 import Link from "next/link";
 
+import { CabeceraDeMarca, VolverDeCabecera } from "@/components/layout/cabecera-de-marca";
 import { Lanzar, type DesdeLoEntregado, type ParaQuien } from "@/components/competiciones/lanzar";
 import { ConmutadorDeEnlaces } from "@/components/ui/conmutador-de-enlaces";
 import { getCurrentProfile, requireCoachPage } from "@/lib/auth";
@@ -65,10 +66,7 @@ export default async function NuevoPage({ searchParams }: { searchParams: Promis
 
   return (
     <div className="mx-auto flex w-full max-w-4xl flex-col gap-4 px-4 py-6 sm:px-6">
-      <Link href="/competiciones" className="inline-flex min-h-11 items-center self-start text-sm text-muted-foreground hover:text-foreground foco">
-        ‹ Bandeja
-      </Link>
-      <h1 className="text-[26px] font-bold tracking-[-0.02em] text-foreground">Nuevo informe</h1>
+      <CabeceraDeMarca comoH1 compacta antes={<VolverDeCabecera href="/competiciones">Bandeja</VolverDeCabecera>} titulo="Nuevo informe" />
       <ConmutadorDeEnlaces etiqueta="Para quién" opciones={PARA.map((p) => ({ clave: p, etiqueta: ROTULO[p], href: enlace(p), actual: p === para }))} />
       {encargo !== null && !encargo.vigente && !encargo.sinActivar ? (
         <p role="alert" className="text-sm text-destructive">
@@ -106,11 +104,7 @@ async function NuevaVersion({ informeId }: { informeId: string }) {
   const supabase = await createClient();
   const r = await leerExpediente(supabase, informeId);
   const x = r.ok ? r.datos : null;
-  const volver = (
-    <Link href={`/competiciones/${informeId}`} className="inline-flex min-h-11 items-center self-start text-sm text-muted-foreground hover:text-foreground foco">
-      ‹ Informe
-    </Link>
-  );
+  const volver = <VolverDeCabecera href={`/competiciones/${informeId}`}>Informe</VolverDeCabecera>;
   const sinLoEntregado = !x || x.expediente.estado !== "listo" || !(x.fase === "entregado" || x.fase === "salio_sola" || x.fase === "sin_revisar");
   const guia = x?.expediente.tipo === "guia";
   const productos = x && !guia && !sinLoEntregado ? await leerCatalogoDeProductos(supabase) : null;
@@ -119,8 +113,7 @@ async function NuevaVersion({ informeId }: { informeId: string }) {
     : null;
   return (
     <div className="mx-auto flex w-full max-w-4xl flex-col gap-4 px-4 py-6 sm:px-6">
-      {volver}
-      <h1 className="text-[26px] font-bold tracking-[-0.02em] text-foreground">Nueva versión</h1>
+      <CabeceraDeMarca comoH1 compacta antes={volver} titulo="Nueva versión" />
       {!desde ? (
         <p role="alert" className="text-sm text-muted-foreground">
           {!r.ok ? (r.sinActivar ? "Falta activar el motor en la base." : "No se pudo leer el informe.") : !x ? "Ese informe no es tuyo o ya no existe." : "Solo de un informe entregado y sin nada abierto encima."}

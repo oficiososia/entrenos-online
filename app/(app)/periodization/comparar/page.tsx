@@ -1,11 +1,9 @@
 import * as React from "react";
-import Link from "next/link";
+import { CabeceraDeMarca, VolverDeCabecera } from "@/components/layout/cabecera-de-marca";
 import { redirect } from "next/navigation";
-import { ArrowLeft } from "lucide-react";
 
 import { requireCoachPage } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
-import { Button } from "@/components/ui/button";
 import { fetchPeriodizationsByCoach } from "@/lib/periodization/queries";
 import { fetchCompareTable } from "@/lib/periodization/fetch-compare";
 import { fetchTestAthleteIds } from "@/lib/athletes/roster-queries";
@@ -71,17 +69,12 @@ export default async function PeriodizationComparePage({
 
   return (
     <div className="mx-auto flex w-full max-w-screen-2xl flex-col gap-6 px-6 py-6">
-      <div>
-        <Button
-          variant="ghost"
-          size="sm"
-          render={<Link href={RUTA_TEMPORADA_DEL_EQUIPO} />}
-          className="-ml-2 min-h-11"
-        >
-          <ArrowLeft aria-hidden="true" />
-          Temporada del equipo
-        </Button>
-      </div>
+      <CabeceraDeMarca
+        comoH1
+        compacta
+        antes={<VolverDeCabecera href={RUTA_TEMPORADA_DEL_EQUIPO}>Temporada del equipo</VolverDeCabecera>}
+        titulo="Comparar atletas"
+      />
 
       <div>
         <h1 className="text-xl font-semibold tracking-tight text-foreground">
