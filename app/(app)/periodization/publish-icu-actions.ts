@@ -25,6 +25,7 @@ import { fetchPeriodizationById } from "@/lib/periodization/queries";
 import { sesionesDeLosEventos, type IcuEvent } from "@/lib/publish/icu-payload";
 import { borrarEventoDeIcu, leerEventosDeIcu, publishWeekToIcu } from "@/lib/publish/icu-client";
 import { asignacionesEnIcu, sobrantesEnIcu } from "@/lib/publish/sobrantes-en-icu";
+import { puedeQuitarSobrantes } from "@/lib/publish/sobrantes-en-icu-queries";
 import { eventosDeLaSemana, LesionesIlegibles, type EstadosPorSesion } from "@/lib/publish/eventos-de-la-semana";
 import { estadosDeLaSemana, estadosPorAsignacion, resumenDeEstados, type EstadoEnIcu } from "@/lib/publish/estado-en-icu";
 import { fetchIcuLinkStatus } from "@/lib/intervals/queries";
@@ -54,6 +55,7 @@ type Preparada =
   | { ok: false; message: string; sinConexion?: boolean }
   | {
       ok: true;
+      athleteId: string;
       icuAthleteId: string;
       credential: IcuCredential;
       events: IcuEvent[];
@@ -118,6 +120,7 @@ async function prepararSemana(periodizationId: string, microcycleId: string): Pr
 
   return {
     ok: true,
+    athleteId: periodization.athlete.id,
     icuAthleteId,
     credential,
     events,
@@ -136,8 +139,10 @@ function porAsignacion(estados: Map<string, EstadoEnIcu>, fallidas: EstadosPorSe
  * Quita de su calendario, en esa semana y de hoy en adelante, los eventos
  * NUESTROS que sobran: sesiones borradas del plan y tramos viejos de un brick
  * (`sobrantesEnIcu`). Se mira en la base si la asignación sigue, con la RLS
- * del entrenador. Nunca lanza ni tumba la publicación: si no se puede leer,
- * no se quita nada. Devuelve cuántos quitó.
+ * del entrenador. Solo si quien publica es SU entrenador y nadie más publica
+ * en ese calendario (`puedeQuitarSobrantes`): la asignación de otro no se ve
+ * y parecería borrada. Nunca lanza ni tumba la publicación: ante la duda, no
+ * se quita nada. Devuelve cuántos quitó.
  */
 async function quitarLosQueSobran(
   prep: Extract<Preparada, { ok: true }>,
@@ -145,13 +150,14 @@ async function quitarLosQueSobran(
   fallidas: readonly string[],
 ): Promise<number> {
   try {
+    const supabase = await createClient();
+    if (!(await puedeQuitarSobrantes(supabase, prep.athleteId))) return 0;
     const lunes = prep.lunes;
     const domingo = formatDate(addDays(parseDate(lunes), 6));
     const leidos = await leerEventosDeIcu({ athleteId: prep.icuAthleteId, oldest: lunes, newest: domingo, credential: prep.credential });
     if (!leidos.ok) return 0;
     const ids = asignacionesEnIcu(leidos.eventos);
     if (ids.length === 0) return 0;
-    const supabase = await createClient();
     const { data, error } = await supabase.from("workout_assignments").select("id").in("id", ids);
     if (error) return 0;
     const existentes = new Set(((data ?? []) as Array<{ id: string }>).map((r) => r.id));
