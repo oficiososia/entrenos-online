@@ -241,7 +241,7 @@ function AthleteContextCard({ data }: { data: PeriodizationFoto }) {
   const p = data.periodization;
   const a = p.athlete;
   return (
-    <div className="rounded-md border border-border bg-card p-3">
+    <div className="rounded-xl bg-card shadow-tarjeta p-3">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <div>
           <h3 className="text-sm font-semibold text-foreground">

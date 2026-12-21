@@ -1643,7 +1643,7 @@ function StrengthItemLine({
   const [confirmDelete, setConfirmDelete] = React.useState(false);
 
   return (
-    <li className="flex gap-2 rounded-md border border-border bg-card px-3 py-2">
+    <li className="flex gap-2 rounded-xl bg-card shadow-tarjeta px-3 py-2">
       {item.media_url ? (
         <StrengthMediaThumb url={item.media_url} name={item.name} />
       ) : null}
@@ -1865,7 +1865,7 @@ function StrengthItemEditor({
   ]);
 
   return (
-    <li className="flex flex-col gap-2 rounded-md border border-border bg-card px-3 py-2.5">
+    <li className="flex flex-col gap-2 rounded-xl bg-card shadow-tarjeta px-3 py-2.5">
       <span className="text-sm font-medium text-foreground">{item.name}</span>
       <div className="grid grid-cols-2 gap-2">
         <NumField label="Series" value={sets} onChange={setSets} min={1} />
@@ -2035,7 +2035,7 @@ function StrengthAddForm({
   ]);
 
   return (
-    <div className="flex flex-col gap-2 rounded-md border border-border bg-card px-3 py-2.5">
+    <div className="flex flex-col gap-2 rounded-xl bg-card shadow-tarjeta px-3 py-2.5">
       <div className="flex items-center justify-between">
         <span className="text-xs font-semibold text-muted-foreground">
           Añadir ejercicio
@@ -2399,7 +2399,7 @@ function SegmentAccordionItem({
   return (
     <div
       className={cn(
-        "overflow-hidden rounded-md border border-border bg-card",
+        "overflow-hidden rounded-xl bg-card shadow-tarjeta",
         empty && "opacity-50",
       )}
     >

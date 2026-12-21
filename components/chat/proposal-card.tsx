@@ -375,7 +375,7 @@ export function ProposalCard({
   return (
     <div
       className={cn(
-        "flex flex-col gap-2.5 rounded-lg border border-border bg-card text-card-foreground transition-opacity",
+        "flex flex-col gap-2.5 rounded-xl bg-card shadow-tarjeta text-card-foreground transition-opacity",
         "border-l-[3px]",
         disciplineAccentClass(disc),
         isRejected && "opacity-60",

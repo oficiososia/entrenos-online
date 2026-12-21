@@ -334,7 +334,7 @@ function InjuryRow({ injury, hoy, athleteId, contexto, busy, onEdit, onAlta, onG
   const carga = !faded ? cargaEnLaFecha(injury, hoy, hoy) : null;
 
   return (
-    <div className={cn("flex flex-col gap-2 rounded-md border border-border bg-card p-3", faded && "opacity-70")} data-lesion={injury.id}>
+    <div className={cn("flex flex-col gap-2 rounded-xl bg-card shadow-tarjeta p-3", faded && "opacity-70")} data-lesion={injury.id}>
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="flex min-w-0 flex-col gap-1">
           <div className="flex flex-wrap items-center gap-2">

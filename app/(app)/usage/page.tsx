@@ -174,7 +174,7 @@ export default async function UsagePage({ searchParams }: PageProps) {
           </p>
           <Link
             href="/library"
-            className="touch-target inline-flex items-center rounded-lg border border-border bg-card px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted"
+            className="touch-target inline-flex items-center rounded-xl bg-card shadow-tarjeta px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted"
           >
             Ir a la biblioteca
           </Link>
@@ -288,7 +288,7 @@ export default async function UsagePage({ searchParams }: PageProps) {
 
         {/* Range selector */}
         <div
-          className="inline-flex items-center gap-1 rounded-lg border border-border bg-card p-1 text-sm"
+          className="inline-flex items-center gap-1 rounded-xl bg-card shadow-tarjeta p-1 text-sm"
           role="tablist"
           aria-label="Rango temporal"
         >

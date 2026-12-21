@@ -407,7 +407,7 @@ export function TarjetaDeSugerencia({
   return (
     <li
       className={cn(
-        "flex flex-col gap-1.5 rounded-md border border-border bg-card p-2.5",
+        "flex flex-col gap-1.5 rounded-xl bg-card shadow-tarjeta p-2.5",
         puesta && "border-emerald-500/50 bg-emerald-500/5",
       )}
     >

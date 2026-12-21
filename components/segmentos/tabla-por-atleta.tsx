@@ -135,7 +135,7 @@ export function TablaPorAtleta({
           ))}
         </div>
       )}
-      <div className="overflow-x-auto rounded-md border border-border bg-card">
+      <div className="overflow-x-auto rounded-xl bg-card shadow-tarjeta">
         <table className="w-full border-collapse" aria-label="Tiempos">
           <thead>
             <tr className="border-b border-border">

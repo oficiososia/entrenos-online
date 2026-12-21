@@ -225,7 +225,7 @@ export function AthleteForm({
       </div>
 
       {/* ---------------------- Modalidad ---------------------- */}
-      <div className="flex flex-col gap-3 rounded-md border border-border bg-card/50 p-3">
+      <div className="flex flex-col gap-3 rounded-xl bg-card shadow-tarjeta/50 p-3">
         <span className="text-xs font-medium text-muted-foreground">
           Modalidad del atleta
         </span>
@@ -270,7 +270,7 @@ export function AthleteForm({
       </div>
 
       {/* ---------------------- Preferencias de entrenamiento ---------------------- */}
-      <div className="flex flex-col gap-3 rounded-md border border-border bg-card/50 p-3">
+      <div className="flex flex-col gap-3 rounded-xl bg-card shadow-tarjeta/50 p-3">
         <span className="text-xs font-medium text-muted-foreground">
           Preferencias de entrenamiento (atleta)
         </span>
@@ -313,7 +313,7 @@ export function AthleteForm({
       </div>
 
       {/* ------------- ATP — curva de volumen y recuperación ------------- */}
-      <div className="flex flex-col gap-3 rounded-md border border-border bg-card/50 p-3">
+      <div className="flex flex-col gap-3 rounded-xl bg-card shadow-tarjeta/50 p-3">
         <span className="text-xs font-medium text-muted-foreground">
           Curva de volumen y recuperación
         </span>
@@ -355,7 +355,7 @@ export function AthleteForm({
       </div>
 
       {/* ------- Vector rico del atleta (copiloto de individualización) ------- */}
-      <div className="flex flex-col gap-3 rounded-md border border-border bg-card/50 p-3">
+      <div className="flex flex-col gap-3 rounded-xl bg-card shadow-tarjeta/50 p-3">
         <span className="text-xs font-medium text-muted-foreground">
           Perfil para individualización
         </span>

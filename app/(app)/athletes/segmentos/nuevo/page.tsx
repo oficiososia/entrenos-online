@@ -97,7 +97,7 @@ export default async function NuevoSegmentoPage({ searchParams }: { searchParams
           {salidas.length === 0 ? (
             <Aviso>{atleta ? "Este atleta no tiene salidas de bici o carrera con recorrido guardado." : "Ninguno de tus atletas tiene salidas de bici o carrera con recorrido guardado."}</Aviso>
           ) : (
-            <div className="overflow-x-auto rounded-md border border-border bg-card">
+            <div className="overflow-x-auto rounded-xl bg-card shadow-tarjeta">
               <table className="w-full border-collapse" aria-label="Salidas con recorrido">
                 <thead>
                   <tr className="border-b border-border">

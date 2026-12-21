@@ -151,7 +151,7 @@ function WorkoutInlineCard({
   const target = formatBlockTarget(workout) ?? "—";
 
   return (
-    <div className="flex flex-col gap-2 rounded-md border border-border bg-card p-3">
+    <div className="flex flex-col gap-2 rounded-xl bg-card shadow-tarjeta p-3">
       <div className="flex flex-wrap items-center gap-2 text-[11px]">
         {disc ? <DisciplineBadge code={disc} size="sm" /> : null}
         {zone ? <ZoneBadge code={zone} size="sm" /> : null}
@@ -212,7 +212,7 @@ function ProposeAssignmentPart({
   const target = formatBlockTarget(output.workout) ?? "—";
 
   return (
-    <div className="flex flex-col gap-3 rounded-md border border-border bg-card p-3">
+    <div className="flex flex-col gap-3 rounded-xl bg-card shadow-tarjeta p-3">
       <div className="flex items-center justify-between gap-2">
         <span className="text-[11px] font-medium text-muted-foreground">
           Propuesta de asignación
@@ -421,7 +421,7 @@ function GenericToolPart({
     return <RunningToolIndicator toolName={toolName} />;
   }
   return (
-    <details className="rounded-md border border-border bg-card text-xs">
+    <details className="rounded-xl bg-card shadow-tarjeta text-xs">
       <summary className="touch-target cursor-pointer px-3 py-2 font-mono text-muted-foreground">
         {toolName}
       </summary>
@@ -1356,7 +1356,7 @@ function CitationsList({ citations }: { citations: Citation[] }) {
             <a
               href={citationHref(c)}
               title={c.quote}
-              className="block rounded-md border border-border bg-card px-2.5 py-1.5 text-xs transition-colors hover:bg-muted"
+              className="block rounded-xl bg-card shadow-tarjeta px-2.5 py-1.5 text-xs transition-colors hover:bg-muted"
             >
               <span className="font-medium text-foreground">
                 {c.documentTitle}

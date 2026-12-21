@@ -41,7 +41,7 @@ export function CoachingSuggestionsPanel({
   return (
     <section
       aria-labelledby="coaching-suggestions-heading"
-      className="rounded-md border border-border bg-card p-3"
+      className="rounded-xl bg-card shadow-tarjeta p-3"
     >
       <div className="mb-3 flex items-center gap-2">
         <Sparkles className="size-4 text-muted-foreground" aria-hidden="true" />

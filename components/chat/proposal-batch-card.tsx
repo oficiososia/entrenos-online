@@ -389,7 +389,7 @@ export function ProposalBatchCard({
     .sort((a, b) => b[1] - a[1]);
 
   return (
-    <div className="flex flex-col gap-3 rounded-lg border border-border bg-card text-card-foreground">
+    <div className="flex flex-col gap-3 rounded-xl bg-card shadow-tarjeta text-card-foreground">
       {/* Header */}
       <div className="flex flex-col gap-2 border-b border-border/60 p-3">
         <div className="flex items-baseline justify-between gap-2">
@@ -558,7 +558,7 @@ function BatchRow({
   // "ok" o "error", nunca deja la fila colgada aquí).
   if (!hasSummary && row.summaryStatus === "loading") {
     return (
-      <div className="flex items-center justify-between gap-2 rounded-md border border-border bg-card px-2.5 py-2 text-xs">
+      <div className="flex items-center justify-between gap-2 rounded-xl bg-card shadow-tarjeta px-2.5 py-2 text-xs">
         <span className="font-medium text-muted-foreground">
           {formatScheduledDate(row.scheduled_date)}
         </span>

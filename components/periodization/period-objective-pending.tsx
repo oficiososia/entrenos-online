@@ -146,7 +146,7 @@ function Propuesta({
   const sinReparto = zonas.length === 0;
 
   return (
-    <li className="flex flex-col gap-2 rounded-md border border-border bg-card p-3">
+    <li className="flex flex-col gap-2 rounded-xl bg-card shadow-tarjeta p-3">
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-sm font-semibold text-foreground">
           {DISCIPLINA[propuesta.discipline] ?? propuesta.discipline}
@@ -277,7 +277,7 @@ export function PeriodObjectivePending({ periodizationId }: PeriodObjectivePendi
   return (
     <section
       aria-labelledby="objetivos-pendientes"
-      className="flex flex-col gap-3 rounded-md border border-border bg-card p-4"
+      className="flex flex-col gap-3 rounded-xl bg-card shadow-tarjeta p-4"
     >
       <h2 id="objetivos-pendientes" className="text-sm font-semibold text-foreground">
         Propuestas de objetivo sin responder

@@ -105,7 +105,7 @@ function Paradas({ celda }: { celda: TrayectoriaDeCelda }) {
       {celda.paradas.map((p) => (
         <li
           key={p.assignmentId + ":" + p.workoutId}
-          className="flex min-w-11 flex-col items-center gap-0.5 rounded-md border border-border bg-card px-1.5 py-1"
+          className="flex min-w-11 flex-col items-center gap-0.5 rounded-xl bg-card shadow-tarjeta px-1.5 py-1"
         >
           <span className="font-mono text-[11px] leading-none text-muted-foreground">
             S{p.semana}

@@ -488,7 +488,7 @@ export function MesocycleModeEditor({
       {isDirty && deferApply ? (
         // El padre guarda: aquí solo se enseña el impacto del modo, sin barra de
         // acciones propia (habría dos botones "Aplicar" en la misma tarjeta).
-        <div className="flex flex-col gap-2 rounded-md border border-border bg-card p-2">
+        <div className="flex flex-col gap-2 rounded-xl bg-card shadow-tarjeta p-2">
           {previewLoading ? (
             <>
               <span className="text-xs font-medium text-foreground">
@@ -545,7 +545,7 @@ export function MesocycleModeEditor({
       ) : null}
 
       {isDirty && !deferApply ? (
-        <div className="flex flex-col gap-2 rounded-md border border-border bg-card p-2">
+        <div className="flex flex-col gap-2 rounded-xl bg-card shadow-tarjeta p-2">
           {previewLoading || preview ? (
             <span className="text-xs font-medium text-foreground">Previsualización del impacto</span>
           ) : null}

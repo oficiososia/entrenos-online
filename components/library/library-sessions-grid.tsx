@@ -103,7 +103,7 @@ function DisciplineSection({
   return (
     <section
       aria-label={bucket.discipline.name}
-      className="flex flex-col gap-3 rounded-lg border border-border bg-card/30"
+      className="flex flex-col gap-3 rounded-xl bg-card shadow-tarjeta/30"
     >
       <button
         type="button"

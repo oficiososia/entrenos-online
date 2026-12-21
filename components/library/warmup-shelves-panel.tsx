@@ -135,7 +135,7 @@ function Ficha({
   return (
     <article
       className={cn(
-        "flex h-full flex-col gap-2 rounded-lg border border-border bg-card p-3",
+        "flex h-full flex-col gap-2 rounded-xl bg-card shadow-tarjeta p-3",
         "border-l-[3px]",
         acento(pieza.discCode),
       )}
@@ -327,7 +327,7 @@ function Estante({
   return (
     <section
       aria-label={titulo}
-      className="flex flex-col rounded-lg border border-border bg-card/30"
+      className="flex flex-col rounded-xl bg-card shadow-tarjeta/30"
     >
       <button
         type="button"
@@ -453,7 +453,7 @@ export function WarmupShelvesPanel({
         {lecturas.map((l) => (
           <div
             key={l.clave}
-            className="rounded-lg border border-border bg-card px-3 py-2.5"
+            className="rounded-xl bg-card shadow-tarjeta px-3 py-2.5"
           >
             <p className="flex items-baseline gap-1.5">
               <span className="font-mono text-xl tabular-nums text-foreground">

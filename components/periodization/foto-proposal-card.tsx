@@ -227,7 +227,7 @@ export function FotoProposalCard({ output }: FotoProposalCardProps) {
   }
 
   return (
-    <div className="flex flex-col gap-3 rounded-lg border border-border bg-card text-card-foreground">
+    <div className="flex flex-col gap-3 rounded-xl bg-card shadow-tarjeta text-card-foreground">
       {/* Header */}
       <div className="flex flex-col gap-1.5 border-b border-border/60 p-3">
         <div className="flex items-baseline justify-between gap-2">

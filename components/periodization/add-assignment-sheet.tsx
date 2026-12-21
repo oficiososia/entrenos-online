@@ -317,7 +317,7 @@ export function AddAssignmentSheet({
           <div
             role="tablist"
             aria-label="Tipo de asignación"
-            className="inline-flex rounded-md border border-border bg-card p-0.5"
+            className="inline-flex rounded-xl bg-card shadow-tarjeta p-0.5"
           >
             <button
               role="tab"

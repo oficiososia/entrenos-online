@@ -440,7 +440,7 @@ export function SessionBuilder({
         {/* Builder */}
         <div className="flex min-w-0 flex-col gap-3 pb-24">
           {/* Header (nombre + disciplina + duración) */}
-          <section className="flex flex-col gap-3 rounded-md border border-border bg-card p-3">
+          <section className="flex flex-col gap-3 rounded-xl bg-card shadow-tarjeta p-3">
             <div className="flex flex-col gap-1">
               <label
                 htmlFor="session-name"
