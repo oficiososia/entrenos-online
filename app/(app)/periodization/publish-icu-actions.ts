@@ -25,7 +25,7 @@ import { fetchPeriodizationById } from "@/lib/periodization/queries";
 import type { IcuEvent } from "@/lib/publish/icu-payload";
 import { leerEventosDeIcu, publishWeekToIcu } from "@/lib/publish/icu-client";
 import { eventosDeLaSemana, LesionesIlegibles, type EstadosPorSesion } from "@/lib/publish/eventos-de-la-semana";
-import { estadosDeLaSemana, resumenDeEstados, type EstadoEnIcu } from "@/lib/publish/estado-en-icu";
+import { estadosDeLaSemana, estadosPorAsignacion, resumenDeEstados, type EstadoEnIcu } from "@/lib/publish/estado-en-icu";
 import { fetchIcuLinkStatus } from "@/lib/intervals/queries";
 import { resolveIcuCredential, SIN_CREDENCIAL_MENSAJE } from "@/lib/intervals/credentials";
 import { avisoDeCadena } from "@/lib/intervals/platforms";
@@ -126,11 +126,9 @@ async function prepararSemana(periodizationId: string, microcycleId: string): Pr
   };
 }
 
-/** `external_id` → id de asignación. */
+/** `external_id` → id de asignación (los tramos de un brick, juntos: `estadosPorAsignacion`). */
 function porAsignacion(estados: Map<string, EstadoEnIcu>, fallidas: EstadosPorSesion): EstadosPorSesion {
-  const out: EstadosPorSesion = { ...fallidas };
-  for (const [externo, e] of estados) out[externo.replace(/^eo-/, "")] = e;
-  return out;
+  return { ...fallidas, ...estadosPorAsignacion(estados) };
 }
 
 /**
@@ -181,7 +179,7 @@ export async function publishWeekToIntervalsIcu(
   }
 
   const errores: EstadosPorSesion = { ...fallidas };
-  for (const e of events) errores[e.external_id.replace(/^eo-/, "")] = { estado: "error", motivo: result.message };
+  Object.assign(errores, estadosPorAsignacion(events.map((e) => [e.external_id, { estado: "error", motivo: result.message } as EstadoEnIcu])));
 
   if (result.reason === "rate-limited") {
     const wait = result.retryAfterSeconds;

@@ -33,7 +33,7 @@ import { fetchAsignacionesDeSemanas } from "@/lib/periodization/asignaciones-de-
 import { fetchIcuLinkStatus } from "@/lib/intervals/queries";
 import { resolveIcuCredential } from "@/lib/intervals/credentials";
 import { leerEventosDeIcu, publishWeekToIcu } from "@/lib/publish/icu-client";
-import { externalIdOf, type IcuEvent } from "@/lib/publish/icu-payload";
+import { asignacionDeExternalId, type IcuEvent } from "@/lib/publish/icu-payload";
 import { estadosDeLaSemana } from "@/lib/publish/estado-en-icu";
 import { eventosDeLaSemana } from "@/lib/publish/eventos-de-la-semana";
 import { refrescarPlataformas } from "@/lib/intervals/refrescar-plataformas";
@@ -235,7 +235,7 @@ async function eventosDelRango(
     throw new FalloDeLectura("asignaciones resueltas");
   }
 
-  const pedidas = new Set(suyas.filter((f) => !ilegibles.has(f.id)).map((f) => externalIdOf(f.id)));
+  const pedidas = new Set(suyas.filter((f) => !ilegibles.has(f.id)).map((f) => f.id));
   const eventos: IcuEvent[] = [];
   let fallidas = ilegibles.size;
   for (const semana of semanas) {
@@ -247,8 +247,12 @@ async function eventosDelRango(
       athleteId,
       quien: "atleta",
     });
-    for (const id of Object.keys(f)) if (pedidas.has(externalIdOf(id))) fallidas++;
-    for (const e of events) if (pedidas.has(e.external_id)) eventos.push(e);
+    for (const id of Object.keys(f)) if (pedidas.has(id)) fallidas++;
+    // Por asignación, no por `external_id`: un brick viaja en varios (`eo-<id>-tN`, P2-6).
+    for (const e of events) {
+      const a = asignacionDeExternalId(e.external_id);
+      if (a && pedidas.has(a.assignmentId)) eventos.push(e);
+    }
   }
   return { vacio: false, eventos, fallidas };
 }

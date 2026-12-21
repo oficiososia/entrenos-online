@@ -15,7 +15,7 @@
  *    o no se pudo componer aquí (lo pone quien llama).
  */
 
-import type { IcuEvent } from "@/lib/publish/icu-payload";
+import { asignacionDeExternalId, type IcuEvent } from "@/lib/publish/icu-payload";
 
 export type EstadoEnIcu =
   | { estado: "publicada" }
@@ -69,6 +69,26 @@ export function estadosDeLaSemana(
   const porId = new Map<string, EventoDeIcu>();
   for (const e of suyos) if (e.external_id) porId.set(e.external_id, e);
   return new Map(nuestros.map((n) => [n.external_id, estadoDeUnaSesion(n, porId.get(n.external_id))]));
+}
+
+/** Cuál pesa más al juntar los tramos de un brick: el peor manda. */
+const PESO: Record<EstadoEnIcu["estado"], number> = { publicada: 0, cambiada: 1, pendiente: 2, error: 3 };
+
+/**
+ * Los estados por `external_id` → por id de asignación. Un brick viaja en
+ * varios eventos (`eo-<id>-t1`, `-t2`…, P2-6): su sesión queda con el PEOR de
+ * sus tramos (un tramo con error es la sesión con error). Los ids que no son
+ * nuestros se dejan fuera.
+ */
+export function estadosPorAsignacion(estados: Iterable<[string, EstadoEnIcu]>): Record<string, EstadoEnIcu> {
+  const out: Record<string, EstadoEnIcu> = {};
+  for (const [externo, e] of estados) {
+    const a = asignacionDeExternalId(externo);
+    if (!a) continue;
+    const previo = out[a.assignmentId];
+    if (!previo || PESO[e.estado] > PESO[previo.estado]) out[a.assignmentId] = e;
+  }
+  return out;
 }
 
 /** «5 publicadas · 1 cambiada · 1 pendiente · 1 con error», sin los ceros. */
