@@ -93,9 +93,9 @@ export function Bandeja({ filas, grupo, hoy }: { filas: FilaDeLaBandeja[]; grupo
   return (
     <div className="flex flex-col gap-3">
       <Input type="search" value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar" aria-label="Buscar" className="h-11 max-w-xs" />
-      <div className="overflow-x-auto rounded-lg border border-border">
+      <div className="overflow-x-auto rounded-xl bg-card shadow-tarjeta">
         <table className="w-full text-sm">
-          <thead className="bg-muted/50 text-left text-xs uppercase tracking-wide text-muted-foreground">
+          <thead className="bg-secondary/60 text-left text-xs uppercase tracking-wide text-muted-foreground">
             <tr>
               <th scope="col" className="hidden px-3 py-2 font-medium xl:table-cell">Destinatario</th>
               <th scope="col" className="px-3 py-2 font-medium">
@@ -131,20 +131,20 @@ export function Bandeja({ filas, grupo, hoy }: { filas: FilaDeLaBandeja[]; grupo
               </tr>
             ) : (
               vistas.map((f) => (
-                <tr key={f.id} className="border-t border-border align-middle">
+                <tr key={f.id} className="border-t border-border/70 align-middle">
                   <td className="hidden px-3 py-2 xl:table-cell">{f.destinatario.nombre}</td>
                   <td className="px-3 py-2">
                     <span className="block font-medium xl:hidden">{f.destinatario.nombre}</span>
                     <span className="text-foreground xl:font-medium">{f.carrera.nombre}</span>
                   </td>
                   <td className="whitespace-nowrap px-3 py-2 tabular-nums">{fmtDiaCorto(f.carrera.fecha, hoy)}</td>
-                  <td className={cn("px-3 py-2 text-right font-mono tabular-nums", urgente(f) && "font-semibold text-destructive")}>{f.dias === null ? "—" : f.dias < 0 ? "pasó" : f.dias}</td>
+                  <td className={cn("px-3 py-2 text-right font-titulo text-[15px] font-semibold tabular-nums", urgente(f) && "text-destructive")}>{f.dias === null ? "—" : f.dias < 0 ? "pasó" : f.dias}</td>
                   <td className="px-3 py-2">
                     <Badge variant={varianteDeFase(f.fase)} data-fase={f.fase}>
                       {f.fase === "programada" && f.entregar_a ? seEntregaALas(f.entregar_a) : FASE[f.fase]}
                     </Badge>
                     {porEnviarPorCorreo(f) ? (
-                      <Badge variant="outline" className="ml-1 border-amber-500/60 text-amber-800 dark:text-amber-300">
+                      <Badge variant="aviso" className="ml-1">
                         por enviar
                       </Badge>
                     ) : null}
