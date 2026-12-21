@@ -16,6 +16,7 @@ import { LibrarySessionsGrid } from "@/components/library/library-sessions-grid"
 import { LibraryTransitionsGrid } from "@/components/library/library-transitions-grid";
 import { CatalogSheet } from "@/components/library/catalog-sheet";
 import { CatalogMap } from "@/components/library/catalog-map";
+import { FiltrosDelMapa } from "@/components/library/filtros-del-mapa";
 import { UltimosCambiosDeLaBiblioteca } from "@/components/library/ultimos-cambios-de-la-biblioteca";
 import { filtroDelMapa, type FiltroDelMapa } from "@/lib/library/filtro-del-mapa";
 import { PideUnEntrenoEnLaBiblioteca } from "@/components/library/pide-un-entreno";
@@ -146,7 +147,10 @@ async function ContenidoDeLaBiblioteca({ searchParams }: LibraryPageProps) {
       {isSheet ? (
         <PideUnEntrenoEnLaBiblioteca
           disciplina={nav.disc}
-          className="mb-4 max-h-[45dvh] shrink-0 overflow-y-auto"
+          // «Filtros» del mapa en la misma línea del campo (pulido 21-dic-2026):
+          // antes ocupaba una fila sola debajo.
+          accesorio={vista === "mapa" ? <FiltrosDelMapa filtro={filtro} /> : null}
+          className="mb-3 max-h-[45dvh] shrink-0 overflow-y-auto"
         />
       ) : null}
 
@@ -274,7 +278,7 @@ async function SheetPanel({
       {vista === "hoja" ? (
         <CatalogSheet rows={rows} activeDisc={activeDisc} />
       ) : (
-        <CatalogMap rows={rows} activeDisc={activeDisc} filtro={filtro} />
+        <CatalogMap rows={rows} activeDisc={activeDisc} filtro={filtro} filtrosFuera />
       )}
     </>
   );

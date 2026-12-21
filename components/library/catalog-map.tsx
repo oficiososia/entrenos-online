@@ -60,13 +60,15 @@ interface CatalogMapProps {
   activeDisc: LadderDisc;
   /** Lo que se filtra (de la dirección). Sin él, se ve todo. */
   filtro?: FiltroDelMapa;
+  /** «Filtros» ya va en la fila del buscador (la página lo pone allí): aquí no se pinta. */
+  filtrosFuera?: boolean;
 }
 
 export function cellHref(disc: LadderDisc, zone: string, objCode: string): string {
   return `/library/celda/${disc}/${zone}/${objCode}`;
 }
 
-export function CatalogMap({ rows, activeDisc, filtro = SIN_FILTRO }: CatalogMapProps) {
+export function CatalogMap({ rows, activeDisc, filtro = SIN_FILTRO, filtrosFuera = false }: CatalogMapProps) {
   const cells = buildCatalogMap(rows);
   const coverage = catalogMapCoverage(cells);
   const objetivos = SCAFFOLD_OBJECTIVES.filter((o) => !filtro.objetivo || o.code === filtro.objetivo);
@@ -107,7 +109,7 @@ export function CatalogMap({ rows, activeDisc, filtro = SIN_FILTRO }: CatalogMap
         <span>{coverage.coordsFilled}/{coverage.coordsTotal}</span> bloques ·{" "}
         <span>{coverage.levelsFilled}/{coverage.levelsTotal}</span> niveles
       </p>
-      <FiltrosDelMapa filtro={filtro} />
+      {filtrosFuera ? null : <FiltrosDelMapa filtro={filtro} />}
 
       {/* La matriz en una TARJETA blanca con filetes de 1 px. */}
       <div className="relative min-h-0 flex-1 overflow-auto overscroll-x-contain rounded-xl bg-card shadow-tarjeta">

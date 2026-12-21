@@ -43,7 +43,7 @@ export function FiltrosDelMapa({ filtro }: { filtro: FiltroDelMapa }) {
   const puestos = (filtro.zona ? 1 : 0) + (filtro.objetivo ? 1 : 0) + (filtro.revisar ? 1 : 0);
 
   return (
-    <div className="flex items-center justify-end gap-2">
+    <div className="flex shrink-0 items-center justify-end gap-2">
       <Sheet>
         <SheetTrigger
           render={

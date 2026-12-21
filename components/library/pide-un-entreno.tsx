@@ -138,6 +138,8 @@ export interface LlevadoALaVentana {
 }
 
 export interface PideUnEntrenoProps {
+  /** Lo que va al final de la fila del campo, en la misma línea («Filtros» del mapa). */
+  accesorio?: React.ReactNode;
   /** El deporte, si quien lo monta ya lo sabe (el pop-up de una sesión de bici). */
   disciplina?: DisciplineCode | null;
   /** El nivel con el que se busca; sin atleta, 10. Con `paraQuien`, lo decide él. */
@@ -260,6 +262,7 @@ export function PideUnEntreno({
   alGuardarEnLaVentana,
   textoInicial = "",
   className,
+  accesorio = null,
 }: PideUnEntrenoProps) {
   const [texto, setTexto] = React.useState(textoInicial);
   // El texto inicial puede llegar DESPUÉS (el panel del hueco lo lee de la
@@ -399,9 +402,18 @@ export function PideUnEntreno({
           aria-label="Pide un entreno"
           className="min-h-11 flex-1 text-base"
         />
-        <Button type="submit" className="min-h-11 min-w-11" disabled={!sePuedeBuscar || estado.fase === "buscando"} aria-label="Buscar">
+        {/* Sin nada que buscar, el botón es gris de verdad (secundario) en vez
+            de un teal a medio apagar que parecía roto; con texto, teal. */}
+        <Button
+          type="submit"
+          variant={sePuedeBuscar ? "default" : "secondary"}
+          className="min-h-11 min-w-11 disabled:opacity-100 disabled:text-muted-foreground"
+          disabled={!sePuedeBuscar || estado.fase === "buscando"}
+          aria-label="Buscar"
+        >
           {estado.fase === "buscando" ? <Loader2 className="size-4 animate-spin" /> : <Search className="size-4" />}
         </Button>
+        {accesorio}
       </form>
 
       {(texto.trim() && (pedido.falta.length > 0 || pedido.sinLeer)) || sePuedeProponer ? (
@@ -1160,9 +1172,11 @@ export function PideUnEntrenoEnLaBiblioteca({
   disciplina,
   className,
   alGuardarEnLaVentana,
+  accesorio,
 }: {
   disciplina: string | null;
   className?: string;
+  accesorio?: React.ReactNode;
   alGuardarEnLaVentana?: (e: LlevadoALaVentana) => void;
 }) {
   const router = useRouter();
@@ -1190,6 +1204,7 @@ export function PideUnEntrenoEnLaBiblioteca({
       onGuardado={() => router.refresh()}
       alGuardarEnLaVentana={llevar}
       className={className}
+      accesorio={accesorio}
     />
   );
 }
