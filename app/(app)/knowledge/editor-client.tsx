@@ -17,6 +17,7 @@ import { envolverTablas } from "@/lib/knowledge/envolver-tablas";
 // Los fallos se pintan por la puerta única de `lib/errores`: el mensaje crudo
 // de Supabase, de la base o de la IA llega en inglés y el entrenador no lo lee.
 import { mensajeParaElCoach } from "@/lib/errores";
+import { Selector } from "@/components/ui/selector";
 
 interface EditorClientProps {
   /** Metodologías activas para el selector de alcance (code + nombre). */
@@ -183,9 +184,9 @@ export function KnowledgeEditorClient({ methodologies = [], initialData }: Edito
                 <Label htmlFor="doc-category" className="text-xs font-semibold text-foreground">
                   Categoría
                 </Label>
-                <select
+                <Selector
                   id="doc-category"
-                  className="flex h-9 w-full rounded-lg border border-input bg-background px-3 py-1 text-sm pointer-coarse:h-11 pointer-coarse:text-base shadow-sm transition-colors foco disabled:cursor-not-allowed disabled:opacity-50"
+                  envoltorio="w-full"
                   value={category}
                   onChange={(e) => setCategory(e.target.value)}
                   disabled={isPending}
@@ -195,7 +196,7 @@ export function KnowledgeEditorClient({ methodologies = [], initialData }: Edito
                   <option value="periodizacion">Periodización</option>
                   <option value="reglamento">Reglamento</option>
                   <option value="general">General</option>
-                </select>
+                </Selector>
               </div>
             </div>
 
@@ -205,9 +206,9 @@ export function KnowledgeEditorClient({ methodologies = [], initialData }: Edito
                 <Label htmlFor="doc-methodology" className="text-xs font-semibold text-foreground">
                   Metodología
                 </Label>
-                <select
+                <Selector
                   id="doc-methodology"
-                  className="flex h-9 w-full rounded-lg border border-input bg-background px-3 py-1 text-sm pointer-coarse:h-11 pointer-coarse:text-base shadow-sm transition-colors foco disabled:cursor-not-allowed disabled:opacity-50"
+                  envoltorio="w-full"
                   value={methodologyCode}
                   onChange={(e) => setMethodologyCode(e.target.value)}
                   disabled={isPending}
@@ -218,7 +219,7 @@ export function KnowledgeEditorClient({ methodologies = [], initialData }: Edito
                       {m.name}
                     </option>
                   ))}
-                </select>
+                </Selector>
                 <p className="text-[10px] text-muted-foreground leading-normal">
                   Si solo aplica a una metodología, elígela; si vale para todas, deja «transversal».
                 </p>
@@ -228,9 +229,9 @@ export function KnowledgeEditorClient({ methodologies = [], initialData }: Edito
                 <Label htmlFor="doc-sport" className="text-xs font-semibold text-foreground">
                   Deporte
                 </Label>
-                <select
+                <Selector
                   id="doc-sport"
-                  className="flex h-9 w-full rounded-lg border border-input bg-background px-3 py-1 text-sm pointer-coarse:h-11 pointer-coarse:text-base shadow-sm transition-colors foco disabled:cursor-not-allowed disabled:opacity-50"
+                  envoltorio="w-full"
                   value={sportCode}
                   onChange={(e) => setSportCode(e.target.value)}
                   disabled={isPending}
@@ -241,7 +242,7 @@ export function KnowledgeEditorClient({ methodologies = [], initialData }: Edito
                       {s.label}
                     </option>
                   ))}
-                </select>
+                </Selector>
               </div>
             </div>
 

@@ -20,6 +20,7 @@ import { TOPES, type AlimentoDeLaBiblioteca } from "@/lib/preparacion-carrera/bi
 import { cn } from "@/lib/utils";
 
 import { gramosDeLaRacion, nombreCorto, racionDeUsda, racionSegunEtiqueta, type AlimentoDeReferencia, type DatosDeLaEtiqueta } from "./modelo-del-editor";
+import { Selector } from "@/components/ui/selector";
 
 type Origen = "biblioteca" | "usda" | "etiqueta";
 const ORIGENES: ReadonlyArray<{ clave: Origen; etiqueta: string }> = [
@@ -28,7 +29,6 @@ const ORIGENES: ReadonlyArray<{ clave: Origen; etiqueta: string }> = [
   { clave: "etiqueta", etiqueta: "Según etiqueta" },
 ];
 
-const SELECT = "foco min-h-11 rounded-lg border border-border bg-background px-2 text-sm";
 const num = "px-2 py-1 text-right align-middle tabular-nums whitespace-nowrap";
 
 export interface IdeaEditada {
@@ -173,14 +173,14 @@ export function EditorDeIdea({
 
         {origen === "biblioteca" ? (
           <div className="flex flex-wrap items-center gap-2">
-            <select aria-label="Ración de la biblioteca" className={cn(SELECT, "min-w-0 flex-1")} value={deLaBiblioteca} onChange={(e) => setDeLaBiblioteca(e.target.value)}>
+            <Selector aria-label="Ración de la biblioteca" envoltorio="min-w-0 flex-1" value={deLaBiblioteca} onChange={(e) => setDeLaBiblioteca(e.target.value)}>
               <option value="">Elige una ración</option>
               {libres.map((a) => (
                 <option key={a.clave} value={a.clave}>
                   {nombreCorto(a)} · ≈ {gramosDeLaRacion(a) ?? "—"} g
                 </option>
               ))}
-            </select>
+            </Selector>
             <Button
               type="button"
               size="lg"
@@ -279,11 +279,11 @@ export function EditorDeIdea({
             </label>
             <label className="flex flex-col gap-1 text-xs text-muted-foreground">
               Unidad
-              <select className={SELECT} value={etiqueta.unidad} onChange={(e) => setEtiqueta((x) => ({ ...x, unidad: e.target.value as DatosDeLaEtiqueta["unidad"] }))}>
+              <Selector value={etiqueta.unidad} onChange={(e) => setEtiqueta((x) => ({ ...x, unidad: e.target.value as DatosDeLaEtiqueta["unidad"] }))}>
                 <option value="g">g</option>
                 <option value="ml">ml</option>
                 <option value="pieza">pieza</option>
-              </select>
+              </Selector>
             </label>
             <label className={cn("flex flex-col gap-1 text-xs text-muted-foreground", etiqueta.unidad !== "pieza" && "invisible")}>
               g / pieza

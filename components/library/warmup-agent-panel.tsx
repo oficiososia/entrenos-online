@@ -67,6 +67,7 @@ import type {
 // Los fallos se pintan por la puerta única de `lib/errores`: el mensaje crudo
 // de Supabase, de la base o de la IA llega en inglés y el entrenador no lo lee.
 import { mensajeParaElCoach } from "@/lib/errores";
+import { Selector } from "@/components/ui/selector";
 
 /* ========================================================================== */
 /* Las cinco instrucciones, en el idioma de la pantalla                       */
@@ -540,15 +541,15 @@ export function WarmupAgentPanel({
         </p>
         <label className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
           Piscina
-          <select
+          <Selector
             value={piscina}
             onChange={(e) => setPiscina(Number(e.target.value) === 50 ? 50 : 25)}
-            className="pointer-coarse:min-h-11 rounded border bg-background px-1.5 py-0.5 text-xs text-foreground"
+            tamano="pequeno"
             aria-label="Longitud de la piscina"
           >
             <option value={25}>25 m</option>
             <option value={50}>50 m</option>
-          </select>
+          </Selector>
         </label>
       </header>
 
@@ -688,15 +689,15 @@ function VerboProponer({
         </Button>
         <label className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
           Cuántas
-          <select
+          <Selector
             value={count}
             onChange={(e) => setCount(Number(e.target.value) === 3 ? 3 : 2)}
-            className="pointer-coarse:min-h-11 rounded border bg-background px-1.5 py-0.5 text-xs text-foreground"
+            tamano="pequeno"
             aria-label="Cuántas propuestas"
           >
             <option value={2}>2</option>
             <option value={3}>3</option>
-          </select>
+          </Selector>
         </label>
         {estado.fase === "listo" ? (
           <CosteYLatencia
@@ -1343,11 +1344,11 @@ function VerboModificar({
         {inst.pideArgumento === "nivel" ? (
           <label className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
             Nivel destino
-            <select
+            <Selector
               value={argumento}
               onChange={(e) => setArgumento(e.target.value)}
               aria-label="Nivel destino"
-              className="pointer-coarse:min-h-11 rounded border bg-background px-1.5 py-0.5 text-xs text-foreground"
+              tamano="pequeno"
             >
               <option value="">—</option>
               {Array.from({ length: 10 }, (_, i) => i + 1).map((n) => (
@@ -1355,7 +1356,7 @@ function VerboModificar({
                   N{n}
                 </option>
               ))}
-            </select>
+            </Selector>
           </label>
         ) : null}
 

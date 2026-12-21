@@ -114,6 +114,7 @@ import { filasDeLasTomas, InformeDenso, textoDeLosAvisos, TrazaCorta, valorDeCif
 import { EditorDeProductos, ElegirCafeina, mismosProductos, type SiNo } from "./productos-elegidos";
 import { abrirLaGuia, abrirVentanaEnBlanco, guardarLaGuiaEn, SelectorDeFormato, useGuiaDeLaVersion, VistaDeLaGuia, type FormatoDeLaVista } from "./vista-de-la-guia";
 import { VistaDelCorreo } from "./vista-del-correo";
+import { Selector } from "@/components/ui/selector";
 
 export interface CanalDisponible {
   canal: Canal;
@@ -1442,9 +1443,9 @@ export function Revision({
           </span>
           <Badge variant="outline">{FASE[datos.fase]}</Badge>
           {datos.versiones.length > 0 ? (
-            <select
+            <Selector
               aria-label="Versión"
-              className="h-11 rounded-md border border-input bg-background px-2 text-sm foco-campo"
+
               value={v?.n ?? ""}
               onChange={(e) => ir(Number(e.target.value))}
             >
@@ -1454,7 +1455,7 @@ export function Revision({
                   {x.motivo === "d7" ? " · D-7" : ""}
                 </option>
               ))}
-            </select>
+            </Selector>
           ) : null}
           {datos.entregada && v && v.n !== datos.entregada ? <Badge variant="secondary">≠ entregada v{datos.entregada}</Badge> : null}
         </div>

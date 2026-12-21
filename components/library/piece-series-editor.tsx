@@ -71,6 +71,7 @@ import {
   duplicatePiece,
   savePieceSeries,
 } from "@/app/(app)/library/piece-actions";
+import { Selector } from "@/components/ui/selector";
 
 /* -------------------------------------------------------------------------- */
 /* Tipos                                                                       */
@@ -450,7 +451,7 @@ export function PieceSeriesEditor({
 
                 {/* Rol de la serie (preparación / activación / técnica…). */}
                 {editable ? (
-                  <select
+                  <Selector
                     aria-label={`Rol de la serie ${i + 1}`}
                     value={s.swimRole ?? ""}
                     onChange={(e) =>
@@ -458,7 +459,7 @@ export function PieceSeriesEditor({
                         swimRole: (e.target.value || null) as SwimRole | null,
                       })
                     }
-                    className="h-7 rounded-md border border-border bg-background px-2 text-xs text-foreground pointer-coarse:h-11 pointer-coarse:text-base foco"
+                    tamano="pequeno"
                   >
                     <option value="">Sin rol</option>
                     {SWIM_ROLES.map((r) => (
@@ -466,7 +467,7 @@ export function PieceSeriesEditor({
                         {SWIM_ROLE_LABELS[r]}
                       </option>
                     ))}
-                  </select>
+                  </Selector>
                 ) : s.swimRole ? (
                   <span
                     className={cn(

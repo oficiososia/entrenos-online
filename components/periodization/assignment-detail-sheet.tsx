@@ -129,6 +129,7 @@ import {
 } from "@/app/(app)/periodization/messages-actions";
 import type { CoachAthleteMessage } from "@/lib/messages/types";
 import { isDisciplineCode, isZoneCode } from "@/lib/workouts/codigos";
+import { Selector } from "@/components/ui/selector";
 
 interface AssignmentDetailSheetProps {
   assignment: AssignmentRow | null;
@@ -2063,17 +2064,17 @@ function StrengthAddForm({
         <>
           <label className="flex flex-col gap-1 text-xs text-muted-foreground">
             Ejercicio
-            <select
+            <Selector
               value={exerciseId ?? ""}
               onChange={(e) => setExerciseId(Number(e.target.value))}
-              className="h-8 rounded-md border border-input bg-transparent px-2 text-xs text-foreground pointer-coarse:h-11 pointer-coarse:text-base"
+              tamano="pequeno"
             >
               {options.map((o) => (
                 <option key={o.id} value={o.id}>
                   {o.name} · {o.pattern} · {o.regimen}
                 </option>
               ))}
-            </select>
+            </Selector>
           </label>
 
           <div className="grid grid-cols-2 gap-2">

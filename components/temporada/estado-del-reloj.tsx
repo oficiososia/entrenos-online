@@ -25,6 +25,7 @@ import {
   type EstadoDelRelojResult,
 } from "@/app/(app)/temporada/reloj-actions";
 import { SEMANAS_MAX, SEMANAS_MIN } from "@/lib/temporada/reloj";
+import { Selector } from "@/components/ui/selector";
 
 const OPCIONES = Array.from({ length: SEMANAS_MAX - SEMANAS_MIN + 1 }, (_, i) => SEMANAS_MIN + i);
 
@@ -73,8 +74,8 @@ export function EstadoDelReloj({ periodizationId }: { periodizationId: string })
       {estado?.ok && estado.ajustable ? (
         <label className="inline-flex min-h-11 items-center gap-1.5 text-sm">
           Semanas por delante
-          <select
-            className="min-h-11 rounded-lg border border-border bg-background px-2 text-sm foco"
+          <Selector
+
             value={estado.semanas}
             disabled={pending}
             onChange={(e) => cambiarSemanas(Number(e.target.value))}
@@ -84,7 +85,7 @@ export function EstadoDelReloj({ periodizationId }: { periodizationId: string })
                 {n}
               </option>
             ))}
-          </select>
+          </Selector>
         </label>
       ) : null}
       {estado?.ok && estado.conectado && estado.porEnviar > 0 ? (

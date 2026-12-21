@@ -20,6 +20,7 @@ import { DEPORTES_DE_CITA, type Cita, type DeporteDeCita } from "@/lib/grupo-cha
 import { LETRA_DIA } from "@/lib/grupo-chat/agenda";
 import type { CitaEnviada } from "@/lib/grupo-chat/validar";
 import { cn } from "@/lib/utils";
+import { Selector } from "@/components/ui/selector";
 
 const NOMBRE_DEPORTE: Record<DeporteDeCita, string> = {
   natacion: "Natación",
@@ -39,9 +40,6 @@ const AL_AIRE_LIBRE: Record<DeporteDeCita, boolean> = {
   fuerza: false,
   otro: false,
 };
-
-const campoNativo =
-  "h-8 w-full min-w-0 rounded-lg border border-input bg-transparent px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 pointer-coarse:h-11 dark:bg-input/30";
 
 export function EditorDeCita({
   groupId,
@@ -122,9 +120,9 @@ export function EditorDeCita({
       </div>
       <div className="grid gap-1">
         <Label htmlFor={`${id}-d`}>Deporte</Label>
-        <select
+        <Selector
           id={`${id}-d`}
-          className={campoNativo}
+          envoltorio="w-full min-w-0"
           value={deporte}
           onChange={(e) => {
             const d = e.target.value as DeporteDeCita;
@@ -137,7 +135,7 @@ export function EditorDeCita({
               {NOMBRE_DEPORTE[d]}
             </option>
           ))}
-        </select>
+        </Selector>
       </div>
       <div className="grid gap-1">
         <Label htmlFor={`${id}-h`}>Hora</Label>

@@ -23,6 +23,7 @@ import { cn } from "@/lib/utils";
 
 import { EstadoDeLaBiblioteca } from "./editor-de-biblioteca";
 import { fechaCorta, TEXTO_DEL_FALLO } from "./textos";
+import { Selector } from "@/components/ui/selector";
 
 const th = "px-2 py-1.5 text-left font-medium whitespace-nowrap";
 const td = "px-2 py-1 align-middle";
@@ -115,14 +116,14 @@ export function NuevaBiblioteca({ bibliotecas }: { bibliotecas: readonly Pick<Re
             </label>
             <label className="flex flex-col gap-1 text-xs text-muted-foreground">
               Copia de
-              <select className="foco min-h-11 rounded-lg border border-border bg-background px-2 text-sm text-foreground" value={desde} onChange={(e) => setDesde(e.target.value)}>
+              <Selector value={desde} onChange={(e) => setDesde(e.target.value)}>
                 <option value="">Del sistema</option>
                 {bibliotecas.map((b) => (
                   <option key={b.id} value={b.id}>
                     {b.nombre}
                   </option>
                 ))}
-              </select>
+              </Selector>
             </label>
             <DialogFooter>
               <Button type="button" size="lg" variant="outline" onClick={() => setAbierta(false)}>

@@ -37,6 +37,7 @@ import {
   type SwimRole,
 } from "@/lib/library/piece-series-order";
 import { isDisciplineCode } from "@/lib/workouts/codigos";
+import { Selector } from "@/components/ui/selector";
 
 /* -------------------------------------------------------------------------- */
 /* Types                                                                       */
@@ -401,11 +402,11 @@ function SimplePieceForm({
             {multi ? "Serie 1" : "Qué se hace"}
           </Label>
           {multi ? (
-            <select
+            <Selector
               aria-label="Rol de la serie 1"
               value={firstRole ?? ""}
               onChange={(e) => setFirstRole((e.target.value || null) as SwimRole | null)}
-              className="h-7 rounded-md border border-border bg-background px-2 text-xs text-foreground pointer-coarse:h-11 pointer-coarse:text-base"
+              tamano="pequeno"
             >
               <option value="">Sin rol</option>
               {SWIM_ROLES.map((r) => (
@@ -413,7 +414,7 @@ function SimplePieceForm({
                   {SWIM_ROLE_LABELS[r]}
                 </option>
               ))}
-            </select>
+            </Selector>
           ) : null}
         </div>
         {isNotationDisciplineCode(disciplineCode) ? (
@@ -445,7 +446,7 @@ function SimplePieceForm({
         <div key={s.key} className="flex flex-col gap-1.5 rounded-md border border-border p-3">
           <div className="flex flex-wrap items-center gap-2">
             <Label className="text-sm">Serie {i + 2}</Label>
-            <select
+            <Selector
               aria-label={`Rol de la serie ${i + 2}`}
               value={s.swimRole ?? ""}
               onChange={(e) =>
@@ -457,7 +458,7 @@ function SimplePieceForm({
                   ),
                 )
               }
-              className="h-7 rounded-md border border-border bg-background px-2 text-xs text-foreground pointer-coarse:h-11 pointer-coarse:text-base"
+              tamano="pequeno"
             >
               <option value="">Sin rol</option>
               {SWIM_ROLES.map((r) => (
@@ -465,7 +466,7 @@ function SimplePieceForm({
                   {SWIM_ROLE_LABELS[r]}
                 </option>
               ))}
-            </select>
+            </Selector>
             <div className="ml-auto flex items-center gap-1.5">
               <Input
                 aria-label={`Metros de la serie ${i + 2}`}

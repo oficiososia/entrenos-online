@@ -24,6 +24,7 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { lunesDe, mesesDeLasSemanas, type MesDeTemporada } from "@/lib/periodization/mapa-temporada/temporada";
 import { formatShortMonth } from "@/lib/periodization/utils";
+import { Selector } from "@/components/ui/selector";
 
 /** Ancho de una columna-semana: cabe «Base 1», «C» con su dedo y «+12». */
 export const SEMANA_PX = 64;
@@ -166,18 +167,18 @@ export function SaltosDeSemanas({ d }: { d: Desplazamiento }) {
       <Button variant="outline" size="icon" className="pointer-coarse:size-11" aria-label="Mes anterior" disabled={!d.hayAntes} onClick={d.irAlMesAnterior}>
         <ChevronLeft aria-hidden="true" />
       </Button>
-      <select
+      <Selector
         aria-label="Mes"
         value={d.mesVisible ?? ""}
         onChange={(e) => d.irAMes(d.meses.findIndex((m) => m.mes === e.target.value))}
-        className="h-8 rounded-md border border-input bg-background px-2 text-sm pointer-coarse:h-11"
+
       >
         {d.meses.map((m, k) => (
           <option key={m.mes} value={m.mes}>
             {etiquetaDeMes(m.mes, k)}
           </option>
         ))}
-      </select>
+      </Selector>
       <Button
         variant="outline"
         size="icon"

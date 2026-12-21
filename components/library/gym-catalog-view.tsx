@@ -84,6 +84,7 @@ import type {
   GymCatalogSnapshot,
   GymExerciseRow,
 } from "@/app/(app)/library/gym-catalog-actions";
+import { Selector } from "@/components/ui/selector";
 
 /* -------------------------------------------------------------------------- */
 
@@ -332,10 +333,10 @@ export function GymCatalogView({ snapshot }: GymCatalogViewProps) {
               }}
             />
 
-            <select
+            <Selector
               value={patron ?? ""}
               onChange={(e) => setPatron(e.target.value === "" ? null : e.target.value)}
-              className="h-7 rounded-md border bg-background px-2 text-xs pointer-coarse:h-11 pointer-coarse:text-base"
+              tamano="pequeno"
               aria-label="Filtrar por patrón"
             >
               <option value="">Patrón: todos</option>
@@ -344,7 +345,7 @@ export function GymCatalogView({ snapshot }: GymCatalogViewProps) {
                   {STRENGTH_PATTERN_LABELS[p as StrengthPattern] ?? p}
                 </option>
               ))}
-            </select>
+            </Selector>
 
             <FiltroChip
               active={soloSinFoto}

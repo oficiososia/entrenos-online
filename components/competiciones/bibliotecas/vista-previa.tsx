@@ -11,6 +11,7 @@ import * as React from "react";
 import type { Biblioteca } from "@/lib/preparacion-carrera/bibliotecas/biblioteca";
 
 import { MUESTRAS_DE_CARRERA, vistaPrevia } from "./modelo-del-editor";
+import { Selector } from "@/components/ui/selector";
 
 const th = "px-2 py-1.5 text-left font-medium whitespace-nowrap";
 const td = "px-2 py-1.5 align-top";
@@ -28,13 +29,13 @@ export function VistaPrevia({ biblioteca }: { biblioteca: Biblioteca | null }) {
         </h2>
         <label className="flex items-center gap-2 text-sm">
           <span className="text-muted-foreground">Carrera</span>
-          <select className="foco min-h-11 rounded-lg border border-border bg-background px-2 text-sm" value={clave} onChange={(e) => setClave(e.target.value)}>
+          <Selector value={clave} onChange={(e) => setClave(e.target.value)}>
             {MUESTRAS_DE_CARRERA.map((m) => (
               <option key={m.clave} value={m.clave}>
                 {m.etiqueta}
               </option>
             ))}
-          </select>
+          </Selector>
         </label>
       </div>
       {!biblioteca ? (

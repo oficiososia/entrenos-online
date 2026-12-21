@@ -26,6 +26,7 @@ import { describirSinLeer, type FicheroDeTp } from "@/lib/importacion-tp/leer-fi
 import { cn } from "@/lib/utils";
 import { Cartel, Etiqueta, Paso } from "./bloques";
 import { plural, rangoCorto } from "./formato";
+import { Selector } from "@/components/ui/selector";
 
 export interface FicheroEnPantalla {
   id: string;
@@ -313,11 +314,11 @@ function FilaDeFichero({
             <label htmlFor={selectId} className="text-xs font-medium text-muted-foreground">
               Atleta de este fichero
             </label>
-            <select
+            <Selector
               id={selectId}
               value={asignacion.ref ?? ""}
               onChange={(e) => onElegir(f.id, e.target.value === "" ? null : e.target.value)}
-              className="h-11 w-full max-w-md rounded-lg border border-input bg-background px-3 text-base md:text-sm"
+              envoltorio="w-full max-w-md"
             >
               <option value="">Elige un atleta…</option>
               {opciones.sugeridos.length > 0 ? (
@@ -338,7 +339,7 @@ function FilaDeFichero({
                   </option>
                 ))}
               </optgroup>
-            </select>
+            </Selector>
             <p className="text-xs text-muted-foreground" data-testid="porque-del-emparejado">
               {porQueDelEmparejado(f, lista)}
             </p>

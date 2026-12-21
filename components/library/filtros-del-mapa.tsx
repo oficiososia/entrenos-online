@@ -22,6 +22,7 @@ import {
   SheetTitle,
   SheetTrigger,
 } from "@/components/ui/sheet";
+import { Selector } from "@/components/ui/selector";
 
 const CHIP =
   "inline-flex min-h-11 items-center justify-center gap-1.5 rounded-[10px] px-3 text-[15px] tabular-nums transition-[color,background-color,scale] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring";
@@ -110,8 +111,9 @@ export function FiltrosDelMapa({ filtro }: { filtro: FiltroDelMapa }) {
               <h2 className="px-1 text-[13px] text-muted-foreground uppercase">Objetivo</h2>
               <label className="flex min-h-11 items-center justify-between gap-3 rounded-xl bg-card px-4 text-base text-foreground shadow-tarjeta">
                 <span>Objetivo</span>
-                <select
-                  className="h-11 min-w-0 rounded-md bg-transparent text-right text-base text-acento"
+                <Selector
+                  envoltorio="min-w-0"
+                  className="bg-transparent text-right text-base text-acento shadow-none hover:bg-transparent dark:bg-transparent dark:hover:bg-transparent"
                   value={filtro.objetivo ?? ""}
                   onChange={(e) => ir({ objetivo: e.target.value || null })}
                 >
@@ -121,7 +123,7 @@ export function FiltrosDelMapa({ filtro }: { filtro: FiltroDelMapa }) {
                       {o.name}
                     </option>
                   ))}
-                </select>
+                </Selector>
               </label>
             </section>
             <section className="flex flex-col gap-2">

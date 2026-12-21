@@ -42,6 +42,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { PlanTuningToolbar } from "@/components/periodization/plan-tuning-toolbar";
 import { toastConDeshacer } from "./toast-con-deshacer";
+import { Selector } from "@/components/ui/selector";
 
 /* ---------- Desfase foto ↔ calendario (PROPONE, no pisa) ---------- */
 
@@ -253,7 +254,7 @@ export function FotoFillToolbar({ periodizationId }: { periodizationId: string }
       {semanasElegibles.length > 1 ? (
         <label className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
           desde
-          <select
+          <Selector
             value={desde}
             onChange={(e) => {
               desdeElegido.current = true;
@@ -261,7 +262,7 @@ export function FotoFillToolbar({ periodizationId }: { periodizationId: string }
             }}
             disabled={isPending}
             aria-label="Rellenar desde la semana"
-            className="h-8 rounded-md border border-input bg-transparent px-2 text-xs text-foreground pointer-coarse:h-11 pointer-coarse:text-base"
+            tamano="pequeno"
           >
             <option value="">todo el plan</option>
             {semanasElegibles.map((s) => (
@@ -269,7 +270,7 @@ export function FotoFillToolbar({ periodizationId }: { periodizationId: string }
                 {`la semana ${s.numero} · ${formatShortDate(s.weekStart)}${s.delEntrenador ? " (tuya)" : ""}`}
               </option>
             ))}
-          </select>
+          </Selector>
         </label>
       ) : null}
       <Button

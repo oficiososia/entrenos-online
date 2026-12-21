@@ -42,6 +42,7 @@ import {
 } from "@/lib/periodization/doctrina-gimnasio";
 import type { PlanPhase } from "@/lib/periodization/discipline-volume";
 import type { Contado, GymAtletas } from "@/app/(app)/library/gym-catalog-actions";
+import { Selector } from "@/components/ui/selector";
 
 const FASE_PLAN_LABEL: Record<PlanPhase, string> = {
   base: "Base",
@@ -252,17 +253,17 @@ export function GymSessionPreview({
             <label className="flex items-center justify-between gap-2 text-xs">
               <span className="text-muted-foreground">Por la fase del plan</span>
               <span className="flex items-center gap-2">
-                <select
+                <Selector
                   value={fasePlan}
                   onChange={(e) => setFasePlan(e.target.value as PlanPhase)}
-                  className="pointer-coarse:min-h-11 h-7 rounded-md border bg-background px-2 text-xs"
+                  tamano="pequeno"
                 >
                   {(Object.keys(FASE_PLAN_LABEL) as PlanPhase[]).map((f) => (
                     <option key={f} value={f}>
                       {FASE_PLAN_LABEL[f]}
                     </option>
                   ))}
-                </select>
+                </Selector>
                 <span className="w-6 text-right text-sm font-medium tabular-nums">{porFase}</span>
               </span>
             </label>

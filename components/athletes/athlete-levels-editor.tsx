@@ -88,58 +88,62 @@ export function AthleteLevelSelect({
       ? sugerencia
       : null;
 
+  const pista =
+    sugerido?.entre != null
+      ? `entre N${sugerido.entre[0]} y N${sugerido.entre[1]}`
+      : sugerido == null && sugerencia != null && "sinPeso" in sugerencia
+        ? "Sin peso"
+        : null;
+
+  // El nivel y su sugerencia en UNA línea; la pista, pequeña, debajo.
   return (
-    <div className="flex flex-wrap items-center gap-1.5">
-    <Select value={value} onValueChange={handleChange} disabled={isPending}>
-      <SelectTrigger
-        size="sm"
-        className="min-w-[104px]"
-        aria-label={`Nivel en ${disciplineName}`}
-      >
-        {/* Mismo gotcha ya arreglado en new-periodization-dialog.tsx y
-            duplicate-week-dialog.tsx (bugfixes/next16-baseui): sin children
-            explícitos, <SelectValue> cae a mostrar el `value` crudo
-            ("__clear__") en el estado CERRADO en vez del placeholder,
-            aunque el popup abierto pinte bien las opciones. */}
-        <SelectValue placeholder="Sin nivel">
-          {value === CLEAR_VALUE ? (
-            <span className="text-muted-foreground">Sin nivel</span>
-          ) : (
-            <LevelBadge n={Number(value)} size="sm" />
-          )}
-        </SelectValue>
-      </SelectTrigger>
-      <SelectContent>
-        <SelectItem value={CLEAR_VALUE}>
-          <span className="text-muted-foreground">Sin nivel</span>
-        </SelectItem>
-        {LEVEL_OPTIONS.map((n) => (
-          <SelectItem key={n} value={String(n)}>
-            <LevelBadge n={n} size="sm" />
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
-    {sugerido ? (
-      <>
-        <button
-          type="button"
-          disabled={isPending}
-          onClick={() => guardar(String(sugerido.n))}
-          aria-label={`Usar ${textoDeSugerencia(sugerido)} en ${disciplineName}`}
-          className="inline-flex h-8 items-center rounded-md border border-primary/40 bg-primary/10 px-2.5 text-xs font-medium text-primary transition-colors hover:bg-primary/20 disabled:opacity-50 pointer-coarse:min-h-11 pointer-coarse:min-w-11 pointer-coarse:px-3"
-        >
-          Usar N{sugerido.n}
-        </button>
-        {sugerido.entre ? (
-          <span className="text-[11px] text-muted-foreground">
-            entre N{sugerido.entre[0]} y N{sugerido.entre[1]}
-          </span>
+    <div className="flex flex-col gap-0.5">
+      <div className="flex items-center gap-1.5">
+        <Select value={value} onValueChange={handleChange} disabled={isPending}>
+          <SelectTrigger
+            size="sm"
+            className="w-[104px]"
+            aria-label={`Nivel en ${disciplineName}`}
+          >
+            {/* Mismo gotcha ya arreglado en new-periodization-dialog.tsx y
+                duplicate-week-dialog.tsx (bugfixes/next16-baseui): sin children
+                explícitos, <SelectValue> cae a mostrar el `value` crudo
+                ("__clear__") en el estado CERRADO en vez del placeholder,
+                aunque el popup abierto pinte bien las opciones. */}
+            <SelectValue placeholder="Sin nivel">
+              {value === CLEAR_VALUE ? (
+                <span className="text-muted-foreground">Sin nivel</span>
+              ) : (
+                <LevelBadge n={Number(value)} size="sm" />
+              )}
+            </SelectValue>
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value={CLEAR_VALUE}>
+              <span className="text-muted-foreground">Sin nivel</span>
+            </SelectItem>
+            {LEVEL_OPTIONS.map((n) => (
+              <SelectItem key={n} value={String(n)}>
+                <LevelBadge n={n} size="sm" />
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        {sugerido ? (
+          <button
+            type="button"
+            disabled={isPending}
+            onClick={() => guardar(String(sugerido.n))}
+            aria-label={`Usar ${textoDeSugerencia(sugerido)} en ${disciplineName}`}
+            className="touch-target inline-flex h-7 shrink-0 items-center rounded-full bg-primary/10 px-2.5 text-xs font-semibold text-primary transition-colors hover:bg-primary/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring active:scale-[0.97] disabled:opacity-50 motion-reduce:active:scale-100"
+          >
+            Usar N{sugerido.n}
+          </button>
         ) : null}
-      </>
-    ) : sugerencia != null && "sinPeso" in sugerencia ? (
-      <span className="text-[11px] text-muted-foreground">Sin peso</span>
-    ) : null}
+      </div>
+      {pista ? (
+        <span className="text-[11px] leading-none text-muted-foreground">{pista}</span>
+      ) : null}
     </div>
   );
 }

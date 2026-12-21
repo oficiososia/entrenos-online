@@ -76,6 +76,7 @@ import { NIVEL_DE_REFERENCIA, SCAFFOLD_LEVELS, SCAFFOLD_OBJECTIVES, SCAFFOLD_ZON
 import { TOPE_ESPINA } from "@/lib/library/tope-espina";
 import type { DisciplineCode } from "@/lib/workouts/parser";
 import { cn } from "@/lib/utils";
+import { Selector } from "@/components/ui/selector";
 
 const NOMBRE_DISCIPLINA: Record<DisciplineCode, string> = {
   natacion: "Natación",
@@ -86,9 +87,6 @@ const NOMBRE_DISCIPLINA: Record<DisciplineCode, string> = {
 /** El nivel de referencia (N10): el que se propone sin coordenada. */
 
 type Destino = number | "nuevo";
-
-const SELECT =
-  "h-11 rounded-[10px] border-0 bg-secondary px-3 text-[15px] text-foreground focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-70";
 
 export function VentanaDeEntreno({
   peticion,
@@ -816,18 +814,18 @@ function DondeVa({
         {!fija ? (
           <label className="flex flex-col gap-1 text-xs text-muted-foreground">
             Disciplina
-            <select className={SELECT} value={disciplina} onChange={(e) => onDisciplina(e.target.value as DisciplineCode)}>
+            <Selector value={disciplina} onChange={(e) => onDisciplina(e.target.value as DisciplineCode)}>
               {(Object.keys(NOMBRE_DISCIPLINA) as DisciplineCode[]).map((d) => (
                 <option key={d} value={d}>
                   {NOMBRE_DISCIPLINA[d]}
                 </option>
               ))}
-            </select>
+            </Selector>
           </label>
         ) : null}
         <label className="flex flex-col gap-1 text-xs text-muted-foreground">
           Zona
-          <select className={SELECT} value={zona ?? ""} disabled={fija} onChange={(e) => onZona(e.target.value)}>
+          <Selector value={zona ?? ""} disabled={fija} onChange={(e) => onZona(e.target.value)}>
             <option value="" disabled>
               Elige zona
             </option>
@@ -836,11 +834,11 @@ function DondeVa({
                 {z}
               </option>
             ))}
-          </select>
+          </Selector>
         </label>
         <label className="flex flex-col gap-1 text-xs text-muted-foreground">
           Objetivo
-          <select className={SELECT} value={objetivo ?? ""} disabled={fija} onChange={(e) => onObjetivo(e.target.value)}>
+          <Selector value={objetivo ?? ""} disabled={fija} onChange={(e) => onObjetivo(e.target.value)}>
             <option value="" disabled>
               Elige objetivo
             </option>
@@ -849,17 +847,17 @@ function DondeVa({
                 {o.name}
               </option>
             ))}
-          </select>
+          </Selector>
         </label>
         <label className="flex flex-col gap-1 text-xs text-muted-foreground">
           Nivel
-          <select className={SELECT} value={nivel} disabled={fija} onChange={(e) => onNivel(Number(e.target.value))}>
+          <Selector value={nivel} disabled={fija} onChange={(e) => onNivel(Number(e.target.value))}>
             {[...SCAFFOLD_LEVELS].reverse().map((n) => (
               <option key={n} value={n}>
                 N{n}
               </option>
             ))}
-          </select>
+          </Selector>
         </label>
       </div>
     </div>
@@ -974,8 +972,8 @@ function ElegirDestino({
         {candidato === null && peldanos.length > 0 ? (
           <label className="flex flex-col gap-1 text-xs text-muted-foreground sm:col-span-2">
             O sustituir uno que ya hay
-            <select
-              className={SELECT}
+            <Selector
+
               value={elegidoOtro ?? ""}
               onChange={(e) => onDestino(e.target.value ? Number(e.target.value) : "nuevo")}
             >
@@ -989,7 +987,7 @@ function ElegirDestino({
                     {p.en_uso ? " · en uso" : ""}
                   </option>
                 ))}
-            </select>
+            </Selector>
           </label>
         ) : null}
       </div>

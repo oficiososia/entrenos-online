@@ -80,6 +80,7 @@ import type { WarmupMeasureUnit } from "@/lib/library/warmup-doctrine";
 // Los fallos se pintan por la puerta única de `lib/errores`: el mensaje crudo
 // de Supabase, de la base o de la IA llega en inglés y el entrenador no lo lee.
 import { mensajeParaElCoach } from "@/lib/errores";
+import { Selector } from "@/components/ui/selector";
 
 /* -------------------------------------------------------------------------- */
 /* Tipos                                                                       */
@@ -479,7 +480,7 @@ export function ComponerCalentamiento({
                     hoy. Y `Técnica` —la palabra que él usó en el encargo—
                     existe, está etiquetada en su idioma y no se ha usado nunca:
                     aquí es donde se alcanza. */}
-                <select
+                <Selector
                   aria-label={`Papel de la parte ${i + 1}`}
                   value={p.papel ?? ""}
                   onChange={(e) =>
@@ -487,7 +488,7 @@ export function ComponerCalentamiento({
                       papel: (e.target.value || null) as SwimRole | null,
                     })
                   }
-                  className="pointer-coarse:min-h-11 h-7 rounded-md border border-border bg-background px-1.5 text-xs text-foreground foco"
+                  tamano="pequeno"
                 >
                   <option value="">Ponle papel</option>
                   {SWIM_ROLES.map((r) => (
@@ -495,7 +496,7 @@ export function ComponerCalentamiento({
                       {SWIM_ROLE_LABELS[r]}
                     </option>
                   ))}
-                </select>
+                </Selector>
 
                 <label className="touch-target ml-auto inline-flex items-center gap-1 text-xs text-muted-foreground">
                   <input

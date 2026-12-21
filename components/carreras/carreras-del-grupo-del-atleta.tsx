@@ -28,6 +28,7 @@ import {
   darDeBajaAction,
   quitarParticipacionAction,
 } from "@/app/(app)/competiciones/carreras/actions";
+import { Selector } from "@/components/ui/selector";
 
 type Resultado = { ok: boolean; error?: string };
 
@@ -238,12 +239,12 @@ export function ApuntarACarreraDelCalendario({
       <label htmlFor={id} className="text-xs font-medium text-foreground">
         Apuntarle a una de tu calendario
       </label>
-      <select
+      <Selector
         id={id}
         value={carreraId}
         onChange={(e) => setCarreraId(e.target.value)}
         disabled={pendiente}
-        className="h-8 min-w-0 max-w-full flex-1 rounded-md border border-border bg-background px-2 text-sm pointer-coarse:h-11"
+        envoltorio="min-w-0 max-w-full flex-1"
       >
         <option value="">Elige carrera…</option>
         {carreras.map((c) => (
@@ -251,7 +252,7 @@ export function ApuntarACarreraDelCalendario({
             {c.fecha} · {c.nombre}
           </option>
         ))}
-      </select>
+      </Selector>
       <div role="radiogroup" aria-label="Prioridad" className="flex items-center gap-1">
         {PRIORIDADES.map((p) => (
           <OptionButton

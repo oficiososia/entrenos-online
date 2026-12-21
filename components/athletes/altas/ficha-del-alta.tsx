@@ -43,6 +43,7 @@ import {
   DISCIPLINA_ETIQUETA,
   type DisciplinaAlta,
 } from "@/lib/altas/cuestionario";
+import { Selector } from "@/components/ui/selector";
 
 const NIVELES = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] as const;
 
@@ -266,7 +267,7 @@ export function FichaDelAlta({
                   className="flex flex-col gap-1 text-xs font-medium text-muted-foreground"
                 >
                   {DISCIPLINA_ETIQUETA[d]}
-                  <select
+                  <Selector
                     value={niveles[d] ?? ""}
                     onChange={(e) =>
                       setNiveles((n) => ({
@@ -274,7 +275,7 @@ export function FichaDelAlta({
                         [d]: e.target.value ? Number(e.target.value) : null,
                       }))
                     }
-                    className="h-11 rounded-lg border border-input bg-background px-3 text-base text-foreground md:text-sm"
+
                   >
                     <option value="">—</option>
                     {NIVELES.map((n) => (
@@ -282,7 +283,7 @@ export function FichaDelAlta({
                         N{n}
                       </option>
                     ))}
-                  </select>
+                  </Selector>
                 </label>
               ))}
             </div>

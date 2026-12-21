@@ -31,6 +31,7 @@ import { citationVigenciaLabel } from "@/lib/knowledge/citation";
 // Los fallos se pintan por la puerta única de `lib/errores`: el mensaje crudo
 // de Supabase, de la base o de la IA llega en inglés y el entrenador no lo lee.
 import { mensajeParaElCoach } from "@/lib/errores";
+import { Selector } from "@/components/ui/selector";
 
 interface KnowledgeClientProps {
   initialDocuments: DocumentWithChunkCount[];
@@ -243,11 +244,11 @@ export function KnowledgeClient({ initialDocuments, methodologyOptions = [] }: K
 
           {/* Scope filters: methodology + sport */}
           <div className="flex flex-wrap items-center gap-2">
-            <select
+            <Selector
               aria-label="Filtrar por metodología"
               value={methodologyFilter}
               onChange={(e) => setMethodologyFilter(e.target.value)}
-              className="h-9 rounded-md border border-input bg-background px-2 text-sm text-foreground pointer-coarse:h-11 pointer-coarse:text-base"
+
             >
               <option value="all">Toda metodología</option>
               <option value="transversal">Transversal (sin metodología)</option>
@@ -256,12 +257,12 @@ export function KnowledgeClient({ initialDocuments, methodologyOptions = [] }: K
                   {m.name}
                 </option>
               ))}
-            </select>
-            <select
+            </Selector>
+            <Selector
               aria-label="Filtrar por deporte"
               value={sportFilter}
               onChange={(e) => setSportFilter(e.target.value)}
-              className="h-9 rounded-md border border-input bg-background px-2 text-sm text-foreground pointer-coarse:h-11 pointer-coarse:text-base"
+
             >
               <option value="all">Todo deporte</option>
               <option value="transversal">Transversal (sin deporte)</option>
@@ -270,7 +271,7 @@ export function KnowledgeClient({ initialDocuments, methodologyOptions = [] }: K
                   {label}
                 </option>
               ))}
-            </select>
+            </Selector>
           </div>
         </div>
 

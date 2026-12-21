@@ -31,6 +31,7 @@ import { DIAS_POR_DEFECTO, type InvitacionDeLaBandeja, type TipoDeInvitacion } f
 import { fechaCorta } from "@/lib/altas/campos-del-alta";
 import { altaDisponible } from "@/lib/altas/cuestionario";
 import { cn } from "@/lib/utils";
+import { Selector } from "@/components/ui/selector";
 
 interface Opcion {
   id: string;
@@ -45,8 +46,6 @@ const TIPOS: ReadonlyArray<{ tipo: TipoDeInvitacion; etiqueta: string }> = [
 const DIAS_DE_GRUPO = [3, 7, 30] as const;
 
 const sinSuscripcion = () => () => undefined;
-const SELECT = "h-11 rounded-lg border border-input bg-background px-3 text-base text-foreground md:text-sm";
-
 async function copiar(texto: string) {
   try {
     await navigator.clipboard.writeText(texto);
@@ -222,26 +221,26 @@ export function InvitarAtleta({
           {tipo !== "completar" ? (
             <label className="flex flex-col gap-1 text-xs font-medium text-muted-foreground">
               Grupo
-              <select value={grupoId} onChange={(e) => setGrupoId(e.target.value)} className={SELECT}>
+              <Selector value={grupoId} onChange={(e) => setGrupoId(e.target.value)}>
                 <option value="">{tipo === "grupo" ? "Elige el grupo" : "Sin grupo"}</option>
                 {grupos.map((g) => (
                   <option key={g.id} value={g.id}>
                     {g.nombre}
                   </option>
                 ))}
-              </select>
+              </Selector>
             </label>
           ) : (
             <label className="flex flex-col gap-1 text-xs font-medium text-muted-foreground">
               Atleta
-              <select value={athleteId} onChange={(e) => setAthleteId(e.target.value)} className={SELECT}>
+              <Selector value={athleteId} onChange={(e) => setAthleteId(e.target.value)}>
                 <option value="">Elige el atleta</option>
                 {atletas.map((a) => (
                   <option key={a.id} value={a.id}>
                     {a.nombre}
                   </option>
                 ))}
-              </select>
+              </Selector>
             </label>
           )}
 
