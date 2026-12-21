@@ -15,7 +15,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { MoreHorizontal, Pencil, Plus, Trash2, Loader2 } from "lucide-react";
+import { ListFilter, MoreHorizontal, Pencil, Plus, Trash2, Loader2, X } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -91,8 +91,8 @@ export function GruposSeccion({
   }
 
   return (
-    <section aria-labelledby="grupos-titulo" className="flex flex-col gap-2.5">
-      <div className="flex flex-wrap items-end justify-between gap-2">
+    <section aria-labelledby="grupos-titulo" className="flex flex-col gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 id="grupos-titulo" className="text-sm font-semibold text-foreground">
           Grupos
         </h2>
@@ -122,7 +122,7 @@ export function GruposSeccion({
           </p>
         </div>
       ) : (
-        <ul className="divide-y divide-border overflow-hidden rounded-[10px] border border-border bg-card">
+        <ul className="divide-y divide-border overflow-hidden rounded-xl bg-card shadow-tarjeta">
           <li>
             <Link
               href={hrefFiltro(null)}
@@ -180,7 +180,31 @@ export function GruposSeccion({
                         </span>
                       ) : null}
                     </Link>
-                    <DropdownMenu>
+                  </div>
+                  {/* Filtrar la lista: pastilla pequeña ANTES del ⋯ (que queda al
+                      final de la fila), para que no compitan por el mismo sitio. */}
+                  <Link
+                    href={hrefFiltro(activo ? null : g.id)}
+                    aria-current={activo ? "true" : undefined}
+                    aria-label={activo ? `Filtrando por ${g.nombre}: quitar el filtro` : `Filtrar la lista por ${g.nombre}`}
+                    className={cn(
+                      "relative z-10 inline-flex h-7 shrink-0 items-center gap-1 rounded-full px-2.5 text-xs font-medium transition-colors foco pointer-coarse:h-11 pointer-coarse:px-3",
+                      activo
+                        ? "bg-primary text-primary-foreground hover:bg-primary/90"
+                        : "bg-secondary text-muted-foreground hover:bg-muted hover:text-foreground",
+                    )}
+                  >
+                    <ListFilter aria-hidden="true" className="size-3.5" />
+                    {activo ? (
+                      <>
+                        Filtrando
+                        <X aria-hidden="true" className="size-3.5" />
+                      </>
+                    ) : (
+                      "Filtrar"
+                    )}
+                  </Link>
+                  <DropdownMenu>
                       <DropdownMenuTrigger
                         render={
                           <Button
@@ -205,17 +229,6 @@ export function GruposSeccion({
                         </DropdownMenuItem>
                       </DropdownMenuContent>
                     </DropdownMenu>
-                  </div>
-                  <Link
-                    href={hrefFiltro(activo ? null : g.id)}
-                    aria-current={activo ? "true" : undefined}
-                    className={cn(
-                      "relative z-10 inline-flex min-h-8 shrink-0 items-center rounded-md px-2 text-xs font-medium underline-offset-4 outline-none transition-colors hover:underline foco pointer-coarse:min-h-11 pointer-coarse:px-3",
-                      activo ? "text-foreground" : "text-muted-foreground hover:text-foreground",
-                    )}
-                  >
-                    {activo ? "Viendo sus atletas · quitar el filtro" : "Ver sus atletas en la lista"}
-                  </Link>
                 </div>
               </li>
             );

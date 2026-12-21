@@ -1,5 +1,6 @@
 "use client";
 
+import { useAltoHastaElFinal } from "@/components/ui/use-alto-hasta-el-final";
 import * as React from "react";
 import Link from "next/link";
 import {
@@ -382,29 +383,6 @@ const COLUMNA_FIJA =
 /** Lo que queda debajo de la tabla hasta el borde de la ventana: la nota de
  *  procedencia del PMC y el relleno de la tarjeta y de la página. */
 const RESERVA_BAJO_LA_TABLA = 76;
-/** Por debajo de esto la tabla no encoge: mejor que desplace la página. */
-const ALTO_MINIMO_DE_LA_TABLA = 300;
-
-/** Alto máximo para que la caja termine en el borde inferior de la ventana. */
-function useAltoHastaElFinal(ref: React.RefObject<HTMLElement | null>): number | undefined {
-  const [alto, setAlto] = React.useState<number | undefined>(undefined);
-  React.useLayoutEffect(() => {
-    const medir = () => {
-      const el = ref.current;
-      if (!el || el.offsetParent === null) return; // oculta (móvil): nada que medir
-      const arriba = el.getBoundingClientRect().top + window.scrollY;
-      const siguiente = Math.max(
-        ALTO_MINIMO_DE_LA_TABLA,
-        Math.round(window.innerHeight - arriba - RESERVA_BAJO_LA_TABLA),
-      );
-      setAlto((prev) => (prev === siguiente ? prev : siguiente));
-    };
-    medir();
-    window.addEventListener("resize", medir);
-    return () => window.removeEventListener("resize", medir);
-  }, [ref]);
-  return alto;
-}
 
 /** Valor por el que se ordena una fila: los campos vienen de la fila; los
  *  no-leídos, del mapa lateral (ausente = 0, nunca `null`). */
@@ -493,7 +471,7 @@ export function AthleteRosterTable({
   }
 
   const cajaDeLaTabla = React.useRef<HTMLDivElement>(null);
-  const altoMaximo = useAltoHastaElFinal(cajaDeLaTabla);
+  const altoMaximo = useAltoHastaElFinal(cajaDeLaTabla, RESERVA_BAJO_LA_TABLA);
 
   const filtered = applyFilter(rows, filterCondition, unreadByAthlete);
   const sorted = sortRows(filtered, sort, unreadByAthlete);

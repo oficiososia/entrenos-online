@@ -48,6 +48,7 @@ import { EmptySearch } from "@/components/empty-states/empty-search";
 import { GrupoChip } from "@/components/grupos/grupo-chip";
 import { MoverAGrupoBarra } from "@/components/grupos/mover-a-grupo-barra";
 import { cn } from "@/lib/utils";
+import { useAltoHastaElFinal } from "@/components/ui/use-alto-hasta-el-final";
 import { formatNumber } from "@/lib/format";
 import {
   deleteAthlete,
@@ -108,6 +109,9 @@ export function AthletesTable({
     null,
   );
   const [isPending, startTransition] = React.useTransition();
+  const cajaDeLaTabla = React.useRef<HTMLDivElement>(null);
+  // Debajo de la tabla solo queda el relleno de la página.
+  const altoMaximo = useAltoHastaElFinal(cajaDeLaTabla, 24);
 
   const navigateTo = React.useCallback(
     (id: string) => {
@@ -208,7 +212,9 @@ export function AthletesTable({
 
   function renderLevels(row: AthleteRowVM) {
     return (
-      <div className="flex flex-wrap items-center gap-1.5">
+      // Las tres disciplinas en UNA línea (pulido 21-dic-2026): todas las
+      // filas miden lo mismo.
+      <div className="flex flex-nowrap items-center gap-2">
         {DISCIPLINE_ORDER.map((code) => {
           const n = row.levels[code];
           return (
@@ -330,10 +336,16 @@ export function AthletesTable({
       </ul>
 
       {/* Desktop (md+): tabla completa. */}
-      <div className="hidden overflow-hidden rounded-[10px] border border-border bg-card md:block">
-        <Table>
-          <TableHeader>
-            <TableRow>
+      {/* La tabla desplaza DENTRO de sí, con la cabecera fija, como «Mis
+          atletas» de Inicio: termina en el borde de la ventana. */}
+      <div ref={cajaDeLaTabla} className="hidden overflow-hidden rounded-xl bg-card shadow-tarjeta md:block">
+        <Table
+          claseContenedor="overflow-y-auto overscroll-contain"
+          estiloContenedor={altoMaximo ? { maxHeight: altoMaximo } : undefined}
+          className="[&_td]:py-1.5 [&_th]:sticky [&_th]:top-0 [&_th]:z-20 [&_th]:bg-card [&_th]:shadow-[inset_0_-1px_0_var(--border)]"
+        >
+          <TableHeader className="[&_tr]:border-b-0">
+            <TableRow className="hover:bg-transparent">
               {grupos ? (
                 <TableHead className="w-[36px] pointer-coarse:pl-4">
                   <Checkbox

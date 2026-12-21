@@ -10,6 +10,8 @@ import { Label } from "@/components/ui/label";
 import { TestAthletesToggle } from "@/components/athletes/test-athletes-toggle";
 
 interface AthletesFiltersProps {
+  /** Lo que abre la barra, en la misma línea (el conmutador Lista · Temporada). */
+  inicio?: React.ReactNode;
   initialQ: string;
   initialOnlyActive: boolean;
   /** Valor actual de `?testAthletes=1`. */
@@ -19,6 +21,7 @@ interface AthletesFiltersProps {
 }
 
 export function AthletesFilters({
+  inicio = null,
   initialQ,
   initialOnlyActive,
   includeTest,
@@ -72,7 +75,8 @@ export function AthletesFilters({
   }
 
   return (
-    <div className="flex flex-wrap items-center gap-3">
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+      {inicio}
       <div className="relative w-full sm:w-72">
         <Search
           aria-hidden="true"

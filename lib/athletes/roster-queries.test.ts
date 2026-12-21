@@ -275,7 +275,7 @@ describe("fetchTestAthleteIds", () => {
     const supabase = makeFakeSupabase({
       athletes: [{ data: [{ id: "t1" }, { id: "t2" }], error: null }],
     });
-    const ids = await fetchTestAthleteIds(supabase, "coach-1");
+    const ids = await fetchTestAthleteIds(supabase);
     expect([...ids].sort()).toEqual(["t1", "t2"]);
     expect(supabase.__eqCalls("athletes")).toContainEqual({
       column: "is_test",
@@ -283,11 +283,20 @@ describe("fetchTestAthleteIds", () => {
     });
   });
 
+  it("NO filtra por coach_id: con clubes la RLS deja ver atletas de prueba de otro entrenador", async () => {
+    const supabase = makeFakeSupabase({
+      athletes: [{ data: [{ id: "t-del-club" }], error: null }],
+    });
+    const ids = await fetchTestAthleteIds(supabase);
+    expect([...ids]).toEqual(["t-del-club"]);
+    expect(supabase.__eqCalls("athletes").map((c) => c.column)).not.toContain("coach_id");
+  });
+
   it("NO filtra por is_active: un atleta de prueba inactivo sigue teniendo planes", async () => {
     const supabase = makeFakeSupabase({
       athletes: [{ data: [{ id: "t1" }], error: null }],
     });
-    await fetchTestAthleteIds(supabase, "coach-1");
+    await fetchTestAthleteIds(supabase);
     expect(supabase.__eqCalls("athletes").map((c) => c.column)).not.toContain(
       "is_active",
     );
@@ -298,7 +307,7 @@ describe("fetchTestAthleteIds", () => {
       athletes: [{ data: null, error: MISSING_COLUMN_ERROR }],
     });
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
-    const ids = await fetchTestAthleteIds(supabase, "coach-1");
+    const ids = await fetchTestAthleteIds(supabase);
     expect(ids.size).toBe(0);
     expect(errorSpy).not.toHaveBeenCalled();
     errorSpy.mockRestore();

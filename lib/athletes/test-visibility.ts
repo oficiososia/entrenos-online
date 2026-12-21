@@ -69,6 +69,25 @@ export function hideTestAthletes<T>(
 }
 
 /**
+ * Los grupos que son SOLO de prueba: tienen atletas y todos son `is_test`
+ * («Grupo de prueba» de la batería). Con el interruptor apagado se ocultan
+ * como sus atletas; un grupo vacío o con algún atleta real se queda.
+ *
+ * @param grupoDe  athleteId → group_id de cada pertenencia.
+ */
+export function gruposSoloDePrueba(
+  grupoDe: Readonly<Record<string, string>>,
+  testAthleteIds: ReadonlySet<string>,
+): Set<string> {
+  const conReales = new Set<string>();
+  const conPrueba = new Set<string>();
+  for (const [athleteId, groupId] of Object.entries(grupoDe)) {
+    (testAthleteIds.has(athleteId) ? conPrueba : conReales).add(groupId);
+  }
+  return new Set([...conPrueba].filter((g) => !conReales.has(g)));
+}
+
+/**
  * True si un error de PostgREST/Postgres significa que una columna referenciada
  * no existe (todavía) — SQLSTATE 42703 `undefined_column`, que PostgREST
  * propaga tal cual.

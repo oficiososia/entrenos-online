@@ -7,6 +7,7 @@
 import { describe, it, expect } from "vitest";
 
 import {
+  gruposSoloDePrueba,
   TEST_ATHLETES_PARAM,
   hideTestAthletes,
   isMissingColumnError,
@@ -81,5 +82,17 @@ describe("isMissingColumnError", () => {
     expect(isMissingColumnError(null)).toBe(false);
     expect(isMissingColumnError(undefined)).toBe(false);
     expect(isMissingColumnError({ code: "500", message: "boom" })).toBe(false);
+  });
+});
+
+describe("gruposSoloDePrueba", () => {
+  it("oculta el grupo cuyos atletas son todos de prueba y deja los mixtos y los reales", () => {
+    const grupoDe = { t1: "g-prueba", t2: "g-prueba", r1: "g-real", t3: "g-mixto", r2: "g-mixto" };
+    const prueba = new Set(["t1", "t2", "t3"]);
+    expect([...gruposSoloDePrueba(grupoDe, prueba)]).toEqual(["g-prueba"]);
+  });
+
+  it("sin atletas de prueba no oculta nada", () => {
+    expect(gruposSoloDePrueba({ r1: "g" }, new Set()).size).toBe(0);
   });
 });

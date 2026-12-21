@@ -1,7 +1,7 @@
 import { CabeceraDeMarca, IslaDeAcciones } from "@/components/layout/cabecera-de-marca";
 import * as React from "react";
 import Link from "next/link";
-import { Flag, Upload } from "lucide-react";
+import { ChevronRight, Flag, Upload } from "lucide-react";
 
 import { leerBandeja } from "@/lib/altas/bandeja-queries";
 import { athleteAppUrl } from "@/lib/intervals/oauth";
@@ -26,6 +26,7 @@ import { CuentaDeAtletas } from "@/components/athletes/cuenta-de-atletas";
 import { Button } from "@/components/ui/button";
 import { AthletesEmptyTrigger } from "@/components/athletes/athletes-empty-trigger";
 import { leerIncluirAtletasDePrueba } from "@/lib/athletes/test-visibility-server";
+import { gruposSoloDePrueba } from "@/lib/athletes/test-visibility";
 import { parseVistaDeAtletas } from "@/lib/athletes/vista-de-atletas";
 import { fetchTestAthleteIdsResult } from "@/lib/athletes/roster-queries";
 import { leerEquipo } from "@/lib/periodization/equipo/equipo-queries";
@@ -76,14 +77,17 @@ export default async function AthletesPage({
   const verificarRaw = Array.isArray(raw.verificar) ? raw.verificar[0] : raw.verificar;
   const verificar = verificarRaw && /^[0-9a-f-]{36}$/i.test(verificarRaw) ? verificarRaw : null;
 
-  const [{ rows, totalActive, totalAll, totalTest }, gruposRes, equipo, altas, roster] = await Promise.all([
+  // Cuáles son de prueba (RLS: también los del club): para la temporada del
+  // equipo y para ocultar los grupos que solo tienen atletas de prueba.
+  const pruebaP = createClient().then((supabase) => fetchTestAthleteIdsResult(supabase));
+  const [{ rows, totalActive, totalAll, totalTest }, gruposLeidos, equipo, altas, roster, prueba] = await Promise.all([
     fetchAthletesList(filters),
     createClient().then((supabase) => fetchGruposDelEntrenador(supabase)),
     // La temporada del equipo (una fila por atleta, una columna por semana) solo
     // se lee si se pide: la lista no paga el cálculo del mapa de cada atleta.
     vista === "temporada"
       ? createClient().then(async (supabase) => {
-          const prueba = await fetchTestAthleteIdsResult(supabase, user.id);
+          const prueba = await pruebaP;
           return leerEquipo(supabase, {
             incluirDePrueba: filters.includeTest,
             // Sin saber cuáles son de prueba, no se oculta nada (y se avisa).
@@ -97,7 +101,22 @@ export default async function AthletesPage({
     createClient().then((supabase) =>
       supabase.from("athletes").select("id, first_name, last_name").eq("is_active", true).order("first_name"),
     ),
+    pruebaP,
   ]);
+
+  // Con el interruptor apagado, «Grupo de prueba» (todos sus atletas de
+  // prueba) se oculta como sus atletas, en la lista y en la temporada.
+  const gruposRes =
+    gruposLeidos.estado === "activo" && !filters.includeTest && !prueba.readError
+      ? (() => {
+          const grupoDeTodos: Record<string, string> = {};
+          for (const [athleteId, p] of Object.entries(gruposLeidos.pertenencias)) grupoDeTodos[athleteId] = p.group_id;
+          const ocultos = gruposSoloDePrueba(grupoDeTodos, prueba.ids);
+          return ocultos.size === 0
+            ? gruposLeidos
+            : { ...gruposLeidos, grupos: gruposLeidos.grupos.filter((g) => !ocultos.has(g.id)) };
+        })()
+      : gruposLeidos;
 
   // Grupos: la sección siempre a la vista; la tabla los usa solo si están
   // activos (sin la migración, la lista es la de siempre).
@@ -185,7 +204,7 @@ export default async function AthletesPage({
       : null;
 
   return (
-    <div className="mx-auto flex w-full max-w-screen-2xl flex-col gap-6 px-6 py-6">
+    <div className="mx-auto flex w-full max-w-screen-2xl flex-col gap-4 px-4 py-4 sm:px-6">
       {/* La cabecera de marca (barrido de estilo, 21-dic-2026): título en
           Barlow y las cuatro acciones de siempre en su isla blanca. */}
       <CabeceraDeMarca
@@ -227,7 +246,6 @@ export default async function AthletesPage({
         />
       )}
 
-      {hayAtletas ? <VistaDeAtletasConmutador actual={vista} raw={raw} /> : null}
 
       {esTemporada ? (
         <>
@@ -244,39 +262,51 @@ export default async function AthletesPage({
               queFallo={[...equipo.lecturasCaidas, ...(temporadaDelEquipo?.lecturasCaidas ?? [])]}
             />
           ) : null}
-          <TestAthletesToggle id="athletes-show-test" includeTest={filters.includeTest} testAthleteCount={totalTest} />
           {equipo.filas.length > 0 && temporadaDelEquipo ? (
+            <TemporadaDelEquipo
+              filas={temporadaDelEquipo.filas}
+              ventana={temporadaDelEquipo.ventana}
+              hoy={equipo.hoy}
+              inicio={
+                <>
+                  <VistaDeAtletasConmutador actual={vista} raw={raw} />
+                  <TestAthletesToggle id="athletes-show-test" includeTest={filters.includeTest} testAthleteCount={totalTest} />
+                </>
+              }
+              acciones={
+                <Link
+                  href="/temporada/nueva"
+                  className="inline-flex min-h-11 items-center rounded-lg bg-foreground px-3 text-sm font-medium text-background transition-opacity hover:opacity-90 foco"
+                >
+                  Nueva temporada
+                </Link>
+              }
+              pie={
+                <details className="group border-t border-border">
+                  <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 px-4 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground foco [&::-webkit-details-marker]:hidden">
+                    <ChevronRight aria-hidden="true" className="size-4 transition-transform group-open:rotate-90" />
+                    Semana a semana
+                  </summary>
+                  <div className="border-t border-border p-2">
+                    <TablaDelEquipo filas={equipo.filas} hoy={equipo.hoy} />
+                  </div>
+                </details>
+              }
+            />
+          ) : (
             <>
-              <TemporadaDelEquipo
-                filas={temporadaDelEquipo.filas}
-                ventana={temporadaDelEquipo.ventana}
-                hoy={equipo.hoy}
-                acciones={
-                  <Link
-                    href="/temporada/nueva"
-                    className="inline-flex min-h-11 items-center rounded-lg bg-foreground px-3 font-medium text-background foco"
-                  >
-                    Nueva temporada
-                  </Link>
-                }
-              />
-              <details className="group rounded-xl border border-border bg-card">
-                <summary className="flex min-h-11 cursor-pointer items-center px-4 text-sm font-medium">Semana a semana</summary>
-                <div className="border-t border-border p-2">
-                  <TablaDelEquipo filas={equipo.filas} hoy={equipo.hoy} />
-                </div>
-              </details>
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                <VistaDeAtletasConmutador actual={vista} raw={raw} />
+                <TestAthletesToggle id="athletes-show-test" includeTest={filters.includeTest} testAthleteCount={totalTest} />
+              </div>
+              {equipo.lecturasCaidas.length > 0 ? null : (
+                <p className="text-sm text-muted-foreground">
+                  {equipo.ocultosDePrueba > 0 ? "Solo atletas de prueba (ocultos)" : "Sin atletas activos"}
+                </p>
+              )}
             </>
-          ) : equipo.lecturasCaidas.length > 0 ? null : (
-            <p className="text-sm text-muted-foreground">
-              {equipo.ocultosDePrueba > 0 ? "Solo atletas de prueba (ocultos)" : "Sin atletas activos"}
-            </p>
           )}
         </>
-      ) : null}
-
-      {hayAtletas && !esTemporada ? (
-        <GruposSeccion datos={datosGrupos} filtro={filtroGrupo} />
       ) : null}
 
       {/* `totalAll === 0` con atletas de prueba ocultos NO es una lista vacía
@@ -286,12 +316,17 @@ export default async function AthletesPage({
         <AthletesEmptyTrigger />
       ) : (
         <AthletesFilters
+          inicio={hayAtletas ? <VistaDeAtletasConmutador actual={vista} raw={raw} /> : null}
           initialQ={filters.q}
           initialOnlyActive={filters.onlyActive}
           includeTest={filters.includeTest}
           testAthleteCount={totalTest}
         />
       )}
+
+      {hayAtletas && !esTemporada ? (
+        <GruposSeccion datos={datosGrupos} filtro={filtroGrupo} />
+      ) : null}
 
       {esTemporada ? null : totalAll > 0 ? (
         <AthletesTable

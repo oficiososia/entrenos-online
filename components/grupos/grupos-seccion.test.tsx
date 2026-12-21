@@ -56,7 +56,7 @@ describe("tarjeta de grupo", () => {
 
   it("el filtro es una acción visible y hermana, no anidada", () => {
     const { container } = pintar(null);
-    const filtrar = screen.getByRole("link", { name: "Ver sus atletas en la lista" });
+    const filtrar = screen.getByRole("link", { name: "Filtrar la lista por Adarraga" });
     expect(filtrar.getAttribute("href")).toBe("/athletes?grupo=g-adarraga");
     expect(filtrar.getAttribute("aria-current")).toBeNull();
     // Ningún enlace dentro de otro enlace.
@@ -67,7 +67,7 @@ describe("tarjeta de grupo", () => {
 
   it("filtrado por ?grupo= se ve marcado y el mismo botón quita el filtro", () => {
     pintar("g-adarraga");
-    const filtrar = screen.getByRole("link", { name: "Viendo sus atletas · quitar el filtro" });
+    const filtrar = screen.getByRole("link", { name: "Filtrando por Adarraga: quitar el filtro" });
     expect(filtrar.getAttribute("aria-current")).toBe("true");
     expect(filtrar.getAttribute("href")).toBe("/athletes");
     const todos = screen.getByRole("link", { name: /Todos los atletas/ });

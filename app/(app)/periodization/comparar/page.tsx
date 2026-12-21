@@ -50,7 +50,7 @@ export default async function PeriodizationComparePage({
 
   const [planes, testAthleteIds] = await Promise.all([
     fetchPeriodizationsByCoach(),
-    fetchTestAthleteIds(supabase, user.id),
+    fetchTestAthleteIds(supabase),
   ]);
   const allPeriodizations = planes.rows;
 

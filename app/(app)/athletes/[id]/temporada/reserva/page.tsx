@@ -127,7 +127,7 @@ export default async function ReservaDelPlanPage({
     on("objetivos_bloques") ? fetchDayPreferences(plan.id) : Promise.resolve([]),
     on("avisos_por_semana") ? getMicrocycleSuggestions(plan.id) : Promise.resolve([]),
     on("clonar_plan") || on("plantillas") ? fetchCoachAthletes() : Promise.resolve(null),
-    on("clonar_plan") || on("plantillas") ? fetchTestAthleteIds(supabase, user.id) : Promise.resolve(new Set<string>()),
+    on("clonar_plan") || on("plantillas") ? fetchTestAthleteIds(supabase) : Promise.resolve(new Set<string>()),
     on("plantillas") ? listMyPlanTemplates() : Promise.resolve(null),
     on("plantillas") ? planTemplatesFeatureAvailable() : Promise.resolve(false),
     on("plantillas") ? fetchCoachAGoalEvents(supabase) : Promise.resolve(null),

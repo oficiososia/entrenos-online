@@ -36,7 +36,7 @@ export default async function NuevaTemporadaPage({
   const user = await requireCoachPage();
   const { atleta, grupo } = await searchParams;
   const supabase = await createClient();
-  const prueba = await fetchTestAthleteIdsResult(supabase, user.id);
+  const prueba = await fetchTestAthleteIdsResult(supabase);
   const [equipo, gruposRes] = await Promise.all([
     leerEquipo(supabase, { incluirDePrueba: true, idsDePrueba: prueba.readError ? null : prueba.ids }),
     fetchGruposDelEntrenador(supabase),

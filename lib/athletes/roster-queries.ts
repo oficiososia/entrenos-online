@@ -628,8 +628,14 @@ export async function countTestAthletes(
 }
 
 /**
- * Ids of a coach's `is_test` athletes — the set every other listing filters
- * against (`hideTestAthletes`, `lib/athletes/test-visibility.ts`).
+ * Ids of the `is_test` athletes the coach can SEE (RLS acota: los suyos y, con
+ * clubes, los del club) — the set every other listing filters against
+ * (`hideTestAthletes`, `lib/athletes/test-visibility.ts`).
+ *
+ * Sin filtro `coach_id` a propósito (21-dic-2026): con los clubes la RLS deja
+ * ver atletas de otros entrenadores del club, y filtrar por `coach_id` dejaba
+ * fuera a sus atletas de prueba — salían en Atletas › Temporada con el
+ * interruptor apagado. Sobrar ids aquí solo oculta de más lo que es de prueba.
  *
  * Exists because not every list can push the filter down to its own query:
  * periodizations, session assignments and the "nueva periodización" selector
@@ -642,11 +648,8 @@ export async function countTestAthletes(
  * Defensive: an empty set when the column doesn't exist yet (pre-deploy),
  * which degrades every caller to "nothing is hidden".
  */
-export async function fetchTestAthleteIds(
-  supabase: SC,
-  coachId: string,
-): Promise<Set<string>> {
-  return (await fetchTestAthleteIdsResult(supabase, coachId)).ids;
+export async function fetchTestAthleteIds(supabase: SC): Promise<Set<string>> {
+  return (await fetchTestAthleteIdsResult(supabase)).ids;
 }
 
 /**
@@ -657,13 +660,8 @@ export async function fetchTestAthleteIds(
  */
 export async function fetchTestAthleteIdsResult(
   supabase: SC,
-  coachId: string,
 ): Promise<{ ids: Set<string>; readError: boolean }> {
-  const { data, error } = await supabase
-    .from("athletes")
-    .select("id")
-    .eq("coach_id", coachId)
-    .eq("is_test", true);
+  const { data, error } = await supabase.from("athletes").select("id").eq("is_test", true);
 
   if (error || !data) {
     if (error && isMissingColumnError(error)) return { ids: new Set(), readError: false };

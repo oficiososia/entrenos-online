@@ -820,7 +820,7 @@ async function otrosAtletasDelEntrenador(
   // Los atletas y cuáles son de prueba, a la vez (no dependen el uno del otro).
   const [{ rows }, prueba] = await Promise.all([
     fetchCoachAthletes(),
-    createClient().then((supabase) => fetchTestAthleteIds(supabase, coachId)),
+    createClient().then((supabase) => fetchTestAthleteIds(supabase)),
   ]);
   return rows
     .filter((a) => a.id !== athleteId)

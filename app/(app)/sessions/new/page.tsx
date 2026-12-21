@@ -29,7 +29,7 @@ export default async function NewSessionPage() {
     { data: levelRows },
   ] = await Promise.all([
     fetchCoachAthletes(),
-    fetchTestAthleteIds(supabase, user.id),
+    fetchTestAthleteIds(supabase),
     supabase
       .from("disciplines")
       .select("id, code, name, order_index")
