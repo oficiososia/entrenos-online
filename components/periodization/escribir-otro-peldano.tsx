@@ -6,8 +6,10 @@
  * plan de un atleta (`DuplicateWeekDialog`) y el del plan del grupo
  * (`DuplicarSemanaDelGrupo`).
  *
- * Abre la única puerta de escribir de la biblioteca (`EscribirEntrenoPanel`)
- * en la celda y el nivel de la escalera de esa casilla (`CasillaAEscribir`,
+ * Abre la única puerta de escribir de la biblioteca: la ventana «Meter un
+ * entreno», centrada y a dos columnas (`VentanaDeEntreno`, la misma de la
+ * rejilla; antes llegaba por el nombre viejo `EscribirEntrenoPanel`), en la
+ * celda y el nivel de la escalera de esa casilla (`CasillaAEscribir`,
  * que sale de `EscaleraParaElegir.coordenada`): el nivel del atleta en su plan;
  * en el grupo, el de referencia del hueco (`nivel_ref`, el de su entreno de
  * referencia: su escalera, `escaleraDelHueco`). Se guarda SOLO ahí (el tope de
@@ -24,10 +26,8 @@
 
 import * as React from "react";
 
-import {
-  EscribirEntrenoPanel,
-  type PeldanoEscritoEnElPanel,
-} from "@/components/library/escribir-entreno-panel";
+import { VentanaDeEntreno } from "@/components/library/ventana-entreno/ventana-de-entreno";
+import type { PeldanoEscritoEnElPanel } from "@/components/library/ventana-entreno/tipos";
 import { DiezNivelesDelPeldano } from "./diez-niveles-del-peldano";
 import type { CasillaAEscribir } from "./tabla-de-peldanos";
 
@@ -57,7 +57,7 @@ export function useEscribirOtroPeldano({
   }
 
   const panel = escribiendo ? (
-    <EscribirEntrenoPanel
+    <VentanaDeEntreno
       peticion={{
         coordenada: escribiendo.coordenada,
         onGuardado: alCambiar,
