@@ -76,6 +76,7 @@ import {
   isMissingRelationError,
 } from "@/lib/errores-de-esquema";
 import { seedDayPreferencesFromCoachPattern } from "@/lib/periodization/coach-week-pattern";
+import { reflejarSinRomper } from "@/lib/temporada/semanas-tipo-tabla";
 import {
   duplicarSemanas,
   previsualizarDuplicado,
@@ -729,10 +730,13 @@ export async function createPeriodization(
   // acaso, mismo criterio no-fatal que los bloques vecinos.
   const dayPreferencesPromise = (async (): Promise<void> => {
     try {
-      await seedDayPreferencesFromCoachPattern(supabase, {
+      const { seeded } = await seedDayPreferencesFromCoachPattern(supabase, {
         periodizationId: created.id,
         planDisciplines: disciplinesForModality(planModality),
       });
+      // Escritura doble (fase 12): lo sembrado, también en `semanas_tipo`
+      // (sin la migración no hace nada; nunca bloquea el alta).
+      if (seeded > 0) await reflejarSinRomper(supabase, created.id, "createPeriodization");
     } catch (err) {
       console.warn(
         "[createPeriodization] seed semana tipo del coach (non-fatal)",

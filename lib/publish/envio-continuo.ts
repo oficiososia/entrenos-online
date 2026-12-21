@@ -23,7 +23,7 @@
  */
 
 import type { EventoDeIcu } from "@/lib/publish/estado-en-icu";
-import type { IcuEvent } from "@/lib/publish/icu-payload";
+import { sesionesDeLosEventos, type IcuEvent } from "@/lib/publish/icu-payload";
 import {
   SEMANAS_MAX,
   diaDelEvento,
@@ -105,7 +105,7 @@ export async function relojDelPlan(
     const lote = faltan.slice(0, LIMITE_POR_PLAN);
     const r = await puertos.publicar(lote);
     if (!r.ok) return r;
-    enviadas = lote.length;
+    enviadas = sesionesDeLosEventos(lote.map((e) => e.external_id));
     const mandadas = new Set(lote.map((e) => e.external_id));
     faltan = faltan.filter((e) => !mandadas.has(e.external_id));
   }
@@ -124,7 +124,7 @@ export async function relojDelPlan(
     ok: true,
     estado,
     frase: fraseDelReloj(estado),
-    porEnviar: faltan.length,
+    porEnviar: sesionesDeLosEventos(faltan.map((e) => e.external_id)),
     enviadas,
     fallidas: compuesta.fallidas,
     ventana: v,
@@ -193,7 +193,7 @@ export async function pasadaDelReloj(
       filas.map((f) => f.external_id),
       hasta,
     );
-    planes.push({ periodizationId, enviadas: filas.length, ok: true });
+    planes.push({ periodizationId, enviadas: sesionesDeLosEventos(filas.map((f) => f.external_id)), ok: true });
   }
   return { ok: true, planes, aplazados: Math.max(0, todos.length - limitePlanes) };
 }

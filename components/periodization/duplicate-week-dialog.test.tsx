@@ -37,8 +37,8 @@ vi.mock("@/app/(app)/periodization/actions", () => ({
  * devuelve. El panel tiene sus propias pruebas.
  */
 const panelMock = vi.fn()
-vi.mock("@/components/library/escribir-entreno-panel", () => ({
-  EscribirEntrenoPanel: (props: {
+vi.mock("@/components/library/ventana-entreno/ventana-de-entreno", () => ({
+  VentanaDeEntreno: (props: {
     peticion: { coordenada: unknown; onEscrito?: (e: Record<string, unknown>) => void }
     onCerrar: () => void
   }) => {

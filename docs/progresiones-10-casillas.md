@@ -32,3 +32,11 @@ El porcentaje es lo que cambia el volumen de trabajo.
 ## La pregunta
 
 ¿Pasan −vol y +vol al generador nuevo?
+
+## Hecho (21 de diciembre)
+
+Sí. −vol y +vol de la rejilla salen ya del generador nuevo (`alternativasDeVolumen` en `lib/library/derivar/variantes.ts`), el mismo de −dens y +dens. Las diez casillas de arriba son tests (`variantes-10-casillas.test.ts`).
+
+- Las dosis nuevas van al grano de su celda si lo tiene (`granoDe`, el de `granoQueManda`): `55’Z4` sube a `60’`, no a `61’`; `13x2’` de bici nunca pasa a `13x1’45`.
+- Si en su grano no cabe un salto de 5–15 %, la casilla queda vacía: su `2500m continuo Z2` va de 500 en 500 y `3000` sería +20 %.
+- La cadena de los diez niveles conserva su motor (apunta a un volumen por nivel y sigue su paso de la celda), así que el motor viejo de volumen no se borra: solo deja de pintar la rejilla.

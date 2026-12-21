@@ -2,8 +2,9 @@
  * variantes.ts — LAS CUATRO VARIANTES DE UN PELDAÑO (−vol · −dens · +dens ·
  * +vol) con reglas fijas, y el validador que las comprueba. Puro: sin BD ni IA.
  *
- * PROPUESTA del 20-dic, AÚN NO CABLEADA en la rejilla (la rejilla sigue con
- * `derivarPeldano`, lib/library/derivar-nivel.ts). Nace de las capturas del
+ * CABLEADO en la rejilla (`derivarPeldano`, lib/library/derivar-nivel.ts):
+ * −dens y +dens desde el 20-dic, −vol y +vol desde el 21-dic (la cadena de
+ * los diez niveles sigue con su motor hacia un volumen). Nace de las capturas del
  * entrenador: allí −dens y +dens cambiaban el volumen (`10x500 → 11x500`,
  * `9x600`) sin tocar el descanso, dos columnas salían iguales y cada variante
  * movía una sola pieza. Las reglas que tiene que cumplir:
@@ -67,6 +68,13 @@ export interface ReglasDeVariantes {
   repsMaximas: number;
   /** Piscina, en el agua. Defecto 25. */
   piscina: 25 | 50;
+  /**
+   * El grano de las dosis NUEVAS de volumen para una pieza, si quien llama lo
+   * sabe (la rejilla: el de su celda, `granoQueManda` en derivar-nivel.ts: sus
+   * continuos de 5’ en 5’, sus 2’ de bici de 2’ en 2’). `null` o sin él, el
+   * general: 100 m (50 bajo 400), la piscina, `GRANO_DE_DOSIS_S`.
+   */
+  granoDe?: (pieza: PiezaLeida, valor: number) => number | null;
 }
 
 export const REGLAS_POR_DEFECTO: ReglasDeVariantes = {
@@ -167,8 +175,8 @@ function granoDeTiempo(segundos: number): number {
   return granoDeDosis(segundos, GRANO_DE_DOSIS_S);
 }
 
-function dosisRedonda(valor: number, original: number, unidad: "m" | "s", grano: number): number {
-  const g = unidad === "m" ? grano : granoDeTiempo(original);
+function dosisRedonda(valor: number, original: number, unidad: "m" | "s", grano: number, suyo: number | null = null): number {
+  const g = suyo ?? (unidad === "m" ? grano : granoDeTiempo(original));
   let v = Math.round(valor / g) * g;
   if (v === original) v = valor < original ? original - g : original + g;
   return Math.max(g, v);
@@ -294,7 +302,7 @@ function proponerVolumen(s: SesionLeida, sentido: 1 | -1, reglas: ReglasDeVarian
       }
     }
     if (!p.dosis) continue;
-    cambiarDosis(s, p, dosisRedonda(p.valor * f, p.valor, p.unidad, grano), cambios);
+    cambiarDosis(s, p, dosisRedonda(p.valor * f, p.valor, p.unidad, grano, reglas.granoDe?.(p, p.valor) ?? null), cambios);
   }
   return reescribirTexto(s, cambios);
 }
@@ -325,8 +333,10 @@ function buscarVolumen(s: SesionLeida, sentido: 1 | -1, reglas: ReglasDeVariante
     }
     if (p.dosis) {
       // En tiempo, también el medio grano: con el de 1’ un 6’ solo baja a 5’ (−17 %); con 30", a 5’30.
-      const g = p.unidad === "m" ? granoDeDistancia(s.disciplina, reglas, p.valor) : granoDeTiempo(p.valor);
-      const granos = p.unidad === "s" && g >= 10 && g % 2 === 0 ? [g, g / 2] : [g];
+      // Con el grano de su celda (`granoDe`), solo ése: el medio grano no es suyo.
+      const suyo = reglas.granoDe?.(p, p.valor) ?? null;
+      const g = suyo ?? (p.unidad === "m" ? granoDeDistancia(s.disciplina, reglas, p.valor) : granoDeTiempo(p.valor));
+      const granos = suyo == null && p.unidad === "s" && g >= 10 && g % 2 === 0 ? [g, g / 2] : [g];
       const vistas = new Set<number>();
       for (const gr of granos) {
         const base = sentido > 0 ? Math.floor(p.valor / gr) * gr : Math.ceil(p.valor / gr) * gr;
@@ -485,6 +495,44 @@ export function alternativasDeDensidad(
   return { validas, motivo };
 }
 
+/**
+ * Las variantes de VOLUMEN que cumplen, en su orden: primero el reparto en
+ * proporción entre todas las piezas y luego la búsqueda de la combinación más
+ * cercana al paso (`buscarVolumen`). Todas pasan el validador; la rejilla
+ * enseña la primera y deja las demás como alternativas (su decisión del
+ * 21-dic: −vol y +vol pasan a este generador, el mismo de la densidad).
+ */
+export function alternativasDeVolumen(
+  texto: string,
+  disciplina: DisciplineCode,
+  zonaDeCelda: string,
+  columna: "menos_vol" | "mas_vol",
+  reglas: ReglasDeVariantes = REGLAS_POR_DEFECTO,
+): { validas: Array<{ texto: string; medida: Medida }>; motivo: string | null } {
+  const s = leerSesion(texto, disciplina, { zonaDeCelda });
+  if (!s || s.dosisSinMedir || s.volumen <= 0) return { validas: [], motivo: "No lo leo." };
+  const sentido: 1 | -1 = columna === "mas_vol" ? 1 : -1;
+  const propuestas = [proponerVolumen(s, sentido, reglas), ...buscarVolumen(s, sentido, reglas)]
+    .filter((t): t is string => t !== null)
+    .slice(0, PROPUESTAS_DE_VOLUMEN_MAXIMAS);
+  if (propuestas.length === 0) return { validas: [], motivo: "No hay repeticiones ni distancias que cambiar." };
+  const validas: Array<{ texto: string; medida: Medida }> = [];
+  const vistas = new Set<string>([normalizarTexto(texto)]);
+  let motivo: string | null = null;
+  for (const t of propuestas) {
+    const c = validarVariante(texto, t, columna, disciplina, zonaDeCelda, reglas);
+    if (!c.ok || !c.medida) {
+      motivo ??= c.motivos.join("; ");
+      continue;
+    }
+    const n = normalizarTexto(t);
+    if (vistas.has(n)) continue;
+    vistas.add(n);
+    validas.push({ texto: t, medida: c.medida });
+  }
+  return { validas, motivo: validas.length > 0 ? null : motivo };
+}
+
 /** Las cuatro variantes de un peldaño; una columna que no cumple sale con su porqué. */
 export function variantesDelPeldano(
   texto: string,
@@ -517,31 +565,10 @@ export function variantesDelPeldano(
       continue;
     }
     // Primero el reparto en proporción; si no cumple, la búsqueda.
-    const propuestas = [proponerVolumen(s, sentido, reglas), ...buscarVolumen(s, sentido, reglas)]
-      .filter((t): t is string => t !== null)
-      .slice(0, PROPUESTAS_DE_VOLUMEN_MAXIMAS);
-    if (propuestas.length === 0) {
-      out[columna] = { ok: false, columna, motivo: "No hay repeticiones ni distancias que cambiar." };
-      continue;
-    }
-    let elegida: { texto: string; medida: Medida } | null = null;
-    let motivo: string | null = null;
-    let repetida = false;
-    for (const t of propuestas) {
-      const c = validarVariante(texto, t, columna, disciplina, zonaDeCelda, reglas);
-      if (!c.ok || !c.medida) {
-        motivo ??= c.motivos.join("; ");
-        continue;
-      }
-      if (vistas.has(normalizarTexto(t))) {
-        repetida = true;
-        continue;
-      }
-      elegida = { texto: t, medida: c.medida };
-      break;
-    }
+    const alt = alternativasDeVolumen(texto, disciplina, zonaDeCelda, columna, reglas);
+    const elegida = alt.validas.find((v) => !vistas.has(normalizarTexto(v.texto)));
     if (!elegida) {
-      out[columna] = { ok: false, columna, motivo: repetida ? "Sale igual que otra columna." : (motivo ?? "") };
+      out[columna] = { ok: false, columna, motivo: alt.validas.length > 0 ? "Sale igual que otra columna." : (alt.motivo ?? "") };
       continue;
     }
     vistas.add(normalizarTexto(elegida.texto));

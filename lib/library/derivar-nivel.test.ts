@@ -6,20 +6,53 @@
  * Cada `it` es una casilla. Los rechazos y el orden se prueban en las casillas
  * que los necesitan: si alguien quita la ley `<30`, el n = 1, la prioridad (1)
  * o pone una salida proporcional, cae una casilla del §4.
+ *
+ * Desde el 21-dic la −vol y la +vol de la REJILLA salen del generador nuevo
+ * (`derivar/variantes.ts`, sus diez casillas en `variantes-10-casillas.test.ts`).
+ * Las tablas del §4 de volumen describen el motor que sigue vivo en la cadena
+ * de los diez niveles, así que se piden como las pide ella (`cadena: true`,
+ * `derivarNivelEnCadena`). La densidad no cambia con eso.
  */
 import { describe, expect, it } from "vitest";
 
 import { CELDAS_ORACULO, celdaFija } from "./derivar/oraculo-fixture";
 import { leerSesion } from "@/lib/workouts/sesion-leida";
-import { contextoDeCelda, derivarNivel, derivarPeldano, type Columna, type FilaDerivada } from "./derivar-nivel";
+import {
+  contextoDeCelda,
+  derivarNivel,
+  derivarPeldano,
+  type Columna,
+  type FilaDerivada,
+  type OpcionesDeDerivacion,
+} from "./derivar-nivel";
+import { peldanosDelNivel, type CeldaDerivable } from "./derivar/celda";
+import { validarVariante } from "./derivar/variantes";
+
+/** `derivarNivel`, pero con la −vol y la +vol del motor de la cadena (`cadena: true`). */
+function derivarNivelEnCadena(celda: CeldaDerivable, nivel: number, opciones: OpcionesDeDerivacion = {}): FilaDerivada[] {
+  const ctx = contextoDeCelda(celda, opciones);
+  return peldanosDelNivel(celda, nivel).map((p) => ({
+    workout_id: p.workout_id,
+    variation_index: p.variation_index,
+    texto: p.texto,
+    procedencia: derivarNivel(celda, nivel, opciones, ctx).find((f) => f.workout_id === p.workout_id)!.procedencia,
+    derivadas: derivarPeldano(ctx, {
+      texto: p.texto,
+      nivel,
+      variation_index: p.variation_index,
+      workout_id: p.workout_id,
+      cadena: true,
+    }),
+  }));
+}
 
 const carrera = celdaFija("carrera", "Z4", "desarrollo_progresion");
 const nado = celdaFija("natacion", "Z6", "desarrollo_habilidad");
 const bici = celdaFija("ciclismo", "Z6", "desarrollo_habilidad");
 
-const filasCarrera = derivarNivel(carrera, 10);
-const filasNado = derivarNivel(nado, 10);
-const filasBici = derivarNivel(bici, 7);
+const filasCarrera = derivarNivelEnCadena(carrera, 10);
+const filasNado = derivarNivelEnCadena(nado, 10);
+const filasBici = derivarNivelEnCadena(bici, 7);
 
 function casilla(filas: FilaDerivada[], vi: number, col: Columna) {
   const f = filas.find((x) => x.variation_index === vi)!;
@@ -137,7 +170,7 @@ describe("ciclismo · Z6 · desarrollo_habilidad · N7 #5 — la pirámide (§4,
   });
 
   it("§8.1 es un parámetro: «la más larga» toca una sola pieza", () => {
-    const filas = derivarNivel(bici, 7, { escalera: "la_mas_larga" });
+    const filas = derivarNivelEnCadena(bici, 7, { escalera: "la_mas_larga" });
     const d = filas.find((x) => x.variation_index === 5)!.derivadas.menos_vol[0]!;
     expect(d.operador).toBe("bajarDosis");
     expect(d.texto.startsWith("8’PZ4/bajada; 7’ prog")).toBe(true);
@@ -204,7 +237,7 @@ describe("las salidas que se derivan son salidas que se creen (su «C/35’» de
 describe("la dosis nueva va en SU grano para piezas de esa magnitud (16-oct)", () => {
   it("carrera·Z4·progresión N10 #10 «55’Z4»: la +vol es 60’ (sus continuos largos van de 5’ en 5’), no 61’", () => {
     const celda = celdaFija("carrera", "Z4", "desarrollo_progresion");
-    const f = derivarNivel(celda, 10).find((x) => x.variation_index === 10)!;
+    const f = derivarNivelEnCadena(celda, 10).find((x) => x.variation_index === 10)!;
     expect(f.texto).toBe("55’Z4");
     expect(f.derivadas.mas_vol.map((d) => d.texto)).toEqual(["60’Z4"]);
   });
@@ -221,7 +254,35 @@ describe("la dosis nueva va en SU grano para piezas de esa magnitud (16-oct)", (
         { workout_id: 3, nivel: 10, variation_index: 1, texto: "2500m continuo Z2", source: "coach_authored" },
       ],
     };
-    const f = derivarNivel(celda, 10)[0]!;
-    expect(f.derivadas.mas_vol.map((d) => d.texto)).toEqual(["3000m continuo Z2"]);
+    expect(derivarNivelEnCadena(celda, 10)[0]!.derivadas.mas_vol.map((d) => d.texto)).toEqual(["3000m continuo Z2"]);
+    // En la rejilla (generador nuevo) 3000 sería +20 %: pasa del 15 % y no se ofrece.
+    expect(derivarNivel(celda, 10)[0]!.derivadas.mas_vol).toEqual([]);
+  });
+
+  it("la rejilla: la +vol de «55’Z4» también es 60’ con el generador nuevo (+9 %, en su grano)", () => {
+    const celda = celdaFija("carrera", "Z4", "desarrollo_progresion");
+    const f = derivarNivel(celda, 10).find((x) => x.variation_index === 10)!;
+    expect(f.derivadas.mas_vol.map((d) => d.texto)).toEqual(["60’Z4"]);
+  });
+});
+
+describe("la rejilla: −vol y +vol del generador nuevo (21-dic)", () => {
+  it("toda −vol y +vol de las tres celdas del §4 cumple su columna (±5–15 %, densidad ±12 %, misma zona)", () => {
+    for (const [celda, nivel] of [[carrera, 10], [nado, 10], [bici, 7]] as const) {
+      for (const f of derivarNivel(celda, nivel)) {
+        for (const col of ["menos_vol", "mas_vol"] as const) {
+          for (const d of f.derivadas[col]) {
+            const c = validarVariante(f.texto, d.texto, col, celda.disciplina, celda.zona);
+            expect(c.ok, `${f.texto} → ${d.texto}: ${c.motivos.join("; ")}`).toBe(true);
+          }
+        }
+      }
+    }
+  });
+
+  it("carrera #8 «2x25’ Z4 r=5’ Z1»: cambia la duración y el descanso en proporción", () => {
+    const f = derivarNivel(carrera, 10).find((x) => x.variation_index === 8)!;
+    expect(f.derivadas.menos_vol[0]?.texto).toBe("2x22’ Z4 r=4’30 Z1");
+    expect(f.derivadas.mas_vol[0]?.texto).toBe("2x28’ Z4 r=5’30 Z1");
   });
 });

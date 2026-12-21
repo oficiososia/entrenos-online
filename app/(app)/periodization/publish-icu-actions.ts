@@ -22,14 +22,16 @@
 import { getCurrentCoach, requireCoach } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { fetchPeriodizationById } from "@/lib/periodization/queries";
-import type { IcuEvent } from "@/lib/publish/icu-payload";
-import { leerEventosDeIcu, publishWeekToIcu } from "@/lib/publish/icu-client";
+import { sesionesDeLosEventos, type IcuEvent } from "@/lib/publish/icu-payload";
+import { borrarEventoDeIcu, leerEventosDeIcu, publishWeekToIcu } from "@/lib/publish/icu-client";
+import { asignacionesEnIcu, sobrantesEnIcu } from "@/lib/publish/sobrantes-en-icu";
+import { puedeQuitarSobrantes } from "@/lib/publish/sobrantes-en-icu-queries";
 import { eventosDeLaSemana, LesionesIlegibles, type EstadosPorSesion } from "@/lib/publish/eventos-de-la-semana";
-import { estadosDeLaSemana, resumenDeEstados, type EstadoEnIcu } from "@/lib/publish/estado-en-icu";
+import { estadosDeLaSemana, estadosPorAsignacion, resumenDeEstados, type EstadoEnIcu } from "@/lib/publish/estado-en-icu";
 import { fetchIcuLinkStatus } from "@/lib/intervals/queries";
 import { resolveIcuCredential, SIN_CREDENCIAL_MENSAJE } from "@/lib/intervals/credentials";
 import { avisoDeCadena } from "@/lib/intervals/platforms";
-import { addDays, formatDate, parseDate } from "@/lib/periodization/utils";
+import { addDays, formatDate, hoyEnMadrid, parseDate } from "@/lib/periodization/utils";
 import type { IcuCredential } from "@/lib/intervals/auth";
 
 export type { EstadosPorSesion };
@@ -53,6 +55,7 @@ type Preparada =
   | { ok: false; message: string; sinConexion?: boolean }
   | {
       ok: true;
+      athleteId: string;
       icuAthleteId: string;
       credential: IcuCredential;
       events: IcuEvent[];
@@ -117,6 +120,7 @@ async function prepararSemana(periodizationId: string, microcycleId: string): Pr
 
   return {
     ok: true,
+    athleteId: periodization.athlete.id,
     icuAthleteId,
     credential,
     events,
@@ -126,11 +130,47 @@ async function prepararSemana(periodizationId: string, microcycleId: string): Pr
   };
 }
 
-/** `external_id` → id de asignación. */
+/** `external_id` → id de asignación (los tramos de un brick, juntos: `estadosPorAsignacion`). */
 function porAsignacion(estados: Map<string, EstadoEnIcu>, fallidas: EstadosPorSesion): EstadosPorSesion {
-  const out: EstadosPorSesion = { ...fallidas };
-  for (const [externo, e] of estados) out[externo.replace(/^eo-/, "")] = e;
-  return out;
+  return { ...fallidas, ...estadosPorAsignacion(estados) };
+}
+
+/**
+ * Quita de su calendario, en esa semana y de hoy en adelante, los eventos
+ * NUESTROS que sobran: sesiones borradas del plan y tramos viejos de un brick
+ * (`sobrantesEnIcu`). Se mira en la base si la asignación sigue, con la RLS
+ * del entrenador. Solo si quien publica es SU entrenador y nadie más publica
+ * en ese calendario (`puedeQuitarSobrantes`): la asignación de otro no se ve
+ * y parecería borrada. Nunca lanza ni tumba la publicación: ante la duda, no
+ * se quita nada. Devuelve cuántos quitó.
+ */
+async function quitarLosQueSobran(
+  prep: Extract<Preparada, { ok: true }>,
+  publicados: readonly string[],
+  fallidas: readonly string[],
+): Promise<number> {
+  try {
+    const supabase = await createClient();
+    if (!(await puedeQuitarSobrantes(supabase, prep.athleteId))) return 0;
+    const lunes = prep.lunes;
+    const domingo = formatDate(addDays(parseDate(lunes), 6));
+    const leidos = await leerEventosDeIcu({ athleteId: prep.icuAthleteId, oldest: lunes, newest: domingo, credential: prep.credential });
+    if (!leidos.ok) return 0;
+    const ids = asignacionesEnIcu(leidos.eventos);
+    if (ids.length === 0) return 0;
+    const { data, error } = await supabase.from("workout_assignments").select("id").in("id", ids);
+    if (error) return 0;
+    const existentes = new Set(((data ?? []) as Array<{ id: string }>).map((r) => r.id));
+    const sobran = sobrantesEnIcu({ enIcu: leidos.eventos, publicados, fallidas, existentes, hoy: hoyEnMadrid() });
+    let quitadas = 0;
+    for (const e of sobran) {
+      if (await borrarEventoDeIcu({ athleteId: prep.icuAthleteId, eventId: e.id, credential: prep.credential })) quitadas += 1;
+    }
+    return quitadas;
+  } catch (err) {
+    console.error("[publish-icu] quitar sobrantes:", err);
+    return 0;
+  }
 }
 
 /**
@@ -163,10 +203,14 @@ export async function publishWeekToIntervalsIcu(
   const result = await publishWeekToIcu({ athleteId: prep.icuAthleteId, events, credential: prep.credential });
 
   if (result.ok) {
+    const quitadas = await quitarLosQueSobran(prep, events.map((e) => e.external_id), Object.keys(fallidas));
+    const sobran = quitadas > 0 ? ` ${quitadas === 1 ? "1 quitada" : `${quitadas} quitadas`}: ya no están en el plan.` : "";
+    // Sesiones, no eventos: un brick viaja como un evento por deporte.
+    const nPublicadas = sesionesDeLosEventos(events.map((e) => e.external_id));
     const publicadas =
-      result.published === 1
+      nPublicadas === 1
         ? "1 sesión publicada en intervals.icu."
-        : `${result.published} sesiones publicadas en intervals.icu.`;
+        : `${nPublicadas} sesiones publicadas en intervals.icu.`;
     // Lo que su API devuelve es lo que quedó allí; sin respuesta legible, lo
     // enviado cuenta como publicado (su API respondió 2xx).
     const estados = result.eventos ? estadosDeLaSemana(events, result.eventos) : new Map(events.map((e) => [e.external_id, { estado: "publicada" } as EstadoEnIcu]));
@@ -174,14 +218,14 @@ export async function publishWeekToIntervalsIcu(
     // planificados, esto se queda en un calendario que quizá no mira nadie.
     return {
       ok: true,
-      published: result.published,
-      message: `${publicadas}${noSeMandan}${prep.aviso}`,
+      published: nPublicadas,
+      message: `${publicadas}${sobran}${noSeMandan}${prep.aviso}`,
       sesiones: porAsignacion(estados, fallidas),
     };
   }
 
   const errores: EstadosPorSesion = { ...fallidas };
-  for (const e of events) errores[e.external_id.replace(/^eo-/, "")] = { estado: "error", motivo: result.message };
+  Object.assign(errores, estadosPorAsignacion(events.map((e) => [e.external_id, { estado: "error", motivo: result.message } as EstadoEnIcu])));
 
   if (result.reason === "rate-limited") {
     const wait = result.retryAfterSeconds;

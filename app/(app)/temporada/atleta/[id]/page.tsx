@@ -29,6 +29,7 @@ import { PestanasDeLaFicha } from "@/components/athletes/pestanas-de-la-ficha";
 import { PeriodizationProposalsPanel } from "@/components/periodization/periodization-proposals-panel";
 import { fetchPendingProposalsByPeriodization } from "@/lib/periodization/queries";
 import { origenDeLaSemanaTipo } from "@/lib/temporada/rellenar";
+import { leerNivelesDeArriba } from "@/lib/temporada/semana-tipo-herencia-queries";
 
 const UUID = /^[0-9a-f-]{36}$/i;
 const LUNES = /^\d{4}-\d{2}-\d{2}$/;
@@ -100,7 +101,7 @@ export default async function TemporadaDelAtletaPropiaPage({
   }
 
   const capas = parseCapas(capasPedidas);
-  const miniSemanas = await leerMiniSemanasDelPlan(supabase, plan.id);
+  const [miniSemanas, arriba] = await Promise.all([leerMiniSemanasDelPlan(supabase, plan.id), leerNivelesDeArriba(supabase, plan.id)]);
   const datos = datosDelMapaDelAtleta(leido);
   const mapa = mapaDelBorrador({
     borrador: borradorDesdeGuardado(plan.guardado, leido.atleta.ciclo),
@@ -132,7 +133,7 @@ export default async function TemporadaDelAtletaPropiaPage({
     bloqueId: enGuardado?.bloque?.id ?? null,
     bloqueNombre: enGuardado?.bloque?.nombre ?? null,
     miniSemanas: miniSemanas?.estado === "ok" ? miniSemanas.bloques : null,
-    pinesDeLaTemporada: miniSemanas?.estado === "ok" ? miniSemanas.pinesDeLaTemporada.length : 0,
+    arriba,
     dueno: "atleta",
   });
 

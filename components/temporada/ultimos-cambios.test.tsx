@@ -124,11 +124,11 @@ describe("ApuntarAlPulsar", () => {
 
   it("sin temporada (un grupo) no apunta", () => {
     render(
-      <ApuntarAlPulsar planId={null} origen="foto">
-        <button type="button">Usar</button>
+      <ApuntarAlPulsar planId={null} origen="semana_tipo">
+        <button type="button">Poner 4</button>
       </ApuntarAlPulsar>,
     );
-    fireEvent.click(screen.getByRole("button", { name: "Usar" }));
+    fireEvent.click(screen.getByRole("button", { name: "Poner 4" }));
     expect(apuntar).not.toHaveBeenCalled();
   });
 });

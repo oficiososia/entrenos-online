@@ -22,12 +22,17 @@ import "server-only";
  * `bici-en-rodillo-queries.ts`, lo mismo que «Copiar»; si `sin:ciclismo` rige
  * también, gana la exclusión). Si no se pueden leer, se LANZA
  * `LesionesIlegibles` y no se publica nada: nunca a carretera a ciegas.
+ *
+ * Los BRICKS (sesiones-transición) salen un evento por tramo, `eo-<id>-tN`
+ * (P2-6, `brick-en-tramos.ts`); sus columnas de brick se leen aquí
+ * (`bricks-de-las-sesiones-queries.ts`).
  */
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import type { QuienLeeLesiones } from "@/lib/athletes/injuries-queries";
 import { biciEnRodilloDeLasFechas } from "@/lib/publish/bici-en-rodillo-queries";
+import { bricksDeLasSesiones } from "@/lib/publish/bricks-de-las-sesiones-queries";
 import { leerPiscinaNatacion } from "@/lib/athletes/piscina-natacion-queries";
 import { componerSesionConCliente } from "@/lib/publish/componer-sesion-core";
 import { esNado, weekToIcuEvents, type IcuEvent } from "@/lib/publish/icu-payload";
@@ -94,6 +99,17 @@ export async function eventosDeLaSemana(
   if (!rodillo.ok) throw new LesionesIlegibles();
   const biciEnRodillo = rodillo.fechas;
   const { partes, fallidas } = await componerAsignaciones(supabase, asignaciones);
+  // Los bricks salen un evento por tramo (P2-6). Si sus tramos no se leen, ese
+  // brick no sale: entero, como un solo evento, no llegaría bien al reloj.
+  const leidos = await bricksDeLasSesiones(supabase, asignaciones);
+  if (!leidos.ok) {
+    for (const a of asignaciones) {
+      if (a.session && leidos.sesiones.has(a.session.id)) {
+        fallidas[a.id] = { estado: "error", motivo: "No he podido leer los tramos de este brick." };
+      }
+    }
+  }
+  const bricks = leidos.ok ? leidos.bricks : undefined;
   // Su piscina, para la línea de los nados. Fail-soft: si no se lee, 25 m.
   const hayNado = asignaciones.some(esNado);
   const leida = hayNado ? await leerPiscinaNatacion(supabase, "athletes", deQuien.athleteId) : null;
@@ -103,7 +119,7 @@ export async function eventosDeLaSemana(
     nombreDeFase,
     // Las piezas de las sesiones compuestas (fuerza, sesiones de varios
     // segmentos) se miden en servidor: sus calentamientos son texto suelto.
-    { partes, medir: medirNotacion, medirEntera: medirNotacionEntera, delDia: asignaciones, biciEnRodillo, piscinaM },
+    { partes, medir: medirNotacion, medirEntera: medirNotacionEntera, delDia: asignaciones, biciEnRodillo, piscinaM, bricks },
   );
   return { events, fallidas };
 }

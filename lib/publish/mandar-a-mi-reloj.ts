@@ -33,7 +33,7 @@ import { fetchAsignacionesDeSemanas } from "@/lib/periodization/asignaciones-de-
 import { fetchIcuLinkStatus } from "@/lib/intervals/queries";
 import { resolveIcuCredential } from "@/lib/intervals/credentials";
 import { leerEventosDeIcu, publishWeekToIcu } from "@/lib/publish/icu-client";
-import { externalIdOf, type IcuEvent } from "@/lib/publish/icu-payload";
+import { asignacionDeExternalId, sesionesDeLosEventos, type IcuEvent } from "@/lib/publish/icu-payload";
 import { estadosDeLaSemana } from "@/lib/publish/estado-en-icu";
 import { eventosDeLaSemana } from "@/lib/publish/eventos-de-la-semana";
 import { refrescarPlataformas } from "@/lib/intervals/refrescar-plataformas";
@@ -131,7 +131,8 @@ export async function mandarAMiReloj(
 
   const estados = estadosDeLaSemana(eventos, leidos.eventos);
   const aMandar = eventos.filter((e) => estados.get(e.external_id)?.estado !== "publicada");
-  const yaEstaban = eventos.length - aMandar.length;
+  // Sesiones, no eventos: los tramos de un brick cuentan una vez.
+  const yaEstaban = sesionesDeLosEventos(eventos.map((e) => e.external_id)) - sesionesDeLosEventos(aMandar.map((e) => e.external_id));
 
   if (aMandar.length === 0) {
     return { resultado: "ya-estaba", yaEstaban, ...(fallidas ? { fallidas } : {}), ...(await relojTrasMandar()) };
@@ -140,11 +141,11 @@ export async function mandarAMiReloj(
   const r = await publicar({ athleteId: enlace.icuAthleteId, events: aMandar, credential });
   if (!r.ok) {
     console.error("[mandar-a-mi-reloj] publicando", r.reason, r.status ?? "");
-    return { ...resultadoDeFalloIcu(r, source), fallidas: fallidas + aMandar.length };
+    return { ...resultadoDeFalloIcu(r, source), fallidas: fallidas + sesionesDeLosEventos(aMandar.map((e) => e.external_id)) };
   }
   return {
     resultado: "enviado",
-    enviadas: aMandar.length,
+    enviadas: sesionesDeLosEventos(aMandar.map((e) => e.external_id)),
     ...(yaEstaban ? { yaEstaban } : {}),
     ...(fallidas ? { fallidas } : {}),
     ...(await relojTrasMandar()),
@@ -235,7 +236,7 @@ async function eventosDelRango(
     throw new FalloDeLectura("asignaciones resueltas");
   }
 
-  const pedidas = new Set(suyas.filter((f) => !ilegibles.has(f.id)).map((f) => externalIdOf(f.id)));
+  const pedidas = new Set(suyas.filter((f) => !ilegibles.has(f.id)).map((f) => f.id));
   const eventos: IcuEvent[] = [];
   let fallidas = ilegibles.size;
   for (const semana of semanas) {
@@ -247,8 +248,12 @@ async function eventosDelRango(
       athleteId,
       quien: "atleta",
     });
-    for (const id of Object.keys(f)) if (pedidas.has(externalIdOf(id))) fallidas++;
-    for (const e of events) if (pedidas.has(e.external_id)) eventos.push(e);
+    for (const id of Object.keys(f)) if (pedidas.has(id)) fallidas++;
+    // Por asignación, no por `external_id`: un brick viaja en varios (`eo-<id>-tN`, P2-6).
+    for (const e of events) {
+      const a = asignacionDeExternalId(e.external_id);
+      if (a && pedidas.has(a.assignmentId)) eventos.push(e);
+    }
   }
   return { vacio: false, eventos, fallidas };
 }

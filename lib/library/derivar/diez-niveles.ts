@@ -278,7 +278,7 @@ export function planearDiezNiveles(
           ][0];
           if (d) paso = { texto: d.texto, operador: d.operador, coincide_con: d.coincide_con, volumen: d.volumen };
         } else if (suPaso?.tipo === "operador") {
-          const d = derivarPeldano(ctx, { texto: previo.texto, nivel: j - sentido, variation_index: vi, workout_id: semilla.workout_id })[
+          const d = derivarPeldano(ctx, { texto: previo.texto, nivel: j - sentido, variation_index: vi, workout_id: semilla.workout_id, cadena: true })[
             sentido < 0 ? "menos_vol" : "mas_vol"
           ][0];
           if (d) paso = { texto: d.texto, operador: d.operador, coincide_con: d.coincide_con, volumen: d.volumen };

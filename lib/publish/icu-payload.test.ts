@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  sesionesDeLosEventos,
   assignmentToIcuEvent,
   bulkEventsPath,
   externalIdOf,
@@ -554,5 +555,14 @@ describe("bici solo en rodillo por lesión (clavícula, 24-oct-2026)", () => {
   it("weekToIcuEvents la pasa a cada evento", () => {
     const evs = weekToIcuEvents([bici("w1", "2026-10-25"), bici("w2", "2026-10-26")], null, { biciEnRodillo });
     expect(evs.map((e) => e.indoor ?? false)).toEqual([true, false]);
+  });
+});
+
+describe("sesionesDeLosEventos", () => {
+  const A = "11111111-1111-4111-8111-111111111111";
+  const B = "22222222-2222-4222-8222-222222222222";
+  it("los tramos de un brick cuentan una vez; lo ajeno, por sí mismo", () => {
+    expect(sesionesDeLosEventos([`eo-${A}-t1`, `eo-${A}-t2`, `eo-${B}`, "otro", "otro"])).toBe(3);
+    expect(sesionesDeLosEventos([])).toBe(0);
   });
 });

@@ -78,12 +78,14 @@ describe("carrera · Z4 · desarrollo_progresion · N10 — las tarjetas del §4
 
   it("al abrir #1 salen sus cuatro variantes, una a una", () => {
     render(<TarjetasDelNivel vista={carreraN10} onTocar={vi.fn()} />);
-    expect(casilla(1, "menos_vol").textContent).toBe("−volN8·#25x4’Z4 r=2’Z1");
+    // −vol y +vol con el generador nuevo (21-dic): `5x4’` sería −17 % (más del
+    // 15 %) y `6x3’30` se queda por debajo de su N9, así que la −vol dice por qué.
+    expect(casilla(1, "menos_vol").textContent).toContain("No cabe en N10");
     expect(casilla(1, "menos_dens").textContent).toBe("−densNuevo6x4’Z4 r=2’30Z1");
     // El descanso va al compás de la pieza (17-oct): sus escaleras lo dejaban
     // fijo, así que estas ya no coinciden con un peldaño suyo.
     expect(casilla(1, "mas_dens").textContent).toBe("+densNuevo6x4’Z4 r=1’30Z1");
-    expect(casilla(1, "mas_vol").textContent).toBe("+volNuevo6x5’Z4 r=2’30Z1");
+    expect(casilla(1, "mas_vol").textContent).toBe("+volNuevo6x4’30Z4 r=2’15Z1");
     // Coincide con un peldaño suyo de otro nivel: se pinta su referencia, no «Nuevo».
     // (La +dens de #3 ya no es su #4 `3x10’ r=3’`: desde el 20-dic la densidad
     // no cambia el volumen; mueve el descanso: `4x7’ r=1’30`.)
@@ -93,8 +95,9 @@ describe("carrera · Z4 · desarrollo_progresion · N10 — las tarjetas del §4
 
   it("cada variante y el texto de la tarjeta son botones de ≥44 px", () => {
     render(<TarjetasDelNivel vista={carreraN10} onTocar={vi.fn()} />);
+    // #3 tiene las cuatro (la −vol de #1 está vacía y dice por qué).
     for (const col of ["menos_vol", "menos_dens", "mas_dens", "mas_vol"]) {
-      const b = casilla(1, col);
+      const b = casilla(3, col);
       expect(b.tagName).toBe("BUTTON");
       expect(b.className).toContain("min-h-11");
     }

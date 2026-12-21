@@ -112,6 +112,7 @@ import { contextoDeEjecucion } from "@/lib/workouts/contexto-ejecucion";
 import type { DisciplineCode } from "@/lib/workouts/trainingpeaks-format";
 import type { Step } from "@/lib/workouts/structure";
 import type { AssignmentRow } from "@/lib/periodization/queries";
+import { tramosDelBrick, type BricksPorSegmento } from "@/lib/publish/brick-en-tramos";
 
 /** Tipos de actividad de intervals.icu que usamos (nomenclatura suya). */
 export type IcuActivityType = "Ride" | "Run" | "Swim" | "WeightTraining" | "Other";
@@ -191,6 +192,13 @@ export interface OpcionesDeEvento {
    * ella, 25 m (`PISCINA_POR_DEFECTO`), la de siempre.
    */
   piscinaM?: Piscina | null;
+  /**
+   * Las columnas de brick (`brick_grupo`/`brick_vueltas`/`brick_descanso_s`)
+   * de los segmentos de las sesiones multideporte, por id de segmento
+   * (`bricks-de-las-sesiones-queries.ts`). Con ellas, un brick sale como un
+   * evento por tramo (`eventosDelBrick`, P2-6). Sin ellas, como siempre.
+   */
+  bricks?: BricksPorSegmento;
 }
 
 /**
@@ -262,6 +270,36 @@ export function toIcuType(disciplineCode: string | null | undefined): IcuActivit
 /** `external_id` estable de un assignment. */
 export function externalIdOf(assignmentId: string): string {
   return `${EXTERNAL_ID_PREFIX}-${assignmentId}`;
+}
+
+/** `external_id` del tramo `n` (1, 2…) de un brick: `eo-<id>-t<n>` (P2-6). */
+export function externalIdDelTramo(assignmentId: string, n: number): string {
+  return `${externalIdOf(assignmentId)}-t${n}`;
+}
+
+const EXTERNAL_ID_RE = new RegExp(`^${EXTERNAL_ID_PREFIX}-(.+?)(?:-t(\\d+))?$`);
+
+/**
+ * La asignación de uno de NUESTROS `external_id` (`eo-<id>` o el tramo
+ * `eo-<id>-tN` de un brick), y el tramo si lo es. `null` si no es nuestro.
+ * Los ids de asignación son uuid: no acaban en `-t<n>`, así que no hay duda.
+ */
+export function asignacionDeExternalId(externalId: string | null | undefined): { assignmentId: string; tramo: number | null } | null {
+  const m = externalId ? EXTERNAL_ID_RE.exec(externalId) : null;
+  if (!m) return null;
+  return { assignmentId: m[1]!, tramo: m[2] ? Number(m[2]) : null };
+}
+
+/**
+ * Cuántas SESIONES son estos eventos: los tramos de un brick (`eo-<id>-tN`)
+ * cuentan una vez, por su asignación. Un `external_id` que no es nuestro
+ * cuenta por sí mismo. Es lo que se le dice al entrenador («N sesiones
+ * publicadas»): él planificó sesiones, no tramos.
+ */
+export function sesionesDeLosEventos(externalIds: Iterable<string>): number {
+  const vistas = new Set<string>();
+  for (const ext of externalIds) vistas.add(asignacionDeExternalId(ext)?.assignmentId ?? ext);
+  return vistas.size;
 }
 
 /**
@@ -406,8 +444,63 @@ export function weekToIcuEvents(
   return assignments
     .slice()
     .sort((a, b) => a.scheduled_date.localeCompare(b.scheduled_date))
-    .map((a) => assignmentToIcuEvent(a, phaseName, { delDia: assignments, ...opciones }))
-    .filter((e): e is IcuEvent => e !== null);
+    .flatMap((a) => eventosDeAsignacion(a, phaseName, { delDia: assignments, ...opciones }));
+}
+
+/**
+ * Una asignación → sus eventos: uno (`assignmentToIcuEvent`) o, si su sesión
+ * es un brick, uno por tramo (`eventosDelBrick`). Ninguno si no hay nada que
+ * publicar. Es lo que usa `weekToIcuEvents`: las dos puertas (el envío
+ * continuo/«Enviar ahora» y «Mandar a mi reloj») pasan por aquí.
+ */
+export function eventosDeAsignacion(
+  assignment: AssignmentRow,
+  phaseName: string | null = null,
+  opciones: OpcionesDeEvento = {},
+): IcuEvent[] {
+  const base = assignmentToIcuEvent(assignment, phaseName, opciones);
+  if (!base) return [];
+  return eventosDelBrick(assignment, base, opciones) ?? [base];
+}
+
+/**
+ * UN BRICK → un evento por tramo, el mismo día (P2-6; ver `brick-en-tramos.ts`).
+ * `null` si la sesión no es un brick: entonces sale el evento de siempre.
+ *
+ * Cada tramo lleva su tipo (Ride/Run/Swim), su texto arriba y, debajo del
+ * separador, sus pasos, medidos con el lector ESTRICTO (`medirEntera`): el
+ * texto del tramo es todo lo que ese evento lleva, y unos pasos a medias se
+ * leerían en el reloj como el tramo entero. Sin `medirEntera`, sin pasos. El
+ * nombre es el de la sesión con «· Tramo N · Bici»; la duración, la de sus
+ * pasos si se sabe (no se reparte la del bloque: sería inventarla). La piscina
+ * va en el tramo de nado y «En rodillo» en el de bici, como en un evento suelto.
+ */
+export function eventosDelBrick(
+  assignment: AssignmentRow,
+  base: IcuEvent,
+  opciones: OpcionesDeEvento = {},
+): IcuEvent[] | null {
+  const tramos = tramosDelBrick(assignment.session, opciones.bricks);
+  if (!tramos) return null;
+  return tramos.map((t, i) => {
+    const pasos = opciones.medirEntera?.(t.disciplina)(t.texto) ?? [];
+    const { cuerpo } = cuerpoParaIntervals({ descripcion: t.texto, discipline: t.disciplina, pasos });
+    let evento: IcuEvent = {
+      category: "WORKOUT",
+      external_id: externalIdDelTramo(assignment.id, i + 1),
+      start_date_local: base.start_date_local,
+      type: toIcuType(t.disciplina),
+      name: `${base.name} · ${t.nombre}`,
+      description: cuerpo,
+    };
+    const segundos = segundosDeLosPasos(pasos);
+    if (segundos) evento.moving_time = segundos;
+    if (t.disciplina !== "natacion" && BAJO_TECHO.test(t.texto)) evento.indoor = true;
+    if (t.disciplina === "ciclismo" && opciones.biciEnRodillo?.has(assignment.scheduled_date)) {
+      evento = { ...evento, indoor: true, description: conLineaEnRodillo(evento.description) };
+    }
+    return marcarPiscina(evento, opciones);
+  });
 }
 
 /**

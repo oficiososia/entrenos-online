@@ -73,11 +73,12 @@ describe("2 · lo que se guarda va al MISMO nivel: no se ofrece lo que no cabe e
   // carrera·Z3·desarrollo_activar: su N1 más corto mide 7000 y su N3 más largo 9000.
   const ACTIVAR = () => celdaFija("carrera", "Z3", "desarrollo_activar");
 
-  it("una +vol que pasa del peldaño más largo del nivel de arriba no se ofrece (la casilla queda vacía)", () => {
+  it("una +vol que pasa del peldaño más largo del nivel de arriba no se ofrece", () => {
     const v = rejillaDeNivel(ACTIVAR(), 2);
     const f2 = v.filas.find((f) => f.variation_index === 2)!;
     expect(f2.derivadas.mas_vol.map((d) => d.texto)).not.toContain('23x400Z3 r=15"Z1');
-    expect(f2.derivadas.mas_vol.filter((d) => !d.ref)).toEqual([]);
+    // Las del generador nuevo (21-dic) que sí caben se ofrecen; ninguna pasa de su N3.
+    for (const d of f2.derivadas.mas_vol.filter((x) => !x.ref)) expect(fueraDeSuNivel(ACTIVAR(), 2, d.texto)).toBeNull();
   });
 
   it("una −vol por debajo del más corto del nivel de abajo deja su sitio a la siguiente de la columna", () => {

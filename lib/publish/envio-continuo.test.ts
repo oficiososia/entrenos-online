@@ -62,6 +62,20 @@ describe("relojDelPlan (con sesión)", () => {
     expect(r).toMatchObject({ ok: true, enviadas: 2, porEnviar: 0, frase: "En el reloj hasta el 3 ene" });
   });
 
+  it("un brick cuenta como UNA sesión, no por tramos", async () => {
+    const A = "11111111-1111-4111-8111-111111111111";
+    const p = puertosDelPlan({
+      componer: vi.fn(async () => ({
+        ok: true as const,
+        events: [ev(`eo-${A}-t1`, "2026-12-23"), ev(`eo-${A}-t2`, "2026-12-23"), ev("c", "2026-12-30")],
+        fallidas: 0,
+      })),
+      leer: vi.fn(async () => ({ ok: true as const, eventos: [] })),
+    });
+    expect(await relojDelPlan(p, { hoy: HOY, semanas: 2 })).toMatchObject({ porEnviar: 2 });
+    expect(await relojDelPlan(p, { hoy: HOY, semanas: 2, enviar: true })).toMatchObject({ enviadas: 2, porEnviar: 0 });
+  });
+
   it("si intervals.icu falla, lo dice", async () => {
     const p = puertosDelPlan({ leer: vi.fn(async () => ({ ok: false as const, message: "403" })) });
     expect(await relojDelPlan(p, { hoy: HOY, semanas: 2 })).toEqual({ ok: false, message: "403" });

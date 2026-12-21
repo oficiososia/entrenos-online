@@ -144,13 +144,13 @@ export function aMarcarAlDeshacer(filas: readonly FilaDeUltimoCambio[], cambio: 
  * tipo de cambio y el texto del botón que ESCRIBE (el que confirma, no el que
  * abre): `ApuntarAlPulsar` (components/temporada/ultimos-cambios.tsx) apunta
  * el cambio al pulsarlo, antes de que su componente escriba. La IA no está: deja propuestas, no toca la temporada.
+ * La Foto tampoco: su origen se quitó el 21-dic porque ninguna pantalla lo usaba.
  */
 export const ORIGENES_QUE_ESCRIBEN = {
   semana_tipo: { tipo: "rellenar", detalle: "Semana tipo", boton: /^Poner(\s+\d+)?$/ },
   copiar: { tipo: "duplicar", detalle: "Copiar otra semana", boton: /^Duplicar(\s+en\s+\d+\s+semanas)?$/ },
   /** El «Duplicar semana» de la cabecera de la semana (mismo diálogo). */
   duplicar: { tipo: "duplicar", detalle: "", boton: /^Duplicar(\s+en\s+\d+\s+semanas)?$/ },
-  foto: { tipo: "rellenar", detalle: "Foto", boton: /^Usar$/ },
 } as const satisfies Record<string, { tipo: TipoDeCambioDeTemporada; detalle: string; boton: RegExp }>;
 
 export type OrigenQueEscribe = keyof typeof ORIGENES_QUE_ESCRIBEN;

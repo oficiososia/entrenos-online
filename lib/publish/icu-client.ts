@@ -212,3 +212,34 @@ export async function leerEventosDeIcu(input: {
   }
   return { ok: true, eventos: eventosDelCuerpo(cuerpo) ?? [] };
 }
+
+/**
+ * Quita UN evento de su calendario: `DELETE /api/v1/athlete/{id}/events/{eventId}`
+ * (su OpenAPI). Solo para los nuestros que sobran (`sobrantesEnIcu`). No lanza:
+ * `true` si se quitó o ya no estaba (404).
+ */
+export async function borrarEventoDeIcu(input: {
+  athleteId: string | number;
+  eventId: string | number;
+  credential?: IcuCredential;
+  apiKey?: string;
+  fetchImpl?: typeof fetch;
+}): Promise<boolean> {
+  const { athleteId, eventId, fetchImpl = fetch } = input;
+  let credential = input.credential ?? null;
+  if (!credential) {
+    const apiKey = resolveApiKey(input.apiKey);
+    if (!apiKey) return false;
+    credential = { kind: "coach-key", apiKey };
+  }
+  try {
+    const r = await fetchImpl(`${ICU_BASE_URL}/api/v1/athlete/${athleteId}/events/${encodeURIComponent(String(eventId))}`, {
+      method: "DELETE",
+      headers: { Authorization: authHeaderFor(credential), Accept: "application/json" },
+      cache: "no-store",
+    });
+    return r.ok || r.status === 404;
+  } catch {
+    return false;
+  }
+}

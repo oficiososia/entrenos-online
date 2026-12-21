@@ -80,6 +80,6 @@ describe("escribeElBoton", () => {
     expect(escribeElBoton("semana_tipo", "Cancelar")).toBe(false);
     expect(escribeElBoton("copiar", "Duplicar en 3 semanas")).toBe(true);
     expect(escribeElBoton("copiar", "Copiar")).toBe(false);
-    expect(escribeElBoton("foto", " Usar ")).toBe(true);
+    expect(escribeElBoton("copiar", " Duplicar ")).toBe(true);
   });
 });

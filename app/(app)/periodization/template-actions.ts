@@ -68,6 +68,7 @@ import {
   type ParteNoCopiada,
 } from "@/lib/periodization/plan-warnings";
 import { registrarError } from "@/lib/errores-registro";
+import { reflejarSinRomper } from "@/lib/temporada/semanas-tipo-tabla";
 import { createPeriodization } from "./actions";
 import { firstZodMessage } from "@/lib/schemas";
 
@@ -832,6 +833,9 @@ export async function applyTemplateToAthlete(
         );
       }
     }
+    // Escritura doble (fase 12): lo que quedó en el plan, también en
+    // `semanas_tipo` (también si el INSERT falló: el borrado ya se hizo).
+    await reflejarSinRomper(supabase, newPeriodizationId, "plantilla → plan");
   }
 
   // 9. Horas por disciplina para el atleta DESTINO (fill-empty, como el clon).
