@@ -10,6 +10,11 @@
  * mismo criterio que el resto de actions de este directorio, ver
  * foto-actions.ts / dial-actions.ts).
  *
+ * Escritura doble (fase 12): tras guardar en `periodization_day_preferences`
+ * (la que leen los motores), `reflejarSinRomper` rehace las filas del plan en
+ * `semanas_tipo` (lib/temporada/semanas-tipo-tabla.ts); sin la migración
+ * aplicada no hace nada, y un fallo suyo no tumba la acción.
+ *
  * Guardar una preferencia NO regenera nada: el patrón se aplica en el
  * siguiente Rellenar/Regenerar de la foto (el motor "propone, no pisa").
  */
@@ -28,6 +33,7 @@ import {
   type DayPreferenceItem,
   type SlotKind,
 } from "@/lib/periodization/day-preferences";
+import { reflejarSinRomper } from "@/lib/temporada/semanas-tipo-tabla";
 
 const UUID = z.string().uuid({ message: "ID inválido." });
 const disciplineCodeSchema = z.string().min(1).max(40);
@@ -81,6 +87,7 @@ export async function upsertDayPreference(input: {
     return result;
   }
 
+  await reflejarSinRomper(supabase, idCheck.data, "upsertDayPreference");
   revalidatePath(`/periodization/${idCheck.data}`, "page");
   revalidatePath(`/periodization/${idCheck.data}/objetivos`, "page");
   return { ok: true };
@@ -120,6 +127,7 @@ export async function deleteDayPreference(input: {
     return result;
   }
 
+  await reflejarSinRomper(supabase, idCheck.data, "deleteDayPreference");
   revalidatePath(`/periodization/${idCheck.data}`, "page");
   revalidatePath(`/periodization/${idCheck.data}/objetivos`, "page");
   return { ok: true };

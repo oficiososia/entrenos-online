@@ -20,9 +20,11 @@ import path from "node:path";
 import type { PGlite } from "@electric-sql/pglite";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { TIEMPOS_PGLITE, pgliteCon } from "@/lib/periodization/mapa-temporada/bd-pglite";
+import { TIEMPOS_PGLITE, clienteDe, pgliteCon } from "@/lib/periodization/mapa-temporada/bd-pglite";
 import type { DayPreferenceItem, SlotKind } from "@/lib/periodization/day-preferences";
 import { sesionesDesdeLosPines } from "@/lib/periodization/mini-semana";
+import { leerNivelesDeArriba } from "./semana-tipo-herencia-queries";
+import { reflejarPinesDelPlan } from "./semanas-tipo-tabla";
 
 vi.setConfig(TIEMPOS_PGLITE);
 
@@ -269,5 +271,110 @@ describe("migración 20261223100000_semanas_tipo", () => {
     expect(origen.rows[0]).toEqual({ cwp: 5, pdp: 10 });
     await db.exec(MIGRACION);
     expect(await filasDe("coach_id", ANA)).toHaveLength(4);
+  });
+});
+
+/* -------------------------------------------------------------------------- */
+/* La escritura doble y la lectura, contra la tabla DE VERDAD                  */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * El cliente de prueba (`clienteDe`) más el «embed» `disciplines(code)` de
+ * PostgREST, que es como leen los pines `leerDayPreferences` y
+ * `leerCoachWeekPattern`.
+ */
+function clienteConPines(base: PGlite) {
+  const cliente = clienteDe(base);
+  return {
+    from(tabla: string) {
+      if (tabla !== "periodization_day_preferences" && tabla !== "coach_week_pattern") return cliente.from(tabla);
+      const filtros: Array<[string, unknown]> = [];
+      const q = {
+        select: () => q,
+        eq: (c: string, v: unknown) => (filtros.push([c, v]), q),
+        then: (ok: (r: unknown) => unknown, ko?: (e: unknown) => unknown) =>
+          base
+            .query(
+              `select t.slot_kind, t.day_of_week, json_build_object('code', d.code) as disciplines
+                 from public.${tabla} t join public.disciplines d on d.id = t.discipline_id
+                ${filtros.length > 0 ? `where ${filtros.map(([c], i) => `t.${c} = $${i + 1}`).join(" and ")}` : ""}`,
+              filtros.map(([, v]) => v),
+            )
+            .then(
+              (r) => ({ data: r.rows, error: null }),
+              (e: { code?: string; message?: string }) => ({ data: null, error: { code: e.code, message: e.message ?? "" } }),
+            )
+            .then(ok, ko),
+      };
+      return q;
+    },
+  };
+}
+
+describe("escritura doble (reflejarPinesDelPlan) y lectura (leerNivelesDeArriba) sobre `semanas_tipo`", () => {
+  it("reflejar cada plan deja EXACTAMENTE lo que dejó el relleno (también la copia del grupo, sin filas)", async () => {
+    const antes = new Map<string, FilaComparable[]>();
+    for (const plan of [PG, P1, P2, P3, P4]) antes.set(plan, await filasDe("periodization_id", plan));
+    await como("authenticated", ANA);
+    const sb = clienteConPines(db);
+    for (const plan of [PG, P1, P2, P3, P4]) expect((await reflejarPinesDelPlan(sb, plan)).estado).toBe("ok");
+    await como("postgres");
+    for (const plan of [PG, P1, P2, P3, P4]) expect(await filasDe("periodization_id", plan)).toEqual(antes.get(plan));
+  });
+
+  it("un pin nuevo en la temporada se refleja; si vuelve a ser copia del grupo, hereda otra vez", async () => {
+    await db.exec(`insert into periodization_day_preferences (periodization_id, discipline_id, slot_kind, day_of_week) values ('${P1}', 3, 'calidad', 2)`);
+    await como("authenticated", ANA);
+    const sb = clienteConPines(db);
+    expect(await reflejarPinesDelPlan(sb, P1)).toEqual({ estado: "ok", filas: 3 });
+    await como("postgres");
+    expect(await filasDe("periodization_id", P1)).toEqual(await loQueTraduceElCodigo("periodization_day_preferences", "periodization_id", P1));
+
+    await db.query(`delete from periodization_day_preferences where periodization_id = $1 and day_of_week = 2`, [P1]);
+    await como("authenticated", ANA);
+    expect(await reflejarPinesDelPlan(sb, P1)).toEqual({ estado: "ok", filas: 0 });
+    await como("postgres");
+    expect(await filasDe("periodization_id", P1)).toEqual([]);
+  });
+
+  it("el plan de otro entrenador: la RLS no lo deja tocar y no se pierde nada", async () => {
+    await como("authenticated", ANA);
+    // Las tablas viejas del esquema de prueba no tienen RLS; `semanas_tipo`
+    // sí: Ana no ve las filas de Luis (el borrado no hace nada) y el INSERT choca.
+    const r = await reflejarPinesDelPlan(clienteConPines(db), PL);
+    expect(r.estado).toBe("error");
+    await como("postgres");
+    expect(await filasDe("periodization_id", PL)).toHaveLength(1);
+  });
+
+  it("leerNivelesDeArriba lee la tabla: el atleta que copiaba al grupo hereda la del grupo", async () => {
+    await como("authenticated", ANA);
+    const r = await leerNivelesDeArriba(clienteConPines(db), P1);
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.dueno).toBe("atleta_en_grupo");
+    expect(r.niveles.temporada).toBeNull();
+    expect(r.niveles.grupo?.map((s) => [s.dia, s.disciplina, s.tipo])).toEqual([
+      [3, "natacion", "series"],
+      [6, "ciclismo", "larga"],
+    ]);
+    expect(r.niveles.entrenador).toHaveLength(4); // solo la de Ana (la RLS)
+    expect(r.noLeidos).toEqual([]);
+  });
+
+  it("sin la tabla (revertida): reflejar no hace nada y la lectura vuelve a las viejas", async () => {
+    await db.exec(REVERTIR);
+    await como("authenticated", ANA);
+    const sb = clienteConPines(db);
+    expect(await reflejarPinesDelPlan(sb, P2)).toEqual({ estado: "sin_tabla" });
+    const r = await leerNivelesDeArriba(sb, P1);
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    // Con las viejas, P1 tiene sus pines (la copia del grupo) como suyos.
+    expect(r.niveles.temporada?.map((s) => [s.dia, s.disciplina, s.tipo])).toEqual([
+      [3, "natacion", "series"],
+      [6, "ciclismo", "larga"],
+    ]);
+    expect(r.niveles.entrenador).toHaveLength(4);
   });
 });

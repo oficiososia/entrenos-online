@@ -263,24 +263,62 @@ del atleta suelto, la del entrenador.
   dice también «La de su grupo» y «La tuya por defecto») y la tarjeta de la
   semana tipo del grupo (`leerSemanaTipoDelGrupo`).
 
-**Qué falta tras aplicarla** (en el mismo paso; si no, la tabla es una foto
-del día: volver a ejecutar sus bloques 3 y 4 justo antes):
-1. `semana-tipo-herencia-queries.ts`: leer `semanas_tipo` por
-   `periodization_id` y `coach_id` en vez de las tablas viejas.
-2. Los ESCRITORES, que hoy siguen en las tablas viejas: la rejilla de pines
-   del plan (`day-preferences-actions.ts`, `WeeklyPatternGrid`), la tarjeta del
-   grupo (`cambiarDiaDeLaSemanaTipo`), la siembra al crear el plan
-   (`coach-week-pattern.ts`: con herencia viva ya no hace falta copiar),
-   clonar y plantillas (`clone-periodization-actions.ts`, `template-actions.ts`).
-   La tarjeta y la rejilla editan pines; pasarán a editar sesiones (o a
-   traducir pin ↔ sesión al escribir).
+**Hecho (21-dic, código listo para aplicarla; la migración sigue SIN aplicar):**
+- **Un solo sitio para la tabla nueva:** `lib/temporada/semanas-tipo-tabla.ts`
+  (lee y escribe `semanas_tipo`; sin la tabla, 42P01/PGRST205, devuelve
+  `sin_tabla` y nunca lanza). Test: `semanas-tipo-tabla.test.ts` (mocks) y la
+  parte «escritura doble» de `migracion-semanas-tipo.test.ts` (PGlite, con RLS).
+- **Lectura:** `semana-tipo-herencia-queries.ts` lee primero `semanas_tipo`
+  (`periodization_id` del plan y de su grupo; `coach_id` del entrenador por la
+  RLS). Sin la tabla, cae a las viejas como antes. Un fallo de la tabla (que sí
+  existe) es «no leído», nunca vuelta a las viejas ni vacío.
+- **Escritura DOBLE (decidido):** los editores siguen escribiendo en
+  `periodization_day_preferences` (la leen los motores sin cambiar, punto 3) y
+  justo después `reflejarSinRomper` rehace las filas de ESE plan en
+  `semanas_tipo` con la regla del relleno (bloque 4b): pines traducidos con
+  `sesionesDesdeLosPines`, y la temporada de un atleta que es copia exacta de
+  la de su grupo, sin filas (hereda). Por qué doble y no solo la nueva: si solo
+  se escribiera la nueva, los motores leerían pines viejos y generarían otra
+  cosa. Por qué rehacer desde los pines y no traducir el gesto: así la tabla es
+  siempre lo que daría el relleno ese día (el test lo comprueba plan a plan) y
+  aplicar la migración con este código desplegado no deja una foto vieja. Un
+  fallo del reflejo se registra en consola y no tumba la acción del
+  entrenador. Llamantes: la rejilla de pines (`day-preferences-actions.ts`), la
+  tarjeta del grupo (`cambiarDiaDeLaSemanaTipo`, también si el gesto falla tras
+  sembrar la propuesta), la siembra al crear el plan (`createPeriodization`,
+  si sembró algo), clonar (`clone-periodization-actions.ts`) y plantilla → plan
+  (`template-actions.ts`, también si el INSERT falló tras el borrado).
+- **No se escribe** la del entrenador (`coach_week_pattern` no tiene editor:
+  sus filas son las del relleno) ni el bloque (sigue en `mesocycle_week_sessions`).
+- **Límites conocidos:** borrar + insertar no es atómico (PostgREST): si el
+  INSERT falla, el plan queda sin filas (= hereda) hasta su siguiente escritura,
+  y se registra. La regla «copia del grupo» se evalúa al escribir ESE plan:
+  editar la del grupo no reevalúa a sus atletas (los que heredan ven el cambio,
+  decisión 6; en la tabla vieja, que leen los motores, conservan su copia: las
+  dos difieren hasta que cambien los motores). Igual con «quitar todos los
+  pines» de un atleta en grupo: en la nueva hereda la del grupo; en la vieja,
+  el motor reparte por heurística.
+
+**Para aplicarla:** desplegar este código y aplicar la migración (sin prisa
+entre los dos: hasta aplicarla todo va por las viejas; desde que se aplica, el
+relleno trae lo de ese momento y la escritura doble lo mantiene).
+
+**Qué falta tras aplicarla:**
+1. ~~Leer `semanas_tipo` en `semana-tipo-herencia-queries.ts`~~ (hecho).
+2. Escritores: ~~escribir también en `semanas_tipo`~~ (hecho, escritura
+   doble). Falta que la rejilla y la tarjeta del grupo editen SESIONES (hoy
+   editan pines y se traducen) y quitar la siembra al crear el plan cuando los
+   motores lean la herencia (con herencia viva ya no hace falta copiar). La
+   tarjeta del grupo (`leerSemanaTipoDelGrupo`) aún pinta los pines de la tabla
+   vieja (iguales a la nueva por la escritura doble).
 3. Los lectores del MOTOR, que no se han cambiado a propósito (cambiarlos hoy
    movería lo que genera): `assign-catalog-workouts.ts`, `foto-fill-core.ts`,
    el «＋» (`sugeridor-de-huecos`), el MCP (`lib/mcp/plan.ts`) y
    `leerMiniSemanasDelPlan` (`pinesDeLaTemporada`). Con herencia viva, una
    temporada sin filas tomará la del grupo o la del entrenador (hoy, sin pines,
    el motor reparte por heurística): es el único cambio de comportamiento y es
-   el del modelo.
+   el del modelo. Cuando lean la nueva, quitar la escritura doble
+   (`reflejarSinRomper`) y escribir solo en `semanas_tipo`.
 4. Un gesto «Usar la del grupo» / «Usar la del entrenador» (borrar las filas
    propias del nivel), como ya tiene el bloque.
 5. Otra migración: mover `mesocycle_week_sessions` a `semanas_tipo`

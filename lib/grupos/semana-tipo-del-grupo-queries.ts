@@ -15,7 +15,9 @@
  *     propuesta y el plan sigue sin preferencias, primero la guarda (ON
  *     CONFLICT DO NOTHING, `sembrarPinesEnElPlan`: nunca pisa una suya) y
  *     luego aplica el gesto con `upsertDayPreference` / `deleteDayPreference`.
- *     Devuelve las preferencias como quedan.
+ *     Devuelve las preferencias como quedan. Escritura doble (fase 12): al
+ *     acabar, `reflejarSinRomper` rehace la del plan del grupo en
+ *     `semanas_tipo` (no hace nada sin la migración; no tumba el gesto).
  *
  * Fail-soft: un fallo de lectura es `error`, nunca «vacío». Sin la migración
  * 20261018150000 (la RLS de la tabla aún no conoce los planes de grupo) la
@@ -35,6 +37,7 @@ import {
   type SlotKind,
 } from "@/lib/periodization/day-preferences";
 import { propiaSiHayFilas, resolverSemanaTipo } from "@/lib/temporada/semana-tipo-herencia";
+import { reflejarSinRomper } from "@/lib/temporada/semanas-tipo-tabla";
 import type { SupabaseLike } from "./pertenencia";
 import { propuestaDelEntrenador } from "./semana-tipo-del-grupo";
 
@@ -133,6 +136,8 @@ export async function cambiarDiaDeLaSemanaTipo(
     dayOfWeek: input.dia,
   };
   const r = input.activar ? await upsertDayPreference(supabase, pin) : await deleteDayPreference(supabase, pin);
+  // Aunque el gesto falle: la propuesta pudo quedar sembrada arriba.
+  await reflejarSinRomper(supabase, input.planId, "cambiarDiaDeLaSemanaTipo");
   if (!r.ok) return { ok: false, error: mensajeDeEscritura(r) };
 
   const despues = await leerDayPreferences(supabase, input.planId);

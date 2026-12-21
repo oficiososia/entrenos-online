@@ -110,6 +110,7 @@ import {
 } from "@/lib/periodization/plan-warnings";
 import { registrarError } from "@/lib/errores-registro";
 import { guardarMiniSemana, leerMiniSemanasDelPlan } from "@/lib/periodization/mini-semana-queries";
+import { reflejarSinRomper } from "@/lib/temporada/semanas-tipo-tabla";
 import type { MiniSemanaDelBloque } from "@/lib/periodization/mini-semana";
 import {
   clonarAVarios,
@@ -632,6 +633,9 @@ export async function clonePeriodizationToAthlete(
       anota("la semana tipo (qué día va cada disciplina)", "periodizacion.clonar.escribir_semana_tipo", dpInsertErr, {
         filas: dpRows.length,
       });
+    } else {
+      // Escritura doble (fase 12): la copia, también en `semanas_tipo`.
+      await reflejarSinRomper(supabase, newPeriodizationId, "clonePeriodizationToAthlete");
     }
   }
 

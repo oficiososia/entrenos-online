@@ -4,15 +4,20 @@
  * sabe en qué tablas viven los niveles temporada, grupo y entrenador; la
  * herencia la decide `semana-tipo-herencia.ts` (puro).
  *
- * HOY lee las tablas de siempre (la migración `20261223100000_semanas_tipo`
- * NO está aplicada: producción no debe leer `semanas_tipo` todavía):
- *   · temporada / grupo → `periodization_day_preferences` del plan (y, si el
- *     plan del atleta sigue a un grupo, la del plan del grupo, `group_plan_id`);
+ * Lee PRIMERO la tabla `semanas_tipo` (migración `20261223100000`), por
+ * `semanas-tipo-tabla.ts`: las filas por `periodization_id` del plan (y, si el
+ * plan del atleta sigue a un grupo, las del plan del grupo, `group_plan_id`) y
+ * las del entrenador por `coach_id`. Mientras la migración NO esté aplicada
+ * (tabla inexistente: `sin_tabla`) cae al camino de siempre:
+ *   · temporada / grupo → `periodization_day_preferences` del plan (y la del
+ *     plan del grupo);
  *   · entrenador        → `coach_week_pattern` (normalizada con
- *     `propuestaDelEntrenador`, como la tarjeta del grupo).
- * Los pines se traducen a sesiones con `sesionesDesdeLosPines` (la misma
- * traducción que hace el relleno de la migración). Al aplicarla, se cambia
- * SOLO este fichero: leer `semanas_tipo` por `periodization_id` y `coach_id`.
+ *     `propuestaDelEntrenador`, como la tarjeta del grupo);
+ * con los pines traducidos por `sesionesDesdeLosPines` (la misma traducción del
+ * relleno de la migración y de la escritura doble de `reflejarPinesDelPlan`).
+ * Con la tabla, el resultado es el mismo salvo que la temporada de un atleta
+ * cuyos pines eran copia exacta de los del grupo sale como «hereda del grupo»
+ * (mismas sesiones) y le llegan los cambios del grupo (decisión 6).
  *
  * El bloque NO pasa por aquí: su mini semana la lee `leerMiniSemanasDelPlan`.
  *
@@ -28,6 +33,7 @@ import { leerCoachWeekPattern } from "@/lib/periodization/coach-week-pattern";
 import { leerDayPreferences, type DayPreferenceItem } from "@/lib/periodization/day-preferences";
 import { sesionesDesdeLosPines, type SesionTipo } from "@/lib/periodization/mini-semana";
 import { propuestaDelEntrenador } from "@/lib/grupos/semana-tipo-del-grupo";
+import { leerSemanasTipoDeLaTabla } from "./semanas-tipo-tabla";
 import { duenoDeLaCadena, propiaSiHayFilas, type DuenoDeLaCadena, type NivelDeLaSemanaTipo, type NivelesDeLaSemanaTipo } from "./semana-tipo-herencia";
 
 interface SupabaseLike {
@@ -64,15 +70,33 @@ export async function leerNivelesDeArriba(supabase: SupabaseLike, planId: string
     const p = plan as { id: string; group_id: string | null; group_plan_id: string | null };
     const dueno = duenoDeLaCadena(p);
 
+    const nivelDelPlan: NivelDeLaSemanaTipo = dueno === "grupo" ? "grupo" : "temporada";
+    const grupoPlanId = dueno === "atleta_en_grupo" ? p.group_plan_id : null;
+    const niveles: NivelesDeLaSemanaTipo<SesionTipo> = {};
+    const noLeidos: NivelDeLaSemanaTipo[] = [];
+
+    // 1. La tabla nueva, si existe.
+    const tabla = await leerSemanasTipoDeLaTabla(supabase, grupoPlanId ? [p.id, grupoPlanId] : [p.id]);
+    if (tabla.estado === "ok") {
+      if (tabla.porPlan) {
+        niveles[nivelDelPlan] = propiaSiHayFilas(tabla.porPlan.get(p.id));
+        if (grupoPlanId) niveles.grupo = propiaSiHayFilas(tabla.porPlan.get(grupoPlanId));
+      } else {
+        noLeidos.push(nivelDelPlan);
+        if (grupoPlanId) noLeidos.push("grupo");
+      }
+      if (tabla.delEntrenador) niveles.entrenador = propiaSiHayFilas(tabla.delEntrenador);
+      else noLeidos.push("entrenador");
+      return { ok: true, dueno, niveles, noLeidos };
+    }
+
+    // 2. Sin la tabla (migración sin aplicar): las de siempre.
     const [delPlan, delGrupo, delEntrenador] = await Promise.all([
       leerDayPreferences(supabase, p.id),
-      dueno === "atleta_en_grupo" && p.group_plan_id ? leerDayPreferences(supabase, p.group_plan_id) : null,
+      grupoPlanId ? leerDayPreferences(supabase, grupoPlanId) : null,
       leerCoachWeekPattern(supabase),
     ]);
 
-    const niveles: NivelesDeLaSemanaTipo<SesionTipo> = {};
-    const noLeidos: NivelDeLaSemanaTipo[] = [];
-    const nivelDelPlan: NivelDeLaSemanaTipo = dueno === "grupo" ? "grupo" : "temporada";
     if (delPlan.ok) niveles[nivelDelPlan] = aSesiones(delPlan.prefs, nivelDelPlan);
     else noLeidos.push(nivelDelPlan);
     if (delGrupo) {
