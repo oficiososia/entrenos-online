@@ -135,7 +135,7 @@ export async function CabeceraDeLaFicha({
                   <Link
                     href={`/athletes/grupos/${grupo.id}`}
                     title="Ficha del grupo"
-                    className="inline-flex items-center gap-1.5 rounded-full bg-white px-2 hover:bg-[#f2fbfa]"
+                    className="inline-flex items-center gap-1.5 rounded-full bg-white px-2 hover:bg-[#f2fbfa] pointer-coarse:min-h-11 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
                   >
                     <GrupoChip nombre={grupo.nombre} color={grupo.color} />
                   </Link>

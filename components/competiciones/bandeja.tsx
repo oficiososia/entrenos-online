@@ -170,7 +170,7 @@ export function Bandeja({
               vistas.map((f) => (
                 <tr key={f.id} className="border-t border-border/70 align-middle first:border-t-0">
                   <td className="hidden px-3 py-2 xl:table-cell">{f.destinatario.nombre}</td>
-                  <td className="px-3 py-2">
+                  <td className="min-w-44 px-3 py-2">
                     <span className="block font-medium xl:hidden">{f.destinatario.nombre}</span>
                     <span className="text-foreground xl:font-medium">{f.carrera.nombre}</span>
                   </td>

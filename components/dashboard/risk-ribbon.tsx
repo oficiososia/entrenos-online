@@ -57,7 +57,7 @@ export function RiskRibbon({
 
   return (
     <div
-      role="alert"
+      role="group"
       aria-label="Alertas del equipo"
       className="flex flex-wrap items-center gap-1.5"
     >

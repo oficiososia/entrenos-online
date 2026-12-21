@@ -58,7 +58,7 @@ export function ProfileForm({ initialDisplayName, email }: ProfileFormProps) {
           />
         </FilaDeLista>
         <FilaDeLista etiqueta="Email">
-          <span id="email" className="min-w-0 max-w-[65%] truncate text-right text-[15px] text-muted-foreground" title={email}>
+          <span className="min-w-0 max-w-[65%] truncate text-right text-[15px] text-muted-foreground" title={email}>
             {email}
           </span>
         </FilaDeLista>

@@ -85,8 +85,7 @@ export function TemporadaDelEquipo({
           y la columna de nombres quedan fijas al bajar y al ir de lado. */}
       <section
         aria-label="Temporada del equipo"
-        tabIndex={0}
-        className="max-h-[calc(100dvh-13rem)] overflow-auto overscroll-contain foco"
+        className="max-h-[calc(100dvh-13rem)] overflow-auto overscroll-contain"
       >
         <div className="min-w-[56rem]">
           <div className="sticky top-0 z-20 grid grid-cols-[15rem_minmax(0,1fr)] border-b border-border bg-card text-xs text-muted-foreground">

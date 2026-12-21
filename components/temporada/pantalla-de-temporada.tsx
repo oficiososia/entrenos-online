@@ -146,7 +146,12 @@ export function PantallaDeTemporada({
         />
       )}
 
-      {cabecera ? null : pestanas}
+      {cabecera ? (
+        // La cabecera de la ficha titula con el nombre: el año de la temporada, para lectores de pantalla.
+        <h2 className="sr-only">{titulo}</h2>
+      ) : (
+        pestanas
+      )}
 
       {acciones || deLaCabecera ? (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl bg-card px-3 py-1.5 shadow-tarjeta"
@@ -155,6 +160,9 @@ export function PantallaDeTemporada({
           {deLaCabecera ? (
             <div className="ml-auto flex flex-wrap items-center gap-1">
               {pastilla}
+              <Link href={RUTA_TEMPORADA_DEL_EQUIPO} className={claseEnlace}>
+                Temporada del equipo
+              </Link>
               {editar}
               {exportar}
             </div>
