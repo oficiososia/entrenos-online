@@ -1,4 +1,4 @@
--- Deshace 20261221100000_umbral_fijado_el.sql (21-dic-2026). NO APLICADA.
+-- Deshace 20261223120000_umbral_fijado_el.sql (21-dic-2026). NO APLICADA.
 -- Quita el disparador, su función y la columna. Las fechas guardadas se pierden;
 -- los umbrales no se tocan. La app del atleta sigue funcionando sin la columna
 -- (Zonas deja de enseñar la fecha).
