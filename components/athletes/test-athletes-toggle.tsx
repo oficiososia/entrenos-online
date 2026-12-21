@@ -18,6 +18,8 @@ interface TestAthletesToggleProps {
   /** Debe ser único por página (hay pantallas con más de un listado). */
   id?: string;
   className?: string;
+  /** Texto corto para barras estrechas («Atletas de prueba»); por defecto, «Mostrar atletas de prueba». */
+  etiqueta?: string;
 }
 
 /**
@@ -38,6 +40,7 @@ export function TestAthletesToggle({
   testAthleteCount,
   id = "show-test-athletes",
   className,
+  etiqueta = "Mostrar atletas de prueba",
 }: TestAthletesToggleProps) {
   const router = useRouter();
   const pathname = usePathname();
@@ -73,7 +76,7 @@ export function TestAthletesToggle({
         htmlFor={id}
         className="cursor-pointer text-sm font-normal text-muted-foreground pointer-coarse:py-3.5"
       >
-        Mostrar atletas de prueba ({testAthleteCount})
+        {etiqueta} ({testAthleteCount})
       </Label>
     </div>
   );

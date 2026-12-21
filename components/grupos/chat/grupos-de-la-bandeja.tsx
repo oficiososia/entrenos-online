@@ -79,7 +79,6 @@ export function GruposDeLaBandeja({
           );
         })}
       </ul>
-      <h2 className="px-2.5 pt-3 pb-1 text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">Atletas</h2>
     </section>
   );
 }

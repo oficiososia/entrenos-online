@@ -26,7 +26,7 @@
  */
 
 import * as React from "react";
-import { ArrowLeft, Megaphone, RefreshCw } from "lucide-react";
+import { ArrowLeft, Megaphone, MessagesSquare, RefreshCw } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -63,9 +63,11 @@ interface MessagesInboxProps {
   grupos?: GrupoDeLaBandeja[];
   /** `?grupo=<id>`: abrir ese chat de grupo al entrar (desde la pestaña Comunidad). */
   grupoInicial?: string | null;
+  /** Lo que abre la barra de la lista (el interruptor de atletas de prueba). */
+  inicioDeLaBarra?: React.ReactNode;
 }
 
-export function MessagesInbox({ initialEntries, grupos: gruposIniciales = [], grupoInicial = null }: MessagesInboxProps) {
+export function MessagesInbox({ initialEntries, grupos: gruposIniciales = [], grupoInicial = null, inicioDeLaBarra = null }: MessagesInboxProps) {
   const [entries, setEntries] = React.useState<InboxEntry[]>(initialEntries);
   const [selectedId, setSelectedIdRaw] = React.useState<string | null>(null);
   const [grupos, setGrupos] = React.useState<GrupoDeLaBandeja[]>(gruposIniciales);
@@ -230,27 +232,21 @@ export function MessagesInbox({ initialEntries, grupos: gruposIniciales = [], gr
             no caben las dos columnas, y partir la pantalla deja ambas inservibles. */}
         <aside
           className={cn(
-            "flex min-h-0 w-full flex-col gap-2 sm:w-72 sm:shrink-0",
+            "flex min-h-0 w-full flex-col gap-2 sm:w-80 sm:shrink-0",
             selectedId || grupoId ? "hidden sm:flex" : "flex",
           )}
         >
-          <div className="flex items-center justify-between gap-2">
-            {/* «En vivo» es lo normal y no se dice; «conectando» y «caído» no
-                son lo mismo, y colapsarlos hace imposible saber si hay que
-                recargar. */}
-            <span className="text-xs text-muted-foreground" role="status">
-              {realtimeStatus === "live"
-                ? ""
-                : realtimeStatus === "connecting"
-                  ? "Conectando…"
-                  : "Sin conexión en vivo: recarga para ver mensajes nuevos"}
-            </span>
-            <div className="flex items-center gap-1">
+          {/* La barra de la lista, pegada a ella: el interruptor de prueba a
+              la izquierda y recargar y «Aviso» a la derecha (antes flotaban
+              solos encima de «Grupos» y el interruptor ocupaba la cabecera). */}
+          <div className="flex min-h-11 items-center justify-between gap-2 px-1">
+            <div className="min-w-0">{inicioDeLaBarra}</div>
+            <div className="flex shrink-0 items-center gap-1">
               <Button
                 type="button"
-                size="sm"
+                size="icon-sm"
                 variant="ghost"
-                className="pointer-coarse:min-h-11 pointer-coarse:min-w-11"
+                className="pointer-coarse:size-11"
                 onClick={() => void reloadInbox()}
                 aria-label="Recargar la bandeja"
               >
@@ -268,6 +264,16 @@ export function MessagesInbox({ initialEntries, grupos: gruposIniciales = [], gr
               </Button>
             </div>
           </div>
+          {/* «En vivo» es lo normal y no se dice; «conectando» y «caído» no
+              son lo mismo, y colapsarlos hace imposible saber si hay que
+              recargar. */}
+          <span role="status" className={realtimeStatus === "live" ? "sr-only" : "px-1 text-xs text-muted-foreground"}>
+            {realtimeStatus === "live"
+              ? ""
+              : realtimeStatus === "connecting"
+                ? "Conectando…"
+                : "Sin conexión en vivo: recarga para ver mensajes nuevos"}
+          </span>
 
           <div className="min-h-0 flex-1 overflow-y-auto pr-1">
           <GruposDeLaBandeja grupos={grupos} seleccionado={grupoId} onSelect={setGrupoId} />
@@ -290,8 +296,16 @@ export function MessagesInbox({ initialEntries, grupos: gruposIniciales = [], gr
           {grupoId ? (
             <ChatDelGrupo key={grupoId} groupId={grupoId} onVolver={() => setGrupoId(null)} onLeido={() => void refrescarGrupos()} />
           ) : !selected ? (
-            <div className="flex flex-1 items-center justify-center p-8">
-              <p className="text-sm text-muted-foreground">Elige un grupo o un atleta.</p>
+            <div className="flex flex-1 flex-col items-center justify-center gap-3 p-8 text-center">
+              <span className="grid size-14 place-items-center rounded-2xl bg-primary/10 text-primary" aria-hidden="true">
+                <MessagesSquare className="size-7" strokeWidth={1.5} />
+              </span>
+              <div className="flex max-w-xs flex-col gap-1">
+                <p className="text-[17px] font-semibold text-foreground">Elige un grupo o un atleta</p>
+                <p className="text-sm text-pretty text-muted-foreground">
+                  Su conversación se abre aquí. Para escribir a varios a la vez, usa «Aviso».
+                </p>
+              </div>
             </div>
           ) : (
             <>
