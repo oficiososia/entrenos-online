@@ -230,7 +230,7 @@ export function AthleteThresholdsCard({
     notices.find((n) => n.disciplineId === disciplineId) ?? null;
 
   return (
-    <div className="flex max-w-[960px] flex-col">
+    <div className="flex flex-col">
       <div className="flex flex-col divide-y divide-border">
         {disciplines.map((d) =>
           d.code === "ciclismo" ? (

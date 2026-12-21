@@ -106,7 +106,7 @@ export function UmbralesPorTemporada({
   const colAbierta = abierta ? COLUMNAS.find((c) => c.col === abierta.col) : null;
 
   return (
-    <div data-testid="umbrales-por-temporada" className="flex max-w-[680px] flex-col gap-2">
+    <div data-testid="umbrales-por-temporada" className="flex flex-col gap-2">
       <div className="flex items-center justify-between gap-2">
         <span className="text-sm font-medium">Por temporada · del histórico</span>
         <Button type="button" variant="outline" size="sm" className="h-8 rounded-full px-3 pointer-coarse:h-11" onClick={() => void calcular()} disabled={calculando}>
