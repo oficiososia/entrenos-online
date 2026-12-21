@@ -25,6 +25,9 @@ export type EstadoEnIcu =
 
 /** Lo que leemos de un evento suyo (`Event` de su OpenAPI): solo lo que se compara. */
 export interface EventoDeIcu {
+  /** Su id de evento (para quitar los nuestros que sobran, `sobrantes-en-icu.ts`). */
+  id?: number | string | null;
+  start_date_local?: string | null;
   external_id?: string | null;
   name?: string | null;
   description?: string | null;

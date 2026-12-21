@@ -132,10 +132,11 @@ Rama `claude/errores-pro-184786`, sin push. Nada escrito en producción; las mig
 
 **Sin arreglar**, y por qué:
 
-- La cola del reloj no se vacía si cambia el entreno de la biblioteca, la pieza o los umbrales del atleta (sin tocar la asignación). Las sesiones borradas del plan dejan de enviarse, pero no se quitan de intervals.icu: no hay llamada de borrado.
-- `purgarInstantaneas` borra por plan sin mirar el dueño (la super admin puede borrar instantáneas de otros).
+- La cola del reloj no se vacía si cambia el entreno de la biblioteca, la pieza o los umbrales del atleta (sin tocar la asignación). **Sigue abierto (21-dic): necesita migración.** La cola (`reloj_preparados`) solo existe en la 170000, sin aplicar, y vaciarla bien es un trigger como el de B9: en `workouts` (y las piezas), borrar las filas sin enviar de los planes que lo usan desde hoy; en los umbrales del atleta, las de sus planes desde hoy. Va en la 170000 antes de aplicarla; hacerlo en código no basta, porque esos cambios llegan por muchas pantallas.
+- ~~Las sesiones borradas del plan no se quitan de intervals.icu.~~ **Arreglado (21-dic):** al publicar una semana («Al reloj»), se leen sus eventos y se quitan los NUESTROS que sobran de hoy en adelante: sesiones cuya asignación ya no está en la base y tramos viejos de un brick (`lib/publish/sobrantes-en-icu.ts`, `borrarEventoDeIcu`). Lo de otras apps, lo pasado y lo que no se pudo componer no se toca. El cron (sin sesión) no borra: no puede mirar la base con la RLS del entrenador.
+- ~~`purgarInstantaneas` borra por plan sin mirar el dueño.~~ **Arreglado (21-dic):** filtra por `owner_id`.
+- ~~`ORIGENES_QUE_ESCRIBEN.foto` sin uso.~~ **Quitado (21-dic).**
 - Los caminos del grupo que escriben en muchos planes a la vez (`plan-del-grupo-escritura`, `duplicar-huecos`) y fuerza, lesiones e importar de TrainingPeaks no apuntan el cambio (M5, resto).
-- `ORIGENES_QUE_ESCRIBEN.foto` en `lib/temporada/ultimos-cambios.ts` se ha quedado sin uso.
 - Las filas viejas de Últimos cambios guardan la clave de sitio con el nivel: solo los guardados nuevos avisan (M14).
 - Sin mirar en el navegador: la marca «· pieza» de los suaves y los avisos nuevos.
 

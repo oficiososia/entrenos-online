@@ -141,10 +141,19 @@ export async function borrarInstantanea(supabase: SupabaseLike, id: string): Pro
   }
 }
 
-/** Purga lo de una temporada anterior a `antesDe` (ISO). No lanza. */
-export async function purgarInstantaneas(supabase: SupabaseLike, planId: string, antesDe: string): Promise<void> {
+/**
+ * Purga lo SUYO de una temporada anterior a `antesDe` (ISO). No lanza. Filtra
+ * por dueño (`owner_id`) aunque la RLS ya lo haga: la super admin entra en
+ * planes de otros y no debe borrar las instantáneas de nadie más.
+ */
+export async function purgarInstantaneas(supabase: SupabaseLike, planId: string, ownerId: string, antesDe: string): Promise<void> {
   try {
-    await supabase.from(TABLA_INSTANTANEAS).delete().eq("periodization_id", planId).lte("created_at", antesDe);
+    await supabase
+      .from(TABLA_INSTANTANEAS)
+      .delete()
+      .eq("periodization_id", planId)
+      .eq("owner_id", ownerId)
+      .lte("created_at", antesDe);
   } catch {
     /* no fatal */
   }

@@ -164,7 +164,7 @@ export async function listarCambios(
   } catch {
     /* no fatal */
   }
-  await purgarInstantaneas(supabase, planId, viejo);
+  await purgarInstantaneas(supabase, planId, dueno, viejo);
 
   return { ok: true, sinTabla: false, data: cambiosDeLaTemporada((data ?? []) as FilaDeUltimoCambio[], planId, ahora) };
 }
