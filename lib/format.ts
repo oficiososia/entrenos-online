@@ -381,6 +381,9 @@ export function disciplineLabel(code: string): string {
 /** Iniciales de día (1=L .. 7=D), índice 0 = L, índice 6 = D. */
 export const WEEKDAY_LABELS = ["L", "M", "X", "J", "V", "S", "D"] as const;
 
+/** Nombres de día (1=lunes .. 7=domingo), para el nombre accesible de cada inicial. */
+export const WEEKDAY_NAMES = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"] as const;
+
 /** Días de la semana ordenados (1..7). */
 export const WEEKDAYS: ReadonlyArray<number> = [1, 2, 3, 4, 5, 6, 7];
 

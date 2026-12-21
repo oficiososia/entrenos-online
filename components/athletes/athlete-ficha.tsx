@@ -144,11 +144,13 @@ interface AthleteFichaProps {
    * la página. `ciclo.nota` se pinta junto al ciclo de recuperación y, si
    * `ciclo.mandaElGrupo`, sus opciones se bloquean (el valor de la ficha se
    * sigue enviando: guardar no lo borra). `disponibilidad` es la nota de días
-   * y horas de referencia del grupo.
+   * y horas de referencia del grupo; `diasDelGrupo`, los días que MANDAN
+   * cuando vienen del grupo: se pintan heredados y no se tocan (como el ciclo).
    */
   grupo?: {
     ciclo?: { nota: React.ReactNode; mandaElGrupo: boolean };
     disponibilidad?: React.ReactNode;
+    diasDelGrupo?: number[];
   };
 }
 
@@ -658,13 +660,27 @@ function DisponibilidadCard({
     <FichaCard title="Disponibilidad y volumen" ayuda="ficha-disponibilidad">
       {grupo?.disponibilidad ?? null}
       <Campo label="Días disponibles" field="available_days">
-        <DayToggles
-          days={days}
-          onToggle={toggleDay}
-          disabled={disabled}
-          ariaLabel="Días disponibles"
-          size="sm"
-        />
+        {/* Si los días vienen del grupo, se ven los SUYOS, marcados como
+            heredados y sin tocar (igual que el ciclo): antes salían los siete
+            encendidos, que eran solo el valor guardado de la ficha. */}
+        {grupo?.diasDelGrupo ? (
+          <DayToggles
+            days={grupo.diasDelGrupo}
+            onToggle={() => {}}
+            disabled
+            heredados
+            ariaLabel="Días disponibles (del grupo)"
+            size="sm"
+          />
+        ) : (
+          <DayToggles
+            days={days}
+            onToggle={toggleDay}
+            disabled={disabled}
+            ariaLabel="Días disponibles"
+            size="sm"
+          />
+        )}
         {/* Inputs ocultos para que FormData coleccione los días seleccionados. */}
         {days.map((d) => (
           <input

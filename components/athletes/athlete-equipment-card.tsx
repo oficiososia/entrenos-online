@@ -7,7 +7,7 @@ import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
-import { WEEKDAYS, WEEKDAY_LABELS } from "@/lib/format";
+import { DayToggles } from "@/components/athletes/athlete-fields";
 import { cn } from "@/lib/utils";
 import {
   EQUIPMENT_FLAGS,
@@ -226,7 +226,8 @@ export function EquipmentEditor({
           <Label className="flex flex-wrap items-center gap-2 text-xs font-normal text-muted-foreground">
             Días con piscina {marca("piscina")}
           </Label>
-          <DayPicker
+          <DayToggles
+            size="sm"
             days={rige.perfil.pool_days ?? []}
             heredados={rige.delGrupo.piscina}
             onToggle={(d) => toggleDay("piscina", d)}
@@ -245,7 +246,8 @@ export function EquipmentEditor({
           <Label className="flex flex-wrap items-center gap-2 text-xs font-normal text-muted-foreground">
             Días de gimnasio {marca("diasGimnasio")}
           </Label>
-          <DayPicker
+          <DayToggles
+            size="sm"
             days={rige.perfil.gym_dias ?? []}
             heredados={rige.delGrupo.diasGimnasio}
             onToggle={(d) => toggleDay("diasGimnasio", d)}
@@ -269,49 +271,6 @@ export function EquipmentEditor({
           </Button>
         </div>
       </div>
-    </div>
-  );
-}
-
-function DayPicker({
-  days,
-  heredados = false,
-  onToggle,
-  disabled,
-  ariaLabel,
-}: {
-  days: number[];
-  /** Los días vienen del grupo: marcados, pero en suave. */
-  heredados?: boolean;
-  onToggle: (d: number) => void;
-  disabled?: boolean;
-  ariaLabel: string;
-}) {
-  return (
-    <div className="flex flex-wrap gap-1.5" role="group" aria-label={ariaLabel}>
-      {WEEKDAYS.map((d) => {
-        const selected = days.includes(d);
-        return (
-          <button
-            key={d}
-            type="button"
-            onClick={() => onToggle(d)}
-            disabled={disabled}
-            aria-pressed={selected}
-            className={cn(
-              "inline-flex h-7 w-7 items-center justify-center rounded-md border text-xs font-medium transition-colors outline-none pointer-coarse:size-11 foco",
-              selected
-                ? heredados
-                  ? "border-dashed border-foreground/40 bg-foreground/10 text-foreground"
-                  : "border-foreground/30 bg-foreground text-background"
-                : "border-border bg-background text-muted-foreground hover:text-foreground",
-              disabled && "cursor-not-allowed opacity-50",
-            )}
-          >
-            {WEEKDAY_LABELS[d - 1]}
-          </button>
-        );
-      })}
     </div>
   );
 }

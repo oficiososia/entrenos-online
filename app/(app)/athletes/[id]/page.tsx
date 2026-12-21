@@ -671,6 +671,8 @@ export default async function AthleteProfilePage({
                           frase={diasHorasFrase}
                         />
                       ) : undefined,
+                    diasDelGrupo:
+                      diasEfectivos.origen === "grupo" && diasEfectivos.dias ? diasEfectivos.dias : undefined,
                   }
                 : undefined
             }

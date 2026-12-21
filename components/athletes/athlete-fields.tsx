@@ -24,7 +24,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
-import { WEEKDAY_LABELS, WEEKDAYS } from "@/lib/format";
+import { WEEKDAY_LABELS, WEEKDAY_NAMES, WEEKDAYS } from "@/lib/format";
 import {
   FieldOriginBadge,
   type FieldOriginInfo,
@@ -118,6 +118,41 @@ interface DayTogglesProps {
   ariaLabel: string;
   /** Tamaño del botón: `md` = 32 px (alta), `sm` = 28 px (ficha densa). */
   size?: "sm" | "md";
+  /**
+   * Los días marcados vienen del GRUPO, no de la ficha: tinte Tritón con
+   * borde discontinuo (su marca propia) y «del grupo» en el nombre accesible.
+   */
+  heredados?: boolean;
+}
+
+/**
+ * EL ASPECTO DE UN DÍA (pulido 3, 21-dic-2026), uno solo en toda la app:
+ *   encendido  relleno Profundo/Tritón con su tinta (6,4:1 en los dos temas);
+ *   apagado    hueco con filete de control (`--input`, 3:1) y texto gris;
+ *   heredado   tinte Tritón, texto Tritón y borde DISCONTINUO: viene del grupo.
+ * Antes, encendido era `bg-foreground` (blanco en oscuro: los siete días se
+ * veían iguales) y el heredado era un gris al 10 % que parecía apagado.
+ */
+export function claseDeDia({
+  encendido,
+  heredado = false,
+  size = "md",
+}: {
+  encendido: boolean;
+  heredado?: boolean;
+  size?: "sm" | "md";
+}): string {
+  return cn(
+    "inline-flex items-center justify-center rounded-md border text-xs font-semibold outline-none foco",
+    "transition-[background-color,color,border-color,transform] duration-200 ease-[cubic-bezier(0.32,0.72,0,1)] active:scale-[0.96]",
+    size === "sm" ? "h-7 w-7" : "h-8 w-8",
+    "pointer-coarse:size-11",
+    encendido
+      ? heredado
+        ? "border-dashed border-primary bg-acento-tinte text-acento"
+        : "border-primary bg-primary text-primary-foreground"
+      : "border-input bg-transparent text-muted-foreground hover:bg-accent hover:text-foreground",
+  );
 }
 
 /** Los siete días como botones conmutables (L M X J V S D). */
@@ -127,6 +162,7 @@ export function DayToggles({
   disabled,
   ariaLabel,
   size = "md",
+  heredados = false,
 }: DayTogglesProps) {
   return (
     <div className="flex flex-wrap gap-1.5" role="group" aria-label={ariaLabel}>
@@ -139,14 +175,12 @@ export function DayToggles({
             onClick={() => onToggle(d)}
             disabled={disabled}
             aria-pressed={selected}
+            aria-label={selected && heredados ? `${WEEKDAY_NAMES[d - 1]}, del grupo` : WEEKDAY_NAMES[d - 1]}
+            title={selected && heredados ? "Del grupo" : undefined}
             className={cn(
-              "inline-flex items-center justify-center rounded-md border text-xs font-medium transition-colors outline-none foco",
-              size === "sm" ? "h-7 w-7" : "h-8 w-8",
-              "pointer-coarse:size-11",
-              selected
-                ? "border-foreground/30 bg-foreground text-background"
-                : "border-border bg-background text-muted-foreground hover:text-foreground",
-              disabled && "cursor-not-allowed opacity-50",
+              claseDeDia({ encendido: selected, heredado: heredados, size }),
+              // Lo que manda el grupo se lee entero aunque no se pueda tocar.
+              disabled && (heredados ? "cursor-not-allowed active:scale-100" : "cursor-not-allowed opacity-50"),
             )}
           >
             {WEEKDAY_LABELS[d - 1]}
