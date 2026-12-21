@@ -4,6 +4,9 @@
  * docs/auditoria-2026-12/DECISIONES-PERIODIZACION.md; mockup «Temporada»):
  *
  *   cabecera  ← Temporada del equipo · «Nombre · Temporada 2027» · Ficha · Editar bloques · Exportar
+ *             (el atleta trae la de su ficha en `cabecera`, y entonces las
+ *             carreras, Editar bloques y Exportar van a la barra de herramientas)
+ *   barra     UNA fila: el reloj, la carrera A y lo de la cabecera si no cabe en ella
  *   mapa      filas de serie + capas (`MapaDeLaTemporada`)
  *   semana    UNA sola abierta debajo; su cuerpo lo pone el dueño (`semana`)
  *
@@ -39,6 +42,7 @@ export function PantallaDeTemporada({
   acciones,
   arriba,
   pestanas,
+  cabecera,
   mapa,
   semana,
 }: {
@@ -58,76 +62,104 @@ export function PantallaDeTemporada({
   arriba?: React.ReactNode;
   /** Bajo la cabecera: las pestañas de la ficha del atleta (con Temporada marcada). */
   pestanas?: React.ReactNode;
+  /** La cabecera de la ficha del atleta (con sus pestañas): sustituye a la de marca y a `pestanas`. */
+  cabecera?: React.ReactNode;
   mapa: { ruta: string; columnas: readonly ColumnaDelMapa[]; abierta: string | null; capas: readonly Capa[] } | null;
   /** El cuerpo de la semana abierta (o el estado vacío). */
   semana: React.ReactNode;
 }) {
   // Cuántas carreras caen en la temporada: la pastilla Meta de la cabecera.
   const carreras = mapa ? mapa.columnas.reduce((n, c) => n + c.carreras.length, 0) : 0;
+  const pastilla =
+    carreras > 0 ? (
+      <span className={cabecera ? "inline-flex min-h-8 items-center rounded-full bg-secondary px-3 text-sm font-medium tabular-nums" : clasePastillaMeta}>
+        {carreras} {carreras === 1 ? "carrera" : "carreras"}
+      </span>
+    ) : null;
+  const claseEnlace = cabecera
+    ? "inline-flex min-h-11 items-center gap-1 rounded-lg px-3 text-sm font-medium hover:bg-muted foco"
+    : claseBotonTextoDeCabecera;
+  const editar = editarBloquesHref ? (
+    <Link href={editarBloquesHref} className={claseEnlace}>
+      Editar bloques
+    </Link>
+  ) : null;
+  const exportar = periodizationId ? (
+    <Popover>
+      <PopoverTrigger className={claseEnlace}>
+        Exportar
+        <ChevronDown className="size-4" aria-hidden="true" />
+      </PopoverTrigger>
+      <PopoverContent align="end" className="flex w-56 flex-col gap-1 p-2">
+        <ZwoExportButton
+          type="periodization"
+          periodizationId={periodizationId}
+          label="Entrenos .zwo (TrainingPeaks)"
+          variant="ghost"
+          size="default"
+          className="min-h-11 justify-start"
+        />
+        <CsvExportButton
+          type="periodization"
+          periodizationId={periodizationId}
+          label="Hoja CSV"
+          variant="ghost"
+          size="default"
+          className="min-h-11 justify-start"
+        />
+      </PopoverContent>
+    </Popover>
+  ) : null;
+  const deLaCabecera = cabecera && (pastilla || editar || exportar);
   return (
-    <div className="mx-auto flex w-full min-w-0 max-w-screen-2xl flex-col gap-3.5 px-4 py-4 sm:px-6">
-      <CabeceraDeMarca
-        comoH1
-        idTitulo="titulo-de-temporada"
-        titulo={<span className="block truncate">{titulo}</span>}
-        antes={
-          <Link
-            href={RUTA_TEMPORADA_DEL_EQUIPO}
-            className="-ml-1 inline-flex min-h-9 items-center gap-0.5 self-start font-semibold text-white hover:underline pointer-coarse:min-h-11 focus-visible:outline-2 focus-visible:outline-white"
-          >
-            <ChevronLeft className="size-5" aria-hidden="true" />
-            Temporada del equipo
-          </Link>
-        }
-        acciones={
-          <>
-            {carreras > 0 ? (
-              <span className={clasePastillaMeta}>
-                {carreras} {carreras === 1 ? "carrera" : "carreras"}
-              </span>
-            ) : null}
-            <Link href={fichaHref} className={claseBotonTextoDeCabecera}>
-              Ficha
+    <div
+      className={
+        cabecera
+          ? "mx-auto flex w-full min-w-0 max-w-screen-2xl flex-col gap-3 px-4 py-3 sm:px-6"
+          : "mx-auto flex w-full min-w-0 max-w-screen-2xl flex-col gap-3.5 px-4 py-4 sm:px-6"
+      }
+    >
+      {cabecera ?? (
+        <CabeceraDeMarca
+          comoH1
+          idTitulo="titulo-de-temporada"
+          titulo={<span className="block truncate">{titulo}</span>}
+          antes={
+            <Link
+              href={RUTA_TEMPORADA_DEL_EQUIPO}
+              className="-ml-1 inline-flex min-h-9 items-center gap-0.5 self-start font-semibold text-white hover:underline pointer-coarse:min-h-11 focus-visible:outline-2 focus-visible:outline-white"
+            >
+              <ChevronLeft className="size-5" aria-hidden="true" />
+              Temporada del equipo
             </Link>
-            {editarBloquesHref ? (
-              <Link href={editarBloquesHref} className={claseBotonTextoDeCabecera}>
-                Editar bloques
+          }
+          acciones={
+            <>
+              {pastilla}
+              <Link href={fichaHref} className={claseBotonTextoDeCabecera}>
+                Ficha
               </Link>
-            ) : null}
-            {periodizationId ? (
-              <Popover>
-                <PopoverTrigger className={claseBotonTextoDeCabecera}>
-                  Exportar
-                  <ChevronDown className="size-4" aria-hidden="true" />
-                </PopoverTrigger>
-              <PopoverContent align="end" className="flex w-56 flex-col gap-1 p-2">
-                <ZwoExportButton
-                  type="periodization"
-                  periodizationId={periodizationId}
-                  label="Entrenos .zwo (TrainingPeaks)"
-                  variant="ghost"
-                  size="default"
-                  className="min-h-11 justify-start"
-                />
-                <CsvExportButton
-                  type="periodization"
-                  periodizationId={periodizationId}
-                  label="Hoja CSV"
-                  variant="ghost"
-                  size="default"
-                  className="min-h-11 justify-start"
-                />
-              </PopoverContent>
-              </Popover>
-            ) : null}
-          </>
-        }
-      />
+              {editar}
+              {exportar}
+            </>
+          }
+        />
+      )}
 
-      {pestanas}
+      {cabecera ? null : pestanas}
 
-      {acciones ? (
-        <div className="flex flex-wrap items-center gap-2 rounded-xl bg-card px-4 py-1 shadow-tarjeta">{acciones}</div>
+      {acciones || deLaCabecera ? (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl bg-card px-3 py-1.5 shadow-tarjeta"
+        >
+          {acciones}
+          {deLaCabecera ? (
+            <div className="ml-auto flex flex-wrap items-center gap-1">
+              {pastilla}
+              {editar}
+              {exportar}
+            </div>
+          ) : null}
+        </div>
       ) : null}
 
       {avisos && avisos.length > 0 ? (

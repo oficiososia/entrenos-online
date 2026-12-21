@@ -89,4 +89,15 @@ describe("AnclaDeLaTemporada", () => {
     fireEvent.click(await screen.findByRole("button", { name: /Roth/ }));
     await waitFor(() => expect(anclar).toHaveBeenCalledWith("p1", "c3"));
   });
+
+  it("sin ancla pero con una A por delante no dice «sin elegir»: invita a anclar (no contradice la A del mapa)", () => {
+    render(<AnclaDeLaTemporada ancla={{ ...base, ancla: null, movida: null }} ruta="/temporada/atleta/a1" />);
+    const boton = screen.getByRole("button", { name: /Anclar bloques a la carrera A/ });
+    expect(boton.textContent).not.toMatch(/sin elegir/);
+  });
+
+  it("sin ninguna A por delante lo dice", () => {
+    render(<AnclaDeLaTemporada ancla={{ ...base, ancla: null, movida: null, elegibles: [] }} ruta="/temporada/atleta/a1" />);
+    expect(screen.getByRole("button", { name: /Sin carrera A por delante/ })).toBeTruthy();
+  });
 });

@@ -60,10 +60,11 @@ describe("Temporada del atleta: la barra de la ficha", () => {
     expect(within(barra).getByRole("link", { name: "PMC" }).getAttribute("href")).toBe(`/athletes/${A}/pmc`);
   });
 
-  it("la página del atleta le pasa la barra en TODOS sus estados (error, sin plan y con plan)", () => {
+  it("la página del atleta le pasa la cabecera de la ficha en TODOS sus estados (error, sin plan y con plan)", () => {
     const fuente = readFileSync(join(process.cwd(), "app/(app)/temporada/atleta/[id]/page.tsx"), "utf8");
     const pantallas = fuente.match(/<PantallaDeTemporada[\s\S]*?\/>\s*\);/g) ?? [];
     expect(pantallas.length).toBe(3);
-    for (const p of pantallas) expect(p).toContain("pestanas={pestanas}");
+    for (const p of pantallas) expect(p).toContain("cabecera={cabecera}");
+    expect(fuente).toContain('<CabeceraDeLaFicha athleteId={id} activa="temporada" />');
   });
 });

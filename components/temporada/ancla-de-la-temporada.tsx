@@ -3,7 +3,7 @@
 /**
  * ancla-de-la-temporada.tsx — LA CARRERA A DE LA TEMPORADA (decisión 11,
  * fase 8), en la Temporada de un atleta:
- *   · «Carrera A: X» — elige (o quita) la carrera A a la que se anclan los
+ *   · «Carrera A: X» (o «Anclar bloques a la carrera A» si aún no) — elige (o quita) la carrera A a la que se anclan los
  *     bloques, entre las A del atleta;
  *   · si la A se movió: «La carrera A se movió N semanas · Mover los bloques
  *     N semanas» (vista previa en `MoverBloques`) y «Dejarlos donde están»;
@@ -73,8 +73,18 @@ export function AnclaDeLaTemporada({
             className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-border bg-background px-3.5 text-sm hover:bg-muted foco"
           >
             {pendiente ? <Loader2 className="size-3.5 animate-spin" aria-hidden="true" /> : null}
-            <span className="font-medium">Carrera A:</span>
-            <span>{actual ? `${actual.nombre} · ${formatShortDate(actual.fechaActual)}` : "sin elegir"}</span>
+            {actual ? (
+              <>
+                <span className="font-medium">Carrera A:</span>
+                <span>{`${actual.nombre} · ${formatShortDate(actual.fechaActual)}`}</span>
+              </>
+            ) : ancla.elegibles.length > 0 ? (
+              // Que haya una A en el mapa no ancla los bloques: lo dice así para
+              // no contradecir la pastilla de carreras ni la «A» del mapa (21-dic-2026).
+              <span className="font-medium">Anclar bloques a la carrera A</span>
+            ) : (
+              <span className="text-muted-foreground">Sin carrera A por delante</span>
+            )}
             <ChevronDown className="size-3.5" aria-hidden="true" />
           </PopoverTrigger>
           <PopoverContent align="start" className="flex w-72 flex-col gap-0.5 p-1.5">
