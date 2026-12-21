@@ -635,7 +635,11 @@ export function esIdConTraza(id: string): boolean {
 export function etiquetaOrigen(a: Pick<Actividad, "fuentes" | "origen">): string {
   const plataforma = a.origen ? NOMBRE_PLATAFORMA[a.origen] ?? null : null;
   const partes: string[] = [];
-  if (a.fuentes.includes("intervals")) {
+  // Subida a mano en la app del atleta (21-dic-2026, entrenos-atleta
+  // `lib/actividades/fit/subida.ts`): vive en la tabla de intervals.icu, pero
+  // no vino de allí.
+  if (a.fuentes.includes("intervals") && a.origen === "NEXO_FIT") partes.push("subida a mano (.FIT)");
+  else if (a.fuentes.includes("intervals")) {
     partes.push(plataforma ? `intervals.icu (${plataforma})` : "intervals.icu");
   }
   if (a.fuentes.includes("trainingpeaks")) partes.push("TrainingPeaks");

@@ -140,6 +140,7 @@ describe("intervals.icu: cada fila es una actividad", () => {
   it("etiqueta discreta del origen", () => {
     expect(etiquetaOrigen({ fuentes: ["intervals"], origen: "GARMIN_CONNECT" })).toBe("intervals.icu (Garmin)");
     expect(etiquetaOrigen({ fuentes: ["intervals"], origen: "PLATAFORMA_RARA" })).toBe("intervals.icu");
+    expect(etiquetaOrigen({ fuentes: ["intervals"], origen: "NEXO_FIT" })).toBe("subida a mano (.FIT)");
   });
 });
 
