@@ -228,18 +228,19 @@ export interface Pedido {
  * en la que se está: en Natación decía «2 h bici series Z4» (pulido 3,
  * 21-dic-2026). Con la disciplina puesta el ejemplo no la repite, y en el
  * agua va en metros. Cada ejemplo es un pedido completo para `leerPedido`
- * (lo comprueba su test): enseña lo que de verdad se puede escribir.
+ * (lo comprueba su test): enseña lo que de verdad se puede escribir. Acaba
+ * en «…» y las unidades no se separan del número (espacio duro).
  */
 export function ejemploDePedido(disciplina: DisciplineCode | null): string {
   switch (disciplina) {
     case "natacion":
-      return "3000 m series Z4";
+      return "3000\u00a0m series Z4…";
     case "ciclismo":
-      return "2 h series Z4";
+      return "2\u00a0h series Z4…";
     case "carrera":
-      return "1h15 series Z4";
+      return "1h15 series Z4…";
     default:
-      return "2 h bici series Z4";
+      return "2\u00a0h bici series Z4…";
   }
 }
 
