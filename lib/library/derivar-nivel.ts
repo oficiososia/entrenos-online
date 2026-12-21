@@ -79,7 +79,7 @@ import {
 import type { Step, WorkoutStructure } from "@/lib/workouts/structure";
 import { parseWorkoutDescription } from "@/lib/workouts/parser";
 import { summarizeWorkload } from "@/lib/workouts/progression";
-import { REGLAS_POR_DEFECTO, alternativasDeDensidad } from "@/lib/library/derivar/variantes";
+import { REGLAS_POR_DEFECTO, alternativasDeDensidad, alternativasDeVolumen } from "@/lib/library/derivar/variantes";
 import { SOURCE_FAMILY, asWorkoutSource, esDelEntrenador, type SourceFamily } from "@/lib/library/version-lineage";
 import { escalon, peldanosDelNivel, type CeldaDerivable } from "@/lib/library/derivar/celda";
 import { frecuenciasDeCelda, medirCelda, type Explicacion, type MedidaDeCelda } from "@/lib/library/derivar/oraculo";
@@ -825,20 +825,10 @@ function candidatasDeDensidadNuevas(
     piscina: ctx.piscina,
     repsMaximas: ctx.opciones.repsMaximas,
   });
-  // Juntar o partir escribe dosis NUEVAS: van a su grano, el de la celda o el
-  // general (`redondeoDeSuGrano`), o no entran (`10x700 → 5x1400` en carrera:
-  // él escribe 1500, no 1400; `2x5' → 4x2'30` en bici Z3: minutos enteros).
-  const antes = new Set(s.piezas.map((pz) => `${pz.unidad}|${pz.valor}`));
-  const enSuGrano = (texto: string) => {
-    const leida = leerSesion(texto, ctx.celda.disciplina, { zonaDeCelda: ctx.celda.zona });
-    if (!leida) return false;
-    return leida.piezas.every(
-      (pz) => !pz.trabajo || antes.has(`${pz.unidad}|${pz.valor}`) || redondeoDeSuGrano(ctx, pz, pz.valor)(pz.valor, "cercana") === pz.valor,
-    );
-  };
+  // Juntar o partir escribe dosis NUEVAS: van a su grano (`enSuGrano`).
   const nuevas: Candidata[] = [];
   for (const v of validas) {
-    if (v.via !== "descansos" && !enSuGrano(v.texto)) continue;
+    if (v.via !== "descansos" && !enSuGrano(ctx, s, v.texto)) continue;
     const p = parseWorkoutDescription(v.texto, ctx.celda.disciplina);
     if (!p.structure || p.status === "unparsed") continue;
     const operador: Operador =
@@ -860,6 +850,61 @@ function candidatasDeDensidadNuevas(
     (c) => OPERADORES[c.operador].mecanica === "salida",
   );
   return [...nuevas, ...salidas];
+}
+
+/**
+ * ¿Las dosis NUEVAS de `texto` (las que no estaban en `s`) van a su grano, el
+ * de la celda o el general (`redondeoDeSuGrano`)? Si no, no entran: `10x700 →
+ * 5x1400` en carrera (él escribe 1500, no 1400), `2x5' → 4x2'30` en bici Z3
+ * (minutos enteros), `13x2' → 13x1'45` en bici Z4 (de 2' en 2').
+ */
+function enSuGrano(ctx: ContextoDeCelda, s: SesionLeida, texto: string): boolean {
+  const antes = new Set(s.piezas.map((pz) => `${pz.unidad}|${pz.valor}`));
+  const leida = leerSesion(texto, ctx.celda.disciplina, { zonaDeCelda: ctx.celda.zona });
+  if (!leida) return false;
+  return leida.piezas.every(
+    (pz) => !pz.trabajo || antes.has(`${pz.unidad}|${pz.valor}`) || redondeoDeSuGrano(ctx, pz, pz.valor)(pz.valor, "cercana") === pz.valor,
+  );
+}
+
+/**
+ * EL VOLUMEN, CON EL GENERADOR NUEVO (su decisión del 21-dic, fase 2: −vol y
+ * +vol pasan al mismo generador que la densidad, tras ver las diez casillas de
+ * `docs/progresiones-10-casillas.md`). Volumen de trabajo ±12 % (banda 5–15 %),
+ * repeticiones antes que distancias, distancias redondas, el descanso en
+ * proporción para que la densidad no cambie más del 12 % y la zona nunca
+ * (`lib/library/derivar/variantes.ts`, con su validador). Es lo que pinta la
+ * rejilla. La cadena de los diez niveles, que apunta a un volumen por nivel
+ * (`objetivo`) o sigue el paso suyo de la celda (`cadena`), sigue con
+ * `candidatasDeVolumen`.
+ */
+function candidatasDeVolumenNuevas(ctx: ContextoDeCelda, s: SesionLeida, nivel: number, sentido: 1 | -1): Candidata[] {
+  const columna: Columna = sentido < 0 ? "menos_vol" : "mas_vol";
+  const { validas } = alternativasDeVolumen(s.texto, ctx.celda.disciplina, ctx.celda.zona, columna, {
+    ...REGLAS_POR_DEFECTO,
+    piscina: ctx.piscina,
+    repsMaximas: ctx.opciones.repsMaximas,
+    granoDe: (pz, valor) => granoQueManda(ctx, pz, valor),
+  });
+  const out: Candidata[] = [];
+  for (const v of validas) {
+    if (!enSuGrano(ctx, s, v.texto)) continue;
+    const p = parseWorkoutDescription(v.texto, ctx.celda.disciplina);
+    if (!p.structure || p.status === "unparsed") continue;
+    out.push({
+      texto: v.texto,
+      structure: p.structure,
+      status: p.status === "parsed" ? "parsed" : "partial",
+      volumen: v.medida.volumen,
+      unidad: v.medida.unidad,
+      repsTotales: summarizeWorkload(p.structure).total_reps,
+      operador: sentido < 0 ? "bajarTodas" : "subirTodas",
+      pieza: null,
+      columna,
+      destino: nivel + sentido,
+    });
+  }
+  return out;
 }
 
 /* ========================================================================== */
@@ -927,6 +972,13 @@ export interface PeldanoADerivar {
    * del bloque (`zone_volume_*`), como pinta la rejilla.
    */
   objetivo?: number;
+  /**
+   * La cadena de los diez niveles pide el paso que él usó en la celda (su
+   * historia), no las variantes de la rejilla: con `true` la −vol y la +vol
+   * salen del motor de la cadena (`candidatasDeVolumen`) aunque no haya
+   * `objetivo`.
+   */
+  cadena?: boolean;
 }
 
 /**
@@ -955,10 +1007,11 @@ export function derivarPeldano(
   const historiaAbajo = suHistoria(ctx, p.variation_index, p.nivel);
   const historiaArriba = suHistoria(ctx, p.variation_index, p.nivel + 1);
   const origen = normalizarTexto(p.texto);
+  const haciaUnVolumen = p.cadena === true || p.objetivo != null;
 
   const columnas: Record<Columna, Candidata[]> = {
-    menos_vol: candidatasDeVolumen(ctx, s, p.nivel, p.variation_index, -1, p.objetivo),
-    mas_vol: candidatasDeVolumen(ctx, s, p.nivel, p.variation_index, 1, p.objetivo),
+    menos_vol: haciaUnVolumen ? candidatasDeVolumen(ctx, s, p.nivel, p.variation_index, -1, p.objetivo) : candidatasDeVolumenNuevas(ctx, s, p.nivel, -1),
+    mas_vol: haciaUnVolumen ? candidatasDeVolumen(ctx, s, p.nivel, p.variation_index, 1, p.objetivo) : candidatasDeVolumenNuevas(ctx, s, p.nivel, 1),
     menos_dens: candidatasDeDensidadNuevas(ctx, s, p.nivel, p.variation_index, -1),
     mas_dens: candidatasDeDensidadNuevas(ctx, s, p.nivel, p.variation_index, 1),
   };
@@ -972,8 +1025,10 @@ export function derivarPeldano(
     }
     const vistos = new Set<string>([origen]);
     const historia = col === "mas_vol" || col === "mas_dens" ? historiaArriba : historiaAbajo;
-    // La densidad ya viene en su orden (descansos, juntar/partir, salida): no se reordena por su historia.
-    const enOrden = col === "menos_dens" || col === "mas_dens" ? validas : ordenar(ctx, s, validas, historia, col);
+    // Lo del generador nuevo ya viene en su orden (la densidad siempre; el
+    // volumen fuera de la cadena): no se reordena por su historia.
+    const delGenerador = col === "menos_dens" || col === "mas_dens" || !haciaUnVolumen;
+    const enOrden = delGenerador ? validas : ordenar(ctx, s, validas, historia, col);
     for (const c of enOrden) {
       const norm = normalizarTexto(c.texto);
       if (vistos.has(norm)) continue; // por TEXTO, nunca por firma: la firma ignora el descanso
