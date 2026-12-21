@@ -1050,12 +1050,12 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
         </div>
 
         {/* ── CABECERA (a lo ancho) ──────────────────────────────────────── */}
-        <header className="mb-5 flex flex-col gap-2 border-b pb-4">
+        <header className="mb-4 flex flex-col gap-2.5 rounded-2xl bg-card px-5 py-4 shadow-tarjeta">
           <div className="flex flex-wrap items-start justify-between gap-3">
             {/* El número interno NO se enseña. Sigue estando —para soporte— en
                 el `title`, que es donde vive lo que hace falta una vez al año. */}
             <h1
-              className="min-w-0 text-2xl font-bold tracking-[-0.02em] text-foreground"
+              className="min-w-0 font-titulo text-[30px] leading-none font-bold tracking-[-0.3px] text-foreground"
               title={`Bloque #${b.id}`}
             >
               {displayName}
