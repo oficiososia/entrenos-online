@@ -1248,10 +1248,9 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
               <div className="min-w-0 rounded-[10px] border p-3">{panes[0]!.content}</div>
             ) : (
               <Tabs defaultValue={defaultPane} className="w-full">
-                <TabsList
-                  variant="line"
-                  className="group-data-horizontal/tabs:h-auto w-full flex-wrap justify-start gap-y-1.5 pb-1 [&>button]:h-7 [&>button]:flex-none"
-                >
+                {/* Segmentado de iOS (barrido de estilo, 21-dic-2026), compacto:
+                    cada peldaño cabe en 28 px. */}
+                <TabsList className="group-data-horizontal/tabs:h-auto max-w-full flex-wrap justify-start gap-y-1 [&>button]:h-7 [&>button]:flex-none [&>button]:px-3">
                   {panes.map((p) => (
                     <TabsTrigger key={p.value} value={p.value} className="text-xs">
                       {p.label}
