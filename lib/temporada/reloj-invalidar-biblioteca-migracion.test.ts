@@ -88,14 +88,14 @@ create table public.athlete_injuries (
 );
 create table public.mesocycles (id uuid primary key, periodization_id uuid not null references public.periodizations(id) on delete cascade);
 create table public.microcycles (id uuid primary key, mesocycle_id uuid not null references public.mesocycles(id) on delete cascade);
-create table public.workouts (id integer primary key, description text);
 create table public.workout_sessions (id uuid primary key);
 create table public.workout_blocks (
   id integer primary key,
-  workout_id integer not null references public.workouts(id) on delete cascade,
   default_warmup_session_id uuid references public.workout_sessions(id),
-  default_cooldown_session_id uuid references public.workout_sessions(id)
+  default_cooldown_session_id uuid references public.workout_sessions(id),
+  notes text
 );
+create table public.workouts (id integer primary key, block_id integer references public.workout_blocks(id) on delete cascade, description text);
 create table public.session_segments (
   id uuid primary key default gen_random_uuid(),
   session_id uuid not null references public.workout_sessions(id) on delete cascade,
@@ -155,9 +155,9 @@ insert into public.workout_assignments (id, microcycle_id, scheduled_date, custo
 `;
 
 const DATOS = `
-insert into public.workouts values (1, 'series'), (2, 'rodaje'), (3, 'técnica');
 insert into public.workout_sessions values ('${PIEZAS}'), ('${CALENTAR}');
-insert into public.workout_blocks values (10, 1, '${CALENTAR}', null), (20, 2, null, null);
+insert into public.workout_blocks values (10, '${CALENTAR}', null, null), (20, null, null, null);
+insert into public.workouts values (1, 10, 'series'), (2, 20, 'rodaje'), (3, null, 'técnica');
 insert into public.session_segments (session_id, position, workout_id) values ('${PIEZAS}', 1, 3);
 update public.workout_assignments set workout_id = 1 where id = '${SESION}';
 update public.workout_assignments set workout_id = 2 where id = '${SESION_DE_LUIS}';

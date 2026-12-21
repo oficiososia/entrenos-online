@@ -16,7 +16,8 @@
 -- no mandar que mandar la versión vieja). Lo ya mandado a intervals.icu no se
 -- toca.
 --
--- NO APLICADA. Deshacer: REVERTIR_NO_APLICADA_reloj_invalidar_por_biblioteca_y_umbrales.sql.
+-- APLICADA el 21-dic-2026 (con workouts.block_id; la primera versión leía un
+-- workout_blocks.workout_id que no existe). Deshacer: REVERTIR_NO_APLICADA_reloj_invalidar_por_biblioteca_y_umbrales.sql.
 -- Test: lib/temporada/reloj-invalidar-biblioteca-migracion.test.ts (PGlite).
 
 begin;
@@ -54,7 +55,9 @@ as $function$
         or a.override_cooldown_session_id = any(p_session_ids)
     union all
     select unnest(public.reloj_asignaciones_del_entreno(array(
-      select b.workout_id from public.workout_blocks b
+      select w.id
+        from public.workouts w
+        join public.workout_blocks b on b.id = w.block_id
        where b.default_warmup_session_id = any(p_session_ids)
           or b.default_cooldown_session_id = any(p_session_ids)
     )))
@@ -97,8 +100,10 @@ begin
     perform public.reloj_quitar_de_la_cola(public.reloj_asignaciones_del_entreno(
       array_remove(array[(o->>'id')::integer, (n->>'id')::integer], null)));
   elsif tg_table_name = 'workout_blocks' then
-    perform public.reloj_quitar_de_la_cola(public.reloj_asignaciones_del_entreno(
-      array_remove(array[(o->>'workout_id')::integer, (n->>'workout_id')::integer], null)));
+    -- El bloque es del entreno al revés: workouts.block_id → workout_blocks.id.
+    perform public.reloj_quitar_de_la_cola(public.reloj_asignaciones_del_entreno(array(
+      select w.id from public.workouts w
+       where w.block_id = any(array_remove(array[(o->>'id')::integer, (n->>'id')::integer], null)))));
   elsif tg_table_name = 'session_segments' then
     perform public.reloj_quitar_de_la_cola(public.reloj_asignaciones_de_la_sesion(
       array_remove(array[(o->>'session_id')::uuid, (n->>'session_id')::uuid], null)));
@@ -131,11 +136,11 @@ begin
 end;
 $function$;
 
-revoke all on function public.reloj_asignaciones_del_entreno(integer[]) from public;
-revoke all on function public.reloj_asignaciones_de_la_sesion(uuid[]) from public;
-revoke all on function public.reloj_quitar_de_la_cola(uuid[]) from public;
-revoke all on function public.reloj_invalidar_por_entreno() from public;
-revoke all on function public.reloj_invalidar_por_umbrales() from public;
+revoke all on function public.reloj_asignaciones_del_entreno(integer[]) from public, anon, authenticated;
+revoke all on function public.reloj_asignaciones_de_la_sesion(uuid[]) from public, anon, authenticated;
+revoke all on function public.reloj_quitar_de_la_cola(uuid[]) from public, anon, authenticated;
+revoke all on function public.reloj_invalidar_por_entreno() from public, anon, authenticated;
+revoke all on function public.reloj_invalidar_por_umbrales() from public, anon, authenticated;
 
 drop trigger if exists reloj_invalidar_por_entreno on public.workouts;
 create trigger reloj_invalidar_por_entreno
