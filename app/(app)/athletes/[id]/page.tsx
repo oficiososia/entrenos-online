@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { requireCoachPage } from "@/lib/auth";
 import {
   Card,
+  CardAction,
   CardContent,
   CardHeader,
   CardTitle,
@@ -14,6 +15,7 @@ import { fetchCoachAthletes } from "@/lib/periodization/queries";
 import { fetchTestAthleteIds } from "@/lib/athletes/roster-queries";
 import {
   AthleteThresholdsCard,
+  RecomputeTssButton,
   type PhysiologySnapshot,
   type ThresholdDisciplineInput,
 } from "@/components/athletes/athlete-thresholds-card";
@@ -696,9 +698,13 @@ export default async function AthleteProfilePage({
             <Card size="sm">
               <CardHeader>
                 <CardTitle>Umbrales</CardTitle>
+                <CardAction>
+                  <RecomputeTssButton athleteId={athlete.id} />
+                </CardAction>
               </CardHeader>
               <CardContent>
                 <AthleteThresholdsCard
+                  conRecalcular={false}
                   athleteId={athlete.id}
                   disciplines={thresholdInputs}
                   physiology={physiology}

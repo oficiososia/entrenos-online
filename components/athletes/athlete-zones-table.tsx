@@ -103,7 +103,7 @@ function SourceChip({ source }: { source: ZoneSource | undefined }) {
   return (
     <span
       className={cn(
-        "inline-flex h-5 items-center rounded border px-1.5 text-[10px] font-medium",
+        "inline-flex h-5 items-center rounded-full border px-2 text-[11px] font-medium",
         meta.className,
       )}
     >
@@ -179,7 +179,7 @@ export function AthleteZonesTable({
   });
 
   return (
-    <div className="overflow-x-auto">
+    <div className="max-w-[1040px] overflow-x-auto">
       <table className="w-full min-w-[34rem] border-separate border-spacing-0 text-sm">
         <thead>
           <tr>
@@ -206,7 +206,7 @@ export function AthleteZonesTable({
           {filas.map((fila) => (
             <tr key={fila.zoneCode} className="group/fila">
               <td className="border-t border-border pr-2">
-                <div className="flex h-11 items-center gap-2">
+                <div className="flex h-11 items-center gap-2 md:h-10 pointer-coarse:h-11">
                   {isZoneCode(fila.zoneCode) ? (
                     <ZoneBadge code={fila.zoneCode} size="sm" />
                   ) : (
@@ -231,7 +231,7 @@ export function AthleteZonesTable({
                         origenColumna={origen}
                       />
                     ) : (
-                      <span className="flex h-11 items-center text-muted-foreground">
+                      <span className="flex h-11 items-center text-muted-foreground md:h-10 pointer-coarse:h-11">
                         —
                       </span>
                     )}
@@ -425,7 +425,7 @@ function ZoneCell({
       <PopoverTrigger
         aria-label={`Editar ${nombreZona}`}
         className={cn(
-          "group/celda flex h-11 w-full items-center justify-between gap-2 rounded-md px-1.5 text-left font-mono tabular-nums text-foreground outline-none transition-colors hover:bg-muted/60 foco",
+          "group/celda flex h-11 w-full items-center justify-between gap-2 rounded-[8px] px-2 text-left font-mono tabular-nums md:h-9 pointer-coarse:h-11 text-foreground outline-none transition-colors hover:bg-muted/60 foco",
           open && "bg-muted/60",
         )}
       >
@@ -465,7 +465,7 @@ function ZoneCell({
             inputMode={inputMode}
             placeholder={placeholder}
             aria-label={isCycling ? "Mínimo" : "Más rápido"}
-            className="h-11 min-w-0 flex-1 font-mono tabular-nums"
+            className="h-9 min-w-0 flex-1 font-mono tabular-nums pointer-coarse:h-11"
           />
           <span className="text-muted-foreground">–</span>
           <Input
@@ -474,7 +474,7 @@ function ZoneCell({
             inputMode={inputMode}
             placeholder={placeholder}
             aria-label={isCycling ? "Máximo" : "Más lento"}
-            className="h-11 min-w-0 flex-1 font-mono tabular-nums"
+            className="h-9 min-w-0 flex-1 font-mono tabular-nums pointer-coarse:h-11"
           />
         </div>
         <div className="flex items-center justify-end gap-1.5">
@@ -485,7 +485,7 @@ function ZoneCell({
               onClick={() => void handleReset()}
               disabled={resetting || saving}
               aria-label={`Restablecer zona ${zone.zoneCode}`}
-              className="mr-auto h-11 px-3"
+              className="mr-auto h-9 rounded-full px-3 pointer-coarse:h-11"
             >
               {resetting ? (
                 <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
@@ -502,7 +502,7 @@ function ZoneCell({
             onClick={() => setOpen(false)}
             disabled={saving}
             aria-label="Cancelar"
-            className="size-11"
+            className="size-9 rounded-full pointer-coarse:size-11"
           >
             <X className="size-4" aria-hidden="true" />
           </Button>
@@ -512,7 +512,7 @@ function ZoneCell({
             onClick={() => void handleSave()}
             disabled={saving}
             aria-label="Guardar zona"
-            className="size-11"
+            className="size-9 rounded-full pointer-coarse:size-11"
           >
             {saving ? (
               <Loader2 className="size-4 animate-spin" aria-hidden="true" />

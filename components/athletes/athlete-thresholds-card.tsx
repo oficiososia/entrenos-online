@@ -1,6 +1,8 @@
 "use client";
 
 import * as React from "react";
+import { CLASE_CAJA_DE_SELECTOR } from "@/components/ui/selector";
+import { cn } from "@/lib/utils";
 import { Check, Clock, Loader2, RefreshCw, TriangleAlert } from "lucide-react";
 import { toast } from "sonner";
 import { useRouter } from "next/navigation";
@@ -213,7 +215,11 @@ export function AthleteThresholdsCard({
   notices = [],
   propuestaFc = null,
   previos = {},
-}: AthleteThresholdsCardProps) {
+  conRecalcular = true,
+}: AthleteThresholdsCardProps & {
+  /** `false` cuando la página pone «Recalcular TSS» en la cabecera. */
+  conRecalcular?: boolean;
+}) {
   const missing = computeMissingPhysiology({
     ftpWatts: physiology.ftp_watts,
     thresholdHr: physiology.threshold_hr,
@@ -224,7 +230,7 @@ export function AthleteThresholdsCard({
     notices.find((n) => n.disciplineId === disciplineId) ?? null;
 
   return (
-    <div className="flex flex-col">
+    <div className="flex max-w-[960px] flex-col">
       <div className="flex flex-col divide-y divide-border">
         {disciplines.map((d) =>
           d.code === "ciclismo" ? (
@@ -293,7 +299,7 @@ export function AthleteThresholdsCard({
         ) : (
           <span className="flex-1" />
         )}
-        <RecomputeTssButton athleteId={athleteId} />
+        {conRecalcular ? <RecomputeTssButton athleteId={athleteId} /> : null}
       </div>
     </div>
   );
@@ -367,28 +373,40 @@ function Campo({
 }) {
   return (
     <div className="flex items-center gap-1.5">
-      <span className="w-11 shrink-0 text-xs text-muted-foreground">
-        {prefijo}
-      </span>
-      <Input
-        id={id}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        inputMode={inputMode}
-        placeholder={placeholder}
-        aria-label={etiqueta}
-        title={nota}
-        className="h-11 w-[5.25rem] font-mono tabular-nums"
-        onKeyDown={(e) => {
-          if (e.key === "Enter") {
-            e.preventDefault();
-            onEnter();
-          }
-        }}
-      />
-      <span className="w-12 shrink-0 text-xs text-muted-foreground">
-        {sufijo}
-      </span>
+      {prefijo ? (
+        <span className="w-9 shrink-0 text-xs text-muted-foreground">
+          {prefijo}
+        </span>
+      ) : null}
+      {/* La unidad va DENTRO de la caja, pegada al número (como en iOS). */}
+      <label
+        htmlFor={id}
+        className={cn(
+          CLASE_CAJA_DE_SELECTOR,
+          // El foco se pinta en la CAJA (número + unidad), no solo en el número.
+          "flex h-9 cursor-text items-center pr-2.5 pointer-coarse:h-11 has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-ring has-[input:focus-visible]:outline-solid",
+        )}
+      >
+        <Input
+          id={id}
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          inputMode={inputMode}
+          placeholder={placeholder}
+          aria-label={etiqueta}
+          title={nota}
+          className="h-full w-[72px] border-0 bg-transparent pr-1 pl-2.5 text-right font-mono tabular-nums shadow-none focus-visible:outline-0! focus-visible:ring-0 dark:bg-transparent"
+          onKeyDown={(e) => {
+            if (e.key === "Enter") {
+              e.preventDefault();
+              onEnter();
+            }
+          }}
+        />
+        <span className="shrink-0 text-xs whitespace-nowrap text-muted-foreground">
+          {sufijo}
+        </span>
+      </label>
     </div>
   );
 }
@@ -409,11 +427,16 @@ function BotonGuardar({
     <Button
       type="button"
       size="icon"
-      variant={dirty ? "default" : "outline"}
+      variant="default"
       onClick={onSave}
       disabled={saving || !dirty}
       aria-label={`Guardar ${nombre}`}
-      className="size-11 shrink-0 justify-self-end"
+      // Solo aparece cuando el valor cambia: una columna de ✓ apagados era
+      // ruido. Sigue en su sitio (no mueve la fila) y deshabilitado.
+      className={cn(
+        "size-9 shrink-0 justify-self-end rounded-full transition-[opacity,transform] duration-150 pointer-coarse:size-11",
+        dirty || saving ? "opacity-100" : "pointer-events-none scale-90 opacity-0 disabled:opacity-0 motion-reduce:scale-100",
+      )}
     >
       {saving ? (
         <Loader2 className="size-4 animate-spin" aria-hidden="true" />
@@ -444,8 +467,8 @@ function Fuente({
       data-fuente={source}
       className={
         source === "athlete"
-          ? "inline-flex h-5 items-center rounded border border-border bg-secondary px-1.5 text-[10px] font-medium whitespace-nowrap text-secondary-foreground"
-          : "inline-flex h-5 items-center rounded border border-border bg-muted px-1.5 text-[10px] font-medium whitespace-nowrap text-muted-foreground"
+          ? "inline-flex h-5 items-center rounded-full bg-primary/10 px-2 text-[11px] font-medium whitespace-nowrap text-primary"
+          : "inline-flex h-5 items-center rounded-full bg-muted px-2 text-[11px] font-medium whitespace-nowrap text-muted-foreground"
       }
     >
       {texto}
@@ -542,7 +565,7 @@ function FilaUmbral({
   return (
     <div
       data-testid={testId}
-      className="flex flex-wrap items-center gap-x-3 gap-y-1.5 py-1.5 first:pt-0 md:grid md:grid-cols-[6rem_13.5rem_13.5rem_minmax(0,1fr)_auto]"
+      className="flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1.5 py-1 md:grid md:min-h-12 md:grid-cols-[5.5rem_minmax(0,11.5rem)_minmax(0,11.5rem)_minmax(0,1fr)_2.75rem]"
     >
       <div className="flex w-24 shrink-0 items-center md:w-auto">{nombre}</div>
       {campoA}
@@ -968,7 +991,7 @@ function HeartRateRow({
 /* Recalcular TSS                                                              */
 /* -------------------------------------------------------------------------- */
 
-function RecomputeTssButton({ athleteId }: { athleteId: string }) {
+export function RecomputeTssButton({ athleteId }: { athleteId: string }) {
   const router = useRouter();
   const [recomputing, setRecomputing] = React.useState(false);
 
@@ -999,7 +1022,7 @@ function RecomputeTssButton({ athleteId }: { athleteId: string }) {
       size="sm"
       onClick={() => void handleRecompute()}
       disabled={recomputing}
-      className="h-11 shrink-0 px-3"
+      className="h-8 shrink-0 rounded-full px-3 pointer-coarse:h-11"
     >
       <RefreshCw
         className={recomputing ? "size-4 animate-spin" : "size-4"}
