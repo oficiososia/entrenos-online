@@ -28,6 +28,7 @@ import { altaDisponible } from "@/lib/altas/cuestionario";
 import { athleteAppUrl } from "@/lib/intervals/oauth";
 import { PestanasDeLaFicha } from "@/components/athletes/pestanas-de-la-ficha";
 import { GrupoChip } from "@/components/grupos/grupo-chip";
+import { clasePastillaClara } from "@/components/layout/cabecera-de-marca";
 import { Skeleton } from "@/components/ui/skeleton";
 import { TraerAlAbrir } from "@/components/intervals/traer-al-momento";
 
@@ -66,7 +67,6 @@ export async function CabeceraDeLaFicha({
   ]);
   if (!athlete) notFound();
 
-  const fullName = `${athlete.first_name} ${athlete.last_name}`.trim();
   const age = computeAgeYears(athlete.birthdate);
   // La constante sale de `lib/`: importada de un módulo "use client" llegaría
   // a este Server Component como referencia de cliente, no como el objeto.
@@ -84,70 +84,104 @@ export async function CabeceraDeLaFicha({
       <React.Suspense fallback={null}>
         <AccesoDeLaFicha athleteId={athlete.id} />
       </React.Suspense>
-      {/* La cabecera de marca (barrido de estilo, 21-dic-2026): el mismo
-          degradado que la ficha de grupo, Biblioteca y Temporada. Encima,
-          solo blanco (el punto más claro del degradado da 4,87:1). */}
-      <section
-        aria-labelledby="titulo-de-la-ficha"
-        className="flex min-w-0 items-center gap-2.5 rounded-2xl px-4 py-3 text-white shadow-cabecera [background:var(--cabecera-marca)] sm:px-5"
-      >
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            render={<Link href="/athletes" />}
-            aria-label="Volver a atletas"
-            title="Volver a atletas"
-            className={`-ml-1.5 shrink-0 text-white hover:bg-white/15 hover:text-white focus-visible:outline-white ${BOTON_ICONO_CON_ETIQUETA_TACTIL}`}
-          >
-            <ArrowLeft aria-hidden="true" />
-            <TouchLabel>Atletas</TouchLabel>
-          </Button>
-          {/* El nombre sale UNA vez (aquí) y el avatar también: con
-              «Subir/Cambiar foto» al lado, no repetido en «Datos». */}
-          <AthletePhotoUploader
-            athleteId={athlete.id}
-            firstName={athlete.first_name}
-            lastName={athlete.last_name}
-            initialPhotoUrl={athlete.photo_url}
-            sobreOscuro
-          >
-            <div className="flex min-w-0 flex-col gap-0.5">
-              <h1
-                id="titulo-de-la-ficha"
-                className="truncate font-titulo text-[28px] leading-none font-bold tracking-[-0.3px] text-white"
-              >
-                {fullName}
-              </h1>
-              <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[13px] text-white">
-                {age != null ? <span className="tabular-nums">{age} años</span> : null}
-                {athlete.email ? <span className="truncate">· {athlete.email}</span> : null}
-                <span
-                  className={
-                    athlete.is_active
-                      ? "inline-flex h-5 items-center rounded-full bg-white px-2 text-xs font-semibold text-primary"
-                      : "inline-flex h-5 items-center rounded-full bg-[var(--cabecera-boton)] px-2 text-xs font-semibold text-white"
-                  }
-                >
-                  {athlete.is_active ? "Activo" : "Inactivo"}
-                </span>
-                {modalityLabel ? <span>· {modalityLabel}</span> : null}
-                {grupo ? (
-                  <Link
-                    href={`/athletes/grupos/${grupo.id}`}
-                    title="Ficha del grupo"
-                    className="inline-flex items-center gap-1.5 rounded-full bg-white px-2 hover:bg-[#f2fbfa] pointer-coarse:min-h-11 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
-                  >
-                    <GrupoChip nombre={grupo.nombre} color={grupo.color} />
-                  </Link>
-                ) : null}
-              </div>
-            </div>
-          </AthletePhotoUploader>
-      </section>
+      <CabeceraDeMarcaDeLaFicha
+        athlete={athlete}
+        age={age}
+        modalityLabel={modalityLabel}
+        grupo={grupo ? { id: grupo.id, nombre: grupo.nombre, color: grupo.color } : null}
+      />
       {/* Las pestañas en su propia fila: con ocho, compartir fila con la
           cabecera la partía en cuatro líneas en el iPad. */}
       <PestanasDeLaFicha athleteId={athlete.id} activa={activa} />
     </>
+  );
+}
+
+/**
+ * La cabecera de marca de la ficha, sin leer nada: la pinta
+ * `CabeceraDeLaFicha` con lo leído (y las páginas de prueba, con datos de mentira).
+ */
+export function CabeceraDeMarcaDeLaFicha({
+  athlete,
+  age,
+  modalityLabel,
+  grupo,
+}: {
+  athlete: {
+    id: string;
+    first_name: string;
+    last_name: string;
+    photo_url: string | null;
+    email: string | null;
+    is_active: boolean;
+  };
+  age: number | null;
+  modalityLabel: string | null;
+  grupo: { id: string; nombre: string; color: string } | null;
+}) {
+  const fullName = `${athlete.first_name} ${athlete.last_name}`.trim();
+  // La cabecera de marca (barrido de estilo, 21-dic-2026): el mismo degradado
+  // que la ficha de grupo, Biblioteca y Temporada. Encima, solo blanco (el
+  // punto más claro del degradado da 4,87:1) o las pastillas claras.
+  return (
+    <section
+      aria-labelledby="titulo-de-la-ficha"
+      className="flex min-w-0 items-center gap-2.5 rounded-2xl px-4 py-3 text-white shadow-cabecera [background:var(--cabecera-marca)] sm:px-5"
+    >
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          render={<Link href="/athletes" />}
+          aria-label="Volver a atletas"
+          title="Volver a atletas"
+          className={`-ml-1.5 shrink-0 text-white hover:bg-white/15 hover:text-white focus-visible:outline-white ${BOTON_ICONO_CON_ETIQUETA_TACTIL}`}
+        >
+          <ArrowLeft aria-hidden="true" />
+          <TouchLabel>Atletas</TouchLabel>
+        </Button>
+        {/* El nombre sale UNA vez (aquí) y el avatar también: con
+            «Subir/Cambiar foto» al lado, no repetido en «Datos». */}
+        <AthletePhotoUploader
+          athleteId={athlete.id}
+          firstName={athlete.first_name}
+          lastName={athlete.last_name}
+          initialPhotoUrl={athlete.photo_url}
+          sobreOscuro
+        >
+          <div className="flex min-w-0 flex-col gap-0.5">
+            <h1
+              id="titulo-de-la-ficha"
+              className="truncate font-titulo text-[28px] leading-none font-bold tracking-[-0.3px] text-white"
+            >
+              {fullName}
+            </h1>
+            <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[13px] text-white">
+              {age != null ? <span className="tabular-nums">{age} años</span> : null}
+              {athlete.email ? <span className="truncate">· {athlete.email}</span> : null}
+              <span
+                className={
+                  athlete.is_active
+                    ? clasePastillaClara
+                    : "inline-flex h-5 items-center rounded-full bg-[var(--cabecera-boton)] px-2 text-xs font-semibold text-white"
+                }
+              >
+                {athlete.is_active ? "Activo" : "Inactivo"}
+              </span>
+              {modalityLabel ? <span>· {modalityLabel}</span> : null}
+              {grupo ? (
+                <Link
+                  href={`/athletes/grupos/${grupo.id}`}
+                  title="Ficha del grupo"
+                  className={`${clasePastillaClara} transition-colors hover:bg-[#f2fbfa] pointer-coarse:min-h-11 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white`}
+                >
+                  {/* Tinta Abismo FIJA: la de `GrupoChip` es `text-foreground`, blanca en oscuro. */}
+                  <GrupoChip nombre={grupo.nombre} color={grupo.color} className="text-[#0f2e2c]" />
+                </Link>
+              ) : null}
+            </div>
+          </div>
+        </AthletePhotoUploader>
+    </section>
   );
 }
 

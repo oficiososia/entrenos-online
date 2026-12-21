@@ -132,6 +132,15 @@ export const claseBotonClaro =
 export const claseBotonTextoDeCabecera =
   "inline-flex h-11 shrink-0 items-center gap-1.5 rounded-full bg-[var(--cabecera-boton)] px-4 text-[15px] font-semibold text-white shadow-[inset_0_0_0_1px_var(--cabecera-filete)] transition-colors hover:bg-[rgb(15_46_44/0.45)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white";
 
+/**
+ * Pastilla BLANCA sobre la cabecera («Activo», el grupo): su tinta es FIJA,
+ * Profundo #0b6b64 sobre blanco (6,36:1), igual en claro y en oscuro. Nunca
+ * `text-primary` ni `text-foreground`: en oscuro son Tritón aclarado (2,2:1) y
+ * blanco (1:1) sobre una píldora que sigue siendo blanca (pulido 3, 21-dic).
+ */
+export const clasePastillaClara =
+  "inline-flex h-5 items-center gap-1.5 rounded-full bg-white px-2 text-xs font-semibold text-[#0b6b64]";
+
 /** Pastilla naranja Meta sobre la cabecera (carreras, «Hoy»): blanco 4,61:1. */
 export const clasePastillaMeta =
   "inline-flex h-7 items-center gap-1.5 rounded-full bg-[#b35f00] px-3 text-[13px] font-semibold text-white";
