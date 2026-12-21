@@ -97,6 +97,12 @@ interface DuplicateWeekDialogProps {
   triggerLabel?: string;
   /** Botón principal (relleno) en vez del contorno pequeño de la cabecera. */
   triggerProminente?: boolean;
+  /**
+   * El botón a la altura de la barra donde va (44 px, texto de 14): en la
+   * Temporada se sentaba con 24 px y texto de 12 junto a «Enviar al reloj» y
+   * parecía desactivado aunque se pudiera usar (pulido 3, 21-dic-2026).
+   */
+  triggerDeBarra?: boolean;
 }
 
 export function DuplicateWeekDialog({
@@ -109,6 +115,7 @@ export function DuplicateWeekDialog({
   initialProgresar = false,
   triggerLabel = "Duplicar semana",
   triggerProminente = false,
+  triggerDeBarra = false,
 }: DuplicateWeekDialogProps) {
   const router = useRouter();
   const [open, setOpen] = React.useState(false);
@@ -341,9 +348,15 @@ export function DuplicateWeekDialog({
         render={
           <Button
             variant={triggerProminente ? "default" : "outline"}
-            size="sm"
+            size={triggerDeBarra ? "default" : "sm"}
             disabled={sourceAssignmentsCount === 0}
-            className={triggerProminente ? "h-7 gap-1 text-xs" : "h-6 gap-1 px-1.5 text-xs"}
+            className={
+              triggerDeBarra
+                ? "min-h-11 gap-1.5 px-3 text-sm"
+                : triggerProminente
+                  ? "h-7 gap-1 text-xs"
+                  : "h-6 gap-1 px-1.5 text-xs"
+            }
             aria-label={triggerLabel}
             title={
               sourceAssignmentsCount === 0
@@ -351,7 +364,7 @@ export function DuplicateWeekDialog({
                 : undefined
             }
           >
-            <Copy className="size-3" aria-hidden />
+            <Copy className={triggerDeBarra ? "size-4" : "size-3"} aria-hidden />
             {triggerLabel}
           </Button>
         }

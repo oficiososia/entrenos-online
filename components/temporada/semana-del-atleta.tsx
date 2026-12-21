@@ -88,6 +88,7 @@ export function SemanaDelAtleta(props: SemanaDelAtletaProps) {
                 sourceWeekStart={microciclo.week_start}
                 sourceAssignmentsCount={asignaciones.length}
                 allMicrocycles={todas}
+                triggerDeBarra
               />
             </ApuntarAlPulsar>
             <RellenarLaSemana

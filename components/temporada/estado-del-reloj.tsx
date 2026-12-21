@@ -14,7 +14,7 @@
  */
 
 import * as React from "react";
-import { Watch } from "lucide-react";
+import { Loader2, Watch } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -63,13 +63,24 @@ export function EstadoDelReloj({ periodizationId }: { periodizationId: string })
     });
   }
 
-  const frase = !estado ? "Mirando el reloj…" : estado.ok ? estado.frase : estado.message;
+  // Mientras lee: «Reloj» y el icono girando, corto y entero. «Mirando el
+  // reloj…» con sus puntos parecía un texto cortado (pulido 3, 21-dic-2026).
+  const frase = !estado ? "Reloj" : estado.ok ? estado.frase : estado.message;
 
   return (
-    <div className="flex flex-wrap items-center gap-2" data-testid="estado-del-reloj">
-      <span role="status" className="inline-flex min-h-11 items-center gap-1.5 text-sm text-muted-foreground">
-        <Watch className="size-4" aria-hidden="true" />
+    <div className="flex min-w-0 flex-wrap items-center gap-2" data-testid="estado-del-reloj">
+      <span
+        role="status"
+        aria-busy={!estado}
+        className="inline-flex min-h-11 min-w-0 items-center gap-1.5 text-sm text-pretty text-muted-foreground"
+      >
+        {estado ? (
+          <Watch className="size-4 shrink-0" aria-hidden="true" />
+        ) : (
+          <Loader2 className="size-4 shrink-0 motion-safe:animate-spin" aria-hidden="true" />
+        )}
         {frase}
+        {estado ? null : <span className="sr-only">: leyendo</span>}
       </span>
       {estado?.ok && estado.ajustable ? (
         <label className="inline-flex min-h-11 items-center gap-1.5 text-sm">
