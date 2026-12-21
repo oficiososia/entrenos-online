@@ -3,7 +3,8 @@
 import * as React from "react";
 import { LogOut } from "lucide-react";
 
-import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { FilaDeLista, ListaAgrupada } from "@/components/ui/lista-agrupada";
 import { submitLogoutForm } from "@/lib/auth/logout-form";
 
 interface AccountCardProps {
@@ -20,30 +21,28 @@ const ROLE_LABELS: Record<string, string> = {
 export function AccountCard({ role, emailConfirmed }: AccountCardProps) {
   const roleLabel = ROLE_LABELS[role] ?? role;
 
+  // La lista agrupada de iOS (barrido de estilo, 21-dic-2026): los datos de
+  // la cuenta en una tarjeta y «Cerrar sesión» como fila roja en la suya.
   return (
-    <div className="flex flex-col gap-4">
-      <dl className="grid grid-cols-[8rem_1fr] gap-y-2 text-sm">
-        <dt className="text-muted-foreground">Tipo de cuenta</dt>
-        <dd className="font-medium capitalize text-foreground">{roleLabel}</dd>
-        <dt className="text-muted-foreground">Email confirmado</dt>
-        <dd className="font-medium text-foreground">{emailConfirmed ? "Sí" : "No"}</dd>
-      </dl>
+    <div className="flex flex-col gap-5">
+      <ListaAgrupada titulo="Cuenta">
+        <FilaDeLista etiqueta="Tipo de cuenta" valor={<span className="capitalize">{roleLabel}</span>} />
+        <FilaDeLista
+          etiqueta="Email confirmado"
+          valor={<Badge variant={emailConfirmed ? "exito" : "aviso"}>{emailConfirmed ? "Sí" : "No"}</Badge>}
+        />
+      </ListaAgrupada>
 
-      <div>
-        <Button
+      <ListaAgrupada pie="Para eliminar tu cuenta contacta con el administrador.">
+        <button
           type="button"
-          variant="destructive"
           onClick={submitLogoutForm}
-          className="min-h-11 gap-1.5"
+          className="foco flex min-h-[50px] w-full items-center gap-3 px-4 text-left text-[15px] font-medium text-destructive transition-colors hover:bg-destructive/10"
         >
           <LogOut aria-hidden="true" className="size-4" />
           Cerrar sesión
-        </Button>
-      </div>
-
-      <p className="text-sm text-muted-foreground">
-        Para eliminar tu cuenta contacta con el administrador.
-      </p>
+        </button>
+      </ListaAgrupada>
     </div>
   );
 }
