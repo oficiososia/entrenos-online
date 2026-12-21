@@ -248,14 +248,18 @@ export function AthleteInjuriesCard({ athleteId, injuries, available, readError 
   return (
     <>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2">
-          {vigentes.length > 0 ? <TriangleAlert className="size-4 text-red-500" aria-hidden /> : <HeartPulse className="size-4 text-muted-foreground" aria-hidden />}
-          <span className="text-sm font-medium text-foreground">
-            {vigentes.length > 0 ? `${vigentes.length} ${vigentes.length === 1 ? "lesión activa" : "lesiones activas"}` : "Sin lesiones activas"}
-            {historicas.length > 0 ? <span className="text-muted-foreground"> · {historicas.length} en el historial</span> : null}
-          </span>
-        </div>
-        <Button variant="outline" size="sm" className={TOQUE} onClick={() => setOpenForm({ mode: "create" })} data-ayuda="lesion-anadir">
+        {/* Sin ninguna, el estado vacío de abajo lo dice UNA vez (antes salía
+            «Sin lesiones activas» aquí y «Sin lesiones registradas» debajo). */}
+        {injuries.length > 0 ? (
+          <div className="flex items-center gap-2">
+            {vigentes.length > 0 ? <TriangleAlert className="size-4 text-red-500" aria-hidden /> : <HeartPulse className="size-4 text-muted-foreground" aria-hidden />}
+            <span className="text-sm font-medium text-foreground">
+              {vigentes.length > 0 ? `${vigentes.length} ${vigentes.length === 1 ? "lesión activa" : "lesiones activas"}` : "Sin lesiones activas"}
+              {historicas.length > 0 ? <span className="text-muted-foreground"> · {historicas.length} en el historial</span> : null}
+            </span>
+          </div>
+        ) : null}
+        <Button variant="outline" size="sm" className={cn(TOQUE, "ml-auto")} onClick={() => setOpenForm({ mode: "create" })} data-ayuda="lesion-anadir">
           <Plus aria-hidden="true" />
           Añadir lesión
         </Button>

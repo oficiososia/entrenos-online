@@ -1,5 +1,5 @@
 import * as React from "react";
-import { Bike, Footprints, Waves, type LucideIcon } from "lucide-react";
+import { Bike, Dumbbell, Footprints, Waves, type LucideIcon } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 
@@ -62,6 +62,33 @@ export function DisciplineBadge({
     >
       <Icon className={isSm ? "size-3" : "size-3.5"} aria-hidden="true" />
       {showLabel ? (label ?? meta.label) : <span className="sr-only">{label ?? meta.label}</span>}
+    </span>
+  );
+}
+
+/**
+ * El chip del GIMNASIO, con la misma forma que el de las tres disciplinas y en
+ * gris (no tiene color de disciplina propio). Lo usa la tabla «Por disciplina»
+ * de la ficha, donde el gimnasio salía como texto suelto (pulido 21-dic-2026).
+ */
+export function ChipDeGimnasio({
+  size = "md",
+  label = "Gimnasio",
+  className,
+  ...props
+}: Omit<DisciplineBadgeProps, "code" | "showLabel">) {
+  const isSm = size === "sm";
+  return (
+    <span
+      className={cn(
+        "inline-flex items-center gap-1.5 rounded-full bg-secondary font-medium text-foreground/80",
+        isSm ? "px-2 py-0.5 text-xs" : "px-2.5 py-1 text-xs",
+        className,
+      )}
+      {...props}
+    >
+      <Dumbbell className={isSm ? "size-3" : "size-3.5"} aria-hidden="true" />
+      {label}
     </span>
   );
 }

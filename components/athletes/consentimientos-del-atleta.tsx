@@ -1,7 +1,7 @@
 /**
  * Los consentimientos del atleta, en SOLO LECTURA para su entrenador (los da y
  * retira el atleta en Nexo: pantalla al entrar y Ajustes › Privacidad). Va
- * dentro de «Lesiones y restricciones» de la ficha, encima de la lista: es lo
+ * en su propia tarjeta «Consentimientos» de la ficha (antes iba dentro de Lesiones): es lo
  * que dice si puede tratar esos datos y si la IA los ve
  * (lib/consentimientos/ia-salud.ts).
  *

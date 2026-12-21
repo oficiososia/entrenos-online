@@ -40,7 +40,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { DisciplineBadge } from "@/components/domain/discipline-badge";
+import { ChipDeGimnasio, DisciplineBadge } from "@/components/domain/discipline-badge";
 import { cn } from "@/lib/utils";
 import { useAvisoSinGuardar } from "@/lib/use-aviso-sin-guardar";
 import { isDisciplineCode } from "@/lib/workouts/codigos";
@@ -132,6 +132,8 @@ interface AthleteFichaProps {
   zonesHref: string;
   /** Tarjetas que se guardan solas, ya montadas por la página. */
   lesiones: React.ReactNode;
+  /** Sus consentimientos (legales), en su propia tarjeta: no son lesiones. */
+  consentimientos?: React.ReactNode;
   material: React.ReactNode;
   notasPrivadas: React.ReactNode;
   conexiones: React.ReactNode;
@@ -186,6 +188,7 @@ export function AthleteFicha({
   experienceAvailable,
   zonesHref,
   lesiones,
+  consentimientos = null,
   material,
   notasPrivadas,
   conexiones,
@@ -262,7 +265,7 @@ export function AthleteFicha({
           del cuerpo y el entorno; a la derecha lo del entrenador y el reloj. */}
       <div className="mt-3 grid grid-cols-1 items-start gap-3 lg:grid-cols-2">
         <div className="flex flex-col gap-3">
-          <FichaCard title="Lesiones y restricciones" ayuda="ficha-lesiones">
+          <FichaCard title="Lesiones" ayuda="ficha-lesiones">
             {/* Las lesiones y sus restricciones viven en UN sitio, la lista de
                 arriba (athlete_injuries): llegan al motor y a los copilotos.
                 El texto libre «Notas de restricciones» se retiró el 12-oct; lo
@@ -305,13 +308,18 @@ export function AthleteFicha({
             </Campo>
             {conexiones}
           </FichaCard>
+
+          {consentimientos ? <FichaCard title="Consentimientos">{consentimientos}</FichaCard> : null}
         </div>
       </div>
 
       {/* Pegada abajo: el botón de la ficha siempre a mano, sin volver arriba
           ni bajar del todo. El <form> está AQUÍ; los campos se le asocian por
           su atributo `form`. */}
-      <div className="sticky bottom-0 z-20 mt-3 border-t bg-background/95 py-2 backdrop-blur">
+      {/* Barra de abajo de verdad (pulido 21-dic-2026): de borde a borde, con
+          el material translúcido de las capas flotantes y el margen de la
+          zona segura; deja de tapar el final de las tarjetas a medias. */}
+      <div className="material-barra sticky bottom-0 z-20 -mx-4 mt-4 border-t border-border/70 px-4 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] sm:-mx-6 sm:px-6">
         <form
           id={FORM_ID}
           onSubmit={handleSubmit}
@@ -439,7 +447,7 @@ function DatosCard({ dv }: { dv: AthleteFichaValues }) {
     <FichaCard title="Datos">
       {/* Sin avatar aquí: la foto y su «Subir/Cambiar foto» viven en la
           cabecera de la ficha, junto al nombre (un solo avatar por pantalla). */}
-      <div className="grid grid-cols-2 items-end gap-x-3 gap-y-2 sm:grid-cols-3">
+      <div className="grid grid-flow-row-dense grid-cols-2 items-end gap-x-3 gap-y-2 sm:grid-cols-3">
         <Campo label="Nombre" htmlFor={`${formId}-first_name`}>
           <Input
             id={`${formId}-first_name`}
@@ -465,22 +473,6 @@ function DatosCard({ dv }: { dv: AthleteFichaValues }) {
           />
         </Campo>
         <Campo
-          label="Email"
-          htmlFor={`${formId}-email`}
-          className="col-span-2 sm:col-span-1"
-        >
-          <Input
-            id={`${formId}-email`}
-            name="email"
-            form={formId}
-            type="email"
-            autoComplete="email"
-            placeholder="opcional"
-            defaultValue={dv.email}
-            disabled={disabled}
-          />
-        </Campo>
-        <Campo
           label="Nacimiento"
           htmlFor={`${formId}-birthdate`}
           field="birthdate"
@@ -491,6 +483,22 @@ function DatosCard({ dv }: { dv: AthleteFichaValues }) {
             form={formId}
             type="date"
             defaultValue={dv.birthdate}
+            disabled={disabled}
+          />
+        </Campo>
+        <Campo
+          label="Email"
+          htmlFor={`${formId}-email`}
+          className="col-span-2"
+        >
+          <Input
+            id={`${formId}-email`}
+            name="email"
+            form={formId}
+            type="email"
+            autoComplete="email"
+            placeholder="opcional"
+            defaultValue={dv.email}
             disabled={disabled}
           />
         </Campo>
@@ -775,7 +783,7 @@ function PorDisciplinaCard({
                 {isDisciplineCode(d.code) ? (
                   <DisciplineBadge code={d.code} size="sm" />
                 ) : (
-                  <span className="text-sm">{d.name}</span>
+                  <ChipDeGimnasio size="sm" label={d.name} />
                 )}
               </TableCell>
 

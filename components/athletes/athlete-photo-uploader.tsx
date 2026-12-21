@@ -145,6 +145,8 @@ export function AthletePhotoUploader({
       <div className="col-start-2 flex shrink-0 items-center gap-1">
         {/* El formato admitido va en el `title`: si el archivo no vale, el
             aviso lo dice con las mismas palabras. */}
+        {/* Sobre la cabecera de marca, la pastilla blanca de la isla de
+            acciones: el outline translúcido apenas se leía (pulido 21-dic). */}
         <Button
           type="button"
           variant="outline"
@@ -152,6 +154,11 @@ export function AthletePhotoUploader({
           onClick={handlePick}
           disabled={isPending}
           title="JPG, PNG, WEBP o AVIF. Máx 5 MB."
+          className={
+            sobreOscuro
+              ? "border-transparent bg-card text-foreground shadow-[0_2px_8px_rgb(15_46_44/0.25)] hover:bg-card/90 dark:bg-card dark:hover:bg-card/90 pointer-coarse:min-h-11"
+              : undefined
+          }
         >
           <Upload aria-hidden="true" />
           {photoUrl ? "Cambiar foto" : "Subir foto"}

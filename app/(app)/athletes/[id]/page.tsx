@@ -590,11 +590,11 @@ export default async function AthleteProfilePage({
               // de intervals.icu: el input llegaría vacío y se guardaría null.
               intervals_icu_athlete_id: athlete.intervals_icu_athlete_id ?? "",
             }}
+            // Sus consentimientos (si se pueden tratar sus datos de salud y si
+            // la IA los ve) van en su propia tarjeta, no dentro de Lesiones.
+            consentimientos={<ConsentimientosDelAtleta estado={consentimientos} />}
             lesiones={
-              /* La ficha que el motor lee (F0: captura y avisa), con sus
-                 consentimientos encima: si se pueden tratar y si la IA los ve. */
-              <div className="flex flex-col gap-4">
-              <ConsentimientosDelAtleta estado={consentimientos} />
+              /* La ficha que el motor lee (F0: captura y avisa). */
               <AthleteInjuriesCard
                 athleteId={athlete.id}
                 injuries={ficha.injuries}
@@ -604,7 +604,6 @@ export default async function AthleteProfilePage({
                 hoy={todayIso()}
                 material={ficha.equipment}
               />
-              </div>
             }
             material={
               <AthleteEquipmentCard
