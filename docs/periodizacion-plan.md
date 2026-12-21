@@ -227,8 +227,68 @@ del atleta suelto, la del entrenador.
 - Después, en otra migración: retirar `coach_week_pattern` y la parte de
   semana tipo de `periodization_day_preferences`.
 
-**Por decidir con el usuario antes de escribirla:**
-- ¿Los pines de la temporada de un atleta son un nivel propio entre grupo y
-  bloque, o se funden en el bloque?
-- ¿Qué pasa con las preferencias de día que no son semana tipo
-  (disponibilidad)?
+**Decidido (21-dic, el usuario aprobó la opción recomendada):**
+- **Los pines de la temporada de un atleta son un nivel propio**, con el mismo
+  tipo de dueño que la del grupo (`periodization_id`). Cadena:
+  entrenador → grupo → temporada del atleta → bloque; atleta suelto:
+  entrenador → temporada → bloque. Cada nivel tiene la suya o hereda la de
+  arriba. Por qué: hoy ya son filas distintas por plan (la del grupo y la del
+  atleta viven en la misma tabla con su `periodization_id`), y fundirlos en el
+  bloque obligaría a copiarlos en cada bloque.
+- **La disponibilidad no es semana tipo** y se queda donde está
+  (`athletes.available_days`, `athlete_groups.available_days`): la migración no
+  la mueve ni la borra. Nota: `periodization_day_preferences` solo guarda larga
+  y calidad por día (todo es semana tipo); la disponibilidad nunca vivió ahí.
+
+**Hecho (21-dic, SIN APLICAR):**
+- Migración `supabase/migrations/20261223100000_semanas_tipo.sql`, su revertir
+  `REVERTIR_NO_APLICADA_semanas_tipo.sql` y su test con PGlite
+  `lib/temporada/migracion-semanas-tipo.test.ts`. Tabla `semanas_tipo` con
+  dueño `coach_id` | `periodization_id` | `mesocycle_id` (CHECK
+  `num_nonnulls = 1`), las columnas de `mesocycle_week_sessions`, RLS por
+  dueño (la de cada tabla de origen) + la restrictiva «solo un entrenador
+  escribe». Relleno idempotente: `coach_week_pattern` → `coach_id`; los pines
+  de cada plan (grupo o atleta) → `periodization_id`, traducidos como
+  `sesionesDesdeLosPines` (el test lo compara); la temporada de un atleta cuyos
+  pines son copia EXACTA de los de su grupo no se copia y pasa a heredar (mismo
+  resultado hoy; los cambios del grupo le llegarán solos, decisión 6).
+- **El bloque no se copia:** `mesocycle_week_sessions` + `semana_tipo_propia`
+  siguen siendo el nivel bloque mientras su editor escriba allí (copiarlo
+  daría dos verdades del mismo bloque). `mesocycle_id` es su destino en la
+  migración de retirada.
+- **La herencia, en un solo sitio:** `lib/temporada/semana-tipo-herencia.ts`
+  (puro) y `lib/temporada/semana-tipo-herencia-queries.ts` (el único que sabe
+  en qué tablas viven temporada, grupo y entrenador; hoy lee las de siempre).
+  Ya pasan por ahí `origenDeLaSemanaTipo` (las dos páginas de Temporada: ahora
+  dice también «La de su grupo» y «La tuya por defecto») y la tarjeta de la
+  semana tipo del grupo (`leerSemanaTipoDelGrupo`).
+
+**Qué falta tras aplicarla** (en el mismo paso; si no, la tabla es una foto
+del día: volver a ejecutar sus bloques 3 y 4 justo antes):
+1. `semana-tipo-herencia-queries.ts`: leer `semanas_tipo` por
+   `periodization_id` y `coach_id` en vez de las tablas viejas.
+2. Los ESCRITORES, que hoy siguen en las tablas viejas: la rejilla de pines
+   del plan (`day-preferences-actions.ts`, `WeeklyPatternGrid`), la tarjeta del
+   grupo (`cambiarDiaDeLaSemanaTipo`), la siembra al crear el plan
+   (`coach-week-pattern.ts`: con herencia viva ya no hace falta copiar),
+   clonar y plantillas (`clone-periodization-actions.ts`, `template-actions.ts`).
+   La tarjeta y la rejilla editan pines; pasarán a editar sesiones (o a
+   traducir pin ↔ sesión al escribir).
+3. Los lectores del MOTOR, que no se han cambiado a propósito (cambiarlos hoy
+   movería lo que genera): `assign-catalog-workouts.ts`, `foto-fill-core.ts`,
+   el «＋» (`sugeridor-de-huecos`), el MCP (`lib/mcp/plan.ts`) y
+   `leerMiniSemanasDelPlan` (`pinesDeLaTemporada`). Con herencia viva, una
+   temporada sin filas tomará la del grupo o la del entrenador (hoy, sin pines,
+   el motor reparte por heurística): es el único cambio de comportamiento y es
+   el del modelo.
+4. Un gesto «Usar la del grupo» / «Usar la del entrenador» (borrar las filas
+   propias del nivel), como ya tiene el bloque.
+5. Otra migración: mover `mesocycle_week_sessions` a `semanas_tipo`
+   (`mesocycle_id`) y retirar `coach_week_pattern` y
+   `periodization_day_preferences`. `template_week_pattern` (plantillas) queda
+   fuera de esta fase.
+
+Visto de paso (no cambiado): «Rellenar › Semana tipo» se ofrece cuando la
+semana tipo viene de la temporada (o ahora del grupo o del entrenador), pero
+«Poner la semana» solo sabe poner la mini semana propia del bloque
+(`MSG_SIN_MINI_SEMANA`). Pasaba igual antes con la de la temporada.

@@ -9,7 +9,8 @@
  *     pestaña Grupo: sin plan, error de lectura, o las preferencias del plan.
  *     Si el plan aún no tiene ninguna, la PROPUESTA de la semana tipo del
  *     entrenador (`coach_week_pattern`), marcada como tal: no se guarda hasta
- *     que él toca algo.
+ *     que él toca algo. La herencia grupo → entrenador la decide
+ *     `resolverSemanaTipo` (lib/temporada/semana-tipo-herencia.ts, fase 12).
  *   · `cambiarDiaDeLaSemanaTipo` — el gesto de un chip. Si viene con la
  *     propuesta y el plan sigue sin preferencias, primero la guarda (ON
  *     CONFLICT DO NOTHING, `sembrarPinesEnElPlan`: nunca pisa una suya) y
@@ -33,6 +34,7 @@ import {
   type DayPreferenceItem,
   type SlotKind,
 } from "@/lib/periodization/day-preferences";
+import { propiaSiHayFilas, resolverSemanaTipo } from "@/lib/temporada/semana-tipo-herencia";
 import type { SupabaseLike } from "./pertenencia";
 import { propuestaDelEntrenador } from "./semana-tipo-del-grupo";
 
@@ -61,15 +63,22 @@ export async function leerSemanaTipoDelGrupo(
   try {
     const delPlan = await leerDayPreferences(supabase, planId);
     if (!delPlan.ok) return { estado: "error", mensaje: delPlan.error };
-    if (delPlan.prefs.length > 0) {
-      return { estado: "ok", planId, prefs: delPlan.prefs, propuesta: false, propuestaNoLeida: false };
-    }
-    const delEntrenador = await leerCoachWeekPattern(supabase);
-    if (delEntrenador.estado === "error") {
+    const delGrupo = propiaSiHayFilas(delPlan.prefs);
+    // La del entrenador solo hace falta si el grupo no tiene la suya.
+    const delEntrenador = delGrupo ? null : await leerCoachWeekPattern(supabase);
+    if (delEntrenador?.estado === "error") {
       return { estado: "ok", planId, prefs: [], propuesta: false, propuestaNoLeida: true };
     }
-    const prefs = delEntrenador.estado === "ok" ? propuestaDelEntrenador(delEntrenador.items) : [];
-    return { estado: "ok", planId, prefs, propuesta: prefs.length > 0, propuestaNoLeida: false };
+    // La herencia grupo → entrenador, en su único sitio (semana-tipo-herencia.ts).
+    const r = resolverSemanaTipo<DayPreferenceItem>({
+      dueno: "grupo",
+      desde: "grupo",
+      niveles: {
+        grupo: delGrupo,
+        entrenador: delEntrenador?.estado === "ok" ? propiaSiHayFilas(propuestaDelEntrenador(delEntrenador.items)) : null,
+      },
+    });
+    return { estado: "ok", planId, prefs: [...r.sesiones], propuesta: r.heredada, propuestaNoLeida: false };
   } catch (e) {
     return { estado: "error", mensaje: e instanceof Error ? e.message : "Error de lectura" };
   }
