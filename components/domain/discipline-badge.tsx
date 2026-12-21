@@ -9,6 +9,8 @@ interface DisciplineBadgeProps extends React.HTMLAttributes<HTMLSpanElement> {
   code: DisciplineCode;
   size?: "sm" | "md";
   showLabel?: boolean;
+  /** Texto en lugar del nombre de la disciplina (p. ej. «Trail» o «Bici indoor»). */
+  label?: string;
 }
 
 const DISCIPLINE_META: Record<
@@ -39,6 +41,7 @@ export function DisciplineBadge({
   code,
   size = "md",
   showLabel = true,
+  label,
   className,
   ...props
 }: DisciplineBadgeProps) {
@@ -58,7 +61,7 @@ export function DisciplineBadge({
       {...props}
     >
       <Icon className={isSm ? "size-3" : "size-3.5"} aria-hidden="true" />
-      {showLabel ? meta.label : <span className="sr-only">{meta.label}</span>}
+      {showLabel ? (label ?? meta.label) : <span className="sr-only">{label ?? meta.label}</span>}
     </span>
   );
 }
