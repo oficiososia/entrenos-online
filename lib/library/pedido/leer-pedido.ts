@@ -223,6 +223,26 @@ export interface Pedido {
  * ⚠️ PARÁMETRO — los metros que se ofrecen con botones cuando un pedido de
  * natación no los dice («natación 1h Z2»): en el agua se pide en metros.
  */
+/**
+ * El EJEMPLO del campo «Pide un entreno» (su placeholder), de la disciplina
+ * en la que se está: en Natación decía «2 h bici series Z4» (pulido 3,
+ * 21-dic-2026). Con la disciplina puesta el ejemplo no la repite, y en el
+ * agua va en metros. Cada ejemplo es un pedido completo para `leerPedido`
+ * (lo comprueba su test): enseña lo que de verdad se puede escribir.
+ */
+export function ejemploDePedido(disciplina: DisciplineCode | null): string {
+  switch (disciplina) {
+    case "natacion":
+      return "3000 m series Z4";
+    case "ciclismo":
+      return "2 h series Z4";
+    case "carrera":
+      return "1h15 series Z4";
+    default:
+      return "2 h bici series Z4";
+  }
+}
+
 export const METROS_PARA_PREGUNTAR: readonly number[] = [2000, 2500, 3000, 4000];
 
 /** «2.000 m» (el `toLocaleString` de es-ES no agrupa los de cuatro cifras). */

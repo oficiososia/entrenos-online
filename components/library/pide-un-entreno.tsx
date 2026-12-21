@@ -82,7 +82,7 @@ import {
   type LecturaDelPaso,
   type PapelDelPaso,
 } from "@/lib/library/pedido/editar-propuesta";
-import { leerPedido, METROS_PARA_PREGUNTAR, textoDeMetros, type CampoDelPedido } from "@/lib/library/pedido/leer-pedido";
+import { ejemploDePedido, leerPedido, METROS_PARA_PREGUNTAR, textoDeMetros, type CampoDelPedido } from "@/lib/library/pedido/leer-pedido";
 import {
   editarLaSesion,
   leerLaSesion,
@@ -398,7 +398,7 @@ export function PideUnEntreno({
         <Input
           value={texto}
           onChange={(e) => setTexto(e.target.value)}
-          placeholder="2 h bici series Z4"
+          placeholder={ejemploDePedido(disciplina)}
           aria-label="Pide un entreno"
           className="min-h-11 flex-1 text-base"
         />

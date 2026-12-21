@@ -4,6 +4,7 @@ import * as React from "react";
 import { useSearchParams } from "next/navigation";
 import { Loader2, Sparkles } from "lucide-react";
 
+import { cn } from "@/lib/utils";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { LibraryCopilotPanel } from "@/components/library/library-copilot-panel";
 import type { ChatStoredMessage } from "@/components/chat/types";
@@ -40,6 +41,10 @@ function useIsDesktop(): boolean {
   }, []);
   return isDesktop;
 }
+
+/** El botón «Copiloto»: en la franja de abajo, a la derecha, 44 px. */
+const CLASE_BOTON_COPILOTO =
+  "absolute right-4 bottom-2.5 z-30 flex h-11 items-center gap-2 rounded-full bg-primary px-4 text-sm font-semibold text-primary-foreground shadow-[0_4px_12px_rgb(15_46_44/0.2)] transition-[transform,background-color] duration-200 ease-[cubic-bezier(0.32,0.72,0,1)] hover:bg-primary/90 active:scale-[0.97] foco";
 
 function CopilotFallback() {
   return (
@@ -196,17 +201,20 @@ export function LibraryWorkspace({
   if (!isDesktop) {
     return (
       <>
-        {children}
-
-        <button
-          type="button"
-          onClick={() => setMobileOpen(true)}
-          className="fixed bottom-4 right-4 z-30 flex items-center gap-2 rounded-full border bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground shadow-lg transition-transform pointer-coarse:min-h-11 hover:scale-105"
-          aria-label="Abrir copiloto"
-        >
-          <Sparkles className="size-4" />
-          Copiloto
-        </button>
+        {/* El botón va en su FRANJA de abajo (`pb-16`), no encima de la
+            tabla: flotando tapaba la última columna (pulido 3, 21-dic-2026). */}
+        <div className="relative flex h-full min-h-0 min-w-0 flex-col pb-16">
+          {children}
+          <button
+            type="button"
+            onClick={() => setMobileOpen(true)}
+            className={CLASE_BOTON_COPILOTO}
+            aria-label="Abrir copiloto"
+          >
+            <Sparkles className="size-4" aria-hidden />
+            Copiloto
+          </button>
+        </div>
 
         <Sheet
           open={mobileAbierto}
@@ -234,12 +242,18 @@ export function LibraryWorkspace({
   // rejilla-derivada.tsx`, `TarjetasDelNivel`).
   return (
     <div className="flex h-full w-full overflow-hidden">
-      <div className="relative flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+      <div
+        className={cn(
+          "relative flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden",
+          !desktopAbierto && "pb-16",
+        )}
+      >
         {children}
 
-        {/* Botón de abrir: vive en la esquina de la REJILLA (no del viewport)
-            y solo con el panel cerrado — abierto, se cierra desde el propio
-            panel («Ocultar copiloto») o con Escape, y no pisa la tabla. */}
+        {/* Botón de abrir: vive en una FRANJA bajo la rejilla (`pb-16`) y solo
+            con el panel cerrado — abierto, se cierra desde el propio panel
+            («Ocultar copiloto») o con Escape. Antes flotaba en la esquina y
+            tapaba la última columna de la tabla (pulido 3, 21-dic-2026). */}
         {!desktopAbierto ? (
           <button
             type="button"
@@ -247,7 +261,7 @@ export function LibraryWorkspace({
             aria-expanded={false}
             aria-controls="library-copilot-aside"
             aria-label="Abrir copiloto de la biblioteca"
-            className="touch-target absolute bottom-6 right-6 z-40 flex items-center gap-2 rounded-full border bg-primary px-4 py-3 text-sm font-semibold text-primary-foreground shadow-lg transition-transform hover:scale-105 foco"
+            className={CLASE_BOTON_COPILOTO}
           >
             <Sparkles className="size-4" aria-hidden />
             Copiloto
