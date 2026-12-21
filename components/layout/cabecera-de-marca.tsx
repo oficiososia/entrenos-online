@@ -133,3 +133,23 @@ export const claseBotonTextoDeCabecera =
 /** Pastilla naranja Meta sobre la cabecera (carreras, «Hoy»): blanco 4,61:1. */
 export const clasePastillaMeta =
   "inline-flex h-7 items-center gap-1.5 rounded-full bg-[#b35f00] px-3 text-[13px] font-semibold text-white";
+
+/**
+ * LA ISLA DE ACCIONES: una cápsula blanca sobre la cabecera de marca donde van
+ * los botones de siempre (`Button` outline, ghost o el principal) sin
+ * rehacerlos para el fondo oscuro. Sus textos quedan sobre blanco, con su
+ * contraste de siempre. La usan `PageHeader` y las pantallas que pasan sus
+ * botones a la cabecera de marca (barrido de estilo, 21-dic-2026).
+ */
+export function IslaDeAcciones({ children, className }: { children: React.ReactNode; className?: string }) {
+  return (
+    <div
+      className={cn(
+        "flex flex-wrap items-center gap-1 rounded-[14px] bg-card p-1 text-foreground shadow-[0_4px_12px_rgb(15_46_44/0.2)]",
+        className,
+      )}
+    >
+      {children}
+    </div>
+  );
+}

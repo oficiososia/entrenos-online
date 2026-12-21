@@ -12,6 +12,8 @@ import {
 } from "@/app/(app)/athletes/actions";
 
 interface AthletePhotoUploaderProps {
+  /** Sobre la cabecera de marca: «Quitar foto» en blanco (el rojo no da contraste en el degradado). */
+  sobreOscuro?: boolean;
   athleteId: string;
   firstName: string;
   lastName: string;
@@ -35,6 +37,7 @@ export function AthletePhotoUploader({
   lastName,
   initialPhotoUrl,
   children,
+  sobreOscuro = false,
 }: AthletePhotoUploaderProps) {
   const [photoUrl, setPhotoUrl] = React.useState<string | null>(
     initialPhotoUrl,
@@ -160,7 +163,11 @@ export function AthletePhotoUploader({
             size="xs"
             onClick={handleRemove}
             disabled={isPending}
-            className="text-destructive hover:text-destructive"
+            className={
+              sobreOscuro
+                ? "text-white hover:bg-white/15 hover:text-white"
+                : "text-destructive hover:text-destructive"
+            }
           >
             <Trash2 aria-hidden="true" />
             Quitar foto

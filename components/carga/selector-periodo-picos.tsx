@@ -3,6 +3,7 @@
 import * as React from "react";
 
 import { cn } from "@/lib/utils";
+import { claseCapsulaSegmentada, claseSegmento } from "@/components/ui/conmutador-de-enlaces";
 import {
   hrefDePicos,
   NOMBRE_DE_PICOS,
@@ -26,7 +27,7 @@ import {
  */
 
 const SEGMENTO =
-  "touch-target inline-flex h-8 items-center px-2.5 text-xs font-medium whitespace-nowrap outline-none transition-colors foco focus-visible:ring-inset ";
+  "touch-target whitespace-nowrap outline-none transition-colors foco focus-visible:ring-inset ";
 
 function Grupo({
   etiqueta,
@@ -44,8 +45,8 @@ function Grupo({
   return (
     <div className="flex flex-wrap items-center gap-2">
       <span className="text-xs text-muted-foreground">{etiqueta}</span>
-      <nav aria-label={`${etiqueta} (picos)`} className="inline-flex flex-wrap overflow-hidden rounded-lg border border-border">
-        {opciones.map((o, i) => {
+      <nav aria-label={`${etiqueta} (picos)`} className={claseCapsulaSegmentada}>
+        {opciones.map((o) => {
           const esActivo = o.clave === activo;
           return (
             <a
@@ -59,11 +60,7 @@ function Grupo({
               }}
               title={o.titulo}
               aria-current={esActivo ? "page" : undefined}
-              className={cn(
-                SEGMENTO,
-                i > 0 && "border-l border-border",
-                esActivo ? "bg-primary/10 font-semibold text-primary" : "text-muted-foreground hover:bg-muted hover:text-foreground",
-              )}
+              className={cn(SEGMENTO, claseSegmento(esActivo))}
             >
               {o.texto}
             </a>

@@ -13,6 +13,22 @@ import Link from "next/link";
 
 import { cn } from "@/lib/utils";
 
+/**
+ * Las clases del SEGMENTADO de iOS, para los grupos de botones o enlaces que
+ * no pasan por `ConmutadorDeEnlaces` (periodos de Carga, agrupación…): la
+ * cápsula gris y el segmento actual en blanco con su sombra, como en el
+ * canvas del rediseño. Sustituyen a los grupos con borde gris (21-dic-2026).
+ */
+export const claseCapsulaSegmentada =
+  "concentrica inline-flex max-w-full flex-wrap items-center gap-0.5 self-start rounded-[11px] bg-secondary p-[3px] [--relleno:3px]";
+
+export function claseSegmento(actual: boolean): string {
+  return cn(
+    "foco inline-flex h-[34px] shrink-0 items-center justify-center gap-1.5 rounded-interior px-3.5 text-sm tabular-nums text-foreground transition-colors pointer-coarse:h-11",
+    actual ? "bg-card font-semibold shadow-[0_1px_3px_rgb(0_0_0/0.12)] dark:bg-[#636366]" : "hover:bg-card/50",
+  );
+}
+
 export function ConmutadorDeEnlaces({
   opciones,
   className,
