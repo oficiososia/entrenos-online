@@ -694,13 +694,14 @@ export default async function AthleteProfilePage({
           />
       ) : null}
       {tab === "zones" ? (
-          <div className="flex flex-col gap-3">
+          <div className="flex w-full max-w-[60rem] flex-col gap-3">
             {/* Una fila por disciplina; la propuesta del atleta cuelga de la
                 suya. De aquí salen las zonas Z1-Z8 y el TSS/PMC. La tarjeta
                 mide lo que sus filas (pulido 21-dic-2026): antes las filas
                 acababan a 960 px y «Recalcular TSS» y «Calcular» flotaban
-                cada uno en su borde. */}
-            <Card size="sm" className="w-full max-w-[60rem]">
+                cada uno en su borde. Las DOS tarjetas comparten ese ancho
+                (pulido 3): Zonas iba a todo lo ancho y sus bordes no casaban. */}
+            <Card size="sm" className="w-full">
               <CardHeader>
                 <CardTitle>Umbrales</CardTitle>
                 <CardAction>
