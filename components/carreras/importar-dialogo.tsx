@@ -30,6 +30,7 @@ import { textoDeFechas } from "@/lib/carreras/carrera";
 import { claveDeCarrera, leerListaDeCarreras } from "@/lib/carreras/importar";
 import type { GrupoDelCalendario } from "@/lib/carreras/carreras-queries";
 import { importarCarrerasAction } from "@/app/(app)/competiciones/carreras/actions";
+import { Selector } from "@/components/ui/selector";
 
 export function ImportarDialogo({
   abierto,
@@ -147,12 +148,12 @@ export function ImportarDialogo({
           {delGrupo.length > 0 ? (
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="importar-grupo">Apuntar las {delGrupo.length} del bloque «grupo» a</Label>
-              <select
+              <Selector
                 id="importar-grupo"
                 value={grupoId}
                 onChange={(e) => setGrupoId(e.target.value)}
                 disabled={isPending}
-                className="h-9 rounded-md border border-input bg-background px-2.5 text-sm pointer-coarse:h-11"
+
               >
                 <option value="">Ningún grupo (solo al calendario)</option>
                 {grupos.map((g) => (
@@ -160,7 +161,7 @@ export function ImportarDialogo({
                     {g.nombre}
                   </option>
                 ))}
-              </select>
+              </Selector>
             </div>
           ) : null}
 

@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { BloqueDeFecha, Chip, CLASE_DE_PRIORIDAD, CuentaAtras } from "@/components/carreras/piezas-de-carrera";
 import {
   CalendarDays,
   ExternalLink,
@@ -216,7 +217,9 @@ export function AthleteGoalEventsCard({
         // 14-oct: «quitar el lugar, pon la fecha solamente al lado del título;
         // ya si entramos vemos más cosas»). La fila entera se toca (44 px en
         // iPad) y abre la carrera con todo lo suyo.
-        <ul className="mt-3 flex flex-col divide-y divide-border rounded-md border border-border">
+        // (21-dic) Con bloque de fecha, prioridad y cuenta atrás, pero sigue
+        // sin lugar: lo demás se ve al abrirla.
+        <ul className="mt-3 flex flex-col divide-y divide-border overflow-hidden rounded-[16px] bg-card shadow-tarjeta">
           {[...future, ...past].map((e) => (
             <li key={e.id}>
               <button
@@ -224,14 +227,26 @@ export function AthleteGoalEventsCard({
                 onClick={() => setAbierta(e)}
                 aria-haspopup="dialog"
                 className={cn(
-                  "flex min-h-11 w-full items-center justify-between gap-3 px-3 py-2 text-left transition-colors hover:bg-muted/50 foco",
-                  e.event_date < today && "opacity-60",
+                  "flex min-h-14 w-full items-center gap-3 px-3 py-2.5 text-left transition-colors hover:bg-muted/50 foco",
+                  e.event_date < today && "opacity-55",
                 )}
               >
-                <span className="min-w-0 flex-1 truncate text-sm font-medium text-foreground">{e.name}</span>
-                <span className="shrink-0 font-mono text-xs tabular-nums text-muted-foreground">
-                  {formatDate(e.event_date)}
+                <BloqueDeFecha fecha={e.event_date} apagado={e.event_date < today} />
+                <span className="flex min-w-0 flex-1 flex-col gap-1">
+                  <span className="truncate text-sm font-semibold text-foreground">{e.name}</span>
+                  <span className="flex flex-wrap items-center gap-1.5">
+                    <span
+                      className={cn(
+                        "inline-flex h-5 items-center rounded-full px-2 font-mono text-[11px] font-semibold",
+                        CLASE_DE_PRIORIDAD[e.priority],
+                      )}
+                    >
+                      {e.priority}
+                    </span>
+                    {e.sport ? <Chip tono="marca">{sportLabel(e.sport)}</Chip> : null}
+                  </span>
                 </span>
+                <CuentaAtras fecha={e.event_date} hoy={today} />
               </button>
             </li>
           ))}

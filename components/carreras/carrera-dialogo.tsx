@@ -31,9 +31,7 @@ import { getDistanceOptions } from "@/lib/periodization/distance-options";
 import { OPCIONES_DEPORTE_EVENTO } from "@/lib/periodization/vocabulario-modalidad";
 import type { GoalSport } from "@/lib/periodization/goal-events-queries";
 import { actualizarCarreraAction, crearCarreraAction } from "@/app/(app)/competiciones/carreras/actions";
-
-const SELECT =
-  "h-9 w-full rounded-md border border-input bg-background px-2.5 text-sm pointer-coarse:h-11 foco disabled:opacity-50";
+import { Selector } from "@/components/ui/selector";
 
 export function CarreraDialogo({
   abierto,
@@ -150,9 +148,9 @@ export function CarreraDialogo({
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="carrera-deporte">Deporte</Label>
-              <select
+              <Selector
                 id="carrera-deporte"
-                className={SELECT}
+                envoltorio="w-full"
                 value={f.deporte}
                 onChange={(e) => {
                   const dep = e.target.value;
@@ -172,13 +170,13 @@ export function CarreraDialogo({
                     {o.label}
                   </option>
                 ))}
-              </select>
+              </Selector>
             </div>
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="carrera-distancia">Distancia (para el motor)</Label>
-              <select
+              <Selector
                 id="carrera-distancia"
-                className={SELECT}
+                envoltorio="w-full"
                 value={f.distancia}
                 onChange={(e) => set("distancia", e.target.value)}
                 disabled={isPending}
@@ -189,7 +187,7 @@ export function CarreraDialogo({
                     {o.label}
                   </option>
                 ))}
-              </select>
+              </Selector>
             </div>
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="carrera-oficial">Distancia oficial</Label>

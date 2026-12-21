@@ -3,6 +3,7 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 
+import { Aviso } from "@/components/ui/aviso";
 import { Button } from "@/components/ui/button";
 
 /**
@@ -35,18 +36,22 @@ export function DashboardSectionErrorBanner({
   const [isPending, startTransition] = React.useTransition();
 
   return (
-    <div className="flex w-full flex-wrap items-center justify-between gap-3 rounded-[10px] border border-border bg-card p-4">
-      <p className="text-sm font-medium text-destructive">
-        No se pudo leer {label}. Vuelve a intentarlo.
-      </p>
-      <Button
-        variant="outline"
-        className="min-h-11"
-        onClick={() => startTransition(() => router.refresh())}
-        disabled={isPending}
-      >
-        {isPending ? "Reintentando…" : "Reintentar"}
-      </Button>
-    </div>
+    <Aviso
+      tono="error"
+      rol="alert"
+      titulo={`No se pudo leer ${label}`}
+      acciones={
+        <Button
+          variant="outline"
+          className="min-h-11"
+          onClick={() => startTransition(() => router.refresh())}
+          disabled={isPending}
+        >
+          {isPending ? "Reintentando…" : "Reintentar"}
+        </Button>
+      }
+    >
+      Vuelve a intentarlo: suele ser un corte pasajero.
+    </Aviso>
   );
 }

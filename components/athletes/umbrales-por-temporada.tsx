@@ -106,10 +106,10 @@ export function UmbralesPorTemporada({
   const colAbierta = abierta ? COLUMNAS.find((c) => c.col === abierta.col) : null;
 
   return (
-    <div data-testid="umbrales-por-temporada" className="flex flex-col gap-2">
+    <div data-testid="umbrales-por-temporada" className="flex max-w-[680px] flex-col gap-2">
       <div className="flex items-center justify-between gap-2">
         <span className="text-sm font-medium">Por temporada · del histórico</span>
-        <Button type="button" variant="outline" className="h-11" onClick={() => void calcular()} disabled={calculando}>
+        <Button type="button" variant="outline" size="sm" className="h-8 rounded-full px-3 pointer-coarse:h-11" onClick={() => void calcular()} disabled={calculando}>
           {calculando ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : <RefreshCw className="size-4" aria-hidden="true" />}
           Calcular
         </Button>
@@ -120,9 +120,9 @@ export function UmbralesPorTemporada({
           <table className="w-full min-w-[30rem] border-collapse text-sm tabular-nums">
             <thead>
               <tr className="text-xs text-muted-foreground">
-                <th className="px-1 py-1 text-left font-medium">Temp.</th>
+                <th className="px-2 py-1 text-left font-medium">Temp.</th>
                 {COLUMNAS.map((c) => (
-                  <th key={c.col} className="px-1 py-1 text-right font-medium">
+                  <th key={c.col} className="px-2 py-1 text-right font-medium">
                     {c.titulo}
                   </th>
                 ))}
@@ -131,7 +131,7 @@ export function UmbralesPorTemporada({
             <tbody>
               {temporadas.map((t) => (
                 <tr key={t.desde} className="border-t border-border">
-                  <td className="px-1 py-0.5 whitespace-nowrap">
+                  <td className="px-2 py-0 whitespace-nowrap text-muted-foreground">
                     {etiquetaDeTemporada(t.desde, temporadaDe(t.desde).fin)}
                   </td>
                   {COLUMNAS.map((c) => {
@@ -145,13 +145,12 @@ export function UmbralesPorTemporada({
                           aria-label={`${c.titulo} ${etiquetaDeTemporada(t.desde, temporadaDe(t.desde).fin)}${hist ? ", calculado del histórico" : ""}`}
                           aria-pressed={activa}
                           className={
-                            "inline-flex h-11 w-full min-w-11 items-center justify-end gap-1 rounded-md px-1.5 font-mono " +
-                            (activa ? "bg-muted ring-1 ring-ring " : "") +
-                            (hist ? "text-amber-700 dark:text-amber-300" : "text-foreground")
+                            "inline-flex h-9 w-full min-w-11 items-center justify-end gap-1.5 rounded-[8px] px-2 font-mono text-foreground transition-colors hover:bg-muted pointer-coarse:h-11 " +
+                            (activa ? "bg-muted ring-1 ring-ring" : "")
                           }
                         >
                           {texto(t.valores[c.col], c.ritmo)}
-                          {hist ? <span className="text-[10px] font-sans">hist.</span> : null}
+                          {hist ? <span className="rounded-[4px] bg-muted px-1 py-px font-sans text-[10px] leading-none text-muted-foreground">hist.</span> : null}
                         </button>
                       </td>
                     );
@@ -164,7 +163,7 @@ export function UmbralesPorTemporada({
       ) : null}
 
       {abierta && fila && colAbierta ? (
-        <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border p-2">
+        <div className="flex flex-wrap items-center gap-2 rounded-[14px] bg-muted/60 p-2">
           <span className="text-sm">
             {colAbierta.titulo} {etiquetaDeTemporada(fila.desde, temporadaDe(fila.desde).fin)}
           </span>
@@ -173,17 +172,17 @@ export function UmbralesPorTemporada({
             onChange={(e) => setBorrador(e.target.value)}
             inputMode={colAbierta.ritmo ? "text" : "numeric"}
             placeholder={colAbierta.ritmo ? "m:ss" : ""}
-            className="h-11 w-24 font-mono"
+            className="h-9 w-24 font-mono tabular-nums pointer-coarse:h-11"
             aria-label={`${colAbierta.titulo} de la temporada`}
             onKeyDown={(e) => {
               if (e.key === "Enter") void guardar(colAbierta.ritmo);
             }}
           />
-          <Button type="button" className="h-11" onClick={() => void guardar(colAbierta.ritmo)} disabled={guardando}>
+          <Button type="button" className="h-9 rounded-full px-4 pointer-coarse:h-11" onClick={() => void guardar(colAbierta.ritmo)} disabled={guardando}>
             {guardando ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : null}
             Guardar
           </Button>
-          <Button type="button" variant="ghost" className="h-11" onClick={() => setAbierta(null)}>
+          <Button type="button" variant="ghost" className="h-9 rounded-full pointer-coarse:h-11" onClick={() => setAbierta(null)}>
             Cerrar
           </Button>
           {fila.respaldo[colAbierta.col] ? (

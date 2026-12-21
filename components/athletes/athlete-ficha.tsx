@@ -768,7 +768,9 @@ function PorDisciplinaCard({
         </TableHeader>
         <TableBody>
           {disciplines.map((d) => (
-            <TableRow key={d.disciplineId}>
+            // Todas las filas igual de altas (56 px): la pista «entre N5 y
+            // N6» va debajo del nivel y no puede estirar solo la suya.
+            <TableRow key={d.disciplineId} className="h-14">
               <TableCell className="py-1.5">
                 {isDisciplineCode(d.code) ? (
                   <DisciplineBadge code={d.code} size="sm" />
@@ -941,8 +943,9 @@ function LimiterCell({
       showHistory
       athleteId={athleteId}
       origin={origin}
+      enLinea
     >
-      <div className="w-52">
+      <div className="w-44 shrink-0">
         <PerformanceLimiterSelect
           name={field}
           form={formId}

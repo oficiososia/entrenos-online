@@ -27,6 +27,7 @@ import {
 } from "@/lib/library/transiciones/multitransicion";
 import { notacionDeVolumen } from "@/lib/workouts/grano";
 import type { DisciplineCode } from "@/lib/workouts/parser";
+import { Selector } from "@/components/ui/selector";
 
 const DISCIPLINAS: DisciplineCode[] = ["natacion", "ciclismo", "carrera"];
 
@@ -64,18 +65,18 @@ function FilaDeTramo({
 }) {
   return (
     <div className="flex items-center gap-2">
-      <select
+      <Selector
         aria-label={`Disciplina · ${etiqueta}`}
         value={tramo.disciplina}
         onChange={(e) => onCambio({ ...tramo, disciplina: e.target.value as DisciplineCode })}
-        className="min-h-11 rounded-md border bg-background px-2 text-sm"
+
       >
         {DISCIPLINAS.map((d) => (
           <option key={d} value={d}>
             {NOMBRE_DISCIPLINA[d]}
           </option>
         ))}
-      </select>
+      </Selector>
       <input
         aria-label={etiqueta}
         value={tramo.texto}

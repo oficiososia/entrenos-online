@@ -862,6 +862,261 @@
   }
 }
 
+/*
+ * ACCESO Y PORTADA (21-dic-2026). Tres piezas más del mismo lenguaje:
+ *  · `.boton-lupa`: el aumento de los botones grandes (portada, entrar). Al
+ *    pasar el ratón crece un poco; al pulsar, se hunde.
+ *  · `.aparece` (+ `--retraso`): entrada en fundido y subida corta, solo con
+ *    `opacity` y `transform`, escalonada con `style={{"--retraso": "80ms"}}`.
+ *  · `.panel-bisel`: el marco translúcido que rodea la tarjeta del acceso.
+ */
+@layer components {
+  .boton-lupa {
+    transition:
+      scale 220ms cubic-bezier(0.32, 0.72, 0, 1),
+      background-color 160ms ease-out;
+  }
+  .boton-lupa .boton-lupa-icono {
+    transition: translate 220ms cubic-bezier(0.32, 0.72, 0, 1);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .boton-lupa:hover {
+      scale: 1.035;
+    }
+    .boton-lupa:hover .boton-lupa-icono {
+      translate: 2px 0;
+    }
+  }
+  .boton-lupa:active {
+    scale: 0.97;
+  }
+  .panel-bisel {
+    background-color: rgb(255 255 255 / 0.22);
+    box-shadow:
+      inset 0 0 0 1px rgb(255 255 255 / 0.4),
+      var(--sombra-hoja);
+  }
+  .dark .panel-bisel {
+    background-color: rgb(255 255 255 / 0.06);
+    box-shadow:
+      inset 0 0 0 1px rgb(255 255 255 / 0.1),
+      var(--sombra-hoja);
+  }
+}
+@keyframes aparece {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}
+.aparece {
+  animation: aparece 640ms cubic-bezier(0.32, 0.72, 0, 1) both;
+  animation-delay: var(--retraso, 0ms);
+}
+
+/*
+ * AVISOS (toasts de Sonner y banners en línea, 21-dic-2026). Cuatro tonos,
+ * cada uno con TINTA (icono, barra y texto de acento) y TINTE (el círculo del
+ * icono). Contraste de la tinta (WCAG 2.1, texto normal):
+ *   claro, sobre blanco · sobre su tinte
+ *     éxito   #2f6434  7,1:1 · 6,2:1      info     #0b6b64  6,4:1 · 5,8:1
+ *     atención #7f5400 6,9:1 · 6,0:1      error    #a0302d  6,7:1 · 5,8:1
+ *   oscuro, sobre #1c1c1e (y su tinte al 18 %, ≥ 5,6:1)
+ *     éxito #74cf80 9,6:1 · info #2fc0b3 8,1:1 · atención #f2c14e 10,6:1 · error #ff8086 6,9:1
+ * El título va en tinta de la app (#1c1c1e / blanco) y el detalle en
+ * `--muted-foreground`: el color nunca es lo único que dice el tono (icono).
+ */
+:root {
+  --tono-exito: #2f6434;
+  --tono-exito-tinte: #e4f1e5;
+  --tono-info: #0b6b64;
+  --tono-info-tinte: #e3f4f3;
+  --tono-atencion: #7f5400;
+  --tono-atencion-tinte: #f9efd3;
+  --tono-error: #a0302d;
+  --tono-error-tinte: #f8e4e3;
+}
+.dark {
+  --tono-exito: #74cf80;
+  --tono-exito-tinte: rgb(116 207 128 / 0.18);
+  --tono-info: #2fc0b3;
+  --tono-info-tinte: rgb(47 192 179 / 0.18);
+  --tono-atencion: #f2c14e;
+  --tono-atencion-tinte: rgb(242 193 78 / 0.18);
+  --tono-error: #ff8086;
+  --tono-error-tinte: rgb(255 128 134 / 0.18);
+}
+
+/* Toasts. Sonner mete su CSS SIN capa: estos selectores van sin capa y con
+   más especificidad ([data-sonner-toaster] + [data-sonner-toast] + clase). */
+[data-sonner-toaster] [data-sonner-toast].aviso {
+  --aviso-tinta: var(--tono-info);
+  --aviso-tinte: var(--tono-info-tinte);
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px 40px 16px 14px;
+  border: 0;
+  border-radius: 18px;
+  color: var(--popover-foreground);
+  background: var(--popover);
+  box-shadow:
+    inset 0 0 0 1px rgb(15 46 44 / 0.06),
+    0 2px 6px rgb(15 46 44 / 0.08),
+    0 18px 40px rgb(15 46 44 / 0.16);
+  overflow: hidden;
+}
+.dark [data-sonner-toaster] [data-sonner-toast].aviso {
+  box-shadow:
+    inset 0 0 0 1px rgb(255 255 255 / 0.08),
+    0 18px 40px rgb(0 0 0 / 0.5);
+}
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  [data-sonner-toaster] [data-sonner-toast].aviso {
+    background: color-mix(in srgb, var(--popover) 90%, transparent);
+    -webkit-backdrop-filter: blur(24px) saturate(1.8);
+    backdrop-filter: blur(24px) saturate(1.8);
+  }
+}
+[data-sonner-toaster] [data-sonner-toast].aviso[data-type="success"] {
+  --aviso-tinta: var(--tono-exito);
+  --aviso-tinte: var(--tono-exito-tinte);
+}
+[data-sonner-toaster] [data-sonner-toast].aviso[data-type="warning"] {
+  --aviso-tinta: var(--tono-atencion);
+  --aviso-tinte: var(--tono-atencion-tinte);
+}
+[data-sonner-toaster] [data-sonner-toast].aviso[data-type="error"] {
+  --aviso-tinta: var(--tono-error);
+  --aviso-tinte: var(--tono-error-tinte);
+}
+/* El icono, en su círculo de 32 px. */
+[data-sonner-toaster] [data-sonner-toast].aviso [data-icon] {
+  width: 32px;
+  height: 32px;
+  margin: 0;
+  flex-shrink: 0;
+  justify-content: center;
+  border-radius: 9999px;
+  color: var(--aviso-tinta);
+  background: var(--aviso-tinte);
+}
+[data-sonner-toaster] [data-sonner-toast].aviso [data-icon] > svg {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+}
+[data-sonner-toaster] [data-sonner-toast].aviso [data-content] {
+  gap: 2px;
+  padding-top: 5px;
+}
+[data-sonner-toaster] [data-sonner-toast].aviso [data-title] {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--popover-foreground);
+}
+[data-sonner-toaster] [data-sonner-toast].aviso [data-description] {
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--muted-foreground);
+}
+/* La acción: píldora sólida (Profundo); la secundaria, sin relleno. */
+[data-sonner-toaster] [data-sonner-toast].aviso [data-button] {
+  align-self: center;
+  height: 32px;
+  margin-left: auto;
+  padding: 0 14px;
+  border-radius: 9999px;
+  font-size: 13px;
+  font-weight: 600;
+  flex-shrink: 0;
+}
+[data-sonner-toaster] [data-sonner-toast].aviso [data-button]:not([data-cancel]) {
+  color: var(--primary-foreground);
+  background: var(--primary);
+}
+[data-sonner-toaster] [data-sonner-toast].aviso [data-button][data-cancel] {
+  color: var(--popover-foreground);
+  background: var(--accent);
+}
+[data-sonner-toaster] [data-sonner-toast].aviso [data-button],
+[data-sonner-toaster] [data-sonner-toast].aviso [data-close-button] {
+  touch-action: manipulation;
+  transition: filter 150ms ease, transform 150ms ease;
+}
+@media (hover: hover) and (pointer: fine) {
+  [data-sonner-toaster] [data-sonner-toast].aviso [data-button]:hover {
+    filter: brightness(1.08);
+  }
+}
+[data-sonner-toaster] [data-sonner-toast].aviso [data-button]:active {
+  transform: scale(0.97);
+}
+[data-sonner-toaster] [data-sonner-toast].aviso [data-button]:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+  box-shadow: none;
+}
+@media (pointer: coarse) {
+  [data-sonner-toaster] [data-sonner-toast].aviso [data-button] {
+    height: 44px;
+    padding: 0 16px;
+  }
+  [data-sonner-toaster] [data-sonner-toast].aviso [data-close-button] {
+    top: 4px;
+    right: 4px;
+    width: 40px;
+    height: 40px;
+  }
+}
+/* Cerrar: arriba a la derecha, sin caja. */
+[data-sonner-toaster] [data-sonner-toast].aviso [data-close-button] {
+  top: 8px;
+  right: 8px;
+  left: auto;
+  width: 28px;
+  height: 28px;
+  transform: none;
+  border: 0;
+  color: var(--muted-foreground);
+  background: transparent;
+}
+[data-sonner-toaster] [data-sonner-toast].aviso [data-close-button]:hover {
+  color: var(--popover-foreground);
+  background: var(--accent);
+}
+[data-sonner-toaster] [data-sonner-toast].aviso [data-close-button]:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+/* La barra de tiempo: dura lo que el aviso (`--aviso-duracion`, la pone
+   `components/ui/sonner.tsx`) y se para cuando Sonner para el reloj: con el
+   ratón encima de la pila (la pila va siempre abierta, `expand`, así que
+   `data-expanded` no sirve de señal). Los de carga y los sin fin no la llevan. */
+[data-sonner-toaster] [data-sonner-toast].aviso::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0 0;
+  height: 3px;
+  background: var(--aviso-tinta);
+  opacity: 0.55;
+  transform-origin: left center;
+  animation: aviso-tiempo var(--aviso-duracion, 5000ms) linear forwards;
+}
+@media (hover: hover) and (pointer: fine) {
+  [data-sonner-toaster]:hover [data-sonner-toast].aviso::after {
+    animation-play-state: paused;
+  }
+}
+[data-sonner-toaster] [data-sonner-toast].aviso:is([data-type="loading"], .aviso-sin-fin)::after {
+  display: none;
+}
+@keyframes aviso-tiempo {
+  to {
+    transform: scaleX(0);
+  }
+}
+
 /* Movimiento reducido: sin escalas ni viajes; los cambios son instantáneos. */
 @media (prefers-reduced-motion: reduce) {
   ::view-transition-group(*),
@@ -874,8 +1129,22 @@
     animation: none;
   }
   .lupa > *,
-  .lupa-filas svg {
+  .lupa-filas svg,
+  .boton-lupa,
+  .boton-lupa .boton-lupa-icono {
     scale: none !important;
+    translate: none !important;
     transition: none !important;
+  }
+  .aparece {
+    animation: none;
+  }
+  /* La barra de tiempo se queda quieta (llena): el aviso se cierra igual. */
+  [data-sonner-toaster] [data-sonner-toast].aviso [data-button] {
+    transition: none;
+    transform: none;
+  }
+  [data-sonner-toaster] [data-sonner-toast].aviso::after {
+    animation: none;
   }
 }

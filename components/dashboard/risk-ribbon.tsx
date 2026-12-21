@@ -56,7 +56,7 @@ export function RiskRibbon({
     <div
       role="alert"
       aria-label="Alertas del equipo"
-      className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4"
+      className="flex flex-wrap gap-2"
     >
       {fatigued > 0 && (
         <AvisoBoton punto="bg-destructive" cifra={fatigued} tinta="text-destructive" onClick={() => onFilter?.("fatigue")}>
@@ -91,9 +91,11 @@ export function RiskRibbon({
 }
 
 /**
- * Un aviso del equipo: tarjeta blanca con la cifra grande (en la tinta del
- * estado) y su frase entera debajo. La cifra es solo visual (`aria-hidden`):
- * el nombre accesible sigue siendo la frase de siempre.
+ * Un aviso del equipo: una píldora blanca de 44 px con la cifra (en la tinta
+ * del estado) y su frase al lado, en una sola línea. Antes era una tarjeta de
+ * ~90 px de alto por aviso y empujaba la tabla hacia abajo (21-dic-2026). La
+ * cifra es solo visual (`aria-hidden`): el nombre accesible sigue siendo la
+ * frase de siempre.
  */
 function AvisoBoton({
   punto,
@@ -112,11 +114,11 @@ function AvisoBoton({
     <button
       type="button"
       onClick={onClick}
-      className="flex min-h-11 cursor-pointer flex-col items-start gap-1.5 rounded-2xl bg-card px-4 py-3.5 text-left text-foreground shadow-tarjeta transition-colors hover:bg-accent foco"
+      className="flex min-h-11 cursor-pointer items-center gap-2 rounded-full bg-card py-1.5 pr-4 pl-3 text-left text-foreground shadow-tarjeta transition-colors hover:bg-accent foco"
     >
-      <span className="flex items-center gap-2" aria-hidden="true">
+      <span className="flex items-center gap-1.5" aria-hidden="true">
         <span className={`size-2 shrink-0 rounded-full ${punto}`} />
-        <span className={`font-titulo text-[30px] leading-none font-bold tabular-nums ${tinta}`}><Contador valor={cifra} /></span>
+        <span className={`font-titulo text-[20px] leading-none font-bold tabular-nums ${tinta}`}><Contador valor={cifra} /></span>
       </span>
       <span className="text-sm text-muted-foreground">{children}</span>
     </button>

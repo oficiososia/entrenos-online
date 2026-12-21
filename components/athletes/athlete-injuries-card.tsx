@@ -220,14 +220,19 @@ export function AthleteInjuriesCard({ athleteId, injuries, available, readError 
   const vigentes = injuries.filter((i) => i.status !== "historica");
   const historicas = injuries.filter((i) => i.status === "historica");
 
-  function correr(id: string, fn: () => Promise<{ ok: boolean; error?: string }>, ok: string) {
+  function correr(
+    id: string,
+    fn: () => Promise<{ ok: boolean; error?: string }>,
+    ok: string | { titulo: string; detalle: string },
+  ) {
     setBusyId(id);
     startTransition(async () => {
       const r = await fn();
       setBusyId(null);
       if (!r.ok) toast.error(r.error ?? "No se pudo.");
       else {
-        toast.success(ok);
+        if (typeof ok === "string") toast.success(ok);
+        else toast.success(ok.titulo, { description: ok.detalle });
         // La tarjeta lee de la página: se pide ya, sin esperar a la siguiente acción.
         router.refresh();
       }
@@ -272,7 +277,7 @@ export function AthleteInjuriesCard({ athleteId, injuries, available, readError 
               contexto={contexto}
               busy={busyId === i.id}
               onEdit={() => setOpenForm({ mode: "edit", injury: i })}
-              onAlta={() => correr(i.id, () => resolveAthleteInjury(i.id, athleteId, dia), "Alta dada. Pasa al historial.")}
+              onAlta={() => correr(i.id, () => resolveAthleteInjury(i.id, athleteId, dia), { titulo: "Alta dada", detalle: "La lesión pasa al historial." })}
               onGesto={(g) => correr(i.id, () => pasarDeEtapaAction(i.id, athleteId, g), GESTO_LABEL[g])}
               onDelete={() => handleDelete(i)}
             />

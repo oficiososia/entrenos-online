@@ -18,7 +18,6 @@ import { ExternalLink, Loader2, UserPlus } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
-import { OptionButton } from "@/components/athletes/athlete-fields";
 import { cn } from "@/lib/utils";
 import { dominioDe, textoDeFechas } from "@/lib/carreras/carrera";
 import type { CarreraDelGrupoParaElAtleta, Prioridad } from "@/lib/carreras/carreras-del-atleta";
@@ -28,6 +27,9 @@ import {
   darDeBajaAction,
   quitarParticipacionAction,
 } from "@/app/(app)/competiciones/carreras/actions";
+import { Selector } from "@/components/ui/selector";
+import { todayIso } from "@/lib/periodization/utils";
+import { BloqueDeFecha, Chip, CuentaAtras, Segmentado, Segmento } from "@/components/carreras/piezas-de-carrera";
 
 type Resultado = { ok: boolean; error?: string };
 
@@ -78,126 +80,158 @@ export function CarrerasDelGrupoDelAtleta({
   }
 
   if (carreras.length === 0) return null;
+  const hoy = todayIso();
 
   return (
     <section aria-label={`Carreras del grupo ${grupoNombre}`} className="flex flex-col gap-2">
-      <p className="text-xs text-muted-foreground">Del grupo {grupoNombre}</p>
-      <ul className="flex flex-col divide-y divide-border rounded-lg border border-border">
+      <CabeceraDeSeccion titulo={`Del grupo ${grupoNombre}`} cuantas={carreras.length} />
+      <ul className="flex flex-col divide-y divide-border overflow-hidden rounded-[16px] bg-card shadow-tarjeta">
         {carreras.map((c) => {
           const i = info[c.carreraId];
           const ocupado = pendiente && enCurso === c.grupoParticipacionId;
           const puede = !pendiente;
           const va = c.estado !== "no_va";
+          const pasada = c.fecha < hoy;
+          const distintaDelGrupo = c.estado === "va_con_la_suya";
           return (
             <li
               key={c.grupoParticipacionId}
               data-carrera-del-grupo={c.carreraId}
-              className={cn("flex flex-col gap-2 px-3 py-2.5", !va && "bg-muted/40")}
+              className={cn("flex gap-3 px-3 py-3", pasada && "opacity-55", !va && "bg-muted/40")}
             >
-              <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-                <span className={cn("text-sm font-medium", va ? "text-foreground" : "text-muted-foreground line-through")}>
-                  {c.nombre}
-                </span>
-                <span className="font-mono text-xs tabular-nums text-muted-foreground">
-                  {textoDeFechas(c.fecha, i?.fecha_fin ?? null)}
-                </span>
-                {i?.lugar ? <span className="text-xs text-muted-foreground">· {i.lugar}</span> : null}
-                {i?.enlace ? (
-                  <a
-                    href={i.enlace}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 text-xs text-muted-foreground underline underline-offset-2 pointer-coarse:min-h-11"
-                  >
-                    <ExternalLink className="size-3" aria-hidden="true" />
-                    {dominioDe(i.enlace)}
-                  </a>
-                ) : null}
-                {ocupado ? <Loader2 className="size-3.5 animate-spin text-muted-foreground" aria-hidden="true" /> : null}
-              </div>
-
-              <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
-                <div role="radiogroup" aria-label={`¿Va ${nombreAtleta} a ${c.nombre}?`} className="flex items-center gap-1">
-                  <OptionButton
-                    selected={va}
-                    disabled={!puede || va}
-                    onClick={() =>
-                      c.suParticipacionId &&
-                      hacer(c.grupoParticipacionId, () => quitarParticipacionAction(c.suParticipacionId!), `${nombreAtleta} vuelve a ir a ${c.nombre}`)
-                    }
-                  >
-                    Va
-                  </OptionButton>
-                  <OptionButton
-                    selected={!va}
-                    disabled={!puede || !va || c.conPlan}
-                    onClick={() =>
-                      hacer(c.grupoParticipacionId, () => darDeBajaAction(c.carreraId, athleteId), `${nombreAtleta} no va a ${c.nombre}`)
-                    }
-                  >
-                    No va
-                  </OptionButton>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <span id={`prio-${c.grupoParticipacionId}`} className="text-xs text-muted-foreground">
-                    Su prioridad
+              <BloqueDeFecha fecha={c.fecha} apagado={!va || pasada} />
+              <div className="flex min-w-0 flex-1 flex-col gap-2">
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <span className={cn("min-w-0 text-sm font-semibold", va ? "text-foreground" : "text-muted-foreground line-through")}>
+                    {c.nombre}
                   </span>
-                  <div role="radiogroup" aria-labelledby={`prio-${c.grupoParticipacionId}`} className="flex items-center gap-1">
-                    {PRIORIDADES.map((p) => (
-                      <OptionButton
-                        key={p}
-                        selected={c.prioridad === p}
-                        disabled={!puede || !va || c.prioridad === p}
-                        className="min-w-9 justify-center font-mono pointer-coarse:min-w-11"
-                        onClick={() =>
-                          hacer(
-                            c.grupoParticipacionId,
-                            () =>
-                              c.estado === "va_con_la_suya" && c.suParticipacionId
-                                ? cambiarPrioridadAction(c.suParticipacionId, p)
-                                : apuntarAction(c.carreraId, [{ athleteId }], p).then((r) => r as Resultado),
-                            `${c.nombre}: prioridad ${p} para ${nombreAtleta}`,
-                          )
-                        }
-                      >
-                        {p}
-                      </OptionButton>
-                    ))}
-                  </div>
+                  <CuentaAtras fecha={c.fecha} hoy={hoy} />
+                  {ocupado ? <Loader2 className="size-3.5 animate-spin text-muted-foreground" aria-hidden="true" /> : null}
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
+                    {textoDeFechas(c.fecha, i?.fecha_fin ?? null)}
+                  </span>
+                  {i?.lugar ? <Chip>{i.lugar}</Chip> : null}
+                  {i?.enlace ? (
+                    <a
+                      href={i.enlace}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 text-[11px] text-muted-foreground underline underline-offset-2 hover:text-foreground pointer-coarse:min-h-11"
+                    >
+                      <ExternalLink className="size-3" aria-hidden="true" />
+                      {dominioDe(i.enlace)}
+                    </a>
+                  ) : null}
                 </div>
 
-                <span className="text-xs text-muted-foreground">
-                  {c.estado === "va_con_el_grupo"
-                    ? `Como el grupo (${c.prioridadDelGrupo})`
-                    : c.estado === "no_va"
-                      ? "Baja"
-                      : c.conPlan
-                        ? `Carrera de un plan suyo · grupo: ${c.prioridadDelGrupo}`
-                        : `Solo para ${nombreAtleta} · grupo: ${c.prioridadDelGrupo}`}
-                </span>
-                {c.estado === "va_con_la_suya" && !c.conPlan && c.suParticipacionId ? (
-                  <button
-                    type="button"
-                    disabled={!puede}
-                    onClick={() =>
-                      hacer(
-                        c.grupoParticipacionId,
-                        () => quitarParticipacionAction(c.suParticipacionId!),
-                        `${c.nombre}: ${nombreAtleta} vuelve a lo del grupo`,
-                      )
-                    }
-                    className="rounded-md px-2 text-xs text-muted-foreground underline underline-offset-2 pointer-coarse:min-h-11 hover:text-foreground disabled:opacity-40"
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                  <Segmentado etiqueta={`¿Va ${nombreAtleta} a ${c.nombre}?`}>
+                    <Segmento
+                      tono="va"
+                      elegido={va}
+                      disabled={!puede || va}
+                      onClick={() =>
+                        c.suParticipacionId &&
+                        hacer(c.grupoParticipacionId, () => quitarParticipacionAction(c.suParticipacionId!), `${nombreAtleta} vuelve a ir a ${c.nombre}`)
+                      }
+                    >
+                      Va
+                    </Segmento>
+                    <Segmento
+                      tono="no"
+                      elegido={!va}
+                      disabled={!puede || !va || c.conPlan}
+                      onClick={() =>
+                        hacer(c.grupoParticipacionId, () => darDeBajaAction(c.carreraId, athleteId), `${nombreAtleta} no va a ${c.nombre}`)
+                      }
+                    >
+                      No va
+                    </Segmento>
+                  </Segmentado>
+
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span id={`prio-${c.grupoParticipacionId}`} className="text-xs text-muted-foreground">
+                      Su prioridad
+                    </span>
+                    <Segmentado etiquetadoPor={`prio-${c.grupoParticipacionId}`}>
+                      {PRIORIDADES.map((p) => (
+                        <Segmento
+                          key={p}
+                          tono={p}
+                          elegido={c.prioridad === p}
+                          disabled={!puede || !va || c.prioridad === p}
+                          className="w-8 px-0 font-mono pointer-coarse:w-11"
+                          onClick={() =>
+                            hacer(
+                              c.grupoParticipacionId,
+                              () =>
+                                c.estado === "va_con_la_suya" && c.suParticipacionId
+                                  ? cambiarPrioridadAction(c.suParticipacionId, p)
+                                  : apuntarAction(c.carreraId, [{ athleteId }], p).then((r) => r as Resultado),
+                              `${c.nombre}: prioridad ${p} para ${nombreAtleta}`,
+                            )
+                          }
+                        >
+                          {p}
+                        </Segmento>
+                      ))}
+                    </Segmentado>
+                  </div>
+
+                  {/* Gris si sigue al grupo; resaltado si es distinta de la del grupo. */}
+                  <span
+                    className={cn(
+                      "inline-flex h-6 items-center rounded-full px-2.5 text-[11px] font-medium",
+                      distintaDelGrupo
+                        ? "bg-[var(--tono-atencion-tinte)] text-[var(--tono-atencion)]"
+                        : "bg-muted text-muted-foreground",
+                    )}
                   >
-                    Volver a lo del grupo
-                  </button>
-                ) : null}
+                    {c.estado === "va_con_el_grupo"
+                      ? `Como el grupo (${c.prioridadDelGrupo})`
+                      : c.estado === "no_va"
+                        ? "Baja"
+                        : c.conPlan
+                          ? `Carrera de un plan suyo · grupo: ${c.prioridadDelGrupo}`
+                          : `Solo para ${nombreAtleta} · grupo: ${c.prioridadDelGrupo}`}
+                  </span>
+                  {c.estado === "va_con_la_suya" && !c.conPlan && c.suParticipacionId ? (
+                    <button
+                      type="button"
+                      disabled={!puede}
+                      onClick={() =>
+                        hacer(
+                          c.grupoParticipacionId,
+                          () => quitarParticipacionAction(c.suParticipacionId!),
+                          `${c.nombre}: ${nombreAtleta} vuelve a lo del grupo`,
+                        )
+                      }
+                      className="rounded-md px-1 text-xs text-muted-foreground underline underline-offset-2 pointer-coarse:min-h-11 hover:text-foreground disabled:opacity-40"
+                    >
+                      Volver a lo del grupo
+                    </button>
+                  ) : null}
+                </div>
               </div>
             </li>
           );
         })}
       </ul>
     </section>
+  );
+}
+
+/** «Del grupo Élite · 3», «Las suyas · 2»: la cabecera de cada lista de carreras. */
+export function CabeceraDeSeccion({ titulo, cuantas }: { titulo: string; cuantas: number }) {
+  return (
+    <h3 className="flex items-center gap-2 text-[13px] font-semibold text-foreground">
+      {titulo}
+      <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-muted px-1.5 text-[11px] font-semibold tabular-nums text-muted-foreground">
+        {cuantas}
+      </span>
+    </h3>
   );
 }
 
@@ -234,16 +268,17 @@ export function ApuntarACarreraDelCalendario({
   }
 
   return (
-    <div className="flex flex-wrap items-center gap-2 rounded-lg border border-dashed border-border px-3 py-2">
-      <label htmlFor={id} className="text-xs font-medium text-foreground">
+    <div className="flex flex-wrap items-center gap-2 rounded-[16px] bg-muted/50 px-3 py-2.5">
+      <label htmlFor={id} className="w-full text-xs font-semibold text-foreground sm:w-auto">
         Apuntarle a una de tu calendario
       </label>
-      <select
+      <Selector
         id={id}
         value={carreraId}
         onChange={(e) => setCarreraId(e.target.value)}
         disabled={pendiente}
-        className="h-8 min-w-0 max-w-full flex-1 rounded-md border border-border bg-background px-2 text-sm pointer-coarse:h-11"
+        envoltorio="min-w-[12rem] max-w-full flex-1"
+        className="bg-card dark:bg-input/40"
       >
         <option value="">Elige carrera…</option>
         {carreras.map((c) => (
@@ -251,21 +286,22 @@ export function ApuntarACarreraDelCalendario({
             {c.fecha} · {c.nombre}
           </option>
         ))}
-      </select>
-      <div role="radiogroup" aria-label="Prioridad" className="flex items-center gap-1">
+      </Selector>
+      <Segmentado etiqueta="Prioridad" className="bg-card dark:bg-muted">
         {PRIORIDADES.map((p) => (
-          <OptionButton
+          <Segmento
             key={p}
-            selected={prioridad === p}
+            tono={p}
+            elegido={prioridad === p}
             disabled={pendiente}
-            className="min-w-9 justify-center font-mono pointer-coarse:min-w-11"
+            className="w-8 px-0 font-mono pointer-coarse:w-11"
             onClick={() => setPrioridad(p)}
           >
             {p}
-          </OptionButton>
+          </Segmento>
         ))}
-      </div>
-      <Button size="sm" onClick={apuntar} disabled={pendiente || !carreraId} className="pointer-coarse:min-h-11">
+      </Segmentado>
+      <Button onClick={apuntar} disabled={pendiente || !carreraId} className="h-[34px] rounded-full px-4 pointer-coarse:min-h-11">
         {pendiente ? <Loader2 className="animate-spin" aria-hidden="true" /> : <UserPlus aria-hidden="true" />}
         Apuntar
       </Button>

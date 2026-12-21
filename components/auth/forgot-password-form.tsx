@@ -2,12 +2,13 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { CheckCircle2, Loader2 } from "lucide-react";
+import { ArrowRight, CheckCircle2, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { claseBotonDeAcceso, claseCampoDeAcceso } from "@/components/auth/panel-de-acceso";
 import {
   requestPasswordReset,
   type RequestPasswordResetState,
@@ -43,7 +44,7 @@ export function ForgotPasswordForm() {
         </p>
         <Button
           variant="outline"
-          className="w-full"
+          className="boton-lupa h-12 w-full rounded-full text-[15px] font-semibold"
           render={<Link href="/login">Volver al inicio de sesión</Link>}
         />
       </div>
@@ -51,14 +52,17 @@ export function ForgotPasswordForm() {
   }
 
   return (
-    <form action={formAction} className="flex flex-col gap-4" noValidate>
+    <form action={formAction} className="flex flex-col gap-5" noValidate>
       <div className="flex flex-col gap-2">
-        <Label htmlFor="email">Email</Label>
+        <Label htmlFor="email" className="text-[15px]">Email</Label>
         <Input
           id="email"
           name="email"
           type="email"
+          className={claseCampoDeAcceso}
           autoComplete="email"
+          spellCheck={false}
+          autoCapitalize="none"
           required
           disabled={isPending}
           aria-invalid={state.status === "error" ? true : undefined}
@@ -72,25 +76,28 @@ export function ForgotPasswordForm() {
         <p
           id="forgot-password-error"
           role="alert"
-          className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive"
+          className="rounded-[14px] border border-destructive/30 bg-destructive/10 px-3.5 py-2.5 text-sm text-destructive"
         >
           {state.error}
         </p>
       ) : null}
 
-      <Button type="submit" className="w-full" disabled={isPending}>
+      <Button type="submit" className={claseBotonDeAcceso} disabled={isPending}>
         {isPending ? (
           <>
             <Loader2 className="size-4 animate-spin" />
-            Enviando...
+            Enviando…
           </>
         ) : (
-          "Enviar enlace de recuperación"
+          <>
+            Enviar enlace de recuperación
+            <ArrowRight className="boton-lupa-icono size-4" aria-hidden="true" />
+          </>
         )}
       </Button>
 
-      <p className="text-center text-xs text-muted-foreground">
-        <Link href="/login" className="touch-target hover:text-primary hover:underline">
+      <p className="m-0 text-center text-[13px]">
+        <Link href="/login" className="touch-target font-medium text-acento hover:underline">
           Volver al inicio de sesión
         </Link>
       </p>

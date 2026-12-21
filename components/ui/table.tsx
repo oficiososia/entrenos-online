@@ -8,7 +8,20 @@ import {
   useLadosDesplazables,
 } from "@/components/ui/desplazamiento-horizontal"
 
-function Table({ className, ...props }: React.ComponentProps<"table">) {
+function Table({
+  className,
+  claseContenedor,
+  estiloContenedor,
+  primeraColumnaFija = false,
+  ...props
+}: React.ComponentProps<"table"> & {
+  /** Clases de la caja que desplaza (p. ej. `max-h-… overflow-y-auto` para
+   *  una tabla con scroll propio y cabecera `sticky`). */
+  claseContenedor?: string
+  estiloContenedor?: React.CSSProperties
+  /** La primera columna va `sticky` a la izquierda: no se desvanece ese lado. */
+  primeraColumnaFija?: boolean
+}) {
   // Una tabla más ancha que su caja desvanece el borde por el que sigue: sin
   // eso, en el iPad parecía terminada (QA 9-nov).
   const contenedor = React.useRef<HTMLDivElement>(null)
@@ -17,8 +30,11 @@ function Table({ className, ...props }: React.ComponentProps<"table">) {
     <div
       ref={contenedor}
       data-slot="table-container"
-      className="relative w-full overflow-x-auto"
-      style={mascaraDeLados(lados)}
+      className={cn("relative w-full overflow-x-auto", claseContenedor)}
+      style={{
+        ...mascaraDeLados(primeraColumnaFija ? { ...lados, izquierda: false } : lados),
+        ...estiloContenedor,
+      }}
     >
       <table
         data-slot="table"

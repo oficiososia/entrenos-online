@@ -206,6 +206,8 @@ interface FieldHeaderProps extends HistoryBtnProps {
   /** La etiqueta del campo (un `<Label>`, una insignia de disciplina…). */
   children: React.ReactNode;
   origin?: FieldOriginInfo | null;
+  /** Todo en una línea, sin saltar (celdas de tabla: el historial al lado). */
+  enLinea?: boolean;
 }
 
 /**
@@ -221,9 +223,15 @@ export function FieldHeader({
   label,
   showHistory,
   athleteId,
+  enLinea = false,
 }: FieldHeaderProps) {
   return (
-    <div className="flex min-h-6 flex-wrap items-center gap-x-1.5 gap-y-0.5 pointer-coarse:min-h-11">
+    <div
+      className={cn(
+        "flex min-h-6 items-center gap-x-1.5 gap-y-0.5 pointer-coarse:min-h-11",
+        enLinea ? "flex-nowrap" : "flex-wrap",
+      )}
+    >
       {children}
       <div className="flex items-center gap-1">
         <HistoryBtn

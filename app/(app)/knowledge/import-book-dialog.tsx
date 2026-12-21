@@ -23,6 +23,7 @@ import { ingestLongDocumentAction } from "@/lib/knowledge/ingest";
 // Los fallos se pintan por la puerta única de `lib/errores`: el mensaje crudo
 // de Supabase, de la base o de la IA llega en inglés y el entrenador no lo lee.
 import { mensajeParaElCoach } from "@/lib/errores";
+import { Selector } from "@/components/ui/selector";
 
 interface ImportBookDialogProps {
   /** Metodologías activas (code + nombre) para el selector de alcance. */
@@ -227,9 +228,9 @@ export function ImportBookDialog({ methodologies = [], onIngested }: ImportBookD
               <Label htmlFor="book-category" className="text-xs font-semibold">
                 Categoría
               </Label>
-              <select
+              <Selector
                 id="book-category"
-                className="flex h-9 w-full rounded-lg border border-input bg-background px-3 py-1 text-sm pointer-coarse:h-11 pointer-coarse:text-base shadow-sm foco disabled:cursor-not-allowed disabled:opacity-50"
+                envoltorio="w-full"
                 value={category}
                 onChange={(e) => setCategory(e.target.value)}
                 disabled={isPending}
@@ -239,7 +240,7 @@ export function ImportBookDialog({ methodologies = [], onIngested }: ImportBookD
                 <option value="periodizacion">Periodización</option>
                 <option value="reglamento">Reglamento</option>
                 <option value="general">General</option>
-              </select>
+              </Selector>
             </div>
           </div>
 
@@ -251,16 +252,16 @@ export function ImportBookDialog({ methodologies = [], onIngested }: ImportBookD
             <Label htmlFor="book-mode" className="text-xs font-semibold">
               Tipo de documento
             </Label>
-            <select
+            <Selector
               id="book-mode"
-              className="flex h-9 w-full rounded-lg border border-input bg-background px-3 py-1 text-sm pointer-coarse:h-11 pointer-coarse:text-base shadow-sm foco disabled:cursor-not-allowed disabled:opacity-50"
+              envoltorio="w-full"
               value={mode}
               onChange={(e) => handleModeChange(e.target.value as "book" | "normative")}
               disabled={isPending}
             >
               <option value="book">Libro / documento largo (por capítulos)</option>
               <option value="normative">Reglamento / normativa (por artículo)</option>
-            </select>
+            </Selector>
             <p className="text-[10px] text-muted-foreground leading-normal">
               {mode === "normative"
                 ? "Trocea por número de capítulo/artículo (\"2.1. DEPORTISTAS\", \"Artículo 5\") en vez de por encabezados. Usa esto para reglamentos convertidos de PDF."
@@ -274,9 +275,9 @@ export function ImportBookDialog({ methodologies = [], onIngested }: ImportBookD
               <Label htmlFor="book-methodology" className="text-xs font-semibold">
                 Metodología
               </Label>
-              <select
+              <Selector
                 id="book-methodology"
-                className="flex h-9 w-full rounded-lg border border-input bg-background px-3 py-1 text-sm pointer-coarse:h-11 pointer-coarse:text-base shadow-sm foco disabled:cursor-not-allowed disabled:opacity-50"
+                envoltorio="w-full"
                 value={methodologyCode}
                 onChange={(e) => setMethodologyCode(e.target.value)}
                 disabled={isPending}
@@ -287,15 +288,15 @@ export function ImportBookDialog({ methodologies = [], onIngested }: ImportBookD
                     {m.name}
                   </option>
                 ))}
-              </select>
+              </Selector>
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="book-sport" className="text-xs font-semibold">
                 Deporte
               </Label>
-              <select
+              <Selector
                 id="book-sport"
-                className="flex h-9 w-full rounded-lg border border-input bg-background px-3 py-1 text-sm pointer-coarse:h-11 pointer-coarse:text-base shadow-sm foco disabled:cursor-not-allowed disabled:opacity-50"
+                envoltorio="w-full"
                 value={sportCode}
                 onChange={(e) => setSportCode(e.target.value)}
                 disabled={isPending}
@@ -306,7 +307,7 @@ export function ImportBookDialog({ methodologies = [], onIngested }: ImportBookD
                     {s.label}
                   </option>
                 ))}
-              </select>
+              </Selector>
             </div>
           </div>
 

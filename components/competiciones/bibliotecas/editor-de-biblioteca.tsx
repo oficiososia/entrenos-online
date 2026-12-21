@@ -41,10 +41,10 @@ import { EditorDeIdea, type IdeaEditada } from "./editor-de-idea";
 import { ESTADO_DE_LA_BIBLIOTECA, fechaCorta, TEXTO_DEL_FALLO } from "./textos";
 import { cambiarUnidad, gramosDeLaIdea, gramosDeLaRacion, lugarDelMotivo, NOMBRE_DEL_MOMENTO, nombreCorto, ORDEN_DE_LOS_MOMENTOS, ponerIdea, quitarRacion } from "./modelo-del-editor";
 import { VistaPrevia } from "./vista-previa";
+import { Selector } from "@/components/ui/selector";
 
 const th = "px-2 py-1.5 text-left font-medium whitespace-nowrap";
 const td = "px-2 py-1 align-middle";
-const SELECT = "foco min-h-8 pointer-coarse:min-h-11 rounded-lg border border-input bg-transparent px-1.5 text-sm aria-invalid:border-destructive";
 const MAX_MOTIVOS = 8;
 
 type Editando = { momento: Momento; j: number } | null;
@@ -323,11 +323,11 @@ export function EditorDeBiblioteca({ inicial, firmaActiva }: { inicial: Bibliote
                         )}
                       </td>
                       <td className={td}>
-                        <select aria-label={`Unidad de ${nombreDeLaRacion}`} className={SELECT} value={a.unidad} aria-invalid={mal(`${d}.unidad`)} onChange={(e) => cambiarRacion(i, (x) => cambiarUnidad(x, e.target.value as AlimentoDeLaBiblioteca["unidad"]))}>
+                        <Selector aria-label={`Unidad de ${nombreDeLaRacion}`} tamano="pequeno" value={a.unidad} aria-invalid={mal(`${d}.unidad`)} onChange={(e) => cambiarRacion(i, (x) => cambiarUnidad(x, e.target.value as AlimentoDeLaBiblioteca["unidad"]))}>
                           <option value="g">g</option>
                           <option value="ml">ml</option>
                           <option value="pieza">pieza</option>
-                        </select>
+                        </Selector>
                       </td>
                       <td className={cn(td, "text-right")}>
                         {pieza ? (

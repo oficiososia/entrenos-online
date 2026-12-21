@@ -2,8 +2,8 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { AlertTriangle } from "lucide-react";
 
+import { Aviso } from "@/components/ui/aviso";
 import { Button } from "@/components/ui/button";
 
 /**
@@ -25,27 +25,27 @@ export function InboxSummaryErrorBanner() {
   const [isPending, startTransition] = React.useTransition();
 
   return (
-    <div className="mb-3 w-full rounded-xl border border-red-300/60 bg-red-50 p-3 dark:border-red-700/50 dark:bg-red-950/30">
-      <div className="mb-1.5 flex items-center gap-2 text-sm font-medium text-red-800 dark:text-red-300">
-        <AlertTriangle className="size-4 shrink-0" aria-hidden="true" />
-        No se pudo leer quién te ha escrito
-      </div>
-      <p className="text-[13px] leading-snug text-red-800/90 dark:text-red-200/90">
-        Ha fallado la lectura del resumen de conversaciones (suele ser un
-        timeout transitorio). <strong>No significa que nadie te haya
-        escrito</strong> — no se pudo confirmar. Abre un atleta de la lista
-        para ver su conversación directamente, o reintenta.
-      </p>
-      <div className="mt-2">
+    <Aviso
+      tono="error"
+      rol="alert"
+      className="mb-3"
+      titulo="No se pudo leer quién te ha escrito"
+      acciones={
         <Button
           size="sm"
           variant="outline"
+          className="pointer-coarse:min-h-11"
           onClick={() => startTransition(() => router.refresh())}
           disabled={isPending}
         >
           {isPending ? "Reintentando…" : "Reintentar"}
         </Button>
-      </div>
-    </div>
+      }
+    >
+      Ha fallado la lectura del resumen de conversaciones (suele ser un
+      timeout transitorio). <strong>No significa que nadie te haya
+      escrito</strong> — no se pudo confirmar. Abre un atleta de la lista
+      para ver su conversación directamente, o reintenta.
+    </Aviso>
   );
 }

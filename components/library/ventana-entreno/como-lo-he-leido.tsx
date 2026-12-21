@@ -28,6 +28,7 @@ import {
   type Trozo,
   type Trozos,
 } from "@/lib/library/ventana-entreno/trozos";
+import { Selector } from "@/components/ui/selector";
 
 const PAPELES: RolSegmento[] = ["main", "preparation", "activation", "cooldown"];
 
@@ -172,9 +173,9 @@ function TarjetaDeTrozo({
       data-principal={esPrincipal || undefined}
     >
       <div className="flex flex-wrap items-center gap-2">
-        <select
+        <Selector
           aria-label={`Papel de la parte ${indice + 1}`}
-          className="h-9 rounded-lg border bg-background px-2 text-sm pointer-coarse:min-h-11"
+
           value={trozo.papel ?? ""}
           onChange={(e) => onPapel(e.target.value as RolSegmento)}
         >
@@ -188,7 +189,7 @@ function TarjetaDeTrozo({
               {ETIQUETA_ROL[p]}
             </option>
           ))}
-        </select>
+        </Selector>
         {esPrincipal ? (
           <span className="rounded-full bg-foreground px-2.5 py-0.5 text-xs text-background">Va al peldaño</span>
         ) : null}

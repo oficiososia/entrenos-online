@@ -51,7 +51,7 @@ function UnAviso({ athleteId, aviso, alVerlo }: { athleteId: string; aviso: Avis
     });
 
   return (
-    <section role="status" aria-label="Cambios del grupo" className="flex flex-col gap-2 rounded-2xl border border-sky-500/40 bg-card p-3">
+    <section role="status" aria-label="Cambios del grupo" className="relative flex flex-col gap-2 overflow-hidden rounded-[18px] bg-card py-3 pr-3 pl-4 shadow-tarjeta before:absolute before:inset-y-0 before:left-0 before:w-1 before:bg-[var(--tono-info)]">
       <div className="flex flex-wrap items-center gap-2">
         <p className="min-w-0 flex-1 text-sm font-medium">{aviso.frase}</p>
         {aviso.cambios.length > 0 ? (

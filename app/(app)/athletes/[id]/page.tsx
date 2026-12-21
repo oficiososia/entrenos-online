@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { requireCoachPage } from "@/lib/auth";
 import {
   Card,
+  CardAction,
   CardContent,
   CardHeader,
   CardTitle,
@@ -14,6 +15,7 @@ import { fetchCoachAthletes } from "@/lib/periodization/queries";
 import { fetchTestAthleteIds } from "@/lib/athletes/roster-queries";
 import {
   AthleteThresholdsCard,
+  RecomputeTssButton,
   type PhysiologySnapshot,
   type ThresholdDisciplineInput,
 } from "@/components/athletes/athlete-thresholds-card";
@@ -66,6 +68,7 @@ import { carrerasParaApuntar, infoDeCarreras } from "@/lib/carreras/carreras-que
 import { carrerasDelGrupoParaElAtleta } from "@/lib/carreras/carreras-del-atleta";
 import {
   ApuntarACarreraDelCalendario,
+  CabeceraDeSeccion,
   CarrerasDelGrupoDelAtleta,
 } from "@/components/carreras/carreras-del-grupo-del-atleta";
 import { fraseDeCarreras } from "@/lib/carreras/frases";
@@ -696,9 +699,13 @@ export default async function AthleteProfilePage({
             <Card size="sm">
               <CardHeader>
                 <CardTitle>Umbrales</CardTitle>
+                <CardAction>
+                  <RecomputeTssButton athleteId={athlete.id} />
+                </CardAction>
               </CardHeader>
               <CardContent>
                 <AthleteThresholdsCard
+                  conRecalcular={false}
                   athleteId={athlete.id}
                   disciplines={thresholdInputs}
                   physiology={physiology}
@@ -778,7 +785,7 @@ export default async function AthleteProfilePage({
                   />
                 ) : null}
                 {grupoRef && objetivos ? (
-                  <p className="text-xs font-medium text-muted-foreground">Las suyas</p>
+                  <CabeceraDeSeccion titulo="Las suyas" cuantas={suyasSueltas.length} />
                 ) : null}
                 <ApuntarACarreraDelCalendario
                   athleteId={athlete.id}

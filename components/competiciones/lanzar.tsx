@@ -49,6 +49,7 @@ import type { ProductoDeNutricion } from "@/lib/preparacion-carrera/productos";
 import { ConfirmarGasto } from "./confirmar-gasto";
 import { PREGUNTA, ROTULOS_DE_RESPUESTA } from "./etiquetas";
 import { EditorDeProductos, ElegirCafeina, mismosProductos } from "./productos-elegidos";
+import { Selector } from "@/components/ui/selector";
 
 export type ParaQuien = "atleta" | "externo" | "guia";
 
@@ -60,7 +61,6 @@ export interface DesdeLoEntregado {
   respuestas: RespuestasDelFormulario;
 }
 
-const SELECT = "h-11 w-full min-w-0 rounded-md border border-input bg-background px-2 text-sm text-foreground shadow-xs foco-campo";
 
 
 type ClaveDeTramo = keyof typeof VALORES_DE_RESPUESTA;
@@ -209,14 +209,14 @@ export function SelectorDeIdeas({
   disabled: boolean;
 }) {
   return (
-    <select id={id} className={SELECT} value={valor} disabled={disabled} onChange={(e) => onChange(e.target.value)}>
+    <Selector id={id} envoltorio="w-full min-w-0" value={valor} disabled={disabled} onChange={(e) => onChange(e.target.value)}>
       <option value={POR_DEFECTO}>{rotuloPorDefecto(opciones)}</option>
       {opciones.map((o) => (
         <option key={o.id} value={o.id}>
           {o.nombre} · v{o.version}
         </option>
       ))}
-    </select>
+    </Selector>
   );
 }
 
@@ -380,9 +380,9 @@ export function Lanzar({
             )}
             {para === "atleta" && !desde ? (
               <Fila etiqueta="Atleta" id="lanzar-atleta">
-                <select
+                <Selector
                   id="lanzar-atleta"
-                  className={SELECT}
+                  envoltorio="w-full min-w-0"
                   value={atleta}
                   disabled={pendiente}
                   onChange={(e) => {
@@ -398,7 +398,7 @@ export function Lanzar({
                       {solicitudes.some((s) => s.athleteId === a.id) ? " · lo pidió" : ""}
                     </option>
                   ))}
-                </select>
+                </Selector>
               </Fila>
             ) : null}
             {para === "externo" && !desde ? (

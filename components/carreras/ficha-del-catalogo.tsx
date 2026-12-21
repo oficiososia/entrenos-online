@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { enlazarAlCatalogoAction } from "@/app/(app)/competiciones/carreras/actions";
 import { Label } from "@/components/ui/label";
 import type { OpcionDelCatalogo } from "@/lib/preparacion-carrera/en-el-calendario";
+import { Selector } from "@/components/ui/selector";
 
 /**
  * «Ficha del catálogo» de una carrera del calendario: a qué carrera del
@@ -15,9 +16,6 @@ import type { OpcionDelCatalogo } from "@/lib/preparacion-carrera/en-el-calendar
  * avituallamientos, cortes, normativa). La lista empieza por las del mismo
  * mes. Lo monta `tarjeta-de-carrera.tsx` cuando la carrera está abierta.
  */
-const SELECT =
-  "h-9 w-full min-w-0 rounded-md border border-input bg-background px-2 text-sm text-foreground shadow-xs pointer-coarse:h-11 disabled:opacity-50 foco";
-
 export function FichaDelCatalogo({ carreraId, fecha, catalogoId, opciones }: { carreraId: string; fecha: string; catalogoId: string | null; opciones: OpcionDelCatalogo[] }) {
   const router = useRouter();
   const [pendiente, startTransition] = React.useTransition();
@@ -32,9 +30,9 @@ export function FichaDelCatalogo({ carreraId, fecha, catalogoId, opciones }: { c
       <Label htmlFor={id} className="text-xs">
         Ficha del catálogo (Preparar carrera)
       </Label>
-      <select
+      <Selector
         id={id}
-        className={SELECT}
+        envoltorio="w-full min-w-0"
         value={catalogoId ?? ""}
         disabled={pendiente}
         onChange={(e) => {
@@ -58,7 +56,7 @@ export function FichaDelCatalogo({ carreraId, fecha, catalogoId, opciones }: { c
             {o.ciudad ? ` · ${o.ciudad}` : ""}
           </option>
         ))}
-      </select>
+      </Selector>
     </div>
   );
 }

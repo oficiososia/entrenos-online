@@ -19,6 +19,7 @@ import { fondoDePantalla, nombreDelFondo, PANTALLAS, type ModoDelFondo } from "@
 import { vaAlReloj, type PlanParaLlevar } from "@/lib/preparacion-carrera/exportar/plan-para-llevar";
 import { hojaDeLaPulsera, TALLAS, type Talla } from "@/lib/preparacion-carrera/exportar/pulsera";
 import { ficheroDelReloj } from "@/lib/preparacion-carrera/exportar/reloj";
+import { Selector } from "@/components/ui/selector";
 
 export function ParaLlevar({ plan, version }: { plan: PlanParaLlevar; version: number }) {
   const [talla, setTalla] = React.useState<Talla>("M");
@@ -46,30 +47,29 @@ export function ParaLlevar({ plan, version }: { plan: PlanParaLlevar; version: n
     if (f) descargar(new Blob([f.bytes.slice().buffer], { type: "application/vnd.ant.fit" }), f.nombre);
   };
 
-  const campo = "foco min-h-11 rounded-lg border border-border bg-background px-2 text-sm";
   return (
     <section aria-label={`Para llevar, versión ${version} entregada`} className="no-imprimir mb-3 flex flex-wrap items-center gap-2 rounded-lg border border-border bg-muted/40 px-3 py-2">
       <span className="text-sm font-medium">Para llevar · v{version} entregada</span>
       <div className="flex flex-wrap items-center gap-2">
-        <select aria-label="Talla de la pulsera" className={campo} value={talla} onChange={(e) => setTalla(e.target.value as Talla)}>
+        <Selector aria-label="Talla de la pulsera" value={talla} onChange={(e) => setTalla(e.target.value as Talla)}>
           {(Object.keys(TALLAS) as Talla[]).map((t) => (
             <option key={t} value={t}>
               {t} · {TALLAS[t].muneca}
             </option>
           ))}
-        </select>
+        </Selector>
         <Button variant="outline" size="lg" className="min-h-11" onClick={pulsera}>
           Pulsera
         </Button>
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        <select aria-label="Pantalla del móvil" className={campo} value={pantalla} onChange={(e) => setPantalla(e.target.value as typeof pantalla)}>
+        <Selector aria-label="Pantalla del móvil" value={pantalla} onChange={(e) => setPantalla(e.target.value as typeof pantalla)}>
           {PANTALLAS.map((p) => (
             <option key={p.clave} value={p.clave}>
               {p.nombre}
             </option>
           ))}
-        </select>
+        </Selector>
         <Button variant="outline" size="lg" className="min-h-11" disabled={haciendo} onClick={() => void fondo("ficha")}>
           Ficha del día
         </Button>

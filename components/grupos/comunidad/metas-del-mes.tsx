@@ -36,6 +36,7 @@ import {
   type FilaMetaMes,
   type ModoMeta,
 } from "@/lib/grupo-social/metas-mes";
+import { Selector } from "@/components/ui/selector";
 
 const MODOS: { valor: ModoMeta; texto: string }[] = [
   { valor: "auto", texto: "Auto" },
@@ -85,9 +86,9 @@ function AjusteDeMeta({
         if (cambiado && !ocupado) onGuardar(modo, objetivo);
       }}
     >
-      <select
+      <Selector
         aria-label={`Modo de ${nombre}`}
-        className="foco-campo min-h-11 rounded-lg border border-input bg-background px-2 text-sm focus-visible:border-ring"
+
         value={modo}
         disabled={ocupado}
         onChange={(e) => setModo(e.target.value as ModoMeta)}
@@ -97,7 +98,7 @@ function AjusteDeMeta({
             {m.texto}
           </option>
         ))}
-      </select>
+      </Selector>
       <Input
         aria-label={`Objetivo a mano de ${nombre} (${unidad})`}
         className="min-h-11 w-24"

@@ -2,8 +2,8 @@
 
 import * as React from "react"
 import { useTheme } from "next-themes"
-import { Toaster as Sonner, type ToasterProps } from "sonner"
-import { CircleCheckIcon, InfoIcon, TriangleAlertIcon, OctagonXIcon, Loader2Icon } from "lucide-react"
+import { Toaster as Sonner, toast, type ExternalToast, type ToasterProps } from "sonner"
+import { CheckIcon, InfoIcon, TriangleAlertIcon, XIcon, Loader2Icon } from "lucide-react"
 
 /**
  * En una pantalla táctil, tocar un aviso lo dejaba FIJO para siempre.
@@ -53,6 +53,51 @@ function useIgnorarRatonSinteticoDelToque() {
   }, [])
 }
 
+/** Lo que dura un aviso si no dice otra cosa: 5 s (dan para leer título y
+ *  detalle; las guías piden 3–5 s). Los de «Deshacer» siguen con los suyos. */
+const DURACION_DE_UN_AVISO = 5000
+
+/**
+ * La BARRA DE TIEMPO necesita saber cuánto dura cada aviso, y Sonner no lo
+ * deja ver al CSS. Se envuelven UNA vez sus métodos (`toast.success`, …: el
+ * mismo objeto que importa toda la app) para que cada aviso lleve su duración
+ * en `--aviso-duracion`, y los que no se cierran solos (`Infinity`), la clase
+ * `aviso-sin-fin` (sin barra). No cambia nada más de la llamada.
+ */
+function conDuracionVisible(data: ExternalToast | undefined): ExternalToast {
+  const duracion = data?.duration ?? DURACION_DE_UN_AVISO
+  const sinFin = !Number.isFinite(duracion)
+  return {
+    ...data,
+    className: [data?.className, sinFin ? "aviso-sin-fin" : null].filter(Boolean).join(" ") || undefined,
+    style: {
+      ...data?.style,
+      ...(sinFin ? null : { "--aviso-duracion": `${duracion}ms` }),
+    } as React.CSSProperties,
+  }
+}
+
+const ENVUELTO = Symbol.for("nexo.avisos.duracion")
+type Metodo = (mensaje: React.ReactNode | (() => React.ReactNode), data?: ExternalToast) => string | number
+const conMarca = toast as unknown as Record<string | symbol, unknown>
+if (!conMarca[ENVUELTO]) {
+  conMarca[ENVUELTO] = true
+  for (const nombre of ["success", "error", "info", "warning", "message"] as const) {
+    const original = toast[nombre] as Metodo
+    ;(toast as unknown as Record<string, Metodo>)[nombre] = (mensaje, data) =>
+      original(mensaje, conDuracionVisible(data))
+  }
+}
+
+/**
+ * LOS AVISOS (rediseño iPhone, 21-dic-2026): material con desenfoque y sombra
+ * en capas, el icono en un círculo de su tono, título en negrita y una línea
+ * de detalle (`description`), la acción como botón de verdad, cerrar arriba a
+ * la derecha y la barra de tiempo. La pila va siempre abierta (`expand`): uno
+ * debajo de otro, sin taparse. Entran y salen deslizando con fundido (Sonner;
+ * con `prefers-reduced-motion`, sin transición). El aspecto vive en
+ * globals.css («AVISOS»), con un tono por tipo y AA en claro y en oscuro.
+ */
 const Toaster = ({ ...props }: ToasterProps) => {
   const { theme = "system" } = useTheme()
   useIgnorarRatonSinteticoDelToque()
@@ -61,41 +106,31 @@ const Toaster = ({ ...props }: ToasterProps) => {
     <Sonner
       theme={theme as ToasterProps["theme"]}
       className="toaster group"
+      expand
+      visibleToasts={4}
+      gap={10}
+      duration={DURACION_DE_UN_AVISO}
+      closeButton
       icons={{
-        success: (
-          <CircleCheckIcon className="size-4" />
-        ),
-        info: (
-          <InfoIcon className="size-4" />
-        ),
-        warning: (
-          <TriangleAlertIcon className="size-4" />
-        ),
-        error: (
-          <OctagonXIcon className="size-4" />
-        ),
-        loading: (
-          <Loader2Icon className="size-4 animate-spin" />
-        ),
+        success: <CheckIcon strokeWidth={2.5} />,
+        info: <InfoIcon strokeWidth={2.25} />,
+        warning: <TriangleAlertIcon strokeWidth={2.25} />,
+        error: <XIcon strokeWidth={2.5} />,
+        loading: <Loader2Icon className="animate-spin" strokeWidth={2.25} />,
       }}
       style={
         {
           "--normal-bg": "var(--popover)",
           "--normal-text": "var(--popover-foreground)",
-          "--normal-border": "var(--border)",
-          "--border-radius": "var(--radius)",
+          "--normal-border": "transparent",
+          "--border-radius": "18px",
+          "--width": "380px",
         } as React.CSSProperties
       }
       toastOptions={{
+        closeButtonAriaLabel: "Cerrar aviso",
         classNames: {
-          toast: "cn-toast",
-          // Con puntero grueso (iPad) los botones del aviso miden 44 px. El `!`
-          // es obligatorio: Sonner inyecta su CSS SIN capa y le gana a las
-          // utilidades de Tailwind (que van dentro de `@layer utilities`).
-          actionButton:
-            "pointer-coarse:h-11! pointer-coarse:min-w-11! pointer-coarse:rounded-md! pointer-coarse:px-4! pointer-coarse:text-sm!",
-          cancelButton:
-            "pointer-coarse:h-11! pointer-coarse:min-w-11! pointer-coarse:rounded-md! pointer-coarse:px-4! pointer-coarse:text-sm!",
+          toast: "aviso",
         },
       }}
       {...props}

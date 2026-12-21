@@ -22,6 +22,7 @@ import { Textarea } from "@/components/ui/textarea";
 import type { GrupoExistente, LineaAlta } from "@/lib/importacion-tp/alta-en-bloque";
 import { Cartel, Etiqueta, Paso } from "./bloques";
 import { plural } from "./formato";
+import { Selector } from "@/components/ui/selector";
 
 export interface GrupoNuevoDelTexto {
   clave: string;
@@ -108,11 +109,11 @@ export function PasoAtletas(p: PasoAtletasProps) {
           <label htmlFor="importar-grupo-defecto" className="text-xs font-medium text-muted-foreground">
             Grupo de las líneas que no traen uno
           </label>
-          <select
+          <Selector
             id="importar-grupo-defecto"
             value={p.grupoPorDefectoId}
             onChange={(e) => p.onGrupoPorDefecto(e.target.value)}
-            className="h-11 min-w-56 rounded-lg border border-input bg-background px-3 text-base md:text-sm"
+            envoltorio="min-w-56"
           >
             <option value="">Sin grupo</option>
             {p.grupos.map((g) => (
@@ -120,7 +121,7 @@ export function PasoAtletas(p: PasoAtletasProps) {
                 {g.nombre}
               </option>
             ))}
-          </select>
+          </Selector>
         </div>
       </div>
 

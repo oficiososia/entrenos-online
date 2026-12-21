@@ -28,10 +28,14 @@ const PROPORCION = 977 / 432;
 export function LogoTritones({
   alto = 46,
   conNexo = false,
+  tono = "segun-tema",
   className,
 }: {
   alto?: number;
   conNexo?: boolean;
+  /** `sobre-oscuro`: siempre el blanco (encima del degradado de marca, en
+   *  claro y en oscuro). Por defecto, el que toca según el tema. */
+  tono?: "segun-tema" | "sobre-oscuro";
   className?: string;
 }) {
   const ancho = Math.round(alto * PROPORCION);
@@ -39,10 +43,17 @@ export function LogoTritones({
   return (
     <span className={cn("inline-flex items-end gap-2.5", className)}>
       <span role="img" aria-label="Tritones Rioja" className="inline-flex leading-none">
+        {tono === "sobre-oscuro" ? (
+          // eslint-disable-next-line @next/next/no-img-element -- PNG estático de la marca
+          <img src={SOBRE_OSCURO} className="block h-auto max-w-full" {...comun} />
+        ) : (
+          <>
         {/* eslint-disable-next-line @next/next/no-img-element -- PNG estático de la marca, sin optimizar a propósito */}
         <img src={COLOR} className="block h-auto max-w-full dark:hidden" {...comun} />
         {/* eslint-disable-next-line @next/next/no-img-element -- ídem */}
         <img src={SOBRE_OSCURO} className="hidden h-auto max-w-full dark:block" {...comun} />
+          </>
+        )}
       </span>
       {conNexo ? (
         <span className="pb-1 text-[13px] leading-none whitespace-nowrap text-sidebar-tenue">
