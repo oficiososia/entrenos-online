@@ -68,6 +68,7 @@ import { carrerasParaApuntar, infoDeCarreras } from "@/lib/carreras/carreras-que
 import { carrerasDelGrupoParaElAtleta } from "@/lib/carreras/carreras-del-atleta";
 import {
   ApuntarACarreraDelCalendario,
+  CabeceraDeSeccion,
   CarrerasDelGrupoDelAtleta,
 } from "@/components/carreras/carreras-del-grupo-del-atleta";
 import { fraseDeCarreras } from "@/lib/carreras/frases";
@@ -784,7 +785,7 @@ export default async function AthleteProfilePage({
                   />
                 ) : null}
                 {grupoRef && objetivos ? (
-                  <p className="text-xs font-medium text-muted-foreground">Las suyas</p>
+                  <CabeceraDeSeccion titulo="Las suyas" cuantas={suyasSueltas.length} />
                 ) : null}
                 <ApuntarACarreraDelCalendario
                   athleteId={athlete.id}
