@@ -37,9 +37,11 @@ Rediseño Tritones «by Nexo» de la app del entrenador (20-dic-2026). Hay cuatr
 | **Ficha de grupo · lista de atletas** | No: es una lista. | No. | — | **No**: es una lista larga. |
 | **Ficha del atleta · pestañas** (rutas, `ConmutadorDeEnlaces`) | No (segmentado). | No. | **Sí**: los enlaces navegan con el tipo `segmento` y el contenido funde. | — |
 | **Atletas, Competiciones, Sugerencias** (segmentado de enlaces) | No. | No. | **Sí** (tipo `segmento`). | — |
-| **Inicio · alertas del equipo** | No: son tarjetas grandes, y el foco ya se ve. | No. | No: las cifras **cuentan**. | — |
+| **Portada** (`/`) · Empezar, Mi panel | **Sí** (`boton-lupa`): crecen un poco al pasar el ratón y se hunden al pulsar; la flecha se adelanta. | No: la cabecera es opaca. | Entrada escalonada (`aparece`: fundido y subida corta). | — |
+| **Acceso** (entrar, registro, recuperar) | **Sí**, en el botón principal (`boton-lupa`). | **Sí**: la tarjeta es `material` sobre el degradado de marca, dentro de su marco translúcido (`panel-bisel`). | **Sí**: entre entrar, registro y recuperar, la tarjeta funde (`<Transicion enter/exit="fundido">`). | — |
+| **Inicio · alertas del equipo** | No: el foco ya se ve. | No. | No: las cifras **cuentan**. Desde el 21-dic son píldoras de una línea, no tarjetas. | — |
 | **Inicio y Atletas · lista de atletas** | No: es una tabla. | No. | — | **No**: es una lista larga. En la fase 6 estaba puesto y se ha quitado. |
-| **Tablas con cabecera fija** (Foto, Reparto, barra de progresión) | No. | **No**: la cabecera iba translúcida sobre filas de datos. Ahora es opaca. | — | — |
+| **Tablas con cabecera fija** (Foto, Reparto, barra de progresión, Mis atletas de Inicio) | No. | **No**: la cabecera iba translúcida sobre filas de datos. Ahora es opaca. | — | — |
 | **Gráficas** (PMC, carga, zonas) | No. | **No**: el desenfoque resta lectura. | No: los datos cambian sin fundirse. | No. |
 
 ## Qué no se fundió, a propósito

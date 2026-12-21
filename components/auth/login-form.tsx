@@ -2,12 +2,13 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { Loader2 } from "lucide-react";
+import { ArrowRight, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { claseBotonDeAcceso, claseCampoDeAcceso } from "@/components/auth/panel-de-acceso";
 import { signIn } from "@/app/(auth)/login/actions";
 
 export function LoginForm() {
@@ -31,13 +32,14 @@ export function LoginForm() {
   }, [state]);
 
   return (
-    <form action={formAction} className="flex flex-col gap-4" noValidate>
+    <form action={formAction} className="flex flex-col gap-5" noValidate>
       <div className="flex flex-col gap-2">
-        <Label htmlFor="email">Email</Label>
+        <Label htmlFor="email" className="text-[15px]">Email</Label>
         <Input
           id="email"
           name="email"
           type="email"
+          className={claseCampoDeAcceso}
           autoComplete="email"
           required
           disabled={isPending}
@@ -48,10 +50,10 @@ export function LoginForm() {
 
       <div className="flex flex-col gap-2">
         <div className="flex items-center justify-between">
-          <Label htmlFor="password">Contraseña</Label>
+          <Label htmlFor="password" className="text-[15px]">Contraseña</Label>
           <Link
             href="/forgot-password"
-            className="touch-target text-xs text-muted-foreground hover:text-primary hover:underline"
+            className="touch-target text-[13px] font-medium text-acento hover:underline"
           >
             Olvidé mi contraseña
           </Link>
@@ -60,6 +62,7 @@ export function LoginForm() {
           id="password"
           name="password"
           type="password"
+          className={claseCampoDeAcceso}
           autoComplete="current-password"
           required
           minLength={6}
@@ -73,26 +76,32 @@ export function LoginForm() {
         <p
           id="login-error"
           role="alert"
-          className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive"
+          className="rounded-[14px] border border-destructive/30 bg-destructive/10 px-3.5 py-2.5 text-sm text-destructive"
         >
           {state.error}
         </p>
       ) : null}
 
-      <Button type="submit" className="w-full" disabled={isPending}>
+      <Button type="submit" className={claseBotonDeAcceso} disabled={isPending}>
         {isPending ? (
           <>
             <Loader2 className="size-4 animate-spin" />
             Entrando...
           </>
         ) : (
-          "Entrar"
+          <>
+            Entrar
+            <ArrowRight className="boton-lupa-icono size-4" aria-hidden="true" />
+          </>
         )}
       </Button>
 
-      <p className="text-center text-xs text-muted-foreground">
+      <p className="m-0 border-t border-border pt-4 text-center text-[13px] leading-relaxed text-muted-foreground">
         El acceso es por invitación. Si necesitas una cuenta, contacta con el
-        administrador.
+        administrador.{" "}
+        <Link href="/register" className="font-medium text-acento underline-offset-2 hover:underline">
+          Cómo funciona el registro
+        </Link>
       </p>
     </form>
   );

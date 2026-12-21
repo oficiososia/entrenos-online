@@ -862,6 +862,58 @@
   }
 }
 
+/*
+ * ACCESO Y PORTADA (21-dic-2026). Tres piezas más del mismo lenguaje:
+ *  · `.boton-lupa`: el aumento de los botones grandes (portada, entrar). Al
+ *    pasar el ratón crece un poco; al pulsar, se hunde.
+ *  · `.aparece` (+ `--retraso`): entrada en fundido y subida corta, solo con
+ *    `opacity` y `transform`, escalonada con `style={{"--retraso": "80ms"}}`.
+ *  · `.panel-bisel`: el marco translúcido que rodea la tarjeta del acceso.
+ */
+@layer components {
+  .boton-lupa {
+    transition:
+      scale 220ms cubic-bezier(0.32, 0.72, 0, 1),
+      background-color 160ms ease-out;
+  }
+  .boton-lupa .boton-lupa-icono {
+    transition: translate 220ms cubic-bezier(0.32, 0.72, 0, 1);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .boton-lupa:hover {
+      scale: 1.035;
+    }
+    .boton-lupa:hover .boton-lupa-icono {
+      translate: 2px 0;
+    }
+  }
+  .boton-lupa:active {
+    scale: 0.97;
+  }
+  .panel-bisel {
+    background-color: rgb(255 255 255 / 0.22);
+    box-shadow:
+      inset 0 0 0 1px rgb(255 255 255 / 0.4),
+      var(--sombra-hoja);
+  }
+  .dark .panel-bisel {
+    background-color: rgb(255 255 255 / 0.06);
+    box-shadow:
+      inset 0 0 0 1px rgb(255 255 255 / 0.1),
+      var(--sombra-hoja);
+  }
+}
+@keyframes aparece {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}
+.aparece {
+  animation: aparece 640ms cubic-bezier(0.32, 0.72, 0, 1) both;
+  animation-delay: var(--retraso, 0ms);
+}
+
 /* Movimiento reducido: sin escalas ni viajes; los cambios son instantáneos. */
 @media (prefers-reduced-motion: reduce) {
   ::view-transition-group(*),
@@ -874,8 +926,14 @@
     animation: none;
   }
   .lupa > *,
-  .lupa-filas svg {
+  .lupa-filas svg,
+  .boton-lupa,
+  .boton-lupa .boton-lupa-icono {
     scale: none !important;
+    translate: none !important;
     transition: none !important;
+  }
+  .aparece {
+    animation: none;
   }
 }

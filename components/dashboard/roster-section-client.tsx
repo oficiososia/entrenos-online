@@ -63,10 +63,10 @@ export function RosterSectionClient({
           unreadByAthlete={unreadByAthlete}
         />
       )}
-      <section className="rounded-xl bg-card px-4 py-4 shadow-tarjeta">
+      <section className="rounded-xl bg-card px-4 pt-3 pb-3 shadow-tarjeta">
         <div>
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-xl font-bold tracking-[-0.015em] text-foreground">
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-lg font-bold tracking-[-0.015em] text-foreground">
               Mis atletas
             </h2>
             <TestAthletesToggle
@@ -93,7 +93,7 @@ export function RosterSectionClient({
               correcciones a mano. Que cada sitio diga qué contesta es la mitad
               del arreglo. */}
           {rows.length > 0 && (
-            <p className="mt-3 text-sm text-muted-foreground">
+            <p className="mt-2 text-[13px] text-muted-foreground">
               TSB y CTL se recalculan en vivo; el PMC guardado está en la
               pestaña «PMC» de cada atleta.
             </p>

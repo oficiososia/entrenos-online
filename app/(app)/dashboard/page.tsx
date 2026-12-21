@@ -188,7 +188,7 @@ async function StatsAndGreeting({
     console.error("[StatsAndGreeting]", err);
     return (
       <div className="flex flex-col gap-3">
-        <CabeceraDeMarca comoH1 titulo={formatLongDate(new Date())} />
+        <CabeceraDeMarca comoH1 compacta titulo={formatLongDate(new Date())} />
         <DashboardSectionErrorBanner label="tu resumen (atletas y periodizaciones)" />
       </div>
     );
@@ -201,11 +201,14 @@ async function StatsAndGreeting({
         periodizationsCount={totalPeriodizations}
         hiddenTestAthletes={testAthletes}
       />
+      {/* Compacta (21-dic-2026): la tabla de atletas tiene que salir antes. */}
       <CabeceraDeMarca
         comoH1
+        compacta
+        className="[&_h1]:text-[26px] sm:[&_h1]:text-[28px]"
         titulo={formatLongDate(new Date())}
         detalle={totalAthletes === 0 ? null : (
-          <p className="m-0 text-[15px] text-white">
+          <p className="m-0 text-sm text-white">
             {[
                 plural(totalAthletes, "atleta", "atletas"),
                 plural(
@@ -598,7 +601,7 @@ export default async function DashboardPage({
   const includeTest = await leerIncluirAtletasDePrueba(await searchParams);
 
   return (
-    <div className="mx-auto flex w-full max-w-screen-2xl flex-col gap-6 px-4 py-4 sm:px-6">
+    <div className="mx-auto flex w-full max-w-screen-2xl flex-col gap-4 px-4 py-4 sm:px-6">
       <Suspense fallback={<StatsSkeleton />}>
         <StatsAndGreeting userId={user.id} includeTest={includeTest} />
       </Suspense>

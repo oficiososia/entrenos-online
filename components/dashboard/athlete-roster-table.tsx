@@ -41,6 +41,8 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import type { AthleteRosterRow } from "@/lib/athletes/roster-queries";
 import type { RiskSignal, RiskSignalKind } from "@/lib/periodization/risk-signals";
 import { classifyTsb } from "@/lib/periodization/coach-metrics";
@@ -179,9 +181,32 @@ const SIGNAL_BADGE_CLASS: Record<RiskSignalKind, string> = {
   no_sync: "bg-amber-500/15 text-amber-700 dark:text-amber-400",
 };
 
-/** Máximo de chips visibles antes de agrupar el resto en "+N" (encargo:
- * "máximo 2-3 chips visibles... no un árbol de navidad"). */
-const MAX_VISIBLE_SIGNAL_CHIPS = 3;
+/** Máximo de chips visibles antes de agrupar el resto en "+N". Eran 3 y
+ * apilados: la fila medía 160 px. Ahora 2 en UNA línea; el resto, en el «+N»
+ * (al pasar el ratón o al tocarlo). */
+const MAX_VISIBLE_SIGNAL_CHIPS = 2;
+
+/** Un chip de señal: icono, texto corto y su tooltip con el detalle. */
+function SignalChip({ signal, athleteId }: { signal: RiskSignal; athleteId: string }) {
+  const Icon = SIGNAL_ICON[signal.kind];
+  const href = signalHref(signal.kind, athleteId);
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <Badge
+            render={href ? <Link href={href} /> : <button type="button" />}
+            className={`gap-1 max-xl:px-1.5 max-xl:text-[11px] pointer-coarse:min-h-8 pointer-coarse:px-2 ${SIGNAL_BADGE_CLASS[signal.kind]}`}
+          >
+            <Icon className="size-3" aria-hidden="true" />
+            {signal.label}
+          </Badge>
+        }
+      />
+      <TooltipContent side="top">{signal.detail}</TooltipContent>
+    </Tooltip>
+  );
+}
 
 /**
  * Resuelve el href de navegación de un chip de señal de riesgo.
@@ -233,56 +258,73 @@ function SignalChips({
   athleteId: string;
 }) {
   if (signals.length === 0) return null;
+  // Dos chips desde xl; por debajo (iPad horizontal con el lateral abierto)
+  // uno solo, para que la tabla quepa entera. Se pintan los dos «+N» y cada
+  // ancho enseña el suyo.
   const visible = signals.slice(0, MAX_VISIBLE_SIGNAL_CHIPS);
-  const overflow = signals.slice(MAX_VISIBLE_SIGNAL_CHIPS);
 
   return (
-    <div className="flex flex-wrap items-center gap-1 pointer-coarse:gap-2">
-      {visible.map((signal) => {
-        const Icon = SIGNAL_ICON[signal.kind];
-        const href = signalHref(signal.kind, athleteId);
-        return (
-          <Tooltip key={signal.kind}>
-            <TooltipTrigger
-              render={
-                <Badge
-                  render={href ? <Link href={href} /> : <button type="button" />}
-                  className={`gap-1 pointer-coarse:min-h-11 pointer-coarse:px-3 ${SIGNAL_BADGE_CLASS[signal.kind]}`}
-                >
-                  <Icon className="size-3" aria-hidden="true" />
-                  {signal.label}
-                </Badge>
-              }
-            />
-            <TooltipContent side="top">{signal.detail}</TooltipContent>
-          </Tooltip>
-        );
-      })}
-      {overflow.length > 0 && (
-        <Tooltip>
-          <TooltipTrigger
-            render={
-              <Badge
-                render={<button type="button" />}
-                variant="outline"
-                className="text-muted-foreground pointer-coarse:min-h-11 pointer-coarse:px-3"
-              >
-                +{overflow.length}
-              </Badge>
-            }
-          />
-          <TooltipContent side="top">
-            {overflow.map((s) => s.label).join(" · ")}
-          </TooltipContent>
-        </Tooltip>
-      )}
+    <div className="flex flex-nowrap items-center gap-1 pointer-coarse:gap-1.5">
+      {visible.map((signal, i) => (
+        <span key={signal.kind} className={i > 0 ? "contents max-xl:hidden" : "contents"}>
+          <SignalChip signal={signal} athleteId={athleteId} />
+        </span>
+      ))}
+      <MasAvisos resto={signals.slice(1)} athleteId={athleteId} className="xl:hidden" />
+      <MasAvisos resto={signals.slice(MAX_VISIBLE_SIGNAL_CHIPS)} athleteId={athleteId} className="max-xl:hidden" />
     </div>
   );
 }
 
+/**
+ * El «+N»: el resto de avisos en un popover, que se abre al pasar el ratón
+ * (`openOnHover`) y al tocar. Dentro van los mismos chips, con su detalle.
+ */
+function MasAvisos({
+  resto,
+  athleteId,
+  className,
+}: {
+  resto: RiskSignal[];
+  athleteId: string;
+  className?: string;
+}) {
+  if (resto.length === 0) return null;
+  return (
+    <Popover>
+      <PopoverTrigger
+        openOnHover
+        delay={120}
+        render={
+          <Badge
+            render={<button type="button" />}
+            variant="outline"
+            aria-label={`${resto.length} avisos más: ${resto.map((s) => s.label).join(", ")}`}
+            className={cn("text-muted-foreground max-xl:px-1.5 pointer-coarse:min-h-8 pointer-coarse:px-2", className)}
+          />
+        }
+      >
+        +{resto.length}
+      </PopoverTrigger>
+      <PopoverContent side="top" align="start" className="w-auto max-w-80 gap-2 p-3">
+        <ul className="m-0 flex list-none flex-col gap-2 p-0">
+          {resto.map((signal) => (
+            <li key={signal.kind} className="flex flex-col items-start gap-1">
+              <SignalChip signal={signal} athleteId={athleteId} />
+              <span className="text-[13px] leading-snug text-muted-foreground">{signal.detail}</span>
+            </li>
+          ))}
+        </ul>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
 function SortIcon({ col, sort }: { col: SortKey; sort: SortState }) {
+  // La flecha gris de «se puede ordenar» ocupa 16 px por columna: por debajo
+  // de 2xl (iPad, portátil con lateral) solo se ve la de la columna activa.
   if (sort.key !== col)
-    return <ArrowUpDown className="ml-1 inline size-3 opacity-40" />;
+    return <ArrowUpDown className="ml-1 inline size-3 opacity-40 max-2xl:hidden" />;
   return sort.dir === "asc" ? (
     <ArrowUp className="ml-1 inline size-3" />
   ) : (
@@ -312,13 +354,56 @@ function Th({
 }) {
   return (
     <TableHead
-      className={`cursor-pointer select-none whitespace-nowrap ${className ?? ""}`}
+      className={cn("cursor-pointer select-none whitespace-nowrap", CABECERA_FIJA, className)}
       onClick={() => onSort(col)}
     >
       {children}
       <SortIcon col={col} sort={sort} />
     </TableHead>
   );
+}
+
+/**
+ * La tabla desplaza POR DENTRO (alto hasta el final de la ventana) y su
+ * cabecera se queda arriba: `sticky` con el fondo opaco de la tarjeta y su
+ * filete dibujado con sombra (el borde del `tr` se iría con el scroll). La
+ * columna del atleta también es `sticky` por si hay scroll horizontal.
+ */
+/** Columnas de cifras: estrechas por debajo de xl para que la tabla quepa
+ *  entera en el iPad horizontal con el lateral abierto (unos 690 px) y en un
+ *  portátil de 1366 (unos 1030). */
+const COLUMNA_NUMERICA = "text-center max-2xl:px-1.5";
+/** «Sin hacer», «Sin leer»: por debajo de 2xl, en dos líneas. */
+const CABECERA_EN_DOS_LINEAS = "max-2xl:whitespace-normal max-2xl:leading-tight";
+const CABECERA_FIJA = "sticky top-0 z-20 bg-card shadow-[inset_0_-1px_0_var(--border)]";
+const COLUMNA_FIJA =
+  "sticky left-0 z-10 bg-card shadow-[inset_-1px_0_0_var(--border)] group-hover/fila:bg-[color-mix(in_srgb,var(--muted)_50%,var(--card))]";
+
+/** Lo que queda debajo de la tabla hasta el borde de la ventana: la nota de
+ *  procedencia del PMC y el relleno de la tarjeta y de la página. */
+const RESERVA_BAJO_LA_TABLA = 76;
+/** Por debajo de esto la tabla no encoge: mejor que desplace la página. */
+const ALTO_MINIMO_DE_LA_TABLA = 300;
+
+/** Alto máximo para que la caja termine en el borde inferior de la ventana. */
+function useAltoHastaElFinal(ref: React.RefObject<HTMLElement | null>): number | undefined {
+  const [alto, setAlto] = React.useState<number | undefined>(undefined);
+  React.useLayoutEffect(() => {
+    const medir = () => {
+      const el = ref.current;
+      if (!el || el.offsetParent === null) return; // oculta (móvil): nada que medir
+      const arriba = el.getBoundingClientRect().top + window.scrollY;
+      const siguiente = Math.max(
+        ALTO_MINIMO_DE_LA_TABLA,
+        Math.round(window.innerHeight - arriba - RESERVA_BAJO_LA_TABLA),
+      );
+      setAlto((prev) => (prev === siguiente ? prev : siguiente));
+    };
+    medir();
+    window.addEventListener("resize", medir);
+    return () => window.removeEventListener("resize", medir);
+  }, [ref]);
+  return alto;
 }
 
 /** Valor por el que se ordena una fila: los campos vienen de la fila; los
@@ -407,6 +492,9 @@ export function AthleteRosterTable({
     );
   }
 
+  const cajaDeLaTabla = React.useRef<HTMLDivElement>(null);
+  const altoMaximo = useAltoHastaElFinal(cajaDeLaTabla);
+
   const filtered = applyFilter(rows, filterCondition, unreadByAthlete);
   const sorted = sortRows(filtered, sort, unreadByAthlete);
 
@@ -423,50 +511,54 @@ export function AthleteRosterTable({
   return (
     <TooltipProvider>
       {/* Desktop table */}
-      <div className="hidden md:block">
-        <Table>
-          <TableHeader>
+      <div ref={cajaDeLaTabla} className="hidden md:block">
+        <Table
+          primeraColumnaFija
+          claseContenedor="overflow-y-auto overscroll-contain"
+          estiloContenedor={altoMaximo ? { maxHeight: altoMaximo } : undefined}
+        >
+          <TableHeader className="[&_tr]:border-b-0">
             <TableRow>
-              <Th col="name" sort={sort} onSort={toggleSort}>
+              <Th col="name" sort={sort} onSort={toggleSort} className="left-0 z-30">
                 Atleta
               </Th>
               <Th col="riskScore" sort={sort} onSort={toggleSort}>
                 Avisos
               </Th>
-              <Th col="complianceWeek" sort={sort} onSort={toggleSort} className="text-center">
+              <Th col="complianceWeek" sort={sort} onSort={toggleSort} className={COLUMNA_NUMERICA}>
                 Cumplido
               </Th>
-              <Th col="tsbNow" sort={sort} onSort={toggleSort} className="text-center">
+              <Th col="tsbNow" sort={sort} onSort={toggleSort} className={COLUMNA_NUMERICA}>
                 TSB
               </Th>
-              <Th col="ctlNow" sort={sort} onSort={toggleSort} className="text-center">
+              <Th col="ctlNow" sort={sort} onSort={toggleSort} className={COLUMNA_NUMERICA}>
                 CTL
               </Th>
-              <Th col="daysSinceSync" sort={sort} onSort={toggleSort} className="text-center">
+              <Th col="daysSinceSync" sort={sort} onSort={toggleSort} className={COLUMNA_NUMERICA}>
                 Actividad
               </Th>
-              <Th col="missedThisWeek" sort={sort} onSort={toggleSort} className="text-center">
+              <Th col="missedThisWeek" sort={sort} onSort={toggleSort} className={cn(COLUMNA_NUMERICA, CABECERA_EN_DOS_LINEAS)}>
                 Sin hacer
               </Th>
               <Th
                 col="unreadMessages"
                 sort={sort}
                 onSort={toggleSort}
-                className="text-center"
+                className={cn(COLUMNA_NUMERICA, CABECERA_EN_DOS_LINEAS)}
               >
                 Sin leer
               </Th>
-              <TableHead className="w-10" />
+              <TableHead className={`w-10 ${CABECERA_FIJA}`} />
             </TableRow>
           </TableHeader>
           <TableBody>
             {sorted.map((row) => (
-              <TableRow key={row.id}>
+              <TableRow key={row.id} className="group/fila">
                 {/* Athlete name */}
-                <TableCell>
+                <TableCell className={COLUMNA_FIJA}>
                   <Link
                     href={`/athletes/${row.id}`}
-                    className="flex items-center gap-2 pointer-coarse:min-h-11 hover:underline"
+                    className="flex min-h-10 items-center gap-2 pr-2 pointer-coarse:min-h-11 hover:underline"
                   >
                     <Avatar size="sm">
                       {row.avatar_url ? (
@@ -474,15 +566,18 @@ export function AthleteRosterTable({
                       ) : null}
                       <AvatarFallback>{initials(row.name)}</AvatarFallback>
                     </Avatar>
-                    <span className="flex min-w-0 flex-col">
-                      <span className="font-medium text-foreground">
+                    <span className="flex min-w-0 flex-col leading-tight">
+                      <span
+                        className="max-w-[116px] truncate font-medium text-foreground xl:max-w-[220px]"
+                        title={row.name}
+                      >
                         {row.name}
                       </span>
                       {/* «Próximo A» bajo el nombre y no en su columna: la tabla
                           no cabía en el iPad vertical (QA ENT-05). */}
                       {row.nextAEvent ? (
                         <span
-                          className="flex max-w-[220px] items-baseline gap-1 text-xs text-muted-foreground"
+                          className="flex max-w-[116px] items-baseline gap-1 text-xs text-muted-foreground xl:max-w-[220px]"
                           title={row.nextAEvent.name}
                         >
                           <span className="truncate">A: {row.nextAEvent.name}</span>
@@ -505,29 +600,29 @@ export function AthleteRosterTable({
                 </TableCell>
 
                 {/* Compliance */}
-                <TableCell className="text-center">
+                <TableCell className={COLUMNA_NUMERICA}>
                   {complianceBadge(row.complianceWeek)}
                 </TableCell>
 
                 {/* TSB */}
-                <TableCell className="text-center">
+                <TableCell className={COLUMNA_NUMERICA}>
                   {tsbBadge(row.tsbNow)}
                 </TableCell>
 
                 {/* CTL */}
-                <TableCell className="text-center font-mono">
+                <TableCell className={cn(COLUMNA_NUMERICA, "font-mono")}>
                   {row.ctlNow !== null ? Math.round(row.ctlNow) : (
                     <span className="text-muted-foreground">—</span>
                   )}
                 </TableCell>
 
                 {/* Last sync */}
-                <TableCell className="text-center">
+                <TableCell className={COLUMNA_NUMERICA}>
                   {syncBadge(row.daysSinceSync)}
                 </TableCell>
 
                 {/* Missed */}
-                <TableCell className="text-center">
+                <TableCell className={COLUMNA_NUMERICA}>
                   {row.missedThisWeek > 0 ? (
                     <span className="font-mono font-semibold text-destructive">
                       {row.missedThisWeek}
@@ -539,7 +634,7 @@ export function AthleteRosterTable({
 
                 {/* Mensajes sin leer */}
                 <TableCell
-                  className="text-center"
+                  className={COLUMNA_NUMERICA}
                   aria-label={
                     (unreadByAthlete[row.id] ?? 0) > 0
                       ? `${unreadLabel(unreadByAthlete[row.id] ?? 0)} de ${row.name}`
