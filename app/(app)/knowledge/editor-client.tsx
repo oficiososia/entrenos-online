@@ -3,11 +3,12 @@
 import React, { useState, useMemo, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { ArrowLeft, Save, Loader2, BookOpen } from "lucide-react";
+import { Save, Loader2, BookOpen } from "lucide-react";
 import { marked } from "marked";
 import DOMPurify from "isomorphic-dompurify";
 
 import { Button } from "@/components/ui/button";
+import { CabeceraDeMarca, IslaDeAcciones, VolverDeCabecera } from "@/components/layout/cabecera-de-marca";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -111,47 +112,36 @@ export function KnowledgeEditorClient({ methodologies = [], initialData }: Edito
 
   return (
     <div className="flex-1 flex flex-col min-h-0 space-y-6">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b pb-4 shrink-0">
-        <div className="flex items-center gap-3">
-          {/* Editando, se vuelve al DOCUMENTO (antes ese camino lo daba la
-              miga de pan de la barra superior, que ya no existe); creando,
-              al listado. */}
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() =>
-              router.push(initialData?.id ? `/knowledge/${initialData.id}` : "/knowledge")
-            }
-            className="gap-1.5"
-          >
-            <ArrowLeft className="h-4 w-4" />
-            <span>{initialData?.id ? "Volver al documento" : "Volver al listado"}</span>
-          </Button>
-          <div className="h-6 w-px bg-border hidden sm:block" />
-          <div>
-            <h1 className="text-xl font-bold text-foreground">
-              {initialData?.id ? "Editar Documento" : "Nuevo Documento de Referencia"}
-            </h1>
-            <p className="text-xs text-muted-foreground mt-0.5">
-              Sube manuales metodológicos o guías técnicas para nutrir el contexto RAG de la IA.
-            </p>
-          </div>
-        </div>
-
-        <Button
-          onClick={handleSave}
-          disabled={isPending}
-          className="gap-1.5 shrink-0 w-full sm:w-auto"
-        >
-          {isPending ? (
-            <Loader2 className="h-4 w-4 animate-spin" />
-          ) : (
-            <Save className="h-4 w-4" />
-          )}
-          {isPending ? "Indexando vectores..." : initialData?.id ? "Actualizar Documento" : "Guardar e Indexar"}
-        </Button>
-      </div>
+      {/* Cabecera de marca (barrido de estilo, 21-dic-2026). Editando, se
+          vuelve al DOCUMENTO; creando, al listado. */}
+      <CabeceraDeMarca
+        comoH1
+        compacta
+        className="shrink-0"
+        antes={
+          <VolverDeCabecera href={initialData?.id ? `/knowledge/${initialData.id}` : "/knowledge"}>
+            {initialData?.id ? "Volver al documento" : "Volver al listado"}
+          </VolverDeCabecera>
+        }
+        titulo={initialData?.id ? "Editar documento" : "Nuevo documento de referencia"}
+        detalle={
+          <p className="max-w-[75ch] text-pretty">
+            Sube manuales metodológicos o guías técnicas para nutrir el contexto RAG de la IA.
+          </p>
+        }
+        acciones={
+          <IslaDeAcciones>
+            <Button onClick={handleSave} disabled={isPending} className="gap-1.5">
+              {isPending ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <Save className="h-4 w-4" />
+              )}
+              {isPending ? "Indexando vectores..." : initialData?.id ? "Actualizar documento" : "Guardar e indexar"}
+            </Button>
+          </IslaDeAcciones>
+        }
+      />
 
       {/* Main split layout */}
       <div className="flex-1 grid grid-cols-1 lg:grid-cols-2 gap-6 min-h-0 overflow-hidden pb-6">
