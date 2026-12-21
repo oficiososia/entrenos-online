@@ -42,6 +42,8 @@ Rediseño Tritones «by Nexo» de la app del entrenador (20-dic-2026). Hay cuatr
 | **Inicio · alertas del equipo** | No: el foco ya se ve. | No. | No: las cifras **cuentan**. Desde el 21-dic son píldoras de una línea, no tarjetas. | — |
 | **Inicio y Atletas · lista de atletas** | No: es una tabla. | No. | — | **No**: es una lista larga. En la fase 6 estaba puesto y se ha quitado. |
 | **Tablas con cabecera fija** (Foto, Reparto, barra de progresión, Mis atletas de Inicio) | No. | **No**: la cabecera iba translúcida sobre filas de datos. Ahora es opaca. | — | — |
+| **Avisos flotantes** (toasts, `components/ui/sonner.tsx`) | No: el botón de acción se hunde al pulsar, nada más. | **Sí**: son capas sobre la pantalla (desenfoque bajo `@supports`). | **Sí**: entran y salen deslizando y fundiendo (Sonner). Barra de tiempo de 5 s abajo, que se para con el ratón encima. Con movimiento reducido no hay deslizamiento ni barra. | — |
+| **Avisos en línea** (`components/ui/aviso.tsx`: errores de lectura, lesión, mapa…) | No. | **No**: van dentro de la página, opacos. | No. | — |
 | **Gráficas** (PMC, carga, zonas) | No. | **No**: el desenfoque resta lectura. | No: los datos cambian sin fundirse. | No. |
 
 ## Qué no se fundió, a propósito

@@ -127,7 +127,7 @@ export default function RootLayout({
               {children}
             </Suspense>
           </LucideProvider>
-          <Toaster richColors position="top-right" />
+          <Toaster position="top-right" />
         </ThemeProvider>
         <Analytics />
       </body>

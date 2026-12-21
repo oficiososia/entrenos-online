@@ -19,6 +19,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 
 import { FilaPorLesion } from "@/components/athletes/lesiones/fila-por-lesion";
+import { Aviso } from "@/components/ui/aviso";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {
@@ -60,9 +61,9 @@ export function BannerDeLesion({ athleteId, className }: { athleteId: string; cl
 
   if (error) {
     return (
-      <p role="alert" className={cn("rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-xs text-destructive", className)}>
+      <Aviso tono="error" rol="alert" compacto className={className} titulo="No se pudieron leer sus lesiones">
         {error}
-      </p>
+      </Aviso>
     );
   }
   if (!datos) return null;
@@ -147,7 +148,12 @@ export function BannerDeLesion({ athleteId, className }: { athleteId: string; cl
                           startRespuesta(async () => {
                             const r = await confirmarRecuperacionAction({ athleteId, injuryId: l.id });
                             if (!r.ok) return void toast.error(r.error);
-                            toast.success("Alta dada. Lo adaptado sigue: revisa «Devolver»");
+                            // Título y detalle por separado, y la acción que el texto pedía:
+                            // «Revisar» abre «Devolver» (lo que sigue adaptado).
+                            toast.success("Alta dada", {
+                              description: "Lo adaptado sigue activo hasta que lo devuelvas.",
+                              action: { label: "Revisar", onClick: () => setAbierto("devolver") },
+                            });
                             setRecarga((n) => n + 1);
                             router.refresh();
                           })

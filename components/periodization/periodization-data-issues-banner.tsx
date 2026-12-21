@@ -2,8 +2,8 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { AlertTriangle } from "lucide-react";
 
+import { Aviso } from "@/components/ui/aviso";
 import { Button } from "@/components/ui/button";
 import type { PeriodizationDataIssue } from "@/lib/periodization/queries";
 
@@ -63,28 +63,27 @@ export function PeriodizationDataIssuesBanner({
   const faltan = [...new Set(issues.map((i) => ETIQUETA_CONSULTA[i.query]))];
 
   return (
-    <div className="w-full rounded-xl border border-red-300/60 bg-red-50 p-3 dark:border-red-700/50 dark:bg-red-950/30">
-      <div className="flex items-center gap-2 text-sm font-medium text-red-800 dark:text-red-300">
-        <AlertTriangle className="size-4 shrink-0" aria-hidden="true" />
-        No hemos podido leer el detalle de este plan.
-      </div>
-      {/* Sin esto, "faltan datos" y "no hay datos" se leen igual: el plan
-          aparece vacío y parece recién creado. Nombrar lo que falta es lo que
-          convierte el aviso en información. */}
-      <p className="mt-1 text-xs text-red-800/90 dark:text-red-300/90">
-        Falta por cargar {faltan.join(" y ")}. Lo que ves de eso puede estar
-        incompleto — no es que no haya nada.
-      </p>
-      <div className="mt-2">
+    <Aviso
+      tono="error"
+      rol="alert"
+      titulo="No hemos podido leer el detalle de este plan"
+      acciones={
         <Button
           size="sm"
           variant="outline"
+          className="pointer-coarse:min-h-11"
           onClick={() => startTransition(() => router.refresh())}
           disabled={isPending}
         >
           {isPending ? "Reintentando…" : "Reintentar"}
         </Button>
-      </div>
-    </div>
+      }
+    >
+      {/* Sin esto, "faltan datos" y "no hay datos" se leen igual: el plan
+          aparece vacío y parece recién creado. Nombrar lo que falta es lo que
+          convierte el aviso en información. */}
+      Falta por cargar {faltan.join(" y ")}. Lo que ves de eso puede estar
+      incompleto — no es que no haya nada.
+    </Aviso>
   );
 }
