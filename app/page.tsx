@@ -114,7 +114,7 @@ export default function Home() {
 
         {/* ── Qué hay dentro ─────────────────────────────────────────── */}
         <section aria-labelledby="portada-piezas" className="mx-auto w-full max-w-6xl px-4 py-14 sm:px-8 sm:py-20">
-          <h2 id="portada-piezas" className="m-0 mb-6 font-titulo text-[28px] leading-tight font-bold tracking-[-0.3px] text-foreground sm:mb-8 sm:text-[34px]">
+          <h2 id="portada-piezas" className="m-0 mb-6 font-titulo text-[28px] leading-tight font-bold tracking-[-0.3px] text-balance text-foreground sm:mb-8 sm:text-[34px]">
             Qué tienes dentro
           </h2>
           <ul className="m-0 grid list-none grid-cols-1 gap-4 p-0 md:grid-cols-12">

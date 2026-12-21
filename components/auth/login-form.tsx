@@ -41,6 +41,8 @@ export function LoginForm() {
           type="email"
           className={claseCampoDeAcceso}
           autoComplete="email"
+          spellCheck={false}
+          autoCapitalize="none"
           required
           disabled={isPending}
           aria-invalid={state?.error ? true : undefined}
@@ -86,7 +88,7 @@ export function LoginForm() {
         {isPending ? (
           <>
             <Loader2 className="size-4 animate-spin" />
-            Entrando...
+            Entrando…
           </>
         ) : (
           <>

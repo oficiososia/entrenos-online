@@ -61,6 +61,8 @@ export function ForgotPasswordForm() {
           type="email"
           className={claseCampoDeAcceso}
           autoComplete="email"
+          spellCheck={false}
+          autoCapitalize="none"
           required
           disabled={isPending}
           aria-invalid={state.status === "error" ? true : undefined}
@@ -84,7 +86,7 @@ export function ForgotPasswordForm() {
         {isPending ? (
           <>
             <Loader2 className="size-4 animate-spin" />
-            Enviando...
+            Enviando…
           </>
         ) : (
           <>

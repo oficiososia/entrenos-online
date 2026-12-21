@@ -372,7 +372,7 @@ function Th({
 /** Columnas de cifras: estrechas por debajo de xl para que la tabla quepa
  *  entera en el iPad horizontal con el lateral abierto (unos 690 px) y en un
  *  portátil de 1366 (unos 1030). */
-const COLUMNA_NUMERICA = "text-center max-2xl:px-1.5";
+const COLUMNA_NUMERICA = "text-center tabular-nums max-2xl:px-1.5";
 /** «Sin hacer», «Sin leer»: por debajo de 2xl, en dos líneas. */
 const CABECERA_EN_DOS_LINEAS = "max-2xl:whitespace-normal max-2xl:leading-tight";
 const CABECERA_FIJA = "sticky top-0 z-20 bg-card shadow-[inset_0_-1px_0_var(--border)]";
