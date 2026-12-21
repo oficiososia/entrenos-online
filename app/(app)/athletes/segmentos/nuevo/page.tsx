@@ -1,15 +1,14 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, Bike, Footprints } from "lucide-react";
+import { Bike, Footprints } from "lucide-react";
 
 import { esIdConTraza } from "@/lib/actividades/fusion";
 import { requireCoachPage } from "@/lib/auth";
 import { leerOrigenParaCrear, leerSalidasParaCrear } from "@/lib/segmentos/del-entrenador-queries";
 import { diaEnMadrid, fechaDeTabla, kmSolos } from "@/lib/segmentos/resumen";
 import { CrearSegmento } from "@/components/segmentos/crear-segmento";
-import { Button } from "@/components/ui/button";
-import { TouchLabel, BOTON_ICONO_CON_ETIQUETA_TACTIL } from "@/components/ui/touch-label";
 import { cn } from "@/lib/utils";
+import { CabeceraDeMarca, VolverDeCabecera } from "@/components/layout/cabecera-de-marca";
 
 export const metadata = { title: "Crear segmento" };
 
@@ -151,23 +150,13 @@ function Aviso({ children }: { children: React.ReactNode }) {
 function Marco({ volver, titulo, detalle, children }: { volver: { href: string; texto: string }; titulo: string; detalle?: string; children: React.ReactNode }) {
   return (
     <div className="mx-auto flex w-full max-w-screen-xl flex-col gap-4 px-4 py-6 sm:px-6">
-      <div className="flex min-w-0 items-center gap-2.5">
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          render={<Link href={volver.href} />}
-          aria-label={`Volver a ${volver.texto.toLowerCase()}`}
-          title={`Volver a ${volver.texto.toLowerCase()}`}
-          className={`-ml-1.5 shrink-0 ${BOTON_ICONO_CON_ETIQUETA_TACTIL}`}
-        >
-          <ArrowLeft aria-hidden="true" />
-          <TouchLabel>{volver.texto}</TouchLabel>
-        </Button>
-        <div className="flex min-w-0 flex-col">
-          <h1 className="truncate text-2xl leading-tight font-bold tracking-[-0.02em] text-foreground">{titulo}</h1>
-          {detalle && <p className="truncate text-sm text-muted-foreground">{detalle}</p>}
-        </div>
-      </div>
+      <CabeceraDeMarca
+        comoH1
+        compacta
+        antes={<VolverDeCabecera href={volver.href}>{volver.texto}</VolverDeCabecera>}
+        titulo={<span className="block truncate">{titulo}</span>}
+        detalle={detalle ? <span className="block truncate">{detalle}</span> : undefined}
+      />
       {children}
     </div>
   );

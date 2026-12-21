@@ -6,10 +6,11 @@
 
 export function CuentaDeAtletas({ activos, total }: { activos: number; total: number }) {
   return (
-    <p className="text-sm text-muted-foreground">
-      <span className="font-mono tabular-nums text-foreground">{activos.toLocaleString("es-ES")}</span>{" "}
+    // Hereda el color: en la cabecera de marca va en blanco. Cifras en Barlow.
+    <p className="text-sm">
+      <span className="font-titulo text-[17px] font-bold tabular-nums">{activos.toLocaleString("es-ES")}</span>{" "}
       {activos === 1 ? "atleta activo" : "atletas activos"} ·{" "}
-      <span className="font-mono tabular-nums">{total.toLocaleString("es-ES")}</span> total
+      <span className="font-titulo text-[17px] font-bold tabular-nums">{total.toLocaleString("es-ES")}</span> total
     </p>
   );
 }

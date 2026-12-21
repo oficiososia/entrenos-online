@@ -1,6 +1,5 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft } from "lucide-react";
 
 import { requireCoachPage } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
@@ -12,6 +11,7 @@ import { leerTemporadasDeLosGrupos } from "@/lib/temporada/equipo-queries";
 import { claveDeCarreraSinId, leerCarrerasDelAtleta } from "@/lib/temporada/ancla-queries";
 import { listMyPlanTemplates } from "@/app/(app)/periodization/template-actions";
 import { NuevaTemporada } from "@/components/temporada/nueva-temporada";
+import { CabeceraDeMarca, VolverDeCabecera } from "@/components/layout/cabecera-de-marca";
 
 const UUID = /^[0-9a-f-]{36}$/i;
 
@@ -43,13 +43,12 @@ export default async function NuevaTemporadaPage({
   ]);
   const grupos = gruposRes.estado === "activo" ? gruposRes.grupos : [];
   const cabecera = (titulo: string) => (
-    <div className="flex flex-col gap-1">
-      <Link href={RUTA_TEMPORADA_DEL_EQUIPO} className="inline-flex min-h-11 w-fit items-center gap-1 text-sm text-muted-foreground hover:text-foreground foco">
-        <ArrowLeft className="size-4" aria-hidden="true" />
-        Temporada del equipo
-      </Link>
-      <h1 className="text-xl font-semibold">{titulo}</h1>
-    </div>
+    <CabeceraDeMarca
+      comoH1
+      compacta
+      antes={<VolverDeCabecera href={RUTA_TEMPORADA_DEL_EQUIPO}>Temporada del equipo</VolverDeCabecera>}
+      titulo={titulo}
+    />
   );
 
   if (!atleta && !grupo) {

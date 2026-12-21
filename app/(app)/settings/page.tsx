@@ -29,6 +29,7 @@ import { coachApiKey } from "@/lib/intervals/credentials";
 import { leerEstadoDelEncargo } from "@/lib/consentimientos/encargo-queries";
 import { createClient } from "@/lib/supabase/server";
 import type { VoiceProvider } from "@/app/(app)/settings/actions";
+import { CabeceraDeMarca } from "@/components/layout/cabecera-de-marca";
 
 export const metadata = {
   title: "Ajustes",
@@ -67,9 +68,7 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
 
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-6 py-6">
-      <h1 className="text-[28px] font-bold tracking-[-0.025em] text-foreground">
-        Ajustes
-      </h1>
+      <CabeceraDeMarca comoH1 compacta titulo="Ajustes" />
 
       <Tabs defaultValue={defaultTab}>
         <TabsList

@@ -9,6 +9,7 @@ import { SelfMessagesCard } from "@/components/messages/self-messages-card"
 
 import { fetchSelfPmcCurrent } from "./fetch-self-pmc"
 import { fetchSelfMessages } from "./fetch-self-messages"
+import { CabeceraDeMarca } from "@/components/layout/cabecera-de-marca";
 
 const PMC_LOOKBACK_DAYS = 90
 
@@ -87,9 +88,7 @@ export default async function PerfilPage() {
 
   return (
     <div className="mx-auto w-full max-w-2xl px-4 py-8 sm:px-6">
-      <header className="mb-6">
-        <h1 className="text-[28px] font-bold tracking-[-0.025em]">Tu perfil</h1>
-      </header>
+      <CabeceraDeMarca comoH1 compacta titulo="Tu perfil" className="mb-4" />
 
       <div className="flex flex-col gap-4">
         <ProfileForm

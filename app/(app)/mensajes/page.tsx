@@ -7,6 +7,7 @@ import { TestAthletesToggle } from "@/components/athletes/test-athletes-toggle";
 import { totalInboxUnread } from "@/lib/messages/types";
 
 import { fetchInbox } from "./fetch-inbox";
+import { CabeceraDeMarca, IslaDeAcciones, clasePastillaMeta } from "@/components/layout/cabecera-de-marca";
 
 /**
  * `/mensajes` — la BANDEJA del coach.
@@ -39,19 +40,24 @@ export default async function MensajesPage({
     // deja que scrolleen las columnas de dentro, no la página. `min-h-0` es lo
     // que permite encoger a un hijo flex (sin él, el hilo empuja y desborda).
     <div className="flex min-h-0 flex-1 flex-col px-4 py-6 sm:px-6">
-      <div className="mb-6 flex shrink-0 items-baseline gap-3 border-b border-border pb-4">
-        <h1 className="text-[28px] font-bold tracking-[-0.025em] text-foreground">Mensajes</h1>
-        {unread > 0 ? (
-          <span className="text-sm font-medium tabular-nums text-amber-700 dark:text-amber-400">
-            {unread} sin leer
-          </span>
-        ) : null}
-        <TestAthletesToggle
-          includeTest={includeTest}
-          testAthleteCount={testAthleteCount}
-          className="ml-auto flex items-center gap-2"
-        />
-      </div>
+      <CabeceraDeMarca
+        comoH1
+        compacta
+        titulo="Mensajes"
+        className="mb-4"
+        acciones={
+          <>
+            {unread > 0 ? <span className={`${clasePastillaMeta} tabular-nums`}>{unread} sin leer</span> : null}
+            <IslaDeAcciones className="px-3">
+              <TestAthletesToggle
+                includeTest={includeTest}
+                testAthleteCount={testAthleteCount}
+                className="flex min-h-9 items-center gap-2"
+              />
+            </IslaDeAcciones>
+          </>
+        }
+      />
       {summaryReadError ? <InboxSummaryErrorBanner /> : null}
       <MessagesInbox
         initialEntries={entries}

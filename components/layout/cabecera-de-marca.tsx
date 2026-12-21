@@ -18,6 +18,8 @@
  *              principal).
  */
 import * as React from "react";
+import Link from "next/link";
+import { ChevronLeft } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 import { Contador } from "@/components/ui/contador";
@@ -151,5 +153,18 @@ export function IslaDeAcciones({ children, className }: { children: React.ReactN
     >
       {children}
     </div>
+  );
+}
+
+/** «‹ Atletas» encima del título de la cabecera de marca: el camino de vuelta, en blanco. */
+export function VolverDeCabecera({ href, children }: { href: string; children: React.ReactNode }) {
+  return (
+    <Link
+      href={href}
+      className="-ml-1 inline-flex min-h-9 items-center gap-0.5 self-start font-semibold text-white hover:underline pointer-coarse:min-h-11 focus-visible:outline-2 focus-visible:outline-white"
+    >
+      <ChevronLeft className="size-5" aria-hidden="true" />
+      {children}
+    </Link>
   );
 }

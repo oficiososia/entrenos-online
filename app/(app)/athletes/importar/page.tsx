@@ -11,6 +11,7 @@ import { leerCobertura } from "@/lib/importacion-tp/cobertura-queries";
 import { Cobertura } from "@/components/athletes/importar-tp/cobertura";
 import { ImportarTp } from "@/components/athletes/importar-tp/importar-tp";
 import { Button } from "@/components/ui/button";
+import { CabeceraDeMarca } from "@/components/layout/cabecera-de-marca";
 
 /**
  * Las server actions de esta pantalla cuelgan de esta ruta: el cálculo de los
@@ -78,9 +79,7 @@ export default async function ImportarPage({
         {volverAlGrupo ? volverAlGrupo.texto : "Atletas"}
       </Button>
 
-      <header className="flex flex-col gap-1">
-        <h1 className="text-2xl font-bold tracking-[-0.02em] text-foreground">Importar de TrainingPeaks</h1>
-      </header>
+      <CabeceraDeMarca comoH1 compacta titulo="Importar de TrainingPeaks" />
 
       {cobertura ? <Cobertura cobertura={cobertura} /> : null}
 

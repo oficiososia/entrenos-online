@@ -1,3 +1,4 @@
+import { CabeceraDeMarca } from "@/components/layout/cabecera-de-marca";
 import * as React from "react";
 import Link from "next/link";
 
@@ -137,9 +138,7 @@ export default async function UsagePage({ searchParams }: PageProps) {
   if (error) {
     return (
       <div className="mx-auto flex w-full max-w-screen-xl flex-col gap-6 px-6 py-6">
-        <h1 className="text-[28px] font-bold tracking-[-0.025em] text-foreground">
-          Consumo IA
-        </h1>
+        <CabeceraDeMarca comoH1 compacta titulo="Consumo IA" className="sm:flex-1" />
         <p className="border-t border-border pt-4 text-sm text-destructive">
           No se pudo cargar el consumo: {error.message}
         </p>
@@ -168,9 +167,7 @@ export default async function UsagePage({ searchParams }: PageProps) {
   if (totalCalls === 0) {
     return (
       <div className="mx-auto flex w-full max-w-screen-xl flex-col gap-6 px-6 py-6">
-        <h1 className="text-[28px] font-bold tracking-[-0.025em] text-foreground">
-          Consumo IA
-        </h1>
+        <CabeceraDeMarca comoH1 compacta titulo="Consumo IA" className="sm:flex-1" />
         <div className="flex flex-col items-start gap-3 border-t border-border pt-4">
           <p className="text-sm text-muted-foreground">
             Aún no hay consultas a la IA en este periodo.
@@ -287,9 +284,7 @@ export default async function UsagePage({ searchParams }: PageProps) {
   return (
     <div className="mx-auto flex w-full max-w-screen-xl flex-col gap-8 px-6 py-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <h1 className="text-[28px] font-bold tracking-[-0.025em] text-foreground">
-          Consumo IA
-        </h1>
+        <CabeceraDeMarca comoH1 compacta titulo="Consumo IA" className="sm:flex-1" />
 
         {/* Range selector */}
         <div

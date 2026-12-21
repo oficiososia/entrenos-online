@@ -1,10 +1,8 @@
+import { CabeceraDeMarca, VolverDeCabecera } from "@/components/layout/cabecera-de-marca";
 import * as React from "react";
-import Link from "next/link";
-import { ChevronLeft } from "lucide-react";
 
 import { requireCoachPage } from "@/lib/auth";
 import { fetchLibraryCatalog } from "@/lib/library/queries";
-import { Button } from "@/components/ui/button";
 import {
   NewPieceForm,
   type PieceTab,
@@ -44,17 +42,13 @@ export default async function NewPiecePage({
 
   return (
     <div className="mx-auto w-full max-w-2xl px-6 py-8">
-      {/* Back button */}
-      <div className="mb-6">
-        <Button variant="ghost" size="sm" render={<Link href="/library" />}>
-          <ChevronLeft aria-hidden="true" />
-          Volver a la biblioteca
-        </Button>
-      </div>
-
-      <h1 className="mb-6 text-2xl font-bold tracking-[-0.02em] text-foreground">
-        Nuevo entrenamiento
-      </h1>
+      <CabeceraDeMarca
+        comoH1
+        compacta
+        antes={<VolverDeCabecera href="/library">Biblioteca</VolverDeCabecera>}
+        titulo="Nuevo entrenamiento"
+        className="mb-4"
+      />
 
       <NewPieceForm
         initialTab={initialTab}
